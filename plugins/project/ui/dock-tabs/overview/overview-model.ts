@@ -136,9 +136,9 @@ export function bugStatusFilterParam(active: ReadonlySet<BugStatus>): BugStatus[
   return BUG_STATUSES.filter((status) => active.has(status))
 }
 
-/** Bug 三态计数（无参全量行投影——chips 计数单源；行集来自头路/列路无参调用） */
+/** Bug 四态计数（无参全量行投影——chips 计数单源；行集来自头路/列路无参调用） */
 export function bugStatusCounts(bugs: readonly BugCard[]): Record<BugStatus, number> {
-  const counts: Record<BugStatus, number> = { open: 0, fixed: 0, unresolved: 0 }
+  const counts: Record<BugStatus, number> = { open: 0, fixed: 0, unresolved: 0, closed: 0 }
   for (const bug of bugs) counts[bug.bugStatus] += 1
   return counts
 }

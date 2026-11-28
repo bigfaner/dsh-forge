@@ -248,7 +248,7 @@ describe('fetchOverviewList · bugs 子 tab（fix-bug——bugs.list 通道与�
     expect(list[0]?.payload).toEqual({ projectId: 'p-1', search: '游标', sort: 'created' })
   })
 
-  it('chips 白名单 status 参透传；无参调用归一三态计数（counts 不随过滤漂移）', async () => {
+  it('chips 白名单 status 参透传；无参调用归一四态计数（counts 不随过滤漂移）', async () => {
     const { client, calls } = clientResponding((channel, payload) => {
       if (channel !== BUGS_CHANNELS.list) throw new Error(`unexpected channel: ${channel}`)
       const q = payload as { status?: BugStatus[] }
@@ -268,7 +268,7 @@ describe('fetchOverviewList · bugs 子 tab（fix-bug——bugs.list 通道与�
     expect(list[1]?.payload).toEqual({ projectId: 'p-1' }) // 无参计数调用
     if (out?.ok && out.data.kind === 'bugs') {
       expect(out.data.bugs.map((b) => b.bugId)).toEqual(['b1'])
-      expect(out.data.counts).toEqual({ open: 1, fixed: 2, unresolved: 1 })
+      expect(out.data.counts).toEqual({ open: 1, fixed: 2, unresolved: 1, closed: 0 })
     }
   })
 

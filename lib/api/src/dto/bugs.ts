@@ -70,7 +70,18 @@ export interface BugCard {
    * 登记时写入、终态后不可改；链根缺省；指向的 bug_id 必须存在（悬空引用拒写）。
    */
   recurrenceOf?: string
+  /** closed 关闭类型（close 时写——not-a-bug｜duplicate｜wont-fix；非 closed 行缺席） */
+  closeKind?: BugCloseKind
+  /** closed 关闭理由（close 时必填——服务层校验；非 closed 行缺席） */
+  closeReason?: string
+  /** close_kind=duplicate 指向的目标 bug_id（close 时一次写入、终态冻结；其余缺席） */
+  duplicateOf?: string
 }
+
+/** closed 关闭类型三值（bugs.ck 列 CHECK 同源；not-a-bug 非代码问题 / duplicate 重复 / wont-fix 判定不修） */
+export type BugCloseKind = 'not-a-bug' | 'duplicate' | 'wont-fix'
+
+export const BUG_CLOSE_KINDS = ['not-a-bug', 'duplicate', 'wont-fix'] as const
 
 /**
  * 链上下文投影（getBug 链区 + 列表链折叠共载体）：沿 recurrenceOf 前驱指针反向展开后的
@@ -94,11 +105,11 @@ export interface BugChainContext {
 export interface ListBugsQuery {
   projectId: string
   /**
-   * 搜索词：关键词命中六字段任一（summary / bugDesc / triggerDesc / expected / actual /
-   * errorType）即返回该行；缺省 = 不过滤。
+   * 搜索词：关键词命中八字段任一（summary / bugDesc / triggerDesc / expected / actual /
+   * errorType / closeReason / duplicateOf）即返回该行；缺省 = 不过滤。
    */
   search?: string
-  /** 状态过滤 chips（空/缺省 = 全部三态） */
+  /** 状态过滤 chips（空/缺省 = 全部四态） */
   status?: BugStatus[]
   /** 活跃优先 / 最新创建 */
   sort?: 'active' | 'created'
@@ -174,11 +185,12 @@ export interface RegisterBugInput {
   readonly recurrenceOf?: string
 }
 
-/** resolveBug 入参（outcome 两终态择一；fixed 必带 commit_hash / unresolved 必带因） */
+/** resolveBug 入参（outcome 三终态择一；fixed 必带 commit_hash / unresolved 必带因 /
+ * closed 必带 closeKind + closeReason，duplicate 另必带 duplicate_of） */
 export interface ResolveBugInput {
   readonly projectId: string
   readonly bugId: string
-  readonly outcome: 'fixed' | 'unresolved'
+  readonly outcome: 'fixed' | 'unresolved' | 'closed'
   /** fixed：agent 原子提交后 `git rev-parse HEAD` 捕获（并发安全） */
   readonly commitHash?: string
   /** unresolved：HARD-GATE 停机原因 */
@@ -186,6 +198,48 @@ export interface ResolveBugInput {
   /** fixed：修复方案总结（采用了什么修法、为何此修法——一段话，台账审查面） */
   readonly fixApproach?: string
   readonly fixSessionId?: string
+  /** closed：关闭类型三值择一（not-a-bug｜duplicate｜wont-fix） */
+  readonly closeKind?: BugCloseKind
+  /** closed：关闭理由（必填——服务层校验） */
+  readonly closeReason?: string
+  /** closed：close_kind=duplicate 必带的目标 bug_id（存在、非 closed、非自指） */
+  readonly duplicateOf?: string
+}
+
+/**
+ * updateBug 入参（登记后认知更新——仅主会话；open 态可改，终态即冻结）：
+ * actual / suspected 追加一段（带时间戳分隔），其余字段整段替换；recurrenceOf 可改向可置空
+ * （null = 摘链）；note 必填——为什么改；bug_status 走 resolve，不入本面。
+ */
+export interface UpdateBugInput {
+  readonly projectId: string
+  readonly bugId: string
+  /** 修正理由（必填——留痕面） */
+  readonly note: string
+  readonly summary?: string
+  readonly bugDesc?: string
+  readonly triggerDesc?: string
+  readonly expected?: string
+  readonly actual?: string
+  readonly suspected?: string
+  readonly errorType?: string
+  /** 复发链前驱改向 / 置空（null = 摘链；环检测与悬空拒写归服务层） */
+  readonly recurrenceOf?: string | null
+}
+
+/** bug_revisions 修正留痕行（主行存最新值——本表全量留痕「登记时怎么想、后来怎么改」） */
+export interface BugRevision {
+  readonly bugId: string
+  /** 修正时刻（ISO-8601） */
+  readonly revisedAt: string
+  /** 同一 bug 内递增序号（PK 组成部分） */
+  readonly revisionSeq: number
+  /** 变更字段清单 JSON（追加字段记 before → after，替换字段记全量 diff） */
+  readonly fieldsChangedJson: string
+  /** 修正理由（必填） */
+  readonly note: string
+  /** 执行修正的会话（服务端解析，不手填；可空） */
+  readonly sessionId?: string
 }
 
 /** registerBug 应答（工具面包装）：card = 登记投影；errorTypeSuggestions = 台账 distinct
@@ -234,6 +288,9 @@ export const BUG_CARD_SUCCESS_SCHEMA = {
     fixSessionId: { type: 'string', description: 'Fixing session (written on fixed backfill).' },
     reporter: { type: 'string', description: 'Server-resolved git identity (user.name, fallback user.email).' },
     recurrenceOf: { type: 'string', description: 'Recurrence-chain predecessor bug_id (absent on chain roots).' },
+    closeKind: { type: 'string', description: "closed close kind: 'not-a-bug' | 'duplicate' | 'wont-fix' (absent on non-closed rows)." },
+    closeReason: { type: 'string', description: 'closed close reason (required at close; absent on non-closed rows).' },
+    duplicateOf: { type: 'string', description: 'duplicate-close target bug_id (closed(duplicate) only; absent otherwise).' },
     fixer: { type: 'string', description: 'Server-resolved fixer git identity (fixed backfill).' },
     createdAt: { type: 'string', description: 'Registration time (ISO-8601).' },
     updatedAt: { type: 'string', description: 'Backfill time (ISO-8601; equals createdAt until backfilled).' },

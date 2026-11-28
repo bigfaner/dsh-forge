@@ -15,7 +15,7 @@
 // status 入参；默认 all + open 优先排序）。
 
 /** BugStatus 词汇（镜像 contracts BugStatus） */
-export type BugStatusMirror = 'open' | 'fixed' | 'unresolved'
+export type BugStatusMirror = 'open' | 'fixed' | 'unresolved' | 'closed'
 
 /** BugCard 结构同型镜像（字段名 = contracts BugCard 投影键——serialize 键名单源） */
 export interface BugCardSource {
@@ -62,11 +62,11 @@ export interface BugSlowRpcDiag {
 /** 慢取数阈值缺省（超此值落诊断——正常取数零噪音） */
 export const BUG_SLOW_RPC_MS = 1000
 
-/** 状态面包屑口径（all = 全部三态） */
+/** 状态面包屑口径（all = 全部四态） */
 export type BugStatusScope = 'all' | BugStatusMirror
 
-/** 状态口径全集（面包屑顺序 = all/open/fixed/unresolved） */
-export const BUG_STATUS_SCOPES: readonly BugStatusScope[] = ['all', 'open', 'fixed', 'unresolved']
+/** 状态口径全集（面包屑顺序 = all/open/fixed/unresolved/closed） */
+export const BUG_STATUS_SCOPES: readonly BugStatusScope[] = ['all', 'open', 'fixed', 'unresolved', 'closed']
 
 /** 面包屑口径 → 显示名 */
 export const BUG_SCOPE_LABELS: Readonly<Record<BugStatusScope, string>> = {
@@ -74,6 +74,7 @@ export const BUG_SCOPE_LABELS: Readonly<Record<BugStatusScope, string>> = {
   open: 'open',
   fixed: 'fixed',
   unresolved: 'unresolved',
+  closed: 'closed',
 }
 
 /** 菜单候选行结构同型镜像（镜像 InputTriggerCandidate 消费切片） */

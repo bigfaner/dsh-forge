@@ -28,7 +28,7 @@ function bug(bugId: string, bugStatus: BugStatus, errorType?: string, extra: Par
   }
 }
 
-const COUNTS: Record<BugStatus, number> = { open: 3, fixed: 12, unresolved: 0 }
+const COUNTS: Record<BugStatus, number> = { open: 3, fixed: 12, unresolved: 0, closed: 0 }
 
 describe('BugStatusChips（三态计数 + 0 计数 disabled——同任务 chips 语义）', () => {
   it('三态 chips 行序 = contracts BUG_STATUSES；计数呈现', () => {

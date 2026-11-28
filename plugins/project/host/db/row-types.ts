@@ -25,7 +25,10 @@ export interface WorkspaceRow {
   createdAt: string
 }
 
-export type BugStatus = 'open' | 'fixed' | 'unresolved'
+export type BugStatus = 'open' | 'fixed' | 'unresolved' | 'closed'
+
+/** closed 关闭类型（bugs.close_kind CHECK 同源三值） */
+export type BugCloseKind = 'not-a-bug' | 'duplicate' | 'wont-fix'
 
 export interface BugRow {
   id: string
@@ -43,6 +46,9 @@ export interface BugRow {
   branch: string | null
   unresolvedReason: string | null
   fixApproach: string | null
+  closeKind: BugCloseKind | null
+  closeReason: string | null
+  duplicateOf: string | null
   sourceTaskId: string | null
   recurrenceOf: string | null
   containerSlug: string | null

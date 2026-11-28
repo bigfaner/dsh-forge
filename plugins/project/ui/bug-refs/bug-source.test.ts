@@ -339,10 +339,10 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     expect(listBugs).toHaveBeenCalledWith({ projectId: 'proj-1', status: ['open'] })
   })
 
-  it('header：状态面包屑四 crumb，当前口径标 current', () => {
+  it('header：状态面包屑五 crumb，当前口径标 current', () => {
     const { source } = deps()
     const crumbs = source.header?.(SESSION, { query: '', drilled: false })
-    expect(crumbs?.map((c) => c.value)).toEqual(['scope:all', 'scope:open', 'scope:fixed', 'scope:unresolved'])
+    expect(crumbs?.map((c) => c.value)).toEqual(['scope:all', 'scope:open', 'scope:fixed', 'scope:unresolved', 'scope:closed'])
     expect(crumbs?.find((c) => c.current)?.value).toBe('scope:all')
   })
 })

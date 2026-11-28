@@ -18,11 +18,12 @@ import { EmptyState } from '../../../components.js'
 import { diagStampOf } from '../message-format.js'
 import { hasActiveStatusFilter, isChipDisabled } from '../overview-model.js'
 
-/** BugStatus → 官方 StateDot 语义（open 待修复 = error；fixed 已修复 = done；unresolved 无法复现 = idle） */
+/** BugStatus → 官方 StateDot 语义（open 待修复 = error；fixed 已修复 = done；unresolved 无法复现 = idle；closed 已关闭 = idle 终态同款） */
 export const BUG_STATUS_DOT_STATE: Readonly<Record<BugStatus, StateDotState>> = {
   open: 'error',
   fixed: 'done',
   unresolved: 'idle',
+  closed: 'idle',
 }
 
 /**

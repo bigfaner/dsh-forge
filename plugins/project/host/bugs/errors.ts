@@ -60,7 +60,7 @@ export class BugSummaryTooLongError extends Error {
 export interface BugAlreadyResolvedData {
   readonly projectId: string
   readonly bugId: string
-  readonly current: 'open' | 'fixed' | 'unresolved'
+  readonly current: 'open' | 'fixed' | 'unresolved' | 'closed'
 }
 
 /** 终态再迁移拒绝（open→fixed｜unresolved 单向——不可改史） */

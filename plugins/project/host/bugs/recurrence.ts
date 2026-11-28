@@ -56,6 +56,9 @@ export function projectBug(row: BugRow): BugCard {
     reporter: row.reporter,
     ...(row.fixer !== null ? { fixer: row.fixer } : {}),
     ...(row.recurrenceOf !== null ? { recurrenceOf: row.recurrenceOf } : {}),
+    ...(row.closeKind !== null ? { closeKind: row.closeKind } : {}),
+    ...(row.closeReason !== null ? { closeReason: row.closeReason } : {}),
+    ...(row.duplicateOf !== null ? { duplicateOf: row.duplicateOf } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }

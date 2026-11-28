@@ -935,3 +935,53 @@ describe('P1-3 bugs 域失败路径诊断（onDiag 缝）', () => {
     expect(bug.reporter).toBe('(unknown)')
   })
 })
+
+describe('listBugs：closed 行读面（修正面 v2——search 命中 close_reason/duplicate_of + 终态排序）', () => {
+  it('search 命中 close_reason 与 duplicate_of；status 过滤接受 closed；active 排序 closed 同终态垫底', async () => {
+    const fx = makeFixture()
+    const open1 = await registerOpen(fx, { summary: 'open 行 A' })
+    const open2 = await registerOpen(fx, { summary: 'open 行 B' })
+    // 直写 closed 行（写动词 closed 分支归后置任务——本锚只锁读面）
+    fx.domain.repos.bugs.insert({
+      id: '11111111-1111-4111-8111-111111111111',
+      projectKey: 'key-1',
+      summary: 'closed 重复条',
+      bugDesc: 'd',
+      triggerDesc: 't',
+      expected: 'e',
+      actual: 'a',
+      suspected: null,
+      errorType: null,
+      bugStatus: 'closed',
+      commitHash: null,
+      worktree: null,
+      branch: null,
+      unresolvedReason: null,
+      fixApproach: null,
+      closeKind: 'duplicate',
+      closeReason: '评审判定与既有条目同一问题',
+      duplicateOf: open1.bugId,
+      sourceTaskId: null,
+      recurrenceOf: null,
+      containerSlug: null,
+      reportSessionId: null,
+      fixSessionId: null,
+      fixer: null,
+      reporter: 'agent',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    // AC9：search 命中 close_reason / duplicate_of
+    expect((await fx.service.listBugs({ projectId: fx.projectId, search: '评审判定' })).map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    expect((await fx.service.listBugs({ projectId: fx.projectId, search: open1.bugId })).map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    // status 过滤接受 closed；closed 行投影带 close 三字段
+    const closedOnly = await fx.service.listBugs({ projectId: fx.projectId, status: ['closed'] })
+    expect(closedOnly.map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    expect(closedOnly[0]!.closeKind).toBe('duplicate')
+    expect(closedOnly[0]!.closeReason).toBe('评审判定与既有条目同一问题')
+    expect(closedOnly[0]!.duplicateOf).toBe(open1.bugId)
+    // active 排序：closed 与 fixed/unresolved 同视为终态垫底，open 在前
+    const active = await fx.service.listBugs({ projectId: fx.projectId, sort: 'active' })
+    expect(active.map((b) => b.bugId)).toEqual([open2.bugId, open1.bugId, '11111111-1111-4111-8111-111111111111'])
+  })
+})

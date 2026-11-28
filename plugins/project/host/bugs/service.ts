@@ -175,8 +175,8 @@ export interface BugsServiceDeps {
   readonly onDiag?: ((payload: Omit<DiagEventPayload, 'process'>) => void) | undefined
 }
 
-/** bug 卡 search 键集（七字段任一命中——summary/bugDesc/triggerDesc/expected/actual/
- * errorType/suspected 位置；另携状态中英标签——列表标签命中同构） */
+/** bug 卡 search 键集（九字段任一命中——summary/bugDesc/triggerDesc/expected/actual/
+ * errorType/suspected 位置/closeReason/duplicateOf；另携状态中英标签——列表标签命中同构） */
 export function bugSearchKeys(card: BugCard): readonly string[] {
   return [
     card.summary,
@@ -186,6 +186,8 @@ export function bugSearchKeys(card: BugCard): readonly string[] {
     card.actual,
     ...(card.errorType !== undefined ? [card.errorType] : []),
     ...(card.suspected !== undefined ? [card.suspected] : []),
+    ...(card.closeReason !== undefined ? [card.closeReason] : []),
+    ...(card.duplicateOf !== undefined ? [card.duplicateOf] : []),
     BUG_STATUS_LABELS[card.bugStatus].zh,
     BUG_STATUS_LABELS[card.bugStatus].en,
   ]
@@ -300,6 +302,9 @@ export function createBugsService(deps: BugsServiceDeps) {
         branch: null,
         unresolvedReason: null,
         fixApproach: null,
+        closeKind: null,
+        closeReason: null,
+        duplicateOf: null,
         sourceTaskId: input.sourceTaskId?.trim() || null,
         recurrenceOf: recurrenceOfRaw ?? null,
         // container_slug：project.db 无 tasks 表（两表制）——登记径反查缺席列留空（投影降级，
