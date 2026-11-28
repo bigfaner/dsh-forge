@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILD_TIME_EXTERNALS, exportsDistPaths, walkJs } from "./self-containment.mjs";
+import { BUILD_TIME_EXTERNALS, exportsDistPaths, walkJs } from "../../../scripts/plugin-bundle.mjs";
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
@@ -134,12 +134,38 @@ export default {
       "import { createRequire as __createRequire } from 'node:module';\nif (typeof require === 'undefined') { var require = __createRequire(import.meta.url); }",
     keep: [...KEEP],
     postBuild,
-    audit: { requireDist: true, exportsPrefixes: ["./dist/host"], buildTimeExternals: BUILD_TIME_EXTERNALS },
+    audit: {
+      requireDist: true,
+      exportsPrefixes: ["./dist/host"],
+      buildTimeExternals: BUILD_TIME_EXTERNALS,
+      stripBlockComments: true,
+      plausibleSpecifier: true,
+      nodeBuiltins: true,
+    },
   },
   client: {
     entries: [clientSrcEntry],
     external: PLATFORM_MODULES,
     guards: clientGuards,
-    audit: { requireDist: true, exportsPrefixes: ["./dist/client.js"], buildTimeExternals: BUILD_TIME_EXTERNALS },
+    audit: {
+      requireDist: true,
+      exportsPrefixes: ["./dist/client.js"],
+      buildTimeExternals: BUILD_TIME_EXTERNALS,
+      stripBlockComments: true,
+      plausibleSpecifier: true,
+      nodeBuiltins: true,
+    },
+  },
+  // prepack 离手门（原 scripts/self-containment.mjs CLI——说明符级证伪三件 + 构建期
+  // 外置声明面 + bundled 内联闭包审计合并一张违规清单）。
+  selfCheck: {
+    audit: {
+      requireDist: true,
+      buildTimeExternals: BUILD_TIME_EXTERNALS,
+      stripBlockComments: true,
+      plausibleSpecifier: true,
+      nodeBuiltins: true,
+    },
+    bundledClosure: true,
   },
 };

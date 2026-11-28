@@ -5,13 +5,13 @@
 // 即丢 chunk 断链（extension-points chunk 判例）。因此断言面 = dist/host/** 与
 // dist/client/** 每个产物文件（含 index.js 与全部子目录）+ exports 每个 ./dist 路径
 // 存在性——判别实验（bundle 后 tsc -b 覆写）两处断裂态均被本守卫抓住。审计逻辑正本 =
-// scripts/self-containment.mjs（bundle 脚本离手门同源）。dist 未构建（纯 src 测试树）
+// 根 scripts/plugin-bundle.mjs（bundle 脚本离手门同源）。dist 未构建（纯 src 测试树）
 // 时跳过——CI/本地 build 后恒在场。
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { auditDist, walkJs } from '../../scripts/self-containment.mjs'
+import { auditDist, walkJs } from '../../../../scripts/plugin-bundle.mjs'
 
 const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 

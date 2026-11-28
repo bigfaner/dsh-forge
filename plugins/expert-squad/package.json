@@ -34,8 +34,8 @@
     "skills"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
-    "prepack": "node scripts/self-containment.mjs"
+    "build": "node ../../scripts/plugin-bundle.mjs clean && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "dependencies": {
     "chokidar": "5.0.0",

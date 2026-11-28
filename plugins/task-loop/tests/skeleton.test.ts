@@ -40,17 +40,15 @@ describe("包骨架结构（提案 §二「目录布局」三目录单包样板�
     }
   });
 
-  it("配置件全在包根：三 tsconfig + 五构建脚本 + cordis.patch.yml + ambient 协议壳", () => {
+  it("配置件全在包根：三 tsconfig + 三构建脚本 + cordis.patch.yml + ambient 协议壳", () => {
     for (const file of [
       "package.json",
       "tsconfig.json",
       "tsconfig.host.json",
       "tsconfig.client.json",
       "typert-protocol.d.ts",
-      "scripts/clean-dist.mjs",
       "scripts/generate-typert.mjs",
       "scripts/bundle.config.mjs",
-      "scripts/self-containment.mjs",
       "cordis.patch.yml",
     ]) {
       expect(existsSync(resolve(pkgDir, file)), `${file} 缺席`).toBe(true);
@@ -143,14 +141,14 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
 });
 
 describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面 pin）", () => {
-  it("铁律①：tsc -b 仅 build 第一步段（clean-dist → generate-typert → tsc -b → 共享 bundle host → client；tsc 永不产 .js）", () => {
+  it("铁律①：tsc -b 仅 build 第一步段（clean → generate-typert → tsc -b → 共享 bundle host → client；tsc 永不产 .js）", () => {
     expect(pkg.scripts?.build).toBe(
-      "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+      "node ../../scripts/plugin-bundle.mjs clean && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     );
   });
 
   it("铁律②：离手门绑 bundle 脚本执行期（bundle.config audit 声明 + 共享脚本执行 auditDist，非 0 即败）+ prepack 复跑", () => {
-    expect(pkg.scripts?.prepack).toBe("node scripts/self-containment.mjs");
+    expect(pkg.scripts?.prepack).toBe("node ../../scripts/plugin-bundle.mjs self-check");
     const config = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
     expect(config).toContain("audit:");
     const shared = readFileSync(resolve(pkgDir, "..", "..", "scripts", "plugin-bundle.mjs"), "utf8");
@@ -166,7 +164,7 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
 
   it("铁律④：self-containment 断言绑 bundle 配置执行期而非独立测试会话（bundle 配置 import 同一断言面）", () => {
     const text = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
-    expect(text).toContain('from "./self-containment.mjs"');
+    expect(text).toContain('from "../../../scripts/plugin-bundle.mjs"');
   });
 
   it("bundle 配置外置表零 @dsh-forge/*（lib 子包必须内联）", () => {

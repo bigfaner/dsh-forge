@@ -17,7 +17,7 @@ const pkg = JSON.parse(readFileSync(join(FORGE_ROOT, "package.json"), "utf8")) a
 };
 
 describe("骨架三目录（阶段一最小化——零占位空模块）", () => {
-  it("host/ui/scripts 三目录在位且工件齐备（host 薄 apply + 派发单源；ui 自有视图入口；五脚本含 freshness 门 + bundle.config.mjs 收敛锚——bundle 实现归根 scripts/plugin-bundle.mjs）", () => {
+  it("host/ui/scripts 三目录在位且工件齐备（host 薄 apply + 派发单源；ui 自有视图入口；三脚本含 freshness 门 + bundle.config.mjs 收敛锚——clean/self-containment 与 bundle 实现同归根 scripts/plugin-bundle.mjs）", () => {
     expect(existsSync(join(FORGE_ROOT, "host"))).toBe(true);
     expect(existsSync(join(FORGE_ROOT, "ui"))).toBe(true);
     expect(existsSync(join(FORGE_ROOT, "scripts"))).toBe(true);
@@ -25,9 +25,7 @@ describe("骨架三目录（阶段一最小化——零占位空模块）", () =
       "host/index.ts",
       "host/assembly.ts",
       "ui/index.ts",
-      "scripts/clean-dist.mjs",
       "scripts/bundle.config.mjs",
-      "scripts/self-containment.mjs",
       "scripts/freshness.mjs",
       "cordis.patch.yml",
     ]) {

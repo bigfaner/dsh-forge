@@ -30,7 +30,7 @@ const readText = (f: string) => readFileSync(join(FORGE_ROOT, f), "utf8");
 const texts = new Map(sourceFiles.map((f) => [f, readText(f)]));
 
 describe("forge 边界门（静态四查 / 阶段一最小化包面）", () => {
-  it("包内容面恰十三件骨架工件（声明面 + 双 tsconfig + 五脚本（含 freshness 门）+ bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫；bundle 构建实现收敛根 scripts/plugin-bundle.mjs）", () => {
+  it("包内容面恰十一件骨架工件（声明面 + 双 tsconfig + 三脚本（含 freshness 门）+ bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫；clean/self-containment 与 bundle 构建实现同收敛根 scripts/plugin-bundle.mjs）", () => {
     expect(sourceFiles).toEqual([
       "README.md",
       "cordis.patch.yml",
@@ -38,9 +38,7 @@ describe("forge 边界门（静态四查 / 阶段一最小化包面）", () => {
       "host/index.ts",
       "package.json",
       "scripts/bundle.config.mjs",
-      "scripts/clean-dist.mjs",
       "scripts/freshness.mjs",
-      "scripts/self-containment.mjs",
       "tsconfig.client.json",
       "tsconfig.host.json",
       "tsconfig.json",
@@ -141,11 +139,11 @@ describe("forge 声明面守卫（package.json 骨架期全量）", () => {
     expect(pkg.files).toEqual(["dist", "cordis.patch.yml", "experts/"]);
   });
 
-  it("scripts：build = clean-dist → tsc -b → 共享 bundle host → client（run-once 禁 watch）+ prepack self-containment", () => {
+  it("scripts：build = clean → tsc -b → 共享 bundle host → client（run-once 禁 watch）+ prepack self-check", () => {
     expect(pkg.scripts?.build).toBe(
-      "node scripts/clean-dist.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+      "node ../../scripts/plugin-bundle.mjs clean && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     );
-    expect(pkg.scripts?.prepack).toBe("node scripts/self-containment.mjs");
+    expect(pkg.scripts?.prepack).toBe("node ../../scripts/plugin-bundle.mjs self-check");
     for (const script of Object.values(pkg.scripts ?? {})) {
       expect(script, "SC2 watch 回流禁令").not.toMatch(/--watch/);
     }

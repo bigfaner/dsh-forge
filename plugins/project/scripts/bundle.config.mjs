@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exportsDistPaths } from "./self-containment.mjs";
+import { exportsDistPaths } from "../../../scripts/plugin-bundle.mjs";
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
@@ -60,4 +60,6 @@ export default {
     cssAssert: true,
     audit: { requireDist: true },
   },
+  // prepack 离手门（原 scripts/self-containment.mjs CLI——基础分支 + --tarball 一站式审计）。
+  selfCheck: { audit: { requireDist: true }, tarball: true },
 };

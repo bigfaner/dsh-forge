@@ -51,8 +51,8 @@
     "experts/"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
-    "prepack": "node scripts/self-containment.mjs"
+    "build": "node ../../scripts/plugin-bundle.mjs clean && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0"

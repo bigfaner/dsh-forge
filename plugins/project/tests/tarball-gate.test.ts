@@ -1,14 +1,14 @@
 // tarball 自洽守卫（fix-2；bug a2b6818f 家族）：selfcontained tarball 的自含性是
 // 包元数据/产物形态性质，既有离手门只审 dist import 面——漏掉「tarball 解包后
 // 零 symlink、零 workspace:/file:/link: 协议依赖」断言面。审计逻辑正本 =
-// scripts/self-containment.mjs（auditTarballManifest / auditTarballTree /
+// 根 scripts/plugin-bundle.mjs（auditTarballManifest / auditTarballTree /
 // auditTarballFile），与本文件共享断言口径。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { auditTarballFile, auditTarballManifest, auditTarballTree } from '../scripts/self-containment.mjs'
+import { auditTarballFile, auditTarballManifest, auditTarballTree } from '../../../scripts/plugin-bundle.mjs'
 
 const tmpRoot = mkdtempSync(join(tmpdir(), 'dshf-tarball-gate-'))
 afterAll(() => rmSync(tmpRoot, { recursive: true, force: true }))
