@@ -70,11 +70,11 @@ function checkInlineFilterLinkage() {
 			violations.push(`${rel}: 清单不可解析（${(err).message}）`);
 			continue;
 		}
-		const src = readFileSync(`${ROOT}/${rel}/scripts/bundle-host.mjs`, 'utf-8');
+		const src = readFileSync(`${ROOT}/${rel}/scripts/bundle.config.mjs`, 'utf-8');
 		const filter = extractRegexLiteral(src, 'INLINE_OFFICIAL_FILTER');
 		const exempt = extractRegexLiteral(src, 'INLINE_EXEMPT');
 		if (!filter || !exempt) {
-			violations.push(`${rel}: scripts/bundle-host.mjs 缺 INLINE_OFFICIAL_FILTER/INLINE_EXEMPT 内联例外表——lint 联动断言无法核销`);
+			violations.push(`${rel}: scripts/bundle.config.mjs 缺 INLINE_OFFICIAL_FILTER/INLINE_EXEMPT 内联例外表——lint 联动断言无法核销`);
 			continue;
 		}
 		const declared = [

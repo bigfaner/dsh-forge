@@ -34,7 +34,7 @@
     "skills"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -b && node scripts/bundle-host.mjs && node scripts/bundle-client.mjs",
+    "build": "node scripts/clean-dist.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     "prepack": "node scripts/self-containment.mjs"
   },
   "dependencies": {
