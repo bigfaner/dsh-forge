@@ -1,24 +1,25 @@
-// impl-checkpoint 三员工具面（bug a033636f——fix-8 单装工具族注册缝补件：plugin-forge
-// src/tools/impl-checkpoint.ts 直迁改锚 task-loop 域面）。① checkpoints 域服务（本插件
-// domain/checkpoints createCheckpointsService）薄封装：唯一约束 / wave_seq 规则 / append-only
-// 全在域内承载，本壳只做参数防御收窄 + 路由 + 双渲染，零业务规则。跨容器清单 = 任务域
-// listTasks 枚举容器后逐容器取流水（域查询按 slug 单容器——工具层组合，不复制域逻辑）。
-// 任务域风格：域 typed 错误原样抛出（失败信封退役——query-task 同口径），render 纯投影。
+// impl-checkpoint 双员工具面（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
+// ① record_impl_checkpoint 只留 slug、mark 顶层入参：四计数快照由服务端按既有快照口径
+//    （dispatch-core settle computeWaveSnapshot 单源）现算；wave_seq 缺省域侧自动递增；
+//    base_commit_hash = 会话工作目录 git HEAD（取不到不拒——落空字符串哨兵 + info 级诊断，
+//    AGENTS §7 不得静默）。② query_impl_checkpoints 合并原 query_impl_checkpoint 与
+//    list_impl_checkpoints：slug 可选——给 slug = 单容器时间线 + 四项硬指标；不给 slug =
+//    任务域 listTasks 枚举容器后逐容器取流水（域查询按 slug 单容器——工具层组合，不复制
+//    域逻辑），单容器读取失败不影响其它容器且失败容器在结果中列出。
+// 任务域风格：域 typed 错误原样抛出（里程碑唯一拒重的错误信息自带 mark 与 wave_seq），
+// render 纯投影——空字符串 base_commit_hash 文本显示「无 HEAD」。
 import {
   type CheckpointMark,
   type CheckpointRow,
-  type CheckpointSnapshots,
   type CheckpointsService,
 } from "../domain/checkpoints/service.js";
 import type { TaskCard } from "../domain/tasks/types.js";
-import {
-  optionalNonNegativeInteger,
-  optionalStringArray,
-  requireArgsObject,
-  requiredEnum,
-  requiredString,
-} from "./args.js";
+import type { TasksService } from "../domain/tasks/service.js";
+import { computeWaveSnapshot, gitHeadCommit, type HeadCommitResolver } from "../dispatch-core/settle.js";
+import { requireArgsObject, optionalStringArray, requiredEnum, requiredString } from "./args.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import { sessionContextOf } from "./session.js";
+import { emitForgeDiag, type ForgeDiagEmitFace, type ToolExecFace } from "../faces.js";
 
 /** 标记词库（域 CheckpointMark 联合类型同源镜像——DDL CHECK / 服务端预检背书） */
 export const CHECKPOINT_MARKS = [
@@ -30,16 +31,20 @@ export const CHECKPOINT_MARKS = [
   "derived-to-child",
 ] as const;
 
-/** 任务域清单消费面（跨容器枚举——listTasks 单法窄面） */
+/** 任务域消费面（跨容器枚举 listTasks 单法窄面——query 无 slug 形态用） */
 export interface TasksListFace {
   listTasks(q: { readonly projectKey: string }): Promise<readonly TaskCard[]>;
 }
 
-/** 三员共用 deps（域服务注入 + projectKey 解析缝——任务动词工具同形） */
+/** 双员共用 deps（域服务注入 + 快照/清单任务域面 + projectKey/HEAD/诊断缝——任务动词工具同形） */
 export interface ImplCheckpointToolDeps {
   readonly checkpoints: CheckpointsService;
-  readonly tasks: TasksListFace;
+  readonly tasks: TasksListFace & Pick<TasksService, "taskStats" | "taskSettlements">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
+  /** 会话工作目录 HEAD 解析缝（缺省 = dispatch-core gitHeadCommit——单测注入桩） */
+  readonly resolveHeadCommit?: HeadCommitResolver;
+  /** 诊断发射缝（无 HEAD 降级留痕——缺席 = 零留痕静默，生产装配恒注入） */
+  readonly diag?: ForgeDiagEmitFace;
 }
 
 // ─────────────────────────── 四项硬指标（纯投影） ───────────────────────────
@@ -69,32 +74,6 @@ export function computeCheckpointMetrics(rows: readonly CheckpointRow[]): Checkp
   };
 }
 
-/** 快照面收窄（snapshots 入参对象——四计数非负整数，缺省零） */
-function snapshotsInputOf(a: Record<string, unknown>, tool: string): CheckpointSnapshots {
-  const raw = a["snapshots"];
-  if (raw === undefined) return { tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 };
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error(`${tool}: snapshots must be an object of non-negative integer counters`);
-  }
-  const s = raw as Record<string, unknown>;
-  return {
-    tasksTotal: optionalNonNegativeInteger(s, "tasksTotal", tool) ?? 0,
-    commitsTotal: optionalNonNegativeInteger(s, "commitsTotal", tool) ?? 0,
-    fixesTotal: optionalNonNegativeInteger(s, "fixesTotal", tool) ?? 0,
-    evidenceDebtsTotal: optionalNonNegativeInteger(s, "evidenceDebtsTotal", tool) ?? 0,
-  };
-}
-
-/** 可选正整数（wave_seq——review-wave-N 专用） */
-function optionalPositiveInteger(a: Record<string, unknown>, key: string, tool: string): number | undefined {
-  const v = a[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 1) {
-    throw new Error(`${tool}: ${key} must be a positive integer`);
-  }
-  return v;
-}
-
 /** mark 元素词表收窄 */
 function optionalMarkArray(a: Record<string, unknown>, key: string, tool: string): CheckpointMark[] | undefined {
   const raw = optionalStringArray(a, key, tool);
@@ -112,26 +91,29 @@ function textOf(text: string): readonly { readonly type: "text"; readonly text: 
   return [{ type: "text", text }];
 }
 
+/** base_commit_hash 文本显示（空字符串哨兵 = 「无 HEAD」） */
+function commitDisplayOf(hash: string): string {
+  return hash === "" ? "无 HEAD" : hash.slice(0, 12);
+}
+
+/** 检查点行统一单行投影（两种查询形态同字段：时间、标记（带波序）、提交哈希、四计数；
+ *  跨容器形态行首再带容器 slug） */
+function checkpointLineOf(c: CheckpointRow, withSlug: boolean): string {
+  const seq = c.waveSeq !== undefined ? `#${String(c.waveSeq)}` : "";
+  const slug = withSlug ? `${c.slug} ` : "";
+  return `- ${slug}${c.createdAt} ${c.mark}${seq} @${commitDisplayOf(c.baseCommitHash)} (tasks=${String(c.tasksTotal)} commits=${String(c.commitsTotal)} fixes=${String(c.fixesTotal)} debts=${String(c.evidenceDebtsTotal)})`;
+}
+
 // ─────────────────────────── record_impl_checkpoint ───────────────────────────
 
 const RECORD_TOOL = "record_impl_checkpoint";
 
-/** 参数防御性收窄 */
-export function parseRecordImplCheckpointArgs(args: unknown): {
-  slug: string;
-  mark: CheckpointMark;
-  waveSeq?: number;
-  baseCommitHash: string;
-  snapshots: CheckpointSnapshots;
-} {
+/** 参数防御性收窄（顶层恰 slug、mark——快照/wave_seq/提交哈希全服务端取） */
+export function parseRecordImplCheckpointArgs(args: unknown): { slug: string; mark: CheckpointMark } {
   const a = requireArgsObject(args, RECORD_TOOL);
-  const waveSeq = optionalPositiveInteger(a, "wave_seq", RECORD_TOOL);
   return {
     slug: requiredString(a, "slug", RECORD_TOOL),
     mark: requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL),
-    ...(waveSeq !== undefined ? { waveSeq } : {}),
-    baseCommitHash: requiredString(a, "base_commit_hash", RECORD_TOOL),
-    snapshots: snapshotsInputOf(a, RECORD_TOOL),
   };
 }
 
@@ -140,21 +122,15 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
   return {
     name: RECORD_TOOL,
     description:
-      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). Args: slug (container slug), mark (first-pass-complete / retro-done / review-wave-N / stabilized / merged / derived-to-child), base_commit_hash (container branch HEAD at mark time), optional wave_seq (review-wave-N only — omit to auto-increment), optional snapshots counters (default zero). Milestone marks are unique per (container, mark, wave_seq); duplicates are rejected. Zero business rules here — validation and persistence live in the checkpoints domain.",
+      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). The four snapshot counters, the wave sequence and the base commit hash (session worktree HEAD; unavailable → stored as empty string) are all taken server-side — do not pass them. Duplicate milestone marks are rejected with the existing mark and wave sequence named.",
     parameters: {
       type: "object",
+      additionalProperties: false,
       properties: {
         slug: { type: "string", description: "Container slug the checkpoint attaches to." },
-        mark: { type: "string", description: "Checkpoint mark — one of the five milestone marks plus derived-to-child." },
-        wave_seq: { type: "number", description: "Wave number, review-wave-N only (positive integer; omit = auto-increment max+1)." },
-        base_commit_hash: { type: "string", description: "Container branch HEAD commit hash at mark time." },
-        snapshots: {
-          type: "object",
-          description:
-            "Optional counters at mark time (tasksTotal/commitsTotal/fixesTotal/evidenceDebtsTotal, non-negative integers; default zero) — the four hard metrics are frame differences of these counters.",
-        },
+        mark: { type: "string", enum: [...CHECKPOINT_MARKS], description: "Checkpoint mark to append." },
       },
-      required: ["slug", "mark", "base_commit_hash"],
+      required: ["slug", "mark"],
     },
     output: {
       schema: {},
@@ -162,7 +138,7 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
         const { checkpoint } = value as { checkpoint: CheckpointRow };
         const bits = [`- ${checkpoint.mark}${checkpoint.waveSeq !== undefined ? `#${String(checkpoint.waveSeq)}` : ""}`];
         bits.push(`  container: ${checkpoint.slug}`);
-        bits.push(`  base commit: ${checkpoint.baseCommitHash}`);
+        bits.push(`  base commit: ${commitDisplayOf(checkpoint.baseCommitHash)}`);
         bits.push(
           `  snapshots: tasks=${String(checkpoint.tasksTotal)} commits=${String(checkpoint.commitsTotal)} fixes=${String(checkpoint.fixesTotal)} evidenceDebts=${String(checkpoint.evidenceDebtsTotal)}`,
         );
@@ -172,127 +148,144 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
     async execute(args: unknown, exec: TaskToolExecFace): Promise<{ checkpoint: CheckpointRow }> {
       const parsed = parseRecordImplCheckpointArgs(args);
       const projectKey = deps.resolveProjectKey(exec);
+      // 四计数快照：既有快照口径服务端现算（settle computeWaveSnapshot 单源——容器任务域全集；
+      // 入参面窄化 TasksListFace+快照两法，快照函数只消费这两法——结构面收窄透传）
+      const snapshots = await computeWaveSnapshot(deps.tasks as TasksService, projectKey, { slug: parsed.slug });
+      // base_commit_hash：会话工作目录 git HEAD；取不到不拒——空字符串哨兵 + info 级诊断留痕
+      const cwd = sessionContextOf(exec as ToolExecFace).cwd;
+      const head = cwd !== undefined ? await (deps.resolveHeadCommit ?? gitHeadCommit)(cwd) : undefined;
+      if (head === undefined) {
+        emitForgeDiag(deps.diag, {
+          level: "info",
+          event: "task-loop-checkpoint",
+          message: `record_impl_checkpoint: no base commit resolvable for ${parsed.slug} — base_commit_hash stored as empty (无 HEAD)`,
+          projectId: projectKey,
+        });
+      }
+      // wave_seq 不传——域侧既有规则自动递增（review-wave-N max+1）
       const checkpoint = await deps.checkpoints.appendCheckpoint({
         projectKey,
         containerSlug: parsed.slug,
         mark: parsed.mark,
-        ...(parsed.waveSeq !== undefined ? { waveSeq: parsed.waveSeq } : {}),
-        baseCommitHash: parsed.baseCommitHash,
-        snapshots: parsed.snapshots,
+        baseCommitHash: head ?? "",
+        snapshots,
       });
       return { checkpoint };
     },
   };
 }
 
-// ─────────────────────────── query_impl_checkpoint ───────────────────────────
+// ─────────────────────────── query_impl_checkpoints ───────────────────────────
 
-const QUERY_TOOL = "query_impl_checkpoint";
+const QUERY_TOOL = "query_impl_checkpoints";
 
-/** 参数防御性收窄 */
-export function parseQueryImplCheckpointArgs(args: unknown): { slug: string; marks?: readonly CheckpointMark[] } {
+/** 参数防御性收窄（slug/marks 均可选——不给 slug = 跨容器清单） */
+export function parseQueryImplCheckpointsArgs(args: unknown): { slug?: string; marks?: readonly CheckpointMark[] } {
   const a = requireArgsObject(args, QUERY_TOOL);
   const marks = optionalMarkArray(a, "marks", QUERY_TOOL);
-  return { slug: requiredString(a, "slug", QUERY_TOOL), ...(marks !== undefined ? { marks } : {}) };
+  const slug = optionalSlug(a);
+  return { ...(slug !== undefined ? { slug } : {}), ...(marks !== undefined ? { marks } : {}) };
 }
 
-/** query tool 定义工厂（时序查 + 标记过滤 + 四项硬指标现算） */
-export function createQueryImplCheckpointTool(deps: ImplCheckpointToolDeps): TaskToolDefinition {
+/** 可选字符串 slug（空串视为缺省——同 optionalString 口径，不引 args.ts 新原语） */
+function optionalSlug(a: Record<string, unknown>): string | undefined {
+  const v = a["slug"];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new Error(`${QUERY_TOOL}: slug must be a string`);
+  return v === "" ? undefined : v;
+}
+
+/** 跨容器单容器读取失败行（失败容器列出——不吞掉、不拖垮其它容器） */
+export interface FailedContainer {
+  readonly slug: string;
+  readonly error: string;
+}
+
+/** query tool 返回（slug 形态 = 时间线 + 四项硬指标；无 slug 形态 = 跨容器清单 + 失败容器面） */
+export interface QueryImplCheckpointsResult {
+  readonly checkpoints: readonly CheckpointRow[];
+  readonly metrics?: CheckpointMetrics;
+  readonly failedContainers?: readonly FailedContainer[];
+}
+
+/** query tool 定义工厂（单容器时间线 + 硬指标 / 跨容器清单——双形态合并单工具） */
+export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): TaskToolDefinition {
   return {
     name: QUERY_TOOL,
     description:
-      "Query one container's implementation checkpoint timeline in chronological order (main agent only), with optional mark filtering (subset of the six marks) and the four hard metrics computed from the frames: firstPassRate (first-pass tasks / terminal tasks), reworkCommitRatio (post-first-pass commit share), reviewWaveCount (review-wave-N rows), fixDensity (fix tasks / tasks). Metrics items without their required frames are omitted.",
+      "Query implementation checkpoints (main agent only). With slug: that container's chronological timeline plus the four hard metrics computed from the frames. Without slug: the checkpoint rows across all containers, each row annotated with container slug (no metrics); a container that fails to read is listed without affecting the others.",
     parameters: {
       type: "object",
+      additionalProperties: false,
       properties: {
-        slug: { type: "string", description: "Container slug whose checkpoint timeline to read." },
-        marks: { type: "array", items: { type: "string" }, description: "Mark filter (subset of the six marks); empty or omitted = all." },
-      },
-      required: ["slug"],
-    },
-    output: {
-      schema: {},
-      render: (_args, value) => {
-        const { checkpoints, metrics } = value as { checkpoints: readonly CheckpointRow[]; metrics: CheckpointMetrics };
-        const lines = checkpoints.map((c) => {
-          const seq = c.waveSeq !== undefined ? `#${String(c.waveSeq)}` : "";
-          return `- ${c.createdAt} ${c.mark}${seq} @${c.baseCommitHash.slice(0, 12)} (tasks=${String(c.tasksTotal)} commits=${String(c.commitsTotal)} fixes=${String(c.fixesTotal)} debts=${String(c.evidenceDebtsTotal)})`;
-        });
-        if (lines.length === 0) lines.push("(no checkpoints)");
-        const m: string[] = [];
-        if (metrics.firstPassRate !== undefined) m.push(`firstPassRate=${metrics.firstPassRate.toFixed(3)}`);
-        if (metrics.reworkCommitRatio !== undefined) m.push(`reworkCommitRatio=${metrics.reworkCommitRatio.toFixed(3)}`);
-        m.push(`reviewWaveCount=${String(metrics.reviewWaveCount)}`);
-        if (metrics.fixDensity !== undefined) m.push(`fixDensity=${metrics.fixDensity.toFixed(3)}`);
-        lines.push(`metrics: ${m.join(" / ")}`);
-        return textOf([`✓ ${String(checkpoints.length)} checkpoint(s)`, ...lines].join("\n"));
-      },
-    },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<{ checkpoints: readonly CheckpointRow[]; metrics: CheckpointMetrics }> {
-      const parsed = parseQueryImplCheckpointArgs(args);
-      const projectKey = deps.resolveProjectKey(exec);
-      const checkpoints = await deps.checkpoints.listCheckpoints({
-        projectKey,
-        slug: parsed.slug,
-        ...(parsed.marks !== undefined ? { marks: parsed.marks } : {}),
-      });
-      return { checkpoints, metrics: computeCheckpointMetrics(checkpoints) };
-    },
-  };
-}
-
-// ─────────────────────────── list_impl_checkpoints ───────────────────────────
-
-const LIST_TOOL = "list_impl_checkpoints";
-
-/** 参数防御性收窄（mark 词表过滤可选） */
-export function parseListImplCheckpointsArgs(args: unknown): { marks?: readonly CheckpointMark[] } {
-  const a = requireArgsObject(args, LIST_TOOL);
-  const marks = optionalMarkArray(a, "marks", LIST_TOOL);
-  return marks === undefined ? {} : { marks };
-}
-
-/** list tool 定义工厂（跨容器清单——任务域枚举容器后逐容器取流水） */
-export function createListImplCheckpointsTool(deps: ImplCheckpointToolDeps): TaskToolDefinition {
-  return {
-    name: LIST_TOOL,
-    description:
-      "List implementation checkpoints across all task containers in the project (main agent only): per-container chronological rows annotated with container slug. Cross-container survey face — use for trend comparison across containers; single-container timeline + metrics go through query_impl_checkpoint.",
-    parameters: {
-      type: "object",
-      properties: {
-        marks: { type: "array", items: { type: "string" }, description: "Mark filter (subset of the six marks); empty or omitted = all." },
+        slug: { type: "string", description: "Container slug whose checkpoint timeline to read; omit for the cross-container checklist." },
+        marks: {
+          type: "array",
+          items: { type: "string", enum: [...CHECKPOINT_MARKS] },
+          description: "Mark filter; empty or omitted = all.",
+        },
       },
     },
     output: {
       schema: {},
       render: (_args, value) => {
-        const { checkpoints } = value as { checkpoints: readonly CheckpointRow[] };
+        const { checkpoints, metrics, failedContainers } = value as QueryImplCheckpointsResult;
+        const withSlug = metrics === undefined;
         const lines =
           checkpoints.length === 0
             ? ["(no checkpoints)"]
-            : checkpoints.map((c) => {
-                const seq = c.waveSeq !== undefined ? `#${String(c.waveSeq)}` : "";
-                return `- ${c.slug} ${c.createdAt} ${c.mark}${seq} @${c.baseCommitHash.slice(0, 12)}`;
-              });
-        return textOf([`✓ ${String(checkpoints.length)} checkpoint(s) across containers`, ...lines].join("\n"));
+            : checkpoints.map((c) => checkpointLineOf(c, withSlug));
+        if (metrics !== undefined) {
+          const m: string[] = [];
+          if (metrics.firstPassRate !== undefined) m.push(`firstPassRate=${metrics.firstPassRate.toFixed(3)}`);
+          if (metrics.reworkCommitRatio !== undefined) m.push(`reworkCommitRatio=${metrics.reworkCommitRatio.toFixed(3)}`);
+          m.push(`reviewWaveCount=${String(metrics.reviewWaveCount)}`);
+          if (metrics.fixDensity !== undefined) m.push(`fixDensity=${metrics.fixDensity.toFixed(3)}`);
+          lines.push(`metrics: ${m.join(" / ")}`);
+        }
+        for (const f of failedContainers ?? []) {
+          lines.push(`! read failed: ${f.slug} (${f.error})`);
+        }
+        return textOf([`✓ ${String(checkpoints.length)} checkpoint(s)`, ...lines].join("\n"));
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<{ checkpoints: readonly CheckpointRow[] }> {
-      parseListImplCheckpointsArgs(args);
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryImplCheckpointsResult> {
+      const parsed = parseQueryImplCheckpointsArgs(args);
       const projectKey = deps.resolveProjectKey(exec);
+      const marks = parsed.marks;
+      if (parsed.slug !== undefined) {
+        // 单容器形态：时序查 + 标记过滤 + 四项硬指标现算
+        const checkpoints = await deps.checkpoints.listCheckpoints({
+          projectKey,
+          slug: parsed.slug,
+          ...(marks !== undefined ? { marks } : {}),
+        });
+        return { checkpoints, metrics: computeCheckpointMetrics(checkpoints) };
+      }
+      // 跨容器形态：任务域枚举容器后逐容器取流水——单容器失败不影响其它容器且列出
       const cards = await deps.tasks.listTasks({ projectKey });
       const slugs = [...new Set(cards.map((t) => t.slug))];
       const grouped = await Promise.all(
-        slugs.map(async (slug) => {
+        slugs.map(async (slug): Promise<{ rows: readonly CheckpointRow[]; failed?: FailedContainer }> => {
           try {
-            return await deps.checkpoints.listCheckpoints({ projectKey, slug });
-          } catch {
-            return [] as readonly CheckpointRow[];
+            return {
+              rows: await deps.checkpoints.listCheckpoints({
+                projectKey,
+                slug,
+                ...(marks !== undefined ? { marks } : {}),
+              }),
+            };
+          } catch (cause) {
+            return { rows: [], failed: { slug, error: cause instanceof Error ? cause.message : String(cause) } };
           }
         }),
       );
-      return { checkpoints: grouped.flat() };
+      const checkpoints = grouped
+        .flatMap((g) => g.rows)
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
+      const failedContainers = grouped.flatMap((g) => (g.failed !== undefined ? [g.failed] : []));
+      return { checkpoints, ...(failedContainers.length > 0 ? { failedContainers } : {}) };
     },
   };
 }

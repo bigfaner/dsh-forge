@@ -63,9 +63,8 @@ const FORGE_DENY_IN_WORKER: readonly string[] = [
   "update_task",
   "task_stats",
   "list_tasks",
-  "record_impl_checkpoint", // 实现检查点三工具——仅主 agent 面（记录/查询/跨容器清单）
-  "query_impl_checkpoint",
-  "list_impl_checkpoints",
+  "record_impl_checkpoint", // 实现检查点双工具——仅主 agent 面（记录/查询含跨容器清单）
+  "query_impl_checkpoints",
   "pause_task", // 单任务暂停入口仅主 agent 面（worker 拒）
   "unblock_task", // blocked→pending 出口仅主 agent 面（worker 拒）
   "knowledge_supersede",

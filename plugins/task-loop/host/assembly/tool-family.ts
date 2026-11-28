@@ -1,5 +1,5 @@
 // host/assembly · tool-family.ts —— 单装工具族装配（bug a033636f——fix-8）：
-// 任务域 14 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+// 任务域 13 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
 // 定位 = 装配缝合零域逻辑：工具薄封装消费本插件两域服务（tasks/checkpoints）；循环内核
 // 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级，循环正确性
 // 只依赖宿主事件）。返回注册清单 + 循环卸载收口（driver.dispose——活循环同步终态注销）。
@@ -59,8 +59,7 @@ import { createTaskStatsTool } from "../tools/task-stats.js";
 import { createUnblockTaskTool } from "../tools/unblock-task.js";
 import { createUpdateTaskTool } from "../tools/update-task.js";
 import {
-  createListImplCheckpointsTool,
-  createQueryImplCheckpointTool,
+  createQueryImplCheckpointsTool,
   createRecordImplCheckpointTool,
 } from "../tools/impl-checkpoint.js";
 
@@ -370,7 +369,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   });
 
-  // ── 工具族 14 员（10 任务动词 + batch_add_tasks + impl_checkpoint 三员 + dispatch/stop）──
+  // ── 工具族 13 员（10 任务动词 + batch_add_tasks + impl_checkpoint 双员 + dispatch/stop）──
   const loop = { driver, registry };
   const unprepared: readonly TaskToolDefinition[] = [
     createAddTaskTool({ verbDeps, resolveProjectKey }),
@@ -384,9 +383,13 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createUnblockTaskTool({ verbDeps, resolveProjectKey }),
     createDispatchTaskTool({ verbDeps, resolveProjectKey, loop }),
     createStopTaskLoopTool({ loop }),
-    createRecordImplCheckpointTool({ checkpoints: services.checkpoints, tasks: services.tasks, resolveProjectKey }),
-    createQueryImplCheckpointTool({ checkpoints: services.checkpoints, tasks: services.tasks, resolveProjectKey }),
-    createListImplCheckpointsTool({ checkpoints: services.checkpoints, tasks: services.tasks, resolveProjectKey }),
+    createRecordImplCheckpointTool({
+      checkpoints: services.checkpoints,
+      tasks: services.tasks,
+      resolveProjectKey,
+      ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    }),
+    createQueryImplCheckpointsTool({ checkpoints: services.checkpoints, tasks: services.tasks, resolveProjectKey }),
   ];
   // 会话 → 容器目录记忆缝（bug a93c1277）：forgeEvents 在场时逐员包 execute——执行前
   // prepare（exec 会话 cwd → deriveTaskStoreDir 派生容器目录记忆）。worker 会话继承父
@@ -405,7 +408,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   emitForgeDiag(diagEmit, {
     level: "info",
     event: "task-loop-tools",
-    message: `单装工具族装配完成：${String(tools.length)} 员（10 任务动词 + batch_add_tasks + impl_checkpoint 三员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（10 任务动词 + batch_add_tasks + impl_checkpoint 双员 + dispatch/stop）`,
   });
   return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery };
 }

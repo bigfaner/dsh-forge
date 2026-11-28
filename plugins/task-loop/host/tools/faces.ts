@@ -22,7 +22,7 @@ export interface TaskToolParametersSchema {
  *  object 节点允许逐键嵌套声明 + 数值上下界） */
 export interface TaskToolParameterProperty {
   readonly type: "string" | "integer" | "number" | "boolean" | "array" | "object";
-  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean" } | { readonly type: "object"; readonly properties: Readonly<Record<string, TaskToolParameterProperty>> };
+  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean"; readonly enum?: readonly string[] } | { readonly type: "object"; readonly properties: Readonly<Record<string, TaskToolParameterProperty>> };
   readonly properties?: Readonly<Record<string, TaskToolParameterProperty>>;
   readonly enum?: readonly string[];
   readonly minimum?: number;

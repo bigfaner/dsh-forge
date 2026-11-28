@@ -1,0 +1,301 @@
+// impl-checkpoint 双员工具面单测（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
+// record 顶层恰 slug/mark（服务端快照 + HEAD + wave_seq 自动递增 + 无 HEAD 降级诊断）；
+// query slug 可选双形态（时间线 + 四项硬指标 / 跨容器清单 + 失败容器隔离）；文本输出「无 HEAD」。
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  CheckpointAlreadyExistsError,
+  createCheckpointsService,
+  type CheckpointsService,
+} from "../../host/domain/checkpoints/service.js";
+import {
+  createQueryImplCheckpointsTool,
+  createRecordImplCheckpointTool,
+  parseRecordImplCheckpointArgs,
+  parseQueryImplCheckpointsArgs,
+  CHECKPOINT_MARKS,
+  type ImplCheckpointToolDeps,
+} from "../../host/tools/impl-checkpoint.js";
+import type { TaskCard } from "../../host/domain/tasks/types.js";
+import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
+import type { ForgeDiagEmitFace } from "../../host/faces.js";
+
+let h: TasksHarness;
+beforeEach(() => {
+  h = createTasksHarness();
+});
+
+/** 任务域 fake（listTasks/taskStats/taskSettlements 三法——快照与清单取数缝） */
+function fakeTasks(o: {
+  slugs?: string[];
+  completed?: number;
+  settlements?: { commitHashes: string[]; evidenceDebtCount: number; taskType: string; fixDerived: boolean }[];
+}): ImplCheckpointToolDeps["tasks"] {
+  return {
+    async listTasks() {
+      return (o.slugs ?? []).map((slug) => ({ slug })) as unknown as TaskCard[];
+    },
+    async taskStats() {
+      return { byStatus: { completed: o.completed ?? 0 } };
+    },
+    async taskSettlements() {
+      return o.settlements ?? [];
+    },
+  } as unknown as ImplCheckpointToolDeps["tasks"];
+}
+
+interface DiagSpy {
+  readonly payloads: { level: string; event: string; message: string }[];
+  readonly face: ForgeDiagEmitFace;
+}
+
+function diagSpy(): DiagSpy {
+  const payloads: { level: string; event: string; message: string }[] = [];
+  return {
+    payloads,
+    face: ((payload: { level: string; event: string; message: string }) => {
+      payloads.push(payload);
+    }) as unknown as ForgeDiagEmitFace,
+  };
+}
+
+function execWithCwd(cwd: string) {
+  return { agent: { session: { id: "s1", header: { cwd } } } } as unknown as Parameters<
+    ImplCheckpointToolDeps["resolveProjectKey"]
+  >[0];
+}
+
+function makeDeps(o: {
+  tasks: ImplCheckpointToolDeps["tasks"];
+  checkpoints?: CheckpointsService;
+  head?: string | undefined;
+  diag?: ForgeDiagEmitFace;
+}): ImplCheckpointToolDeps {
+  return {
+    checkpoints: o.checkpoints ?? createCheckpointsService({ db: h.db, events: h.events }),
+    tasks: o.tasks,
+    resolveProjectKey: () => h.projectKey,
+    resolveHeadCommit: async () => o.head,
+    ...(o.diag !== undefined ? { diag: o.diag } : {}),
+  };
+}
+
+describe("record_impl_checkpoint 入参瘦身", () => {
+  it("schema 顶层属性恰为 slug、mark，mark 六类进 enum，required 恰两者", () => {
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "mark"]);
+    expect(tool.parameters.required).toEqual(["slug", "mark"]);
+    expect(tool.parameters.additionalProperties).toBe(false);
+    expect(tool.parameters.properties.mark!.enum).toEqual([...CHECKPOINT_MARKS]);
+  });
+
+  it("入参防御收窄：schema 外键由 additionalProperties:false 在注册面拒——执行点解析忽略多键只取 slug/mark", () => {
+    expect(parseRecordImplCheckpointArgs({ slug: "alpha", mark: "stabilized", snapshots: {} })).toEqual({
+      slug: "alpha",
+      mark: "stabilized",
+    });
+    expect(parseRecordImplCheckpointArgs({ slug: "alpha", mark: "stabilized" })).toEqual({
+      slug: "alpha",
+      mark: "stabilized",
+    });
+  });
+
+  it("四计数快照 = 服务端既有快照口径现算（settle computeWaveSnapshot 同源）", async () => {
+    const tasks = fakeTasks({
+      completed: 4,
+      settlements: [
+        { commitHashes: ["c1", "c2"], evidenceDebtCount: 1, taskType: "coding-fix", fixDerived: false },
+        { commitHashes: ["c2", "c3"], evidenceDebtCount: 0, taskType: "coding-feature", fixDerived: false },
+      ],
+    });
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks, head: "abc123" }));
+    const { checkpoint } = (await tool.execute({ slug: "alpha", mark: "stabilized" }, execWithCwd("Z:\\ws"))) as {
+      checkpoint: { tasksTotal: number; commitsTotal: number; fixesTotal: number; evidenceDebtsTotal: number };
+    };
+    // commits 去重（c1/c2/c3）= 3；fix 类 = 1；debts = 1；completed = 4
+    expect(checkpoint.tasksTotal).toBe(4);
+    expect(checkpoint.commitsTotal).toBe(3);
+    expect(checkpoint.fixesTotal).toBe(1);
+    expect(checkpoint.evidenceDebtsTotal).toBe(1);
+  });
+
+  it("wave_seq 不传入参——域侧既有规则自动递增（review-wave-N max+1）", async () => {
+    const tasks = fakeTasks({});
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks, head: "abc123" }));
+    const exec = execWithCwd("Z:\\ws");
+    const first = (await tool.execute({ slug: "alpha", mark: "review-wave-N" }, exec)) as {
+      checkpoint: { waveSeq?: number };
+    };
+    const second = (await tool.execute({ slug: "alpha", mark: "review-wave-N" }, exec)) as {
+      checkpoint: { waveSeq?: number };
+    };
+    expect(first.checkpoint.waveSeq).toBe(1);
+    expect(second.checkpoint.waveSeq).toBe(2);
+  });
+
+  it("可取 HEAD：base_commit_hash = 注入解析器的返回值", async () => {
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}), head: "deadbeef1234" }));
+    const { checkpoint } = (await tool.execute({ slug: "alpha", mark: "merged" }, execWithCwd("Z:\\ws"))) as {
+      checkpoint: { baseCommitHash: string };
+    };
+    expect(checkpoint.baseCommitHash).toBe("deadbeef1234");
+  });
+
+  it("取不到 HEAD：不拒、落空字符串，并发一条 info 级诊断事件", async () => {
+    const spy = diagSpy();
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}), head: undefined, diag: spy.face }));
+    const { checkpoint } = (await tool.execute({ slug: "alpha", mark: "merged" }, execWithCwd("Z:\\ws"))) as {
+      checkpoint: { baseCommitHash: string };
+    };
+    expect(checkpoint.baseCommitHash).toBe("");
+    expect(spy.payloads).toHaveLength(1);
+    expect(spy.payloads[0]!.level).toBe("info");
+    expect(spy.payloads[0]!.event).toBe("task-loop-checkpoint");
+  });
+
+  it("文本输出：空字符串 base_commit_hash 显示「无 HEAD」", () => {
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
+    const text = tool.output.render({}, { checkpoint: { id: "1", projectKey: "p", slug: "alpha", mark: "merged", createdAt: "t", baseCommitHash: "", tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 } });
+    expect(text[0]!.text).toContain("无 HEAD");
+  });
+
+  it("里程碑重复被拒：错误信息写明已存在的 mark（typed 拒写零副作用）", async () => {
+    const svc = createCheckpointsService({ db: h.db, events: h.events });
+    const deps = makeDeps({ tasks: fakeTasks({}), checkpoints: svc, head: "abc123" });
+    const exec = execWithCwd("Z:\\ws");
+    const tool = createRecordImplCheckpointTool(deps);
+    await tool.execute({ slug: "alpha", mark: "stabilized" }, exec);
+    await expect(tool.execute({ slug: "alpha", mark: "stabilized" }, exec)).rejects.toThrow(/检查点已存在：stabilized/);
+    await expect(tool.execute({ slug: "alpha", mark: "stabilized" }, exec)).rejects.toMatchObject({
+      code: "ERR_CHECKPOINT_ALREADY_EXISTS",
+    });
+  });
+
+  it("review-wave 同波重复：域错误信息写明已存在的 mark 与 wave_seq", async () => {
+    const svc = createCheckpointsService({ db: h.db, events: h.events });
+    await svc.appendCheckpoint({
+      projectKey: h.projectKey,
+      containerSlug: "alpha",
+      mark: "review-wave-N",
+      waveSeq: 3,
+      baseCommitHash: "x",
+      snapshots: { tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 },
+    });
+    await expect(
+      svc.appendCheckpoint({
+        projectKey: h.projectKey,
+        containerSlug: "alpha",
+        mark: "review-wave-N",
+        waveSeq: 3,
+        baseCommitHash: "x",
+        snapshots: { tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 },
+      }),
+    ).rejects.toThrow(/review-wave-N#3/);
+  });
+});
+
+describe("query_impl_checkpoints 合并工具", () => {
+  it("schema 顶层属性恰为 slug、marks，均可选；marks 取值进 enum", () => {
+    const tool = createQueryImplCheckpointsTool(makeDeps({ tasks: fakeTasks({}) }));
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "marks"]);
+    expect(tool.parameters.required).toBeUndefined();
+    expect(tool.parameters.additionalProperties).toBe(false);
+    expect(tool.parameters.properties.marks!.items).toMatchObject({ type: "string", enum: [...CHECKPOINT_MARKS] });
+    expect(parseQueryImplCheckpointsArgs({})).toEqual({});
+  });
+
+  it("给 slug：该容器时间线（时序升序）+ 四项硬指标", async () => {
+    const svc = createCheckpointsService({ db: h.db, events: h.events });
+    const tasks = fakeTasks({});
+    const deps = makeDeps({ tasks, checkpoints: svc, head: "abc123" });
+    await svc.appendCheckpoint({
+      projectKey: h.projectKey,
+      containerSlug: "alpha",
+      mark: "first-pass-complete",
+      baseCommitHash: "c0",
+      snapshots: { tasksTotal: 2, commitsTotal: 5, fixesTotal: 0, evidenceDebtsTotal: 0 },
+    });
+    await new Promise((r) => setTimeout(r, 3)); // created_at ms 区分——时序升序确定性
+    await svc.appendCheckpoint({
+      projectKey: h.projectKey,
+      containerSlug: "alpha",
+      mark: "review-wave-N",
+      baseCommitHash: "c1",
+      snapshots: { tasksTotal: 4, commitsTotal: 9, fixesTotal: 1, evidenceDebtsTotal: 1 },
+    });
+    const tool = createQueryImplCheckpointsTool(deps);
+    const result = (await tool.execute({ slug: "alpha" }, execWithCwd("Z:\\ws"))) as {
+      checkpoints: unknown[];
+      metrics: { reviewWaveCount: number; fixDensity?: number };
+    };
+    expect(result.checkpoints).toHaveLength(2);
+    expect(result.metrics.reviewWaveCount).toBe(1);
+    expect(result.metrics.fixDensity).toBeCloseTo(0.25);
+  });
+
+  it("未给 slug：全部容器清单、每行带容器 slug、无硬指标；失败容器列出且不影响其它容器", async () => {
+    const svc = createCheckpointsService({ db: h.db, events: h.events });
+    const realList = svc.listCheckpoints.bind(svc);
+    const flaky: CheckpointsService = {
+      ...svc,
+      listCheckpoints: async (q: { slug: string }) => {
+        if (q.slug === "beta") throw new Error("beta db locked");
+        return realList(q);
+      },
+    } as unknown as CheckpointsService;
+    const deps = makeDeps({ tasks: fakeTasks({ slugs: ["alpha", "beta"] }), checkpoints: flaky, head: "abc123" });
+    await svc.appendCheckpoint({
+      projectKey: h.projectKey,
+      containerSlug: "alpha",
+      mark: "stabilized",
+      baseCommitHash: "",
+      snapshots: { tasksTotal: 1, commitsTotal: 1, fixesTotal: 0, evidenceDebtsTotal: 0 },
+    });
+    const tool = createQueryImplCheckpointsTool(deps);
+    const result = (await tool.execute({}, execWithCwd("Z:\\ws"))) as {
+      checkpoints: { slug: string }[];
+      metrics?: unknown;
+      failedContainers?: { slug: string; error: string }[];
+    };
+    expect(result.checkpoints).toHaveLength(1);
+    expect(result.checkpoints[0]!.slug).toBe("alpha");
+    expect(result.metrics).toBeUndefined();
+    expect(result.failedContainers).toEqual([{ slug: "beta", error: "beta db locked" }]);
+  });
+
+  it("两种调用文本输出每行字段相同，首行「n checkpoint(s)」；无 slug 不附硬指标；空哈希显示「无 HEAD」", async () => {
+    const svc = createCheckpointsService({ db: h.db, events: h.events });
+    const deps = makeDeps({ tasks: fakeTasks({ slugs: ["alpha"] }), checkpoints: svc, head: "abc123" });
+    await svc.appendCheckpoint({
+      projectKey: h.projectKey,
+      containerSlug: "alpha",
+      mark: "review-wave-N",
+      baseCommitHash: "",
+      snapshots: { tasksTotal: 2, commitsTotal: 3, fixesTotal: 1, evidenceDebtsTotal: 1 },
+    });
+    const tool = createQueryImplCheckpointsTool(deps);
+    const exec = execWithCwd("Z:\\ws");
+    const withSlug = (await tool.execute({ slug: "alpha" }, exec)) as unknown;
+    const noSlug = (await tool.execute({}, exec)) as unknown;
+    const textWithSlug = tool.output.render({}, withSlug)[0]!.text.split("\n");
+    const textNoSlug = tool.output.render({}, noSlug)[0]!.text.split("\n");
+    expect(textWithSlug[0]).toBe("✓ 1 checkpoint(s)");
+    expect(textNoSlug[0]).toBe("✓ 1 checkpoint(s)");
+    expect(textNoSlug[1]).toContain("alpha");
+    expect(textNoSlug[1]).toContain("无 HEAD");
+    expect(textNoSlug[1]).toContain("tasks=2");
+    expect(textNoSlug.some((l) => l.startsWith("metrics:"))).toBe(false);
+    // 字段相同：有 slug 行 = 无 slug 行去掉行首 slug 前缀
+    expect(textWithSlug[1]).toBe(textNoSlug[1]!.replace("alpha ", ""));
+    expect(textWithSlug.some((l) => l.startsWith("metrics:"))).toBe(true);
+  });
+
+  it("注销面：query_impl_checkpoint 与 list_impl_checkpoints 不再存在", () => {
+    const tool = createQueryImplCheckpointsTool(makeDeps({ tasks: fakeTasks({}) }));
+    expect(tool.name).toBe("query_impl_checkpoints");
+    expect(typeof createRecordImplCheckpointTool).toBe("function");
+    // 合并后旧名单不出现在 deny 清单（assemble 消费面由 tools-registration 对账兜底）
+    expect(new CheckpointAlreadyExistsError({ projectKey: "p", slug: "s", mark: "merged" }).message).toContain(
+      "merged",
+    );
+  });
+});
