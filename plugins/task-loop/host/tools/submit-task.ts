@@ -36,12 +36,25 @@ const BLOCK_KINDS = ["new-problem", "same-family-recurrence"] as const;
 
 type BlockKind = (typeof BLOCK_KINDS)[number];
 
+/** 实际值描述（业务校验错误四要素之二：实际值/实际类型原样回显） */
+function actualOf(v: unknown): string {
+  if (v === undefined) return "absent";
+  if (typeof v === "string") return JSON.stringify(v);
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "object") return "object";
+  return String(v);
+}
+
 /** 嵌套对象取值（非对象即拒——gate/files/evidence/evidence_debt/blocked 五对象共用） */
 function objectAt(a: Record<string, unknown>, key: string, tool: string): Record<string, unknown> | undefined {
   const v = a[key];
   if (v === undefined) return undefined;
   if (typeof v !== "object" || v === null || Array.isArray(v)) {
-    throw new Error(`${tool}: ${key} must be an object`);
+    throw new Error(
+      `${tool}: ${key} — expected an object (per schema type=object), got ${actualOf(v)}; ` +
+        `pass ${key} as a JSON object with the keys declared in the schema`,
+    );
   }
   return v as Record<string, unknown>;
 }
@@ -56,14 +69,22 @@ export function gateOf(a: Record<string, unknown>, tool = TOOL): SubmitTaskInput
   const test = optionalBoolean(g, "test", tool);
   const coverage = optionalFraction(g, "coverage", tool);
   const present = [compile, fmt, lint, test].filter((v) => v !== undefined);
+  const given = present.length;
+  const allOrNone =
+    `${tool}: gate.compile/gate.fmt/gate.lint/gate.test — expected all four gate booleans given together (all-or-none), ` +
+    `got ${given} of 4; give gate.compile, gate.fmt, gate.lint and gate.test together, or omit the gate object entirely`;
   if (present.length === 0) {
     if (coverage !== undefined) {
-      throw new Error(`${tool}: gate.coverage requires the four gate results (gate.compile/fmt/lint/test)`);
+      throw new Error(
+        `${tool}: gate.coverage — expected the four gate results given together, ` +
+          `got gate.coverage without gate.compile/gate.fmt/gate.lint/gate.test; ` +
+          `add all four gate booleans alongside gate.coverage, or drop gate.coverage`,
+      );
     }
-    throw new Error(`${tool}: gate results are all-or-none — give gate.compile, gate.fmt, gate.lint and gate.test together`);
+    throw new Error(allOrNone);
   }
   if (present.length !== 4) {
-    throw new Error(`${tool}: gate results are all-or-none — give gate.compile, gate.fmt, gate.lint and gate.test together`);
+    throw new Error(allOrNone);
   }
   return {
     compile: compile === true,
@@ -86,15 +107,24 @@ export function blockedOf(
   const b = objectAt(a, "blocked", tool);
   if (b === undefined) return undefined;
   if (result !== "blocked") {
-    throw new Error(`${tool}: blocked requires result=blocked`);
+    throw new Error(
+      `${tool}: result — expected result=blocked when blocked is given, got result=${result}; ` +
+        `remove the blocked object, or resubmit with result=blocked`,
+    );
   }
   const reason = optionalString(b, "reason", tool);
   if (reason === undefined) {
-    throw new Error(`${tool}: blocked.reason must be a non-empty string (required for result=blocked)`);
+    throw new Error(
+      `${tool}: blocked.reason — expected a non-empty string (required for result=blocked), ` +
+        `got ${actualOf(b["reason"])}; state the concrete blocker in blocked.reason`,
+    );
   }
   const kind = optionalString(b, "kind", tool);
   if (kind === undefined || !BLOCK_KINDS.includes(kind as BlockKind)) {
-    throw new Error(`${tool}: blocked.kind must be one of [${BLOCK_KINDS.join(", ")}]`);
+    throw new Error(
+      `${tool}: blocked.kind — expected one of [${BLOCK_KINDS.join(", ")}], got ${actualOf(b["kind"])}; ` +
+        `set blocked.kind to a listed root-cause classification`,
+    );
   }
   const recurrenceOf = optionalString(b, "recurrence_of", tool);
   return {
@@ -149,7 +179,11 @@ export function evidenceOf(
   const ev = objectAt(a, "evidence", tool);
   const debt = objectAt(a, "evidence_debt", tool);
   if (ev !== undefined && debt !== undefined) {
-    throw new Error(`${tool}: evidence and evidence_debt are mutually exclusive — give exactly one`);
+    throw new Error(
+      `${tool}: evidence / evidence_debt — expected exactly one of evidence, evidence_debt ` +
+        `(mutually exclusive), got both; drop one — real-machine evidence already collected → evidence, ` +
+        `owed e2e evidence → evidence_debt`,
+    );
   }
   let evidence: | { readonly face: string; readonly artifacts: readonly string[]; readonly note?: string } | undefined;
   if (ev !== undefined) {
@@ -157,7 +191,15 @@ export function evidenceOf(
     const artifactsRaw = optionalStringArray(ev, "artifacts", tool);
     const artifacts = artifactsRaw !== undefined && artifactsRaw.length > 0 ? artifactsRaw : undefined;
     if (face === undefined || artifacts === undefined) {
-      throw new Error(`${tool}: evidence.face and a non-empty evidence.artifacts must be given together`);
+      const missing = [
+        ...(face === undefined ? ["evidence.face (non-empty string)"] : []),
+        ...(artifacts === undefined ? ["evidence.artifacts (non-empty array)"] : []),
+      ];
+      throw new Error(
+        `${tool}: evidence.face / evidence.artifacts — expected both given together (non-empty), ` +
+          `missing ${missing.join(" and ")} (got ${actualOf(ev["face"])}, ${actualOf(ev["artifacts"])}); ` +
+          `complete the missing keys, or drop the evidence object`,
+      );
     }
     const note = optionalString(ev, "note", tool);
     evidence = { face, artifacts, ...(note !== undefined ? { note } : {}) };
@@ -168,7 +210,15 @@ export function evidenceOf(
     const specsRaw = optionalStringArray(debt, "specs", tool);
     const specs = specsRaw !== undefined && specsRaw.length > 0 ? specsRaw : undefined;
     if (suite === undefined || specs === undefined) {
-      throw new Error(`${tool}: evidence_debt.suite and a non-empty evidence_debt.specs must be given together`);
+      const missing = [
+        ...(suite === undefined ? ["evidence_debt.suite (non-empty string)"] : []),
+        ...(specs === undefined ? ["evidence_debt.specs (non-empty array)"] : []),
+      ];
+      throw new Error(
+        `${tool}: evidence_debt.suite / evidence_debt.specs — expected both given together (non-empty), ` +
+          `missing ${missing.join(" and ")} (got ${actualOf(debt["suite"])}, ${actualOf(debt["specs"])}); ` +
+          `complete the missing keys, or drop the evidence_debt object`,
+      );
     }
     const note = optionalString(debt, "note", tool);
     evidenceDebt = { suite, specs, ...(note !== undefined ? { note } : {}) };
@@ -182,35 +232,50 @@ export function evidenceOf(
  */
 export function acResultsOf(a: Record<string, unknown>, definition: readonly string[], tool = TOOL): Omit<TaskAcResult, "criterion">[] | undefined {
   const raw = a["ac_results"];
+  const countFix = `add or remove items so ac_results matches the task definition's acceptance criteria one-for-one`;
   if (raw === undefined) {
     // 省略按 0 条计：定义判据非空即同数门拒
     if (definition.length > 0) {
       throw new Error(
-        `${tool}: ac_results must have exactly ${definition.length} item(s) — same count and order as the task definition's acceptance criteria (got 0)`,
+        `${tool}: ac_results — expected exactly ${definition.length} item(s), same count and order as the task ` +
+          `definition's acceptance criteria, got 0 (omitted counts as 0); ${countFix}`,
       );
     }
     return undefined;
   }
   if (!Array.isArray(raw)) {
-    throw new Error(`${tool}: ac_results must be an array of {met, evidence?} items when given`);
+    throw new Error(
+      `${tool}: ac_results — expected an array of {met, evidence?} items, got ${actualOf(raw)}; ` +
+        `pass ac_results as an array with one item per acceptance criterion`,
+    );
   }
   if (raw.length !== definition.length) {
     throw new Error(
-      `${tool}: ac_results must have exactly ${definition.length} item(s) — same count and order as the task definition's acceptance criteria (got ${raw.length})`,
+      `${tool}: ac_results — expected exactly ${definition.length} item(s), same count and order as the task ` +
+        `definition's acceptance criteria, got ${raw.length}; ${countFix}`,
     );
   }
   return raw.map((item, i) => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      throw new Error(`${tool}: ac_results[${i}] must be an object {met, evidence?}`);
+      throw new Error(
+        `${tool}: ac_results[${i}] — expected an object with met (and optional evidence), got ${actualOf(item)}; ` +
+          `pass each ac_results item as an object`,
+      );
     }
     const it = item as Record<string, unknown>;
     const met = it["met"];
     if (typeof met !== "boolean") {
-      throw new Error(`${tool}: ac_results[${i}].met must be a boolean`);
+      throw new Error(
+        `${tool}: ac_results[${i}].met — expected a boolean, got ${actualOf(met)}; ` +
+          `set met to true only when the criterion is actually verified`,
+      );
     }
     const evidence = it["evidence"];
     if (evidence !== undefined && (typeof evidence !== "string" || evidence === "")) {
-      throw new Error(`${tool}: ac_results[${i}].evidence must be a non-empty string when given (test/command + result; long output goes to disk, pass only the path)`);
+      throw new Error(
+        `${tool}: ac_results[${i}].evidence — expected a non-empty string when given, got ${actualOf(evidence)}; ` +
+          `give a one-line proof (test/command + result; long output goes to disk, pass only the path)`,
+      );
     }
     return { met, ...(evidence !== undefined ? { evidence } : {}) };
   });
@@ -231,10 +296,21 @@ export function createSubmitTaskTool(deps: {
 }): TaskToolDefinition {
   return {
     name: TOOL,
-    // 工具级瘦身：只写 schema 表达不了的信息——条件必填、互斥与同给、值的来源与取法。
-    // 退役参数名不出现，也不写迁移提示。
+    // 工具级瘦身：只写 schema 表达不了的信息——工具职责与定位键、条件必填、互斥与同给、
+    // 值的来源与取法、主 agent 代结算。schema 已声明的类型/枚举/必填/上下界不复述，
+    // 退役参数名不出现（整词、前一字符非 `.`），也不写迁移提示。
     description:
-      "Submit the outcome of a claimed task (slug + local_id). result=success requires a one-line summary and the gate object with all four booleans given together (gate.compile/fmt/lint/test; optional gate.coverage fraction 0-1); tasks with acceptance criteria also need gate.test=true, and ac_results ([{met, evidence?}] — one item per criterion in definition order, same count; any met=false rejects) verifies each criterion one-for-one — do NOT restate criterion text, the tool fills it verbatim from the task definition; omitting ac_results counts as 0 items. result=blocked requires the blocked object with a non-empty reason and kind ('new-problem' or 'same-family-recurrence'; recurrence_of optionally names the ledger predecessor bug_id for same-family-recurrence); a blocked card may settle directly via result=success when no fix task is warranted. files = {created, modified, removed} string arrays of actually changed files (forward slashes). On success, evidence ({face, artifacts, note?}) and evidence_debt ({suite, specs, note?}) are mutually exclusive: facets touching a non-exempt runtime domain require exactly one — evidence.artifacts entries must exist on disk; declaring evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
+      "Submit the outcome of a claimed task (slug + local_id); the main agent may settle on behalf of the claiming worker. " +
+      "result=success requires a one-line summary plus the gate object with all four booleans given together (all-or-none); " +
+      "tasks with acceptance criteria also need gate.test=true, and ac_results — one item per criterion, same count and " +
+      "order as the task definition — verifies each criterion one-for-one (any met=false rejects); do not restate " +
+      "criterion text, the tool fills it verbatim from the definition; omitting ac_results counts as 0 items. " +
+      "result=blocked requires the blocked object with a non-empty blocked.reason and a kind from the enum; " +
+      "blocked.recurrence_of names the ledger predecessor bug_id for the recurrence case; a blocked card may " +
+      "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
+      "(forward slashes). On success, evidence and evidence_debt are mutually exclusive and facets touching a " +
+      "non-exempt runtime domain require exactly one — evidence.artifacts entries must exist on disk; declaring " +
+      "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -251,7 +327,7 @@ export function createSubmitTaskTool(deps: {
             fmt: { type: "boolean", description: "Formatting passed." },
             lint: { type: "boolean", description: "Lint passed." },
             test: { type: "boolean", description: "Tests passed (must be true for tasks with acceptance criteria)." },
-            coverage: { type: "number", minimum: 0, maximum: 1, description: "Optional coverage fraction 0-1." },
+            coverage: { type: "number", minimum: 0, maximum: 1, description: "Optional fraction of tests covered." },
           },
         },
         ac_results: {
@@ -298,7 +374,7 @@ export function createSubmitTaskTool(deps: {
           description: "Blocker payload (required for result=blocked).",
           properties: {
             reason: { type: "string", description: "Why the task is blocked (non-empty)." },
-            kind: { type: "string", enum: ["new-problem", "same-family-recurrence"], description: "Root-cause classification: 'new-problem' (first occurrence) or 'same-family-recurrence' (recurrence of a known problem)." },
+            kind: { type: "string", enum: ["new-problem", "same-family-recurrence"], description: "Root-cause classification: first occurrence vs recurrence of a known problem." },
             recurrence_of: { type: "string", description: "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence)." },
           },
         },
@@ -347,7 +423,10 @@ export function createSubmitTaskTool(deps: {
       const { evidence, evidenceDebt } = evidenceOf(a, TOOL);
       const facets = optionalStringArray(a, "facets", TOOL);
       if (facets !== undefined && facets.length === 0) {
-        throw new Error(`${TOOL}: facets must be a non-empty array when given`);
+        throw new Error(
+          `${TOOL}: facets — expected a non-empty array of facet names when given, got an empty array; ` +
+            `list the runtime assembly facets the deliverable touches, or omit facets entirely`,
+        );
       }
 
       // 判据定义取数（服务端能算的不让 agent 报）：条数同数门 + 判据原文同序补齐
@@ -366,8 +445,9 @@ export function createSubmitTaskTool(deps: {
         const missing = missingEvidenceFiles(evidence.artifacts, session.cwd);
         if (missing.length > 0) {
           throw new Error(
-            `${TOOL}: evidence.artifacts missing file(s): ${missing.join(", ")} — ` +
-              `archive the forensic artifacts on disk before settling success`,
+            `${TOOL}: evidence.artifacts — expected every referenced artifact to exist on disk, ` +
+              `missing ${missing.length} path(s): ${missing.join(", ")}; ` +
+              `archive the forensic artifacts at the listed paths before settling result=success`,
           );
         }
       }

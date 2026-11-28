@@ -137,7 +137,12 @@ export class ReasonRequiredError extends Error {
   readonly data: TasksReasonRequiredData;
 
   constructor(data: TasksReasonRequiredData) {
-    super(`${data.verb} 需要 reason（转移缘由必带——空因拒绝）`);
+    const detail =
+      data.verb === "submitTask"
+        ? `blocked.reason — expected a non-empty string (required for result=blocked), got absent/empty; ` +
+          `state the concrete blocker in blocked.reason and resubmit`
+        : `reason — expected a non-empty string (required), got absent/empty; state the concrete reason and retry`;
+    super(`${data.verb}: ${detail}`);
     this.name = "ReasonRequiredError";
     this.data = data;
   }
@@ -176,7 +181,10 @@ export class SummaryRequiredError extends Error {
   readonly data: TasksSummaryRequiredData;
 
   constructor(data: TasksSummaryRequiredData) {
-    super(`${data.verb} result=success 需要 summary（执行摘要必带——空摘要拒绝）`);
+    super(
+      `${data.verb}: summary — expected a non-empty string (required for result=success), got absent/empty; ` +
+        `give a one-line result sentence and resubmit`,
+    );
     this.name = "SummaryRequiredError";
     this.data = data;
   }
@@ -189,8 +197,9 @@ export class TestEvidenceRequiredError extends Error {
 
   constructor(data: TestEvidenceRequiredData) {
     super(
-      `submitTask 缺测试证据：带验收清单的任务 success 结算须 gate.test === true——` +
-        `验收清单（逐条补证据后重新提交）：\n${data.acceptanceCriteria.map((ac) => `- ${ac}`).join("\n")}`,
+      `submitTask: gate.test — expected gate.test=true for tasks with acceptance criteria, got gate.test !== true; ` +
+        `run the test gate until green, then resubmit with gate.test=true — acceptance criteria:\n` +
+        `${data.acceptanceCriteria.map((ac) => `- ${ac}`).join("\n")}`,
     );
     this.name = "TestEvidenceRequiredError";
     this.data = data;
@@ -212,8 +221,9 @@ export class GateSummaryRequiredError extends Error {
 
   constructor(data: TasksGateSummaryRequiredData) {
     super(
-      `${data.verb} 需要 gate 数字摘要：type='gate' 任务结算必带 gate 载荷 ` +
-        `（{compile, fmt, lint, test[, coverage]}——gate 载荷承载）`,
+      `${data.verb}: gate — expected the gate object given together with the four gate booleans ` +
+        `(required for type='gate' tasks settling result=success), got absent; ` +
+        `give gate with all four booleans together and resubmit`,
     );
     this.name = "GateSummaryRequiredError";
     this.data = data;
@@ -231,7 +241,8 @@ export class AcNotMetError extends Error {
 
   constructor(data: AcNotMetData) {
     super(
-      `submitTask AC 逐项核验未通过：${data.unmet.length} 项 met=false——逐项补齐证据后重新提交：\n` +
+      `submitTask: ac_results[].met — expected true for every item, got ${data.unmet.length} item(s) met=false; ` +
+        `collect per-item evidence for each unverified criterion and resubmit:\n` +
         data.unmet.map((u) => `- ${u.criterion}${u.evidence !== undefined ? `（证据：${u.evidence}）` : ""}`).join("\n"),
     );
     this.name = "AcNotMetError";
@@ -266,9 +277,9 @@ export class FixTaskAcRequiredError extends Error {
 
   constructor(data: { readonly verb: "submitTask" }) {
     super(
-      `${data.verb} rescue fix 任务零核销拒写：fix 任务 result=success 必带非空 ac_results ` +
-        `（[{criterion, met, evidence?}] 自报核销快照——零判据 = 未核销，拒绝结算；` +
-        `无法逐条核验时以 result=blocked 收口走 fix 链承接）`,
+      `${data.verb}: ac_results — expected a non-empty ac_results (per-criterion verification required for ` +
+        `rescue fix tasks settling result=success — zero items = unverified), got 0; ` +
+        `verify each criterion one-for-one and resubmit, or settle result=blocked to hand over via the fix chain`,
     );
     this.name = "FixTaskAcRequiredError";
   }
@@ -334,9 +345,11 @@ export class RuntimeEvidenceRequiredError extends Error {
 
   constructor(data: RuntimeEvidenceRequiredData) {
     super(
-      `submitTask 强制域结算缺取证声明：交付物声明运行期装配面 [${data.faces.join(", ")}]——` +
-        `真机取证证据（runtime_evidence）与取证债声明（evidence_debt）二选一必带（AGENTS 1.4：` +
-        `fake 契约测试全绿不算交付；豁免域 = 纯逻辑/纯文档/纯库边界不受影响）`,
+      `submitTask: evidence / evidence_debt — expected evidence or evidence_debt for a success settlement ` +
+        `declaring non-exempt runtime facets, got neither; hit non-exempt facets: [${data.faces.join(", ")}] — ` +
+        `either attach evidence (with evidence.artifacts archived on disk), or declare evidence_debt ` +
+        `(settles now and auto-creates a dependent test-run debt task — never stay blocked on missing e2e evidence; ` +
+        `AGENTS 1.4：fake 契约测试全绿不算交付；豁免域 = 纯逻辑/纯文档/纯库边界不受影响)`,
     );
     this.name = "RuntimeEvidenceRequiredError";
     this.data = data;
@@ -354,8 +367,8 @@ export class RuntimeEvidenceConflictError extends Error {
 
   constructor(data: RuntimeEvidenceConflictData) {
     super(
-      `${data.verb} 取证声明二选一：runtime_evidence（真机取证已做）与 evidence_debt（欠账声明）` +
-        `不可并存——证据在手走证据路径，取证未做走债务路径`,
+      `${data.verb}: evidence / evidence_debt — expected exactly one of evidence, evidence_debt, got both; ` +
+        `drop one — evidence when real-machine evidence is in hand, evidence_debt when the e2e evidence is owed`,
     );
     this.name = "RuntimeEvidenceConflictError";
     this.data = data;

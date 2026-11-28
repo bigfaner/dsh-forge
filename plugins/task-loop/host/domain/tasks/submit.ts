@@ -406,7 +406,10 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         input.runtimeEvidence === undefined &&
         input.evidenceDebt === undefined
       ) {
-        throw new RuntimeEvidenceRequiredError({ faces: input.facets });
+        // 非豁免 facets 明细随错误带回（错误信息四要素：命中的非豁免 facets + 两种改法）
+        throw new RuntimeEvidenceRequiredError({
+          faces: input.facets.filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase())),
+        });
       }
 
       // ②h facets 提示对照 warn 门（双 warn 机械门②——结算 facets ≠ 任务定义 facets

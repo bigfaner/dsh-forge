@@ -82,7 +82,7 @@ describe("gate 对象（all-or-none + coverage 0–1）", () => {
     expect(gateOf({})).toBeUndefined();
     expect(() => gateOf({ gate: { compile: true, test: true } })).toThrow(/all-or-none/);
     expect(() => gateOf({ gate: {} })).toThrow(/all-or-none/);
-    expect(() => gateOf({ gate: { coverage: 0.8 } })).toThrow(/gate.coverage requires the four gate results/);
+    expect(() => gateOf({ gate: { coverage: 0.8 } })).toThrow(/gate\.coverage — expected the four gate results/);
   });
 
   it("coverage 超 0–1 拒；非布尔门项拒", () => {
@@ -142,7 +142,7 @@ describe("ac_results（同数同序 + 判据原文服务端补齐）", () => {
 
     expect(() => acResultsOf({ ac_results: [{ met: "yes" }] }, ["A"], "submit_task")).toThrow(/ac_results\[0\]\.met/);
     expect(() => acResultsOf({ ac_results: [{ met: true, evidence: "" }] }, ["A"], "submit_task")).toThrow(/ac_results\[0\]\.evidence/);
-    expect(() => acResultsOf({ ac_results: ["A"] }, ["A"], "submit_task")).toThrow(/must be an object/);
+    expect(() => acResultsOf({ ac_results: ["A"] }, ["A"], "submit_task")).toThrow(/ac_results\[0\] — expected an object/);
     expect(acResultsOf({}, [], "submit_task")).toBeUndefined();
   });
 
@@ -183,7 +183,7 @@ describe("files 对象（created/modified/removed → 有序并集去 removed）
 
   it("files 非对象 / 组元素非字符串拒", async () => {
     seedInProgress(null);
-    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(/files must be an object/);
+    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(/files — expected an object/);
     await expect(exec({ result: "success", summary: "done", files: { created: [1] } })).rejects.toThrow(/created/);
   });
 });
@@ -213,7 +213,7 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
     const missing = join(tmpdir(), `redesign-artifact-absent-${process.pid}.png`);
     await expect(
       exec({ result: "success", summary: "done", facets: ["ui"], evidence: { face: "ui", artifacts: [missing] } }),
-    ).rejects.toThrow(/evidence\.artifacts missing file/);
+    ).rejects.toThrow(/evidence\.artifacts — expected every referenced artifact to exist on disk/);
 
     const dir = mkdtempSync(join(tmpdir(), "redesign-evidence-"));
     const present = join(dir, "walk.png");
@@ -268,7 +268,7 @@ describe("blocked 对象（reason + kind 必带，recurrence_of 成组）", () =
     seedInProgress(null);
     await expect(exec({ result: "blocked", blocked: { reason: "x", recurrence_of: "bug-1" } })).rejects.toThrow(/blocked\.kind/);
     await expect(exec({ result: "success", summary: "done", blocked: { reason: "x", kind: "new-problem" } })).rejects.toThrow(
-      /blocked requires result=blocked/,
+      /expected result=blocked when blocked is given/,
     );
   });
 });
@@ -289,5 +289,153 @@ describe("落库 fields 收口（无 testsPassed/testsFailed/coverage；keyDecis
     expect(evidence.fields?.keyDecisions).toEqual(["d1"]);
     expect(evidence.fields?.notes).toBe("n");
     expect(row.commit_hash).toBe("abc1234");
+  });
+});
+
+describe("schema 形状（对象逐键类型+说明；enum 与上下界进 schema）", () => {
+  const params = () => (tool.parameters as unknown as {
+    properties: Record<string, { type: string; enum?: string[]; minimum?: number; maximum?: number; properties?: Record<string, { type: string; description?: string }> }>;
+    description?: string;
+  }).properties;
+
+  it("gate/files/evidence/evidence_debt/blocked 为 object 且逐键带类型与说明；ac_results 项为 object", () => {
+    const p = params();
+    for (const key of ["gate", "files", "evidence", "evidence_debt", "blocked"]) {
+      expect(p[key]?.type).toBe("object");
+      expect(Object.keys(p[key]?.properties ?? {}).length).toBeGreaterThan(0);
+      for (const nested of Object.values(p[key]?.properties ?? {})) {
+        expect(typeof nested.type).toBe("string");
+        expect(typeof nested.description).toBe("string");
+      }
+    }
+    expect(p["ac_results"]?.type).toBe("array");
+    expect((p["ac_results"] as unknown as { items: { type: string } }).items.type).toBe("object");
+  });
+
+  it("result 与 blocked.kind 取值进 enum；gate.coverage 带 0–1 上下界", () => {
+    const p = params();
+    expect(p["result"]?.enum).toEqual(["success", "blocked"]);
+    expect(p["blocked"]?.properties?.["kind"]?.enum).toEqual(["new-problem", "same-family-recurrence"]);
+    expect(p["gate"]?.properties?.["coverage"]).toMatchObject({ minimum: 0, maximum: 1 });
+  });
+});
+
+describe("description 与参数说明（不重复 schema；退役参数名不出现）", () => {
+  /** 退役参数名清单（files 平铺数组形退役但 files 对象为现役名，不扫） */
+  const RETIRED = [
+    "files_created", "files_modified", "gate_compile", "gate_fmt", "gate_lint", "gate_test", "gate_coverage",
+    "coverage", "tests_passed", "tests_failed", "runtime_evidence_face", "runtime_evidence_artifacts",
+    "runtime_evidence_note", "evidence_debt_suite", "evidence_debt_specs", "evidence_debt_note", "reason",
+    "block_classification_kind", "block_classification_recurrence_of",
+  ];
+
+  /** 整词匹配且前一字符不是 `.`（嵌套键 gate.coverage / blocked.reason 不算） */
+  function retiredHits(text: string): string[] {
+    return RETIRED.filter((name) => new RegExp(`(?<![.])\\b${name}\\b`).test(text));
+  }
+
+  it("description 与全部参数说明（含嵌套键）不含退役参数名", () => {
+    const texts: string[] = [tool.description ?? ""];
+    const walk = (node: unknown): void => {
+      if (typeof node !== "object" || node === null) return;
+      const n = node as Record<string, unknown>;
+      if (typeof n["description"] === "string") texts.push(n["description"]);
+      for (const child of Object.values(n["properties"] ?? {})) walk(child);
+      if (n["items"] !== undefined) walk(n["items"]);
+    };
+    walk(tool.parameters);
+    for (const text of texts) {
+      expect(retiredHits(text)).toEqual([]);
+    }
+  });
+
+  it("description 不复述 schema 已声明的枚举值与上下界", () => {
+    expect(tool.description).not.toContain("new-problem");
+    expect(tool.description).not.toContain("same-family-recurrence");
+    expect(tool.description).not.toMatch(/0-1/);
+  });
+
+  it("description 含工具职责、条件必填、互斥、同给、ac_results 来源与主 agent 代结算", () => {
+    const d = tool.description ?? "";
+    expect(d).toContain("Submit the outcome of a claimed task");
+    expect(d).toContain("result=success requires a one-line summary");
+    expect(d).toContain("all-or-none");
+    expect(d).toContain("mutually exclusive");
+    expect(d).toContain("same count and order as the task definition");
+    expect(d).toContain("main agent may settle on behalf");
+  });
+});
+
+describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", () => {
+  it("gate all-or-none：路径/期望/实际（2 of 4）/改法齐备", () => {
+    let msg = "";
+    try {
+      gateOf({ gate: { compile: true, test: true } });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("gate.compile/gate.fmt/gate.lint/gate.test");
+    expect(msg).toContain("expected all four gate booleans given together");
+    expect(msg).toContain("got 2 of 4");
+    expect(msg).toContain("give gate.compile, gate.fmt, gate.lint and gate.test together");
+  });
+
+  it("blocked.kind 非法：期望词表 + 实际值回显 + 改法", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "blocked", blocked: { reason: "x", kind: "whatever" } })).rejects.toThrow(
+      /blocked\.kind — expected one of \[new-problem, same-family-recurrence\], got "whatever"; set blocked\.kind/,
+    );
+  });
+
+  it("ac_results 条数不等：期望条数与实际条数写明", async () => {
+    seedInProgress(["判据 A", "判据 B"]);
+    await expect(exec({ result: "success", summary: "done", gate: FULL_GATE, ac_results: [{ met: true }] })).rejects.toThrow(
+      /ac_results — expected exactly 2 item\(s\).*got 1;/s,
+    );
+  });
+
+  it("evidence.artifacts 多文件缺席：逐条列出缺席路径", async () => {
+    seedInProgress(null);
+    const a = join(tmpdir(), `redesign-miss-a-${process.pid}.png`);
+    const b = join(tmpdir(), `redesign-miss-b-${process.pid}.png`);
+    let msg = "";
+    try {
+      await exec({ result: "success", summary: "done", facets: ["ui"], evidence: { face: "ui", artifacts: [a, b] } });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("evidence.artifacts — expected every referenced artifact to exist on disk");
+    expect(msg).toContain("missing 2 path(s)");
+    expect(msg).toContain(a);
+    expect(msg).toContain(b);
+    expect(msg).toContain("archive the forensic artifacts");
+  });
+
+  it("强制域缺证据（域动词错误）：命中的非豁免 facets + 补 evidence / 声明 evidence_debt 两种改法", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success", summary: "done", facets: ["ui", "docs"] })).rejects.toThrow(
+      /hit non-exempt facets: \[ui\](?!.*docs)/s,
+    );
+    let msg = "";
+    try {
+      await exec({ result: "success", summary: "done", facets: ["web-server"] });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("evidence / evidence_debt — expected evidence or evidence_debt");
+    expect(msg).toContain("hit non-exempt facets: [web-server]");
+    expect(msg).toContain("attach evidence");
+    expect(msg).toContain("declare evidence_debt");
+  });
+
+  it("域动词错误（summary 缺席 / gate.test 不足）同样四要素齐备", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success" })).rejects.toThrow(
+      /summary — expected a non-empty string \(required for result=success\), got absent\/empty; give a one-line result sentence/,
+    );
+    seedInProgress(["A"], "coding-feature", "2");
+    await expect(
+      exec({ local_id: "2", result: "success", summary: "done", gate: { ...FULL_GATE, test: false }, ac_results: [{ met: true }] }),
+    ).rejects.toThrow(/gate\.test — expected gate\.test=true.*got gate\.test !== true;.*resubmit with gate\.test=true/s);
   });
 });
