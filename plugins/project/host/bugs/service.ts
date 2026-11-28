@@ -31,6 +31,7 @@ import {
   BugDuplicateOfInvalidError,
   BugNotFoundError,
   BugProjectKeyRequiredError,
+  BugRecurrenceCycleError,
   BugRecurrenceDanglingError,
   BugRecurrenceInvalidError,
   BugSummaryTooLongError,
@@ -39,6 +40,7 @@ import {
 } from './errors.js'
 import {
   buildBugChainContext,
+  detectRecurrenceCycle,
   findRecurrenceCandidatesOf,
   parseBugCoverageDeclaration,
   parseBugRef,
@@ -470,7 +472,7 @@ export function createBugsService(deps: BugsServiceDeps) {
      * 登记后认知更新（修正面 v2——仅主会话；open 态可改，终态即冻结）：
      * · actual / suspected 追加一段（带时间戳分隔，原文本保留）；其余可改字段整段替换；
      *   suspected / errorType 空白 = 置空；recurrenceOf null/空白 = 摘链，改向走格式 + 悬空
-     *   校验（环检测调用点接缝在此——检测函数随任务 4 落位后于写前接入）；
+     *   校验（环检测与写入同事务（visited 集 + 深度上限，写前预检于 repo runInTransaction 内执行））；
      * · 复用 resolveBug 的 locate + 状态守卫模式；写径经 repo.updateIfOpen 单语句守卫收口
      *   并发窗口；每次修正写 bug_revisions 一行（fields_changed_json + 必填 note + 服务端
      *   解析的 session_id，不手填）；summary ≤50 字约束照旧。
@@ -478,7 +480,7 @@ export function createBugsService(deps: BugsServiceDeps) {
     async updateBug(input: UpdateBugInput, session?: { readonly sessionId?: string }): Promise<BugCard> {
       const note = input.note.trim()
       if (note === '') throw new ReasonRequiredError({ verb: 'updateBug' })
-      const { row } = await locate(input.projectId, input.bugId)
+      const { key, row } = await locate(input.projectId, input.bugId)
       if (row.bugStatus !== 'open') {
         throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: row.bugStatus })
       }
@@ -534,6 +536,7 @@ export function createBugsService(deps: BugsServiceDeps) {
         }
       }
       // recurrence_of：置空（摘链）或改向（格式 + 悬空校验先于写——与登记径同款弱引用口径）
+      let cycleTarget: string | undefined
       if (input.recurrenceOf !== undefined) {
         const raw = input.recurrenceOf
         if (raw === null || raw.trim() === '') {
@@ -545,24 +548,39 @@ export function createBugsService(deps: BugsServiceDeps) {
           const ref = parseBugRef(raw)
           if (ref === null) throw new BugRecurrenceInvalidError({ recurrenceOf: raw })
           if (!deps.bugs.exists(ref)) throw new BugRecurrenceDanglingError({ recurrenceOf: ref })
-          // 环检测调用点（任务 4 承担检测本体）：detectRecurrenceCycle 落位后在写前接入
+          cycleTarget = ref // 环检测与写入同事务收口（写前预检读面与写入面并发隔离）
           patch.recurrenceOf = ref
           record('recurrenceOf', row.recurrenceOf, ref)
         }
       }
-      // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝（留痕仅在成功写后落行）
-      if (!deps.bugs.updateIfOpen(input.bugId, patch)) {
-        throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? row.bugStatus })
+      const commit = (): void => {
+        // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝（留痕仅在成功写后落行）
+        if (!deps.bugs.updateIfOpen(input.bugId, patch)) {
+          throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? row.bugStatus })
+        }
+        const sessionId = session?.sessionId
+        deps.bugs.insertRevision({
+          bugId: input.bugId,
+          revisedAt: now,
+          revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
+          fieldsChangedJson: JSON.stringify(changed),
+          note,
+          ...(sessionId !== undefined && sessionId !== '' ? { sessionId } : {}),
+        })
       }
-      const sessionId = session?.sessionId
-      deps.bugs.insertRevision({
-        bugId: input.bugId,
-        revisedAt: now,
-        revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
-        fieldsChangedJson: JSON.stringify(changed),
-        note,
-        ...(sessionId !== undefined && sessionId !== '' ? { sessionId } : {}),
-      })
+      if (cycleTarget !== undefined) {
+        // 环检测与写入同事务（recurrence_of 是关系字段——预检读面与写入面可被并发写打破；
+        // db.transaction 既有机械，projects/workspaces repo 先例）。检测带 visited 集与深度
+        // 上限——不依赖库中无环的回溯（recurrenceChainsOf 有环即死循环，不复用）。
+        deps.bugs.runInTransaction(() => {
+          if (detectRecurrenceCycle(deps.bugs.listByProject(key), input.bugId, cycleTarget!)) {
+            throw new BugRecurrenceCycleError({ bugId: input.bugId, recurrenceOf: cycleTarget! })
+          }
+          commit()
+        })
+      } else {
+        commit()
+      }
       deps.notify?.(input.projectId)
       return projectBug(deps.bugs.get(input.bugId)!)
     },

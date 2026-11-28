@@ -121,6 +121,24 @@ export class BugRecurrenceDanglingError extends Error {
   }
 }
 
+/** ERR_BUG_RECURRENCE_CYCLE 附载：updateBug 改向将成环的本条 bug_id 与改向目标原值 */
+export interface BugRecurrenceCycleData {
+  readonly bugId: string
+  readonly recurrenceOf: string
+}
+
+/** updateBug recurrence_of 改向环检测拒绝（写前预检同事务——visited 集 + 深度上限回溯） */
+export class BugRecurrenceCycleError extends Error {
+  readonly code = 'ERR_BUG_RECURRENCE_CYCLE' as const
+  readonly data: BugRecurrenceCycleData
+
+  constructor(data: BugRecurrenceCycleData) {
+    super(`recurrenceOf 改向成环拒绝：${data.bugId} → ${data.recurrenceOf}（复发链不得成环）`)
+    this.name = 'BugRecurrenceCycleError'
+    this.data = data
+  }
+}
+
 /** ERR_BUG_CLOSE_KIND_REQUIRED 附载：closed 携带的非法/缺席 closeKind 原值 */
 export interface BugCloseKindRequiredData {
   readonly closeKind?: string

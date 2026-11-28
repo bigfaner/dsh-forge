@@ -164,6 +164,14 @@ export class BugsRepo {
     this.#tables = tables
   }
 
+  /**
+   * 同事务执行（update_bug recurrence_of 关系字段——环检测预检读面与写入面同事务，并发写
+   * 隔离；db.transaction 既有机械，projects/workspaces repo 同款先例）。
+   */
+  runInTransaction<T>(fn: () => T): T {
+    return this.#db.transaction(fn)()
+  }
+
   insert(row: BugRow): void {
     this.#db
       .prepare(

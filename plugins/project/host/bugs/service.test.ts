@@ -1077,6 +1077,24 @@ describe('updateBug：open 态可改八字段 + actual/suspected 追加 + bug_re
     expect(fx.domain.repos.bugs.listRevisions(open.bugId)).toHaveLength(0)
   })
 
+  it('AC4 recurrence_of 改向成环被拒（ERR_BUG_RECURRENCE_CYCLE）——同事务写前预检零副作用', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const root = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '链根' })).card
+    const mid = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '中游', recurrenceOf: root.bugId })).card
+    // 直环：root 改指 mid（root→mid→root）
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: root.bugId, note: '改向自孙', recurrenceOf: mid.bugId }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_CYCLE', data: { bugId: root.bugId, recurrenceOf: mid.bugId } })
+    expect(fx.domain.repos.bugs.get(root.bugId)?.recurrenceOf).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(root.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(2) // 两次登记，无修正通知
+    // 合法改向仍放行：mid 改指链外孤条（不成环）
+    const stray = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '孤条' })).card
+    const repointed = await s.updateBug({ projectId: fx.projectId, bugId: mid.bugId, note: '改挂孤条', recurrenceOf: stray.bugId })
+    expect(repointed.recurrenceOf).toBe(stray.bugId)
+  })
+
   it('AC3 note 必填（空白拒 ERR_REASON_REQUIRED）；summary 超 50 字拒（ERR_BUG_SUMMARY_TOO_LONG）——校验零副作用', async () => {
     const fx = makeFixture()
     const s = fx.service
