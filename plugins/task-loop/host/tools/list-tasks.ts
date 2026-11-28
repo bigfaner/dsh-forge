@@ -1,18 +1,17 @@
 // listTasks tool（plugin-task-loop 1.11——packages/plugin-forge/src/tools/list-tasks.ts
-// 直迁 + slug 化改造：旧 source_kind/source_slug 成对 → 单参 slug（可选作用域过滤，缺席 =
-// 全库）。定位 = 域动词薄封装：listTasks（list.ts，search/sort/statusFilter/slug 全透传），
+// 直迁 + slug 化改造；2 阶段查询收口：入参只留 slug/search/status（原 statusFilter 更名，
+// 八态词表进 schema enum），sort 退役——恒按活跃优先（域动词 sort 形状不变，工具层恒传
+// active）。定位 = 域动词薄封装：listTasks（list.ts，search/statusFilter/slug 透传），
 // 本文件只做 snake_case 入参收窄 + TaskCard 文本投影（前置摘要投影为 localId 数组——照旧）。
 import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import { listTasks } from "../domain/tasks/list.js";
 import type { TaskCard, TasksVerbDeps } from "../domain/tasks/types.js";
-import { optionalEnum, optionalString, optionalStringArray, requireArgsObject } from "./args.js";
+import { optionalString, optionalStringArray, requireArgsObject } from "./args.js";
 import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
 
 const TOOL = "list_tasks";
 
-const SORTS = ["active", "created", "interrupted"] as const;
-
-/** statusFilter 元素词表收窄（八态词表外即拒——含 tool 可读上下文） */
+/** status 元素词表收窄（八态词表外即拒——schema enum 为第一道，执行点保留兜底） */
 function optionalStatusArray(a: Record<string, unknown>, key: string, tool: string): TaskStatus[] | undefined {
   const raw = optionalStringArray(a, key, tool);
   if (raw === undefined) return undefined;
@@ -29,8 +28,7 @@ const LIST_TASKS_PARAMETERS: TaskToolParametersSchema = {
   properties: {
     slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
     search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
-    statusFilter: { type: "array", items: { type: "string" }, description: "Status chips filter (subset of pending/in_progress/completed/blocked/suspended/interrupted/skipped/rejected); empty or omitted = all." },
-    sort: { type: "string", description: "active =活跃优先 / created = newest first / interrupted = oldest interruption first." },
+    status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
   },
 };
 
@@ -62,13 +60,13 @@ export function createListTasksTool(deps: {
   return {
     name: TOOL,
     description:
-      "List task cards (lightweight: natural key, title, status, priority, prerequisite local ids, session count, fix-source tag — no task descriptions or acceptance criteria). Filters pass straight through to the domain service: search (bilingual zh/en label matching), statusFilter (subset of the eight statuses), sort (active|created|interrupted), and an optional container scope via slug (omitted = whole project).",
+      "List task cards (lightweight: natural key, title, status, priority, prerequisite local ids, session count, fix-source tag — no task descriptions or acceptance criteria). Cards come back in a fixed order with active tasks first. Optional filters narrow the set: a container scope via slug, free-text search, and status chips; omitting all of them lists the whole project.",
     parameters: LIST_TASKS_PARAMETERS,
     output: {
       schema: {
         type: "object",
         properties: {
-          cards: { type: "array", items: { type: "object" }, description: "Matching task cards in service order." },
+          cards: { type: "array", items: { type: "object" }, description: "Matching task cards, active tasks first." },
         },
         required: ["cards"],
       },
@@ -78,14 +76,13 @@ export function createListTasksTool(deps: {
       const a = requireArgsObject(args, TOOL);
       const slug = optionalString(a, "slug", TOOL);
       const search = optionalString(a, "search", TOOL);
-      const statusFilter = optionalStatusArray(a, "statusFilter", TOOL);
-      const sort = optionalEnum(a, "sort", SORTS, TOOL);
+      const statusFilter = optionalStatusArray(a, "status", TOOL);
       const cards = await listTasks(deps.verbDeps, {
         projectKey: deps.resolveProjectKey(exec),
         ...(slug !== undefined ? { slug } : {}),
         ...(search !== undefined ? { search } : {}),
         ...(statusFilter !== undefined ? { statusFilter } : {}),
-        ...(sort !== undefined ? { sort } : {}),
+        sort: "active",
       });
       return { cards };
     },

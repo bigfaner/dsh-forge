@@ -1,24 +1,24 @@
 // queryTask tool（plugin-task-loop 1.11——packages/plugin-forge/src/tools/query-task.ts
-// 直迁 + 容器语义 slug 化改造：旧 faces/events/session 机制退役，新面 = TaskToolExecFace
-// + deps.resolveProjectKey(exec)；旧 formatOk/formatFailure 失败信封退役——域 typed 错误
-// 直接抛出，render 只投影成功值）。定位 = 域动词薄封装：读动词 queryTask（query.ts），
-// 本文件只做 snake_case 入参解析 + include 四布尔门控映射 + 快照文本投影。
+// 直迁 + 容器语义 slug 化改造；2 阶段查询收口：入参只留 slug/local_id，include 四布尔
+// 退役——前置、后继、时间线、会话四节恒返回（域动词 include 形状不变，工具层恒开）；
+// 时间线渲染最近 50 行并附总行数提示，截断只在渲染层、域动词仍返回完整时间线）。
+// 定位 = 域动词薄封装：读动词 queryTask（query.ts），本文件只做 snake_case 入参解析 +
+// 快照文本投影。
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
-import { optionalBoolean, requireArgsObject, requiredString } from "./args.js";
+import { requireArgsObject, requiredString } from "./args.js";
 import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
 
 const TOOL = "query_task";
+
+/** 时间线渲染截断上限（只作用于渲染层；域动词返回完整时间线——spec 查询节） */
+const RECORD_RENDER_LIMIT = 50;
 
 const QUERY_TASK_PARAMETERS: TaskToolParametersSchema = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Container slug of the task (feature directory name or proposal slug)." },
     local_id: { type: "string", description: "Local id of the task." },
-    include_prerequisites: { type: "boolean", description: "Also return prerequisite tasks with their statuses." },
-    include_waiting_on_me: { type: "boolean", description: "Also return successor tasks waiting on this one." },
-    include_records: { type: "boolean", description: "Also return the execution timeline (verb/actor/reason/gate)." },
-    include_sessions: { type: "boolean", description: "Also return attached sessions (dispatch vs execution)." },
   },
   required: ["slug", "local_id"],
 };
@@ -30,7 +30,8 @@ function recordLine(note: string | undefined, verb: string, from: string | undef
   return `  - ${verb}${transition} (${actor}${sessionId !== undefined ? `, session ${sessionId}` : ""})${detail}`;
 }
 
-/** QueryTaskResult → 模型可见文本（✓ 首行 + 快照键值行 + 四节按在场投影——照旧语义） */
+/** QueryTaskResult → 模型可见文本（✓ 首行 + 快照键值行 + 四节恒投影）；
+ *  时间线截断只在渲染层：超上限时渲染最近 50 行并附总行数提示 */
 function renderQueryResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
   const v = value as QueryTaskResult;
   const t = v.task;
@@ -63,9 +64,16 @@ function renderQueryResult(_args: unknown, value: unknown): readonly { readonly 
     );
   }
   if (v.records !== undefined) {
-    entries.push(`records (${v.records.length}):`);
+    const truncated = v.records.length > RECORD_RENDER_LIMIT;
     entries.push(
-      ...v.records.map((r) => recordLine(r.note, r.verb, r.fromStatus, r.toStatus, r.actor, r.sessionId, r.digest)),
+      truncated
+        ? `records (last ${RECORD_RENDER_LIMIT} of ${v.records.length} total):`
+        : `records (${v.records.length}):`,
+    );
+    entries.push(
+      ...(truncated ? v.records.slice(-RECORD_RENDER_LIMIT) : v.records).map((r) =>
+        recordLine(r.note, r.verb, r.fromStatus, r.toStatus, r.actor, r.sessionId, r.digest),
+      ),
     );
   }
   if (v.sessions !== undefined) {
@@ -86,7 +94,7 @@ export function createQueryTaskTool(deps: {
   return {
     name: TOOL,
     description:
-      "Query one task by its container slug + local_id: current status, owning container (slug), plus optional sections (prerequisites, tasks waiting on it, execution records, attached sessions). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
+      "Query one task by its container slug and local id. Always returns the current snapshot plus four fixed sections: prerequisites (each with its edge origin), successor tasks waiting on this one, the execution timeline (recent slice with a total count hint when truncated), and attached sessions (dispatch vs execution). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
     parameters: QUERY_TASK_PARAMETERS,
     output: {
       schema: {
@@ -94,12 +102,12 @@ export function createQueryTaskTool(deps: {
         properties: {
           task: { type: "object", description: "Current task snapshot." },
           container: { type: "object", description: "Owning container (slug)." },
-          prerequisites: { type: "array", items: { type: "object" }, description: "Prerequisite task summaries (when included)." },
-          waitingOnMe: { type: "array", items: { type: "object" }, description: "Successor task summaries waiting on this one (when included)." },
-          records: { type: "array", items: { type: "object" }, description: "Execution timeline entries (when included)." },
-          sessions: { type: "array", items: { type: "object" }, description: "Attached sessions, link/record typed (when included)." },
+          prerequisites: { type: "array", items: { type: "object" }, description: "Prerequisite task summaries, each with its edge origin (always present)." },
+          waitingOnMe: { type: "array", items: { type: "object" }, description: "Successor task summaries waiting on this one (always present)." },
+          records: { type: "array", items: { type: "object" }, description: "Full execution timeline entries; rendering truncates to the most recent slice (always present)." },
+          sessions: { type: "array", items: { type: "object" }, description: "Attached sessions, link/record typed (always present)." },
         },
-        required: ["task", "container"],
+        required: ["task", "container", "prerequisites", "waitingOnMe", "records", "sessions"],
       },
       render: renderQueryResult,
     },
@@ -107,17 +115,10 @@ export function createQueryTaskTool(deps: {
       const a = requireArgsObject(args, TOOL);
       const slug = requiredString(a, "slug", TOOL);
       const localId = requiredString(a, "local_id", TOOL);
-      const include = {
-        ...(optionalBoolean(a, "include_prerequisites", TOOL) === true ? { prerequisites: true } : {}),
-        ...(optionalBoolean(a, "include_waiting_on_me", TOOL) === true ? { waitingOnMe: true } : {}),
-        ...(optionalBoolean(a, "include_records", TOOL) === true ? { records: true } : {}),
-        ...(optionalBoolean(a, "include_sessions", TOOL) === true ? { sessions: true } : {}),
-      };
-      const hasInclude = Object.keys(include).length > 0;
       return queryTask(deps.verbDeps, {
         projectKey: deps.resolveProjectKey(exec),
         taskRef: { slug, localId },
-        ...(hasInclude ? { include } : {}),
+        include: { prerequisites: true, waitingOnMe: true, records: true, sessions: true },
       });
     },
   };

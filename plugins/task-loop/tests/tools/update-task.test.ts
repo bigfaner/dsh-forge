@@ -187,7 +187,7 @@ describe("update_task 前置边 origin 标注", () => {
     const r = (await updateTool().execute({ slug: "alpha", local_id: "1", title: "改" }, {})) as UpdateTaskToolResult;
     expect(r.prerequisites).toContainEqual({ slug: "alpha", localId: "a", taskStatus: "completed", origin: "manual" });
     expect(r.prerequisites).toContainEqual({ slug: "alpha", localId: "fix-1", taskStatus: "pending", origin: "fix-chain" });
-    const rendered = queryTool().output.render({}, await queryTool().execute({ slug: "alpha", local_id: "1", include_prerequisites: true }, {}));
+    const rendered = queryTool().output.render({}, await queryTool().execute({ slug: "alpha", local_id: "1" }, {}));
     expect(rendered[0]!.text).toContain("[completed] (manual)");
     expect(rendered[0]!.text).toContain("[pending] (fix-chain)");
   });

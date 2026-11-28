@@ -2,6 +2,7 @@
 // 契约测试（plugin-task-loop 1.11——slug 化工具面）：slug 必填、pause reason 必带、
 // unblock 结算负载黑名单、happy path 走域动词。
 import { beforeEach, describe, expect, it } from "vitest";
+import { TASK_STATUSES } from "@dsh-forge/lib-api/labels";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createPauseTaskTool } from "../../host/tools/pause-task.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
@@ -45,19 +46,43 @@ describe("query_task slug 必填 + 读面走通", () => {
     await expect(tool.execute("nope", {})).rejects.toThrow(/arguments must be an object/);
   });
 
-  it("include 四布尔门控走域 queryTask（prerequisites/records 开节）", async () => {
+  it("恒返回前置、后继、时间线、会话四节（include 布尔退役）", async () => {
     const pre = seedTask(h, "alpha", "0", { status: "completed" });
     const self = seedTask(h, "alpha", "1");
     seedEdge(h, self, pre);
     seedRecord(h, self, { verb: "claim" });
-    const r = (await toolOf("query").execute({ slug: "alpha", local_id: "1", include_prerequisites: true, include_records: true }, {})) as {
+    const r = (await toolOf("query").execute({ slug: "alpha", local_id: "1" }, {})) as {
       prerequisites: { slug: string; localId: string; origin?: string }[];
       records: unknown[];
-      waitingOnMe?: unknown;
+      waitingOnMe: unknown[];
+      sessions: unknown[];
     };
     expect(r.prerequisites).toEqual([{ slug: "alpha", localId: "0", taskStatus: "completed", origin: "manual" }]);
     expect(r.records.length).toBeGreaterThan(0);
-    expect(r.waitingOnMe).toBeUndefined(); // 未开节键缺席
+    expect(r.waitingOnMe).toEqual([]); // 恒在场——空节为空数组而非键缺席
+    expect(Array.isArray(r.sessions)).toBe(true);
+  });
+
+  it("schema 顶层属性恰为 slug、local_id", () => {
+    const tool = toolOf("query");
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "local_id"]);
+  });
+
+  it("时间线超 50 行：域动词仍返回完整时间线，渲染只出最近 50 行并附总行数提示", async () => {
+    const self = seedTask(h, "alpha", "1");
+    for (let i = 0; i < 55; i++) {
+      seedRecord(h, self, { verb: `v${i}`, createdAt: `2026-01-01T00:00:${String(i).padStart(2, "0")}.000Z` });
+    }
+    const tool = toolOf("query");
+    const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { records: unknown[] };
+    expect(r.records).toHaveLength(55); // 截断只在渲染层
+    const rendered = tool.output.render({}, r);
+    const text = rendered[0]!.text;
+    expect(text).toContain("(last 50 of 55 total)");
+    expect(text).toContain("  - v5 "); // 最早保留行 = 第 51 条（0 基索引 5 起）
+    expect(text).toContain("  - v54");
+    expect(text).not.toContain("  - v4 "); // 第 50 条之前的不渲染
+    expect((text.match(/^  - v\d+/gm) ?? []).length).toBe(50);
   });
 });
 
@@ -99,8 +124,16 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     expect(JSON.parse(JSON.stringify(value))).toStrictEqual(value); // 无损往返
   });
 
-  it("statusFilter 词表外元素拒", async () => {
-    await expect(toolOf("list").execute({ statusFilter: ["doing"] }, {})).rejects.toThrow(/must only contain/);
+  it("status 词表外元素拒（schema enum 八态 + 执行点兜底同词表）", async () => {
+    await expect(toolOf("list").execute({ status: ["doing"] }, {})).rejects.toThrow(/must only contain/);
+  });
+
+  it("schema 顶层属性恰为 slug、search、status；status enum 恰为八态词表", () => {
+    const tool = toolOf("list");
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "search", "status"]);
+    expect((tool.parameters.properties as Record<string, { items?: { enum?: string[] } }>).status?.items?.enum).toEqual([
+      ...TASK_STATUSES,
+    ]);
   });
 });
 
