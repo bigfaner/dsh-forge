@@ -115,16 +115,24 @@ export function specPipelineSectionText(
 }
 
 /**
- * 会话 → 预渲染目录事实现查（forge.projectResolution + forge.dirFacts 两缝结构消费——
+ * 会话 → 提示段项目事实现查（forge.projectResolution + forge.dirFacts 两缝结构消费——
  * plugins/project 五缝同值键，惰性工厂 provide；每次装配现查零缓存 AGENTS 1.6）：
- * cwd → 项目归属（worktree 归拢主项目）→ 目录键锚清单。输出与 forge_dirs 工具同一注册表
- * 解析，天然同源。任一环缺席/抛错/未归属 = undefined（段文本退相对根记法），留痕经 diag。
+ * cwd → 项目归属（worktree 归拢主项目）→ 目录键锚清单。目录输出与 forge_dirs 工具同一
+ * 注册表解析，天然同源。归属未定/缝缺席 = undefined（段文本保持原样）；归属已定但目录
+ * 未解析 = 只给 isGit、dirs 缺席（段文本退相对根记法）。降级一律经 diag 留痕。
  */
-export async function resolveSpecPromptDirs(
+export interface SpecPromptProjectFacts {
+  /** 会话工作区是否为已归属的 git 项目（归属解析 isGit 能力位；清单直配退路恒 false） */
+  readonly isGit: boolean
+  /** 预渲染目录事实（目录键注册表不可达时缺席） */
+  readonly dirs?: SpecPromptDirs
+}
+
+export async function resolveSpecPromptProject(
   ctx: unknown,
   cwd: string | undefined,
   diag?: (line: string) => void,
-): Promise<SpecPromptDirs | undefined> {
+): Promise<SpecPromptProjectFacts | undefined> {
   const fail = (reason: string): undefined => {
     diag?.(`[spec] 提示段目录事实未解析——退相对根记法：${reason}`)
     return undefined
@@ -132,43 +140,50 @@ export async function resolveSpecPromptDirs(
   if (cwd === undefined) return fail('会话无工作区（session.header.cwd 缺席）')
   const resolution = seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')
   if (resolution === undefined) return fail('forge.projectResolution 缝缺席')
-  const dirFacts = seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')
-  if (dirFacts === undefined) return fail('forge.dirFacts 缝缺席')
   try {
-    const resolved = await (resolution.resolveProject as (cwd: string) => Promise<{ projectId?: unknown } | null>)(cwd)
+    const resolved = await (resolution.resolveProject as (cwd: string) => Promise<{ projectId?: unknown; isGit?: unknown } | null>)(cwd)
     // 归属解析（git 主树/worktree 归拢主项目）；非 git 工作区恒 null——退 forge.projects
     // 清单按工作区路径直配（forge_dirs 工具路由「db 行路径直配」腿同口径）
-    const listed = seamFaceOf(ctx, 'forge.projects', 'listProjects')
+    const byGit = typeof resolved?.projectId === 'string' && resolved.isGit === true
+    const listed = byGit ? undefined : seamFaceOf(ctx, 'forge.projects', 'listProjects')
     const rows =
-      typeof resolved?.projectId === 'string' || listed === undefined
+      listed === undefined
         ? []
         : await (listed.listProjects as unknown as () => Promise<readonly { id?: unknown; wsPath?: unknown }[]>).call(listed)
     const direct = rows.find((row) => typeof row.wsPath === 'string' && normalizeFsPath(row.wsPath) === normalizeFsPath(cwd))
-    const projectId = typeof resolved?.projectId === 'string' ? resolved.projectId : typeof direct?.id === 'string' ? direct.id : undefined
+    const projectId = byGit ? (resolved.projectId as string) : typeof direct?.id === 'string' ? direct.id : undefined
     if (projectId === undefined) return fail(`工作区未归属项目（cwd=${cwd}）`)
-    const anchors = await (dirFacts.listAnchors as (projectId: string) => Promise<readonly { dirKey: string; dir: string }[]>)(
-      projectId,
-    )
-    const dirOf = (dirKey: string): string => {
-      const dir = anchors.find((anchor) => anchor.dirKey === dirKey)?.dir
-      if (typeof dir !== 'string' || dir === '') throw new Error(`目录键 ${dirKey} 缺席`)
-      return dir
+    const facts: { isGit: boolean; dirs?: SpecPromptDirs } = { isGit: byGit }
+    const dirFacts = seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')
+    if (dirFacts === undefined) {
+      diag?.(`[spec] 提示段目录事实未解析——退相对根记法：forge.dirFacts 缝缺席`)
+      return facts
     }
-    // 工作区分区键均为 {workspaceRoot}/.forge/<段>（project-entries 构造）——文档根取其父目录，
-    // 工作区根再取上一级；spec.dir 经本插件登记条目解析（与 forge_resolve_path 同一 resolve）。
-    const probesDir = dirOf('project.probes_dir')
-    const forgeDir = dirname(probesDir)
-    const specsDir = dirname(
-      SPEC_DIR_ENTRIES['spec.dir'].resolve({ workspaceRoot: dirname(forgeDir) }, { slug: '{slug}' }),
-    )
-    return {
-      forgeDir,
-      specsDir,
-      probesDir,
-      spikesDir: dirOf('project.spikes_dir'),
-      tmpDir: dirOf('project.tmp_dir'),
-      roundtablesDir: join(forgeDir, 'roundtables'),
+    try {
+      const anchors = await (dirFacts.listAnchors as (projectId: string) => Promise<readonly { dirKey: string; dir: string }[]>)(
+        projectId,
+      )
+      const dirOf = (dirKey: string): string => {
+        const dir = anchors.find((anchor) => anchor.dirKey === dirKey)?.dir
+        if (typeof dir !== 'string' || dir === '') throw new Error(`目录键 ${dirKey} 缺席`)
+        return dir
+      }
+      // 工作区分区键均为 {workspaceRoot}/.forge/<段>（project-entries 构造）——文档根取其父目录，
+      // 工作区根再取上一级；spec.dir 经本插件登记条目解析（与 forge_resolve_path 同一 resolve）。
+      const probesDir = dirOf('project.probes_dir')
+      const forgeDir = dirname(probesDir)
+      facts.dirs = {
+        forgeDir,
+        specsDir: dirname(SPEC_DIR_ENTRIES['spec.dir'].resolve({ workspaceRoot: dirname(forgeDir) }, { slug: '{slug}' })),
+        probesDir,
+        spikesDir: dirOf('project.spikes_dir'),
+        tmpDir: dirOf('project.tmp_dir'),
+        roundtablesDir: join(forgeDir, 'roundtables'),
+      }
+    } catch (cause) {
+      fail(cause instanceof Error ? cause.message : String(cause))
     }
+    return facts
   } catch (cause) {
     return fail(cause instanceof Error ? cause.message : String(cause))
   }
@@ -356,13 +371,13 @@ export interface SpecPromptAssemblyFace {
  */
 export async function renderPipelineDirsInto(
   assembly: SpecPromptAssemblyFace,
-  dirs: SpecPromptDirs | undefined,
-  vars: Omit<SpecPipelineSectionVars, 'subagent' | 'dirs'>,
+  facts: SpecPromptProjectFacts | undefined,
+  vars: Omit<SpecPipelineSectionVars, 'subagent' | 'dirs' | 'isGitRepo'>,
   isSubagent: boolean,
 ): Promise<void> {
   const section = assembly.sections.find((candidate) => candidate.name === FORGE_PIPELINE_SECTION_NAME)
-  if (section === undefined || section.text === '' || dirs === undefined) return
-  section.text = renderSpecPipelineSection({ ...vars, subagent: isSubagent, dirs })
+  if (section === undefined || section.text === '' || facts === undefined) return
+  section.text = renderSpecPipelineSection({ ...vars, subagent: isSubagent, isGitRepo: facts.isGit, dirs: facts.dirs })
 }
 
 /** 会话工作区根（官方 session.header.cwd——与 forge_dirs 工具路由同读取位；缺席 = undefined） */

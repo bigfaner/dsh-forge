@@ -18,7 +18,7 @@ import {
   renderDocStyleSection,
   renderPipelineDirsInto,
   renderSpecPipelineSection,
-  resolveSpecPromptDirs,
+  resolveSpecPromptProject,
   sessionAgentPresetOf,
   sessionCwdOf,
   specPipelineSectionText,
@@ -219,7 +219,7 @@ describe('renderSpecPipelineSection——目录事实在场：绝对路径直出
   })
 })
 
-describe('resolveSpecPromptDirs——会话 cwd → 两缝现查（每次调用现求值）', () => {
+describe('resolveSpecPromptProject——会话 cwd → 两缝现查（每次调用现求值）', () => {
   const anchors = [
     { dirKey: 'project.probes_dir', dir: 'Z:\\proj\\.forge\\probes' },
     { dirKey: 'project.spikes_dir', dir: 'Z:\\proj\\.forge\\spikes' },
@@ -249,14 +249,17 @@ describe('resolveSpecPromptDirs——会话 cwd → 两缝现查（每次调用�
     const calls: { cwd?: string[]; projectId?: string[] } = { cwd: [], projectId: [] }
     const ctx = seamCtx(
       {
-        'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', projectRoot: 'Z:\\proj' }) },
+        'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', projectRoot: 'Z:\\proj', isGit: true }) },
         'forge.dirFacts': { listAnchors: async () => anchors },
       },
       calls,
     )
-    expect(await resolveSpecPromptDirs(ctx, 'Z:\\proj\\.forge\\worktrees\\x')).toEqual({
-      ...DIRS,
-      roundtablesDir: 'Z:\\proj\\.forge\\roundtables',
+    expect(await resolveSpecPromptProject(ctx, 'Z:\\proj\\.forge\\worktrees\\x')).toEqual({
+      isGit: true,
+      dirs: {
+        ...DIRS,
+        roundtablesDir: 'Z:\\proj\\.forge\\roundtables',
+      },
     })
     expect(calls.cwd).toEqual(['Z:\\proj\\.forge\\worktrees\\x'])
     expect(calls.projectId).toEqual(['p-main'])
@@ -272,7 +275,7 @@ describe('resolveSpecPromptDirs——会话 cwd → 两缝现查（每次调用�
       },
       calls,
     )
-    expect((await resolveSpecPromptDirs(ctx, 'Z:\\Plain'))?.probesDir).toBe('Z:\\proj\\.forge\\probes')
+    expect((await resolveSpecPromptProject(ctx, 'Z:\\Plain'))?.dirs?.probesDir).toBe('Z:\\proj\\.forge\\probes')
     expect(calls.projectId).toEqual(['p-plain'])
   })
 
@@ -283,15 +286,20 @@ describe('resolveSpecPromptDirs——会话 cwd → 两缝现查（每次调用�
       'forge.projectResolution': { resolveProject: async () => null },
       'forge.dirFacts': { listAnchors: async () => anchors },
     }
-    expect(await resolveSpecPromptDirs(seamCtx(ok), undefined, diag)).toBeUndefined()
-    expect(await resolveSpecPromptDirs(seamCtx({ 'forge.dirFacts': ok['forge.dirFacts'] }), 'Z:\\x', diag)).toBeUndefined()
-    expect(await resolveSpecPromptDirs(seamCtx({ 'forge.projectResolution': ok['forge.projectResolution'] }), 'Z:\\x', diag)).toBeUndefined()
-    expect(await resolveSpecPromptDirs(seamCtx(ok), 'Z:\\unregistered', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx(ok), undefined, diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx({ 'forge.dirFacts': ok['forge.dirFacts'] }), 'Z:\\x', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx({ 'forge.projectResolution': ok['forge.projectResolution'] }), 'Z:\\x', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx(ok), 'Z:\\unregistered', diag)).toBeUndefined()
     // 工厂产出劣形（listAnchors 非函数）= 缝缺席
-    expect(await resolveSpecPromptDirs(seamCtx({ ...ok, 'forge.dirFacts': { listAnchors: 42 } }), 'Z:\\x', diag)).toBeUndefined()
-    expect(await resolveSpecPromptDirs(seamCtx({ ...ok, 'forge.projects': { listProjects: async () => [{ id: 'p-plain', wsPath: 'Z:\\x' }] }, 'forge.dirFacts': { listAnchors: async () => [] } }), 'Z:\\x', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx({ ...ok, 'forge.dirFacts': { listAnchors: 42 } }), 'Z:\\x', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(seamCtx({ ...ok, 'forge.projects': { listProjects: async () => [{ id: 'p-plain', wsPath: 'Z:\\x' }] }, 'forge.dirFacts': { listAnchors: async () => [] } }), 'Z:\\x', diag)).toEqual({ isGit: false })
     const throwing = { reflect: { get: () => () => { throw new Error('boom') } } }
-    expect(await resolveSpecPromptDirs(throwing, 'Z:\\x', diag)).toBeUndefined()
+    expect(await resolveSpecPromptProject(throwing, 'Z:\\x', diag)).toBeUndefined()
+    // 归属已定但目录不可达（dirFacts 缝缺席 / 锚键缺失）= 只给 isGit、dirs 缺席
+    const gitOnly = seamCtx({ 'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', isGit: true }) } })
+    expect(await resolveSpecPromptProject(gitOnly, 'Z:\\proj', diag)).toEqual({ isGit: true })
+    const partial = seamCtx({ ...ok, 'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', isGit: true }) }, 'forge.dirFacts': { listAnchors: async () => [{ dirKey: 'project.spikes_dir', dir: 'Z:\\proj\\.forge\\spikes' }] } })
+    expect(await resolveSpecPromptProject(partial, 'Z:\\proj', diag)).toEqual({ isGit: true })
     expect(lines.every((l) => l.includes('提示段目录事实未解析')), lines.join('\n')).toBe(true)
     expect(lines.some((l) => l.includes('目录键 project.probes_dir 缺席'))).toBe(true)
   })
@@ -312,21 +320,21 @@ describe('renderPipelineDirsInto——官方 system-prompt/assemble waterfall �
   it('命中段重渲染为绝对路径；非自有段不动；下游改写（next 结果）保留', async () => {
     const a = assembly(MAIN)
     a.sections.push({ name: 'other', text: 'keep' })
-    await renderPipelineDirsInto(a, DIRS, {}, false)
+    await renderPipelineDirsInto(a, { isGit: false, dirs: DIRS }, {}, false)
     expect(a.sections[0]!.text).toBe(renderSpecPipelineSection({ dirs: DIRS }))
     expect(a.sections[1]!.text).toBe('keep')
     const sub = assembly(SUB)
-    await renderPipelineDirsInto(sub, DIRS, {}, true)
+    await renderPipelineDirsInto(sub, { isGit: false, dirs: DIRS }, {}, true)
     expect(sub.sections[0]!.text).toContain('## Forge 工作纪律（子会话）')
     expect(sub.sections[0]!.text).toContain('文档根：`Z:\\proj\\.forge\\`')
   })
 
   it('段缺席 / 空串（预设未命中）/ 目录事实未解析 = 原样', async () => {
     const none = { sections: [{ name: 'other', text: 'keep' }] }
-    await renderPipelineDirsInto(none, DIRS, {}, false)
+    await renderPipelineDirsInto(none, { isGit: false, dirs: DIRS }, {}, false)
     expect(none.sections[0]!.text).toBe('keep')
     const miss = assembly(MAIN, 'forge')
-    await renderPipelineDirsInto(miss, DIRS, { presetBinding: 'forge' }, false)
+    await renderPipelineDirsInto(miss, { isGit: true, dirs: DIRS }, { presetBinding: 'forge' }, false)
     expect(miss.sections[0]!.text).toBe('')
     const unresolved = assembly(MAIN)
     const before = unresolved.sections[0]!.text
@@ -360,7 +368,7 @@ describe('插件装配——system-prompt/assemble 监听挂接（目录事实�
 
   it('监听在场：装配后 forge:pipeline 段文本即绝对路径；卸载退订', async () => {
     const t = hostStub({
-      'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main' }) },
+      'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', isGit: true }) },
       'forge.dirFacts': { listAnchors: async () => [{ dirKey: 'project.probes_dir', dir: 'Z:\\proj\\.forge\\probes' }, { dirKey: 'project.spikes_dir', dir: 'Z:\\proj\\.forge\\spikes' }, { dirKey: 'project.tmp_dir', dir: 'Z:\\proj\\.forge\\tmp' }] },
     })
     const dispose = specPlugin(t.ctx, { comboMark: true, dbFile: ':memory:', home: join(tmpdir(), 'spec-prompt-home'), diag: (l: string) => t.lines.push(l) })
@@ -378,6 +386,31 @@ describe('插件装配——system-prompt/assemble 监听挂接（目录事实�
       dispose()
     }
     expect(t.listeners).toHaveLength(0)
+  })
+
+  it('bug 5e453b16：git 纪律行按归属解析 isGit 能力位注入（宿主注册径）；非 git 工作区不含', async () => {
+    const run = async (resolution: unknown, projects?: unknown) => {
+      const t = hostStub({
+        'forge.projectResolution': resolution,
+        ...(projects === undefined ? {} : { 'forge.projects': projects }),
+      })
+      const dispose = specPlugin(t.ctx, { comboMark: true, dbFile: ':memory:', home: join(tmpdir(), 'spec-prompt-home'), diag: () => {} })
+      try {
+        const assembly = { sections: [{ name: FORGE_PIPELINE_SECTION_NAME, text: renderSpecPipelineSection({}) }] }
+        const result = await t.listeners[0]!(assembly, { agent: { session: { header: { cwd: 'Z:\\proj' } } } }, async () => assembly)
+        return (result as { sections: { text: string }[] }).sections[0]!.text
+      } finally {
+        dispose()
+      }
+    }
+    const git = await run({ resolveProject: async () => ({ projectId: 'p-main', projectRoot: 'Z:\\proj', isGit: true }) })
+    expect(git).toContain('git 纪律')
+    const plain = await run(
+      { resolveProject: async () => null },
+      { listProjects: async () => [{ id: 'p-plain', wsPath: 'Z:\\proj' }] },
+    )
+    expect(plain).not.toContain('git 纪律')
+    expect(plain).toContain('文档根：`.forge/`')
   })
 
   it('目录事实未解析：段文本原样（相对根记法）+ warn 留痕，不抛', async () => {

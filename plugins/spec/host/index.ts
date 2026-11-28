@@ -43,7 +43,7 @@ import {
   isSubagentAssembly,
   renderDocStyleSection,
   renderPipelineDirsInto,
-  resolveSpecPromptDirs,
+  resolveSpecPromptProject,
   sessionCwdOf,
   specPipelineSectionText,
   type SpecPromptAssemblyFace,
@@ -416,7 +416,7 @@ async function renderPipelineDirsFromWaterfall(
   try {
     await renderPipelineDirsInto(
       assembly as SpecPromptAssemblyFace,
-      await resolveSpecPromptDirs(ctx, sessionCwdOf(context as SpecAssembleContext | undefined), (line) => diag(line, "warn")),
+      await resolveSpecPromptProject(ctx, sessionCwdOf(context as SpecAssembleContext | undefined), (line) => diag(line, "warn")),
       vars,
       isSubagentAssembly(context as SpecAssembleContext | undefined),
     )
