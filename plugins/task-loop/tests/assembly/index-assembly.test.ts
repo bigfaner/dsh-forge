@@ -283,6 +283,10 @@ describe("bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     for (const name of WORKER_BUG_ESSENTIAL_TOOLS) expect(name).toMatch(/^[a-z_]+$/);
   });
 
+  it("update_bug 不在 WORKER_BUG_ESSENTIAL_TOOLS（仅主会话修正动词——worker 修正需求经 blocked 上浮）", () => {
+    expect(WORKER_BUG_ESSENTIAL_TOOLS.includes("update_bug")).toBe(false);
+  });
+
   it("tool-family 装配 createLoopDriver 时传 bugsPresent（bugs 面取法单源 bugs-face.ts——bug 3a776ecc）", () => {
     const src = read("host/assembly/tool-family.ts");
     const call = src.slice(src.indexOf("createLoopDriver({"));
