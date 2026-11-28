@@ -56,7 +56,7 @@ export default defineConfig({
       { test: { name: 'structure', include: ['tests/structure/**/*.test.ts'] } },
       // lib 公共包群单测池（plugin-project 1.2 起步：util/diag；1.6 增 path——path-key 归并 +
       // derive-dir 下沉 + normalize 单源；归并扩池随子包到达追加）
-      { test: { name: 'lib-util', include: ['lib/util/src/**/*.test.ts'] } },
+      { test: { name: 'lib-util', include: ['lib/util/src/**/*.test.ts', 'lib/util/tests/**/*.test.ts'] } },
       { test: { name: 'lib-diag', include: ['lib/diag/src/**/*.test.ts'] } },
       { test: { name: 'lib-path', include: ['lib/path/src/**/*.test.ts'] } },
       // plugins-remediation-m1 3.1：lib/git（identity-anchor 迁入单测——tests/ 域池）
