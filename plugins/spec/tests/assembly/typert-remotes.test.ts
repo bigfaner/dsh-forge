@@ -252,6 +252,11 @@ const lazy = (() => {
         });
         // 悬空态：登记在库后移除文档文件（db 行在文件缺失——只读降级语义）
         rmSync(join(ws, ".forge", "specs", "beta", "spec.md"));
+        // 清单序锚（状态序 + updatedAt 降序）：钉定 updated_at 使 beta（新）在 alpha（旧）前，
+        // 与种子写入的真实时钟解耦
+        const pinUpdatedAt = services.db.db.prepare(`UPDATE spec_specs SET updated_at = ? WHERE slug = ?`);
+        pinUpdatedAt.run("2026-01-01T00:00:00.000Z", "alpha");
+        pinUpdatedAt.run("2026-01-02T00:00:00.000Z", "beta");
         // M4a 目标域种子（1.9 五端点族取材）：roadmap + milestone + goal 复核报告
         const makeVerbs = (actor?: "plugin-tool" | "ui") =>
           createForgeToolServices({
@@ -308,9 +313,9 @@ function remote(): ForgeSpecsRemote {
 
 describe("forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 identity）", () => {
 
-  it("list：卡片清单（listing 序 + goalCount/acCount host 半水化）——形状契约快照", async () => {
+  it("list：卡片清单（状态序 + updatedAt 降序 + goalCount/acCount host 半水化）——形状契约快照", async () => {
     const cards = await remote().list({ projectId: "proj-1" });
-    expect(cards.map((c) => c.slug)).toEqual(["alpha", "beta"]);
+    expect(cards.map((c) => c.slug)).toEqual(["beta", "alpha"]);
     expect(normalize(cards)).toMatchSnapshot();
   });
 
@@ -319,6 +324,48 @@ describe("forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     expect(bySearch.map((c) => c.slug)).toEqual(["alpha"]);
     const byStatus = await remote().list({ projectId: "proj-1", statusFilter: "approved" });
     expect(byStatus).toEqual([]);
+  });
+
+  it("list 排序：先状态序，同状态 updatedAt 降序（与工具面 listSpecs 同口径；独立 db 不污染共用种子）", async () => {
+    const root = mkdtempSync(join(tmpdir(), "spec-typert-order-"));
+    const ws = join(root, "ws-order");
+    mkdirSync(ws, { recursive: true });
+    const own = assembleSpecServices({ home: root, dbFile: ":memory:", resolveWsPath: () => ws })!;
+    try {
+      const setRow = (slug: string, status: string, updatedAt: string) =>
+        own.db.db.prepare(`UPDATE spec_specs SET spec_status = ?, updated_at = ? WHERE slug = ?`).run(status, updatedAt, slug);
+      const seed = (slug: string) =>
+        own.specs.createSpec({
+          cwd: ws,
+          slug,
+          title: slug,
+          tiers: [],
+          goals: [{ title: "G", acs: ["AC"] }],
+          docRelPath: `.forge/specs/${slug}/spec.md`,
+          docContent: `# ${slug}\n`,
+        });
+      seed("alpha");
+      seed("beta");
+      // beta 流转到 awaiting_approval（后位状态）且更新时间最新——状态序优先于时间序
+      setRow("beta", "awaiting_approval", "2026-06-03T00:00:00.000Z");
+      // alpha 留 draft 且比 gamma 旧——同状态内新的 gamma 在前
+      setRow("alpha", "draft", "2026-01-01T00:00:00.000Z");
+      seed("gamma");
+      setRow("gamma", "draft", "2026-06-01T00:00:00.000Z");
+      const expected = ["gamma", "alpha", "beta"];
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => own.specs,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({ projectKey: deriveProjectKey(ws), wsPath: ws }),
+      });
+      expect((await isolated.list({ projectId: "proj-1" })).map((c) => c.slug)).toEqual(expected);
+      expect(own.specs.listSpecs({ cwd: ws }).map((s) => s.slug)).toEqual(expected);
+    } finally {
+      own.dispose();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("detail：父链全量 + transitions 台账 + doc 悬空态现算——形状契约快照", async () => {
@@ -780,9 +827,9 @@ describe("键族聚合（2026-11-24 方案 A——spec 快照族多键合并）"
     });
   }
 
-  it("list：主根 + worktree 两键卡片合并（slug 去重、主根先行）", async () => {
+  it("list：主根 + worktree 两键卡片合并（slug 去重；同状态按 updatedAt 降序——worktree 种子最新故在前）", async () => {
     const cards = await familyRemote().list({ projectId: "proj-1" });
-    expect(cards.map((c) => c.slug)).toEqual(["alpha", "beta", "wt-spec"]);
+    expect(cards.map((c) => c.slug)).toEqual(["wt-spec", "beta", "alpha"]);
     expect(cards.map((c) => c.title)).toContain("Worktree Spec");
   });
 
@@ -805,14 +852,14 @@ describe("键族聚合（2026-11-24 方案 A——spec 快照族多键合并）"
   it("键族缝缺席（forge.worktrees 未装配）→ 快照族回退单键现状 + 诊断留痕", async () => {
     const diag = vi.fn();
     const cards = await familyRemote({ worktrees: undefined, diag }).list({ projectId: "proj-1" });
-    expect(cards.map((c) => c.slug)).toEqual(["alpha", "beta"]);
+    expect(cards.map((c) => c.slug)).toEqual(["beta", "alpha"]);
     expect(diag).toHaveBeenCalledWith(expect.stringContaining("键族缝缺席"));
   });
 
   it("键族清单抛错 → fail-soft 回退单键 + 诊断留痕（不炸读面）", async () => {
     const diag = vi.fn();
     const cards = await familyRemote({ worktrees: { list: async () => { throw new Error("seam broke"); } }, diag }).list({ projectId: "proj-1" });
-    expect(cards.map((c) => c.slug)).toEqual(["alpha", "beta"]);
+    expect(cards.map((c) => c.slug)).toEqual(["beta", "alpha"]);
     expect(diag).toHaveBeenCalledWith(expect.stringContaining("键族清单失败"));
   });
 

@@ -31,6 +31,7 @@ import type { WorkspaceId } from "@deepseek-ai/dsh-workspace";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
+  compareSpecListing,
   isSpecError,
   type ForgeSpecsService,
 } from "../domain/specs/service.js";
@@ -502,8 +503,8 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     return { kind: "missing" };
   }
 
-  /** Spec 卡片清单（listing 索引序——UI 台账数据源；f5 键族聚合——主根 + worktree 键逐键
-   *  取卡合并，slug 去重保首见序主根先行） */
+  /** Spec 卡片清单（状态序 + updatedAt 降序——UI 台账数据源；f5 键族聚合——主根 + worktree
+   *  键逐键取卡合并，slug 去重保首见序主根先行，合并后统一排序） */
   @Remote
   async list(q: { readonly projectId: string; readonly statusFilter?: SpecStatus; readonly search?: string }, signal?: AbortSignal): Promise<readonly SpecCardDto[]> {
     signal?.throwIfAborted();
@@ -527,7 +528,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       const filtered = search !== undefined && search !== ""
         ? cards.filter((c) => c.slug.toLowerCase().includes(search) || c.title.toLowerCase().includes(search))
         : cards;
-      return filtered;
+      return filtered.toSorted(compareSpecListing);
     } catch (cause) {
       // 族缺席 → unavailable；其余（身份缝抛错等）→ failureOf 归一
       if (this.specsOf() === undefined) this.unavailableFailure("list");
@@ -896,7 +897,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         cards.push(this.cardOf(chain));
       }
     }
-    return cards;
+    return cards.toSorted(compareSpecListing);
   }
 }
 

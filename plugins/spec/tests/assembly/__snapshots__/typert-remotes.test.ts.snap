@@ -245,8 +245,17 @@ exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 id
 ]
 `;
 
-exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 identity） > list：卡片清单（listing 序 + goalCount/acCount host 半水化）——形状契约快照 1`] = `
+exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 identity） > list：卡片清单（状态序 + updatedAt 降序 + goalCount/acCount host 半水化）——形状契约快照 1`] = `
 [
+  {
+    "acCount": 1,
+    "goalCount": 1,
+    "slug": "beta",
+    "specStatus": "draft",
+    "tiers": [],
+    "title": "Beta Spec",
+    "updatedAt": "<updatedAt>",
+  },
   {
     "acCount": 3,
     "goalCount": 2,
@@ -256,15 +265,6 @@ exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 id
       "api",
     ],
     "title": "Alpha Spec",
-    "updatedAt": "<updatedAt>",
-  },
-  {
-    "acCount": 1,
-    "goalCount": 1,
-    "slug": "beta",
-    "specStatus": "draft",
-    "tiers": [],
-    "title": "Beta Spec",
     "updatedAt": "<updatedAt>",
   },
 ]

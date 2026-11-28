@@ -24,10 +24,30 @@ import type {
 import { isSpecError, SpecError } from "./errors.js";
 import { assertMilestoneLinkable } from "./milestone-link.js";
 import { specMachine } from "../status-machines.js";
+import { SPEC_STATUSES } from "../../db/row-types.js";
 import type { SpecTransitionGuard } from "./guards.js";
 
 export { isSpecError, SpecError };
 export type { SpecErrorCode, SpecErrorData } from "./errors.js";
+
+/** Spec 清单排序（工具面与 UI 卡片清单同口径）：先按状态序（SPEC_STATUSES 声明序），
+ *  同状态按 updatedAt 降序（最近更新在前），再以 slug 定序保稳定。 */
+export function compareSpecListing(
+  a: { readonly specStatus: SpecStatus; readonly updatedAt: string; readonly slug: string },
+  b: { readonly specStatus: SpecStatus; readonly updatedAt: string; readonly slug: string },
+): number {
+  const rankOf = (s: SpecStatus) => {
+    const i = SPEC_STATUSES.indexOf(s);
+    return i < 0 ? SPEC_STATUSES.length : i;
+  };
+  const byStatus = rankOf(a.specStatus) - rankOf(b.specStatus);
+  if (byStatus !== 0) return byStatus;
+  // updatedAt 为 ISO 串：同格式下字典序即时间序；任一侧非法（NaN）跳过时间比较退回 slug 序
+  const ta = Date.parse(a.updatedAt);
+  const tb = Date.parse(b.updatedAt);
+  if (ta !== tb && !Number.isNaN(ta) && !Number.isNaN(tb)) return tb - ta;
+  return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+}
 
 /** tiers 交付档位封闭四值（提案 §二 裁决；应用层校验——DDL 只保 JSON 良构）。 */
 export const SPEC_TIERS = ["ui", "api", "pure-logic", "docs"] as const;
@@ -440,7 +460,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
 
     listSpecs({ cwd, statusFilter }) {
       const projectKey = keyOf(cwd);
-      return repos.specs.list(projectKey, statusFilter);
+      return repos.specs.list(projectKey, statusFilter).sort(compareSpecListing);
     },
 
     getSpec({ cwd, slug }) {

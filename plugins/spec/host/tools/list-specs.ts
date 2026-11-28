@@ -1,4 +1,4 @@
-// list_specs tool（plugin-spec 1.4——查询族薄封装：listing 索引序清单；域逻辑单一事实源
+// list_specs tool（plugin-spec 1.4——查询族薄封装：清单序归服务层；域逻辑单一事实源
 // = forgeSpecs 服务层 listSpecs，本文件只做 status_filter 词表收窄 + 双友好返回面投影）。
 import {
   callToolFace,
@@ -26,14 +26,14 @@ export function createListSpecsTool(deps: { readonly specs: ForgeSpecsService })
   return {
     name: TOOL,
     description:
-      "List specs of the current project (listing index order), optionally filtered by status. Read-only.",
+      "List specs of the current project (ordered by status, then by most recently updated), optionally filtered by status. Read-only.",
     parameters: LIST_SPEC_PARAMETERS,
     output: {
       schema: withFailureVariant({
         type: "object",
         additionalProperties: false,
         properties: {
-          specs: { type: "array", items: { type: "object" }, description: "Spec snapshot rows (listing index order)." },
+          specs: { type: "array", items: { type: "object" }, description: "Spec snapshot rows (ordered by status, then by most recently updated)." },
         },
         required: ["specs"],
       }),
