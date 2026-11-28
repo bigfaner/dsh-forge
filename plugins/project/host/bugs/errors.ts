@@ -121,6 +121,47 @@ export class BugRecurrenceDanglingError extends Error {
   }
 }
 
+/** ERR_BUG_CLOSE_KIND_REQUIRED 附载：closed 携带的非法/缺席 closeKind 原值 */
+export interface BugCloseKindRequiredData {
+  readonly closeKind?: string
+}
+
+/** resolveBug(closed) 缺 close_kind 或词表外值拒写（合法集 = not-a-bug｜duplicate｜wont-fix） */
+export class BugCloseKindRequiredError extends Error {
+  readonly code = 'ERR_BUG_CLOSE_KIND_REQUIRED' as const
+  readonly data: BugCloseKindRequiredData
+
+  constructor(data: BugCloseKindRequiredData) {
+    super(`resolveBug(closed) 需要 close_kind ∈ {not-a-bug, duplicate, wont-fix}（${data.closeKind === undefined ? '缺席' : `词表外值 ${data.closeKind}`}）`)
+    this.name = 'BugCloseKindRequiredError'
+    this.data = data
+  }
+}
+
+/** ERR_BUG_DUPLICATE_OF_INVALID 附载：close_kind=duplicate 的 duplicate_of 违约原值与违约类 */
+export interface BugDuplicateOfInvalidData {
+  readonly duplicateOf: string
+  readonly reason: 'missing' | 'self' | 'dangling' | 'target-closed'
+}
+
+/** close_kind=duplicate 的 duplicate_of 约束拒写（必带 / 非自指 / 目标存在且非 closed） */
+export class BugDuplicateOfInvalidError extends Error {
+  readonly code = 'ERR_BUG_DUPLICATE_OF_INVALID' as const
+  readonly data: BugDuplicateOfInvalidData
+
+  constructor(data: BugDuplicateOfInvalidData) {
+    const why: Record<BugDuplicateOfInvalidData['reason'], string> = {
+      missing: '缺席（duplicate close 必带目标 bug_id）',
+      self: '自指（目标不得为本条自身）',
+      dangling: '悬空（目标不存在或不属本项目）',
+      'target-closed': '目标已 closed（约束：指向非 closed 的目标）',
+    }
+    super(`close_kind=duplicate 的 duplicate_of 违约拒绝：${why[data.reason]}`)
+    this.name = 'BugDuplicateOfInvalidError'
+    this.data = data
+  }
+}
+
 /** ERR_BUG_PROJECT_KEY_REQUIRED 附载（I5——行级归属键派生失败） */
 export interface BugProjectKeyRequiredData {
   readonly projectId: string

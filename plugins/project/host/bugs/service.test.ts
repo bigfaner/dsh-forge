@@ -1105,3 +1105,93 @@ describe('updateBug：open 态可改八字段 + actual/suspected 追加 + bug_re
     expect(got.card.summary).toBe('改二') // 主行存最新值
   })
 })
+
+// ─────────────────────────── resolveBug closed 分支（closed 终态——修正面 v2） ───────────────────────────
+describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约束 + bug_revisions 留痕 + 终态不可再迁移', () => {
+  it('AC5 closed(not-a-bug)：close_reason trim 落库、不要求 commit_hash、写一条 bug_revisions（bug_status open→closed）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    const closed = await s.resolveBug({
+      projectId: fx.projectId,
+      bugId: bug.bugId,
+      outcome: 'closed',
+      closeKind: 'not-a-bug',
+      closeReason: '  流程纪律问题，非代码缺陷  ',
+    })
+    expect(closed.bugStatus).toBe('closed')
+    expect(closed.closeKind).toBe('not-a-bug')
+    expect(closed.closeReason).toBe('流程纪律问题，非代码缺陷')
+    expect('commitHash' in closed).toBe(false)
+    expect('duplicateOf' in closed).toBe(false)
+    expect(fx.notify).toHaveLength(2) // 登记 + close
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs).toHaveLength(1)
+    expect(revs[0]).toMatchObject({ bugId: bug.bugId, revisionSeq: 1, note: '流程纪律问题，非代码缺陷' })
+    expect(JSON.parse(revs[0]!.fieldsChangedJson)).toMatchObject({ bugStatus: { before: 'open', after: 'closed' } })
+  })
+
+  it('AC5 校验先于写零副作用：close_reason 缺席/空白拒（ERR_REASON_REQUIRED）；close_kind 缺席/词表外拒（ERR_BUG_CLOSE_KIND_REQUIRED）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: '  ' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_CLOSE_KIND_REQUIRED', data: {} })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'maybe', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_CLOSE_KIND_REQUIRED', data: { closeKind: 'maybe' } })
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(1)
+  })
+
+  it('AC6 duplicate：合法目标落 duplicate_of + 留痕；目标 closed/自指/悬空/缺席拒（ERR_BUG_DUPLICATE_OF_INVALID）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const target = await registerOpen(fx, { summary: '承载条' })
+    const dup = await registerOpen(fx, { summary: '重复条' })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'missing' } })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: dup.bugId }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'self' } })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: '01234567-89ab-cdef-0123-456789abcdef' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'dangling' } })
+    await s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: '与承载条同一问题', duplicateOf: target.bugId })
+    expect(fx.domain.repos.bugs.get(dup.bugId)?.duplicateOf).toBe(target.bugId)
+    const changed = JSON.parse(fx.domain.repos.bugs.listRevisions(dup.bugId)[0]!.fieldsChangedJson) as Record<string, unknown>
+    expect(changed.duplicateOf).toEqual({ before: null, after: target.bugId })
+    // 目标后续 closed：指向目标的新 duplicate close 被拒（目标非 closed 约束）
+    await s.resolveBug({ projectId: fx.projectId, bugId: target.bugId, outcome: 'closed', closeKind: 'wont-fix', closeReason: '判定不修' })
+    const late = await registerOpen(fx, { summary: '迟到的重复条' })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: late.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: target.bugId }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'target-closed' } })
+    expect(fx.domain.repos.bugs.get(late.bugId)?.bugStatus).toBe('open')
+  })
+
+  it('AC6/AC7 目标后续 closed 不级联——已 closed(duplicate) 行保持原样；AC7 终态之间不可再迁移（fixed/closed 双向拒）', async () => {
+    const fx = makeFixture({ 'config user.name': 'faner', 'worktree list --porcelain': PORCELAIN_HIT })
+    const s = fx.service
+    const target = await registerOpen(fx, { summary: '承载条' })
+    const dup = await registerOpen(fx, { summary: '重复条' })
+    await s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: '同问题', duplicateOf: target.bugId })
+    await s.resolveBug({ projectId: fx.projectId, bugId: target.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: '非代码问题' })
+    // 不级联：dup 行 duplicate_of 保持指向已 closed 的 target
+    expect(fx.domain.repos.bugs.get(dup.bugId)?.duplicateOf).toBe(target.bugId)
+    // closed 行不可再迁移 fixed/unresolved/closed
+    for (const outcome of ['fixed', 'unresolved', 'closed'] as const) {
+      await expect(
+        s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome, ...(outcome === 'fixed' ? { commitHash: 'c'.repeat(40) } : { closeKind: 'wont-fix', closeReason: 'r', unresolvedReason: 'r' }) }),
+      ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'closed' } })
+    }
+    // fixed 行不可再迁移 closed（终态互斥）
+    const fixedBug = await registerOpen(fx, { summary: '将修复条' })
+    await s.resolveBug({ projectId: fx.projectId, bugId: fixedBug.bugId, outcome: 'fixed', commitHash: 'd'.repeat(40) })
+    await expect(
+      s.resolveBug({ projectId: fx.projectId, bugId: fixedBug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'fixed' } })
+    expect(fx.domain.repos.bugs.listRevisions(dup.bugId)).toHaveLength(1) // 失败迁移零留痕
+  })
+})

@@ -115,6 +115,15 @@ describe("resolve_bug", () => {
     const { tools, exec } = harness();
     await expect(tools["resolve_bug"].execute({ bug_id: "b1", outcome: "wontfix" }, exec())).rejects.toThrow(/outcome/);
   });
+
+  it("closed 分支透传 close_kind/close_reason/duplicate_of + fixSessionId（commit_hash 不必带——透传缺席键）", async () => {
+    const { stub, tools, exec } = harness();
+    await tools["resolve_bug"].execute({ bug_id: "b1", outcome: "closed", close_kind: "duplicate", close_reason: "同 b0", duplicate_of: "b0" }, exec("Z:\\proj", "s9"));
+    expect(stub.resolveBug).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "p1", bugId: "b1", outcome: "closed", closeKind: "duplicate", closeReason: "同 b0", duplicateOf: "b0", fixSessionId: "s9" }));
+    await tools["resolve_bug"].execute({ bug_id: "b1", outcome: "closed", close_kind: "not-a-bug", close_reason: "非代码问题" }, exec("Z:\\proj", ""));
+    expect(stub.resolveBug).toHaveBeenLastCalledWith(expect.not.objectContaining({ fixSessionId: expect.anything() }));
+    expect(stub.resolveBug).toHaveBeenLastCalledWith(expect.not.objectContaining({ commitHash: expect.anything() }));
+  });
 });
 
 describe("update_bug", () => {
@@ -179,12 +188,41 @@ describe("get_bug / list_bugs", () => {
     expect(stub.getBug).toHaveBeenCalledWith({ projectId: "p1", bugId: "b1" });
   });
 
-  it("list_bugs 返回 {cards} 对象 + status/sort 词表与分页透传", async () => {
+  it("get_bug closed(duplicate) 目标已 closed → 附载 duplicateTargetClosed + render 标注；目标 open / 目标读失败 → 不附载", async () => {
     const { stub, tools, exec } = harness();
-    const r = (await tools["list_bugs"].execute({ status: ["open", "fixed"], sort: "created", offset: 1, limit: 5 }, exec())) as { cards: unknown[] };
+    // 目标已 closed：主调用返回 closed(duplicate) 卡，目标现查返回 closed → 附载 + render 标注
+    stub.getBug
+      .mockResolvedValueOnce({ card: cardOf("b1", { bugStatus: "closed", closeKind: "duplicate", closeReason: "同 b0", duplicateOf: "b0" }) })
+      .mockResolvedValueOnce({ card: cardOf("b0", { bugStatus: "closed" }) });
+    const r = (await tools["get_bug"].execute({ bug_id: "b1" }, exec())) as { duplicateTargetClosed?: string };
+    expect(r.duplicateTargetClosed).toBe("b0");
+    const out = tools["get_bug"].output.render({}, r);
+    expect(out[0].text).toContain("目标已 closed");
+    expect(out[0].text).toContain("b0");
+    // 目标仍 open：不附载
+    stub.getBug
+      .mockResolvedValueOnce({ card: cardOf("b1", { bugStatus: "closed", closeKind: "duplicate", closeReason: "同 b0", duplicateOf: "b0" }) })
+      .mockResolvedValueOnce({ card: cardOf("b0") });
+    const open = (await tools["get_bug"].execute({ bug_id: "b1" }, exec())) as { duplicateTargetClosed?: string };
+    expect(open.duplicateTargetClosed).toBeUndefined();
+    // 目标读失败（悬空 fail-soft）：不附载不抛
+    stub.getBug
+      .mockResolvedValueOnce({ card: cardOf("b1", { bugStatus: "closed", closeKind: "duplicate", closeReason: "同 b0", duplicateOf: "b0" }) })
+      .mockRejectedValueOnce(new Error("boom"));
+    const failed = (await tools["get_bug"].execute({ bug_id: "b1" }, exec())) as { duplicateTargetClosed?: string };
+    expect(failed.duplicateTargetClosed).toBeUndefined();
+    // 非 duplicate 行：零目标现查（getBug 恰一次）
+    stub.getBug.mockClear().mockResolvedValue({ card: cardOf("b1") });
+    await tools["get_bug"].execute({ bug_id: "b1" }, exec());
+    expect(stub.getBug).toHaveBeenCalledTimes(1);
+  });
+
+  it("list_bugs 返回 {cards} 对象 + status/sort 词表与分页透传（status 接受 closed）", async () => {
+    const { stub, tools, exec } = harness();
+    const r = (await tools["list_bugs"].execute({ status: ["open", "fixed", "closed"], sort: "created", offset: 1, limit: 5 }, exec())) as { cards: unknown[] };
     expect(Array.isArray(r)).toBe(false);
     expect(r.cards).toHaveLength(2);
-    expect(stub.listBugs).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", status: ["open", "fixed"], sort: "created", offset: 1, limit: 5 }));
+    expect(stub.listBugs).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", status: ["open", "fixed", "closed"], sort: "created", offset: 1, limit: 5 }));
   });
 
   it("status/sort 词表外与负 offset 拒", async () => {

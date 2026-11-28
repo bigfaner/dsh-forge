@@ -19,7 +19,7 @@ import { optionalString, requireArgsObject, requiredString } from "@dsh-forge/li
 import type { BugToolExecFace, BugProjectIdResolver } from "./session.js";
 import { optionalSessionId, requireProjectId, sessionContextOf } from "./session.js";
 
-const BUG_STATUSES = ["open", "fixed", "unresolved"] as const;
+const BUG_STATUSES = ["open", "fixed", "unresolved", "closed"] as const;
 const BUG_SORTS = ["active", "created"] as const;
 
 /** 参数 schema（官方 enforced JSON Schema subset——task-loop 工具族同形状子集） */
@@ -166,15 +166,18 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
   return {
     name: "resolve_bug",
     description:
-      "Backfill the terminal state of a registered bug (open → fixed | unresolved, one-way). For 'fixed': commit_hash is required — capture it right after the fix+tests atomic commit (git rev-parse HEAD — the concurrency-safe anchor; the server reverse-looks-up worktree/branch from it) and provide fix_approach (what was fixed and why this approach — the ledger review surface). For 'unresolved': unresolved_reason is required (the reason the bug could not be reproduced — HARD-GATE stop). Fixer identity is resolved server-side. Use after the fix lands per the fix-bug flow, referencing the bug_id returned by record_bug.",
+      "Backfill the terminal state of a registered bug (open → fixed | unresolved | closed, one-way; terminal states never migrate again). For 'fixed': commit_hash is required — capture it right after the fix+tests atomic commit (git rev-parse HEAD — the concurrency-safe anchor; the server reverse-looks-up worktree/branch from it) and provide fix_approach (what was fixed and why this approach — the ledger review surface). For 'unresolved': unresolved_reason is required (the reason the bug could not be reproduced — HARD-GATE stop). For 'closed' (not a code defect, won't fix, or duplicate): close_kind ∈ {not-a-bug, duplicate, wont-fix} and close_reason are required — no commit_hash needed; close_kind=duplicate additionally requires duplicate_of pointing at an existing, non-closed, non-self bug (no cascade when the target later closes). Fixer identity is resolved server-side. Use after the fix lands per the fix-bug flow, referencing the bug_id returned by record_bug.",
     parameters: {
       type: "object",
       properties: {
         bug_id: { type: "string", description: "Bug id returned by record_bug." },
-        outcome: { type: "string", description: "'fixed' | 'unresolved'." },
+        outcome: { type: "string", description: "'fixed' | 'unresolved' | 'closed'." },
         commit_hash: { type: "string", description: "fixed: atomic commit hash (git rev-parse HEAD right after the commit)." },
         unresolved_reason: { type: "string", description: "unresolved: why the bug could not be reproduced / fixed (HARD-GATE stop reason)." },
         fix_approach: { type: "string", description: "fixed: adopted fix approach summary (what was fixed, why this approach; recurrence families additionally need the coverage: / anchor: protocol lines)." },
+        close_kind: { type: "string", description: "closed: close kind — 'not-a-bug' | 'duplicate' | 'wont-fix' (required with outcome 'closed')." },
+        close_reason: { type: "string", description: "closed: why the bug is closed (required with outcome 'closed')." },
+        duplicate_of: { type: "string", description: "closed with close_kind 'duplicate': the target bug_id this duplicates (must exist, be non-closed, not self)." },
       },
       required: ["bug_id", "outcome"],
     },
@@ -184,12 +187,15 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(deps.resolveProjectId, session);
       const outcome = requiredString(a, "outcome", "resolve_bug");
-      if (outcome !== "fixed" && outcome !== "unresolved") {
-        throw new Error("resolve_bug: outcome must be one of [fixed, unresolved]");
+      if (outcome !== "fixed" && outcome !== "unresolved" && outcome !== "closed") {
+        throw new Error("resolve_bug: outcome must be one of [fixed, unresolved, closed]");
       }
       const commitHash = optionalString(a, "commit_hash", "resolve_bug");
       const unresolvedReason = optionalString(a, "unresolved_reason", "resolve_bug");
       const fixApproach = optionalString(a, "fix_approach", "resolve_bug");
+      const closeKind = optionalString(a, "close_kind", "resolve_bug");
+      const closeReason = optionalString(a, "close_reason", "resolve_bug");
+      const duplicateOf = optionalString(a, "duplicate_of", "resolve_bug");
       const sessionId = optionalSessionId(session);
       return { card: await bugsOf(deps).resolveBug({
         projectId,
@@ -198,6 +204,9 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
         ...(commitHash !== undefined ? { commitHash } : {}),
         ...(unresolvedReason !== undefined ? { unresolvedReason } : {}),
         ...(fixApproach !== undefined ? { fixApproach } : {}),
+        ...(closeKind !== undefined ? { closeKind: closeKind as "not-a-bug" | "duplicate" | "wont-fix" } : {}),
+        ...(closeReason !== undefined ? { closeReason } : {}),
+        ...(duplicateOf !== undefined ? { duplicateOf } : {}),
         ...(sessionId !== undefined ? { fixSessionId: sessionId } : {}),
       }) };
     },
@@ -300,17 +309,26 @@ const GET_BUG_OUTPUT_SCHEMA = {
       },
       required: ["entries", "currentIndex", "length", "rootBugId"],
     },
+    duplicateTargetClosed: {
+      type: "string",
+      description: "duplicate-of target bug_id that has since closed (present only on closed(duplicate) rows whose target is now closed — the close does not cascade).",
+    },
   },
   required: ["card"],
 } as const;
 
+/** get_bug 附载形态（duplicate 目标已 closed 的读面标注——目标状态经服务面现查） */
+type GetBugToolValue = GetBugResponse & { readonly duplicateTargetClosed?: string };
+
 function renderGetBug(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
-  const v = value as GetBugResponse;
+  const v = value as GetBugToolValue;
   const chain =
     v.chain === undefined
       ? []
       : [`- chain: length ${v.chain.length}, position ${v.chain.currentIndex}, root ${v.chain.rootBugId}`];
-  return [{ type: "text", text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...chain].join("\n") }];
+  const duplicate =
+    v.duplicateTargetClosed === undefined ? [] : [`- duplicate target closed: ${v.duplicateTargetClosed}（目标已 closed——关闭不级联，复核以本条与目标各自状态为准）`];
+  return [{ type: "text", text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...chain, ...duplicate].join("\n") }];
 }
 
 function createGetBugTool(deps: BugToolsDeps): BugToolDefinition {
@@ -324,11 +342,22 @@ function createGetBugTool(deps: BugToolsDeps): BugToolDefinition {
       required: ["bug_id"],
     },
     output: { schema: GET_BUG_OUTPUT_SCHEMA, render: renderGetBug },
-    async execute(args: unknown, exec: BugToolExecFace): Promise<GetBugResponse> {
+    async execute(args: unknown, exec: BugToolExecFace): Promise<GetBugToolValue> {
       const a = requireArgsObject(args, "get_bug");
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(deps.resolveProjectId, session);
-      return bugsOf(deps).getBug({ projectId, bugId: requiredString(a, "bug_id", "get_bug") });
+      const res = await bugsOf(deps).getBug({ projectId, bugId: requiredString(a, "bug_id", "get_bug") });
+      // duplicate 目标已 closed 读面标注（目标后续 closed 不级联——get_bug 现查目标态；
+      // 悬空/异常 fail-soft 不标注——约束在 close 写径已闸）
+      if (res.card.closeKind === "duplicate" && res.card.duplicateOf !== undefined) {
+        try {
+          const target = await bugsOf(deps).getBug({ projectId, bugId: res.card.duplicateOf });
+          if (target.card.bugStatus === "closed") return { ...res, duplicateTargetClosed: res.card.duplicateOf };
+        } catch {
+          // 目标读失败（悬空/跨项目）→ 不标注（fail-soft）
+        }
+      }
+      return res;
     },
   };
 }
@@ -356,12 +385,12 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
   return {
     name: "list_bugs",
     description:
-      "List bug ledger cards (main agent read face). search does case-insensitive substring matching over the seven text fields (summary / bug_desc / trigger_desc / expected / actual / error_type / suspected location) plus status labels; status filters by open/fixed/unresolved; sort = active (non-terminal first) | created (newest first); offset/limit paginate server-side after sorting. Use to survey the ledger and to find recurrence-chain candidates before record_bug (pass the found bug_id as recurrence_of).",
+      "List bug ledger cards (main agent read face). search does case-insensitive substring matching over the seven text fields (summary / bug_desc / trigger_desc / expected / actual / error_type / suspected location) plus close_reason / duplicate_of and status labels; status filters by open/fixed/unresolved/closed; sort = active (non-terminal first; all terminal states — fixed/unresolved/closed — rank last) | created (newest first); offset/limit paginate server-side after sorting. Use to survey the ledger and to find recurrence-chain candidates before record_bug (pass the found bug_id as recurrence_of).",
     parameters: {
       type: "object",
       properties: {
-        search: { type: "string", description: "Free-text keyword (substring hit on any of the seven text fields); omitted = no filter." },
-        status: { type: "array", items: { type: "string" }, description: "Status chips filter (subset of open/fixed/unresolved); empty or omitted = all." },
+        search: { type: "string", description: "Free-text keyword (substring hit on any of the seven text fields plus close_reason/duplicate_of); omitted = no filter." },
+        status: { type: "array", items: { type: "string" }, description: "Status chips filter (subset of open/fixed/unresolved/closed); empty or omitted = all." },
         sort: { type: "string", description: "active = non-terminal first / created = newest first." },
         offset: { type: "number", description: "Pagination offset (default 0)." },
         limit: { type: "number", description: "Page size (omitted = full result)." },
@@ -375,7 +404,7 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
       const search = optionalString(a, "search", "list_bugs");
       const rawStatus = a["status"];
       if (rawStatus !== undefined && (!Array.isArray(rawStatus) || rawStatus.some((e) => typeof e !== "string" || !(BUG_STATUSES as readonly string[]).includes(e)))) {
-        throw new Error("list_bugs: status must only contain [open, fixed, unresolved]");
+        throw new Error("list_bugs: status must only contain [open, fixed, unresolved, closed]");
       }
       const sort = optionalString(a, "sort", "list_bugs");
       if (sort !== undefined && !(BUG_SORTS as readonly string[]).includes(sort)) {

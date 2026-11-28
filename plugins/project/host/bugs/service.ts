@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { execFile as execFileCallback } from 'node:child_process'
 import type { BugCard, BugCommitFile, BugCommitFilesQuery, BugFileDiffQuery, BugRecurrenceScope, GetBugQuery, GetBugResponse, ListBugsQuery, RegisterBugInput, RegisterBugResult, ResolveBugInput } from '@dsh-forge/lib-api/dto/bugs'
+import { BUG_CLOSE_KINDS } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugErrorTypeAggregate, BugRecurrenceCandidate } from '@dsh-forge/lib-api/dto/forge'
 import { BUG_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
@@ -25,7 +26,9 @@ import type { BugRow } from '../db/row-types.js'
 import type { BugRevision, UpdateBugInput } from '@dsh-forge/lib-api/dto/bugs'
 import {
   BugAlreadyResolvedError,
+  BugCloseKindRequiredError,
   BugCoverageDeclarationRequiredError,
+  BugDuplicateOfInvalidError,
   BugNotFoundError,
   BugProjectKeyRequiredError,
   BugRecurrenceDanglingError,
@@ -359,6 +362,62 @@ export function createBugsService(deps: BugsServiceDeps) {
           // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
           throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open' })
         }
+        deps.notify?.(input.projectId)
+        return projectBug(deps.bugs.get(input.bugId)!)
+      }
+      if (input.outcome === 'closed') {
+        // closed 终态（非代码缺陷｜不修｜重复——修正面 v2）：close_reason 必填（服务层校验，
+        // 同 unresolved_reason 先例）；close_kind 词表校验；duplicate 另必带 duplicate_of
+        //（存在、非 closed、非自指——目标后续 closed 不级联）；不要求 commit_hash；
+        // close 动作写一条 bug_revisions（bug_status: open → closed，note = close_reason）。
+        const closeReason = (input.closeReason ?? '').trim()
+        if (closeReason === '') throw new ReasonRequiredError({ verb: 'resolveBug' })
+        const closeKind = input.closeKind
+        if (closeKind === undefined || !(BUG_CLOSE_KINDS as readonly string[]).includes(closeKind)) {
+          throw new BugCloseKindRequiredError(closeKind !== undefined ? { closeKind } : {})
+        }
+        const { key, row } = await locate(input.projectId, input.bugId)
+        if (row.bugStatus !== 'open') {
+          throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: row.bugStatus })
+        }
+        let duplicateOf: string | undefined
+        if (closeKind === 'duplicate') {
+          const raw = (input.duplicateOf ?? '').trim()
+          if (raw === '') throw new BugDuplicateOfInvalidError({ duplicateOf: '', reason: 'missing' })
+          if (raw === input.bugId) throw new BugDuplicateOfInvalidError({ duplicateOf: raw, reason: 'self' })
+          const target = deps.bugs.get(raw)
+          if (target === undefined || target.projectKey !== key) {
+            throw new BugDuplicateOfInvalidError({ duplicateOf: raw, reason: 'dangling' })
+          }
+          if (target.bugStatus === 'closed') {
+            throw new BugDuplicateOfInvalidError({ duplicateOf: raw, reason: 'target-closed' })
+          }
+          duplicateOf = raw
+        }
+        const now = new Date().toISOString()
+        const patch: BugResolvePatch = {
+          bugStatus: 'closed',
+          closeKind,
+          closeReason,
+          ...(duplicateOf !== undefined ? { duplicateOf } : {}),
+          updatedAt: now,
+        }
+        if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
+          // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
+          throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open' })
+        }
+        deps.bugs.insertRevision({
+          bugId: input.bugId,
+          revisedAt: now,
+          revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
+          fieldsChangedJson: JSON.stringify({
+            bugStatus: { before: 'open', after: 'closed' },
+            closeKind: { before: null, after: closeKind },
+            closeReason: { before: null, after: closeReason },
+            ...(duplicateOf !== undefined ? { duplicateOf: { before: null, after: duplicateOf } } : {}),
+          }),
+          note: closeReason,
+        })
         deps.notify?.(input.projectId)
         return projectBug(deps.bugs.get(input.bugId)!)
       }
