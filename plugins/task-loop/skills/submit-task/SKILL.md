@@ -14,13 +14,13 @@ user-invocable: false
 
 - **`summary`**——一句话说明结果。它是记录的首行兼结果行：对照任务的 `brief`（"要达成什么"）说明目标是否及如何达成——评审者不看 diff 也该信这一行。只复述任务标题的 summary 即属失败的 summary。
 - **`key_decisions`**——塑造结果的决策，作为独立数组（≤3 条：选了的方案而非备选、遵守的约束、划定的边界）。不要混进 `summary`。
-- **`files_created` / `files_modified`**——实际改动的文件，正斜杠路径，按新建/修改分组（扁平 `files` 是并集形式；给分组，不给并集）。包含测试夹具与生成产物——这是供日后审计的 diff 清单。
+- **`files`**——实际改动的文件对象 `{ created[], modified[], removed[] }`：正斜杠路径，按新建/修改/删除三组给出。包含测试夹具与生成产物——这是供日后审计的 diff 清单。
 - **`notes`**——自由语境补充（过程旁注、假设声明、范围外发现）。只承载叙述性内容，不承载证据：判定类事实一律走结构化字段，`notes` 里不埋门禁与 AC 结论。
-- **`gate_*`**——跑了什么就报什么。不报没跑过的门，不把失败的门报成通过，不编造 coverage 数字。
+- **`gate`**——跑了什么就报什么：compile、fmt、lint、test 四个布尔同给（all-or-none），gate 整体缺席不触发同给校验。不报没跑过的门，不把失败的门报成通过，不编造覆盖率数字。
 
 ### AC 证据——`ac_results` 单数组，逐项给，不要写成散文
 
-带 `acceptance_criteria` 创建的任务，只有当 `gate_test: true` 站在一次叫得出名字的真实测试运行之上时才过证据门。每条标准以**单个数组** `ac_results` 逐项提交（旧 `ac_criteria` / `ac_met` / `ac_evidence` 三平行数组已退役——只给一个数组）：
+带 `acceptance_criteria` 创建的任务，只有当 `gate` 的 test 项为 true、且站在一次叫得出名字的真实测试运行之上时才过证据门。每条标准以**单个数组** `ac_results` 逐项提交：
 
 ```text
 ac_results: [
@@ -37,14 +37,14 @@ ac_results: [
 
 ### 强制域结算——`facets` 声明与证据两形
 
-**强制域判定**（按交付物性质，不随 AC 文案漂移）：交付物含**运行期装配面**（进程、网络端点、真实调度/时钟、对外部系统/硬件的真实副作用）的任务属强制域——以 `facets` 入参声明其面（`ui` / `api` / `cli` / `tui` / `desktop` / `web-server` / `mq` 为常见示例，非白名单；`library` / `sdk` / `pure-logic` / `docs` 声明豁免域）。旧 `runtime_surface` / `runtime_face` 参数已退役（两跳更名终态）——误用会被拒并指认改传 `facets`。
+**强制域判定**（按交付物性质，不随 AC 文案漂移）：交付物含**运行期装配面**（进程、网络端点、真实调度/时钟、对外部系统/硬件的真实副作用）的任务属强制域——以 `facets` 入参声明其面（`ui` / `api` / `cli` / `tui` / `desktop` / `web-server` / `mq` 为常见示例，非白名单；`library` / `sdk` / `pure-logic` / `docs` 声明豁免域）。
 
 强制域任务结算时的口径——**证据两形二选一**：
 
-- **取证完成形**：`runtime_evidence_face` + `runtime_evidence_artifacts`（真机取证工件归档路径：截图/trace/日志）。fake 契约测试全绿不算取证。
-- **债务声明形**：`evidence_debt_suite` + `evidence_debt_specs`（可选 `evidence_debt_note`）——实现 + 单测绿、唯一缺口是真机取证时，声明欠账照常结算（实现态），欠账 test-run 任务由循环自动派生。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」。
+- **取证完成形**：`evidence` = `{ face, artifacts[], note? }`（真机取证工件归档路径：截图/trace/日志）。fake 契约测试全绿不算取证。
+- **债务声明形**：`evidence_debt` = `{ suite, specs[], note? }`——实现 + 单测绿、唯一缺口是真机取证时，声明欠账照常结算（实现态），欠账 test-run 任务由循环自动派生。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」。
 
-两形各自可带一个可选 `*_note`（`runtime_evidence_note` / `evidence_debt_note`）——只写取证方式与环境说明/欠账缘由，语境性内容；判定事实不进 note。已取得取证证据的，同时在 `ac_results` 对应条目的 `evidence` 引用归档子目录路径。`result=success` 声明了 `facets` 却两形皆缺，提交即被拒。
+两形各自可带一个可选 `note`——只写取证方式与环境说明/欠账缘由，语境性内容；判定事实不进 note。已取得取证证据的，同时在 `ac_results` 对应条目的 `evidence` 引用归档子目录路径。`result=success` 声明了 `facets` 却两形皆缺，提交即被拒。
 
 ### 三类测试任务的证据口径
 
@@ -71,7 +71,7 @@ ac_results: [
 1. `submitTask` 前 **todo 全部 `completed`**——提交时不允许残留未关闭的 todo（两步以内的琐碎任务可整体跳过 todo 纪律）。
 2. 工件落盘按 worker 基座「产物落盘」约定执行（目录结构与序号命名以该约定为正本）；结算增量：记录的叙述部分（summary/证据/notes）**只写子目录路径**，绝不粘贴大段内容。
 3. `TASK_ID` 形如 `slug/local_id`——按斜杠拆开填入两个定位字段。
-4. 结算回执列出验收判据时，用 `ac_results` 逐条核对回显（`ac_criteria` / `ac_met` / `ac_evidence` 三数组并行回显——与提交逐位对应）。
+4. 结算回执列出验收判据时，用 `ac_results` 逐条核对回显（与提交逐位对应）。
 
 ## 提交规范（两种状态）
 

@@ -9,32 +9,21 @@ import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } f
 
 const TOOL = "unblock_task";
 
-/** 结算面负载键黑名单（schema 面不接受——非结算语义，命中即拒） */
-const SETTLEMENT_LOAD_KEYS = [
+/** 结算面负载键黑名单（schema 面不接受——非结算语义，命中即拒；恰为 submit_task 现役 12 键，
+ *  reason 是本工具自身入参不在名单内，已退役名全部移除） */
+export const SETTLEMENT_LOAD_KEYS = [
   "result",
   "summary",
   "files",
-  "files_created",
-  "files_modified",
   "ac_results",
   "key_decisions",
-  "tests_passed",
-  "tests_failed",
-  "coverage",
-  "notes",
-  "gate_compile",
-  "gate_fmt",
-  "gate_lint",
-  "gate_test",
-  "gate_coverage",
   "commit_hash",
-  "evidence_debt_suite",
-  "evidence_debt_specs",
-  "evidence_debt_note",
+  "notes",
   "facets",
-  "runtime_evidence_face",
-  "runtime_evidence_artifacts",
-  "runtime_evidence_note",
+  "gate",
+  "evidence",
+  "evidence_debt",
+  "blocked",
 ] as const;
 
 const UNBLOCK_TASK_PARAMETERS: TaskToolParametersSchema = {

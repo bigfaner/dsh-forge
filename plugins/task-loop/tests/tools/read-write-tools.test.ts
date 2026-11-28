@@ -7,7 +7,7 @@ import { createPauseTaskTool } from "../../host/tools/pause-task.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
 import { createSubmitTaskTool } from "../../host/tools/submit-task.js";
 import { createTaskStatsTool } from "../../host/tools/task-stats.js";
-import { createUnblockTaskTool } from "../../host/tools/unblock-task.js";
+import { createUnblockTaskTool, SETTLEMENT_LOAD_KEYS } from "../../host/tools/unblock-task.js";
 import { createUpdateTaskTool } from "../../host/tools/update-task.js";
 import { createTasksHarness, seedEdge, seedRecord, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -150,11 +150,37 @@ describe("unblock_task reason 必带 + 结算负载黑名单", () => {
     await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "  " }, {})).rejects.toThrow(/reason must be a non-empty string/);
   });
 
-  it("结算面负载键命中即拒（ac_results / gate_compile / facets 指认 submit_task）", async () => {
+  it("结算面负载键命中即拒（ac_results / gate / facets 指认 submit_task）", async () => {
     const tool = toolOf("unblock");
     await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", ac_results: [] }, {})).rejects.toThrow(/submit_task/);
-    await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", gate_compile: true }, {})).rejects.toThrow(/settlement\/gate\/AC loads/);
+    await expect(
+      tool.execute({ slug: "alpha", local_id: "1", reason: "x", gate: { compile: true, fmt: true, lint: true, test: true } }, {}),
+    ).rejects.toThrow(/settlement\/gate\/AC loads/);
     await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", facets: ["ui"] }, {})).rejects.toThrow(/facets/);
+  });
+
+  it("结算负载键名单恰为 12 个现役键（已退役名全部移除，reason 不在名单内），逐键命中即拒", async () => {
+    expect([...SETTLEMENT_LOAD_KEYS]).toEqual([
+      "result",
+      "summary",
+      "files",
+      "ac_results",
+      "key_decisions",
+      "commit_hash",
+      "notes",
+      "facets",
+      "gate",
+      "evidence",
+      "evidence_debt",
+      "blocked",
+    ]);
+    const tool = toolOf("unblock");
+    for (const key of SETTLEMENT_LOAD_KEYS) {
+      const value = key === "facets" ? ["ui"] : key === "ac_results" ? [] : key === "gate" ? { compile: true } : "x";
+      await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", [key]: value }, {})).rejects.toThrow(
+        /settlement\/gate\/AC loads are not accepted/,
+      );
+    }
   });
 
   it("blocked → pending 走通（域唯一入口格）", async () => {

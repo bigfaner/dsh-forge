@@ -2,9 +2,10 @@
 // 收口 28→14）：顶层恰 14 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
 // ac_results 只带 {met, evidence?}——条数同数门 + 判据原文服务端补齐；文件并集去掉
 // removed；互斥与在场性门；落库 fields 不带 testsPassed/testsFailed/coverage。
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BlockClassificationRequiredError } from "../../host/domain/tasks/errors.js";
 import { acResultsOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
@@ -385,6 +386,44 @@ describe("description 与参数说明（不重复 schema；退役参数名不出
     expect(d).toContain("omitting ac_results counts as 0 items");
     expect(d).toContain("must exist on disk");
     expect(d).toContain("auto-creates a dependent test-run debt task");
+  });
+});
+
+describe("守卫：submit-task 技能文档不含退役参数名的键位引用", () => {
+  const SKILL_PATH = `${fileURLToPath(new URL("../..", import.meta.url))}skills/submit-task/SKILL.md`;
+  const doc = readFileSync(SKILL_PATH, "utf8");
+
+  /** 键位写法收集：围栏代码块内容 + 反引号内文本（豁免词 files/reason/coverage 不扫） */
+  function keyStyleSpans(text: string): string {
+    const spans: string[] = [];
+    const stripped = text.replace(/```[\s\S]*?```/g, (m) => {
+      spans.push(m);
+      return "";
+    });
+    for (const m of stripped.matchAll(/`[^`\n]*`/g)) spans.push(m[0]);
+    return spans.join("\n");
+  }
+
+  /** 退役参数名清单（files / reason / coverage 豁免；嵌套键 gate.coverage / blocked.reason 由负向前瞻排除） */
+  const RETIRED_DOC = [
+    "files_created", "files_modified", "gate_compile", "gate_fmt", "gate_lint", "gate_test", "gate_coverage",
+    "tests_passed", "tests_failed", "runtime_evidence_face", "runtime_evidence_artifacts", "runtime_evidence_note",
+    "evidence_debt_suite", "evidence_debt_specs", "evidence_debt_note", "block_classification_kind",
+    "block_classification_recurrence_of", "ac_criteria", "ac_met", "ac_evidence", "runtime_surface", "runtime_face",
+  ];
+
+  it("键位写法（反引号内 / 代码块内 / 冒号前缀）零退役参数名", () => {
+    const spans = keyStyleSpans(doc);
+    for (const name of RETIRED_DOC) {
+      expect(new RegExp(`(?<![.\\w])\\b${name}\\b`).test(spans), name).toBe(false);
+    }
+  });
+
+  it("新入参面关键键在位：gate 同给 / files 三组 / ac_results 单数组 / evidence 两形对象键", () => {
+    expect(doc).toContain("`ac_results`");
+    expect(doc).toContain("{ created[], modified[], removed[] }");
+    expect(doc).toContain("`evidence` = `{ face, artifacts[], note? }`");
+    expect(doc).toContain("`evidence_debt` = `{ suite, specs[], note? }`");
   });
 });
 

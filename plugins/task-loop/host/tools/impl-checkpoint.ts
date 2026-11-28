@@ -246,7 +246,7 @@ export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): Ta
         for (const f of failedContainers ?? []) {
           lines.push(`! read failed: ${f.slug} (${f.error})`);
         }
-        return textOf([`✓ ${String(checkpoints.length)} checkpoint(s)`, ...lines].join("\n"));
+        return textOf([`✓ ${String(checkpoints.length)} checkpoint(s)${withSlug ? " across containers" : ""}`, ...lines].join("\n"));
       },
     },
     async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryImplCheckpointsResult> {

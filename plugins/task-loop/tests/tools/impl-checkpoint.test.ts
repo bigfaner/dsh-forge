@@ -279,7 +279,7 @@ describe("query_impl_checkpoints 合并工具", () => {
     const textWithSlug = tool.output.render({}, withSlug)[0]!.text.split("\n");
     const textNoSlug = tool.output.render({}, noSlug)[0]!.text.split("\n");
     expect(textWithSlug[0]).toBe("✓ 1 checkpoint(s)");
-    expect(textNoSlug[0]).toBe("✓ 1 checkpoint(s)");
+    expect(textNoSlug[0]).toBe("✓ 1 checkpoint(s) across containers");
     expect(textNoSlug[1]).toContain("alpha");
     expect(textNoSlug[1]).toContain("无 HEAD");
     expect(textNoSlug[1]).toContain("tasks=2");
@@ -297,5 +297,55 @@ describe("query_impl_checkpoints 合并工具", () => {
     expect(new CheckpointAlreadyExistsError({ projectKey: "p", slug: "s", mark: "merged" }).message).toContain(
       "merged",
     );
+  });
+});
+
+describe("工具文案守卫（description 只写 schema 表达不了的信息，退役名零键位引用）", () => {
+  const deps = (): ImplCheckpointToolDeps => makeDeps({ tasks: fakeTasks({}) });
+  /** 退役参数名清单（files/reason/coverage 豁免——任何写法都不算；嵌套键 gate.coverage / blocked.reason 由负向前瞻排除） */
+  const RETIRED = [
+    "files_created", "files_modified", "gate_compile", "gate_fmt", "gate_lint", "gate_test", "gate_coverage",
+    "tests_passed", "tests_failed", "runtime_evidence_face", "runtime_evidence_artifacts", "runtime_evidence_note",
+    "evidence_debt_suite", "evidence_debt_specs", "evidence_debt_note", "block_classification_kind",
+    "block_classification_recurrence_of", "wave_seq", "snapshots", "base_commit_hash",
+  ];
+
+  function retiredHits(text: string): string[] {
+    return RETIRED.filter((name) => new RegExp(`(?<![.])\\b${name}\\b`).test(text));
+  }
+
+  function allDescriptionTexts(tool: { description?: string; parameters: unknown }): string[] {
+    const texts: string[] = [tool.description ?? ""];
+    const walk = (node: unknown): void => {
+      if (typeof node !== "object" || node === null) return;
+      const n = node as Record<string, unknown>;
+      if (typeof n["description"] === "string") texts.push(n["description"]);
+      for (const child of Object.values(n["properties"] ?? {})) walk(child);
+      if (n["items"] !== undefined) walk(n["items"]);
+    };
+    walk(tool.parameters);
+    return texts;
+  }
+
+  it("record_impl_checkpoint 与 query_impl_checkpoints 的 description 与参数说明不含退役参数名", () => {
+    for (const tool of [createRecordImplCheckpointTool(deps()), createQueryImplCheckpointsTool(deps())]) {
+      for (const text of allDescriptionTexts(tool)) {
+        expect(retiredHits(text), text).toEqual([]);
+      }
+    }
+  });
+
+  it("query description 含 slug 缺省返回范围与失败容器列出两点；不复述 schema 类型词与必填项", () => {
+    const d = createQueryImplCheckpointsTool(deps()).description ?? "";
+    expect(d).toContain("Without slug");
+    expect(d).toContain("fails to read is listed");
+    expect(d).not.toMatch(/\b(object|array|string|number|boolean|enum|required)\b/i);
+    expect(d).not.toContain("new-problem");
+  });
+
+  it("record description 写明计数/波序/提交哈希服务端取（自然语言，无迁移提示）", () => {
+    const d = createRecordImplCheckpointTool(deps()).description ?? "";
+    expect(d).toContain("taken server-side");
+    expect(d).not.toMatch(/instead of|deprecated|migrat/i);
   });
 });
