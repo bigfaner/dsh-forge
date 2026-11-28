@@ -4,6 +4,8 @@
 // （官方 Modal 门户壳 SSR 不可达——apps/web AddProjectFlow.test 头注同口径惯例）；
 // 弹窗壳闭态 + 拦截/派生纯函数同源覆盖。
 import { describe, expect, it } from 'vitest'
+import { act, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -57,7 +59,7 @@ describe('initialCreateForm（默认基准分支 = sortBaseBranchOptions 排序�
 })
 
 describe('CreateWorktreeFields（原型「新建 worktree」卡三字段）', () => {
-  it('三字段齐备：基准分支（默认 main + 下拉触发器）→ 分支主输入 → worktree 输入', () => {
+  it('三字段齐备：基准分支（默认 main + 可输入过滤组合框）→ 分支主输入 → worktree 输入', () => {
     const markup = renderFields()
     expect(markup).toContain('data-dswt-field-base')
     expect(markup).toContain('data-dswt-field-branch')
@@ -65,7 +67,45 @@ describe('CreateWorktreeFields（原型「新建 worktree」卡三字段）', ()
     expect(markup).toContain('基准分支')
     expect(markup).toContain('（新分支的起点）')
     expect(markup).toContain('（默认与分支同名，可改）')
-    expect(markup).toContain('>main<')
+    expect(markup).toMatch(/data-dswt-base-input="[^"]*"[^>]*value="main"/)
+  })
+
+  it('基准分支组合框：取焦 = 全量候选（预填默认值不当过滤词）；键入即子串过滤', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    // 受控壳：表单状态自持，与弹窗一致（键入经 onChange 回流）
+    const Harness = (): ReactNode => {
+      const [form, setForm] = useState<CreateWorktreeFormValue>(FORM)
+      return (
+        <CreateWorktreeFields
+          value={form}
+          branches={['main', 'feat/a', 'release/1.0']}
+          worktreeDir="Z:/p"
+          onChange={setForm}
+        />
+      )
+    }
+    await act(async () => {
+      root.render(<Harness />)
+    })
+    try {
+      const input = host.querySelector<HTMLInputElement>('input[data-dswt-base-input]')
+      expect(input?.value).toBe('main')
+      act(() => input?.focus())
+      expect(document.querySelectorAll('.dswt-base-branch-menu [role="menuitem"]')).toHaveLength(3)
+      // 键入（React 受控 input：原生 setter + input 事件）——大小写不敏感子串过滤
+      act(() => {
+        input?.focus()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'FE')
+        input?.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const rows = document.querySelectorAll('.dswt-base-branch-menu [role="menuitem"]')
+      expect(Array.from(rows).map((row) => row.textContent?.trim())).toEqual(['feat/a'])
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+    }
   })
 
   it('路径预览行 = 所配 worktree 目录 + 「自定义路径…」入口（收起态无输入；全串反斜杠口径）', () => {

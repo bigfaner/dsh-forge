@@ -4,7 +4,7 @@
 //     init.defaultBranch=trunk + 本地 trunk 分支产出）；current branch = 主行检出 main；
 //   · 去重：current=main 与 default 各归其位，一分支一槽（不重复出现）。
 //   · 1.23 用户裁决：基准分支默认选中 = 排序后首项（默认与排序同源——本 fixture 即 main）。
-// data 锚：基准分支触发器 = [data-dswt-base-trigger]；菜单 = .dswt-base-branch-menu（行 role=menuitem）。
+// data 锚：基准分支输入 = input[data-dswt-base-input]；菜单 = .dswt-base-branch-menu（行 role=menuitem）。
 // e2e-fast-shared-launch 存量迁移（批次三a）：共享 launch fixture——launchHost 整 spec 一次，
 // 夹具工作区即隔离 git 仓（seedWorkspace 播种基准态，单用例 spec = 每跑批一次冷启）。
 import { execFileSync } from 'node:child_process'
@@ -66,13 +66,13 @@ test('1.22 UI：新建表单基准分支选项排序 main > master > default > c
   await page.getByText('新建 worktree…', { exact: false }).first().click()
   const dialog = page.getByRole('dialog', { name: '新建 worktree' })
   await expect(dialog).toBeVisible()
-  await dialog.locator('[data-dswt-base-trigger]').click()
+  await dialog.locator('input[data-dswt-base-input]').click()
   const rows = page.locator('.dswt-base-branch-menu [role="menuitem"]')
   await expect(rows.first()).toBeVisible()
   const order = (await rows.allTextContents()).map((text) => text.trim())
   writeFileSync(join(EVIDENCE_DIR, 'base-branch-order.json'), JSON.stringify(order, null, 2))
-  // 1.23 默认选中 = 排序首项（默认值与排序同源）：收起态触发器文案即选中项
-  const triggerText = (await dialog.locator('[data-dswt-base-trigger]').textContent())?.trim() ?? ''
+  // 1.23 默认选中 = 排序首项（默认值与排序同源）：输入框值即选中项
+  const triggerText = (await dialog.locator('input[data-dswt-base-input]').inputValue()).trim()
   writeFileSync(join(EVIDENCE_DIR, 'base-branch-default.json'), JSON.stringify({ default: triggerText }, null, 2))
   expect(triggerText, '基准分支默认选中 = 排序首项').toBe(order[0])
   try {

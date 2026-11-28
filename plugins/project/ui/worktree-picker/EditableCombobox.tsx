@@ -19,6 +19,8 @@ export interface EditableComboboxProps {
   readonly onFilter?: (query: string) => readonly ComboboxOption[]
   readonly placeholder?: string
   readonly disabled?: boolean
+  /** 取焦即全选（预填值场景：键入即替换，配合消费方首焦全量候选） */
+  readonly selectOnFocus?: boolean
   /** 输入面 data-* 锚透传（消费方走查锚，如 data-dswt-branch-input） */
   readonly inputData?: Readonly<Record<string, string>>
   /** 输入面样式透传（等宽基准归消费方——官方 Input style 落内部原生 input） */
@@ -38,6 +40,7 @@ export function EditableCombobox({
   onFilter,
   placeholder,
   disabled,
+  selectOnFocus = false,
   inputData,
   inputStyle,
   inputWrapClassName,
@@ -94,7 +97,10 @@ export function EditableCombobox({
             setOpen(true)
             setActiveIndex(0)
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={(event) => {
+            setOpen(true)
+            if (selectOnFocus) event.currentTarget.select()
+          }}
           onBlur={(event) => {
             if (!isMenuFocusTarget(event.relatedTarget)) close()
           }}

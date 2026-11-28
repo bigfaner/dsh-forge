@@ -151,7 +151,7 @@ test('1.19 UI：点选时点跨分支风险确认框（hero 改选 + 新建基�
   const dialog = page.getByRole('dialog', { name: '新建 worktree' })
   await expect(dialog).toBeVisible()
   await dialog.locator('input[placeholder="feat/my-branch"]').fill('feat/new')
-  await dialog.locator('[data-dswt-base-trigger]').click()
+  await dialog.locator('input[data-dswt-base-input]').click()
   await page.locator('.dswt-base-branch-menu').getByText('feat-a', { exact: false }).first().click()
   await dialog.locator('[data-dswt-create-submit]').click()
   await expect(baseRiskDialog(page), '基准分支跨分支应弹同款确认框').toBeVisible()

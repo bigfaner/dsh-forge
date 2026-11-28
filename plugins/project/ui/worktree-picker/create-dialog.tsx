@@ -1,5 +1,5 @@
 // @dsh-forge/git-worktree client —— 新建 worktree 弹窗（原型第六卡逐位对照）：
-// 官方 Modal + 三字段自上而下——① 基准分支（默认 main，可下拉）→ ② 分支（主输入）→
+// 官方 Modal + 三字段自上而下——① 基准分支（默认 main，可输入过滤）→ ② 分支（主输入）→
 // ③ worktree（默认与分支同名跟随，可改）；路径行 = 所配 worktree 目录预览 + 「自定义路径…」；
 // 入口只说一个名词「新建 worktree…」——分支与 worktree 一体感由派生交互承载。
 // 分支主输入 = 自由手写 + slug 智能下拉（提案/feature slug 候选、未完成排前、去重、
@@ -10,7 +10,9 @@
 // （官方 Modal 门户壳 SSR 不可达——apps/web AddProjectFlow.test 头注同口径）。
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Input, Menu, Modal, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconWarningTriangleOutlineRegular } from '../icons.js'
+import { IconChevronDownOutlineRegular, IconWarningTriangleOutlineRegular } from '../icons.js'
+import { EditableCombobox } from './EditableCombobox.js'
+import { defaultFilterOptions } from './combobox-model.js'
 import { WorktreeRiskConfirmation } from './risk-confirm.js'
 import { createConflicts, filterSlugCandidates, isCreateReady, isCrossBranchRisk, isWorktreeNameFollowing, joinWorktreePath, sortBaseBranchOptions, type CreateConflict, type SlugCandidate } from './model.js'
 
@@ -34,7 +36,6 @@ export interface CreateWorktreeFormValue {
   readonly worktreeTouched: boolean
   readonly customPathOpen: boolean
   readonly customPath: string
-  readonly baseOpen: boolean
   readonly branchOpen: boolean
 }
 
@@ -55,7 +56,6 @@ export function initialCreateForm(
     worktreeTouched: false,
     customPathOpen: false,
     customPath: '',
-    baseOpen: false,
     branchOpen: false,
   }
 }
@@ -169,6 +169,8 @@ export function CreateWorktreeFields({
     () => sortBaseBranchOptions(branches, defaultBranch, currentBranch).map((id) => ({ id, label: id })),
     [branches, defaultBranch, currentBranch],
   )
+  // 基准分支过滤词：null = 未键入（全量候选）；回填既有分支后复位
+  const [baseQuery, setBaseQuery] = useState<string | null>(null)
   const worktreeName = deriveFormWorktreeName(form)
   const previewPath = createFormPathPreview({ ...form, worktreeName }, worktreeDir)
   // 目录/尾段两分（官方 PathLabel pathPartsOf 同语义——最后一个分隔符处切）：目录段
@@ -219,46 +221,22 @@ export function CreateWorktreeFields({
         <div style={fieldLabel}>
           基准分支 <span style={fieldOpt}>（新分支的起点）</span>
         </div>
-        {/* 官方 Menu 根为 inline-flex（Menu.module.css .root）——fieldStretch 拉满容器宽 */}
-        <div style={fieldStretch}>
-          <Menu
-            open={form.baseOpen}
-            anchor={
-              <button
-                type="button"
-                data-dswt-base-trigger=""
-                onClick={() => {
-                  onChange({ ...form, baseOpen: !form.baseOpen })
-                }}
-                // 盒模型（width/height/padding/border/radius/background）= .dswt-field-control
-                // 共享规则（session.css 1.15 段——等宽基准单一来源，与组合框输入壳同源）
-                className="dswt-field-control"
-                style={{
-                  gap: 8,
-                  fontSize: 13,
-                  color: 'var(--dsw-alias-label-primary)',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                }}
-              >
-                <IconBranchOutlineRegular size={14} />
-                <span style={mono}>{form.baseBranch}</span>
-                <span style={{ marginLeft: 'auto', display: 'inline-flex', color: 'var(--dsw-alias-label-tertiary)' }}>
-                  <IconChevronDownOutlineRegular size={14} />
-                </span>
-              </button>
-            }
-            items={baseItems}
-            selectedId={form.baseBranch}
-            onSelect={(id) => {
-              onChange({ ...form, baseBranch: id, baseOpen: false })
-            }}
-            onClose={() => {
-              onChange({ ...form, baseOpen: false })
-            }}
-            listClassName="dswt-base-branch-menu"
-          />
-        </div>
+        {/* 与分支行同款可输入过滤组合框：未键入前候选全量（预填默认值不当过滤词），
+           键入即子串过滤；↑↓ 选择 / Enter 回填 / Esc·失焦·外点关闭 */}
+        <EditableCombobox
+          value={form.baseBranch}
+          selectOnFocus
+          inputData={{ 'data-dswt-base-input': '' }}
+          inputStyle={inputStyle}
+          inputWrapClassName="dswt-field-control"
+          listClassName="dswt-base-branch-menu"
+          options={baseItems}
+          onFilter={(query) => (baseQuery === null ? baseItems : defaultFilterOptions(baseItems, query))}
+          onChange={(value) => {
+            setBaseQuery(baseItems.some((item) => item.id === value) ? null : value)
+            onChange({ ...form, baseBranch: value })
+          }}
+        />
       </div>
 
       <div data-dswt-field-branch="" style={{ marginBottom: 14 }}>
