@@ -36,13 +36,38 @@ export const AGENT_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskS
 export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = ["completed", "skipped"];
 
 /**
+ * 工具面转移矩阵（task-tools-transition Goal #1——transition_task 的人工纠偏边集，
+ * 按 spec 状态机图收窄；独立于 human（八态减自身）与 agent（动词/钩子拥有边）两既有面）：
+ * - pending → suspended / blocked / skipped / rejected
+ * - blocked → pending / skipped / rejected（刻意不提供 →suspended）
+ * - suspended → pending / skipped / rejected（刻意不提供 →blocked）
+ * - interrupted → pending / suspended / skipped / rejected（刻意不提供 →blocked）
+ * - skipped → pending / rejected；rejected → pending
+ * - in_progress → suspended / interrupted（仅列入矩阵与错误信息——实际执行须经循环面，
+ *   由任务 #2 接线；工具面执行点禁止绕过循环直写）
+ * - completed：无出边，也不是合法目标（完成只走 submit_task）；in_progress 不是合法目标
+ */
+export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
+  pending: ["suspended", "blocked", "skipped", "rejected"],
+  in_progress: ["suspended", "interrupted"],
+  blocked: ["pending", "skipped", "rejected"],
+  suspended: ["pending", "skipped", "rejected"],
+  interrupted: ["pending", "suspended", "skipped", "rejected"],
+  completed: [],
+  skipped: ["pending", "rejected"],
+  rejected: ["pending"],
+};
+
+/**
  * 目标态计算：
  * - human = 八态 − 当前态（菜单全列机械排除自身；行序 = TASK_STATUSES 序）
  * - agent = 转移矩阵推导（claim/submit/reconcile 拥有的边）
+ * - tool = 工具面矩阵推导（transition_task 的人工纠偏边集）
  * 返回全新数组（纯函数——调用方改写不污染矩阵与后续计算）。
  */
 export function transitionTargets(current: TaskStatus, face: TransitionFace): TaskStatus[] {
   if (face === "agent") return [...AGENT_TRANSITION_MATRIX[current]];
+  if (face === "tool") return [...TOOL_TRANSITION_MATRIX[current]];
   return TASK_STATUSES.filter((s) => s !== current);
 }
 

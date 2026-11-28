@@ -9,6 +9,16 @@ import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
  *  测试 pin 同消费本常量，禁各处展开复制 [...TASK_TYPES]） */
 export const TASK_TYPE_ENUM: readonly string[] = [...TASK_TYPES];
 
+/** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
+ *  不在词表：完成只走 submit_task、进行中只经派发循环认领） */
+export const TASK_TRANSITION_TARGET_ENUM = [
+  "pending",
+  "suspended",
+  "blocked",
+  "skipped",
+  "rejected",
+] as const;
+
 export interface TaskToolParametersSchema {
   readonly type: "object";
   readonly properties: Readonly<Record<string, TaskToolParameterProperty>>;

@@ -8,9 +8,10 @@ import { withTransaction } from "@dsh-forge/lib-db";
 import { ReasonRequiredError } from "./errors.js";
 import { resolveTaskById, toTaskSnapshot, type TaskStorageRow } from "./query.js";
 import { assertTransitionAllowed, SATISFYING_TASK_STATUSES } from "./state-machine.js";
+import type { TransitionFace } from "./errors.js";
 import type { TaskRef, TaskSnapshot, TaskStatus, TasksVerbDeps } from "./types.js";
 
-export type { TasksVerbDeps };
+export type { TasksVerbDeps, TransitionFace };
 
 /** 恢复钩子反查行 */
 interface WaiterEdgeRow {
@@ -76,6 +77,11 @@ export interface TransitionTaskInput {
   readonly reason: string;
   /** 缺省 'ui'（人类面通道推断）；机械纠偏显式传 'core' */
   readonly actor?: "plugin-tool" | "ui" | "core";
+  /**
+   * 校验面（缺省 'human'——既有 UI/RPC 通道行为零变化）；transition_task 工具传 'tool'
+   * （task-tools-transition Goal #1——工具面边矩阵先验，human 面边集不变）
+   */
+  readonly face?: TransitionFace;
 }
 
 /** Interface 1 transitionTask：人工纠偏面（提前校验 + reason 必带 + 终态恢复钩子） */
@@ -92,8 +98,9 @@ export async function transitionTask(deps: TasksVerbDeps, input: TransitionTaskI
       throw new ReasonRequiredError({ verb: "transitionTask" });
     }
 
-    // ③ 提前校验：toStatus ∈ transitionTargets(current,'human')——与 UI 菜单同一纯函数零漂移
-    assertTransitionAllowed(row.task_status, input.toStatus, "human");
+    // ③ 提前校验：toStatus ∈ transitionTargets(current, face)——与调用面同一纯函数零漂移
+    //    （缺省 human；transition_task 工具面传 'tool'）
+    assertTransitionAllowed(row.task_status, input.toStatus, input.face ?? "human");
 
     // ⑤ 转移 + transition 记录（reason 落 note 列——v1 融合列；审计单源）
     db.prepare(`UPDATE task_tasks SET task_status = ?, updated_at = ? WHERE id = ?`).run(input.toStatus, now, row.id);

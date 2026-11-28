@@ -55,6 +55,7 @@ import { createQueryTaskTool } from "../tools/query-task.js";
 import { createStopTaskLoopTool } from "../tools/stop-task-loop.js";
 import { createSubmitTaskTool } from "../tools/submit-task.js";
 import { createTaskStatsTool } from "../tools/task-stats.js";
+import { createTransitionTaskTool } from "../tools/transition-task.js";
 import { createUnblockTaskTool } from "../tools/unblock-task.js";
 import { createUpdateTaskTool } from "../tools/update-task.js";
 import {
@@ -368,7 +369,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   });
 
-  // ── 工具族 12 员（add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
+  // ── 工具族 13 员（add_tasks + 8 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
   const loop = { driver, registry };
   const unprepared: readonly TaskToolDefinition[] = [
     createAddTasksTool({ tasks: services.tasks, resolveProjectKey }),
@@ -379,6 +380,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createPauseTaskTool({ verbDeps, resolveProjectKey }),
     createUnblockTaskTool({ verbDeps, resolveProjectKey }),
+    createTransitionTaskTool({ verbDeps, resolveProjectKey }),
     createDispatchTaskTool({ verbDeps, resolveProjectKey, loop }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({
@@ -406,7 +408,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   emitForgeDiag(diagEmit, {
     level: "info",
     event: "task-loop-tools",
-    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 8 任务动词 + impl_checkpoint 双员 + dispatch/stop）`,
   });
   return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery };
 }

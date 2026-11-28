@@ -1,6 +1,7 @@
 // 单装形态 host 半工具族注册缝（bug a033636f——fix-8）：host apply 期经官方 ctx.tools.register
-// 全工具面注册（12 员：add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop——
-// task-tools-card-query：add_task 与 batch_add_tasks 合并为 add_tasks），
+// 全工具面注册（13 员：add_tasks + 8 任务动词 + impl_checkpoint 双员 + dispatch/stop——
+// task-tools-card-query：add_task 与 batch_add_tasks 合并为 add_tasks；
+// task-tools-transition：新增 transition_task 工具面），
 // unmount 撤回；官方 tools 缝缺席 = 零注册 + 诊断留痕（不抛、不阻载——降级诚实）。
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ const EXPECTED_TOOL_NAMES = [
   "task_stats",
   "pause_task",
   "unblock_task",
+  "transition_task",
   "dispatch_task",
   "stop_task_loop",
   "record_impl_checkpoint",
@@ -63,7 +65,7 @@ beforeEach(() => {
 });
 
 describe("host apply 期官方 tools 缝工具族注册（bug a033636f）", () => {
-  it("ctx.tools.register 在场：恰注册 12 员（名单逐一对账）且 unmount 全撤回", () => {
+  it("ctx.tools.register 在场：恰注册 13 员（名单逐一对账）且 unmount 全撤回", () => {
     const { ctx, registered } = fakeCtxWithTools();
     const dispose = taskLoopPlugin(ctx, config(home));
     expect(registered.tools.map((t) => t.name)).toEqual([...EXPECTED_TOOL_NAMES]);

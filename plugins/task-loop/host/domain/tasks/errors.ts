@@ -8,8 +8,10 @@ import type { TaskRef } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { DiagEventPayload } from "./types.js";
 
-/** 校验面（Interface 10）：human = 八态 − 当前态；agent = claim/submit 转移矩阵 */
-export type TransitionFace = "human" | "agent";
+/** 校验面（Interface 10）：human = 八态 − 当前态；agent = claim/submit 转移矩阵；
+ *  tool = transition_task 工具面边矩阵（task-tools-transition Goal #1——独立第三面，
+ *  不改 human/agent 既有边集） */
+export type TransitionFace = "human" | "agent" | "tool";
 
 /** ERR_INVALID_TRANSITION 附载 */
 export interface InvalidTransitionData {
@@ -24,8 +26,12 @@ export class InvalidTransitionError extends Error {
   readonly data: InvalidTransitionData;
 
   constructor(data: InvalidTransitionData) {
+    const inProgressNote =
+      data.face === "tool" && data.current === "in_progress"
+        ? "（interrupted 仅经循环面——在飞任务的合法目标 suspended/interrupted 均须经循环面执行）"
+        : "";
     super(
-      `非法任务转移：${data.current} → ${data.to}（${data.face} 面）——合法目标 [${data.allowed.join(", ")}]`,
+      `非法任务转移：${data.current} → ${data.to}（${data.face} 面）——合法目标 [${data.allowed.join(", ")}]${inProgressNote}`,
     );
     this.name = "InvalidTransitionError";
     this.data = data;
