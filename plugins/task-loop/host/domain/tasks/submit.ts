@@ -195,10 +195,11 @@ function buildEvidence(input: SubmitTaskInput): SettlementEvidence {
           ...input.gate,
           ...(input.evidenceDebt !== undefined ? { evidenceDebt: input.evidenceDebt } : {}),
         };
+  const removedSet = new Set(input.filesRemoved ?? []);
   const files: readonly string[] | undefined =
     input.files ??
-    (input.filesCreated !== undefined || input.filesModified !== undefined
-      ? taskFilesUnion({ created: input.filesCreated ?? [], modified: input.filesModified ?? [] })
+    (input.filesCreated !== undefined || input.filesModified !== undefined || input.filesRemoved !== undefined
+      ? taskFilesUnion({ created: input.filesCreated ?? [], modified: input.filesModified ?? [] }).filter((f) => !removedSet.has(f))
       : undefined);
   const fields: SettlementFields = {
     ...(input.filesCreated !== undefined ? { filesCreated: input.filesCreated } : {}),
@@ -287,6 +288,8 @@ export interface SubmitTaskInput {
   readonly files?: readonly string[];
   readonly filesCreated?: readonly string[];
   readonly filesModified?: readonly string[];
+  /** files 分组第三组（工具入参 files.removed——落库 files 键 = created+modified 并集去掉 removed） */
+  readonly filesRemoved?: readonly string[];
   readonly commitHash?: string;
   readonly keyDecisions?: readonly string[];
   readonly testsPassed?: number;
@@ -423,12 +426,13 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       }
     }
 
-    // ②f files 一致性校验：顶层 files 与分组并存时 files 必须等于并集（有序集相等）
-    if (input.filesCreated !== undefined || input.filesModified !== undefined) {
+    // ②f files 一致性校验：顶层 files 与分组并存时 files 必须等于并集去掉 removed（有序集相等）
+    if (input.filesCreated !== undefined || input.filesModified !== undefined || input.filesRemoved !== undefined) {
       const created = input.filesCreated ?? [];
       const modified = input.filesModified ?? [];
+      const removed = new Set(input.filesRemoved ?? []);
       if (input.files !== undefined) {
-        const union = taskFilesUnion({ created, modified });
+        const union = taskFilesUnion({ created, modified }).filter((f) => !removed.has(f));
         const same = union.length === input.files.length && union.every((f, i) => f === input.files?.[i]);
         if (!same) {
           throw new FilesUnionMismatchError({ files: input.files, created, modified });

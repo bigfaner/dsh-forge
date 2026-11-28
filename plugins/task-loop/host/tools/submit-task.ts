@@ -1,21 +1,25 @@
-// submitTask tool（plugin-task-loop 1.11——packages/plugin-forge/src/tools/submit-task.ts
-// 直迁 + 两处契约改造（提案裁决）：
-// ① AC 入参单数组化：旧 ac_criteria/ac_met/ac_evidence 三平行数组退役 → 单参 ac_results
-//    （[{criterion, met, evidence?}]，逐项形状校验）→ 域 submitTask acceptanceCriteria。
-// ② facets 更名（词汇终选）：两跳 runtime_surface → runtime_face → facets——两旧名均
-//    退役（入参被拒并指认新参 facets）；runtime_evidence_face/artifacts/note 命名不变
-//    （证据呈现面与声明面不同轴，见 proposal 词源裁决）。
-// disc 效度戳 / submitSettleDisplay / 事件缝是宿主装配面职责——工具不迁移（后续装配任务接）。
-// 定位 = 域动词薄封装：submitTask（submit.ts，双门 + 单事务两写单源），本文件只做
-// snake_case 入参收窄 + gate all-or-none 组合形状先证 + 结算要点文本投影。
+// submitTask tool（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面收口 28→14）：
+// 顶层入参恰 14 项（slug/local_id/result/summary/gate/ac_results/files/evidence/
+// evidence_debt/blocked/facets/key_decisions/commit_hash/notes），必填前三；退役参数
+// （gate_* 平铺、tests_passed/tests_failed/coverage、runtime_evidence_*、
+// evidence_debt_suite/specs/note、files_created/files_modified、reason、
+// block_classification_* 等）全部移出 schema——不做旧参数兼容。
+// 服务端能算的不让 agent 报：ac_results 项只带 {met, evidence?}，判据原文由工具层按
+// 任务定义同序补齐（条数不等即拒，省略按 0 条计）；files = {created, modified, removed}
+// 三组，落库 evidence_json.files = created+modified 有序并集去掉 removed（工具层派生）。
+// gate/blocked/evidence/evidence_debt 各归一个对象；evidence 与 evidence_debt 互斥。
+// 证据真实性门收窄（bug faf0ca57① 口径收口）：在场性核验只针对 evidence.artifacts；
+// ac_results[].evidence 为叙述文本，不再做路径识别核验。
+// 定位 = 域动词薄封装：submitTask（submit.ts，双门 + 单事务两写单源），域动词签名与
+// 旧形状不变（循环内部仍以旧形状调用）。
 import { existsSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { resolveTaskRef } from "../domain/tasks/query.js";
 import { submitTask, type SubmitTaskInput, type SubmitTaskResult } from "../domain/tasks/submit.js";
 import type { TaskAcResult, TasksVerbDeps } from "../domain/tasks/types.js";
 import {
   optionalBoolean,
   optionalFraction,
-  optionalNonNegativeInteger,
   optionalString,
   optionalStringArray,
   requireArgsObject,
@@ -27,77 +31,39 @@ import { sessionContextOf } from "./session.js";
 
 const TOOL = "submit_task";
 
-/**
- * 证据文件在场性核验（bug faf0ca57①——结算证据真实性门）：success 结算的
- * runtime_evidence_artifacts 逐条 + ac_results[].evidence（met=true）内引用文件必须落盘在场，
- * 缺席 = 拒结算（信封指认缺席路径）——「取证文件在场」先于「核销快照落库」。
- *
- * 路径识别（bug 01de430b 收紧——只认「写明是路径」的形态，拿不准一律不核）：
- *   - 绝对路径：盘符 `X:\…` / `X:/…`、home `~/…`、行首或空白后的 POSIX `/…`
- *   - 显式相对路径：`./…`、`../…`
- * 不认：无 `./` 前缀的裸 `a/b`（统计数字 `0/5` 会撞）、裸文件名叙述（「详见 lint.log」）——
- * 门目的是拦「信封指认缺席路径」，不是从散文里猜路径；真要造假的会放一个在盘的空文件，
- * 这个门拦不住他，它拦的全是诚实结算。
- *
- * 含空格路径（`D:/My Files/x.md`）与「路径后紧跟散文」用单条正则无法兼得——贪婪吃空格会把
- * 散文吃进路径，不贪婪会在路径内部切断。故只取路径**起点**，再由 pathFromStart 从起点向行尾
- * 逐步扩展候选，取第一个在盘的最长前缀。
- * Root cause: faf0ca57① 的修复用「任何含分隔符的 token」当路径并在空白处切断，把散文里的
- * 非路径 token 一并核验、把含空格的真实路径切坏。
- */
-const PATH_START = /(?:[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|(?<=^|\s)\/)/g;
+/** T2 归类 kind 合法集（blocked.kind 词表） */
+const BLOCK_KINDS = ["new-problem", "same-family-recurrence"] as const;
 
-/** 路径起点 → 实际路径：从起点向行尾逐字符扩展，取第一个在盘的最长候选；全不在盘 = 到首个空白的候选（缺席指认用） */
-function pathFromStart(evidence: string, start: number, cwd: string | undefined): string | undefined {
-  const lineEnd = evidence.indexOf("\n", start);
-  const segment = evidence.slice(start, lineEnd === -1 ? undefined : lineEnd).replace(/[\s"'')\]】》。，、；:：]+$/u, "");
-  const cut = segment.search(/[\s,;，。；()（）]/);
-  const firstWord = cut === -1 ? segment : segment.slice(0, cut);
-  // 自尾向头逐字符回退：命中在盘即返回（最长在盘前缀）
-  for (let end = segment.length; end >= 1; end--) {
-    const candidate = segment.slice(0, end).replace(/[\s"'')\]】》。，、；:：]+$/u, "");
-    if (candidate.length === 0) break;
-    const abs = isAbsolute(candidate) ? candidate : resolve(cwd ?? process.cwd(), candidate);
-    if (existsSync(abs)) return candidate;
-    if (end - 1 <= firstWord.length && firstWord.length > 0) break;
+type BlockKind = (typeof BLOCK_KINDS)[number];
+
+/** 嵌套对象取值（非对象即拒——gate/files/evidence/evidence_debt/blocked 五对象共用） */
+function objectAt(a: Record<string, unknown>, key: string, tool: string): Record<string, unknown> | undefined {
+  const v = a[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "object" || v === null || Array.isArray(v)) {
+    throw new Error(`${tool}: ${key} must be an object`);
   }
-  return firstWord.length > 0 ? firstWord : undefined;
+  return v as Record<string, unknown>;
 }
 
-/** evidence 散文 → 引用的路径清单（每个路径起点经 pathFromStart 解析；无起点 = 空数组不核验） */
-function referencedPathsOf(evidence: string, cwd: string | undefined): string[] {
-  const out: string[] = [];
-  for (const m of evidence.matchAll(PATH_START)) {
-    const path = pathFromStart(evidence, m.index ?? 0, cwd);
-    if (path !== undefined) out.push(path);
-  }
-  return out;
-}
-
-/** evidence/artifacts 引用文件缺席清单（相对路径按会话 cwd 解析；缺席 = 绝对路径原样回显） */
-function missingEvidenceFiles(paths: readonly string[], cwd: string | undefined): string[] {
-  return paths.filter((p) => {
-    const abs = isAbsolute(p) ? p : resolve(cwd ?? process.cwd(), p);
-    return !existsSync(abs);
-  });
-}
-
-/** gate 平铺四参 → TaskGateReport（all-or-none + coverage 依赖门在场） */
+/** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage 0–1 可选 */
 export function gateOf(a: Record<string, unknown>, tool = TOOL): SubmitTaskInput["gate"] {
-  const compile = optionalBoolean(a, "gate_compile", tool);
-  const fmt = optionalBoolean(a, "gate_fmt", tool);
-  const lint = optionalBoolean(a, "gate_lint", tool);
-  const test = optionalBoolean(a, "gate_test", tool);
-  const coverage = optionalFraction(a, "gate_coverage", tool);
+  const g = objectAt(a, "gate", tool);
+  if (g === undefined) return undefined;
+  const compile = optionalBoolean(g, "compile", tool);
+  const fmt = optionalBoolean(g, "fmt", tool);
+  const lint = optionalBoolean(g, "lint", tool);
+  const test = optionalBoolean(g, "test", tool);
+  const coverage = optionalFraction(g, "coverage", tool);
   const present = [compile, fmt, lint, test].filter((v) => v !== undefined);
   if (present.length === 0) {
     if (coverage !== undefined) {
-      throw new Error(`${tool}: gate_coverage requires the four gate results (gate_compile/fmt/lint/test)`);
+      throw new Error(`${tool}: gate.coverage requires the four gate results (gate.compile/fmt/lint/test)`);
     }
-    return undefined;
+    throw new Error(`${tool}: gate results are all-or-none — give gate.compile, gate.fmt, gate.lint and gate.test together`);
   }
   if (present.length !== 4) {
-    throw new Error(`${tool}: gate results are all-or-none — give gate_compile, gate_fmt, gate_lint and gate_test together`);
+    throw new Error(`${tool}: gate results are all-or-none — give gate.compile, gate.fmt, gate.lint and gate.test together`);
   }
   return {
     compile: compile === true,
@@ -108,22 +74,136 @@ export function gateOf(a: Record<string, unknown>, tool = TOOL): SubmitTaskInput
   };
 }
 
-/** ac_results 单数组逐项形状校验（criterion 非空文本 / met bool / evidence 可选 string） */
-export function acResultsOf(a: Record<string, unknown>, tool = TOOL): TaskAcResult[] | undefined {
+/**
+ * blocked = {reason, kind, recurrence_of?}：result=blocked 必带（reason 非空 + kind 取词表）；
+ * recurrence_of 仅随 kind 成组。result=success 带 blocked = 非法组合拒。
+ */
+export function blockedOf(
+  a: Record<string, unknown>,
+  result: "success" | "blocked",
+  tool = TOOL,
+): SubmitTaskInput["blockClassification"] & { readonly reason: string } | undefined {
+  const b = objectAt(a, "blocked", tool);
+  if (b === undefined) return undefined;
+  if (result !== "blocked") {
+    throw new Error(`${tool}: blocked requires result=blocked`);
+  }
+  const reason = optionalString(b, "reason", tool);
+  if (reason === undefined) {
+    throw new Error(`${tool}: blocked.reason must be a non-empty string (required for result=blocked)`);
+  }
+  const kind = optionalString(b, "kind", tool);
+  if (kind === undefined || !BLOCK_KINDS.includes(kind as BlockKind)) {
+    throw new Error(`${tool}: blocked.kind must be one of [${BLOCK_KINDS.join(", ")}]`);
+  }
+  const recurrenceOf = optionalString(b, "recurrence_of", tool);
+  return {
+    reason,
+    kind: kind as BlockKind,
+    ...(recurrenceOf !== undefined ? { recurrenceOf } : {}),
+  };
+}
+
+/** files = {created[], modified[], removed[]} 三组解析（组缺席按空数组计） */
+export function filesOf(
+  a: Record<string, unknown>,
+  tool = TOOL,
+): { readonly created: readonly string[]; readonly modified: readonly string[]; readonly removed: readonly string[] } | undefined {
+  const f = objectAt(a, "files", tool);
+  if (f === undefined) return undefined;
+  const created = optionalStringArray(f, "created", tool) ?? [];
+  const modified = optionalStringArray(f, "modified", tool) ?? [];
+  const removed = optionalStringArray(f, "removed", tool) ?? [];
+  return { created, modified, removed };
+}
+
+/** created+modified 有序并集（去重保序）去掉 removed —— evidence_json.files 派生口径 */
+export function filesUnionOf(groups: {
+  readonly created: readonly string[];
+  readonly modified: readonly string[];
+  readonly removed: readonly string[];
+}): string[] {
+  const seen = new Set<string>();
+  const union: string[] = [];
+  for (const p of [...groups.created, ...groups.modified]) {
+    if (!seen.has(p)) {
+      seen.add(p);
+      union.push(p);
+    }
+  }
+  const removedSet = new Set(groups.removed);
+  return union.filter((p) => !removedSet.has(p));
+}
+
+/**
+ * evidence = {face, artifacts[], note?}（真机取证完成形）与
+ * evidence_debt = {suite, specs[], note?}（取证欠账声明形）——互斥，二选一。
+ */
+export function evidenceOf(
+  a: Record<string, unknown>,
+  tool = TOOL,
+): {
+  readonly evidence?: { readonly face: string; readonly artifacts: readonly string[]; readonly note?: string };
+  readonly evidenceDebt?: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string };
+} {
+  const ev = objectAt(a, "evidence", tool);
+  const debt = objectAt(a, "evidence_debt", tool);
+  if (ev !== undefined && debt !== undefined) {
+    throw new Error(`${tool}: evidence and evidence_debt are mutually exclusive — give exactly one`);
+  }
+  let evidence: | { readonly face: string; readonly artifacts: readonly string[]; readonly note?: string } | undefined;
+  if (ev !== undefined) {
+    const face = optionalString(ev, "face", tool);
+    const artifactsRaw = optionalStringArray(ev, "artifacts", tool);
+    const artifacts = artifactsRaw !== undefined && artifactsRaw.length > 0 ? artifactsRaw : undefined;
+    if (face === undefined || artifacts === undefined) {
+      throw new Error(`${tool}: evidence.face and a non-empty evidence.artifacts must be given together`);
+    }
+    const note = optionalString(ev, "note", tool);
+    evidence = { face, artifacts, ...(note !== undefined ? { note } : {}) };
+  }
+  let evidenceDebt: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string } | undefined;
+  if (debt !== undefined) {
+    const suite = optionalString(debt, "suite", tool);
+    const specsRaw = optionalStringArray(debt, "specs", tool);
+    const specs = specsRaw !== undefined && specsRaw.length > 0 ? specsRaw : undefined;
+    if (suite === undefined || specs === undefined) {
+      throw new Error(`${tool}: evidence_debt.suite and a non-empty evidence_debt.specs must be given together`);
+    }
+    const note = optionalString(debt, "note", tool);
+    evidenceDebt = { suite, specs, ...(note !== undefined ? { note } : {}) };
+  }
+  return { ...(evidence !== undefined ? { evidence } : {}), ...(evidenceDebt !== undefined ? { evidenceDebt } : {}) };
+}
+
+/**
+ * ac_results = [{met, evidence?}] 形状校验 + 同数门：条数须等于任务定义判据条数
+ * （省略按 0 条计）；判据原文不回抄——由 execute 按定义同序补齐。
+ */
+export function acResultsOf(a: Record<string, unknown>, definition: readonly string[], tool = TOOL): Omit<TaskAcResult, "criterion">[] | undefined {
   const raw = a["ac_results"];
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error(`${tool}: ac_results must be a non-empty array of {criterion, met, evidence?} items when given`);
+  if (raw === undefined) {
+    // 省略按 0 条计：定义判据非空即同数门拒
+    if (definition.length > 0) {
+      throw new Error(
+        `${tool}: ac_results must have exactly ${definition.length} item(s) — same count and order as the task definition's acceptance criteria (got 0)`,
+      );
+    }
+    return undefined;
+  }
+  if (!Array.isArray(raw)) {
+    throw new Error(`${tool}: ac_results must be an array of {met, evidence?} items when given`);
+  }
+  if (raw.length !== definition.length) {
+    throw new Error(
+      `${tool}: ac_results must have exactly ${definition.length} item(s) — same count and order as the task definition's acceptance criteria (got ${raw.length})`,
+    );
   }
   return raw.map((item, i) => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      throw new Error(`${tool}: ac_results[${i}] must be an object {criterion, met, evidence?}`);
+      throw new Error(`${tool}: ac_results[${i}] must be an object {met, evidence?}`);
     }
     const it = item as Record<string, unknown>;
-    const criterion = it["criterion"];
-    if (typeof criterion !== "string" || criterion.trim() === "") {
-      throw new Error(`${tool}: ac_results[${i}].criterion must be a non-empty string (verbatim criterion text from the task definition)`);
-    }
     const met = it["met"];
     if (typeof met !== "boolean") {
       throw new Error(`${tool}: ac_results[${i}].met must be a boolean`);
@@ -132,7 +212,15 @@ export function acResultsOf(a: Record<string, unknown>, tool = TOOL): TaskAcResu
     if (evidence !== undefined && (typeof evidence !== "string" || evidence === "")) {
       throw new Error(`${tool}: ac_results[${i}].evidence must be a non-empty string when given (test/command + result; long output goes to disk, pass only the path)`);
     }
-    return { criterion, met, ...(evidence !== undefined ? { evidence } : {}) };
+    return { met, ...(evidence !== undefined ? { evidence } : {}) };
+  });
+}
+
+/** evidence/artifacts 引用文件缺席清单（相对路径按会话 cwd 解析；缺席 = 绝对路径原样回显） */
+function missingEvidenceFiles(paths: readonly string[], cwd: string | undefined): string[] {
+  return paths.filter((p) => {
+    const abs = isAbsolute(p) ? p : resolve(cwd ?? process.cwd(), p);
+    return !existsSync(abs);
   });
 }
 
@@ -143,84 +231,86 @@ export function createSubmitTaskTool(deps: {
 }): TaskToolDefinition {
   return {
     name: TOOL,
-    // 工具级瘦身（照旧口径）：必留 = 双径约束 / ac_results 单数组 / evidence_debt / coverage fraction。
+    // 工具级瘦身：只写 schema 表达不了的信息——条件必填、互斥与同给、值的来源与取法。
+    // 退役参数名不出现，也不写迁移提示。
     description:
-      "Submit the outcome of a claimed task (slug + local_id). result=success requires a one-line summary and four gate booleans (gate_compile/fmt/lint/test; optional gate_coverage fraction); tasks with acceptance_criteria also need gate.test passing, and ac_results ([{criterion, met, evidence?}] — criterion verbatim from the task definition, one item per criterion in order; any met=false rejects) verifies each criterion one-for-one. result=blocked requires the reason; a blocked card may settle directly via result=success when no fix task is warranted. evidence_debt_suite+evidence_debt_specs (success only) declare owed real-machine e2e evidence when implementation + unit tests are green: the card settles now and a dependent test-run debt task is auto-created — never stay blocked on missing e2e evidence. coverage is a record-side 0-1 fraction complementing gate_coverage.",
+      "Submit the outcome of a claimed task (slug + local_id). result=success requires a one-line summary and the gate object with all four booleans given together (gate.compile/fmt/lint/test; optional gate.coverage fraction 0-1); tasks with acceptance criteria also need gate.test=true, and ac_results ([{met, evidence?}] — one item per criterion in definition order, same count; any met=false rejects) verifies each criterion one-for-one — do NOT restate criterion text, the tool fills it verbatim from the task definition; omitting ac_results counts as 0 items. result=blocked requires the blocked object with a non-empty reason and kind ('new-problem' or 'same-family-recurrence'; recurrence_of optionally names the ledger predecessor bug_id for same-family-recurrence); a blocked card may settle directly via result=success when no fix task is warranted. files = {created, modified, removed} string arrays of actually changed files (forward slashes). On success, evidence ({face, artifacts, note?}) and evidence_debt ({suite, specs, note?}) are mutually exclusive: facets touching a non-exempt runtime domain require exactly one — evidence.artifacts entries must exist on disk; declaring evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
     parameters: {
       type: "object",
+      additionalProperties: false,
       properties: {
         slug: { type: "string", description: "Container slug of the task being submitted (feature directory name or proposal slug)." },
         local_id: { type: "string", description: "Local id of the task being submitted." },
-        result: { type: "string", description: "'success' or 'blocked'." },
-        reason: { type: "string", description: "Why the task is blocked (required for result=blocked)." },
-        block_classification_kind: {
-          type: "string",
-          description:
-            "Root-cause classification of the blocker (required for result=blocked — the T2 classification gate rejects a blocked submit without it): 'new-problem' (first occurrence) or 'same-family-recurrence' (recurrence of a known problem; self-reported semantic classification — no mechanical matching).",
-        },
-        block_classification_recurrence_of: {
-          type: "string",
-          description:
-            "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence only; self-reported initial judgment — the review round may correct chain membership).",
-        },
+        result: { type: "string", enum: ["success", "blocked"], description: "Settlement verdict." },
         summary: { type: "string", description: "One-line result sentence (required for result=success)." },
-        files: {
-          type: "array",
-          items: { type: "string" },
-          description: "Actually changed files (flat union), forward-slash paths; when files_created/files_modified are given this must equal their union.",
-        },
-        files_created: {
-          type: "array",
-          items: { type: "string" },
-          description: "Files created by this task (grouped; stored as files_json {created, modified}).",
-        },
-        files_modified: {
-          type: "array",
-          items: { type: "string" },
-          description: "Files modified by this task (grouped; stored as files_json {created, modified}).",
+        gate: {
+          type: "object",
+          description: "Quality gate results — all four booleans given together (all-or-none).",
+          properties: {
+            compile: { type: "boolean", description: "Type check / build passed." },
+            fmt: { type: "boolean", description: "Formatting passed." },
+            lint: { type: "boolean", description: "Lint passed." },
+            test: { type: "boolean", description: "Tests passed (must be true for tasks with acceptance criteria)." },
+            coverage: { type: "number", minimum: 0, maximum: 1, description: "Optional coverage fraction 0-1." },
+          },
         },
         ac_results: {
           type: "array",
           description:
-            "Acceptance-criterion verification results as ONE array (retires the old ac_criteria/ac_met/ac_evidence parallel arrays): each item {criterion: verbatim criterion text from the task definition, met: boolean, evidence?: one-line proof (test/command + result; long output goes to disk, pass only the path)}. Same count and order as the definition; any met=false on result=success rejects.",
+            "Acceptance-criterion verification results — same count and order as the task definition's criteria; each item {met, evidence?} with evidence a one-line proof (test/command + result; long output goes to disk, pass only the path). Do not restate criterion text — filled verbatim from the definition.",
+          items: {
+            type: "object",
+            properties: {
+              met: { type: "boolean", description: "Whether this criterion is verified." },
+              evidence: { type: "string", description: "One-line proof (test/command + result)." },
+            },
+          },
         },
-        key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions (up to 3), split out of the summary." },
-        tests_passed: { type: "number", description: "Number of tests passed." },
-        tests_failed: { type: "number", description: "Number of tests failed." },
-        coverage: { type: "number", description: "Record-side coverage fraction 0-1 (complements gate_coverage)." },
-        notes: { type: "string", description: "Free-form notes." },
-        gate_compile: { type: "boolean", description: "Quality gate: compile passed (give all four together)." },
-        gate_fmt: { type: "boolean", description: "Quality gate: formatting passed." },
-        gate_lint: { type: "boolean", description: "Quality gate: lint passed." },
-        gate_test: { type: "boolean", description: "Quality gate: tests passed." },
-        gate_coverage: { type: "number", description: "Coverage fraction 0-1 (optional, with the gate booleans)." },
-        commit_hash: { type: "string", description: "Commit hash containing the change." },
-        evidence_debt_suite: {
-          type: "string",
-          description: "e2e evidence-debt suite name (e.g. 'e2e') — declare when implementation + unit tests are green but real-machine e2e assertion evidence is still owed. Settlement records the implementation phase and the loop auto-creates a dependent test-run debt task (the card is no longer blocked on missing e2e evidence).",
+        files: {
+          type: "object",
+          description: "Actually changed files, grouped; stored files are the ordered union of created+modified minus removed.",
+          properties: {
+            created: { type: "array", items: { type: "string" }, description: "Files created by this task." },
+            modified: { type: "array", items: { type: "string" }, description: "Files modified by this task." },
+            removed: { type: "array", items: { type: "string" }, description: "Files deleted by this task." },
+          },
         },
-        evidence_debt_specs: {
-          type: "array",
-          items: { type: "string" },
-          description: "Spec paths the owed e2e assertions cover (forward slashes) — required with evidence_debt_suite.",
+        evidence: {
+          type: "object",
+          description: "Real-machine evidence, done form — the alternative to evidence_debt (mutually exclusive).",
+          properties: {
+            face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
+            artifacts: { type: "array", items: { type: "string" }, description: "Forensic artifact paths (screenshots/logs/trace) — every entry must exist on disk." },
+            note: { type: "string", description: "Evidence method and environment notes." },
+          },
         },
-        evidence_debt_note: { type: "string", description: "What evidence is owed and why (optional, with the debt pair)." },
+        evidence_debt: {
+          type: "object",
+          description: "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task.",
+          properties: {
+            suite: { type: "string", description: "e2e evidence-debt suite name (e.g. 'e2e')." },
+            specs: { type: "array", items: { type: "string" }, description: "Spec paths the owed e2e assertions cover (forward slashes)." },
+            note: { type: "string", description: "What evidence is owed and why." },
+          },
+        },
+        blocked: {
+          type: "object",
+          description: "Blocker payload (required for result=blocked).",
+          properties: {
+            reason: { type: "string", description: "Why the task is blocked (non-empty)." },
+            kind: { type: "string", enum: ["new-problem", "same-family-recurrence"], description: "Root-cause classification: 'new-problem' (first occurrence) or 'same-family-recurrence' (recurrence of a known problem)." },
+            recurrence_of: { type: "string", description: "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence)." },
+          },
+        },
         facets: {
           type: "array",
           items: { type: "string" },
           description:
-            "Runtime assembly facets declaration (mandatory-evidence-domain input): facets the deliverable touches at runtime — common examples ui/api/cli/tui/desktop/web-server/mq (non-exhaustive; anything with a runtime assembly facet qualifies, e.g. browser-extension, mobile-app, cron, db-migration); 'library'/'sdk'/'pure-logic'/'docs' declare the exempt domain — the exemption presupposes no subprocess/network side effects of its own; multiple facets take the strictest ('highest') interpretation. On result=success, a declared facets requires either runtime_evidence_face+runtime_evidence_artifacts (evidence done) or evidence_debt (debt declared); without either, the submit is rejected.",
+            "Runtime assembly facets declaration: facets the deliverable touches at runtime (ui/api/cli/tui/desktop/web-server/mq, etc.); 'library'/'sdk'/'pure-logic'/'docs' declare the exempt domain. On result=success, a non-exempt declaration requires evidence or evidence_debt.",
         },
-        runtime_evidence_face: {
-          type: "string",
-          description: "Real-machine evidence primary face (with runtime_evidence_artifacts) — the runtime face the end consumer perceives; the alternative to evidence_debt (both together = ERR_RUNTIME_EVIDENCE_CONFLICT).",
-        },
-        runtime_evidence_artifacts: {
-          type: "array",
-          items: { type: "string" },
-          description: "Real-machine forensic artifact paths (screenshots/logs/trace, archived on disk) — required with runtime_evidence_face.",
-        },
-        runtime_evidence_note: { type: "string", description: "Evidence method and environment notes (optional, with the evidence pair)." },
+        key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions (up to 3), split out of the summary." },
+        commit_hash: { type: "string", description: "Commit hash containing the change." },
+        notes: { type: "string", description: "Free-form notes." },
       },
       required: ["slug", "local_id", "result"],
     },
@@ -247,105 +337,73 @@ export function createSubmitTaskTool(deps: {
     },
     async execute(args: unknown, exec: TaskToolExecFace): Promise<SubmitTaskResult> {
       const a = requireArgsObject(args, TOOL);
-      // 旧 runtime_surface / runtime_face 入参被拒（两跳更名终态——fail-loud 指认 facets，零静默兼容）
-      const renamed = a["runtime_surface"] !== undefined ? "runtime_surface" : a["runtime_face"] !== undefined ? "runtime_face" : undefined;
-      if (renamed !== undefined) {
-        throw new Error(`${TOOL}: ${renamed} was renamed to facets (same semantics — resend the facets array as facets)`);
-      }
+      const slug = requiredString(a, "slug", TOOL);
+      const localId = requiredString(a, "local_id", TOOL);
       const result = requiredEnum(a, "result", ["success", "blocked"] as const, TOOL);
+      const projectKey = deps.resolveProjectKey(exec);
       const gate = gateOf(a, TOOL);
-      const acResults = acResultsOf(a, TOOL);
-      const classificationKind = optionalString(a, "block_classification_kind", TOOL);
-      const classificationRecurrenceOf = optionalString(a, "block_classification_recurrence_of", TOOL);
-      if (classificationKind !== undefined && classificationKind !== "new-problem" && classificationKind !== "same-family-recurrence") {
-        throw new Error(`${TOOL}: block_classification_kind must be 'new-problem' | 'same-family-recurrence'`);
-      }
-      if (classificationKind === undefined && classificationRecurrenceOf !== undefined) {
-        throw new Error(`${TOOL}: block_classification_recurrence_of requires block_classification_kind`);
-      }
-      const debtSuite = optionalString(a, "evidence_debt_suite", TOOL);
-      const debtSpecsRaw = optionalStringArray(a, "evidence_debt_specs", TOOL);
-      const debtSpecs = debtSpecsRaw !== undefined && debtSpecsRaw.length > 0 ? debtSpecsRaw : undefined;
-      const debtNote = optionalString(a, "evidence_debt_note", TOOL);
-      if (debtSuite !== undefined || debtSpecs !== undefined) {
-        if (debtSuite === undefined || debtSpecs === undefined) {
-          throw new Error(`${TOOL}: evidence_debt_suite and a non-empty evidence_debt_specs must be given together`);
-        }
-      } else if (debtNote !== undefined) {
-        throw new Error(`${TOOL}: evidence_debt_note requires evidence_debt_suite and evidence_debt_specs`);
-      }
-      const evFace = optionalString(a, "runtime_evidence_face", TOOL);
-      const evArtifactsRaw = optionalStringArray(a, "runtime_evidence_artifacts", TOOL);
-      const evArtifacts = evArtifactsRaw !== undefined && evArtifactsRaw.length > 0 ? evArtifactsRaw : undefined;
-      const evNote = optionalString(a, "runtime_evidence_note", TOOL);
-      if (evFace !== undefined || evArtifacts !== undefined) {
-        if (evFace === undefined || evArtifacts === undefined) {
-          throw new Error(`${TOOL}: runtime_evidence_face and a non-empty runtime_evidence_artifacts must be given together`);
-        }
-      } else if (evNote !== undefined) {
-        throw new Error(`${TOOL}: runtime_evidence_note requires runtime_evidence_face and runtime_evidence_artifacts`);
-      }
+      const blocked = blockedOf(a, result, TOOL);
+      const files = filesOf(a, TOOL);
+      const { evidence, evidenceDebt } = evidenceOf(a, TOOL);
       const facets = optionalStringArray(a, "facets", TOOL);
       if (facets !== undefined && facets.length === 0) {
         throw new Error(`${TOOL}: facets must be a non-empty array when given`);
       }
-      // 证据真实性门（bug faf0ca57①——仅挂 success 结算）：引用文件缺席 = 拒结算信封指认
-      if (result === "success") {
+
+      // 判据定义取数（服务端能算的不让 agent 报）：条数同数门 + 判据原文同序补齐
+      const row = resolveTaskRef(deps.verbDeps.db, projectKey, { slug, localId });
+      const definition: readonly string[] = row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : [];
+      const acShaped = acResultsOf(a, definition, TOOL);
+      const acceptanceCriteria: TaskAcResult[] | undefined = acShaped?.map((item, i) => ({
+        criterion: definition[i] as string,
+        ...item,
+      }));
+
+      // 证据真实性门（bug faf0ca57①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
+      // 引用文件缺席 = 拒结算信封指认
+      if (result === "success" && evidence !== undefined) {
         const session = sessionContextOf(exec as unknown as Parameters<typeof sessionContextOf>[0]);
-        const cwd = session.cwd;
-        const claimed: string[] = (acResults ?? [])
-          .filter((ac) => ac.met === true && ac.evidence !== undefined)
-          .map((ac) => ac.evidence as string)
-          .flatMap((evidence) => referencedPathsOf(evidence, cwd));
-        const missing = missingEvidenceFiles([...new Set(claimed)], cwd);
+        const missing = missingEvidenceFiles(evidence.artifacts, session.cwd);
         if (missing.length > 0) {
           throw new Error(
-            `${TOOL}: evidence authenticity gate — referenced file(s) not found on disk: ${missing.join(", ")}. ` +
-              `Archive the artifact on disk before settling met=true (路径落盘根实证缺席 → 不予核销)`,
+            `${TOOL}: evidence.artifacts missing file(s): ${missing.join(", ")} — ` +
+              `archive the forensic artifacts on disk before settling success`,
           );
         }
-        if (evArtifacts !== undefined) {
-          const missingArtifacts = missingEvidenceFiles(evArtifacts, cwd);
-          if (missingArtifacts.length > 0) {
-            throw new Error(
-              `${TOOL}: runtime_evidence_artifacts missing file(s): ${missingArtifacts.join(", ")} — ` +
-                `archive the forensic artifacts on disk before settling success`,
-            );
-          }
-        }
       }
+
       const input: SubmitTaskInput = {
-        projectKey: deps.resolveProjectKey(exec),
-        taskRef: { slug: requiredString(a, "slug", TOOL), localId: requiredString(a, "local_id", TOOL) },
+        projectKey,
+        taskRef: { slug, localId },
         result,
-        ...(optionalString(a, "reason", TOOL) !== undefined ? { reason: optionalString(a, "reason", TOOL) } : {}),
-        ...(classificationKind !== undefined
+        ...(blocked !== undefined
           ? {
+              reason: blocked.reason,
               blockClassification: {
-                kind: classificationKind as "new-problem" | "same-family-recurrence",
-                ...(classificationRecurrenceOf !== undefined ? { recurrenceOf: classificationRecurrenceOf } : {}),
+                kind: blocked.kind,
+                ...(blocked.recurrenceOf !== undefined ? { recurrenceOf: blocked.recurrenceOf } : {}),
               },
             }
           : {}),
         ...(optionalString(a, "summary", TOOL) !== undefined ? { summary: optionalString(a, "summary", TOOL) } : {}),
-        ...(optionalStringArray(a, "files", TOOL) !== undefined ? { files: optionalStringArray(a, "files", TOOL) } : {}),
-        ...(optionalStringArray(a, "files_created", TOOL) !== undefined ? { filesCreated: optionalStringArray(a, "files_created", TOOL) } : {}),
-        ...(optionalStringArray(a, "files_modified", TOOL) !== undefined ? { filesModified: optionalStringArray(a, "files_modified", TOOL) } : {}),
-        ...(acResults !== undefined ? { acceptanceCriteria: acResults } : {}),
-        ...(optionalStringArray(a, "key_decisions", TOOL) !== undefined ? { keyDecisions: optionalStringArray(a, "key_decisions", TOOL) } : {}),
-        ...(optionalNonNegativeInteger(a, "tests_passed", TOOL) !== undefined ? { testsPassed: optionalNonNegativeInteger(a, "tests_passed", TOOL) } : {}),
-        ...(optionalNonNegativeInteger(a, "tests_failed", TOOL) !== undefined ? { testsFailed: optionalNonNegativeInteger(a, "tests_failed", TOOL) } : {}),
-        ...(optionalFraction(a, "coverage", TOOL) !== undefined ? { coverage: optionalFraction(a, "coverage", TOOL) } : {}),
+        ...(files !== undefined
+          ? {
+              files: filesUnionOf(files),
+              filesCreated: files.created,
+              filesModified: files.modified,
+              filesRemoved: files.removed,
+            }
+          : {}),
+        ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+        ...(optionalStringArray(a, "key_decisions", TOOL) !== undefined
+          ? { keyDecisions: optionalStringArray(a, "key_decisions", TOOL) }
+          : {}),
         ...(optionalString(a, "notes", TOOL) !== undefined ? { notes: optionalString(a, "notes", TOOL) } : {}),
         ...(gate !== undefined ? { gate } : {}),
         ...(optionalString(a, "commit_hash", TOOL) !== undefined ? { commitHash: optionalString(a, "commit_hash", TOOL) } : {}),
-        ...(debtSuite !== undefined && debtSpecs !== undefined
-          ? { evidenceDebt: { suite: debtSuite, specs: debtSpecs, ...(debtNote !== undefined ? { note: debtNote } : {}) } }
-          : {}),
+        ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
         ...(facets !== undefined ? { facets } : {}),
-        ...(evFace !== undefined && evArtifacts !== undefined
-          ? { runtimeEvidence: { face: evFace, artifacts: evArtifacts, ...(evNote !== undefined ? { note: evNote } : {}) } }
-          : {}),
+        ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
       };
       return submitTask(deps.verbDeps, input);
     },

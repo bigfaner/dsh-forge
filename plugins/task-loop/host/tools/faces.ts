@@ -13,14 +13,20 @@ export interface TaskToolParametersSchema {
   readonly type: "object";
   readonly properties: Readonly<Record<string, TaskToolParameterProperty>>;
   readonly required?: readonly string[];
+  /** 顶层严格（schema 外的键不识别——task-tools-redesign 阶段一收口） */
+  readonly additionalProperties?: boolean;
 }
 
 /** 单个参数属性（官方 enforced JSON Schema subset 内的节点；enum = 封闭词表面——
- *  官方 harness 侧 enum 关键字大量在用，词表校验优先落 schema 层而非执行点硬检查） */
+ *  官方 harness 侧 enum 关键字大量在用，词表校验优先落 schema 层而非执行点硬检查；
+ *  object 节点允许逐键嵌套声明 + 数值上下界） */
 export interface TaskToolParameterProperty {
   readonly type: "string" | "integer" | "number" | "boolean" | "array" | "object";
-  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean" };
+  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean" } | { readonly type: "object"; readonly properties: Readonly<Record<string, TaskToolParameterProperty>> };
+  readonly properties?: Readonly<Record<string, TaskToolParameterProperty>>;
   readonly enum?: readonly string[];
+  readonly minimum?: number;
+  readonly maximum?: number;
   readonly description: string;
 }
 

@@ -1,59 +1,126 @@
-// submit_task 工具层契约测试（plugin-task-loop 1.11——提案裁决两处改造面）：
-// ① ac_results 单数组解析（合法 / 缺 criterion / met 形状错 / 空/非数组拒）；
-// ② facets 更名（两跳终态：旧 runtime_surface/runtime_face 入参被拒、新参走通域 facets 径）；
-// ③ gate all-or-none（半门 / 孤 coverage 拒）。
+// submit_task 工具层契约测试（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面
+// 收口 28→14）：顶层恰 14 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
+// ac_results 只带 {met, evidence?}——条数同数门 + 判据原文服务端补齐；文件并集去掉
+// removed；互斥与在场性门；落库 fields 不带 testsPassed/testsFailed/coverage。
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { acResultsOf, createSubmitTaskTool, gateOf } from "../../host/tools/submit-task.js";
+import { acResultsOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
 import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
 
 const NOW = "2026-01-01T00:00:00.000Z";
+const FULL_GATE = { compile: true, fmt: true, lint: true, test: true };
 
 let h: TasksHarness;
 let exec: (args: Record<string, unknown>) => Promise<{ taskId: string; status: string }>;
+let tool: ReturnType<typeof createSubmitTaskTool>;
 
 beforeEach(() => {
   h = createTasksHarness();
-  const tool = createSubmitTaskTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
+  tool = createSubmitTaskTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
   exec = async (args: Record<string, unknown>) =>
     (await tool.execute({ slug: "alpha", local_id: "1", ...args }, {})) as Awaited<ReturnType<typeof exec>>;
 });
 
-/** 种 in_progress 任务（ac_json 可选——AC 证据门用） */
-function seedInProgress(acJson: string[] | null, type = "coding-feature"): string {
-  const id = "t-alpha-1";
+/** 种 in_progress 任务（ac_json 可选——AC 证据门用；type 默认 coding-feature；localId 缺省 "1"） */
+function seedInProgress(acJson: string[] | null, type = "coding-feature", localId = "1"): string {
+  const id = `t-alpha-${localId}`;
   h.db
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
          estimated_time, scope_json, context_json, fix_of_task_id, breaking, coverage_threshold, complexity,
          project_key, created_at, updated_at)
-       VALUES (?, 'alpha', '1', 'T1', ?, 'in_progress', NULL, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 'medium', ?, ?, ?)`,
+       VALUES (?, 'alpha', ?, 'T1', ?, 'in_progress', NULL, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 'medium', ?, ?, ?)`,
     )
-    .run(id, type, acJson === null ? null : JSON.stringify(acJson), h.projectKey, NOW, NOW);
+    .run(id, localId, type, acJson === null ? null : JSON.stringify(acJson), h.projectKey, NOW, NOW);
   return id;
 }
 
-describe("ac_results 单数组解析", () => {
-  it("合法单数组映射域 acceptanceCriteria（success 结算走通 + AC 证据门过）", async () => {
+describe("入参面 14 项（顶层 schema 键集与必填）", () => {
+  it("properties 恰为 14 项、required 为 slug/local_id/result", () => {
+    const props = Object.keys((tool.parameters as { properties: Record<string, unknown> }).properties).sort();
+    expect(props).toEqual(
+      [
+        "ac_results",
+        "blocked",
+        "commit_hash",
+        "evidence",
+        "evidence_debt",
+        "facets",
+        "files",
+        "gate",
+        "key_decisions",
+        "local_id",
+        "notes",
+        "result",
+        "slug",
+        "summary",
+      ].sort(),
+    );
+    expect(tool.parameters).toMatchObject({ required: ["slug", "local_id", "result"], additionalProperties: false });
+  });
+
+  it("slug / local_id / result 缺席即拒；result 非法词表拒", async () => {
+    await expect(tool.execute({ local_id: "1" }, {})).rejects.toThrow(/slug/);
+    await expect(tool.execute({ slug: "alpha" }, {})).rejects.toThrow(/local_id/);
+    await expect(tool.execute({ slug: "alpha", local_id: "1" }, {})).rejects.toThrow(/result/);
+    await expect(exec({ result: "nope" })).rejects.toThrow(/result/);
+    await expect(tool.execute("nope", {})).rejects.toThrow(/arguments must be an object/);
+  });
+
+  it("result=success 未带 summary → 域门拒", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success" })).rejects.toThrow();
+    await expect(exec({ result: "success", summary: "  " })).rejects.toThrow();
+  });
+});
+
+describe("gate 对象（all-or-none + coverage 0–1）", () => {
+  it("四布尔同给走通；缺一拒；空 gate 对象拒；孤 coverage 拒", () => {
+    expect(gateOf({ gate: { ...FULL_GATE, coverage: 0.8 } })).toMatchObject({ compile: true, fmt: true, lint: true, test: true, coverage: 0.8 });
+    expect(gateOf({})).toBeUndefined();
+    expect(() => gateOf({ gate: { compile: true, test: true } })).toThrow(/all-or-none/);
+    expect(() => gateOf({ gate: {} })).toThrow(/all-or-none/);
+    expect(() => gateOf({ gate: { coverage: 0.8 } })).toThrow(/gate.coverage requires the four gate results/);
+  });
+
+  it("coverage 超 0–1 拒；非布尔门项拒", () => {
+    expect(() => gateOf({ gate: { ...FULL_GATE, coverage: 1.2 } })).toThrow(/between 0 and 1/);
+    expect(() => gateOf({ gate: { ...FULL_GATE, compile: "yes" } })).toThrow(/compile must be a boolean/);
+  });
+
+  it("gate 类任务缺 gate 的 success 拒；带判据任务 gate.test!==true 拒", async () => {
+    seedInProgress(null, "gate");
+    await expect(exec({ result: "success", summary: "done" })).rejects.toThrow();
+    seedInProgress(["A"], "coding-feature", "2");
+    await expect(
+      exec({ local_id: "2", result: "success", summary: "done", gate: { ...FULL_GATE, test: false }, ac_results: [{ met: true }] }),
+    ).rejects.toThrow();
+    // 全绿 gate + 同数核销走通
+    const r = await exec({ local_id: "2", result: "success", summary: "done", gate: FULL_GATE, ac_results: [{ met: true }] });
+    expect(r.status).toBe("completed");
+  });
+});
+
+describe("ac_results（同数同序 + 判据原文服务端补齐）", () => {
+  it("条数与定义不等即拒（含省略按 0 计 vs 定义 1 条）", async () => {
+    seedInProgress(["判据 A", "判据 B"]);
+    await expect(exec({ result: "success", summary: "done", gate: FULL_GATE, ac_results: [{ met: true }] })).rejects.toThrow(
+      /exactly 2 item/,
+    );
+    await expect(exec({ result: "success", summary: "done", gate: FULL_GATE })).rejects.toThrow(/exactly 2 item/);
+  });
+
+  it("同数时落库判据文本 = 定义同序原文（agent 不回抄 criterion）", async () => {
     const id = seedInProgress(["判据 A", "判据 B"]);
     const r = await exec({
       result: "success",
       summary: "done",
-      gate_compile: true,
-      gate_fmt: true,
-      gate_lint: true,
-      gate_test: true,
-      ac_results: [
-        { criterion: "判据 A", met: true, evidence: "vitest run — 3 passed" },
-        { criterion: "判据 B", met: true },
-      ],
+      gate: FULL_GATE,
+      ac_results: [{ met: true, evidence: "vitest run — 3 passed" }, { met: true }],
     });
     expect(r.status).toBe("completed");
-    const row = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id) as { task_status: string };
-    expect(row.task_status).toBe("completed");
-    // settlement ac_results_json 同位快照落位
     const acRow = h.db.prepare(`SELECT ac_results_json FROM task_settlements WHERE task_id = ?`).get(id) as { ac_results_json: string };
     expect(JSON.parse(acRow.ac_results_json)).toEqual([
       { criterion: "判据 A", met: true, evidence: "vitest run — 3 passed" },
@@ -61,182 +128,166 @@ describe("ac_results 单数组解析", () => {
     ]);
   });
 
-  it("缺 criterion / met 非 bool / 空 evidence 形状错逐项拒", () => {
-    expect(() => acResultsOf({ ac_results: [{ met: true }] }, "submit_task")).toThrow(/ac_results\[0\]\.criterion/);
-    expect(() => acResultsOf({ ac_results: [{ criterion: "A", met: "yes" }] }, "submit_task")).toThrow(/ac_results\[0\]\.met/);
-    expect(() => acResultsOf({ ac_results: [{ criterion: "A", met: true, evidence: "" }] }, "submit_task")).toThrow(/ac_results\[0\]\.evidence/);
-    expect(() => acResultsOf({ ac_results: ["A"] }, "submit_task")).toThrow(/ac_results\[0\] must be an object/);
-    expect(() => acResultsOf({ ac_results: [] }, "submit_task")).toThrow(/non-empty array/);
-    expect(acResultsOf({}, "submit_task")).toBeUndefined(); // 整体缺席 = 不核销
-  });
-
-  it("met=false 单项随域 AC 闭环门拒（success 拒绝）", async () => {
-    seedInProgress(["A"]);
-    await expect(
-      exec({
-        result: "success",
-        summary: "done",
-        gate_compile: true,
-        gate_fmt: true,
-        gate_lint: true,
-        gate_test: true,
-        ac_results: [{ criterion: "A", met: false }],
-      }),
-    ).rejects.toThrow();
-  });
-});
-
-describe("证据真实性门（bug faf0ca57——evidence 引用文件在场性核验）", () => {
-  it("met=true evidence 引用不存在路径 → 拒结算并信封指认缺席路径", async () => {
-    seedInProgress(["A"]);
-    const missing = join(tmpdir(), `fix13-evidence-absent-${process.pid}.md`);
-    await expect(
-      exec({
-        result: "success",
-        summary: "done",
-        gate_compile: true,
-        gate_fmt: true,
-        gate_lint: true,
-        gate_test: true,
-        ac_results: [{ criterion: "A", met: true, evidence: `${missing} 已落盘` }],
-      }),
-    ).rejects.toThrow(/evidence authenticity gate/);
-    // 拒结算 = 零落库（终态不变 + 零结算行）
-    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE local_id = '1'`).get()).toMatchObject({ task_status: "in_progress" });
-    expect((h.db.prepare(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }).n).toBe(0);
-  });
-
-  it("runtime_evidence_artifacts 引用不存在文件 → 拒结算（信封指认）", async () => {
-    seedInProgress(null);
-    const missing = join(tmpdir(), `fix13-artifact-absent-${process.pid}.png`);
-    await expect(
-      exec({
-        result: "success",
-        summary: "done",
-        facets: ["ui"],
-        runtime_evidence_face: "ui",
-        runtime_evidence_artifacts: [missing],
-      }),
-    ).rejects.toThrow(/runtime_evidence_artifacts.*missing file/s);
-  });
-
-  it("evidence 引用在场文件 → 照常结算（零误伤）", async () => {
-    seedInProgress(["A"]);
-    const dir = mkdtempSync(join(tmpdir(), "fix13-evidence-"));
-    const present = join(dir, "walk.md");
-    writeFileSync(present, "ok", "utf8");
-    const r = await exec({
-      result: "success",
-      summary: "done",
-      gate_compile: true,
-      gate_fmt: true,
-      gate_lint: true,
-      gate_test: true,
-      ac_results: [{ criterion: "A", met: true, evidence: `${present} 已创建，内容一行 ok` }],
-    });
-    expect(r.status).toBe("completed");
-  });
-
-  // ── bug 01de430b：token 识别误伤三形态（含空格路径被切 / 统计数字当路径 / 裸文件名叙述）──
-  // 门目的是拦「信封指认缺席路径」，不是从散文里猜路径。拿不准的 token 一律不核。
-  const settleOk = async (evidence: string) => {
-    seedInProgress(["A"]);
-    return exec({
-      result: "success",
-      summary: "done",
-      gate_compile: true,
-      gate_fmt: true,
-      gate_lint: true,
-      gate_test: true,
-      ac_results: [{ criterion: "A", met: true, evidence }],
-    });
-  };
-
-  it("含空格的绝对路径（盘上在场）整段识别，不在空白处切断", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "evidence gate spaces-"));
-    const present = join(dir, "result.txt");
-    writeFileSync(present, "ok", "utf8");
-    expect(dir).toMatch(/ /); // 前提：目录名确含空格（否则用例空转）
-    const r = await settleOk(`输出见 ${present}`);
-    expect(r.status).toBe("completed");
-  });
-
-  it("evidence 里的统计数字（0/5 类）与裸文件名叙述不当路径核验", async () => {
-    const r = await settleOk("numstat blitz 0/5、expedition 0/10；oxlint 0 warnings，详见 lint.log");
-    expect(r.status).toBe("completed");
-  });
-
-  it("含空格的绝对路径缺席仍拦（门未削弱）", async () => {
-    const missing = join(tmpdir(), "evidence gate absent dir", "no-such.md");
-    expect(missing).toMatch(/ /);
-    await expect(settleOk(`输出见 ${missing}`)).rejects.toThrow(/evidence authenticity gate/);
-    expect(missing).toContain("evidence gate absent dir");
-  });
-});
-
-describe("facets 更名（两跳终态——旧 runtime_surface/runtime_face 入参被拒）", () => {
-  it("runtime_surface 入参 fail-loud 指认 facets", async () => {
-    seedInProgress(null);
-    await expect(
-      exec({ result: "success", summary: "done", runtime_surface: ["ui"] }),
-    ).rejects.toThrow(/runtime_surface was renamed to facets/);
-  });
-
-  it("runtime_face 入参 fail-loud 指认 facets", async () => {
-    seedInProgress(null);
-    await expect(
-      exec({ result: "success", summary: "done", runtime_face: ["ui"] }),
-    ).rejects.toThrow(/runtime_face was renamed to facets/);
-  });
-
-  it("facets + evidence_debt 声明走通（取证债径，域 facets 键落位）", async () => {
+  it("定义无判据的非修复任务省略 ac_results 可通过；met=false 单项拒；形状错拒", async () => {
     const id = seedInProgress(null);
+    const r = await exec({ result: "success", summary: "done" });
+    expect(r.status).toBe("completed");
+    const acRow = h.db.prepare(`SELECT ac_results_json FROM task_settlements WHERE task_id = ?`).get(id) as { ac_results_json: string };
+    expect(JSON.parse(acRow.ac_results_json)).toEqual([]);
+
+    seedInProgress(["A"], "coding-feature", "2");
+    await expect(
+      exec({ local_id: "2", result: "success", summary: "done", gate: FULL_GATE, ac_results: [{ met: false }] }),
+    ).rejects.toThrow();
+
+    expect(() => acResultsOf({ ac_results: [{ met: "yes" }] }, ["A"], "submit_task")).toThrow(/ac_results\[0\]\.met/);
+    expect(() => acResultsOf({ ac_results: [{ met: true, evidence: "" }] }, ["A"], "submit_task")).toThrow(/ac_results\[0\]\.evidence/);
+    expect(() => acResultsOf({ ac_results: ["A"] }, ["A"], "submit_task")).toThrow(/must be an object/);
+    expect(acResultsOf({}, [], "submit_task")).toBeUndefined();
+  });
+
+  it("ac_results[].evidence 文本含不存在的文件路径 → 结算不受影响（文本路径识别已移除）", async () => {
+    seedInProgress(["A"]);
+    const missing = join(tmpdir(), `redesign-ac-absent-${process.pid}.md`);
     const r = await exec({
+      result: "success",
+      summary: "done",
+      gate: FULL_GATE,
+      ac_results: [{ met: true, evidence: `${missing} 已落盘` }],
+    });
+    expect(r.status).toBe("completed");
+  });
+});
+
+describe("files 对象（created/modified/removed → 有序并集去 removed）", () => {
+  it("filesUnionOf：created+modified 去重保序去掉 removed", () => {
+    expect(
+      filesUnionOf({ created: ["a.ts", "b.ts"], modified: ["b.ts", "c.ts"], removed: ["b.ts"] }),
+    ).toEqual(["a.ts", "c.ts"]);
+    expect(filesUnionOf({ created: [], modified: [], removed: [] })).toEqual([]);
+  });
+
+  it("落库 evidence_json.files = created+modified 有序并集去掉 removed", async () => {
+    const id = seedInProgress(null);
+    await exec({
+      result: "success",
+      summary: "done",
+      files: { created: ["src/a.ts", "src/b.ts"], modified: ["src/b.ts", "src/c.ts"], removed: ["src/b.ts"] },
+    });
+    const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
+    const evidence = JSON.parse(row.evidence_json) as { files?: string[]; fields?: { filesCreated?: string[]; filesModified?: string[] } };
+    expect(evidence.files).toEqual(["src/a.ts", "src/c.ts"]);
+    expect(evidence.fields?.filesCreated).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(evidence.fields?.filesModified).toEqual(["src/b.ts", "src/c.ts"]);
+  });
+
+  it("files 非对象 / 组元素非字符串拒", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(/files must be an object/);
+    await expect(exec({ result: "success", summary: "done", files: { created: [1] } })).rejects.toThrow(/created/);
+  });
+});
+
+describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
+  it("同时出现即拒", async () => {
+    seedInProgress(null);
+    await expect(
+      exec({
+        result: "success",
+        summary: "done",
+        evidence: { face: "ui", artifacts: ["a.png"] },
+        evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
+      }),
+    ).rejects.toThrow(/mutually exclusive/);
+  });
+
+  it("evidence 半形拒（face 无 artifacts / artifacts 空）", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success", summary: "done", evidence: { face: "ui" } })).rejects.toThrow(/given together/);
+    await expect(exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [] } })).rejects.toThrow(/given together/);
+    await expect(exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e" } })).rejects.toThrow(/given together/);
+  });
+
+  it("evidence.artifacts 任一文件缺席 → success 拒并信封指认；全在场走通", async () => {
+    seedInProgress(null);
+    const missing = join(tmpdir(), `redesign-artifact-absent-${process.pid}.png`);
+    await expect(
+      exec({ result: "success", summary: "done", facets: ["ui"], evidence: { face: "ui", artifacts: [missing] } }),
+    ).rejects.toThrow(/evidence\.artifacts missing file/);
+
+    const dir = mkdtempSync(join(tmpdir(), "redesign-evidence-"));
+    const present = join(dir, "walk.png");
+    writeFileSync(present, "ok", "utf8");
+    const r = await exec({
+      result: "success",
+      summary: "done",
+      facets: ["ui"],
+      evidence: { face: "ui", artifacts: [present], note: "走查截图" },
+    });
+    expect(r.status).toBe("completed");
+    const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get("t-alpha-1") as { evidence_json: string };
+    const evidence = JSON.parse(row.evidence_json) as { fields?: { runtimeEvidence?: { face: string; artifacts: string[] } } };
+    expect(evidence.fields?.runtimeEvidence).toMatchObject({ face: "ui", artifacts: [present] });
+  });
+
+  it("facets 含非豁免域未附 evidence/evidence_debt → 拒；evidence_debt 声明走通（debt 并 gates 键）", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success", summary: "done", facets: ["web-server"] })).rejects.toThrow();
+    const id = seedInProgress(null, "coding-feature", "2");
+    const r = await exec({
+      local_id: "2",
       result: "success",
       summary: "done",
       facets: ["web-server"],
-      evidence_debt_suite: "e2e",
-      evidence_debt_specs: ["specs/a.spec.ts"],
+      evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"], note: "欠真机 e2e" },
     });
     expect(r.status).toBe("completed");
     const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
-    const evidence = JSON.parse(row.evidence_json) as { fields?: { facets?: string[] }; gates?: { evidenceDebt?: { suite: string } } };
+    const evidence = JSON.parse(row.evidence_json) as { fields?: { facets?: string[] }; gates?: { evidenceDebt?: { suite: string; note?: string } } };
     expect(evidence.fields?.facets).toEqual(["web-server"]);
-    expect(evidence.gates?.evidenceDebt).toMatchObject({ suite: "e2e" }); // debt 并 gates 键（buildEvidence 口径）
+    expect(evidence.gates?.evidenceDebt).toMatchObject({ suite: "e2e", note: "欠真机 e2e" });
   });
 });
 
-describe("gate all-or-none", () => {
-  it("三布尔半门拒 / 孤 gate_coverage 拒 / 四布尔 + coverage 走通", async () => {
-    expect(() => gateOf({ gate_compile: true, gate_test: true })).toThrow(/all-or-none/);
-    expect(() => gateOf({ gate_coverage: 0.8 })).toThrow(/gate_coverage requires the four gate results/);
-    const gate = gateOf({ gate_compile: true, gate_fmt: true, gate_lint: true, gate_test: true, gate_coverage: 0.8 });
-    expect(gate).toMatchObject({ compile: true, fmt: true, lint: true, test: true, coverage: 0.8 });
-    expect(gateOf({})).toBeUndefined();
-  });
-});
-
-describe("blocked 双径（T2 归类必带——域门先证透传）", () => {
-  it("blocked + reason + 归类走通 → status blocked", async () => {
+describe("blocked 对象（reason + kind 必带，recurrence_of 成组）", () => {
+  it("blocked + reason + kind 走通 → status blocked（kind 落 fields.blockClassification）", async () => {
     const id = seedInProgress(null);
-    const r = await exec({
-      result: "blocked",
-      reason: "外部依赖缺席",
-      block_classification_kind: "new-problem",
-    });
+    const r = await exec({ result: "blocked", blocked: { reason: "外部依赖缺席", kind: "new-problem" } });
     expect(r.status).toBe("blocked");
     expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "blocked" });
   });
 
-  it("blocked 缺归类 → 域 T2 门拒（工具零兜底零静默）", async () => {
+  it("result=blocked 缺 blocked / 缺 reason / kind 非法 → 拒", async () => {
     seedInProgress(null);
-    await expect(exec({ result: "blocked", reason: "x" })).rejects.toThrow();
+    await expect(exec({ result: "blocked" })).rejects.toThrow();
+    await expect(exec({ result: "blocked", blocked: { kind: "new-problem" } })).rejects.toThrow(/blocked\.reason/);
+    await expect(exec({ result: "blocked", blocked: { reason: "x", kind: "whatever" } })).rejects.toThrow(/blocked\.kind/);
   });
 
-  it("recurrence_of 无 kind 成组 → 工具层拒", async () => {
+  it("recurrence_of 无 kind 拒；success 带 blocked 拒", async () => {
     seedInProgress(null);
-    await expect(exec({ result: "blocked", reason: "x", block_classification_recurrence_of: "bug-1" })).rejects.toThrow(
-      /requires block_classification_kind/,
+    await expect(exec({ result: "blocked", blocked: { reason: "x", recurrence_of: "bug-1" } })).rejects.toThrow(/blocked\.kind/);
+    await expect(exec({ result: "success", summary: "done", blocked: { reason: "x", kind: "new-problem" } })).rejects.toThrow(
+      /blocked requires result=blocked/,
     );
+  });
+});
+
+describe("落库 fields 收口（无 testsPassed/testsFailed/coverage；keyDecisions 同步）", () => {
+  it("工具面已无数字摘要入参；给 key_decisions 落 keyDecisions", async () => {
+    const id = seedInProgress(null);
+    await exec({ result: "success", summary: "done", key_decisions: ["d1"], notes: "n", commit_hash: "abc1234" });
+    const row = h.db.prepare(`SELECT evidence_json, commit_hash FROM task_settlements WHERE task_id = ?`).get(id) as {
+      evidence_json: string;
+      commit_hash: string | null;
+    };
+    const evidence = JSON.parse(row.evidence_json) as { fields?: Record<string, unknown> };
+    expect(evidence.fields).toBeDefined();
+    expect(Object.keys(evidence.fields ?? {})).not.toContain("testsPassed");
+    expect(Object.keys(evidence.fields ?? {})).not.toContain("testsFailed");
+    expect(Object.keys(evidence.fields ?? {})).not.toContain("coverage");
+    expect(evidence.fields?.keyDecisions).toEqual(["d1"]);
+    expect(evidence.fields?.notes).toBe("n");
+    expect(row.commit_hash).toBe("abc1234");
   });
 });
