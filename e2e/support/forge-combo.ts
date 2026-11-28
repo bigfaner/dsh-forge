@@ -294,7 +294,7 @@ export function comboEntryVersionPair(nodeModules: string): { pkg: string; insta
 
 /**
  * 代际戳标记（M-3 五件代际漂移程序化探针——服务面特有标记）。
- * 各件 bundle-client.mjs 在 bundle banner 注入 `@dsh-forge-generation:<pkg>@<version>`
+ * 各件 bundle 由根 scripts/plugin-bundle.mjs 产出，banner 注入 `@dsh-forge-generation:<pkg>@<version>`
  * 注释标记（构建期单点写入，
  * 随安装世代快照拷贝——1.8 轮陈旧代际事故的教训固化：manifest 版本一致 ≠ 服务面
  * bundle 同代，服务面文件必须自证其代际）。

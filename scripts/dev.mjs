@@ -85,7 +85,7 @@ if (ensureHostDist.status !== 0) {
 }
 
 // 产品 client 插件 bundle 打包步（Root cause: 根 tsc -b 只产 tsc 输出 dist/client/，
-// exports["./client"] 指向的 dist/client.js 由各包 bundle-client.mjs esbuild 产出——
+// exports["./client"] 指向的 dist/client.js 由各包经根 scripts/plugin-bundle.mjs client 子命令 esbuild 产出——
 // 管线不跑它则 vite watch 初始构建 req.resolve 失败；tsc 类重建亦会抹掉该产物，
 // 每次 dev 起跑 ensure。run-once 增量，幂等便宜）。
 // 通用化（bug 021d2655 防再漏）：清单由扫描派生（packages/plugins/* 含 build 的插件包

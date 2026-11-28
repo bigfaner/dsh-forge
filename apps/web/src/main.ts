@@ -33,7 +33,7 @@ const productClient: ProductClientEntry = {
 
 // 独立插件包缺省装载行（composer-input-history-plugin/1.4）：bundle = vite 构建期原样
 // 发射的 @dsh-forge/input-history dist/client.js（官方自注册 CJS，vite.config 发射插件）；
-// id 字面量与本包 bundle-client.mjs PLUGIN_ID 同源（自注册头）——不 import（资产零代码耦合）。
+// id 字面量与各插件 bundle.config.mjs 的 id 同源（根 scripts/plugin-bundle.mjs banner 注入）——不 import（资产零代码耦合）。
 // rev 同用构建戳（与掌舵 url 查询一致——模块系统 atRevision 契约）；inject = 装配期注入边
 // （与本包 dsh.client 清单同源：装载序落在 session-controller 之后——ctx.sessions 运行期可达）。
 const inputHistoryClient: ProductClientEntry = {
@@ -45,7 +45,7 @@ const inputHistoryClient: ProductClientEntry = {
 
 // 独立插件包缺省装载行（expert-squad 装配面）：bundle = vite 构建期原样发射的
 // @dsh-forge/expert-squad dist/client.js（官方 clientBundle 配方自注册 classic script，
-// vite.config emit 插件）；id 字面量与本包 bundle-client.mjs PLUGIN_ID 同源（自注册头）
+// vite.config emit 插件）；id 字面量与各插件 bundle.config.mjs 的 id 同源（根 scripts/plugin-bundle.mjs banner 注入）
 // ——不 import（资产零代码耦合）；rev 同用构建戳；inject 与本包 dsh.client 清单同源
 // （settings 域插件先载——configForms 服务 apply 期在场，官方 settings-* 族同族先例）。
 const expertSquadClient: ProductClientEntry = {
@@ -57,7 +57,7 @@ const expertSquadClient: ProductClientEntry = {
 
 // knowledge 插件缺省装载行（knowledge-plugin-migration 1.4）：bundle = vite 构建期原样
 // 发射的 @dsh-forge/knowledge dist/client.js（官方 clientBundle 配方自注册 classic script，
-// vite.config emit 插件）；id 字面量与本包 bundle-client.mjs PLUGIN_ID 同源（自注册头）
+// vite.config emit 插件）；id 字面量与各插件 bundle.config.mjs 的 id 同源（根 scripts/plugin-bundle.mjs banner 注入）
 // ——不 import（资产零代码耦合）；rev 同用构建戳；零 boot 级 inject（slots/locale 等待
 // 边由插件对象 cordis inject 声明承担）。三面呈现 = bundle apply 期自注册（faces.ts），
 // 装载位门控归 bootShell（knowledgePlugin 缺席/false = 壳掌舵让位）+ knowledgeGateOf

@@ -70,7 +70,7 @@ export function installSuperComposerStyles(doc: StyleDocument | undefined): unkn
   return style
 }
 
-/** official-input 复制件样式收集器（bundle 期 css-module 插件按文件推入——见 bundle-client.mjs） */
+/** official-input 复制件样式收集器（bundle 期 css-module 插件按文件推入——见 scripts/plugin-bundle/plugins/css-inline.mjs） */
 export interface OfficialCssCarrier {
   __DSCF_OFFICIAL_CSS__?: string[]
 }
