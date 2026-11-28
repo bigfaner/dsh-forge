@@ -301,11 +301,12 @@ export function createSubmitTaskTool(deps: {
     // 退役参数名不出现（整词、前一字符非 `.`），也不写迁移提示。
     description:
       "Submit the outcome of a claimed task (slug + local_id); the main agent may settle on behalf of the claiming worker. " +
-      "result=success requires a one-line summary plus the gate object with all four booleans given together (all-or-none); " +
+      "result=success requires a one-line summary plus the gate with all four gate results given together (all-or-none); " +
       "tasks with acceptance criteria also need gate.test=true, and ac_results — one item per criterion, same count and " +
       "order as the task definition — verifies each criterion one-for-one (any met=false rejects); do not restate " +
       "criterion text, the tool fills it verbatim from the definition; omitting ac_results counts as 0 items. " +
-      "result=blocked requires the blocked object with a non-empty blocked.reason and a kind from the enum; " +
+      "result=blocked requires the blocked payload with a non-empty blocked.reason and a root-cause " +
+      "classification in blocked.kind; " +
       "blocked.recurrence_of names the ledger predecessor bug_id for the recurrence case; a blocked card may " +
       "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
       "(forward slashes). On success, evidence and evidence_debt are mutually exclusive and facets touching a " +
@@ -321,7 +322,7 @@ export function createSubmitTaskTool(deps: {
         summary: { type: "string", description: "One-line result sentence (required for result=success)." },
         gate: {
           type: "object",
-          description: "Quality gate results — all four booleans given together (all-or-none).",
+          description: "Quality gate results — all four given together (all-or-none).",
           properties: {
             compile: { type: "boolean", description: "Type check / build passed." },
             fmt: { type: "boolean", description: "Formatting passed." },
@@ -384,7 +385,7 @@ export function createSubmitTaskTool(deps: {
           description:
             "Runtime assembly facets declaration: facets the deliverable touches at runtime (ui/api/cli/tui/desktop/web-server/mq, etc.); 'library'/'sdk'/'pure-logic'/'docs' declare the exempt domain. On result=success, a non-exempt declaration requires evidence or evidence_debt.",
         },
-        key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions (up to 3), split out of the summary." },
+        key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions, split out of the summary." },
         commit_hash: { type: "string", description: "Commit hash containing the change." },
         notes: { type: "string", description: "Free-form notes." },
       },

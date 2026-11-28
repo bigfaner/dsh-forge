@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { BlockClassificationRequiredError } from "../../host/domain/tasks/errors.js";
 import { acResultsOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
 import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -355,7 +356,25 @@ describe("description 与参数说明（不重复 schema；退役参数名不出
     expect(tool.description).not.toMatch(/0-1/);
   });
 
-  it("description 含工具职责、条件必填、互斥、同给、ac_results 来源与主 agent 代结算", () => {
+  it("description 与参数说明（含嵌套键）不含 JSON 类型词与数字上下界", () => {
+    const texts: string[] = [tool.description ?? ""];
+    const walk = (node: unknown): void => {
+      if (typeof node !== "object" || node === null) return;
+      const n = node as Record<string, unknown>;
+      if (typeof n["description"] === "string") texts.push(n["description"]);
+      for (const child of Object.values(n["properties"] ?? {})) walk(child);
+      if (n["items"] !== undefined) walk(n["items"]);
+    };
+    walk(tool.parameters);
+    const TYPE_WORD = /\b(object|array|string|number|boolean|integer|enum)\b/i;
+    const NUM_BOUNDS = /\b(up to \d+|\d+\s*(?:–|-|to)\s*\d+)\b/;
+    for (const text of texts) {
+      expect(TYPE_WORD.test(text), text).toBe(false);
+      expect(NUM_BOUNDS.test(text), text).toBe(false);
+    }
+  });
+
+  it("description 含九项内容：职责定位/条件必填/互斥/同给/ac_results 约定/artifacts 在场/debt 派生/代结算", () => {
     const d = tool.description ?? "";
     expect(d).toContain("Submit the outcome of a claimed task");
     expect(d).toContain("result=success requires a one-line summary");
@@ -363,6 +382,9 @@ describe("description 与参数说明（不重复 schema；退役参数名不出
     expect(d).toContain("mutually exclusive");
     expect(d).toContain("same count and order as the task definition");
     expect(d).toContain("main agent may settle on behalf");
+    expect(d).toContain("omitting ac_results counts as 0 items");
+    expect(d).toContain("must exist on disk");
+    expect(d).toContain("auto-creates a dependent test-run debt task");
   });
 });
 
@@ -437,5 +459,13 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     await expect(
       exec({ local_id: "2", result: "success", summary: "done", gate: { ...FULL_GATE, test: false }, ac_results: [{ met: true }] }),
     ).rejects.toThrow(/gate\.test — expected gate\.test=true.*got gate\.test !== true;.*resubmit with gate\.test=true/s);
+  });
+
+  it("blocked.kind 域动词校验错误：路径（工具入参名）/期望/实际/改法四要素", () => {
+    const msg = new BlockClassificationRequiredError({ verb: "submitTask" }).message;
+    expect(msg).toContain("blocked.kind — expected result=blocked to carry blocked.kind");
+    expect(msg).toContain("got no blocked.kind");
+    expect(msg).toContain("set blocked.kind");
+    expect(msg).toContain("blocked.recurrence_of");
   });
 });

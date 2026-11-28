@@ -450,9 +450,10 @@ export class BlockClassificationRequiredError extends Error {
 
   constructor(data: BlockClassificationRequiredData) {
     super(
-      `${data.verb} result=blocked 必带根因归类 blockClassification：` +
-        `{ kind: 'new-problem' | 'same-family-recurrence'[, recurrenceOf: '<前驱 bug_id>'] }——` +
-        `新问题/同族复发二选一；同族复发请携带台账 recurrence 链前驱 bug_id`,
+      `${data.verb}: blocked.kind — expected result=blocked to carry blocked.kind ` +
+        `(root-cause classification), got no blocked.kind; ` +
+        `set blocked.kind — same-family recurrence additionally carries blocked.recurrence_of ` +
+        `with the ledger recurrence-chain predecessor bug_id`,
     );
     this.name = "BlockClassificationRequiredError";
     this.data = data;
