@@ -63,7 +63,7 @@ describe("forge apply 安装互斥守卫（INV-3）", () => {
 
   it("五件成员守卫字面量跨包对账（no-cross-plugin-imports 红线下的单源 pin——漂移即红）", () => {
     for (const member of FIVE) {
-      const src = readFileSync(join(WORKTREE_ROOT, "plugins", member, "host", "install-mutex.ts"), "utf8");
+      const src = readFileSync(join(WORKTREE_ROOT, "lib", "util", "src", "install-mutex.ts"), "utf8");
       expect(src, `${member} 守卫键字面量与 forge 同值`).toContain(`FORGE_COMBO_SERVICE_KEY = "${FORGE_COMBO_SERVICE_KEY}"`);
     }
   });

@@ -72,4 +72,4 @@ export { specClient };
 export default specClient;
 export const apply = specClient.apply.bind(specClient);
 export { FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY };
-export type { Envelope, Result } from "../shared/result.js";
+export type { Envelope, Result } from "@dsh-forge/lib-util/result";

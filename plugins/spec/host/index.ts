@@ -53,7 +53,7 @@ import {
 export { createDocsService, type DocsServiceDeps } from "./docs/index.js"
 export { DocPathInvalidError, type DocPathInvalidData } from "./docs/errors.js"
 
-import { assertInstallMutex } from "./install-mutex.js"
+import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex"
 
 /** spec 插件装配入参（spec 行 config；presetBinding 缺省 = 无条件注入） */
 export interface SpecPluginConfig {

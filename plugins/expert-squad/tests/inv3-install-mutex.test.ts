@@ -1,6 +1,6 @@
 // INV-3 安装互斥 loud-fail 守卫单测（bug ef3e92ea——forge-aggregate-bundle 1.32）。
 import { describe, expect, it } from "vitest";
-import { assertInstallMutex, FORGE_COMBO_SERVICE_KEY, PROFILE_CONTEXT_SERVICE_KEY } from "../host/install-mutex.js";
+import { assertInstallMutex, FORGE_COMBO_SERVICE_KEY, PROFILE_CONTEXT_SERVICE_KEY } from "@dsh-forge/lib-util/install-mutex";
 
 const MEMBER = "@dsh-forge/expert-squad";
 

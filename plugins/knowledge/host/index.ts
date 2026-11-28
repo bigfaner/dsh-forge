@@ -54,7 +54,7 @@ import {
 import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
 
-import { assertInstallMutex } from './install-mutex.js'
+import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 

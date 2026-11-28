@@ -79,8 +79,8 @@ copyTree(HOST_SRC, join(stagingPkg, "src"));
 if (!existsSync(join(stagingPkg, "src", "index.ts"))) {
   fail("host 源复制后缺 src/index.ts——源树漂移");
 }
-// shared/ 物理复制（host 半引用 shared/result.ts 基型——staging 内 host 树平铺为 src/，
-// "../shared" 相对深度在 src 与 src/assembly 两层均收敛 packages/task-loop/shared）。
+// shared/ 物理复制（result 基型已下沉 @dsh-forge/lib-util/result——staging 无需复制；
+// 本复制仅服务 shared/ 其余常量件，目录缺席即跳过）。
 if (existsSync(join(pkgDir, "shared"))) copyTree(join(pkgDir, "shared"), join(stagingPkg, "shared"));
 copyTree(UI_SRC, join(stagingPkg, "ui"));
 if (!existsSync(join(stagingPkg, "ui", "index.ts"))) {

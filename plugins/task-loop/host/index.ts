@@ -38,7 +38,7 @@ import { withSessionIdentity } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
 
-import { assertInstallMutex } from "./install-mutex.js";
+import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点 + git 查找降级）。 */
 export interface TaskLoopHostConfig extends TaskLoopAssemblyConfig {

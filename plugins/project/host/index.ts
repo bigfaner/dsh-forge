@@ -62,7 +62,7 @@ import { registerBugTools, createBugProjectIdResolver } from "./tools/register.j
 import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarations } from "./tools/forge-paths.js";
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
-import { assertInstallMutex } from "./install-mutex.js";
+import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface ProjectPlugin {
