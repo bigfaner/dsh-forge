@@ -21,6 +21,8 @@ export interface SpecSessionHeaderFace {
   readonly origin?: string
   /** 会话出生头携带的 agent 预设 id——出生快照，预设切换后过期（投影以事件回放为准） */
   readonly agentPreset?: string
+  /** 会话工作区根（提示段目录事实路由位——与 forge_dirs 工具同读取位） */
+  readonly cwd?: string
 }
 
 /** 会话事件（官方 SessionEvent 消费切片——防御读面：type 判别 + data 载荷） */

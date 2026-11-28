@@ -34,14 +34,19 @@ import { CORDIS_ROOT } from "@dsh-forge/lib-util";
 import type { TransitionActor } from "./db/row-types.js";
 import { SPEC_DIR_ENTRIES, SPEC_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import { createForgeToolServices } from "./domain/specs/tool-service.js";
-import type { SpecContextFace } from "./faces.js";
+import type { SpecAssembleContext, SpecContextFace } from "./faces.js";
 import {
   FORGE_DOC_STYLE_SECTION_NAME,
   FORGE_DOC_STYLE_SECTION_ORDER,
   FORGE_PIPELINE_SECTION_NAME,
   FORGE_PIPELINE_SECTION_ORDER,
+  isSubagentAssembly,
   renderDocStyleSection,
+  renderPipelineDirsInto,
+  resolveSpecPromptDirs,
+  sessionCwdOf,
   specPipelineSectionText,
+  type SpecPromptAssemblyFace,
 } from "./prompt/index.js";
 
 // docs 读域（plugin-spec 1.10 收编——forgeDocs 双锚兼容读域出口；装配层 consume）
@@ -350,7 +355,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）
   registerBuiltinExpertsRoot(ctx, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
-  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config)
+  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag)
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）
@@ -371,18 +376,82 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   }
 }
 
-/** 提示段注册的 cordis ctx 适配（systemPrompt 缝防御读取——缺席 = 零注册降级留痕） */
-function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig): () => void {
+/**
+ * 提示段注册的 cordis ctx 适配（systemPrompt 缝防御读取——缺席 = 零注册降级留痕）。
+ * 目录事实预渲染挂点：官方 `system-prompt/assemble` waterfall（段 text 回调同步、目录事实
+ * 现查异步）——每次装配现查 SpecPromptDirs 并重渲染 forge:pipeline 段为绝对路径；
+ * 事件面缺席/订阅抛 = 不挂（段文本保持相对根记法 + warn 留痕，不阻载）。
+ */
+function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void): () => void {
   try {
     const systemPrompt = (ctx as { systemPrompt?: SpecContextFace["systemPrompt"] }).systemPrompt
     if (systemPrompt !== undefined && typeof systemPrompt.section === "function") {
-      return registerSpecPromptSections({ systemPrompt }, config)
+      const disposeSections = registerSpecPromptSections({ systemPrompt }, config)
+      const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
+      return () => {
+        disposeSections()
+        disposeDirs()
+      }
     }
   } catch {
     // inject 门拒（未声明环境）= 降级零注册
   }
-  consoleDiagFallback("[spec] ctx.systemPrompt 缝缺席——提示段零注册（降级不阻载）", "warn")
+  diag("[spec] ctx.systemPrompt 缝缺席——提示段零注册（降级不阻载）", "warn")
   return () => {}
+}
+
+/**
+ * waterfall 监听体：先过下游（改写只落自有段名、不截断其它监听），再对 forge:pipeline 段
+ * 现查目录事实重渲染；目录事实未解析/渲染异常 = 段文本原样 + warn 留痕（下游结果照常返回）。
+ */
+async function renderPipelineDirsFromWaterfall(
+  ctx: unknown,
+  assembly: unknown,
+  context: unknown,
+  next: () => Promise<unknown>,
+  vars: { readonly presetBinding?: string },
+  diag: (line: string, level?: DiagLevel) => void,
+): Promise<unknown> {
+  const result = await next()
+  try {
+    await renderPipelineDirsInto(
+      assembly as SpecPromptAssemblyFace,
+      await resolveSpecPromptDirs(ctx, sessionCwdOf(context as SpecAssembleContext | undefined), (line) => diag(line, "warn")),
+      vars,
+      isSubagentAssembly(context as SpecAssembleContext | undefined),
+    )
+  } catch (cause) {
+    diag(`[spec] 提示段目录事实渲染异常（段文本退相对根记法）：${cause instanceof Error ? cause.message : String(cause)}`, "warn")
+  }
+  return result
+}
+
+/** forge:pipeline 段目录事实预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
+function registerPipelineDirsRender(
+  ctx: unknown,
+  config: SpecPluginConfig,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  const on = (ctx as SpecPluginCtx).on
+  if (typeof on !== "function") {
+    diag("[spec] 事件总线缺席——提示段目录事实零预渲染（段文本退相对根记法，降级不阻载）", "warn")
+    return () => {}
+  }
+  const vars = { presetBinding: config.presetBinding }
+  // 事件总线回调位按 (...args) 声明——官方 waterfall 实参 (assembly, context, next) 结构兼容
+  const listener = (...args: unknown[]): Promise<unknown> => {
+    const [assembly, context, next] = args as [unknown, unknown, () => Promise<unknown>]
+    return renderPipelineDirsFromWaterfall(ctx, assembly, context, next, vars, diag)
+  }
+  try {
+    const off = on.call(ctx, "system-prompt/assemble", listener)
+    return () => {
+      if (typeof off === "function") off()
+    }
+  } catch (cause) {
+    diag(`[spec] system-prompt/assemble 订阅抛——提示段目录事实零预渲染：${cause instanceof Error ? cause.message : String(cause)}`, "warn")
+    return () => {}
+  }
 }
 
 // inject 名单：tools = 单装工具族注册缝 + systemPrompt = 提示段注册缝（bug fefd5149 缝①，
