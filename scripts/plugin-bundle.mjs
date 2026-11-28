@@ -83,6 +83,9 @@ function parseArgv(argv) {
   const [cmd, ...rest] = argv;
   // --tarball <tgz> 通道（self-check 专用，值不计入插件目录位）。
   const tarballFlag = rest.indexOf("--tarball");
+  if (tarballFlag !== -1 && (tarballFlag === rest.length - 1 || rest[tarballFlag + 1].startsWith("-"))) {
+    fail(`--tarball 需要后随值（tgz 路径）`);
+  }
   const filtered = tarballFlag !== -1 ? [...rest.slice(0, tarballFlag), ...rest.slice(tarballFlag + 2)] : rest;
   const dirArgs = filtered.filter((a) => !a.startsWith("-"));
   if (!COMMANDS.includes(cmd) || dirArgs.length > 1) {
@@ -101,12 +104,34 @@ function loadConfig(pluginDir) {
   return { configPath, pkg };
 }
 
+// 合法顶层字段集（九份 bundle.config.mjs 现有字段集核对——markdown-kit 的
+// preBuild/postBuild/guards 钩子在 host/client 段内，不涉顶层）。
+const CONFIG_TOP_FIELDS = new Set(["id", "host", "client", "selfCheck"]);
+
+// host/client 段共同字段校验：entries 必须为非空 string 数组（缺失即落到 esbuild
+// 隐晦报错——bug c146dec8 改受控失败，信息含 configPath 与字段名）。
+function validateSectionEntries(sectionName, section, configPath) {
+  const entries = section?.entries;
+  if (!Array.isArray(entries) || entries.length === 0 || !entries.every((e) => typeof e === "string" && e.length > 0)) {
+    fail(`${configPath}: ${sectionName}.entries 必须为非空 string 数组（实为 ${entries === undefined ? "缺席" : Array.isArray(entries) ? `长度 ${entries.length} 数组` : typeof entries}）`);
+  }
+}
+
 async function importConfig(configPath) {
   const mod = await import(pathToFileURL(configPath).href);
   const config = mod.default;
-  if (!config || typeof config !== "object" || typeof config.id !== "string") {
-    fail(`配置形状非法（缺 default export 或 id）：${configPath}`);
+  if (!config || typeof config !== "object") {
+    fail(`配置形状非法（缺 default export）：${configPath}`);
   }
+  if (typeof config.id !== "string") {
+    fail(`配置形状非法（id 非 string）：${configPath}`);
+  }
+  const unknown = Object.keys(config).filter((k) => !CONFIG_TOP_FIELDS.has(k));
+  if (unknown.length > 0) {
+    fail(`配置含未知顶层字段（${unknown.join(", ")}，合法字段：${[...CONFIG_TOP_FIELDS].join(", ")}）：${configPath}`);
+  }
+  if (config.host !== undefined) validateSectionEntries("host", config.host, configPath);
+  if (config.client !== undefined) validateSectionEntries("client", config.client, configPath);
   return config;
 }
 
@@ -726,7 +751,7 @@ const main = async () => {
   const { cmd, pluginDir } = parseArgv(process.argv.slice(2));
   const { configPath, pkg } = loadConfig(pluginDir);
   const config = await importConfig(configPath);
-  if (config.id !== pkg.name) fail(`配置 id (${config.id}) 与 package.json name (${pkg.name}) 不一致`);
+  if (config.id !== pkg.name) fail(`配置 id (${config.id}) 与 package.json name (${pkg.name}) 不一致：${configPath}`);
   if (cmd === "host" || cmd === "client") {
     const positioned = resolvePluginPositionedModules(pluginDir);
     if (cmd === "host") await runHost({ pluginDir, pkg, config, ...positioned });
