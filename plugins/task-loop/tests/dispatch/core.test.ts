@@ -600,11 +600,11 @@ describe("路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
     expect(profileCalls).toEqual(["coding-fix"]);
     const req = h.spawnRequests[0]!;
     expect(req.toolFilter.allow).toBeDefined();
-    // 并集保底：档案白名单（read/custom-lint）+ 管线必备（submit_task/todo_write + bug 三动词；add_task 不保底——worker 不派任务）
+    // 并集保底：档案白名单（read/custom-lint）+ 管线必备（submit_task/todo_write + bug 三动词；add_tasks 不保底——worker 不派任务）
     for (const name of ["read", "custom-lint", "submit_task", "record_bug", "resolve_bug", "get_bug", "todo_write"]) {
       expect(req.toolFilter.allow, `allow 保底 ${name}`).toContain(name);
     }
-    expect(req.toolFilter.allow).not.toContain("add_task");
+    expect(req.toolFilter.allow).not.toContain("add_tasks");
     // deny 收窄面照旧（矩阵派生不回退）
     expect(req.toolFilter.deny).toEqual(expect.arrayContaining(["ask_user_question", "query_task", "dispatch_task"]));
     // 路由消费：档案成对路由 → 整组进 agentOptions

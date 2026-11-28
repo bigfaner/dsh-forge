@@ -1,0 +1,401 @@
+// add_tasks 合并工具（task-tools-card-query Goal #1——add_task 与 batch_add_tasks 退役合并）：
+// slug + tasks[]（1 到 n 项），n=1 与 n≥1 走同一实现——dry-run 收集制全量校验（域逻辑单一
+// 事实源在 domain/tasks/add.ts collectItemErrors，含 facets / 链深 / fix_of 形制）+ 整批
+// 单事务两遍式落库。本文件只做 agent 面 snake_case 入参解析（context[] KEY=VALUE 解析与
+// 重复键拒绝 + fix_of{slug, local_id, block_source?} → 域层 sourceTask/blockSource，缺省
+// true）+ 错误信封投影（fixHint → fix_hint、附 local_id）+ 模型可见渲染。
+import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/errors.js";
+import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
+import type { TasksService } from "../domain/tasks/service.js";
+import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
+import { TASK_TYPE_ENUM, type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
+
+/** ADD_TASKS_DESCRIPTION（工具 description 全文——校验规则清单，与自查清单一一对应；
+ *  规则同阶段一：不出现枚举字面量串、类型词与数字上下界） */
+export const ADD_TASKS_DESCRIPTION = `Add tasks to a container (slug = the container itself) — one call carries the whole batch, a single item is a batch of one.
+Every rule below is checked BEFORE any write; ALL violations are returned together
+(each item: index + local_id + field + code + fix_hint), and nothing is written until the whole batch passes.
+Rules — check each task item against this list:
+1. local_id: required, unique within this batch (duplicates reject the whole batch). Items carrying fix_of must follow the fix/disc naming form (see the fix_of parameter note).
+2. title: required non-empty. type: required, exact value from the task type vocabulary (see queryTask help); family names are invalid and fail at dispatch.
+3. facets: required non-empty; declare the runtime assembly facets the deliverable touches; values from the facets vocabulary; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence.
+4. brief: optional but recommended — it becomes the task brief body shown to the worker (spec-less tasks have no other definition source); estimates, breaking-change markers and coverage expectations belong here as plain text.
+5. scope: optional; files this task will create/modify/delete, each a path relative to the project root (e.g. "plugins/task-loop/host/index.ts"); keys optional, unknown keys / absolute paths / the same path appearing in more than one list are all errors.
+6. context: optional KEY=VALUE entries; keys unique, values text (e.g. SOURCE_FILES=..., SKIP_EVAL_GATE=1).
+7. acceptance_criteria: when decomposing from a spec AC list, carry each AC's criterion text VERBATIM (word-for-word) — downstream projection matches settlements by this exact text.
+8. depends_on: prerequisite local ids, declared wholesale; may reference batch members (resolved in-batch) or existing tasks in the same slug; dangling or cyclic references reject the whole batch. To make an existing task wait on a new one, create the new task with depends_on, then adjust the successor via update_task (two steps; if the second is rejected the new task already exists — the error explains why).
+9. fix chain: fix_of pairs slug + local_id with an existing task in this same container; block_source defaults true — its conditions are stated in the fix_of parameter note only. Fix-chain depth is capped along the relation column; exceeding it rejects the item.
+On success you get one result per item (added / reused with summary counts).`;
+
+/** 错误信封单项（agent 面 snake_case：域层 fixHint → fix_hint；附该项 local_id） */
+export interface BatchToolItemError {
+  readonly index: number;
+  readonly local_id?: string;
+  readonly field: string;
+  readonly code: string;
+  readonly message: string;
+  readonly fix_hint: string;
+}
+
+/** 工具执行结果信封（校验失败 ok=false 逐条 errors 零落库；成功 ok=true 逐条 results + 汇总） */
+export interface AddTasksToolResult {
+  readonly ok: boolean;
+  readonly slug: string;
+  readonly results?: readonly { readonly localId: string; readonly status: "added" | "reused"; readonly taskId: string; readonly slug: string }[];
+  readonly summary?: { readonly added: number; readonly reused: number };
+  readonly errors?: readonly BatchToolItemError[];
+}
+
+/** 单条任务项（agent 面 snake_case 12 键——context[] = KEY=VALUE 字符串数组） */
+interface AddTaskItemArgs {
+  local_id?: unknown;
+  title?: unknown;
+  type?: unknown;
+  facets?: unknown;
+  brief?: unknown;
+  acceptance_criteria?: unknown;
+  priority?: unknown;
+  complexity?: unknown;
+  scope?: unknown;
+  context?: unknown;
+  depends_on?: unknown;
+  fix_of?: unknown;
+}
+
+/** 工具层解析单项错误（context KEY=VALUE 形制/重复键——收集制并入信封） */
+function contextParseErrors(index: number, entries: readonly unknown[]): BatchToolItemError[] {
+  const errors: BatchToolItemError[] = [];
+  const seen = new Map<string, number>();
+  entries.forEach((entry, i) => {
+    if (typeof entry !== "string" || !entry.includes("=")) {
+      errors.push({
+        index,
+        field: "context",
+        code: "ERR_CONTEXT_INVALID",
+        message: `context[${i}] 非法 KEY=VALUE 项：'${String(entry)}'`,
+        fix_hint: "context 每项 = KEY=VALUE 字符串（如 SKIP_EVAL_GATE=1），键非空、值字符串",
+      });
+      return;
+    }
+    const eq = entry.indexOf("=");
+    const key = entry.slice(0, eq);
+    if (key.trim() === "") {
+      errors.push({
+        index,
+        field: "context",
+        code: "ERR_CONTEXT_INVALID",
+        message: `context[${i}] 键空白：'${entry}'`,
+        fix_hint: "context 每项 = KEY=VALUE 字符串，键非空",
+      });
+      return;
+    }
+    const first = seen.get(key);
+    if (first !== undefined) {
+      errors.push({
+        index,
+        field: "context",
+        code: "ERR_CONTEXT_INVALID",
+        message: `context 键 '${key}' 重复（首现第 ${first + 1} 项）`,
+        fix_hint: "context 每项 = KEY=VALUE 字符串，键唯一（同键只出现一次）",
+      });
+      return;
+    }
+    seen.set(key, i);
+  });
+  return errors;
+}
+
+/** KEY=VALUE 字符串数组 → Record（工具层共用配方——形制/重复键 fail-loud 透传，
+ *  错误消息自带 KEY=VALUE 修正指引；add_tasks 批量径不走此径——逐条收集制并入错误信封） */
+export function parseContextEntries(value: unknown, toolName: string): Readonly<Record<string, string>> {
+  if (!Array.isArray(value) || value.some((x) => typeof x !== "string")) {
+    throw new Error(`${toolName}: context must be an array of KEY=VALUE strings (e.g. ["SKIP_EVAL_GATE=1"])`);
+  }
+  const out: Record<string, string> = {};
+  for (const entry of value as string[]) {
+    const eq = entry.indexOf("=");
+    if (eq <= 0) {
+      throw new Error(`${toolName}: context entry '${entry}' is not KEY=VALUE — each entry is KEY=VALUE (non-empty key, string value)`);
+    }
+    const key = entry.slice(0, eq);
+    if (key in out) {
+      throw new Error(`${toolName}: context key '${key}' is duplicated — keys must be unique`);
+    }
+    out[key] = entry.slice(eq + 1);
+  }
+  return out;
+}
+
+const STRING_ITEM_FIELDS = {
+  local_id: "localId",
+  title: "title",
+  type: "type",
+  brief: "brief",
+  priority: "priority",
+  complexity: "complexity",
+} as const;
+
+const STRING_ARRAY_FIELDS = {
+  acceptance_criteria: "acceptanceCriteria",
+  depends_on: "dependsOn",
+  facets: "facets",
+} as const;
+
+/** snake_case 单项 → 域层 camelCase BatchAddTaskItem（收集制：形制错并入 errors 零抛） */
+function parseItem(index: number, raw: AddTaskItemArgs, errors: BatchToolItemError[]): BatchAddTaskItem | undefined {
+  let ok = true;
+  const out: Record<string, unknown> = {};
+  const bad = (field: string, expect: string): void => {
+    errors.push({ index, field, code: "ERR_INPUT_CONTRACT", message: `${field} 形制非法（${typeof (raw as Record<string, unknown>)[field]}）`, fix_hint: expect });
+    ok = false;
+  };
+  for (const [src, dst] of Object.entries(STRING_ITEM_FIELDS)) {
+    const v = (raw as Record<string, unknown>)[src];
+    if (v === undefined) continue;
+    if (typeof v !== "string") {
+      bad(src, `${src} = 字符串`);
+      continue;
+    }
+    out[dst] = v;
+  }
+  for (const [src, dst] of Object.entries(STRING_ARRAY_FIELDS)) {
+    const v = (raw as Record<string, unknown>)[src];
+    if (v === undefined) continue;
+    if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) {
+      bad(src, `${src} = 字符串数组`);
+      continue;
+    }
+    out[dst] = v;
+  }
+  if (raw.scope !== undefined) {
+    if (typeof raw.scope !== "object" || raw.scope === null || Array.isArray(raw.scope)) {
+      bad("scope", 'scope = 结构化对象 {"created":[],"modified":[],"removed":[]}');
+    } else {
+      out.scope = raw.scope;
+    }
+  }
+  if (raw.context !== undefined) {
+    if (!Array.isArray(raw.context)) {
+      bad("context", "context = KEY=VALUE 字符串数组（如 [\"SKIP_EVAL_GATE=1\"]）");
+    } else {
+      const errs = contextParseErrors(index, raw.context);
+      if (errs.length > 0) {
+        errors.push(...errs);
+        ok = false;
+      } else {
+        out.context = Object.fromEntries(raw.context.map((e) => {
+          const eq = (e as string).indexOf("=");
+          return [(e as string).slice(0, eq), (e as string).slice(eq + 1)];
+        }));
+      }
+    }
+  }
+  // fix_of{slug, local_id, block_source?} → 域层 sourceTask + blockSource（缺省 true）
+  if (raw.fix_of !== undefined) {
+    const f = raw.fix_of;
+    if (typeof f !== "object" || f === null || Array.isArray(f)) {
+      bad("fix_of", "fix_of = { slug, local_id, block_source? }（修复链源对）");
+    } else {
+      const fo = f as Record<string, unknown>;
+      const pairOk = typeof fo.slug === "string" && typeof fo.local_id === "string";
+      if (!pairOk) {
+        errors.push({
+          index,
+          field: "fix_of",
+          code: "ERR_INPUT_CONTRACT",
+          message: "fix_of 的 slug 与 local_id 必须成对且均为字符串",
+          fix_hint: "fix_of = { slug, local_id, block_source? }——slug + local_id 成对指向同容器既有任务",
+        });
+        ok = false;
+      }
+      if (fo.block_source !== undefined && typeof fo.block_source !== "boolean") {
+        errors.push({
+          index,
+          field: "fix_of",
+          code: "ERR_INPUT_CONTRACT",
+          message: "fix_of.block_source 形制非法（须为布尔或缺省）",
+          fix_hint: "fix_of.block_source 缺省即 true——显式给值时只接受 true/false",
+        });
+        ok = false;
+      }
+      if (pairOk) {
+        out.sourceTask = { slug: fo.slug as string, localId: fo.local_id as string };
+        out.blockSource = fo.block_source === undefined ? true : fo.block_source;
+      }
+    }
+  }
+  return ok ? (out as unknown as BatchAddTaskItem) : undefined;
+}
+
+const TASKS_ITEM_PROPERTIES: TaskToolParametersSchema["properties"] = {
+  local_id: { type: "string", description: "Required; unique within this batch. Items carrying fix_of must follow the fix/disc naming form (see the fix_of note)." },
+  title: { type: "string", description: "Required non-empty task title." },
+  type: { type: "string", enum: TASK_TYPE_ENUM, description: "Required; exact value from the task type vocabulary (see queryTask help); family names are invalid and fail at dispatch." },
+  facets: { type: "array", minItems: 1, items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
+  brief: { type: "string", description: "Task brief body shown to the worker; estimates, breaking-change markers and coverage expectations belong here as plain text." },
+  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
+  priority: { type: "string", enum: ["P0", "P1", "P2"], description: "Claim order weight." },
+  complexity: { type: "string", enum: ["low", "medium", "high"], description: "Persona detail level for the worker brief." },
+  scope: {
+    type: "object",
+    description: "Files this task will create/modify/delete, each a path relative to the project root (forward slashes); keys optional; unknown keys, absolute paths, or the same path in more than one list are errors.",
+    properties: {
+      created: { type: "array", items: { type: "string" }, description: "Paths the task will create, relative to the project root." },
+      modified: { type: "array", items: { type: "string" }, description: "Paths the task will modify, relative to the project root." },
+      removed: { type: "array", items: { type: "string" }, description: "Paths the task will delete, relative to the project root." },
+    },
+  },
+  context: { type: "array", items: { type: "string" }, description: "KEY=VALUE entries (keys unique, values text) for loose switches." },
+  depends_on: { type: "array", items: { type: "string" }, description: "Prerequisite local ids, declared wholesale here (update_task adjusts them incrementally afterwards); may reference batch members or existing tasks in the same slug." },
+  fix_of: {
+    type: "object",
+    description:
+      "Fix-chain relation. slug + local_id pair with an existing task in this same container. block_source defaults true (waiting edge + source auto-block; the source resumes when the fix settles). Its conditions: give block_source true when the source task is already blocked; true rejects in-progress and terminal sources. An item carrying fix_of must name itself fix-<n> when block_source is true, otherwise disc-<n> — the loop identifies fix tasks by this form. Fix-chain depth is capped along the relation column.",
+    properties: {
+      slug: { type: "string", description: "Fix-chain source container slug (same container as this batch)." },
+      local_id: { type: "string", description: "Fix-chain source local id (existing task in the same container)." },
+      block_source: { type: "boolean", description: "Defaults true: waiting edge + source auto-block; give true when the source task is already blocked; true rejects in-progress and terminal sources." },
+    },
+  },
+} as const;
+
+const ADD_TASKS_PARAMETERS: TaskToolParametersSchema = {
+  type: "object",
+  properties: {
+    slug: { type: "string", description: "Container slug — the container itself (same slug for every item)." },
+    tasks: {
+      type: "array",
+      minItems: 1,
+      description: "Task items, at least one; each item is a single task definition (per-key rules in the item property notes).",
+      items: {
+        type: "object",
+        properties: TASKS_ITEM_PROPERTIES,
+        required: ["local_id", "title", "type", "facets"],
+      },
+    },
+  },
+  required: ["slug", "tasks"],
+};
+
+/** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源） */
+const FIELD_SNAKE: Readonly<Record<string, string>> = {
+  localId: "local_id",
+  title: "title",
+  type: "type",
+  facets: "facets",
+  brief: "brief",
+  context: "context",
+  scope: "scope",
+  dependsOn: "depends_on",
+  sourceTask: "fix_of",
+  blockSource: "fix_of.block_source",
+  tasks: "tasks",
+};
+
+const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field;
+
+/** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态） */
+export function createAddTasksTool(deps: {
+  readonly tasks: Pick<TasksService, "batchAddTasks" | "validateBatchAddTasks">;
+  readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
+}): TaskToolDefinition {
+  return {
+    name: "add_tasks",
+    description: ADD_TASKS_DESCRIPTION,
+    parameters: ADD_TASKS_PARAMETERS,
+    output: {
+      schema: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          slug: { type: "string" },
+          summary: {
+            type: "object",
+            properties: { added: { type: "integer" }, reused: { type: "integer" } },
+          },
+          results: { type: "array", items: { type: "object" } },
+          errors: { type: "array", items: { type: "object" } },
+        },
+        required: ["ok", "slug"],
+      },
+      render: (_args, value): readonly { readonly type: "text"; readonly text: string }[] => {
+        const r = value as AddTasksToolResult;
+        const lines: string[] = [];
+        if (r.ok) {
+          lines.push(`add_tasks ok: ${r.summary?.added ?? 0} added, ${r.summary?.reused ?? 0} reused (slug ${r.slug}).`);
+          for (const item of r.results ?? []) {
+            lines.push(`- [${item.status}] ${item.localId} → ${item.slug}/${item.taskId}`);
+          }
+        } else {
+          lines.push(`add_tasks rejected — ${r.errors?.length ?? 0} violation(s), nothing was written. Fix every item and resubmit the whole batch:`);
+          for (const e of r.errors ?? []) {
+            lines.push(`- [#${e.index}${e.local_id !== undefined ? ` ${e.local_id}` : ""}] ${e.field} ${e.code}: ${e.message} (fix: ${e.fix_hint})`);
+          }
+        }
+        return [{ type: "text", text: lines.join("\n") }];
+      },
+    },
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<AddTasksToolResult> {
+      if (typeof args !== "object" || args === null) {
+        throw new Error("add_tasks: arguments must be an object");
+      }
+      const a = args as Record<string, unknown>;
+      if (typeof a.slug !== "string" || a.slug.trim() === "") {
+        throw new Error("add_tasks: slug is required (non-empty string)");
+      }
+      if (!Array.isArray(a.tasks) || a.tasks.length === 0) {
+        throw new Error("add_tasks: tasks must be a non-empty array (a single item is a batch of one)");
+      }
+      const slug = a.slug;
+      const projectKey = deps.resolveProjectKey(exec);
+      const errors: BatchToolItemError[] = [];
+      const items: BatchAddTaskItem[] = [];
+      const localIdByIndex = new Map<number, string>();
+      a.tasks.forEach((raw, index) => {
+        if (typeof raw !== "object" || raw === null) {
+          errors.push({ index, field: "tasks", code: "ERR_INPUT_CONTRACT", message: "tasks 元素必须是对象", fix_hint: "每条任务项 = { local_id, title, type, facets, ... } 对象" });
+          return;
+        }
+        // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
+        if (typeof (raw as Record<string, unknown>).local_id === "string") {
+          localIdByIndex.set(index, (raw as Record<string, unknown>).local_id as string);
+        }
+        const item = parseItem(index, raw as AddTaskItemArgs, errors);
+        if (item !== undefined) items.push(item);
+      });
+      if (items.length === 0) return { ok: false, slug, errors }; // 全部条目形制不可解析
+
+      const withLocalId = (list: readonly BatchToolItemError[]): BatchToolItemError[] =>
+        list.map((e) => {
+          const localId = localIdByIndex.get(e.index);
+          return localId === undefined ? e : { ...e, local_id: localId };
+        });
+
+      try {
+        // 解析层错与域层校验错合并一次报全（域 dry-run 校验器单点——零 db 写点保证）
+        const domainErrors = await deps.tasks.validateBatchAddTasks({ projectKey, slug, tasks: items });
+        const all = withLocalId([
+          ...errors,
+          ...domainErrors.map((err) => ({ ...err, field: snakeField(err.field), fix_hint: err.fixHint }) as BatchToolItemError),
+        ]).sort((x, y) => x.index - y.index); // 条目序收集制——逐条按 index 升序报全
+        if (all.length > 0) return { ok: false, slug, errors: all };
+        const r = await deps.tasks.batchAddTasks({ projectKey, slug, tasks: items });
+        return { ok: true, slug, results: r.results, summary: r.summary };
+      } catch (e) {
+        if (e instanceof BatchInvalidError || e instanceof ContainerSlugInvalidError) {
+          const data = (e as BatchInvalidError).data;
+          const list = "errors" in data ? (data.errors as readonly BatchItemError[]) : [];
+          return {
+            ok: false,
+            slug,
+            errors: withLocalId([
+              ...errors,
+              ...list.map((err) => ({ index: err.index, field: snakeField(err.field), code: err.code, message: err.message, fix_hint: err.fixHint })),
+            ]),
+          };
+        }
+        throw e;
+      }
+    },
+  };
+}

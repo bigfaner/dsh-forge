@@ -28,6 +28,29 @@ export const FACETS_KEY = "facets";
  */
 export const FACETS_HINT_CONTEXT_KEY = "facets";
 
+/**
+ * 任务定义 facets 封闭词表（task-tools-card-query——强制域判定建卡约束）：add_tasks /
+ * update_task 工具层必填、非空与词表校验单源；词表外取值拒绝，新增领域先扩词表。
+ * 豁免域 = library / sdk / pure-logic / docs（success 结算不设运行取证门）。
+ */
+export const TASK_FACET_ENUM: readonly string[] = [
+  "ui",
+  "api",
+  "cli",
+  "tui",
+  "desktop",
+  "web-server",
+  "mq",
+  "browser-extension",
+  "mobile-app",
+  "cron",
+  "db-migration",
+  "library",
+  "sdk",
+  "pure-logic",
+  "docs",
+];
+
 /** 判据文本对齐规则（spec 投影唯一对齐面——台账 12：判据原文逐字一致，转述即断链）。 */
 export interface CriterionAlignmentRule {
   /** settlements.ac_results_json 内嵌 criterion 文本 = 对齐键 */

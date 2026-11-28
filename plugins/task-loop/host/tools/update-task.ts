@@ -5,7 +5,7 @@
 // 入参收窄 + 更新后快照文本投影。
 import { updateTask, type UpdateTaskInput } from "../domain/tasks/update.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
-import { parseContextEntries } from "./batch-add-tasks.js";
+import { parseContextEntries } from "./add-tasks.js";
 import { TASK_TYPE_ENUM } from "./faces.js";
 import { optionalEnum, optionalFraction, optionalString, optionalStringArray, requireArgsObject, requiredString } from "./args.js";
 import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";

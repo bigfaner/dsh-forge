@@ -1,43 +1,36 @@
-// to-tasks SKILL.md 快照契约测试（plugin-task-loop 1.11——code-design §5 首个失败测试落位）：
-// SKILL.md 模板行 vs batch_add_tasks 工具 schema 必填参数文本级对读 + 单次全批调用形态断言
+// to-tasks SKILL.md 快照契约测试（plugin-task-loop 1.11——code-design §5 首个失败测试落位；
+// task-tools-card-query——batch_add_tasks/add_task 合并为 add_tasks 后随迁对读）：
+// SKILL.md 模板行 vs add_tasks 工具 schema 必填参数文本级对读 + 单次全批调用形态断言
 // + 禁散调 grep + skill id 目录名约定 + shared 契约常量快照一致。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AC_RESULTS_KEY, CriterionAlignmentRule } from "../../shared/contract-constants.js";
-import { createBatchAddTasksTool } from "../../host/tools/batch-add-tasks.js";
+import { createAddTasksTool } from "../../host/tools/add-tasks.js";
 
 const PKG_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SKILL_PATH = `${PKG_ROOT}skills/to-tasks/SKILL.md`;
 
 const doc = readFileSync(SKILL_PATH, "utf8");
 
-/** 工具 schema 必填集单源（batch_add_tasks 工具定义直读——不手抄清单）。 */
-const tool = createBatchAddTasksTool({
-  tasks: {} as Parameters<typeof createBatchAddTasksTool>[0]["tasks"],
-  resolveProjectKey: () => "p",
-});
+/** 工具 schema 必填集单源（add_tasks 工具定义直读——不手抄清单）。 */
+const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
 const REQUIRED_ROOT_PARAMS = tool.parameters.required ?? [];
 
-/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case）。 */
+/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 12 键）。 */
 const ITEM_PARAMS = [
   "local_id",
   "title",
   "type",
+  "facets",
   "brief",
   "acceptance_criteria",
   "priority",
-  "estimated_time",
+  "complexity",
   "scope",
   "context",
   "depends_on",
-  "before",
-  "source_task_slug",
-  "source_task_local_id",
-  "block_source",
-  "breaking",
-  "coverage_threshold",
-  "complexity",
+  "fix_of",
 ] as const;
 
 describe("to-tasks SKILL.md 快照契约", () => {
@@ -47,7 +40,7 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toMatch(/^description: /m);
   });
 
-  it("六章骨架在位（适用与前置/spec 探测分叉/拆解规则/收尾模板/判例检索提示/自查清单——1.15 quick-tasks 替代退役，判例检索职责随迁入章）", () => {
+  it("六章骨架在位（适用与前置/spec 探测分叉/拆解规则/收尾模板/判例检索提示/自查清单）", () => {
     expect(doc).toContain("## 一、适用与前置");
     expect(doc).toContain("## 二、spec 在场探测分叉");
     expect(doc).toContain("## 三、拆解规则");
@@ -56,7 +49,7 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("## 六、自查清单");
   });
 
-  it("收尾模板与 batch_add_tasks 工具 schema 必填参数逐项对读一致（模板格覆盖每个必填参数）", () => {
+  it("收尾模板与 add_tasks 工具 schema 必填参数逐项对读一致（模板格覆盖每个必填参数与任务项 12 键）", () => {
     expect(REQUIRED_ROOT_PARAMS).toEqual(["slug", "tasks"]);
     for (const param of REQUIRED_ROOT_PARAMS) {
       expect(doc).toContain(param);
@@ -66,13 +59,13 @@ describe("to-tasks SKILL.md 快照契约", () => {
     }
   });
 
-  it("单次全批调用形态断言（模板 = 单次 batch_add_tasks({ slug, tasks: [ ... ] })）", () => {
-    expect(doc).toContain("batch_add_tasks({");
+  it("单次全批调用形态断言（模板 = 单次 add_tasks({ slug, tasks: [ ... ] })）", () => {
+    expect(doc).toContain("add_tasks({");
     expect(doc).toContain("tasks: [");
     expect(doc).toContain("禁散调");
   });
 
-  it("禁逐条散调指令（grep add_task({ 零命中——batch_add_tasks({ 不误伤）", () => {
+  it("禁逐条散调指令（grep add_task({ 零命中——add_tasks({ 不误伤）", () => {
     expect(doc).not.toMatch(/add_task\(\{/g);
   });
 

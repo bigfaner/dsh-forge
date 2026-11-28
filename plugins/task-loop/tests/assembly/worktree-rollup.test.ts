@@ -107,7 +107,7 @@ describe("归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     return { agent: { session: { id: "s1", header: { cwd } } } };
   }
 
-  it("真 git 仓 worktree cwd 写入 add_task → 主根 cwd 的 list_tasks 可见（真 porcelain 现查）", async () => {
+  it("真 git 仓 worktree cwd 写入 add_tasks → 主根 cwd 的 list_tasks 可见（真 porcelain 现查）", async () => {
     const { root, wt } = initRepoWithWorktree();
     const home = mkdtempSync(join(tmpdir(), "task-loop-rollup-home-"));
     tempRoots.push(home);
@@ -124,8 +124,8 @@ describe("归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ":memory:" });
     try {
       const byName = new Map(registered.map((t) => [t.name, t]));
-      await byName.get("add_task")!.execute(
-        { slug: "rollup-pin", title: "rollup pin", type: "coding-fix" },
+      await byName.get("add_tasks")!.execute(
+        { slug: "rollup-pin", tasks: [{ local_id: "1", title: "rollup pin", type: "coding-fix", facets: ["pure-logic"] }] },
         execOf(wt),
       );
       const listed = (await byName.get("list_tasks")!.execute({}, execOf(root))) as {

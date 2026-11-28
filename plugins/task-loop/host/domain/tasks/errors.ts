@@ -503,7 +503,7 @@ export class BlockSourceInProgressError extends Error {
   constructor(data: BlockSourceInProgressData) {
     super(
       `block_source 源任务在飞：${data.taskRef.slug}/${data.taskRef.localId} 当前 in_progress——` +
-        `先 pauseTask 源任务 → addTask(blockSource=true) → resume（project ${data.projectKey}）`,
+        `先 pauseTask 源任务 → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume（project ${data.projectKey}）`,
     );
     this.name = "BlockSourceInProgressError";
     this.data = data;

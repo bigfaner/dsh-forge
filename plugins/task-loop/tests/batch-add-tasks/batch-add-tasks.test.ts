@@ -1,8 +1,8 @@
-// batchAddTasks 批量工具测试（plugin-task-loop 1.10——tool = 域服务薄封装 + dry-run
-// 收集制校验错误信封 {index, field, code, message, fix_hint} + BATCH_ADD_TASKS_DESCRIPTION
-// 九条规则 Hint）。RED 面 = code-design §1。
+// add_tasks 合并工具测试（task-tools-card-query Goal #1——add_task 与 batch_add_tasks
+// 退役合并；tool = 域服务薄封装 + n=1 与 n≥1 同一实现 + dry-run 收集制校验错误信封
+// {index, local_id, field, code, message, fix_hint} + ADD_TASKS_DESCRIPTION 规则清单）。
 import { beforeEach, describe, expect, it } from "vitest";
-import { createBatchAddTasksTool, BATCH_ADD_TASKS_DESCRIPTION } from "../../host/tools/batch-add-tasks.js";
+import { createAddTasksTool, ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
 import { createTasksService } from "../../host/domain/tasks/service.js";
 import { createTasksHarness, countRows, type EventSpy, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -16,37 +16,55 @@ beforeEach(() => {
   emitted = [];
   events = { emitted, emitTasksChanged: (pk: string) => void emitted.push(pk) };
   const service = createTasksService({ db: h.db, events, resolveWsPath: () => "" });
-  const tool = createBatchAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey });
+  const tool = createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey });
   exec = async (args: unknown) => (await tool.execute(args, {})) as Awaited<ReturnType<typeof exec>>;
 });
 
-describe("RED1 收集制校验（非 fail-fast）+ 零落库", () => {
-  it("三异质错一次报全（各自 index/field/fix_hint）+ 零落库", async () => {
+describe("收集制校验（非 fail-fast）+ 零落库", () => {
+  it("三异质错一次报全（各自 index/local_id/field/fix_hint）+ 零落库", async () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", type: "coding-feature" }, // 缺 title
-        { local_id: "2", title: "B", type: "coding-feature", depends_on: ["ghost"] }, // 悬空引用
-        { local_id: "3", title: "C", type: "coding-feature", context: ["K without V"] }, // context 非法 KEY=VALUE
+        { local_id: "1", type: "coding-feature", facets: ["pure-logic"] }, // 缺 title
+        { local_id: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], depends_on: ["ghost"] }, // 悬空引用
+        { local_id: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], context: ["K without V"] }, // context 非法 KEY=VALUE
       ],
     });
     expect(r.ok).toBe(false);
-    const errors = r.errors as Array<{ index: number; field: string; code: string; message: string; fix_hint: string }>;
+    const errors = r.errors as Array<{ index: number; local_id?: string; field: string; code: string; message: string; fix_hint: string }>;
     expect(errors).toHaveLength(3); // 一次性收集齐，非逐条短路
-    expect(errors[0]).toMatchObject({ index: 0, field: "title", fix_hint: expect.any(String) });
-    expect(errors[1]).toMatchObject({ index: 1, field: "depends_on", code: "ERR_DEPENDENCY_DANGLING" });
-    expect(errors[2]).toMatchObject({ index: 2, field: "context", fix_hint: expect.stringContaining("KEY=VALUE") });
+    expect(errors[0]).toMatchObject({ index: 0, local_id: "1", field: "title", fix_hint: expect.any(String) });
+    expect(errors[1]).toMatchObject({ index: 1, local_id: "2", field: "depends_on", code: "ERR_DEPENDENCY_DANGLING" });
+    expect(errors[2]).toMatchObject({ index: 2, local_id: "3", field: "context", fix_hint: expect.stringContaining("KEY=VALUE") });
     expect(countRows(h, "task_tasks", "alpha")).toBe(0); // 校验失败零落库
+  });
+
+  it("facets 必填非空 + 词表封闭：缺席 / 空数组 / 词表外取值 → 逐项收集 + 零落库", async () => {
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "1", title: "A", type: "coding-feature" }, // facets 缺席
+        { local_id: "2", title: "B", type: "coding-feature", facets: [] }, // 空数组
+        { local_id: "3", title: "C", type: "coding-feature", facets: ["ui", "quantum"] }, // 词表外
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ index: number; field: string; code: string }>;
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toMatchObject({ index: 0, field: "facets", code: "ERR_FACETS_REQUIRED" });
+    expect(errors[1]).toMatchObject({ index: 1, field: "facets", code: "ERR_FACETS_REQUIRED" });
+    expect(errors[2]).toMatchObject({ index: 2, field: "facets", code: "ERR_FACETS_INVALID" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 });
 
-describe("RED2 批内环", () => {
+describe("批内环 + 重复 local_id", () => {
   it("批内 A↔B 环 → ERR_DEPENDENCY_CYCLE 一次性指出 + 零落库", async () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "a", title: "A", type: "coding-feature", depends_on: ["b"] },
-        { local_id: "b", title: "B", type: "coding-feature", depends_on: ["a"] },
+        { local_id: "a", title: "A", type: "coding-feature", facets: ["pure-logic"], depends_on: ["b"] },
+        { local_id: "b", title: "B", type: "coding-feature", facets: ["pure-logic"], depends_on: ["a"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -56,10 +74,24 @@ describe("RED2 批内环", () => {
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
     expect(countRows(h, "task_edges")).toBe(0);
   });
+
+  it("批内重复 local_id 拒全批（ERR_DUP_LOCAL_ID）+ 零落库", async () => {
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "a", title: "A", type: "coding-feature", facets: ["pure-logic"] },
+        { local_id: "a", title: "A-dup", type: "coding-feature", facets: ["pure-logic"] },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ code: string; local_id?: string }>;
+    expect(errors[0]).toMatchObject({ code: "ERR_DUP_LOCAL_ID", local_id: "a" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
 });
 
-describe("RED3 全过批：两遍式单事务落库 + reused 按条命中", () => {
-  it("批内互引连边；reused 按条命中不阻断他条（逐条结果 + 汇总计数）", async () => {
+describe("n=1 与 n≥1 同一实现：全过批两遍式单事务落库", () => {
+  it("批内互引连边；reused 按条命中不阻断他条；facets 落列", async () => {
     // 库内既有 fix 链源 + 活 fix 任务（与批条同型同 brief 同 context → reused 命中）
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
       m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
@@ -67,54 +99,57 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中", () =
     h.db
       .prepare(
         `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-           scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
-         VALUES ('t-fix', 'alpha', 'f0', 'F', 'coding-fix', 'pending', '同文', NULL, NULL, NULL, '{}', ?, 'medium', ?, ?, ?)`,
+           scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
+         VALUES ('t-fix', 'alpha', 'f0', 'F', 'coding-fix', 'pending', '同文', NULL, NULL, NULL, '{}', NULL, ?, 'medium', ?, ?, ?)`,
       )
       .run(src.taskId, h.projectKey, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "a", title: "F", type: "coding-fix", brief: "同文", context: [], source_task_slug: "alpha", source_task_local_id: src.localId },
-        { local_id: "b", title: "B", type: "coding-feature", depends_on: ["a"] }, // 批内互引
-        { local_id: "c", title: "C", type: "coding-feature", before: ["b"] },
+        { local_id: "fix-1", title: "F", type: "coding-fix", facets: ["api"], brief: "同文", context: [], fix_of: { slug: "alpha", local_id: src.localId } },
+        { local_id: "b", title: "B", type: "coding-feature", facets: ["api"], depends_on: ["fix-1"] }, // 批内互引（含 reused 行）
+        { local_id: "c", title: "C", type: "coding-feature", facets: ["pure-logic"] },
       ],
     });
     expect(r.ok).toBe(true);
     expect(r.summary).toMatchObject({ added: 2, reused: 1 });
     // 互引连通：b → a（reused 行 id 亦被批内引用解析命中）
     const results = r.results as Array<{ localId: string; taskId: string; status: string }>;
-    const a = results.find((x) => x.localId === "a")!;
+    const a = results.find((x) => x.localId === "fix-1")!;
     const b = results.find((x) => x.localId === "b")!;
     expect(a.status).toBe("reused");
     expect(b.status).toBe("added");
     const edge = h.db.prepare(`SELECT origin FROM task_edges WHERE task_id = ? AND prerequisite_id = ?`).get(b.taskId, a.taskId);
     expect(edge).toMatchObject({ origin: "manual" });
+    const facetsRow = h.db.prepare(`SELECT facets FROM task_tasks WHERE id = ?`).get(b.taskId) as { facets: string };
+    expect(JSON.parse(facetsRow.facets)).toEqual(["api"]);
     expect(emitted).toContain(h.projectKey); // 写后事件发射
   });
 
-  it("批内重复 local_id 拒全批（ERR_DUP_LOCAL_ID）+ 零落库", async () => {
+  it("n=1 单条走同一信封与落库径（单事务 + 汇总 added=1）", async () => {
     const r = await exec({
       slug: "alpha",
-      tasks: [
-        { local_id: "a", title: "A", type: "coding-feature" },
-        { local_id: "a", title: "A-dup", type: "coding-feature" },
-      ],
+      tasks: [{ local_id: "1.1", title: "A", type: "coding-feature", facets: ["pure-logic"], brief: "正文", acceptance_criteria: ["AC-1"], priority: "P1", complexity: "high", scope: { created: ["x.ts"] }, context: ["K=V"] }],
     });
-    expect(r.ok).toBe(false);
-    const errors = r.errors as Array<{ code: string }>;
-    expect(errors[0]).toMatchObject({ code: "ERR_DUP_LOCAL_ID" });
-    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+    expect(r.ok).toBe(true);
+    expect(r.summary).toMatchObject({ added: 1, reused: 0 });
+    const results = r.results as Array<{ localId: string; taskId: string }>;
+    const row = h.db.prepare(`SELECT task_type, brief, ac_json, priority, complexity, scope_json, context_json, facets FROM task_tasks WHERE id = ?`).get(results[0]!.taskId) as Record<string, string | null>;
+    expect(row).toMatchObject({ task_type: "coding-feature", brief: "正文", priority: "P1", complexity: "high" });
+    expect(JSON.parse(row.ac_json!)).toEqual(["AC-1"]);
+    expect(JSON.parse(row.facets!)).toEqual(["pure-logic"]);
+    expect(JSON.parse(row.context_json!)).toEqual({ K: "V" });
   });
 });
 
-describe("RED4 scope 三键形制逐条精确 + 零落库", () => {
+describe("scope / context 形制逐条精确 + 零落库", () => {
   it("绝对路径/未知键/跨数组重复三错一次报全（专码逐条在场）", async () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", type: "coding-feature", scope: { created: ["Z:\\abs\\path.ts"] } },
-        { local_id: "2", title: "B", type: "coding-feature", scope: { touched: ["x.ts"] } },
-        { local_id: "3", title: "C", type: "coding-feature", scope: { created: ["a.ts"], modified: ["a.ts"] } },
+        { local_id: "1", title: "A", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["Z:\\abs\\path.ts"] } },
+        { local_id: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], scope: { touched: ["x.ts"] } },
+        { local_id: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["a.ts"], modified: ["a.ts"] } },
       ],
     });
     expect(r.ok).toBe(false);
@@ -130,7 +165,7 @@ describe("RED4 scope 三键形制逐条精确 + 零落库", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", type: "coding-feature", context: ["K=1", "K=2"] },
+        { local_id: "1", title: "A", type: "coding-feature", facets: ["pure-logic"], context: ["K=1", "K=2"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -141,15 +176,153 @@ describe("RED4 scope 三键形制逐条精确 + 零落库", () => {
   });
 });
 
-describe("BATCH_ADD_TASKS_DESCRIPTION Hint（九条规则全文落位）", () => {
-  it("规则 1-9 逐条在场且与工具名/校验面同源", () => {
-    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-      expect(BATCH_ADD_TASKS_DESCRIPTION).toContain(`${n}.`);
+describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）", () => {
+  it("block_source 缺省即 true：等待边（fix-chain）+ 源 auto-block + auto-block 记录；落库结果与现状三参数一致", async () => {
+    const src = await import("../../host/domain/tasks/add.js").then((m) =>
+      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+    );
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "fix-1", title: "F", type: "coding-fix", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    const results = r.results as Array<{ taskId: string }>;
+    const fixId = results[0]!.taskId;
+    const edge = h.db.prepare(`SELECT origin FROM task_edges WHERE task_id = ? AND prerequisite_id = ?`).get(src.taskId, fixId) as { origin: string } | undefined;
+    expect(edge?.origin).toBe("fix-chain");
+    const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
+    expect(srcStatus.task_status).toBe("blocked");
+    const rec = h.db.prepare(`SELECT verb, actor FROM task_records WHERE task_id = ? AND verb = 'auto-block'`).get(src.taskId);
+    expect(rec).toBeDefined();
+    const fixRow = h.db.prepare(`SELECT fix_of_task_id FROM task_tasks WHERE id = ?`).get(fixId) as { fix_of_task_id: string };
+    expect(fixRow.fix_of_task_id).toBe(src.taskId);
+  });
+
+  it("block_source: false → disc 径：零等待边、源不阻塞；local_id 须 disc 形制", async () => {
+    const src = await import("../../host/domain/tasks/add.js").then((m) =>
+      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+    );
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "disc-1", title: "D", type: "coding-enhancement", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    const edges = h.db.prepare(`SELECT COUNT(*) AS n FROM task_edges WHERE prerequisite_id = ?`).get(src.taskId) as { n: number };
+    expect(edges.n).toBe(0);
+    const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
+    expect(srcStatus.task_status).toBe("pending");
+  });
+
+  it("带 fix_of 项 local_id 形制不符（fix 项非 fix-N / disc 项非 disc-N）→ 建卡被拒且错误写明形制 + 零落库", async () => {
+    const src = await import("../../host/domain/tasks/add.js").then((m) =>
+      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+    );
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "f1", title: "F", type: "coding-fix", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } },
+        { local_id: "d1", title: "D", type: "coding-enhancement", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ index: number; field: string; code: string; message: string }>;
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatchObject({ index: 0, field: "local_id", code: "ERR_FIX_LOCAL_ID_FORM" });
+    expect(errors[0].message).toContain("fix-<n>");
+    expect(errors[1]).toMatchObject({ index: 1, field: "local_id", code: "ERR_FIX_LOCAL_ID_FORM" });
+    expect(errors[1].message).toContain("disc-<n>");
+    expect(countRows(h, "task_tasks", "alpha")).toBe(1); // 仅库内既有源
+  });
+
+  it("修复链深上限：沿 fix_of_task_id 上溯，第 7 级 fix 拒收（整批零写入）+ 错误带链", async () => {
+    const { addTask } = await import("../../host/domain/tasks/add.js");
+    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    let sourceLocalId = src.localId;
+    for (let i = 1; i <= 6; i++) {
+      const fix = await addTask({ db: h.db, events }, {
+        projectKey: h.projectKey, slug: "alpha", title: `F${i}`, type: "coding-fix",
+        sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true,
+      });
+      sourceLocalId = fix.localId; // fix-1 → fix-2 → … → fix-6（fix_of 列逐级上指）
     }
-    expect(BATCH_ADD_TASKS_DESCRIPTION).toContain("localId");
-    expect(BATCH_ADD_TASKS_DESCRIPTION).toContain("KEY=VALUE");
-    expect(BATCH_ADD_TASKS_DESCRIPTION).toContain('{"created":[],"modified":[],"removed":[]}');
-    expect(BATCH_ADD_TASKS_DESCRIPTION).toContain("VERBATIM");
-    expect(BATCH_ADD_TASKS_DESCRIPTION).toContain("cyclic");
+    expect(sourceLocalId).toBe("fix-6");
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "fix-7", title: "F7", type: "coding-fix", facets: ["api"], fix_of: { slug: "alpha", local_id: sourceLocalId } },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ field: string; code: string; message: string }>;
+    expect(errors[0]).toMatchObject({ field: "fix_of", code: "ERR_CHAIN_DEPTH_EXCEEDED" });
+    expect(errors[0].message).toContain("上限 6");
+    expect(countRows(h, "task_tasks", "alpha")).toBe(7); // S + fix-1..6，第 7 级零写入
+  });
+
+  it("disc 继任不耗深：fix 链 6 级后经 disc 继任再派 fix 仍受上限约束但 disc 不计深", async () => {
+    const { addTask } = await import("../../host/domain/tasks/add.js");
+    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    await addTask({ db: h.db, events }, {
+      projectKey: h.projectKey, slug: "alpha", title: "F1", type: "coding-fix",
+      sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true,
+    });
+    // disc 继任（未阻塞源上派——不耗深、不建等待边）
+    const s2 = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
+    await addTask({ db: h.db, events }, {
+      projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-enhancement",
+      sourceTask: { slug: "alpha", localId: s2.localId },
+    });
+    // disc 继任上再派 fix：链深只计 fix 祖先（fix-1）= 2 ≤ 6 → 放行
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "fix-2", title: "F2", type: "coding-fix", facets: ["api"], fix_of: { slug: "alpha", local_id: "disc-1" } },
+      ],
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("fix_of 成对条件：blocked 源 + block_source false → ERR_BLOCK_SOURCE_REQUIRED 拒收", async () => {
+    const { addTask } = await import("../../host/domain/tasks/add.js");
+    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    h.db.prepare(`UPDATE task_tasks SET task_status = 'blocked' WHERE id = ?`).run(src.taskId);
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "disc-1", title: "D", type: "coding-enhancement", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ code: string }>;
+    expect(errors[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_REQUIRED" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(1);
+  });
+});
+
+describe("ADD_TASKS_DESCRIPTION（规则清单全文落位 + 描述同判据）", () => {
+  it("规则 1-9 逐条在场且与工具校验面同源", () => {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      expect(ADD_TASKS_DESCRIPTION).toContain(`${n}.`);
+    }
+    expect(ADD_TASKS_DESCRIPTION).toContain("local_id");
+    expect(ADD_TASKS_DESCRIPTION).toContain("KEY=VALUE");
+    expect(ADD_TASKS_DESCRIPTION).toContain("VERBATIM");
+    expect(ADD_TASKS_DESCRIPTION).toContain("fix_of");
+  });
+
+  it("description 不出现枚举字面量串 / 类型词 / 数字上下界（task-tools-card-query 同步判据）", () => {
+    expect(ADD_TASKS_DESCRIPTION).not.toMatch(/P0\|P1\|P2|low\|medium\|high/);
+    expect(ADD_TASKS_DESCRIPTION).not.toMatch(/\b(string|boolean|object)\b/);
+    expect(ADD_TASKS_DESCRIPTION).not.toMatch(/\b0-1\b/);
+  });
+
+  it("退役参数名判读零命中（反引号内 / 代码块内 / 冒号前缀键位）", () => {
+    for (const retired of ["`before`", "estimated_time:", "`estimated_time`", "`breaking`", "`coverage_threshold`", "`source_task_slug`", "`source_task_local_id`", "`block_source`"]) {
+      expect(ADD_TASKS_DESCRIPTION).not.toContain(retired);
+    }
   });
 });

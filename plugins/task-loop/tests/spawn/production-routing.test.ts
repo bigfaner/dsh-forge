@@ -140,7 +140,7 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     const { deps, exec, scope, claimed } = buildProductionChain({ provider: 'deepseek-official', model: 'deepseek-flash' })
     // 父会话工具投影在场但缺管线必备（真机注册缺损形态——plugin-forge 工具注册中断后残留）
     ;(exec.parent as { ctx?: unknown }).ctx = {
-      tools: { schemas: () => [{ name: 'add_task' }, { name: 'read' }] }, // submit_task 等动词缺席
+      tools: { schemas: () => [{ name: 'add_tasks' }, { name: 'read' }] }, // submit_task 等动词缺席
     }
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })

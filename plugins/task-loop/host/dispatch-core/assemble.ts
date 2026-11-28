@@ -49,14 +49,13 @@ export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel }
  * validateMermaid 等）入 deny 会在探针缺席时被 driver restrict() 未知名 loud 校验
  * 拆一切 spawn（判例 plugin-task-loop/1.18-a：camelCase 旧名 + 未注册名直落 deny
  * 连续 3 次 spawn 失败停循环）。探针在场时未知 deny 名会被求交剔除（双保险）。
- * batch_add_tasks 与 add_task 同入 deny（任务派生权限归主会话/循环处置层，单/批量
- * 同语义）。knowledge 归并双 tool（knowledge_supersede/knowledge_reinstate）为
+ * add_tasks 入 deny（任务派生权限归主会话/循环处置层——task-tools-card-query：add_task 与
+ * batch_add_tasks 已合并为 add_tasks，单/批同语义同拒）。knowledge 归并双 tool（knowledge_supersede/knowledge_reinstate）为
  * harness 全局注册名，保留 deny（用户裁决 2026-11-05——唯一放行径 = 专家档案
  * tools 白名单 WORKER_EXPERT_RELEASABLE_DENY 或主会话）。
  */
 const FORGE_DENY_IN_WORKER: readonly string[] = [
-  "add_task", // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
-  "batch_add_tasks", // 同上——批量派生径同语义拒
+  "add_tasks", // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
   "query_task",
   "dispatch_task",
   "stop_task_loop",
@@ -273,14 +272,15 @@ export function intersectAllowNames(names: readonly string[], registeredTools?: 
 }
 
 /**
- * 处置代理面禁入的 forge 动词（worker 名单剔除台账只读工具与 add_task——loop-recurrence-
- * hardening §2.2.1：get_bug 放开供台账深挖（在场面）；add_task 放开 = 处置派生径
+ * 处置代理面禁入的 forge 动词（worker 名单剔除台账只读工具与 add_tasks——loop-recurrence-
+ * hardening §2.2.1：get_bug 放开供台账深挖（在场面）；add_tasks（原 add_task 放行判例随
+ * task-tools-card-query 合并更名）放开 = 处置派生径
  * （用户裁决 2026-11-02——triage 分类后建 fix 卡与 execute 面 worker 拒收的身份分流
  * 「main session and the loop triage layer 放行」对齐）；写面（record_bug/resolve_bug/
  * submit_task）与任务域动词恒 deny。
  */
 const TRIAGE_FORGE_DENY: readonly string[] = FORGE_DENY_IN_WORKER.filter(
-  (name) => name !== "add_task",
+  (name) => name !== "add_tasks",
 )
 
 /**
@@ -295,7 +295,7 @@ const TRIAGE_EXTRA_DENY: readonly string[] = ["submit_task", "record_bug", "reso
  * §2.2.1）：一次性处置代理只做决策与台账深挖不执行——已知工具名 deny，唯 get_bug
  * 只读台账工具放行（问题分类器自主深挖缺陷背景与 errorType 语义归类；缺陷写面/任务域
  * 写动词/shell/fs 恒 deny——越权动作结构性不可达；输出契约 = 终态 output 文本内的 JSON
- * 决策，由宿主解析忠实执行）。deny 全集 = worker 名表 − get_bug + add_task 放行
+ * 决策，由宿主解析忠实执行）。deny 全集 = worker 名表 − get_bug + add_tasks 放行
  * （forge 动词）+ 全局拒绝集 − {get_bug}。
  * registeredTools 参数（bug 989997bd）：真机已注册全局工具名在场 = deny 与其求交；缺席
  * （取数缝失败/极简 profile）= 全表（与既有 loud 行为逐字节等价）。
@@ -310,10 +310,11 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): { d
   for (const name of TRIAGE_FORGE_DENY) deny.add(name)
   for (const name of TRIAGE_EXTRA_DENY) deny.add(name)
   // 只读放开 + 处置派生径（loop-recurrence-hardening §2.2.1 + 用户裁决 2026-11-02）：
-  // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_task = 处置分类后建 fix 卡
-  // 派生径。其余写面不可达断言不变（record_bug/resolve_bug/submit_task 仍在 deny）。
+  // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_tasks = 处置分类后建 fix 卡
+  // 派生径（task-tools-card-query 合并更名，原 add_task 判例随迁）。其余写面不可达断言不变
+  // （record_bug/resolve_bug/submit_task 仍在 deny）。
   deny.delete("get_bug")
-  deny.delete("add_task")
+  deny.delete("add_tasks")
   return { deny: [...deny].filter((name) => registeredTools === undefined || registeredTools.includes(name)) }
 }
 

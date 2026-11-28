@@ -240,7 +240,7 @@ function provideResidentServices(ctx: unknown, services: TaskLoopAssembly, diag:
 
 /**
  * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
- * 工具族 14 员（10 任务动词 + batch_add_tasks + impl_checkpoint 三员 + dispatch/stop），
+ * 工具族 12 员（add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop），
  * 注册 disposer 全量回收（unmount 撤回）；单枚注册抛错不再静默截断（loud 缝——plugin-forge
  * registerToolLoud 先例，失败 error 留痕其余照常）。缝缺席/劣形 = 工具面零注册 + warn 留痕
  * （降级诚实不阻载——单装全链不可达的根因即本缝遗漏）。

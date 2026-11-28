@@ -58,9 +58,9 @@ describe("工具族 execute prepare 缝（会话 cwd → 容器目录记忆）",
     const services = assembleTaskLoopServices(config({ tasksHome }))!;
     const ctx = { reflect: { provide: () => {}, get: () => undefined }, emit: () => {} };
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} });
-    const addTask = family.tools.find((t) => t.name === "add_task")!;
+    const addTask = family.tools.find((t) => t.name === "add_tasks")!;
     const ws = "Z:\\project\\toolface";
-    // 只消费 prepare 缝：add_task 空参数走域拒绝路径，执行成败不论（catch 吞）
+    // 只消费 prepare 缝：add_tasks 空参数走域拒绝路径，执行成败不论（catch 吞）
     await addTask.execute({}, { agent: { session: { id: "s-9", header: { cwd: ws } } } }).catch(() => {});
     expect(() => services.forgeEvents!.emit(poolEvent("s-9"))).not.toThrow();
     const file = forgeLogFileOf(join(tasksHome, deriveDirName(ws)), "_pool");
@@ -72,8 +72,8 @@ describe("工具族 execute prepare 缝（会话 cwd → 容器目录记忆）",
     const services = assembleTaskLoopServices(config())!;
     const ctx = { reflect: { provide: () => {}, get: () => undefined }, emit: () => {} };
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} });
-    const addTask = family.tools.find((t) => t.name === "add_task")!;
-    // 无 sink 时 add_task 空参数行为与既有形态一致（typed 拒绝，不因包装漂移）
+    const addTask = family.tools.find((t) => t.name === "add_tasks")!;
+    // 无 sink 时 add_tasks 空参数行为与既有形态一致（typed 拒绝，不因包装漂移）
     await expect(addTask.execute({}, { agent: { session: { id: "s-0", header: { cwd: "Z:\\x" } } } })).rejects.toThrow();
     services.dispose();
   });

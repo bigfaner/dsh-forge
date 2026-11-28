@@ -47,8 +47,7 @@ import {
 } from "../faces.js";
 import { WorkspaceNotRegisteredError, sessionContextOf } from "../tools/session.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "../tools/faces.js";
-import { createAddTaskTool } from "../tools/add-task.js";
-import { createBatchAddTasksTool } from "../tools/batch-add-tasks.js";
+import { createAddTasksTool } from "../tools/add-tasks.js";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
 import { createPauseTaskTool } from "../tools/pause-task.js";
@@ -369,11 +368,10 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   });
 
-  // ── 工具族 13 员（10 任务动词 + batch_add_tasks + impl_checkpoint 双员 + dispatch/stop）──
+  // ── 工具族 12 员（add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
   const loop = { driver, registry };
   const unprepared: readonly TaskToolDefinition[] = [
-    createAddTaskTool({ verbDeps, resolveProjectKey }),
-    createBatchAddTasksTool({ tasks: services.tasks, resolveProjectKey }),
+    createAddTasksTool({ tasks: services.tasks, resolveProjectKey }),
     createSubmitTaskTool({ verbDeps, resolveProjectKey }),
     createQueryTaskTool({ verbDeps, resolveProjectKey }),
     createUpdateTaskTool({ verbDeps, resolveProjectKey }),
@@ -408,7 +406,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   emitForgeDiag(diagEmit, {
     level: "info",
     event: "task-loop-tools",
-    message: `单装工具族装配完成：${String(tools.length)} 员（10 任务动词 + batch_add_tasks + impl_checkpoint 双员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 7 任务动词 + impl_checkpoint 双员 + dispatch/stop）`,
   });
   return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery };
 }

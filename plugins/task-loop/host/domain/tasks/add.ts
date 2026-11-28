@@ -38,6 +38,7 @@ import {
 } from "./errors.js";
 export type { BatchItemError, BatchInvalidData } from "./errors.js";
 import type { TaskScope, TaskType, TasksVerbDeps } from "./types.js";
+import { TASK_FACET_ENUM } from "../../../shared/contract-constants.js";
 
 export { isUniqueViolation };
 
@@ -183,41 +184,61 @@ export function naturalKeysByIds(db: Database.Database, ids: readonly string[]):
   return keys;
 }
 
-/** 源链计数（沿 task_edges origin='fix-chain' 边上溯——链深只计 fix-chain 边，disc 继任不耗深） */
-function sourceAncestry(db: Database.Database, sourceId: string): TaskKeyRow[] {
-  const byId = db.prepare<unknown[], TaskKeyRow>(
-    `SELECT ${TASK_KEY_COLUMNS} FROM task_tasks WHERE id = ?`,
-  );
-  const fixSources = db.prepare<unknown[], { task_id: string }>(
-    `SELECT task_id FROM task_edges WHERE prerequisite_id = ? AND origin = 'fix-chain'`,
-  );
-  let best: string[] = [];
-  const path: string[] = [sourceId];
-  const onPath = new Set<string>([sourceId]);
-  const walk = (cur: string): void => {
-    const nexts = fixSources.all(cur).map((r) => r.task_id);
-    if (nexts.length === 0) {
-      if (path.length - 1 > best.length) best = [...path];
-      return;
+/** 修复任务 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务——task-tools-card-query） */
+const FIX_LOCAL_ID_RE = /^fix-\d+$/;
+const DISC_LOCAL_ID_RE = /^disc-\d+$/;
+
+/**
+ * 修复链深上溯（task-tools-card-query——沿 task_tasks.fix_of_task_id 列上溯，不读边：
+ * 增删等待边不影响链深判定与修复任务复用判定）。仅 ^fix-\d+$ 形制的修复任务耗深——
+ * disc 继任不耗深（遍历不中断、计数跳过）；上限判定 = fix 祖先数 + 1。
+ * 返回 = 修复祖先链（近 → 远序）与 fix 祖先计数；fix_of 关系成环（数据漂移）fail-loud。
+ */
+function fixOfAncestry(db: Database.Database, sourceId: string): { ancestors: TaskKeyRow[]; fixCount: number } {
+  const byId = db.prepare<unknown[], TaskKeyRow>(`SELECT ${TASK_KEY_COLUMNS} FROM task_tasks WHERE id = ?`);
+  const ancestors: TaskKeyRow[] = [];
+  let cur = sourceId;
+  const seen = new Set<string>();
+  for (;;) {
+    const row = byId.get(cur);
+    if (row === undefined) break;
+    ancestors.push(row); // 含源自身——fixCount = 源在 fix 链上的深度位（含头）
+    if (row.fix_of_task_id === null) break;
+    if (seen.has(row.fix_of_task_id)) {
+      throw new Error(`fix_of 修复关系成环（数据漂移）：${row.slug}/${row.local_id}`);
     }
-    for (const n of nexts) {
-      if (onPath.has(n)) {
-        throw new Error(`fix-chain 边成环（数据漂移）：${cur} → ${n}`);
-      }
-      onPath.add(n);
-      path.push(n);
-      walk(n);
-      path.pop();
-      onPath.delete(n);
-    }
-  };
-  walk(sourceId);
-  const ancestry: TaskKeyRow[] = [];
-  for (let i = best.length - 1; i >= 1; i--) {
-    const row = byId.get(best[i] as string);
-    if (row !== undefined) ancestry.push(row);
+    seen.add(row.fix_of_task_id);
+    const parent = byId.get(row.fix_of_task_id);
+    if (parent === undefined) break;
+    cur = parent.id;
   }
-  return ancestry;
+  return { ancestors, fixCount: ancestors.filter((r) => FIX_LOCAL_ID_RE.test(r.local_id)).length };
+}
+
+/** 链深错误链呈现（远 → 近——'slug/localId' 复合；源自身含在 ancestors 内） */
+function fixChainKeys(db: Database.Database, ancestors: readonly TaskKeyRow[]): string[] {
+  const keys = naturalKeysByIds(db, ancestors.map((t) => t.id));
+  return ancestors.slice().reverse().map((t) => keys.get(t.id) ?? t.id);
+}
+
+/** fix 链深守卫（上限判定单源——addTask 事务内与 batchAddTasks dry-run 共用） */
+function assertChainDepthAllowed(
+  db: Database.Database,
+  projectKey: string,
+  containerSlug: string,
+  source: TaskKeyRow,
+): void {
+  const { ancestors, fixCount } = fixOfAncestry(db, source.id);
+  const depth = fixCount + 1;
+  if (depth > FIX_CHAIN_DEPTH_LIMIT) {
+    throw new ChainDepthExceededError({
+      projectKey,
+      containerSlug,
+      chain: fixChainKeys(db, ancestors),
+      depth,
+      limit: FIX_CHAIN_DEPTH_LIMIT,
+    });
+  }
 }
 
 /** block_source 状态守卫：blockSource=true 对 in_progress / 终态源 fail-loud（事务内先于一切写） */
@@ -252,6 +273,8 @@ export interface AddTaskInput {
   /** AC 承担面（任务定义侧清单——task 唯一验收承接面） */
   readonly acceptanceCriteria?: readonly string[];
   readonly priority?: "P0" | "P1" | "P2";
+  /** 强制域声明（task_tasks.facets 列——域动词对循环内部调用方允许空；工具层必填校验） */
+  readonly facets?: readonly string[];
   readonly estimatedTime?: string;
   /** 受影响文件范围（结构化对象三键） */
   readonly scope?: TaskScope;
@@ -333,7 +356,7 @@ function insertTaskRow(
   localId: string,
   fields: Pick<
     AddTaskInput,
-    | "title" | "type" | "brief" | "acceptanceCriteria" | "priority"
+    | "title" | "type" | "brief" | "acceptanceCriteria" | "priority" | "facets"
     | "scope" | "context" | "complexity"
   >,
   sourceId: string | null,
@@ -341,8 +364,8 @@ function insertTaskRow(
   const taskId = randomUUID();
   db.prepare(
     `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-       scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     taskId,
     slug,
@@ -354,6 +377,7 @@ function insertTaskRow(
     fields.priority ?? null,
     fields.scope === undefined ? null : JSON.stringify(fields.scope),
     fields.context === undefined ? null : JSON.stringify(fields.context),
+    fields.facets === undefined ? null : JSON.stringify([...fields.facets]),
     sourceId,
     fields.complexity ?? "medium",
     projectKey,
@@ -489,21 +513,9 @@ export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise
       input.sourceTask !== undefined ? (input.blockSource === true ? "fix" : "disc") : "numeric",
     );
 
-    // ⑥ fix 链深 ≤6（仅约束 blockSource 的 fix 任务——disc 继任不耗深）
+    // ⑥ fix 链深 ≤6（沿 fix_of_task_id 列上溯——仅约束 blockSource 的 fix 任务，disc 继任不耗深）
     if (source !== undefined && input.blockSource === true) {
-      const ancestry = sourceAncestry(db, source.id);
-      const depth = ancestry.length + 1;
-      if (depth > FIX_CHAIN_DEPTH_LIMIT) {
-        const keys = naturalKeysByIds(db, ancestry.map((t) => t.id));
-        const chain = [...ancestry.map((t) => keys.get(t.id) ?? t.id), naturalKey(source.slug, source.local_id)];
-        throw new ChainDepthExceededError({
-          projectKey: input.projectKey,
-          containerSlug: input.slug,
-          chain,
-          depth,
-          limit: FIX_CHAIN_DEPTH_LIMIT,
-        });
-      }
+      assertChainDepthAllowed(db, input.projectKey, input.slug, source);
     }
 
     // ⑦ 增量环校验（dependsOn × blockSource 组合）：自各 D 沿既有出边可达性 DFS 找 S
@@ -616,6 +628,8 @@ export interface BatchAddTaskItem {
   readonly brief?: string;
   readonly acceptanceCriteria?: readonly string[];
   readonly priority?: "P0" | "P1" | "P2";
+  /** 强制域声明（batch 工具面必填——collectItemErrors 校验单源） */
+  readonly facets?: readonly string[];
   readonly estimatedTime?: string;
   readonly scope?: TaskScope;
   readonly context?: Readonly<Record<string, string>>;
@@ -681,6 +695,15 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
     if (typeof item.type !== "string" || item.type.trim() === "") {
       fail("type", "ERR_FIELD_REQUIRED", "type 缺席", "type 为必填任务类型（见 queryTask help 词表）");
     }
+    // 2b. facets（必填非空 + 封闭词表——强制域判定的建卡约束面）
+    if (!Array.isArray(item.facets) || item.facets.length === 0) {
+      fail("facets", "ERR_FACETS_REQUIRED", "facets 缺席或为空", "facets 必填非空——声明交付触及的运行期装配面，取值限于强制域封闭词表");
+    } else {
+      const unknown = item.facets.filter((f) => !TASK_FACET_ENUM.includes(f));
+      if (unknown.length > 0) {
+        fail("facets", "ERR_FACETS_INVALID", `facets 词表外取值：${unknown.join(", ")}`, `facets 词表（封闭枚举）：${TASK_FACET_ENUM.join(" / ")}`);
+      }
+    }
     // 3. context KEY=VALUE 形制（重复键拒绝规则归装配方解析层——此处校验对象形值全字符串）
     if (item.context !== undefined) {
       for (const [k, v] of Object.entries(item.context)) {
@@ -732,15 +755,34 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
       if (hit === undefined && !inBatch) {
         fail("sourceTask", "ERR_TASK_NOT_FOUND", `fix 链源未命中：${slug}/${item.sourceTask.localId}`, "sourceTask.slug + sourceTask.localId 必须成对且命中库内既有任务");
       }
-      if (hit !== undefined && item.blockSource === undefined) {
+      if (hit !== undefined && item.blockSource !== true) {
         if (hit.task_status === "blocked") {
-          fail("blockSource", "ERR_BLOCK_SOURCE_REQUIRED", `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——blockSource 缺省`, "源已 blocked 必带 blockSource=true（建 fix 链等待边，fix 完成即恢复源）");
+          fail("blockSource", "ERR_BLOCK_SOURCE_REQUIRED", `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——block_source 缺省或为 false`, "源已 blocked 必带 block_source=true（建 fix 链等待边，fix 完成即恢复源）");
         }
         if (hit.task_status === "in_progress") {
-          fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 pauseTask 源任务 → addTask(blockSource=true) → resume");
+          fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 pauseTask 源任务 → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume");
         }
         if ((["completed", "skipped", "rejected"] as readonly string[]).includes(hit.task_status)) {
-          fail("blockSource", "ERR_BLOCK_SOURCE_TERMINAL", `源任务 ${slug}/${item.sourceTask.localId} 已终态`, "源已终态——改用 disc 径（不携 blockSource）或改选未终态源");
+          fail("blockSource", "ERR_BLOCK_SOURCE_TERMINAL", `源任务 ${slug}/${item.sourceTask.localId} 已终态`, "源已终态——改用 disc 径（不携 block_source）或改选未终态源");
+        }
+      }
+      // 5b. 带 fix_of 的任务项 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务）
+      const formRe = item.blockSource === true ? FIX_LOCAL_ID_RE : DISC_LOCAL_ID_RE;
+      const formName = item.blockSource === true ? "fix-<n>（如 fix-1）" : "disc-<n>（如 disc-1）";
+      if (!formRe.test(item.localId)) {
+        fail("localId", "ERR_FIX_LOCAL_ID_FORM", `带 fix_of 的任务项 local_id '${item.localId}' 不符合形制 ${formName}`, `带 fix_of 的任务项 local_id 形制：block_source 为 true 时 fix-<n>，否则 disc-<n>——循环按该形制识别修复任务`);
+      }
+      // 5c. 修复链深上限（沿 fix_of_task_id 列上溯——仅约束 block_source 为 true 的修复任务）
+      if (hit !== undefined && item.blockSource === true) {
+        try {
+          assertChainDepthAllowed(db, projectKey, slug, hit);
+        } catch (cause) {
+          if (cause instanceof ChainDepthExceededError) {
+            const d = cause.data;
+            fail("fix_of", "ERR_CHAIN_DEPTH_EXCEEDED", `fix 链深超限：新任务将处第 ${d.depth} 级（上限 ${d.limit}）——链 ${d.chain.join(" → ")}`, "链深到顶请人工介入（判废旧修复任务或改派他径），不在该链继续派生修复任务");
+          } else {
+            throw cause;
+          }
         }
       }
     } else if (item.blockSource === true) {

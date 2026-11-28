@@ -129,7 +129,7 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
     expect(out.allow).toEqual([...WORKER_PIPELINE_ESSENTIAL_TOOLS, ...WORKER_GENERIC_EXECUTION_TOOLS]);
     expect(out.allow).toContain("read");
     expect(out.allow).toContain("pwsh");
-    expect(out.allow).not.toContain("add_task");
+    expect(out.allow).not.toContain("add_tasks");
     expect(out.deny).toContain("query_task");
     expect(out.deny).toContain("dispatch_task");
     const warn = diags.find((d) => d.level === "warn" && d.event === "worker-route");
@@ -168,7 +168,7 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
     for (const name of ["read", "custom-lint", ...WORKER_PIPELINE_ESSENTIAL_TOOLS]) {
       expect(out.allow, `allow 保底 ${name}`).toContain(name);
     }
-    expect(out.allow).not.toContain("add_task");
+    expect(out.allow).not.toContain("add_tasks");
     expect(out.deny).toContain("query_task");
   });
 

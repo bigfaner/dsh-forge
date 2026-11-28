@@ -5,7 +5,7 @@
 /** 参数 schema（注册面消费的编译后 JSON Schema 形状子集；type 固定 object 根） */
 import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
 
-/** 任务 type 封闭词表 enum 单源（schema 层校验面共用——add_task/update_task 参数与
+/** 任务 type 封闭词表 enum 单源（schema 层校验面共用——add_tasks/update_task 参数与
  *  测试 pin 同消费本常量，禁各处展开复制 [...TASK_TYPES]） */
 export const TASK_TYPE_ENUM: readonly string[] = [...TASK_TYPES];
 
@@ -22,11 +22,13 @@ export interface TaskToolParametersSchema {
  *  object 节点允许逐键嵌套声明 + 数值上下界） */
 export interface TaskToolParameterProperty {
   readonly type: "string" | "integer" | "number" | "boolean" | "array" | "object";
-  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean"; readonly enum?: readonly string[] } | { readonly type: "object"; readonly properties: Readonly<Record<string, TaskToolParameterProperty>> };
+  readonly items?: { readonly type: "string" | "integer" | "number" | "boolean"; readonly enum?: readonly string[] } | { readonly type: "object"; readonly properties: Readonly<Record<string, TaskToolParameterProperty>>; readonly required?: readonly string[] };
   readonly properties?: Readonly<Record<string, TaskToolParameterProperty>>;
   readonly enum?: readonly string[];
   readonly minimum?: number;
   readonly maximum?: number;
+  /** 数组节点最小项数（tasks 至少一项——add_tasks 1 到 n 项） */
+  readonly minItems?: number;
   readonly description: string;
 }
 
