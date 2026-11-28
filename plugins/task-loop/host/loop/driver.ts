@@ -2685,7 +2685,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
         kind: "phase-gate",
         ownerSessionId: loop.record.ownerSessionId,
         source: loop.record.source,
-        reason: `${String(pool.gatedPending)} 张验证卡被容器实现链阶段门持有 ${String(loop.gateWaitRounds)} 轮（实现链未收口）——等待链收口或处置链上滞留卡（pauseTask/人工）后 resume 续跑`,
+        reason: `${String(pool.gatedPending)} 张验证卡被容器实现链阶段门持有 ${String(loop.gateWaitRounds)} 轮（实现链未收口）——等待链收口或处置链上滞留卡（transition_task/人工）后 resume 续跑`,
         unsettled,
       });
     }

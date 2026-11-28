@@ -1,6 +1,6 @@
 // transition_task tool（task-tools-transition）。定位 = 域动词薄封装：
 // transitionTask（transition.ts，face='tool' 边矩阵先验 + reason 必带 + 审计落时间线），
-// taskId 经 queryTask 按 slug + local_id 两显式参解析（pause-task 同径先例）。
+// taskId 经 queryTask 按 slug + local_id 两显式参解析（query-task 读单源查捞同径）。
 // in_progress 任务（Goal #2）：合法目标仅 suspended/interrupted，经循环面执行——按容器 slug
 // 定位活动循环（registry.bySlug），核对 record.inFlight 身份后接 driver.pause（typed 拒绝
 // 映射：无活动循环 / 非在飞位 / 目标不符 / 归属越权）；禁止绕过循环直写状态。
@@ -79,7 +79,7 @@ export function createTransitionTaskTool(deps: {
   return {
     name: TOOL,
     description:
-      "Transition a task's status (located by its container slug + local_id): the single entry point for suspending, blocking, skipping, rejecting, or re-queueing a task. Requires reason (recorded on the task execution timeline for audit). to_status accepts pending / suspended / blocked / skipped / rejected / interrupted — completed is not a valid target (settle via submit_task) and in_progress is not a valid target (running tasks are only claimed by the dispatch loop). interrupted is only legal for a task currently in_progress. Tasks currently in_progress can only go to suspended/interrupted and are executed through the loop face (the in-flight worker is hard-interrupted first, then the status is written; a task without an active loop is rejected — orphans are reconciled at loop start). Invalid targets are rejected with the list of legal targets from the current status.",
+      "Transition a task's status — the single human entry point for suspending, blocking, skipping, rejecting, or re-queueing a task (located by its container slug + local_id). reason is required and is recorded on the task execution timeline for audit. A task currently in_progress can only go to suspended or interrupted, both executed through the loop face (the in-flight worker is hard-interrupted first, then the status is written; a task without an active loop is rejected — orphans are reconciled to interrupted at loop start). Completion is never a transition: settle the outcome with submit_task (settlement/gate/AC loads are not accepted here); in_progress is not a valid target either (running tasks are only claimed by the dispatch loop). Invalid targets are rejected with the list of legal targets from the current status.",
     parameters: PARAMETERS,
     output: {
       schema: {

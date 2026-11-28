@@ -104,7 +104,7 @@ export type LoopEscalation =
       readonly reason: string;
     }
   | {
-      /** 单任务暂停挂起（pauseTask 写点①的挂起投影载荷） */
+      /** 单任务暂停挂起（transition_task 在飞径——driver.pause 写点的挂起投影载荷） */
       readonly kind: "task-paused";
       readonly ownerSessionId: string;
       readonly source: ContainerRef;
@@ -197,7 +197,7 @@ export type LoopStopLoopResult =
   | { readonly ok: false; readonly code: "no-active-loop" | "forbidden"; readonly suspended: boolean; readonly ownerSessionId: string }
 
 /**
- * 单任务暂停返回（pause_task / transition_task 在飞径共同消费面——typed 拒绝五径：
+ * 单任务暂停返回（transition_task 在飞径消费面——typed 拒绝五径：
  * no-active-loop / forbidden / reason-required / no-in-progress-task / target-mismatch）；
  * suspended/ownerSessionId 随行供自解释文案。ok 径 taskStatus = 实际真化目标态
  * （suspended 缺省 / interrupted——工具返回文本如实呈报当前状态）。
@@ -232,7 +232,7 @@ export interface LoopDriver {
    */
   stopLoop(input: { readonly loopId: LoopInstanceId; readonly requesterSessionId: string }): Promise<LoopStopLoopResult>;
   /**
-   * 单任务暂停（pause_task 消费面；transition_task 在飞径同缝——task-tools-transition
+   * 单任务暂停（transition_task 消费面——task-tools-transition
    * Goal #2）：硬中断在飞 worker → 任务真化目标态（缺省 suspended；interrupted 目标 =
    * 硬中断后真化 interrupted，不随 resume 自动恢复领取）→ 循环置 LoopRecord.suspended
    * 挂起（dispatch_task re-entry resume 续跑）。归属守卫与 stopLoop 同权限面：运行中仅

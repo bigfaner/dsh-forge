@@ -201,7 +201,7 @@ export function validateFeatureTasks(deps: ValidateDeps, input: ValidateContaine
     if (allSatisfied) {
       violations.push({
         kind: "liveness",
-        message: `blocked 但前置全满足（stale——可经 unblockTask 解除或 submitTask 直达结算收口；恢复钩子漏接为常见成因）：${natural(t)}`,
+        message: `blocked 但前置全满足（stale——可经 transition_task(to_status=pending) 解除或 submitTask 直达结算收口；恢复钩子漏接为常见成因）：${natural(t)}`,
         taskRef: ref(t),
       });
       continue;

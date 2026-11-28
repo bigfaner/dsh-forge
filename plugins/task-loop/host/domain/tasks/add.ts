@@ -760,7 +760,7 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
           fail("blockSource", "ERR_BLOCK_SOURCE_REQUIRED", `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——block_source 缺省或为 false`, "源已 blocked 必带 block_source=true（建 fix 链等待边，fix 完成即恢复源）");
         }
         if (hit.task_status === "in_progress") {
-          fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 pauseTask 源任务 → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume");
+          fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume");
         }
         if ((["completed", "skipped", "rejected"] as readonly string[]).includes(hit.task_status)) {
           fail("blockSource", "ERR_BLOCK_SOURCE_TERMINAL", `源任务 ${slug}/${item.sourceTask.localId} 已终态`, "源已终态——改用 disc 径（不携 block_source）或改选未终态源");

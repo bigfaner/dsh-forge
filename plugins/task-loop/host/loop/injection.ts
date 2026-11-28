@@ -123,6 +123,7 @@ const P1_TEMPLATE = `【任务循环协作规则】
 **任务操作**
 - 派修复任务用 addTask（source_task 指向问题任务，blockSource=true；修复完成前问题任务保持阻塞，完成后自动恢复）。
 - 调整范围或验收标准用 updateTask（仅适用于 pending / blocked / suspended 且未在执行中的任务）。
+- 暂停在飞任务用 transition_task（to_status='suspended'，经循环面执行——在飞 worker 先中断、循环挂起，处理完成后 dispatchTask 续跑）。
 **查看进展**
 - 挂起后需要任务详情：用 queryTask 查该任务。
 - 做整体规划需要进度：用 taskStats / listTasks。

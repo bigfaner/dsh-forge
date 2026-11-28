@@ -327,7 +327,7 @@ export class BeforeSuccessorInvalidError extends Error {
   constructor(data: BeforeSuccessorInvalidData) {
     const advice =
       data.action === "pauseTask"
-        ? "先对该任务调用 pauseTask（落 suspended）后再重试 before 挂边"
+        ? "该任务 in_progress——先经 transition_task 将其转 suspended（to_status=suspended）再处置"
         : data.action === "human"
           ? "interrupted 任务不在 before 工具面——请走 human 通道（transitionTask）处置"
           : "后继已终态，插入无意义——请改选未终态后继";
@@ -462,7 +462,7 @@ export class PhaseGateUnsettledError extends Error {
       `容器实现链阶段门未收口：${data.taskRef.slug}/${data.taskRef.localId} 需待容器实现链全部终态 ` +
         `（completed/skipped）后方可领取——链上未终态：\n` +
         `${data.unsettled.map((u) => `- ${u.slug}/${u.localId} ${u.taskStatus}`).join("\n")}\n` +
-        `等待容器实现链收口；链卡死时走处置阶梯（pauseTask/人工）` +
+        `等待容器实现链收口；链卡死时走处置阶梯（transition_task/人工）` +
         `（project ${data.projectKey}，container ${data.containerSlug}）`,
     );
     this.name = "PhaseGateUnsettledError";
@@ -488,7 +488,7 @@ export class BlockSourceInProgressError extends Error {
   constructor(data: BlockSourceInProgressData) {
     super(
       `block_source 源任务在飞：${data.taskRef.slug}/${data.taskRef.localId} 当前 in_progress——` +
-        `先 pauseTask 源任务 → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume（project ${data.projectKey}）`,
+        `先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume（project ${data.projectKey}）`,
     );
     this.name = "BlockSourceInProgressError";
     this.data = data;
