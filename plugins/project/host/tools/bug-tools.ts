@@ -1,9 +1,10 @@
-// bug 四 tool 定义（plugin-project bug 写径/读径 agent tool 面——fix-bug 两阶段落库的
-// 官方宿主挂载缝）：record_bug / resolve_bug 两写径 + get_bug / list_bugs 两读径，薄封装
-// 消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 旧定义（packages/plugin-forge
+// bug 五 tool 定义（plugin-project bug 写径/读径 agent tool 面——fix-bug 两阶段落库的
+// 官方宿主挂载缝）：record_bug / resolve_bug / update_bug 三写径 + get_bug / list_bugs 两读径，
+// 薄封装消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 旧定义（packages/plugin-forge
 // src/tools/record-bug.ts 等）为旧宿主形态，本文件为官方 harness 迁移正本：
 // - 注册名 snake_case（官方宿主注册名惯例——task-loop tools 同刻度；worker allowlist
-//   WORKER_BUG_ESSENTIAL_TOOLS 三名词即本面 record_bug/resolve_bug/get_bug）。
+//   WORKER_BUG_ESSENTIAL_TOOLS 名词即本面 record_bug/resolve_bug/get_bug/list_bugs——
+//   update_bug 仅主会话，不进 worker allowlist）。
 // - 身份/归属解析下沉执行点：report/fix session id = 执行会话（键缺席降级缺席）；
 //   projectId = 装配注入 resolver（cwd → projects 行派生）；reporter/fixer/证据反查
 //   = 服务端 git 解析径（service.ts 承载）。
@@ -203,6 +204,86 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
   };
 }
 
+// ── update_bug ──
+
+const UPDATE_BUG_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: { card: BUG_CARD_SUCCESS_SCHEMA },
+  required: ["card"],
+} as const;
+
+function renderUpdateBug(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
+  const v = value as { card: BugCard };
+  const card = v.card;
+  return [{ type: "text", text: [`✓ Bug updated (${card.bugStatus}) — ${card.summary}`, ...cardLinesOf(card)].join("\n") }];
+}
+
+/** 可清空字符串参（在场即须为 string；空串保留——置空语义由服务层承接，不走 optionalString 的空串归缺省） */
+function clearableString(a: Record<string, unknown>, key: string): string | undefined {
+  const v = a[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new Error(`update_bug: ${key} must be a string`);
+  return v;
+}
+
+function createUpdateBugTool(deps: BugToolsDeps): BugToolDefinition {
+  return {
+    name: "update_bug",
+    description:
+      "Revise a registered bug while it is still open (post-registration cognitive update; main-session only). Settable fields: summary / bug_desc / trigger_desc / expected (full replacement), actual / suspected (APPENDED as a timestamped section — original text preserved; pass empty string to clear suspected), error_type (empty string clears), recurrence_of (another bug_id to re-point the chain, empty string to unlink). note is REQUIRED — why the revision. Terminal rows (fixed/unresolved/closed) are frozen — rejected. bug_status goes through resolve_bug, not here. Each revision is recorded in bug_revisions (fields_changed + note; session resolved server-side).",
+    parameters: {
+      type: "object",
+      properties: {
+        bug_id: { type: "string", description: "Bug id returned by record_bug." },
+        note: { type: "string", description: "REQUIRED — why this revision (recorded in bug_revisions)." },
+        summary: { type: "string", description: "Full replacement; max 50 chars. Omit = unchanged." },
+        bug_desc: { type: "string", description: "Full replacement. Omit = unchanged." },
+        trigger_desc: { type: "string", description: "Full replacement. Omit = unchanged." },
+        expected: { type: "string", description: "Full replacement. Omit = unchanged." },
+        actual: { type: "string", description: "Appended as a timestamped section (original text preserved). Omit = unchanged." },
+        suspected: { type: "string", description: "Appended as a timestamped section; empty string clears. Omit = unchanged." },
+        error_type: { type: "string", description: "Full replacement; empty string clears. Omit = unchanged." },
+        recurrence_of: { type: "string", description: "Re-point to another bug_id (dangling rejected); empty string unlinks. Omit = unchanged." },
+      },
+      required: ["bug_id", "note"],
+    },
+    output: { schema: UPDATE_BUG_OUTPUT_SCHEMA, render: renderUpdateBug },
+    async execute(args: unknown, exec: BugToolExecFace): Promise<{ card: BugCard }> {
+      const a = requireArgsObject(args, "update_bug");
+      const session = sessionContextOf(exec);
+      const projectId = await requireProjectId(deps.resolveProjectId, session);
+      const opt = (key: string) => optionalString(a, key, "update_bug");
+      const clearable = (key: string) => clearableString(a, key);
+      const summary = opt("summary");
+      const bugDesc = opt("bug_desc");
+      const triggerDesc = opt("trigger_desc");
+      const expected = opt("expected");
+      const actual = opt("actual");
+      const suspected = clearable("suspected");
+      const errorType = clearable("error_type");
+      const recurrenceOf = clearable("recurrence_of");
+      const sessionId = optionalSessionId(session);
+      const card = await bugsOf(deps).updateBug(
+        {
+          projectId,
+          bugId: requiredString(a, "bug_id", "update_bug"),
+          note: requiredString(a, "note", "update_bug"),
+          ...(summary !== undefined ? { summary } : {}),
+          ...(bugDesc !== undefined ? { bugDesc } : {}),
+          ...(triggerDesc !== undefined ? { triggerDesc } : {}),
+          ...(expected !== undefined ? { expected } : {}),
+          ...(actual !== undefined ? { actual } : {}),
+          ...(suspected !== undefined ? { suspected } : {}),
+          ...(errorType !== undefined ? { errorType } : {}),
+          ...(recurrenceOf !== undefined ? { recurrenceOf: recurrenceOf === "" ? null : recurrenceOf } : {}),
+        },
+        ...(sessionId !== undefined ? [{ sessionId }] : []),
+      );
+      return { card };
+    },
+  };
+}
+
 // ── get_bug ──
 
 const GET_BUG_OUTPUT_SCHEMA = {
@@ -320,7 +401,7 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
   };
 }
 
-/** bug 工具族装配（四员单源——注册缝逐枚消费） */
+/** bug 工具族装配（五员单源——注册缝逐枚消费；update_bug 仅主会话，不入 worker allowlist） */
 export function createBugTools(deps: BugToolsDeps): readonly BugToolDefinition[] {
-  return [createRecordBugTool(deps), createResolveBugTool(deps), createGetBugTool(deps), createListBugsTool(deps)];
+  return [createRecordBugTool(deps), createResolveBugTool(deps), createUpdateBugTool(deps), createGetBugTool(deps), createListBugsTool(deps)];
 }

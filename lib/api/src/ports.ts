@@ -9,6 +9,7 @@ import type {
   RegisterBugInput,
   RegisterBugResult,
   ResolveBugInput,
+  UpdateBugInput,
 } from './dto/bugs.js'
 import type { BugErrorTypeAggregate } from './dto/forge.js'
 import type { ProjectService } from './dto/project.js'
@@ -94,6 +95,8 @@ export interface ProjectResolutionPort {
 export interface BugsServicePort {
   registerBug(input: RegisterBugInput): Promise<RegisterBugResult>
   resolveBug(input: ResolveBugInput): Promise<BugCard>
+  /** 登记后认知更新（仅主会话——不进 WORKER_BUG_ESSENTIAL_TOOLS）；session_id 由执行会话解析注入，不手填 */
+  updateBug(input: UpdateBugInput, session?: { readonly sessionId?: string }): Promise<BugCard>
   listBugs(q: ListBugsQuery): Promise<BugCard[]>
   getBug(q: GetBugQuery): Promise<GetBugResponse>
   aggregateByErrorType(projectId: string): Promise<readonly BugErrorTypeAggregate[]>

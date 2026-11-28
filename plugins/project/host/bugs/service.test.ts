@@ -985,3 +985,123 @@ describe('listBugs：closed 行读面（修正面 v2——search 命中 close_re
     expect(active.map((b) => b.bugId)).toEqual([open2.bugId, open1.bugId, '11111111-1111-4111-8111-111111111111'])
   })
 })
+
+// ─────────────────────────── updateBug（修正面 v2——登记后认知更新） ───────────────────────────
+describe('updateBug：open 态可改八字段 + actual/suspected 追加 + bug_revisions 留痕 + 终态拒修', () => {
+  it('AC1 整段替换字段（summary/bug_desc/trigger_desc/expected/error_type）落新值 + 留痕行（before→after + note + seq 1）+ 通知', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { errorType: 'api' })
+    const card = await s.updateBug({
+      projectId: fx.projectId,
+      bugId: bug.bugId,
+      note: '根因改判：归因写错',
+      summary: '改判后的摘要',
+      bugDesc: '新描述',
+      triggerDesc: '新触发',
+      expected: '新期望',
+      errorType: 'paging',
+    })
+    expect(card.summary).toBe('改判后的摘要')
+    expect(card.bugDesc).toBe('新描述')
+    expect(card.triggerDesc).toBe('新触发')
+    expect(card.expected).toBe('新期望')
+    expect(card.errorType).toBe('paging')
+    expect(card.bugStatus).toBe('open')
+    expect(card.updatedAt >= card.createdAt).toBe(true)
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs).toHaveLength(1)
+    expect(revs[0]).toMatchObject({ bugId: bug.bugId, revisionSeq: 1, note: '根因改判：归因写错' })
+    const changed = JSON.parse(revs[0]!.fieldsChangedJson) as Record<string, { before: string | null; after: string | null }>
+    expect(changed.summary).toEqual({ before: REGISTER_BASE.summary, after: '改判后的摘要' })
+    expect(changed.errorType).toEqual({ before: 'api', after: 'paging' })
+    expect(changed.bugDesc).toEqual({ before: REGISTER_BASE.bugDesc, after: '新描述' })
+    expect(fx.notify).toHaveLength(2) // 登记 + 修正各一
+  })
+
+  it('AC2 actual/suspected 修正为追加一段（带时间戳分隔）——原文本保留；再次追加继续累积', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
+    const first = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '观察补充', actual: '补充：仅 HTTPS 触发', suspected: 'apps/host/auth.ts:120' })
+    expect(first.actual.startsWith(REGISTER_BASE.actual)).toBe(true)
+    expect(first.actual).toContain('修正追加')
+    expect(first.actual).toContain('补充：仅 HTTPS 触发')
+    expect(first.suspected).toContain('apps/host/auth.ts:88')
+    expect(first.suspected).toContain('apps/host/auth.ts:120')
+    // 第二次追加：首追段原样保留
+    const second = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '再观察', actual: '补充：HTTP 也触发' })
+    expect(second.actual).toContain('补充：仅 HTTPS 触发')
+    expect(second.actual).toContain('补充：HTTP 也触发')
+    expect(second.actual.split('修正追加')).toHaveLength(3) // 头行两处 + 正文外一处分隔计数
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs.map((r) => r.revisionSeq)).toEqual([1, 2])
+    expect(JSON.parse(revs[0]!.fieldsChangedJson)).toMatchObject({ actual: { before: REGISTER_BASE.actual } })
+  })
+
+  it('AC1 置空：suspected 空白 = 置空；recurrenceOf null = 摘链（改向同径）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const root = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '链根' })).card
+    const relapse = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '复发', suspected: 'a.ts:1', recurrenceOf: root.bugId })).card
+    const unlinked = await s.updateBug({ projectId: fx.projectId, bugId: relapse.bugId, note: '挂错链', suspected: '  ', recurrenceOf: null })
+    expect('suspected' in unlinked).toBe(false)
+    expect('recurrenceOf' in unlinked).toBe(false)
+    // 改向：指向另一存在行
+    const other = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '另条' })).card
+    const repointed = await s.updateBug({ projectId: fx.projectId, bugId: relapse.bugId, note: '改挂另条', recurrenceOf: other.bugId })
+    expect(repointed.recurrenceOf).toBe(other.bugId)
+    // 置空/改向各留痕一行
+    expect(fx.domain.repos.bugs.listRevisions(relapse.bugId)).toHaveLength(2)
+  })
+
+  it('AC1 终态行拒修（ERR_BUG_ALREADY_RESOLVED）——零留痕零通知；recurrence_of 非法/悬空拒写', async () => {
+    const fx = makeFixture({ 'config user.name': 'faner', 'worktree list --porcelain': PORCELAIN_HIT })
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'fixed', commitHash: 'b'.repeat(40) })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: 'x', summary: '不应落' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'fixed' } })
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(2) // 登记 + fixed，无修正通知
+    // 校验先于写：非法形制 / 悬空引用
+    const open = await registerOpen(fx, { summary: '仍 open' })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: open.bugId, note: 'x', recurrenceOf: 'not-a-bug-id' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_INVALID' })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: open.bugId, note: 'x', recurrenceOf: '01234567-89ab-cdef-0123-456789abcdef' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_DANGLING' })
+    expect(fx.domain.repos.bugs.get(open.bugId)?.recurrenceOf).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(open.bugId)).toHaveLength(0)
+  })
+
+  it('AC3 note 必填（空白拒 ERR_REASON_REQUIRED）；summary 超 50 字拒（ERR_BUG_SUMMARY_TOO_LONG）——校验零副作用', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await expect(s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '  ', summary: 'x' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: 'n', summary: '四'.repeat(51) }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_SUMMARY_TOO_LONG' })
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(1)
+  })
+
+  it('AC3 getBug 返回全部 revisions（seq 升序；session_id 服务端解析注入——缺席键缺省）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    expect((await s.getBug({ projectId: fx.projectId, bugId: bug.bugId })).revisions).toEqual([])
+    await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '第一次', summary: '改一' })
+    await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '第二次', summary: '改二' }, { sessionId: 's-main' })
+    const got = await s.getBug({ projectId: fx.projectId, bugId: bug.bugId })
+    expect(got.revisions).toHaveLength(2)
+    expect(got.revisions!.map((r) => r.revisionSeq)).toEqual([1, 2])
+    expect(got.revisions!.map((r) => r.note)).toEqual(['第一次', '第二次'])
+    expect(got.revisions![0]!.sessionId).toBeUndefined() // 缺席会话 = 键缺席
+    expect(got.revisions![1]!.sessionId).toBe('s-main')
+    expect(got.card.summary).toBe('改二') // 主行存最新值
+  })
+})

@@ -22,18 +22,20 @@ const cardOf = (bugId: string, over: Partial<BugCard> = {}): BugCard => ({
   ...over,
 });
 
-/** BugsServicePort 桩（只实现四工具消费面） */
+/** BugsServicePort 桩（只实现五工具消费面） */
 function bugsStub(): BugsServicePort & {
   registerBug: ReturnType<typeof vi.fn>;
   resolveBug: ReturnType<typeof vi.fn>;
+  updateBug: ReturnType<typeof vi.fn>;
   getBug: ReturnType<typeof vi.fn>;
   listBugs: ReturnType<typeof vi.fn>;
 } {
   const registerBug = vi.fn().mockResolvedValue({ card: cardOf("b1"), errorTypeSuggestions: ["race-condition"] } satisfies RegisterBugResult);
   const resolveBug = vi.fn().mockResolvedValue(cardOf("b1", { bugStatus: "fixed", commitHash: "abc1234" }));
+  const updateBug = vi.fn().mockResolvedValue(cardOf("b1", { summary: "revised", updatedAt: "2026-01-02T00:00:00.000Z" }));
   const getBug = vi.fn().mockResolvedValue({ card: cardOf("b1") });
   const listBugs = vi.fn().mockResolvedValue([cardOf("b1"), cardOf("b2")]);
-  return { registerBug, resolveBug, getBug, listBugs } as unknown as ReturnType<typeof bugsStub>;
+  return { registerBug, resolveBug, updateBug, getBug, listBugs } as unknown as ReturnType<typeof bugsStub>;
 }
 
 /** 装配 + 会话桩（cwd = Z:\proj ↔ projectId = p1） */
@@ -48,10 +50,11 @@ function harness() {
 }
 
 describe("bug 工具族装配", () => {
-  it("四员注册名 = worker allowlist 三名词 + list_bugs（snake_case 单源锚）", () => {
+  it("五员注册名 = worker allowlist 四名词 + update_bug（主会话专属；snake_case 单源锚）", () => {
     expect(createBugTools({ bugs: () => bugsStub(), resolveProjectId: () => "p1" }).map((t) => t.name)).toEqual([
       "record_bug",
       "resolve_bug",
+      "update_bug",
       "get_bug",
       "list_bugs",
     ]);
@@ -111,6 +114,61 @@ describe("resolve_bug", () => {
   it("outcome 词表外拒", async () => {
     const { tools, exec } = harness();
     await expect(tools["resolve_bug"].execute({ bug_id: "b1", outcome: "wontfix" }, exec())).rejects.toThrow(/outcome/);
+  });
+});
+
+describe("update_bug", () => {
+  it("蛇形参 → 驼峰透传 + 会话键注入（session_id 服务端解析——不手填工具参）", async () => {
+    const { stub, tools, exec } = harness();
+    await tools["update_bug"].execute(
+      { bug_id: "b1", note: "根因改判", summary: "revised", bug_desc: "d2", trigger_desc: "t2", expected: "e2", actual: "a2", suspected: "f.ts:2", error_type: "api", recurrence_of: "b0" },
+      exec("Z:\\proj", "s9"),
+    );
+    expect(stub.updateBug).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "p1",
+        bugId: "b1",
+        note: "根因改判",
+        summary: "revised",
+        bugDesc: "d2",
+        triggerDesc: "t2",
+        expected: "e2",
+        actual: "a2",
+        suspected: "f.ts:2",
+        errorType: "api",
+        recurrenceOf: "b0",
+      }),
+      { sessionId: "s9" },
+    );
+  });
+
+  it("缺席字段 = 键缺席（保持原值）；recurrence_of 空串 = null（摘链）；suspected 空串 = 置空；session 键缺席降级", async () => {
+    const { stub, tools, exec } = harness();
+    await tools["update_bug"].execute({ bug_id: "b1", note: "摘链", recurrence_of: "", suspected: "" }, exec("Z:\\proj", ""));
+    expect(stub.updateBug).toHaveBeenCalledWith(
+      {
+        projectId: "p1",
+        bugId: "b1",
+        note: "摘链",
+        suspected: "",
+        recurrenceOf: null,
+      },
+    );
+  });
+
+  it("output 形状 = {card} 对象包装 + render 投影 updated 文本", async () => {
+    const { tools, exec } = harness();
+    const r = (await tools["update_bug"].execute({ bug_id: "b1", note: "n" }, exec())) as { card?: BugCard };
+    expect("card" in r).toBe(true);
+    const out = tools["update_bug"].output.render({}, { card: cardOf("b1", { summary: "revised" }) });
+    expect(out[0].text).toContain("✓ Bug updated");
+    expect(out[0].text).toContain("revised");
+  });
+
+  it("cwd 无匹配项目 → typed ERR_WORKSPACE_NOT_REGISTERED；note 缺席拒", async () => {
+    const { tools, exec } = harness();
+    await expect(tools["update_bug"].execute({ bug_id: "b1", note: "n" }, exec("Z:\\other"))).rejects.toBeInstanceOf(WorkspaceNotRegisteredError);
+    await expect(tools["update_bug"].execute({ bug_id: "b1" }, exec())).rejects.toThrow(/note/);
   });
 });
 

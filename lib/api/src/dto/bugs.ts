@@ -125,10 +125,12 @@ export interface GetBugQuery {
   bugId: string
 }
 
-/** getBug 响应（全卡 + 链上下文；孤条 chain 缺席——单条 bug 弹框语言不变） */
+/** getBug 响应（全卡 + 链上下文 + 修正留痕；孤条 chain 缺席——单条 bug 弹框语言不变） */
 export interface GetBugResponse {
   card: BugCard
   chain?: BugChainContext
+  /** bug_revisions 全量留痕（修正序号升序；无修正 = 空集） */
+  revisions?: BugRevision[]
 }
 
 /** commit 变更文件行（git show --name-status 解析——fixed 证据的变更内容呈现） */
