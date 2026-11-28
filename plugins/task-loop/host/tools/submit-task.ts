@@ -1,9 +1,10 @@
-// submitTask tool（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面收口 28→14）：
-// 顶层入参恰 14 项（slug/local_id/result/summary/gate/ac_results/files/evidence/
-// evidence_debt/blocked/facets/key_decisions/commit_hash/notes），必填前三；退役参数
+// submitTask tool（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面收口 28→14；
+// task-tools-card-query Goal #2——facets 顶层入参退役 14→13）：顶层入参恰 13 项
+// （slug/local_id/result/summary/gate/ac_results/files/evidence/evidence_debt/blocked/
+// key_decisions/commit_hash/notes），必填前三；退役参数
 // （gate_* 平铺、tests_passed/tests_failed/coverage、runtime_evidence_*、
 // evidence_debt_suite/specs/note、files_created/files_modified、reason、
-// block_classification_* 等）全部移出 schema——不做旧参数兼容。
+// block_classification_*、facets 等）全部移出 schema——不做旧参数兼容。
 // 服务端能算的不让 agent 报：ac_results 项只带 {met, evidence?}，判据原文由工具层按
 // 任务定义同序补齐（条数不等即拒，省略按 0 条计）；files = {created, modified, removed}
 // 三组，落库 evidence_json.files = created+modified 有序并集去掉 removed（工具层派生）。
@@ -309,8 +310,9 @@ export function createSubmitTaskTool(deps: {
       "classification in blocked.kind; " +
       "blocked.recurrence_of names the ledger predecessor bug_id for the recurrence case; a blocked card may " +
       "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
-      "(forward slashes). On success, evidence and evidence_debt are mutually exclusive and facets touching a " +
-      "non-exempt runtime domain require exactly one — evidence.artifacts entries must exist on disk; declaring " +
+      "(forward slashes). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
+      "definition declares non-exempt runtime facets (the facets column set at card creation) requires exactly " +
+      "one of them — evidence.artifacts entries must exist on disk; declaring " +
       "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
     parameters: {
       type: "object",
@@ -379,12 +381,6 @@ export function createSubmitTaskTool(deps: {
             recurrence_of: { type: "string", description: "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence)." },
           },
         },
-        facets: {
-          type: "array",
-          items: { type: "string" },
-          description:
-            "Runtime assembly facets declaration: facets the deliverable touches at runtime (ui/api/cli/tui/desktop/web-server/mq, etc.); 'library'/'sdk'/'pure-logic'/'docs' declare the exempt domain. On result=success, a non-exempt declaration requires evidence or evidence_debt.",
-        },
         key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions, split out of the summary." },
         commit_hash: { type: "string", description: "Commit hash containing the change." },
         notes: { type: "string", description: "Free-form notes." },
@@ -422,13 +418,6 @@ export function createSubmitTaskTool(deps: {
       const blocked = blockedOf(a, result, TOOL);
       const files = filesOf(a, TOOL);
       const { evidence, evidenceDebt } = evidenceOf(a, TOOL);
-      const facets = optionalStringArray(a, "facets", TOOL);
-      if (facets !== undefined && facets.length === 0) {
-        throw new Error(
-          `${TOOL}: facets — expected a non-empty array of facet names when given, got an empty array; ` +
-            `list the runtime assembly facets the deliverable touches, or omit facets entirely`,
-        );
-      }
 
       // 判据定义取数（服务端能算的不让 agent 报）：条数同数门 + 判据原文同序补齐
       const row = resolveTaskRef(deps.verbDeps.db, projectKey, { slug, localId });
@@ -483,7 +472,6 @@ export function createSubmitTaskTool(deps: {
         ...(gate !== undefined ? { gate } : {}),
         ...(optionalString(a, "commit_hash", TOOL) !== undefined ? { commitHash: optionalString(a, "commit_hash", TOOL) } : {}),
         ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
-        ...(facets !== undefined ? { facets } : {}),
         ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
       };
       return submitTask(deps.verbDeps, input);

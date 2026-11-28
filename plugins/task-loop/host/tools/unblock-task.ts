@@ -9,7 +9,7 @@ import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } f
 
 const TOOL = "unblock_task";
 
-/** 结算面负载键黑名单（schema 面不接受——非结算语义，命中即拒；恰为 submit_task 现役 12 键，
+/** 结算面负载键黑名单（schema 面不接受——非结算语义，命中即拒；恰为 submit_task 现役 11 键，
  *  reason 是本工具自身入参不在名单内，已退役名全部移除） */
 export const SETTLEMENT_LOAD_KEYS = [
   "result",
@@ -19,7 +19,6 @@ export const SETTLEMENT_LOAD_KEYS = [
   "key_decisions",
   "commit_hash",
   "notes",
-  "facets",
   "gate",
   "evidence",
   "evidence_debt",

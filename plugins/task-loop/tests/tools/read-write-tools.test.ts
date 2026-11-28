@@ -150,16 +150,15 @@ describe("unblock_task reason 必带 + 结算负载黑名单", () => {
     await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "  " }, {})).rejects.toThrow(/reason must be a non-empty string/);
   });
 
-  it("结算面负载键命中即拒（ac_results / gate / facets 指认 submit_task）", async () => {
+  it("结算面负载键命中即拒（ac_results / gate 指认 submit_task）", async () => {
     const tool = toolOf("unblock");
     await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", ac_results: [] }, {})).rejects.toThrow(/submit_task/);
     await expect(
       tool.execute({ slug: "alpha", local_id: "1", reason: "x", gate: { compile: true, fmt: true, lint: true, test: true } }, {}),
     ).rejects.toThrow(/settlement\/gate\/AC loads/);
-    await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", facets: ["ui"] }, {})).rejects.toThrow(/facets/);
   });
 
-  it("结算负载键名单恰为 12 个现役键（已退役名全部移除，reason 不在名单内），逐键命中即拒", async () => {
+  it("结算负载键名单恰为 11 个现役键（facets 已退役不在名单，reason 不在名单内），逐键命中即拒", async () => {
     expect([...SETTLEMENT_LOAD_KEYS]).toEqual([
       "result",
       "summary",
@@ -168,7 +167,6 @@ describe("unblock_task reason 必带 + 结算负载黑名单", () => {
       "key_decisions",
       "commit_hash",
       "notes",
-      "facets",
       "gate",
       "evidence",
       "evidence_debt",
@@ -176,7 +174,7 @@ describe("unblock_task reason 必带 + 结算负载黑名单", () => {
     ]);
     const tool = toolOf("unblock");
     for (const key of SETTLEMENT_LOAD_KEYS) {
-      const value = key === "facets" ? ["ui"] : key === "ac_results" ? [] : key === "gate" ? { compile: true } : "x";
+      const value = key === "ac_results" ? [] : key === "gate" ? { compile: true } : "x";
       await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", [key]: value }, {})).rejects.toThrow(
         /settlement\/gate\/AC loads are not accepted/,
       );

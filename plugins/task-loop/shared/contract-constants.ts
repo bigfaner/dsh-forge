@@ -17,16 +17,10 @@ export const TASK_LOOP_DB_FILENAME = "task-loop.db";
 export const AC_RESULTS_KEY = "ac_results";
 
 /**
- * 运行期装配面声明键（submit_task 入参 `facets`——两跳更名终态
- * runtime_surface → runtime_face → facets；evidence_json fields 键同位冻结）。
+ * 运行期装配面声明键（evidence_json fields 键同位冻结——历史结算载荷兼容；
+ * submit_task 顶层入参 facets 已退役，强制域改读任务定义 task_tasks.facets 列）。
  */
 export const FACETS_KEY = "facets";
-
-/**
- * 任务定义 facets 提示键（task context_json 的 KEY=VALUE 条目键——to-tasks 拆解时把
- * 交付档位期望面逗号分隔预填，如 `facets=ui,api`；submit_task 结算 facets ≠ 提示仅 warn）。
- */
-export const FACETS_HINT_CONTEXT_KEY = "facets";
 
 /**
  * 任务定义 facets 封闭词表（task-tools-card-query——强制域判定建卡约束）：add_tasks /

@@ -1,5 +1,6 @@
 // submit_task 工具层契约测试（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面
-// 收口 28→14）：顶层恰 14 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
+// 收口 28→14；task-tools-card-query Goal #2——facets 顶层入参退役 14→13，强制域门改读
+// 任务定义 facets 列）：顶层恰 13 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
 // ac_results 只带 {met, evidence?}——条数同数门 + 判据原文服务端补齐；文件并集去掉
 // removed；互斥与在场性门；落库 fields 不带 testsPassed/testsFailed/coverage。
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,21 +26,31 @@ beforeEach(() => {
     (await tool.execute({ slug: "alpha", local_id: "1", ...args }, {})) as Awaited<ReturnType<typeof exec>>;
 });
 
-/** 种 in_progress 任务（ac_json 可选——AC 证据门用；type 默认 coding-feature；localId 缺省 "1"） */
-function seedInProgress(acJson: string[] | null, type = "coding-feature", localId = "1"): string {
+/** 种 in_progress 任务（ac_json 可选——AC 证据门用；type 默认 coding-feature；localId 缺省 "1"；facets 列可选——强制域门用） */
+function seedInProgress(acJson: string[] | null, type = "coding-feature", localId = "1", facets?: readonly string[]): string {
   const id = `t-alpha-${localId}`;
   h.db
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-         scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
-       VALUES (?, 'alpha', ?, 'T1', ?, 'in_progress', NULL, ?, NULL, NULL, NULL, NULL, 'medium', ?, ?, ?)`,
+         scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
+       VALUES (?, 'alpha', ?, 'T1', ?, 'in_progress', NULL, ?, NULL, NULL, ?, ?, NULL, 'medium', ?, ?, ?)`,
     )
-    .run(id, localId, type, acJson === null ? null : JSON.stringify(acJson), h.projectKey, NOW, NOW);
+    .run(
+      id,
+      localId,
+      type,
+      acJson === null ? null : JSON.stringify(acJson),
+      null, // context_json
+      facets !== undefined ? JSON.stringify([...facets]) : null,
+      h.projectKey,
+      NOW,
+      NOW,
+    );
   return id;
 }
 
-describe("入参面 14 项（顶层 schema 键集与必填）", () => {
-  it("properties 恰为 14 项、required 为 slug/local_id/result", () => {
+describe("入参面 13 项（顶层 schema 键集与必填）", () => {
+  it("properties 恰为 13 项、required 为 slug/local_id/result", () => {
     const props = Object.keys((tool.parameters as { properties: Record<string, unknown> }).properties).sort();
     expect(props).toEqual(
       [
@@ -48,7 +59,6 @@ describe("入参面 14 项（顶层 schema 键集与必填）", () => {
         "commit_hash",
         "evidence",
         "evidence_debt",
-        "facets",
         "files",
         "gate",
         "key_decisions",
@@ -213,7 +223,7 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
     seedInProgress(null);
     const missing = join(tmpdir(), `redesign-artifact-absent-${process.pid}.png`);
     await expect(
-      exec({ result: "success", summary: "done", facets: ["ui"], evidence: { face: "ui", artifacts: [missing] } }),
+      exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [missing] } }),
     ).rejects.toThrow(/evidence\.artifacts — expected every referenced artifact to exist on disk/);
 
     const dir = mkdtempSync(join(tmpdir(), "redesign-evidence-"));
@@ -222,7 +232,6 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
     const r = await exec({
       result: "success",
       summary: "done",
-      facets: ["ui"],
       evidence: { face: "ui", artifacts: [present], note: "走查截图" },
     });
     expect(r.status).toBe("completed");
@@ -231,21 +240,20 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
     expect(evidence.fields?.runtimeEvidence).toMatchObject({ face: "ui", artifacts: [present] });
   });
 
-  it("facets 含非豁免域未附 evidence/evidence_debt → 拒；evidence_debt 声明走通（debt 并 gates 键）", async () => {
-    seedInProgress(null);
-    await expect(exec({ result: "success", summary: "done", facets: ["web-server"] })).rejects.toThrow();
-    const id = seedInProgress(null, "coding-feature", "2");
+  it("任务定义 facets 含非豁免域未附 evidence/evidence_debt → 拒；evidence_debt 声明走通（debt 并 gates 键）", async () => {
+    seedInProgress(null, "coding-feature", "1", ["web-server"]);
+    await expect(exec({ result: "success", summary: "done" })).rejects.toThrow();
+    const id = seedInProgress(null, "coding-feature", "2", ["web-server"]);
     const r = await exec({
       local_id: "2",
       result: "success",
       summary: "done",
-      facets: ["web-server"],
       evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"], note: "欠真机 e2e" },
     });
     expect(r.status).toBe("completed");
     const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
     const evidence = JSON.parse(row.evidence_json) as { fields?: { facets?: string[] }; gates?: { evidenceDebt?: { suite: string; note?: string } } };
-    expect(evidence.fields?.facets).toEqual(["web-server"]);
+    expect(evidence.fields?.facets).toBeUndefined(); // 入参 facets 退役——落库 fields 不再带 facets
     expect(evidence.gates?.evidenceDebt).toMatchObject({ suite: "e2e", note: "欠真机 e2e" });
   });
 });
@@ -460,7 +468,7 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     const b = join(tmpdir(), `redesign-miss-b-${process.pid}.png`);
     let msg = "";
     try {
-      await exec({ result: "success", summary: "done", facets: ["ui"], evidence: { face: "ui", artifacts: [a, b] } });
+      await exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [a, b] } });
     } catch (e) {
       msg = (e as Error).message;
     }
@@ -471,14 +479,15 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     expect(msg).toContain("archive the forensic artifacts");
   });
 
-  it("强制域缺证据（域动词错误）：命中的非豁免 facets + 补 evidence / 声明 evidence_debt 两种改法", async () => {
-    seedInProgress(null);
-    await expect(exec({ result: "success", summary: "done", facets: ["ui", "docs"] })).rejects.toThrow(
+  it("强制域缺证据（域动词错误——判据读任务定义 facets 列）：命中的非豁免 facets + 补 evidence / 声明 evidence_debt 两种改法", async () => {
+    seedInProgress(null, "coding-feature", "1", ["ui", "docs"]);
+    await expect(exec({ result: "success", summary: "done" })).rejects.toThrow(
       /hit non-exempt facets: \[ui\](?!.*docs)/s,
     );
+    seedInProgress(null, "coding-feature", "2", ["web-server"]);
     let msg = "";
     try {
-      await exec({ result: "success", summary: "done", facets: ["web-server"] });
+      await exec({ local_id: "2", result: "success", summary: "done" });
     } catch (e) {
       msg = (e as Error).message;
     }

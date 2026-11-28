@@ -17,7 +17,7 @@
 // settlement append（同事务）→ submit 轨迹行 → 恢复钩子（completed 挂）；闭包尾部
 // （提交后）T2 应答增补 + emitTasksChanged。
 import { taskFilesUnion } from "./files.js";
-import { FACETS_HINT_CONTEXT_KEY, FACETS_KEY } from "../../../shared/contract-constants.js";
+import { FACETS_KEY } from "../../../shared/contract-constants.js";
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ProjectKeyDerivationError } from "@dsh-forge/lib-path";
 import {
@@ -58,31 +58,18 @@ import type {
 /** 归类 kind 合法集（T2 presence 校验——kind 非法同形拒绝；程序零语义判断） */
 const BLOCK_CLASSIFICATION_KINDS = new Set(["new-problem", "same-family-recurrence"]);
 
-/** 任务定义 facets 提示解析（context_json 的提示键逗号分隔形——提示缺席/畸形 = undefined 零对照）。 */
-function facetsHintOf(row: { readonly context_json: string | null }): readonly string[] | undefined {
-  if (row.context_json === null) return undefined;
+/** 任务定义 facets 解析（task_tasks.facets 列 JSON 字符串数组——NULL/畸形 = undefined 零对照）。 */
+function taskFacetsOf(row: { readonly facets: string | null }): readonly string[] | undefined {
+  if (row.facets === null) return undefined;
   try {
-    const ctx = JSON.parse(row.context_json) as unknown;
-    if (typeof ctx === "object" && ctx !== null && !Array.isArray(ctx)) {
-      const raw = (ctx as Record<string, unknown>)[FACETS_HINT_CONTEXT_KEY];
-      if (typeof raw === "string" && raw.trim() !== "") {
-        const parts = raw.split(",").map((f) => f.trim()).filter((f) => f !== "");
-        if (parts.length > 0) return parts;
-      }
+    const parsed = JSON.parse(row.facets) as unknown;
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((f) => typeof f === "string")) {
+      return parsed as readonly string[];
     }
   } catch {
-    // 畸形 context_json 跳过对照（不炸结算面）
+    // 畸形 facets 列跳过对照（不炸结算面）
   }
   return undefined;
-}
-
-/** facets 集合等值（trim+小写归一化后无序集相等）。 */
-function facetsSetEqual(a: readonly string[], b: readonly string[]): boolean {
-  const norm = (xs: readonly string[]): Set<string> =>
-    new Set(xs.map((x) => x.trim().toLowerCase()).filter((x) => x !== ""));
-  const sa = norm(a);
-  const sb = norm(b);
-  return sa.size === sb.size && [...sa].every((x) => sb.has(x));
 }
 
 /** T2 advisory 候选列表限幅（渐进式披露：候选 >5 条时 top-5 + 计数） */
@@ -297,7 +284,7 @@ export interface SubmitTaskInput {
   readonly coverage?: number;
   readonly notes?: string;
   readonly evidenceDebt?: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string };
-  /** 运行期装配面声明（工具入参 facets——两跳更名终态 runtime_surface→runtime_face→facets） */
+  /** 运行期装配面声明（submit_task 入参 facets 已退役——字段仅为快照基准输入保留，门判读不消费） */
   readonly facets?: readonly string[];
   readonly runtimeEvidence?: {
     readonly face: string;
@@ -395,37 +382,23 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         throw new TestEvidenceRequiredError({ acceptanceCriteria });
       }
 
-      // ②g 强制域取证声明门：声明命中运行期装配面 ∧ 取证/债务均缺席 → 拒
+      // ②g 强制域取证声明门（判据 = 任务定义 facets 列，submit_task 入参 facets 已退役——
+      //   task-tools-card-query Goal #2）：任务定义 facets 命中运行期装配面 ∧ 取证/债务均缺席 → 拒；
+      //   列为空（NULL = 本 Spec 落地前建的存量卡，迁移不回填）或全为豁免域 → 不设门。
       if (input.runtimeEvidence !== undefined && input.evidenceDebt !== undefined) {
         throw new RuntimeEvidenceConflictError({ verb: "submitTask" });
       }
+      const definitionFacets = taskFacetsOf(row);
       if (
-        input.facets !== undefined &&
-        input.facets.length > 0 &&
-        requiresRuntimeAssemblyEvidence(input.facets) &&
+        definitionFacets !== undefined &&
+        requiresRuntimeAssemblyEvidence(definitionFacets) &&
         input.runtimeEvidence === undefined &&
         input.evidenceDebt === undefined
       ) {
         // 非豁免 facets 明细随错误带回（错误信息四要素：命中的非豁免 facets + 两种改法）
         throw new RuntimeEvidenceRequiredError({
-          faces: input.facets.filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase())),
+          faces: definitionFacets.filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase())),
         });
-      }
-
-      // ②h facets 提示对照 warn 门（双 warn 机械门②——结算 facets ≠ 任务定义 facets
-      //   提示仅 warn 不拒写；提示缺席/结算未声明 = 零对照跳过，纯提示不设硬门）。
-      if (input.facets !== undefined) {
-        const hint = facetsHintOf(row);
-        if (hint !== undefined && !facetsSetEqual(input.facets, hint)) {
-          emitDiagOrFallback(deps.onDiag, {
-            level: "warn",
-            event: "facets-hint-drift",
-            message:
-              `submitTask 结算 facets ≠ 任务定义 facets 提示（对照仅提示）：` +
-              `${input.taskRef.slug}/${input.taskRef.localId} ` +
-              `expected=${JSON.stringify(hint)} actual=${JSON.stringify(input.facets)}`,
-          });
-        }
       }
     }
 

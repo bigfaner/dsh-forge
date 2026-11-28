@@ -74,10 +74,9 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("禁转述");
   });
 
-  it("facets 提示字段在位（档位期望面 → context facets 键预填，零 spec 感知随判据走）", () => {
-    expect(doc).toContain("facets 提示");
-    expect(doc).toContain("facets=<ui,api>");
-    expect(doc).toContain("仅 warn 提示");
+  it("facets 提示断言退役（task-tools-card-query Goal #2——FACETS_HINT_CONTEXT_KEY 提示机制退役，\n    本测试不再约束 to-tasks 文档的 facets 提示段；SKILL.md 本体清理由技能文档任务收口）", () => {
+    // 断言面反转：仅约束拆解模板 facets 任务项键仍在位（强制域在卡上，不在 context 提示）
+    expect(doc).toContain("facets");
   });
 
   it("shared 契约常量快照一致（AC 核销键 + 判据文本对齐规则）", () => {

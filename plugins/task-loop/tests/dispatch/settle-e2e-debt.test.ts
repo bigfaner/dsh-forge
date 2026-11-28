@@ -119,6 +119,16 @@ describe("改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）", () 
     });
   });
 
+  it("欠账 test-run 任务继承实现卡 facets（task-tools-card-query 派生表——结算证据门随卡走）；实现卡 facets 缺席 → 键缺席", async () => {
+    const withFacets = harness(successSettlement(true));
+    await settleWorkerRun({ tasks: withFacets.tasks, settlements: withFacets.settlements }, ctxOf({ facets: ["api"] }));
+    expect((withFacets.addTaskInputs[0] as { facets?: string[] }).facets).toEqual(["api"]);
+
+    const withoutFacets = harness(successSettlement(true));
+    await settleWorkerRun({ tasks: withoutFacets.tasks, settlements: withoutFacets.settlements }, ctxOf());
+    expect((withoutFacets.addTaskInputs[0] as { facets?: string[] }).facets).toBeUndefined();
+  });
+
   it("addTask 落库故障 fail-soft：结算保持 success（不回滚），result 零 evidenceDebt", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

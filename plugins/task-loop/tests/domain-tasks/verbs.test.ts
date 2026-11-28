@@ -19,13 +19,14 @@ beforeEach(() => {
 const claim = () => claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha" } });
 
 describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
-  async function inFlightTask(acceptance: string[] = []) {
+  async function inFlightTask(acceptance: string[] = [], facets?: readonly string[]) {
     const t = await addTask(h.verbDeps, {
       projectKey: h.projectKey,
       slug: "alpha",
       title: "T",
       type: "coding-feature",
       ...(acceptance.length > 0 ? { acceptanceCriteria: acceptance } : {}),
+      ...(facets !== undefined ? { facets } : {}),
     });
     await claim();
     return t;
@@ -90,60 +91,51 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     ).rejects.toMatchObject({ code: "ERR_AC_NOT_MET" });
   });
 
-  it("双 warn 机械门②：结算 facets ≠ 任务定义 facets 提示 warn（facets-hint-drift）；一致/提示缺席零 warn", async () => {
-    const diags: { level: string; event: string }[] = [];
-    const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string }) => diags.push(p) };
-    const t = await inFlightTask();
-    // 提示预填（context facets 键——to-tasks 拆解预填面）
-    h.db.prepare(`UPDATE task_tasks SET context_json = ? WHERE id = ?`).run(JSON.stringify({ facets: "docs" }), t.taskId);
-    // 提示与结算失配（豁免域标签——不经强制域取证门）→ warn + 落库
-    await submitTask(deps, {
+  it("强制域门改读任务定义 facets 列：非豁免 facets success 未附证据拒（ERR_RUNTIME_EVIDENCE_REQUIRED）；evidence_debt 声明走通", async () => {
+    const t = await inFlightTask([], ["ui"]);
+    await expect(
+      submitTask(h.verbDeps, {
+        projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
+      }),
+    ).rejects.toMatchObject({ code: "ERR_RUNTIME_EVIDENCE_REQUIRED" });
+    const r = await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
-      facets: ["pure-logic"],
+      evidenceDebt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
     });
-    expect(diags.some((d) => d.level === "warn" && d.event === "facets-hint-drift")).toBe(true);
-    // 一致 → 无 facets-hint-drift
-    const t2 = await inFlightTask();
-    h.db.prepare(`UPDATE task_tasks SET context_json = ? WHERE id = ?`).run(JSON.stringify({ facets: "docs" }), t2.taskId);
-    await submitTask(deps, {
-      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
-      facets: ["docs"],
-    });
-    expect(diags.filter((d) => d.event === "facets-hint-drift")).toHaveLength(1);
-    // 提示缺席 → 零对照零 warn
-    const t3 = await inFlightTask();
-    await submitTask(deps, {
-      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
-      facets: ["pure-logic"],
-    });
-    expect(diags.filter((d) => d.event === "facets-hint-drift")).toHaveLength(1);
+    expect(r.status).toBe("completed");
   });
 
-  it("双 warn 门跳过分支（零对照缺席即跳过）：判据缺席零 ac-criteria-drift + 结算 facets 未声明零 facets-hint-drift", async () => {
+  it("强制域门豁免分支：任务定义 facets 全为豁免域 / 列为空（存量卡 NULL）→ success 不设证据门", async () => {
+    const t1 = await inFlightTask([], ["docs"]);
+    const r1 = await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t1.localId }, result: "success", summary: "S",
+    });
+    expect(r1.status).toBe("completed");
+    // 列为空 = 本 Spec 落地前建的存量卡（迁移不回填）——不设门
+    const t2 = await inFlightTask();
+    const r2 = await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
+    });
+    expect(r2.status).toBe("completed");
+  });
+
+  it("ac-criteria-drift warn 门跳过分支（零对照缺席即跳过）：结算判据缺席 / 定义判据缺席 → 零 drift warn", async () => {
     const diags: { level: string; event: string }[] = [];
     const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string }) => diags.push(p) };
-    // 门① 跳过形 A：结算判据缺席（acceptanceCriteria undefined）∧ 定义判据在 → 零 drift warn
+    // 跳过形 A：结算判据缺席（acceptanceCriteria undefined）∧ 定义判据在 → 零 drift warn
     const t1 = await inFlightTask(["判据一"]);
     await submitTask(deps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t1.localId }, result: "success", summary: "S",
       gate: { test: true },
     });
     expect(diags.filter((d) => d.event === "ac-criteria-drift")).toHaveLength(0);
-    // 门① 跳过形 B：定义判据缺席（ac_json 非在——无 AC 任务）∧ 结算判据声明 → 同零对照
+    // 跳过形 B：定义判据缺席（ac_json 非在——无 AC 任务）∧ 结算判据声明 → 同零对照
     const t2 = await inFlightTask();
     await submitTask(deps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
       acceptanceCriteria: [{ criterion: "判据X", met: true }],
     });
     expect(diags.filter((d) => d.event === "ac-criteria-drift")).toHaveLength(0);
-    // 门② 跳过形：结算 facets 未声明（input.facets undefined）∧ 提示在 → 零对照零 warn
-    const t3 = await inFlightTask();
-    h.db.prepare(`UPDATE task_tasks SET context_json = ? WHERE id = ?`).run(JSON.stringify({ facets: "docs" }), t3.taskId);
-    await submitTask(deps, {
-      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
-    });
-    expect(diags.filter((d) => d.event === "facets-hint-drift")).toHaveLength(0);
-    expect(diags.filter((d) => d.level === "warn")).toHaveLength(0);
   });
 
   it("blocked 结算：in_progress→blocked + evidence_json.reason 权威承载 + records 纯轨迹（note 封闭）", async () => {

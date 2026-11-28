@@ -169,6 +169,7 @@ export function attributionTaskInput(
   spec: string,
   extra: { readonly projectId: string },
 ): AddTaskInput {
+  // 归因卡无来源任务——facets 列为空（未声明，task-tools-card-query 派生表；结算不设证据门）。
   return {
     projectKey: extra.projectId,
     slug: source.slug,

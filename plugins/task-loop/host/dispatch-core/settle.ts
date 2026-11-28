@@ -469,6 +469,7 @@ async function createE2eDebtTask(
       ].join("\n"),
       dependsOn: [ctx.task.localId],
       priority: "P1",
+      ...(ctx.task.facets !== undefined ? { facets: ctx.task.facets } : {}), // 强制域继承实现卡（结算证据门随卡走）
       context: { E2E_DEBT_SOURCE: `${ctx.task.slug}/${ctx.task.localId}`, E2E_DEBT_SPECS: specsLine },
     });
     return { taskRef: { slug: added.slug, localId: added.localId }, suite: debt.suite, specs: debt.specs };
