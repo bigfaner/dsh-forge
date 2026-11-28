@@ -1,0 +1,56 @@
+// @dsh-forge/spec bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
+// （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
+//
+// host：@dsh-forge/lib-* 内联；官方机械 @deepseek-ai/* 外置；装饰器降级（decorators 位，
+// ts 取材铁律见共享脚本头注释）。
+// client：css 内联（css-inline 位）+ apply 形状守卫（bug cdd5b0f8 判例）；
+// css 断言按 ui 半有无 css 源让位（骨架期零 css 源）。
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { exportsDistPaths } from "./self-containment.mjs";
+
+const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
+
+const distToSrc = (rel) => rel.replace(/^\.\//, "").replace(/^dist\//, "").replace(/\.js$/, ".ts");
+const HOST_RUNTIME_ENTRIES = exportsDistPaths(pkg).filter(
+  (rel) => rel.startsWith("./dist/host/") && rel.endsWith(".js"),
+);
+if (HOST_RUNTIME_ENTRIES.length === 0) {
+  throw new Error("bundle.config: package.json exports 无 dist/host 运行期入口——exports 面漂移");
+}
+const ENTRY_POINTS = HOST_RUNTIME_ENTRIES.map((rel) => resolve(pkgDir, distToSrc(rel)));
+
+const clientExport = pkg.exports?.["./client"];
+if (typeof clientExport?.types !== "string" || !clientExport.types.startsWith("./dist/client/")) {
+  throw new Error('bundle.config: exports["./client"].types 未指向 dist/client 类型面——exports 面漂移');
+}
+const clientSrcEntry = resolve(
+  pkgDir,
+  clientExport.types.replace(/^\.\//, "").replace(/^dist\/client\//, "").replace(/\.d\.ts$/, ".ts"),
+);
+
+const PLATFORM_MODULES = ["react", "react/jsx-runtime", "@deepseek-ai/dsh-client-ui-primitives"];
+
+export default {
+  id: pkg.name,
+  host: {
+    entries: ENTRY_POINTS,
+    external: ["@deepseek-ai/*"],
+    plugins: ["decorators"],
+    keep: HOST_RUNTIME_ENTRIES.map((rel) => resolve(pkgDir, rel)),
+    audit: { requireDist: true, exportsPrefixes: ["./dist/host"] },
+  },
+  client: {
+    entries: [clientSrcEntry],
+    external: PLATFORM_MODULES,
+    plugins: ["css-inline"],
+    prune: true,
+    pruneCss: true,
+    rmClientCss: true,
+    applyGuard: true,
+    cssAssert: "if-ui-css",
+    audit: { requireDist: true },
+  },
+};

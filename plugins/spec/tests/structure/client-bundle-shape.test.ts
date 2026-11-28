@@ -28,9 +28,9 @@ describe("client 入口 cordis 插件形状", () => {
   });
 });
 
-describe("产物形状守卫（bundle-client.mjs 离手门）", () => {
+describe("产物形状守卫（bundle-client 离手门——实现收敛根 scripts/plugin-bundle.mjs）", () => {
   it("bundle 脚本含 apply 形状守卫（无 apply 即构建失败）", () => {
-    const script = readFileSync(resolve(pkgDir, "scripts/bundle-client.mjs"), "utf8");
+    const script = readFileSync(resolve(pkgDir, "../../scripts/plugin-bundle.mjs"), "utf8");
     expect(script).toMatch(/apply/);
     expect(script).toMatch(/形状守卫|apply.*function/);
     expect(script).toContain("process.exit(1)");

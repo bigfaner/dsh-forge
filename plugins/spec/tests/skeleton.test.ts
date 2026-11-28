@@ -24,26 +24,25 @@ describe("包骨架（三目录制 + scripts 五件 + build 链）", () => {
     expect(existsSync(resolve(pkgDir, "src")), "禁止 src 中间层").toBe(false);
   });
 
-  it("scripts 五件在位（clean-dist / generate-typert / bundle-host / bundle-client / self-containment）", () => {
+  it("scripts 四件在位（clean-dist / generate-typert / bundle.config 收敛锚 / self-containment——bundle 构建实现收敛根 scripts/plugin-bundle.mjs）", () => {
     for (const file of [
       "scripts/clean-dist.mjs",
       "scripts/generate-typert.mjs",
-      "scripts/bundle-host.mjs",
-      "scripts/bundle-client.mjs",
+      "scripts/bundle.config.mjs",
       "scripts/self-containment.mjs",
     ]) {
       expect(existsSync(resolve(pkgDir, file)), `${file} 缺席`).toBe(true);
     }
   });
 
-  it("build 链链序在 package.json：clean-dist → generate-typert → tsc -b → bundle-host → bundle-client", () => {
+  it("build 链链序在 package.json：clean-dist → generate-typert → tsc -b → 共享 bundle host → client", () => {
     const build = pkg.scripts?.build ?? "";
     const chain = [
       "node scripts/clean-dist.mjs",
       "node scripts/generate-typert.mjs",
       "tsc -b",
-      "node scripts/bundle-host.mjs",
-      "node scripts/bundle-client.mjs",
+      "node ../../scripts/plugin-bundle.mjs host",
+      "node ../../scripts/plugin-bundle.mjs client",
     ];
     let last = -1;
     for (const step of chain) {
