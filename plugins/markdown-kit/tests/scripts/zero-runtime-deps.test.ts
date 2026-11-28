@@ -32,8 +32,8 @@ describe("零运行时依赖守卫（bug d00302ef 终局修）", () => {
     expect(pkg.bundledDependencies ?? pkg.bundleDependencies, "bundled 内联声明残留").toBeUndefined();
   });
 
-  it("bundle-host 外置表为空（全闭包内联进 dist——EXTERNAL 非空即引擎回退 registry 外置形态）", () => {
-    const source = readFileSync(join(PKG_DIR, "scripts", "bundle-host.mjs"), "utf8");
-    expect(source).toContain("const EXTERNAL = [];");
+  it("bundle 配置外置表为空（全闭包内联进 dist——external 非空即引擎回退 registry 外置形态；实现收敛根 scripts/plugin-bundle.mjs）", () => {
+    const source = readFileSync(join(PKG_DIR, "scripts", "bundle.config.mjs"), "utf8");
+    expect(source).toContain("external: [],");
   });
 });

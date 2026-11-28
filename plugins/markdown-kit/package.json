@@ -25,7 +25,7 @@
     "cordis.patch.yml"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -b && node scripts/sync-version.mjs && node scripts/bundle-host.mjs && node scripts/bundle-client.mjs",
+    "build": "node scripts/clean-dist.mjs && tsc -b && node scripts/sync-version.mjs && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     "prepack": "node scripts/self-containment.mjs"
   },
   "peerDependencies": {
