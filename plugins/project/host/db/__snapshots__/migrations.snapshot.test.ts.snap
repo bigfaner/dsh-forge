@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`DDL 快照锚（前缀参数 + 表名模板） > project 前缀 DDL 快照（防抖动） 1`] = `
+exports[`DDL 快照锚（前缀参数 + 表名模板） > project 前缀 v1 DDL 快照（已发布，防抖动） 1`] = `
 [
   "CREATE TABLE project_projects (
     id                   TEXT PRIMARY KEY,
@@ -54,6 +54,66 @@ exports[`DDL 快照锚（前缀参数 + 表名模板） > project 前缀 DDL 快
     created_at         TEXT NOT NULL,
     updated_at         TEXT NOT NULL
 )",
+  "CREATE INDEX idx_project_bugs_status ON project_bugs(bug_status, created_at)",
+]
+`;
+
+exports[`DDL 快照锚（前缀参数 + 表名模板） > project 前缀 v2 DDL 快照（修正面：bug_revisions + bugs 重建） 1`] = `
+[
+  "CREATE TABLE project_bug_revisions (
+    bug_id               TEXT NOT NULL,
+    revised_at           TEXT NOT NULL,
+    revision_seq         INTEGER NOT NULL,
+    fields_changed_json  TEXT NOT NULL,
+    note                 TEXT NOT NULL,
+    session_id           TEXT,
+    PRIMARY KEY (bug_id, revision_seq)
+)",
+  "CREATE TABLE project_bugs_v2 (
+    id                 TEXT PRIMARY KEY,
+    project_key        TEXT NOT NULL,
+    summary            TEXT NOT NULL,
+    bug_desc           TEXT NOT NULL,
+    trigger_desc       TEXT NOT NULL,
+    expected           TEXT NOT NULL,
+    actual             TEXT NOT NULL,
+    suspected          TEXT,
+    error_type         TEXT,
+    bug_status         TEXT NOT NULL DEFAULT 'open'
+                       CHECK (bug_status IN ('open', 'fixed', 'unresolved', 'closed')),
+    commit_hash        TEXT,
+    worktree           TEXT,
+    branch             TEXT,
+    unresolved_reason  TEXT,
+    fix_approach       TEXT,
+    close_kind         TEXT CHECK (close_kind IN ('not-a-bug', 'duplicate', 'wont-fix')),
+    close_reason       TEXT,
+    duplicate_of       TEXT,
+    source_task_id     TEXT,
+    recurrence_of      TEXT,
+    container_slug     TEXT,
+    report_session_id  TEXT,
+    fix_session_id     TEXT,
+    fixer              TEXT,
+    reporter           TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL
+)",
+  "INSERT INTO project_bugs_v2 (
+    id, project_key, summary, bug_desc, trigger_desc, expected, actual, suspected, error_type,
+    bug_status, commit_hash, worktree, branch, unresolved_reason, fix_approach,
+    close_kind, close_reason, duplicate_of,
+    source_task_id, recurrence_of, container_slug, report_session_id, fix_session_id, fixer,
+    reporter, created_at, updated_at
+) SELECT
+    id, project_key, summary, bug_desc, trigger_desc, expected, actual, suspected, error_type,
+    bug_status, commit_hash, worktree, branch, unresolved_reason, fix_approach,
+    NULL, NULL, NULL,
+    source_task_id, recurrence_of, container_slug, report_session_id, fix_session_id, fixer,
+    reporter, created_at, updated_at
+  FROM project_bugs",
+  "DROP TABLE project_bugs",
+  "ALTER TABLE project_bugs_v2 RENAME TO project_bugs",
   "CREATE INDEX idx_project_bugs_status ON project_bugs(bug_status, created_at)",
 ]
 `;
