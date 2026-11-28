@@ -1,4 +1,4 @@
-// @dsh-forge/expert-squad —— client face（浏览器半；scripts/bundle-client.mjs 按官方
+// @dsh-forge/expert-squad —— client face（浏览器半；根 scripts/plugin-bundle.mjs client 步按官方
 // clientBundle 配方产出 dist/client.js，经 exports["./client"] 以 classic <script>
 // 装载）。组合 cordis 插件形态（对策 annotator gotcha-web-boot 判例——无 apply →
 // 真机 `invalid plugin`）。装配缝（官方 ui-slots 正门，dsh-forge client-plugin 同径）：

@@ -12,7 +12,8 @@
 //
 // vitest 装饰器适配（1.4）：vitest 5 转换器（vite 8 oxc）不支持标准装饰器降级——
 // vitest.config.ts 挂 dsh-decorators 预转换插件（ts.transpileModule 同 generator
-// decoratorPlugin 形态）承担测试面装饰器降级；esbuild bundle 链同径插件见 bundle-host.mjs。
+// decoratorPlugin 形态）承担测试面装饰器降级；esbuild bundle 链同径插件见
+// scripts/plugin-bundle/plugins/decorator-downlevel.mjs（经插件 scripts/bundle.config.mjs 按名引用）。
 //
 // 发现面铁律（侦察定谳）：gateway 只遍历根 ctx reflect.props——控制器经 rootCtx.plugin
 // 注册进根 ctx（插件子 ctx 注册不可见）；生命周期归插件 fiber（dispose 级联拆卸）。

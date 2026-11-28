@@ -10,7 +10,7 @@
 // received object` 装载失败；对齐 spec/expert-squad 同型判例与官方 client-ui-* 件）：
 // esbuild CJS namespace 丢 `inject` 声明（cordis 只在 unwrapExports 后的插件对象上读
 // plugin.inject），default 导出经 unwrapExports 还原插件对象本体；`apply` 具名导出
-// 为宿主判定面兜底。产物形状守卫归 scripts/bundle-client.mjs 构建期 vm 复放门。
+// 为宿主判定面兜底。产物形状守卫归根 scripts/plugin-bundle.mjs 构建期 vm 复放门。
 export const FORGE_VIEW_ID = "@dsh-forge/forge";
 
 const forgeClient = {

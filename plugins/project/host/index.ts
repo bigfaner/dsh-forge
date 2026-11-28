@@ -5,8 +5,8 @@
 // host/{projects,worktrees,bugs,dirs} 域本体与 assembly/ 组装面。
 //   ① loader 装载面：default 导出 Plugin.Function（cordis loader 只认 default 导出函数，
 //     组合层 cordis.patch.yml 单行 insert 挂载）；
-//   ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（scripts/bundle-host.mjs
-//     构建期内联进 dist——产物自含），self-containment 测试据此外置/内联两侧断言。
+//   ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（根 scripts/plugin-bundle.mjs
+//     host 步构建期内联进 dist——产物自含），self-containment 测试据此外置/内联两侧断言。
 import type {
   BugsServicePort,
   DirFactsPort,

@@ -1,4 +1,4 @@
-// @dsh-forge/spec — client face（浏览器半；scripts/bundle-client.mjs 按官方
+// @dsh-forge/spec — client face（浏览器半；scripts/plugin-bundle.mjs client 步按官方
 // clientBundle 配方产出 dist/client.js，经 exports["./client"] 以 classic <script>
 // 装载）。组合 cordis 插件形态（对齐 expert-squad/task-loop/input-history 同型判例——
 // 占位产物无 apply → 宿主 materialize 后 `invalid plugin … received object` 装载失败，
