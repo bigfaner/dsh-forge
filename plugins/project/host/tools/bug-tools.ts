@@ -320,6 +320,19 @@ const GET_BUG_OUTPUT_SCHEMA = {
 /** get_bug 附载形态（duplicate 目标已 closed 的读面标注——目标状态经服务面现查） */
 type GetBugToolValue = GetBugResponse & { readonly duplicateTargetClosed?: string };
 
+/** get_bug 全文字段行（读面补全文——spec §3.3：不止卡片头） */
+function bugDetailLinesOf(c: BugCard): readonly string[] {
+  return kvOf([
+    ["bug_desc", c.bugDesc],
+    ["trigger_desc", c.triggerDesc],
+    ["expected", c.expected],
+    ["actual", c.actual],
+    ["fix_approach", c.fixApproach],
+    ["unresolved_reason", c.unresolvedReason],
+    ["close_reason", c.closeReason],
+  ]);
+}
+
 function renderGetBug(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
   const v = value as GetBugToolValue;
   const chain =
@@ -328,7 +341,12 @@ function renderGetBug(_args: unknown, value: unknown): readonly { type: "text"; 
       : [`- chain: length ${v.chain.length}, position ${v.chain.currentIndex}, root ${v.chain.rootBugId}`];
   const duplicate =
     v.duplicateTargetClosed === undefined ? [] : [`- duplicate target closed: ${v.duplicateTargetClosed}（目标已 closed——关闭不级联，复核以本条与目标各自状态为准）`];
-  return [{ type: "text", text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...chain, ...duplicate].join("\n") }];
+  return [
+    {
+      type: "text",
+      text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...bugDetailLinesOf(v.card), ...chain, ...duplicate].join("\n"),
+    },
+  ];
 }
 
 function createGetBugTool(deps: BugToolsDeps): BugToolDefinition {

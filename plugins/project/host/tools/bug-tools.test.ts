@@ -188,6 +188,30 @@ describe("get_bug / list_bugs", () => {
     expect(stub.getBug).toHaveBeenCalledWith({ projectId: "p1", bugId: "b1" });
   });
 
+  it("get_bug render 含五字段与终态字段全文（bug_desc/trigger_desc/expected/actual/fix_approach/unresolved_reason/close_reason——AC 8：不止卡片头）", async () => {
+    const { tools, exec } = harness();
+    await tools["get_bug"].execute({ bug_id: "b1" }, exec());
+    const open = tools["get_bug"].output.render({}, {
+      card: cardOf("b1", { bugDesc: "完整描述全文", triggerDesc: "复现步骤全文", expected: "期望行为全文", actual: "实际行为全文" }),
+    });
+    expect(open[0].text).toContain("bug_desc: 完整描述全文");
+    expect(open[0].text).toContain("trigger_desc: 复现步骤全文");
+    expect(open[0].text).toContain("expected: 期望行为全文");
+    expect(open[0].text).toContain("actual: 实际行为全文");
+    const fixed = tools["get_bug"].output.render({}, {
+      card: cardOf("b1", { bugStatus: "fixed", fixApproach: "修复思路全文" }),
+    });
+    expect(fixed[0].text).toContain("fix_approach: 修复思路全文");
+    const unresolved = tools["get_bug"].output.render({}, {
+      card: cardOf("b1", { bugStatus: "unresolved", unresolvedReason: "无法复现全文" }),
+    });
+    expect(unresolved[0].text).toContain("unresolved_reason: 无法复现全文");
+    const closed = tools["get_bug"].output.render({}, {
+      card: cardOf("b1", { bugStatus: "closed", closeKind: "not-a-bug", closeReason: "非代码问题全文" }),
+    });
+    expect(closed[0].text).toContain("close_reason: 非代码问题全文");
+  });
+
   it("get_bug closed(duplicate) 目标已 closed → 附载 duplicateTargetClosed + render 标注；目标 open / 目标读失败 → 不附载", async () => {
     const { stub, tools, exec } = harness();
     // 目标已 closed：主调用返回 closed(duplicate) 卡，目标现查返回 closed → 附载 + render 标注
