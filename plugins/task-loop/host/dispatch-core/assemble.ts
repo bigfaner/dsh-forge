@@ -64,8 +64,7 @@ const FORGE_DENY_IN_WORKER: readonly string[] = [
   "list_tasks",
   "record_impl_checkpoint", // 实现检查点双工具——仅主 agent 面（记录/查询含跨容器清单）
   "query_impl_checkpoints",
-  "pause_task", // 单任务暂停入口仅主 agent 面（worker 拒）
-  "unblock_task", // blocked→pending 出口仅主 agent 面（worker 拒）
+  "transition_task", // 在飞任务暂停/中断入口仅经循环面（task-tools-transition Goal #2——worker 拒）
   "knowledge_supersede",
   "knowledge_reinstate",
 ]

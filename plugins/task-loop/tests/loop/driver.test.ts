@@ -1900,7 +1900,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
     expect(req.prompt).toContain('feat-x/2.5 Implement the thing')
     expect(req.prompt).toContain('tests hang on flaky selector') // reason 全文进处置输入
     // add_tasks triage 放行（用户裁决 2026-11-02——处置派生径；task-tools-card-query 合并更名随迁）
-    for (const name of ['bash', 'read', 'write', 'submit_task', 'dispatch_task', 'query_task']) {
+    for (const name of ['bash', 'read', 'write', 'submit_task', 'dispatch_task', 'query_task', 'transition_task']) {
       expect(req.toolFilter.deny).toContain(name)
     }
     expect(req.toolFilter.deny).not.toContain('add_tasks')
@@ -3900,7 +3900,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     await untilInFlight(built.driver)
 
     const paused = await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: PAUSE_REASON })
-    expect(paused).toEqual({ ok: true, paused: true, taskKey: 'feat-x/2.5' })
+    expect(paused).toEqual({ ok: true, paused: true, taskKey: 'feat-x/2.5', taskStatus: 'suspended' })
     // 任务真化 suspended（1.4 转移服务——reason 必带落时间线 + actor 'core' 自动化归因）
     expect(built.h.transitions).toContainEqual({
       projectKey: PROJECT,
@@ -4026,6 +4026,56 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
       suspended: false,
       ownerSessionId: '',
     })
+  })
+
+  it('transition_task 在飞径（task-tools-transition Goal #2）：interrupted 目标同缝真化（调用方 reason/actor）+ target-mismatch 身份核对拒绝 + 迟到结算不覆写', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: abortableSpawnBehavior,
+    })
+    // interruptedize 现读状态桩：in_progress（非终态——真化放行）
+    built.h.setQuery([queryOf('in_progress')])
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const loopId = started.ok ? started.loopId : ''
+    await untilInFlight(built.driver)
+
+    // 身份核对：指名 taskId 与 record.inFlight 不等 = target-mismatch 拒绝（不摘牌不写状态，不挂另一张任务）
+    expect(
+      await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: 'x', taskId: 't-other', toStatus: 'interrupted' }),
+    ).toEqual({ ok: false, code: 'target-mismatch', suspended: false, ownerSessionId: OWNER })
+    expect(built.h.transitions).toHaveLength(0)
+    expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+
+    // interrupted 目标：worker 收到中断信号之后状态才真化 interrupted（abort 先行、状态写随后）；
+    // reason/actor 带调用方值落审计（plugin-tool 归因——非 'core' 自动化）
+    const paused = await built.driver.pause({
+      loopId,
+      requesterSessionId: OWNER,
+      reason: '改判中断',
+      toStatus: 'interrupted',
+      taskId: 't-1',
+      actor: 'plugin-tool',
+    })
+    expect(paused).toEqual({ ok: true, paused: true, taskKey: 'feat-x/2.5', taskStatus: 'interrupted' })
+    expect(built.spawn.requests[0]?.signal.aborted).toBe(true) // 中断信号已发出
+    expect(built.h.transitions).toContainEqual({
+      projectKey: PROJECT,
+      taskId: 't-1',
+      toStatus: 'interrupted',
+      reason: '改判中断',
+      actor: 'plugin-tool',
+    })
+    // 循环挂起（登记保留——同 suspended 径写点①；不领取新任务等主 agent 处置）
+    const record = built.driver.activeOf(OWNER)
+    expect(record).toBeDefined()
+    expect(record?.inFlight).toBeUndefined()
+    expect(record?.suspended?.escalation).toMatchObject({ kind: 'task-paused', taskKey: 'feat-x/2.5', reason: '改判中断' })
+
+    // worker 迟到结算（kill 信号 unwind——killed 分类让渡）：不覆写已写入的 interrupted
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(built.h.transitions.filter((t) => t.taskId === 't-1')).toHaveLength(1)
+    expect(built.driver.activeOf(OWNER)).toBeDefined()
   })
 })
 

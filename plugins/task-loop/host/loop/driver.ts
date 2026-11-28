@@ -1322,7 +1322,14 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       return { ok: true, stopped: true, hadInFlight };
     },
 
-    async pause(input: { readonly loopId: LoopInstanceId; readonly requesterSessionId: string; readonly reason: string }): Promise<LoopPauseResult> {
+    async pause(input: {
+      readonly loopId: LoopInstanceId;
+      readonly requesterSessionId: string;
+      readonly reason: string;
+      readonly toStatus?: "suspended" | "interrupted";
+      readonly taskId?: string;
+      readonly actor?: "plugin-tool" | "ui" | "core";
+    }): Promise<LoopPauseResult> {
       // 单任务暂停：归属守卫与 stopLoop 同权限面——运行中仅 owner
       // 可 pause；挂起态任意会话可接管；无活循环/空 reason/无 in_progress 任务均 typed 拒绝。
       const loop = live.get(input.loopId);
@@ -1342,6 +1349,13 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       if (captured === undefined) {
         return { ok: false, code: "no-in-progress-task", suspended, ownerSessionId: record.ownerSessionId };
       }
+      // 在飞身份核对（transition_task 指名径——task-tools-transition Goal #2）：pause 以
+      // loopId 定位，挂的是 record.inFlight 当前那张卡；指名任务与在飞位不等 = target-mismatch
+      // 拒绝（不挂另一张任务；孤儿任务由重新 dispatch 的启动对账回收为 interrupted）。
+      if (input.taskId !== undefined && input.taskId !== captured.taskId) {
+        return { ok: false, code: "target-mismatch", suspended, ownerSessionId: record.ownerSessionId };
+      }
+      const toStatus = input.toStatus ?? "suspended";
       // 竞态收口序（stop 面 terminateRecord 同款实证序）：先摘 inFlight 再 abort——runRound
       // 各 await 恢复点见 kill 信号 aborted 即按 unwindOutcome 让渡（pause 径返回 suspend
       // 保留登记，不触终局注销）。挂起投影先行（写点①同源：suspendForVerdict「挂起即投影」
@@ -1358,17 +1372,25 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
         since: Date.now(),
       };
       loop.pause.abort(`task paused by command: ${reason}`); // worker 硬中断（kill 信号合成——结算按 killed 分类零 bump）
-      // 任务真化 suspended（转移服务事务闭包——reason 必带落执行时间线；in_progress→suspended
-      // human 面闭包 + actor='core' 自动化归因，先例 = interruptedize）。fail-soft：转移故障
-      // 只告警（挂起投影已落，re-entry 恢复序会按容器实际状态收口）。
+      // 任务真化目标态（中断信号之后才写——时序契约：abort 先行、状态写随后；转移服务事务
+      // 闭包——reason 必带落执行时间线）。suspended 径 = human 面闭包；interrupted 径 =
+      // interruptedize 同缝（终止路径同款终态过滤），两径均带调用方 reason 与 actor 归因。
+      // fail-soft：转移故障只告警（挂起投影已落，re-entry 恢复序会按容器实际状态收口）。
       try {
-        await loop.deps.tasks.transitionTask({
-          projectKey: record.projectId,
-          taskId: captured.taskId,
-          toStatus: "suspended",
-          reason,
-          actor: "core",
-        });
+        if (toStatus === "interrupted") {
+          await interruptedize(loop, captured.taskId, captured.taskRef, {
+            reason,
+            ...(input.actor !== undefined ? { actor: input.actor } : {}),
+          });
+        } else {
+          await loop.deps.tasks.transitionTask({
+            projectKey: record.projectId,
+            taskId: captured.taskId,
+            toStatus: "suspended",
+            reason,
+            actor: input.actor ?? "core",
+          });
+        }
       } catch (cause) {
         emitLoopDiag(
           loop,
@@ -1400,7 +1422,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
           // 叙述故障 fail-soft（挂起事实已落登记与任务时间线）
         }
       }
-      return { ok: true, paused: true, taskKey: captured.taskKey };
+      return { ok: true, paused: true, taskKey: captured.taskKey, taskStatus: toStatus };
     },
 
     activeOf(ownerSessionId: string): LoopRecord | undefined {
@@ -2742,8 +2764,15 @@ async function bailIfAborted(loop: ActiveLoop, claim: ClaimedDispatch | undefine
 /** in-flight 真化 interrupted（人工转移通道；fail-soft：终止路径的转移故障只告警）。
  *  停止扫描终态过滤（bug a8fbe860）：转移前现读任务状态——terminal（completed/skipped/rejected，
  *  TERMINAL_TASK_STATUSES 同源口径）零转移，completed 结算与证据不受停止影响；现读失败同样
- *  不转移（留 in_progress 走下轮 adopt 恢复径，不冒扫掉终态的风险）。返回是否发生了转移。 */
-async function interruptedize(loop: ActiveLoop | undefined, taskId: string, taskRef: TaskRef): Promise<boolean> {
+ *  不转移（留 in_progress 走下轮 adopt 恢复径，不冒扫掉终态的风险）。返回是否发生了转移。
+ *  audit 缺省 = 停止/竞态收口自动化归因（LOOP_STOP_TRANSITION_REASON + 'core'）；
+ *  transition_task 在飞径显式携带调用方 reason 与 actor（task-tools-transition Goal #2）。 */
+async function interruptedize(
+  loop: ActiveLoop | undefined,
+  taskId: string,
+  taskRef: TaskRef,
+  audit?: { readonly reason?: string; readonly actor?: "plugin-tool" | "ui" | "core" },
+): Promise<boolean> {
   if (loop === undefined) return false;
   try {
     const detail = await loop.deps.tasks.queryTask({ projectKey: loop.record.projectId, taskRef, include: {} });
@@ -2762,8 +2791,8 @@ async function interruptedize(loop: ActiveLoop | undefined, taskId: string, task
       projectKey: loop.record.projectId,
       taskId,
       toStatus: "interrupted",
-      reason: LOOP_STOP_TRANSITION_REASON,
-      actor: "core", // 循环自动化纠偏——审计归因不再误记人类通道 'ui'
+      reason: audit?.reason ?? LOOP_STOP_TRANSITION_REASON,
+      actor: audit?.actor ?? "core", // 循环自动化纠偏——审计归因不再误记人类通道 'ui'
     });
     return true;
   } catch (cause) {

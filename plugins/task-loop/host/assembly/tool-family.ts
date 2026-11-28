@@ -380,7 +380,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createPauseTaskTool({ verbDeps, resolveProjectKey }),
     createUnblockTaskTool({ verbDeps, resolveProjectKey }),
-    createTransitionTaskTool({ verbDeps, resolveProjectKey }),
+    createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
     createDispatchTaskTool({ verbDeps, resolveProjectKey, loop }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({

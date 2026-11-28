@@ -10,13 +10,15 @@ import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
 export const TASK_TYPE_ENUM: readonly string[] = [...TASK_TYPES];
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
- *  不在词表：完成只走 submit_task、进行中只经派发循环认领） */
+ *  不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
+ *  任务合法（经循环面执行——task-tools-transition Goal #2；其余状态转 interrupted 被拒） */
 export const TASK_TRANSITION_TARGET_ENUM = [
   "pending",
   "suspended",
   "blocked",
   "skipped",
   "rejected",
+  "interrupted",
 ] as const;
 
 export interface TaskToolParametersSchema {

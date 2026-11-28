@@ -197,14 +197,21 @@ export type LoopStopLoopResult =
   | { readonly ok: false; readonly code: "no-active-loop" | "forbidden"; readonly suspended: boolean; readonly ownerSessionId: string }
 
 /**
- * 单任务暂停返回（pause_task 消费面——typed 拒绝四径：no-active-loop / forbidden /
- * reason-required / no-in-progress-task）；suspended/ownerSessionId 随行供自解释文案。
+ * 单任务暂停返回（pause_task / transition_task 在飞径共同消费面——typed 拒绝五径：
+ * no-active-loop / forbidden / reason-required / no-in-progress-task / target-mismatch）；
+ * suspended/ownerSessionId 随行供自解释文案。ok 径 taskStatus = 实际真化目标态
+ * （suspended 缺省 / interrupted——工具返回文本如实呈报当前状态）。
  */
 export type LoopPauseResult =
-  | { readonly ok: true; readonly paused: true; readonly taskKey: string }
+  | {
+      readonly ok: true;
+      readonly paused: true;
+      readonly taskKey: string;
+      readonly taskStatus: "suspended" | "interrupted";
+    }
   | {
       readonly ok: false;
-      readonly code: "no-active-loop" | "forbidden" | "reason-required" | "no-in-progress-task";
+      readonly code: "no-active-loop" | "forbidden" | "reason-required" | "no-in-progress-task" | "target-mismatch";
       readonly suspended: boolean;
       readonly ownerSessionId: string;
     }
@@ -225,11 +232,22 @@ export interface LoopDriver {
    */
   stopLoop(input: { readonly loopId: LoopInstanceId; readonly requesterSessionId: string }): Promise<LoopStopLoopResult>;
   /**
-   * 单任务暂停（pause_task 消费面）：硬中断在飞 worker → 任务真化 suspended（reason 必带）
-   * → 循环置 LoopRecord.suspended 挂起（dispatch_task re-entry resume 续跑）。归属守卫与
-   * stopLoop 同权限面：运行中仅 owner 会话可 pause；挂起态任意会话可接管。
+   * 单任务暂停（pause_task 消费面；transition_task 在飞径同缝——task-tools-transition
+   * Goal #2）：硬中断在飞 worker → 任务真化目标态（缺省 suspended；interrupted 目标 =
+   * 硬中断后真化 interrupted，不随 resume 自动恢复领取）→ 循环置 LoopRecord.suspended
+   * 挂起（dispatch_task re-entry resume 续跑）。归属守卫与 stopLoop 同权限面：运行中仅
+   * owner 会话可 pause；挂起态任意会话可接管。taskId 在场 = 在飞身份核对锚（transition_task
+   * 指名径）：与 record.inFlight 不等 = target-mismatch 拒绝（不挂另一张任务）。actor =
+   * 审计归因（缺省 'core'；工具径传 'plugin-tool'）。
    */
-  pause(input: { readonly loopId: LoopInstanceId; readonly requesterSessionId: string; readonly reason: string }): Promise<LoopPauseResult>;
+  pause(input: {
+    readonly loopId: LoopInstanceId;
+    readonly requesterSessionId: string;
+    readonly reason: string;
+    readonly toStatus?: "suspended" | "interrupted";
+    readonly taskId?: string;
+    readonly actor?: "plugin-tool" | "ui" | "core";
+  }): Promise<LoopPauseResult>;
   /** 本会话活循环（指令「跑动中再触发」的查询面；无 = undefined） */
   activeOf(ownerSessionId: string): LoopRecord | undefined;
   /** 进程内全量活循环读数（多会话并行——指令层同源占用判定/候选过滤观察面） */

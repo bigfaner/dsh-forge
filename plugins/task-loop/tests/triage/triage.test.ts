@@ -159,7 +159,7 @@ describe("处置代理被 spawn（与 worker 同款 in-process 形态）", () =>
     // add_tasks 放开（处置派生径——用户裁决 2026-11-02；task-tools-card-query 合并更名随迁）+
     // 其余写面/任务域动词/shell 恒 deny（结构性不可达断言保留；list_bugs/aggregate_bugs
     // 等未注册名恒不在 deny——restrict 未知名会拆 spawn，判例 plugin-task-loop/1.18-a）
-    for (const name of ["bash", "read", "write", "submit_task", "record_bug", "resolve_bug", "dispatch_task", "query_task"]) {
+    for (const name of ["bash", "read", "write", "submit_task", "record_bug", "resolve_bug", "dispatch_task", "query_task", "transition_task"]) {
       expect(req.toolFilter.deny).toContain(name)
     }
     expect(req.toolFilter.deny).not.toContain("get_bug")
