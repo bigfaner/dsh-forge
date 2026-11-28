@@ -23,7 +23,7 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ### BIZ-task-003: fix 链语义
 
-**Rule**: executor 受阻 = submitTask result=blocked（reason 必带）→ 任务 in_progress→blocked；addTask --block-source 单事务三件（fix 任务行 + 依赖边 + 源任务置 blocked，record verb='auto-block'）——三者原子无半成品；fix 链深 ≤6（超限拒绝并提示人工介入）；恢复钩子反查后继——fix 终态（completed/skipped）且源任务前置全满足 → blocked→pending（record verb='auto-restore'，边保留不删）；依赖环构造拒绝并回报完整环路径（ERR_CYCLE_DETECTED）。
+**Rule**: executor 受阻 = submitTask result=blocked（reason 必带）→ 任务 in_progress→blocked；fix 链建卡（add_tasks 的 `fix_of`，`block_source` 缺省 true）单事务三件（fix 任务行 + 依赖边 + 源任务置 blocked，record verb='auto-block'）——三者原子无半成品；fix 链深 ≤6（沿修复关系列上溯计算，超限拒绝并提示人工介入）；恢复钩子反查后继——fix 终态（completed/skipped）且源任务前置全满足 → blocked→pending（record verb='auto-restore'，边保留不删）；依赖环构造拒绝并回报完整环路径（ERR_CYCLE_DETECTED）。
 **Context**: 单点失败不断链：自动建修复任务、自动恢复原任务，人工只在链深超限时介入。
 **Source**: feature/dsh-forge-m2-pipeline BIZ-003（prd-spec §Flow Description 流程一 5-6 / tech-design §动词内聚不变量）
 
@@ -103,7 +103,7 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ### BIZ-task-014: worker 授权收窄与逃生通道
 
-**Rule**: 一切 worker 全局拒绝交互/委派/目标/呈现四语义族（ask-user / delegation / goal / present——实名表见 conventions/task-domain.md TECH-task-006；todo_write 解禁）；worker 的 forge 工具面 = WORKER_FORGE_TOOLS 五动词（submitTask + addTask + recordBug/resolveBug 两 bug 写径 + getBug 链上下文读径；claimTask/queryTask/dispatchTask/stopTaskLoop/listBugs 不入 worker 面）；addTask 按 caller 身份分流——loopSourced spawn 的 worker 会话拒收（响应自解释：任务派生权在主会话与循环 triage 层）；worker blocked 结算只如实提交（原因 + 证据），不自派 fix——后继 fix 任务由 triage 阶梯/主会话派生（add-fix 带 block_source）；skill 不拒（组合继承目录按需加载）。
+**Rule**: 一切 worker 全局拒绝交互/委派/目标/呈现四语义族（ask-user / delegation / goal / present——实名表见 conventions/task-domain.md TECH-task-006；todo_write 解禁）；worker 的 forge 工具面 = WORKER_FORGE_TOOLS 五动词（submitTask + addTask + recordBug/resolveBug 两 bug 写径 + getBug 链上下文读径；claimTask/queryTask/dispatchTask/stopTaskLoop/listBugs 不入 worker 面）；addTask 按 caller 身份分流——loopSourced spawn 的 worker 会话拒收（响应自解释：任务派生权在主会话与循环 triage 层）；worker blocked 结算只如实提交（原因 + 证据），不自派 fix——后继 fix 任务由 triage 阶梯/主会话派生（add_tasks 的 `fix_of` 建卡）；skill 不拒（组合继承目录按需加载）。
 **Context**: worker 既能干活又不越权（不问用户、不自派任务）；调度权收敛三权分立——循环机械执行、编排层规划、用户终裁（dispatch-loop-hardening 改进 5）；受阻上报径 = blocked 结算留痕，修复任务派生时延为零（同一结算序列内）。
 **Source**: feature/dsh-forge-m3-bootstrap-presets BIZ-009（prd-spec §In Scope ①·§Flow Description 流程四 5 / prd-user-stories Story 5）；dispatch-loop-hardening 改写（改进 5——addTask 身份分流 / worker 不自派 fix；bug-recurrence-chain——WORKER_FORGE_TOOLS 五动词）
 

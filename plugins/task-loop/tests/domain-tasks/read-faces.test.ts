@@ -191,6 +191,31 @@ describe("queryTask / taskDetail / sessionLinks", () => {
   });
 });
 
+describe("退役字段读取面取值（task-tools-card-query#5——spec 取值表）", () => {
+  it("TaskCard：estimatedTime 键缺席", async () => {
+    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const cards = await listTasks(h.verbDeps, { projectKey: h.projectKey, slug: "alpha" });
+    const card = cards.find((c) => c.localId === a.localId)!;
+    expect("estimatedTime" in card).toBe(false);
+  });
+
+  it("TaskSnapshot：estimatedTime/coverageThreshold 键缺席、breaking 恒 false", async () => {
+    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const r = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: a.localId } });
+    expect("estimatedTime" in r.task).toBe(false);
+    expect("coverageThreshold" in r.task).toBe(false);
+    expect(r.task.breaking).toBe(false);
+  });
+
+  it("TaskDetail：estimatedTime/coverage 键缺席、breaking 恒 false", async () => {
+    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const d = await taskDetail({ db: h.db, resolveWsPath: () => "." }, { projectKey: h.projectKey, taskId: a.taskId });
+    expect("estimatedTime" in d).toBe(false);
+    expect("coverage" in d).toBe(false);
+    expect(d.breaking).toBe(false);
+  });
+});
+
 describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
   it("readUnsettledChain：链集合 = I 型（fix_of IS NULL）未终态清单；slug 作用域", async () => {
     const impl = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
