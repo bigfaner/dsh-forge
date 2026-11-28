@@ -10,9 +10,10 @@
 // 索引终态（entities.md 文首 + review/index-audit.md）：显式索引/唯一约束对象 11
 //（CREATE INDEX ×9 + 表级 UNIQUE ×2）、含 PK 隐式唯一索引共 17 棵 B-tree。
 import type { Migration } from "@dsh-forge/lib-db";
+import { TASK_LOOP_MIGRATIONS_V2 } from "./version-2.js";
 
-/** task-loop.db schema 版本上限（独立版本线；version 1 起新线）。 */
-export const TASK_LOOP_DB_SCHEMA_VERSION = 1;
+/** task-loop.db schema 版本上限（独立版本线；version 1 起新线，version 2 起表结构 v2）。 */
+export const TASK_LOOP_DB_SCHEMA_VERSION = 2;
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——
@@ -46,9 +47,8 @@ export function taskTableNames(): TaskDbTables {
  * v1 DDL（entities.md §3 逐字直落——表/列/约束/索引/触发器全名与 entities 单源对读，
  * lineage 测试锚定；语句顺序 = 先表后其索引/触发器，依赖序 tasks 在前）。
  */
-export const TASK_LOOP_MIGRATIONS: readonly Migration[] = [
-  {
-    version: 1,
+const V1: Migration = {
+  version: 1,
     statements: [
       // ── §3.1 task_tasks（19 列）──
       `CREATE TABLE task_tasks (
@@ -165,6 +165,8 @@ BEGIN SELECT RAISE(ABORT, 'task_checkpoints: append-only violation (delete)'); E
 BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (update)'); END`,
       `CREATE TRIGGER trg_task_records_no_delete BEFORE DELETE ON task_records
 BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (delete)'); END`,
-    ],
-  },
-];
+  ],
+};
+
+/** 迁移序列全量（v1 新线基座 + v2 表结构重建；connection 单点传入 openDatabase）。 */
+export const TASK_LOOP_MIGRATIONS: readonly Migration[] = [V1, ...TASK_LOOP_MIGRATIONS_V2];

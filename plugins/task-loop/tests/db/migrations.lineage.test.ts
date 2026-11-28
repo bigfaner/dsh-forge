@@ -1,6 +1,7 @@
-// schema lineage（plugin-task-loop 1.6）：版本线 v1 锚（schema_meta 单版本单事务落地）+
+// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
 // DDL 快照与 entities.md 单源对读——六表列名/序从 entities.md §3 SQL 块逐表解析，
-// 与 version-1.ts 语句逐表逐序比对（列名/约束/索引/触发器全名与 entities 逐字一致）。
+// 与迁移语句终态逐表逐序比对（列名/约束/索引/触发器全名与 entities 逐字一致；
+// v2 重建步以 task_tasks_new 建表后 RENAME——比对前按换名映射归位终态名）。
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -24,7 +25,7 @@ function findUp(start: string, rel: string): string {
 }
 const ENTITIES_MD = findUp(pkgDir, join(".forge", "docs", "proposals", "plugin-task-loop", "entities.md"));
 
-/** entities.md / version-1.ts 同构解析：取全部 ```sql 围栏中的 CREATE TABLE 块列名序列。 */
+/** entities.md / 迁移语句同构解析：取全部 ```sql 围栏中的 CREATE TABLE 块列名序列。 */
 function tableColumnsOf(sqlFences: readonly string[]): Map<string, string[]> {
   const result = new Map<string, string[]>();
   for (const fence of sqlFences) {
@@ -44,24 +45,27 @@ function sqlFencesOf(text: string): string[] {
   return [...text.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]!);
 }
 
-const migrationSql = TASK_LOOP_MIGRATIONS[0]!.statements.map((s) => (typeof s === "string" ? s : s.sql));
+// 迁移终态语句集（v1 基座 + v2 重建全量；v2 建表名 _new → RENAME 归位终态名后比对）
+const RENAMES: Record<string, string> = { task_tasks_new: "task_tasks" };
+const migrationSql = TASK_LOOP_MIGRATIONS.flatMap((m) => m.statements.map((s) => (typeof s === "string" ? s : s.sql)));
+const v1Sql = TASK_LOOP_MIGRATIONS[0]!.statements.map((s) => (typeof s === "string" ? s : s.sql));
 
-describe("版本线 v1 锚", () => {
-  it("版本上限 = 1；迁移序列恰一版 v1", () => {
-    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(1);
-    expect(TASK_LOOP_MIGRATIONS).toHaveLength(1);
-    expect(TASK_LOOP_MIGRATIONS[0]!.version).toBe(1);
+describe("版本线锚", () => {
+  it("版本上限 = 2；迁移序列恰两版（v1 基座 + v2 重建）", () => {
+    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(2);
+    expect(TASK_LOOP_MIGRATIONS).toHaveLength(2);
+    expect(TASK_LOOP_MIGRATIONS.map((m) => m.version)).toEqual([1, 2]);
   });
 
-  it("开库后 schema_meta 版本线 = 1（新线单事务落地）", () => {
+  it("开库后 schema_meta 版本线 = [1, 2]（v1 单事务落地 + v2 表结构重建）", () => {
     const domain = openDomainDb(".", { file: ":memory:" });
     try {
       const row = domain.db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get();
-      expect(row?.v).toBe(1);
+      expect(row?.v).toBe(2);
       const applied = domain.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(applied.map((r) => r.version)).toEqual([1]);
+      expect(applied.map((r) => r.version)).toEqual([1, 2]);
     } finally {
       domain.db.close();
     }
@@ -77,9 +81,136 @@ describe("版本线 v1 锚", () => {
       const rows = d2.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(rows.map((r) => r.version)).toEqual([1]);
+      expect(rows.map((r) => r.version)).toEqual([1, 2]);
     } finally {
       d2.db.close();
+    }
+  });
+});
+
+describe("v2 表结构终态锚", () => {
+  it("task_tasks v2 终态：17 列、三退役列不在场、facets 在场", () => {
+    const domain = openDomainDb(".", { file: ":memory:" });
+    try {
+      const columns = domain.db.pragma(`table_info('task_tasks')`) as Array<{ name: string }>;
+      expect(columns).toHaveLength(17);
+      const names = columns.map((c) => c.name);
+      for (const retired of ["estimated_time", "breaking", "coverage_threshold"]) {
+        expect(names, `${retired} 应已退役`).not.toContain(retired);
+      }
+      expect(names).toContain("facets");
+    } finally {
+      domain.db.close();
+    }
+  });
+
+  it("v2 既有行数据守恒：其余列不变 + facets 为 NULL（存量卡 = 未声明）", () => {
+    const home = mkdtempSync(join(tmpdir(), "task-loop-db-v2-rows-"));
+    const file = resolve(home, "forge", "db", "task-loop", "task-loop.db");
+    const d1 = openDomainDb(file);
+    d1.db
+      .prepare(
+        `INSERT INTO task_tasks (id, slug, local_id, title, task_type, brief, priority, scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+         VALUES ('t-legacy', 'alpha', '1.1', '存量卡', 'coding-feature', '简报', 'P1', '{}', '{}', NULL, 'high', 'k', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      )
+      .run();
+    d1.db.close();
+    // 重开触发 v1 → v2 迁移（自引用 FK + 子表行在场升级不报外键错误）
+    const d2 = openDomainDb(file);
+    try {
+      const row = d2.db
+        .prepare<unknown[], Record<string, unknown>>(`SELECT * FROM task_tasks WHERE id = 't-legacy'`)
+        .get();
+      expect(row).toMatchObject({
+        id: "t-legacy",
+        slug: "alpha",
+        local_id: "1.1",
+        title: "存量卡",
+        task_type: "coding-feature",
+        task_status: "pending",
+        brief: "简报",
+        priority: "P1",
+        complexity: "high",
+        facets: null,
+      });
+    } finally {
+      d2.db.close();
+    }
+  });
+
+  it("v2 带子表行的库升级：settlements/edges/tsl/records 行随迁守恒", () => {
+    const home = mkdtempSync(join(tmpdir(), "task-loop-db-v2-children-"));
+    const file = resolve(home, "forge", "db", "task-loop", "task-loop.db");
+    const d1 = openDomainDb(file);
+    d1.db
+      .prepare(
+        `INSERT INTO task_tasks (id, slug, local_id, title, task_type, project_key, created_at, updated_at)
+         VALUES ('t-1', 'alpha', '1', 'T', 'coding-feature', 'k', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      )
+      .run();
+    d1.db
+      .prepare(
+        `INSERT INTO task_settlements (id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at)
+         VALUES ('s-1', 't-1', 1, NULL, 'success', '[]', 'c1', '{}', '2026-01-02T00:00:00.000Z')`,
+      )
+      .run();
+    d1.db
+      .prepare(`INSERT INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
+               VALUES ('t-1', 't-1', 'manual', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`)
+      .run();
+    d1.db
+      .prepare(`INSERT INTO task_session_links (id, task_id, session_id, created_at, updated_at)
+               VALUES ('sl-1', 't-1', 'sess-1', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`)
+      .run();
+    d1.db
+      .prepare(`INSERT INTO task_records (id, task_id, verb, loop_sourced, actor, created_at, updated_at)
+               VALUES ('r-1', 't-1', 'add', 0, 'plugin-tool', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`)
+      .run();
+    d1.db.close();
+    const d2 = openDomainDb(file);
+    try {
+      const q = d2.db.prepare.bind(d2.db);
+      expect(q(`SELECT COUNT(*) AS c FROM task_settlements WHERE id = 's-1' AND task_id = 't-1' AND result = 'success'`).get()).
+        toMatchObject({ c: 1 });
+      expect(q(`SELECT COUNT(*) AS c FROM task_edges WHERE task_id = 't-1' AND prerequisite_id = 't-1'`).get()).
+        toMatchObject({ c: 1 });
+      expect(q(`SELECT COUNT(*) AS c FROM task_session_links WHERE id = 'sl-1'`).get()).toMatchObject({ c: 1 });
+      expect(q(`SELECT COUNT(*) AS c FROM task_records WHERE id = 'r-1' AND verb = 'add'`).get()).toMatchObject({ c: 1 });
+    } finally {
+      d2.db.close();
+    }
+  });
+
+  it("v2 后约束/索引原样在场：uq 表级唯一 + 两棵索引 + 子表唯一索引与触发器", () => {
+    const domain = openDomainDb(".", { file: ":memory:" });
+    try {
+      const objects = domain.db.prepare(`SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name`).all() as Array<{
+        name: string;
+        type: string;
+      }>;
+      const names = new Set(objects.map((o) => o.name));
+      for (const name of [
+        "idx_task_tasks_container",
+        "idx_task_tasks_fix",
+        "uq_task_settle_seq",
+        "idx_task_edges_prerequisite",
+        "idx_task_tsl_session",
+        "idx_task_records_task",
+        "idx_task_records_session",
+        "trg_task_settlements_no_update",
+        "trg_task_settlements_no_delete",
+        "trg_task_records_no_update",
+        "trg_task_records_no_delete",
+      ]) {
+        expect(names.has(name), `${name} 缺席`).toBe(true);
+      }
+      // 暂存表零残留
+      expect([...names].some((n) => n.includes("_v1_tmp"))).toBe(false);
+      // 自引用 FK 在场（fix_of_task_id → task_tasks.id）
+      const fks = domain.db.pragma(`foreign_key_list('task_tasks')`) as Array<{ table: string; from: string; to: string }>;
+      expect(fks.some((f) => f.table === "task_tasks" && f.from === "fix_of_task_id" && f.to === "id")).toBe(true);
+    } finally {
+      domain.db.close();
     }
   });
 });
@@ -87,7 +218,12 @@ describe("版本线 v1 锚", () => {
 describe("DDL 与 entities.md 单源对读", () => {
   const entities = readFileSync(ENTITIES_MD, "utf8");
   const entitiesColumns = tableColumnsOf(sqlFencesOf(entities));
-  const migrationColumns = tableColumnsOf(migrationSql);
+  const migrationColumnsRaw = tableColumnsOf(migrationSql);
+  // v2 重建换名归位：task_tasks_new → task_tasks（终态名单源对读）
+  const migrationColumns = new Map<string, string[]>();
+  for (const [name, cols] of migrationColumnsRaw) {
+    migrationColumns.set(RENAMES[name] ?? name, cols);
+  }
   const tables = taskTableNames();
 
   it("六表列名/序逐表逐序一致（列名与 entities 逐字一致）", () => {
@@ -106,8 +242,8 @@ describe("DDL 与 entities.md 单源对读", () => {
     }
   });
 
-  it("列数锚：19/9/11/5/5/13（entities.md 字段级设计节口径）", () => {
-    expect(entitiesColumns.get("task_tasks")).toHaveLength(19);
+  it("列数锚：17/9/11/5/5/13（entities.md 字段级设计节口径）", () => {
+    expect(entitiesColumns.get("task_tasks")).toHaveLength(17);
     expect(entitiesColumns.get("task_settlements")).toHaveLength(9);
     expect(entitiesColumns.get("task_checkpoints")).toHaveLength(11);
     expect(entitiesColumns.get("task_edges")).toHaveLength(5);
@@ -148,7 +284,6 @@ describe("DDL 与 entities.md 单源对读", () => {
     for (const name of [
       "ck_task_tasks_status",
       "ck_task_tasks_priority",
-      "ck_task_tasks_breaking",
       "ck_task_tasks_complexity",
       "ck_task_settle_result",
       "ck_task_cp_mark",
@@ -160,10 +295,18 @@ describe("DDL 与 entities.md 单源对读", () => {
       expect(migrationAll).toContain(name);
     }
   });
+
+  it("退役三列在迁移 DDL 终态建表语句缺席", () => {
+    const finalDdl = migrationSql.filter((s) => /^CREATE TABLE (task_tasks_new|task_settlements|task_edges|task_session_links|task_records) \(/.test(s)).join("\n");
+    for (const retired of ["estimated_time", "breaking", "coverage_threshold"]) {
+      expect(finalDdl, `${retired} 不应在 v2 终态建表语句在场`).not.toContain(retired);
+    }
+  });
 });
 
 describe("DDL 快照锚（防抖动）", () => {
-  it("v1 语句集快照", () => {
-    expect(migrationSql).toMatchSnapshot();
+  it("迁移语句集快照（v1 基座 + v2 重建）", () => {
+    expect(v1Sql, "v1 语句集").toMatchSnapshot();
+    expect(migrationSql, "迁移终态语句集").toMatchSnapshot();
   });
 });

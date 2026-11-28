@@ -43,6 +43,9 @@ export interface TaskSnapshot {
   readonly acceptanceCriteria?: readonly string[];
   /** fix 链前驱任务 id（fix_of_task_id 值域 = task_tasks.id UUID；对外恒逻辑键——卡面用 sourceTask） */
   readonly fixOfTaskId?: string;
+  /** 强制域声明（task_tasks.facets JSON 数组；可空 = 未声明存量卡，键缺席） */
+  readonly facets?: readonly string[];
+  /** v2 表结构退役——列删除后读取面恒 false */
   readonly breaking: boolean;
   readonly coverageThreshold?: number;
   readonly complexity: TaskComplexity;

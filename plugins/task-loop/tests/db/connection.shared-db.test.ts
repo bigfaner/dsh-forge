@@ -1,6 +1,6 @@
 // 共库分域版本线回归（bug e62f3458——1.6 复跑实证）：共库 forge.db 被 spec/knowledge
 // 先行迁移抬升（旧形状 schema_meta 全局行 v1/v2 + 指纹行在场）时，task-loop 以自身
-// 支持上限 1 做全局判读即拒开。修复处方 = R3-dba「锚域不锚表集合」分域版本线——
+// 支持上限（现役 2）做全局判读即拒开。修复处方 = R3-dba「锚域不锚表集合」分域版本线——
 // openDomainDb 传 domain 锚，版本门只判读 task-loop 域版本线，异域高版本行不触发拒开；
 // 单装缺省路径（本域独占库）行为零变化。
 import { mkdtempSync, rmSync } from "node:fs";
@@ -56,21 +56,26 @@ describe("task-loop 共库分域版本线（bug e62f3458）", () => {
       expect(rows).toEqual([
         { domain: "", version: 1 },
         { domain: "", version: 2 },
-        { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: TASK_LOOP_DB_SCHEMA_VERSION },
+        { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 1 },
+        { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 2 },
       ]);
+      expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(2);
     } finally {
       domain.db.close();
     }
     // 重开幂等（不重迁移、异域行仍不动）
     const again = openDomainDb(".", { file });
     const rows = again.db
-      .prepare<unknown[], { domain: string; version: number }>(`SELECT domain, version FROM schema_meta WHERE domain != ''`)
+      .prepare<unknown[], { domain: string; version: number }>(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY version`)
       .all();
-    expect(rows).toEqual([{ domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: TASK_LOOP_DB_SCHEMA_VERSION }]);
+    expect(rows).toEqual([
+      { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 1 },
+      { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 2 },
+    ]);
     again.db.close();
   });
 
-  it("单装缺省路径零变化：本域自持库版本线 = 1（域行读面与既有 lineage 断言同型）", () => {
+  it("单装缺省路径零变化：本域自持库版本线 = [1, 2]（域行读面与既有 lineage 断言同型）", () => {
     dir ??= mkdtempSync(join(tmpdir(), "task-loop-shared-db-"));
     const file = join(dir, `solo-${Math.random().toString(36).slice(2)}.db`);
     const domain = openDomainDb(".", { file });
@@ -78,7 +83,7 @@ describe("task-loop 共库分域版本线（bug e62f3458）", () => {
       const rows = domain.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(rows).toEqual([{ version: 1 }]);
+      expect(rows).toEqual([{ version: 1 }, { version: 2 }]);
     } finally {
       domain.db.close();
     }

@@ -131,13 +131,13 @@ describe("dispatchPrompt 合成（新简报形态）+ digest", () => {
   it("简报 = 元数据表格（TASK_ID/FLAGS/BLOCKERS/CONTEXT）+ 正文段；SOURCE/PHASE_SUMMARY 行退役", async () => {
     const a = await addTask(h.verbDeps, {
       projectKey: h.projectKey, slug: "alpha", title: "A 标题", type: "coding-feature",
-      brief: "正文目标", priority: "P1", context: { SKIP_EVAL_GATE: "1" }, coverageThreshold: 0.8,
+      brief: "正文目标", priority: "P1", context: { SKIP_EVAL_GATE: "1" },
     });
     const r = await claim({ source: { slug: "alpha" } });
     const p = r.dispatchPrompt;
     expect(p).toContain("| TASK_ID | alpha/1.1 |");
     expect(p).toContain("| FLAGS | P1 |");
-    expect(p).toContain("| COVERAGE | percentage 80% |");
+    expect(p).not.toContain("| COVERAGE"); // 覆盖率阈值退役（v2 三列删除）
     expect(p).toContain("| CONTEXT | SKIP_EVAL_GATE=1 |");
     expect(p).toContain("## 任务目标");
     expect(p).toContain("正文目标");

@@ -129,7 +129,7 @@ describe("update_task slug 必填 + 宽字段 partial", () => {
     await expect(tool.execute({ slug: "alpha", title: "X" }, {})).rejects.toThrow(/local_id/);
   });
 
-  it("给定字段改写、未给不动（brief/priority/estimated_time；context KEY=VALUE 解析）", async () => {
+  it("给定字段改写、未给不动（brief/priority；context KEY=VALUE 解析；estimated_time 声明保留不落库）", async () => {
     seedTask(h, "alpha", "1", { brief: "旧" });
     const r = (await toolOf("update").execute(
       { slug: "alpha", local_id: "1", brief: "新", priority: "P1", estimated_time: "2h", context: ["A=1"] },
@@ -137,7 +137,7 @@ describe("update_task slug 必填 + 宽字段 partial", () => {
     )) as { brief?: string; priority?: string; estimatedTime?: string; context?: Record<string, string>; title: string };
     expect(r.brief).toBe("新");
     expect(r.priority).toBe("P1");
-    expect(r.estimatedTime).toBe("2h");
+    expect(r.estimatedTime).toBeUndefined(); // v2 列退役——入参值不落库、快照键缺席
     expect(r.context).toEqual({ A: "1" });
     expect(r.title).toBe("任务 1"); // 未给不动
   });

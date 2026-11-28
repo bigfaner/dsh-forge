@@ -2,14 +2,15 @@
 // 简报形态重设计，code-design §简报形态：元数据表格前置 + 正文三段 markdown + `<resume>` 尾段）。
 //
 // 简报形态（渲染确定性约束——digest 幂等）：
-//   · 元数据表格行序固定：TASK_ID → FLAGS → BLOCKERS → CONTEXT → COVERAGE →
+//   · 元数据表格行序固定：TASK_ID → FLAGS → BLOCKERS → CONTEXT →
 //     E2E_BASELINE_RED → TEST_BASELINE；CONTEXT 键、影响范围组内路径、BLOCKERS 依赖项均
-//     字母序；FLAGS 固定序（priority → fix-of → breaking）；缺省行省（纯函数）。
+//     字母序；FLAGS 固定序（priority → fix-of）；缺省行省（纯函数）。
 //   · 正文段：`## 任务目标`（brief 裸文本段）→ `## 验收条件`（逐字判据列表）→ `## 影响范围`
 //     （scope 分组列表，组内字母序、缺组整组省）。
 //   · `<resume>` 续跑段（fresh/stale 两态）置于文档尾部。
 // slug 化退役面：SOURCE 行退役（容器即 slug——与 TASK_ID 冗余）；PHASE_SUMMARY 行退役
-// （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除。
+// （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
+// COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2 删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
 import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
 import type { TaskPrerequisiteSummary, TaskScope, TaskType } from "../types.js";
@@ -43,22 +44,6 @@ export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = 
   "eval-journey": "eval",
 };
 
-// ─────────────────────────── COVERAGE 解析 ───────────────────────────
-
-/** COVERAGE 指令（percentage = 阈值百分比；maintain = 维持现状不新增测试） */
-export type CoverageDirective = { strategy: "percentage"; target: number } | { strategy: "maintain" };
-
-/**
- * 覆盖率指令解析（纯函数）：仅 coding 系产生指令；coding-cleanup / coding-refactor 恒
- * maintain；阈值三级优先的取数归调用方，本函数只做「值 + 类型 → 行文本指令」纯映射。
- */
-export function resolveCoverage(taskType: TaskType, coverage?: number): CoverageDirective | undefined {
-  if (TASK_CATEGORY_FOR_TYPE[taskType] !== "coding") return undefined;
-  if (taskType === "coding-cleanup" || taskType === "coding-refactor") return { strategy: "maintain" };
-  if (coverage === undefined) return undefined;
-  return { strategy: "percentage", target: Math.round(coverage * 100) };
-}
-
 // ─────────────────────────── 合成输入（动态块键的注入面） ───────────────────────────
 
 export interface DispatchPromptInput {
@@ -78,11 +63,8 @@ export interface DispatchPromptInput {
   context?: Readonly<Record<string, string>>;
   taskType: TaskType;
   priority?: "P0" | "P1" | "P2";
-  /** 覆盖率阈值小数（0–1；解析见 resolveCoverage） */
-  coverage?: number;
   /** BLOCKERS 快照（前置依赖现状——领取瞬间取数注入；空数组省行） */
   blockers?: readonly TaskPrerequisiteSummary[];
-  breaking?: boolean;
   /** fix 链源（FLAGS fix-of 标记；非 fix 任务缺席） */
   sourceTask?: { readonly slug: string; readonly localId: string };
   /** 续跑指针（领取瞬间探测证据位注入；缺席 = 首跑零段） */
@@ -126,12 +108,11 @@ export const RESUME_STALE_SECTION = `<resume>
 
 // ─────────────────────────── 表格行/正文段渲染（纯函数） ───────────────────────────
 
-/** FLAGS 行值：固定序 priority → fix-of → breaking；全缺省 = undefined（整行省） */
+/** FLAGS 行值：固定序 priority → fix-of；全缺省 = undefined（整行省） */
 function renderFlags(input: DispatchPromptInput): string | undefined {
   const flags: string[] = [];
   if (input.priority !== undefined) flags.push(input.priority);
   if (input.sourceTask) flags.push(`fix-of ${input.sourceTask.slug}/${input.sourceTask.localId}`);
-  if (input.breaking) flags.push("breaking");
   return flags.length > 0 ? flags.join(", ") : undefined;
 }
 
@@ -177,12 +158,11 @@ function renderScopeSection(scope: TaskScope | undefined): string | undefined {
 
 /**
  * 简报全文（形态 = 元数据表格前置 + TITLE 首行 + 正文三段 + `<resume>` 尾段）：
- * 元数据表格（TASK_ID → FLAGS → BLOCKERS → CONTEXT → COVERAGE → E2E_BASELINE_RED →
+ * 元数据表格（TASK_ID → FLAGS → BLOCKERS → CONTEXT → E2E_BASELINE_RED →
  * TEST_BASELINE，缺省行省）→ `# {title}`（缺席省）→ `## 任务目标` → `## 验收条件` →
  * `## 影响范围` → `<resume>`（evidencePointer 在场才注入）。
  */
 export function renderTaskContext(input: DispatchPromptInput): string {
-  const coverage = resolveCoverage(input.taskType, input.coverage);
   const flags = renderFlags(input);
   const context = renderContext(input.context);
   const e2eBaselineRedCases = renderE2eBaselineRed(input.e2eBaselineRedCases);
@@ -201,9 +181,6 @@ export function renderTaskContext(input: DispatchPromptInput): string {
   if (flags !== undefined) metaRows.push(`| FLAGS | ${flags} |`);
   if (blockers !== undefined) metaRows.push(`| BLOCKERS | ${blockers} |`);
   if (context !== undefined) metaRows.push(`| CONTEXT | ${context} |`);
-  if (coverage !== undefined) {
-    metaRows.push(`| COVERAGE | ${coverage.strategy === "maintain" ? "maintain" : `percentage ${coverage.target}%`} |`);
-  }
   if (e2eBaselineRedCases !== undefined) metaRows.push(`| E2E_BASELINE_RED | ${e2eBaselineRedCases} |`);
   if (testBaseline !== undefined) metaRows.push(`| TEST_BASELINE | ${testBaseline} |`);
 

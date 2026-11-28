@@ -182,7 +182,6 @@ export function hydrateTaskCards(db: Database.Database, rows: readonly TaskStora
     taskType: row.task_type,
     taskStatus: row.task_status,
     ...(row.priority !== null ? { priority: row.priority as TaskCard["priority"] } : {}),
-    ...(row.estimated_time !== null ? { estimatedTime: row.estimated_time } : {}),
     ...(row.task_status === "completed" && durations.has(row.id) ? { actualDurationMs: durations.get(row.id) } : {}),
     prerequisites: prerequisites.get(row.id) ?? [],
     sessionCount: sessionCounts.get(row.id) ?? 0,

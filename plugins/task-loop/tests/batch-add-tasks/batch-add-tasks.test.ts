@@ -67,9 +67,8 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中", () =
     h.db
       .prepare(
         `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-           estimated_time, scope_json, context_json, fix_of_task_id, breaking, coverage_threshold, complexity,
-           project_key, created_at, updated_at)
-         VALUES ('t-fix', 'alpha', 'f0', 'F', 'coding-fix', 'pending', '同文', NULL, NULL, NULL, NULL, '{}', ?, 0, NULL, 'medium', ?, ?, ?)`,
+           scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+         VALUES ('t-fix', 'alpha', 'f0', 'F', 'coding-fix', 'pending', '同文', NULL, NULL, NULL, '{}', ?, 'medium', ?, ?, ?)`,
       )
       .run(src.taskId, h.projectKey, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
     const r = await exec({

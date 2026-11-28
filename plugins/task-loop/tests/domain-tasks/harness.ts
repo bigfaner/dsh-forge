@@ -66,9 +66,8 @@ export function seedTask(
   h.db
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-         estimated_time, scope_json, context_json, fix_of_task_id, breaking, coverage_threshold, complexity,
-         project_key, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, ?, 0, NULL, 'medium', ?, ?, ?)`,
+         scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, 'medium', ?, ?, ?)`,
     )
     .run(
       id,

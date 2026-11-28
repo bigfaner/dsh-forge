@@ -29,7 +29,7 @@ import type {
   TasksVerbDeps,
 } from "./types.js";
 
-/** task_tasks 行存储形状（v1 19 列 snake_case → TaskSnapshot 映射唯一落点；写动词同域复用） */
+/** task_tasks 行存储形状（v2 17 列 snake_case → TaskSnapshot 映射唯一落点；写动词同域复用） */
 export interface TaskStorageRow {
   id: string;
   slug: string;
@@ -40,12 +40,10 @@ export interface TaskStorageRow {
   brief: string | null;
   ac_json: string | null;
   priority: string | null;
-  estimated_time: string | null;
   scope_json: string | null;
   context_json: string | null;
+  facets: string | null;
   fix_of_task_id: string | null;
-  breaking: number;
-  coverage_threshold: number | null;
   complexity: string;
   project_key: string;
   created_at: string;
@@ -67,7 +65,7 @@ export interface TaskRecordStorageRow {
 }
 
 export const TASK_COLUMNS = `id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-  estimated_time, scope_json, context_json, fix_of_task_id, breaking, coverage_threshold, complexity,
+  scope_json, context_json, facets, fix_of_task_id, complexity,
   project_key, created_at, updated_at`;
 
 /**
@@ -85,15 +83,14 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
     taskStatus: row.task_status,
     ...(row.brief !== null ? { brief: row.brief } : {}),
     ...(row.priority !== null ? { priority: row.priority as TaskSnapshot["priority"] } : {}),
-    ...(row.estimated_time !== null ? { estimatedTime: row.estimated_time } : {}),
     ...(row.scope_json !== null ? { scope: parseScopeJson(row.scope_json) } : {}),
     ...(row.context_json !== null
       ? { context: JSON.parse(row.context_json) as Record<string, string> }
       : {}),
     ...(row.ac_json !== null ? { acceptanceCriteria: JSON.parse(row.ac_json) as string[] } : {}),
     ...(row.fix_of_task_id !== null ? { fixOfTaskId: row.fix_of_task_id } : {}),
-    breaking: row.breaking === 1,
-    ...(row.coverage_threshold !== null ? { coverageThreshold: row.coverage_threshold } : {}),
+    ...(row.facets !== null ? { facets: parseFacetsJson(row.facets) } : {}),
+    breaking: false, // v2 列退役——三列删除后读取面恒 false（spec 取值表）
     complexity: row.complexity as TaskSnapshot["complexity"],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -107,6 +104,17 @@ function parseScopeJson(raw: string): TaskSnapshot["scope"] | undefined {
     if (typeof parsed === "object" && parsed !== null) return parsed as TaskSnapshot["scope"];
   } catch {
     // 畸形 scope_json 不拖垮读面
+  }
+  return undefined;
+}
+
+/** facets 解码（JSON 字符串数组；畸形/非数组 → 键缺席——降级不炸读面） */
+function parseFacetsJson(raw: string): readonly string[] | undefined {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed) && parsed.every((v) => typeof v === "string")) return parsed as string[];
+  } catch {
+    // 畸形 facets 不拖垮读面
   }
   return undefined;
 }

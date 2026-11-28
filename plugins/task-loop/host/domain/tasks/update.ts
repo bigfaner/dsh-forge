@@ -156,10 +156,6 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
       sets.push("priority = ?");
       args.push(input.priority);
     }
-    if (input.estimatedTime !== undefined) {
-      sets.push("estimated_time = ?");
-      args.push(input.estimatedTime);
-    }
     if (input.complexity !== undefined) {
       sets.push("complexity = ?");
       args.push(input.complexity);
@@ -179,10 +175,6 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
     if (input.context !== undefined) {
       sets.push("context_json = ?");
       args.push(JSON.stringify(input.context));
-    }
-    if (input.coverageThreshold !== undefined) {
-      sets.push("coverage_threshold = ?");
-      args.push(input.coverageThreshold);
     }
     sets.push("updated_at = ?");
     args.push(now, row.id);

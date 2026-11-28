@@ -264,9 +264,7 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     ...(target.context_json !== null ? { context: JSON.parse(target.context_json) as Record<string, string> } : {}),
     taskType: target.task_type,
     priority: (target.priority as TaskPriority | null) ?? undefined,
-    coverage: target.coverage_threshold ?? undefined,
     blockers: prereqs.length > 0 ? prereqs : undefined,
-    breaking: target.breaking === 1,
     sourceTask: sourceRef,
     ...(evidenceState !== undefined
       ? { evidencePointer: evidenceState.pointer, evidenceStale: evidenceState.stale }

@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   composeDispatchPrompt,
   renderTestBaseline,
-  resolveCoverage,
   RESUME_SECTION,
   RESUME_STALE_SECTION,
 } from "../../host/domain/tasks/prompt/compose.js";
@@ -20,25 +19,24 @@ const base = {
 };
 
 describe("元数据表格（行序固定 + 缺省行省）", () => {
-  it("行序 TASK_ID → FLAGS → BLOCKERS → CONTEXT → COVERAGE → E2E_BASELINE_RED → TEST_BASELINE", () => {
+  it("行序 TASK_ID → FLAGS → BLOCKERS → CONTEXT → E2E_BASELINE_RED → TEST_BASELINE", () => {
     const doc = composeDispatchPrompt({
       ...base,
       priority: "P1",
       context: { SKIP_EVAL_GATE: "1" },
-      coverage: 0.8,
       e2eBaselineRedCases: ["b.spec", "a.spec"],
       testBaseline: { present: true, path: "Z:\\base.md", recordedAt: "2026-01-01" },
       sourceTask: { slug: "plugin-task-loop", localId: "1.4" },
-      breaking: true,
     });
     const keys = doc
       .split("\n")
       .filter((l) => l.startsWith("| "))
       .map((l) => l.split("|")[1].trim());
-    expect(keys).toEqual(["键", "TASK_ID", "FLAGS", "CONTEXT", "COVERAGE", "E2E_BASELINE_RED", "TEST_BASELINE"]);
-    expect(doc).toContain("| FLAGS | P1, fix-of plugin-task-loop/1.4, breaking |");
+    expect(keys).toEqual(["键", "TASK_ID", "FLAGS", "CONTEXT", "E2E_BASELINE_RED", "TEST_BASELINE"]);
+    expect(doc).toContain("| FLAGS | P1, fix-of plugin-task-loop/1.4 |");
     expect(doc).toContain("| CONTEXT | SKIP_EVAL_GATE=1 |");
-    expect(doc).toContain("| COVERAGE | percentage 80% |");
+    expect(doc).not.toContain("| COVERAGE"); // 覆盖率阈值退役（v2 三列删除）
+    expect(doc).not.toContain("breaking"); // 破坏性标记退役
     expect(doc).toContain("a.spec; b.spec"); // 红灯清单字母序
   });
 
@@ -49,15 +47,6 @@ describe("元数据表格（行序固定 + 缺省行省）", () => {
     expect(doc).not.toContain("| BLOCKERS");
     expect(doc).not.toContain("SOURCE:");
     expect(doc).not.toContain("PHASE_SUMMARY:");
-  });
-
-  it("COVERAGE：maintain 恒渲染（cleanup/refactor）；percentage 仅显式阈值在场；非 coding 系省", () => {
-    expect(resolveCoverage("coding-cleanup")).toEqual({ strategy: "maintain" });
-    expect(resolveCoverage("coding-feature", 0.85)).toEqual({ strategy: "percentage", target: 85 });
-    expect(resolveCoverage("coding-feature")).toBeUndefined();
-    expect(resolveCoverage("doc")).toBeUndefined();
-    const doc = composeDispatchPrompt({ ...base, taskType: "coding-cleanup" });
-    expect(doc).toContain("| COVERAGE | maintain |");
   });
 
   it("BLOCKERS 行 = 前置自然键 + 当前状态（字母序）", () => {

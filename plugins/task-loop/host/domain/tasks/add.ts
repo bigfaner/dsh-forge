@@ -322,8 +322,9 @@ function findReusableTask(
   return undefined;
 }
 
-/** task_tasks 行写入点（task_tasks 列面 v1——缺省 pending/medium/false 族；id 纯 UUID
- *  调用点生成。唯一键冲突原样上抛——错误映射归调用点语义，本 helper 零吞零转） */
+/** task_tasks 行写入点（task_tasks 列面 v2——缺省 pending/medium 族；id 纯 UUID
+ *  调用点生成。唯一键冲突原样上抛——错误映射归调用点语义，本 helper 零吞零转。
+ *  退役三列（estimated_time/breaking/coverage_threshold）入参声明保留、值不落库） */
 function insertTaskRow(
   db: Database.Database,
   now: string,
@@ -332,17 +333,16 @@ function insertTaskRow(
   localId: string,
   fields: Pick<
     AddTaskInput,
-    | "title" | "type" | "brief" | "acceptanceCriteria" | "priority" | "estimatedTime"
-    | "scope" | "context" | "breaking" | "coverageThreshold" | "complexity"
+    | "title" | "type" | "brief" | "acceptanceCriteria" | "priority"
+    | "scope" | "context" | "complexity"
   >,
   sourceId: string | null,
 ): string {
   const taskId = randomUUID();
   db.prepare(
     `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-       estimated_time, scope_json, context_json, fix_of_task_id, breaking,
-       coverage_threshold, complexity, project_key, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     taskId,
     slug,
@@ -352,12 +352,9 @@ function insertTaskRow(
     fields.brief ?? null,
     fields.acceptanceCriteria === undefined ? null : JSON.stringify(fields.acceptanceCriteria),
     fields.priority ?? null,
-    fields.estimatedTime ?? null,
     fields.scope === undefined ? null : JSON.stringify(fields.scope),
     fields.context === undefined ? null : JSON.stringify(fields.context),
     sourceId,
-    fields.breaking === true ? 1 : 0,
-    fields.coverageThreshold ?? null,
     fields.complexity ?? "medium",
     projectKey,
     now,

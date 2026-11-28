@@ -16,15 +16,15 @@ describe("addTask 基本语义（slug 容器终态）", () => {
     expect(r1.localId).toBe("1.1");
     expect(r2.localId).toBe("1.2");
     expect(r1.taskId).not.toContain("alpha");
-    const row = h.db.prepare(`SELECT task_status, complexity, breaking, project_key FROM task_tasks WHERE id = ?`).get(r1.taskId) as {
+    const row = h.db.prepare(`SELECT task_status, complexity, facets, project_key FROM task_tasks WHERE id = ?`).get(r1.taskId) as {
       task_status: string;
       complexity: string;
-      breaking: number;
+      facets: string | null;
       project_key: string;
     };
     expect(row.task_status).toBe("pending");
     expect(row.complexity).toBe("medium");
-    expect(row.breaking).toBe(0);
+    expect(row.facets).toBeNull(); // 域动词直调允许 facets 空（未声明存量卡口径）
     expect(row.project_key).toBe(h.projectKey);
     const verb = h.db.prepare(`SELECT verb FROM task_records WHERE task_id = ?`).get(r1.taskId) as { verb: string };
     expect(verb.verb).toBe("add");
