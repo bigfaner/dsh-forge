@@ -1,5 +1,5 @@
 // host/assembly · tool-family.ts —— 单装工具族装配（bug a033636f——fix-8）：
-// 任务域 13 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+// 任务域 11 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
 // 定位 = 装配缝合零域逻辑：工具薄封装消费本插件两域服务（tasks/checkpoints）；循环内核
 // 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级，循环正确性
 // 只依赖宿主事件）。返回注册清单 + 循环卸载收口（driver.dispose——活循环同步终态注销）。
@@ -50,13 +50,11 @@ import type { TaskToolDefinition, TaskToolExecFace } from "../tools/faces.js";
 import { createAddTasksTool } from "../tools/add-tasks.js";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
-import { createPauseTaskTool } from "../tools/pause-task.js";
 import { createQueryTaskTool } from "../tools/query-task.js";
 import { createStopTaskLoopTool } from "../tools/stop-task-loop.js";
 import { createSubmitTaskTool } from "../tools/submit-task.js";
 import { createTaskStatsTool } from "../tools/task-stats.js";
 import { createTransitionTaskTool } from "../tools/transition-task.js";
-import { createUnblockTaskTool } from "../tools/unblock-task.js";
 import { createUpdateTaskTool } from "../tools/update-task.js";
 import {
   createQueryImplCheckpointsTool,
@@ -141,7 +139,7 @@ export function reviewExpertsPresent(ctx: unknown): boolean {
 }
 
 /**
- * 单装工具族装配：14 员工具定义 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+ * 单装工具族装配：11 员工具定义 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
  * projectKey 路由 = exec 会话 cwd → deriveProjectKey 本地派生（db 单源——cwd 缺席 =
  * WorkspaceNotRegisteredError typed 拒绝）。
  */
@@ -369,7 +367,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   });
 
-  // ── 工具族 13 员（add_tasks + 8 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
+  // ── 工具族 11 员（add_tasks + 6 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
   const loop = { driver, registry };
   const unprepared: readonly TaskToolDefinition[] = [
     createAddTasksTool({ tasks: services.tasks, resolveProjectKey }),
@@ -378,8 +376,6 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createUpdateTaskTool({ verbDeps, resolveProjectKey }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
-    createPauseTaskTool({ verbDeps, resolveProjectKey }),
-    createUnblockTaskTool({ verbDeps, resolveProjectKey }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
     createDispatchTaskTool({ verbDeps, resolveProjectKey, loop }),
     createStopTaskLoopTool({ loop }),
@@ -408,7 +404,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   emitForgeDiag(diagEmit, {
     level: "info",
     event: "task-loop-tools",
-    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 8 任务动词 + impl_checkpoint 双员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + impl_checkpoint 双员 + dispatch/stop）`,
   });
   return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery };
 }

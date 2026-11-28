@@ -1,14 +1,15 @@
-// query_task / list_tasks / task_stats / update_task / unblock_task / pause_task 工具层
-// 契约测试（plugin-task-loop 1.11——slug 化工具面）：slug 必填、pause reason 必带、
-// unblock 结算负载黑名单、happy path 走域动词。
+// query_task / list_tasks / task_stats / update_task / transition_task 工具层
+// 契约测试（plugin-task-loop 1.11——slug 化工具面）：slug 必填、transition reason 必带、
+// happy path 走域动词；旧 pause_task/unblock_task 用例迁移为 transition_task 等价用例
+// （task-tools-transition Goal #3——旧两工具退役）。
 import { beforeEach, describe, expect, it } from "vitest";
 import { TASK_STATUSES } from "@dsh-forge/lib-api/labels";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
-import { createPauseTaskTool } from "../../host/tools/pause-task.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
 import { createSubmitTaskTool } from "../../host/tools/submit-task.js";
 import { createTaskStatsTool } from "../../host/tools/task-stats.js";
-import { createUnblockTaskTool, SETTLEMENT_LOAD_KEYS } from "../../host/tools/unblock-task.js";
+import { createTransitionTaskTool } from "../../host/tools/transition-task.js";
+import type { LoopToolDeps } from "../../host/loop/driver-face.js";
 import { createUpdateTaskTool } from "../../host/tools/update-task.js";
 import { createTasksHarness, seedEdge, seedRecord, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -29,10 +30,11 @@ function toolOf(name: string) {
       return createTaskStatsTool(deps);
     case "update":
       return createUpdateTaskTool(deps);
-    case "unblock":
-      return createUnblockTaskTool(deps);
-    case "pause":
-      return createPauseTaskTool(deps);
+    case "transition":
+      return createTransitionTaskTool({
+        ...deps,
+        loop: { driver: {}, registry: { bySlug: () => undefined } } as unknown as LoopToolDeps,
+      });
     default:
       return createSubmitTaskTool(deps);
   }
@@ -175,77 +177,46 @@ describe("update_task slug 必填 + 宽字段 partial", () => {
   });
 });
 
-describe("unblock_task reason 必带 + 结算负载黑名单", () => {
+describe("transition_task 等价迁移（旧 unblock_task / pause_task 退役——task-tools-transition Goal #3）", () => {
   it("reason 缺席/空白即拒（工具层先证）", async () => {
-    const tool = toolOf("unblock");
-    await expect(tool.execute({ slug: "alpha", local_id: "1" }, {})).rejects.toThrow(/reason/);
-    await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "  " }, {})).rejects.toThrow(/reason must be a non-empty string/);
-  });
-
-  it("结算面负载键命中即拒（ac_results / gate 指认 submit_task）", async () => {
-    const tool = toolOf("unblock");
-    await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", ac_results: [] }, {})).rejects.toThrow(/submit_task/);
-    await expect(
-      tool.execute({ slug: "alpha", local_id: "1", reason: "x", gate: { compile: true, fmt: true, lint: true, test: true } }, {}),
-    ).rejects.toThrow(/settlement\/gate\/AC loads/);
-  });
-
-  it("结算负载键名单恰为 11 个现役键（facets 已退役不在名单，reason 不在名单内），逐键命中即拒", async () => {
-    expect([...SETTLEMENT_LOAD_KEYS]).toEqual([
-      "result",
-      "summary",
-      "files",
-      "ac_results",
-      "key_decisions",
-      "commit_hash",
-      "notes",
-      "gate",
-      "evidence",
-      "evidence_debt",
-      "blocked",
-    ]);
-    const tool = toolOf("unblock");
-    for (const key of SETTLEMENT_LOAD_KEYS) {
-      const value = key === "ac_results" ? [] : key === "gate" ? { compile: true } : "x";
-      await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "x", [key]: value }, {})).rejects.toThrow(
-        /settlement\/gate\/AC loads are not accepted/,
-      );
-    }
-  });
-
-  it("blocked → pending 走通（域唯一入口格）", async () => {
+    const tool = toolOf("transition");
     seedTask(h, "alpha", "1", { status: "blocked" });
-    const r = (await toolOf("unblock").execute({ slug: "alpha", local_id: "1", reason: "阻塞解除" }, {})) as { status: string };
-    expect(r.status).toBe("pending");
+    await expect(tool.execute({ slug: "alpha", local_id: "1", to_status: "pending" }, {})).rejects.toThrow(/reason/);
+    await expect(tool.execute({ slug: "alpha", local_id: "1", to_status: "pending", reason: "  " }, {})).rejects.toThrow(
+      /reason must be a non-empty string/,
+    );
   });
 
-  it("非 blocked 卡即拒（agent 矩阵先验透传）", async () => {
-    seedTask(h, "alpha", "1", { status: "pending" });
-    await expect(toolOf("unblock").execute({ slug: "alpha", local_id: "1", reason: "x" }, {})).rejects.toThrow();
+  it("blocked → pending 走通（原 unblock_task 解阻塞等价径）：状态一致 + transition 记录（note=reason，actor=plugin-tool）+ 不触发恢复钩子", async () => {
+    const taskId = seedTask(h, "alpha", "1", { status: "blocked" });
+    // 后继卡 blocked、前置全满足——若触发恢复钩子会被连带恢复；blocked→pending 目标不在满足集，结构性不触发
+    const waiter = seedTask(h, "alpha", "2", { status: "blocked" }) as string;
+    seedEdge(h, waiter, taskId);
+    const r = (await toolOf("transition").execute(
+      { slug: "alpha", local_id: "1", to_status: "pending", reason: "阻塞解除" },
+      {},
+    )) as { taskId: string; taskStatus: string };
+    expect(r).toMatchObject({ taskId, taskStatus: "pending" });
+    const row = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(taskId) as { task_status: string };
+    expect(row.task_status).toBe("pending");
+    const recs = h.db.prepare(`SELECT verb, from_status, to_status, note, actor FROM task_records WHERE task_id = ?`).all(taskId) as {
+      verb: string;
+      from_status: string;
+      to_status: string;
+      note: string;
+      actor: string;
+    }[];
+    expect(recs).toContainEqual({ verb: "transition", from_status: "blocked", to_status: "pending", note: "阻塞解除", actor: "plugin-tool" });
+    // 不触发恢复钩子：waiter 卡仍 blocked、零 auto-restore 记录
+    const waiterRow = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(waiter) as { task_status: string };
+    expect(waiterRow.task_status).toBe("blocked");
+    expect((h.db.prepare(`SELECT COUNT(*) AS n FROM task_records WHERE verb='auto-restore'`).get() as { n: number }).n).toBe(0);
   });
-});
 
-describe("pause_task reason 必带 + in_progress → suspended", () => {
-  it("reason 缺席/空白即拒（工具层先证）", async () => {
-    const tool = toolOf("pause");
-    await expect(tool.execute({ slug: "alpha", local_id: "1" }, {})).rejects.toThrow(/reason/);
-    await expect(tool.execute({ slug: "alpha", local_id: "1", reason: "" }, {})).rejects.toThrow();
-  });
-
-  it("slug + local_id 两显式参解析走域 pauseTask → suspended", async () => {
-    seedTask(h, "alpha", "1", { status: "in_progress" });
-    const r = (await toolOf("pause").execute({ slug: "alpha", local_id: "1", reason: "改写简报" }, {})) as {
-      taskStatus: string;
-      slug: string;
-      localId: string;
-    };
-    expect(r.taskStatus).toBe("suspended");
-    expect(r.slug).toBe("alpha");
-    expect(r.localId).toBe("1");
-    const row = h.db.prepare(`SELECT task_status FROM task_tasks WHERE slug='alpha' AND local_id='1'`).get() as { task_status: string };
-    expect(row.task_status).toBe("suspended");
-    // 审计行：transition（actor='core'，reason 落 note 列）
-    const rec = h.db.prepare(`SELECT verb, actor, note FROM task_records WHERE verb='transition'`).get() as { verb: string; actor: string; note: string };
-    expect(rec).toMatchObject({ verb: "transition", actor: "core", note: "改写简报" });
+  it("非 blocked 卡转 pending 走 tool 面边矩阵（tool face 先验——与 human 八态面独立）", async () => {
+    seedTask(h, "alpha", "1", { status: "suspended" });
+    await expect(
+      toolOf("transition").execute({ slug: "alpha", local_id: "1", to_status: "suspended", reason: "x" }, {}),
+    ).rejects.toThrow(/合法目标 \[pending, skipped, rejected\]/);
   });
 });
