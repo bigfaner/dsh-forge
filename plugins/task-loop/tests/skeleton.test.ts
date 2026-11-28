@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 // 结构镜像测试（plugin-project skeleton 先例——激活链结构面在单测 pin，真机逐环重验归
 // 结算门）：cordis Loader / plugin-manager 识别合法 bundle 所消费的全部声明面，逐一
@@ -50,8 +49,7 @@ describe("包骨架结构（提案 §二「目录布局」三目录单包样板�
       "typert-protocol.d.ts",
       "scripts/clean-dist.mjs",
       "scripts/generate-typert.mjs",
-      "scripts/bundle-host.mjs",
-      "scripts/bundle-client.mjs",
+      "scripts/bundle.config.mjs",
       "scripts/self-containment.mjs",
       "cordis.patch.yml",
     ]) {
@@ -145,42 +143,40 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
 });
 
 describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面 pin）", () => {
-  it("铁律①：tsc -b 仅 build 第一步段（clean-dist → generate-typert → tsc -b → bundle-host → bundle-client；tsc 永不产 .js）", () => {
+  it("铁律①：tsc -b 仅 build 第一步段（clean-dist → generate-typert → tsc -b → 共享 bundle host → client；tsc 永不产 .js）", () => {
     expect(pkg.scripts?.build).toBe(
-      "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node scripts/bundle-host.mjs && node scripts/bundle-client.mjs",
+      "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     );
   });
 
-  it("铁律②：离手门绑 bundle 脚本执行期（bundle-host/bundle-client 末尾自跑 auditDist，非 0 即败）+ prepack 复跑", () => {
+  it("铁律②：离手门绑 bundle 脚本执行期（bundle.config audit 声明 + 共享脚本执行 auditDist，非 0 即败）+ prepack 复跑", () => {
     expect(pkg.scripts?.prepack).toBe("node scripts/self-containment.mjs");
-    for (const script of ["scripts/bundle-host.mjs", "scripts/bundle-client.mjs"]) {
-      const text = readFileSync(resolve(pkgDir, script), "utf8");
-      expect(text).toContain("auditDist(pkgDir");
-      expect(text).toContain("process.exit(1)");
-    }
+    const config = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
+    expect(config).toContain("audit:");
+    const shared = readFileSync(resolve(pkgDir, "..", "..", "scripts", "plugin-bundle.mjs"), "utf8");
+    expect(shared).toContain("auditDist(pluginDir");
+    expect(shared).toContain("process.exit(1)");
   });
 
   it("铁律③：ENTRY_POINTS/KEEP 从 package.json exports 单源生成，禁手工清单", () => {
-    const text = readFileSync(resolve(pkgDir, "scripts/bundle-host.mjs"), "utf8");
+    const text = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
     expect(text).toContain("exportsDistPaths(pkg)");
     expect(text).not.toMatch(/ENTRY_POINTS\s*=\s*\[/);
   });
 
-  it("铁律④：self-containment 断言绑 bundle 脚本执行期而非独立测试会话（bundle 脚本 import 同一断言面）", () => {
-    for (const script of ["scripts/bundle-host.mjs", "scripts/bundle-client.mjs"]) {
-      const text = readFileSync(resolve(pkgDir, script), "utf8");
-      expect(text).toContain('from "./self-containment.mjs"');
-    }
+  it("铁律④：self-containment 断言绑 bundle 配置执行期而非独立测试会话（bundle 配置 import 同一断言面）", () => {
+    const text = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
+    expect(text).toContain('from "./self-containment.mjs"');
   });
 
-  it("bundle-host.mjs 外置表零 @dsh-forge/*（lib 子包必须内联）", () => {
-    const script = readFileSync(resolve(pkgDir, "scripts", "bundle-host.mjs"), "utf8");
+  it("bundle 配置外置表零 @dsh-forge/*（lib 子包必须内联）", () => {
+    const script = readFileSync(resolve(pkgDir, "scripts", "bundle.config.mjs"), "utf8");
     expect(script).toContain('"@deepseek-ai/*"');
     expect(script).not.toMatch(/["']@dsh-forge\/[^"']*["']\s*(?:,|\])/);
   });
 
-  it("bundle-host.mjs 内联豁免含 dsh-typert-protocol（bug d19122cc——内联 npm 件用字符串 ctx.root，官方 dsh web 宿主上 Typert 控制器 fiber 全体 FAILED）", () => {
-    const script = readFileSync(resolve(pkgDir, "scripts", "bundle-host.mjs"), "utf8");
+  it("bundle 配置内联豁免含 dsh-typert-protocol（bug d19122cc——内联 npm 件用字符串 ctx.root，官方 dsh web 宿主上 Typert 控制器 fiber 全体 FAILED）", () => {
+    const script = readFileSync(resolve(pkgDir, "scripts", "bundle.config.mjs"), "utf8");
     const exempt = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1];
     expect(exempt, "INLINE_EXEMPT 常量缺席").toBeDefined();
     const pattern = new RegExp(exempt!.replace(/^\/|\/$/g, ""));
@@ -191,15 +187,17 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     expect(pattern.test("@deepseek-ai/dsh-subagent-in-process-driver")).toBe(false);
   });
 
-  it("内联豁免判定行为断言（执行 onResolve 判定逻辑——删 INLINE_EXEMPT.test 判定行即红，非只钉常量文本）", () => {
-    const script = readFileSync(resolve(pkgDir, "scripts", "bundle-host.mjs"), "utf8");
-    const block = /const INLINE_OFFICIAL_FILTER[\s\S]*?\n\};/m.exec(script)?.[0];
-    expect(block, "inlineOfficial 插件块缺席").toBeDefined();
-    const inlineOfficial = new Function("createRequire", "join", "pkgDir", `${block}; return inlineOfficial;`)(
-      createRequire,
-      join,
-      pkgDir,
-    ) as { setup: (build: { onResolve: (opts: unknown, cb: unknown) => void }) => void };
+  it("内联豁免判定行为断言（执行共享 inline-official 位 onResolve 判定逻辑 + 配置豁免表——豁免判定行删除即红，非只钉常量文本）", async () => {
+    const script = readFileSync(resolve(pkgDir, "scripts", "bundle.config.mjs"), "utf8");
+    const exemptSrc = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1]!;
+    expect(typeof exemptSrc, "INLINE_EXEMPT 常量缺席").toBe("string");
+    const exempt = new RegExp(exemptSrc.replace(/^\/|\/$/g, ""));
+    const { cordisExempt } = await import(
+      pathToFileURL(resolve(pkgDir, "..", "..", "scripts", "plugin-bundle", "plugins", "cordis-exempt.mjs")).href
+    );
+    const [inlineOfficial] = cordisExempt({ pkgDir, exempt }) as [
+      { setup: (build: { onResolve: (opts: unknown, cb: unknown) => void }) => void },
+    ];
     let onResolve: ((args: { path: string; importer: string }) => unknown) | undefined;
     inlineOfficial.setup({
       onResolve: (_opts, cb) => {
