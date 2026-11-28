@@ -396,27 +396,6 @@ export class TaskLockedError extends Error {
   }
 }
 
-/** ERR_TASK_EDGE_ORIGIN_LOCKED（updateTask dependsOn 改写护栏） */
-export interface EdgeOriginLockedData {
-  readonly projectKey: string;
-  readonly taskRef: TaskRef;
-  readonly origins: readonly ("fix-chain" | "autoconfig")[];
-}
-
-export class EdgeOriginLockedError extends Error {
-  readonly code = "ERR_TASK_EDGE_ORIGIN_LOCKED" as const;
-  readonly data: EdgeOriginLockedData;
-
-  constructor(data: EdgeOriginLockedData) {
-    super(
-      `dependsOn 改写被拒：存在非 manual 边（${[...new Set(data.origins)].join(", ")}）——` +
-        `fix-chain/autoconfig 派生边结构性不可改，仅 manual 边可改写（${data.taskRef.slug}/${data.taskRef.localId}）`,
-    );
-    this.name = "EdgeOriginLockedError";
-    this.data = data;
-  }
-}
-
 /** ERR_BLOCK_SOURCE_REQUIRED（blocked 源 + block_source 缺省） */
 export interface BlockSourceRequiredData {
   readonly projectKey: string;

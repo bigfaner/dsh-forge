@@ -51,11 +51,11 @@ describe("query_task slug 必填 + 读面走通", () => {
     seedEdge(h, self, pre);
     seedRecord(h, self, { verb: "claim" });
     const r = (await toolOf("query").execute({ slug: "alpha", local_id: "1", include_prerequisites: true, include_records: true }, {})) as {
-      prerequisites: { slug: string; localId: string }[];
+      prerequisites: { slug: string; localId: string; origin?: string }[];
       records: unknown[];
       waitingOnMe?: unknown;
     };
-    expect(r.prerequisites).toEqual([{ slug: "alpha", localId: "0", taskStatus: "completed" }]);
+    expect(r.prerequisites).toEqual([{ slug: "alpha", localId: "0", taskStatus: "completed", origin: "manual" }]);
     expect(r.records.length).toBeGreaterThan(0);
     expect(r.waitingOnMe).toBeUndefined(); // 未开节键缺席
   });
@@ -129,15 +129,14 @@ describe("update_task slug 必填 + 宽字段 partial", () => {
     await expect(tool.execute({ slug: "alpha", title: "X" }, {})).rejects.toThrow(/local_id/);
   });
 
-  it("给定字段改写、未给不动（brief/priority；context KEY=VALUE 解析；estimated_time 声明保留不落库）", async () => {
+  it("给定字段改写、未给不动（brief/priority；context KEY=VALUE 解析）", async () => {
     seedTask(h, "alpha", "1", { brief: "旧" });
     const r = (await toolOf("update").execute(
-      { slug: "alpha", local_id: "1", brief: "新", priority: "P1", estimated_time: "2h", context: ["A=1"] },
+      { slug: "alpha", local_id: "1", brief: "新", priority: "P1", context: ["A=1"] },
       {},
-    )) as { brief?: string; priority?: string; estimatedTime?: string; context?: Record<string, string>; title: string };
+    )) as { brief?: string; priority?: string; context?: Record<string, string>; title: string };
     expect(r.brief).toBe("新");
     expect(r.priority).toBe("P1");
-    expect(r.estimatedTime).toBeUndefined(); // v2 列退役——入参值不落库、快照键缺席
     expect(r.context).toEqual({ A: "1" });
     expect(r.title).toBe("任务 1"); // 未给不动
   });

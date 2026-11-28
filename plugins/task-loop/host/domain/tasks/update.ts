@@ -1,16 +1,18 @@
 // updateTask——任务域主 agent 修改动词（core forge/tasks/update.ts 直迁——plugin-task-loop
 // 1.7 内联 + v1 列面适配：brief/ac_json/context_json/scope_json 列名；相位域退役摘除）。
 // 定位口径：TaskRef = slug + localId（三键查捞），返回更新后快照。
-// 宽字段面 partial 语义：title/type/priority/estimatedTime/complexity/brief/
-// acceptanceCriteria/scope/context/coverageThreshold/dependsOn 给定即改、未给不动。
+// 宽字段面 partial 语义：title/type/priority/complexity/brief/acceptanceCriteria/scope/
+// facets/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
 // 状态门（统一判据：无 worker 持有 ∧ 未落结算审计）：pending/blocked/suspended 可改；其余拒。
-// dependsOn 改写护栏（仅整体改写径）：仅 manual 边——派生出边即拒；改写 = 删旧 manual 边 →
-// 增量环校验（findPathThroughOutEdges 单源）→ 插新 manual 边。dependsOnAppend 增量白通道：
-// 无锁边护栏、零删除、INSERT OR IGNORE 幂等、增量环校验共用；与 dependsOn 互斥。
+// dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query Goal #3）：删全部
+// 旧边 → 增量环校验（findPathThroughOutEdges 单源）→ 按存量 origin 重插（存活边保留原
+// origin，新增边记 manual——「带派生边即拒」护栏退役，所有前置边一视同仁）。
+// dependsOnAppend 增量白通道：保留（工具不再使用）、无锁边护栏、零删除、INSERT OR IGNORE
+// 幂等、增量环校验共用；与 dependsOn 互斥。
 // 审计：verb='updateTask' 行（actor='plugin-tool'）。blocked 卡改写后同事务补跑恢复判定。
 import { withTransaction } from "@dsh-forge/lib-db";
 import { findPathThroughOutEdges, naturalKeysByIds } from "./add.js";
-import { CycleDetectedError, EdgeOriginLockedError, TaskLockedError, TaskNotFoundError } from "./errors.js";
+import { CycleDetectedError, TaskLockedError, TaskNotFoundError } from "./errors.js";
 import { resolveTaskRef, toTaskSnapshot } from "./query.js";
 import { restoreBlockedWaiter } from "./transition.js";
 import type { TaskSnapshot, TaskStatus, TaskScope, TasksVerbDeps } from "./types.js";
@@ -37,8 +39,10 @@ export interface UpdateTaskInput {
   readonly acceptanceCriteria?: readonly string[];
   readonly scope?: TaskScope;
   readonly context?: Readonly<Record<string, string>>;
+  /** 强制域声明（task_tasks.facets 列 JSON 数组——取值校验在工具层，同建卡口径） */
+  readonly facets?: readonly string[];
   readonly coverageThreshold?: number;
-  /** 依赖前置整体置换（同容器 localId） */
+  /** 依赖前置整体置换（同容器 localId——工具层增量 add/remove 算出的终集；存活边保留原 origin） */
   readonly dependsOn?: readonly string[];
   /** manual 边增量追加（白通道）——与 dependsOn 互斥 */
   readonly dependsOnAppend?: readonly string[];
@@ -71,24 +75,6 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
     const appendList = input.dependsOnAppend;
     if (input.dependsOn !== undefined || appendList !== undefined) {
       const dependsOnList = input.dependsOn ?? (appendList as string[]);
-      // ③-a 护栏（仅整体改写径）：仅 manual 边可改写
-      if (appendList === undefined) {
-        const outEdges = db
-          .prepare<unknown[], { origin: "manual" | "fix-chain" | "autoconfig" }>(
-            `SELECT origin FROM task_edges WHERE task_id = ?`,
-          )
-          .all(row.id);
-        const lockedOrigins = outEdges
-          .map((e) => e.origin)
-          .filter((o): o is "fix-chain" | "autoconfig" => o !== "manual");
-        if (lockedOrigins.length > 0) {
-          throw new EdgeOriginLockedError({
-            projectKey: input.projectKey,
-            taskRef: input.taskRef,
-            origins: lockedOrigins,
-          });
-        }
-      }
 
       // ③-b 前置解析（同容器三键查捞）
       const depends: DepKeyRow[] = [];
@@ -108,9 +94,17 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
         depends.push(dep);
       }
 
-      // ③-c 删旧 manual 边（仅整体改写径）
+      // ③-c 整体置换删边（仅整体改写径）：先记存量 origin（存活边保留原 origin），再删全部旧边
+      const priorOrigins = new Map<string, "manual" | "fix-chain" | "autoconfig">();
       if (appendList === undefined) {
-        db.prepare(`DELETE FROM task_edges WHERE task_id = ? AND origin = 'manual'`).run(row.id);
+        for (const e of db
+          .prepare<unknown[], { prerequisite_id: string; origin: "manual" | "fix-chain" | "autoconfig" }>(
+            `SELECT prerequisite_id, origin FROM task_edges WHERE task_id = ?`,
+          )
+          .all(row.id)) {
+          priorOrigins.set(e.prerequisite_id, e.origin);
+        }
+        db.prepare(`DELETE FROM task_edges WHERE task_id = ?`).run(row.id);
       }
 
       // ③-d 增量环校验（findPathThroughOutEdges 单源；两径共用）
@@ -123,16 +117,20 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
         }
       }
 
-      // ③-e 插 manual 边（改写径显式 INSERT；append 径 INSERT OR IGNORE 幂等）
+      // ③-e 插边（改写径：存活边按存量 origin 重插、新增边记 manual；append 径 INSERT OR IGNORE 幂等 + 恒 manual）
       const insertEdge = db.prepare(
         appendList === undefined
           ? `INSERT INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
-             VALUES (?, ?, 'manual', ?, ?)`
+             VALUES (?, ?, ?, ?, ?)`
           : `INSERT OR IGNORE INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
              VALUES (?, ?, 'manual', ?, ?)`,
       );
       for (const dep of depends) {
-        insertEdge.run(row.id, dep.id, now, now);
+        if (appendList === undefined) {
+          insertEdge.run(row.id, dep.id, priorOrigins.get(dep.id) ?? "manual", now, now);
+        } else {
+          insertEdge.run(row.id, dep.id, now, now);
+        }
       }
 
       // ③-f 恢复钩子补跑（blocked 卡补边后前置全满足即恢复 pending；非 blocked 卡不动）
@@ -171,6 +169,10 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
     if (input.scope !== undefined) {
       sets.push("scope_json = ?");
       args.push(JSON.stringify(input.scope));
+    }
+    if (input.facets !== undefined) {
+      sets.push("facets = ?");
+      args.push(JSON.stringify([...input.facets]));
     }
     if (input.context !== undefined) {
       sets.push("context_json = ?");

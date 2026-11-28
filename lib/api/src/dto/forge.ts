@@ -263,6 +263,8 @@ export interface TaskPrerequisiteSummary {
   slug: string
   localId: string
   taskStatus: TaskStatus
+  /** 边来源（task-tools-card-query Goal #3——谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
+  origin?: 'manual' | 'fix-chain'
 }
 
 /**

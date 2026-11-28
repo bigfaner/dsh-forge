@@ -52,7 +52,7 @@ function renderQueryResult(_args: unknown, value: unknown): readonly { readonly 
     entries.push(
       v.prerequisites.length === 0
         ? "prerequisites: (none)"
-        : `prerequisites: ${v.prerequisites.map((p) => `${p.slug}/${p.localId} [${p.taskStatus}]`).join(", ")}`,
+        : `prerequisites: ${v.prerequisites.map((p) => `${p.slug}/${p.localId} [${p.taskStatus}] (${p.origin})`).join(", ")}`,
     );
   }
   if (v.waitingOnMe !== undefined) {

@@ -268,7 +268,7 @@ export async function queryTask(deps: TasksVerbDeps, input: {
   if (include.prerequisites === true) {
     result.prerequisites = db
       .prepare<unknown[], TaskPrerequisiteSummary>(
-        `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus
+        `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus, e.origin AS origin
          FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
          WHERE e.task_id = ? ORDER BY t.slug, t.local_id`,
       )
