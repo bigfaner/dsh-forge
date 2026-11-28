@@ -28,8 +28,8 @@ describe("forge 壳 client apply 面形态（bug 95c1fed6）", () => {
     expect(entry).toContain("返回值铁律");
   });
 
-  it("bundle-client 离手门含产物形状守卫（vm 复放 __ModuleLoader__ 截获 factory 返回值）", () => {
-    const script = read("plugins/forge/scripts/bundle-client.mjs");
+  it("bundle-client 离手门含产物形状守卫（vm 复放 __ModuleLoader__ 截获 factory 返回值——实现收敛根 scripts/plugin-bundle.mjs）", () => {
+    const script = read("scripts/plugin-bundle.mjs");
     expect(script).toContain("vm.runInNewContext");
     expect(script).toContain("__ModuleLoader__");
     expect(script).toContain('typeof pluginFace?.apply !== "function"');
