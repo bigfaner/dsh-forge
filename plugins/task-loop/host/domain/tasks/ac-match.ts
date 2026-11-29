@@ -1,14 +1,16 @@
 // ac-match——AC 结算聚合投影纯函数（matchAcSettlements 聚合动词的匹配单源）。
-// 匹配语义（提案 §二钉死）：判据文本 trim + 全半角折叠两步确定性归一化后精确相等——
-// 零子串/前缀/模糊匹配，归一化差异判 unmet；多任务同判据 = OR 聚合（任一任务最新
-// 结算行 met 即 met，fix 补结算 met=false 不覆写其它任务已达成的 met）；未达成判据
-// 并入 unmatched 出参（宁可漏报 unmet 不可误报 met）。零跨域 id——判据文本是唯一对齐键。
+// 对齐语义（spec §2.1，按序）：① 结算项与任务定义判据归一化（trim + 全半角折叠）后
+// 相等 → 对齐（相等优先于前缀）；② 否则两者互为前缀且短边长度 ≥ 长边归一化后长度的
+// 60%（含等于）→ 对齐。多判据同时可对齐取前缀最长者，并列取下标与该结算项在
+// ac_results 中下标相同的判据；归一化后为空的结算项不可对齐。
+// 聚合 OR 语义不变（任一任务最新结算行 met 即 met，fix 补结算 met=false 不覆写其它
+// 任务已达成的 met）；未达成判据并入 unmatched 出参。零跨域 id——判据文本是唯一对齐键。
 import type { TaskAcResult, TaskRef } from "./types.js";
 
 /**
  * 判据归一化（两步确定性纯函数）：① trim 去首尾空白；② 全半角折叠——
  * FF01–FF5E 全角 ASCII → 半角、U+3000 表意空格 → 半角空格，折叠后再次去首尾空白。
- * 不做内部空白合并/删除——精确相等语义（无子串模糊）。
+ * 不做内部空白合并/删除。对齐长度一律按归一化后计算。
  */
 export function normalizeCriterion(text: string): string {
   let out = "";
@@ -22,13 +24,51 @@ export function normalizeCriterion(text: string): string {
   return out.trim();
 }
 
-/** 结算侧输入（每任务一条——该任务最新结算行的 AC 核销快照）。 */
+/** 前缀对齐下限（spec §2.1 已裁决）：短边 ≥ 长边的 60%（含等于）。 */
+const PREFIX_RATIO = 0.6;
+
+/**
+ * 单结算项 → 任务定义判据的下标对齐（spec §2.1 第 1、2 步 + 仲裁）。
+ * 相等优先于前缀；前缀取匹配前缀（短边）最长者，并列取下标与结算项下标相同者；
+ * 归一化后为空的结算项返回 null（不可对齐）。无候选同样返回 null。
+ */
+export function alignSettledCriterion(
+  item: string,
+  definitionCriteria: readonly string[],
+  itemIndex: number,
+): number | null {
+  const ni = normalizeCriterion(item);
+  if (ni === "") return null;
+  const keys = definitionCriteria.map(normalizeCriterion);
+  const eq = keys.indexOf(ni);
+  if (eq !== -1) return eq;
+  const prefixLenOf = (key: string): number => {
+    const [shorter, longer] = ni.length <= key.length ? [ni, key] : [key, ni];
+    return longer.startsWith(shorter) && shorter.length >= PREFIX_RATIO * longer.length ? shorter.length : 0;
+  };
+  let bestIdx = -1;
+  let bestLen = 0;
+  keys.forEach((key, i) => {
+    const len = prefixLenOf(key);
+    if (len > bestLen) {
+      bestLen = len;
+      bestIdx = i;
+    }
+  });
+  if (bestIdx === -1) return null;
+  const tieIdx = keys[itemIndex] === undefined ? -1 : prefixLenOf(keys[itemIndex]!) === bestLen ? itemIndex : -1;
+  return tieIdx !== -1 ? tieIdx : bestIdx;
+}
+
+/** 结算侧输入（每任务一条——该任务最新结算行的 AC 核销快照 + 任务定义判据）。 */
 export interface AcSettledTask {
   readonly taskRef: TaskRef;
+  /** 任务定义判据（task_tasks.ac_json）——对齐目标；缺省回退聚合入参判据清单（service 接线前过渡）。 */
+  readonly definitionCriteria?: readonly string[];
   readonly acResults: readonly TaskAcResult[];
 }
 
-/** 聚合 DTO 单项：判据原文回带 + 归一化命中聚合（evidence 取首个达成行的证据）。 */
+/** 聚合 DTO 单项：判据原文回带 + 对齐命中聚合（evidence 取首个达成行的证据）。 */
 export interface AcSettlementMatch {
   readonly criterion: string;
   readonly met: boolean;
@@ -47,21 +87,32 @@ export function aggregateAcSettlements(
   criteria: readonly string[],
   settled: readonly AcSettledTask[],
 ): AcSettlementsAggregate {
-  const matches = criteria.map((criterion) => {
-    const key = normalizeCriterion(criterion);
-    const taskRefs: TaskRef[] = [];
-    let met = false;
-    let evidence: string | undefined;
-    for (const task of settled) {
-      const hit = task.acResults.find((r) => normalizeCriterion(r.criterion) === key);
-      if (hit === undefined) continue;
-      taskRefs.push(task.taskRef);
-      if (!met && hit.met === true) {
-        met = true;
-        if (hit.evidence !== undefined) evidence = hit.evidence;
+  const rowKeys = criteria.map(normalizeCriterion);
+  const refs: TaskRef[][] = criteria.map(() => []);
+  const metFlags: boolean[] = criteria.map(() => false);
+  const evidences: (string | undefined)[] = criteria.map(() => undefined);
+  for (const task of settled) {
+    const defCriteria = task.definitionCriteria ?? criteria;
+    task.acResults.forEach((result, itemIndex) => {
+      const aligned = alignSettledCriterion(result.criterion, defCriteria, itemIndex);
+      if (aligned === null) return;
+      const key = normalizeCriterion(defCriteria[aligned]!);
+      const row = rowKeys.indexOf(key);
+      if (row === -1) return;
+      if (!refs[row]!.some((t) => t.slug === task.taskRef.slug && t.localId === task.taskRef.localId)) {
+        refs[row]!.push(task.taskRef);
       }
-    }
-    return { criterion, met, ...(evidence !== undefined ? { evidence } : {}), taskRefs };
-  });
+      if (result.met === true && !metFlags[row]) {
+        metFlags[row] = true;
+        evidences[row] = result.evidence;
+      }
+    });
+  }
+  const matches = criteria.map((criterion, i) => ({
+    criterion,
+    met: metFlags[i]!,
+    ...(evidences[i] !== undefined ? { evidence: evidences[i] } : {}),
+    taskRefs: refs[i]!,
+  }));
   return { matches, unmatched: matches.filter((m) => m.met !== true).map((m) => m.criterion) };
 }

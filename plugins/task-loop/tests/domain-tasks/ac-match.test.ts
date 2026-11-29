@@ -100,6 +100,104 @@ describe("aggregateAcSettlements（匹配纯函数四分支 + OR 聚合）", () 
   });
 });
 
+/**
+ * §2.1 对齐矩阵（t1）：相等优先；前缀 ≥60%（归一化后长度）；最长前缀；
+ * 并列取与结算项同下标的判据；空项不可对齐。
+ */
+describe("对齐规则 §2.1（相等优先 / 前缀 ≥60% / 最长前缀 / 位置仲裁 / 空项）", () => {
+  it("相等优先于前缀：结算项归一化后与判据甲相等，即使也是判据乙（更长）的合法前缀，也对齐判据甲", () => {
+    const criteria = ["保存配置", "保存配置并重启服务"];
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({
+        taskRef: ref("alpha", "1"),
+        definitionCriteria: criteria,
+        // 结算项在第 1 位（下标仲裁会偏向判据乙）——相等优先必须压过位置仲裁
+        acResults: [{ criterion: "无关项", met: true }, { criterion: "保存配置", met: true, evidence: "eq" }],
+      }),
+    );
+    expect(r.matches[0]).toMatchObject({ criterion: "保存配置", met: true, taskRefs: [ref("alpha", "1")] });
+    expect(r.matches[1]).toMatchObject({ criterion: "保存配置并重启服务", met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(["保存配置并重启服务"]);
+  });
+
+  it("句末「。」丢失：结算项是判据去掉句号的真前缀且 ≥60%，可对齐（met）", () => {
+    const criteria = ["导出报表为 PDF。"];
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: "导出报表为 PDF", met: true, evidence: "doc" }] }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: true, evidence: "doc", taskRefs: [ref("alpha", "1")] });
+    expect(r.unmatched).toEqual([]);
+  });
+
+  it("前缀恰为 60% 对齐、略低于 60% 不对齐（长度按归一化后计算）", () => {
+    const criteria = ["ABCDEFGHIJ", "KLMNOPQRST"];
+    const r = aggregateAcSettlements(
+      criteria,
+      settled(
+        { taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: "ABCDEF", met: true }] }, // 6/10 = 60% 含等于
+        { taskRef: ref("beta", "1"), definitionCriteria: criteria, acResults: [{ criterion: "KLMNO", met: true }] }, // 5/10 < 60%
+      ),
+    );
+    expect(r.matches[0]).toMatchObject({ met: true, taskRefs: [ref("alpha", "1")] });
+    expect(r.matches[1]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(["KLMNOPQRST"]);
+  });
+
+  it("全角判据折叠后的长度口径：半角结算项折叠后才成前缀，长度按折叠后计算", () => {
+    const criteria = ["ＡＢＣＤＥＦＧＨＩＪ"]; // 折叠后 "ABCDEFGHIJ"，长 10
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: "ABCDEF", met: true }] }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: true });
+    const r2 = aggregateAcSettlements(
+      criteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: "ABCDE", met: true }] }),
+    );
+    expect(r2.matches[0]).toMatchObject({ met: false });
+    expect(r2.unmatched).toEqual(["ＡＢＣＤＥＦＧＨＩＪ"]);
+  });
+
+  it("多判据同时可对齐取前缀最长者：结算项对判据乙的前缀（16 字）长于对判据甲的前缀（13 字）→ 对齐判据乙", () => {
+    const criteria = ["保存用户设置并重新加载页面", "保存用户设置并重新加载页面时提示成功"];
+    const item = "保存用户设置并重新加载页面时提示"; // 对甲：甲是其前缀（13≥9.6）；对乙：其是乙的前缀（16≥10.8）
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: item, met: true }] }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.matches[1]).toMatchObject({ met: true, taskRefs: [ref("alpha", "1")] });
+    expect(r.unmatched).toEqual(["保存用户设置并重新加载页面"]);
+  });
+
+  it("前缀并列取下标与结算项下标相同的判据：等长前缀双候选，结算项在下标 1 → 对齐判据乙", () => {
+    const criteria = ["确认测试通过并生成报告", "确认测试通过并修复缺陷"];
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({
+        taskRef: ref("alpha", "1"),
+        definitionCriteria: criteria,
+        acResults: [{ criterion: "其他事项", met: true }, { criterion: "确认测试通过并", met: true }], // 结算项下标 1
+      }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.matches[1]).toMatchObject({ met: true, taskRefs: [ref("alpha", "1")] });
+    expect(r.unmatched).toEqual(["确认测试通过并生成报告"]);
+  });
+
+  it("归一化后为空的结算项不可对齐（全角空格 / 纯空白）", () => {
+    const criteria = ["判据甲"];
+    const r = aggregateAcSettlements(
+      criteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: "　", met: true }] }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(["判据甲"]);
+  });
+});
+
 describe("service.matchAcSettlements（服务接线——每任务最新结算行单源）", () => {
   let h: TasksHarness;
   beforeEach(() => {
