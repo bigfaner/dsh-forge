@@ -134,12 +134,25 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("facets");
   });
 
-  it("shared 契约常量快照一致（AC 核销键 + 判据文本对齐规则）", () => {
+  it("shared 契约常量快照一致（AC 核销键 + 判据对齐规则登记）", () => {
     expect(AC_RESULTS_KEY).toBe("ac_results");
     const rule: CriterionAlignmentRule = {
       joinKey: "ac_results_json[].criterion",
-      invariant: "verbatim",
+      normalizedEqual: true,
+      prefixMinLengthRatio: 0.6,
+      prefixPick: "longest-prefix, index-arbitrated",
+      emptyItem: "never-align",
+      mutualPrefixPair: "disable-prefix-step",
+      alignmentFn: { file: "host/domain/tasks/ac-match.ts", exportName: "alignAcResultsToDefinition" },
     };
-    expect(rule).toMatchObject({ joinKey: "ac_results_json[].criterion", invariant: "verbatim" });
+    expect(rule).toMatchObject({
+      joinKey: "ac_results_json[].criterion",
+      normalizedEqual: true,
+      prefixMinLengthRatio: 0.6,
+      prefixPick: "longest-prefix, index-arbitrated",
+      emptyItem: "never-align",
+      mutualPrefixPair: "disable-prefix-step",
+      alignmentFn: { file: "host/domain/tasks/ac-match.ts", exportName: "alignAcResultsToDefinition" },
+    });
   });
 });

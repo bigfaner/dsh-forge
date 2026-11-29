@@ -54,12 +54,28 @@ export const EVIDENCE_SOURCE_KEY = "source";
 /** evidence_json source 取值：review = 主会话 review_task_ac 复核追加的结算行。 */
 export const EVIDENCE_SOURCE_REVIEW = "review";
 
-/** 判据文本对齐规则（spec 投影唯一对齐面——台账 12：判据原文逐字一致，转述即断链）。 */
+/**
+ * 判据文本对齐规则（spec 投影与 ac-criteria-drift 告警唯一对齐面——ac-projection-alignment-and-review §2.1）：
+ * 文本为主、位置仲裁；对齐函数只在此定位，语义以函数实现为正本，本登记不承载语义。
+ */
 export interface CriterionAlignmentRule {
   /** settlements.ac_results_json 内嵌 criterion 文本 = 对齐键 */
   readonly joinKey: "ac_results_json[].criterion";
-  /** spec 侧 AC 判据必须与拆解时下发的 acceptance_criteria 逐字一致（to-tasks skill 保证） */
-  readonly invariant: "verbatim";
+  /** 第 1 步：归一化（trim + 全半角折叠）后相等 → 对齐 */
+  readonly normalizedEqual: true;
+  /** 第 2 步前缀对齐下限：结算项归一化长度 ≥ 判据归一化长度的 60% */
+  readonly prefixMinLengthRatio: 0.6;
+  /** 多条判据同时满足前缀时：取前缀最长者，并列时按 ac_results 下标仲裁 */
+  readonly prefixPick: "longest-prefix, index-arbitrated";
+  /** 归一化后为空的结算项不可对齐 */
+  readonly emptyItem: "never-align";
+  /** 判据集内存在互为前缀的两条时，该任务整体禁用前缀对齐（只走归一化相等） */
+  readonly mutualPrefixPair: "disable-prefix-step";
+  /** 对齐函数定位锚（文件与导出名，只作定位不承载语义） */
+  readonly alignmentFn: {
+    readonly file: "host/domain/tasks/ac-match.ts";
+    readonly exportName: "alignAcResultsToDefinition";
+  };
 }
 
 /** fix density 口径 pin（entities.md §3.2④ 终态——公式漂移即契约快照 RED）。 */
