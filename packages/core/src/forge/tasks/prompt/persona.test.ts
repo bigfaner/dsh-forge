@@ -110,9 +110,9 @@ describe('composePersona 程序段（×20 类型 ×3 复杂度）', () => {
     expect(medium).toContain('受影响包的类型检查/构建，含直接依赖它的包')
     expect(high).toContain('受影响包的类型检查/构建，含直接依赖它的包')
     expect(low).not.toContain('含直接依赖它的包')
-    // 一切类型同构渲染（类型级 gate 差异归档案承载——程序段不做类型分叉）
+    // 一切类型同构渲染（类型级差异归档案承载——程序段不做类型分叉）
     expect(composePersona('doc', 'medium')).toContain('受影响包的类型检查/构建')
-    expect(composePersona('gate', 'high')).toContain(baselineGate('high'))
+    expect(composePersona('coding-fix', 'high')).toContain(baselineGate('high'))
   })
 
   it('产物落盘/如实上报约束恒定（断点续跑三步序）', () => {

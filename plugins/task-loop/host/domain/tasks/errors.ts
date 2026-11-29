@@ -216,30 +216,6 @@ export function isTestEvidenceRequiredError(e: unknown): e is TestEvidenceRequir
   return e instanceof TestEvidenceRequiredError;
 }
 
-/** ERR_GATE_SUMMARY_REQUIRED（type='gate' 任务 success 结算缺数字摘要） */
-export interface TasksGateSummaryRequiredData {
-  readonly verb: "submitTask";
-}
-
-export class GateSummaryRequiredError extends Error {
-  readonly code = "ERR_GATE_SUMMARY_REQUIRED" as const;
-  readonly data: TasksGateSummaryRequiredData;
-
-  constructor(data: TasksGateSummaryRequiredData) {
-    super(
-      `${data.verb}: gate — expected the gate object given together with the four gate booleans ` +
-        `(required for type='gate' tasks settling result=success), got absent; ` +
-        `give gate with all four booleans together and resubmit`,
-    );
-    this.name = "GateSummaryRequiredError";
-    this.data = data;
-  }
-}
-
-export function isGateSummaryRequiredError(e: unknown): e is GateSummaryRequiredError {
-  return e instanceof GateSummaryRequiredError;
-}
-
 /** ERR_AC_NOT_MET（success ∧ acceptanceCriteria 任一 met=false） */
 export class AcNotMetError extends Error {
   readonly code = "ERR_AC_NOT_MET" as const;

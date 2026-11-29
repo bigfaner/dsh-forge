@@ -16,8 +16,8 @@ import type { TaskPrerequisiteSummary, TaskScope, TaskType } from "../types.js";
 
 // ─────────────────────────── CATEGORY 映射 ───────────────────────────
 
-/** 任务类别（submit-task 路由面） */
-export type TaskCategory = "coding" | "doc" | "test" | "validation" | "gate" | "eval";
+/** 任务类别（submit-task 路由面；gate 类随 gate 任务类型退役） */
+export type TaskCategory = "coding" | "doc" | "test" | "validation" | "eval";
 
 /** TaskType → 类别（编译期穷尽——加类型即编译红，逼映射裁决） */
 export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = {
@@ -27,7 +27,6 @@ export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = 
   "coding-refactor": "coding",
   "code-quality-simplify": "coding",
   "coding-fix": "coding",
-  gate: "gate",
   doc: "doc",
   "doc-consolidate": "doc",
   "doc-drift": "doc",

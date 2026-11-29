@@ -9,8 +9,8 @@
 // data 带未满足清单）+ ERR_SUMMARY_REQUIRED（success submit 空摘要）+ ReasonRequired
 // 扩 verb 'submitTask'（blocked submit 空因——同码同语义跨动词）。
 // M3 2.6 扩池（Interface 6 · 图 8 双门）：ERR_TEST_EVIDENCE_REQUIRED（AC 任务 success
-// 结算缺测试证据·data 带清单原样带回）+ ERR_GATE_SUMMARY_REQUIRED（type='gate' 任务
-// 缺数字摘要）——双门仅挂 success 结算，blocked submit 不经（C4 失败分诊走 fix 链）。
+// 结算缺测试证据·data 带清单原样带回）——AC 门仅挂 success 结算，blocked submit 不经
+// （C4 失败分诊走 fix 链）。gate 摘要门（ERR_GATE_SUMMARY_REQUIRED）随 gate 任务类型退役。
 // code 字面量锚定 @dsh-forge/lib-api/errors ERROR_CODES，类名/name 手写字面量（contracts 不持
 // 运行期名映射——表 Name 列为文档性对照）；RPC 边界（3.1）序列化为 RpcErrorPayload
 // { code, message, data }，UI 按 code 映射状态。后续动词动词错误（DEPENDENCIES_* 等）
@@ -287,32 +287,6 @@ export class TestEvidenceRequiredError extends Error {
 /** 运行期判别（跨 IPC / 日志附载后仍可识别）。 */
 export function isTestEvidenceRequiredError(e: unknown): e is TestEvidenceRequiredError {
   return e instanceof TestEvidenceRequiredError
-}
-
-/** ERR_GATE_SUMMARY_REQUIRED 附载（type='gate' 任务 success 结算缺数字摘要——无结构化清单面） */
-export interface TasksGateSummaryRequiredData {
-  readonly verb: 'submitTask'
-}
-
-/** gate 任务缺数字摘要（400）：task_type='gate' ∧ gate 载荷缺席——{compile,fmt,lint,test[,coverage]}
- *  摘要必带落 gate_json；blocked submit 不经此门（C4 失败分诊走 fix 链）。 */
-export class GateSummaryRequiredError extends Error {
-  readonly code = 'ERR_GATE_SUMMARY_REQUIRED' as const
-  readonly data: TasksGateSummaryRequiredData
-
-  constructor(data: TasksGateSummaryRequiredData) {
-    super(
-      `${data.verb} 需要 gate 数字摘要：type='gate' 任务结算必带 gate 载荷 ` +
-        `（{compile, fmt, lint, test[, coverage]}——gate_json 承载）`,
-    )
-    this.name = 'GateSummaryRequiredError'
-    this.data = data
-  }
-}
-
-/** 运行期判别（跨 IPC / 日志附载后仍可识别）。 */
-export function isGateSummaryRequiredError(e: unknown): e is GateSummaryRequiredError {
-  return e instanceof GateSummaryRequiredError
 }
 
 // ───────────────── worker-lean-execution S3：结构化提交机械门（仅挂 success 结算） ─────────────────

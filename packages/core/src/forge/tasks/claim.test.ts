@@ -1159,27 +1159,7 @@ describe('并发双领 TOCTOU：A 挂起（档案取用 await）期间 B 领走�
   })
 })
 
-describe('gate 弹性领取（task-pause-primitive §2.2-2）：blocked gate 前置全满足进就绪池', () => {
-  it('盲选命中 blocked gate：core actor 补 auto-restore（blocked→pending）+ 正常 claim 转移 + 事件', async () => {
-    const claim = svc()
-    seedFeature(h!.db, { slug: 'f', status: 'tasks' })
-    seedTask(h!.db, 'f', '1.1', { status: 'completed' })
-    seedTask(h!.db, 'f', '1.3', { type: 'gate', status: 'blocked' })
-    seedEdge(h!.db, 't-f-1.3', 't-f-1.1')
-    const r = await claim({ projectId: P(), sessionId: 's-disp' })
-    expect(r.task).toMatchObject({ taskId: 't-f-1.3', taskStatus: 'in_progress' })
-    expect(r.reclaimed).toBe(false)
-    // 审计时间线：auto-restore（actor='core'，blocked→pending）在前 + claim（actor='plugin-tool'，from=pending）
-    expect(
-      rows(`SELECT verb, from_status, to_status, actor, session_id FROM task_records WHERE task_id = 't-f-1.3' ORDER BY id`),
-    ).toEqual([
-      { verb: 'auto-restore', from_status: 'blocked', to_status: 'pending', actor: 'core', session_id: null },
-      { verb: 'claim', from_status: 'pending', to_status: 'in_progress', actor: 'plugin-tool', session_id: 's-disp' },
-    ])
-    expect(rows(`SELECT task_status FROM tasks WHERE id = 't-f-1.3'`)).toEqual([{ task_status: 'in_progress' }])
-    expect(h!.events.emitted).toHaveLength(1)
-  })
-
+describe('gate 弹性领取退役（task-pause-primitive §2.2-2）：blocked 卡一律不进就绪池', () => {
   it('非 gate 的 blocked 卡不进就绪池（语义不变）：盲选 Z1 出口 + 零写入 + 零事件', async () => {
     const claim = svc()
     seedFeature(h!.db, { slug: 'f', status: 'in-progress' })
@@ -1193,29 +1173,19 @@ describe('gate 弹性领取（task-pause-primitive §2.2-2）：blocked gate 前
     expect(h!.events.emitted).toEqual([])
   })
 
-  it('blocked gate 前置未全满足 → 不进就绪池（READY_PREDICATE 同判定）', async () => {
+  it('历史 gate 行（词表外值）：blocked 不进就绪池（Z1 出口）；pending 盲选派发 fail-loud（词表守卫拒，不静默崩溃）', async () => {
     const claim = svc()
-    seedFeature(h!.db, { slug: 'f', status: 'in-progress' })
-    seedTask(h!.db, 'f', '1.1', { status: 'completed' })
-    seedTask(h!.db, 'f', '1.2', { status: 'blocked' })
-    seedTask(h!.db, 'f', '1.3', { type: 'gate', status: 'blocked' })
-    seedEdge(h!.db, 't-f-1.3', 't-f-1.1')
-    seedEdge(h!.db, 't-f-1.3', 't-f-1.2')
+    // blocked 历史 gate 行不再被弹性领取：唯一行 blocked → 盲选 Z1 出口，零写入零事件
+    seedFeature(h!.db, { slug: 'f', status: 'tasks' })
+    seedTask(h!.db, 'f', '1.1', { type: 'gate', status: 'blocked' })
     const r = await claim({ projectId: P(), sessionId: 's' })
-    expect(r.task).toBeNull()
-    expect(rows(`SELECT task_status FROM tasks WHERE id = 't-f-1.3'`)).toEqual([{ task_status: 'blocked' }])
-  })
-
-  it('pending 就绪任务优先于弹性 gate（gate 弹性为兜底）', async () => {
-    const claim = svc()
-    seedFeature(h!.db, { slug: 'f', status: 'in-progress' })
-    seedTask(h!.db, 'f', '1.1', { status: 'completed' })
-    seedTask(h!.db, 'f', '2.1', { createdAt: '2026-01-01T00:00:00.000Z' })
-    seedTask(h!.db, 'f', '1.3', { type: 'gate', status: 'blocked', createdAt: '2026-01-02T00:00:00.000Z' })
-    seedEdge(h!.db, 't-f-1.3', 't-f-1.1')
-    const r = await claim({ projectId: P(), sessionId: 's' })
-    expect(r.task).toMatchObject({ localId: '2.1' })
-    expect(rows(`SELECT task_status FROM tasks WHERE id = 't-f-1.3'`)).toEqual([{ task_status: 'blocked' }])
+    expect(r).toEqual({ task: null, dispatchPrompt: '', persona: '', digest: '', reclaimed: false })
+    expect(rows(`SELECT * FROM task_records`)).toEqual([])
+    expect(h!.events.emitted).toEqual([])
+    // pending 历史 gate 行派发 fail-loud（词表守卫在 dispatchPrompt 合成点拒绝——非静默崩溃）
+    seedFeature(h!.db, { slug: 'f2', status: 'tasks' })
+    seedTask(h!.db, 'f2', '1.1', { type: 'gate' })
+    await expect(claim({ projectId: P(), sessionId: 's2' })).rejects.toThrow(/unknown task type/)
   })
 })
 
@@ -1245,28 +1215,24 @@ describe('loop-phase-gate 容器实现链阶段门：门谓词双落点（design
     expect(r.task).toMatchObject({ localId: '1.2', taskStatus: 'in_progress' })
   })
 
-  it('T8 门全开 + 分支①排除验证类（G1 排序层直证）：anchor 后继含 V 卡时①只取非 V 后继、V 落②按 priority 竞争——与 T1 门挡机制区分', async () => {
+  it('T8 门全开 + 分支①排除验证类（G1 排序层直证）：anchor 后继全为 V 卡时①排除（否则创建序早者经①胜出）、双双落②按 priority 竞争——与 T1 门挡机制区分', async () => {
     const claim = svc()
     seedFeature(h!.db, { slug: 'g8', status: 'tasks' })
     // 链终态（仅 1.1 ∧ completed）→ 门全开：V 卡不被门持有，纯考就绪选择排序层
     seedTask(h!.db, 'g8', '1.1', { status: 'completed', createdAt: '2026-01-01T00:00:00.000Z' })
     seedTask(h!.db, 'g8', 'v1', { type: 'test-run', createdAt: '2026-01-03T00:00:00.000Z' })
-    seedTask(h!.db, 'g8', 'gate-1', { type: 'gate', createdAt: '2026-01-04T00:00:00.000Z' })
-    seedTask(h!.db, 'g8', 'gate-2', { type: 'gate', createdAt: '2026-01-02T00:00:00.000Z' })
+    seedTask(h!.db, 'g8', 'v2', { type: 'test-run', createdAt: '2026-01-02T00:00:00.000Z' })
     seedEdge(h!.db, 't-g8-v1', 't-g8-1.1')
-    seedEdge(h!.db, 't-g8-gate-1', 't-g8-1.1')
+    seedEdge(h!.db, 't-g8-v2', 't-g8-1.1')
     h!.db.prepare(`UPDATE tasks SET priority = 'P0' WHERE slug = 'g8' AND local_id = 'v1'`).run()
-    h!.db.prepare(`UPDATE tasks SET priority = 'P1' WHERE slug = 'g8' AND local_id IN ('gate-1', 'gate-2')`).run()
-    // 第一领：anchor 1.1 的后继集 = {v1(V, P0), gate-1}——若①未排除 V，P0 的 v1 经①胜出；
-    // 直证①排除 V：命中 gate-1（①唯一非 V 后继；创建序晚于 gate-2 仍胜——①延续优先于②全局池）
+    h!.db.prepare(`UPDATE tasks SET priority = 'P1' WHERE slug = 'g8' AND local_id = 'v2'`).run()
+    // anchor 1.1 的后继集 = {v1(V, P0), v2(V, P1)}——若①未排除 V，创建序更早的 v2 经①延续
+    // 优先胜出；直证①排除 V：命中 v1（①出局落②全局池——P0 压过 P1，优先键胜创建序）
+    // （gate 型 competitor 随 gate 任务类型退役不可用；V ∧ 门全开夹具同样直证①排除与②竞争）
     const r1 = await claim({ projectId: P(), sessionId: 's8a' })
-    expect(r1.task).toMatchObject({ localId: 'gate-1', taskStatus: 'in_progress' })
-    // 第二领：① 后继集空（gate-1 已 in_progress、V 卡被排除）→ V 卡入②竞争：
-    // v1 P0 压过创建更早的 gate-2 P1（FIX_FIRST 同序）——②池 priority 竞争直证
-    // （夹具 competitor 取 gate 型：gate ∉ V ∧ ∉ I——门透明且不持链（I/V 词表成员在领出后
-    //   会持门/挡 V），链集合仅 1.1（终态）恒全开——纯排序层考题，与 T1 门挡机制区分）
+    expect(r1.task).toMatchObject({ localId: 'v1', taskStatus: 'in_progress' })
     const r2 = await claim({ projectId: P(), sessionId: 's8b' })
-    expect(r2.task).toMatchObject({ localId: 'v1', taskStatus: 'in_progress' })
+    expect(r2.task).toMatchObject({ localId: 'v2', taskStatus: 'in_progress' })
   })
 
   it('T2 直取径：taskRef 指名领被门 V 卡 → ERR_PHASE_GATE_UNSETTLED（data.unsettled 含未终态 I 卡）；adopt interrupted 与 in_progress 重入豁免放行', async () => {
@@ -1302,7 +1268,7 @@ describe('loop-phase-gate 容器实现链阶段门：门谓词双落点（design
     expect(reentered.reclaimed).toBe(true)
   })
 
-  it('T3 豁免面：归因卡（无入边∧标记=1）可领；gate 卡③兜底不受门挡；proposal 容器门关；fix-/disc- 不进链集合', async () => {
+  it('T3 豁免面：归因卡（无入边∧标记=1）可领；proposal 容器门关；fix-/disc- 不进链集合', async () => {
     const claim = svc()
     // 归因卡豁免：链非终态（1.1 pending）仍可领
     seedFeature(h!.db, { slug: 'at', status: 'tasks' })
@@ -1312,15 +1278,6 @@ describe('loop-phase-gate 容器实现链阶段门：门谓词双落点（design
     h!.db.prepare(`UPDATE tasks SET priority = 'P0' WHERE slug = 'at' AND local_id = 'attr'`).run()
     const r1 = await claim({ projectId: P(), source: { kind: 'feature', slug: 'at' }, sessionId: 's1' })
     expect(r1.task).toMatchObject({ localId: 'attr', taskStatus: 'in_progress' })
-
-    // gate 卡③兜底：链非终态（1.2 in_progress）不受门挡（gate 不属 V——类型判据天然豁免）
-    seedFeature(h!.db, { slug: 'gt', status: 'in-progress' })
-    seedTask(h!.db, 'gt', '1.1', { status: 'completed' })
-    seedTask(h!.db, 'gt', '1.2', { status: 'in_progress' })
-    seedTask(h!.db, 'gt', '1.3', { type: 'gate', status: 'blocked' })
-    seedEdge(h!.db, 't-gt-1.3', 't-gt-1.1')
-    const r2 = await claim({ projectId: P(), source: { kind: 'feature', slug: 'gt' }, sessionId: 's2' })
-    expect(r2.task).toMatchObject({ localId: '1.3', taskStatus: 'in_progress' })
 
     // proposal 容器：V 卡门关（source_kind <> 'feature' 豁免——律四同构）
     seedProposal(h!.db, { slug: 'pv', mode: 'blitz' })
@@ -1342,31 +1299,25 @@ describe('loop-phase-gate 容器实现链阶段门：门谓词双落点（design
     expect(r5.task?.localId).toBe('v2') // 链仅数值 I 卡（此处为空）→ 门开
   })
 
-  it('T4 链终态放行 + 无饿死：末张 I 卡 in_progress 门关但该卡可重入；链全终态后 debt/gate 正常领出', async () => {
+  it('T4 链终态放行 + 无饿死：末张 I 卡 in_progress 门关但该卡可重入；链全终态后 debt 正常领出', async () => {
     const claim = svc()
     seedFeature(h!.db, { slug: 'g4', status: 'in-progress' })
     seedTask(h!.db, 'g4', '1.1', { status: 'completed' })
     seedTask(h!.db, 'g4', '1.2', { status: 'in_progress' }) // 末张 I 卡
     seedTask(h!.db, 'g4', 'debt-1', { type: 'test-run' })
     seedEdge(h!.db, 't-g4-debt-1', 't-g4-1.1')
-    seedTask(h!.db, 'g4', '1.3', { type: 'gate', status: 'blocked' })
-    seedEdge(h!.db, 't-g4-1.3', 't-g4-1.2') // 前置 = 末张 I 卡——链收口前前置未满足不进兜底池
-    // 门关：盲选 Z1（debt 被门持有、gate 前置未满足不进兜底池）——末张 I 卡本身可重入（活性保持）
+    // 门关：盲选 Z1（debt 被门持有）——末张 I 卡本身可重入（活性保持）
     expect(await claim({ projectId: P(), sessionId: 's-new' })).toEqual({
       task: null, dispatchPrompt: '', persona: '', digest: '', reclaimed: false,
     })
     const reentry = await claim({ projectId: P(), taskRef: { slug: 'g4', localId: '1.2' }, sessionId: 's-owner' })
     expect(reentry.reclaimed).toBe(true)
-    // 链终态：debt 卡正常领出（②池），随后 gate 卡③兜底
+    // 链终态：debt 卡正常领出（②池）；feature 状态同步（gate 卡退役后无活跃卡——
+    // 存储相位直写收敛到推导值，保相位不变量）
     setStatus('g4', '1.2', 'completed', '2026-02-01T00:00:00.000Z')
+    h!.db.prepare(`UPDATE features SET feature_status = 'tasks' WHERE slug = 'g4'`).run()
     const r1 = await claim({ projectId: P(), sessionId: 's-new2' })
     expect(r1.task).toMatchObject({ localId: 'debt-1', taskStatus: 'in_progress' })
-    const r2 = await claim({ projectId: P(), sessionId: 's-new3' })
-    expect(r2.task).toMatchObject({ localId: '1.3', taskStatus: 'in_progress' })
-    expect(rows(`SELECT verb FROM task_records WHERE task_id = 't-g4-1.3' ORDER BY id`)).toEqual([
-      { verb: 'auto-restore' },
-      { verb: 'claim' },
-    ])
   })
 
   it('T13 V 卡恢复后门重判（红旗 R3）：blocked→pending 回池 ∧ 链非终态 → 门拦；链终态 → 放行', async () => {

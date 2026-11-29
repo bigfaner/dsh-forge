@@ -109,25 +109,6 @@ TYPE: eval-journey
 CATEGORY: eval"
 `;
 
-exports[`AC4 dispatchPrompt 快照·任务级收窄 [gate] > 全文快照 + 无包裹单块简报 + 任务级键在场 1`] = `
-"派发简报模板族（20 类型路由）
-TASK_ID: m2-pipeline/2.2
-FILE: docs/features/m2-pipeline/tasks/2.2-dispatch-prompt-templates.md
-TYPE: gate
-CATEGORY: gate
-BLOCKERS: 2.1 completed; 1.gate skipped
-PHASE_SUMMARY: docs/features/m2-pipeline/tasks/records/1-summary.md
-PRIORITY: P1
-MARKERS: fix-of m2-pipeline/2.4, breaking
-VARS: SOURCE_FILES=packages/core/src/forge/tasks/prompt/; TEST_SCRIPT=just test
-<goal>
-达成：简报仅承载任务级内容，纪律面全部迁 persona 承载
-ACCEPTANCE_CRITERIA:
-- 快照与简报逐字一致
-- 块序恒定
-</goal>"
-`;
-
 exports[`AC4 dispatchPrompt 快照·任务级收窄 [test-gen-contracts] > 全文快照 + 无包裹单块简报 + 任务级键在场 1`] = `
 "TASK_ID: m2-pipeline/5.2
 TYPE: test-gen-contracts

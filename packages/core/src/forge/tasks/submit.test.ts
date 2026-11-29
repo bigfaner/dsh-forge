@@ -11,7 +11,6 @@ import {
   AcNotMetError,
   BlockClassificationRequiredError,
   FilesUnionMismatchError,
-  GateSummaryRequiredError,
   InvalidTransitionError,
   ReasonRequiredError,
   RuntimeEvidenceConflictError,
@@ -372,10 +371,11 @@ describe('AC5 恢复钩子：反查 idx_edges_prerequisite + 前置全满足才 
   })
 })
 
-// ───────── 2.6 双门（图 8 · SC7）：gate 摘要门 + AC 证据门 ─────────
-// 链序：gate 门 → AC 门 → 转移 → 恢复钩子 → 相位重算；双门仅挂 success 结算——
-// blocked submit 不经双门（C4 失败分诊走 fix 链；Go 先例 validateRecordData 非 completed 早退）。
-describe('2.6 双门（图 8）：gate 任务数字摘要门 + AC 测试证据门', () => {
+// ───────── 2.6 AC 证据门（图 8 · SC7） ─────────
+// 链序：AC 门 → 转移 → 恢复钩子 → 相位重算；仅挂 success 结算——
+// blocked submit 不经（C4 失败分诊走 fix 链；Go 先例 validateRecordData 非 completed 早退）。
+// gate 摘要门（ERR_GATE_SUMMARY_REQUIRED）随 gate 任务类型退役——历史 gate 行派发走词表守卫 fail-loud。
+describe('2.6 AC 测试证据门', () => {
   /** 直写 ac_json 受控初值（真实写径 = addTask acceptanceCriteria——全链测试走真实动词链） */
   const withAc = (localId: string, ac: readonly string[]): void => {
     h!.db.prepare(`UPDATE tasks SET ac_json = ? WHERE local_id = ?`).run(JSON.stringify(ac), localId)
@@ -441,80 +441,18 @@ describe('2.6 双门（图 8）：gate 任务数字摘要门 + AC 测试证据�
     ])
   })
 
-  it('gate 摘要门：type=gate ∧ gate 缺席 → ERR_GATE_SUMMARY_REQUIRED——门序先于转移校验（pending 亦此拒）+ 零写入', async () => {
-    seedFeature(h!.db, { slug: 'g', status: 'in-progress' })
-    seedTask(h!.db, 'g', '2.gate', { status: 'in_progress', type: 'gate' })
-    const err = await submit({
-      projectId: P(), taskRef: { slug: 'g', localId: '2.gate' },
-      result: 'success', summary: '全绿', sessionId: 's',
-    }).catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(GateSummaryRequiredError)
-    expect((err as GateSummaryRequiredError).code).toBe('ERR_GATE_SUMMARY_REQUIRED')
-    expect(rows(`SELECT task_status FROM tasks WHERE local_id = '2.gate'`)).toEqual([{ task_status: 'in_progress' }])
-    expect(rows(`SELECT * FROM task_records`)).toEqual([])
-    // 图 8 门序：gate 门先于转移校验——pending 态提交 = 本门拒绝而非 ERR_INVALID_TRANSITION
-    seedTask(h!.db, 'g', '3.gate', { type: 'gate' }) // pending（未 claim）
-    const errPending = await submit({
-      projectId: P(), taskRef: { slug: 'g', localId: '3.gate' },
-      result: 'success', summary: 'x', sessionId: 's',
-    }).catch((e: unknown) => e)
-    expect(errPending).toBeInstanceOf(GateSummaryRequiredError)
-    expect(errPending).not.toBeInstanceOf(InvalidTransitionError)
-  })
-
-  it('门序（图 8 B→C）：双缺 → gate 摘要门先拒；gate 带而 test !== true → AC 证据门后拒', async () => {
-    seedFeature(h!.db, { slug: 'g', status: 'in-progress' })
-    seedTask(h!.db, 'g', '2.gate', { status: 'in_progress', type: 'gate' })
-    withAc('2.gate', ['[AC-1] compile/fmt/lint/test 全绿'])
-    const both = await submit({
-      projectId: P(), taskRef: { slug: 'g', localId: '2.gate' },
-      result: 'success', summary: '全绿', sessionId: 's',
-    }).catch((e: unknown) => e)
-    expect(both).toBeInstanceOf(GateSummaryRequiredError)
-    const acOnly = await submit({
-      projectId: P(), taskRef: { slug: 'g', localId: '2.gate' },
-      result: 'success', summary: '全绿',
-      gate: { compile: true, fmt: true, lint: true, test: false },
-      sessionId: 's',
-    }).catch((e: unknown) => e)
-    expect(acOnly).toBeInstanceOf(TestEvidenceRequiredError)
-  })
-
-  it('gate 门通过：gate_json 承载 {compile,fmt,lint,test,coverage} 数字摘要落账 + 转移 completed', async () => {
-    seedFeature(h!.db, { slug: 'g', status: 'in-progress' })
-    seedTask(h!.db, 'g', '2.gate', { status: 'in_progress', type: 'gate' })
-    await submit({
-      projectId: P(), taskRef: { slug: 'g', localId: '2.gate' },
-      result: 'success', summary: 'Phase 全绿',
-      gate: { compile: true, fmt: true, lint: true, test: true, coverage: 0.82 },
-      commitHash: 'deadbee', sessionId: 's-exec',
-    })
-    expect(rows(`SELECT task_status FROM tasks WHERE local_id = '2.gate'`)).toEqual([{ task_status: 'completed' }])
-    expect(rows(`SELECT gate_json, commit_hash FROM task_records WHERE verb = 'submit'`)).toEqual([
-      { gate_json: '{"compile":true,"fmt":true,"lint":true,"test":true,"coverage":0.82}', commit_hash: 'deadbee' },
-    ])
-  })
-
-  it('blocked submit 不经双门（C4 失败分诊走 fix 链）：AC 任务 / gate 任务受阻均直通 blocked + reason 落账', async () => {
+  it('blocked submit 不经 AC 门（C4 失败分诊走 fix 链）：AC 任务受阻直通 blocked + reason 落账', async () => {
     seedFeature(h!.db, { slug: 'b', status: 'in-progress' })
     seedTask(h!.db, 'b', '1.1', { status: 'in_progress' })
     withAc('1.1', ['测试通过'])
-    seedTask(h!.db, 'b', '2.gate', { status: 'in_progress', type: 'gate' })
     const r1 = await submit({
       projectId: P(), taskRef: { slug: 'b', localId: '1.1' },
       result: 'blocked', reason: '测试基座崩坏——fix 链承接',
       blockClassification: { kind: 'new-problem' }, sessionId: 's',
     })
     expect(r1.status).toBe('blocked')
-    const r2 = await submit({
-      projectId: P(), taskRef: { slug: 'b', localId: '2.gate' },
-      result: 'blocked', reason: '环境缺依赖',
-      blockClassification: { kind: 'new-problem' }, sessionId: 's',
-    })
-    expect(r2.status).toBe('blocked')
     expect(rows(`SELECT to_status, reason FROM task_records WHERE verb = 'submit'`)).toEqual([
       { to_status: 'blocked', reason: '测试基座崩坏——fix 链承接' },
-      { to_status: 'blocked', reason: '环境缺依赖' },
     ])
   })
 

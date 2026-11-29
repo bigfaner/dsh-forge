@@ -89,7 +89,6 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
   // ── M3 3 新码（1.1 扩池承接；按码精化归 4.x）──
   // 提交证据/摘要缺席 → 错误条（结算语境原地反馈；ERR_TEST_EVIDENCE_REQUIRED data 含 AC 清单）
   ERR_TEST_EVIDENCE_REQUIRED: 'error-bar',
-  ERR_GATE_SUMMARY_REQUIRED: 'error-bar',
   // spawn 失败 → 错误条（派发语境——任务留 in_progress 幂等重入，指引重试）
   ERR_SPAWN_FAILED: 'error-bar',
   // ── worker-lean-execution S3（结构化提交机械门）──

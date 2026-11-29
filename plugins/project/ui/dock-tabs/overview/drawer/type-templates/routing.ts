@@ -16,7 +16,6 @@ export const TASK_TYPE_FAMILY: Readonly<Record<TaskType, TemplateFamily>> = {
   'coding-refactor': 'coding',
   'code-quality-simplify': 'coding',
   'coding-fix': 'fix',
-  gate: 'gate',
   doc: 'doc',
   'doc-consolidate': 'doc',
   'doc-drift': 'doc',

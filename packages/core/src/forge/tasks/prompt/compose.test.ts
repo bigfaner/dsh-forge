@@ -65,7 +65,6 @@ const FIXTURES: Record<TaskType, DispatchPromptInput> = {
     sourceTask: { slug: 'm2-pipeline', localId: '2.4' },
     priority: 'P0',
   },
-  gate: fullInput({ taskType: 'gate' }),
   doc: minimalInput({ taskType: 'doc', localId: '4.1' }),
   'doc-consolidate': minimalInput({ taskType: 'doc-consolidate', localId: '4.2' }),
   'doc-drift': minimalInput({ taskType: 'doc-drift', localId: '4.3' }),
@@ -414,7 +413,6 @@ describe('CATEGORY 映射 = 老 forge CategoryForType 平移（六类归属逐�
       'coding-refactor': 'coding',
       'code-quality-simplify': 'coding',
       'coding-fix': 'coding',
-      gate: 'gate',
       doc: 'doc',
       'doc-consolidate': 'doc',
       'doc-drift': 'doc',
@@ -448,7 +446,6 @@ describe('AC1/AC2 COVERAGE 解析（老 forge resolveCoverage 平移：cleanup/r
 
   it('非 coding 系（老 IsTestableType 面）与缺席阈值 → 无 COVERAGE 行', () => {
     expect(resolveCoverage('doc', 0.8)).toBeUndefined()
-    expect(resolveCoverage('gate', 0.8)).toBeUndefined()
     expect(resolveCoverage('coding-feature')).toBeUndefined()
   })
 })
@@ -476,6 +473,13 @@ describe('运行期防御面（词汇外值拒绝——TS 已封，防 as 断言
     expect(() =>
       composeDispatchPrompt({ slug: 'x', localId: '1', taskType: 'nonsense' as TaskType }),
     ).toThrow(/unknown task type/)
+  })
+
+  it('历史 gate 值（词表外）→ 派发 fail-loud 拒绝，不静默崩溃', () => {
+    expect(() =>
+      composeDispatchPrompt({ slug: 'x', localId: '1', taskType: 'gate' as TaskType }),
+    ).toThrow(/unknown task type/)
+    expect(() => composePersona('gate' as TaskType, 'medium')).toThrow(/unknown task type/)
   })
 })
 

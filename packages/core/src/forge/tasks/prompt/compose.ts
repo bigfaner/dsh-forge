@@ -12,8 +12,8 @@ import { type ContainerRef, type TaskPriority, type TaskPrerequisiteSummary, typ
 
 // ─────────────────────────── CATEGORY 映射（老 forge CategoryForType 平移） ───────────────────────────
 
-/** 任务类别（submit-task 路由面；老 forge 六类） */
-export type TaskCategory = 'coding' | 'doc' | 'test' | 'validation' | 'gate' | 'eval'
+/** 任务类别（submit-task 路由面；老 forge 五类——gate 类随 gate 任务类型退役） */
+export type TaskCategory = 'coding' | 'doc' | 'test' | 'validation' | 'eval'
 
 /** TaskType → 类别（Record<TaskType,…> = 编译期穷尽——加类型即编译红，逼映射裁决） */
 export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = {
@@ -23,7 +23,6 @@ export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = 
   'coding-refactor': 'coding',
   'code-quality-simplify': 'coding',
   'coding-fix': 'coding',
-  gate: 'gate',
   doc: 'doc',
   'doc-consolidate': 'doc',
   'doc-drift': 'doc',
@@ -47,7 +46,7 @@ export type CoverageDirective = { strategy: 'percentage'; target: number } | { s
 /**
  * 覆盖率指令解析（纯函数）：
  * - 仅 coding 系（老 forge IsTestableType 面 = coding.* + code-quality.simplify）产生指令；
- *   其余类型（doc/test/eval/validation/gate）无 COVERAGE 行；
+ *   其余类型（doc/test/eval/validation）无 COVERAGE 行；
  * - coding-cleanup / coding-refactor 恒 maintain——两模板明令「不写新测试」，百分比目标自相矛盾；
  * - 阈值三级优先（task.coverage > 全局默认）的取数归调用方（2.4 claimTask 读行注入），本函数
  *   只做「值 + 类型 → 行文本指令」的纯映射；缺席阈值 = 无指令（省行）。
