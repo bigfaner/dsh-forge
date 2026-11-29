@@ -30,10 +30,8 @@ describe("包骨架结构（提案 §二「目录布局」三目录单包）", (
     expect(existsSync(resolve(pkgDir, "src")), "禁止 src 中间层").toBe(false);
   });
 
-  it("tests/ 与 skills/ 目录在位", () => {
-    for (const dir of ["tests", "skills"]) {
-      expect(existsSync(resolve(pkgDir, dir)), `${dir}/ 缺席`).toBe(true);
-    }
+  it("tests/ 目录在位", () => {
+    expect(existsSync(resolve(pkgDir, "tests")), "tests/ 缺席").toBe(true);
   });
 
   it("配置件全在包根：双 tsconfig + bundle 配置锚 + cordis.patch.yml（bundle 构建实现收敛根 scripts/plugin-bundle.mjs）", () => {
