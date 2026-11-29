@@ -16,6 +16,9 @@ export interface BilingualLabel {
 
 /**
  * TaskType 20 值词汇（§7-6 映射定稿；行序 = 映射表读序）。
+ * 类型职责迁移终态（task-loop-expert-carried-tasks Goal #3）：本词表降为只读历史词表——
+ * 不再决定任何派发/结算/读面行为（任务行为由 expert 字段与结构性字段承载）；仅为既有行
+ * task_type 列的读面标签与历史测试夹具保留。
  * 老 ValidTypes → TaskType：implementation 默认/细分 → coding-*；fix → coding-fix；
  * doc-generation.* → doc / doc-*；test.run / test.gen-* → test-*；
  * validation-code/-ux 与 eval-contract/-journey 直名。
@@ -47,9 +50,9 @@ export const TASK_TYPES = [
 export type TaskType = (typeof TASK_TYPES)[number]
 
 /**
- * 验证族 V（loop-phase-gate 设计 §3——形式化验证 §0 定义：实现收口后才可执行的验证动作）。
+ * 验证族 V（loop-phase-gate 设计 §3）——只读历史词表（task-loop-expert-carried-tasks Goal #3）：
+ * 阶段门退役后不再被任何运行期判据消费，仅为历史数据/测试夹具保留。
  * test-gen-* 属实现族（测试代码生产，随相位推进）；gate 属 G 类单列（闸门动作，非验证语义）。
- * 词表单点：任何消费方（phase-gate GATE_SQL / claim.ts 分支①排除 / 本 pin 测试）不手抄字面清单。
  */
 export const VALIDATION_TASK_TYPES = [
   'test-run',
@@ -63,13 +66,11 @@ export type ValidationTaskType = (typeof VALIDATION_TASK_TYPES)[number]
 
 /**
  * 实现链集合 I（loop-phase-gate 设计 §3）：TASK_TYPES 全集 − V − gate 的派生常量——
- * 容器实现链终态合取的成员域；运行期再叠加 local_id NOT LIKE 'fix-%'/'disc-%' 前缀排除
- * （SQL 内）与 BUSINESS_LOCAL_ID 数值语义（TS 守卫同判据）。类型侧 Exclude 同源派生。
+ * 只读历史词表（task-loop-expert-carried-tasks Goal #3）：阶段门退役后不再被运行期判据消费，
+ * 仅为历史数据/测试夹具与 core 契约编译保留。
  */
 export type ImplementationTaskType = Exclude<TaskType, 'gate' | ValidationTaskType>
-/** 实现链 14 值字面常量（零逻辑铁律——src 禁函数体，filter 派生箭头退役；
- *  成员合法性由 ImplementationTaskType 类型注解编译期收窄 + labels.test.ts 完备性 pin
- *  「V ∪ I ∪ {gate} = TASK_TYPES」机械兜底，漂移即红） */
+/** 实现链 14 值字面常量（零逻辑铁律；历史词表——不再被任何派发行为分支消费） */
 export const IMPLEMENTATION_TASK_TYPES: readonly ImplementationTaskType[] = [
   'coding-feature',
   'coding-enhancement',
@@ -91,7 +92,7 @@ export const IMPLEMENTATION_TASK_TYPES: readonly ImplementationTaskType[] = [
  *  生成侧机械事实，不经 addTask 参数暴露，白名单豁免 = 无入边 ∧ 标记 = 1）。 */
 export const E2E_ATTRIBUTION_COLUMN = 'e2e_attribution'
 
-/** TaskType 中英标签（exhaustive；按类型条件区/类别 chip 的搜索匹配面） */
+/** TaskType 中英标签（exhaustive；只读历史词表——读面类型标签位的旧任务兜底取值） */
 export const TASK_TYPE_LABELS: Readonly<Record<TaskType, BilingualLabel>> = {
   'coding-feature': { zh: '新功能', en: 'Feature' },
   'coding-enhancement': { zh: '功能增强', en: 'Enhancement' },

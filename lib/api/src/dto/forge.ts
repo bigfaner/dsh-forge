@@ -232,7 +232,8 @@ export interface TaskSnapshot {
   /** 所属容器（M3 通用源头双列的行形状承载——feature 恒在；proposal = 突击直挂） */
   source: ContainerRef
   title: string
-  taskType: TaskType
+  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  taskType: string
   /**
    * 专家指派键（task_tasks.expert 列——专家档案键；NULL/空 = 旧任务键缺席，迁移不回填，
    * 派发走通用 worker 档）。
@@ -281,7 +282,8 @@ export interface TaskCard {
   slug: string
   localId: string
   title: string
-  taskType: TaskType
+  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填）。 */
   expert?: string
   taskStatus: TaskStatus
@@ -844,7 +846,7 @@ export interface TaskStats {
   byStatus: Record<TaskStatus, number>
   /** pending 且前置未全 ∈ {completed, skipped} 的任务数（池快照「等待」判据成分） */
   unmetPending: number
-  /** pending 且被容器实现链阶段门持有（GATE_SQL 命中——CE-1 挂起判据取数面；loop-phase-gate §1.4） */
+  /** pending 且被容器实现链阶段门持有（阶段门已退役——task-loop-expert-carried-tasks Goal #3；读数恒 0，字段为 UI/RPC 面兼容保留） */
   gatedPending: number
 }
 
@@ -858,7 +860,8 @@ export interface TaskSettlementsQuery {
 export interface TaskSettlementRow {
   slug: string
   localId: string
-  taskType: TaskType
+  /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  taskType: string
   /** fix 链派生（source_task_id 在场——fixes_total 判别第二支） */
   fixDerived: boolean
   /** 该任务全部记录的非空 commit_hash（记录序保留——跨任务去重归消费面单源） */
@@ -950,9 +953,9 @@ export interface ForgeTasksService {
    */
   markE2eAttribution(input: MarkE2eAttributionInput): Promise<void>
   /**
-   * 容器实现链未终态 I 卡清单只读读面（bug a587123e 收口——链集合判据单点）：与 GATE_SQL
-   * 第④支同判据同执行体（type ∈ IMPLEMENTATION_TASK_TYPES ∧ local_id 非 fix-/disc- 前缀
-   * ∧ 状态非终态）。消费方（plugin-forge loop suspend 载荷）零第二实现、载荷零复制。
+   * 容器实现链未终态非 fix 卡清单只读读面（bug a587123e 收口——链集合判据单点）：判据 =
+   * local_id 非 fix-/disc- 前缀 ∧ 状态非终态（类型维度已退役——task-loop-expert-carried-tasks
+   * Goal #3）。消费方（plugin-forge loop suspend 载荷）零第二实现、载荷零复制。
    */
   readUnsettledChain(input: ReadUnsettledChainInput): Promise<ReadUnsettledChainResult>
   /** 转移 + record(files/gate/commit) + 恢复钩子反查 + 相位重算 */
@@ -1287,40 +1290,13 @@ export interface FlywheelSettings {
   reviewWaveThreshold?: number
 }
 
-/**
- * 任务类型 → 专家档案键默认映射（expert-squad-forge §3 纳入 6 + 档案人格化改名 + 1.12/1.13
- * 裁决收窄 + 1.2 裁决 validation-ux 进默认映射）：17 键非恒等映射——值 = 随包预设专家
- * 档案的人格键（task-loop 包 experts/ 目录 <人格键>.md——内置专家档案按插件域重组；键 = 任务类型）。3 个任务类型
- * （validation-code/eval-contract/eval-journey）不携带预设档案——
- * 两段缺键 → resolver 返回 undefined（persona 仅程序段形态兼容）。用户可在 settings 的
- * experts.mapping 分节改指向自己的专家键（值同样指人格键；缺键 = 默认映射生效）。
- */
-export const DEFAULT_EXPERT_MAPPING: Readonly<Partial<Record<TaskType, string>>> = Object.freeze({
-  'coding-feature': 'feature-builder',
-  'coding-enhancement': 'delivery-engineer',
-  'coding-fix': 'bug-hunter',
-  'coding-refactor': 'refactor-surgeon',
-  'coding-cleanup': 'code-cleaner',
-  'code-quality-simplify': 'simplify-master',
-  gate: 'gate-keeper',
-  doc: 'tech-writer',
-  'doc-consolidate': 'doc-consolidator',
-  'doc-drift': 'drift-auditor',
-  'doc-review': 'doc-reviewer',
-  'doc-summary': 'summary-distiller',
-  'test-run': 'test-runner',
-  'validation-ux': 'ui-craftsman',
-  'test-gen-journeys': 'test-journey-author',
-  'test-gen-contracts': 'test-contract-author',
-  'test-gen-scripts': 'test-script-author',
-})
 
-/** experts 段——任务类型 → 专家档案键（人格键）映射表（用户可改；缺键回落 DEFAULT_EXPERT_MAPPING）
- *  triage 键目（expert-squad-forge-2 纳入 2）：处置代理非任务类型，专键覆盖其档案取用
- *  （缺键 = 预设 triage-analyst 生效）。 */
+
+/** experts 段（类型职责迁移终态——task-loop-expert-carried-tasks Goal #3）：任务类型键退役，
+ *  仅 triage 键目（处置代理非任务类型，专键覆盖其档案取用；缺键 = 预设 triage-analyst 生效）。 */
 export interface ExpertsSettings {
   /** 覆盖映射（Partial——只列要改指的键；值 = ctx.experts 取用服务的专家键名） */
-  mapping?: Partial<Record<TaskType | 'triage', string>>
+  mapping?: Partial<Record<'triage', string>>
 }
 
 /** forgeSettings.get 返回体（worker 段已退役：路由组装改经 experts 服务——见 WorkerSettings
@@ -1405,7 +1381,8 @@ export interface BridgeEventMessage {
 export interface TaskClaimedPayload {
   /** 'slug/localId' 复合自然键（与 task_records 追溯键同口径） */
   taskKey: string
-  taskType: TaskType
+  /** 类型标签位（类型退役——有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值） */
+  taskType: string
   /** 容器模式快照（NULL = 键缺席） */
   mode?: Mode
   /** sha-256(dispatchPrompt) 前 12 hex（三层存放之指纹层） */
@@ -1417,7 +1394,7 @@ export interface TaskSpawnedPayload {
   taskKey: string
   /** worker 子会话 id（追溯三键闭环：taskKey → digest → workerSessionId → 会话日志全文） */
   workerSessionId: string
-  /** 收窄后的工具面（矩阵 × taskType + 全局拒绝集派生） */
+  /** 收窄后的工具面（专家档案白名单 ∪ 管线必备集 + 全局拒绝集派生——类型矩阵已退役） */
   toolFilter: readonly string[]
   model: string
 }

@@ -21,7 +21,6 @@ import type { ErrorCode } from '../errors.js'
 import {
   BEFORE_SUCCESSOR_ALLOWED_STATUSES,
   CONTAINER_KINDS,
-  DEFAULT_EXPERT_MAPPING,
   FEATURE_RECORD_VERBS,
   FIX_CHAIN_DEPTH_LIMIT,
   FORGE_PLUGIN_EVENT_TYPES,
@@ -31,7 +30,6 @@ import {
 } from './forge.js'
 import type { BeforeSuccessorAllowedStatus, ExpertsSettings, ReasoningEffortLevel } from './forge.js'
 import type { ProjectPatch, ProjectSummary } from './project.js'
-import type { TaskType } from '../labels.js'
 import type {
   AddTaskInput,
   BridgeEventMessage,
@@ -300,28 +298,15 @@ describe('AC1 mode 词汇 + ContainerRef + settings DTO 判别（Interface 1 M3 
     expectTypeOf<NonNullable<ForgeSettings['worktree']>['crossBranchRiskDismissed']>().toEqualTypeOf<boolean | undefined>()
   })
 
-  it('experts 分节：DEFAULT_EXPERT_MAPPING = 17 键类型→人格键映射（随包预设 17 档案人格化）+ mapping 用户可改', () => {
-    // 17 键齐备（validation-code 与 eval 两类型不带预设档案——两段缺键 → resolver 返回 undefined，persona 仅程序段），值 = 人格键非恒等
-    expect(Object.keys(DEFAULT_EXPERT_MAPPING).sort()).toEqual([
-      'code-quality-simplify', 'coding-cleanup', 'coding-enhancement', 'coding-feature', 'coding-fix', 'coding-refactor',
-      'doc', 'doc-consolidate', 'doc-drift', 'doc-review', 'doc-summary', 'gate', 'test-run',
-      'validation-ux', 'test-gen-journeys', 'test-gen-contracts', 'test-gen-scripts',
-    ].sort())
-    expect(DEFAULT_EXPERT_MAPPING['coding-fix']).toBe('bug-hunter')
-    expect(DEFAULT_EXPERT_MAPPING['gate']).toBe('gate-keeper')
-    expect(DEFAULT_EXPERT_MAPPING['doc']).toBe('tech-writer')
-    expect(DEFAULT_EXPERT_MAPPING['test-run']).toBe('test-runner') // expert-squad-forge-2 验收 6：run-tests 技能退役，编排纪律正本随 test-runner 档案；test-conductor 影子档案已随专家团去冗删除
-    expect(DEFAULT_EXPERT_MAPPING['validation-ux']).toBe('ui-craftsman')
-    expect(DEFAULT_EXPERT_MAPPING['test-gen-journeys']).toBe('test-journey-author')
-    expect(DEFAULT_EXPERT_MAPPING['test-gen-contracts']).toBe('test-contract-author')
-    expect(DEFAULT_EXPERT_MAPPING['test-gen-scripts']).toBe('test-script-author')
-    expect(DEFAULT_EXPERT_MAPPING['validation-code']).toBeUndefined() // 未纳入类型 = 无预设档案
-    // experts 段形状：mapping Partial（只列要改指的键；值 = ctx.experts 专家键名——人格键）
-    const expertsSettings: ExpertsSettings = { mapping: { 'coding-fix': 'my-fix-expert' } }
+  it('experts 分节：类型键退役（task-loop-expert-carried-tasks Goal #3）——DEFAULT_EXPERT_MAPPING 已删，mapping 仅 triage 键目', async () => {
+    // 默认映射常量已退役（任务行为由 expert 字段承载，缺省键面只剩 triage-analyst 预设）
+    const mod = await import('./forge.js')
+    expect('DEFAULT_EXPERT_MAPPING' in mod).toBe(false)
+    // experts 段形状：mapping Partial 仅 triage 键（值 = ctx.experts 专家键名——人格键）
+    const expertsSettings: ExpertsSettings = { mapping: { triage: 'my-triage-expert' } }
     const settings: ForgeSettings = { experts: expertsSettings }
-    expect(settings.experts?.mapping?.['coding-fix']).toBe('my-fix-expert')
-    expect(settings.experts?.mapping?.['gate']).toBeUndefined() // 缺键 = 默认映射生效
-    expectTypeOf<NonNullable<ForgeSettings['experts']>['mapping']>().toEqualTypeOf<Partial<Record<TaskType | 'triage', string>> | undefined>()
+    expect(settings.experts?.mapping?.triage).toBe('my-triage-expert')
+    expectTypeOf<NonNullable<ForgeSettings['experts']>['mapping']>().toEqualTypeOf<Partial<Record<'triage', string>> | undefined>()
     // set 入参同面（分节覆写语义一致）
     expectTypeOf<Parameters<ForgeSettingsService['set']>[0]['experts']>().toEqualTypeOf<ForgeSettings['experts']>()
   })
