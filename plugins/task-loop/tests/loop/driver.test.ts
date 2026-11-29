@@ -3561,39 +3561,43 @@ describe('落点核验失败强制处置（settle-cwd-pin——任务真化 inte
 
 // ─────────────────────────── 3b③ 会话单活门控 + stopTaskLoop 定向停止 ───────────────────────────
 
+/** 预置登记行（门控读数源——不经真实 runLoop） */
+function loopRecordOf(owner: string, over: Partial<LoopRecord> = {}): LoopRecord {
+  return {
+    id: 'loop-pre',
+    source: { slug: 'feat-x' },
+    ownerSessionId: owner,
+    projectId: PROJECT,
+    takeoverSessions: new Set<string>(),
+    ...over,
+  }
+}
+
+/** 预置登记表的驱动器（deps.registry 注入缝——门控读数源，不经真实 runLoop）；record/awaiting 分别预置活循环册与等待处理册 */
+function driverWithRegistry(
+  record: LoopRecord | undefined,
+  awaiting?: LoopRecord,
+): { driver: LoopDriver; registry: ReturnType<typeof createLoopRegistry> } {
+  const registry = createLoopRegistry()
+  if (record !== undefined) registry.register(record)
+  if (awaiting !== undefined) registry.awaitHandling(awaiting)
+  const h = tasksHarness()
+  const calls: NarrationCall[] = []
+  const narrator: Narrator = createNarrator({
+    channel: sendRecordingChannel(calls),
+  })
+  const driver = createLoopDriver({
+    projectId: PROJECT,
+    tasks: h.tasks,
+    spawn: parkedSpawn as unknown as SpawnWorker,
+    narrator,
+    registry,
+    delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
+  })
+  return { driver, registry }
+}
+
 describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会话一循环，含挂起中）', () => {
-  /** 预置登记行（门控读数源——不经真实 runLoop） */
-  function loopRecordOf(owner: string, over: Partial<LoopRecord> = {}): LoopRecord {
-    return {
-      id: 'loop-pre',
-      source: { slug: 'feat-x' },
-      ownerSessionId: owner,
-      projectId: PROJECT,
-      takeoverSessions: new Set<string>(),
-      ...over,
-    }
-  }
-
-  /** 预置登记表的驱动器（deps.registry 注入缝——门控读数源，不经真实 runLoop） */
-  function driverWithRegistry(record: LoopRecord): { driver: LoopDriver; registry: ReturnType<typeof createLoopRegistry> } {
-    const registry = createLoopRegistry()
-    registry.register(record)
-    const h = tasksHarness()
-    const calls: NarrationCall[] = []
-    const narrator: Narrator = createNarrator({
-      channel: sendRecordingChannel(calls),
-    })
-    const driver = createLoopDriver({
-      projectId: PROJECT,
-      tasks: h.tasks,
-      spawn: parkedSpawn as unknown as SpawnWorker,
-      narrator,
-      registry,
-      delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
-    })
-    return { driver, registry }
-  }
-
   it('owner 已有活循环（他源）→ owner-active 拒绝：归属 + suspended=false + 人话/指引随行；登记未增', async () => {
     const { driver, registry } = driverWithRegistry(loopRecordOf(OWNER))
     const result = await driver.start({ source: { slug: 'feat-y' }, ownerSessionId: OWNER, parent: {} })
@@ -3626,6 +3630,46 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
     const { driver } = driverWithRegistry(loopRecordOf('someone-else'))
     const result = await driver.start({ source: { slug: 'feat-y' }, ownerSessionId: OWNER, parent: {} })
     expect(result.ok).toBe(true)
+  })
+})
+
+// ─────────────────────────── 等待处理登记不参与启动门控（task-loop-end-of-loop-instruction 1.2） ───────────────────────────
+
+describe('等待处理登记不参与启动门控（1.2——两个门控与活循环读数均不查等待处理册）', () => {
+  /** 预置等待处理登记行（不经真实 runLoop——awaitHandling 直接入册） */
+  function awaitingRecordOf(over: Partial<LoopRecord> = {}): LoopRecord {
+    return {
+      id: 'loop-awaiting',
+      source: { slug: 'feat-x' },
+      ownerSessionId: OWNER,
+      projectId: PROJECT,
+      takeoverSessions: new Set<string>(),
+      ...over,
+    }
+  }
+
+  it('owner 名下有等待处理登记（他源）→ 会话单活门控不触发：他源新循环正常启动', async () => {
+    const { driver, registry } = driverWithRegistry(undefined, awaitingRecordOf({ source: { slug: 'feat-old' } }))
+    // 门控读数前提：等待处理登记不在活循环册
+    expect(registry.byOwner(OWNER)).toBeUndefined()
+    const result = await driver.start({ source: { slug: 'feat-y' }, ownerSessionId: OWNER, parent: {} })
+    expect(result.ok).toBe(true)
+  })
+
+  it('他会话的等待处理登记占同容器 → 同容器独占门控不触发：重开被接受且旧登记清除', async () => {
+    const oldAwaitingId = 'loop-awaiting'
+    const { driver, registry } = driverWithRegistry(undefined, awaitingRecordOf({ ownerSessionId: 'someone-else' }))
+    // 门控读数前提：等待处理登记不在活循环册
+    expect(registry.bySlug('feat-x')).toBeUndefined()
+    const result = await driver.start({ source: { slug: 'feat-x' }, ownerSessionId: OWNER, parent: {} })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.loopId).not.toBe(oldAwaitingId)
+      // 重开机械：等待处理登记先清除，活循环登记只剩新循环
+      expect(registry.awaitingBySlug('feat-x')).toBeUndefined()
+      expect(registry.awaitingAll()).toEqual([])
+      expect(registry.all().map((r) => r.id)).toEqual([result.loopId])
+    }
   })
 })
 
