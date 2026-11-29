@@ -37,7 +37,15 @@ import {
   type TaskStatsQuery,
 } from "./list.js";
 import { createSettlementRepo, parseAcResults, type LatestSettlementRow } from "../../db/repositories/settlement-repo.js";
-import { aggregateAcSettlements, normalizeCriterion, type AcSettlementsAggregate } from "./ac-match.js";
+import {
+  aggregateAcSettlements,
+  alignAcResultsToDefinition,
+  normalizeCriterion,
+  parseAcCriteriaJson,
+  type AcPrefixHit,
+  type AcSettlementsAggregate,
+} from "./ac-match.js";
+import { emitDiagOrFallback } from "./errors.js";
 import { markE2eAttribution, type MarkE2eAttributionInput } from "./mark-e2e-attribution.js";
 import { queryTask, resolveTaskRef } from "./query.js";
 import { readUnsettledChain, type ReadUnsettledChainInput, type ReadUnsettledChainResult } from "./read-unsettled-chain.js";
@@ -103,6 +111,28 @@ export interface ReviewTaskAcResult {
   readonly accepted: true;
   readonly results: readonly ReviewTaskAcVerdict[];
   readonly note?: string;
+}
+
+/**
+ * 前缀命中诊断发射缝（aligned-by-prefix——spec §2.1：非相等的前缀对齐发一条 info 事件，
+ * 投影照常；经装配期注入 onDiag，禁直落 console，缝缺席静默降级）。
+ */
+function prefixDiagHook(
+  deps: TasksServiceDeps,
+  ref: { readonly slug?: string; readonly localId?: string } | undefined,
+): ((hit: AcPrefixHit) => void) | undefined {
+  const onDiag = deps.onDiag;
+  if (onDiag === undefined) return undefined;
+  return (hit) =>
+    emitDiagOrFallback(onDiag, {
+      level: "info",
+      event: "aligned-by-prefix",
+      message: "AC 前缀对齐命中（非相等）：结算项按前缀对齐任务定义判据——投影照常",
+      ...(ref?.slug !== undefined ? { slug: ref.slug } : {}),
+      ...(ref?.localId !== undefined ? { localId: ref.localId } : {}),
+      criterion: hit.criterion,
+      settledCriterion: hit.settledCriterion,
+    });
 }
 
 /** 任务域服务面（动词/读面全接线——域内装配壳，宿主工具面经此消费） */
@@ -230,13 +260,15 @@ export function createTasksService(deps: TasksServiceDeps) {
     },
     /**
    * AC 结算聚合投影（聚合动词 matchAcSettlements——判据文本清单进、聚合 DTO 出，
-   * 零跨域 id：判据文本是唯一对齐键）。每任务取最新结算行，归一化匹配（trim+全半角折叠
-   * 精确相等）+ OR 聚合，未达成判据并入 unmatched。纯匹配语义单源在 ac-match.ts。
+   * 零跨域 id：判据文本是唯一对齐键）。每任务取最新结算行，对齐目标 = 任务定义判据
+   * （task_tasks.ac_json——spec 投影与进度读面同一 ac-match 对齐函数，无平行实现）；
+   * 前缀命中发 aligned-by-prefix 诊断事件（onDiag 注入缝），投影照常。未达成判据并入
+   * unmatched。
    */
   async matchAcSettlements(projectKey: string, criteria: readonly string[]): Promise<AcSettlementsAggregate> {
     const rows = deps.db
-      .prepare<unknown[], { id: string; slug: string; local_id: string }>(
-        `SELECT id, slug, local_id FROM task_tasks WHERE project_key = ? ORDER BY slug, local_id`,
+      .prepare<unknown[], { id: string; slug: string; local_id: string; ac_json: string | null }>(
+        `SELECT id, slug, local_id, ac_json FROM task_tasks WHERE project_key = ? ORDER BY slug, local_id`,
       )
       .all(projectKey);
     const slugs = [...new Set(rows.map((r) => r.slug))];
@@ -246,18 +278,41 @@ export function createTasksService(deps: TasksServiceDeps) {
       criteria,
       rows.map((r) => ({
         taskRef: { slug: r.slug, localId: r.local_id },
+        // 对齐目标 = 任务定义判据（ac_json）；NULL 定义回退聚合入参判据清单（ac-match 单点兜底）
+        ...(r.ac_json !== null ? { definitionCriteria: parseAcCriteriaJson(r.ac_json) } : {}),
         acResults: acByTask.get(r.id) ?? [],
       })),
+      { onPrefixAlign: (hit) => prefixDiagHook(deps, hit.taskRef)?.(hit) },
     );
   },
-  /** 批量最新结算行读（typert forgeTasks DTO 聚合 AC 进度数据源——settlement-repo 单条 SQL 透传） */
+  /**
+   * 批量最新结算行读（typert forgeTasks DTO 聚合 AC 进度数据源——settlement-repo 单条 SQL
+   * 透传）：acResults 输出 = 结算项对任务定义判据（ac_json）的对齐投影（与 spec 投影同一
+   * ac-match 对齐函数——acProgressOf 计数即对齐后进度）；前缀命中同样发 aligned-by-prefix。
+   */
     async latestSettlementsByTask(projectKey: string, slugs: readonly string[]): Promise<LatestSettlementRow[]> {
-      return settlements.latestSettlementsByTask(projectKey, slugs).map((row) => ({
-        taskId: row.task_id,
-        result: row.result,
-        acResults: parseAcResults(row.ac_results_json),
-        commitHash: row.commit_hash,
-      }));
+      const defsById = new Map(
+        deps.db
+          .prepare<unknown[], { id: string; slug: string; local_id: string; ac_json: string | null }>(
+            `SELECT id, slug, local_id, ac_json FROM task_tasks WHERE project_key = ?`,
+          )
+          .all(projectKey)
+          .map((r) => [r.id, r] as const),
+      );
+      return settlements.latestSettlementsByTask(projectKey, slugs).map((row) => {
+        const task = defsById.get(row.task_id);
+        const definition = task !== undefined ? parseAcCriteriaJson(task.ac_json) : [];
+        return {
+          taskId: row.task_id,
+          result: row.result,
+          acResults: alignAcResultsToDefinition(
+            definition,
+            parseAcResults(row.ac_results_json),
+            task !== undefined ? prefixDiagHook(deps, { slug: task.slug, localId: task.local_id }) : undefined,
+          ),
+          commitHash: row.commit_hash,
+        };
+      });
     },
   };
 }

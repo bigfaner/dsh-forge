@@ -99,10 +99,90 @@ export interface AcSettlementsAggregate {
   readonly unmatched: readonly string[];
 }
 
-/** 聚合纯函数（判据清单 + 结算快照进、聚合 DTO 出——OR 语义零状态）。 */
+/**
+ * 对齐投影单项（任务查询 AC 进度读面单源形态）：criterion = 任务定义判据原文，
+ * met = 对齐到该判据的结算项任一 met=true；不可对齐结算项不产生行。
+ */
+export interface AcAlignedResult {
+  readonly criterion: string;
+  readonly met: boolean;
+  readonly evidence?: string;
+}
+
+/** 前缀命中钩子载荷（诊断面消费——判据与结算项原文必带；taskRef 由聚合侧补齐） */
+export interface AcPrefixHit {
+  readonly criterion: string;
+  readonly settledCriterion: string;
+  readonly taskRef?: TaskRef;
+}
+
+/** 前缀命中回调（aligned-by-prefix 诊断事件的发射缝载荷源） */
+export type AcPrefixHook = (hit: AcPrefixHit) => void;
+
+/** 前缀命中判别（对齐下标已知后）：归一化不相等 = 走了前缀对齐分支 */
+function isPrefixHit(item: string, criterion: string): boolean {
+  return normalizeCriterion(item) !== normalizeCriterion(criterion);
+}
+
+/**
+ * task_tasks.ac_json 解码（JSON 字符串数组形；畸形/非数组/null → 空判据集——
+ * 降级不炸读面）。任务域对齐投影与聚合共用同一解码单点。
+ */
+export function parseAcCriteriaJson(raw: string | null): readonly string[] {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every((v) => typeof v === "string") ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 结算项 → 任务定义判据的对齐投影（任务查询 AC 进度读面与 spec 投影同一对齐函数——
+ * §2.1 全规则经 alignSettledCriterion / hasProperPrefixPair 单源复用；前缀命中经
+ * onPrefixAlign 上抛诊断缝）。定义判据集为空 = 零对齐目标，结算项原文透传
+ * （1.18-b 读面形态保持——无定义无可对齐，不吞原始 AC 状态）。
+ */
+export function alignAcResultsToDefinition(
+  definition: readonly string[],
+  acResults: readonly TaskAcResult[],
+  onPrefixAlign?: AcPrefixHook,
+): AcAlignedResult[] {
+  if (definition.length === 0) {
+    return acResults.map((r) => ({
+      criterion: r.criterion,
+      met: r.met,
+      ...(r.evidence !== undefined ? { evidence: r.evidence } : {}),
+    }));
+  }
+  const allowPrefix = !hasProperPrefixPair(definition);
+  const metFlags: boolean[] = definition.map(() => false);
+  const evidences: (string | undefined)[] = definition.map(() => undefined);
+  acResults.forEach((result, itemIndex) => {
+    const aligned = alignSettledCriterion(result.criterion, definition, itemIndex, { allowPrefix });
+    if (aligned === null) return;
+    const criterion = definition[aligned]!;
+    if (isPrefixHit(result.criterion, criterion)) {
+      onPrefixAlign?.({ criterion, settledCriterion: result.criterion });
+    }
+    if (result.met === true && !metFlags[aligned]) {
+      metFlags[aligned] = true;
+      evidences[aligned] = result.evidence;
+    }
+  });
+  return definition.map((criterion, i) => ({
+    criterion,
+    met: metFlags[i]!,
+    ...(evidences[i] !== undefined ? { evidence: evidences[i]! } : {}),
+  }));
+}
+
+/** 聚合纯函数（判据清单 + 结算快照进、聚合 DTO 出——OR 语义零状态；前缀命中经 hooks 上抛） */
 export function aggregateAcSettlements(
   criteria: readonly string[],
   settled: readonly AcSettledTask[],
+  hooks?: { readonly onPrefixAlign?: AcPrefixHook },
 ): AcSettlementsAggregate {
   const rowKeys = criteria.map(normalizeCriterion);
   const refs: TaskRef[][] = criteria.map(() => []);
@@ -115,7 +195,11 @@ export function aggregateAcSettlements(
     task.acResults.forEach((result, itemIndex) => {
       const aligned = alignSettledCriterion(result.criterion, defCriteria, itemIndex, { allowPrefix });
       if (aligned === null) return;
-      const key = normalizeCriterion(defCriteria[aligned]!);
+      const defCriterion = defCriteria[aligned]!;
+      if (isPrefixHit(result.criterion, defCriterion)) {
+        hooks?.onPrefixAlign?.({ criterion: defCriterion, settledCriterion: result.criterion, taskRef: task.taskRef });
+      }
+      const key = normalizeCriterion(defCriterion);
       const row = rowKeys.indexOf(key);
       if (row === -1) return;
       if (!refs[row]!.some((t) => t.slug === task.taskRef.slug && t.localId === task.taskRef.localId)) {

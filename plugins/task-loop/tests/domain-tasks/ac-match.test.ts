@@ -281,3 +281,112 @@ describe("service.matchAcSettlements（服务接线——每任务最新结算�
     expect(other.matches[0]).toMatchObject({ met: false, taskRefs: [] });
   });
 });
+
+/**
+ * t3：matchAcSettlements 用任务定义判据（task_tasks.ac_json）+ §2.1 对齐函数聚合；
+ * 任务查询 AC 进度读面（latestSettlementsByTask → typert acProgressOf、queryTask
+ * latestSettlement.acResults）与 spec 投影走同一对齐函数；前缀命中发 aligned-by-prefix
+ * 诊断事件（经注入 onDiag 捕获，投影照常）。
+ */
+describe("t3 对齐接线（任务定义判据单源 + 进度读面同源 + 前缀诊断）", () => {
+  let h: TasksHarness;
+  beforeEach(() => {
+    h = createTasksHarness();
+  });
+
+  /** 种带定义判据的任务 + 写一条结算（repo append 最短径） */
+  async function seedWithSettlement(
+    slug: string,
+    localId: string,
+    definition: readonly string[],
+    acResults: readonly { criterion: string; met: boolean; evidence?: string }[],
+  ): Promise<string> {
+    const taskId = seedTask(h, slug, localId, { status: "completed", acJson: JSON.stringify(definition) });
+    const { createSettlementRepo } = await import("../../host/db/repositories/settlement-repo.js");
+    createSettlementRepo(h.db).appendSettlement({
+      taskId,
+      result: "success",
+      acResults: acResults.map((r) => ({ ...r })),
+      evidence: { summary: "s" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    return taskId;
+  }
+
+  it("matchAcSettlements 用任务定义判据对齐：句末「。」丢失结算项前缀命中投影 met（不依赖聚合入参判据）", async () => {
+    await seedWithSettlement("alpha", "1", ["导出报表为 PDF。"], [{ criterion: "导出报表为 PDF", met: true, evidence: "doc" }]);
+    const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    const r = await svc.matchAcSettlements(h.projectKey, ["无关判据", "导出报表为 PDF。"]);
+    // 对齐目标 = 任务定义判据（ac_json），命中经 rowKeys 归一化落到聚合判据行
+    expect(r.matches[0]).toMatchObject({ criterion: "无关判据", met: false, taskRefs: [] });
+    expect(r.matches[1]).toMatchObject({ criterion: "导出报表为 PDF。", met: true, evidence: "doc", taskRefs: [ref("alpha", "1")] });
+    expect(r.unmatched).toEqual(["无关判据"]);
+  });
+
+  it("投影与进度读面同源：同一前缀结算项在 latestSettlementsByTask 投影为对齐后逐条状态", async () => {
+    await seedWithSettlement("alpha", "1", ["判据甲。", "判据乙"], [
+      { criterion: "判据甲", met: true, evidence: "e1" }, // 前缀命中（句末「。」丢失）
+      { criterion: "转述：乙判据照办", met: true }, // 不可对齐——不参与进度
+    ]);
+    const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    const rows = await svc.latestSettlementsByTask(h.projectKey, ["alpha"]);
+    expect(rows).toHaveLength(1);
+    // 对齐投影：criterion = 任务定义判据原文；不可对齐项不产生行
+    expect(rows[0]!.acResults).toEqual([
+      { criterion: "判据甲。", met: true, evidence: "e1" },
+      { criterion: "判据乙", met: false },
+    ]);
+  });
+
+  it("queryTask latestSettlement.acResults 与投影同源：前缀命中对齐到定义判据原文", async () => {
+    await seedWithSettlement("alpha", "1", ["保存配置。"], [{ criterion: "保存配置", met: true, evidence: "eq-ok" }]);
+    const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    const r = await svc.queryTask({ projectKey: h.projectKey, taskRef: { slug: "alpha", localId: "1" } });
+    expect(r.latestSettlement?.acResults).toEqual([{ criterion: "保存配置。", met: true, evidence: "eq-ok" }]);
+  });
+
+  it("前缀命中发 aligned-by-prefix 诊断事件（经注入 onDiag 捕获；payload 带 slug/localId/判据与结算项原文）；相等命中零事件", async () => {
+    await seedWithSettlement("alpha", "1", ["判据甲。", "判据乙"], [
+      { criterion: "判据甲", met: true }, // 前缀命中 → 事件
+      { criterion: "判据乙", met: true }, // 相等命中 → 零事件
+    ]);
+    const diags: { level: string; event: string; [k: string]: unknown }[] = [];
+    const svc = createTasksService({
+      db: h.db,
+      events: h.events,
+      resolveWsPath: () => ".",
+      onDiag: (p) => diags.push(p as { level: string; event: string }),
+    });
+    await svc.matchAcSettlements(h.projectKey, ["判据甲。", "判据乙"]);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]).toMatchObject({
+      level: "info",
+      event: "aligned-by-prefix",
+      slug: "alpha",
+      localId: "1",
+      criterion: "判据甲。",
+      settledCriterion: "判据甲",
+    });
+    // 投影照常：前缀命中的判据仍 met
+    const r = await svc.matchAcSettlements(h.projectKey, ["判据甲。"]);
+    expect(r.matches[0]).toMatchObject({ met: true });
+  });
+
+  it("进度读面前缀命中同样发事件且投影照常；onDiag 缺席静默降级不抛", async () => {
+    await seedWithSettlement("alpha", "1", ["判据甲。"], [{ criterion: "判据甲", met: true }]);
+    const diags: { event: string }[] = [];
+    const svc = createTasksService({
+      db: h.db,
+      events: h.events,
+      resolveWsPath: () => ".",
+      onDiag: (p) => diags.push(p as { event: string }),
+    });
+    const rows = await svc.latestSettlementsByTask(h.projectKey, ["alpha"]);
+    expect(rows[0]!.acResults).toEqual([{ criterion: "判据甲。", met: true }]);
+    expect(diags.map((d) => d.event)).toEqual(["aligned-by-prefix"]);
+    // onDiag 缺席：投影照常零抛（兜底纪律——无缝静默降级）
+    const bare = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    const rows2 = await bare.latestSettlementsByTask(h.projectKey, ["alpha"]);
+    expect(rows2[0]!.acResults).toEqual([{ criterion: "判据甲。", met: true }]);
+  });
+});

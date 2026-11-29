@@ -16,6 +16,8 @@ import {
   createSettlementRepo,
   parseAcResults,
 } from "../../db/repositories/settlement-repo.js";
+import { alignAcResultsToDefinition, parseAcCriteriaJson, type AcPrefixHit } from "./ac-match.js";
+import { emitDiagOrFallback } from "./errors.js";
 import type {
   SessionTaskLinkCard,
   TaskAcResult,
@@ -304,14 +306,33 @@ export async function queryTask(deps: TasksVerbDeps, input: {
     result.sessions = readTaskSessions(db, row);
   }
 
-  // 最新结算逐条 AC 状态（1.18-b 判例——恒带出，无结算史键缺席）
+  // 最新结算逐条 AC 状态（1.18-b 判例——恒带出，无结算史键缺席）：输出 = 结算项对任务
+  // 定义判据（ac_json）的对齐投影（与 spec 投影同一 ac-match 对齐函数——读面无平行实现）；
+  // 前缀命中发 aligned-by-prefix 诊断事件（onDiag 注入缝，投影照常）。
   const settlements = createSettlementRepo(db).listByTask(row.id);
   const latest = settlements[settlements.length - 1];
   if (latest !== undefined) {
+    const onPrefixAlign =
+      deps.onDiag === undefined
+        ? undefined
+        : (hit: AcPrefixHit) =>
+            emitDiagOrFallback(deps.onDiag, {
+              level: "info",
+              event: "aligned-by-prefix",
+              message: "AC 前缀对齐命中（非相等）：结算项按前缀对齐任务定义判据——投影照常",
+              slug: row.slug,
+              localId: row.local_id,
+              criterion: hit.criterion,
+              settledCriterion: hit.settledCriterion,
+            });
     result.latestSettlement = {
       seq: latest.seq,
       result: latest.result,
-      acResults: parseAcResults(latest.ac_results_json ?? "[]"),
+      acResults: alignAcResultsToDefinition(
+        parseAcCriteriaJson(row.ac_json),
+        parseAcResults(latest.ac_results_json ?? "[]"),
+        onPrefixAlign,
+      ),
       createdAt: latest.created_at,
     };
   }

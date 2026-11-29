@@ -59,6 +59,8 @@ export function seedTask(
     priority?: string | null;
     brief?: string | null;
     contextJson?: string | null;
+    /** ac_json 列直写（对齐投影测试用——任务定义判据 JSON 字符串数组形） */
+    acJson?: string | null;
   } = {},
 ): string {
   const id = `t-${slug}-${localId}`.replace(/[^\w-]/g, "_");
@@ -67,7 +69,7 @@ export function seedTask(
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
          scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, 'medium', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 'medium', ?, ?, ?)`,
     )
     .run(
       id,
@@ -77,6 +79,7 @@ export function seedTask(
       o.type ?? "coding-feature",
       o.status ?? "pending",
       o.brief ?? null,
+      o.acJson ?? null,
       o.priority ?? null,
       o.contextJson ?? null,
       o.fixOfTaskId ?? null,

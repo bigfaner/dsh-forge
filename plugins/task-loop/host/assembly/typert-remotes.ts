@@ -259,7 +259,11 @@ function resolveService(deps: ForgeTasksRemoteDeps): TasksServiceFace | undefine
   return deps.tasks?.();
 }
 
-/** AC 进度聚合（最新结算行判据核销计数——零判据/无行 = undefined 键缺席） */
+/**
+ * AC 进度聚合（最新结算行判据核销计数——done = met 数、total = 判据总数）。
+ * 数据源 latestSettlementsByTask 的 acResults 已是任务域 ac-match 对齐函数的投影
+ * （结算项 → 任务定义判据 ac_json，§2.1 同源——本面零平行对齐实现）。
+ */
 function acProgressOf(latest: { readonly acResults: readonly { readonly met: boolean }[] } | undefined): AcProgress | undefined {
   const total = latest?.acResults.length ?? 0;
   if (total === 0) return undefined;
