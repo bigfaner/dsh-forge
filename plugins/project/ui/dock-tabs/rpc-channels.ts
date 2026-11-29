@@ -115,6 +115,12 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
   // 挂链引用悬空/弱引用格式非法 → 错误条（recordBug 语境原地反馈——前驱 bug_id 不存在或形制非法改参重试）
   ERR_BUG_RECURRENCE_DANGLING: 'error-bar',
   ERR_BUG_RECURRENCE_INVALID: 'error-bar',
+  // ── bug 0880892f（bug 台账登记后修订写径三码）──
+  // closed 结算缺 close_kind / duplicate_of 约束违约 / recurrence_of 改向成环 → 错误条
+  // （resolveBug/updateBug 语境原地反馈——data 带原值与违约类，改参重提交）
+  ERR_BUG_CLOSE_KIND_REQUIRED: 'error-bar',
+  ERR_BUG_DUPLICATE_OF_INVALID: 'error-bar',
+  ERR_BUG_RECURRENCE_CYCLE: 'error-bar',
   // ── plugin-project 1.11 归拢（host/bugs 行级归属键闸门）──
   // project_key 派生失败 → 错误条（登记语境原地反馈——项目归属未解析，重试同因）
   ERR_BUG_PROJECT_KEY_REQUIRED: 'error-bar',
