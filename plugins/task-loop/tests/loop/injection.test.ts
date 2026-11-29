@@ -695,6 +695,45 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·全部完成】')
     expect(renderInjection('sess-out', registry)).toBe('')
   })
+
+  it('renderInjection 读设置（2.17）：轮次上限 = settings flywheel.reviewAutoFixRounds 当前值——改设置后下一回合渲染的上限随之变化', async () => {
+    resetLoopInjectionLog()
+    try {
+      const registry = createLoopRegistry()
+      const record = finishRecord({
+        progress: { completed: 8, pending: 0, blocked: 0 },
+        flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 1 },
+      })
+      registry.register(record)
+      registry.awaitHandling(record)
+      // settings 后端替身（get 每调现读——core forgeSettings 文件语义同形）
+      let rounds: number | undefined
+      const settings = {
+        get: async () => {
+          const value: { flywheel?: { reviewAutoFixRounds: number } } = {}
+          if (rounds !== undefined) value.flywheel = { reviewAutoFixRounds: rounds }
+          return value
+        },
+      }
+      const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+      // 改设置 6 → 预取落地后的下一回合渲染上限随之变化
+      rounds = 6
+      renderInjection('sess-a1', registry, undefined, undefined, settings as never)
+      await flush()
+      expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
+        '- 修复轮次: 已用 1 / 上限 6',
+      )
+      // 再改 3 → 同径跟随
+      rounds = 3
+      renderInjection('sess-a1', registry, undefined, undefined, settings as never)
+      await flush()
+      expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
+        '- 修复轮次: 已用 1 / 上限 3',
+      )
+    } finally {
+      resetLoopInjectionLog()
+    }
+  })
 })
 
 describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halted）', () => {

@@ -20,6 +20,10 @@
 // 全文不截断；loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
 // loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
 // 经宿主统一诊断发射面 emitForgeDiag，不直落控制台）。
+import {
+  FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT,
+  type ForgeSettingsService,
+} from "@dsh-forge/lib-api/dto/forge";
 import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
@@ -762,9 +766,34 @@ export interface LoopInjectionStatusLog {
 /** 会话 → 上一次记录的注入全文（去重记忆——renderInjection 发射径单源；进程内态） */
 const LAST_INJECTION_TEXT = new Map<string, string>();
 
-/** 清空注入去重记忆（测试面——跨用例隔离） */
+/** 清空注入去重记忆（测试面——跨用例隔离；含 S4 轮次上限设置快照） */
 export function resetLoopInjectionLog(): void {
   LAST_INJECTION_TEXT.clear();
+  ROUND_LIMIT_SNAPSHOT = undefined;
+}
+
+/**
+ * S4 修复轮次上限的设置快照（settings flywheel.reviewAutoFixRounds 当前值语义——渲染径读
+ * 设置不走任务库）。渲染出口全同步（零 await 缝）而 settings.get 为异步 → 每次渲染入口
+ * fire-and-forget 预取刷新本快照（fail-soft：读故障零改写）、渲染径零 await 读最近已知值；
+ * 键缺席/未预取 = 默认 FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT（1）。改设置后下一回合渲染
+ * 的上限随之变化（AC 口径）。
+ */
+let ROUND_LIMIT_SNAPSHOT: number | undefined;
+
+/** 轮次上限读数（渲染入口调用——settings 缺席 = 纯快照/默认读数，零预取） */
+function roundLimitOf(settings?: Pick<ForgeSettingsService, "get">): number {
+  if (settings !== undefined) {
+    void settings
+      .get()
+      .then((value) => {
+        ROUND_LIMIT_SNAPSHOT = value.flywheel?.reviewAutoFixRounds ?? FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT;
+      })
+      .catch(() => {
+        // 读故障 fail-soft——快照保持原值，渲染不因设置读失败中断
+      });
+  }
+  return ROUND_LIMIT_SNAPSHOT ?? FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT;
 }
 
 /** 兜底状态日志事件发射（fail-soft——发射缝缺席/抛错均静默，不拖垮渲染闭包） */
@@ -818,7 +847,10 @@ export function renderInjection(
   registry: Pick<LoopAwaitingRegistry, "all" | "awaitingAll">,
   diag?: ForgeDiagEmitFace,
   statusLog?: LoopInjectionStatusLog,
+  settings?: Pick<ForgeSettingsService, "get">,
 ): string {
+  // S4 轮次上限渲染时点读设置（当前值语义——渲染径零 await，异步预取刷新快照见 roundLimitOf）
+  const roundLimit = roundLimitOf(settings);
   const entitled = (record: LoopRecord): boolean => record.ownerSessionId === agentId || record.takeoverSessions.has(agentId);
   const active = registry.all();
   const sections: readonly { readonly record: LoopRecord; readonly phase: LoopPhase }[] = [
@@ -839,7 +871,7 @@ export function renderInjection(
   const renderOneSection = ({ record, phase }: { readonly record: LoopRecord; readonly phase: LoopPhase }): string => {
     const contextSlug = record.source.slug;
     try {
-      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase), warn);
+      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase, { roundLimit }), warn);
     } catch (error) {
       const errorText = error instanceof Error ? error.message : String(error);
       emitForgeDiag(diag, {
