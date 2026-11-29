@@ -45,6 +45,10 @@ export interface TaskSnapshot {
   readonly acceptanceCriteria?: readonly string[];
   /** fix 链前驱任务 id（fix_of_task_id 值域 = task_tasks.id UUID；对外恒逻辑键——卡面用 sourceTask） */
   readonly fixOfTaskId?: string;
+  /** 源 → 本任务 origin='fix-chain' 等待边在场（claim 径派发快照附载——同缝拦截判据
+   *  task-loop-expert-carried-tasks Goal #2：修复链接 ∧ fix-chain 边才受拦截；分诊
+   *  继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
+  readonly hasFixChainEdge?: boolean;
   /** 强制域声明（task_tasks.facets JSON 数组；可空 = 未声明存量卡，键缺席） */
   readonly facets?: readonly string[];
   /** v2 表结构退役——列删除后读取面恒 false */
@@ -154,11 +158,9 @@ export interface TasksVerbDeps {
   ) => { pointer: string; stale: boolean } | undefined;
   /** worker 任务目录锚点节渲染（缺席/空串 = persona 零追加，形态兼容）。 */
   readonly resolveWorkerContext?: (projectKey: string, source: ContainerRef, localId: string) => string | Promise<string>;
-  /** 专家档案取用面（缺席 = persona 仅程序段；档案缺失/禁用 = 实现侧 fail-loud）。 */
-  readonly resolveExpertProfile?: (
-    taskType: string,
-    expertKey?: string,
-  ) => Promise<ExpertPersonaProfile | undefined>;
+  /** 专家档案取用面（缺席 = persona 仅程序段；档案缺失/禁用 = 实现侧 fail-loud。
+   *  专家键只取任务 expert 列——类型映射与 context.expert 路由退役）。 */
+  readonly resolveExpertProfile?: (expertKey?: string) => Promise<ExpertPersonaProfile | undefined>;
   /** bug 台账 recurrence 候选只读检索（可选注入；缺席 = 交叉校验降级跳过不阻载）。 */
   readonly findRecurrenceCandidates?: (
     projectKey: string,

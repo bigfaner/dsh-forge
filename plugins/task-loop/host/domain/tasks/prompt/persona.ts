@@ -1,9 +1,9 @@
 // worker persona 组成模块（core forge/tasks/prompt/persona.ts 直迁——plugin-task-loop 1.7
-// 内联，文案逐字直迁）。本文件只保留 forge 程序段：恒定核心段、反搅动锚 ×7、Coding/Testing
-// Strategy 共享段、复杂度分级保底门。档案人格段由 claim 链经注入的档案取用面取得。
+// 内联，文案逐字直迁）。本文件只保留 forge 程序段：恒定核心段、反搅动锚 ×7、复杂度分级
+// 保底门。档案人格段由 claim 链经注入的档案取用面取得。类型专属策略段退役
+// （task-loop-expert-carried-tasks Goal #2）：Coding Strategy 六条与 Testing Strategy 五条
+// 已迁专家档案人设，测试分层纪律迁 spec 插件 forge:pipeline 子会话变体——本面零类型维度。
 // 文案语言裁决（2026-10-12）：除术语外一律中文；行文统一祈使句分点风格。
-import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
-import type { TaskType } from "../types.js";
 
 /** 复杂度分级（保底门第二维；low 裁剪只触及保底门分级，不触及核心段与 AC 核查） */
 export type PersonaComplexity = "low" | "medium" | "high";
@@ -62,40 +62,6 @@ ${ANTI_CHURN_ANCHORS.map((a, i) => `${i + 1}. ${a}`).join("\n")}
 
 **AC 逐项核查不变量**：结算前逐条输出 [AC-N] PASS/FAIL 与证据；任何裁剪都不得省略此项。`;
 
-// ─────────────────────── Coding/Testing Strategy 共享段 ───────────────────────
-
-/** Coding Strategy 注入面（coding×6 + test-gen×3 共 9 类；其余不注入） */
-export const CODING_STRATEGY_TYPES: readonly TaskType[] = [
-  "coding-feature",
-  "coding-enhancement",
-  "coding-cleanup",
-  "coding-refactor",
-  "code-quality-simplify",
-  "coding-fix",
-  "test-gen-contracts",
-  "test-gen-journeys",
-  "test-gen-scripts",
-];
-
-/** Coding Strategy 段（TDD 一切复杂度常驻） */
-export const CODING_STRATEGY_SECTION = `### Coding Strategy
-- 推崇 TDD：先从 AC 逐项提取测试要求；RED → 先写失败测试，GREEN → 最小实现，REFACTOR → 保持测试绿的清理。
-- 外科手术式修改：只改任务点名的代码——首次编辑前先用 grep/glob 收齐全部改动点清单；禁止边搜边改。
-- 模块边界：尊重既有模块/包的职责划分；除非任务确有必要，不新增模块/包；新代码落在改动点所属的既有包内。
-- 红线：业务代码不得混入公共包/框架性代码——发现既有越界只记录上报，不顺手迁移。
-- 归因三分：测试红先归因——实现缺陷→修实现；断言过时/环境问题→以 result=blocked 上抛主会话裁决，不为通过测试改产品行为、不弱化断言。
-- 测试执行范围：改动面 = 执行面——只定向跑本次改动触及的用例（已绿/已 skip 的用例不复跑）；全量测试执行仅属回归面（test-run 收口、跨包重构收口、发布验收三处），非回归场景不在其列。`;
-
-/** Testing Strategy 段（test-gen 族 ×3 共享程序内容） */
-export const TESTING_STRATEGY_SECTION = `### Testing Strategy
-- 方法论：契约 + 用户旅程双轨，两者均从需求拆解而来——用户故事（AC/PRD）是推导重点：契约测试从接口契约推导，旅程测试从用户旅程推导；先定用例、再落脚本。
-- 用例与脚本分离：测试用例是文档（清单/表格，逐条可判 PASS/FAIL），测试脚本是代码（可执行自动化）——两者不混写，用例未定不写脚本。
-- 只新增或修改任务点名的测试文件；测试失败时修测试，绝不改被测代码。
-- 测试无法转绿时先归因：测试自身缺陷则修测试；若被测行为或环境与 AC 冲突，保持测试原样红，以 result=blocked 上报——不为变绿而弱化断言。
-- 测试层级模型：单元（白盒——可 import 内部、测内部契约，测试进程内 fake 注入）；集成（灰盒——测试进程内组装真实模块，进程外依赖接口级 fake）；e2e（黑盒——真实应用进程外只经公开接口驱动，替身仅进程外拦截）——判别锚恒为装配位置。
-- 层间不降级不越级：能单元覆盖的不升集成，能集成覆盖的不升 e2e。
-- 断言可红性门：断言交付附反例注入证明（弄坏守卫→红→复原→绿）留痕。`;
-
 // ─────────────────────── 复杂度保底门 ───────────────────────
 
 /** 保底门（类型检查/构建 + 改动文件 lint + 定向单测；命令 agent 自选） */
@@ -140,43 +106,24 @@ export function assertNoBareInterpolation(persona: string, origin: string): void
   }
 }
 
-function assertKnownTaskType(taskType: TaskType): void {
-  if (!TASK_TYPES.includes(taskType)) {
-    throw new Error(`composePersona: unknown task type: ${String(taskType)}`);
-  }
-}
-
 function assertKnownComplexity(complexity: PersonaComplexity): void {
   if (!(["low", "medium", "high"] as readonly string[]).includes(complexity)) {
     throw new Error(`composePersona: unknown complexity: ${String(complexity)}`);
   }
 }
 
-/** forge 程序段渲染（纯函数零 IO；产出文本禁裸 `{{`；taskType/complexity 运行期校验） */
-export function composePersona(taskType: TaskType, complexity: PersonaComplexity): string {
-  assertKnownTaskType(taskType);
+/** forge 程序段渲染（纯函数零 IO；产出文本禁裸 `{{`；complexity 运行期校验） */
+export function composePersona(complexity: PersonaComplexity): string {
   assertKnownComplexity(complexity);
-  const sections = [
-    PERSONA_CORE_SECTION,
-    ...(CODING_STRATEGY_TYPES.includes(taskType)
-      ? [taskType.startsWith("test-gen") ? TESTING_STRATEGY_SECTION : CODING_STRATEGY_SECTION]
-      : []),
-    `## 质量门禁\n${baselineGate(complexity)}`,
-  ];
-  const persona = sections.join("\n\n");
+  const persona = [PERSONA_CORE_SECTION, `## 质量门禁\n${baselineGate(complexity)}`].join("\n\n");
   assertNoBareInterpolation(persona, "composePersona");
   return persona;
 }
 
 /** 完整 worker persona 合成：档案人格段 + forge 程序段（产出文本禁裸 `{{`） */
-export function composePersonaWithProfile(
-  profile: ExpertPersonaProfile,
-  taskType: TaskType,
-  complexity: PersonaComplexity,
-): string {
-  assertKnownTaskType(taskType);
+export function composePersonaWithProfile(profile: ExpertPersonaProfile, complexity: PersonaComplexity): string {
   assertKnownComplexity(complexity);
-  const persona = [renderExpertProfileSection(profile), composePersona(taskType, complexity)].join("\n\n");
+  const persona = [renderExpertProfileSection(profile), composePersona(complexity)].join("\n\n");
   assertNoBareInterpolation(persona, "composePersonaWithProfile");
   return persona;
 }

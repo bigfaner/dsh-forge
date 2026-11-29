@@ -6,9 +6,7 @@
 // 零实现级 import（可独立发版前提）。参数 schema 面恒取官方 enforced subset 标量形
 // （string/integer/number/boolean + 数组）——嵌套负载（gate/include/vars）在 tool 面
 // 平铺为显式参数（Interface 8 snake_case + 任务定位两显式参口径的延伸）。
-import { DEFAULT_EXPERT_MAPPING, type ForgeSettingsService } from '@dsh-forge/lib-api/dto/forge'
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
-import { type TaskType } from '@dsh-forge/lib-api/labels'
 import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
 import { forgeLoopSource } from './forge-loop-source.js'
@@ -569,8 +567,8 @@ export interface ForgeExpertProfile {
   readonly provider?: string
   /** experts 服务折叠应答档位（①条目 > ②frontmatter > ③defaultAgentOptions；缺省不下发） */
   readonly reasoning?: 'low' | 'medium' | 'high'
-  /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（变量路由 > settings 覆盖 >
-   *  随包预设映射）；仅 claim 结果带回消费，persona/spawn 组装面不读。 */
+  /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（任务 expert 列取用）；
+   *  仅 claim 结果带回消费，persona/spawn 组装面不读。 */
   readonly expertKey?: string
 }
 
@@ -587,48 +585,30 @@ export interface WorkerDispatchProfile {
   readonly reasoning?: 'low' | 'medium' | 'high'
 }
 
-/** 档案取用面：按任务类型解析映射键并取档案（core 零 IO 纪律——IO 全在本面闭包内）。
- *  键解析优先级（expert-squad-forge-2 纳入 4·claim 变量路由）：expertKey（任务变量注入的
- *  专家键——复盘/知识沉淀等程序单点派生径）> settings experts.mapping 覆盖 > DEFAULT
- *  _EXPERT_MAPPING 预设；变量在场时零 settings 读取直取（变量单点注入面，优先级压倒一切
- *  映射）。三段均缺键 = 返回 undefined（expert-squad-forge 1.13——未用类型排除预设，不取
- *  用不阻断 claim，core 侧 persona 仅程序段形态兼容）。settings 读失败 = 回落预设映射
- *  （fail-soft 诊断）；有键（变量/用户覆盖/随包预设命中）而档案缺失/禁用 = experts.get 错
- *  误原样外抛（claim 期 fail-loud——变量键拼错同样阻断派发且消息含键名，任务留 pending）。
+/** 档案取用面：按专家键取档案（core 零 IO 纪律——IO 全在本面闭包内）。
+ *  专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——类型映射与
+ *  settings 类型键路由退役）；键缺席 = 返回 undefined（persona 仅程序段形态兼容，
+ *  派发走通用 worker 档）；键在场而档案缺失/禁用 = experts.get 错误原样外抛
+ *  （claim 期 fail-loud——键拼错同样阻断派发且消息含键名，任务留 pending）。
  *  命中档案时生效键以 expertKey 注解随档案带回（bug 17734753——claim 两径合一取回）。 */
-export type ExpertProfileResolver = (taskType: string, expertKey?: string) => Promise<ForgeExpertProfile | undefined>
+export type ExpertProfileResolver = (expertKey?: string) => Promise<ForgeExpertProfile | undefined>
 
 /** 建档案取用面（装配单例——core claim 链经依赖注入消费；experts 缺席 = undefined 不注入） */
 export function createExpertProfileResolver(deps: {
   readonly experts: ExpertsServiceFace
-  readonly settings?: Pick<ForgeSettingsService, 'get'>
   /** 装配期 refresh 完成屏障（expert-squad-forge 1.10——refresh 是 fire-and-forget 触发的
    *  一次性重扫，未结算前首笔 get 会误触发 not-found fail-loud；resolver 首调先等待本
    *  promise 结算——已由装配侧吞错归一为 settled-safe，此处零异常路径）。 */
   readonly ready?: Promise<void>
-  /** 诊断发射缝（diag-face-consolidation——settings 读降级告警走 diag 面；缺席 = console 兜底） */
+  /** 诊断发射缝（保留注入位——现无降级径消费；缺席 = 零 emit） */
   readonly diag?: ForgeDiagEmitFace
 }): ExpertProfileResolver {
-  return async (taskType: string, expertKey?: string): Promise<ForgeExpertProfile | undefined> => {
+  return async (expertKey?: string): Promise<ForgeExpertProfile | undefined> => {
     await deps.ready
-    let key: string | undefined = expertKey // 变量路由（expert-squad-forge-2）：在场即压倒两段映射
-    if (key === undefined) {
-      key = DEFAULT_EXPERT_MAPPING[taskType as TaskType]
-      if (deps.settings !== undefined) {
-        try {
-          const settings = await deps.settings.get()
-          key = settings.experts?.mapping?.[taskType as TaskType] ?? key
-        } catch (cause) {
-          const message = cause instanceof Error ? cause.message : String(cause)
-          emitForgeDiag(deps.diag, {
-            level: 'warn',
-            event: 'expert-resolve',
-            message: `forge 专家映射读取降级（fail-soft，回落默认映射）：${taskType}——${message}`,
-          })
-        }
-      }
-    }
-    if (key === undefined) return undefined // 预设缺键且无用户覆盖 = 排除预设，不取用（persona 仅程序段）
+    // 专家键只取调用方传入的任务 expert 列（task-loop-expert-carried-tasks Goal #2——类型
+    // 映射与 settings 类型键路由退役；缺席 = undefined，persona 仅程序段、派发走通用档）。
+    if (expertKey === undefined) return undefined
+    const key: string = expertKey
     let entry: ReturnType<ExpertsServiceFace['get']>
     try {
       entry = deps.experts.get(key)
@@ -674,13 +654,14 @@ export interface WorkerRouteProfile {
 
 /**
  * 派发路由档位解析（消费点现查单源——AGENTS 1.6：experts 在场性每次派发调用期求值，
- * 检测结果永不 memoize；expertsOf 现查缝由装配方闭包注入）。experts 在场且档案命中 →
- * expert 档位；服务整体缺席或未命中映射 → generic 档位 + emitDiag info 留痕（不静默）；
- * 专家档案缺席（bug d14b0b6c——官方宿主无 tech-writer 预设等「expert not found: <key>」
- * 缺席族抛错）→ generic 档位 + emitDiag info 留痕（fail-soft 不停环——三铁律与 experts
- * 服务缺席同构：现查/fail-soft/emitDiag）；其余档案键坏（registry unavailable 等真实故障）
- * → 原样外抛（fail-loud 入重试上限，既有判据保留——禁用/服务故障仍 loud 可见）。
- * ctx 形参保留派发上下文位（现 DispatchCtx 语义并入 deps——签名稳定优先）。
+ * 检测结果永不 memoize；expertsOf 现查缝由装配方闭包注入）。专家键只取任务 expert 列
+ * （task-loop-expert-carried-tasks Goal #2——类型映射与 context.expert 路由退役）。
+ * experts 在场且档案命中 → expert 档位；服务整体缺席、专家键缺席/未命中 → generic 档位 +
+ * emitDiag info 留痕（不静默）；专家档案缺席（bug d14b0b6c——「expert not found: <key>」
+ * 缺席族抛错）或被禁用（「expert disabled: <key>」——被指派专家禁用按通用档派发）→
+ * generic 档位 + emitDiag info 留痕（fail-soft 不停环——三铁律与 experts 服务缺席同构：
+ * 现查/fail-soft/emitDiag）；其余档案键坏（registry unavailable 等真实故障）→ 原样外抛
+ * （fail-loud 入重试上限，既有判据保留——服务故障仍 loud 可见）。
  */
 export async function resolveWorkerProfile(
   deps: {
@@ -691,7 +672,6 @@ export async function resolveWorkerProfile(
     /** 诊断发射缝（generic 降级留痕） */
     readonly diag?: ForgeDiagEmitFace
   },
-  taskType: string,
   expertKey?: string,
 ): Promise<WorkerRouteProfile> {
   const experts = deps.expertsOf()
@@ -699,23 +679,23 @@ export async function resolveWorkerProfile(
     emitForgeDiag(deps.diag, {
       level: "info",
       event: "worker-route",
-      message: `experts 服务缺席——${taskType} 走通用 worker 兜底档（agentOptions 父会话继承）`,
+      message: `experts 服务缺席——任务走通用 worker 兜底档（agentOptions 父会话继承）`,
     })
     return { kind: "generic", agentOptions: deps.parentAgentOptions() }
   }
   let profile: Awaited<ReturnType<ExpertProfileResolver>>
   try {
-    profile = await experts(taskType, expertKey)
+    profile = await experts(expertKey)
   } catch (cause) {
-    // 档案缺席族（expert not found: <key>——官方宿主无该预设档案；映射指向缺席键同路）
-    // = generic 兜底 fail-soft 不停环（bug d14b0b6c——首行保真键名，诊断可判）；其余故障
-    // 原样外抛（fail-loud 判据保留）
+    // 档案缺席族（expert not found: <key>）与禁用族（expert disabled: <key>——被指派专家
+    // 禁用按通用档派发）= generic 兜底 fail-soft 不停环（bug d14b0b6c——首行保真键名，
+    // 诊断可判）；其余故障原样外抛（fail-loud 判据保留）
     const message = cause instanceof Error ? cause.message : String(cause)
-    if (/^expert not found:/m.test(message)) {
+    if (/^expert (?:not found|disabled):/m.test(message)) {
       emitForgeDiag(deps.diag, {
         level: "info",
         event: "worker-route",
-        message: `专家档案缺席（${message.split("\n")[0]}）——${taskType} 走通用 worker 兜底档（fail-soft 不停环）`,
+        message: `专家档案${message.startsWith("expert disabled") ? "被禁用" : "缺席"}（${message.split("\n")[0]}）——走通用 worker 兜底档（fail-soft 不停环）`,
       })
       return { kind: "generic", agentOptions: deps.parentAgentOptions() }
     }
@@ -725,7 +705,7 @@ export async function resolveWorkerProfile(
     emitForgeDiag(deps.diag, {
       level: "info",
       event: "worker-route",
-      message: `experts 在场但 ${taskType} 无命中档案——走通用 worker 兜底档`,
+      message: `experts 在场但任务无命中档案（专家键缺席或未命中）——走通用 worker 兜底档`,
     })
     return { kind: "generic", agentOptions: deps.parentAgentOptions() }
   }

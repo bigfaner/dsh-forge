@@ -227,7 +227,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // 单源配方接线：experts 面每次派发现查（AGENTS 1.6 不缓存）——在场 = expert 档（档案 tools
   // → allow 并集面）；缺席/劣形 = undefined（core 侧 generic 兜底档，行为零变化）。
   // settings/expert-squad refresh 屏障缺省不接（本插件零 settings 面——预设映射单源）。
-  const resolveWorkerProfile = (taskType: string, expertKey?: string): Promise<WorkerRouteProfile | undefined> => {
+  const resolveWorkerProfile = (expertKey?: string): Promise<WorkerRouteProfile | undefined> => {
     const experts = expertsFaceOf(input.ctx);
     if (experts === undefined) return Promise.resolve(undefined);
     const resolver = createExpertProfileResolver({
@@ -236,7 +236,6 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     });
     return resolveWorkerRouteProfile(
       { expertsOf: () => resolver, parentAgentOptions: () => undefined },
-      taskType,
       expertKey,
     );
   };

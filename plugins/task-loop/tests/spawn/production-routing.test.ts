@@ -65,8 +65,8 @@ function buildProductionChain(entries: { provider?: string; model?: string } | u
   }
   const resolver = createExpertProfileResolver({ experts })
   // 模块④ 装配同构关键位：路由档位解析缝（expertsOf 现查缝——缺席 = generic 兜底档）
-  const resolveWorkerProfile = (taskType: string, expertKey?: string) =>
-    resolveWorkerRouteProfile({ expertsOf: () => resolver, parentAgentOptions: () => undefined }, taskType, expertKey)
+  const resolveWorkerProfile = (expertKey?: string) =>
+    resolveWorkerRouteProfile({ expertsOf: () => resolver, parentAgentOptions: () => undefined }, expertKey)
   const events: ForgePluginEvent[] = []
   const tasks = {
     recordSpawn: async () => {},
@@ -93,6 +93,7 @@ function buildProductionChain(entries: { provider?: string; model?: string } | u
     dispatchPrompt: '派发简报全文',
     persona: 'PERSONA-MATRIX',
     reclaimed: false,
+    expertKey: 'bug-hunter',
   }
   return { deps, exec, scope, claimed, events }
 }
@@ -203,15 +204,15 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     expect(req.toolFilter.allow).not.toContain('delegate_expert') // 子域采样未参与求交
   })
 
-  it('bug d14b0b6c：doc 任务映射 tech-writer 档案缺席（expert not found）→ 真链走 generic 档 spawn 成功（不停环）', async () => {
+  it('bug d14b0b6c：专家键指向缺席档案（expert not found）→ 真链走 generic 档 spawn 成功（不停环）', async () => {
     // 官方宿主真实缺档形态：experts.get('tech-writer') 抛 not-found（resolver 原样外抛）
     const { deps, exec, scope, claimed } = buildProductionChain(undefined, (key: string) => {
       if (key === 'tech-writer') throw new Error(`expert not found: ${key}`)
       return { name: key, personaMd: `档案正文：${key}`, tools: ['read'] }
     })
-    // DEFAULT_EXPERT_MAPPING doc → tech-writer：resolver 经类型映射取档 → 修前 fail-loud 三连败停环
-    const docClaimed: ClaimedDispatch = { ...claimed, task: { ...claimed.task, taskType: 'doc' } }
-    const stage = await spawnClaimed(deps, exec, docClaimed, { scope })
+    // 任务 expert 列指向缺席键（类型映射已退役——专家键随任务卡携带）
+    const missingClaimed: ClaimedDispatch = { ...claimed, expertKey: 'tech-writer' }
+    const stage = await spawnClaimed(deps, exec, missingClaimed, { scope })
     expect(stage.ok).toBe(true)
     if (!stage.ok) return
     await stage.handle.dispose()

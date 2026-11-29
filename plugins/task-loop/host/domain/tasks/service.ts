@@ -63,8 +63,8 @@ export interface TasksServiceDeps {
   readonly resolveEvidencePointer?: TasksVerbDeps["resolveEvidencePointer"];
   /** worker 任务目录锚点节渲染（缺席/空串 = persona 零追加） */
   readonly resolveWorkerContext?: TasksVerbDeps["resolveWorkerContext"];
-  /** 专家档案取用面（缺席 = persona 仅程序段） */
-  readonly resolveExpertProfile?: (taskType: string, expertKey?: string) => Promise<ExpertPersonaProfile | undefined>;
+  /** 专家档案取用面（缺席 = persona 仅程序段；专家键只取任务 expert 列） */
+  readonly resolveExpertProfile?: (expertKey?: string) => Promise<ExpertPersonaProfile | undefined>;
   /** bug 台账 recurrence 候选只读检索（缺席 = 交叉校验降级跳过不阻载） */
   readonly findRecurrenceCandidates?: (
     projectKey: string,

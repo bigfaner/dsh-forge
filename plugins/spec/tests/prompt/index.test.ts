@@ -141,14 +141,22 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(renderSpecPipelineSection({})).not.toContain('git 纪律')
   })
 
-  it('子会话裁剪版：目录树 + git 句在；六条总纲/流程图不入', () => {
+  it('子会话裁剪版：目录树 + git 句在；六条总纲/流程图不入；测试分层纪律段在（类型职责迁移——层间不降级不越级）', () => {
     const sub = renderSpecPipelineSection({ subagent: true, isGitRepo: true })
     expect(sub).toContain('## Forge 工作纪律（子会话）')
     expect(sub).toContain('specs/{slug}/')
     expect(sub).toContain('git 纪律')
+    expect(sub).toContain('### 测试分层纪律')
+    expect(sub).toContain('判别锚恒为装配位置')
+    expect(sub).toContain('能单元覆盖的不升集成，能集成覆盖的不升 e2e')
     expect(sub).not.toContain('### 总纲与核心规则')
     expect(sub).not.toContain('### 流程')
     expect(sub).not.toContain('```mermaid')
+  })
+
+  it('测试分层纪律段只入子会话变体（主会话职责面）', () => {
+    expect(MAIN_RENDER).not.toContain('### 测试分层纪律')
+    expect(renderSpecPipelineSection({ subagent: true })).toContain('### 测试分层纪律')
   })
 
   it('{{ 引用零残留（段文本零 {{var}} 依赖——目录事实由程序渲染，不落官方插值）', () => {

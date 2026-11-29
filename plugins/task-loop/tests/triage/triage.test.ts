@@ -287,7 +287,7 @@ describe("persona 档案合成（专家取用缝——缺档 fail-loud 同 worke
       settings: {
         get: async () => ({ experts: { mapping: { triage: "my-triage" } } }),
       } as unknown as Pick<ForgeSettingsService, "get">,
-      resolveExpertProfile: async (_taskType, key) => {
+      resolveExpertProfile: async (key) => {
         seenKeys.push(key ?? "<missing>")
         return PROFILE;
       },
@@ -306,7 +306,7 @@ describe("persona 档案合成（专家取用缝——缺档 fail-loud 同 worke
   it("settings 无覆盖 = 预设 triage-analyst 键取档；title 缺席回落 name 身份头", async () => {
     const seenKeys: string[] = [];
     const built = build({
-      resolveExpertProfile: async (_taskType, key) => {
+      resolveExpertProfile: async (key) => {
         seenKeys.push(key ?? "<missing>")
         return { name: "triage-analyst", personaMd: "档案正文。" }
       },

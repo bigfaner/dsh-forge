@@ -25,6 +25,7 @@ function snapshot(): TaskSnapshot {
     title: "Implement the thing",
     taskType: "coding-fix",
     taskStatus: "in_progress",
+    fixOfTaskId: "t-0", // 修复链接在场（review-wave 落点判据——fix_of_task_id 单源，类型判别退役）
     breaking: false,
     complexity: "high",
     createdAt: "2026-10-11T00:00:00.000Z",
@@ -193,7 +194,7 @@ describe("机械④ · review-wave-N 修正波标记（settleWorkerRun）", () =
       settledStatus: "completed",
       cards: [
         { localId: "1", taskStatus: "completed" },
-        { localId: "2", taskType: "coding-fix", taskStatus: "completed" },
+        { localId: "2", taskType: "coding-fix", sourceTask: { slug: "feat-x", localId: "0" }, taskStatus: "completed" },
       ],
       settlementsByTask: {
         "1": [{ commitHash: "c1" }, { commitHash: "c1" }, { commitHash: "c2" }],
@@ -212,7 +213,7 @@ describe("机械④ · review-wave-N 修正波标记（settleWorkerRun）", () =
       mark: "review-wave-N",
       baseCommitHash: "head-abc",
       // 快照口径：tasks_total=2（completed 数）；commits_total=3（c1/c2/c3 去重——c1 双记去重）；
-      // fixes_total=1（coding-fix）；evidence_debts_total=1（evidenceDebt 声明一次）
+      // fixes_total=1（fix 链派生——fix_of_task_id 在场）；evidence_debts_total=1（evidenceDebt 声明一次）
       snapshots: { tasksTotal: 2, commitsTotal: 3, fixesTotal: 1, evidenceDebtsTotal: 1 },
     });
   });

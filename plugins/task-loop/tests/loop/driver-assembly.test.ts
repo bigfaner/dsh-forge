@@ -41,6 +41,7 @@ function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
     title: 'Fix the thing',
     taskType: 'coding-fix',
     taskStatus: 'in_progress',
+    fixOfTaskId: 't-0', // 修复链接在场（review-wave 落点判据——fix_of_task_id 单源，类型判别退役）
     breaking: false,
     complexity: 'high',
     createdAt: '2026-10-11T00:00:00.000Z',

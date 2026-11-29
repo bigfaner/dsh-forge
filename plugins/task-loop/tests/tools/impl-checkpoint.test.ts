@@ -103,7 +103,7 @@ describe("record_impl_checkpoint 入参瘦身", () => {
     const tasks = fakeTasks({
       completed: 4,
       settlements: [
-        { commitHashes: ["c1", "c2"], evidenceDebtCount: 1, taskType: "coding-fix", fixDerived: false },
+        { commitHashes: ["c1", "c2"], evidenceDebtCount: 1, taskType: "coding-fix", fixDerived: true },
         { commitHashes: ["c2", "c3"], evidenceDebtCount: 0, taskType: "coding-feature", fixDerived: false },
       ],
     });
@@ -111,7 +111,7 @@ describe("record_impl_checkpoint 入参瘦身", () => {
     const { checkpoint } = (await tool.execute({ slug: "alpha", mark: "stabilized" }, execWithCwd("Z:\\ws"))) as {
       checkpoint: { tasksTotal: number; commitsTotal: number; fixesTotal: number; evidenceDebtsTotal: number };
     };
-    // commits 去重（c1/c2/c3）= 3；fix 类 = 1；debts = 1；completed = 4
+    // commits 去重（c1/c2/c3）= 3；修复链接在场 = 1（fixDerived 单源判据）；debts = 1；completed = 4
     expect(checkpoint.tasksTotal).toBe(4);
     expect(checkpoint.commitsTotal).toBe(3);
     expect(checkpoint.fixesTotal).toBe(1);

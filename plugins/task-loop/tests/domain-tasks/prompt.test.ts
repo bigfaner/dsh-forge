@@ -119,18 +119,18 @@ describe("digest 幂等 + 词汇校验 + persona 程序段", () => {
     expect(composeDispatchPrompt({ ...base, taskType: "" as never })).toBe(composeDispatchPrompt({ ...base }));
   });
 
-  it("persona 程序段：核心段恒在 + Coding Strategy 路由（9 类）+ 复杂度保底门 + 禁裸 {{", () => {
-    const coding = composePersona("coding-fix", "high");
-    expect(coding).toContain(PERSONA_CORE_SECTION);
-    expect(coding).toContain("### Coding Strategy");
-    expect(coding).toContain("受影响包的类型检查/构建，含直接依赖它的包");
-    const docType = composePersona("doc", "low");
-    expect(docType).not.toContain("### Coding Strategy");
-    expect(docType).toContain("仅改动包");
+  it("persona 程序段：核心段恒在 + 类型策略段退役（纪律已迁专家档案人设）+ 复杂度保底门 + 禁裸 {{", () => {
+    const persona = composePersona("high");
+    expect(persona).toContain(PERSONA_CORE_SECTION);
+    expect(persona).toContain("受影响包的类型检查/构建，含直接依赖它的包");
+    expect(persona).not.toContain("Coding Strategy");
+    expect(persona).not.toContain("Testing Strategy");
+    const low = composePersona("low");
+    expect(low).toContain("仅改动包");
     for (const anchor of ANTI_CHURN_ANCHORS) {
-      expect(coding).toContain(anchor);
+      expect(persona).toContain(anchor);
     }
     expect(() => assertNoBareInterpolation("bad {{ x", "t")).toThrow(/bare '\{\{'/);
-    expect(() => composePersona("coding-fix", "ultra" as never)).toThrow(/unknown complexity/);
+    expect(() => composePersona("ultra" as never)).toThrow(/unknown complexity/);
   });
 });

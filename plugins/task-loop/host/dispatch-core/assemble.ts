@@ -1,19 +1,17 @@
 // dispatch-core · 组装面（S1a 可拆卸壳分层——implementation-blueprint §3 claim→组装→spawn
-// 链的「组装」段）：taskType + 路由档位（WorkerRouteProfile）→ 收窄矩阵 → toolFilter；
-// 路由 agentOptions → 兼容收口。纯函数（faces 依赖 type-only——本面运行期零 faces 依赖）——
-// 两消费者（工具壳/循环驱动器）同源。
+// 链的「组装」段）：路由档位（WorkerRouteProfile）→ toolFilter；路由 agentOptions → 兼容收口。
+// 纯函数（faces 依赖 type-only——本面运行期零 faces 依赖）——两消费者（工具壳/循环驱动器）同源。
 //
-// 模块④（code-design）签名收敛注入：deriveWorkerToolFilter(taskType, route, registeredTools?,
-// platform?, options?)——路由档位单参承载（expert = experts 在场且档案命中；generic =
+// 模块④（code-design）签名收敛注入：deriveWorkerToolFilter(route, registeredTools?,
+// platform?, options?)——路由档位单参承载（expert = 任务 expert 列命中档案；generic =
 // 缺席/未命中兜底档）。expert 档位：allow = 档案 tools ∪ 管线必备用具集（并集公式原样）；
 // generic 档位：allow = 管线必备用具集 ∪ 执行基础集（见 WORKER_GENERIC_EXECUTION_TOOLS）。
-// bug 三动词（recordBug/resolveBug/
-// getBug）为跨域条件段：project bugs 服务在场现查（调用期求值，检测结果不缓存——AGENTS 1.6）
-// 在场才并入 essentials；缺席 = warn 留痕 + 剔除 + emitDiag。deny 矩阵两档位同构。
-import type { TaskType } from "@dsh-forge/lib-api/labels";
-import type { WorkerToolFamily } from "@dsh-forge/lib-api/worker-matrix";
+// bug 四动词（record_bug/resolve_bug/get_bug/list_bugs）为跨域条件段：project bugs 服务
+// 在场现查（调用期求值，检测结果不缓存——AGENTS 1.6）在场才并入 essentials；缺席 = warn
+// 留痕 + 剔除 + emitDiag。deny = 全局拒绝集 + forge 闭环（类型 → 族矩阵随类型职责迁移退役
+// ——task-loop-expert-carried-tasks Goal #2，工具名族表与全局拒绝集保留）。
 import { globalToolNamesOfToolsFace as readToolNamesOfToolsFace, intersectToolNames, probeIsSubdomain } from "@dsh-forge/lib-api/tool-projection";
-import { WORKER_GLOBAL_DENY_TOOLS, WORKER_TASK_FAMILY_BY_TYPE, WORKER_TOOL_FAMILIES, WORKER_TOOL_MATRIX, WORKER_TOOL_NAME_FAMILY } from "@dsh-forge/lib-api/worker-matrix";
+import { WORKER_GLOBAL_DENY_TOOLS, WORKER_TOOL_NAME_FAMILY } from "@dsh-forge/lib-api/worker-matrix";
 import type { ForgeDiagEmitFace, WorkerRouteProfile } from "../faces.js";
 
 /**
@@ -150,10 +148,9 @@ export interface DeriveWorkerToolFilterOptions {
 }
 
 /**
- * taskType + 路由档位 → 收窄矩阵 → toolFilter（模块④签名收敛注入终态）。
- * 矩阵 = contracts WORKER_TOOL_MATRIX（族 × 工具族 ✓ 表）：族内拒绝的工具族名下已知工具名
- * 入 deny + 全局拒绝集 + forge 闭环（nameFamily 缺省 = WORKER_TOOL_NAME_FAMILY——名表核对
- * pin 独立可测缝收拢为常量直读）。
+ * 路由档位 → toolFilter（模块④签名收敛注入终态）。
+ * deny = 全局拒绝集（WORKER_GLOBAL_DENY_TOOLS）+ forge 闭环（WORKER_TOOL_NAME_FAMILY 名表
+ * 核对单源在册；类型 → 族收窄矩阵已随类型职责迁移退役——白名单宽度由 allow keep-only 承载）。
  * 路由档位（WorkerRouteProfile）：
  * - expert：allow = 档案 tools（route.toolFilter.allow）∪ 管线必备用具集（并集保底公式
  *   原样——管线必备恒可见）；档案可放行面（followups #2）随档案 tools 白名单兑现。
@@ -171,7 +168,6 @@ export interface DeriveWorkerToolFilterOptions {
  * （求交核心单源 = contracts intersectToolNames——bug a5b12254 集中化。）
  */
 export function deriveWorkerToolFilter(
-  taskType: TaskType,
   route: WorkerRouteProfile,
   registeredTools?: readonly string[],
   platform?: string,
@@ -183,12 +179,7 @@ export function deriveWorkerToolFilter(
   if (registeredTools !== undefined && probeIsSubdomain(registeredTools)) {
     registeredTools = undefined
   }
-  const family = WORKER_TASK_FAMILY_BY_TYPE[taskType]
-  const deniedFamilies = new Set<WorkerToolFamily>(WORKER_TOOL_FAMILIES.filter((f) => !WORKER_TOOL_MATRIX[family][f]))
   const deny = new Set<string>(WORKER_GLOBAL_DENY_TOOLS)
-  for (const [name, f] of Object.entries(WORKER_TOOL_NAME_FAMILY)) {
-    if (deniedFamilies.has(f)) deny.add(name)
-  }
   for (const name of FORGE_DENY_IN_WORKER) deny.add(name)
   // 档案工具白名单（expert 档位——generic 档零档案面）。档案可放行面（followups #2）：专家
   // 档案 tools 白名单显式携带 knowledge 双 tool 时从 deny 剔除——普通 worker 默认 deny。
@@ -208,7 +199,7 @@ export function deriveWorkerToolFilter(
     options?.diag?.({
       level: "warn",
       event: "worker-route",
-      message: `bug 三动词（record_bug/resolve_bug/get_bug）从 worker allow 剔除：project bugs 服务缺席现查未命中（${taskType}）——fix 链写径对本次派发不可用（核销装配面接线）`,
+      message: `bug 四动词（record_bug/resolve_bug/get_bug/list_bugs）从 worker allow 剔除：project bugs 服务缺席现查未命中——fix 链写径对本次派发不可用（核销装配面接线）`,
       ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
     })
   }

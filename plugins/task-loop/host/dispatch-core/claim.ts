@@ -66,14 +66,12 @@ export type ModelingReportPresentFace = (input: {
 
 /**
  * 盲试 fix 派发判别（拦截对象 = blocked 源派生的 fix 链任务——非 fix 任务零拦截，行为零变化）：
- * taskType = coding-fix ∧ fixOfTaskId 在场（fix 链派生——slug 化：fix_of_task_id 列直投影）。
- *
- * 已知绕行面（formal-verifier/architect 共识）：本判别以 taskType 锚定——taskType 为任务
- * 创建方自标字段，可被标注规避（coding-feature 命名即绕过），是已知绕行面；本守卫维持
- * 软拒绝不另加反绕行判别面，守卫升级硬闸前须先解耦该锚。
+ * 修复链接（fixOfTaskId 在场）∧ 源 → 本任务 origin='fix-chain' 等待边在场
+ * （task-loop-expert-carried-tasks Goal #2——taskType 判别退役；分诊继任任务与 disc 后继
+ * 落 fix_of_task_id 但不带该边，不受拦截）。
  */
 export function isBlindFixDispatch(task: TaskSnapshot): boolean {
-  return task.taskType === "coding-fix" && task.fixOfTaskId !== undefined;
+  return task.fixOfTaskId !== undefined && task.hasFixChainEdge === true;
 }
 
 /** 链呈现计数（台账约定：recurrence count = chain length - 1——链根不计复发；呈现口径，不参与拦截计数） */

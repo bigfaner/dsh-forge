@@ -35,7 +35,7 @@ function snapshot(fixOfTaskId?: string) {
     taskId: "t-1", slug: "feat-x", localId: "2.1",
     title: "T", taskType: "coding-fix", taskStatus: "in_progress", breaking: false, complexity: "low",
     createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
-    ...(fixOfTaskId !== undefined ? { fixOfTaskId } : {}),
+    ...(fixOfTaskId !== undefined ? { fixOfTaskId, hasFixChainEdge: true } : {}), // fix-chain 等待边随 claim 径附载
   } as Parameters<typeof recurrenceEscalationGuard>[0]["task"];
 }
 

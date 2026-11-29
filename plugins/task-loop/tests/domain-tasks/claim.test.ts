@@ -75,11 +75,11 @@ describe("专家指派取用（task-loop-expert-carried-tasks——专家键单�
     expect(r.expertKey).toBe("ui-craftsman");
   });
 
-  it("旧任务（expert 列缺席）回落 context.expert 变量；双缺席零键（程序段形态兼容）", async () => {
+  it("旧任务（expert 列缺席）：context.expert 变量不再路由——按无 expert 处理（程序段形态兼容）；expert 列缺席零键", async () => {
     await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T1", context: { expert: "legacy-key" } });
     await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T2" });
     const r1 = await claim();
-    expect(r1.expertKey).toBe("legacy-key");
+    expect(r1.expertKey).toBeUndefined(); // context.expert 路由退役（task-loop-expert-carried-tasks Goal #2）
     const r2 = await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", taskRef: { slug: "alpha", localId: "1.2" } });
     expect(r2.expertKey).toBeUndefined();
   });

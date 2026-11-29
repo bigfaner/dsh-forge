@@ -105,13 +105,14 @@ export interface DispatchCoreDeps {
   /** 容器分支 HEAD 解析器（可选——机械④标记 base_commit_hash；缺席回落 gitHeadCommit 真解析） */
   readonly resolveHeadCommit?: HeadCommitResolver
   /**
-   * 派发路由档位解析面（模块④——可选；按 taskType 现查 experts 服务产出 WorkerRouteProfile：
-   * expert = 档案命中（tools → allow 并集面、agentOptions → 路由）、generic = 缺席/未命中
-   * 兜底档（agentOptions 父继承）。缺席 = 装配降级（generic 兜底档直落）。档案键坏 =
-   * 实现侧 fail-loud 抛错原样外抛（claim 期已同径 fail-loud）。消费点现查——检测结果
-   * 永不缓存（AGENTS 1.6，faces.resolveWorkerProfile 单源配方）。
+   * 派发路由档位解析面（模块④——可选；按任务 expert 列现查 experts 服务产出
+   * WorkerRouteProfile：expert = 档案命中（tools → allow 并集面、agentOptions → 路由）、
+   * generic = 键缺席/档案缺席或禁用/experts 服务缺席兜底档（agentOptions 父继承）。缺席 =
+   * 装配降级（generic 兜底档直落）。档案键坏 = 实现侧 fail-loud 抛错原样外抛（claim 期已
+   * 同径 fail-loud）。消费点现查——检测结果永不缓存（AGENTS 1.6，faces.resolveWorkerProfile
+   * 单源配方）。
    */
-  readonly resolveWorkerProfile?: (taskType: string, expertKey?: string) => Promise<WorkerRouteProfile | undefined>
+  readonly resolveWorkerProfile?: (expertKey?: string) => Promise<WorkerRouteProfile | undefined>
   /**
    * project bugs 服务在场现查缝（模块④ bug 三动词跨域条件段——调用期求值，检测结果禁止
    * 缓存；true = recordBug/resolveBug/getBug 并入 worker allow 管线必备）。缺席 = 三动词
@@ -477,7 +478,7 @@ export async function spawnClaimed(
   let toolFilter: ReturnType<typeof deriveWorkerToolFilter>;
   let agentOptions: Awaited<ReturnType<typeof reconcileWorkerReasoning>>;
   try {
-    const route = (await deps.resolveWorkerProfile?.(task.taskType, claimed.expertKey)) ?? { kind: "generic" as const };
+    const route = (await deps.resolveWorkerProfile?.(claimed.expertKey)) ?? { kind: "generic" as const };
     // toolFilter 与真机注册面求交（bug 3cb118cf）：求交基准 = 跨 preset 并集探针优先
     // （bug 92d642c2 根因层 → bug a5b12254 改接并集面——deps.globalToolNames 异步取数，
     // acquireScope 租约）；缺席/读取失败回落 parent 探针（含金丝雀子域判定）。档案 allow
@@ -485,7 +486,7 @@ export async function spawnClaimed(
     // 兜底（platform 参数注入，win32 → pwsh 其余 → bash），keep-only allow 含未知名不再
     // 在 child 创建窗口 loud 拆 spawn。bug 三动词跨域条件段：deps.bugsPresent 在场现查。
     const registered = (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent);
-    toolFilter = deriveWorkerToolFilter(task.taskType, route, registered, process.platform, {
+    toolFilter = deriveWorkerToolFilter(route, registered, process.platform, {
       ...(deps.bugsPresent !== undefined ? { bugsPresent: deps.bugsPresent } : {}),
       ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
       projectId: options.scope.projectId,

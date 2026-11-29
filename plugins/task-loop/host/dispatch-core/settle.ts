@@ -82,7 +82,7 @@ export interface WaveSnapshot {
 /**
  * 标记时刻计数快照（容器任务域全集 = slug 容器限定）：
  * - tasks_total：completed 任务数（taskStats 八态分布直读）
- * - fixes_total：completed 且 fix 类（coding-fix 类型 ∨ fix 链派生 fixDerived）数
+ * - fixes_total：completed 且修复链接在场（fix_of_task_id 非空——fixDerived）数
  * - commits_total：completed 任务结算 commit_hash 去重集合大小
  * - evidence_debts_total：结算 evidenceDebt 声明次数
  * 数据面 = taskSettlements 单批聚合读（1.16——替代逐 completed 任务 queryTask 的
@@ -106,7 +106,7 @@ export async function computeWaveSnapshot(tasks: TasksService, projectId: string
       }
     }
     evidenceDebtsTotal += s.evidenceDebtCount;
-    if (s.taskType === "coding-fix" || s.fixDerived) fixesTotal += 1;
+    if (s.fixDerived) fixesTotal += 1;
   }
   return {
     tasksTotal: stats.byStatus.completed,
@@ -116,10 +116,10 @@ export async function computeWaveSnapshot(tasks: TasksService, projectId: string
   };
 }
 
-/** 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的 fix 类任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记） */
+/** 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks Goal #2——类型判别退役） */
 function isReviewWavePoint(task: TaskSnapshot, outcome: "success" | "blocked"): boolean {
   if (outcome === "blocked") return true;
-  return task.taskType === "coding-fix" || task.fixOfTaskId !== undefined;
+  return task.fixOfTaskId !== undefined;
 }
 
 /** review-wave-N 标记落行（fail-soft——任何失败 diag 告警留痕，不回滚已定结算） */

@@ -223,17 +223,17 @@ describe("worker persona 专家人格段接线（bug 044a310c 回归）", () => 
     };
   }
 
-  it("ctx.experts 在场 → claim 链经 DEFAULT_EXPERT_MAPPING 取档案 → persona 含「你是<title>」人格段", async () => {
+  it("ctx.experts 在场 → claim 链按任务 expert 列取档案 → persona 含「你是<title>」人格段（类型映射退役）", async () => {
     const home = tmpHome();
     const { ctx } = stubCtx({
       experts: expertsWith({ "tech-writer": { name: "tech-writer", title: "技术作家", personaMd: "以读者视角落笔。" } }),
     });
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ":memory:" });
     const tasks = (ctx as { reflect: { get(name: string): unknown } }).reflect.get("forgeTasks") as {
-      addTask(input: { projectKey: string; slug: string; title: string; type: string }): Promise<{ taskId: string }>;
+      addTask(input: { projectKey: string; slug: string; title: string; expert: string }): Promise<{ taskId: string }>;
       claimTask(input: { projectKey: string; sessionId: string; source: { slug: string } }): Promise<{ task: unknown; persona: string }>;
     };
-    await tasks.addTask({ projectKey: "p-persona", slug: "alpha", title: "T", type: "doc" });
+    await tasks.addTask({ projectKey: "p-persona", slug: "alpha", title: "T", expert: "tech-writer" });
     const claimed = await tasks.claimTask({ projectKey: "p-persona", sessionId: "s-1", source: { slug: "alpha" } });
     // 人格段在前（renderExpertProfileSection：你是<title>。\n\n<personaMd>）、程序段在后
     expect(claimed.persona.startsWith("你是技术作家。")).toBe(true);

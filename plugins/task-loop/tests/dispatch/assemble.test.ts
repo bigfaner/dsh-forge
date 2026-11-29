@@ -103,7 +103,6 @@ describe("workerAgentOptionsOf：reasoning 三级合成（① 条目 > ② 档�
 
 // ─────────────────────────── 模块④：deriveWorkerToolFilter 路由档位收敛 ───────────────────────────
 
-import type { TaskType } from "@dsh-forge/lib-api/labels";
 import type { WorkerRouteProfile } from "../../host/faces.js";
 import {
   deriveWorkerToolFilter,
@@ -113,7 +112,6 @@ import {
   WORKER_GENERIC_EXECUTION_TOOLS,
 } from "../../host/dispatch-core/assemble.js";
 
-const TASK_TYPE = "coding-fix" as TaskType;
 
 const expertRoute = (tools?: readonly string[]): WorkerRouteProfile => ({
   kind: "expert",
@@ -123,7 +121,7 @@ const expertRoute = (tools?: readonly string[]): WorkerRouteProfile => ({
 describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () => {
   it("generic 档：allow = 管线必备 ∪ 执行基础集（专家缺席宿主 worker 仍具备文件/shell 能力）；bug 三动词缺席剔除 + diag warn 留痕", () => {
     const diags: { level: string; event: string; message: string }[] = [];
-    const out = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, undefined, undefined, {
+    const out = deriveWorkerToolFilter({ kind: "generic" }, undefined, undefined, {
       diag: (d) => diags.push({ level: d.level, event: d.event, message: d.message }),
     });
     expect(out.allow).toEqual([...WORKER_PIPELINE_ESSENTIAL_TOOLS, ...WORKER_GENERIC_EXECUTION_TOOLS]);
@@ -143,7 +141,7 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
 
   it("bug 三动词跨域条件段：bugsPresent 现查命中 → 三动词并入 allow + 零 warn", () => {
     const diags: unknown[] = [];
-    const out = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, undefined, undefined, {
+    const out = deriveWorkerToolFilter({ kind: "generic" }, undefined, undefined, {
       bugsPresent: () => true,
       diag: (d) => diags.push(d),
     });
@@ -159,16 +157,16 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
     let present = false;
     let calls = 0;
     const opts = { bugsPresent: () => (calls += 1, present) };
-    const a = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, undefined, undefined, opts);
+    const a = deriveWorkerToolFilter({ kind: "generic" }, undefined, undefined, opts);
     expect(a.allow).not.toContain("get_bug");
     present = true;
-    const b = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, undefined, undefined, opts);
+    const b = deriveWorkerToolFilter({ kind: "generic" }, undefined, undefined, opts);
     expect(b.allow).toContain("get_bug");
     expect(calls).toBe(2);
   });
 
   it("expert 档：allow = 档案 tools ∪ 管线必备（并集公式原样，addTask 不保底）", () => {
-    const out = deriveWorkerToolFilter(TASK_TYPE, expertRoute(["read", "custom-lint"]));
+    const out = deriveWorkerToolFilter(expertRoute(["read", "custom-lint"]));
     for (const name of ["read", "custom-lint", ...WORKER_PIPELINE_ESSENTIAL_TOOLS]) {
       expect(out.allow, `allow 保底 ${name}`).toContain(name);
     }
@@ -177,27 +175,27 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
   });
 
   it("deny 矩阵两档位同构（generic 与 expert 输出同一 deny 集）", () => {
-    const generic = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" });
-    const expert = deriveWorkerToolFilter(TASK_TYPE, expertRoute(["read"]));
+    const generic = deriveWorkerToolFilter({ kind: "generic" });
+    const expert = deriveWorkerToolFilter(expertRoute(["read"]));
     expect(expert.deny).toEqual(generic.deny);
   });
 
   it("档案可放行面：expert 档 tools 携带 knowledge 双 tool → 从 deny 剔除；generic 恒 deny", () => {
-    const released = deriveWorkerToolFilter(TASK_TYPE, expertRoute(["read", ...WORKER_EXPERT_RELEASABLE_DENY]));
+    const released = deriveWorkerToolFilter(expertRoute(["read", ...WORKER_EXPERT_RELEASABLE_DENY]));
     for (const name of WORKER_EXPERT_RELEASABLE_DENY) expect(released.deny).not.toContain(name);
-    const generic = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" });
+    const generic = deriveWorkerToolFilter({ kind: "generic" });
     for (const name of WORKER_EXPERT_RELEASABLE_DENY) expect(generic.deny).toContain(name);
   });
 
   it("essentials 在场断言（bug e6669a50-G2）：探针在场缺必备 → fail-loud", () => {
     expect(() =>
-      deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, ["read", "submitTask"]),
+      deriveWorkerToolFilter({ kind: "generic" }, ["read", "submitTask"]),
     ).toThrowError(/pipeline essential tools not registered/);
   });
 
   it("探针可信门：子域投影（缺金丝雀 read）回落不裁剪不断言（deny 全表不与投影求交）", () => {
-    const untrimmed = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" });
-    const out = deriveWorkerToolFilter(TASK_TYPE, { kind: "generic" }, ["write", "bash"]);
+    const untrimmed = deriveWorkerToolFilter({ kind: "generic" });
+    const out = deriveWorkerToolFilter({ kind: "generic" }, ["write", "bash"]);
     expect(out.allow).toEqual(untrimmed.allow);
     expect(out.deny).toEqual(untrimmed.deny); // 子域投影被金丝雀门拒收——双面均未与其求交
   });

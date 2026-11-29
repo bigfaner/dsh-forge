@@ -342,6 +342,11 @@ function subagentSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): 
   const git = isGitRepo ? gitRule() + '\n' : ''
   return `## Forge 工作纪律（子会话）
 
+### 测试分层纪律
+
+- 测试层级模型：单元（白盒——可 import 内部、测内部契约，测试进程内 fake 注入）；集成（灰盒——测试进程内组装真实模块，进程外依赖接口级 fake）；e2e（黑盒——真实应用进程外只经公开接口驱动，替身仅进程外拦截）——判别锚恒为装配位置。
+- 层间不降级不越级：能单元覆盖的不升集成，能集成覆盖的不升 e2e。
+
 ${docsBlock(dirs)}${git}`
 }
 

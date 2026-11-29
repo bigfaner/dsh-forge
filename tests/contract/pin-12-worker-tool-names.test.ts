@@ -30,13 +30,9 @@ import { describe, expect, it } from 'vitest'
 import {
   WORKER_FORGE_TOOLS,
   WORKER_GLOBAL_DENY_TOOLS,
-  WORKER_TASK_FAMILY_BY_TYPE,
-  WORKER_TASK_FAMILIES,
   WORKER_TOOL_FAMILIES,
-  WORKER_TOOL_MATRIX,
   WORKER_TOOL_NAME_FAMILY,
 } from '@dsh-forge/lib-api/worker-matrix'
-import { TASK_TYPES } from '@dsh-forge/lib-api/labels'
 import { readUpstream, upstreamDir } from './pins.js'
 
 const UPSTREAM_PKG = '@deepseek-ai/dsh-web-app'
@@ -313,20 +309,13 @@ describe('pin ⑳-4 全局拒绝集 ↔ 上游实面（fix-1/drift #10——零�
   })
 })
 
-describe('pin ⑳-5 收窄矩阵常量（Interface 2 逐格——G1 层常驻复 pin）', () => {
-  it('矩阵 4×6 逐格枚举（fs/shell 全放；jobs doc 拒；read-image coding+验证；web 仅验证；forge 全放）', () => {
-    expect(Object.keys(WORKER_TOOL_MATRIX).sort()).toEqual([...WORKER_TASK_FAMILIES].sort())
-    expect(WORKER_TOOL_MATRIX).toEqual({
-      coding: { fs: true, shell: true, jobs: true, 'read-image': true, web: false, forge: true },
-      doc: { fs: true, shell: true, jobs: false, 'read-image': false, web: false, forge: true },
-      gate: { fs: true, shell: true, jobs: true, 'read-image': false, web: false, forge: true },
-      validation: { fs: true, shell: true, jobs: true, 'read-image': true, web: true, forge: true },
-    })
+describe('pin ⑳-5 收窄常量（类型职责迁移终态——类型 → 族映射与族矩阵退役，名表保留）', () => {
+  it('工具族词汇恰六值（fs/shell/jobs/read-image/web/forge——名表收窄语义族）；类型维度常量已退役', async () => {
     expect(WORKER_TOOL_FAMILIES).toEqual(['fs', 'shell', 'jobs', 'read-image', 'web', 'forge'])
-  })
-
-  it('类型 → 族映射 exhaustive 覆盖 TASK_TYPES 20 值（与 contracts 判别单测同锚）', () => {
-    expect(Object.keys(WORKER_TASK_FAMILY_BY_TYPE).sort()).toEqual([...TASK_TYPES].sort())
+    const mod = await import('@dsh-forge/lib-api/worker-matrix')
+    expect('WORKER_TASK_FAMILIES' in mod).toBe(false)
+    expect('WORKER_TASK_FAMILY_BY_TYPE' in mod).toBe(false)
+    expect('WORKER_TOOL_MATRIX' in mod).toBe(false)
   })
 
 

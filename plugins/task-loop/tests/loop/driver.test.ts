@@ -1127,7 +1127,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       checkpointRows: [{ mark: 'review-wave-N', tasksTotal: 2, commitsTotal: 3, fixesTotal: 1, evidenceDebtsTotal: 0 }],
       resolveHeadCommit: async () => 'head-9',
     })
-    // 池中一枚 completed fix 类任务（带 commit 记录）——标记快照 = tasks 1 / commits 1 / fixes 1
+    // 池中一枚 completed 修复链接任务（带 commit 记录）——标记快照 = tasks 1 / commits 1 / fixes 1
     built.h.lists.created.push({
       taskId: 'card-feat-x-2.5',
       slug: 'feat-x',
@@ -1137,6 +1137,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       taskStatus: 'completed',
       prerequisites: [],
       sessionCount: 0,
+      sourceTask: { slug: 'feat-x', localId: '0' }, // fixDerived 单源 = fix_of_task_id 在场（类型判别退役）
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
     await untilSettled(built.driver)
@@ -1165,6 +1166,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       taskStatus: 'completed',
       prerequisites: [],
       sessionCount: 0,
+      sourceTask: { slug: 'feat-x', localId: '0' }, // fixDerived 单源 = fix_of_task_id 在场（类型判别退役）
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
     await untilSettled(built.driver)
@@ -4390,10 +4392,10 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
   const CHAIN3 = [{ bugId: 'b-r2', summary: '写径拒写复发', chain: ['b-root', 'b-r1', 'b-r2'], fullEdgeCount: 2, hasOpen: true }]
   const CHAIN2 = [{ bugId: 'b-r1', summary: '首轮复发', chain: ['b-root', 'b-r1'], fullEdgeCount: 1, hasOpen: true }]
 
-  /** fix 链派生任务（coding-fix ∧ fixOfTaskId——盲试 fix 派发判别对象） */
+  /** fix 链派生任务（fixOfTaskId ∧ fix-chain 等待边——盲试 fix 派发判别对象） */
   function fixClaimed(localId = 'fix-2'): ClaimTaskResult {
     return {
-      task: snapshot({ localId, fixOfTaskId: 't-0' }),
+      task: snapshot({ localId, fixOfTaskId: 't-0', hasFixChainEdge: true }),
       dispatchPrompt: 'PERSONA + <task-context>',
       persona: 'PERSONA-MATRIX',
       digest: 'digest-fix01',

@@ -36,6 +36,7 @@ function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
     localId: "2.5",
     title: "Implement the thing",
     taskType: "coding-fix",
+    expert: "bug-hunter",
     taskStatus: "in_progress",
     breaking: false,
     complexity: "high",
@@ -112,7 +113,7 @@ function harness(
   const statsInputs: unknown[] = [];
   const spawnRecords: unknown[] = [];
   const spawnRequests: SpawnWorkerRequest[] = [];
-  let claimResult: ClaimTaskResult = { task: snapshot(), dispatchPrompt: "PERSONA + <task-context>", persona: "PERSONA-MATRIX", digest: "digestabc123", reclaimed: false };
+  let claimResult: ClaimTaskResult = { task: snapshot(), dispatchPrompt: "PERSONA + <task-context>", persona: "PERSONA-MATRIX", digest: "digestabc123", reclaimed: false, expertKey: "bug-hunter" };
   let queryResult: QueryTaskResult = {
     task: snapshot({ taskStatus: "completed" }),
     container: { slug: "feat-x" },
@@ -583,11 +584,11 @@ describe("scoped 池快照口径 + 重入标识（1.10：快照分流 taskStats(
 
 describe("路由档位 spawn 组装消费（模块④——resolveWorkerProfile）", () => {
   it("expert 档：toolFilter.allow = 档案 tools ∪ 管线必备（bug 三动词随 bugsPresent 现查并入）+ agentOptions = 档案路由；事件 model 同步", async () => {
-    const profileCalls: string[] = [];
+    const profileCalls: Array<string | undefined> = [];
     const h = harness({
       bugsPresent: () => true,
-      resolveWorkerProfile: async (taskType) => {
-        profileCalls.push(taskType);
+      resolveWorkerProfile: async (expertKey) => {
+        profileCalls.push(expertKey);
         return {
           kind: "expert",
           agentOptions: { provider: "deepseek-official", model: "expert-model" },
@@ -596,8 +597,9 @@ describe("路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
       },
     });
     await dispatchCore(h.deps, execOf().exec, loopArgs({ source: { slug: "feat-x" } }));
-    // 取用恰一次、按任务类型（snapshot() 的 taskType = coding-fix）
-    expect(profileCalls).toEqual(["coding-fix"]);
+    // 取用恰一次、按任务 expert 列——expertKey 由 claim 结果带回（harness 缺省 expert = bug-hunter）
+    // 取用恰一次、按任务 expert 列（snapshot() 的 expert = bug-hunter；类型映射已退役）
+    expect(profileCalls).toEqual(["bug-hunter"]);
     const req = h.spawnRequests[0]!;
     expect(req.toolFilter.allow).toBeDefined();
     // 并集保底：档案白名单（read/custom-lint）+ 管线必备（submit_task/todo_write + bug 三动词；add_tasks 不保底——worker 不派任务）

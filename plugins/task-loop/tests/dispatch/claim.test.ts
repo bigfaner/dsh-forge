@@ -26,7 +26,8 @@ function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
     title: "Fix: the thing",
     taskType: "coding-fix",
     taskStatus: "in_progress",
-    fixOfTaskId: "t-0", // fix 链派生（盲试 fix 判别的第二条件——slug 化：fix_of_task_id 直投影）
+    fixOfTaskId: "t-0", // fix 链派生（盲试 fix 判别的第一条件——slug 化：fix_of_task_id 直投影）
+    hasFixChainEdge: true, // 源 → 本任务 fix-chain 等待边（盲试 fix 判别的第二条件——类型判别退役）
     breaking: false,
     complexity: "medium",
     createdAt: "2026-11-01T00:00:00.000Z",
@@ -66,9 +67,9 @@ describe("T3 同缝计数口径（recurrence-signal-tiering：最长祖先径全
 });
 
 describe("盲试 fix 派发判别 + 「待建模」派生态现算", () => {
-  it("coding-fix ∧ fix 链派生 = 盲试；非 fix 类型 / 非派生 = 否", () => {
+  it("修复链接 ∧ fix-chain 等待边 = 盲试；缺边（分诊继任/disc 后继）/ 非派生 = 否", () => {
     expect(isBlindFixDispatch(snapshot())).toBe(true);
-    expect(isBlindFixDispatch(snapshot({ taskType: "coding-feature" }))).toBe(false);
+    expect(isBlindFixDispatch(snapshot({ hasFixChainEdge: undefined }))).toBe(false);
     expect(isBlindFixDispatch(snapshot({ fixOfTaskId: undefined }))).toBe(false);
   });
   it("「待建模」= 全边 ≥2 ∧ 链内有 open ∧ 报告不在场——纯派生态，零持久标记", () => {

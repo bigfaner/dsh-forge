@@ -151,7 +151,7 @@ export async function resolveTriagePersona(
   }
   const settings = deps.settings !== undefined ? await deps.settings.get() : undefined;
   const key = settings?.experts?.mapping?.triage ?? TRIAGE_EXPERT_KEY;
-  const profile = await deps.resolveExpertProfile("triage", key)
+  const profile = await deps.resolveExpertProfile(key)
   // 键恒在场（预设兜底）→ profile 恒定义；undefined 仅为类型面收窄，防御性回退 GENERIC 档
   if (profile === undefined) {
     return { persona: GENERIC_TRIAGE_PERSONA }
