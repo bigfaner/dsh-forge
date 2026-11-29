@@ -1,12 +1,17 @@
 // @dsh-forge/project · host/worktrees —— git-read-cache 清单缓存单测。
 // 外部依赖全经注入缝以替身承担（假执行器计数 / 注入时钟 / 诊断收集器）——零 git 子进程。
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, afterEach } from 'vitest'
+import { join } from 'node:path'
 import {
   LIST_TTL_MS,
+  closeAllWorktreeListWatchers,
+  ensureWorktreeListWatcher,
   invalidateWorktreeList,
   readWorktreeList,
   registerWorktreeListInvalidationSource,
+  type PathWatcher,
   type WorktreeListDiag,
+  type WorktreeListWatchDeps,
 } from './git-read-cache.js'
 import type { WorktreeEntry } from './worktree-ops.js'
 
@@ -187,5 +192,190 @@ describe('监听失效源注入缝', () => {
       }),
     ).not.toThrow()
     invalidateWorktreeList()
+  })
+})
+
+describe('文件监听注册表', () => {
+  afterEach(() => closeAllWorktreeListWatchers()) // 模块级单例——逐用例清残留（退回集/注册表/记忆）
+
+  /** 公共目录解析 fake（计数——可编程成功/失败） */
+  function makeResolver(result: string | Error) {
+    let calls = 0
+    const resolveCommonDir = vi.fn(async () => {
+      calls += 1
+      if (result instanceof Error) throw result
+      return result
+    })
+    return { resolveCommonDir, calls: () => calls }
+  }
+
+  /** 路径存在性探测 fake（按集合判定） */
+  const existsOf = (...existing: string[]) => async (path: string) => existing.includes(path)
+
+  /** 监听器 fake：记录挂接目标，暴露逐句柄 change/error 触发器与关闭标记 */
+  function makeWatchFake(): {
+    watch: PathWatcher
+    targets: { path: string; recursive: boolean }[]
+    handles: { path: string; recursive: boolean; closed: boolean; change(): void; error(cause: unknown): void }[]
+  } {
+    const targets: { path: string; recursive: boolean }[] = []
+    const handles: { path: string; recursive: boolean; closed: boolean; change(): void; error(cause: unknown): void }[] = []
+    const watch: PathWatcher = (path, recursive, onChange, onError) => {
+      targets.push({ path, recursive })
+      const handle = { path, recursive, closed: false, change: onChange, error: onError }
+      handles.push(handle)
+      return {
+        close: () => {
+          handle.closed = true
+        },
+      }
+    }
+    return { watch, targets, handles }
+  }
+
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  // 期望路径经 node:path join 构造——与实现同源，不写死平台分隔符（AGENTS §4 代码不写死平台专有形态）
+  const commonDir = 'C:/repo/.git'
+  const allTargets = [
+    join(commonDir, 'HEAD'),
+    join(commonDir, 'refs', 'heads'),
+    join(commonDir, 'packed-refs'),
+    join(commonDir, 'worktrees'),
+  ]
+
+  function watchDeps(
+    resolver: { resolveCommonDir: WorktreeListWatchDeps['resolveCommonDir'] },
+    watch: PathWatcher,
+    existing: string[],
+    diag: WorktreeListDiag,
+  ): WorktreeListWatchDeps {
+    return { resolveCommonDir: resolver.resolveCommonDir, watch, pathExists: existsOf(...existing), diag }
+  }
+
+  it('监听目标集：HEAD / refs/heads（递归）/ packed-refs；worktrees/ 存在一并递归挂、缺席跳过', async () => {
+    invalidateWorktreeList()
+    const resolver = makeResolver('C:/repo/.git')
+    const withWorktrees = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, withWorktrees.watch, allTargets, makeDiag()))
+    await flush()
+    expect(withWorktrees.targets).toEqual([
+      { path: allTargets[0], recursive: false },
+      { path: allTargets[1], recursive: true },
+      { path: allTargets[2], recursive: false },
+      { path: allTargets[3], recursive: true },
+    ])
+    closeAllWorktreeListWatchers()
+    // worktrees/ 缺席：不挂
+    const withoutWorktrees = makeWatchFake()
+    ensureWorktreeListWatcher(
+      'C:/repo',
+      watchDeps(resolver, withoutWorktrees.watch, allTargets.slice(0, 3), makeDiag()),
+    )
+    await flush()
+    expect(withoutWorktrees.targets.map((t) => t.path)).not.toContain(allTargets[3])
+    closeAllWorktreeListWatchers()
+  })
+
+  it('任一监听目标变化即失效该项目缓存——下次读取重跑 git（info 诊断同径）', async () => {
+    invalidateWorktreeList()
+    let now = 0
+    const diag = makeDiag()
+    const resolver = makeResolver('C:/repo/.git')
+    const fake = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, fake.watch, allTargets, diag))
+    await flush()
+    const first = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: first.executor, now: () => now })
+    expect(first.calls()).toBe(1)
+    fake.handles.find((h) => h.path === allTargets[0])!.change()
+    const second = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: second.executor, now: () => now })
+    expect(second.calls()).toBe(1)
+    expect(diag.infoLines.join('\n')).toContain('worktree-list-cache-invalidate')
+    closeAllWorktreeListWatchers()
+  })
+
+  it('同一项目根只挂一个监听——重复 ensure 不重复挂、公共目录只解析一次', async () => {
+    invalidateWorktreeList()
+    const resolver = makeResolver('C:/repo/.git')
+    const fake = makeWatchFake()
+    const deps = watchDeps(resolver, fake.watch, allTargets, makeDiag())
+    ensureWorktreeListWatcher('C:/repo', deps)
+    ensureWorktreeListWatcher('C:/repo', deps)
+    await flush()
+    expect(fake.targets).toHaveLength(4)
+    expect(resolver.calls()).toBe(1)
+    closeAllWorktreeListWatchers()
+  })
+
+  it('公共目录解析失败：该项目退回不缓存——每次读取都执行 git、一条 info 诊断、不抛错', async () => {
+    invalidateWorktreeList()
+    const diag = makeDiag()
+    const resolver = makeResolver(new Error('network drive unreachable'))
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, makeWatchFake().watch, [], diag))
+    await flush()
+    const { executor, calls } = makeExecutor(entries)
+    await expect(readWorktreeList('C:/repo', { executor, diag })).resolves.toEqual(entries)
+    await expect(readWorktreeList('C:/repo', { executor, diag })).resolves.toEqual(entries)
+    expect(calls()).toBe(2) // 退回不缓存——两次读取两次执行
+    const fallbackLines = diag.infoLines.filter((line) => line.includes('worktree-list-watch-fallback'))
+    expect(fallbackLines).toHaveLength(1)
+  })
+
+  it('监听器注册抛异常：同样退回不缓存（fail-soft，不抛出 ensure）', async () => {
+    invalidateWorktreeList()
+    const diag = makeDiag()
+    const resolver = makeResolver('C:/repo/.git')
+    const watch: PathWatcher = () => {
+      throw new Error('watch not supported')
+    }
+    expect(() => ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, watch, allTargets, diag))).not.toThrow()
+    await flush()
+    const { executor, calls } = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor })
+    await readWorktreeList('C:/repo', { executor })
+    expect(calls()).toBe(2)
+    expect(diag.infoLines.join('\n')).toContain('worktree-list-watch-fallback')
+    closeAllWorktreeListWatchers()
+  })
+
+  it('运行中出错（含网络盘不可用）：关闭句柄、清缓存、退回不缓存 + info 诊断', async () => {
+    invalidateWorktreeList()
+    let now = 0
+    const diag = makeDiag()
+    const resolver = makeResolver('C:/repo/.git')
+    const fake = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, fake.watch, allTargets, diag))
+    await flush()
+    const first = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: first.executor, now: () => now })
+    expect(first.calls()).toBe(1)
+    fake.handles[0].error(new Error('EBIFI: network drive gone'))
+    expect(fake.handles.every((h) => h.closed)).toBe(true)
+    const second = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: second.executor, now: () => now })
+    expect(second.calls()).toBe(1) // 缓存已清且退回——重跑
+    const third = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: third.executor, now: () => now })
+    expect(third.calls()).toBe(1) // 退回态——每次读取都执行
+    expect(diag.infoLines.filter((l) => l.includes('worktree-list-watch-fallback'))).toHaveLength(1)
+    closeAllWorktreeListWatchers()
+  })
+
+  it('closeAllWorktreeListWatchers：关闭全部句柄、清退回集——之后可重新挂接并恢复缓存', async () => {
+    invalidateWorktreeList()
+    const diag = makeDiag()
+    const resolver = makeResolver(new Error('temporarily unreachable'))
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, makeWatchFake().watch, [], diag))
+    await flush()
+    const { executor, calls } = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor })
+    await readWorktreeList('C:/repo', { executor })
+    expect(calls()).toBe(2) // 退回态
+    closeAllWorktreeListWatchers()
+    // 退回集已清——缓存恢复生效
+    await readWorktreeList('C:/repo', { executor, now: () => 0 })
+    await readWorktreeList('C:/repo', { executor, now: () => 0 })
+    expect(calls()).toBe(3) // 重跑一次后命中缓存
   })
 })

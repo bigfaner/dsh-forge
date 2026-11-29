@@ -4,10 +4,14 @@
 // （无定时器驱逐）。执行器 / 诊断缝 / 时钟 / 监听失效源一律经依赖注入（接口优先——
 // 单测以假执行器计数，1.2 文件监听经失效源缝挂接）。
 // 缓存与监听注册表为模块级单例（沿 service.ts noGitCache 先例），不挂 createWorktreeRpcService 实例。
+import { watch as fsWatch } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { listWorktrees } from './worktree-ops.js'
 import type { WorktreeEntry } from './worktree-ops.js'
 import { consoleDiagFallback } from './diag-fallback.js'
 import { normalizePathForCompare } from './seal-guard.js'
+import { commonDirAnchor } from './git-anchor.js'
 
 /** 清单缓存 TTL（固定常量——读取时惰性比对，无定时器） */
 export const LIST_TTL_MS = 5 * 60 * 1000
@@ -63,6 +67,8 @@ const clockOf = (deps: { readonly now?: WorktreeListClock | undefined }): Worktr
  */
 export function readWorktreeList(projectRoot: string, deps: WorktreeListReadDeps = {}): Promise<readonly WorktreeEntry[]> {
   const key = normalizePathForCompare(projectRoot)
+  // 监听退回（1.2）：该项目监听不可用——行为回到现状，每次读取都执行 git，不读不写缓存
+  if (noCacheRoots.has(key)) return (deps.executor ?? listWorktrees)(projectRoot)
   const diag = diagOf(deps)
   const now = clockOf(deps)
   const cached = listCache.get(key)
@@ -122,4 +128,161 @@ export function registerWorktreeListInvalidationSource(
     diag.info(`[git-worktree] worktree-list-cache-invalidate-source-failed：失效源挂接失败（fail-soft——只退 TTL 过期）：${String(cause)}`)
     return undefined
   }
+}
+
+// ── 文件监听注册表（project-git-read-caching 1.2）──
+// 监听 git 公共目录的 HEAD、refs/heads/（递归）、packed-refs（存在才挂），worktrees/
+// 目录存在时一并监听（递归）——任一变化即失效该项目清单缓存。注册失败或运行中出错
+// （含网络盘不可用）：该项目退回不缓存（readWorktreeList 绕过缓存），单条 info 诊断，
+// 不抛错。模块级单例——同一项目根只挂一个监听，两个 service 实例不重复挂。
+
+/** git 公共目录解析器（注入缝）：生产实现 = 一次 `git rev-parse --git-common-dir` 并记忆 */
+export type GitCommonDirResolver = (projectRoot: string) => Promise<string>
+
+/** 文件监听句柄（注入缝最小面——只暴露关闭能力） */
+export interface PathWatchHandle {
+  close(): void
+}
+
+/**
+ * 文件监听器（注入缝）：注册 path 的变化监听——变化走 onChange（失效），监听出错走
+ * onError（该项目退回不缓存）。生产实现 = node:fs watch（windowsHide 不适用——无子进程）。
+ */
+export type PathWatcher = (
+  path: string,
+  recursive: boolean,
+  onChange: () => void,
+  onError: (cause: unknown) => void,
+) => PathWatchHandle
+
+/** 路径存在性探测（注入缝——packed-refs 与 worktrees/ 缺席即跳过，不挂必错目标） */
+export type PathExistsProbe = (path: string) => Promise<boolean>
+
+export interface WorktreeListWatchDeps {
+  readonly resolveCommonDir?: GitCommonDirResolver | undefined
+  readonly watch?: PathWatcher | undefined
+  readonly pathExists?: PathExistsProbe | undefined
+  readonly diag?: WorktreeListDiag | undefined
+}
+
+interface WatchRegistryEntry {
+  readonly handles: PathWatchHandle[]
+}
+
+// 模块级单例：watchRegistry 每归一化项目根一个 entry；noCacheRoots 退回不缓存集；
+// commonDirMemo 公共目录按根记忆（一次 rev-parse，失败不记忆——下次可重试）。
+const watchRegistry = new Map<string, WatchRegistryEntry>()
+const noCacheRoots = new Set<string>()
+const commonDirMemo = new Map<string, Promise<string>>()
+
+const defaultResolveCommonDir: GitCommonDirResolver = (projectRoot) => {
+  const key = normalizePathForCompare(projectRoot)
+  let pending = commonDirMemo.get(key)
+  if (pending === undefined) {
+    pending = commonDirAnchor(projectRoot).catch((cause: unknown) => {
+      commonDirMemo.delete(key)
+      throw cause
+    })
+    commonDirMemo.set(key, pending)
+  }
+  return pending
+}
+
+const defaultWatch: PathWatcher = (path, recursive, onChange, onError) => {
+  const watcher = fsWatch(path, { recursive, persistent: false }, () => onChange())
+  watcher.on('error', (cause) => onError(cause))
+  return { close: () => watcher.close() }
+}
+
+const defaultPathExists: PathExistsProbe = async (path) => {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 挂接该项目的文件监听（幂等——同一归一化项目根只挂一个监听集；退回根不再挂）。
+ * 异步装配，fire-and-forget：装配失败/运行中出错经 retireWatcher 退回不缓存 + info 诊断。
+ */
+export function ensureWorktreeListWatcher(projectRoot: string, deps: WorktreeListWatchDeps = {}): void {
+  const key = normalizePathForCompare(projectRoot)
+  if (watchRegistry.has(key) || noCacheRoots.has(key)) return
+  watchRegistry.set(key, { handles: [] }) // 占位——异步装配期幂等，并发 ensure 不重复挂
+  void setupWatcher(key, projectRoot, diagOf(deps), deps)
+}
+
+async function setupWatcher(key: string, projectRoot: string, diag: WorktreeListDiag, deps: WorktreeListWatchDeps): Promise<void> {
+  const entry = watchRegistry.get(key)
+  if (entry === undefined) return
+  try {
+    const resolveCommonDir = deps.resolveCommonDir ?? defaultResolveCommonDir
+    const watch = deps.watch ?? defaultWatch
+    const pathExists = deps.pathExists ?? defaultPathExists
+    const commonDir = await resolveCommonDir(projectRoot)
+    const targets: { path: string; recursive: boolean }[] = [
+      { path: join(commonDir, 'HEAD'), recursive: false },
+      { path: join(commonDir, 'refs', 'heads'), recursive: true },
+      { path: join(commonDir, 'packed-refs'), recursive: false },
+    ]
+    const worktreesDir = join(commonDir, 'worktrees')
+    if (await pathExists(worktreesDir)) targets.push({ path: worktreesDir, recursive: true })
+    for (const target of targets) {
+      if (!(await pathExists(target.path))) continue
+      entry.handles.push(
+        watch(
+          target.path,
+          target.recursive,
+          () => invalidateWorktreeList(projectRoot, { diag }),
+          (cause: unknown) => retireWatcher(key, projectRoot, diag, cause),
+        ),
+      )
+    }
+  } catch (cause) {
+    retireWatcher(key, projectRoot, diag, cause)
+  }
+}
+
+/**
+ * 监听退回：关闭该项目全部句柄、入退回不缓存集、清该根缓存（直清不走 invalidate——
+ * 退回只发一条 info 诊断），此后 readWorktreeList 每次读取都执行 git（行为回到现状）。
+ */
+function retireWatcher(key: string, projectRoot: string, diag: WorktreeListDiag, cause: unknown): void {
+  const entry = watchRegistry.get(key)
+  if (entry === undefined) return // 已退回或已关闭——迟到 error 事件静默
+  watchRegistry.delete(key)
+  for (const handle of entry.handles) {
+    try {
+      handle.close()
+    } catch {
+      // 关闭失败不抛——句柄面同 fail-soft 口径
+    }
+  }
+  noCacheRoots.add(key)
+  listCache.delete(key)
+  diag.info(`[git-worktree] worktree-list-watch-fallback：文件监听不可用，该项目退回不缓存（每次读取执行 git）：${key}（${String(cause)}）`)
+}
+
+/**
+ * 关闭全部文件监听（插件卸载出口——不留后台句柄），并清空注册表/退回集/公共目录记忆
+ * （同进程重装可重新挂接）。返回关闭的句柄数（可观测面）。
+ */
+export function closeAllWorktreeListWatchers(): number {
+  let closed = 0
+  for (const entry of watchRegistry.values()) {
+    for (const handle of entry.handles) {
+      try {
+        handle.close()
+        closed += 1
+      } catch {
+        // 关闭失败不抛
+      }
+    }
+  }
+  watchRegistry.clear()
+  noCacheRoots.clear()
+  commonDirMemo.clear()
+  return closed
 }
