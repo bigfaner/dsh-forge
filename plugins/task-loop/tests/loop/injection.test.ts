@@ -2,6 +2,7 @@
 // 占位符完整性校验）。投影事实全读自 LoopRegistry 双册：running 仅 owner；
 // suspended/awaiting owner∪接管集；无命中空串（零固定税）；残留 <...> 占位符 =
 // fail-soft 该段置空 + 告警；同一会话多条登记各渲染一段（运行中在前）。
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
@@ -1225,5 +1226,52 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
       expect(call[0].slug).toBe('dispatch-loop-hardening')
       expect(call[0].payload.contextSlug).toBe('dispatch-loop-hardening')
     }
+  })
+})
+
+describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询数据库；仅启动重建读库一次）', () => {
+  /** injection.ts 模块源（结构 pin 靶——零数据库依赖断言读取面） */
+  const INJECTION_SOURCE = readFileSync(new URL('../../host/loop/injection.ts', import.meta.url), 'utf8')
+
+  it('结构 pin：injection.ts 零数据库依赖——不 import 任务域读面/db 模块，零 queryTask/listTasks/taskStats 消费', () => {
+    for (const banned of ['domain/tasks', 'from "../db', 'queryTask', 'listTasks', 'taskStats', 'better-sqlite', 'sqlite']) {
+      expect(INJECTION_SOURCE.includes(banned), `injection.ts 含数据库依赖痕迹「${banned}」`).toBe(false)
+    }
+    // import 面白名单锚：既有相对/包 import 逐字在册（渲染面只依赖 模板/registry/progress/dto/faces/lib 标签）
+    for (const allowed of ['@dsh-forge/lib-api/labels', '@dsh-forge/lib-api/dto/forge', '../faces.js', '../progress/index.js', './driver-face.js', './registry.js']) {
+      expect(INJECTION_SOURCE.includes(allowed), `injection.ts 缺既有 import「${allowed}」`).toBe(true)
+    }
+  })
+
+  it('渲染出口全同步：renderStateSection / renderInjection / renderP1..P8 / loopStateTitleWord 均为同步函数（无 await 即零 I/O 缝）', () => {
+    for (const [name, fn] of Object.entries({ renderStateSection, renderInjection, renderP1, renderP3, renderP9, renderEndOfLoop, loopStateTitleWord })) {
+      expect(fn.constructor.name, `${name} 应为同步函数`).toBe('Function')
+    }
+  })
+
+  it('全相位渲染只读登记：S1/S2/S2b/S3/S4/S5/S6 各渲染一段非空文本（输入仅 registry 记录——无数据库句柄可触达）', () => {
+    const phases: readonly { readonly label: string; readonly text: string }[] = [
+      { label: 'S1 running', text: renderStateSection(recordOf({ id: 'r1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }), 'running') },
+      { label: 'S2 suspended', text: renderStateSection(recordOf({ id: 'r2', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } }), 'suspended', { progress: { completed: 5, pending: 2, blocked: 1 } }) },
+      { label: 'S2b suspended', text: renderStateSection(recordOf({ id: 'r3', ownerSessionId: 'sess-a1', suspended: { escalation: { ...ESCALATION, kind: 'task-paused', taskKey: 'dispatch-loop-hardening/2.3', reason: '需改写简报' }, since: 0 } }), 'suspended') },
+      { label: 'S3 suspended', text: renderStateSection(recordOf({ id: 'r4', ownerSessionId: 'sess-a1', suspended: { escalation: { kind: 'deadlock', ownerSessionId: 'sess-a1', source: { slug: 'dispatch-loop-hardening' }, blockedItems: [{ taskKey: 'dispatch-loop-hardening/3.2', note: '' }] }, since: 0 } }), 'suspended') },
+      { label: 'S4 awaiting', text: renderStateSection(recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', progress: { completed: 8, pending: 0, blocked: 0 } } as LoopRecord), 'awaiting') },
+      { label: 'S5 awaiting', text: renderStateSection(recordOf({ id: 'r6', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as LoopRecord), 'awaiting') },
+      { label: 'S6 awaiting', text: renderStateSection(recordOf({ id: 'r7', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'boom' } } as LoopRecord), 'awaiting') },
+    ]
+    for (const phase of phases) {
+      expect(phase.text, `${phase.label} 渲染产物为空`).not.toBe('')
+    }
+    // renderInjection 全链（registry 双册组装）同样只吃内存登记
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'r1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
+    registry.register(recordOf({ id: 'r2', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } }))
+    const record = recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' } as LoopRecord)
+    registry.register(record)
+    registry.awaitHandling(record)
+    const text = renderInjection('sess-a1', registry)
+    expect(text).toContain('【任务循环·进行中】')
+    expect(text).toContain('【任务循环·挂起】')
+    expect(text).toContain('【任务循环·全部完成】')
   })
 })

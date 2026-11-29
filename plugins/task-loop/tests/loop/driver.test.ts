@@ -5250,3 +5250,136 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     expect(record.flywheel).toBeUndefined()
   })
 })
+
+// ─────────────────────────── end-of-loop-instruction 2.11：S2/S2b/S3 挂起零问询 + 挂起族消息逐字锚定 ───────────────────────────
+
+describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂起族消息逐字锚定（2.11）', () => {
+  /** 时间行形状（narrator 发射面统一追加 localDateTimeLine——逐字锚定不含时间值，只锚形状） */
+  const TIME_LINE = /^时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
+  const GUIDE_LINE = '系统: 循环挂起，指引见系统提示词'
+
+  function blockedScript(built: Built): void {
+    built.h.lists.created = [] // 无 worker 派生 fix（findFixTaskRef 落空 → followUp 缺席）
+  }
+
+  /** 可中断 spawn 桩（pause 用例——kill 信号 abort 即 reject 模拟 worker 硬中断） */
+  function abortableSpawnBehavior(s: ReturnType<typeof trackedSpawn>): void {
+    s.setBehavior(async () => {
+      const req = s.requests[s.requests.length - 1]!
+      return {
+        workerSessionId: 'worker-pause-2.11',
+        result: new Promise<{ stopReason: string; output: string }>((_, reject) => {
+          req.signal.addEventListener('abort', () => reject(new Error('worker aborted by pause')), { once: true })
+        }),
+        dispose: async () => {},
+      }
+    })
+  }
+
+  it('S2 blocked-ask-user 挂起：escalation 问询缝零调用（不发起 ask_user_question）+ 唤醒消息与场景总表 S2 逐字同形', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
+      query: [queryOf('blocked')],
+      triage: async () => ({ action: 'escalate' }),
+    })
+    blockedScript(built)
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    // AC：S2 挂起不发起问询——escalation 缝（escalation-ask → userQuestions 投递面）零调用
+    expect(built.escalations).toEqual([])
+    // 消息逐字锚定（场景总表 S2 消息：徽标「已阻塞」+ 任务行 + 指引见系统提示词 + 下一步动作无）
+    const messages = built.calls.filter((c) => c.text.includes('[forge·已阻塞]'))
+    expect(messages).toHaveLength(1)
+    const body = messages[0]!.text.split('\n')
+    expect(body).toEqual([
+      '[forge·已阻塞] 任务源: feat-x',
+      '任务: 2.5 Implement the thing — 已阻塞 — tests hang on flaky selector',
+      GUIDE_LINE,
+      '下一步动作: 无',
+      expect.stringMatching(TIME_LINE),
+    ])
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('S2b task-paused 挂起：escalation 问询缝零调用 + 唤醒消息徽标「挂起」与场景总表 S2b 同形', async () => {
+    const PAUSE_REASON = '规格被裁决取代，需改写简报重派'
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: abortableSpawnBehavior,
+    })
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const loopId = started.ok ? started.loopId : ''
+    await vi.waitFor(() => { expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined() }, { timeout: 2000, interval: 5 })
+    const paused = await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: PAUSE_REASON })
+    expect(paused).toMatchObject({ ok: true, paused: true })
+    // AC：S2b 挂起不发起问询
+    expect(built.escalations).toEqual([])
+    // 消息同形锚（与 S2 同形、徽标「挂起」——独立暂停消息退役，统一挂起卡）
+    const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.text.split('\n')).toEqual([
+      '[forge·挂起] 任务源: feat-x',
+      `任务: feat-x/2.5 Implement the thing — 已挂起 — ${PAUSE_REASON}`,
+      GUIDE_LINE,
+      '下一步动作: 无',
+      expect.stringMatching(TIME_LINE),
+    ])
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('S3 deadlock 挂起：escalation 问询缝零调用 + blocked-pool 消息与场景总表 S3 同形（挂起族骨架）', async () => {
+    const built = build({
+      claim: [claimed('2.5'), NO_TASK],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ pending: 0, blocked: 1 }),
+        statsOf({ pending: 0, blocked: 1 }),
+      ],
+      query: [queryOf('blocked')],
+    })
+    blockedScript(built)
+    built.h.lists.blocked = [card('feat-x', '2.5', { taskStatus: 'blocked' })] // ⑭ 阻塞清单数据源
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    expect(suspended.escalation).toMatchObject({ kind: 'deadlock' })
+    // AC：S3 挂起不发起问询
+    expect(built.escalations).toEqual([])
+    // 消息同形锚（S3 与 S2 同形——徽标「挂起」，任务行 = 阻塞清单）
+    const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.text.split('\n')).toEqual([
+      '[forge·挂起] 任务源: feat-x',
+      '任务: 2.5（Task 2.5）',
+      GUIDE_LINE,
+      '下一步动作: 无',
+      expect.stringMatching(TIME_LINE),
+    ])
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('对照锚：S6 spawn 连败 ×3 halted 仍发起第三层问询（escalation 缝只服务 halted——缝在场可红性对照）', async () => {
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+      ],
+    })
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    // 同一 recording spy 在 halted 径确有调用（S2/S2b/S3 用例的零调用断言可红性对照锚）
+    expect(built.escalations).toEqual([
+      { kind: 'halted', ownerSessionId: OWNER, source: SOURCE, attempts: 3, reason: HALTED_REASON },
+    ])
+  })
+})
