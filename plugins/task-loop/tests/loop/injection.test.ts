@@ -1144,7 +1144,59 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     registry.register(record)
     registry.awaitHandling(record)
     const text = renderInjection('sess-x', registry, undefined, statusLog)
-    expect(statusLog.emit).toHaveBeenCalledTimes(1)
-    expect(statusLog.emit.mock.calls[0]?.[0].payload.text).toBe(text)
+    // 兜底径追加恰一条 loop-injection-fallback + 按最终文本记录一条 loop-injection
+    expect(statusLog.emit).toHaveBeenCalledTimes(2)
+    expect(statusLog.emit.mock.calls[0]?.[0].type).toBe('loop-injection-fallback')
+    expect(statusLog.emit.mock.calls[1]?.[0].payload.text).toBe(text)
+  })
+
+  it('渲染走兜底：追加 loop-injection-fallback 状态日志（含容器、会话与错误原文）并发 warn 诊断告警', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' })
+    Object.defineProperty(record, 'loopEnd', { get() { throw new Error('boom') } })
+    registry.register(record)
+    registry.awaitHandling(record)
+    const diag = vi.fn()
+    const statusLog = statusLogOf()
+    renderInjection('sess-a1', registry, diag as never, statusLog)
+    const event = statusLog.emit.mock.calls.find(([e]) => e.type === 'loop-injection-fallback')?.[0]
+    expect(event).toBeDefined()
+    expect(event.sessionId).toBe('sess-a1')
+    expect(event.slug).toBe('dispatch-loop-hardening')
+    expect(event.payload).toEqual({ sessionId: 'sess-a1', error: 'boom', contextSlug: 'dispatch-loop-hardening' })
+    expect(diag.mock.calls.some(([p]) => p.level === 'warn' && p.event === 'loop-injection-fallback')).toBe(true)
+  })
+
+  it('实际值尖括号被净化：追加 loop-injection-sanitize 状态日志（含容器与被净化的行）并发 warn 诊断告警', () => {
+    const registry = createLoopRegistry()
+    registry.register(
+      recordOf({
+        id: 'loop-1',
+        ownerSessionId: 'sess-a1',
+        inFlight: inFlightOf('dispatch-loop-hardening/2.<unknown-token>'),
+      }),
+    )
+    const diag = vi.fn()
+    const statusLog = statusLogOf()
+    const text = renderInjection('sess-a1', registry, diag as never, statusLog)
+    expect(text).toContain('2.〈unknown-token〉')
+    const event = statusLog.emit.mock.calls.find(([e]) => e.type === 'loop-injection-sanitize')?.[0]
+    expect(event).toBeDefined()
+    expect(event.slug).toBe('dispatch-loop-hardening')
+    expect(event.payload.contextSlug).toBe('dispatch-loop-hardening')
+    expect(String(event.payload.line)).toContain('unknown-token')
+    expect(diag.mock.calls.some(([p]) => p.level === 'warn' && p.event === 'loop-injection-sanitize')).toBe(true)
+  })
+
+  it('兜底与净化两类状态日志事件载荷恒带 contextSlug（写者归属判定可识别，不落 _pool 兜底文件）', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf('dispatch-loop-hardening/2.<x>') })
+    registry.register(record)
+    const statusLog = statusLogOf()
+    renderInjection('sess-a1', registry, undefined, statusLog)
+    for (const call of statusLog.emit.mock.calls) {
+      expect(call[0].slug).toBe('dispatch-loop-hardening')
+      expect(call[0].payload.contextSlug).toBe('dispatch-loop-hardening')
+    }
   })
 })

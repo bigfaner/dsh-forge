@@ -1543,6 +1543,30 @@ export interface LoopRebuildPayload {
   contextSlug: string
 }
 
+/**
+ * loop-injection-fallback 载荷（状态日志——状态段渲染抛错走兜底时追加进容器
+ * dispatch.jsonl；同时发 warn 诊断告警，含容器、会话与错误原文）。
+ */
+export interface LoopInjectionFallbackPayload {
+  /** 渲染会话 id */
+  sessionId: string
+  /** 错误原文 */
+  error: string
+  /** 容器 slug（写者归属判定来源之一） */
+  contextSlug: string
+}
+
+/**
+ * loop-injection-sanitize 载荷（状态日志——实际值中的尖括号被净化时追加进容器
+ * dispatch.jsonl；同时发 warn 诊断告警，含容器与被净化的行）。
+ */
+export interface LoopInjectionSanitizePayload {
+  /** 被净化的行（净化告警正文——残留占位符定位与净化结果说明） */
+  line: string
+  /** 容器 slug（写者归属判定来源之一） */
+  contextSlug: string
+}
+
 /** tool-error 载荷（forge tool 面 typed error） */
 export interface ToolErrorPayload {
   verb: string
@@ -1583,6 +1607,8 @@ export type ForgePluginEventVariant =
   | { type: 'loop-state'; payload: LoopStatePayload }
   | { type: 'loop-injection'; payload: LoopInjectionPayload }
   | { type: 'loop-rebuild'; payload: LoopRebuildPayload }
+  | { type: 'loop-injection-fallback'; payload: LoopInjectionFallbackPayload }
+  | { type: 'loop-injection-sanitize'; payload: LoopInjectionSanitizePayload }
 
 /** ForgePluginEvent = 信封 × 事件内型（两层抽象；判别字段 = type——exhaustive switch 锚） */
 export type ForgePluginEvent = ForgePluginEventEnvelope & ForgePluginEventVariant
@@ -1602,6 +1628,8 @@ export const FORGE_PLUGIN_EVENT_TYPES = [
   'loop-state',
   'loop-injection',
   'loop-rebuild',
+  'loop-injection-fallback',
+  'loop-injection-sanitize',
 ] as const
 
 export type ForgePluginEventType = (typeof FORGE_PLUGIN_EVENT_TYPES)[number]

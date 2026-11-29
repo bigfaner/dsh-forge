@@ -374,7 +374,7 @@ describe('AC6 forgeTasks/forgeProposals 服务签名容器化改写（Interface 
 })
 
 describe('AC3 ForgePluginEvent 两层事件联合（Interface 3：信封 × 八事件判别 + exhaustiveness）', () => {
-  it('事件类型全集 = 初集八事件 + triage 两台账事件 + 循环状态日志三事件（FORGE_PLUGIN_EVENT_TYPES 常量本尊）', () => {
+  it('事件类型全集 = 初集八事件 + triage 两台账事件 + 循环状态日志五事件（FORGE_PLUGIN_EVENT_TYPES 常量本尊）', () => {
     expect(FORGE_PLUGIN_EVENT_TYPES).toEqual([
       'task-claimed',
       'task-spawned',
@@ -389,6 +389,8 @@ describe('AC3 ForgePluginEvent 两层事件联合（Interface 3：信封 × 八�
       'loop-state',
       'loop-injection',
       'loop-rebuild',
+      'loop-injection-fallback',
+      'loop-injection-sanitize',
     ])
   })
 
@@ -421,6 +423,8 @@ describe('AC3 ForgePluginEvent 两层事件联合（Interface 3：信封 × 八�
       'loop-state': 'loop-state',
       'loop-injection': 'loop-injection',
       'loop-rebuild': 'loop-rebuild',
+      'loop-injection-fallback': 'loop-injection-fallback',
+      'loop-injection-sanitize': 'loop-injection-sanitize',
     }
     expect(Object.keys(typeByEvent).sort()).toEqual([...FORGE_PLUGIN_EVENT_TYPES].sort())
   })

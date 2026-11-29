@@ -7,7 +7,8 @@
 // 路径：{容器目录}/{slug}/dispatch.jsonl——容器目录 = {tasksHome}/{flatten}@{hash8} 经注入解析
 // （workspace paths 同源；derive-dir 单源在 core，插件不复制——事件 → 工作区映射归装配方闭包）。
 // 敏感度边界（Security ③ / Hard Rules）：载荷面只承载 digest（dispatchDigest）——不含凭据、
-// 不含 dispatchPrompt 全文；logs = agent 面执行运营日志，UI 面状态审计 = feature_records/
+// 不含派发提示全文（loop-injection 状态日志的注入全文允许落盘，属状态面非派发提示）；
+// logs = agent 面执行运营日志，UI 面状态审计 = feature_records/
 // task_records（DB）——两纪律不混不重复。
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";

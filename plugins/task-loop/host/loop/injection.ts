@@ -17,9 +17,11 @@
 // 界面标签（loopStateTitleWord 单源；挂起用徽记「挂起」）。同一会话多条登记各渲染一段
 // ——运行中在前，挂起与等待处理按进入该状态的先后在后；协作规则只在运行中场景出现。
 // 渲染出口挂 loop-injection 状态日志发射缝（1.11——注入全文变化才记、未变不重复记，
-// 全文不截断；三类状态日志事件不产生诊断日志）。
+// 全文不截断；loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
+// loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
+// 经宿主统一诊断发射面 emitForgeDiag，不直落控制台）。
 import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
-import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
+import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
@@ -143,10 +145,10 @@ export function detectResidualPlaceholder(text: string): string | undefined {
  * 占位符完整性闸门（renderInjection 段级——残留 <...> 时整段尖括号净化 + 落盘告警，
  * 段保留在场（唤醒时注入必须在场：注入段永不整段丢弃——end-of-loop-instruction 2.12）。
  */
-function checkPlaceholders(section: string, text: string, warn: (message: string) => void): string {
+function checkPlaceholders(section: string, contextSlug: string, text: string, warn: (message: string, contextSlug: string) => void): string {
   const problem = detectResidualPlaceholder(text);
   if (problem === undefined) return text;
-  warn(`[forge:dispatch-loop] 注入段占位符完整性闸门（${section}）：${problem}——尖括号已净化，段保留`);
+  warn(`[forge:dispatch-loop] 注入段占位符完整性闸门（${section}）：${problem}——尖括号已净化，段保留`, contextSlug);
   return sanitizeAngleBrackets(text);
 }
 
@@ -723,7 +725,9 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
 /**
  * loop-injection 发射缝（状态日志——end-of-loop-instruction 1.11：某会话渲染出的注入文本
  * 与上一次记录不同时经此缝向 dispatch.jsonl 追加一条 loop-injection；文本未变不重复记，
- * 全文不截断。三类状态日志事件不产生诊断日志——本缝零 diag、发射失败 fail-soft 静默）。
+ * 全文不截断。loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
+ * loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
+ * 本缝零 diag、发射失败 fail-soft 静默的口径只适用前者）。
  */
 export interface LoopInjectionStatusLog {
   readonly emit: (event: ForgePluginEvent) => void;
@@ -735,6 +739,22 @@ const LAST_INJECTION_TEXT = new Map<string, string>();
 /** 清空注入去重记忆（测试面——跨用例隔离） */
 export function resetLoopInjectionLog(): void {
   LAST_INJECTION_TEXT.clear();
+}
+
+/** 兜底状态日志事件发射（fail-soft——发射缝缺席/抛错均静默，不拖垮渲染闭包） */
+function emitStatusEvent(
+  statusLog: LoopInjectionStatusLog | undefined,
+  agentId: string,
+  contextSlug: string,
+  type: "loop-injection-fallback" | "loop-injection-sanitize",
+  payload: LoopInjectionFallbackPayload | LoopInjectionSanitizePayload,
+): void {
+  if (statusLog === undefined || contextSlug === "") return;
+  try {
+    statusLog.emit({ ts: Date.now(), sessionId: agentId, slug: contextSlug, type, payload } as ForgePluginEvent);
+  } catch {
+    return;
+  }
 }
 
 /**
@@ -784,22 +804,33 @@ export function renderInjection(
     ...registry.awaitingAll().filter(entitled).map((record) => ({ record, phase: "awaiting" as const })),
   ];
   if (sections.length === 0) return "";
-  const warn = (message: string): void =>
+  const warn = (message: string, contextSlug: string): void => {
     emitForgeDiag(diag, { level: "warn", event: "loop-injection-sanitize", message });
+    // 实际值尖括号被净化 → 同步追加 loop-injection-sanitize 状态日志（含容器与被净化的行）
+    emitStatusEvent(statusLog, agentId, contextSlug, "loop-injection-sanitize", { line: message, contextSlug });
+  };
   /** 单段渲染（兜底径——渲染抛错不整段丢弃：标题行 + 容器名 + 不可用提示 + fallback 告警） */
   const renderOneSection = ({ record, phase }: { readonly record: LoopRecord; readonly phase: LoopPhase }): string => {
+    const contextSlug = record.source.slug;
     try {
-      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, renderStateSection(record, phase), warn);
+      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase), warn);
     } catch (error) {
+      const errorText = error instanceof Error ? error.message : String(error);
       emitForgeDiag(diag, {
         level: "warn",
         event: "loop-injection-fallback",
         message:
           `[forge:dispatch-loop] 状态段渲染抛错，走兜底输出（loop-injection-fallback）：` +
-          `容器=${record.source.slug} 会话=${agentId} 错误=${error instanceof Error ? error.message : String(error)}`,
+          `容器=${contextSlug} 会话=${agentId} 错误=${errorText}`,
+      });
+      // 渲染走兜底 → 同步追加 loop-injection-fallback 状态日志（含容器、会话与错误原文）
+      emitStatusEvent(statusLog, agentId, contextSlug, "loop-injection-fallback", {
+        sessionId: agentId,
+        error: errorText,
+        contextSlug,
       });
       return sanitizeAngleBrackets(
-        `【任务循环·${PHASE_STATE_WORD[phase]}】${record.source.slug}\n状态详情不可用，用 query_task 查询`,
+        `【任务循环·${PHASE_STATE_WORD[phase]}】${contextSlug}\n状态详情不可用，用 query_task 查询`,
       );
     }
   };

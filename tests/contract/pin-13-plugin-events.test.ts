@@ -29,6 +29,8 @@ describe('pin ㉑-1 判别联合 ↔ 运行期枚举全等（两层抽象）', (
       'loop-state',
       'loop-injection',
       'loop-rebuild',
+      'loop-injection-fallback',
+      'loop-injection-sanitize',
     ])
   })
 
@@ -47,6 +49,8 @@ describe('pin ㉑-1 判别联合 ↔ 运行期枚举全等（两层抽象）', (
       'loop-state': 'loop-state',
       'loop-injection': 'loop-injection',
       'loop-rebuild': 'loop-rebuild',
+      'loop-injection-fallback': 'loop-injection-fallback',
+      'loop-injection-sanitize': 'loop-injection-sanitize',
     }
     expectTypeOf<keyof typeof exhaustive>().toEqualTypeOf<ForgePluginEventType>()
     expect(Object.keys(exhaustive).sort()).toEqual([...FORGE_PLUGIN_EVENT_TYPES].sort())
