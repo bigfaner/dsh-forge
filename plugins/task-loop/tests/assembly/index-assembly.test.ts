@@ -568,3 +568,43 @@ describe("生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     }
   });
 });
+
+describe("循环登记表单例锚（bug 36651d84——等待处理登记表双实例）", () => {
+  it("装配实例锚：tool-family（driver 与工具注入面共消费）的登记表 ≡ services.registry（自建第二实例即红）", () => {
+    const services = assembleTaskLoopServices({ home: tmpHome(), dbFile: ":memory:" })!;
+    const family = assembleTaskLoopToolFamily({ services, ctx: stubCtx().ctx, diag: () => {} });
+    try {
+      expect(family.registry).toBe(services.registry);
+    } finally {
+      family.disposeLoop();
+      services.dispose();
+    }
+  });
+
+  it("生产行为锚：重建径写入 services.registry 的等待处理登记 → stop_task_loop 确认清除命中同一册（双实例即红——旧实现清除落在自建实例，登记残留）", async () => {
+    const services = assembleTaskLoopServices({ home: tmpHome(), dbFile: ":memory:" })!;
+    const family = assembleTaskLoopToolFamily({ services, ctx: stubCtx().ctx, diag: () => {} });
+    try {
+      // 重建径等价物：等待处理登记写入 services.registry（default-assembly rebuild 同一写点）
+      services.registry.awaitHandling({
+        id: "rebuilt-1",
+        source: { slug: "await-anchored" },
+        ownerSessionId: "s-owner",
+        projectId: "p-anchor",
+        takeoverSessions: new Set<string>(),
+      });
+      // 工具壳注入面：stop_task_loop 确认清除（发起会话指向该容器）
+      const stop = family.tools.find((t) => t.name === "stop_task_loop");
+      expect(stop).not.toBeUndefined();
+      const result = (await stop!.execute({ slug: "await-anchored" }, { sessionId: "s-owner" } as never)) as {
+        kind: string;
+      };
+      expect(result.kind).toBe("cleared");
+      // 同一册清除生效（双实例变异下 services.registry 的登记残留 → 本断言红）
+      expect(services.registry.awaitingBySlug("await-anchored")).toBeUndefined();
+    } finally {
+      family.disposeLoop();
+      services.dispose();
+    }
+  });
+});

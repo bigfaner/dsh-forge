@@ -19,7 +19,7 @@ import type { TaskLoopAssembly } from "./default-assembly.js";
 import { createLoopDriver } from "../loop/driver.js";
 import { LOOP_REVIEW_EXPERT_KEYS } from "../loop/injection.js";
 import type { LoopDriver } from "../loop/driver-face.js";
-import { createLoopRegistry } from "../loop/registry.js";
+import type { LoopAwaitingRegistry } from "../loop/registry.js";
 import { createNarrator } from "../notify/narrator.js";
 import { adaptSessionProgressAppend } from "../progress/index.js";
 import { createInProcessDriverSpawn } from "../spawn/in-process-driver.js";
@@ -82,6 +82,11 @@ export interface ToolFamilyAssembly {
    * tasksHome 缺席（单装缺省形态）= undefined。
    */
   readonly reportRecovery?: SettleReportRecoveryDeps;
+  /**
+   * 循环登记表（双册单例——bug 36651d84 回归锚观测面）：即 services.registry 同一实例，
+   * driver 与工具壳注入面共消费。装配回归锚断言实例同一性（tests/assembly/index-assembly.test.ts）。
+   */
+  readonly registry: LoopAwaitingRegistry;
 }
 
 /** agents 注册表现查（AGENTS 1.6——调用期求值不缓存；缺席/劣形/抛错 = undefined） */
@@ -176,8 +181,10 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
 
   const verbDeps = { db: services.db.db, events: services.events };
 
-  // ── 循环内核单装接线（registry 单例 + in-process spawn 真绑定 + 叙述通道降级形）──
-  const registry = createLoopRegistry(); // LoopAwaitingRegistry——驱动器转册 + 工具壳门控窄面共用单例
+  // ── 循环内核单装接线（registry 双册单例 = services.registry——bug 36651d84：重建径
+  //    （default-assembly reconcile）写等待处理册与工具壳门控/注入消费面必须是同一实例，
+  //    此前本地 createLoopRegistry() 自建第二实例致双实例分叉；驱动器/工具壳/回归锚同此一册）──
+  const registry: LoopAwaitingRegistry = services.registry;
   const agents = agentsRegistryOf(input.ctx);
   const narrationChannel = agents !== undefined ? adaptAgentNarrationChannel(agents, undefined, diagEmit) : { send: async () => {} };
   const spawn = createInProcessDriverSpawn({
@@ -439,5 +446,5 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     event: "task-loop-tools",
     message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）`,
   });
-  return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery };
+  return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery, registry };
 }
