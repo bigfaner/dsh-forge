@@ -19,7 +19,7 @@
 - **词表**：`TASK_TYPES`、`TASK_TYPE_LABELS` 移除 `gate`；`ImplementationTaskType` 的排除项相应收窄。
 - **错误码**：`ERR_GATE_SUMMARY_REQUIRED` 及对应错误类、附载类型从 `lib/api` 与 `plugins/task-loop` 删除；web、task-loop、project、knowledge 四处的错误码到提示样式映射同步移除。
 - **任务域**：`plugins/task-loop/host/domain/tasks/` 下的 gate 分类映射与错误类删除；`packages/core/src/forge/tasks/` 中的 gate 摘要门、gate 弹性领取、gate 分类与对应测试同步删除。该目录的 validate / phase-deriver / evidence-pointer / persona 仍被 `packages/core/src/index.ts` 活装配消费，不可整目录删除。
-- **派发守卫**：`packages/core` 任务域 prompt 组装处的 `TASK_TYPES` 词表守卫对 `gate` 保留 fail-loud 拒绝。`plugins/task-loop` 任务域的词表守卫此前已随专家承载任务退役（新任务不再写词表值，`task_type` 不参与派发判定），词表外值照常派发，本批不改。两域对历史 gate 行的派发口径不同，是既有分叉。gate 弹性领取删除后，历史非终态 gate 行不再被自动领取，处置出口为 `updateTask` 改型到词表内类型。
+- **派发守卫**：两份任务域的派发径对历史 gate 行均 fail-loud 拒绝。`packages/core` 任务域保留 `TASK_TYPES` 词表守卫。`plugins/task-loop` 任务域的词表守卫此前已随专家承载任务退役（新任务不再写词表值），本批只加一条针对 `gate` 的窄守卫：空串占位与其它非 gate 值照常派发，行为不变（用户裁决 2026-11-30）。gate 弹性领取删除后，历史非终态 gate 行不再被自动领取，处置出口为 `updateTask` 改型到词表内类型。
 - **UI**：删除 `plugins/project/ui/dock-tabs/overview/drawer/type-templates/gate.tsx`；`routing.ts`、`index.tsx`、`timeline.tsx` 去掉 gate 分支；`detail-model.ts` 删除 `latestSubmitGateOf`，`gateSummary` 保留（submit 记录行仍消费）。
 - **历史数据**：读面对词表外的 `task_type` 旧值回落通用类型显示，不抛错；两份任务域的 list 测试保留 `gate` 旧值种行作为回落夹具。
 - **保持不变**：submit 的 gate 载荷解析、all-or-none 校验、AC 证据门。
