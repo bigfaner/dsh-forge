@@ -295,7 +295,11 @@ setTimeout(() => {
 	// 的 INFO:CONSOLE 行）向 stderr 恒写 UTF-8 字节——GBK 控制台直读即乱码（「绑定失配」呈
 	// 「缁戝畾澶遍厤」）。electron 拉起前 chcp 65001 归一；管道形态（无控制台）下失败静默 fail-soft。
 	if (process.platform === 'win32') {
-		spawnSync('cmd.exe', ['/d', '/s', '/c', 'chcp 65001>nul'], { stdio: 'ignore', windowsHide: true }) ; // shell-spawn-exempt: chcp 设控制台代码页，无等价非壳形态
+		// 命令解释器经系统变量取（%ComSpec%），不写死可执行名——跨平台形态单一
+		const comspec = process.env.ComSpec;
+		if (comspec !== undefined && comspec !== '') {
+			spawnSync(comspec, ['/d', '/s', '/c', 'chcp 65001>nul'], { stdio: 'ignore', windowsHide: true }); // shell-spawn-exempt: chcp 设控制台代码页，无等价非壳形态
+		}
 	}
 	const p = spawn(electronSpawnExe, [HOST_DIR, ...healSwitches, ...extraArgs], {
 		stdio: 'inherit',

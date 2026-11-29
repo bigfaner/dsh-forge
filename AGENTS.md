@@ -92,12 +92,14 @@
 
 | 门 | 命令 | 说明 |
 |---|---|---|
-| compile | `pnpm lint:types`（= `tsc -b`） | 全量类型编译；完整产物构建用 `pnpm build` |
-| fmt | `npx oxlint -c oxlint.config.ts --fix <路径>` | 无独立 formatter；oxlint --fix 承担自动修复 |
-| lint | `pnpm lint` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `pnpm lint:ox` |
-| test | `npx vitest run <受影响的测试文件或目录>` | **针对性执行受影响功能的单元测试，不跑全局**；契约测试用 `pnpm test:contract`；e2e 用 `pnpm test:e2e` |
+| compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
+| fmt | `node node_modules/oxlint/bin/oxlint -c oxlint.config.ts --fix <路径>` | 无独立 formatter；oxlint --fix 承担自动修复 |
+| lint | `node scripts/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` / `node scripts/lint-<名>.mjs` |
+| test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的单元测试，不跑全局**；e2e 用 `pnpm test:e2e` |
 
-- **test 纪律**：`pnpm test`（全局 `vitest run`）只作参考口径；agent 执行质量门时按本次改动定位受影响的测试文件/项目，针对性运行；全局跑仅在跨包重构或收口验收时使用。
+- **质量门命令直接调 node 入口，不经 `pnpm`/`npx`**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`scripts/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
+- **代码不写死平台专有命令**（含 lint、脚本、测试用例）：不写死 `cmd.exe`——命令解释器经 `process.env.ComSpec` 取；`taskkill`、`icacls`、`where.exe` 等 Windows 专有命令须位于 `process.platform === 'win32'` 分支内，其它平台走等价实现或直接跳过。`lints/lint-shell-spawn.mjs` 规则 1 机械拦截写死 cmd 的启动；其自测夹具内的 `cmd.exe` 字面量是规则的靶数据，不在此限。
+- **test 纪律**：全局 `vitest run` 只作参考口径；agent 执行质量门时按本次改动定位受影响的测试文件/项目，针对性运行；全局跑仅在跨包重构或收口验收时使用。
 - **测试策略正本**：测试分层、执行树布局、旅程/脚本目录约定与环境约束见 `docs/conventions/testing/core.md`——应用向 forge 测试链（test-gen-journeys → test-gen-contracts → test-gen-scripts → test-run）声明的策略与约束；技能在仓内探测该目录，在场即装载遵循。
 
 ## 5. Git 与提交
