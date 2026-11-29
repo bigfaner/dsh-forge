@@ -27,19 +27,12 @@ const PLUGIN_ROOTS: readonly { pluginName: string; dir: string; expectedKeys: st
     expectedKeys: [
       "architecture-reviewer",
       "bug-hunter",
-      "code-cleaner",
       "code-reviewer",
-      "delivery-engineer",
-      "doc-consolidator",
       "doc-reviewer",
-      "drift-auditor",
       "feature-builder",
-      "gate-keeper",
       "refactor-surgeon",
       "retro-reviewer",
-      "simplify-master",
       "spec-reviewer",
-      "summary-distiller",
       "task-reviewer",
       "tech-writer",
       "test-contract-author",
@@ -108,7 +101,7 @@ describe("真实 scan 链装载四插件随包 experts/ 目录", () => {
     }
   });
 
-  it("四插件同 registry（23/6/1/6 键），task-loop 23 键全量逐键断言", async () => {
+  it("四插件同 registry（16/6/1/6 键），task-loop 16 键全量逐键断言", async () => {
     const roots: ExpertRoot[] = PLUGIN_ROOTS.map(({ pluginName, dir }) => ({
       origin: "plugin" as const,
       dir,
@@ -121,7 +114,7 @@ describe("真实 scan 链装载四插件随包 experts/ 目录", () => {
         new Set(expectedKeys),
       ] as const),
     );
-    // 各插件键数（23/6/1/6）：按键集归属断言（四插件键集互不相交）
+    // 各插件键数（16/6/1/6）：按键集归属断言（四插件键集互不相交）
     for (const [pluginName, keys] of byPlugin) {
       const hit = reg
         .list()
@@ -131,9 +124,9 @@ describe("真实 scan 链装载四插件随包 experts/ 目录", () => {
         expect(entry.instanceId.startsWith(`${pluginName}#`)).toBe(true);
       }
     }
-    // task-loop 23 键全量逐键在场（全量断言锚）
+    // task-loop 16 键全量逐键在场（全量断言锚）
     const taskLoop = byPlugin.get("task-loop")!;
-    expect(taskLoop.size).toBe(23);
+    expect(taskLoop.size).toBe(16);
     for (const key of taskLoop) {
       const entry = reg.get(key);
       expect(entry?.instanceId.startsWith("task-loop#"), `task-loop 键 ${key}`).toBe(true);

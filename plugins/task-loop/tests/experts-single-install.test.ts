@@ -1,5 +1,5 @@
 // task-loop 单装降级门（expert-builtin-redistribution t-ac11）：无 expert-squad 时
-// ① 映射 17 键经 plugin 层 root 可扫描——registerRoot 缺席时直读不依赖（plugin-forge 式
+// ① 映射 10 键经 plugin 层 root 可扫描——registerRoot 缺席时直读不依赖（plugin-forge 式
 //    node:fs 直读随包 experts/ 目录配方，结构与 tests/experts-coverage.test.ts 同构）；
 // ② 专家缺席走通用 worker 兜底档——同 tests/dispatch/worker-route.test.ts 结算门既有
 //    结构对照，不新造结构。
@@ -21,21 +21,14 @@ function frontmatterName(file: string): string | undefined {
 }
 
 describe("单装降级门：plugin 层 root 直读（registerRoot 缺席时直读不依赖）", () => {
-  // 随包预设专家档案 17 人格键（DEFAULT_EXPERT_MAPPING 已随类型键退役删除——
+  // 随包预设专家档案 10 人格键（DEFAULT_EXPERT_MAPPING 已随类型键退役删除——
   // task-loop-expert-carried-tasks Goal #3；键面快照改本文件自持清单）
   const mappingKeys = [
     "feature-builder",
-    "delivery-engineer",
     "bug-hunter",
     "refactor-surgeon",
-    "code-cleaner",
-    "simplify-master",
-    "gate-keeper",
     "tech-writer",
-    "doc-consolidator",
-    "drift-auditor",
     "doc-reviewer",
-    "summary-distiller",
     "test-runner",
     "ui-craftsman",
     "test-journey-author",
@@ -43,9 +36,9 @@ describe("单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
     "test-script-author",
   ];
 
-  it("随包预设档案 17 键齐全（单源映射快照基数）", () => {
-    expect(mappingKeys).toHaveLength(17);
-    expect(new Set(mappingKeys).size).toBe(17);
+  it("随包预设档案 10 键齐全（单源映射快照基数）", () => {
+    expect(mappingKeys).toHaveLength(10);
+    expect(new Set(mappingKeys).size).toBe(10);
   });
 
   it("registerRoot 在场：plugin 层 root 以随包 experts/ 目录 + 本包包名注册一次（root 可扫描锚）", () => {
@@ -84,7 +77,7 @@ describe("单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
     expect(lines.some((l) => l.startsWith("warn:") && l.includes("experts 服务缺席"))).toBe(true);
   });
 
-  it("registerRoot 缺席时直读不依赖：随包 experts/ 目录逐键直读覆盖映射 17 键（单装无注册仍可扫描）", () => {
+  it("registerRoot 缺席时直读不依赖：随包 experts/ 目录逐键直读覆盖映射 10 键（单装无注册仍可扫描）", () => {
     expect(existsSync(expertsDir)).toBe(true);
     for (const key of mappingKeys) {
       const file = `${expertsDir}${key}.md`;
