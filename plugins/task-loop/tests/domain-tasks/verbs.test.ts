@@ -68,6 +68,38 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     expect(r.status).toBe("completed");
   });
 
+  it("pin（gate 退役回归·AC 证据门信息面）：AC 任务 gate.test≠true 拒且错误信息逐条含 AC 清单", async () => {
+    const t = await inFlightTask(["判据甲", "判据乙"]);
+    const err: unknown = await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
+      gate: { compile: true, fmt: true, lint: true, test: false },
+    }).then(
+      () => {
+        throw new Error("pin 反恒真哨兵：AC 任务 gate.test=false 的 success 结算不应通过");
+      },
+      (e: unknown) => e,
+    );
+    expect((err as { code?: string }).code).toBe("ERR_TEST_EVIDENCE_REQUIRED");
+    const message = (err as Error).message;
+    expect(message).toContain("判据甲");
+    expect(message).toContain("判据乙");
+  });
+
+  it("pin（gate 退役回归·blocked 载荷落账）：blocked 结算携带 gate 载荷 → evidence_json.gates 原样落账", async () => {
+    const t = await inFlightTask();
+    const gate = { compile: false, fmt: true, lint: true, test: false, coverage: 0.5 };
+    const r = await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "blocked", reason: "测试红",
+      blockClassification: { kind: "new-problem" },
+      gate,
+    });
+    expect(r.status).toBe("blocked");
+    const settle = h.db
+      .prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`)
+      .get(t.taskId) as { evidence_json: string };
+    expect(JSON.parse(settle.evidence_json)).toMatchObject({ reason: "测试红", gates: gate });
+  });
+
   it("双 warn 机械门①（ac-match 对齐改判）：句末「。」丢失（可对齐）→ 零 drift warn 不拒写；met=false 仍拒（ERR_AC_NOT_MET）", async () => {
     const diags: { level: string; event: string }[] = [];
     const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string }) => diags.push(p) };
@@ -386,7 +418,9 @@ describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
     expect(q2.latestSettlement).toBeDefined();
     expect(q2.latestSettlement).not.toHaveProperty("unmatchedSettled");
     // 无定义判据 → 无对齐目标，键缺席
-    const t3 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T3", type: "coding-feature" });
+    const t3 = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "T3", type: "coding-feature",
+    });
     await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha", localId: t3.localId } });
     await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
