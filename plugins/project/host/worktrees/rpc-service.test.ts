@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { WorktreeListRequest, WorktreeSealRequest } from '@dsh-forge/lib-api/dto/worktree'
 import { SessionSealedError } from './seal-guard.js'
 import {
@@ -23,14 +23,15 @@ import {
 } from './rpc-service.js'
 import { interceptSessionSends } from './send-guard.js'
 import { invalidateWorktreeList } from './git-read-cache.js'
-import { listWorktrees } from './worktree-ops.js'
+import { aheadBehind, listWorktrees } from './worktree-ops.js'
 
 // project-git-read-caching 1.3：listWorktrees 是清单缓存的生产缺省执行器
 // （readWorktreeList 缺省面）——经 vi 包装透传真实现做 git worktree list 计数，
 // 既有用例行为零变化（计数用例见文末「读面经清单缓存」describe）。
+// project-git-read-caching 2.2：aheadBehind 同缝包装——领先落后缓存的缺省执行器计数面。
 vi.mock('./worktree-ops.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./worktree-ops.js')>()
-  return { ...actual, listWorktrees: vi.fn(actual.listWorktrees) }
+  return { ...actual, listWorktrees: vi.fn(actual.listWorktrees), aheadBehind: vi.fn(actual.aheadBehind) }
 })
 
 /** 插件域扩展点桩（resolveProject 恒命中 C:/repo 主项目；worktreeDir 默认式样） */
@@ -1128,5 +1129,135 @@ describe('project-git-read-caching 1.3：service 读面经清单缓存（真仓 
     await service.remove({ projectRoot: root, path: wtB })
     const afterRemove = await service.list({ projectRoot: root })
     expect(afterRemove.entries.some((e) => norm(e.path) === norm(wtB))).toBe(false)
+  })
+})
+
+// ── project-git-read-caching 2.2：aheadBehind 缓存接入 service 与 seal ──
+// 计数口径：vi 包装的 aheadBehind 即领先落后缓存的生产缺省执行器——调用次数 = git 探测
+// 次数。aheadBehindOp 替身在场时 service 直走替身（替身计数不被缓存绕过——listRows 同缝），
+// 本区用例一律不注入替身，证明缺省面经缓存；seal 用例用临时 git 仓走真实判定链。
+describe('project-git-read-caching 2.2：aheadBehind 通道与 seal 经领先落后缓存', () => {
+  const rowsFor = () => [{ path: WT_A, branch: 'feat/a', detached: false, bare: false }]
+  const rowsAsync = async () => rowsFor()
+  const abCalls = (): number => vi.mocked(aheadBehind).mock.calls.length
+  const originalAheadBehind = vi.mocked(aheadBehind).getMockImplementation()
+
+  afterEach(() => {
+    invalidateWorktreeList() // 清两族缓存（aheadBehind 缓存与清单缓存同链失效）
+    vi.mocked(aheadBehind).mockClear()
+    if (originalAheadBehind !== undefined) vi.mocked(aheadBehind).mockImplementation(originalAheadBehind)
+  })
+
+  it('AC：分支无上游的空结果进缓存——有效期内重复请求不重复探测上游', async () => {
+    vi.mocked(aheadBehind).mockImplementation(async () => null)
+    const service = createWorktreeRpcService({ gitWorktree: fakeExt, listWorktreeRows: rowsAsync })
+    const first = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    const second = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    expect(first).toEqual({ counts: null })
+    expect(second).toEqual({ counts: null })
+    expect(abCalls()).toBe(1) // 第二次命中缓存——零新探测
+  })
+
+  it('AC：缓存有效期可经插件装载配置设定（aheadBehindTtlMs=0 → 每次重新探测）', async () => {
+    vi.mocked(aheadBehind).mockImplementation(async () => ({ ahead: 1, behind: 2 }))
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      listWorktreeRows: rowsAsync,
+      aheadBehindTtlMs: 0, // 0ms 有效期——读取即过期，逐请求重探
+    })
+    const first = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    const second = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    expect(first).toEqual({ counts: { ahead: 1, behind: 2 } })
+    expect(second).toEqual({ counts: { ahead: 1, behind: 2 } })
+    expect(abCalls()).toBe(2)
+  })
+
+  it('AC：探测失败的结果不进缓存——下一次请求重新探测（degraded 标志保持）', async () => {
+    const warns: string[] = []
+    vi.mocked(aheadBehind).mockImplementation(async () => {
+      throw new Error('probe boom')
+    })
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      listWorktreeRows: rowsAsync,
+      warn: (l) => warns.push(l),
+    })
+    const first = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    expect(first.counts).toBeNull()
+    expect(first.degraded).toBe(true)
+    expect(warns.join('\n')).toContain('worktree-ahead-behind-degraded')
+    const second = await service.aheadBehind({ projectRoot: 'C:/repo', path: WT_A })
+    expect(second.counts).toBeNull()
+    expect(abCalls()).toBe(2) // 失败未落缓存——第二次重新探测
+  })
+
+  it('AC：checks 通道经缓存——两次 checks 只执行一次 aheadBehind 探测', async () => {
+    vi.mocked(aheadBehind).mockImplementation(async () => ({ ahead: 0, behind: 0 }))
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      listWorktreeRows: rowsAsync,
+      worktreeStatusOp: async () => ({ dirtyCount: 0 }),
+    })
+    const c1 = await service.checks({ projectRoot: 'C:/repo', path: WT_A })
+    const c2 = await service.checks({ projectRoot: 'C:/repo', path: WT_A })
+    expect(c1.aheadCount).toBe(0)
+    expect(c2.aheadCount).toBe(0)
+    expect(abCalls()).toBe(1)
+  })
+
+  describe('seal 失败语义透传（临时 git 仓 + 真实判定链）', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wt-cache-2-2-'))
+    const wt = join(root, 'wt-a')
+    const git = (args: string[], cwd = root): void => {
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test', ...args], { cwd, windowsHide: true })
+    }
+    const extFor = {
+      getExtensionPoints: () => ({
+        resolveProject: async (cwd: string) =>
+          cwd === root || cwd.startsWith(root) ? { projectId: 'p1', projectRoot: root, isGit: true } : null,
+        getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
+      }),
+    }
+
+    beforeAll(() => {
+      git(['init', '--initial-branch', 'main'])
+      git(['commit', '--allow-empty', '-m', 'seed'])
+      git(['worktree', 'add', '-b', 'feat/a', wt])
+    })
+    afterAll(() => {
+      try {
+        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      } catch {
+        // 清理 EPERM 为本机环境慢性问题（同 1.3 fixture 口径），不反噬用例结论
+      }
+    })
+
+    it('AC：seal 探测失败不落缓存——seal aheadBehind 仍为 null，下次请求重新探测', async () => {
+      vi.mocked(aheadBehind).mockImplementation(async () => {
+        throw new Error('seal probe boom')
+      })
+      invalidateWorktreeList(root)
+      const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
+      const service = createWorktreeRpcService({ gitWorktree: extFor, sessionPersistence: persistence })
+      const first = await service.seal({ sessionId: 's1', cwd: wt })
+      expect(first.isGit).toBe(true)
+      expect(first.aheadBehind).toBeNull() // 失败折 null——对外形状不变
+      expect(abCalls()).toBe(1)
+      const second = await service.seal({ sessionId: 's1', cwd: wt })
+      expect(second.aheadBehind).toBeNull()
+      expect(abCalls()).toBe(2) // 失败未落缓存——重新探测
+    })
+
+    it('AC：seal 走缓存——两次 seal（同树同分支）只探测一次', async () => {
+      vi.mocked(aheadBehind).mockImplementation(async () => null)
+      invalidateWorktreeList(root)
+      const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
+      const service = createWorktreeRpcService({ gitWorktree: extFor, sessionPersistence: persistence })
+      const first = await service.seal({ sessionId: 's1', cwd: wt })
+      const second = await service.seal({ sessionId: 's1', cwd: wt })
+      expect(first.aheadBehind).toBeNull()
+      expect(second.aheadBehind).toBeNull()
+      expect(abCalls()).toBe(1) // 空结果（无上游）进缓存——第二次零探测
+    })
   })
 })

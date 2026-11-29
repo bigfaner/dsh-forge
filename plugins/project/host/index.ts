@@ -125,6 +125,8 @@ export interface ProjectHostConfig {
   };
   /** 诊断缝（缺省 console 兜底——diag-emit 纪律 console 豁免面同插件先例） */
   readonly diag?: SeamDiag;
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒；两条装配路径均下发） */
+  readonly aheadBehindTtlMs?: number;
   /** INV-3 组合装载标记（forge patch 成员行下发 comboMark: true——solo patch 行越装缺此键） */
   readonly comboMark?: boolean;
 }
@@ -243,6 +245,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     workspaceRegistry: (config.registry as WorktreesRegistryFace | undefined) ?? defaultRegistry(),
     rootService: rootServiceOf(face),
     onDiag: diag,
+    aheadBehindTtlMs: config.aheadBehindTtlMs,
   });
 
   // 三运行时事实自装配（forge-dirs-unification §2.4/§2.6）：workspaceRoot 经官方宿主工作区面

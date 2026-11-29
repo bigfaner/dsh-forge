@@ -33,7 +33,8 @@ import {
   worktreeNameOf,
 } from './git-client.js'
 import { createBindEvents, type BindEvents } from './bind-events.js'
-import { invalidateWorktreeList, readWorktreeList } from './git-read-cache.js'
+import { invalidateWorktreeList, readAheadBehind, readWorktreeList } from './git-read-cache.js'
+import type { AheadBehind } from './worktree-ops.js'
 
 /** worktree 存放目录段（Port 投影/兜底扩展点/host 常驻装配三面单源——禁字面量散落） */
 export const WORKTREE_DIR_RELATIVE = '.forge/worktrees'
@@ -171,6 +172,8 @@ export interface WorktreeServiceDeps {
   readonly defaultBranchOp?: typeof defaultBranchOp | undefined
   readonly worktreeStatusOp?: typeof worktreeStatus | undefined
   readonly aheadBehindOp?: typeof aheadBehindOp | undefined
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——插件装载配置下发；缺省 60 秒） */
+  readonly aheadBehindTtlMs?: number | undefined
   readonly onWorktreeSetChanged?: ((worktreePath?: string) => Promise<void> | void) | undefined
   readonly warn?: (message: string) => void
   readonly createDiag?: (message: string) => void
@@ -213,6 +216,14 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   // ——git-anchor runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
   const listRows = (projectRoot: string) =>
     deps.listWorktreeRows !== undefined ? deps.listWorktreeRows(projectRoot) : readWorktreeList(projectRoot)
+  // aheadBehind 读面经缓存（project-git-read-caching 2.2 接线）：替身在场直走替身（替身计数
+  // 不被缓存绕过——listRows 同缝）；缺省 = 生产领先落后缓存 readAheadBehind（有效期经插件
+  // 装载配置下发，缺省 60 秒）。失败不落缓存（下次读取重新探测），失败语义与直读一致；
+  // 无上游空结果进缓存。aheadBehind 通道已有的 degraded 标志保持不变（失败照常折 null+warn）。
+  const aheadBehindRows = (worktreePath: string, branch: string): Promise<AheadBehind | null> =>
+    deps.aheadBehindOp !== undefined
+      ? aheadBehindOpImpl(worktreePath, branch)
+      : readAheadBehind(worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs })
   // 重路由目标 / list present 共源活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实）
   const presentOf = deps.pathPresent ?? defaultPathPresent
   const resolveGitWorktree = (): GitWorktreeServiceFace | undefined =>
@@ -437,7 +448,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       if (entry === undefined || entry.branch === null) return { counts: null }
       // cwd 纪律（1.19 审计）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
       let probeFailed = false
-      const counts = await aheadBehindOpImpl(request.path, entry.branch).catch((cause: unknown) => {
+      const counts = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
         // 补点（clean-code-review P1-2）：探测失败归 null 与无 upstream 同形——warn + degraded 显式化
         probeFailed = true
         warn(`[git-worktree] worktree-ahead-behind-degraded：ahead/behind 探测失败（fail-soft 归 null）：${request.path}：${String(cause)}`)
@@ -498,7 +509,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       let ahead: { ahead: number; behind: number } | null = null
       if (entry?.branch !== undefined && entry?.branch !== null) {
         // cwd 纪律（1.19 审计）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
-        ahead = await aheadBehindOpImpl(request.path, entry.branch).catch((cause: unknown) => {
+        ahead = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
           // 补点（clean-code-review P1-2）：ahead 探测失败假 0 显式化
           aheadDegraded = true
           warn(`[git-worktree] worktree-checks-degraded：ahead/behind 探测失败（fail-soft 归 aheadCount 0）：${request.path}：${String(cause)}`)

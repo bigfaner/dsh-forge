@@ -3,7 +3,7 @@
 // G7② 判序：request.cwd 在场时先查项目能力缓存——判非 git 直接返回（零会话日志读）。
 // 依赖方向：service 单向（type-only import 协作面）；留痕惰性补写经 bind-events 注入实例。
 import type { WorktreeSealRequest, WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
-import { aheadBehind } from './worktree-ops.js'
+import { readAheadBehind } from './git-read-cache.js'
 import { evaluateSeal, normalizePathForCompare } from './seal-guard.js'
 import { readLatestWorktreeBind } from './session-attach.js'
 import { worktreeNameOf } from './git-client.js'
@@ -50,8 +50,13 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents)
     }
     const decision = presentUnknown ? { sealed: false } : evaluateSeal({ worktreePath: cwd, branch }, present)
     // aheadBehind = 树级操作（cwd 纪律同 aheadBehind 通道）——host 解析面单点，随 seal 通道
-    // 一次带回（chip §2.3.1 内联展示数据源）；branch 落空（detached/unborn）= null 零注入
-    const counts = branch === '' ? null : await aheadBehind(cwd, branch).catch(() => null)
+    // 一次带回（chip §2.3.1 内联展示数据源）；branch 落空（detached/unborn）= null 零注入。
+    // 失败语义透传（project-git-read-caching 2.2）：读面经领先落后缓存，失败不落缓存
+    // （下次请求重新探测），seal 返回值 aheadBehind 仍为 null（对外形状不变）；debug 留痕不静默。
+    const counts = branch === '' ? null : await readAheadBehind(cwd, branch).catch((cause: unknown) => {
+      deps.debugDiag?.(`[git-worktree] seal aheadBehind 探测失败（不落缓存，下次重新探测）：cwd=${cwd}：${String(cause)}`)
+      return null
+    })
     // 漂移判定（binding-derivation §2.2/§2.6）：实时 branch ≠ 留痕 branch → branchDrift
     // （banner 数据源，判定随 seal 现算）+ 触发/消除边沿 bind-drift 埋点（info）与
     // forge/binding-mismatch 推送。留痕缺读：缺留痕时首次校验以实时 branch 惰性补写

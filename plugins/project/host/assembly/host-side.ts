@@ -49,6 +49,8 @@ export interface ProjectHostSideDeps {
   readonly bindDiag: (message: string) => void
   /** binding-derivation §2.6：bind-drift 漂移埋点 emit 缝（info 级——触发与消除） */
   readonly bindDriftDiag: (message: string) => void
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒；缺席 = 缺省） */
+  readonly aheadBehindTtlMs?: number | undefined
 }
 
 /** 装配返回面：service → forgeWorktree 桥服务；revokeSendGuard → 宿主关停链撤销缝 */
@@ -191,6 +193,8 @@ export function assembleProjectHostSide(
           // 推送失败不反压 seal 判定链（fail-soft）
         }
       },
+      // project-git-read-caching 2.2：aheadBehind 缓存有效期（插件装载配置下发到 service）
+      aheadBehindTtlMs: deps.aheadBehindTtlMs,
     })
     // G7① 发送拦截撤销缝（装配门在工厂内——能力解析后 install，关停链 revoke）
     return { service: assembled.service, revokeSendGuard: assembled.revokeSendGuard }

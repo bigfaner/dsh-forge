@@ -56,6 +56,8 @@ export interface WorktreeRpcHostInjection {
   readonly debugDiag?: ((message: string) => void) | undefined
   /** forge/binding-mismatch 漂移推送缝（host ctx.emit → forge-stream 镜像） */
   readonly bindingMismatchEmit?: ((payload: ForgeBindingMismatchEvent) => void) | undefined
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒） */
+  readonly aheadBehindTtlMs?: number | undefined
 }
 
 /** 装配返回面：service → forgeWorktree 桥服务；revokeSendGuard → 宿主关停链撤销缝 */
@@ -87,6 +89,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     bindDriftDiag,
     bindingMismatchEmit,
     debugDiag,
+    aheadBehindTtlMs,
   } = injection
   const service: WorktreeRpcService = createWorktreeRpcService({
     gitWorktree: getGitWorktree,
@@ -102,6 +105,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     bindDriftDiag,
     bindingMismatchEmit,
     debugDiag,
+    aheadBehindTtlMs,
   })
   let revoke: (() => void) | undefined
   let sendGuardInstalled = false

@@ -23,6 +23,8 @@ export interface WorktreesPortDeps {
   /** sessionPersistence root 锚定取法（逐调用现查不缓存——AGENTS 1.6；缺席 = undefined） */
   readonly rootService: (name: string) => unknown;
   readonly onDiag: SeamDiag;
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒；缺席 = 缺省） */
+  readonly aheadBehindTtlMs?: number | undefined;
 }
 
 /**
@@ -61,6 +63,7 @@ export function createWorktreesResident(deps: WorktreesPortDeps): () => Worktree
       workspaceRegistry: deps.workspaceRegistry,
       sessionPersistence,
       warn: deps.onDiag,
+      aheadBehindTtlMs: deps.aheadBehindTtlMs,
     }));
   return (): WorktreeServicePort => {
     const svc = svcOnce();
