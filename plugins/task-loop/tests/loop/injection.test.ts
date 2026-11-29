@@ -2,7 +2,7 @@
 // 占位符完整性校验）。投影事实全读自 LoopRegistry 双册：running 仅 owner；
 // suspended/awaiting owner∪接管集；无命中空串（零固定税）；残留 <...> 占位符 =
 // fail-soft 该段置空 + 告警；同一会话多条登记各渲染一段（运行中在前）。
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
@@ -21,6 +21,7 @@ import {
   renderP3,
   renderP9,
   renderStateSection,
+  resetLoopInjectionLog,
   payloadOf,
   type AcReconciliationItem,
   type BlockedTaskExtras,
@@ -1083,5 +1084,67 @@ describe('AC 对账节与评审材料面（spec §2.2——收口代码评审指
 describe('section 装配常量', () => {
   it('段名与 order 常量在场（index.ts 注册面同源）', async () => {
     expect(FORGE_DISPATCH_LOOP_SECTION_NAME).toBe('forge:dispatch-loop')
+  })
+})
+
+describe('renderInjection · loop-injection 状态日志（渲染出口发射缝）', () => {
+  beforeEach(() => {
+    resetLoopInjectionLog()
+  })
+
+  /** 发射缝桩（vi.fn 收事件） */
+  function statusLogOf(): { emit: ReturnType<typeof vi.fn> } {
+    return { emit: vi.fn() }
+  }
+
+  it('文本首现：追加一条 loop-injection——含容器、会话与注入全文（不截断），零诊断日志', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 1, pending: 2, blocked: 0 } }))
+    const statusLog = statusLogOf()
+    const text = renderInjection('sess-a1', registry, undefined, statusLog)
+    expect(text).not.toBe('')
+    expect(statusLog.emit).toHaveBeenCalledTimes(1)
+    const event = statusLog.emit.mock.calls[0]?.[0]
+    expect(event.type).toBe('loop-injection')
+    expect(event.sessionId).toBe('sess-a1')
+    expect(event.slug).toBe('dispatch-loop-hardening')
+    expect(event.payload).toEqual({ text, sessionId: 'sess-a1', contextSlug: 'dispatch-loop-hardening' })
+    expect(event.payload.text).toBe(text) // 全文不截断
+  })
+
+  it('文本未变的回合不重复记录；文本一变即记全文', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() })
+    registry.register(record)
+    const statusLog = statusLogOf()
+    renderInjection('sess-a1', registry, undefined, statusLog)
+    expect(statusLog.emit).toHaveBeenCalledTimes(1)
+    // 未变：重复渲染零追加
+    renderInjection('sess-a1', registry, undefined, statusLog)
+    expect(statusLog.emit).toHaveBeenCalledTimes(1)
+    // 一变：进度计数变化 → 记新全文
+    record.progress = { completed: 3, pending: 1, blocked: 0 }
+    renderInjection('sess-a1', registry, undefined, statusLog)
+    expect(statusLog.emit).toHaveBeenCalledTimes(2)
+    expect(statusLog.emit.mock.calls[1]?.[0].payload.text).toContain('已完成 3')
+  })
+
+  it('空注入（无命中登记）不记录；发射缝缺席零影响；渲染失败兜底径同样按最终文本记录', () => {
+    const registry = createLoopRegistry()
+    const statusLog = statusLogOf()
+    // 无命中 → 空串零记录
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
+    expect(renderInjection('sess-b2', registry, undefined, statusLog)).toBe('')
+    expect(statusLog.emit).not.toHaveBeenCalled()
+    // 缝缺席：零异常
+    expect(() => renderInjection('sess-a1', registry)).not.toThrow()
+    // 兜底径：渲染抛错走兜底文本，最终文本变化仍记录
+    const record = recordOf({ id: 'loop-2', ownerSessionId: 'sess-x' })
+    Object.defineProperty(record, 'loopEnd', { get() { throw new Error('boom') } })
+    registry.register(record)
+    registry.awaitHandling(record)
+    const text = renderInjection('sess-x', registry, undefined, statusLog)
+    expect(statusLog.emit).toHaveBeenCalledTimes(1)
+    expect(statusLog.emit.mock.calls[0]?.[0].payload.text).toBe(text)
   })
 })

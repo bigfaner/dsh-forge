@@ -26,6 +26,9 @@ describe('pin ㉑-1 判别联合 ↔ 运行期枚举全等（两层抽象）', (
       'proposal-created',
       'triage-decided',
       'triage-outcome',
+      'loop-state',
+      'loop-injection',
+      'loop-rebuild',
     ])
   })
 
@@ -41,6 +44,9 @@ describe('pin ㉑-1 判别联合 ↔ 运行期枚举全等（两层抽象）', (
       'proposal-created': 'proposal-created',
       'triage-decided': 'triage-decided',
       'triage-outcome': 'triage-outcome',
+      'loop-state': 'loop-state',
+      'loop-injection': 'loop-injection',
+      'loop-rebuild': 'loop-rebuild',
     }
     expectTypeOf<keyof typeof exhaustive>().toEqualTypeOf<ForgePluginEventType>()
     expect(Object.keys(exhaustive).sort()).toEqual([...FORGE_PLUGIN_EVENT_TYPES].sort())

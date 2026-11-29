@@ -19,7 +19,7 @@ import {
   resolveProjectKey,
   type ForgeDirDeclaration,
 } from "@dsh-forge/lib-path";
-import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT } from "@dsh-forge/lib-api/dto/forge";
+import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, type ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import { domainDbFileName, openDomainDb, type DomainDb } from "../db/connection.js";
 import { createCheckpointsService, type CheckpointsService } from "../domain/checkpoints/service.js";
 import { listDistinctProjectKeys } from "../domain/tasks/query.js";
@@ -595,6 +595,34 @@ interface AwaitingRebuildDeps {
 }
 
 /**
+ * loop-rebuild 状态日志发射（end-of-loop-instruction 1.11——启动重建逐容器一条，经事件
+ * 总线由 dispatch.jsonl 唯一写者落盘；三类状态日志事件不产生诊断日志——发射失败 fail-soft
+ * 静默）。发起会话缺席（空串）或发射缝缺席 = 跳过；发射前直记会话容器目录（写者归属
+ * 判定的落盘前提，幂等不覆写）。
+ */
+function emitLoopRebuildLog(
+  sink: ForgeEventSink | undefined,
+  slug: string,
+  ownerSessionId: string,
+  containerDir: string,
+  state: { readonly verb: string; readonly scenario: string; readonly rebuilt: boolean },
+): void {
+  if (sink === undefined || slug === "" || ownerSessionId === "") return;
+  try {
+    sink.remember(ownerSessionId, containerDir);
+    sink.emit({
+      ts: Date.now(),
+      sessionId: ownerSessionId,
+      slug,
+      type: "loop-rebuild",
+      payload: { ...state, contextSlug: slug },
+    } as ForgePluginEvent);
+  } catch {
+    // fail-soft——状态日志失败径零诊断（发射链断不外溢）
+  }
+}
+
+/**
  * 启动重建等待处理的登记（reconcile 对账后追加步——end-of-loop-instruction 1.8）：
  * 逐容器（task_tasks 去重枚举）读 dispatch.jsonl 取最后一条 loop-state——
  * · finish-all/timeout/halt/suspend：重建为等待处理的登记，发起会话与接管集取自事件；
@@ -604,8 +632,9 @@ interface AwaitingRebuildDeps {
  * · 容器内循环来源的已挂起任务不论 verb 一律入 rebuild.leftoverSuspended（循环级「遗留」行）；
  * · startup/stop/无事件：不重建。
  * 多条登记按事件时间先后排序入册；全径 fail-soft——单容器失败 warn 留痕不阻载。
- * 注：`loop-rebuild` 状态日志事件待 lib 事件全集收录后接线（bus 信封守卫 fail-loud，
- * 类型缺席即拒发——不预埋必炸的发射点）。
+ * loop-rebuild 状态日志（end-of-loop-instruction 1.11）：逐容器发射缝在场即发一条——
+ * 容器、最后一条 loop-state 的 verb 与 scenario、是否重建；不产生诊断日志（落盘前提
+ * 缺席的告警归写者既有径）。
  */
 function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
   return async (): Promise<void> => {
@@ -629,7 +658,22 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
             break;
           }
         }
-        if (last === undefined || !REBUILD_VERBS.has(last.state.verb)) continue; // startup/stop/无事件——不重建，无告警（常态面）
+        if (last === undefined || !REBUILD_VERBS.has(last.state.verb)) {
+          // loop-rebuild 状态日志（逐容器一条——不可重建容器也记：verb/scenario 取最后一条
+          // loop-state，rebuilt=false；无 loop-state 事件或发起会话缺席 = 信封 sessionId
+          // 不可填，跳过 fail-soft、零诊断）。先直记容器目录再发——写者归属判定的落盘前提。
+          emitLoopRebuildLog(deps.forgeEvents, container.slug, last?.ownerSessionId ?? "", containerDir, {
+            verb: last?.state.verb ?? "",
+            scenario: last?.state.scenario ?? "",
+            rebuilt: false,
+          });
+          continue; // startup/stop/无事件——不重建，无告警（常态面）
+        }
+        emitLoopRebuildLog(deps.forgeEvents, container.slug, last.ownerSessionId, containerDir, {
+          verb: last.state.verb,
+          scenario: last.state.scenario,
+          rebuilt: true,
+        });
         const record = await buildRebuiltRecord({
           db: deps.db,
           tasks: deps.tasks,

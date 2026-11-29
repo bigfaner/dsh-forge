@@ -16,7 +16,10 @@
 // 状态词只用标准词：任务状态取 lib/api 任务状态标签；循环状态取 forge/progress 场景码
 // 界面标签（loopStateTitleWord 单源；挂起用徽记「挂起」）。同一会话多条登记各渲染一段
 // ——运行中在前，挂起与等待处理按进入该状态的先后在后；协作规则只在运行中场景出现。
+// 渲染出口挂 loop-injection 状态日志发射缝（1.11——注入全文变化才记、未变不重复记，
+// 全文不截断；三类状态日志事件不产生诊断日志）。
 import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
+import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
@@ -718,6 +721,43 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
 }
 
 /**
+ * loop-injection 发射缝（状态日志——end-of-loop-instruction 1.11：某会话渲染出的注入文本
+ * 与上一次记录不同时经此缝向 dispatch.jsonl 追加一条 loop-injection；文本未变不重复记，
+ * 全文不截断。三类状态日志事件不产生诊断日志——本缝零 diag、发射失败 fail-soft 静默）。
+ */
+export interface LoopInjectionStatusLog {
+  readonly emit: (event: ForgePluginEvent) => void;
+}
+
+/** 会话 → 上一次记录的注入全文（去重记忆——renderInjection 发射径单源；进程内态） */
+const LAST_INJECTION_TEXT = new Map<string, string>();
+
+/** 清空注入去重记忆（测试面——跨用例隔离） */
+export function resetLoopInjectionLog(): void {
+  LAST_INJECTION_TEXT.clear();
+}
+
+/**
+ * 渲染出口的 loop-injection 发射（缝在场 ∧ 全文非空 ∧ 与上一次记录不同才发——空注入
+ * 不记也无容器可归属；事件失败 fail-soft 静默，零诊断日志）。
+ */
+function emitLoopInjection(statusLog: LoopInjectionStatusLog | undefined, agentId: string, contextSlug: string, text: string): void {
+  if (statusLog === undefined || text === "" || contextSlug === "" || LAST_INJECTION_TEXT.get(agentId) === text) return;
+  try {
+    statusLog.emit({
+      ts: Date.now(),
+      sessionId: agentId,
+      slug: contextSlug,
+      type: "loop-injection",
+      payload: { text, sessionId: agentId, contextSlug },
+    } as ForgePluginEvent);
+  } catch {
+    return;
+  }
+  LAST_INJECTION_TEXT.set(agentId, text);
+}
+
+/**
  * section 回调体：遍历登记双册，按「归属 / 挂起 / 接管集」投影渲染状态段（零影子状态）。
  * 资格：running 仅 owner；suspended 与 awaiting owner∪接管集。段序 = 运行中在前，
  * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
@@ -731,6 +771,7 @@ export function renderInjection(
   agentId: string,
   registry: Pick<LoopAwaitingRegistry, "all" | "awaitingAll">,
   diag?: ForgeDiagEmitFace,
+  statusLog?: LoopInjectionStatusLog,
 ): string {
   const entitled = (record: LoopRecord): boolean => record.ownerSessionId === agentId || record.takeoverSessions.has(agentId);
   const active = registry.all();
@@ -767,5 +808,8 @@ export function renderInjection(
     ...(ownsRunning ? [renderP1(payloadOf(sections[0]!.record))] : []),
     ...sections.map(renderOneSection),
   ];
-  return parts.filter((part) => part !== "").join("\n\n");
+  const text = parts.filter((part) => part !== "").join("\n\n");
+  // 渲染出口状态日志（end-of-loop-instruction 1.11——文本与上一次记录不同才追加 loop-injection）
+  emitLoopInjection(statusLog, agentId, sections[0]!.record.source.slug, text);
+  return text;
 }

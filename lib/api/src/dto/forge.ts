@@ -1516,6 +1516,33 @@ export interface LoopStatePayload {
   contextSlug: string
 }
 
+/**
+ * loop-injection 载荷（状态日志——主 agent 实际看到的注入全文追加进容器 dispatch.jsonl；
+ * 某会话渲染出的注入文本与上一次记录不同时记一条，文本未变不重复记，全文不截断）。
+ */
+export interface LoopInjectionPayload {
+  /** 注入全文（不截断——渲染出口产出的最终文本） */
+  text: string
+  /** 渲染会话 id */
+  sessionId: string
+  /** 容器 slug（写者归属判定来源之一——取该会话首段命中登记的容器） */
+  contextSlug: string
+}
+
+/**
+ * loop-rebuild 载荷（状态日志——启动重建逐容器一条追加进容器 dispatch.jsonl）。
+ */
+export interface LoopRebuildPayload {
+  /** 最后一条 loop-state 的 verb（容器无 loop-state 事件 = 空串） */
+  verb: string
+  /** 最后一条 loop-state 的 scenario（容器无 loop-state 事件 = 空串） */
+  scenario: string
+  /** 是否重建为等待处理的登记 */
+  rebuilt: boolean
+  /** 容器 slug（写者归属判定来源之一） */
+  contextSlug: string
+}
+
 /** tool-error 载荷（forge tool 面 typed error） */
 export interface ToolErrorPayload {
   verb: string
@@ -1554,6 +1581,8 @@ export type ForgePluginEventVariant =
   | { type: 'triage-decided'; payload: TriageDecidedPayload }
   | { type: 'triage-outcome'; payload: TriageOutcomePayload }
   | { type: 'loop-state'; payload: LoopStatePayload }
+  | { type: 'loop-injection'; payload: LoopInjectionPayload }
+  | { type: 'loop-rebuild'; payload: LoopRebuildPayload }
 
 /** ForgePluginEvent = 信封 × 事件内型（两层抽象；判别字段 = type——exhaustive switch 锚） */
 export type ForgePluginEvent = ForgePluginEventEnvelope & ForgePluginEventVariant
@@ -1571,6 +1600,8 @@ export const FORGE_PLUGIN_EVENT_TYPES = [
   'triage-decided',
   'triage-outcome',
   'loop-state',
+  'loop-injection',
+  'loop-rebuild',
 ] as const
 
 export type ForgePluginEventType = (typeof FORGE_PLUGIN_EVENT_TYPES)[number]
