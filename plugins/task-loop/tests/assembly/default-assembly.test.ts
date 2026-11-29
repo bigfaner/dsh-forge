@@ -11,8 +11,21 @@ import taskLoopPlugin from "../../host/index.js";
 import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import { assembleTaskLoopServices, type TaskLoopAssembly } from "../../host/assembly/default-assembly.js";
 import { forgeLogFileOf } from "../../host/events/log-listener.js";
-import { renderStateSection } from "../../host/loop/injection.js";
+import { renderInjection } from "../../host/loop/injection.js";
 import { createLoopRegistry, type LoopAwaitingRegistry } from "../../host/loop/registry.js";
+
+/** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined；直通原实现） */
+const driverDepsCapture = vi.hoisted(() => ({ deps: undefined as { settings?: { get(): Promise<unknown> } } | undefined }));
+vi.mock("../../host/loop/driver.js", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../../host/loop/driver.js")>();
+  return {
+    ...mod,
+    createLoopDriver: (deps: Parameters<typeof mod.createLoopDriver>[0]) => {
+      driverDepsCapture.deps = deps as never;
+      return mod.createLoopDriver(deps);
+    },
+  };
+});
 
 const WS = "Z:\\project\\rebuild-demo";
 const PROJECT_KEY = deriveDirName(WS);
@@ -128,7 +141,10 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     // 挂起投影（deadlock 升级载荷——S3 渲染通道）
     expect(record.suspended?.escalation.kind).toBe("deadlock");
     expect(record.suspended?.escalation.source).toEqual({ slug: "rebuild-suspend" });
-    const text = renderStateSection(record, "suspended");
+    // 注入断言走全链（与 injection.test.ts 同径——经 awaitHandling 入等待处理册 +
+    // renderInjection awaiting 相位，不手传相位旁路自证）
+    harness.registry.awaitHandling(record);
+    const text = renderInjection(OWNER, harness.registry);
     expect(text).toContain("【任务循环·挂起】rebuild-suspend");
     // 重建径（verb=suspend）状态行换写「进程重启，循环不可续跑」（1.8——S3_REBUILT_SUSPEND_STATUS_LINE）
     expect(text).toContain("循环受阻——进程重启，循环不可续跑。");
@@ -394,5 +410,38 @@ describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     const checkpoints = ctxServices[FORGE_CHECKPOINTS_SERVICE_KEY] as { listCheckpoints(q: { projectKey: string; slug: string }): Promise<unknown[]> };
     expect(await checkpoints.listCheckpoints({ projectKey: PROJECT_KEY, slug: SLUG })).toHaveLength(2);
     dispose();
+  });
+
+  describe("驱动器径 settings 读缝生产接线（N1″——飞轮阈值两径同口径）", () => {
+    it("生产装配入口：createLoopDriver 注入的读面读 forgeSettings 当前值——改设置后驱动器写回阈值随之变化", async () => {
+      const home = tempRoot("task-loop-driver-home-");
+      const tasksHome = tempRoot("task-loop-driver-");
+      const ctxServices: Record<string, unknown> = {};
+      let threshold = 2;
+      ctxServices["forgeSettings"] = { get: async () => ({ flywheel: { reviewWaveThreshold: threshold } }) };
+      const { dispose } = apply(ctxServices, home, tasksHome);
+      try {
+        // 装配锚：注入行被删 → deps.settings 缺席 → 本断言红
+        expect(driverDepsCapture.deps?.settings).not.toBeUndefined();
+        // 读面现查语义：每调现读（AGENTS 1.6）——驱动器收口写回时阈值 = 设置当前值
+        expect(await driverDepsCapture.deps!.settings!.get()).toMatchObject({ flywheel: { reviewWaveThreshold: 2 } });
+        threshold = 5;
+        expect(await driverDepsCapture.deps!.settings!.get()).toMatchObject({ flywheel: { reviewWaveThreshold: 5 } });
+      } finally {
+        dispose();
+      }
+    });
+
+    it("forgeSettings 缺席 → 驱动器读面 get() = undefined（消费侧回落默认 6 语义）", async () => {
+      const home = tempRoot("task-loop-driver-home-");
+      const tasksHome = tempRoot("task-loop-driver-");
+      const { dispose } = apply({}, home, tasksHome);
+      try {
+        expect(driverDepsCapture.deps?.settings).not.toBeUndefined();
+        expect(await driverDepsCapture.deps!.settings!.get()).toBeUndefined();
+      } finally {
+        dispose();
+      }
+    });
   });
 });

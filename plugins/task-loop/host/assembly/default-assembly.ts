@@ -321,6 +321,11 @@ export interface TaskLoopAssembly {
    * 启动重建径把等待处理的登记写回等待处理册（reconcile 内）。
    */
   readonly registry: LoopAwaitingRegistry;
+  /**
+   * settings 读缝（config 注入透传——重建径与驱动器径 flywheel.reviewWaveThreshold 共消费，
+   * N1″ 两径同口径；缺席 = 两径各自回落默认 6）。
+   */
+  readonly settings?: Pick<ForgeSettingsService, "get">;
   /** 启动对账（reconcileInterrupted 全域——fail-soft 降级不阻载，诊断留痕）。 */
   readonly reconcile: () => Promise<void>;
   /** 库句柄关闭（插件 disposer 透传）。 */
@@ -453,6 +458,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     events,
     resolveWsPath,
     ...(config.resolveWsPathAsync !== undefined ? { resolveWsPathAsync: config.resolveWsPathAsync } : {}),
+    ...(config.settings !== undefined ? { settings: config.settings } : {}),
     ...(forgeEvents !== undefined ? { forgeEvents } : {}),
     ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
     ...(retroMaterialsOf !== undefined ? { retroMaterialsOf } : {}),

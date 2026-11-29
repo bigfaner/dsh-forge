@@ -316,6 +316,14 @@ describe("bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     expect(face.includes('reflect?.get?.("forge.bugs")')).toBe(true);
   });
 
+  it("tool-family 装配 createLoopDriver 时传 settings（驱动器径飞轮阈值与重建径同口径——N1″：settings 经 TaskLoopAssembly.settings 透传）", () => {
+    const src = read("host/assembly/tool-family.ts");
+    const call = src.slice(src.indexOf("createLoopDriver({"));
+    expect(call.slice(0, call.indexOf("});")).includes("services.settings")).toBe(true);
+    // 缺席 fail-soft：条件注入，services.settings 缺席 = 不传（驱动器回落默认 6）
+    expect(src).toMatch(/\.\.\.\(services\.settings !== undefined \? \{ settings: services\.settings \} : \{\}\)/);
+  });
+
   it("driver.ts LoopDriverDeps 声明并透传 bugsPresent 到 DispatchCoreDeps", () => {
     const src = read("host/loop/driver.ts");
     expect(src.includes("readonly bugsPresent?: DispatchCoreDeps[")).toBe(true);

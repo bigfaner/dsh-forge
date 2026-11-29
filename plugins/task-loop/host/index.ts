@@ -104,8 +104,8 @@ function lazyTasksFace(ctx: unknown): () => TasksService | undefined {
 const SETTINGS_SERVICE_KEY = "forgeSettings";
 
 /**
- * forgeSettings 读缝生产真身（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——与驱动器径
- * 同源同口径的设置单门消费）：forgeSettings 是可选具名服务（缺席环境宿主组合不供），cordis 4
+ * forgeSettings 读缝生产真身（飞轮阈值 flywheel.reviewWaveThreshold 现读——重建径与驱动器径
+ * 共消费的设置单门，N1″ 两径同口径；读面经 TaskLoopAssembly.settings 透传两侧）：forgeSettings 是可选具名服务（缺席环境宿主组合不供），cordis 4
  * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
  * 先例同因）——故不作静态 inject 声明，走 reflect.get 惰性现查。AGENTS 1.6：检测永不缓存，
  * 每个消费点调用期求值——get() 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
@@ -467,8 +467,9 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
       // dirKeys.* 目录声明反射拉缝（forge-dirs-unification §2.3——worker 规格目录经注册表
       // spec.dir 解析；显式 config 注入优先，缺省即接宿主 reflect 面，每次消费点现查）
       reflectOf: config.reflectOf ?? (() => (ctx as { reflect?: unknown }).reflect),
-      // settings 读缝生产接线（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
-      // 阈值恒默认 6）：缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
+      // settings 读缝生产接线（飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
+      // 两径阈值恒默认 6，N1″ 后驱动器径经 TaskLoopAssembly.settings 同面透传 createLoopDriver）：
+      // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
       // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
       settings: config.settings ?? settingsReadFaceOf(ctx),
       ...(profileResolver !== undefined ? { resolveExpertProfile: profileResolver } : {}),

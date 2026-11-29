@@ -235,7 +235,8 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // 单源配方接线：experts 面每次派发现查（AGENTS 1.6 不缓存）——在场 = expert 档（档案 tools
   // → allow 并集面）；缺席/劣形 = undefined（core 侧 generic 兜底档，行为零变化）。
   // settings/expert-squad refresh 屏障缺省不接（本链 worker profile 预设映射单源——settings
-  // 读缝已接重建径 flywheel.reviewWaveThreshold，index.ts settingsReadFaceOf 装配单源）。
+  // 读缝已接两径：重建径 + 驱动器径 createLoopDriver 注入（N1″ 两径同口径），
+  // index.ts settingsReadFaceOf 装配单源；驱动器读面缺席 = 回落默认 6）。
   const resolveWorkerProfile = (expertKey?: string): Promise<WorkerRouteProfile | undefined> => {
     const experts = expertsFaceOf(input.ctx);
     if (experts === undefined) return Promise.resolve(undefined);
@@ -361,6 +362,9 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     // 结算行读缝（bug 23507eb5 生产接线——settle submit 载荷源：blocked reason/commitHash/
     // files/evidenceDebt 全语义载荷；缺席 = 载荷面降级）
     settlements,
+    // settings 读缝（N1″ 两径同口径——驱动器循环收口写回登记的飞轮阈值与重建径共消费
+    // services.settings 同一读面；缺席 = 回落默认 6）
+    ...(services.settings !== undefined ? { settings: services.settings } : {}),
     // 事件日志链透传（bug a93c1277）：tasksHome 注入时 forgeEvents（sink）+ containerDirOf
     // 同注——循环里程碑/台账经 bus→监听器落盘 {slug}/dispatch.jsonl；缺席 = 零透传零行为变化。
     ...(services.forgeEvents !== undefined ? { events: services.forgeEvents } : {}),
