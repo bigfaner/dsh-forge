@@ -1212,4 +1212,51 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
     ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'fixed' } })
     expect(fx.domain.repos.bugs.listRevisions(dup.bugId)).toHaveLength(1) // 失败迁移零留痕
   })
+
+  it('AC8 主行写与留痕写同事务：留痕写失败时 closed 径主行写回滚（重查仍 open，零留痕）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    // 人为使 bug_revisions 写入失败（实例方法覆写抛错——留痕写径故障注入）
+    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const original = repo.insertRevision
+    repo.insertRevision = () => {
+      throw new Error('revisions write failure')
+    }
+    await expect(
+      s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' }),
+    ).rejects.toThrow('revisions write failure')
+    repo.insertRevision = original
+    // 主行写已随事务回滚：closed 后重查仍为 open
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.closeKind ?? null).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    // 留痕写径恢复后可正常 closed
+    const closed = await s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' })
+    expect(closed.bugStatus).toBe('closed')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(1)
+  })
+
+  it('AC8 主行写与留痕写同事务：留痕写失败时 updateBug 非环径主行写回滚（重查字段未变，零留痕）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
+    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const original = repo.insertRevision
+    repo.insertRevision = () => {
+      throw new Error('revisions write failure')
+    }
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '改判', errorType: 'auth' }, { sessionId: 'sess-1' }),
+    ).rejects.toThrow('revisions write failure')
+    repo.insertRevision = original
+    // 主行写已随事务回滚：errorType/updatedAt 未变、仍 open
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.errorType).toBeNull()
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    // 恢复后可正常修正
+    const updated = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '改判', errorType: 'auth' }, { sessionId: 'sess-1' })
+    expect(updated.errorType).toBe('auth')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(1)
+  })
 })

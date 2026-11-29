@@ -404,11 +404,13 @@ export function createBugsService(deps: BugsServiceDeps) {
           ...(duplicateOf !== undefined ? { duplicateOf } : {}),
           updatedAt: now,
         }
-        if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
-          // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
-          throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open' })
-        }
-        deps.bugs.insertRevision({
+        // 主行写与留痕写同事务（留痕写失败一并回滚主行——三径事务口径统一，update_bug 环检测径同款机械）
+        deps.bugs.runInTransaction(() => {
+          if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
+            // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
+            throw new BugAlreadyResolvedError({ projectId: input.projectId, bugId: input.bugId, current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open' })
+          }
+          deps.bugs.insertRevision({
           bugId: input.bugId,
           revisedAt: now,
           revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
@@ -419,6 +421,7 @@ export function createBugsService(deps: BugsServiceDeps) {
             ...(duplicateOf !== undefined ? { duplicateOf: { before: null, after: duplicateOf } } : {}),
           }),
           note: closeReason,
+        })
         })
         deps.notify?.(input.projectId)
         return projectBug(deps.bugs.get(input.bugId)!)
@@ -579,7 +582,8 @@ export function createBugsService(deps: BugsServiceDeps) {
           commit()
         })
       } else {
-        commit()
+        // 非环径主行写与留痕写同事务（与环检测径同款机械——三径事务口径统一）
+        deps.bugs.runInTransaction(commit)
       }
       deps.notify?.(input.projectId)
       return projectBug(deps.bugs.get(input.bugId)!)
