@@ -129,6 +129,8 @@ interface PluginCtxFace {
  */
 export interface GitWorktreeCapability {
   getExtensionPoints(): GitWorktreeExtensionPoints
+  /** aheadBehind 缓存有效期毫秒（插件装载配置下发——host 侧消费面；缺席 = 缺省 60 秒） */
+  readonly aheadBehindTtlMs?: number | undefined
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -145,6 +147,9 @@ export interface GitWorktreePluginConfig extends GitWorktreeExtensionPointOverri
   /** 诊断缝（fix-4：provide 失败不再静默——host 可注 diag 落 harness.log；缺省 console
    *  兜底按级分流——bug 7ba48c55：error→console.error、其余→console.warn，统一配方） */
   diag?: (line: string, level?: DiagLevel) => void
+  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 5.3——ProjectHostConfig 水源
+   *  透传；随能力服务下发，宿主侧两条装配路径消费；缺席 = 缺省 60 秒） */
+  aheadBehindTtlMs?: number | undefined
 }
 
 /**
@@ -197,6 +202,7 @@ const gitWorktreePlugin: GitWorktreePlugin = Object.assign(
         if (typeof provide === 'function') {
           provided = provide.call(face, GIT_WORKTREE_SERVICE, {
             getExtensionPoints,
+            aheadBehindTtlMs: config.aheadBehindTtlMs,
           } satisfies GitWorktreeCapability)
           return
         }

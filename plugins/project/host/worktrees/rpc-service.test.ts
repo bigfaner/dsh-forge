@@ -1208,6 +1208,57 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
     expect(abCalls()).toBe(1)
   })
 
+  it('AC：seal 通道按配置有效期——aheadBehindTtlMs=0 时连续 seal 重新探测', async () => {
+    vi.mocked(aheadBehind).mockImplementation(async () => ({ ahead: 1, behind: 2 }))
+    const { persistence } = fakePersistence({}, { s1: { cwd: WT_A } })
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      sessionPersistence: persistence,
+      listWorktreeRows: rowsAsync,
+      aheadBehindTtlMs: 0, // 0ms 有效期——seal 通道读取即过期，逐请求重探
+    })
+    const first = await service.seal({ sessionId: 's1', cwd: WT_A })
+    const second = await service.seal({ sessionId: 's1', cwd: WT_A })
+    expect(first.aheadBehind).toEqual({ ahead: 1, behind: 2 })
+    expect(second.aheadBehind).toEqual({ ahead: 1, behind: 2 })
+    expect(abCalls()).toBe(2) // seal 通道与 RPC 通道同一配置有效期——未命中缓存
+  })
+
+  it('AC：漂移边沿只发一次——seal 与 sealForSendGuard 交替调用共单通道', async () => {
+    let listed: readonly { path: string; branch: string }[] = [{ path: 'C:/repo', branch: 'main' }]
+    const diagLines: string[] = []
+    const pushes: unknown[] = []
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } }).persistence,
+      listWorktreeEntries: async () => listed,
+      listPresent: async () => ['C:/repo'],
+      bindDriftDiag: (line) => diagLines.push(line),
+      bindingMismatchEmit: (payload) => pushes.push(payload),
+    })
+    // 首次 seal：无留痕 → 惰性补写，初始态零 emit
+    await service.seal({ sessionId: 's1' })
+    expect(diagLines).toEqual([])
+    expect(pushes).toEqual([])
+    // 触发边沿经 sealForSendGuard 入口（发送拦截路径）——只发一次
+    listed = [{ path: 'C:/repo', branch: 'feat/x' }]
+    await service.sealForSendGuard({ sessionId: 's1' })
+    // 同边沿再经 seal 入口（followSeal 路径）——同一 memo 不得重复 emit
+    await service.seal({ sessionId: 's1' })
+    expect(diagLines).toHaveLength(1)
+    expect(pushes).toHaveLength(1)
+    // 消除边沿经 sealForSendGuard 入口——同样只发一次
+    listed = [{ path: 'C:/repo', branch: 'main' }]
+    await service.sealForSendGuard({ sessionId: 's1' })
+    await service.seal({ sessionId: 's1' })
+    expect(diagLines).toHaveLength(2)
+    expect(diagLines.join('\n')).toContain('bind-drift 触发')
+    expect(diagLines.join('\n')).toContain('bind-drift 消除')
+    expect(pushes).toHaveLength(2)
+    expect(pushes[0]).toMatchObject({ drifted: true })
+    expect(pushes[1]).toMatchObject({ drifted: false })
+  })
+
   describe('seal 失败语义透传（临时 git 仓 + 真实判定链）', () => {
     const root = mkdtempSync(join(tmpdir(), 'wt-cache-2-2-'))
     const wt = join(root, 'wt-a')

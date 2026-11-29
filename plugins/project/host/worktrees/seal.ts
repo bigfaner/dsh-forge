@@ -10,14 +10,18 @@ import { worktreeNameOf } from './git-client.js'
 import type { WorktreeServiceContext } from './service.js'
 import type { BindEvents } from './bind-events.js'
 
-export type SealChannel = (request: WorktreeSealRequest) => Promise<WorktreeSealResult>
+export type SealChannel = (
+  request: WorktreeSealRequest,
+  callOptions?: SealCallOptions,
+) => Promise<WorktreeSealResult>
 
-/** seal 通道装配选项（presenceFresh = 发送拦截专供——在场清单绕过清单缓存现查） */
-export interface SealChannelOptions {
+/** 单次 seal 调用的读取策略（内部函数形态——不改 lib 的 WorktreeSealRequest DTO） */
+export interface SealCallOptions {
+  /** presenceFresh = 发送拦截专供——在场清单绕过清单缓存现查（每次调用声明，非通道级） */
   readonly presenceFresh?: boolean | undefined
 }
 
-export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents, options: SealChannelOptions = {}): SealChannel {
+export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents): SealChannel {
   const { deps } = ctx
   // 留痕校验记忆（性能钉：seal 通道高频——每 (session, cwd) 只做一次「缺留痕」读+补写判定；
   // 值 = 留痕 branch（'' = 读失败按「有留痕=当前」降级），留痕一旦落定不再重读）。
@@ -31,7 +35,7 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents,
   // 退回 info（经本面 warn 出口）——生产路径零 console 直落。
   const cacheDiag: WorktreeListDiag = { debug: (line) => deps.debugDiag?.(line), info: (line) => deps.warn?.(line) }
 
-  return async function sealStateOf(request) {
+  return async function sealStateOf(request, callOptions: SealCallOptions = {}) {
     if (request.cwd !== undefined && (await ctx.cachedResolve(request.cwd)) === null) {
       return { isGit: false, sealed: false, binding: null }
     }
@@ -42,14 +46,15 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents,
     if (resolution === null) return { isGit: false, sealed: false, binding: null }
     const branch = await ctx.resolveBranch(cwd)
     // R5：在场性拦截回调内现查（不消费切换时点快照）。presenceFresh=true（发送拦截专供
-    // 入口 sealForSendGuard）走 listPresentFresh——绕过清单缓存实时 git worktree list；
-    // followSeal 路径（缺省）走 listPresent——经清单缓存读面。
+    // 调用——sealForSendGuard 入口）走 listPresentFresh——绕过清单缓存实时 git worktree list；
+    // followSeal 路径（缺省）走 listPresent——经清单缓存读面。在场性读取策略是每次调用的
+    // 参数（单通道——bindBranchMemo/driftMemo 与漂移边沿全 seal 调用共闭包，边沿只发一次）。
     // P0-1：listPresent 失败 = 在场性不可判定 ≠ 树已删——禁止静默折叠空集（空集会被
     // seal-guard 恒判 sealed → git 瞬时故障即误封存）。warn 留痕 + presentUnknown=true
     // 显式降级（fail-open 于瞬时 IO，fail-loud 于诊断；seal 判定本次不封存）。
     let presentUnknown = false
     let present: readonly string[] = []
-    const readPresent = options.presenceFresh === true ? ctx.listPresentFresh : ctx.listPresent
+    const readPresent = callOptions.presenceFresh === true ? ctx.listPresentFresh : ctx.listPresent
     try {
       present = await readPresent(resolution.projectRoot)
     } catch (cause) {
@@ -64,7 +69,7 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents,
     // 一次带回（chip 内联展示数据源）；branch 落空（detached/unborn）= null 零注入。
     // 失败语义透传：读面经领先落后缓存（诊断经 cacheDiag 分级缝），失败不落缓存
     // （下次请求重新探测），seal 返回值 aheadBehind 仍为 null（对外形状不变）；debug 留痕不静默。
-    const counts = branch === '' ? null : await readAheadBehind(cwd, branch, { diag: cacheDiag }).catch((cause: unknown) => {
+    const counts = branch === '' ? null : await readAheadBehind(cwd, branch, { ttlMs: ctx.aheadBehindTtlMs, diag: cacheDiag }).catch((cause: unknown) => {
       deps.debugDiag?.(`[git-worktree] seal aheadBehind 探测失败（不落缓存，下次重新探测）：cwd=${cwd}：${String(cause)}`)
       return null
     })

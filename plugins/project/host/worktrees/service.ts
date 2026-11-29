@@ -164,8 +164,10 @@ export interface WorktreeServiceContext {
   resolveBranch(worktreePath: string, branch?: string): Promise<string>
   /** 在场清单现查（seal 判定与发送拦截回调内实时调用） */
   listPresent(projectRoot: string): Promise<readonly string[]>
-  /** 在场清单绕缓存现查（发送拦截专供——每次实时 git worktree list，不读清单缓存） */
+  /** 在场清单绕缓存现查（发送拦截调用即传 presenceFresh 的 fresh 读面；缺省 = 恒直读 worktree-ops.listWorktrees） */
   listPresentFresh(projectRoot: string): Promise<readonly string[]>
+  /** aheadBehind 缓存有效期毫秒（插件装载配置下发——seal 通道与 RPC 通道同源取用；缺省 60 秒） */
+  readonly aheadBehindTtlMs?: number | undefined
   /** 会话 header 消费切片（cwd + parentSession 单读双取，逐会话记忆） */
   headerOf(sessionId: string): Promise<{ cwd?: string; parentSession?: string }>
   /** workspaceRegistry 惰性解析（healing 域消费） */
@@ -180,8 +182,6 @@ export interface WorktreeServiceDeps {
   readonly sessionPersistence?: SessionPersistenceFace | undefined
   readonly workspaceRegistry?: (() => WorkspaceRegistryFace | undefined) | WorkspaceRegistryFace | undefined
   readonly listPresent?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
-  /** 在场清单绕缓存现查注入缝（发送拦截专供；缺省恒直读 worktree-ops.listWorktrees，不经清单缓存） */
-  readonly listPresentFresh?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
   readonly listWorktreeEntries?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null }[]>) | undefined
   readonly listWorktreeRows?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null; detached: boolean; bare: boolean }[]>) | undefined
   readonly symbolicRefOf?: ((worktreePath: string) => Promise<string | null>) | undefined
@@ -262,12 +262,12 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       ? aheadBehindOpImpl(worktreePath, branch)
       : readAheadBehind(worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs, diag: cacheDiag })
   // 在场清单读面：走 readList 同一读面（替身缝在场经替身；缺省 listPresent 经清单缓存，
-  // listPresentFresh 恒直读——发送拦截「绕缓存」不依赖宿主是否注入了缓存版 listPresent）。
+  // listPresentFresh 恒直读——发送拦截「绕缓存」不依赖宿主注入，策略随每次 seal 调用声明）。
   const toPaths = (entries: readonly { path: string }[]): readonly string[] => entries.map((entry) => entry.path)
   const listPresent: (projectRoot: string) => Promise<readonly string[]> =
     deps.listPresent ?? ((projectRoot) => readList(projectRoot).then(toPaths))
   const listPresentFresh: (projectRoot: string) => Promise<readonly string[]> =
-    deps.listPresentFresh ?? ((projectRoot) => readList(projectRoot, { fresh: true }).then(toPaths))
+    (projectRoot) => readList(projectRoot, { fresh: true }).then(toPaths)
   // 重路由目标 / list present 共源活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实）
   const presentOf = deps.pathPresent ?? defaultPathPresent
   const resolveGitWorktree = (): GitWorktreeServiceFace | undefined =>
@@ -342,6 +342,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     listPresentFresh,
     headerOf,
     resolveWorkspaceRegistry,
+    aheadBehindTtlMs: deps.aheadBehindTtlMs,
     warn,
     deps,
   }
@@ -381,8 +382,10 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
 
   // 子域装配（编排单向依赖；seal/healing/bind-events 只经 WorktreeServiceContext 回指）
   const bind: BindEvents = createBindEvents(ctx)
+  // 单 seal 通道（bindBranchMemo/driftMemo 唯一闭包——漂移边沿全 seal 调用只发一次）；
+  // 在场性读取策略按调用声明：sealForSendGuard = 同一通道的 presenceFresh 调用形态。
   const sealStateOf: SealChannel = createSealChannel(ctx, bind)
-  const sealForSendGuard: SealChannel = createSealChannel(ctx, bind, { presenceFresh: true }) // 发送拦截专供——在场清单绕缓存现查
+  const sealForSendGuard: SealChannel = (request) => sealStateOf(request, { presenceFresh: true })
   const healing: Healing = createHealing(ctx)
 
   // 树目录预铸——先建空目录并在此刻补可继承 ACE（空目录上 grant 毫秒级），git worktree add

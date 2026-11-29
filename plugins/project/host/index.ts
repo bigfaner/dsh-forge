@@ -413,7 +413,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     }
   });
   // worktree 域插件组合装载（诊断缝透传——装配失败/能力缺席语义归插件自身 fail-soft 面）
-  const disposeWorktrees = worktreePlugin(ctx, { diag: (line) => diag(line) });
+  const disposeWorktrees = worktreePlugin(ctx, { diag: (line) => diag(line), aheadBehindTtlMs: config.aheadBehindTtlMs });
   return () => {
     closeAllWorktreeListWatchers();
     disposeWorktrees();
