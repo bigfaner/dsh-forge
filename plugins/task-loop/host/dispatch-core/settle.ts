@@ -457,6 +457,7 @@ async function createE2eDebtTask(
       slug: ctx.task.slug,
       title: `e2e 补充验证：${ctx.task.title}`,
       type: "test-run",
+      expert: "test-runner", // 欠账 test-run 固定专家键（不在场走通用 worker 档——派发路由面裁定）
       brief: [
         `任务 ${ctx.task.slug}/${ctx.task.localId} 已完成实现与单元测试；本任务补做它还未完成的真机 e2e 验证。`,
         `e2e 套件：${debt.suite}；待验证 spec：${specsLine}。`,

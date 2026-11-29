@@ -12,7 +12,6 @@
 // （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
 // COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2 删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
-import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
 import type { TaskPrerequisiteSummary, TaskScope, TaskType } from "../types.js";
 
 // ─────────────────────────── CATEGORY 映射 ───────────────────────────
@@ -208,10 +207,9 @@ export function renderTaskContext(input: DispatchPromptInput): string {
 /**
  * dispatchPrompt 合成（纯函数零 IO）：任务级简报全文直出；digest 由调用方经
  * dispatchDigest(全文) 取值（claimTask 落 claim record）。
+ * 类型校验链退役（task-loop-expert-carried-tasks）：taskType 词表 fail-loud 守卫摘除——
+ * 新任务不再写 task_type 词表值（expert 列承位），词汇外值（含空串占位）照常派发。
  */
 export function composeDispatchPrompt(input: DispatchPromptInput): string {
-  if (!TASK_TYPES.includes(input.taskType)) {
-    throw new Error(`dispatchPrompt: unknown task type: ${String(input.taskType)}`);
-  }
   return renderTaskContext(input);
 }

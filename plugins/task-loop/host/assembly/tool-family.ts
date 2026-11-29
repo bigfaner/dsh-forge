@@ -370,10 +370,10 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // ── 工具族 11 员（add_tasks + 6 任务动词 + impl_checkpoint 双员 + dispatch/stop）──
   const loop = { driver, registry };
   const unprepared: readonly TaskToolDefinition[] = [
-    createAddTasksTool({ tasks: services.tasks, resolveProjectKey }),
+    createAddTasksTool({ tasks: services.tasks, resolveProjectKey, expertsOf: () => expertsFaceOf(input.ctx) }),
     createSubmitTaskTool({ verbDeps, resolveProjectKey }),
     createQueryTaskTool({ verbDeps, resolveProjectKey }),
-    createUpdateTaskTool({ verbDeps, resolveProjectKey }),
+    createUpdateTaskTool({ verbDeps, resolveProjectKey, expertsOf: () => expertsFaceOf(input.ctx) }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),

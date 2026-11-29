@@ -233,6 +233,11 @@ export interface TaskSnapshot {
   source: ContainerRef
   title: string
   taskType: TaskType
+  /**
+   * 专家指派键（task_tasks.expert 列——专家档案键；NULL/空 = 旧任务键缺席，迁移不回填，
+   * 派发走通用 worker 档）。
+   */
+  expert?: string
   taskStatus: TaskStatus
   /** 内容负载（Hard Rules/参照列表等自由文本，C11） */
   taskDesc?: string
@@ -277,6 +282,8 @@ export interface TaskCard {
   localId: string
   title: string
   taskType: TaskType
+  /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填）。 */
+  expert?: string
   taskStatus: TaskStatus
   priority?: TaskPriority
   estimatedTime?: string
@@ -447,6 +454,8 @@ export interface AddTaskInput {
   source: ContainerRef
   title: string
   type: TaskType
+  /** 专家键（expert 列写入；域动词不校验——必填与存在/启用校验只在 add_tasks/update_task 工具层） */
+  expert?: string
   taskDesc?: string
   /** 验收清单（→ ac_json；submitTask AC 证据门判据——gate.test !== true 拒 ERR_TEST_EVIDENCE_REQUIRED） */
   acceptanceCriteria?: string[]
@@ -490,6 +499,8 @@ export interface UpdateTaskInput {
   taskRef: TaskRef
   title?: string
   type?: TaskType
+  /** 专家键改写（校验同建卡口径——只在 update_task 工具层执行） */
+  expert?: string
   priority?: TaskPriority
   estimatedTime?: string
   complexity?: TaskComplexity

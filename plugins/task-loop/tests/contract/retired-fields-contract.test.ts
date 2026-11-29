@@ -52,10 +52,10 @@ describe("退役字段契约声明不变（lib/api/src/dto/forge.ts）", () => {
 
 // ─────────────────────────── ② 退役参数名判读（四工具） ───────────────────────────
 
-/** 各工具退役参数名清单（spec 判读节逐条） */
+/** 各工具退役参数名清单（spec 判读节逐条；type 随 expert 指派字段退役——task-loop-expert-carried-tasks） */
 const RETIRED_BY_TOOL: Record<string, readonly string[]> = {
-  add_tasks: ["estimated_time", "breaking", "coverage_threshold", "source_task_slug", "source_task_local_id"],
-  update_task: ["estimated_time", "coverage_threshold", "depends_on_append"],
+  add_tasks: ["type", "estimated_time", "breaking", "coverage_threshold", "source_task_slug", "source_task_local_id"],
+  update_task: ["type", "estimated_time", "coverage_threshold", "depends_on_append"],
   query_task: ["include_prerequisites", "include_waiting_on_me", "include_records", "include_sessions"],
   list_tasks: ["statusFilter", "sort"],
 };

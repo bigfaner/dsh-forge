@@ -69,8 +69,8 @@ export function taskSearchKeys(card: {
     `${card.slug}/${card.localId}`,
     card.taskType,
     card.taskStatus,
-    TASK_TYPE_LABELS[card.taskType].zh,
-    TASK_TYPE_LABELS[card.taskType].en,
+    TASK_TYPE_LABELS[card.taskType]?.zh ?? card.taskType,
+    TASK_TYPE_LABELS[card.taskType]?.en ?? card.taskType,
     TASK_STATUS_LABELS[card.taskStatus].zh,
     TASK_STATUS_LABELS[card.taskStatus].en,
   ];
@@ -180,6 +180,7 @@ export function hydrateTaskCards(db: Database.Database, rows: readonly TaskStora
     localId: row.local_id,
     title: row.title,
     taskType: row.task_type,
+    ...(row.expert !== null && row.expert !== "" ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
     ...(row.priority !== null ? { priority: row.priority as TaskCard["priority"] } : {}),
     ...(row.task_status === "completed" && durations.has(row.id) ? { actualDurationMs: durations.get(row.id) } : {}),

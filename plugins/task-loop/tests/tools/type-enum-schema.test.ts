@@ -1,11 +1,9 @@
-// 任务 type / facets 词表 schema 封闭 pin（pitfall type-fail-loud-unknown-task-type +
-// task-tools-card-query——校验优先落注册面 schema 层）：add_tasks 任务项的 type 参数携
-// TASK_TYPES 全集 enum、facets 携强制域封闭词表 enum；update_task 的 type 参数同源同词表。
+// add_tasks / update_task 入参 schema pin（task-loop-expert-carried-tasks Goal #1——专家指派
+// 字段）：type 参数退役（两 schema 零残留）、expert 必填（add_tasks 任务项）与可改（update_task）、
+// facets 词表仍封闭。校验优先落注册面 schema 层，执行点保留兜底（专家键存在/启用校验）。
 import { describe, expect, it } from "vitest";
-import { TASK_TYPES } from "@dsh-forge/lib-api/labels";
 import { createAddTasksTool } from "../../host/tools/add-tasks.js";
 import { createUpdateTaskTool } from "../../host/tools/update-task.js";
-import { TASK_TYPE_ENUM } from "../../host/tools/faces.js";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
 
 const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
@@ -14,12 +12,24 @@ const itemSchema = tool.parameters.properties["tasks"].items as {
   properties: Record<string, { enum?: readonly string[]; items?: { enum?: readonly string[] } }>;
   required?: readonly string[];
 };
+const updateTool = createUpdateTaskTool({ verbDeps: {} as never });
 
-describe("任务 type 词表 schema 封闭（schema 层校验优先——写入代码不加硬检查）", () => {
-  it("TASK_TYPE_ENUM 单源 = contracts TASK_TYPES 全集（add_tasks 与 pin 同消费一常量，禁复制）", () => {
-    expect(TASK_TYPE_ENUM).toEqual([...TASK_TYPES]);
-    expect(itemSchema.properties["type"]!.enum).toBe(TASK_TYPE_ENUM);
-    expect(createUpdateTaskTool({ verbDeps: {} as never }).parameters.properties["type"].enum).toBe(TASK_TYPE_ENUM);
+describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1）", () => {
+  it("add_tasks 任务项 expert 必填（required 在场）", () => {
+    expect(itemSchema.required).toEqual(["local_id", "title", "expert", "facets"]);
+    expect(itemSchema.properties["expert"]).toBeDefined();
+    expect(itemSchema.properties["expert"]!.type).toBe("string");
+  });
+
+  it("type 零残留：add_tasks 任务项与 update_task 顶层均无 type 参数", () => {
+    expect(Object.keys(itemSchema.properties)).not.toContain("type");
+    expect(Object.keys(updateTool.parameters.properties)).not.toContain("type");
+    expect(Object.keys(itemSchema.properties)).not.toContain("block_source");
+  });
+
+  it("update_task expert 参数在场（可改，非必填——必填语义只归 add_tasks 建卡）", () => {
+    expect(updateTool.parameters.properties["expert"]).toBeDefined();
+    expect(updateTool.parameters.required).toEqual(["slug", "local_id"]);
   });
 
   it("add_tasks 任务项 facets 词表封闭 = TASK_FACET_ENUM 单源（豁免域 + 非豁免域全集）", () => {
@@ -33,11 +43,11 @@ describe("任务 type 词表 schema 封闭（schema 层校验优先——写入�
     expect(itemSchema.type).toBe("object");
   });
 
-  it("add_tasks 任务项恰 12 键（task-tools-card-query 终态清单）；必填 = local_id/title/type/facets", () => {
+  it("add_tasks 任务项恰 12 键（type → expert 换位终态清单）", () => {
     expect(Object.keys(itemSchema.properties)).toEqual([
       "local_id",
       "title",
-      "type",
+      "expert",
       "facets",
       "brief",
       "acceptance_criteria",
@@ -48,7 +58,6 @@ describe("任务 type 词表 schema 封闭（schema 层校验优先——写入�
       "depends_on",
       "fix_of",
     ]);
-    expect(itemSchema.required).toEqual(["local_id", "title", "type", "facets"]);
   });
 
   it("退役键零残留：before / estimated_time / breaking / coverage_threshold / source_task_* 不在任务项；block_source 不在顶层（仅 fix_of 内合法）", () => {
@@ -61,10 +70,5 @@ describe("任务 type 词表 schema 封闭（schema 层校验优先——写入�
   it("嵌套对象节点不设 additionalProperties:false（AGENTS 1.10——scope / fix_of / tasks.items 开放）", () => {
     const raw = JSON.stringify(tool.parameters);
     expect(raw.includes('"additionalProperties":false')).toBe(false);
-  });
-
-  it("词表无裸族名 'coding'（诱发因子回归锚——裸族名不是合法精确值；'doc' 恰为合法值不可误伤）", () => {
-    expect(TASK_TYPES).not.toContain("coding");
-    expect(TASK_TYPES).toContain("doc");
   });
 });

@@ -36,6 +36,8 @@ export interface TaskStorageRow {
   local_id: string;
   title: string;
   task_type: TaskType;
+  /** 专家指派键（v3 加性列；NULL = 旧任务） */
+  expert: string | null;
   task_status: TaskStatus;
   brief: string | null;
   ac_json: string | null;
@@ -64,7 +66,7 @@ export interface TaskRecordStorageRow {
   created_at: string;
 }
 
-export const TASK_COLUMNS = `id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
+export const TASK_COLUMNS = `id, slug, local_id, title, task_type, expert, task_status, brief, ac_json, priority,
   scope_json, context_json, facets, fix_of_task_id, complexity,
   project_key, created_at, updated_at`;
 
@@ -80,6 +82,7 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
     localId: row.local_id,
     title: row.title,
     taskType: row.task_type,
+    ...(row.expert !== null && row.expert !== "" ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
     ...(row.brief !== null ? { brief: row.brief } : {}),
     ...(row.priority !== null ? { priority: row.priority as TaskSnapshot["priority"] } : {}),

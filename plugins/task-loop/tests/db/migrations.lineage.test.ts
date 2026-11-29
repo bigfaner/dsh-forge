@@ -51,21 +51,21 @@ const migrationSql = TASK_LOOP_MIGRATIONS.flatMap((m) => m.statements.map((s) =>
 const v1Sql = TASK_LOOP_MIGRATIONS[0]!.statements.map((s) => (typeof s === "string" ? s : s.sql));
 
 describe("版本线锚", () => {
-  it("版本上限 = 2；迁移序列恰两版（v1 基座 + v2 重建）", () => {
-    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(2);
-    expect(TASK_LOOP_MIGRATIONS).toHaveLength(2);
-    expect(TASK_LOOP_MIGRATIONS.map((m) => m.version)).toEqual([1, 2]);
+  it("版本上限 = 3；迁移序列恰三版（v1 基座 + v2 重建 + v3 expert 列）", () => {
+    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(3);
+    expect(TASK_LOOP_MIGRATIONS).toHaveLength(3);
+    expect(TASK_LOOP_MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3]);
   });
 
-  it("开库后 schema_meta 版本线 = [1, 2]（v1 单事务落地 + v2 表结构重建）", () => {
+  it("开库后 schema_meta 版本线 = [1, 2, 3]（v1 单事务落地 + v2 表结构重建 + v3 expert 列）", () => {
     const domain = openDomainDb(".", { file: ":memory:" });
     try {
       const row = domain.db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get();
-      expect(row?.v).toBe(2);
+      expect(row?.v).toBe(3);
       const applied = domain.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(applied.map((r) => r.version)).toEqual([1, 2]);
+      expect(applied.map((r) => r.version)).toEqual([1, 2, 3]);
     } finally {
       domain.db.close();
     }
@@ -81,7 +81,50 @@ describe("版本线锚", () => {
       const rows = d2.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(rows.map((r) => r.version)).toEqual([1, 2]);
+      expect(rows.map((r) => r.version)).toEqual([1, 2, 3]);
+    } finally {
+      d2.db.close();
+    }
+  });
+});
+
+describe("v3 专家指派列锚（task-loop-expert-carried-tasks）", () => {
+  it("task_tasks 终态：18 列（v2 17 列 + expert）、expert 可空且存量行为 NULL", () => {
+    const domain = openDomainDb(".", { file: ":memory:" });
+    try {
+      const columns = domain.db.pragma(`table_info('task_tasks')`) as Array<{ name: string; notnull: number }>;
+      expect(columns).toHaveLength(18);
+      const names = columns.map((c) => c.name);
+      expect(names).toContain("expert");
+      expect(names.indexOf("expert")).toBeGreaterThan(names.indexOf("complexity")); // v3 加性尾列
+    } finally {
+      domain.db.close();
+    }
+  });
+
+  it("v3 既有行 expert 为 NULL；v3 后新写入行携带 expert", () => {
+    const home = mkdtempSync(join(tmpdir(), "task-loop-db-v3-expert-"));
+    const file = resolve(home, "forge", "db", "task-loop", "task-loop.db");
+    const d1 = openDomainDb(file);
+    d1.db
+      .prepare(
+        `INSERT INTO task_tasks (id, slug, local_id, title, task_type, project_key, created_at, updated_at)
+         VALUES ('t-legacy', 'alpha', '1', '存量卡', 'coding-feature', 'k', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      )
+      .run();
+    d1.db.close();
+    const d2 = openDomainDb(file);
+    try {
+      const legacy = d2.db.prepare(`SELECT expert FROM task_tasks WHERE id = 't-legacy'`).get() as { expert: string | null };
+      expect(legacy.expert).toBeNull();
+      d2.db
+        .prepare(
+          `INSERT INTO task_tasks (id, slug, local_id, title, task_type, expert, project_key, created_at, updated_at)
+           VALUES ('t-new', 'alpha', '2', '新卡', '', 'ui-craftsman', 'k', '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z')`,
+        )
+        .run();
+      const fresh = d2.db.prepare(`SELECT expert FROM task_tasks WHERE id = 't-new'`).get() as { expert: string };
+      expect(fresh.expert).toBe("ui-craftsman");
     } finally {
       d2.db.close();
     }
@@ -89,16 +132,16 @@ describe("版本线锚", () => {
 });
 
 describe("v2 表结构终态锚", () => {
-  it("task_tasks v2 终态：17 列、三退役列不在场、facets 在场", () => {
+  it("task_tasks v2 建表终态：17 列、三退役列不在场、facets 在场（v3 加性 expert 列另锚）", () => {
     const domain = openDomainDb(".", { file: ":memory:" });
     try {
       const columns = domain.db.pragma(`table_info('task_tasks')`) as Array<{ name: string }>;
-      expect(columns).toHaveLength(17);
       const names = columns.map((c) => c.name);
       for (const retired of ["estimated_time", "breaking", "coverage_threshold"]) {
         expect(names, `${retired} 应已退役`).not.toContain(retired);
       }
       expect(names).toContain("facets");
+      expect(names).not.toContain("estimated_time");
     } finally {
       domain.db.close();
     }

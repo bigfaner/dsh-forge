@@ -8,16 +8,46 @@ import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/er
 import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
-import { TASK_TYPE_ENUM, type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
+import type { ExpertsServiceFace } from "../faces.js";
+import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
 
-/** ADD_TASKS_DESCRIPTION（工具 description 全文——校验规则清单，与自查清单一一对应；
- *  规则同阶段一：不出现枚举字面量串、类型词与数字上下界） */
+/** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
+export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/** expert 值校验（工具层单点——add_tasks/update_task 共用；专家服务缺席只校验键格式，
+ *  在场时 get 不存在/禁用抛错即拒，错误文本列出当前可用专家键——AGENTS 1.6 现查不缓存） */
+export function expertFieldError(
+  value: unknown,
+  experts: ExpertsServiceFace | undefined,
+): { code: string; message: string; fixHint: string } | undefined {
+  if (typeof value !== "string" || value.trim() === "" || !EXPERT_KEY_PATTERN.test(value)) {
+    return {
+      code: "ERR_EXPERT_INVALID",
+      message: `expert 形制非法（${typeof value}）——须为专家键`,
+      fixHint: "expert 必填，形制 ^[a-z][a-z0-9-]*$（可用专家键经 list_experts 工具列出）",
+    };
+  }
+  if (experts === undefined) return undefined; // 专家服务缺席——只校验键格式
+  try {
+    experts.get(value);
+  } catch {
+    const available = experts.list?.({ includeDisabled: false }).map((e) => e.name).join(", ");
+    return {
+      code: "ERR_EXPERT_UNAVAILABLE",
+      message: `expert '${value}' 不存在或已禁用${available !== undefined && available !== "" ? `——当前可用专家键：${available}` : ""}`,
+      fixHint: "expert 须指向存在且启用的专家键——可用专家键经 list_experts 工具列出后自查",
+    };
+  }
+  return undefined;
+}
+
+/** ADD_TASKS_DESCRIPTION（工具 description 全文——校验规则清单，与自查清单一一对应） */
 export const ADD_TASKS_DESCRIPTION = `Add tasks to a container (slug = the container itself) — one call carries the whole batch, a single item is a batch of one.
 Every rule below is checked BEFORE any write; ALL violations are returned together
 (each item: index + local_id + field + code + fix_hint), and nothing is written until the whole batch passes.
 Rules — check each task item against this list:
 1. local_id: required, unique within this batch (duplicates reject the whole batch). Items carrying fix_of must follow the fix/disc naming form (see the fix_of parameter note).
-2. title: required non-empty. type: required, exact value from the task type vocabulary (see queryTask help); family names are invalid and fail at dispatch.
+2. title: required non-empty. expert: required — the assigned expert key (form ^[a-z][a-z0-9-]*$); when the experts service is present the key must exist and be enabled (violations list the currently available expert keys); when absent only the key form is checked.
 3. facets: required non-empty; declare the runtime assembly facets the deliverable touches; values from the facets vocabulary; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence.
 4. brief: optional but recommended — it becomes the task brief body shown to the worker (spec-less tasks have no other definition source); estimates, breaking-change markers and coverage expectations belong here as plain text.
 5. scope: optional; files this task will create/modify/delete, each a path relative to the project root (e.g. "plugins/task-loop/host/index.ts"); keys optional, unknown keys / absolute paths / the same path appearing in more than one list are all errors.
@@ -46,11 +76,11 @@ export interface AddTasksToolResult {
   readonly errors?: readonly BatchToolItemError[];
 }
 
-/** 单条任务项（agent 面 snake_case 12 键——context[] = KEY=VALUE 字符串数组） */
+/** 单条任务项（agent 面 snake_case——context[] = KEY=VALUE 字符串数组；type 已退役） */
 interface AddTaskItemArgs {
   local_id?: unknown;
   title?: unknown;
-  type?: unknown;
+  expert?: unknown;
   facets?: unknown;
   brief?: unknown;
   acceptance_criteria?: unknown;
@@ -129,7 +159,7 @@ export function parseContextEntries(value: unknown, toolName: string): Readonly<
 const STRING_ITEM_FIELDS = {
   local_id: "localId",
   title: "title",
-  type: "type",
+  expert: "expert",
   brief: "brief",
   priority: "priority",
   complexity: "complexity",
@@ -230,7 +260,7 @@ function parseItem(index: number, raw: AddTaskItemArgs, errors: BatchToolItemErr
 const TASKS_ITEM_PROPERTIES: TaskToolParametersSchema["properties"] = {
   local_id: { type: "string", description: "Required; unique within this batch. Items carrying fix_of must follow the fix/disc naming form (see the fix_of note)." },
   title: { type: "string", description: "Required non-empty task title." },
-  type: { type: "string", enum: TASK_TYPE_ENUM, description: "Required; exact value from the task type vocabulary (see queryTask help); family names are invalid and fail at dispatch." },
+  expert: { type: "string", description: "Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts." },
   facets: { type: "array", minItems: 1, items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
   brief: { type: "string", description: "Task brief body shown to the worker; estimates, breaking-change markers and coverage expectations belong here as plain text." },
   acceptance_criteria: { type: "array", items: { type: "string" }, description: "Acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
@@ -270,18 +300,18 @@ const ADD_TASKS_PARAMETERS: TaskToolParametersSchema = {
       items: {
         type: "object",
         properties: TASKS_ITEM_PROPERTIES,
-        required: ["local_id", "title", "type", "facets"],
+        required: ["local_id", "title", "expert", "facets"],
       },
     },
   },
   required: ["slug", "tasks"],
 };
 
-/** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源） */
+/** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源；type 已退役） */
 const FIELD_SNAKE: Readonly<Record<string, string>> = {
   localId: "local_id",
   title: "title",
-  type: "type",
+  expert: "expert",
   facets: "facets",
   brief: "brief",
   context: "context",
@@ -294,10 +324,12 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
 
 const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field;
 
-/** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态） */
+/** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
+ *  expertsOf = 专家服务现查缝，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
 export function createAddTasksTool(deps: {
   readonly tasks: Pick<TasksService, "batchAddTasks" | "validateBatchAddTasks">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
+  readonly expertsOf?: () => ExpertsServiceFace | undefined;
 }): TaskToolDefinition {
   return {
     name: "add_tasks",
@@ -353,7 +385,7 @@ export function createAddTasksTool(deps: {
       const localIdByIndex = new Map<number, string>();
       a.tasks.forEach((raw, index) => {
         if (typeof raw !== "object" || raw === null) {
-          errors.push({ index, field: "tasks", code: "ERR_INPUT_CONTRACT", message: "tasks 元素必须是对象", fix_hint: "每条任务项 = { local_id, title, type, facets, ... } 对象" });
+          errors.push({ index, field: "tasks", code: "ERR_INPUT_CONTRACT", message: "tasks 元素必须是对象", fix_hint: "每条任务项 = { local_id, title, expert, facets, ... } 对象" });
           return;
         }
         // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
@@ -362,6 +394,18 @@ export function createAddTasksTool(deps: {
         }
         const item = parseItem(index, raw as AddTaskItemArgs, errors);
         if (item !== undefined) items.push(item);
+      });
+      // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）
+      const experts = deps.expertsOf?.();
+      items.forEach((item, itemIndex) => {
+        if (item.expert === undefined) {
+          errors.push({ index: itemIndex, field: "expert", code: "ERR_EXPERT_REQUIRED", message: "expert 缺席", fix_hint: "expert 必填——指派专家键（可用键经 list_experts 列出）" });
+          return;
+        }
+        const err = expertFieldError(item.expert, experts);
+        if (err !== undefined) {
+          errors.push({ index: itemIndex, field: "expert", code: err.code, message: err.message, fix_hint: err.fixHint });
+        }
       });
       if (items.length === 0) return { ok: false, slug, errors }; // 全部条目形制不可解析
 

@@ -175,6 +175,7 @@ export function attributionTaskInput(
     slug: source.slug,
     title: `e2e 基线红灯排查：${spec}`,
     type: "test-run",
+    expert: "test-runner", // 基线红灯排查固定专家键（不在场走通用 worker 档——派发路由面裁定）
     priority: "P1" as TaskPriority,
     brief: [
       `本 spec 在循环启动时运行的 e2e 基线中已失败——在当前任务开始前就已存在，不是当前任务造成的回归。`,

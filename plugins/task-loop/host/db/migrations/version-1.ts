@@ -11,9 +11,11 @@
 //（CREATE INDEX ×9 + 表级 UNIQUE ×2）、含 PK 隐式唯一索引共 17 棵 B-tree。
 import type { Migration } from "@dsh-forge/lib-db";
 import { TASK_LOOP_MIGRATIONS_V2 } from "./version-2.js";
+import { TASK_LOOP_MIGRATIONS_V3 } from "./version-3.js";
 
-/** task-loop.db schema 版本上限（独立版本线；version 1 起新线，version 2 起表结构 v2）。 */
-export const TASK_LOOP_DB_SCHEMA_VERSION = 2;
+/** task-loop.db schema 版本上限（独立版本线；version 1 起新线，version 2 起表结构 v2，
+ *  version 3 起 expert 专家指派列）。 */
+export const TASK_LOOP_DB_SCHEMA_VERSION = 3;
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——
@@ -168,5 +170,5 @@ BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (delete)'); END`,
   ],
 };
 
-/** 迁移序列全量（v1 新线基座 + v2 表结构重建；connection 单点传入 openDatabase）。 */
-export const TASK_LOOP_MIGRATIONS: readonly Migration[] = [V1, ...TASK_LOOP_MIGRATIONS_V2];
+/** 迁移序列全量（v1 新线基座 + v2 表结构重建 + v3 expert 列；connection 单点传入 openDatabase）。 */
+export const TASK_LOOP_MIGRATIONS: readonly Migration[] = [V1, ...TASK_LOOP_MIGRATIONS_V2, ...TASK_LOOP_MIGRATIONS_V3];

@@ -2396,6 +2396,7 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
+        ...(task.expert !== undefined && task.expert !== "" ? { expert: task.expert } : {}), // 专家键继承源任务（缺失/不可用保留原键——派发路由面裁定）
         ...(task.facets !== undefined ? { facets: task.facets } : {}), // 强制域继承源任务（结算证据门随卡走）
         ...(recurrenceVars !== undefined ? { context: recurrenceVars } : {}), // 判例事实结构化携带（T0 派生径——零语义）
       });
@@ -2467,6 +2468,7 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: false,
+        ...(task.expert !== undefined && task.expert !== "" ? { expert: task.expert } : {}), // 专家键继承源任务（disc 继任同源保留原键）
         ...(task.facets !== undefined ? { facets: task.facets } : {}), // 强制域继承源任务（结算证据门随卡走）
       });
       book.decision = undefined; // 执行成功——缓存清账（防陈旧决策跨结算重放）

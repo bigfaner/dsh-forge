@@ -6,8 +6,8 @@
 //     无容器主表 → 容器在场校验退役（弱引用）。
 //   · fix 判别单源化（圆桌处方 5）：fix_of_task_id 列 + isFixTask 单源谓词；addTask 拒裸
 //     `fix-%` 前缀容器 slug（ERR_CONTAINER_SLUG_INVALID）。
-//   · 任务级去重判据（判例 fix-11 硬约束——禁回退旧判据）：同源同型（fix_of_task_id + task_type）
-//     且未终态 + brief 相等 + context 键序无关规范化相等——四判据合取，异内容第二单正常建行。
+//   · 任务级去重判据（判例 fix-11 硬约束——禁回退旧判据）：同源（fix_of_task_id）
+//     且未终态 + brief 相等 + context 键序无关规范化相等——三判据合取，异内容第二单正常建行。
 //   · batchAddTasks（修订裁决 10）：dry-run 收集制全量校验器零 db 写点 → 全过后整批单事务
 //     两遍式落库（①全量 INSERT → ②同事务连 task_edges + fix 链派生）；批内 dependsOn/before
 //     互引解析为批内 localId；校验失败零落库、落库中途失败全批回滚零残留。
@@ -267,7 +267,11 @@ export interface AddTaskInput {
   /** 容器键（容器 = slug 本身） */
   readonly slug: string;
   readonly title: string;
-  readonly type: TaskType;
+  /** 任务类型（退役过渡：域动词不再必填——新任务不再写 task_type 词表值，列写空串占位；
+   *  词表校验已随 add_tasks/update_task 工具层 type 退役移除） */
+  readonly type?: TaskType;
+  /** 专家指派键（expert 列写入；域动词不校验——必填与存在/启用校验只在工具层） */
+  readonly expert?: string;
   /** 任务简报正文内容源（brief 列） */
   readonly brief?: string;
   /** AC 承担面（任务定义侧清单——task 唯一验收承接面） */
@@ -317,23 +321,23 @@ function resolveContainerTask(
     .get(projectKey, slug, localId);
 }
 
-/** 任务级去重查捞（判例 fix-11 硬约束——判据四支合取的后三支：同源同型且未终态 +
- *  brief 相等 + context 键序无关规范化相等；命中即复用既有行，异内容正常建行） */
+/** 任务级去重查捞（判例 fix-11 硬约束——修复任务去重三判据合取：同修复来源且未终态 +
+ *  brief 相等 + context 键序无关规范化相等；task_type 一支随类型退役摘除；命中即复用既有行，
+ *  异内容正常建行） */
 function findReusableTask(
   db: Database.Database,
   sourceId: string,
-  type: TaskType,
   brief: string | undefined,
   context: Readonly<Record<string, string>> | undefined,
 ): { id: string; slug: string; local_id: string } | undefined {
   const active = db
     .prepare<unknown[], { id: string; slug: string; local_id: string; brief: string | null; context_json: string | null }>(
       `SELECT id, slug, local_id, brief, context_json FROM task_tasks
-       WHERE fix_of_task_id = ? AND task_type = ?
+       WHERE fix_of_task_id = ?
          AND task_status NOT IN ('completed', 'skipped', 'rejected')
        ORDER BY created_at, id LIMIT 1`,
     )
-    .get(sourceId, type);
+    .get(sourceId);
   if (
     active !== undefined &&
     active.brief === (brief ?? null) &&
@@ -356,7 +360,7 @@ function insertTaskRow(
   localId: string,
   fields: Pick<
     AddTaskInput,
-    | "title" | "type" | "brief" | "acceptanceCriteria" | "priority" | "facets"
+    | "title" | "type" | "expert" | "brief" | "acceptanceCriteria" | "priority" | "facets"
     | "scope" | "context" | "complexity"
   >,
   sourceId: string | null,
@@ -364,14 +368,14 @@ function insertTaskRow(
   const taskId = randomUUID();
   db.prepare(
     `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-       scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       scope_json, context_json, facets, fix_of_task_id, complexity, expert, project_key, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     taskId,
     slug,
     localId,
     fields.title,
-    fields.type,
+    fields.type ?? "", // task_type 列保留只读 NOT NULL——新任务不再写词表值，空串占位
     fields.brief ?? null,
     fields.acceptanceCriteria === undefined ? null : JSON.stringify(fields.acceptanceCriteria),
     fields.priority ?? null,
@@ -380,6 +384,7 @@ function insertTaskRow(
     fields.facets === undefined ? null : JSON.stringify([...fields.facets]),
     sourceId,
     fields.complexity ?? "medium",
+    fields.expert ?? null,
     projectKey,
     now,
     now,
@@ -439,11 +444,11 @@ export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise
       }
     }
 
-    // ③ 任务级去重（两级去重之一——纯读零变更）：同源同型且未终态 + brief 相等 +
+    // ③ 任务级去重（两级去重之一——纯读零变更）：同源且未终态 + brief 相等 +
     //    context 键序无关规范化相等 → 复用既有行（reused=true；判例 fix-11 硬约束——
     //    判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）
     if (source !== undefined) {
-      const hit = findReusableTask(db, source.id, input.type, input.brief, input.context);
+      const hit = findReusableTask(db, source.id, input.brief, input.context);
       if (hit !== undefined) {
         return { taskId: hit.id, slug: hit.slug, localId: hit.local_id, reused: true };
       }
@@ -624,7 +629,10 @@ export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise
 export interface BatchAddTaskItem {
   readonly localId: string;
   readonly title: string;
-  readonly type: TaskType;
+  /** 任务类型（退役过渡——工具层不再传；域动词不校验） */
+  readonly type?: TaskType;
+  /** 专家指派键（expert 列写入；必填与存在/启用校验只在工具层——域动词零校验） */
+  readonly expert?: string;
   readonly brief?: string;
   readonly acceptanceCriteria?: readonly string[];
   readonly priority?: "P0" | "P1" | "P2";
@@ -688,12 +696,9 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
     } else {
       seenLocalIds.set(item.localId, index);
     }
-    // 2. title / type
+    // 2. title（type 词表校验随工具层 type 退役移除——新任务不再写 task_type 词表值）
     if (typeof item.title !== "string" || item.title.trim() === "") {
       fail("title", "ERR_FIELD_REQUIRED", "title 缺席或空白", "title 为必填非空字符串");
-    }
-    if (typeof item.type !== "string" || item.type.trim() === "") {
-      fail("type", "ERR_FIELD_REQUIRED", "type 缺席", "type 为必填任务类型（见 queryTask help 词表）");
     }
     // 2b. facets（必填非空 + 封闭词表——强制域判定的建卡约束面）
     if (!Array.isArray(item.facets) || item.facets.length === 0) {
@@ -906,7 +911,7 @@ export async function batchAddTasks(deps: TasksVerbDeps, input: BatchAddTasksInp
         ? resolveContainerTask(db, input.projectKey, item.sourceTask.slug, item.sourceTask.localId)
         : undefined;
       if (source !== undefined) {
-        const hit = findReusableTask(db, source.id, item.type, item.brief, item.context);
+        const hit = findReusableTask(db, source.id, item.brief, item.context);
         if (hit !== undefined) {
           inserted.set(item.localId, { id: hit.id, status: "reused" });
           out.push({ localId: item.localId, status: "reused", taskId: hit.id, slug: hit.slug });

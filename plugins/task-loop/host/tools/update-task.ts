@@ -7,10 +7,11 @@ import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
 import { updateTask, type UpdateTaskInput } from "../domain/tasks/update.js";
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
+import { expertFieldError, EXPERT_KEY_PATTERN } from "./add-tasks.js";
 import { parseContextEntries } from "./add-tasks.js";
-import { TASK_TYPE_ENUM } from "./faces.js";
+import type { ExpertsServiceFace } from "../faces.js";
 import { optionalEnum, optionalString, optionalStringArray, requireArgsObject, requiredString } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
+import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
 
 const TOOL = "update_task";
 
@@ -23,7 +24,7 @@ const UPDATE_TASK_PARAMETERS: TaskToolParametersSchema = {
     slug: { type: "string", description: "Container slug of the task being updated (feature directory name or proposal slug)." },
     local_id: { type: "string", description: "Local id of the task being updated." },
     title: { type: "string", description: "New short title." },
-    type: { type: "string", enum: TASK_TYPE_ENUM, description: "New task type — exact value from TASK_TYPES (family names like 'coding' are invalid)." },
+    expert: { type: "string", description: "New assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. Same validation rules as at card creation." },
     priority: { type: "string", enum: ["P0", "P1", "P2"], description: "New priority — claim order weight." },
     complexity: { type: "string", enum: ["low", "medium", "high"], description: "New complexity — persona detail level for the worker brief." },
     brief: { type: "string", description: "New content payload (hard rules, reference list, free text)." },
@@ -129,15 +130,17 @@ function parseDependsOnAdjustment(raw: unknown, tool: string, currentPrerequisit
   return { final, messages: [] };
 }
 
-/** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask） */
+/** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask；
+ *  expertsOf = 专家服务现查缝——expert 校验同建卡口径，缺席只校验键格式） */
 export function createUpdateTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
+  readonly expertsOf?: () => ExpertsServiceFace | undefined;
 }): TaskToolDefinition {
   return {
     name: TOOL,
     description:
-      "Update an existing task (located by its container slug + local_id): partial semantics — given fields are rewritten, absent fields stay untouched. Rewritable: title, type, priority, complexity, brief, acceptance_criteria (replaced wholesale), scope (replaced wholesale, keys created/modified/removed), facets (replaced wholesale — same closed vocabulary and non-empty rules as at card creation), context (KEY=VALUE entries, replaced wholesale, keys unique). depends_on adjusts prerequisites incrementally and works on every prerequisite edge regardless of origin (fix-chain waiting edges included): add appends prerequisites (naming an already-prerequisite id is an idempotent no-op), remove drops them (naming a task that is not currently a prerequisite is rejected and the error names it). Rules: at least one key non-empty; the same id in both keys is rejected; prerequisites must live in the same container (dangling references are rejected and the error names them); a cycle after the change rejects the call and leaves all edges untouched (the error lists the cycle path); when a blocked task's remaining prerequisites are all satisfied after a removal it automatically returns to pending. Removing a fix-chain waiting edge only changes scheduling — the fix relation itself stays and the task still settles as a fix task; correcting a wrong fix relation is not possible here: reject the old fix task and rebuild it with the correct fix_of via add_tasks. add_tasks declares the same-named depends_on wholesale as a set of prerequisite ids while update_task adjusts it with add/remove — same name, different shape. A status gate applies: only pending, blocked and suspended tasks accept updates — read the updated snapshot back.",
+      "Update an existing task (located by its container slug + local_id): partial semantics — given fields are rewritten, absent fields stay untouched. Rewritable: title, expert (the assigned expert key — same validation as at card creation), priority, complexity, brief, acceptance_criteria (replaced wholesale), scope (replaced wholesale, keys created/modified/removed), facets (replaced wholesale — same closed vocabulary and non-empty rules as at card creation), context (KEY=VALUE entries, replaced wholesale, keys unique). depends_on adjusts prerequisites incrementally and works on every prerequisite edge regardless of origin (fix-chain waiting edges included): add appends prerequisites (naming an already-prerequisite id is an idempotent no-op), remove drops them (naming a task that is not currently a prerequisite is rejected and the error names it). Rules: at least one key non-empty; the same id in both keys is rejected; prerequisites must live in the same container (dangling references are rejected and the error names them); a cycle after the change rejects the call and leaves all edges untouched (the error lists the cycle path); when a blocked task's remaining prerequisites are all satisfied after a removal it automatically returns to pending. Removing a fix-chain waiting edge only changes scheduling — the fix relation itself stays and the task still settles as a fix task; correcting a wrong fix relation is not possible here: reject the old fix task and rebuild it with the correct fix_of via add_tasks. add_tasks declares the same-named depends_on wholesale as a set of prerequisite ids while update_task adjusts it with add/remove — same name, different shape. A status gate applies: only pending, blocked and suspended tasks accept updates — read the updated snapshot back.",
     parameters: UPDATE_TASK_PARAMETERS,
     output: {
       schema: {
@@ -170,7 +173,6 @@ export function createUpdateTaskTool(deps: {
         projectKey,
         taskRef,
         ...(optionalString(a, "title", TOOL) !== undefined ? { title: optionalString(a, "title", TOOL) } : {}),
-        ...(optionalString(a, "type", TOOL) !== undefined ? { type: optionalString(a, "type", TOOL) } : {}),
         ...(optionalEnum(a, "priority", PRIORITIES, TOOL) !== undefined ? { priority: optionalEnum(a, "priority", PRIORITIES, TOOL) } : {}),
         ...(optionalEnum(a, "complexity", COMPLEXITIES, TOOL) !== undefined ? { complexity: optionalEnum(a, "complexity", COMPLEXITIES, TOOL) } : {}),
         ...(optionalString(a, "brief", TOOL) !== undefined ? { brief: optionalString(a, "brief", TOOL) } : {}),
@@ -178,6 +180,19 @@ export function createUpdateTaskTool(deps: {
         ...(a.scope !== undefined ? { scope: a.scope as UpdateTaskInput["scope"] } : {}),
         ...(a.context !== undefined ? { context: parseContextEntries(a.context, TOOL) } : {}),
       };
+      // expert 校验同建卡（工具层单点——键形制必查；专家服务在场时键须存在且启用，
+      // 违例错误文本列出当前可用专家键；服务缺席只校验键格式——AGENTS 1.6 现查）
+      let expert: string | undefined;
+      if (a.expert !== undefined) {
+        if (typeof a.expert !== "string" || !EXPERT_KEY_PATTERN.test(a.expert)) {
+          throw new Error(`${TOOL}: expert must be an expert key matching ^[a-z][a-z0-9-]*$ (available keys via list_experts)`);
+        }
+        const err = expertFieldError(a.expert, deps.expertsOf?.());
+        if (err !== undefined) {
+          throw new Error(`${TOOL}: ${err.message} (fix: ${err.fixHint})`);
+        }
+        expert = a.expert;
+      }
       // facets 取值校验同建卡（工具层单点——非空 + 封闭词表）
       let facets: readonly string[] | undefined;
       if (a.facets !== undefined) {
@@ -203,6 +218,7 @@ export function createUpdateTaskTool(deps: {
       }
       const snapshot = await updateTask(deps.verbDeps, {
         ...input,
+        ...(expert !== undefined ? { expert } : {}),
         ...(facets !== undefined ? { facets } : {}),
         ...(dependsOn !== undefined ? { dependsOn } : {}),
       });

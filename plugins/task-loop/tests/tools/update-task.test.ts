@@ -3,6 +3,7 @@
 // 校验 → 终集传域动词整体置换、存活边保留原 origin）。
 import { beforeEach, describe, expect, it } from "vitest";
 import { ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
+import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
 import { createUpdateTaskTool, type UpdateTaskToolResult } from "../../host/tools/update-task.js";
 import { createTasksHarness, seedEdge, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
@@ -13,8 +14,12 @@ beforeEach(() => {
   h = createTasksHarness();
 });
 
-function updateTool() {
-  return createUpdateTaskTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
+function updateTool(experts?: { get(key: string): unknown; list?: (opts?: { includeDisabled?: boolean }) => readonly { name: string }[] }) {
+  return createUpdateTaskTool({
+    verbDeps: h.verbDeps,
+    resolveProjectKey: () => h.projectKey,
+    ...(experts !== undefined ? { expertsOf: () => experts } : {}),
+  });
 }
 
 function queryTool() {
@@ -41,7 +46,7 @@ describe("update_task schema 收口（15 → 12）", () => {
       "slug",
       "local_id",
       "title",
-      "type",
+      "expert",
       "priority",
       "complexity",
       "brief",
@@ -54,8 +59,8 @@ describe("update_task schema 收口（15 → 12）", () => {
     expect(t.parameters.required).toEqual(["slug", "local_id"]);
   });
 
-  it("退役键零残留：estimated_time / coverage_threshold / depends_on_append 不在 schema", () => {
-    for (const retired of ["estimated_time", "coverage_threshold", "depends_on_append"]) {
+  it("退役键零残留：type / estimated_time / coverage_threshold / depends_on_append 不在 schema", () => {
+    for (const retired of ["type", "estimated_time", "coverage_threshold", "depends_on_append"]) {
       expect(Object.keys(updateTool().parameters.properties)).not.toContain(retired);
     }
   });
@@ -201,6 +206,44 @@ describe("update_task facets 可改（取值校验同建卡）", () => {
     expect(JSON.parse(row.facets!)).toEqual(["api", "pure-logic"]);
     await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: [] }, {})).rejects.toThrow(/non-empty/);
     await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(/vocabulary/);
+  });
+});
+
+describe("update_task expert 可改（校验同建卡——task-loop-expert-carried-tasks）", () => {
+  const stubExperts = {
+    get(key: string): unknown {
+      if (key === "ui-craftsman") return { name: key, personaMd: "x" };
+      throw new Error(`expert not found: ${key}`);
+    },
+    list: () => [{ name: "ui-craftsman" }, { name: "tech-writer" }],
+  };
+
+  it("合法键落 expert 列；list_tasks 卡与 query_task 快照携带 expert", async () => {
+    seedTask(h, "alpha", "1");
+    await updateTool(stubExperts).execute({ slug: "alpha", local_id: "1", expert: "ui-craftsman" }, {});
+    const row = h.db.prepare(`SELECT expert FROM task_tasks WHERE local_id = '1' AND slug = 'alpha'`).get() as { expert: string | null };
+    expect(row.expert).toBe("ui-craftsman");
+    const q = createQueryTaskTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
+    const r = await q.execute({ slug: "alpha", local_id: "1" }, {});
+    expect(r.task.expert).toBe("ui-craftsman");
+    const l = createListTasksTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
+    const { cards } = (await l.execute({ slug: "alpha" }, {})) as { cards: Array<{ localId: string; expert?: string }> };
+    const card = cards.find((c) => c.localId === "1");
+    expect(card?.expert).toBe("ui-craftsman");
+  });
+
+  it("专家服务在场：不存在的键被拒，错误文本列出当前可用专家键", async () => {
+    seedTask(h, "alpha", "1");
+    await expect(
+      updateTool(stubExperts).execute({ slug: "alpha", local_id: "1", expert: "ghost-key" }, {}),
+    ).rejects.toThrow(/ghost-key.*ui-craftsman, tech-writer/s);
+  });
+
+  it("键形制非法被拒（^[a-z][a-z0-9-]*$）", async () => {
+    seedTask(h, "alpha", "1");
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", expert: "Bad_Key" }, {})).rejects.toThrow(/a-z/);
+    const row = h.db.prepare(`SELECT expert FROM task_tasks WHERE local_id = '1' AND slug = 'alpha'`).get() as { expert: string | null };
+    expect(row.expert).toBeNull();
   });
 });
 

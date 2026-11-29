@@ -23,7 +23,7 @@ description: 把共识终态（spec / 用户直接拆解）转化为任务容器
 
 - 粒度：一任务 = agent 一次可独立收口的委派粒度；逐 AC 映射承担——每条 AC 判据原文落到恰好一个任务的 `acceptance_criteria`（一格一 AC）。
 - 依赖排序：拆解产出按执行序排列；`depends_on` 用批内 `local_id` 表达（批内互引合法）。要让既有任务等待新任务：新任务建卡时写 `depends_on`，再用 update_task 调整后继任务的依赖（两步，不原子）。
-- 类型映射：按任务性质选 `type` 的**精确值**（如 coding-feature / coding-enhancement / coding-fix / doc / test-run——完整封闭词表见 query_task 帮助）。族名（coding / doc / test…）不是合法 type 值，照抄即派发期 fail-loud。
+- 专家指派：每任务**必填** `expert` = 专家键（形制 ^[a-z][a-z0-9-]*$，如 ui-craftsman / feature-builder）；可用专家键经 list_experts 查询——专家团在场时键须存在且启用，缺席时只校验键形制。
 - facets：每任务**必填非空**，声明交付触及的运行期装配面（取值限工具 schema 词表；多个面从严）。spec 在场时可参考交付档位期望面取值。
 - facets 提示：spec 在场时，另把交付档位期望面（档位→面映射：ui / api / pure-logic / docs）经 `context` 的 `facets` 键逗号分隔预填进任务定义（如 `facets=ui,api`）——纯文本随 acceptance_criteria 走，task 侧零 spec 感知；worker 结算自报 facets ≠ 该提示时 submit_task 仅 warn 提示（不拒写）。无 spec 或无面可判时省略该键。
 - 其余格填空：`brief` 写清任务目标正文（spec 缺席时它是 worker 的唯一定义源；估时、破坏性标记、覆盖率期望以普通文字写在这里）；`scope` 用结构化三键（created/modified/removed，相对项目根路径）；`context` 用 KEY=VALUE 数组（键唯一）。
@@ -40,7 +40,7 @@ add_tasks({
     {
       local_id: "<批内唯一 id>",
       title: "<任务标题>",
-      type: "<task type>",
+      expert: "<专家键>",
       facets: ["<运行期装配面>"],        // 必填非空，词表见工具 schema
       brief: "<任务目标正文>",
       acceptance_criteria: ["<对应 AC 判据原文——逐字一致>"],
@@ -69,7 +69,7 @@ add_tasks({
 ## 六、自查清单（提交前逐条对照）
 
 1. `local_id`：批内唯一（重复拒全批）；带 `fix_of` 时形制 `fix-<n>`（block_source true）或 `disc-<n>`。
-2. `title` 非空；`type` 属任务类型词汇表；`facets` 非空且属强制域词表。
+2. `title` 非空；`expert` 为合法专家键（见拆解规则·专家指派）；`facets` 非空且属强制域词表。
 3. `brief` 正文格已填（spec 缺席任务的定义源）。
 4. `scope`：结构化三键 created/modified/removed；元素为相对项目根路径；同一路径不得跨数组重复；未知键即错。
 5. `context`：KEY=VALUE 数组，键唯一。

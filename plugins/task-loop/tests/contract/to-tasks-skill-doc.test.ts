@@ -17,11 +17,11 @@ const doc = readFileSync(SKILL_PATH, "utf8");
 const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
 const REQUIRED_ROOT_PARAMS = tool.parameters.required ?? [];
 
-/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 12 键）。 */
+/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 12 键；type 已退役由 expert 承位）。 */
 const ITEM_PARAMS = [
   "local_id",
   "title",
-  "type",
+  "expert",
   "facets",
   "brief",
   "acceptance_criteria",

@@ -1,7 +1,7 @@
 // updateTask——任务域主 agent 修改动词（core forge/tasks/update.ts 直迁——plugin-task-loop
 // 1.7 内联 + v1 列面适配：brief/ac_json/context_json/scope_json 列名；相位域退役摘除）。
 // 定位口径：TaskRef = slug + localId（三键查捞），返回更新后快照。
-// 宽字段面 partial 语义：title/type/priority/complexity/brief/acceptanceCriteria/scope/
+// 宽字段面 partial 语义：title/expert/priority/complexity/brief/acceptanceCriteria/scope/
 // facets/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
 // 状态门（统一判据：无 worker 持有 ∧ 未落结算审计）：pending/blocked/suspended 可改；其余拒。
 // dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query Goal #3）：删全部
@@ -31,7 +31,8 @@ export interface UpdateTaskInput {
   readonly projectKey: string;
   readonly taskRef: { readonly slug: string; readonly localId: string };
   readonly title?: string;
-  readonly type?: string;
+  /** 专家指派键改写（expert 列；存在/启用校验只在工具层——域动词零校验；type 参数已退役） */
+  readonly expert?: string;
   readonly priority?: "P0" | "P1" | "P2";
   readonly estimatedTime?: string;
   readonly complexity?: "low" | "medium" | "high";
@@ -146,9 +147,9 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
       sets.push("title = ?");
       args.push(input.title);
     }
-    if (input.type !== undefined) {
-      sets.push("task_type = ?");
-      args.push(input.type);
+    if (input.expert !== undefined) {
+      sets.push("expert = ?");
+      args.push(input.expert);
     }
     if (input.priority !== undefined) {
       sets.push("priority = ?");

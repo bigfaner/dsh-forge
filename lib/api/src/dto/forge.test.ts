@@ -533,13 +533,14 @@ describe('loop-phase-gate B1 contracts DTO 扩列', () => {
     expectTypeOf<UpdateTaskInput['dependsOnAppend']>().toEqualTypeOf<string[] | undefined>()
   })
 
-  it('AddTaskInput 不含 e2e_attribution 标记字段（E2E_ATTRIBUTION_COLUMN 标记不经 addTask 参数暴露——硬约束）', () => {
+  it('AddTaskInput 不含 e2e_attribution 标记字段（E2E_ATTRIBUTION_COLUMN 标记不经 addTask 参数暴露——硬约束）；expert 可选在场（专家指派列）', () => {
     expectTypeOf<AddTaskInput>().not.toHaveProperty('e2e_attribution')
     expectTypeOf<keyof AddTaskInput>().toEqualTypeOf<
       | 'projectId'
       | 'source'
       | 'title'
       | 'type'
+      | 'expert'
       | 'taskDesc'
       | 'acceptanceCriteria'
       | 'priority'
@@ -553,6 +554,7 @@ describe('loop-phase-gate B1 contracts DTO 扩列', () => {
       | 'coverage'
       | 'complexity'
     >()
+    expectTypeOf<AddTaskInput['expert']>().toEqualTypeOf<string | undefined>()
   })
 
   it('TaskStats.gatedPending: number（pending ∧ 被容器实现链阶段门持有——CE-1 挂起判据取数面）', () => {

@@ -21,7 +21,7 @@ import { withTransaction } from "@dsh-forge/lib-db";
 import { DependenciesUnmetError, InvalidTransitionError, TaskNotFoundError } from "./errors.js";
 import { GATE_SQL, assertContainerChainSettled } from "./phase-gate.js";
 import { composeDispatchPrompt } from "./prompt/compose.js";
-import { assertNoBareInterpolation, composePersona, composePersonaWithProfile } from "./prompt/persona.js";
+import { assertNoBareInterpolation, baselineGate, composePersona, composePersonaWithProfile, PERSONA_CORE_SECTION } from "./prompt/persona.js";
 import { dispatchDigest } from "./prompt/digest.js";
 import {
   TASK_COLUMNS,
@@ -274,19 +274,42 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
   });
   const digest = dispatchDigest(dispatchPrompt);
 
-  // ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）
+  // ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
+  //    类型退役过渡（task-loop-expert-carried-tasks）：新任务 task_type 为空串占位——类型策略段
+  //    取用抛「unknown task type」时回落纯程序段（核心纪律 + 质量门禁，无类型策略段）；
+  //    专家键路由退役（persona.ts 类型维摘除）归派发路由任务落地。
   const complexity = (target.complexity ?? "medium") as Parameters<typeof composePersona>[1];
+  const programOnlyPersona = (): string => {
+    const persona = [PERSONA_CORE_SECTION, `## 质量门禁\n${baselineGate(complexity)}`].join("\n\n");
+    assertNoBareInterpolation(persona, "claim:programOnlyPersona");
+    return persona;
+  };
   let personaWithAnchors: string;
   let resolvedExpertKey: string | undefined;
   try {
     const claimContext = target.context_json !== null ? (JSON.parse(target.context_json) as Record<string, string>) : undefined;
-    const expertKey = typeof claimContext?.expert === "string" && claimContext.expert !== "" ? claimContext.expert : undefined;
-    const profile = await deps.resolveExpertProfile?.(target.task_type, expertKey);
-    resolvedExpertKey = expertKey ?? profile?.expertKey;
-    const persona =
-      profile === undefined
-        ? composePersona(target.task_type, complexity)
-        : composePersonaWithProfile(profile, target.task_type, complexity);
+    const contextExpert = typeof claimContext?.expert === "string" && claimContext.expert !== "" ? claimContext.expert : undefined;
+    const expertKey = target.expert !== null && target.expert !== "" ? target.expert : contextExpert;
+    let profile: Awaited<ReturnType<NonNullable<TasksVerbDeps["resolveExpertProfile"]>>> | undefined;
+    try {
+      profile = await deps.resolveExpertProfile?.(target.task_type, expertKey);
+    } catch (cause) {
+      // 专家键指向缺席/禁用档案（expert not found / disabled）= 派发面降级语义，claim 不阻断：
+      // 程序段 persona 兜底（派发路由按通用 worker 档裁定——类型退役过渡）
+      if (/composePersona/.test(cause instanceof Error ? cause.message : String(cause))) throw cause;
+      profile = undefined;
+    }
+    resolvedExpertKey = profile?.expertKey ?? expertKey;
+    let persona: string;
+    try {
+      persona =
+        profile === undefined
+          ? composePersona(target.task_type, complexity)
+          : composePersonaWithProfile(profile, target.task_type, complexity);
+    } catch (cause) {
+      if (!/unknown task type/.test(cause instanceof Error ? cause.message : String(cause))) throw cause;
+      persona = programOnlyPersona(); // 类型校验链退役——词汇外/空串占位类型走纯程序段
+    }
     const workerContext = await deps.resolveWorkerContext?.(input.projectKey, { slug: target.slug }, target.local_id);
     personaWithAnchors = workerContext !== undefined && workerContext !== "" ? `${persona}\n\n${workerContext}` : persona;
     assertNoBareInterpolation(personaWithAnchors, "claim:personaWithAnchors");

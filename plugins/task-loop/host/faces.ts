@@ -549,6 +549,9 @@ export interface ExpertsServiceFace {
     readonly provider?: string
     readonly reasoning?: 'low' | 'medium' | 'high'
   }
+  /** 可用专家键枚举（默认只含启用项——includeDisabled 显式开启才含禁用；缺席 = 实现面
+   *  未供枚举，消费方回落 fail 提示经 list_experts 自查）。 */
+  list?(opts?: { includeDisabled?: boolean }): readonly { readonly name: string }[]
   /** 追加 plugin 内置层 root（只登记不重扫——生效须显式 refresh 一次；pluginName = 实例
    *  ID 前缀，FORGE_PACKAGE_NAME 单源）。 */
   registerRoot(ctx: unknown, dir: string, pluginName?: string): void

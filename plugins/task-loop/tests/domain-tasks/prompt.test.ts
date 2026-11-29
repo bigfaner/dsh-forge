@@ -113,8 +113,10 @@ describe("digest 幂等 + 词汇校验 + persona 程序段", () => {
     expect(dispatchDigest(a)).toMatch(/^[0-9a-f]{12}$/);
   });
 
-  it("词汇外 taskType 抛错（运行期防御面）", () => {
-    expect(() => composeDispatchPrompt({ ...base, taskType: "no-such" as never })).toThrow(/unknown task type/);
+  it("类型校验链退役（task-loop-expert-carried-tasks）：词汇外/空串占位 taskType 不再抛错，照常合成", () => {
+    expect(() => composeDispatchPrompt({ ...base, taskType: "no-such" as never })).not.toThrow();
+    expect(() => composeDispatchPrompt({ ...base, taskType: "" as never })).not.toThrow();
+    expect(composeDispatchPrompt({ ...base, taskType: "" as never })).toBe(composeDispatchPrompt({ ...base }));
   });
 
   it("persona 程序段：核心段恒在 + Coding Strategy 路由（9 类）+ 复杂度保底门 + 禁裸 {{", () => {

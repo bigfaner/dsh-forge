@@ -34,6 +34,8 @@ export interface TaskSnapshot {
   readonly localId: string;
   readonly title: string;
   readonly taskType: TaskType;
+  /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填） */
+  readonly expert?: string;
   readonly taskStatus: TaskStatus;
   readonly brief?: string;
   readonly priority?: TaskPriority;
@@ -69,6 +71,8 @@ export interface TaskCard {
   readonly localId: string;
   readonly title: string;
   readonly taskType: TaskType;
+  /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席） */
+  readonly expert?: string;
   readonly taskStatus: TaskStatus;
   readonly priority?: TaskPriority;
   readonly estimatedTime?: string;
