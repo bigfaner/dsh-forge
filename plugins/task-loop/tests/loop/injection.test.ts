@@ -947,6 +947,74 @@ describe('模板正本（P1–P9 + 结束族）', () => {
   })
 })
 
+describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入收尾编排', () => {
+  /** 复盘/沉淀/收口指引词集（S5/S6/S7 注入与消息、finished-all 消息面全禁——收尾编排 S4 注入专属） */
+  const RETRO_GUIDANCE_WORDS = ['复盘与知识沉淀指示', '委派 retro-reviewer', '委派 knowledge-curator', 'retro-done'] as const
+  /** 结束族载荷（同模板正本 describe 的构造形态） */
+  const payload = payloadOf(
+    recordOf({
+      id: 'loop-1',
+      ownerSessionId: 'sess-a1',
+      suspended: { escalation: ESCALATION, since: 0 },
+    }),
+  )
+
+  /** 带等待处理终态的登记行（测试侧同形构造） */
+  function endRecord(loopEnd: string): LoopRecord {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = loopEnd
+    return record
+  }
+
+  it('S5 超时注入与 wait-timeout 结束族产物不含复盘/沉淀/收口指引', () => {
+    const injection = renderStateSection(endRecord('timeout'), 'awaiting', { progress: { completed: 6, pending: 1, blocked: 1 } })
+    const message = renderEndOfLoop('wait-timeout', payload)
+    for (const text of [injection, message]) {
+      for (const word of RETRO_GUIDANCE_WORDS) expect(text).not.toContain(word)
+    }
+  })
+
+  it('S6 连续失败注入与 spawn-failure/blocked-residue 结束族产物不含复盘/沉淀/收口指引', () => {
+    const record = endRecord('halted') as LoopRecord & { halt?: { failures: number; error: string } }
+    record.halt = { failures: 3, error: 'spawn ENOENT' }
+    const injection = renderStateSection(record, 'awaiting')
+    for (const text of [injection, renderEndOfLoop('spawn-failure', payload), renderEndOfLoop('blocked-residue', payload)]) {
+      for (const word of RETRO_GUIDANCE_WORDS) expect(text).not.toContain(word)
+    }
+  })
+
+  it('S7 用户主动停止 = registry.remove——零注入零指引载体', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
+    registry.remove('loop-1')
+    expect(renderInjection('sess-a1', registry)).toBe('')
+  })
+
+  it('finished-all 结束族（消息面）不再引用复盘指示段——按系统提示词状态段收尾编排处理', () => {
+    const message = renderEndOfLoop('finished-all', payload, { acReconciliation: [], materials: ['- C:\\rt\\dispatch.jsonl — 事件流'] })
+    for (const word of RETRO_GUIDANCE_WORDS) expect(message).not.toContain(word)
+    expect(message).toContain('按系统提示词')
+  })
+
+  it('awaiting 注入只含场景总表内容：超时/连续失败/全部完成注入零总表外键名', () => {
+    const timeout = renderStateSection(endRecord('timeout'), 'awaiting', { progress: { completed: 6, pending: 1, blocked: 1 } })
+    const halted = renderStateSection(endRecord('halted'), 'awaiting')
+    const finished = renderStateSection(endRecord('finished-all'), 'awaiting', {
+      progress: { completed: 8, pending: 0, blocked: 0 },
+      flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
+    })
+    for (const [text, keys] of [
+      [timeout, ['进度', '处置', '取证']],
+      [halted, ['事件', '阶段', '错误', '处置']],
+      [finished, ['进度', '状态', '修复轮次', '飞轮', '评审', '决断', '非阻塞项', '阻塞项', '呈报', '无阻塞项后', '沉淀', '收口']],
+    ] as const) {
+      for (const line of text.split('\n')) {
+        if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}:`)), `总表外键名行：${line}`).toBe(true)
+      }
+    }
+  })
+})
+
 describe('AC 对账节与评审材料面（spec §2.2——收口代码评审指示）', () => {
   const payload = payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
   const items: AcReconciliationItem[] = [
