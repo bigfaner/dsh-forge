@@ -105,6 +105,24 @@ const FIXTURES = [
     shellExempt: true,
   },
   {
+    // 子进程启动须隐藏窗口：exec/execSync 自带 cmd 壳，实参区无 windowsHide: true 即违规（规则 1、2 均不覆盖的形态）
+    path: 'plugins/forge/host/_lintneg_child_no_hide.ts',
+    code: `import { execSync } from 'node:child_process'\nexport const r = () => execSync('git status', { encoding: 'utf8' })\n`,
+    shell: ['子进程启动须隐藏窗口'],
+  },
+  {
+    // 子进程启动须隐藏窗口：as 改名的导入同样受约束（无壳形态也不得裸启控制台程序）
+    path: 'plugins/forge/host/_lintneg_child_alias_no_hide.ts',
+    code: `import { execFile as run } from 'node:child_process'\nexport const r = () => run('git', ['--version'], { encoding: 'utf8' }, () => {})\n`,
+    shell: ['子进程启动须隐藏窗口'],
+  },
+  {
+    // 正样例：child_process 调用带 windowsHide: true 即放行（无需豁免注释）
+    path: 'plugins/forge/host/_lintpos_child_hide.ts',
+    code: `import { execFileSync } from 'node:child_process'\nexport const r = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true })\n`,
+    hidePass: true,
+  },
+  {
     // 正样例：行尾 dsw-raw 豁免（块注释剥离不吞判据——2.7 修复的行为 pin）
     path: 'apps/web/src/styles/_lintpos_raw_exempt.css',
     code: `.x { padding: 6px; /* dsw-raw 自测豁免：官方行语言刻度 */ gap: 4px; }\n`,
@@ -132,6 +150,7 @@ function runNode(script, args = []) {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
+    windowsHide: true,
   })
 }
 
@@ -142,6 +161,7 @@ function runOxlint(paths) {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
+    windowsHide: true,
   })
 }
 
@@ -245,6 +265,16 @@ try {
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → shell-spawn-exempt 豁免放行`)
+      }
+    }
+    for (const fx of FIXTURES.filter((f) => f.hidePass)) {
+      const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
+      if (shOut.includes(rel2)) {
+        failed = true
+        console.error(`[selftest] FAIL ${rel2} 带 windowsHide: true 的 child_process 调用被 shell-spawn-lint 误拦`)
+      } else {
+        verified++
+        console.log(`[selftest] ok ${rel2} → 子进程启动带 windowsHide 放行`)
       }
     }
   }

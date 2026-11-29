@@ -312,7 +312,8 @@ function createNodeTunnelDeps(): TunnelDeps {
     },
     tmpDir: () => tmpdir(),
     spawn: (command, args) => {
-      const child = nodeSpawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+      // windowsHide：宿主主进程无控制台，裸启控制台程序即弹窗（lint-shell-spawn 规则 3）
+      const child = nodeSpawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
       // bug 3c98e297：URL 行在 stderr（cloudflared 实测 stdout 零行）——双流合并句柄
       return createChildProcessHandle(child)
     },

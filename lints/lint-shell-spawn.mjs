@@ -1,12 +1,20 @@
 #!/usr/bin/env node
 // 子进程壳包装扫描——Windows 上「包 cmd /c」与「shell 包装不隐藏窗口」会拉起可见的
-// cmd.exe 控制台窗口（长命令即黑窗常驻）。以下两类由本零依赖扫描器机械执行（入根 `pnpm lint`）：
+// cmd.exe 控制台窗口（长命令即黑窗常驻）。以下三类由本零依赖扫描器机械执行（入根 `pnpm lint`）：
 //   1. 禁包 cmd 壳：spawn/exec 族首实参为 cmd / cmd.exe / ComSpec，或执行字符串含
 //      `cmd /c`、`cmd /k`（含 .exe 变体）。
 //   2. shell 包装须隐藏窗口：spawn/exec 族调用的实参区内 `shell` 键取非 false 值时，同一
 //      实参区须带 `windowsHide: true`（Windows 上 shell 包装即 cmd.exe /d /s /c 包装）。
 //      实参区以调用括号配对界定——类型字面量、数据表、夹具字符串里的 `shell:` 不属调用实参，不判。
 //      选项对象经变量间接传入调用时不在实参区内，本规则不覆盖。
+//   3. 子进程启动须隐藏窗口：从 node:child_process 导入的函数（spawn、exec、execFile、fork
+//      及其 Sync 变体，含 as 改名），调用实参区须带 `windowsHide: true`——无控制台的父进程
+//      （宿主主进程）每启一个控制台程序即新建一个带窗口的控制台宿主。exec/execSync 自带
+//      cmd 壳，同受本规则约束。选项对象经变量间接传入时不在实参区内，本规则不覆盖。
+//      测试与 e2e 目录（tests/、test/、e2e/、*.test.*、*.spec.*）不在本规则范围——测试进程
+//      继承测试运行器的控制台，e2e 启动的应用窗口本就应可见。
+//      存量违规登记在 lints/lint-shell-spawn.baseline.json（文件级，只减不增：登记文件不再
+//      违规即报错，须删条目）。
 // 豁免：行尾 `// shell-spawn-exempt: <理由>`（无等价非壳形态时使用，理由须就地写明）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
@@ -14,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SELF = 'lint-shell-spawn.mjs'
+const BASELINE = join(ROOT, 'lints', 'lint-shell-spawn.baseline.json')
 
 const SCAN_DIRS = ['scripts', 'plugins', 'apps', 'lib', 'packages', 'e2e', 'tests', 'lints']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'release', 'coverage', '.git', '.vite'])
@@ -23,6 +32,13 @@ const MSG_CMD =
   '[shell-spawn-lint] 禁包 cmd 壳：spawn/exec 族不得经 cmd /c、cmd /k 执行（无等价非壳形态时行尾注 // shell-spawn-exempt: <理由>）'
 const MSG_HIDE =
   '[shell-spawn-lint] shell 包装须隐藏窗口：调用的 shell 选项取非 false 值时同一实参区须带 windowsHide: true（Windows 上 shell 包装即 cmd.exe 包装）'
+const MSG_CHILD_HIDE =
+  '[shell-spawn-lint] 子进程启动须隐藏窗口：child_process 的 spawn/exec 族调用实参区须带 windowsHide: true（无控制台的父进程每启一个控制台程序即弹窗）'
+/** 从 node:child_process 导入的本地名：`import { a, b as c } from 'child_process'` 与 `const { a } = require(...)` */
+const RE_CP_IMPORT = /import\s*\{([^}]*)\}\s*from\s*(['"])(?:node:)?child_process\2/g
+const RE_CP_REQUIRE = /\{([^}]*)\}\s*=\s*require\(\s*(['"])(?:node:)?child_process\2\s*\)/g
+/** 测试与 e2e 路径——规则 3 不判（测试目录，或文件名带 .test. / .spec. 的同目录测试） */
+const RE_TEST_PATH = /(?:^|\/)(?:tests?|e2e|__tests__)\//
 
 /** spawn/exec 族调用，首实参为 cmd / cmd.exe / ComSpec */
 const RE_CMD_SPAWN =
@@ -119,6 +135,48 @@ export function callArgRegions(code) {
   return out
 }
 
+/** 从 child_process 导入的本地函数名（type-only 导入不计） */
+export function childProcessLocals(raw) {
+  const names = new Set()
+  for (const re of [RE_CP_IMPORT, RE_CP_REQUIRE]) {
+    re.lastIndex = 0
+    let m
+    while ((m = re.exec(raw)) !== null) {
+      for (const part of m[1].split(',')) {
+        const local = part.trim().split(/\s+as\s+/).pop().trim()
+        if (local !== '' && !/^\btype\s/.test(part.trim())) names.add(local)
+      }
+    }
+  }
+  return names
+}
+
+/** 指定被调名的调用实参区（规则 3 用——别名导入不含 spawn/exec/fork 字样，不走 RE_CALL） */
+export function namedCallRegions(code, names) {
+  const out = []
+  if (names.size === 0) return out
+  const re = new RegExp(`\\b(${[...names].map((n) => n.replaceAll('$', '\\$')).join('|')})\\s*\\(`, 'g')
+  let m
+  while ((m = re.exec(code)) !== null) {
+    const open = m.index + m[0].length - 1
+    let depth = 0
+    let end = Math.min(code.length, open + 2000)
+    for (let i = open; i < Math.min(code.length, open + 2000); i++) {
+      const ch = code[i]
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    out.push({ start: open + 1, end, callee: m[1] })
+  }
+  return out
+}
+
 export function shellSpawnViolations(rel, raw) {
   const out = []
   const lines = raw.split('\n')
@@ -134,11 +192,20 @@ export function shellSpawnViolations(rel, raw) {
       out.push(`${rel}:${lineOf(m.index)}: ${MSG_CMD}`)
     }
   }
+  const isTest = RE_TEST_PATH.test(rel) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel)
+  const cpLocals = isTest ? new Set() : childProcessLocals(raw)
   for (const { start, end } of callArgRegions(noStrings)) {
     const region = noStrings.slice(start, end)
     const hit = RE_SHELL.exec(region)
-    if (hit === null || exempt(start + hit.index) || RE_HIDE.test(region)) continue
-    out.push(`${rel}:${lineOf(start + hit.index)}: ${MSG_HIDE}`)
+    if (hit !== null && !exempt(start + hit.index) && !RE_HIDE.test(region)) {
+      out.push(`${rel}:${lineOf(start + hit.index)}: ${MSG_HIDE}`)
+    }
+  }
+  for (const { start, end } of namedCallRegions(noStrings, cpLocals)) {
+    const region = noStrings.slice(start, end)
+    if (!RE_HIDE.test(region) && !exempt(start)) {
+      out.push(`${rel}:${lineOf(start)}: ${MSG_CHILD_HIDE}`)
+    }
   }
   return out
 }
@@ -164,22 +231,44 @@ function* walk(dir) {
   }
 }
 
+function loadBaseline() {
+  let text
+  try {
+    text = readFileSync(BASELINE, 'utf8')
+  } catch {
+    return new Set()
+  }
+  return new Set(JSON.parse(text).files ?? [])
+}
+
 function main() {
   const errors = []
+  const baseline = loadBaseline()
+  const stillViolating = new Set()
   let scanned = 0
   for (const dir of SCAN_DIRS) {
     for (const p of walk(join(ROOT, dir))) {
       if (basename(p) === SELF) continue // 规则源码自身含规则文本
       scanned++
-      errors.push(...shellSpawnViolations(relative(ROOT, p).replaceAll('\\', '/'), readFileSync(p, 'utf8')))
+      const rel = relative(ROOT, p).replaceAll('\\', '/')
+      for (const e of shellSpawnViolations(rel, readFileSync(p, 'utf8'))) {
+        if (e.includes(MSG_CHILD_HIDE) && baseline.has(rel)) {
+          stillViolating.add(rel)
+          continue
+        }
+        errors.push(e)
+      }
     }
+  }
+  for (const rel of baseline) {
+    if (!stillViolating.has(rel)) errors.push(`${rel}: [shell-spawn-lint] 基线缩空——该文件已无「子进程启动须隐藏窗口」违规，删去基线条目`)
   }
   if (errors.length > 0) {
     console.error(`[shell-spawn-lint] ${errors.length} 处违规：`)
     for (const e of errors) console.error('  ' + e)
     process.exit(1)
   }
-  console.log(`[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口）`)
+  console.log(`[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口）`)
 }
 
 const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
