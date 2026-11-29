@@ -363,6 +363,7 @@ export type TasksWhitelistCoverage = AssertNever<
     | 'validateBatchAddTasks'
     | 'latestSettlementsByTask'
   | 'matchAcSettlements'
+| 'reviewTaskAc' // ac-projection-alignment-and-review §2.3：主会话 AC 复核动词——工具面专属，无 renderer/main 代理消费面
   >
 >
 

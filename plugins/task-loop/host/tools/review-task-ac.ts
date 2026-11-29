@@ -6,8 +6,12 @@
 // 判据校验（纯任务域，不读 spec）单源在域动词 reviewTaskAc（domain/tasks/service.ts）：
 // criterion 归一化（trim + 全半角折叠，ac-match normalizeCriterion 同源）后等于该任务
 // 定义判据之一或该任务任一历史结算项判据，否则拒收并列出可用定义判据。
-// 本卡不写库：合法入参 = 受理回执（taskId + 逐条命中面）——落库、sources 覆盖闸、
-// 回执预演归后续卡。定位 = 域动词薄封装（tools-thin-wrapper 机检适用）。
+// t10（ac-projection-alignment-and-review §2.3 续）：sources 覆盖闸——results 各条 sources
+// 并集须覆盖该任务最新结算中全部不可对齐项（ac-match 对齐函数判定），否则拒收并列出未
+// 覆盖项；回执预演——每条结论对齐到哪条任务定义判据（exact/prefix/none）+ 仍未对齐的定义
+// 判据清单写进回执；落库——追加一条结算记录（原记录保留），evidence_json 增 source=review
+// 字段（EVIDENCE_SOURCE_KEY 契约常量单源），commit_hash 为空；全部达成 success、任一未达成
+// blocked。定位 = 域动词薄封装（tools-thin-wrapper 机检适用）。
 import { workerSourceTaskOf } from "../dispatch-core/assemble.js";
 import type { ReviewTaskAcItem, ReviewTaskAcResult, TasksService } from "../domain/tasks/service.js";
 import { requireArgsObject, requiredString } from "./args.js";
@@ -52,6 +56,17 @@ function reviewItemsOf(a: Record<string, unknown>): ReviewTaskAcItem[] {
           `cite the proof you checked (test/command + result, or code anchor)`,
       );
     }
+    const sources = it["sources"];
+    if (sources !== undefined) {
+      if (!Array.isArray(sources) || sources.some((s) => typeof s !== "string" || s === "")) {
+        throw new Error(
+          `${TOOL}: results[${i}].sources — expected an array of non-empty strings (the absorbed worker ` +
+            `settlement item texts), got ${Array.isArray(sources) ? "array with non-string/empty entries" : typeof sources}; ` +
+            `quote each settlement item you absorbed verbatim`,
+        );
+      }
+      return { criterion, met, evidence, sources: sources as string[] };
+    }
     return { criterion, met, evidence };
   });
 }
@@ -68,8 +83,12 @@ export function createReviewTaskAcTool(deps: {
       "Verdicts are checked against the pure task domain: each result item's criterion (normalized) must equal one " +
       "of the task's definition criteria or one of its historical settlement items, otherwise the call is rejected " +
       "with the available definition criteria listed; met (boolean) and evidence (non-empty string — the proof you " +
-      "checked) are both required per item. Accepted verdicts are returned with their alignment face; criterion " +
-      "text is not rewritten by the tool.",
+      "checked) are both required per item. Each item may carry sources — the worker settlement item texts it " +
+      "absorbs; the union of sources must cover every unalignable item of the task's latest settlement (judged by " +
+      "the alignment function) or the call is rejected listing the uncovered items. Accepted verdicts are appended " +
+      "as a new settlement record (original preserved, evidence_json.source=review, empty commit_hash) and the " +
+      "receipt previews the alignment face: which definition criterion each verdict aligned to (exact/prefix/none) " +
+      "and which definition criteria remain unaligned.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -80,20 +99,27 @@ export function createReviewTaskAcTool(deps: {
           type: "array",
           minItems: 1,
           description:
-            "Review verdicts, one per criterion; each item {criterion, met, evidence} with all three required. " +
-            "Criterion must be the definition criterion text verbatim, or the settled criterion text verbatim " +
-            "(normalization tolerates full-width/half-width and outer whitespace drift only).",
+            "Review verdicts, one per criterion; each item {criterion, met, evidence, sources?} with criterion, met " +
+            "and evidence required. Criterion must be the definition criterion text verbatim, or the settled " +
+            "criterion text verbatim (normalization tolerates full-width/half-width and outer whitespace drift only). " +
+            "sources lists the worker settlement item texts this verdict absorbs — their union must cover every " +
+            "unalignable item of the task's latest settlement.",
           items: {
             type: "object",
             properties: {
               criterion: { type: "string", description: "Reviewed criterion text — a task definition criterion or a historical settlement item." },
               met: { type: "boolean", description: "Whether you verified this criterion against the original evidence and code." },
               evidence: { type: "string", description: "The proof you checked (test/command + result, or code anchor)." },
+              sources: {
+                type: "array",
+                items: { type: "string" },
+                description: "Absorbed worker settlement item texts (verbatim from the task's latest settlement).",
+              },
             },
             required: ["criterion", "met", "evidence"],
           },
         },
-        note: { type: "string", description: "Optional free-form review notes." },
+        note: { type: "string", description: "Optional free-form review notes (used as the appended settlement's summary/reason when present)." },
       },
       required: ["slug", "local_id", "results"],
     },
@@ -104,17 +130,31 @@ export function createReviewTaskAcTool(deps: {
         properties: {
           taskId: { type: "string" },
           accepted: { type: "boolean", description: "Verdicts passed task-domain validation." },
-          results: { type: "array", items: { type: "object" }, description: "Per-verdict alignment face (matched = definition | settlement)." },
+          results: {
+            type: "array",
+            items: { type: "object" },
+            description: "Per-verdict alignment face (matched = definition | settlement; alignedTo + alignment = exact | prefix | none).",
+          },
+          unaligned: { type: "array", items: { type: "string" }, description: "Definition criteria not aligned by any verdict." },
+          absorbed: { type: "array", items: { type: "string" }, description: "Unalignable latest-settlement items absorbed via sources." },
+          settlementSeq: { type: "number", description: "Seq of the appended review settlement row." },
+          result: { type: "string", description: "Appended settlement result: success when all verdicts met, blocked otherwise." },
         },
-        required: ["taskId", "accepted", "results"],
+        required: ["taskId", "accepted", "results", "unaligned", "absorbed", "settlementSeq", "result"],
       },
       render: (_args, value): readonly { readonly type: "text"; readonly text: string }[] => {
         const v = value as ReviewTaskAcResult;
         const lines = [
-          `✓ review accepted — ${v.taskId}`,
-          ...v.results.map(
-            (r) => `- [${r.matched}] met=${String(r.met)} ${r.criterion} — ${r.evidence}`,
-          ),
+          `✓ review accepted — ${v.taskId} (appended seq=${String(v.settlementSeq)}, result=${v.result})`,
+          ...v.results.map((r) => {
+            const aligned = r.alignedTo === null ? "unaligned" : `${r.alignment} → ${r.alignedTo}`;
+            const sources = r.sources.length > 0 ? ` [sources: ${r.sources.join(" | ")}]` : "";
+            return `- [${r.matched}] met=${String(r.met)} ${r.criterion} — ${r.evidence} (${aligned})${sources}`;
+          }),
+          ...(v.absorbed.length > 0 ? [`- absorbed settlement items: ${v.absorbed.join(" | ")}`] : []),
+          ...(v.unaligned.length > 0
+            ? [`- still unaligned definition criteria: ${v.unaligned.join(" | ")}`]
+            : ["- all definition criteria aligned"]),
           ...(v.note !== undefined ? [`- note: ${v.note}`] : []),
         ];
         return [{ type: "text", text: lines.join("\n") }];

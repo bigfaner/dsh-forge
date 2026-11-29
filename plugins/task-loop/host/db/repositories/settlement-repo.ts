@@ -6,6 +6,7 @@
 // 重放无调用方，触发分支在产品路径上不可达；迁移脚本自身的隔离区表是另一回事，不在此列。）
 import { randomUUID } from "node:crypto";
 import type Database from "@dsh-forge/lib-db";
+import { EVIDENCE_SOURCE_KEY, EVIDENCE_SOURCE_REVIEW } from "../../../shared/contract-constants.js";
 import type { TaskAcResult } from "../../domain/tasks/types.js";
 
 /** 结算 evidence 载荷键面（submit gates/证据 debt 聚合位——entities.md §3.2 evidence_json）。 */
@@ -22,8 +23,13 @@ export interface SettlementGates {
 export type SettlementFields = Record<string, unknown>;
 
 /** evidence_json 两形（同构证据容载）：success 四键 / blocked reason 必填 + 可选键。 */
+/** evidence_json source 取值面（字面量单源——契约常量同锚）。 */
+export type SettlementEvidenceSource = typeof EVIDENCE_SOURCE_REVIEW;
+
 export interface SettlementEvidenceSuccess {
   readonly summary: string;
+  /** 来源标记（review = 主会话复核追加行——EVIDENCE_SOURCE_KEY 字段名契约单源）。 */
+  readonly [EVIDENCE_SOURCE_KEY]?: SettlementEvidenceSource;
   readonly gates?: SettlementGates;
   readonly files?: readonly string[];
   readonly fields?: SettlementFields;
@@ -31,6 +37,7 @@ export interface SettlementEvidenceSuccess {
 
 export interface SettlementEvidenceBlocked {
   readonly reason: string;
+  readonly [EVIDENCE_SOURCE_KEY]?: SettlementEvidenceSource;
   readonly gates?: SettlementGates;
   readonly files?: readonly string[];
   readonly fields?: SettlementFields;

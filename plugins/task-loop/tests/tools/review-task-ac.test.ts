@@ -3,7 +3,8 @@
 // ② 判据校验（纯任务域）：每条 criterion 归一化后等于该任务定义判据或该任务任一历史
 //    结算项判据，否则拒收并列出可用定义判据；
 // ③ met 与 evidence 必填——met 非布尔 / evidence 缺席或空串均拒收；
-// ④ 本卡不写库：合法入参返回受理结果，task_settlements 零新增（落库归 t10）。
+// ④ t10 起受理即追加落库（evidence_json.source=review、commit_hash 空）——合法入参追加
+//    一条结算记录，原记录保留。
 import { describe, expect, it } from "vitest";
 import { createReviewTaskAcTool, REVIEW_TASK_AC_TOOL } from "../../host/tools/review-task-ac.js";
 import { forgetWorkerSourceTask, rememberWorkerSourceTask } from "../../host/dispatch-core/assemble.js";
@@ -46,7 +47,7 @@ function toolOf(tasks: { reviewTaskAc: (input: unknown) => Promise<unknown> }, p
 
 const validResults = [
   { criterion: DEF_A, met: true, evidence: "vitest run ac-match —— 全绿" },
-  { criterion: SETTLED, met: false, evidence: "句末句号丢失，未达成" },
+  { criterion: SETTLED, met: false, evidence: "句末句号丢失，未达成", sources: [SETTLED] },
 ];
 
 describe("review_task_ac 仅主会话可用", () => {
@@ -87,7 +88,7 @@ describe("review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
       const out = (await serviceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: "feat-x", localId: "2.1" },
-        results: [{ criterion: DEF_A, met: true, evidence: "e" }],
+        results: [{ criterion: DEF_A, met: true, evidence: "e", sources: [SETTLED] }],
       })) as { results: { matched: string }[] };
       expect(out.results[0]!.matched).toBe("definition");
     } finally {
@@ -102,7 +103,7 @@ describe("review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
       const out = (await serviceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: "feat-x", localId: "2.1" },
-        results: [{ criterion: drifted, met: false, evidence: "漂移原文复核" }],
+        results: [{ criterion: drifted, met: false, evidence: "漂移原文复核", sources: [SETTLED] }],
       })) as { results: { matched: string }[] };
       expect(out.results[0]!.matched).toBe("settlement");
     } finally {
@@ -161,8 +162,8 @@ describe("review_task_ac met 与 evidence 必填（工具面拒收）", () => {
   });
 });
 
-describe("review_task_ac 本卡零落库（落库归 t10）", () => {
-  it("合法入参受理后 task_settlements 行数不变", async () => {
+describe("review_task_ac 落库（t10 起受理即追加结算行）", () => {
+  it("合法入参追加一条结算记录：原记录保留 + source=review + commit_hash 空 + result=blocked", async () => {
     const h = seed();
     try {
       const before = (
@@ -170,10 +171,16 @@ describe("review_task_ac 本卡零落库（落库归 t10）", () => {
       ).n;
       const tool = toolOf(serviceOf(h), h.projectKey);
       await tool.execute({ slug: "feat-x", local_id: "2.1", results: validResults, note: "n" }, execOf("main-1"));
-      const after = (
-        h.db.prepare<{ n: number }>(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }
-      ).n;
-      expect(after).toBe(before);
+      const rows = h.db
+        .prepare<{ result: string; commit_hash: string | null; evidence_json: string | null }>(
+          `SELECT result, commit_hash, evidence_json FROM task_settlements ORDER BY created_at, seq, id`,
+        )
+        .all();
+      expect(rows).toHaveLength(before + 1);
+      const latest = rows[1]!;
+      expect(latest.result).toBe("blocked");
+      expect(latest.commit_hash).toBeNull();
+      expect((JSON.parse(latest.evidence_json!) as { source?: string }).source).toBe("review");
     } finally {
       h.dispose();
     }

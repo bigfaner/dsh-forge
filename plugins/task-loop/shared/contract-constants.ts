@@ -45,6 +45,15 @@ export const TASK_FACET_ENUM: readonly string[] = [
   "docs",
 ];
 
+/**
+ * evidence_json 来源标记键（ac-projection-alignment-and-review §2.3——零表结构改动，
+ * 复核追加行的来源落 evidence_json 字段，字段名进 shared 契约常量单源）。
+ */
+export const EVIDENCE_SOURCE_KEY = "source";
+
+/** evidence_json source 取值：review = 主会话 review_task_ac 复核追加的结算行。 */
+export const EVIDENCE_SOURCE_REVIEW = "review";
+
 /** 判据文本对齐规则（spec 投影唯一对齐面——台账 12：判据原文逐字一致，转述即断链）。 */
 export interface CriterionAlignmentRule {
   /** settlements.ac_results_json 内嵌 criterion 文本 = 对齐键 */

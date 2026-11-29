@@ -36,15 +36,23 @@ import {
   type TaskStats,
   type TaskStatsQuery,
 } from "./list.js";
-import { createSettlementRepo, parseAcResults, type LatestSettlementRow } from "../../db/repositories/settlement-repo.js";
+import {
+  createSettlementRepo,
+  parseAcResults,
+  type LatestSettlementRow,
+  type SettlementEvidence,
+} from "../../db/repositories/settlement-repo.js";
 import {
   aggregateAcSettlements,
   alignAcResultsToDefinition,
+  alignSettledCriterion,
+  hasProperPrefixPair,
   normalizeCriterion,
   parseAcCriteriaJson,
   type AcPrefixHit,
   type AcSettlementsAggregate,
 } from "./ac-match.js";
+import { EVIDENCE_SOURCE_KEY, EVIDENCE_SOURCE_REVIEW } from "../../../shared/contract-constants.js";
 import { emitDiagOrFallback } from "./errors.js";
 import { markE2eAttribution, type MarkE2eAttributionInput } from "./mark-e2e-attribution.js";
 import { queryTask, resolveTaskRef } from "./query.js";
@@ -82,11 +90,13 @@ export interface TasksServiceDeps {
   readonly onDiag?: (payload: Omit<DiagEventPayload, "process">) => void;
 }
 
-/** 复核动词单条结论（判据/met/evidence 必填——spec §2.3） */
+/** 复核动词单条结论（判据/met/evidence 必填；sources = 吸收的 worker 结算项原文——spec §2.3） */
 export interface ReviewTaskAcItem {
   readonly criterion: string;
   readonly met: boolean;
   readonly evidence: string;
+  /** 该结论吸收的结算项原文清单（须为该任务最新结算中的结算项原文；覆盖闸对不可对齐项判定）。 */
+  readonly sources?: readonly string[];
 }
 
 /** 复核动词入参（纯任务域——判据只对任务定义与历史结算校验，不读 spec） */
@@ -103,13 +113,26 @@ export interface ReviewTaskAcVerdict {
   readonly matched: "definition" | "settlement";
   readonly met: boolean;
   readonly evidence: string;
+  /** 回执预演：该结论对齐到的任务定义判据原文（不可对齐 = null——ac-match 对齐函数单源）。 */
+  readonly alignedTo: string | null;
+  /** 对齐方式：exact（归一化相等）/ prefix（前缀 ≥60%）/ none（不可对齐）。 */
+  readonly alignment: "exact" | "prefix" | "none";
+  /** 该结论吸收的结算项原文（回执透传）。 */
+  readonly sources: readonly string[];
 }
 
-/** 复核动词出参（本阶段仅校验受理——落库/sources 覆盖闸/回执预演归后续卡） */
+/** 复核动词出参（受理 + 回执预演 + 追加落库回执——spec §2.3） */
 export interface ReviewTaskAcResult {
   readonly taskId: string;
   readonly accepted: true;
   readonly results: readonly ReviewTaskAcVerdict[];
+  /** 回执预演：未被任何结论对齐的任务定义判据原文清单。 */
+  readonly unaligned: readonly string[];
+  /** 覆盖闸吸收面：最新结算不可对齐项原文（全被 sources 覆盖后 = 空清单）。 */
+  readonly absorbed: readonly string[];
+  /** 追加结算回执：写入行 seq 与结算结果（全部达成 success / 任一未达成 blocked）。 */
+  readonly settlementSeq: number;
+  readonly result: "success" | "blocked";
   readonly note?: string;
 }
 
@@ -171,9 +194,17 @@ export function createTasksService(deps: TasksServiceDeps) {
       return submitTask(verbDeps, input);
     },
     /**
-     * review_task_ac 域动词（spec §2.3 t9——仅校验受理，零落库）：每条结论的判据归一化后
-     * 须等于该任务定义判据之一或该任务任一历史结算项判据（ac-match normalizeCriterion 同源
-     * 单点），否则拒收并列出可用定义判据；met/evidence 必填由域层再断言（工具面已先收窄）。
+     * review_task_ac 域动词（spec §2.3 t10——校验受理 + sources 覆盖闸 + 回执预演 + 追加落库）：
+     * ① 每条结论的判据归一化后须等于该任务定义判据之一或该任务任一历史结算项判据（ac-match
+     *    normalizeCriterion 同源单点），否则拒收并列出可用定义判据；met/evidence 必填再断言。
+     * ② sources 覆盖闸：results 各条 sources 并集须覆盖该任务最新结算中全部不可对齐项
+     *    （按 ac-match alignSettledCriterion 同一对齐函数判定，互为前缀禁用同规则），
+     *    否则拒收并列出未覆盖项；sources 每条须为最新结算中的结算项原文（归一化相等）。
+     * ③ 回执预演：每条结论经对齐函数算出对齐到哪条任务定义判据（exact/prefix/none）+
+     *    仍未对齐的定义判据清单，写进出参回执。
+     * ④ 追加落库：appendSettlement 唯一写径追加一条结算记录，原记录保留；evidence_json 增
+     *    source=review 字段（EVIDENCE_SOURCE_KEY 契约常量单源）；commit_hash 为空；全部达成
+     *    result=success，任一未达成 result=blocked。
      */
     async reviewTaskAc(input: ReviewTaskAcInput): Promise<ReviewTaskAcResult> {
       const row = resolveTaskRef(deps.db, input.projectKey, input.taskRef);
@@ -189,13 +220,23 @@ export function createTasksService(deps: TasksServiceDeps) {
           if (k !== "" && !sourceByKey.has(k)) sourceByKey.set(k, "settlement");
         }
       }
-      const results = input.results.map((r) => {
+      const allowPrefix = !hasProperPrefixPair(definition);
+      const results = input.results.map((r, verdictIndex) => {
         if (typeof r.met !== "boolean") {
           throw new Error(`met must be a boolean, got ${String(r.met)} — met and evidence are both required per result item`);
         }
         if (typeof r.evidence !== "string" || r.evidence === "") {
           throw new Error("evidence must be a non-empty string — met and evidence are both required per result item");
         }
+        const sources =
+          r.sources === undefined
+            ? []
+            : r.sources.map((s) => {
+                if (typeof s !== "string" || normalizeCriterion(s) === "") {
+                  throw new Error(`sources must be non-empty settlement item texts, got ${JSON.stringify(s)}`);
+                }
+                return s;
+              });
         const k = normalizeCriterion(r.criterion);
         const matched = k === "" ? undefined : sourceByKey.get(k);
         if (matched === undefined) {
@@ -205,9 +246,75 @@ export function createTasksService(deps: TasksServiceDeps) {
               `nor any historical settlement item of this task; available definition criteria: ${available || "(none)"}`,
           );
         }
-        return { criterion: r.criterion, matched, met: r.met, evidence: r.evidence };
+        // 回执预演：结论 → 任务定义判据的对齐面（同一对齐函数——exact / prefix / none）
+        const aligned = alignSettledCriterion(r.criterion, definition, verdictIndex, { allowPrefix });
+        const alignedTo = aligned === null ? null : definition[aligned]!;
+        const alignment =
+          aligned === null ? ("none" as const) : k === normalizeCriterion(alignedTo!) ? ("exact" as const) : ("prefix" as const);
+        return { criterion: r.criterion, matched, met: r.met, evidence: r.evidence, alignedTo, alignment, sources };
       });
-      return { taskId: row.id, accepted: true, results, ...(input.note !== undefined ? { note: input.note } : {}) };
+
+      // sources 覆盖闸：最新结算行（排序锚末位）的不可对齐项必须被 sources 并集全覆盖
+      const history = settlements.listByTask(row.id);
+      const latest = history[history.length - 1];
+      const latestItems = latest !== undefined ? parseAcResults(latest.ac_results_json) : [];
+      const unalignable = latestItems.filter(
+        (it, i) => typeof it.criterion === "string" && alignSettledCriterion(it.criterion, definition, i, { allowPrefix }) === null,
+      );
+      const settlementTexts = new Set(latestItems.map((it) => normalizeCriterion(typeof it.criterion === "string" ? it.criterion : "")));
+      const absorbedKeys = new Set<string>();
+      for (const r of results) {
+        for (const s of r.sources) {
+          if (!settlementTexts.has(normalizeCriterion(s))) {
+            throw new Error(
+              `source '${s}' is not a settlement item of this task's latest settlement — sources must quote the ` +
+                `absorbed worker settlement item text verbatim (normalization tolerates whitespace/full-width drift only)`,
+            );
+          }
+          absorbedKeys.add(normalizeCriterion(s));
+        }
+      }
+      const uncovered = unalignable.filter((it) => !absorbedKeys.has(normalizeCriterion(it.criterion)));
+      if (uncovered.length > 0) {
+        throw new Error(
+          `sources coverage gate failed: the union of results[].sources must cover every unalignable item of ` +
+            `this task's latest settlement (judged by the same alignment function); uncovered items: ` +
+            `${uncovered.map((it) => `'${it.criterion}'`).join(", ")}`,
+        );
+      }
+
+      // 追加落库（appendSettlement 唯一写径——原记录保留；零表结构改动，来源落 evidence_json）
+      const reviewResult: "success" | "blocked" = results.every((r) => r.met) ? "success" : "blocked";
+      const unmet = results.filter((r) => !r.met).map((r) => r.criterion);
+      const evidence: SettlementEvidence =
+        reviewResult === "success"
+          ? {
+              summary: input.note ?? `复核 ${results.length} 条结论全部达成`,
+              [EVIDENCE_SOURCE_KEY]: EVIDENCE_SOURCE_REVIEW,
+            }
+          : {
+              reason: input.note ?? `复核未达成：${unmet.join("；")}`,
+              [EVIDENCE_SOURCE_KEY]: EVIDENCE_SOURCE_REVIEW,
+            };
+      const appended = settlements.appendSettlement({
+        taskId: row.id,
+        result: reviewResult,
+        acResults: results.map((r) => ({ criterion: r.criterion, met: r.met, evidence: r.evidence })),
+        evidence,
+      });
+      deps.events.emitTasksChanged(input.projectKey);
+      const alignedKeys = new Set(results.map((r) => r.alignedTo).filter((c): c is string => c !== null).map(normalizeCriterion));
+      const unaligned = definition.filter((c) => !alignedKeys.has(normalizeCriterion(c)));
+      return {
+        taskId: row.id,
+        accepted: true,
+        results,
+        unaligned,
+        absorbed: unalignable.map((it) => it.criterion),
+        settlementSeq: appended.seq,
+        result: reviewResult,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      };
     },
     async unblockTask(input: UnblockTaskInput): Promise<UnblockTaskResult> {
       return unblockTask(verbDeps, input);
