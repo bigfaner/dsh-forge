@@ -301,6 +301,63 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     expect(errors[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_REQUIRED" });
     expect(countRows(h, "task_tasks", "alpha")).toBe(1);
   });
+
+  // bug 0de1f459：建卡面对「源已终态」的口径——fix 径（block_source=true，工具缺省）拒收零副作用；
+  // disc 径（block_source=false）放行且源状态不动（disc = 不挂等待边、不阻塞源的整改继任）。
+  const completedSource = async (): Promise<{ taskId: string; localId: string }> => {
+    const src = await import("../../host/domain/tasks/add.js").then((m) =>
+      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+    );
+    h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(src.taskId);
+    return { taskId: src.taskId, localId: src.localId };
+  };
+
+  it("bug: 终态源 + fix 径（fix_of 缺省 block_source=true）→ ERR_BLOCK_SOURCE_TERMINAL 拒收，源保持 completed、零边零落库", async () => {
+    const src = await completedSource();
+    const r = await exec({
+      slug: "alpha",
+      tasks: [{ local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } }],
+    });
+    expect(r.ok).toBe(false);
+    expect((r.errors as Array<{ code: string; fix_hint: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_TERMINAL" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(1);
+    const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
+    expect(srcStatus.task_status).toBe("completed");
+    const edges = h.db.prepare(`SELECT COUNT(*) AS n FROM task_edges WHERE task_id = ? OR prerequisite_id = ?`).get(src.taskId, src.taskId) as { n: number };
+    expect(edges.n).toBe(0);
+    expect(h.db.prepare(`SELECT COUNT(*) AS n FROM task_records WHERE task_id = ? AND verb = 'auto-block'`).get(src.taskId)).toEqual({ n: 0 });
+  });
+
+  it("bug: 终态源 + disc 径（block_source=false）→ 放行建成，源保持 completed、零等待边", async () => {
+    const src = await completedSource();
+    const r = await exec({
+      slug: "alpha",
+      tasks: [{ local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
+    });
+    expect(r.ok).toBe(true);
+    const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
+    expect(srcStatus.task_status).toBe("completed");
+    const edges = h.db.prepare(`SELECT COUNT(*) AS n FROM task_edges WHERE prerequisite_id = ?`).get(src.taskId) as { n: number };
+    expect(edges.n).toBe(0);
+  });
+
+  it("在飞源 + disc 径 → 放行（disc 不挂等待边，源状态不限）；在飞源 + fix 径 → ERR_BLOCK_SOURCE_IN_PROGRESS", async () => {
+    const src = await import("../../host/domain/tasks/add.js").then((m) =>
+      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+    );
+    h.db.prepare(`UPDATE task_tasks SET task_status = 'in_progress' WHERE id = ?`).run(src.taskId);
+    const disc = await exec({
+      slug: "alpha",
+      tasks: [{ local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
+    });
+    expect(disc.ok).toBe(true);
+    const fix = await exec({
+      slug: "alpha",
+      tasks: [{ local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } }],
+    });
+    expect(fix.ok).toBe(false);
+    expect((fix.errors as Array<{ code: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_IN_PROGRESS" });
+  });
 });
 
 describe("expert 必填与校验（仅工具层——task-loop-expert-carried-tasks）", () => {

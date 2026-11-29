@@ -223,7 +223,10 @@ function buildEvidence(input: SubmitTaskInput): SettlementEvidence {
  * resolveFixRoot——fix 链身份解析（appendSettlement 同事务内单次解析，entities.md §3.2②）：
  * 非 fix 任务 → NULL；fix 任务沿 fix_of_task_id 逐跳上溯至根任务，取触发派生的
  * 最新 blocked 结算行 id（ORDER BY created_at DESC, seq DESC）；根任务无 blocked 结算行
- * = 域不变量违例 fail-loud 拒写（环由 addTask 写点预检保证，防御性检测兜底）。
+ * = 无锚链（disc 径不触源、pending 源 fix 径 auto-block 只写 records 行）→ 零链身份 NULL。
+ * 环 / 前驱行缺席 = 数据漂移 fail-loud 拒写。
+ * Root cause: 曾把「无 blocked 结算行」当不变量违例拒写，但 disc 径与 pending 源 fix 径
+ * 均合法到达——整改卡建得出结不了。
  */
 export function resolveFixRoot(
   db: import("@dsh-forge/lib-db").Database,
@@ -248,11 +251,7 @@ export function resolveFixRoot(
     }
     cur = next;
   }
-  const head = repo.latestBlockedByTask(cur.id);
-  if (head === undefined) {
-    throw new FixRootResolutionError({ taskId: task.id, reason: "根任务无 blocked 结算行" });
-  }
-  return head.id;
+  return repo.latestBlockedByTask(cur.id)?.id ?? null;
 }
 
 export interface SubmitTaskInput {

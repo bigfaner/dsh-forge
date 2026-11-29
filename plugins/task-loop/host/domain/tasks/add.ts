@@ -761,15 +761,21 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
       if (hit === undefined && !inBatch) {
         fail("sourceTask", "ERR_TASK_NOT_FOUND", `fix 链源未命中：${slug}/${item.sourceTask.localId}`, "sourceTask.slug + sourceTask.localId 必须成对且命中库内既有任务");
       }
-      if (hit !== undefined && item.blockSource !== true) {
-        if (hit.task_status === "blocked") {
+      if (hit !== undefined) {
+        // 状态守卫按径归属：blocked 源必须走 fix 径（挂等待边承接）；in_progress / 终态源不可走
+        // fix 径（挂不了等待边）；disc 径不触源（零等待边、不 auto-block），源状态不限。
+        // Root cause: 守卫曾按 blockSource !== true 归到 disc 径——fix 径在 dry-run 零守卫且
+        // 落库遍无事务内复核，终态源被建成 fix 并被 auto-block；disc 径反被拒。
+        if (hit.task_status === "blocked" && item.blockSource !== true) {
           fail("blockSource", "ERR_BLOCK_SOURCE_REQUIRED", `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——block_source 缺省或为 false`, "源已 blocked 必带 block_source=true（建 fix 链等待边，fix 完成即恢复源）");
         }
-        if (hit.task_status === "in_progress") {
-          fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume");
-        }
-        if ((["completed", "skipped", "rejected"] as readonly string[]).includes(hit.task_status)) {
-          fail("blockSource", "ERR_BLOCK_SOURCE_TERMINAL", `源任务 ${slug}/${item.sourceTask.localId} 已终态`, "源已终态——改用 disc 径（不携 block_source）或改选未终态源");
+        if (item.blockSource === true) {
+          if (hit.task_status === "in_progress") {
+            fail("blockSource", "ERR_BLOCK_SOURCE_IN_PROGRESS", `源任务 ${slug}/${item.sourceTask.localId} 在飞——不可挂等待边`, "先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume");
+          }
+          if ((["completed", "skipped", "rejected"] as readonly string[]).includes(hit.task_status)) {
+            fail("blockSource", "ERR_BLOCK_SOURCE_TERMINAL", `源任务 ${slug}/${item.sourceTask.localId} 已终态`, "源已终态——改用 disc 径（fix_of 带 block_source=false，local_id disc-<n>）或改选未终态源");
+          }
         }
       }
       // 5b. 带 fix_of 的任务项 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务）

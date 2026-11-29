@@ -1,6 +1,6 @@
 // fix 链结算构造测试（plugin-task-loop 1.8——entities.md §3.2「fix 链构造详解」）：
 // fix_root_id = 链首 blocked 结算行 id（根，非父）；fix 任务自身多结算同链同 root；
-// 非 fix 任务 fix_root_id NULL；根任务无 blocked 结算 fail-loud；批内/单条拒裸 fix-% 前缀。
+// 非 fix 任务 fix_root_id NULL；根任务无 blocked 结算 = 无锚链零链身份（NULL，不拒写）；批内/单条拒裸 fix-% 前缀。
 import { beforeEach, describe, expect, it } from "vitest";
 import { addTask, batchAddTasks } from "../../host/domain/tasks/add.js";
 import { claimTask } from "../../host/domain/tasks/claim.js";
@@ -171,17 +171,50 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     expect(sb.seq).toBe(2);
   });
 
-  it("根任务无 blocked 结算行（理论不可达）→ fail-loud 拒写（ERR_FIX_ROOT_UNRESOLVED）", async () => {
-    // 直种 fix 行（根任务在库但从未 blocked 结算——不变量违例注入）
+  // bug 0de1f459：根任务无 blocked 结算行并非不变量违例——disc 径（终态/在飞源上派整改继任）
+  // 与 pending 源 fix 径（auto-block 只写 records 行不写 settlements 行）均为合法到达路径；
+  // 无锚链零链身份（fix_root_id NULL），不拒写。
+  it("bug: 直种 fix 行（根任务从未 blocked 结算）→ 结算放行，fix_root_id NULL", async () => {
     seedTask(h, "alpha", "1.1", { status: "completed", type: "coding-feature" });
     const rootId = (
       h.db.prepare(`SELECT id FROM task_tasks WHERE slug = 'alpha' AND local_id = '1.1'`).get() as { id: string }
     ).id;
     seedTask(h, "alpha", "fix-1", { status: "in_progress", type: "coding-fix", fixOfTaskId: rootId });
-    await expect(successSubmit("alpha", "fix-1", "c1")).rejects.toMatchObject({ code: "ERR_FIX_ROOT_UNRESOLVED" });
-    expect(
-      (h.db.prepare(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }).n,
-    ).toBe(0);
+    const r = await successSubmit("alpha", "fix-1", "c1");
+    expect(r.status).toBe("completed");
+    const repo = createSettlementRepo(h.db);
+    expect(repo.listByTask(r.taskId)[0].fix_root_id).toBeNull();
+  });
+
+  it("bug: 已 completed 源上派 disc-1（block_source=false）→ 建成、源保持 completed、claim 后正常结算", async () => {
+    const t1 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T1", type: "coding-feature" });
+    await claim();
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t1.localId }, result: "success", summary: "ok", gate: { test: true }, commitHash: "c0",
+    });
+    const d = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-fix",
+      sourceTask: { slug: "alpha", localId: t1.localId },
+    });
+    expect(d.localId).toBe("disc-1");
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(t1.taskId)).toEqual({ task_status: "completed" });
+    await claim();
+    const r = await successSubmit("alpha", d.localId, "c1");
+    expect(r.status).toBe("completed");
+    expect(createSettlementRepo(h.db).listByTask(d.taskId)[0].fix_root_id).toBeNull();
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(t1.taskId)).toEqual({ task_status: "completed" });
+  });
+
+  it("bug: pending 源上派 fix（block_source=true → auto-block 仅 records 行）→ fix 正常结算，fix_root_id NULL", async () => {
+    const t1 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T1", type: "coding-feature" });
+    const fix = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "fix", type: "coding-fix",
+      sourceTask: { slug: "alpha", localId: t1.localId }, blockSource: true,
+    });
+    await claim();
+    const r = await successSubmit("alpha", fix.localId, "c1");
+    expect(r.status).toBe("completed");
+    expect(createSettlementRepo(h.db).listByTask(fix.taskId)[0].fix_root_id).toBeNull();
   });
 
   it("批内/单条拒裸 fix-% 前缀容器 slug（fix 判别单源化）", async () => {
