@@ -39,7 +39,12 @@ function renderQueryResult(_args: unknown, value: unknown): readonly { readonly 
     `- type: ${t.taskType}${t.priority !== undefined ? `, priority ${t.priority}` : ""}, complexity ${t.complexity}`,
     `- container: ${v.container.slug}`,
     ...(t.brief !== undefined ? [`- brief: ${t.brief}`] : []),
-    ...(t.acceptanceCriteria !== undefined ? [`- acceptanceCriteria: ${t.acceptanceCriteria.length} items`] : []),
+    ...(t.acceptanceCriteria !== undefined && t.acceptanceCriteria.length > 0
+      ? [
+          `- acceptanceCriteria (${t.acceptanceCriteria.length}):`,
+          ...t.acceptanceCriteria.map((ac, i) => `  - [AC-${i + 1}] ${ac}`),
+        ]
+      : ["- acceptanceCriteria: 0 items"]),
   ];
   if (v.latestSettlement !== undefined) {
     entries.push(`- latestSettlement: seq ${v.latestSettlement.seq} result=${v.latestSettlement.result} at ${v.latestSettlement.createdAt}`);

@@ -65,6 +65,28 @@ describe("query_task slug 必填 + 读面走通", () => {
     expect(Array.isArray(r.sessions)).toBe(true);
   });
 
+  it("判据逐条输出原文（有判据时每条在场；无判据时写明 0 条）", async () => {
+    const id = seedTask(h, "alpha", "1");
+    h.db.prepare(`UPDATE task_tasks SET ac_json = ? WHERE id = ?`).run(JSON.stringify(["判据甲", "判据乙"]), id);
+    const tool = toolOf("query");
+    const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { acceptanceCriteria?: string[] } };
+    expect(r.task.acceptanceCriteria).toEqual(["判据甲", "判据乙"]); // 域动词形状不变
+    const text = tool.output.render({}, r)[0]!.text;
+    expect(text).toContain("acceptanceCriteria (2):");
+    expect(text).toContain("  - [AC-1] 判据甲");
+    expect(text).toContain("  - [AC-2] 判据乙");
+  });
+
+  it("任务定义无判据：渲染写明 0 条", async () => {
+    seedTask(h, "alpha", "1"); // ac_json NULL
+    const tool = toolOf("query");
+    const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { acceptanceCriteria?: string[] } };
+    expect(r.task.acceptanceCriteria).toBeUndefined();
+    const text = tool.output.render({}, r)[0]!.text;
+    expect(text).toContain("acceptanceCriteria: 0 items");
+    expect(text).not.toContain("  - [AC-");
+  });
+
   it("schema 顶层属性恰为 slug、local_id", () => {
     const tool = toolOf("query");
     expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "local_id"]);
