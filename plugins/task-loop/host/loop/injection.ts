@@ -443,9 +443,14 @@ const S2_FORENSICS_LINE =
 const S3_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。";
 const S3_FORENSICS_LINE = "- 取证: 逐个任务用 query_task 查执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。";
 
-/** S5 循环级固定行（处置/取证——场景总表 S5 逐字正本） */
+/** S5/S6 循环级固定行（处置/取证——场景总表 S5/S6 逐字正本） */
 const S5_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。";
 const S5_FORENSICS_LINE = "- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。";
+
+/** S6 连续派发失败固定行（阶段/处置——场景总表 S6 逐字正本；失败次数与错误为实际值） */
+const S6_STAGE_LINE = "- 阶段: 启动子代理";
+const S6_DISPOSITION_LINE =
+  "- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。";
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
 const S3_TASK_GROUP_LIMIT = 3;
@@ -518,21 +523,67 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
   return lines.join("\n");
 }
 
-/** S5 循环级体（等待超时——loopEnd=timeout 专属：进度 + 处置/取证固定行；任务级组不在本场景） */
+/** S5 循环级体（等待超时——loopEnd=timeout：进度 + 处置/取证固定行 + 已阻塞任务任务级组） */
 function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
   const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
-  return [
+  const lines = [
     `【任务循环·超时】${record.source.slug}`,
     "循环级",
     `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
     S5_DISPOSITION_LINE,
     S5_FORENSICS_LINE,
-  ].join("\n");
+  ];
+  appendBlockedTaskGroups(lines, extras);
+  return lines.join("\n");
 }
 
-/** 等待处理终态读数（settleLoopRecord 写点——渲染面经该字段取 S5 超时词；缺席 = 旧登记兼容） */
-function loopEndOf(record: LoopRecord): string | undefined {
-  return (record as { loopEnd?: string }).loopEnd;
+/**
+ * 任务级六项信息组追加（S5/S3 共用格式单源——每个已阻塞任务一组：组头「任务级: <taskKey>」+
+ * 原因行（逐任务 extras.reason）+ 六项信息行（缺席整行省略）；组头恒在、零空值行）。
+ */
+function appendBlockedTaskGroups(lines: string[], extras: StateSectionExtras | undefined): void {
+  const byTask = extras?.blockedByTask ?? {};
+  for (const [taskKey, taskExtras] of Object.entries(byTask)) {
+    lines.push(`任务级: ${taskKey}`);
+    if (taskExtras.reason !== undefined) lines.push(`- 原因: ${reasonSummary(taskExtras.reason)}`);
+    lines.push(...blockedExtrasLines(taskExtras));
+  }
+}
+
+/**
+ * 等待处理终态读数（settleLoopRecord / haltLoop 写点——渲染面纯投影消费；缺席 = 旧登记兼容）：
+ * loopEnd ∈ finished-all | timeout | halted | stopped；halt 仅 loopEnd=halted 携带。
+ */
+export interface AwaitingEndView {
+  readonly loopEnd?: string;
+  /** 连续派发失败读数（S6「事件」「错误」行数据源——spawnFailures streak + 最近一次错误原文） */
+  readonly halt?: { readonly failures: number; readonly error: string };
+}
+
+function awaitingEndOf(record: LoopRecord): AwaitingEndView {
+  return record as AwaitingEndView;
+}
+
+/** 单行化（错误原文首行——S6「错误」行；不截断） */
+function firstLineOf(text: string): string {
+  return (text.split("\n")[0] ?? "").trim();
+}
+
+/**
+ * S6 循环级体（连续派发失败——loopEnd=halted 专属：事件（失败次数）/阶段/错误（首行，
+ * 缺席整行省略）/处置固定行——场景总表 S6 逐字正本；任务级组不在本场景。
+ */
+function renderS6Body(record: LoopRecord, halt: AwaitingEndView["halt"]): string {
+  const lines = [
+    `【任务循环·连续失败】${record.source.slug}`,
+    "循环级",
+    `- 事件: 启动子代理连续失败 ${halt?.failures ?? 0} 次`,
+    S6_STAGE_LINE,
+  ];
+  const error = halt !== undefined ? firstLineOf(halt.error) : "";
+  if (error !== "") lines.push(`- 错误: ${error}`);
+  lines.push(S6_DISPOSITION_LINE);
+  return lines.join("\n");
 }
 
 /**
@@ -558,7 +609,9 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  * 任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
  * S2 挂起（blocked-ask-user）走专用体：循环级 进度/状态/处置/取证/续跑 + 任务级六项；
  * S3 挂起（deadlock）走专用体：循环级 进度/状态（总数）/处置/取证/续跑 + 逐任务六项
- * （前 3 个）；S5 等待超时（awaiting + loopEnd=timeout）走专用体：进度/处置/取证。
+ * （前 3 个）；S5 等待超时（awaiting + loopEnd=timeout）走专用体：进度/处置/取证 + 逐任务
+ * 六项；S6 连续派发失败（awaiting + loopEnd=halted）走专用体：事件（失败次数）/阶段/
+ * 错误（首行）/处置。S7 用户主动停止不进等待处理册（registry.remove）——零注入。
  * （均场景总表逐字正本；机制侧补齐值经 extras 传入，缺席行省略。）
  */
 export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?: StateSectionExtras): string {
@@ -569,8 +622,11 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   if (phase === "suspended" && escalation?.kind === "deadlock") {
     return renderS3Body(record, extras, escalation);
   }
-  if (phase === "awaiting" && loopEndOf(record) === "timeout") {
+  if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "timeout") {
     return renderS5Body(record, extras);
+  }
+  if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "halted") {
+    return renderS6Body(record, awaitingEndOf(record).halt);
   }
   const stateWord = PHASE_STATE_WORD[phase];
   const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级", `- 状态: ${stateWord}`];

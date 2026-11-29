@@ -400,6 +400,169 @@ describe('renderStateSection · S5 等待超时（awaiting + loopEnd=timeout）'
   })
 })
 
+describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任务六项信息）', () => {
+  /** 带等待处理终态的登记行（settleLoopRecord 写点——测试侧同形构造） */
+  function timeoutRecord(): LoopRecord {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'timeout'
+    return record
+  }
+  const counts = { completed: 6, pending: 1, blocked: 1 }
+
+  it('任务级组：每个已阻塞任务一组，六项信息格式同 S2（取 blockedByTask，缺席项整行省略）', () => {
+    const text = renderStateSection(timeoutRecord(), 'awaiting', {
+      progress: counts,
+      blockedByTask: {
+        'dispatch-loop-hardening/3.3': {
+          reason: '样式令牌缺席，渲染回落默认值。',
+          commitHash: '3f2a1c9',
+          resumeDoc: 'C:\\rt\\d\\3.3\\resume.md',
+          fixRound: 2,
+          recurrenceCount: 2,
+          classification: '同族复发（前驱 bug-a）',
+          similarCandidates: 3,
+          incidentDir: 'C:\\rt\\d\\3.3\\_incident\\',
+        },
+      },
+    })
+    expect(text.split('\n')).toEqual([
+      '【任务循环·超时】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 6 · 待处理 1 · 已阻塞 1',
+      '- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。',
+      '- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
+      '任务级: dispatch-loop-hardening/3.3',
+      '- 原因: 样式令牌缺席，渲染回落默认值。',
+      '- 已做: 提交 3f2a1c9',
+      '- 续跑说明: C:\\rt\\d\\3.3\\resume.md',
+      '- 修复链: 第 2 次修复后仍已阻塞',
+      '- 同缝复发: 2 次',
+      '- 归类: 同族复发（前驱 bug-a）',
+      '- 疑似同族候选: 3 条',
+      '- 材料: C:\\rt\\d\\3.3\\_incident\\',
+    ])
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('多个已阻塞任务各成一组（blockedByTask 键序）；组头零 extras 也保留', () => {
+    const text = renderStateSection(timeoutRecord(), 'awaiting', {
+      progress: counts,
+      blockedByTask: {
+        'd/3.3': { reason: '依赖 3.2 接口形状。' },
+        'd/4.1': {},
+      },
+    })
+    expect(text).toContain('任务级: d/3.3')
+    expect(text).toContain('- 原因: 依赖 3.2 接口形状。')
+    expect(text).toContain('任务级: d/4.1')
+    expect(text.indexOf('任务级: d/3.3')).toBeLessThan(text.indexOf('任务级: d/4.1'))
+  })
+
+  it('renderInjection 全链：awaiting + loopEnd=timeout 登记输出 S5 循环级组（owner 与接管集同得；任务级 extras 管道归写回任务）', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'timeout'
+    registry.register(record)
+    registry.awaitHandling(record)
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('【任务循环·超时】dispatch-loop-hardening')
+    expect(owner).toContain('- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。')
+    record.takeoverSessions.add('sess-take')
+    expect(renderInjection('sess-take', registry)).toContain('【任务循环·超时】dispatch-loop-hardening')
+  })
+})
+
+describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halted）', () => {
+  /** 带连续失败终态读数的登记行（haltLoop 写点——测试侧同形构造） */
+  function haltRecord(halt: { failures: number; error: string }): LoopRecord {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & {
+      loopEnd?: string
+      halt?: { failures: number; error: string }
+    }
+    record.loopEnd = 'halted'
+    record.halt = halt
+    return record
+  }
+
+  it('循环级组：标题【任务循环·连续失败】+ 事件/阶段/错误（首行）/处置（场景总表 S6 逐字）', () => {
+    const text = renderStateSection(haltRecord({ failures: 3, error: 'ENOSPC: no space left on device\n    at spawn (node:child_process)' }), 'awaiting')
+    expect(text.split('\n')).toEqual([
+      '【任务循环·连续失败】dispatch-loop-hardening',
+      '循环级',
+      '- 事件: 启动子代理连续失败 3 次',
+      '- 阶段: 启动子代理',
+      '- 错误: ENOSPC: no space left on device',
+      '- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。',
+    ])
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('错误原文缺席：错误行整行省略（不输出空值行），其余行不变', () => {
+    const text = renderStateSection(haltRecord({ failures: 3, error: '' }), 'awaiting')
+    expect(text).not.toContain('- 错误:')
+    expect(text).toContain('- 事件: 启动子代理连续失败 3 次')
+    expect(text).toContain('- 阶段: 启动子代理')
+    expect(text).toContain('- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。')
+  })
+
+  it('非 halted 等待处理登记不走 S6 体；halted 不误走 S5 体（互斥单选）', () => {
+    const halted = renderStateSection(haltRecord({ failures: 3, error: 'boom' }), 'awaiting')
+    expect(halted).toContain('【任务循环·连续失败】')
+    expect(halted).not.toContain('- 进度:')
+    expect(halted).not.toContain('- 处置: 用 rescue-task-loop 技能')
+    const timeout = renderStateSection(
+      (() => {
+        const record = recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+        record.loopEnd = 'timeout'
+        return record
+      })(),
+      'awaiting',
+    )
+    expect(timeout).toContain('【任务循环·超时】')
+    expect(timeout).not.toContain('- 事件:')
+  })
+
+  it('renderInjection 全链：halted 等待处理登记输出连续失败段（owner 与接管集同得）', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & {
+      loopEnd?: string
+      halt?: { failures: number; error: string }
+    }
+    record.loopEnd = 'halted'
+    record.halt = { failures: 3, error: 'spawn ENOENT' }
+    registry.register(record)
+    registry.awaitHandling(record)
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('【任务循环·连续失败】dispatch-loop-hardening')
+    expect(owner).toContain('- 错误: spawn ENOENT')
+    record.takeoverSessions.add('sess-take')
+    expect(renderInjection('sess-take', registry)).toContain('【任务循环·连续失败】dispatch-loop-hardening')
+  })
+})
+
+describe('S7 用户主动停止：无注入', () => {
+  it('stop_task_loop 停止 = registry.remove——投影整体消失，不产生【任务循环·循环已停止】段', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
+    registry.remove('loop-1')
+    const text = renderInjection('sess-a1', registry)
+    expect(text).toBe('')
+    expect(text).not.toContain('循环已停止')
+  })
+
+  it('等待处理册恒不含 stop 终态——「循环已停止」标题词不因登记渲染出现（写入时点表 stop 不重建）', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'stopped'
+    registry.register(record)
+    registry.awaitHandling(record)
+    const text = renderInjection('sess-a1', registry)
+    expect(text).not.toContain('【任务循环·循环已停止】')
+    expect(text).not.toContain('- 处置:')
+    expect(text).not.toContain('- 取证:')
+  })
+})
+
 describe('loopStateTitleWord · 场景码 → 循环状态词单源', () => {
   it('写入时点表场景码逐个映射标准词（挂起用徽记「挂起」）', () => {
     expect(loopStateTitleWord('startup/from-scratch')).toBe('进行中')
