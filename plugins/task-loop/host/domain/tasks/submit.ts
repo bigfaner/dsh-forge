@@ -17,6 +17,7 @@
 // settlement append（同事务）→ submit 轨迹行 → 恢复钩子（completed 挂）；闭包尾部
 // （提交后）T2 应答增补 + emitTasksChanged。
 import { taskFilesUnion } from "./files.js";
+import { alignSettledCriterion } from "./ac-match.js";
 import { FACETS_KEY } from "../../../shared/contract-constants.js";
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ProjectKeyDerivationError } from "@dsh-forge/lib-path";
@@ -345,21 +346,21 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         throw new FixTaskAcRequiredError({ verb: "submitTask" });
       }
 
-      // ②d AC 交叉 warn 门（双 warn 机械门①——结算判据 ≠ 任务定义判据仅 warn 不拒写：
-      //   投影层按归一化匹配显形漂移，机械门降为诊断留痕；fix 任务跳过同前）。
+      // ②d AC 交叉 warn 门（双 warn 机械门①——与投影同源的 ac-match 对齐函数判定：
+      //   仅存在不可对齐的结算项才 warn；可对齐的文本差异（句末标点丢失、前缀 ≥60%）不告警；
+      //   不拒写；fix 任务跳过同前）。
       if (input.acceptanceCriteria !== undefined && row.ac_json !== null && !isFixTask(row)) {
-        const actual = input.acceptanceCriteria.map((ac) => ac.criterion);
-        const mismatched =
-          actual.length !== acceptanceCriteria.length ||
-          actual.some((criterion, i) => criterion !== acceptanceCriteria[i]);
-        if (mismatched) {
+        const unaligned = input.acceptanceCriteria
+          .map((ac) => ac.criterion)
+          .filter((criterion, i) => alignSettledCriterion(criterion, acceptanceCriteria, i) === null);
+        if (unaligned.length > 0) {
           emitDiagOrFallback(deps.onDiag, {
             level: "warn",
             event: "ac-criteria-drift",
             message:
-              `submitTask 结算判据 ≠ 任务定义判据（逐字交叉失配——投影按归一化匹配显形漂移）：` +
+              `submitTask 存在不可对齐的结算项（与投影同源 ac-match 对齐函数判定——不可对齐才告警，不拒写）：` +
               `${input.taskRef.slug}/${input.taskRef.localId} ` +
-              `expected=${JSON.stringify(acceptanceCriteria)} actual=${JSON.stringify(actual)}`,
+              `unaligned=${JSON.stringify(unaligned)} definitionCriteria=${JSON.stringify(acceptanceCriteria)}`,
           });
         }
       }

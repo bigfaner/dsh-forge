@@ -67,17 +67,20 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     expect(r.status).toBe("completed");
   });
 
-  it("双 warn 机械门①：结算判据 ≠ 定义判据 warn 不拒写（ac-criteria-drift）；met=false 仍拒（ERR_AC_NOT_MET）", async () => {
+  it("双 warn 机械门①（ac-match 对齐改判）：句末「。」丢失（可对齐）→ 零 drift warn 不拒写；met=false 仍拒（ERR_AC_NOT_MET）", async () => {
     const diags: { level: string; event: string }[] = [];
     const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string }) => diags.push(p) };
     const t = await inFlightTask(["判据一", "判据二"]);
     const r = await submitTask(deps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
       gate: { test: true },
-      acceptanceCriteria: [{ criterion: "判据一", met: true }],
+      acceptanceCriteria: [
+        { criterion: "判据一", met: true },
+        { criterion: "判据二。", met: true },
+      ],
     });
     expect(r.status).toBe("completed");
-    expect(diags.some((d) => d.level === "warn" && d.event === "ac-criteria-drift")).toBe(true);
+    expect(diags.some((d) => d.level === "warn" && d.event === "ac-criteria-drift")).toBe(false);
     const t2 = await inFlightTask(["判据一", "判据二"]);
     await expect(
       submitTask(h.verbDeps, {
@@ -89,6 +92,49 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
         ],
       }),
     ).rejects.toMatchObject({ code: "ERR_AC_NOT_MET" });
+  });
+
+  it("drift 告警 = 不可对齐结算项（ac-match 同函数）：转述对不上 → warn 列原文；结算照常落库不拒写", async () => {
+    const diags: { level: string; event: string; message: string }[] = [];
+    const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string; message: string }) => diags.push(p) };
+    const t = await inFlightTask(["判据一", "判据二"]);
+    const r = await submitTask(deps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
+      gate: { test: true },
+      acceptanceCriteria: [
+        { criterion: "判据一", met: true },
+        { criterion: "判据二的转述版本完全不同", met: true },
+      ],
+    });
+    expect(r.status).toBe("completed");
+    const drift = diags.find((d) => d.event === "ac-criteria-drift");
+    expect(drift).toBeDefined();
+    expect(drift!.message).toContain("判据二的转述版本完全不同");
+    const settle = h.db
+      .prepare(`SELECT ac_results_json FROM task_settlements WHERE task_id = ?`)
+      .get(t.taskId) as { ac_results_json: string };
+    expect(JSON.parse(settle.ac_results_json)).toHaveLength(2);
+  });
+
+  it("drift 告警 fix 任务豁免：修复类任务结算判据转述 → 零 drift warn", async () => {
+    const diags: { level: string; event: string }[] = [];
+    const deps = { ...h.verbDeps, onDiag: (p: { level: string; event: string }) => diags.push(p) };
+    const t = await inFlightTask(["判据一"]);
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "blocked", reason: "红了",
+      blockClassification: { kind: "new-problem" },
+    });
+    const fix = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "fix", type: "coding-fix",
+      brief: "修红", sourceTask: { slug: "alpha", localId: t.localId }, blockSource: true,
+    });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha", localId: fix.localId } });
+    await submitTask(deps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: fix.localId }, result: "success", summary: "修好",
+      gate: { test: true },
+      acceptanceCriteria: [{ criterion: "判据一的转述版本完全不同", met: true }],
+    });
+    expect(diags.filter((d) => d.event === "ac-criteria-drift")).toHaveLength(0);
   });
 
   it("强制域门改读任务定义 facets 列：非豁免 facets success 未附证据拒（ERR_RUNTIME_EVIDENCE_REQUIRED）；evidence_debt 声明走通", async () => {
