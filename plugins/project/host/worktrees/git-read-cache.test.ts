@@ -591,6 +591,37 @@ describe('文件监听注册表', () => {
     expect(fake.targets).toEqual([]) // 等待返回后复查注册表——不再挂任何监听
   })
 
+  it('卸载发生在 pathExists 等待期：身份比对不符即中止——已挂句柄关闭、不把句柄挂到被丢弃的旧 entry', async () => {
+    invalidateWorktreeList()
+    let releaseExists!: () => void
+    const gate = new Promise<boolean>((resolve) => {
+      releaseExists = () => resolve(true)
+    })
+    const fake = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', {
+      resolveCommonDir: async () => commonDir,
+      watch: fake.watch,
+      pathExists: async (path) => {
+        if (path === join(commonDir, 'worktrees')) return false // worktrees/ 缺席——跳过该目标
+        if (path === commonDir) return true // 第一个目标直接挂接
+        return gate // 第二个目标的探测挂起——卸载窗口
+      },
+      diag: makeDiag(),
+    })
+    await flush()
+    expect(fake.handles).toHaveLength(1) // 公共目录句柄已挂
+    closeAllWorktreeListWatchers() // 卸载发生在探测等待期
+    // 卸载后同根重新 ensure：注册表换成新 entry——旧 entry 已被丢弃
+    const rewatch = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(makeResolver(commonDir), rewatch.watch, allTargets, makeDiag()))
+    releaseExists()
+    await flush()
+    expect(fake.handles).toHaveLength(1) // 中止后不往旧 entry 补挂句柄
+    expect(fake.handles[0].closed).toBe(true) // 已挂句柄已关闭——零泄漏
+    expect(rewatch.targets.length).toBeGreaterThan(0) // 新 entry 正常挂接
+    closeAllWorktreeListWatchers()
+  })
+
   it('closeAllWorktreeListWatchers 完整卸载：关闭句柄、清两族缓存与在途表——之后读取全部重跑', async () => {
     invalidateWorktreeList()
     const { executor, calls } = makeExecutor(entries)

@@ -43,7 +43,11 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(() => {
-  rmSync(ROOT, { recursive: true, force: true })
+  try {
+    rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch {
+    // 清理 EPERM 为本机环境慢性问题（同其它 git fixture 口径），不反噬用例结论
+  }
 })
 
 /** forgeProjects 行集桩（形状 = contracts 面；行集 = 本测试注册态） */

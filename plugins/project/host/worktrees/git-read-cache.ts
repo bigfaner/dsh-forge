@@ -245,6 +245,23 @@ export function ensureWorktreeListWatcher(projectRoot: string, deps: WorktreeLis
   void setupWatcher(key, projectRoot, diagOf(deps), deps)
 }
 
+/**
+ * 卸载/退回发生在等待期：身份比对不符即中止（watchRegistry.has 判不出「同根已重新
+ * ensure、旧 entry 已被丢弃」——句柄会挂到无人可关的死 entry 上）。中止时关闭该 entry
+ * 已挂的部分句柄（退回路径 retireWatcher 已关过一次，close 幂等 fail-soft，重复关无害）。
+ */
+function abortIfDetached(key: string, entry: WatchRegistryEntry): boolean {
+  if (watchRegistry.get(key) === entry) return false
+  for (const handle of entry.handles) {
+    try {
+      handle.close()
+    } catch {
+      // 关闭失败不抛——句柄面同 fail-soft 口径
+    }
+  }
+  return true
+}
+
 async function setupWatcher(key: string, projectRoot: string, diag: WorktreeListDiag, deps: WorktreeListWatchDeps): Promise<void> {
   const entry = watchRegistry.get(key)
   if (entry === undefined) return
@@ -253,19 +270,19 @@ async function setupWatcher(key: string, projectRoot: string, diag: WorktreeList
     const watch = deps.watch ?? defaultWatch
     const pathExists = deps.pathExists ?? defaultPathExists
     const commonDir = await resolveCommonDir(projectRoot)
-    if (!watchRegistry.has(key)) return // 卸载发生在等待期——不再挂接
+    if (abortIfDetached(key, entry)) return // 卸载发生在等待期——不再挂接
     const targets: WatchTarget[] = [
       { path: commonDir, recursive: false, accept: acceptCommonDirRefChange },
       { path: join(commonDir, 'refs', 'heads'), recursive: true, accept: acceptAnyChange },
     ]
     const worktreesDir = join(commonDir, 'worktrees')
     if (await pathExists(worktreesDir)) {
-      if (!watchRegistry.has(key)) return
+      if (abortIfDetached(key, entry)) return
       targets.push({ path: worktreesDir, recursive: true, accept: acceptAnyChange })
     }
     for (const target of targets) {
       if (!(await pathExists(target.path))) continue
-      if (!watchRegistry.has(key)) return // 卸载发生在等待期——已关句柄不再补挂
+      if (abortIfDetached(key, entry)) return // 卸载发生在等待期——已挂句柄随中止关闭，不再补挂
       entry.handles.push(
         watch(
           target.path,

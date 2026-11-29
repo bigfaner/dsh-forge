@@ -95,8 +95,7 @@ export {
 } from './rpc-service.js'
 export { interceptSessionSends } from './send-guard.js'
 // git worktree 读面缓存（按归一化项目根分键，TTL 惰性过期）——只出实际消费面：
-// service.ts / seal.ts 的读取消费、host/index.ts 的卸载出口，外加 5.2 接线要用的
-// ensureWorktreeListWatcher 与诊断类型。
+// service.ts / seal.ts 的读取消费、host/index.ts 的卸载出口、监听挂接入口与诊断类型。
 export {
   closeAllWorktreeListWatchers,
   ensureWorktreeListWatcher,
@@ -147,8 +146,8 @@ export interface GitWorktreePluginConfig extends GitWorktreeExtensionPointOverri
   /** 诊断缝（fix-4：provide 失败不再静默——host 可注 diag 落 harness.log；缺省 console
    *  兜底按级分流——bug 7ba48c55：error→console.error、其余→console.warn，统一配方） */
   diag?: (line: string, level?: DiagLevel) => void
-  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 5.3——ProjectHostConfig 水源
-   *  透传；随能力服务下发，宿主侧两条装配路径消费；缺席 = 缺省 60 秒） */
+  /** aheadBehind 缓存有效期毫秒（ProjectHostConfig 水源透传；随能力服务下发，
+   *  宿主侧两条装配路径消费；缺席 = 缺省 60 秒） */
   aheadBehindTtlMs?: number | undefined
 }
 

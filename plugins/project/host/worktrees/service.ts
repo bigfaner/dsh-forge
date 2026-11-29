@@ -241,14 +241,15 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   // 失效出口薄封装（模块级 invalidateResolveCaches 拿不到 deps——service 侧带上分级诊断缝）
   const invalidateCaches = (projectRoot?: string): void => invalidateResolveCaches(projectRoot, cacheDiag)
   // ── 清单读面收归单点 readList ──
-  // 替身缝（listWorktreeRows）在场时直走替身（替身计数不被缓存绕过）；fresh = true 时恒直读
-  // worktree-ops.listWorktrees（发送拦截在场性现查——不经清单缓存，删树后发送必拒无时间窗口）；
-  // 缺省走生产清单缓存 readWorktreeList（缺省执行器 worktree-ops.listWorktrees——git-anchor
-  // runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
+  // fresh = true 时恒直读 worktree-ops.listWorktrees（发送拦截在场性现查——不经清单缓存、
+  // 不经替身缝，删树后发送必拒无时间窗口）；替身缝（listWorktreeRows）只作用于缓存路径
+  // （替身计数不被缓存绕过）。缺省走生产清单缓存 readWorktreeList（缺省执行器
+  // worktree-ops.listWorktrees——git-anchor runGit 已带 windowsHide）。失败不落缓存（下次
+  // 读取重跑），失败语义与直读一致。
   // 首次对某项目根走缓存读取时挂文件监听（模块内同根去重；外部提交/检出经监听失效缓存）。
   const readList = (projectRoot: string, options: { fresh?: boolean } = {}): Promise<readonly { path: string; branch: string | null; detached: boolean; bare: boolean }[]> => {
-    if (deps.listWorktreeRows !== undefined) return deps.listWorktreeRows(projectRoot)
     if (options.fresh === true) return listWorktrees(projectRoot)
+    if (deps.listWorktreeRows !== undefined) return deps.listWorktreeRows(projectRoot)
     if (deps.listWatch !== false) ensureWorktreeListWatcher(projectRoot, { diag: cacheDiag, ...deps.listWatchDeps })
     return readWorktreeList(projectRoot, { diag: cacheDiag })
   }
