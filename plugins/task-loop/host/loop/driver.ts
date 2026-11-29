@@ -1216,6 +1216,8 @@ function emitLoopState(loop: ActiveLoop, state: LoopStateSnapshot): void {
  */
 export function emitLoopStateEvent(input: {
   readonly events?: { readonly emit: (event: ForgePluginEvent) => void };
+  /** 诊断发射缝（可选——发射失败 warn 告警，不静默；缺席 = emitForgeDiag 按级 console 兜底） */
+  readonly diag?: ForgeDiagEmitFace;
   readonly slug: string;
   /** 发射侧会话（信封 sessionId——认领 = 认领会话 / 确认清除 = 清除会话） */
   readonly sessionId: string;
@@ -1239,8 +1241,13 @@ export function emitLoopStateEvent(input: {
         contextSlug: input.slug,
       },
     } as ForgePluginEvent);
-  } catch {
-    // 工具径 fail-soft——bus 信封守卫拒绝的畸形发射不外溢
+  } catch (cause) {
+    // 工具径 fail-soft——bus 信封守卫拒绝的畸形发射不外溢，但 warn 诊断告警（AGENTS §7 不静默）
+    emitForgeDiag(input.diag, {
+      level: "warn",
+      event: "loop-state-emit",
+      message: `loop-state 事件发射失败 (${input.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    });
   }
 }
 

@@ -382,6 +382,8 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     // 认领时点容器目录补记（end-of-loop-instruction 1.10）：目录来源缝随 events 同注——
     // 缺席 = 零直记零行为变化
     ...(services.forgeEvents !== undefined && services.containerDirOf !== undefined ? { containerDirOf: services.containerDirOf } : {}),
+    // loop-state 事件发射失败 warn 告警缝（认领/确认清除径——缺席 = emitForgeDiag console 兜底）
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   };
   // spec 机械段一现查缝（bug ec682458——add_tasks 建卡径触发 approved spec 开工）：
   // spec 插件 forgeSpecs 服务经 ctx.reflect 官方面现查（AGENTS 1.6 每消费点调用期求值

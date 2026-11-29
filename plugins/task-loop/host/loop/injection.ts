@@ -6,8 +6,8 @@
 // 输出变、登记删除即零注入（官方 dsh-system-prompt 对空串 section 整体过滤，与「从未注册」
 // 逐字节一致——injection-spec 前置核销清单①）。写动作仅挂 record（suspendForVerdict 写
 // record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。模板正文 =
-// injection-templates.md 逐字草案（P1 驻留 / P3 挂起 / P9 指引 / 结束族 renderEndOfLoop
-// 四分支 + P8 评审指示追加段）；占位符沿用「模板 + 类型化载荷」渲染机制（renderNarrative
+// injection-templates.md 逐字草案（P1 驻留 / P3 挂起 / 结束族 renderEndOfLoop 四分支——
+// finished-all 即 P8 评审指示段）；占位符沿用「模板 + 类型化载荷」渲染机制（renderNarrative
 // 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号 → 全角——
 // 实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
 // （唤醒时注入必须在场——end-of-loop-instruction 2.12：段永不整段丢弃）。
@@ -80,7 +80,7 @@ export interface AcReconciliationItem {
 /** 结束族 finished-all 分支的追加数据（AC 对账清单 + 评审材料面行集——缺席维度整节省略） */
 export interface ReviewExtras {
   readonly acReconciliation?: readonly AcReconciliationItem[];
-  /** renderRetroMaterials 产物行集（同源复用——材料面缺席 = 该节省略） */
+  /** retroMaterialLines（loop/retro-materials.ts 单点）产物行集（同源复用——材料面缺席 = 该节省略） */
   readonly materials?: readonly string[];
 }
 
@@ -335,7 +335,8 @@ export function renderAcReconciliation(items: readonly AcReconciliationItem[]): 
 }
 
 /**
- * 评审材料面节行集（与复盘指示「零、事实材料」同源——renderRetroMaterials 产物逐行复用，
+ * 评审材料面节行集（与复盘指示「零、事实材料」同源——retroMaterialLines（loop/retro-materials.ts 单点）
+ * 产物逐行复用，
  * 运行目录 / dispatch.jsonl / 各任务目录绝对路径原样携带）；注明结算信息不在其中。
  */
 export function renderReviewMaterials(materials: readonly string[]): readonly string[] {

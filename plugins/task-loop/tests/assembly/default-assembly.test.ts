@@ -29,15 +29,22 @@ interface Harness {
 }
 
 /** 装配组合根（真实域服务 + 注入 registry 缝——测试侧组合根唯一替身装配点） */
-function build(): Harness {
+function build(settings?: { flywheel?: { reviewWaveThreshold?: number } } | { fail: true }): Harness {
   const tasksHome = tempRoot("task-loop-rebuild-");
   const registry = createLoopRegistry();
+  const settingsGet =
+    settings !== undefined && "fail" in settings
+      ? (): Promise<never> => Promise.reject(new Error("settings read boom"))
+      : settings !== undefined
+        ? (): Promise<{ flywheel?: { reviewWaveThreshold?: number } }> => Promise.resolve(settings)
+        : undefined;
   const services = assembleTaskLoopServices({
     home: tempRoot("task-loop-rebuild-home-"),
     dbFile: ":memory:",
     tasksHome,
     registry,
     resolveWsPath: () => WS,
+    ...(settingsGet !== undefined ? { settings: { get: settingsGet } } : {}),
   })!;
   return { services, registry, containerDir: join(tasksHome, PROJECT_KEY), tasks: services.tasks };
 }
@@ -114,7 +121,8 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     expect(record.suspended?.escalation.source).toEqual({ slug: "rebuild-suspend" });
     const text = renderStateSection(record, "suspended");
     expect(text).toContain("【任务循环·挂起】rebuild-suspend");
-    expect(text).toContain("循环受阻——无可执行任务，已阻塞任务 1 个。");
+    // 重建径（verb=suspend）状态行换写「进程重启，循环不可续跑」（1.8——S3_REBUILT_SUSPEND_STATUS_LINE）
+    expect(text).toContain("循环受阻——进程重启，循环不可续跑。");
     expect(text).toContain("任务级: rebuild-suspend/1.1");
     harness.services.dispose();
   });
@@ -205,6 +213,44 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     expect(harness.services.forgeEvents?.dirOf(OWNER)).toBe(harness.containerDir);
     expect(harness.services.forgeEvents?.dirOf(TAKER)).toBe(harness.containerDir);
     harness.services.dispose();
+  });
+
+  it("重建径飞轮阈值读 settings flywheel.reviewWaveThreshold 当前值（2 波即越阈）", async () => {
+    const harness = build({ flywheel: { reviewWaveThreshold: 2 } });
+    const slug = "rebuild-threshold";
+    await seedContainer(harness, slug);
+    const cp = { projectKey: PROJECT_KEY, containerSlug: slug, baseCommitHash: "base-c1", snapshots: { tasksTotal: 3, commitsTotal: 5, fixesTotal: 1, evidenceDebtsTotal: 0 } };
+    await harness.services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
+    await harness.services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
+    writeLoopState(harness, slug, 11000, {
+      verb: "finish-all",
+      scenario: "loop/finish-all",
+      status: "completed",
+      ownerSessionId: OWNER,
+      takeoverSessions: [],
+    });
+    await harness.services.reconcile();
+    // 越阈判定与 threshold 落值读 settings 当前值（2）——非默认 6
+    expect(harness.registry.awaitingBySlug(slug)!.flywheel).toMatchObject({ waveCount: 2, threshold: 2, overThreshold: true });
+    harness.services.dispose();
+  });
+
+  it("settings 读面缺席/读故障 → 阈值回落默认 6", async () => {
+    for (const settings of [undefined, { fail: true } as const]) {
+      const harness = build(settings);
+      const slug = settings === undefined ? "rebuild-default" : "rebuild-fallback";
+      await seedContainer(harness, slug);
+      writeLoopState(harness, slug, 12000, {
+        verb: "finish-all",
+        scenario: "loop/finish-all",
+        status: "completed",
+        ownerSessionId: OWNER,
+        takeoverSessions: [],
+      });
+      await harness.services.reconcile();
+      expect(harness.registry.awaitingBySlug(slug)!.flywheel).toMatchObject({ waveCount: 0, threshold: 6, overThreshold: false });
+      harness.services.dispose();
+    }
   });
 
   it("多条登记按事件时间先后排序入册", async () => {

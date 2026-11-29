@@ -19,7 +19,7 @@ import type { QueryTaskResult } from '../../host/domain/tasks/query.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { TaskCard, TaskSnapshot, TaskStatus } from '../../host/domain/tasks/types.js'
 import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
-import { backoffDelayMs, createLoopDriver, createLoopRegistry, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
+import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
 import type { LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
 import type { LoopRecord } from '../../host/loop/index.js'
 import { createNarrator } from '../../host/notify/index.js'
@@ -5381,5 +5381,44 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     expect(built.escalations).toEqual([
       { kind: 'halted', ownerSessionId: OWNER, source: SOURCE, attempts: 3, reason: HALTED_REASON },
     ])
+  })
+})
+
+
+// ─────────────────────────── emitLoopStateEvent · 发射失败 warn 诊断告警（认领/确认清除径不静默） ───────────────────────────
+
+describe('emitLoopStateEvent 发射失败 warn 告警', () => {
+  const base = {
+    slug: 'feat-x',
+    sessionId: 'sess-a',
+    ownerSessionId: OWNER,
+    takeoverSessions: [],
+    state: { verb: 'stop', scenario: S.loopStopped, status: 'completed' },
+  } as const
+
+  it('发射抛错 + diag 缝在场 → warn 诊断告警（loop-state-emit）', () => {
+    const diag = vi.fn()
+    emitLoopStateEvent({
+      ...base,
+      diag,
+      events: { emit: () => { throw new Error('bus envelope rejected') } },
+    })
+    expect(diag).toHaveBeenCalledTimes(1)
+    expect(diag.mock.calls[0]![0]).toMatchObject({ level: 'warn', event: 'loop-state-emit' })
+    expect(String(diag.mock.calls[0]![0]!.message)).toContain('bus envelope rejected')
+  })
+
+  it('发射抛错 + diag 缝缺席 → emitForgeDiag console 兜底（warn 不静默）', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      emitLoopStateEvent({
+        ...base,
+        events: { emit: () => { throw new Error('boom') } },
+      })
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]![0])).toContain('loop-state-emit')
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

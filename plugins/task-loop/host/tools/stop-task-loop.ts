@@ -118,6 +118,7 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
           // loop-state（确认清除时点——stop/loop/stopped/completed；零消息，结果以工具响应反馈）
           emitLoopStateEvent({
             ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
+            ...(deps.loop.diag !== undefined ? { diag: deps.loop.diag } : {}),
             slug: parsed.slug,
             sessionId,
             ownerSessionId: awaiting.ownerSessionId,

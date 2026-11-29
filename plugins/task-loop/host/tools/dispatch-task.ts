@@ -134,6 +134,7 @@ function claimSideEffectsOf(deps: DispatchTaskToolDeps, record: LoopRecord, clai
   }
   emitLoopStateEvent({
     ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
+    ...(deps.loop.diag !== undefined ? { diag: deps.loop.diag } : {}),
     slug: record.source.slug,
     sessionId: claimerSessionId,
     ownerSessionId: record.ownerSessionId,

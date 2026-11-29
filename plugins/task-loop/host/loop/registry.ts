@@ -114,7 +114,7 @@ export interface LoopRebuildProjection {
 
 /**
  * 飞轮指标登记行（1.5——循环全部完成时写回登记：四指标数值口径 = driver
- * flywheelMetricsOf（renderRetroInstruction 同源单点）；阈值与越阈判定取 settings
+ * flywheelMetricsOf（loop/driver.ts 纯函数单点）；阈值与越阈判定取 settings
  * flywheel.reviewWaveThreshold，与 reviewAutoFixRounds 无关；已用修复轮次按
  * spec「修复轮次与配置」口径——review-wave-N 行数、created_at 不早于 first-pass-complete，
  * 标记缺席 = 0。渲染面（S4 注入「飞轮」「修复轮次」行）纯消费本行；轮次上限不在此存，

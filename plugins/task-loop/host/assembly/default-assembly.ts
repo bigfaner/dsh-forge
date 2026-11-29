@@ -19,7 +19,7 @@ import {
   resolveProjectKey,
   type ForgeDirDeclaration,
 } from "@dsh-forge/lib-path";
-import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, type ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
+import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, type ForgePluginEvent, type ForgeSettingsService } from "@dsh-forge/lib-api/dto/forge";
 import { domainDbFileName, openDomainDb, type DomainDb } from "../db/connection.js";
 import { createCheckpointsService, type CheckpointsService } from "../domain/checkpoints/service.js";
 import { listDistinctProjectKeys } from "../domain/tasks/query.js";
@@ -91,6 +91,11 @@ export interface TaskLoopAssemblyConfig {
    * 暴露）。注入点即组合根——正式装配路径零测试配置切换。
    */
   readonly registry?: LoopAwaitingRegistry;
+  /**
+   * settings 读缝（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——重启重建的越阈判定
+   * 与驱动器径同源同口径；缺席/读故障 = 默认值 6）。
+   */
+  readonly settings?: Pick<ForgeSettingsService, "get">;
 }
 
 type AssemblyDiag = (line: string, level?: DiagLevel) => void;
@@ -438,6 +443,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     registry,
     ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
     ...(forgeEvents !== undefined ? { forgeEvents } : {}),
+    ...(config.settings !== undefined ? { settings: config.settings } : {}),
     ...(diag !== undefined ? { diag } : {}),
   });
   return {
@@ -591,6 +597,8 @@ interface AwaitingRebuildDeps {
   readonly containerDirOf?: (projectKey: string) => string;
   /** 会话 → 容器目录记忆缝（重建时为发起与接管会话补记——认领/渲染径的落盘前提） */
   readonly forgeEvents?: ForgeEventSink;
+  /** settings 读缝（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——缺席/读故障 = 默认值 6） */
+  readonly settings?: Pick<ForgeSettingsService, "get">;
   readonly diag?: AssemblyDiag;
 }
 
@@ -682,6 +690,7 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
           slug: container.slug,
           containerDir,
           last,
+          ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
         });
         candidates.push({ record, ts: last.ts, containerDir });
       } catch (cause) {
@@ -714,6 +723,8 @@ async function buildRebuiltRecord(input: {
   readonly slug: string;
   readonly containerDir: string;
   readonly last: LoopStateEventRow;
+  /** settings 读缝（重建径飞轮阈值现读——缺席/读故障 = 默认值 6） */
+  readonly settings?: Pick<ForgeSettingsService, "get">;
 }): Promise<LoopRecord> {
   const { projectKey, slug, last } = input;
   const [stats, cards] = await Promise.all([
@@ -736,15 +747,22 @@ async function buildRebuiltRecord(input: {
       ...(fixRound !== undefined ? { fixRound } : {}),
     };
   });
-  // 飞轮指标（纯函数直算——阈值取 settings 缺席默认值；装配面零 settings 缝，缺省即 6）
+  // 飞轮指标（纯函数直算——阈值读 settings flywheel.reviewWaveThreshold 当前值，缺席回落默认 6）
   const checkpointRows = await input.checkpoints.listCheckpoints({ projectKey, slug });
-  const metrics = flywheelMetricsOf(checkpointRows, FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT);
+  let threshold = FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT;
+  try {
+    const settings = await input.settings?.get();
+    threshold = settings?.flywheel?.reviewWaveThreshold ?? FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT;
+  } catch {
+    // 读故障回落默认值（阈值判定不阻载）
+  }
+  const metrics = flywheelMetricsOf(checkpointRows, threshold);
   const flywheel: LoopFlywheelRecord = {
     passRate: metrics.passRate,
     reworkRatio: metrics.reworkRatio,
     waveCount: metrics.waveCount,
     fixDensity: metrics.fixDensity,
-    threshold: FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT,
+    threshold,
     overThreshold: metrics.overThreshold,
     usedRounds: usedFixRoundsOf(checkpointRows),
   };

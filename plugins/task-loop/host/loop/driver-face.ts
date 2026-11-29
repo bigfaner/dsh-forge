@@ -7,6 +7,7 @@
 // createLoopDriver 实装随循环驱动器迁移任务落位（不在本任务范围）。
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { ContainerRef, TaskSnapshot } from "../domain/tasks/types.js";
+import type { ForgeDiagEmitFace } from "../faces.js";
 import type { LoopAwaitingRegistry, LoopInstanceId, LoopRecord, LoopSourceRef } from "./registry.js";
 
 /** escalate 升级载荷四节（上浮面——专业且充分的建议，非裸转交） */
@@ -289,4 +290,9 @@ export type LoopToolDeps = {
    * 派生；缺席 = 零直记零行为变化）。
    */
   readonly containerDirOf?: (projectId: string) => string;
+  /**
+   * 诊断发射缝（可选——loop-state 事件发射失败的 warn 告警面；缺席 = emitForgeDiag
+   * 按级 console 兜底，告警不静默）。
+   */
+  readonly diag?: ForgeDiagEmitFace;
 };
