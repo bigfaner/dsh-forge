@@ -13,8 +13,8 @@
 // chips 过滤 = 客户端承载（forgeSpecs/list statusFilter 为单值参，多选并集不可表达——
 // 提案域同款差异，非漂移）；搜索 = 服务端承载（list search 参透传——Hard Rule）。
 // 1.2 增强（overview-dockkit-alignment）：文档区目录列举——spec.md 本体行保留既有文档入口，
-// 其余条目逐行呈现（文件行：文件名 + 格式 tag + 查看入口；子目录行：目录 tag、无查看入口
-// ——listDir 契约扩展后混合入列，经 DirEntry.kind 分流）。数据源 = forgeDirs.facts workspaceRoot
+// 其余条目逐行呈现（dsh-forge 文档行同形：图标 + 文件名 [+（状态）] + 行尾 ›，无类型
+// chip；子目录行静态、无查看入口——listDir 契约扩展后混合入列，经 DirEntry.kind 分流）。数据源 = forgeDirs.facts workspaceRoot
 // 锚定 + forgeFs.listDir 列 relPath 所在目录（既有 @Remote 零新端点）；列举失败 = fail-soft
 // 单行降级 + diag 留痕（不阻断元数据区渲染）。查看通道官方唯一径（2.8 用户裁决
 // 2026-11-24：文档打开沿用官方渠道）：文档行/目录列举文件点击 = onOpenDoc → 官方
@@ -30,14 +30,12 @@ import { EmptyState, ErrorBar, isoTimeLabelZh } from '../../components.js'
 import { createForgeRpcClient, forgeDiagEmit, type ForgeRpcClient, type SpecCardDto, type SpecDetailDto } from '../../rpc.js'
 import { overviewSpecsRpcFactory } from './overview-client.js'
 import {
-  SPEC_FILE_FORMAT_LABELS,
   absSpecDirOf,
   hasActiveStatusFilter,
   isChipDisabled,
   joinSpecFileRel,
   searchQueryOf,
   specDocDirOf,
-  specFileFormatOf,
   specForgeDocRelOf,
 } from './overview-model.js'
 import type { SessionOpenRequest } from './message-format.js'
@@ -515,8 +513,9 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                       ))}
                     </div>
                     {/* 文档区（最下方——本体行与其余文件合一；detail 在途 = 「…」占位）。
-                        本体行 = SpecDetailDto doc（悬空态标注）；其余条目 = 目录列举（文件行整行
-                        可点走 onOpenDoc——官方渠道按后缀选渲染器；子目录行静态、目录 tag）。
+                        行形态对齐 dsh-forge 文档行：📄 名称 [（状态）] … ›——左对齐连排、无类型 chip。
+                        本体行 = SpecDetailDto doc（悬空态括注）；其余条目 = 目录列举（文件行整行
+                        可点走 onOpenDoc——官方渠道按后缀选渲染器；子目录行静态）。
                         列举失败 = fail-soft 单行降级，本体行照常 */}
                     <div className="dswf-ov-docs" data-dswf-ov-spec-docs={card.slug}>
                       {(() => {
@@ -546,10 +545,7 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                                 <span className="dswf-ov-doc-name" title={doc.relPath}>
                                   {docBaseNameOf(doc.relPath)}
                                 </span>
-                                <Tag tone="neutral" className="dswf-ov-doc-chip">
-                                  {SPEC_FILE_FORMAT_LABELS[specFileFormatOf(docBaseNameOf(doc.relPath))]}
-                                </Tag>
-                                {doc.dangling ? <Tag tone="warning" className="dswf-ov-doc-chip">悬空</Tag> : null}
+                                {doc.dangling ? <span className="dswf-ov-doc-state">（悬空）</span> : null}
                                 <span className="dswf-ov-doc-arrow" aria-hidden="true">
                                   ›
                                 </span>
@@ -563,16 +559,13 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                             ) : null}
                             {extra.map((entry) => {
                               const isDir = entry.kind === 'dir'
-                              const fmt = SPEC_FILE_FORMAT_LABELS[specFileFormatOf(entry.name)]
                               const body = (
                                 <>
                                   <span className="dswf-ov-doc-icon" aria-hidden="true">
-                                    📄
+                                    {isDir ? '📁' : '📄'}
                                   </span>
                                   <span className="dswf-ov-doc-name">{entry.name}</span>
-                                  <Tag tone="neutral" className="dswf-ov-doc-chip">
-                                    {isDir ? '目录' : fmt}
-                                  </Tag>
+                                  {isDir ? <span className="dswf-ov-doc-state">（目录）</span> : null}
                                   {isDir ? null : (
                                     <span className="dswf-ov-doc-arrow" aria-hidden="true">
                                       ›

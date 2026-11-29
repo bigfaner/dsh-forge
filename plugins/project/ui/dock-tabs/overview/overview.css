@@ -520,11 +520,10 @@
   row-gap: var(--dsw-font-xs-13-line-height);
 }
 
-/* 文档区（展开块最下方——本体行与其余文件合一清单） */
+/* 文档区（展开块最下方——本体行与其余文件合一清单；与上方网格的间距 = meta 块 gap 单份） */
 .dswf-ov-docs {
   display: flex;
   flex-direction: column;
-  margin-block: var(--dsw-font-xs-13-line-height) 0;
 }
 
 .dswf-ov-docs-head {
@@ -536,14 +535,17 @@
 .dswf-ov-doc {
   display: flex;
   align-items: center;
+  justify-content: flex-start; /* 左对齐连排（名称紧贴图标） */
   gap: var(--dsw-font-xs-13-line-height);
   width: 100%;
   height: 28px; /* dsw-raw 原型文档行高刻度 */
   padding: 0 var(--dsw-font-s-14-line-height);
   border: none;
+  border-radius: var(--dsw-radius-xs);
   background: transparent;
   cursor: var(--dsh-cursor-pointer, pointer);
   min-width: 0;
+  text-align: start;
 }
 
 .dswf-ov-doc:hover {
@@ -568,7 +570,7 @@
 }
 
 .dswf-ov-doc-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: none;
   overflow: hidden;
@@ -578,12 +580,17 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* 行内状态括注（悬空/目录——紧贴名称，三级弱字） */
+.dswf-ov-doc-state,
 .dswf-ov-doc-chip {
   flex: none;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dswf-ov-doc-arrow {
   flex: none;
+  margin-left: auto; /* › 行尾（dsh-forge 文档行同形） */
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xs-strong-13);
 }

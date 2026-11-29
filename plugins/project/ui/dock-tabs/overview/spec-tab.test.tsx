@@ -339,7 +339,7 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       return host
     }
 
-    it('展开行列举目录其余文件（spec.md 本体过滤）+ 格式 tag 逐行呈现', async () => {
+    it('展开行列举目录其余文件（spec.md 本体过滤）+ 逐行呈现（名称连排图标，无类型 chip）', async () => {
       const host = await renderWithFiles({
         entries: [
           { name: 'spec.md', path: 'Z:/ws/.forge/specs/spec-a/spec.md' },
@@ -351,9 +351,12 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       const files = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
       expect(files.textContent).toContain('文档（4 篇）') // 本体 1 + 其余 3
       expect(host.querySelectorAll('[data-dswf-ov-spec-doc-open]').length).toBe(1) // 本体行只出现一次
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/prototype.html"]')?.textContent).toContain('HTML')
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/notes.txt"]')?.textContent).toContain('文本')
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.bin"]')?.textContent).toContain('文件')
+      const row = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/prototype.html"]')!
+      expect(row.textContent).toContain('prototype.html')
+      // 左对齐连排：图标 → 名称 → 行尾 ›（名称不撑满、无类型 chip）
+      expect([...row.children].map((c) => c.className)).toEqual(['dswf-ov-doc-icon', 'dswf-ov-doc-name', 'dswf-ov-doc-arrow'])
+      expect(row.querySelector('.dswf-ov-doc-chip')).toBeNull()
+      expect(host.querySelectorAll('[data-dswf-ov-spec-file]').length).toBe(3)
     })
     it('目录空支（entries: [] → 仅本体行——清单计数 1）', async () => {
       const host = await renderWithFiles({})
@@ -371,13 +374,13 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       })
       const dirRow = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/design"]')
       expect(dirRow).not.toBeNull()
-      expect(dirRow!.textContent).toContain('目录')
+      expect(dirRow!.textContent).toContain('design（目录）')
       expect(dirRow!.hasAttribute('data-dswf-ov-spec-file-open')).toBe(false)
       expect(dirRow!.tagName).toBe('DIV')
       expect(dirRow!.querySelector('[data-dswf-ov-spec-file-external]')).toBeNull()
       const fileRow = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/notes.md"]')
       expect(fileRow).not.toBeNull()
-      expect(fileRow!.textContent).toContain('Markdown')
+      expect(fileRow!.textContent).toContain('notes.md')
       expect(fileRow!.hasAttribute('data-dswf-ov-spec-file-open')).toBe(true)
     })
 
@@ -407,8 +410,8 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       await act(async () => {
         await Promise.resolve()
       })
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).toContain('图片')
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/data.bin"]')?.textContent).toContain('文件')
+      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).toContain('logo.png')
+      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/data.bin"]')?.textContent).toContain('data.bin')
       // 每个文件行都是「查看」→ onOpenDoc；不存在另一路入口
       expect(host.querySelector('[data-dswf-ov-spec-file-external]')).toBeNull()
       expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).not.toContain('在编辑器中打开')
