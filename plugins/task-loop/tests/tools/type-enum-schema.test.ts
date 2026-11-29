@@ -17,7 +17,7 @@ const updateTool = createUpdateTaskTool({ verbDeps: {} as never });
 describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1）", () => {
   it("add_tasks 任务项 expert 必填（required 在场）", () => {
     expect(itemSchema.required).toEqual(["local_id", "title", "expert", "facets"]);
-    expect(itemSchema.properties["expert"]).toBeDefined();
+    expect(Object.keys(itemSchema.properties)).toContain("expert");
     expect(itemSchema.properties["expert"]!.type).toBe("string");
   });
 
@@ -28,7 +28,7 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
   });
 
   it("update_task expert 参数在场（可改，非必填——必填语义只归 add_tasks 建卡）", () => {
-    expect(updateTool.parameters.properties["expert"]).toBeDefined();
+    expect(Object.keys(updateTool.parameters.properties)).toContain("expert");
     expect(updateTool.parameters.required).toEqual(["slug", "local_id"]);
   });
 

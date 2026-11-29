@@ -141,13 +141,13 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
           }
         }
       })()
-      expect(debugHit, '缓存命中必须经类型化发射面（ctx.emit）以 debug 级输出（event=worktree-cache）').toBeDefined()
+      expect(debugHit, '缓存命中必须经类型化发射面（ctx.emit）以 debug 级输出（event=worktree-cache）').toMatchObject({ event: 'worktree-cache', level: 'debug' })
       // 失效：真实删树走唯一失效出口 → info 级 typed 事件
       await worktrees.delete({ projectRoot: REPO, path: WTA })
       const infoInvalidate = events.find(
         (e) => e.event === 'worktree-cache' && e.level === 'info' && String(e.message).includes('worktree-list-cache-invalidate'),
       )
-      expect(infoInvalidate, '缓存失效必须经类型化发射面以 info 级输出（不落 warn/console）').toBeDefined()
+      expect(infoInvalidate, '缓存失效必须经类型化发射面以 info 级输出（不落 warn/console）').toMatchObject({ event: 'worktree-cache', level: 'info' })
       // 不直落 console：缓存诊断行不得出现在 console 兜底
       const consoleHit = [...consoleWarn.mock.calls, ...consoleInfo.mock.calls].some((c) =>
         String(c[0]).includes('worktree-list-cache'),

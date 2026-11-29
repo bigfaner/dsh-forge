@@ -133,7 +133,7 @@ describe('v1 → v2 表重建（保数据）', () => {
       const idx = db
         .prepare(`SELECT name FROM sqlite_master WHERE type='index' AND name = 'idx_project_bugs_status'`)
         .get()
-      expect(idx).toBeDefined()
+      expect(idx).toEqual({ name: "idx_project_bugs_status" })
       // schema_meta 本域版本线为 2
       const rows = db
         .prepare(`SELECT version FROM schema_meta WHERE domain = 'project' ORDER BY version`)

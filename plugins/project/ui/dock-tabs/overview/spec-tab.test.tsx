@@ -256,7 +256,9 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     // 两列网格（行主序：标识|档位 / Goal·AC|更新）+ 文档区在网格之后
     const grid = meta!.querySelector('.dswf-ov-fmeta-grid')!
     expect([...grid.querySelectorAll('.dswf-ov-meta-k')].map((k) => k.textContent)).toEqual(['标识', '档位', 'Goal·AC', '更新'])
-    expect(grid.compareDocumentPosition(meta!.querySelector('.dswf-ov-docs')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      (grid.compareDocumentPosition(meta!.querySelector('.dswf-ov-docs')!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    ).toBe(true)
     // bug 8196003a：doc.relPath 基准 = 项目根，onOpenDoc 基准 = forgeDir——上抛须剥 `.forge/`
     // 前缀，否则开出路径多拼一层 .forge（文件不存在）；呈现文本仍为原 relPath
     await act(async () => {

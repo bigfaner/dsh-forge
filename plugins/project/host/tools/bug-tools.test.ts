@@ -244,7 +244,7 @@ describe("get_bug / list_bugs", () => {
       }>;
     };
     const revisions = schema.properties.revisions;
-    expect(revisions).toBeDefined();
+    expect(revisions).toMatchObject({ type: "array", items: { type: "object", additionalProperties: true } });
     expect(revisions.type).toBe("array");
     expect(revisions.items?.type).toBe("object");
     expect(revisions.items?.additionalProperties).toBe(true);

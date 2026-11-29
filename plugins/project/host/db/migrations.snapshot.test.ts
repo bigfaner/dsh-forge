@@ -6,9 +6,9 @@ import { makeProjectMigrations } from './migrations.js'
 
 function statementsOf(prefix: string, version: 1 | 2): string[] {
   const migrations = makeProjectMigrations(prefix)
-  const byVersion = migrations.find((m) => m.version === version)
-  expect(byVersion).toBeDefined()
-  return byVersion!.statements.map((s) => (typeof s === 'string' ? s : s.sql))
+  const byVersion = migrations.filter((m) => m.version === version)
+  expect(byVersion).toHaveLength(1) // 具体断言：该 version 恰一条迁移
+  return byVersion[0]!.statements.map((s) => (typeof s === 'string' ? s : s.sql))
 }
 
 function allStatementsOf(prefix: string): string[] {

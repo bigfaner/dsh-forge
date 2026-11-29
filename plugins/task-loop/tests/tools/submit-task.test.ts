@@ -289,7 +289,7 @@ describe("落库 fields 收口（无 testsPassed/testsFailed/coverage；keyDecis
       commit_hash: string | null;
     };
     const evidence = JSON.parse(row.evidence_json) as { fields?: Record<string, unknown> };
-    expect(evidence.fields).toBeDefined();
+    expect(evidence.fields).toMatchObject({ keyDecisions: ["d1"], notes: "n" });
     expect(Object.keys(evidence.fields ?? {})).not.toContain("testsPassed");
     expect(Object.keys(evidence.fields ?? {})).not.toContain("testsFailed");
     expect(Object.keys(evidence.fields ?? {})).not.toContain("coverage");

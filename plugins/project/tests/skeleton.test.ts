@@ -138,7 +138,7 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
   it("内联豁免判定行为断言（执行共享 inline-official 位 onResolve 判定逻辑 + 配置豁免表——豁免判定行删除即红，非只钉常量文本）", async () => {
     const script = readFileSync(resolve(pkgDir, "scripts", "bundle.config.mjs"), "utf8");
     const exemptLiteral = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1];
-    expect(exemptLiteral, "INLINE_EXEMPT 常量缺席").toBeDefined();
+    expect(exemptLiteral, "INLINE_EXEMPT 常量缺席").toMatch(/^\/.+\/$/); // 具体断言：正则字面量形态（/.../）
     const exempt = new RegExp(exemptLiteral!.replace(/^\/|\/$/g, ""));
     const { cordisExempt } = await import(
       pathToFileURL(resolve(pkgDir, "..", "..", "scripts", "plugin-bundle", "plugins", "cordis-exempt.mjs")).href
