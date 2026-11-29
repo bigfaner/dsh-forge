@@ -39,6 +39,8 @@ const SNAPSHOT_KEYS: readonly string[] = [
   TRIAGE_EXPERT_KEY,
   ...LOOP_REVIEW_EXPERT_KEYS,
   "retro-reviewer",
+  // 拆解复核专家（task-loop-decomposition-review）：to-tasks 技能文档收尾复核步骤硬引用
+  "task-reviewer",
 ];
 
 function frontmatterName(file: string): string | undefined {
@@ -50,9 +52,9 @@ function frontmatterName(file: string): string | undefined {
 }
 
 describe("硬引用键覆盖门（expert-builtin-redistribution 迁移后快照契约）", () => {
-  it("快照契约集完备：随包预设档案 17 键 + triage + 三评审 + retro-reviewer，无重复", () => {
-    expect(SNAPSHOT_KEYS).toHaveLength(22);
-    expect(new Set(SNAPSHOT_KEYS).size).toBe(22);
+  it("快照契约集完备：随包预设档案 17 键 + triage + 三评审 + retro-reviewer + task-reviewer，无重复", () => {
+    expect(SNAPSHOT_KEYS).toHaveLength(23);
+    expect(new Set(SNAPSHOT_KEYS).size).toBe(23);
     expect(PRESET_EXPERT_KEYS).toHaveLength(17);
   });
 

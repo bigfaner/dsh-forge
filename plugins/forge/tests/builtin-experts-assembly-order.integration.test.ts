@@ -97,10 +97,10 @@ describe.each([
   ["形态A——裁决②序修正后（expert-squad 先行 provide）", 0],
   ["形态B——旧序（expert-squad 最后 provide，迟到补偿兜底）", 4],
 ])("装配序集成形态（builtin-redistribution AC1）——%s", (_label, provideAt) => {
-  it("四包注册后面板可见键集 = task-loop 22 + spec 6 + knowledge 1 + forge 6", () => {
+  it("四包注册后面板可见键集 = task-loop 23 + spec 6 + knowledge 1 + forge 6", () => {
     const registrations = runAssembly(provideAt);
     expect(registrations, "四包各注册一次").toHaveLength(4);
-    expect(expectedByPlugin(registrations, "task-loop")).toHaveLength(22);
+    expect(expectedByPlugin(registrations, "task-loop")).toHaveLength(23);
     expect(expectedByPlugin(registrations, "spec")).toHaveLength(6);
     expect(expectedByPlugin(registrations, "knowledge")).toHaveLength(1);
     expect(expectedByPlugin(registrations, "forge")).toHaveLength(6);
@@ -111,6 +111,6 @@ describe.each([
       ...keysOf(expertsDirOf("knowledge")),
       ...keysOf(expertsDirOf("forge")),
     ].sort();
-    expect(union).toHaveLength(35);
+    expect(union).toHaveLength(36);
   });
 });

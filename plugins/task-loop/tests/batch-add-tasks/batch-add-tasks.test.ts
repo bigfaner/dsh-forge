@@ -195,7 +195,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
     expect(srcStatus.task_status).toBe("blocked");
     const rec = h.db.prepare(`SELECT verb, actor FROM task_records WHERE task_id = ? AND verb = 'auto-block'`).get(src.taskId);
-    expect(rec).toBeDefined();
+    expect(rec).toMatchObject({ verb: 'auto-block' });
     const fixRow = h.db.prepare(`SELECT fix_of_task_id FROM task_tasks WHERE id = ?`).get(fixId) as { fix_of_task_id: string };
     expect(fixRow.fix_of_task_id).toBe(src.taskId);
   });

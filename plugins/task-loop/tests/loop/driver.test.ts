@@ -4048,7 +4048,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
       await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: 'x', taskId: 't-other', toStatus: 'interrupted' }),
     ).toEqual({ ok: false, code: 'target-mismatch', suspended: false, ownerSessionId: OWNER })
     expect(built.h.transitions).toHaveLength(0)
-    expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+    expect(built.driver.activeOf(OWNER)?.inFlight).toMatchObject({ taskKey: 'feat-x/2.5' }) // 在飞牌未摘
 
     // interrupted 目标：worker 收到中断信号之后状态才真化 interrupted（abort 先行、状态写随后）；
     // reason/actor 带调用方值落审计（plugin-tool 归因——非 'core' 自动化）
@@ -4071,14 +4071,13 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     })
     // 循环挂起（登记保留——同 suspended 径写点①；不领取新任务等主 agent 处置）
     const record = built.driver.activeOf(OWNER)
-    expect(record).toBeDefined()
     expect(record?.inFlight).toBeUndefined()
     expect(record?.suspended?.escalation).toMatchObject({ kind: 'task-paused', taskKey: 'feat-x/2.5', reason: '改判中断' })
 
     // worker 迟到结算（kill 信号 unwind——killed 分类让渡）：不覆写已写入的 interrupted
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(built.h.transitions.filter((t) => t.taskId === 't-1')).toHaveLength(1)
-    expect(built.driver.activeOf(OWNER)).toBeDefined()
+    expect(built.driver.activeOf(OWNER)?.suspended?.escalation).toMatchObject({ kind: 'task-paused', taskKey: 'feat-x/2.5' }) // 挂起登记保留
   })
 })
 
