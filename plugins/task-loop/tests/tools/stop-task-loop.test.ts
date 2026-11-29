@@ -113,3 +113,92 @@ describe("stop_task_loop · 等待处理登记确认清除", () => {
     expect(registry.awaitingAll()).toEqual([]);
   });
 });
+
+// ─────────────────────────── 描述契约（task-loop-prompt-layering 1.2——逐字锚定 + 字数不增基线） ───────────────────────────
+
+/** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
+const DESCRIPTION =
+  "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.";
+
+/** 字数基线 = 1.1 改动前快照（commit 4728e586^）——只降不升 */
+const DESCRIPTION_WORD_BASELINE = 138;
+
+describe("stop_task_loop · 描述契约（task-loop-prompt-layering 1.2）", () => {
+  it("描述逐字锚定（契约正本 = 本测试常量）", () => {
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: createLoopRegistry() } });
+    expect(tool.description).toBe(DESCRIPTION);
+  });
+
+  it("描述字数相对 1.1 改动前快照不增加（基线 138 词）", () => {
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: createLoopRegistry() } });
+    const wordCount = (tool.description ?? "").trim().split(/\s+/).length;
+    expect(wordCount).toBeLessThanOrEqual(DESCRIPTION_WORD_BASELINE);
+  });
+
+  it("守卫拒绝消息逐字锚定（等待处理越权——自解释指引对照改动前快照不变）", async () => {
+    const registry = registryAwaiting(awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }));
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry } });
+    let message = "";
+    try {
+      await tool.execute({ slug: SLUG }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      [
+        "stop rejected: the finished loop for alpha is awaiting handling (owner session owner) — only the owner session or a takeover-set member may clear the registration",
+        "- call dispatch_task(slug) first to join the takeover set (claim only — the registration stays), then clear it with stop_task_loop",
+      ].join("\n"),
+    );
+  });
+
+  it("守卫拒绝消息逐字锚定（运行中非 owner——自解释指引对照改动前快照不变）", async () => {
+    const driver = fakeDriver({
+      stopLoop: async () => ({ ok: false as const, code: "forbidden" as const, suspended: false, ownerSessionId: "owner" }),
+    });
+    const registry = createLoopRegistry();
+    registry.register({
+      id: "loop-active",
+      source: { slug: SLUG },
+      ownerSessionId: "owner",
+      projectId: "pk",
+      takeoverSessions: new Set<string>(),
+    });
+    const tool = createStopTaskLoopTool({ loop: { driver, registry } });
+    let message = "";
+    try {
+      await tool.execute({ slug: SLUG }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      [
+        "stop rejected: the dispatch loop for alpha is RUNNING and owned by session owner — only the owner session may stop a running loop",
+        "- a SUSPENDED loop (awaiting verdict) may be stopped by any session — this one is running; observe it with queryTask/taskStats instead",
+        "- have the owner session stop it (stop_task_loop or /stop-dag-tasks), or wait for it to settle",
+      ].join("\n"),
+    );
+  });
+
+  it("无活循环拒绝消息逐字锚定（自解释启动入口对照改动前快照不变）", async () => {
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: createLoopRegistry() } });
+    let withSlug = "";
+    let withoutSlug = "";
+    try {
+      await tool.execute({ slug: SLUG }, execOf("me"));
+    } catch (e) {
+      withSlug = (e as Error).message;
+    }
+    try {
+      await tool.execute({}, execOf("me"));
+    } catch (e) {
+      withoutSlug = (e as Error).message;
+    }
+    expect(withSlug).toBe(
+      "stop rejected: there is no active dispatch loop for alpha — loops end on their own when the container settles; start one with dispatch_task(slug) or /run-dag-tasks <slug>",
+    );
+    expect(withoutSlug).toBe(
+      "stop rejected: there is no active dispatch loop owned by this session — loops end on their own when the container settles; start one with dispatch_task(slug) or /run-dag-tasks <slug>",
+    );
+  });
+});

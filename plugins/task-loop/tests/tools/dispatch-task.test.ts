@@ -277,3 +277,51 @@ describe("dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
     expect(remembered).toEqual(["me|T:/containers/pk"]);
   });
 });
+
+// ─────────────────────────── 描述契约（task-loop-prompt-layering 1.2——逐字锚定 + 字数不增基线） ───────────────────────────
+
+/** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
+const DESCRIPTION =
+  "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.";
+
+/** 字数基线 = 1.1 改动前快照（commit 4728e586^）——只降不升 */
+const DESCRIPTION_WORD_BASELINE = 140;
+
+describe("dispatch_task · 描述契约（task-loop-prompt-layering 1.2）", () => {
+  it("描述逐字锚定（契约正本 = 本测试常量）", () => {
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver()));
+    expect(tool.description).toBe(DESCRIPTION);
+  });
+
+  it("描述字数相对 1.1 改动前快照不增加（基线 140 词）", () => {
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver()));
+    const wordCount = (tool.description ?? "").trim().split(/\s+/).length;
+    expect(wordCount).toBeLessThanOrEqual(DESCRIPTION_WORD_BASELINE);
+  });
+
+  it("守卫拒绝消息逐字锚定（他人活循环——自解释指引对照改动前快照不变）", async () => {
+    const registry = createLoopRegistry();
+    registry.register({
+      id: "loop-active",
+      source: { slug: SLUG },
+      ownerSessionId: "owner",
+      projectId: "pk",
+      takeoverSessions: new Set<string>(),
+    });
+    const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+    let message = "";
+    try {
+      await tool.execute({ slug: SLUG }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      [
+        "dispatch rejected: task source alpha is owned by an active dispatch loop (loop loop-active, owner session owner) — exclusive until the loop settles",
+        "- this source is owned by an active dispatch loop — do not become a second dispatcher for it (the loop claims, spawns and settles every task of the source itself)",
+        "- to take over, stop the loop first: stop_task_loop tool or /stop-dag-tasks in the session that started it (a suspended loop may be stopped by any session)",
+        "- observation stays available: read the source state (queryTask / GUI task tab) instead of dispatching into it",
+      ].join("\n"),
+    );
+  });
+});
