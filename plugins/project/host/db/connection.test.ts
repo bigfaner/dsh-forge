@@ -35,7 +35,7 @@ describe('I4 foreign_keys（RED 锚① 转正式测试）', () => {
 })
 
 describe('域前缀表名（前缀参数化，恒 project）', () => {
-  it('默认前缀 project → 三表 project_projects / project_workspaces / project_bugs', () => {
+  it('默认前缀 project → 四表 project_projects / project_workspaces / project_bugs / project_bug_revisions', () => {
     const domain = openDomainDb('.', { prefix: PROJECT_DB_PREFIX, file: ':memory:' })
     try {
       const names = (
@@ -45,11 +45,12 @@ describe('域前缀表名（前缀参数化，恒 project）', () => {
       )
         .map((r) => r.name)
         .filter((n) => !n.startsWith('schema_') && n !== 'migration_digests' && n !== 'sqlite_sequence')
-      expect(names).toEqual(['project_bugs', 'project_projects', 'project_workspaces'])
+      expect(names).toEqual(['project_bug_revisions', 'project_bugs', 'project_projects', 'project_workspaces'])
       expect(domain.tables).toEqual({
         projects: 'project_projects',
         workspaces: 'project_workspaces',
         bugs: 'project_bugs',
+        bugRevisions: 'project_bug_revisions',
       })
     } finally {
       domain.db.close()
@@ -66,7 +67,7 @@ describe('域前缀表名（前缀参数化，恒 project）', () => {
       )
         .map((r) => r.name)
         .filter((n) => !n.startsWith('schema_') && n !== 'migration_digests' && n !== 'sqlite_sequence')
-      expect(names).toEqual(['demo_bugs', 'demo_projects', 'demo_workspaces'])
+      expect(names).toEqual(['demo_bug_revisions', 'demo_bugs', 'demo_projects', 'demo_workspaces'])
     } finally {
       domain.db.close()
     }

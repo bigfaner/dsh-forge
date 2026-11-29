@@ -540,6 +540,9 @@ importers:
       '@dsh-forge/lib-path':
         specifier: workspace:*
         version: link:../../lib/path
+      '@dsh-forge/lib-util':
+        specifier: workspace:*
+        version: link:../../lib/util
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
@@ -644,6 +647,9 @@ importers:
       '@dsh-forge/lib-path':
         specifier: workspace:*
         version: link:../../lib/path
+      '@dsh-forge/lib-util':
+        specifier: workspace:*
+        version: link:../../lib/util
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0

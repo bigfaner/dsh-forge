@@ -207,7 +207,7 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
   // 1.31 client apply 化新形态：五件 client bundle = 浏览器 face IIFE（自注册
   // window.__ModuleLoader__.load({ id, factory })——官方 client-modules registry 装载序列）。
   // 装载往返 = vm 沙箱复放 __ModuleLoader__ 装载序列（构建期产物形状守卫同径——
-  // plugins/*/scripts/bundle-client.mjs bug 95c1fed6 判例），截获 factory 返回值断言
+  // scripts/plugin-bundle.mjs bug 95c1fed6 判例），截获 factory 返回值断言
   // cordis apply 面导出在场。factory require 参数 = 浏览器 face 外部依赖缝（react/
   // react-dom/manifest dsh.client.external——宿主页面运行时提供），复放以自返 stub
   // 供缝（原型链挂载——esbuild __toESM 克隆原型，stub 缺席即红）。

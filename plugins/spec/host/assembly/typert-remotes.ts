@@ -62,7 +62,7 @@ import {
   type GitPorcelainRunner,
 } from "@dsh-forge/lib-path/project-root";
 import { FORGE_SPECS_SERVICE_KEY } from "../../shared/contract-constants.js";
-import type { Envelope } from "../../shared/result.js";
+import type { Envelope } from "@dsh-forge/lib-util/result";
 
 /** 封存 follow 流重估间隔 ms（盘面/db 无跨进程事件源，轮询收敛为快照推送） */
 export const SPEC_FOLLOW_INTERVAL_MS = 3_000;

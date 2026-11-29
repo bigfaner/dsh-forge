@@ -1,9 +1,10 @@
-// bug 四 tool 定义（plugin-project bug 写径/读径 agent tool 面——fix-bug 两阶段落库的
-// 官方宿主挂载缝）：record_bug / resolve_bug 两写径 + get_bug / list_bugs 两读径，薄封装
-// 消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 旧定义（packages/plugin-forge
+// bug 五 tool 定义（plugin-project bug 写径/读径 agent tool 面——fix-bug 两阶段落库的
+// 官方宿主挂载缝）：record_bug / resolve_bug / update_bug 三写径 + get_bug / list_bugs 两读径，
+// 薄封装消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 旧定义（packages/plugin-forge
 // src/tools/record-bug.ts 等）为旧宿主形态，本文件为官方 harness 迁移正本：
 // - 注册名 snake_case（官方宿主注册名惯例——task-loop tools 同刻度；worker allowlist
-//   WORKER_BUG_ESSENTIAL_TOOLS 三名词即本面 record_bug/resolve_bug/get_bug）。
+//   WORKER_BUG_ESSENTIAL_TOOLS 名词即本面 record_bug/resolve_bug/get_bug/list_bugs——
+//   update_bug 仅主会话，不进 worker allowlist）。
 // - 身份/归属解析下沉执行点：report/fix session id = 执行会话（键缺席降级缺席）；
 //   projectId = 装配注入 resolver（cwd → projects 行派生）；reporter/fixer/证据反查
 //   = 服务端 git 解析径（service.ts 承载）。
@@ -13,12 +14,11 @@
 //   跨包不可达——键恒缺席（候选检索 container_slug 直比降级，standalone 同语义）。
 import type { BugCard, GetBugResponse, RegisterBugResult } from "@dsh-forge/lib-api/dto/bugs";
 import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
-import { BUG_CARD_SUCCESS_SCHEMA } from "@dsh-forge/lib-api/dto/bugs";
+import { BUG_CARD_SUCCESS_SCHEMA, BUG_STATUSES } from "@dsh-forge/lib-api/dto/bugs";
 import { optionalString, requireArgsObject, requiredString } from "@dsh-forge/lib-api/tools/args";
 import type { BugToolExecFace, BugProjectIdResolver } from "./session.js";
 import { optionalSessionId, requireProjectId, sessionContextOf } from "./session.js";
 
-const BUG_STATUSES = ["open", "fixed", "unresolved"] as const;
 const BUG_SORTS = ["active", "created"] as const;
 
 /** 参数 schema（官方 enforced JSON Schema subset——task-loop 工具族同形状子集） */
@@ -165,15 +165,18 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
   return {
     name: "resolve_bug",
     description:
-      "Backfill the terminal state of a registered bug (open → fixed | unresolved, one-way). For 'fixed': commit_hash is required — capture it right after the fix+tests atomic commit (git rev-parse HEAD — the concurrency-safe anchor; the server reverse-looks-up worktree/branch from it) and provide fix_approach (what was fixed and why this approach — the ledger review surface). For 'unresolved': unresolved_reason is required (the reason the bug could not be reproduced — HARD-GATE stop). Fixer identity is resolved server-side. Use after the fix lands per the fix-bug flow, referencing the bug_id returned by record_bug.",
+      "Backfill the terminal state of a registered bug (open → fixed | unresolved | closed, one-way; terminal states never migrate again). For 'fixed': commit_hash is required — capture it right after the fix+tests atomic commit (git rev-parse HEAD — the concurrency-safe anchor; the server reverse-looks-up worktree/branch from it) and provide fix_approach (what was fixed and why this approach — the ledger review surface). For 'unresolved': unresolved_reason is required (the reason the bug could not be reproduced — HARD-GATE stop). For 'closed' (not a code defect, won't fix, or duplicate): close_kind ∈ {not-a-bug, duplicate, wont-fix} and close_reason are required — no commit_hash needed; close_kind=duplicate additionally requires duplicate_of pointing at an existing, non-closed, non-self bug (no cascade when the target later closes). Fixer identity is resolved server-side. Use after the fix lands per the fix-bug flow, referencing the bug_id returned by record_bug.",
     parameters: {
       type: "object",
       properties: {
         bug_id: { type: "string", description: "Bug id returned by record_bug." },
-        outcome: { type: "string", description: "'fixed' | 'unresolved'." },
+        outcome: { type: "string", description: "'fixed' | 'unresolved' | 'closed'." },
         commit_hash: { type: "string", description: "fixed: atomic commit hash (git rev-parse HEAD right after the commit)." },
         unresolved_reason: { type: "string", description: "unresolved: why the bug could not be reproduced / fixed (HARD-GATE stop reason)." },
         fix_approach: { type: "string", description: "fixed: adopted fix approach summary (what was fixed, why this approach; recurrence families additionally need the coverage: / anchor: protocol lines)." },
+        close_kind: { type: "string", description: "closed: close kind — 'not-a-bug' | 'duplicate' | 'wont-fix' (required with outcome 'closed')." },
+        close_reason: { type: "string", description: "closed: why the bug is closed (required with outcome 'closed')." },
+        duplicate_of: { type: "string", description: "closed with close_kind 'duplicate': the target bug_id this duplicates (must exist, be non-closed, not self)." },
       },
       required: ["bug_id", "outcome"],
     },
@@ -183,12 +186,15 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(deps.resolveProjectId, session);
       const outcome = requiredString(a, "outcome", "resolve_bug");
-      if (outcome !== "fixed" && outcome !== "unresolved") {
-        throw new Error("resolve_bug: outcome must be one of [fixed, unresolved]");
+      if (outcome !== "fixed" && outcome !== "unresolved" && outcome !== "closed") {
+        throw new Error("resolve_bug: outcome must be one of [fixed, unresolved, closed]");
       }
       const commitHash = optionalString(a, "commit_hash", "resolve_bug");
       const unresolvedReason = optionalString(a, "unresolved_reason", "resolve_bug");
       const fixApproach = optionalString(a, "fix_approach", "resolve_bug");
+      const closeKind = optionalString(a, "close_kind", "resolve_bug");
+      const closeReason = optionalString(a, "close_reason", "resolve_bug");
+      const duplicateOf = optionalString(a, "duplicate_of", "resolve_bug");
       const sessionId = optionalSessionId(session);
       return { card: await bugsOf(deps).resolveBug({
         projectId,
@@ -197,8 +203,91 @@ function createResolveBugTool(deps: BugToolsDeps): BugToolDefinition {
         ...(commitHash !== undefined ? { commitHash } : {}),
         ...(unresolvedReason !== undefined ? { unresolvedReason } : {}),
         ...(fixApproach !== undefined ? { fixApproach } : {}),
+        ...(closeKind !== undefined ? { closeKind: closeKind as "not-a-bug" | "duplicate" | "wont-fix" } : {}),
+        ...(closeReason !== undefined ? { closeReason } : {}),
+        ...(duplicateOf !== undefined ? { duplicateOf } : {}),
         ...(sessionId !== undefined ? { fixSessionId: sessionId } : {}),
       }) };
+    },
+  };
+}
+
+// ── update_bug ──
+
+const UPDATE_BUG_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: { card: BUG_CARD_SUCCESS_SCHEMA },
+  required: ["card"],
+} as const;
+
+function renderUpdateBug(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
+  const v = value as { card: BugCard };
+  const card = v.card;
+  return [{ type: "text", text: [`✓ Bug updated (${card.bugStatus}) — ${card.summary}`, ...cardLinesOf(card)].join("\n") }];
+}
+
+/** 可清空字符串参（在场即须为 string；空串保留——置空语义由服务层承接，不走 optionalString 的空串归缺省） */
+function clearableString(a: Record<string, unknown>, key: string): string | undefined {
+  const v = a[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new Error(`update_bug: ${key} must be a string`);
+  return v;
+}
+
+function createUpdateBugTool(deps: BugToolsDeps): BugToolDefinition {
+  return {
+    name: "update_bug",
+    description:
+      "Revise a registered bug while it is still open (post-registration cognitive update; main-session only). Settable fields: summary / bug_desc / trigger_desc / expected (full replacement), actual / suspected (APPENDED as a timestamped section — original text preserved; pass empty string to clear suspected), error_type (empty string clears), recurrence_of (another bug_id to re-point the chain, empty string to unlink). note is REQUIRED — why the revision. Terminal rows (fixed/unresolved/closed) are frozen — rejected. bug_status goes through resolve_bug, not here. Each revision is recorded in bug_revisions (fields_changed + note; session resolved server-side).",
+    parameters: {
+      type: "object",
+      properties: {
+        bug_id: { type: "string", description: "Bug id returned by record_bug." },
+        note: { type: "string", description: "REQUIRED — why this revision (recorded in bug_revisions)." },
+        summary: { type: "string", description: "Full replacement; max 50 chars. Omit = unchanged." },
+        bug_desc: { type: "string", description: "Full replacement. Omit = unchanged." },
+        trigger_desc: { type: "string", description: "Full replacement. Omit = unchanged." },
+        expected: { type: "string", description: "Full replacement. Omit = unchanged." },
+        actual: { type: "string", description: "Appended as a timestamped section (original text preserved). Omit = unchanged." },
+        suspected: { type: "string", description: "Appended as a timestamped section; empty string clears. Omit = unchanged." },
+        error_type: { type: "string", description: "Full replacement; empty string clears. Omit = unchanged." },
+        recurrence_of: { type: "string", description: "Re-point to another bug_id (dangling rejected); empty string unlinks. Omit = unchanged." },
+      },
+      required: ["bug_id", "note"],
+    },
+    output: { schema: UPDATE_BUG_OUTPUT_SCHEMA, render: renderUpdateBug },
+    async execute(args: unknown, exec: BugToolExecFace): Promise<{ card: BugCard }> {
+      const a = requireArgsObject(args, "update_bug");
+      const session = sessionContextOf(exec);
+      const projectId = await requireProjectId(deps.resolveProjectId, session);
+      const opt = (key: string) => optionalString(a, key, "update_bug");
+      const clearable = (key: string) => clearableString(a, key);
+      const summary = opt("summary");
+      const bugDesc = opt("bug_desc");
+      const triggerDesc = opt("trigger_desc");
+      const expected = opt("expected");
+      const actual = opt("actual");
+      const suspected = clearable("suspected");
+      const errorType = clearable("error_type");
+      const recurrenceOf = clearable("recurrence_of");
+      const sessionId = optionalSessionId(session);
+      const card = await bugsOf(deps).updateBug(
+        {
+          projectId,
+          bugId: requiredString(a, "bug_id", "update_bug"),
+          note: requiredString(a, "note", "update_bug"),
+          ...(summary !== undefined ? { summary } : {}),
+          ...(bugDesc !== undefined ? { bugDesc } : {}),
+          ...(triggerDesc !== undefined ? { triggerDesc } : {}),
+          ...(expected !== undefined ? { expected } : {}),
+          ...(actual !== undefined ? { actual } : {}),
+          ...(suspected !== undefined ? { suspected } : {}),
+          ...(errorType !== undefined ? { errorType } : {}),
+          ...(recurrenceOf !== undefined ? { recurrenceOf: recurrenceOf === "" ? null : recurrenceOf } : {}),
+        },
+        ...(sessionId !== undefined ? [{ sessionId }] : []),
+      );
+      return { card };
     },
   };
 }
@@ -211,25 +300,62 @@ const GET_BUG_OUTPUT_SCHEMA = {
     card: BUG_CARD_SUCCESS_SCHEMA,
     chain: {
       type: "object",
+      additionalProperties: true,
       properties: {
-        entries: { type: "array", items: { type: "object" }, description: "Chain entries in chronological order (chain root first)." },
+        entries: { type: "array", items: { type: "object", additionalProperties: true }, description: "Chain entries in chronological order (chain root first)." },
         currentIndex: { type: "number", description: "This bug's 0-based position on the chain." },
         length: { type: "number", description: "Chain length (recurrence count = length - 1)." },
         rootBugId: { type: "string", description: "Chain root bug_id." },
       },
       required: ["entries", "currentIndex", "length", "rootBugId"],
     },
+    revisions: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      description: "Full bug_revisions trail (revision_seq ascending; empty = no revisions).",
+    },
+    duplicateTargetClosed: {
+      type: "string",
+      description: "duplicate-of target bug_id that has since closed (present only on closed(duplicate) rows whose target is now closed — the close does not cascade).",
+    },
   },
   required: ["card"],
 } as const;
 
+/** get_bug 附载形态（duplicate 目标已 closed 的读面标注——目标状态经服务面现查） */
+type GetBugToolValue = GetBugResponse & { readonly duplicateTargetClosed?: string };
+
+/** get_bug 全文字段行（读面补全文——spec §3.3：不止卡片头） */
+function bugDetailLinesOf(c: BugCard): readonly string[] {
+  return kvOf([
+    ["bug_desc", c.bugDesc],
+    ["trigger_desc", c.triggerDesc],
+    ["expected", c.expected],
+    ["actual", c.actual],
+    ["fix_approach", c.fixApproach],
+    ["unresolved_reason", c.unresolvedReason],
+    ["close_reason", c.closeReason],
+  ]);
+}
+
 function renderGetBug(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
-  const v = value as GetBugResponse;
+  const v = value as GetBugToolValue;
   const chain =
     v.chain === undefined
       ? []
       : [`- chain: length ${v.chain.length}, position ${v.chain.currentIndex}, root ${v.chain.rootBugId}`];
-  return [{ type: "text", text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...chain].join("\n") }];
+  const duplicate =
+    v.duplicateTargetClosed === undefined ? [] : [`- duplicate target closed: ${v.duplicateTargetClosed}（目标已 closed——关闭不级联，复核以本条与目标各自状态为准）`];
+  const revisions =
+    v.revisions === undefined || v.revisions.length === 0
+      ? ["- revisions: none"]
+      : v.revisions.map((r) => `- revision_seq: ${r.revisionSeq}, revised_at: ${r.revisedAt}, fields_changed: ${r.fieldsChangedJson}, note: ${r.note}`);
+  return [
+    {
+      type: "text",
+      text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...bugDetailLinesOf(v.card), ...chain, ...duplicate, ...revisions].join("\n"),
+    },
+  ];
 }
 
 function createGetBugTool(deps: BugToolsDeps): BugToolDefinition {
@@ -243,11 +369,22 @@ function createGetBugTool(deps: BugToolsDeps): BugToolDefinition {
       required: ["bug_id"],
     },
     output: { schema: GET_BUG_OUTPUT_SCHEMA, render: renderGetBug },
-    async execute(args: unknown, exec: BugToolExecFace): Promise<GetBugResponse> {
+    async execute(args: unknown, exec: BugToolExecFace): Promise<GetBugToolValue> {
       const a = requireArgsObject(args, "get_bug");
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(deps.resolveProjectId, session);
-      return bugsOf(deps).getBug({ projectId, bugId: requiredString(a, "bug_id", "get_bug") });
+      const res = await bugsOf(deps).getBug({ projectId, bugId: requiredString(a, "bug_id", "get_bug") });
+      // duplicate 目标已 closed 读面标注（目标后续 closed 不级联——get_bug 现查目标态；
+      // 悬空/异常 fail-soft 不标注——约束在 close 写径已闸）
+      if (res.card.closeKind === "duplicate" && res.card.duplicateOf !== undefined) {
+        try {
+          const target = await bugsOf(deps).getBug({ projectId, bugId: res.card.duplicateOf });
+          if (target.card.bugStatus === "closed") return { ...res, duplicateTargetClosed: res.card.duplicateOf };
+        } catch {
+          // 目标读失败（悬空/跨项目）→ 不标注（fail-soft）
+        }
+      }
+      return res;
     },
   };
 }
@@ -275,12 +412,12 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
   return {
     name: "list_bugs",
     description:
-      "List bug ledger cards (main agent read face). search does case-insensitive substring matching over the seven text fields (summary / bug_desc / trigger_desc / expected / actual / error_type / suspected location) plus status labels; status filters by open/fixed/unresolved; sort = active (non-terminal first) | created (newest first); offset/limit paginate server-side after sorting. Use to survey the ledger and to find recurrence-chain candidates before record_bug (pass the found bug_id as recurrence_of).",
+      "List bug ledger cards (main agent read face). search does case-insensitive substring matching over the seven text fields (summary / bug_desc / trigger_desc / expected / actual / error_type / suspected location) plus close_reason / duplicate_of and status labels; status filters by open/fixed/unresolved/closed; sort = active (non-terminal first; all terminal states — fixed/unresolved/closed — rank last) | created (newest first); offset/limit paginate server-side after sorting. Use to survey the ledger and to find recurrence-chain candidates before record_bug (pass the found bug_id as recurrence_of).",
     parameters: {
       type: "object",
       properties: {
-        search: { type: "string", description: "Free-text keyword (substring hit on any of the seven text fields); omitted = no filter." },
-        status: { type: "array", items: { type: "string" }, description: "Status chips filter (subset of open/fixed/unresolved); empty or omitted = all." },
+        search: { type: "string", description: "Free-text keyword (substring hit on any of the seven text fields plus close_reason/duplicate_of); omitted = no filter." },
+        status: { type: "array", items: { type: "string" }, description: "Status chips filter (subset of open/fixed/unresolved/closed); empty or omitted = all." },
         sort: { type: "string", description: "active = non-terminal first / created = newest first." },
         offset: { type: "number", description: "Pagination offset (default 0)." },
         limit: { type: "number", description: "Page size (omitted = full result)." },
@@ -294,7 +431,7 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
       const search = optionalString(a, "search", "list_bugs");
       const rawStatus = a["status"];
       if (rawStatus !== undefined && (!Array.isArray(rawStatus) || rawStatus.some((e) => typeof e !== "string" || !(BUG_STATUSES as readonly string[]).includes(e)))) {
-        throw new Error("list_bugs: status must only contain [open, fixed, unresolved]");
+        throw new Error("list_bugs: status must only contain [open, fixed, unresolved, closed]");
       }
       const sort = optionalString(a, "sort", "list_bugs");
       if (sort !== undefined && !(BUG_SORTS as readonly string[]).includes(sort)) {
@@ -320,7 +457,7 @@ function createListBugsTool(deps: BugToolsDeps): BugToolDefinition {
   };
 }
 
-/** bug 工具族装配（四员单源——注册缝逐枚消费） */
+/** bug 工具族装配（五员单源——注册缝逐枚消费；update_bug 仅主会话，不入 worker allowlist） */
 export function createBugTools(deps: BugToolsDeps): readonly BugToolDefinition[] {
-  return [createRecordBugTool(deps), createResolveBugTool(deps), createGetBugTool(deps), createListBugsTool(deps)];
+  return [createRecordBugTool(deps), createResolveBugTool(deps), createUpdateBugTool(deps), createGetBugTool(deps), createListBugsTool(deps)];
 }

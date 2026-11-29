@@ -74,7 +74,7 @@ describe("client bundle 装载契约（官方 clientBundle 配方四断言）", 
     // 外置守卫：factory 物化期任何 require 都必须落在种子表内（seedRequire 对表外
     // 规格抛错）——react 实现被内联成第二副本会使 shell 渲染树组件 hooks 读到
     // 另一副本的 dispatcher（Invalid hook call）。当前 client face 为纯逻辑接线、
-    // 运行期零平台 require（见 scripts/bundle-client.mjs 种子表注释）。
+    // 运行期零平台 require（见 scripts/bundle.config.mjs 平台基线外置表注释）。
     expect(Array.isArray(requested)).toBe(true);
     const face = exports.inputHistoryClient as { apply?: unknown };
     expect(face).toBeTypeOf("object");

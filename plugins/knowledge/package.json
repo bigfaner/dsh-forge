@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/knowledge",
-  "version": "0.37.9",
+  "version": "0.38.1",
   "private": true,
   "type": "module",
   "description": "知识库：沉淀项目的约定、决策与踩坑经验，会话中按域检索随时查阅。",
@@ -24,8 +24,8 @@
     "experts/"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
-    "prepack": "node scripts/self-containment.mjs"
+    "build": "node ../../scripts/plugin-bundle.mjs clean && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "dependencies": {
     "gray-matter": "4.0.3"
@@ -45,7 +45,8 @@
     "esbuild": "0.24.2",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "@dsh-forge/lib-api": "workspace:*"
+    "@dsh-forge/lib-api": "workspace:*",
+    "@dsh-forge/lib-util": "workspace:*"
   },
   "dsh": {
     "bundle": {

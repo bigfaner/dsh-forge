@@ -3,7 +3,7 @@
 // 协议行解析 / parseTaskContainerSlug 退役兼容层。链算法（回溯/收齐/全边计数）经
 // service.test.ts 端到端锁死，此处不重复。
 import { describe, expect, it } from 'vitest'
-import { parseBugCoverageDeclaration, parseBugRef, projectBug } from './recurrence.js'
+import { detectRecurrenceCycle, parseBugCoverageDeclaration, parseBugRef, projectBug, RECURRENCE_CYCLE_MAX_DEPTH } from './recurrence.js'
 import type { BugRow } from '../db/row-types.js'
 
 function row(patch: Partial<BugRow> = {}): BugRow {
@@ -23,6 +23,9 @@ function row(patch: Partial<BugRow> = {}): BugRow {
     branch: null,
     unresolvedReason: null,
     fixApproach: null,
+    closeKind: null,
+    closeReason: null,
+    duplicateOf: null,
     sourceTaskId: null,
     recurrenceOf: null,
     containerSlug: null,
@@ -98,5 +101,43 @@ describe('parseBugCoverageDeclaration：T4 覆盖声明协议行解析', () => {
     expect(parseBugCoverageDeclaration('coverage:   ')).toEqual({}) // 值 trim 后空 = 不算在场
     expect(parseBugCoverageDeclaration('COVERAGE: 大写前缀命中')).toEqual({ declaration: '大写前缀命中' })
     expect(parseBugCoverageDeclaration('Anchor: x.md')).toEqual({ anchor: 'x.md' })
+  })
+})
+
+describe('detectRecurrenceCycle：update_bug 改向环检测（visited 集 + 深度上限，写前预检）', () => {
+  const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+
+  it('改向将成环 → true：A→B，B 改指 A（直环）；A→B→C 链，C 改指 A（间环）', () => {
+    const rows = [row({ id: A, recurrenceOf: B }), row({ id: B })]
+    expect(detectRecurrenceCycle(rows, B, A)).toBe(true) // B 改指 A：B→A→B 成环
+    const chain = [row({ id: A, recurrenceOf: B }), row({ id: B, recurrenceOf: C }), row({ id: C })]
+    expect(detectRecurrenceCycle(chain, C, A)).toBe(true) // C 改指 A：C→A→B→C 成环
+  })
+
+  it('自指改向 → true', () => {
+    expect(detectRecurrenceCycle([row({ id: A })], A, A)).toBe(true)
+  })
+
+  it('不成环 → false：改向链根/孤条/无关条目', () => {
+    const rows = [row({ id: A, recurrenceOf: B }), row({ id: B }), row({ id: C })]
+    expect(detectRecurrenceCycle(rows, C, A)).toBe(false) // C→A→B，链根终止
+    expect(detectRecurrenceCycle(rows, C, B)).toBe(false)
+    expect(detectRecurrenceCycle(rows, A, C)).toBe(false) // A→C，孤条终止
+  })
+
+  it('库中已含环（不含本条）→ 不死循环、不误判成环', () => {
+    const cyclicDb = [row({ id: A, recurrenceOf: B }), row({ id: B, recurrenceOf: A }), row({ id: C })]
+    expect(detectRecurrenceCycle(cyclicDb, C, A)).toBe(false) // C→A→B→A 重访截断
+    expect(detectRecurrenceCycle(cyclicDb, C, B)).toBe(false)
+  })
+
+  it('深度上限兜底防御性终止（超上限链判不成环——检测保守不拒）', () => {
+    const rows: BugRow[] = [row({ id: 'n0' })]
+    for (let i = 1; i <= RECURRENCE_CYCLE_MAX_DEPTH + 10; i++) {
+      rows.unshift(row({ id: `n${i}`, recurrenceOf: `n${i - 1}` }))
+    }
+    expect(detectRecurrenceCycle(rows, 'n0', `n${RECURRENCE_CYCLE_MAX_DEPTH + 10}`)).toBe(false)
   })
 })

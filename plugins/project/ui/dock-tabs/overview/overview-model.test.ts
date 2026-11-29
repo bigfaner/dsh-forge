@@ -210,9 +210,9 @@ describe('activeFeatureSlug（task-tab feature pill 单源——头摘要已随 
   })
 })
 
-// ─────────────────────────── Bug 三态 chips 族（fix-bug 第 4 子 tab） ───────────────────────────
+// ─────────────────────────── Bug 四态 chips 族（fix-bug 第 4 子 tab） ───────────────────────────
 
-describe('Bug 三态 chips（fix-bug——toggle/清空/白名单参/计数）', () => {
+describe('Bug 四态 chips（fix-bug——toggle/清空/白名单参/计数）', () => {
   const bug = (bugId: string, bugStatus: BugStatus): BugCard => ({
     bugId,
     summary: `摘要 ${bugId}`,
@@ -239,20 +239,21 @@ describe('Bug 三态 chips（fix-bug——toggle/清空/白名单参/计数）',
     expect(cleared.activeStatuses.size).toBe(1)
   })
 
-  it('bugStatusFilterParam = contracts 三态行序白名单；空集 = 空参（= 全部）', () => {
-    expect([...BUG_STATUSES]).toEqual(['open', 'fixed', 'unresolved'])
+  it('bugStatusFilterParam = contracts 四态行序白名单；空集 = 空参（= 全部）', () => {
+    expect([...BUG_STATUSES]).toEqual(['open', 'fixed', 'unresolved', 'closed'])
     const active = new Set<BugStatus>(['unresolved', 'open'])
     expect(bugStatusFilterParam(active)).toEqual(['open', 'unresolved'])
     expect(bugStatusFilterParam(new Set())).toEqual([])
   })
 
-  it('bugStatusCounts：三态计数投影（缺态 = 0）', () => {
+  it('bugStatusCounts：四态计数投影（缺态 = 0）', () => {
     expect(bugStatusCounts([bug('b1', 'open'), bug('b2', 'open'), bug('b3', 'fixed')])).toEqual({
       open: 2,
       fixed: 1,
       unresolved: 0,
+      closed: 0,
     })
-    expect(bugStatusCounts([])).toEqual({ open: 0, fixed: 0, unresolved: 0 })
+    expect(bugStatusCounts([])).toEqual({ open: 0, fixed: 0, unresolved: 0, closed: 0 })
   })
 
   it('子 tab 切换清空 Bug chips（切换语义沿袭——四族全清）', () => {

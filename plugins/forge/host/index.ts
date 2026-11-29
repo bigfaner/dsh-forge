@@ -7,7 +7,7 @@
 //      warn 让位——静默共存即 bug 本体）；五件全缺席（正常形态）即 provide 组合标记
 //      （FORGE_COMBO_SERVICE_KEY——成员 apply 守卫判据单源）+ forge-bundle-apply info 留痕；
 //   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）。
-// 成员侧守卫 = 各件 host/install-mutex.ts（comboMark 组合装载标记判据——同 id 行键合并
+// 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——comboMark 组合装载标记判据——同 id 行键合并
 // 越装可区分；两侧行激活序无论先后，后激活一侧必然现查到对侧在场并 loud-fail）。
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。

@@ -13,7 +13,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { COMPOSED_MEMBERS } from "./self-containment.mjs";
+import { COMPOSED_MEMBERS } from "../../../scripts/plugin-bundle.mjs";
 
 export const SKIP_REBUILD_ENV = "AGGREGATE_BUILD_SKIP_REBUILD";
 

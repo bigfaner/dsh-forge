@@ -2,7 +2,7 @@
 // 与 forge-paths.test 同族对称）：① createBugProjectIdResolver 三腿解析（projectKeyOf
 // 派生——worktree cwd 归拢主根键 / main 行 normalizeFsPath 归一匹配 / coreProjects 退路
 // ——全链 miss = undefined）；② registerBugTools 的 ctx.tools.register 缺席 → warn +
-// no-op 降级（在场地假 → 四员注册 + unmount 全撤回 + 单员异常隔离）。
+// no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from "vitest";
 import type { DomainDb } from "../db/connection.js";
@@ -147,7 +147,7 @@ describe("registerBugTools（官方 tools 缝注册）", () => {
     expect(diag).toHaveBeenCalledWith(expect.stringContaining("ctx.tools.register 缺席"), "warn");
   });
 
-  it("tools 面在场 → bug 四员经 ctx.tools.register 注册 + unmount 全撤回", () => {
+  it("tools 面在场 → bug 五员经 ctx.tools.register 注册 + unmount 全撤回", () => {
     const registered: string[] = [];
     const ctx = {
       tools: {
@@ -161,8 +161,8 @@ describe("registerBugTools（官方 tools 缝注册）", () => {
     };
     const diag = vi.fn();
     const handle = registerBugTools(ctx, { db: undefined, bugs: () => undefined }, diag);
-    expect(registered).toEqual(["record_bug", "resolve_bug", "get_bug", "list_bugs"]);
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining("bug 工具族注册完成：4 员"), "info");
+    expect(registered).toEqual(["record_bug", "resolve_bug", "update_bug", "get_bug", "list_bugs"]);
+    expect(diag).toHaveBeenCalledWith(expect.stringContaining("bug 工具族注册完成：5 员"), "info");
     handle.dispose();
     expect(registered).toEqual([]);
   });
@@ -180,7 +180,7 @@ describe("registerBugTools（官方 tools 缝注册）", () => {
     };
     const diag = vi.fn();
     const handle = registerBugTools(ctx, { db: undefined, bugs: () => undefined }, diag);
-    expect(registered).toEqual(["record_bug", "get_bug", "list_bugs"]);
+    expect(registered).toEqual(["record_bug", "update_bug", "get_bug", "list_bugs"]);
     expect(diag).toHaveBeenCalledWith(expect.stringContaining("bug tool register failed (resolve_bug)"), "error");
     expect(() => handle.dispose()).not.toThrow();
   });

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/lib-util",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "公共 util 子包：跨域零语义小件（errMessage / atomicWriteJson / ensureDirReadable）——公共代码归拢第一批自 core util.ts / fs-ensure.ts / settings 原子写迁入。",
@@ -10,6 +10,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./install-mutex": {
+      "types": "./dist/install-mutex.d.ts",
+      "import": "./dist/install-mutex.js"
+    },
+    "./result": {
+      "types": "./dist/result.d.ts",
+      "import": "./dist/result.js"
     }
   },
   "files": [

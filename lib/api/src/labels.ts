@@ -7,6 +7,8 @@
 // 非终态，run-tasks-host-command proposal.md S3/SC3/R6；schema v1 直改先例）。
 // fix-bug：+BugStatus 三态（bugs.ck_bugs_status 行序 open|fixed|unresolved——两阶段落库
 // 登记/回填状态机词汇；子 tab 状态 chips 用）。
+// bug-ledger-post-registration-revision：BugStatus 三态 → 四态——+closed（非代码缺陷/
+// 不修/重复的新终态；close_kind 三值见 dto/bugs.ts）。
 
 /** 中英标签形状（双语搜索匹配面——en 兼搜索词，zh 兼展示与中文搜索） */
 export interface BilingualLabel {
@@ -173,8 +175,8 @@ export const PROPOSAL_STATUS_LABELS: Readonly<Record<ProposalStatus, BilingualLa
   superseded: { zh: '已取代', en: 'Superseded' },
 }
 
-/** BugStatus 三态（bugs.ck_bugs_status 行序；两阶段落库：open 登记 → fixed｜unresolved 回填终态） */
-export const BUG_STATUSES = ['open', 'fixed', 'unresolved'] as const
+/** BugStatus 四态（bugs.ck_bugs_status 行序；两阶段落库：open 登记 → fixed｜unresolved｜closed 回填终态） */
+export const BUG_STATUSES = ['open', 'fixed', 'unresolved', 'closed'] as const
 
 export type BugStatus = (typeof BUG_STATUSES)[number]
 
@@ -183,4 +185,5 @@ export const BUG_STATUS_LABELS: Readonly<Record<BugStatus, BilingualLabel>> = {
   open: { zh: '待修复', en: 'Open' },
   fixed: { zh: '已修复', en: 'Fixed' },
   unresolved: { zh: '无法复现', en: 'Unresolved' },
+  closed: { zh: '已关闭', en: 'Closed' },
 }

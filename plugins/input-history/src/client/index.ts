@@ -1,4 +1,4 @@
-// @dsh-forge/input-history —— client face（浏览器半；打包脚本 scripts/bundle-client.mjs
+// @dsh-forge/input-history —— client face（浏览器半；打包脚本根 scripts/plugin-bundle.mjs
 // 按官方 clientBundle 配方产出 dist/client.js，经 exports["./client"] 以 classic
 // <script> 装载）。
 //

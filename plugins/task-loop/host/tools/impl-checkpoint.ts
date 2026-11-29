@@ -108,13 +108,25 @@ function checkpointLineOf(c: CheckpointRow, withSlug: boolean): string {
 
 const RECORD_TOOL = "record_impl_checkpoint";
 
-/** 参数防御性收窄（顶层恰 slug、mark——快照/wave_seq/提交哈希全服务端取） */
-export function parseRecordImplCheckpointArgs(args: unknown): { slug: string; mark: CheckpointMark } {
+const WAVE_MARK: CheckpointMark = "review-wave-N";
+// mark 的「review-wave-<n>」带序数形态：调用方按提示措辞写成 review-wave-1 时归一为
+// review-wave-N + waveSeq，不再拒收（bug 6171ecd4）；非正整数序数回落词表拒绝。
+const NUMBERED_WAVE_MARK = /^review-wave-(\d+)$/;
+
+/**
+ * 参数防御性收窄（顶层恰 slug、mark——快照/提交哈希全服务端取）。
+ * mark 不带序数 = 词表原样命中且不传 waveSeq（域侧自动递增 max+1）；带序数 = 归一并透传 waveSeq。
+ */
+export function parseRecordImplCheckpointArgs(args: unknown): { slug: string; mark: CheckpointMark; waveSeq?: number } {
   const a = requireArgsObject(args, RECORD_TOOL);
-  return {
-    slug: requiredString(a, "slug", RECORD_TOOL),
-    mark: requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL),
-  };
+  const slug = requiredString(a, "slug", RECORD_TOOL);
+  const raw = a["mark"];
+  const numbered = typeof raw === "string" ? NUMBERED_WAVE_MARK.exec(raw) : null;
+  if (numbered !== null) {
+    const waveSeq = Number(numbered[1]);
+    if (Number.isInteger(waveSeq) && waveSeq >= 1) return { slug, mark: WAVE_MARK, waveSeq };
+  }
+  return { slug, mark: requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL) };
 }
 
 /** record tool 定义工厂（域 appendCheckpoint 薄封装——typed 错误域内抛出） */
@@ -122,7 +134,7 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
   return {
     name: RECORD_TOOL,
     description:
-      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). The four snapshot counters, the wave sequence and the base commit hash (session worktree HEAD; unavailable → stored as empty string) are all taken server-side — do not pass them. Duplicate milestone marks are rejected with the existing mark and wave sequence named.",
+      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). The four snapshot counters, the wave sequence and the base commit hash (session worktree HEAD; unavailable → stored as empty string) are all taken server-side — do not pass them. A review wave may be written with its number (review-wave-<n>), which is then used as the wave sequence; without it the sequence auto-increments. Duplicate milestone marks are rejected with the existing mark and wave sequence named.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -162,11 +174,12 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
           projectId: projectKey,
         });
       }
-      // wave_seq 不传——域侧既有规则自动递增（review-wave-N max+1）
+      // wave_seq：mark 带序数（review-wave-<n>）时透传该序数；否则不传——域侧既有规则自动递增
       const checkpoint = await deps.checkpoints.appendCheckpoint({
         projectKey,
         containerSlug: parsed.slug,
         mark: parsed.mark,
+        ...(parsed.waveSeq !== undefined ? { waveSeq: parsed.waveSeq } : {}),
         baseCommitHash: head ?? "",
         snapshots,
       });

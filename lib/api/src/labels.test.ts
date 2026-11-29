@@ -134,14 +134,15 @@ describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
     ])
   })
 
-  it('BUG_STATUSES 三态（bugs ck_bugs_status 行序——open 登记 / fixed·unresolved 回填终态）', () => {
-    expect([...BUG_STATUSES]).toEqual(['open', 'fixed', 'unresolved'])
+  it('BUG_STATUSES 四态（bugs ck_bugs_status 行序——open 登记 / fixed·unresolved·closed 回填终态）', () => {
+    expect([...BUG_STATUSES]).toEqual(['open', 'fixed', 'unresolved', 'closed'])
   })
 
-  it('BUG_STATUS_LABELS 三态中文标签（子 tab chips 用）', () => {
+  it('BUG_STATUS_LABELS 四态中文标签（子 tab chips 用）', () => {
     expect(BUG_STATUS_LABELS.open).toEqual({ zh: '待修复', en: 'Open' })
     expect(BUG_STATUS_LABELS.fixed).toEqual({ zh: '已修复', en: 'Fixed' })
     expect(BUG_STATUS_LABELS.unresolved).toEqual({ zh: '无法复现', en: 'Unresolved' })
+    expect(BUG_STATUS_LABELS.closed).toEqual({ zh: '已关闭', en: 'Closed' })
   })
 })
 

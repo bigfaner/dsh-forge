@@ -40,17 +40,15 @@ describe("包骨架结构（提案 §二「目录布局」三目录单包样板�
     }
   });
 
-  it("配置件全在包根：三 tsconfig + 五构建脚本 + cordis.patch.yml + ambient 协议壳", () => {
+  it("配置件全在包根：三 tsconfig + 三构建脚本 + cordis.patch.yml + ambient 协议壳", () => {
     for (const file of [
       "package.json",
       "tsconfig.json",
       "tsconfig.host.json",
       "tsconfig.client.json",
       "typert-protocol.d.ts",
-      "scripts/clean-dist.mjs",
       "scripts/generate-typert.mjs",
       "scripts/bundle.config.mjs",
-      "scripts/self-containment.mjs",
       "cordis.patch.yml",
     ]) {
       expect(existsSync(resolve(pkgDir, file)), `${file} 缺席`).toBe(true);
@@ -143,14 +141,14 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
 });
 
 describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面 pin）", () => {
-  it("铁律①：tsc -b 仅 build 第一步段（clean-dist → generate-typert → tsc -b → 共享 bundle host → client；tsc 永不产 .js）", () => {
+  it("铁律①：tsc -b 仅 build 第一步段（clean → generate-typert → tsc -b → 共享 bundle host → client；tsc 永不产 .js）", () => {
     expect(pkg.scripts?.build).toBe(
-      "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+      "node ../../scripts/plugin-bundle.mjs clean && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     );
   });
 
   it("铁律②：离手门绑 bundle 脚本执行期（bundle.config audit 声明 + 共享脚本执行 auditDist，非 0 即败）+ prepack 复跑", () => {
-    expect(pkg.scripts?.prepack).toBe("node scripts/self-containment.mjs");
+    expect(pkg.scripts?.prepack).toBe("node ../../scripts/plugin-bundle.mjs self-check");
     const config = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
     expect(config).toContain("audit:");
     const shared = readFileSync(resolve(pkgDir, "..", "..", "scripts", "plugin-bundle.mjs"), "utf8");
@@ -166,7 +164,7 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
 
   it("铁律④：self-containment 断言绑 bundle 配置执行期而非独立测试会话（bundle 配置 import 同一断言面）", () => {
     const text = readFileSync(resolve(pkgDir, "scripts/bundle.config.mjs"), "utf8");
-    expect(text).toContain('from "./self-containment.mjs"');
+    expect(text).toContain('from "../../../scripts/plugin-bundle.mjs"');
   });
 
   it("bundle 配置外置表零 @dsh-forge/*（lib 子包必须内联）", () => {
@@ -183,6 +181,10 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol")).toBe(true);
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol/remote-methods")).toBe(true);
     expect(pattern.test("@deepseek-ai/cordis")).toBe(true);
+    // dsh-session 豁免（bug 6772ae40——会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主
+    // 日志观察者同一实例：内联第二副本使 forge/progress 注册落插件私有 Set，宿主拒读整本日志）
+    expect(pattern.test("@deepseek-ai/dsh-session")).toBe(true);
+    expect(pattern.test("@deepseek-ai/dsh-session/types")).toBe(true);
     // 其余官方件仍内联（豁免面不外溢）
     expect(pattern.test("@deepseek-ai/dsh-subagent-in-process-driver")).toBe(false);
   });
@@ -208,6 +210,7 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
     expect(onResolve!({ path: "@deepseek-ai/cordis", importer: "" })).toBeUndefined();
     expect(onResolve!({ path: "@deepseek-ai/dsh-typert-protocol/remote-methods", importer: "" })).toBeUndefined();
+    expect(onResolve!({ path: "@deepseek-ai/dsh-session", importer: "" })).toBeUndefined();
     // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
     const inlined = onResolve!({ path: "@deepseek-ai/dsh-subagent-in-process-driver", importer: "" }) as { path?: string };
     expect(typeof inlined?.path).toBe("string");
@@ -239,7 +242,7 @@ describe("bundle 管线产物 self-containment", () => {
     const bundled = readFileSync(HOST_DIST_ENTRY, "utf8");
     // 内联后 import 形态残留 = bundle 未生效（self-containment 口径：dist 零 @dsh-forge/* 运行期 import）
     expect(bundled).not.toMatch(/(?:from\s*|require\(\s*|import\(\s*)["']@dsh-forge\//);
-    expect(bundled).toContain("rootCtxOf"); // lib-util 内联锚（host/index.ts 消费点）
+    expect(bundled).toContain("function rootCtxOf"); // lib-util 内联锚（host/index.ts 消费点——lib/util/src/cordis-root.ts 定义随 bundle 内联）
   });
 
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 运行期 @deepseek-ai/* import 面对账：driver 内联生效（bundle 零 driver 字面量 import）+ 宿主壳单例豁免（dsh-session/dsh-client-connection——host 壳单例解析 + plugin row 撞车禁入 dependencies——fix-12 判例）+ peer 族零 dependencies 拉入（1.20 判例——autoInstallPeers 污染源根除）", () => {
@@ -266,6 +269,12 @@ describe("bundle 管线产物 self-containment", () => {
       }
       expect(deps[spec], `${spec} 运行期 import 落 dependencies（autoInstallPeers 沿 peer 族整树拉入——1.20 staging 污染源，须内联进 dist + 声明迁 devDeps）`).toBeUndefined();
     }
+  });
+
+  it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 的 dsh-session 为外置宿主单例（bug 6772ae40——内联副本使 forge/progress 词汇注册落插件私有 Set，宿主拒读整本会话日志）", () => {
+    const bundled = readFileSync(HOST_DIST_ENTRY, "utf8");
+    expect(bundled).toMatch(/from\s*["']@deepseek-ai\/dsh-session["']/);
+    expect(bundled).not.toMatch(/KNOWN_SESSION_EVENT_TYPES = /);
   });
 
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 零静态 dsh-client-connection 具名导入（装载期解耦——bug e4aa1a5f：宿主解析面无 Peer 导出即整 entry 拒激活；运行期 ctor 惰性动态加载承担）", () => {

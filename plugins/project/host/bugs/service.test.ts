@@ -935,3 +935,328 @@ describe('P1-3 bugs 域失败路径诊断（onDiag 缝）', () => {
     expect(bug.reporter).toBe('(unknown)')
   })
 })
+
+describe('listBugs：closed 行读面（修正面 v2——search 命中 close_reason/duplicate_of + 终态排序）', () => {
+  it('search 命中 close_reason 与 duplicate_of；status 过滤接受 closed；active 排序 closed 同终态垫底', async () => {
+    const fx = makeFixture()
+    const open1 = await registerOpen(fx, { summary: 'open 行 A' })
+    const open2 = await registerOpen(fx, { summary: 'open 行 B' })
+    // 直写 closed 行（写动词 closed 分支归后置任务——本锚只锁读面）
+    fx.domain.repos.bugs.insert({
+      id: '11111111-1111-4111-8111-111111111111',
+      projectKey: 'key-1',
+      summary: 'closed 重复条',
+      bugDesc: 'd',
+      triggerDesc: 't',
+      expected: 'e',
+      actual: 'a',
+      suspected: null,
+      errorType: null,
+      bugStatus: 'closed',
+      commitHash: null,
+      worktree: null,
+      branch: null,
+      unresolvedReason: null,
+      fixApproach: null,
+      closeKind: 'duplicate',
+      closeReason: '评审判定与既有条目同一问题',
+      duplicateOf: open1.bugId,
+      sourceTaskId: null,
+      recurrenceOf: null,
+      containerSlug: null,
+      reportSessionId: null,
+      fixSessionId: null,
+      fixer: null,
+      reporter: 'agent',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    // AC9：search 命中 close_reason / duplicate_of
+    expect((await fx.service.listBugs({ projectId: fx.projectId, search: '评审判定' })).map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    expect((await fx.service.listBugs({ projectId: fx.projectId, search: open1.bugId })).map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    // status 过滤接受 closed；closed 行投影带 close 三字段
+    const closedOnly = await fx.service.listBugs({ projectId: fx.projectId, status: ['closed'] })
+    expect(closedOnly.map((b) => b.bugId)).toEqual(['11111111-1111-4111-8111-111111111111'])
+    expect(closedOnly[0]!.closeKind).toBe('duplicate')
+    expect(closedOnly[0]!.closeReason).toBe('评审判定与既有条目同一问题')
+    expect(closedOnly[0]!.duplicateOf).toBe(open1.bugId)
+    // active 排序：closed 与 fixed/unresolved 同视为终态垫底，open 在前
+    const active = await fx.service.listBugs({ projectId: fx.projectId, sort: 'active' })
+    expect(active.map((b) => b.bugId)).toEqual([open2.bugId, open1.bugId, '11111111-1111-4111-8111-111111111111'])
+  })
+})
+
+// ─────────────────────────── updateBug（修正面 v2——登记后认知更新） ───────────────────────────
+describe('updateBug：open 态可改八字段 + actual/suspected 追加 + bug_revisions 留痕 + 终态拒修', () => {
+  it('AC1 整段替换字段（summary/bug_desc/trigger_desc/expected/error_type）落新值 + 留痕行（before→after + note + seq 1）+ 通知', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { errorType: 'api' })
+    const card = await s.updateBug({
+      projectId: fx.projectId,
+      bugId: bug.bugId,
+      note: '根因改判：归因写错',
+      summary: '改判后的摘要',
+      bugDesc: '新描述',
+      triggerDesc: '新触发',
+      expected: '新期望',
+      errorType: 'paging',
+    })
+    expect(card.summary).toBe('改判后的摘要')
+    expect(card.bugDesc).toBe('新描述')
+    expect(card.triggerDesc).toBe('新触发')
+    expect(card.expected).toBe('新期望')
+    expect(card.errorType).toBe('paging')
+    expect(card.bugStatus).toBe('open')
+    expect(card.updatedAt >= card.createdAt).toBe(true)
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs).toHaveLength(1)
+    expect(revs[0]).toMatchObject({ bugId: bug.bugId, revisionSeq: 1, note: '根因改判：归因写错' })
+    const changed = JSON.parse(revs[0]!.fieldsChangedJson) as Record<string, { before: string | null; after: string | null }>
+    expect(changed.summary).toEqual({ before: REGISTER_BASE.summary, after: '改判后的摘要' })
+    expect(changed.errorType).toEqual({ before: 'api', after: 'paging' })
+    expect(changed.bugDesc).toEqual({ before: REGISTER_BASE.bugDesc, after: '新描述' })
+    expect(fx.notify).toHaveLength(2) // 登记 + 修正各一
+  })
+
+  it('AC2 actual/suspected 修正为追加一段（带时间戳分隔）——原文本保留；再次追加继续累积', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
+    const first = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '观察补充', actual: '补充：仅 HTTPS 触发', suspected: 'apps/host/auth.ts:120' })
+    expect(first.actual.startsWith(REGISTER_BASE.actual)).toBe(true)
+    expect(first.actual).toContain('修正追加')
+    expect(first.actual).toContain('补充：仅 HTTPS 触发')
+    expect(first.suspected).toContain('apps/host/auth.ts:88')
+    expect(first.suspected).toContain('apps/host/auth.ts:120')
+    // 第二次追加：首追段原样保留
+    const second = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '再观察', actual: '补充：HTTP 也触发' })
+    expect(second.actual).toContain('补充：仅 HTTPS 触发')
+    expect(second.actual).toContain('补充：HTTP 也触发')
+    expect(second.actual.split('修正追加')).toHaveLength(3) // 头行两处 + 正文外一处分隔计数
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs.map((r) => r.revisionSeq)).toEqual([1, 2])
+    expect(JSON.parse(revs[0]!.fieldsChangedJson)).toMatchObject({ actual: { before: REGISTER_BASE.actual } })
+  })
+
+  it('AC1 置空：suspected 空白 = 置空；recurrenceOf null = 摘链（改向同径）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const root = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '链根' })).card
+    const relapse = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '复发', suspected: 'a.ts:1', recurrenceOf: root.bugId })).card
+    const unlinked = await s.updateBug({ projectId: fx.projectId, bugId: relapse.bugId, note: '挂错链', suspected: '  ', recurrenceOf: null })
+    expect('suspected' in unlinked).toBe(false)
+    expect('recurrenceOf' in unlinked).toBe(false)
+    // 改向：指向另一存在行
+    const other = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '另条' })).card
+    const repointed = await s.updateBug({ projectId: fx.projectId, bugId: relapse.bugId, note: '改挂另条', recurrenceOf: other.bugId })
+    expect(repointed.recurrenceOf).toBe(other.bugId)
+    // 置空/改向各留痕一行
+    expect(fx.domain.repos.bugs.listRevisions(relapse.bugId)).toHaveLength(2)
+  })
+
+  it('AC1 终态行拒修（ERR_BUG_ALREADY_RESOLVED）——零留痕零通知；recurrence_of 非法/悬空拒写', async () => {
+    const fx = makeFixture({ 'config user.name': 'faner', 'worktree list --porcelain': PORCELAIN_HIT })
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'fixed', commitHash: 'b'.repeat(40) })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: 'x', summary: '不应落' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'fixed' } })
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(2) // 登记 + fixed，无修正通知
+    // 校验先于写：非法形制 / 悬空引用
+    const open = await registerOpen(fx, { summary: '仍 open' })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: open.bugId, note: 'x', recurrenceOf: 'not-a-bug-id' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_INVALID' })
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: open.bugId, note: 'x', recurrenceOf: '01234567-89ab-cdef-0123-456789abcdef' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_DANGLING' })
+    expect(fx.domain.repos.bugs.get(open.bugId)?.recurrenceOf).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(open.bugId)).toHaveLength(0)
+  })
+
+  it('AC4 recurrence_of 改向成环被拒（ERR_BUG_RECURRENCE_CYCLE）——同事务写前预检零副作用', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const root = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '链根' })).card
+    const mid = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '中游', recurrenceOf: root.bugId })).card
+    // 直环：root 改指 mid（root→mid→root）
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: root.bugId, note: '改向自孙', recurrenceOf: mid.bugId }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_RECURRENCE_CYCLE', data: { bugId: root.bugId, recurrenceOf: mid.bugId } })
+    expect(fx.domain.repos.bugs.get(root.bugId)?.recurrenceOf).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(root.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(2) // 两次登记，无修正通知
+    // 合法改向仍放行：mid 改指链外孤条（不成环）
+    const stray = (await s.registerBug({ projectId: fx.projectId, ...REGISTER_BASE, summary: '孤条' })).card
+    const repointed = await s.updateBug({ projectId: fx.projectId, bugId: mid.bugId, note: '改挂孤条', recurrenceOf: stray.bugId })
+    expect(repointed.recurrenceOf).toBe(stray.bugId)
+  })
+
+  it('AC3 note 必填（空白拒 ERR_REASON_REQUIRED）；summary 超 50 字拒（ERR_BUG_SUMMARY_TOO_LONG）——校验零副作用', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await expect(s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '  ', summary: 'x' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: 'n', summary: '四'.repeat(51) }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_SUMMARY_TOO_LONG' })
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(1)
+  })
+
+  it('AC3 getBug 返回全部 revisions（seq 升序；session_id 服务端解析注入——缺席键缺省）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    expect((await s.getBug({ projectId: fx.projectId, bugId: bug.bugId })).revisions).toEqual([])
+    await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '第一次', summary: '改一' })
+    await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '第二次', summary: '改二' }, { sessionId: 's-main' })
+    const got = await s.getBug({ projectId: fx.projectId, bugId: bug.bugId })
+    expect(got.revisions).toHaveLength(2)
+    expect(got.revisions!.map((r) => r.revisionSeq)).toEqual([1, 2])
+    expect(got.revisions!.map((r) => r.note)).toEqual(['第一次', '第二次'])
+    expect(got.revisions![0]!.sessionId).toBeUndefined() // 缺席会话 = 键缺席
+    expect(got.revisions![1]!.sessionId).toBe('s-main')
+    expect(got.card.summary).toBe('改二') // 主行存最新值
+  })
+})
+
+// ─────────────────────────── resolveBug closed 分支（closed 终态——修正面 v2） ───────────────────────────
+describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约束 + bug_revisions 留痕 + 终态不可再迁移', () => {
+  it('AC5 closed(not-a-bug)：close_reason trim 落库、不要求 commit_hash、写一条 bug_revisions（bug_status open→closed）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    const closed = await s.resolveBug({
+      projectId: fx.projectId,
+      bugId: bug.bugId,
+      outcome: 'closed',
+      closeKind: 'not-a-bug',
+      closeReason: '  流程纪律问题，非代码缺陷  ',
+    })
+    expect(closed.bugStatus).toBe('closed')
+    expect(closed.closeKind).toBe('not-a-bug')
+    expect(closed.closeReason).toBe('流程纪律问题，非代码缺陷')
+    expect('commitHash' in closed).toBe(false)
+    expect('duplicateOf' in closed).toBe(false)
+    expect(fx.notify).toHaveLength(2) // 登记 + close
+    const revs = fx.domain.repos.bugs.listRevisions(bug.bugId)
+    expect(revs).toHaveLength(1)
+    expect(revs[0]).toMatchObject({ bugId: bug.bugId, revisionSeq: 1, note: '流程纪律问题，非代码缺陷' })
+    expect(JSON.parse(revs[0]!.fieldsChangedJson)).toMatchObject({ bugStatus: { before: 'open', after: 'closed' } })
+  })
+
+  it('AC5 校验先于写零副作用：close_reason 缺席/空白拒（ERR_REASON_REQUIRED）；close_kind 缺席/词表外拒（ERR_BUG_CLOSE_KIND_REQUIRED）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: '  ' }))
+      .rejects.toBeInstanceOf(ReasonRequiredError)
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_CLOSE_KIND_REQUIRED', data: {} })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'maybe', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_CLOSE_KIND_REQUIRED', data: { closeKind: 'maybe' } })
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    expect(fx.notify).toHaveLength(1)
+  })
+
+  it('AC6 duplicate：合法目标落 duplicate_of + 留痕；目标 closed/自指/悬空/缺席拒（ERR_BUG_DUPLICATE_OF_INVALID）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const target = await registerOpen(fx, { summary: '承载条' })
+    const dup = await registerOpen(fx, { summary: '重复条' })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'missing' } })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: dup.bugId }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'self' } })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: '01234567-89ab-cdef-0123-456789abcdef' }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'dangling' } })
+    await s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: '与承载条同一问题', duplicateOf: target.bugId })
+    expect(fx.domain.repos.bugs.get(dup.bugId)?.duplicateOf).toBe(target.bugId)
+    const changed = JSON.parse(fx.domain.repos.bugs.listRevisions(dup.bugId)[0]!.fieldsChangedJson) as Record<string, unknown>
+    expect(changed.duplicateOf).toEqual({ before: null, after: target.bugId })
+    // 目标后续 closed：指向目标的新 duplicate close 被拒（目标非 closed 约束）
+    await s.resolveBug({ projectId: fx.projectId, bugId: target.bugId, outcome: 'closed', closeKind: 'wont-fix', closeReason: '判定不修' })
+    const late = await registerOpen(fx, { summary: '迟到的重复条' })
+    await expect(s.resolveBug({ projectId: fx.projectId, bugId: late.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: 'r', duplicateOf: target.bugId }))
+      .rejects.toMatchObject({ code: 'ERR_BUG_DUPLICATE_OF_INVALID', data: { reason: 'target-closed' } })
+    expect(fx.domain.repos.bugs.get(late.bugId)?.bugStatus).toBe('open')
+  })
+
+  it('AC6/AC7 目标后续 closed 不级联——已 closed(duplicate) 行保持原样；AC7 终态之间不可再迁移（fixed/closed 双向拒）', async () => {
+    const fx = makeFixture({ 'config user.name': 'faner', 'worktree list --porcelain': PORCELAIN_HIT })
+    const s = fx.service
+    const target = await registerOpen(fx, { summary: '承载条' })
+    const dup = await registerOpen(fx, { summary: '重复条' })
+    await s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome: 'closed', closeKind: 'duplicate', closeReason: '同问题', duplicateOf: target.bugId })
+    await s.resolveBug({ projectId: fx.projectId, bugId: target.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: '非代码问题' })
+    // 不级联：dup 行 duplicate_of 保持指向已 closed 的 target
+    expect(fx.domain.repos.bugs.get(dup.bugId)?.duplicateOf).toBe(target.bugId)
+    // closed 行不可再迁移 fixed/unresolved/closed
+    for (const outcome of ['fixed', 'unresolved', 'closed'] as const) {
+      await expect(
+        s.resolveBug({ projectId: fx.projectId, bugId: dup.bugId, outcome, ...(outcome === 'fixed' ? { commitHash: 'c'.repeat(40) } : { closeKind: 'wont-fix', closeReason: 'r', unresolvedReason: 'r' }) }),
+      ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'closed' } })
+    }
+    // fixed 行不可再迁移 closed（终态互斥）
+    const fixedBug = await registerOpen(fx, { summary: '将修复条' })
+    await s.resolveBug({ projectId: fx.projectId, bugId: fixedBug.bugId, outcome: 'fixed', commitHash: 'd'.repeat(40) })
+    await expect(
+      s.resolveBug({ projectId: fx.projectId, bugId: fixedBug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' }),
+    ).rejects.toMatchObject({ code: 'ERR_BUG_ALREADY_RESOLVED', data: { current: 'fixed' } })
+    expect(fx.domain.repos.bugs.listRevisions(dup.bugId)).toHaveLength(1) // 失败迁移零留痕
+  })
+
+  it('AC8 主行写与留痕写同事务：留痕写失败时 closed 径主行写回滚（重查仍 open，零留痕）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx)
+    // 人为使 bug_revisions 写入失败（实例方法覆写抛错——留痕写径故障注入）
+    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const original = repo.insertRevision
+    repo.insertRevision = () => {
+      throw new Error('revisions write failure')
+    }
+    await expect(
+      s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' }),
+    ).rejects.toThrow('revisions write failure')
+    repo.insertRevision = original
+    // 主行写已随事务回滚：closed 后重查仍为 open
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.closeKind ?? null).toBeNull()
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    // 留痕写径恢复后可正常 closed
+    const closed = await s.resolveBug({ projectId: fx.projectId, bugId: bug.bugId, outcome: 'closed', closeKind: 'not-a-bug', closeReason: 'r' })
+    expect(closed.bugStatus).toBe('closed')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(1)
+  })
+
+  it('AC8 主行写与留痕写同事务：留痕写失败时 updateBug 非环径主行写回滚（重查字段未变，零留痕）', async () => {
+    const fx = makeFixture()
+    const s = fx.service
+    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
+    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const original = repo.insertRevision
+    repo.insertRevision = () => {
+      throw new Error('revisions write failure')
+    }
+    await expect(
+      s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '改判', errorType: 'auth' }, { sessionId: 'sess-1' }),
+    ).rejects.toThrow('revisions write failure')
+    repo.insertRevision = original
+    // 主行写已随事务回滚：errorType/updatedAt 未变、仍 open
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.errorType).toBeNull()
+    expect(fx.domain.repos.bugs.get(bug.bugId)?.bugStatus).toBe('open')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(0)
+    // 恢复后可正常修正
+    const updated = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '改判', errorType: 'auth' }, { sessionId: 'sess-1' })
+    expect(updated.errorType).toBe('auth')
+    expect(fx.domain.repos.bugs.listRevisions(bug.bugId)).toHaveLength(1)
+  })
+})

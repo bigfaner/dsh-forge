@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/project",
-  "version": "0.43.1",
+  "version": "0.46.0",
   "private": true,
   "type": "module",
   "description": "项目台：管理项目与工作树，提供项目台账、目录事实与工作区选择。",
@@ -74,8 +74,8 @@
     "dist/typert.remote-client.d.ts.map"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
-    "prepack": "node scripts/self-containment.mjs"
+    "build": "node ../../scripts/plugin-bundle.mjs clean && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0"

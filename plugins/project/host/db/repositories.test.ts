@@ -60,6 +60,9 @@ function bugRow(patch: Partial<BugRow> = {}): BugRow {
     branch: null,
     unresolvedReason: null,
     fixApproach: null,
+    closeKind: null,
+    closeReason: null,
+    duplicateOf: null,
     sourceTaskId: null,
     recurrenceOf: null,
     containerSlug: null,
@@ -257,29 +260,34 @@ describe('BugsRepo（行级门）', () => {
     }
   })
 
-  it('resolve 行级更新（终态回填 commit_hash / fix_approach / unresolved_reason）', () => {
+  it('resolveIfOpen 行级守卫回填（终态 commit_hash / fix_approach / unresolved_reason 写入）', () => {
     const domain = mem()
     try {
       const r = domain.repos.bugs
       r.insert(bugRow({ id: 'b1', projectKey: 'k1' }))
-      r.resolve('b1', {
-        bugStatus: 'fixed',
-        commitHash: 'abc123',
-        fixApproach: 'approach',
-        fixer: 'dev',
-        updatedAt: '2026-02-01',
-      })
+      r.insert(bugRow({ id: 'b2', projectKey: 'k1' }))
+      expect(
+        r.resolveIfOpen('b1', {
+          bugStatus: 'fixed',
+          commitHash: 'abc123',
+          fixApproach: 'approach',
+          fixer: 'dev',
+          updatedAt: '2026-02-01',
+        }),
+      ).toBe(true)
       const got = r.get('b1')!
       expect(got.bugStatus).toBe('fixed')
       expect(got.commitHash).toBe('abc123')
       expect(got.fixer).toBe('dev')
-      r.resolve('b1', {
-        bugStatus: 'unresolved',
-        unresolvedReason: 'not-repro',
-        updatedAt: '2026-02-02',
-      })
-      expect(r.get('b1')!.bugStatus).toBe('unresolved')
-      expect(r.get('b1')!.unresolvedReason).toBe('not-repro')
+      expect(
+        r.resolveIfOpen('b2', {
+          bugStatus: 'unresolved',
+          unresolvedReason: 'not-repro',
+          updatedAt: '2026-02-02',
+        }),
+      ).toBe(true)
+      expect(r.get('b2')!.bugStatus).toBe('unresolved')
+      expect(r.get('b2')!.unresolvedReason).toBe('not-repro')
     } finally {
       domain.db.close()
     }
@@ -292,8 +300,80 @@ describe('BugsRepo（行级门）', () => {
       r.insert(bugRow({ id: 'b1', projectKey: 'k1', bugStatus: 'open' }))
       r.insert(bugRow({ id: 'b2', projectKey: 'k1', bugStatus: 'fixed' }))
       r.insert(bugRow({ id: 'b3', projectKey: 'k2', bugStatus: 'open' }))
-      expect(r.countsByStatus('k1')).toEqual({ open: 1, fixed: 1, unresolved: 0 })
-      expect(r.countsByStatus()).toEqual({ open: 2, fixed: 1, unresolved: 0 })
+      expect(r.countsByStatus('k1')).toEqual({ open: 1, fixed: 1, unresolved: 0, closed: 0 })
+      expect(r.countsByStatus()).toEqual({ open: 2, fixed: 1, unresolved: 0, closed: 0 })
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('closed 行往返（bug_status 扩 closed + close_kind/close_reason/duplicate_of 三列映射）', () => {
+    const domain = mem()
+    try {
+      const r = domain.repos.bugs
+      r.insert(bugRow({ id: 'b1', projectKey: 'k1', bugStatus: 'open' }))
+      expect(
+        r.resolveIfOpen('b1', {
+          bugStatus: 'closed',
+          closeKind: 'not-a-bug',
+          closeReason: '流程纪律类非代码问题',
+          updatedAt: '2026-02-01',
+        }),
+      ).toBe(true)
+      const closed = r.get('b1')!
+      expect(closed.bugStatus).toBe('closed')
+      expect(closed.closeKind).toBe('not-a-bug')
+      expect(closed.closeReason).toBe('流程纪律类非代码问题')
+      expect(closed.duplicateOf).toBeNull()
+      expect(r.listByStatus('closed').map((b) => b.id)).toEqual(['b1'])
+      r.insert(bugRow({ id: 'b2', projectKey: 'k1', bugStatus: 'closed', closeKind: 'duplicate', closeReason: '同 043d5dc9', duplicateOf: 'bug-root' }))
+      expect(r.get('b2')!.duplicateOf).toBe('bug-root')
+      expect(r.countsByStatus('k1')).toEqual({ open: 0, fixed: 0, unresolved: 0, closed: 2 })
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('updateIfOpen：open 态字段更新 + 显式置空 + 终态零行守卫', () => {
+    const domain = mem()
+    try {
+      const r = domain.repos.bugs
+      r.insert(bugRow({ id: 'b1', projectKey: 'k1', suspected: 'old.ts:1', errorType: 'api', recurrenceOf: 'root' }))
+      expect(
+        r.updateIfOpen('b1', {
+          summary: '改后摘要',
+          suspected: null,
+          recurrenceOf: null,
+          updatedAt: '2026-02-01',
+        }),
+      ).toBe(true)
+      const got = r.get('b1')!
+      expect(got.summary).toBe('改后摘要')
+      expect(got.bugDesc).toBe('d') // 缺席字段保持原值
+      expect(got.suspected).toBeNull()
+      expect(got.recurrenceOf).toBeNull()
+      expect(got.errorType).toBe('api')
+      expect(got.updatedAt).toBe('2026-02-01')
+      // 终态行零行更新 → false
+      r.resolveIfOpen('b1', { bugStatus: 'fixed', updatedAt: '2026-02-02' })
+      expect(r.updateIfOpen('b1', { summary: '不该落', updatedAt: '2026-02-03' })).toBe(false)
+      expect(r.get('b1')!.summary).toBe('改后摘要')
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('insertRevision / listRevisions：留痕行往返（seq 升序读出）', () => {
+    const domain = mem()
+    try {
+      const r = domain.repos.bugs
+      r.insertRevision({ bugId: 'b1', revisedAt: '2026-02-01', revisionSeq: 1, fieldsChangedJson: '{"errorType":{"before":"api","after":"auth"}}', note: '根因改判' })
+      r.insertRevision({ bugId: 'b1', revisedAt: '2026-02-02', revisionSeq: 2, fieldsChangedJson: '{}', note: '第二次', sessionId: 'sess-9' })
+      const rows = r.listRevisions('b1')
+      expect(rows.map((x) => x.revisionSeq)).toEqual([1, 2])
+      expect(rows[1]!.sessionId).toBe('sess-9')
+      expect(rows[0]!.note).toBe('根因改判')
+      expect(r.listRevisions('absent')).toEqual([])
     } finally {
       domain.db.close()
     }

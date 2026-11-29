@@ -1,7 +1,7 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
 // Bug 子 tab 列表视图（定位：业务——fix-bug 概览第 4 子 tab；行样式对齐提案行体系
 // （dswf-ov-item/parent——标题左 + 状态圆点色区分[无状态文字] + error_type chip 右靠，
-// 时间不呈现）；行不展开——点击整行上抛 onOpenBug（详情弹框）。chips 三态计数 0 计数
+// 时间不呈现）；行不展开——点击整行上抛 onOpenBug（详情弹框）。chips 四态计数 0 计数
 // disabled（同任务 chips 语义）；搜索/排序控件归 sticky-bar（帧侧统一），本组件仅承载
 // chips 过滤 + 行集呈现。
 // Hard Rule「搜索过滤服务端承载」：本组件零本地过滤——bugs 行集即服务端过滤后结果。
@@ -18,11 +18,12 @@ import { EmptyState } from '../../../components.js'
 import { diagStampOf } from '../message-format.js'
 import { hasActiveStatusFilter, isChipDisabled } from '../overview-model.js'
 
-/** BugStatus → 官方 StateDot 语义（open 待修复 = error；fixed 已修复 = done；unresolved 无法复现 = idle） */
+/** BugStatus → 官方 StateDot 语义（open 待修复 = error；fixed 已修复 = done；unresolved 无法复现 = idle；closed 已关闭 = idle 终态同款） */
 export const BUG_STATUS_DOT_STATE: Readonly<Record<BugStatus, StateDotState>> = {
   open: 'error',
   fixed: 'done',
   unresolved: 'idle',
+  closed: 'idle',
 }
 
 /**
@@ -88,7 +89,7 @@ function shortHash(commitHash: string): string {
 }
 
 export interface BugStatusChipsProps {
-  /** 三态计数（无参全量行投影——0 计数禁用） */
+  /** 四态计数（无参全量行投影——0 计数禁用） */
   readonly counts: Readonly<Record<BugStatus, number>>
   /** 激活集（受控——帧侧 toggleBugStatusFilter） */
   readonly active: ReadonlySet<BugStatus>
@@ -98,7 +99,7 @@ export interface BugStatusChipsProps {
   readonly onClear?: () => void
 }
 
-/** Bug 三态状态过滤 chips（表驱动 BUG_STATUSES 行序；0 计数 disabled 同任务 chips 语义） */
+/** Bug 四态状态过滤 chips（表驱动 BUG_STATUSES 行序；0 计数 disabled 同任务 chips 语义） */
 export function BugStatusChips({ counts, active, onToggle, onClear }: BugStatusChipsProps): ReactNode {
   const hasFilter = hasActiveStatusFilter(active)
   return (
@@ -201,7 +202,7 @@ function BugRow({
 export interface BugListProps {
   /** Bug 行集（服务端 search/status/sort 后结果——零本地过滤；链折叠自 recurrenceOf 展开） */
   readonly bugs: readonly BugCard[]
-  /** 三态计数（无参全量行投影——chips 计数单源） */
+  /** 四态计数（无参全量行投影——chips 计数单源） */
   readonly counts: Readonly<Record<BugStatus, number>>
   /** 激活集（受控——帧侧模型） */
   readonly activeStatuses: ReadonlySet<BugStatus>

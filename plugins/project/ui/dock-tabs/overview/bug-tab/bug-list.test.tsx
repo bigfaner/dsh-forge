@@ -1,5 +1,5 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// bug-list 单测（fix-bug Bug 子 tab 列表视图）—— chips 三态计数/0 计数 disabled/清过滤 +
+// bug-list 单测（fix-bug Bug 子 tab 列表视图）—— chips 四态计数/0 计数 disabled/清过滤 +
 // 行形态（提案行同构：状态点色 + summary 标题左 + error_type chip 右；无状态文字/无时间）+
 // 行点击上抛 + 空态双标题 + 链折叠（bug-recurrence-chain 1.6：链根行 + 复发徽标 + 链聚合态
 // 状态点 + 展开区时间正序子行 + 零链行语言不变）。
@@ -28,10 +28,10 @@ function bug(bugId: string, bugStatus: BugStatus, errorType?: string, extra: Par
   }
 }
 
-const COUNTS: Record<BugStatus, number> = { open: 3, fixed: 12, unresolved: 0 }
+const COUNTS: Record<BugStatus, number> = { open: 3, fixed: 12, unresolved: 0, closed: 0 }
 
-describe('BugStatusChips（三态计数 + 0 计数 disabled——同任务 chips 语义）', () => {
-  it('三态 chips 行序 = contracts BUG_STATUSES；计数呈现', () => {
+describe('BugStatusChips（四态计数 + 0 计数 disabled——同任务 chips 语义）', () => {
+  it('四态 chips 行序 = contracts BUG_STATUSES；计数呈现', () => {
     const markup = renderToStaticMarkup(<BugStatusChips counts={COUNTS} active={new Set()} onToggle={() => {}} />)
     expect(markup).toContain('data-dswf-ov-bschip="open"')
     expect(markup).toContain('data-dswf-ov-bschip="fixed"')

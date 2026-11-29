@@ -2,7 +2,8 @@
 //   ① 壳 apps/web/src/client-plugin/plugin.ts 零 task-loop 六键注册残留（注释行剥离后
 //      逐字面量清单断言；FORGE_HEALTH_SLOT_KEYS 看门清单同批摘除断言）；
 //   ② task-loop dist/client 产物零 dshForge 引用（产物在场时跑；构建不在场时跳过并注明
-//      ——bundle 由 plugins/task-loop scripts/bundle-client.mjs 生成，最终门主会话统一收口）。
+//      ——bundle 由根 scripts/plugin-bundle.mjs（配置 plugins/task-loop/scripts/bundle.config.mjs）
+//      生成，最终门主会话统一收口）。
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

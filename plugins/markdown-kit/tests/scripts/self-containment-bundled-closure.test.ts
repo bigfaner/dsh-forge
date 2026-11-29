@@ -5,7 +5,7 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { auditBundledClosure } from "../../scripts/self-containment.mjs";
+import { auditBundledClosure } from "../../../../scripts/plugin-bundle.mjs";
 
 let root: string;
 

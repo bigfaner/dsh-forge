@@ -7,6 +7,8 @@
 //   knowledge 型豁免 = cordis（Service/Context 值导入依赖宿主 peer providers 注入单例）
 //   project/task-loop 型豁免 = cordis ∪ dsh-typert-protocol（bug d19122cc：npm 写法
 //   ctx.root 在官方宿主 cordis 上被 inject 门控拦下，外置 = 运行期取宿主同源份）
+//   ∪ dsh-session（bug 6772ae40：会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 就地 add 须
+//   落宿主日志观察者同一实例——内联第二副本使 forge/* 注册落插件私有 Set，宿主拒读整本日志）
 // importer 侧解析：内联件的传递依赖（connection→schemastery/dsh-credentials 等）不在
 // 本包声明链内，以 importer 所在包解析才命中。
 import { existsSync, readFileSync } from "node:fs";

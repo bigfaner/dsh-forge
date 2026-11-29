@@ -6,6 +6,8 @@
 // 预打标归属面——materialization 时官方机械清点、卸载时 removeOwnedStyles 回收）。
 // esbuild 默认把 css 解析为独立副产物 dist/client.css，而运行期装载面只有
 // dist/client.js 单一入口 → desktop 通道 UI 全裸样式。
+import { readFileSync } from "node:fs";
+
 export function cssInline({ pluginId }) {
   if (typeof pluginId !== "string" || pluginId.length === 0) {
     throw new Error("css-inline: 必须传入 pluginId（style 标签 data-plugin 归属标记）");
@@ -34,5 +36,3 @@ export function cssInline({ pluginId }) {
     },
   };
 }
-
-import { readFileSync } from "node:fs";

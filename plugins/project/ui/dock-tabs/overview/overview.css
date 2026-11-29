@@ -512,11 +512,32 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* 文档行（整行可点——名称 + 标签紧贴 + › 行尾） */
+/* 展开元数据两列网格（行主序：标识|档位 / Goal·AC|更新） */
+.dswf-ov-fmeta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px; /* dsw-raw 原型两列网格列距刻度 */
+  row-gap: var(--dsw-font-xs-13-line-height);
+}
+
+/* 文档区（展开块最下方——本体行与其余文件合一清单） */
+.dswf-ov-docs {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--dsw-font-xs-13-line-height) 0;
+}
+
+.dswf-ov-docs-head {
+  font: var(--dsw-font-xs-strong-13);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* 非命中行（占位/降级/子目录——零悬停底、默认光标） */
 .dswf-ov-doc {
   display: flex;
   align-items: center;
   gap: var(--dsw-font-xs-13-line-height);
+  width: 100%;
   height: 28px; /* dsw-raw 原型文档行高刻度 */
   padding: 0 var(--dsw-font-s-14-line-height);
   border: none;
@@ -531,14 +552,25 @@
 
 .dswf-ov-doc-icon {
   flex: none;
-  padding-left: var(--dsw-font-s-14-line-height);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dswf-ov-doc.is-static {
+  cursor: default;
+}
+
+.dswf-ov-doc.is-static:hover {
+  background: transparent;
+}
+
+.dswf-ov-doc.is-static .dswf-ov-doc-name {
   color: var(--dsw-alias-label-tertiary);
 }
 
 .dswf-ov-doc-name {
-  flex: 0 1 auto;
+  flex: 1;
   min-width: 0;
-  max-width: 45%;
+  max-width: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -597,4 +629,60 @@
   font: var(--dsw-font-xs-strong-13);
   color: var(--dsw-alias-link);
   cursor: var(--dsh-cursor-pointer, pointer);
+}
+
+/* ── spec 状态流转对话框（官方 Modal children——表单单行语言） ── */
+.dswf-ov-std {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-font-s-14-line-height);
+}
+
+.dswf-ov-std-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-radius-sm);
+}
+
+.dswf-ov-std-label {
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dswf-ov-std-select,
+.dswf-ov-std-note {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--dsw-font-xs-13-line-height);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dswf-ov-std-select:focus-visible,
+.dswf-ov-std-note:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 0;
+}
+
+.dswf-ov-std-note {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.dswf-ov-std-hint,
+.dswf-ov-std-err {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+}
+
+.dswf-ov-std-hint {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dswf-ov-std-err {
+  font-weight: 600;
+  color: var(--dsw-alias-state-error-primary);
 }

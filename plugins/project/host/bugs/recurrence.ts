@@ -56,6 +56,9 @@ export function projectBug(row: BugRow): BugCard {
     reporter: row.reporter,
     ...(row.fixer !== null ? { fixer: row.fixer } : {}),
     ...(row.recurrenceOf !== null ? { recurrenceOf: row.recurrenceOf } : {}),
+    ...(row.closeKind !== null ? { closeKind: row.closeKind } : {}),
+    ...(row.closeReason !== null ? { closeReason: row.closeReason } : {}),
+    ...(row.duplicateOf !== null ? { duplicateOf: row.duplicateOf } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -88,6 +91,38 @@ export function recurrenceChainsOf(rows: readonly BugRow[]): Map<string, string[
     if (unique.length > 1) chains.set(r.id, unique)
   }
   return chains
+}
+
+// ── 环检测（update_bug 改 recurrence_of 写前预检——不复用 recurrenceChainsOf/fullEdgeCountOf：
+// 二者回溯以 cursor === undefined 终止，库中一旦有环即死循环，而 T3/triage/submitTask/add-fix
+// 四个消费点都走这条链面）──
+
+/** 回溯深度上限（安全硬界——visited 集已防既有环，此界兜底防御性终止） */
+export const RECURRENCE_CYCLE_MAX_DEPTH = 256
+
+/**
+ * recurrence_of 改向环检测（纯函数零 IO，update_bug 写前调用）：
+ * 自 newRecurrenceOf 沿前驱指针回溯——命中 selfId 即判成环；visited 集截断库中既有环
+ * （不含本条的既有环不构成新环，返回 false）；深度上限兜底防御性终止。
+ */
+export function detectRecurrenceCycle(
+  rows: readonly BugRow[],
+  selfId: string,
+  newRecurrenceOf: string,
+): boolean {
+  if (newRecurrenceOf === selfId) return true // 自指即环
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const visited = new Set<string>()
+  let depth = 0
+  let cursor = byId.get(newRecurrenceOf)
+  while (cursor !== undefined && depth < RECURRENCE_CYCLE_MAX_DEPTH) {
+    if (cursor.id === selfId) return true
+    if (visited.has(cursor.id)) return false // 库中既有环（不含本条）——链被环困住，不构成新环
+    visited.add(cursor.id)
+    cursor = cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
+    depth += 1
+  }
+  return false
 }
 
 /** 本条最长祖先径全边数（前驱链逐级计数——fixed/unresolved 段也计，分叉兄弟径不计） */

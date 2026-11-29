@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Context } from "@deepseek-ai/cordis";
+import { KNOWN_SESSION_EVENT_TYPES } from "@deepseek-ai/dsh-session";
 import taskLoopPlugin from "../../host/index.js";
+import { FORGE_PROGRESS_EVENT_TYPE } from "../../host/progress/index.js";
 import { WORKER_BUG_ESSENTIAL_TOOLS } from "../../host/dispatch-core/assemble.js";
 import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import {
@@ -174,6 +176,21 @@ describe("cordis 官方宿主兼容（真 Context——reflect.provide 官方面
       expect(typeof checkpoints?.listCheckpoints).toBe("function");
     } finally {
       dispose();
+    }
+  });
+});
+
+describe("forge/progress 读侧词汇激活注册（bug 6772ae40——直迁丢失调用点回归锚）", () => {
+  it("插件 apply 即把 forge/progress 登入 KNOWN_SESSION_EVENT_TYPES（先撤出词汇表模拟未注册进程；调用点被删即红）", () => {
+    const { ctx } = stubCtx();
+    (KNOWN_SESSION_EVENT_TYPES as Set<string>).delete(FORGE_PROGRESS_EVENT_TYPE);
+    try {
+      expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_PROGRESS_EVENT_TYPE)).toBe(false);
+      const dispose = taskLoopPlugin(ctx, { home: tmpHome(), dbFile: ":memory:" });
+      expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_PROGRESS_EVENT_TYPE)).toBe(true);
+      dispose();
+    } finally {
+      (KNOWN_SESSION_EVENT_TYPES as Set<string>).add(FORGE_PROGRESS_EVENT_TYPE);
     }
   });
 });

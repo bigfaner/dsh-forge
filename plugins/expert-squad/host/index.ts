@@ -122,7 +122,7 @@ const expertSquadConfig: Schemastery<any, any, any> = Schema.object({
     .volatile(),
 })
 
-import { assertInstallMutex } from "./install-mutex.js";
+import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 
 /** 插件收到的 volatile 配置引用形状（与 expertSquadConfig 输出对齐；官方 Volatile 协议）。 */
 export interface ExpertSquadPluginConfig {

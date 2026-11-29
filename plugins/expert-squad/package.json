@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/expert-squad",
-  "version": "0.34.7",
+  "version": "0.35.0",
   "private": true,
   "type": "module",
   "description": "专家团：把一句用人需求澄清成可直接差遣的专家档案——招募、修改、启停、查询专家，一键委派任务给专家执行。",
@@ -34,8 +34,8 @@
     "skills"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
-    "prepack": "node scripts/self-containment.mjs"
+    "build": "node ../../scripts/plugin-bundle.mjs clean && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "dependencies": {
     "chokidar": "5.0.0",
@@ -64,6 +64,7 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zod": "4.6.6",
-    "@dsh-forge/lib-api": "workspace:*"
+    "@dsh-forge/lib-api": "workspace:*",
+    "@dsh-forge/lib-util": "workspace:*"
   }
 }

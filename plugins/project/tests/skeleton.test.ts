@@ -127,6 +127,10 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol")).toBe(true);
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol/remote-methods")).toBe(true);
     expect(pattern.test("@deepseek-ai/cordis")).toBe(true);
+    // dsh-session 豁免（bug 6772ae40——会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主
+    // 日志观察者同一实例：内联第二副本使 forge/worktree-bind 注册落插件私有 Set，宿主拒读整本日志）
+    expect(pattern.test("@deepseek-ai/dsh-session")).toBe(true);
+    expect(pattern.test("@deepseek-ai/dsh-session/types")).toBe(true);
     // 其余官方件仍内联（豁免面不外溢）
     expect(pattern.test("@deepseek-ai/dsh-client-connection")).toBe(false);
   });
@@ -152,6 +156,7 @@ describe("bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
     // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
     expect(onResolve!({ path: "@deepseek-ai/cordis", importer: "" })).toBeUndefined();
     expect(onResolve!({ path: "@deepseek-ai/dsh-typert-protocol/remote-methods", importer: "" })).toBeUndefined();
+    expect(onResolve!({ path: "@deepseek-ai/dsh-session", importer: "" })).toBeUndefined();
     // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
     const inlined = onResolve!({ path: "@deepseek-ai/dsh-client-connection", importer: "" }) as { path?: string };
     expect(typeof inlined?.path).toBe("string");
@@ -180,6 +185,14 @@ describe("bundle 管线产物 self-containment", () => {
     // 内联后 import 形态残留 = bundle 未生效（self-containment 口径：dist 零 @dsh-forge/* 运行期 import）
     expect(bundled).not.toMatch(/(?:from\s*|require\(\s*|import\(\s*)["']@dsh-forge\//);
     expect(bundled).toContain("errMessage"); // lib-util 内联锚（host/index.ts 消费点）
+  });
+
+  it("host bundle 的 dsh-session 为外置宿主单例（bug 6772ae40——内联副本使 forge/worktree-bind 词汇注册落插件私有 Set，宿主拒读整本会话日志）", () => {
+    const distEntry = resolve(pkgDir, "dist", "host", "index.js");
+    if (!existsSync(distEntry)) return; // 未构建（纯 src 测试树）
+    const bundled = readFileSync(distEntry, "utf8");
+    expect(bundled).toMatch(/from\s*["']@deepseek-ai\/dsh-session["']/);
+    expect(bundled).not.toMatch(/KNOWN_SESSION_EVENT_TYPES = /);
   });
 
   it("client bundle 产物自含：ui 内联、零 @dsh-forge/* import、自注册装载头在位", () => {

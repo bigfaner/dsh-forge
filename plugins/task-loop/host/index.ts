@@ -9,8 +9,8 @@
 // 域逻辑零内联——全部归属 host/{domain,db,tools,loop} 域本体与 assembly/ 组装面。
 //   ① loader 装载面：default 导出 Plugin.Function（cordis loader 只认 default 导出函数，
 //     组合层 cordis.patch.yml 单行 insert 挂载）；
-//   ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（scripts/bundle-host.mjs
-//     构建期内联进 dist——产物自含，dist 零 @dsh-forge/lib-* 裸 import）。
+//   ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（根 scripts/plugin-bundle.mjs
+//     host 步构建期内联进 dist——产物自含，dist 零 @dsh-forge/lib-* 裸 import）。
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { consoleDiagFallback, type DiagLevel } from "@dsh-forge/lib-diag";
@@ -33,12 +33,13 @@ import {
   type ForgeTasksRemoteDeps,
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
-import { createDiagEmitter, createExpertProfileResolver, emitForgeDiag, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace } from "./faces.js";
+import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace } from "./faces.js";
+import { registerProgressEventVocabulary } from "./progress/index.js";
 import { withSessionIdentity } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
 
-import { assertInstallMutex } from "./install-mutex.js";
+import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点 + git 查找降级）。 */
 export interface TaskLoopHostConfig extends TaskLoopAssemblyConfig {
@@ -339,6 +340,11 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   assertInstallMutex(ctx, config, "@dsh-forge/task-loop");
   const diag = config.diag ?? consoleDiagFallback;
+  // forge/progress 读侧词汇注册（#35 / bug 6772ae40）：必须先于任何会话观测——循环进度经
+  // session.append 落盘且无 ignorable 标记，宿主词汇表不认识该类型即拒读整本 owner 会话日志。
+  // Root cause: 直迁（76224990）只带了定义与单测，apply 期调用点未随迁；注册落点还须是
+  // 宿主那份 dsh-session（bundle 对 dsh-session 内联豁免，见 scripts/bundle.config.mjs）。
+  registerProgressEventVocabulary();
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
   const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit);

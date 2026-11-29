@@ -3,7 +3,7 @@
 //（exports['./types']；根出口 '.' 不在 PUBLIC_REMOTE_TYPE_ROOTS 白名单）。
 // 本文件仅类型再导出零实现（生成器 staging 以 ./src/types.ts 为取材面，tsc 门
 // emitDeclarationOnly 产 dist/host/types.d.ts——task-loop 同型正本）。
-export type { Result, Envelope, RemoteMethodError } from "../shared/result.js";
+export type { Result, Envelope, RemoteMethodError } from "@dsh-forge/lib-util/result";
 export type { SpecStatus, TransitionActor, SpecRow } from "./db/row-types.js";
 export type {
   GoalRow,

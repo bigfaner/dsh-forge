@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMPOSED_MEMBERS, exportsDistPaths } from "./self-containment.mjs";
+import { COMPOSED_MEMBERS, exportsDistPaths } from "../../../scripts/plugin-bundle.mjs";
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
@@ -78,5 +78,12 @@ export default {
     rmClientCss: true,
     applyGuard: true,
     audit: { requireDist: true, allowPrivate: COMPOSED_MEMBERS },
+  },
+  // prepack 离手门（原 scripts/self-containment.mjs CLI——external 档 allowPrivate 白名单
+  // + --tarball 一站式审计；tarball 违规计数含 dist 审计数 = 原脚本语义）。
+  selfCheck: {
+    audit: { requireDist: true, allowPrivate: COMPOSED_MEMBERS },
+    tarball: true,
+    tarballCountAdditive: true,
   },
 };

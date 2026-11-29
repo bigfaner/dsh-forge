@@ -43,7 +43,7 @@ function writeMember(root: string, short: string, version: string) {
       dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } },
       exports: { '.': './dist/host/index.js', './client': { types: './dist/client.d.ts', default: './dist/client.js' } },
       files: ['dist', 'skills', 'cordis.patch.yml'],
-      scripts: { build: 'tsc -b', prepack: 'node scripts/self-containment.mjs' },
+      scripts: { build: 'tsc -b', prepack: 'node ../../scripts/plugin-bundle.mjs self-check' },
       devDependencies: { '@dsh-forge/lib-util': 'workspace:*', typescript: '6.0.3' },
       dependencies: { zod: '4.6.6' },
       peerDependencies: { '@deepseek-ai/cordis': '4.0.4' },

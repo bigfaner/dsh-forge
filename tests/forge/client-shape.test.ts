@@ -2,7 +2,7 @@
 // 官方 web client-modules（0.2.2-rc.5 registry）按 cordis registry.plugin 判定要求
 // module.exports 携带 apply——forge 壳入口必须为 cordis 插件 apply 面形态，五件成员
 // client 行装载路径同径复核 pin（各件入口自带 apply 导出）。任一漂移即红，防装载面
-// 静默退化回无 apply 形态（占位产物归 scripts/bundle-client.mjs 构建期 vm 复放门）。
+// 静默退化回无 apply 形态（占位产物归根 scripts/plugin-bundle.mjs 构建期 vm 复放门）。
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

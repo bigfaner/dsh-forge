@@ -270,7 +270,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     expect(rpc.calls.some((c) => JSON.stringify(c) === JSON.stringify({ projectId: 'p1', search: '在修' }))).toBe(true)
   })
 
-  it('状态面包屑：header 四 crumb；drill 切口径后 candidates 以 status 入参重拉', async () => {
+  it('状态面包屑：header 五 crumb；drill 切口径后 candidates 以 status 入参重拉', async () => {
     const { source } = wiringSource({
       projects: FIXTURE_PROJECTS,
       bugs: (q) => {
@@ -280,7 +280,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     })
     await flush()
     const crumbs = source.header!({ sessionId: 's1' }, { query: '', drilled: false })
-    expect(crumbs.map((c) => c.label)).toEqual(['全部', 'open', 'fixed', 'unresolved'])
+    expect(crumbs.map((c) => c.label)).toEqual(['全部', 'open', 'fixed', 'unresolved', 'closed'])
     expect(source.bugStatusScope()).toBe('all')
     const outcome = source.onPick({
       candidate: { name: 'scope:fixed', value: crumbs.find((c) => c.label === 'fixed')!.value },

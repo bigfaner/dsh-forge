@@ -139,6 +139,7 @@ export function stubBugsService(onDiag?: SeamDiag): BugsServicePort {
   const stub: BugsServicePort = {
     registerBug: unavailable,
     resolveBug: unavailable,
+    updateBug: unavailable,
     listBugs: async () => [],
     getBug: unavailable,
     aggregateByErrorType: async () => [],
