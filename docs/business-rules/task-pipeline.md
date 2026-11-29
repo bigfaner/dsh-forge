@@ -95,9 +95,9 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ## 提交门与 feature 域审计（M3 起）
 
-### BIZ-task-012: submitTask AC/测试证据与 gate 摘要双门
+### BIZ-task-012: submitTask AC 证据门
 
-**Rule**: 带 AC 任务（ac_json 非空）submit 时 gate.test !== true → 拒绝（ERR_TEST_EVIDENCE_REQUIRED，错误信息逐行含 AC 清单）；质量门任务与 gate 摘要必带门已退役（task-loop-expert-carried-tasks Goal #3）——旧 task_type='gate' 任务以 success 结算不再要求带 gate；通过后转移 + 结算（evidence_json.gates 摘要 + commit_hash）；提交定式 = submit 记录含 commit_hash 且提交信息符合 Conventional Commits（配置 AGENTS.md 时从其约定、缺省回退模型常识——两态分别断言）。
+**Rule**: 带 AC 任务（ac_json 非空）submit 时 gate.test !== true → 拒绝（ERR_TEST_EVIDENCE_REQUIRED，错误信息逐行含 AC 清单）；通过后转移 + 结算（evidence_json.gates 摘要 + commit_hash）；提交定式 = submit 记录含 commit_hash 且提交信息符合 Conventional Commits（配置 AGENTS.md 时从其约定、缺省回退模型常识——两态分别断言）。
 **Context**: 自举开发的每一步都有质检环（db-schema §6-24/§6-31 兑付）。
 **Source**: feature/dsh-forge-m3-bootstrap-presets BIZ-007（prd-spec §Goals SC7·§Flow Description 流程四 6 / tech-design §Interface 1·图 8）
 
