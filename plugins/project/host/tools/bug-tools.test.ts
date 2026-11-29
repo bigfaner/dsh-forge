@@ -233,6 +233,27 @@ describe("get_bug / list_bugs", () => {
     expect(noRev[0].text).toContain("revisions: none");
   });
 
+  it("get_bug output schema 声明 revisions + 嵌套 chain/entries 行对象开放（bug 3e15f657——顶层严格、嵌套不剥键）", () => {
+    const { tools } = harness();
+    const schema = tools["get_bug"].output.schema as {
+      properties: Record<string, {
+        type: string;
+        additionalProperties?: boolean;
+        items?: { type: string; additionalProperties?: boolean };
+        properties?: Record<string, unknown>;
+      }>;
+    };
+    const revisions = schema.properties.revisions;
+    expect(revisions).toBeDefined();
+    expect(revisions.type).toBe("array");
+    expect(revisions.items?.type).toBe("object");
+    expect(revisions.items?.additionalProperties).toBe(true);
+    const chain = schema.properties.chain;
+    expect(chain.additionalProperties).toBe(true);
+    const entries = (chain.properties?.entries ?? {}) as { items?: { additionalProperties?: boolean } };
+    expect(entries.items?.additionalProperties).toBe(true);
+  });
+
   it("get_bug closed(duplicate) 目标已 closed → 附载 duplicateTargetClosed + render 标注；目标 open / 目标读失败 → 不附载", async () => {
     const { stub, tools, exec } = harness();
     // 目标已 closed：主调用返回 closed(duplicate) 卡，目标现查返回 closed → 附载 + render 标注

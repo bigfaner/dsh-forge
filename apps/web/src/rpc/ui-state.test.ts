@@ -51,6 +51,10 @@ const EXPECTED: Record<(typeof ERROR_CODES)[number], RpcUiStateKind> = {
   // bug-recurrence-chain（复发链挂链写径）——悬空引用/弱引用格式非法错误条
   ERR_BUG_RECURRENCE_DANGLING: 'error-bar',
   ERR_BUG_RECURRENCE_INVALID: 'error-bar',
+  // bug 0880892f（bug 台账登记后修订写径三码）→ 错误条（原地反馈改参重提交）
+  ERR_BUG_CLOSE_KIND_REQUIRED: 'error-bar',
+  ERR_BUG_DUPLICATE_OF_INVALID: 'error-bar',
+  ERR_BUG_RECURRENCE_CYCLE: 'error-bar',
   // plugin-project 1.11 归拢（host/bugs 行级归属键闸门）——派生失败错误条
   ERR_BUG_PROJECT_KEY_REQUIRED: 'error-bar',
   // dispatch-loop-hardening 改进 5（addTask caller 身份分流）——worker 拒收错误条

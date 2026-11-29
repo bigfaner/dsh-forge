@@ -301,13 +301,19 @@ const GET_BUG_OUTPUT_SCHEMA = {
     card: BUG_CARD_SUCCESS_SCHEMA,
     chain: {
       type: "object",
+      additionalProperties: true,
       properties: {
-        entries: { type: "array", items: { type: "object" }, description: "Chain entries in chronological order (chain root first)." },
+        entries: { type: "array", items: { type: "object", additionalProperties: true }, description: "Chain entries in chronological order (chain root first)." },
         currentIndex: { type: "number", description: "This bug's 0-based position on the chain." },
         length: { type: "number", description: "Chain length (recurrence count = length - 1)." },
         rootBugId: { type: "string", description: "Chain root bug_id." },
       },
       required: ["entries", "currentIndex", "length", "rootBugId"],
+    },
+    revisions: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      description: "Full bug_revisions trail (revision_seq ascending; empty = no revisions).",
     },
     duplicateTargetClosed: {
       type: "string",
