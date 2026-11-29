@@ -33,7 +33,8 @@ import {
   type ForgeTasksRemoteDeps,
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
-import { createDiagEmitter, createExpertProfileResolver, emitForgeDiag, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace } from "./faces.js";
+import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace } from "./faces.js";
+import { registerProgressEventVocabulary } from "./progress/index.js";
 import { withSessionIdentity } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -339,6 +340,11 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   assertInstallMutex(ctx, config, "@dsh-forge/task-loop");
   const diag = config.diag ?? consoleDiagFallback;
+  // forge/progress 读侧词汇注册（#35 / bug 6772ae40）：必须先于任何会话观测——循环进度经
+  // session.append 落盘且无 ignorable 标记，宿主词汇表不认识该类型即拒读整本 owner 会话日志。
+  // Root cause: 直迁（76224990）只带了定义与单测，apply 期调用点未随迁；注册落点还须是
+  // 宿主那份 dsh-session（bundle 对 dsh-session 内联豁免，见 scripts/bundle.config.mjs）。
+  registerProgressEventVocabulary();
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
   const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit);

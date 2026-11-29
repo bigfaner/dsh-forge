@@ -608,7 +608,7 @@ const pruneClient = (dir, pruneCss) => {
 };
 
 // dist/host 外部 @deepseek-ai import 面收敛断言（bug c48f2b6b 防复发联动门）——仅豁免面
-// （cordis peer / project·task-loop 型 dsh-typert-protocol）允许残留。
+// （cordis peer / project·task-loop 型 dsh-typert-protocol ∪ dsh-session）允许残留。
 function residualExternScan(pluginDir, allow) {
   const EXTERNAL_SPEC = /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'](@deepseek-ai\/[^"']+)["']/g;
   const residualSpecs = new Set();

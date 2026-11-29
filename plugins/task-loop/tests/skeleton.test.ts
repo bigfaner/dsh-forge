@@ -181,6 +181,10 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol")).toBe(true);
     expect(pattern.test("@deepseek-ai/dsh-typert-protocol/remote-methods")).toBe(true);
     expect(pattern.test("@deepseek-ai/cordis")).toBe(true);
+    // dsh-session 豁免（bug 6772ae40——会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主
+    // 日志观察者同一实例：内联第二副本使 forge/progress 注册落插件私有 Set，宿主拒读整本日志）
+    expect(pattern.test("@deepseek-ai/dsh-session")).toBe(true);
+    expect(pattern.test("@deepseek-ai/dsh-session/types")).toBe(true);
     // 其余官方件仍内联（豁免面不外溢）
     expect(pattern.test("@deepseek-ai/dsh-subagent-in-process-driver")).toBe(false);
   });
@@ -206,6 +210,7 @@ describe("门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
     expect(onResolve!({ path: "@deepseek-ai/cordis", importer: "" })).toBeUndefined();
     expect(onResolve!({ path: "@deepseek-ai/dsh-typert-protocol/remote-methods", importer: "" })).toBeUndefined();
+    expect(onResolve!({ path: "@deepseek-ai/dsh-session", importer: "" })).toBeUndefined();
     // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
     const inlined = onResolve!({ path: "@deepseek-ai/dsh-subagent-in-process-driver", importer: "" }) as { path?: string };
     expect(typeof inlined?.path).toBe("string");
@@ -264,6 +269,12 @@ describe("bundle 管线产物 self-containment", () => {
       }
       expect(deps[spec], `${spec} 运行期 import 落 dependencies（autoInstallPeers 沿 peer 族整树拉入——1.20 staging 污染源，须内联进 dist + 声明迁 devDeps）`).toBeUndefined();
     }
+  });
+
+  it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 的 dsh-session 为外置宿主单例（bug 6772ae40——内联副本使 forge/progress 词汇注册落插件私有 Set，宿主拒读整本会话日志）", () => {
+    const bundled = readFileSync(HOST_DIST_ENTRY, "utf8");
+    expect(bundled).toMatch(/from\s*["']@deepseek-ai\/dsh-session["']/);
+    expect(bundled).not.toMatch(/KNOWN_SESSION_EVENT_TYPES = /);
   });
 
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 零静态 dsh-client-connection 具名导入（装载期解耦——bug e4aa1a5f：宿主解析面无 Peer 导出即整 entry 拒激活；运行期 ctor 惰性动态加载承担）", () => {
