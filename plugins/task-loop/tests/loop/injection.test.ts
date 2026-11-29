@@ -597,11 +597,10 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     }),
   )
 
-  it('P1 协作规则：标题/分组/工具名逐字在场，slug 已替换', () => {
+  it('P1 协作规则：标题/分组逐字在场，slug 已替换（禁用词契约见 injection-contract.test.ts）', () => {
     const text = renderP1(payload)
     expect(text).toContain('**角色定位**')
     expect(text).toContain('**运行方式**')
-    expect(text).toContain('- 停止循环：使用 stopTaskLoop 工具。')
     expect(text).toContain('dispatch-loop-hardening')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
