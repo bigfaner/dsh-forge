@@ -13,14 +13,17 @@ import {
   LOOP_REVIEW_EXPERT_KEYS,
   detectResidualPlaceholder,
   loopStateTitleWord,
+  reasonSummary,
   renderAcReconciliation,
   renderEndOfLoop,
   renderInjection,
   renderP1,
   renderP3,
   renderP9,
+  renderStateSection,
   payloadOf,
   type AcReconciliationItem,
+  type BlockedTaskExtras,
 } from '../../host/loop/injection.js'
 
 /** 建活登记行（takeoverSessions 为必填集合字段——registry 同形） */
@@ -77,14 +80,14 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(renderInjection('sess-b2', registry)).toBe('')
   })
 
-  it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；任务级状态词取任务状态标签）；第三会话空串', () => {
+  it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；blocked-ask-user 走 S2 挂起体）；第三会话空串', () => {
     const registry = createLoopRegistry()
     const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } })
     registry.register(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
-    expect(owner).toContain('循环级\n- 状态: 挂起')
-    expect(owner).toContain('任务级: dispatch-loop-hardening/2.3\n- 状态: 已阻塞')
+    expect(owner).toContain('循环级\n- 进度: 已完成 0 · 待处理 0 · 已阻塞 0\n- 状态: 待你裁决。')
+    expect(owner).toContain('任务级: dispatch-loop-hardening/2.3\n- 原因: 验收标准要求「全部测试通过」')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·挂起】dispatch-loop-hardening')
@@ -145,6 +148,100 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     const words = titleWordsOf(renderInjection('sess-a1', registry))
     expect(words.length).toBe(2)
     for (const word of words) expect(standard).toContain(word)
+  })
+})
+
+describe('renderStateSection · S2 挂起（单任务阻塞升级）', () => {
+  const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } })
+  const counts = { completed: 5, pending: 2, blocked: 1 }
+  const extras: BlockedTaskExtras = {
+    commitHash: '3f2a1c9',
+    resumeDoc: 'C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md',
+    fixRound: 2,
+    recurrenceCount: 2,
+    classification: '同族复发（前驱 bug-a）',
+    similarCandidates: 3,
+    incidentDir: 'C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\',
+  }
+
+  it('S2 全量：标题【任务循环·挂起】+ 循环级五行（进度/状态/处置/取证/续跑，续跑行含实际容器名）', () => {
+    const text = renderStateSection(record, 'suspended', { progress: counts, blocked: extras })
+    const expected = [
+      '【任务循环·挂起】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 5 · 待处理 2 · 已阻塞 1',
+      '- 状态: 待你裁决。',
+      '- 处置: 用 rescue-task-loop 技能。同缝复发 ≥2 不再盲试修复。',
+      '- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；疑似同族候选用 list_bugs 核对；再读材料。深挖根因用 investigate-bug 技能。',
+      '- 续跑: dispatch_task(slug="dispatch-loop-hardening", resume=true)',
+    ]
+    expect(text.split('\n').slice(0, expected.length)).toEqual(expected)
+  })
+
+  it('任务级六项：原因取阻塞结算 reason 首行（≤80 字）；已做/续跑说明/修复链/同缝复发/归类/疑似同族候选/材料逐行格式', () => {
+    const text = renderStateSection(record, 'suspended', { progress: counts, blocked: extras })
+    const taskLines = [
+      '任务级: dispatch-loop-hardening/2.3',
+      '- 原因: 验收标准要求「全部测试通过」，但任务范围内 3 个既有用例与改动冲突，属规划缺口。',
+      '- 已做: 提交 3f2a1c9',
+      '- 续跑说明: C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md',
+      '- 修复链: 第 2 次修复后仍已阻塞',
+      '- 同缝复发: 2 次',
+      '- 归类: 同族复发（前驱 bug-a）',
+      '- 疑似同族候选: 3 条',
+      '- 材料: C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\',
+    ]
+    const lines = text.split('\n')
+    const start = lines.indexOf('任务级: dispatch-loop-hardening/2.3')
+    expect(lines.slice(start)).toEqual(taskLines)
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('缺席省略：提交哈希与归类（及其余缺席项）整行省略，不输出空值行', () => {
+    const text = renderStateSection(record, 'suspended', { progress: counts, blocked: {} })
+    expect(text).not.toContain('- 已做:')
+    expect(text).not.toContain('- 归类:')
+    expect(text).not.toContain('- 续跑说明:')
+    expect(text).not.toContain('- 修复链:')
+    expect(text).not.toContain('- 同缝复发:')
+    expect(text).not.toContain('- 疑似同族候选:')
+    expect(text).not.toContain('- 材料:')
+    expect(text).toContain('- 原因: 验收标准要求')
+  })
+
+  it('原因摘要：多行 reason 取首行；超 80 字截断到 80', () => {
+    expect(reasonSummary('首行事实\n第二行')).toBe('首行事实')
+    const long = '字'.repeat(120)
+    expect(reasonSummary(long)).toHaveLength(80)
+    expect(renderStateSection(record, 'suspended', { progress: counts, blocked: {} })).toContain(
+      `- 原因: ${reasonSummary(ESCALATION.reason)}`,
+    )
+  })
+
+  it('进度计数缺席 = 全零投影（纯投影零影子状态——机制侧写回后数值随登记变）', () => {
+    const text = renderStateSection(record, 'suspended')
+    expect(text).toContain('- 进度: 已完成 0 · 待处理 0 · 已阻塞 0')
+  })
+
+  it('非 blocked-ask-user 挂起（task-paused 等）不走 S2 体——骨架行为不变', () => {
+    const paused = recordOf({
+      id: 'loop-2',
+      ownerSessionId: 'sess-a1',
+      suspended: { escalation: { ...ESCALATION, kind: 'task-paused' }, since: 0 },
+    })
+    const text = renderStateSection(paused, 'suspended', { progress: counts, blocked: extras })
+    expect(text).not.toContain('- 处置:')
+    expect(text).toContain('- 状态: 挂起')
+    expect(text).toContain('- 状态: 已挂起')
+  })
+
+  it('renderInjection 全链：suspended 登记输出含 S2 处置/取证/续跑行（接管集会话同得）', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } }))
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('- 处置: 用 rescue-task-loop 技能。同缝复发 ≥2 不再盲试修复。')
+    expect(owner).toContain('- 续跑: dispatch_task(slug="dispatch-loop-hardening", resume=true)')
+    expect(owner).not.toMatch(/<[^<>\n]+>/)
   })
 })
 

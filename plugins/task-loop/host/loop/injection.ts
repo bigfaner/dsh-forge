@@ -392,6 +392,79 @@ function taskStateWord(status: TaskStatus): string {
 }
 
 /**
+ * 进度计数投影（循环级「进度」行——结算后写回登记的池快照读数；机制侧未写回时
+ * 由渲染面按零值投影，纯投影零影子状态）。
+ */
+export interface LoopProgressCounts {
+  readonly completed: number;
+  readonly pending: number;
+  readonly blocked: number;
+}
+
+/**
+ * S2 任务级六项信息的机制侧补齐面（driver 阻塞结算写回登记——本面纯消费；
+ * 缺席项整行省略，不输出空值行）：commitHash → 已做、resumeDoc → 续跑说明（绝对路径）、
+ * fixRound → 修复链、recurrenceCount → 同缝复发、classification → 归类、
+ * similarCandidates → 疑似同族候选、incidentDir → 材料（绝对路径）。
+ */
+export interface BlockedTaskExtras {
+  readonly commitHash?: string;
+  readonly resumeDoc?: string;
+  readonly fixRound?: number;
+  readonly recurrenceCount?: number;
+  readonly classification?: string;
+  readonly similarCandidates?: number;
+  readonly incidentDir?: string;
+}
+
+/** renderStateSection 的机制侧补齐视图（缺席 = 零值进度 + 六项全缺省——骨架行为） */
+export interface StateSectionExtras {
+  readonly progress?: LoopProgressCounts;
+  readonly blocked?: BlockedTaskExtras;
+}
+
+/** 原因摘要（S2「原因」行——阻塞结算 reason 的首行，最多 80 字） */
+export function reasonSummary(reason: string, max = 80): string {
+  const firstLine = (reason.split("\n")[0] ?? "").trim();
+  return firstLine.length > max ? firstLine.slice(0, max) : firstLine;
+}
+
+/** S2 循环级固定行（处置/取证——军事指令风格逐字正本，场景总表 S2 同文） */
+const S2_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能。同缝复发 ≥2 不再盲试修复。";
+const S2_FORENSICS_LINE =
+  "- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；疑似同族候选用 list_bugs 核对；再读材料。深挖根因用 investigate-bug 技能。";
+
+/** S2 挂起体（单任务阻塞升级——blocked-ask-user 专属：循环级五行 + 任务级六项，缺席行省略） */
+function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "blocked-ask-user" }>): string {
+  const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const blocked = extras?.blocked ?? {};
+  const narrative = escalationNarrative(escalation);
+  const expert = escalation.task.expert;
+  const lines = [
+    `【任务循环·挂起】${record.source.slug}`,
+    "循环级",
+    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
+    "- 状态: 待你裁决。",
+    S2_DISPOSITION_LINE,
+    S2_FORENSICS_LINE,
+    `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
+  ];
+  if (narrative.taskKey !== "") {
+    lines.push(`任务级: ${narrative.taskKey}${expert !== undefined && expert !== "" ? `（专家 ${expert}）` : ""}`);
+    lines.push(`- 原因: ${reasonSummary(escalation.reason)}`);
+    if (blocked.commitHash !== undefined) lines.push(`- 已做: 提交 ${blocked.commitHash}`);
+    if (blocked.resumeDoc !== undefined) lines.push(`- 续跑说明: ${blocked.resumeDoc}`);
+    if (blocked.fixRound !== undefined) lines.push(`- 修复链: 第 ${blocked.fixRound} 次修复后仍已阻塞`);
+    if (blocked.recurrenceCount !== undefined) lines.push(`- 同缝复发: ${blocked.recurrenceCount} 次`);
+    const classification = blocked.classification ?? escalation.advice?.classification;
+    if (classification !== undefined) lines.push(`- 归类: ${classification}`);
+    if (blocked.similarCandidates !== undefined) lines.push(`- 疑似同族候选: ${blocked.similarCandidates} 条`);
+    if (blocked.incidentDir !== undefined) lines.push(`- 材料: ${blocked.incidentDir}`);
+  }
+  return lines.join("\n");
+}
+
+/**
  * 任务级视图（taskKey + 任务状态词——挂起相位取升级事件任务：task-paused → 已挂起、
  * 其余 → 已阻塞；运行中相位取在飞任务 → 进行中。缺席 = undefined = 任务级组整组省略）。
  */
@@ -412,8 +485,14 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
 /**
  * 状态段骨架（单登记单段——标题行 `【任务循环·<循环状态词>】<容器>` + 循环级组在前、
  * 任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
+ * S2 挂起（blocked-ask-user）走专用体：循环级 进度/状态/处置/取证/续跑 + 任务级六项
+ * （场景总表 S2 逐字正本；机制侧补齐值经 extras 传入，缺席行省略）。
  */
-export function renderStateSection(record: LoopRecord, phase: LoopPhase): string {
+export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?: StateSectionExtras): string {
+  const escalation = record.suspended?.escalation;
+  if (phase === "suspended" && escalation?.kind === "blocked-ask-user") {
+    return renderS2Body(record, extras, escalation);
+  }
   const stateWord = PHASE_STATE_WORD[phase];
   const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级", `- 状态: ${stateWord}`];
   const task = taskViewOf(record, phase);
