@@ -31,8 +31,8 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ### BIZ-task-004: 就绪选择与防双派发
 
-**Rule**: 就绪选择仅扫 pending 池，序 = block_source 挂接 fix 优先（仅同轮就绪集内比较——不跨轮饿死）→ 分支延续优先 → priority → 创建序；in_progress 幂等重入仅限显式 taskRef 或 links 已含本会话——无 taskRef 的盲选不领 in_progress（双 dispatcher 并发不双派发）；分支延续优先不越过容器实现链阶段门——实现链阶段门持有期间验证卡不入就绪集、validation 族不出局分支延续①落全局池重排（§6-35⑧ 修订）；「claim 就绪选择零改动」（decisions #12 状态真化裁决附带注记）收窄为 adopt 定向恢复径与重入径豁免容器阶段门——盲选就绪选择受门约束。
-**Context**: 并发与重入域收敛：claim 语义在多会话并发下保持单执行者；fix 与旁支叶子同轮就绪时 fix 先领，防 fix 滞留堵塞下游整链（dispatch-loop-hardening 改进 2）；容器实现链未收口前验证卡不抢跑（loop-phase-gate §1.1）。
+**Rule**: 就绪选择仅扫 pending 池，序 = block_source 挂接 fix 优先（仅同轮就绪集内比较——不跨轮饿死）→ 分支延续优先 → priority → 创建序；in_progress 幂等重入仅限显式 taskRef 或 links 已含本会话——无 taskRef 的盲选不领 in_progress（双 dispatcher 并发不双派发）；就绪选择只判依赖边（前置全 ∈ {completed, skipped}）——容器实现链阶段门已退役（task-loop-expert-carried-tasks Goal #3）：验证类任务先后由拆解时生成的依赖边表达，运行期补建的实现类任务不约束已有验证类任务。
+**Context**: 并发与重入域收敛：claim 语义在多会话并发下保持单执行者；fix 与旁支叶子同轮就绪时 fix 先领，防 fix 滞留堵塞下游整链（dispatch-loop-hardening 改进 2）；验证时序约束由依赖边承载（阶段门退役——已接受的降级）。
 **Source**: feature/dsh-forge-m2-pipeline BIZ-004（tech-design §Interface 1 动词内聚不变量）+ dispatch-loop-hardening 改进 2（packages/core/src/forge/tasks/claim.ts 排序键）+ proposal loop-phase-gate §6-35⑧（decisions #12 收窄——原台账 `.forge/docs/proposals/run-tasks-host-command/decisions.md` 已随过程文档治理退役，历史锚 c7279135）
 
 ### BIZ-task-005: 中断恢复 = 幂等重入
@@ -89,7 +89,7 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ### BIZ-task-012: submitTask AC/测试证据与 gate 摘要双门
 
-**Rule**: 带 AC 任务（ac_json 非空）submit 时 gate.test !== true → 拒绝（ERR_TEST_EVIDENCE_REQUIRED，错误信息逐行含 AC 清单）；type=gate 任务缺数字摘要 → 拒绝（ERR_GATE_SUMMARY_REQUIRED）；通过后转移 + 结算（evidence_json.gates 摘要 + commit_hash）；提交定式 = submit 记录含 commit_hash 且提交信息符合 Conventional Commits（配置 AGENTS.md 时从其约定、缺省回退模型常识——两态分别断言）。
+**Rule**: 带 AC 任务（ac_json 非空）submit 时 gate.test !== true → 拒绝（ERR_TEST_EVIDENCE_REQUIRED，错误信息逐行含 AC 清单）；质量门任务与 gate 摘要必带门已退役（task-loop-expert-carried-tasks Goal #3）——旧 task_type='gate' 任务以 success 结算不再要求带 gate；通过后转移 + 结算（evidence_json.gates 摘要 + commit_hash）；提交定式 = submit 记录含 commit_hash 且提交信息符合 Conventional Commits（配置 AGENTS.md 时从其约定、缺省回退模型常识——两态分别断言）。
 **Context**: 自举开发的每一步都有质检环（db-schema §6-24/§6-31 兑付）。
 **Source**: feature/dsh-forge-m3-bootstrap-presets BIZ-007（prd-spec §Goals SC7·§Flow Description 流程四 6 / tech-design §Interface 1·图 8）
 
