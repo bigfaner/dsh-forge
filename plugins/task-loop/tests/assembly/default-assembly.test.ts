@@ -161,6 +161,36 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     harness.services.dispose();
   });
 
+  it("末条 startup/stop 遮蔽更早的可重建 verb → 不重建（取最后一条 loop-state，不回捞）", async () => {
+    const harness = build();
+    await seedContainer(harness, "rebuild-shadowed");
+    writeLoopState(harness, "rebuild-shadowed", 9000, {
+      verb: "suspend",
+      scenario: "loop/blocked-pool",
+      status: "blocked",
+      ownerSessionId: OWNER,
+      takeoverSessions: [],
+    });
+    writeLoopState(harness, "rebuild-shadowed", 9100, {
+      verb: "startup",
+      scenario: "startup/from-scratch",
+      status: "running",
+      ownerSessionId: OWNER,
+      takeoverSessions: [],
+    });
+    writeLoopState(harness, "rebuild-shadowed", 9200, {
+      verb: "stop",
+      scenario: "loop/stopped",
+      status: "completed",
+      ownerSessionId: OWNER,
+      takeoverSessions: [],
+    });
+    await harness.services.reconcile();
+    // 最后一条 loop-state 为 stop → 不重建（不跳过它去捞更早的 suspend）
+    expect(harness.registry.awaitingAll()).toEqual([]);
+    harness.services.dispose();
+  });
+
   it("重建时为发起与接管会话补记容器目录（sink.remember）", async () => {
     const harness = build();
     await seedContainer(harness, "rebuild-remember");

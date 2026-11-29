@@ -196,3 +196,84 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     expect(remembered).toEqual([]);
   });
 });
+
+// ─────────────────────────── 挂起循环认领（1.9——触碰守卫的有意修订：追加一条 loop-state） ───────────────────────────
+
+/** 挂起态活循环登记（真实 createLoopRegistry 活循环册——record.suspended 在场即挂起态） */
+function registrySuspended(record: LoopRecord): LoopAwaitingRegistry {
+  const registry = createLoopRegistry();
+  registry.register(record);
+  return registry;
+}
+
+function suspendedRecordOf(o: { slug: string; ownerSessionId: string; takeover?: readonly string[] }): LoopRecord {
+  return {
+    id: "loop-suspended",
+    source: { slug: o.slug },
+    ownerSessionId: o.ownerSessionId,
+    projectId: "pk",
+    takeoverSessions: new Set<string>(o.takeover ?? []),
+    suspended: {
+      escalation: { kind: "blocked-ask-user", reason: "待裁决", history: [], taskKey: `${o.slug}/1.1` },
+      since: 1000,
+    },
+  } as unknown as LoopRecord;
+}
+
+describe("dispatch_task · 挂起循环认领（loop-state 追加——1.9 守卫修订）", () => {
+  it("非 owner 首触挂起循环 = 认领：追加恰一条 loop-state 事件（接管会话入载荷），不改任务与循环状态", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registrySuspended(record);
+    const emitted: ForgePluginEvent[] = [];
+    const resumes: unknown[] = [];
+    const driver = fakeDriver({ resume: (input) => { resumes.push(input); return { ok: true as const, loopId: "loop-suspended" }; } });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver, { emit: (e) => emitted.push(e) }));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; resumed: boolean };
+    // 只认领：循环保持挂起（resume 冻结守卫不变——driver.resume 零触达）
+    expect(result.kind).toBe("suspended");
+    expect(result.resumed).toBe(false);
+    expect(resumes).toEqual([]);
+    expect(record.suspended).toBeDefined();
+    // 入接管集 + 追加恰一条 loop-state 事件（接管会话入载荷）
+    expect(record.takeoverSessions.has("me")).toBe(true);
+    expect(emitted).toHaveLength(1);
+    const envelope = emitted[0]!;
+    expect(envelope.type).toBe("loop-state");
+    expect(envelope.slug).toBe(SLUG);
+    expect(envelope.sessionId).toBe("me");
+    const payload = envelope.payload as { ownerSessionId: string; takeoverSessions: readonly string[]; contextSlug: string };
+    expect(payload.ownerSessionId).toBe("owner");
+    expect(payload.takeoverSessions).toEqual(["me"]);
+    expect(payload.contextSlug).toBe(SLUG);
+  });
+
+  it("已认领会话再触 = 零新增事件（认领只发生在首触——事件不随触碰重复追加）", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner", takeover: ["me"] });
+    const registry = registrySuspended(record);
+    const emitted: ForgePluginEvent[] = [];
+    const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver(), { emit: (e) => emitted.push(e) }));
+    await tool.execute({ slug: SLUG }, execOf("me"));
+    expect(emitted).toHaveLength(0);
+  });
+
+  it("owner 触碰 = 零事件（守卫既有口径不变——认领只对非 owner 首触）", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "me" });
+    const registry = registrySuspended(record);
+    const emitted: ForgePluginEvent[] = [];
+    const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver(), { emit: (e) => emitted.push(e) }));
+    await tool.execute({ slug: SLUG }, execOf("me"));
+    expect(emitted).toHaveLength(0);
+    expect(record.takeoverSessions.has("me")).toBe(false);
+  });
+
+  it("认领时点补记容器目录（events.remember(sessionId, containerDirOf(projectId))——同等待处理认领口径）", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registrySuspended(record);
+    const remembered: string[] = [];
+    const tool = createDispatchTaskTool(
+      toolDeps(registry, fakeDriver(), { emit: () => {}, remember: (id, dir) => remembered.push(`${id}|${dir}`) }, (projectId) => `T:/containers/${projectId}`),
+    );
+    await tool.execute({ slug: SLUG }, execOf("me"));
+    expect(remembered).toEqual(["me|T:/containers/pk"]);
+  });
+});

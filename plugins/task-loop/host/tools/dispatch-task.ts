@@ -5,7 +5,8 @@
 //    启动 / 运行中状态摘要 / 挂起 re-entry 续接）；
 // ② 守卫与自解释响应：同容器活循环归属拒绝（守卫行——归属 + 正确入口 stop_task_loop）、
 //    owner 运行中重调返回状态摘要（非拒绝）、挂起循环响应必带挂起摘要（P3 模板同源——
-//    renderP3）+ 接管集写点（非 owner 触达挂起循环 → takeoverSessions.add）；
+//    renderP3）+ 接管集写点与认领事件（非 owner 首触挂起循环 → takeoverSessions.add + 追加
+//    一条 loop-state——1.9 守卫修订，不改任务与循环状态）；
 // ③ 委托循环核心：无登记 → driver.start（会话级单活门控/同源独占由驱动器 start 兑现）；
 //    挂起 → driver.resume（幂等续接不重开）。
 //
@@ -39,8 +40,10 @@ export interface DispatchTaskToolArgs {
   readonly slug: string;
   /**
    * 显式 re-entry 确认（挂起冻结守卫——bug 8fb77b41）：挂起待裁决期间对 dispatch_task 的
-   * 触碰零副作用（只回挂起摘要），携 resume=true 才续接循环——被唤醒模型回合的即时触碰
-   * 不得绕过裁决冻结窗。
+   * 触碰不续接循环（只回挂起摘要），携 resume=true 才续接——被唤醒模型回合的即时触碰
+   * 不得绕过裁决冻结窗。守卫修订（end-of-loop-instruction 1.9）：非 owner 首触 = 认领，
+   * 副作用收敛为追加一条 loop-state 事件（接管会话入载荷，容器目录补记）——不改任务与
+   * 循环状态，冻结语义不变。
    */
   readonly resume?: boolean;
 }
@@ -118,6 +121,25 @@ function renderAwaitingSection(record: LoopRecord, pool: ToolPoolSnapshot): stri
     `- 重开: dispatch_task(slug='${record.source.slug}')——处置完成后重开循环。`,
     `- 确认清除: stop_task_loop(slug='${record.source.slug}')——发起会话或接管集会话可用。`,
   ].join("\n");
+}
+
+/**
+ * 认领副作用单点（挂起态与等待处理态同一套接手规则——1.9）：容器目录补记（落盘前提，
+ * 记忆幂等，缝缺席 = 零直记）+ 追加恰一条 loop-state 事件（状态沿用上一条、接管会话
+ * 入载荷；登记保留、循环状态不改；事件缝缺席 = 零发射 fail-soft）。
+ */
+function claimSideEffectsOf(deps: DispatchTaskToolDeps, record: LoopRecord, claimerSessionId: string): void {
+  if (deps.loop.events?.remember !== undefined && deps.loop.containerDirOf !== undefined) {
+    deps.loop.events.remember(claimerSessionId, deps.loop.containerDirOf(record.projectId));
+  }
+  emitLoopStateEvent({
+    ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
+    slug: record.source.slug,
+    sessionId: claimerSessionId,
+    ownerSessionId: record.ownerSessionId,
+    takeoverSessions: [...record.takeoverSessions],
+    state: loopStateForClaim(record),
+  });
 }
 
 /** 池行（无状态快照——继续/收工/fix 链观察判据；读数失败零值标注防误判容器已清空） */
@@ -239,10 +261,16 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
       if (record !== undefined) {
         if (record.suspended !== undefined) {
           // 挂起态：响应必带挂起摘要（P3 模板同源——丢失兜底读径）；非 owner 首触 = 接管集
-          // 唯一工具侧写点。挂起冻结守卫（bug 8fb77b41）：触碰零副作用——仅携 resume:true
-          // 的显式 re-entry 才续接（幂等续接不重开）。
+          // 唯一工具侧写点 + 认领事件。挂起冻结守卫（bug 8fb77b41；1.9 修订）：触碰不续接
+          // 循环——仅携 resume:true 的显式 re-entry 才续接（幂等续接不重开）；认领的副作用
+          // 收敛为追加一条 loop-state 事件（状态沿用上一条、接管会话入载荷）+ 容器目录补记，
+          // 不改任务与循环状态。
           const isOwner = record.ownerSessionId === sessionId;
-          if (!isOwner) record.takeoverSessions.add(sessionId);
+          if (!isOwner) {
+            const firstClaim = !record.takeoverSessions.has(sessionId);
+            record.takeoverSessions.add(sessionId);
+            if (firstClaim) claimSideEffectsOf(deps, record, sessionId);
+          }
           // 摘要先取（P3 同源挂起摘要）——resume 清 record.suspended 后载荷投影即失真
           const payload = payloadOf(record);
           if (parsed.resume !== true) {
@@ -297,21 +325,8 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
           awaitingRecord.ownerSessionId === sessionId || awaitingRecord.takeoverSessions.has(sessionId);
         if (!entitled) {
           awaitingRecord.takeoverSessions.add(sessionId); // 认领写点（接管集随登记保留/蒸发）
-          // 容器目录补记（认领时点——落盘前提；认领会话的 loop-state 事件经 sink.dirOf
-          // 归属落盘。目录 = 登记绑定容器的 containerDirOf(projectId)，非调用方 cwd 派生；
-          // 记忆幂等，缝缺席 = 零直记零行为变化）
-          if (deps.loop.events?.remember !== undefined && deps.loop.containerDirOf !== undefined) {
-            deps.loop.events.remember(sessionId, deps.loop.containerDirOf(awaitingRecord.projectId));
-          }
-          // loop-state（认领时点——状态沿用上一条，接管会话入载荷；登记保留、循环不启动）
-          emitLoopStateEvent({
-            ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
-            slug,
-            sessionId,
-            ownerSessionId: awaitingRecord.ownerSessionId,
-            takeoverSessions: [...awaitingRecord.takeoverSessions],
-            state: loopStateForClaim(awaitingRecord),
-          });
+          // 认领副作用单点（1.9——目录补记 + 追加一条 loop-state；登记保留、循环不启动）
+          claimSideEffectsOf(deps, awaitingRecord, sessionId);
           return {
             kind: "claimed",
             loopId: awaitingRecord.id,

@@ -489,14 +489,15 @@ interface LoopStateEventRow {
 /** 重建径收录的等待处理族 verb（写入时点表——startup/stop/无事件不重建，类型面即文档） */
 const REBUILD_VERBS: ReadonlySet<string> = new Set(["suspend", "finish-all", "timeout", "halt"]);
 
-/** 事件行 → loop-state 窄读（verb 不在等待处理族 = undefined——不重建信号同形） */
-function loopStateRowOf(event: { readonly ts?: unknown; readonly payload?: unknown }): LoopStateEventRow | undefined {
+/** 事件行 → loop-state 窄读（按 type 过滤后任一 verb 皆收——排除判定归扫描截断点） */
+function loopStateRowOf(event: { readonly type?: unknown; readonly ts?: unknown; readonly payload?: unknown }): LoopStateEventRow | undefined {
+  if (event.type !== "loop-state") return undefined;
   const payload = event.payload as
     | { verb?: unknown; scenario?: unknown; status?: unknown; ownerSessionId?: unknown; takeoverSessions?: unknown }
     | undefined;
   if (payload === undefined || typeof payload !== "object") return undefined;
   const verb = typeof payload.verb === "string" ? payload.verb : "";
-  if (!REBUILD_VERBS.has(verb)) return undefined;
+  if (verb === "") return undefined;
   if (typeof payload.scenario !== "string" || typeof payload.ownerSessionId !== "string" || payload.ownerSessionId === "") {
     return undefined;
   }
@@ -622,11 +623,13 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
         for (let i = events.length - 1; i >= 0; i -= 1) {
           const row = loopStateRowOf(events[i]!);
           if (row !== undefined) {
+            // 截断在最后一条 loop-state（不论 verb）——startup/stop 遮蔽更早的可重建 verb
+            // 时不回捞（AC1：末条 verb 为 startup/stop 或无该事件的容器不重建）
             last = row;
             break;
           }
         }
-        if (last === undefined) continue; // 无（可重建的）loop-state——不重建，无告警（常态面）
+        if (last === undefined || !REBUILD_VERBS.has(last.state.verb)) continue; // startup/stop/无事件——不重建，无告警（常态面）
         const record = await buildRebuiltRecord({
           db: deps.db,
           tasks: deps.tasks,
