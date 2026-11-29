@@ -35,6 +35,7 @@ import { createSelfDeriveOf } from "./dirs/self-derive.js";
 import worktreePlugin, {
   GIT_WORKTREE_IDENTITY_SERVICE,
   GIT_WORKTREE_SERVICE,
+  closeAllWorktreeListWatchers,
   type GitWorktreeServiceFace,
   type WorkspaceRegistryFace,
 } from "./worktrees/index.js";
@@ -49,8 +50,6 @@ import {
   type WorktreeRpcEnvelope,
 } from "./assembly/channels.js";
 import { WORKTREE_RPC_METHODS, invalidateResolveCaches, type WorktreeRpcService } from "./worktrees/rpc-service.js";
-// git 读面缓存文件监听注册表（project-git-read-caching 1.2——卸载出口接 dispose 链）
-import { closeAllWorktreeListWatchers } from "./worktrees/git-read-cache.js";
 // forge:* 六族收编 Typert namespace（官方 UI 数据第一等通道——控制器注册进根 ctx，
 // gateway SRC 发现面 = 根 ctx reflect.props）；forge:settings 族归 configForms 自有 namespace。
 import {

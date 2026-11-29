@@ -15,14 +15,13 @@ import {
   invalidateWorktreeList,
   readAheadBehind,
   readWorktreeList,
-  registerWorktreeListInvalidationSource,
   type PathWatcher,
   type WorktreeListDiag,
   type WorktreeListWatchDeps,
 } from './git-read-cache.js'
 import type { WorktreeEntry } from './worktree-ops.js'
 
-// ── 临时 git 仓 fixture（project-git-read-caching 1.4——沿 send-guard.test.ts 写法）──
+// ── 临时 git 仓 fixture（沿 send-guard.test.ts 写法）──
 // listWorktrees 包一层计数（vi.mock 文件级替身——其余 ops 保持真实 git 实现），
 // 建删树失效 / 两实例共用 / 提交检出失效出口以计数断言证明「重新执行 git」。
 const { listCalls } = vi.hoisted(() => ({ listCalls: { n: 0 } }))
@@ -145,6 +144,47 @@ describe('readWorktreeList 失败共享', () => {
   })
 })
 
+describe('在途竞态（失效后陈旧结果不写缓存）', () => {
+  it('读取在途时失效：完成结果仍返回本次调用方，但不写缓存——后续读取重新执行', async () => {
+    invalidateWorktreeList()
+    let release!: (entries: WorktreeEntry[]) => void
+    const gate = new Promise<WorktreeEntry[]>((resolve) => {
+      release = resolve
+    })
+    const gateExecutor = vi.fn(async () => {
+      return gate
+    })
+    const pending = readWorktreeList('C:/repo', { executor: gateExecutor })
+    expect(gateExecutor).toHaveBeenCalledTimes(1)
+    // 在途期间失效：缓存与在途表同时逐出
+    invalidateWorktreeList('C:/repo')
+    release(entries)
+    await expect(pending).resolves.toBe(entries) // 本次调用方仍拿到结果
+    // 陈旧结果未写缓存、陈旧在途 Promise 已被逐出：下一次读取走全新执行
+    const second = makeExecutor(entries)
+    await expect(readWorktreeList('C:/repo', { executor: second.executor })).resolves.toEqual(entries)
+    expect(second.calls()).toBe(1)
+    expect(gateExecutor).toHaveBeenCalledTimes(1)
+  })
+
+  it('aheadBehind 在途时失效：完成结果不写缓存——后续读取重新探测', async () => {
+    invalidateWorktreeList()
+    let release!: (counts: { ahead: number; behind: number } | null) => void
+    const gate = new Promise<{ ahead: number; behind: number } | null>((resolve) => {
+      release = resolve
+    })
+    const gateExecutor = vi.fn(async () => gate)
+    const pending = readAheadBehind('C:/repo', 'main', { executor: gateExecutor, ttlMs: 60_000 })
+    invalidateWorktreeList('C:/repo')
+    release(counts)
+    await expect(pending).resolves.toEqual(counts)
+    const second = makeAheadBehindExecutor(counts)
+    await expect(readAheadBehind('C:/repo', 'main', { executor: second.executor, ttlMs: 60_000 })).resolves.toEqual(counts)
+    expect(second.calls()).toBe(1)
+    expect(gateExecutor).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('TTL 惰性过期', () => {
   it('写入 5 分钟后（无任何监听事件）下一次读取重新执行 git worktree list', async () => {
     invalidateWorktreeList()
@@ -207,7 +247,7 @@ describe('invalidate 范围', () => {
   })
 })
 
-// ── aheadBehind 缓存（project-git-read-caching 2.1）──
+// ── aheadBehind 缓存 ──
 // 假执行器返回 AheadBehind | null（无上游）或抛错（探测失败）——两态分明，缓存层不折错。
 const counts = { ahead: 1, behind: 2 }
 
@@ -273,11 +313,14 @@ describe('readAheadBehind 并发合并', () => {
   beforeEach(() => invalidateWorktreeList())
 
   it('同一工作树与分支的两个并发请求共享同一 Promise——git 只执行一次、结果相同', async () => {
-    const first = readAheadBehind('C:/repo', 'main', { executor: makeAheadBehindExecutor(counts).executor, ttlMs: 60_000 })
-    const second = readAheadBehind('C:/repo', 'main', { executor: makeAheadBehindExecutor(counts).executor, ttlMs: 60_000 })
-    const [a, b] = await Promise.all([first, second])
-    expect(a).toEqual(b)
+    const shared = makeAheadBehindExecutor(counts)
+    const [a, b] = await Promise.all([
+      readAheadBehind('C:/repo', 'main', { executor: shared.executor, ttlMs: 60_000 }),
+      readAheadBehind('C:/repo', 'main', { executor: shared.executor, ttlMs: 60_000 }),
+    ])
+    expect(shared.calls()).toBe(1)
     expect(a).toEqual(counts)
+    expect(b).toEqual(counts)
   })
 
   it('合并中的首个请求失败时，等待的请求得到同样的失败结果，不各自重试', async () => {
@@ -311,65 +354,15 @@ describe('aheadBehind 失效出口与清单缓存共用', () => {
     let now = 0
     const first = makeAheadBehindExecutor(counts)
     await readAheadBehind('C:/repo', 'main', { executor: first.executor, now: () => now, ttlMs: 60_000 })
-    invalidateWorktreeList('C:/repo') // 1.4 唯一失效出口——建删树/提交检出走同一调用点
+    invalidateWorktreeList('C:/repo') // 唯一失效出口——建删树/提交检出走同一调用点
     const second = makeAheadBehindExecutor(counts)
     await readAheadBehind('C:/repo', 'main', { executor: second.executor, now: () => now, ttlMs: 60_000 })
     expect(second.calls()).toBe(1)
   })
 })
 
-describe('监听失效源注入缝', () => {
-  /** 假失效源：缓存经 source(handler) 注册回调，返回手动触发器与注销函数 */
-  function makeSource(): {
-    source: (handler: (root?: string) => void) => (() => void) | undefined
-    fire: (root?: string) => void
-  } {
-    let handler: ((root?: string) => void) | undefined
-    return {
-      source: (h) => {
-        handler = h
-        return () => {
-          handler = undefined
-        }
-      },
-      fire: (root) => handler?.(root),
-    }
-  }
-
-  it('失效源事件经缓存通道触发失效——下次读取重跑并携带 info 诊断', async () => {
-    invalidateWorktreeList()
-    let now = 0
-    const diag = makeDiag()
-    const firstRun = makeExecutor(entries)
-    await readWorktreeList('C:/repo', { executor: firstRun.executor, now: () => now, diag })
-    expect(firstRun.calls()).toBe(1)
-    const listenerSource = makeSource()
-    const unsub = registerWorktreeListInvalidationSource(listenerSource.source, { diag })
-    listenerSource.fire('C:/repo')
-    expect(diag.infoLines.length).toBeGreaterThanOrEqual(1)
-    const secondRun = makeExecutor(entries)
-    await readWorktreeList('C:/repo', { executor: secondRun.executor, now: () => now, diag })
-    expect(secondRun.calls()).toBe(1)
-    // 注销后失效源不再触发
-    unsub()
-    listenerSource.fire('C:/repo')
-    const after = makeExecutor(entries)
-    await readWorktreeList('C:/repo', { executor: after.executor, now: () => now })
-    expect(after.calls()).toBe(0)
-  })
-
-  it('失效源订阅抛异常不影响注册面（fail-soft 静默降级——缓存仍可用）', () => {
-    expect(() =>
-      registerWorktreeListInvalidationSource(() => {
-        throw new Error('bad source')
-      }),
-    ).not.toThrow()
-    invalidateWorktreeList()
-  })
-})
-
 describe('文件监听注册表', () => {
-  afterEach(() => closeAllWorktreeListWatchers()) // 模块级单例——逐用例清残留（退回集/注册表/记忆）
+  afterEach(() => closeAllWorktreeListWatchers()) // 模块级单例——逐用例清残留（退回集/注册表/记忆/缓存）
 
   /** 公共目录解析 fake（计数——可编程成功/失败） */
   function makeResolver(result: string | Error) {
@@ -385,14 +378,14 @@ describe('文件监听注册表', () => {
   /** 路径存在性探测 fake（按集合判定） */
   const existsOf = (...existing: string[]) => async (path: string) => existing.includes(path)
 
-  /** 监听器 fake：记录挂接目标，暴露逐句柄 change/error 触发器与关闭标记 */
+  /** 监听器 fake：记录挂接目标，暴露逐句柄 change(文件名)/error 触发器与关闭标记 */
   function makeWatchFake(): {
     watch: PathWatcher
     targets: { path: string; recursive: boolean }[]
-    handles: { path: string; recursive: boolean; closed: boolean; change(): void; error(cause: unknown): void }[]
+    handles: { path: string; recursive: boolean; closed: boolean; change(filename?: string): void; error(cause: unknown): void }[]
   } {
     const targets: { path: string; recursive: boolean }[] = []
-    const handles: { path: string; recursive: boolean; closed: boolean; change(): void; error(cause: unknown): void }[] = []
+    const handles: { path: string; recursive: boolean; closed: boolean; change(filename?: string): void; error(cause: unknown): void }[] = []
     const watch: PathWatcher = (path, recursive, onChange, onError) => {
       targets.push({ path, recursive })
       const handle = { path, recursive, closed: false, change: onChange, error: onError }
@@ -409,12 +402,7 @@ describe('文件监听注册表', () => {
   const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
   // 期望路径经 node:path join 构造——与实现同源，不写死平台分隔符（AGENTS §4 代码不写死平台专有形态）
   const commonDir = 'C:/repo/.git'
-  const allTargets = [
-    join(commonDir, 'HEAD'),
-    join(commonDir, 'refs', 'heads'),
-    join(commonDir, 'packed-refs'),
-    join(commonDir, 'worktrees'),
-  ]
+  const allTargets = [commonDir, join(commonDir, 'refs', 'heads'), join(commonDir, 'worktrees')]
 
   function watchDeps(
     resolver: { resolveCommonDir: WorktreeListWatchDeps['resolveCommonDir'] },
@@ -425,28 +413,51 @@ describe('文件监听注册表', () => {
     return { resolveCommonDir: resolver.resolveCommonDir, watch, pathExists: existsOf(...existing), diag }
   }
 
-  it('监听目标集：HEAD / refs/heads（递归）/ packed-refs；worktrees/ 存在一并递归挂、缺席跳过', async () => {
+  it('监听目标集：公共目录（非递归，文件名过滤）与 refs/heads（递归）；worktrees/ 存在一并递归挂、缺席跳过', async () => {
     invalidateWorktreeList()
     const resolver = makeResolver('C:/repo/.git')
     const withWorktrees = makeWatchFake()
     ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, withWorktrees.watch, allTargets, makeDiag()))
     await flush()
     expect(withWorktrees.targets).toEqual([
-      { path: allTargets[0], recursive: false },
-      { path: allTargets[1], recursive: true },
-      { path: allTargets[2], recursive: false },
-      { path: allTargets[3], recursive: true },
+      { path: commonDir, recursive: false },
+      { path: join(commonDir, 'refs', 'heads'), recursive: true },
+      { path: join(commonDir, 'worktrees'), recursive: true },
     ])
     closeAllWorktreeListWatchers()
     // worktrees/ 缺席：不挂
     const withoutWorktrees = makeWatchFake()
     ensureWorktreeListWatcher(
       'C:/repo',
-      watchDeps(resolver, withoutWorktrees.watch, allTargets.slice(0, 3), makeDiag()),
+      watchDeps(resolver, withoutWorktrees.watch, allTargets.slice(0, 2), makeDiag()),
     )
     await flush()
-    expect(withoutWorktrees.targets.map((t) => t.path)).not.toContain(allTargets[3])
+    expect(withoutWorktrees.targets.map((t) => t.path)).not.toContain(join(commonDir, 'worktrees'))
     closeAllWorktreeListWatchers()
+  })
+
+  it('公共目录监听按事件文件名过滤：HEAD / packed-refs（含文件名缺席）失效，其它文件不失效', async () => {
+    invalidateWorktreeList()
+    let now = 0
+    const resolver = makeResolver('C:/repo/.git')
+    const fake = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, fake.watch, allTargets, makeDiag()))
+    await flush()
+    const commonHandle = fake.handles.find((h) => h.path === commonDir)!
+    const read = async (): Promise<number> => {
+      const run = makeExecutor(entries)
+      await readWorktreeList('C:/repo', { executor: run.executor, now: () => now })
+      return run.calls()
+    }
+    expect(await read()).toBe(1) // 首读执行
+    commonHandle.change('ORIG_HEAD')
+    expect(await read()).toBe(0) // 非引用文件——命中缓存
+    commonHandle.change('HEAD')
+    expect(await read()).toBe(1) // 引用变更——失效重跑
+    commonHandle.change('packed-refs')
+    expect(await read()).toBe(1)
+    commonHandle.change(undefined) // 平台不提供文件名——保守失效
+    expect(await read()).toBe(1)
   })
 
   it('任一监听目标变化即失效该项目缓存——下次读取重跑 git（info 诊断同径）', async () => {
@@ -460,7 +471,7 @@ describe('文件监听注册表', () => {
     const first = makeExecutor(entries)
     await readWorktreeList('C:/repo', { executor: first.executor, now: () => now })
     expect(first.calls()).toBe(1)
-    fake.handles.find((h) => h.path === allTargets[0])!.change()
+    fake.handles.find((h) => h.path === join(commonDir, 'refs', 'heads'))!.change()
     const second = makeExecutor(entries)
     await readWorktreeList('C:/repo', { executor: second.executor, now: () => now })
     expect(second.calls()).toBe(1)
@@ -476,7 +487,7 @@ describe('文件监听注册表', () => {
     ensureWorktreeListWatcher('C:/repo', deps)
     ensureWorktreeListWatcher('C:/repo', deps)
     await flush()
-    expect(fake.targets).toHaveLength(4)
+    expect(fake.targets).toHaveLength(3)
     expect(resolver.calls()).toBe(1)
     closeAllWorktreeListWatchers()
   })
@@ -493,6 +504,30 @@ describe('文件监听注册表', () => {
     expect(calls()).toBe(2) // 退回不缓存——两次读取两次执行
     const fallbackLines = diag.infoLines.filter((line) => line.includes('worktree-list-watch-fallback'))
     expect(fallbackLines).toHaveLength(1)
+  })
+
+  it('监听退回可恢复：显式失效把该根移出退回集——后续读取重新缓存', async () => {
+    invalidateWorktreeList()
+    const diag = makeDiag()
+    const resolver = makeResolver(new Error('temporarily unreachable'))
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, makeWatchFake().watch, [], diag))
+    await flush()
+    const { executor, calls } = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor })
+    await readWorktreeList('C:/repo', { executor })
+    expect(calls()).toBe(2) // 退回态——每次读取都执行
+    // 显式失效解除退回：缓存恢复生效（网络盘恢复后不再永久放弃缓存）
+    invalidateWorktreeList('C:/repo')
+    await readWorktreeList('C:/repo', { executor, now: () => 0 })
+    expect(calls()).toBe(3) // 重跑一次填缓存
+    await readWorktreeList('C:/repo', { executor, now: () => 0 })
+    expect(calls()).toBe(3) // 命中缓存——不再退回态
+    // 退回解除后可重新挂接监听
+    const resolverRetry = makeResolver('C:/repo/.git')
+    const rewatch = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', watchDeps(resolverRetry, rewatch.watch, allTargets, makeDiag()))
+    await flush()
+    expect(rewatch.targets).toHaveLength(3)
   })
 
   it('监听器注册抛异常：同样退回不缓存（fail-soft，不抛出 ensure）', async () => {
@@ -535,21 +570,53 @@ describe('文件监听注册表', () => {
     closeAllWorktreeListWatchers()
   })
 
-  it('closeAllWorktreeListWatchers：关闭全部句柄、清退回集——之后可重新挂接并恢复缓存', async () => {
+  it('卸载发生在装配等待期：复查注册表后不再挂接——句柄零泄漏', async () => {
     invalidateWorktreeList()
-    const diag = makeDiag()
-    const resolver = makeResolver(new Error('temporarily unreachable'))
-    ensureWorktreeListWatcher('C:/repo', watchDeps(resolver, makeWatchFake().watch, [], diag))
+    let release!: () => void
+    const gate = new Promise<string>((resolve) => {
+      release = () => resolve('C:/repo/.git')
+    })
+    const fake = makeWatchFake()
+    ensureWorktreeListWatcher('C:/repo', {
+      resolveCommonDir: async () => gate,
+      watch: fake.watch,
+      pathExists: async () => true,
+      diag: makeDiag(),
+    })
+    closeAllWorktreeListWatchers() // 卸载先于解析完成
+    release()
     await flush()
+    expect(fake.targets).toEqual([]) // 等待返回后复查注册表——不再挂任何监听
+  })
+
+  it('closeAllWorktreeListWatchers 完整卸载：关闭句柄、清两族缓存与在途表——之后读取全部重跑', async () => {
+    invalidateWorktreeList()
     const { executor, calls } = makeExecutor(entries)
-    await readWorktreeList('C:/repo', { executor })
-    await readWorktreeList('C:/repo', { executor })
-    expect(calls()).toBe(2) // 退回态
+    await readWorktreeList('C:/repo', { executor, now: () => 0 })
+    await readAheadBehind('C:/repo', 'main', { executor: makeAheadBehindExecutor(counts).executor, ttlMs: 60_000 })
+    expect(calls()).toBe(1)
+    // 在途读取期间卸载
+    let release!: (entries: WorktreeEntry[]) => void
+    const gate = new Promise<WorktreeEntry[]>((resolve) => {
+      release = resolve
+    })
+    const gateExecutor = vi.fn(async () => gate)
+    const pending = readWorktreeList('C:/other', { executor: gateExecutor })
     closeAllWorktreeListWatchers()
-    // 退回集已清——缓存恢复生效
-    await readWorktreeList('C:/repo', { executor, now: () => 0 })
-    await readWorktreeList('C:/repo', { executor, now: () => 0 })
-    expect(calls()).toBe(3) // 重跑一次后命中缓存
+    release(entries)
+    await expect(pending).resolves.toEqual(entries) // 在途调用方仍拿到结果
+    // 清单缓存已清：同键读取重新执行
+    const afterList = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor: afterList.executor, now: () => 0 })
+    expect(afterList.calls()).toBe(1)
+    // aheadBehind 缓存已清：同键读取重新探测
+    const afterAb = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: afterAb.executor, ttlMs: 60_000 })
+    expect(afterAb.calls()).toBe(1)
+    // 在途表已清：卸载前在途的键再次读取走全新执行
+    const afterInflight = makeExecutor(entries)
+    await readWorktreeList('C:/other', { executor: afterInflight.executor, now: () => 0 })
+    expect(afterInflight.calls()).toBe(1)
   })
 })
 
