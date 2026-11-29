@@ -1,6 +1,6 @@
-// 1.1 AC4 —— TaskType 20 值词汇 + 三域状态中英标签常量 pin（tech-design §Interface 9 §7-6 映射定稿
+// 1.1 AC4 —— TaskType 19 值词汇 + 三域状态中英标签常量 pin（tech-design §Interface 9 §7-6 映射定稿
 // + schema.sql 三态 CHECK + Cross-Layer Data Map「标签 contracts 常量（搜索中英共用）」）。
-// 权威来源：tech-design §Interface 9 映射表（21 模板 − fix-record-missed = 20 值）与
+// 权威来源：tech-design §Interface 9 映射表（21 模板 − fix-record-missed − gate = 19 值）与
 // design/schema.sql（tasks 八态 / features 六态 / proposals 五态 CHECK 行序）。
 // S3（run-tasks-host-command）：TaskStatus 七态 → 八态（+interrupted——proposal.md S3/SC3/R6）。
 // fix-bug 增补：BugStatus 三态词汇 + 中文标签 pin（bugs.ck_bugs_status 行序）。
@@ -23,8 +23,8 @@ import {
   type BilingualLabel,
 } from './labels.js'
 
-describe('AC4 TaskType 20 值词汇（§7-6 映射定稿）', () => {
-  it('TASK_TYPES = 20 值齐备、无重复（21 模板 − fix-record-missed）', () => {
+describe('AC4 TaskType 19 值词汇（§7-6 映射定稿）', () => {
+  it('TASK_TYPES = 19 值齐备、无重复（21 模板 − fix-record-missed − gate）', () => {
     expect([...TASK_TYPES]).toEqual([
       'coding-feature',
       'coding-enhancement',
@@ -32,7 +32,6 @@ describe('AC4 TaskType 20 值词汇（§7-6 映射定稿）', () => {
       'coding-refactor',
       'code-quality-simplify',
       'coding-fix',
-      'gate',
       'doc',
       'doc-consolidate',
       'doc-drift',
@@ -47,12 +46,13 @@ describe('AC4 TaskType 20 值词汇（§7-6 映射定稿）', () => {
       'eval-contract',
       'eval-journey',
     ])
-    expect(TASK_TYPES).toHaveLength(20)
-    expect(new Set(TASK_TYPES).size).toBe(20)
+    expect(TASK_TYPES).toHaveLength(19)
+    expect(new Set(TASK_TYPES).size).toBe(19)
   })
 
-  it('fix-record-missed 不入词汇（降级 run-tasks 内置静态文本）', () => {
+  it('fix-record-missed 与 gate 均不入词汇（降级 run-tasks 内置静态文本 / 阶段门退役）', () => {
     expect(TASK_TYPES).not.toContain('fix-record-missed')
+    expect(TASK_TYPES).not.toContain('gate')
   })
 
   it('词汇一律 kebab 值（§7-6 定稿；老 forge 点号内部标识不入库）', () => {
@@ -63,7 +63,7 @@ describe('AC4 TaskType 20 值词汇（§7-6 映射定稿）', () => {
 })
 
 describe('loop-phase-gate T11 验证类词表 pin（设计 §3——词表单点）', () => {
-  it('VALIDATION_TASK_TYPES = 5 值齐备（实现收口后验证动作；test-gen-* 属实现族、gate 单列不入）', () => {
+  it('VALIDATION_TASK_TYPES = 5 值齐备（实现收口后验证动作；test-gen-* 属实现族不入）', () => {
     expect([...VALIDATION_TASK_TYPES]).toEqual([
       'test-run',
       'validation-code',
@@ -73,8 +73,8 @@ describe('loop-phase-gate T11 验证类词表 pin（设计 §3——词表单点
     ])
   })
 
-  it('IMPLEMENTATION_TASK_TYPES = TASK_TYPES − V − gate 派生完备（V ∪ I ∪ {gate} = TASK_TYPES）', () => {
-    const union = new Set([...VALIDATION_TASK_TYPES, ...IMPLEMENTATION_TASK_TYPES, 'gate'])
+  it('IMPLEMENTATION_TASK_TYPES = TASK_TYPES − V 派生完备（V ∪ I = TASK_TYPES）', () => {
+    const union = new Set([...VALIDATION_TASK_TYPES, ...IMPLEMENTATION_TASK_TYPES])
     expect(union.size).toBe(TASK_TYPES.length)
     for (const t of TASK_TYPES) expect(union.has(t)).toBe(true)
   })
@@ -84,10 +84,12 @@ describe('loop-phase-gate T11 验证类词表 pin（设计 §3——词表单点
     for (const i of IMPLEMENTATION_TASK_TYPES) expect(TASK_TYPES).toContain(i)
   })
 
-  it('I ∩ V = ∅ ∧ gate ∉ I（三集两两不交——GATE_SQL 换元洞闭合 pin：交集成员会在门判据换元下双向穿透）', () => {
+  it('I ∩ V = ∅ ∧ gate ∉ V ∪ I（两集不交——历史 gate 值不复现于任何子集）', () => {
     const iSet = new Set<TaskType>(IMPLEMENTATION_TASK_TYPES)
     for (const v of VALIDATION_TASK_TYPES) expect(iSet.has(v)).toBe(false)
-    expect(iSet.has('gate')).toBe(false)
+    expect(iSet.has('gate' as TaskType)).toBe(false)
+    const vSet = new Set<string>(VALIDATION_TASK_TYPES)
+    expect(vSet.has('gate')).toBe(false)
   })
 
   it('E2E_ATTRIBUTION_COLUMN 标记列常量在场（tasks.e2e_attribution——生成侧机械事实）', () => {
