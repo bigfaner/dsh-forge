@@ -19,7 +19,7 @@ import type { TaskLoopAssembly } from "./default-assembly.js";
 import { createLoopDriver } from "../loop/driver.js";
 import { LOOP_REVIEW_EXPERT_KEYS } from "../loop/injection.js";
 import type { LoopDriver } from "../loop/driver-face.js";
-import { createLoopRegistry, type LoopRegistry } from "../loop/registry.js";
+import { createLoopRegistry } from "../loop/registry.js";
 import { createNarrator } from "../notify/narrator.js";
 import { adaptSessionProgressAppend } from "../progress/index.js";
 import { createInProcessDriverSpawn } from "../spawn/in-process-driver.js";
@@ -177,7 +177,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   const verbDeps = { db: services.db.db, events: services.events };
 
   // ── 循环内核单装接线（registry 单例 + in-process spawn 真绑定 + 叙述通道降级形）──
-  const registry: LoopRegistry = createLoopRegistry();
+  const registry = createLoopRegistry(); // LoopAwaitingRegistry——驱动器转册 + 工具壳门控窄面共用单例
   const agents = agentsRegistryOf(input.ctx);
   const narrationChannel = agents !== undefined ? adaptAgentNarrationChannel(agents, undefined, diagEmit) : { send: async () => {} };
   const spawn = createInProcessDriverSpawn({

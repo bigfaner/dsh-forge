@@ -1,8 +1,10 @@
 // loop · 运行时登记表（plugin-forge src/loop/registry.ts 直迁——proposal plugin-task-loop
 // 任务 1.11 dispatchTask/stopTaskLoop 工具壳段；容器语义 slug 化：LoopSourceRef = { slug }，
 // bySource(source{kind,slug}) → bySlug(slug)，key 面去 kind）。进程内不持久化、重启即空 =
-// 启动对账（reconcileInterrupted，随循环驱动器迁移落位）的判据；终态即登记表删除——新实例
-// = guard 计数复位。LoopInstanceId：启动时 crypto.randomUUID() 生成（每次启动 = 新实例）。
+// 启动对账（reconcileInterrupted，随循环驱动器迁移落位）的判据；终态注销分两径——用户停止
+// 即登记表删除；三终态（全部完成/等待超时/连续派发失败）转等待处理册保留（见
+// LoopAwaitingRegistry——新实例 = guard 计数复位）。LoopInstanceId：启动时
+// crypto.randomUUID() 生成（每次启动 = 新实例）。
 import type { TaskRef } from "../domain/tasks/types.js";
 // 类型单向依赖（type-only——运行期零 import，不成环）：挂起载荷承载升级事件全文
 import type { LoopEscalation } from "./driver-face.js";
@@ -75,9 +77,26 @@ export interface LoopRegistry {
   byOwner(ownerSessionId: string): LoopRecord | undefined;
 }
 
-/** 建登记表（纯内存 Map——重启即空；无持久化径） */
-export function createLoopRegistry(): LoopRegistry {
+/** 等待处理的登记册扩展面（接口隔离——活循环门控消费 LoopRegistry 窄面零感知；
+ *  等待处理登记单独存放：不参与同容器独占与会话单活门控，按容器/按会话查活循环不返回它。
+ *  终态三径（全部完成/等待超时/连续派发失败）经 awaitHandling 转册保留；重开循环
+ *  （removeAwaitingHandling）与 stop_task_loop 确认清除（remove）时移除。进程内不持久化，
+ *  重启后由循环状态持久化的重建径恢复（重建归装配任务）。 */
+export interface LoopAwaitingRegistry extends LoopRegistry {
+  /** 活循环终态转等待处理（登记从活循环册移入等待处理册） */
+  awaitHandling(record: LoopRecord): void;
+  /** 等待处理登记按容器读数（渲染/确认清除定位） */
+  awaitingBySlug(slug: string): LoopRecord | undefined;
+  /** 等待处理登记全量读数（逐条渲染/诊断） */
+  awaitingAll(): readonly LoopRecord[];
+  /** 重开循环：清除该容器的等待处理登记（先清册，再注册新循环） */
+  removeAwaitingHandling(slug: string): void;
+}
+
+/** 建登记表（纯内存 Map 双册——活循环册 + 等待处理册；重启即空，无持久化径） */
+export function createLoopRegistry(): LoopAwaitingRegistry {
   const loops = new Map<LoopInstanceId, LoopRecord>();
+  const awaiting = new Map<LoopInstanceId, LoopRecord>();
   return {
     register(record): void {
       loops.set(record.id, record);
@@ -87,6 +106,7 @@ export function createLoopRegistry(): LoopRegistry {
     },
     remove(id): void {
       loops.delete(id);
+      awaiting.delete(id); // 确认清除径（stop_task_loop 指向等待处理登记）——幂等双册注销
     },
     bySlug(slug): LoopRecord | undefined {
       for (const record of loops.values()) {
@@ -102,6 +122,24 @@ export function createLoopRegistry(): LoopRegistry {
         if (record.ownerSessionId === ownerSessionId) return record;
       }
       return undefined;
+    },
+    awaitHandling(record): void {
+      loops.delete(record.id);
+      awaiting.set(record.id, record);
+    },
+    awaitingBySlug(slug): LoopRecord | undefined {
+      for (const record of awaiting.values()) {
+        if (record.source.slug === slug) return record;
+      }
+      return undefined;
+    },
+    awaitingAll(): readonly LoopRecord[] {
+      return [...awaiting.values()];
+    },
+    removeAwaitingHandling(slug): void {
+      for (const [id, record] of awaiting) {
+        if (record.source.slug === slug) awaiting.delete(id);
+      }
     },
   };
 }

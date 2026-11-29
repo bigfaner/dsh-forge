@@ -347,6 +347,8 @@ interface Built {
   progressCalls: ForgeProgressEventData[]
   /** 机械③ checkpoints 域 ensure 调用录制（mark/baseCommitHash/snapshots/appended 形状断言） */
   cpEnsures: Array<{ projectKey: string; containerSlug: string; mark: string; baseCommitHash: string; snapshots: unknown; appended: boolean }>
+  /** 登记表（终态转等待处理用例——双册读数断言消费） */
+  registry: ReturnType<typeof createLoopRegistry>
 }
 
 function build(options: {
@@ -444,8 +446,10 @@ function build(options: {
   } as unknown as LoopCheckpointsFace | undefined
   // 1.17 进度事件录制（'forge/progress' append 形状——形状/序断言消费）
   const progressCalls: ForgeProgressEventData[] = []
+  const registry = createLoopRegistry()
   const deps: LoopDriverDeps = {
     projectId: PROJECT,
+    registry,
     tasks: h.tasks,
     spawn: spawn.spawn,
     narrator,
@@ -510,7 +514,19 @@ function build(options: {
     },
     ...(options.limits !== undefined ? { limits: options.limits } : {}),
   }
-  return { driver: createLoopDriver(deps), calls, events, remembers, h, spawn, escalations, progressCalls, cpEnsures }
+  return { driver: createLoopDriver(deps), calls, events, remembers, h, spawn, escalations, progressCalls, cpEnsures, registry }
+}
+
+/** 等待循环终局转等待处理（登记保留 = 等待处理册在场——三终态终局的机械信号） */
+async function untilAwaiting(built: { driver: LoopDriver; registry: ReturnType<typeof createLoopRegistry> }): Promise<LoopRecord> {
+  await vi.waitFor(
+    () => {
+      expect(built.driver.activeOf(OWNER)).toBeUndefined()
+      expect(built.registry.awaitingBySlug(SOURCE.slug)).toBeDefined()
+    },
+    { timeout: 2000, interval: 5 },
+  )
+  return built.registry.awaitingBySlug(SOURCE.slug)!
 }
 
 /** 等待循环终局（登记表注销 = 终态唯一机械信号） */
@@ -4513,5 +4529,70 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await untilSettled(built.driver)
     expect(built.escalations).toHaveLength(0)
     expect(built.h.addTaskInputs[0]?.context).toBeUndefined()
+  })
+})
+
+// ─────────────────────────── 终态转等待处理（task-loop-end-of-loop-instruction 1.1——登记分两册） ───────────────────────────
+
+describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重开清册）', () => {
+  const SETTLED_STATS = [
+    statsOf({ pending: 1 }),
+    statsOf({ in_progress: 1 }),
+    statsOf({ in_progress: 1 }),
+    statsOf({ completed: 1 }),
+    statsOf({ completed: 1 }),
+  ]
+
+  it('全部完成：登记转等待处理册保留，活循环门控读数不返回它；重开后登记表只有新循环的登记', async () => {
+    const built = build({ claim: [claimed(), NO_TASK], stats: SETTLED_STATS })
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const firstId = started.ok ? started.loopId : ''
+    const awaiting = await untilAwaiting(built)
+    expect(awaiting.id).toBe(firstId)
+    // 等待处理登记不参与启动门控：按容器/按会话查活循环均不返回
+    expect(built.registry.bySlug(SOURCE.slug)).toBeUndefined()
+    expect(built.registry.byOwner(OWNER)).toBeUndefined()
+    expect(built.registry.all()).toEqual([])
+    // 重开：等待处理登记清除，登记表只有新循环的登记
+    const reopened = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    expect(reopened.ok).toBe(true)
+    await untilAwaiting(built)
+    expect(built.registry.awaitingAll()).toHaveLength(1)
+    expect(built.registry.awaitingBySlug(SOURCE.slug)!.id).not.toBe(firstId)
+    expect(built.registry.all()).toHaveLength(0)
+  })
+
+  it('等待超时（轮次封顶——与耐心耗尽同码）：登记转等待处理册保留', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.6'), claimed('2.7'), claimed('2.8'), claimed('2.9')],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      limits: { maxRounds: 3 },
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(built.calls.at(-1)?.text).toContain('达到最大轮次上限')
+  })
+
+  it('连续派发失败（spawn 连败 ×3 halted）：登记转等待处理册保留', async () => {
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+    })
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(built.calls.some((c) => c.text.includes('启动子代理连续失败 3 次'))).toBe(true)
+  })
+
+  it('用户停止（stop）：登记不保留——活循环册与等待处理册皆空', async () => {
+    const built = build({})
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const stopped = await built.driver.stop({ ownerSessionId: OWNER })
+    expect(stopped).toEqual({ ok: true, stopped: true, hadInFlight: expect.any(Boolean) })
+    await untilSettled(built.driver)
+    expect(built.registry.all()).toEqual([])
+    expect(built.registry.awaitingAll()).toEqual([])
   })
 })

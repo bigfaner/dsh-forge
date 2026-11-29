@@ -19,7 +19,7 @@
 //    接口（LoopTriageHook，桩可注入）；
 // ⑤ bounded patience（LOOP_PATIENCE_MAX_WAIT_ROUNDS——耗尽收口建议重派）；
 // ⑥ halted guard 循环实例粘性（spawn 连败 ×3 由 dispatch-core guard 按 LoopInstanceId 粘住
-//    → 终局；同实例不自动复活——登记表终态即删，复活 = 新实例新计数）；
+//    → 终局；同实例不自动复活——复活 = 新实例新计数；三终态登记转等待处理册保留）；
 // ⑦ 运行时登记表（registry.ts——进程内、重启即空 = 对账判据）；
 // ⑧ 循环生命周期入口（start/stop/pause/resume）：停止 = 取消 in-flight（控制器 abort →
 //    驱动器取消 worker 剩余回合）+ in-flight 真化 interrupted + 收口叙述 + 循环终态注销；
@@ -54,7 +54,7 @@ import { renderEndOfLoop, type AcReconciliationItem, type InjectionPayload, type
 import { renderRetroMaterials, type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
-import { createLoopRegistry, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopRegistry, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
+import { createLoopRegistry, type LoopAwaitingRegistry, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
 import type { TaskStats } from "../domain/tasks/list.js";
 import type { CheckpointsService } from "../domain/checkpoints/service.js";
 import type { TasksService } from "../domain/tasks/service.js";
@@ -570,7 +570,7 @@ export interface LoopDriverDeps {
    * 缺席 = subagent 分域回落。装配面注入惰性探测，循环收口时求值）
    */
   readonly expertsPresent?: () => boolean;
-  readonly registry?: LoopRegistry;
+  readonly registry?: LoopAwaitingRegistry;
   readonly triage?: LoopTriageHook;
   readonly escalation?: LoopEscalationHook;
   /**
@@ -665,10 +665,27 @@ export type LoopDiagSink = ForgeDiagEmitFace;
 
 // ─────────────────────────── 活循环内部状态（登记表行 + 运行时计数） ───────────────────────────
 
+/**
+ * 等待处理终态（循环结束原因——登记保留判据）：全部完成 / 等待超时（含轮次封顶，与耐心
+ * 耗尽同码）/ 连续派发失败。三终态终局时登记转等待处理册保留；其余终局（用户停止/异常
+ * 兜底/防御终局）照旧登记表删除。终结点写 `loop.loopEnd`，runLoop finally 据此转册。
+ */
+export type LoopTerminalEnd = "finished-all" | "timeout" | "halted";
+
+/** 终态转等待处理（终局统一收口——转册或注销；独占注销双径同源） */
+function settleLoopRecord(loop: ActiveLoop): void {
+  if (loop.loopEnd !== undefined) {
+    loop.registry.awaitHandling(loop.record); // 等待处理转册——登记保留，重开/确认清除时移除
+  } else {
+    loop.registry.remove(loop.record.id); // 终态即登记表删除（stopped/异常/防御终局同径）
+  }
+  clearExclusiveLoopSource(loop.record.source, loop.record.id); // 独占注销（等待处理不占名额——幂等）
+}
+
 interface ActiveLoop {
   readonly deps: LoopDriverDeps;
   readonly record: LoopRecord;
-  readonly registry: LoopRegistry;
+  readonly registry: LoopAwaitingRegistry;
   readonly live: Map<LoopInstanceId, ActiveLoop>;
   readonly controller: AbortController;
   /**
@@ -732,6 +749,8 @@ interface ActiveLoop {
   }[];
   /** 最近一次启动子代理失败错误原文（终局 halt 消息「错误」行数据源——终局即弃） */
   lastSpawnError?: string;
+  /** 等待处理终态标记（终局终结点写入——runLoop finally 转册判据；缺席 = 照旧注销） */
+  loopEnd?: LoopTerminalEnd;
   /**
    * 唤醒去重已发集（`minor:taskKey` 键：同 loop 实例同一异常事件挂起
    * 续跑再挂起不重复发唤醒卡；实例域生命周期，投影/落盘不去重）
@@ -1264,6 +1283,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
         taskSummaries: [],
         wakeupKeys: new Set<string>(),
       };
+      registry.removeAwaitingHandling(input.source.slug); // 重开：先清除该容器的等待处理登记，再注册新循环
       registry.register(record); // 登记表注册（活循环 → 任务源/主会话/in-flight/worker 子会话）
       // 循环独占守卫：登记即独占（活循环容器拒绝外部 dispatchTask——显式 slug 与盲选
       // 两径由 claim 面消费独占表；终态/停止注销见 runLoop finally 与 stop 面）
@@ -1589,6 +1609,7 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
         );
         // 结束（等待超时）——循环级进度事件（轮次封顶径与耐心耗尽径同码）
         emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "达到最大轮次上限" });
+        loop.loopEnd = "timeout";
         break;
       }
       loop.rounds += 1;
@@ -1611,8 +1632,7 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
       // 基线链收口（bug 006d8bfe 后台化——归因卡链随基线在 fiber 内异步）：终局前等待，
       // 归因卡落库不得晚于登记注销（否则终局后宿主重启丢卡；测试面 untilSettled 同序）
       if (loop.baselineChain !== undefined) await loop.baselineChain;
-      loop.registry.remove(record.id); // 终态即登记表删除（settled/halted/stopped/异常同径）
-      clearExclusiveLoopSource(record.source, record.id); // 独占注销（终态同径——幂等）
+      settleLoopRecord(loop); // 三终态转等待处理册保留 / 其余终局登记表删除 + 独占注销
       loop.live.delete(record.id);
     }
   }
@@ -2676,6 +2696,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     );
     // 结束（全部完成）——循环级进度事件
     emitProgress(loop, { verb: "finish-all", status: "completed", scenario: "loop/finish-all" });
+    loop.loopEnd = "finished-all";
     return "terminal";
   }
   if (verdict === "deadlock-suspected") {
@@ -2750,6 +2771,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     );
     // 结束（等待超时）——循环级进度事件（耐心耗尽径）
     emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "等待超时" });
+    loop.loopEnd = "timeout";
     return "terminal";
   }
   const done = await sleepOrAbort(loop.controller.signal, loop.delays.patiencePauseMs);
@@ -2774,6 +2796,7 @@ async function haltLoop(loop: ActiveLoop): Promise<RoundOutcome> {
   );
   // 循环终局（连续失败已停止）——循环级进度事件
   emitProgress(loop, { verb: "halt", status: "blocked", scenario: "loop/halt", note: HALTED_REASON });
+  loop.loopEnd = "halted";
   // 第三层问询（reason 原文 = HALTED_REASON——不经主会话叙述，escalation-ask 投递 userQuestions）
   await deps.escalation?.escalate({
     kind: "halted",
