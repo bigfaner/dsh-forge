@@ -675,6 +675,8 @@ export type LoopTerminalEnd = "finished-all" | "timeout" | "halted";
 /** 终态转等待处理（终局统一收口——转册或注销；独占注销双径同源） */
 function settleLoopRecord(loop: ActiveLoop): void {
   if (loop.loopEnd !== undefined) {
+    // 终态随登记保留（S5 注入面读数——渲染面经该字段取超时专用体；runLoop finally 转册前写点）
+    (loop.record as { loopEnd?: LoopTerminalEnd }).loopEnd = loop.loopEnd;
     loop.registry.awaitHandling(loop.record); // 等待处理转册——登记保留，重开/确认清除时移除
   } else {
     loop.registry.remove(loop.record.id); // 终态即登记表删除（stopped/异常/防御终局同径）

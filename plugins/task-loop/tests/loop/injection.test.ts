@@ -24,6 +24,7 @@ import {
   payloadOf,
   type AcReconciliationItem,
   type BlockedTaskExtras,
+  type StateSectionExtras,
 } from '../../host/loop/injection.js'
 
 /** 建活登记行（takeoverSessions 为必填集合字段——registry 同形） */
@@ -270,6 +271,132 @@ describe('renderInjection · 多登记多段与段序', () => {
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order[0]).toBeLessThan(order[1]!)
     expect(order[1]).toBeLessThan(order[2]!)
+  })
+})
+
+describe('renderStateSection · S3 挂起（死锁疑似）', () => {
+  const DEADLOCK: LoopEscalation = {
+    kind: 'deadlock',
+    ownerSessionId: 'sess-a1',
+    source: { slug: 'dispatch-loop-hardening' },
+    blockedItems: [
+      { taskKey: 'dispatch-loop-hardening/3.2', note: '实现分页接口' },
+      { taskKey: 'dispatch-loop-hardening/3.3', note: '分页样式' },
+      { taskKey: 'dispatch-loop-hardening/4.1', note: '接口契约测试' },
+    ],
+  }
+  const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: DEADLOCK, since: 0 } })
+  const counts = { completed: 5, pending: 0, blocked: 3 }
+  const extras = (overrides: Record<string, Partial<BlockedTaskExtras>> = {}): StateSectionExtras => ({
+    progress: counts,
+    blockedByTask: {
+      'dispatch-loop-hardening/3.2': {
+        reason: '前置任务 3.1 未收口，接口形状未定。', commitHash: '3f2a1c9',
+        resumeDoc: 'C:\\rt\\d\\3.2\\resume.md', fixRound: 2, recurrenceCount: 2,
+        classification: '同族复发（前驱 bug-a）', similarCandidates: 3, incidentDir: 'C:\\rt\\d\\3.2\\_incident\\',
+        ...overrides['dispatch-loop-hardening/3.2'],
+      },
+      'dispatch-loop-hardening/3.3': { reason: '依赖 3.2 的接口形状。', ...overrides['dispatch-loop-hardening/3.3'] },
+    },
+  })
+
+  it('循环级组：标题【任务循环·挂起】+ 进度/状态（已阻塞总数）/处置/取证/续跑五行（场景总表 S3 逐字）', () => {
+    const text = renderStateSection(record, 'suspended', extras())
+    const expected = [
+      '【任务循环·挂起】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 5 · 待处理 0 · 已阻塞 3',
+      '- 状态: 循环受阻——无可执行任务，已阻塞任务 3 个。',
+      '- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。',
+      '- 取证: 逐个任务用 query_task 查执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
+      '- 续跑: dispatch_task(slug="dispatch-loop-hardening", resume=true)',
+    ]
+    expect(text.split('\n').slice(0, expected.length)).toEqual(expected)
+  })
+
+  it('任务级组：每个已阻塞任务一组，六项信息格式同 S2（逐任务取 blockedByTask），缺席项整行省略', () => {
+    const text = renderStateSection(record, 'suspended', extras())
+    const lines = text.split('\n')
+    const start32 = lines.indexOf('任务级: dispatch-loop-hardening/3.2')
+    const start33 = lines.indexOf('任务级: dispatch-loop-hardening/3.3')
+    expect(lines.slice(start32, start33)).toEqual([
+      '任务级: dispatch-loop-hardening/3.2',
+      '- 原因: 前置任务 3.1 未收口，接口形状未定。',
+      '- 已做: 提交 3f2a1c9',
+      '- 续跑说明: C:\\rt\\d\\3.2\\resume.md',
+      '- 修复链: 第 2 次修复后仍已阻塞',
+      '- 同缝复发: 2 次',
+      '- 归类: 同族复发（前驱 bug-a）',
+      '- 疑似同族候选: 3 条',
+      '- 材料: C:\\rt\\d\\3.2\\_incident\\',
+    ])
+    // 3.3 只有 reason——其余缺席行省略（截到下一组头）
+    const start41 = lines.indexOf('任务级: dispatch-loop-hardening/4.1')
+    expect(lines.slice(start33, start41)).toEqual(['任务级: dispatch-loop-hardening/3.3', '- 原因: 依赖 3.2 的接口形状。'])
+    // 4.1 无 extras——组头在场、零空值行
+    expect(lines).toContain('任务级: dispatch-loop-hardening/4.1')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('超过 3 个：任务级组只列前 3 个，状态行写总数「已阻塞任务 N 个，列前 3 个」', () => {
+    const many: LoopEscalation = {
+      ...DEADLOCK,
+      blockedItems: [
+        { taskKey: 'd/a', note: '' },
+        { taskKey: 'd/b', note: '' },
+        { taskKey: 'd/c', note: '' },
+        { taskKey: 'd/e', note: '' },
+        { taskKey: 'd/f', note: '' },
+      ],
+    }
+    const manyRecord = recordOf({ id: 'loop-9', ownerSessionId: 'sess-a1', source: { slug: 'many' }, suspended: { escalation: many, since: 0 } })
+    const text = renderStateSection(manyRecord, 'suspended', { progress: { completed: 0, pending: 0, blocked: 5 } })
+    expect(text).toContain('- 状态: 循环受阻——无可执行任务，已阻塞任务 5 个，列前 3 个。')
+    expect(text).toContain('任务级: d/a')
+    expect(text).toContain('任务级: d/b')
+    expect(text).toContain('任务级: d/c')
+    expect(text).not.toContain('任务级: d/e')
+    expect(text).not.toContain('任务级: d/f')
+  })
+
+  it('renderInjection 全链：deadlock 挂起登记输出 S3 处置/取证行（owner 与接管集同得）', () => {
+    const registry = createLoopRegistry()
+    registry.register(record)
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
+    expect(owner).toContain('- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。')
+    expect(owner).toContain('- 取证: 逐个任务用 query_task 查执行记录与前置')
+    record.takeoverSessions.add('sess-take')
+    expect(renderInjection('sess-take', registry)).toContain('- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。')
+  })
+})
+
+describe('renderStateSection · S5 等待超时（awaiting + loopEnd=timeout）', () => {
+  /** 带等待处理终态的登记行（settleLoopRecord 写点——测试侧同形构造） */
+  function timeoutRecord(): LoopRecord {
+    return recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+  }
+  const counts = { completed: 6, pending: 1, blocked: 1 }
+
+  it('循环级体：标题【任务循环·超时】+ 进度/处置/取证（场景总表 S5 逐字）', () => {
+    const record = timeoutRecord()
+    ;(record as { loopEnd?: string }).loopEnd = 'timeout'
+    const text = renderStateSection(record, 'awaiting', { progress: counts })
+    expect(text.split('\n')).toEqual([
+      '【任务循环·超时】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 6 · 待处理 1 · 已阻塞 1',
+      '- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。',
+      '- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
+    ])
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('非 timeout 等待处理登记不走 S5 体——待你裁决骨架不变（旧登记零 loopEnd 兼容）', () => {
+    const text = renderStateSection(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }), 'awaiting')
+    expect(text).toContain('【任务循环·待你裁决】dispatch-loop-hardening')
+    expect(text).not.toContain('- 处置:')
+    expect(text).not.toContain('- 取证:')
   })
 })
 
