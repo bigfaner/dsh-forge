@@ -73,12 +73,23 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(owner).toContain('【任务循环协作规则】')
     expect(owner).toContain('【任务循环·进行中】dispatch-loop-hardening')
     expect(owner.indexOf('【任务循环协作规则】')).toBeLessThan(owner.indexOf('【任务循环·进行中】'))
-    // 两级分组：组首行标明层级，循环级在前、任务级在后，组内「- 键: 值」
-    expect(owner).toContain('循环级\n- 状态: 进行中')
+    // 两级分组：组首行标明层级，循环级在前、任务级在后，组内「- 键: 值」；
+    // 循环级 = 进度计数 + 「无需干预」（spec 场景总表 S1 逐字）
+    expect(owner).toContain('循环级\n- 进度: 已完成 0 · 待处理 0 · 已阻塞 0\n- 状态: 无需干预。循环结束或挂起时会通知你。')
     expect(owner).toContain('任务级: dispatch-loop-hardening/2.3\n- 状态: 进行中')
     expect(owner.indexOf('循环级')).toBeLessThan(owner.indexOf('任务级:'))
     expect(owner).not.toMatch(/<[^<>\n]+>/)
     expect(renderInjection('sess-b2', registry)).toBe('')
+  })
+
+  it('S1 运行中：进度计数取登记写回值（record.progress），无需干预行在场', () => {
+    const text = renderStateSection(
+      recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }),
+      'running',
+    )
+    expect(text).toContain('【任务循环·进行中】dispatch-loop-hardening')
+    expect(text).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 0')
+    expect(text).toContain('- 状态: 无需干预。循环结束或挂起时会通知你。')
   })
 
   it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；blocked-ask-user 走 S2 挂起体）；第三会话空串', () => {
@@ -489,6 +500,117 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
   })
 })
 
+describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-all）', () => {
+  /** 带全部完成终态的登记行（settleLoopRecord 写点——测试侧同形构造；数值全部读登记） */
+  function finishRecord(input: {
+    progress?: { completed: number; pending: number; blocked: number }
+    flywheel?: {
+      passRate: number
+      reworkRatio: number
+      waveCount: number
+      fixDensity: number
+      threshold: number
+      overThreshold: boolean
+      usedRounds: number
+    }
+    specDoc?: string
+  }): LoopRecord {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & {
+      loopEnd?: string
+      specDoc?: string
+    }
+    record.loopEnd = 'finished-all'
+    if (input.progress !== undefined) record.progress = input.progress
+    if (input.flywheel !== undefined) record.flywheel = input.flywheel
+    if (input.specDoc !== undefined) record.specDoc = input.specDoc
+    return record
+  }
+
+  it('循环级体：标题【任务循环·全部完成】+ 进度/状态/规格/修复轮次/飞轮（数值全读登记；未越阈无「越阈」行）', () => {
+    const text = renderStateSection(
+      finishRecord({
+        progress: { completed: 8, pending: 0, blocked: 0 },
+        flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
+        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+      }),
+      'awaiting',
+    )
+    expect(text.split('\n')).toEqual([
+      '【任务循环·全部完成】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 8 · 待处理 0 · 已阻塞 0',
+      '- 状态: 等待验收。',
+      '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+      '- 修复轮次: 已用 0 / 上限 1',
+      '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
+    ])
+    expect(text).not.toContain('- 越阈:')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；越阈时其后出现「越阈」行；轮次上限取 extras.roundLimit', () => {
+    const text = renderStateSection(
+      finishRecord({
+        progress: { completed: 5, pending: 0, blocked: 0 },
+        flywheel: { passRate: 0.6, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: true, usedRounds: 2 },
+        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+      }),
+      'awaiting',
+      { roundLimit: 6 },
+    )
+    expect(text).toContain('- 修复轮次: 已用 2 / 上限 6')
+    expect(text).toContain('- 飞轮: 一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已越阈，阈值 6')
+    const flywheelIndex = text.indexOf('- 飞轮:')
+    const overIndex = text.indexOf('- 越阈: 复盘与沉淀照常完成，并登记卷宗。')
+    expect(overIndex).toBeGreaterThan(flywheelIndex)
+    expect(text.indexOf('\n', flywheelIndex) + 1).toBe(overIndex)
+  })
+
+  it('缺席行省略：flywheel 与 specDoc 缺席 = 飞轮/修复轮次/规格行整行省略；进度与状态行恒在（进度读登记 record.progress）', () => {
+    const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
+    expect(text.split('\n')).toEqual([
+      '【任务循环·全部完成】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
+      '- 状态: 等待验收。',
+    ])
+    expect(text).not.toContain('- 规格:')
+    expect(text).not.toContain('- 修复轮次:')
+    expect(text).not.toContain('- 飞轮:')
+    expect(text).not.toContain('任务概要')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('非 finished-all 等待处理登记不走 S4 体（互斥单选：timeout 仍走 S5；骨架「待你裁决」不变）', () => {
+    const skeleton = renderStateSection(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }), 'awaiting')
+    expect(skeleton).toContain('【任务循环·待你裁决】dispatch-loop-hardening')
+    expect(skeleton).not.toContain('- 飞轮:')
+    const record = recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'timeout'
+    expect(renderStateSection(record, 'awaiting')).toContain('【任务循环·超时】')
+  })
+
+  it('renderInjection 全链：finished-all 等待处理登记输出 S4 循环级组（owner 与接管集同得；零数据库调用——全读登记）', () => {
+    const registry = createLoopRegistry()
+    const record = finishRecord({
+      progress: { completed: 8, pending: 0, blocked: 0 },
+      flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
+      specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+    })
+    registry.register(record)
+    registry.awaitHandling(record)
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('【任务循环·全部完成】dispatch-loop-hardening')
+    expect(owner).toContain('- 进度: 已完成 8 · 待处理 0 · 已阻塞 0')
+    expect(owner).toContain('- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md')
+    expect(owner).toContain('- 修复轮次: 已用 0 / 上限 1')
+    expect(owner).toContain('- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6')
+    record.takeoverSessions.add('sess-take')
+    expect(renderInjection('sess-take', registry)).toContain('【任务循环·全部完成】')
+    expect(renderInjection('sess-out', registry)).toBe('')
+  })
+})
+
 describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halted）', () => {
   /** 带连续失败终态读数的登记行（haltLoop 写点——测试侧同形构造） */
   function haltRecord(halt: { failures: number; error: string }): LoopRecord {
@@ -614,11 +736,11 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     }),
   )
 
-  it('P1 协作规则：标题/分组逐字在场，slug 已替换（禁用词契约见 injection-contract.test.ts）', () => {
+  it('P1 协作规则：标题/分组逐字在场，不含容器名（文本纪律——协作规则只写行为约束，容器在状态段）', () => {
     const text = renderP1(payload)
     expect(text).toContain('**角色定位**')
     expect(text).toContain('**运行方式**')
-    expect(text).toContain('dispatch-loop-hardening')
+    expect(text).not.toContain('dispatch-loop-hardening')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 

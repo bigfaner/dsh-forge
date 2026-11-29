@@ -158,7 +158,7 @@ const P1_TEMPLATE = `【任务循环协作规则】
 - 不要把原始问题原文直接转为任务。
 - 需要用户决定的事项，由你转达。
 **运行方式**
-- 你已启动 <slug> 的任务循环。循环在后台自动运行：领取就绪任务、派发执行、收取执行结果、继续派发，直到没有可领取的任务。
+- 循环在后台自动运行：领取就绪任务、派发执行、收取执行结果、继续派发，直到没有可领取的任务。
 - 循环结束不等于收工：后续指引在系统提示词的状态段。
 **任务操作**
 - 修复任务挂接到问题任务：修复完成前问题任务保持阻塞，完成后自动恢复。
@@ -435,6 +435,8 @@ export interface StateSectionExtras {
   readonly blocked?: BlockedTaskExtras;
   /** S3 死锁疑似的逐任务六项信息（键 = blockedItems 的 taskKey；缺席任务组整组省略缺省行） */
   readonly blockedByTask?: Readonly<Record<string, BlockedTaskExtras>>;
+  /** S4 修复轮次上限（settings flywheel.reviewAutoFixRounds 当前值语义——登记不存上限） */
+  readonly roundLimit?: number;
 }
 
 /** 原因摘要（S2「原因」行——阻塞结算 reason 的首行，最多 80 字） */
@@ -579,6 +581,40 @@ function firstLineOf(text: string): string {
 }
 
 /**
+ * S4 循环级体（全部完成——loopEnd=finished-all 专属：循环级组 = 进度/状态/规格/修复轮次/
+ * 飞轮（实时数值：一次通过率、返工增量比、修正波次、fix 密度、越阈判定与阈值）；
+ * 越阈时其后出现「越阈」行。数值全部读登记（进度 record.progress、飞轮 record.flywheel、
+ * 规格 record.specDoc——循环全部完成时点经目录注册表解析写回，渲染径零数据库调用）；
+ * 轮次上限不在此存（settings reviewAutoFixRounds 当前值语义——extras.roundLimit，缺席默认 1）。
+ * 缺席行省略：flywheel 缺席 = 飞轮/修复轮次/越阈行整行省略；specDoc 缺席 = 规格行省略。
+ */
+function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
+  const counts = record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const flywheel = record.flywheel;
+  const specDoc = (record as { specDoc?: string }).specDoc;
+  const lines = [
+    `【任务循环·全部完成】${record.source.slug}`,
+    "循环级",
+    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
+    "- 状态: 等待验收。",
+  ];
+  if (specDoc !== undefined) lines.push(`- 规格: ${specDoc}`);
+  if (flywheel !== undefined) {
+    lines.push(`- 修复轮次: 已用 ${flywheel.usedRounds} / 上限 ${extras?.roundLimit ?? 1}`);
+    lines.push(
+      `- 飞轮: 一次通过率 ${percentOf(flywheel.passRate)} · 返工增量比 ${percentOf(flywheel.reworkRatio)} · 修正波次 ${flywheel.waveCount} · fix 密度 ${percentOf(flywheel.fixDensity)} · ${flywheel.overThreshold ? "已越阈" : "未越阈"}，阈值 ${flywheel.threshold}`,
+    );
+    if (flywheel.overThreshold) lines.push("- 越阈: 复盘与沉淀照常完成，并登记卷宗。");
+  }
+  return lines.join("\n");
+}
+
+/** 百分数（飞轮行——一位小数、整数不带小数位：100% / 62.5%） */
+function percentOf(value: number): string {
+  return `${(value * 100).toFixed(1).replace(/\.0$/, "")}%`;
+}
+
+/**
  * S6 循环级体（连续派发失败——loopEnd=halted 专属：事件（失败次数）/阶段/错误（首行，
  * 缺席整行省略）/处置固定行——场景总表 S6 逐字正本；任务级组不在本场景。
  */
@@ -620,7 +656,8 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  * S3 挂起（deadlock）走专用体：循环级 进度/状态（总数）/处置/取证/续跑 + 逐任务六项
  * （前 3 个）；S5 等待超时（awaiting + loopEnd=timeout）走专用体：进度/处置/取证 + 逐任务
  * 六项；S6 连续派发失败（awaiting + loopEnd=halted）走专用体：事件（失败次数）/阶段/
- * 错误（首行）/处置。S7 用户主动停止不进等待处理册（registry.remove）——零注入。
+ * 错误（首行）/处置。S4 全部完成（awaiting + loopEnd=finished-all）走专用体：进度/状态/
+ * 规格/修复轮次/飞轮（数值全读登记）+ 越阈时「越阈」行。S7 用户主动停止不进等待处理册（registry.remove）——零注入。
  * （均场景总表逐字正本；机制侧补齐值经 extras 传入，缺席行省略。）
  */
 export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?: StateSectionExtras): string {
@@ -631,6 +668,9 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   if (phase === "suspended" && escalation?.kind === "deadlock") {
     return renderS3Body(record, extras, escalation);
   }
+  if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "finished-all") {
+    return renderS4Body(record, extras);
+  }
   if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "timeout") {
     return renderS5Body(record, extras);
   }
@@ -638,7 +678,16 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
     return renderS6Body(record, awaitingEndOf(record).halt);
   }
   const stateWord = PHASE_STATE_WORD[phase];
-  const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级", `- 状态: ${stateWord}`];
+  const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级"];
+  if (phase === "running") {
+    // S1 运行中（场景总表逐字）：循环级 = 进度计数（登记写回值，未写回按零值投影）+
+    // 「无需干预」状态行；任务级组（在飞任务 → 进行中）追加于后。
+    const counts = record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+    lines.push(`- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`);
+    lines.push("- 状态: 无需干预。循环结束或挂起时会通知你。");
+  } else {
+    lines.push(`- 状态: ${stateWord}`);
+  }
   const task = taskViewOf(record, phase);
   if (task !== undefined) {
     lines.push(`任务级: ${task.key}`, `- 状态: ${task.statusWord}`);
