@@ -54,7 +54,7 @@ import { renderEndOfLoop, type AcReconciliationItem, type BlockedTaskExtras, typ
 import { renderRetroMaterials, type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
-import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
+import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopFlywheelRecord, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
 import type { TaskStats } from "../domain/tasks/list.js";
 import type { CheckpointsService } from "../domain/checkpoints/service.js";
 import type { TasksService } from "../domain/tasks/service.js";
@@ -225,13 +225,15 @@ export interface LoopCheckpointSnapshot {
   readonly evidenceDebtsTotal: number;
 }
 
-/** 检查点行读影（飞轮指标计算面——mark 词汇宽松读，字段=机械①快照四列） */
+/** 检查点行读影（飞轮指标计算面——mark 词汇宽松读，字段=机械①快照四列；createdAt 供
+ *  已用修复轮次的时间下界判读——spec「修复轮次与配置」，标记行直迁即携） */
 export interface LoopCheckpointRowLite {
   readonly mark: string;
   readonly tasksTotal: number;
   readonly commitsTotal: number;
   readonly fixesTotal: number;
   readonly evidenceDebtsTotal: number;
+  readonly createdAt?: string;
 }
 
 /**
@@ -335,6 +337,51 @@ async function reviewWaveThresholdOf(loop: ActiveLoop): Promise<number> {
     return settings?.flywheel?.reviewWaveThreshold ?? FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT;
   } catch {
     return FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT;
+  }
+}
+
+/**
+ * 已用修复轮次（spec「修复轮次与配置」口径单点）：task_checkpoints 中 created_at 不早于
+ * first-pass-complete 的 review-wave-N 行数；该标记缺席（或行缺 created_at）= 0——近似值，
+ * 误差方向是提前停下。
+ */
+export function usedFixRoundsOf(rows: readonly LoopCheckpointRowLite[]): number {
+  const first = rows.find((r) => r.mark === "first-pass-complete");
+  if (first?.createdAt === undefined) return 0;
+  return rows.filter((r) => r.mark === "review-wave-N" && r.createdAt !== undefined && r.createdAt >= first.createdAt!).length;
+}
+
+/**
+ * 飞轮指标登记行（1.5——循环全部完成时写回登记的取数面）：检查点域全量行直算四指标
+ * （flywheelMetricsOf——renderRetroInstruction 数值口径同源单点）+ 阈值取 settings
+ * flywheel.reviewWaveThreshold（越阈判定与 reviewAutoFixRounds 无关——AC 口径）+
+ * 已用修复轮次（usedFixRoundsOf）。检查点域缺席/读故障 = undefined（fail-soft，登记不写、
+ * 收口零受阻），warn 留痕。
+ */
+async function flywheelRecordOf(loop: ActiveLoop): Promise<LoopFlywheelRecord | undefined> {
+  const checkpoints = loop.deps.checkpoints;
+  if (checkpoints === undefined) return undefined;
+  try {
+    const rows = await checkpoints.listCheckpoints({ projectKey: loop.scope.projectId, slug: loop.record.source.slug });
+    const threshold = await reviewWaveThresholdOf(loop);
+    const m = flywheelMetricsOf(rows, threshold);
+    return {
+      passRate: m.passRate,
+      reworkRatio: m.reworkRatio,
+      waveCount: m.waveCount,
+      fixDensity: m.fixDensity,
+      threshold,
+      overThreshold: m.overThreshold,
+      usedRounds: usedFixRoundsOf(rows),
+    };
+  } catch (cause) {
+    emitLoopDiag(
+      loop,
+      "warn",
+      "loop-flywheel",
+      `forge loop flywheel record failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+    return undefined;
   }
 }
 
@@ -2897,6 +2944,11 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     };
     const retroSection = await retroSectionOf(loop);
     const reviewExtras = await reviewExtrasOf(loop);
+    // 飞轮指标写回登记（1.5——循环全部完成：指标 + 阈值与越阈判定 + 已用修复轮次，与计数
+    // 同一登记机制；先写状态后发消息——emitLoopState/settle 那一拍登记已含 flywheel。
+    // 检查点域缺席/读故障 = fail-soft 不写，收口零受阻）
+    const flywheel = await flywheelRecordOf(loop);
+    if (flywheel !== undefined) loop.record.flywheel = flywheel;
     // loop-state（S4 全部完成——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
     emitLoopState(loop, { verb: "finish-all", scenario: FORGE_PROGRESS_SCENARIO.loopFinishAll, status: "completed" });
     markLoopEnd(loop, "finished-all");

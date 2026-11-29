@@ -389,8 +389,10 @@ function build(options: {
   }
   /** 1.18 落点核验器注入（错分支提交场景——settleWorkerRun commitLanding 缝） */
   commitLanding?: CommitLandingVerifier
-  /** 机械③ checkpoints 域桩（初始行集——ensure 追加进行集模拟域侧幂等） */
-  checkpointRows?: Array<{ mark: string; tasksTotal: number; commitsTotal: number; fixesTotal: number; evidenceDebtsTotal: number }>
+  /** 机械③ checkpoints 域桩（初始行集——ensure 追加进行集模拟域侧幂等；createdAt 供已用修复轮次时间下界判读） */
+  checkpointRows?: Array<{ mark: string; tasksTotal: number; commitsTotal: number; fixesTotal: number; evidenceDebtsTotal: number; createdAt?: string }>
+  /** 1.5 飞轮登记写回：settings 桩（flywheel 节——越阈判定阈值 / 轮次上限取值源） */
+  settings?: { flywheel?: { reviewWaveThreshold?: number; reviewAutoFixRounds?: number } }
   /** 机械③ 标记落库故障注入（前 N 次 ensureCheckpoint 抛错——append 失败窄窗口模拟） */
   ensureFailures?: number
   /** 机械③ addTask 派生故障注入（前 N 次 addTask 抛错——知识补派失败不阻断标记模拟） */
@@ -513,6 +515,7 @@ function build(options: {
         }
       : {}),
     ...(options.expertsPresent !== undefined ? { expertsPresent: options.expertsPresent } : {}),
+    ...(options.settings !== undefined ? { settings: { get: async () => options.settings } } : {}),
     ...(options.containerDirOf !== undefined ? { containerDirOf: options.containerDirOf } : {}),
     escalation: {
       escalate: async (e) => {
@@ -5137,5 +5140,77 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     expect(infos[0]!.taskKey).toBe('feat-x/2.5')
     expect(infos[0]!.reason).toBe('needs human verdict')
     await built.driver.stop({ ownerSessionId: OWNER })
+  })
+})
+
+// ─────────────────────────── 飞轮指标与修复轮次写入登记（end-of-loop-instruction 1.5） ───────────────────────────
+
+describe('飞轮指标与修复轮次写入登记（1.5）', () => {
+  const FIRST_PASS_AT = '2026-01-02T00:00:00.000Z'
+  const wave = (createdAt: string) => ({ mark: 'review-wave-N', tasksTotal: 2, commitsTotal: 3, fixesTotal: 1, evidenceDebtsTotal: 0, createdAt })
+
+  it('S4 全部完成：登记记录含 flywheel——四指标/阈值/越阈判定/已用修复轮次；settle 那一拍已在场（先写状态后发消息）', async () => {
+    let reg: ReturnType<typeof createLoopRegistry> | undefined
+    const snaps: Array<LoopRecord['flywheel']> = []
+    const done = statsOf({ completed: 8 })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [done, done, done, done, done, done],
+      checkpointRows: [
+        wave('2026-01-01T00:00:00.000Z'), // 早于 first-pass——不计入已用轮次、计入修正波次
+        { mark: 'first-pass-complete', tasksTotal: 5, commitsTotal: 8, fixesTotal: 1, evidenceDebtsTotal: 0, createdAt: FIRST_PASS_AT },
+        wave('2026-01-03T00:00:00.000Z'),
+        wave('2026-01-04T00:00:00.000Z'),
+        { mark: 'merged', tasksTotal: 8, commitsTotal: 10, fixesTotal: 2, evidenceDebtsTotal: 0, createdAt: '2026-01-05T00:00:00.000Z' },
+      ],
+      sendProbe: () => snaps.push(reg?.bySlug(SOURCE.slug)?.flywheel),
+    })
+    reg = built.registry
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    // 数值口径 = renderRetroInstruction 同源 flywheelMetricsOf（passRate 5/8 · rework 2/10 · 波次全史 3 · fix 密度 2/8）
+    expect(record.flywheel).toEqual({ passRate: 0.625, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: false, usedRounds: 2 })
+    // settle 发出那一拍登记已含 flywheel（emitLoopState 前写回——先写状态后发消息同拍）
+    expect(snaps.length).toBeGreaterThanOrEqual(1)
+    expect(snaps.at(-1)).toEqual(record.flywheel)
+  })
+
+  it('越阈判定取 flywheel.reviewWaveThreshold，不受 reviewAutoFixRounds 影响（阈值 2 · 上限 6 → 2 波即越阈）', async () => {
+    const done = statsOf({ completed: 2 })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [done, done, done, done, done, done],
+      checkpointRows: [
+        { mark: 'first-pass-complete', tasksTotal: 2, commitsTotal: 3, fixesTotal: 0, evidenceDebtsTotal: 0, createdAt: FIRST_PASS_AT },
+        wave('2026-01-03T00:00:00.000Z'),
+        wave('2026-01-04T00:00:00.000Z'),
+      ],
+      settings: { flywheel: { reviewWaveThreshold: 2, reviewAutoFixRounds: 6 } },
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    expect(record.flywheel).toMatchObject({ threshold: 2, overThreshold: true, usedRounds: 2 })
+  })
+
+  it('first-pass-complete 标记缺席：已用修复轮次 = 0（时间下界缺席不计——近似值误差方向是提前停下）', async () => {
+    const done = statsOf({ completed: 1 })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [done, done, done, done, done, done],
+      checkpointRows: [wave('2026-01-01T00:00:00.000Z')],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    expect(record.flywheel).toMatchObject({ usedRounds: 0, waveCount: 1, passRate: 1, reworkRatio: 0, fixDensity: 0, threshold: 6, overThreshold: false })
+  })
+
+  it('检查点域缺席：flywheel 不写（缺席行省略同语义）、收口照常零受阻', async () => {
+    const done = statsOf({ completed: 1 })
+    const built = build({ claim: [NO_TASK], stats: [done, done, done] })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    expect(record.flywheel).toBeUndefined()
   })
 })

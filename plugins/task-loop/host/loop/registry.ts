@@ -75,6 +75,37 @@ export interface LoopRecord {
    * = 渲染面缺席行省略同语义）
    */
   blockedInfo?: readonly LoopBlockedTaskInfo[];
+  /**
+   * 飞轮指标投影（1.5——循环全部完成时写回：指标 + 阈值与越阈判定 + 已用修复轮次，与
+   * 计数同一登记机制；渲染注入只读登记记录。检查点域缺席/读故障 = 不写（缺席行省略同
+   * 语义，fail-soft 收口零受阻）
+   */
+  flywheel?: LoopFlywheelRecord;
+}
+
+/**
+ * 飞轮指标登记行（1.5——循环全部完成时写回登记：四指标数值口径 = driver
+ * flywheelMetricsOf（renderRetroInstruction 同源单点）；阈值与越阈判定取 settings
+ * flywheel.reviewWaveThreshold，与 reviewAutoFixRounds 无关；已用修复轮次按
+ * spec「修复轮次与配置」口径——review-wave-N 行数、created_at 不早于 first-pass-complete，
+ * 标记缺席 = 0。渲染面（S4 注入「飞轮」「修复轮次」行）纯消费本行；轮次上限不在此存，
+ * 由注入面渲染时点现读 settings reviewAutoFixRounds（当前值语义）。
+ */
+export interface LoopFlywheelRecord {
+  /** 一次通过率 = first-pass 时任务数 / merged（缺席 = 当前帧）时任务数 */
+  readonly passRate: number;
+  /** 返工增量比 = first-pass 后 commit 增量 / 全量 commit（无 merged 帧 = 0） */
+  readonly reworkRatio: number;
+  /** 修正波次 = review-wave-N 标记行数（全史行数——指标口径） */
+  readonly waveCount: number;
+  /** fix 密度 = fix 任务数 / 任务总数（当前帧） */
+  readonly fixDensity: number;
+  /** 越阈判定阈值（settings flywheel.reviewWaveThreshold，缺席默认 6） */
+  readonly threshold: number;
+  /** 越阈判定：修正波次 ≥ 阈值 */
+  readonly overThreshold: boolean;
+  /** 已用修复轮次（review-wave-N 行数，created_at 不早于 first-pass-complete；标记缺席 = 0） */
+  readonly usedRounds: number;
 }
 
 /** 已阻塞任务登记行（任务身份 + 专家 + 六项阻塞信息——driver blocked 结算写回，渲染面纯消费） */
