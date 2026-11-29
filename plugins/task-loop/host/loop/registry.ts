@@ -8,6 +8,9 @@
 import type { TaskRef } from "../domain/tasks/types.js";
 // 类型单向依赖（type-only——运行期零 import，不成环）：挂起载荷承载升级事件全文
 import type { LoopEscalation } from "./driver-face.js";
+// 类型单向依赖（type-only）：写回登记的池计数与六项阻塞信息词表 = 注入渲染面的消费形状
+// （1.4——driver 写回登记，渲染面纯消费同一词表，零翻译层）
+import type { BlockedTaskExtras, LoopProgressCounts } from "./injection.js";
 
 /** 循环实例 id（UUID——登记表键 + guard 粘性载体 + stop/替换定位） */
 export type LoopInstanceId = string;
@@ -61,6 +64,27 @@ export interface LoopRecord {
   suspended?: SuspendedPayload;
   /** 接管会话集（挂起循环的其它会话触达资格；registry.remove 随登记整体蒸发） */
   readonly takeoverSessions: Set<string>;
+  /**
+   * 池计数投影（1.4——每次结算后任务池计数写回：已完成/待处理/已阻塞；渲染注入只读
+   * 登记记录，不查库。机制侧未写回时渲染面按零值投影，纯投影零影子状态）
+   */
+  progress?: LoopProgressCounts;
+  /**
+   * 已阻塞任务的六项阻塞信息（1.4——任务以 blocked 结算时写回：原因/提交哈希/续跑说明/
+   * 修复链/同缝复发/归类与事故目录；按任务键去重，同任务再阻塞覆写旧信息；缺席项键省略
+   * = 渲染面缺席行省略同语义）
+   */
+  blockedInfo?: readonly LoopBlockedTaskInfo[];
+}
+
+/** 已阻塞任务登记行（任务身份 + 专家 + 六项阻塞信息——driver blocked 结算写回，渲染面纯消费） */
+export interface LoopBlockedTaskInfo extends BlockedTaskExtras {
+  /** 任务自然键 'slug/localId' */
+  readonly taskKey: string;
+  /** 任务名（S2/S3 任务级组标题） */
+  readonly title: string;
+  /** 专家键（缺席 = 旧任务无专家——渲染面省略专家括注） */
+  readonly expert?: string;
 }
 
 /** 登记表面（进程内唯一——装配单例持有；驱动器经 deps 注入共享） */

@@ -50,11 +50,11 @@ import { clearExclusiveLoopSource, ownerSingleActiveRejection, recurrenceCountOf
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import type { Narrator } from "../notify/index.js";
 import { renderNarrative, summarizeReason } from "../notify/index.js";
-import { renderEndOfLoop, type AcReconciliationItem, type InjectionPayload, type ReviewExtras } from "./injection.js";
+import { renderEndOfLoop, type AcReconciliationItem, type BlockedTaskExtras, type InjectionPayload, type LoopProgressCounts, type ReviewExtras } from "./injection.js";
 import { renderRetroMaterials, type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
-import { createLoopRegistry, type LoopAwaitingRegistry, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
+import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
 import type { TaskStats } from "../domain/tasks/list.js";
 import type { CheckpointsService } from "../domain/checkpoints/service.js";
 import type { TasksService } from "../domain/tasks/service.js";
@@ -690,6 +690,82 @@ function settleLoopRecord(loop: ActiveLoop): void {
     loop.registry.remove(loop.record.id); // 终态即登记表删除（stopped/异常/防御终局同径）
   }
   clearExclusiveLoopSource(loop.record.source, loop.record.id); // 独占注销（等待处理不占名额——幂等）
+}
+
+// ─────────────────────────── 进度与阻塞信息写回登记（1.4） ───────────────────────────
+
+/**
+ * 结算后进度写回（1.4——每次结算后任务池计数写回登记：已完成/待处理/已阻塞）。渲染注入
+ * 只读登记记录，不查库。fail-soft：池读故障 = 零写回（上一次读数保留），warn 留痕不静默。
+ */
+async function writeBackProgress(loop: ActiveLoop): Promise<void> {
+  try {
+    const stats = await loop.deps.tasks.taskStats({ projectKey: loop.scope.projectId, slug: loop.source.slug });
+    const progress: LoopProgressCounts = {
+      completed: stats.byStatus.completed,
+      pending: stats.byStatus.pending,
+      blocked: stats.byStatus.blocked,
+    };
+    loop.record.progress = progress;
+  } catch (cause) {
+    emitLoopDiag(loop, "warn", "loop-writeback", `池计数写回失败 (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
+/**
+ * blocked 结算的六项阻塞信息写回（1.4——S2 六项：原因/提交哈希/续跑说明路径/修复链序号/
+ * 同缝复发次数/归类与事故目录）。逐项 fail-soft 现算，缺席项键省略（渲染面缺席行省略同
+ * 语义）；按任务键去重，同任务再阻塞覆写旧信息。
+ * · 修复链 = fixChainOf 沿 sourceTask 链上溯现算（链深序号）；
+ * · 同缝复发次数与归类 = 台账 recurrence 候选现查（face 缺席/零命中 = 键省略；次数取
+ *   最重候选全边数；归类 = 同族复发（前驱 链根 bug id））；
+ * · 续跑说明与事故目录 = 容器运行时目录派生（containerDirOf 缺席 = 键省略）。
+ */
+async function writeBackBlockedInfo(loop: ActiveLoop, task: TaskSnapshot, settlement: DispatchSpawnedResult): Promise<void> {
+  const taskKey = `${task.slug}/${task.localId}`;
+  try {
+    const fixChain = await fixChainOf(loop.deps.tasks, loop.scope.projectId, loop.source, task);
+    let recurrence: { readonly count: number; readonly classification: string; readonly similar: number } | undefined;
+    const find = loop.core.findRecurrenceCandidates;
+    if (find !== undefined) {
+      const candidates = await Promise.resolve(
+        find(loop.scope.projectId, {
+          slug: task.slug,
+          localId: task.localId,
+          ...(task.fixOfTaskId !== undefined ? { sourceTaskId: task.fixOfTaskId } : {}),
+        }),
+      ).catch(() => []);
+      if (candidates.length > 0) {
+        const top = candidates.reduce((a, b) => (recurrenceCountOf(b.chain) > recurrenceCountOf(a.chain) ? b : a));
+        const count = candidates.reduce((max, c) => Math.max(max, c.fullEdgeCount ?? recurrenceCountOf(c.chain)), 0);
+        recurrence = {
+          count,
+          classification: `同族复发（前驱 ${String(top.chain[0])}）`,
+          similar: candidates.length,
+        };
+      }
+    }
+    const containerDir = loop.deps.containerDirOf?.(loop.record.projectId);
+    const taskDir = containerDir !== undefined ? join(containerDir, task.localId) : undefined;
+    const extras: BlockedTaskExtras = {
+      reason: settlement.reason ?? "",
+      ...(settlement.commitHash !== undefined ? { commitHash: settlement.commitHash } : {}),
+      ...(taskDir !== undefined ? { resumeDoc: join(taskDir, "resume.md"), incidentDir: join(taskDir, "_incident") } : {}),
+      ...(fixChain !== undefined ? { fixRound: fixChain.depth } : {}),
+      ...(recurrence !== undefined
+        ? { recurrenceCount: recurrence.count, classification: recurrence.classification, similarCandidates: recurrence.similar }
+        : {}),
+    };
+    const info: LoopBlockedTaskInfo = {
+      taskKey,
+      title: task.title,
+      ...(task.expert !== undefined && task.expert !== "" ? { expert: task.expert } : {}),
+      ...extras,
+    };
+    loop.record.blockedInfo = [...(loop.record.blockedInfo ?? []).filter((b) => b.taskKey !== taskKey), info];
+  } catch (cause) {
+    emitLoopDiag(loop, "warn", "loop-writeback", `阻塞信息写回失败 (${taskKey}): ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
 }
 
 interface ActiveLoop {
@@ -2062,6 +2138,11 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     ...(baseline !== undefined && baseline.redCases.length > 0 ? { e2eBaselineRedCases: baseline.redCases } : {}),
   });
   record.inFlight = undefined; // 结算已定（success/blocked/killed/失败同径）——在飞清位
+  // 进度与阻塞信息写回登记（1.4——每次结算后写回池计数；blocked 结算追加六项阻塞信息）
+  if ("kind" in settled && settled.kind === "spawned") {
+    await writeBackProgress(loop);
+    if (settled.outcome === "blocked") await writeBackBlockedInfo(loop, task, settled);
+  }
   if (signal.aborted) return unwindOutcome(loop); // stop 径终态注销 / pause 径挂起保留登记
 
   // 落点核验失败径（bug d8029b20——显式处置收口，不走 worker-abort 失败阶梯）：

@@ -4991,3 +4991,151 @@ describe('唤醒时注入必须在场（2.12）', () => {
     expect(awaitingText).not.toMatch(/<[^<>\n]+>/)
   })
 })
+
+describe('进度与阻塞信息写回登记（1.4）', () => {
+  it('AC1 结算后写回池计数：登记记录的已完成/待处理/已阻塞等于结算后的池快照', async () => {
+    const done = statsOf({ completed: 1 })
+    const built = build({
+      claim: [claimed('2.5'), NO_TASK],
+      stats: [statsOf({ pending: 1 }), done, done, done, done],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    // 结算写回的计数 = 结算后池快照（渲染面只读登记记录，不查库）
+    expect(record.progress).toEqual({ completed: 1, pending: 0, blocked: 0 })
+  })
+
+  it('AC1 结算后写回池计数·阻塞池态：已完成/待处理/已阻塞随池快照更新', async () => {
+    const afterBlocked = statsOf({ completed: 1, blocked: 1, pending: 2 })
+    const built = build({
+      claim: [claimed('2.5'), NO_TASK],
+      query: [queryOf('blocked')],
+      stats: [statsOf({ pending: 2 }), afterBlocked, afterBlocked, afterBlocked, afterBlocked],
+      triage: async () => ({ action: 'wait-external', externalSlug: 'other' }),
+      knownContainers: async () => ['other'],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    expect(record.progress).toEqual({ completed: 1, pending: 2, blocked: 1 })
+  })
+
+  it('AC2 领取任务写入进行中任务：登记记录 inFlight 等于被领取的任务', async () => {
+    const built = build({
+      claim: [claimed('2.5')],
+      spawnBehavior: (s) => s.setBehavior(() => parkedSpawn(1)),
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await vi.waitFor(
+      () => {
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+      },
+      { timeout: 2000, interval: 5 },
+    )
+    const inFlight = built.driver.activeOf(OWNER)!.inFlight!
+    expect(inFlight.taskRef).toEqual({ slug: 'feat-x', localId: '2.5' })
+    expect(inFlight.taskKey).toBe('feat-x/2.5')
+    expect(inFlight.taskId).toBe('t-1')
+    expect(inFlight.title).toBe('Implement the thing')
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('AC3 blocked 结算写回六项阻塞信息：原因/提交哈希/续跑说明/修复链/同缝复发/归类与事故目录', async () => {
+    const dir = join('C:', 'rt', 'feat-x')
+    const blockedWithCommit: QueryTaskResult = {
+      task: snapshot({ taskStatus: 'blocked' }),
+      container: { slug: 'feat-x' },
+      records: [
+        {
+          verb: 'submit',
+          toStatus: 'blocked',
+          reason: 'tests hang on flaky selector\nsecond line',
+          commitHash: 'abc1234',
+          files: ['packages/x/src/changed.ts'],
+          actor: 'plugin-tool',
+          createdAt: '2026-10-11T01:00:00.000Z',
+        },
+      ],
+    }
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      query: [blockedWithCommit],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
+      triage: async () => ({ action: 'escalate' }),
+      containerDirOf: () => dir,
+      findRecurrenceCandidates: () => [{ bugId: 'bug-b', summary: 'recurred', chain: ['bug-a', 'bug-b'], fullEdgeCount: 2 }],
+    })
+    // fix 链：2.5 派生自 2.4——链深 2（fixChainOf 沿 sourceTask 链上溯现算）
+    built.h.lists.created = [card('feat-x', '2.4'), card('feat-x', '2.5', { sourceTask: { slug: 'feat-x', localId: '2.4' } })]
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    const record = built.driver.activeOf(OWNER)!
+    const infos = record.blockedInfo ?? []
+    expect(infos).toHaveLength(1)
+    const info = infos[0]!
+    expect(info.taskKey).toBe('feat-x/2.5')
+    expect(info.title).toBe('Implement the thing')
+    expect(info.reason).toBe('tests hang on flaky selector\nsecond line')
+    expect(info.commitHash).toBe('abc1234')
+    expect(info.resumeDoc).toBe(join(dir, '2.5', 'resume.md'))
+    expect(info.incidentDir).toBe(join(dir, '2.5', '_incident'))
+    expect(info.fixRound).toBe(2)
+    expect(info.recurrenceCount).toBe(2)
+    expect(info.classification).toBe('同族复发（前驱 bug-a）')
+    expect(info.similarCandidates).toBe(1)
+    expect(record.progress).toEqual({ completed: 0, pending: 0, blocked: 1 })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('AC3 六项缺席省略：无 commit/无台账候选/无容器目录 → 缺席键不写回（渲染面缺席行省略同语义）', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      query: [queryOfBlockedNoProgress()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
+      triage: async () => ({ action: 'escalate' }),
+    })
+    built.h.lists.created = []
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    const info = built.driver.activeOf(OWNER)!.blockedInfo?.at(-1)
+    expect(info).toBeDefined()
+    expect(info!.taskKey).toBe('feat-x/2.5')
+    expect(info!.reason).toBe('needs human verdict')
+    expect(info!.commitHash).toBeUndefined()
+    expect(info!.resumeDoc).toBeUndefined()
+    expect(info!.incidentDir).toBeUndefined()
+    expect(info!.fixRound).toBeUndefined()
+    expect(info!.recurrenceCount).toBeUndefined()
+    expect(info!.classification).toBeUndefined()
+    expect(info!.similarCandidates).toBeUndefined()
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('AC3 同任务再阻塞覆写旧信息（taskKey 去重——登记不堆积陈旧阻塞信息）', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.5'), NO_TASK],
+      query: [queryOf('blocked'), queryOfBlockedNoProgress()],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ blocked: 1 }),
+        statsOf({ blocked: 1 }),
+      ],
+      triage: async () => ({ action: 'wait-external', externalSlug: 'other' }),
+      knownContainers: async () => ['other'],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await vi.waitFor(
+      () => {
+        expect(built.driver.activeOf(OWNER)?.suspended).toBeDefined()
+      },
+      { timeout: 2000, interval: 5 },
+    )
+    const infos = built.driver.activeOf(OWNER)!.blockedInfo ?? []
+    expect(infos).toHaveLength(1)
+    expect(infos[0]!.taskKey).toBe('feat-x/2.5')
+    expect(infos[0]!.reason).toBe('needs human verdict')
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+})

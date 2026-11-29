@@ -77,7 +77,7 @@ export type {
   UserQuestionsEscalationDeps,
 } from "./escalation-ask.js";
 export { createLoopRegistry } from "./registry.js";
-export type { LoopAwaitingRegistry, LoopInFlight, LoopInstanceId, LoopRecord, LoopRegistry, LoopSourceRef, SuspendedPayload } from "./registry.js";
+export type { LoopAwaitingRegistry, LoopBlockedTaskInfo, LoopInFlight, LoopInstanceId, LoopRecord, LoopRegistry, LoopSourceRef, SuspendedPayload } from "./registry.js";
 export type { LoopTerminalEnd } from "./driver.js";
 // 动态注入（模板正本 + section 纯投影——装配方 systemPrompt 注册消费）
 export {
