@@ -140,6 +140,22 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(warn.mock.calls[0]?.[0]).toContain('占位符')
   })
 
+  it('渲染失败兜底：状态段渲染抛错 → 仍输出标题行（含容器名）与「状态详情不可用，用 query_task 查询」+ 告警事件（loop-injection-fallback）', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' })
+    Object.defineProperty(record, 'loopEnd', { get() { throw new Error('boom') } })
+    registry.register(record)
+    registry.awaitHandling(record)
+    const diag = vi.fn()
+    const text = renderInjection('sess-a1', registry, diag as never)
+    expect(text).toContain('【任务循环·待你裁决】dispatch-loop-hardening')
+    expect(text).toContain('状态详情不可用，用 query_task 查询')
+    expect(diag).toHaveBeenCalledTimes(1)
+    expect(diag.mock.calls[0]?.[0]).toMatchObject({ level: 'warn', event: 'loop-injection-fallback' })
+    expect(String(diag.mock.calls[0]?.[0].message)).toContain('dispatch-loop-hardening')
+    expect(String(diag.mock.calls[0]?.[0].message)).toContain('boom')
+  })
+
   it('标题状态词只用标准词（循环状态取 forge/progress 场景码界面标签集）', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))

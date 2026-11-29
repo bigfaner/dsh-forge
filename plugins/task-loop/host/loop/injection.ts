@@ -652,6 +652,9 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
  * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
  * 同一会话多条命中登记各渲染一段（协作规则只在运行中场景出现、整体至多一次，先于状态段）。
  * 占位符残留段尖括号净化 + 落盘告警（loop-injection-sanitize 语义），段保留不整段丢弃。
+ * 渲染失败兜底（end-of-loop-instruction 2.13）：状态段渲染抛错 → 走兜底段——仍输出标题行
+ * （含容器名）与一行「状态详情不可用，用 query_task 查询」，并按 loop-injection-fallback
+ * 发 warn 告警（容器、会话、错误原文）——注入段永不整段丢弃。
  */
 export function renderInjection(
   agentId: string,
@@ -671,12 +674,27 @@ export function renderInjection(
   if (sections.length === 0) return "";
   const warn = (message: string): void =>
     emitForgeDiag(diag, { level: "warn", event: "loop-injection-sanitize", message });
+  /** 单段渲染（兜底径——渲染抛错不整段丢弃：标题行 + 容器名 + 不可用提示 + fallback 告警） */
+  const renderOneSection = ({ record, phase }: { readonly record: LoopRecord; readonly phase: LoopPhase }): string => {
+    try {
+      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, renderStateSection(record, phase), warn);
+    } catch (error) {
+      emitForgeDiag(diag, {
+        level: "warn",
+        event: "loop-injection-fallback",
+        message:
+          `[forge:dispatch-loop] 状态段渲染抛错，走兜底输出（loop-injection-fallback）：` +
+          `容器=${record.source.slug} 会话=${agentId} 错误=${error instanceof Error ? error.message : String(error)}`,
+      });
+      return sanitizeAngleBrackets(
+        `【任务循环·${PHASE_STATE_WORD[phase]}】${record.source.slug}\n状态详情不可用，用 query_task 查询`,
+      );
+    }
+  };
   const ownsRunning = sections[0]!.phase === "running" && sections[0]!.record.ownerSessionId === agentId;
   const parts = [
     ...(ownsRunning ? [renderP1(payloadOf(sections[0]!.record))] : []),
-    ...sections.map(({ record, phase }) =>
-      checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, renderStateSection(record, phase), warn),
-    ),
+    ...sections.map(renderOneSection),
   ];
   return parts.filter((part) => part !== "").join("\n\n");
 }
