@@ -543,6 +543,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
       '- 修复轮次: 已用 0 / 上限 1',
       '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
+      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
+      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
+      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
+      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料。',
+      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
+      '- 收口: 落 retro-done。',
     ])
     expect(text).not.toContain('- 越阈:')
     expect(text).not.toMatch(/<[^<>\n]+>/)
@@ -573,6 +581,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '循环级',
       '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
       '- 状态: 等待验收。',
+      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
+      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
+      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
+      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料。',
+      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
+      '- 收口: 落 retro-done。',
     ])
     expect(text).not.toContain('- 规格:')
     expect(text).not.toContain('- 修复轮次:')
@@ -588,6 +604,47 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const record = recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
     record.loopEnd = 'timeout'
     expect(renderStateSection(record, 'awaiting')).toContain('【任务循环·超时】')
+  })
+
+  it('收尾编排八行：评审/决断/非阻塞项/阻塞项/呈报/无阻塞项后/沉淀/收口，行序与措辞逐字（spec S4）', () => {
+    const text = renderStateSection(
+      finishRecord({
+        progress: { completed: 8, pending: 0, blocked: 0 },
+        flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
+        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+      }),
+      'awaiting',
+    )
+    const tail = text.split('\n').slice(-8)
+    expect(tail).toEqual([
+      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
+      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
+      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
+      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料。',
+      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
+      '- 收口: 落 retro-done。',
+    ])
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('收尾编排八行恒在（飞轮/规格缺席时仍完整出现）', () => {
+    const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
+    expect(text).toContain('- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。')
+    expect(text).toContain('- 收口: 落 retro-done。')
+  })
+
+  it('专家团缺席（extras.expertsAvailable=false）：评审行改派子代理，其余七行不变', () => {
+    const text = renderStateSection(
+      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }),
+      'awaiting',
+      { expertsAvailable: false },
+    )
+    expect(text).toContain('- 评审: 派多个子代理组成评审组，各自评审。')
+    expect(text).not.toContain('- 评审: 派 spec-reviewer')
+    expect(text).toContain('- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。')
+    expect(text).toContain('- 收口: 落 retro-done。')
   })
 
   it('renderInjection 全链：finished-all 等待处理登记输出 S4 循环级组（owner 与接管集同得；零数据库调用——全读登记）', () => {

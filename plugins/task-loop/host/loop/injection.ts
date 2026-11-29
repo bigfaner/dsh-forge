@@ -437,6 +437,8 @@ export interface StateSectionExtras {
   readonly blockedByTask?: Readonly<Record<string, BlockedTaskExtras>>;
   /** S4 修复轮次上限（settings flywheel.reviewAutoFixRounds 当前值语义——登记不存上限） */
   readonly roundLimit?: number;
+  /** S4 评审组专家团在场性（收尾编排「评审」行单选——true/缺席 = 三评审实名措辞；false = 改派子代理） */
+  readonly expertsAvailable?: boolean;
 }
 
 /** 原因摘要（S2「原因」行——阻塞结算 reason 的首行，最多 80 字） */
@@ -462,6 +464,24 @@ const S5_FORENSICS_LINE = "- 取证: 用 query_task 查已阻塞任务的执行�
 const S6_STAGE_LINE = "- 阶段: 启动子代理";
 const S6_DISPOSITION_LINE =
   "- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。";
+
+/**
+ * S4 收尾编排八行（场景总表 S4 逐字正本——行序即顺序：评审 → 决断 → 非阻塞项 → 阻塞项 →
+ * 呈报为一轮，有阻塞项重开循环、本轮不到复盘；无阻塞项后才复盘 → 沉淀 → 收口，前一步
+ * 完成才进下一步。只写谁做什么与先后顺序，不含做法、不指向技能——做法在各专家档案）。
+ * 「评审」行按专家团在场性单选：缺席时改派子代理，承担的职责不变（spec S4）。
+ */
+const S4_REVIEW_LINE = "- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。";
+const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组，各自评审。";
+const S4_CLOSING_LINES = [
+  "- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。",
+  "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
+  "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。",
+  "- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。",
+  "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料。",
+  "- 沉淀: 委派 knowledge-curator，以复盘结论为输入。",
+  "- 收口: 落 retro-done。",
+];
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
 const S3_TASK_GROUP_LIMIT = 3;
@@ -606,6 +626,8 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     );
     if (flywheel.overThreshold) lines.push("- 越阈: 复盘与沉淀照常完成，并登记卷宗。");
   }
+  lines.push(extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE);
+  lines.push(...S4_CLOSING_LINES);
   return lines.join("\n");
 }
 
