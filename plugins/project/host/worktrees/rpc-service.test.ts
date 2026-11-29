@@ -3,12 +3,14 @@
 //     fail-soft 诊断）+ 封存判定快照（在场性比对）/ 非 git 零清单 + 流程 A workspace 前移创建；
 //   · interceptSessionSends——assertSendable 接入发送链（封存拒绝 + 明确错误；
 //     未绑定/未封存放行；判读异常 fail-open）。
-// ops 真机 git 面归独立模式走查（1.8 e2e 记录）——本文件全 fake 注入，零 git 依赖。
+// ops 真机 git 面归独立模式走查（1.8 e2e 记录）——本文件全 fake 注入；例外 = 文末
+// project-git-read-caching 1.3 清单缓存接线用例（临时 git 仓 fixture，随用例清理）。
 // registerWorktreeChannels（main 侧 ipc 注册）属 host wiring——用例留 apps/host 侧。
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { WorktreeListRequest, WorktreeSealRequest } from '@dsh-forge/lib-api/dto/worktree'
 import { SessionSealedError } from './seal-guard.js'
 import {
@@ -20,6 +22,16 @@ import {
   type SessionPersistenceFace,
 } from './rpc-service.js'
 import { interceptSessionSends } from './send-guard.js'
+import { invalidateWorktreeList } from './git-read-cache.js'
+import { listWorktrees } from './worktree-ops.js'
+
+// project-git-read-caching 1.3：listWorktrees 是清单缓存的生产缺省执行器
+// （readWorktreeList 缺省面）——经 vi 包装透传真实现做 git worktree list 计数，
+// 既有用例行为零变化（计数用例见文末「读面经清单缓存」describe）。
+vi.mock('./worktree-ops.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./worktree-ops.js')>()
+  return { ...actual, listWorktrees: vi.fn(actual.listWorktrees) }
+})
 
 /** 插件域扩展点桩（resolveProject 恒命中 C:/repo 主项目；worktreeDir 默认式样） */
 const fakeExt = {
@@ -1015,5 +1027,106 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
     expect(result.isGit).toBe(false)
     expect(warns.join('\n')).toContain('worktree-resolve-degraded')
     expect(warns.join('\n')).toContain('probe boom')
+  })
+})
+
+// ── project-git-read-caching 1.3：service 读面经清单缓存接线（临时 git 仓 + worktree list 计数）──
+// 计数口径：vi 包装的 listWorktrees 即生产缺省执行器（runGit windowsHide）——其调用次数
+// = git worktree list 子进程次数。followSeal 计数用例只数「worktree list」执行、不数其它
+// git 调用，对后续 seal 通道 aheadBehind 调用形态改动（2.2）稳健：无论 aheadBehind 是否
+// 再读清单，经缓存后合计仍只执行一次 git worktree list。
+describe('project-git-read-caching 1.3：service 读面经清单缓存（真仓 fixture + worktree list 计数）', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wt-cache-1-3-'))
+  const wt = join(root, 'wt-a')
+  const norm = (p: string): string => p.replaceAll('\\', '/')
+  const git = (args: string[], cwd = root): void => {
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test', ...args], { cwd, windowsHide: true })
+  }
+  const listCalls = (): number => vi.mocked(listWorktrees).mock.calls.length
+  const extFor = (base: string) => ({
+    getExtensionPoints: () => ({
+      resolveProject: async (cwd: string) =>
+        cwd === base || cwd.startsWith(base) ? { projectId: 'p1', projectRoot: base, isGit: true } : null,
+      getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
+    }),
+  })
+
+  beforeAll(() => {
+    git(['init', '--initial-branch', 'main'])
+    git(['commit', '--allow-empty', '-m', 'seed'])
+    git(['worktree', 'add', '-b', 'feat/a', wt])
+  })
+  afterAll(() => {
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    } catch {
+      // 清理 EPERM 为本机环境慢性问题（AV/索引句柄短暂持有——全部 git fixture 用例文件同症），
+      // 不反噬用例结论；残留临时目录随盘清理。
+    }
+    invalidateWorktreeList()
+    vi.mocked(listWorktrees).mockClear()
+  })
+
+  it('AC：同一项目根连续两次 list——第二次不起 git worktree list，清单与首次等价', async () => {
+    const service = createWorktreeRpcService({ gitWorktree: extFor(root) })
+    invalidateWorktreeList(root)
+    vi.mocked(listWorktrees).mockClear()
+    const first = await service.list({ projectRoot: root })
+    expect(first.isGit).toBe(true)
+    expect(listCalls()).toBe(1)
+    const second = await service.list({ projectRoot: root })
+    expect(listCalls()).toBe(1) // 缓存命中——零新执行
+    expect(second.isGit).toBe(true)
+    expect(second.entries.map((e) => `${norm(e.path)}@${e.branch}`)).toEqual(first.entries.map((e) => `${norm(e.path)}@${e.branch}`))
+  })
+
+  it('AC：无链接工作树（worktrees 目录不存在）清单缓存同样生效', async () => {
+    const soloRoot = mkdtempSync(join(tmpdir(), 'wt-cache-1-3-solo-'))
+    try {
+      git(['init', '--initial-branch', 'main'], soloRoot)
+      git(['commit', '--allow-empty', '-m', 'seed'], soloRoot)
+      const service = createWorktreeRpcService({ gitWorktree: extFor(soloRoot) })
+      invalidateWorktreeList(soloRoot)
+      vi.mocked(listWorktrees).mockClear()
+      const first = await service.list({ projectRoot: soloRoot })
+      expect(first.isGit).toBe(true)
+      const second = await service.list({ projectRoot: soloRoot })
+      expect(listCalls()).toBe(1) // 主树-only 仓库：第二次读取零 git 执行
+      expect(second.entries.length).toBe(first.entries.length)
+    } finally {
+      try {
+        rmSync(soloRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      } catch {
+        // 同上——环境慢性 EPERM，不反噬用例结论
+      }
+      invalidateWorktreeList(soloRoot)
+    }
+  }, 30_000) // 临时仓 git init/commit 真机耗时——放宽 vitest 缺省 5s 上界)
+
+  it('AC：followSeal 一次重估——resolveBranch/listPresent/aheadBehind 清单读取合计只执行一次 git worktree list', async () => {
+    const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
+    const service = createWorktreeRpcService({ gitWorktree: extFor(root), sessionPersistence: persistence })
+    invalidateWorktreeList(root)
+    vi.mocked(listWorktrees).mockClear()
+    const result = await service.seal({ sessionId: 's1', cwd: wt })
+    expect(result.isGit).toBe(true)
+    expect(result.binding).toEqual({ worktreePath: wt, branch: 'feat/a' })
+    expect(listCalls()).toBe(1) // resolveBranch 首读落缓存；listPresent（与任何清单复读）全命中
+  })
+
+  it('AC：经服务建树/删树后清单缓存立即失效——下次 list 重新执行 git 并读到新清单', async () => {
+    const service = createWorktreeRpcService({ gitWorktree: extFor(root) })
+    invalidateWorktreeList(root)
+    vi.mocked(listWorktrees).mockClear()
+    await service.list({ projectRoot: root }) // 预热缓存
+    expect(listCalls()).toBe(1)
+    const wtB = join(root, 'wt-b')
+    await service.create({ projectRoot: root, path: wtB, branch: 'feat/b', base: 'main' })
+    const afterCreate = await service.list({ projectRoot: root })
+    expect(listCalls()).toBeGreaterThan(1) // 建树失效——list 重新执行（create 收尾清单读不经缓存，放行）
+    expect(afterCreate.entries.some((e) => norm(e.path) === norm(wtB))).toBe(true)
+    await service.remove({ projectRoot: root, path: wtB })
+    const afterRemove = await service.list({ projectRoot: root })
+    expect(afterRemove.entries.some((e) => norm(e.path) === norm(wtB))).toBe(false)
   })
 })

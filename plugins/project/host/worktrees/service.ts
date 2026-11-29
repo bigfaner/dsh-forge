@@ -33,6 +33,7 @@ import {
   worktreeNameOf,
 } from './git-client.js'
 import { createBindEvents, type BindEvents } from './bind-events.js'
+import { invalidateWorktreeList, readWorktreeList } from './git-read-cache.js'
 
 /** worktree 存放目录段（Port 投影/兜底扩展点/host 常驻装配三面单源——禁字面量散落） */
 export const WORKTREE_DIR_RELATIVE = '.forge/worktrees'
@@ -206,6 +207,11 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     }
   }
   const listPresent = deps.listPresent ?? defaultListPresent
+  // 清单读面经缓存（project-git-read-caching 1.3 接线）：注入替身在场时直走替身（替身计数
+  // 不被缓存绕过）；缺省 = 生产清单缓存 readWorktreeList（缺省执行器 worktree-ops.listWorktrees
+  // ——git-anchor runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
+  const listRows = (projectRoot: string) =>
+    deps.listWorktreeRows !== undefined ? deps.listWorktreeRows(projectRoot) : readWorktreeList(projectRoot)
   // 重路由目标 / list present 共源活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实）
   const presentOf = deps.pathPresent ?? defaultPathPresent
   const resolveGitWorktree = (): GitWorktreeServiceFace | undefined =>
@@ -307,7 +313,8 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     // 性能收口：走 G7② 缓存（consult/换绑/上一次预铸已解析过同路径 → 零 git 探测重跑）
     const resolution = await cachedResolve(worktreePath).catch(() => null)
     const root = resolution?.projectRoot ?? worktreePath
-    const entries = await (deps.listWorktreeEntries ?? listWorktrees)(root).catch(() => [])
+    // 清单读面经缓存（1.3）：替身在场直走替身，缺省走清单缓存
+    const entries = await (deps.listWorktreeEntries !== undefined ? deps.listWorktreeEntries(root) : readWorktreeList(root)).catch(() => [])
     const listed = entries.find((row) => normalizePathForCompare(row.path) === normalizePathForCompare(worktreePath))?.branch
     if (listed !== undefined && listed !== null && listed !== '') return listed
     // unborn HEAD 兜底：symbolic-ref 取 HEAD 指向的分支短名（null/探测失败一律归 '' 落空显式拒）
@@ -364,7 +371,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
         return noGit
       }
       const [entries, dir] = await Promise.all([
-        (deps.listWorktreeRows ?? listWorktrees)(resolution.projectRoot),
+        listRows(resolution.projectRoot),
         Promise.resolve(ext().getWorktreeDir(resolution.projectRoot)),
       ])
       // present 兑现盘上事实（bug 4a30b193 UI 面）：git 清单在 prune 前保留已删树陈旧行
@@ -412,17 +419,19 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       })
       const workspaceId = await ensureWorkspaceId(request.path)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：新树路径即需路由行
+      invalidateWorktreeList(request.projectRoot) // 建树即失效清单缓存（下次 list 读到新清单）
       return { entry: { ...entryToDto(entry, request.projectRoot), workspaceId } }
     },
 
     async remove(request) {
       const result = await deleteWorktree(request.projectRoot, request.path, async () => true)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：被删路径旧行随全量重写即时消失
+      invalidateWorktreeList(request.projectRoot) // 删树即失效清单缓存（下次 list 读到新清单）
       return { removed: result.removed }
     },
 
     async aheadBehind(request) {
-      const entries = await (deps.listWorktreeRows ?? listWorktrees)(request.projectRoot)
+      const entries = await listRows(request.projectRoot)
       const entry = entries.find((row) => normalizePathForCompare(row.path) === normalizePathForCompare(request.path))
       if (entry === undefined || entry.branch === null) return { counts: null }
       // cwd 纪律（1.19 审计）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
@@ -477,7 +486,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
           warn(`[git-worktree] worktree-checks-degraded：status 探测失败（fail-soft 归 dirtyCount 0）：${request.path}：${String(cause)}`)
           return { dirtyCount: 0 }
         }),
-        (deps.listWorktreeRows ?? listWorktrees)(request.projectRoot).catch((cause: unknown) => {
+        listRows(request.projectRoot).catch((cause: unknown) => {
           aheadDegraded = true
           warn(`[git-worktree] worktree-checks-degraded：worktree 清单读取失败（fail-soft 归空集）：${request.projectRoot}：${String(cause)}`)
           return [] as Awaited<ReturnType<typeof listWorktrees>>

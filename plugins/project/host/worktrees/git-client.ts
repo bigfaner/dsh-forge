@@ -2,11 +2,11 @@
 //   · symbolic-ref 探测（unborn HEAD 分支名兜底）；
 //   · 目录 ACL 预防性补权（win32 icacls——bug 4209c531 语义逐字保留）；
 //   · 盘上在场性 / 清单 present 缺省实现。
-// leaf 模块：零域编排（编排归 service.ts），单向出边仅 worktree-ops。
+// leaf 模块：零域编排（编排归 service.ts），单向出边仅 worktree-ops / git-read-cache（清单缓存读面）。
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
-import { listWorktrees } from './worktree-ops.js'
+import { readWorktreeList } from './git-read-cache.js'
 
 /** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null） */
 export const defaultSymbolicRefOf = async (worktreePath: string, onDebug?: (message: string) => void): Promise<string | null> => {
@@ -75,9 +75,12 @@ export { defaultEnsureDirAcl }
 /** 重路由目标活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实；测试注入桩） */
 export const defaultPathPresent = (path: string): boolean => existsSync(path)
 
-/** 清单 present 缺省实现（git worktree list 路径列——R5 现查单源缺省面） */
+/**
+ * 清单 present 缺省实现（R5 现查单源缺省面）——经清单缓存读取（project-git-read-caching 1.3
+ * 接线：TTL 内同根零 git 子进程；失效出口 = git-read-cache invalidate/监听/建删树缝）。
+ */
 export const defaultListPresent = (projectRoot: string): Promise<readonly string[]> =>
-  listWorktrees(projectRoot).then((entries) => entries.map((entry) => entry.path))
+  readWorktreeList(projectRoot).then((entries) => entries.map((entry) => entry.path))
 
 /** worktree 展示名（路径尾段——bind/seal/healing 三域共源） */
 export const worktreeNameOf = (path: string): string => path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? path
