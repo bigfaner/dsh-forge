@@ -2,7 +2,8 @@
 // 文案原则」段 + decisions #24/#25/#27）。三件机械：
 // ① key: val 单冒号格式——值内零冒号由 sanitizeValue 机械保证（冒号一律净化为全角逗号，
 //    不与键冒号混淆——decisions #27③）；
-// ② 「下一步动作:」单行封闭三值——`无` / `提示用户"<指令文本>"`（动作宾语在用户侧，
+// ② 「下一步动作:」单行封闭值——`无` / `按系统提示词的状态指引处理`（挂起/等待处理族——
+//    指引逐回合注入系统提示词状态段，消息只报结果）/ `提示用户"<指令文本>"`（动作宾语在用户侧，
 //    agent 只做转达——防消息→执行→消息无限循环，decisions #27④；样例 ⑬ 的
 //    「，并在问询中决定」为该封闭族的唯一终结后缀）/ `禁止任何行动……`（停止终局 ⑰ 专属
 //    ——用户主动停止后禁止 agent 再行动，防停止后被再次派发）。
@@ -42,17 +43,25 @@ export function localDateTimeLine(at: Date = new Date()): string {
 /** 下一步动作禁止值（停止终局 ⑰ 专属——用户主动停止后 agent 禁止任何后续行动） */
 export const NEXT_ACTION_FORBID_ALL = "禁止任何行动——不得派发任务、重开循环或执行其它操作";
 
-/** 下一步动作值（封闭三值形状——非三值不可构造，decisions #27④） */
+/** 下一步动作转注入值（等待处理/挂起族专属——行动指引已逐回合注入系统提示词状态段，
+ *  消息只报结果，处置按注入的状态指引处理） */
+export const NEXT_ACTION_BY_INJECTION_TEXT = "按系统提示词的状态指引处理";
+
+/** 下一步动作值（封闭值形状——非封闭值不可构造，decisions #27④） */
 export type NextAction =
   | { readonly kind: "none" }
   | { readonly kind: "forbid-all" }
+  | { readonly kind: "by-injection" }
   | { readonly kind: "prompt"; readonly instruction: string; readonly alsoInquiry?: boolean }
 
 /** 无需任何处理（封闭值一） */
 export const NEXT_ACTION_NONE: NextAction = { kind: "none" }
 
-/** 禁止任何行动（封闭值二——⑰ 停止终局专属） */
+/** 禁止任何行动（封闭值——⑰ 停止终局专属） */
 export const NEXT_ACTION_FORBIDDEN: NextAction = { kind: "forbid-all" }
+
+/** 按系统提示词的状态指引处理（封闭值——挂起/等待处理族专属：指引在系统提示词状态段） */
+export const NEXT_ACTION_BY_INJECTION: NextAction = { kind: "by-injection" }
 
 /** 提示用户"<指令文本>"（封闭值三——宾语定向用户侧；alsoInquiry = 样例 ⑬ 的问询终结后缀） */
 export function nextActionPromptUser(instruction: string, options: { alsoInquiry?: boolean } = {}): NextAction {
@@ -63,13 +72,14 @@ export function nextActionPromptUser(instruction: string, options: { alsoInquiry
 export function nextActionLine(action: NextAction): string {
   if (action.kind === "none") return line("下一步动作", "无")
   if (action.kind === "forbid-all") return line("下一步动作", NEXT_ACTION_FORBID_ALL)
+  if (action.kind === "by-injection") return line("下一步动作", NEXT_ACTION_BY_INJECTION_TEXT)
   const suffix = action.alsoInquiry === true ? "，并在问询中决定" : "";
   return line("下一步动作", `提示用户"${sanitizeValue(action.instruction)}"${suffix}`)
 }
 
 /** 下一步动作封闭值校验模式（枚举测试锚；运行期 validateNarrative 复用） */
 export const NEXT_ACTION_PATTERN = new RegExp(
-  `^无$|^${NEXT_ACTION_FORBID_ALL}$|^提示用户"[^"]*"(，并在问询中决定)?$`,
+  `^无$|^${NEXT_ACTION_FORBID_ALL}$|^${NEXT_ACTION_BY_INJECTION_TEXT}$|^提示用户"[^"]*"(，并在问询中决定)?$`,
 )
 
 /** 机制词黑名单（decisions #25/#27——ASCII 词大小写不敏感） */
@@ -93,7 +103,7 @@ const KEY_LINE_RE = /^([^:：]+): (.*)$/;
 
 /** 冒号豁免行（结构化值行——值内冒号为语义必需，与「时间」行同款豁免，decisions #27
  *  值内零冒号只约束自由文本值）：详情 = 事件子文件夹绝对路径（Windows 盘符冒号）。 */
-const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = ["详情: "];
+const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = ["详情: ", "复盘材料: "];
 
 /** reason 摘要截断（decisions #24——reason 全文只进裁决问询，叙述面仅摘要） */
 export const REASON_SUMMARY_MAX_CHARS = 80;

@@ -1,76 +1,91 @@
-// notify · 场景模板（S4 纯模块——loop-message-consolidation §2.1 注入面裁剪后规格）。
-// 场景表收敛为结算/异常两径七场景：⑩ blocked-ask-user / ⑩b task-paused（S2b 挂起卡）/
-// ⑬ spawn-failed-halted / ⑭ blocked-pool / ⑮ finished-timeout / ⑯ finished-all /
-// ⑰ stopped-by-command。
-// 循环级（启动①-③）与任务级 notice 场景（领取④⑤/完成⑥/重试⑪⑫/自愈阻塞⑦⑧⑧b⑨）
-// 已退出消息面——对应信息仅经 forge/progress 事件投影（driver 侧 emitProgress 单源）。
-// 统一骨架（类型行/任务源/任务键/事实/系统动作/下一步动作）经 skeleton 机械拼装
-// （key: val 单冒号·值内零冒号·下一步动作封闭族·机制词零出现）；结算消息附「任务概要」段
-// （每任务一行：标题/终态/耗时——数据源 = 驱动侧与 progress 事件同源的起止记录）。
+// notify · 场景模板（S4 纯模块——end-of-loop-instruction 骨架重写后规格）。
+// 七场景两族骨架：
+// · 挂起族（⑩ S2 / ⑩b S2b / ⑭ S3）：类型行、任务行、「指引见系统提示词」、下一步动作——
+//   消息不含行动指引正文（指引逐回合注入系统提示词状态段）；徽标「已阻塞」「挂起」。
+// · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：类型行、状态行、每任务一行概要、复盘材料清单、
+//   下一步动作「按系统提示词的状态指引处理」；徽标「循环结束」。
+// · ⑰ S7 用户停止不在本次骨架范围（禁行值专属）。
+// 时间行由 narrator 发射面统一追加（localDateTimeLine——模板不含）。
+// 统一骨架机械经 skeleton 拼装（key: val 单冒号·值内零冒号·下一步动作封闭族·机制词零出现）；
+// 「复盘材料」行值 = 绝对路径（Windows 盘符冒号语义必需，骨架冒号豁免同「详情」行）。
 import {
   line,
   nextActionLine,
+  NEXT_ACTION_BY_INJECTION,
   NEXT_ACTION_FORBIDDEN,
   NEXT_ACTION_NONE,
-  nextActionPromptUser,
   sanitizeValue,
   typeLine,
 } from "./skeleton.js";
 
 // ─────────────────────────── 场景载荷 ───────────────────────────
 
-/** ⑩ 阻塞（无法自动处理——需要你决定；问询另行发起不经叙述）（followup·异常径） */
+/** ⑩ 阻塞（S2——挂起族骨架：类型行/任务行/指引行/下一步动作）（followup·异常径）
+ *  （incidentPath 为叙述面机械填充键——骨架重写后消息不再渲染详情行，保留键位兼容面） */
 export interface BlockedAskUserPayload {
   readonly sourceSlug: string;
   readonly taskLabel: string;
   readonly reasonSummary: string;
-  /** 事件子文件夹相对路径（incident-log 产物；缺席 = 落盘降级，详情行省略） */
+  /** legacy——落盘产物路径（消息面已退役，仅叙述面机械填充位保留） */
   readonly incidentPath?: string;
 }
 
-/** ⑬ 连续失败——已停止（followup·异常径）——错误原文/任务标识在场时逐行补齐（AC 异常
- *  消息最小充分信息集：任务标识/错误原文/发生阶段/重试计数/处置入口） */
+/** ⑬ 连续失败（S6——结算族骨架）（followup·异常径）
+ *  （instruction/errorText 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface SpawnFailedHaltedPayload {
   readonly sourceSlug: string;
   readonly attempts: number;
-  readonly instruction: string;
-  /** 在飞任务标识（taskKey（标题）——guard 入口粘住无在飞时省略） */
+  /** legacy——骨架重写后消息不再渲染 */
+  readonly instruction?: string;
+  /** legacy——骨架重写后消息不再渲染 */
   readonly taskLabel?: string;
-  /** 最近一次启动失败错误原文（缺席 = 该行省略） */
+  /** legacy——骨架重写后消息不再渲染 */
   readonly errorText?: string;
+  /** 各任务概要（每任务一行；缺席 = 整段省略） */
+  readonly taskSummaries?: readonly string[];
+  /** 复盘材料清单（每条一行「路径 — 类别与事实」；缺席 = 整段省略） */
+  readonly retroMaterials?: readonly string[];
 }
 
-/** ⑭ 无可执行任务且有任务阻塞（followup·异常径） */
-export interface BlockedPoolItem {
-  readonly taskKey: string;
-  readonly note: string;
-}
-
+/** ⑭ 无可执行任务且有任务阻塞（S3——挂起族骨架，消息与 S2 同形） */
 export interface BlockedPoolPayload {
   readonly sourceSlug: string;
   readonly blockedItems: readonly BlockedPoolItem[];
 }
 
-/** ⑮ 结束（等待超时）（followup·结算径） */
+export interface BlockedPoolItem {
+  readonly taskKey: string;
+  readonly note: string;
+}
+
+/** ⑮ 结束（等待超时）（S5——结算族骨架）（followup·结算径）
+ *  （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface FinishedTimeoutPayload {
   readonly sourceSlug: string;
   readonly reason: string;
   readonly completed: number;
   readonly blocked: number;
   readonly pending: number;
-  readonly instruction: string;
+  /** legacy——骨架重写后消息不再渲染 */
+  readonly instruction?: string;
   /** 各任务概要（每任务一行：标题 — 终态 · 耗时；驱动侧起止记录同源产出） */
   readonly taskSummaries?: readonly string[];
+  /** 复盘材料清单（同 ⑬） */
+  readonly retroMaterials?: readonly string[];
 }
 
-/** ⑯ 结束（全部完成）（followup·结算径） */
+/** ⑯ 结束（全部完成）（S4——结算族骨架）（followup·结算径）
+ *  （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface FinishedAllPayload {
   readonly sourceSlug: string;
   readonly completed: number;
   readonly blocked: number;
-  readonly instruction: string;
+  /** legacy——骨架重写后消息不再渲染 */
+  readonly instruction?: string;
   /** 各任务概要（同 ⑮） */
   readonly taskSummaries?: readonly string[];
+  /** 复盘材料清单（同 ⑬） */
+  readonly retroMaterials?: readonly string[];
 }
 
 /** ⑰ 停止（/stop-dag-tasks）（followup·结算径）——用户主动停止，禁止 agent 再行动（下一步动作 = 禁止任何行动） */
@@ -82,8 +97,7 @@ export interface StoppedByCommandPayload {
   readonly taskSummaries?: readonly string[];
 }
 
-/** ⑩b 暂停在飞任务（S2b——transition_task 暂停径挂起；非阻塞结算，无问询与详情行）
- *  （消息与 S2 同形、徽标为「挂起」——独立暂停消息退役，统一为挂起卡） */
+/** ⑩b 暂停在飞任务（S2b——挂起族骨架，消息与 S2 同形、徽标「挂起」） */
 export interface TaskPausedPayload {
   readonly sourceSlug: string;
   readonly taskLabel: string;
@@ -105,90 +119,91 @@ export type ScenarioId =
 export type NarrationRoute = "notice" | "followup";
 
 export const SCENARIOS: Readonly<Record<ScenarioId, { readonly no: string; readonly channel: NarrationRoute; readonly title: string }>> = {
-  "blocked-ask-user": { no: "⑩", channel: "followup", title: "阻塞（无法自动处理）" },
+  "blocked-ask-user": { no: "⑩", channel: "followup", title: "已阻塞（单任务阻塞升级）" },
   "task-paused": { no: "⑩b", channel: "followup", title: "挂起（任务已暂停）" },
-  "spawn-failed-halted": { no: "⑬", channel: "followup", title: "连续失败——循环停止" },
-  "blocked-pool": { no: "⑭", channel: "followup", title: "循环受阻——无可执行任务且有任务阻塞" },
-  "finished-timeout": { no: "⑮", channel: "followup", title: "循环结束（等待超时）" },
+  "spawn-failed-halted": { no: "⑬", channel: "followup", title: "循环结束（连续失败）" },
+  "blocked-pool": { no: "⑭", channel: "followup", title: "挂起（无可执行任务且有任务阻塞）" },
+  "finished-timeout": { no: "⑮", channel: "followup", title: "循环结束（超时）" },
   "finished-all": { no: "⑯", channel: "followup", title: "循环结束（全部完成）" },
   "stopped-by-command": { no: "⑰", channel: "followup", title: "循环停止" },
 }
 
-// ─────────────────────────── 六场景模板函数 ───────────────────────────
+// ─────────────────────────── 七场景模板函数 ───────────────────────────
 
-/** 任务概要段（结算/终局消息「每任务一行」段——行经 skeleton line 拼装，值净化同骨架） */
+/** 任务概要段（结算族「每任务一行」段——行经 skeleton line 拼装，值净化同骨架） */
 function taskSummarySection(summaries: readonly string[] | undefined): readonly string[] {
   return (summaries ?? []).map((item) => line("任务概要", item))
 }
 
-/** ⑩ 阻塞（无法自动处理——需要你决定；问询已另行发起）（followup·异常径） */
+/** 复盘材料段（结算族材料清单——值为绝对路径，冒号豁免由骨架机械承担） */
+function retroMaterialSection(materials: readonly string[] | undefined): readonly string[] {
+  return (materials ?? []).map((item) => `复盘材料: ${item}`)
+}
+
+/** 指引行（挂起族固定——行动指引只在系统提示词状态段，消息不携带正文） */
+const GUIDE_LINE = "系统: 循环挂起，指引见系统提示词"
+
+/** ⑩ 阻塞（S2——挂起族：徽标「已阻塞」）（followup·异常径） */
 export function blockedAskUser(p: BlockedAskUserPayload): string {
   return [
-    typeLine("阻塞", "任务源", p.sourceSlug),
-    line("任务", `${p.taskLabel} — 阻塞 — ${p.reasonSummary}`),
-    // 详情 = 绝对路径（结构化值，含盘符冒号）——豁免 sanitizeValue 净化（decisions #27 同款先例：
-    // 值内零冒号只约束自由文本值，路径值净化会破坏 Windows 盘符形态）
-    ...(p.incidentPath !== undefined ? [`详情: ${p.incidentPath}`] : []),
-    line("系统", "无法自动处理——已向你发起问询（附完整原因与处理历史）"),
-    line("处置入口", `响应问询，或任意会话凭任务源 ${p.sourceSlug} 认领挂起循环继续处置`),
+    typeLine("已阻塞", "任务源", p.sourceSlug),
+    line("任务", `${p.taskLabel} — 已阻塞 — ${p.reasonSummary}`),
+    GUIDE_LINE,
     nextActionLine(NEXT_ACTION_NONE),
   ].join("\n")
 }
 
-/** ⑩b 暂停在飞任务（S2b——消息与 ⑩ 同形、徽标「挂起」；无问询/处置入口/详情行） */
+/** ⑩b 暂停在飞任务（S2b——挂起族：徽标「挂起」；无问询/详情行） */
 export function taskPaused(p: TaskPausedPayload): string {
   return [
     typeLine("挂起", "任务源", p.sourceSlug),
     line("任务", `${p.taskLabel} — 已挂起 — ${p.reasonSummary}`),
-    line("系统", "循环挂起，指引见系统提示词"),
+    GUIDE_LINE,
     nextActionLine(NEXT_ACTION_NONE),
   ].join("\n")
 }
 
-/** ⑬ 连续失败——循环停止（followup·异常径；循环级章词带「循环」标记，与任务级「阻塞」分层） */
+/** ⑬ 连续失败（S6——结算族：徽标「循环结束」；无任务概要/复盘材料时整段省略） */
 export function spawnFailedHalted(p: SpawnFailedHaltedPayload): string {
   return [
-    typeLine("循环停止", "任务源", p.sourceSlug),
-    ...(p.taskLabel !== undefined ? [line("任务", p.taskLabel)] : []),
-    line("事件", `启动子代理连续失败 ${p.attempts} 次——循环已停止`),
-    line("阶段", "启动子代理"),
-    ...(p.errorText !== undefined ? [line("错误", p.errorText)] : []),
-    line("系统", "已向你发起问询"),
-    // 处置入口（异常信息集第五项——halted 终局不自动复活，恢复 = 重开循环）
-    line("处置入口", `重开 /run-dag-tasks ${p.sourceSlug} 循环（终局不自动复活）`),
-    nextActionLine(nextActionPromptUser(p.instruction, { alsoInquiry: true })),
+    typeLine("循环结束", "任务源", `${p.sourceSlug} — 连续失败`),
+    line("状态", `启动子代理连续失败 ${p.attempts} 次`),
+    ...taskSummarySection(p.taskSummaries),
+    ...retroMaterialSection(p.retroMaterials),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
   ].join("\n")
 }
 
-/** ⑭ 无可执行任务且有任务阻塞（followup·异常径） */
+/** ⑭ 无可执行任务且有任务阻塞（S3——挂起族：消息与 S2 同形，任务行 = 阻塞清单） */
 export function blockedPool(p: BlockedPoolPayload): string {
   return [
-    typeLine("循环受阻", "任务源", p.sourceSlug),
-    line("事件", "没有可执行的任务，且有任务阻塞中"),
-    // 清单项接缝 = 「· 」——项恒以全角括注收尾（）· 项间无前置空格
-    line("阻塞中", p.blockedItems.map((item) => `${item.taskKey}（${item.note}）`).join("· ")),
-    line("系统", "已向你发起问询（附阻塞清单与完整原因）"),
+    typeLine("挂起", "任务源", p.sourceSlug),
+    // 任务行清单接缝 = 「· 」——项恒以全角括注收尾（）· 项间无前置空格
+    line("任务", p.blockedItems.map((item) => `${item.taskKey}（${item.note}）`).join("· ")),
+    GUIDE_LINE,
     nextActionLine(NEXT_ACTION_NONE),
   ].join("\n")
 }
 
-/** ⑮ 结束（等待超时）（followup·结算径） */
+/** ⑮ 结束（等待超时）（S5——结算族：徽标「循环结束」，状态行含「待处理 N」） */
 export function finishedTimeout(p: FinishedTimeoutPayload): string {
   return [
-    typeLine("循环结束", "任务源", `${p.sourceSlug} — 循环结束（${p.reason}）`),
-    line("状态", `完成 ${p.completed} · 阻塞 ${p.blocked} · 待处理 ${p.pending}`),
+    typeLine("循环结束", "任务源", `${p.sourceSlug} — 超时`),
+    line("状态", `已完成 ${p.completed} · 已阻塞 ${p.blocked} · 待处理 ${p.pending}`),
     ...taskSummarySection(p.taskSummaries),
-    nextActionLine(nextActionPromptUser(p.instruction)),
+    ...retroMaterialSection(p.retroMaterials),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
   ].join("\n")
 }
 
-/** ⑯ 结束（全部完成）（followup·结算径） */
+/** ⑯ 结束（全部完成）（S4——结算族：徽标「循环结束」） */
 export function finishedAll(p: FinishedAllPayload): string {
   return [
-    typeLine("循环结束", "任务源", `${p.sourceSlug} — 循环结束（全部任务已完成）`),
-    line("状态", `完成 ${p.completed} · 阻塞 ${p.blocked}`),
+    typeLine("循环结束", "任务源", `${p.sourceSlug} — 全部完成`),
+    line("状态", `已完成 ${p.completed} · 已阻塞 ${p.blocked}`),
     ...taskSummarySection(p.taskSummaries),
-    nextActionLine(nextActionPromptUser(p.instruction)),
+    ...retroMaterialSection(p.retroMaterials),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
   ].join("\n")
 }
 
@@ -214,23 +229,23 @@ function headlineOf(badge: string, parts: readonly string[]): string {
 
 /** 每场景专用单行摘要表（同源载荷事实） */
 const HEADLINERS: { readonly [S in ScenarioId]: (payload: NarrativePayloadMap[S]) => string } = {
-  "blocked-ask-user": (p) => headlineOf("阻塞", [`${p.taskLabel} — 阻塞`, "已发起问询"]),
+  "blocked-ask-user": (p) => headlineOf("已阻塞", [`${p.taskLabel} — 已阻塞`, "循环挂起"]),
   "task-paused": (p) => headlineOf("挂起", [`${p.taskLabel} — 已挂起`, "循环挂起"]),
   "spawn-failed-halted": (p) =>
-    headlineOf("循环停止", [`${p.sourceSlug} 启动子代理连续失败 ${p.attempts} 次 — 循环已停止`, "已发起问询"]),
+    headlineOf("循环结束", [`${p.sourceSlug} — 连续失败`, `启动子代理连续失败 ${p.attempts} 次`]),
   "blocked-pool": (p) =>
-    headlineOf("循环受阻", [
-      `${p.sourceSlug} 无可执行任务`,
+    headlineOf("挂起", [
+      `${p.sourceSlug} 循环挂起`,
       `阻塞 ${p.blockedItems.length} 项（${p.blockedItems.map((item) => item.taskKey).join("、")}）`,
     ]),
   "finished-timeout": (p) =>
     headlineOf("循环结束", [
-      `${p.sourceSlug} — 循环结束（${p.reason}）`,
-      `完成 ${p.completed}`,
-      `阻塞 ${p.blocked}`,
+      `${p.sourceSlug} — 超时`,
+      `已完成 ${p.completed}`,
+      `已阻塞 ${p.blocked}`,
       `待处理 ${p.pending}`,
     ]),
-  "finished-all": (p) => headlineOf("循环结束", [`${p.sourceSlug} — 循环结束（全部任务已完成）`, `完成 ${p.completed}`]),
+  "finished-all": (p) => headlineOf("循环结束", [`${p.sourceSlug} — 全部完成`, `已完成 ${p.completed}`]),
   "stopped-by-command": (p) =>
     headlineOf("循环停止", [`${p.sourceSlug} — 已按你的指令停止`, `完成 ${p.completed}`, `执行中任务 ${p.inFlightTaskKey} 已标记为中断`]),
 }

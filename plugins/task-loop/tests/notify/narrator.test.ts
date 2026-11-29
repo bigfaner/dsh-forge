@@ -154,10 +154,10 @@ describe("S4 · 异常径发射机械防线（reason 全文只落盘）", () => 
     expect(call?.method).toBe("followup")
     expect(call?.wakeup).toBe(true)
     expect(call?.sessionId).toBe("session-1")
-    expect(call?.text).toContain("无法自动处理——已向你发起问询")
-    // 处置入口行（挂起径恢复语义——凭任务源认领）
-    expect(call?.text).toContain("处置入口: 响应问询，或任意会话凭任务源 m2-pipeline 认领挂起循环继续处置")
-    expect(call?.text).toContain("详情: D:\\forge-tasks\\m2-pipeline\\4.2\\001-blocked")
+    expect(call?.text).toContain("系统: 循环挂起，指引见系统提示词")
+    // 挂起族骨架：详情/处置入口行退役——消息不含行动指引正文
+    expect(call?.text).not.toContain("处置入口")
+    expect(call?.text).not.toContain("详情: D:\\forge-tasks\\m2-pipeline\\4.2\\001-blocked")
     expect(call?.text).not.toContain(REASON)
     expect(call?.text).not.toContain("依赖树冲突明细第二行")
     expect(call?.text).toMatch(/\n时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
@@ -175,7 +175,7 @@ describe("S4 · 异常径发射机械防线（reason 全文只落盘）", () => 
       { taskKey: "4.2", reason: REASON },
     )
     expect(channel.calls[0]?.text).not.toContain("详情:")
-    expect(channel.calls[0]?.text).toContain("无法自动处理")
+    expect(channel.calls[0]?.text).toContain("系统: 循环挂起，指引见系统提示词")
   })
 
   it("事件仓缺席 = 详情行省略（narrator.recordIncident 返回 undefined）", async () => {
@@ -185,7 +185,7 @@ describe("S4 · 异常径发射机械防线（reason 全文只落盘）", () => 
 })
 
 describe("S4 · 解析缝端到端（1.11 装配接线收口——真实事件仓 + projectId 解析器）", () => {
-  it("projectId→容器目录解析命中：blocked 叙述带详情行且事件子文件夹真实生成", async () => {
+  it("projectId→容器目录解析命中：事件子文件夹真实生成（叙述为挂起族骨架——详情行已退役）", async () => {
     home = mkdtempSync(join(tmpdir(), "forge-notify-narrator-"))
     const channel = recordingChannel()
     // 装配缝同形：projectId → 容器目录（incident store resolveContainerDir 注入缝——生产由容器目录派生面供服）
@@ -200,17 +200,17 @@ describe("S4 · 解析缝端到端（1.11 装配接线收口——真实事件�
       { projectId: "p-1", taskKey: "2.5", reason: "tests hang on flaky selector", settlement: { outcome: "blocked" } },
     )
     const text = channel.calls[0]?.text ?? "";
-    expect(text).toContain(`详情: ${join(home!, "feat-x", "2.5", "001-blocked")}`)
+    expect(text).toContain("系统: 循环挂起，指引见系统提示词")
     const dir = join(home!, "feat-x", "2.5", "001-blocked")
     expect(existsSync(dir)).toBe(true)
-    // 解析未命中（未注册项目）= 详情行省略，叙述照发（fail-soft 保持）
+    // 解析未命中 = 落盘降级（fail-soft 保持——叙述照发）
     await narrator.blocked(
       "session-2",
       "blocked-ask-user",
       { sourceSlug: "feat-x", taskLabel: "2.6 next" },
       { projectId: "p-unknown", taskKey: "2.6", reason: "another reason" },
     )
-    expect(channel.calls[1]?.text).not.toContain("详情:")
+    expect(channel.calls[1]?.text).toContain("[forge·已阻塞] 任务源: feat-x")
   })
 })
 

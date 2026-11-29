@@ -600,7 +600,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     expect(built.calls.map((c) => c.method)).toEqual(['settle'])
     expect(built.calls.map((c) => c.form)).toEqual(['settle'])
     expect(built.calls.map((c) => c.wakeup)).toEqual([true])
-    expect(built.calls[0]?.text).toContain('[forge·循环结束] 任务源: feat-x — 循环结束（全部任务已完成）')
+    expect(built.calls[0]?.text).toContain('[forge·循环结束] 任务源: feat-x — 全部完成')
     expect(built.calls[0]?.text).toContain('完成 1 · 阻塞 0')
     // 结算概要（驱动侧与 progress 事件同源的起止记录——按 slug 分组：组首行状态计数 +
     // 任务行 `slug/local-id 标题 — 终态 · 耗时`；用户裁决 2026-10-28）
@@ -1304,8 +1304,8 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await untilSettled(built.driver)
     // ③ 启动接续在飞——零消息（进度事件投影）；⑮ 收口照旧
     expect(built.calls.filter((c) => c.method !== 'settle')).toEqual([])
-    expect(built.calls.at(-1)?.text).toContain('结束（等待超时）')
-    expect(built.calls.at(-1)?.text).toContain('提示用户"稍后重新执行 /run-dag-tasks feat-x"')
+    expect(built.calls.at(-1)?.text).toContain('任务源: feat-x — 超时')
+    expect(built.calls.at(-1)?.text).toContain('下一步动作: 按系统提示词的状态指引处理')
     // 1.5 场景码：③ 启动接续在飞 + ⑮ 等待超时（循环级）
     expect(built.progressCalls.find((e) => e.verb === 'startup')).toMatchObject({ scenario: S.startupResumeInflight, taskKey: 'feat-x/2.7', taskTitle: 'Task 2.7' })
     expect(built.progressCalls.find((e) => e.verb === 'timeout')).toMatchObject({ verb: 'timeout', status: 'blocked', scenario: S.loopTimeout, note: '等待超时' })
@@ -1415,7 +1415,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(built.h.addTaskInputs).toEqual([])
     // ⑩ followup 叙述在场（唤醒主 agent 分析——blocked-ask-user 挂起族通道）
     const ask = built.calls.find((c) => c.method === 'followup')
-    expect(ask?.text).toContain('无法自动处理——已向你发起问询')
+    expect(ask?.text).toContain('系统: 循环挂起，指引见系统提示词')
     expect(ask?.form).toBe('followup')
     expect(ask?.wakeup).toBe(true)
     // 挂起载荷：blocked-ask-user + 无进展处置历史行（阶梯记录）
@@ -1637,7 +1637,7 @@ describe('blocked 结算分支（图 C）', () => {
     const suspended = await untilSuspended(built.driver)
     // 死后继不静默：⑦ 静默径零出现（零自愈消息），blocked-ask-user followup + 挂起在场
     expect(built.calls.some((c) => c.text.includes('已自动创建修复任务'))).toBe(false)
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     expect(suspended.escalation.kind).toBe('blocked-ask-user')
     expect(built.h.claimInputs).toHaveLength(1) // 挂起停驻——零续领
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -1660,7 +1660,7 @@ describe('blocked 结算分支（图 C）', () => {
     await untilSettled(built.driver)
     // 活后继在场（interrupted 待 adopt 恢复）→ ⑦ 静默（R-Q4 零消息），零问询硬停
     expect(built.calls.some((c) => c.text.includes('已自动创建修复任务 fix-1'))).toBe(false)
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(false)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(false)
     expect(built.progressCalls.find((e) => e.verb === 'settle' && e.status === 'blocked')).toMatchObject({ scenario: S.blockedWithFix, taskKey: 'feat-x/2.5' })
   })
 
@@ -1680,7 +1680,7 @@ describe('blocked 结算分支（图 C）', () => {
     const suspended = await untilSuspended(built.driver)
     // 死后继（rejected）不静默：⑦ 静默径零出现，blocked-ask-user followup + 挂起在场
     expect(built.calls.some((c) => c.text.includes('已自动创建修复任务'))).toBe(false)
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     expect(suspended.escalation.kind).toBe('blocked-ask-user')
     await built.driver.stop({ ownerSessionId: OWNER })
   })
@@ -1826,7 +1826,7 @@ describe('blocked 结算分支（图 C）', () => {
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const suspended = await untilSuspended(built.driver)
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     expect(suspended.escalation).toEqual({
       kind: 'blocked-ask-user',
       ownerSessionId: OWNER,
@@ -1858,7 +1858,7 @@ describe('blocked 结算分支（图 C）', () => {
     // 缺席 = 静默续领：零处置叙述（⑧⑨⑩描述的动作未发生——不发）；blocked 无 pending 通路
     // → 池态判词机械接管 = ⑭ 受阻叙述 + 挂起待裁决（3b）
     expect(built.calls.some((c) => c.text.includes('[forge·自动处理]'))).toBe(false)
-    expect(built.calls.some((c) => c.text.includes('没有可执行的任务，且有任务阻塞中'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     expect(suspended.escalation).toEqual({
       kind: 'deadlock',
       ownerSessionId: OWNER,
@@ -2025,11 +2025,10 @@ describe('第一层机械守卫（decisions #11/#16）', () => {
     expect(retryEvents[1]?.note).toContain('第 2/3 次')
     expect(built.calls.filter((c) => c.method !== 'settle')).toEqual([])
     const halted = built.calls.find((c) => c.method === 'settle')
-    expect(halted?.text).toContain('启动子代理连续失败 3 次——循环已停止')
-    expect(halted?.text).toContain('阶段: 启动子代理')
-    expect(halted?.text).toMatch(/错误: .+subagent factory rejected/)
+    expect(halted?.text).toContain('[forge·循环结束] 任务源: feat-x — 连续失败')
+    expect(halted?.text).toContain('状态: 启动子代理连续失败 3 次')
     expect(halted?.wakeup).toBe(true) // ⑬ 结算单点唤醒（AC）
-    expect(halted?.text).toContain('提示用户"环境排查后重新开始 /run-dag-tasks feat-x"，并在问询中决定')
+    expect(halted?.text).toContain('下一步动作: 按系统提示词的状态指引处理')
     // 同实例不自动复活（登记表已删、无定时器存活）；新实例 = 新 guard 计数（可正常跑完）
     const recovery = build({ claim: [claimed('2.9'), NO_TASK], stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 })] })
     await recovery.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
@@ -2297,8 +2296,7 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const suspended = await untilSuspended(built.driver)
     const blocked = built.calls.find((c) => c.method === 'followup')
-    expect(blocked?.text).toContain('没有可执行的任务，且有任务阻塞中')
-    expect(blocked?.text).toContain('3.1（Task 3.1）· 4.1（Task 4.1）')
+    expect(blocked?.text).toContain('任务: 3.1（Task 3.1）· 4.1（Task 4.1）')
     // ⑭ 即时唤醒（AC）：send(nextStep, true)——阻塞清单上下文供主 agent 分析可解除性
     expect(blocked?.form).toBe('followup')
     expect(blocked?.wakeup).toBe(true)
@@ -2323,10 +2321,10 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     await untilSettled(built.driver)
     expect(built.h.claimInputs).toHaveLength(3) // 三轮等待判词后耐心耗尽
     const timeout = built.calls.find((c) => c.method === 'settle')
-    expect(timeout?.text).toContain('结束（等待超时）')
+    expect(timeout?.text).toContain('任务源: feat-x — 超时')
     expect(timeout?.wakeup).toBe(true) // ⑮ 结算单点唤醒（AC）
-    expect(timeout?.text).toContain('完成 4 · 阻塞 0 · 待处理 2')
-    expect(timeout?.text).toContain('提示用户"稍后重新执行 /run-dag-tasks feat-x"')
+    expect(timeout?.text).toContain('已完成 4 · 已阻塞 0 · 待处理 2')
+    expect(timeout?.text).toContain('下一步动作: 按系统提示词的状态指引处理')
     // 非干净收口（等待超时）消息同样不再附复盘指示段（S5 取消——指引在注入）
     expect(timeout?.text).not.toContain('【复盘与知识沉淀指示】')
   })
@@ -2378,7 +2376,7 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
     expect(built.calls.filter((c) => c.method !== 'settle')).toEqual([])
-    expect(built.calls.at(-1)?.text).toContain('全部任务已完成')
+    expect(built.calls.at(-1)?.text).toContain('全部完成')
   })
 })
 
@@ -2417,7 +2415,7 @@ describe('done 径承接检查（loop-phase-gate 提案⑤——open bug 无承�
     ]
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
-    expect(built.calls.at(-1)?.text).toContain('全部任务已完成')
+    expect(built.calls.at(-1)?.text).toContain('全部完成')
   })
 
   it('T10 反例二：无 open bug / bugs face 缺席 → 正常收口（机制惰性不判）', async () => {
@@ -2428,7 +2426,7 @@ describe('done 径承接检查（loop-phase-gate 提案⑤——open bug 无承�
     built.h.lists.created = [card('feat-x', '2.9', { taskStatus: 'interrupted' })]
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
-    expect(built.calls.at(-1)?.text).toContain('全部任务已完成')
+    expect(built.calls.at(-1)?.text).toContain('全部完成')
   })
 })
 
@@ -2648,7 +2646,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       ],
     })
     // ⑩ 叙述（挂起后 owner 对话面处置）
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
@@ -2740,7 +2738,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       limit: 6,
       history: ['第1次处置——决定创建修复任务（修选择器等待）', '第1次处置——修复任务创建被拒（修复链已达上限）'],
     })
-    expect(built.calls.some((c) => c.text.includes('无法自动处理——已向你发起问询'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))).toBe(true)
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
@@ -2777,7 +2775,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       history: ['第1次处置——决定上浮主会话处置'],
     })
     // 主会话叙述 = 摘要（首行截断）——全文零出现（decisions #24 分级呈现）
-    const notice = built.calls.find((c) => c.text.includes('无法自动处理——已向你发起问询'))
+    const notice = built.calls.find((c) => c.text.includes('系统: 循环挂起，指引见系统提示词'))
     expect(notice?.text).toContain('第一行构建环境缺失')
     expect(notice?.text).not.toContain('SHADOW-SECRET-VALUE')
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -2805,7 +2803,7 @@ describe('S1c 第三层问询（halted/裁决升级事件的问询投递）', ()
       { kind: 'halted', ownerSessionId: OWNER, source: SOURCE, attempts: 3, reason: HALTED_REASON },
     ])
     const halted = built.calls.find((c) => c.method === 'settle')
-    expect(halted?.text).toContain('启动子代理连续失败 3 次——循环已停止')
+    expect(halted?.text).toContain('状态: 启动子代理连续失败 3 次')
     expect(halted?.wakeup).toBe(true) // ⑬ 结算单点唤醒（AC）
     // 1.5 场景码：⑬ loop/halt（循环级进度事件）
     expect(built.progressCalls.find((e) => e.verb === 'halt')).toMatchObject({ verb: 'halt', status: 'blocked', scenario: S.loopHalt, note: HALTED_REASON })
@@ -3825,7 +3823,7 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
     expect(built.h.claimInputs).toHaveLength(3) // 恰好 maxRounds 轮——不多领
     const end = built.calls.at(-1)
     expect(end?.text).toContain('[forge·循环结束]')
-    expect(end?.text).toContain('达到最大轮次上限')
+    expect(end?.text).toContain('任务源: feat-x — 超时')
     // 非干净收口（轮次封顶）消息同样不再附复盘指示段
     expect(end?.text).not.toContain('【复盘与知识沉淀指示】')
   })
@@ -3850,7 +3848,7 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
     await untilSettled(built.driver)
     // rounds 保留（resume 不清零）→ 达上限 ⑮ 结束叙述收口，零续领
     expect(built.h.claimInputs).toHaveLength(1)
-    expect(built.calls.at(-1)?.text).toContain('达到最大轮次上限')
+    expect(built.calls.at(-1)?.text).toContain('任务源: feat-x — 超时')
   })
 })
 
@@ -4615,7 +4613,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilAwaiting(built)
-    expect(built.calls.at(-1)?.text).toContain('达到最大轮次上限')
+    expect(built.calls.at(-1)?.text).toContain('任务源: feat-x — 超时')
   })
 
   it('连续派发失败（spawn 连败 ×3 halted）：登记转等待处理册保留', async () => {
