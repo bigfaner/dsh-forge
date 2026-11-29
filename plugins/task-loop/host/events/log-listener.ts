@@ -13,6 +13,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { FORGE_DISPATCH_LOG_FILE } from "@dsh-forge/lib-api/forge-dir-segments";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
+import { consoleDiagFallback, type DiagLevel } from "@dsh-forge/lib-diag";
 // 派发事件日志文件名单源 = contracts forge-dir-segments。
 import type { ForgeEventBus } from "./bus.js";
 
@@ -57,6 +58,9 @@ export interface ForgeLogListenerOptions {
    *  isAbsolute——'D:/...' 型盘符拼写 POSIX 下为相对路径，join 后以进程 CWD 为根
    *  写散落文件，曾致仓库根 logs/ 污染与真实盘符根树——单源机械防线） */
   resolveContainerDir(event: ForgePluginEvent): string | undefined;
+  /** 诊断发射缝（目录解析不出/loop-state 落盘失败告警走 diag 面——AGENTS §7 不静默；
+   *  缺席 = console 按级兜底） */
+  readonly diag?: (line: string, level?: DiagLevel) => void;
 }
 
 /** 日志监听器（订阅面 handler 形状；attachForgeLogListener 挂总线） */
@@ -65,20 +69,35 @@ export interface ForgeLogListener {
   handle(event: ForgePluginEvent): void;
 }
 
-/** 建监听器（唯写者；写径 fail-soft——日志缺席不拖垮工具执行闭包，零日志代码纪律的另一半） */
+/** 建监听器（唯写者；写径 fail-soft——日志缺席不拖垮工具执行闭包，零日志代码纪律的另一半；
+ *  目录解析不出与 loop-state 落盘失败 = 诊断告警不静默，其余事件保持静默 fail-soft） */
 export function createForgeLogListener(options: ForgeLogListenerOptions): ForgeLogListener {
+  const warn = (line: string): void => (options.diag ?? consoleDiagFallback)(line, "warn");
   return {
     handle(event: ForgePluginEvent): void {
       try {
         const line = standardizeEvent(event);
         const containerDir = options.resolveContainerDir(event);
-        // 未解析/非绝对同丢行：相对拼写 join 后以进程 CWD 为根写散落文件（#61——单源机械防线）
-        if (typeof containerDir !== "string" || !isAbsolute(containerDir)) return;
+        // 未解析/非绝对同丢行：相对拼写 join 后以进程 CWD 为根写散落文件（#61——单源机械防线）；
+        // 丢行即告警不静默（落盘前提缺席可观测——end-of-loop-instruction 1.10）
+        if (typeof containerDir !== "string" || !isAbsolute(containerDir)) {
+          warn(
+            `[task-loop] 事件落盘容器目录解析不出（${containerDir === undefined ? "未解析" : "非绝对路径"}）——行丢弃不落盘：slug=${line.slug} type=${event.type} session=${event.sessionId}`,
+          );
+          return;
+        }
         const file = forgeLogFileOf(containerDir, line.slug);
         mkdirSync(dirname(file), { recursive: true });
         appendFileSync(file, `${JSON.stringify(line)}\n`, "utf8");
-      } catch {
-        // fail-soft 降级（本机文件面，Security ③ 同级敏感度）——发射方零感知
+      } catch (cause) {
+        // fail-soft 降级（本机文件面，Security ③ 同级敏感度）——发射方零感知；
+        // loop-state 落盘失败告警不静默（循环状态持久化行未写必须可查——1.10 告警纪律）
+        if (event.type === "loop-state") {
+          const slug = resolveLogSlug(event);
+          warn(
+            `[task-loop] loop-state 事件落盘失败 (${slug})：${cause instanceof Error ? cause.message : String(cause)}`,
+          );
+        }
       }
     },
   };

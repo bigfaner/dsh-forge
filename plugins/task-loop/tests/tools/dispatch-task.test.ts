@@ -41,8 +41,22 @@ function fakeDriver(overrides: Partial<Pick<LoopDriver, "start">> = {}): LoopDri
   } as unknown as LoopDriver;
 }
 
-function toolDeps(registry: LoopAwaitingRegistry, driver: LoopDriver, events?: { readonly emit: (e: ForgePluginEvent) => void }) {
-  return { verbDeps: {} as never, resolveProjectKey: () => "pk", loop: { driver, registry, ...(events !== undefined ? { events } : {}) } };
+function toolDeps(
+  registry: LoopAwaitingRegistry,
+  driver: LoopDriver,
+  events?: { readonly emit: (e: ForgePluginEvent) => void; readonly remember?: (sessionId: string, dir: string) => void },
+  containerDirOf?: (projectId: string) => string,
+) {
+  return {
+    verbDeps: {} as never,
+    resolveProjectKey: () => "pk",
+    loop: {
+      driver,
+      registry,
+      ...(events !== undefined ? { events } : {}),
+      ...(containerDirOf !== undefined ? { containerDirOf } : {}),
+    },
+  };
 }
 
 const execOf = (sessionId: string): TaskToolExecFace => ({ sessionId });
@@ -149,5 +163,36 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
     expect(result.kind).toBe("claimed");
     expect(record.takeoverSessions.has("me")).toBe(true);
+  });
+
+  it("认领时点补记容器目录（events.remember(sessionId, containerDirOf(projectId))——loop-state 落盘归属前提）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registryAwaiting(record);
+    const driver = fakeDriver();
+    const remembered: string[] = [];
+    const tool = createDispatchTaskTool(
+      toolDeps(registry, driver, { emit: () => {}, remember: (id, dir) => remembered.push(`${id}|${dir}`) }, (projectId) => `T:/containers/${projectId}`),
+    );
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result.kind).toBe("claimed");
+    // 补记 = 认领会话 id × 登记绑定容器的目录（record.projectId = "pk"）
+    expect(remembered).toEqual(["me|T:/containers/pk"]);
+  });
+
+  it("目录缝缺席（remember/containerDirOf 缺一）= 零直记零行为变化", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registryAwaiting(record);
+    const driver = fakeDriver();
+    // 只有 emit 无 remember：缺 remember
+    const tool1 = createDispatchTaskTool(toolDeps(registry, driver, { emit: () => {} }));
+    expect(((await tool1.execute({ slug: SLUG }, execOf("me"))) as { kind: string }).kind).toBe("claimed");
+    // 只有 remember 无 containerDirOf：缺目录来源（用新登记表避免 entitled 短路）
+    const registry2 = registryAwaiting(awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }));
+    const remembered: string[] = [];
+    const tool2 = createDispatchTaskTool(
+      toolDeps(registry2, driver, { emit: () => {}, remember: (id, dir) => remembered.push(`${id}|${dir}`) }),
+    );
+    expect(((await tool2.execute({ slug: SLUG }, execOf("me"))) as { kind: string }).kind).toBe("claimed");
+    expect(remembered).toEqual([]);
   });
 });

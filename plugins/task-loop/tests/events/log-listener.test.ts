@@ -331,27 +331,86 @@ describe("readForgeEventLog（JSONL 读回——串联读法载面）", () => {
 });
 
 
-// ─────────────────────────── 3.4 接线增补：未解析目录 = 丢行不落相对路径 ───────────────────────────
+// ─────────────────────────── 3.4 接线增补 + 1.10 告警：未解析目录 = 丢行 + warn 不静默 ───────────────────────────
 
-describe("resolveContainerDir 未解析（undefined/空串/非绝对）——fail-soft 丢行", () => {
-  it("undefined 与空串两形：零文件写出（绝不以进程 CWD 为根写相对路径）", () => {
+describe("resolveContainerDir 未解析（undefined/空串/非绝对）——丢行 + 诊断告警不静默", () => {
+  it("undefined 与空串两形：warn 告警 + 零文件写出（绝不以进程 CWD 为根写相对路径）", () => {
     for (const dir of [undefined, ""]) {
-      const listener = createForgeLogListener({ resolveContainerDir: () => dir });
+      const warns: string[] = [];
+      const listener = createForgeLogListener({ resolveContainerDir: () => dir, diag: (line) => warns.push(line) });
       expect(() =>
         listener.handle({ ts: Date.now(), sessionId: "s", slug: "c", type: "no-ready-task", payload: {} }),
       ).not.toThrow();
+      expect(warns).toHaveLength(1);
+      expect(warns[0]).toContain("容器目录解析不出");
+      expect(warns[0]).toContain("行丢弃");
       expect(existsSync(join(process.cwd(), "logs", "c.jsonl"))).toBe(false);
     }
   });
 
-  it("#61 非绝对路径同丢行：相对拼写连目录都不建（Windows 盘符夹具 D:/... 的 POSIX 形态——曾以 CWD 为根写散落树）", () => {
+  it("#61 非绝对路径同丢行（warn 告警）：相对拼写连目录都不建（Windows 盘符夹具 D:/... 的 POSIX 形态——曾以 CWD 为根写散落树）", () => {
     const relative = join("rel-containers", "demo@abcd1234"); // 各平台恒相对拼写
-    const listener = createForgeLogListener({ resolveContainerDir: () => relative });
+    const warns: string[] = [];
+    const listener = createForgeLogListener({ resolveContainerDir: () => relative, diag: (line) => warns.push(line) });
     expect(() =>
       listener.handle({ ts: Date.now(), sessionId: "s", slug: "c61", type: "no-ready-task", payload: {} }),
     ).not.toThrow();
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toContain("非绝对路径");
     expect(existsSync(join(process.cwd(), "rel-containers"))).toBe(false); // mkdirSync 均不触
     expect(existsSync(join(process.cwd(), "logs", "c61.jsonl"))).toBe(false);
+  });
+
+  it("诊断缝缺席 = console 兜底不抛（行为零变化——丢行语义保持）", () => {
+    const listener = createForgeLogListener({ resolveContainerDir: () => undefined });
+    expect(() =>
+      listener.handle({ ts: Date.now(), sessionId: "s", slug: "c", type: "no-ready-task", payload: {} }),
+    ).not.toThrow();
+  });
+});
+
+// ─────────────────────────── 1.10 告警：loop-state 落盘失败 = warn 不静默 ───────────────────────────
+
+describe("loop-state 事件落盘失败——诊断告警不静默", () => {
+  let home: string;
+
+  beforeAll(() => {
+    home = mkdtempSync(join(tmpdir(), "forge-log-warn-"));
+  });
+
+  afterAll(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  /** loop-state 事件构造（信封形状 = driver.ts emitLoopState 同形） */
+  function loopStateEvent(): ForgePluginEvent {
+    return {
+      ts: Date.now(),
+      sessionId: "owner-1",
+      slug: "feat-warn",
+      type: "loop-state",
+      payload: { verb: "startup", scenario: "loop/stopped", status: "completed", ownerSessionId: "owner-1", takeoverSessions: [], contextSlug: "feat-warn" },
+    } as ForgePluginEvent;
+  }
+
+  it("容器目录不可写（文件占位）→ loop-state 写盘失败 warn 告警，不抛", () => {
+    const notADir = join(home, "occupied");
+    writeFileSync(notADir, "x", "utf8"); // 文件占位——mkdirSync 必败
+    const warns: string[] = [];
+    const listener = createForgeLogListener({ resolveContainerDir: () => notADir, diag: (line) => warns.push(line) });
+    expect(() => listener.handle(loopStateEvent())).not.toThrow();
+    expect(warns.some((line) => line.includes("loop-state 事件落盘失败") && line.includes("feat-warn"))).toBe(true);
+  });
+
+  it("非 loop-state 写盘失败保持静默 fail-soft（发射方零感知语义不变）", () => {
+    const notADir = join(home, "occupied-2");
+    writeFileSync(notADir, "x", "utf8");
+    const warns: string[] = [];
+    const listener = createForgeLogListener({ resolveContainerDir: () => notADir, diag: (line) => warns.push(line) });
+    expect(() =>
+      listener.handle({ ts: Date.now(), sessionId: "s", slug: "x", type: "task-claimed", payload: { taskKey: "x/1.1" } } as ForgePluginEvent),
+    ).not.toThrow();
+    expect(warns).toEqual([]);
   });
 });
 

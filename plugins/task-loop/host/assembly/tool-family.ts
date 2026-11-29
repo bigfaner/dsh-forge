@@ -368,7 +368,14 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   });
 
   // ── 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）──
-  const loop = { driver, registry, ...(services.forgeEvents !== undefined ? { events: services.forgeEvents } : {}) };
+  const loop = {
+    driver,
+    registry,
+    ...(services.forgeEvents !== undefined ? { events: services.forgeEvents } : {}),
+    // 认领时点容器目录补记（end-of-loop-instruction 1.10）：目录来源缝随 events 同注——
+    // 缺席 = 零直记零行为变化
+    ...(services.forgeEvents !== undefined && services.containerDirOf !== undefined ? { containerDirOf: services.containerDirOf } : {}),
+  };
   // spec 机械段一现查缝（bug ec682458——add_tasks 建卡径触发 approved spec 开工）：
   // spec 插件 forgeSpecs 服务经 ctx.reflect 官方面现查（AGENTS 1.6 每消费点调用期求值
   // 不缓存）；spec 插件缺席/劣形/反射通道异常 = undefined（fail-soft，机械段一跳过）。

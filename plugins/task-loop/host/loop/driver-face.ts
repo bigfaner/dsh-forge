@@ -276,5 +276,17 @@ export type LoopToolDeps = {
    * 事件发射缝（可选——loop-state 认领/确认清除径：bus 直通 dispatch.jsonl 唯一写者落盘。
    * 缺席 = 零发射 fail-soft——工具响应零依赖）。
    */
-  readonly events?: { readonly emit: (event: ForgePluginEvent) => void };
+  readonly events?: {
+    readonly emit: (event: ForgePluginEvent) => void;
+    /**
+     * 直记会话 → 容器目录（认领时点补记——认领会话的 loop-state 事件经 sink.dirOf
+     * 归属落盘；幂等，缺席 = 零直记零行为变化）。
+     */
+    readonly remember?: (sessionId: string, dir: string) => void;
+  };
+  /**
+   * projectId → 容器目录（认领径 remember 的目录来源——登记绑定的容器，非调用方 cwd
+   * 派生；缺席 = 零直记零行为变化）。
+   */
+  readonly containerDirOf?: (projectId: string) => string;
 };

@@ -297,6 +297,12 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
           awaitingRecord.ownerSessionId === sessionId || awaitingRecord.takeoverSessions.has(sessionId);
         if (!entitled) {
           awaitingRecord.takeoverSessions.add(sessionId); // 认领写点（接管集随登记保留/蒸发）
+          // 容器目录补记（认领时点——落盘前提；认领会话的 loop-state 事件经 sink.dirOf
+          // 归属落盘。目录 = 登记绑定容器的 containerDirOf(projectId)，非调用方 cwd 派生；
+          // 记忆幂等，缝缺席 = 零直记零行为变化）
+          if (deps.loop.events?.remember !== undefined && deps.loop.containerDirOf !== undefined) {
+            deps.loop.events.remember(sessionId, deps.loop.containerDirOf(awaitingRecord.projectId));
+          }
           // loop-state（认领时点——状态沿用上一条，接管会话入载荷；登记保留、循环不启动）
           emitLoopStateEvent({
             ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),

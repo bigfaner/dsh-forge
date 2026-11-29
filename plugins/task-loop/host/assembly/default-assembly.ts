@@ -398,7 +398,10 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
       // 会话目录缺席的 fail-loud 由 projectKeyOfCwd 上抛、sink.prepare 直通）。
       resolveDir: async (workspaceDir) => containerDirDefaultOf!(projectKeyOfCwd(workspaceDir)),
     });
-    detachLogListener = attachForgeLogListener(bus, { resolveContainerDir: (event) => sink.dirOf(event.sessionId) });
+    detachLogListener = attachForgeLogListener(bus, {
+      resolveContainerDir: (event) => sink.dirOf(event.sessionId),
+      ...(diag !== undefined ? { diag } : {}), // 目录解析不出/loop-state 落盘失败告警（1.10）
+    });
     forgeEvents = sink;
     diag?.("[task-loop] forge 事件日志链装配（tasksHome 注入）——{slug}/dispatch.jsonl 落盘启用", "info");
   }
