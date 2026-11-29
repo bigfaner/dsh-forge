@@ -13,7 +13,7 @@
 // 在场时 DELETE 守护行即 ABORT）。
 import type { Migration } from "@dsh-forge/lib-db";
 
-/** v2 迁移（version 2——TASK_LOOP_DB_SCHEMA_VERSION = 2 见 version-1 版本上限）。 */
+/** v2 迁移（version 2——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 3）。 */
 export const TASK_LOOP_MIGRATIONS_V2: readonly Migration[] = [
   {
     version: 2,

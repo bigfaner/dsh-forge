@@ -26,7 +26,6 @@ description: 把共识终态（spec / 用户直接拆解）转化为任务容器
 - 依赖排序：拆解产出按执行序排列；`depends_on` 用批内 `local_id` 表达（批内互引合法）。要让既有任务等待新任务：新任务建卡时写 `depends_on`，再用 update_task 调整后继任务的依赖（两步，不原子）；依赖边错误（漏边、多边、时序颠倒）经 update_task 的 `depends_on` 增删（`add` / `remove`）修正。
 - 专家指派：每任务**必填** `expert` = 专家键（形制 ^[a-z][a-z0-9-]*$，如 ui-craftsman / feature-builder）；可用专家键经 list_experts 查询——专家团在场时键须存在且启用，缺席时只校验键形制。
 - facets：每任务**必填非空**，声明交付触及的运行期装配面（取值限工具 schema 词表；多个面从严）。spec 在场时可参考交付档位期望面取值。
-- facets 提示：spec 在场时，另把交付档位期望面（档位→面映射：ui / api / pure-logic / docs）经 `context` 的 `facets` 键逗号分隔预填进任务定义（如 `facets=ui,api`）——纯文本随 acceptance_criteria 走，task 侧零 spec 感知；worker 结算自报 facets ≠ 该提示时 submit_task 仅 warn 提示（不拒写）。无 spec 或无面可判时省略该键。
 - 其余格填空：`brief` 写清任务目标正文（spec 缺席时它是 worker 的唯一定义源；估时、破坏性标记、覆盖率期望以普通文字写在这里）；`scope` 用结构化三键（created/modified/removed，相对项目根路径）；`context` 用 KEY=VALUE 数组（键唯一）。
 
 ## 四、收尾模板（抄写降为填空——模板即合法入参）
@@ -48,7 +47,7 @@ add_tasks({
       priority: "P1",                    // 可选
       complexity: "medium",              // 可选
       scope: { created: [], modified: [], removed: [] },  // 可选，相对路径
-      context: ["KEY=VALUE", "facets=<ui,api>"],  // facets 提示格：交付档位期望面逗号分隔；无面省略
+      context: ["KEY=VALUE"],            // 可选，附加上下文（键唯一）
       depends_on: ["<批内 local_id>"],   // 可选，批内互引或同容器既有任务
       fix_of: { slug: "<源任务 slug>", local_id: "<源任务 local_id>" },  // 可选，修复链
     },
@@ -95,5 +94,4 @@ add_tasks({
 6. `acceptance_criteria`：与 AC 判据逐字一致（禁转述/缩写/改写）。
 7. `depends_on`：批内 local_id 或同容器既有任务；无悬空引用、无环。
 8. fix 链：`fix_of` 的 slug + local_id 成对；源任务已 blocked 时 block_source 必为 true；修复链深有上限（沿修复关系列计算）。
-9. facets 提示：交付档位期望面经 `context` 的 `facets` 键逗号分隔预填（如 `facets=ui,api`）；无面可判时明确省略，不留空串。
-10. 粒度：对照第三节上限逐任务检查——验收判据 ≤3 条且 `scope` 不跨 ≥4 个互不相关的目录；命中即建议再拆。
+9. 粒度：对照第三节上限逐任务检查——验收判据 ≤3 条且 `scope` 不跨 ≥4 个互不相关的目录；命中即建议再拆。

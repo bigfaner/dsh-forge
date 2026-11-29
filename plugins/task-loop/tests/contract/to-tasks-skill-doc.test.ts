@@ -70,11 +70,20 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("阻断级");
     expect(doc).toContain("建议级");
     expect(doc).toContain("必须修订后才进入派发");
-    // 修订只经 update_task；依赖边经 depends_on 增删；复审一轮；呈报
+    // 阻断级穷举七项逐项独有锚（bug 00a3c8ca——只锚「阻断级」宽泛词时删任一项测试仍绿）
+    expect(doc).toContain("漏判据");
+    expect(doc).toContain("判据改写");
+    expect(doc).toContain("判据互斥");
+    expect(doc).toContain("任务冲突");
+    expect(doc).toContain("不可执行");
+    expect(doc).toContain("任务夹带 spec 没要求的内容");
+    expect(doc).toContain("spec 方案的承诺无任务承载");
+    // spec 自身问题时独有锚——不改 spec、停下呈给用户（「停下呈给用户」在复审句也出现，此处用整句独锚）
+    expect(doc).toContain("不改 spec，停下呈给用户");
+    // 修订只经 update_task；依赖边经 depends_on 增删；复审一轮
     expect(doc).toContain("update_task");
     expect(doc).toContain("`add` / `remove`");
     expect(doc).toContain("复审一轮");
-    expect(doc).toContain("停下呈给用户");
   });
 
   it("拆解粒度上限在位（判据 >3 条或 scope 跨 ≥4 个互不相关目录；自查清单含粒度检查条目）", () => {
@@ -84,7 +93,15 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("建议再拆");
     expect(doc).toContain("自行斟酌");
     // 自查清单粒度条目
-    expect(doc).toContain("10. 粒度：对照第三节上限逐任务检查");
+    expect(doc).toContain("9. 粒度：对照第三节上限逐任务检查");
+  });
+
+  it("退役机制零残留（facets 经 context 预填 / submit_task 仅 warn 提示已在阶段二退役——facets 改为任务定义必填列，submit_task 无 facets 入参）", () => {
+    expect(doc).not.toContain("facets 提示");
+    expect(doc).not.toContain("facets 提示格");
+    expect(doc).not.toContain("经 `context` 的 `facets` 键");
+    expect(doc).not.toContain("仅 warn 提示");
+    expect(doc).not.toContain("facets=<ui,api>");
   });
 
   it("收尾模板与 add_tasks 工具 schema 必填参数逐项对读一致（模板格覆盖每个必填参数与任务项 12 键）", () => {
