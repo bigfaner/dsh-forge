@@ -40,13 +40,51 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toMatch(/^description: /m);
   });
 
-  it("六章骨架在位（适用与前置/spec 探测分叉/拆解规则/收尾模板/判例检索提示/自查清单）", () => {
+  it("七章骨架在位（适用与前置/spec 探测分叉/拆解规则/收尾模板/判例检索提示/收尾复核/自查清单）", () => {
     expect(doc).toContain("## 一、适用与前置");
     expect(doc).toContain("## 二、spec 在场探测分叉");
     expect(doc).toContain("## 三、拆解规则");
     expect(doc).toContain("## 四、收尾模板");
     expect(doc).toContain("## 五、判例检索提示");
-    expect(doc).toContain("## 六、自查清单");
+    expect(doc).toContain("## 六、收尾复核（建卡后、派发前）");
+    expect(doc).toContain("## 七、自查清单");
+  });
+
+  it("收尾复核一节在位（委派步骤 / 输入来源 / 无 spec 径 / 四面 / 两级划分 / 修订复审呈报）", () => {
+    // 委派步骤：建卡后、派发前固定委派专家键 task-reviewer
+    expect(doc).toContain("## 六、收尾复核");
+    expect(doc).toContain("task-reviewer");
+    expect(doc).toContain("主会话");
+    // 输入来源：forge_resolve_path 解析 spec.md 绝对路径 + 容器 slug 写入委派指令
+    expect(doc).toContain("forge_resolve_path");
+    expect(doc).toContain("spec.md");
+    expect(doc).toContain("容器 slug");
+    // 无 spec 径：不带路径，跳过忠实度面，其余三面照常
+    expect(doc).toContain("不带 spec.md 路径");
+    expect(doc).toContain("对 spec 的忠实度");
+    // 四个面
+    expect(doc).toContain("判据自身矛盾");
+    expect(doc).toContain("任务间冲突");
+    expect(doc).toContain("可执行性");
+    // 两级划分：阻断级穷举 + 建议级；阻断级修订后才派发
+    expect(doc).toContain("阻断级");
+    expect(doc).toContain("建议级");
+    expect(doc).toContain("必须修订后才进入派发");
+    // 修订只经 update_task；依赖边经 depends_on 增删；复审一轮；呈报
+    expect(doc).toContain("update_task");
+    expect(doc).toContain("`add` / `remove`");
+    expect(doc).toContain("复审一轮");
+    expect(doc).toContain("停下呈给用户");
+  });
+
+  it("拆解粒度上限在位（判据 >3 条或 scope 跨 ≥4 个互不相关目录；自查清单含粒度检查条目）", () => {
+    expect(doc).toContain("粒度过大上限");
+    expect(doc).toContain(">3 条");
+    expect(doc).toContain("≥4 个互不相关的目录");
+    expect(doc).toContain("建议再拆");
+    expect(doc).toContain("自行斟酌");
+    // 自查清单粒度条目
+    expect(doc).toContain("10. 粒度：对照第三节上限逐任务检查");
   });
 
   it("收尾模板与 add_tasks 工具 schema 必填参数逐项对读一致（模板格覆盖每个必填参数与任务项 12 键）", () => {

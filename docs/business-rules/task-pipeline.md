@@ -7,6 +7,14 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 > 任务域（每工作区任务库 forge.db）的域不变量：状态机纪律、派发与恢复、审计 append-only、面分治授权、发现面单向吸收、任务-会话挂接双源。
 
+## 拆解流程（to-tasks）
+
+### BIZ-task-016: 拆解收尾复核（建卡后、派发前）
+
+**Rule**: `to-tasks` 全批建卡并过自查清单后，收尾固定委派拆解复核专家 `task-reviewer`（主会话经 expert-squad 的 delegate_expert 执行；输入 = 主会话先经 forge_resolve_path（spec.dir，入参 spec slug）解析的 spec.md 绝对路径 + 容器 slug，专家不自行解析目录）。复核四面对照整批任务卡：对 spec 的忠实度（无 spec 的拆解径跳过此面）、判据自身矛盾、任务间冲突、可执行性。结论两级：**阻断级**（穷举：漏判据、判据改写、判据互斥、任务冲突、不可执行、任务夹带 spec 没要求的内容、spec 方案的承诺无任务承载）必须修订后才进入派发——修订只经 update_task 改写，依赖边错误经其 `depends_on` 增删（`add` / `remove`）修正，改后交同一专家复审一轮，仍有阻断级问题或问题出在 spec 自身则停下呈给用户；**建议级**（其余意见，含粒度过大）由拆解 agent 自行斟酌。拆解粒度上限：一任务验收判据 >3 条或 `scope` 跨 ≥4 个互不相关的目录即建议再拆。复核为技能文档约束的软规矩，不设程序硬门、派发不被拦截。
+**Context**: 拆解质量问题（漏承诺、夹带、判据改写）在派发前暴露，而非 worker 阻塞或验收时；spec 正本为忠实度唯一对照源。
+**Source**: spec task-loop-decomposition-review（Goal #2——to-tasks 收尾复核步骤）
+
 ## 状态机与转移
 
 ### BIZ-task-001: 状态机八态封闭与转移纪律
