@@ -7,14 +7,17 @@
 import { watch as fsWatch } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { listWorktrees } from './worktree-ops.js'
-import type { WorktreeEntry } from './worktree-ops.js'
+import { listWorktrees, aheadBehind } from './worktree-ops.js'
+import type { WorktreeEntry, AheadBehind } from './worktree-ops.js'
 import { consoleDiagFallback } from './diag-fallback.js'
 import { normalizePathForCompare } from './seal-guard.js'
 import { commonDirAnchor } from './git-anchor.js'
 
 /** 清单缓存 TTL（固定常量——读取时惰性比对，无定时器） */
 export const LIST_TTL_MS = 5 * 60 * 1000
+
+/** aheadBehind 缓存缺省 TTL（spec：缺省 60 秒，实际有效期经读取入口 ttlMs 传入可覆盖） */
+export const AHEAD_BEHIND_TTL_MS = 60 * 1000
 
 /** 诊断缝（分级最小面——缓存命中 debug、缓存失效 info；AGENTS §7 禁直落 console） */
 export interface WorktreeListDiag {
@@ -96,11 +99,18 @@ export function readWorktreeList(projectRoot: string, deps: WorktreeListReadDeps
 
 /**
  * 清单缓存失效：projectRoot 缺席 = 全清（保守——重填成本一次 git 读）。
+ * aheadBehind 缓存同链失效（project-git-read-caching 2.1——建删树/提交检出唯一失效出口）。
  * info 诊断留痕（失效面可观测）。
  */
 export function invalidateWorktreeList(projectRoot?: string, deps: WorktreeListInvalidateDeps = {}): void {
-  if (projectRoot === undefined) listCache.clear()
-  else listCache.delete(normalizePathForCompare(projectRoot))
+  if (projectRoot === undefined) {
+    listCache.clear()
+    aheadBehindCache.clear()
+  } else {
+    const key = normalizePathForCompare(projectRoot)
+    listCache.delete(key)
+    aheadBehindCache.delete(key)
+  }
   diagOf(deps).info(
     `[git-worktree] worktree-list-cache-invalidate：清单缓存失效（${projectRoot === undefined ? '全清' : normalizePathForCompare(projectRoot)}）`,
   )
@@ -285,4 +295,72 @@ export function closeAllWorktreeListWatchers(): number {
   noCacheRoots.clear()
   commonDirMemo.clear()
   return closed
+}
+
+// ── aheadBehind 缓存（project-git-read-caching 2.1）──
+// 键 = （归一化工作树路径, 分支），值为 ahead/behind 结果。有效期经读取入口 ttlMs 传入
+// （毫秒，缺省 60 秒），到期后下一次读取重新执行 git。无上游的空结果（null）进缓存，
+// 有效期内不重复探测上游；探测失败不进缓存——执行器契约两态分明（返回 null / 抛错），
+// 缓存层不把失败折成 null。同一键的在途请求共享同一 Promise，失败同样共享。
+// 失效与清单缓存共用唯一出口（invalidateWorktreeList——service.ts 建删树/提交检出已接）。
+
+/** aheadBehind 读面执行器（生产缺省 = worktree-ops.aheadBehind；null = 无上游，抛错 = 探测失败） */
+export type AheadBehindExecutor = (worktreePath: string, branch: string) => Promise<AheadBehind | null>
+
+export interface AheadBehindReadDeps {
+  readonly executor?: AheadBehindExecutor | undefined
+  readonly diag?: WorktreeListDiag | undefined
+  readonly now?: WorktreeListClock | undefined
+  /** 有效期毫秒数（可配置注入——2.2 由插件装载配置下发；缺省 AHEAD_BEHIND_TTL_MS） */
+  readonly ttlMs?: number | undefined
+}
+
+interface AheadBehindCell {
+  readonly counts: AheadBehind | null
+  readonly fetchedAt: number
+}
+
+// 模块级单例（与清单缓存同例）：外层键 = 归一化工作树路径（支持按项目根整链失效），
+// 内层键 = 分支名。
+const aheadBehindCache = new Map<string, Map<string, AheadBehindCell>>()
+const aheadBehindInFlight = new Map<string, Promise<AheadBehind | null>>()
+
+/**
+ * aheadBehind 读取入口：命中未过期缓存零 git 执行（debug 诊断）；在途请求合并且失败
+ * 同样共享（同一 Promise——等待方得到同样的 rejection）；失败不写缓存，下次读取重跑。
+ */
+export function readAheadBehind(worktreePath: string, branch: string, deps: AheadBehindReadDeps = {}): Promise<AheadBehind | null> {
+  const rootKey = normalizePathForCompare(worktreePath)
+  const branchKey = branch
+  const diag = diagOf(deps)
+  const now = clockOf(deps)
+  const ttlMs = deps.ttlMs ?? AHEAD_BEHIND_TTL_MS
+  const cached = aheadBehindCache.get(rootKey)?.get(branchKey)
+  if (cached !== undefined && now() - cached.fetchedAt < ttlMs) {
+    diag.debug(`[git-worktree] ahead-behind-cache-hit：领先落后缓存命中（TTL 内）：${rootKey}#${branchKey}`)
+    return Promise.resolve(cached.counts)
+  }
+  if (cached !== undefined) {
+    const branchMap = aheadBehindCache.get(rootKey)
+    branchMap?.delete(branchKey) // 过期惰性驱逐（读时比对，无定时器）
+    if (branchMap !== undefined && branchMap.size === 0) aheadBehindCache.delete(rootKey)
+  }
+  const compositeKey = `${rootKey}#${branchKey}`
+  const pending = aheadBehindInFlight.get(compositeKey)
+  if (pending !== undefined) return pending
+  const request = (deps.executor ?? aheadBehind)(worktreePath, branch).then(
+    (counts) => {
+      aheadBehindInFlight.delete(compositeKey)
+      const branchMap = aheadBehindCache.get(rootKey) ?? new Map<string, AheadBehindCell>()
+      branchMap.set(branchKey, { counts, fetchedAt: now() })
+      aheadBehindCache.set(rootKey, branchMap)
+      return counts
+    },
+    (cause: unknown) => {
+      aheadBehindInFlight.delete(compositeKey) // 失败不写缓存——下次读取重新探测
+      throw cause
+    },
+  )
+  aheadBehindInFlight.set(compositeKey, request)
+  return request
 }

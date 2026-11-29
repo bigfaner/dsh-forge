@@ -8,10 +8,12 @@ import { join } from 'node:path'
 import { createWorktreeRpcService, invalidateResolveCaches } from './service.js'
 import { normalizePathForCompare } from './seal-guard.js'
 import {
+  AHEAD_BEHIND_TTL_MS,
   LIST_TTL_MS,
   closeAllWorktreeListWatchers,
   ensureWorktreeListWatcher,
   invalidateWorktreeList,
+  readAheadBehind,
   readWorktreeList,
   registerWorktreeListInvalidationSource,
   type PathWatcher,
@@ -202,6 +204,117 @@ describe('invalidate 范围', () => {
     const a3 = makeExecutor(entries)
     await readWorktreeList('C:/a', { executor: a3.executor, now: () => now })
     expect(a3.calls()).toBe(1)
+  })
+})
+
+// ── aheadBehind 缓存（project-git-read-caching 2.1）──
+// 假执行器返回 AheadBehind | null（无上游）或抛错（探测失败）——两态分明，缓存层不折错。
+const counts = { ahead: 1, behind: 2 }
+
+/** 假 aheadBehind 执行器（计数 + 可编程结果；null = 无上游，Error = 探测失败） */
+function makeAheadBehindExecutor(result: { ahead: number; behind: number } | null | Error) {
+  let calls = 0
+  const executor = vi.fn(async () => {
+    calls += 1
+    if (result instanceof Error) throw result
+    return result
+  })
+  return { executor, calls: () => calls }
+}
+
+describe('readAheadBehind 缓存有效期', () => {
+  beforeEach(() => invalidateWorktreeList()) // 清单与 aheadBehind 同链失效——顺带清残留
+
+  it('同一工作树与分支在有效期内重复请求只执行一次 git', async () => {
+    let now = 0
+    const first = makeAheadBehindExecutor(counts)
+    await expect(readAheadBehind('C:/repo', 'main', { executor: first.executor, now: () => now, ttlMs: 60_000 })).resolves.toEqual(counts)
+    expect(first.calls()).toBe(1)
+    const second = makeAheadBehindExecutor(counts)
+    await expect(readAheadBehind('C:/repo', 'main', { executor: second.executor, now: () => now, ttlMs: 60_000 })).resolves.toEqual(counts)
+    expect(second.calls()).toBe(0) // 有效期内命中缓存——零 git 执行
+  })
+
+  it('有效期届满后下一次请求重新执行 git', async () => {
+    let now = 0
+    const first = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: first.executor, now: () => now, ttlMs: 60_000 })
+    now += AHEAD_BEHIND_TTL_MS - 1
+    const within = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: within.executor, now: () => now, ttlMs: 60_000 })
+    expect(within.calls()).toBe(0) // 边界内命中
+    now += 1
+    const after = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: after.executor, now: () => now, ttlMs: 60_000 })
+    expect(after.calls()).toBe(1) // 到期重跑
+  })
+
+  it('无上游的空结果（null）进入缓存——有效期内不重复探测上游', async () => {
+    let now = 0
+    const first = makeAheadBehindExecutor(null)
+    await expect(readAheadBehind('C:/repo', 'lonely', { executor: first.executor, now: () => now, ttlMs: 60_000 })).resolves.toBeNull()
+    const second = makeAheadBehindExecutor(null)
+    await expect(readAheadBehind('C:/repo', 'lonely', { executor: second.executor, now: () => now, ttlMs: 60_000 })).resolves.toBeNull()
+    expect(second.calls()).toBe(0)
+  })
+
+  it('探测失败不进入缓存——下一次请求重新探测', async () => {
+    let now = 0
+    const failure = new Error('git rev-list exploded')
+    const failing = makeAheadBehindExecutor(failure)
+    await expect(readAheadBehind('C:/repo', 'main', { executor: failing.executor, now: () => now, ttlMs: 60_000 })).rejects.toBe(failure)
+    const retry = makeAheadBehindExecutor(counts)
+    await expect(readAheadBehind('C:/repo', 'main', { executor: retry.executor, now: () => now, ttlMs: 60_000 })).resolves.toEqual(counts)
+    expect(retry.calls()).toBe(1) // 失败未污染缓存——重试真实执行
+  })
+})
+
+describe('readAheadBehind 并发合并', () => {
+  beforeEach(() => invalidateWorktreeList())
+
+  it('同一工作树与分支的两个并发请求共享同一 Promise——git 只执行一次、结果相同', async () => {
+    const first = readAheadBehind('C:/repo', 'main', { executor: makeAheadBehindExecutor(counts).executor, ttlMs: 60_000 })
+    const second = readAheadBehind('C:/repo', 'main', { executor: makeAheadBehindExecutor(counts).executor, ttlMs: 60_000 })
+    const [a, b] = await Promise.all([first, second])
+    expect(a).toEqual(b)
+    expect(a).toEqual(counts)
+  })
+
+  it('合并中的首个请求失败时，等待的请求得到同样的失败结果，不各自重试', async () => {
+    const failure = new Error('probe failed')
+    const failing = makeAheadBehindExecutor(failure)
+    const first = readAheadBehind('C:/repo', 'main', { executor: failing.executor, ttlMs: 60_000 })
+    const second = readAheadBehind('C:/repo', 'main', { executor: failing.executor, ttlMs: 60_000 })
+    await expect(first).rejects.toBe(failure)
+    await expect(second).rejects.toBe(failure)
+    expect(failing.calls()).toBe(1)
+  })
+
+  it('不同分支不同键——不共享在途请求，各自执行', async () => {
+    const a = makeAheadBehindExecutor(counts)
+    const b = makeAheadBehindExecutor(null)
+    const [ra, rb] = await Promise.all([
+      readAheadBehind('C:/repo', 'main', { executor: a.executor, ttlMs: 60_000 }),
+      readAheadBehind('C:/repo', 'other', { executor: b.executor, ttlMs: 60_000 }),
+    ])
+    expect(a.calls()).toBe(1)
+    expect(b.calls()).toBe(1)
+    expect(ra).toEqual(counts)
+    expect(rb).toBeNull()
+  })
+})
+
+describe('aheadBehind 失效出口与清单缓存共用', () => {
+  beforeEach(() => invalidateWorktreeList())
+
+  it('invalidateWorktreeList 同链清 aheadBehind 缓存——失效后重新执行 git', async () => {
+    let now = 0
+    const first = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: first.executor, now: () => now, ttlMs: 60_000 })
+    invalidateWorktreeList('C:/repo') // 1.4 唯一失效出口——建删树/提交检出走同一调用点
+    const second = makeAheadBehindExecutor(counts)
+    await readAheadBehind('C:/repo', 'main', { executor: second.executor, now: () => now, ttlMs: 60_000 })
+    expect(second.calls()).toBe(1)
   })
 })
 
