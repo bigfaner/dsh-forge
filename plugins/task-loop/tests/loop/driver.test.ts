@@ -1043,7 +1043,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
 })
 
 describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged lazy 补标记', () => {
-  it('first-pass done：落标记一枚（HEAD 回落结算 commit）+ settle 文本含复盘/沉淀直接指示（指标/越阈/learn/retro-done）——零任务派生（bug 4186a70c）', async () => {
+  it('first-pass done：落标记一枚（HEAD 回落结算 commit）+ settle 消息不再附复盘/沉淀指示（收尾编排移 S4 注入）——零任务派生（bug 4186a70c）', async () => {
     const built = build({
       claim: [claimed(), NO_TASK],
       stats: [
@@ -1070,29 +1070,16 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       appended: true,
       snapshots: { tasksTotal: 1 },
     })
-    // 复盘/知识沉淀不再派生任务卡——收口消息直接指示主 agent（时序倒挂修复：评审 → 复盘 → 沉淀）
+    // 复盘/知识沉淀不再派生任务卡——收尾编排移 S4 注入，消息不再附复盘指示段
     expect(built.h.addTaskInputs).toHaveLength(0)
     const settle = built.calls.at(-1)!
     expect(settle.method).toBe('settle')
     expect(settle.text).toContain('[forge·循环结束]')
     expect(settle.text).toContain('【代码评审指示】')
-    expect(settle.text).toContain('【复盘与知识沉淀指示】')
-    expect(settle.text).toContain('交叉评审与结论处理完成后执行')
-    expect(settle.text).toContain('执行顺序硬门')
-    expect(settle.text).toContain('不得跳步、不得并行')
-    expect(settle.text).toContain('复盘三项全部完成后执行')
+    expect(settle.text).not.toContain('【复盘与知识沉淀指示】')
+    expect(settle.text).not.toContain('一次通过率')
+    expect(settle.text).not.toContain('retro-done')
     expect(settle.text).not.toContain('代码 review 已收口')
-    expect(settle.text).toContain('一次通过率')
-    expect(settle.text).toContain('返工增量比')
-    expect(settle.text).toContain('修正波次')
-    expect(settle.text).toContain('reviewWaveThreshold')
-    expect(settle.text).toContain('缺席默认值 6')
-    expect(settle.text).toContain('交叉核验')
-    expect(settle.text).toContain('learn')
-    expect(settle.text).toContain('.knowledge/')
-    expect(settle.text).toContain('< 6 → 未越阈')
-    expect(settle.text).toContain('retro-done')
-    expect(settle.text).toContain('recordImplCheckpoint')
   })
 
   it('P8 评审指示单选随 deps.expertsPresent 分流（bug cf6254ff 消费链回归）：true = 三路实名措辞 / false = subagent 回落', async () => {
@@ -1144,14 +1131,14 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     // 失败留待重试语义：首轮 ensure 抛错不入 recording，次轮补落恰一次
     expect(built.cpEnsures).toHaveLength(1)
     expect(built.cpEnsures[0]).toMatchObject({ mark: 'first-pass-complete', baseCommitHash: 'head-1', appended: true })
-    // 零任务派生；收口恰一次且带复盘/沉淀指示
+    // 零任务派生；收口恰一次且消息不再附复盘指示
     expect(built.h.addTaskInputs).toHaveLength(0)
     const settles = built.calls.filter((c) => c.method === 'settle')
     expect(settles).toHaveLength(1)
-    expect(settles[0]!.text).toContain('【复盘与知识沉淀指示】')
+    expect(settles[0]!.text).not.toContain('【复盘与知识沉淀指示】')
   })
 
-  it('收口指标真值（bug 9c350e5f 口径保持）：首帧以标记快照在场——settle 文本 fix 密度取真值', async () => {
+  it('收口指标真值（bug 9c350e5f 口径保持）：首帧以标记快照在场——指标移登记 flywheel，消息不再渲染 fix 密度', async () => {
     const built = build({
       claim: [NO_TASK],
       stats: [statsOf({ completed: 1 })], // shift-末项重复——池读/标记快照/收口读同值
@@ -1173,12 +1160,12 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs).toHaveLength(0) // 零任务派生
-    // 真值：first 帧（tasks 1 / fixes 1）= current 帧 → fix 密度 = 1/1；兜底缺陷下恒 0.0%
+    // 指标呈现移 S4 注入「飞轮」行（数值读登记 flywheel）——消息不再渲染 fix 密度
     const settle = built.calls.filter((c) => c.method === 'settle').at(-1)!
-    expect(settle.text).toContain('fix 密度 100.0%')
+    expect(settle.text).not.toContain('fix 密度')
   })
 
-  it('收口指标真值：merged 帧在场——settle 文本返工增量比取 (current-baseline)/current 真值', async () => {
+  it('收口指标真值：merged 帧在场——指标移登记 flywheel，消息不再渲染返工增量比', async () => {
     const built = build({
       claim: [NO_TASK],
       stats: [statsOf({ completed: 1 })],
@@ -1202,12 +1189,12 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs).toHaveLength(0) // 零任务派生
-    // 真值：first 基线 commits 1（标记快照）、current = merged 帧 commits 3 → (3-1)/3
+    // 真值口径 = 登记 flywheel（S4 测试锚：'S4 全部完成：登记记录含 flywheel'）——消息不再渲染
     const settle = built.calls.filter((c) => c.method === 'settle').at(-1)!
-    expect(settle.text).toContain('返工增量比 66.7%')
+    expect(settle.text).not.toContain('返工增量比')
   })
 
-  it('收口越阈硬门：修正波次 ≥ 阈值（默认 6）→ settle 文本含 specs 口径硬门（不落任务卡 AC）', async () => {
+  it('越阈：修正波次 ≥ 阈值（默认 6）——越阈判定移登记 flywheel（S4 注入「越阈」行），消息不再附硬门文本', async () => {
     const wave = { mark: 'review-wave-N', tasksTotal: 8, commitsTotal: 12, fixesTotal: 3, evidenceDebtsTotal: 1 }
     const built = build({
       claim: [claimed(), NO_TASK],
@@ -1227,14 +1214,12 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
-    expect(built.h.addTaskInputs).toHaveLength(0) // 零任务派生——硬门走收口指示文本
+    expect(built.h.addTaskInputs).toHaveLength(0) // 零任务派生
     const settle = built.calls.filter((c) => c.method === 'settle').at(-1)!
-    expect(settle.text).toContain('波次 6 ≥ 6 → 已越阈')
-    // 文案契约（bug fe8d5cb5）：越阈硬门改 specs 域口径——提案/present_id 字样清零，硬门与用户动作语气保持
-    expect(settle.text).toContain('复盘与知识沉淀')
-    expect(settle.text).toContain('.forge/specs/')
-    expect(settle.text).not.toMatch(/提案|proposal/i)
-    expect(settle.text).toContain('修正波次 6')
+    // 越阈呈现移 S4 注入「越阈」行（读登记 flywheel）——消息不再附复盘硬门文本
+    expect(settle.text).not.toContain('已越阈')
+    expect(settle.text).not.toContain('复盘与知识沉淀')
+    expect(settle.text).not.toContain('.forge/specs/')
   })
 
   it('merged 漏标记 lazy 兜底：循环启动时 first-pass + retro-done 在场、merged 缺席、池全终态 → 补 merged 标记', async () => {
@@ -2332,7 +2317,7 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     const built = build({
       claim: [NO_TASK],
       stats: [wait, wait, wait, wait, statsOf({ pending: 2, completed: 4 })],
-      checkpointRows: [], // 检查点域在场 → 非干净收口亦附复盘指示段
+      checkpointRows: [], // 检查点域在场（非干净收口不附复盘指示段——如旧断言回归会红）
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
@@ -2342,8 +2327,8 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     expect(timeout?.wakeup).toBe(true) // ⑮ 结算单点唤醒（AC）
     expect(timeout?.text).toContain('完成 4 · 阻塞 0 · 待处理 2')
     expect(timeout?.text).toContain('提示用户"稍后重新执行 /run-dag-tasks feat-x"')
-    // 非干净收口（等待超时）同样附复盘指示段
-    expect(timeout?.text).toContain('【复盘与知识沉淀指示】')
+    // 非干净收口（等待超时）消息同样不再附复盘指示段（S5 取消——指引在注入）
+    expect(timeout?.text).not.toContain('【复盘与知识沉淀指示】')
   })
 })
 
@@ -3832,7 +3817,7 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
       claim: [claimed('2.5'), claimed('2.6'), claimed('2.7'), claimed('2.8'), claimed('2.9')],
       stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
       limits: { maxRounds: 3 },
-      checkpointRows: [], // 检查点域在场 → 非干净收口亦附复盘指示段
+      checkpointRows: [], // 检查点域在场（非干净收口不附复盘指示段——如旧断言回归会红）
     })
     const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     expect(started).toEqual({ ok: true, loopId: expect.any(String) })
@@ -3841,8 +3826,8 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
     const end = built.calls.at(-1)
     expect(end?.text).toContain('[forge·循环结束]')
     expect(end?.text).toContain('达到最大轮次上限')
-    // 非干净收口（轮次封顶）同样附复盘指示段——残留阻塞/未结任务时照常复盘沉淀
-    expect(end?.text).toContain('【复盘与知识沉淀指示】')
+    // 非干净收口（轮次封顶）消息同样不再附复盘指示段
+    expect(end?.text).not.toContain('【复盘与知识沉淀指示】')
   })
 
   it('最大轮次计数为生命周期总量（ActiveLoop——resume 续用不清零）：挂起耗尽末轮，resume 即 ⑮ 收口零续领', async () => {
@@ -5169,7 +5154,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const record = await untilAwaiting(built)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
-    // 数值口径 = renderRetroInstruction 同源 flywheelMetricsOf（passRate 5/8 · rework 2/10 · 波次全史 3 · fix 密度 2/8）
+    // 数值口径 = flywheelMetricsOf（S4「飞轮」行同源单点：passRate 5/8 · rework 2/10 · 波次全史 3 · fix 密度 2/8）
     expect(record.flywheel).toEqual({ passRate: 0.625, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: false, usedRounds: 2 })
     // settle 发出那一拍登记已含 flywheel（emitLoopState 前写回——先写状态后发消息同拍）
     expect(snaps.length).toBeGreaterThanOrEqual(1)

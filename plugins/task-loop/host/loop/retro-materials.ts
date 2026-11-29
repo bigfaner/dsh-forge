@@ -1,6 +1,6 @@
-// 收口复盘的事实材料面（机械③指示段的「零、事实材料」数据源）：循环收口时点扫描本容器的
-// 运行时目录，列出复盘与知识沉淀该读的文件绝对路径——指示段给真实路径，主会话与交叉核验
-// 专家不必再自行定位目录。
+// 收口复盘的事实材料面数据源：循环收口时点扫描本容器的运行时目录，给出复盘与知识沉淀
+// 该读的文件绝对路径——呈现面（S4 消息「复盘材料」行）另行按类别与事实摘要渲染，本模块只
+// 扫描与结构化（零文本渲染）。
 // 扫描规则（纯读盘，零写；任一步读失败 = 该项缺席，不抛）：
 //   · 事件流 = {任务循环运行时目录}/dispatch.jsonl；
 //   · 任务目录 = 运行时目录下的直接子目录（名即 localId；'_' 前缀为非任务目录如 _pool）；
@@ -212,38 +212,4 @@ export function scanRetroMaterials(input: {
     spikes: explorationsSince(input.workspaceRoot, SPIKE_ROOTS, loopStartMs),
     ...(loopStartMs !== undefined ? { loopStartMs } : {}),
   };
-}
-
-/** 指示段「零、事实材料」行集（真实绝对路径 + 读法；精确简洁——每行一事） */
-export function renderRetroMaterials(m: RetroMaterials): readonly string[] {
-  const sep = m.runtimeDir.includes("\\") ? "\\" : "/";
-  const facts = (t: RetroTaskMaterial): string =>
-    [
-      t.triageRounds > 0 ? `处置 ${String(t.triageRounds)} 轮` : "",
-      t.lastOutcome !== undefined ? `结果 ${t.lastOutcome}` : "",
-      t.incidentDirs.length > 0 ? `事故文件夹 ${String(t.incidentDirs.length)} 个` : "",
-      t.hasResume ? "有 resume.md" : "",
-    ]
-      .filter((s) => s !== "")
-      .join(" · ");
-  const explorations = m.probes.concat(m.spikes);
-  return [
-    "零、事实材料（先读后评，结论须能追溯到下列文件）：",
-    ...(m.dispatchLog !== undefined ? [`- 事件流（整读，残缺行跳过）：${m.dispatchLog}`] : []),
-    `- 异常任务目录 ${String(m.tasks.length)}/${String(m.totalTasks)}（每个读：事故文件夹内 error.log、settlement.json、triage.md；顶层 *.md 与 resume.md；证据文件夹内的 .md）：`,
-    ...(m.tasks.length > 0 ? m.tasks.map((t) => `  - ${t.localId}：${t.dir}${sep}（${facts(t)}）`) : ["  - 无"]),
-    ...(m.dossierDir !== undefined
-      ? [`- 卷宗（回收报告、modeling-report / verification-report；忽略其中 resume.md）：${m.dossierDir}${sep}`]
-      : []),
-    ...(m.specFile !== undefined ? [`- 规格正本（对照 AC）：${m.specFile}`] : []),
-    // 探针与 spike（本循环期间产出——探索结论与判别实验的载体）
-    ...(explorations.length > 0
-      ? [
-          `- 探针与 spike（本循环期间产出；每个读其中的 .md 结论与判别实验，脚本和原始输出不读）：`,
-          ...explorations.map((e) => `  - ${e.dir}${sep}`),
-        ]
-      : []),
-    "- 另查：list_tasks / query_task（summary、key_decisions、notes）、list_bugs / get_bug、git log（带任务键的提交）",
-    "- 不读：trace、截图、安装日志；未列为异常的任务只取 key_decisions",
-  ];
 }

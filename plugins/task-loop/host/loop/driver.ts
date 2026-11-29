@@ -51,7 +51,7 @@ import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import type { Narrator } from "../notify/index.js";
 import { renderNarrative, summarizeReason } from "../notify/index.js";
 import { renderEndOfLoop, type AcReconciliationItem, type BlockedTaskExtras, type InjectionPayload, type LoopProgressCounts, type ReviewExtras } from "./injection.js";
-import { renderRetroMaterials, type RetroMaterials } from "./retro-materials.js";
+import { type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopFlywheelRecord, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
@@ -243,11 +243,6 @@ export interface LoopCheckpointRowLite {
  */
 export type LoopCheckpointsFace = Pick<CheckpointsService, "ensureCheckpoint" | "appendCheckpoint" | "listCheckpoints">;
 
-/** 越阈硬门（收口复盘指示文本——修正波次 ≥ 阈值时须完成复盘沉淀与 specs 卷宗登记方可视为收口；
- *  bug fe8d5cb5：提案/parent_proposal_id 口径随 proposal 域下线退役，改 specs 域口径） */
-const RETRO_HARD_GATE =
-  "须完成复盘与知识沉淀（三类沉淀落 .knowledge/），并将越阈归因与改进项登记进 specs 卷宗（.forge/specs/<slug>/），经用户确认后方可视为收口";
-
 /** 任务终态集（state-machine TERMINAL 口径镜像——completed/skipped/rejected；
  *  消费面：停止径 transition 扫描的终态过滤） */
 const TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set(["completed", "skipped", "rejected"]);
@@ -284,52 +279,6 @@ export function flywheelMetricsOf(rows: readonly LoopCheckpointRowLite[], thresh
   };
 }
 
-/**
- * 收口复盘与知识沉淀指示（机械③指示面：no-task done settle 文本追加段）：
- * 不派生任务卡，由主 agent 在交叉评审与结论处理完成后
- * 直接执行——顺序：评审 → 复盘 → 沉淀，且段内带顺序硬门（复盘三项全部完成后才进入知识沉淀，
- * 知识沉淀完成后才落收口标记）。注入飞轮硬指标计算值与越阈判定规则（阈值取
- * settings 键）、多 agent 交叉核验要求、learn 技能调用要求与 retro-done 收口标记要求；
- * 越阈时硬门要求完成复盘沉淀与 specs 卷宗登记（bug fe8d5cb5——提案口径已退役）。纯函数（指标由 rows 直算），零状态。
- */
-export function renderRetroInstruction(
-  slug: string,
-  rows: readonly LoopCheckpointRowLite[],
-  threshold: number,
-  materials?: RetroMaterials,
-): string {
-  const m = flywheelMetricsOf(rows, threshold);
-  const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
-  return [
-    "【复盘与知识沉淀指示】（交叉评审与结论处理完成后执行——不派生任务卡，由你直接完成；评审发现的判例/翻车点须进入本次沉淀）",
-    "执行顺序硬门：「一、复盘」三项全部完成后，方可进行「二、知识沉淀」；知识沉淀完成后，方可落「三、收口标记」——不得跳步、不得并行。",
-    "",
-    // 零、事实材料（运行时目录扫描产物——真实绝对路径；材料面缺席 = 本节省略，复盘照常）
-    ...(materials !== undefined ? [...renderRetroMaterials(materials), ""] : []),
-    "一、复盘（三项依次完成，全部完成后才进入下一步）：",
-    `1. 飞轮硬指标解读（检查点标记快照直算）：一次通过率 ${m.passRate === 1 ? "1（尚无 merged 帧，基线即当前）" : pct(m.passRate)}；` +
-      `返工增量比 ${pct(m.reworkRatio)}；修正波次 ${String(m.waveCount)}；fix 密度 ${pct(m.fixDensity)}。`,
-    `2. 越阈判定与处置（阈值 = settings flywheel.reviewWaveThreshold，缺席默认值 ${String(FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT)}）：` +
-      (m.overThreshold
-        ? `当前修正波次 ${String(m.waveCount)} ≥ ${String(threshold)} → 已越阈——硬门：${RETRO_HARD_GATE}。`
-        : `当前修正波次 ${String(m.waveCount)} < ${String(threshold)} → 未越阈——无注册硬门，仍须完成复盘。`),
-    "3. 多 agent 交叉核验：各 agent 独立提取本容器验收经验/判例/翻车点，交叉比对后取共识入沉淀，" +
-      "分歧记录待裁决——单视角结论不直接入库。",
-    "",
-    "二、知识沉淀（复盘三项全部完成后执行）：",
-    "- 三类沉淀（conventions/lessons/examples）全量经 learn 技能提取，落 .knowledge/ 对应目录" +
-      "（markdown 同构字段 title/summary/keywords/domainPath + 溯源字段：来源容器 slug / 来源任务 / bug id）；" +
-      "交叉核验取到的共识为沉淀输入。",
-    "- 提炼态 conventions 晋升 docs/conventions 正本仍走独立裁决流程，不直改技能检查项。",
-    "- 测试判例三类沉淀：flaky 史（用例 + 环境 + 复发轮次）、测试退役理由（被测物变更 → 用例去向）、" +
-      "覆盖真空（评审发现的缺席面）——评审发现的测试判例/翻车点按此三类归类沉淀，不漏判例。",
-    "",
-    "三、收口标记（知识沉淀完成后执行）：",
-    `- 用 recordImplCheckpoint 为 ${slug} 落 retro-done 标记` +
-      "（base_commit_hash = 容器分支 HEAD；merged lazy 兜底判据依赖该标记）。",
-  ].join("\n");
-}
-
 /** 越阈判定阈值（settings flywheel.reviewWaveThreshold，键缺席/读故障 = 默认值生效） */
 async function reviewWaveThresholdOf(loop: ActiveLoop): Promise<number> {
   try {
@@ -353,7 +302,7 @@ export function usedFixRoundsOf(rows: readonly LoopCheckpointRowLite[]): number 
 
 /**
  * 飞轮指标登记行（1.5——循环全部完成时写回登记的取数面）：检查点域全量行直算四指标
- * （flywheelMetricsOf——renderRetroInstruction 数值口径同源单点）+ 阈值取 settings
+ * （flywheelMetricsOf——S4 注入「飞轮」行数值口径同源单点）+ 阈值取 settings
  * flywheel.reviewWaveThreshold（越阈判定与 reviewAutoFixRounds 无关——AC 口径）+
  * 已用修复轮次（usedFixRoundsOf）。检查点域缺席/读故障 = undefined（fail-soft，登记不写、
  * 收口零受阻），warn 留痕。
@@ -435,29 +384,8 @@ async function ensureFirstPassMark(loop: ActiveLoop): Promise<"appended" | "pres
   }
 }
 
-/**
- * 收口复盘事实材料面扫描（机械③/评审材料面共用单源）：retroMaterialsOf 注入缝 fail-soft
- * 取数——缝缺席/扫描失败 = undefined（材料节缺席），诊断留痕不抛。
- */
-async function retroMaterialsFailSoft(loop: ActiveLoop): Promise<RetroMaterials | undefined> {
-  if (loop.deps.retroMaterialsOf === undefined) return undefined;
-  try {
-    return await loop.deps.retroMaterialsOf(loop.scope.projectId, loop.record.source.slug);
-  } catch (cause) {
-    emitLoopDiag(
-      loop,
-      "warn",
-      "loop-retro",
-      `forge loop retro materials scan failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
-    return undefined;
-  }
-}
-
-/** 收口评审追加数据（spec §2.2——AC 对账清单 + 评审材料面行集，renderEndOfLoop extras 源） */
+/** 收口评审追加数据（spec §2.2——AC 对账清单，renderEndOfLoop extras 源） */
 async function reviewExtrasOf(loop: ActiveLoop): Promise<ReviewExtras> {
-  // 材料面：与复盘指示「零、事实材料」同源扫描（retroMaterialsFailSoft 单点）
-  const materials = await retroMaterialsFailSoft(loop);
   // AC 对账：容器内已完成任务逐个 queryTask，取最新结算中不可对齐结算项原文（ac-match
   // 对齐函数单源判定）——单任务读失败跳过（fail-soft，对账节尽力而为）
   const acReconciliation: AcReconciliationItem[] = [];
@@ -481,35 +409,7 @@ async function reviewExtrasOf(loop: ActiveLoop): Promise<ReviewExtras> {
       // 单任务读失败跳过
     }
   }
-  return {
-    acReconciliation,
-    ...(materials !== undefined ? { materials: renderRetroMaterials(materials) } : {}),
-  };
-}
-
-/**
- * 收口复盘/沉淀指示段（settle 文本追加面）：检查点域全量行直算飞轮指标 +
- * 阈值取 settings 键，渲染主 agent 直接执行指示。依赖缺席/读面故障 = fail-soft 空串
- * （收口零受阻，指示段缺席）。
- */
-async function retroSectionOf(loop: ActiveLoop): Promise<string> {
-  const checkpoints = loop.deps.checkpoints;
-  if (checkpoints === undefined) return "";
-  try {
-    const rows = await checkpoints.listCheckpoints({ projectKey: loop.scope.projectId, slug: loop.record.source.slug });
-    const threshold = await reviewWaveThresholdOf(loop);
-    // 事实材料面（运行时目录扫描——零节真实路径；缝缺席/扫描失败 = 材料节缺席，复盘照常）
-    const materials = await retroMaterialsFailSoft(loop);
-    return renderRetroInstruction(loop.record.source.slug, rows, threshold, materials);
-  } catch (cause) {
-    emitLoopDiag(
-      loop,
-      "warn",
-      "loop-retro",
-      `forge loop retro instruction render failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
-    return "";
-  }
+  return { acReconciliation };
 }
 
 /**
@@ -1812,15 +1712,6 @@ async function announceStartup(loop: ActiveLoop): Promise<void> {
   emitProgress(loop, { verb: "startup", status: "running", scenario: "startup/from-scratch" });
 }
 
-/**
- * 结束叙述 + 复盘指示段（非干净收口两径共用：轮次封顶 / 等待超时——仍有阻塞或未结任务时
- * 事故材料最多，复盘与知识沉淀照常进行；指示段缺席/渲染失败 = 仅结束叙述）。
- */
-async function settleTextWithRetro(loop: ActiveLoop, narrative: string): Promise<string> {
-  const retroSection = await retroSectionOf(loop);
-  return retroSection === "" ? narrative : `${narrative}\n\n${retroSection}`;
-}
-
 /** 循环体（启动后 fire-and-forget——异常兜底告警 + 终局登记注销双保证；挂起退出 =
  *  保留登记与运行时状态，终局收口（登记注销）仅在非挂起退出时执行） */
 async function runLoop(loop: ActiveLoop): Promise<void> {
@@ -1840,18 +1731,15 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
         markLoopEnd(loop, "timeout");
         await loop.deps.narrator.settle(
           record.ownerSessionId,
-          await settleTextWithRetro(
-            loop,
-            renderNarrative("finished-timeout", {
-              sourceSlug: record.source.slug,
-              reason: "达到最大轮次上限",
-              completed: stats.byStatus.completed,
-              blocked: stats.byStatus.blocked,
-              pending: stats.byStatus.pending,
-              instruction: loopInstructionOf("timeout", record.source.slug),
-              taskSummaries: taskSummaryLines(loop),
-            }),
-          ),
+          renderNarrative("finished-timeout", {
+            sourceSlug: record.source.slug,
+            reason: "达到最大轮次上限",
+            completed: stats.byStatus.completed,
+            blocked: stats.byStatus.blocked,
+            pending: stats.byStatus.pending,
+            instruction: loopInstructionOf("timeout", record.source.slug),
+            taskSummaries: taskSummaryLines(loop),
+          }),
         );
         // 结束（等待超时）——循环级进度事件（轮次封顶径与耐心耗尽径同码）
         emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "达到最大轮次上限" });
@@ -2916,8 +2804,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
         bugs: unclaimed,
       });
     }
-    // 机械③：first-pass 标记（幂等）。复盘/知识沉淀不再派生任务卡——改为 settle 收口文本
-    // 直接指示主 agent 在交叉评审后执行（评审 → 复盘 → 沉淀）。标记落库失败 = 本轮不收口
+    // 机械③：first-pass 标记（幂等）。标记落库失败 = 本轮不收口
     // （continue），幂等窗口留给下一轮 no-task done 重试；依赖缺席/无锚 = 照旧收口，零受阻。
     const markState = await ensureFirstPassMark(loop);
     if (markState === "failed") return "continue";
@@ -2927,8 +2814,8 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     if (quiescence === "continue") return "continue";
     if (quiescence === "terminal") return "terminal";
     // 任务源 settled → settlement 收口（骨架文 + P8 评审指示段追加——四重点逐字在文，
-    // source {kind:'dispatch-loop-settled'} 持久 user message 三径投递）；复盘/沉淀指示段随文
-    // 追加（评审段之后的顺序执行面）。
+    // source {kind:'dispatch-loop-settled'} 持久 user message 三径投递）；复盘与知识沉淀
+    // 指示不再进消息——收尾编排（评审 → 复盘 → 沉淀 → 收口）在 S4 注入状态段。
     const stats = await statsFailSoft(loop);
     const settledPayload: InjectionPayload = {
       slug: loop.record.source.slug,
@@ -2942,7 +2829,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
       // 检测集与 P8 三路措辞同源（LOOP_REVIEW_EXPERT_KEYS 三键核验），异常 fail-soft false。
       expertsAvailable: loop.deps.expertsPresent?.() ?? false,
     };
-    const retroSection = await retroSectionOf(loop);
     const reviewExtras = await reviewExtrasOf(loop);
     // 飞轮指标写回登记（1.5——循环全部完成：指标 + 阈值与越阈判定 + 已用修复轮次，与计数
     // 同一登记机制；先写状态后发消息——emitLoopState/settle 那一拍登记已含 flywheel。
@@ -2963,7 +2849,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
           taskSummaries: taskSummaryLines(loop),
         }),
         renderEndOfLoop("finished-all", settledPayload, reviewExtras),
-        ...(retroSection !== "" ? [retroSection] : []),
       ].join("\n\n"),
     );
     // 结束（全部完成）——循环级进度事件
@@ -3029,21 +2914,18 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     // loop-state（S5 等待超时——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒；耐心耗尽径）
     emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
     markLoopEnd(loop, "timeout");
-    // 等待超时收口 = settlement 形态（附复盘指示段——残留阻塞/未结任务时照常复盘沉淀）
+    // 等待超时收口 = settlement 形态（复盘指示不再随消息——S5 取消，指引在注入状态段）
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
-      await settleTextWithRetro(
-        loop,
-        renderNarrative("finished-timeout", {
-          sourceSlug: loop.record.source.slug,
-          reason: "等待超时",
-          completed: stats.byStatus.completed,
-          blocked: stats.byStatus.blocked,
-          pending: stats.byStatus.pending,
-          instruction: loopInstructionOf("timeout", loop.record.source.slug),
-          taskSummaries: taskSummaryLines(loop),
-        }),
-      ),
+      renderNarrative("finished-timeout", {
+        sourceSlug: loop.record.source.slug,
+        reason: "等待超时",
+        completed: stats.byStatus.completed,
+        blocked: stats.byStatus.blocked,
+        pending: stats.byStatus.pending,
+        instruction: loopInstructionOf("timeout", loop.record.source.slug),
+        taskSummaries: taskSummaryLines(loop),
+      }),
     );
     // 结束（等待超时）——循环级进度事件（耐心耗尽径）
     emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "等待超时" });

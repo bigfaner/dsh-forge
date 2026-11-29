@@ -27,7 +27,6 @@ export {
   lastLoopStateOf,
   loopInstructionOf,
   loopStateForClaim,
-  renderRetroInstruction,
   testBaselineBriefOf,
   triageFailureSummary,
 } from "./driver.js";
