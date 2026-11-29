@@ -13,7 +13,7 @@
 // userData——host resolveHostPaths 单源，双注入缝交叉校验坏装配）。
 import { readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
-import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, REASONING_LEVELS, type ExpertsSettings, type ForgeSettings, type ForgeSettingsService, type RemoteApprovalSettings, type SetForgeSettingsInput, type WorktreeSettings, type WorkerSettings } from '@dsh-forge/lib-api/dto/forge'
+import { FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT, FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, REASONING_LEVELS, type ExpertsSettings, type ForgeSettings, type ForgeSettingsService, type RemoteApprovalSettings, type SetForgeSettingsInput, type WorktreeSettings, type WorkerSettings } from '@dsh-forge/lib-api/dto/forge'
 import { errMessage } from '../../util.js'
 import { atomicWriteJson } from '@dsh-forge/lib-util'
 import { InvalidSettingsInputError, SettingsPathInvalidError } from './errors.js'
@@ -99,6 +99,10 @@ function assertValidInput(input: SetForgeSettingsInput): void {
     if (threshold !== undefined && !(typeof threshold === 'number' && Number.isInteger(threshold) && threshold >= 1)) {
       throw new InvalidSettingsInputError('flywheel.reviewWaveThreshold 必须为 ≥1 的整数')
     }
+    const rounds = (fw as Record<string, unknown>)['reviewAutoFixRounds']
+    if (rounds !== undefined && !(typeof rounds === 'number' && Number.isInteger(rounds) && rounds >= 1)) {
+      throw new InvalidSettingsInputError('flywheel.reviewAutoFixRounds 必须为 ≥1 的整数')
+    }
   }
   const ex: unknown = input.experts
   if (ex !== undefined) {
@@ -127,6 +131,11 @@ function assertValidInput(input: SetForgeSettingsInput): void {
 /** 机械⑦：飞轮修正波次阈值取值——settings 键缺席 = 默认值生效（机械③复盘派生时越阈判定注入源） */
 export function flywheelReviewWaveThreshold(settings: ForgeSettings): number {
   return settings.flywheel?.reviewWaveThreshold ?? FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT
+}
+
+/** reviewAutoFixRounds 取值——settings 键缺席 = 默认 1 生效 */
+export function flywheelReviewAutoFixRounds(settings: ForgeSettings): number {
+  return settings.flywheel?.reviewAutoFixRounds ?? FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT
 }
 
 /** Interface 1（M3）：core · forge 设置域服务面（ctx.forgeSettings——单写者 = core） */

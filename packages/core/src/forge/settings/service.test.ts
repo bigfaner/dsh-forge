@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { InvalidSettingsInputError, SettingsPathInvalidError } from './errors.js'
-import { createSettingsService, flywheelReviewWaveThreshold } from './service.js'
+import { createSettingsService, flywheelReviewAutoFixRounds, flywheelReviewWaveThreshold } from './service.js'
 
 let root: string | undefined
 afterEach(() => {
@@ -151,6 +151,38 @@ describe('2.7 forgeSettings：未配置态 + get/set 往返', () => {
       ).rejects.toBeInstanceOf(InvalidSettingsInputError)
     }
     expect(JSON.parse(readFileSync(settingsFile, 'utf8'))).toEqual({ flywheel: { reviewWaveThreshold: 6 } })
+  })
+
+  it('flywheel reviewAutoFixRounds 默认值生效：键缺席（未配置文件 / 文件无 flywheel 节）→ flywheelReviewAutoFixRounds = 默认 1', async () => {
+    const { userDataDir } = harness()
+    const svc = createSettingsService({ settingsFile: join(userDataDir, 'forge-settings.json'), userDataDir })
+    const unconfigured = await svc.get()
+    expect(flywheelReviewAutoFixRounds(unconfigured)).toBe(1) // 文件缺席 = 未配置态
+    await svc.set({ worker })
+    expect(flywheelReviewAutoFixRounds(await svc.get())).toBe(1) // 文件在、flywheel 键缺席同样默认
+  })
+
+  it('flywheel reviewAutoFixRounds 显式配置：set → get 往返一致、取值反映显式值；分节覆写不冲掉其它节', async () => {
+    const { userDataDir, settingsFile } = harness()
+    const svc = createSettingsService({ settingsFile, userDataDir })
+    await svc.set({ worker })
+    await svc.set({ flywheel: { reviewAutoFixRounds: 3 } })
+    const settings = await svc.get()
+    expect(settings.flywheel).toEqual({ reviewAutoFixRounds: 3 })
+    expect(flywheelReviewAutoFixRounds(settings)).toBe(3)
+    expect(settings.worker).toEqual(worker) // 读-改-写分节合并保留既有节
+  })
+
+  it('flywheel 写校验：reviewAutoFixRounds 非 ≥1 整数（0 / 负数 / 小数 / 非数值）→ InvalidSettingsInputError，既有文件不被触碰', async () => {
+    const { userDataDir, settingsFile } = harness()
+    const svc = createSettingsService({ settingsFile, userDataDir })
+    await svc.set({ flywheel: { reviewAutoFixRounds: 2 } })
+    for (const bad of [0, -1, 1.5, 'two', true, null]) {
+      await expect(
+        svc.set({ flywheel: { reviewAutoFixRounds: bad as never } }),
+      ).rejects.toBeInstanceOf(InvalidSettingsInputError)
+    }
+    expect(JSON.parse(readFileSync(settingsFile, 'utf8'))).toEqual({ flywheel: { reviewAutoFixRounds: 2 } })
   })
 
   it('experts 分节覆写：set { mapping } → get 往返一致；分节合并不冲掉其它节；分节空缺不拒（triage 键缺席 = 预设 triage-analyst 生效）', async () => {

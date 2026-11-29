@@ -1285,10 +1285,15 @@ export interface WorktreeSettings {
  *  settings 键缺席 = 默认值生效；无 UI，暂经文件/服务面配置） */
 export const FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT = 6
 
-/** flywheel 段——飞轮修正波次阈值（机械③复盘派生时指标越阈判定的注入配置源） */
+/** flywheel 段——飞轮修正波次阈值（机械③复盘派生时指标越阈判定的注入配置源）+
+ *  评审自动修正轮数（reviewAutoFixRounds：settings 键缺席 = 默认 1；无 UI，暂经文件/服务面配置） */
 export interface FlywheelSettings {
   reviewWaveThreshold?: number
+  reviewAutoFixRounds?: number
 }
+
+/** reviewAutoFixRounds 默认值：未配置时取 1 */
+export const FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT = 1
 
 
 
