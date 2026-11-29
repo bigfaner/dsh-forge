@@ -5205,6 +5205,30 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     expect(record.flywheel).toMatchObject({ usedRounds: 0, waveCount: 1, passRate: 1, reworkRatio: 0, fixDensity: 0, threshold: 6, overThreshold: false })
   })
 
+  it('已用轮次达到或超过上限不拦截 dispatch_task 重开（4.2——程序只计数、不拦截：usedRounds ≥ reviewAutoFixRounds 后重开照常接受）', async () => {
+    const done = statsOf({ completed: 8 })
+    const built = build({
+      claim: [NO_TASK, NO_TASK],
+      stats: [done, done, done, done, done, done, done, done, done, done, done, done],
+      checkpointRows: [
+        wave('2026-01-01T00:00:00.000Z'),
+        { mark: 'first-pass-complete', tasksTotal: 5, commitsTotal: 8, fixesTotal: 1, evidenceDebtsTotal: 0, createdAt: FIRST_PASS_AT },
+        wave('2026-01-03T00:00:00.000Z'),
+        wave('2026-01-04T00:00:00.000Z'),
+      ],
+      settings: { flywheel: { reviewAutoFixRounds: 1 } },
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const first = await untilAwaiting(built)
+    // 已用 2 ≥ 上限 1——计数如实写回登记
+    expect(first.flywheel).toMatchObject({ usedRounds: 2 })
+    // 重开不受轮次阻拦：等待处理登记清除，新循环照常注册并再次收口
+    const reopened = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    expect(reopened.ok).toBe(true)
+    const second = await untilAwaiting(built)
+    expect(second.id).not.toBe(first.id)
+  })
+
   it('检查点域缺席：flywheel 不写（缺席行省略同语义）、收口照常零受阻', async () => {
     const done = statsOf({ completed: 1 })
     const built = build({ claim: [NO_TASK], stats: [done, done, done] })

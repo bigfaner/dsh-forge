@@ -343,7 +343,7 @@ async function reviewWaveThresholdOf(loop: ActiveLoop): Promise<number> {
 /**
  * 已用修复轮次（spec「修复轮次与配置」口径单点）：task_checkpoints 中 created_at 不早于
  * first-pass-complete 的 review-wave-N 行数；该标记缺席（或行缺 created_at）= 0——近似值，
- * 误差方向是提前停下。
+ * 误差方向是提前停下。程序只计数、不拦截：达到或超过 reviewAutoFixRounds 上限不阻拦重开。
  */
 export function usedFixRoundsOf(rows: readonly LoopCheckpointRowLite[]): number {
   const first = rows.find((r) => r.mark === "first-pass-complete");
