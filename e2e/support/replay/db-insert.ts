@@ -5,8 +5,9 @@
 //   · 打开/建库/迁移一律经 core openDatabase + WORKSPACE_MIGRATIONS 参数化传入
 //     （独立版本线 FORGE_DB_SCHEMA_VERSION——与 ForgeWorkspaceStore.ensureOpen 同链）；
 //   · 派生目录 = core deriveTaskStoreDir 单源（{tasksHome}/{flatten}@{hash8}）；
-//   · 种行 = core forge/tasks harness 同源助手（seedFeature/seedTask/seedEdge/seedLink/
-//     seedRecord 再导出）+ 本文件补位 seedProposalRow（core 侧无私共享 seeder——
+//   · 种行 = e2e/support/db-seeds.ts 自持种行器（seedFeature/seedTask/seedEdge/seedLink/
+//     seedRecord——task-loop-expert-carried-tasks Goal #3 起不再引用 packages/core 任务域副本）
+//   · 本文件补位 seedProposalRow（core 侧无私共享 seeder——
 //     small-domains/proposals.test 私有函数同构）。
 // 活写兼容：busy_timeout = 5000（WAL——app 在场并发开库同口径，openStateDb 先例）。
 import { join } from 'node:path'
@@ -14,7 +15,7 @@ import type Database from '@dsh-forge/lib-db'
 import { openDatabase } from '../../../packages/core/src/db/index.js'
 import { deriveTaskStoreDir } from '../../../lib/path/src/derive-dir.js'
 import { FORGE_DB_SCHEMA_VERSION, WORKSPACE_MIGRATIONS } from '../../../packages/core/src/forge/workspace/migrations.js'
-import { seedEdge, seedFeature, seedLink, seedRecord, seedTask } from '../../../packages/core/src/forge/tasks/harness.js'
+import { seedEdge, seedFeature, seedLink, seedRecord, seedTask } from '../db-seeds.js'
 
 export { seedEdge, seedFeature, seedLink, seedRecord, seedTask }
 

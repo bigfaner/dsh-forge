@@ -18,7 +18,7 @@ import { closeApp, launchHost, ROOT, type Launched } from '../../support/launch.
 import { openOverviewDock } from '../../support/navigation.js'
 import { forgeInvoke, registerProject } from '../../support/rpc.js'
 import { openForgeDbAt } from '../../support/replay/db-insert.js'
-import { seedFeature } from '../../../packages/core/src/forge/tasks/harness.js'
+import { seedFeature } from '../../support/db-seeds.js'
 import { seedDogfoodTaskRow } from '../../support/replay/dogfood-record.js'
 import { bestSessionLog, decodeSessionFile, sessionLogById } from '../../support/session-files.js'
 import { awaitPresetHeaderLabel } from '../../support/m3.js'

@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { seedFeature } from '../../../packages/core/src/forge/tasks/harness.js'
+import { seedFeature } from '../db-seeds.js'
 import {
   buildDogfoodFixture,
   firstUserTextOf,
