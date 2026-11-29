@@ -1,7 +1,12 @@
 // @dsh-forge/project · host/worktrees —— git-read-cache 清单缓存单测。
 // 外部依赖全经注入缝以替身承担（假执行器计数 / 注入时钟 / 诊断收集器）——零 git 子进程。
-import { describe, expect, it, vi, afterEach } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { describe, expect, it, vi, afterEach, beforeAll, afterAll, beforeEach } from 'vitest'
 import { join } from 'node:path'
+import { createWorktreeRpcService, invalidateResolveCaches } from './service.js'
+import { normalizePathForCompare } from './seal-guard.js'
 import {
   LIST_TTL_MS,
   closeAllWorktreeListWatchers,
@@ -14,6 +19,61 @@ import {
   type WorktreeListWatchDeps,
 } from './git-read-cache.js'
 import type { WorktreeEntry } from './worktree-ops.js'
+
+// ── 临时 git 仓 fixture（project-git-read-caching 1.4——沿 send-guard.test.ts 写法）──
+// listWorktrees 包一层计数（vi.mock 文件级替身——其余 ops 保持真实 git 实现），
+// 建删树失效 / 两实例共用 / 提交检出失效出口以计数断言证明「重新执行 git」。
+const { listCalls } = vi.hoisted(() => ({ listCalls: { n: 0 } }))
+vi.mock('./worktree-ops.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./worktree-ops.js')>()
+  const realList = actual.listWorktrees
+  return {
+    ...actual,
+    listWorktrees: async (cwd: string, runner?: Parameters<typeof realList>[1]) => {
+      listCalls.n += 1
+      return realList(cwd, runner)
+    },
+  }
+})
+
+const fixtureRoot = mkdtempSync(join(tmpdir(), 'list-cache-invalidate-'))
+const wtA = join(fixtureRoot, 'wt-a')
+
+const git = (args: string[], cwd = fixtureRoot): void => {
+  execFileSync('git', ['-c', 'user.name=t14', '-c', 'user.email=t14@test', ...args], { cwd, windowsHide: true })
+}
+
+beforeAll(() => {
+  git(['init', '--initial-branch', 'main'])
+  git(['commit', '--allow-empty', '-m', 'seed'])
+  git(['branch', 'other'])
+  git(['worktree', 'add', '-b', 'feat/a', wtA])
+})
+
+afterAll(() => {
+  // Windows：git 仓内 pack 文件只读——rmSync 直接删报 EPERM；win32 先清只读属性（平台
+  // 专有命令按 AGENTS §4 约束位于 win32 分支内），其它平台 rmSync 原生可用。
+  if (process.platform === 'win32') {
+    execFileSync('attrib', ['-R', join(fixtureRoot, '*'), '/S', '/D'], { windowsHide: true })
+  }
+  rmSync(fixtureRoot, { recursive: true, force: true })
+})
+
+/** service 依赖：extension points 把 fixture 根判为 git 项目根 */
+const serviceDeps = {
+  gitWorktree: {
+    getExtensionPoints: () => ({
+      resolveProject: async (cwd: string) =>
+        cwd === fixtureRoot || cwd.startsWith(fixtureRoot)
+          ? { projectId: 'p1', projectRoot: fixtureRoot, isGit: true }
+          : null,
+      getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
+    }),
+  },
+}
+
+const hasPath = (entries: readonly { path: string }[], path: string): boolean =>
+  entries.some((entry) => normalizePathForCompare(entry.path) === normalizePathForCompare(path))
 
 const entries: WorktreeEntry[] = [
   { path: 'C:/repo', head: 'abc', branch: 'main', detached: false, bare: false },
@@ -377,5 +437,69 @@ describe('文件监听注册表', () => {
     await readWorktreeList('C:/repo', { executor, now: () => 0 })
     await readWorktreeList('C:/repo', { executor, now: () => 0 })
     expect(calls()).toBe(3) // 重跑一次后命中缓存
+  })
+})
+
+describe('建删树 / 两实例共用 / 提交检出失效出口（临时 git 仓 fixture）', () => {
+  beforeEach(() => {
+    invalidateWorktreeList()
+    listCalls.n = 0
+  })
+
+  it('提交/检出后重新执行：直接调用监听触发时所调的同一失效入口，下一次读取重跑并返回新分支', async () => {
+    const service = createWorktreeRpcService(serviceDeps)
+    await service.list({ projectRoot: fixtureRoot })
+    await service.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(1) // 第二次命中缓存
+    // 外部 git 事实变更：链接工作树检出其它分支
+    git(['checkout', 'other'], wtA)
+    // 监听触发时所调的同一个失效入口（不依赖 fs.watch 事件到达时序——真机端到端由 4.1 取证）
+    invalidateWorktreeList(fixtureRoot)
+    const result = await service.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(2) // 失效后重跑
+    const row = result.entries.find((entry) => normalizePathForCompare(entry.path) === normalizePathForCompare(wtA))
+    expect(row?.branch).toBe('other')
+  })
+
+  it('经本服务建树/删树后清单缓存立即失效——后续 list 读到新清单', async () => {
+    const service = createWorktreeRpcService(serviceDeps)
+    await service.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(1)
+    const newPath = join(fixtureRoot, 'wt-created')
+    await service.create({ projectRoot: fixtureRoot, path: newPath, branch: 'feat/created', base: 'main' })
+    const afterCreate = await service.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(2) // 建树即失效——失效后 list 重跑
+    expect(hasPath(afterCreate.entries, newPath)).toBe(true)
+    await service.remove({ projectRoot: fixtureRoot, path: newPath })
+    const afterRemove = await service.list({ projectRoot: fixtureRoot })
+    // 删树即失效——失效后 list 再跑
+    expect(listCalls.n).toBe(3)
+    expect(hasPath(afterRemove.entries, newPath)).toBe(false)
+  })
+
+  it('失效出口并入 invalidateResolveCaches——单链失效清单缓存（建删树走同一调用点）', async () => {
+    const { executor, calls } = makeExecutor(entries)
+    await readWorktreeList('C:/repo', { executor })
+    expect(calls()).toBe(1)
+    invalidateResolveCaches('C:/repo') // 归属事实变更事件唯一失效出口
+    await readWorktreeList('C:/repo', { executor })
+    expect(calls()).toBe(2)
+  })
+
+  it('两个 service 实例共用同一份缓存——任一实例建树/删树后另一实例读到新清单', async () => {
+    const first = createWorktreeRpcService(serviceDeps)
+    const second = createWorktreeRpcService(serviceDeps)
+    await first.list({ projectRoot: fixtureRoot })
+    await second.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(1) // 第二实例命中同一缓存——零 git 重跑
+    const newPath = join(fixtureRoot, 'wt-shared')
+    await first.create({ projectRoot: fixtureRoot, path: newPath, branch: 'feat/shared', base: 'main' })
+    const afterCreate = await second.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(2) // 实例一建树失效——实例二重跑读到新树
+    expect(hasPath(afterCreate.entries, newPath)).toBe(true)
+    await second.remove({ projectRoot: fixtureRoot, path: newPath })
+    const afterRemove = await first.list({ projectRoot: fixtureRoot })
+    expect(listCalls.n).toBe(3) // 删树失效——实例一重跑读到删后清单
+    expect(hasPath(afterRemove.entries, newPath)).toBe(false)
   })
 })

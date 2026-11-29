@@ -135,6 +135,7 @@ const resolveCacheInvalidators = new Set<(projectRoot?: string) => void>()
 export function invalidateResolveCaches(projectRoot?: string): void {
   if (projectRoot === undefined) noGitCache.clear()
   else noGitCache.delete(normalizePathForCompare(projectRoot))
+  invalidateWorktreeList(projectRoot) // 清单缓存同链失效（project-git-read-caching 1.4——建删树/提交检出共用唯一失效出口）
   for (const invalidate of resolveCacheInvalidators) invalidate(projectRoot)
 }
 
@@ -419,14 +420,14 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       })
       const workspaceId = await ensureWorkspaceId(request.path)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：新树路径即需路由行
-      invalidateWorktreeList(request.projectRoot) // 建树即失效清单缓存（下次 list 读到新清单）
+      invalidateResolveCaches(request.projectRoot) // 建树即失效（唯一失效出口——清单缓存同链）
       return { entry: { ...entryToDto(entry, request.projectRoot), workspaceId } }
     },
 
     async remove(request) {
       const result = await deleteWorktree(request.projectRoot, request.path, async () => true)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：被删路径旧行随全量重写即时消失
-      invalidateWorktreeList(request.projectRoot) // 删树即失效清单缓存（下次 list 读到新清单）
+      invalidateResolveCaches(request.projectRoot) // 删树即失效（唯一失效出口——清单缓存同链）
       return { removed: result.removed }
     },
 
