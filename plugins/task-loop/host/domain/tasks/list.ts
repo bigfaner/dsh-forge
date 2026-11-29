@@ -38,7 +38,7 @@ export const ACTIVE_STATUS_WEIGHT: Readonly<Record<TaskStatus, number>> = {
 };
 
 /** 行读取（slug/statusFilter 动态 WHERE——一切占位参数化） */
-function readTaskRows(db: Database.Database, projectKey: string, q: { slug?: string; statusFilter?: readonly TaskStatus[] }): TaskStorageRow[] {
+function readTaskRows(db: Database.Database, projectKey: string, q: { slug?: string; statusFilter?: readonly TaskStatus[]; latestClaimLoopSourced?: boolean }): TaskStorageRow[] {
   const clauses: string[] = ["project_key = ?"];
   const params: unknown[] = [projectKey];
   if (q.slug !== undefined) {
@@ -48,6 +48,15 @@ function readTaskRows(db: Database.Database, projectKey: string, q: { slug?: str
   if (q.statusFilter !== undefined && q.statusFilter.length > 0) {
     clauses.push(`task_status IN (${q.statusFilter.map(() => "?").join(", ")})`);
     params.push(...q.statusFilter);
+  }
+  // 循环来源判据（Spec「登记的生命周期」——reconcile.ts / default-assembly.ts 同谓词读形）：
+  // 最新一条 claim 记录带循环来源标记（loop_sourced=1）；无 claim 行 = 手工挂起，不命中。
+  if (q.latestClaimLoopSourced === true) {
+    clauses.push(
+      `(SELECT r.loop_sourced FROM task_records r
+        WHERE r.task_id = task_tasks.id AND r.verb = 'claim'
+        ORDER BY r.created_at DESC, r.id DESC LIMIT 1) = 1`,
+    );
   }
   return db.prepare<unknown[], TaskStorageRow>(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE ${clauses.join(" AND ")}`).all(...params);
 }
@@ -200,6 +209,8 @@ export interface ListTasksQuery {
   /** 容器限定（缺席 = 全库） */
   readonly slug?: string;
   readonly statusFilter?: readonly TaskStatus[];
+  /** 循环来源判据（true = 仅最新 claim 记录 loop_sourced=1 的任务——循环启动恢复读面） */
+  readonly latestClaimLoopSourced?: boolean;
   readonly search?: string;
   readonly sort?: "active" | "created" | "interrupted";
 }

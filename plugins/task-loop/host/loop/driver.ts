@@ -1452,6 +1452,10 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
             `forge loop start orphan reconcile failed (${source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
           );
         }
+        // 循环启动批量恢复（Spec「登记的生命周期」）：循环来源的已挂起任务恢复为待处理
+        // （判据在 restorePausedCards——suspended ∧ 最新 claim loop_sourced=1；手工挂起不
+        // 恢复，已中断任务不在恢复范围）。fail-soft：恢复面故障零阻塞启动。
+        await restorePausedCards(loop);
         await announceStartup(loop); // 启动模板叙述（①从头/②接续未完成/③接续在飞）
       } catch (cause) {
         clearExclusiveLoopSource(source, id);
@@ -3033,9 +3037,11 @@ async function interruptedize(
 export const LOOP_RESUME_RESTORE_REASON = "派发循环恢复——挂起任务批量恢复待执行";
 
 /**
- * resume 序批量恢复（唯一装配位，runRound 前调用）：容器内全部
- * suspended paused 卡逐张以 'core' actor 转移 pending（AGENT 矩阵新边 suspended→pending，
- * 「仅 resume 时点触发」守卫由本装配位承担），随后 runRound 正常 claim。
+ * 批量恢复（启动序与 resume 序共用装配位，runRound 前/领任务前调用）：容器内循环来源的
+ * 已挂起卡（suspended ∧ 最新 claim 记录 loop_sourced=1——判据在 listTasks 查询键
+ * latestClaimLoopSourced）逐张以 'core' actor 转移 pending（AGENT 矩阵新边
+ * suspended→pending），随后 runRound 正常 claim。手工挂起（最新 claim 无循环标记或无
+ * claim 行）不恢复；启动对账标为已中断的任务非 suspended，不在恢复范围（adopt 径定向领取）。
  */
 async function restorePausedCards(loop: ActiveLoop): Promise<void> {
   try {
@@ -3043,6 +3049,7 @@ async function restorePausedCards(loop: ActiveLoop): Promise<void> {
       projectKey: loop.scope.projectId,
       slug: loop.source.slug,
       statusFilter: ["suspended"],
+      latestClaimLoopSourced: true,
     });
     for (const card of cards) {
       try {

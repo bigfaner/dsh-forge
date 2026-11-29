@@ -176,6 +176,9 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
     created: [],
     suspended: [], // task-pause-primitive：resume 批量恢复读面（suspended paused 卡桶）
   }
+  // 手工挂起集（latestClaimLoopSourced 判据桩镜像：集合内的 suspended 卡 = 最新 claim 无循环
+  // 来源——恢复读面过滤掉；缺席集合语义 = 全部循环来源，既有 resume 测试零改动）
+  const manualSuspended = new Set<string>()
   const shift = <T,>(queue: T[]): T => (queue.length > 1 ? (queue.shift() as T) : (queue[0] as T))
   const tasks = {
     claimTask: async (input: ClaimTaskInput) => {
@@ -200,7 +203,9 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
       if (bucket === 'interrupted') return lists.interrupted
       if (bucket === 'in_progress') return lists.in_progress
       if (bucket === 'blocked') return lists.blocked
-      if (bucket === 'suspended') return lists.suspended
+      if (bucket === 'suspended') {
+        return q.latestClaimLoopSourced === true ? lists.suspended.filter((c) => !manualSuspended.has(c.localId)) : lists.suspended
+      }
       return lists.created
     },
     // 链清单读面桩（bug a587123e 收口后 driver 消费 core readUnsettledChain 动词）：
@@ -294,6 +299,7 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
     transitions,
     reconcileInputs,
     lists,
+    manualSuspended,
     setClaim: (q: Array<ClaimTaskResult | Error>) => {
       claimQueue = q
     },
@@ -1281,8 +1287,10 @@ describe('adopt 重入与启动分类（①②③）', () => {
     built.h.lists.interrupted = [card('feat-x', '2.5', { taskStatus: 'interrupted' }), card('feat-x', '2.6', { taskStatus: 'interrupted' })]
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
-    // 启动列表读：中断序升序（最早中断优先——S3 数据面）
-    expect(built.h.listInputs[0]).toEqual({ projectKey: PROJECT, slug: 'feat-x', statusFilter: ['interrupted'], sort: 'interrupted' })
+    // 启动列表读：恢复读面在前（循环来源判据，本用例零 suspended 卡零命中）→ 中断序升序
+    // （最早中断优先——S3 数据面）
+    expect(built.h.listInputs[0]).toEqual({ projectKey: PROJECT, slug: 'feat-x', statusFilter: ['suspended'], latestClaimLoopSourced: true })
+    expect(built.h.listInputs[1]).toEqual({ projectKey: PROJECT, slug: 'feat-x', statusFilter: ['interrupted'], sort: 'interrupted' })
     // 首轮 adopt 定向领取（不经 pending 池）；次轮 adopt 领下一个中断（2.6——逐个恢复）；
     // 第三轮 adopt 缺席（中断集已清空——就绪盲选径）
     expect(built.h.claimInputs[0]).toMatchObject({ adopt: { slug: 'feat-x', localId: '2.5' }, loopSourced: true })
@@ -4012,6 +4020,27 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
       actor: 'core',
     })
     expect(built.driver.activeOf(OWNER)).toBeUndefined()
+  })
+
+  it('启动批量恢复（循环来源判据）：循环启动把循环来源的已挂起卡恢复 pending（core actor）——手工挂起不恢复，随后正常领取', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: abortableSpawnBehavior,
+    })
+    built.h.lists.suspended = [card('feat-x', '2.5', { taskStatus: 'suspended' }), card('feat-x', '2.6', { taskStatus: 'suspended' })]
+    built.h.manualSuspended.add('2.6') // 手工挂起：最新 claim 无循环来源标记
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    expect(started.ok).toBe(true)
+    await untilInFlight(built.driver) // 恢复在领取前完成——循环已正常入场
+    // 恢复读面携带循环来源判据（suspended ∧ 最新 claim loop_sourced=1）
+    expect(built.h.listInputs).toContainEqual(
+      expect.objectContaining({ statusFilter: ['suspended'], latestClaimLoopSourced: true }),
+    )
+    // 仅循环来源卡恢复 pending；手工挂起卡零转移
+    expect(built.h.transitions).toEqual([
+      { projectKey: PROJECT, taskId: 'card-feat-x-2.5', toStatus: 'pending', reason: LOOP_RESUME_RESTORE_REASON, actor: 'core' },
+    ])
   })
 
   it('pause 径唤醒去重（bug 5a245dd1）：pause→resume→pause 同任务同 reason 恰一张唤醒卡；异因新发出新卡', async () => {
