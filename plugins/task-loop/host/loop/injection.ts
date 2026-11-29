@@ -518,9 +518,20 @@ function blockedExtrasLines(extras: BlockedTaskExtras | undefined, classificatio
   return lines;
 }
 
+/**
+ * 登记侧逐任务阻塞信息视图（6.3——renderInjection 不传 extras 时六项信息全读登记：
+ * record.blockedInfo 按 taskKey 派生为 map；机制侧 extras.blockedByTask 同键覆写。
+ * 缺席 = 空 map = 各挂起体任务级组零六项行）。
+ */
+function blockedInfoByTaskOf(record: LoopRecord, extras: StateSectionExtras | undefined): Readonly<Record<string, BlockedTaskExtras>> {
+  const registered: Record<string, BlockedTaskExtras> = {};
+  for (const info of record.blockedInfo ?? []) registered[info.taskKey] = info;
+  return { ...registered, ...extras?.blockedByTask };
+}
+
 /** S2 挂起体（单任务阻塞升级——blocked-ask-user 专属：循环级五行 + 任务级六项，缺席行省略） */
 function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "blocked-ask-user" }>): string {
-  const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
   const narrative = escalationNarrative(escalation);
   const expert = escalation.task.expert;
   const lines = [
@@ -533,9 +544,11 @@ function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined
     `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
   ];
   if (narrative.taskKey !== "") {
-    lines.push(`任务级: ${narrative.taskKey}${expert !== undefined && expert !== "" ? `（专家 ${expert}）` : ""}`);
+    const registeredBlocked = (record.blockedInfo ?? []).find((info) => info.taskKey === narrative.taskKey);
+    const headerExpert = expert !== undefined && expert !== "" ? expert : registeredBlocked?.expert;
+    lines.push(`任务级: ${narrative.taskKey}${headerExpert !== undefined && headerExpert !== "" ? `（专家 ${headerExpert}）` : ""}`);
     lines.push(`- 原因: ${reasonSummary(escalation.reason)}`);
-    lines.push(...blockedExtrasLines(extras?.blocked, escalation.advice?.classification));
+    lines.push(...blockedExtrasLines(extras?.blocked ?? registeredBlocked, escalation.advice?.classification));
   }
   return lines.join("\n");
 }
@@ -570,8 +583,8 @@ function renderS2bBody(record: LoopRecord, extras: StateSectionExtras | undefine
  * 重建登记 rebuild.leftoverSuspended 非空时循环级组追加「遗留」行（1.8）。
  */
 function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "deadlock" }>): string {
-  const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
-  const byTask = extras?.blockedByTask ?? {};
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const byTask = blockedInfoByTaskOf(record, extras);
   const items = escalation.blockedItems;
   const rebuiltSuspend = record.rebuild?.lastLoopState.verb === "suspend";
   const totalLine = rebuiltSuspend
@@ -600,7 +613,7 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
 
 /** S5 循环级体（等待超时——loopEnd=timeout：进度 + 处置/取证固定行 + 已阻塞任务任务级组） */
 function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
-  const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
   const lines = [
     `【任务循环·超时】${record.source.slug}`,
     "循环级",
@@ -609,7 +622,7 @@ function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined
     S5_FORENSICS_LINE,
   ];
   appendLeftoverLine(lines, record);
-  appendBlockedTaskGroups(lines, extras);
+  appendBlockedTaskGroups(lines, blockedInfoByTaskOf(record, extras));
   return lines.join("\n");
 }
 
@@ -617,8 +630,7 @@ function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined
  * 任务级六项信息组追加（S5/S3 共用格式单源——每个已阻塞任务一组：组头「任务级: <taskKey>」+
  * 原因行（逐任务 extras.reason）+ 六项信息行（缺席整行省略）；组头恒在、零空值行）。
  */
-function appendBlockedTaskGroups(lines: string[], extras: StateSectionExtras | undefined): void {
-  const byTask = extras?.blockedByTask ?? {};
+function appendBlockedTaskGroups(lines: string[], byTask: Readonly<Record<string, BlockedTaskExtras>>): void {
   for (const [taskKey, taskExtras] of Object.entries(byTask)) {
     lines.push(`任务级: ${taskKey}`);
     if (taskExtras.reason !== undefined) lines.push(`- 原因: ${reasonSummary(taskExtras.reason)}`);

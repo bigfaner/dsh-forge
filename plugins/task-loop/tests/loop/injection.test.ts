@@ -1367,3 +1367,109 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     expect(text).toContain('【任务循环·全部完成】')
   })
 })
+
+describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.3）', () => {
+  const counts = { completed: 5, pending: 2, blocked: 1 }
+
+  /** 登记侧六项阻塞信息行（LoopBlockedTaskInfo——driver blocked 结算写回同形） */
+  function blockedInfoOf(taskKey: string, title: string) {
+    return {
+      taskKey,
+      title,
+      expert: 'feature-builder',
+      commitHash: '3f2a1c9',
+      resumeDoc: 'C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md',
+      fixRound: 2,
+      recurrenceCount: 2,
+      classification: '同族复发（前驱 bug-a）',
+      similarCandidates: 3,
+      incidentDir: 'C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\',
+    }
+  }
+
+  it('S2：登记写入计数与阻塞信息后，renderInjection 渲染实际计数与六项行（不经 extras）', () => {
+    const registry = createLoopRegistry()
+    registry.register(
+      recordOf({
+        id: 'loop-1',
+        ownerSessionId: 'sess-a1',
+        progress: counts,
+        blockedInfo: [blockedInfoOf('dispatch-loop-hardening/2.3', '挂起样例')],
+        suspended: { escalation: ESCALATION, since: 0 },
+      }),
+    )
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 1')
+    expect(owner).toContain('任务级: dispatch-loop-hardening/2.3（专家 feature-builder）')
+    expect(owner).toContain('- 已做: 提交 3f2a1c9')
+    expect(owner).toContain('- 续跑说明: C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md')
+    expect(owner).toContain('- 修复链: 第 2 次修复后仍已阻塞')
+    expect(owner).toContain('- 同缝复发: 2 次')
+    expect(owner).toContain('- 归类: 同族复发（前驱 bug-a）')
+    expect(owner).toContain('- 疑似同族候选: 3 条')
+    expect(owner).toContain('- 材料: C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
+    expect(owner).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('S3：登记写入计数与逐任务阻塞信息后，renderInjection 渲染实际计数与逐任务六项行', () => {
+    const registry = createLoopRegistry()
+    registry.register(
+      recordOf({
+        id: 'loop-1',
+        ownerSessionId: 'sess-a1',
+        progress: { completed: 5, pending: 0, blocked: 2 },
+        blockedInfo: [
+          blockedInfoOf('dispatch-loop-hardening/3.2', '实现分页接口'),
+          blockedInfoOf('dispatch-loop-hardening/3.3', '分页样式'),
+        ],
+        suspended: {
+          escalation: {
+            kind: 'deadlock',
+            ownerSessionId: 'sess-a1',
+            source: { slug: 'dispatch-loop-hardening' },
+            blockedItems: [
+              { taskKey: 'dispatch-loop-hardening/3.2', note: '' },
+              { taskKey: 'dispatch-loop-hardening/3.3', note: '' },
+            ],
+          },
+          since: 0,
+        },
+      }),
+    )
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('- 进度: 已完成 5 · 待处理 0 · 已阻塞 2')
+    expect(owner).toContain('任务级: dispatch-loop-hardening/3.2')
+    expect(owner).toContain('任务级: dispatch-loop-hardening/3.3')
+    expect(owner).toContain('- 已做: 提交 3f2a1c9')
+    expect(owner).toContain('- 疑似同族候选: 3 条')
+    expect(owner).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('S5：登记写入计数与逐任务阻塞信息后，renderInjection 渲染实际计数与逐任务六项行', () => {
+    const registry = createLoopRegistry()
+    const record = recordOf({
+      id: 'loop-1',
+      ownerSessionId: 'sess-a1',
+      progress: counts,
+      blockedInfo: [blockedInfoOf('dispatch-loop-hardening/3.3', '分页样式')],
+    }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'timeout'
+    registry.register(record)
+    registry.awaitHandling(record)
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 1')
+    expect(owner).toContain('任务级: dispatch-loop-hardening/3.3')
+    expect(owner).toContain('- 已做: 提交 3f2a1c9')
+    expect(owner).toContain('- 材料: C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
+    expect(owner).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('登记 blockedInfo 缺席 = 六项行全缺席（写回面缺席省略同语义——骨架行为零回归）', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', progress: counts, suspended: { escalation: ESCALATION, since: 0 } }))
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 1')
+    expect(owner).not.toContain('- 已做:')
+    expect(owner).not.toContain('- 材料:')
+  })
+})
