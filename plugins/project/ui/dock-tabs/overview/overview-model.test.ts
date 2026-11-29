@@ -210,9 +210,9 @@ describe('activeFeatureSlug（task-tab feature pill 单源——头摘要已随 
   })
 })
 
-// ─────────────────────────── Bug 三态 chips 族（fix-bug 第 4 子 tab） ───────────────────────────
+// ─────────────────────────── Bug 四态 chips 族（fix-bug 第 4 子 tab） ───────────────────────────
 
-describe('Bug 三态 chips（fix-bug——toggle/清空/白名单参/计数）', () => {
+describe('Bug 四态 chips（fix-bug——toggle/清空/白名单参/计数）', () => {
   const bug = (bugId: string, bugStatus: BugStatus): BugCard => ({
     bugId,
     summary: `摘要 ${bugId}`,

@@ -14,12 +14,11 @@
 //   跨包不可达——键恒缺席（候选检索 container_slug 直比降级，standalone 同语义）。
 import type { BugCard, GetBugResponse, RegisterBugResult } from "@dsh-forge/lib-api/dto/bugs";
 import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
-import { BUG_CARD_SUCCESS_SCHEMA } from "@dsh-forge/lib-api/dto/bugs";
+import { BUG_CARD_SUCCESS_SCHEMA, BUG_STATUSES } from "@dsh-forge/lib-api/dto/bugs";
 import { optionalString, requireArgsObject, requiredString } from "@dsh-forge/lib-api/tools/args";
 import type { BugToolExecFace, BugProjectIdResolver } from "./session.js";
 import { optionalSessionId, requireProjectId, sessionContextOf } from "./session.js";
 
-const BUG_STATUSES = ["open", "fixed", "unresolved", "closed"] as const;
 const BUG_SORTS = ["active", "created"] as const;
 
 /** 参数 schema（官方 enforced JSON Schema subset——task-loop 工具族同形状子集） */

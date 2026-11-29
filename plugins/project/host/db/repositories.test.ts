@@ -260,29 +260,34 @@ describe('BugsRepo（行级门）', () => {
     }
   })
 
-  it('resolve 行级更新（终态回填 commit_hash / fix_approach / unresolved_reason）', () => {
+  it('resolveIfOpen 行级守卫回填（终态 commit_hash / fix_approach / unresolved_reason 写入）', () => {
     const domain = mem()
     try {
       const r = domain.repos.bugs
       r.insert(bugRow({ id: 'b1', projectKey: 'k1' }))
-      r.resolve('b1', {
-        bugStatus: 'fixed',
-        commitHash: 'abc123',
-        fixApproach: 'approach',
-        fixer: 'dev',
-        updatedAt: '2026-02-01',
-      })
+      r.insert(bugRow({ id: 'b2', projectKey: 'k1' }))
+      expect(
+        r.resolveIfOpen('b1', {
+          bugStatus: 'fixed',
+          commitHash: 'abc123',
+          fixApproach: 'approach',
+          fixer: 'dev',
+          updatedAt: '2026-02-01',
+        }),
+      ).toBe(true)
       const got = r.get('b1')!
       expect(got.bugStatus).toBe('fixed')
       expect(got.commitHash).toBe('abc123')
       expect(got.fixer).toBe('dev')
-      r.resolve('b1', {
-        bugStatus: 'unresolved',
-        unresolvedReason: 'not-repro',
-        updatedAt: '2026-02-02',
-      })
-      expect(r.get('b1')!.bugStatus).toBe('unresolved')
-      expect(r.get('b1')!.unresolvedReason).toBe('not-repro')
+      expect(
+        r.resolveIfOpen('b2', {
+          bugStatus: 'unresolved',
+          unresolvedReason: 'not-repro',
+          updatedAt: '2026-02-02',
+        }),
+      ).toBe(true)
+      expect(r.get('b2')!.bugStatus).toBe('unresolved')
+      expect(r.get('b2')!.unresolvedReason).toBe('not-repro')
     } finally {
       domain.db.close()
     }

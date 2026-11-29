@@ -226,7 +226,7 @@ describe('OverviewFrame 任务子 tab（AC5——chips 过滤接口）', () => {
 })
 
 describe('OverviewFrame Bug 子 tab（fix-bug——列表视图）', () => {
-  it('bugs 子 tab：三态 chips（列表之上）+ Bug 行（summary 左 + 错误类型 chip 右；无状态文字/无时间）', () => {
+  it('bugs 子 tab：四态 chips（列表之上）+ Bug 行（summary 左 + 错误类型 chip 右；无状态文字/无时间）', () => {
     const filter = { ...initialOverviewFilter(), subtab: 'bugs' as const }
     const markup = frame({ filter, list: BUGS_LIST })
     expect(markup).toContain('data-dswf-ov-bugpage')

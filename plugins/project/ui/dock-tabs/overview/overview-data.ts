@@ -8,7 +8,7 @@
 //   - 列路（subtab/search/sort/重试）：
 //     tasks 子 tab = 3.5 无列装载（chips 消费头路 stats；三视图装载归 3.6）
 //     spec 子 tab = 无列装载（spec 列数据源与呈现归 G3 交付）
-//     bugs 子 tab = bugs.list(search,sort,status) ∥ bugs.list（无参——三态计数）
+//     bugs 子 tab = bugs.list(search,sort,status) ∥ bugs.list（无参——四态计数）
 // 竞态守卫 = 序号递增（快速连续键入不串台）；相位机 loading → ready | error（typed error
 // 经 rpcUiState 三态映射）。effect 仅编排胶水（Node 测面外，归 4.1 装配 + e2e）。
 import { useEffect, useRef, useState } from 'react'
@@ -125,13 +125,13 @@ export async function loadOverviewHead(client: ForgeRpcClient, projectId: string
   }
 }
 
-/** 子 tab 列数据（tagged——Bug 子 tab 行集 + 三态计数） */
+/** 子 tab 列数据（tagged——Bug 子 tab 行集 + 四态计数） */
 export type OverviewListData =
   | {
       /** Bug 子 tab（fix-bug）：listBugs 服务端搜索/状态过滤/排序后行集 + 无参全量计数 */
       readonly kind: 'bugs'
       readonly bugs: readonly BugCard[]
-      /** Bug 三态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
+      /** Bug 四态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
       readonly counts: Record<BugStatus, number>
     }
 
@@ -146,7 +146,7 @@ export async function fetchOverviewList(
     readonly subtab: OverviewSubtab
     readonly search: string
     readonly sort: OverviewSort
-    /** Bug chips 白名单参（bugStatusFilterParam 投影——空 = 全部三态） */
+    /** Bug chips 白名单参（bugStatusFilterParam 投影——空 = 全部四态） */
     readonly status?: readonly BugStatus[]
   },
 ): Promise<OverviewFetch<OverviewListData> | null> {

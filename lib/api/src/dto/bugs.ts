@@ -105,8 +105,8 @@ export interface BugChainContext {
 export interface ListBugsQuery {
   projectId: string
   /**
-   * 搜索词：关键词命中八字段任一（summary / bugDesc / triggerDesc / expected / actual /
-   * errorType / closeReason / duplicateOf）即返回该行；缺省 = 不过滤。
+   * 搜索词：关键词命中九字段任一（summary / bugDesc / triggerDesc / expected / actual /
+   * errorType / suspected / closeReason / duplicateOf）即返回该行；缺省 = 不过滤。
    */
   search?: string
   /** 状态过滤 chips（空/缺省 = 全部四态） */
@@ -262,7 +262,7 @@ export interface BugRecurrenceScope {
 /**
  * BugCard 成功支 schema（recordBug/resolveBug 共用——全字段镜像 BugCard 本体，单源常量随
  * Bug 域 DTO 落位；值 = core 返回的全卡；顶层 additionalProperties:false 白名单必须覆盖
- * 全部 20 键）。
+ * 全部 25 键）。
  * 归并锚（plugin-project 1.7）：自 plugin-forge record-bug.ts 手写镜像收口迁入——
  * 根因判例 bug-recurrence-chain：BugCard 新增 recurrenceOf 后未回写工具侧白名单，
  * 挂链登记的返回卡被 oneOf 输出校验整体拒绝；单源化后 DTO 键与 schema 键同文件对账。

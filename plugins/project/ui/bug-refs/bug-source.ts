@@ -11,7 +11,7 @@
 // resolve、查询落空时的误伤。
 //
 // quoted=true（@" 引号路径态）一律空候选——引号态是文件路径专属语义（提案共存约束①）。
-// 状态面包屑口径（all/open/fixed/unresolved）作为纯参数参与候选过滤（对应 bugs.list
+// 状态面包屑口径（all/open/fixed/unresolved/closed）作为纯参数参与候选过滤（对应 bugs.list
 // status 入参；默认 all + open 优先排序）。
 
 /** BugStatus 词汇（镜像 contracts BugStatus） */

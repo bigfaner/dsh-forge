@@ -218,29 +218,6 @@ export class BugsRepo {
     ).map(toRow)
   }
 
-  resolve(id: string, patch: BugResolvePatch): void {
-    this.#db
-      .prepare(
-        `UPDATE ${this.#tables.bugs}
-         SET bug_status = @bugStatus,
-             commit_hash = COALESCE(@commitHash, commit_hash),
-             fix_approach = COALESCE(@fixApproach, fix_approach),
-             unresolved_reason = COALESCE(@unresolvedReason, unresolved_reason),
-             fixer = COALESCE(@fixer, fixer),
-             updated_at = @updatedAt
-         WHERE id = @id`,
-      )
-      .run({
-        id,
-        bugStatus: patch.bugStatus,
-        commitHash: patch.commitHash ?? null,
-        fixApproach: patch.fixApproach ?? null,
-        unresolvedReason: patch.unresolvedReason ?? null,
-        fixer: patch.fixer ?? null,
-        updatedAt: patch.updatedAt,
-      })
-  }
-
   /**
    * open 态守卫回填（plugin-project 1.11 归拢——并发窗口收口）：`WHERE id = ? AND bug_status = 'open'`
    * 单语句守卫，零行更新（终态竞争）返回 false，域服务据此拒 ERR_BUG_ALREADY_RESOLVED——

@@ -38,7 +38,7 @@ export interface OverviewFilterState {
   readonly sort: OverviewSort
   /** 七态 chips 激活集（空 = 全部；statusFilterParam 转白名单参——任务子 tab） */
   readonly activeStatuses: ReadonlySet<TaskStatus>
-  /** Bug 三态 chips 激活集（空 = 全部；bugStatusFilterParam 转白名单参——Bug 子 tab，fix-bug） */
+  /** Bug 四态 chips 激活集（空 = 全部；bugStatusFilterParam 转白名单参——Bug 子 tab，fix-bug） */
   readonly activeBugStatuses: ReadonlySet<BugStatus>
   /** 父行展开键集（prop:{id} / feat:{slug}——多开并存） */
   readonly openRows: ReadonlySet<string>
@@ -118,7 +118,7 @@ export function hasActiveStatusFilter(active: ReadonlySet<unknown>): boolean {
   return active.size > 0
 }
 
-/** Bug 三态 chips toggle（纯集合翻转——白名单参服务端过滤，fix-bug） */
+/** Bug 四态 chips toggle（纯集合翻转——白名单参服务端过滤，fix-bug） */
 export function toggleBugStatusFilter(state: OverviewFilterState, status: BugStatus): OverviewFilterState {
   const next = new Set(state.activeBugStatuses)
   if (next.has(status)) next.delete(status)
@@ -126,7 +126,7 @@ export function toggleBugStatusFilter(state: OverviewFilterState, status: BugSta
   return { ...state, activeBugStatuses: next }
 }
 
-/** Bug 三态 chips 全清 */
+/** Bug 四态 chips 全清 */
 export function clearBugStatusFilter(state: OverviewFilterState): OverviewFilterState {
   return { ...state, activeBugStatuses: new Set() }
 }
