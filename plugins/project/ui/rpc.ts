@@ -425,7 +425,7 @@ export interface SpecDetailDto extends SpecCardDto {
 }
 
 /** forgeSpecs/* 面方法集（spec 子 tab 读面 + 2.18 worktree-picker slug 候选拉取——
- *  list/detail 清单与展开、roadmaps/roadmapDetail 目标域；写动词不上 UI 面） */
+ *  list/detail 清单与展开、roadmaps/roadmapDetail 目标域、transition 状态流转） */
 export interface ForgeSpecsRpc {
   list(q: { readonly projectId: string; readonly search?: string }): Promise<readonly SpecCardDto[]>
   detail(q: { readonly projectId: string; readonly slug: string }): Promise<SpecDetailDto>
@@ -433,6 +433,8 @@ export interface ForgeSpecsRpc {
   roadmaps(q: { readonly projectId: string }): Promise<readonly RoadmapRowDto[]>
   /** roadmap 详情（milestone 内嵌——milestone 无独立列表端点，逐 roadmap 拉取聚合） */
   roadmapDetail(q: { readonly projectId: string; readonly slug: string }): Promise<RoadmapDetailDto>
+  /** 状态流转写面（spec 子 tab 行头入口；actor 缺省 'ui'——human-only 边由 UI 径承载） */
+  transition(q: { readonly projectId: string; readonly slug: string; readonly to: string; readonly note?: string }): Promise<{ readonly slug: string; readonly specStatus: string }>
 }
 
 // ── Roadmap DTO 窄镜像（2.18——形状权威 = plugins/spec host/assembly/typert-remotes.ts
@@ -527,6 +529,7 @@ export function createForgeRpcClient(): ForgeRpcClient {
       detail: (q) => invokeRemote<SpecDetailDto>('forgeSpecs', 'detail', [q]),
       roadmaps: (q) => invokeRemote<readonly RoadmapRowDto[]>('forgeSpecs', 'roadmaps', [q]),
       roadmapDetail: (q) => invokeRemote<RoadmapDetailDto>('forgeSpecs', 'roadmapDetail', [q]),
+      transition: (q) => invokeRemote<{ readonly slug: string; readonly specStatus: string }>('forgeSpecs', 'transition', [q]),
     },
   }
 }
