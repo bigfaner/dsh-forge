@@ -242,7 +242,7 @@ describe("bundle 管线产物 self-containment", () => {
     const bundled = readFileSync(HOST_DIST_ENTRY, "utf8");
     // 内联后 import 形态残留 = bundle 未生效（self-containment 口径：dist 零 @dsh-forge/* 运行期 import）
     expect(bundled).not.toMatch(/(?:from\s*|require\(\s*|import\(\s*)["']@dsh-forge\//);
-    expect(bundled).toContain("errMessage"); // lib-util 内联锚（host/index.ts 消费点）
+    expect(bundled).toContain("function rootCtxOf"); // lib-util 内联锚（host/index.ts 消费点——lib/util/src/cordis-root.ts 定义随 bundle 内联）
   });
 
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 运行期 @deepseek-ai/* import 面对账：driver 内联生效（bundle 零 driver 字面量 import）+ 宿主壳单例豁免（dsh-session/dsh-client-connection——host 壳单例解析 + plugin row 撞车禁入 dependencies——fix-12 判例）+ peer 族零 dependencies 拉入（1.20 判例——autoInstallPeers 污染源根除）", () => {
