@@ -63,6 +63,7 @@
 - **进程名区分（dev 清理/重启防误伤安装包）**：安装包形态的宿主进程名为 `dsh-forge`，dev 形态为 `dsh-forge-dev`。清理/重启 dev 实例的**全流程**（杀进程、启动、验证）都只允许作用于 `dsh-forge-dev`——过滤条件必须精确匹配（`Get-Process dsh-forge-dev` / `-like 'dsh-forge-dev*'`），**禁用 `dsh-forge*` 前缀通配与裸 `Stop-Process -Name dsh-forge`**（通配会同时命中安装包进程；判例 2026-10-31：清理 dev 孤儿进程时误用 `dsh-forge*` 全量 Stop-Process，幸被中断未遂）。杀进程前先 `Get-Process` 回显目标清单核对，再执行；dev 重启完成后回显确认安装包 `dsh-forge` 进程仍在、未受影响。
 - **dev 宿主经 profile.dev junction 装载插件——junction 绑定的是目录，不是分支**：`apps/host/profile.dev/node_modules/@dsh-forge/<pkg>` 用 Windows junction 链接包源（dev 态零拷贝即时生效），junction 指谁就读谁、目标停在旧分支/旧 worktree 不报错。**worktree 合回 main 后必须把指向该 worktree 的 junction 改指 main 检出**，否则 dev 实例永远装载旧产物——症状（改源码/提交/重启 dev 均「UI 不变」）与 Git/构建层无关，极易误诊。判例 2026-10-27：expert-squad junction 残留指向 expert-squad worktree，五次「提交到 main 但 dev 界面无变化」实为装载面读旧检出。诊断口诀：`Get-Item profile.dev\node_modules\@dsh-forge\<pkg>` 看 `Target`；修正 = `rmdir` 旧 junction + `New-Item -ItemType Junction -Target <main 检出包路径>`。
 - **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`（含 `cmd /k`、`ComSpec`）；确需 shell 包装时（pnpm/npm 的 `.cmd` 垫片解析等），同一调用必须带 `windowsHide: true`——Windows 上 shell 包装即 `cmd.exe /d /s /c`，不隐藏即弹出可见控制台窗口，长命令就是常驻黑窗。机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。**凡从 `node:child_process` 导入的启动调用（含 `as` 改名）一律带 `windowsHide: true`**——无控制台的父进程（宿主主进程）裸启任何控制台程序都会新建一个带窗口的控制台宿主，与是否包壳无关；存量经 `lints/lint-shell-spawn.baseline.json` 文件级基线只减不增，测试与 e2e 目录不在该规则范围。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
+- **agent 与 worker 下发的命令一律直接调 node 入口，不经 `pnpm` / `npx`**（用户裁决 2026-11-29）：Windows 上 pnpm 每执行一个脚本起两层 cmd（启动器 + 脚本壳），无控制台的父进程下每层弹一个可见窗口——实测经 pnpm 跑两步弹 4 个窗口，直接调 node 为 0。质量门入口见 §4 表；其它命令同理，取包内入口直调（如 `node node_modules/typescript/bin/tsc`、`node node_modules/vitest/vitest.mjs`、各包 `scripts/*.mjs`）。安装依赖（`pnpm install`）不在此限。
 
 ## 3. UI 与设计
 
@@ -97,7 +98,7 @@
 | lint | `node scripts/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` / `node scripts/lint-<名>.mjs` |
 | test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的单元测试，不跑全局**；e2e 用 `pnpm test:e2e` |
 
-- **质量门命令直接调 node 入口，不经 `pnpm`/`npx`**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`scripts/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
+- **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`scripts/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
 - **代码不写死平台专有命令**（含 lint、脚本、测试用例）：不写死 `cmd.exe`——命令解释器经 `process.env.ComSpec` 取；`taskkill`、`icacls`、`where.exe` 等 Windows 专有命令须位于 `process.platform === 'win32'` 分支内，其它平台走等价实现或直接跳过。`lints/lint-shell-spawn.mjs` 规则 1 机械拦截写死 cmd 的启动；其自测夹具内的 `cmd.exe` 字面量是规则的靶数据，不在此限。
 - **test 纪律**：全局 `vitest run` 只作参考口径；agent 执行质量门时按本次改动定位受影响的测试文件/项目，针对性运行；全局跑仅在跨包重构或收口验收时使用。
 - **测试策略正本**：测试分层、执行树布局、旅程/脚本目录约定与环境约束见 `docs/conventions/testing/core.md`——应用向 forge 测试链（test-gen-journeys → test-gen-contracts → test-gen-scripts → test-run）声明的策略与约束；技能在仓内探测该目录，在场即装载遵循。
