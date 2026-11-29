@@ -258,10 +258,10 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   // 生产领先落后缓存 readAheadBehind（有效期经插件装载配置下发，缺省 60 秒）。失败不落缓存
   // （下次读取重新探测），失败语义与直读一致；无上游空结果进缓存。aheadBehind 通道已有的
   // degraded 标志保持不变（失败照常折 null+warn）。
-  const aheadBehindRows = (worktreePath: string, branch: string): Promise<AheadBehind | null> =>
+  const aheadBehindRows = (projectRoot: string, worktreePath: string, branch: string): Promise<AheadBehind | null> =>
     deps.aheadBehindOp !== undefined
       ? aheadBehindOpImpl(worktreePath, branch)
-      : readAheadBehind(worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs, diag: cacheDiag })
+      : readAheadBehind(projectRoot, worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs, diag: cacheDiag })
   // 在场清单读面：走 readList 同一读面（替身缝在场经替身；缺省 listPresent 经清单缓存，
   // listPresentFresh 恒直读——发送拦截「绕缓存」不依赖宿主注入，策略随每次 seal 调用声明）。
   const toPaths = (entries: readonly { path: string }[]): readonly string[] => entries.map((entry) => entry.path)
@@ -498,7 +498,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       if (entry === undefined || entry.branch === null) return { counts: null }
       // cwd 纪律（审计口径）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
       let probeFailed = false
-      const counts = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
+      const counts = await aheadBehindRows(request.projectRoot, request.path, entry.branch).catch((cause: unknown) => {
         // 补点：探测失败归 null 与无 upstream 同形——warn + degraded 显式化
         probeFailed = true
         warn(`[git-worktree] worktree-ahead-behind-degraded：ahead/behind 探测失败（fail-soft 归 null）：${request.path}：${String(cause)}`)
@@ -559,7 +559,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       let ahead: { ahead: number; behind: number } | null = null
       if (entry?.branch !== undefined && entry?.branch !== null) {
         // cwd 纪律（审计口径）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
-        ahead = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
+        ahead = await aheadBehindRows(request.projectRoot, request.path, entry.branch).catch((cause: unknown) => {
           // 补点：ahead 探测失败假 0 显式化
           aheadDegraded = true
           warn(`[git-worktree] worktree-checks-degraded：ahead/behind 探测失败（fail-soft 归 aheadCount 0）：${request.path}：${String(cause)}`)

@@ -72,7 +72,7 @@ function dropInFlight<T>(map: Map<string, Promise<T>>, compositeKey: string): vo
   map.delete(compositeKey)
 }
 
-/** 按项目根逐出 aheadBehind 在途表（复合键 = `${rootKey}#${branchKey}`） */
+/** 按项目根逐出 aheadBehind 在途表（复合键 = `${rootKey}#${worktreeKey}#${branchKey}`，前缀即整组） */
 function dropAheadBehindInFlight(rootKey: string): void {
   const prefix = `${rootKey}#`
   const compositeKeys = [...aheadBehindInFlight.keys()] // 先拷贝再逐出——遍历期间不改动集合
@@ -351,7 +351,8 @@ export function closeAllWorktreeListWatchers(): number {
 }
 
 // ── aheadBehind 缓存 ──
-// 键 = （归一化工作树路径, 分支），值为 ahead/behind 结果。有效期经读取入口 ttlMs 传入
+// 外层键 = 归一化项目根（按项目根分组——建删树失效整组一次删除，覆盖全部工作树含链接
+// 工作树），内层键 = `${归一化工作树路径}#${分支}`。有效期经读取入口 ttlMs 传入
 // （毫秒，缺省 60 秒），到期后下一次读取重新执行 git。无上游的空结果（null）进缓存，
 // 有效期内不重复探测上游；探测失败不进缓存——执行器契约两态分明（返回 null / 抛错），
 // 缓存层不把失败折成 null。同一键的在途请求共享同一 Promise，失败同样共享。
@@ -373,18 +374,24 @@ interface AheadBehindCell {
   readonly fetchedAt: number
 }
 
-// 模块级单例（与清单缓存同例）：外层键 = 归一化工作树路径（支持按项目根整链失效），
-// 内层键 = 分支名。
+// 模块级单例（与清单缓存同例）：外层键 = 归一化项目根，内层键 = `${工作树路径}#${分支}`。
 const aheadBehindCache = new Map<string, Map<string, AheadBehindCell>>()
 const aheadBehindInFlight = new Map<string, Promise<AheadBehind | null>>()
 
 /**
- * aheadBehind 读取入口：命中未过期缓存零 git 执行（debug 诊断）；在途请求合并且失败
- * 同样共享（同一 Promise——等待方得到同样的 rejection）；失败不写缓存，下次读取重跑。
+ * aheadBehind 读取入口：按项目根分组缓存（projectRoot 必填——失效按根整组删除，建删树
+ * 后该项目全部工作树含链接工作树的缓存立即失效）。命中未过期缓存零 git 执行（debug 诊断）；
+ * 在途请求合并且失败同样共享（同一 Promise——等待方得到同样的 rejection）；失败不写缓存，
+ * 下次读取重跑。
  */
-export function readAheadBehind(worktreePath: string, branch: string, deps: AheadBehindReadDeps = {}): Promise<AheadBehind | null> {
-  const rootKey = normalizePathForCompare(worktreePath)
-  const branchKey = branch
+export function readAheadBehind(
+  projectRoot: string,
+  worktreePath: string,
+  branch: string,
+  deps: AheadBehindReadDeps = {},
+): Promise<AheadBehind | null> {
+  const rootKey = normalizePathForCompare(projectRoot)
+  const branchKey = `${normalizePathForCompare(worktreePath)}#${branch}`
   const diag = diagOf(deps)
   const now = clockOf(deps)
   const ttlMs = deps.ttlMs ?? AHEAD_BEHIND_TTL_MS

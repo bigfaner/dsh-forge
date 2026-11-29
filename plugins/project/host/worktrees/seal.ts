@@ -69,7 +69,7 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents)
     // 一次带回（chip 内联展示数据源）；branch 落空（detached/unborn）= null 零注入。
     // 失败语义透传：读面经领先落后缓存（诊断经 cacheDiag 分级缝），失败不落缓存
     // （下次请求重新探测），seal 返回值 aheadBehind 仍为 null（对外形状不变）；debug 留痕不静默。
-    const counts = branch === '' ? null : await readAheadBehind(cwd, branch, { ttlMs: ctx.aheadBehindTtlMs, diag: cacheDiag }).catch((cause: unknown) => {
+    const counts = branch === '' ? null : await readAheadBehind(resolution.projectRoot, cwd, branch, { ttlMs: ctx.aheadBehindTtlMs, diag: cacheDiag }).catch((cause: unknown) => {
       deps.debugDiag?.(`[git-worktree] seal aheadBehind 探测失败（不落缓存，下次重新探测）：cwd=${cwd}：${String(cause)}`)
       return null
     })
