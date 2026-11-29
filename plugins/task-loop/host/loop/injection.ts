@@ -9,9 +9,16 @@
 // 四分支 + P8 评审指示追加段）；占位符沿用「模板 + 类型化载荷」渲染机制（renderNarrative
 // 先例，不新造语法），注入前完整性校验：残留 <...> = 渲染失败 → fail-soft 空串 + 落盘告警，
 // 绝不把占位原文发给模型。
+// 渲染骨架（end-of-loop-instruction 2.2）：状态段两级分组——循环级组在前、任务级组在后，
+// 组首行标明层级、组内一行一条「- 键: 值」；标题行 `【任务循环·<循环状态词>】<容器>`。
+// 状态词只用标准词：任务状态取 lib/api 任务状态标签；循环状态取 forge/progress 场景码
+// 界面标签（loopStateTitleWord 单源；挂起用徽记「挂起」）。同一会话多条登记各渲染一段
+// ——运行中在前，挂起与等待处理按进入该状态的先后在后；协作规则只在运行中场景出现。
+import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
+import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
-import type { LoopRecord, LoopRegistry } from "./registry.js";
+import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
 
 /** systemPrompt section 段名（index.ts 注册面同源单点） */
 export const FORGE_DISPATCH_LOOP_SECTION_NAME = "forge:dispatch-loop";
@@ -348,32 +355,105 @@ export function renderEndOfLoop(kind: EndOfLoopKind, payload: InjectionPayload, 
 }
 
 /**
- * section 回调体：遍历 registry 活登记，按「归属 / 挂起 / 接管集」投影渲染（零影子状态）。
- * 资格：active 仅 owner 获 P1；suspended owner∪接管集获 P3+P9；无命中空串（零固定税）。
- * 会话级单活（用户裁决 2026-10-17）：投影每会话至多一段——多条可命中登记只渲染第一条，
- * 无多段拼接。占位符残留段 fail-soft 跳过（空串 + 落盘告警）。
+ * 循环相位（渲染骨架的状态分册视图——running = 活循环册未挂起；suspended = 活循环册挂起；
+ * awaiting = 等待处理册。词表按相位映射到标准循环状态词，不自造）。
+ */
+export type LoopPhase = "running" | "suspended" | "awaiting";
+
+/**
+ * 相位 → 循环状态词（标准词单源——词 = forge/progress 场景码的界面标签；场景码未随登记
+ * 携带的骨架期按相位取默认词。挂起相位标题词恒为「挂起」（界面徽记写法）；等待处理
+ * 骨架期默认「待你裁决」（blocked/ask-user 界面标签——场景码接线后在
+ * loopStateTitleWord 单源内细分 全部完成/超时/连续失败）。
+ */
+const PHASE_STATE_WORD: Readonly<Record<LoopPhase, string>> = {
+  running: "进行中",
+  suspended: "挂起",
+  awaiting: "待你裁决",
+};
+
+/**
+ * forge/progress 场景码 → 循环状态词（标准词单源——写入时点表的场景码全集覆盖；
+ * 未知场景码回落「进行中」。挂起族含 blocked/ask-user 与 gate-held（界面徽记「挂起」）。
+ */
+export function loopStateTitleWord(scenario: ForgeProgressScenario): string {
+  if (scenario === FORGE_PROGRESS_SCENARIO.loopBlockedPool) return "循环受阻";
+  if (scenario === FORGE_PROGRESS_SCENARIO.loopTimeout) return "超时";
+  if (scenario === FORGE_PROGRESS_SCENARIO.loopHalt) return "连续失败";
+  if (scenario === FORGE_PROGRESS_SCENARIO.loopFinishAll) return "全部完成";
+  if (scenario === FORGE_PROGRESS_SCENARIO.loopStopped) return "循环已停止";
+  if (scenario.startsWith("suspend/") || scenario === FORGE_PROGRESS_SCENARIO.blockedAskUser || scenario === FORGE_PROGRESS_SCENARIO.loopGateHeld) return "挂起";
+  return "进行中";
+}
+
+/** 任务状态词（lib/api 任务状态标签 zh——计数与任务级行同源，不自造） */
+function taskStateWord(status: TaskStatus): string {
+  return TASK_STATUS_LABELS[status].zh;
+}
+
+/**
+ * 任务级视图（taskKey + 任务状态词——挂起相位取升级事件任务：task-paused → 已挂起、
+ * 其余 → 已阻塞；运行中相位取在飞任务 → 进行中。缺席 = undefined = 任务级组整组省略）。
+ */
+function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: string; readonly statusWord: string } | undefined {
+  const escalation = record.suspended?.escalation;
+  if (escalation !== undefined) {
+    const narrative = escalationNarrative(escalation);
+    if (narrative.taskKey !== "") {
+      return { key: narrative.taskKey, statusWord: taskStateWord(escalation.kind === "task-paused" ? "suspended" : "blocked") };
+    }
+  }
+  if (phase === "running" && record.inFlight !== undefined) {
+    return { key: record.inFlight.taskKey, statusWord: taskStateWord("in_progress") };
+  }
+  return undefined;
+}
+
+/**
+ * 状态段骨架（单登记单段——标题行 `【任务循环·<循环状态词>】<容器>` + 循环级组在前、
+ * 任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
+ */
+export function renderStateSection(record: LoopRecord, phase: LoopPhase): string {
+  const stateWord = PHASE_STATE_WORD[phase];
+  const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级", `- 状态: ${stateWord}`];
+  const task = taskViewOf(record, phase);
+  if (task !== undefined) {
+    lines.push(`任务级: ${task.key}`, `- 状态: ${task.statusWord}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * section 回调体：遍历登记双册，按「归属 / 挂起 / 接管集」投影渲染状态段（零影子状态）。
+ * 资格：running 仅 owner；suspended 与 awaiting owner∪接管集。段序 = 运行中在前，
+ * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
+ * 同一会话多条命中登记各渲染一段（协作规则只在运行中场景出现、整体至多一次，先于状态段）。
+ * 占位符残留段 fail-soft 跳过（该段置空 + 落盘告警），不整段丢弃其余登记。
  */
 export function renderInjection(
   agentId: string,
-  registry: Pick<LoopRegistry, "all">,
+  registry: Pick<LoopAwaitingRegistry, "all" | "awaitingAll">,
   diag?: ForgeDiagEmitFace,
 ): string {
-  for (const record of registry.all()) {
-    const payload = payloadOf(record);
-    let text: string;
-    if (record.suspended !== undefined) {
-      const entitled = record.ownerSessionId === agentId || record.takeoverSessions.has(agentId);
-      if (!entitled) continue;
-      text = `${renderP3(payload)}\n\n${renderP9(payload)}`;
-    } else if (record.ownerSessionId === agentId) {
-      text = renderP1(payload);
-    } else {
-      continue;
-    }
-    // 段级完整性校验（P3+P9 组合段整段校验——残留即整段跳过）
-    return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, text, (message) =>
-      emitForgeDiag(diag, { level: "warn", event: "forge-injection", message }),
-    );
-  }
-  return "";
+  const entitled = (record: LoopRecord): boolean => record.ownerSessionId === agentId || record.takeoverSessions.has(agentId);
+  const active = registry.all();
+  const sections: readonly { readonly record: LoopRecord; readonly phase: LoopPhase }[] = [
+    ...active.filter((record) => record.suspended === undefined && entitled(record)).map((record) => ({ record, phase: "running" as const })),
+    ...active
+      .filter((record) => record.suspended !== undefined && entitled(record))
+      .sort((a, b) => (a.suspended?.since ?? 0) - (b.suspended?.since ?? 0))
+      .map((record) => ({ record, phase: "suspended" as const })),
+    ...registry.awaitingAll().filter(entitled).map((record) => ({ record, phase: "awaiting" as const })),
+  ];
+  if (sections.length === 0) return "";
+  const warn = (message: string): void =>
+    emitForgeDiag(diag, { level: "warn", event: "forge-injection", message });
+  const ownsRunning = sections[0]!.phase === "running" && sections[0]!.record.ownerSessionId === agentId;
+  const parts = [
+    ...(ownsRunning ? [renderP1(payloadOf(sections[0]!.record))] : []),
+    ...sections.map(({ record, phase }) =>
+      checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, renderStateSection(record, phase), warn),
+    ),
+  ];
+  return parts.filter((part) => part !== "").join("\n\n");
 }
