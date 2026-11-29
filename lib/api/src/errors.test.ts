@@ -85,8 +85,8 @@ describe('AC3 errors.ts 扩池 15 新码（M2 表逐条一致）', () => {
 })
 
 describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', () => {
-  it('ERROR_CODES = 80 码：… + loop-phase-gate 三码 + plugin-spec 1.4 十二码/tool 入参码 + plugin-spec-roadmaps 1.5–1.8 十五码（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域 + include 封闭枚举）', () => {
-    expect([...ERROR_CODES]).toHaveLength(80)
+  it('ERROR_CODES = 83 码：… + bug 0880892f 三码（updateBug/close 写径回锚） + loop-phase-gate 三码 + plugin-spec 1.4 十二码/tool 入参码 + plugin-spec-roadmaps 1.5–1.8 十五码（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域 + include 封闭枚举）', () => {
+    expect([...ERROR_CODES]).toHaveLength(83)
     expect([...ERROR_CODES].slice(21, 24)).toEqual(M3_ERROR_TABLE.map(([code]) => code))
     expect([...ERROR_CODES].slice(24, 27)).toEqual(S3_ERROR_TABLE.map(([code]) => code))
     expect([...ERROR_CODES].slice(27, 29)).toEqual(TASK_TOOLS_ERROR_TABLE.map(([code]) => code))
@@ -102,22 +102,27 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_BUG_RECURRENCE_DANGLING',
     ])
     expect([...ERROR_CODES].slice(36, 39)).toEqual([
+      'ERR_BUG_RECURRENCE_CYCLE', // bug 0880892f：updateBug recurrence_of 改向成环拒绝
+      'ERR_BUG_CLOSE_KIND_REQUIRED', // bug 0880892f：resolveBug(closed) 缺/词表外 close_kind 拒写
+      'ERR_BUG_DUPLICATE_OF_INVALID', // bug 0880892f：duplicate_of 约束拒写
+    ])
+    expect([...ERROR_CODES].slice(39, 42)).toEqual([
       'ERR_WORKER_ADDTASK_DENIED',
       'ERR_WORKTREE_CAPABILITY_ABSENT',
       'ERR_WORKTREE_TARGET_ABSENT',
     ])
-    expect([...ERROR_CODES].slice(39, 41)).toEqual(['ERR_RUNTIME_EVIDENCE_REQUIRED', 'ERR_RUNTIME_EVIDENCE_CONFLICT'])
-    expect([...ERROR_CODES].slice(41, 43)).toEqual(['ERR_BEFORE_SUCCESSOR_INVALID', 'ERR_PROJECT_SORT_INVALID'])
-    expect([...ERROR_CODES].slice(43, 48)).toEqual([
+    expect([...ERROR_CODES].slice(42, 44)).toEqual(['ERR_RUNTIME_EVIDENCE_REQUIRED', 'ERR_RUNTIME_EVIDENCE_CONFLICT'])
+    expect([...ERROR_CODES].slice(44, 46)).toEqual(['ERR_BEFORE_SUCCESSOR_INVALID', 'ERR_PROJECT_SORT_INVALID'])
+    expect([...ERROR_CODES].slice(46, 51)).toEqual([
       'ERR_BLOCK_SOURCE_REQUIRED',
       'ERR_BLOCK_CLASSIFICATION_REQUIRED',
       'ERR_RECURRENCE_ESCALATION_REQUIRED',
       'ERR_BUG_COVERAGE_DECLARATION_REQUIRED',
       'ERR_BUG_COVERAGE_ANCHOR_INVALID',
     ])
-    expect([...ERROR_CODES].slice(48, 49)).toEqual(['ERR_DIR_PATH_INVALID'])
-    expect([...ERROR_CODES].slice(49, 52)).toEqual(['ERR_PHASE_GATE_UNSETTLED', 'ERR_BLOCK_SOURCE_IN_PROGRESS', 'ERR_BLOCK_SOURCE_TERMINAL'])
-    expect([...ERROR_CODES].slice(52, 64)).toEqual([
+    expect([...ERROR_CODES].slice(51, 52)).toEqual(['ERR_DIR_PATH_INVALID'])
+    expect([...ERROR_CODES].slice(52, 55)).toEqual(['ERR_PHASE_GATE_UNSETTLED', 'ERR_BLOCK_SOURCE_IN_PROGRESS', 'ERR_BLOCK_SOURCE_TERMINAL'])
+    expect([...ERROR_CODES].slice(55, 67)).toEqual([
       'ERR_SPEC_GOALS_EMPTY',
       'ERR_SPEC_CRITERION_EMPTY',
       'ERR_SPEC_TIERS_INVALID',
@@ -131,8 +136,8 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_SPEC_ACTOR_INVALID',
       'ERR_SPEC_DOC_WRITE',
     ])
-    expect([...ERROR_CODES].slice(64, 65)).toEqual(['ERR_TOOL_ARGS_INVALID'])
-    expect([...ERROR_CODES].slice(65)).toEqual([
+    expect([...ERROR_CODES].slice(67, 68)).toEqual(['ERR_TOOL_ARGS_INVALID'])
+    expect([...ERROR_CODES].slice(68)).toEqual([
       'ERR_SPEC_GOAL_ILLEGAL_TRANSITION',
       'ERR_SPEC_GOAL_REJECT_NOTE_REQUIRED',
       'ERR_SPEC_GOAL_NOT_FOUND',
@@ -149,7 +154,7 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_SPEC_CONFIRM_NOT_ACHIEVED',
       'ERR_SPEC_INCLUDE_UNKNOWN',
     ])
-    expect(new Set(ERROR_CODES).size).toBe(80)
+    expect(new Set(ERROR_CODES).size).toBe(83)
   })
 
   it('M3/S3/工具面/fix-bug/复发链新码命名一律 ERR_ 前缀（与 P1/M2 面同构）', () => {

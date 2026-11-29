@@ -57,6 +57,10 @@ export const ERROR_CODES = [
   'ERR_BUG_PROJECT_KEY_REQUIRED', // → BugProjectKeyRequiredError：registerBug 行级归属键 project_key 派生失败拒写（I5——400；data 带 projectId）
   // ── bug-recurrence-chain（复发链挂链写径） ──
   'ERR_BUG_RECURRENCE_DANGLING', // → BugRecurrenceDanglingError：recordBug recurrenceOf 指向不存在的 bug_id 拒写（404；data 带 dangling bug_id）
+  // ── bug-ledger-post-registration-revision（bug 0880892f——updateBug/close 写径三码回锚本表） ──
+  'ERR_BUG_RECURRENCE_CYCLE', // → BugRecurrenceCycleError：updateBug recurrence_of 改向成环拒绝（写前预检同事务——409；data 带本条 bug_id 与改向目标）
+  'ERR_BUG_CLOSE_KIND_REQUIRED', // → BugCloseKindRequiredError：resolveBug(closed) 缺 close_kind 或词表外值拒写（400；data 带原值）
+  'ERR_BUG_DUPLICATE_OF_INVALID', // → BugDuplicateOfInvalidError：close_kind=duplicate 的 duplicate_of 约束拒写（缺席/自指/悬空/目标已 closed——400；data 带原值与违约类）
   // ── dispatch-loop-hardening 改进 5（调度权收敛——addTask caller 身份分流） ──
   'ERR_WORKER_ADDTASK_DENIED', // → WorkerAddTaskDeniedError：loopSourced spawn 的 worker 会话调 addTask 拒收（403；任务派生权限归主会话/循环处置层——正确动作 = submitTask result=blocked 如实结算）
   // ── session-binding-guarantee W2（host 能力缺席显式拒绝——fail-closed 收口） ──
@@ -208,6 +212,25 @@ export interface BugProjectKeyRequiredData {
 export interface BugRecurrenceDanglingData {
   /** 指向不存在 bug 的 recurrenceOf 值 */
   recurrenceOf: string
+}
+
+// ── bug-ledger-post-registration-revision：updateBug/close 写径 data 载荷 ──
+
+/** ERR_BUG_RECURRENCE_CYCLE data 载荷：updateBug 改向将成环的本条 bug_id 与改向目标原值 */
+export interface BugRecurrenceCycleData {
+  bugId: string
+  recurrenceOf: string
+}
+
+/** ERR_BUG_CLOSE_KIND_REQUIRED data 载荷：closed 携带的非法/缺席 closeKind 原值 */
+export interface BugCloseKindRequiredData {
+  closeKind?: string
+}
+
+/** ERR_BUG_DUPLICATE_OF_INVALID data 载荷：close_kind=duplicate 的 duplicate_of 违约原值与违约类 */
+export interface BugDuplicateOfInvalidData {
+  duplicateOf: string
+  reason: 'missing' | 'self' | 'dangling' | 'target-closed'
 }
 
 // ── loop-recurrence-hardening T4：覆盖声明闸门 data 载荷 ──
