@@ -1,4 +1,4 @@
-// host 装配缝（worktree-domain-migration 1.2——自 apps/host/src/boot/child.ts 注入点核迁）。
+// host 装配缝（自 apps/host/src/boot/child.ts 注入点核迁）。
 // 装配缝归属插件域（AGENTS 1.3 插件可移植性）：本文件把「官方服务对象 → WorktreeRpcService
 // deps 组装 + 发送拦截装配门」收敛为插件导出工厂 createHostWorktreeRpc——宿主（boot/child.ts）
 // 只做两件事：① servicesFace/ctx 惰性取法取官方服务对象（取法闭包在工厂调用前成立）；
@@ -56,7 +56,7 @@ export interface WorktreeRpcHostInjection {
   readonly debugDiag?: ((message: string) => void) | undefined
   /** forge/binding-mismatch 漂移推送缝（host ctx.emit → forge-stream 镜像） */
   readonly bindingMismatchEmit?: ((payload: ForgeBindingMismatchEvent) => void) | undefined
-  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒） */
+  /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
 }
 
@@ -68,8 +68,8 @@ export interface WorktreeRpcHostAssembly {
 }
 
 /**
- * host 注入点装配工厂：deps 组装（6 Face 契约）+ 发送拦截装配门（G7① wrap 装配门，
- * 1.30）——拦截 wrap 只在 gitWorktree 能力解析成功后装配，git 缺席宿主零 wrap、零每消息
+ * host 注入点装配工厂：deps 组装（6 Face 契约）+ 发送拦截装配门（wrap 装配门）——拦截
+ * wrap 只在 gitWorktree 能力解析成功后装配，git 缺席宿主零 wrap、零每消息
  * 开销。能力 provide 异步晚于工厂调用可达：轮询探测，60s 仍未解析 = 放弃（diag 留痕）。
  */
 export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): WorktreeRpcHostAssembly {
@@ -117,8 +117,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
       return
     }
     const disposers: Array<() => void> = []
-    // R5（project-git-read-caching 1.4）：拦截走 sealForSendGuard——在场清单绕缓存实时现查
-    // （followSeal 路径的 service.seal 走缓存不变）。
+    // 拦截走 sealForSendGuard——在场清单绕缓存实时现查（followSeal 路径的 service.seal 走缓存不变）。
     disposers.push(interceptSessionSends(sessionController, (sessionId) => service.sealForSendGuard({ sessionId }), failOpenWarn))
     revoke = () => {
       for (const dispose of disposers) {

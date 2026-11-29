@@ -60,8 +60,10 @@ afterAll(() => {
   rmSync(fixtureRoot, { recursive: true, force: true })
 })
 
-/** service 依赖：extension points 把 fixture 根判为 git 项目根 */
+/** service 依赖：extension points 把 fixture 根判为 git 项目根；listWatch: false 关闭监听
+ *  挂接（本区判定前提为缓存语义不含监听失效——计数确定性） */
 const serviceDeps = {
+  listWatch: false as const,
   gitWorktree: {
     getExtensionPoints: () => ({
       resolveProject: async (cwd: string) =>

@@ -1,4 +1,4 @@
-// forge:worktree/* 域服务本体（plugin-project 1.13 单体拆解——编排 + resolve 缓存与失效单点）。
+// forge:worktree/* 域服务本体（编排 + resolve 缓存与失效单点）。
 // 职责分件（依赖单向）：
 //   service（本件）→ git-client（git/外部事实触点 leaf）
 //                → bind-events（session/created 留痕前台触发——type-only 回指）
@@ -27,13 +27,19 @@ import { normalizePathForCompare } from './seal-guard.js'
 import type { WorktreeBindAppendTarget } from './session-attach.js'
 import {
   defaultEnsureDirAcl,
-  defaultListPresent,
   defaultPathPresent,
   defaultSymbolicRefOf,
   worktreeNameOf,
 } from './git-client.js'
 import { createBindEvents, type BindEvents } from './bind-events.js'
-import { invalidateWorktreeList, readAheadBehind, readWorktreeList } from './git-read-cache.js'
+import {
+  ensureWorktreeListWatcher,
+  invalidateWorktreeList,
+  readAheadBehind,
+  readWorktreeList,
+  type WorktreeListDiag,
+  type WorktreeListWatchDeps,
+} from './git-read-cache.js'
 import type { AheadBehind } from './worktree-ops.js'
 
 /** worktree 存放目录段（Port 投影/兜底扩展点/host 常驻装配三面单源——禁字面量散落） */
@@ -94,9 +100,8 @@ export interface WorktreeRpcService {
 }
 
 /**
- * 发送拦截专供 seal 入口面（R5 / project-git-read-caching 1.4——同一判定链，在场清单
- * 绕过清单缓存实时现查；followSeal 路径的 seal 走缓存行为不变）。非 RPC 面——不进
- * WORKTREE_RPC_METHODS 白名单，仅宿主侧发送拦截装配消费。
+ * 发送拦截专供 seal 入口面——同一判定链，在场清单绕过清单缓存实时现查；followSeal 路径的
+ * seal 走缓存行为不变。非 RPC 面——不进 WORKTREE_RPC_METHODS 白名单，仅宿主侧发送拦截装配消费。
  */
 export interface WorktreeRpcServiceWithSendGuardSeal extends WorktreeRpcService {
   sealForSendGuard(request: WorktreeSealRequest): Promise<WorktreeSealResult>
@@ -129,8 +134,8 @@ export interface WorkspaceRegistryFace {
 
 const noGit: WorktreeListResult = { isGit: false, entries: [] }
 
-/** G8 分流：list isGit:false 负结果按 projectRoot 会话期缓存——非 git 项目 hero 挂载/
- *  弹窗关闭不再每次白跑 git 子进程。只缓存负结果：isGit:true 面保持实时（清单必须新鲜）。 */
+/** list isGit:false 负结果按 projectRoot 会话期缓存——非 git 项目 hero 挂载/弹窗关闭不再
+ *  每次白跑 git 子进程。只缓存负结果：isGit:true 面保持实时（清单必须新鲜）。 */
 const noGitCache = new Map<string, WorktreeListResult>()
 
 /**
@@ -139,25 +144,27 @@ const noGitCache = new Map<string, WorktreeListResult>()
  * projectRoot 缺席 = 全清（保守——重填成本低，一次性 git 探测）。
  * 实例级 projectCache 经注册器缝到达（各 createWorktreeRpcService 实例登记自己的清除
  * 闭包——闭包内 Map 模块级不可达；实例随宿主进程生灭，注册器不摘除=零泄漏面）。
+ * diag 可选透传（service 装配期传入分级诊断缝——清单缓存失效的 info 留痕经同一缝发射，
+ * 缺席退 git-read-cache 缺省兜底出口）。
  */
 const resolveCacheInvalidators = new Set<(projectRoot?: string) => void>()
 
-export function invalidateResolveCaches(projectRoot?: string): void {
+export function invalidateResolveCaches(projectRoot?: string, diag?: WorktreeListDiag): void {
   if (projectRoot === undefined) noGitCache.clear()
   else noGitCache.delete(normalizePathForCompare(projectRoot))
-  invalidateWorktreeList(projectRoot) // 清单缓存同链失效（project-git-read-caching 1.4——建删树/提交检出共用唯一失效出口）
+  invalidateWorktreeList(projectRoot, { diag }) // 清单缓存同链失效（建删树/提交检出共用唯一失效出口）
   for (const invalidate of resolveCacheInvalidators) invalidate(projectRoot)
 }
 
-/** 域内协作面（1.13 拆解依赖缝）：seal / healing / bind-events 经本接口单向消费 service 能力 */
+/** 域内协作面（依赖缝）：seal / healing / bind-events 经本接口单向消费 service 能力 */
 export interface WorktreeServiceContext {
-  /** 项目能力缓存解析（G7②——命中缓存否则走 extension points 链） */
+  /** 项目能力缓存解析（命中缓存否则走 extension points 链） */
   cachedResolve(path: string): Promise<{ projectRoot: string; projectName?: string } | null>
   /** worktree 分支解析（清单 + symbolic-ref 兜底单点） */
   resolveBranch(worktreePath: string, branch?: string): Promise<string>
-  /** 在场清单现查（R5 单源——seal 判定与发送拦截回调内实时调用） */
+  /** 在场清单现查（seal 判定与发送拦截回调内实时调用） */
   listPresent(projectRoot: string): Promise<readonly string[]>
-  /** 在场清单绕缓存现查（R5 发送拦截专供——每次实时 git worktree list，不读清单缓存） */
+  /** 在场清单绕缓存现查（发送拦截专供——每次实时 git worktree list，不读清单缓存） */
   listPresentFresh(projectRoot: string): Promise<readonly string[]>
   /** 会话 header 消费切片（cwd + parentSession 单读双取，逐会话记忆） */
   headerOf(sessionId: string): Promise<{ cwd?: string; parentSession?: string }>
@@ -173,20 +180,25 @@ export interface WorktreeServiceDeps {
   readonly sessionPersistence?: SessionPersistenceFace | undefined
   readonly workspaceRegistry?: (() => WorkspaceRegistryFace | undefined) | WorkspaceRegistryFace | undefined
   readonly listPresent?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
-  /** 在场清单绕缓存现查注入缝（R5 发送拦截专供；缺省 = deps.listPresent 替身，再缺省直读 worktree-ops.listWorktrees） */
+  /** 在场清单绕缓存现查注入缝（发送拦截专供；缺省恒直读 worktree-ops.listWorktrees，不经清单缓存） */
   readonly listPresentFresh?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
   readonly listWorktreeEntries?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null }[]>) | undefined
   readonly listWorktreeRows?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null; detached: boolean; bare: boolean }[]>) | undefined
   readonly symbolicRefOf?: ((worktreePath: string) => Promise<string | null>) | undefined
   readonly ensureDirAcl?: ((path: string) => Promise<void>) | undefined
   readonly createWorktreeOp?: typeof createWorktree | undefined
-  /** git 读面注入缝（P1-2 失败路径测试锚——生产缺省直用 worktree-ops 同名实现） */
+  /** git 读面注入缝（失败路径测试锚——生产缺省直用 worktree-ops 同名实现） */
   readonly listBranchesOp?: typeof listBranches | undefined
   readonly defaultBranchOp?: typeof defaultBranchOp | undefined
   readonly worktreeStatusOp?: typeof worktreeStatus | undefined
   readonly aheadBehindOp?: typeof aheadBehindOp | undefined
-  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——插件装载配置下发；缺省 60 秒） */
+  /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
+  /** 清单缓存文件监听装配缝（透传 ensureWorktreeListWatcher——测试注入假 watch / resolveCommonDir /
+   *  pathExists；缺省 = 生产 node:fs watch 实现） */
+  readonly listWatchDeps?: WorktreeListWatchDeps | undefined
+  /** 显式关闭清单缓存文件监听挂接（判定前提为「缓存语义不含监听失效」的用例关闭面） */
+  readonly listWatch?: false | undefined
   readonly onWorktreeSetChanged?: ((worktreePath?: string) => Promise<void> | void) | undefined
   readonly warn?: (message: string) => void
   readonly createDiag?: (message: string) => void
@@ -206,14 +218,17 @@ export interface WorktreeServiceDeps {
  * list 恒零清单、resolveProject 恒 null——seal 恒未封存（能力位 false 全 UI 零注入）。
  */
 export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpcServiceWithSendGuardSeal {
-  // 兜底按级分流（bug 7ba48c55——diag-face-consolidation 统一口径）：本面 emit 恒 warn
-  // 级（fail-soft 降级告警），缺省走 consoleDiagFallback 单出口。
+  // 兜底按级分流（diag-face-consolidation 统一口径）：本面 emit 恒 warn 级（fail-soft 降级
+  // 告警），缺省走 consoleDiagFallback 单出口。
   const warn = deps.warn ?? consoleDiagFallback
-  // git 读面实现解析（注入缝缺席 = worktree-ops 生产实现——P1-2 失败路径测试锚）
+  // git 读面实现解析（注入缝缺席 = worktree-ops 生产实现——失败路径测试锚）
   const listBranchesImpl = deps.listBranchesOp ?? listBranches
   const defaultBranchImpl = deps.defaultBranchOp ?? defaultBranchOp
   const worktreeStatusImpl = deps.worktreeStatusOp ?? worktreeStatus
   const aheadBehindOpImpl = deps.aheadBehindOp ?? aheadBehindOp
+  // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射）、失效与监听
+  // 退回 info（经本面 warn 出口）。生产零 console 直落。
+  const cacheDiag: WorktreeListDiag = { debug: (line) => deps.debugDiag?.(line), info: (line) => warn(line) }
   // 绑定表失效锚薄封装（恒不抛——刷新失败 = 表停在旧快照，下次 boot/注册自愈）。
   const notifyWorktreeSetChanged = async (worktreePath?: string): Promise<void> => {
     if (deps.onWorktreeSetChanged === undefined) return
@@ -223,25 +238,36 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       warn(`[git-worktree] 绑定表刷新锚失败（fail-soft——表停旧快照，下次 boot/注册自愈）：${String(cause)}`)
     }
   }
-  const listPresent = deps.listPresent ?? defaultListPresent
-  // 在场清单绕缓存现查入口（R5 发送拦截专供——project-git-read-caching 1.4）：注入缝优先
-  // （deps.listPresentFresh → deps.listPresent 替身），缺省 = 直读 worktree-ops.listWorktrees
-  // （不经 readWorktreeList 清单缓存——每次实时 git worktree list，删树后发送必拒无时间窗口）。
-  const listPresentFresh: (projectRoot: string) => Promise<readonly string[]> =
-    deps.listPresentFresh ?? deps.listPresent ?? ((projectRoot) => listWorktrees(projectRoot).then((entries) => entries.map((entry) => entry.path)))
-  // 清单读面经缓存（project-git-read-caching 1.3 接线）：注入替身在场时直走替身（替身计数
-  // 不被缓存绕过）；缺省 = 生产清单缓存 readWorktreeList（缺省执行器 worktree-ops.listWorktrees
-  // ——git-anchor runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
-  const listRows = (projectRoot: string) =>
-    deps.listWorktreeRows !== undefined ? deps.listWorktreeRows(projectRoot) : readWorktreeList(projectRoot)
-  // aheadBehind 读面经缓存（project-git-read-caching 2.2 接线）：替身在场直走替身（替身计数
-  // 不被缓存绕过——listRows 同缝）；缺省 = 生产领先落后缓存 readAheadBehind（有效期经插件
-  // 装载配置下发，缺省 60 秒）。失败不落缓存（下次读取重新探测），失败语义与直读一致；
-  // 无上游空结果进缓存。aheadBehind 通道已有的 degraded 标志保持不变（失败照常折 null+warn）。
+  // 失效出口薄封装（模块级 invalidateResolveCaches 拿不到 deps——service 侧带上分级诊断缝）
+  const invalidateCaches = (projectRoot?: string): void => invalidateResolveCaches(projectRoot, cacheDiag)
+  // ── 清单读面收归单点 readList ──
+  // 替身缝（listWorktreeRows）在场时直走替身（替身计数不被缓存绕过）；fresh = true 时恒直读
+  // worktree-ops.listWorktrees（发送拦截在场性现查——不经清单缓存，删树后发送必拒无时间窗口）；
+  // 缺省走生产清单缓存 readWorktreeList（缺省执行器 worktree-ops.listWorktrees——git-anchor
+  // runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
+  // 首次对某项目根走缓存读取时挂文件监听（模块内同根去重；外部提交/检出经监听失效缓存）。
+  const readList = (projectRoot: string, options: { fresh?: boolean } = {}): Promise<readonly { path: string; branch: string | null; detached: boolean; bare: boolean }[]> => {
+    if (deps.listWorktreeRows !== undefined) return deps.listWorktreeRows(projectRoot)
+    if (options.fresh === true) return listWorktrees(projectRoot)
+    if (deps.listWatch !== false) ensureWorktreeListWatcher(projectRoot, { diag: cacheDiag, ...deps.listWatchDeps })
+    return readWorktreeList(projectRoot, { diag: cacheDiag })
+  }
+  const listRows = (projectRoot: string) => readList(projectRoot)
+  // aheadBehind 读面经缓存：替身在场直走替身（替身计数不被缓存绕过——listRows 同缝）；缺省 =
+  // 生产领先落后缓存 readAheadBehind（有效期经插件装载配置下发，缺省 60 秒）。失败不落缓存
+  // （下次读取重新探测），失败语义与直读一致；无上游空结果进缓存。aheadBehind 通道已有的
+  // degraded 标志保持不变（失败照常折 null+warn）。
   const aheadBehindRows = (worktreePath: string, branch: string): Promise<AheadBehind | null> =>
     deps.aheadBehindOp !== undefined
       ? aheadBehindOpImpl(worktreePath, branch)
-      : readAheadBehind(worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs })
+      : readAheadBehind(worktreePath, branch, { ttlMs: deps.aheadBehindTtlMs, diag: cacheDiag })
+  // 在场清单读面：走 readList 同一读面（替身缝在场经替身；缺省 listPresent 经清单缓存，
+  // listPresentFresh 恒直读——发送拦截「绕缓存」不依赖宿主是否注入了缓存版 listPresent）。
+  const toPaths = (entries: readonly { path: string }[]): readonly string[] => entries.map((entry) => entry.path)
+  const listPresent: (projectRoot: string) => Promise<readonly string[]> =
+    deps.listPresent ?? ((projectRoot) => readList(projectRoot).then(toPaths))
+  const listPresentFresh: (projectRoot: string) => Promise<readonly string[]> =
+    deps.listPresentFresh ?? ((projectRoot) => readList(projectRoot, { fresh: true }).then(toPaths))
   // 重路由目标 / list present 共源活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实）
   const presentOf = deps.pathPresent ?? defaultPathPresent
   const resolveGitWorktree = (): GitWorktreeServiceFace | undefined =>
@@ -254,10 +280,10 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   const resolveWorkspaceRegistry = (): WorkspaceRegistryFace | undefined =>
     typeof deps.workspaceRegistry === 'function' ? deps.workspaceRegistry() : deps.workspaceRegistry
 
-  // ── G7② 项目能力缓存（resolveProject 结果按 projectRoot 会话期记忆化）──
+  // ── 项目能力缓存（resolveProject 结果按 projectRoot 会话期记忆化）──
   // 只在 gitWorktree 能力服务在场时缓存（默认独立模式扩展点恒 null——缓存会把「能力未到」
   // 冻结成永久非 git）。判非 git 直接短路 = 零会话日志读、零 git 子进程。
-  // null 结果缓存（G7② 性能钉：非 git 会话每消息零固定税）；陈旧由失效缝清
+  // null 结果缓存（性能钉：非 git 会话每消息零固定税）；陈旧由失效缝清
   // （invalidateResolveCaches——归属事实变更事件触发），不做读时驱逐（读时驱逐与非 git
   // 零固定税互斥——非 git 会话每消息重探测即固定税）。
   const projectCache = new Map<string, Promise<{ projectRoot: string; projectName?: string } | null>>()
@@ -266,7 +292,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     const cached = projectCache.get(key)
     if (cached !== undefined) return cached
     const pending = ext().resolveProject(path).catch((cause: unknown) => {
-      // 补点（clean-code-review P1-2）：解析失败按非 git 降级 = 假非 git 判定——留痕不静默
+      // 补点：解析失败按非 git 降级 = 假非 git 判定——留痕不静默
       warn(`[git-worktree] worktree-resolve-degraded：resolveProject 探测失败（fail-soft 按非 git 降级）：${path}：${String(cause)}`)
       return null
     }) as Promise<{ projectRoot: string; projectName?: string } | null>
@@ -341,11 +367,11 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
    */
   const resolveBranch = async (worktreePath: string, branch?: string): Promise<string> => {
     if (branch !== undefined && branch !== '') return branch
-    // 性能收口：走 G7② 缓存（consult/换绑/上一次预铸已解析过同路径 → 零 git 探测重跑）
+    // 性能收口：走缓存（consult/换绑/上一次预铸已解析过同路径 → 零 git 探测重跑）
     const resolution = await cachedResolve(worktreePath).catch(() => null)
     const root = resolution?.projectRoot ?? worktreePath
-    // 清单读面经缓存（1.3）：替身在场直走替身，缺省走清单缓存
-    const entries = await (deps.listWorktreeEntries !== undefined ? deps.listWorktreeEntries(root) : readWorktreeList(root)).catch(() => [])
+    // 清单读面经 readList 单点：替身缝在场直走替身，缺省走清单缓存
+    const entries = await (deps.listWorktreeEntries !== undefined ? deps.listWorktreeEntries(root) : readList(root)).catch(() => [])
     const listed = entries.find((row) => normalizePathForCompare(row.path) === normalizePathForCompare(worktreePath))?.branch
     if (listed !== undefined && listed !== null && listed !== '') return listed
     // unborn HEAD 兜底：symbolic-ref 取 HEAD 指向的分支短名（null/探测失败一律归 '' 落空显式拒）
@@ -409,7 +435,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       // present 兑现盘上事实（bug 4a30b193 UI 面）：git 清单在 prune 前保留已删树陈旧行
       // ——UI 陈旧选中自愈判定源 = existsSync 盘上实存（与重路由活性同源 presentOf）
       const dtos = entries.map((entry) => ({ ...entryToDto(entry, resolution.projectRoot), present: presentOf(entry.path) }))
-      // A6（binding-derivation 流程 A）：workspaceId 随行——present 行 resolveByPath 只读解析
+      // workspaceId 随行——present 行 resolveByPath 只读解析
       const workspaceIds = await Promise.all(
         dtos.map((dto) => (dto.present ? healing.resolveWorkspaceId(dto.path) : Promise.resolve(undefined))),
       )
@@ -451,14 +477,14 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       })
       const workspaceId = await ensureWorkspaceId(request.path)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：新树路径即需路由行
-      invalidateResolveCaches(request.projectRoot) // 建树即失效（唯一失效出口——清单缓存同链）
+      invalidateCaches(request.projectRoot) // 建树即失效（唯一失效出口——清单缓存同链）
       return { entry: { ...entryToDto(entry, request.projectRoot), workspaceId } }
     },
 
     async remove(request) {
       const result = await deleteWorktree(request.projectRoot, request.path, async () => true)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：被删路径旧行随全量重写即时消失
-      invalidateResolveCaches(request.projectRoot) // 删树即失效（唯一失效出口——清单缓存同链）
+      invalidateCaches(request.projectRoot) // 删树即失效（唯一失效出口——清单缓存同链）
       return { removed: result.removed }
     },
 
@@ -466,10 +492,10 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       const entries = await listRows(request.projectRoot)
       const entry = entries.find((row) => normalizePathForCompare(row.path) === normalizePathForCompare(request.path))
       if (entry === undefined || entry.branch === null) return { counts: null }
-      // cwd 纪律（1.19 审计）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
+      // cwd 纪律（审计口径）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
       let probeFailed = false
       const counts = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
-        // 补点（clean-code-review P1-2）：探测失败归 null 与无 upstream 同形——warn + degraded 显式化
+        // 补点：探测失败归 null 与无 upstream 同形——warn + degraded 显式化
         probeFailed = true
         warn(`[git-worktree] worktree-ahead-behind-degraded：ahead/behind 探测失败（fail-soft 归 null）：${request.path}：${String(cause)}`)
         return null
@@ -482,13 +508,13 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       let defaultDegraded = false
       const [branches, fallback] = await Promise.all([
         listBranchesImpl(request.projectRoot).catch((cause: unknown) => {
-          // 补点（clean-code-review P1-2）：假空集显式化——warn + degraded 标记
+          // 补点：假空集显式化——warn + degraded 标记
           branchesDegraded = true
           warn(`[git-worktree] worktree-branches-degraded：分支清单读取失败（fail-soft 归空清单）：${request.projectRoot}：${String(cause)}`)
           return [] as string[]
         }),
         defaultBranchImpl(request.projectRoot).catch((cause: unknown) => {
-          // 补点（clean-code-review P1-2）：假 main 显式化——warn + degraded 标记
+          // 补点：假 main 显式化——warn + degraded 标记
           defaultDegraded = true
           warn(`[git-worktree] worktree-branches-degraded：默认分支解析失败（fail-soft 归 'main'）：${request.projectRoot}：${String(cause)}`)
           return 'main'
@@ -513,7 +539,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       let aheadDegraded = false
       const [status, entries, attachedSessions] = await Promise.all([
         worktreeStatusImpl(request.path).catch((cause: unknown) => {
-          // 补点（clean-code-review P1-2）：假 0 显式化——warn + degraded 标记
+          // 补点：假 0 显式化——warn + degraded 标记
           statusDegraded = true
           warn(`[git-worktree] worktree-checks-degraded：status 探测失败（fail-soft 归 dirtyCount 0）：${request.path}：${String(cause)}`)
           return { dirtyCount: 0 }
@@ -528,9 +554,9 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
       const entry = entries.find((row) => normalizePathForCompare(row.path) === normalizePathForCompare(request.path))
       let ahead: { ahead: number; behind: number } | null = null
       if (entry?.branch !== undefined && entry?.branch !== null) {
-        // cwd 纪律（1.19 审计）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
+        // cwd 纪律（审计口径）：ahead/behind = 树级操作——cwd = 目标 worktree 路径
         ahead = await aheadBehindRows(request.path, entry.branch).catch((cause: unknown) => {
-          // 补点（clean-code-review P1-2）：ahead 探测失败假 0 显式化
+          // 补点：ahead 探测失败假 0 显式化
           aheadDegraded = true
           warn(`[git-worktree] worktree-checks-degraded：ahead/behind 探测失败（fail-soft 归 aheadCount 0）：${request.path}：${String(cause)}`)
           return null

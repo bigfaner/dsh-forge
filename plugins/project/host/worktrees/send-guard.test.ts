@@ -2,7 +2,8 @@
 // 临时 git 仓真机 fixture——拦截回调执行前删树（git worktree remove），发送仍被拒。
 // 判据 = 现查：sealOf 回调执行时点经 service.sealForSendGuard → listPresentFresh() 实时
 // git worktree list 判定在场性（绕过清单缓存），不消费切换时点快照——TOCTOU 窗口不存在
-// （快照式实现此用例即 RED）。
+// （快照式实现此用例即 RED）。生产路径首读会挂清单文件监听（模块内失效）——本文件用例
+// 的判定前提是「缓存语义不含监听失效」，一律显式 listWatch: false 关闭监听挂接。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -47,7 +48,7 @@ afterAll(() => {
 
 describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓 fixture）', () => {
   it('回调执行前删树（git worktree remove）→ 发送仍被拒（SessionSealedError）', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt })
+    const service = createWorktreeRpcService({ gitWorktree: fakeExt, listWatch: false })
     const controller = {
       prompt: async (_request: unknown) => 'sent',
     }
@@ -62,7 +63,7 @@ describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓
   })
 
   it('拦截路径不读清单缓存：缓存未失效（无监听失效）时外部删树后发送仍被拒', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt })
+    const service = createWorktreeRpcService({ gitWorktree: fakeExt, listWatch: false })
     const controller = {
       prompt: async (_request: unknown) => 'sent',
     }
