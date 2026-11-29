@@ -139,6 +139,15 @@ export function createReviewTaskAcTool(deps: {
           absorbed: { type: "array", items: { type: "string" }, description: "Unalignable latest-settlement items absorbed via sources." },
           settlementSeq: { type: "number", description: "Seq of the appended review settlement row." },
           result: { type: "string", description: "Appended settlement result: success when all verdicts met, blocked otherwise." },
+          derivedFixTaskRef: {
+            type: "object",
+            description: "Present only when any verdict is unmet: the auto-derived fix card (existing fix chain — the source task is blocked and resumes when the fix completes).",
+            properties: {
+              slug: { type: "string", description: "Container slug of the derived fix card." },
+              localId: { type: "string", description: "Local id of the derived fix card (fix-N)." },
+            },
+            required: ["slug", "localId"],
+          },
         },
         required: ["taskId", "accepted", "results", "unaligned", "absorbed", "settlementSeq", "result"],
       },
@@ -152,6 +161,9 @@ export function createReviewTaskAcTool(deps: {
             return `- [${r.matched}] met=${String(r.met)} ${r.criterion} — ${r.evidence} (${aligned})${sources}`;
           }),
           ...(v.absorbed.length > 0 ? [`- absorbed settlement items: ${v.absorbed.join(" | ")}`] : []),
+          ...(v.derivedFixTaskRef !== undefined
+            ? [`- fix card derived: ${v.derivedFixTaskRef.slug}/${v.derivedFixTaskRef.localId} (source task blocked; resumes on fix completion)`]
+            : []),
           ...(v.unaligned.length > 0
             ? [`- still unaligned definition criteria: ${v.unaligned.join(" | ")}`]
             : ["- all definition criteria aligned"]),

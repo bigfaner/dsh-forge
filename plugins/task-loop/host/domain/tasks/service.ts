@@ -133,6 +133,11 @@ export interface ReviewTaskAcResult {
   /** 追加结算回执：写入行 seq 与结算结果（全部达成 success / 任一未达成 blocked）。 */
   readonly settlementSeq: number;
   readonly result: "success" | "blocked";
+  /**
+   * 未达成派生的修复卡（spec §2.4——复用既有 fix 链 blockSource 径，不新造派生机制）；
+   * 全部达成（result=success）或派生失败（fail-soft）时缺席。
+   */
+  readonly derivedFixTaskRef?: { readonly slug: string; readonly localId: string };
   readonly note?: string;
 }
 
@@ -303,6 +308,50 @@ export function createTasksService(deps: TasksServiceDeps) {
         evidence,
       });
       deps.events.emitTasksChanged(input.projectKey);
+      // 未达成派生修复卡（spec §2.4——复用既有 fix 链 blockSource 径，不新造派生机制）：
+      // 复核对象通常已 success 结算（completed 终态）——先走既有人工纠偏边 completed→interrupted
+      // 真化（settle.ts rejectLanding 同径），再经 addTask(sourceTask + blockSource=true) 挂等待边
+      // 并同事务锁源置 blocked；fix 完成即恢复源任务并重派（现有 fix 链行为零改动）。修复卡简报
+      // 携带未达成判据与复核证据（spec §2.4）。派生失败 fail-soft：diag warn 留痕，不回滚已落
+      // 复核行（复核结论本身已定案——修复卡缺席由主会话按回执裁决）。
+      let derivedFixTaskRef: { slug: string; localId: string } | undefined;
+      if (reviewResult === "blocked") {
+        try {
+          if ((["completed", "skipped", "rejected"] as readonly string[]).includes(row.task_status)) {
+            await transitionTask(verbDeps, {
+              projectKey: input.projectKey,
+              taskId: row.id,
+              toStatus: "interrupted",
+              reason: `AC 复核未达成：${unmet.join("；")}`,
+              actor: "core", // 循环自动化纠偏——审计归因 core（rejectLanding 同口径）
+            });
+          }
+          const fix = await addTask(verbDeps, {
+            projectKey: input.projectKey,
+            slug: input.taskRef.slug,
+            title: `Fix: ${row.title}`,
+            type: "coding-fix",
+            brief: [
+              `任务 ${input.taskRef.slug}/${input.taskRef.localId} 经主会话 AC 复核未达成，派生修复卡（现有 fix 链——修复完成源任务自动恢复并重派）。`,
+              ...results
+                .filter((r) => !r.met)
+                .map((r) => `- 未达成判据：${r.criterion}\n  复核证据：${r.evidence}`),
+              ...(input.note !== undefined ? [`复核备注：${input.note}`] : []),
+            ].join("\n"),
+            sourceTask: { slug: input.taskRef.slug, localId: input.taskRef.localId },
+            blockSource: true,
+          });
+          derivedFixTaskRef = { slug: fix.slug, localId: fix.localId };
+        } catch (cause) {
+          emitDiagOrFallback(deps.onDiag, {
+            level: "warn",
+            event: "review-task-ac",
+            message:
+              `review_task_ac: fix card derivation failed for ${input.taskRef.slug}/${input.taskRef.localId}: ` +
+              `${cause instanceof Error ? cause.message : String(cause)}`,
+          });
+        }
+      }
       const alignedKeys = new Set(results.map((r) => r.alignedTo).filter((c): c is string => c !== null).map(normalizeCriterion));
       const unaligned = definition.filter((c) => !alignedKeys.has(normalizeCriterion(c)));
       return {
@@ -313,6 +362,7 @@ export function createTasksService(deps: TasksServiceDeps) {
         absorbed: unalignable.map((it) => it.criterion),
         settlementSeq: appended.seq,
         result: reviewResult,
+        ...(derivedFixTaskRef !== undefined ? { derivedFixTaskRef } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
       };
     },
