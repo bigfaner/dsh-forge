@@ -490,6 +490,19 @@ const S4_CLOSING_LINES = [
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
 const S3_TASK_GROUP_LIMIT = 3;
 
+/** S3 重建分支「状态」行（end-of-loop-instruction 1.8——最后一条 verb 为 suspend 的重建登记逐字正本） */
+const S3_REBUILT_SUSPEND_STATUS_LINE = "- 状态: 循环受阻——进程重启，循环不可续跑。";
+
+/**
+ * 重建登记「遗留」行（end-of-loop-instruction 1.8——rebuild.leftoverSuspended 非空即循环级组
+ * 追加一行列出容器内循环来源的已挂起任务键，不论最后一条 verb 为哪个；空集/缺席整行省略。
+ * 运行径登记无 rebuild 投影 = 零行，既有行为零回归。
+ */
+function appendLeftoverLine(lines: string[], record: LoopRecord): void {
+  const leftover = record.rebuild?.leftoverSuspended;
+  if (leftover !== undefined && leftover.length > 0) lines.push(`- 遗留: ${leftover.join("、")}`);
+}
+
 /** 任务级六项信息行集（S2/S3 同格式单源——已做/续跑说明/修复链/同缝复发/归类/疑似同族候选/材料；缺席整行省略） */
 function blockedExtrasLines(extras: BlockedTaskExtras | undefined, classificationFallback?: string): readonly string[] {
   if (extras === undefined) return [];
@@ -552,14 +565,18 @@ function renderS2bBody(record: LoopRecord, extras: StateSectionExtras | undefine
 /**
  * S3 挂起体（死锁疑似——kind=deadlock 专属：循环级组含 进度/状态（已阻塞总数）/处置/
  * 取证/续跑；每个已阻塞任务一个任务级组带六项信息（原因取逐任务 extras.reason），
- * 超过 3 个只列前 3 个并在状态行写总数（场景总表 S3 逐字正本）。
+ * 超过 3 个只列前 3 个并在状态行写总数（场景总表 S3 逐字正本）。重建分支：最后一条
+ * verb 为 suspend 的重建登记状态行换写「循环受阻——进程重启，循环不可续跑」（1.8）。
+ * 重建登记 rebuild.leftoverSuspended 非空时循环级组追加「遗留」行（1.8）。
  */
 function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "deadlock" }>): string {
   const counts = extras?.progress ?? { completed: 0, pending: 0, blocked: 0 };
   const byTask = extras?.blockedByTask ?? {};
   const items = escalation.blockedItems;
-  const totalLine =
-    items.length > S3_TASK_GROUP_LIMIT
+  const rebuiltSuspend = record.rebuild?.lastLoopState.verb === "suspend";
+  const totalLine = rebuiltSuspend
+    ? S3_REBUILT_SUSPEND_STATUS_LINE
+    : items.length > S3_TASK_GROUP_LIMIT
       ? `- 状态: 循环受阻——无可执行任务，已阻塞任务 ${items.length} 个，列前 ${S3_TASK_GROUP_LIMIT} 个。`
       : `- 状态: 循环受阻——无可执行任务，已阻塞任务 ${items.length} 个。`;
   const lines = [
@@ -571,6 +588,7 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
     S3_FORENSICS_LINE,
     `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
   ];
+  appendLeftoverLine(lines, record);
   for (const item of items.slice(0, S3_TASK_GROUP_LIMIT)) {
     lines.push(`任务级: ${item.taskKey}`);
     const taskExtras = byTask[item.taskKey];
@@ -590,6 +608,7 @@ function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined
     S5_DISPOSITION_LINE,
     S5_FORENSICS_LINE,
   ];
+  appendLeftoverLine(lines, record);
   appendBlockedTaskGroups(lines, extras);
   return lines.join("\n");
 }
@@ -654,6 +673,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
   }
   lines.push(extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE);
   lines.push(...S4_CLOSING_LINES);
+  appendLeftoverLine(lines, record);
   return lines.join("\n");
 }
 
@@ -676,6 +696,7 @@ function renderS6Body(record: LoopRecord, halt: AwaitingEndView["halt"]): string
   const error = halt !== undefined ? firstLineOf(halt.error) : "";
   if (error !== "") lines.push(`- 错误: ${error}`);
   lines.push(S6_DISPOSITION_LINE);
+  appendLeftoverLine(lines, record);
   return lines.join("\n");
 }
 
