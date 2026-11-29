@@ -11,6 +11,9 @@ import type { LoopDriver } from "../loop/driver-face.js";
 /** 本会话无活循环的 no-op 回执（逐字口径——零归属信息） */
 export const NO_ACTIVE_LOOP_TEXT = "本会话没有派发任务";
 
+/** 指令名（无前导斜杠——官方 CommandDefinition.name 口径） */
+export const STOP_DAG_TASKS_NAME = "stop-dag-tasks";
+
 export interface StopDagTasksDeps {
   readonly driver: LoopDriver;
   /** 诊断发射缝（打断失败 fail-soft 告警走 diag 面；缺席 = console 按级兜底） */

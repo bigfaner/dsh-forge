@@ -82,6 +82,54 @@ describe("host apply 期官方 tools 缝工具族注册（bug a033636f）", () =
   });
 });
 
+describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）", () => {
+  type CommandDef = { name: string; handler: (invocation: unknown) => Promise<unknown> };
+  function fakeCtx(commands: unknown, defer = false) {
+    const { ctx, registered } = fakeCtxWithTools();
+    const defs: CommandDef[] = [];
+    const disposed: boolean[] = [];
+    let pending: ((scope: Record<string, unknown>) => void) | undefined;
+    const commandsFace = {
+      register: (def: CommandDef) => {
+        defs.push(def);
+        disposed.push(false);
+        return () => {
+          disposed[defs.indexOf(def)] = true;
+        };
+      },
+    };
+    (ctx as Record<string, unknown>).inject = (_deps: readonly string[], cb: (scope: Record<string, unknown>) => void) => {
+      if (defer) pending = cb;
+      else cb({ commands: commandsFace });
+    };
+    return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending?.({ commands: commandsFace }) };
+  }
+
+  it("commands 在场：恰注册 /stop-dag-tasks 一枚，unmount 撤回", async () => {
+    const { ctx, defs, disposed } = fakeCtx(undefined);
+    const dispose = taskLoopPlugin(ctx, config(home));
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks"]);
+    expect(await defs[0]!.handler({ agent: { session: { id: "s1" } } })).toEqual({ kind: "success", text: "本会话没有派发任务" });
+    dispose();
+    expect(disposed).toEqual([true]);
+  });
+
+  it("commands 后到（inject 迟到激活）：补注册", () => {
+    const { ctx, activate, defs } = fakeCtx(undefined, true);
+    taskLoopPlugin(ctx, config(home));
+    expect(defs).toHaveLength(0);
+    activate();
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks"]);
+  });
+
+  it("ctx.inject 缝缺席：零注册 + warn 留痕不抛", () => {
+    const { ctx } = fakeCtxWithTools();
+    const lines: string[] = [];
+    expect(() => taskLoopPlugin(ctx, { ...config(home), diag: (l: string) => lines.push(l) })).not.toThrow();
+    expect(lines.some((l) => l.startsWith("[task-loop]") && l.includes("ctx.inject"))).toBe(true);
+  });
+});
+
 describe("官方 tools 缝缺席（RED 锚——单装工具面零注册根因钉住）", () => {
   it("ctx.tools 缺席：零注册 + 诊断 warn 留痕（含 tools.register 指认）", () => {
     const diagLines: string[] = [];

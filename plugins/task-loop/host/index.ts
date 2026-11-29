@@ -26,6 +26,8 @@ import {
   type TaskLoopAssemblyConfig,
 } from "./assembly/default-assembly.js";
 import { assembleTaskLoopToolFamily } from "./assembly/tool-family.js";
+import type { LoopDriver } from "./loop/driver-face.js";
+import { createStopDagTasksHandler } from "./commands/stop-dag-tasks.js";
 import {
   lazyWorktreesFace,
   registerForgeTasksRemote,
@@ -33,7 +35,8 @@ import {
   type ForgeTasksRemoteDeps,
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
-import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace } from "./faces.js";
+import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace } from "./faces.js";
+import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { withSessionIdentity } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
@@ -250,12 +253,14 @@ export function registerToolFamily(
   ctx: unknown,
   services: TaskLoopAssembly,
   diag: (line: string, level?: DiagLevel) => void,
-): { dispose: () => void } {
+): { dispose: () => void; driver: LoopDriver } {
   const toolsFace = toolsFaceOf(ctx);
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
   if (register === undefined) {
     diag("[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）", "warn");
-    return { dispose: () => {} };
+    // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
+    const bare = assembleTaskLoopToolFamily({ services, ctx, diag });
+    return { dispose: () => bare.disposeLoop(), driver: bare.driver };
   }
   const family = assembleTaskLoopToolFamily({ services, ctx, diag });
   const disposers: (() => void)[] = [];
@@ -281,6 +286,51 @@ export function registerToolFamily(
       }
       family.disposeLoop();
     },
+    driver: family.driver,
+  };
+}
+
+/** 官方 commands 缝消费子面（dsh-commands CommandRuntime.register——零上游 import，结构兼容） */
+interface CommandsRegisterFace {
+  register(definition: unknown): () => void;
+}
+
+/**
+ * /stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）：经 cordis 运行期 inject
+ * 生命周期缝挂接——commands 服务在场即同步注册、后到补注册、撤回随 fiber 退；注册 disposer
+ * 并入插件 disposer。服务真缺席（inject 永不激活）= 指令零注册（诚实降级，不阻载）。
+ */
+function registerStopDagTasksCommand(
+  ctx: unknown,
+  driver: LoopDriver,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  let disposeCommand: (() => void) | undefined;
+  const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: CommandsRegisterFace }) => void) => unknown }).inject;
+  if (typeof inject !== "function") {
+    diag("[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/stop-dag-tasks 指令零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  inject.call(ctx, ["commands"], (scope) => {
+    const register = scope.commands?.register;
+    if (typeof register !== "function") {
+      diag("[task-loop] commands.register 缺席（劣形）——/stop-dag-tasks 指令零注册（降级不阻载）", "warn");
+      return;
+    }
+    disposeCommand = register({
+      name: STOP_DAG_TASKS_NAME,
+      description: "停止本会话发起的任务派发循环",
+      handler: createStopDagTasksHandler({ driver, ...(diagEmit !== undefined ? { diag: diagEmit } : {}) }),
+    });
+    diag("[task-loop] /stop-dag-tasks 指令经官方 ctx.commands.register 注册", "info");
+  });
+  return () => {
+    try {
+      disposeCommand?.();
+    } catch {
+      // 宿主注销面异常隔离
+    }
   };
 }
 
@@ -394,8 +444,11 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   );
   // 单装工具族注册（官方 tools 缝——apply 期注册、unmount 撤回；域服务缺席 = 零注册降级）
   let disposeToolFamily: (() => void) | undefined;
+  let disposeCommand: (() => void) | undefined;
   if (services !== undefined) {
-    disposeToolFamily = registerToolFamily(ctx, services, diag).dispose;
+    const toolFamily = registerToolFamily(ctx, services, diag);
+    disposeToolFamily = toolFamily.dispose;
+    disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
     void services.reconcile().catch((cause: unknown) => {
@@ -423,6 +476,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   return () => {
     // 工具族注销（官方 tools 缝 disposer 全量回收 + 循环内核活循环终态注销）+ 目录键声明撤回
     disposeToolFamily?.();
+    disposeCommand?.();
     disposeDirKeys();
     // 库句柄关闭（cordis provide 注销面由宿主管辖——本插件自持资源仅 db 句柄）
     services?.dispose();
