@@ -1,9 +1,10 @@
-// loop · 注入模板禁用词契约测试（end-of-loop-instruction 2.10）。
+// loop · 注入模板禁用词契约测试（end-of-loop-instruction 2.10 / 2.16）。
 // 契约（spec 场景总表 + 文本纪律）：全部注入模板的渲染产物中——
 // ① 不出现驼峰工具名 dispatchTask / addTask / updateTask / stopTaskLoop / queryTask / recordBug；
 // ② 不出现参数名 source_task / blockSource / taskDesc；
 // ③ 不出现按任务类型表述的措辞（退役词表键全禁——lib/api TASK_TYPES 单源）；
-// ④ 不出现尖括号占位符残留；容器名、任务键、提交哈希、路径均为实际值。
+// ④ 不出现尖括号占位符残留（含模板占位原文 <slug>/<taskKey> 等）；每个场景以真实值
+//    渲染，容器名、任务键、提交哈希、路径均为传入的实际值（非模板占位原文）。
 // 覆盖面 = 注入模板渲染产物的全集：协作规则 P1、挂起 P3、指引 P9、结束族 renderEndOfLoop
 // 四分支（finished-all 双态 expertsAvailable）、AC 对账节、评审材料面节、状态段 renderStateSection
 // 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
@@ -43,6 +44,13 @@ const BANNED_PARAM_NAMES = ['source_task', 'blockSource', 'taskDesc'] as const
  * 契约锚 = 退役词表键的在场性（低风险假设，随结算声明）。
  */
 const BANNED_TASK_TYPE_WORDS: readonly string[] = [...TASK_TYPES]
+
+/**
+ * 模板占位原文禁用集（验收条件④——模板占位符键原文逐一禁在场，与
+ * detectResidualPlaceholder 的通用 `<...>` 扫描双保险：通用扫描防未知键残留，
+ * 本清单防渲染机制退化为「键名原样透传」时静默漏检）。
+ */
+const BANNED_PLACEHOLDER_ORIGINALS = ['<slug>', '<taskKey>', '<reason 全文>', '<history>', '<n>', '<m>', '<ownerSessionId>'] as const
 
 // ── 实际值夹具（验收条件④——容器名/任务键/提交哈希/路径均为实际值，不用占位符）──
 
@@ -161,6 +169,13 @@ function allInjectedTexts(): readonly { readonly label: string; readonly text: s
   return texts
 }
 
+/** 按标签取渲染产物（缺标签即测试自身缺陷——硬失败不静默） */
+function textOf(texts: readonly { readonly label: string; readonly text: string }[], label: string): { readonly label: string; readonly text: string } {
+  const item = texts.find((entry) => entry.label === label)
+  expect(item, `契约覆盖面缺产物「${label}」——收集面断言与逐场景断言失配`).toBeDefined()
+  return item!
+}
+
 // ── 断言面（逐条契约 × 逐产物——失败输出点名产物与命中词，可红性直读）──────────
 
 describe('注入模板禁用词契约（全部渲染产物）', () => {
@@ -205,28 +220,73 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     }
   })
 
-  it('验收④：实际值在场——容器名/任务键/提交哈希/路径均以真实值渲染（非占位符）', () => {
-    const contains = (item: { label: string; text: string }, needle: string): void => {
-      expect(item.text.includes(needle), `${item.label} 缺实际值 ${needle}`).toBe(true)
+  it('验收④：模板占位原文逐一禁在场（防插值机制退化为键名透传——通用扫描双保险）', () => {
+    for (const item of texts) {
+      for (const original of BANNED_PLACEHOLDER_ORIGINALS) {
+        expect(item.text.includes(original), `${item.label} 含模板占位原文 ${original}`).toBe(false)
+      }
     }
-    const p1 = texts.find((item) => item.label === 'P1 协作规则')!
-    contains(p1, SLUG)
-    const s2 = texts.find((item) => item.label === 'S2 阻塞升级挂起段')!
-    contains(s2, SLUG)
-    contains(s2, `任务级: ${TASK_KEY}`)
-    contains(s2, COMMIT_HASH)
-    contains(s2, RESUME_DOC)
-    contains(s2, INCIDENT_DIR)
-    const s2b = texts.find((item) => item.label === 'S2b 暂停在飞挂起段')!
-    contains(s2b, `任务级: ${TASK_KEY}`)
-    const s3 = texts.find((item) => item.label === 'S3 死锁疑似挂起段')!
-    contains(s3, `任务级: ${SLUG}/2.11`)
-    const full = texts.find((item) => item.label === 'renderInjection 全链')!
-    contains(full, SLUG)
-    const ac = texts.find((item) => item.label === 'AC 对账节')!
-    contains(ac, TASK_KEY)
-    const materials = texts.find((item) => item.label === '评审材料面节')!
-    contains(materials, SPEC_PATH)
-    contains(materials, INCIDENT_DIR)
+  })
+
+  it('验收④：逐场景实际值渲染——每个场景产物含容器名实际值（非占位符）', () => {
+    const containerScenarios = ['P1 协作规则', 'P3 挂起', 'P9 挂起处理指引', '结束族 finished-all（专家版）', '结束族 finished-all（回落版）', '结束族 blocked-residue', '结束族 spawn-failure', '结束族 wait-timeout', 'S1 运行中状态段', 'S2 阻塞升级挂起段', 'S2b 暂停在飞挂起段', 'S3 死锁疑似挂起段', 'S5 等待超时段', 'S6 连续失败段', 'awaiting 缺省段（全部完成）', 'renderInjection 全链']
+    for (const label of containerScenarios) {
+      const item = textOf(texts, label)
+      expect(item.text.includes('<slug>'), `${item.label} 含占位原文 <slug>`).toBe(false)
+      expect(item.text.includes(SLUG), `${item.label} 缺容器名实际值 ${SLUG}`).toBe(true)
+    }
+  })
+
+  it('验收④：逐场景实际值渲染——任务键/提交哈希/路径位为传入实际值（非模板占位原文）', () => {
+    const s2 = textOf(texts, 'S2 阻塞升级挂起段')
+    expect(s2.text.includes(`任务级: ${TASK_KEY}`), 'S2 缺任务键实际值').toBe(true)
+    expect(s2.text.includes(`提交 ${COMMIT_HASH}`), 'S2 缺提交哈希实际值').toBe(true)
+    expect(s2.text.includes(`续跑说明: ${RESUME_DOC}`), 'S2 缺续跑说明绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`材料: ${INCIDENT_DIR}`), 'S2 缺事故材料绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`dispatch_task(slug="${SLUG}", resume=true)`), 'S2 续跑行缺容器名实际值').toBe(true)
+
+    const s2b = textOf(texts, 'S2b 暂停在飞挂起段')
+    expect(s2b.text.includes(`任务级: ${TASK_KEY}`), 'S2b 缺任务键实际值').toBe(true)
+
+    const s3 = textOf(texts, 'S3 死锁疑似挂起段')
+    expect(s3.text.includes(`任务级: ${TASK_KEY}`), 'S3 缺任务键实际值').toBe(true)
+    expect(s3.text.includes(`任务级: ${SLUG}/2.11`), 'S3 缺第二任务键实际值').toBe(true)
+    expect(s3.text.includes(`提交 ${COMMIT_HASH}`), 'S3 逐任务六项缺提交哈希实际值').toBe(true)
+
+    const s5 = textOf(texts, 'S5 等待超时段')
+    expect(s5.text.includes(`任务级: ${TASK_KEY}`), 'S5 缺任务键实际值').toBe(true)
+    expect(s5.text.includes(`提交 ${COMMIT_HASH}`), 'S5 缺提交哈希实际值').toBe(true)
+    expect(s5.text.includes(RESUME_DOC), 'S5 缺续跑说明绝对路径实际值').toBe(true)
+
+    const s1 = textOf(texts, 'S1 运行中状态段')
+    expect(s1.text.includes(`任务级: ${TASK_KEY}`), 'S1 缺在飞任务键实际值').toBe(true)
+
+    const ac = textOf(texts, 'AC 对账节')
+    expect(ac.text.includes(TASK_KEY), 'AC 对账节缺任务键实际值').toBe(true)
+
+    const materials = textOf(texts, '评审材料面节')
+    expect(materials.text.includes(SPEC_PATH), '材料面缺规格正本绝对路径实际值').toBe(true)
+    expect(materials.text.includes(INCIDENT_DIR), '材料面缺事故文件夹绝对路径实际值').toBe(true)
+
+    const finished = textOf(texts, '结束族 finished-all（专家版）')
+    expect(finished.text.includes(TASK_KEY), '结束族 finished-all 缺任务键实际值（AC 对账节）').toBe(true)
+    expect(finished.text.includes(SPEC_PATH), '结束族 finished-all 缺规格正本绝对路径实际值').toBe(true)
+
+    const p3 = textOf(texts, 'P3 挂起')
+    expect(p3.text.includes(`dispatch_task(slug="${SLUG}"`), 'P3 续跑行缺容器名实际值').toBe(true)
+    expect(p3.text.includes(TASK_KEY), 'P3 缺任务键实际值').toBe(true)
+    expect(p3.text.includes(`原因：${REASON}`), 'P3 缺原因实际值').toBe(true)
+
+    const p9 = textOf(texts, 'P9 挂起处理指引')
+    expect(p9.text.includes(LOCAL_ID), 'P9 缺任务短键实际值').toBe(true)
+    expect(p9.text.includes(`dispatch_task(slug="${SLUG}"`), 'P9 续跑行缺容器名实际值').toBe(true)
+
+    const p5 = textOf(texts, '结束族 blocked-residue')
+    expect(p5.text.includes('已完成 5'), 'P5 缺计数实际值').toBe(true)
+    expect(p5.text.includes('blocked 1'), 'P5 缺阻塞计数实际值').toBe(true)
+
+    const s6 = textOf(texts, 'S6 连续失败段')
+    expect(s6.text.includes('连续失败 3 次'), 'S6 缺失败次数实际值').toBe(true)
+    expect(s6.text.includes('spawn failed: exit 1'), 'S6 缺错误原文实际值').toBe(true)
   })
 })
