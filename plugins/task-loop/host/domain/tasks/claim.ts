@@ -16,10 +16,8 @@
 // 无就绪任务 → { task: null } Z1 出口信号（纯读零写入，不发射事件）。
 import type Database from "@dsh-forge/lib-db";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
-import { VALIDATION_TASK_TYPES } from "@dsh-forge/lib-api/labels";
 import { withTransaction } from "@dsh-forge/lib-db";
 import { DependenciesUnmetError, InvalidTransitionError, TaskNotFoundError } from "./errors.js";
-import { GATE_SQL, assertContainerChainSettled } from "./phase-gate.js";
 import { composeDispatchPrompt } from "./prompt/compose.js";
 import { assertNoBareInterpolation, composePersona, composePersonaWithProfile } from "./prompt/persona.js";
 import { dispatchDigest } from "./prompt/digest.js";
@@ -51,14 +49,11 @@ function taskById(db: Database.Database, taskId: string): TaskStorageRow | undef
   return db.prepare<unknown[], TaskStorageRow>(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ?`).get(taskId);
 }
 
-/** 分支①排除验证类（validation 族出局延续优先，落②全局池竞争——词表生成片段） */
-const BRANCH1_EXCLUDE_VALIDATION = `t.task_type NOT IN (${VALIDATION_TASK_TYPES.map((t) => `'${t}'`).join(", ")})`;
-
-/** 就绪判定谓词（守卫与就绪集共用同判定）+ 容器实现链阶段门 GATE_SQL */
+/** 就绪判定谓词（守卫与就绪集共用同判定）——阶段门已退役（task-loop-expert-carried-tasks
+ *  Goal #3）：就绪只判依赖边，验证类任务先后由拆解时生成的依赖边表达 */
 const READY_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM task_edges e JOIN task_tasks p ON p.id = e.prerequisite_id
-  WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))
-AND ${GATE_SQL("t")}`;
+  WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))`;
 
 /** priority 线性序（P0 > P1 > P2 > 缺省——NULL 排末位） */
 const PRIORITY_RANK = `CASE t.priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 ELSE 3 END`;
@@ -133,9 +128,9 @@ function latestInProgressBySession(
 }
 
 /**
- * 就绪选择：①分支延续——范围内最近满足任务的就绪 pending 直接后继（多后继时 fix 优先）；
- * ②无延续 → 就绪 pending 池按 fix 优先 → priority → 创建序；③ gate 弹性兜底（blocked 的
- * gate 卡且前置全满足 → 进就绪池，领取时以 'core' actor 补 blocked→pending 转移）。
+ * 就绪选择：①分支延续——范围内最近满足任务的就绪 pending 直接后继（多后继时 fix 优先；
+ * 阶段门退役——不再按类型排除验证类，task-loop-expert-carried-tasks Goal #3）；
+ * ②无延续 → 就绪 pending 池按 fix 优先 → priority → 创建序。
  * 仅扫 pending 池（Hard Rule）；scope = project_key + slug 容器限定；缺席 = 全库。
  */
 function selectReadyTask(db: Database.Database, projectKey: string, source: ContainerRef | undefined): TaskStorageRow | undefined {
@@ -154,7 +149,7 @@ function selectReadyTask(db: Database.Database, projectKey: string, source: Cont
       .prepare<unknown[], { id: string }>(
         `SELECT t.id FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
          WHERE e.prerequisite_id = ? AND t.task_status = 'pending'
-           AND ${BRANCH1_EXCLUDE_VALIDATION} AND ${READY_PREDICATE}
+           AND ${READY_PREDICATE}
          ORDER BY ${FIX_FIRST}, ${PRIORITY_RANK}, t.created_at, t.id LIMIT 1`,
       )
       .get(anchor.id);
@@ -170,14 +165,7 @@ function selectReadyTask(db: Database.Database, projectKey: string, source: Cont
     .get(projectKey, ...scopeArgs);
   if (ready !== undefined) return taskById(db, ready.id);
 
-  // ③ gate 弹性兜底（普通 blocked 卡不进——就绪池语义单一）
-  const gate = db
-    .prepare<unknown[], { id: string }>(
-      `SELECT t.id FROM task_tasks t WHERE t.project_key = ? AND t.task_status = 'blocked' AND t.task_type = 'gate'${scope} AND ${READY_PREDICATE}
-       ORDER BY ${FIX_FIRST}, ${PRIORITY_RANK}, t.created_at, t.id LIMIT 1`,
-    )
-    .get(projectKey, ...scopeArgs);
-  return gate === undefined ? undefined : taskById(db, gate.id);
+  return undefined;
 }
 
 /** 前置快照（守卫判定 + BLOCKERS 注入同源——领取瞬间取数） */
@@ -216,7 +204,8 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
 
   // 事务外纯读段（档案取用纯读不落事务窗口：单连接 BEGIN IMMEDIATE 之前完成——bug 46f106c5）。
   // ① 目标解析：adopt 定向领取 / 显式 taskRef / 盲选 = 本会话 in_progress 重入 → 就绪选择
-  let gateElastic = false;
+  //    （阶段门已退役——fresh-claim 容器门守卫与 gate 弹性兜底领取随门退役，
+  //    task-loop-expert-carried-tasks Goal #3）
   let row: TaskStorageRow | undefined;
   if (input.adopt !== undefined) {
     row = resolveTaskRef(db, input.projectKey, input.adopt);
@@ -224,16 +213,9 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     row = resolveTaskRef(db, input.projectKey, input.taskRef);
   } else {
     row = latestInProgressBySession(db, input.projectKey, input.sessionId, input.source) ?? selectReadyTask(db, input.projectKey, input.source);
-    gateElastic = row?.task_status === "blocked";
   }
   if (row === undefined) return noReadyExit(); // Z1 出口（纯读零变更，不发射事件）
   const target: TaskStorageRow = row;
-
-  // ①¼ fresh-claim 容器阶段门守卫（门作用域 = pending→in_progress 转移时点；adopt 径与
-  //    幂等重入径豁免）。事务外纯读段快照判定。
-  if (target.task_status === "pending") {
-    assertContainerChainSettled(db, input.projectKey, target);
-  }
 
   // ①½ 循环独占守卫（S1c——slug 化键面；宿主循环自身的 loopSourced claim 不携带）：
   //    目标解析命中即判，位于一切写入之前。守卫抛错 = 整体拒绝零状态残留。
@@ -242,17 +224,6 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     localId: target.local_id,
     taskStatus: target.task_status,
   });
-
-  // ①¾ gate 弹性补转移（blocked→pending，'core' actor 审计）
-  let claimedRow: TaskStorageRow = target;
-  if (gateElastic) {
-    db.prepare(
-      `INSERT INTO task_records (task_id, verb, from_status, to_status, actor, created_at, updated_at)
-       VALUES (?, 'auto-restore', 'blocked', 'pending', 'core', ?, ?)`,
-    ).run(target.id, now, now);
-    db.prepare(`UPDATE task_tasks SET task_status = 'pending', updated_at = ? WHERE id = ?`).run(now, target.id);
-    claimedRow = { ...target, task_status: "pending", updated_at: now };
-  }
 
   // ② 守卫（一切路径——含重入：前置回归即拒）
   const prereqs = readPrerequisiteSnapshot(db, target.id);
@@ -315,11 +286,11 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
   // ── 事务段（纯同步写窗口：转移 + claim 记录 + links + 快照；窗口内零 await）
   const result = withTransaction(db, (): ClaimTaskResult => {
     // ④ 转移或幂等重入（判定与 UPDATE 基于事务体内重读的当前态——TOCTOU 防线）
-    const current = taskById(db, claimedRow.id);
+    const current = taskById(db, target.id);
     if (current === undefined) {
-      throw new TaskNotFoundError({ projectKey: input.projectKey, taskId: claimedRow.id });
+      throw new TaskNotFoundError({ projectKey: input.projectKey, taskId: target.id });
     }
-    const drifted = current.task_status !== claimedRow.task_status;
+    const drifted = current.task_status !== target.task_status;
     const reclaimed = current.task_status === "in_progress";
     if (!reclaimed) {
       assertTransitionAllowed(current.task_status, "in_progress", "agent");
@@ -350,7 +321,7 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
          created_at, updated_at)
        VALUES (?, 'claim', ?, ?, ?, ?, 'plugin-tool', ?, ?, ?)`,
     ).run(
-      claimedRow.id,
+      target.id,
       reclaimed ? null : current.task_status,
       reclaimed ? null : "in_progress",
       digest,
@@ -364,12 +335,12 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     db.prepare(
       `INSERT OR IGNORE INTO task_session_links (task_id, session_id, created_at, updated_at)
        VALUES (?, ?, ?, ?)`,
-    ).run(claimedRow.id, input.sessionId, now, now);
+    ).run(target.id, input.sessionId, now, now);
 
     // ⑦ 快照（fresh claim 写后重读；重入行原样）；fix-chain 等待边标志随 claim 径附载
     //    （同缝拦截判据第二支——task-loop-expert-carried-tasks Goal #2）
-    const snapshot = toTaskSnapshot(reclaimed ? current : resolveTaskById(db, input.projectKey, claimedRow.id));
-    const fixChainEdge = hasFixChainEdge(db, claimedRow.id);
+    const snapshot = toTaskSnapshot(reclaimed ? current : resolveTaskById(db, input.projectKey, target.id));
+    const fixChainEdge = hasFixChainEdge(db, target.id);
     return {
       task: fixChainEdge ? { ...snapshot, hasFixChainEdge: true } : snapshot,
       dispatchPrompt,

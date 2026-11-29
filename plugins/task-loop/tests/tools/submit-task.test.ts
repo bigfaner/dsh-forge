@@ -101,9 +101,11 @@ describe("gate 对象（all-or-none + coverage 0–1）", () => {
     expect(() => gateOf({ gate: { ...FULL_GATE, compile: "yes" } })).toThrow(/compile must be a boolean/);
   });
 
-  it("gate 类任务缺 gate 的 success 拒；带判据任务 gate.test!==true 拒", async () => {
+  it("gate 摘要门退役（Goal #3）：旧 task_type='gate' 任务缺 gate 的 success 放行；带判据任务 gate.test!==true 仍拒", async () => {
     seedInProgress(null, "gate");
-    await expect(exec({ result: "success", summary: "done" })).rejects.toThrow();
+    // 质量门任务退役——旧 gate 型任务以 success 结算不再要求带 gate（已接受的放宽）
+    const g = await exec({ result: "success", summary: "done" });
+    expect(g.status).toBe("completed");
     seedInProgress(["A"], "coding-feature", "2");
     await expect(
       exec({ local_id: "2", result: "success", summary: "done", gate: { ...FULL_GATE, test: false }, ac_results: [{ met: true }] }),

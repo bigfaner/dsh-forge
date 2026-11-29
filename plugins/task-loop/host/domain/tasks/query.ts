@@ -25,7 +25,6 @@ import type {
   TaskRef,
   TaskSnapshot,
   TaskStatus,
-  TaskType,
   TasksVerbDeps,
 } from "./types.js";
 
@@ -35,7 +34,8 @@ export interface TaskStorageRow {
   slug: string;
   local_id: string;
   title: string;
-  task_type: TaskType;
+  /** task_type 列原值（只读历史词表——新任务恒空串占位，列保留 NOT NULL） */
+  task_type: string;
   /** 专家指派键（v3 加性列；NULL = 旧任务） */
   expert: string | null;
   task_status: TaskStatus;
@@ -71,6 +71,14 @@ export const TASK_COLUMNS = `id, slug, local_id, title, task_type, expert, task_
   project_key, created_at, updated_at`;
 
 /**
+ * 类型标签位口径单源（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，
+ * 无 expert 的旧任务取原 task_type 词表值。一切读面 DTO/进度卡/结算消息同此口径。
+ */
+export function taskTypeLabelOf(row: { task_type: string; expert: string | null }): string {
+  return row.expert !== null && row.expert !== "" ? row.expert : row.task_type;
+}
+
+/**
  * tasks 行 → TaskSnapshot（INTEGER 0/1 → boolean；*_json → 解码形；NULL → 键缺席——
  * agent tool 输出面 lossless JSON：显式 undefined 属性值拒绝整个工具结果，缺省可选字段
  * 必须「键缺席」）。
@@ -81,7 +89,7 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
     slug: row.slug,
     localId: row.local_id,
     title: row.title,
-    taskType: row.task_type,
+    taskType: taskTypeLabelOf(row),
     ...(row.expert !== null && row.expert !== "" ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
     ...(row.brief !== null ? { brief: row.brief } : {}),

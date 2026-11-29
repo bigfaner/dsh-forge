@@ -34,7 +34,7 @@ describe("listTasks search（关键词筛选——大小写不敏感子串；匹
   let other = "";
 
   beforeEach(async () => {
-    gateway = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-pay", title: "网关重试 Gateway Retry", type: "coding-fix" })).localId;
+    gateway = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-pay", title: "网关重试 Gateway Retry", type: "coding-fix", expert: "bug-hunter" })).localId;
     docs = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-pay", title: "文档补全", type: "doc" })).localId;
     other = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-search", title: "另一个 spec 的任务", type: "coding-feature" })).localId;
   });
@@ -47,12 +47,13 @@ describe("listTasks search（关键词筛选——大小写不敏感子串；匹
     expect((await search("GATEWAY")).map((c) => c.title)).toEqual(["网关重试 Gateway Retry"]);
   });
 
-  it("slug / localId / 复合键 / 类型与状态中英标签", async () => {
+  it("slug / localId / 复合键 / 类型标签位与状态中英标签", async () => {
     expect(await byLocalId("spec-pay")).toEqual([docs, gateway].sort());
     // localId 跨容器可重号（1.1）——裸 localId 命中多容器，复合键 slug/localId 才唯一
     expect(await byLocalId(gateway)).toEqual([gateway, other].sort());
     expect(await byLocalId(`spec-pay/${gateway}`)).toEqual([gateway]);
-    expect((await search("coding-fix")).map((c) => c.localId)).toEqual([gateway]);
+    // 类型标签位口径（Goal #3）：有 expert 取 expert 键（可搜）；无 expert 新任务类型码退役不写列
+    expect((await search("bug-hunter")).map((c) => c.localId)).toEqual([gateway]);
     expect(await byLocalId(TASK_STATUS_LABELS.pending.en)).toEqual([docs, gateway, other].sort());
     expect(await byLocalId(TASK_STATUS_LABELS.pending.zh)).toEqual([docs, gateway, other].sort());
   });
@@ -217,7 +218,7 @@ describe("退役字段读取面取值（task-tools-card-query#5——spec 取值
 });
 
 describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
-  it("readUnsettledChain：链集合 = I 型（fix_of IS NULL）未终态清单；slug 作用域", async () => {
+  it("readUnsettledChain：链集合 = 非 fix（fix_of IS NULL）未终态清单；slug 作用域（类型维度随阶段门退役——Goal #3）", async () => {
     const impl = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
     const fix = await addTask(h.verbDeps, {
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
@@ -230,11 +231,9 @@ describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
     expect(verb.unsettled).toHaveLength(1);
   });
 
-  it("countGatedPending：被门持有的验证类 pending 计数；gate 透明后归零", async () => {
+  it("countGatedPending：阶段门退役（Goal #3）——恒 0，验证类 pending 不再被门持有", async () => {
     await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
     await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "V", type: "validation-code" });
-    expect(countGatedPending(h.db, h.projectKey, { slug: "alpha" })).toBe(1);
-    h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE task_type = 'coding-feature'`).run();
     expect(countGatedPending(h.db, h.projectKey, { slug: "alpha" })).toBe(0);
   });
 

@@ -5,8 +5,8 @@
 // 读源 = task_settlements（success 结算 commit_hash——settlements 单源化前向兼容）。
 // search = 服务端过滤（中英双语）；sort：active 活跃度权重序 / created 创建降序。
 import type Database from "@dsh-forge/lib-db";
-import { TASK_STATUSES, TASK_STATUS_LABELS, TASK_TYPE_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
-import { TASK_COLUMNS, type TaskStorageRow } from "./query.js";
+import { TASK_STATUSES, TASK_STATUS_LABELS, TASK_TYPE_LABELS, type TaskStatus, type TaskType } from "@dsh-forge/lib-api/labels";
+import { TASK_COLUMNS, taskTypeLabelOf, type TaskStorageRow } from "./query.js";
 import { countGatedPending } from "./phase-gate.js";
 import type {
   ContainerRef,
@@ -15,7 +15,6 @@ import type {
   TaskPrerequisiteSummary,
   TaskRef,
   TasksVerbDeps,
-  TaskType,
 } from "./types.js";
 
 /** EQP 锚 ①：容器作用域任务扫描（project_key + slug 双列——idx_task_tasks_container 前缀） */
@@ -59,7 +58,7 @@ export function taskSearchKeys(card: {
   slug: string;
   localId: string;
   title: string;
-  taskType: TaskType;
+  taskType: string;
   taskStatus: TaskStatus;
 }): readonly string[] {
   return [
@@ -69,8 +68,9 @@ export function taskSearchKeys(card: {
     `${card.slug}/${card.localId}`,
     card.taskType,
     card.taskStatus,
-    TASK_TYPE_LABELS[card.taskType]?.zh ?? card.taskType,
-    TASK_TYPE_LABELS[card.taskType]?.en ?? card.taskType,
+    // 类型标签位为 string（有 expert 取 expert 键）——词表外值回落原值
+    TASK_TYPE_LABELS[card.taskType as TaskType]?.zh ?? card.taskType,
+    TASK_TYPE_LABELS[card.taskType as TaskType]?.en ?? card.taskType,
     TASK_STATUS_LABELS[card.taskStatus].zh,
     TASK_STATUS_LABELS[card.taskStatus].en,
   ];
@@ -179,7 +179,8 @@ export function hydrateTaskCards(db: Database.Database, rows: readonly TaskStora
     slug: row.slug,
     localId: row.local_id,
     title: row.title,
-    taskType: row.task_type,
+    // 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，旧任务取原类型值
+    taskType: taskTypeLabelOf(row),
     ...(row.expert !== null && row.expert !== "" ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
     ...(row.priority !== null ? { priority: row.priority as TaskCard["priority"] } : {}),
@@ -215,7 +216,7 @@ export async function listTasks(deps: TasksVerbDeps, q: ListTasksQuery): Promise
             slug: r.slug,
             localId: r.local_id,
             title: r.title,
-            taskType: r.task_type,
+            taskType: taskTypeLabelOf(r),
             taskStatus: r.task_status,
           }),
         );
@@ -276,7 +277,8 @@ function countUnmetPending(db: Database.Database, projectKey: string, scope: { s
 export interface TaskSettlementRow {
   readonly slug: string;
   readonly localId: string;
-  readonly taskType: TaskType;
+  /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  readonly taskType: string;
   readonly fixDerived: boolean;
   readonly commitHashes: string[];
   readonly evidenceDebtCount: number;
@@ -286,7 +288,7 @@ export interface TaskSettlementRow {
 interface MutableSettlementRow {
   slug: string;
   localId: string;
-  taskType: TaskType;
+  taskType: string;
   fixDerived: boolean;
   commitHashes: string[];
   evidenceDebtCount: number;
@@ -311,14 +313,15 @@ export async function taskSettlements(deps: TasksVerbDeps, q: TaskSettlementsQue
       {
         slug: string;
         local_id: string;
-        task_type: TaskType;
+        task_type: string;
+        expert: string | null;
         fix_of_task_id: string | null;
         commit_hash: string | null;
         evidence_json: string | null;
       }
     >(
       `SELECT t.slug AS slug, t.local_id AS local_id, t.task_type AS task_type,
-         t.fix_of_task_id AS fix_of_task_id, s.commit_hash AS commit_hash, s.evidence_json AS evidence_json
+         t.expert AS expert, t.fix_of_task_id AS fix_of_task_id, s.commit_hash AS commit_hash, s.evidence_json AS evidence_json
        FROM task_tasks t LEFT JOIN task_settlements s ON s.task_id = t.id AND s.result = 'success'
        WHERE t.project_key = ? AND t.slug = ? AND t.task_status = 'completed'
        ORDER BY t.created_at, t.id, s.created_at, s.seq`,
@@ -331,7 +334,7 @@ export async function taskSettlements(deps: TasksVerbDeps, q: TaskSettlementsQue
       row = {
         slug: r.slug,
         localId: r.local_id,
-        taskType: r.task_type,
+        taskType: taskTypeLabelOf(r),
         fixDerived: r.fix_of_task_id !== null,
         commitHashes: [],
         evidenceDebtCount: 0,

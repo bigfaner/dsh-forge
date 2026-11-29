@@ -348,14 +348,14 @@ describe("persona 档案合成（专家取用缝——缺档 fail-loud 同 worke
 // ─────────────────────────── 结构化三动作决策 ───────────────────────────
 
 describe("结构化三动作决策（封闭枚举——宿主忠实执行的解析面）", () => {
-  it("add-fix：围栏 JSON（title/type/taskDesc/note 全参）", () => {
+  it("add-fix：围栏 JSON（title/taskDesc/note 全参；type 键退役被忽略——Goal #3）", () => {
     const decision = parseTriageDecision(
       ["分析过程略。", "```json", "{\"action\":\"add-fix\",\"title\":\"修构建脚本\",\"type\":\"coding-fix\",\"taskDesc\":\"锁版本\",\"note\":\"修构建脚本依赖版本\"}", "```"].join("\n"),
     )
-    expect(decision).toEqual({ action: "add-fix", title: "修构建脚本", type: "coding-fix", taskDesc: "锁版本", note: "修构建脚本依赖版本" })
+    expect(decision).toEqual({ action: "add-fix", title: "修构建脚本", taskDesc: "锁版本", note: "修构建脚本依赖版本" })
   })
 
-  it("add-fix：裸 JSON 缺省参（宿主补缺省——title/type/taskDesc/note 全可选）", () => {
+  it("add-fix：裸 JSON 缺省参（宿主补缺省——title/taskDesc/note 全可选）", () => {
     expect(parseTriageDecision("前置说明 {\"action\":\"add-fix\"} 后置说明")).toEqual({ action: "add-fix" })
   })
 
@@ -380,8 +380,8 @@ describe("无效/越权输出 → TriageDecisionInvalidError（计处置失败�
   it("wait-external 缺 externalSlug", () => {
     expect(() => parseTriageDecision("{\"action\":\"wait-external\"}")).toThrowError(/externalSlug/)
   })
-  it("add-fix.type 越出任务类型全集", () => {
-    expect(() => parseTriageDecision("{\"action\":\"add-fix\",\"type\":\"not-a-type\"}")).toThrowError(/add-fix\.type/)
+  it("add-fix.type 键退役：被忽略不抛、不入决策", () => {
+    expect(parseTriageDecision("{\"action\":\"add-fix\",\"type\":\"not-a-type\"}")).toEqual({ action: "add-fix" })
   })
   it("字段型错（title 数字）", () => {
     expect(() => parseTriageDecision("{\"action\":\"add-fix\",\"title\":42}")).toThrowError(/add-fix\.title/)

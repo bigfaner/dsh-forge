@@ -33,7 +33,8 @@ export interface TaskSnapshot {
   readonly slug: string;
   readonly localId: string;
   readonly title: string;
-  readonly taskType: TaskType;
+  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  readonly taskType: string;
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填） */
   readonly expert?: string;
   readonly taskStatus: TaskStatus;
@@ -74,7 +75,8 @@ export interface TaskCard {
   readonly slug: string;
   readonly localId: string;
   readonly title: string;
-  readonly taskType: TaskType;
+  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  readonly taskType: string;
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席） */
   readonly expert?: string;
   readonly taskStatus: TaskStatus;

@@ -9,7 +9,7 @@ import type Database from "@dsh-forge/lib-db";
 import type { Violation } from "@dsh-forge/lib-api/dto/forge";
 import { CycleDetectedError } from "./errors.js";
 import { SATISFYING_TASK_STATUSES } from "./state-machine.js";
-import type { TaskStatus, TaskType, TasksVerbDeps } from "./types.js";
+import type { TaskStatus, TasksVerbDeps } from "./types.js";
 
 /** 校验装配依赖（只读动词——零事件面） */
 export interface ValidateDeps {
@@ -23,7 +23,8 @@ interface SubTaskRow {
   readonly local_id: string;
   readonly project_key: string;
   readonly task_status: TaskStatus;
-  readonly task_type: TaskType;
+  /** task_type 列原值（只读历史词表——新任务恒空串占位，列保留 NOT NULL） */
+  readonly task_type: string;
 }
 
 /** 子图边行 */

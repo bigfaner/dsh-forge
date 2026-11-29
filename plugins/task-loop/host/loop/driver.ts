@@ -32,7 +32,6 @@ import { FIX_CHAIN_DEPTH_LIMIT, FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT } from "@
 import type { BugCard, ListBugsQuery } from "@dsh-forge/lib-api/dto/bugs";
 import type { DiagLevel } from "@dsh-forge/lib-api/diag";
 import type { ForgePluginEvent, ForgeSettingsService, TriageDecidedPayload, TriageOutcomePayload } from "@dsh-forge/lib-api/dto/forge";
-import type { TaskType } from "@dsh-forge/lib-api/labels";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { HALT_THRESHOLD, HALTED_REASON } from "../dispatch-core/index.js";
@@ -186,8 +185,6 @@ export type LoopTriageDecision =
       readonly action: "add-fix";
       /** fix 任务标题（缺省 = `Fix: <任务名>`） */
       readonly title?: string;
-      /** fix 任务类型（缺省 = coding-fix——fix 链协议缺省族） */
-      readonly type?: TaskType;
       readonly taskDesc?: string;
       /** 叙述的修复内容摘要（系统动作行括注） */
       readonly note?: string;
@@ -198,8 +195,6 @@ export type LoopTriageDecision =
       readonly action: "split-remainder";
       /** 继任任务标题（缺省 = `Split: <任务名>`） */
       readonly title?: string;
-      /** 继任任务类型（缺省 = 源任务同型——剩余范围是源任务的结构性子集） */
-      readonly type?: TaskType;
       readonly taskDesc?: string;
       /** 分割内容摘要（叙述系统行动作行括注） */
       readonly note?: string;
@@ -2392,7 +2387,6 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         projectKey: scope.projectId,
         slug: source.slug,
         title: decision.title ?? `Fix: ${task.title}`,
-        type: decision.type ?? "coding-fix",
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
@@ -2464,7 +2458,6 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         projectKey: scope.projectId,
         slug: source.slug,
         title: decision.title ?? `Split: ${task.title}`,
-        type: decision.type ?? task.taskType,
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: false,

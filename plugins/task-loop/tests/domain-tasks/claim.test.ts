@@ -3,7 +3,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { addTask } from "../../host/domain/tasks/add.js";
 import { claimTask } from "../../host/domain/tasks/claim.js";
-import { PhaseGateUnsettledError } from "../../host/domain/tasks/errors.js";
 import { createTasksHarness, seedLink, type TasksHarness } from "./harness.js";
 
 let h: TasksHarness;
@@ -85,18 +84,18 @@ describe("专家指派取用（task-loop-expert-carried-tasks——专家键单�
   });
 });
 
-describe("阶段门 + 独占守卫 + 幂等重入", () => {
-  it("fresh-claim 阶段门：验证类卡被未终态实现链持有（ERR_PHASE_GATE_UNSETTLED，data.unsettled 清单）", async () => {
+describe("阶段门退役 + 独占守卫 + 幂等重入", () => {
+  it("阶段门退役（task-loop-expert-carried-tasks Goal #3）：容器内有未终态实现类旧任务时，依赖边已满足的验证类旧任务仍可被领取", async () => {
     const impl = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
     await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "V", type: "validation-code" });
-    // 盲选跳过被门持有卡（validation 族出局）；显式 taskRef 指名领取 → 门拒 + unsettled 清单
-    await expect(
-      claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", taskRef: { slug: "alpha", localId: "1.2" } }),
-    ).rejects.toBeInstanceOf(PhaseGateUnsettledError);
-    // 实现链终态 → 门透明
-    h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(impl.taskId);
+    void impl;
+    // 实现类任务仍 pending（未终态）——验证类卡不再被门持有：显式 taskRef 指名领取放行
     const r = await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", taskRef: { slug: "alpha", localId: "1.2" } });
-    expect(r.task?.taskType).toBe("validation-code");
+    expect(r.task?.localId).toBe("1.2");
+    // 盲选同样不再按类型排除验证类（validation 族出局延续退役）：P0 验证类卡在实现类 pending 时盲选即中
+    const t2 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "V2", type: "validation-code", priority: "P0" });
+    const r2 = await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha" } });
+    expect(r2.task?.taskId).toBe(t2.taskId);
   });
 
   it("exclusivityGuard（slug 化键面）：收到 { slug, localId, taskStatus }，抛错即整体拒绝零残留", async () => {

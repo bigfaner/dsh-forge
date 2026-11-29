@@ -55,7 +55,8 @@ export interface TaskKeyRow {
   slug: string;
   local_id: string;
   task_status: TaskStatus;
-  task_type: TaskType;
+  /** task_type 列原值（只读历史词表——新任务恒空串占位，列保留 NOT NULL） */
+  task_type: string;
   fix_of_task_id: string | null;
 }
 
@@ -267,8 +268,8 @@ export interface AddTaskInput {
   /** 容器键（容器 = slug 本身） */
   readonly slug: string;
   readonly title: string;
-  /** 任务类型（退役过渡：域动词不再必填——新任务不再写 task_type 词表值，列写空串占位；
-   *  词表校验已随 add_tasks/update_task 工具层 type 退役移除） */
+  /** 任务类型（退役终态——task-loop-expert-carried-tasks Goal #3：类型值不再写入，
+   *  task_type 列恒空串占位；本参数仅为旧调用方编译兼容保留，域动词忽略其值） */
   readonly type?: TaskType;
   /** 专家指派键（expert 列写入；域动词不校验——必填与存在/启用校验只在工具层） */
   readonly expert?: string;
@@ -375,7 +376,7 @@ function insertTaskRow(
     slug,
     localId,
     fields.title,
-    fields.type ?? "", // task_type 列保留只读 NOT NULL——新任务不再写词表值，空串占位
+    "", // task_type 列保留只读 NOT NULL——类型退役终态（Goal #3）：恒空串占位，不再写词表值
     fields.brief ?? null,
     fields.acceptanceCriteria === undefined ? null : JSON.stringify(fields.acceptanceCriteria),
     fields.priority ?? null,

@@ -702,7 +702,7 @@ export async function settleWorkerRun(
       outcome,
       taskRef: { slug: ctx.task.slug, localId: ctx.task.localId },
       title: ctx.task.title,
-      type: ctx.task.taskType,
+      type: ctx.task.expert ?? ctx.task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
       digest: ctx.digest,
       ...(outcome === "success" && submit.summary !== undefined ? { summary: submit.summary } : {}),
       ...(outcome === "blocked"

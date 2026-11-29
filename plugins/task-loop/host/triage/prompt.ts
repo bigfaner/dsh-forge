@@ -74,7 +74,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     "",
     "<task-context>",
     `任务: ${task.slug}/${task.localId} ${task.title}`,
-    `类型: ${task.taskType}`,
+    `类型: ${task.expert ?? task.taskType}`, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
     ...(task.brief !== undefined ? ["", "任务说明:", task.brief] : []),
     ...(ac.length > 0 ? ["", "验收清单:", ...ac.map((item) => `- ${item}`)] : []),
     "</task-context>",
@@ -168,7 +168,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     "",
     "决策规则（四选一，封闭枚举，无第五种）：",
     "1. \"add-fix\" —— 阻塞可由一个修复任务解决（依赖安装、脚本修正、配置修补、测试修复等）。提供：",
-    "   title（修复任务标题）、type（可选，任务类型，缺省 coding-fix）、taskDesc（可选，修复说明）、",
+    "   title（修复任务标题）、taskDesc（可选，修复说明）、",
     "   note（可选，一句话修复内容摘要——给用户看）。",
     "2. \"wait-external\" —— 阻塞原因在其它任务源（另一个 feature/proposal 的工作需先落地，此刻建修复任务无意义）。",
     "   提供：externalSlug（外部任务源 slug）。",
@@ -180,7 +180,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     "   （建议处置与理由）、delegateTarget（建议委派目标描述——派谁由主会话决定）、evidencePointers",
     "   （证据指针数组：recurrence 链 bug_id、卷宗/报告路径——不搬运全文）。",
     "4. \"split-remainder\" —— 剩余范围是结构性独立范围（已完成部分应保留、不应重跑整个任务）。提供：",
-    "   title（继任任务标题）、type（可选，任务类型，缺省同源任务）、taskDesc（可选，剩余范围说明）、",
+    "   title（继任任务标题）、taskDesc（可选，剩余范围说明）、",
     "   note（可选，一句话分割内容摘要——给用户看）。",
     "   分界指引：窄因可解整个源任务（修好即可继续原范围）→ 选 add-fix（源任务恢复后续跑）；",
     "   剩余是结构性独立范围（已完成部分有价值且不应重做）→ 选 split-remainder。",
@@ -191,11 +191,11 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     "不要用 add-fix 盲试——盲试的单点修复是家族复发链的成因本身。",
     "",
     "输出契约（严格）：分析结束后，输出唯一一行 JSON（不带代码围栏、其后不得有任何文字）：",
-    "{\"action\":\"add-fix\",\"title\":\"...\",\"type\":\"coding-fix\",\"taskDesc\":\"...\",\"note\":\"...\"}",
+    "{\"action\":\"add-fix\",\"title\":\"...\",\"taskDesc\":\"...\",\"note\":\"...\"}",
     "{\"action\":\"wait-external\",\"externalSlug\":\"...\"}",
     "{\"action\":\"escalate\"}",
     "{\"action\":\"escalate\",\"classification\":\"...\",\"disposition\":\"...\",\"delegateTarget\":\"...\",\"evidencePointers\":[\"<bug-id 或 路径>\"]}",
-    "{\"action\":\"split-remainder\",\"title\":\"...\",\"type\":\"...\",\"taskDesc\":\"...\",\"note\":\"...\"}",
+    "{\"action\":\"split-remainder\",\"title\":\"...\",\"taskDesc\":\"...\",\"note\":\"...\"}",
   ];
   return lines.join("\n")
 }

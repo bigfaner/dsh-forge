@@ -60,7 +60,8 @@ export interface DispatchPromptInput {
   scope?: TaskScope;
   /** 附加上下文注入（CONTEXT 表格行——KEY=VALUE；键序字母序确定性渲染） */
   context?: Readonly<Record<string, string>>;
-  taskType: TaskType;
+  /** task_type 列原值（只读历史词表兼容位——类型退役后新任务恒空串，本值不再渲染进简报） */
+  taskType: string;
   priority?: "P0" | "P1" | "P2";
   /** BLOCKERS 快照（前置依赖现状——领取瞬间取数注入；空数组省行） */
   blockers?: readonly TaskPrerequisiteSummary[];

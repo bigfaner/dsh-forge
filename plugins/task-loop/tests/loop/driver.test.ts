@@ -12,7 +12,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { ForgePluginEvent, TriageDecidedPayload, TriageOutcomePayload } from '@dsh-forge/lib-api/dto/forge'
 import { FIX_CHAIN_DEPTH_LIMIT } from '@dsh-forge/lib-api/dto/forge'
-import { IMPLEMENTATION_TASK_TYPES } from '@dsh-forge/lib-api/labels'
 import type { AddTaskInput } from '../../host/domain/tasks/add.js'
 import type { ClaimTaskInput, ClaimTaskResult } from '../../host/domain/tasks/claim.js'
 import type { ListTasksQuery, TaskStats } from '../../host/domain/tasks/list.js'
@@ -205,10 +204,10 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
       return lists.created
     },
     // 链清单读面桩（bug a587123e 收口后 driver 消费 core readUnsettledChain 动词）：
-    // created 桶同判据投影（I 词表 + fix-/disc- 排除 + 非终态）——T5 夹具语义镜像
+    // created 桶同判据投影（fix-/disc- 排除 + 非终态——类型维度随阶段门退役，
+    // task-loop-expert-carried-tasks Goal #3）——T5 夹具语义镜像
     readUnsettledChain: async () => ({
       unsettled: lists.created
-        .filter((c) => (IMPLEMENTATION_TASK_TYPES as readonly string[]).includes(c.taskType))
         .filter((c) => !c.localId.startsWith('fix-') && !c.localId.startsWith('disc-'))
         .filter((c) => c.taskStatus !== 'completed' && c.taskStatus !== 'skipped')
         .map((c) => ({ slug: c.slug, localId: c.localId, taskStatus: c.taskStatus })),
@@ -1441,7 +1440,7 @@ describe('blocked 结算分支（图 C）', () => {
     await untilSettled(built.driver)
     // 无进展 + add-fix：修复任务机械创建（阶梯执行面），循环续领 fix 后收口
     expect(built.h.addTaskInputs).toHaveLength(1)
-    expect(built.h.addTaskInputs[0]).toMatchObject({ title: 'Fix: flaky selector', type: 'coding-fix', blockSource: true })
+    expect(built.h.addTaskInputs[0]).toMatchObject({ title: 'Fix: flaky selector', blockSource: true })
     expect(built.h.claimInputs).toHaveLength(3)
     // ⑧ 自愈静默（main R-Q4 重构语义）：无用户通知——进度事件 scenario 投影 + incident 落盘承载
     expect(built.progressCalls.some((e) => e.scenario === S.blockedAutoFixed)).toBe(true)
@@ -1724,7 +1723,6 @@ describe('blocked 结算分支（图 C）', () => {
         projectKey: PROJECT,
         slug: 'feat-x',
         title: 'Fix: flaky selector',
-        type: 'coding-fix',
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: true,
         facets: ['api'],
@@ -1915,7 +1913,6 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
         projectKey: PROJECT,
         slug: 'feat-x',
         title: 'Fix: flaky selector',
-        type: 'coding-fix',
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: true,
       }),
@@ -2325,8 +2322,9 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
       claim: [NO_TASK],
       stats: [gated, gated, gated, gated],
     })
-    // 容器夹具：I 卡 1.13 已 completed（终态不计）；I 卡 2.1 in_progress（滞留——入 unsettled）；
-    // fix-1 前缀排除；3.1 test-run 是 V 卡本身（不进链集合）
+    // 容器夹具：1.13 已 completed（终态不计）；2.1 in_progress（滞留——入 unsettled）；
+    // fix-1 前缀排除；3.1 pending（非 fix 非终态——链集合判据类型维度已随阶段门退役，
+    // Goal #3：链集合 = 非 fix 未终态卡，3.1 亦入清单）
     built.h.lists.created = [
       card('feat-x', '1.13', { taskStatus: 'completed' }),
       card('feat-x', '2.1', { taskStatus: 'in_progress' }),
@@ -2344,7 +2342,10 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
       source: SOURCE,
     })
     const phaseGate = suspended.escalation as Extract<LoopEscalation, { kind: 'phase-gate' }>
-    expect(phaseGate.unsettled).toEqual([{ slug: 'feat-x', localId: '2.1', taskStatus: 'in_progress' }])
+    expect(phaseGate.unsettled).toEqual([
+      { slug: 'feat-x', localId: '2.1', taskStatus: 'in_progress' },
+      { slug: 'feat-x', localId: '3.1', taskStatus: 'pending' },
+    ])
     // 每轮进度 note（loop/gate-held 场景）
     const gateEvents = built.progressCalls.filter((e) => e.scenario === S.loopGateHeld)
     expect(gateEvents.length).toBeGreaterThanOrEqual(3)

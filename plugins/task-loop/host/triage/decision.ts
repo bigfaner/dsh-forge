@@ -2,15 +2,16 @@
 // 输出契约（封闭四动作枚举，proposal blocked-salvage-split B——split-remainder 为第四态；
 // escalate = 上浮主会话，loop-recurrence-hardening §2.2.1——原 ask-user 改名，语义为上浮
 // 非工具、不预设问用户；可选升级载荷四节向后兼容旧无载荷形态）：
-//   {"action":"add-fix","title":"...","type":"coding-fix","taskDesc":"...","note":"..."}
+//   {"action":"add-fix","title":"...","taskDesc":"...","note":"..."}
 //   {"action":"wait-external","externalSlug":"..."}
 //   {"action":"escalate"}
 //   {"action":"escalate","classification":"...","disposition":"...","delegateTarget":"...","evidencePointers":[...]}
-//   {"action":"split-remainder","title":"...","type":"...","taskDesc":"...","note":"..."}
+//   {"action":"split-remainder","title":"...","taskDesc":"...","note":"..."}
 // 解析纪律（decisions #8/#16/R2）：无效输出（非 JSON/结构错/字段型错）与越权输出（action
 // 越出封闭枚举）一律抛 TriageDecisionInvalidError——宿主计一次处置失败入重试上限，绝不
 // 猜测兜底（忠实执行封闭枚举 = 模型失误爆炸半径有界的第一道闸）。
-import { TASK_TYPES, type TaskType } from "@dsh-forge/lib-api/labels";
+// 类型退役（task-loop-expert-carried-tasks Goal #3）：决策契约的 type 字段退役——解析面
+// 忽略该键（旧输出形态兼容），建卡不再传类型（专家键继承源任务）。
 import type { LoopTriageDecision } from "../loop/index.js";
 
 /** 无效/越权处置决策（宿主忠实执行纪律的拒绝面——计处置失败入重试上限，driver 消费） */
@@ -72,16 +73,6 @@ function optionalString(record: Record<string, unknown>, key: string, action: st
   return value;
 }
 
-/** fix/继任任务类型字段（缺省 coding-fix；在场必须 ∈ TASK_TYPES——越权类型即无效） */
-function optionalTaskType(record: Record<string, unknown>, action: string): TaskType | undefined {
-  const value = record.type;
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || !(TASK_TYPES as readonly string[]).includes(value)) {
-    throw new TriageDecisionInvalidError(`${action}.type 越出任务类型全集——${String(value)}`, JSON.stringify(record))
-  }
-  return value as TaskType;
-}
-
 /** escalate 载荷文本节（在场必须限内字符串——型错/超限即无效，不静默截断） */
 function escalationSection(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key];
@@ -123,7 +114,7 @@ function escalationPointers(record: Record<string, unknown>): readonly string[] 
 
 /**
  * 决策解析（triage 代理终态 output → 封闭四动作决策）：
- * - add-fix：宿主经 addTask 建 fix 链（title/type/taskDesc/note 全可选——缺省由宿主补，
+ * - add-fix：宿主经 addTask 建 fix 链（title/taskDesc/note 全可选——缺省由宿主补，
  *   blockSource 挂接归宿主定，模型只定内容参数）；
  * - wait-external：externalSlug 必带非空（外部任务源键——记录等待续领其它）；
  * - escalate：上浮主会话（原 ask-user 改名——上浮非问询）；可选升级载荷四节
@@ -151,26 +142,22 @@ export function parseTriageDecision(raw: string): LoopTriageDecision {
   switch (record.action) {
     case "add-fix": {
       const title = optionalString(record, "title", "add-fix")
-      const type = optionalTaskType(record, "add-fix")
       const taskDesc = optionalString(record, "taskDesc", "add-fix")
       const note = optionalString(record, "note", "add-fix")
       return {
         action: "add-fix",
         ...(title !== undefined ? { title } : {}),
-        ...(type !== undefined ? { type } : {}),
         ...(taskDesc !== undefined ? { taskDesc } : {}),
         ...(note !== undefined ? { note } : {}),
       }
     }
     case "split-remainder": {
       const title = optionalString(record, "title", "split-remainder")
-      const type = optionalTaskType(record, "split-remainder")
       const taskDesc = optionalString(record, "taskDesc", "split-remainder")
       const note = optionalString(record, "note", "split-remainder")
       return {
         action: "split-remainder",
         ...(title !== undefined ? { title } : {}),
-        ...(type !== undefined ? { type } : {}),
         ...(taskDesc !== undefined ? { taskDesc } : {}),
         ...(note !== undefined ? { note } : {}),
       }

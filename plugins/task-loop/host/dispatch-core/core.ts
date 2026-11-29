@@ -20,7 +20,6 @@
 // 工具壳下线边界。核心面对插件内共享基础设施的合法依赖：contracts / events/sink（事件发射
 // 面——非工具壳）/ faces（结构化最小面类型——非工具壳）/ domain/tasks（任务域服务类型）。
 import type { ForgePluginEvent, TaskProgressPhase, TriageDecidedPayload, TriageOutcomePayload } from "@dsh-forge/lib-api/dto/forge";
-import type { TaskType } from "@dsh-forge/lib-api/labels";
 import { emitToolError } from "../events/sink.js";
 import type { ForgeEventSink } from "../events/sink.js";
 import type { DispatchJobOutcome, DispatchJobsFace, ForgeDiagEmitFace, WorkerRouteProfile } from "../faces.js";
@@ -169,7 +168,7 @@ export interface DispatchCoreExec {
 /** dispatchTask 事件载荷面（emit 局部闭包的类型索引——contracts ForgePluginEvent 判别联合的本动词子集；
  *  triage-progress-row：triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
 interface DispatchEventPayloads {
-  "task-claimed": { taskKey: string; taskType: TaskType; dispatchDigest: string };
+  "task-claimed": { taskKey: string; taskType: string; dispatchDigest: string };
   "task-spawned": { taskKey: string; workerSessionId: string; toolFilter: readonly string[]; model: string };
   "task-progress": { taskKey: string; phase: TaskProgressPhase; ts: number };
   "task-worker-done": { taskKey: string; workerSessionId: string; outcome: "success" | "blocked"; durationMs: number };
@@ -427,7 +426,7 @@ export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCor
   exec.attribution.slug = task.slug;
   emit("task-claimed", task.slug, {
     taskKey,
-    taskType: task.taskType,
+    taskType: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
     dispatchDigest: claimed.digest, // 双记：task_records.claim 行同值
   });
   return {
@@ -729,7 +728,7 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
             job.appendLog(line);
             emit("task-progress", task.slug, { taskKey, phase, ts: Date.now() });
           };
-          progress("claimed", `claimed ${taskKey} (${task.taskType})`);
+          progress("claimed", `claimed ${taskKey} (${task.expert ?? task.taskType})`);
           progress("spawned", `spawned worker ${handle.workerSessionId}`);
           progress("running", "worker executing — settlement deferred to job_output");
           return {
@@ -794,7 +793,7 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
       kind: "dispatched",
       taskRef: { slug: task.slug, localId: task.localId },
       title: task.title,
-      type: task.taskType,
+      type: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
       workerSessionId: handle.workerSessionId,
       jobId,
       ...(claim.reclaimed ? { reEntered: true } : {}), // 幂等重入标识（1.10——渲染面附等待指引防重复 spawn）

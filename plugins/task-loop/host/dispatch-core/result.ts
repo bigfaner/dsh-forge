@@ -2,10 +2,10 @@
 // 核心面产出、工具壳渲染/再导出的共享结果词汇。DispatchCoreFailure 与 tools/format
 // ForgeToolFailure 同形结构（壳面判别与 render 消费）——核心面零反依赖工具面：
 // 共享形状独立声明，结构兼容双向可赋值。
-// 容器语义 slug 化：TaskRef/TaskType 用本插件域层（host/domain/tasks/types.ts）；
+// 容器语义 slug 化：TaskRef 用本插件域层（host/domain/tasks/types.ts）；
 // mode 快照随容器双轨退役（slug 化终态——键退役）。
 import type { ErrorCode } from "@dsh-forge/lib-api/errors";
-import type { TaskRef, TaskType } from "../domain/tasks/types.js";
+import type { TaskRef } from "../domain/tasks/types.js";
 import type { PoolSnapshot } from "./pool.js";
 
 /** spawned 分支（结算 + 池快照；blocked 增 reason——Interface 2 渲染模板「原因行」承载） */
@@ -14,7 +14,8 @@ export interface DispatchSpawnedResult {
   readonly outcome: "success" | "blocked";
   readonly taskRef: TaskRef;
   readonly title: string;
-  readonly type: TaskType;
+  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  readonly type: string;
   /** claim 简报指纹（task_records.claim 行双记同值） */
   readonly digest: string;
   readonly summary?: string;
@@ -54,7 +55,8 @@ export type DispatchTaskResult =
       kind: "dispatched";
       taskRef: TaskRef;
       title: string;
-      type: TaskType;
+      /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+      type: string;
       workerSessionId: string;
       jobId: string;
       pool: PoolSnapshot;

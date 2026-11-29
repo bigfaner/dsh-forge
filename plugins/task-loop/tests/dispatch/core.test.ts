@@ -314,7 +314,7 @@ describe("dispatchCore 主链（claim→组装→spawn→事件发射）", () =>
     ]
     expect(claimed.sessionId).toBe("loop-owner-1")
     expect(claimed.slug).toBe("feat-x")
-    expect(claimed.payload).toMatchObject({ taskKey: "feat-x/2.5", taskType: "coding-fix", dispatchDigest: "digestabc123" })
+    expect(claimed.payload).toMatchObject({ taskKey: "feat-x/2.5", taskType: "bug-hunter", dispatchDigest: "digestabc123" })
     expect(spawned.payload).toMatchObject({ workerSessionId: "worker-1", model: "inherit" })
     expect(done.payload).toMatchObject({ outcome: "success" })
     expect(done.payload.durationMs).toBeGreaterThanOrEqual(0)
@@ -508,7 +508,7 @@ describe("dispatchCore 后台径（dispatched 回执 + job 内回灌进 guardKey
       kind: "dispatched",
       taskRef: { slug: "feat-x", localId: "2.5" },
       title: "Implement the thing",
-      type: "coding-fix",
+      type: "bug-hunter", // 类型标签位口径——有 expert 取 expert 键（Goal #3）
       workerSessionId: "worker-bg",
       jobId: "forge-dispatch-1",
       pool: { pending: 1, inProgress: 0, blocked: 1, unmetPending: 2, gatedPending: 0 },

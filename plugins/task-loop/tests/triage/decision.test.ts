@@ -1,17 +1,19 @@
 // triage · 决策解析单测（split-remainder 第四态，proposal blocked-salvage-split B）：
-// 有效形（title/type/taskDesc/note 全参/缺省）+ 既有三动作不破 + 越权/字段错拒绝路径。
+// 有效形（title/taskDesc/note 全参/缺省）+ 既有三动作不破 + 越权/字段错拒绝路径。
+// 类型退役（task-loop-expert-carried-tasks Goal #3）：决策契约 type 键退役——解析面
+// 忽略旧输出的 type 键（建卡不再传类型，专家键继承源任务）。
 import { describe, expect, it } from "vitest";
 import { parseTriageDecision, TriageDecisionInvalidError, TRIAGE_ESCALATION_POINTER_MAX, TRIAGE_ESCALATION_SECTION_MAX } from "../../host/triage/decision.js";
 
 describe("split-remainder（封闭四动作枚举的第四态）", () => {
-  it("有效形：title/type/taskDesc/note 全参（围栏 JSON）", () => {
+  it("有效形：title/taskDesc/note 全参（围栏 JSON）", () => {
     const decision = parseTriageDecision(
-      ["分析过程略。", "```json", "{\"action\":\"split-remainder\",\"title\":\"Split: 剩余范围\",\"type\":\"coding-enhancement\",\"taskDesc\":\"承接未完成的 C/D 项\",\"note\":\"已完成 A/B，剩余 C/D\"}", "```"].join("\n"),
+      ["分析过程略。", "```json", "{\"action\":\"split-remainder\",\"title\":\"Split: 剩余范围\",\"taskDesc\":\"承接未完成的 C/D 项\",\"note\":\"已完成 A/B，剩余 C/D\"}", "```"].join("\n"),
     )
-    expect(decision).toEqual({ action: "split-remainder", title: "Split: 剩余范围", type: "coding-enhancement", taskDesc: "承接未完成的 C/D 项", note: "已完成 A/B，剩余 C/D" })
+    expect(decision).toEqual({ action: "split-remainder", title: "Split: 剩余范围", taskDesc: "承接未完成的 C/D 项", note: "已完成 A/B，剩余 C/D" })
   })
 
-  it("有效形：裸 JSON 缺省参（宿主补缺省——title/type/taskDesc/note 全可选）", () => {
+  it("有效形：裸 JSON 缺省参（宿主补缺省——title/taskDesc/note 全可选）", () => {
     expect(parseTriageDecision("前置说明 {\"action\":\"split-remainder\"} 后置说明")).toEqual({ action: "split-remainder" })
   })
 
@@ -20,9 +22,9 @@ describe("split-remainder（封闭四动作枚举的第四态）", () => {
     expect(() => parseTriageDecision("{\"action\":\"split-remainder\",\"title\":42}")).toThrowError(TriageDecisionInvalidError)
   })
 
-  it("越权拒绝：type 越出任务类型全集抛", () => {
-    expect(() => parseTriageDecision("{\"action\":\"split-remainder\",\"type\":\"not-a-type\"}")).toThrowError(/split-remainder\.type/)
-    expect(() => parseTriageDecision("{\"action\":\"split-remainder\",\"type\":\"not-a-type\"}")).toThrowError(TriageDecisionInvalidError)
+  it("type 键退役：旧输出的 type 键被忽略不抛、不入决策", () => {
+    expect(parseTriageDecision("{\"action\":\"split-remainder\",\"type\":\"not-a-type\"}")).toEqual({ action: "split-remainder" })
+    expect(parseTriageDecision("{\"action\":\"add-fix\",\"type\":\"coding-fix\",\"title\":\"Fix: x\"}")).toEqual({ action: "add-fix", title: "Fix: x" })
   })
 
   it("越权拒绝：note/taskDesc 型错抛", () => {

@@ -6,7 +6,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_EXPERT_MAPPING } from "@dsh-forge/lib-api";
 import { registerBuiltinExpertsRoot } from "../host/index.js";
 import { FORGE_PACKAGE_NAME, resolveWorkerProfile } from "../host/faces.js";
 import type { ForgeDiagEmitFace } from "../host/faces.js";
@@ -22,9 +21,29 @@ function frontmatterName(file: string): string | undefined {
 }
 
 describe("单装降级门：plugin 层 root 直读（registerRoot 缺席时直读不依赖）", () => {
-  const mappingKeys = Object.values(DEFAULT_EXPERT_MAPPING);
+  // 随包预设专家档案 17 人格键（DEFAULT_EXPERT_MAPPING 已随类型键退役删除——
+  // task-loop-expert-carried-tasks Goal #3；键面快照改本文件自持清单）
+  const mappingKeys = [
+    "feature-builder",
+    "delivery-engineer",
+    "bug-hunter",
+    "refactor-surgeon",
+    "code-cleaner",
+    "simplify-master",
+    "gate-keeper",
+    "tech-writer",
+    "doc-consolidator",
+    "drift-auditor",
+    "doc-reviewer",
+    "summary-distiller",
+    "test-runner",
+    "ui-craftsman",
+    "test-journey-author",
+    "test-contract-author",
+    "test-script-author",
+  ];
 
-  it("DEFAULT_EXPERT_MAPPING 17 键齐全（单源映射快照基数）", () => {
+  it("随包预设档案 17 键齐全（单源映射快照基数）", () => {
     expect(mappingKeys).toHaveLength(17);
     expect(new Set(mappingKeys).size).toBe(17);
   });

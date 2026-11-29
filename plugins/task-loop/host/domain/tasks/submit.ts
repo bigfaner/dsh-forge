@@ -35,7 +35,6 @@ import {
   BlockClassificationRequiredError,
   FilesUnionMismatchError,
   FixTaskAcRequiredError,
-  GateSummaryRequiredError,
   ReasonRequiredError,
   RuntimeEvidenceConflictError,
   RuntimeEvidenceRequiredError,
@@ -333,10 +332,8 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       throw new SummaryRequiredError({ verb: "submitTask" });
     }
 
-    // ②b gate 摘要门（仅挂 success 结算）：type='gate' ∧ gate 载荷缺席 → 拒
-    if (input.result === "success" && row.task_type === "gate" && input.gate === undefined) {
-      throw new GateSummaryRequiredError({ verb: "submitTask" });
-    }
+    // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
+    //    旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
 
     // ②c AC 证据门（仅挂 success 结算——blocked submit 不经）
     if (input.result === "success") {
