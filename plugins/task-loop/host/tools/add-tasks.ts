@@ -8,11 +8,57 @@ import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/er
 import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
-import type { ExpertsServiceFace } from "../faces.js";
+import type { ExpertsServiceFace, ForgeDiagEmitFace, ToolExecFace } from "../faces.js";
+import { sessionContextOf } from "./session.js";
 import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/** spec 插件 forgeSpecs 服务窄面（机械段一开工缝——跨插件 ctx 服务键消费，零 import
+ *  spec 插件实现；先例 EXPERTS_SERVICE_KEY 同型）。face 方法缺席/劣形 = 未接缝。 */
+export interface SpecStartFace {
+  startSpec(i: { cwd: string; slug: string; sessionId?: string }): unknown;
+}
+
+/**
+ * 建卡成功后的 spec 机械段一触发（bug ec682458——approved spec 首批挂链任务建卡即开工）：
+ * spec 服务在场性每消费点调用期现查（AGENTS 1.6 不缓存）；缺席/抛错/非 spec 容器 slug
+ * （ERR_SPEC_NOT_FOUND 同族）一律 fail-soft——不抛、不阻断建卡，diag 按级留痕。
+ */
+export function tryStartSpecVia(
+  deps: { readonly specStartOf?: () => SpecStartFace | undefined; readonly diag?: ForgeDiagEmitFace },
+  input: { cwd: string; slug: string; projectId?: string; sessionId?: string },
+): void {
+  let face: SpecStartFace | undefined;
+  try {
+    face = deps.specStartOf?.();
+  } catch {
+    face = undefined; // 现查通道异常 = 缺席
+  }
+  if (face === undefined || typeof face.startSpec !== "function") {
+    deps.diag?.({
+      level: "info",
+      event: "task-spec-start",
+      message: `spec 服务缺席——spec 机械段一跳过（fail-soft 不阻建卡）：slug=${input.slug}`,
+      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    });
+    return;
+  }
+  try {
+    face.startSpec({ cwd: input.cwd, slug: input.slug, ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}) });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    deps.diag?.({
+      level: "warn",
+      event: "task-spec-start",
+      message: `spec 机械段一触发失败（fail-soft 不阻建卡）：slug=${input.slug} ${message}`,
+      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    });
+  }
+}
 
 /** expert 值校验（工具层单点——add_tasks/update_task 共用；专家服务缺席只校验键格式，
  *  在场时 get 不存在/禁用抛错即拒，错误文本列出当前可用专家键——AGENTS 1.6 现查不缓存） */
@@ -330,6 +376,9 @@ export function createAddTasksTool(deps: {
   readonly tasks: Pick<TasksService, "batchAddTasks" | "validateBatchAddTasks">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly expertsOf?: () => ExpertsServiceFace | undefined;
+  /** spec 机械段一现查缝（forgeSpecs.startSpec——缺席 = 机械段一跳过，fail-soft） */
+  readonly specStartOf?: () => SpecStartFace | undefined;
+  readonly diag?: ForgeDiagEmitFace;
 }): TaskToolDefinition {
   return {
     name: "add_tasks",
@@ -424,6 +473,17 @@ export function createAddTasksTool(deps: {
         ]).sort((x, y) => x.index - y.index); // 条目序收集制——逐条按 index 升序报全
         if (all.length > 0) return { ok: false, slug, errors: all };
         const r = await deps.tasks.batchAddTasks({ projectKey, slug, tasks: items });
+        // spec 机械段一触发（bug ec682458）：建卡成功后经 forgeSpecs.startSpec 幂等开工
+        //（approved → in_progress）；slug 非 spec 容器/服务缺席/抛错一律 fail-soft。
+        const session = sessionContextOf(exec as unknown as ToolExecFace);
+        if (session.cwd !== undefined) {
+          tryStartSpecVia(deps, {
+            cwd: session.cwd,
+            slug,
+            projectId: projectKey,
+            ...(session.sessionId !== undefined && session.sessionId !== "" ? { sessionId: session.sessionId } : {}),
+          });
+        }
         return { ok: true, slug, results: r.results, summary: r.summary };
       } catch (e) {
         if (e instanceof BatchInvalidError || e instanceof ContainerSlugInvalidError) {

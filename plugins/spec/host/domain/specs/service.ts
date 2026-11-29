@@ -10,6 +10,7 @@ import type Database from "@dsh-forge/lib-db";
 import { resolveProjectKey } from "@dsh-forge/lib-path";
 import type { GitPorcelainRunner } from "@dsh-forge/lib-path/project-root";
 import { withTransaction } from "@dsh-forge/lib-db";
+import type { SpecDomainDb } from "../../db/connection.js";
 import type { DocsRepo } from "../../db/repositories/docs-repo.js";
 import type { MilestoneRepo } from "../../db/repositories/milestone-repo.js";
 import type { RoadmapRepo } from "../../db/repositories/roadmap-repo.js";
@@ -25,6 +26,7 @@ import { isSpecError, SpecError } from "./errors.js";
 import { assertMilestoneLinkable } from "./milestone-link.js";
 import { specMachine } from "../status-machines.js";
 import { SPEC_STATUSES } from "../../db/row-types.js";
+import { startSpecImpl } from "./spec-lifecycle.js";
 import type { SpecTransitionGuard } from "./guards.js";
 
 export { isSpecError, SpecError };
@@ -152,6 +154,13 @@ export interface ForgeSpecsService {
     note?: string;
     actor: TransitionActor;
   }): SpecRow;
+  /**
+   * 机械段一：approved → in_progress 幂等开工（bug ec682458 生产触发点缝——task-loop
+   * add_tasks 建卡径经 forgeSpecs 服务键消费）。薄委托 startSpecImpl（单事务两写 + 台账
+   * 行；现值已 in_progress → null 零写；非法现值 → typed 拒绝）。服务缺席 = 消费侧
+   * fail-soft，本面不承担降级语义。
+   */
+  startSpec(input: { cwd: string; slug: string; sessionId?: string }): { from: SpecStatus; to: "in_progress" } | null;
 }
 
 /** tiers 封闭四值校验（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）。 */
@@ -456,6 +465,23 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         ...(note !== undefined ? { note } : {}),
         actor,
       });
+    },
+
+    startSpec({ cwd, slug, sessionId }) {
+      const projectKey = keyOf(cwd);
+      const result = startSpecImpl(
+        {
+          db,
+          // startSpecImpl 只消费 specs/transitions 两 repo（本服务 repos 为其同源超集的
+          // 五 repo 形——reviews 仅 Goal 推进径消费，此处不触）
+          repos: repos as SpecDomainDb["repos"],
+          ...(diag !== undefined
+            ? { onDiag: (payload: { event: string; message: string }) => diag(`[${payload.event}] ${payload.message}`) }
+            : {}),
+        },
+        { projectKey, specSlug: slug, ...(sessionId !== undefined ? { sessionId } : {}) },
+      );
+      return result === null ? null : { from: result.from, to: "in_progress" };
     },
 
     listSpecs({ cwd, statusFilter }) {

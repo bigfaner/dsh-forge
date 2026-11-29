@@ -92,18 +92,42 @@ export function finalizeGoal(deps: GoalVerbDeps, input: FinalizeGoalInput): Fina
     if (input.decision === "completed") {
       const statuses = repos.specs.listGoalsBySpec(spec.id).map((g) => g.goalStatus);
       const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug);
-      if (statuses.every((s) => s === "completed") && specNow !== undefined && specNow.specStatus === "in_progress") {
-        repos.specs.updateStatus(specNow.id, "awaiting_acceptance", ts);
-        repos.transitions.appendTransition({
-          id: generateId(),
-          entityKind: "spec",
-          entityId: specNow.id,
-          fromStatus: specNow.specStatus,
-          toStatus: "awaiting_acceptance",
-          note: null,
-          actor: input.actor,
-          createdAt: ts,
-        });
+      if (statuses.every((s) => s === "completed") && specNow !== undefined) {
+        // 存量自愈（bug ec682458——机械段一 approved→in_progress 触发点漏接期卡死的存量
+        // spec）：现值 approved 时同事务先补写机械段一（actor=plugin-tool），再链入机械段
+        // 二 awaiting_acceptance 两写——每步均为状态机合法边、不跳边，台账两行有序留痕；
+        // 现值已 in_progress 走原径，其余现值（draft/awaiting_approval/completed）不误写。
+        let specFrom: (typeof specNow)["specStatus"] = specNow.specStatus;
+        if (specFrom === "approved") {
+          const tsStart = now();
+          repos.specs.updateStatus(specNow.id, "in_progress", tsStart);
+          repos.transitions.appendTransition({
+            id: generateId(),
+            entityKind: "spec",
+            entityId: specNow.id,
+            fromStatus: "approved",
+            toStatus: "in_progress",
+            note: null,
+            actor: "plugin-tool",
+            createdAt: tsStart,
+          });
+          specFrom = "in_progress";
+        }
+        if (specFrom === "in_progress") {
+          // 链写行取新时点（自愈径段一行先行——两行 created_at 严格有序）
+          const tsChain = now();
+          repos.specs.updateStatus(specNow.id, "awaiting_acceptance", tsChain);
+          repos.transitions.appendTransition({
+            id: generateId(),
+            entityKind: "spec",
+            entityId: specNow.id,
+            fromStatus: specFrom,
+            toStatus: "awaiting_acceptance",
+            note: null,
+            actor: input.actor,
+            createdAt: tsChain,
+          });
+        }
       }
     }
   });

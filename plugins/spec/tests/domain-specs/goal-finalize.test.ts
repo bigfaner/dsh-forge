@@ -143,3 +143,77 @@ describe("finalizeGoal（human-only 终审）", () => {
     }
   });
 });
+
+// 存量自愈（bug ec682458——approved 段一漏接的存量卡死收口）：spec 现值 approved ∧
+// Goals 全 completed 时，最后一个 finalizeGoal completed 同事务先补写机械段一
+//（approved → in_progress，actor=plugin-tool）再链入机械段二（→ awaiting_acceptance），
+// 台账两行有序留痕，每步均为状态机合法边、不跳边。
+describe("finalizeGoal 存量自愈（spec approved ∧ Goals 全 completed）", () => {
+  async function approvedHarness(): Promise<{
+    domain: SpecDomainDb;
+    deps: GoalVerbDeps;
+    goalIds: string[];
+  }> {
+    const domain = openSpecDb(".", { file: ":memory:" });
+    createForgeSpecsService({ db: domain.db, repos: domain.repos, writeSpecDoc: () => {} }).createSpec({
+      cwd: CWD,
+      slug: "stuck-spec",
+      title: "卡死规格",
+      goals: [
+        { title: "目标一", acs: ["判据 A"] },
+        { title: "目标二", acs: ["判据 B"] },
+      ],
+      docRelPath: ".forge/specs/stuck-spec/spec.md",
+    });
+    const metFace: AcSettlementsFace = {
+      async matchAcSettlements(_pk, criteria) {
+        return { matches: criteria.map((criterion) => ({ criterion, met: true })), unmatched: [] };
+      },
+    };
+    const deps: GoalVerbDeps = {
+      db: domain.db,
+      repos: domain.repos,
+      now: () => new Date(Date.now() + ++clock).toISOString(),
+      acSettlementsOf: () => metFace,
+    };
+    // spec 推到 approved（draft → awaiting_approval → approved）；goals 推到
+    // auto_reviewing 后逐个复核 passed → awaiting_confirmation。
+    const svc = createForgeSpecsService({ db: domain.db, repos: domain.repos, writeSpecDoc: () => {} });
+    svc.transitionSpec({ cwd: CWD, slug: "stuck-spec", to: "awaiting_approval", actor: "plugin-tool" });
+    svc.transitionSpec({ cwd: CWD, slug: "stuck-spec", to: "approved", actor: "plugin-tool" });
+    await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "stuck-spec" });
+    await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "stuck-spec" });
+    const specId = domain.repos.specs.getBySlug(PK, "stuck-spec")!.id;
+    const goalIds = domain.repos.specs.listGoalsBySpec(specId).map((g) => g.id);
+    for (const goalId of goalIds) {
+      reviewGoal(deps, {
+        projectKey: PK, specSlug: "stuck-spec", goalId, verdict: "passed", content: "逐条对照通过", actor: "plugin-tool",
+      });
+    }
+    return { domain, deps, goalIds };
+  }
+
+  it("最后一个 completed：spec 两步收口 approved→in_progress→awaiting_acceptance（台账两行有序）", async () => {
+    const h = await approvedHarness();
+    try {
+      expect(h.domain.repos.specs.getBySlug(PK, "stuck-spec")!.specStatus).toBe("approved");
+      finalizeGoal(h.deps, { projectKey: PK, specSlug: "stuck-spec", goalId: h.goalIds[0]!, decision: "completed", actor: "ui" });
+      // 首个 completed：Goals 未全 completed，spec 仍 approved（不提前误写）
+      expect(h.domain.repos.specs.getBySlug(PK, "stuck-spec")!.specStatus).toBe("approved");
+      finalizeGoal(h.deps, { projectKey: PK, specSlug: "stuck-spec", goalId: h.goalIds[1]!, decision: "completed", actor: "ui" });
+      expect(h.domain.repos.specs.getBySlug(PK, "stuck-spec")!.specStatus).toBe("awaiting_acceptance");
+      const rows = h.domain.repos.transitions
+        .listBySpec(h.domain.repos.specs.getBySlug(PK, "stuck-spec")!.id)
+        .map((t) => [t.fromStatus, t.toStatus, t.actor]);
+      expect(rows).toContainEqual(["approved", "in_progress", "plugin-tool"]);
+      expect(rows).toContainEqual(["in_progress", "awaiting_acceptance", "ui"]);
+      // 有序：补写的段一行先于段二行
+      const iStart = rows.findIndex((r) => r[0] === "approved" && r[1] === "in_progress");
+      const iChain = rows.findIndex((r) => r[0] === "in_progress" && r[1] === "awaiting_acceptance");
+      expect(iStart).toBeGreaterThanOrEqual(0);
+      expect(iChain).toBeGreaterThan(iStart);
+    } finally {
+      h.domain.db.close();
+    }
+  });
+});
