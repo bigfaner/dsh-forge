@@ -6,7 +6,7 @@
 // 与指令壳（commands/run-dag-tasks.ts、commands/stop-dag-tasks.ts）的消费 seam 单源；
 // createLoopDriver 实装随循环驱动器迁移任务落位（不在本任务范围）。
 import type { ContainerRef, TaskSnapshot } from "../domain/tasks/types.js";
-import type { LoopInstanceId, LoopRecord, LoopRegistry, LoopSourceRef } from "./registry.js";
+import type { LoopAwaitingRegistry, LoopInstanceId, LoopRecord, LoopSourceRef } from "./registry.js";
 
 /** escalate 升级载荷四节（上浮面——专业且充分的建议，非裸转交） */
 export interface TriageEscalationPayload {
@@ -269,6 +269,6 @@ export interface LoopDriver {
 export type LoopToolDeps = {
   /** 循环驱动器（装配单例——与 /run-dag-tasks 指令同源同一循环核心） */
   readonly driver: LoopDriver;
-  /** 活循环登记表（装配单例——守卫判活/接管集写点读面） */
-  readonly registry: LoopRegistry;
+  /** 登记表双册（装配单例——活循环册守卫判活/接管集写点；等待处理册认领与确认清除读面） */
+  readonly registry: LoopAwaitingRegistry;
 };

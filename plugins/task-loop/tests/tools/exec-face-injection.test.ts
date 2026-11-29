@@ -8,7 +8,7 @@ import { createStopTaskLoopTool } from "../../host/tools/stop-task-loop.js";
 import { withSessionIdentity } from "../../host/tools/faces.js";
 import { registerToolFamily } from "../../host/index.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
-import type { LoopRecord, LoopRegistry } from "../../host/loop/registry.js";
+import type { LoopAwaitingRegistry, LoopRecord } from "../../host/loop/registry.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "../../host/tools/faces.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
@@ -28,7 +28,7 @@ function recordOf(o: { slug: string; ownerSessionId: string }): LoopRecord {
   };
 }
 
-function fakeRegistry(record: LoopRecord | undefined): LoopRegistry {
+function fakeRegistry(record: LoopRecord | undefined): LoopAwaitingRegistry {
   return {
     register: () => {},
     get: () => record,
@@ -36,6 +36,10 @@ function fakeRegistry(record: LoopRecord | undefined): LoopRegistry {
     bySlug: (slug: string) => (record !== undefined && record.source.slug === slug ? record : undefined),
     all: () => (record !== undefined ? [record] : []),
     byOwner: (owner: string) => (record !== undefined && record.ownerSessionId === owner ? record : undefined),
+    awaitHandling: () => {},
+    awaitingBySlug: () => undefined,
+    awaitingAll: () => [],
+    removeAwaitingHandling: () => {},
   };
 }
 

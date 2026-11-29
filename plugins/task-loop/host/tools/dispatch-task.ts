@@ -15,6 +15,7 @@
 import { poolOf } from "../dispatch-core/pool.js";
 import { payloadOf, renderP3 } from "../loop/injection.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
+import type { LoopRecord } from "../loop/registry.js";
 import { taskStats } from "../domain/tasks/list.js";
 import type { ContainerRef, TasksVerbDeps } from "../domain/tasks/types.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
@@ -71,9 +72,18 @@ type ToolPoolSnapshot = {
   readonly readFailed?: boolean;
 };
 
-/** 工具结果三态（started/running/suspended；守卫与单活拒绝走抛错自解释） */
+/** 工具结果四态（started/running/suspended/claimed；守卫与单活拒绝走抛错自解释） */
 export type DispatchLoopResult =
   | { readonly kind: "started"; readonly loopId: string; readonly slug: string; readonly pool: ToolPoolSnapshot }
+  | {
+      /** 只认领（等待处理登记——非发起会话且非接管集成员首触）：登记保留、循环不启动 */
+      readonly kind: "claimed";
+      readonly loopId: string;
+      readonly slug: string;
+      /** 等待处理状态段全文（该场景注入同文口径——接管会话从下一回合起看到注入） */
+      readonly section: string;
+      readonly pool: ToolPoolSnapshot;
+    }
   | {
       readonly kind: "running";
       readonly slug: string;
@@ -97,6 +107,18 @@ export type DispatchLoopResult =
       readonly pool: ToolPoolSnapshot;
     }
 
+/** 等待处理状态段全文（认领响应携带——该场景注入同文口径；登记纯投影 + 池现读实际值） */
+function renderAwaitingSection(record: LoopRecord, pool: ToolPoolSnapshot): string {
+  return [
+    `【任务循环·等待处理】${record.source.slug}`,
+    "循环级",
+    `- 进度: 待处理 ${pool.pending} · 进行中 ${pool.inProgress} · 已阻塞 ${pool.blocked}`,
+    "- 状态: 循环已结束，等待处置。",
+    `- 重开: dispatch_task(slug='${record.source.slug}')——处置完成后重开循环。`,
+    `- 确认清除: stop_task_loop(slug='${record.source.slug}')——发起会话或接管集会话可用。`,
+  ].join("\n");
+}
+
 /** 池行（无状态快照——继续/收工/fix 链观察判据；读数失败零值标注防误判容器已清空） */
 function poolLine(pool: ToolPoolSnapshot): string {
   const base = `pending ${pool.pending} · in_progress ${pool.inProgress} · blocked ${pool.blocked} · unmet-pending ${pool.unmetPending}`;
@@ -115,6 +137,17 @@ function renderDispatchLoopResult(_args: unknown, value: unknown): readonly { re
           "- the loop claims ready tasks of this container, spawns in-process workers, settles them and keeps going automatically until no-task — claim/completion/end/suspension notices arrive in this session (no polling needed)",
           `- pool: ${poolLine(v.pool)}`,
           `- stop the loop when needed: stop_task_loop (slug='${v.slug}')`,
+        ].join("\n"),
+      },
+    ];
+  }
+  if (v.kind === "claimed") {
+    return [
+      {
+        type: "text",
+        text: [
+          v.section,
+          `- you have joined the takeover set for this awaiting-handling loop — the registration is kept and no new loop started; your next dispatch_task(slug='${v.slug}') call reopens the loop (stop_task_loop clears the registration instead)`,
         ].join("\n"),
       },
     ];
@@ -171,7 +204,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
   return {
     name: TOOL,
     description:
-      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). It is the same loop core as the /run-dag-tasks instruction: claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). Starting injects the collaboration-protocol section into your system prompt next turn. Stop with stop_task_loop.",
+      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). It is the same loop core as the /run-dag-tasks instruction: claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop. Starting injects the collaboration-protocol section into your system prompt next turn. Stop with stop_task_loop.",
     parameters: {
       type: "object",
       properties: {
@@ -253,7 +286,27 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
         );
       }
 
-      // 无登记 → 启动循环（会话单活/同源独占门控在 driver.start 兑现——双入口同源）；
+      // 等待处理登记分流（登记分两册——活循环门控读数不返回它，此处显式查等待处理册）：
+      // 发起会话/接管集成员 = 重开（落到下方 driver.start——其内部先清该容器等待处理登记
+      // 再注册新循环，登记表只剩新循环的登记）；其它会话 = 只认领（登记保留、循环不启动、
+      // 入接管集、响应带该场景注入的状态段全文——从下一回合起看到注入）。
+      const awaitingRecord = registry.awaitingBySlug(slug);
+      if (awaitingRecord !== undefined) {
+        const entitled =
+          awaitingRecord.ownerSessionId === sessionId || awaitingRecord.takeoverSessions.has(sessionId);
+        if (!entitled) {
+          awaitingRecord.takeoverSessions.add(sessionId); // 认领写点（接管集随登记保留/蒸发）
+          return {
+            kind: "claimed",
+            loopId: awaitingRecord.id,
+            slug,
+            section: renderAwaitingSection(awaitingRecord, pool),
+            pool,
+          };
+        }
+      }
+
+      // 无登记（或等待处理登记重开）→ 启动循环（会话单活/同源独占门控在 driver.start 兑现——双入口同源）；
       // worktree = 发起会话检出（cwd 钉定归属——worker 会话 cwd 钉定源）
       const started = await driver.start({
         source,

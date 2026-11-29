@@ -4,7 +4,8 @@
 // 同 registry 判活（同一驱动器 stopLoop——统一结束处理单源：在途 worker 取消、孤儿任务真化
 // interrupted、收口叙述 + 结束通知、终态注销）。
 // 作用域裁决：运行中仅 owner 可停（隔离纪律）；挂起态（awaiting-verdict）任意会话可停——
-// 支撑其它会话接管。越权/无活循环拒绝并自解释（归属会话 + 正确入口）。
+// 支撑其它会话接管。等待处理的登记 = 确认清除：发起会话或接管集会话指向该容器即清除登记
+// （不走驱动器、零消息——结果以工具响应反馈）。越权/无活循环拒绝并自解释（归属会话 + 正确入口）。
 // sessionId 缺席（TaskToolExecFace 结构化子面无身份）= 自解释拒绝。
 import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
@@ -34,10 +35,24 @@ export function parseStopTaskLoopArgs(args: unknown): StopTaskLoopToolArgs {
 
 // ─────────────────────────── 结果与渲染（stopped 自解释） ───────────────────────────
 
-export type StopTaskLoopResult = { readonly kind: "stopped"; readonly slug: string; readonly hadInFlight: boolean };
+export type StopTaskLoopResult =
+  | { readonly kind: "stopped"; readonly slug: string; readonly hadInFlight: boolean }
+  /** 确认清除（等待处理登记——发起会话或接管集会话指向该容器）：登记移除，零消息 */
+  | { readonly kind: "cleared"; readonly slug: string };
 
 function renderStopTaskLoopResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
   const v = value as StopTaskLoopResult;
+  if (v.kind === "cleared") {
+    return [
+      {
+        type: "text",
+        text: [
+          `awaiting-handling registration cleared for ${v.slug} — handled, no further action needed`,
+          "- the finished loop's registration is removed (no message was sent); restart anytime with dispatch_task(slug)",
+        ].join("\n"),
+      },
+    ];
+  }
   return [
     {
       type: "text",
@@ -63,7 +78,7 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
   return {
     name: TOOL,
     description:
-      "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice — the same registry-based liveness and termination path as the /stop-dag-tasks instruction. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support). A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.",
+      "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice — the same registry-based liveness and termination path as the /stop-dag-tasks instruction. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.",
     parameters: {
       type: "object",
       properties: {
@@ -83,6 +98,25 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
       }
       const { driver, registry } = deps.loop;
       const record = parsed.slug !== undefined ? registry.bySlug(parsed.slug) : registry.byOwner(sessionId);
+      // 等待处理登记 = 确认清除（登记分两册——bySlug/byOwner 只查活循环册，此处显式查册）：
+      // 发起会话或接管集会话指向该容器即移除登记；不走驱动器、零消息——结果以工具响应反馈。
+      // 其它会话 = 越权拒绝（自解释：归属会话 + 接管入口）。仅 slug 指名径生效。
+      if (record === undefined && parsed.slug !== undefined) {
+        const awaiting = registry.awaitingBySlug(parsed.slug);
+        if (awaiting !== undefined) {
+          const entitled = awaiting.ownerSessionId === sessionId || awaiting.takeoverSessions.has(sessionId);
+          if (!entitled) {
+            throw new Error(
+              [
+                `stop rejected: the finished loop for ${parsed.slug} is awaiting handling (owner session ${awaiting.ownerSessionId}) — only the owner session or a takeover-set member may clear the registration`,
+                "- call dispatch_task(slug) first to join the takeover set (claim only — the registration stays), then clear it with stop_task_loop",
+              ].join("\n"),
+            );
+          }
+          registry.removeAwaitingHandling(parsed.slug);
+          return { kind: "cleared", slug: parsed.slug };
+        }
+      }
       if (record === undefined) {
         // 无活循环：自解释拒绝（含启动入口）
         throw new Error(

@@ -5,7 +5,7 @@ import { createDispatchTaskTool, parseDispatchTaskArgs } from "../../host/tools/
 import { parseStopTaskLoopArgs } from "../../host/tools/stop-task-loop.js";
 import { createStopTaskLoopTool } from "../../host/tools/stop-task-loop.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
-import type { LoopRecord, LoopRegistry } from "../../host/loop/registry.js";
+import type { LoopAwaitingRegistry, LoopRecord } from "../../host/loop/registry.js";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
 
 describe("parseDispatchTaskArgs（slug 必填 + resume 布尔）", () => {
@@ -64,7 +64,7 @@ function recordOf(o: { slug: string; ownerSessionId: string; suspended?: boolean
   };
 }
 
-function fakeRegistry(record: LoopRecord | undefined): LoopRegistry {
+function fakeRegistry(record: LoopRecord | undefined): LoopAwaitingRegistry {
   return {
     register: () => {},
     get: () => record,
@@ -72,6 +72,10 @@ function fakeRegistry(record: LoopRecord | undefined): LoopRegistry {
     bySlug: (slug: string) => (record !== undefined && record.source.slug === slug ? record : undefined),
     all: () => (record !== undefined ? [record] : []),
     byOwner: (owner: string) => (record !== undefined && record.ownerSessionId === owner ? record : undefined),
+    awaitHandling: () => {},
+    awaitingBySlug: () => undefined,
+    awaitingAll: () => [],
+    removeAwaitingHandling: () => {},
   };
 }
 
