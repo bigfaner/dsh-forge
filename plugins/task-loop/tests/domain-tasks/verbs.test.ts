@@ -9,6 +9,7 @@ import { pauseTask, transitionTask } from "../../host/domain/tasks/transition.js
 import { unblockTask } from "../../host/domain/tasks/unblock.js";
 import { updateTask } from "../../host/domain/tasks/update.js";
 import { recordSpawn } from "../../host/domain/tasks/spawn.js";
+import { queryTask } from "../../host/domain/tasks/query.js";
 import { createTasksHarness, seedEdge, seedRecord, type TasksHarness } from "./harness.js";
 
 let h: TasksHarness;
@@ -348,5 +349,49 @@ describe("updateTask / recordSpawn", () => {
     };
     expect(rec.loop_sourced).toBe(1);
     expect(rec.note).toBe("n");
+  });
+});
+
+describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——ac-match 对齐函数单源）", () => {
+  it("不可对齐结算项原文随最新结算带出；全对齐 = 键缺席；无定义 = 键缺席", async () => {
+    const t = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature",
+      acceptanceCriteria: ["判据一", "判据二"],
+    });
+    await claim();
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
+      gate: { test: true },
+      // 「判据二。」句末标点可对齐（前缀）；转述项不可对齐 → unmatchedSettled 只收转述原文
+      acceptanceCriteria: [
+        { criterion: "判据一", met: true },
+        { criterion: "判据二。", met: true },
+        { criterion: "完全无关的转述项", met: true },
+      ],
+    });
+    const q = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId } });
+    expect(q.latestSettlement?.unmatchedSettled).toEqual(["完全无关的转述项"]);
+    // 全对齐 → 键缺席
+    const t2 = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "T2", type: "coding-feature",
+      acceptanceCriteria: ["判据甲"],
+    });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", source: { slug: "alpha", localId: t2.localId } });
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
+      gate: { test: true },
+      acceptanceCriteria: [{ criterion: "判据甲", met: true }],
+    });
+    const q2 = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId } });
+    expect(q2.latestSettlement).toBeDefined();
+    expect(q2.latestSettlement).not.toHaveProperty("unmatchedSettled");
+    // 无定义判据 → 无对齐目标，键缺席
+    const t3 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T3", type: "coding-feature" });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha", localId: t3.localId } });
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
+    });
+    const q3 = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId } });
+    expect(q3.latestSettlement).not.toHaveProperty("unmatchedSettled");
   });
 });

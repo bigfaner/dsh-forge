@@ -10,12 +10,14 @@ import {
   FORGE_DISPATCH_LOOP_SECTION_NAME,
   LOOP_REVIEW_EXPERT_KEYS,
   detectResidualPlaceholder,
+  renderAcReconciliation,
   renderEndOfLoop,
   renderInjection,
   renderP1,
   renderP3,
   renderP9,
   payloadOf,
+  type AcReconciliationItem,
 } from '../../host/loop/injection.js'
 
 /** 建活登记行（takeoverSessions 为必填集合字段——registry 同形） */
@@ -284,6 +286,71 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     ]
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) expect(detectResidualPlaceholder(line)).toBeUndefined()
+  })
+})
+
+describe('AC 对账节与评审材料面（spec §2.2——收口代码评审指示）', () => {
+  const payload = payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
+  const items: AcReconciliationItem[] = [
+    {
+      taskKey: 'feat-x/t4',
+      settledCriterion: '验收标准全部达成，交付可用',
+      definitionCriteria: ['全部验收标准逐条核销', '交付物在任务目录可追溯'],
+    },
+    { taskKey: 'feat-x/t7', settledCriterion: '报告已生成', definitionCriteria: [] },
+  ]
+  const materials = [
+    '零、事实材料（先读后评，结论须能追溯到下列文件）：',
+    '- 事件流（整读，残缺行跳过）：C:\\rt\\feat-x\\dispatch.jsonl',
+    '  - t1：C:\\rt\\feat-x\\t1\\',
+  ]
+
+  it('AC 对账节：逐条列任务号、结算原文、任务定义原文（任务域三列）', () => {
+    const text = renderEndOfLoop('finished-all', payload, { acReconciliation: items })
+    expect(text).toContain('**AC 对账**')
+    expect(text).toContain('- feat-x/t4｜结算原文：验收标准全部达成，交付可用｜任务定义原文：全部验收标准逐条核销；交付物在任务目录可追溯')
+    expect(text).toContain('- feat-x/t7｜结算原文：报告已生成｜任务定义原文：（无）')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('无可对账项（缺省或空清单）：AC 对账节注明「无」', () => {
+    for (const extras of [undefined, { acReconciliation: [] as AcReconciliationItem[] }]) {
+      const text = renderEndOfLoop('finished-all', payload, extras)
+      expect(text).toContain('**AC 对账**')
+      expect(text).toContain('- 无')
+    }
+  })
+
+  it('评审材料面：复用 renderRetroMaterials 产物行集（同源路径），并注明结算信息不在其中', () => {
+    const withMaterials = renderEndOfLoop('finished-all', payload, { acReconciliation: [], materials })
+    expect(withMaterials).toContain('**评审材料面**')
+    expect(withMaterials).toContain('结算信息不在其中，须读任务查询')
+    expect(withMaterials).toContain('- 事件流（整读，残缺行跳过）：C:\\rt\\feat-x\\dispatch.jsonl')
+    expect(withMaterials).toContain('  - t1：C:\\rt\\feat-x\\t1\\')
+    // 材料面缺席 = 该节省略
+    const withoutMaterials = renderEndOfLoop('finished-all', payload, { acReconciliation: [] })
+    expect(withoutMaterials).not.toContain('**评审材料面**')
+  })
+
+  it('指示文本含「委派评审时把材料面与 AC 对账节写进简报」一句（材料面缺席仍在场）', () => {
+    for (const extras of [undefined, { acReconciliation: [], materials }] as const) {
+      expect(renderEndOfLoop('finished-all', payload, extras)).toContain('委派评审时把材料面与 AC 对账节写进简报')
+    }
+  })
+
+  it('其余结束分支不追加 AC 对账节与材料面（finished-all 专属）', () => {
+    for (const kind of ['blocked-residue', 'spawn-failure', 'wait-timeout'] as const) {
+      const text = renderEndOfLoop(kind, payload, { acReconciliation: items, materials })
+      expect(text).not.toContain('**AC 对账**')
+      expect(text).not.toContain('**评审材料面**')
+    }
+  })
+
+  it('renderAcReconciliation 纯函数：行集直出（对账节单源）', () => {
+    const lines = renderAcReconciliation(items)
+    expect(lines[0]).toContain('**AC 对账**')
+    expect(lines).toContain('- feat-x/t4｜结算原文：验收标准全部达成，交付可用｜任务定义原文：全部验收标准逐条核销；交付物在任务目录可追溯')
+    expect(renderAcReconciliation([])).toContain('- 无')
   })
 })
 

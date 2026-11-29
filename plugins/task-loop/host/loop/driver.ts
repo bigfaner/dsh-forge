@@ -50,7 +50,7 @@ import { clearExclusiveLoopSource, ownerSingleActiveRejection, recurrenceCountOf
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import type { Narrator } from "../notify/index.js";
 import { renderNarrative, summarizeReason } from "../notify/index.js";
-import { renderEndOfLoop, type InjectionPayload } from "./injection.js";
+import { renderEndOfLoop, type AcReconciliationItem, type InjectionPayload, type ReviewExtras } from "./injection.js";
 import { renderRetroMaterials, type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
@@ -389,6 +389,58 @@ async function ensureFirstPassMark(loop: ActiveLoop): Promise<"appended" | "pres
 }
 
 /**
+ * 收口复盘事实材料面扫描（机械③/评审材料面共用单源）：retroMaterialsOf 注入缝 fail-soft
+ * 取数——缝缺席/扫描失败 = undefined（材料节缺席），诊断留痕不抛。
+ */
+async function retroMaterialsFailSoft(loop: ActiveLoop): Promise<RetroMaterials | undefined> {
+  if (loop.deps.retroMaterialsOf === undefined) return undefined;
+  try {
+    return await loop.deps.retroMaterialsOf(loop.scope.projectId, loop.record.source.slug);
+  } catch (cause) {
+    emitLoopDiag(
+      loop,
+      "warn",
+      "loop-retro",
+      `forge loop retro materials scan failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+    return undefined;
+  }
+}
+
+/** 收口评审追加数据（spec §2.2——AC 对账清单 + 评审材料面行集，renderEndOfLoop extras 源） */
+async function reviewExtrasOf(loop: ActiveLoop): Promise<ReviewExtras> {
+  // 材料面：与复盘指示「零、事实材料」同源扫描（retroMaterialsFailSoft 单点）
+  const materials = await retroMaterialsFailSoft(loop);
+  // AC 对账：容器内已完成任务逐个 queryTask，取最新结算中不可对齐结算项原文（ac-match
+  // 对齐函数单源判定）——单任务读失败跳过（fail-soft，对账节尽力而为）
+  const acReconciliation: AcReconciliationItem[] = [];
+  const cards = await loop.deps.tasks
+    .listTasks({ projectKey: loop.scope.projectId, slug: loop.source.slug, statusFilter: ["completed"] })
+    .catch(() => []);
+  for (const card of cards) {
+    try {
+      const detail = await loop.deps.tasks.queryTask({
+        projectKey: loop.scope.projectId,
+        taskRef: { slug: card.slug, localId: card.localId },
+      });
+      for (const settledCriterion of detail.latestSettlement?.unmatchedSettled ?? []) {
+        acReconciliation.push({
+          taskKey: `${card.slug}/${card.localId}`,
+          settledCriterion,
+          definitionCriteria: detail.task.acceptanceCriteria ?? [],
+        });
+      }
+    } catch {
+      // 单任务读失败跳过
+    }
+  }
+  return {
+    acReconciliation,
+    ...(materials !== undefined ? { materials: renderRetroMaterials(materials) } : {}),
+  };
+}
+
+/**
  * 收口复盘/沉淀指示段（settle 文本追加面）：检查点域全量行直算飞轮指标 +
  * 阈值取 settings 键，渲染主 agent 直接执行指示。依赖缺席/读面故障 = fail-soft 空串
  * （收口零受阻，指示段缺席）。
@@ -400,19 +452,7 @@ async function retroSectionOf(loop: ActiveLoop): Promise<string> {
     const rows = await checkpoints.listCheckpoints({ projectKey: loop.scope.projectId, slug: loop.record.source.slug });
     const threshold = await reviewWaveThresholdOf(loop);
     // 事实材料面（运行时目录扫描——零节真实路径；缝缺席/扫描失败 = 材料节缺席，复盘照常）
-    let materials: RetroMaterials | undefined;
-    if (loop.deps.retroMaterialsOf !== undefined) {
-      try {
-        materials = await loop.deps.retroMaterialsOf(loop.scope.projectId, loop.record.source.slug);
-      } catch (cause) {
-        emitLoopDiag(
-          loop,
-          "warn",
-          "loop-retro",
-          `forge loop retro materials scan failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
-        );
-      }
-    }
+    const materials = await retroMaterialsFailSoft(loop);
     return renderRetroInstruction(loop.record.source.slug, rows, threshold, materials);
   } catch (cause) {
     emitLoopDiag(
@@ -2619,6 +2659,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
       expertsAvailable: loop.deps.expertsPresent?.() ?? false,
     };
     const retroSection = await retroSectionOf(loop);
+    const reviewExtras = await reviewExtrasOf(loop);
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
       [
@@ -2629,7 +2670,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
           instruction: LOOP_INSTRUCTION_ALL_DONE,
           taskSummaries: taskSummaryLines(loop),
         }),
-        renderEndOfLoop("finished-all", settledPayload),
+        renderEndOfLoop("finished-all", settledPayload, reviewExtras),
         ...(retroSection !== "" ? [retroSection] : []),
       ].join("\n\n"),
     );

@@ -16,7 +16,7 @@ import {
   createSettlementRepo,
   parseAcResults,
 } from "../../db/repositories/settlement-repo.js";
-import { alignAcResultsToDefinition, parseAcCriteriaJson, type AcPrefixHit } from "./ac-match.js";
+import { alignAcResultsToDefinition, alignSettledCriterion, hasProperPrefixPair, parseAcCriteriaJson, type AcPrefixHit } from "./ac-match.js";
 import { emitDiagOrFallback } from "./errors.js";
 import type {
   SessionTaskLinkCard,
@@ -264,6 +264,11 @@ export interface QueryTaskResult {
     result: "success" | "blocked";
     acResults: TaskAcResult[];
     createdAt: string;
+    /**
+     * 最新结算中不可对齐结算项原文（ac-match 对齐函数判定——ac-criteria-drift 告警与
+     * 收口「AC 对账」节同源；全对齐或无定义判据 = 键缺席）。
+     */
+    unmatchedSettled?: string[];
   };
 }
 
@@ -325,15 +330,31 @@ export async function queryTask(deps: TasksVerbDeps, input: {
               criterion: hit.criterion,
               settledCriterion: hit.settledCriterion,
             });
+    // 不可对齐结算项原文（spec §2.2「AC 对账」节读面——与投影同一 ac-match 对齐函数单源；
+    // 无定义判据 = 无对齐目标，键缺席）
+    const definition = parseAcCriteriaJson(row.ac_json);
+    const settledItems = parseAcResults(latest.ac_results_json ?? "[]");
+    const unmatchedSettled =
+      definition.length === 0
+        ? []
+        : settledItems
+            .filter(
+              (item, itemIndex) =>
+                alignSettledCriterion(item.criterion, definition, itemIndex, {
+                  allowPrefix: !hasProperPrefixPair(definition),
+                }) === null,
+            )
+            .map((item) => item.criterion);
     result.latestSettlement = {
       seq: latest.seq,
       result: latest.result,
       acResults: alignAcResultsToDefinition(
-        parseAcCriteriaJson(row.ac_json),
-        parseAcResults(latest.ac_results_json ?? "[]"),
+        definition,
+        settledItems,
         onPrefixAlign,
       ),
       createdAt: latest.created_at,
+      ...(unmatchedSettled.length > 0 ? { unmatchedSettled } : {}),
     };
   }
 

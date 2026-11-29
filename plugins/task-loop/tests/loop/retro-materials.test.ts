@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderRetroMaterials, scanRetroMaterials } from "../../host/loop/retro-materials.js";
+import { renderReviewMaterials } from "../../host/loop/injection.js";
 
 const tmpDirs: string[] = [];
 afterEach(() => {
@@ -154,5 +155,22 @@ describe("renderRetroMaterials（指示段行集——真实绝对路径 + 读�
     const calm = renderRetroMaterials(scanRetroMaterials({ runtimeDir: join(ws, "empty"), slug: "feat-x" })).join("\n");
     expect(calm).toContain("- 异常任务目录 0/0");
     expect(calm.split("\n")[2]).toBe("  - 无");
+  });
+});
+
+describe("代码评审材料面（P8 复用 renderRetroMaterials 同源产物）", () => {
+  it("renderReviewMaterials 逐行复用 renderRetroMaterials 产物（运行目录/事件流/任务目录绝对路径同源）并注明结算信息不在其中", () => {
+    const ws = tmp("retro-review-");
+    const runtimeDir = join(ws, "rt", "feat-x");
+    mkdirSync(join(runtimeDir, "1.1"), { recursive: true });
+    writeFileSync(join(runtimeDir, "1.1", "resume.md"), "");
+    writeFileSync(join(runtimeDir, "dispatch.jsonl"), line("task-worker-done", "1.1", { outcome: "success" }));
+    const materials = renderRetroMaterials(scanRetroMaterials({ runtimeDir, slug: "feat-x" }));
+    const text = renderReviewMaterials(materials).join("\n");
+    // 同源：renderRetroMaterials 产物逐行原样携带（真实绝对路径不二次加工）
+    for (const m of materials) expect(text).toContain(m);
+    expect(text).toContain(join(runtimeDir, "dispatch.jsonl"));
+    expect(text).toContain(join(runtimeDir, "1.1"));
+    expect(text).toContain("结算信息不在其中，须读任务查询");
   });
 });

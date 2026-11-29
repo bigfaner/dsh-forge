@@ -48,6 +48,24 @@ export const LOOP_REVIEW_EXPERT_KEYS = ["spec-reviewer", "code-reviewer", "archi
 /** 结束族分支（renderEndOfLoop kind——互斥单选，不做段内条件拼接） */
 export type EndOfLoopKind = "finished-all" | "blocked-residue" | "spawn-failure" | "wait-timeout";
 
+/**
+ * AC 对账单项（spec §2.2——收口代码评审指示「AC 对账」节的任务域三列）：
+ * taskKey = 任务号；settledCriterion = 最新结算中不可对齐项的结算原文；
+ * definitionCriteria = 该任务定义判据原文（ac_json——对齐目标全列）。
+ */
+export interface AcReconciliationItem {
+  readonly taskKey: string;
+  readonly settledCriterion: string;
+  readonly definitionCriteria: readonly string[];
+}
+
+/** 结束族 finished-all 分支的追加数据（AC 对账清单 + 评审材料面行集——缺席维度整节省略） */
+export interface ReviewExtras {
+  readonly acReconciliation?: readonly AcReconciliationItem[];
+  /** renderRetroMaterials 产物行集（同源复用——材料面缺席 = 该节省略） */
+  readonly materials?: readonly string[];
+}
+
 /** 从升级事件派生叙述三元组（reason/history/taskKey——联合类型逐分支收窄） */
 function escalationNarrative(escalation: LoopEscalation): {
   readonly reason: string;
@@ -279,11 +297,47 @@ export function renderP8(payload: InjectionPayload): string {
   return interpolate(payload.expertsAvailable === true ? P8_EXPERTS_TEMPLATE : P8_FALLBACK_TEMPLATE, placeholderValues(payload));
 }
 
-/** 结束族渲染（kind 互斥单选；finished-all 即 P8 评审指示段——无重复结束块） */
-export function renderEndOfLoop(kind: EndOfLoopKind, payload: InjectionPayload): string {
+/**
+ * AC 对账节行集（spec §2.2——任务域三列：任务号｜结算原文｜任务定义原文）：
+ * 不可对齐项逐条一行；无可对账项注明「无」。spec AC 对照由主会话用 query_spec 现查（不在此列）。
+ */
+export function renderAcReconciliation(items: readonly AcReconciliationItem[]): readonly string[] {
+  return [
+    "**AC 对账**（最新结算中对任务定义判据的不可对齐项——按 ac-match 对齐函数判定；spec AC 对照由主会话用 query_spec 现查）：",
+    ...(items.length > 0
+      ? items.map(
+          (item) =>
+            `- ${item.taskKey}｜结算原文：${item.settledCriterion}｜任务定义原文：` +
+            (item.definitionCriteria.length > 0 ? item.definitionCriteria.join("；") : "（无）"),
+        )
+      : ["- 无"]),
+  ];
+}
+
+/**
+ * 评审材料面节行集（与复盘指示「零、事实材料」同源——renderRetroMaterials 产物逐行复用，
+ * 运行目录 / dispatch.jsonl / 各任务目录绝对路径原样携带）；注明结算信息不在其中。
+ */
+export function renderReviewMaterials(materials: readonly string[]): readonly string[] {
+  return [
+    "**评审材料面**（与复盘指示「零、事实材料」同源；结算信息不在其中，须读任务查询）：",
+    ...materials,
+  ];
+}
+
+/** 结束族渲染（kind 互斥单选；finished-all 即 P8 评审指示段——无重复结束块；
+ *  extras 仅 finished-all 消费：AC 对账节恒在（无对账项注明「无」）、材料面缺席整节省略） */
+export function renderEndOfLoop(kind: EndOfLoopKind, payload: InjectionPayload, extras?: ReviewExtras): string {
   switch (kind) {
     case "finished-all":
-      return renderP8(payload);
+      return [
+        renderP8(payload),
+        "",
+        ...renderAcReconciliation(extras?.acReconciliation ?? []),
+        ...(extras?.materials !== undefined ? ["", ...renderReviewMaterials(extras.materials)] : []),
+        "",
+        "- 委派评审时把材料面与 AC 对账节写进简报。",
+      ].join("\n");
     case "blocked-residue":
       return renderP5(payload);
     case "spawn-failure":
