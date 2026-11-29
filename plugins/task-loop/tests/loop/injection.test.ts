@@ -932,29 +932,21 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     for (const text of texts) expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('P1 渲染产物含测试边界纪律节与测试基线节（提案方案 1 措辞逐点在场）', () => {
+  it('P1 渲染产物含范围纪律节与测试纪律节（测试边界/基线两节已迁 AGENTS.md，提示段只留正本指向）', () => {
     const text = renderP1(payload)
-    // 测试边界纪律节
-    expect(text).toContain('**测试边界纪律**')
-    expect(text).toContain('正式代码路径不触达任何替身')
-    expect(text).toContain('配套退出任务')
-    expect(text).toContain('默认关闭 ≠ 边界正确')
-    expect(text).toContain('不能为通过测试而随意更改正式代码')
-    expect(text).toContain('实现缺陷')
-    expect(text).toContain('断言过时')
-    expect(text).toContain('环境问题')
-    expect(text).toContain('经主会话裁决后再改')
     // 范围纪律节（独立短节——契约条款移出测试边界纪律）
     expect(text).toContain('**范围纪律**')
     expect(text).toContain('超出任务范围或提案契约的改动不上')
     expect(text).toContain('偏差上抛主会话裁决，不就地改提案或交付')
-    // 测试基线节（主会话职责——基线时点记录 + 缺席/过时按新回归上报）
-    expect(text).toContain('**测试基线（主会话职责）**')
-    expect(text).toContain('全量单元/集成测试')
-    expect(text).toContain('记入测试基线文档')
-    expect(text).toContain('修复任务结算后刷新基线')
-    expect(text).toContain('默认按新回归上报')
-    expect(text).toContain('宁误报不漏报')
+    // 测试纪律节（正本指向 AGENTS.md；两节条文不在提示段）
+    expect(text).toContain('**测试纪律**')
+    expect(text).toContain('AGENTS.md')
+    expect(text).toContain('循环开跑后先跑一次全量单元/集成测试作基线的例外条款')
+    expect(text).not.toContain('**测试边界纪律**')
+    expect(text).not.toContain('**测试基线')
+    expect(text).not.toContain('test-baseline.md')
+    expect(text).not.toContain('测试替身')
+    expect(text).not.toContain('记入测试基线文档')
   })
 
   it('P1 三节每节非空行 ≤3（按 **节名** 头行切节的纯函数断言）', () => {
@@ -972,8 +964,7 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     }
     const p1 = renderP1(payload)
     expect(sectionLines(p1, '**范围纪律**').length).toBeLessThanOrEqual(3)
-    expect(sectionLines(p1, '**测试边界纪律**').length).toBeLessThanOrEqual(3)
-    expect(sectionLines(p1, '**测试基线（主会话职责）**').length).toBeLessThanOrEqual(3)
+    expect(sectionLines(p1, '**测试纪律**').length).toBeLessThanOrEqual(3)
   })
 
   it('P8_REVIEW_COMMON 含五关口全量测试边界评审条目（提案方案 3 逐点在场——两态共用）', () => {
