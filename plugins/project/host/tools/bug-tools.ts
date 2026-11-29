@@ -341,10 +341,14 @@ function renderGetBug(_args: unknown, value: unknown): readonly { type: "text"; 
       : [`- chain: length ${v.chain.length}, position ${v.chain.currentIndex}, root ${v.chain.rootBugId}`];
   const duplicate =
     v.duplicateTargetClosed === undefined ? [] : [`- duplicate target closed: ${v.duplicateTargetClosed}（目标已 closed——关闭不级联，复核以本条与目标各自状态为准）`];
+  const revisions =
+    v.revisions === undefined || v.revisions.length === 0
+      ? ["- revisions: none"]
+      : v.revisions.map((r) => `- revision_seq: ${r.revisionSeq}, revised_at: ${r.revisedAt}, fields_changed: ${r.fieldsChangedJson}, note: ${r.note}`);
   return [
     {
       type: "text",
-      text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...bugDetailLinesOf(v.card), ...chain, ...duplicate].join("\n"),
+      text: [`✓ Bug fetched — ${v.card.summary}`, ...cardLinesOf(v.card), ...bugDetailLinesOf(v.card), ...chain, ...duplicate, ...revisions].join("\n"),
     },
   ];
 }

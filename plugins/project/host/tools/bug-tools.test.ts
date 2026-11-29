@@ -212,6 +212,27 @@ describe("get_bug / list_bugs", () => {
     expect(closed[0].text).toContain("close_reason: 非代码问题全文");
   });
 
+  it("get_bug render 含 revisions 修订留痕（seq 升序、revised_at、fields_changed、note 原样；零修订显式空态）", () => {
+    const { tools } = harness();
+    const withRev = tools["get_bug"].output.render({}, {
+      card: cardOf("b1"),
+      revisions: [
+        { bugId: "b1", revisionSeq: 1, revisedAt: "2026-11-29T01:00:00.000Z", fieldsChangedJson: JSON.stringify({ bugDesc: "旧描述 → 新描述" }), note: "第一次修正" },
+        { bugId: "b1", revisionSeq: 2, revisedAt: "2026-11-29T02:00:00.000Z", fieldsChangedJson: JSON.stringify({ expected: "期望A → 期望B" }), note: "第二次修正", sessionId: "s-main" },
+      ],
+    });
+    expect(withRev[0].text).toContain("revision_seq: 1");
+    expect(withRev[0].text).toContain("revised_at: 2026-11-29T01:00:00.000Z");
+    expect(withRev[0].text).toContain("第一次修正");
+    expect(withRev[0].text).toContain("旧描述 → 新描述");
+    expect(withRev[0].text).toContain("revision_seq: 2");
+    expect(withRev[0].text).toContain("第二次修正");
+    // seq 升序：#1 行出现在 #2 行之前
+    expect(withRev[0].text.indexOf("revision_seq: 1")).toBeLessThan(withRev[0].text.indexOf("revision_seq: 2"));
+    const noRev = tools["get_bug"].output.render({}, { card: cardOf("b1"), revisions: [] });
+    expect(noRev[0].text).toContain("revisions: none");
+  });
+
   it("get_bug closed(duplicate) 目标已 closed → 附载 duplicateTargetClosed + render 标注；目标 open / 目标读失败 → 不附载", async () => {
     const { stub, tools, exec } = harness();
     // 目标已 closed：主调用返回 closed(duplicate) 卡，目标现查返回 closed → 附载 + render 标注
