@@ -14,7 +14,6 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, REASONING_LEVELS, type ExpertsSettings, type ForgeSettings, type ForgeSettingsService, type RemoteApprovalSettings, type SetForgeSettingsInput, type WorktreeSettings, type WorkerSettings } from '@dsh-forge/lib-api/dto/forge'
-import { TASK_TYPES } from '@dsh-forge/lib-api/labels'
 import { errMessage } from '../../util.js'
 import { atomicWriteJson } from '@dsh-forge/lib-util'
 import { InvalidSettingsInputError, SettingsPathInvalidError } from './errors.js'
@@ -110,8 +109,9 @@ function assertValidInput(input: SetForgeSettingsInput): void {
         throw new InvalidSettingsInputError('experts.mapping 必须为对象')
       }
       for (const [key, value] of Object.entries(mapping as Record<string, unknown>)) {
-        if (!(TASK_TYPES as readonly string[]).includes(key)) {
-          throw new InvalidSettingsInputError(`experts.mapping 键必须 ∈ TASK_TYPES（未知任务类型：${key}）`)
+        // 类型键退役（task-loop-expert-carried-tasks Goal #3）——仅 triage 键目继续被读取
+        if (key !== 'triage') {
+          throw new InvalidSettingsInputError(`experts.mapping 键必须为 'triage'（类型键已退役：${key}）`)
         }
         if (typeof value !== 'string' || value.trim() === '') {
           throw new InvalidSettingsInputError(`experts.mapping[${key}] 必须为非空白字符串（专家键名）`)

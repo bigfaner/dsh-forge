@@ -110,8 +110,9 @@ export function taskSearchKeys(card: {
     card.slug,
     card.localId,
     `${card.slug}/${card.localId}`,
-    TASK_TYPE_LABELS[card.taskType].zh,
-    TASK_TYPE_LABELS[card.taskType].en,
+    // 类型标签位已放宽为 string（类型标签位口径——有 expert 取 expert 键）；词表外值回落原值
+    TASK_TYPE_LABELS[card.taskType as TaskType]?.zh ?? card.taskType,
+    TASK_TYPE_LABELS[card.taskType as TaskType]?.en ?? card.taskType,
     TASK_STATUS_LABELS[card.taskStatus].zh,
     TASK_STATUS_LABELS[card.taskStatus].en,
   ]
