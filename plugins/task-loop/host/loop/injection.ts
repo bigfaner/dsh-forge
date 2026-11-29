@@ -1,6 +1,7 @@
 // loop · 动态注入（3b——模板正本 + systemPrompt section 纯投影渲染；plugin-forge
 // src/loop/injection.ts 全量直迁——1.11 切片整件替换；slug 化：InjectionPayload.sourceKind
-// 字段退役，模板双参措辞改 slug 单参 dispatchTask(slug='<slug>')）。注入为 registry 纯投影、
+// 字段退役，模板双参措辞改 slug 单参 dispatch_task(slug="<slug>")；协作规则段为行为约束
+// 措辞、不点名工具，处置/续跑行用现行 snake_case 工具名）。注入为 registry 纯投影、
 // 零影子状态（用户裁决 2026-10-17）：section 回调每回合遍历活登记现算文本——登记状态变即
 // 输出变、登记删除即零注入（官方 dsh-system-prompt 对空串 section 整体过滤，与「从未注册」
 // 逐字节一致——injection-spec 前置核销清单①）。写动作仅挂 record（suspendForVerdict 写
@@ -133,7 +134,8 @@ function checkPlaceholders(section: string, text: string, warn: (message: string
   return "";
 }
 
-// ── 模板正本（injection-templates.md 逐字——一条指令一行、句内不折行；slug 单参措辞）──────────
+// ── 模板正本（injection-templates.md 逐字——一条指令一行、句内不折行；协作规则段为
+//    行为约束措辞、不点名工具；处置/续跑行用现行 snake_case 工具名）────────────────────
 
 const P1_TEMPLATE = `【任务循环协作规则】
 **角色定位**
@@ -143,18 +145,12 @@ const P1_TEMPLATE = `【任务循环协作规则】
 - 不要把原始问题原文直接转为任务。
 - 需要用户决定的事项，由你转达。
 **运行方式**
-- 你已启动 <slug> 的任务循环。循环在后台自动运行：领取就绪任务、派发执行、收取执行结果、继续派发，直到没有可领取的任务后结束。
-- 循环结束或挂起时会主动通知你，无需轮询等待。
+- 你已启动 <slug> 的任务循环。循环在后台自动运行：领取就绪任务、派发执行、收取执行结果、继续派发，直到没有可领取的任务。
+- 循环结束不等于收工：后续指引在系统提示词的状态段。
 **任务操作**
-- 派修复任务用 addTask（source_task 指向问题任务，blockSource=true；修复完成前问题任务保持阻塞，完成后自动恢复）。
-- 调整范围或验收标准用 updateTask（仅适用于 pending / blocked / suspended 且未在执行中的任务）。
-- 暂停在飞任务用 transition_task（to_status='suspended'，经循环面执行——在飞 worker 先中断、循环挂起，处理完成后 dispatchTask 续跑）。
-**查看进展**
-- 挂起后需要任务详情：用 queryTask 查该任务。
-- 做整体规划需要进度：用 taskStats / listTasks。
-**事件与停止**
-- 启动后可继续其它工作：结束、挂起、阻塞通知会发送到你的会话。
-- 停止循环：使用 stopTaskLoop 工具。
+- 修复任务挂接到问题任务：修复完成前问题任务保持阻塞，完成后自动恢复。
+- 调整范围或验收标准只适用于未在执行中的任务。
+- 暂停在飞任务：在飞 worker 先中断、循环挂起，处理完成后续跑。
 **范围纪律**
 - 超出任务范围或提案契约的改动不上：偏差上抛主会话裁决，不就地改提案或交付。
 **测试边界纪律**
@@ -172,43 +168,43 @@ const P3_TEMPLATE = `【任务循环挂起】
 - 原因：<reason 全文>
 - 已尝试：<history>
 **复核要求**
-- 以上是 worker 的原始汇报，可能不完整或有误——先分析验证（读相关代码、任务简报、queryTask 记录），形成你自己的判断。
+- 以上是 worker 的原始汇报，可能不完整或有误——先分析验证（读相关代码、任务简报、query_task 记录），形成你自己的判断。
 - 处理产物（任务描述、验收标准）应包含你补充的必要信息；不要把原始问题原文直接转为任务。
 **处理方式（三选一）**
-- 派修复任务：addTask（source_task + blockSource=true，taskDesc 写明复核结论、复现路径与验收标准）。
-- 修改任务：updateTask 调整范围或验收标准（适用范围同协作规则）。
+- 派修复任务：修复任务挂接到问题任务，修复完成前问题任务保持阻塞，完成后自动恢复；任务描述写明复核结论、复现路径与验收标准。
+- 修改任务：调整范围或验收标准（适用范围同协作规则）。
 - 转交用户决定，得到结论后执行上述任一步。
 **续跑**
-- 处理完成后重新调用 dispatchTask(slug='<slug>', resume: true)：从暂停处继续，已完成任务不会重跑（未携 resume: true 的触碰不会续接挂起循环）。
+- 处理完成后重新调用 dispatch_task(slug="<slug>", resume=true)：从暂停处继续，已完成任务不会重跑（未携 resume 的触碰不会续接挂起循环）。
 - 处理完成前循环不会推进。
-- 处置入口：任意会话凭容器 <slug> dispatchTask 认领挂起循环继续处置。`;
+- 处置入口：任意会话凭容器 <slug> dispatch_task 认领挂起循环继续处置。`;
 
 const P9_TEMPLATE = `【任务循环已挂起·处理指引】
 - <slug> 有一个挂起中的任务循环（任务 <taskKey>，原因见上）。
 **处理标准**
 - 修复任务已创建且指向被阻塞的任务；或任务范围、验收标准已修改。
 **续跑**
-- 处理后调用 dispatchTask(slug='<slug>', resume: true)：从暂停处继续，不重开，不重跑已完成任务（未携 resume: true 的触碰不会续接挂起循环）。
+- 处理后调用 dispatch_task(slug="<slug>", resume=true)：从暂停处继续，不重开，不重跑已完成任务（未携 resume 的触碰不会续接挂起循环）。
 **放弃**
-- 用 stopTaskLoop 工具停止该循环（运行中的任务会标记为 interrupted）。`;
+- 用 stop_task_loop 工具停止该循环（运行中的任务会标记为已中断）。`;
 
 const P5_TEMPLATE = `【任务循环结束·残留阻塞任务】
 **结果**
 - <slug> 没有可领取的任务。已完成 <n>，blocked <m>。
 **后续**
-- 处理 blocked 任务：先用 queryTask 查任务详情与执行记录，复核后三选一——派修复任务（addTask，source_task + blockSource=true）、修改任务（updateTask）、转交用户决定。
-- 处理完成后重新调用 dispatchTask(slug='<slug>') 重新发起循环。`;
+- 处理 blocked 任务：先用 query_task 查任务详情与执行记录，复核后三选一——派修复任务（修复任务挂接到问题任务）、修改任务（调整范围或验收标准）、转交用户决定。
+- 处理完成后重新调用 dispatch_task(slug="<slug>") 重新发起循环。`;
 
 const P6_TEMPLATE = `【任务循环终止·派发失败】
 **原因**
 - <slug> 连续派发失败。通常是环境问题。
 **后续**
 - 先检查环境（进程、内存、磁盘）。
-- 排查后重新调用 dispatchTask(slug='<slug>') 开始新的循环；当前实例不会自动恢复。`;
+- 排查后重新调用 dispatch_task(slug="<slug>") 开始新的循环；当前实例不会自动恢复。`;
 
 const P7_TEMPLATE = `【任务循环终止·等待超时】
 **后续**
-- 确认阻塞原因解除后，重新调用 dispatchTask(slug='<slug>') 开始新的循环。`;
+- 确认阻塞原因解除后，重新调用 dispatch_task(slug="<slug>") 开始新的循环。`;
 
 const P8_REVIEW_COMMON = `**评审重点**
 - 架构是否被破坏——分层、依赖方向、模块边界是否仍然成立。
@@ -224,8 +220,8 @@ const P8_REVIEW_COMMON = `**评审重点**
 - 接口面是否支撑测试进程 fake 注入——替换发生在测试进程内的装配点（测试侧组合根），正式装配组合根恒不接受测试配置切换。
 **结论处理**
 - 评审结论是输入，不是指令：由你复核、交叉比对、分析验证后决断处理方式。
-- 发现问题：用 recordBug 登记 bug，再用 addTask 添加修复任务——taskDesc 写明复核结论、复现步骤与验收标准；修复由循环 worker 执行，你不要自行修复。
-- 添加任务（修复任务或跟进任务）后，重新调用 dispatchTask(slug='<slug>') 启动新的循环，由循环执行新添加的任务。
+- 发现问题：用 record_bug 逐条登记缺陷，再用 add_tasks 添加修复任务——任务描述写明复核结论、复现步骤与验收标准；修复由循环 worker 执行，你不要自行修复。
+- 添加任务（修复任务或跟进任务）后，重新调用 dispatch_task(slug="<slug>") 启动新的循环，由循环执行新添加的任务。
 - 无问题：本次任务循环的代码工作全部完成——继续完成【复盘与知识沉淀指示】（如随本消息附带）。`;
 
 /** P8 专家团在场版——三路交叉（spec-reviewer 目标面 / architecture-reviewer 结构面 / code-reviewer 范围面）
