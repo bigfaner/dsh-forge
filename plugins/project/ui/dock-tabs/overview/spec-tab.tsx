@@ -115,11 +115,46 @@ export function specMetaRows(card: SpecCardDto, now: number): readonly { readonl
   ]
 }
 
-/** 打开新会话预填（spec 渠道——无 mode 切换、不自动发送；现状上下文 = 标题 + slug + 状态） */
-export function specSessionRequest(card: SpecCardDto): SessionOpenRequest {
-  return {
-    prefill: `spec：${card.title || card.slug}（${card.slug}）\n状态：${SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ?? card.specStatus}\n我的意图：`,
+/** 打开新会话预填（spec 渠道——无 mode 切换、不自动发送）：
+ * `@<spec 目录>/` 首行（doc.relPath 所在目录——项目根相对，会话 @ 引用按工作区根解析；
+ * doc 缺席 = 行省略）→ 标识/状态/档位/Goal·AC → `已生成文档：`（本体行 + 目录其余条目，
+ * 悬空括注）→ 空行 → `我的意图：` 空位。 */
+export function specSessionRequest(
+  card: SpecCardDto,
+  doc?: { readonly relPath: string; readonly dangling: boolean },
+  extraNames: readonly string[] = [],
+): SessionOpenRequest {
+  const lines: string[] = []
+  if (doc !== undefined) lines.push(`@${specDocDirOf(doc.relPath)}/`)
+  lines.push(`名称：${card.title || card.slug}`)
+  lines.push(`标识：${card.slug}`)
+  lines.push(`状态：${SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ?? card.specStatus}`)
+  lines.push(`档位：${card.tiers.length > 0 ? card.tiers.join('/') : '—'}`)
+  lines.push(`Goal·AC：${card.goalCount} · ${card.acCount}`)
+  if (doc !== undefined) {
+    lines.push('已生成文档：')
+    lines.push(`· ${docBaseNameOf(doc.relPath)}${doc.dangling ? '（悬空）' : ''}`)
+    for (const name of extraNames) lines.push(`· ${name}`)
   }
+  lines.push('', '我的意图：')
+  return { prefill: lines.join('\n') }
+}
+
+/** spec 目录其余条目列举（本体行与 spec.md 过滤——展开区文档清单与预填共用单源） */
+async function loadSpecDirEntries(
+  client: Pick<ForgeRpcClient, 'fs' | 'dirs'>,
+  projectId: string,
+  doc: { readonly relPath: string },
+): Promise<readonly { readonly name: string; readonly rel: string; readonly kind?: 'dir' | 'file' }[]> {
+  const dirRel = specDocDirOf(doc.relPath)
+  const facts = await client.dirs.facts(projectId)
+  const root = facts.find((row) => row.dirKey === 'workspaceRoot')?.dir ?? null
+  if (root === null) throw new Error('workspaceRoot 解析缺席')
+  const listing: DirListing = await client.fs.listDir(absSpecDirOf(root, dirRel))
+  const docBase = docBaseNameOf(doc.relPath)
+  return listing.entries
+    .filter((entry) => entry.name !== docBase && entry.name !== 'spec.md')
+    .map((entry) => ({ name: entry.name, rel: joinSpecFileRel(dirRel, entry.name), kind: entry.kind }))
 }
 
 export interface SpecStatusChipsProps {
@@ -307,18 +342,8 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
       const doc = details.get(slug)?.doc
       if (doc === undefined || doc.dangling || dirLists.has(slug)) continue
       setDirLists((prev) => new Map(prev).set(slug, { kind: 'loading' as const }))
-      const dirRel = specDocDirOf(doc.relPath)
-      void (async () => {
-        const facts = await client.dirs.facts(projectId)
-        const root = facts.find((row) => row.dirKey === 'workspaceRoot')?.dir ?? null
-        if (root === null) throw new Error('workspaceRoot 解析缺席')
-        return await client.fs.listDir(absSpecDirOf(root, dirRel))
-      })()
-        .then((listing: DirListing) => {
-          const docBase = docBaseNameOf(doc.relPath)
-          const entries = listing.entries
-            .filter((entry) => entry.name !== docBase && entry.name !== 'spec.md')
-            .map((entry) => ({ name: entry.name, rel: joinSpecFileRel(dirRel, entry.name), kind: entry.kind }))
+      void loadSpecDirEntries(client, projectId, doc)
+        .then((entries) => {
           setDirLists((prev) => new Map(prev).set(slug, { kind: 'ok' as const, entries }))
         })
         .catch((cause: unknown) => {
@@ -328,6 +353,38 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
         })
     }
   }, [load, openRows, details, dirLists, projectId, makeRpc])
+
+  // 打开新会话：点击时现查 detail + 目录（收起行 ≠ 空清单；参考实现 proposalSessionRequest
+  // 同径）——任一环节失败 fail-soft 降级（无 doc = 无 @ 锚/文档区；列举失败 = 仅本体行）
+  const handleStartSession = useCallback(
+    (card: SpecCardDto): void => {
+      if (onStartSession === undefined) return
+      const cached = details.get(card.slug)
+      const client = makeSpecsClient()
+      void (async () => {
+        let detail = cached
+        if (detail === undefined) {
+          try {
+            detail = await client.detail({ projectId, slug: card.slug })
+            setDetails((prev) => new Map(prev).set(card.slug, detail!))
+          } catch (cause) {
+            forgeDiagEmit(`[spec-tab] 打开新会话：detail 拉取失败（slug=${card.slug}）——降级无 @ 锚：${cause instanceof Error ? cause.message : String(cause)}`)
+          }
+        }
+        const doc = detail?.doc
+        let names: readonly string[] = []
+        if (doc !== undefined && !doc.dangling) {
+          try {
+            names = (await loadSpecDirEntries(makeRpc(), projectId, doc)).map((entry) => entry.name)
+          } catch (cause) {
+            forgeDiagEmit(`[spec-tab] 打开新会话：目录列举失败（slug=${card.slug}）——降级仅本体行：${cause instanceof Error ? cause.message : String(cause)}`)
+          }
+        }
+        onStartSession(specSessionRequest(card, doc, names))
+      })()
+    },
+    [onStartSession, details, makeSpecsClient, makeRpc, projectId],
+  )
 
   // 流转成功：该行详情/文档缓存失效（重展开即重取）+ 清单重拉（状态 tag/chips 计数即时反映）
   const handleAdvanced = useCallback(
@@ -424,7 +481,7 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                         className="dswf-ov-act"
                         data-dswf-ov-spec-open={card.slug}
                         onClick={() => {
-                          onStartSession(specSessionRequest(card))
+                          handleStartSession(card)
                         }}
                       >
                         打开新会话

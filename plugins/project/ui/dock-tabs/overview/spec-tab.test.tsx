@@ -95,13 +95,37 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(filterSpecsByStatuses(CARDS, new Set(['draft', 'in_progress'])).length).toBe(2)
   })
 
-  it('specSessionRequest：预填携带标题/slug/状态中文、零 mode、不 autosend', () => {
-    const request = specSessionRequest(CARDS[0]!)
-    expect(request.mode).toBeUndefined()
-    expect(request.autosend).toBeUndefined()
-    expect(request.prefill).toContain('spec-a')
-    expect(request.prefill).toContain('草稿')
-    expect(request.prefill).toContain('我的意图：')
+  it('specSessionRequest：@ 锚随 doc 目录 + 现状行 + 文档清单；零 mode、不 autosend', () => {
+    // doc 缺席（detail 拉取失败降级）= 无 @ 锚/文档区，现状行照常
+    const bare = specSessionRequest(CARDS[1]!)
+    expect(bare.mode).toBeUndefined()
+    expect(bare.autosend).toBeUndefined()
+    expect(bare.prefill).not.toContain('@')
+    expect(bare.prefill).toContain('标识：spec-b')
+    expect(bare.prefill).toContain('状态：进行中')
+    expect(bare.prefill).toContain('档位：—')
+    expect(bare.prefill).toContain('Goal·AC：2 · 5')
+    expect(bare.prefill.trimEnd().endsWith('我的意图：')).toBe(true)
+    // @ 锚 = doc.relPath 所在目录（项目根相对——会话 @ 引用按工作区根解析）；文档清单 = 本体 + 目录其余
+    const full = specSessionRequest(CARDS[0]!, { relPath: '.forge/specs/spec-a/spec.md', dangling: false }, ['prototype.html', 'design'])
+    expect(full.prefill.split('\n')).toEqual([
+      '@.forge/specs/spec-a/',
+      '名称：标题 spec-a',
+      '标识：spec-a',
+      '状态：草稿',
+      '档位：ui',
+      'Goal·AC：2 · 5',
+      '已生成文档：',
+      '· spec.md',
+      '· prototype.html',
+      '· design',
+      '',
+      '我的意图：',
+    ])
+    // 自定义 doc_path（不在 .forge 下）→ @ 锚随真实目录；悬空 = 本体行括注
+    const custom = specSessionRequest(CARDS[0]!, { relPath: 'docs/custom/spec.md', dangling: true })
+    expect(custom.prefill.startsWith('@docs/custom/\n')).toBe(true)
+    expect(custom.prefill).toContain('· spec.md（悬空）')
   })
 
   it('specMetaRows：标识/档位/Goal·AC/更新四行（空档位 = —）', () => {
@@ -164,14 +188,27 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
 
   it('打开新会话通道在场 → 行头按钮呈现；点击 = spec 预填请求上抛', async () => {
     const onStartSession = vi.fn()
-    const host = await renderSpecTab({ makeSpecsClient: specsClientOf(async () => CARDS, async () => ({ ...CARDS[0]!, goals: [] })), onStartSession })
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(async () => CARDS, async () => ({ ...CARDS[0]!, goals: [], doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false } })),
+      makeRpc: rpcStubOf({ entries: [{ name: 'spec.md', path: 'Z:/ws/.forge/specs/spec-a/spec.md' }, { name: 'notes.md', path: 'Z:/ws/.forge/specs/spec-a/notes.md' }] }),
+      onStartSession,
+    })
     const button = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-open="spec-a"]')
     expect(button).not.toBeNull()
     await act(async () => {
       button!.click()
     })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // 点击时现查 detail + 目录（收起行 ≠ 空清单）→ @ 锚 + 文档清单
     expect(onStartSession).toHaveBeenCalledTimes(1)
-    expect(onStartSession.mock.calls[0]![0].prefill).toContain('spec-a')
+    expect(onStartSession.mock.calls[0]![0].prefill).toContain('@.forge/specs/spec-a/')
+    expect(onStartSession.mock.calls[0]![0].prefill).toContain('· spec.md')
+    expect(onStartSession.mock.calls[0]![0].prefill).toContain('· notes.md')
   })
 
   it('typed 拒绝（spec 插件缺席）→ 错误条 + emitDiag 面 error 留痕（非空态）', async () => {
