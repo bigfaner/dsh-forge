@@ -672,10 +672,18 @@ export type LoopDiagSink = ForgeDiagEmitFace;
  */
 export type LoopTerminalEnd = "finished-all" | "timeout" | "halted";
 
+/** 终态标记（先写状态后发消息——end-of-loop-instruction 2.12）：登记记录与 ActiveLoop
+ *  同拍写入——消息发出那一拍渲染面读登记记录即得终态；发送失败零回滚。 */
+function markLoopEnd(loop: ActiveLoop, loopEnd: LoopTerminalEnd): void {
+  loop.loopEnd = loopEnd;
+  (loop.record as { loopEnd?: LoopTerminalEnd }).loopEnd = loopEnd;
+}
+
 /** 终态转等待处理（终局统一收口——转册或注销；独占注销双径同源） */
 function settleLoopRecord(loop: ActiveLoop): void {
   if (loop.loopEnd !== undefined) {
-    // 终态随登记保留（S5 注入面读数——渲染面经该字段取超时专用体；runLoop finally 转册前写点）
+    // 终态随登记保留（S5 注入面读数——渲染面经该字段取超时专用体；终局各点在发消息前写入
+    // ——先写状态后发消息；此处幂等兜底，finally 转册判据同源）
     (loop.record as { loopEnd?: LoopTerminalEnd }).loopEnd = loop.loopEnd;
     loop.registry.awaitHandling(loop.record); // 等待处理转册——登记保留，重开/确认清除时移除
   } else {
@@ -963,7 +971,8 @@ async function suspendWithWakeup(
   const wakeupKey = `${input.minor}:${input.progressTaskKey}:${input.reason}`;
   const firstWakeup = !loop.wakeupKeys.has(wakeupKey);
   loop.wakeupKeys.add(wakeupKey);
-  // loop-state 先落（有唤醒消息的时点一律先落事件后发消息——挂起投影同点收口）
+  // 先写状态后发消息（end-of-loop-instruction 2.12）：suspendForVerdict 已把挂起状态与
+  // 升级载荷（含阻塞信息）写入登记记录——登记在场后才发唤醒消息；发送失败不回滚登记。
   suspendForVerdict(loop, escalation, suspendScenarioOf(input.minor));
   if (firstWakeup) {
     // 折叠摘要（组卡条目只渲染 source.summary，缺省整段 120 字截断会吞掉
@@ -1703,8 +1712,9 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
       // 计数在 ActiveLoop（生命周期总量——resume 续用不清零，反复挂起/回流不绕过封顶）
       if (loop.rounds >= loop.maxRounds) {
         const stats = await statsFailSoft(loop);
-        // loop-state（S5 等待超时——先落事件后发结算消息；轮次封顶径与耐心耗尽径同码）
+        // loop-state（S5 等待超时——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
         emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
+        markLoopEnd(loop, "timeout");
         await loop.deps.narrator.settle(
           record.ownerSessionId,
           await settleTextWithRetro(
@@ -1722,7 +1732,6 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
         );
         // 结束（等待超时）——循环级进度事件（轮次封顶径与耐心耗尽径同码）
         emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "达到最大轮次上限" });
-        loop.loopEnd = "timeout";
         break;
       }
       loop.rounds += 1;
@@ -2335,13 +2344,8 @@ async function onClaimFailLoud(loop: ActiveLoop, cause: unknown): Promise<RoundO
       emitLoopDiag(loop, "warn", "triage-claim-failed", `${taskKey}: ${ladderMessage}`);
     }
   }
-  await deps.narrator.blocked(
-    record.ownerSessionId,
-    "blocked-ask-user",
-    { sourceSlug: record.source.slug, taskLabel: ref !== undefined ? `${ref.localId}${taskTitle !== undefined ? ` ${taskTitle}` : ""}` : "未知任务" },
-    { projectId: scope.projectId, taskKey: ref?.localId ?? "", reason: message, settlement: cause },
-  );
-  return suspendForVerdict(loop, {
+  // 先写状态后发消息（2.12）：挂起投影先行，问询消息随后
+  const outcome = suspendForVerdict(loop, {
     kind: "blocked-ask-user",
     ownerSessionId: record.ownerSessionId,
     source: record.source,
@@ -2360,6 +2364,13 @@ async function onClaimFailLoud(loop: ActiveLoop, cause: unknown): Promise<RoundO
     reason: message,
     history: ["claim 阶段 fail-loud（任务派发前置失败，典型为专家档案缺失/禁用）——错误全文随载荷，待人工处置"],
   });
+  await deps.narrator.blocked(
+    record.ownerSessionId,
+    "blocked-ask-user",
+    { sourceSlug: record.source.slug, taskLabel: ref !== undefined ? `${ref.localId}${taskTitle !== undefined ? ` ${taskTitle}` : ""}` : "未知任务" },
+    { projectId: scope.projectId, taskKey: ref?.localId ?? "", reason: message, settlement: cause },
+  );
+  return outcome;
 }
 
 /** 处置阶梯入参（blocked 结算径与 claim fail-loud 径的共享面——FAIL-2 修正提取） */
@@ -2390,9 +2401,8 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
   // 池态判词机械接管后续叙述。
   if (deps.triage === undefined) {
     if (input.noProgress) {
-      await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-      emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, ...(workerSessionId !== undefined ? { workerSessionId } : {}), note: reason });
-      return suspendForVerdict(loop, {
+      // 先写状态后发消息（2.12）：登记挂起投影先行，问询消息随后；发送失败零回滚
+      const outcome = suspendForVerdict(loop, {
         kind: "blocked-ask-user",
         ownerSessionId: owner,
         source: record.source,
@@ -2400,6 +2410,9 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         reason,
         history: ["本次阻塞没有任何进展信号（无提交、无文件改动）——处置钩子未装配，按规则直接向你询问"],
       });
+      await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+      emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, ...(workerSessionId !== undefined ? { workerSessionId } : {}), note: reason });
+      return outcome;
     }
     deps.narrator.recordIncident({ projectId: scope.projectId, sourceSlug: slug, taskKey: task.localId, eventType: "blocked", error: reason, settlement: input.settlement });
     return "continue";
@@ -2512,11 +2525,8 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
   }
   if (decision === undefined) {
     // 处置重试超限（同任务计数封顶）→ 异常径 + 裁决③：挂起待裁决（reason 全文与处置历史进挂起载荷）
-    await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-    recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
-    // 阻塞（处置重试超限）
-    emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
-    return suspendForVerdict(loop, {
+    // 先写状态后发消息（2.12）
+    const outcome = suspendForVerdict(loop, {
       kind: "disposition-over-limit",
       ownerSessionId: owner,
       source: record.source,
@@ -2525,6 +2535,11 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
       attempts: book.attempts,
       history: [...book.history],
     });
+    await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+    recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
+    // 阻塞（处置重试超限）
+    emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
+    return outcome;
   }
   book.decision = { decision, ...(triageSessionId !== undefined ? { workerSessionId: triageSessionId } : {}) }; // 决策缓存（执行成功/重放再败即清账）
   // 台账 decided（新决策产出点，执行前；重放径不发、每次执行尝试发 outcome）
@@ -2577,15 +2592,12 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
       const execMessage = cause instanceof Error ? cause.message : String(cause);
       if ((cause as { code?: unknown }).code === "ERR_CHAIN_DEPTH_EXCEEDED") {
         // fix 链深到顶（addTask 权威校验）→ 叙述 + 裁决④：挂起待裁决
+        // 先写状态后发消息（2.12）
         book.decision = undefined;
         emitTriageOutcome("failed", { failureReason: `add-fix 被拒——fix 链已达上限（${execMessage}）` });
         const depthData = (cause as { data?: { depth?: number; limit?: number } }).data;
         book.history.push(`第${String(book.attempts)}次处置——修复任务创建被拒（修复链已达上限）`);
-        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
-        // 阻塞（fix 链深到顶——add-fix 结构性被拒）
-        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
-        return suspendForVerdict(loop, {
+        const outcome = suspendForVerdict(loop, {
           kind: "fix-chain-over-limit",
           ownerSessionId: owner,
           source: record.source,
@@ -2595,6 +2607,11 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
           ...(depthData?.limit !== undefined ? { limit: depthData.limit } : {}),
           history: [...book.history],
         });
+        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
+        // 阻塞（fix 链深到顶——add-fix 结构性被拒）
+        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
+        return outcome;
       }
       // 落库失败 fail-soft：首次失败保留决策缓存（再遇 blocked 重放执行不重跑分析）；
       // 重放再败 → 清缓存升级第三层（有界——防无限重放同失败径）。
@@ -2604,12 +2621,8 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         book.decision = undefined;
         book.history.push("重放执行再次失败——缓存清账，交人工裁决");
         emitLoopDiag(loop, "warn", "triage-replay-failed", `${taskKey}: ${execMessage}`);
-        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
-        // 阻塞（add-fix 重放再败——缓存清账交人工裁决）
-        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
-        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
-        return suspendForVerdict(loop, {
+        // 先写状态后发消息（2.12）——add-fix 重放再败径
+        const outcome = suspendForVerdict(loop, {
           kind: "blocked-ask-user",
           ownerSessionId: owner,
           source: record.source,
@@ -2617,6 +2630,12 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
           reason,
           history: [...book.history],
         });
+        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
+        // 阻塞（add-fix 重放再败——缓存清账交人工裁决）
+        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
+        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
+        return outcome;
       }
       emitLoopDiag(loop, "warn", "triage-exec-failed", `${taskKey} add-fix: ${execMessage}`);
       deps.narrator.recordIncident({ projectId: scope.projectId, sourceSlug: slug, taskKey: task.localId, eventType: "blocked", error: reason, settlement: input.settlement });
@@ -2652,12 +2671,8 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         book.decision = undefined;
         book.history.push("重放执行再次失败——缓存清账，交人工裁决");
         emitLoopDiag(loop, "warn", "triage-replay-failed", `${taskKey}: ${execMessage}`);
-        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
-        // 阻塞（split 重放再败——缓存清账交人工裁决）
-        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
-        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
-        return suspendForVerdict(loop, {
+        // 先写状态后发消息（2.12）——split 重放再败径
+        const outcome = suspendForVerdict(loop, {
           kind: "blocked-ask-user",
           ownerSessionId: owner,
           source: record.source,
@@ -2665,6 +2680,12 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
           reason,
           history: [...book.history],
         });
+        await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+        recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
+        // 阻塞（split 重放再败——缓存清账交人工裁决）
+        emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
+        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
+        return outcome;
       }
       emitLoopDiag(loop, "warn", "triage-exec-failed", `${taskKey} split-remainder: ${execMessage}`);
       deps.narrator.recordIncident({ projectId: scope.projectId, sourceSlug: slug, taskKey: task.localId, eventType: "blocked", error: reason, settlement: input.settlement });
@@ -2683,11 +2704,8 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
   // escalate → 异常径 + 裁决⑦：挂起待裁决（处置历史已由阶梯循环记录本决策行；
   //  escalate = 上浮主会话——升级载荷四节建议随挂起载荷上浮，缺席 = 旧无载荷形态）
   emitTriageOutcome("escalate"); // 挂起动作本身即执行回执（真实终局由后续 suspension 与任务事件承载）
-  await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
-  recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
-  // 阻塞（循环无法自行处理——处置阶梯 escalate 上浮）
-  emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
-  return suspendForVerdict(loop, {
+  // 先写状态后发消息（2.12）
+  const outcome = suspendForVerdict(loop, {
     kind: "blocked-ask-user",
     ownerSessionId: owner,
     source: record.source,
@@ -2696,6 +2714,11 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
     history: [...book.history],
     ...(decision.payload !== undefined ? { advice: decision.payload } : {}),
   });
+  await deps.narrator.blocked(owner, "blocked-ask-user", { sourceSlug: slug, taskLabel: label }, meta);
+  recordTaskEnd(loop, taskKey, "阻塞", summarizeReason(reason, 40));
+  // 阻塞（循环无法自行处理——处置阶梯 escalate 上浮）
+  emitProgress(loop, { verb: "settle", status: "blocked", scenario: "blocked/ask-user", taskKey, taskTitle: task.title, workerSessionId, note: reason });
+  return outcome;
 }
 
 // ─────────────────────────── no-task 三态判词与终局收口 ───────────────────────────
@@ -2793,8 +2816,9 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     };
     const retroSection = await retroSectionOf(loop);
     const reviewExtras = await reviewExtrasOf(loop);
-    // loop-state（S4 全部完成——先落事件后发结算消息）
+    // loop-state（S4 全部完成——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
     emitLoopState(loop, { verb: "finish-all", scenario: FORGE_PROGRESS_SCENARIO.loopFinishAll, status: "completed" });
+    markLoopEnd(loop, "finished-all");
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
       [
@@ -2811,7 +2835,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     );
     // 结束（全部完成）——循环级进度事件
     emitProgress(loop, { verb: "finish-all", status: "completed", scenario: "loop/finish-all" });
-    loop.loopEnd = "finished-all";
     return "terminal";
   }
   if (verdict === "deadlock-suspected") {
@@ -2870,8 +2893,9 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
   loop.waitRounds += 1;
   if (loop.waitRounds >= LOOP_PATIENCE_MAX_WAIT_ROUNDS) {
     const stats = await statsFailSoft(loop);
-    // loop-state（S5 等待超时——先落事件后发结算消息；耐心耗尽径）
+    // loop-state（S5 等待超时——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒；耐心耗尽径）
     emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
+    markLoopEnd(loop, "timeout");
     // 等待超时收口 = settlement 形态（附复盘指示段——残留阻塞/未结任务时照常复盘沉淀）
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
@@ -2890,7 +2914,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     );
     // 结束（等待超时）——循环级进度事件（耐心耗尽径）
     emitProgress(loop, { verb: "timeout", status: "blocked", scenario: "loop/timeout", note: "等待超时" });
-    loop.loopEnd = "timeout";
     return "terminal";
   }
   const done = await sleepOrAbort(loop.controller.signal, loop.delays.patiencePauseMs);
@@ -2901,8 +2924,9 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
  *  第三层问询」；同实例不自动复活：登记表即删，复活 = 新实例新 guard 计数） */
 async function haltLoop(loop: ActiveLoop): Promise<RoundOutcome> {
   const { deps, record } = loop;
-  // loop-state（S6 连续派发失败——先落事件后发终局消息）
+  // loop-state（S6 连续派发失败——先写状态后发消息：登记记录含 loopEnd 才发终局唤醒）
   emitLoopState(loop, { verb: "halt", scenario: FORGE_PROGRESS_SCENARIO.loopHalt, status: "blocked" });
+  markLoopEnd(loop, "halted");
   // 终局异常径先行（问询另行发起——与阻塞径同序）；settlement 形态。
   // 异常最小充分信息集（AC）：任务标识（taskKey（标题））/错误原文/阶段（spawn）/重试计数/处置入口
   await deps.narrator.settle(
@@ -2917,7 +2941,6 @@ async function haltLoop(loop: ActiveLoop): Promise<RoundOutcome> {
   );
   // 循环终局（连续失败已停止）——循环级进度事件
   emitProgress(loop, { verb: "halt", status: "blocked", scenario: "loop/halt", note: HALTED_REASON });
-  loop.loopEnd = "halted";
   // 第三层问询（reason 原文 = HALTED_REASON——不经主会话叙述，escalation-ask 投递 userQuestions）
   await deps.escalation?.escalate({
     kind: "halted",

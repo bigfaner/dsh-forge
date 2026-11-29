@@ -321,14 +321,23 @@ type NarrationCall = {
 }
 
 /** NarrationChannel send 桩（loop-event-delivery 接口收窄——form/wakeup 原样直录，
- *  method = 兼容换算：settle 形态 → settle / wakeup=true → followup / 其余 → notice） */
-function sendRecordingChannel(calls: NarrationCall[], onSend?: (sessionId: string, text: string) => void): NarrationChannel {
+ *  method = 兼容换算：settle 形态 → settle / wakeup=true → followup / 其余 → notice。
+ *  sendProbe = 发送时点探针（唤醒时注入必须在场——登记读数在消息发出的那一拍采样）；
+ *  failWhen = 注入发送失败（fail-soft 叙述通道吞错——登记不变断言用） */
+function sendRecordingChannel(
+  calls: NarrationCall[],
+  onSend?: (sessionId: string, text: string) => void,
+  failWhen?: { readonly form?: NarrationCall['form'] },
+): NarrationChannel {
   return {
     send: async (sessionId, text, options) => {
       const form = options?.form ?? 'notice'
       const wakeup = options?.wakeup === true
       const method = form === 'settle' ? 'settle' : wakeup ? 'followup' : 'notice'
       calls.push({ method, sessionId, text, form, wakeup, ...(options?.headline !== undefined ? { headline: options.headline } : {}) })
+      if (failWhen !== undefined && (failWhen.form === undefined || failWhen.form === form)) {
+        throw new Error('narration send failed (injected)')
+      }
       onSend?.(sessionId, text)
     },
   }
@@ -400,13 +409,17 @@ function build(options: {
   expertsPresent?: () => boolean
   /** 事件日志容器目录解析缝（bug a93c1277）：deps.containerDirOf 桩——注入 = start 即直记 */
   containerDirOf?: (projectId: string) => string
+  /** 2.12 发送时点探针（每次成功 send 那一拍采样——登记读数断言源） */
+  sendProbe?: (sessionId: string, text: string) => void
+  /** 2.12 注入发送失败（按 form 分流——fail-soft 通道吞错，登记不变断言用） */
+  failSends?: { readonly form?: NarrationCall['form'] }
 } = {}): Built {
   const h = tasksHarness({ addTaskFailures: options.addTaskFailures })
   if (options.claim !== undefined) h.setClaim(options.claim)
   if (options.stats !== undefined) h.setStats(options.stats)
   if (options.query !== undefined) h.setQuery(options.query)
   const calls: NarrationCall[] = []
-  const channel: NarrationChannel = sendRecordingChannel(calls)
+  const channel: NarrationChannel = sendRecordingChannel(calls, options.sendProbe, options.failSends)
   const narrator: Narrator = createNarrator({
     channel,
     // incident 仓缺目录解析 = 零 I/O fail-soft；显式桩时观察落盘委派
@@ -4811,5 +4824,170 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     const record = await untilAwaiting(awaiting)
     const { loopStateForClaim } = await import('../../host/loop/index.js')
     expect(loopStateForClaim(record)).toMatchObject({ verb: 'finish-all', scenario: 'loop/finish-all', status: 'completed' })
+  })
+})
+
+// ─────────────────────────── 唤醒时注入必须在场（end-of-loop-instruction 2.12） ───────────────────────────
+
+describe('唤醒时注入必须在场（2.12）', () => {
+  /** 发送时点登记读数采样（sendProbe 那一拍取登记记录快照——S2–S6 共用断言源） */
+  function probeOfRegistry() {
+    const snaps: Array<{ suspended: LoopRecord['suspended']; loopEnd: unknown }> = []
+    let reg: ReturnType<typeof createLoopRegistry> | undefined
+    return {
+      snaps,
+      probe: (_sessionId: string, _text: string): void => {
+        const record = reg!.bySlug(SOURCE.slug)!
+        snaps.push({ suspended: record.suspended, loopEnd: (record as { loopEnd?: unknown }).loopEnd })
+      },
+      attach: (registry: ReturnType<typeof createLoopRegistry>): void => {
+        reg = registry
+      },
+    }
+  }
+
+  /** blocked 无进展结算的查询记录（无 commit/files——装配降级径直挂起问询） */
+  function blockedQuery(): QueryTaskResult {
+    return {
+      task: snapshot({ taskStatus: 'blocked' }),
+      container: { slug: 'feat-x' },
+      records: [{ verb: 'submit', toStatus: 'blocked', reason: 'tests hang on <FlakySelector>', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
+    }
+  }
+
+  it('S2 挂起（blocked-ask-user）：followup 发出那一拍登记已含挂起状态与阻塞原因；loop-state 先于消息', async () => {
+    const p = probeOfRegistry()
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
+      query: [blockedQuery()],
+      sendProbe: p.probe,
+    })
+    p.attach(built.registry)
+    built.h.lists.created = [] // 无 worker 派生 fix——无活后继走问询径
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    const ask = built.calls.find((c) => c.method === 'followup')
+    expect(ask).toBeDefined()
+    // 消息发出时登记记录已含该场景状态与阻塞信息（挂起载荷携 reason 全文）
+    expect(p.snaps.length).toBeGreaterThanOrEqual(1)
+    expect(p.snaps.at(-1)?.suspended?.escalation).toMatchObject({ kind: 'blocked-ask-user', reason: 'tests hang on <FlakySelector>' })
+    // loop-state（suspend 族）先于唤醒消息——事件在消息发送前已登记
+    expect(loopStateEvents(built.events).filter((s) => s.verb === 'suspend').length).toBeGreaterThanOrEqual(1)
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('S2 消息发送失败：fail-soft 通道吞错，登记记录不变（挂起在场、loop-state 事件在场）', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
+      query: [blockedQuery()],
+      failSends: { form: 'followup' },
+    })
+    built.h.lists.created = []
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    // 发送已尝试且失败（call 已录），登记记录不变——挂起状态与原因原样保留
+    expect(built.calls.filter((c) => c.method === 'followup')).toHaveLength(1)
+    const record = built.registry.bySlug(SOURCE.slug)!
+    expect(record.suspended?.escalation).toMatchObject({ kind: 'blocked-ask-user', reason: 'tests hang on <FlakySelector>' })
+    expect(loopStateEvents(built.events).filter((s) => s.verb === 'suspend')).toHaveLength(1)
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('S3 挂起（deadlock）：followup 发出那一拍登记已含挂起状态与阻塞清单', async () => {
+    const p = probeOfRegistry()
+    const blocked = statsOf({ blocked: 2 })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [blocked, blocked, blocked],
+      sendProbe: p.probe,
+    })
+    p.attach(built.registry)
+    built.h.lists.blocked = [card('feat-x', '3.1', { taskStatus: 'blocked' }), card('feat-x', '4.1', { taskStatus: 'blocked' })]
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    expect(built.calls.some((c) => c.method === 'followup')).toBe(true)
+    expect(p.snaps.at(-1)?.suspended?.escalation).toMatchObject({
+      kind: 'deadlock',
+      blockedItems: [{ taskKey: '3.1', note: 'Task 3.1' }, { taskKey: '4.1', note: 'Task 4.1' }],
+    })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('S4 全部完成：settle 发出那一拍登记已含 loopEnd=finished-all', async () => {
+    const p = probeOfRegistry()
+    const done = statsOf({ completed: 1 })
+    const built = build({ claim: [NO_TASK], stats: [done, done, done], sendProbe: p.probe })
+    p.attach(built.registry)
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    expect(p.snaps.at(-1)?.loopEnd).toBe('finished-all')
+  })
+
+  it('S5 等待超时：settle 发出那一拍登记已含 loopEnd=timeout', async () => {
+    const p = probeOfRegistry()
+    const wait = statsOf({ pending: 2, unmetPending: 2 })
+    const built = build({ claim: [NO_TASK], stats: [wait, wait, wait, wait, statsOf({ pending: 2, completed: 4 })], sendProbe: p.probe })
+    p.attach(built.registry)
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    expect(p.snaps.at(-1)?.loopEnd).toBe('timeout')
+  })
+
+  it('S6 连续派发失败：settle 发出那一拍登记已含 loopEnd=halted', async () => {
+    const p = probeOfRegistry()
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      sendProbe: p.probe,
+    })
+    p.attach(built.registry)
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    expect(p.snaps.at(-1)?.loopEnd).toBe('halted')
+  })
+
+  it('接管集会话同样渲染挂起与等待处理注入；实际值尖括号净化——段在场且输出不含 <...> 占位符', async () => {
+    const { renderInjection, sanitizeAngleBrackets } = await import('../../host/loop/injection.js')
+    // 净化函数单点：ASCII 尖括号 → 全角
+    expect(sanitizeAngleBrackets('a <x> b')).toBe('a 〈x〉 b')
+    // S2 挂起登记：接管集会话渲染同段；reason 含尖括号 → 净化为全角、段保留（不整段丢弃）
+    const registry = createLoopRegistry()
+    registry.register({
+      id: 'loop-1',
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      projectId: PROJECT,
+      takeoverSessions: new Set(['take-over-session']),
+      suspended: {
+        escalation: {
+          kind: 'blocked-ask-user',
+          ownerSessionId: OWNER,
+          source: SOURCE,
+          task: snapshot({ taskStatus: 'blocked' }),
+          reason: 'tests hang on <FlakySelector>',
+          history: [],
+        },
+        since: 0,
+      },
+    } as LoopRecord)
+    const diagPayloads: Array<{ level: string; event: string; message: string }> = []
+    const takeover = renderInjection('take-over-session', registry, (payload) => diagPayloads.push(payload))
+    expect(takeover).toContain('【任务循环·挂起】feat-x')
+    expect(takeover).toContain('〈FlakySelector〉')
+    expect(takeover).not.toMatch(/<[^<>\n]+>/) // 输出不含 ASCII 尖括号占位符形态
+    expect(diagPayloads).toContainEqual(expect.objectContaining({ level: 'warn', event: 'loop-injection-sanitize' }))
+    // 等待处理登记：接管集会话同得（owner 转册保留接管集）
+    registry.awaitHandling(registry.bySlug(SOURCE.slug)!)
+    const awaitingText = renderInjection('take-over-session', registry, (payload) => diagPayloads.push(payload))
+    expect(awaitingText).toContain('【任务循环·待你裁决】feat-x')
+    expect(awaitingText).not.toMatch(/<[^<>\n]+>/)
   })
 })

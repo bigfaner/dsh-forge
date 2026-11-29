@@ -120,7 +120,7 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(renderInjection('sess-a1', createLoopRegistry())).toBe('')
   })
 
-  it('占位符完整性校验：实际值含残留尖括号 → fail-soft 该段置空 + 落盘告警，不外抛', () => {
+  it('占位符净化：实际值含残留尖括号 → 段保留在场、尖括号净化为全角 + 落盘告警，不整段丢弃', () => {
     const registry = createLoopRegistry()
     registry.register(
       recordOf({
@@ -130,10 +130,11 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
       }),
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    // 坏段 fail-soft 置空，不整段丢弃其余部分（协作规则段保留）
+    // 唤醒时注入必须在场（2.12）：段不置空——净化后全文在场，含协作规则段
     const text = renderInjection('sess-a1', registry)
-    expect(text).toBe(renderP1(payloadOf(registry.get('loop-1')!)))
-    expect(text).not.toContain('任务级:')
+    expect(text).toContain(renderP1(payloadOf(registry.get('loop-1')!)))
+    expect(text).toContain('任务级: dispatch-loop-hardening/2.〈unknown-token〉')
+    expect(text).not.toMatch(/<[^<>\n]+>/) // 输出不含 ASCII 尖括号占位符形态
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('forge:dispatch-loop')
     expect(warn.mock.calls[0]?.[0]).toContain('占位符')

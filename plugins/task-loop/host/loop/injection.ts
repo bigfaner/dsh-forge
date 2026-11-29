@@ -8,8 +8,9 @@
 // record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。模板正文 =
 // injection-templates.md 逐字草案（P1 驻留 / P3 挂起 / P9 指引 / 结束族 renderEndOfLoop
 // 四分支 + P8 评审指示追加段）；占位符沿用「模板 + 类型化载荷」渲染机制（renderNarrative
-// 先例，不新造语法），注入前完整性校验：残留 <...> = 渲染失败 → fail-soft 空串 + 落盘告警，
-// 绝不把占位原文发给模型。
+// 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号 → 全角——
+// 实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
+// （唤醒时注入必须在场——end-of-loop-instruction 2.12：段永不整段丢弃）。
 // 渲染骨架（end-of-loop-instruction 2.2）：状态段两级分组——循环级组在前、任务级组在后，
 // 组首行标明层级、组内一行一条「- 键: 值」；标题行 `【任务循环·<循环状态词>】<容器>`。
 // 状态词只用标准词：任务状态取 lib/api 任务状态标签；循环状态取 forge/progress 场景码
@@ -111,27 +112,39 @@ export function payloadOf(record: LoopRecord): InjectionPayload {
   };
 }
 
-/** 占位符插值（模板 + 键值表——`<key>` 逐个替换为目标实际值） */
+/** 占位符插值（模板 + 键值表——`<key>` 逐个替换为目标实际值；实际值尖括号净化——实际值不产生占位符形态） */
 function interpolate(template: string, values: Record<string, string>): string {
   let text = template;
   for (const [key, value] of Object.entries(values)) {
-    text = text.replaceAll(`<${key}>`, value);
+    text = text.replaceAll(`<${key}>`, sanitizeAngleBrackets(value));
   }
   return text;
 }
 
-/** 残留占位符检测（`<...>` = 渲染失败——返回告警行；干净 = undefined。导出供模板编写期断言复用） */
+/**
+ * 尖括号净化（ASCII `<`/`>` → 全角 `〈`/`〉`——净化后文本不再含 `<...>` 占位符形态）。
+ * 两消费点：① interpolate 对实际值逐值净化（拦截源头）；② checkPlaceholders 对残留
+ * 占位符整段净化（兜底——模板缺键等渲染缺陷不再丢弃整段，段保留可读 + 告警留痕）。
+ */
+export function sanitizeAngleBrackets(text: string): string {
+  return text.replaceAll("<", "〈").replaceAll(">", "〉");
+}
+
+/** 残留占位符检测（`<...>` = 渲染缺陷——返回告警行；干净 = undefined。导出供模板编写期断言复用） */
 export function detectResidualPlaceholder(text: string): string | undefined {
   const residual = /<[^<>\n]+>/.exec(text);
   return residual !== null ? `残留占位符 ${residual[0]}` : undefined;
 }
 
-/** 占位符完整性校验（renderInjection 段级闸门——失败落盘告警，调用方 fail-soft 跳段） */
+/**
+ * 占位符完整性闸门（renderInjection 段级——残留 <...> 时整段尖括号净化 + 落盘告警，
+ * 段保留在场（唤醒时注入必须在场：注入段永不整段丢弃——end-of-loop-instruction 2.12）。
+ */
 function checkPlaceholders(section: string, text: string, warn: (message: string) => void): string {
   const problem = detectResidualPlaceholder(text);
   if (problem === undefined) return text;
-  warn(`[forge:dispatch-loop] 注入模板占位符完整性校验失败（${section}）：${problem}——fail-soft 跳过该段`);
-  return "";
+  warn(`[forge:dispatch-loop] 注入段占位符完整性闸门（${section}）：${problem}——尖括号已净化，段保留`);
+  return sanitizeAngleBrackets(text);
 }
 
 // ── 模板正本（injection-templates.md 逐字——一条指令一行、句内不折行；协作规则段为
@@ -638,7 +651,7 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
  * 资格：running 仅 owner；suspended 与 awaiting owner∪接管集。段序 = 运行中在前，
  * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
  * 同一会话多条命中登记各渲染一段（协作规则只在运行中场景出现、整体至多一次，先于状态段）。
- * 占位符残留段 fail-soft 跳过（该段置空 + 落盘告警），不整段丢弃其余登记。
+ * 占位符残留段尖括号净化 + 落盘告警（loop-injection-sanitize 语义），段保留不整段丢弃。
  */
 export function renderInjection(
   agentId: string,
@@ -657,7 +670,7 @@ export function renderInjection(
   ];
   if (sections.length === 0) return "";
   const warn = (message: string): void =>
-    emitForgeDiag(diag, { level: "warn", event: "forge-injection", message });
+    emitForgeDiag(diag, { level: "warn", event: "loop-injection-sanitize", message });
   const ownsRunning = sections[0]!.phase === "running" && sections[0]!.record.ownerSessionId === agentId;
   const parts = [
     ...(ownsRunning ? [renderP1(payloadOf(sections[0]!.record))] : []),
