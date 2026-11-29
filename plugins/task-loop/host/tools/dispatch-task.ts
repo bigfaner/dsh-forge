@@ -14,7 +14,7 @@
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from "../dispatch-core/pool.js";
-import { payloadOf, renderP3 } from "../loop/injection.js";
+import { payloadOf, renderP3, renderStateSection } from "../loop/injection.js";
 import { emitLoopStateEvent, loopStateForClaim } from "../loop/driver.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
@@ -111,16 +111,10 @@ export type DispatchLoopResult =
       readonly pool: ToolPoolSnapshot;
     }
 
-/** 等待处理状态段全文（认领响应携带——该场景注入同文口径；登记纯投影 + 池现读实际值） */
-function renderAwaitingSection(record: LoopRecord, pool: ToolPoolSnapshot): string {
-  return [
-    `【任务循环·等待处理】${record.source.slug}`,
-    "循环级",
-    `- 进度: 待处理 ${pool.pending} · 进行中 ${pool.inProgress} · 已阻塞 ${pool.blocked}`,
-    "- 状态: 循环已结束，等待处置。",
-    `- 重开: dispatch_task(slug='${record.source.slug}')——处置完成后重开循环。`,
-    `- 确认清除: stop_task_loop(slug='${record.source.slug}')——发起会话或接管集会话可用。`,
-  ].join("\n");
+/** 等待处理状态段全文（认领响应携带——与下一回合注入同源单点：renderStateSection awaiting
+ *  相位投影，按登记的 loopEnd 场景选 S4/S5/S6 场景体；场景码缺席 = 通用等待处理骨架） */
+function renderAwaitingSection(record: LoopRecord): string {
+  return renderStateSection(record, "awaiting");
 }
 
 /**
@@ -332,7 +326,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             kind: "claimed",
             loopId: awaitingRecord.id,
             slug,
-            section: renderAwaitingSection(awaitingRecord, pool),
+            section: renderAwaitingSection(awaitingRecord),
             pool,
           };
         }

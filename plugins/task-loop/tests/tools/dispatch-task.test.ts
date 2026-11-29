@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import { renderStateSection } from "../../host/loop/injection.js";
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
@@ -77,12 +78,31 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     expect(registry.all()).toEqual([]);
     // 进入接管集
     expect(record.takeoverSessions.has("me")).toBe(true);
-    // 响应含该场景注入的状态段全文
+    // 响应含该场景注入的状态段全文（与下一回合注入同源——renderStateSection awaiting 相位）
     expect(result.kind).toBe("claimed");
     expect(result.slug).toBe(SLUG);
-    expect(result.section).toContain(`【任务循环·等待处理】${SLUG}`);
-    expect(result.section).toContain("循环级");
-    expect(result.section).toContain("确认清除");
+    expect(result.section).toBe(renderStateSection(record, "awaiting"));
+  });
+
+  it("认领响应按登记场景选场景体（S4/S5/S6——loopEnd 驱动，与注入同文）", async () => {
+    const cases: readonly { readonly loopEnd: string; readonly titleWord: string }[] = [
+      { loopEnd: "finished-all", titleWord: "全部完成" },
+      { loopEnd: "timeout", titleWord: "超时" },
+      { loopEnd: "halted", titleWord: "连续失败" },
+    ];
+    for (const c of cases) {
+      const record = {
+        ...awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }),
+        progress: { completed: 2, pending: 1, blocked: 1 },
+        loopEnd: c.loopEnd,
+      } as unknown as LoopRecord;
+      const registry = registryAwaiting(record);
+      const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+      const result = (await tool.execute({ slug: SLUG }, execOf(`claimer-${c.loopEnd}`))) as { kind: string; section: string };
+      expect(result.kind).toBe("claimed");
+      expect(result.section).toContain(`【任务循环·${c.titleWord}】${SLUG}`);
+      expect(result.section).toBe(renderStateSection(record, "awaiting"));
+    }
   });
 
   it("已认领的会话再次调用 = 重开循环：等待处理登记清除，登记表只有新循环的登记", async () => {
