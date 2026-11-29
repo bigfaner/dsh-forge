@@ -70,9 +70,9 @@ export type GitExecFile = (
   ) => void,
 ) => void
 
-/** 生产 execFile（[...args] 拷贝入参——数组参字面锚） */
+/** 生产 execFile（[...args] 拷贝入参——数组参字面锚；windowsHide：宿主主进程无控制台，裸启 git 即弹窗） */
 const defaultExecFile: GitExecFile = (command, args, options, callback) => {
-  execFileCallback(command, [...args], options, callback)
+  execFileCallback(command, [...args], { ...options, windowsHide: true }, callback)
 }
 
 /** git 单子命令运行（恒数组参零 shell 拼接；ENOENT/失败/超时同路 → null——可选依赖） */

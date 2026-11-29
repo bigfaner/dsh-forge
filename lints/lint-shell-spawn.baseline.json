@@ -6,8 +6,6 @@
     "packages/core/src/forge/tasks/git-lookup.ts",
     "packages/core/src/index.ts",
     "plugins/markdown-kit/scripts/pack-bundled.mjs",
-    "plugins/project/host/bugs/service.ts",
-    "plugins/project/host/worktrees/git-presence.ts",
     "plugins/task-loop/host/dispatch-core/settle.ts",
     "plugins/task-loop/host/domain/tasks/git-lookup.ts",
     "plugins/task-loop/host/loop/e2e-baseline.ts",

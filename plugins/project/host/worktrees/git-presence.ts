@@ -18,7 +18,7 @@ export type GitCommandRunner = () => Promise<GitCommandResult>
 
 const defaultRunner: GitCommandRunner = () =>
   new Promise((resolve) => {
-    execFile('git', ['--version'], (error, stdout, stderr) => {
+    execFile('git', ['--version'], { windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
         // ENOENT（PATH 无 git）/ 其它执行失败统一折叠为非零结果——不抛，判定面见 code
         resolve({ code: error.code != null ? Number(error.code) || 1 : 1, stdout: '', stderr: String(stderr ?? error.message) })
