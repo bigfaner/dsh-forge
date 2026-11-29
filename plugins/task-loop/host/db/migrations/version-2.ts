@@ -11,6 +11,10 @@
 // 计数不等即落 CHECK 越界值 → 语句级 ABORT → 整体回滚；校验通过即删守护行，零残留）。
 // 触发器重建次序注意：append-only 触发器在回搬 + 守护行清除之后创建（no_delete 触发器
 // 在场时 DELETE 守护行即 ABORT）。
+// fix 链前驱值中转：新表 task_tasks_new 的自引用 FK 按名指向旧表 task_tasks——旧表 DROP 时
+// 新表内 fix 链行全部悬空父，defer_foreign_keys 计数只增不减，COMMIT 报外键错误。故搬行时
+// fix_of_task_id 先置 NULL，前驱值经零 FK 暂存表 task_tasks_fix_v1_tmp 中转，旧表 DROP +
+// 换名（FK 回归自引用）后回填，回填行数守恒校验门同子表配方。
 import type { Migration } from "@dsh-forge/lib-db";
 
 /** v2 迁移（version 2——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 3）。 */
@@ -68,6 +72,13 @@ SELECT id, task_id, session_id, created_at, updated_at FROM task_session_links`,
 )`,
       `INSERT INTO task_records_v1_tmp (id, task_id, verb, from_status, to_status, note, payload_json, dispatch_digest, loop_sourced, actor, session_id, created_at, updated_at)
 SELECT id, task_id, verb, from_status, to_status, note, payload_json, dispatch_digest, loop_sourced, actor, session_id, created_at, updated_at FROM task_records`,
+      // ── ①' fix 链前驱值撤入零 FK 暂存表（新表自引用 FK 在旧表 DROP 期间的悬空父规避）──
+      `CREATE TABLE task_tasks_fix_v1_tmp (
+    id              TEXT PRIMARY KEY,
+    fix_of_task_id  TEXT NOT NULL
+)`,
+      `INSERT INTO task_tasks_fix_v1_tmp (id, fix_of_task_id)
+SELECT id, fix_of_task_id FROM task_tasks WHERE fix_of_task_id IS NOT NULL`,
       // ── ② task_tasks_new（v2 终态 17 列：去三列 + 新增 facets）──
       `CREATE TABLE task_tasks_new (
     id              TEXT PRIMARY KEY,                      -- 纯 UUID（写入点 addTask 生成；业务唯一由 uq_task_tasks_project_slug_local 承担）
@@ -93,9 +104,10 @@ SELECT id, task_id, verb, from_status, to_status, note, payload_json, dispatch_d
     updated_at      TEXT NOT NULL,
     CONSTRAINT uq_task_tasks_project_slug_local UNIQUE (project_key, slug, local_id)
 )`,
-      // ── ③ 搬行（逐列直搬——estimated_time/breaking/coverage_threshold 弃置零回填）──
+      // ── ③ 搬行（逐列直搬——estimated_time/breaking/coverage_threshold 弃置零回填；
+      //    fix_of_task_id 先置 NULL，前驱值待换名后自暂存表回填）──
       `INSERT INTO task_tasks_new (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
-SELECT id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, NULL, fix_of_task_id, complexity, project_key, created_at, updated_at FROM task_tasks`,
+SELECT id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, NULL, NULL, complexity, project_key, created_at, updated_at FROM task_tasks`,
       // 行数守恒校验门：计数不等 → 守护行落 priority CHECK 越界值 → ABORT → 整体回滚
       `INSERT INTO task_tasks_new (id, slug, local_id, title, task_type, priority, project_key, created_at, updated_at)
 SELECT 'task-loop-migration-conservation-guard', '', '', '',
@@ -114,6 +126,18 @@ SELECT 'task-loop-migration-conservation-guard', '', '', '',
       `ALTER TABLE task_tasks_new RENAME TO task_tasks`,
       `CREATE INDEX idx_task_tasks_container ON task_tasks(project_key, slug, task_status)`,
       `CREATE INDEX idx_task_tasks_fix       ON task_tasks(fix_of_task_id)`,
+      // ── ④' fix 链前驱值回填（FK 已回归自引用——父行同表在场）+ 守恒门 + 清暂存 ──
+      `UPDATE task_tasks SET fix_of_task_id = (SELECT f.fix_of_task_id FROM task_tasks_fix_v1_tmp f WHERE f.id = task_tasks.id)
+WHERE id IN (SELECT id FROM task_tasks_fix_v1_tmp)`,
+      `INSERT INTO task_tasks (id, slug, local_id, title, task_type, priority, project_key, created_at, updated_at)
+SELECT 'task-loop-migration-conservation-guard', '', '', '',
+  CASE WHEN (SELECT COUNT(*) FROM task_tasks_fix_v1_tmp) = (SELECT COUNT(*) FROM task_tasks WHERE fix_of_task_id IS NOT NULL)
+       THEN 'coding-feature' ELSE 'guard-abort' END,
+  CASE WHEN (SELECT COUNT(*) FROM task_tasks_fix_v1_tmp) = (SELECT COUNT(*) FROM task_tasks WHERE fix_of_task_id IS NOT NULL)
+       THEN 'P0' ELSE 'guard-abort' END,
+  '', '', ''`,
+      `DELETE FROM task_tasks WHERE id = 'task-loop-migration-conservation-guard'`,
+      `DROP TABLE task_tasks_fix_v1_tmp`,
       // ── ⑤ 子表按 v1 原形复建 + 索引 + 回搬 + 守恒门 + 清暂存（拓扑序）──
       `CREATE TABLE task_settlements (
     id            TEXT PRIMARY KEY,                        -- 定位键（纯 UUID）——全局单调性由 (created_at, seq) 承担，id 仅 tiebreaker

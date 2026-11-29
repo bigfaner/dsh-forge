@@ -7,8 +7,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { openDatabase } from "@dsh-forge/lib-db";
 import { openDomainDb } from "../../host/db/connection.js";
-import { TASK_LOOP_DB_SCHEMA_VERSION, TASK_LOOP_MIGRATIONS, taskTableNames } from "../../host/db/migrations/version-1.js";
+import { TASK_LOOP_DB_SCHEMA_DOMAIN, TASK_LOOP_DB_SCHEMA_VERSION, TASK_LOOP_MIGRATIONS, taskTableNames } from "../../host/db/migrations/version-1.js";
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // entities.md 正本在检出根 .forge/docs/proposals/plugin-task-loop/——worktree 形态在检出根
@@ -176,6 +177,43 @@ describe("v2 表结构终态锚", () => {
         complexity: "high",
         facets: null,
       });
+    } finally {
+      d2.db.close();
+    }
+  });
+
+  it("v2 带 fix 链行的库升级：自引用 FK 行在场不报外键错误，fix_of_task_id 原值守恒", () => {
+    const home = mkdtempSync(join(tmpdir(), "task-loop-db-v2-fix-chain-"));
+    const file = resolve(home, "forge", "db", "task-loop", "task-loop.db");
+    // 先以 v1 版本线建库落行（v1 基座 + schemaVersion=1），重开才真正走 v1 → v3 升级
+    const d1 = openDatabase(file, {
+      migrations: TASK_LOOP_MIGRATIONS.filter((m) => m.version === 1),
+      schemaVersion: 1,
+      domain: TASK_LOOP_DB_SCHEMA_DOMAIN,
+    });
+    const insert = d1.prepare(
+      `INSERT INTO task_tasks (id, slug, local_id, title, task_type, fix_of_task_id, project_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'coding-feature', ?, 'k', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+    );
+    insert.run("t-root", "alpha", "1", "链首", null);
+    insert.run("t-fix", "alpha", "1-fix-1", "修复", "t-root");
+    insert.run("t-fix-2", "alpha", "1-fix-2", "再修", "t-fix");
+    d1.close();
+    // 新表 task_tasks_new 自引用 FK 指向旧表 task_tasks——旧表 DROP 时新表 fix 链行即悬空父，
+    // defer_foreign_keys 计数只增不减，COMMIT 报外键错误（真机 1962 行库 423 条 fix 链复现）
+    const d2 = openDomainDb(".", { file });
+    try {
+      const rows = d2.db
+        .prepare<unknown[], { id: string; fix_of_task_id: string | null }>(
+          `SELECT id, fix_of_task_id FROM task_tasks ORDER BY id`,
+        )
+        .all();
+      expect(rows).toEqual([
+        { id: "t-fix", fix_of_task_id: "t-root" },
+        { id: "t-fix-2", fix_of_task_id: "t-fix" },
+        { id: "t-root", fix_of_task_id: null },
+      ]);
+      expect(d2.db.pragma("foreign_key_check")).toEqual([]);
     } finally {
       d2.db.close();
     }

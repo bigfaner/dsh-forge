@@ -278,6 +278,12 @@ SELECT id, task_id, session_id, created_at, updated_at FROM task_session_links",
 )",
   "INSERT INTO task_records_v1_tmp (id, task_id, verb, from_status, to_status, note, payload_json, dispatch_digest, loop_sourced, actor, session_id, created_at, updated_at)
 SELECT id, task_id, verb, from_status, to_status, note, payload_json, dispatch_digest, loop_sourced, actor, session_id, created_at, updated_at FROM task_records",
+  "CREATE TABLE task_tasks_fix_v1_tmp (
+    id              TEXT PRIMARY KEY,
+    fix_of_task_id  TEXT NOT NULL
+)",
+  "INSERT INTO task_tasks_fix_v1_tmp (id, fix_of_task_id)
+SELECT id, fix_of_task_id FROM task_tasks WHERE fix_of_task_id IS NOT NULL",
   "CREATE TABLE task_tasks_new (
     id              TEXT PRIMARY KEY,                      -- 纯 UUID（写入点 addTask 生成；业务唯一由 uq_task_tasks_project_slug_local 承担）
     slug            TEXT NOT NULL,                         -- 容器键（通用执行容器，无容器主表）
@@ -303,7 +309,7 @@ SELECT id, task_id, verb, from_status, to_status, note, payload_json, dispatch_d
     CONSTRAINT uq_task_tasks_project_slug_local UNIQUE (project_key, slug, local_id)
 )",
   "INSERT INTO task_tasks_new (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
-SELECT id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, NULL, fix_of_task_id, complexity, project_key, created_at, updated_at FROM task_tasks",
+SELECT id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, NULL, NULL, complexity, project_key, created_at, updated_at FROM task_tasks",
   "INSERT INTO task_tasks_new (id, slug, local_id, title, task_type, priority, project_key, created_at, updated_at)
 SELECT 'task-loop-migration-conservation-guard', '', '', '',
   CASE WHEN (SELECT COUNT(*) FROM task_tasks) = (SELECT COUNT(*) FROM task_tasks_new)
@@ -320,6 +326,17 @@ SELECT 'task-loop-migration-conservation-guard', '', '', '',
   "ALTER TABLE task_tasks_new RENAME TO task_tasks",
   "CREATE INDEX idx_task_tasks_container ON task_tasks(project_key, slug, task_status)",
   "CREATE INDEX idx_task_tasks_fix       ON task_tasks(fix_of_task_id)",
+  "UPDATE task_tasks SET fix_of_task_id = (SELECT f.fix_of_task_id FROM task_tasks_fix_v1_tmp f WHERE f.id = task_tasks.id)
+WHERE id IN (SELECT id FROM task_tasks_fix_v1_tmp)",
+  "INSERT INTO task_tasks (id, slug, local_id, title, task_type, priority, project_key, created_at, updated_at)
+SELECT 'task-loop-migration-conservation-guard', '', '', '',
+  CASE WHEN (SELECT COUNT(*) FROM task_tasks_fix_v1_tmp) = (SELECT COUNT(*) FROM task_tasks WHERE fix_of_task_id IS NOT NULL)
+       THEN 'coding-feature' ELSE 'guard-abort' END,
+  CASE WHEN (SELECT COUNT(*) FROM task_tasks_fix_v1_tmp) = (SELECT COUNT(*) FROM task_tasks WHERE fix_of_task_id IS NOT NULL)
+       THEN 'P0' ELSE 'guard-abort' END,
+  '', '', ''",
+  "DELETE FROM task_tasks WHERE id = 'task-loop-migration-conservation-guard'",
+  "DROP TABLE task_tasks_fix_v1_tmp",
   "CREATE TABLE task_settlements (
     id            TEXT PRIMARY KEY,                        -- 定位键（纯 UUID）——全局单调性由 (created_at, seq) 承担，id 仅 tiebreaker
     task_id       TEXT NOT NULL REFERENCES task_tasks(id), -- 任务定位；归属/容器维度经 JOIN tasks 传导
