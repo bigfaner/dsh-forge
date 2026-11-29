@@ -12,7 +12,12 @@ import type { BindEvents } from './bind-events.js'
 
 export type SealChannel = (request: WorktreeSealRequest) => Promise<WorktreeSealResult>
 
-export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents): SealChannel {
+/** seal 通道装配选项（presenceFresh = 发送拦截专供——在场清单绕过清单缓存现查） */
+export interface SealChannelOptions {
+  readonly presenceFresh?: boolean | undefined
+}
+
+export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents, options: SealChannelOptions = {}): SealChannel {
   const { deps } = ctx
   // 留痕校验记忆（性能钉：seal 通道高频——每 (session, cwd) 只做一次「缺留痕」读+补写判定；
   // 值 = 留痕 branch（'' = 读失败按「有留痕=当前」降级），留痕一旦落定不再重读）。
@@ -33,14 +38,17 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents)
     const resolution = await ctx.cachedResolve(cwd)
     if (resolution === null) return { isGit: false, sealed: false, binding: null }
     const branch = await ctx.resolveBranch(cwd)
-    // R5：在场性拦截回调内现查（listPresent 实时 git worktree list——不消费切换时点快照）。
+    // R5：在场性拦截回调内现查（不消费切换时点快照）。presenceFresh=true（发送拦截专供
+    // 入口 sealForSendGuard）走 listPresentFresh——绕过清单缓存实时 git worktree list；
+    // followSeal 路径（缺省）走 listPresent——经清单缓存读面。
     // P0-1：listPresent 失败 = 在场性不可判定 ≠ 树已删——禁止静默折叠空集（空集会被
     // seal-guard 恒判 sealed → git 瞬时故障即误封存）。warn 留痕 + presentUnknown=true
     // 显式降级（fail-open 于瞬时 IO，fail-loud 于诊断；seal 判定本次不封存）。
     let presentUnknown = false
     let present: readonly string[] = []
+    const readPresent = options.presenceFresh === true ? ctx.listPresentFresh : ctx.listPresent
     try {
-      present = await ctx.listPresent(resolution.projectRoot)
+      present = await readPresent(resolution.projectRoot)
     } catch (cause) {
       presentUnknown = true
       ctx.warn(

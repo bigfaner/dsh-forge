@@ -13,7 +13,7 @@ import {
   type LiveSessionFace,
   type SessionControllerFace,
   type SessionPersistenceFace,
-  type WorktreeRpcService,
+  type WorktreeRpcServiceWithSendGuardSeal,
   type WorkspaceRegistryFace,
 } from './rpc-service.js'
 import { interceptSessionSends } from './send-guard.js'
@@ -62,7 +62,7 @@ export interface WorktreeRpcHostInjection {
 
 /** 装配返回面：service → forgeWorktree 桥服务；revokeSendGuard → 宿主关停链撤销缝 */
 export interface WorktreeRpcHostAssembly {
-  readonly service: WorktreeRpcService
+  readonly service: WorktreeRpcServiceWithSendGuardSeal
   /** 发送拦截撤销（未装配 = no-op——幂等 fail-soft 同 child.ts 既有口径） */
   revokeSendGuard(): void
 }
@@ -91,7 +91,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     debugDiag,
     aheadBehindTtlMs,
   } = injection
-  const service: WorktreeRpcService = createWorktreeRpcService({
+  const service: WorktreeRpcServiceWithSendGuardSeal = createWorktreeRpcService({
     gitWorktree: getGitWorktree,
     sessionPersistence,
     workspaceRegistry: getWorkspaceRegistry,
@@ -117,7 +117,9 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
       return
     }
     const disposers: Array<() => void> = []
-    disposers.push(interceptSessionSends(sessionController, (sessionId) => service.seal({ sessionId }), failOpenWarn))
+    // R5（project-git-read-caching 1.4）：拦截走 sealForSendGuard——在场清单绕缓存实时现查
+    // （followSeal 路径的 service.seal 走缓存不变）。
+    disposers.push(interceptSessionSends(sessionController, (sessionId) => service.sealForSendGuard({ sessionId }), failOpenWarn))
     revoke = () => {
       for (const dispose of disposers) {
         try {

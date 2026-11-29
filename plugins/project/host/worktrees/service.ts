@@ -93,6 +93,15 @@ export interface WorktreeRpcService {
   ensureWorkspace(request: WorktreeEnsureWorkspaceRequest): Promise<WorktreeEnsureWorkspaceResult>
 }
 
+/**
+ * 发送拦截专供 seal 入口面（R5 / project-git-read-caching 1.4——同一判定链，在场清单
+ * 绕过清单缓存实时现查；followSeal 路径的 seal 走缓存行为不变）。非 RPC 面——不进
+ * WORKTREE_RPC_METHODS 白名单，仅宿主侧发送拦截装配消费。
+ */
+export interface WorktreeRpcServiceWithSendGuardSeal extends WorktreeRpcService {
+  sealForSendGuard(request: WorktreeSealRequest): Promise<WorktreeSealResult>
+}
+
 /** 官方 workspaceRegistry 消费窄面（结构化本地声明——@deepseek-ai/dsh-workspace Workspace/Registry 同形） */
 export interface WorkspaceEntityFace {
   /** 官方 Workspace.id（durable）——WorktreeEntryDto.workspaceId 携带源（chip 双发） */
@@ -148,6 +157,8 @@ export interface WorktreeServiceContext {
   resolveBranch(worktreePath: string, branch?: string): Promise<string>
   /** 在场清单现查（R5 单源——seal 判定与发送拦截回调内实时调用） */
   listPresent(projectRoot: string): Promise<readonly string[]>
+  /** 在场清单绕缓存现查（R5 发送拦截专供——每次实时 git worktree list，不读清单缓存） */
+  listPresentFresh(projectRoot: string): Promise<readonly string[]>
   /** 会话 header 消费切片（cwd + parentSession 单读双取，逐会话记忆） */
   headerOf(sessionId: string): Promise<{ cwd?: string; parentSession?: string }>
   /** workspaceRegistry 惰性解析（healing 域消费） */
@@ -162,6 +173,8 @@ export interface WorktreeServiceDeps {
   readonly sessionPersistence?: SessionPersistenceFace | undefined
   readonly workspaceRegistry?: (() => WorkspaceRegistryFace | undefined) | WorkspaceRegistryFace | undefined
   readonly listPresent?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
+  /** 在场清单绕缓存现查注入缝（R5 发送拦截专供；缺省 = deps.listPresent 替身，再缺省直读 worktree-ops.listWorktrees） */
+  readonly listPresentFresh?: ((projectRoot: string) => Promise<readonly string[]>) | undefined
   readonly listWorktreeEntries?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null }[]>) | undefined
   readonly listWorktreeRows?: ((projectRoot: string) => Promise<readonly { path: string; branch: string | null; detached: boolean; bare: boolean }[]>) | undefined
   readonly symbolicRefOf?: ((worktreePath: string) => Promise<string | null>) | undefined
@@ -192,7 +205,7 @@ export interface WorktreeServiceDeps {
  * extensionPoints 缺席（gitWorktree 服务未 provide / git 未装）→ fail-soft 独立模式面：
  * list 恒零清单、resolveProject 恒 null——seal 恒未封存（能力位 false 全 UI 零注入）。
  */
-export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpcService {
+export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpcServiceWithSendGuardSeal {
   // 兜底按级分流（bug 7ba48c55——diag-face-consolidation 统一口径）：本面 emit 恒 warn
   // 级（fail-soft 降级告警），缺省走 consoleDiagFallback 单出口。
   const warn = deps.warn ?? consoleDiagFallback
@@ -211,6 +224,11 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     }
   }
   const listPresent = deps.listPresent ?? defaultListPresent
+  // 在场清单绕缓存现查入口（R5 发送拦截专供——project-git-read-caching 1.4）：注入缝优先
+  // （deps.listPresentFresh → deps.listPresent 替身），缺省 = 直读 worktree-ops.listWorktrees
+  // （不经 readWorktreeList 清单缓存——每次实时 git worktree list，删树后发送必拒无时间窗口）。
+  const listPresentFresh: (projectRoot: string) => Promise<readonly string[]> =
+    deps.listPresentFresh ?? deps.listPresent ?? ((projectRoot) => listWorktrees(projectRoot).then((entries) => entries.map((entry) => entry.path)))
   // 清单读面经缓存（project-git-read-caching 1.3 接线）：注入替身在场时直走替身（替身计数
   // 不被缓存绕过）；缺省 = 生产清单缓存 readWorktreeList（缺省执行器 worktree-ops.listWorktrees
   // ——git-anchor runGit 已带 windowsHide）。失败不落缓存（下次读取重跑），失败语义与直读一致。
@@ -295,6 +313,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     cachedResolve,
     resolveBranch: (worktreePath, branch) => resolveBranch(worktreePath, branch),
     listPresent,
+    listPresentFresh,
     headerOf,
     resolveWorkspaceRegistry,
     warn,
@@ -337,6 +356,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   // 子域装配（编排单向依赖；seal/healing/bind-events 只经 WorktreeServiceContext 回指）
   const bind: BindEvents = createBindEvents(ctx)
   const sealStateOf: SealChannel = createSealChannel(ctx, bind)
+  const sealForSendGuard: SealChannel = createSealChannel(ctx, bind, { presenceFresh: true }) // 发送拦截专供——在场清单绕缓存现查
   const healing: Healing = createHealing(ctx)
 
   // 树目录预铸——先建空目录并在此刻补可继承 ACE（空目录上 grant 毫秒级），git worktree add
@@ -369,7 +389,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     }
   }
 
-  const service: WorktreeRpcService = {
+  const service: WorktreeRpcServiceWithSendGuardSeal = {
     async list(request) {
       const cacheKey = normalizePathForCompare(request.projectRoot)
       const cached = noGitCache.get(cacheKey)
@@ -564,6 +584,7 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
     },
 
     seal: sealStateOf,
+    sealForSendGuard,
   }
 
   return service

@@ -14,6 +14,7 @@ export {
   type WorkspaceEntityFace,
   type WorkspaceRegistryFace,
   type WorktreeRpcService,
+  type WorktreeRpcServiceWithSendGuardSeal,
   type WorktreeServiceContext,
   type WorktreeServiceDeps,
 } from './service.js'
