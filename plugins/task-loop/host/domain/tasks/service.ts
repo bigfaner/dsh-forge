@@ -37,9 +37,9 @@ import {
   type TaskStatsQuery,
 } from "./list.js";
 import { createSettlementRepo, parseAcResults, type LatestSettlementRow } from "../../db/repositories/settlement-repo.js";
-import { aggregateAcSettlements, type AcSettlementsAggregate } from "./ac-match.js";
+import { aggregateAcSettlements, normalizeCriterion, type AcSettlementsAggregate } from "./ac-match.js";
 import { markE2eAttribution, type MarkE2eAttributionInput } from "./mark-e2e-attribution.js";
-import { queryTask } from "./query.js";
+import { queryTask, resolveTaskRef } from "./query.js";
 import { readUnsettledChain, type ReadUnsettledChainInput, type ReadUnsettledChainResult } from "./read-unsettled-chain.js";
 import { reconcileInterrupted, type ReconcileInterruptedInput, type ReconcileInterruptedResult } from "./reconcile.js";
 import { sessionLinks, type SessionLinksQuery, type SessionLinksDeps } from "./session-links.js";
@@ -72,6 +72,37 @@ export interface TasksServiceDeps {
   ) => Promise<readonly BugRecurrenceCandidate[]> | readonly BugRecurrenceCandidate[];
   /** 诊断发射缝（降级径留痕透传动词面；缺席 = 装配方按级兜底） */
   readonly onDiag?: (payload: Omit<DiagEventPayload, "process">) => void;
+}
+
+/** 复核动词单条结论（判据/met/evidence 必填——spec §2.3） */
+export interface ReviewTaskAcItem {
+  readonly criterion: string;
+  readonly met: boolean;
+  readonly evidence: string;
+}
+
+/** 复核动词入参（纯任务域——判据只对任务定义与历史结算校验，不读 spec） */
+export interface ReviewTaskAcInput {
+  readonly projectKey: string;
+  readonly taskRef: { readonly slug: string; readonly localId: string };
+  readonly results: readonly ReviewTaskAcItem[];
+  readonly note?: string;
+}
+
+/** 复核动词单项判定：归一化命中面（任务定义判据优先，历史结算项次之） */
+export interface ReviewTaskAcVerdict {
+  readonly criterion: string;
+  readonly matched: "definition" | "settlement";
+  readonly met: boolean;
+  readonly evidence: string;
+}
+
+/** 复核动词出参（本阶段仅校验受理——落库/sources 覆盖闸/回执预演归后续卡） */
+export interface ReviewTaskAcResult {
+  readonly taskId: string;
+  readonly accepted: true;
+  readonly results: readonly ReviewTaskAcVerdict[];
+  readonly note?: string;
 }
 
 /** 任务域服务面（动词/读面全接线——域内装配壳，宿主工具面经此消费） */
@@ -108,6 +139,45 @@ export function createTasksService(deps: TasksServiceDeps) {
     },
     async submitTask(input: SubmitTaskInput): Promise<SubmitTaskResult> {
       return submitTask(verbDeps, input);
+    },
+    /**
+     * review_task_ac 域动词（spec §2.3 t9——仅校验受理，零落库）：每条结论的判据归一化后
+     * 须等于该任务定义判据之一或该任务任一历史结算项判据（ac-match normalizeCriterion 同源
+     * 单点），否则拒收并列出可用定义判据；met/evidence 必填由域层再断言（工具面已先收窄）。
+     */
+    async reviewTaskAc(input: ReviewTaskAcInput): Promise<ReviewTaskAcResult> {
+      const row = resolveTaskRef(deps.db, input.projectKey, input.taskRef);
+      const definition: readonly string[] = row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : [];
+      const sourceByKey = new Map<string, "definition" | "settlement">();
+      definition.forEach((c) => {
+        const k = normalizeCriterion(c);
+        if (k !== "") sourceByKey.set(k, "definition");
+      });
+      for (const sr of settlements.listByTask(row.id)) {
+        for (const ar of parseAcResults(sr.ac_results_json)) {
+          const k = normalizeCriterion(typeof ar.criterion === "string" ? ar.criterion : "");
+          if (k !== "" && !sourceByKey.has(k)) sourceByKey.set(k, "settlement");
+        }
+      }
+      const results = input.results.map((r) => {
+        if (typeof r.met !== "boolean") {
+          throw new Error(`met must be a boolean, got ${String(r.met)} — met and evidence are both required per result item`);
+        }
+        if (typeof r.evidence !== "string" || r.evidence === "") {
+          throw new Error("evidence must be a non-empty string — met and evidence are both required per result item");
+        }
+        const k = normalizeCriterion(r.criterion);
+        const matched = k === "" ? undefined : sourceByKey.get(k);
+        if (matched === undefined) {
+          const available = definition.map((c, i) => `[${i + 1}] ${c}`).join(" | ");
+          throw new Error(
+            `criterion not recognized: '${r.criterion}' matches neither a task definition criterion ` +
+              `nor any historical settlement item of this task; available definition criteria: ${available || "(none)"}`,
+          );
+        }
+        return { criterion: r.criterion, matched, met: r.met, evidence: r.evidence };
+      });
+      return { taskId: row.id, accepted: true, results, ...(input.note !== undefined ? { note: input.note } : {}) };
     },
     async unblockTask(input: UnblockTaskInput): Promise<UnblockTaskResult> {
       return unblockTask(verbDeps, input);

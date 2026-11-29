@@ -132,6 +132,8 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
     expect(out.deny).toContain("dispatch_task");
     // task-tools-transition Goal #2：transition_task（在飞任务暂停/中断入口）入 worker deny
     expect(out.deny).toContain("transition_task");
+    // ac-projection-alignment-and-review §2.3：review_task_ac（AC 复核裁决权）入 worker deny
+    expect(out.deny).toContain("review_task_ac");
     expect(out.deny).not.toContain("pause_task");
     expect(out.deny).not.toContain("unblock_task");
     const warn = diags.find((d) => d.level === "warn" && d.event === "worker-route");

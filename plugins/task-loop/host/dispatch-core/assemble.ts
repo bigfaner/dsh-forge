@@ -54,6 +54,7 @@ export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel }
  */
 const FORGE_DENY_IN_WORKER: readonly string[] = [
   "add_tasks", // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
+  "review_task_ac", // AC 复核裁决权归主会话（ac-projection-alignment-and-review §2.3——worker 面不注入；execute 面 workerSourceTasks 在册即拒双保险）
   "query_task",
   "dispatch_task",
   "stop_task_loop",
