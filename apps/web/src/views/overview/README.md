@@ -12,8 +12,8 @@
 | `drawer/collapse.ts` | 折叠/宽度/位置纯函数（320–760 钳制/±32 步进/左右缘对侧锚定拖宽/默认起始位[水平居中+14vh]/标题栏拖移视口钳制/0.92 视口因子）+ 会话级存储单例（折叠跨任务/关开保持——宽度/位置不入：裁决 #3 不记忆） |
 | `drawer/detail-model.ts` | TaskDetail 投影纯函数：kv chips（类别只显类型/实际耗时仅 completed[XhYm 格式化]）/目标·结果推导（综合任务记录）/改动范围投影（actualFiles ↔ vars.scope + 差异摘要）/vars 负载解析（JSON 数组 ∥ 换行列表）/gate M·N 计数 |
 | `drawer/coverage-bar.tsx` | 单元测试覆盖率组件（实际 N%/预期 ≥M% + 进度条填充=实际 + 阈值刻度线=预期 + 判定徽标 ✓达标/未达标/未执行；小数 0–1 → 百分比） |
-| `drawer/timeline.tsx` | 块二：现状条（六型条件）+ 事件流（verb 六值穷尽路由——eval 族 submit 呈现「评估」；关联信息织入：digest/派发⟞/gate/commit 徽标/执行⟞/from→to+reason/fix 链） |
-| `drawer/type-templates/` | 六族模板路由（`routing.ts` 20 值穷尽 Record + 未注册 generic 回退）+ 族模板（coding[refs→scope 双列→acceptance]/fix/doc/gate/test/eval[+M2 空态注记]/generic）+ 共享子件（`parts.tsx`） |
+| `drawer/timeline.tsx` | 块二：现状条（五型条件）+ 事件流（verb 六值穷尽路由——eval 族 submit 呈现「评估」；关联信息织入：digest/派发⟞/gate/commit 徽标/执行⟞/from→to+reason/fix 链） |
+| `drawer/type-templates/` | 五族模板路由（`routing.ts` 19 值穷尽 Record + 未注册 generic 回退）+ 族模板（coding[refs→scope 双列→acceptance]/fix/doc/test/eval[+M2 空态注记]/generic）+ 共享子件（`parts.tsx`） |
 | `drawer/index.tsx` | `TaskDrawerBody`（纯渲染体——弹窗壳[标题栏全窗拖移手柄 + 左右缘手柄/键盘调宽 + 位置注入] + 两分块 + kv 标签行 + 转移入口）+ `TaskDrawer`（装载壳：`useTaskDetail` 拉取 + 事件推送静默重取 + Esc capture + 逐开几何本地态注入[关闭随壳卸载弃置] + 会话级折叠注入；单例——taskId props 变更不卸载原位换内容） |
 | `drawer/transition-dialog.tsx` | 转移对话框（3.8）：`TransitionDialogBody`（纯渲染体——当前状态只读 + 目标态 select[仅 allowedTransitions] + 原因必填 + 拒绝留场错误条 + 终态 autoRestore 提示）+ `TransitionDialog`（装载壳：受控态 + `bindTransitionDialogEscape`[window capture——层序先于弹窗 document capture]）；确认主流程 = `confirmTransitionDialog` 纯动作（补丁流恒不含 toStatus/reason——「不清空已选」结构性成立；单飞守卫）→ `submitTaskTransition`（rpc tasks.transition 唯一通道） |
 

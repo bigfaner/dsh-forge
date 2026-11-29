@@ -1,6 +1,6 @@
 # views/overview/drawer/
 
-定位：**业务** —— 任务详情弹窗（m3.1 D21：右缘全高抽屉退役 → 可拖动弹窗；D23 挂载半：挂载独立于 dock 概览 tab；D22 内容双形态：简要 440（默认——键+tag+标题+概要四行）↔ 完整 720（现状条/两分块[任务内容/时间线——v11 裁决]/kv 六项/类型模板 ×20/覆盖率——1.2 全量内容平移）+ 顺滑折叠（grid 0fr/1fr 就地更新））；数据 = `rpc tasks.detail` → TaskDetail DTO。
+定位：**业务** —— 任务详情弹窗（m3.1 D21：右缘全高抽屉退役 → 可拖动弹窗；D23 挂载半：挂载独立于 dock 概览 tab；D22 内容双形态：简要 440（默认——键+tag+标题+概要四行）↔ 完整 720（现状条/两分块[任务内容/时间线——v11 裁决]/kv 六项/类型模板 ×19/覆盖率——1.2 全量内容平移）+ 顺滑折叠（grid 0fr/1fr 就地更新））；数据 = `rpc tasks.detail` → TaskDetail DTO。
 边界：禁 import `../../session/` `../../knowledge/`（依赖铁律③ 同级业务互禁）；rpc 仅经 `rpc/` client。
 
 ## 文件职责
@@ -13,7 +13,7 @@
 | `detail-model.ts` | TaskDetail 投影纯函数：kv chips / 目标·结果推导 / 改动范围投影 / vars 负载解析 / gate M·N 计数 |
 | `coverage-bar.tsx` | 覆盖率组件（进度条 + 阈值刻度线 + 判定徽标） |
 | `timeline.tsx` | 块二：现状条 + 事件流（verb 分色 + 关联信息织入） |
-| `type-templates/` | 六族模板路由（20 值穷尽）+ 族模板 + 共享子件 |
+| `type-templates/` | 五族模板路由（19 值穷尽）+ 族模板 + 共享子件 |
 | `transition-dialog.tsx` | 转移对话框（3.8；m3.1 D23：随弹窗挂 ShellHost——遮罩 `pointer-events` 恢复命中） |
 
 挂载（D23）：`TaskDrawer` 消费方 = `workbench/ShellHost.tsx`（`shell.overlay` 槽常驻树）经桥 `drawerTaskId` 受控条件挂载——独立于 dock 概览 tab（对话中直接打开，不依赖 dock 展开/概览选中）；`OverviewDockBody` 仅消费 `activeTaskId` 行高亮。打开通道四路：三视图任务行 / DAG 节点 / 泳道卡（经 `onOpenTask` → 桥 `openTaskDrawer`）+ 会话头挂接 pill（plugin.ts 直开）。
@@ -67,7 +67,7 @@
 | 文件 | 用例（前→后） | 断言（前→后） | 迁移说明 |
 |---|---|---|---|
 | `drawer/collapse.test.ts` | 14 → 18 | 46 → 55 | **新增双形态翻转几何组**（`drawerGeometryOnFormToggle`：展开 <700 → 720 + 水平再居中 top 保持 / 已宽 ≥700 不动 / 收起 >500 → 440 / 带内不动 / 窄屏 0.92 钳制 + 8px 兜底 / 位未定仅换宽） |
-| `drawer/index.test.tsx` | 29 → 37 | 112 → 157 | 既有完整面断言组迁移至 `expanded: true`（bodyProps 基准 props 注入——计数零弱化）；**新增简要形态组**（概要四行[所属代码体色/类型·优先级/前置/挂接会话] + 空值 — 占位 + 完整块零渲染负向断言 + 键→tag→标题→概要 DOM 序 + 形态值锚 `data-dswf-td-form`）；**新增 ⤢/⤡ 组**（翻转钮锚 + aria-pressed/title 互换 + ✕ 之左 DOM 序 + 完整形态全量平移聚合断言[现状条/kv 六项/八段/覆盖率/备注/verb 时间线] + gate 检查项） |
+| `drawer/index.test.tsx` | 29 → 37 | 112 → 157 | 既有完整面断言组迁移至 `expanded: true`（bodyProps 基准 props 注入——计数零弱化）；**新增简要形态组**（概要四行[所属代码体色/类型·优先级/前置/挂接会话] + 空值 — 占位 + 完整块零渲染负向断言 + 键→tag→标题→概要 DOM 序 + 形态值锚 `data-dswf-td-form`）；**新增 ⤢/⤡ 组**（翻转钮锚 + aria-pressed/title 互换 + ✕ 之左 DOM 序 + 完整形态全量平移聚合断言[现状条/kv 六项/八段/覆盖率/备注/verb 时间线]） |
 | **单测合计（迁移族）** | **43 → 55** | **158 → 212** | 合计不减（+12 用例 / +54 断言）；未改动文件（coverage-bar/timeline/type-templates/transition-dialog 128 用例）零漂移 |
 
 ### e2e 锚迁移（1.6）
