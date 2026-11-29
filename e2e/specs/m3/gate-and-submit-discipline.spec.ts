@@ -12,10 +12,10 @@
 // Fact Table 摘录（源码核实）：
 //   - submit 输入面校验序（submit.ts:52-77）：blocked 空因（ERR——「submitTask 需要
 //     reason（转移缘由必带——空因拒绝）」）→ success 空摘要（「submitTask result=success
-//     需要 summary（执行摘要必带——空摘要拒绝）」）→ gate 摘要门（type=gate ∧ gate 缺席
-//     =「submitTask 需要 gate 数字摘要…」）→ AC 证据门（「submitTask 缺测试证据：…
+//     需要 summary（执行摘要必带——空摘要拒绝）」）→ AC 证据门（「submitTask 缺测试证据：…
 //     验收清单（逐条补证据后重新提交）」）→ 转移校验（pending/blocked/终态提交 =
 //     「非法任务转移：<current> → <to>（agent 面）——合法目标 [in_progress]」）；
+//     gate 摘要门已随 gate 任务类型退役摘除（非 gate 型任务无摘要门）；
 //   - 行解析：TaskRef UNIQUE(slug, local_id) 未命中 = 「任务未命中：<where>（project…）」；
 //   - task_settlements（task-loop.db 结算域账——f84fabfa sc7-gate-submit 迁移先例同锚）：
 //     结算行携 result/commit_hash/evidence_json（gates 聚合 = {compile, fmt, lint, test[, coverage]}
@@ -24,12 +24,12 @@
 // Outcome → 测试映射：
 //   Step1 success（AGENTS.md 配置态提交 + submit 记录含 commit_hash）……………………「冒烟」
 //   Step2 success（未配置态提交 + 记录含 commit_hash——两态分别断言）……………………「冒烟」
-//   Step3 success（gate 任务 gate_json 数字摘要落账）…………………………………………「冒烟」
+//   Step3 success（gate_json 数字摘要落账——非 gate 型任务带四门）………………………「冒烟」
 //   Step1 ac-evidence-missing（错误信息含 AC 清单 + 状态不变 + 零记录）……………………「拒绝面族」
 //   Step1 invalid-transition-rejected（from 匹配口径 + 库不被破坏）……………………………「拒绝面族」
 //   Step1 summary-missing-rejected（空摘要拒绝——先于转移校验）………………………………「拒绝面族」
 //   Step1 blocked-reason-required（blocked 空因拒绝）……………………………………………「拒绝面族」
-//   Step3 gate-summary-missing（type=gate 缺摘要拒）………………………………………………「拒绝面族」
+//   Step3 gate-summary-missing（摘要门已随 gate 类型退役——不再有对应拒绝面）…………（退役）
 //   Step3 task-not-found（错键结算 = 任务未命中 + 零落账）…………………………………………「拒绝面族」
 //   Step3 blocked-submit-skips-doors（双门不拦 + blocked 落账）………………………………「受阻径」
 //   Step3 gate-failure-fix-chain（gate 失败走 fix 链）………………………………………………「受阻径」+映射
@@ -79,7 +79,7 @@ async function rejectMessage(promise: Promise<unknown>): Promise<string> {
   return promise.then(() => 'unexpectedly-resolved', (cause: unknown) => String((cause as Error)?.message ?? cause))
 }
 
-test('@web-e2e @m3 gate 提交定式·冒烟：AGENTS.md 两态结算账本（commit_hash 恒含）+ gate_json 数字摘要（Step1-3 success）', async ({ sharedLaunch }) => {
+test('@web-e2e @m3 提交定式·冒烟：AGENTS.md 两态结算账本（commit_hash 恒含）+ gate_json 数字摘要（Step1-3 success）', async ({ sharedLaunch }) => {
   test.setTimeout(420_000)
   const { app, page, pageErrors, wsDir, udDir } = sharedLaunch
   try {
@@ -88,7 +88,7 @@ test('@web-e2e @m3 gate 提交定式·冒烟：AGENTS.md 两态结算账本（co
     const projectKey = projectKeyOf(wsDir)
     const driver = createBridgeDriver(app)
     const FEATURE = 'jgsd-feat'
-    await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'Jgsd gate 定式演示' })
+    await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'Jgsd 提交定式演示' })
     const add = async (title: string, type: string): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
         projectKey, slug: FEATURE, title, type,
@@ -115,12 +115,12 @@ test('@web-e2e @m3 gate 提交定式·冒烟：AGENTS.md 两态结算账本（co
       commitHash: COMMIT_B, sessionId: 'e2e-jgsd-executor',
     })
 
-    // ── Step3（gate 类型任务）：数字摘要 gate_json 落账 ──
-    const gateTask = await add('gate 数字摘要任务', 'gate')
-    await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, sessionId: 'e2e-jgsd-dispatch' })
+    // ── Step3（非 gate 型任务带四门）：数字摘要 gate_json 落账 ──
+    const payloadTask = await add('数字摘要落账任务', 'doc')
+    await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: payloadTask.slug, localId: payloadTask.localId }, sessionId: 'e2e-jgsd-dispatch' })
     await driver.call('forgeTasks', 'submitTask', {
-      projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, result: 'success',
-      summary: 'Jgsd gate 四门结算（lint 如实 false）', gate: { compile: true, fmt: true, lint: false, test: true },
+      projectKey, taskRef: { slug: payloadTask.slug, localId: payloadTask.localId }, result: 'success',
+      summary: 'Jgsd 四门结算（lint 如实 false）', gate: { compile: true, fmt: true, lint: false, test: true },
       sessionId: 'e2e-jgsd-executor',
     })
 
@@ -138,11 +138,11 @@ test('@web-e2e @m3 gate 提交定式·冒烟：AGENTS.md 两态结算账本（co
       }
       expect(latest(withAgents.taskId)?.result, '配置态任务最新结算行 success（终态 completed）').toBe('success')
       expect(latest(withoutAgents.taskId)?.result, '未配置态任务最新结算行 success（终态 completed）').toBe('success')
-      expect(latest(gateTask.taskId)?.result, 'gate 任务最新结算行 success（终态 completed）').toBe('success')
+      expect(latest(payloadTask.taskId)?.result, '四门任务最新结算行 success（终态 completed）').toBe('success')
       expect(latest(withAgents.taskId)?.commit_hash, '配置态结算行含 commit_hash').toBe(COMMIT_A)
       expect(latest(withoutAgents.taskId)?.commit_hash, '未配置态结算行含 commit_hash（两态账本齐）').toBe(COMMIT_B)
       expect(gatesOf(withAgents.taskId), '配置态 gate 四布尔（evidence_json.gates 聚合）').toMatchObject({ compile: true, fmt: true, lint: true, test: true })
-      expect(gatesOf(gateTask.taskId), 'gate 任务 gate 结构化（lint=false 如实落账）').toMatchObject({ compile: true, fmt: true, lint: false, test: true })
+      expect(gatesOf(payloadTask.taskId), '四门结算 gate 结构化（lint=false 如实落账）').toMatchObject({ compile: true, fmt: true, lint: false, test: true })
     } finally {
       db.close()
     }
@@ -153,7 +153,7 @@ test('@web-e2e @m3 gate 提交定式·冒烟：AGENTS.md 两态结算账本（co
   }
 })
 
-test('@web-e2e @m3 gate 提交定式·拒绝面族：AC 清单 / 非法转移 / 空摘要 / 空因 / gate 摘要 / 错键（Step1b-3 边界）', async ({ sharedLaunch }) => {
+test('@web-e2e @m3 提交定式·拒绝面族：AC 清单 / 非法转移 / 空摘要 / 空因 / 错键（Step1b-3 边界）', async ({ sharedLaunch }) => {
   test.setTimeout(420_000)
   const { app, page, pageErrors, wsDir, udDir } = sharedLaunch
   try {
@@ -180,7 +180,7 @@ test('@web-e2e @m3 gate 提交定式·拒绝面族：AC 清单 / 非法转移 / 
       summary: '缺证据结算（应被拒）', gate: { compile: true, fmt: true, lint: true, test: false },
       sessionId: 'e2e-jgsd2-executor',
     }))
-    expect(noEvidence, 'AC 拒面 = 缺测试证据（人话）').toContain('缺测试证据')
+    expect(noEvidence, 'AC 拒面 = gate.test 证据门（gate.test=true 缺席即拒）').toContain('expected gate.test=true')
     expect(noEvidence, '错误信息含 AC 清单（甲）').toContain(AC[0] as string)
     expect(noEvidence, '错误信息含 AC 清单（乙）').toContain(AC[1] as string)
 
@@ -192,23 +192,16 @@ test('@web-e2e @m3 gate 提交定式·拒绝面族：AC 清单 / 非法转移 / 
       summary: '   ', gate: { compile: true, fmt: true, lint: true, test: true },
       sessionId: 'e2e-jgsd2-executor',
     }))
-    expect(noSummary, '空摘要拒绝（执行摘要必带）').toContain('需要 summary')
+    expect(noSummary, '空摘要拒绝（执行摘要必带）').toContain('summary — expected a non-empty string')
 
     // ── blocked 空因拒绝（受阻结算 reason 必带）──
     const noReason = await rejectMessage(driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: summaryTask.slug, localId: summaryTask.localId }, result: 'blocked',
       reason: '', sessionId: 'e2e-jgsd2-executor',
     }))
-    expect(noReason, 'blocked 空因拒绝').toContain('需要 reason')
+    expect(noReason, 'blocked 空因拒绝').toContain('blocked.reason — expected a non-empty string')
 
-    // ── gate 摘要门：type=gate ∧ success ∧ 无 gate 载荷拒 ──
-    const gateTask = await add('gate 缺摘要任务', 'gate')
-    await claim(gateTask)
-    const noGate = await rejectMessage(driver.call('forgeTasks', 'submitTask', {
-      projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, result: 'success',
-      summary: '缺数字摘要（应被拒）', sessionId: 'e2e-jgsd2-executor',
-    }))
-    expect(noGate, 'gate 缺摘要拒绝（数字摘要必带）').toContain('需要 gate 数字摘要')
+    // （gate 摘要门已随 gate 任务类型退役——「需要 gate 数字摘要」拒绝面不再存在）
 
     // ── 非法状态转移：已 completed 再提交 = from 不匹配（库不被破坏）──
     await driver.call('forgeTasks', 'submitTask', {
@@ -253,7 +246,7 @@ test('@web-e2e @m3 gate 提交定式·拒绝面族：AC 清单 / 非法转移 / 
   }
 })
 
-test('@web-e2e @m3 gate 提交定式·受阻径：blocked submit 不经双门（reason 落账）+ gate 失败受阻承接', async ({ sharedLaunch }) => {
+test('@web-e2e @m3 提交定式·受阻径：blocked submit 不经双门（reason 落账）+ 失败 gate 载荷承接', async ({ sharedLaunch }) => {
   test.setTimeout(420_000)
   const { app, page, pageErrors, wsDir, udDir } = sharedLaunch
   try {
@@ -278,12 +271,12 @@ test('@web-e2e @m3 gate 提交定式·受阻径：blocked submit 不经双门（
       blockClassification: { kind: 'new-problem' },
     })
 
-    // ── gate-failure：gate 任务失败结算（可附失败 gate 载荷原样落账）→ blocked 承接 fix 链 ──
-    const gateFailed = await add('gate 失败任务', 'gate')
+    // ── gate-failure：任务失败结算（可附失败 gate 载荷原样落账）→ blocked 承接 fix 链 ──
+    const gateFailed = await add('失败 gate 载荷任务', 'doc')
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: gateFailed.slug, localId: gateFailed.localId }, sessionId: 'e2e-jgsd3-dispatch' })
     await driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: gateFailed.slug, localId: gateFailed.localId }, result: 'blocked',
-      reason: 'Jgsd gate 失败（lint/test 双红——走 fix 链处置）', gate: { compile: true, fmt: true, lint: false, test: false },
+      reason: 'Jgsd 失败结算（lint/test 双红——走 fix 链处置）', gate: { compile: true, fmt: true, lint: false, test: false },
       sessionId: 'e2e-jgsd3-executor',
       blockClassification: { kind: 'new-problem' },
     })
@@ -295,7 +288,7 @@ test('@web-e2e @m3 gate 提交定式·受阻径：blocked submit 不经双门（
           `SELECT result, evidence_json FROM task_settlements WHERE task_id = ? ORDER BY id DESC LIMIT 1`,
         ).get(taskId)
       expect(latest(acBlocked.taskId)?.result, '带 AC 任务受阻径最新结算行 blocked（双门不拦——C4 失败分诊）').toBe('blocked')
-      expect(latest(gateFailed.taskId)?.result, 'gate 失败任务最新结算行 blocked（失败不丢弃）').toBe('blocked')
+      expect(latest(gateFailed.taskId)?.result, '失败任务最新结算行 blocked（失败不丢弃）').toBe('blocked')
       const gates = (() => {
         const evidence = latest(gateFailed.taskId)?.evidence_json
         return evidence == null ? undefined : (JSON.parse(evidence) as { gates?: Record<string, unknown> }).gates

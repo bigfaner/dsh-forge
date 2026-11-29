@@ -1,9 +1,9 @@
 // @feature:dsh-forge-m3-bootstrap-presets @web-e2e
-// M3 5.2 SC7 规格域 gate 与提交定式（PRD Goals SC7 / db-schema §6-24/§6-31）：
+// M3 5.2 SC7 规格域提交定式（PRD Goals SC7 / db-schema §6-24/§6-31）：
 //   ① 带 AC 任务 submit 缺测试证据被拒（ERR_TEST_EVIDENCE_REQUIRED——错误信息含 AC 清单
 //      逐行·Hard Rule 禁裸错误码）；补齐 gate.test 后放行；
-//   ② gate 任务类型退役：success 结算缺 gate 载荷不再拒（已接受的放宽——摘要门随退役摘除）；
-//      带全四门 → gate_json 结构化落账（compile/fmt/lint/test 布尔四项）；
+//   ② success 结算缺 gate 载荷照常放行（gate 摘要门已随 gate 类型退役摘除——非 gate 型
+//      任务无摘要门）；带全四门 → gate_json 结构化落账（compile/fmt/lint/test 布尔四项）；
 //   ③ commit 两态：submit 携 commit_hash → task_records.commit_hash 落账；缺席 → NULL
 //      （提交定式「submit 记录含 commit_hash」= worker 侧定式产物——Conventional Commits
 //      信息面归 5.3 dogfood 运行期断言，本件断账本两态）。
@@ -32,7 +32,7 @@ async function rejectMessage(promise: Promise<unknown>): Promise<string> {
   return promise.then(() => 'unexpectedly-resolved', (cause: unknown) => String((cause as Error)?.message ?? cause))
 }
 
-test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落账 + commit 两态', async ({ sharedLaunch }) => {
+test('@web-e2e @m3 SC7·提交定式：AC 拒含清单 + gate_json 落账 + commit 两态', async ({ sharedLaunch }) => {
   test.setTimeout(420_000)
   const { app, page, pageErrors, wsDir, udDir } = sharedLaunch
   try {
@@ -40,7 +40,7 @@ test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落�
     const projectId = project.id
     const projectKey = projectKeyOf(wsDir)
     const driver = createBridgeDriver(app)
-    await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'SC7 gate 演示' })
+    await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'SC7 提交定式演示' })
     const add = async (title: string, type: string, acceptanceCriteria?: string[]): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
         projectKey, slug: FEATURE, title, type, ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
@@ -65,22 +65,22 @@ test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落�
       commitHash: COMMIT_A, sessionId: 'e2e-sc7-executor',
     })
 
-    // ── ② gate 任务退役放宽：缺 gate 载荷照常结算（不拒）；带全四门 → gate_json 落账 ──
-    const gateTask = await add('SC7 gate 摘要任务', 'gate')
-    await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, sessionId: 'e2e-sc7-dispatch' })
+    // ── ② 非 gate 型任务：缺 gate 载荷照常结算（摘要门已退役）；带全四门 → gate_json 落账 ──
+    const payloadTask = await add('SC7 四门落账任务', 'doc')
+    await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: payloadTask.slug, localId: payloadTask.localId }, sessionId: 'e2e-sc7-dispatch' })
     await driver.call('forgeTasks', 'submitTask', {
-      projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, result: 'success',
-      summary: 'SC7 gate 四门结算', gate: { compile: true, fmt: true, lint: false, test: true },
+      projectKey, taskRef: { slug: payloadTask.slug, localId: payloadTask.localId }, result: 'success',
+      summary: 'SC7 四门结算', gate: { compile: true, fmt: true, lint: false, test: true },
       sessionId: 'e2e-sc7-executor',
     })
-    // 退役放宽独立任务（success 结算后不可重复结算——completed → completed 非法转移）
-    const relaxedTask = await add('SC7 gate 退役放宽任务', 'gate')
+    // 缺载荷放行独立任务（success 结算后不可重复结算——completed → completed 非法转移）
+    const relaxedTask = await add('SC7 缺载荷放行任务', 'doc')
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, sessionId: 'e2e-sc7-dispatch' })
     const relaxed = await driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, result: 'success',
-      summary: '缺 gate 载荷的结算（退役放宽——照常放行）', sessionId: 'e2e-sc7-executor',
+      summary: '缺 gate 载荷的结算（非 gate 型——照常放行）', sessionId: 'e2e-sc7-executor',
     })
-    expect(relaxed, 'gate 任务缺 gate 载荷结算放行（摘要门退役）').toBeTruthy()
+    expect(relaxed, '非 gate 型任务缺 gate 载荷结算放行（摘要门已退役）').toBeTruthy()
 
     // ── ③ commit 两态 + gate 账本断言（task-loop.db task_settlements 域账——域写点单源） ──
     const plainTask = await add('SC7 无 commit 结算任务', 'doc')
@@ -103,7 +103,7 @@ test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落�
         return evidence?.gates
       }
       expect(gatesOf(acTask.taskId), 'AC 任务 gate 四布尔（evidence_json.gates 聚合）').toMatchObject({ compile: true, fmt: true, lint: true, test: true })
-      expect(gatesOf(gateTask.taskId), 'gate 任务 gate 结构化（lint=false 如实）').toMatchObject({ compile: true, fmt: true, lint: false, test: true })
+      expect(gatesOf(payloadTask.taskId), '四门结算 gate 结构化（lint=false 如实）').toMatchObject({ compile: true, fmt: true, lint: false, test: true })
       const plainRow = db.prepare<unknown[], { commit_hash: string | null }>(
         `SELECT commit_hash FROM task_settlements WHERE task_id = ? ORDER BY id DESC LIMIT 1`,
       ).get(plainTask.taskId)
