@@ -542,9 +542,9 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                                 <span className="dswf-ov-doc-icon" aria-hidden="true">
                                   📄
                                 </span>
-                                <span className="dswf-ov-doc-name" title={doc.relPath}>
-                                  {docBaseNameOf(doc.relPath)}
-                                </span>
+                                <Tooltip label={doc.relPath} portal>
+                                  <span className="dswf-ov-doc-name">{docBaseNameOf(doc.relPath)}</span>
+                                </Tooltip>
                                 {doc.dangling ? <span className="dswf-ov-doc-state">（悬空）</span> : null}
                                 <span className="dswf-ov-doc-arrow" aria-hidden="true">
                                   ›
