@@ -116,6 +116,38 @@ function textOf(text: string): readonly { readonly type: "text"; readonly text: 
 
 const RECORD_TOOL = "record_impl_checkpoint";
 
+// mark 的「review-wave-<n>」带序数形态：词表里的 review-wave-N 以 N 为占位、波序数走 wave_seq，
+// 调用方按提示措辞写成 review-wave-1 时在此归一，不再拒收（bug 6171ecd4）。
+const WAVE_MARK = "review-wave-N";
+const NUMBERED_WAVE_MARK = /^review-wave-(\d+)$/;
+
+/**
+ * mark 收窄：词表原样命中即过；review-wave-<n> 归一为 review-wave-N + wave_seq。
+ * 带序数形态与显式 wave_seq 同给时须一致；非正整数序数（如 0）不归一，回落词表拒绝。
+ */
+function checkpointMarkOf(
+  a: Record<string, unknown>,
+  explicitWaveSeq: number | undefined,
+): { mark: CheckpointMark; waveSeq?: number } {
+  const raw = a["mark"];
+  const numbered = typeof raw === "string" ? NUMBERED_WAVE_MARK.exec(raw) : null;
+  if (numbered === null) {
+    // 词表原样命中（含字面量 review-wave-N）；显式 wave_seq 原样透传，由域侧裁定可否携带
+    const mark = requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL);
+    return { mark, ...(explicitWaveSeq !== undefined ? { waveSeq: explicitWaveSeq } : {}) };
+  }
+  const waveSeq = Number(numbered[1]);
+  if (!Number.isInteger(waveSeq) || waveSeq < 1) {
+    throw new Error(`${RECORD_TOOL}: mark must be one of [${CHECKPOINT_MARKS.join(", ")}]`);
+  }
+  if (explicitWaveSeq !== undefined && explicitWaveSeq !== waveSeq) {
+    throw new Error(
+      `${RECORD_TOOL}: mark ${raw} 与 wave_seq ${String(explicitWaveSeq)} 的波序数不一致——只给其一，或两者相同`,
+    );
+  }
+  return { mark: WAVE_MARK, waveSeq };
+}
+
 /** 参数防御性收窄 */
 export function parseRecordImplCheckpointArgs(args: unknown): {
   slug: string;
@@ -125,11 +157,10 @@ export function parseRecordImplCheckpointArgs(args: unknown): {
   snapshots: CheckpointSnapshots;
 } {
   const a = requireArgsObject(args, RECORD_TOOL);
-  const waveSeq = optionalPositiveInteger(a, "wave_seq", RECORD_TOOL);
+  const wave = checkpointMarkOf(a, optionalPositiveInteger(a, "wave_seq", RECORD_TOOL));
   return {
     slug: requiredString(a, "slug", RECORD_TOOL),
-    mark: requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL),
-    ...(waveSeq !== undefined ? { waveSeq } : {}),
+    ...wave,
     baseCommitHash: requiredString(a, "base_commit_hash", RECORD_TOOL),
     snapshots: snapshotsInputOf(a, RECORD_TOOL),
   };
@@ -140,12 +171,16 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
   return {
     name: RECORD_TOOL,
     description:
-      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). Args: slug (container slug), mark (first-pass-complete / retro-done / review-wave-N / stabilized / merged / derived-to-child), base_commit_hash (container branch HEAD at mark time), optional wave_seq (review-wave-N only — omit to auto-increment), optional snapshots counters (default zero). Milestone marks are unique per (container, mark, wave_seq); duplicates are rejected. Zero business rules here — validation and persistence live in the checkpoints domain.",
+      "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). Args: slug (container slug), mark (first-pass-complete / retro-done / review-wave-N / stabilized / merged / derived-to-child; N is a placeholder — pass review-wave-N with optional wave_seq, or the shorthand review-wave-<n>), base_commit_hash (container branch HEAD at mark time), optional wave_seq (review-wave-N only — omit to auto-increment), optional snapshots counters (default zero). Milestone marks are unique per (container, mark, wave_seq); duplicates are rejected. Zero business rules here — validation and persistence live in the checkpoints domain.",
     parameters: {
       type: "object",
       properties: {
         slug: { type: "string", description: "Container slug the checkpoint attaches to." },
-        mark: { type: "string", description: "Checkpoint mark — one of the five milestone marks plus derived-to-child." },
+        mark: {
+          type: "string",
+          description:
+            "Checkpoint mark — one of the five milestone marks plus derived-to-child. For review waves pass 'review-wave-N' (wave number via wave_seq) or 'review-wave-<n>' shorthand.",
+        },
         wave_seq: { type: "number", description: "Wave number, review-wave-N only (positive integer; omit = auto-increment max+1)." },
         base_commit_hash: { type: "string", description: "Container branch HEAD commit hash at mark time." },
         snapshots: {
