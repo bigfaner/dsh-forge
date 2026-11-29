@@ -8,6 +8,7 @@
 //      缺席（单装缺省形态）= 整链零装配零行为变化（AC4 回归锚）。
 // home 缺席 / db 打开失败 = 整体降级缺席（返回 undefined——零 provide，fail-soft 诊断留痕不阻载）。
 import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   FORGE_BASE_DIR_ENTRIES,
@@ -18,16 +19,20 @@ import {
   resolveProjectKey,
   type ForgeDirDeclaration,
 } from "@dsh-forge/lib-path";
+import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT } from "@dsh-forge/lib-api/dto/forge";
 import { domainDbFileName, openDomainDb, type DomainDb } from "../db/connection.js";
 import { createCheckpointsService, type CheckpointsService } from "../domain/checkpoints/service.js";
 import { listDistinctProjectKeys } from "../domain/tasks/query.js";
 import { renderWorkerContext } from "../domain/tasks/worker-context.js";
 import { taskLogsDirOf } from "../domain/tasks/task-logs-dir.js";
 import { createTasksService, type TasksService } from "../domain/tasks/service.js";
+import type { TaskCard } from "../domain/tasks/types.js";
 import { createForgeEventBus } from "../events/bus.js";
-import { attachForgeLogListener } from "../events/log-listener.js";
+import { attachForgeLogListener, forgeLogFileOf, readForgeEventLog } from "../events/log-listener.js";
 import { createForgeEventSink, type ForgeEventSink } from "../events/sink.js";
 import { scanRetroMaterials, type RetroMaterials } from "../loop/retro-materials.js";
+import { flywheelMetricsOf, usedFixRoundsOf } from "../loop/driver.js";
+import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopFlywheelRecord, type LoopRecord, type LoopRebuildStateSnapshot } from "../loop/registry.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
 import type { TaskEvents, TasksVerbDeps } from "../domain/tasks/types.js";
 
@@ -80,6 +85,12 @@ export interface TaskLoopAssemblyConfig {
    * 缺席 = persona 零追加。单源 = lib-path deriveTaskStoreDir + taskDocRelPath。
    */
   readonly resolveWorkerContext?: TasksVerbDeps["resolveWorkerContext"];
+  /**
+   * 循环登记表注入缝（end-of-loop-instruction 1.8——重建径的写入目标）：生产装配由
+   * 插件装配面传入循环内核共用单例；缺席 = 装配自建（经 TaskLoopAssembly.registry
+   * 暴露）。注入点即组合根——正式装配路径零测试配置切换。
+   */
+  readonly registry?: LoopAwaitingRegistry;
 }
 
 type AssemblyDiag = (line: string, level?: DiagLevel) => void;
@@ -300,6 +311,11 @@ export interface TaskLoopAssembly {
    * 245bacf3：钩子不得绕开归拢直派 worktree 键。会话目录缺席 = fail-loud 拒解析）。
    */
   readonly projectKeyOfCwd: (workspaceDir: string) => string;
+  /**
+   * 循环登记表（双册单例——活循环册 + 等待处理册）：驱动器/工具壳消费活循环册；
+   * 启动重建径把等待处理的登记写回等待处理册（reconcile 内）。
+   */
+  readonly registry: LoopAwaitingRegistry;
   /** 启动对账（reconcileInterrupted 全域——fail-soft 降级不阻载，诊断留痕）。 */
   readonly reconcile: () => Promise<void>;
   /** 库句柄关闭（插件 disposer 透传）。 */
@@ -410,6 +426,17 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
           });
         }
       : undefined;
+  // 循环登记表（双册单例——注入缝在场即取用，缺席自建；重建径写等待处理册的目标）
+  const registry = config.registry ?? createLoopRegistry();
+  const rebuildAwaiting = createAwaitingRebuild({
+    db,
+    tasks,
+    checkpoints,
+    registry,
+    ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
+    ...(forgeEvents !== undefined ? { forgeEvents } : {}),
+    ...(diag !== undefined ? { diag } : {}),
+  });
   return {
     db,
     tasks,
@@ -421,6 +448,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
     ...(retroMaterialsOf !== undefined ? { retroMaterialsOf } : {}),
     projectKeyOfCwd,
+    registry,
     async reconcile(): Promise<void> {
       // 启动对账（装配时点进程内循环登记表恒空 = registryEmpty true）——全域键逐容器收敛
       // in_progress ∧ loop_sourced 中断态；失败 = 降级 warn 留痕（AGENTS §7 不静默）。
@@ -430,6 +458,8 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
           diag?.(`[task-loop] 启动对账：project ${projectKey} 收敛 ${result.reconciled.length} 条中断任务`, "info");
         }
       }
+      // 重建步（对账后追加——end-of-loop-instruction 1.8）：等待处理的登记按 loop-state 重建
+      await rebuildAwaiting();
     },
     dispose(): void {
       detachLogListener?.();
@@ -441,4 +471,260 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
 /** 任务目录缺省约定单源：显式 config.home > env DSH_HOME（project 实况同径；双缺 = undefined）。 */
 export function resolveTaskLoopHome(config: Pick<TaskLoopAssemblyConfig, "home">): string | undefined {
   return config.home ?? process.env.DSH_HOME;
+}
+
+// ─────────────────────────── 重启重建等待处理的登记（end-of-loop-instruction 1.8） ───────────────────────────
+
+/** loop-state 事件行窄读（dispatch.jsonl payload——重建读面只取词表字段） */
+interface LoopStateEventRow {
+  readonly ts: number;
+  readonly state: LoopRebuildStateSnapshot;
+  readonly ownerSessionId: string;
+  readonly takeoverSessions: readonly string[];
+}
+
+/** 重建径收录的等待处理族 verb（写入时点表——startup/stop/无事件不重建，类型面即文档） */
+const REBUILD_VERBS: ReadonlySet<string> = new Set(["suspend", "finish-all", "timeout", "halt"]);
+
+/** 事件行 → loop-state 窄读（verb 不在等待处理族 = undefined——不重建信号同形） */
+function loopStateRowOf(event: { readonly ts?: unknown; readonly payload?: unknown }): LoopStateEventRow | undefined {
+  const payload = event.payload as
+    | { verb?: unknown; scenario?: unknown; status?: unknown; ownerSessionId?: unknown; takeoverSessions?: unknown }
+    | undefined;
+  if (payload === undefined || typeof payload !== "object") return undefined;
+  const verb = typeof payload.verb === "string" ? payload.verb : "";
+  if (!REBUILD_VERBS.has(verb)) return undefined;
+  if (typeof payload.scenario !== "string" || typeof payload.ownerSessionId !== "string" || payload.ownerSessionId === "") {
+    return undefined;
+  }
+  const takeover = Array.isArray(payload.takeoverSessions)
+    ? payload.takeoverSessions.filter((s): s is string => typeof s === "string" && s !== "")
+    : [];
+  return {
+    ts: typeof event.ts === "number" ? event.ts : 0,
+    state: { verb: verb as LoopRebuildStateSnapshot["verb"], scenario: payload.scenario, status: typeof payload.status === "string" ? payload.status : "" },
+    ownerSessionId: payload.ownerSessionId,
+    takeoverSessions: takeover,
+  };
+}
+
+/** 逐容器任务枚举（task_tasks 的 project_key × slug 去重——重建扫描面单源查询） */
+function listDistinctContainers(db: DomainDb): readonly { readonly projectKey: string; readonly slug: string }[] {
+  return db.db
+    .prepare<unknown[], { project_key: string; slug: string }>(
+      `SELECT DISTINCT project_key, slug FROM task_tasks ORDER BY project_key, slug`,
+    )
+    .all()
+    .map((row) => ({ projectKey: row.project_key, slug: row.slug }));
+}
+
+/** 循环来源的已挂起任务键集（'slug/localId'——最新 claim 行 loop_sourced=1 判据，reconcile.ts 同谓词单源口径） */
+function leftoverSuspendedKeysOf(db: DomainDb, projectKey: string, slug: string): readonly string[] {
+  return (
+    db.db
+      .prepare<unknown[], { task_key: string }>(
+        `SELECT t.slug || '/' || t.local_id AS task_key
+         FROM task_tasks t
+         WHERE t.project_key = ? AND t.slug = ? AND t.task_status = 'suspended'
+           AND (SELECT r.loop_sourced FROM task_records r
+                WHERE r.task_id = t.id AND r.verb = 'claim'
+                ORDER BY r.created_at DESC, r.id DESC LIMIT 1) = 1
+         ORDER BY t.created_at, t.id`,
+      )
+      .all(projectKey, slug)
+      .map((row) => row.task_key)
+  );
+}
+
+/** 最新 blocked 结算窄读（reason = evidence_json.reason；commitHash = commit_hash） */
+function blockedSettlementOf(db: DomainDb, taskId: string): { readonly reason?: string; readonly commitHash?: string } {
+  const row = db.db
+    .prepare<unknown[], { commit_hash: string | null; evidence_json: string | null }>(
+      `SELECT commit_hash, evidence_json FROM task_settlements
+       WHERE task_id = ? AND result = 'blocked'
+       ORDER BY created_at DESC, seq DESC LIMIT 1`,
+    )
+    .get(taskId);
+  if (row === undefined) return {};
+  let reason: string | undefined;
+  if (row.evidence_json !== null) {
+    try {
+      const evidence = JSON.parse(row.evidence_json) as { reason?: unknown };
+      if (typeof evidence.reason === "string" && evidence.reason !== "") reason = evidence.reason;
+    } catch {
+      // 畸形 evidence_json = 该键缺席（降级不炸读面）
+    }
+  }
+  const commitHash = row.commit_hash !== null && row.commit_hash !== "" ? row.commit_hash : undefined;
+  return { ...(reason !== undefined ? { reason } : {}), ...(commitHash !== undefined ? { commitHash } : {}) };
+}
+
+/** fix 链深度（沿 sourceTask 链上溯计数——driver fixChainOf 同口径的容器内本地版） */
+function fixChainDepthOf(cards: readonly TaskCard[], task: TaskCard): number | undefined {
+  const byKey = new Map(cards.map((c) => [`${c.slug}/${c.localId}`, c] as const));
+  let depth = 0;
+  let ref: TaskCard | undefined = task;
+  while (ref !== undefined) {
+    depth += 1;
+    ref = ref.sourceTask === undefined ? undefined : byKey.get(`${ref.sourceTask.slug}/${ref.sourceTask.localId}`);
+  }
+  return depth === 0 ? undefined : depth;
+}
+
+/** verb → 终态标记（loopEnd——S5/S6 专用体判读；suspend 无终态标记，走挂起投影渲染 S3） */
+const LOOP_END_BY_VERB: Readonly<Record<Exclude<LoopRebuildStateSnapshot["verb"], "suspend">, string>> = {
+  "finish-all": "finished-all",
+  timeout: "timeout",
+  halt: "halted",
+};
+
+/** 重建步骤依赖（装配闭包投影——库与运行时目录的现算面全部经注入收敛） */
+interface AwaitingRebuildDeps {
+  readonly db: DomainDb;
+  readonly tasks: TasksService;
+  readonly checkpoints: CheckpointsService;
+  readonly registry: LoopAwaitingRegistry;
+  readonly containerDirOf?: (projectKey: string) => string;
+  /** 会话 → 容器目录记忆缝（重建时为发起与接管会话补记——认领/渲染径的落盘前提） */
+  readonly forgeEvents?: ForgeEventSink;
+  readonly diag?: AssemblyDiag;
+}
+
+/**
+ * 启动重建等待处理的登记（reconcile 对账后追加步——end-of-loop-instruction 1.8）：
+ * 逐容器（task_tasks 去重枚举）读 dispatch.jsonl 取最后一条 loop-state——
+ * · finish-all/timeout/halt/suspend：重建为等待处理的登记，发起会话与接管集取自事件；
+ *   计数（taskStats）、阻塞信息（blocked 结算行 + 任务目录派生）与飞轮指标
+ *   （flywheelMetricsOf/usedFixRoundsOf）现算一次写入，之后渲染不再查库；
+ * · suspend：重建为挂起投影（suspended.deadlock——按 S3 渲染），scenario 沿用原值；
+ * · 容器内循环来源的已挂起任务不论 verb 一律入 rebuild.leftoverSuspended（循环级「遗留」行）；
+ * · startup/stop/无事件：不重建。
+ * 多条登记按事件时间先后排序入册；全径 fail-soft——单容器失败 warn 留痕不阻载。
+ * 注：`loop-rebuild` 状态日志事件待 lib 事件全集收录后接线（bus 信封守卫 fail-loud，
+ * 类型缺席即拒发——不预埋必炸的发射点）。
+ */
+function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
+  return async (): Promise<void> => {
+    const containerDirOf = deps.containerDirOf;
+    if (containerDirOf === undefined) {
+      deps.diag?.("[task-loop] 重建缺席：tasksHome 未注入（容器目录解析缝缺席）——dispatch.jsonl 读面不可达", "info");
+      return;
+    }
+    const candidates: { record: LoopRecord; ts: number; containerDir: string }[] = [];
+    for (const container of listDistinctContainers(deps.db)) {
+      try {
+        const containerDir = containerDirOf(container.projectKey);
+        const events = readForgeEventLog(forgeLogFileOf(containerDir, container.slug));
+        let last: LoopStateEventRow | undefined;
+        for (let i = events.length - 1; i >= 0; i -= 1) {
+          const row = loopStateRowOf(events[i]!);
+          if (row !== undefined) {
+            last = row;
+            break;
+          }
+        }
+        if (last === undefined) continue; // 无（可重建的）loop-state——不重建，无告警（常态面）
+        const record = await buildRebuiltRecord({
+          db: deps.db,
+          tasks: deps.tasks,
+          checkpoints: deps.checkpoints,
+          projectKey: container.projectKey,
+          slug: container.slug,
+          containerDir,
+          last,
+        });
+        candidates.push({ record, ts: last.ts, containerDir });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        deps.diag?.(`[task-loop] 重建降级：容器 ${container.slug}（${container.projectKey}）——${message}`, "warn");
+      }
+    }
+    // 事件时间先后入册（Map 保序——逐条渲染序与 spec 排序口径同源）
+    for (const candidate of [...candidates].sort((a, b) => a.ts - b.ts)) {
+      deps.registry.awaitHandling(candidate.record);
+      // 补记容器目录（发起 + 接管集——写者归属判定的落盘前提）
+      deps.forgeEvents?.remember(candidate.record.ownerSessionId, candidate.containerDir);
+      for (const sessionId of candidate.record.takeoverSessions) {
+        deps.forgeEvents?.remember(sessionId, candidate.containerDir);
+      }
+      deps.diag?.(
+        `[task-loop] 重建等待处理登记：容器 ${candidate.record.source.slug}（verb=${candidate.record.rebuild?.lastLoopState.verb ?? ""}）`,
+        "info",
+      );
+    }
+  };
+}
+
+/** 单容器重建记录组装（现算三件套——计数/阻塞信息/飞轮，一次写齐） */
+async function buildRebuiltRecord(input: {
+  readonly db: DomainDb;
+  readonly tasks: TasksService;
+  readonly checkpoints: CheckpointsService;
+  readonly projectKey: string;
+  readonly slug: string;
+  readonly containerDir: string;
+  readonly last: LoopStateEventRow;
+}): Promise<LoopRecord> {
+  const { projectKey, slug, last } = input;
+  const [stats, cards] = await Promise.all([
+    input.tasks.taskStats({ projectKey, slug }),
+    input.tasks.listTasks({ projectKey, slug }),
+  ]);
+  const blockedCards = cards.filter((card) => card.taskStatus === "blocked");
+  const blockedInfo: LoopBlockedTaskInfo[] = blockedCards.map((card) => {
+    const taskDir = taskLogsDirOf(input.containerDir, slug, card.localId);
+    const settlement = blockedSettlementOf(input.db, card.taskId);
+    const fixRound = fixChainDepthOf(cards, card);
+    return {
+      taskKey: `${card.slug}/${card.localId}`,
+      title: card.title,
+      ...(card.expert !== undefined && card.expert !== "" ? { expert: card.expert } : {}),
+      ...(settlement.reason !== undefined ? { reason: settlement.reason } : {}),
+      ...(settlement.commitHash !== undefined ? { commitHash: settlement.commitHash } : {}),
+      resumeDoc: join(taskDir, "resume.md"),
+      incidentDir: join(taskDir, "_incident"),
+      ...(fixRound !== undefined ? { fixRound } : {}),
+    };
+  });
+  // 飞轮指标（纯函数直算——阈值取 settings 缺席默认值；装配面零 settings 缝，缺省即 6）
+  const checkpointRows = await input.checkpoints.listCheckpoints({ projectKey, slug });
+  const metrics = flywheelMetricsOf(checkpointRows, FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT);
+  const flywheel: LoopFlywheelRecord = {
+    passRate: metrics.passRate,
+    reworkRatio: metrics.reworkRatio,
+    waveCount: metrics.waveCount,
+    fixDensity: metrics.fixDensity,
+    threshold: FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT,
+    overThreshold: metrics.overThreshold,
+    usedRounds: usedFixRoundsOf(checkpointRows),
+  };
+  const leftover = leftoverSuspendedKeysOf(input.db, projectKey, slug);
+  return {
+    id: randomUUID(),
+    source: { slug },
+    ownerSessionId: last.ownerSessionId,
+    projectId: projectKey,
+    takeoverSessions: new Set(last.takeoverSessions),
+    progress: { completed: stats.byStatus.completed, pending: stats.byStatus.pending, blocked: stats.byStatus.blocked },
+    ...(blockedInfo.length > 0 ? { blockedInfo } : {}),
+    flywheel,
+    ...(last.state.verb === "suspend"
+      ? {
+          suspended: {
+            escalation: {
+              kind: "deadlock",
+              ownerSessionId: last.ownerSessionId,
+              source: { slug },
+              blockedItems: blockedCards.map((card) => ({ taskKey: `${card.slug}/${card.localId}`, note: card.title })),
+            },
+            since: last.ts,
+          },
+        }
+      : { loopEnd: LOOP_END_BY_VERB[last.state.verb as Exclude<LoopRebuildStateSnapshot["verb"], "suspend">] }),
+    rebuild: {
+      lastLoopState: last.state,
+      ts: last.ts,
+      ...(leftover.length > 0 ? { leftoverSuspended: leftover } : {}),
+    },
+  };
 }

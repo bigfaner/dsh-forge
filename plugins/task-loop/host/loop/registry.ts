@@ -81,6 +81,35 @@ export interface LoopRecord {
    * 语义，fail-soft 收口零受阻）
    */
   flywheel?: LoopFlywheelRecord;
+  /**
+   * 重启重建投影（end-of-loop-instruction 1.8——重建径写入，运行径零写）：
+   * · lastLoopState = 容器 dispatch.jsonl 最后一条 loop-state 快照——suspend 重建时
+   *   scenario 沿用原值（渲染与后续消费面的场景词单源；认领径的沿用上一条记忆仍归
+   *   driver 的实例域 WeakMap，重建登记无该记忆 = 回落确认清除词，两径互不替代）；
+   * · ts = 该事件时点（多容器重建按事件时间先后排序）；
+   * · leftoverSuspended = 容器内循环来源的已挂起任务键集（'slug/localId'）——循环级
+   *   「遗留」行数据源，不论最后一条 verb 为哪个，非空即列；循环再启动时按登记
+   *   生命周期恢复为待处理。
+   */
+  rebuild?: LoopRebuildProjection;
+}
+
+/** loop-state 快照（登记侧词表单份——driver 的 LoopStateSnapshot 同形，registry 不 import driver 防成环；
+ *  词表开放 string 同 lib LoopStatePayload——重建读面直取事件原文，场景词映射归渲染面收窄） */
+export interface LoopRebuildStateSnapshot {
+  /** 重建径只收等待处理族（startup/stop 不重建——类型面即文档） */
+  readonly verb: "suspend" | "finish-all" | "timeout" | "halt";
+  readonly scenario: string;
+  readonly status: string;
+}
+
+/** 重启重建投影行（LoopRecord.rebuild 的形状——重建径单写点） */
+export interface LoopRebuildProjection {
+  readonly lastLoopState: LoopRebuildStateSnapshot;
+  /** loop-state 事件时点（毫秒——多登记排序锚） */
+  readonly ts: number;
+  /** 循环来源的已挂起任务键集（空集 = 键缺席语义，渲染面零「遗留」行） */
+  readonly leftoverSuspended?: readonly string[];
 }
 
 /**
