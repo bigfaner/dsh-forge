@@ -54,6 +54,8 @@ export interface WorktreeRpcHostInjection {
   /** 豁免补点 debug emit 缝（diag-milestone-coverage——host emitDiag('worktree-git', debug)；
    *  级别门默认关；缺席 = 零 emit） */
   readonly debugDiag?: ((message: string) => void) | undefined
+  /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8——宿主侧装配路径经能力服务携带） */
+  readonly infoDiag?: ((message: string) => void) | undefined
   /** forge/binding-mismatch 漂移推送缝（host ctx.emit → forge-stream 镜像） */
   readonly bindingMismatchEmit?: ((payload: ForgeBindingMismatchEvent) => void) | undefined
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
@@ -89,6 +91,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     bindDriftDiag,
     bindingMismatchEmit,
     debugDiag,
+    infoDiag,
     aheadBehindTtlMs,
   } = injection
   const service: WorktreeRpcServiceWithSendGuardSeal = createWorktreeRpcService({
@@ -105,6 +108,7 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     bindDriftDiag,
     bindingMismatchEmit,
     debugDiag,
+    infoDiag,
     aheadBehindTtlMs,
   })
   let revoke: (() => void) | undefined

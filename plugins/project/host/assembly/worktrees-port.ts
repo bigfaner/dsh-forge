@@ -25,6 +25,10 @@ export interface WorktreesPortDeps {
   readonly onDiag: SeamDiag;
   /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒；缺席 = 缺省） */
   readonly aheadBehindTtlMs?: number | undefined;
+  /** 清单缓存命中 debug 发射面（bug 5a9568c8——host/index.ts 基于 diagEmit 构造下发） */
+  readonly debugDiag?: ((message: string) => void) | undefined;
+  /** 清单缓存失效/监听退回 info 发射面（bug 5a9568c8 同缝；缺席 = warn 缝带级别兜底） */
+  readonly infoDiag?: ((message: string) => void) | undefined;
 }
 
 /**
@@ -63,6 +67,8 @@ export function createWorktreesResident(deps: WorktreesPortDeps): () => Worktree
       workspaceRegistry: deps.workspaceRegistry,
       sessionPersistence,
       warn: deps.onDiag,
+      debugDiag: deps.debugDiag,
+      infoDiag: deps.infoDiag,
       aheadBehindTtlMs: deps.aheadBehindTtlMs,
     }));
   return (): WorktreeServicePort => {

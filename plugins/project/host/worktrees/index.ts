@@ -130,6 +130,10 @@ export interface GitWorktreeCapability {
   getExtensionPoints(): GitWorktreeExtensionPoints
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发——host 侧消费面；缺席 = 缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
+  /** 清单缓存命中 debug 发射面（bug 5a9568c8——宿主侧装配路径经能力服务携带；缺席 = 零发射） */
+  readonly debugDiag?: ((message: string) => void) | undefined
+  /** 清单缓存失效/监听退回 info 发射面（bug 5a9568c8 同缝；缺席 = warn 缝带级别兜底） */
+  readonly infoDiag?: ((message: string) => void) | undefined
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -149,6 +153,10 @@ export interface GitWorktreePluginConfig extends GitWorktreeExtensionPointOverri
   /** aheadBehind 缓存有效期毫秒（ProjectHostConfig 水源透传；随能力服务下发，
    *  宿主侧两条装配路径消费；缺席 = 缺省 60 秒） */
   aheadBehindTtlMs?: number | undefined
+  /** 清单缓存命中 debug 发射缝（bug 5a9568c8——随能力服务下发宿主侧装配路径） */
+  debugDiag?: ((message: string) => void) | undefined
+  /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8 同缝） */
+  infoDiag?: ((message: string) => void) | undefined
 }
 
 /**
@@ -202,6 +210,8 @@ const gitWorktreePlugin: GitWorktreePlugin = Object.assign(
           provided = provide.call(face, GIT_WORKTREE_SERVICE, {
             getExtensionPoints,
             aheadBehindTtlMs: config.aheadBehindTtlMs,
+            debugDiag: config.debugDiag,
+            infoDiag: config.infoDiag,
           } satisfies GitWorktreeCapability)
           return
         }

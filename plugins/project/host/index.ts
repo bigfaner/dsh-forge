@@ -147,6 +147,12 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
       ? (payload: Omit<DiagEventPayload, "process">): void =>
           emitDiagOrFallback((p) => (faceEmit as (e: string, p: unknown) => unknown).call(face, DIAG_EVENT, { ...p, process: "main" }), payload)
       : undefined;
+  // bug 5a9568c8：清单缓存诊断发射面（常驻路径 + worktreePlugin 能力缝共源）——基于
+  // diagEmit 按级别构造；emit 缺席 = undefined（debug 保持零发射，info 退 warn 缝带级别）。
+  const worktreeCacheDiagOf = (level: "debug" | "info"): ((message: string) => void) | undefined =>
+    diagEmit === undefined ? undefined : (message: string): void => diagEmit({ event: "worktree-cache", level, message });
+  const worktreeCacheDebugDiag = worktreeCacheDiagOf("debug");
+  const worktreeCacheInfoDiag = worktreeCacheDiagOf("info");
   // forge 根解析（§2.4 单点）：patch 下发 config.forgeHome > tasksHome dirname > 运行期
   // 现查官方 dshHomePath 服务（防御读取，AGENTS 1.6）> 降级 ~/.dsh/forge + warn（含
   // 「dshHomePath 缺席」字样，经诊断发射面——不直落 console）。
@@ -245,6 +251,8 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     rootService: rootServiceOf(face),
     onDiag: diag,
     aheadBehindTtlMs: config.aheadBehindTtlMs,
+    debugDiag: worktreeCacheDebugDiag,
+    infoDiag: worktreeCacheInfoDiag,
   });
 
   // 三运行时事实自装配（forge-dirs-unification §2.4/§2.6）：workspaceRoot 经官方宿主工作区面
@@ -413,7 +421,13 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     }
   });
   // worktree 域插件组合装载（诊断缝透传——装配失败/能力缺席语义归插件自身 fail-soft 面）
-  const disposeWorktrees = worktreePlugin(ctx, { diag: (line) => diag(line), aheadBehindTtlMs: config.aheadBehindTtlMs });
+  const disposeWorktrees = worktreePlugin(ctx, {
+    diag: (line) => diag(line),
+    aheadBehindTtlMs: config.aheadBehindTtlMs,
+    // bug 5a9568c8：清单缓存诊断发射面随能力服务下发（宿主侧装配路径经 gitWorktree 能力消费）
+    debugDiag: worktreeCacheDebugDiag,
+    infoDiag: worktreeCacheInfoDiag,
+  });
   return () => {
     closeAllWorktreeListWatchers();
     disposeWorktrees();

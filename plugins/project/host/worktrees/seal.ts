@@ -32,8 +32,8 @@ export function createSealChannel(ctx: WorktreeServiceContext, bind: BindEvents)
     openRead: async (sessionId: string) => deps.sessionPersistence?.open(sessionId, 'read') as never,
   }
   // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射）、失效与监听
-  // 退回 info（经本面 warn 出口）——生产路径零 console 直落。
-  const cacheDiag: WorktreeListDiag = { debug: (line) => deps.debugDiag?.(line), info: (line) => deps.warn?.(line) }
+  // 退回 info（经 warn 缝带级别——bug 5a9568c8）——生产路径零 console 直落。
+  const cacheDiag: WorktreeListDiag = { debug: (line) => deps.debugDiag?.(line), info: (line) => deps.warn?.(line, 'info') }
 
   return async function sealStateOf(request, callOptions: SealCallOptions = {}) {
     if (request.cwd !== undefined && (await ctx.cachedResolve(request.cwd)) === null) {

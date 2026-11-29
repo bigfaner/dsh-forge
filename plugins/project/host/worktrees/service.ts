@@ -22,7 +22,7 @@ import {
   worktreeStatus,
 } from './worktree-ops.js'
 import type { GitWorktreeExtensionPoints } from './extension-points.js'
-import { consoleDiagFallback } from './diag-fallback.js'
+import { consoleDiagFallback, type DiagLevel } from './diag-fallback.js'
 import { normalizePathForCompare } from './seal-guard.js'
 import type { WorktreeBindAppendTarget } from './session-attach.js'
 import {
@@ -200,7 +200,9 @@ export interface WorktreeServiceDeps {
   /** 显式关闭清单缓存文件监听挂接（判定前提为「缓存语义不含监听失效」的用例关闭面） */
   readonly listWatch?: false | undefined
   readonly onWorktreeSetChanged?: ((worktreePath?: string) => Promise<void> | void) | undefined
-  readonly warn?: (message: string) => void
+  readonly warn?: (message: string, level?: DiagLevel) => void
+  /** 缓存失效/监听退回 info 级发射面（bug 5a9568c8——生产装配下发；缺席 = 经 warn 缝带级别） */
+  readonly infoDiag?: ((message: string) => void) | undefined
   readonly createDiag?: (message: string) => void
   readonly bindDiag?: (message: string) => void
   readonly bindWarnDiag?: (message: string) => void
@@ -226,9 +228,12 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   const defaultBranchImpl = deps.defaultBranchOp ?? defaultBranchOp
   const worktreeStatusImpl = deps.worktreeStatusOp ?? worktreeStatus
   const aheadBehindOpImpl = deps.aheadBehindOp ?? aheadBehindOp
-  // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射）、失效与监听
-  // 退回 info（经本面 warn 出口）。生产零 console 直落。
-  const cacheDiag: WorktreeListDiag = { debug: (line) => deps.debugDiag?.(line), info: (line) => warn(line) }
+  // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射，不落 console）、
+  // 失效与监听退回 info（infoDiag 发射面优先，缺席 = warn 缝带级别——bug 5a9568c8）。
+  const cacheDiag: WorktreeListDiag = {
+    debug: (line) => deps.debugDiag?.(line),
+    info: (line) => (deps.infoDiag !== undefined ? deps.infoDiag(line) : warn(line, 'info')),
+  }
   // 绑定表失效锚薄封装（恒不抛——刷新失败 = 表停在旧快照，下次 boot/注册自愈）。
   const notifyWorktreeSetChanged = async (worktreePath?: string): Promise<void> => {
     if (deps.onWorktreeSetChanged === undefined) return

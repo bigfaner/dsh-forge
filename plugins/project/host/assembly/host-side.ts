@@ -148,6 +148,23 @@ export function assembleProjectHostSide(
         return undefined // 服务未装载（旧环境/插件行缺席）——零归属面
       }
     }
+    // bug 5a9568c8：清单缓存诊断发射面（宿主侧装配路径）——经 gitWorktree 能力服务携带
+    //（本包内闭环，同 aheadBehindTtlMs 径）；provide 晚于本装配可达 → 逐调用现查惰性取法
+    //（AGENTS 1.6 检测永不缓存同径）；能力缺席/读取异常 = 该条零发射（debug）/退 warn 缝带级别（info）。
+    interface CacheDiagCapabilityFace {
+      readonly debugDiag?: ((message: string) => void) | undefined
+      readonly infoDiag?: ((message: string) => void) | undefined
+    }
+    const capabilityCacheDiagOf =
+      (pick: (cap: CacheDiagCapabilityFace) => ((message: string) => void) | undefined) =>
+      (message: string): void => {
+        try {
+          const cap = getGitWorktree() as CacheDiagCapabilityFace | undefined
+          pick(cap ?? {})?.(message)
+        } catch {
+          // 诊断不反压缓存判定链（fail-soft 同 bindingMismatchEmit 口径）
+        }
+      }
     const assembled = createHostWorktreeRpc({
       getGitWorktree: getGitWorktree as never,
       sessionController,
@@ -195,6 +212,9 @@ export function assembleProjectHostSide(
       },
       // project-git-read-caching 2.2：aheadBehind 缓存有效期（插件装载配置下发到 service）
       aheadBehindTtlMs: deps.aheadBehindTtlMs,
+      // bug 5a9568c8：清单缓存诊断发射面（经能力服务惰性携带——debug 命中 / info 失效退回）
+      debugDiag: capabilityCacheDiagOf((cap) => cap.debugDiag),
+      infoDiag: capabilityCacheDiagOf((cap) => cap.infoDiag),
     })
     // G7① 发送拦截撤销缝（装配门在工厂内——能力解析后 install，关停链 revoke）
     return { service: assembled.service, revokeSendGuard: assembled.revokeSendGuard }
