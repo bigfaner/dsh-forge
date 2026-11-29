@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
-import { renderStateSection } from "../../host/loop/injection.js";
+import { renderInjection, resetLoopInjectionLog } from "../../host/loop/injection.js";
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
@@ -63,6 +63,11 @@ function toolDeps(
 const execOf = (sessionId: string): TaskToolExecFace => ({ sessionId });
 const SLUG = "alpha";
 
+/** renderInjection 单登记全链视图（认领响应同文口径的对照径——同会话刚入接管集即 entitled） */
+function singleRecordView(record: LoopRecord): Pick<LoopAwaitingRegistry, "all" | "awaitingAll"> {
+  return { all: () => [], awaitingAll: () => [record] };
+}
+
 describe("dispatch_task · 等待处理登记（认领与重开）", () => {
   it("非发起会话首触 = 只认领：登记保留、循环不启动、入接管集、响应含状态段全文", async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
@@ -78,10 +83,10 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     expect(registry.all()).toEqual([]);
     // 进入接管集
     expect(record.takeoverSessions.has("me")).toBe(true);
-    // 响应含该场景注入的状态段全文（与下一回合注入同源——renderStateSection awaiting 相位）
+    // 响应含该场景注入的状态段全文（与下一回合注入同源——renderInjection 单段渲染闭包）
     expect(result.kind).toBe("claimed");
     expect(result.slug).toBe(SLUG);
-    expect(result.section).toBe(renderStateSection(record, "awaiting"));
+    expect(result.section).toBe(renderInjection("me", singleRecordView(record)));
   });
 
   it("认领响应按登记场景选场景体（S4/S5/S6——loopEnd 驱动，与注入同文）", async () => {
@@ -101,7 +106,49 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
       const result = (await tool.execute({ slug: SLUG }, execOf(`claimer-${c.loopEnd}`))) as { kind: string; section: string };
       expect(result.kind).toBe("claimed");
       expect(result.section).toContain(`【任务循环·${c.titleWord}】${SLUG}`);
-      expect(result.section).toBe(renderStateSection(record, "awaiting"));
+      expect(result.section).toBe(renderInjection(`claimer-${c.loopEnd}`, singleRecordView(record)));
+    }
+  });
+
+  it("认领响应与 renderInjection 逐字同文（含尖括号净化与轮次上限实际值——改设置后仍相等）", async () => {
+    resetLoopInjectionLog();
+    try {
+      // settings 后端替身（get 每调现读——injection.test 2.17 同形）
+      let rounds: number | undefined;
+      const settings = {
+        get: async () => (rounds !== undefined ? { flywheel: { reviewAutoFixRounds: rounds } } : {}),
+      };
+      const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+      // S4 全部完成登记：specDoc 携尖括号实际值（净化闸门同径）+ 飞轮（轮次上限行在文）
+      const record = {
+        ...awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }),
+        progress: { completed: 2, pending: 0, blocked: 0 },
+        loopEnd: "finished-all",
+        specDoc: `Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\${SLUG}\\<待写>.md`,
+        flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 1 },
+      } as unknown as LoopRecord;
+      const registry = registryAwaiting(record);
+      const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+      // 改设置 6 → 预取落地后认领：响应段与全链注入逐字同文（含净化后的 <待写> 与上限 6）
+      rounds = 6;
+      renderInjection("me", registry, undefined, undefined, settings as never);
+      await flush();
+      const claim = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; section: string };
+      expect(claim.kind).toBe("claimed");
+      expect(claim.section).toContain("上限 6");
+      expect(claim.section).not.toContain("<");
+      expect(claim.section).toBe(renderInjection("me", registry, undefined, undefined, settings as never));
+      expect(claim.section).toBe(renderInjection("me", singleRecordView(record), undefined, undefined, settings as never));
+      // 再改 3 → 新会话认领仍与全链注入逐字同文（上限 3）
+      rounds = 3;
+      renderInjection("me", registry, undefined, undefined, settings as never);
+      await flush();
+      const claim2 = (await tool.execute({ slug: SLUG }, execOf("me-2"))) as { kind: string; section: string };
+      expect(claim2.kind).toBe("claimed");
+      expect(claim2.section).toContain("上限 3");
+      expect(claim2.section).toBe(renderInjection("me-2", registry, undefined, undefined, settings as never));
+    } finally {
+      resetLoopInjectionLog();
     }
   });
 

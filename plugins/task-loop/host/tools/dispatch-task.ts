@@ -14,7 +14,7 @@
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from "../dispatch-core/pool.js";
-import { payloadOf, renderP3, renderStateSection } from "../loop/injection.js";
+import { payloadOf, renderInjection, renderP3 } from "../loop/injection.js";
 import { emitLoopStateEvent, loopStateForClaim } from "../loop/driver.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
@@ -111,10 +111,12 @@ export type DispatchLoopResult =
       readonly pool: ToolPoolSnapshot;
     }
 
-/** 等待处理状态段全文（认领响应携带——与下一回合注入同源单点：renderStateSection awaiting
- *  相位投影，按登记的 loopEnd 场景选 S4/S5/S6 场景体；场景码缺席 = 通用等待处理骨架） */
-function renderAwaitingSection(record: LoopRecord): string {
-  return renderStateSection(record, "awaiting");
+/** 等待处理状态段全文（认领响应携带——复用 renderInjection 的单段渲染闭包：尖括号净化
+ *  闸门 + S4 轮次上限快照同径，与下一回合注入逐字同文。单登记注册表视图喂入——认领会话
+ *  刚入接管集，entitled 投影命中该登记；零 statusLog——loop-injection 状态日志仍归下一
+ *  回合注入径单点，认领副作用恒恰一条 loop-state） */
+function renderAwaitingSection(record: LoopRecord, sessionId: string, deps: DispatchTaskToolDeps): string {
+  return renderInjection(sessionId, { all: () => [], awaitingAll: () => [record] }, deps.loop.diag);
 }
 
 /**
@@ -326,7 +328,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             kind: "claimed",
             loopId: awaitingRecord.id,
             slug,
-            section: renderAwaitingSection(awaitingRecord),
+            section: renderAwaitingSection(awaitingRecord, sessionId, deps),
             pool,
           };
         }
