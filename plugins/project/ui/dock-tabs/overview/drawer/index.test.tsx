@@ -235,16 +235,6 @@ describe('TaskDrawerBody · D22 ⤢/⤡ 翻转钮（两形态共享头部）', (
     expect(html).toContain('data-dswf-td-note=""') // 备注（八段置底）
     expect(html).toContain('data-dswf-td-ev-verb="submit"') // verb 分色时间线
   })
-
-  it('gate 检查项全量平移：gate 族模板检查项清单在场（完整形态；覆盖率条门控 = coding 族既有口径）', () => {
-    const html = renderToStaticMarkup(
-      TaskDrawerBody(
-        bodyProps({ detail: detailFixture({ records: [...RECORDS], taskType: 'gate', vars: { checks: '["tsc 全绿"]' } }) }),
-      ),
-    )
-    expect(html).toContain('检查项')
-    expect(html).toContain('tsc 全绿')
-  })
 })
 
 describe('TaskDrawerBody · 两分块与折叠（AC1/AC2）', () => {

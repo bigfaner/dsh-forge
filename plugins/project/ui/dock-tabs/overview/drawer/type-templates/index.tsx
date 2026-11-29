@@ -8,7 +8,6 @@ import { templateFamilyOf } from './routing.js'
 import { CodingTemplate } from './coding.js'
 import { FixTemplate } from './fix.js'
 import { DocTemplate } from './doc.js'
-import { GateTemplate } from './gate.js'
 import { TestTemplate } from './testing.js'
 import { EvalTemplate } from './eval.js'
 import { GenericTemplate } from './generic.js'
@@ -33,8 +32,6 @@ export function TypeTemplateBody({ detail, onOpenDoc }: TypeTemplateProps): Reac
       return <FixTemplate vars={vars} />
     case 'doc':
       return <DocTemplate vars={vars} />
-    case 'gate':
-      return <GateTemplate detail={detail} vars={vars} />
     case 'test':
       return <TestTemplate vars={vars} />
     case 'eval':

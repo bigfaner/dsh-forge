@@ -1,5 +1,5 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 类型模板单测 —— 六族路由 ×20 类型穷尽（AC3）+ 各族区块渲染 + eval 空态注记 +
+// 类型模板单测 —— 五族路由 ×19 类型穷尽（AC3）+ 各族区块渲染 + eval 空态注记 +
 // 参考文档 chip 点击锚（refs 水化 = core taskDetail）。渲染面 = renderToStaticMarkup。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -15,7 +15,7 @@ import {
 
 const OPEN_DOC = (): void => {}
 
-describe('模板族路由（AC3：六族 × 20 类型穷尽）', () => {
+describe('模板族路由（AC3：五族 × 19 类型穷尽）', () => {
   it('TASK_TYPE_FAMILY 词汇表穷尽映射（20 值逐一断言）', () => {
     expect(TASK_TYPE_FAMILY).toEqual({
       'coding-feature': 'coding',
@@ -24,7 +24,6 @@ describe('模板族路由（AC3：六族 × 20 类型穷尽）', () => {
       'coding-refactor': 'coding',
       'code-quality-simplify': 'coding',
       'coding-fix': 'fix',
-      gate: 'gate',
       doc: 'doc',
       'doc-consolidate': 'doc',
       'doc-drift': 'doc',
@@ -41,7 +40,7 @@ describe('模板族路由（AC3：六族 × 20 类型穷尽）', () => {
     })
   })
 
-  it('词汇表 20 值全部命中六族（无 generic 漏网）', () => {
+  it('词汇表 19 值全部命中五族（无 generic 漏网）', () => {
     for (const type of TASK_TYPES) {
       expect(templateFamilyOf(type)).not.toBe('generic')
     }
@@ -52,7 +51,7 @@ describe('模板族路由（AC3：六族 × 20 类型穷尽）', () => {
     expect(templateFamilyOf('doc-fix')).toBe('fix')
   })
 
-  it('类别色族映射（Design System 六色）：coding/code-quality→coding、validation 独立、其余按前缀', () => {
+  it('类别色族映射（Design System 五色）：coding/code-quality→coding、validation 独立、其余按前缀', () => {
     expect(typeCategoryClassOf('coding-feature')).toBe('coding')
     expect(typeCategoryClassOf('code-quality-simplify')).toBe('coding')
     expect(typeCategoryClassOf('coding-fix')).toBe('coding')
@@ -60,7 +59,7 @@ describe('模板族路由（AC3：六族 × 20 类型穷尽）', () => {
     expect(typeCategoryClassOf('test-run')).toBe('test')
     expect(typeCategoryClassOf('eval-contract')).toBe('eval')
     expect(typeCategoryClassOf('validation-ux')).toBe('validation')
-    expect(typeCategoryClassOf('gate')).toBe('gate')
+    expect(typeCategoryClassOf('gate')).toBe('generic') // 词表外旧值回落 generic 中性
     expect(typeCategoryClassOf('mystery')).toBe('generic')
   })
 })
@@ -180,7 +179,7 @@ describe('coding 族（AC3/AC4：参考文档 → 改动范围 → 验收标准�
   })
 })
 
-describe('fix / doc / gate / test 族区块（AC3 模板表逐族）', () => {
+describe('fix / doc / test 族区块（AC3 模板表逐族）', () => {
   it('fix：症状 / 修复步骤（编号）/ 验证命令', () => {
     const html = renderToStaticMarkup(
       TypeTemplateBody({
@@ -211,32 +210,6 @@ describe('fix / doc / gate / test 族区块（AC3 模板表逐族）', () => {
     expect(html).toContain('docs/x.md')
     expect(html).toContain('读者')
     expect(html).toContain('评审')
-  })
-
-  it('gate：走查步骤 / 检查项（随最近 gate 全过勾选）', () => {
-    const allPass = renderToStaticMarkup(
-      TypeTemplateBody({
-        detail: detailFixture({
-          taskType: 'gate',
-          taskStatus: 'in_progress',
-          vars: { steps: '领取', checks: '["SC-M2 全项", "零 JS 错误"]' },
-          records: [
-            { verb: 'submit', actor: 'plugin-tool', createdAt: '2026-10-02T10:00:00.000Z', gate: { compile: true, fmt: true, lint: true, test: true } },
-          ],
-        }),
-        onOpenDoc: OPEN_DOC,
-      }),
-    )
-    expect(allPass).toContain('走查步骤')
-    expect(allPass).toContain('检查项')
-    expect(allPass).toContain('is-done') // gate 全过 → checklist 全勾划线
-    const noGate = renderToStaticMarkup(
-      TypeTemplateBody({
-        detail: detailFixture({ taskType: 'gate', vars: { checks: '["SC-M2 全项"]' } }),
-        onOpenDoc: OPEN_DOC,
-      }),
-    )
-    expect(noGate).not.toContain('is-done')
   })
 
   it('test：命令 / 采集指标 / 基线', () => {

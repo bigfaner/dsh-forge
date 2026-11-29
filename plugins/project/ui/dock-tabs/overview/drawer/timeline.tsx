@@ -1,5 +1,5 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 时间线（定位：业务——AC5 块二：现状条[当前关联一览，六型条件] + 事件流[垂直时间线，
+// 时间线（定位：业务——AC5 块二：现状条[当前关联一览，五型条件] + 事件流[垂直时间线，
 // 关联信息织入事件]）。verb 路由 = contracts TASK_RECORD_VERBS 六值穷尽（Implementation
 // Notes）；评估事件 = eval 族 submit 记录的呈现路由（verb 词汇封闭六值——M2 评估结果落
 // submit 记录，标签换「评估」+ 🔑 主会话织入）。节点分色：提交绿/领取蓝/阻塞琥珀/恢复绿/
@@ -9,7 +9,7 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { type SessionTaskLinkCard, type TaskDetail, type TaskRecordEntry, type TaskRecordVerb } from '@dsh-forge/lib-api/dto/forge'
 import { isoTimeLabelZh } from '../../../components.js'
-import { evalScoreOf, gateSummary, latestSubmitGateOf, prereqFullName, sessionTitleOfOrId, taskKeyLabel, varsText } from './detail-model.js'
+import { evalScoreOf, gateSummary, prereqFullName, sessionTitleOfOrId, taskKeyLabel, varsText } from './detail-model.js'
 import { CollapsibleText, Fold } from './collapsible-text.js'
 import { templateFamilyOf } from './type-templates/index.js'
 
@@ -55,11 +55,10 @@ export type NowBarItem =
   | { readonly kind: 'blocked'; readonly reason: string }
   | { readonly kind: 'prereqs'; readonly items: readonly { readonly key: string; readonly slug: string; readonly statusZh: string }[] }
   | { readonly kind: 'sessions'; readonly items: readonly SessionTaskLinkCard[] }
-  | { readonly kind: 'gate'; readonly passed: number; readonly total: number }
   | { readonly kind: 'score'; readonly score: string; readonly severity: string }
 
 /** 现状条条目投影（五型条件：blocked / 前置[键+状态] / 挂接 pill 分型 /
- *  质量门 M/N[gate 族] / 得分+严重度[eval 族——vars.score 自由文本承载]） */
+ *  得分+严重度[eval 族——vars.score 自由文本承载]） */
 export function nowBarItems(detail: TaskDetail): readonly NowBarItem[] {
   const items: NowBarItem[] = []
   if (detail.taskStatus === 'blocked' && detail.blockedReason !== undefined) {
@@ -79,13 +78,6 @@ export function nowBarItems(detail: TaskDetail): readonly NowBarItem[] {
     items.push({ kind: 'sessions', items: detail.sessions })
   }
   const family = templateFamilyOf(detail.taskType)
-  if (family === 'gate') {
-    const gate = latestSubmitGateOf(detail.records)
-    if (gate !== undefined) {
-      const summary = gateSummary(gate)
-      items.push({ kind: 'gate', passed: summary.passed, total: summary.total })
-    }
-  }
   if (family === 'eval') {
     const score = evalScoreOf(detail)
     if (score !== undefined) {
@@ -171,12 +163,6 @@ export function TimelineNow({
                 {item.items.map((session) => (
                   <SessionPill key={session.sessionId} session={session} onOpenSession={onOpenSession} sessionTitleOf={sessionTitleOf} />
                 ))}
-              </span>
-            )
-          case 'gate':
-            return (
-              <span className="dswf-td-now-item" key={index}>
-                质量门 {item.passed}/{item.total}
               </span>
             )
           case 'score':

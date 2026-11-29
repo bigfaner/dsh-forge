@@ -4,8 +4,15 @@
 // 呈现门控归 ../index.tsx 块组装）。小数(0–1) → 百分比 = contracts 口径（coverage REAL
 // 阈值小数 + gate_json coverage 小数）；实际值源 = 最近 submit 记录 gate（v9 修订沿袭）。
 import type { ReactNode } from 'react'
-import type { TaskDetail } from '@dsh-forge/lib-api/dto/forge'
-import { latestSubmitGateOf } from './detail-model.js'
+import type { TaskDetail, TaskGateReport, TaskRecordEntry } from '@dsh-forge/lib-api/dto/forge'
+
+/** 最近带 gate 的 submit 记录（覆盖率实际值同源；无 → undefined） */
+function latestSubmitGateOf(records: readonly TaskRecordEntry[]): TaskGateReport | undefined {
+  for (const record of [...records].reverse()) {
+    if (record.verb === 'submit' && record.gate !== undefined) return record.gate
+  }
+  return undefined
+}
 
 /** 判定（pass = ✓达标 / fail = 未达标 / none = 未执行——无实际值） */
 export type CoverageVerdict = 'pass' | 'fail' | 'none'

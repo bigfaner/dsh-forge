@@ -1,5 +1,5 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 时间线单测 —— AC5：现状条六型条件 + 事件流（record verb 六值穷尽路由 + 关联信息织入）。
+// 时间线单测 —— AC5：现状条五型条件 + 事件流（record verb 六值穷尽路由 + 关联信息织入）。
 // 渲染面 = renderToStaticMarkup；verb 词汇 = contracts TASK_RECORD_VERBS（六值封闭）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -41,23 +41,20 @@ describe('verb 六值穷尽路由（AC5 + Implementation Notes）', () => {
   })
 })
 
-describe('现状条（AC5 六型条件）', () => {
-  it('条件投影：阻塞原因/前置（键+状态）/挂接（双源分型）/Surface/质量门/得分+严重度', () => {
+describe('现状条（AC5 五型条件）', () => {
+  it('条件投影：阻塞原因/前置（键+状态）/挂接（双源分型）/得分+严重度', () => {
     const detail = detailFixture({
       taskStatus: 'blocked',
       blockedReason: '依赖 fix-1 未完成',
-      taskType: 'gate',
+      taskType: 'coding-feature',
       prerequisites: [{ slug: 'm2-pipeline', localId: '2.4', taskStatus: 'in_progress' }],
       sessions: [
         { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'blocked', sessionId: 's1', source: 'link' },
         { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'blocked', sessionId: 's1-1', source: 'record' },
       ],
-      records: [
-        rec('submit', { gate: { compile: true, fmt: true, lint: false, test: true } }),
-      ],
     })
     const items = nowBarItems(detail)
-    expect(items.map((i) => i.kind)).toEqual(['blocked', 'prereqs', 'sessions', 'gate'])
+    expect(items.map((i) => i.kind)).toEqual(['blocked', 'prereqs', 'sessions'])
   })
 
   it('得分+严重度条件仅 eval 族（vars.score 承载）；test 族现状条无 surface 投影', () => {

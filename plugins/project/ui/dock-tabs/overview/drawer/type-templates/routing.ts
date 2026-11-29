@@ -1,14 +1,14 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 类型模板族路由（定位：业务——AC3：TaskType 20 值 × 六族穷尽；未注册类型走通用键值回退）。
-// 词汇表 = contracts TASK_TYPES（20 值 = 21 模板 − fix-record-missed）；族划分锚 ui-design
-// 块一模板表 + tech-design §Interface 9 §7-6 映射定稿。类别色族 = Design System 六色
-//（编码=蓝/文档=紫/测试=青/评估=红/验证=琥珀/质量门=绿——紫/青无语义令牌，最近似映射见 drawer.css）。
+// 类型模板族路由（定位：业务——AC3：TaskType 19 值 × 五族穷尽；未注册类型走通用键值回退）。
+// 词汇表 = contracts TASK_TYPES（19 值 = 21 模板 − fix-record-missed − gate）；族划分锚 ui-design
+// 块一模板表 + tech-design §Interface 9 §7-6 映射定稿。类别色族 = Design System 五色
+//（编码=蓝/文档=紫/测试=青/评估=红/验证=琥珀——紫/青无语义令牌，最近似映射见 drawer.css）。
 import type { TaskType } from '@dsh-forge/lib-api/labels'
 
-/** 模板族（六族 + generic 回退） */
-export type TemplateFamily = 'coding' | 'fix' | 'doc' | 'gate' | 'test' | 'eval' | 'generic'
+/** 模板族（五族 + generic 回退） */
+export type TemplateFamily = 'coding' | 'fix' | 'doc' | 'test' | 'eval' | 'generic'
 
-/** 词汇表 20 值 → 族穷尽映射（Record 全键 = 编译期穷举——TASK_TYPES 增值即红） */
+/** 词汇表 19 值 → 族穷尽映射（Record 全键 = 编译期穷举——TASK_TYPES 增值即红） */
 export const TASK_TYPE_FAMILY: Readonly<Record<TaskType, TemplateFamily>> = {
   'coding-feature': 'coding',
   'coding-enhancement': 'coding',
@@ -43,11 +43,10 @@ export function templateFamilyOf(taskType: string): TemplateFamily {
 }
 
 /** 类别色族（Design System 六色——类别 chip 与抽屉族类 class 的着色键） */
-export type TypeCategoryClass = 'coding' | 'doc' | 'test' | 'eval' | 'validation' | 'gate' | 'generic'
+export type TypeCategoryClass = 'coding' | 'doc' | 'test' | 'eval' | 'validation' | 'generic'
 
-/** 类别色族映射（类型前缀口径：coding/code-quality → 编码；validation 独立琥珀；未注册 → 中性） */
+/** 类别色族映射（类型前缀口径：coding/code-quality → 编码；validation 独立琥珀；词表外旧值与未注册 → 中性） */
 export function typeCategoryClassOf(taskType: string): TypeCategoryClass {
-  if (taskType === 'gate') return 'gate'
   if (taskType.startsWith('validation')) return 'validation'
   if (taskType.startsWith('eval')) return 'eval'
   if (taskType.startsWith('test')) return 'test'

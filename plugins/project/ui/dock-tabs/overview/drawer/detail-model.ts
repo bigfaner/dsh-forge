@@ -4,7 +4,7 @@
 // 载荷语义锚 ui-design v15（实际耗时仅 completed、core 水化 actualDurationMs——UI 只格式化）/
 // v10（改动范围：预期声明 ↔ 实际 commit 查找，无提交回退记录语）/ v13（目标/结果上下展示）。
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
-import { type TaskDetail, type TaskGateReport, type TaskPrerequisiteSummary, type TaskPriority, type TaskRecordEntry } from '@dsh-forge/lib-api/dto/forge'
+import { type TaskDetail, type TaskGateReport, type TaskPrerequisiteSummary, type TaskPriority } from '@dsh-forge/lib-api/dto/forge'
 
 /** 任务自然键呈现（界面展示 = slug/localId——身份解析约定） */
 export function taskKeyLabel(slug: string, localId: string): string {
@@ -216,15 +216,7 @@ export function varsRubric(vars: Readonly<Record<string, string>>, key: string):
   }
 }
 
-/** 最近带 gate 的 submit 记录（现状条 质量门 M/N 与覆盖率实际值同源；无 → undefined） */
-export function latestSubmitGateOf(records: readonly TaskRecordEntry[]): TaskGateReport | undefined {
-  for (const record of [...records].reverse()) {
-    if (record.verb === 'submit' && record.gate !== undefined) return record.gate
-  }
-  return undefined
-}
-
-/** 质量门计数（四项布尔 compile/fmt/lint/test——M/N 呈现） */
+/** 质量门计数（四项布尔 compile/fmt/lint/test——submit 记录行 gate 载荷 M/N 呈现） */
 export function gateSummary(gate: TaskGateReport): { readonly passed: number; readonly total: number } {
   const items = [gate.compile, gate.fmt, gate.lint, gate.test]
   return { passed: items.filter(Boolean).length, total: items.length }

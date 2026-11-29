@@ -9,7 +9,6 @@ import {
   formatActualDuration,
   gateSummary,
   isTerminalStatus,
-  latestSubmitGateOf,
   prereqFullName,
   scopeDiff,
   taskGoalOf,
@@ -260,17 +259,7 @@ describe('改动范围投影（AC4：预期声明 ↔ 实际 + 差异摘要）',
   })
 })
 
-describe('gate 载荷投影（现状条 质量门 M/N 与 gate checklist 同源）', () => {
-  it('latestSubmitGateOf：最近带 gate 的 submit 记录（跳过无 gate 者）', () => {
-    const gate = { compile: true, fmt: true, lint: false, test: true, coverage: 0.61 }
-    const records = [
-      record('submit', { gate: { compile: true, fmt: true, lint: true, test: true } }),
-      record('submit', { gate }),
-      record('submit'), // 无 gate 的较新记录不遮挡（取最近「带 gate」者）
-    ] satisfies TaskRecordEntry[]
-    expect(latestSubmitGateOf(records)).toBe(gate)
-  })
-
+describe('gate 载荷投影（submit 记录行 gate M/N 呈现）', () => {
   it('gateSummary：四项布尔计数 M/N（compile/fmt/lint/test）', () => {
     expect(gateSummary({ compile: true, fmt: true, lint: true, test: true })).toEqual({ passed: 4, total: 4 })
     expect(gateSummary({ compile: true, fmt: false, lint: false, test: true })).toEqual({ passed: 2, total: 4 })

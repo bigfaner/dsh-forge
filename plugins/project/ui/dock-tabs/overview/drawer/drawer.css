@@ -194,10 +194,6 @@
   --dswf-td-hue: var(--dsw-alias-state-warn-primary);
 }
 
-.dswf-td-cat-gate {
-  --dswf-td-hue: var(--dsw-alias-state-success-primary);
-}
-
 .dswf-td-cat-generic {
   --dswf-td-hue: var(--dsw-alias-label-tertiary);
 }
@@ -208,7 +204,6 @@
 .dswf-td-kv-chip.dswf-td-cat-test,
 .dswf-td-kv-chip.dswf-td-cat-eval,
 .dswf-td-kv-chip.dswf-td-cat-validation,
-.dswf-td-kv-chip.dswf-td-cat-gate,
 .dswf-td-kv-chip.dswf-td-cat-generic {
   border-color: var(--dswf-td-hue, var(--dsw-alias-border-l2));
   color: var(--dswf-td-hue, var(--dsw-alias-label-secondary));
