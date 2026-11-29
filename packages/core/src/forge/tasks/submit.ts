@@ -18,7 +18,7 @@
 // ERR_TEST_EVIDENCE_REQUIRED（data/错误信息逐行含 AC 清单——SC7 机械判据，Hard Rule 禁裸
 // 错误码）。blocked submit 不经 AC 门（C4 失败分诊走 fix 链——Go 先例 validateRecordData 非
 // completed 早退；受阻提交可带失败 gate 载荷原样落账沿「不服务内判红」注记）。
-// gate 摘要门（原 ②b——ERR_GATE_SUMMARY_REQUIRED）随 gate 任务类型退役。
+// gate 摘要门（原 ②b）已随 gate 任务类型退役。
 // S3（worker-lean-execution·结构化提交）扩池：AC 交叉校验（criterion 镜像）→ AC 逐项闭环
 // （met=false 拒）→ 既有 gate.test 证据门；files 分组一致性（files = created ∪ modified）；
 // 入库 ac_json/record_fields_json/files_json v2 {created, modified}（均仅 success 挂门，blocked 不经）。

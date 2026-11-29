@@ -10,7 +10,7 @@
 // 扩 verb 'submitTask'（blocked submit 空因——同码同语义跨动词）。
 // M3 2.6 扩池（Interface 6 · 图 8 双门）：ERR_TEST_EVIDENCE_REQUIRED（AC 任务 success
 // 结算缺测试证据·data 带清单原样带回）——AC 门仅挂 success 结算，blocked submit 不经
-// （C4 失败分诊走 fix 链）。gate 摘要门（ERR_GATE_SUMMARY_REQUIRED）随 gate 任务类型退役。
+// （C4 失败分诊走 fix 链）。gate 摘要门已随 gate 任务类型退役。
 // code 字面量锚定 @dsh-forge/lib-api/errors ERROR_CODES，类名/name 手写字面量（contracts 不持
 // 运行期名映射——表 Name 列为文档性对照）；RPC 边界（3.1）序列化为 RpcErrorPayload
 // { code, message, data }，UI 按 code 映射状态。后续动词动词错误（DEPENDENCIES_* 等）
