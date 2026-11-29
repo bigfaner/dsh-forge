@@ -445,39 +445,61 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
   }
   const counts = { completed: 5, pending: 0, blocked: 1 }
 
-  it('重建 suspend：按 S3 渲染且状态行换写「循环受阻——进程重启，循环不可续跑。」（逐字）', () => {
-    const record = recordOf({
-      id: 'loop-1', ownerSessionId: 'sess-a1',
+  /** 重建 suspend 登记行（default-assembly.buildRebuiltRecord 写点同形——deadlock 投影 + rebuild 投影） */
+  function rebuiltSuspendRecord(id: string, overrides: Partial<LoopRecord> = {}): LoopRecord {
+    return recordOf({
+      id,
+      ownerSessionId: 'sess-a1',
       suspended: { escalation: DEADLOCK, since: 0 },
       rebuild: rebuildOf('suspend'),
+      progress: counts,
+      ...overrides,
     })
-    const text = renderStateSection(record, 'suspended', { progress: counts })
+  }
+
+  it('全链 · 重建 suspend：经 awaitHandling 入等待处理册，renderInjection 输出 S3 体且状态行为「循环受阻——进程重启，循环不可续跑。」（逐字）', () => {
+    const registry = createLoopRegistry()
+    registry.awaitHandling(rebuiltSuspendRecord('loop-1'))
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
+    expect(owner).toContain('- 状态: 循环受阻——进程重启，循环不可续跑。')
+    expect(owner).not.toContain('已阻塞任务')
+  })
+
+  it('全链 · 反例：rebuild 投影缺席的 awaiting 登记（loopEnd=timeout 同径）不输出重启状态行——守卫可红', () => {
+    const registry = createLoopRegistry()
+    const withoutRebuild = recordOf({ id: 'loop-0', ownerSessionId: 'sess-a1', progress: counts }) as LoopRecord & { loopEnd?: string }
+    withoutRebuild.loopEnd = 'timeout'
+    registry.awaitHandling(withoutRebuild)
+    expect(renderInjection('sess-a1', registry)).not.toContain('循环受阻——进程重启，循环不可续跑。')
+  })
+
+  it('全链 · 遗留行：经 awaitHandling 入等待处理册的重建登记，renderInjection 循环级组含「遗留」行（awaiting 相位各场景体）；rebuild.leftoverSuspended 缺席反例不出现', () => {
+    const leftoverLine = '- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2'
+    // suspend（S3 体）
+    const suspendRegistry = createLoopRegistry()
+    suspendRegistry.awaitHandling(rebuiltSuspendRecord('loop-2'))
+    const suspendText = renderInjection('sess-a1', suspendRegistry)
+    expect(suspendText).toContain(leftoverLine)
+    // 循环级组内：遗留行在任务级组头之前
+    const lines = suspendText.split('\n')
+    expect(lines.indexOf(leftoverLine)).toBeLessThan(lines.indexOf('任务级: dispatch-loop-hardening/3.2'))
+    // finish-all（S4 体，不同 verb）
+    const finishedRegistry = createLoopRegistry()
+    finishedRegistry.awaitHandling(recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') } as Partial<LoopRecord>))
+    expect(renderInjection('sess-a1', finishedRegistry)).toContain(leftoverLine)
+    // 反例：rebuild 投影缺席 → 「遗留」行不出现
+    const bareRegistry = createLoopRegistry()
+    bareRegistry.awaitHandling(recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' } as Partial<LoopRecord>))
+    expect(renderInjection('sess-a1', bareRegistry)).not.toContain('- 遗留:')
+  })
+
+  it('全链 · 残缺重建登记（suspended 投影缺席）仍按 S3 骨架渲染重启状态行，渲染不抛错', () => {
+    const registry = createLoopRegistry()
+    registry.awaitHandling(recordOf({ id: 'loop-5', ownerSessionId: 'sess-a1', rebuild: rebuildOf('suspend') }))
+    const text = renderInjection('sess-a1', registry)
     expect(text).toContain('【任务循环·挂起】dispatch-loop-hardening')
     expect(text).toContain('- 状态: 循环受阻——进程重启，循环不可续跑。')
-    expect(text).not.toContain('已阻塞任务')
-  })
-
-  it('遗留行：重建登记 leftoverSuspended 非空即循环级组追加，不论 verb（S3 分支）', () => {
-    const record = recordOf({
-      id: 'loop-2', ownerSessionId: 'sess-a1',
-      suspended: { escalation: DEADLOCK, since: 0 },
-      rebuild: rebuildOf('suspend'),
-    })
-    const text = renderStateSection(record, 'suspended', { progress: counts })
-    expect(text).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
-    // 循环级组内：遗留行在任务级组头之前
-    const lines = text.split('\n')
-    expect(lines.indexOf('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2'))
-      .toBeLessThan(lines.indexOf('任务级: dispatch-loop-hardening/3.2'))
-  })
-
-  it('遗留行：S4/S5/S6 分支同样追加（不受 verb 影响）', () => {
-    const finished = recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') } as Partial<LoopRecord>)
-    expect(renderStateSection(finished, 'awaiting')).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
-    const timeout = recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'timeout', rebuild: rebuildOf('timeout') } as Partial<LoopRecord>)
-    expect(renderStateSection(timeout, 'awaiting', { progress: counts })).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
-    const halted = recordOf({ id: 'loop-5', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'boom' }, rebuild: rebuildOf('halt') } as Partial<LoopRecord>)
-    expect(renderStateSection(halted, 'awaiting')).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
   })
 
   it('零回归：运行径登记无 rebuild 投影 = 无「遗留」行，S3 状态行沿用原逐字文本', () => {

@@ -504,6 +504,14 @@ function appendLeftoverLine(lines: string[], record: LoopRecord): void {
   if (leftover !== undefined && leftover.length > 0) lines.push(`- 遗留: ${leftover.join("、")}`);
 }
 
+/**
+ * 重建 suspend 登记的兜底升级载荷（重建写点 default-assembly.buildRebuiltRecord 恒带
+ * deadlock 投影；残缺登记兜底空清单——S3 骨架与重启状态行仍照常输出，渲染不因载荷缺席抛错）。
+ */
+function rebuiltSuspendEscalationOf(record: LoopRecord): Extract<LoopEscalation, { kind: "deadlock" }> {
+  return { kind: "deadlock", ownerSessionId: record.ownerSessionId, source: record.source, blockedItems: [] };
+}
+
 /** 任务级六项信息行集（S2/S3 同格式单源——已做/续跑说明/修复链/同缝复发/归类/疑似同族候选/材料；缺席整行省略） */
 function blockedExtrasLines(extras: BlockedTaskExtras | undefined, classificationFallback?: string): readonly string[] {
   if (extras === undefined) return [];
@@ -740,7 +748,11 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  * （前 3 个）；S5 等待超时（awaiting + loopEnd=timeout）走专用体：进度/处置/取证 + 逐任务
  * 六项；S6 连续派发失败（awaiting + loopEnd=halted）走专用体：事件（失败次数）/阶段/
  * 错误（首行）/处置。S4 全部完成（awaiting + loopEnd=finished-all）走专用体：进度/状态/
- * 规格/修复轮次/飞轮（数值全读登记）+ 越阈时「越阈」行。S7 用户主动停止不进等待处理册（registry.remove）——零注入。
+ * 规格/修复轮次/飞轮（数值全读登记）+ 越阈时「越阈」行。重启重建的 suspend 登记
+ * （awaiting + rebuild.lastLoopState.verb=suspend——重建写点经 awaitHandling 入等待处理册）
+ * 走 S3 体且状态行换写「循环受阻——进程重启，循环不可续跑」。等待处理各场景体与
+ * awaiting 通用骨架一律输出「遗留」行（rebuild.leftoverSuspended 非空即追加）。
+ * S7 用户主动停止不进等待处理册（registry.remove）——零注入。
  * （均场景总表逐字正本；机制侧补齐值经 extras 传入，缺席行省略。）
  */
 export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?: StateSectionExtras): string {
@@ -753,6 +765,11 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   }
   if (phase === "suspended" && escalation?.kind === "deadlock") {
     return renderS3Body(record, extras, escalation);
+  }
+  if (phase === "awaiting" && record.rebuild?.lastLoopState.verb === "suspend") {
+    // 重建 suspend（重启重建径——登记经 awaitHandling 入等待处理册，相位恒为 awaiting）：
+    // 按 S3 体渲染，状态行换写「循环受阻——进程重启，循环不可续跑」（场景总表 1.8）。
+    return renderS3Body(record, extras, escalation?.kind === "deadlock" ? escalation : rebuiltSuspendEscalationOf(record));
   }
   if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "finished-all") {
     return renderS4Body(record, extras);
@@ -774,6 +791,7 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   } else {
     lines.push(`- 状态: ${stateWord}`);
   }
+  if (phase === "awaiting") appendLeftoverLine(lines, record);
   const task = taskViewOf(record, phase);
   if (task !== undefined) {
     lines.push(`任务级: ${task.key}`, `- 状态: ${task.statusWord}`);
