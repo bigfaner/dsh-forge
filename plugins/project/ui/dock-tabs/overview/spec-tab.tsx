@@ -1,8 +1,9 @@
 // G3 spec 子 tab 本体（overview-dockkit-alignment——对齐 apps/web 提案子 tab 形态）：
 // 状态 chips 行（六态中文：草稿/送审中/已批准/进行中/待验收/已完成）+ 列表行（标题 +
-// 状态 tag + 打开入口[打开新会话——onStartSession 缺席 = 不呈现，降级安全]）+ 行展开元数据
-// （标识 slug / 档位 tiers / Goal·AC 计数 / 更新时间 / 文档区[detail 按需装载——doc 悬空态
-// 呈现]）。SpecCardDto 字段面消费——mode/谱系/作者无等价物不映射（spec 裁定留痕）。
+// 状态 tag + 打开入口[打开新会话——onStartSession 缺席 = 不呈现，降级安全] + 状态流转钮
+// [终态无出边 = 不呈现；点击开 SpecTransitionDialog]）+ 行展开元数据（两列网格：标识 |
+// 档位 / Goal·AC | 更新；文档区在最下方——本体行与目录其余文件合一清单「文档（N 篇）」
+// [detail 按需装载——doc 悬空态标注]）。SpecCardDto 字段面消费——mode/谱系/作者无等价物不映射（spec 裁定留痕）。
 // 数据源 = forgeSpecs Typert namespace（overviewSpecsRpcFactory 单门——rpc.ts specs 切片）。
 // 失败两支分开（spec AC）：typed 拒绝（spec 插件缺席 = namespace/方法缺席）→ 错误条 +
 // emitDiag 面（forgeDiagEmit）error 留痕；身份未解析（host 半 ws null = ok([])）→ 静默
@@ -40,7 +41,11 @@ import {
   specForgeDocRelOf,
 } from './overview-model.js'
 import type { SessionOpenRequest } from './message-format.js'
+import { SPEC_TRANSITION_MATRIX, SpecTransitionDialog } from './spec-transition-dialog.js'
 import './overview.css'
+
+/** 行头状态流转钮文案（单点——改名只动此行） */
+export const SPEC_ADVANCE_LABEL = '流转'
 
 /** Spec 六态值域（形状权威 = plugins/spec status-machines SPEC_STATES——行序 = 生命周期序） */
 export const SPEC_STATUSES = [
@@ -100,7 +105,7 @@ export function filterSpecsByStatuses(cards: readonly SpecCardDto[], active: Rea
   return cards.filter((card) => active.has(card.specStatus as SpecStatus))
 }
 
-/** 展开元数据行集（纯投影——静态可测）：标识/档位/Goal·AC 计数/更新时间 + 文档区（detail 缺席 = 装载中） */
+/** 展开元数据行集（纯投影——静态可测；两列网格行主序：标识|档位 / Goal·AC|更新） */
 export function specMetaRows(card: SpecCardDto, now: number): readonly { readonly label: string; readonly value: string }[] {
   return [
     { label: '标识', value: card.slug },
@@ -217,6 +222,8 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const [details, setDetails] = useState<ReadonlyMap<string, SpecDetailDto>>(new Map())
   const [dirLists, setDirLists] = useState<ReadonlyMap<string, SpecDirListState>>(new Map())
+  // 流转对话框目标行（null = 关闭）
+  const [advanceTarget, setAdvanceTarget] = useState<SpecCardDto | null>(null)
   const seqRef = useRef(0)
 
   // 列路：mount / projectId / search / 手动刷新 nonce（序号守卫——快速切换不串台）
@@ -308,7 +315,7 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
         return await client.fs.listDir(absSpecDirOf(root, dirRel))
       })()
         .then((listing: DirListing) => {
-          const docBase = doc.relPath.replaceAll('\\', '/').split('/').pop() ?? ''
+          const docBase = docBaseNameOf(doc.relPath)
           const entries = listing.entries
             .filter((entry) => entry.name !== docBase && entry.name !== 'spec.md')
             .map((entry) => ({ name: entry.name, rel: joinSpecFileRel(dirRel, entry.name), kind: entry.kind }))
@@ -321,6 +328,25 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
         })
     }
   }, [load, openRows, details, dirLists, projectId, makeRpc])
+
+  // 流转成功：该行详情/文档缓存失效（重展开即重取）+ 清单重拉（状态 tag/chips 计数即时反映）
+  const handleAdvanced = useCallback(
+    (slug: string): void => {
+      setAdvanceTarget(null)
+      setDetails((prev) => {
+        const next = new Map(prev)
+        next.delete(slug)
+        return next
+      })
+      setDirLists((prev) => {
+        const next = new Map(prev)
+        next.delete(slug)
+        return next
+      })
+      setNonce((n) => n + 1)
+    },
+    [],
+  )
 
   if (load.kind === 'error') {
     return (
@@ -405,75 +431,121 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                       </button>
                     </Tooltip>
                   ) : null}
+                  {SPEC_TRANSITION_MATRIX[card.specStatus as SpecStatus]?.length > 0 ? (
+                    <Tooltip label="状态流转（更改 spec 状态·目标态按状态机允许集）" portal>
+                      <button
+                        type="button"
+                        className="dswf-ov-act"
+                        data-dswf-ov-spec-advance={card.slug}
+                        onClick={() => {
+                          setAdvanceTarget(card)
+                        }}
+                      >
+                        {SPEC_ADVANCE_LABEL}
+                      </button>
+                    </Tooltip>
+                  ) : null}
                 </div>
                 {open ? (
                   <div className="dswf-ov-meta" data-dswf-ov-spec-meta={card.slug}>
-                    {specMetaRows(card, at).map((row) => (
-                      <div className="dswf-ov-meta-row" key={row.label}>
-                        <span className="dswf-ov-meta-k">{row.label}</span>
-                        <span className="dswf-ov-meta-v">{row.value}</span>
-                      </div>
-                    ))}
-                    {/* 文档区（SpecDetailDto doc 悬空态现算呈现——detail 装载失败/在途 = 占位） */}
-                    <div className="dswf-ov-meta-row" data-dswf-ov-spec-doc={card.slug}>
-                      <span className="dswf-ov-meta-k">文档</span>
-                      {detail?.doc === undefined ? (
-                        <span className="dswf-ov-meta-v">{detail === undefined ? '…' : '—'}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="dswf-ov-act"
-                          data-dswf-ov-spec-doc-open={detail.doc.relPath}
-                          onClick={() => {
-                            onOpenDoc?.(specForgeDocRelOf(detail.doc!.relPath))
-                          }}
-                        >
-                          {`📄 ${detail.doc.relPath}${detail.doc.dangling ? '（悬空）' : ''}`}
-                        </button>
-                      )}
+                    {/* 两列网格（行主序：标识|档位 / Goal·AC|更新） */}
+                    <div className="dswf-ov-fmeta-grid">
+                      {specMetaRows(card, at).map((row) => (
+                        <div className="dswf-ov-meta-row" key={row.label}>
+                          <span className="dswf-ov-meta-k">{row.label}</span>
+                          <span className="dswf-ov-meta-v">{row.value}</span>
+                        </div>
+                      ))}
                     </div>
-                    {/* 其余文件逐行呈现（1.2——spec.md 本体行保留既有入口不重复；格式分流查看通道） */}
-                    {detail?.doc !== undefined && !detail.doc.dangling && dirLists.has(card.slug) ? (
-                      <div className="dswf-ov-meta-row" data-dswf-ov-spec-files={card.slug}>
-                        <span className="dswf-ov-meta-k">文件</span>
-                        <span className="dswf-ov-meta-v" data-dswf-ov-spec-files-list="">
-                          {(() => {
-                            const files = dirLists.get(card.slug)!
-                            if (files.kind === 'loading') return '…'
-                            if (files.kind === 'error') return '目录列举失败（降级呈现）'
-                            if (files.entries.length === 0) return '—'
-                            return files.entries.map((entry) => {
-                              const isDir = entry.kind === 'dir'
-                              const fmt = specFileFormatOf(entry.name)
-                              return (
-                                <span className="dswf-ov-spec-file" key={entry.rel} data-dswf-ov-spec-file={entry.rel}>
-                                  <span className="dswf-ov-spec-file-name">{entry.name}</span>
-                                  {/* 类型 tag：文件 = 格式 tag（既有口径）；子目录 = 目录 tag（无查看入口）。
-                                      文件查看入口不分流——全部走 onOpenDoc（官方渠道按后缀选渲染器） */}
-                                  {isDir ? (
-                                    <Tag tone="neutral">目录</Tag>
-                                  ) : (
-                                    <Tag tone="neutral">{SPEC_FILE_FORMAT_LABELS[fmt]}</Tag>
-                                  )}
-                                  {isDir ? null : (
-                                    <button
-                                      type="button"
-                                      className="dswf-ov-act"
-                                      data-dswf-ov-spec-file-open={entry.rel}
-                                      onClick={() => {
-                                        onOpenDoc?.(specForgeDocRelOf(entry.rel))
-                                      }}
-                                    >
-                                      查看
-                                    </button>
-                                  )}
+                    {/* 文档区（最下方——本体行与其余文件合一；detail 在途 = 「…」占位）。
+                        本体行 = SpecDetailDto doc（悬空态标注）；其余条目 = 目录列举（文件行整行
+                        可点走 onOpenDoc——官方渠道按后缀选渲染器；子目录行静态、目录 tag）。
+                        列举失败 = fail-soft 单行降级，本体行照常 */}
+                    <div className="dswf-ov-docs" data-dswf-ov-spec-docs={card.slug}>
+                      {(() => {
+                        const doc = detail?.doc
+                        const files = doc === undefined || doc.dangling ? undefined : dirLists.get(card.slug)
+                        const extra = files?.kind === 'ok' ? files.entries : []
+                        const count = (doc !== undefined ? 1 : 0) + extra.length
+                        return (
+                          <>
+                            <div className="dswf-ov-docs-head">{`文档（${count} 篇）`}</div>
+                            {detail === undefined ? (
+                              <div className="dswf-ov-doc is-static">…</div>
+                            ) : doc === undefined ? (
+                              <div className="dswf-ov-doc is-static">—</div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="dswf-ov-doc"
+                                data-dswf-ov-spec-doc-open={doc.relPath}
+                                onClick={() => {
+                                  onOpenDoc?.(specForgeDocRelOf(doc.relPath))
+                                }}
+                              >
+                                <span className="dswf-ov-doc-icon" aria-hidden="true">
+                                  📄
                                 </span>
+                                <span className="dswf-ov-doc-name" title={doc.relPath}>
+                                  {docBaseNameOf(doc.relPath)}
+                                </span>
+                                <Tag tone="neutral" className="dswf-ov-doc-chip">
+                                  {SPEC_FILE_FORMAT_LABELS[specFileFormatOf(docBaseNameOf(doc.relPath))]}
+                                </Tag>
+                                {doc.dangling ? <Tag tone="warning" className="dswf-ov-doc-chip">悬空</Tag> : null}
+                                <span className="dswf-ov-doc-arrow" aria-hidden="true">
+                                  ›
+                                </span>
+                              </button>
+                            )}
+                            {files?.kind === 'loading' ? <div className="dswf-ov-doc is-static">…</div> : null}
+                            {files?.kind === 'error' ? (
+                              <div className="dswf-ov-doc is-static" data-dswf-ov-spec-files-error="">
+                                目录列举失败（降级呈现）
+                              </div>
+                            ) : null}
+                            {extra.map((entry) => {
+                              const isDir = entry.kind === 'dir'
+                              const fmt = SPEC_FILE_FORMAT_LABELS[specFileFormatOf(entry.name)]
+                              const body = (
+                                <>
+                                  <span className="dswf-ov-doc-icon" aria-hidden="true">
+                                    📄
+                                  </span>
+                                  <span className="dswf-ov-doc-name">{entry.name}</span>
+                                  <Tag tone="neutral" className="dswf-ov-doc-chip">
+                                    {isDir ? '目录' : fmt}
+                                  </Tag>
+                                  {isDir ? null : (
+                                    <span className="dswf-ov-doc-arrow" aria-hidden="true">
+                                      ›
+                                    </span>
+                                  )}
+                                </>
                               )
-                            })
-                          })()}
-                        </span>
-                      </div>
-                    ) : null}
+                              return isDir ? (
+                                <div className="dswf-ov-doc is-static" key={entry.rel} data-dswf-ov-spec-file={entry.rel}>
+                                  {body}
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="dswf-ov-doc"
+                                  key={entry.rel}
+                                  data-dswf-ov-spec-file={entry.rel}
+                                  data-dswf-ov-spec-file-open={entry.rel}
+                                  onClick={() => {
+                                    onOpenDoc?.(specForgeDocRelOf(entry.rel))
+                                  }}
+                                >
+                                  {body}
+                                </button>
+                              )
+                            })}
+                          </>
+                        )
+                      })()}
+                    </div>
                   </div>
                 ) : null}
               </div>
@@ -481,6 +553,27 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
           })}
         </div>
       )}
+      {advanceTarget !== null ? (
+        <SpecTransitionDialog
+          projectId={projectId}
+          slug={advanceTarget.slug}
+          title={advanceTarget.title || advanceTarget.slug}
+          from={advanceTarget.specStatus as SpecStatus}
+          transition={makeSpecsClient().transition}
+          onCancel={() => {
+            setAdvanceTarget(null)
+          }}
+          onDone={() => {
+            handleAdvanced(advanceTarget.slug)
+          }}
+          onDiag={forgeDiagEmit}
+        />
+      ) : null}
     </div>
   )
+}
+
+/** relPath 末段文件名（文档行呈现——相对 spec 目录的真实文件名） */
+function docBaseNameOf(relPath: string): string {
+  return relPath.replaceAll('\\', '/').split('/').pop() ?? relPath
 }
