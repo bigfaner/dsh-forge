@@ -3,6 +3,8 @@
 // 相等 → 对齐（相等优先于前缀）；② 否则两者互为前缀且短边长度 ≥ 长边归一化后长度的
 // 60%（含等于）→ 对齐。多判据同时可对齐取前缀最长者，并列取下标与该结算项在
 // ac_results 中下标相同的判据；归一化后为空的结算项不可对齐。
+// 互为前缀禁用（§2.1 第 4 步）：该任务判据集内存在一条是另一条真前缀的两条时，
+// 该任务整体只走相等对齐、不启用前缀对齐（任务级，不跨任务联动）。
 // 聚合 OR 语义不变（任一任务最新结算行 met 即 met，fix 补结算 met=false 不覆写其它
 // 任务已达成的 met）；未达成判据并入 unmatched 出参。零跨域 id——判据文本是唯一对齐键。
 import type { TaskAcResult, TaskRef } from "./types.js";
@@ -28,6 +30,18 @@ export function normalizeCriterion(text: string): string {
 const PREFIX_RATIO = 0.6;
 
 /**
+ * 判据集是否含互为前缀对（spec §2.1 第 4 步）：任两条归一化后判据中一条是另一条
+ * 的真前缀（长度不等且 startsWith 成立）→ 该任务整体只启用相等对齐、不启用前缀对齐。
+ * 任务级判定，不跨任务联动。
+ */
+export function hasProperPrefixPair(criteria: readonly string[]): boolean {
+  const keys = criteria.map(normalizeCriterion);
+  return keys.some((a, i) =>
+    keys.some((b, j) => i !== j && a.length !== b.length && (a.startsWith(b) || b.startsWith(a))),
+  );
+}
+
+/**
  * 单结算项 → 任务定义判据的下标对齐（spec §2.1 第 1、2 步 + 仲裁）。
  * 相等优先于前缀；前缀取匹配前缀（短边）最长者，并列取下标与结算项下标相同者；
  * 归一化后为空的结算项返回 null（不可对齐）。无候选同样返回 null。
@@ -36,12 +50,15 @@ export function alignSettledCriterion(
   item: string,
   definitionCriteria: readonly string[],
   itemIndex: number,
+  options?: { readonly allowPrefix?: boolean },
 ): number | null {
+  const allowPrefix = options?.allowPrefix ?? true;
   const ni = normalizeCriterion(item);
   if (ni === "") return null;
   const keys = definitionCriteria.map(normalizeCriterion);
   const eq = keys.indexOf(ni);
   if (eq !== -1) return eq;
+  if (!allowPrefix) return null;
   const prefixLenOf = (key: string): number => {
     const [shorter, longer] = ni.length <= key.length ? [ni, key] : [key, ni];
     return longer.startsWith(shorter) && shorter.length >= PREFIX_RATIO * longer.length ? shorter.length : 0;
@@ -93,8 +110,10 @@ export function aggregateAcSettlements(
   const evidences: (string | undefined)[] = criteria.map(() => undefined);
   for (const task of settled) {
     const defCriteria = task.definitionCriteria ?? criteria;
+    // 互为前缀禁用（spec §2.1 第 4 步）：判定按该任务自身判据集，任务级不跨任务联动
+    const allowPrefix = !hasProperPrefixPair(defCriteria);
     task.acResults.forEach((result, itemIndex) => {
-      const aligned = alignSettledCriterion(result.criterion, defCriteria, itemIndex);
+      const aligned = alignSettledCriterion(result.criterion, defCriteria, itemIndex, { allowPrefix });
       if (aligned === null) return;
       const key = normalizeCriterion(defCriteria[aligned]!);
       const row = rowKeys.indexOf(key);

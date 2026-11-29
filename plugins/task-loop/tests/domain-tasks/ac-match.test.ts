@@ -160,16 +160,16 @@ describe("对齐规则 §2.1（相等优先 / 前缀 ≥60% / 最长前缀 / 位
     expect(r2.unmatched).toEqual(["ＡＢＣＤＥＦＧＨＩＪ"]);
   });
 
-  it("多判据同时可对齐取前缀最长者：结算项对判据乙的前缀（16 字）长于对判据甲的前缀（13 字）→ 对齐判据乙", () => {
+  it("多判据同时可前缀命中必构成互为前缀对 → 前缀对齐整体禁用，「最长前缀仲裁」不可达（§2.1 第 4 步覆盖）", () => {
     const criteria = ["保存用户设置并重新加载页面", "保存用户设置并重新加载页面时提示成功"];
-    const item = "保存用户设置并重新加载页面时提示"; // 对甲：甲是其前缀（13≥9.6）；对乙：其是乙的前缀（16≥10.8）
+    const item = "保存用户设置并重新加载页面时提示"; // 对甲乙均为合法前缀，但甲是乙的真前缀 → 该任务只走相等
     const r = aggregateAcSettlements(
       criteria,
       settled({ taskRef: ref("alpha", "1"), definitionCriteria: criteria, acResults: [{ criterion: item, met: true }] }),
     );
     expect(r.matches[0]).toMatchObject({ met: false, taskRefs: [] });
-    expect(r.matches[1]).toMatchObject({ met: true, taskRefs: [ref("alpha", "1")] });
-    expect(r.unmatched).toEqual(["保存用户设置并重新加载页面"]);
+    expect(r.matches[1]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(criteria);
   });
 
   it("前缀并列取下标与结算项下标相同的判据：等长前缀双候选，结算项在下标 1 → 对齐判据乙", () => {
@@ -195,6 +195,60 @@ describe("对齐规则 §2.1（相等优先 / 前缀 ≥60% / 最长前缀 / 位
     );
     expect(r.matches[0]).toMatchObject({ met: false, taskRefs: [] });
     expect(r.unmatched).toEqual(["判据甲"]);
+  });
+});
+
+/**
+ * §2.1 对齐规则 B（t2）：互为前缀禁用（任务级，只走相等）；空项不参与投影。
+ */
+describe("对齐规则 §2.1（互为前缀禁用 / 空项不参与投影）", () => {
+  const pairCriteria = ["保存配置", "保存配置并重启服务"];
+
+  it("判据集含互为前缀对：合法前缀结算项（≥60%）判不可对齐——不进任何判据的 taskRefs", () => {
+    const r = aggregateAcSettlements(
+      pairCriteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: pairCriteria, acResults: [{ criterion: "保存配置并", met: true }] }), // 5/9 ≥60%，若无禁用会前缀命中
+    );
+    expect(r.matches[0]).toMatchObject({ criterion: "保存配置", met: false, taskRefs: [] });
+    expect(r.matches[1]).toMatchObject({ criterion: "保存配置并重启服务", met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(pairCriteria);
+  });
+
+  it("互为前缀对只禁前缀对齐，相等仍命中", () => {
+    const r = aggregateAcSettlements(
+      pairCriteria,
+      settled({ taskRef: ref("alpha", "1"), definitionCriteria: pairCriteria, acResults: [{ criterion: "保存配置并", met: false }, { criterion: "保存配置", met: true, evidence: "eq" }] }),
+    );
+    expect(r.matches[0]).toMatchObject({ met: true, evidence: "eq", taskRefs: [ref("alpha", "1")] });
+    // 「保存配置并」前缀被禁不可对齐 → 不进判据乙的 taskRefs
+    expect(r.matches[1]).toMatchObject({ met: false, taskRefs: [] });
+    expect(r.unmatched).toEqual(["保存配置并重启服务"]);
+  });
+
+  it("互为前缀对只影响所在任务：无前缀对的另一任务同形态前缀结算项照常对齐", () => {
+    const soloCriteria = ["保存配置并重启服务"];
+    const item = "保存配置并重启"; // 对 soloCriteria 是真前缀（6/9 = 66% ≥60%）
+    const r = aggregateAcSettlements(
+      soloCriteria,
+      settled(
+        { taskRef: ref("alpha", "1"), definitionCriteria: pairCriteria, acResults: [{ criterion: item, met: true }] }, // 所在任务判据集含前缀对 → 禁
+        { taskRef: ref("beta", "1"), definitionCriteria: soloCriteria, acResults: [{ criterion: item, met: true }] }, // 无前缀对 → 前缀对齐照常
+      ),
+    );
+    expect(r.matches[0]).toMatchObject({ met: true, taskRefs: [ref("beta", "1")] }); // alpha 未进 taskRefs
+  });
+
+  it("空串与纯标点结算项均不可对齐，不进任何判据的 taskRefs（聚合照常）", () => {
+    const r = aggregateAcSettlements(
+      ["判据甲"],
+      settled({
+        taskRef: ref("alpha", "1"),
+        definitionCriteria: ["判据甲"],
+        acResults: [{ criterion: "", met: true }, { criterion: "。。。", met: true }, { criterion: "判据甲", met: true, evidence: "ok" }],
+      }),
+    );
+    expect(r.matches[0]).toMatchObject({ criterion: "判据甲", met: true, evidence: "ok", taskRefs: [ref("alpha", "1")] });
+    expect(r.unmatched).toEqual([]);
   });
 });
 
