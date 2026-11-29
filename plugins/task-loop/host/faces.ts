@@ -9,7 +9,7 @@
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
 import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
-import { forgeLoopSource } from './forge-loop-source.js'
+import { clampLoopSummary, forgeLoopSource } from './forge-loop-source.js'
 import type { ForgeLoopNarrationMeta } from './forge-loop-source.js'
 
 /** dsh 官方 ContentBlock 的文本块子面（output.render 产物） */
@@ -274,12 +274,9 @@ export interface AgentLookupFace {
 /** forge notice 生产者名（ContextProducerView.label 裸 kind 兜底渲染——decisions #28 producer 归因） */
 export const FORGE_NOTICE_SOURCE_KIND = 'forge-dispatch'
 
-/** 上游 notice 折叠摘要单行界（CONTEXT_SUMMARY_MAX_CHARS=120 同值——超界省略号截断） */
-const NOTICE_SUMMARY_MAX_CHARS = 120
-
-/** 折叠摘要钳制（≤120 字符——超界省略号截断；预构建摘要同样保底） */
+/** 折叠摘要钳制（≤120 字符——超界省略号截断；单点实现 = forge-loop-source clampLoopSummary） */
 function clampSummary(text: string): string {
-  return text.length <= NOTICE_SUMMARY_MAX_CHARS ? text : `${text.slice(0, NOTICE_SUMMARY_MAX_CHARS - 1)}…`
+  return clampLoopSummary(text)
 }
 
 /** 叙述文本 → 官方 UserMessage 形状（createUserMessage 语义结构化最小面：id 铸造 + role/content/source）。
@@ -316,16 +313,17 @@ export function forgeCommandLineMessage(text: string, loop?: ForgeLoopNarrationM
   }
 }
 
-/** forge 结算 user message 的 source kind（GUI 对该 source 补投影渲染——回程对 GUI 用户可见） */
-export const FORGE_SETTLED_SOURCE_KIND = 'dispatch-loop-settled'
-
-/** 结算文本 → 持久 user message（settlement 形态——source {kind:'dispatch-loop-settled'}，3b④） */
-function forgeSettleMessage(text: string): unknown {
+/**
+ * 结算文本 → 持久 user message（settlement 形态——spec §消息元数据：结算消息由只带
+ * kind 改为与唤醒消息同形——source {kind:'forge-loop', task, state, summary≤120}；
+ * loop 元数据缺席 = 空串/'followup' 兜底，钳制由 forgeLoopSource 铸发单点兜底）。
+ */
+function forgeSettleMessage(text: string, loop?: ForgeLoopNarrationMeta): unknown {
   return {
     id: crypto.randomUUID(),
     role: 'user',
     content: [{ type: 'text', text }],
-    source: { kind: FORGE_SETTLED_SOURCE_KIND },
+    source: forgeLoopSource({ ...loop, summary: clampSummary(text) }),
   }
 }
 
@@ -360,7 +358,8 @@ export type NarrationActivationFace = (ownerSessionId: string) => Promise<unknow
  * notice/followup/settle 三方法收敛消失）。全部消息统一 `agent.send(message, 'next-step',
  * wakeup)`：wakeup=false 持久留痕不唤醒驱动器（①-⑨⑪⑫ 事件径），wakeup=true 即时唤醒
  * （⑩⑬⑭⑮⑯⑰ 唤醒径 + 结算单点，路由由 narrator 按 SCENARIOS 场景表换算）；消息 source
- * kind 铸造（forge-dispatch / forge-loop / dispatch-loop-settled）供 GUI 折叠判别。
+ * kind 铸造（forge-dispatch / forge-loop）供 GUI 折叠判别——结算径与唤醒径同形
+ * （spec §消息元数据：S2–S7 消息统一带 forge-loop source + task/state/summary≤120）。
  * 激活恒先行（bug 8d1a18bd——真机定罪：注册表可持陈旧把手，send 面在场而运行时内件已死，
  * 调用静默无效即零落库）：激活缝在场即每 send 调用先解析活根，激活活根为收件目标首选；
  * registry 把手仅在激活面缺席/失败/返回非活根时兜底。会话无活根（主会话已关闭/删除）或
@@ -407,7 +406,7 @@ export function adaptAgentNarrationChannel(agents: AgentLookupFace, activate?: N
       }
       const message =
         form === 'settle'
-          ? forgeSettleMessage(text)
+          ? forgeSettleMessage(text, options.loop)
           : forgeUserMessage(text, form, options.headline, options.loop)
       target.send(message, INBOX_TARGET_NEXT_STEP, options.wakeup === true)
     },

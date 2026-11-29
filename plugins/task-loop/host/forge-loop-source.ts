@@ -49,7 +49,15 @@ export interface ForgeLoopNarrationMeta {
   readonly state?: string
 }
 
-/** 铸发 forge-loop source（runId 铸发唯一；form='notice' + summary——ContextFormed notice 形态） */
+/** 折叠摘要单行界（120 字——spec §消息元数据 summary 上限；钳制在铸发单点兜底） */
+export const FORGE_LOOP_SUMMARY_MAX_CHARS = 120
+
+/** 折叠摘要钳制（≤120 字符——超界省略号截断；forgeLoopSource 铸发单点强制兜底） */
+export function clampLoopSummary(text: string): string {
+  return text.length <= FORGE_LOOP_SUMMARY_MAX_CHARS ? text : `${text.slice(0, FORGE_LOOP_SUMMARY_MAX_CHARS - 1)}…`
+}
+
+/** 铸发 forge-loop source（runId 铸发唯一；form='notice' + summary≤120——ContextFormed notice 形态） */
 export function forgeLoopSource(meta: ForgeLoopNarrationMeta & { summary: string }): ForgeLoopMessageSource {
   return {
     kind: FORGE_LOOP_SOURCE_KIND,
@@ -58,6 +66,6 @@ export function forgeLoopSource(meta: ForgeLoopNarrationMeta & { summary: string
     task: meta.task ?? '',
     state: meta.state ?? 'followup',
     form: 'notice',
-    summary: meta.summary,
+    summary: clampLoopSummary(meta.summary),
   }
 }
