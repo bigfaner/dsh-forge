@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { createStopTaskLoopTool } from "../../host/tools/stop-task-loop.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
+import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
@@ -78,5 +80,36 @@ describe("stop_task_loop · 等待处理登记确认清除", () => {
     const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: createLoopRegistry() } });
     await expect(tool.execute({ slug: SLUG }, execOf("me"))).rejects.toThrow(/no active dispatch loop/);
     await expect(tool.execute({}, execOf("me"))).rejects.toThrow(/no active dispatch loop owned by this session/);
+  });
+
+  it("确认清除时点追加 loop-state 事件（stop/loop/stopped/completed——接管会话集与 contextSlug 入载荷）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me", takeover: ["claimer"] });
+    const registry = registryAwaiting(record);
+    const emitted: ForgePluginEvent[] = [];
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry, events: { emit: (e) => emitted.push(e) } } });
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result.kind).toBe("cleared");
+    expect(emitted).toHaveLength(1);
+    const envelope = emitted[0]!;
+    expect(envelope.type).toBe("loop-state");
+    expect(envelope.slug).toBe(SLUG);
+    expect(envelope.sessionId).toBe("me");
+    expect(envelope.payload).toEqual({
+      verb: "stop",
+      scenario: FORGE_PROGRESS_SCENARIO.loopStopped,
+      status: "completed",
+      ownerSessionId: "me",
+      takeoverSessions: ["claimer"],
+      contextSlug: SLUG,
+    });
+  });
+
+  it("事件缝缺席 = 零发射 fail-soft（确认清除行为不回归）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
+    const registry = registryAwaiting(record);
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry } });
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result).toEqual({ kind: "cleared", slug: SLUG });
+    expect(registry.awaitingAll()).toEqual([]);
   });
 });

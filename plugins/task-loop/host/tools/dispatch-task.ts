@@ -14,6 +14,7 @@
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from "../dispatch-core/pool.js";
 import { payloadOf, renderP3 } from "../loop/injection.js";
+import { emitLoopStateEvent, loopStateForClaim } from "../loop/driver.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
 import { taskStats } from "../domain/tasks/list.js";
@@ -296,6 +297,15 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
           awaitingRecord.ownerSessionId === sessionId || awaitingRecord.takeoverSessions.has(sessionId);
         if (!entitled) {
           awaitingRecord.takeoverSessions.add(sessionId); // 认领写点（接管集随登记保留/蒸发）
+          // loop-state（认领时点——状态沿用上一条，接管会话入载荷；登记保留、循环不启动）
+          emitLoopStateEvent({
+            ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
+            slug,
+            sessionId,
+            ownerSessionId: awaitingRecord.ownerSessionId,
+            takeoverSessions: [...awaitingRecord.takeoverSessions],
+            state: loopStateForClaim(awaitingRecord),
+          });
           return {
             kind: "claimed",
             loopId: awaitingRecord.id,

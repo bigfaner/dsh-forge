@@ -5,6 +5,7 @@
 // 本文件只承载类型与接口——接口为工具壳（tools/dispatch-task.ts、tools/stop-task-loop.ts）
 // 与指令壳（commands/run-dag-tasks.ts、commands/stop-dag-tasks.ts）的消费 seam 单源；
 // createLoopDriver 实装随循环驱动器迁移任务落位（不在本任务范围）。
+import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { ContainerRef, TaskSnapshot } from "../domain/tasks/types.js";
 import type { LoopAwaitingRegistry, LoopInstanceId, LoopRecord, LoopSourceRef } from "./registry.js";
 
@@ -271,4 +272,9 @@ export type LoopToolDeps = {
   readonly driver: LoopDriver;
   /** 登记表双册（装配单例——活循环册守卫判活/接管集写点；等待处理册认领与确认清除读面） */
   readonly registry: LoopAwaitingRegistry;
+  /**
+   * 事件发射缝（可选——loop-state 认领/确认清除径：bus 直通 dispatch.jsonl 唯一写者落盘。
+   * 缺席 = 零发射 fail-soft——工具响应零依赖）。
+   */
+  readonly events?: { readonly emit: (event: ForgePluginEvent) => void };
 };

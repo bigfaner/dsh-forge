@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
+import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
@@ -39,8 +41,8 @@ function fakeDriver(overrides: Partial<Pick<LoopDriver, "start">> = {}): LoopDri
   } as unknown as LoopDriver;
 }
 
-function toolDeps(registry: LoopAwaitingRegistry, driver: LoopDriver) {
-  return { verbDeps: {} as never, resolveProjectKey: () => "pk", loop: { driver, registry } };
+function toolDeps(registry: LoopAwaitingRegistry, driver: LoopDriver, events?: { readonly emit: (e: ForgePluginEvent) => void }) {
+  return { verbDeps: {} as never, resolveProjectKey: () => "pk", loop: { driver, registry, ...(events !== undefined ? { events } : {}) } };
 }
 
 const execOf = (sessionId: string): TaskToolExecFace => ({ sessionId });
@@ -108,5 +110,44 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     const tool = createDispatchTaskTool(toolDeps(registry, driver));
     const result = (await tool.execute({ slug: SLUG }, execOf("claimer"))) as { kind: string };
     expect(result.kind).toBe("started");
+  });
+
+  it("认领时点追加 loop-state 事件（状态沿用上一条、接管会话入载荷、contextSlug = 容器）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registryAwaiting(record);
+    const emitted: ForgePluginEvent[] = [];
+    const driver = fakeDriver();
+    const tool = createDispatchTaskTool(toolDeps(registry, driver, { emit: (e) => emitted.push(e) }));
+    // driver 记忆注入「上一条」——非 driver 产登记 = 记忆缺席，回落确认清除词
+    await tool.execute({ slug: SLUG }, execOf("me"));
+    expect(emitted).toHaveLength(1);
+    const envelope = emitted[0]!;
+    expect(envelope.type).toBe("loop-state");
+    expect(envelope.slug).toBe(SLUG);
+    expect(envelope.sessionId).toBe("me");
+    const payload = envelope.payload as { verb: string; scenario: string; status: string; ownerSessionId: string; takeoverSessions: readonly string[]; contextSlug: string };
+    // 记忆缺席回落：stop/loop/stopped/completed
+    expect(payload).toEqual({
+      verb: "stop",
+      scenario: FORGE_PROGRESS_SCENARIO.loopStopped,
+      status: "completed",
+      ownerSessionId: "owner",
+      takeoverSessions: ["me"],
+      contextSlug: SLUG,
+    });
+    // driver 记的「上一条」被沿用（记忆在场径）：driver.test.ts loop-state 用例覆盖
+    // lastLoopStateOf → loopStateForClaim 消费链——本处只锚工具发射面的取数入口在位
+    const { loopStateForClaim } = await import("../../host/loop/driver.js");
+    expect(loopStateForClaim(record)).toMatchObject({ verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "completed" });
+  });
+
+  it("事件缝缺席 = 零发射 fail-soft（认领行为不回归）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registryAwaiting(record);
+    const driver = fakeDriver();
+    const tool = createDispatchTaskTool(toolDeps(registry, driver)); // loop.events 缺席
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result.kind).toBe("claimed");
+    expect(record.takeoverSessions.has("me")).toBe(true);
   });
 });

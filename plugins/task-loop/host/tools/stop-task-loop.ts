@@ -9,6 +9,8 @@
 // sessionId 缺席（TaskToolExecFace 结构化子面无身份）= 自解释拒绝。
 import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
+import { emitLoopStateEvent } from "../loop/driver.js";
+import { FORGE_PROGRESS_SCENARIO } from "../progress/index.js";
 
 const TOOL = "stop_task_loop";
 
@@ -113,6 +115,15 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
               ].join("\n"),
             );
           }
+          // loop-state（确认清除时点——stop/loop/stopped/completed；零消息，结果以工具响应反馈）
+          emitLoopStateEvent({
+            ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
+            slug: parsed.slug,
+            sessionId,
+            ownerSessionId: awaiting.ownerSessionId,
+            takeoverSessions: [...awaiting.takeoverSessions],
+            state: { verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "completed" },
+          });
           registry.removeAwaitingHandling(parsed.slug);
           return { kind: "cleared", slug: parsed.slug };
         }

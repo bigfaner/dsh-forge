@@ -86,6 +86,8 @@ export const FORGE_PROGRESS_SCENARIO = {
   suspendAbortOverLimit: "suspend/abort-over-limit",
   suspendLandingRejected: "suspend/landing-rejected",
   suspendRecurrenceEscalation: "suspend/recurrence-escalation",
+  // S2b 暂停在飞任务挂起（transition_task 在飞径——driver.pause 写点；现有挂起场景码皆异常挂起，不复用）
+  suspendTaskPaused: "suspend/task-paused",
   // 池级族（1.16 用户裁决②——统计条「待执行」计数承载：池级事件 + counts，无任务键）
   poolPending: "pool/pending",
 } as const;

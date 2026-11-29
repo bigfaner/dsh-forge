@@ -889,10 +889,19 @@ async function waitForQuiescence(loop: ActiveLoop): Promise<QuiescenceOutcome> {
  * （driver.resume 清 suspended 从留存点续跑）。升级事件全文承载在挂起载荷内，裁决改经
  * owner 对话面（P3），不再走 userQuestions 问询径（halted 除外——保持结束 + P6 问询）。
  */
-function suspendForVerdict(loop: ActiveLoop, escalation: LoopEscalation): RoundOutcome {
+function suspendForVerdict(loop: ActiveLoop, escalation: LoopEscalation, scenario?: ForgeProgressScenario): RoundOutcome {
   const payload: SuspendedPayload = { escalation, since: Date.now() };
   loop.record.suspended = payload; // 写点①：挂起即投影挂起
+  // loop-state（写入时点表：suspend 族——S2b task-paused / S3 deadlock 专属码，其余挂起沿 S2 blocked/ask-user）
+  emitLoopState(loop, { verb: "suspend", scenario: scenario ?? suspendScenarioOfEscalation(escalation), status: "blocked" });
   return "suspend";
+}
+
+/** 挂起径 loop-state 场景映射（写入时点表——S2b/S3 专属码，其余挂起族沿 S2 场景码） */
+function suspendScenarioOfEscalation(escalation: LoopEscalation): ForgeProgressScenario {
+  if (escalation.kind === "task-paused") return FORGE_PROGRESS_SCENARIO.suspendTaskPaused;
+  if (escalation.kind === "deadlock") return FORGE_PROGRESS_SCENARIO.loopBlockedPool;
+  return FORGE_PROGRESS_SCENARIO.blockedAskUser;
 }
 
 /** 静默挂起径 minor（四径各自独立不合并；场景码经 progress 单源表取值） */
@@ -952,6 +961,8 @@ async function suspendWithWakeup(
   const wakeupKey = `${input.minor}:${input.progressTaskKey}:${input.reason}`;
   const firstWakeup = !loop.wakeupKeys.has(wakeupKey);
   loop.wakeupKeys.add(wakeupKey);
+  // loop-state 先落（有唤醒消息的时点一律先落事件后发消息——挂起投影同点收口）
+  suspendForVerdict(loop, escalation, suspendScenarioOf(input.minor));
   if (firstWakeup) {
     // 折叠摘要（组卡条目只渲染 source.summary，缺省整段 120 字截断会吞掉
     // 尾部处置入口/原因全文行）：预构建摘要前置三要素（重试短语/原因全文/处置入口），
@@ -966,7 +977,7 @@ async function suspendWithWakeup(
     );
   }
   emitLoopDiag(loop, "warn", "loop-suspend", `${input.minor} — ${input.progressTaskKey}: ${summarizeReason(input.reason)}`);
-  return suspendForVerdict(loop, escalation);
+  return "suspend";
 }
 
 /** 耗时呈现（<1m 秒粒度，其余分钟粒度——概要行紧凑口径） */
@@ -1110,6 +1121,95 @@ function emitTriageEvent(
   }
 }
 
+// ─────────────────────────── loop-state 事件（循环状态持久化——dispatch.jsonl 唯一写者同流追加） ───────────────────────────
+
+/**
+ * loop-state 三元组（写入时点表——verb/scenario/status 词表沿用 forge/progress，
+ * 登记相位由 verb 推出不单独存；重建径读最后一条）。
+ */
+export interface LoopStateSnapshot {
+  readonly verb: "startup" | "suspend" | "finish-all" | "timeout" | "halt" | "stop";
+  readonly scenario: ForgeProgressScenario;
+  readonly status: ForgeProgressEventData["status"];
+}
+
+/**
+ * 等待处理登记的最后一条 loop-state（认领径「沿用上一条」——登记对象键控的实例域记忆；
+ * driver 各时点写入，工具认领时读。重建径恢复的登记无记忆 = undefined——认领时回落
+ * 确认清除词 stop/loop/stopped/completed）。
+ */
+const LAST_LOOP_STATE = new WeakMap<object, LoopStateSnapshot>();
+
+/** 等待处理登记的最后一条 loop-state 读数（driver 记、工具读——实例域记忆单源） */
+export function lastLoopStateOf(record: LoopRecord): LoopStateSnapshot | undefined {
+  return LAST_LOOP_STATE.get(record);
+}
+
+/** 认领/确认清除径的 loop-state 取值（沿用上一条；记忆缺席回落确认清除词） */
+export function loopStateForClaim(record: LoopRecord): LoopStateSnapshot {
+  return lastLoopStateOf(record) ?? { verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "completed" };
+}
+
+/**
+ * loop-state 事件发射（驱动器各时点——bus 直通 dispatch.jsonl 唯一写者落盘，先于唤醒消息）。
+ * 发射链断 = warn 诊断告警不静默（落盘失败告警纪律），零循环正确性依赖。
+ */
+function emitLoopState(loop: ActiveLoop, state: LoopStateSnapshot): void {
+  LAST_LOOP_STATE.set(loop.record, state);
+  try {
+    loop.deps.events?.emit({
+      ts: Date.now(),
+      sessionId: loop.record.ownerSessionId,
+      slug: loop.record.source.slug,
+      type: "loop-state",
+      payload: {
+        verb: state.verb,
+        scenario: state.scenario,
+        status: state.status,
+        ownerSessionId: loop.record.ownerSessionId,
+        takeoverSessions: [...loop.record.takeoverSessions],
+        contextSlug: loop.record.source.slug,
+      },
+    } as ForgePluginEvent);
+  } catch (cause) {
+    emitLoopDiag(loop, "warn", "loop-state", `loop-state 事件发射失败 (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
+/**
+ * 独立发射缝（工具径——认领/确认清除：等待处理登记的 loop-state 追加）。
+ * 发射器或会话身份缺席 = 零发射 fail-soft（工具响应零依赖）。
+ */
+export function emitLoopStateEvent(input: {
+  readonly events?: { readonly emit: (event: ForgePluginEvent) => void };
+  readonly slug: string;
+  /** 发射侧会话（信封 sessionId——认领 = 认领会话 / 确认清除 = 清除会话） */
+  readonly sessionId: string;
+  readonly ownerSessionId: string;
+  readonly takeoverSessions: readonly string[];
+  readonly state: LoopStateSnapshot;
+}): void {
+  if (input.events === undefined || input.sessionId === "" || input.slug === "") return;
+  try {
+    input.events.emit({
+      ts: Date.now(),
+      sessionId: input.sessionId,
+      slug: input.slug,
+      type: "loop-state",
+      payload: {
+        verb: input.state.verb,
+        scenario: input.state.scenario,
+        status: input.state.status,
+        ownerSessionId: input.ownerSessionId,
+        takeoverSessions: [...input.takeoverSessions],
+        contextSlug: input.slug,
+      },
+    } as ForgePluginEvent);
+  } catch {
+    // 工具径 fail-soft——bus 信封守卫拒绝的畸形发射不外溢
+  }
+}
+
 /** 可中断停顿（true = 时延到点 / false = 循环已叫停——停止立即打断退避与耐心等待） */
 function sleepOrAbort(signal: AbortSignal, ms: number): Promise<boolean> {
   if (signal.aborted) return Promise.resolve(false);
@@ -1149,6 +1249,8 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       if (loop !== undefined && transitioned)
         emitProgress(loop, { verb: "stop", status: "interrupted", scenario: "loop/stopped", taskKey: captured.taskKey, taskTitle: captured.title });
     }
+    // loop-state（S7 用户停止——先落事件后发结束消息；活循环实例缺席 = fail-soft 跳过）
+    if (loop !== undefined) emitLoopState(loop, { verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "interrupted" });
     const stats = await statsFailSoft(loop);
     // 停止收口 = settlement 形态（结算单点 send(nextStep, true) 唤醒；与 in-flight
     // 真化的 forge/progress stopped 事件双面落会话日志）
@@ -1462,6 +1564,8 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
         taskTitle: captured.title,
         note: reason,
       });
+      // loop-state（S2b 暂停在飞任务——先落事件后发唤醒消息）
+      emitLoopState(loop, { verb: "suspend", scenario: FORGE_PROGRESS_SCENARIO.suspendTaskPaused, status: "blocked" });
       // 唤醒去重（bug 5a245dd1——pause 径同键判重接入 wakeupKeys，与 suspendWithWakeup 径同一
       // 机械：键形态 minor/taskKey/reason 成因三元组；键入 loop.wakeupKeys 实例域，生命周期与 loop 实例一致）
       const wakeupKey = `task-paused:${captured.taskKey}:${reason}`;
@@ -1497,6 +1601,8 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       if (loop.controller.signal.aborted) return { ok: false, code: "aborted" };
       loop.record.suspended = undefined; // 写点②：处置回流——清挂起回落 active
       loop.pause = new AbortController(); // pause 信号换新（上轮单任务暂停不再影响续跑轮）
+      // loop-state（挂起后续跑——现状续跑不发任何事件，此为新增；重启不据此重建）
+      emitLoopState(loop, { verb: "startup", scenario: FORGE_PROGRESS_SCENARIO.startupResumeInflight, status: "running" });
       // resume 序批量恢复（唯一装配位——runRound 前）：容器内 suspended
       // paused 卡以 'core' actor 批量恢复 pending（AGENT 矩阵新边 suspended→pending），随后
       // 正常 claim。fail-soft：恢复面故障零阻塞续跑（卡留 suspended——claim 不领取，下轮
@@ -1541,6 +1647,7 @@ async function announceStartup(loop: ActiveLoop): Promise<void> {
   const first = stale[0];
   if (first !== undefined) {
     // ② 启动·接续（上次未完成）——零消息（进度事件单源投影）
+    emitLoopState(loop, { verb: "startup", scenario: FORGE_PROGRESS_SCENARIO.startupResumeStopped, status: "running" });
     emitProgress(loop, {
       verb: "startup",
       status: "running",
@@ -1555,6 +1662,7 @@ async function announceStartup(loop: ActiveLoop): Promise<void> {
     const inFlightCard = cards[0];
     if (inFlightCard !== undefined) {
       // ③ 启动·接续（在飞任务）——零消息（进度事件单源投影）
+      emitLoopState(loop, { verb: "startup", scenario: FORGE_PROGRESS_SCENARIO.startupResumeInflight, status: "running" });
       emitProgress(loop, {
         verb: "startup",
         status: "running",
@@ -1566,6 +1674,7 @@ async function announceStartup(loop: ActiveLoop): Promise<void> {
     }
   }
   // ① 启动·从头执行——零消息（进度事件单源投影）
+  emitLoopState(loop, { verb: "startup", scenario: FORGE_PROGRESS_SCENARIO.startupFromScratch, status: "running" });
   emitProgress(loop, { verb: "startup", status: "running", scenario: "startup/from-scratch" });
 }
 
@@ -1592,6 +1701,8 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
       // 计数在 ActiveLoop（生命周期总量——resume 续用不清零，反复挂起/回流不绕过封顶）
       if (loop.rounds >= loop.maxRounds) {
         const stats = await statsFailSoft(loop);
+        // loop-state（S5 等待超时——先落事件后发结算消息；轮次封顶径与耐心耗尽径同码）
+        emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
         await loop.deps.narrator.settle(
           record.ownerSessionId,
           await settleTextWithRetro(
@@ -2680,6 +2791,8 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     };
     const retroSection = await retroSectionOf(loop);
     const reviewExtras = await reviewExtrasOf(loop);
+    // loop-state（S4 全部完成——先落事件后发结算消息）
+    emitLoopState(loop, { verb: "finish-all", scenario: FORGE_PROGRESS_SCENARIO.loopFinishAll, status: "completed" });
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
       [
@@ -2705,6 +2818,13 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
       .listTasks({ projectKey: loop.scope.projectId, slug: loop.source.slug, statusFilter: ["blocked"] })
       .catch(() => []);
     const blockedItems = cards.map((card) => ({ taskKey: card.localId, note: card.title }));
+    // 挂起先落（loop-state 先于唤醒消息——S3 场景码专属映射在 suspendForVerdict 内）
+    const outcome = suspendForVerdict(loop, {
+      kind: "deadlock",
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      blockedItems,
+    });
     await loop.deps.narrator.followup(
       loop.record.ownerSessionId,
       renderNarrative("blocked-pool", { sourceSlug: loop.record.source.slug, blockedItems }),
@@ -2717,12 +2837,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
       note: blockedItems.map((item) => `${item.taskKey} ${item.note}`).join("、"),
     });
     // 裁决⑧：deadlock-suspected → 挂起待裁决（阻塞清单在挂起载荷——处置后 re-entry 续跑）
-    return suspendForVerdict(loop, {
-      kind: "deadlock",
-      ownerSessionId: loop.record.ownerSessionId,
-      source: loop.record.source,
-      blockedItems,
-    });
+    return outcome;
   }
   // wait 径（loop-phase-gate）：gatedPending > 0 = 被门持有（真无活与仅余被门卡
   // 分离）——不累计 patience 连击、每轮进度 note；持续持有达上限不走「等待超时收口」，
@@ -2753,6 +2868,8 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
   loop.waitRounds += 1;
   if (loop.waitRounds >= LOOP_PATIENCE_MAX_WAIT_ROUNDS) {
     const stats = await statsFailSoft(loop);
+    // loop-state（S5 等待超时——先落事件后发结算消息；耐心耗尽径）
+    emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
     // 等待超时收口 = settlement 形态（附复盘指示段——残留阻塞/未结任务时照常复盘沉淀）
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
@@ -2782,6 +2899,8 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
  *  第三层问询」；同实例不自动复活：登记表即删，复活 = 新实例新 guard 计数） */
 async function haltLoop(loop: ActiveLoop): Promise<RoundOutcome> {
   const { deps, record } = loop;
+  // loop-state（S6 连续派发失败——先落事件后发终局消息）
+  emitLoopState(loop, { verb: "halt", scenario: FORGE_PROGRESS_SCENARIO.loopHalt, status: "blocked" });
   // 终局异常径先行（问询另行发起——与阻塞径同序）；settlement 形态。
   // 异常最小充分信息集（AC）：任务标识（taskKey（标题））/错误原文/阶段（spawn）/重试计数/处置入口
   await deps.narrator.settle(

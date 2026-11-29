@@ -591,7 +591,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     expect(built.calls[0]?.text).toContain('任务概要: feat-x（完成 1 · 阻塞 0）')
     expect(built.calls[0]?.text).toMatch(/任务概要: feat-x\/2\.5 Implement the thing — 完成 · \d+[sm]/)
     // 事件透传（logs/<slug>.jsonl 里程碑不断流）
-    expect(built.events.map((e) => e.type)).toEqual(['task-claimed', 'task-spawned', 'task-worker-done', 'no-ready-task'])
+    expect(built.events.map((e) => e.type)).toEqual(['loop-state', 'task-claimed', 'task-spawned', 'task-worker-done', 'no-ready-task', 'loop-state'])
     // 串行机械证据：worker 并发峰值 = 1（v1 严格串行——in-flight ≤1）
     expect(built.spawn.maxLive()).toBe(1)
   })
@@ -4638,5 +4638,178 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     await untilSettled(built.driver)
     expect(built.registry.all()).toEqual([])
     expect(built.registry.awaitingAll()).toEqual([])
+  })
+})
+
+// ─────────────────────────── loop-state 事件（循环状态持久化——写入时点表） ───────────────────────────
+
+/** loop-state 事件载荷窄读（events 录制 → payload 断言消费） */
+function loopStateEvents(events: readonly ForgePluginEvent[]): Array<{ verb: string; scenario: string; status: string; ownerSessionId: string; takeoverSessions: readonly string[]; contextSlug: string }> {
+  return events
+    .filter((e) => e.type === 'loop-state')
+    .map((e) => e.payload as { verb: string; scenario: string; status: string; ownerSessionId: string; takeoverSessions: readonly string[]; contextSlug: string })
+}
+
+describe('loop-state 事件（循环状态持久化——追加进 dispatch.jsonl 唯一写者同流）', () => {
+  /** 等待在飞登记（pause/stop 调用前置——串行循环 in-flight 恒 ≤1；本 describe 局部） */
+  async function untilInFlightLocal(driver: LoopDriver): Promise<void> {
+    await vi.waitFor(
+      () => {
+        expect(driver.activeOf(OWNER)?.inFlight).toBeDefined()
+      },
+      { timeout: 2000, interval: 5 },
+    )
+  }
+  it('启动（from-scratch）与结束（finish-all）：载荷含发起会话 id / 接管会话集 / contextSlug，信封 slug = 容器', async () => {
+    const built = build({
+      claim: [NO_TASK],
+      stats: [statsOf({ completed: 1 }), statsOf({ completed: 1 })],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    const states = loopStateEvents(built.events)
+    expect(states[0]).toMatchObject({
+      verb: 'startup',
+      scenario: 'startup/from-scratch',
+      status: 'running',
+      ownerSessionId: OWNER,
+      takeoverSessions: [],
+      contextSlug: 'feat-x',
+    })
+    expect(states.at(-1)).toMatchObject({
+      verb: 'finish-all',
+      scenario: 'loop/finish-all',
+      status: 'completed',
+      ownerSessionId: OWNER,
+      contextSlug: 'feat-x',
+    })
+    const envelopes = built.events.filter((e) => e.type === 'loop-state')
+    expect(envelopes.every((e) => e.slug === 'feat-x' && e.sessionId === OWNER)).toBe(true)
+    // 事件类型全集（lib/api 单源）收录 loop-state
+    const { FORGE_PLUGIN_EVENT_TYPES } = await import('@dsh-forge/lib-api/dto/forge')
+    expect(FORGE_PLUGIN_EVENT_TYPES).toContain('loop-state')
+  })
+
+  it('启动·接续在飞（startup/resume-inflight）：启动读数有 in_progress 即发', async () => {
+    const built = build({
+      claim: [NO_TASK],
+      stats: [statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ completed: 1 })],
+    })
+    built.h.lists.in_progress = [card('feat-x', '3.1', { taskStatus: 'in_progress' })]
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(loopStateEvents(built.events)[0]).toMatchObject({ verb: 'startup', scenario: 'startup/resume-inflight', status: 'running' })
+  })
+
+  it('S2b 暂停在飞任务（pause）：loop-state = suspend/suspend/task-paused/blocked，先落事件后发唤醒消息', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: (spawn) => {
+        spawn.setBehavior(async (n) => ({
+          workerSessionId: `worker-${n}`,
+          result: new Promise<{ stopReason: string; output: string }>((_, reject) => {
+            setTimeout(() => reject(new Error('worker aborted by pause')), 15)
+          }),
+          dispose: async () => {},
+        }))
+      },
+    })
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const loopId = started.ok ? started.loopId : ''
+    await untilInFlightLocal(built.driver)
+    await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: '改写简报' })
+    expect(loopStateEvents(built.events).at(-1)).toMatchObject({ verb: 'suspend', scenario: 'suspend/task-paused', status: 'blocked', ownerSessionId: OWNER })
+    // 先落事件后发消息：挂起唤醒消息是本挂起的最后动作——事件序内 suspend 在场即可对账
+    expect(built.calls.some((c) => c.text.includes('[forge·暂停]'))).toBe(true)
+  })
+
+  it('挂起后续跑（resume）：现状续跑不发任何事件，此为新增——loop-state = startup/resume-inflight/running', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: (spawn) => {
+        spawn.setBehavior(async (n) => ({
+          workerSessionId: `worker-${n}`,
+          result: new Promise<{ stopReason: string; output: string }>((_, reject) => {
+            setTimeout(() => reject(new Error('worker aborted by pause')), 15)
+          }),
+          dispose: async () => {},
+        }))
+      },
+    })
+    const started = await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const loopId = started.ok ? started.loopId : ''
+    await untilInFlightLocal(built.driver)
+    await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: '改写简报' })
+    const beforeResume = loopStateEvents(built.events).length
+    built.h.lists.suspended = [card('feat-x', '2.5', { taskStatus: 'suspended' })]
+    built.h.setClaim([NO_TASK])
+    built.h.setStats([statsOf({ suspended: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 })])
+    expect(built.driver.resume({ loopId })).toEqual({ ok: true, loopId })
+    await untilSettled(built.driver)
+    const states = loopStateEvents(built.events)
+    // resume 新增一枚 + 随后 NO_TASK done 收口的 finish-all 一枚
+    expect(states).toHaveLength(beforeResume + 2)
+    expect(states[beforeResume]).toMatchObject({ verb: 'startup', scenario: 'startup/resume-inflight', status: 'running' })
+  })
+
+  it('S3 挂起（死锁疑似）：loop-state = suspend/loop/blocked-pool/blocked', async () => {
+    const built = build({
+      claim: [NO_TASK],
+      stats: [statsOf({ blocked: 2 }), statsOf({ blocked: 2 })],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(built.driver)
+    expect(loopStateEvents(built.events).at(-1)).toMatchObject({ verb: 'suspend', scenario: 'loop/blocked-pool', status: 'blocked' })
+  })
+
+  it('S5 等待超时（耐心耗尽）：loop-state = timeout/loop/timeout/blocked', async () => {
+    const built = build({
+      claim: [NO_TASK],
+      stats: [statsOf({ pending: 1, blocked: 1 }), statsOf({ pending: 1, blocked: 1 }), statsOf({ pending: 1, blocked: 1 }), statsOf({ pending: 1, blocked: 1 }), statsOf({ pending: 1, blocked: 1 })],
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(loopStateEvents(built.events).at(-1)).toMatchObject({ verb: 'timeout', scenario: 'loop/timeout', status: 'blocked' })
+  })
+
+  it('S6 连续派发失败（halted）：loop-state = halt/loop/halt/blocked', async () => {
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+    })
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(loopStateEvents(built.events).at(-1)).toMatchObject({ verb: 'halt', scenario: 'loop/halt', status: 'blocked' })
+  })
+
+  it('S7 用户停止（stop）：loop-state = stop/loop/stopped/interrupted；等待处理登记的最后一条供认领径沿用', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      spawnBehavior: (spawn) => {
+        spawn.setBehavior(async (n) => ({
+          workerSessionId: `worker-${n}`,
+          result: new Promise<{ stopReason: string; output: string }>(() => {}),
+          dispose: async () => {},
+        }))
+      },
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilInFlightLocal(built.driver)
+    await built.driver.stop({ ownerSessionId: OWNER })
+    await untilSettled(built.driver)
+    const states = loopStateEvents(built.events)
+    expect(states.at(-1)).toMatchObject({ verb: 'stop', scenario: 'loop/stopped', status: 'interrupted' })
+    // 认领径取值（沿用上一条）：driver 记忆可读——这里 stop 径登记已删，用 finish-all 径登记验证
+    const awaiting = build({ claim: [NO_TASK], stats: [statsOf({ completed: 1 }), statsOf({ completed: 1 })] })
+    await awaiting.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(awaiting)
+    const { loopStateForClaim } = await import('../../host/loop/index.js')
+    expect(loopStateForClaim(record)).toMatchObject({ verb: 'finish-all', scenario: 'loop/finish-all', status: 'completed' })
   })
 })

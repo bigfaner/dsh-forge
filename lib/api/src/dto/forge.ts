@@ -1491,6 +1491,26 @@ export interface TriageOutcomePayload {
   failureReason?: string
 }
 
+/**
+ * loop-state 载荷（循环状态持久化——追加进容器 dispatch.jsonl 的循环状态事件；
+ * 重建径据此取最后一条恢复等待处理的登记）。verb/scenario/status 词表沿用
+ * forge/progress 事件（插件侧单源表——lib 不复制值域，开放 string）。
+ */
+export interface LoopStatePayload {
+  /** 循环动词（startup/suspend/finish-all/timeout/halt/stop——forge/progress verb 词表子集） */
+  verb: string
+  /** 场景码（{major}/{minor}——forge/progress scenario 词表，取值见写入时点表） */
+  scenario: string
+  /** 结果状态（running/completed/blocked/interrupted——forge/progress status 词表） */
+  status: string
+  /** 发起会话 id（循环 owner——重建时登记的归属会话） */
+  ownerSessionId: string
+  /** 接管会话集（认领时点的快照——重建时一并恢复） */
+  takeoverSessions: readonly string[]
+  /** 容器 slug（写者归属判定来源之一） */
+  contextSlug: string
+}
+
 /** tool-error 载荷（forge tool 面 typed error） */
 export interface ToolErrorPayload {
   verb: string
@@ -1528,6 +1548,7 @@ export type ForgePluginEventVariant =
   | { type: 'proposal-created'; payload: ProposalCreatedPayload }
   | { type: 'triage-decided'; payload: TriageDecidedPayload }
   | { type: 'triage-outcome'; payload: TriageOutcomePayload }
+  | { type: 'loop-state'; payload: LoopStatePayload }
 
 /** ForgePluginEvent = 信封 × 事件内型（两层抽象；判别字段 = type——exhaustive switch 锚） */
 export type ForgePluginEvent = ForgePluginEventEnvelope & ForgePluginEventVariant
@@ -1544,6 +1565,7 @@ export const FORGE_PLUGIN_EVENT_TYPES = [
   'proposal-created',
   'triage-decided',
   'triage-outcome',
+  'loop-state',
 ] as const
 
 export type ForgePluginEventType = (typeof FORGE_PLUGIN_EVENT_TYPES)[number]
