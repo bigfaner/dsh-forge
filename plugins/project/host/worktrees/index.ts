@@ -94,6 +94,19 @@ export {
   type WorktreeRpcService,
 } from './rpc-service.js'
 export { interceptSessionSends } from './send-guard.js'
+// git worktree 清单缓存（project-git-read-caching 1.1——按归一化项目根分键，TTL 惰性过期）
+export {
+  LIST_TTL_MS,
+  invalidateWorktreeList,
+  readWorktreeList,
+  registerWorktreeListInvalidationSource,
+  type WorktreeListClock,
+  type WorktreeListDiag,
+  type WorktreeListExecutor,
+  type WorktreeListInvalidateDeps,
+  type WorktreeListInvalidationSource,
+  type WorktreeListReadDeps,
+} from './git-read-cache.js'
 // host 注入点装配工厂（worktree-domain-migration 1.2——自 boot/child.ts 注入点核迁的装配缝）
 export {
   createHostWorktreeRpc,
