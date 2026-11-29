@@ -1606,10 +1606,15 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       if (!loop.wakeupKeys.has(wakeupKey)) {
         loop.wakeupKeys.add(wakeupKey);
         try {
-          // 挂起径唤醒（挂起保留 wakeup，恢复 = 改写简报后 re-entry）
+          // S2b 挂起卡（独立暂停消息退役——消息与 S2 同形、徽标「挂起」；指引在系统提示词注入）
           await deps.narrator.followup(
             record.ownerSessionId,
-            `[forge·暂停] 任务源: ${record.source.slug} — 任务 ${captured.taskKey} ${captured.title} 已挂起\n原因: ${summarizeReason(reason)}\n改写简报后执行 dispatchTask re-entry 恢复循环`,
+            renderNarrative("task-paused", {
+              sourceSlug: record.source.slug,
+              taskLabel: `${captured.taskKey} ${captured.title}`,
+              reasonSummary: summarizeReason(reason),
+            }),
+            { task: captured.taskKey, state: FORGE_PROGRESS_SCENARIO.suspendTaskPaused },
           );
         } catch {
           // 叙述故障 fail-soft（挂起事实已落登记与任务时间线）

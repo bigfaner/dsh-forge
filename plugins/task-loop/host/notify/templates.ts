@@ -1,6 +1,7 @@
 // notify · 场景模板（S4 纯模块——loop-message-consolidation §2.1 注入面裁剪后规格）。
-// 场景表收敛为结算/异常两径六场景：⑩ blocked-ask-user / ⑬ spawn-failed-halted /
-// ⑭ blocked-pool / ⑮ finished-timeout / ⑯ finished-all / ⑰ stopped-by-command。
+// 场景表收敛为结算/异常两径七场景：⑩ blocked-ask-user / ⑩b task-paused（S2b 挂起卡）/
+// ⑬ spawn-failed-halted / ⑭ blocked-pool / ⑮ finished-timeout / ⑯ finished-all /
+// ⑰ stopped-by-command。
 // 循环级（启动①-③）与任务级 notice 场景（领取④⑤/完成⑥/重试⑪⑫/自愈阻塞⑦⑧⑧b⑨）
 // 已退出消息面——对应信息仅经 forge/progress 事件投影（driver 侧 emitProgress 单源）。
 // 统一骨架（类型行/任务源/任务键/事实/系统动作/下一步动作）经 skeleton 机械拼装
@@ -81,10 +82,19 @@ export interface StoppedByCommandPayload {
   readonly taskSummaries?: readonly string[];
 }
 
+/** ⑩b 暂停在飞任务（S2b——transition_task 暂停径挂起；非阻塞结算，无问询与详情行）
+ *  （消息与 S2 同形、徽标为「挂起」——独立暂停消息退役，统一为挂起卡） */
+export interface TaskPausedPayload {
+  readonly sourceSlug: string;
+  readonly taskLabel: string;
+  readonly reasonSummary: string;
+}
+
 // ─────────────────────────── 场景表（id → 序号/通道/标题） ───────────────────────────
 
 export type ScenarioId =
   | "blocked-ask-user"
+  | "task-paused"
   | "spawn-failed-halted"
   | "blocked-pool"
   | "finished-timeout"
@@ -96,6 +106,7 @@ export type NarrationRoute = "notice" | "followup";
 
 export const SCENARIOS: Readonly<Record<ScenarioId, { readonly no: string; readonly channel: NarrationRoute; readonly title: string }>> = {
   "blocked-ask-user": { no: "⑩", channel: "followup", title: "阻塞（无法自动处理）" },
+  "task-paused": { no: "⑩b", channel: "followup", title: "挂起（任务已暂停）" },
   "spawn-failed-halted": { no: "⑬", channel: "followup", title: "连续失败——循环停止" },
   "blocked-pool": { no: "⑭", channel: "followup", title: "循环受阻——无可执行任务且有任务阻塞" },
   "finished-timeout": { no: "⑮", channel: "followup", title: "循环结束（等待超时）" },
@@ -120,6 +131,16 @@ export function blockedAskUser(p: BlockedAskUserPayload): string {
     ...(p.incidentPath !== undefined ? [`详情: ${p.incidentPath}`] : []),
     line("系统", "无法自动处理——已向你发起问询（附完整原因与处理历史）"),
     line("处置入口", `响应问询，或任意会话凭任务源 ${p.sourceSlug} 认领挂起循环继续处置`),
+    nextActionLine(NEXT_ACTION_NONE),
+  ].join("\n")
+}
+
+/** ⑩b 暂停在飞任务（S2b——消息与 ⑩ 同形、徽标「挂起」；无问询/处置入口/详情行） */
+export function taskPaused(p: TaskPausedPayload): string {
+  return [
+    typeLine("挂起", "任务源", p.sourceSlug),
+    line("任务", `${p.taskLabel} — 已挂起 — ${p.reasonSummary}`),
+    line("系统", "循环挂起，指引见系统提示词"),
     nextActionLine(NEXT_ACTION_NONE),
   ].join("\n")
 }
@@ -194,6 +215,7 @@ function headlineOf(badge: string, parts: readonly string[]): string {
 /** 每场景专用单行摘要表（同源载荷事实） */
 const HEADLINERS: { readonly [S in ScenarioId]: (payload: NarrativePayloadMap[S]) => string } = {
   "blocked-ask-user": (p) => headlineOf("阻塞", [`${p.taskLabel} — 阻塞`, "已发起问询"]),
+  "task-paused": (p) => headlineOf("挂起", [`${p.taskLabel} — 已挂起`, "循环挂起"]),
   "spawn-failed-halted": (p) =>
     headlineOf("循环停止", [`${p.sourceSlug} 启动子代理连续失败 ${p.attempts} 次 — 循环已停止`, "已发起问询"]),
   "blocked-pool": (p) =>
@@ -225,6 +247,7 @@ export function renderHeadline<S extends ScenarioId>(scenario: S, payload: Narra
 /** 场景 id → 载荷映射（renderNarrative 的类型化分发表） */
 export interface NarrativePayloadMap {
   "blocked-ask-user": BlockedAskUserPayload;
+  "task-paused": TaskPausedPayload;
   "spawn-failed-halted": SpawnFailedHaltedPayload;
   "blocked-pool": BlockedPoolPayload;
   "finished-timeout": FinishedTimeoutPayload;
@@ -234,6 +257,7 @@ export interface NarrativePayloadMap {
 
 const RENDERERS: { readonly [S in ScenarioId]: (payload: NarrativePayloadMap[S]) => string } = {
   "blocked-ask-user": blockedAskUser,
+  "task-paused": taskPaused,
   "spawn-failed-halted": spawnFailedHalted,
   "blocked-pool": blockedPool,
   "finished-timeout": finishedTimeout,

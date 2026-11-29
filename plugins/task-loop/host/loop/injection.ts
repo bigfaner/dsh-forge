@@ -529,6 +529,28 @@ function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined
 }
 
 /**
+ * S2b 挂起体（暂停在飞任务——kind=task-paused 专属：循环级组只含 进度/状态/续跑，
+ * 任务级组只含原因；不含处置与取证行——非阻塞结算，不走 S2 的处置与取证面。
+ * 任务级其余各项缺席省略（场景总表 S2b 逐字正本）。
+ */
+function renderS2bBody(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "task-paused" }>): string {
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const lines = [
+    `【任务循环·挂起】${record.source.slug}`,
+    "循环级",
+    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
+    "- 状态: 任务已暂停，循环挂起。",
+    `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
+  ];
+  const narrative = escalationNarrative(escalation);
+  if (narrative.taskKey !== "") {
+    lines.push(`任务级: ${narrative.taskKey}`);
+    lines.push(`- 原因: ${reasonSummary(escalation.reason)}`);
+  }
+  return lines.join("\n");
+}
+
+/**
  * S3 挂起体（死锁疑似——kind=deadlock 专属：循环级组含 进度/状态（已阻塞总数）/处置/
  * 取证/续跑；每个已阻塞任务一个任务级组带六项信息（原因取逐任务 extras.reason），
  * 超过 3 个只列前 3 个并在状态行写总数（场景总表 S3 逐字正本）。
@@ -680,6 +702,7 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  * 状态段骨架（单登记单段——标题行 `【任务循环·<循环状态词>】<容器>` + 循环级组在前、
  * 任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
  * S2 挂起（blocked-ask-user）走专用体：循环级 进度/状态/处置/取证/续跑 + 任务级六项；
+ * S2b 暂停在飞任务（task-paused）走专用体：循环级 进度/状态/续跑 + 任务级原因（无处置与取证行）；
  * S3 挂起（deadlock）走专用体：循环级 进度/状态（总数）/处置/取证/续跑 + 逐任务六项
  * （前 3 个）；S5 等待超时（awaiting + loopEnd=timeout）走专用体：进度/处置/取证 + 逐任务
  * 六项；S6 连续派发失败（awaiting + loopEnd=halted）走专用体：事件（失败次数）/阶段/
@@ -689,6 +712,9 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  */
 export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?: StateSectionExtras): string {
   const escalation = record.suspended?.escalation;
+  if (phase === "suspended" && escalation?.kind === "task-paused") {
+    return renderS2bBody(record, extras, escalation);
+  }
   if (phase === "suspended" && escalation?.kind === "blocked-ask-user") {
     return renderS2Body(record, extras, escalation);
   }

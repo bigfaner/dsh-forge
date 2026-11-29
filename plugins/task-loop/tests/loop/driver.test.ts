@@ -3984,9 +3984,9 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     })
     // 进度事件（suspend 动词 + 任务键 + 原因注记）
     expect(built.progressCalls.some((e) => e.verb === 'suspend' && e.taskKey === 'feat-x/2.5' && e.note === PAUSE_REASON)).toBe(true)
-    // 叙述面（暂停通知——含原因与恢复指引）
-    expect(built.calls.at(-1)?.text).toContain('[forge·暂停]')
-    expect(built.calls.at(-1)?.text).toContain('dispatchTask')
+    // 叙述面（S2b 挂起卡——独立暂停消息退役，徽标「挂起」、指引在系统提示词）
+    expect(built.calls.at(-1)?.text).toContain('[forge·挂起]')
+    expect(built.calls.at(-1)?.text).toContain('循环挂起，指引见系统提示词')
   })
 
   it('resume 批量恢复：容器内 suspended paused 卡以 core actor 批量恢复 pending，随后正常续跑收口', async () => {
@@ -4038,7 +4038,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     await new Promise((resolve) => setTimeout(resolve, 50))
 
     // 同因去重：两次 pause 恰一张唤醒卡
-    let wakeups = built.calls.filter((c) => c.form === 'followup' && c.wakeup && c.text.includes('[forge·暂停]'))
+    let wakeups = built.calls.filter((c) => c.form === 'followup' && c.wakeup && c.text.includes('[forge·挂起]'))
     expect(wakeups).toHaveLength(1)
 
     // 异因新发：不同 reason 的 pause 必出新卡（同任务）
@@ -4047,7 +4047,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     expect(built.driver.resume({ loopId })).toEqual({ ok: true, loopId })
     await untilInFlight(built.driver)
     await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: '异因换向' })
-    wakeups = built.calls.filter((c) => c.form === 'followup' && c.wakeup && c.text.includes('[forge·暂停]'))
+    wakeups = built.calls.filter((c) => c.form === 'followup' && c.wakeup && c.text.includes('[forge·挂起]'))
     expect(wakeups).toHaveLength(2)
   })
 
@@ -4722,7 +4722,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.pause({ loopId, requesterSessionId: OWNER, reason: '改写简报' })
     expect(loopStateEvents(built.events).at(-1)).toMatchObject({ verb: 'suspend', scenario: 'suspend/task-paused', status: 'blocked', ownerSessionId: OWNER })
     // 先落事件后发消息：挂起唤醒消息是本挂起的最后动作——事件序内 suspend 在场即可对账
-    expect(built.calls.some((c) => c.text.includes('[forge·暂停]'))).toBe(true)
+    expect(built.calls.some((c) => c.text.includes('[forge·挂起]'))).toBe(true)
   })
 
   it('挂起后续跑（resume）：现状续跑不发任何事件，此为新增——loop-state = startup/resume-inflight/running', async () => {

@@ -107,18 +107,41 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(renderInjection('sess-out', registry)).toBe('')
   })
 
-  it('task-paused 挂起：任务级状态词取任务状态标签「已挂起」（与循环徽记「挂起」分词表）', () => {
+  it('S2b 挂起（task-paused）：走专用体——循环级 进度/状态/续跑 + 任务级原因；不含处置与取证行', () => {
     const registry = createLoopRegistry()
     registry.register(
       recordOf({
         id: 'loop-1',
         ownerSessionId: 'sess-a1',
-        suspended: { escalation: { ...ESCALATION, kind: 'task-paused' }, since: 0 },
+        progress: { completed: 5, pending: 2, blocked: 0 },
+        suspended: {
+          escalation: {
+            kind: 'task-paused',
+            ownerSessionId: 'sess-a1',
+            source: { slug: 'dispatch-loop-hardening' },
+            taskKey: 'dispatch-loop-hardening/3.2',
+            reason: '规格被裁决取代，需改写简报重派',
+          },
+          since: 0,
+        },
       }),
     )
     const owner = renderInjection('sess-a1', registry)
+    const text = renderStateSection(registry.get('loop-1')!, 'suspended', { blocked: { commitHash: '3f2a1c9' } })
+    expect(text.split('\n')).toEqual([
+      '【任务循环·挂起】dispatch-loop-hardening',
+      '循环级',
+      '- 进度: 已完成 5 · 待处理 2 · 已阻塞 0',
+      '- 状态: 任务已暂停，循环挂起。',
+      '- 续跑: dispatch_task(slug="dispatch-loop-hardening", resume=true)',
+      '任务级: dispatch-loop-hardening/3.2',
+      '- 原因: 规格被裁决取代，需改写简报重派',
+    ])
+    // 不含处置与取证行；S2 六项信息（extras.blocked）不泄入 S2b 任务级
+    expect(text).not.toContain('- 处置:')
+    expect(text).not.toContain('- 取证:')
+    expect(text).not.toContain('- 已做:')
     expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
-    expect(owner).toContain('- 状态: 已挂起')
   })
 
   it('终局：registry.remove 后投影整体消失——空串零残留（与从未注册逐字节一致）', () => {
@@ -253,16 +276,20 @@ describe('renderStateSection · S2 挂起（单任务阻塞升级）', () => {
     expect(text).toContain('- 进度: 已完成 0 · 待处理 0 · 已阻塞 0')
   })
 
-  it('非 blocked-ask-user 挂起（task-paused 等）不走 S2 体——骨架行为不变', () => {
+  it('S2b 与 S2/S3 互斥单选：task-paused 不走 S2 体，blocked-ask-user 不走 S2b 体', () => {
     const paused = recordOf({
       id: 'loop-2',
       ownerSessionId: 'sess-a1',
-      suspended: { escalation: { ...ESCALATION, kind: 'task-paused' }, since: 0 },
+      suspended: { escalation: { ...ESCALATION, kind: 'task-paused', taskKey: 'dispatch-loop-hardening/2.3', reason: '需改写简报' }, since: 0 },
     })
     const text = renderStateSection(paused, 'suspended', { progress: counts, blocked: extras })
+    expect(text).toContain('- 状态: 任务已暂停，循环挂起。')
     expect(text).not.toContain('- 处置:')
-    expect(text).toContain('- 状态: 挂起')
-    expect(text).toContain('- 状态: 已挂起')
+    expect(text).not.toContain('- 取证:')
+    expect(text).not.toContain('- 状态: 待你裁决。')
+    // S2 体不受影响（blocked-ask-user 仍走处置/取证）
+    const s2 = renderStateSection(record, 'suspended', { progress: counts, blocked: extras })
+    expect(s2).toContain('- 处置: 用 rescue-task-loop 技能。同缝复发 ≥2 不再盲试修复。')
   })
 
   it('renderInjection 全链：suspended 登记输出含 S2 处置/取证/续跑行（接管集会话同得）', () => {

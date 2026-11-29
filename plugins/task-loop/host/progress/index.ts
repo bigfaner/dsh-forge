@@ -41,8 +41,9 @@ export interface ForgeProgressCounts {
 
 /**
  * 场景码键单源常量对象（loop-event-delivery 事件清单——22 常规 + 1.16 池级族 1 +
- * bug 3bd8b829 领取确认 1 + triage-progress-row 处置族 1 + T3 同缝拦截挂起 1 + 越径结算 1
- * = 27 值）：编码 = `{major}/{minor}`
+ * bug 3bd8b829 领取确认 1 + triage-progress-row 处置族 1 + T3 同缝拦截挂起 1 + 越径结算 1 +
+ * bug 6d98a275 孤儿回收 1 + loop-phase-gate 门持有 1 + S2b 暂停在飞任务挂起 1
+ * = 30 值）：编码 = `{major}/{minor}`
  * 纯英文 + 中划线，major = 场景族分组 / minor = 组内细分。载荷 scenario 字段值域、
  * 路由消费与 GUI 场景章映射的单一来源（驱动器发射点全部经本表取值，零散落字面量；
  * FORGE_PROGRESS_SCENARIOS 数组与 ForgeProgressScenario 类型均由本对象派生）。
@@ -145,7 +146,7 @@ export interface ForgeProgressEventData {
    * 消费端读本字段渲染「第 n 次」，禁止从 note 人类文案反解。缺席 = 非 triage 族/旧载荷）
    */
   readonly attempt?: number;
-  /** 场景码（{major}/{minor}——值域 = FORGE_PROGRESS_SCENARIOS 单源 24 值；缺席 = 旧载荷兼容） */
+  /** 场景码（{major}/{minor}——值域 = FORGE_PROGRESS_SCENARIOS 单源全值；缺席 = 旧载荷兼容） */
   readonly scenario?: ForgeProgressScenario;
   /** 叙述注记（阻塞/挂起原因摘要等——用户/agent 双端可见） */
   readonly note?: string;

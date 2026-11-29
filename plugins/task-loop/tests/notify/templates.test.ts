@@ -1,5 +1,5 @@
-// S4 · 结算/异常两径六场景模板单测（loop-message-consolidation §2.1 注入面裁剪后规格）：
-// 场景表收敛为 ⑩⑬⑭⑮⑯⑰——循环级/任务级 notice 场景已退出消息面（零模板）。
+// S4 · 结算/异常两径七场景模板单测（loop-message-consolidation §2.1 注入面裁剪 + S2b ⑩b 挂起卡规格）：
+// 场景表收敛为 ⑩⑩b⑬⑭⑮⑯⑰——循环级/任务级 notice 场景已退出消息面（零模板）。
 // 期望文本逐字对齐（含全角括号/逗号、U+2014 破折号、U+00B7 间隔点、ASCII 引号）；附带
 // 骨架不变式（validateNarrative）、通道表（六场景恒 followup）、任务概要段（结算径）、
 // 异常最小充分信息集（⑬ taskLabel/errorText 补齐行）、落盘降级面（详情行省略）。
@@ -33,6 +33,20 @@ const SAMPLES: readonly SampleCase[] = [
 详情: D:\\forge-tasks\\logs\\m2-pipeline\\4.2\\001-blocked
 系统: 无法自动处理——已向你发起问询（附完整原因与处理历史）
 处置入口: 响应问询，或任意会话凭任务源 m2-pipeline 认领挂起循环继续处置
+下一步动作: 无`,
+  },
+  {
+    no: "⑩b",
+    id: "task-paused",
+    render: () =>
+      renderNarrative("task-paused", {
+        sourceSlug: "m2-pipeline",
+        taskLabel: "m2-pipeline/3.2 实现分页接口",
+        reasonSummary: "规格被裁决取代，需改写简报重派",
+      }),
+    expected: `[forge·挂起] 任务源: m2-pipeline
+任务: m2-pipeline/3.2 实现分页接口 — 已挂起 — 规格被裁决取代，需改写简报重派
+系统: 循环挂起，指引见系统提示词
 下一步动作: 无`,
   },
   {
@@ -152,9 +166,9 @@ describe("S4 · 每条叙述的统一骨架不变式", () => {
 // ─────────────────────────── 注入面裁剪 · 场景表收敛 ───────────────────────────
 
 describe("loop-message-consolidation · 场景表收敛为结算/异常两径", () => {
-  it("场景表恰 6 场景（⑩⑬⑭⑮⑯⑰）且恒 followup 唤醒径", () => {
+  it("场景表恰 7 场景（⑩⑩b⑬⑭⑮⑯⑰）且恒 followup 唤醒径", () => {
     expect(Object.keys(SCENARIOS).sort()).toEqual(
-      ["blocked-ask-user", "blocked-pool", "finished-all", "finished-timeout", "spawn-failed-halted", "stopped-by-command"].sort(),
+      ["blocked-ask-user", "blocked-pool", "finished-all", "finished-timeout", "spawn-failed-halted", "stopped-by-command", "task-paused"].sort(),
     )
     for (const id of Object.keys(SCENARIOS) as readonly ScenarioId[]) {
       expect(SCENARIOS[id].channel).toBe("followup")
@@ -258,6 +272,7 @@ describe("S4 · 阻塞族详情行随落盘降级", () => {
 /** 摘要样例表（载荷与全文样例同源——断言事实短语 + 界界 + 零机制词） */
 const HEADLINE_SAMPLES: readonly { readonly no: string; readonly id: ScenarioId; readonly payload: NarrativePayloadMap[ScenarioId]; readonly mustContain: readonly string[] }[] = [
   { no: "⑩", id: "blocked-ask-user", payload: { sourceSlug: "m2-pipeline", taskLabel: "4.2 导出功能", reasonSummary: "验收标准冲突" }, mustContain: ["[forge·阻塞]", "4.2 导出功能 — 阻塞", "已发起问询"] },
+  { no: "⑩b", id: "task-paused", payload: { sourceSlug: "m2-pipeline", taskLabel: "m2-pipeline/3.2 实现分页接口", reasonSummary: "规格被裁决取代" }, mustContain: ["[forge·挂起]", "3.2 实现分页接口 — 已挂起", "循环挂起"] },
   { no: "⑬", id: "spawn-failed-halted", payload: { sourceSlug: "m2-pipeline", attempts: 3, instruction: "环境排查后重新开始" }, mustContain: ["[forge·循环停止]", "连续失败 3 次 — 循环已停止", "已发起问询"] },
   { no: "⑭", id: "blocked-pool", payload: { sourceSlug: "m2-pipeline", blockedItems: [{ taskKey: "3.1", note: "a" }, { taskKey: "4.1", note: "b" }] }, mustContain: ["[forge·循环受阻]", "阻塞 2 项（3.1、4.1）"] },
   { no: "⑮", id: "finished-timeout", payload: { sourceSlug: "m2-pipeline", reason: "等待超时", completed: 4, blocked: 2, pending: 1, instruction: "稍后重试" }, mustContain: ["[forge·循环结束] m2-pipeline — 循环结束（等待超时）", "完成 4", "阻塞 2", "待处理 1"] },
