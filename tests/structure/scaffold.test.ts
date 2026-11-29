@@ -10,6 +10,8 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const readJson = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
 const readScripts = () => readJson('package.json').scripts as Record<string, unknown> // 测试类型门收窄（fix-33 ⑩）
+/** 全量 lint 链单进程编排（scripts/lint-all.mjs）——步骤在场以步骤名为锚 */
+const lintChainHas = (step: string): boolean => read('scripts/lint-all.mjs').includes(`name: '${step}`)
 const rel = (p: string) => relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
 
 describe('AC1 workspace 工件与 references 拓扑', () => {
@@ -128,7 +130,7 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     expect(imp).toContain('chokidar')
     expect(imp).toContain('watchFile')
     expect(imp).toMatch(/fs\\?\.(?:watch|watchFile)/)
-    expect(String(readScripts().lint)).toContain('lint:imports')
+    expect(lintChainHas('lint:imports'))
   })
 
   it('renderer 运行期边界就位（web 禁 import core/knowledge 包）', () => {
@@ -164,12 +166,12 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     expect(readScripts()).toMatchObject({
       'lint:tokens': 'node scripts/lint-tokens.mjs',
     })
-    expect(String(readScripts().lint)).toContain('lint:tokens')
+    expect(lintChainHas('lint:tokens'))
   })
 
   it('负样例自证脚本就位（种植 → 拦截断言 → 清理）且入 G0', () => {
     expect(existsSync(join(ROOT, 'scripts/lint-selftest.mjs'))).toBe(true)
-    expect(String(readScripts().lint)).toContain('lint:selftest')
+    expect(lintChainHas('lint:selftest'))
   })
 })
 
@@ -178,9 +180,12 @@ describe('AC5 G0–G2 门脚本与测试基座', () => {
     const scripts = readJson('package.json').scripts as Record<string, string>
     expect(scripts.test).toBe('vitest run')
     expect(scripts['test:e2e']).toContain('playwright')
+    // 全量 lint 链 = scripts/lint-all.mjs 单进程编排（根 lint 脚本只调它——不再逐段起 pnpm）
+    expect(scripts.lint).toBe('node scripts/lint-all.mjs')
     // G0 = oxlint + 令牌 lint + 规则自证 + tsc（project references 全拓扑）
-    expect(scripts.lint).toContain('lint:ox')
-    expect(scripts.lint).toContain('lint:types')
+    expect(lintChainHas('lint:ox'))
+    expect(lintChainHas('lint:types'))
+    expect(lintChainHas('lint:test-types'))
   })
 
   it('vitest 基座与 Playwright _electron 基座就位', () => {

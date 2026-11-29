@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { BootChainSplitError, loadBootChain } from './boot-chain.js'
@@ -96,9 +96,25 @@ describe('loadBootChain（fail-loud 防双实例裂缝）', () => {
       'utf-8',
     )
     writeFileSync(join(appBootDir, 'lib', 'index.js'), 'export const marker = "tree"\n', 'utf-8')
-    // dsh = junction 指向 workspace 真身：标记在场，resolve 逃逸出树
-    const workspaceDsh = dirname(createRequire(import.meta.url).resolve('@deepseek-ai/dsh/package.json'))
-    symlinkSync(workspaceDsh, join(dir, 'node_modules', '@deepseek-ai', 'dsh'), 'junction')
+    // dsh = junction 指向树外目录：标记在场，resolve 逃逸出树。
+    // 树外目标用独立临时目录（不得指向工作区真实依赖包——清理临时目录时递归删除会穿过
+    // junction 把目标内容一并删掉，清空 node_modules 里的真包）；清理前先拆 junction 本身。
+    const outsideDsh = mkdtempSync(join(tmpdir(), 'dsh-forge-boot-chain-outside-'))
+    scratchDirs.push(outsideDsh)
+    mkdirSync(join(outsideDsh, 'lib'), { recursive: true })
+    // 最小可解析面：profile-boot 子路径导出（boot 链先解析它，再判 resolve 是否逃逸出树）
+    writeFileSync(
+      join(outsideDsh, 'package.json'),
+      JSON.stringify({
+        name: '@deepseek-ai/dsh',
+        main: 'lib/index.js',
+        exports: { '.': './lib/index.js', './profile-boot': './lib/profile-boot.js' },
+      }),
+      'utf-8',
+    )
+    writeFileSync(join(outsideDsh, 'lib', 'index.js'), 'export const marker = "outside"\n', 'utf-8')
+    writeFileSync(join(outsideDsh, 'lib', 'profile-boot.js'), 'export const runProfile = () => {}\n', 'utf-8')
+    symlinkSync(outsideDsh, join(dir, 'node_modules', '@deepseek-ai', 'dsh'), 'junction')
     await expect(loadBootChain(dir)).rejects.toThrow(BootChainSplitError)
   })
 })
