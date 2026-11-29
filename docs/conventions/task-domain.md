@@ -58,3 +58,20 @@ domains: [task, identity, transition-targets, dispatch-prompt, worker-matrix, sc
 
 **Requirement**: 建卡单入口 add_tasks（slug + tasks[]，1..n 单事务全过才落库——add_task/batch_add_tasks 合并退役）；入参退役字段零回流（estimated_time/breaking/coverage_threshold/source_task_*/before 全下架，估时/破坏性标记/覆盖率期望写 `brief` 正文；block_source 仅以 fix_of.block_source 在场）；依赖声明两形——add_tasks 的 depends_on 为 string[] 整体声明、update_task 的 depends_on 为 {add, remove} 增量调整（工具层求差、域动词整体置换、存活边保留原 origin），depends_on_append 退役；查询收口——query_task 只留 slug/local_id（前置/后继/时间线/会话四节恒返回，渲染截最近 50 行附总行数提示），list_tasks 留 slug/search/status（sort 退役恒活跃优先）；强制域 facets 在建卡/改卡必填非空（封闭词表，shared/contract-constants.ts），submit_task 结算侧零 facets 入参。
 **Source**: spec task-tools-card-query（.forge/specs/task-tools-card-query/spec.md / plugins/task-loop/host/tools/）
+
+## AC 结算投影与复核
+
+### TECH-task-009: AC 结算对齐投影与漂移告警（ac-match 单源）
+
+**Requirement**: 结算项 → 任务定义判据（task_tasks.ac_json）的对齐 = ac-match.ts 单源纯函数（`normalizeCriterion` / `alignSettledCriterion` / `hasProperPrefixPair` / `alignAcResultsToDefinition` / `aggregateAcSettlements`），规则登记 `CriterionAlignmentRule` 只作定位锚（shared/contract-constants.ts）、语义以函数实现为正本。对齐规则按序：① 归一化（trim + 全半角折叠 FF01–FF5E / U+3000）后相等 → 对齐；② 否则互为前缀且短边 ≥ 长边归一化长度的 60%（含等于）→ 对齐——多判据同时可对齐取前缀最长者，并列取下标与该结算项在 ac_results 中下标相同者；③ 归一化后为空的结算项不可对齐；④ 互为前缀禁用——判据集内存在一条是另一条真前缀的两条时，该任务整体只走相等对齐（任务级，不跨任务联动）。投影聚合 OR 语义（对齐到同一判据的结算项任一 met=true 即 met；不可对齐项不产生行）；非相等的前缀对齐发 `aligned-by-prefix` info 诊断事件（投影照常）。`ac-criteria-drift` 告警判定 = 调用同一对齐函数后存在不可对齐项才 warn——可对齐的文本差异（句末标点丢失、前缀 ≥60%）不告警；不拒写；fix 任务与判据缺席（结算或定义任一侧）跳过。任务查询读面（acProgressOf / latestSettlement.unmatchedSettled）与 spec 投影（matchAcSettlements）共用同一函数。
+**Source**: spec ac-projection-alignment-and-review §2.1·§2.2（.forge/specs/ac-projection-alignment-and-review/spec.md / plugins/task-loop/host/domain/tasks/ac-match.ts / submit.ts / query.ts）
+
+### TECH-task-010: 主会话复核动词 review_task_ac 与修复闭环
+
+**Requirement**: `review_task_ac` 仅主会话可用（worker 面不注入 + execute 面 workerSourceTasks 在册即拒双保险；装配面入 worker deny）。每条结论 criterion/met/evidence 必填；判据校验 = 归一化后等于该任务定义判据之一或该任务任一历史结算项，否则拒收（纯任务域，零 spec 感知）；sources 覆盖闸 = 各条 sources 并集须覆盖该任务最新结算中全部不可对齐项（同一 ac-match 对齐函数判定，sources 逐条须为最新结算项原文），否则拒收。回执预演每条结论的对齐面（exact/prefix/none）与仍未对齐的定义判据。落库 = appendSettlement 追加一条结算记录（原记录保留、append-only 双触发器不变），`evidence_json.source = "review"`（EVIDENCE_SOURCE_KEY 契约常量单源），commit_hash 为空；全部达成 result=success、任一未达成 result=blocked。指标排除：review 来源行不计入一次通过率（firstPassRate）与修正波（reworkRatio 波点判定 `isReviewSourceRow` 跳过）。修复闭环：复核任一未达成 → 复用既有 fix 链 blockSource 径派生修复卡（type=coding-fix，简报带未达成判据与复核证据）并阻塞源任务 → 修复完成源任务恢复重派 → worker 新结算行成为最新行（投影以最新行为准，复核行同理）。派生失败 fail-soft（diag warn 留痕，不回滚已落复核行）。
+**Source**: spec ac-projection-alignment-and-review §2.3·§2.4（plugins/task-loop/host/domain/tasks/service.ts reviewTaskAc / tools/review-task-ac.ts / dispatch-core/settle.ts / domain/checkpoints/metrics.ts）
+
+### TECH-task-011: 循环收口「AC 对账」节与评审材料面
+
+**Requirement**: 循环结束 finished-all 分支的收口代码评审指示恒附「AC 对账」节——任务域三列：任务号｜结算原文｜任务定义原文（取各已完成任务最新结算中不可对齐项，ac-match 对齐函数单源判定；无可对账项注明「无」）；spec AC 对照不在其列，由主会话用 query_spec 现查。同分支附「评审材料面」节 = 与复盘指示「零、事实材料」同源（renderRetroMaterials 产物逐行复用——运行目录、dispatch.jsonl、各任务目录绝对路径），注明结算信息不在其中、须读任务查询；指示明文要求主会话委派评审时把材料面与 AC 对账节写进任务简报。其余结束分支（blocked-residue / spawn-failure / wait-timeout）不附两节。
+**Source**: spec ac-projection-alignment-and-review §2.2（plugins/task-loop/host/loop/injection.ts renderAcReconciliation / renderReviewMaterials / driver.ts）
