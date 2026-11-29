@@ -3,14 +3,17 @@
 //   （时间行由 narrator 发射面统一追加）；徽标「已阻塞」「挂起」。
 // · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：只含类型行、状态行、每任务一行概要、复盘材料清单、
 //   下一步动作「按系统提示词的状态指引处理」；徽标「循环结束」。
-// · ⑰ S7 用户停止不在骨架重写范围（禁行值专属，断言维持现状）。
+// · ⑰ S7 用户停止：状态行措辞「已完成 N · 进行中任务 X 已转为已中断」（禁行值专属）。
 // 期望文本逐字对齐（含全角括号/逗号、U+2014 破折号、U+00B7 间隔点、ASCII 引号）；附带
 // 骨架不变式（validateNarrative）、通道表（六场景恒 followup）、任务概要与复盘材料段
 // （缺席整段省略）、单行摘要（折叠位）。
 import { describe, expect, it } from "vitest";
+import { join, sep } from "node:path";
 import { findMechanismWords, validateNarrative } from "../../host/notify/skeleton.js";
 import { HEADLINE_MAX_CHARS, SCENARIOS, renderHeadline, renderNarrative } from "../../host/notify/templates.js";
 import type { NarrativePayloadMap, ScenarioId } from "../../host/notify/templates.js";
+import { retroMaterialLines } from "../../host/loop/retro-materials.js";
+import type { RetroMaterials } from "../../host/loop/retro-materials.js";
 
 interface SampleCase {
   readonly no: string;
@@ -117,13 +120,18 @@ const SAMPLES: readonly SampleCase[] = [
         sourceSlug: "m2-pipeline",
         completed: 8,
         blocked: 0,
+        abnormalTasks: 1,
         instruction: "若想派发其它提案或feature的任务，执行 /run-dag-tasks",
         taskSummaries: ["2.8 诊断弹窗装配 — 完成 · 32m"],
-        retroMaterials: ["Z:\\project\\dsh\\.forge\\specs\\m2-pipeline\\spec.md — 规格正本"],
+        retroMaterials: [
+          "C:\\rt\\m2-pipeline\\3.2\\ — 处置 1 轮 · 结果 blocked · 事故文件夹 1 个 · 有 resume.md",
+          "Z:\\project\\dsh\\.forge\\specs\\m2-pipeline\\spec.md — 规格正本",
+        ],
       }),
     expected: `[forge·循环结束] 任务源: m2-pipeline — 全部完成
-状态: 已完成 8 · 已阻塞 0
+状态: 已完成 8 · 已阻塞 0 · 异常任务 1
 任务概要: 2.8 诊断弹窗装配 — 完成 · 32m
+复盘材料: C:\\rt\\m2-pipeline\\3.2\\ — 处置 1 轮 · 结果 blocked · 事故文件夹 1 个 · 有 resume.md
 复盘材料: Z:\\project\\dsh\\.forge\\specs\\m2-pipeline\\spec.md — 规格正本
 下一步动作: 按系统提示词的状态指引处理`,
   },
@@ -138,7 +146,7 @@ const SAMPLES: readonly SampleCase[] = [
         taskSummaries: ["2.7 会话装配 — 完成 · 5m"],
       }),
     expected: `[forge·循环停止] 任务源: m2-pipeline — 已按你的指令停止
-状态: 完成 5 · 执行中任务 2.9 已标记为中断
+状态: 已完成 5 · 进行中任务 2.9 已转为已中断
 任务概要: 2.7 会话装配 — 完成 · 5m
 下一步动作: 禁止任何行动——不得派发任务、重开循环或执行其它操作`,
   },
@@ -296,6 +304,75 @@ describe("loop-message-consolidation · 场景表收敛为结算/异常两径", 
       "worker-aborted-retry",
     ];
     for (const id of retired) expect(id in SCENARIOS).toBe(false)
+  })
+})
+
+// ─────────────────────────── S4 状态行异常任务数 · S7 状态行措辞 ───────────────────────────
+
+describe("S4 状态行含异常任务数 · S7 状态行措辞与场景总表一致", () => {
+  it("⑯ 状态行含异常任务数（已完成 · 已阻塞 · 异常任务）", () => {
+    expect(SAMPLES.find((s) => s.id === "finished-all")!.render()).toContain("状态: 已完成 8 · 已阻塞 0 · 异常任务 1")
+  })
+
+  it("⑰ 状态行措辞与场景总表一致（已完成 N · 进行中任务 X 已转为已中断）", () => {
+    expect(SAMPLES.find((s) => s.id === "stopped-by-command")!.render()).toContain(
+      "状态: 已完成 5 · 进行中任务 2.9 已转为已中断",
+    )
+  })
+})
+
+// ─────────────────────────── 复盘材料行集（retro-materials 扫描结果 → 「复盘材料」行） ───────────────────────────
+
+describe("retroMaterialLines · 绝对路径 + 类别与事实摘要（在场才列）", () => {
+  const base: RetroMaterials = {
+    slug: "feat-x",
+    runtimeDir: "C:\\rt\\feat-x",
+    totalTasks: 2,
+    tasks: [],
+    probes: [],
+    spikes: [],
+  };
+
+  it("异常任务事实摘要：处置轮数/末次结果/事故文件夹数/有 resume.md，缺席项不列；目录路径带尾分隔符", () => {
+    const m: RetroMaterials = {
+      ...base,
+      tasks: [
+        {
+          localId: "3.2",
+          dir: join("C:\\rt\\feat-x", "3.2"),
+          incidentDirs: [join("C:\\rt\\feat-x", "3.2", "001-blocked")],
+          hasResume: true,
+          triageRounds: 1,
+          lastOutcome: "blocked",
+        },
+        { localId: "1.2", dir: join("C:\\rt\\feat-x", "1.2"), incidentDirs: [], hasResume: false, triageRounds: 2, lastOutcome: "failed" },
+      ],
+    };
+    const lines = retroMaterialLines(m);
+    expect(lines).toContain(`${join("C:\\rt\\feat-x", "3.2")}${sep} — 处置 1 轮 · 结果 blocked · 事故文件夹 1 个 · 有 resume.md`);
+    expect(lines).toContain(`${join("C:\\rt\\feat-x", "1.2")}${sep} — 处置 2 轮 · 结果 failed`);
+  });
+
+  it("事件流/卷宗/规格正本/探针/Spike 在场才列；异常任务缺席 = 不列", () => {
+    const lines = retroMaterialLines({
+      ...base,
+      dispatchLog: "C:\\rt\\feat-x\\dispatch.jsonl",
+      dossierDir: "Z:\\ws\\.forge\\specs\\feat-x\\issues",
+      specFile: "Z:\\ws\\.forge\\specs\\feat-x\\spec.md",
+      probes: [{ dir: "Z:\\ws\\.forge\\probes\\ca28efec", mtimeMs: 1 }],
+      spikes: [{ dir: "Z:\\ws\\.forge\\spikes\\demo", mtimeMs: 2 }],
+    });
+    expect(lines).toEqual([
+      "C:\\rt\\feat-x\\dispatch.jsonl — 事件流",
+      `Z:\\ws\\.forge\\specs\\feat-x\\issues${sep} — 处置卷宗`,
+      "Z:\\ws\\.forge\\specs\\feat-x\\spec.md — 规格正本",
+      "Z:\\ws\\.forge\\probes\\ca28efec — 探针",
+      "Z:\\ws\\.forge\\spikes\\demo — Spike",
+    ]);
+  });
+
+  it("空材料面 = 空行集", () => {
+    expect(retroMaterialLines(base)).toEqual([])
   })
 })
 

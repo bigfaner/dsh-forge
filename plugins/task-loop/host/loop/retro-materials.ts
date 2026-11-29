@@ -1,6 +1,6 @@
 // 收口复盘的事实材料面数据源：循环收口时点扫描本容器的运行时目录，给出复盘与知识沉淀
-// 该读的文件绝对路径——呈现面（S4 消息「复盘材料」行）另行按类别与事实摘要渲染，本模块只
-// 扫描与结构化（零文本渲染）。
+// 该读的文件绝对路径——扫描与结构化（零文本渲染）之外，本模块提供行集拼装
+// retroMaterialLines（S4 消息「复盘材料」行的数据面：绝对路径 + 类别与事实摘要）。
 // 扫描规则（纯读盘，零写；任一步读失败 = 该项缺席，不抛）：
 //   · 事件流 = {任务循环运行时目录}/dispatch.jsonl；
 //   · 任务目录 = 运行时目录下的直接子目录（名即 localId；'_' 前缀为非任务目录如 _pool）；
@@ -9,7 +9,7 @@
 //   · 事件流逐行解析（残缺行跳过）：triage-decided 计处置轮次、task-worker-done 取末次结果；
 //   · 卷宗/规格正本在盘才列（spec.dir 缺席或不在盘 = 不列）。
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 /** 事故子文件夹的判据文件（三者任一在场） */
 const INCIDENT_MARKERS: readonly string[] = ["settlement.json", "triage.md", "error.log"];
@@ -212,4 +212,27 @@ export function scanRetroMaterials(input: {
     spikes: explorationsSince(input.workspaceRoot, SPIKE_ROOTS, loopStartMs),
     ...(loopStartMs !== undefined ? { loopStartMs } : {}),
   };
+}
+
+/**
+ * 复盘材料行集（S4 结算消息「复盘材料」行）：绝对路径 + 类别与事实摘要。
+ * 事实摘要只列在场的项——处置轮数（triageRounds > 0）、末次结果（lastOutcome 在场）、
+ * 事故文件夹数（> 0）、有 resume.md；异常任务目录带尾路径分隔符。缺席项整项不列。
+ */
+export function retroMaterialLines(materials: RetroMaterials): readonly string[] {
+  const lines: string[] = [];
+  if (materials.dispatchLog !== undefined) lines.push(`${materials.dispatchLog} — 事件流`);
+  for (const task of materials.tasks) {
+    const facts: string[] = [];
+    if (task.triageRounds > 0) facts.push(`处置 ${task.triageRounds} 轮`);
+    if (task.lastOutcome !== undefined) facts.push(`结果 ${task.lastOutcome}`);
+    if (task.incidentDirs.length > 0) facts.push(`事故文件夹 ${task.incidentDirs.length} 个`);
+    if (task.hasResume) facts.push("有 resume.md");
+    lines.push(`${task.dir}${sep} — ${facts.join(" · ")}`);
+  }
+  if (materials.dossierDir !== undefined) lines.push(`${materials.dossierDir}${sep} — 处置卷宗`);
+  if (materials.specFile !== undefined) lines.push(`${materials.specFile} — 规格正本`);
+  for (const probe of materials.probes) lines.push(`${probe.dir} — 探针`);
+  for (const spike of materials.spikes) lines.push(`${spike.dir} — Spike`);
+  return lines;
 }

@@ -4,7 +4,7 @@
 //   消息不含行动指引正文（指引逐回合注入系统提示词状态段）；徽标「已阻塞」「挂起」。
 // · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：类型行、状态行、每任务一行概要、复盘材料清单、
 //   下一步动作「按系统提示词的状态指引处理」；徽标「循环结束」。
-// · ⑰ S7 用户停止不在本次骨架范围（禁行值专属）。
+// · ⑰ S7 用户停止：状态行「已完成 N · 进行中任务 X 已转为已中断」，下一步动作 = 禁止任何行动。
 // 时间行由 narrator 发射面统一追加（localDateTimeLine——模板不含）。
 // 统一骨架机械经 skeleton 拼装（key: val 单冒号·值内零冒号·下一步动作封闭族·机制词零出现）；
 // 「复盘材料」行值 = 绝对路径（Windows 盘符冒号语义必需，骨架冒号豁免同「详情」行）。
@@ -80,6 +80,8 @@ export interface FinishedAllPayload {
   readonly sourceSlug: string;
   readonly completed: number;
   readonly blocked: number;
+  /** 异常任务数（有事故文件夹 / resume.md / 被处置或末次结果非 success 的任务数；驱动侧装配） */
+  readonly abnormalTasks?: number;
   /** legacy——骨架重写后消息不再渲染 */
   readonly instruction?: string;
   /** 各任务概要（同 ⑮） */
@@ -200,7 +202,7 @@ export function finishedTimeout(p: FinishedTimeoutPayload): string {
 export function finishedAll(p: FinishedAllPayload): string {
   return [
     typeLine("循环结束", "任务源", `${p.sourceSlug} — 全部完成`),
-    line("状态", `已完成 ${p.completed} · 已阻塞 ${p.blocked}`),
+    line("状态", `已完成 ${p.completed} · 已阻塞 ${p.blocked} · 异常任务 ${p.abnormalTasks ?? 0}`),
     ...taskSummarySection(p.taskSummaries),
     ...retroMaterialSection(p.retroMaterials),
     nextActionLine(NEXT_ACTION_BY_INJECTION),
@@ -211,7 +213,7 @@ export function finishedAll(p: FinishedAllPayload): string {
 export function stoppedByCommand(p: StoppedByCommandPayload): string {
   return [
     typeLine("循环停止", "任务源", `${p.sourceSlug} — 已按你的指令停止`),
-    line("状态", `完成 ${p.completed} · 执行中任务 ${p.inFlightTaskKey} 已标记为中断`),
+    line("状态", `已完成 ${p.completed} · 进行中任务 ${p.inFlightTaskKey} 已转为已中断`),
     ...taskSummarySection(p.taskSummaries),
     nextActionLine(NEXT_ACTION_FORBIDDEN),
   ].join("\n")
@@ -247,7 +249,7 @@ const HEADLINERS: { readonly [S in ScenarioId]: (payload: NarrativePayloadMap[S]
     ]),
   "finished-all": (p) => headlineOf("循环结束", [`${p.sourceSlug} — 全部完成`, `已完成 ${p.completed}`]),
   "stopped-by-command": (p) =>
-    headlineOf("循环停止", [`${p.sourceSlug} — 已按你的指令停止`, `完成 ${p.completed}`, `执行中任务 ${p.inFlightTaskKey} 已标记为中断`]),
+    headlineOf("循环停止", [`${p.sourceSlug} — 已按你的指令停止`, `已完成 ${p.completed}`, `进行中任务 ${p.inFlightTaskKey} 已转为已中断`]),
 }
 
 /** 场景分发单行摘要（与 renderNarrative 同参口径；超界省略号截断保底——折叠位永不越界） */

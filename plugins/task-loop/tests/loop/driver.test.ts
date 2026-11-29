@@ -2487,7 +2487,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     // ⑰ 停止终局叙述（用户主动停止 = 禁止 agent 再行动——防停止后循环被再次拉起）
     const stoppedNotice = built.calls.find((c) => c.method === 'settle')
     expect(stoppedNotice?.text).toContain('[forge·循环停止] 任务源: feat-x — 已按你的指令停止')
-    expect(stoppedNotice?.text).toContain('执行中任务 feat-x/2.5 已标记为中断')
+    expect(stoppedNotice?.text).toContain('进行中任务 feat-x/2.5 已转为已中断')
     expect(stoppedNotice?.text).toContain('下一步动作: 禁止任何行动——不得派发任务、重开循环或执行其它操作')
     expect(stoppedNotice?.text).not.toContain('/run-dag-tasks')
     // ⑰ 结算单点唤醒（AC）：send(nextStep, true)
