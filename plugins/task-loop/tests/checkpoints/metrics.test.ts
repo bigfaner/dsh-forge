@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FIX_DENSITY_FORMULA, computeMetrics } from "../../host/domain/checkpoints/metrics.js";
 import { createCheckpointsService } from "../../host/domain/checkpoints/service.js";
 import { createSettlementRepo } from "../../host/db/repositories/settlement-repo.js";
+import { EVIDENCE_SOURCE_REVIEW } from "../../shared/contract-constants.js";
 import { createTasksHarness, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
 
 let h: TasksHarness;
@@ -33,6 +34,17 @@ const success = (taskId: string, commitHash: string, fixRootId?: string) =>
     evidence: { summary: "ok" },
     createdAt: ts(),
     ...(fixRootId !== undefined ? { fixRootId } : {}),
+  });
+
+const reviewRow = (taskId: string, result: "success" | "blocked") =>
+  repo().appendSettlement({
+    taskId,
+    result,
+    evidence:
+      result === "success"
+        ? { summary: "复核达成", source: EVIDENCE_SOURCE_REVIEW }
+        : { reason: "复核未达成", source: EVIDENCE_SOURCE_REVIEW },
+    createdAt: ts(),
   });
 
 describe("四指标现算（slug 维度）", () => {
@@ -140,6 +152,21 @@ describe("四指标现算（slug 维度）", () => {
     const win = metrics("alpha", { since: "2026-01-15T00:00:00.000Z" });
     expect(win.reworkRatio).toBe(0);
     expect(win.fixDensity).toBe(1);
+  });
+
+  it("review 来源行不计入一次通过率与修正波（ac-projection-alignment-and-review §2.3）", () => {
+    const a = seedTask(h, "alpha", "1");
+    const b = seedTask(h, "alpha", "2");
+    const c = seedTask(h, "alpha", "3");
+    success(a, "c1");
+    blocked(b);
+    reviewRow(b, "success"); // 复核改判 success——不计入首结算与总行数
+    reviewRow(a, "blocked"); // 复核 blocked——不计入返工分子/分母
+    reviewRow(c, "success"); // 仅复核行任务——不进已结算任务集
+    const m = metrics();
+    expect(m.firstPassRate).toBe(1 / 2); // 已结算任务集 = {a, b}；a success、b 首结算 blocked
+    expect(m.reworkRatio).toBe(1 / 2); // 非复核行 2 行、根 blocked 1 行
+    expect(m.fixDensity).toBe(0); // review 行 commit_hash 空——不进链
   });
 
   it("FIX_DENSITY_FORMULA 契约 pin：常量字面量锁定，公式漂移即 RED", () => {

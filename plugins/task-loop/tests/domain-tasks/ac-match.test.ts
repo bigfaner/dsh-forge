@@ -390,3 +390,51 @@ describe("t3 对齐接线（任务定义判据单源 + 进度读面同源 + 前�
     expect(rows2[0]!.acResults).toEqual([{ criterion: "判据甲。", met: true }]);
   });
 });
+
+/**
+ * t11（ac-projection-alignment-and-review §2.3）：复核记录是该任务最新结算行——spec 投影
+ * （matchAcSettlements）与进度读面（latestSettlementsByTask）均按复核追加行计算。
+ * 服务面本就取链内最新行（settlement-repo 排序锚末位），无需改动——用例钉住该口径。
+ */
+describe("t11 复核投影（复核记录 = 该任务最新结算行）", () => {
+  let h: TasksHarness;
+  beforeEach(() => {
+    h = createTasksHarness();
+  });
+
+  it("review 追加行成为 latestSettlementsByTask/matchAcSettlements 投影源（原行被覆盖）", async () => {
+    const taskId = seedTask(h, "alpha", "1", { status: "completed", acJson: JSON.stringify(["判据甲", "判据乙"]) });
+    const { createSettlementRepo } = await import("../../host/db/repositories/settlement-repo.js");
+    createSettlementRepo(h.db).appendSettlement({
+      taskId,
+      result: "success",
+      acResults: [
+        { criterion: "判据甲", met: true, evidence: "w1" },
+        { criterion: "判据乙", met: false, evidence: "w2" },
+      ],
+      evidence: { summary: "s" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    const review = await svc.reviewTaskAc({
+      projectKey: h.projectKey,
+      taskRef: { slug: "alpha", localId: "1" },
+      results: [
+        { criterion: "判据甲", met: true, evidence: "e1" },
+        { criterion: "判据乙", met: true, evidence: "e2" },
+      ],
+    });
+    expect(review.result).toBe("success");
+    // 进度读面按复核行算：acResults = 复核结论、commit_hash 空（review 行）
+    const rows = await svc.latestSettlementsByTask(h.projectKey, ["alpha"]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.commitHash).toBeNull();
+    expect(rows[0]!.acResults).toEqual([
+      { criterion: "判据甲", met: true, evidence: "e1" },
+      { criterion: "判据乙", met: true, evidence: "e2" },
+    ]);
+    // spec 投影按复核行算：原行 blocked 判据经复核翻绿
+    const r = await svc.matchAcSettlements(h.projectKey, ["判据甲", "判据乙"]);
+    expect(r.matches.map((m) => m.met)).toEqual([true, true]);
+  });
+});

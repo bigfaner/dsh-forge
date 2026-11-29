@@ -11,10 +11,11 @@ import { describe, expect, it } from "vitest";
 import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
 import type { TaskCard, TaskSettlementRow, TaskStats, TaskStatus } from "../../host/domain/tasks/list.js";
 import type { TasksService } from "../../host/domain/tasks/service.js";
-import { settleWorkerRun, resetReviewWaveDedup } from "../../host/dispatch-core/settle.js";
+import { settleWorkerRun, resetReviewWaveDedup, computeWaveSnapshot } from "../../host/dispatch-core/settle.js";
 import { setExclusiveLoopSource, clearExclusiveLoopSource } from "../../host/dispatch-core/exclusivity.js";
 import type { LastSettlementView, SettleCheckpointsFace, SettleReportRecoveryDeps, WaveSnapshot } from "../../host/dispatch-core/settle.js";
 import type { ForgeDiagEmitFace } from "../../host/faces.js";
+import { EVIDENCE_SOURCE_REVIEW } from "../../shared/contract-constants.js";
 import type { SpawnWorkerHandle } from "../../host/dispatch-core/spawn.js";
 
 function snapshot(): TaskSnapshot {
@@ -355,6 +356,52 @@ describe("机械④ · review-wave-N 修正波标记（settleWorkerRun）", () =
     );
     expect(calls[0]?.["snapshots"]).toEqual({ tasksTotal: 2, commitsTotal: 1, fixesTotal: 1, evidenceDebtsTotal: 0 });
     expect(ZERO_SNAPSHOT.tasksTotal).toBe(0);
+  });
+
+  it("commitsTotal 空 commit_hash 不计：review 追加行（空 hash）不进去重集合（§2.3 t11 断言钉）", async () => {
+    const tasks = waveHarness({
+      settledStatus: "completed",
+      cards: [{ localId: "0" }],
+      settlementsByTask: { "0": [{ commitHash: "c1" }, {}] }, // 第二行 = review 追加行（commit_hash 空）
+    });
+    const snap = await computeWaveSnapshot(tasks, "p-1", { slug: "feat-x" });
+    expect(snap.commitsTotal).toBe(1);
+    expect(snap.evidenceDebtsTotal).toBe(0);
+    expect(snap.fixesTotal).toBe(0);
+  });
+});
+
+// ─────────────────────────── review 来源行排除（ac-projection-alignment-and-review §2.3 t11） ───────────────────────────
+
+describe("review 来源行排除（ac-projection-alignment-and-review §2.3）", () => {
+  it("落点判定跳过：最新结算行 source=review → blocked 波点不落 review-wave-N 标记", async () => {
+    const { face, calls } = recordingCheckpoints();
+    const stub = settlementsStub();
+    stub.viewsByTask["2.5"] = {
+      result: "blocked",
+      evidence: { reason: "复核未达成", source: EVIDENCE_SOURCE_REVIEW },
+    };
+    const tasks = waveHarness({ settledStatus: "blocked", cards: [{ localId: "2.5" }] });
+    const out = await settleWorkerRun(
+      { tasks, settlements: stub.settlements, checkpoints: face, resolveHeadCommit: async () => "head-r" },
+      { ...RUN },
+    );
+    expect(out.case).toBe("settled");
+    expect(calls).toHaveLength(0); // 对照组「Blocker 返工批」同参落标记——此处 review 行零落点
+  });
+
+  it("非 review 来源行照常落点（门不误伤 worker 结算）", async () => {
+    const { face, calls } = recordingCheckpoints();
+    const stub = settlementsStub({
+      "2.5": [{ commitHash: "c1", evidenceDebt: undefined }],
+    });
+    const tasks = waveHarness({ settledStatus: "completed", cards: [{ localId: "2.5" }], settlementsByTask: { "2.5": [{ commitHash: "c1" }] } });
+    const out = await settleWorkerRun(
+      { tasks, settlements: stub.settlements, checkpoints: face, resolveHeadCommit: async () => "head-r2" },
+      { ...RUN },
+    );
+    expect(out.case).toBe("settled");
+    expect(calls).toHaveLength(1); // fix 链收口波点照常
   });
 });
 

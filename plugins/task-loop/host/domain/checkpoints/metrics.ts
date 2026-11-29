@@ -10,7 +10,20 @@
 // - fixDensity：fix_root_id 链去重计链数，每链取最新 success 的 commit_hash 去重，
 //   ÷ 已结算任务数（FIX_DENSITY_FORMULA pin——shared/contract-constants.ts 单源）。
 import type Database from "@dsh-forge/lib-db";
-import { FIX_DENSITY_FORMULA } from "../../../shared/contract-constants.js";
+import {
+  EVIDENCE_SOURCE_KEY,
+  EVIDENCE_SOURCE_REVIEW,
+  FIX_DENSITY_FORMULA,
+} from "../../../shared/contract-constants.js";
+
+// review 来源行排除谓词（ac-projection-alignment-and-review §2.3——主会话复核追加行
+// evidence_json.source=review，不计入一次通过率与修正波：firstPassRate / reworkRatio 双
+// 查询同谓词；evidence_json 恒 NULL 或合法 JSON（appendSettlement 单一写径），NULL =
+// 非复核行）。fixDensity/reviewWaves 口径天然免疫：review 行 commit_hash 恒空且不落链、
+// 不落 review-wave-N 检查点。JSON path 字面量内插键名（lib-db sqlite 包装面要求数值参数
+// 不得作 JSON path——仅值参数化；键名单源 = EVIDENCE_SOURCE_KEY）。
+const NOT_REVIEW_CLAUSE = ` AND COALESCE(json_extract(s.evidence_json, '$.${EVIDENCE_SOURCE_KEY}'), '') <> ?`;
+const NOT_REVIEW_ARGS = [EVIDENCE_SOURCE_REVIEW];
 
 /** 四指标计算结果（全部 0–1 比率，reviewWaves 除外——波数自然数）。 */
 export interface ContainerMetrics {
@@ -46,10 +59,10 @@ export function computeMetrics(db: Database.Database, q: MetricsQuery): Containe
       `SELECT s.task_id, s.result AS first_result
        FROM task_settlements s
        JOIN task_tasks t ON t.id = s.task_id
-       WHERE t.project_key = ? AND t.slug = ?${sinceClause}
+       WHERE t.project_key = ? AND t.slug = ?${sinceClause}${NOT_REVIEW_CLAUSE}
        ORDER BY s.created_at, s.seq, s.id`,
     )
-    .all(q.projectKey, q.slug, ...sinceArgs);
+    .all(q.projectKey, q.slug, ...sinceArgs, ...NOT_REVIEW_ARGS);
 
   const settledTaskIds = new Set<string>();
   const firstResultByTask = new Map<string, "success" | "blocked">();
@@ -68,9 +81,9 @@ export function computeMetrics(db: Database.Database, q: MetricsQuery): Containe
          COALESCE(SUM(CASE WHEN s.fix_root_id IS NULL AND s.result = 'blocked' THEN 1 ELSE 0 END), 0) AS root_blocked
        FROM task_settlements s
        JOIN task_tasks t ON t.id = s.task_id
-       WHERE t.project_key = ? AND t.slug = ?${sinceClause}`,
+       WHERE t.project_key = ? AND t.slug = ?${sinceClause}${NOT_REVIEW_CLAUSE}`,
     )
-    .get(q.projectKey, q.slug, ...sinceArgs);
+    .get(q.projectKey, q.slug, ...sinceArgs, ...NOT_REVIEW_ARGS);
 
   // fix density：链去重（fix_root_id 非空分组），每链最新 success 的 commit_hash 去重。
   const chainSuccesses = db

@@ -20,6 +20,7 @@ import { RESUME_POINTER_FILE } from "../domain/tasks/evidence-pointer.js";
 import type { ContainerRef, TaskRef, TaskSnapshot } from "../domain/tasks/types.js";
 import type { AppendCheckpointInput } from "../domain/checkpoints/service.js";
 import type { SettlementEvidence } from "../db/repositories/settlement-repo.js";
+import { EVIDENCE_SOURCE_KEY, EVIDENCE_SOURCE_REVIEW } from "../../shared/contract-constants.js";
 import { forgetWorkerSourceTask } from "./assemble.js";
 import { exclusiveLoopSourceOf } from "./exclusivity.js";
 import type { SpawnWorkerHandle } from "./spawn.js";
@@ -116,7 +117,15 @@ export async function computeWaveSnapshot(tasks: TasksService, projectId: string
   };
 }
 
-/** 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks Goal #2——类型判别退役） */
+/** review 来源行判别（ac-projection-alignment-and-review §2.3——evidence_json.source=review 的主会话复核追加行） */
+export function isReviewSourceRow(row: LastSettlementView | undefined): boolean {
+  if (row === undefined) return false;
+  return (row.evidence as unknown as Record<string, unknown>)[EVIDENCE_SOURCE_KEY] === EVIDENCE_SOURCE_REVIEW;
+}
+
+/**
+ * 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks Goal #2——类型判别退役）
+ */
 function isReviewWavePoint(task: TaskSnapshot, outcome: "success" | "blocked"): boolean {
   if (outcome === "blocked") return true;
   return task.fixOfTaskId !== undefined;
@@ -136,11 +145,14 @@ async function recordWaveCheckpoint(
     readonly worktreeCwd?: string
     readonly submitCommitHash?: string
     readonly outcome: "success" | "blocked"
+    /** 最新结算行 source=review（主会话复核追加行）——§2.3：review 行不计入修正波，不落波点 */
+    readonly reviewSourced?: boolean
   },
 ): Promise<void> {
   try {
     // proposalId 门已退役（bug a31b96a2——proposal 域下线，检查点服务已改 containerSlug 归属）
     if (deps.checkpoints === undefined) return;
+    if (ctx.reviewSourced === true) return; // review 行不构成修正波落点（ac-projection-alignment-and-review §2.3）
     if (!isReviewWavePoint(ctx.task, ctx.outcome)) return;
     const headCommit =
       (ctx.worktreeCwd !== undefined ? await (deps.resolveHeadCommit ?? gitHeadCommit)(ctx.worktreeCwd) : undefined) ??
@@ -617,7 +629,8 @@ export async function settleWorkerRun(
 
   const outcome: "success" | "blocked" = status === "completed" ? "success" : "blocked";
   // submit 载荷投影（v1 列面——settlements 行单源；缝缺席 = 载荷面降级）
-  const submit = submitFieldsOf(await deps.settlements?.lastByTask(ctx.task.taskId));
+  const lastSettlement = await deps.settlements?.lastByTask(ctx.task.taskId);
+  const submit = submitFieldsOf(lastSettlement);
   // 提交落点核验（1.14——cwd 钉定收口）：success + commitHash + 容器检出现在场时核验
   // 「commit 所属分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置
   // （bug d8029b20——submitTask 已落 completed 后再走 worker-abort 阶梯 = 任务终态不可再领、
@@ -671,6 +684,7 @@ export async function settleWorkerRun(
       worktreeCwd: ctx.worktreeCwd,
       submitCommitHash: submit.commitHash,
       outcome,
+      reviewSourced: isReviewSourceRow(lastSettlement),
     },
   );
   // AC7 旁挂回收（结算成功后置——不进结算事务）：success 结算回收运行时目录顶层 .md 报告
