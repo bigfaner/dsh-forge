@@ -113,10 +113,14 @@ describe("digest 幂等 + 词汇校验 + persona 程序段", () => {
     expect(dispatchDigest(a)).toMatch(/^[0-9a-f]{12}$/);
   });
 
-  it("类型校验链退役（task-loop-expert-carried-tasks）：词汇外/空串占位 taskType 不再抛错，照常合成", () => {
-    expect(() => composeDispatchPrompt({ ...base, taskType: "no-such" as never })).not.toThrow();
-    expect(() => composeDispatchPrompt({ ...base, taskType: "" as never })).not.toThrow();
+  it("gate 例外（2026-11-30 用户裁决）：历史 gate 行 fail-loud 拒绝，错误含 gate 字样", () => {
+    expect(() => composeDispatchPrompt({ ...base, taskType: "gate" as never })).toThrowError(/gate/);
+  });
+
+  it("gate 例外不回溯词表校验：空串占位与词表外非 gate 值照常出简报", () => {
     expect(composeDispatchPrompt({ ...base, taskType: "" as never })).toBe(composeDispatchPrompt({ ...base }));
+    expect(() => composeDispatchPrompt({ ...base, taskType: "no-such" as never })).not.toThrow();
+    expect(composeDispatchPrompt({ ...base, taskType: "no-such" as never })).toContain("## 任务目标");
   });
 
   it("persona 程序段：核心段恒在 + 类型策略段退役（纪律已迁专家档案人设）+ 复杂度保底门 + 禁裸 {{", () => {

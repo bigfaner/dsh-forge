@@ -209,7 +209,12 @@ export function renderTaskContext(input: DispatchPromptInput): string {
  * dispatchDigest(全文) 取值（claimTask 落 claim record）。
  * 类型校验链退役（task-loop-expert-carried-tasks）：taskType 词表 fail-loud 守卫摘除——
  * 新任务不再写 task_type 词表值（expert 列承位），词汇外值（含空串占位）照常派发。
+ * gate 例外（2026-11-30 用户裁决）：历史 `task_type='gate'` 行对齐 core 侧口径 fail-loud
+ * 拒绝，不静默出简报；其余词汇外值不恢复词表校验。
  */
 export function composeDispatchPrompt(input: DispatchPromptInput): string {
+  if (input.taskType === "gate") {
+    throw new Error(`dispatchPrompt: task type "gate" 已退役 / unknown task type: ${String(input.taskType)}`);
+  }
   return renderTaskContext(input);
 }
