@@ -17,6 +17,7 @@ import { finalizeGoal } from "../../host/domain/specs/goal-finalize.js";
 import { reviewGoal } from "../../host/domain/specs/goal-review.js";
 import { goalMachine, type GoalStatus } from "../../host/domain/status-machines.js";
 import type { AcProjectionRow, AcSettlementsFace } from "../../host/tools/projection.js";
+import type { SpecStatus } from "../../host/db/row-types.js";
 
 const CWD = "Z:\\project\\demo";
 const BASE = "2026-01-01T00:00:00.000Z";
@@ -68,7 +69,7 @@ describe("decideAdvance 六分支×现值矩阵逐格契约（code-design §3 �
 
   it("矩阵逐格断言（判定表本体）", () => {
     for (const [current, projection, expected] of matrix) {
-      expect(decideAdvance(current, projection), `${current} × ${JSON.stringify(projection)}`).toBe(expected);
+      expect(decideAdvance(current, projection, "in_progress"), `${current} × ${JSON.stringify(projection)}`).toBe(expected);
     }
   });
 
@@ -122,6 +123,9 @@ async function harness(goalAcs: string[][] = [["判据 A"], ["判据 B"]]): Prom
     docRelPath: ".forge/specs/demo-spec/spec.md",
   });
   const spec = domain.repos.specs.getBySlug(deriveKey(), "demo-spec")!;
+  // spec 状态门（bug 41632974）：Goal 自动开工只在 spec in_progress 时放行——生产径由建卡
+  // 触发 approved → in_progress 机械边；本 harness 以 repo 现值写径直接置态（状态门用例自行改写）。
+  domain.repos.specs.updateStatus(spec.id, "in_progress", BASE);
   const goalIds = domain.repos.specs.listGoalsBySpec(spec.id).map((g) => g.id);
   const diags: Array<Record<string, unknown>> = [];
   let face: AcSettlementsFace | undefined;
@@ -351,6 +355,44 @@ describe("advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）",
       await expect(
         advanceGoalsIfDue(h.deps, { projectKey: deriveKey(), specSlug: "ghost" }),
       ).rejects.toMatchObject({ code: "ERR_SPEC_NOT_FOUND" });
+    } finally {
+      h.domain.db.close();
+    }
+  });
+});
+
+// ── spec 状态门（bug 41632974）：未开工的 spec 下 Goal 不自动开工 ──
+
+describe("spec 状态门：Goal 自动开工仅在 spec in_progress 时放行（bug 41632974）", () => {
+  const NOT_STARTED: SpecStatus[] = ["draft", "awaiting_approval", "approved"];
+
+  for (const status of NOT_STARTED) {
+    it(`spec 为 ${status}：pending Goal 有活动信号也不开工（零流转行）`, async () => {
+      const h = await harness([["判据 A"]]);
+      try {
+        const pk = deriveKey();
+        const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!;
+        if (spec.specStatus !== status) h.domain.repos.specs.updateStatus(spec.id, status, BASE);
+        h.seam(metFace);
+        const applied = await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug });
+        expect(applied).toEqual([]);
+        expect(goalStatus(h.domain, h.goalIds[0]!)).toBe("pending");
+      } finally {
+        h.domain.db.close();
+      }
+    });
+  }
+
+  it("spec in_progress：同一个 pending Goal 放行开工", async () => {
+    const h = await harness([["判据 A"]]);
+    try {
+      const pk = deriveKey();
+      const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!;
+      h.domain.repos.specs.updateStatus(spec.id, "in_progress", BASE);
+      h.seam(metFace);
+      const applied = await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug });
+      expect(applied.map((a) => a.decision)).toEqual(["start"]);
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe("in_progress");
     } finally {
       h.domain.db.close();
     }

@@ -28,7 +28,9 @@ import {
   requiredString,
 } from "./args.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { ForgeDiagEmitFace } from "../faces.js";
 import { sessionContextOf } from "./session.js";
+import { tryAdvanceSpecGoalsVia, type SpecStartFace } from "./add-tasks.js";
 
 const TOOL = "submit_task";
 
@@ -294,6 +296,9 @@ function missingEvidenceFiles(paths: readonly string[], cwd: string | undefined)
 export function createSubmitTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
+  /** spec 插件 forgeSpecs 服务现查缝（bug 41632974——success 结算后写侧触发 Goal 推进；缺席 = 跳过） */
+  readonly specStartOf?: () => SpecStartFace | undefined;
+  readonly diag?: ForgeDiagEmitFace;
 }): TaskToolDefinition {
   return {
     name: TOOL,
@@ -474,7 +479,23 @@ export function createSubmitTaskTool(deps: {
         ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
         ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
       };
-      return submitTask(deps.verbDeps, input);
+      const settled = await submitTask(deps.verbDeps, input);
+      // 写侧触发 Goal 推进（bug 41632974：query_spec 零写点）——success 结算改变 AC 投影，
+      // 经 forgeSpecs 服务键推进（in_progress ∧ 全 met → auto_reviewing / pending ∧ 活动 ∧
+      // spec in_progress → start）。blocked 结算不改投影成功面，不触发。fail-soft 不影响结算结果。
+      if (settled.status === "completed") {
+        const session = sessionContextOf(exec as unknown as Parameters<typeof sessionContextOf>[0]);
+        if (session.cwd !== undefined) {
+          await tryAdvanceSpecGoalsVia(deps, {
+            cwd: session.cwd,
+            slug,
+            projectId: projectKey,
+            ...(session.sessionId !== undefined && session.sessionId !== "" ? { sessionId: session.sessionId } : {}),
+            trigger: "submit_task",
+          });
+        }
+      }
+      return settled;
     },
   };
 }

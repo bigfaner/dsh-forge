@@ -43,6 +43,8 @@ async function harness(): Promise<{ domain: SpecDomainDb; deps: GoalVerbDeps; go
     now: () => new Date(Date.now() + ++clock).toISOString(),
     acSettlementsOf: () => metFace,
   };
+  // spec 状态门（bug 41632974）：开工只在 spec in_progress 放行——以 repo 现值写径直接置态
+  domain.repos.specs.updateStatus(domain.repos.specs.getBySlug(PK, "demo-spec")!.id, "in_progress", "2026-01-01T00:00:00.000Z");
   await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "demo-spec" }); // start
   await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "demo-spec" }); // advance → auto_reviewing
   const specId = domain.repos.specs.getBySlug(PK, "demo-spec")!.id;
@@ -176,19 +178,17 @@ describe("finalizeGoal 存量自愈（spec approved ∧ Goals 全 completed）",
       now: () => new Date(Date.now() + ++clock).toISOString(),
       acSettlementsOf: () => metFace,
     };
-    // spec 推到 approved（draft → awaiting_approval → approved）；goals 推到
-    // auto_reviewing 后逐个复核 passed → awaiting_confirmation。
+    // 存量不一致形态：spec 停在 approved，Goals 却已复核到 awaiting_confirmation（历史数据——
+    // 本缺陷即其成因之一，bug 41632974）。推进动词现有 spec 状态门不再产出该形态，故以 repo
+    // 现值写径直接置态，专测 finalize 尾部的存量自愈收口。
     const svc = createForgeSpecsService({ db: domain.db, repos: domain.repos, writeSpecDoc: () => {} });
     svc.transitionSpec({ cwd: CWD, slug: "stuck-spec", to: "awaiting_approval", actor: "plugin-tool" });
     svc.transitionSpec({ cwd: CWD, slug: "stuck-spec", to: "approved", actor: "plugin-tool" });
-    await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "stuck-spec" });
-    await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "stuck-spec" });
     const specId = domain.repos.specs.getBySlug(PK, "stuck-spec")!.id;
     const goalIds = domain.repos.specs.listGoalsBySpec(specId).map((g) => g.id);
+    const ts = new Date(Date.now() + ++clock).toISOString();
     for (const goalId of goalIds) {
-      reviewGoal(deps, {
-        projectKey: PK, specSlug: "stuck-spec", goalId, verdict: "passed", content: "逐条对照通过", actor: "plugin-tool",
-      });
+      domain.repos.specs.updateGoalStatus(goalId, "awaiting_confirmation", ts);
     }
     return { domain, deps, goalIds };
   }

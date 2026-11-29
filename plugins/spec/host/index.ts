@@ -34,6 +34,7 @@ import { CORDIS_ROOT } from "@dsh-forge/lib-util";
 import type { TransitionActor } from "./db/row-types.js";
 import { SPEC_DIR_ENTRIES, SPEC_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import { createForgeToolServices } from "./domain/specs/tool-service.js";
+import type { ForgeSpecsService } from "./domain/specs/service.js";
 import type { SpecAssembleContext, SpecContextFace } from "./faces.js";
 import {
   FORGE_DOC_STYLE_SECTION_NAME,
@@ -127,7 +128,19 @@ function provideSpecsService(ctx: unknown, services: SpecAssembly, diag: (line: 
   }
   try {
     // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this 即崩判例同避）
-    reflect.provide(FORGE_SPECS_SERVICE_KEY, services.specs)
+    // Goal 推进写动词随服务面开放（bug 41632974：读动词零写点后，task-loop 建卡/结算径经
+    // 本服务键触发推进——startSpec 同桥）。原型链保留服务实例全部方法，仅叠加写动词。
+    const verbs = createForgeToolServices({
+      db: services.db.db,
+      repos: services.db.repos,
+      specs: services.specs,
+      acSettlementsOf: acSettlementsFaceOf(ctx),
+      onDiag: (payload) => diag(`[${payload.event}] ${payload.message}`, payload.level),
+    });
+    const serviceFace: ForgeSpecsService = Object.assign(Object.create(services.specs) as ForgeSpecsService, {
+      advanceGoals: verbs.advanceGoals,
+    });
+    reflect.provide(FORGE_SPECS_SERVICE_KEY, serviceFace)
     diag("[spec] 域服务 provide 完成：forgeSpecs（常驻 provider——域逻辑唯一事实源）", "info")
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)

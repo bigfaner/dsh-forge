@@ -51,8 +51,14 @@ const TRANSITION_SPEC_PARAMETERS = {
   required: ["slug", "to"],
 } as const;
 
-/** tool 定义工厂（状态流转薄封装） */
-export function createTransitionSpecTool(deps: { readonly specs: ForgeSpecsService }): SpecToolDefinition {
+/** tool 定义工厂（状态流转薄封装；流转后尾部触发 Goal 推进——写侧触发点，bug 41632974） */
+export function createTransitionSpecTool(
+  deps: {
+    readonly specs: ForgeSpecsService;
+    /** Goal 推进写动词（tool-service 组合根；spec 进入 in_progress 时放行 pending Goal 开工） */
+    readonly advanceGoals?: (i: { cwd: string; slug: string; sessionId?: string }) => Promise<unknown>;
+  },
+): SpecToolDefinition {
   return {
     name: TOOL,
     description:
@@ -79,13 +85,18 @@ export function createTransitionSpecTool(deps: { readonly specs: ForgeSpecsServi
         const slug = requiredString(a, "slug", TOOL);
         const to = requiredEnum<SpecStatus>(a, "to", SPEC_STATUSES, TOOL);
         const note = optionalString(a, "note", TOOL);
+        const cwd = requireSessionCwd(exec);
         const spec = deps.specs.transitionSpec({
-          cwd: requireSessionCwd(exec),
+          cwd,
           slug,
           to,
           ...(note !== undefined ? { note } : {}),
           actor: "plugin-tool",
         });
+        if (deps.advanceGoals !== undefined) {
+          const sessionId = exec.agent?.session?.id;
+          await deps.advanceGoals({ cwd, slug, ...(sessionId !== undefined ? { sessionId } : {}) });
+        }
         return { spec };
       });
     },

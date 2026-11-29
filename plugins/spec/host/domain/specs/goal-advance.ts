@@ -55,16 +55,23 @@ export function projectGoalAcs(rows: readonly AcProjectionRow[]): GoalAcProjecti
  *   ① completed 终态 → hold（人类写入域，机械永不触碰）
  *   ② 零 AC ∧ 非 completed → hold（零 AC 不触发）
  *   ③ 任一投影 no-task-data → hold（无据不判）
- *   ④ pending ∧ 活动信号 → start（开工 in_progress，台账 from='pending'）
+ *   ④ pending ∧ 活动信号 ∧ spec in_progress → start（开工 in_progress，台账 from='pending'）
+ *      spec 非 in_progress → hold（状态门，bug 41632974：未开工的 spec 下 Goal 不自动开工）
  *   ⑤ in_progress ∧ 全 met → advance（推进 auto_reviewing）
  *   ⑥ auto_reviewing | awaiting_confirmation ∧ 存在 unmet/unmatched → revert（回退 in_progress）
  *   ⑦ 其余组合 → hold
  */
-export function decideAdvance(current: GoalStatus, projection: GoalAcProjection): AdvanceDecision {
+export function decideAdvance(
+  current: GoalStatus,
+  projection: GoalAcProjection,
+  specStatus: SpecRow["specStatus"],
+): AdvanceDecision {
   if (current === "completed") return "hold";
   if (projection.acCount === 0) return "hold";
   if (projection.anyNoTaskData) return "hold";
-  if (current === "pending" && projection.hasActivity) return "start";
+  if (current === "pending") {
+    return specStatus === "in_progress" && projection.hasActivity ? "start" : "hold";
+  }
   if (current === "in_progress" && projection.allMet) return "advance";
   if ((current === "auto_reviewing" || current === "awaiting_confirmation") && projection.anyUnmetOrUnmatched) {
     return "revert";
@@ -143,7 +150,7 @@ export async function advanceGoalsIfDue(deps: GoalVerbDeps, input: AdvanceGoalsI
       .map((a) => projectionByCriterion.get(a.criterion))
       .filter((r): r is AcProjectionRow => r !== undefined);
     return { goal, projection: projectGoalAcs(rows) };
-  }).filter(({ goal, projection }) => decideAdvance(goal.goalStatus, projection) !== "hold");
+  }).filter(({ goal, projection }) => decideAdvance(goal.goalStatus, projection, spec.specStatus) !== "hold");
   if (candidates.length === 0) return [];
 
   // ④⑤ 单事务两写（事务内重读现值——幂等边沿检测真源）
@@ -157,7 +164,7 @@ export async function advanceGoalsIfDue(deps: GoalVerbDeps, input: AdvanceGoalsI
       for (const { goal, projection } of candidates) {
         const current = fresh.get(goal.id);
         if (current === undefined) continue;
-        const decision = decideAdvance(current, projection);
+        const decision = decideAdvance(current, projection, spec.specStatus);
         if (decision === "hold") continue;
         const to = targetOf(decision);
         // 合法边兜底查（判定表与边表同源锁定——非法即 hold 不写）

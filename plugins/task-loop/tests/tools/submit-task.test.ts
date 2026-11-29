@@ -101,11 +101,7 @@ describe("gate 对象（all-or-none + coverage 0–1）", () => {
     expect(() => gateOf({ gate: { ...FULL_GATE, compile: "yes" } })).toThrow(/compile must be a boolean/);
   });
 
-  it("gate 摘要门退役（Goal #3）：旧 task_type='gate' 任务缺 gate 的 success 放行；带判据任务 gate.test!==true 仍拒", async () => {
-    seedInProgress(null, "gate");
-    // 质量门任务退役——旧 gate 型任务以 success 结算不再要求带 gate（已接受的放宽）
-    const g = await exec({ result: "success", summary: "done" });
-    expect(g.status).toBe("completed");
+  it("AC 证据门：带判据任务 gate.test!==true 拒；全绿 gate + 同数核销走通", async () => {
     seedInProgress(["A"], "coding-feature", "2");
     await expect(
       exec({ local_id: "2", result: "success", summary: "done", gate: { ...FULL_GATE, test: false }, ac_results: [{ met: true }] }),
@@ -516,5 +512,76 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     expect(msg).toContain("got no blocked.kind");
     expect(msg).toContain("set blocked.kind");
     expect(msg).toContain("blocked.recurrence_of");
+  });
+});
+
+// ── 写侧触发 Goal 推进（bug 41632974：query_spec 零写点——success 结算改变 AC 投影后经
+// forgeSpecs 服务键推进；与 add_tasks 的 startSpec 同桥同 fail-soft 语义）──
+
+describe("success 结算后触发 spec Goal 推进（bug 41632974）", () => {
+  const execWithCwd = { agent: { session: { id: "s-1", header: { cwd: "Z:\\project\\submit-pin" } } } } as unknown as Record<
+    string,
+    unknown
+  >;
+
+  function toolWithSpec(calls: Array<{ slug: string; cwd: string }>, throwing = false): ReturnType<typeof createSubmitTaskTool> {
+    return createSubmitTaskTool({
+      verbDeps: h.verbDeps,
+      resolveProjectKey: () => h.projectKey,
+      specStartOf: () => ({
+        startSpec: () => null,
+        advanceGoals: async (i) => {
+          calls.push({ slug: i.slug, cwd: i.cwd });
+          if (throwing) throw new Error("advance boom");
+          return [];
+        },
+      }),
+    });
+  }
+
+  it("success 结算后经 forgeSpecs.advanceGoals 触发恰一次（携 slug 与会话 cwd）", async () => {
+    seedInProgress(null);
+    const calls: Array<{ slug: string; cwd: string }> = [];
+    const out = (await toolWithSpec(calls).execute(
+      { slug: "alpha", local_id: "1", result: "success", summary: "done", gate: FULL_GATE },
+      execWithCwd,
+    )) as { status: string };
+    expect(out.status).toBe("completed");
+    expect(calls).toEqual([{ slug: "alpha", cwd: "Z:\\project\\submit-pin" }]);
+  });
+
+  it("blocked 结算不触发（不改 AC 投影成功面）", async () => {
+    seedInProgress(null, "coding-feature", "2");
+    const calls: Array<{ slug: string; cwd: string }> = [];
+    const out = (await toolWithSpec(calls).execute(
+      { slug: "alpha", local_id: "2", result: "blocked", blocked: { reason: "缺依赖", kind: "new-problem" } },
+      execWithCwd,
+    )) as { status: string };
+    expect(out.status).toBe("blocked");
+    expect(calls).toEqual([]);
+  });
+
+  it("推进抛错 fail-soft：结算结果照常 completed；服务缺席（无 advanceGoals）不触发不抛", async () => {
+    seedInProgress(null, "coding-feature", "3");
+    const calls: Array<{ slug: string; cwd: string }> = [];
+    const out = (await toolWithSpec(calls, true).execute(
+      { slug: "alpha", local_id: "3", result: "success", summary: "done", gate: FULL_GATE },
+      execWithCwd,
+    )) as { status: string };
+    expect(out.status).toBe("completed");
+    expect(calls).toHaveLength(1);
+
+    seedInProgress(null, "coding-feature", "4");
+    const legacy = createSubmitTaskTool({
+      verbDeps: h.verbDeps,
+      resolveProjectKey: () => h.projectKey,
+      specStartOf: () => ({ startSpec: () => null }), // 旧版 spec 插件：无 advanceGoals
+    });
+    const legacyOut = (await legacy.execute(
+      { slug: "alpha", local_id: "4", result: "success", summary: "done", gate: FULL_GATE },
+      execWithCwd,
+    )) as { status: string };
+    expect(legacyOut.status).toBe("completed");
+    expect(calls).toHaveLength(1);
   });
 });

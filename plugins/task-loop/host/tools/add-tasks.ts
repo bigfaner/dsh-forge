@@ -19,6 +19,39 @@ export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
  *  spec 插件实现；先例 EXPERTS_SERVICE_KEY 同型）。face 方法缺席/劣形 = 未接缝。 */
 export interface SpecStartFace {
   startSpec(i: { cwd: string; slug: string; sessionId?: string }): unknown;
+  /** Goal 推进写动词（bug 41632974——读动词零写点后，建卡/结算径为写侧触发点）；旧版 spec 插件缺席 */
+  advanceGoals?(i: { cwd: string; slug: string; sessionId?: string }): Promise<unknown>;
+}
+
+/**
+ * 写侧触发 Goal 推进（bug 41632974：query_spec 不再携带写点）——建卡成功 / 任务 success 结算后
+ * 经 forgeSpecs 服务键调用，与 tryStartSpecVia 同桥同 fail-soft 语义：服务缺席、方法缺席
+ * （旧版 spec 插件）、抛错、非 spec 容器一律不抛、不阻断主流程，diag 留痕。
+ */
+export async function tryAdvanceSpecGoalsVia(
+  deps: { readonly specStartOf?: () => SpecStartFace | undefined; readonly diag?: ForgeDiagEmitFace },
+  input: { cwd: string; slug: string; projectId?: string; sessionId?: string; trigger: string },
+): Promise<void> {
+  let face: SpecStartFace | undefined;
+  try {
+    face = deps.specStartOf?.();
+  } catch {
+    face = undefined; // 现查通道异常 = 缺席
+  }
+  const advance = face?.advanceGoals;
+  if (typeof advance !== "function") return;
+  try {
+    await advance.call(face, { cwd: input.cwd, slug: input.slug, ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}) });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    deps.diag?.({
+      level: "warn",
+      event: "task-spec-goal-advance",
+      message: `Goal 推进触发失败（fail-soft 不阻断主流程；触发=${input.trigger}）：slug=${input.slug} ${message}`,
+      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    });
+  }
 }
 
 /**
@@ -477,12 +510,16 @@ export function createAddTasksTool(deps: {
         //（approved → in_progress）；slug 非 spec 容器/服务缺席/抛错一律 fail-soft。
         const session = sessionContextOf(exec as unknown as ToolExecFace);
         if (session.cwd !== undefined) {
-          tryStartSpecVia(deps, {
+          const specInput = {
             cwd: session.cwd,
             slug,
             projectId: projectKey,
             ...(session.sessionId !== undefined && session.sessionId !== "" ? { sessionId: session.sessionId } : {}),
-          });
+          };
+          tryStartSpecVia(deps, specInput);
+          // 写侧触发 Goal 推进（bug 41632974）：建卡后 AC 首次有任务承载——spec 已 in_progress
+          // （startSpec 幂等开工在前）时 pending Goal 即开工。
+          await tryAdvanceSpecGoalsVia(deps, { ...specInput, trigger: "add_tasks" });
         }
         return { ok: true, slug, results: r.results, summary: r.summary };
       } catch (e) {

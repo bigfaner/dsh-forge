@@ -118,6 +118,9 @@ describe("add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
     const chain = specs.getSpec({ cwd: root, slug: "wiring-pin" })!;
     expect(chain.spec.specStatus).toBe("in_progress");
     expect(specTransitionRows(specs, root, "wiring-pin")).toContainEqual(["approved", "in_progress"]);
+    // 写侧触发 Goal 推进（bug 41632974）：建卡后 AC 首次有任务承载，spec 已 in_progress
+    // → pending Goal 即开工（query_spec 零写点，建卡径为触发点）。
+    expect(chain.goals.map((g) => g.goal.goalStatus)).toEqual(["in_progress"]);
   });
 
   it("幂等：已 in_progress 的 spec 再建卡零新写（approved→in_progress 台账恰一行）", async () => {
@@ -143,6 +146,8 @@ describe("add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
     expect(out.ok).toBe(true);
     expect(specs.getSpec({ cwd: root, slug: "draft-pin" })!.spec.specStatus).toBe("draft");
     expect(specTransitionRows(specs, root, "draft-pin")).toEqual([]);
+    // spec 状态门（bug 41632974）：draft 下建卡不误启 Goal（推进经 spec 状态门 hold）
+    expect(specs.getSpec({ cwd: root, slug: "draft-pin" })!.goals.map((g) => g.goal.goalStatus)).toEqual(["pending"]);
   });
 
   it("spec 服务缺席：add_tasks 照常成功（fail-soft 不抛不阻建卡）+ 诊断留痕", async () => {

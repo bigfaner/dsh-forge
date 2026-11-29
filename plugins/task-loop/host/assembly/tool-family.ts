@@ -391,7 +391,12 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
       specStartOf,
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
-    createSubmitTaskTool({ verbDeps, resolveProjectKey }),
+    createSubmitTaskTool({
+      verbDeps,
+      resolveProjectKey,
+      specStartOf,
+      ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    }),
     createReviewTaskAcTool({ tasks: services.tasks, resolveProjectKey }),
     createQueryTaskTool({ verbDeps, resolveProjectKey }),
     createUpdateTaskTool({ verbDeps, resolveProjectKey, expertsOf: () => expertsFaceOf(input.ctx) }),

@@ -44,6 +44,8 @@ async function harness(): Promise<{ domain: SpecDomainDb; deps: GoalVerbDeps; go
     now: () => new Date(Date.now() + ++clock).toISOString(),
     acSettlementsOf: () => metFace,
   };
+  // spec 状态门（bug 41632974）：开工只在 spec in_progress 放行——以 repo 现值写径直接置态
+  domain.repos.specs.updateStatus(domain.repos.specs.getBySlug(PK, "demo-spec")!.id, "in_progress", BASE);
   await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "demo-spec" }); // start
   await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: "demo-spec" }); // advance → auto_reviewing
   const specId = domain.repos.specs.getBySlug(PK, "demo-spec")!.id;

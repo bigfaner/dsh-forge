@@ -138,8 +138,11 @@ export interface ForgeToolServices {
   }>;
   /** M3 六动词薄透传（createSpec/updateSpec 挂链扩展随服务层签名） */
   specs: ForgeSpecsService;
+  /** Goal 推进写动词（写侧触发点单源：transition_spec 尾部 + forgeSpecs 服务面对 task-loop
+   *  建卡/结算径开放）。推进失败 emitDiag warn、返回 []。读动词零写点（bug 41632974）。 */
+  advanceGoals(i: { cwd: string; slug: string; sessionId?: string }): Promise<Awaited<ReturnType<typeof advanceGoalsIfDue>>>;
   /** updateSpec 族（1.17 触发点收口——code-design §模块⒞「触发点收敛服务域两处」：
-   *  写动词提交后尾部触发 advanceGoalsIfDue，与 querySpec 同径幂等边沿推进；
+   *  写动词提交后尾部触发 Goal 推进（advanceGoals 单源）；
    *  推进失败 emitDiag warn 留痕、写动词返回照常，零补偿） */
   updateSpec(i: { cwd: string; slug: string; title?: string; tiers?: string[]; docRelPath?: string; milestoneId?: string | null }): Promise<SpecRow>;
   replaceGoals(i: { cwd: string; slug: string; goals: GoalInput[] }): Promise<SpecRow>;
@@ -163,11 +166,21 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
   }
 
   // 尾部推进写点（updateSpec 族——code-design §模块⒞「触发点收敛服务域两处」收口，
-  // querySpec 消费先例同径）：写动词提交后幂等边沿推进；推进失败 emitDiag warn 留痕、
+  // advanceGoals 写动词单源）：写动词提交后幂等边沿推进；推进失败 emitDiag warn 留痕、
   // 写动词返回照常（幂等边沿下次触发自然重试，零补偿）。
-  async function advanceTail(projectKey: string, slug: string, cwd: string): Promise<void> {
+  // 读动词零写点（bug 41632974）：querySpec 不再携带推进——查询不得有写副作用。
+  async function advanceGoals(
+    projectKey: string,
+    slug: string,
+    cwd: string,
+    sessionId?: string,
+  ): Promise<Awaited<ReturnType<typeof advanceGoalsIfDue>>> {
     try {
-      await advanceGoalsIfDue(deps as GoalVerbDeps, { projectKey, specSlug: slug });
+      return await advanceGoalsIfDue(deps as GoalVerbDeps, {
+        projectKey,
+        specSlug: slug,
+        ...(sessionId !== undefined ? { sessionId } : {}),
+      });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       deps.onDiag?.({
@@ -177,7 +190,12 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
         projectId: projectKey,
         cwd,
       });
+      return [];
     }
+  }
+
+  async function advanceTail(projectKey: string, slug: string, cwd: string): Promise<void> {
+    await advanceGoals(projectKey, slug, cwd);
   }
 
   return {
@@ -195,6 +213,10 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
       });
       await advanceTail(projectKey, i.slug, i.cwd);
       return spec;
+    },
+
+    advanceGoals(i) {
+      return advanceGoals(specProjectKeyOf(i.cwd), i.slug, i.cwd, i.sessionId);
     },
 
     async replaceGoals(i) {
@@ -407,26 +429,9 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
       const wantReviews = include?.includes("latestReviews") === true;
       const wantTransitions = include?.includes("transitions") === true;
 
-      // 尾部推进写点前置执行（tools.md querySpec 行——投影零写点的必然后承）：出参装配
-      // 前完成幂等边沿推进（读动词携带写点——agent 拿到的即推进后现值）；推进失败
-      // emitDiag warn 留痕、查询主体照常（幂等边沿下次查询自然重触发，零补偿）。
-      try {
-        await advanceGoalsIfDue(deps as GoalVerbDeps, {
-          projectKey,
-          specSlug: i.slug,
-          ...(i.sessionId !== undefined ? { sessionId: i.sessionId } : {}),
-        });
-      } catch (cause) {
-        const message = cause instanceof Error ? cause.message : String(cause);
-        deps.onDiag?.({
-          event: "spec-goal-advanced",
-          level: "warn",
-          message: `Goal 推进事务失败（幂等边沿——下次触发自然重试，零补偿）：spec=${i.slug} ${message}`,
-          projectId: projectKey,
-          ...(i.sessionId !== undefined ? { sessionId: i.sessionId } : {}),
-        });
-      }
-      // 推进后重读 goals 现值（写点后快照——出参即现值）
+      // 读动词零写点（bug 41632974）：querySpec 不携带 Goal 推进——推进只由写侧触发点
+      // （transition_spec 尾部 / update_spec 族尾部 / task-loop 建卡与结算径）承担。
+      // Goals 现值直读（查询零写点——出参即库内现值）
       const goalsNow = deps.repos.specs.listGoalsBySpec(chain.spec.id);
       const acsByGoal = new Map(goalsNow.map((g) => [g.id, deps.repos.specs.listAcsByGoal(g.id)]));
 

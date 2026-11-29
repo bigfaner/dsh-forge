@@ -298,7 +298,7 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
     }
   });
 
-  it("querySpec 尾部推进写点（all-met 投影：pending→in_progress→auto_reviewing）→ review_goal passed → finalize_goal completed → spec 链式收口 → accept_spec completed", async () => {
+  it("写侧触发点推进（all-met 投影：transition_spec 尾部 start → update_spec 尾部 advance）→ review_goal passed → finalize_goal completed → spec 链式收口 → accept_spec completed", async () => {
     const h = harness();
     try {
       const seam = allMetSeam();
@@ -318,15 +318,16 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
       // 送审 → 批准 → 开工（transition_spec 全链合法边——completed human-only 除外）
       await tools.transitionSpec.execute({ slug: "s1", to: "awaiting_approval" }, execOf());
       await tools.transitionSpec.execute({ slug: "s1", to: "approved" }, execOf());
+      // transition_spec 尾部触发：投影全 met → pending 活动信号 ∧ spec in_progress → start
       await tools.transitionSpec.execute({ slug: "s1", to: "in_progress" }, execOf());
-      // 第一次查询：投影全 met → pending 活动信号 → start（in_progress）
+      // update_spec 尾部触发：全 met → advance（auto_reviewing）——query_spec 零写点（bug 41632974）
+      await tools.updateSpec.execute({ slug: "s1", title: "推进载体" }, execOf());
+      // 查询只读现值：Goal 已 auto_reviewing
       const q1 = (await tools.querySpec.execute(
         { slug: "s1", include: ["goals"] },
         execOf(),
       )) as { goals: { goalSeq: number; goalStatus: string }[] };
-      expect(q1.goals.map((g) => g.goalStatus)).toEqual(["in_progress"]);
-      // 第二次查询：全 met → advance（auto_reviewing）
-      await tools.querySpec.execute({ slug: "s1" }, execOf());
+      expect(q1.goals.map((g) => g.goalStatus)).toEqual(["auto_reviewing"]);
 
       // review_goal（复核 agent 径——goalSeq 寻径）
       const reviewed = (await tools.reviewGoal.execute(
@@ -363,7 +364,7 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
     }
   });
 
-  it("updateSpec 族尾部推进写点（AC 增改后 Goal 推进即时生效——不待 querySpec）", async () => {
+  it("写侧触发点：transition_spec 进 in_progress 即开工，updateSpec 族尾部推进即时生效（bug 41632974——不待 querySpec）", async () => {
     const h = harness();
     try {
       const seam = allMetSeam();
@@ -382,22 +383,21 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
       );
       await tools.transitionSpec.execute({ slug: "s1", to: "awaiting_approval" }, execOf());
       await tools.transitionSpec.execute({ slug: "s1", to: "approved" }, execOf());
-      await tools.transitionSpec.execute({ slug: "s1", to: "in_progress" }, execOf());
 
-      // Goal 现值直读（不经 querySpec——querySpec 自带尾部推进写点，直读隔离触发面）
+      // Goal 现值直读（读动词零写点——直读与 querySpec 同值）
       const statusOf = (): string => {
         const spec = h.domain.repos.specs.getBySlug(deriveProjectKey(CWD), "s1");
         if (spec === undefined) throw new Error("spec 缺失");
         return h.domain.repos.specs.listGoalsBySpec(spec.id)[0]?.goalStatus ?? "";
       };
+      // spec 状态门：approved 不放行开工
       expect(statusOf()).toBe("pending");
 
-      // update_spec 尾部：pending + 活动信号 → start（in_progress），不待 querySpec
-      await tools.updateSpec.execute({ slug: "s1", title: "改题" }, execOf());
+      // transition_spec 尾部：spec 进入 in_progress + pending ∧ 活动信号 → start（写侧触发点）
+      await tools.transitionSpec.execute({ slug: "s1", to: "in_progress" }, execOf());
       expect(statusOf()).toBe("in_progress");
 
       // replace_spec_goals（AC 全集增改）：Goal 集删插重置 pending——尾部触发 start 边沿
-      // （in_progress 即时生效，不待 querySpec）
       const rep = (await tools.replaceSpecGoals.execute(
         { slug: "s1", goals: [{ title: "G1", acs: ["判据 A"] }] },
         execOf(),
@@ -406,8 +406,40 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
       expect(statusOf()).toBe("in_progress");
 
       // update_spec 尾部：in_progress + 全 met → advance 边沿（auto_reviewing）
-      await tools.updateSpec.execute({ slug: "s1", title: "再改" }, execOf());
+      await tools.updateSpec.execute({ slug: "s1", title: "改题" }, execOf());
       expect(statusOf()).toBe("auto_reviewing");
+    } finally {
+      h.close();
+    }
+  });
+
+  it("query_spec 零写点：draft 态 spec 反复查询，Goal 恒 pending、台账零 goal 行（bug 41632974）", async () => {
+    const h = harness();
+    try {
+      const seam = allMetSeam();
+      const service = createForgeSpecsService({ db: h.domain.db, repos: h.domain.repos, writeSpecDoc: () => {} });
+      const verbsSeamed = createForgeToolServices({
+        db: h.domain.db,
+        repos: h.domain.repos,
+        specs: service,
+        acSettlementsOf: () => seam,
+        onDiag: (payload) => h.diag.push(payload),
+      });
+      const tools = createSpecTools({ specs: service, verbs: verbsSeamed });
+      await tools.createSpec.execute(
+        { slug: "s1", title: "规格", goals: [{ title: "G1", acs: ["判据 A"] }] },
+        execOf(),
+      );
+      const before = h.domain.db.prepare(`SELECT COUNT(*) AS n FROM spec_transitions WHERE entity_kind = 'goal'`).get() as { n: number };
+      for (const include of [undefined, ["goals"], ["acProjection"], ["goals", "acProjection", "transitions"]]) {
+        const out = await tools.querySpec.execute({ slug: "s1", ...(include !== undefined ? { include } : {}) }, execOf());
+        expect(isForgeToolFailure(out)).toBe(false);
+      }
+      const spec = h.domain.repos.specs.getBySlug(deriveProjectKey(CWD), "s1")!;
+      expect(spec.specStatus).toBe("draft");
+      expect(h.domain.repos.specs.listGoalsBySpec(spec.id)[0]!.goalStatus).toBe("pending");
+      const after = h.domain.db.prepare(`SELECT COUNT(*) AS n FROM spec_transitions WHERE entity_kind = 'goal'`).get() as { n: number };
+      expect(after.n).toBe(before.n);
     } finally {
       h.close();
     }
@@ -423,8 +455,11 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
         { slug: "s1", title: "规格", goals: [{ title: "G1", acs: ["判据 A"] }] },
         execOf(),
       );
-      await tools.querySpec.execute({ slug: "s1" }, execOf());
-      await tools.querySpec.execute({ slug: "s1" }, execOf()); // → auto_reviewing
+      // 写侧触发点推进到 auto_reviewing（query_spec 零写点——bug 41632974）
+      await tools.transitionSpec.execute({ slug: "s1", to: "awaiting_approval" }, execOf());
+      await tools.transitionSpec.execute({ slug: "s1", to: "approved" }, execOf());
+      await tools.transitionSpec.execute({ slug: "s1", to: "in_progress" }, execOf()); // start
+      await tools.updateSpec.execute({ slug: "s1", title: "改题" }, execOf()); // → auto_reviewing
 
       const noGap = (await tools.reviewGoal.execute(
         { slug: "s1", goal_seq: 1, verdict: "failed", content: "x" },
@@ -438,7 +473,8 @@ describe("Spec 生命周期增量 + human-only 链路（accept_spec / review / f
         { slug: "s1", goal_seq: 1, verdict: "failed", content: "x", gap_note: "缺口" },
         execOf(),
       );
-      await tools.querySpec.execute({ slug: "s1" }, execOf());
+      // 回退后 in_progress ∧ 全 met → 再推进 auto_reviewing（update_spec 尾部写侧触发点）
+      await tools.updateSpec.execute({ slug: "s1", title: "再改" }, execOf());
       await tools.reviewGoal.execute(
         { slug: "s1", goal_seq: 1, verdict: "passed", content: "ok" },
         execOf(),

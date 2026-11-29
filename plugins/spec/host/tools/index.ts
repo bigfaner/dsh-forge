@@ -92,7 +92,7 @@ export function createSpecTools(deps: SpecToolDeps): SpecTools {
     createSpec: createCreateSpecTool(deps),
     updateSpec: createUpdateSpecTool(deps),
     replaceSpecGoals: createReplaceSpecGoalsTool(deps),
-    transitionSpec: createTransitionSpecTool(deps),
+    transitionSpec: createTransitionSpecTool({ specs: deps.specs, advanceGoals: deps.verbs.advanceGoals }),
     querySpec: createQuerySpecTool(verbs),
     listSpecs: createListSpecsTool(deps),
     createRoadmap: createCreateRoadmapTool(verbs),

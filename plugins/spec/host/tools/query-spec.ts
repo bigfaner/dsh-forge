@@ -51,7 +51,7 @@ export function createQuerySpecTool(verbs: ForgeToolServices): SpecToolDefinitio
   return {
     name: TOOL,
     description:
-      "Query one spec: snapshot + goal count by default. include (closed set: goals | acProjection | latestReviews | transitions) expands layers — goals list, per-goal AC projection states (live evaluation), per-goal latest review reports, and the transition ledger tail. Unknown include values are rejected. Also triggers goal auto-advance at the service layer (idempotent edge write).",
+      "Query one spec: snapshot + goal count by default. include (closed set: goals | acProjection | latestReviews | transitions) expands layers — goals list, per-goal AC projection states (live evaluation), per-goal latest review reports, and the transition ledger tail. Unknown include values are rejected. Read-only with no side effects: goal auto-advance runs only on write actions (transition_spec, update_spec, replace_spec_goals, add_tasks, submit_task), so call query_spec freely.",
     parameters: QUERY_SPEC_PARAMETERS,
     output: {
       schema: withFailureVariant({
