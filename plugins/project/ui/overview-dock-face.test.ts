@@ -209,6 +209,31 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     ).toBeTypeOf('function')
   })
 
+  it('「打开新会话」装配：sessions + uiWorkspace 在场 = inject 面递达 openSession（openSessionWithPreset 在场）；uiWorkspace 缺席 = 键缺席（行头按钮不呈现）', () => {
+    const mount = (services: Record<string, unknown>): Record<string, unknown> => {
+      const slots = officialishSlots()
+      let face: (() => Record<string, unknown>) | undefined
+      const original = slots.register
+      slots.register = (options, component) => {
+        const o = options as { inject?: () => Record<string, unknown> }
+        if (o.inject !== undefined) face = o.inject
+        return original(options, component)
+      }
+      const ctx = fakeCtx()
+      const baseGet = ctx.get.bind(ctx)
+      ctx.get = (name: string) => services[name] ?? baseGet(name)
+      ctx.reflect = { get: (name: string) => services[name] }
+      registerOverviewDockFace(ctx as never, slots)
+      return face!()
+    }
+    const sessions = { list: () => [] }
+    const workspaces = { list: () => [] }
+    expect('openSession' in mount({ sessions, workspaces })).toBe(false)
+    const face = mount({ sessions, workspaces, uiWorkspace: { openSession: () => {}, openWorkspace: () => Promise.resolve() } })
+    expect(face.openSession).toBeTypeOf('object')
+    expect((face.openSession as { openSessionWithPreset?: unknown }).openSessionWithPreset).toBeTypeOf('function')
+  })
+
   it('registerKeyedSection 直用对照：slots 劣形返回 undefined（fail-soft 不注册）', () => {
     expect(registerKeyedSection(undefined, { slot: SIDEBAR_RIGHT_PANE_TAB_SLOT, key: OVERVIEW_KEY, component: 'x' })).toBeUndefined()
   })

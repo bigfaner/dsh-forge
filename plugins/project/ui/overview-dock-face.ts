@@ -193,9 +193,10 @@ export function registerOverviewDockFace(
         }
       })()
       let addBugToSession: BugQuickAddFn | undefined
+      let openSession: ReturnType<typeof buildOpenSessionOrchestrator> | undefined
       if (sessions !== undefined && uiWorkspace !== undefined) {
-        const orchestrator = buildOpenSessionOrchestrator(ctx, uiWorkspace, sessions, workspaces)
-        addBugToSession = buildBugQuickAdder(ctx, sessions, orchestrator, (bug) => {
+        openSession = buildOpenSessionOrchestrator(ctx, uiWorkspace, sessions, workspaces)
+        addBugToSession = buildBugQuickAdder(ctx, sessions, openSession, (bug) => {
           bugSourceCacheOf()?.cacheBugSnapshot(bug)
         })
       }
@@ -205,6 +206,9 @@ export function registerOverviewDockFace(
           : {}),
         ...(sidebarRight !== undefined ? { sidebarRight } : {}),
         ...(addBugToSession !== undefined ? { addBugToSession } : {}),
+        // spec/任务行「打开新会话」入口（行头/诊断/派发——openSessionWithPreset 组合子；
+        // uiWorkspace/sessions 缺席 = 键缺席，入口不呈现）
+        ...(openSession !== undefined ? { openSession } : {}),
       }
     }
     const dispose = registerKeyedSection(slots, {
