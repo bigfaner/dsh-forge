@@ -2,11 +2,13 @@
 // 真实域服务进程内组装（':memory:' db + 临时 tasksHome），dispatch.jsonl 直写 loop-state 行，
 // 断言三条 AC——finish-all/timeout/halt 重建、suspend 按 S3 渲染 + scenario 沿用、
 // 循环来源已挂起任务入循环级「遗留」投影；另锚 不重建 / 会话补记 / 时序排序三边界。
-import { appendFileSync, mkdtempSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { deriveDirName } from "@dsh-forge/lib-path";
+import taskLoopPlugin from "../../host/index.js";
+import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import { assembleTaskLoopServices, type TaskLoopAssembly } from "../../host/assembly/default-assembly.js";
 import { forgeLogFileOf } from "../../host/events/log-listener.js";
 import { renderStateSection } from "../../host/loop/injection.js";
@@ -19,6 +21,13 @@ const TAKER = "sess-taker";
 
 function tempRoot(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
+}
+
+/** 事件日志文件落点（父目录先建后取——slug 子目录缺席 ENOENT） */
+function mkdirAndLogFile(containerDir: string, slug: string): string {
+  const file = forgeLogFileOf(containerDir, slug);
+  mkdirSync(dirname(file), { recursive: true });
+  return file;
 }
 
 interface Harness {
@@ -266,5 +275,124 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     expect(harness.registry.awaitingBySlug(slugEarly)!.loopEnd).toBe("timeout");
     expect(harness.registry.awaitingBySlug(slugLate)!.loopEnd).toBe("halted");
     harness.services.dispose();
+  });
+});
+
+describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSettings 当前值变化）", () => {
+  const SLUG = "rebuild-live-settings";
+  const PROJECT_KEY = "p-settings";
+  const DB_FILE = "tl.db";
+
+  /** 最小结构化 ctx（reflect.provide/get 同 Map——forgeSettings 服务替身挂 services 袋） */
+  function stubCtx(services: Record<string, unknown>): unknown {
+    return {
+      reflect: {
+        provide(name: string, value?: unknown) {
+          services[name] = value;
+        },
+        get(name: string) {
+          return services[name];
+        },
+        get props() {
+          return services;
+        },
+      },
+      plugin(_options: { name: string }) {},
+      inject(deps: readonly string[], cb: (scope: Record<string, unknown>) => void) {
+        const key = deps[0] as string;
+        if (services[key] !== undefined) cb({ [key]: services[key] });
+      },
+    };
+  }
+
+  /** 种容器：文件 db（跨「重启」持久）+ 两道 review-wave 检查点 + finish-all 末条 loop-state */
+  async function seed(home: string, tasksHome: string): Promise<void> {
+    const services = assembleTaskLoopServices({
+      home,
+      dbFile: join(home, DB_FILE),
+      tasksHome,
+      resolveWsPath: () => WS,
+    })!;
+    try {
+      await services.tasks.addTask({ projectKey: PROJECT_KEY, slug: SLUG, title: "T" });
+      const cp = {
+        projectKey: PROJECT_KEY,
+        containerSlug: SLUG,
+        baseCommitHash: "base-c1",
+        snapshots: { tasksTotal: 1, commitsTotal: 1, fixesTotal: 0, evidenceDebtsTotal: 0 },
+      };
+      await services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
+      await services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
+    } finally {
+      services.dispose();
+    }
+    appendFileSync(
+      mkdirAndLogFile(join(tasksHome, PROJECT_KEY), SLUG),
+      `${JSON.stringify({
+        ts: 1000,
+        sessionId: OWNER,
+        slug: SLUG,
+        type: "loop-state",
+        payload: { contextSlug: SLUG, verb: "finish-all", scenario: "loop/finish-all", status: "completed", ownerSessionId: OWNER, takeoverSessions: [] },
+      })}\n`,
+      "utf8",
+    );
+  }
+
+  /** 经 taskLoopPlugin 正式入口装配（生产 wiring 唯一被测物——settingsReadFaceOf 注入行） */
+  function apply(ctxServices: Record<string, unknown>, home: string, tasksHome: string): { dispose: () => void; registry: LoopAwaitingRegistry } {
+    const registry = createLoopRegistry();
+    const dispose = taskLoopPlugin(stubCtx(ctxServices), {
+      home,
+      dbFile: join(home, DB_FILE),
+      tasksHome,
+      registry,
+      diag: () => {},
+    });
+    return { dispose, registry };
+  }
+
+  it("AC · 装配后改设置：重启重建读到的阈值 = flywheel.reviewWaveThreshold 当前值（非默认 6）", async () => {
+    const home = tempRoot("task-loop-live-home-");
+    const tasksHome = tempRoot("task-loop-live-");
+    await seed(home, tasksHome);
+    const ctxServices: Record<string, unknown> = {};
+    let threshold = 2;
+    ctxServices["forgeSettings"] = { get: async () => ({ flywheel: { reviewWaveThreshold: threshold } }) };
+    // 第一次装配：重建阈值取设置当前值（2 波即越阈——非默认 6）
+    const first = apply(ctxServices, home, tasksHome);
+    await vi.waitFor(() => expect(first.registry.awaitingBySlug(SLUG)).toBeDefined());
+    expect(first.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({ waveCount: 2, threshold: 2, overThreshold: true });
+    first.dispose();
+    // 改设置（core 单门改完即生效语义——重建读面每消费点现查不缓存）后重启重建 → 阈值随之变化
+    threshold = 5;
+    const second = apply(ctxServices, home, tasksHome);
+    await vi.waitFor(() => expect(second.registry.awaitingBySlug(SLUG)).toBeDefined());
+    expect(second.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({ waveCount: 2, threshold: 5, overThreshold: false });
+    second.dispose();
+  });
+
+  it("forgeSettings 服务缺席 → 读缝 fail-soft，阈值回落默认 6（降级不阻载）", async () => {
+    const home = tempRoot("task-loop-live-home-");
+    const tasksHome = tempRoot("task-loop-live-");
+    await seed(home, tasksHome);
+    const only = apply({}, home, tasksHome);
+    await vi.waitFor(() => expect(only.registry.awaitingBySlug(SLUG)).toBeDefined());
+    expect(only.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({ threshold: 6, overThreshold: false });
+    only.dispose();
+  });
+
+  it("种子任务经生产入口可达（FORGE_TASKS_SERVICE_KEY 具名面在场——防假绿的装配前置自证）", async () => {
+    const home = tempRoot("task-loop-live-home-");
+    const tasksHome = tempRoot("task-loop-live-");
+    await seed(home, tasksHome);
+    const ctxServices: Record<string, unknown> = {};
+    const { dispose } = apply(ctxServices, home, tasksHome);
+    const tasks = ctxServices[FORGE_TASKS_SERVICE_KEY] as { taskStats(q: { projectKey: string; slug: string }): Promise<{ byStatus: Record<string, number> }> };
+    const stats = await tasks.taskStats({ projectKey: PROJECT_KEY, slug: SLUG });
+    expect(stats.byStatus.pending).toBe(1);
+    const checkpoints = ctxServices[FORGE_CHECKPOINTS_SERVICE_KEY] as { listCheckpoints(q: { projectKey: string; slug: string }): Promise<unknown[]> };
+    expect(await checkpoints.listCheckpoints({ projectKey: PROJECT_KEY, slug: SLUG })).toHaveLength(2);
+    dispose();
   });
 });

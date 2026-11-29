@@ -18,6 +18,7 @@ import { consoleDiagFallback, type DiagLevel } from "@dsh-forge/lib-diag";
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。
 import type { Peer } from "@deepseek-ai/dsh-client-connection";
+import type { ForgeSettings, ForgeSettingsService } from "@dsh-forge/lib-api/dto/forge";
 import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../shared/contract-constants.js";
 import { rootCtxOf } from "@dsh-forge/lib-util";
 import {
@@ -96,6 +97,34 @@ function lazyTasksFace(ctx: unknown): () => TasksService | undefined {
     } catch {
       return undefined;
     }
+  };
+}
+
+/** forgeSettings 具名服务键（core 单门读写——packages/core index.ts `provide('forgeSettings', …)` 同值） */
+const SETTINGS_SERVICE_KEY = "forgeSettings";
+
+/**
+ * forgeSettings 读缝生产真身（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——与驱动器径
+ * 同源同口径的设置单门消费）：forgeSettings 是可选具名服务（缺席环境宿主组合不供），cordis 4
+ * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
+ * 先例同因）——故不作静态 inject 声明，走 reflect.get 惰性现查。AGENTS 1.6：检测永不缓存，
+ * 每个消费点调用期求值——get() 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
+ * 缺席/劣形/读故障 = 结果 undefined（fail-soft 不阻载；消费侧 ?? 默认值 6 承担降级——
+ * ForgeSettings 返回体键全可选，undefined 为消费侧既有降级语义内的缺席真值）。
+ */
+function settingsReadFaceOf(ctx: unknown): Pick<ForgeSettingsService, "get"> {
+  return {
+    get: async (): Promise<ForgeSettings> => {
+      try {
+        const svc = (ctx as TaskLoopPluginCtx).reflect?.get?.(SETTINGS_SERVICE_KEY) as
+          | { get?: unknown }
+          | undefined;
+        if (svc === undefined || typeof svc.get !== "function") return undefined as unknown as ForgeSettings;
+        return await (svc.get as () => Promise<ForgeSettings>).call(svc);
+      } catch {
+        return undefined as unknown as ForgeSettings;
+      }
+    },
   };
 }
 
@@ -438,6 +467,10 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
       // dirKeys.* 目录声明反射拉缝（forge-dirs-unification §2.3——worker 规格目录经注册表
       // spec.dir 解析；显式 config 注入优先，缺省即接宿主 reflect 面，每次消费点现查）
       reflectOf: config.reflectOf ?? (() => (ctx as { reflect?: unknown }).reflect),
+      // settings 读缝生产接线（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
+      // 阈值恒默认 6）：缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
+      // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
+      settings: config.settings ?? settingsReadFaceOf(ctx),
       ...(profileResolver !== undefined ? { resolveExpertProfile: profileResolver } : {}),
     },
     diag,
