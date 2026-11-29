@@ -2,8 +2,8 @@
 // M3 5.2 SC7 规格域 gate 与提交定式（PRD Goals SC7 / db-schema §6-24/§6-31）：
 //   ① 带 AC 任务 submit 缺测试证据被拒（ERR_TEST_EVIDENCE_REQUIRED——错误信息含 AC 清单
 //      逐行·Hard Rule 禁裸错误码）；补齐 gate.test 后放行；
-//   ② gate 任务类型：success 结算缺 gate 载荷拒（ERR_GATE_SUMMARY_REQUIRED）；带全四门
-//      → gate_json 结构化落账（compile/fmt/lint/test 布尔四项）；
+//   ② gate 任务类型退役：success 结算缺 gate 载荷不再拒（已接受的放宽——摘要门随退役摘除）；
+//      带全四门 → gate_json 结构化落账（compile/fmt/lint/test 布尔四项）；
 //   ③ commit 两态：submit 携 commit_hash → task_records.commit_hash 落账；缺席 → NULL
 //      （提交定式「submit 记录含 commit_hash」= worker 侧定式产物——Conventional Commits
 //      信息面归 5.3 dogfood 运行期断言，本件断账本两态）。
@@ -55,7 +55,7 @@ test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落�
       summary: '缺测试证据的结算（应被拒）', gate: { compile: true, fmt: true, lint: true, test: false },
       sessionId: 'e2e-sc7-executor',
     }))
-    expect(noEvidence, 'AC 拒 = ERR_TEST_EVIDENCE_REQUIRED 面').toContain('缺测试证据')
+    expect(noEvidence, 'AC 拒 = ERR_TEST_EVIDENCE_REQUIRED 面').toContain('expected gate.test=true')
     expect(noEvidence, '错误信息含 AC 清单逐行（甲）').toContain(AC[0] as string)
     expect(noEvidence, '错误信息含 AC 清单逐行（乙）').toContain(AC[1] as string)
     const COMMIT_A = '2468ace13579bdf02468ace13579bdf02468ace1'
@@ -65,19 +65,22 @@ test('@web-e2e @m3 SC7·gate 与提交定式：AC 拒含清单 + gate_json 落�
       commitHash: COMMIT_A, sessionId: 'e2e-sc7-executor',
     })
 
-    // ── ② gate 任务：缺摘要拒 → 全四门 gate_json 落账 ──
+    // ── ② gate 任务退役放宽：缺 gate 载荷照常结算（不拒）；带全四门 → gate_json 落账 ──
     const gateTask = await add('SC7 gate 摘要任务', 'gate')
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, sessionId: 'e2e-sc7-dispatch' })
-    const noGate = await rejectMessage(driver.call('forgeTasks', 'submitTask', {
-      projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, result: 'success',
-      summary: '缺 gate 载荷的结算（应被拒）', sessionId: 'e2e-sc7-executor',
-    }))
-    expect(noGate, 'gate 缺摘要 = ERR_GATE_SUMMARY_REQUIRED 面').toContain('需要 gate 数字摘要')
     await driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: gateTask.slug, localId: gateTask.localId }, result: 'success',
       summary: 'SC7 gate 四门结算', gate: { compile: true, fmt: true, lint: false, test: true },
       sessionId: 'e2e-sc7-executor',
     })
+    // 退役放宽独立任务（success 结算后不可重复结算——completed → completed 非法转移）
+    const relaxedTask = await add('SC7 gate 退役放宽任务', 'gate')
+    await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, sessionId: 'e2e-sc7-dispatch' })
+    const relaxed = await driver.call('forgeTasks', 'submitTask', {
+      projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, result: 'success',
+      summary: '缺 gate 载荷的结算（退役放宽——照常放行）', sessionId: 'e2e-sc7-executor',
+    })
+    expect(relaxed, 'gate 任务缺 gate 载荷结算放行（摘要门退役）').toBeTruthy()
 
     // ── ③ commit 两态 + gate 账本断言（task-loop.db task_settlements 域账——域写点单源） ──
     const plainTask = await add('SC7 无 commit 结算任务', 'doc')
