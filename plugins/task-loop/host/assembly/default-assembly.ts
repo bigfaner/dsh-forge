@@ -348,7 +348,13 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
   const injectedDshHome = canonicalizePath(home);
   let db: DomainDb;
   try {
-    db = openDomainDb(home, config.dbFile !== undefined ? { file: config.dbFile } : {});
+    // dbFile 消费点规范化（forge-home-path-canonicalization——下发值与显式配置同径）：
+    // ':memory:' 是内存库哨兵非文件路径，哨兵直通不规范化。
+    const dbFile =
+      config.dbFile === undefined || config.dbFile === ":memory:"
+        ? config.dbFile
+        : canonicalizePath(config.dbFile);
+    db = openDomainDb(home, dbFile !== undefined ? { file: dbFile } : {});
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     diag?.(`[task-loop] task-loop.db 打开失败——域服务降级缺席（fail-soft 不阻载）：${message}`, "error");
@@ -358,7 +364,9 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
   const resolveWsPath = config.resolveWsPath ?? ((): string => "");
   // forge 事件日志链（bug a93c1277——AC「组合器 config 下发 tasksHome 即落盘闭环」）：
   // tasksHome 在场（非空白）= bus→sink→监听器三件装配单例；缺席 = 整链零装配零行为变化。
-  const tasksHome = typeof config.tasksHome === "string" && config.tasksHome.trim() !== "" ? config.tasksHome : undefined;
+  // 消费点规范化（forge-home-path-canonicalization）：下发值与显式配置、环境变量取值同径——
+  // 事件日志落盘的容器目录与注册表 project.runtime_dir 对同一目录同写法。
+  const tasksHome = typeof config.tasksHome === "string" && config.tasksHome.trim() !== "" ? canonicalizePath(config.tasksHome) : undefined;
   // projectKey = lib/path resolveProjectKey 派生（forge-dirs-unification §2.6 单源）——容器
   // 目录 = {tasksHome}/{projectKey}，与注册表 project.runtime_dir（join(forge.home,
   // 'projects', deriveDirName(主检出))）对同一注入事实解析出同一路径；任务行归属键同名制。
@@ -487,9 +495,10 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
   };
 }
 
-/** 任务目录缺省约定单源：显式 config.home > env DSH_HOME（project 实况同径；双缺 = undefined）。 */
+/** 任务目录缺省约定单源：显式 config.home > env DSH_HOME（project 实况同径；双缺 = undefined）。链后规范化（forge-home-path-canonicalization）：最终值收敛真实路径——入口拼写（junction/subst/8.3）与真实路径同径。 */
 export function resolveTaskLoopHome(config: Pick<TaskLoopAssemblyConfig, "home">): string | undefined {
-  return config.home ?? process.env.DSH_HOME;
+  const raw = config.home ?? process.env.DSH_HOME;
+  return raw === undefined ? undefined : canonicalizePath(raw);
 }
 
 // ─────────────────────────── 重启重建等待处理的登记（end-of-loop-instruction 1.8） ───────────────────────────

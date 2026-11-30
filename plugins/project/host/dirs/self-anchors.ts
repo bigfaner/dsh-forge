@@ -31,6 +31,21 @@ export function resolveForgeHome(
   },
   onDegraded?: (message: string) => void,
 ): string {
+  // 优先级链不变（forge-home-path-canonicalization）：四级链选出最终值后单点规范化——
+  // 下发的 forgeHome 与服务现查、降级取值同径，链本身不拼 forge 段（forge 根层级）。
+  const final = resolveForgeHomeRaw(input, onDegraded);
+  return canonicalizePath(final);
+}
+
+/** 四级优先级链本体（链选出最终值，不做规范化——规范化归 resolveForgeHome 出口单点）。 */
+function resolveForgeHomeRaw(
+  input: {
+    readonly forgeHome?: string;
+    readonly tasksHome?: string;
+    readonly dshHomePathOf?: () => string | undefined;
+  },
+  onDegraded?: (message: string) => void,
+): string {
   const direct = nonEmpty(input.forgeHome);
   if (direct !== undefined) return direct;
   const tasks = nonEmpty(input.tasksHome);

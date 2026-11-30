@@ -57,6 +57,30 @@ describe('resolveForgeHome（forge 根四级解析单点）', () => {
     expect(resolveForgeHome({ forgeHome: 'X:\\a', tasksHome: 'X:\\b\\projects' })).toBe('X:\\a') // 下发优先
   })
 
+  it('链后规范化（目录联接入口）：下发 forgeHome 收敛联接目标真实路径；tasksHome dirname 同径；不可达原样返回', async () => {
+    const target = await mkdtemp(join(tmpdir(), 'self-anchors-resfh-'))
+    await mkdir(join(target, 'forge'), { recursive: true })
+    await mkdir(join(target, 'projects'), { recursive: true })
+    const entry = `${target}-entry`
+    try {
+      try {
+        await symlink(target, entry, process.platform === 'win32' ? 'junction' : 'dir')
+      } catch {
+        console.warn('[self-anchors.test] 目录联接/符号链接建不了——跳过（文件系统或权限限制）')
+        return
+      }
+      // 反例（纯字符串事实）：入口拼写 ≠ 联接目标
+      expect(entry).not.toBe(target)
+      expect(resolveForgeHome({ forgeHome: join(entry, 'forge') })).toBe(join(target, 'forge'))
+      expect(resolveForgeHome({ tasksHome: join(entry, 'projects') })).toBe(target)
+      // 不可达路径原样返回（canonicalizePath 兜底语义不因消费点引入而漂移）
+      expect(resolveForgeHome({ forgeHome: 'X:\\no\\such\\forge' })).toBe('X:\\no\\such\\forge')
+    } finally {
+      await rm(entry, { force: true }).catch(() => undefined)
+      await rm(target, { recursive: true, force: true })
+    }
+  })
+
   it('下发力双缺 = 官方 dshHomePath 服务现查承接（dshHomePath("forge") 结果）', () => {
     expect(resolveForgeHome({ dshHomePathOf: () => 'Y:\\svc-home\\forge' })).toBe('Y:\\svc-home\\forge')
   })
