@@ -144,6 +144,17 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(sub).not.toContain('enter_spec')
   })
 
+  it('Goal 复核派发：主会话段写明委派 spec-reviewer，禁自写报告与手写 persona 替代；子会话裁剪版不含', () => {
+    expect(MAIN_RENDER).toContain('Goal 处于 auto_reviewing 时，主 agent 必须经 `delegate_expert` 委派 `spec-reviewer` 执行复核')
+    expect(MAIN_RENDER).toContain('复核报告由该 review agent 调 `review_goal` 提交')
+    expect(MAIN_RENDER).toContain('主 agent 不自写复核报告，也不以 subagent 手写 persona 替代专家委派')
+    expect(MAIN_RENDER).toContain('仅当 expert-squad 不在场（`delegate_expert` 工具不可用）时才退子代理')
+    expect(MAIN_RENDER).toContain('Goal 进入 auto_reviewing 即派发，不等用户指令')
+    const sub = renderSpecPipelineSection({ subagent: true })
+    expect(sub).not.toContain('spec-reviewer')
+    expect(sub).not.toContain('review_goal')
+  })
+
   it('git 纪律条件注入：isGitRepo=true 追加；false/缺省零差异', () => {
     expect(renderSpecPipelineSection({ isGitRepo: true })).toContain('git 纪律')
     expect(renderSpecPipelineSection({})).not.toContain('git 纪律')
