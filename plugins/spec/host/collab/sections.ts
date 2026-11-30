@@ -9,6 +9,7 @@ import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import type { ForgeSpecState } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
 import { effectiveState } from "./effective-state.js";
+import { isSubagentAssembly } from "../prompt/index.js";
 
 /** forge:spec-collab 段名（spec-review-and-design「提示词段」表定死）。 */
 export const SPEC_COLLAB_SECTION_NAME = "forge:spec-collab";
@@ -107,6 +108,9 @@ export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSec
     name: SPEC_STAGE_SECTION_NAME,
     order: SPEC_STAGE_SECTION_ORDER,
     text: (context: SpecAssembleContext | undefined): string => {
+      // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
+      // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
+      if (isSubagentAssembly(context)) return "";
       const session = context?.agent?.session as object | undefined;
       const logged = deps.stateOf(session ?? {});
       const pending = session !== undefined ? deps.pending.get(session) : undefined;
@@ -127,6 +131,9 @@ export function makeSpecCollabSection(deps: SpecCollabSectionDeps): SpecPromptSe
     name: SPEC_COLLAB_SECTION_NAME,
     order: SPEC_COLLAB_SECTION_ORDER,
     text: (context: SpecAssembleContext | undefined): string => {
+      // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
+      // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
+      if (isSubagentAssembly(context)) return "";
       const session = context?.agent?.session as object | undefined;
       const logged = deps.stateOf(session ?? {});
       const pending = session !== undefined ? deps.pending.get(session) : undefined;

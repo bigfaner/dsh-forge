@@ -155,6 +155,28 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(sub).not.toContain('review_goal')
   })
 
+  it('常驻段回归守卫（7.2）：瘦身不误删——状态机表与边表、文档位置与存储约束、AC 判据逐字一致规则在（主会话段）', () => {
+    // 状态机逐态表：表头 + 六个状态行
+    expect(MAIN_RENDER).toContain('| 状态 | 含义 | 进入条件 | 本环节做什么 | 输入 | 输出 |')
+    expect(MAIN_RENDER).toContain('| draft | 文档草稿 |')
+    expect(MAIN_RENDER).toContain('| awaiting_approval | 文档待评审 |')
+    expect(MAIN_RENDER).toContain('| approved | 文档定稿，可拆解 |')
+    expect(MAIN_RENDER).toContain('| in_progress | 实现中 |')
+    expect(MAIN_RENDER).toContain('| awaiting_acceptance | 实现完成，待验收 |')
+    expect(MAIN_RENDER).toContain('| completed | 验收通过，冻结 |')
+    // 边表：表头 + 关键边行
+    expect(MAIN_RENDER).toContain('| 边 | 触发方 | 条件 |')
+    expect(MAIN_RENDER).toContain('| draft → awaiting_approval | agent | 用户要求送审 |')
+    expect(MAIN_RENDER).toContain('| awaiting_acceptance → completed | 用户，或经用户显式授权的 agent（human-only） | 用户明示验收通过 |')
+    expect(MAIN_RENDER).toContain('| completed 之后 | 无出边 | — |')
+    // 文档位置与存储约束块
+    expect(MAIN_RENDER).toContain('### 文档位置与存储约束')
+    expect(MAIN_RENDER).toContain('存储约束')
+    // AC 判据与拆解逐字一致规则
+    expect(MAIN_RENDER).toContain('AC 判据 = 投影对齐键')
+    expect(MAIN_RENDER).toContain('拆解时与 AC 判据逐字一致')
+  })
+
   it('git 纪律条件注入：isGitRepo=true 追加；false/缺省零差异', () => {
     expect(renderSpecPipelineSection({ isGitRepo: true })).toContain('git 纪律')
     expect(renderSpecPipelineSection({})).not.toContain('git 纪律')
@@ -558,6 +580,41 @@ describe('registerSpecPromptSections——提示段注册恒在（A1 自含形�
     expect(text({ agent: { id: 's1' } })).toBe('')
     expect(text({ agent: { id: 's2', session: sessionOf({ agentPreset: 'forge' }) } })).toContain('## Forge 任务管线')
     dispose()
+  })
+})
+
+// ─────────────────────────── 7.3 常驻段瘦身：子会话装配不含协作两段 ───────────────────────────
+
+describe('7.3 子会话装配路径段名清单不含 forge:spec-collab / forge:spec-stage', () => {
+  // 断言装配路径的段名清单（官方 system-prompt 对空串 section 整体过滤——段 text 空 = 不入清单），
+  // 不做 token 扫描；协作态判据用既有子会话上下文 SUB（isSubagentAssembly 同径）。
+  function registerCollab() {
+    const stub = stubSystemPrompt()
+    const dispose = registerSpecPromptSections({ systemPrompt: stub.face }, {}, {
+      stateOf: () => ({ active: true, slug: null }),
+      querySpec: () => 'draft',
+    })
+    return { stub, dispose }
+  }
+  const assemblyNames = (stub: ReturnType<typeof stubSystemPrompt>, context: unknown) =>
+    stub.sections.filter((s) => (typeof s.text === 'function' ? (s.text as (c: unknown) => string)(context) : (s.text as string)) !== '').map((s) => s.name)
+
+  it('主会话（协作态）：两段在场', () => {
+    const { stub, dispose } = registerCollab()
+    try {
+      const names = assemblyNames(stub, MAIN)
+      expect(names).toContain('forge:spec-collab')
+      expect(names).toContain('forge:spec-stage')
+    } finally { dispose() }
+  })
+
+  it('子会话装配（协作态）：段名清单不含 forge:spec-collab 与 forge:spec-stage', () => {
+    const { stub, dispose } = registerCollab()
+    try {
+      const names = assemblyNames(stub, SUB)
+      expect(names).not.toContain('forge:spec-collab')
+      expect(names).not.toContain('forge:spec-stage')
+    } finally { dispose() }
   })
 })
 
