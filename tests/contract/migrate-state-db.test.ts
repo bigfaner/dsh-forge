@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import Database from '@dsh-forge/lib-db'
 import { afterEach, describe, expect, it } from 'vitest'
 import { deriveDirName, projectKeyOf } from '../../lib/path/src/index.js'
@@ -117,6 +117,35 @@ function walkCount(root: string): { files: number; bytes: number } {
   walk(root)
   return { files, bytes }
 }
+
+describe('migrate-state-db.mjs 缺省 home（按平台）', () => {
+  const H = process.platform === 'win32' ? 'C:\\Users\\u' : '/Users/u'
+  const mod = async () => (await import(pathToFileURL(SCRIPT).href)) as { defaultHomes: (p: string, h: string, e: NodeJS.ProcessEnv) => { legacy: string; bundle: string } }
+  // 分隔符随宿主 node:path join——被测面是平台分支的目录名，不是分隔符
+  const xdg = join('/', 'xdg')
+
+  it('Windows = %APPDATA%；macOS = ~/Library/Application Support；Linux = $XDG_CONFIG_HOME 否则 ~/.config', async () => {
+    const { defaultHomes } = await mod()
+    expect(defaultHomes('win32', H, {})).toEqual({
+      legacy: join(H, 'AppData', 'Roaming', 'dsh-forge'),
+      bundle: join(H, 'AppData', 'Roaming', 'dsh-desktop', 'harness'),
+    })
+    expect(defaultHomes('darwin', H, {})).toEqual({
+      legacy: join(H, 'Library', 'Application Support', 'dsh-forge'),
+      bundle: join(H, 'Library', 'Application Support', 'dsh-desktop', 'harness'),
+    })
+    expect(defaultHomes('linux', H, { XDG_CONFIG_HOME: '/xdg' })).toEqual({ legacy: join(xdg, 'dsh-forge'), bundle: join(xdg, 'dsh-desktop', 'harness') })
+    expect(defaultHomes('linux', H, {}).legacy).toBe(join(H, '.config', 'dsh-forge'))
+  })
+
+  it('DSH_FORGE_HOME 覆盖旧 home 缺省；桌面 home 不受其影响', async () => {
+    const { defaultHomes } = await mod()
+    expect(defaultHomes('darwin', H, { DSH_FORGE_HOME: '/custom' })).toEqual({
+      legacy: '/custom',
+      bundle: join(H, 'Library', 'Application Support', 'dsh-desktop', 'harness'),
+    })
+  })
+})
 
 describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
   it('① projects 拆两表 + ② degraded 对账 + ③④⑤ bugs 搬行四类判例 + 隔离区 + 人工清单', () => {

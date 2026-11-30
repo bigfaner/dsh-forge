@@ -78,7 +78,8 @@
 //   node scripts/migrate-state-db.mjs [--home <DSH_HOME>] [--registry <snapshot.json>]
 //        [--workspaces-to <dir>] [--skip-db] [--skip-task-loop] [--skip-workspaces] [--skip-process-check]
 //        [--bundle] [--source <旧home>] [--home <桌面home>] [--skip-bundle-bugs] [--skip-bundle-tasks] [--skip-bundle-specs]
-//   bundle 一参速用（缺省目标 = %APPDATA%\dsh-desktop\harness，缺省源 = %APPDATA%\dsh-forge）：
+//   bundle 一参速用（缺省 home 按平台：Windows %APPDATA%、macOS ~/Library/Application Support、
+//   Linux $XDG_CONFIG_HOME 或 ~/.config；目标 = <应用数据根>/dsh-desktop/harness，源 = <应用数据根>/dsh-forge）：
 //   node scripts/migrate-state-db.mjs --bundle
 // forge-dirs 段（forge-dirs-unification §2.8——独立模式，一参即可跑；人工执行，执行前须关闭 dsh desktop）：
 //   node scripts/migrate-state-db.mjs --forge-dirs [--home <DSH_HOME>] [--registry <snapshot.json>] [--stamp <YYYYMMDDTHHmmss>]
@@ -130,10 +131,27 @@ function projectKeyOf(wsPath) {
 /** 工作区库目录名自证（`{flatten}@{hash8}` 名制——孤目录名可直接充当 project_key）。 */
 const DIR_NAME_RE = /^[^@]+@[0-9a-f]{8}$/
 
+// ── 缺省 home（按平台——Electron 应用数据根的各平台形态） ──
+/** 各平台应用数据根（Electron userData 的父目录）。 */
+export function appDataDir(platform = process.platform, home = homedir(), env = process.env) {
+  if (platform === 'win32') return join(home, 'AppData', 'Roaming')
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support')
+  return env.XDG_CONFIG_HOME ?? join(home, '.config')
+}
+
+/** 缺省 home：legacy = 旧 dsh-forge home（DSH_FORGE_HOME 可覆盖），bundle = forge-bundle 桌面 home。 */
+export function defaultHomes(platform = process.platform, home = homedir(), env = process.env) {
+  const appData = appDataDir(platform, home, env)
+  return {
+    legacy: env.DSH_FORGE_HOME ?? join(appData, 'dsh-forge'),
+    bundle: join(appData, 'dsh-desktop', 'harness'),
+  }
+}
+
 // ── CLI ──
 function parseArgs(argv) {
   const args = {
-    home: process.env.DSH_FORGE_HOME ?? join(homedir(), 'AppData', 'Roaming', 'dsh-forge'),
+    home: defaultHomes().legacy,
     registry: null,
     workspacesTo: null,
     skipDb: false,
@@ -167,9 +185,9 @@ function parseArgs(argv) {
     else if (a === '--stamp') args.stamp = argv[++i]
     else throw new Error(`未知参数：${a}`)
   }
-  args.source = args.source ?? join(homedir(), 'AppData', 'Roaming', 'dsh-forge')
+  args.source = args.source ?? defaultHomes().legacy
   // bundle 段缺省目标 = forge-bundle 桌面 home（--bundle 一参即可跑；①-④旧段缺省语义不变）
-  if (args.bundle && !args.homeExplicit) args.home = join(homedir(), 'AppData', 'Roaming', 'dsh-desktop', 'harness')
+  if (args.bundle && !args.homeExplicit) args.home = defaultHomes().bundle
   args.stateDb = join(args.home, 'state.db')
   args.projectDbDir = join(args.home, 'forge', 'db', 'project')
   args.projectDb = join(args.projectDbDir, 'project.db')
