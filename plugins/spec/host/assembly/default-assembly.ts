@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { openSpecDb, specDbFileName, type SpecDomainDb } from "../db/connection.js";
 import { SpecError } from "../domain/specs/errors.js";
 import { createForgeSpecsService, type ForgeSpecsService } from "../domain/specs/service.js";
-import { resolveProjectKey } from "@dsh-forge/lib-path";
+import { canonicalizePath, resolveProjectKey } from "@dsh-forge/lib-path";
 
 export { specDbFileName };
 
@@ -70,7 +70,9 @@ export function createSpecDocWriter(resolveWsPath: ((projectKey: string) => stri
  * home 缺席（DSH_HOME 未设且无 config.home）或 db 打开失败 → undefined（零 provide 降级）。
  */
 export function assembleSpecServices(config: SpecAssemblyConfig = {}, diag?: AssemblyDiag): SpecAssembly | undefined {
-  const home = config.home ?? process.env.DSH_HOME;
+  // 链后规范化（forge-home-path-canonicalization，dsh home 层级）：最终值收敛真实路径。
+  const raw = config.home ?? process.env.DSH_HOME;
+  const home = raw === undefined ? undefined : canonicalizePath(raw);
   if (home === undefined) {
     diag?.("[spec] 缺省装配缺席：home 未注入（config.home / env DSH_HOME 双缺）——域服务零 provide（降级不阻载）", "warn");
     return undefined;
@@ -115,7 +117,8 @@ export function assembleSpecServices(config: SpecAssemblyConfig = {}, diag?: Ass
   };
 }
 
-/** home 目录缺省约定单源：显式 config.home > env DSH_HOME（双缺 = undefined）。 */
+/** home 目录缺省约定单源：显式 config.home > env DSH_HOME（双缺 = undefined）。链后规范化（forge-home-path-canonicalization，dsh home 层级）——入口拼写收敛真实路径。 */
 export function resolveSpecHome(config: Pick<SpecAssemblyConfig, "home">): string | undefined {
-  return config.home ?? process.env.DSH_HOME;
+  const raw = config.home ?? process.env.DSH_HOME;
+  return raw === undefined ? undefined : canonicalizePath(raw);
 }

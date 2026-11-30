@@ -12,6 +12,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { canonicalizePath } from "@dsh-forge/lib-path";
 import type { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { parseExpertFile, type ExpertRecord } from "./frontmatter.js";
 
@@ -150,23 +151,26 @@ export function resolveCwdProjectExpertsRoot(cwd: string): string | null {
  * user 层 experts 目录（forge-dirs-unification 3.4）：`{forgeRoot}/experts/`（forge 根
  * = dshHomePath('forge') 服务现查 > env DSH_HOME/forge > 降级 `~/.dsh/forge/experts/`，
  * 服务缺席时经 onDegraded 留含「dshHomePath 缺席」字样的 warn）。env 参数注入以便测试；
- * probe 每消费点现查不缓存（AGENTS 1.6）。
+ * probe 每消费点现查不缓存（AGENTS 1.6）。链后规范化（forge-home-path-canonicalization，
+ * forge 根层级）——各腿选出最终值后 canonicalizePath，不再拼 forge 段。
  */
 export function resolveUserExpertsRoot(
   env: Record<string, string | undefined> = process.env,
   deps: { dshHomePathOf?: DshHomePathProbe; onDegraded?: (message: string) => void } = {},
 ): string {
+  // 链后规范化（forge-home-path-canonicalization，forge 根层级）：各腿选出最终值后
+  // canonicalizePath（含 ~/.dsh/forge 降级腿）——不再拼 forge 段（experts 段为消费派生）。
   const viaService = deps.dshHomePathOf?.();
   if (typeof viaService === "string" && viaService.trim() !== "") {
-    return join(viaService, "experts");
+    return canonicalizePath(join(viaService, "experts"));
   }
   const envHome = env.DSH_HOME;
   if (typeof envHome === "string" && envHome.trim() !== "") {
-    return join(envHome, "forge", "experts");
+    return canonicalizePath(join(envHome, "forge", "experts"));
   }
   const fallbackForge = join(homedir(), ".dsh", "forge");
   deps.onDegraded?.(`dshHomePath 缺席——用户层专家目录降级 ${join(fallbackForge, "experts")}`);
-  return join(fallbackForge, "experts");
+  return canonicalizePath(join(fallbackForge, "experts"));
 }
 
 /** plugin 内置层 experts 目录：随包（package.json files 已含 experts/）根下 experts/。 */

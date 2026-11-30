@@ -24,6 +24,7 @@ import {
 } from "./assembly/seams.js";
 import { createProjectsServicePort, openProjectsDomainDb } from "./assembly/projects-port.js";
 import { rootCtxOf } from "@dsh-forge/lib-util";
+import { canonicalizePath } from "@dsh-forge/lib-path";
 import { createWorktreeIdentity, type ForgeProjectsIdentityFace } from "./assembly/worktree-identity.js";
 import { createBugsService } from "./bugs/service.js";
 import { createProjectKeyResolver } from "./assembly/project-key.js";
@@ -183,7 +184,9 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   // 显式 config > 缺省值两级解析——home 缺省 = env DSH_HOME（官方宿主注行无 config 时
   // 插件自装配，不再恒退 ErrUnavailable 兜底）；库落点 = config.dbFile 显式覆盖（共库
   // 集成形态单一路径，bug ad14e904）> {home}/forge/db/project/project.db 缺省派生。
-  const home = config.home ?? process.env.DSH_HOME;
+  // 链后规范化（forge-home-path-canonicalization，dsh home 层级）——库落点派生在真实路径上。
+  const rawHome = config.home ?? process.env.DSH_HOME;
+  const home = rawHome === undefined ? undefined : canonicalizePath(rawHome);
   let domainDb: ReturnType<typeof openProjectsDomainDb> | undefined;
   if (home !== undefined) {
     try {

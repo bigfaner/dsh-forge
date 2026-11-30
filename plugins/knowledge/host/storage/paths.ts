@@ -9,6 +9,7 @@
 // 本文件只做缺省派生，不做比对归一。
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { canonicalizePath } from '@dsh-forge/lib-path'
 import type { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 
 /** 官方 dshHomePath 函数类型（type-only import——官方包类型依赖，运行期经 cordis 服务现查） */
@@ -37,24 +38,26 @@ function nonEmpty(v: string | undefined): boolean {
 /**
  * forge 根解析（§2.4 单点）：dshHomePath('forge') 服务现查 > 降级 ~/.dsh/forge
  * （onDegraded 输出含「dshHomePath 缺席」字样的 warn 留痕——降级不静默）。
+ * 链后规范化（forge-home-path-canonicalization，forge 根层级）——两腿选出最终值后
+ * canonicalizePath，链不变、不再拼 forge 段。
  */
 export function resolveForgeRootOf(
   probe?: DshHomePathProbe,
   onDegraded?: (message: string) => void,
 ): string {
   const viaService = probe?.()
-  if (nonEmpty(viaService)) return viaService as string
+  if (nonEmpty(viaService)) return canonicalizePath(viaService as string)
   const fallback = join(homedir(), '.dsh', 'forge')
   onDegraded?.(`dshHomePath 缺席——forge 根降级 ${fallback}`)
-  return fallback
+  return canonicalizePath(fallback)
 }
 
-/** 库文件完整解析：config.dbFile 显式优先（照用）；缺省 = {forgeRoot}/db/knowledge/knowledge.db */
+/** 库文件完整解析：config.dbFile 显式优先（照用；下发值消费点同径规范化）；缺省 = {forgeRoot}/db/knowledge/knowledge.db */
 export function resolveKnowledgeDbFile(
   config: KnowledgeStorageConfig = {},
   forgeRoot: string,
 ): string {
-  if (nonEmpty(config.dbFile)) return resolve(config.dbFile as string)
+  if (nonEmpty(config.dbFile)) return canonicalizePath(resolve(config.dbFile as string))
   return join(forgeRoot, 'db', KNOWLEDGE_DB_DIR_SEGMENT, KNOWLEDGE_DB_FILE_NAME)
 }
 
@@ -70,6 +73,6 @@ export function autoStartDbFile(
 ): string | undefined {
   if (nonEmpty(config.dbFile)) return resolveKnowledgeDbFile(config, '')
   const forgeRoot = probe?.()
-  if (nonEmpty(forgeRoot)) return resolveKnowledgeDbFile(config, forgeRoot as string)
+  if (nonEmpty(forgeRoot)) return resolveKnowledgeDbFile(config, canonicalizePath(forgeRoot as string))
   return undefined
 }

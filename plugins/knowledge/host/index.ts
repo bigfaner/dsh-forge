@@ -41,7 +41,7 @@ import {
 import { canonicalWsPath } from './storage/registry.js'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { joinDirSegment } from '@dsh-forge/lib-path'
-import { projectKeyOf, type ForgeDirs } from '@dsh-forge/lib-path'
+import { canonicalizePath, projectKeyOf, type ForgeDirs } from '@dsh-forge/lib-path'
 import { defaultKnowledgeDirOf, resolveKnowledgeDir, type KnowledgeDirSetting } from './knowledge-dir.js'
 import {
   isForgeProjectsSource,
@@ -283,7 +283,8 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     try {
       const forgeRoot = dshHomePathOf() // 消费点现查（不缓存——AGENTS 1.6）
       if (forgeRoot !== undefined) {
-        storage.registry.registerGlobalIfAbsent(globalKnowledgeDir(forgeRoot), diagEmit)
+        // 全局注册消费点规范化（forge-home-path-canonicalization，forge 根层级）——与服务腿、降级腿同径。
+        storage.registry.registerGlobalIfAbsent(globalKnowledgeDir(canonicalizePath(forgeRoot)), diagEmit)
       } else {
         diagEmit?.({
           event: 'knowledge-register',
