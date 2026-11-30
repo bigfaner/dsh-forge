@@ -13,6 +13,7 @@
 // 本模块即 enter_spec / exit_spec 的写入时点等价入口（工具文件由 4.1 交付，
 // 经本入口落事件）。
 import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from "./projection.js";
+import { hasOpenTurn } from "./turn-open.js";
 
 /** 官方 agents 回合边界消费切片（官方 agents 服务：turnBoundaryOf → { openTurnStartSeq }）。 */
 export interface AgentsTurnBoundaryFace {
@@ -32,7 +33,7 @@ export type SpecApplies = "now" | "next-step";
  * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。
  */
 export function resolveApplies(boundary: { readonly openTurnStartSeq: number | null }): SpecApplies {
-  return boundary.openTurnStartSeq !== null ? "next-step" : "now";
+  return hasOpenTurn(boundary) ? "next-step" : "now";
 }
 
 /** 单槽挂起意图：只在内存，键为会话对象，后到的覆盖先前的。 */
