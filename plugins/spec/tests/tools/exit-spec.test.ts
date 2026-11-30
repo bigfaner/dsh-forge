@@ -31,7 +31,7 @@ export function makeExitSpecFixture(opts: {
   const deps: ExitSpecDeps = {
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
-      sink: { append: (type, data) => appended.push({ type, data }) },
+      sink: { append: (_session, type, data) => appended.push({ type, data }) },
       agents: { turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) },
       pending,
     },

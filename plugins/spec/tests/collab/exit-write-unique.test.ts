@@ -80,7 +80,7 @@ describe('行为：recordSpecExit 落 active=false 退出状态', () => {
 
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
-  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
     expect(type).toBe('forge/spec')
     this.appended.push(data)
   }

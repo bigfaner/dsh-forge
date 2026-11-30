@@ -56,6 +56,7 @@ import {
 } from "./collab/sections.js";
 import {
   PendingSpecIntents,
+  createSpecPreStepListener,
   type AgentsTurnBoundaryFace,
   type SpecIntentDeps,
 } from "./collab/pending.js";
@@ -68,7 +69,7 @@ import {
 } from "./collab/projection.js";
 import { createEnterSpecTool } from "./tools/enter-spec.js";
 import { createExitSpecTool } from "./tools/exit-spec.js";
-import type { SpecToolDefinition, SpecToolExecFace } from "./tools/faces.js";
+import type { SpecToolDefinition } from "./tools/faces.js";
 import type { SpecAskFace } from "./faces.js";
 import type { SpecStatus } from "./db/row-types.js";
 
@@ -437,6 +438,34 @@ function userQuestionsFaceOf(ctx: unknown): SpecAskFace | undefined {
 }
 
 /**
+ * agent/pre-step 监听挂接缝（官方 plan 模式同径）：把 createSpecPreStepListener 的产物
+ * 挂到 ctx.on('agent/pre-step')——被接受的边界写入挂起意图、观察点发现回合终止丢弃残留。
+ * 事件总线缺席 / 订阅抛错 = 挂接零生效 + warn 留痕（装配不失败，降级不阻载）。
+ * @returns 退订器（并入 unmount 收口）；挂接零生效时 undefined。
+ */
+function registerSpecPreStepListener(
+  ctx: unknown,
+  intent: SpecIntentDeps,
+  diag: (line: string, level?: DiagLevel) => void,
+): (() => void) | undefined {
+  const on = (ctx as SpecPluginCtx).on;
+  if (typeof on !== "function") {
+    diag("[spec] ctx.on 缺席——agent/pre-step 挂接缺失：回合内挂起的意图不在边界写入、回合终止不丢弃（降级不阻载）", "warn");
+    return undefined;
+  }
+  try {
+    const listener = createSpecPreStepListener(intent) as (...args: unknown[]) => unknown;
+    const off = on.call(ctx, "agent/pre-step", listener);
+    diag("[spec] agent/pre-step 监听挂接完成（被接受边界写入挂起意图 + 回合终止丢弃残留）", "info");
+    return typeof off === "function" ? () => void off() : () => {};
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    diag(`[spec] agent/pre-step 订阅抛——挂接零生效（降级不阻载）：${message}`, "warn");
+    return undefined;
+  }
+}
+
+/**
  * 协作状态两工具装配缝（spec-review-and-design 6.2——工具表「常驻注册」）：
  * enter_spec / exit_spec 不按协作状态动态放行——激活与未激活两种投影下注册清单恒含两员。
  * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
@@ -444,11 +473,13 @@ function userQuestionsFaceOf(ctx: unknown): SpecAskFace | undefined {
  * 以 ERR_SPEC_STATE_UNAVAILABLE 拒绝（fail-loud 拒在调用期，注册本身不受影响）。
  * 回合边界读缝：官方 agents 服务 turnBoundaryOf；缺席 = 降级为无开启回合（意图立即写入）——
  * warn 留痕不阻载。
- * 会话日志写入缝：官方 session.append——会话对象在工具 execute 边界绑定（recordSpecIntent
- * 的 sink 切片无 session 参数，装配侧以闭包绑定补齐；绑定发生在工具执行体同步段之前，
- * 单线程语义下写入取值安全）。
+ * 会话日志写入缝：官方 session.append——会话由调用时点显式传递（recordSpecIntent 的
+ * sink 切片以会话为首参；工具面取 exec.agent.session，pre-step 监听体取入参 agent.session）。
  * 提问通道缝：ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode 同径；缺席不注入）。
- * @returns 注册的两工具定义（测试面）与注销器（unmount 全撤回）。
+ * pre-step 挂接缝：ctx.on('agent/pre-step', createSpecPreStepListener(intent))（官方 plan 模式
+ * 同径——next() 返回接受且未中止后写入挂起；观察点同时承担回合终止丢弃）；事件总线缺席 =
+ * 挂接零生效 + warn 留痕（装配不失败）。
+ * @returns 注册的两工具定义（测试面）与注销器（unmount 全撤回，含 pre-step 退订）。
  */
 export function registerCollabTools(
   ctx: unknown,
@@ -473,18 +504,21 @@ export function registerCollabTools(
   }
   const agents: AgentsTurnBoundaryFace = agentsFace ?? { turnBoundaryOf: () => ({ openTurnStartSeq: null }) };
 
-  const boundSession: { session: object | undefined } = { session: undefined };
   const intent: SpecIntentDeps = {
+    // 会话显式入参：写入发生在工具 execute 与 pre-step 边界两个时点，
+    // 会话由调用方（工具面 / 监听体入参）各自传递，无装配侧绑定态。
     sink: {
-      append: (type, data) => {
-        const session = boundSession.session;
-        if (session === undefined) throw specStateUnavailableError("工具执行会话上下文缺席");
+      append: (session, type, data) => {
         (session as { append(type: string, data: unknown): void }).append(type, data);
       },
     },
     agents,
     pending: source.pending,
   };
+
+  // pre-step 挂接（官方 plan 模式同径）：挂起意图在被接受的边界写入 + 回合终止丢弃；
+  // 返回退订器并入 disposer 链（unmount 级联摘除）。
+  const preStepDispose = registerSpecPreStepListener(ctx, intent, diag);
 
   const tools: readonly SpecToolDefinition[] = [
     createEnterSpecTool({
@@ -496,22 +530,11 @@ export function registerCollabTools(
   ];
   const registered: SpecToolDefinition[] = [];
   const disposers: (() => void)[] = [];
+  if (preStepDispose !== undefined) disposers.push(preStepDispose);
   for (const definition of tools) {
-    // 会话绑定 wrapper：execute 边界把 exec.agent.session 交给 sink 闭包（同步段取值安全）
-    const bound: SpecToolDefinition = {
-      ...definition,
-      execute: async (args: unknown, exec: SpecToolExecFace) => {
-        boundSession.session = exec.agent?.session;
-        try {
-          return await definition.execute(args, exec);
-        } finally {
-          boundSession.session = undefined;
-        }
-      },
-    };
     try {
-      disposers.push(register(bound));
-      registered.push(bound);
+      disposers.push(register(definition));
+      registered.push(definition);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       diag(`[spec] collab tool register failed (${definition.name}): ${message}`, "error")

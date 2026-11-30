@@ -21,7 +21,7 @@ import type { ForgeSpecState } from '../../host/collab/projection.js'
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
-  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
     expect(type).toBe('forge/spec')
     this.appended.push(data)
   }

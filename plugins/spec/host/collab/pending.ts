@@ -20,9 +20,13 @@ export interface AgentsTurnBoundaryFace {
   turnBoundaryOf(session: object): { readonly openTurnStartSeq: number | null };
 }
 
-/** 会话日志写入消费切片：官方 session.append 的最小能力面。 */
+/**
+ * 会话日志写入消费切片：官方 session.append 的最小能力面。
+ * 会话显式入参（不做装配侧闭包绑定）：pre-step 边界的写入发生在工具 execute 之外，
+ * 此刻能拿到会话的只有监听体入参——绑定时点机制承担不了这条路径。
+ */
 export interface ForgeSpecEventSink {
-  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void;
+  append(session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void;
 }
 
 /** 写入时点：now = 事件立即落日志；next-step = 挂起到下一个被接受的 pre-step。 */
@@ -69,7 +73,7 @@ export interface SpecIntentDeps {
  */
 export function recordSpecIntent(deps: SpecIntentDeps, session: object, state: ForgeSpecState): { applies: SpecApplies } {
   if (resolveApplies(deps.agents.turnBoundaryOf(session)) === "now") {
-    deps.sink.append(FORGE_SPEC_EVENT_TYPE, state);
+    deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, state);
     deps.pending.delete(session);
     return { applies: "now" };
   }
@@ -93,7 +97,7 @@ export function flushPendingSpecIntent(deps: SpecIntentDeps, session: object): v
   const pending = deps.pending.get(session);
   if (pending === undefined) return;
   deps.pending.delete(session);
-  deps.sink.append(FORGE_SPEC_EVENT_TYPE, pending);
+  deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, pending);
 }
 
 /**
@@ -114,6 +118,12 @@ export function createSpecPreStepListener(deps: SpecIntentDeps): (
   next: () => Promise<{ kind: string }>,
 ) => Promise<{ kind: string }> {
   return async ({ agent, signal }, next) => {
+    // 回合终止丢弃（官方回合边界判定）：有开启回合的会话才可能有合法挂起——
+    // 观察点上会话已无开启回合而槽内仍有残留，即上一回合终止的遗留，丢弃
+    // （状态以日志为准；已确认但未写入的退出需重新确认）。
+    if (deps.pending.get(agent.session) !== undefined && !hasOpenTurn(deps.agents.turnBoundaryOf(agent.session))) {
+      discardPendingSpecIntent(deps, agent.session);
+    }
     const decision = await next();
     if (decision.kind === "reject" || signal.aborted) return decision;
     flushPendingSpecIntent(deps, agent.session);

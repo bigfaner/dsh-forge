@@ -19,7 +19,7 @@ import {
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
-  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
     expect(type).toBe('forge/spec')
     this.appended.push(data)
   }
@@ -71,13 +71,22 @@ describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不�
 })
 
 describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态以日志为准', () => {
-  it('丢弃后槽清空，后续被接受的 pre-step 零写入', async () => {
-    const { deps, sink } = assemble(3)
+  it('丢弃后槽清空，后续被接受的 pre-step 零写入', () => {
+    const { deps } = assemble(3)
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     discardPendingSpecIntent(deps, session)
     expect(deps.pending.get(session)).toBeUndefined()
-    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+  })
+
+  it('边界已闭合的观察点丢弃残留挂起：pre-step 监听体入口清槽、零写入', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    // 回合终止后边界闭合（openTurnStartSeq = null），监听体观察点丢弃残留
+    const closedTurn: SpecIntentDeps = { sink: deps.sink, agents: fakeAgents(null), pending: deps.pending }
+    await createSpecPreStepListener(closedTurn)({ agent: { session }, signal: new AbortController().signal }, async () => ({ kind: 'accept' }))
+    expect(deps.pending.get(session)).toBeUndefined()
     expect(sink.appended).toEqual([])
   })
 })
