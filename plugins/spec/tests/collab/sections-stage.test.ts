@@ -59,10 +59,31 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(approval).not.toBe("");
     expect(approval).toContain("ask_user_question");
     expect(approval).toContain("征询用户是否派专家评审");
-    for (const status of ["draft", "approved", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
+    for (const status of ["draft", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
       expect(renderSpecStageSection(ACTIVE_ANCHOR, status)).toBe("");
     }
     expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe("");
+  });
+
+  it("awaiting_approval → 评审维度按 spec 内容确定，不套固定清单（3.5）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    expect(text).toContain("评审维度按 spec 内容确定");
+    expect(text).toContain("验收条件与改动范围");
+    expect(text).toContain("不套固定清单");
+  });
+
+  it("awaiting_approval → 评审结论在对话中汇总，不落盘；用户点名才留档（3.5）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    expect(text).toContain("评审结论在对话中汇总，不落盘");
+    expect(text).toContain("用户点名留档才留档");
+  });
+
+  it("approved → 注入设计规则第一条：经 ask_user_question 征询用户是否做设计（3.5）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    expect(text).not.toBe("");
+    expect(text).toContain("ask_user_question");
+    expect(text).toContain("征询用户是否做设计");
+    expect(text).toContain("不自行决定");
   });
 });
 

@@ -63,7 +63,8 @@ export const SPEC_STAGE_SECTION_ORDER = 512;
  * forge:spec-stage 段渲染纯函数（骨架）。
  * 非协作态 → 空串；无锚（起步）→ 起步规则（档位判定、按可持续交付的增量拆批、
  * Roadmap → Milestone → Spec 挂链与工具用法、Milestone 达成判定与验收动作——文案自常驻段与
- * grilling 迁入）；有锚 → 阶段专属规则（awaiting_approval = 送审评审规则；设计规则等归后续任务）。
+ * grilling 迁入）；有锚 → 阶段专属规则（awaiting_approval = 送审评审规则；approved = 设计规则，
+ * 本任务交付第一条「经 ask_user_question 征询是否做设计」）。
  */
 export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecStatus | undefined): string {
   if (!state.active) return "";
@@ -82,7 +83,13 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
       "- 经 ask_user_question 征询用户是否派专家评审：spec 处于 awaiting_approval 时，先问用户是否派专家评审，不自行决定。",
       "- 评审维度按 spec 内容确定：从 spec 的验收条件与改动范围提取维度，不套固定清单。",
       "- 专家按维度挑选：每个维度挑一位对口的专家，不按人头凑数。",
-      "- 结论在对话中汇总，不落盘；用户点名留档才留档。",
+      "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
+    ].join("\n");
+  }
+  if (specStatus === "approved") {
+    return [
+      "【Spec 阶段】设计规则：",
+      "- 经 ask_user_question 征询用户是否做设计：spec 处于 approved 时，先问用户是否做设计，用户拒绝则不做，不自行决定。",
     ].join("\n");
   }
   void specStatus;
