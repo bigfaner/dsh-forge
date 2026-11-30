@@ -10,6 +10,7 @@
 // 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // renderInjection 全链产物。替代身规则：纯渲染面直渲，零进程外依赖，无替身。
 import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
 import { TASK_TYPES } from '@dsh-forge/lib-api/labels'
 import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
@@ -61,6 +62,8 @@ const COMMIT_HASH = '3f2a1c9d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b'
 const RESUME_DOC = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\resume.md'
 const INCIDENT_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\_incident\\'
 const SPEC_PATH = 'Z:\\project\\demo\\.forge\\specs\\injection-contract-demo\\spec.md'
+/** 运行时目录夹具（S4「无阻塞项后」行真实路径断言——task_loop.runtime_dir 同径实际值） */
+const RUNTIME_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo'
 const REASON = '验收标准要求「全部测试通过」，但任务范围内既有用例与改动冲突，属规划缺口。'
 
 function inFlightOf(): NonNullable<LoopRecord['inFlight']> {
@@ -161,7 +164,7 @@ function allInjectedTexts(): readonly { readonly label: string; readonly text: s
     { label: 'S3 死锁疑似挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: DEADLOCK_ESCALATION, since: 0 } }), 'suspended', extrasFull) },
     { label: 'S5 等待超时段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as LoopRecord), 'awaiting', extrasFull) },
     { label: 'S6 连续失败段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'spawn failed: exit 1' } } as LoopRecord), 'awaiting') },
-    { label: 'awaiting 缺省段（全部完成）', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' } as LoopRecord), 'awaiting') },
+    { label: 'awaiting 缺省段（全部完成）', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as LoopRecord), 'awaiting') },
   ]
   const registry = createLoopRegistry()
   registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
@@ -297,6 +300,18 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s1.text.includes('- 状态: 无需干预。循环结束或挂起时会通知你。'), 'S1 缺「无需干预」状态行').toBe(true)
     expect(s1.text.includes(`任务级: ${TASK_KEY}\n- 状态: 进行中`), 'S1 缺任务级进行中任务组').toBe(true)
     expect(s1.text.indexOf('循环级')).toBeLessThan(s1.text.indexOf('任务级:')) // 循环级组在前
+  })
+
+  it('验收④：S4「无阻塞项后」行渲染真实路径——dispatch.jsonl 绝对路径与运行时目录绝对路径（非键名/占位符；join 按宿主平台分隔符）', () => {
+    const s4 = textOf(texts, 'awaiting 缺省段（全部完成）')
+    expect(
+      s4.text.includes(
+        `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志。`,
+      ),
+      'S4 缺真实路径复盘输入行',
+    ).toBe(true)
+    expect(s4.text.includes('task_loop.task_dir'), 'S4 残留键名').toBe(false)
+    expect(s4.text.includes(RUNTIME_DIR), 'S4 缺运行时目录绝对路径').toBe(true)
   })
 })
 

@@ -1357,6 +1357,9 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
         projectId,
         ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
         ...(input.docsRoot !== undefined ? { docsRoot: input.docsRoot } : {}),
+        // 运行时目录直记（end-of-loop-instruction 7.1——{containerDirOf}/{slug} 与
+        // task_loop.runtime_dir 同径；S4 渲染真实路径的登记单源。缝缺席 = 不写，渲染回落）。
+        ...(deps.containerDirOf !== undefined ? { runtimeDir: join(deps.containerDirOf(projectId), source.slug) } : {}),
         takeoverSessions: new Set<string>(), // 接管集（登记绑定——remove 随之蒸发）
       };
       // 事件日志容器目录直记（bug a93c1277——{slug}/dispatch.jsonl 归属记忆）：循环径不经

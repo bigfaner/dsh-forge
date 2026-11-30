@@ -27,6 +27,7 @@ import {
 import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
+import { join } from "node:path";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -483,10 +484,27 @@ const S4_CLOSING_LINES = [
   "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
   "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。",
   "- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。",
-  "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录（task_loop.task_dir）的执行日志。",
   "- 沉淀: 委派 knowledge-curator，以复盘结论为输入。",
   "- 收口: 落 retro-done。",
 ];
+/** S4「无阻塞项后」行之前的固定行（决断 → 非阻塞项 → 阻塞项 → 呈报——动态复盘行插在其后） */
+const S4_CLOSING_LINES_HEAD = S4_CLOSING_LINES.slice(0, 4);
+/** S4「无阻塞项后」行之后的固定行（沉淀 → 收口） */
+const S4_CLOSING_LINES_TAIL = S4_CLOSING_LINES.slice(4);
+
+/**
+ * S4「无阻塞项后」动态行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
+ * 真实值）：runtimeDir 在场（LoopRecord.runtimeDir——driver 启动与 default-assembly 重启
+ * 重建两写点写入的登记单源）时把 dispatch.jsonl 与运行时目录渲染为绝对路径（join 按宿主
+ * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落到不带
+ * 路径的措辞。
+ */
+function s4RetroInputLineOf(runtimeDir: string | undefined): string {
+  if (runtimeDir === undefined) {
+    return "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。";
+  }
+  return `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志。`;
+}
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
 const S3_TASK_GROUP_LIMIT = 3;
@@ -693,7 +711,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     if (flywheel.overThreshold) lines.push("- 越阈: 复盘与沉淀照常完成，并登记卷宗。");
   }
   lines.push(extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE);
-  lines.push(...S4_CLOSING_LINES);
+  lines.push(...S4_CLOSING_LINES_HEAD, s4RetroInputLineOf(record.runtimeDir), ...S4_CLOSING_LINES_TAIL);
   appendLeftoverLine(lines, record);
   return lines.join("\n");
 }

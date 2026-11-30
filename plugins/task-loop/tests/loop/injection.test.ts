@@ -3,6 +3,7 @@
 // suspended/awaiting owner∪接管集；无命中空串（零固定税）；残留 <...> 占位符 =
 // fail-soft 该段置空 + 告警；同一会话多条登记各渲染一段（运行中在前）。
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
@@ -625,15 +626,18 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       usedRounds: number
     }
     specDoc?: string
+    runtimeDir?: string
   }): LoopRecord {
     const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & {
       loopEnd?: string
       specDoc?: string
+      runtimeDir?: string
     }
     record.loopEnd = 'finished-all'
     if (input.progress !== undefined) record.progress = input.progress
     if (input.flywheel !== undefined) record.flywheel = input.flywheel
     if (input.specDoc !== undefined) record.specDoc = input.specDoc
+    if (input.runtimeDir !== undefined) record.runtimeDir = input.runtimeDir
     return record
   }
 
@@ -659,7 +663,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
       '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录（task_loop.task_dir）的执行日志。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
     ])
@@ -697,7 +701,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
       '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录（task_loop.task_dir）的执行日志。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
     ])
@@ -733,7 +737,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
       '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录（task_loop.task_dir）的执行日志。',
+      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
     ])
@@ -744,6 +748,19 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
     expect(text).toContain('- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。')
     expect(text).toContain('- 收口: 落 retro-done。')
+  })
+
+  it('runtimeDir 登记：S4「无阻塞项后」行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
+    const runtimeDir = join('C:', 'Users', 'panda', 'AppData', 'Roaming', 'dsh-desktop', 'harness', 'forge', 'projects', 'demo-project', 'injection-contract-demo')
+    const text = renderStateSection(
+      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }),
+      'awaiting',
+    )
+    const expectedLine = `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志。`
+    expect(text.split('\n')).toContain(expectedLine)
+    expect(text).toContain(join(runtimeDir, 'dispatch.jsonl'))
+    expect(text).not.toContain('task_loop.task_dir')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
   it('专家团缺席（extras.expertsAvailable=false）：评审行改派子代理，其余七行不变', () => {

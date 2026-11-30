@@ -59,6 +59,13 @@ export interface LoopRecord {
    * 前缀判据（fail-soft）。
    */
   readonly docsRoot?: string;
+  /**
+   * 任务循环运行时目录绝对路径（task_loop.runtime_dir 同径——{containerDirOf(projectId)}/{slug}）。
+   * 两个写点：循环启动（driver start）与重启重建（default-assembly buildRebuiltRecord）；
+   * S4 渲染面只读登记、不查库（用户裁决 2026-11-30：注入尽量用真实值）。缺席 = 旧登记
+   * 兼容，「无阻塞项后」行回落到不带路径的措辞。
+   */
+  readonly runtimeDir?: string;
   inFlight?: LoopInFlight;
   /** 在场即挂起态（suspendForVerdict 写入、处置回流清除） */
   suspended?: SuspendedPayload;

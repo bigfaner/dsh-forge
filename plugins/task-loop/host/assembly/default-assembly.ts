@@ -778,6 +778,9 @@ async function buildRebuiltRecord(input: {
     source: { slug },
     ownerSessionId: last.ownerSessionId,
     projectId: projectKey,
+    // 运行时目录（end-of-loop-instruction 7.1——重启重建写点：{containerDir}/{slug} 与
+    // task_loop.runtime_dir 同径，与启动径 driver.start 同一登记单源）
+    runtimeDir: join(input.containerDir, slug),
     takeoverSessions: new Set(last.takeoverSessions),
     progress: { completed: stats.byStatus.completed, pending: stats.byStatus.pending, blocked: stats.byStatus.blocked },
     ...(blockedInfo.length > 0 ? { blockedInfo } : {}),
