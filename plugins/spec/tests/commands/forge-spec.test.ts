@@ -4,10 +4,16 @@
 //   3. 时序：先记下进入（无回合时已写入事件，回合中已挂起），再排入消息——
 //      「记下进入」与「消息排入」共用一条调用时间线（同一个 calls 数组），才能断言
 //      先后；只分别断言两件事发生过，顺序不可红。
-// exit 分支与注册/定义体由 1.3 交付，不在本测面。
+// exit 分支（roadmap-prompt-and-review-hint 1.2）：
+//   4. 输入恰为 exit：经 recordSpecExit 写入退出事件，不弹确认——夹具真实接入提问通道
+//      替身（askOf 供给缝返回计数替身），断言提问调用次数为零（若 handler 未接通道，
+//      「零提问」永远成立，测不到退化）；
+//   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
+// 注册/定义体由 1.3 交付，不在本测面。
 import { describe, expect, it } from 'vitest'
 import { FORGE_SPEC_EVENT_TYPE, PendingSpecIntents, type ForgeSpecEventSink, type SpecIntentDeps } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
+import type { SpecAskFace } from '../../host/faces.js'
 import { createForgeSpecHandler, FORGE_SPEC_COMMAND_NAME } from '../../host/commands/forge-spec.js'
 
 /** 共用时间线条目：记下进入（事件写入或挂起）与消息排入按发生顺序逐条推入同一数组。 */
@@ -36,9 +42,18 @@ const fakeAgent = (calls: TimelineEntry[]) => ({
   },
 })
 
-/** 测试组合根：共用时间线 + 替身日志 + 替身回合边界 + 单槽挂起（set 打时间线）。 */
+/** 计数提问替身：每次 ask 调用计数（真实接进 askOf 供给缝，供「零提问」断言）。 */
+const fakeAsk = (callsAsk: { count: number }[]): SpecAskFace => ({
+  ask(): Promise<unknown> {
+    callsAsk[0]!.count += 1
+    return Promise.resolve({})
+  },
+})
+
+/** 测试组合根：共用时间线 + 替身日志 + 替身回合边界 + 单槽挂起（set 打时间线）+ 提问通道替身。 */
 const assemble = (openTurnStartSeq: number | null) => {
   const calls: TimelineEntry[] = []
+  const askCalls = [{ count: 0 }]
   const pending = new PendingSpecIntents()
   const originalSet = pending.set.bind(pending)
   pending.set = (session: object, state: ForgeSpecState): void => {
@@ -50,8 +65,8 @@ const assemble = (openTurnStartSeq: number | null) => {
     agentsOf: () => fakeAgents(openTurnStartSeq),
     pending,
   }
-  const handler = createForgeSpecHandler({ intent: deps })
-  return { calls, deps, handler }
+  const handler = createForgeSpecHandler({ intent: deps, askOf: () => fakeAsk(askCalls) })
+  return { calls, deps, handler, askCalls }
 }
 
 type Handler = ReturnType<typeof createForgeSpecHandler>
@@ -124,6 +139,51 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
     const messages = steerMessages(calls)
     expect(messages).toHaveLength(1)
     expect(messages[0]!.content).toEqual([{ type: 'file' }])
+  })
+})
+
+describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
+  it('输入恰为 exit：经 recordSpecExit 写入退出事件，提问调用次数为零', () => {
+    const { calls, handler, askCalls } = assemble(null)
+    const result = invoke(handler, fakeAgent(calls), 'exit')
+    expect(result.kind).toBe('success')
+    expect(calls).toEqual([{ kind: 'event', data: { active: false, slug: null } }])
+    expect(askCalls[0]!.count).toBe(0)
+  })
+
+  it('exit 前后空白视同 exit：写入退出事件、零提问、零排入', () => {
+    const { calls, handler, askCalls } = assemble(null)
+    invoke(handler, fakeAgent(calls), '  exit  ')
+    expect(calls).toEqual([{ kind: 'event', data: { active: false, slug: null } }])
+    expect(askCalls[0]!.count).toBe(0)
+  })
+
+  it('有开启回合：退出意图挂起（零事件），回执为 next-step 措辞', () => {
+    const { calls, deps, handler, askCalls } = assemble(5)
+    const agent = fakeAgent(calls)
+    const result = invoke(handler, agent, 'exit')
+    expect(result.kind).toBe('success')
+    expect(result.text).toContain('下一步')
+    expect(calls).toEqual([{ kind: 'intent' }])
+    expect(deps.pending.get(agent.session)).toEqual({ active: false, slug: null })
+    expect(askCalls[0]!.count).toBe(0)
+  })
+
+  it('exit 带附件：返回 error，零事件、零排入、零提问', () => {
+    const { calls, handler, askCalls } = assemble(null)
+    const result = invoke(handler, fakeAgent(calls), 'exit', [{ type: 'file' }])
+    expect(result.kind).toBe('error')
+    expect(calls).toEqual([])
+    expect(askCalls[0]!.count).toBe(0)
+  })
+
+  it('非 exit 输入（exit 前缀 / 其他文本）不走退出分支：仍走进入路径', () => {
+    const { calls, handler } = assemble(null)
+    invoke(handler, fakeAgent(calls), 'exit soon')
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'steer', message: expect.anything() },
+    ])
   })
 })
 
