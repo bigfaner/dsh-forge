@@ -1,0 +1,104 @@
+// 单测 —— plugins/spec/host/collab/sections.ts 负向断言（spec-review-and-design 3.7）：
+// forge:spec-stage 段在无锚（起步）与 awaiting_approval / approved 三态下都不含有
+// 采访步骤——采访归 grilling 技能。断言一律落在渲染函数返回值与 text(context) 求值体上：
+// grilling 采访步骤的特征措辞（Need Gate、分轮访谈等）零出现。
+import { describe, expect, it } from "vitest";
+import {
+  SPEC_COLLAB_SECTION_NAME,
+  SPEC_STAGE_SECTION_NAME,
+  makeSpecStageSection,
+  renderSpecCollabSection,
+  renderSpecStageSection,
+} from "../../host/collab/sections.js";
+import { PendingSpecIntents } from "../../host/collab/pending.js";
+import { initForgeSpecState, type ForgeSpecState } from "../../host/collab/projection.js";
+import type { SpecStatus } from "../../host/domain/status-machines.js";
+import { registerSpecPromptSections } from "../../host/index.js";
+
+const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
+const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: "spec-review" };
+
+/** grilling 采访步骤特征措辞（skills/grilling/SKILL.md 流程词汇——阶段段禁现）。 */
+const INTERVIEW_TOKENS = [
+  "Need Gate",
+  "分轮访谈",
+  "建设计树",
+  "终局确认",
+  "Challenge Override",
+  "推荐答案置首",
+  "每轮只问",
+  "Q1",
+] as const;
+
+/** 渲染三态表：无锚起步 + 有锚 awaiting_approval / approved。 */
+const RENDER_STATES: ReadonlyArray<readonly [ForgeSpecState, SpecStatus | undefined, string]> = [
+  [ACTIVE_NO_ANCHOR, undefined, "无锚起步"],
+  [ACTIVE_ANCHOR, "awaiting_approval", "awaiting_approval"],
+  [ACTIVE_ANCHOR, "approved", "approved"],
+];
+
+describe("forge:spec-stage 段不含采访步骤（3.7 负向断言）", () => {
+  it("纯渲染：三态返回值均非空且零采访措辞", () => {
+    for (const [state, status, label] of RENDER_STATES) {
+      const text = renderSpecStageSection(state, status);
+      expect(text, label).not.toBe("");
+      for (const token of INTERVIEW_TOKENS) {
+        expect(text, `${label} 态命中采访措辞「${token}」`).not.toContain(token);
+      }
+    }
+  });
+
+  it("text(context) 求值体：非协作态零注入；协作态注入零采访措辞（经 effectiveState 叠加读）", () => {
+    const pending = new PendingSpecIntents();
+    const session = { header: {} };
+    const section = makeSpecStageSection({
+      pending,
+      stateOf: () => initForgeSpecState(),
+      querySpec: (slug) => (slug === "spec-review" ? "awaiting_approval" : undefined),
+    });
+    expect(typeof section.text).toBe("function");
+    // 非协作态（投影初始态、零挂起）→ 空串
+    expect(section.text({ agent: { id: "s1" } })).toBe("");
+    // 挂起中的无锚进入 → 注入起步规则，仍零采访措辞
+    pending.set(session, ACTIVE_NO_ANCHOR);
+    const text = section.text({ agent: { id: "s1", session } });
+    expect(text).toContain("档位判定");
+    for (const token of INTERVIEW_TOKENS) {
+      expect(text, `求值体命中采访措辞「${token}」`).not.toContain(token);
+    }
+  });
+
+  it("forge:spec-collab 段同理零采访措辞（同缝复核）", () => {
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    expect(text).not.toBe("");
+    for (const token of INTERVIEW_TOKENS) {
+      expect(text, `collab 段命中采访措辞「${token}」`).not.toContain(token);
+    }
+  });
+
+  it("注册形态：collab + stage 两新段经 systemPrompt.section 注册（text 函数形态），disposer 全撤", () => {
+    const sections: { name: string; order: number; text: unknown }[] = [];
+    const face = {
+      section(section: { name: string; order: number; text: unknown }) {
+        sections.push(section);
+        return () => {
+          const i = sections.indexOf(section);
+          if (i >= 0) sections.splice(i, 1);
+        };
+      },
+    };
+    const dispose = registerSpecPromptSections({ systemPrompt: face }, {}, {
+      stateOf: () => initForgeSpecState(),
+      querySpec: () => undefined,
+    });
+    const names = sections.map((s) => s.name);
+    expect(names).toContain(SPEC_COLLAB_SECTION_NAME);
+    expect(names).toContain(SPEC_STAGE_SECTION_NAME);
+    expect(sections.find((s) => s.name === SPEC_COLLAB_SECTION_NAME)?.order).toBe(511);
+    expect(sections.find((s) => s.name === SPEC_STAGE_SECTION_NAME)?.order).toBe(512);
+    const stage = sections.find((s) => s.name === SPEC_STAGE_SECTION_NAME)!;
+    expect(typeof stage.text).toBe("function");
+    dispose();
+    expect(sections).toHaveLength(0);
+  });
+});

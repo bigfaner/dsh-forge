@@ -49,6 +49,14 @@ import {
   specPipelineSectionText,
   type SpecPromptAssemblyFace,
 } from "./prompt/index.js";
+import {
+  makeSpecCollabSection,
+  makeSpecStageSection,
+  type SpecCollabSectionDeps,
+} from "./collab/sections.js";
+import { PendingSpecIntents } from "./collab/pending.js";
+import { initForgeSpecState } from "./collab/projection.js";
+import type { SpecStatus } from "./db/row-types.js";
 
 // docs 读域（plugin-spec 1.10 收编——forgeDocs 双锚兼容读域出口；装配层 consume）
 export { createDocsService, type DocsServiceDeps } from "./docs/index.js"
@@ -96,12 +104,14 @@ interface SpecPluginCtx {
 }
 
 /**
- * 注册 spec 提示词面（forge:pipeline + forge:doc-style 两段；返回注销器——
- * 插件卸载级摘除）。
+ * 注册 spec 提示词面（forge:pipeline + forge:doc-style 两段；collabDeps 提供时另注册
+ * forge:spec-collab / forge:spec-stage 两新段——spec-review-and-design 3.1/3.3，text(context)
+ * 函数形态经 effectiveState 叠加读求值；返回注销器——插件卸载级联摘除）。
  */
 export function registerSpecPromptSections(
   ctx: Pick<SpecContextFace, 'systemPrompt'>,
   config: SpecPluginConfig = {},
+  collabDeps?: Pick<SpecCollabSectionDeps, 'stateOf' | 'querySpec'>,
 ): () => void {
   const disposePipeline = ctx.systemPrompt.section({
     name: FORGE_PIPELINE_SECTION_NAME,
@@ -113,9 +123,43 @@ export function registerSpecPromptSections(
     order: FORGE_DOC_STYLE_SECTION_ORDER,
     text: renderDocStyleSection(),
   })
+  const disposers: (() => void)[] = [disposePipeline, disposeDocStyle]
+  if (collabDeps !== undefined) {
+    // 两新段共享一条叠加读缝：挂起意图单槽随段注册生灭（插件卸载即随段摘除）；
+    // stateOf/querySpec 缺省回退初始态/查不到——投影句柄与 db 缺席时两段恒空（fail-soft）。
+    const deps: SpecCollabSectionDeps = {
+      pending: new PendingSpecIntents(),
+      stateOf: collabDeps.stateOf ?? (() => initForgeSpecState()),
+      querySpec: collabDeps.querySpec ?? (() => undefined),
+    }
+    disposers.push(ctx.systemPrompt.section(makeSpecCollabSection(deps)))
+    disposers.push(ctx.systemPrompt.section(makeSpecStageSection(deps)))
+  }
   return () => {
-    disposePipeline()
-    disposeDocStyle()
+    for (const dispose of disposers) dispose()
+  }
+}
+
+/**
+ * 锚 slug → spec 状态现查桥（spec.db 单装直读，调用期现查零缓存）。
+ * services 缺席（整体降级）/ 查询抛错 = undefined（段面按「查不到」行渲染，不阻载）。
+ * 注：桥形态按 slug 全局取最近行——投影句柄接线任务（sessionProjections 注册 +
+ * projectKey 语境）落地时替换为 project-aware 查询缝。
+ */
+function querySpecStatusBridge(
+  services: SpecAssembly | undefined,
+  slug: string,
+): SpecStatus | undefined {
+  if (services === undefined) return undefined
+  try {
+    const row = services.db.db
+      .prepare<unknown[], { spec_status: string }>(
+        `SELECT spec_status FROM ${services.db.tables.specs} WHERE slug = ? ORDER BY updated_at DESC LIMIT 1`,
+      )
+      .get(slug)
+    return row === undefined ? undefined : (row.spec_status as SpecStatus)
+  } catch {
+    return undefined
   }
 }
 
@@ -367,12 +411,14 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   const diag = config.diag ?? consoleDiagFallback
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）
   registerBuiltinExpertsRoot(ctx, diag)
+  // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
+  // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）
+  const services = assembleSpecServices(config, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
-  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag)
+  // + forge:spec-collab / forge:spec-stage 两新段（3.7：text(context) 函数形态注册）
+  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, services)
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
-  // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）
-  const services = assembleSpecServices(config, diag)
   let disposeToolFamily: (() => void) | undefined
   if (services !== undefined) {
     provideSpecsService(ctx, services, diag)
@@ -395,11 +441,14 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
  * 现查异步）——每次装配现查 SpecPromptDirs 并重渲染 forge:pipeline 段为绝对路径；
  * 事件面缺席/订阅抛 = 不挂（段文本保持相对根记法 + warn 留痕，不阻载）。
  */
-function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void): () => void {
+function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, services?: SpecAssembly): () => void {
   try {
     const systemPrompt = (ctx as { systemPrompt?: SpecContextFace["systemPrompt"] }).systemPrompt
     if (systemPrompt !== undefined && typeof systemPrompt.section === "function") {
-      const disposeSections = registerSpecPromptSections({ systemPrompt }, config)
+      const disposeSections = registerSpecPromptSections({ systemPrompt }, config, {
+        stateOf: () => initForgeSpecState(),
+        querySpec: (slug) => querySpecStatusBridge(services, slug),
+      })
       const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
       return () => {
         disposeSections()
