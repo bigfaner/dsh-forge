@@ -10,7 +10,7 @@
 //   ⑥ 幂等重跑安全（marker + NOT EXISTS——计数零漂移）；
 //   ⑦ forge-workspaces 搬迁：staged copy + 文件数/字节/哈希校验 + 原目录改名保留 + 同卷断言。
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -264,6 +264,29 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     const out2 = runScript(home)
     expect(out2).not.toContain('搬迁完成')
     expect(readdirSync(home).filter((n) => n.startsWith('forge-workspaces.pre-migrate-'))).toHaveLength(1)
+  })
+
+  it('⑬ 悬空符号链接不阻断搬迁（macOS 判例：logs 下 modify_bench 链接目标已失效）——按链接原样复刻，不跟随', () => {
+    const home = buildLegacyHome()
+    const linkDir = join(home, 'forge-workspaces', DIR_ALPHA, 'logs', 'bin')
+    mkdirSync(linkDir, { recursive: true })
+    const link = join(linkDir, 'modify_bench')
+    const linkTarget = join(linkDir, 'missing-target')
+    // 文件符号链接在 Windows 无特权下 EPERM——退用目录连接（junction，零特权），同样可悬空
+    try {
+      symlinkSync(linkTarget, link, 'file')
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'EPERM') throw cause
+      symlinkSync(linkTarget, link, 'junction')
+    }
+    expect(() => statSync(link)).toThrow() // 悬空：跟随即 ENOENT——修正前 walkFiles 在此中断
+
+    runScript(home)
+
+    const stagedLink = join(home, 'forge', 'workspaces', DIR_ALPHA, 'logs', 'bin', 'modify_bench')
+    expect(lstatSync(stagedLink).isSymbolicLink()).toBe(true)
+    expect(readlinkSync(stagedLink)).toBe(linkTarget)
+    expect(readFileSync(join(home, 'forge', 'workspaces', DIR_ALPHA, 'notes.txt'), 'utf8')).toBe('hello-migrate') // 普通文件照常随迁
   })
 
   it('⑧ 旧谱系 bugs 表列缺席（无 recurrence_of/container_slug）→ named 绑定键齐全迁入 NULL（真机 005 轮回归判例）', () => {

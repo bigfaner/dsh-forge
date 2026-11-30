@@ -87,22 +87,9 @@
 // 脚本态无 cordis ctx，落盘 JSONL + stdout；字段与 DIAG_EVENT 同形）。
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-  appendFileSync,
-} from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Database from '@dsh-forge/lib-db'
 // 归属键单源（lib/path——forge-dirs-unification §2.6）：projectKeyOf / resolveMainCheckoutRoot
@@ -1125,8 +1112,11 @@ function volumeRootOf(p) {
   return r.startsWith('\\\\') ? r.split(sep).slice(0, 4).join(sep) : r.slice(0, r.indexOf(sep) + 1)
 }
 /**
- * 递归列出普通文件（rel 正斜杠相对路径 + 字节数）。skipDir(relPath) 命中的条目整棵不入结果
+ * 递归列出普通文件（rel 正斜杠相对路径 + 字节数）与符号链接（rel + link = readlink 原值）。
+ * skipDir(relPath) 命中的条目整棵不入结果
  * （先于类型判断——目标已失效的目录链接在 Dirent 里不是目录，同样按路径名跳过）。
+ * 符号链接不跟随（lstat 语义）——悬空链接的 stat/readlink 跟随即 ENOENT，曾中断整段搬迁
+ * （macOS 判例：logs 下 modify_bench 链接目标已失效）。
  * 子目录结果逐个追加——`push(...子结果)` 在十万级文件的目录上超出单次调用实参上限（RangeError）。
  */
 function walkFiles(root, rel = '', skipDir = null) {
@@ -1136,9 +1126,59 @@ function walkFiles(root, rel = '', skipDir = null) {
     if (skipDir !== null && skipDir(relPath)) continue
     if (e.isDirectory()) {
       for (const f of walkFiles(root, relPath, skipDir)) out.push(f)
+    } else if (e.isSymbolicLink()) {
+      out.push({ rel: relPath, link: readlinkSync(join(root, ...relPath.split('/'))) })
     } else out.push({ rel: relPath, size: statSync(join(root, ...relPath.split('/'))).size })
   }
   return out
+}
+
+/** 单件落盘：普通文件拷贝 + 字节数核对；符号链接按链接原样复刻（不跟随，悬空链接同样保留）。 */
+function copyFileEntry(src, dst, f) {
+  mkdirSync(dirname(dst), { recursive: true })
+  if (f.link === undefined) {
+    copyFileSync(src, dst)
+    if (statSync(dst).size !== f.size) throw new Error(`拷贝字节数不一致：${f.rel}`)
+    return
+  }
+  try {
+    lstatSync(dst) // 目标位已有条目（含 existsSync 看不见的悬空链接）→ 先移除
+    rmSync(dst, { force: true })
+  } catch {
+    /* 目标位空 */
+  }
+  // Windows：绝对路径目标按目录连接复刻（junction，零特权；指向缺失目录同样可建）
+  const type = process.platform === 'win32' && isAbsolute(f.link) ? 'junction' : 'file'
+  symlinkSync(f.link, dst, type)
+  if (readlinkSync(dst) !== f.link) throw new Error(`链接复刻不一致：${f.rel}`)
+}
+
+/** 目标位是否有条目（lstat 语义——悬空链接也算在场）。 */
+function lstatExists(p) {
+  try {
+    lstatSync(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** staged 树复验：条目数守恒 + 普通文件字节数/哈希逐件比对 + 链接目标一致。返回普通文件总字节。 */
+function verifyStagedTree(staged, manifest) {
+  const stagedEntries = walkFiles(staged)
+  if (stagedEntries.length !== manifest.length) throw new Error(`staged 校验失败：条目数 ${stagedEntries.length} ≠ ${manifest.length}`)
+  let stagedBytes = 0
+  for (const f of manifest) {
+    const dst = join(staged, ...f.rel.split('/'))
+    if (f.link !== undefined) {
+      if (readlinkSync(dst) !== f.link) throw new Error(`staged 校验失败：链接目标不一致 ${f.rel}`)
+      continue
+    }
+    stagedBytes += statSync(dst).size
+    if (statSync(dst).size !== f.size) throw new Error(`staged 校验失败：字节不一致 ${f.rel}`)
+    if (sha256File(dst) !== f.sha256) throw new Error(`staged 校验失败：哈希不一致 ${f.rel}`)
+  }
+  return stagedBytes
 }
 /**
  * ③ 段不随迁的目录：logs 祖先目录下的 node_modules（历次验证遗留的依赖树——非状态数据，
@@ -1185,24 +1225,11 @@ function relocateWorkspaces(args, db, nowIso) {
     skippedDirs.push(relPath)
     return true
   })) {
-    const src = join(args.workspacesFrom, ...f.rel.split('/'))
-    const dst = join(staged, ...f.rel.split('/'))
-    mkdirSync(dirname(dst), { recursive: true })
-    copyFileSync(src, dst)
-    const hash = sha256File(src)
-    manifest.push({ rel: f.rel, size: f.size, sha256: hash })
-    if (statSync(dst).size !== f.size) throw new Error(`staged copy 字节数不一致：${f.rel}`)
+    copyFileEntry(join(args.workspacesFrom, ...f.rel.split('/')), join(staged, ...f.rel.split('/')), f)
+    manifest.push(f.link === undefined ? { rel: f.rel, size: f.size, sha256: sha256File(join(args.workspacesFrom, ...f.rel.split('/'))) } : f)
   }
-  // 校验：文件数 / 字节 / 哈希逐件比对
-  const stagedFiles = walkFiles(staged)
-  if (stagedFiles.length !== manifest.length) throw new Error(`staged 校验失败：文件数 ${stagedFiles.length} ≠ ${manifest.length}`)
-  let stagedBytes = 0
-  for (const f of stagedFiles) stagedBytes += statSync(join(staged, ...f.rel.split('/'))).size
-  const sourceBytes = manifest.reduce((s, f) => s + f.size, 0)
-  if (stagedBytes !== sourceBytes) throw new Error(`staged 校验失败：字节 ${stagedBytes} ≠ ${sourceBytes}`)
-  for (const f of manifest) {
-    if (sha256File(join(staged, ...f.rel.split('/'))) !== f.sha256) throw new Error(`staged 校验失败：哈希不一致 ${f.rel}`)
-  }
+  // 校验：条目数 / 字节 / 哈希逐件比对 + 链接目标一致
+  const sourceBytes = verifyStagedTree(staged, manifest)
 
   // 原子替换：原目录改名保留（回滚点）→ staged 改名就位
   const keepOriginal = `${args.workspacesFrom}.pre-migrate-${nowIso.replace(/[:.]/g, '-')}`
@@ -1884,26 +1911,13 @@ function migrateExpertsDir(args, ts, marker, markerPath) {
   if (volTarget.toLowerCase() !== volStaged.toLowerCase()) {
     throw new Error(`同卷断言失败：staged ${volStaged} ≠ 目标 ${volTarget}`)
   }
-  // staged copy + 校验（文件数 / 字节 / 哈希逐件比对——做法同 ③ relocateWorkspaces）
+  // staged copy + 校验（条目数 / 字节 / 哈希逐件比对 + 链接目标一致——做法同 ③ relocateWorkspaces）
   const manifest = []
   for (const f of walkFiles(from)) {
-    const src = join(from, ...f.rel.split('/'))
-    const dst = join(staged, ...f.rel.split('/'))
-    mkdirSync(dirname(dst), { recursive: true })
-    copyFileSync(src, dst)
-    const hash = sha256File(src)
-    manifest.push({ rel: f.rel, size: f.size, sha256: hash })
-    if (statSync(dst).size !== f.size) throw new Error(`staged copy 字节数不一致：${f.rel}`)
+    copyFileEntry(join(from, ...f.rel.split('/')), join(staged, ...f.rel.split('/')), f)
+    manifest.push(f.link === undefined ? { rel: f.rel, size: f.size, sha256: sha256File(join(from, ...f.rel.split('/'))) } : f)
   }
-  const stagedFiles = walkFiles(staged)
-  if (stagedFiles.length !== manifest.length) throw new Error(`staged 校验失败：文件数 ${stagedFiles.length} ≠ ${manifest.length}`)
-  let stagedBytes = 0
-  for (const f of stagedFiles) stagedBytes += statSync(join(staged, ...f.rel.split('/'))).size
-  const sourceBytes = manifest.reduce((s, f) => s + f.size, 0)
-  if (stagedBytes !== sourceBytes) throw new Error(`staged 校验失败：字节 ${stagedBytes} ≠ ${sourceBytes}`)
-  for (const f of manifest) {
-    if (sha256File(join(staged, ...f.rel.split('/'))) !== f.sha256) throw new Error(`staged 校验失败：哈希不一致 ${f.rel}`)
-  }
+  const sourceBytes = verifyStagedTree(staged, manifest)
   // 完成标记在旧目录改名之前写入（写入后中断 → 重跑跳过，旧目录原地留着不丢数据）
   const keptOriginal = `${from}.pre-migrate-${ts}`
   marker.items[step] = { status: 'done', done_at: ts, from, to, keptOriginal, fileCount: manifest.length, totalBytes: sourceBytes, conflicts: 0 }
@@ -1991,17 +2005,15 @@ function mergeProjectRuntimeDirs(args, ts, marker, markerPath, dirNameToWsPath) 
       emitDiag('info', 'forge-dirs-migrate', `目录已以 projectKey 命名——跳过：${dirName}`)
       continue
     }
-    // 逐文件并入（拷贝 + 字节校验；同名冲突 → 被并入那份改名 .conflict-<ts> 保留，不覆盖不跳过）
+    // 逐文件并入（拷贝 + 字节校验 / 链接原样复刻；同名冲突 → 被并入那份改名 .conflict-<ts> 保留，不覆盖不跳过）
     let conflicts = 0
     let files = 0
     for (const f of walkFiles(srcDir)) {
       const src = join(srcDir, ...f.rel.split('/'))
       const dst = join(targetDir, ...f.rel.split('/'))
-      const finalDst = existsSync(dst) ? conflictPathFor(dst, ts) : dst
+      const finalDst = lstatExists(dst) ? conflictPathFor(dst, ts) : dst
       if (finalDst !== dst) conflicts += 1
-      mkdirSync(dirname(finalDst), { recursive: true })
-      copyFileSync(src, finalDst)
-      if (statSync(finalDst).size !== f.size) throw new Error(`并入拷贝字节数不一致：${f.rel}`)
+      copyFileEntry(src, finalDst, f)
       files += 1
     }
     // 完成标记在旧目录改名之前写入
