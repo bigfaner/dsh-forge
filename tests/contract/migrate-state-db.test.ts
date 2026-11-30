@@ -10,6 +10,7 @@
 //   ⑥ 幂等重跑安全（marker + NOT EXISTS——计数零漂移）；
 //   ⑦ forge-workspaces 搬迁：staged copy + 文件数/字节/哈希校验 + 原目录改名保留 + 同卷断言。
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -287,6 +288,25 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     expect(lstatSync(stagedLink).isSymbolicLink()).toBe(true)
     expect(readlinkSync(stagedLink)).toBe(linkTarget)
     expect(readFileSync(join(home, 'forge', 'workspaces', DIR_ALPHA, 'notes.txt'), 'utf8')).toBe('hello-migrate') // 普通文件照常随迁
+  })
+
+  it('⑭ POSIX 路径的 project_key 与 lib/path 同键（macOS 判例：按原文哈希的镜像与现行归一后哈希分叉——bundle 全量剔除）', () => {
+    const home = buildLegacyHome()
+    const posix = '/Users/u/projects/jd/liuziqi/memory_research'
+    const legacy = new Database(join(home, 'state.db'))
+    legacy.prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`).run(posix)
+    legacy.close()
+
+    runScript(home, ['--skip-workspaces'])
+
+    expect(projectKeyOf(posix)).toMatch(/^[-\w.]+@[0-9a-f]{8}$/) // 夹具自检：形制合法
+    const db = openProjectDb(home)
+    const alpha = db.prepare(`SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`).get() as { project_key: string }
+    db.close()
+    expect(alpha.project_key).toBe(projectKeyOf(posix))
+    // 反例锚：旧口径（按原文分隔符哈希——旧宿主的目录名算法）在 POSIX 路径下 hash 不同，脚本不得再产出该键
+    const legacyHash8 = createHash('sha256').update(posix, 'utf8').digest('hex').slice(0, 8)
+    expect(legacyHash8).not.toBe(alpha.project_key.slice(-8))
   })
 
   it('⑧ 旧谱系 bugs 表列缺席（无 recurrence_of/container_slug）→ named 绑定键齐全迁入 NULL（真机 005 轮回归判例）', () => {

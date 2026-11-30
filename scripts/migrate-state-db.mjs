@@ -101,7 +101,11 @@ import { resolveMainCheckoutRoot } from '../lib/path/dist/project-root.js'
 // ── SQLite 驱动（1.40：better-sqlite3 退役——node:sqlite 适配层 @dsh-forge/lib-db
 //    Database，transaction/readonly/fileMustExist 形状兼容，零原生模块） ──
 
-// ── 归属键派生（单源锚 = lib/path/src/derive-dir.ts deriveDirName——flatten@hash8 逐字同算法） ──
+// ── 旧目录名口径（单源锚 = lib/path/src/derive-dir.ts flatten@hash8——7476a8a3 归一修口之前的
+//    拼写：flatten 先归一、hash8 按原文分隔符哈希）──
+// 仅用于**匹配旧宿主落在盘上的目录名**（旧 forge-workspaces 子目录名即此口径——macOS 上与现行
+// 口径 hash 不同）。**写入新表的 project_key 一律走 libProjectKeyOf（现行口径，与桌面版同键）**——
+// 两口径混用曾致 bundle 段全量剔除（macOS 判例）。
 function normalizeDirSpelling(path) {
   return path.replaceAll('/', '\\').replace(/\\+$/, '')
 }
@@ -111,8 +115,8 @@ function flattenWorkspacePath(workspaceDir) {
 function hash8OfPath(workspaceDir) {
   return createHash('sha256').update(workspaceDir, 'utf8').digest('hex').slice(0, 8)
 }
-/** 项目归属键 = f(ws_path) = `{flatten}@{hash8}`（project_workspaces main 行路径纯函数投影）。 */
-function projectKeyOf(wsPath) {
+/** 旧目录名 = f(ws_path) = `{flatten}@{hash8}`（旧口径——只作 dirNameToWsPath 映射键）。 */
+function legacyDirNameOf(wsPath) {
   return `${flattenWorkspacePath(wsPath)}@${hash8OfPath(wsPath)}`
 }
 /** 工作区库目录名自证（`{flatten}@{hash8}` 名制——孤目录名可直接充当 project_key）。 */
@@ -458,7 +462,7 @@ function assertTaskLoopVersionGate(db) {
 /** dir → project_key（state.db ws_path 映射优先；`{flatten}@{hash8}` 孤目录名自证兜底；不可得 = null）。 */
 function taskLoopProjectKeyOf(dirName, dirNameToWsPath) {
   const mapped = dirNameToWsPath.get(dirName)
-  if (mapped !== undefined) return projectKeyOf(mapped)
+  if (mapped !== undefined) return libProjectKeyOf(mapped)
   if (DIR_NAME_RE.test(dirName)) return dirName
   return null
 }
@@ -955,7 +959,7 @@ function migrateProjects(db, stateDb, presenceOf) {
     for (const r of rows) {
       if (hasEntity.get(r.id) !== undefined) continue // NOT EXISTS 幂等守卫
       const wsPath = r.ws_path
-      const projectKey = projectKeyOf(wsPath)
+      const projectKey = libProjectKeyOf(wsPath)
       db.prepare(
         `INSERT INTO ${t.projects} (id, project_key, title, forge_dir, forge_dir_external, worktree_dir, sort_order, archived, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1008,7 +1012,7 @@ function migrateBugs(db, workspacesFrom, dirNameToWsPath, nowIso) {
       // 两者皆不可得 → 隔离区（原行 JSON 全量留档，禁丢弃禁置 NULL）
       let projectKey = null
       const mapped = dirNameToWsPath.get(dirName)
-      if (mapped !== undefined) projectKey = projectKeyOf(mapped)
+      if (mapped !== undefined) projectKey = libProjectKeyOf(mapped)
       else if (DIR_NAME_RE.test(dirName)) projectKey = dirName
       const legacy = openExclusive(forgeDb)
       try {
@@ -1340,7 +1344,7 @@ export function main(argv) {
         try {
           if (hasTable(legacy, 'projects')) {
             for (const r of legacy.prepare(`SELECT ws_path FROM projects`).all()) {
-              dirNameToWsPath.set(`${flattenWorkspacePath(r.ws_path)}@${hash8OfPath(r.ws_path)}`, r.ws_path)
+              dirNameToWsPath.set(legacyDirNameOf(r.ws_path), r.ws_path)
             }
           }
         } finally {
@@ -2044,7 +2048,7 @@ export function runForgeDirsMigration(args) {
     try {
       if (hasTable(legacy, 'projects')) {
         for (const r of legacy.prepare(`SELECT ws_path FROM projects`).all()) {
-          dirNameToWsPath.set(`${flattenWorkspacePath(r.ws_path)}@${hash8OfPath(r.ws_path)}`, r.ws_path)
+          dirNameToWsPath.set(legacyDirNameOf(r.ws_path), r.ws_path)
         }
       }
     } finally {
@@ -2055,7 +2059,7 @@ export function runForgeDirsMigration(args) {
     const snapshot = JSON.parse(readFileSync(args.registry, 'utf8'))
     if (!Array.isArray(snapshot)) throw new Error('--registry 快照非数组（期望 [{ id, path }]）')
     for (const e of snapshot) {
-      const key = libProjectKeyOf(e.path)
+      const key = legacyDirNameOf(e.path) // 映射键 = 旧目录名口径（同 state.db 行键）
       if (!dirNameToWsPath.has(key)) dirNameToWsPath.set(key, e.path)
     }
   }
