@@ -206,3 +206,69 @@ describe('时序：先记下进入，再排入消息（共用时间线）', () =
     ])
   })
 })
+
+/**
+ * 跨包契约样本（forge-spec-command-ui 4）：project 侧 specSessionRequest 的预填字面量
+ * （产出方 plugins/project/ui/dock-tabs/overview/spec-tab.tsx，行序一致样本见同目录
+ * spec-tab.test.tsx「specSessionRequest」用例）。两插件不互相 import——project 侧以注释
+ * 指回本文件，本侧以该字面量样本指过去；任一侧改行序，两侧用例同时变红。
+ */
+const SPEC_PREFILL_SAMPLE = [
+  '/forge-spec',
+  '@.forge/specs/spec-a/',
+  '名称：标题 spec-a',
+  '标识：spec-a',
+  '状态：草稿',
+  '档位：ui',
+  'Goal·AC：2 · 5',
+  '已生成文档：',
+  '· spec.md',
+  '· prototype.html',
+  '· design',
+  '',
+  '我的意图：',
+].join('\n')
+
+describe('跨包契约：预填格式剥去首行后作为尾随文本原样排入', () => {
+  it('先记下进入，尾随文本（含 @ 行与空行）经 steer 原样排入、@ 行保持字面文本', () => {
+    const { calls, handler } = assemble(null)
+    const rawInput = SPEC_PREFILL_SAMPLE.split('\n').slice(1).join('\n')
+    const result = invoke(handler, fakeAgent(calls), rawInput)
+    expect(result.kind).toBe('success')
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'steer', message: expect.anything() },
+    ])
+    const messages = steerMessages(calls)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.role).toBe('user')
+    expect(messages[0]!.source).toEqual({ kind: 'user' })
+    // 单一文本块、全文逐字相等：@ 行不被展开为引用块，空行与清单行序保持原样
+    expect(messages[0]!.content).toEqual([{ type: 'text', text: rawInput }])
+    expect((messages[0]!.content[0] as { text: string }).text.split('\n')).toEqual([
+      '@.forge/specs/spec-a/',
+      '名称：标题 spec-a',
+      '标识：spec-a',
+      '状态：草稿',
+      '档位：ui',
+      'Goal·AC：2 · 5',
+      '已生成文档：',
+      '· spec.md',
+      '· prototype.html',
+      '· design',
+      '',
+      '我的意图：',
+    ])
+  })
+
+  it('回合中同样成立：挂起先记下进入，尾随文本原样排入', () => {
+    const { calls, handler } = assemble(3)
+    const rawInput = SPEC_PREFILL_SAMPLE.split('\n').slice(1).join('\n')
+    invoke(handler, fakeAgent(calls), rawInput)
+    expect(calls).toEqual([
+      { kind: 'intent' },
+      { kind: 'steer', message: expect.anything() },
+    ])
+    expect(steerMessages(calls)[0]!.content).toEqual([{ type: 'text', text: rawInput }])
+  })
+})
