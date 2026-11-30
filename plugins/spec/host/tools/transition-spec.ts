@@ -142,10 +142,14 @@ export function createTransitionSpecTool(deps: {
         properties: {
           spec: { type: "object", description: "Transitioned spec snapshot row (new status)." },
           next: {
-            type: ["object", "null"],
-            additionalProperties: true,
+            // nullable 写法照 enter_spec 的 slug 先例（oneOf 双支——additionalProperties: false
+            // 下 next 必须显式声明进 properties，可为 null 的支单独成节）。
+            oneOf: [
+              { type: "object", additionalProperties: true, description: "Stage decision captured via the question channel (review for draft→awaiting_approval, design for awaiting_approval→approved)." },
+              { type: "null", description: "This transition carries no stage question (rejection, return, and all other non-stage edges)." },
+            ],
             description:
-              "Stage decision captured via the question channel (review for draft→awaiting_approval, design for awaiting_approval→approved); null when this transition carries no stage question. Key absent outside the collab state.",
+              "Stage decision captured via the question channel; null when this transition carries no stage question. Key absent outside the collab state.",
           },
         },
         required: ["spec"],

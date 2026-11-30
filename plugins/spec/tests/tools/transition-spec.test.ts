@@ -8,7 +8,7 @@ import { createTransitionSpecTool } from "../../host/tools/transition-spec.js";
 import type { SpecRow, SpecStatus } from "../../host/db/row-types.js";
 import { initForgeSpecState } from "../../host/collab/projection.js";
 import type { PendingSpecIntents } from "../../host/collab/pending.js";
-import type { SpecAskFace } from "../../host/faces.js";
+import type { SpecAskFace, SpecAskQuestion } from "../../host/faces.js";
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
 import {
   AskCancelledStub,
@@ -506,5 +506,132 @@ describe("transition_spec 批准推荐项文案的 tier 变体", () => {
 
     expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_AUTO_LABEL_WITHOUT_TIER);
     expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 收口（3.3）：驳回（awaiting_approval → draft）与退回（awaiting_acceptance → in_progress）
+// 不带阶段问题——流转确认照常发起，阶段问题零发起，输出 next 为 null；阶段问题（第二次
+// 提问）被取消时与第一次取消同处理——concludeTurn 结束回合交还用户，不流转；输出 schema
+// 成功支显式声明可为 null 的 next 字段（nullable 写法照 enter_spec 的 slug 先例）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 无阶段问题边表驱动行：流转确认应答 + 期望目标状态 */
+const NON_STAGE_EDGES: readonly { name: string; from: SpecStatus; to: SpecStatus }[] = [
+  { name: "驳回（awaiting_approval → draft）", from: "awaiting_approval", to: "draft" },
+  { name: "退回（awaiting_acceptance → in_progress）", from: "awaiting_acceptance", to: "in_progress" },
+];
+
+describe("transition_spec 驳回与退回流转不发起阶段问题", () => {
+  for (const row of NON_STAGE_EDGES) {
+    it(`${row.name}：仅流转确认一次提问，流转成功且 next 为 null`, async () => {
+      const f = makeTransitionSpecFixture({
+        from: row.from,
+        answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }],
+      });
+      const result = (await f.run({ slug: "probe", to: row.to })) as { spec: SpecRow; next: unknown };
+
+      expect(f.askCalls).toHaveLength(1); // 仅流转确认，零阶段问题
+      expect(f.specs.calls).toEqual([{ slug: "probe", to: row.to }]);
+      expect(result.next).toBeNull();
+      expect(result.spec.specStatus).toBe(row.to);
+    });
+
+    it(`${row.name}：声明 user_granted 零提问，next 仍为 null`, async () => {
+      const f = makeTransitionSpecFixture({ from: row.from });
+      const result = (await f.run({ slug: "probe", to: row.to, user_granted: true })) as { next: unknown };
+
+      expect(f.askCalls).toHaveLength(0);
+      expect(f.specs.calls).toEqual([{ slug: "probe", to: row.to }]);
+      expect(result.next).toBeNull();
+    });
+  }
+});
+
+/**
+ * 第二次提问取消的局部夹具：与共享夹具同构，但取消按提问序号命中（第 rejectAt 次 ask
+ * 抛 AskCancelledStub，之前的次序按 answers 队列回放）——共享夹具的 askRejects 是全量
+ * 拒绝，命中不了「第二次才取消」的时序；替身仅在测试侧组合根装配。
+ */
+function makeStageCancelFixture(opts: { from: SpecStatus; rejectAt: number; answers?: readonly unknown[] }) {
+  const askCalls: { questions: readonly SpecAskQuestion[] }[] = [];
+  const concludeTurnCalls: number[] = [];
+  const answerQueue = [...(opts.answers ?? [])];
+  const collab: TransitionSpecCollabDeps = {
+    pending: { get: () => undefined } as unknown as PendingSpecIntents,
+    loggedOf: () => ({ active: true, slug: "probe" }),
+    askOf: () =>
+      ({
+        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
+          askCalls.push({ questions: request.questions });
+          if (askCalls.length === opts.rejectAt) throw new AskCancelledStub();
+          const answer = answerQueue.shift();
+          if (answer === undefined) throw new Error(`ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`);
+          return answer;
+        },
+      }) satisfies SpecAskFace,
+  };
+  const specs = {
+    calls: [] as { slug: string; to: SpecStatus }[],
+    getSpec() {
+      return { spec: rowOf(opts.from) };
+    },
+    transitionSpec(i: { slug: string; to: SpecStatus }) {
+      specs.calls.push({ slug: i.slug, to: i.to });
+      return rowOf(i.to);
+    },
+  };
+  const tool = createTransitionSpecTool({ specs: specs as never, collab });
+  const exec = {
+    agent: { session: { header: { cwd: CWD } } },
+    concludeTurn: () => concludeTurnCalls.push(1),
+  } as unknown as SpecToolExecFace;
+  return { tool, specs, askCalls, concludeTurnCalls, run: (args: unknown) => tool.execute(args, exec) as Promise<unknown> };
+}
+
+describe("transition_spec 阶段问题被取消：结束回合并交还用户，不流转", () => {
+  it("第二次提问（送审阶段问题）取消：与第一次取消同处理——concludeTurn 收束、零流转、next 为 null", async () => {
+    const f = makeStageCancelFixture({
+      from: "draft",
+      rejectAt: 2,
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }],
+    });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as { spec: SpecRow; next: unknown };
+
+    expect(f.askCalls).toHaveLength(2); // 确认成功 + 阶段问题取消
+    expect(f.concludeTurnCalls).toHaveLength(1);
+    expect(f.specs.calls).toEqual([]); // 零流转副作用
+    expect(result.next).toBeNull();
+    expect(result.spec.specStatus).toBe("draft"); // 回读流转前快照
+  });
+
+  it("第二次提问（批准阶段问题）取消：concludeTurn 收束、零流转", async () => {
+    const f = makeStageCancelFixture({
+      from: "awaiting_approval",
+      rejectAt: 2,
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }],
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+    expect(f.concludeTurnCalls).toHaveLength(1);
+    expect(f.specs.calls).toEqual([]);
+    expect(result.next).toBeNull();
+  });
+});
+
+describe("transition_spec 输出 schema：成功支显式声明可为 null 的 next 字段", () => {
+  it("next 走 enter_spec slug 先例的 oneOf 双支——object 支 + null 支，properties 显式声明", async () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    // withFailureVariant 老式写法：output.schema = { oneOf: [成功支, 失败支] }，取成功支
+    const schema = tool.output.schema as {
+      oneOf: readonly [{ properties: { next?: { oneOf?: readonly { type?: string }[] } } }, unknown];
+    };
+    const success = schema.oneOf[0];
+
+    const next = success.properties.next;
+    expect(next).toBeDefined(); // additionalProperties: false 下必须显式声明
+    const branches = next?.oneOf?.map((b) => b.type);
+    expect(branches).toContain("object");
+    expect(branches).toContain("null");
   });
 });
