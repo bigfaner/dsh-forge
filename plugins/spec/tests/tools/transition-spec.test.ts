@@ -10,6 +10,12 @@ import { initForgeSpecState } from "../../host/collab/projection.js";
 import type { PendingSpecIntents } from "../../host/collab/pending.js";
 import type { SpecAskFace } from "../../host/faces.js";
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
+import {
+  AskCancelledStub,
+  REVIEW_AUTO_ANSWER,
+  TRANSITION_AGREE_LABEL,
+  makeTransitionSpecFixture,
+} from "./exit-spec.test.js";
 
 const CWD = "Z:\\probe\\project";
 
@@ -136,5 +142,115 @@ describe("transition_spec 非协作路径零差异", () => {
     expect((cause as Error).message).toContain("ERR_SPEC_SESSION_ABSENT");
     expect(ask.asked.length).toBe(0);
     expect(specs.calls).toEqual([]); // 拒绝前置——零流转副作用
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 流转确认分支（roadmap-prompt-and-review-hint §二——并入 exit-spec.test.ts 的表驱动
+// 确认夹具）：协作态且未声明 user_granted 时发起流转确认（文案写明起点→目标，断言落在
+// ask 调用入参上）；拒绝 = ERR_SPEC_TRANSITION_DECLINED；取消 = concludeTurn 结束回合
+// 交还用户、不流转（concludeTurn 缺席时经诊断缝 warn 留痕）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 确认分支表驱动行 */
+interface ConfirmRow {
+  name: string;
+  args: Record<string, unknown>;
+  /** ask 预置应答队列（缺省 = 确认同意 + 送审 auto） */
+  answers?: readonly unknown[];
+  askRejects?: unknown;
+  withConcludeTurn?: boolean;
+  expectAsk: number;
+  /** 期望拒绝的错误码（设置 = 该行断言 rejects.toThrow） */
+  error?: string;
+  /** true = 期望 concludeTurn 收束回合（取消分支） */
+  expectConclude?: boolean;
+  /** true = 期望流转落库（transitionSpec 被调用） */
+  expectTransition?: boolean;
+  /** true = 期望诊断缝 warn 留痕（取消命中但 concludeTurn 缺席） */
+  expectDiagWarn?: boolean;
+}
+
+const CONFIRM_CASES: ConfirmRow[] = [
+  {
+    name: "AC1 协作态 + 未声明 user_granted: 先流转确认再阶段问题，同意后流转且 next 携带裁决",
+    args: { slug: "probe", to: "awaiting_approval" },
+    answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, REVIEW_AUTO_ANSWER],
+    expectAsk: 2,
+    expectTransition: true,
+  },
+  {
+    name: "AC1 声明 user_granted: true 跳过流转确认（零确认弹框），阶段问题照常发起",
+    args: { slug: "probe", to: "awaiting_approval", user_granted: true },
+    answers: [REVIEW_AUTO_ANSWER],
+    expectAsk: 1,
+    expectTransition: true,
+  },
+  {
+    name: "AC2 确认被拒绝（留在当前状态）: 拒绝且码为 ERR_SPEC_TRANSITION_DECLINED，零流转",
+    args: { slug: "probe", to: "awaiting_approval" },
+    answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: ["留在当前状态"] }] }],
+    expectAsk: 1,
+    error: "ERR_SPEC_TRANSITION_DECLINED",
+    expectTransition: false,
+  },
+  {
+    name: "AC3 确认被取消: concludeTurn() 结束回合交还用户，不流转",
+    args: { slug: "probe", to: "awaiting_approval" },
+    askRejects: new AskCancelledStub(),
+    expectAsk: 1,
+    expectConclude: true,
+    expectTransition: false,
+  },
+  {
+    name: "AC3 取消 + exec.concludeTurn 缺席: 判别仍命中、零流转，经诊断缝 warn 留痕",
+    args: { slug: "probe", to: "awaiting_approval" },
+    askRejects: new AskCancelledStub(),
+    withConcludeTurn: false,
+    expectAsk: 1,
+    expectTransition: false,
+    expectDiagWarn: true,
+  },
+];
+
+describe("transition_spec 流转确认（表驱动）", () => {
+  for (const row of CONFIRM_CASES) {
+    it(row.name, async () => {
+      const f = makeTransitionSpecFixture({ answers: row.answers, askRejects: row.askRejects, withConcludeTurn: row.withConcludeTurn });
+      if (row.error !== undefined) {
+        await expect(f.run(row.args)).rejects.toThrow(row.error);
+      } else {
+        await expect(f.run(row.args)).resolves.toBeDefined();
+      }
+      expect(f.askCalls).toHaveLength(row.expectAsk);
+      expect(f.specs.calls).toHaveLength(row.expectTransition === true ? 1 : 0);
+      expect(f.concludeTurnCalls).toHaveLength(row.expectConclude === true ? 1 : 0);
+      expect(f.diagCalls).toHaveLength(row.expectDiagWarn === true ? 1 : 0);
+      if (row.expectDiagWarn === true) expect(f.diagCalls[0]?.level).toBe("warn");
+    });
+  }
+
+  it("AC1 确认问询载荷：文案写明起点状态与目标状态（断言落在 ask 调用入参上）", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "draft",
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, REVIEW_AUTO_ANSWER],
+    });
+    await f.run({ slug: "probe", to: "awaiting_approval" });
+    expect(f.askCalls).toHaveLength(2);
+    const confirm = f.askCalls[0];
+    // 断言落在 ask 调用入参上：问询正文写明「从 <起点> 流转到 <目标>」
+    expect(confirm.questions[0]?.question).toContain("从 draft 流转到 awaiting_approval");
+    expect(confirm.questions[0]?.options.map((o) => o.label)).toContain(TRANSITION_AGREE_LABEL);
+    // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
+    expect(confirm.agent).toBeDefined();
+  });
+
+  it("AC3 取消路径回读不变行：输出为流转前快照（next: null）且零流转副作用", async () => {
+    const f = makeTransitionSpecFixture({ askRejects: new AskCancelledStub() });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as { spec: SpecRow; next: unknown };
+    expect(result.next).toBeNull();
+    expect(result.spec.specStatus).toBe("draft"); // 流转前快照，未落目标状态
+    expect(f.specs.calls).toEqual([]);
+    expect(f.concludeTurnCalls).toHaveLength(1);
   });
 });
