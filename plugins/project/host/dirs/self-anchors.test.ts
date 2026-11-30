@@ -2,11 +2,48 @@
 // forgeHome = resolveForgeHome 单点（patch 下发 > tasksHome dirname > dshHomePath 服务现查 >
 // 降级 ~/.dsh/forge + 「dshHomePath 缺席」warn）；workspaceRoot 经注入缝；projectRoot 取
 // resolveProjectKey 归拢的项目主检出（registryQuery 注入免 git）。
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canonicalizePath, projectKeyOf, resolveProjectKey } from '@dsh-forge/lib-path'
+import { canonicalizePath, FORGE_BASE_DIR_ENTRIES, projectKeyOf, resolveForgeDirs, resolveProjectKey } from '@dsh-forge/lib-path'
+
+// 注入侧单点规范化（forge-home-path-canonicalization AC-2）：目录联接入口作 dsh home，
+// 注册表解析出的 forge.home 指向联接目标（真实路径写法）；非 Windows 用符号链接，
+// 建不了则跳过并说明。
+describe('注入侧 dshHome 规范化（目录联接入口）', () => {
+  it('forge.home 指向联接目标；反例：入口拼写未经规范化即不相等', async () => {
+    const target = await mkdtemp(join(tmpdir(), 'self-anchors-junction-'))
+    await mkdir(join(target, 'forge'), { recursive: true })
+    const entry = `${target}-entry`
+    try {
+      try {
+        await symlink(target, entry, process.platform === 'win32' ? 'junction' : 'dir')
+      } catch {
+        console.warn('[self-anchors.test] 目录联接/符号链接建不了——跳过（文件系统或权限限制）')
+        return
+      }
+      const realTarget = canonicalizePath(entry)
+      const anchors = await createSelfAnchorsOf({
+        wsPathOf: async () => 'Z:\\ws\\demo',
+        forgeHome: join(entry, 'forge'),
+      })('p-1')
+      // 注入侧已规范化：dshHome = 联接目标（真实路径写法）
+      expect(anchors.dshHome).toBe(realTarget)
+      // 注册表 forge.home（纯 join 条目，零文件系统调用）解析为联接目标的真实路径写法
+      const resolved = resolveForgeDirs(
+        [{ source: 'forge.base', entries: FORGE_BASE_DIR_ENTRIES }],
+        { dshHome: anchors.dshHome, projectRoot: anchors.projectRoot, workspaceRoot: anchors.workspaceRoot },
+      )
+      expect(resolved['forge.home']).toBe(join(realTarget, 'forge'))
+      // 反例：未经规范化按入口拼写拼接的结果与之不同（纯字符串事实）
+      expect(join(entry, 'forge')).not.toBe(resolved['forge.home'])
+    } finally {
+      await rm(entry, { force: true }).catch(() => undefined)
+      await rm(target, { recursive: true, force: true })
+    }
+  })
+})
 import { createSelfAnchorsOf, resolveForgeHome } from './self-anchors.js'
 
 describe('resolveForgeHome（forge 根四级解析单点）', () => {

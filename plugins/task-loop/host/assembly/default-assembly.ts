@@ -16,6 +16,7 @@ import {
   dirKeyEntryShapeError,
   forgeDirOfWorkspace,
   resolveForgeDirs,
+  canonicalizePath,
   resolveProjectKey,
   type ForgeDirDeclaration,
 } from "@dsh-forge/lib-path";
@@ -342,6 +343,9 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     diag?.("[task-loop] 缺省装配缺席：home 未注入（config.home / env DSH_HOME 双缺）——域服务零 provide（降级不阻载）", "warn");
     return undefined;
   }
+  // 注入侧单点规范化（forge-home-path-canonicalization）：经注册表/规格目录缝注入的 dshHome
+  // 用真实路径拼写；db 打开路径维持 resolveTaskLoopHome 原值不变（本任务只收注入面）。
+  const injectedDshHome = canonicalizePath(home);
   let db: DomainDb;
   try {
     db = openDomainDb(home, config.dbFile !== undefined ? { file: config.dbFile } : {});
@@ -390,7 +394,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
               resolveWsPath,
               ...(config.resolveWsPathAsync !== undefined ? { resolveWsPathAsync: config.resolveWsPathAsync } : {}),
               ...(config.reflectOf !== undefined ? { reflectOf: config.reflectOf } : {}),
-              dshHome: home,
+              dshHome: injectedDshHome,
               diag,
             }),
           }
@@ -426,7 +430,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
               ? undefined
               : resolveSpecDirViaRegistry({
                   reflectOf: config.reflectOf,
-                  dshHome: home,
+                  dshHome: injectedDshHome,
                   workspaceRoot: ws,
                   slug,
                   ...(diag !== undefined ? { diag } : {}),

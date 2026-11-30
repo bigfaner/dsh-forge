@@ -65,6 +65,8 @@ export function createSelfAnchorsOf(
     // 未归拢分支同样规范化（bug 55ab9a8f——projectKey 大小写敏感，未规范化 wsPath 会让
     // project.runtime_dir 目录名与 resolveProjectKey 的 key 分裂）。
     const projectRoot = resolution.mainRoot ?? canonicalizePath(wsPath);
-    return { dshHome: dirname(deps.forgeHome), projectRoot, workspaceRoot: wsPath };
+    // 注入侧单点规范化（forge-home-path-canonicalization）：dshHome 以真实路径拼写注入——
+    // forge.home 条目保持纯 join，经注册表消费的派生路径由此单点统一为真实路径写法。
+    return { dshHome: canonicalizePath(dirname(deps.forgeHome)), projectRoot, workspaceRoot: wsPath };
   };
 }

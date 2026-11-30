@@ -3,11 +3,12 @@
 // （projectKey 直拼 {tasksHome}/{projectKey}——projectKey = deriveProjectKey(cwd) 同名制）
 // 必须对同一 cwd 产出同目录：projectKey 派生漂移（flatten/hash8 任意一段分叉）即红。
 import { execSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  canonicalizePath,
   deriveDirName,
   deriveTaskStoreDir,
   FORGE_BASE_DIR_ENTRIES,
@@ -20,6 +21,55 @@ import { TASK_LOOP_DIR_ENTRIES } from "../../host/forge-dir-entries.js";
 // 跨插件契约锚（仅测试面——host 代码零跨插件 import）：project 条目正本 + task-loop 条目
 // 合并解析 ≡ 落盘派生（task-loop d.ts 镜像声明的 project.runtime_dir 漂移即红）
 import { PROJECT_DIR_ENTRIES } from "../../../project/host/dirs/project-entries.js";
+import { KNOWLEDGE_DIR_ENTRIES } from "../../../knowledge/host/index.js";
+import { EXPERT_SQUAD_DIR_ENTRIES } from "../../../expert-squad/host/index.js";
+
+// 注入侧单点规范化（forge-home-path-canonicalization AC-3 单元等价口径）：联接入口 dsh home
+// 经注入侧规范化后，注册表派生（forge.home / task_loop.runtime_dir / task_loop.task_dir /
+// knowledge.global / expert_squad.experts）全为真实路径写法；未归拢分支工作区同样以真实
+// 主检出拼写派生。联接/符号链接建不了则跳过并说明。工具面真机取证归任务 6 兜底。
+it("注入侧规范化：联接入口 dsh home → 注册表派生全为真实路径写法（逐条目核对，含未归拢分支）", () => {
+  const target = mkdtempSync(join(tmpdir(), "task-loop-seam-junction-"));
+  mkdirSync(join(target, "forge"), { recursive: true });
+  const entry = `${target}-entry`;
+  try {
+    try {
+      symlinkSync(target, entry, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      console.warn("[dual-memory-seam.test] 目录联接/符号链接建不了——跳过（文件系统或权限限制）");
+      return;
+    }
+    const realTarget = canonicalizePath(entry);
+    // 未归拢分支：大小写变体工作区（不落 .forge/worktrees 标记）——projectRoot 以真实拼写派生
+    const wsReal = mkdtempSync(join(tmpdir(), "task-loop-seam-ws-"));
+    const wsCased = wsReal.replace(/([a-zA-Z])/, (c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
+    if (canonicalizePath(wsCased) !== wsReal) return; // 大小写敏感文件系统——变体构造不了，跳过并说明
+    const resolution = resolveProjectKey(wsCased, { registryQuery: () => undefined });
+    const projectRoot = resolution.mainRoot ?? canonicalizePath(wsCased);
+    const resolved = resolveForgeDirs(
+      [
+        { source: "forge.base", entries: FORGE_BASE_DIR_ENTRIES },
+        { source: "dirKeys.project", entries: PROJECT_DIR_ENTRIES },
+        { source: "dirKeys.task_loop", entries: TASK_LOOP_DIR_ENTRIES },
+        { source: "dirKeys.knowledge", entries: KNOWLEDGE_DIR_ENTRIES },
+        { source: "dirKeys.expert_squad", entries: EXPERT_SQUAD_DIR_ENTRIES },
+      ],
+      // 注入侧口径：dshHome 已规范化（self-anchors / task-loop 注入面同一单点）
+      { dshHome: canonicalizePath(entry), projectRoot, workspaceRoot: wsCased },
+      { slug: "feat-x", localId: "2.1" },
+    );
+    expect(resolved["forge.home"]).toBe(join(realTarget, "forge"));
+    // 反例：未经规范化按入口拼写拼接的结果与之不同（纯字符串事实）
+    expect(join(entry, "forge")).not.toBe(resolved["forge.home"]);
+    for (const key of ["task_loop.runtime_dir", "task_loop.task_dir", "knowledge.global", "expert_squad.experts"]) {
+      // 逐条目核对：派生输出落在联接目标（真实路径）子树内
+      expect(resolved[key].startsWith(realTarget), `${key} 应为真实路径写法：${resolved[key]}`).toBe(true);
+    }
+  } finally {
+    rmSync(entry, { recursive: true, force: true });
+    rmSync(target, { recursive: true, force: true });
+  }
+});
 
 function config(tasksHome: string): { home: string; dbFile: string; tasksHome: string } {
   return { home: mkdtempSync(join(tmpdir(), "task-loop-seam-")), dbFile: ":memory:", tasksHome };
