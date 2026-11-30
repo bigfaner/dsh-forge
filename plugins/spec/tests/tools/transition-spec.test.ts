@@ -146,6 +146,68 @@ describe("transition_spec 非协作路径零差异", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 阶段问题的发起条件（roadmap-prompt-and-review-hint §二）：先流转确认、后阶段问题，
+// 两次先后独立；声明 user_granted 只跳过第一次。断言提问调用次数与内容——由题干常量
+// （stage-questions 单点导出）区分是哪一次提问。
+// ─────────────────────────────────────────────────────────────────────────────
+
+import {
+  DESIGN_PROCEED_QUESTION_ID,
+  REVIEW_DISPATCH_QUESTION_ID,
+  fillSpecTitle,
+  DESIGN_PROCEED_QUESTION_TEMPLATE,
+  REVIEW_DISPATCH_QUESTION_TEMPLATE,
+} from "../../host/collab/stage-questions.js";
+
+/** 批准阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项） */
+const DESIGN_AUTO_ANSWER = {
+  answers: [{ id: "forge-spec-design-proceed", selected: ["做设计，范围按 tier 自动确定（推荐）"] }],
+};
+
+describe("transition_spec 阶段问题的发起条件", () => {
+  it("送审流转：流转确认同意后发起阶段问题（是否派专家评审），next 携带 review 裁决", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "draft",
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, REVIEW_AUTO_ANSWER],
+    });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as { next: unknown };
+
+    expect(f.askCalls).toHaveLength(2); // 第一次流转确认 + 第二次阶段问题
+    // 题干常量区分：第二次提问 = 送审阶段问题（是否派专家评审）
+    expect(f.askCalls[1]?.questions[0]?.id).toBe(REVIEW_DISPATCH_QUESTION_ID);
+    expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(REVIEW_DISPATCH_QUESTION_TEMPLATE, "probe"));
+    expect(result.next).toEqual({ review: { dispatch: true, dimensions: "auto" } });
+    expect(f.specs.calls).toHaveLength(1);
+  });
+
+  it("批准流转：流转确认同意后发起阶段问题（是否做设计），next 携带 design 裁决", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "awaiting_approval",
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, DESIGN_AUTO_ANSWER],
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+    expect(f.askCalls).toHaveLength(2);
+    // 题干常量区分：第二次提问 = 批准阶段问题（是否做设计）
+    expect(f.askCalls[1]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID);
+    expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
+    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]);
+  });
+
+  it("声明 user_granted：跳过流转确认（零确认弹框），但目标状态带阶段问题时仍发起阶段问题", async () => {
+    const f = makeTransitionSpecFixture({ from: "awaiting_approval", answers: [DESIGN_AUTO_ANSWER] });
+    const result = (await f.run({ slug: "probe", to: "approved", user_granted: true })) as { next: unknown };
+
+    expect(f.askCalls).toHaveLength(1); // 仅阶段问题，无流转确认
+    expect(f.askCalls[0]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID);
+    expect(f.askCalls[0]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
+    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 流转确认分支（roadmap-prompt-and-review-hint §二——并入 exit-spec.test.ts 的表驱动
 // 确认夹具）：协作态且未声明 user_granted 时发起流转确认（文案写明起点→目标，断言落在
 // ask 调用入参上）；拒绝 = ERR_SPEC_TRANSITION_DECLINED；取消 = concludeTurn 结束回合
