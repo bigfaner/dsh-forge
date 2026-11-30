@@ -89,4 +89,39 @@ describe('useForgeProjects 装配时序竞速（mount 未落座首拉失败）',
     expect(calls).toBe(1)
     act(() => root.unmount())
   })
+
+  it('error 相位滞留跨插件重载：终态再发布（新代际落座）→ 常驻等待者自动重取 → ready（bug 05c726ae 残留二）', async () => {
+    // 场景复刻：旧代际 boot 窗口首拉失败且落座重取又失败（error 滞留）→ 插件热重载
+    // reset+$mount 后新代际落座再发布终态 → hook 无 effect 重跑也必须自动恢复。
+    markForgeRemoteMountSettled() // 旧代际已落座
+    let available = false
+    let calls = 0
+    const makeClient: RpcClientFactory = () => {
+      calls += 1
+      const client = { projects: { list: async () => {
+        if (!available) throw new Error('官方 forge remote 面缺席（forgeProjects.list）')
+        return [{ id: 'p-recovered' }]
+      } } }
+      return client as unknown as ReturnType<RpcClientFactory>
+    }
+    const seen: ProjectsPhase[] = []
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(<Probe makeClient={makeClient} onPhase={(p) => seen.push(p)} />)
+    })
+    await flush()
+    expect(seen.at(-1)).toMatchObject({ phase: 'error' })
+    expect(calls).toBe(1)
+    // 插件热重载：reset（清终态锚）→ 新代际落座 mark 再发布
+    await act(async () => {
+      delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      markForgeRemoteMountSettled()
+      available = true
+    })
+    await flush()
+    expect(seen.at(-1)).toMatchObject({ phase: 'ready', projects: [{ id: 'p-recovered' }] })
+    expect(calls).toBe(2)
+    act(() => root.unmount())
+  })
 })

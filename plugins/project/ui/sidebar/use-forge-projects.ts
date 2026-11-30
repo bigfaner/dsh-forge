@@ -9,7 +9,7 @@
 // 1.38 正典化口径），官方宿主/壳宿主双态同一通路。
 import { useCallback, useEffect, useState } from 'react'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
-import { createForgeRpcClient, forgeRemoteMountSettled, waitForRemoteMountSettled, type RpcClientFactory } from '../rpc.js'
+import { createForgeRpcClient, forgeRemoteMountSettled, waitForNextRemoteMountSettled, waitForRemoteMountSettled, type RpcClientFactory } from '../rpc.js'
 
 /** 项目列表相位 */
 export type ProjectsPhase =
@@ -32,7 +32,8 @@ export async function fetchProjectsPhase(makeClient: RpcClientFactory): Promise<
 
 /**
  * 拉取 forge:projects/list（mount + refreshKey 变化 + 显式重试 + 静默重拉；remote
- * contribution 未落座期的首拉失败不算错误——保持 loading，落座后重取一次）。
+ * contribution 未落座期的首拉失败不算错误——保持 loading，落座后重取一次；error 相位
+ * 常驻订阅 mount 终态再发布——插件重载新代际落座即自动重取，不滞留跨代际）。
  * @param refreshKey - 刷新锚（workspace 归属快照对象——身份变化即重拉）
  * @param makeClient - RPC client 构造器（缺省 = Typert 真身；注入 = 测试面）
  */
@@ -55,6 +56,18 @@ export function useForgeProjects(
         next = await fetchProjectsPhase(makeClient)
       }
       if (alive) setState(next)
+      // 代际重取常驻等待者（bug 05c726ae 残留二）：插件热重载 reset+$mount 后新代际落座
+      // 会再发布一次 mount 终态，而本 effect 依赖（nonce/refreshKey/makeClient）不随代际
+      // 变化——error 相位若无等待者即滞留跨代际（面已健康、UI 钉死需手动重试）。error 下
+      // 常驻订阅：每次终态再发布即重取，成功翻 ready，仍失败刷新 error 并继续等下一代际
+      // （纯事件驱动零轮询；ready 相位不挂等待者，刷新锚照常承接）。
+      while (alive && next.phase === 'error') {
+        await waitForNextRemoteMountSettled()
+        if (!alive) return
+        next = await fetchProjectsPhase(makeClient)
+        if (!alive) return
+        setState(next)
+      }
     })()
     return () => {
       alive = false

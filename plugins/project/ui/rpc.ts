@@ -110,6 +110,17 @@ export function forgeRemoteMountSettled(): boolean {
  */
 export function waitForRemoteMountSettled(): Promise<void> {
   if (remoteMountSettled()) return Promise.resolve()
+  return waitForNextRemoteMountSettled()
+}
+
+/**
+ * 等下一次 mount 终态发布（无条件版——不看现态，纯等下一次 markForgeRemoteMountSettled
+ * 唤醒）：消费方 = useForgeProjects error 相位的代际重取常驻等待者——插件热重载 reset+
+ * $mount 后新代际落座即再发布一次，effect 依赖不随代际变化的消费方靠它跨代际重取
+ * （bug 05c726ae 残留二：error 相位滞留跨插件重载，面已健康而 UI 钉死需手动重试）。
+ * 与 waitForRemoteMountSettled 的区别 = 已落座不即刻 resolve（否则常驻等待者空转）。
+ */
+export function waitForNextRemoteMountSettled(): Promise<void> {
   return new Promise<void>((resolve) => {
     const scope = globalScopeOf()
     let waiters = scope[FORGE_REMOTE_MOUNT_WAITERS_KEY]
