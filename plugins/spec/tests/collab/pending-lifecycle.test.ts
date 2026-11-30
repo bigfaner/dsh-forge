@@ -1,0 +1,114 @@
+// 单测 —— 挂起意图的保留、覆盖与丢弃（spec-review-and-design 2.2）：
+//   1. pre-step 被拒绝或中止但回合继续：挂起不写入，保留到下一个被接受的 pre-step；
+//   2. 回合终止：尚未写入的挂起被丢弃，状态以日志为准；
+//   3. 同一边界上先后挂起进入与退出：单槽后到覆盖，只有最后一个写入为事件。
+// 判据中的 enter_spec / exit_spec 调用以 pending 模块导出的等价入口覆盖
+// （工具文件由 4.1 与 5.1 交付）；替身日志与替身回合边界仅在测试组合根注入。
+import { describe, expect, it } from 'vitest'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  PendingSpecIntents,
+  createSpecPreStepListener,
+  discardPendingSpecIntent,
+  recordSpecIntent,
+  type ForgeSpecEventSink,
+  type ForgeSpecState,
+  type SpecIntentDeps,
+} from '../../host/collab/pending.js'
+
+/** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
+class FakeSink implements ForgeSpecEventSink {
+  readonly appended: ForgeSpecState[] = []
+  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+    expect(type).toBe('forge/spec')
+    this.appended.push(data)
+  }
+}
+
+/** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
+const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) })
+
+/** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起。 */
+const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink } => {
+  const sink = new FakeSink()
+  return { deps: { sink, agents: fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
+}
+
+const enterWithSlug = (slug: string): ForgeSpecState => ({ active: true, slug })
+const exitCollab = (): ForgeSpecState => ({ active: false, slug: null })
+
+/** 跑一轮 pre-step：signal 携带中止状态，next 决定被接受与否。 */
+const runPreStep = (
+  deps: SpecIntentDeps,
+  session: object,
+  signal: AbortSignal,
+  next: () => Promise<{ kind: string }>,
+): Promise<{ kind: string }> => createSpecPreStepListener(deps)({ agent: { session }, signal }, next)
+
+describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不写入，保留到下一个被接受的 pre-step', () => {
+  it('被拒绝的 pre-step 不写入，随后被接受的 pre-step 补写挂起', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'reject' }))
+    expect(sink.appended).toEqual([])
+    expect(deps.pending.get(session)).toEqual(enterWithSlug('spec-a'))
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([enterWithSlug('spec-a')])
+    expect(deps.pending.get(session)).toBeUndefined()
+  })
+
+  it('中止的 pre-step 不写入，回合继续时挂起原样保留', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    const controller = new AbortController()
+    controller.abort()
+    await runPreStep(deps, session, controller.signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([])
+    expect(deps.pending.get(session)).toEqual(enterWithSlug('spec-a'))
+  })
+})
+
+describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态以日志为准', () => {
+  it('丢弃后槽清空，后续被接受的 pre-step 零写入', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    discardPendingSpecIntent(deps, session)
+    expect(deps.pending.get(session)).toBeUndefined()
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([])
+  })
+})
+
+describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆盖，只有最后一个写入为事件', () => {
+  it('先挂起进入、再挂起退出，被接受的 pre-step 只写退出事件', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    recordSpecIntent(deps, session, exitCollab())
+    expect(deps.pending.get(session)).toEqual(exitCollab())
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([exitCollab()])
+  })
+
+  it('先挂起退出、再挂起进入，被接受的 pre-step 只写进入事件', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, exitCollab())
+    recordSpecIntent(deps, session, enterWithSlug('spec-b'))
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
+  })
+
+  it('拒绝边界之后发生覆盖：拒绝保留的是最新意图，接受时只写它', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'reject' }))
+    recordSpecIntent(deps, session, exitCollab())
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([exitCollab()])
+  })
+})
