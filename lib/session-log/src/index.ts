@@ -90,6 +90,47 @@ export function decodeSessionLog(
   return events
 }
 
+/** 单帧文本中指定类型的最后一条事件（帧内行序即事件序，倒序行扫描取首个命中） */
+function lastMatchInFrame(text: string, type: string): SessionEvent | undefined {
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (line === '') continue
+    try {
+      const event = JSON.parse(line) as SessionEvent
+      if (event.type === type) return event
+    } catch {
+      // 帧内非 JSON 行跳过
+    }
+  }
+  return undefined
+}
+
+/**
+ * 从尾读：自最后一帧倒序扫描，返回指定类型的最后一条事件，命中即停——
+ * 命中帧之后的更早帧不再解码。未压缩 .jsonl 与压缩形态同语义。
+ */
+export function readLastSessionEvent(
+  raw: Buffer,
+  type: string,
+  deps: SessionLogDecoderDeps = defaultDeps,
+): SessionEvent | undefined {
+  if (!isZstdFrameStart(raw, 0)) return lastMatchInFrame(raw.toString('utf8'), type)
+
+  const bounds = frameBounds(raw)
+  for (let i = bounds.length - 1; i >= 0; i--) {
+    const [start, end] = bounds[i]!
+    try {
+      const text = deps.decompressFrame(raw.subarray(start, end)).toString('utf8')
+      const event = lastMatchInFrame(text, type)
+      if (event !== undefined) return event
+    } catch {
+      // magic 误报帧跳过——事件面以可解帧为准
+    }
+  }
+  return undefined
+}
+
 /** 已解码事件列表的按类型过滤（与 decodeSessionLog 的 types 口径一致） */
 export function filterByType(
   events: readonly SessionEvent[],
