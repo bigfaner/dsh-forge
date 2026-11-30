@@ -54,8 +54,22 @@ import {
   makeSpecStageSection,
   type SpecCollabSectionDeps,
 } from "./collab/sections.js";
-import { PendingSpecIntents } from "./collab/pending.js";
-import { initForgeSpecState } from "./collab/projection.js";
+import {
+  PendingSpecIntents,
+  type AgentsTurnBoundaryFace,
+  type SpecIntentDeps,
+} from "./collab/pending.js";
+import {
+  initForgeSpecState,
+  registerForgeSpecProjection,
+  type ForgeSpecProjectionHandle,
+  type ForgeSpecState,
+  type SessionProjectionsFace,
+} from "./collab/projection.js";
+import { createEnterSpecTool } from "./tools/enter-spec.js";
+import { createExitSpecTool } from "./tools/exit-spec.js";
+import type { SpecToolDefinition, SpecToolExecFace } from "./tools/faces.js";
+import type { SpecAskFace } from "./faces.js";
 import type { SpecStatus } from "./db/row-types.js";
 
 // docs 读域（plugin-spec 1.10 收编——forgeDocs 双锚兼容读域出口；装配层 consume）
@@ -321,6 +335,177 @@ export function registerSpecToolFamily(
   }
 }
 
+/** 失败码：投影服务未就绪时两协作工具的统一拒绝码（spec-review-and-design 工具表） */
+const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
+
+/** 投影服务未就绪 typed-ish Error（message 前缀 + code 属性承载判据；callToolFace 无码成员不吞——fail-loud 重抛） */
+function specStateUnavailableError(cause: string): Error {
+  const error = new Error(`${ERR_SPEC_STATE_UNAVAILABLE}: 投影服务未就绪——${cause}`);
+  (error as { code?: string }).code = ERR_SPEC_STATE_UNAVAILABLE;
+  return error;
+}
+
+/** sessionProjections 官方缝防御读取（register 方法在场的对象；缺席/劣形/抛错 = undefined） */
+function sessionProjectionsFaceOf(ctx: unknown): SessionProjectionsFace | undefined {
+  try {
+    const face = (ctx as { sessionProjections?: unknown }).sessionProjections;
+    if (face !== null && typeof face === "object" && typeof (face as SessionProjectionsFace).register === "function") {
+      return face as SessionProjectionsFace;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** agents 回合边界官方缝防御读取（turnBoundaryOf 方法在场的对象；缺席/劣形/抛错 = undefined） */
+function agentsTurnBoundaryFaceOf(ctx: unknown): AgentsTurnBoundaryFace | undefined {
+  try {
+    const face = (ctx as { agents?: unknown }).agents;
+    if (face !== null && typeof face === "object" && typeof (face as AgentsTurnBoundaryFace).turnBoundaryOf === "function") {
+      return face as AgentsTurnBoundaryFace;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * userQuestions 提问通道缝防御读取（官方 exit_plan_mode 同径——ctx.reflect.get('userQuestions')，
+ * 点分键合法径；ask 方法在场才注入，缺席 = exit_spec 走 ERR_SPEC_CONFIRM_UNAVAILABLE 分支）。
+ */
+function userQuestionsFaceOf(ctx: unknown): SpecAskFace | undefined {
+  try {
+    const face = (ctx as SpecPluginCtx).reflect?.get?.("userQuestions") as { ask?: unknown } | undefined;
+    if (face !== undefined && face !== null && typeof face.ask === "function") {
+      return face as unknown as SpecAskFace;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 协作状态两工具装配缝（spec-review-and-design 6.2——工具表「常驻注册」）：
+ * enter_spec / exit_spec 不按协作状态动态放行——激活与未激活两种投影下注册清单恒含两员。
+ * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
+ * 句柄就绪前 / sessionProjections 缝缺席 / 注册失败 = 投影服务未就绪，两工具 execute 调用期
+ * 以 ERR_SPEC_STATE_UNAVAILABLE 拒绝（fail-loud 拒在调用期，注册本身不受影响）。
+ * 回合边界读缝：官方 agents 服务 turnBoundaryOf；缺席 = 降级为无开启回合（意图立即写入）——
+ * warn 留痕不阻载。
+ * 会话日志写入缝：官方 session.append——会话对象在工具 execute 边界绑定（recordSpecIntent
+ * 的 sink 切片无 session 参数，装配侧以闭包绑定补齐；绑定发生在工具执行体同步段之前，
+ * 单线程语义下写入取值安全）。
+ * 提问通道缝：ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode 同径；缺席不注入）。
+ * @returns 注册的两工具定义（测试面）与注销器（unmount 全撤回）。
+ */
+export function registerCollabTools(
+  ctx: unknown,
+  services: SpecAssembly | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): { dispose: () => void; tools: readonly SpecToolDefinition[] } {
+  const toolsFace = toolsFaceOf(ctx);
+  const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
+  if (register === undefined) {
+    diag("[spec] ctx.tools.register 缺席——协作状态两工具零注册（降级不阻载）", "warn");
+    return { dispose: () => {}, tools: [] };
+  }
+
+  // 投影句柄：就绪前/缝缺席/注册失败 = 调用期 ERR_SPEC_STATE_UNAVAILABLE（fail-loud）
+  let projection: ForgeSpecProjectionHandle | undefined;
+  let unavailableCause = "投影句柄尚未就绪";
+  const sessionProjections = sessionProjectionsFaceOf(ctx);
+  if (sessionProjections === undefined) {
+    unavailableCause = "sessionProjections 服务缺席";
+    diag("[spec] sessionProjections 缝缺席——协作状态投影未接线（enter_spec/exit_spec 调用将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝）", "warn");
+  } else {
+    registerForgeSpecProjection(sessionProjections)
+      .then((handle) => {
+        projection = handle;
+      })
+      .catch((cause: unknown) => {
+        unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`;
+        diag(`[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`, "error");
+      });
+  }
+
+  const loggedOf = (session: object): ForgeSpecState => {
+    if (projection === undefined) throw specStateUnavailableError(unavailableCause);
+    try {
+      return projection.stateOf(session);
+    } catch (cause) {
+      throw specStateUnavailableError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const agentsFace = agentsTurnBoundaryFaceOf(ctx);
+  if (agentsFace === undefined) {
+    diag("[spec] agents 缝缺席——回合边界退化为无开启回合（协作意图恒立即写入，降级不阻载）", "warn");
+  }
+  const agents: AgentsTurnBoundaryFace = agentsFace ?? { turnBoundaryOf: () => ({ openTurnStartSeq: null }) };
+
+  const boundSession: { session: object | undefined } = { session: undefined };
+  const intent: SpecIntentDeps = {
+    sink: {
+      append: (type, data) => {
+        const session = boundSession.session;
+        if (session === undefined) throw specStateUnavailableError("工具执行会话上下文缺席");
+        (session as { append(type: string, data: unknown): void }).append(type, data);
+      },
+    },
+    agents,
+    pending: new PendingSpecIntents(),
+  };
+
+  const tools: readonly SpecToolDefinition[] = [
+    createEnterSpecTool({
+      loggedOf,
+      intent,
+      querySpec: (slug) => querySpecStatusBridge(services, slug),
+    }),
+    createExitSpecTool({ loggedOf, intent, ask: userQuestionsFaceOf(ctx) }),
+  ];
+  const registered: SpecToolDefinition[] = [];
+  const disposers: (() => void)[] = [];
+  for (const definition of tools) {
+    // 会话绑定 wrapper：execute 边界把 exec.agent.session 交给 sink 闭包（同步段取值安全）
+    const bound: SpecToolDefinition = {
+      ...definition,
+      execute: async (args: unknown, exec: SpecToolExecFace) => {
+        boundSession.session = exec.agent?.session;
+        try {
+          return await definition.execute(args, exec);
+        } finally {
+          boundSession.session = undefined;
+        }
+      },
+    };
+    try {
+      disposers.push(register(bound));
+      registered.push(bound);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      diag(`[spec] collab tool register failed (${definition.name}): ${message}`, "error")
+    }
+  }
+  diag("[spec] 协作状态两工具注册完成：enter_spec / exit_spec（常驻注册——不按协作状态放行）", "info");
+  return {
+    tools: registered,
+    dispose: () => {
+      for (const dispose of disposers) {
+        try {
+          dispose();
+        } catch {
+          // 宿主注销面异常隔离——卸载收口不外抛
+        }
+      }
+      diag("[spec] 协作状态两工具注销收口：enter_spec / exit_spec 全量撤回", "info");
+    },
+  };
+}
+
 // 类型出口（装配面锚——宿主/测试消费：六动词定义组与注册名单单源）
 export { createSpecTools, FORGE_SPEC_TOOL_NAMES } from "./tools/index.js"
 export type { SpecTools, SpecToolDeps } from "./tools/index.js"
@@ -420,13 +605,18 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
   let disposeToolFamily: (() => void) | undefined
+  let disposeCollabTools: (() => void) | undefined
   if (services !== undefined) {
     provideSpecsService(ctx, services, diag)
     disposeToolFamily = registerSpecToolFamily(ctx, services, diag).dispose
     registerSpecTypertFromCordis(ctx, services, diag)
+    // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态放行；
+    // 投影未就绪拒在调用期 ERR_SPEC_STATE_UNAVAILABLE）
+    disposeCollabTools = registerCollabTools(ctx, services, diag).dispose
   }
   return () => {
     // 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
+    disposeCollabTools?.()
     disposeToolFamily?.()
     disposeDirKeys()
     disposePromptSections()
@@ -523,7 +713,9 @@ function registerPipelineDirsRender(
 // 名单（bug ac27ab1a——签发 projectId 的生态正源，点分键 reflect.get 合法径；task-loop
 // host/index.ts:309 先例同径，缺席 fail-soft 降级 + 诊断留痕）。
 // reflect/emit 经防御读取消费（try/catch fail-soft），不入名单（task-loop 同型——具名服务
-// provide 与事件混入为宿主根面）。
-specCordisPlugin.inject = ["tools", "systemPrompt", "workspaceRegistry", "forge.projects"] as const
+// provide 与事件混入为宿主根面）。sessionProjections = 协作状态投影注册正门 + agents =
+// 回合边界读缝（spec-review-and-design 6.2——两缝缺席时协作面在装配期降级留痕、
+// 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。
+specCordisPlugin.inject = ["tools", "systemPrompt", "workspaceRegistry", "forge.projects", "sessionProjections", "agents"] as const
 
 export default specCordisPlugin

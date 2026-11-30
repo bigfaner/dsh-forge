@@ -61,7 +61,8 @@ describe("default plugin（cordis 装配入口——三态可观测）", () => {
       const dispose = specPlugin(t.ctx, c);
       // 目录键声明（dirKeys.spec）先于域服务 provide——纯声明不依赖 db
       expect(t.provided.map((p) => p.name)).toEqual([SPEC_DIR_KEYS_SERVICE_NAME, FORGE_SPECS_SERVICE_KEY]);
-      expect(t.registered).toEqual([...FORGE_SPEC_TOOL_NAMES]);
+      // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态动态放行）
+      expect(t.registered).toEqual([...FORGE_SPEC_TOOL_NAMES, "enter_spec", "exit_spec"]);
       dispose();
       expect(t.registered).toEqual([]);
     } finally {
