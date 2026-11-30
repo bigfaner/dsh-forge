@@ -137,8 +137,8 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     ]) {
       expect(text).toContain(path);
     }
-    // 本 Spec 不写技能名 to-design（由 roadmap-prompt-and-hint Spec 发布时补入）。
-    expect(text).not.toContain("to-design");
+    // 设计规则指向 to-design 技能（roadmap-prompt-and-review-hint 5.3）。
+    expect(text).toContain("to-design");
     expect(text).not.toContain("to_design");
   });
 
