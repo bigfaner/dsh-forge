@@ -351,7 +351,7 @@ export function OverviewTab({
   now,
 }: OverviewTabProps): ReactNode {
   // 初始态（4.2）：挂载即带任务聚焦（pill 点击 → dock 首开概览 tab）= 任务子 tab 起步；
-  // 否则缺省子 tab = 任务（initialOverviewFilter 单源）
+  // 否则缺省子 tab = Spec（initialOverviewFilter 单源）
   const [filter, setFilter] = useState<OverviewFilterState>(() =>
     focusTasksNonce === undefined ? initialOverviewFilter() : switchSubtab(initialOverviewFilter(), 'tasks'),
   )

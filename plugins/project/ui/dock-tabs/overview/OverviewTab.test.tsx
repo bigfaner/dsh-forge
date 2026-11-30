@@ -292,7 +292,7 @@ describe('OverviewFrame 错误三态', () => {
 })
 
 describe('OverviewTab（状态 + 装载胶水——静态首装面）', () => {
-  it('首装 = 面板骨架 + 任务子 tab（门关期默认——effect 不跑；数据装载归 overview-data 单测与 e2e）', () => {
+  it('首装 = 面板骨架 + Spec 子 tab（缺省默认——effect 不跑；数据装载归 overview-data 单测与 e2e）', () => {
     const markup = renderToStaticMarkup(
       <OverviewTab projectId="p-1" makeClient={(() => ({})) as never} now={NOW} />,
     )

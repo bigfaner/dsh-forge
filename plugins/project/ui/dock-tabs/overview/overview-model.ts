@@ -46,10 +46,10 @@ export interface OverviewFilterState {
   readonly headOpen: boolean
 }
 
-/** 初始态（默认子 tab = 任务；排序默认活跃优先；ov-head 默认折叠） */
+/** 初始态（默认子 tab = Spec；排序默认活跃优先；ov-head 默认折叠） */
 export function initialOverviewFilter(): OverviewFilterState {
   return {
-    subtab: 'tasks',
+    subtab: 'spec',
     search: '',
     sort: 'active',
     activeStatuses: new Set<TaskStatus>(),
