@@ -37,8 +37,29 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("挂 Spec");
   });
 
-  it("有锚 → 起步规则不注入（阶段专属规则归后续任务，骨架返回空串）", () => {
-    for (const status of ["draft", "awaiting_approval", "approved", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
+  it("无锚（起步）→ 段含 Roadmap → Milestone → Spec 挂链与工具用法（3.4 AC1）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("挂链");
+    for (const tool of ["create_roadmap", "create_milestone", "move_milestone", "query_roadmap"]) {
+      expect(text).toContain(tool);
+    }
+  });
+
+  it("无锚（起步）→ 段含 Milestone 达成判定（挂链 specs 全 completed）与验收动作（3.4 AC2）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("达成判定");
+    expect(text).toContain("completed");
+    expect(text).toContain("transition_milestone");
+    expect(text).toContain("transition_roadmap");
+    expect(text).toContain("human-only");
+  });
+
+  it("有锚 → 起步规则不注入；awaiting_approval 注入送审评审规则（3.4 AC3）", () => {
+    const approval = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    expect(approval).not.toBe("");
+    expect(approval).toContain("ask_user_question");
+    expect(approval).toContain("征询用户是否派专家评审");
+    for (const status of ["draft", "approved", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
       expect(renderSpecStageSection(ACTIVE_ANCHOR, status)).toBe("");
     }
     expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe("");

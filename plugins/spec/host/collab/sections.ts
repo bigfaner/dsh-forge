@@ -61,9 +61,9 @@ export const SPEC_STAGE_SECTION_ORDER = 512;
 
 /**
  * forge:spec-stage 段渲染纯函数（骨架）。
- * 非协作态 → 空串；无锚（起步）→ 起步规则（本任务注入前两条：档位判定、
- * 按可持续交付的增量拆批——文案自常驻段与 grilling 迁入）；有锚 → 阶段专属规则
- * （送审评审规则 / 设计规则等）归后续任务承载，骨架先行返回空串。
+ * 非协作态 → 空串；无锚（起步）→ 起步规则（档位判定、按可持续交付的增量拆批、
+ * Roadmap → Milestone → Spec 挂链与工具用法、Milestone 达成判定与验收动作——文案自常驻段与
+ * grilling 迁入）；有锚 → 阶段专属规则（awaiting_approval = 送审评审规则；设计规则等归后续任务）。
  */
 export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecStatus | undefined): string {
   if (!state.active) return "";
@@ -72,6 +72,17 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
       "【Spec 阶段】起步规则：",
       "- 档位判定：先判单次成文能否承载全部验收——能（验收判据一批发得下）= 单 Spec 档，照常走完全流程；验收需拆两批以上 Spec 承载 = 走大需求档：拆 Milestone 逐批挂 Spec，不硬塞单 Spec。档位取舍是决策，拿不准即问用户裁决。",
       "- 按可持续交付的增量拆批：大需求档不走单 Spec 注册——共识落档 create_roadmap，按可持续交付的增量逐批 create_milestone，每批单次成文一个 Spec 以 milestone_id 挂链，各走既有评审/流转/终审全程。",
+      "- Roadmap → Milestone → Spec 挂链与工具用法：先 create_roadmap 成档（承载大需求全貌），再按增量 create_milestone 建里程碑（query_roadmap 现查挂链与达成情况，move_milestone 调整批次归属），Spec 以 milestone_id 挂到所属里程碑，三层自上而下单向挂链。",
+      "- Milestone 达成判定与验收动作：达成判定 = 该 Milestone 挂链的全部 Spec 状态均为 completed；达成后经 transition_milestone 验收里程碑、全部里程碑达成后经 transition_roadmap 验收 Roadmap——两者均 human-only，须用户在消息中明确下令方可声明 user_granted，不代用户判定。",
+    ].join("\n");
+  }
+  if (specStatus === "awaiting_approval") {
+    return [
+      "【Spec 阶段】送审评审规则：",
+      "- 经 ask_user_question 征询用户是否派专家评审：spec 处于 awaiting_approval 时，先问用户是否派专家评审，不自行决定。",
+      "- 评审维度按 spec 内容确定：从 spec 的验收条件与改动范围提取维度，不套固定清单。",
+      "- 专家按维度挑选：每个维度挑一位对口的专家，不按人头凑数。",
+      "- 结论在对话中汇总，不落盘；用户点名留档才留档。",
     ].join("\n");
   }
   void specStatus;
