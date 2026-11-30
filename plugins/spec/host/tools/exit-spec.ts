@@ -110,7 +110,7 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
             return { ok: true, active: false, exited: true };
           }
           throw new Error(
-            `${ERR_NOT_ACTIVE}: 当前不在协作状态，无需退出。进入方式：调用 enter_spec（可带 spec slug）。`,
+            `${ERR_NOT_ACTIVE}: 当前不在协作状态，无需退出。需先进入协作状态，进入方式：调用 enter_spec（可带 spec slug）。`,
           );
         }
         if (userGranted !== true) {

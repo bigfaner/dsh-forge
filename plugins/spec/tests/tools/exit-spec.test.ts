@@ -80,6 +80,8 @@ interface ConfirmRow {
   /** ask 替身应答（selected）；缺省 = 同意退出 */
   askSelected?: readonly string[];
   openTurn?: boolean;
+  /** true = 预置槽内挂起的退出意图（5.4 不重复写行） */
+  pendingExit?: boolean;
   expectAsk: number;
   expectEvent?: boolean;
   expectPending?: boolean;
@@ -143,6 +145,23 @@ const CONFIRM_CASES: ConfirmRow[] = [
     expectAsk: 1,
     error: "ERR_SPEC_EXIT_DECLINED",
   },
+  {
+    name: "AC1(5.4) 非协作态 + 槽内挂起的退出: 不弹确认、不写事件（不重复写），输出 exited: true",
+    args: {},
+    logged: IDLE,
+    pendingExit: true,
+    expectAsk: 0,
+    expectEvent: false,
+    expectPending: true,
+    result: { ok: true, active: false, exited: true },
+  },
+  {
+    name: "AC2(5.4) 非协作态 + 槽内无挂起: 不弹确认，拒绝且码为 ERR_SPEC_EXIT_NOT_ACTIVE",
+    args: {},
+    logged: IDLE,
+    expectAsk: 0,
+    error: "ERR_SPEC_EXIT_NOT_ACTIVE",
+  },
 ];
 
 describe("exit_spec（5.1 确认分支——表驱动）", () => {
@@ -164,6 +183,7 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
   for (const row of CONFIRM_CASES) {
     it(row.name, async () => {
       const f = makeExitSpecFixture({ logged: row.logged, openTurn: row.openTurn, askSelected: row.askSelected });
+      if (row.pendingExit === true) f.pending.set(f.session, { active: false, slug: null });
       if (row.error !== undefined) {
         await expect(f.run(row.args)).rejects.toThrow(row.error);
         expect(f.askCalls).toHaveLength(row.expectAsk);
@@ -231,5 +251,23 @@ describe("exit_spec（5.3 取消 / 通道缺席 / 叠加读）", () => {
     await expect(f.run({ user_granted: false })).resolves.toEqual({ ok: true, active: false, exited: true });
     expect(f.askCalls).toHaveLength(0);
     expect(f.appended).toHaveLength(0);
+  });
+});
+
+describe("exit_spec（5.4 未激活与重复退出）", () => {
+  it("AC3(5.4) ERR_SPEC_EXIT_NOT_ACTIVE 回执写明需先进入协作状态，及进入方式 enter_spec", async () => {
+    const f = makeExitSpecFixture({ logged: IDLE });
+    let message = "";
+    try {
+      await f.run({});
+    } catch (cause) {
+      message = cause instanceof Error ? cause.message : String(cause);
+    }
+    expect(message).toContain("ERR_SPEC_EXIT_NOT_ACTIVE");
+    expect(message).toContain("进入协作状态");
+    expect(message).toContain("enter_spec");
+    expect(f.askCalls).toHaveLength(0);
+    expect(f.appended).toHaveLength(0);
+    expect(f.pending.get(f.session)?.active).toBeUndefined();
   });
 });
