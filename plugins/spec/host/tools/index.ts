@@ -59,7 +59,23 @@ export interface SpecTools {
   readonly specStats: SpecToolDefinition;
 }
 
-/** 注册面全集（22 动词——tools.md 总表逐行；注册名沿 M3 snake_case 基线一致性优先） */
+/**
+ * ## 注册动词 token 快照（spec 域 22 动词——机检对读锚）
+ *
+ * > 薄封装纪律：每动词 = 服务域零域逻辑薄封装；本清单与 FORGE_SPEC_TOOL_NAMES 注册序单源对读
+ * > （机检 tests/structure/tool-token-snapshot.test.ts——双向集合相等）。
+ *
+ * ```
+ * create_spec / update_spec / replace_spec_goals / transition_spec / query_spec / list_specs
+ * create_roadmap / update_roadmap / transition_roadmap / query_roadmap / list_roadmaps
+ * create_milestone / update_milestone / move_milestone / transition_milestone / query_milestone / list_milestones
+ * accept_spec
+ * finalize_goal
+ * review_goal / review_objective
+ * spec_stats
+ * ```
+ */
+/** 注册面全集（22 动词——tools.md 总表逐行；注册名沿 M3 下划线命名基线一致性优先） */
 export const FORGE_SPEC_TOOL_NAMES = [
   "create_spec",
   "update_spec",

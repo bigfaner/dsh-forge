@@ -77,20 +77,3 @@ create_spec({ slug: "<slug>", title: "<title>",
 ```
 
 （goals 全集单次落库，禁散调补写；Spec 出生即 draft，送审与接受走状态流转由用户动作驱动。）
-
-## 注册动词 token 快照（spec 域 22 动词——机检对读锚）
-
-> 薄封装纪律：每动词 = 服务域零域逻辑薄封装；本清单与 `FORGE_SPEC_TOOL_NAMES` 注册序单源对读
-> （机检 tests/structure/tool-token-snapshot.test.ts——双向集合相等）。入参纪律：工具面零
-> projectKey（服务层 cwd 派生）/ 零 actor（对话 tool 径 = plugin-tool 注入）；
-> milestone 寻径 = roadmap_slug + milestone_id；goal 寻径 = slug + goal_seq。
-
-```
-create_spec / update_spec / replace_spec_goals / transition_spec / query_spec / list_specs
-create_roadmap / update_roadmap / transition_roadmap / query_roadmap / list_roadmaps
-create_milestone / update_milestone / move_milestone / transition_milestone / query_milestone / list_milestones
-accept_spec
-finalize_goal
-review_goal / review_objective
-spec_stats
-```
