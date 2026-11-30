@@ -17,7 +17,8 @@ const runBundle = mod.runBundleMigration as (args: Record<string, any>, nowIso: 
 
 const NOW = "2026-11-22T00:00:00.000Z";
 
-// ── 目标 forge.db 最小形状（列集覆盖搬行 INSERT 面列清单） ──
+// ── 目标 forge.db 最小形状（现行 schema：project_bugs v2 / task_tasks v3——与源 v1 不同构，
+//    搬行列集 = 源 ∩ 目标） ──
 function buildTargetDb(file: string): void {
   const db = new Database(file);
   try {
@@ -27,14 +28,15 @@ function buildTargetDb(file: string): void {
       CREATE TABLE project_bugs (
         id TEXT PRIMARY KEY, project_key TEXT, summary TEXT, bug_desc TEXT, trigger_desc TEXT, expected TEXT, actual TEXT,
         suspected TEXT, error_type TEXT, bug_status TEXT, commit_hash TEXT, worktree TEXT, branch TEXT,
-        unresolved_reason TEXT, fix_approach TEXT, source_task_id TEXT, recurrence_of TEXT, container_slug TEXT,
+        unresolved_reason TEXT, fix_approach TEXT, close_kind TEXT, close_reason TEXT, duplicate_of TEXT,
+        source_task_id TEXT, recurrence_of TEXT, container_slug TEXT,
         report_session_id TEXT, fix_session_id TEXT, fixer TEXT, reporter TEXT, created_at TEXT, updated_at TEXT);
       CREATE TABLE task_tasks (
         id TEXT PRIMARY KEY, slug TEXT NOT NULL, local_id TEXT NOT NULL, title TEXT NOT NULL, task_type TEXT NOT NULL,
-        task_status TEXT NOT NULL DEFAULT 'pending', brief TEXT, ac_json TEXT, priority TEXT, estimated_time TEXT,
-        scope_json TEXT, context_json TEXT, fix_of_task_id TEXT REFERENCES task_tasks(id), breaking INTEGER NOT NULL DEFAULT 0,
-        coverage_threshold REAL, complexity TEXT NOT NULL DEFAULT 'medium', project_key TEXT NOT NULL,
-        created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        task_status TEXT NOT NULL DEFAULT 'pending', brief TEXT, ac_json TEXT, priority TEXT,
+        scope_json TEXT, context_json TEXT, facets TEXT, fix_of_task_id TEXT REFERENCES task_tasks(id),
+        complexity TEXT NOT NULL DEFAULT 'medium', project_key TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, expert TEXT);
       CREATE TABLE task_settlements (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, seq INTEGER NOT NULL, fix_root_id TEXT, result TEXT NOT NULL, ac_results_json TEXT NOT NULL DEFAULT '[]', commit_hash TEXT, evidence_json TEXT, created_at TEXT NOT NULL);
       CREATE TABLE task_edges (task_id TEXT NOT NULL, prerequisite_id TEXT NOT NULL, origin TEXT, created_at TEXT, updated_at TEXT);
       CREATE TABLE task_session_links (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT NOT NULL, created_at TEXT, updated_at TEXT);

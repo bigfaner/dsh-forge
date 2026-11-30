@@ -48,7 +48,7 @@
 //   （缺省 %APPDATA%\dsh-forge）的 post-migration 布局：
 //   ⑤ bugs：{source}/forge/db/project/project.db project_bugs → forge.db project_bugs
 //      （两库列同构直迁；project_key 不在目标 project_projects → 隔离区留档）。
-//   ⑥ tasks：{source}/forge/db/task-loop/task-loop.db task_tasks（schema 与目标同构 v1）+
+//   ⑥ tasks：{source}/forge/db/task-loop/task-loop.db task_tasks（列集 = 源 ∩ 目标，两侧 schema 不同构）+
 //      task_edges/task_records/task_session_links/task_settlements → forge.db 同名表：
 //      · feature 容器任务剔除（用户裁定 2026-11-22：不迁跟 features 关联的任务——
 //        容器 slug 集 = 源各工作区库 features 表 slug 全集）；
@@ -1501,9 +1501,10 @@ function bundleMigrateTasks(db, args, nowIso) {
   const targetProjects = new Set(db.prepare(`SELECT project_key FROM project_projects`).all().map((r) => r.project_key))
   const featureSlugs = sourceFeatureSlugs(args)
   const src = openReadonly(args.sourceTaskLoopDb)
-  const TASK_COLS = ['id', 'slug', 'local_id', 'title', 'task_type', 'task_status', 'brief', 'ac_json', 'priority',
-    'estimated_time', 'scope_json', 'context_json', 'fix_of_task_id', 'breaking', 'coverage_threshold', 'complexity',
-    'project_key', 'created_at', 'updated_at']
+  // 搬行列集 = 源 ∩ 目标（两侧 schema 不同构：源 v1 含 estimated_time/breaking/coverage_threshold，
+  // 目标 v3 含 facets/expert——源独有的退役列不搬，目标独有的新增列落 NULL）
+  const srcTaskCols = new Set(tableColumns(src, 'task_tasks'))
+  const TASK_COLS = [...tableColumns(db, 'task_tasks')].filter((c) => srcTaskCols.has(c))
   const taskColsSql = TASK_COLS.join(', ')
   const srcTasks = src.prepare(`SELECT ${taskColsSql} FROM task_tasks ORDER BY created_at ASC, id ASC`).all()
   const manualPath = join(dirname(args.bundleDb), 'bundle-migrate-manual-review.md')
