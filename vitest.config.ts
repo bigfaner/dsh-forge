@@ -69,6 +69,8 @@ export default defineConfig({
       //（openDatabase 整套 + 逐连接 foreign_keys 断言）随本体 git mv 迁入扩池
       { test: { name: 'lib-api', include: ['lib/api/src/**/*.test.ts'] } },
       { test: { name: 'lib-db', include: ['lib/db/src/**/*.test.ts'] } },
+      // roadmap-prompt-and-review-hint 6.2：lib/session-log（会话日志解码基元——tests/ 域池）
+      { test: { name: 'lib-session-log', include: ['lib/session-log/tests/**/*.test.ts'] } },
       // 契约面 pin 回归池（G1，2.13 起步）：pin 对象 = 上游 @deepseek-ai/* 精确 pin 版本
       // 0.2.0-rc.2 的公开面（npm 包导出与运行时契约），与 core/web 单测分池——
       // G1 单一入口 = pnpm test 固定子集（pnpm test:contract）。
