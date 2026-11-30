@@ -2,7 +2,7 @@
 // 外部依赖取证门：全部用例跑真实 git 子进程 + 临时仓库 fixture（无 remote / 带 bare remote 两种形态）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commonDirAnchor } from './git-anchor.js'
@@ -18,6 +18,42 @@ import {
 } from './worktree-ops.js'
 
 let root: string
+
+/**
+ * 递归摘只读位后删目录：git commit 产生的 loose objects 在 Windows 上带只读属性，
+ * rmSync 直接删报 EPERM（afterAll 清理红、业务断言绿）。只经 node:fs 的 chmodSync
+ * （跨平台，Windows 上映射只读位），不写死平台专有命令。
+ */
+function rmRfGit(dir: string): void {
+  clearReadOnlyRecursive(dir)
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+}
+
+function clearReadOnlyRecursive(dir: string): void {
+  let entries: ReturnType<typeof readdirSync>
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return // 目录不在盘 = 无需摘位
+  }
+  for (const entry of entries) {
+    const p = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      clearReadOnlyRecursive(p)
+    } else {
+      try {
+        chmodSync(p, 0o666)
+      } catch {
+        // 摘位失败留给 rmSync 重试兜底
+      }
+    }
+  }
+  try {
+    chmodSync(dir, 0o700)
+  } catch {
+    // 同上
+  }
+}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -74,7 +110,7 @@ beforeAll(() => {
 })
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  rmRfGit(root)
 })
 
 describe('listWorktrees（git worktree list --porcelain）', () => {

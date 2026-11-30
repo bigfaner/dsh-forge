@@ -3,7 +3,7 @@
 // script 动作序（tool→runTool 会话身份、fs-write 工作区围栏、git-commit 哈希代位 '$commit'
 // 哨兵）/ 键漂移 spawn 拒绝 / 计划载入形状门。
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -32,6 +32,42 @@ function makeWs(): string {
   execFileSync('git', ['add', '.'], { cwd: ws, stdio: 'pipe' })
   execFileSync('git', ['commit', '-m', 'base'], { cwd: ws, stdio: 'pipe' })
   return ws
+}
+
+/**
+ * 递归摘只读位后删目录：git commit 产生的 loose objects 在 Windows 上带只读属性，
+ * rmSync 直接删报 EPERM（清理红、业务断言绿）。只经 node:fs 的 chmodSync（跨平台，
+ * Windows 上映射只读位），不写死平台专有命令。
+ */
+function rmRfGit(dir: string): void {
+  clearReadOnlyRecursive(dir)
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+}
+
+function clearReadOnlyRecursive(dir: string): void {
+  let entries: ReturnType<typeof readdirSync>
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return // 目录不在盘 = 无需摘位
+  }
+  for (const entry of entries) {
+    const p = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      clearReadOnlyRecursive(p)
+    } else {
+      try {
+        chmodSync(p, 0o666)
+      } catch {
+        // 摘位失败留给 rmSync 重试兜底
+      }
+    }
+  }
+  try {
+    chmodSync(dir, 0o700)
+  } catch {
+    // 同上
+  }
 }
 
 const noopRunner: PlanToolRunner = async () => undefined
@@ -102,7 +138,7 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
       const gitLog = execFileSync('git', ['log', '--format=%s'], { cwd: ws, encoding: 'utf8' })
       expect(gitLog).toContain('docs: out')
     } finally {
-      rmSync(ws, { recursive: true, force: true })
+      rmRfGit(ws)
     }
   })
 
@@ -155,7 +191,7 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
         spawn({ ...requestOf('f/1.1 · x'), workspaceCwd: join(ws, '..') }),
       ).rejects.toThrow(/\[replay-plan\] cwd 钉定冲突/)
     } finally {
-      rmSync(ws, { recursive: true, force: true })
+      rmRfGit(ws)
     }
   })
 
@@ -172,7 +208,7 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
       const handle = await createPlanReplaySpawn(plan, noopRunner)(requestOf('f/1.1 · x'))
       await expect(handle.result).rejects.toThrow('fs-write 路径逃逸工作区')
     } finally {
-      rmSync(ws, { recursive: true, force: true })
+      rmRfGit(ws)
     }
   })
 
