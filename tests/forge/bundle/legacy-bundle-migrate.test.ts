@@ -3,11 +3,13 @@
 // 对目标 forge.db 最小形状跑 runBundleMigration；覆盖：同构直迁、feature/无项目剔除、
 // fix 前驱 FK 闭合、edges 端点守卫、状态映射、rejected/superseded 跳过、slug 冲突、幂等跳过。
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it, afterAll } from "vitest";
 import Database from "@dsh-forge/lib-db";
+import { projectKeyOf } from "../../../lib/path/src/index.js";
 
 const testsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testsDir, "..", "..", "..");
@@ -91,6 +93,77 @@ function buildHomes(): TempHomes {
 
 const PK = "Z-project-demo@dadf6b04";
 const T = "2026-01-01T00:00:00.000Z";
+
+describe("bundle 搬行段：路径分隔符无关", () => {
+  // 真实在场的临时目录充当项目检出根：同一目录两种拼写（宿主分隔符 / 正斜杠）的旧目录名 hash 不同
+  const projectRoot = mkdtempSync(join(tmpdir(), "sep-proj-"));
+  const root = mkdtempSync(join(tmpdir(), "bundle-mig-sep-"));
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    rmSync(projectRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  const legacyHash8 = (p: string) => createHash("sha256").update(p, "utf8").digest("hex").slice(0, 8);
+  const flatten = (p: string) => p.replace(/^([A-Za-z]):/, "$1").replaceAll("\\", "-").replaceAll("/", "-");
+  // 旧宿主目录名口径（按原文分隔符哈希）——取正斜杠拼写：与现行 projectKeyOf 的 hash 不同
+  const fwdSpelled = projectRoot.replaceAll("\\", "/");
+  const legacyDirFwd = `${flatten(fwdSpelled)}@${legacyHash8(fwdSpelled)}`;
+  const currentKey = projectKeyOf(projectRoot);
+  expect(legacyDirFwd).not.toBe(currentKey); // 夹具自检：两种口径确实分叉
+
+  const bundleDb = join(root, "forge", "db", "forge", "forge.db");
+  mkdirSync(dirname(bundleDb), { recursive: true });
+  buildTargetDb(bundleDb);
+  {
+    const db = new Database(bundleDb);
+    db.prepare(`INSERT INTO project_projects (id, project_key, title) VALUES ('p-sep', ?, 'sep')`).run(currentKey);
+    db.prepare(`INSERT INTO project_workspaces (id, project_id, workspace_id, ws_path, member_role, bound_at, created_at) VALUES ('w-sep', 'p-sep', 'ws-sep', ?, 'main', ?, ?)`).run(projectRoot, T, T);
+    db.close();
+  }
+  const sourceWorkspaces = join(root, "old-home", "forge", "workspaces");
+  mkdirSync(join(sourceWorkspaces, legacyDirFwd), { recursive: true });
+  {
+    const ws = new Database(join(sourceWorkspaces, legacyDirFwd, "forge.db"));
+    ws.exec(`CREATE TABLE proposals (id TEXT PRIMARY KEY, slug TEXT NOT NULL, title TEXT, proposal_status TEXT, rel_path TEXT, author TEXT, mode TEXT, superseded_by TEXT, decided_at TEXT, created_at TEXT, updated_at TEXT)`);
+    const cols = "id, slug, title, proposal_status, rel_path, author, mode, superseded_by, decided_at, created_at, updated_at";
+    const ins = ws.prepare(`INSERT INTO proposals (${cols}) VALUES (${cols.split(", ").map(() => "?").join(", ")})`);
+    // 旧目录名按正斜杠拼写派生 → 须按目标库 main ws_path 归到现行 project_key（不得拿目录名直接当键）
+    ins.run("p-fwd", "prop-fwd-dirname", "正斜杠目录名", "accepted", "proposals/prop-fwd-dirname/proposal.md", null, null, null, null, T, T);
+    // 旧 rel_path 为宿主分隔符拼写 → 前缀判别与落库值一律正斜杠
+    ins.run("p-bs", "prop-backslash-rel", "反斜杠文档路径", "accepted", "docs\\proposals\\prop-backslash-rel\\proposal.md", null, null, null, null, T, T);
+    ws.close();
+  }
+
+  const summary = runBundle(
+    {
+      home: join(root, "desktop-home"),
+      source: join(root, "old-home"),
+      bundleDb,
+      sourceProjectDb: join(root, "absent-project.db"),
+      sourceTaskLoopDb: join(root, "absent-task-loop.db"),
+      sourceWorkspaces,
+      skipBundleBugs: true,
+      skipBundleTasks: true,
+      skipBundleSpecs: false,
+      skipProcessCheck: true,
+    } as Record<string, any>,
+    NOW,
+  );
+
+  it("旧目录名按正斜杠拼写派生：经目标库 main ws_path 归到现行 project_key", () => {
+    expect(summary.specs).toMatchObject({ skipped: false, moved: 2, skippedProject: 0 });
+    const db = new Database(bundleDb, { readonly: true });
+    const keys = db.prepare(`SELECT DISTINCT project_key FROM spec_specs WHERE slug IN ('prop-fwd-dirname', 'prop-backslash-rel')`).all();
+    db.close();
+    expect(keys).toEqual([{ project_key: currentKey }]);
+  });
+
+  it("rel_path 反斜杠拼写：前缀判别与落库值一律正斜杠", () => {
+    const db = new Database(bundleDb, { readonly: true });
+    const rel = db.prepare(`SELECT rel_path FROM spec_docs WHERE spec_id = 'p-bs'`).get()!.rel_path;
+    db.close();
+    expect(rel).toBe(".forge/docs/proposals/prop-backslash-rel/proposal.md");
+  });
+});
 
 describe("bundle 搬行段（migrate-state-db.mjs --bundle）", () => {
   const homes = buildHomes();

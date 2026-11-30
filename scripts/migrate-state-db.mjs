@@ -119,6 +119,32 @@ function hash8OfPath(workspaceDir) {
 function legacyDirNameOf(wsPath) {
   return `${flattenWorkspacePath(wsPath)}@${hash8OfPath(wsPath)}`
 }
+/**
+ * 同一工作树路径的全部旧口径目录名（去重）：旧宿主的 hash8 按原文分隔符哈希，同一物理路径因拼写不同
+ * （宿主分隔符 / 正斜杠——git 清单口径 / 带尾分隔符）可得不同目录名。比较与登记一律按全集，与拼写无关。
+ */
+function legacyDirNamesOf(wsPath) {
+  return [...new Set([
+    legacyDirNameOf(wsPath),
+    legacyDirNameOf(wsPath.replaceAll('\\', '/')),
+    legacyDirNameOf(normalizeDirSpelling(wsPath)),
+  ])]
+}
+/** 旧目录名映射登记：全集各登一键。 */
+function addLegacyDirNameKeys(map, wsPath, value = wsPath) {
+  for (const name of legacyDirNamesOf(wsPath)) map.set(name, value)
+}
+/**
+ * 目录名自证（无 ws_path 映射的孤目录）：盘上检出根可重建、且目录名 ∈ 重建路径的旧目录名全集
+ * → 现行口径键（目录名本身是旧口径，不得直接充当 project_key）；不可重建（检出已不在场）→ 目录名原样
+ * （保留旧口径键，不猜路径）。
+ */
+function selfCertifiedProjectKeyOf(dirName) {
+  if (!DIR_NAME_RE.test(dirName)) return null
+  const rebuilt = resolveWsPathForDirName(dirName, new Map())
+  if (rebuilt !== null && legacyDirNamesOf(rebuilt).includes(dirName)) return libProjectKeyOf(rebuilt)
+  return dirName
+}
 /** 工作区库目录名自证（`{flatten}@{hash8}` 名制——孤目录名可直接充当 project_key）。 */
 const DIR_NAME_RE = /^[^@]+@[0-9a-f]{8}$/
 
@@ -463,8 +489,7 @@ function assertTaskLoopVersionGate(db) {
 function taskLoopProjectKeyOf(dirName, dirNameToWsPath) {
   const mapped = dirNameToWsPath.get(dirName)
   if (mapped !== undefined) return libProjectKeyOf(mapped)
-  if (DIR_NAME_RE.test(dirName)) return dirName
-  return null
+  return selfCertifiedProjectKeyOf(dirName)
 }
 
 /** reason+summary 融合（非空段以「 ｜ 」连接——note 归一单点）。 */
@@ -1013,7 +1038,7 @@ function migrateBugs(db, workspacesFrom, dirNameToWsPath, nowIso) {
       let projectKey = null
       const mapped = dirNameToWsPath.get(dirName)
       if (mapped !== undefined) projectKey = libProjectKeyOf(mapped)
-      else if (DIR_NAME_RE.test(dirName)) projectKey = dirName
+      else projectKey = selfCertifiedProjectKeyOf(dirName)
       const legacy = openExclusive(forgeDb)
       try {
         if (!hasTable(legacy, 'bugs')) continue
@@ -1344,7 +1369,7 @@ export function main(argv) {
         try {
           if (hasTable(legacy, 'projects')) {
             for (const r of legacy.prepare(`SELECT ws_path FROM projects`).all()) {
-              dirNameToWsPath.set(legacyDirNameOf(r.ws_path), r.ws_path)
+              addLegacyDirNameKeys(dirNameToWsPath, r.ws_path)
             }
           }
         } finally {
@@ -1642,13 +1667,16 @@ const PROPOSAL_STATUS_SKIP = new Set(['rejected', 'superseded'])
 
 /**
  * 旧 proposal rel_path → spec 文档口径。spec_docs.rel_path 约定 = 相对项目检出根（createSpec /
- * updateSpec 同口径）；旧值三代基准并存，原样照搬即悬空：
- *   · `.forge/` 起头 —— 已是项目根相对，原样；
+ * updateSpec 同口径）且一律正斜杠；旧值三代基准并存且分隔符随旧宿主（Windows 下 path.join 产出反斜杠），
+ * 原样照搬即悬空：
+ *   · `.forge/` 起头 —— 已是项目根相对；
  *   · `docs/` 起头 —— .forge 根相对；
  *   · 其余（如 `proposals/<slug>/proposal.md`）—— 旧 proposalDir（.forge/docs）根相对。
+ * 入口先归一为正斜杠（前缀判别与落库值均与宿主分隔符无关）。
  * 检出根可解析时以盘上在场者为准（后两代互为候选）；均不在场或根不可解析 → 按前缀规则。
  */
-function proposalDocRelPath(relPath, projectRoot) {
+function proposalDocRelPath(rawRelPath, projectRoot) {
+  const relPath = rawRelPath.replaceAll('\\', '/')
   if (relPath.startsWith('.forge/')) return relPath
   const byPrefix = relPath.startsWith('docs/') ? `.forge/${relPath}` : `.forge/docs/${relPath}`
   if (projectRoot !== null) {
@@ -1677,6 +1705,16 @@ function bundleMigrateProposals(db, args, nowIso) {
     return { skipped: true, absent: true }
   }
   const targetProjects = new Set(db.prepare(`SELECT project_key FROM project_projects`).all().map((r) => r.project_key))
+  // 旧目录名 → 目标项目键：目标库各项目 main 行 ws_path 按旧目录名口径登记（两种拼写各一键）
+  const targetMainDirKeys = new Map()
+  if (hasTable(db, 'project_workspaces')) {
+    for (const r of db.prepare(
+      `SELECT p.project_key AS project_key, w.ws_path AS ws_path FROM project_projects p
+       JOIN project_workspaces w ON w.project_id = p.id WHERE w.member_role = 'main'`,
+    ).all()) {
+      addLegacyDirNameKeys(targetMainDirKeys, r.ws_path, r.project_key)
+    }
+  }
   const manualPath = join(dirname(args.bundleDb), 'bundle-migrate-manual-review.md')
   const manualList = []
   let moved = 0
@@ -1698,9 +1736,9 @@ function bundleMigrateProposals(db, args, nowIso) {
       const legacy = openReadonly(forgeDb)
       try {
         if (!hasTable(legacy, 'proposals')) continue
-        // project_key：孤目录名 `{flatten}@{hash8}` 自证（DIR_NAME_RE 同①段判据）
+        // project_key：目标库项目行的 main ws_path 按旧目录名口径反查（权威）；查不到 → 目录名自证（DIR_NAME_RE 同①段判据）
         if (!DIR_NAME_RE.test(dirName)) continue
-        const projectKey = dirName
+        const projectKey = targetMainDirKeys.get(dirName) ?? selfCertifiedProjectKeyOf(dirName)
         // 项目检出根（文档在盘核验用；不可解析 = null）：目标库 project_workspaces 的 main 行 ws_path 优先，
         // 目录名 flatten 反推兜底（有损——项目路径含连字符即反推失败）
         const mainRow = hasTable(db, 'project_workspaces')
@@ -1732,9 +1770,10 @@ function bundleMigrateProposals(db, args, nowIso) {
           ).get(projectKey, p.slug)
           if (existing !== undefined) {
             skippedConflict += 1
-            // 自愈：既有 spec 的文档行仍是旧 proposal 口径（非 .forge/ 起头）→ 换算为 spec 口径；已是 spec 口径不动
-            if (existing.rel_path !== null && !existing.rel_path.startsWith('.forge/')) {
-              const healed = docOfFile(existing.rel_path, projectRoot)
+            // 自愈：既有 spec 的文档行仍是旧 proposal 口径（归一为正斜杠后非 .forge/ 起头）→ 换算为 spec 口径；已是 spec 口径不动
+            const existingRel = existing.rel_path === null ? null : existing.rel_path.replaceAll('\\', '/')
+            if (existingRel !== null && !existingRel.startsWith('.forge/')) {
+              const healed = docOfFile(existingRel, projectRoot)
               if (healed !== existing.rel_path) {
                 db.prepare(`UPDATE spec_docs SET rel_path = ?, updated_at = ? WHERE spec_id = ?`).run(healed, nowIso, existing.id)
                 docsHealed += 1
@@ -2048,7 +2087,7 @@ export function runForgeDirsMigration(args) {
     try {
       if (hasTable(legacy, 'projects')) {
         for (const r of legacy.prepare(`SELECT ws_path FROM projects`).all()) {
-          dirNameToWsPath.set(legacyDirNameOf(r.ws_path), r.ws_path)
+          addLegacyDirNameKeys(dirNameToWsPath, r.ws_path)
         }
       }
     } finally {
@@ -2059,8 +2098,8 @@ export function runForgeDirsMigration(args) {
     const snapshot = JSON.parse(readFileSync(args.registry, 'utf8'))
     if (!Array.isArray(snapshot)) throw new Error('--registry 快照非数组（期望 [{ id, path }]）')
     for (const e of snapshot) {
-      const key = legacyDirNameOf(e.path) // 映射键 = 旧目录名口径（同 state.db 行键）
-      if (!dirNameToWsPath.has(key)) dirNameToWsPath.set(key, e.path)
+      // 映射键 = 旧目录名口径（同 state.db 行键——两种拼写各登）
+      addLegacyDirNameKeys(dirNameToWsPath, e.path)
     }
   }
   const summary = {

@@ -11,7 +11,7 @@
 //   ⑦ forge-workspaces 搬迁：staged copy + 文件数/字节/哈希校验 + 原目录改名保留 + 同卷断言。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -307,6 +307,31 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     // 反例锚：旧口径（按原文分隔符哈希——旧宿主的目录名算法）在 POSIX 路径下 hash 不同，脚本不得再产出该键
     const legacyHash8 = createHash('sha256').update(posix, 'utf8').digest('hex').slice(0, 8)
     expect(legacyHash8).not.toBe(alpha.project_key.slice(-8))
+  })
+
+  it('⑮ 旧目录名按正斜杠拼写派生（分隔符无关）：仍映射回工作树路径，项目键走现行口径', () => {
+    // 真实在场目录两种拼写：旧宿主目录名按原文哈希 → 正斜杠拼写的目录名 ≠ 现行 projectKeyOf（Windows 下才有此分叉）
+    const wsReal = mkdtempSync(join(tmpdir(), 'sep-ws-'))
+    roots.push(wsReal)
+    const fwd = wsReal.replaceAll('\\', '/')
+    const legacyDirFwd = `${fwd.replace(/^([A-Za-z]):/, '$1').replaceAll('/', '-')}@${createHash('sha256').update(fwd, 'utf8').digest('hex').slice(0, 8)}`
+    expect(legacyDirFwd).not.toBe(projectKeyOf(wsReal)) // 夹具自检
+    const home = buildLegacyHome()
+    renameSync(join(home, 'forge-workspaces', DIR_ALPHA), join(home, 'forge-workspaces', legacyDirFwd))
+    const legacy = new Database(join(home, 'state.db'))
+    legacy.prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`).run(wsReal)
+    legacy.close()
+
+    runScript(home, ['--skip-workspaces'])
+
+    const db = openProjectDb(home)
+    const alpha = db.prepare(`SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`).get() as { project_key: string }
+    expect(alpha.project_key).toBe(projectKeyOf(wsReal))
+    // alpha 目录的 bugs 经旧目录名映射回填到同一现行键（不得拿目录名当键、不得落隔离区）
+    const alphaBugs = db.prepare(`SELECT DISTINCT project_key FROM project_bugs WHERE id IN ('b-root', 'b-nosrc')`).all()
+    expect(alphaBugs.map((r) => (r as { project_key: string }).project_key)).toEqual([projectKeyOf(wsReal)])
+    expect(db.prepare(`SELECT count(*) c FROM project_bugs_quarantine`).get()!.c).toBe(1) // 仅 broken-db
+    db.close()
   })
 
   it('⑧ 旧谱系 bugs 表列缺席（无 recurrence_of/container_slug）→ named 绑定键齐全迁入 NULL（真机 005 轮回归判例）', () => {
