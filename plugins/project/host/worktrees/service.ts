@@ -278,11 +278,23 @@ export function createWorktreeRpcService(deps: WorktreeServiceDeps): WorktreeRpc
   const presentOf = deps.pathPresent ?? defaultPathPresent
   const resolveGitWorktree = (): GitWorktreeServiceFace | undefined =>
     typeof deps.gitWorktree === 'function' ? deps.gitWorktree() : deps.gitWorktree
-  const ext = (): GitWorktreeExtensionPoints =>
-    resolveGitWorktree()?.getExtensionPoints() ?? {
-      resolveProject: async () => null,
-      getWorktreeDir: (root) => `${root}/${WORKTREE_DIR_RELATIVE}`,
+  // bug 779422b0：能力缺席退路此前零日志静默（ext() 硬编码 resolveProject 恒 null）——
+  // desktop 单装态 chip 全零注入无法归因。此处 fail-loud 留痕一次（warn 级，去重不刷屏）。
+  let capabilityAbsentWarned = false
+  const ext = (): GitWorktreeExtensionPoints => {
+    const capability = resolveGitWorktree()
+    if (capability === undefined) {
+      if (!capabilityAbsentWarned) {
+        capabilityAbsentWarned = true
+        warn('[git-worktree] gitWorktree 能力服务未解析（插件未装载/git 在场探测未收口/provide 缺席）——worktree RPC 恒独立模式（resolveProject 恒 null，chip 零注入）')
+      }
+      return {
+        resolveProject: async () => null,
+        getWorktreeDir: (root) => `${root}/${WORKTREE_DIR_RELATIVE}`,
+      }
     }
+    return capability.getExtensionPoints()
+  }
   const resolveWorkspaceRegistry = (): WorkspaceRegistryFace | undefined =>
     typeof deps.workspaceRegistry === 'function' ? deps.workspaceRegistry() : deps.workspaceRegistry
 

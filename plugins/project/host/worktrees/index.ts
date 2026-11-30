@@ -171,11 +171,25 @@ export function resolveExtensionPoints(ctx: PluginCtxFace, config: GitWorktreePl
   } catch {
     // 注入缝缺席/读取异常（劣形②）→ injected 保持 undefined（独立 worktree 模式）——不抛断宿主
   }
-  return createDefaultExtensionPoints({
+  const overrides: GitWorktreeExtensionPointOverrides = {
     resolveProject: config.resolveProject ?? injected?.resolveProject,
     getWorktreeDir: config.getWorktreeDir ?? injected?.getWorktreeDir,
-  })
+  }
+  // bug 779422b0：独立模式退路（resolveProject 恒 null）此前零日志静默——desktop 单装态
+  // chip 全零注入无法归因。此处 fail-loud 留痕一次（warn 级，诊断去重不刷屏）。
+  if (overrides.resolveProject === undefined && !independentModeWarned) {
+    independentModeWarned = true
+    const diag = config.diag ?? consoleDiagFallback
+    diag(
+      `[git-worktree] 扩展点 resolveProject 无 config 覆写且 identity 注入缝（${GIT_WORKTREE_IDENTITY_SERVICE}）缺席/劣形——恒独立模式（resolveProject 恒 null，chip 零注入）：reflect.get=${String(ctx.reflect?.get?.(GIT_WORKTREE_IDENTITY_SERVICE))}`,
+      'warn',
+    )
+  }
+  return createDefaultExtensionPoints(overrides)
 }
+
+/** 独立模式退路 warn 去重（进程级一次——bug 779422b0 诊断面） */
+let independentModeWarned = false
 
 /**
  * 函数插件形状（Plugin.Function + inject 元数据）。
