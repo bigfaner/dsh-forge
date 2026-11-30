@@ -62,11 +62,12 @@ describe("renderSpecCollabSection（纯渲染：生效状态 + spec 查询结果
     expect(text).toContain("不用连接词合并承诺");
   });
 
-  it("协作规则关键纪律在场", () => {
+  it("协作规则关键纪律在场；评审/设计征询条目已退役（roadmap-prompt-and-review-hint 4.1）", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
     expect(text).toContain("AC");
     expect(text).toContain("user_granted");
-    expect(text).toContain("ask_user_question");
+    expect(text).not.toContain("ask_user_question");
+    expect(text).not.toContain("是否派专家评审与是否做设计");
     expect(text).toContain("事实自己查");
   });
 });

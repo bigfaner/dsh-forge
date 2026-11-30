@@ -40,7 +40,6 @@ export function renderSpecCollabSection(state: ForgeSpecState, specStatus: SpecS
     "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
     "- 事实自己查，决策才问人：目录、代码、文档等事实用工具现查；取舍与裁决才经提问问用户。",
     "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出协作状态一律由工具弹框征得用户同意。",
-    "- 是否派专家评审与是否做设计，须经 ask_user_question 征询用户，不自行决定。",
   ].join("\n");
 }
 
@@ -84,7 +83,7 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
   if (specStatus === "awaiting_approval") {
     return [
       "【Spec 阶段】送审评审规则：",
-      "- 经 ask_user_question 征询用户是否派专家评审：spec 处于 awaiting_approval 时，先问用户是否派专家评审，不自行决定。",
+      "- 按 transition_spec 返回的 next.review 执行：dispatch 为 true 则派专家评审，维度为 \"auto\" 时按 spec 内容确定；不自行决定。",
       "- 评审维度按 spec 内容确定：从 spec 的验收条件与改动范围提取维度，不套固定清单。",
       "- 专家按维度挑选：每个维度挑一位对口的专家，不按人头凑数。",
       "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",

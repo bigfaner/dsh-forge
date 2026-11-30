@@ -85,12 +85,19 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
   it("有锚 → 起步规则不注入；awaiting_approval 注入送审评审规则（3.4 AC3）", () => {
     const approval = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
     expect(approval).not.toBe("");
-    expect(approval).toContain("ask_user_question");
-    expect(approval).toContain("征询用户是否派专家评审");
+    expect(approval).not.toContain("ask_user_question");
+    expect(approval).not.toContain("征询用户是否派专家评审");
     for (const status of ["draft", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
       expect(renderSpecStageSection(ACTIVE_ANCHOR, status)).toBe("");
     }
     expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe("");
+  });
+
+  it("awaiting_approval → 首条为按 transition_spec 返回的 next.review 执行（roadmap-prompt-and-review-hint 4.1）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    expect(text).toContain("按 transition_spec 返回的 next.review 执行");
+    expect(text).toContain("dispatch");
+    expect(text).toContain("auto");
   });
 
   it("awaiting_approval → 评审维度按 spec 内容确定，不套固定清单（3.5）", () => {
