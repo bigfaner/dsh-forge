@@ -39,10 +39,27 @@ describe("renderSpecCollabSection（纯渲染：生效状态 + spec 查询结果
     expect(text).toContain("无锚");
   });
 
-  it("锚查不到时段首另标注锚已失效", () => {
+  it("锚查不到时段首另标注锚已失效（3.2 AC1：段首标注）", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR, undefined);
-    expect(text).toContain("已失效");
+    expect(text.indexOf("已失效")).toBeLessThan(text.indexOf("协作规则"));
     expect(text).toContain("spec-review");
+    expect(text).toContain("查不到");
+  });
+
+  it("含 user_granted 声明纪律——用户未在消息中明确要求时不得声明（3.2 AC2）", () => {
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    expect(text).toContain("用户未在消息中明确要求");
+    expect(text).toContain("不得声明 user_granted");
+  });
+
+  it("含需求粒度与 AC 原子性规则——只承诺一件事、可独立判定、能指认证据、不用连接词合并承诺（3.2 AC3）", () => {
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    expect(text).toContain("需求粒度");
+    expect(text).toContain("AC 原子性");
+    expect(text).toContain("只承诺一件事");
+    expect(text).toContain("可独立判定");
+    expect(text).toContain("能指认证据");
+    expect(text).toContain("不用连接词合并承诺");
   });
 
   it("协作规则关键纪律在场", () => {

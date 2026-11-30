@@ -36,7 +36,7 @@ export function renderSpecCollabSection(state: ForgeSpecState, specStatus: SpecS
   return [
     anchorLine,
     "协作规则：",
-    "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文，AC 一条只测一件事、逐条可独立判定。",
+    "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
     "- 事实自己查，决策才问人：目录、代码、文档等事实用工具现查；取舍与裁决才经提问问用户。",
     "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出协作状态一律由工具弹框征得用户同意。",
     "- 是否派专家评审与是否做设计，须经 ask_user_question 征询用户，不自行决定。",
