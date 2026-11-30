@@ -1,0 +1,148 @@
+// 单测 —— /forge-spec 指令 handler 主体（非 exit 分支，roadmap-prompt-and-review-hint 1.1）：
+//   1. 无尾随文本：进入协作状态且不带锚（事件 { active: true, slug: null }）；
+//   2. 带非 exit 尾随文本：尾随文本与附件作为用户消息排入会话（agent.steer）；
+//   3. 时序：先记下进入（无回合时已写入事件，回合中已挂起），再排入消息——
+//      「记下进入」与「消息排入」共用一条调用时间线（同一个 calls 数组），才能断言
+//      先后；只分别断言两件事发生过，顺序不可红。
+// exit 分支与注册/定义体由 1.3 交付，不在本测面。
+import { describe, expect, it } from 'vitest'
+import { FORGE_SPEC_EVENT_TYPE, PendingSpecIntents, type ForgeSpecEventSink, type SpecIntentDeps } from '../../host/collab/pending.js'
+import type { ForgeSpecState } from '../../host/collab/projection.js'
+import { createForgeSpecHandler, FORGE_SPEC_COMMAND_NAME } from '../../host/commands/forge-spec.js'
+
+/** 共用时间线条目：记下进入（事件写入或挂起）与消息排入按发生顺序逐条推入同一数组。 */
+type TimelineEntry =
+  | { readonly kind: 'intent' }
+  | { readonly kind: 'event'; readonly data: ForgeSpecState }
+  | { readonly kind: 'steer'; readonly message: unknown }
+
+/** 替身日志：append 时把事件打上时间线。 */
+class TimelineSink implements ForgeSpecEventSink {
+  constructor(private readonly calls: TimelineEntry[]) {}
+  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+    expect(type).toBe('forge/spec')
+    this.calls.push({ kind: 'event', data })
+  }
+}
+
+/** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
+const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) })
+
+/** 替身 agent：session + steer（steer 时把消息打上时间线）。 */
+const fakeAgent = (calls: TimelineEntry[]) => ({
+  session: {},
+  steer(message: unknown): void {
+    calls.push({ kind: 'steer', message })
+  },
+})
+
+/** 测试组合根：共用时间线 + 替身日志 + 替身回合边界 + 单槽挂起（set 打时间线）。 */
+const assemble = (openTurnStartSeq: number | null) => {
+  const calls: TimelineEntry[] = []
+  const pending = new PendingSpecIntents()
+  const originalSet = pending.set.bind(pending)
+  pending.set = (session: object, state: ForgeSpecState): void => {
+    calls.push({ kind: 'intent' })
+    originalSet(session, state)
+  }
+  const deps: SpecIntentDeps = {
+    sink: new TimelineSink(calls),
+    agentsOf: () => fakeAgents(openTurnStartSeq),
+    pending,
+  }
+  const handler = createForgeSpecHandler({ intent: deps })
+  return { calls, deps, handler }
+}
+
+type Handler = ReturnType<typeof createForgeSpecHandler>
+type Agent = ReturnType<typeof fakeAgent>
+
+const invoke = (handler: Handler, agent: Agent, rawInput: string, attachments: readonly unknown[] = []) =>
+  handler({ agent, rawInput, attachments })
+
+const steerMessages = (calls: TimelineEntry[]) =>
+  calls
+    .filter((c): c is { kind: 'steer'; message: { role: string; content: unknown[]; source: { kind: string } } } => c.kind === 'steer')
+    .map((c) => c.message)
+
+describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
+  it('裸 /forge-spec：进入协作状态且不带锚（事件 { active: true, slug: null }）', () => {
+    const { calls, handler } = assemble(null)
+    const result = invoke(handler, fakeAgent(calls), '')
+    expect(result.kind).toBe('success')
+    expect(calls).toEqual([{ kind: 'event', data: { active: true, slug: null } }])
+  })
+
+  it('无开启回合：事件已立即写入（回执为 now 措辞）', () => {
+    const { calls, handler } = assemble(null)
+    const result = invoke(handler, fakeAgent(calls), '')
+    expect(result.text).toContain('立即')
+  })
+
+  it('有开启回合：意图挂起（零事件写入），回执为 next-step 措辞', () => {
+    const { calls, deps, handler } = assemble(5)
+    const agent = fakeAgent(calls)
+    const result = invoke(handler, agent, '')
+    expect(result.kind).toBe('success')
+    expect(result.text).toContain('下一步')
+    expect(calls.filter((c) => c.kind === 'event')).toEqual([])
+    expect(calls).toEqual([{ kind: 'intent' }])
+    expect(deps.pending.get(agent.session)).toEqual({ active: true, slug: null })
+  })
+
+  it('纯空白尾随文本视同无尾随：进入不带锚、不排消息', () => {
+    const { calls, handler } = assemble(null)
+    invoke(handler, fakeAgent(calls), '   ')
+    expect(calls).toEqual([{ kind: 'event', data: { active: true, slug: null } }])
+  })
+})
+
+describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
+  it('尾随文本作为用户消息排入会话（source.kind = user）', () => {
+    const { calls, handler } = assemble(null)
+    const result = invoke(handler, fakeAgent(calls), '帮我评审 roadmap-prompt-and-review-hint')
+    expect(result.kind).toBe('success')
+    const messages = steerMessages(calls)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.role).toBe('user')
+    expect(messages[0]!.source).toEqual({ kind: 'user' })
+    expect(messages[0]!.content).toEqual([{ type: 'text', text: '帮我评审 roadmap-prompt-and-review-hint' }])
+  })
+
+  it('附件排入消息内容且位于文本块之前（官方 /plan 同序）', () => {
+    const { calls, handler } = assemble(null)
+    const attachment = { type: 'document', name: 'spec.md' }
+    invoke(handler, fakeAgent(calls), '看这份', [attachment])
+    const messages = steerMessages(calls)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.content).toEqual([attachment, { type: 'text', text: '看这份' }])
+  })
+
+  it('无尾随文本但有附件：仍排入消息（附件单独送入）', () => {
+    const { calls, handler } = assemble(null)
+    invoke(handler, fakeAgent(calls), '', [{ type: 'file' }])
+    const messages = steerMessages(calls)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.content).toEqual([{ type: 'file' }])
+  })
+})
+
+describe('时序：先记下进入，再排入消息（共用时间线）', () => {
+  it('无回合：事件写入先于消息排入', () => {
+    const { calls, handler } = assemble(null)
+    invoke(handler, fakeAgent(calls), '评审这份')
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'steer', message: expect.anything() },
+    ])
+  })
+
+  it('回合中：挂起先记下（intent），消息随后排入', () => {
+    const { calls, handler } = assemble(3)
+    invoke(handler, fakeAgent(calls), '评审这份')
+    expect(calls).toEqual([
+      { kind: 'intent' },
+      { kind: 'steer', message: expect.anything() },
+    ])
+  })
+})
