@@ -1,0 +1,210 @@
+// SpecChip 装配与组件单测（forge-spec-command-ui 3——conversation.input.left 列表槽
+// 状态钮）。三处替身全在测试侧注入：插槽注册面（slots stub）、投影读面
+// （useProjection stub）、远端指令执行面（remote.commands stub）。
+// 装配层断言注册进插槽的就是导出的 SpecChip 本体（bug 2fcb19b7 判例：注册面测试
+// red-when-unwired——接线遗漏时测试必红，不留「注册了占位组件」的静默分叉）。
+// 渲染基座平移 plugins/project/ui/dock-tabs/overview/spec-tab.test.tsx 写法
+// （happy-dom、createRoot + act 点击夹具、renderToStaticMarkup 静态断言）。
+// @vitest-environment happy-dom
+// act 环境旗标（react act 警告消音——渲染基座同径声明）。
+(globalThis as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] = true;
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { specClient } from "../../ui/index.js";
+import { SpecChip, type ForgeSpecView } from "../../ui/spec-chip.js";
+
+// ---------------------------------------------------------------------------
+// 替身装配面：slots stub（记录 inject 键与 register 调用）+ reflect stub
+//（remote / remote.commands——ui/index.ts 生产归一口 = reflect 单径）。
+// ---------------------------------------------------------------------------
+
+interface SlotRegistration {
+  readonly options: Record<string, unknown>;
+  readonly component: unknown;
+}
+
+function ctxStub(opts: {
+  execute?: (sessionId: string, line: string, attachments: readonly never[]) => Promise<unknown>;
+}): {
+  ctx: Record<string, unknown>;
+  slotsInjectKeys: string[];
+  registrations: SlotRegistration[];
+  executeCalls: Array<{ sessionId: string; line: string; attachments: readonly unknown[] }>;
+  reflectKeys: string[];
+} {
+  const slotsInjectKeys: string[] = [];
+  const registrations: SlotRegistration[] = [];
+  const executeCalls: Array<{ sessionId: string; line: string; attachments: readonly unknown[] }> = [];
+  const reflectKeys: string[] = [];
+  const slots = {
+    inject: (key: string, register: () => unknown) => {
+      slotsInjectKeys.push(key);
+      return register();
+    },
+    register: (options: Record<string, unknown>, component: unknown) => {
+      registrations.push({ options, component });
+      return () => undefined;
+    },
+  };
+  const remoteCommands = {
+    execute: (sessionId: string, line: string, attachments: readonly never[]) => {
+      executeCalls.push({ sessionId, line, attachments });
+      return (opts.execute ?? (() => Promise.resolve({ ok: true, value: {} })))(sessionId, line, attachments);
+    },
+  };
+  const remote = { $mount: () => Promise.resolve() };
+  const ctx: Record<string, unknown> = {
+    slots,
+    remote,
+    "remote.commands": remoteCommands,
+    reflect: {
+      get: (key: string) => {
+        reflectKeys.push(key);
+        if (key === "remote") return remote;
+        if (key === "remote.commands") return remoteCommands;
+        return undefined;
+      },
+    },
+  };
+  return { ctx, slotsInjectKeys, registrations, executeCalls, reflectKeys };
+}
+
+// ---------------------------------------------------------------------------
+// 装配面：注入名单 + 插槽注册（red-when-unwired）
+// ---------------------------------------------------------------------------
+
+describe("specClient 装配（conversation.input.left 注册）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("注入名单 = slots + remote + remote.commands（官方 plan 客户端双注入形态）", () => {
+    expect(specClient.inject).toEqual(["slots", "remote", "remote.commands"]);
+  });
+
+  it("apply：向 conversation.input.left 注册带 id 的条目，组件 = 导出的 SpecChip 本体（bug 2fcb19b7 red-when-unwired）", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ctx, slotsInjectKeys, registrations } = ctxStub({});
+    specClient.apply(ctx);
+    expect(slotsInjectKeys).toEqual(["conversation.input.left"]);
+    expect(registrations.length).toBe(1);
+    expect(registrations[0]!.options["name"]).toBe("conversation.input.left");
+    // list 槽注册项必须带 id（SlotCore.register list 分支：缺 id 即抛）。
+    expect(typeof registrations[0]!.options["id"]).toBe("string");
+    expect((registrations[0]!.options["id"] as string).length).toBeGreaterThan(0);
+    // 注册进插槽的就是导出的 SpecChip 本体（同一引用）。
+    expect(registrations[0]!.component).toBe(SpecChip);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("注册项 inject 闭包：onExit → remote.commands.execute(sessionId, '/forge-spec exit', [])", async () => {
+    const { ctx, registrations, executeCalls } = ctxStub({});
+    specClient.apply(ctx);
+    const inject = registrations[0]!.options["inject"] as (sessionId: string) => { onExit: () => Promise<unknown> };
+    expect(typeof inject).toBe("function");
+    await inject("session-1").onExit();
+    expect(executeCalls).toEqual([{ sessionId: "session-1", line: "/forge-spec exit", attachments: [] }]);
+  });
+
+  it("slots 面缺席宿主 → 装配不中断（fail-soft 降级留痕）", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ctx } = ctxStub({});
+    delete ctx["slots"];
+    expect(() => specClient.apply(ctx)).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 组件面：渲染结构（标签 + 删除图标）与状态语义
+// ---------------------------------------------------------------------------
+
+const viewOf = (active: boolean, slug: string | null = "spec-a"): ForgeSpecView => ({ active, slug });
+
+function renderToStatic(node: ReactNode): string {
+  return renderToStaticMarkup(node);
+}
+
+async function renderChip(props: Partial<Parameters<typeof SpecChip>[0]> = {}): Promise<HTMLElement> {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(<SpecChip useProjection={() => viewOf(true)} {...props} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return host;
+}
+
+describe("SpecChip 渲染结构", () => {
+  it("active：渲染为标签 Spec + 删除图标按钮（aria-label「退出 Spec 协作」）两部分", async () => {
+    const host = await renderChip();
+    expect(host.querySelector(".dswf-spchip")).not.toBeNull();
+    const label = host.querySelector(".dswf-spchip-label");
+    expect(label?.textContent).toBe("Spec");
+    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]");
+    expect(exit).not.toBeNull();
+    expect(exit!.getAttribute("aria-label")).toBe("退出 Spec 协作");
+    // 删除图标 = 官方基础件 IconCloseOutlineRegular（官方图标件渲染为 svg glyph）。
+    expect(exit!.querySelector("svg")).not.toBeNull();
+  });
+
+  it("非 active（active=false / 投影缺席 undefined）→ 不渲染", async () => {
+    expect(renderToStatic(<SpecChip useProjection={() => viewOf(false)} />)).toBe("");
+    expect(renderToStatic(<SpecChip useProjection={() => undefined} />)).toBe("");
+    expect(renderToStatic(<SpecChip />)).toBe("");
+  });
+
+  it("点击标签 Spec 不触发任何指令执行（纯展示——onExit 零调用）", async () => {
+    const onExit = vi.fn();
+    const host = await renderChip({ onExit });
+    await act(async () => {
+      (host.querySelector(".dswf-spchip-label") as HTMLElement).click();
+    });
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it("点击删除图标 → onExit（注册面接 remote.commands.execute /forge-spec exit）", async () => {
+    const onExit = vi.fn();
+    const host = await renderChip({ onExit });
+    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]")!;
+    await act(async () => {
+      exit.click();
+    });
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("删除图标照官方移除钮先例：指针按下与按键事件阻止冒泡（不外溢 composer 行）", async () => {
+    const host = await renderChip();
+    const exit = host.querySelector("[data-dswf-spchip-exit]")!;
+    let bubbled = 0;
+    // React 根委托在容器（host）上——冒泡断言面取容器外的 composer 行替身（document.body）。
+    document.body.addEventListener("pointerdown", () => {
+      bubbled += 1;
+    });
+    document.body.addEventListener("keydown", () => {
+      bubbled += 1;
+    });
+    await act(async () => {
+      exit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", button: 0 }));
+    });
+    await act(async () => {
+      exit.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+    });
+    expect(bubbled).toBe(0);
+  });
+
+  it("删除图标复用官方基础件：源码 import 官方 IconCloseOutlineRegular（零自绘/内联 SVG）", () => {
+    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
+    expect(src).toContain("IconCloseOutlineRegular");
+    expect(src).toMatch(/from "@deepseek-ai\/dsh-client-ui-primitives"/);
+    expect(src).not.toMatch(/<svg/);
+  });
+});

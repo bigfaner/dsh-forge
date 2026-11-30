@@ -643,8 +643,15 @@ function applyGuard(pluginDir) {
       window: {
         __ModuleLoader__: {
           load: ({ factory }) => {
-            materialized = factory(() => {
-              throw new Error(`plugin-bundle: bundle 内 require 外置模块（守卫沙箱不解析）`);
+            materialized = factory((spec) => {
+              // 平台外置模块（external 表——react/react-jsx/primitives 等）由宿主装载环境
+              // 提供，守卫只验插件面形状：bare 说明符给宽容桩（属性访问链容忍），相对
+              // 路径 require 仍硬失败（bundle 内相对 require = 内联失守）。
+              if (!spec.startsWith(".") && !spec.startsWith("/")) {
+                const stub = new Proxy(function () {}, { get: () => stub });
+                return stub;
+              }
+              throw new Error(`plugin-bundle: bundle 内相对 require（守卫沙箱不解析）`);
             });
           },
         },
