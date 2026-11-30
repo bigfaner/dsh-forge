@@ -37,5 +37,6 @@ declare module "@deepseek-ai/dsh-typert-protocol" {
     "ERR_SPEC_AC_ADDRESS_UNKNOWN": object;
     "ERR_SPEC_CONFIRM_NOT_ACHIEVED": object;
     "ERR_SPEC_INCLUDE_UNKNOWN": object;
+    "ERR_SPEC_SESSION_ABSENT": object;
   }
 }

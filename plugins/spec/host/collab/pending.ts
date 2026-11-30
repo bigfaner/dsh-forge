@@ -33,6 +33,12 @@ export interface ForgeSpecEventSink {
 export type SpecApplies = "now" | "next-step";
 
 /**
+ * 失败码共享常量（唯一字面量点——enter-spec / exit-spec / host/index 三处消费面
+ * 均从此 import，不再各自重复定义；spec-review-and-design 工具表行）。
+ */
+export const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
+
+/**
  * 纯判定：官方约定「是否有开启的回合」以回合边界的 openTurnStartSeq 非空为准
  * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。
  */
@@ -68,6 +74,11 @@ export interface SpecIntentDeps {
   readonly agentsOf?: () => AgentsTurnBoundaryFace | undefined;
   /** 单槽挂起意图存储。 */
   readonly pending: PendingSpecIntents;
+  /**
+   * 会话日志折叠态读缝（flush 落盘前「不重复写」比对用——官方 plan 模式 onBoundary
+   * 落盘前比对 loggedActive 同径）。缺席 / 现读抛错（投影未就绪）= 无法比对，按需追加。
+   */
+  readonly loggedOf?: (session: object) => ForgeSpecState;
 }
 
 /**
@@ -107,14 +118,26 @@ export function recordSpecExit(deps: SpecIntentDeps, session: object): { applies
 }
 
 /**
- * pre-step 边界写入：挂起意图落为事件并清槽。
- * 目标与日志现状相同则不重复写（「不重复写」条）；无挂起为空操作。
+ * pre-step 边界写入：挂起意图落为事件并清槽（官方 plan 模式 onBoundary 同径）：
+ *   ① 落盘前与日志现状比对——目标与当前生效状态相同则不追加事件（spec-review-and-design
+ *      「不重复写」条；loggedOf 缺席 / 现读抛错 = 无法比对，按需追加 fail-soft）；
+ *   ② append 成功后才清槽——失败写入留待下一个被接受的 pre-step 重试（官方同序）。
+ * 无挂起为空操作。
  */
 export function flushPendingSpecIntent(deps: SpecIntentDeps, session: object): void {
   const pending = deps.pending.get(session);
   if (pending === undefined) return;
-  deps.pending.delete(session);
+  try {
+    const logged = deps.loggedOf?.(session);
+    if (logged !== undefined && pending.active === logged.active && pending.slug === logged.slug) {
+      deps.pending.delete(session);
+      return;
+    }
+  } catch {
+    // 投影未就绪视同无法比对（fail-soft，落盘继续）
+  }
   deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, pending);
+  deps.pending.delete(session);
 }
 
 /**

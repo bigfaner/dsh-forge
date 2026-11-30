@@ -127,6 +127,51 @@ describe('判据三：pre-step 被接受 → 挂起意图写入为事件', () =>
   })
 })
 
+describe('flush 落盘前「不重复写」比对（官方 plan 模式 onBoundary 落盘前比对 loggedActive 同径）', () => {
+  it('挂起目标与日志现状相同：不追加事件，槽清空', () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    const logged: ForgeSpecState[] = [{ active: true, slug: 'spec-a' }]
+    const flushDeps: SpecIntentDeps = { ...deps, loggedOf: () => logged[0]! }
+    flushPendingSpecIntent(flushDeps, session)
+    expect(sink.appended).toEqual([])
+    expect(deps.pending.get(session)).toBeUndefined()
+  })
+
+  it('挂起目标与日志现状不同（锚切换）：事件照常追加', () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    const flushDeps: SpecIntentDeps = { ...deps, loggedOf: () => ({ active: true, slug: 'spec-old' }) }
+    flushPendingSpecIntent(flushDeps, session)
+    expect(sink.appended).toEqual([{ active: true, slug: 'spec-a' }])
+    expect(deps.pending.get(session)).toBeUndefined()
+  })
+
+  it('loggedOf 现读抛错（投影未就绪）：无法比对按需追加（fail-soft）', () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    const flushDeps: SpecIntentDeps = { ...deps, loggedOf: () => { throw new Error('projection not ready') } }
+    flushPendingSpecIntent(flushDeps, session)
+    expect(sink.appended).toEqual([{ active: true, slug: 'spec-a' }])
+    expect(deps.pending.get(session)).toBeUndefined()
+  })
+
+  it('append 失败不清槽：失败写入留待下一个被接受的 pre-step 重试（官方同序）', () => {
+    const { deps } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-a'))
+    const flushDeps: SpecIntentDeps = {
+      ...deps,
+      sink: { append: () => { throw new Error('log write failed') } },
+    }
+    expect(() => flushPendingSpecIntent(flushDeps, session)).toThrow('log write failed')
+    expect(deps.pending.get(session)).toEqual({ active: true, slug: 'spec-a' })
+  })
+})
+
 describe('回合终止丢弃挂起', () => {
   it('discard 清槽：终止后槽内意图不存在，状态以日志为准', () => {
     const { deps, sink } = assemble(3)

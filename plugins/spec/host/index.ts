@@ -55,6 +55,7 @@ import {
   type SpecCollabSectionDeps,
 } from "./collab/sections.js";
 import {
+  ERR_SPEC_STATE_UNAVAILABLE,
   PendingSpecIntents,
   createSpecPreStepListener,
   type AgentsTurnBoundaryFace,
@@ -340,8 +341,7 @@ export function registerSpecToolFamily(
   }
 }
 
-/** 失败码：投影服务未就绪时两协作工具的统一拒绝码（spec-review-and-design 工具表） */
-const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
+/** 失败码字面量已收敛至 collab/pending.ts 单点导出（ERR_SPEC_STATE_UNAVAILABLE） */
 
 /** 投影服务未就绪 typed-ish Error（message 前缀 + code 属性承载判据；callToolFace 无码成员不吞——fail-loud 重抛） */
 function specStateUnavailableError(cause: string): Error {
@@ -517,6 +517,9 @@ export function registerCollabTools(
     },
     agentsOf,
     pending: source.pending,
+    // flush 落盘前「不重复写」比对读缝（官方 plan 模式 onBoundary 落盘前比对 loggedActive
+    // 同径）：投影未就绪时读缝抛错由 flush 侧 fail-soft 吸收（视同无法比对，按需追加）。
+    loggedOf: source.loggedOf,
   };
 
   // pre-step 挂接（官方 plan 模式同径）：挂起意图在被接受的边界写入 + 回合终止丢弃；
@@ -532,6 +535,7 @@ export function registerCollabTools(
     createExitSpecTool({
       loggedOf,
       intent,
+      diag,
       // 提问通道现查缝（AGENTS 1.6 检测永不缓存）：userQuestions 服务引用不在装配期捕获——
       // execute 调用时点现取；现查抛错按缺席降级 + warn 留痕（fail-soft）。
       askOf: () => {

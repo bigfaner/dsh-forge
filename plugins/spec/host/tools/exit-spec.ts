@@ -19,6 +19,7 @@ import { effectiveState } from "../collab/effective-state.js";
 import { recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import type { SpecAskFace } from "../faces.js";
+import type { DiagLevel } from "@dsh-forge/lib-diag";
 import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "exit_spec";
@@ -28,6 +29,9 @@ const CONFIRM_QUESTION_ID = "forge-exit-spec-confirm";
 
 /** 同意退出选项 label（selected 命中键） */
 const AGREE_LABEL = "退出协作状态";
+
+/** 失败码：会话上下文缺席（工具执行点无 agent.session——独立码，非投影未就绪同码） */
+const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
 
 /** 失败码字面量（spec 工具表；typed 注册面接线由装配任务收口——本面先以 fail-loud 文本承载） */
 const ERR_NOT_ACTIVE = "ERR_SPEC_EXIT_NOT_ACTIVE";
@@ -49,8 +53,14 @@ type ExitSpecValue = InferValue<typeof EXIT_SPEC_OUTPUT_SCHEMA>;
 
 /** 取消判别（官方 ASK_CANCELLED 码 / AbortError 名——子串匹配，结构化最小面无类型缝） */
 function isAskCancelled(cause: unknown): boolean {
+  // 官方判别面（dsh-plan-mode exit_plan_mode:339 同径）：唯一取消码 = UserQuestionError
+  // 的 code === "ASK_CANCELLED"（结构最小面按 code 属性判别，不绑官方类）。中止
+  // （ASK_ABORTED——回合中止 / provider teardown）按官方 keep its own failure：不吞、上抛。
+  const code = (cause as { code?: unknown } | undefined)?.code;
+  if (typeof code === "string" && /ASK_CANCELLED/i.test(code)) return true;
+  // 旧径兜底：错误文本命中取消码（历史替身形态——无 code 属性的 Error）
   const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
-  return /ASK_CANCELLED|ASK_ABORTED|AbortError/i.test(text);
+  return /ASK_CANCELLED/i.test(text);
 }
 
 /** 确认应答回读（answers 内本问询条目的 selected——单选收束） */
@@ -72,6 +82,8 @@ export interface ExitSpecDeps {
    * 缓存；缺席 / 现查抛错 = 确认通道不可用，fail-loud 拒绝）。
    */
   readonly askOf?: () => SpecAskFace | undefined;
+  /** 诊断发射缝（concludeTurn 缺席等降级路径 warn 留痕——AGENTS §7 可观测性；缺席 = 静默） */
+  readonly diag?: (line: string, level?: DiagLevel) => void;
 }
 
 /** tool 定义工厂（exit_spec——仅协作状态下使用的显式退出出口） */
@@ -105,7 +117,7 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
         const userGranted = optionalBoolean(a, "user_granted", TOOL);
         const session = exec.agent?.session;
         if (session === undefined) {
-          throw new Error(`${TOOL} is only available inside a session`);
+          throw new Error(`${ERR_SPEC_SESSION_ABSENT}: 会话上下文缺席——${TOOL} 仅在会话内可用（exec.agent.session 缺席）`);
         }
         // 叠加读单源：挂起意图优先，否则投影折叠态（与装配提示词段同一读法）
         const state = effectiveState(deps.intent.pending.get(session) ?? null, deps.loggedOf(session));
@@ -150,7 +162,17 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
           } catch (cause) {
             // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
             if (isAskCancelled(cause)) {
-              (exec as { concludeTurn?: () => void }).concludeTurn?.();
+              const conclude = (exec as { concludeTurn?: () => void }).concludeTurn;
+              if (typeof conclude === "function") {
+                conclude.call(exec);
+              } else {
+                // 官方 exit_plan_mode concludeTurn 面（结束回合交还用户）——缺席时
+                // 不静默吞：经诊断面 warn 留痕（AGENTS §7 fail-soft 必留痕）
+                deps.diag?.(
+                  `[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）`,
+                  "warn",
+                );
+              }
               return { ok: true, active: true, exited: false };
             }
             throw new Error(`${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`);

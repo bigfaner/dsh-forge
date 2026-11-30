@@ -17,7 +17,7 @@ import {
 import { optionalString, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { SpecError } from "../domain/specs/errors.js";
 import { effectiveState } from "../collab/effective-state.js";
-import { recordSpecIntent, type SpecIntentDeps, type SpecApplies } from "../collab/pending.js";
+import { recordSpecIntent, ERR_SPEC_STATE_UNAVAILABLE, type SpecIntentDeps, type SpecApplies } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import {
   SPEC_COLLAB_SECTION_NAME,
@@ -30,8 +30,8 @@ import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace 
 
 const TOOL = "enter_spec";
 
-/** 失败码字面量（工具表：仅带 slug 且查不到时；typed 注册面接线由装配任务收口） */
-const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
+/** 失败码：会话上下文缺席（工具执行点无 agent.session——独立码，非投影未就绪同码） */
+const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套开放） */
 const ENTER_SPEC_OUTPUT_SPEC = withFailureVariantSpec({
@@ -101,7 +101,7 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         const slug = optionalString(a, "slug", TOOL);
         const session = exec.agent?.session;
         if (session === undefined) {
-          throw new Error(`${TOOL} is only available inside a session`);
+          throw new Error(`${ERR_SPEC_SESSION_ABSENT}: 会话上下文缺席——${TOOL} 仅在会话内可用（exec.agent.session 缺席）`);
         }
         // 叠加读单源：挂起意图优先，否则投影折叠态（与装配提示词段同一读法）；
         // 投影服务未就绪 = ERR_SPEC_STATE_UNAVAILABLE fail-loud 拒绝。
