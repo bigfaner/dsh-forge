@@ -1,0 +1,130 @@
+// enter_spec tool 单测（spec-review-and-design 工具表）——入参面（只有可选 slug）、
+// 无 slug = 零校验直接进入无锚协作态（成文前无 slug 是正常路径，不是错误）、
+// 带 slug 且查不到 = ERR_SPEC_NOT_FOUND 拒绝（校验只在调用时点）、
+// 写入路径不复检 slug 的负向断言（调用后 spec 失效，写入仍成功）、
+// 「不重复写」= changed:false + applies:"now" 零事件、回合开启 = 挂起意图入槽。
+// 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
+import { describe, expect, it } from "vitest";
+import { createEnterSpecTool, type EnterSpecDeps } from "../../host/tools/enter-spec.js";
+import type { SpecToolExecFace } from "../../host/tools/faces.js";
+import type { ForgeSpecState } from "../../host/collab/projection.js";
+import { PendingSpecIntents } from "../../host/collab/pending.js";
+import { SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME } from "../../host/collab/sections.js";
+
+const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: "demo-spec" };
+const IDLE: ForgeSpecState = { active: false, slug: null };
+
+/** 夹具（各用例共用单源）：替身 sink/agents/pending/loggedOf/querySpec 全在测试进程内组装 */
+function makeEnterSpecFixture(opts: {
+  logged?: ForgeSpecState;
+  openTurn?: boolean;
+  /** querySpec 替身；缺省 = demo-spec → "draft"（存在）。 */
+  querySpec?: (slug: string) => string | undefined;
+} = {}) {
+  const session: object = {};
+  const appended: { type: string; data: ForgeSpecState }[] = [];
+  const pending = new PendingSpecIntents();
+  const deps: EnterSpecDeps = {
+    loggedOf: () => opts.logged ?? IDLE,
+    intent: {
+      sink: { append: (type, data) => appended.push({ type, data }) },
+      agents: { turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) },
+      pending,
+    },
+    querySpec: opts.querySpec ?? ((slug) => (slug === "demo-spec" ? "draft" : undefined)),
+  };
+  const tool = createEnterSpecTool(deps);
+  const exec = { agent: { session: session as never } } as unknown as SpecToolExecFace;
+  return {
+    session,
+    tool,
+    exec,
+    pending,
+    appended,
+    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
+  };
+}
+
+describe("enter_spec 入参面", () => {
+  it("只有可选入参 slug（无 required）", () => {
+    const f = makeEnterSpecFixture();
+    expect(Object.keys(f.tool.parameters.properties)).toEqual(["slug"]);
+    expect(f.tool.parameters.required).toBeUndefined();
+    expect(f.tool.name).toBe("enter_spec");
+  });
+});
+
+describe("enter_spec 无 slug（无锚进入是正常路径）", () => {
+  it("零校验直接成功：active:true / slug:null / changed:true / applies:now，事件落日志", async () => {
+    const f = makeEnterSpecFixture();
+    const out = (await f.run({})) as { ok: boolean; active: boolean; slug: string | null; changed: boolean; applies: string; sections: readonly string[] };
+    expect(out).toEqual({
+      ok: true,
+      active: true,
+      slug: null,
+      changed: true,
+      applies: "now",
+      sections: [SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME],
+    });
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: null } }]);
+    expect(f.pending.get(f.session)).toBeUndefined();
+  });
+
+  it("回合开启 = 挂起意图入槽（不落事件），applies: next-step", async () => {
+    const f = makeEnterSpecFixture({ openTurn: true });
+    const out = (await f.run({})) as { applies: string };
+    expect(out.applies).toBe("next-step");
+    expect(f.appended).toEqual([]);
+    expect(f.pending.get(f.session)).toEqual({ active: true, slug: null });
+  });
+});
+
+describe("enter_spec 带 slug", () => {
+  it("slug 存在：成功且输出回显 slug，事件载荷带完整状态", async () => {
+    const f = makeEnterSpecFixture();
+    const out = (await f.run({ slug: "demo-spec" })) as { ok: boolean; active: boolean; slug: string | null };
+    expect(out.ok).toBe(true);
+    expect(out.active).toBe(true);
+    expect(out.slug).toBe("demo-spec");
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
+  });
+
+  it("锚处于 awaiting_approval：sections 含协作段与送审评审阶段段", async () => {
+    const f = makeEnterSpecFixture({ querySpec: () => "awaiting_approval" });
+    const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
+    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME]);
+  });
+
+  it("slug 查不到 → 拒绝且码为 ERR_SPEC_NOT_FOUND，零写入零挂起", async () => {
+    const f = makeEnterSpecFixture();
+    // callToolFace 把 typed SpecError 收敛为失败 DTO（ok:false + code）
+    const out = (await f.run({ slug: "nope" })) as { ok: boolean; code: string };
+    expect(out.ok).toBe(false);
+    expect(out.code).toBe("ERR_SPEC_NOT_FOUND");
+    expect(f.appended).toEqual([]);
+    expect(f.pending.get(f.session)).toBeUndefined();
+  });
+
+  it("负向断言：写入路径不复检 slug——调用时点校验通过后 spec 失效，写入仍成功", async () => {
+    // querySpec 只在第一次（调用时点校验）返回存在，其后全部查不到（spec 失效）
+    let calls = 0;
+    const f = makeEnterSpecFixture({ querySpec: () => (++calls === 1 ? "draft" : undefined) });
+    const out = (await f.run({ slug: "demo-spec" })) as { ok: boolean; slug: string | null; sections: readonly string[] };
+    expect(out.ok).toBe(true);
+    expect(out.slug).toBe("demo-spec");
+    // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——阶段段为空
+    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME]);
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
+  });
+});
+
+describe("enter_spec 不重复写", () => {
+  it("目标状态与生效状态相同 → changed:false、applies:now、零事件零挂起", async () => {
+    const f = makeEnterSpecFixture({ logged: ACTIVE_ANCHORED });
+    const out = (await f.run({ slug: "demo-spec" })) as { changed: boolean; applies: string };
+    expect(out.changed).toBe(false);
+    expect(out.applies).toBe("now");
+    expect(f.appended).toEqual([]);
+    expect(f.pending.get(f.session)).toBeUndefined();
+  });
+});
