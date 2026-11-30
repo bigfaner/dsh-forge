@@ -113,17 +113,18 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("用户点名留档才留档");
   });
 
-  it("approved → 注入设计规则第一条：经 ask_user_question 征询用户是否做设计（3.5）", () => {
+  it("approved → 注入设计规则第一条：按 transition_spec 返回的 next.design 执行（3.5）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
     expect(text).not.toBe("");
-    expect(text).toContain("ask_user_question");
-    expect(text).toContain("征询用户是否做设计");
+    expect(text).toContain("按 transition_spec 返回的 next.design 执行");
+    expect(text).not.toContain("ask_user_question");
+    expect(text).not.toContain("征询用户是否做设计");
     expect(text).toContain("不自行决定");
   });
 
-  it("approved → 设计规则含「用户拒绝则不做设计」（3.6）", () => {
+  it("approved → 设计规则不含「用户拒绝则不做设计」（3.6）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
-    expect(text).toContain("用户拒绝则不做设计");
+    expect(text).not.toContain("用户拒绝则不做设计");
   });
 
   it("approved → 设计规则含产物路径四件（3.6）", () => {
