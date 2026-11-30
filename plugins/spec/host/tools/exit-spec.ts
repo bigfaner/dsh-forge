@@ -1,0 +1,158 @@
+// exit_spec tool（spec-review-and-design 5.1）——退出协作状态的用户显式出口：
+// 只有可选入参 user_granted（声明式豁免——用户已在消息中明确要求退出时跳过确认弹框，
+// 与官方 dsh-plan-mode exit_plan_mode 同型）。「是否处于协作状态」一律经 effectiveState
+// 叠加读判定（挂起意图优先，否则投影折叠态——与装配提示词段同一读法，不得自造第二份）。
+// 未声明时经装配方注入的最小 ask 面（SpecAskFace——task-loop run-dag-tasks 提问通道
+// 同径）发起确认；ask 面缺席 = fail-loud 拒绝（ERR_SPEC_CONFIRM_UNAVAILABLE——官方
+// 「通道缺席即抛错」同型）。退出写入经 recordSpecIntent（挂起/立即写入时点单源）。
+import {
+  callToolFace,
+  formatFailure,
+  formatOk,
+  isForgeToolFailure,
+  withFailureVariant,
+} from "@dsh-forge/lib-api/tools/format";
+import { optionalBoolean, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
+import { effectiveState } from "../collab/effective-state.js";
+import { recordSpecIntent, type SpecIntentDeps } from "../collab/pending.js";
+import type { ForgeSpecState } from "../collab/projection.js";
+import type { SpecAskFace } from "../faces.js";
+import type { SpecToolDefinition, SpecToolExecFace } from "./faces.js";
+
+const TOOL = "exit_spec";
+
+/** 确认问询 id（answers 回读键） */
+const CONFIRM_QUESTION_ID = "forge-exit-spec-confirm";
+
+/** 同意退出选项 label（selected 命中键） */
+const AGREE_LABEL = "退出协作状态";
+
+/** 失败码字面量（spec 工具表；typed 注册面接线由装配任务收口——本面先以 fail-loud 文本承载） */
+const ERR_NOT_ACTIVE = "ERR_SPEC_EXIT_NOT_ACTIVE";
+const ERR_DECLINED = "ERR_SPEC_EXIT_DECLINED";
+const ERR_CONFIRM_UNAVAILABLE = "ERR_SPEC_CONFIRM_UNAVAILABLE";
+
+const EXIT_SPEC_PARAMETERS = {
+  type: "object",
+  properties: {
+    user_granted: {
+      type: "boolean",
+      description:
+        "Declare true only when the user explicitly asked, in their message, to leave the forge spec collaboration state. Omit to let the tool ask the user for confirmation.",
+    },
+  },
+} as const;
+
+/** 取消判别（官方 ASK_CANCELLED 码 / AbortError 名——子串匹配，结构化最小面无类型缝） */
+function isAskCancelled(cause: unknown): boolean {
+  const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
+  return /ASK_CANCELLED|ASK_ABORTED|AbortError/i.test(text);
+}
+
+/** 确认应答回读（answers 内本问询条目的 selected——单选收束） */
+function selectedLabelsOf(answer: unknown): readonly string[] {
+  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown }[] } | undefined)?.answers?.find(
+    (entry) => entry?.id === CONFIRM_QUESTION_ID,
+  );
+  return Array.isArray(item?.selected) ? item.selected.filter((s): s is string => typeof s === "string") : [];
+}
+
+/** exit_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + 可选提问通道） */
+export interface ExitSpecDeps {
+  /** 会话日志折叠态读缝（投影句柄 stateOf——与装配同一读法） */
+  readonly loggedOf: (session: object) => ForgeSpecState;
+  /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending） */
+  readonly intent: SpecIntentDeps;
+  /** userQuestions.ask 最小面（可选——缺席 = 确认通道不可用，fail-loud 拒绝） */
+  readonly ask?: SpecAskFace;
+}
+
+/** tool 定义工厂（exit_spec——仅协作状态下使用的显式退出出口） */
+export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
+  return {
+    name: TOOL,
+    description:
+      "Leave the forge spec collaboration state. Only usable while the collaboration state is active; without user_granted the tool asks the user for confirmation before exiting.",
+    parameters: EXIT_SPEC_PARAMETERS,
+    output: {
+      schema: withFailureVariant({
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ok: { type: "boolean", description: "Always true on the success branch." },
+          active: { type: "boolean", description: "Collab state after the call: false once exited." },
+          exited: { type: "boolean", description: "true when an exit was recorded (or already pending); false when the user cancelled." },
+        },
+        required: ["ok", "active", "exited"],
+      }),
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return formatFailure(value);
+        const v = value as { ok: boolean; active: boolean; exited: boolean };
+        return v.exited
+          ? formatOk("left the forge spec collaboration state", ["active: false", "exited: true"])
+          : formatOk("user dismissed the confirmation; collab state stays active", ["active: true", "exited: false"]);
+      },
+    },
+    async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {
+      return callToolFace(async () => {
+        const a = requireArgsObject(args, TOOL);
+        const userGranted = optionalBoolean(a, "user_granted", TOOL);
+        const session = exec.agent?.session;
+        if (session === undefined) {
+          throw new Error(`${TOOL} is only available inside a session`);
+        }
+        // 叠加读单源：挂起意图优先，否则投影折叠态（与装配提示词段同一读法）
+        const state = effectiveState(deps.intent.pending.get(session) ?? null, deps.loggedOf(session));
+        if (!state.active) {
+          // 未协作态不弹确认：槽内已有挂起的退出 = 「不重复写」，输出 exited: true
+          const pendingExit = deps.intent.pending.get(session);
+          if (pendingExit !== undefined && pendingExit.active === false) {
+            return { ok: true, active: false, exited: true };
+          }
+          throw new Error(
+            `${ERR_NOT_ACTIVE}: 当前不在协作状态，无需退出。进入方式：调用 enter_spec（可带 spec slug）。`,
+          );
+        }
+        if (userGranted !== true) {
+          const ask = deps.ask;
+          if (ask === undefined) {
+            throw new Error(
+              `${ERR_CONFIRM_UNAVAILABLE}: 确认通道不可用——请用户在消息中明确下令退出协作状态后重试（届时可声明 user_granted）。`,
+            );
+          }
+          let answer: unknown;
+          try {
+            answer = await ask.ask({
+              questions: [
+                {
+                  id: CONFIRM_QUESTION_ID,
+                  header: "退出协作状态",
+                  question: "退出 Forge spec 协作状态？退出后回到常驻提示词。",
+                  options: [
+                    { label: AGREE_LABEL, description: "写入退出事件，回到常驻提示词。" },
+                    { label: "继续协作", description: "保持协作状态，不写入任何事件。" },
+                  ],
+                },
+              ],
+              agent: exec.agent,
+            });
+          } catch (cause) {
+            // 用户取消（关闭面板）= 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
+            if (isAskCancelled(cause)) return { ok: true, active: true, exited: false };
+            throw new Error(`${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`);
+          }
+          const labels = selectedLabelsOf(answer);
+          const agreed = labels.includes(AGREE_LABEL);
+          const feedback = (answer as { answers?: readonly { id?: unknown; custom?: unknown }[] } | undefined)
+            ?.answers?.find((entry) => entry?.id === CONFIRM_QUESTION_ID)?.custom;
+          if (!agreed) {
+            const note = typeof feedback === "string" && feedback !== "" ? `；反馈：${feedback}` : ""
+            throw new Error(`${ERR_DECLINED}: 用户未同意退出协作状态${note}。`);
+          }
+        }
+        recordSpecIntent(deps.intent, session, { active: false, slug: null });
+        return { ok: true, active: false, exited: true };
+      });
+    },
+  };
+}

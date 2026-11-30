@@ -49,6 +49,33 @@ export interface SpecSystemPromptFace {
   section(section: SpecPromptSection): () => void
 }
 
+/** 问询选项（官方 AskUserQuestionOption 消费子面） */
+export interface SpecAskOption {
+  readonly label: string
+  readonly description?: string
+}
+
+/** 问询条目（官方 AskUserQuestionItem 消费子面） */
+export interface SpecAskQuestion {
+  readonly id: string
+  readonly question: string
+  readonly header?: string
+  readonly detail?: string
+  readonly options: readonly SpecAskOption[]
+}
+
+/**
+ * userQuestions.ask 结构化最小面（官方 UserQuestionService.ask 消费切片——spec-review-and-design
+ * 5.1 exit_spec 确认通道；task-loop run-dag-tasks 提问通道同径：装配方注入，本包零 dsh 运行时依赖）。
+ */
+export interface SpecAskFace {
+  ask(request: {
+    readonly questions: readonly SpecAskQuestion[]
+    readonly agent?: unknown
+    readonly signal?: AbortSignal
+  }): Promise<unknown>
+}
+
 /** 插件对宿主 ctx 的结构化消费面（spec 本批消费面 = systemPrompt 注册——提示段注册恒在） */
 export interface SpecContextFace {
   systemPrompt: SpecSystemPromptFace
