@@ -10,13 +10,19 @@
 (globalThis as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] = true;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { specClient } from "../../ui/index.js";
-import { SpecChip, type ForgeSpecView } from "../../ui/spec-chip.js";
+import {
+  SPEC_CHIP_FAILURE_FEEDBACK_MS,
+  SpecChip,
+  specChipExitFailureText,
+  specChipTooltipText,
+  type ForgeSpecView,
+} from "../../ui/spec-chip.js";
 
 // ---------------------------------------------------------------------------
 // 替身装配面：slots stub（记录 inject 键与 register 调用）+ reflect stub
@@ -206,5 +212,84 @@ describe("SpecChip 渲染结构", () => {
     expect(src).toContain("IconCloseOutlineRegular");
     expect(src).toMatch(/from "@deepseek-ai\/dsh-client-ui-primitives"/);
     expect(src).not.toMatch(/<svg/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 悬停提示与失败反馈（forge-spec-command-ui 4）
+// ---------------------------------------------------------------------------
+
+describe("SpecChip 悬停提示（官方 Tooltip label——纯函数）", () => {
+  it("specChipTooltipText：有锚携 slug，无锚含「未关联 spec」", () => {
+    expect(specChipTooltipText({ slug: "spec-a" })).toBe("Spec 协作状态 · spec-a");
+    expect(specChipTooltipText({ slug: null })).toBe("Spec 协作状态 · 未关联 spec");
+  });
+
+  it("悬停提示 = 官方 Tooltip 包裹整钮（label 走纯函数，零原生 title）", async () => {
+    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
+    expect(src).toContain("<Tooltip");
+    expect(src).toContain("specChipTooltipText(view)");
+    expect(src).toContain("portal");
+    const host = await renderChip();
+    expect(host.querySelector(".dswf-spchip")).not.toBeNull();
+    expect(host.textContent).not.toContain("Spec 协作状态"); // label 悬停携带，不作为正文渲染
+  });
+
+  it("失败反馈文案（纯函数）＝ 退出失败说明", () => {
+    expect(specChipExitFailureText()).toBe("退出失败——请重试");
+  });
+});
+
+describe("SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切换失败说明）", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  const hostWithExit = async (onExit: () => Promise<unknown>): Promise<HTMLElement> => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<SpecChip useProjection={() => viewOf(true)} onExit={onExit} />);
+    });
+    return host;
+  };
+
+  const clickExit = async (host: HTMLElement): Promise<void> => {
+    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]")!;
+    await act(async () => {
+      exit.click();
+      await Promise.resolve(); // flush 微任务（onExit settle → setFailed）
+    });
+  };
+
+  it("远端执行 reject → 失败态在场（data-dswf-spchip-failed），节流窗后复位", async () => {
+    const host = await hostWithExit(() => Promise.reject(new Error("boom")));
+    await clickExit(host);
+    expect(host.querySelector("[data-dswf-spchip-failed]")).not.toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(SPEC_CHIP_FAILURE_FEEDBACK_MS);
+    });
+    expect(host.querySelector("[data-dswf-spchip-failed]")).toBeNull();
+  });
+
+  it("Result 信封 ok=false → 失败态在场；成功（ok=true）→ 零失败态", async () => {
+    const failHost = await hostWithExit(() => Promise.resolve({ ok: false, error: { message: "x" } }));
+    await clickExit(failHost);
+    expect(failHost.querySelector("[data-dswf-spchip-failed]")).not.toBeNull();
+
+    const okHost = await hostWithExit(() => Promise.resolve({ ok: true, value: {} }));
+    await clickExit(okHost);
+    expect(okHost.querySelector("[data-dswf-spchip-failed]")).toBeNull();
+  });
+
+  it("失败反馈形态 = 官方件 label 切换（零自绘样式——源码不含新增 css 类/自绘气泡）", () => {
+    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
+    expect(src).toContain('failed ? specChipExitFailureText() : specChipTooltipText(view)');
+    expect(src).not.toMatch(/className="dswf-spchip-(?!label|exit)/); // 失败态零新样式类
   });
 });
