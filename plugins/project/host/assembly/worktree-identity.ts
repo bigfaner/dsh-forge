@@ -105,10 +105,22 @@ export function createWorktreeIdentity(
     return probe.entries.some((entry) => normalizeFsPath(entry.path) === rowKey)
   }
 
-  const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | null> => {
+/** 诊断去重锚（进程级一次——bug 779422b0 第二轮诊断面） */
+const anchorNullWarned = new Set<string>()
+const missWarned = new Set<string>()
+
+const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | null> => {
     try {
       const anchor = await git.commonDirAnchor(cwd)
-      if (anchor === null) return null // 非 git / git 缺席 / 探测失败 → 能力位 false（fail-soft）
+      if (anchor === null) {
+        // bug 779422b0 第二轮诊断：锚探针 null（非 git/git 缺席/探针失败）是归属失效静默
+        // 出口之一——fail-loud 留痕一次（进程级去重不刷屏）。
+        if (!anchorNullWarned.has(cwd)) {
+          anchorNullWarned.add(cwd)
+          log(`[git-worktree] identity：git 锚探针 null——归属恒 null：cwd=${cwd}`)
+        }
+        return null // 非 git / git 缺席 / 探测失败 → 能力位 false（fail-soft）
+      }
       const anchorKey = normalizeFsPath(anchor)
       const rows: readonly ProjectSummary[] = await projects.listProjects().catch(() => [])
       let hit: ProjectSummary | undefined
@@ -150,7 +162,16 @@ export function createWorktreeIdentity(
           hit ??= row
         }
       }
-      if (hit === undefined) return null // 无同锚活跃行 → 归并失效（未注册仓库）
+      if (hit === undefined) {
+        // bug 779422b0 第二轮诊断：无同锚活跃行（listProjects 空集/行集不含 cwd 归属）是
+        // 另一静默出口——fail-loud 留痕一次（含行集概要，进程级去重不刷屏）。
+        if (!missWarned.has(cwd)) {
+          missWarned.add(cwd)
+          const rowsBrief = rows.map((r) => `${normalizeFsPath(r.wsPath)}${r.archived ? '(archived)' : ''}`).join(' | ')
+          log(`[git-worktree] identity：无同锚活跃行——归属恒 null：cwd=${cwd} anchor=${anchorKey} rows(${rows.length})=${rowsBrief || '<空集>'}`)
+        }
+        return null // 无同锚活跃行 → 归并失效（未注册仓库）
+      }
       await refresh().catch(() => false) // 顺带刷新目录快照（同步提供者取数缓存——随归并自愈）
       return { projectId: hit.id, projectRoot: hit.wsPath, isGit: true, projectName: hit.name }
     } catch (cause) {
