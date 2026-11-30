@@ -16,7 +16,7 @@ import {
 } from "@dsh-forge/lib-api/tools/format";
 import { optionalBoolean, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { effectiveState } from "../collab/effective-state.js";
-import { ERR_SPEC_SESSION_ABSENT, recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
+import { ERR_SPEC_SESSION_ABSENT, isAskCancelled, recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import type { SpecAskFace } from "../faces.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
@@ -48,17 +48,7 @@ const EXIT_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
 
 type ExitSpecValue = InferValue<typeof EXIT_SPEC_OUTPUT_SCHEMA>;
 
-/** 取消判别（官方 ASK_CANCELLED 码 / AbortError 名——子串匹配，结构化最小面无类型缝） */
-function isAskCancelled(cause: unknown): boolean {
-  // 官方判别面（dsh-plan-mode exit_plan_mode:339 同径）：唯一取消码 = UserQuestionError
-  // 的 code === "ASK_CANCELLED"（结构最小面按 code 属性判别，不绑官方类）。中止
-  // （ASK_ABORTED——回合中止 / provider teardown）按官方 keep its own failure：不吞、上抛。
-  const code = (cause as { code?: unknown } | undefined)?.code;
-  if (typeof code === "string" && /ASK_CANCELLED/i.test(code)) return true;
-  // 旧径兜底：错误文本命中取消码（历史替身形态——无 code 属性的 Error）
-  const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
-  return /ASK_CANCELLED/i.test(text);
-}
+/** 取消判别：协作状态模块单点导出（collab/pending isAskCancelled——与 transition_spec 共用一份） */
 
 /** 确认应答回读（answers 内本问询条目的 selected——单选收束） */
 function selectedLabelsOf(answer: unknown): readonly string[] {

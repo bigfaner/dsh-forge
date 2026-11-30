@@ -28,7 +28,7 @@ import { SPEC_STATUSES, type SpecRow, type SpecStatus } from "../db/row-types.js
 import { SPEC_STATES } from "../domain/status-machines.js";
 import type { ForgeSpecsService } from "../domain/specs/service.js";
 import { effectiveState, type CollabState } from "../collab/effective-state.js";
-import { ERR_SPEC_SESSION_ABSENT, type PendingSpecIntents } from "../collab/pending.js";
+import { ERR_SPEC_SESSION_ABSENT, isAskCancelled, type PendingSpecIntents } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import {
   askDesignStageQuestion,
@@ -99,13 +99,7 @@ export interface TransitionSpecCollabDeps {
   readonly diag?: (line: string, level?: DiagLevel) => void;
 }
 
-/** 取消判别（官方 ASK_CANCELLED 码——子串匹配；与 exit_spec 同判据，结构化最小面无类型缝） */
-function isAskCancelled(cause: unknown): boolean {
-  const code = (cause as { code?: unknown } | undefined)?.code;
-  if (typeof code === "string" && /ASK_CANCELLED/i.test(code)) return true;
-  const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
-  return /ASK_CANCELLED/i.test(text);
-}
+// 取消判别：协作状态模块单点导出（collab/pending isAskCancelled——与 exit_spec 共用一份）
 
 /** 应答回读：answers 内本问询条目的 selected（单选收束，与 exit_spec 同径） */
 function selectedLabelsOf(answer: unknown, id: string): readonly string[] {

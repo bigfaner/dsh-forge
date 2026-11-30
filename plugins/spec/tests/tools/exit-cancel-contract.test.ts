@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { createExitSpecTool, type ExitSpecDeps } from "../../host/tools/exit-spec.js";
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
-import { PendingSpecIntents } from "../../host/collab/pending.js";
+import { isAskCancelled, PendingSpecIntents } from "../../host/collab/pending.js";
 import type { SpecAskFace } from "../../host/faces.js";
 
 const ACTIVE: ForgeSpecState = { active: true, slug: "demo-spec" };
@@ -66,6 +66,11 @@ function assemble(opts: { rejects: unknown; withConcludeTurn?: boolean } = { rej
 }
 
 describe("官方取消错误形态契约（dsh-plan-mode exit_plan_mode 同径）", () => {
+  it("单点判别 isAskCancelled（collab/pending 导出）对官方形态的判定：取消码 true、中止码 false", () => {
+    expect(isAskCancelled(new UserQuestionErrorStub("ask cancelled by user", OFFICIAL_CANCEL_CODE))).toBe(true);
+    expect(isAskCancelled(new UserQuestionErrorStub("aborted", OFFICIAL_ABORT_CODE))).toBe(false);
+  });
+
   it("官方 UserQuestionError 形状（name + code=ASK_CANCELLED）判别为取消：concludeTurn 收束回合、零事件写入、exited:false", async () => {
     const t = assemble({ rejects: new UserQuestionErrorStub("ask cancelled by user", OFFICIAL_CANCEL_CODE) });
     const result = (await t.run()) as { ok: boolean; active: boolean; exited: boolean };

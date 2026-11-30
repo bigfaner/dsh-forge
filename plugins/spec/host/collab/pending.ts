@@ -42,6 +42,21 @@ export const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
 export const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
 
 /**
+ * 取消判别单点（roadmap-prompt-and-review-hint §二——协作状态模块唯一导出，
+ * exit_spec 与 transition_spec 共用同一份，不得各写一份）：
+ * 官方判别面（dsh-plan-mode exit_plan_mode:339 同径）：唯一取消码 = UserQuestionError
+ * 的 code === "ASK_CANCELLED"（结构最小面按 code 属性判别，不绑官方类）。中止
+ * （ASK_ABORTED——回合中止 / provider teardown）按官方 keep its own failure：不吞、上抛。
+ */
+export function isAskCancelled(cause: unknown): boolean {
+  const code = (cause as { code?: unknown } | undefined)?.code;
+  if (typeof code === "string" && /ASK_CANCELLED/i.test(code)) return true;
+  // 旧径兜底：错误文本命中取消码（历史替身形态——无 code 属性的 Error）
+  const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
+  return /ASK_CANCELLED/i.test(text);
+}
+
+/**
  * 纯判定：官方约定「是否有开启的回合」以回合边界的 openTurnStartSeq 非空为准
  * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。
  */
