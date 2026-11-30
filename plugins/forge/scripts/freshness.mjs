@@ -2,7 +2,9 @@
 // deep-build.mjs 退役迁入——freshness 门归属 bundle 打包链，圆桌裁定迁移与删除同提交）。
 //
 // 门禁语义（R4 用户裁定承袭：不信任任何在盘 dist）：
-//   ① freshness 门：按依赖拓扑序逐件 `pnpm -C plugins/<x> build` 自动编译五件 + forge
+//   ① freshness 门：先按根 tsconfig references 序逐件 `pnpm -C lib/<x> build` 编译 lib 基座
+//      （插件只消费 lib dist、插件 tsconfig 不 reference lib 工程——新检出 lib dist 缺席
+//      即败），再按依赖拓扑序逐件 `pnpm -C plugins/<x> build` 自动编译五件 + forge
 //      本体（run-once，tsc 增量承担幂等；AGGREGATE_BUILD_SKIP_REBUILD=1 时跳过自动编译
 //      步——仅开发迭代形态，代际双校验仍在，在盘 dist 陈旧照样 fail）；
 //   ② 代际双校验：产物代际标记（dist/client.js `@dsh-forge-generation:pkg@ver`）==
@@ -81,8 +83,26 @@ export function generationViolations(label, dir) {
 }
 
 /**
- * freshness 门主体：五件拓扑序 + forge 本体逐件自动编译（run-once，禁 watch——AGENTS §2），
- * 随后代际双校验。违规聚合后一次性 fail-loud。返回编译件数（供调用方日志）。
+ * lib 基座目录清单：根 tsconfig.json references 中的 lib/* 条目（沿根声明序——即依赖序）。
+ * 插件经 exports 消费 lib 的 dist 产物，而插件自身 tsconfig 不 reference lib 工程，
+ * 插件目录内 `tsc -b` 不会代为编译——新检出（lib dist 缺席）必须先编译基座。
+ * @param {string} repoRoot
+ * @returns {[string, string][]} [label, dir]
+ */
+export function libBaseDirs(repoRoot) {
+  const tsconfigPath = join(repoRoot, "tsconfig.json");
+  if (!existsSync(tsconfigPath)) return [];
+  const references = JSON.parse(readFileSync(tsconfigPath, "utf8")).references ?? [];
+  return references
+    .map((r) => r.path)
+    .filter((p) => typeof p === "string" && /^lib[\\/][^\\/]+$/.test(p))
+    .map((p) => [`lib/${p.slice(4)}`, join(repoRoot, p)]);
+}
+
+/**
+ * freshness 门主体：lib 基座（根 tsconfig 序）→ 五件拓扑序 + forge 本体逐件自动编译
+ * （run-once，禁 watch——AGENTS §2），随后代际双校验。违规聚合后一次性 fail-loud。
+ * 返回代际校验件数（供调用方日志）。
  * @param {{ repoRoot?: string, forgeDir?: string, members?: string[], log?: (m: string) => void }} [opts]
  * @returns {number}
  */
@@ -92,7 +112,7 @@ export function runFreshnessGate({ repoRoot, forgeDir, members = COMPOSED_MEMBER
   const dirs = [...order.map((m) => [m, memberDir(repoRoot, m)]), ["@dsh-forge/forge", forgeDir]];
   const skipRebuild = process.env[SKIP_REBUILD_ENV] === "1";
   if (!skipRebuild) {
-    for (const [label, dir] of dirs) {
+    for (const [label, dir] of [...libBaseDirs(repoRoot), ...dirs]) {
       log(`freshness 门：pnpm -C ${relative(repoRoot, dir) || "."} build（run-once）…`);
       const r = spawnSync("pnpm", ["-C", dir, "build"], { cwd: repoRoot, stdio: "inherit", shell: true, windowsHide: true });
       if (r.status !== 0) throw new Error(`${label} 自动编译失败（exit ${r.status}）——freshness 门中止`);

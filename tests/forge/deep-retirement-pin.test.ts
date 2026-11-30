@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { generationViolations, runFreshnessGate, SKIP_REBUILD_ENV } from "../../plugins/forge/scripts/freshness.mjs";
+import { generationViolations, libBaseDirs, runFreshnessGate, SKIP_REBUILD_ENV } from "../../plugins/forge/scripts/freshness.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FORGE_ROOT = join(REPO_ROOT, "plugins", "forge");
@@ -72,6 +72,18 @@ describe("结构 pin ②——freshness 门在 bundle 打包链生效（归属�
     expect(freshnessSrc).toContain("dist/host/index.js");
     expect(freshnessSrc).toContain('process.env[SKIP_REBUILD_ENV] === "1"');
     expect(freshnessSrc).not.toMatch(/--watch/);
+  });
+
+  it("lib 基座先编译：根 tsconfig references 的 lib/* 条目沿声明序入编译清单（新检出 lib dist 缺席即败的根治面）", () => {
+    const libs = libBaseDirs(REPO_ROOT).map(([label]) => label);
+    const rootRefs = (JSON.parse(readFileSync(join(REPO_ROOT, "tsconfig.json"), "utf8")).references as { path: string }[])
+      .map((r) => r.path).filter((p) => p.startsWith("lib/")).map((p) => `lib/${p.slice(4)}`);
+    expect(libs).toEqual(rootRefs);
+    expect(libs.length).toBeGreaterThan(0);
+    for (const [, dir] of libBaseDirs(REPO_ROOT)) expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).scripts.build).toBe("tsc -b");
+    // 编译序守卫：lib 基座步先于成员编译步（源文本锚）
+    expect(freshnessSrc.indexOf("libBaseDirs(repoRoot), ...dirs")).toBeGreaterThan(-1);
+    expect(libBaseDirs(join(REPO_ROOT, "no-such-root"))).toEqual([]);
   });
 
   describe("门禁功能（合成包反例红/正例绿——freshness 门真实生效）", () => {
