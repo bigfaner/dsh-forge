@@ -103,6 +103,35 @@ function ctxWithoutInject(): Record<string, unknown> {
   return rest;
 }
 
+/**
+ * commands 在场替身：照官方 CommandRuntime.register 形态——方法体读 this.layers，
+ * 脱钩调用（拆下 register 再调）即 TypeError（真宿主上该异常被 inject fiber 静默吞掉）。
+ */
+function stubCommandsPresent(): {
+  ctx: Record<string, unknown>;
+  registered: { name: string }[];
+  disposed: number;
+} {
+  const registered: { name: string }[] = [];
+  const state = { registered, disposed: 0, ctx: {} as Record<string, unknown> };
+  const layers = { effect: (_ctx: unknown, action: () => () => void) => action() };
+  const commands = {
+    register(this: unknown, definition: { name: string }) {
+      if (this !== commands || (this as { layers?: unknown }).layers !== layers) {
+        throw new TypeError("Cannot read properties of undefined (reading 'layers')");
+      }
+      registered.push(definition);
+      return () => {
+        state.disposed += 1;
+      };
+    },
+    layers,
+  };
+  const t = assemblyStub();
+  state.ctx = { ...t.ctx, inject: (_deps: readonly string[], cb: (scope: Record<string, unknown>) => unknown) => cb({ commands }) };
+  return state;
+}
+
 function findSection(sections: readonly CapturedSection[], name: string): CapturedSection {
   const section = sections.find((s) => s.name === name);
   if (section === undefined) throw new Error(`prompt section not registered: ${name}`);
@@ -172,5 +201,15 @@ describe("/forge-spec 注册挂接：commands 服务缺席（inject scope 无 co
     }).not.toThrow();
     expect(diag.some((line) => line.includes("ctx.inject 缝缺席"))).toBe(true);
     expect(() => dispose?.()).not.toThrow();
+  });
+
+  it("commands 在场：/forge-spec 以方法形态注册成功（脱钩调用会抛），卸载时注销", () => {
+    const t = stubCommandsPresent();
+    const diag: string[] = [];
+    const dispose = specPlugin(t.ctx, { ...CONFIG, diag: (line) => diag.push(line) });
+    expect(t.registered.map((d) => d.name)).toEqual(["forge-spec"]);
+    expect(diag.some((line) => line.includes("/forge-spec 指令经官方 ctx.commands.register 注册"))).toBe(true);
+    dispose();
+    expect(t.disposed).toBe(1);
   });
 });

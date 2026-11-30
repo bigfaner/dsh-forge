@@ -90,7 +90,12 @@ describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）"
     const disposed: boolean[] = [];
     let pending: ((scope: Record<string, unknown>) => void) | undefined;
     const commandsFace = {
-      register: (def: CommandDef) => {
+      // 照官方 CommandRuntime.register：方法体读 this——脱钩调用（拆下再调）即抛
+      layers: {},
+      register(this: unknown, def: CommandDef) {
+        if ((this as { layers?: unknown } | undefined)?.layers === undefined) {
+          throw new TypeError("Cannot read properties of undefined (reading 'layers')");
+        }
         defs.push(def);
         disposed.push(false);
         return () => {

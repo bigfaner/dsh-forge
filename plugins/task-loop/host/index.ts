@@ -342,12 +342,14 @@ function registerStopDagTasksCommand(
     return () => {};
   }
   inject.call(ctx, ["commands"], (scope) => {
-    const register = scope.commands?.register;
-    if (typeof register !== "function") {
+    const commands = scope.commands;
+    if (commands === undefined || typeof commands.register !== "function") {
       diag("[task-loop] commands.register 缺席（劣形）——/stop-dag-tasks 指令零注册（降级不阻载）", "warn");
       return;
     }
-    disposeCommand = register({
+    // 必须以方法形态调用：官方 CommandRuntime.register 读 this.layers，脱钩调用在真宿主抛
+    // TypeError 且被 inject fiber 静默吞掉（指令零注册、零留痕）。
+    disposeCommand = commands.register({
       name: STOP_DAG_TASKS_NAME,
       description: "停止本会话发起的任务派发循环",
       handler: createStopDagTasksHandler({ driver, ...(diagEmit !== undefined ? { diag: diagEmit } : {}) }),

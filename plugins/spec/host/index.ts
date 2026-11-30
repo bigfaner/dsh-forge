@@ -390,12 +390,14 @@ function registerForgeSpecCommand(
     return () => {};
   }
   inject.call(ctx, ["commands"], (scope) => {
-    const register = scope.commands?.register;
-    if (typeof register !== "function") {
+    const commands = scope.commands;
+    if (commands === undefined || typeof commands.register !== "function") {
       diag("[spec] commands.register 缺席（劣形）——/forge-spec 指令零注册（降级不阻载）", "warn");
       return;
     }
-    disposeCommand = register(createForgeSpecDefinition({
+    // 必须以方法形态调用：官方 CommandRuntime.register 读 this.layers，拆下脱钩调用
+    // 在真宿主抛 TypeError 且被 inject fiber 静默吞掉（指令零注册、零留痕）。
+    disposeCommand = commands.register(createForgeSpecDefinition({
       intent: createSpecIntentDeps(ctx, collab),
       // 提问通道现查缝（AGENTS 1.6 检测永不缓存）：exit 分支零调用（用户亲手开关不确认），
       // 声明供测试夹具断言零提问；现查抛错按缺席降级 + warn 留痕（与 exit_spec 同径）。
