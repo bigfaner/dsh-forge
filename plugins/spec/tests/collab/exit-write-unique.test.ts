@@ -91,7 +91,7 @@ const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink
   return {
     deps: {
       sink,
-      agents: { turnBoundaryOf: () => ({ openTurnStartSeq }) },
+      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) }),
       pending: new PendingSpecIntents(),
     },
     sink,

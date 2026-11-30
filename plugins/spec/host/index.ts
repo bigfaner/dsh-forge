@@ -471,11 +471,12 @@ function registerSpecPreStepListener(
  * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
  * 句柄就绪前 / sessionProjections 缝缺席 / 注册失败 = 投影服务未就绪，两工具 execute 调用期
  * 以 ERR_SPEC_STATE_UNAVAILABLE 拒绝（fail-loud 拒在调用期，注册本身不受影响）。
- * 回合边界读缝：官方 agents 服务 turnBoundaryOf；缺席 = 降级为无开启回合（意图立即写入）——
- * warn 留痕不阻载。
+ * 回合边界现查缝：官方 agents 服务 turnBoundaryOf 每次消费时点经 ctx 现取（AGENTS 1.6 检测永不
+ * 缓存，不在装配期捕获）；缺席 = 降级为无开启回合（意图立即写入）——warn 留痕不阻载。
  * 会话日志写入缝：官方 session.append——会话由调用时点显式传递（recordSpecIntent 的
  * sink 切片以会话为首参；工具面取 exec.agent.session，pre-step 监听体取入参 agent.session）。
- * 提问通道缝：ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode 同径；缺席不注入）。
+ * 提问通道现查缝：execute 调用时点现取 ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode
+ * 同径；AGENTS 1.6 检测永不缓存，缺席按确认通道不可用拒绝）。
  * pre-step 挂接缝：ctx.on('agent/pre-step', createSpecPreStepListener(intent))（官方 plan 模式
  * 同径——next() 返回接受且未中止后写入挂起；观察点同时承担回合终止丢弃）；事件总线缺席 =
  * 挂接零生效 + warn 留痕（装配不失败）。
@@ -498,11 +499,13 @@ export function registerCollabTools(
   const source = collab ?? assembleCollabStateSource(ctx, diag);
   const loggedOf = source.loggedOf;
 
-  const agentsFace = agentsTurnBoundaryFaceOf(ctx);
-  if (agentsFace === undefined) {
+  // 回合边界现查缝（AGENTS 1.6 检测永不缓存）：agents 服务引用不在装配期捕获——每次消费
+  // 时点经 ctx 防御读取现取；装配期缺席仅 warn 留痕一次（降级不阻载），调用期缺席/抛错
+  // = 无开启回合降级（协作意图恒立即写入）。
+  if (agentsTurnBoundaryFaceOf(ctx) === undefined) {
     diag("[spec] agents 缝缺席——回合边界退化为无开启回合（协作意图恒立即写入，降级不阻载）", "warn");
   }
-  const agents: AgentsTurnBoundaryFace = agentsFace ?? { turnBoundaryOf: () => ({ openTurnStartSeq: null }) };
+  const agentsOf = (): AgentsTurnBoundaryFace | undefined => agentsTurnBoundaryFaceOf(ctx);
 
   const intent: SpecIntentDeps = {
     // 会话显式入参：写入发生在工具 execute 与 pre-step 边界两个时点，
@@ -512,7 +515,7 @@ export function registerCollabTools(
         (session as { append(type: string, data: unknown): void }).append(type, data);
       },
     },
-    agents,
+    agentsOf,
     pending: source.pending,
   };
 
@@ -526,7 +529,20 @@ export function registerCollabTools(
       intent,
       querySpec: (slug) => querySpecStatusBridge(services, slug),
     }),
-    createExitSpecTool({ loggedOf, intent, ask: userQuestionsFaceOf(ctx) }),
+    createExitSpecTool({
+      loggedOf,
+      intent,
+      // 提问通道现查缝（AGENTS 1.6 检测永不缓存）：userQuestions 服务引用不在装配期捕获——
+      // execute 调用时点现取；现查抛错按缺席降级 + warn 留痕（fail-soft）。
+      askOf: () => {
+        try {
+          return userQuestionsFaceOf(ctx);
+        } catch (cause) {
+          diag(`[spec] userQuestions 现查抛错——确认通道按缺席降级：${cause instanceof Error ? cause.message : String(cause)}`, "warn");
+          return undefined;
+        }
+      },
+    }),
   ];
   const registered: SpecToolDefinition[] = [];
   const disposers: (() => void)[] = [];

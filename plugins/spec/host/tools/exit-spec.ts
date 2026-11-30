@@ -2,8 +2,8 @@
 // 只有可选入参 user_granted（声明式豁免——用户已在消息中明确要求退出时跳过确认弹框，
 // 与官方 dsh-plan-mode exit_plan_mode 同型）。「是否处于协作状态」一律经 effectiveState
 // 叠加读判定（挂起意图优先，否则投影折叠态——与装配提示词段同一读法，不得自造第二份）。
-// 未声明时经装配方注入的最小 ask 面（SpecAskFace——task-loop run-dag-tasks 提问通道
-// 同径）发起确认；ask 面缺席 = fail-loud 拒绝（ERR_SPEC_CONFIRM_UNAVAILABLE——官方
+// 未声明时经调用时点现查的最小 ask 供给缝（askOf——SpecAskFace 每次执行现取，AGENTS 1.6
+// 检测永不缓存）发起确认；askOf 缺席 / 现查抛错 = fail-loud 拒绝（ERR_SPEC_CONFIRM_UNAVAILABLE——官方
 // 「通道缺席即抛错」同型）。退出写入经 recordSpecIntent（挂起/立即写入时点单源）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
@@ -67,8 +67,11 @@ export interface ExitSpecDeps {
   readonly loggedOf: (session: object) => ForgeSpecState;
   /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending） */
   readonly intent: SpecIntentDeps;
-  /** userQuestions.ask 最小面（可选——缺席 = 确认通道不可用，fail-loud 拒绝） */
-  readonly ask?: SpecAskFace;
+  /**
+   * userQuestions.ask 现查供给缝（可选——每次 execute 调用时点现取，AGENTS 1.6 检测永不
+   * 缓存；缺席 / 现查抛错 = 确认通道不可用，fail-loud 拒绝）。
+   */
+  readonly askOf?: () => SpecAskFace | undefined;
 }
 
 /** tool 定义工厂（exit_spec——仅协作状态下使用的显式退出出口） */
@@ -117,7 +120,12 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
           );
         }
         if (userGranted !== true) {
-          const ask = deps.ask;
+          let ask: SpecAskFace | undefined;
+          try {
+            ask = deps.askOf?.();
+          } catch {
+            ask = undefined; // 通道现查抛错视同缺席（fail-soft，走 ERR_SPEC_CONFIRM_UNAVAILABLE）
+          }
           if (ask === undefined) {
             throw new Error(
               `${ERR_CONFIRM_UNAVAILABLE}: 确认通道不可用——请用户在消息中明确下令退出协作状态后重试（届时可声明 user_granted）。`,

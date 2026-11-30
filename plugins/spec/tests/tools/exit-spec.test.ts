@@ -20,7 +20,7 @@ export function makeExitSpecFixture(opts: {
   /** ask 替身应答（selected 数组）；缺省 = 同意退出 */
   askSelected?: readonly string[];
   askRejects?: unknown;
-  /** true = 装配方未注入提问通道（deps.ask 缺席——5.3 通道缺席分支） */
+  /** true = 装配方未注入提问通道（deps.askOf 缺席——5.3 通道缺席分支） */
   askOmit?: boolean;
 } = {}) {
   const session: object = {};
@@ -32,24 +32,24 @@ export function makeExitSpecFixture(opts: {
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
       sink: { append: (_session, type, data) => appended.push({ type, data }) },
-      agents: { turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) },
+      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) }),
       pending,
     },
     ...(opts.askOmit === true
       ? {}
       : opts.askRejects === undefined
         ? {
-            ask: {
+            askOf: () => ({
               ask: (request) => {
                 askCalls.push({ questions: request.questions, agent: request.agent });
                 return Promise.resolve({ answers: [{ id: request.questions[0]?.id, selected: opts.askSelected ?? [AGREE_LABEL] }] });
               },
-            } satisfies SpecAskFace,
+            }) satisfies SpecAskFace,
           }
         : {
-            ask: {
+            askOf: () => ({
               ask: () => Promise.reject(opts.askRejects),
-            } satisfies SpecAskFace,
+            }) satisfies SpecAskFace,
           }),
   };
   const tool = createExitSpecTool(deps);

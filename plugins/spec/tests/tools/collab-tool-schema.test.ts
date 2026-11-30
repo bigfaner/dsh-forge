@@ -30,7 +30,7 @@ function makeEnterTool(): SpecToolDefinition {
     loggedOf: () => IDLE,
     intent: {
       sink: { append: () => {} },
-      agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
       pending: new PendingSpecIntents(),
     },
     querySpec: () => undefined,
@@ -43,7 +43,7 @@ function makeExitTool(): SpecToolDefinition {
     loggedOf: () => IDLE,
     intent: {
       sink: { append: () => {} },
-      agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
       pending: new PendingSpecIntents(),
     },
     // ask 缺席（通道分支不经——入参校验先拒）

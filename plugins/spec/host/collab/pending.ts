@@ -61,10 +61,27 @@ export class PendingSpecIntents {
 export interface SpecIntentDeps {
   /** 接收 forge/spec 事件的会话日志切片。 */
   readonly sink: ForgeSpecEventSink;
-  /** 官方 agents 回合边界切片。 */
-  readonly agents: AgentsTurnBoundaryFace;
+  /**
+   * 官方 agents 回合边界供给缝（AGENTS 1.6 检测永不缓存）：每次消费时点现取服务引用，
+   * 缺席 / 现取抛错由消费侧按无开启回合 fail-soft 降级；测试侧组合根注入替身供给缝。
+   */
+  readonly agentsOf?: () => AgentsTurnBoundaryFace | undefined;
   /** 单槽挂起意图存储。 */
   readonly pending: PendingSpecIntents;
+}
+
+/**
+ * 回合边界现查（AGENTS 1.6——agents 服务引用每次经供给缝现取，检测结果零缓存）：
+ * 供给缝缺席 / 现取抛错 = 无开启回合（fail-soft 降级，意图立即写入）。
+ */
+function turnBoundaryNow(deps: SpecIntentDeps, session: object): { readonly openTurnStartSeq: number | null } {
+  try {
+    const face = deps.agentsOf?.();
+    if (face !== undefined) return face.turnBoundaryOf(session);
+  } catch {
+    // 现取抛错视同缺席（fail-soft）
+  }
+  return { openTurnStartSeq: null };
 }
 
 /**
@@ -72,7 +89,7 @@ export interface SpecIntentDeps {
  * 返回 applies 供工具回执输出；事件载荷为完整变更后状态（官方事件约定）。
  */
 export function recordSpecIntent(deps: SpecIntentDeps, session: object, state: ForgeSpecState): { applies: SpecApplies } {
-  if (resolveApplies(deps.agents.turnBoundaryOf(session)) === "now") {
+  if (resolveApplies(turnBoundaryNow(deps, session)) === "now") {
     deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, state);
     deps.pending.delete(session);
     return { applies: "now" };
@@ -121,7 +138,7 @@ export function createSpecPreStepListener(deps: SpecIntentDeps): (
     // 回合终止丢弃（官方回合边界判定）：有开启回合的会话才可能有合法挂起——
     // 观察点上会话已无开启回合而槽内仍有残留，即上一回合终止的遗留，丢弃
     // （状态以日志为准；已确认但未写入的退出需重新确认）。
-    if (deps.pending.get(agent.session) !== undefined && !hasOpenTurn(deps.agents.turnBoundaryOf(agent.session))) {
+    if (deps.pending.get(agent.session) !== undefined && !hasOpenTurn(turnBoundaryNow(deps, agent.session))) {
       discardPendingSpecIntent(deps, agent.session);
     }
     const decision = await next();

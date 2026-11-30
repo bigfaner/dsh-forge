@@ -33,7 +33,7 @@ const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () =>
 /** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起。 */
 const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink } => {
   const sink = new FakeSink()
-  return { deps: { sink, agents: fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
+  return { deps: { sink, agentsOf: () => fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
 }
 
 const enterWithSlug = (slug: string): ForgeSpecState => ({ active: true, slug })

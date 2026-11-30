@@ -31,7 +31,7 @@ const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () =>
 /** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起。 */
 const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink } => {
   const sink = new FakeSink()
-  return { deps: { sink, agents: fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
+  return { deps: { sink, agentsOf: () => fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
 }
 
 const enterWithSlug = (slug: string): ForgeSpecState => ({ active: true, slug })
@@ -84,7 +84,7 @@ describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态�
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     // 回合终止后边界闭合（openTurnStartSeq = null），监听体观察点丢弃残留
-    const closedTurn: SpecIntentDeps = { sink: deps.sink, agents: fakeAgents(null), pending: deps.pending }
+    const closedTurn: SpecIntentDeps = { sink: deps.sink, agentsOf: () => fakeAgents(null), pending: deps.pending }
     await createSpecPreStepListener(closedTurn)({ agent: { session }, signal: new AbortController().signal }, async () => ({ kind: 'accept' }))
     expect(deps.pending.get(session)).toBeUndefined()
     expect(sink.appended).toEqual([])

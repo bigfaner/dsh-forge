@@ -28,7 +28,7 @@ function makeEnterSpecFixture(opts: {
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
       sink: { append: (_session, type, data) => appended.push({ type, data }) },
-      agents: { turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) },
+      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) }),
       pending,
     },
     querySpec: opts.querySpec ?? ((slug) => (slug === "demo-spec" ? "draft" : undefined)),
