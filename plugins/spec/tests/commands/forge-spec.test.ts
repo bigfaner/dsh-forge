@@ -9,7 +9,7 @@
 //      替身（askOf 供给缝返回计数替身），断言提问调用次数为零（若 handler 未接通道，
 //      「零提问」永远成立，测不到退化）；
 //   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
-// 注册/定义体由 1.3 交付，不在本测面。
+// 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'
 import { FORGE_SPEC_EVENT_TYPE, PendingSpecIntents, type ForgeSpecEventSink, type SpecIntentDeps } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
