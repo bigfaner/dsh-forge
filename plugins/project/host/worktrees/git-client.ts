@@ -5,14 +5,18 @@
 // leaf 模块：零域编排（编排归 service.ts），单向出边仅 worktree-ops。
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { promisify } from 'node:util'
 import { listWorktrees } from './worktree-ops.js'
 
-/** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null） */
+/** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null）。
+ *  callback 形态 execFile（bug 779422b0）：desktop windows-hide-console shim 破坏
+ *  promisify(execFile) 契约（promise resolve 裸 stdout 字符串）——callback 形态透传正常。 */
 export const defaultSymbolicRefOf = async (worktreePath: string, onDebug?: (message: string) => void): Promise<string | null> => {
   try {
-    const { stdout } = await promisify(execFile)('git', ['-C', worktreePath, 'symbolic-ref', '--short', 'HEAD'], {
-      windowsHide: true,
+    const stdout = await new Promise<string>((resolveRef, rejectRef) => {
+      execFile('git', ['-C', worktreePath, 'symbolic-ref', '--short', 'HEAD'], { windowsHide: true }, (error, out) => {
+        if (error !== null && error !== undefined) rejectRef(error)
+        else resolveRef(String(out ?? ''))
+      })
     })
     const branch = stdout.trim()
     return branch === '' ? null : branch
@@ -38,10 +42,16 @@ export const defaultSymbolicRefOf = async (worktreePath: string, onDebug?: (mess
 /** grant 超时上界（ms）——残余传播场景最坏 10s fail-soft（diagnose 技能兜底不变） */
 const ACL_GRANT_TIMEOUT_MS = 10_000
 
-/** ACL 子进程执行器（测试注入缝；缺省 = execFile promisified） */
+/** ACL 子进程执行器（测试注入缝；缺省 = callback 形态 execFile——bug 779422b0：
+ *  desktop shim 破坏 promisify(execFile) 契约，callback 形态透传正常） */
 export type AclRunner = (file: string, args: string[], opts?: { timeout?: number }) => Promise<string>
-const defaultAclRunner: AclRunner = async (file, args, opts) =>
-  (await promisify(execFile)(file, args, { windowsHide: true, ...opts })).stdout
+const defaultAclRunner: AclRunner = (file, args, opts) =>
+  new Promise<string>((resolveRun, rejectRun) => {
+    execFile(file, args, { windowsHide: true, ...opts }, (error, stdout) => {
+      if (error !== null && error !== undefined) rejectRun(error)
+      else resolveRun(String(stdout ?? ''))
+    })
+  })
 
 const defaultEnsureDirAcl = async (
   path: string,

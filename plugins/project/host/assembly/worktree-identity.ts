@@ -19,7 +19,8 @@
 // devDependencies 承载（根 scripts/plugin-bundle.mjs host 步构建期内联进 dist——产物自含，EXTERNAL 仅 @deepseek-ai/*）。
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { realpath } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
 import { createGitIdentityPort } from '@dsh-forge/lib-git'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { resolveMainCheckoutRoot, spawnGitWorktreePorcelain, type GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
@@ -31,32 +32,41 @@ interface GitAnchorFace {
 }
 
 /**
- * 诊断版 git 锚端口（bug 779422b0 第三轮）：lib-git gitOut 把 exec 真实失败吞成 null，
- * desktop 单装态「锚探针 null」无法归因。本包装在委托 inner 的同时，用同形 execFile
- * 原样捕获 error/stdout/stderr 与子进程环境事实（childCwd/PATH git 命中），探针 null
- * 时 fail-loud 留痕一次（进程级去重）。返回值语义与 inner 完全一致——零行为分叉。
+ * desktop 兼容 git 锚端口（bug 779422b0 根治面）：desktop windows-hide-console shim
+ * 以包装函数替换 child_process.execFile，丢失 util.promisify.custom——进程内
+ * promisify(execFile) 退化为 callback 推断形态，promise 恒 resolve 裸 stdout 字符串，
+ * lib-git gitOut 的 r.stdout.trim() 抛 TypeError 被 fail-soft 吞成 null（上游契约破坏，
+ * 0b5230e1 同形态承接）。本端口自持 **callback 形态** execFile（shim 透传正常）复刻
+ * lib-git 语义：锚 = realpath(git rev-parse --git-common-dir)，相对输出按 dir 解析，
+ * realpath 失败退解析结果；探针失败 fail-loud 留痕一次（进程级去重）。非 desktop 宿主
+ * 行为与 lib-git 默认实现逐位一致。
  */
 export function createDiagGitIdentityPort(log: (message: string) => void): GitAnchorFace {
-  const inner = createGitIdentityPort()
-  const execFileP = promisify(execFile)
   const seen = new Set<string>()
   return {
-    async commonDirAnchor(dir) {
-      const result = await inner.commonDirAnchor(dir)
-      if (result !== null || seen.has(dir)) return result
-      seen.add(dir)
-      let probe = 'exec 未复现失败（inner null 来源非本次 exec）'
-      try {
-        const r = await execFileP('git', ['rev-parse', '--git-common-dir'], { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 })
-        probe = `exec 成功 stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`
-      } catch (cause) {
-        const e = cause as { message?: string; code?: unknown; stderr?: unknown }
-        probe = `exec 失败 code=${String(e.code)} message=${e.message ?? String(cause)} stderr=${JSON.stringify(e.stderr)}`
-      }
-      const pathEnv = process.env.PATH ?? ''
-      const gitOnPath = pathEnv.split(';').some((seg) => seg.toLowerCase().includes('git'))
-      log(`[git-worktree] anchor 探针 null 实况：cwd=${dir} childCwd=${process.cwd()} PATH-git-segment=${gitOnPath} ${probe}`)
-      return result
+    commonDirAnchor(dir) {
+      return new Promise<string | null>((resolveProbe) => {
+        execFile('git', ['rev-parse', '--git-common-dir'], { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+          if (error !== null && error !== undefined) {
+            if (!seen.has(dir)) {
+              seen.add(dir)
+              const code = (error as NodeJS.ErrnoException).code
+              log(`[git-worktree] anchor 探针失败（fail-soft null）：cwd=${dir} code=${String(code)} stderr=${JSON.stringify(stderr)}`)
+            }
+            resolveProbe(null)
+            return
+          }
+          const out = String(stdout ?? '').trim()
+          if (out.length === 0) {
+            resolveProbe(null)
+            return
+          }
+          const abs = isAbsolute(out) ? out : resolve(dir, out)
+          realpath(abs)
+            .then((real) => resolveProbe(real))
+            .catch(() => resolveProbe(abs))
+        })
+      })
     },
   }
 }
