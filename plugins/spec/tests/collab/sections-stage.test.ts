@@ -45,6 +45,34 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     }
   });
 
+  it("无锚（起步）→ 段含「不按技术主题归类」规则（disc-4 GAP-1）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("不按技术主题归类");
+    expect(text).toContain("可持续交付的增量");
+  });
+
+  it("无锚（起步）→ 段含批间修订用 update_roadmap 与 update_milestone（disc-4 GAP-2）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("批间修订");
+    expect(text).toContain("update_roadmap");
+    expect(text).toContain("update_milestone");
+  });
+
+  it("无锚（起步）→ 段含 move_milestone 的 before/after 锚点互斥二选一（disc-4 GAP-3）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("move_milestone");
+    expect(text).toContain("before");
+    expect(text).toContain("after");
+    expect(text).toContain("互斥二选一");
+  });
+
+  it("无锚（起步）→ 段含 query_roadmap 带 achievement 查看达成派生（disc-4 GAP-4）", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
+    expect(text).toContain("query_roadmap");
+    expect(text).toContain("achievement");
+    expect(text).toContain("达成");
+  });
+
   it("无锚（起步）→ 段含 Milestone 达成判定（挂链 specs 全 completed）与验收动作（3.4 AC2）", () => {
     const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
     expect(text).toContain("达成判定");

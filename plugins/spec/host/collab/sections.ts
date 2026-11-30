@@ -75,6 +75,9 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
       "- 档位判定：先判单次成文能否承载全部验收——能（验收判据一批发得下）= 单 Spec 档，照常走完全流程；验收需拆两批以上 Spec 承载 = 走大需求档：拆 Milestone 逐批挂 Spec，不硬塞单 Spec。档位取舍是决策，拿不准即问用户裁决。",
       "- 按可持续交付的增量拆批：大需求档不走单 Spec 注册——共识落档 create_roadmap，按可持续交付的增量逐批 create_milestone，每批单次成文一个 Spec 以 milestone_id 挂链，各走既有评审/流转/终审全程。",
       "- Roadmap → Milestone → Spec 挂链与工具用法：先 create_roadmap 成档（承载大需求全貌），再按增量 create_milestone 建里程碑（query_roadmap 现查挂链与达成情况，move_milestone 调整批次归属），Spec 以 milestone_id 挂到所属里程碑，三层自上而下单向挂链。",
+      "- 不按技术主题归类：批次按可持续交付的增量划分，不按技术主题归类。",
+      "- 批间修订与排序：条目修订用 update_roadmap / update_milestone；优先级调整用 move_milestone（before / after 锚点互斥二选一）。",
+      "- 里程查询：query_roadmap（include=`achievement`）看达成聚合派生——查询期现算，零人工勾对。",
       "- Milestone 达成判定与验收动作：达成判定 = 该 Milestone 挂链的全部 Spec 状态均为 completed；达成后经 transition_milestone 验收里程碑、全部里程碑达成后经 transition_roadmap 验收 Roadmap——两者均 human-only，须用户在消息中明确下令方可声明 user_granted，不代用户判定。",
     ].join("\n");
   }
