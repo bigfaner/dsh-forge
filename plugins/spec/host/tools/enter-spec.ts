@@ -17,7 +17,7 @@ import {
 import { optionalString, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { SpecError } from "../domain/specs/errors.js";
 import { effectiveState } from "../collab/effective-state.js";
-import { recordSpecIntent, ERR_SPEC_STATE_UNAVAILABLE, type SpecIntentDeps, type SpecApplies } from "../collab/pending.js";
+import { ERR_SPEC_SESSION_ABSENT, ERR_SPEC_STATE_UNAVAILABLE, recordSpecIntent, type SpecIntentDeps, type SpecApplies } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import {
   SPEC_COLLAB_SECTION_NAME,
@@ -29,9 +29,6 @@ import {
 import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "enter_spec";
-
-/** 失败码：会话上下文缺席（工具执行点无 agent.session——独立码，非投影未就绪同码） */
-const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套开放） */
 const ENTER_SPEC_OUTPUT_SPEC = withFailureVariantSpec({

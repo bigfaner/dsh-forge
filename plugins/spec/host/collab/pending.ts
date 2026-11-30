@@ -38,6 +38,9 @@ export type SpecApplies = "now" | "next-step";
  */
 export const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
 
+/** 失败码：会话上下文缺席（工具执行点无 agent.session——独立码，非投影未就绪同码）。 */
+export const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
+
 /**
  * 纯判定：官方约定「是否有开启的回合」以回合边界的 openTurnStartSeq 非空为准
  * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。

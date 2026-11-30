@@ -88,6 +88,7 @@ describe("forge:spec-stage 段不含采访步骤（3.7 负向断言）", () => {
       },
     };
     const dispose = registerSpecPromptSections({ systemPrompt: face }, {}, {
+      pending: new PendingSpecIntents(),
       stateOf: () => initForgeSpecState(),
       querySpec: () => undefined,
     });

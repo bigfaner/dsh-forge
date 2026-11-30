@@ -16,7 +16,7 @@ import {
 } from "@dsh-forge/lib-api/tools/format";
 import { optionalBoolean, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { effectiveState } from "../collab/effective-state.js";
-import { recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
+import { ERR_SPEC_SESSION_ABSENT, recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import type { SpecAskFace } from "../faces.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
@@ -29,9 +29,6 @@ const CONFIRM_QUESTION_ID = "forge-exit-spec-confirm";
 
 /** 同意退出选项 label（selected 命中键） */
 const AGREE_LABEL = "退出协作状态";
-
-/** 失败码：会话上下文缺席（工具执行点无 agent.session——独立码，非投影未就绪同码） */
-const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT";
 
 /** 失败码字面量（spec 工具表；typed 注册面接线由装配任务收口——本面先以 fail-loud 文本承载） */
 const ERR_NOT_ACTIVE = "ERR_SPEC_EXIT_NOT_ACTIVE";

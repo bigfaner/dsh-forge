@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import specPlugin, { registerSpecPromptSections } from '../../host/index.js'
+import { PendingSpecIntents } from '../../host/collab/pending.js'
 import {
   FORGE_DOC_STYLE_SECTION_NAME,
   FORGE_DOC_STYLE_SECTION_ORDER,
@@ -591,6 +592,7 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec-collab / forge:
   function registerCollab() {
     const stub = stubSystemPrompt()
     const dispose = registerSpecPromptSections({ systemPrompt: stub.face }, {}, {
+      pending: new PendingSpecIntents(),
       stateOf: () => ({ active: true, slug: null }),
       querySpec: () => 'draft',
     })

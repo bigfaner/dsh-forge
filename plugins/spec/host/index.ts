@@ -127,10 +127,7 @@ interface SpecPluginCtx {
 export function registerSpecPromptSections(
   ctx: Pick<SpecContextFace, 'systemPrompt'>,
   config: SpecPluginConfig = {},
-  collabDeps?: Pick<SpecCollabSectionDeps, 'querySpec'> & {
-    pending?: PendingSpecIntents
-    stateOf?: SpecCollabSectionDeps['stateOf']
-  },
+  collabDeps?: SpecCollabSectionDeps,
 ): () => void {
   const disposePipeline = ctx.systemPrompt.section({
     name: FORGE_PIPELINE_SECTION_NAME,
@@ -144,13 +141,13 @@ export function registerSpecPromptSections(
   })
   const disposers: (() => void)[] = [disposePipeline, disposeDocStyle]
   if (collabDeps !== undefined) {
-    // 两新段共享一条叠加读缝：pending 缺省自建仅供独立调用（cordis 装配恒传入
-    // assembleCollabStateSource 的单例槽——与工具写入同一实例）；stateOf/querySpec
-    // 缺席 = 恒初始态/查不到——投影句柄与 db 缺席时两段恒空（fail-soft）。
+    // 两新段共享装配单源：pending / stateOf 必传——本函数不得自建第二个挂起槽或恒
+    // 初始态桩（cordis 装配恒传入 assembleCollabStateSource 的单例槽，与工具写入同一
+    // 实例）；未传 = 协作两段零注册（结构 pin：非测试代码 new PendingSpecIntents 恰一处）。
     const deps: SpecCollabSectionDeps = {
-      pending: collabDeps.pending ?? new PendingSpecIntents(),
-      stateOf: collabDeps.stateOf ?? (() => initForgeSpecState()),
-      querySpec: collabDeps.querySpec ?? (() => undefined),
+      pending: collabDeps.pending,
+      stateOf: collabDeps.stateOf,
+      querySpec: collabDeps.querySpec,
     }
     disposers.push(ctx.systemPrompt.section(makeSpecCollabSection(deps)))
     disposers.push(ctx.systemPrompt.section(makeSpecStageSection(deps)))
@@ -674,7 +671,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   const collabState = assembleCollabStateSource(ctx, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
   // + forge:spec-collab / forge:spec-stage 两新段（3.7：text(context) 函数形态注册）
-  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, services, collabState)
+  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, collabState, services)
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
   let disposeToolFamily: (() => void) | undefined
@@ -704,13 +701,13 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
  * 现查异步）——每次装配现查 SpecPromptDirs 并重渲染 forge:pipeline 段为绝对路径；
  * 事件面缺席/订阅抛 = 不挂（段文本保持相对根记法 + warn 留痕，不阻载）。
  */
-function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, services?: SpecAssembly, collab?: CollabStateSource): () => void {
+function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, collab: CollabStateSource, services?: SpecAssembly): () => void {
   try {
     const systemPrompt = (ctx as { systemPrompt?: SpecContextFace["systemPrompt"] }).systemPrompt
     if (systemPrompt !== undefined && typeof systemPrompt.section === "function") {
       const disposeSections = registerSpecPromptSections({ systemPrompt }, config, {
-        pending: collab?.pending,
-        stateOf: collab?.stateOf,
+        pending: collab.pending,
+        stateOf: collab.stateOf,
         querySpec: (slug) => querySpecStatusBridge(services, slug),
       })
       const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
