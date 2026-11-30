@@ -171,9 +171,14 @@ export function createTransitionSpecTool(deps: {
         const to = requiredEnum<SpecStatus>(a, "to", SPEC_STATUSES, TOOL);
         const note = optionalString(a, "note", TOOL);
         const userGranted = optionalBoolean(a, "user_granted", TOOL);
+        // 会话缺席分支（照 exit_spec：ERR_SPEC_SESSION_ABSENT 单点复用）——协作与否都先拦：
+        // 协作态提问需要会话承载，非协作态 cwd 归属路由同样依赖会话上下文。
+        const session = exec.agent?.session;
+        if (session === undefined) {
+          throw new Error(`${ERR_SPEC_SESSION_ABSENT}: 会话上下文缺席——${TOOL} 仅在会话内可用（exec.agent.session 缺席）`);
+        }
         const cwd = requireSessionCwd(exec);
         const collabDeps = deps.collab;
-        const session = exec.agent?.session;
 
         // 协作状态叠加读单源（effectiveState——不得自造第二份读法）。缝缺席或会话缺席 =
         // 未协作态（直通，行为与修订前完全一致）；投影未就绪时 loggedOf fail-loud 拒绝
@@ -191,10 +196,7 @@ export function createTransitionSpecTool(deps: {
 
         let next: StageNext | null = null;
         if (collabDeps !== undefined && collabState?.active && before !== undefined) {
-          if (session === undefined) {
-            throw new Error(`${ERR_SPEC_SESSION_ABSENT}: 会话上下文缺席——协作态下 ${TOOL} 需要会话以承载提问`);
-          }
-          // ── 第一次提问：流转确认（user_granted 声明式豁免——用户已在消息中明确要求）──
+          // ─ 第一次提问：流转确认（user_granted 声明式豁免——用户已在消息中明确要求）──
           if (userGranted !== true) {
             const ask = requireAskFace(collabDeps);
             let answer: unknown;
