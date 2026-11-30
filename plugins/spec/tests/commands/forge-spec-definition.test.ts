@@ -68,11 +68,16 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
     expect(def.input.attachments).toBe(true)
   })
 
-  it('input.hint 在场且为字符串（官方 /plan input 同型）', () => {
+  it('description 为「采访需求，达成共识，形成 Spec」', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { input: { hint: unknown; attachments: unknown } }
-    expect(typeof def.input.hint).toBe('string')
-    expect((def.input.hint as string).length).toBeGreaterThan(0)
+    const def = definition as { description: string }
+    expect(def.description).toBe('采访需求，达成共识，形成 Spec')
+  })
+
+  it('input.hint 为主案文案（含「步步追问」「达成共识」「exit 退出」）', () => {
+    const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
+    const def = definition as { input: { hint: string } }
+    expect(def.input.hint).toBe('输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出')
   })
 
   it('裸 /forge-spec：返回回执文本（kind=success 且 text 非空），不排入用户消息', () => {

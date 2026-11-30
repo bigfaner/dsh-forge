@@ -144,9 +144,9 @@ export function createForgeSpecDefinition(deps: ForgeSpecCommandDeps): ForgeSpec
   return {
     definitionId: brandString(FORGE_SPEC_DEFINITION_ID),
     name: FORGE_SPEC_COMMAND_NAME,
-    description: "进入或退出协作状态（/forge-spec exit 退出；尾随文本与附件作为用户消息送入会话）",
+    description: "采访需求，达成共识，形成 Spec",
     input: {
-      hint: "[exit|message]",
+      hint: "输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出",
       attachments: true,
     },
     handler: createForgeSpecHandler(deps),
