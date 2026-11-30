@@ -5,12 +5,14 @@
 // 「是否重复」判定经 effectiveState 叠加读（与装配提示词段同一读法，不得自造第二份）；
 // 目标状态与当前生效状态相同 = 不写事件（changed:false、applies:"now"）。写入一律经
 // 2.x 的 recordSpecIntent（挂起/立即写入时点单源——回合进行中挂起，无回合立即落日志）。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
 import {
   callToolFace,
   formatFailure,
   formatOk,
   isForgeToolFailure,
-  withFailureVariant,
 } from "@dsh-forge/lib-api/tools/format";
 import { optionalString, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { SpecError } from "../domain/specs/errors.js";
@@ -24,23 +26,34 @@ import {
   renderSpecStageSection,
   type SpecStatusQuery,
 } from "../collab/sections.js";
-import type { SpecToolDefinition, SpecToolExecFace } from "./faces.js";
+import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "enter_spec";
 
 /** 失败码字面量（工具表：仅带 slug 且查不到时；typed 注册面接线由装配任务收口） */
 const ERR_SPEC_STATE_UNAVAILABLE = "ERR_SPEC_STATE_UNAVAILABLE";
 
-const ENTER_SPEC_PARAMETERS = {
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套开放） */
+const ENTER_SPEC_OUTPUT_SPEC = withFailureVariantSpec({
   type: "object",
+  additionalProperties: false,
   properties: {
+    ok: { type: "boolean", required: true, description: "Always true on the success branch." },
+    active: { type: "boolean", required: true, description: "Collab state after the call: always true on the success branch." },
     slug: {
-      type: "string",
-      description:
-        "Spec slug to anchor the collaboration state on. Omit to enter the collaboration state without an anchor (the normal path before a spec exists).",
+      oneOf: [
+        { type: "string", description: "Anchor slug after the call." },
+        { type: "null", description: "null = entered without an anchor (pre-spec path)." },
+      ],
+      required: true,
     },
+    changed: { type: "boolean", required: true, description: "false when the effective state already equals the target — no event is written." },
+    applies: { type: "string", required: true, description: '"now" = state written immediately; "next-step" = intent pending until the next accepted pre-step.' },
+    sections: { type: "array", items: { type: "string" }, required: true, description: "Prompt section names currently non-empty under the target state." },
   },
-} as const;
+} as const);
+
+type EnterSpecValue = InferValue<typeof ENTER_SPEC_OUTPUT_SPEC>;
 
 /** enter_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + spec 现查缝） */
 export interface EnterSpecDeps {
@@ -54,45 +67,36 @@ export interface EnterSpecDeps {
 
 /** tool 定义工厂（enter_spec——进入/切换协作状态锚） */
 export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
-  return {
+  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
+  // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
+  return defineTool({
     name: TOOL,
     description:
       "Enter (or re-anchor) the forge spec collaboration state. Omit slug to enter without an anchor — the normal path before a spec exists; pass slug to anchor on an existing spec (unknown slug is rejected). Switching anchors = call again with the other slug.",
-    parameters: ENTER_SPEC_PARAMETERS,
+    parameters: {
+      slug: {
+        type: "string",
+        description:
+          "Spec slug to anchor the collaboration state on. Omit to enter the collaboration state without an anchor (the normal path before a spec exists).",
+      },
+    },
     output: {
-      schema: withFailureVariant({
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          ok: { type: "boolean", description: "Always true on the success branch." },
-          active: { type: "boolean", description: "Collab state after the call: always true on the success branch." },
-          slug: {
-            oneOf: [
-              { type: "string", description: "Anchor slug after the call." },
-              { type: "null", description: "null = entered without an anchor (pre-spec path)." },
-            ],
-          },
-          changed: { type: "boolean", description: "false when the effective state already equals the target — no event is written." },
-          applies: { type: "string", description: '"now" = state written immediately; "next-step" = intent pending until the next accepted pre-step.' },
-          sections: { type: "array", items: { type: "string" }, description: "Prompt section names currently non-empty under the target state." },
-        },
-        required: ["ok", "active", "slug", "changed", "applies", "sections"],
-      }),
+      schema: ENTER_SPEC_OUTPUT_SPEC,
       render(_args, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value);
+        if (isForgeToolFailure(value)) return [...formatFailure(value)];
         const v = value as { ok: boolean; active: boolean; slug: string | null; changed: boolean; applies: SpecApplies; sections: readonly string[] };
         const anchor = v.slug === null ? "no anchor (pre-spec path)" : `anchor: ${v.slug}`;
-        return formatOk(`entered the forge spec collaboration state (${anchor})`, [
+        return [...formatOk(`entered the forge spec collaboration state (${anchor})`, [
           `active: true`,
           `slug: ${v.slug === null ? "null" : v.slug}`,
           `changed: ${v.changed}`,
           `applies: ${v.applies}`,
           `sections: ${v.sections.join(", ") || "(none)"}`,
-        ]);
+        ]) ];
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {
-      return callToolFace(async () => {
+    async execute(args: unknown, exec: SpecToolExecFace): Promise<EnterSpecValue> {
+      return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
         const slug = optionalString(a, "slug", TOOL);
         const session = exec.agent?.session;
@@ -126,8 +130,8 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
           renderSpecCollabSection(target, specStatus) === "" ? undefined : SPEC_COLLAB_SECTION_NAME,
           renderSpecStageSection(target, specStatus) === "" ? undefined : SPEC_STAGE_SECTION_NAME,
         ].filter((s): s is string => s !== undefined);
-        return { ok: true, active: true, slug: target.slug, changed, applies, sections };
-      });
+        return { ok: true as const, active: true as const, slug: target.slug, changed, applies, sections };
+      })) as EnterSpecValue;
     },
-  };
+  }) as unknown as SpecToolDefinition;
 }

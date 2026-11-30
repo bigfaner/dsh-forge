@@ -48,7 +48,9 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-typert-generator": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@dsh-forge/lib-api": "workspace:*",
     "@dsh-forge/lib-db": "workspace:*",
@@ -58,8 +60,7 @@
     "@dsh-forge/lib-util": "workspace:*",
     "@types/node": "24.19.0",
     "esbuild": "0.24.2",
-    "typescript": "6.0.3",
-    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5"
+    "typescript": "6.0.3"
   },
   "dsh": {
     "bundle": {

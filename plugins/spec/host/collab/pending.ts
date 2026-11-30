@@ -77,6 +77,14 @@ export function recordSpecIntent(deps: SpecIntentDeps, session: object, state: F
 }
 
 /**
+ * exit_spec 的退出写入函数：写入 active=false 事件的唯一调用点（spec-review-and-design 5.5
+ * 结构约束——退出事件的状态构造收敛在本协作状态模块，工具面不得自拼载荷）。
+ */
+export function recordSpecExit(deps: SpecIntentDeps, session: object): { applies: SpecApplies } {
+  return recordSpecIntent(deps, session, { active: false, slug: null });
+}
+
+/**
  * pre-step 边界写入：挂起意图落为事件并清槽。
  * 目标与日志现状相同则不重复写（「不重复写」条）；无挂起为空操作。
  */

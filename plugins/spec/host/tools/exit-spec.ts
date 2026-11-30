@@ -5,19 +5,21 @@
 // 未声明时经装配方注入的最小 ask 面（SpecAskFace——task-loop run-dag-tasks 提问通道
 // 同径）发起确认；ask 面缺席 = fail-loud 拒绝（ERR_SPEC_CONFIRM_UNAVAILABLE——官方
 // 「通道缺席即抛错」同型）。退出写入经 recordSpecIntent（挂起/立即写入时点单源）。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
 import {
   callToolFace,
   formatFailure,
   formatOk,
   isForgeToolFailure,
-  withFailureVariant,
 } from "@dsh-forge/lib-api/tools/format";
 import { optionalBoolean, requireArgsObject } from "@dsh-forge/lib-api/tools/args";
 import { effectiveState } from "../collab/effective-state.js";
-import { recordSpecIntent, type SpecIntentDeps } from "../collab/pending.js";
+import { recordSpecExit, type SpecIntentDeps } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import type { SpecAskFace } from "../faces.js";
-import type { SpecToolDefinition, SpecToolExecFace } from "./faces.js";
+import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "exit_spec";
 
@@ -32,16 +34,18 @@ const ERR_NOT_ACTIVE = "ERR_SPEC_EXIT_NOT_ACTIVE";
 const ERR_DECLINED = "ERR_SPEC_EXIT_DECLINED";
 const ERR_CONFIRM_UNAVAILABLE = "ERR_SPEC_CONFIRM_UNAVAILABLE";
 
-const EXIT_SPEC_PARAMETERS = {
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格） */
+const EXIT_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
   type: "object",
+  additionalProperties: false,
   properties: {
-    user_granted: {
-      type: "boolean",
-      description:
-        "Declare true only when the user explicitly asked, in their message, to leave the forge spec collaboration state. Omit to let the tool ask the user for confirmation.",
-    },
+    ok: { type: "boolean", required: true, description: "Always true on the success branch." },
+    active: { type: "boolean", required: true, description: "Collab state after the call: false once exited." },
+    exited: { type: "boolean", required: true, description: "true when an exit was recorded (or already pending); false when the user cancelled." },
   },
-} as const;
+} as const);
+
+type ExitSpecValue = InferValue<typeof EXIT_SPEC_OUTPUT_SCHEMA>;
 
 /** 取消判别（官方 ASK_CANCELLED 码 / AbortError 名——子串匹配，结构化最小面无类型缝） */
 function isAskCancelled(cause: unknown): boolean {
@@ -69,32 +73,31 @@ export interface ExitSpecDeps {
 
 /** tool 定义工厂（exit_spec——仅协作状态下使用的显式退出出口） */
 export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
-  return {
+  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
+  // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
+  return defineTool({
     name: TOOL,
     description:
       "Leave the forge spec collaboration state. Only usable while the collaboration state is active; without user_granted the tool asks the user for confirmation before exiting.",
-    parameters: EXIT_SPEC_PARAMETERS,
-    output: {
-      schema: withFailureVariant({
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          ok: { type: "boolean", description: "Always true on the success branch." },
-          active: { type: "boolean", description: "Collab state after the call: false once exited." },
-          exited: { type: "boolean", description: "true when an exit was recorded (or already pending); false when the user cancelled." },
-        },
-        required: ["ok", "active", "exited"],
-      }),
-      render(_args, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value);
-        const v = value as { ok: boolean; active: boolean; exited: boolean };
-        return v.exited
-          ? formatOk("left the forge spec collaboration state", ["active: false", "exited: true"])
-          : formatOk("user dismissed the confirmation; collab state stays active", ["active: true", "exited: false"]);
+    parameters: {
+      user_granted: {
+        type: "boolean",
+        description:
+          "Set true only when the user explicitly asked, in their message, to leave the forge spec collaboration state. Omit to let the tool ask the user for confirmation.",
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {
-      return callToolFace(async () => {
+    output: {
+      schema: EXIT_SPEC_OUTPUT_SCHEMA,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)];
+        const v = value as { ok: boolean; active: boolean; exited: boolean };
+        return v.exited
+          ? [...formatOk("left the forge spec collaboration state", ["active: false", "exited: true"])]
+          : [...formatOk("user dismissed the confirmation; collab state stays active", ["active: true", "exited: false"])];
+      },
+    },
+    async execute(args: unknown, exec: SpecToolExecFace): Promise<ExitSpecValue> {
+      return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
         const userGranted = optionalBoolean(a, "user_granted", TOOL);
         const session = exec.agent?.session;
@@ -153,9 +156,10 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
             throw new Error(`${ERR_DECLINED}: 用户未同意退出协作状态${note}。`);
           }
         }
-        recordSpecIntent(deps.intent, session, { active: false, slug: null });
+        // 退出写入单点：active=false 载荷构造收敛在协作状态模块 recordSpecExit（5.5 结构约束）
+        recordSpecExit(deps.intent, session);
         return { ok: true, active: false, exited: true };
-      });
+      })) as ExitSpecValue;
     },
-  };
+  }) as unknown as SpecToolDefinition;
 }
