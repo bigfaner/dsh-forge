@@ -272,7 +272,6 @@ export const projectClient = {
         resetForgeRemoteMountSettled()
         void Promise.resolve(remote.$mount(FORGE_REMOTE_CONTRIBUTION))
           .then(() => {
-            markForgeRemoteMountSettled()
             console.info('[dsh-forge/project] forge remote contribution mounted')
             // bug bd544d59（fix-3）：hero 空态自判定退役——无壳官方宿主零项目
             // selectPanel('dswf-hero') 把主列切离会话面，官方右栏控制器（ui-sidebar-right
@@ -297,9 +296,14 @@ export const projectClient = {
       if (typeof injectFn === 'function') {
         injectFn.call(rec, ['remote', ...FORGE_REMOTE_NAMESPACES.map((ns) => `remote.${ns}`), 'remote.forgeDirs'], (fiberCtx: unknown) => {
           installForgeRemoteFace(() => forgeFaceOf(fiberCtx), (line) => console.warn(line))
+          // mount 终态 = 解析缝装配完成（非 $mount resolve——缝装配在其后的 inject 子 fiber
+          // 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空：侧栏首拉被钉
+          // error 相位需手动重试）。锚在场 = 终态（remoteMountSettled 锚回退判定同口径）。
+          markForgeRemoteMountSettled()
           return undefined
         })
       } else {
+        markForgeRemoteMountSettled()
         console.warn('[dsh-forge/project] ctx.inject absent——forge remote face fiber 不开（诚实降级）')
       }
       // 偏好面（AC③——crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）

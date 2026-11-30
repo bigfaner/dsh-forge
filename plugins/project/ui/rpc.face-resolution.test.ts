@@ -4,7 +4,8 @@
 // createNamespace 同型），走 ui/index.ts apply 期同一解析缝安装路径，钉住 face 解析。
 import { describe, expect, it, afterEach } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { createForgeRpcClient, FORGE_REMOTE_FACE_ANCHOR_KEY, installForgeRemoteFace, type ForgeRemoteFace } from './rpc.js'
+import { createForgeRpcClient, FORGE_REMOTE_FACE_ANCHOR_KEY, FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY, installForgeRemoteFace, type ForgeRemoteFace } from './rpc.js'
+import { apply } from './index.js'
 import { ForgeProjectsRemote } from '../host/assembly/typert-remotes.js'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
 
@@ -91,5 +92,32 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
     const client = createForgeRpcClient()
     const rows = await client.projects.list()
     expect(rows).toEqual([{ id: 'p1' }])
+  })
+
+  it('mount 终态 = 缝装配时点（$mount resolve 早于 inject 激活的微任务隙——终态不早翻，bug 05c726ae 残留竞速钉）', async () => {
+    const g = globalThis as Record<string, unknown>
+    delete g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete g[FORGE_REMOTE_FACE_ANCHOR_KEY]
+    try {
+      const mixins: ((fiberCtx: unknown) => unknown)[] = []
+      const rec = {
+        reflect: { get: (key: string) => (key === 'remote' ? { $mount: async () => undefined } : undefined) },
+        inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+          mixins.push(mixin)
+          return undefined
+        },
+      }
+      apply(rec)
+      await Promise.resolve()
+      await Promise.resolve()
+      // $mount 已 resolve（mounted 日志时点）而 inject 子 fiber 未激活：终态锚必须未翻——
+      // 早翻会让消费方「落座后重取一次」在解析缝装配前落空（侧栏首拉被钉 error 相位）
+      expect(g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
+      mixins[0]!({}) // inject 激活：缝装配 + 终态标记同点发布
+      expect(g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBe(true)
+    } finally {
+      delete g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      delete g[FORGE_REMOTE_FACE_ANCHOR_KEY]
+    }
   })
 })
