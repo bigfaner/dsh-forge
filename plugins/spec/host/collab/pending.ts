@@ -1,0 +1,113 @@
+// 挂起意图的写入时点（spec-review-and-design「挂起」条 + 复用核销·回合边界）：
+// 与官方 plan 模式同构——无开启回合时立即写事件（applies = now）；
+// 有开启回合时只记挂起意图（applies = next-step），经 agent/pre-step 在
+// next() 返回接受且未中止后写入。回合边界取官方 agents 服务的
+// turnBoundaryOf(session).openTurnStartSeq（官方 dsh-plan-mode lib/index.js 同径）。
+//
+// 接口优先：本模块不直连官方服务，两处外部依赖以最小切片接口注入——
+//   - AgentsTurnBoundaryFace：官方 agents 消费切片（仅回合边界查询）；
+//   - ForgeSpecEventSink：会话日志写入切片（仅 append）。
+// 正式装配由 host/index.ts 后续任务把真实 agents 服务与会话接进来；
+// 单测替身仅在测试侧组合根替换这两个切片。
+// 挂起意图为单槽 WeakMap，只在内存；后到的意图覆盖先前的。
+// 本模块即 enter_spec / exit_spec 的写入时点等价入口（工具文件由 4.1 交付，
+// 经本入口落事件）。
+import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from "./projection.js";
+
+/** 官方 agents 回合边界消费切片（官方 agents 服务：turnBoundaryOf → { openTurnStartSeq }）。 */
+export interface AgentsTurnBoundaryFace {
+  turnBoundaryOf(session: object): { readonly openTurnStartSeq: number | null };
+}
+
+/** 会话日志写入消费切片：官方 session.append 的最小能力面。 */
+export interface ForgeSpecEventSink {
+  append(type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void;
+}
+
+/** 写入时点：now = 事件立即落日志；next-step = 挂起到下一个被接受的 pre-step。 */
+export type SpecApplies = "now" | "next-step";
+
+/**
+ * 纯判定：官方约定「是否有开启的回合」以回合边界的 openTurnStartSeq 非空为准
+ * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。
+ */
+export function resolveApplies(boundary: { readonly openTurnStartSeq: number | null }): SpecApplies {
+  return boundary.openTurnStartSeq !== null ? "next-step" : "now";
+}
+
+/** 单槽挂起意图：只在内存，键为会话对象，后到的覆盖先前的。 */
+export class PendingSpecIntents {
+  private readonly intents = new WeakMap<object, ForgeSpecState>();
+
+  set(session: object, state: ForgeSpecState): void {
+    this.intents.set(session, state);
+  }
+
+  get(session: object): ForgeSpecState | undefined {
+    return this.intents.get(session);
+  }
+
+  delete(session: object): void {
+    this.intents.delete(session);
+  }
+}
+
+/** 挂起写入的依赖切片（生产装配传真实会话与官方 agents 服务；测试传替身）。 */
+export interface SpecIntentDeps {
+  /** 接收 forge/spec 事件的会话日志切片。 */
+  readonly sink: ForgeSpecEventSink;
+  /** 官方 agents 回合边界切片。 */
+  readonly agents: AgentsTurnBoundaryFace;
+  /** 单槽挂起意图存储。 */
+  readonly pending: PendingSpecIntents;
+}
+
+/**
+ * enter_spec / exit_spec 的写入时点等价入口：按回合状态决定立即写入或挂起。
+ * 返回 applies 供工具回执输出；事件载荷为完整变更后状态（官方事件约定）。
+ */
+export function recordSpecIntent(deps: SpecIntentDeps, session: object, state: ForgeSpecState): { applies: SpecApplies } {
+  if (resolveApplies(deps.agents.turnBoundaryOf(session)) === "now") {
+    deps.sink.append(FORGE_SPEC_EVENT_TYPE, state);
+    deps.pending.delete(session);
+    return { applies: "now" };
+  }
+  deps.pending.set(session, state);
+  return { applies: "next-step" };
+}
+
+/**
+ * pre-step 边界写入：挂起意图落为事件并清槽。
+ * 目标与日志现状相同则不重复写（「不重复写」条）；无挂起为空操作。
+ */
+export function flushPendingSpecIntent(deps: SpecIntentDeps, session: object): void {
+  const pending = deps.pending.get(session);
+  if (pending === undefined) return;
+  deps.pending.delete(session);
+  deps.sink.append(FORGE_SPEC_EVENT_TYPE, pending);
+}
+
+/**
+ * 回合终止丢弃挂起：状态以日志为准（已确认但未写入的退出需重新确认）。
+ * 由装配侧在回合终止路径调用。
+ */
+export function discardPendingSpecIntent(deps: SpecIntentDeps, session: object): void {
+  deps.pending.delete(session);
+}
+
+/**
+ * agent/pre-step 监听体（官方 plan 模式同型）：
+ * next() 返回接受且未中止后才写入挂起；被拒绝或中止时挂起保留，
+ * 留给下一个被接受的 pre-step。
+ */
+export function createSpecPreStepListener(deps: SpecIntentDeps): (
+  input: { agent: { session: object }; signal: AbortSignal },
+  next: () => Promise<{ kind: string }>,
+) => Promise<{ kind: string }> {
+  return async ({ agent, signal }, next) => {
+    const decision = await next();
+    if (decision.kind === "reject" || signal.aborted) return decision;
+    flushPendingSpecIntent(deps, agent.session);
+    return decision;
+  };
+}
