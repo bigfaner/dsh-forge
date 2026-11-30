@@ -483,7 +483,7 @@ const S4_CLOSING_LINES = [
   "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
   "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。",
   "- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。",
-  "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料。",
+  "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录（task_loop.task_dir）的执行日志。",
   "- 沉淀: 委派 knowledge-curator，以复盘结论为输入。",
   "- 收口: 落 retro-done。",
 ];
