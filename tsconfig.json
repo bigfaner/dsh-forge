@@ -23,6 +23,9 @@
       "path": "lib/ui"
     },
     {
+      "path": "lib/session-log"
+    },
+    {
       "path": "lib/status-machine"
     },
     {
