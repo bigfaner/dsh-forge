@@ -1,6 +1,6 @@
 // 单测 —— plugins/spec/host/collab/projection.ts（协作状态投影：定义与纯折叠）。
 // 覆盖：折叠事件序列（终态取最后一条）、完整状态载荷、非本域事件同引用门、
-// 畸形载荷防御、定义形状（键/版本/无 wire/状态无阶段字段）、注册缝 await 时序
+// 畸形载荷防御、定义形状（键/版本/wire 客户端视图 { active, slug }、summary false/状态无阶段字段）、注册缝 await 时序
 // （替身 sessionProjections 仅装配于测试侧组合根）。
 import { describe, expect, it } from 'vitest'
 import {
@@ -54,12 +54,19 @@ describe('纯折叠 applyForgeSpecEvent', () => {
 })
 
 describe('投影定义 forgeSpecProjectionDefinition', () => {
-  it('键 forgeSpec、stateVersion 1、不带 wire', () => {
+  it('键 forgeSpec、stateVersion 1；wire 客户端视图 { active, slug }、summary 为 false', () => {
     expect(FORGE_SPEC_PROJECTION_KEY).toBe('forgeSpec')
     expect(forgeSpecProjectionDefinition.key).toBe('forgeSpec')
     expect(FORGE_SPEC_STATE_VERSION).toBe(1)
     expect(forgeSpecProjectionDefinition.stateVersion).toBe(1)
-    expect('wire' in forgeSpecProjectionDefinition).toBe(false)
+    const wire = forgeSpecProjectionDefinition.wire
+    expect(wire).toBeDefined()
+    expect(Object.keys(wire!.viewSchema.shape).sort()).toEqual(['active', 'slug'])
+    expect(wire!.viewSchema.safeParse({ active: true, slug: 'spec-review-and-design' }).success).toBe(true)
+    expect(wire!.viewSchema.safeParse({ active: true, slug: 'x', stage: 'draft' }).success).toBe(false)
+    expect(wire!.view(initForgeSpecState())).toEqual({ active: false, slug: null })
+    expect(wire!.view({ active: true, slug: 'spec-review-and-design' })).toEqual({ active: true, slug: 'spec-review-and-design' })
+    expect(wire!.summary).toBe(false)
   })
 
   it('状态 schema 接受初始状态；strict 拒绝阶段类多余字段（状态不含阶段字段）', () => {

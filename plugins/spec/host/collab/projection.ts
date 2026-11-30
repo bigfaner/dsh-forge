@@ -2,7 +2,7 @@
 // 官方 @deepseek-ai/dsh-session-projection 的 sessionProjections 服务为投影正门，
 // 官方 plan 模式 planProjectionDefinition 为形态先例——本模块只产出该定义：
 // 键 forgeSpec、事件 forge/spec、载荷为完整变更后状态 { active, slug }、
-// stateVersion 1、不带 wire（纯宿主内消费，不进客户端快照）。
+// stateVersion 1、wire 客户端视图 { active, slug }、summary: false（不进 Session summary）。
 //
 // 折叠函数保持纯函数并单独导出，供不经注册机械直接单测。
 // 本包不依赖 @deepseek-ai/dsh-session-projection：注册缝以最小结构接口
@@ -58,7 +58,9 @@ export function initForgeSpecState(): ForgeSpecState {
 
 /**
  * 投影定义（官方 ProjectionDefinition 同形——init/apply 签名兼容官方
- * `(header, inheritedEventCount)` / `(state, event)` 契约）。不带 wire。
+ * `(header, inheritedEventCount)` / `(state, event)` 契约）。wire 客户端视图
+ * 形状 { active, slug }、summary: false（不进 Session summary）——视图即状态
+ * 本身（同引用返回，官方 Object.is 发布抑制语义）。
  */
 export const forgeSpecProjectionDefinition = {
   key: FORGE_SPEC_PROJECTION_KEY,
@@ -66,6 +68,11 @@ export const forgeSpecProjectionDefinition = {
   stateSchema: forgeSpecStateSchema,
   init: initForgeSpecState,
   apply: applyForgeSpecEvent,
+  wire: {
+    viewSchema: forgeSpecStateSchema,
+    view: (state: ForgeSpecState): ForgeSpecState => state,
+    summary: false,
+  },
 };
 
 /** 官方 sessionProjections 消费切片：register(definition) → Promise-like 句柄。 */
