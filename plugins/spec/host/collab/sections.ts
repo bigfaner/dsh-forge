@@ -53,6 +53,51 @@ export interface SpecCollabSectionDeps {
   readonly querySpec: SpecStatusQuery;
 }
 
+/** forge:spec-stage 段名（spec-review-and-design「提示词段」表定死）。 */
+export const SPEC_STAGE_SECTION_NAME = "forge:spec-stage";
+
+/** forge:spec-stage 段序（forge:spec-collab 511 之后）。 */
+export const SPEC_STAGE_SECTION_ORDER = 512;
+
+/**
+ * forge:spec-stage 段渲染纯函数（骨架）。
+ * 非协作态 → 空串；无锚（起步）→ 起步规则（本任务注入前两条：档位判定、
+ * 按可持续交付的增量拆批——文案自常驻段与 grilling 迁入）；有锚 → 阶段专属规则
+ * （送审评审规则 / 设计规则等）归后续任务承载，骨架先行返回空串。
+ */
+export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecStatus | undefined): string {
+  if (!state.active) return "";
+  if (state.slug === null) {
+    return [
+      "【Spec 阶段】起步规则：",
+      "- 档位判定：先判单次成文能否承载全部验收——能（验收判据一批发得下）= 单 Spec 档，照常走完全流程；验收需拆两批以上 Spec 承载 = 走大需求档：拆 Milestone 逐批挂 Spec，不硬塞单 Spec。档位取舍是决策，拿不准即问用户裁决。",
+      "- 按可持续交付的增量拆批：大需求档不走单 Spec 注册——共识落档 create_roadmap，按可持续交付的增量逐批 create_milestone，每批单次成文一个 Spec 以 milestone_id 挂链，各走既有评审/流转/终审全程。",
+    ].join("\n");
+  }
+  void specStatus;
+  return "";
+}
+
+/**
+ * forge:spec-stage 段（text(context) 函数形态）：
+ * 与 forge:spec-collab 同一条叠加读缝（挂起意图优先，否则投影折叠态），按锚有无取
+ * 起步规则或阶段专属规则。渲染函数导出为纯函数供单测——断言一律落在其返回值上。
+ */
+export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSection {
+  return {
+    name: SPEC_STAGE_SECTION_NAME,
+    order: SPEC_STAGE_SECTION_ORDER,
+    text: (context: SpecAssembleContext | undefined): string => {
+      const session = context?.agent?.session as object | undefined;
+      const logged = deps.stateOf(session ?? {});
+      const pending = session !== undefined ? deps.pending.get(session) : undefined;
+      const state = effectiveState(pending ?? null, logged);
+      const specStatus = state.slug !== null ? deps.querySpec(state.slug) : undefined;
+      return renderSpecStageSection(state, specStatus);
+    },
+  };
+}
+
 /**
  * forge:spec-collab 段（text(context) 函数形态）：
  * 每步按 context.agent 对应会话取生效状态（经 effectiveState 叠加读），按锚现查 spec
