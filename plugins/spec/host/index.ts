@@ -125,7 +125,10 @@ interface SpecPluginCtx {
 export function registerSpecPromptSections(
   ctx: Pick<SpecContextFace, 'systemPrompt'>,
   config: SpecPluginConfig = {},
-  collabDeps?: Pick<SpecCollabSectionDeps, 'stateOf' | 'querySpec'>,
+  collabDeps?: Pick<SpecCollabSectionDeps, 'querySpec'> & {
+    pending?: PendingSpecIntents
+    stateOf?: SpecCollabSectionDeps['stateOf']
+  },
 ): () => void {
   const disposePipeline = ctx.systemPrompt.section({
     name: FORGE_PIPELINE_SECTION_NAME,
@@ -139,10 +142,11 @@ export function registerSpecPromptSections(
   })
   const disposers: (() => void)[] = [disposePipeline, disposeDocStyle]
   if (collabDeps !== undefined) {
-    // 两新段共享一条叠加读缝：挂起意图单槽随段注册生灭（插件卸载即随段摘除）；
-    // stateOf/querySpec 缺省回退初始态/查不到——投影句柄与 db 缺席时两段恒空（fail-soft）。
+    // 两新段共享一条叠加读缝：pending 缺省自建仅供独立调用（cordis 装配恒传入
+    // assembleCollabStateSource 的单例槽——与工具写入同一实例）；stateOf/querySpec
+    // 缺席 = 恒初始态/查不到——投影句柄与 db 缺席时两段恒空（fail-soft）。
     const deps: SpecCollabSectionDeps = {
-      pending: new PendingSpecIntents(),
+      pending: collabDeps.pending ?? new PendingSpecIntents(),
       stateOf: collabDeps.stateOf ?? (() => initForgeSpecState()),
       querySpec: collabDeps.querySpec ?? (() => undefined),
     }
@@ -372,6 +376,51 @@ function agentsTurnBoundaryFaceOf(ctx: unknown): AgentsTurnBoundaryFace | undefi
 }
 
 /**
+ * 协作状态单源（装配级单点——参考官方 dsh-plan-mode selectedActive：段与工具读同一份
+ * 投影句柄与挂起槽）：全插件只在此注册一次 forgeSpec 投影、只建一个 PendingSpecIntents；
+ * 提示词段与两协作工具经本单源共享同一组引用。
+ * stateOf = 叠加读的日志侧（fail-soft：句柄就绪前/注册失败 = 初始态，两段按未激活渲染）；
+ * loggedOf = 工具侧同读（fail-loud：未就绪抛 ERR_SPEC_STATE_UNAVAILABLE，拒在调用期）。
+ */
+export interface CollabStateSource {
+  readonly pending: PendingSpecIntents;
+  readonly stateOf: (session: object) => ForgeSpecState;
+  readonly loggedOf: (session: object) => ForgeSpecState;
+}
+
+export function assembleCollabStateSource(ctx: unknown, diag: (line: string, level?: DiagLevel) => void): CollabStateSource {
+  const pending = new PendingSpecIntents();
+  let projection: ForgeSpecProjectionHandle | undefined;
+  let unavailableCause = "投影句柄尚未就绪";
+  const sessionProjections = sessionProjectionsFaceOf(ctx);
+  if (sessionProjections === undefined) {
+    unavailableCause = "sessionProjections 服务缺席";
+    diag("[spec] sessionProjections 缝缺席——协作状态投影未接线（enter_spec/exit_spec 调用将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝）", "warn");
+  } else {
+    registerForgeSpecProjection(sessionProjections)
+      .then((handle) => {
+        projection = handle;
+      })
+      .catch((cause: unknown) => {
+        unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`;
+        diag(`[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`, "error");
+      });
+  }
+  return {
+    pending,
+    stateOf: (session) => (projection !== undefined ? projection.stateOf(session) : initForgeSpecState()),
+    loggedOf: (session) => {
+      if (projection === undefined) throw specStateUnavailableError(unavailableCause);
+      try {
+        return projection.stateOf(session);
+      } catch (cause) {
+        throw specStateUnavailableError(cause instanceof Error ? cause.message : String(cause));
+      }
+    },
+  };
+}
+
+/**
  * userQuestions 提问通道缝防御读取（官方 exit_plan_mode 同径——ctx.reflect.get('userQuestions')，
  * 点分键合法径；ask 方法在场才注入，缺席 = exit_spec 走 ERR_SPEC_CONFIRM_UNAVAILABLE 分支）。
  */
@@ -405,6 +454,7 @@ export function registerCollabTools(
   ctx: unknown,
   services: SpecAssembly | undefined,
   diag: (line: string, level?: DiagLevel) => void,
+  collab?: CollabStateSource,
 ): { dispose: () => void; tools: readonly SpecToolDefinition[] } {
   const toolsFace = toolsFaceOf(ctx);
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
@@ -413,32 +463,9 @@ export function registerCollabTools(
     return { dispose: () => {}, tools: [] };
   }
 
-  // 投影句柄：就绪前/缝缺席/注册失败 = 调用期 ERR_SPEC_STATE_UNAVAILABLE（fail-loud）
-  let projection: ForgeSpecProjectionHandle | undefined;
-  let unavailableCause = "投影句柄尚未就绪";
-  const sessionProjections = sessionProjectionsFaceOf(ctx);
-  if (sessionProjections === undefined) {
-    unavailableCause = "sessionProjections 服务缺席";
-    diag("[spec] sessionProjections 缝缺席——协作状态投影未接线（enter_spec/exit_spec 调用将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝）", "warn");
-  } else {
-    registerForgeSpecProjection(sessionProjections)
-      .then((handle) => {
-        projection = handle;
-      })
-      .catch((cause: unknown) => {
-        unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`;
-        diag(`[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`, "error");
-      });
-  }
-
-  const loggedOf = (session: object): ForgeSpecState => {
-    if (projection === undefined) throw specStateUnavailableError(unavailableCause);
-    try {
-      return projection.stateOf(session);
-    } catch (cause) {
-      throw specStateUnavailableError(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
+  // 协作状态单源：装配传入共享句柄槽（全插件单例）；独立调用（既有单测）就地自建。
+  const source = collab ?? assembleCollabStateSource(ctx, diag);
+  const loggedOf = source.loggedOf;
 
   const agentsFace = agentsTurnBoundaryFaceOf(ctx);
   if (agentsFace === undefined) {
@@ -456,7 +483,7 @@ export function registerCollabTools(
       },
     },
     agents,
-    pending: new PendingSpecIntents(),
+    pending: source.pending,
   };
 
   const tools: readonly SpecToolDefinition[] = [
@@ -599,9 +626,12 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
   // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）
   const services = assembleSpecServices(config, diag)
+  // 协作状态单源（全插件单点——投影注册一次、挂起槽单例）：提示词段与工具共享同一组引用
+  // （官方 dsh-plan-mode selectedActive 同构——段与工具读同一份状态）
+  const collabState = assembleCollabStateSource(ctx, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
   // + forge:spec-collab / forge:spec-stage 两新段（3.7：text(context) 函数形态注册）
-  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, services)
+  const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, services, collabState)
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
   let disposeToolFamily: (() => void) | undefined
@@ -612,7 +642,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
     registerSpecTypertFromCordis(ctx, services, diag)
     // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态放行；
     // 投影未就绪拒在调用期 ERR_SPEC_STATE_UNAVAILABLE）
-    disposeCollabTools = registerCollabTools(ctx, services, diag).dispose
+    disposeCollabTools = registerCollabTools(ctx, services, diag, collabState).dispose
   }
   return () => {
     // 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
@@ -631,12 +661,13 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
  * 现查异步）——每次装配现查 SpecPromptDirs 并重渲染 forge:pipeline 段为绝对路径；
  * 事件面缺席/订阅抛 = 不挂（段文本保持相对根记法 + warn 留痕，不阻载）。
  */
-function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, services?: SpecAssembly): () => void {
+function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, services?: SpecAssembly, collab?: CollabStateSource): () => void {
   try {
     const systemPrompt = (ctx as { systemPrompt?: SpecContextFace["systemPrompt"] }).systemPrompt
     if (systemPrompt !== undefined && typeof systemPrompt.section === "function") {
       const disposeSections = registerSpecPromptSections({ systemPrompt }, config, {
-        stateOf: () => initForgeSpecState(),
+        pending: collab?.pending,
+        stateOf: collab?.stateOf,
         querySpec: (slug) => querySpecStatusBridge(services, slug),
       })
       const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
