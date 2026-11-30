@@ -440,6 +440,8 @@ export function createAddTasksTool(deps: {
           for (const item of r.results ?? []) {
             lines.push(`- [${item.status}] ${item.localId} → ${item.slug}/${item.taskId}`);
           }
+          // spec 拆解复核提示（固定文本，无条件化、零阶段指示——spec「add_tasks 回执提示」）
+          lines.push("本批由 spec 拆解而来时，派发前委派 task-reviewer 复核。");
         } else {
           lines.push(`add_tasks rejected — ${r.errors?.length ?? 0} violation(s), nothing was written. Fix every item and resubmit the whole batch:`);
           for (const e of r.errors ?? []) {

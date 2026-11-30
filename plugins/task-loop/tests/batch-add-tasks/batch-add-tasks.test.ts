@@ -433,6 +433,23 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
   });
 });
 
+describe("成功回执 render 面含 spec 拆解复核提示（固定文本，不条件化）", () => {
+  const REVIEW_HINT = "本批由 spec 拆解而来时，派发前委派 task-reviewer 复核";
+
+  it("成功支 render 输出含复核提示；失败支不含", () => {
+    const tool = createAddTasksTool({ tasks: createTasksService({ db: h.db, events, resolveWsPath: () => "" }), resolveProjectKey: () => h.projectKey });
+    const okText = tool.output.render({}, { ok: true, slug: "alpha", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => p.text).join("\n");
+    expect(okText).toContain(REVIEW_HINT);
+    const failText = tool.output.render({}, { ok: false, slug: "alpha", errors: [] } as never).map((p) => p.text).join("\n");
+    expect(failText).not.toContain(REVIEW_HINT);
+  });
+
+  it("提示不打在工具 description 上（description 另有字符串 pin，零污染）", () => {
+    expect(ADD_TASKS_DESCRIPTION).not.toContain("task-reviewer");
+    expect(ADD_TASKS_DESCRIPTION).not.toContain(REVIEW_HINT);
+  });
+});
+
 describe("ADD_TASKS_DESCRIPTION（规则清单全文落位 + 描述同判据）", () => {
   it("规则 1-9 逐条在场且与工具校验面同源", () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
