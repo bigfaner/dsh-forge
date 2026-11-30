@@ -1,4 +1,4 @@
-// exit_spec tool 单测（spec-review-and-design 5.1–5.2）——确认分支表驱动夹具（5.1–5.4 共用）：
+// exit_spec tool 单测（spec-review-and-design 5.1–5.3）——确认分支表驱动夹具（5.1–5.4 共用）：
 // 入参面（只有可选 user_granted）、协作态 + 声明 user_granted = 零弹框直接退出、
 // 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出协作状态」；同意 → 写入或
 // 挂起；拒绝 → ERR_SPEC_EXIT_DECLINED）。替身仅在测试进程内组合根替换（AGENTS 测试边界）。
@@ -20,10 +20,13 @@ export function makeExitSpecFixture(opts: {
   /** ask 替身应答（selected 数组）；缺省 = 同意退出 */
   askSelected?: readonly string[];
   askRejects?: unknown;
+  /** true = 装配方未注入提问通道（deps.ask 缺席——5.3 通道缺席分支） */
+  askOmit?: boolean;
 } = {}) {
   const session: object = {};
   const appended: { type: string; data: ForgeSpecState }[] = [];
   const askCalls: { questions: readonly SpecAskQuestion[]; agent?: unknown }[] = [];
+  const concludeTurnCalls: number[] = [];
   const pending = new PendingSpecIntents();
   const deps: ExitSpecDeps = {
     loggedOf: () => opts.logged ?? IDLE,
@@ -32,23 +35,31 @@ export function makeExitSpecFixture(opts: {
       agents: { turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) },
       pending,
     },
-    ...(opts.askRejects === undefined
-      ? {
-          ask: {
-            ask: (request) => {
-              askCalls.push({ questions: request.questions, agent: request.agent });
-              return Promise.resolve({ answers: [{ id: request.questions[0]?.id, selected: opts.askSelected ?? [AGREE_LABEL] }] });
-            },
-          } satisfies SpecAskFace,
-        }
-      : {
-          ask: {
-            ask: () => Promise.reject(opts.askRejects),
-          } satisfies SpecAskFace,
-        }),
+    ...(opts.askOmit === true
+      ? {}
+      : opts.askRejects === undefined
+        ? {
+            ask: {
+              ask: (request) => {
+                askCalls.push({ questions: request.questions, agent: request.agent });
+                return Promise.resolve({ answers: [{ id: request.questions[0]?.id, selected: opts.askSelected ?? [AGREE_LABEL] }] });
+              },
+            } satisfies SpecAskFace,
+          }
+        : {
+            ask: {
+              ask: () => Promise.reject(opts.askRejects),
+            } satisfies SpecAskFace,
+          }),
   };
   const tool = createExitSpecTool(deps);
-  const exec: SpecToolExecFace = { agent: { session: session as never } };
+  // exec.concludeTurn 最小面（官方 ToolRunContext 消费切片——5.3 取消分支结束回合）
+  const exec: SpecToolExecFace = {
+    agent: { session: session as never },
+    concludeTurn: () => {
+      concludeTurnCalls.push(1);
+    },
+  } as unknown as SpecToolExecFace;
   return {
     session,
     tool,
@@ -56,6 +67,7 @@ export function makeExitSpecFixture(opts: {
     pending,
     appended,
     askCalls,
+    concludeTurnCalls,
     run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
   };
 }
@@ -181,5 +193,43 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
     expect(qs[0].options.map((o) => o.label)).toContain(AGREE_LABEL);
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
     expect(f.askCalls[0].agent).toBeDefined();
+  });
+});
+
+describe("exit_spec（5.3 取消 / 通道缺席 / 叠加读）", () => {
+  it("AC1(5.3) 弹确认后用户取消: exec.concludeTurn() 结束回合交还用户，不写入事件", async () => {
+    const f = makeExitSpecFixture({
+      logged: ACTIVE,
+      askRejects: Object.assign(new Error("ASK_CANCELLED"), { name: "AbortError" }),
+    });
+    await expect(f.run({})).resolves.toEqual({ ok: true, active: true, exited: false });
+    expect(f.concludeTurnCalls).toHaveLength(1);
+    expect(f.appended).toHaveLength(0);
+    expect(f.pending.get(f.session)?.active).toBeUndefined();
+  });
+
+  it("AC2(5.3) 协作态 + 未声明 + 提问通道不可用: 拒绝且码为 ERR_SPEC_CONFIRM_UNAVAILABLE，回执提示请用户明确下令", async () => {
+    const f = makeExitSpecFixture({ logged: ACTIVE, askOmit: true });
+    await expect(f.run({})).rejects.toThrow(/ERR_SPEC_CONFIRM_UNAVAILABLE/);
+    await expect(f.run({})).rejects.toThrow(/明确下令/);
+    expect(f.appended).toHaveLength(0);
+    expect(f.pending.get(f.session)?.active).toBeUndefined();
+    expect(f.concludeTurnCalls).toHaveLength(0);
+  });
+
+  it("AC3(5.3) 叠加读·挂起意图优先: 投影为非协作态 + 槽内挂起进入 → 视为协作态，正常走确认退出", async () => {
+    const f = makeExitSpecFixture({ logged: IDLE });
+    f.pending.set(f.session, { active: true, slug: "demo-spec" });
+    await expect(f.run({})).resolves.toEqual({ ok: true, active: false, exited: true });
+    expect(f.askCalls).toHaveLength(1);
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: false, slug: null } }]);
+  });
+
+  it("AC3(5.3) 叠加读·否则投影: 投影协作态 + 槽内挂起退出 → 挂起退出命中（不重复写），输出 exited:true", async () => {
+    const f = makeExitSpecFixture({ logged: ACTIVE });
+    f.pending.set(f.session, { active: false, slug: null });
+    await expect(f.run({ user_granted: false })).resolves.toEqual({ ok: true, active: false, exited: true });
+    expect(f.askCalls).toHaveLength(0);
+    expect(f.appended).toHaveLength(0);
   });
 });

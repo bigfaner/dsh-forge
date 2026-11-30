@@ -137,8 +137,11 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
               agent: exec.agent,
             });
           } catch (cause) {
-            // 用户取消（关闭面板）= 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
-            if (isAskCancelled(cause)) return { ok: true, active: true, exited: false };
+            // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
+            if (isAskCancelled(cause)) {
+              (exec as { concludeTurn?: () => void }).concludeTurn?.();
+              return { ok: true, active: true, exited: false };
+            }
             throw new Error(`${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`);
           }
           const labels = selectedLabelsOf(answer);
