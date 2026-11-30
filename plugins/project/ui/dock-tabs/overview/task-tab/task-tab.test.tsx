@@ -92,6 +92,24 @@ const base = {
 const render = (over: Partial<Parameters<typeof TasksTabBody>[0]> = {}): string =>
   renderToStaticMarkup(<TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />)
 
+/** 开态渲染（闭态静态渲染的 portal 例外面）：官方 Menu portal 弹层 SSR 渲染器不支持
+ * （hero-workspace-picker.test 头注同口径），开态走 client 挂载——html 含 body 全量
+ * （host 内正文 + portal 弹层），断言语义与闭态静态渲染一致。 */
+async function renderOpen(over: Partial<Parameters<typeof TasksTabBody>[0]> = {}): Promise<string> {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => {
+    root.render(<TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />)
+  })
+  const html = document.body.innerHTML
+  await act(async () => {
+    root.unmount()
+    host.remove()
+  })
+  return html
+}
+
 describe('TasksTabBody · ov-taskbar 布局（插入点断言）', () => {
   it('工具栏 = 容器 pill（模式点 + slug）+ 视图下拉（pill 右侧）+ 右簇 [诊断][派发] 最右端（DOM 序）', () => {
     const html = render()
@@ -263,19 +281,19 @@ describe('容器菜单与解析纯函数', () => {
     expect(featureRow).toContain('2 任务')
   })
 
-  it('容器菜单过滤：过滤框恒在（面板顶）+ 关键词仅留 slug 命中行；零命中 = 标签行', () => {
+  it('容器菜单过滤：过滤框恒在（面板顶）+ 关键词仅留 slug 命中行；零命中 = 标签行', async () => {
     const many: readonly TaskContainerOption[] = Array.from({ length: 8 }, (_, i) => ({
       ...(i % 2 === 0 ? FEATURE_CONTAINER : BLITZ_CONTAINER),
       slug: i % 2 === 0 ? `bug-fix-${i}` : `container-${i}`,
     }))
     const open = { containerMenuOpen: true, options: many }
-    const html = render({ ...open, containerFilter: 'BUG' })
+    const html = await renderOpen({ ...open, containerFilter: 'BUG' })
     expect(html).toContain('data-dswf-tt-contfilter=""')
     expect(html).toContain('value="BUG"')
     expect(html).toContain('data-dswf-tt-mcont="bug-fix-0"')
     expect(html).not.toContain('data-dswf-tt-mcont="container-1"')
     expect(html).not.toContain('data-dswf-tt-mcont="all"')
-    const unfiltered = render({ ...open })
+    const unfiltered = await renderOpen({ ...open })
     expect(unfiltered).toContain('data-dswf-tt-mcont="container-1"')
     expect(unfiltered).toContain('dswf-tt-pick') // 面板限高滚动 + 独立定宽
     expect(unfiltered.indexOf('data-dswf-tt-contfilter')).toBeGreaterThan(unfiltered.indexOf('data-dswf-tt-mcont="bug-fix-0"')) // DOM 序：行在前、过滤框在后（CSS order 提前）
@@ -566,7 +584,7 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
     expect(scoped.at(-1)).toEqual({ source: { kind: 'feature', slug: 'm2-pipeline' }, search: '网关' })
     expect(statsCalls.at(-1)).toEqual({ projectId: 'p-1', source: { kind: 'feature', slug: 'm2-pipeline' } })
     expect(host.innerHTML).toContain('data-dswf-tt-item="t-1"') // 另一容器任务卡可见
-    expect(host.innerHTML).toContain('data-dswf-tt-item="t-3"')
+    expect(host.innerHTML).not.toContain('data-dswf-tt-item="t-3"') // 旧容器卡不残留（切换即换内容——修前误沿 all 作用域断言）
     await act(async () => {
       root.unmount()
       host.remove()
