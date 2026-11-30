@@ -1,6 +1,7 @@
-// exit_spec tool 单测（spec-review-and-design 5.1）——确认分支表驱动夹具（5.1–5.4 共用）：
+// exit_spec tool 单测（spec-review-and-design 5.1–5.2）——确认分支表驱动夹具（5.1–5.4 共用）：
 // 入参面（只有可选 user_granted）、协作态 + 声明 user_granted = 零弹框直接退出、
-// 协作态 + 未声明 = 经提问通道发起确认。替身仅在测试进程内组合根替换（AGENTS 测试边界）。
+// 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出协作状态」；同意 → 写入或
+// 挂起；拒绝 → ERR_SPEC_EXIT_DECLINED）。替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from "vitest";
 import { createExitSpecTool, type ExitSpecDeps } from "../../host/tools/exit-spec.js";
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
@@ -59,8 +60,22 @@ export function makeExitSpecFixture(opts: {
   };
 }
 
-/** 确认分支表驱动（5.1 本批行；5.2–5.4 后续分支行追加进同表） */
-const CONFIRM_CASES = [
+/** 确认分支表驱动（5.1 确认行 + 5.2 同意/拒绝行共用一表） */
+interface ConfirmRow {
+  name: string;
+  args: Record<string, unknown>;
+  logged: ForgeSpecState;
+  /** ask 替身应答（selected）；缺省 = 同意退出 */
+  askSelected?: readonly string[];
+  openTurn?: boolean;
+  expectAsk: number;
+  expectEvent?: boolean;
+  expectPending?: boolean;
+  /** 期望拒绝的错误码（设置 = 该行断言 rejects.toThrow） */
+  error?: string;
+  result?: Record<string, unknown>;
+}
+const CONFIRM_CASES: ConfirmRow[] = [
   {
     name: "AC2 协作态 + 声明 user_granted: 不弹确认、立即写退出事件，输出 active:false/exited:true",
     args: { user_granted: true },
@@ -98,6 +113,24 @@ const CONFIRM_CASES = [
     expectPending: false,
     result: { ok: true, active: false, exited: true },
   },
+  {
+    name: "AC2(5.2) 协作态 + 弹确认后同意 + 回合开启: 挂起意图入槽（不落事件）",
+    args: {},
+    logged: ACTIVE,
+    openTurn: true,
+    expectAsk: 1,
+    expectEvent: false,
+    expectPending: true,
+    result: { ok: true, active: false, exited: true },
+  },
+  {
+    name: "AC3(5.2) 协作态 + 弹确认后拒绝: 拒绝且码为 ERR_SPEC_EXIT_DECLINED，零写入",
+    args: {},
+    logged: ACTIVE,
+    askSelected: ["继续协作"],
+    expectAsk: 1,
+    error: "ERR_SPEC_EXIT_DECLINED",
+  },
 ];
 
 describe("exit_spec（5.1 确认分支——表驱动）", () => {
@@ -118,7 +151,14 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
 
   for (const row of CONFIRM_CASES) {
     it(row.name, async () => {
-      const f = makeExitSpecFixture({ logged: row.logged, openTurn: row.openTurn });
+      const f = makeExitSpecFixture({ logged: row.logged, openTurn: row.openTurn, askSelected: row.askSelected });
+      if (row.error !== undefined) {
+        await expect(f.run(row.args)).rejects.toThrow(row.error);
+        expect(f.askCalls).toHaveLength(row.expectAsk);
+        expect(f.appended).toHaveLength(0);
+        expect(f.pending.get(f.session)?.active).toBeUndefined();
+        return;
+      }
       const result = (await f.run(row.args)) as Record<string, unknown>;
       expect(result).toEqual(row.result);
       expect(f.askCalls).toHaveLength(row.expectAsk);
@@ -130,13 +170,14 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
     });
   }
 
-  it("AC3 确认问询载荷：单问询、写明退出协作状态、双选项含同意退出", async () => {
+  it("AC1(5.2) 确认问询载荷：单问询、文案写明「退出协作状态」、双选项含同意退出", async () => {
     const f = makeExitSpecFixture({ logged: ACTIVE });
     await f.run({});
     expect(f.askCalls).toHaveLength(1);
     const qs = f.askCalls[0].questions;
     expect(qs).toHaveLength(1);
-    expect(qs[0].question).toContain("退出");
+    // 断言落在 ask 调用入参上：问询正文写明「退出协作状态」
+    expect(qs[0].question).toContain("退出协作状态");
     expect(qs[0].options.map((o) => o.label)).toContain(AGREE_LABEL);
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
     expect(f.askCalls[0].agent).toBeDefined();

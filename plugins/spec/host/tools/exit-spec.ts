@@ -127,7 +127,7 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
                 {
                   id: CONFIRM_QUESTION_ID,
                   header: "退出协作状态",
-                  question: "退出 Forge spec 协作状态？退出后回到常驻提示词。",
+                  question: "确认退出协作状态？退出后回到常驻提示词。",
                   options: [
                     { label: AGREE_LABEL, description: "写入退出事件，回到常驻提示词。" },
                     { label: "继续协作", description: "保持协作状态，不写入任何事件。" },
