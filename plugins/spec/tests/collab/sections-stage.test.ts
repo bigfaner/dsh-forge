@@ -85,6 +85,40 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("征询用户是否做设计");
     expect(text).toContain("不自行决定");
   });
+
+  it("approved → 设计规则含「用户拒绝则不做设计」（3.6）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    expect(text).toContain("用户拒绝则不做设计");
+  });
+
+  it("approved → 设计规则含产物路径四件（3.6）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    for (const path of [
+      "design.md",
+      "design/wireframe.md",
+      "design/prototype/index.html",
+      "design/api-handbook.md",
+    ]) {
+      expect(text).toContain(path);
+    }
+    // 本 Spec 不写技能名 to-design（由 roadmap-prompt-and-hint Spec 发布时补入）。
+    expect(text).not.toContain("to-design");
+    expect(text).not.toContain("to_design");
+  });
+
+  it("锚的 spec 状态非 approved/awaiting_approval → 段为空串（3.6 表驱动六情形）", () => {
+    const table: Array<[SpecStatus | undefined, string]> = [
+      ["draft", "draft"],
+      ["in_progress", "in_progress"],
+      ["awaiting_acceptance", "awaiting_acceptance"],
+      ["completed", "completed"],
+      [undefined, "查不到"],
+      ["retired" as SpecStatus, "映射表外状态"],
+    ];
+    for (const [status, label] of table) {
+      expect(renderSpecStageSection(ACTIVE_ANCHOR, status), label).toBe("");
+    }
+  });
 });
 
 describe("makeSpecStageSection（text(context) 求值体——经 effectiveState 叠加读）", () => {

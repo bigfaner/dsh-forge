@@ -89,7 +89,8 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
   if (specStatus === "approved") {
     return [
       "【Spec 阶段】设计规则：",
-      "- 经 ask_user_question 征询用户是否做设计：spec 处于 approved 时，先问用户是否做设计，用户拒绝则不做，不自行决定。",
+      "- 经 ask_user_question 征询用户是否做设计：spec 处于 approved 时，先问用户是否做设计，用户拒绝则不做设计，不自行决定。",
+      "- 产物路径：design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。",
     ].join("\n");
   }
   void specStatus;
