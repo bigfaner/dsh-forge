@@ -154,10 +154,15 @@ describe("transition_spec 非协作路径零差异", () => {
 import {
   DESIGN_PROCEED_QUESTION_ID,
   REVIEW_DISPATCH_QUESTION_ID,
+  REVIEW_DIMENSIONS_QUESTION_ID,
+  DESIGN_AUTO_LABEL_WITHOUT_TIER,
+  DESIGN_PROCEED_OPTIONS,
+  REVIEW_DISPATCH_OPTIONS,
   fillSpecTitle,
   DESIGN_PROCEED_QUESTION_TEMPLATE,
   REVIEW_DISPATCH_QUESTION_TEMPLATE,
 } from "../../host/collab/stage-questions.js";
+import type { TransitionSpecCollabDeps } from "../../host/tools/transition-spec.js";
 
 /** 批准阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项） */
 const DESIGN_AUTO_ANSWER = {
@@ -314,5 +319,192 @@ describe("transition_spec 流转确认（表驱动）", () => {
     expect(result.spec.specStatus).toBe("draft"); // 流转前快照，未落目标状态
     expect(f.specs.calls).toEqual([]);
     expect(f.concludeTurnCalls).toHaveLength(1);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 阶段问题作答 → next 的映射（roadmap-prompt-and-review-hint §二 题表——3.2）：
+// 经 2.5 常量模块取值（stage-questions 单点映射），在 transition_spec 工具面上表驱动钉住
+// 送审四行 → next.review 与批准四行 → next.design；另钉 tier 文案变体——spec 的 tier
+// 既不含 ui 也不含 api 时，批准推荐项文案为「做设计，只出设计正文」。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 送审表驱动行：第一问 selected（+ 可选的维度第二问回放 / 自由输入 custom）→ 期望 next.review */
+const REVIEW_MAPPING_ROWS: readonly {
+  name: string;
+  selected: readonly string[];
+  followUp?: { selected: readonly string[] };
+  custom?: string;
+  expected: { review: { dispatch: boolean; dimensions: "auto" | readonly string[]; note?: string } };
+}[] = [
+  {
+    name: "推荐：dispatch=true 且 dimensions=auto",
+    selected: [REVIEW_DISPATCH_OPTIONS.AUTO],
+    expected: { review: { dispatch: true, dimensions: "auto" } },
+  },
+  {
+    name: "指定维度：追问多选，dimensions 落所勾选项的取值数组",
+    selected: [REVIEW_DISPATCH_OPTIONS.SPECIFY],
+    followUp: { selected: ["架构与设计", "可测试性"] },
+    expected: { review: { dispatch: true, dimensions: ["architecture-and-design", "testability"] } },
+  },
+  {
+    name: "不派：dispatch=false",
+    selected: [REVIEW_DISPATCH_OPTIONS.DECLINE],
+    expected: { review: { dispatch: false, dimensions: "auto" } },
+  },
+  {
+    name: "其他：自由输入进 note",
+    selected: [REVIEW_DISPATCH_OPTIONS.OTHER],
+    custom: "先自查一轮再说",
+    expected: { review: { dispatch: false, dimensions: "auto", note: "先自查一轮再说" } },
+  },
+];
+
+describe("transition_spec 送审作答 → next.review 映射（表驱动，四行）", () => {
+  for (const row of REVIEW_MAPPING_ROWS) {
+    it(row.name, async () => {
+      const answers: unknown[] = [
+        { answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] },
+        { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: row.selected, ...(row.custom !== undefined ? { custom: row.custom } : {}) }] },
+      ];
+      if (row.followUp !== undefined) {
+        answers.push({ answers: [{ id: REVIEW_DIMENSIONS_QUESTION_ID, selected: row.followUp.selected }] });
+      }
+      const f = makeTransitionSpecFixture({ from: "draft", answers });
+      const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as { next: unknown };
+
+      expect(result.next).toEqual(row.expected);
+      expect(f.specs.calls).toEqual([{ slug: "probe", to: "awaiting_approval" }]); // 映射不阻流转
+    });
+  }
+});
+
+/** 批准表驱动行：问 selected（+ 可选自由输入 custom）→ 期望 next.design */
+const DESIGN_MAPPING_ROWS: readonly {
+  name: string;
+  selected: readonly string[];
+  custom?: string;
+  expected: { design: { proceed: boolean; scope: "auto" | "doc-only"; note?: string } };
+}[] = [
+  {
+    name: "推荐：proceed=true 且 scope=auto",
+    selected: [DESIGN_PROCEED_OPTIONS.AUTO],
+    expected: { design: { proceed: true, scope: "auto" } },
+  },
+  {
+    name: "只做部分：scope=doc-only",
+    selected: [DESIGN_PROCEED_OPTIONS.DOC_ONLY],
+    expected: { design: { proceed: true, scope: "doc-only" } },
+  },
+  {
+    name: "不做设计：proceed=false",
+    selected: [DESIGN_PROCEED_OPTIONS.DECLINE],
+    expected: { design: { proceed: false, scope: "auto" } },
+  },
+  {
+    name: "其他：自由输入进 note",
+    selected: [DESIGN_PROCEED_OPTIONS.OTHER],
+    custom: "先拆解，设计缓一缓",
+    expected: { design: { proceed: false, scope: "auto", note: "先拆解，设计缓一缓" } },
+  },
+];
+
+describe("transition_spec 批准作答 → next.design 映射（表驱动，四行）", () => {
+  for (const row of DESIGN_MAPPING_ROWS) {
+    it(row.name, async () => {
+      const f = makeTransitionSpecFixture({
+        from: "awaiting_approval",
+        answers: [
+          { answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] },
+          { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: row.selected, ...(row.custom !== undefined ? { custom: row.custom } : {}) }] },
+        ],
+      });
+      const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+      expect(result.next).toEqual(row.expected);
+      expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]); // 映射不阻流转
+    });
+  }
+});
+
+// ── tier 文案变体（3.2）：推荐项文案由 specInfoOf 的 tierHasUiOrApi 决定，取值映射不变 ──
+
+/**
+ * tier 变体局部夹具：与共享夹具 makeTransitionSpecFixture 同构，但支持注入 specInfoOf
+ * （共享夹具不含该缝，且不在本任务改动范围内——替身仅在测试侧组合根装配）。
+ */
+function makeTierStageFixture(opts: {
+  specInfo?: { title: string; tierHasUiOrApi: boolean };
+  answers?: readonly unknown[];
+} = {}) {
+  const askCalls: { questions: readonly SpecAskQuestion[] }[] = [];
+  const answerQueue = [...(opts.answers ?? [])];
+  const calls: { slug: string; to: SpecStatus }[] = [];
+  const collab: TransitionSpecCollabDeps = {
+    pending: { get: () => undefined } as unknown as PendingSpecIntents,
+    loggedOf: () => ({ active: true, slug: "probe" }),
+    askOf: () =>
+      ({
+        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
+          askCalls.push({ questions: request.questions });
+          const answer = answerQueue.shift();
+          if (answer === undefined) throw new Error(`ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`);
+          return answer;
+        },
+      }) satisfies SpecAskFace,
+    ...(opts.specInfo !== undefined ? { specInfoOf: () => opts.specInfo } : {}),
+  };
+  const specs = {
+    calls,
+    getSpec() {
+      return { spec: rowOf("awaiting_approval") };
+    },
+    transitionSpec(i: { slug: string; to: SpecStatus }) {
+      calls.push({ slug: i.slug, to: i.to });
+      return rowOf(i.to);
+    },
+  };
+  const tool = createTransitionSpecTool({ specs: specs as never, collab });
+  const exec = { agent: { session: { header: { cwd: CWD } } } } as unknown as SpecToolExecFace;
+  return { tool, askCalls, run: (args: unknown) => tool.execute(args, exec) as Promise<unknown> };
+}
+
+function designStageAnswers(firstSelected: readonly string[], custom?: string): readonly unknown[] {
+  return [
+    { answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] },
+    { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: firstSelected, ...(custom !== undefined ? { custom } : {}) }] },
+  ];
+}
+
+describe("transition_spec 批准推荐项文案的 tier 变体", () => {
+  it("tier 含 ui 或 api：推荐项文案为「做设计，范围按 tier 自动确定（推荐）」，取值 proceed=true scope=auto", async () => {
+    const f = makeTierStageFixture({
+      specInfo: { title: "探针", tierHasUiOrApi: true },
+      answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_PROCEED_OPTIONS.AUTO);
+    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+  });
+
+  it("tier 既不含 ui 也不含 api：推荐项文案为「做设计，只出设计正文」，取值映射不变", async () => {
+    const f = makeTierStageFixture({
+      specInfo: { title: "探针", tierHasUiOrApi: false },
+      answers: designStageAnswers([DESIGN_AUTO_LABEL_WITHOUT_TIER]),
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_AUTO_LABEL_WITHOUT_TIER);
+    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+  });
+
+  it("specInfoOf 缺席：回退为无 tier 形态（推荐项文案同「做设计，只出设计正文」）", async () => {
+    const f = makeTierStageFixture({ answers: designStageAnswers([DESIGN_AUTO_LABEL_WITHOUT_TIER]) });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_AUTO_LABEL_WITHOUT_TIER);
+    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
   });
 });
