@@ -24,6 +24,8 @@ export interface ErrorBarProps {
   readonly retryAnchor?: string
   /** 文案 span class（缺席 = 无 class 原样 span） */
   readonly textClassName?: string
+  /** 原始失败因（渲染为 title——文案是用户向摘要，原始 message 经此可观测，不静默丢失） */
+  readonly detail?: string
 }
 
 /** 错误条（role=alert 可达性面 + 可选重试文本钮——fail-soft 呈现，不炸壳） */
@@ -35,9 +37,15 @@ export function ErrorBar({
   anchor,
   retryAnchor,
   textClassName,
+  detail,
 }: ErrorBarProps): ReactNode {
   return (
-    <div className={className} role="alert" {...(anchor === undefined ? {} : { [anchor]: '' })}>
+    <div
+      className={className}
+      role="alert"
+      {...(anchor === undefined ? {} : { [anchor]: '' })}
+      {...(detail === undefined ? {} : { title: detail })}
+    >
       <span className={textClassName}>{message}</span>
       {onRetry === undefined ? null : (
         <button

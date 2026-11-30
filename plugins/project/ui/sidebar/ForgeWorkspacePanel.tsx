@@ -925,6 +925,7 @@ export function phaseBody(input: SidebarZonePhaseInput): ReactNode {
       <ErrorBar
         className="dswf-sidebar-error"
         message="项目列表加载失败"
+        detail={input.projectsError}
         retryClassName="dswf-sidebar-retry"
         anchor="data-dswf-error"
         onRetry={input.onRetryProjects}
