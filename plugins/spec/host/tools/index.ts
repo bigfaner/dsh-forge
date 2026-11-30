@@ -11,7 +11,7 @@ import { createCreateSpecTool } from "./create-spec.js";
 import { createListSpecsTool } from "./list-specs.js";
 import { createQuerySpecTool } from "./query-spec.js";
 import { createReplaceSpecGoalsTool, createUpdateSpecTool } from "./update-spec.js";
-import { createTransitionSpecTool } from "./transition-spec.js";
+import { createTransitionSpecTool, type TransitionSpecCollabDeps } from "./transition-spec.js";
 import { createCreateRoadmapTool, createListRoadmapsTool, createQueryRoadmapTool, createTransitionRoadmapTool, createUpdateRoadmapTool } from "./roadmap-tools.js";
 import { createCreateMilestoneTool, createListMilestonesTool, createMoveMilestoneTool, createQueryMilestoneTool, createTransitionMilestoneTool, createUpdateMilestoneTool } from "./milestone-tools.js";
 import { createAcceptSpecTool, createFinalizeGoalTool, createReviewGoalTool, createReviewObjectiveTool, createSpecStatsTool } from "./goal-tools.js";
@@ -27,6 +27,12 @@ export interface SpecToolDeps {
   readonly acSettlementsOf?: () => import("./projection.js").AcSettlementsFace | undefined;
   /** 诊断发射缝（AC 投影缺席降级 / unmatched 非空埋点——query_spec 消费） */
   readonly onDiag?: (payload: Omit<DiagEventPayload, "process">) => void;
+  /**
+   * transition_spec 协作缝（roadmap-prompt-and-review-hint §二装配层——不经
+   * registerCollabTools，沿本链透传：S1 effectiveState 单源的 pending + loggedOf 与
+   * askOf 提问通道现查缝；缺席 = 非协作态直通，行为与修订前一致）。
+   */
+  readonly transitionCollab?: TransitionSpecCollabDeps;
 }
 
 /** tool 定义组（键序 = FORGE_SPEC_TOOL_NAMES 列序——注册序单源） */
@@ -108,7 +114,11 @@ export function createSpecTools(deps: SpecToolDeps): SpecTools {
     createSpec: createCreateSpecTool(deps),
     updateSpec: createUpdateSpecTool(deps),
     replaceSpecGoals: createReplaceSpecGoalsTool(deps),
-    transitionSpec: createTransitionSpecTool({ specs: deps.specs, advanceGoals: deps.verbs.advanceGoals }),
+    transitionSpec: createTransitionSpecTool({
+      specs: deps.specs,
+      advanceGoals: deps.verbs.advanceGoals,
+      ...(deps.transitionCollab !== undefined ? { collab: deps.transitionCollab } : {}),
+    }),
     querySpec: createQuerySpecTool(verbs),
     listSpecs: createListSpecsTool(deps),
     createRoadmap: createCreateRoadmapTool(verbs),

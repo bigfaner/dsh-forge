@@ -6,17 +6,29 @@
 // 降级，不缓存）。
 import { FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
+import type { PendingSpecIntents } from "../collab/pending.js";
+import type { ForgeSpecState } from "../collab/projection.js";
+import type { SpecAskFace } from "../faces.js";
 import type { SpecAssembly } from "./default-assembly.js";
 import type { AcSettlementsFace } from "../tools/projection.js";
 import { createForgeToolServices } from "../domain/specs/tool-service.js";
 import { createSpecTools, type SpecToolDeps } from "../tools/index.js";
 import type { SpecToolDefinition } from "../tools/faces.js";
 
-/** 装配入参（域服务装配产物 + 插件 ctx 结构化消费面 + 诊断线） */
+/** transition_spec 协作缝供给（协作状态单源两半 + 提问通道现查缝——装配入参透传） */
+export interface TransitionCollabSeams {
+  readonly pending: PendingSpecIntents;
+  readonly loggedOf: (session: object) => ForgeSpecState;
+  readonly askOf: () => SpecAskFace | undefined;
+}
+
+/** 装配入参（域服务装配产物 + 插件 ctx 结构化消费面 + 诊断线 + transition_spec 协作缝） */
 export interface ToolFamilyAssemblyInput {
   readonly services: SpecAssembly;
   readonly ctx: unknown;
   readonly diag: (line: string, level?: DiagLevel) => void;
+  /** transition_spec 协作缝（缺席 = 未接线——工具面非协作态直通） */
+  readonly collabSeams?: TransitionCollabSeams;
 }
 
 /**
@@ -59,6 +71,25 @@ export function assembleSpecToolFamily(input: ToolFamilyAssemblyInput): { readon
     verbs,
     acSettlementsOf: acSettlementsFaceOf(input.ctx),
     onDiag: (payload) => input.diag(`[${payload.event}] ${payload.message}`, payload.level),
+    // transition_spec 协作缝：单源两半原样透传 + spec 标题/tier 现查桥（阶段问题题干占位
+    // 与推荐项文案——services.specs 单源，抛错 = undefined 回退不阻载）
+    ...(input.collabSeams !== undefined
+      ? {
+          transitionCollab: {
+            ...input.collabSeams,
+            specInfoOf: (i: { cwd: string; slug: string }) => {
+              try {
+                const row = input.services.specs.getSpec(i)?.spec;
+                return row === undefined
+                  ? undefined
+                  : { title: row.title, tierHasUiOrApi: row.tiers.includes("ui") || row.tiers.includes("api") };
+              } catch {
+                return undefined;
+              }
+            },
+          },
+        }
+      : {}),
   };
   const tools = createSpecTools(verbDeps);
   const list = [

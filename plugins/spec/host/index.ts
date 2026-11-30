@@ -306,6 +306,7 @@ export function registerSpecToolFamily(
   ctx: unknown,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
+  collab?: CollabStateSource,
 ): { dispose: () => void } {
   const toolsFace = toolsFaceOf(ctx)
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined
@@ -313,7 +314,31 @@ export function registerSpecToolFamily(
     diag("[spec] ctx.tools.register 缺席（官方 tools 缝缺失）——spec 工具面零注册（22 动词对本宿主不可达，降级不阻载）", "warn")
     return { dispose: () => {} }
   }
-  const family = assembleSpecToolFamily({ services, ctx, diag })
+  const family = assembleSpecToolFamily({
+    services,
+    ctx,
+    diag,
+    // transition_spec 协作缝（roadmap-prompt-and-review-hint §二装配层）：协作状态单源
+    // 两半 + 提问通道现查缝（AGENTS 1.6 检测永不缓存——userQuestions 引用不在装配期捕获，
+    // execute 调用时点经 userQuestionsFaceOf 现取；现查抛错按缺席降级 + warn 留痕）。
+    // 协作单源缺席 = 独立调用（既有单测）形态——工具面非协作态直通。
+    ...(collab !== undefined
+      ? {
+          collabSeams: {
+            pending: collab.pending,
+            loggedOf: collab.loggedOf,
+            askOf: () => {
+              try {
+                return userQuestionsFaceOf(ctx);
+              } catch (cause) {
+                diag(`[spec] userQuestions 现查抛错——确认通道按缺席降级：${cause instanceof Error ? cause.message : String(cause)}`, "warn");
+                return undefined;
+              }
+            },
+          },
+        }
+      : {}),
+  })
   const disposers: (() => void)[] = []
   for (const definition of family.tools) {
     try {
@@ -678,7 +703,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   let disposeCollabTools: (() => void) | undefined
   if (services !== undefined) {
     provideSpecsService(ctx, services, diag)
-    disposeToolFamily = registerSpecToolFamily(ctx, services, diag).dispose
+    disposeToolFamily = registerSpecToolFamily(ctx, services, diag, collabState).dispose
     registerSpecTypertFromCordis(ctx, services, diag)
     // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态放行；
     // 投影未就绪拒在调用期 ERR_SPEC_STATE_UNAVAILABLE）
