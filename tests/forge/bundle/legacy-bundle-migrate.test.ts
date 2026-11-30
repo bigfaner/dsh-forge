@@ -25,7 +25,7 @@ function buildTargetDb(file: string): void {
   const db = new Database(file);
   try {
     db.exec(`
-      CREATE TABLE project_projects (id TEXT PRIMARY KEY, project_key TEXT NOT NULL, title TEXT);
+      CREATE TABLE project_projects (id TEXT PRIMARY KEY, project_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, forge_dir TEXT NOT NULL, forge_dir_external INTEGER NOT NULL DEFAULT 0, worktree_dir TEXT NOT NULL DEFAULT '', sort_order INTEGER, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE project_workspaces (id TEXT PRIMARY KEY, project_id TEXT, workspace_id TEXT, ws_path TEXT, member_role TEXT, bound_at TEXT, created_at TEXT);
       CREATE TABLE project_bugs (
         id TEXT PRIMARY KEY, project_key TEXT, summary TEXT, bug_desc TEXT, trigger_desc TEXT, expected TEXT, actual TEXT,
@@ -49,7 +49,7 @@ function buildTargetDb(file: string): void {
       CREATE TABLE spec_docs (spec_id TEXT PRIMARY KEY REFERENCES spec_specs(id), rel_path TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE spec_transitions (id TEXT PRIMARY KEY, entity_kind TEXT NOT NULL, entity_id TEXT NOT NULL, from_status TEXT NOT NULL, to_status TEXT NOT NULL, note TEXT, actor TEXT NOT NULL, created_at TEXT NOT NULL);
     `);
-    db.prepare(`INSERT INTO project_projects (id, project_key, title) VALUES ('p1', 'Z-project-demo@dadf6b04', 'demo')`).run();
+    insertTargetProject(db, "p1", "Z-project-demo@dadf6b04", "demo");
     // 既有 spec 行（slug 冲突判据用——UNIQUE(project_key, slug)）
     db.prepare(`INSERT INTO spec_specs (id, slug, title, spec_status, tiers_json, project_key, created_at, updated_at) VALUES ('sp-exist', 'expert-builtin-redistribution', '既有', 'completed', '[]', 'Z-project-demo@dadf6b04', ?, ?)`).run(T, T);
     // 既有 spec 的文档行停在旧 proposal 口径（v1 迁移照搬 rel_path 的遗留）——重跑须自愈为 spec 口径
@@ -94,6 +94,14 @@ function buildHomes(): TempHomes {
 const PK = "Z-project-demo@dadf6b04";
 const T = "2026-01-01T00:00:00.000Z";
 
+/** 目标库项目行（现行 project_projects 全列——NOT NULL 无默认列显式给值）。 */
+function insertTargetProject(db: InstanceType<typeof Database>, id: string, key: string, title: string): void {
+  db.prepare(
+    `INSERT INTO project_projects (id, project_key, title, forge_dir, forge_dir_external, worktree_dir, sort_order, archived, created_at, updated_at)
+     VALUES (?, ?, ?, '', 0, '', NULL, 0, ?, ?)`,
+  ).run(id, key, title, T, T);
+}
+
 describe("bundle 搬行段：路径分隔符无关", () => {
   // 真实在场的临时目录充当项目检出根：同一目录两种拼写（宿主分隔符 / 正斜杠）的旧目录名 hash 不同
   const projectRoot = mkdtempSync(join(tmpdir(), "sep-proj-"));
@@ -115,7 +123,7 @@ describe("bundle 搬行段：路径分隔符无关", () => {
   buildTargetDb(bundleDb);
   {
     const db = new Database(bundleDb);
-    db.prepare(`INSERT INTO project_projects (id, project_key, title) VALUES ('p-sep', ?, 'sep')`).run(currentKey);
+    insertTargetProject(db, "p-sep", currentKey, "sep");
     db.prepare(`INSERT INTO project_workspaces (id, project_id, workspace_id, ws_path, member_role, bound_at, created_at) VALUES ('w-sep', 'p-sep', 'ws-sep', ?, 'main', ?, ?)`).run(projectRoot, T, T);
     db.close();
   }
@@ -162,6 +170,98 @@ describe("bundle 搬行段：路径分隔符无关", () => {
     const rel = db.prepare(`SELECT rel_path FROM spec_docs WHERE spec_id = 'p-bs'`).get()!.rel_path;
     db.close();
     expect(rel).toBe(".forge/docs/proposals/prop-backslash-rel/proposal.md");
+  });
+});
+
+describe("bundle 搬行段：桌面未注册过的项目先建行（做法二——免逐个手动添加）", () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), "unreg-proj-"));
+  const root = mkdtempSync(join(tmpdir(), "bundle-mig-unreg-"));
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    rmSync(projectRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  const bundleDb = join(root, "forge", "db", "forge", "forge.db");
+  mkdirSync(dirname(bundleDb), { recursive: true });
+  buildTargetDb(bundleDb);
+  const sourceProjectDb = join(root, "old-home", "forge", "db", "project", "project.db");
+  mkdirSync(dirname(sourceProjectDb), { recursive: true });
+  {
+    // 目标库里已有一个同路径项目（经界面注册、id 不同）——不得重复建行
+    const db = new Database(bundleDb);
+    insertTargetProject(db, "p-ui", projectKeyOf(projectRoot), "ui");
+    db.prepare(`INSERT INTO project_workspaces (id, project_id, workspace_id, ws_path, member_role, bound_at, created_at) VALUES ('w-ui', 'p-ui', 'ws-ui', ?, 'main', ?, ?)`).run(projectRoot, T, T);
+    // 上一次运行遗留的完成标记（当时目标无该项目 → specs 被整步剔除后记了「已完成」）
+    db.exec(`CREATE TABLE bundle_migrate_state (step TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, done_at TEXT NOT NULL, summary_json TEXT NOT NULL)`);
+    db.prepare(`INSERT INTO bundle_migrate_state VALUES ('bundle:specs', 'stale', ?, '{}')`).run(T);
+    db.close();
+  }
+  const newRoot = mkdtempSync(join(tmpdir(), "unreg-new-"));
+  afterAll(() => rmSync(newRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+  {
+    const src = new Database(sourceProjectDb);
+    src.exec(`
+      CREATE TABLE project_projects (id TEXT PRIMARY KEY, project_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, forge_dir TEXT NOT NULL, forge_dir_external INTEGER NOT NULL DEFAULT 0, worktree_dir TEXT NOT NULL DEFAULT '', sort_order INTEGER, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE project_workspaces (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, workspace_id TEXT, ws_path TEXT NOT NULL, member_role TEXT, bound_at TEXT, created_at TEXT);
+      CREATE TABLE project_bugs (id TEXT PRIMARY KEY, project_key TEXT, summary TEXT, bug_desc TEXT, trigger_desc TEXT, expected TEXT, actual TEXT, suspected TEXT, error_type TEXT, bug_status TEXT, commit_hash TEXT, worktree TEXT, branch TEXT, unresolved_reason TEXT, fix_approach TEXT, source_task_id TEXT, recurrence_of TEXT, container_slug TEXT, report_session_id TEXT, fix_session_id TEXT, fixer TEXT, reporter TEXT, created_at TEXT, updated_at TEXT);
+    `);
+    const insertProject = src.prepare(`INSERT INTO project_projects VALUES (?, ?, ?, ?, 0, '', NULL, 0, ?, ?)`);
+    const insertMain = src.prepare(`INSERT INTO project_workspaces (project_id, workspace_id, ws_path, member_role, bound_at, created_at) VALUES (?, ?, ?, 'main', ?, ?)`);
+    // 同路径项目：旧库里另有一个 id——目标已注册，不得重复建行
+    insertProject.run("p-old-ui", projectKeyOf(projectRoot), "旧名-同路径", projectRoot, T, T);
+    insertMain.run("p-old-ui", "ws-old-1", projectRoot, T, T);
+    // 桌面从未注册过的项目
+    insertProject.run("p-new", projectKeyOf(newRoot), "未注册项目", newRoot, T, T);
+    insertMain.run("p-new", "ws-old-2", newRoot, T, T);
+    src.prepare(`INSERT INTO project_bugs (id, project_key, summary, reporter, created_at, updated_at) VALUES ('b-new', ?, ?, 'rep', ?, ?)`).run(projectKeyOf(newRoot), "属于未注册项目的 bug", T, T);
+    // 检出目录已不在盘上的项目——不建死项目行
+    const deadRoot = join(newRoot, "gone");
+    insertProject.run("p-dead", projectKeyOf(deadRoot), "已删目录的项目", deadRoot, T, T);
+    insertMain.run("p-dead", "ws-old-3", deadRoot, T, T);
+    src.prepare(`INSERT INTO project_bugs (id, project_key, summary, reporter, created_at, updated_at) VALUES ('b-dead', ?, '死项目的 bug', 'rep', ?, ?)`).run(projectKeyOf(deadRoot), T, T);
+    src.close();
+  }
+
+  const args = {
+    home: join(root, "desktop-home"),
+    source: join(root, "old-home"),
+    bundleDb,
+    sourceProjectDb,
+    sourceTaskLoopDb: join(root, "absent-task-loop.db"),
+    sourceWorkspaces: join(root, "absent-workspaces"),
+    skipProcessCheck: true,
+  } as Record<string, any>;
+  const summary = runBundle(args, NOW);
+
+  it("projects：未注册项目建行（键走现行口径，main 行 workspace_id 以项目 id 占位），同路径已注册的不重复建，目录已不在盘上的不建", () => {
+    expect(summary.projects).toMatchObject({ skipped: false, total: 3, inserted: 1, skippedExisting: 1, skippedAbsent: 1 });
+    const db = new Database(bundleDb, { readonly: true });
+    const rows = db.prepare(`SELECT p.id, p.project_key, p.title, w.workspace_id, w.ws_path, w.member_role FROM project_projects p JOIN project_workspaces w ON w.project_id = p.id WHERE w.member_role = 'main' ORDER BY p.id`).all();
+    db.close();
+    expect(rows).toEqual([
+      { id: "p-new", project_key: projectKeyOf(newRoot), title: "未注册项目", workspace_id: "p-new", ws_path: newRoot, member_role: "main" },
+      { id: "p-ui", project_key: projectKeyOf(projectRoot), title: "ui", workspace_id: "ws-ui", ws_path: projectRoot, member_role: "main" },
+    ]);
+  });
+
+  it("bugs：未注册项目的 bug 随建行正常搬入（不再进隔离区）；死项目的 bug 进隔离区留档", () => {
+    expect(summary.bugs).toMatchObject({ skipped: false, moved: 1, quarantined: 1 });
+    const db = new Database(bundleDb, { readonly: true });
+    expect(db.prepare(`SELECT project_key FROM project_bugs WHERE id = 'b-new'`).get()!.project_key).toBe(projectKeyOf(newRoot));
+    expect(db.prepare(`SELECT id, reason FROM project_bugs_quarantine`).all()).toEqual([{ id: "b-dead", reason: "project-key-absent-in-target" }]);
+    db.close();
+  });
+
+  it("建行后撤除 bugs/tasks/specs 的完成标记（项目守卫前提已变——上轮被整步剔除的不得被标记挡住）", () => {
+    const db = new Database(bundleDb, { readonly: true });
+    expect(db.prepare(`SELECT step FROM bundle_migrate_state WHERE step = 'bundle:specs'`).get()).toBeUndefined();
+    expect(db.prepare(`SELECT step FROM bundle_migrate_state ORDER BY step`).all().map((r) => r.step)).toEqual(["bundle:bugs", "bundle:projects"]);
+    db.close();
+  });
+
+  it("幂等：同 fingerprint 重跑 projects 步跳过", () => {
+    const again = runBundle(args, NOW);
+    expect(again.projects).toMatchObject({ skipped: true });
+    expect(again.bugs).toMatchObject({ skipped: true });
   });
 });
 

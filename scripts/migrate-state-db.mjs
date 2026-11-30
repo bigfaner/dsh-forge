@@ -46,6 +46,11 @@
 //    --bundle 门控启用，与①-④旧路径互斥）──
 //   目标 = {home}/forge/db/forge/forge.db（forge-bundle 现行全局库）；源 = --source 旧 home
 //   （缺省 %APPDATA%\dsh-forge）的 post-migration 布局：
+//   ⑤a projects 建行：{source}/forge/db/project/project.db 的项目行（名称/路径等原值照搬）补建进 forge.db
+//      project_projects + main 关系行——桌面版从未添加过的项目先行建行（⑤⑥⑦的项目守卫前提；
+//      用户裁决 2026-11-30 免逐个手动添加）。键先规范化再派生（桌面注册同式）；main 行 workspace_id
+//      以项目 id 占位（惰性回写同语义——桌面启动对账按 ws_path 找回/重建 registry 实体）。
+//      同项目键或同 main ws_path 已在场 → 跳过禁覆盖；检出目录已不在盘上 → 不建行（留痕）。
 //   ⑤ bugs：{source}/forge/db/project/project.db project_bugs → forge.db project_bugs
 //      （两库列同构直迁；project_key 不在目标 project_projects → 隔离区留档）。
 //   ⑥ tasks：{source}/forge/db/task-loop/task-loop.db task_tasks（列集 = 源 ∩ 目标，两侧 schema 不同构）+
@@ -77,7 +82,7 @@
 // 用法：
 //   node scripts/migrate-state-db.mjs [--home <DSH_HOME>] [--registry <snapshot.json>]
 //        [--workspaces-to <dir>] [--skip-db] [--skip-task-loop] [--skip-workspaces] [--skip-process-check]
-//        [--bundle] [--source <旧home>] [--home <桌面home>] [--skip-bundle-bugs] [--skip-bundle-tasks] [--skip-bundle-specs]
+//        [--bundle] [--source <旧home>] [--home <桌面home>] [--skip-bundle-projects] [--skip-bundle-bugs] [--skip-bundle-tasks] [--skip-bundle-specs]
 //   bundle 一参速用（缺省 home 按平台：Windows %APPDATA%、macOS ~/Library/Application Support、
 //   Linux $XDG_CONFIG_HOME 或 ~/.config；目标 = <应用数据根>/dsh-desktop/harness，源 = <应用数据根>/dsh-forge）：
 //   node scripts/migrate-state-db.mjs --bundle
@@ -95,7 +100,7 @@ import Database from '@dsh-forge/lib-db'
 // 归属键单源（lib/path——forge-dirs-unification §2.6）：projectKeyOf / resolveMainCheckoutRoot
 // 从构建产物 dist 引入（脚本态纯 node 无法加载 TS src——node 类型剥离不重写 .js 说明符），
 // dist = lib/path/src 的 tsc 产物（pnpm -C lib/path build），键派生算法与 src 单源同锚。
-import { projectKeyOf as libProjectKeyOf } from '../lib/path/dist/index.js'
+import { canonicalizePath, projectKeyOf as libProjectKeyOf } from '../lib/path/dist/index.js'
 import { resolveMainCheckoutRoot } from '../lib/path/dist/project-root.js'
 
 // ── SQLite 驱动（1.40：better-sqlite3 退役——node:sqlite 适配层 @dsh-forge/lib-db
@@ -120,6 +125,13 @@ function legacyDirNameOf(wsPath) {
   return `${flattenWorkspacePath(wsPath)}@${hash8OfPath(wsPath)}`
 }
 /**
+ * 写入新表的 project_key（现行口径）：与桌面版注册/惰性回写同式——键先规范化（真实路径与大小写）
+ * 再派生。脚本全部 project_key 写入点一律走此函数。
+ */
+function currentProjectKeyOf(wsPath) {
+  return libProjectKeyOf(canonicalizePath(wsPath))
+}
+/**
  * 同一工作树路径的全部旧口径目录名（去重）：旧宿主的 hash8 按原文分隔符哈希，同一物理路径因拼写不同
  * （宿主分隔符 / 正斜杠——git 清单口径 / 带尾分隔符）可得不同目录名。比较与登记一律按全集，与拼写无关。
  */
@@ -142,7 +154,7 @@ function addLegacyDirNameKeys(map, wsPath, value = wsPath) {
 function selfCertifiedProjectKeyOf(dirName) {
   if (!DIR_NAME_RE.test(dirName)) return null
   const rebuilt = resolveWsPathForDirName(dirName, new Map())
-  if (rebuilt !== null && legacyDirNamesOf(rebuilt).includes(dirName)) return libProjectKeyOf(rebuilt)
+  if (rebuilt !== null && legacyDirNamesOf(rebuilt).includes(dirName)) return currentProjectKeyOf(rebuilt)
   return dirName
 }
 /** 工作区库目录名自证（`{flatten}@{hash8}` 名制——孤目录名可直接充当 project_key）。 */
@@ -178,6 +190,7 @@ function parseArgs(argv) {
     bundle: false,
     source: null,
     homeExplicit: false,
+    skipBundleProjects: false,
     skipBundleBugs: false,
     skipBundleTasks: false,
     skipBundleSpecs: false,
@@ -195,6 +208,7 @@ function parseArgs(argv) {
     else if (a === '--skip-process-check') args.skipProcessCheck = true
     else if (a === '--bundle') args.bundle = true
     else if (a === '--source') args.source = resolve(argv[++i])
+    else if (a === '--skip-bundle-projects') args.skipBundleProjects = true
     else if (a === '--skip-bundle-bugs') args.skipBundleBugs = true
     else if (a === '--skip-bundle-tasks') args.skipBundleTasks = true
     else if (a === '--skip-bundle-specs') args.skipBundleSpecs = true
@@ -488,7 +502,7 @@ function assertTaskLoopVersionGate(db) {
 /** dir → project_key（state.db ws_path 映射优先；`{flatten}@{hash8}` 孤目录名自证兜底；不可得 = null）。 */
 function taskLoopProjectKeyOf(dirName, dirNameToWsPath) {
   const mapped = dirNameToWsPath.get(dirName)
-  if (mapped !== undefined) return libProjectKeyOf(mapped)
+  if (mapped !== undefined) return currentProjectKeyOf(mapped)
   return selfCertifiedProjectKeyOf(dirName)
 }
 
@@ -984,7 +998,7 @@ function migrateProjects(db, stateDb, presenceOf) {
     for (const r of rows) {
       if (hasEntity.get(r.id) !== undefined) continue // NOT EXISTS 幂等守卫
       const wsPath = r.ws_path
-      const projectKey = libProjectKeyOf(wsPath)
+      const projectKey = currentProjectKeyOf(wsPath)
       db.prepare(
         `INSERT INTO ${t.projects} (id, project_key, title, forge_dir, forge_dir_external, worktree_dir, sort_order, archived, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1037,7 +1051,7 @@ function migrateBugs(db, workspacesFrom, dirNameToWsPath, nowIso) {
       // 两者皆不可得 → 隔离区（原行 JSON 全量留档，禁丢弃禁置 NULL）
       let projectKey = null
       const mapped = dirNameToWsPath.get(dirName)
-      if (mapped !== undefined) projectKey = libProjectKeyOf(mapped)
+      if (mapped !== undefined) projectKey = currentProjectKeyOf(mapped)
       else projectKey = selfCertifiedProjectKeyOf(dirName)
       const legacy = openExclusive(forgeDb)
       try {
@@ -1477,6 +1491,100 @@ function appendBundleManualList(manualPath, entries) {
   return appended
 }
 
+// ── ⑤a projects 建行：源 project.db 项目行 → 目标 forge.db（桌面未注册过的项目先行建行） ──
+// bugs/tasks/specs 三步均以「目标库有该项目的行」为守卫；桌面版只在界面添加或惰性回写时建行，
+// 从未在桌面版里添加过的项目会被整体剔除/隔离。本步把旧 state.db 的项目（名称/路径等原值照搬）
+// 补建进目标库，免去逐个手动添加。形状 = 桌面版惰性回写同语义：键先规范化再派生；
+// main 行 workspace_id 以项目 id 占位（脚本态无 dsh registry）——桌面启动对账对悬空 workspace_id
+// 按 ws_path 找回或幂等重建 registry 实体。同项目键或同 main ws_path 已在场 → 跳过（禁覆盖）。
+function bundleMigrateProjects(db, args, nowIso) {
+  const step = 'bundle:projects'
+  const fp = fileFingerprint(args.sourceProjectDb)
+  const done = bundleStateGet(db, step)
+  if (done !== undefined && done.fingerprint === fp) {
+    emitDiag('info', 'bundle-migrate', `projects 建行已完成且源未变（fingerprint 同）——跳过`)
+    return { skipped: true }
+  }
+  if (!existsSync(args.sourceProjectDb)) {
+    emitDiag('warn', 'bundle-migrate', `源 project.db 缺席（${args.sourceProjectDb}）——projects 建行跳过`)
+    return { skipped: true, absent: true }
+  }
+  const src = openReadonly(args.sourceProjectDb)
+  let rows = []
+  try {
+    if (hasTable(src, 'project_projects') && hasTable(src, 'project_workspaces')) {
+      rows = src.prepare(
+        `SELECT p.id AS id, p.title AS title, p.forge_dir AS forge_dir, p.forge_dir_external AS forge_dir_external,
+                p.worktree_dir AS worktree_dir, p.sort_order AS sort_order, p.archived AS archived,
+                p.created_at AS created_at, p.updated_at AS updated_at, w.ws_path AS ws_path
+         FROM project_projects p JOIN project_workspaces w ON w.project_id = p.id AND w.member_role = 'main'
+         ORDER BY p.created_at ASC, p.id ASC`,
+      ).all()
+    }
+  } finally {
+    src.close()
+  }
+  const targetKeys = new Set(db.prepare(`SELECT project_key FROM project_projects`).all().map((r) => r.project_key))
+  // 同路径判重口径 = 桌面启动对账同式（分隔符归一 + 大小写折叠）
+  const normPath = (p) => p.replaceAll('\\', '/').toLowerCase()
+  const targetMainPaths = new Set(db.prepare(`SELECT ws_path FROM project_workspaces WHERE member_role = 'main'`).all().map((r) => normPath(r.ws_path)))
+  const takenIds = new Set(db.prepare(`SELECT id FROM project_projects`).all().map((r) => r.id))
+  const inserted = []
+  let skippedExisting = 0
+  const skippedAbsent = []
+  const apply = db.transaction(() => {
+    for (const r of rows) {
+      const projectKey = currentProjectKeyOf(r.ws_path)
+      if (targetKeys.has(projectKey) || targetMainPaths.has(normPath(r.ws_path))) {
+        skippedExisting += 1
+        continue
+      }
+      if (!existsSync(r.ws_path)) {
+        skippedAbsent.push({ id: r.id, title: r.title, wsPath: r.ws_path }) // 检出目录已不在盘上——不建死项目行
+        continue
+      }
+      // id 原值照搬（任务/bug 等行不引用项目 id）；目标库同 id 已被别的项目占用 → 换新 id
+      const id = takenIds.has(r.id) ? randomUUID() : r.id
+      db.prepare(
+        `INSERT INTO project_projects (id, project_key, title, forge_dir, forge_dir_external, worktree_dir, sort_order, archived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id, projectKey, r.title ?? basenameOf(r.ws_path), r.forge_dir ?? r.ws_path, r.forge_dir_external ?? 0,
+        r.worktree_dir ?? '', r.sort_order ?? null, r.archived ?? 0, r.created_at ?? nowIso, r.updated_at ?? nowIso,
+      )
+      db.prepare(
+        `INSERT INTO project_workspaces (project_id, workspace_id, ws_path, member_role, bound_at, created_at)
+         VALUES (?, ?, ?, 'main', ?, ?)`,
+      ).run(id, id, r.ws_path, r.created_at ?? nowIso, r.created_at ?? nowIso)
+      targetKeys.add(projectKey)
+      targetMainPaths.add(normPath(r.ws_path))
+      takenIds.add(id)
+      inserted.push({ id, title: r.title, wsPath: r.ws_path, projectKey })
+    }
+  })
+  apply()
+  for (const a of skippedAbsent) {
+    emitDiag('warn', 'bundle-migrate', `projects 建行跳过：检出目录已不在盘上（不建死项目行；其 bug/任务随项目守卫剔除，源库与隔离区留档）——${a.title}（${a.wsPath}）`)
+  }
+  // 建行了新项目 → bugs/tasks/specs 三步的项目守卫前提已变：撤其完成标记令其重跑
+  // （此前因「目标无该项目行」被剔除/隔离的行由此随重跑迁入；隔离区残留随迁入清除）
+  if (inserted.length > 0) {
+    const stale = db.prepare(`DELETE FROM bundle_migrate_state WHERE step IN ('bundle:bugs', 'bundle:tasks', 'bundle:specs')`).run()
+    if (stale.changes > 0) {
+      emitDiag('info', 'bundle-migrate', `projects 建行 ${inserted.length} 个——撤除 bugs/tasks/specs 的完成标记 ${stale.changes} 条（项目守卫前提已变，三步重跑）`)
+      // 撤标记须与建行同事务语义：标记写入（bundleStatePut）在本函数末尾，崩溃于两步之间 → 重跑本步按幂等判重（skippedExisting）再撤一次，安全
+    }
+  }
+  bundleStatePut(db, step, fp, nowIso, JSON.stringify({ total: rows.length, inserted: inserted.length, skippedExisting, skippedAbsent: skippedAbsent.length }))
+  return { skipped: false, total: rows.length, inserted: inserted.length, insertedProjects: inserted, skippedExisting, skippedAbsent: skippedAbsent.length }
+}
+
+/** 路径末段（标题缺席时的兜底——桌面惰性回写同式）。 */
+function basenameOf(p) {
+  const segs = p.split(/[\\/]/).filter((s) => s !== '')
+  return segs[segs.length - 1] ?? p
+}
+
 // ── ⑤ bugs 搬行：源 project.db → 目标 forge.db project_bugs（同构直迁 + 项目行守卫） ──
 function bundleMigrateBugs(db, args, nowIso) {
   const step = 'bundle:bugs'
@@ -1528,6 +1636,8 @@ function bundleMigrateBugs(db, args, nowIso) {
         ...r,
       })
       moved += 1
+      // 此前因「目标无该项目行」进隔离区的同一 bug 已随建行正常迁入 → 清掉隔离区残留
+      db.prepare(`DELETE FROM project_bugs_quarantine WHERE id = ? AND reason = 'project-key-absent-in-target'`).run(r.id)
     }
   })
   apply()
@@ -1846,6 +1956,7 @@ export function runBundleMigration(args, nowIso) {
     const db = openExclusive(stagedDb)
     try {
       ensureBundleStateTable(db)
+      summary.projects = args.skipBundleProjects ? { skipped: true } : bundleMigrateProjects(db, args, nowIso)
       summary.bugs = args.skipBundleBugs ? { skipped: true } : bundleMigrateBugs(db, args, nowIso)
       summary.tasks = args.skipBundleTasks ? { skipped: true } : bundleMigrateTasks(db, args, nowIso)
       summary.specs = args.skipBundleSpecs ? { skipped: true } : bundleMigrateProposals(db, args, nowIso)
@@ -1868,6 +1979,7 @@ export function runBundleMigration(args, nowIso) {
     emitDiag('info', 'bundle-migrate', `forge.db 原子替换完成（原库改名保留 ${keepDb}）`)
   }
   emitDiag('info', 'bundle-migrate', `bundle 迁移完成：${JSON.stringify({
+    projects: summary.projects?.skipped ? 'skipped' : `total=${summary.projects.total} inserted=${summary.projects.inserted} existing=${summary.projects.skippedExisting} absent=${summary.projects.skippedAbsent}`,
     bugs: summary.bugs?.skipped ? 'skipped' : `moved=${summary.bugs.moved} quarantined=${summary.bugs.quarantined}`,
     tasks: summary.tasks?.skipped ? 'skipped' : `moved=${summary.tasks.moved} feature=${summary.tasks.skippedFeature} project=${summary.tasks.skippedProject} dup=${summary.tasks.skippedDuplicate}`,
     specs: summary.specs?.skipped ? 'skipped' : `moved=${summary.specs.moved} terminal=${summary.specs.skippedTerminal} project=${summary.specs.skippedProject} conflict=${summary.specs.skippedConflict} docsHealed=${summary.specs.docsHealed} docsAbsent=${summary.specs.docsAbsent}`,
