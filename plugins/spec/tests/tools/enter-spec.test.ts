@@ -89,6 +89,13 @@ describe("enter_spec 带 slug", () => {
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
   });
 
+  it("sections 为当前非空的段名清单：锚处于 draft 时阶段段为空，只列协作段", async () => {
+    const f = makeEnterSpecFixture();
+    const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
+    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME]);
+    expect(out.sections).not.toContain(SPEC_STAGE_SECTION_NAME);
+  });
+
   it("锚处于 awaiting_approval：sections 含协作段与送审评审阶段段", async () => {
     const f = makeEnterSpecFixture({ querySpec: () => "awaiting_approval" });
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
@@ -115,6 +122,70 @@ describe("enter_spec 带 slug", () => {
     // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——阶段段为空
     expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME]);
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
+  });
+});
+
+describe("enter_spec 对任何状态的 spec 都成功", () => {
+  // 进入不校验 spec 状态：任何状态的 spec 都可以成为锚（映射表「每步现查」口径）
+  const statuses = [
+    "draft",
+    "awaiting_approval",
+    "approved",
+    "in_progress",
+    "awaiting_acceptance",
+    "completed",
+  ] as const;
+  it.each(statuses)("锚 spec 状态为 %s：进入成功且零拒绝", async (status) => {
+    const f = makeEnterSpecFixture({ querySpec: () => status });
+    const out = (await f.run({ slug: "demo-spec" })) as { ok: boolean; active: boolean; slug: string | null };
+    expect(out.ok).toBe(true);
+    expect(out.active).toBe(true);
+    expect(out.slug).toBe("demo-spec");
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
+  });
+});
+
+describe("enter_spec 切换锚（不同 slug）", () => {
+  it("已处于协作状态时以不同 slug 再调：写入新事件，锚切换，changed:true / applies:now", async () => {
+    const f = makeEnterSpecFixture({ logged: ACTIVE_ANCHORED, querySpec: (s) => (s === "demo-spec" || s === "other-spec" ? "draft" : undefined) });
+    const out = (await f.run({ slug: "other-spec" })) as {
+      ok: boolean;
+      active: boolean;
+      slug: string | null;
+      changed: boolean;
+      applies: string;
+    };
+    expect(out).toMatchObject({ ok: true, active: true, slug: "other-spec", changed: true, applies: "now" });
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "other-spec" } }]);
+    expect(f.pending.get(f.session)).toBeUndefined();
+  });
+
+  it("回合开启时切换锚：挂起意图覆盖为最新锚（单槽），不落事件，applies:next-step", async () => {
+    const f = makeEnterSpecFixture({ logged: ACTIVE_ANCHORED, openTurn: true, querySpec: (s) => (s === "demo-spec" || s === "other-spec" ? "draft" : undefined) });
+    const out = (await f.run({ slug: "other-spec" })) as { changed: boolean; applies: string };
+    expect(out.applies).toBe("next-step");
+    expect(f.appended).toEqual([]);
+    expect(f.pending.get(f.session)).toEqual({ active: true, slug: "other-spec" });
+  });
+});
+
+describe("enter_spec 覆盖挂起的退出（最新为准，不拦截）", () => {
+  it("回合开启且槽内是挂起的退出时调 enter_spec：覆盖为进入意图，不落事件", async () => {
+    const f = makeEnterSpecFixture({ openTurn: true });
+    f.pending.set(f.session, { active: false, slug: null });
+    const out = (await f.run({})) as { ok: boolean; changed: boolean; applies: string; slug: string | null };
+    expect(out).toEqual({ ok: true, active: true, slug: null, changed: true, applies: "next-step", sections: [SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME] });
+    expect(f.appended).toEqual([]);
+    expect(f.pending.get(f.session)).toEqual({ active: true, slug: null });
+  });
+
+  it("无回合且槽内是挂起的退出时调 enter_spec：立即写入进入事件并清槽", async () => {
+    const f = makeEnterSpecFixture();
+    f.pending.set(f.session, { active: false, slug: null });
+    const out = (await f.run({})) as { ok: boolean; applies: string };
+    expect(out.applies).toBe("now");
+    expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: null } }]);
+    expect(f.pending.get(f.session)).toBeUndefined();
   });
 });
 
