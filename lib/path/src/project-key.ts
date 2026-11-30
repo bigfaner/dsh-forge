@@ -8,9 +8,13 @@
 //     回退 cwd 键（派生同先规范化——bug 24954442 各分支统一口径）。归拢成功的主根先改写为 cwd 同分隔符拼写，再做规范化（真实路径与大小写——
 //     projectKey 大小写敏感）后算 projectKey。回退原因由调用方经诊断面留痕（AGENTS §7）。
 // 键拼写语义承袭 derive-dir：normalizeDirSpelling 归一（分隔符/尾分隔符不敏感，大小写敏感）。
-import { realpathSync } from 'node:fs'
 import { deriveDirName } from './derive-dir.js'
+import { canonicalizePath } from './canonical-path.js'
 import { isInWorktreeTree, matchPathSpelling, resolveMainCheckoutRoot, type GitPorcelainRunner } from './project-root.js'
+
+// 规范化单源已抽至 canonical-path.ts——原处转出，既有调用方零改动。
+export { canonicalizePath } from './canonical-path.js'
+
 
 /** projectKey 派生失败（空/空白路径——无归属可派生，fail-loud；typed 码 ERR_PROJECT_KEY_DERIVATION）。 */
 export class ProjectKeyDerivationError extends Error {
@@ -32,15 +36,6 @@ export const MARKER_PATTERN = /[\\/]\.forge[\\/]worktrees[\\/]/
 
 /** 非本仓回退原因（git 清单不含 cwd） */
 const NON_MEMBER_FALLBACK_REASON = 'porcelain 清单不含 cwd（非本仓 worktree）——回退 cwd 键'
-
-/** 默认规范化（bug 3467e146 写行口径复用单源）：realpath 收敛真实路径与大小写（junction/subst/8.3 同径）；不可达原样返回 */
-export function canonicalizePath(p: string): string {
-  try {
-    return realpathSync.native(p)
-  } catch {
-    return p
-  }
-}
 
 /** resolveProjectKey 注入缝 */
 export interface ProjectKeyDeps {
