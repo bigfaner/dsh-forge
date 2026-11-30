@@ -96,7 +96,11 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
       const domainRows = db.db
         .prepare<unknown[], { domain: string; version: number }>(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY domain`)
         .all()
-      expect(domainRows).toEqual([{ domain: 'project', version: 1 }])
+      // project 域迁移版本线 v2（host/db/migrations.ts）——域行重名应用，版本线 = [{1},{2}]
+      expect(domainRows).toEqual([
+        { domain: 'project', version: 1 },
+        { domain: 'project', version: 2 },
+      ])
       db.db.close()
       // 自派生分库不存在（patch 下发即生效单一路径）
       expect(existsSync(join(home, 'forge', 'db', 'project', 'project.db'))).toBe(false)

@@ -32,6 +32,8 @@ const WHITELIST: readonly { readonly pattern: RegExp; readonly reason: string }[
   { pattern: /knowledge: \{ (browse|fail)/, reason: 'overview 测试假 client 对象字面（通道切片 fixture——非域引用）' },
   { pattern: /\.knowledge/, reason: '知识库目录缺省值字面（ov-head 测试 fixture——`<工作区>/.knowledge` 产品口径）' },
   { pattern: /knowledge-dir 槽名|knowledge-dir \+/, reason: '测试标题叙述消费契约字面（dock-tabs/overview-dock-face 两测试的 fix-7 knowledge-dir 叙述——精确字面，非域残留；OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY 同源 `dswf-knowledge-dir` 已由 dswf-knowledge 条目覆盖）' },
+  { pattern: /knowledge-dir：|knowledge-dir 单槽/, reason: 'dock-tabs.test.tsx 测试标题叙述字面（fix-7 knowledge-dir 插槽消费叙述——同上条同族，非域残留）' },
+  { pattern: /@dsh-forge\/lib-api\/dto\/knowledge/, reason: 'knowledge RPC client 切片的 DTO 类型 import（契约拆包后类型正本在 lib-api/dto/knowledge——插件→lib 合法依赖边，browse/listEntries/sessionRecall 返回类型消费）' },
   { pattern: /foreign-knowledge-digest/, reason: 'migration digest fixture 字面（combo-assembly 迁移账本假数据键——非域引用）' },
 ]
 

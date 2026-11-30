@@ -69,7 +69,7 @@ describe('isLegacyWindowDb（legacy 窗口库签名判定）', () => {
     seedLegacyWindowDb(file)
     expect(isLegacyWindowDb(file)).toBe(true) // legacy 签名命中
     const current = join(home, 'forge', 'db', 'project', 'current.db')
-    openDomainDb(home, { prefix: 'project', file: current }) // 现役库（domain='project' v1）
+    openDomainDb(home, { prefix: 'project', file: current }) // 现役库（domain='project' v2）
     expect(isLegacyWindowDb(current)).toBe(false)
   })
 })
@@ -81,9 +81,9 @@ describe('openProjectsDomainDb legacy 归档重建缝（bug 897ad81a）', () => 
     seedLegacyWindowDb(file)
     const diagLines: string[] = []
     const domain = openProjectsDomainDb(home, undefined, (line) => diagLines.push(line))
-    // 新库重建：本域版本线 1 在座（ migrations 已应用）
+    // 新库重建：本域版本线 2 在座（ migrations 已应用）
     const v = domain.db.prepare<unknown[], { v: number | null }>('SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?').get('project')
-    expect(v?.v).toBe(1)
+    expect(v?.v).toBe(2)
     // 归档在盘、只读、种子行可读（旧事实不删不改——提案「迁移复制输出语义」）
     const archived = readdirSync(join(home, 'forge', 'db', 'project')).filter(
       (n) => n.startsWith('project.db.legacy-') && !n.endsWith('-wal') && !n.endsWith('-shm'),
