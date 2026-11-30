@@ -18,6 +18,8 @@
 // 归拢推导抽 lib 三插件共享，本域附属 worktree 身份归属面消费单源零本地复本）——项目包
 // devDependencies 承载（根 scripts/plugin-bundle.mjs host 步构建期内联进 dist——产物自含，EXTERNAL 仅 @deepseek-ai/*）。
 import { join } from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createGitIdentityPort } from '@dsh-forge/lib-git'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { resolveMainCheckoutRoot, spawnGitWorktreePorcelain, type GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
@@ -26,6 +28,37 @@ import type { Project, ProjectService, ProjectSummary } from '@dsh-forge/lib-api
 /** GitIdentityPort 归并键窄面（结构化本地声明——锚查询，零包类型依赖） */
 interface GitAnchorFace {
   commonDirAnchor(dir: string): Promise<string | null>
+}
+
+/**
+ * 诊断版 git 锚端口（bug 779422b0 第三轮）：lib-git gitOut 把 exec 真实失败吞成 null，
+ * desktop 单装态「锚探针 null」无法归因。本包装在委托 inner 的同时，用同形 execFile
+ * 原样捕获 error/stdout/stderr 与子进程环境事实（childCwd/PATH git 命中），探针 null
+ * 时 fail-loud 留痕一次（进程级去重）。返回值语义与 inner 完全一致——零行为分叉。
+ */
+export function createDiagGitIdentityPort(log: (message: string) => void): GitAnchorFace {
+  const inner = createGitIdentityPort()
+  const execFileP = promisify(execFile)
+  const seen = new Set<string>()
+  return {
+    async commonDirAnchor(dir) {
+      const result = await inner.commonDirAnchor(dir)
+      if (result !== null || seen.has(dir)) return result
+      seen.add(dir)
+      let probe = 'exec 未复现失败（inner null 来源非本次 exec）'
+      try {
+        const r = await execFileP('git', ['rev-parse', '--git-common-dir'], { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 })
+        probe = `exec 成功 stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`
+      } catch (cause) {
+        const e = cause as { message?: string; code?: unknown; stderr?: unknown }
+        probe = `exec 失败 code=${String(e.code)} message=${e.message ?? String(cause)} stderr=${JSON.stringify(e.stderr)}`
+      }
+      const pathEnv = process.env.PATH ?? ''
+      const gitOnPath = pathEnv.split(';').some((seg) => seg.toLowerCase().includes('git'))
+      log(`[git-worktree] anchor 探针 null 实况：cwd=${dir} childCwd=${process.cwd()} PATH-git-segment=${gitOnPath} ${probe}`)
+      return result
+    },
+  }
 }
 
 /** 路径归属解析结果（= ProjectResolution 同形 + 项目名——工作区命名继承源） */

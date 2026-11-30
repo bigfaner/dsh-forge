@@ -19,7 +19,7 @@ import {
   type SessionPersistenceFace,
   type WorktreeRpcService,
 } from '../worktrees/index.js'
-import { createWorktreeIdentity } from './worktree-identity.js'
+import { createDiagGitIdentityPort, createWorktreeIdentity } from './worktree-identity.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 
 /** cordis ctx 的服务解析窄面（reflect.provide 的逆查询；真 Context.get 结构兼容） */
@@ -86,7 +86,7 @@ export function assembleProjectHostSide(
       provide.call(
         (ctx as unknown as { reflect: object }).reflect,
         GIT_WORKTREE_IDENTITY_SERVICE,
-        createWorktreeIdentity(forgeProjects, undefined, (line) => diag(line)),
+        createWorktreeIdentity(forgeProjects, createDiagGitIdentityPort((line) => diag(line)), (line) => diag(line)),
       )
     } else {
       diag('[git-worktree] forgeProjects 缺席或 reflect.provide 不可用——扩展点零注入（插件退独立模式）')

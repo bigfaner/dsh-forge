@@ -25,7 +25,7 @@ import {
 import { createProjectsServicePort, openProjectsDomainDb } from "./assembly/projects-port.js";
 import { rootCtxOf } from "@dsh-forge/lib-util";
 import { canonicalizePath } from "@dsh-forge/lib-path";
-import { createWorktreeIdentity, type ForgeProjectsIdentityFace } from "./assembly/worktree-identity.js";
+import { createDiagGitIdentityPort, createWorktreeIdentity, type ForgeProjectsIdentityFace } from "./assembly/worktree-identity.js";
 import { createBugsService } from "./bugs/service.js";
 import { createProjectKeyResolver } from "./assembly/project-key.js";
 import { minimalDirFactsPort } from "./dirs/dir-facts.js";
@@ -485,7 +485,7 @@ function provideWorktreeIdentity(
   const provide = (face as { provide?: (name: string, value?: unknown) => unknown }).provide;
   if (typeof provide !== "function") return;
   try {
-    provide.call(face, GIT_WORKTREE_IDENTITY_SERVICE, createWorktreeIdentity(identityFace, undefined, diag));
+    provide.call(face, GIT_WORKTREE_IDENTITY_SERVICE, createWorktreeIdentity(identityFace, createDiagGitIdentityPort((line) => diag(line)), diag));
   } catch (cause) {
     diag(`[project-seams] forgeWorktreeIdentity 自注入失败（fail-soft 退独立模式）：${String(cause)}`);
   }
