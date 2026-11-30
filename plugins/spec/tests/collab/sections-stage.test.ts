@@ -122,9 +122,9 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("不自行决定");
   });
 
-  it("approved → 设计规则不含「用户拒绝则不做设计」（3.6）", () => {
+  it("approved → 设计规则含「用户拒绝则不做设计」（回归守卫，roadmap-prompt-and-review-hint 4.3）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
-    expect(text).not.toContain("用户拒绝则不做设计");
+    expect(text).toContain("用户拒绝则不做设计");
   });
 
   it("approved → 设计规则含产物路径四件（3.6）", () => {

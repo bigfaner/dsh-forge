@@ -91,7 +91,7 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
   if (specStatus === "approved") {
     return [
       "【Spec 阶段】设计规则：",
-      "- 按 transition_spec 返回的 next.design 执行：spec 处于 approved 时按其指示做设计，不自行决定。",
+      "- 按 transition_spec 返回的 next.design 执行：spec 处于 approved 时按其指示做设计，不自行决定；用户拒绝则不做设计。",
       "- 产物路径：design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。",
     ].join("\n");
   }
