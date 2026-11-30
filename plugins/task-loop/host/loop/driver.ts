@@ -50,7 +50,7 @@ import { clearExclusiveLoopSource, ownerSingleActiveRejection, recurrenceCountOf
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import type { Narrator } from "../notify/index.js";
 import { renderNarrative, summarizeReason } from "../notify/index.js";
-import { renderEndOfLoop, type AcReconciliationItem, type BlockedTaskExtras, type InjectionPayload, type LoopProgressCounts, type ReviewExtras } from "./injection.js";
+import { type BlockedTaskExtras, type LoopProgressCounts } from "./injection.js";
 import { type RetroMaterials } from "./retro-materials.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
@@ -384,33 +384,6 @@ async function ensureFirstPassMark(loop: ActiveLoop): Promise<"appended" | "pres
   }
 }
 
-/** 收口评审追加数据（spec §2.2——AC 对账清单，renderEndOfLoop extras 源） */
-async function reviewExtrasOf(loop: ActiveLoop): Promise<ReviewExtras> {
-  // AC 对账：容器内已完成任务逐个 queryTask，取最新结算中不可对齐结算项原文（ac-match
-  // 对齐函数单源判定）——单任务读失败跳过（fail-soft，对账节尽力而为）
-  const acReconciliation: AcReconciliationItem[] = [];
-  const cards = await loop.deps.tasks
-    .listTasks({ projectKey: loop.scope.projectId, slug: loop.source.slug, statusFilter: ["completed"] })
-    .catch(() => []);
-  for (const card of cards) {
-    try {
-      const detail = await loop.deps.tasks.queryTask({
-        projectKey: loop.scope.projectId,
-        taskRef: { slug: card.slug, localId: card.localId },
-      });
-      for (const settledCriterion of detail.latestSettlement?.unmatchedSettled ?? []) {
-        acReconciliation.push({
-          taskKey: `${card.slug}/${card.localId}`,
-          settledCriterion,
-          definitionCriteria: detail.task.acceptanceCriteria ?? [],
-        });
-      }
-    } catch {
-      // 单任务读失败跳过
-    }
-  }
-  return { acReconciliation };
-}
 
 /**
  * merged 漏标记 lazy 兜底（机械③——下个容器循环启动时校验补标记）：收口判据 = first-pass-complete
@@ -1292,6 +1265,9 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
     }
     // loop-state（S7 用户停止——先落事件后发结束消息；活循环实例缺席 = fail-soft 跳过）
     if (loop !== undefined) emitLoopState(loop, { verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "interrupted" });
+    // 任务源 settled → settlement 收口（骨架消息——source {kind:"dispatch-loop-settled"} 持久
+    // user message 三径投递）；评审、复盘与知识沉淀指示不进消息——收尾编排（评审 → 复盘 →
+    // 沉淀 → 收口）在 S4 注入状态段。
     const stats = await statsFailSoft(loop);
     // 停止收口 = settlement 形态（结算单点 send(nextStep, true) 唤醒；与 in-flight
     // 真化的 forge/progress stopped 事件双面落会话日志）
@@ -2836,19 +2812,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     // source {kind:'dispatch-loop-settled'} 持久 user message 三径投递）；复盘与知识沉淀
     // 指示不再进消息——收尾编排（评审 → 复盘 → 沉淀 → 收口）在 S4 注入状态段。
     const stats = await statsFailSoft(loop);
-    const settledPayload: InjectionPayload = {
-      slug: loop.record.source.slug,
-      ownerSessionId: loop.record.ownerSessionId,
-      taskKey: "",
-      reason: "",
-      history: "",
-      completed: stats.byStatus.completed,
-      blocked: stats.byStatus.blocked,
-      // expertsAvailable：deps.expertsPresent 消费点现查（AGENTS 1.6 永不缓存）——装配面
-      // 检测集与 P8 三路措辞同源（LOOP_REVIEW_EXPERT_KEYS 三键核验），异常 fail-soft false。
-      expertsAvailable: loop.deps.expertsPresent?.() ?? false,
-    };
-    const reviewExtras = await reviewExtrasOf(loop);
     // 飞轮指标写回登记（1.5——循环全部完成：指标 + 阈值与越阈判定 + 已用修复轮次，与计数
     // 同一登记机制；先写状态后发消息——emitLoopState/settle 那一拍登记已含 flywheel。
     // 检查点域缺席/读故障 = fail-soft 不写，收口零受阻）
@@ -2867,7 +2830,6 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
           instruction: LOOP_INSTRUCTION_ALL_DONE,
           taskSummaries: taskSummaryLines(loop),
         }),
-        renderEndOfLoop("finished-all", settledPayload, reviewExtras),
       ].join("\n\n"),
     );
     // 结束（全部完成）——循环级进度事件

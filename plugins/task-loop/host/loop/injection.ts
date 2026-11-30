@@ -1,15 +1,13 @@
-// loop · 动态注入（3b——模板正本 + systemPrompt section 纯投影渲染；plugin-forge
-// src/loop/injection.ts 全量直迁——1.11 切片整件替换；slug 化：InjectionPayload.sourceKind
-// 字段退役，模板双参措辞改 slug 单参 dispatch_task(slug="<slug>")；协作规则段为行为约束
-// 措辞、不点名工具，处置/续跑行用现行 snake_case 工具名）。注入为 registry 纯投影、
+// loop · 动态注入（模板正本 + systemPrompt section 纯投影渲染）。注入为 registry 纯投影、
 // 零影子状态（用户裁决 2026-10-17）：section 回调每回合遍历活登记现算文本——登记状态变即
 // 输出变、登记删除即零注入（官方 dsh-system-prompt 对空串 section 整体过滤，与「从未注册」
 // 逐字节一致——injection-spec 前置核销清单①）。写动作仅挂 record（suspendForVerdict 写
-// record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。模板正文 =
-// injection-templates.md 逐字草案（P1 驻留 / P3 挂起 / 结束族 renderEndOfLoop 四分支——
-// finished-all 即 P8 评审指示段）；占位符沿用「模板 + 类型化载荷」渲染机制（renderNarrative
-// 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号 → 全角——
-// 实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
+// record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。模板正文：
+// P1 协作规则驻留段 + 按场景的状态段（S1 运行中 / S2 单任务阻塞升级 / S2b 暂停在飞任务 /
+// S3 死锁疑似 / S4 全部完成 / S5 等待超时 / S6 连续派发失败；S7 用户停止零注入），
+// P3 挂起模板仅存工具响应径（dispatch-task 消费）。占位符沿用「模板 + 类型化载荷」渲染机制
+// （renderNarrative 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号
+// → 全角——实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
 // （唤醒时注入必须在场——end-of-loop-instruction 2.12：段永不整段丢弃）。
 // 渲染骨架（end-of-loop-instruction 2.2）：状态段两级分组——循环级组在前、任务级组在后，
 // 组首行标明层级、组内一行一条「- 键: 值」；标题行 `【任务循环·<循环状态词>】<容器>`。
@@ -42,48 +40,15 @@ export const FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET = 1;
 export interface InjectionPayload {
   readonly slug: string;
   readonly ownerSessionId: string;
-  /** 呈现键 'slug/localId'（叙述口径短形——P3/P9 用） */
+  /** 呈现键 'slug/localId'（叙述口径短形——P3 用） */
   readonly taskKey: string;
   readonly reason: string;
   /** 处置历史（逐次记录——'；' 连接单行化） */
   readonly history: string;
-  /** 结束族计数（P5 专用——驻留段不含） */
-  readonly completed: number;
-  readonly blocked: number;
-  /**
-   * 专家团服务在场性（P8 评审指示组装期单选——true = spec-reviewer/code-reviewer/
-   * architecture-reviewer 三路措辞，缺席 = subagent 分域回落措辞；由循环装配面检测注入，
-   * 模板内零双分支冗余文案）。检测集 = LOOP_REVIEW_EXPERT_KEYS（检测名单与措辞名单同源）。
-   */
-  readonly expertsAvailable?: boolean;
 }
 
-/**
- * P8 三路交叉评审专家键集（措辞名单与装配面 expertsAvailable 检测集同源单点——
- * 防「措辞点名、档案缺席」错位；index.ts 检测与 P8_EXPERTS_TEMPLATE 均消费此常量）。
- */
+/** 三路交叉评审专家键集（装配面专家在场检测集同源单点——tool-family 检测消费，barrel 转出口）。 */
 export const LOOP_REVIEW_EXPERT_KEYS = ["spec-reviewer", "code-reviewer", "architecture-reviewer"] as const;
-
-/** 结束族分支（renderEndOfLoop kind——互斥单选，不做段内条件拼接） */
-export type EndOfLoopKind = "finished-all" | "blocked-residue" | "spawn-failure" | "wait-timeout";
-
-/**
- * AC 对账单项（spec §2.2——收口代码评审指示「AC 对账」节的任务域三列）：
- * taskKey = 任务号；settledCriterion = 最新结算中不可对齐项的结算原文；
- * definitionCriteria = 该任务定义判据原文（ac_json——对齐目标全列）。
- */
-export interface AcReconciliationItem {
-  readonly taskKey: string;
-  readonly settledCriterion: string;
-  readonly definitionCriteria: readonly string[];
-}
-
-/** 结束族 finished-all 分支的追加数据（AC 对账清单 + 评审材料面行集——缺席维度整节省略） */
-export interface ReviewExtras {
-  readonly acReconciliation?: readonly AcReconciliationItem[];
-  /** retroMaterialLines（loop/retro-materials.ts 单点）产物行集（同源复用——材料面缺席 = 该节省略） */
-  readonly materials?: readonly string[];
-}
 
 /** 从升级事件派生叙述三元组（reason/history/taskKey——联合类型逐分支收窄） */
 function escalationNarrative(escalation: LoopEscalation): {
@@ -117,8 +82,6 @@ export function payloadOf(record: LoopRecord): InjectionPayload {
     taskKey: narrative?.taskKey ?? record.inFlight?.taskKey ?? "",
     reason: narrative?.reason ?? "",
     history: (narrative?.history ?? []).join("；"),
-    completed: 0,
-    blocked: 0,
   };
 }
 
@@ -197,80 +160,13 @@ const P3_TEMPLATE = `【任务循环挂起】
 - 处理完成前循环不会推进。
 - 处置入口：任意会话凭容器 <slug> dispatch_task 认领挂起循环继续处置。`;
 
-const P9_TEMPLATE = `【任务循环已挂起·处理指引】
-- <slug> 有一个挂起中的任务循环（任务 <taskKey>，原因见上）。
-**处理标准**
-- 修复任务已创建且指向被阻塞的任务；或任务范围、验收标准已修改。
-**续跑**
-- 处理后调用 dispatch_task(slug="<slug>", resume=true)：从暂停处继续，不重开，不重跑已完成任务（未携 resume 的触碰不会续接挂起循环）。
-**放弃**
-- 用 stop_task_loop 工具停止该循环（运行中的任务会标记为已中断）。`;
-
-const P5_TEMPLATE = `【任务循环结束·残留阻塞任务】
-**结果**
-- <slug> 没有可领取的任务。已完成 <n>，blocked <m>。
-**后续**
-- 处理 blocked 任务：先用 query_task 查任务详情与执行记录，复核后三选一——派修复任务（修复任务挂接到问题任务）、修改任务（调整范围或验收标准）、转交用户决定。
-- 处理完成后重新调用 dispatch_task(slug="<slug>") 重新发起循环。`;
-
-const P6_TEMPLATE = `【任务循环终止·派发失败】
-**原因**
-- <slug> 连续派发失败。通常是环境问题。
-**后续**
-- 先检查环境（进程、内存、磁盘）。
-- 排查后重新调用 dispatch_task(slug="<slug>") 开始新的循环；当前实例不会自动恢复。`;
-
-const P7_TEMPLATE = `【任务循环终止·等待超时】
-**后续**
-- 确认阻塞原因解除后，重新调用 dispatch_task(slug="<slug>") 开始新的循环。`;
-
-const P8_REVIEW_COMMON = `**评审重点**
-- 架构是否被破坏——分层、依赖方向、模块边界是否仍然成立。
-- 实际改动是否超出各任务声明的范围。
-- 各模块与包的职责边界是否清晰。
-- 业务逻辑是否混入公共或基础包。
-- 测试边界（五关口全量）：正式代码路径是否触达测试替身（注册表、工厂、配置透传、客户端调用；含以 e2e profile/回放配置替代真实实现的点名形态）。
-- 模拟轨与黑盒轨是否分别发现、执行和统计；断言是否可实际失败（反例下会红）。
-- 验收目标/验收标准是否以替身混入为通过条件；回放日志不证明真实供应商闭环。
-- 测试证据须标注替身来源；轨混合的证据不采信；观察证据不推断后端行为（浏览器观察 ≠ 后端零外呼）；结果经公开接口核对；必要时独立出口/外部访问证据。
-- 静态关键词命中只定位不定罪；不连带删除测试侧 fake。
-- 本次循环零测试任务时，零测试链复核：复核关键改动的测试必要性——是否应有最小单元/契约覆盖而缺席。
-- 接口面是否支撑测试进程 fake 注入——替换发生在测试进程内的装配点（测试侧组合根），正式装配组合根恒不接受测试配置切换。
-**结论处理**
-- 评审结论是输入，不是指令：由你复核、交叉比对、分析验证后决断处理方式。
-- 发现问题：用 record_bug 逐条登记缺陷，再用 add_tasks 添加修复任务——任务描述写明复核结论、复现步骤与验收标准；修复由循环 worker 执行，你不要自行修复。
-- 添加任务（修复任务或跟进任务）后，重新调用 dispatch_task(slug="<slug>") 启动新的循环，由循环执行新添加的任务。
-- 无问题：本次任务循环的代码工作全部完成——按系统提示词状态段的收尾编排处理（复盘、沉淀与收口只在全部完成注入的收尾编排，消息不附带）。`;
-
-/** P8 专家团在场版——三路交叉（spec-reviewer 目标面 / architecture-reviewer 结构面 / code-reviewer 范围面）
- *  （三路实名与 LOOP_REVIEW_EXPERT_KEYS 检测集同源——index.ts 在场核验同名单） */
-const P8_EXPERTS_TEMPLATE = `【代码评审指示】
-**评审对象**
-- <slug> 的全部任务已完成。
-- 评审范围：本次循环产生的代码变更（变更清单取各任务完成记录中的文件与提交）。
-**评审方式**
-- 三路交叉评审：spec-reviewer（目标面——核对源提案/PRD 目标是否正确实现、逐条 AC 对账交付物）、architecture-reviewer（结构面——分层/依赖方向/模块边界）与 code-reviewer（范围面——超范围/测试匹配/清理遗漏 + 测试边界判定职责）各派一实例独立评审，主会话交叉比对后决断。
-${P8_REVIEW_COMMON}`;
-
-/** P8 回落版（experts 服务缺席——零专家环境） */
-const P8_FALLBACK_TEMPLATE = `【代码评审指示】
-**评审对象**
-- <slug> 的全部任务已完成。
-- 评审范围：本次循环产生的代码变更（变更清单取各任务完成记录中的文件与提交）。
-**评审方式**
-- 派多个 subagent 分域交叉评审，各 agent 独立评审后汇总结论。
-${P8_REVIEW_COMMON}`;
-
 /** 占位符键值表（插值单源——各模板共用同一载荷视图；slug 单键，source_kind 键退役） */
 function placeholderValues(payload: InjectionPayload): Record<string, string> {
   return {
     slug: payload.slug,
-    ownerSessionId: payload.ownerSessionId,
     taskKey: payload.taskKey,
     "reason 全文": payload.reason,
     history: payload.history,
-    n: String(payload.completed),
-    m: String(payload.blocked),
   };
 }
 
@@ -286,87 +182,6 @@ export function renderP1(payload: InjectionPayload): string {
  *  非 owner 专属措辞，运行态/挂起态分流；模板孤儿且 owner 分支在被拒场景恒假。） */
 export function renderP3(payload: InjectionPayload): string {
   return interpolate(P3_TEMPLATE, placeholderValues(payload));
-}
-
-/** P9 · 挂起处理指引（phase=suspended 驻留段，系统提示词，与 P3 同发；任务键为短形 localId） */
-export function renderP9(payload: InjectionPayload): string {
-  const shortKey = payload.taskKey.includes("/") ? (payload.taskKey.split("/").pop() ?? payload.taskKey) : payload.taskKey;
-  return interpolate(P9_TEMPLATE, { ...placeholderValues(payload), taskKey: shortKey });
-}
-
-// P5–P8 为 renderEndOfLoop 的分支文本（简化评审合并——互斥单选 + 全部完成即评审段）。
-// P4（全部完成）已删（用户裁决 2026-10-18）：其信息（没有可领取任务/全部完成）由
-// 骨架头行「[forge·结束] … — 全部任务已完成」与 P8 评审对象首行完全承载，重复三现。
-
-/** P5 · 残留阻塞任务分支（counts 驱动） */
-export function renderP5(payload: InjectionPayload): string {
-  return interpolate(P5_TEMPLATE, placeholderValues(payload));
-}
-
-/** P6 · 派发失败分支 */
-export function renderP6(payload: InjectionPayload): string {
-  return interpolate(P6_TEMPLATE, placeholderValues(payload));
-}
-
-/** P7 · 等待超时分支 */
-export function renderP7(payload: InjectionPayload): string {
-  return interpolate(P7_TEMPLATE, placeholderValues(payload));
-}
-
-/** P8 · 评审指示（仅全部完成分支追加——expertsAvailable 单选模板，零双分支冗余） */
-export function renderP8(payload: InjectionPayload): string {
-  return interpolate(payload.expertsAvailable === true ? P8_EXPERTS_TEMPLATE : P8_FALLBACK_TEMPLATE, placeholderValues(payload));
-}
-
-/**
- * AC 对账节行集（spec §2.2——任务域三列：任务号｜结算原文｜任务定义原文）：
- * 不可对齐项逐条一行；无可对账项注明「无」。spec AC 对照由主会话用 query_spec 现查（不在此列）。
- */
-export function renderAcReconciliation(items: readonly AcReconciliationItem[]): readonly string[] {
-  return [
-    "**AC 对账**（最新结算中对任务定义判据的不可对齐项——按 ac-match 对齐函数判定；spec AC 对照由主会话用 query_spec 现查）：",
-    ...(items.length > 0
-      ? items.map(
-          (item) =>
-            `- ${item.taskKey}｜结算原文：${item.settledCriterion}｜任务定义原文：` +
-            (item.definitionCriteria.length > 0 ? item.definitionCriteria.join("；") : "（无）"),
-        )
-      : ["- 无"]),
-  ];
-}
-
-/**
- * 评审材料面节行集（与复盘指示「零、事实材料」同源——retroMaterialLines（loop/retro-materials.ts 单点）
- * 产物逐行复用，
- * 运行目录 / dispatch.jsonl / 各任务目录绝对路径原样携带）；注明结算信息不在其中。
- */
-export function renderReviewMaterials(materials: readonly string[]): readonly string[] {
-  return [
-    "**评审材料面**（与复盘指示「零、事实材料」同源；结算信息不在其中，须读任务查询）：",
-    ...materials,
-  ];
-}
-
-/** 结束族渲染（kind 互斥单选；finished-all 即 P8 评审指示段——无重复结束块；
- *  extras 仅 finished-all 消费：AC 对账节恒在（无对账项注明「无」）、材料面缺席整节省略） */
-export function renderEndOfLoop(kind: EndOfLoopKind, payload: InjectionPayload, extras?: ReviewExtras): string {
-  switch (kind) {
-    case "finished-all":
-      return [
-        renderP8(payload),
-        "",
-        ...renderAcReconciliation(extras?.acReconciliation ?? []),
-        ...(extras?.materials !== undefined ? ["", ...renderReviewMaterials(extras.materials)] : []),
-        "",
-        "- 委派评审时把材料面与 AC 对账节写进简报。",
-      ].join("\n");
-    case "blocked-residue":
-      return renderP5(payload);
-    case "spawn-failure":
-      return renderP6(payload);
-    case "wait-timeout":
-      return renderP7(payload);
-  }
 }
 
 /**
@@ -967,3 +782,5 @@ export function renderInjection(
   emitLoopInjection(statusLog, agentId, sections[0]!.record.source.slug, text);
   return text;
 }
+
+

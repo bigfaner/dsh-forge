@@ -85,17 +85,11 @@ export {
   LOOP_REVIEW_EXPERT_KEYS,
   detectResidualPlaceholder,
   payloadOf,
-  renderEndOfLoop,
   renderInjection,
   renderP1,
   renderP3,
-  renderP5,
-  renderP6,
-  renderP7,
-  renderP8,
-  renderP9,
 } from "./injection.js";
-export type { EndOfLoopKind, InjectionPayload } from "./injection.js";
+export type { InjectionPayload } from "./injection.js";
 // 改进7 · e2e 红灯基线门（宿主装配面真接线——bug ca061ef6）
 export {
   createE2eBaselineFace,
@@ -107,3 +101,4 @@ export {
   runE2eBaseline,
 } from "./e2e-baseline.js";
 export type { E2eBaselineFaceDeps, E2eBaselineCache, E2eBaselineRedList } from "./e2e-baseline.js";
+

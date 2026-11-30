@@ -5,8 +5,8 @@
 // ③ 不出现按任务类型表述的措辞（退役词表键全禁——lib/api TASK_TYPES 单源）；
 // ④ 不出现尖括号占位符残留（含模板占位原文 <slug>/<taskKey> 等）；每个场景以真实值
 //    渲染，容器名、任务键、提交哈希、路径均为传入的实际值（非模板占位原文）。
-// 覆盖面 = 注入模板渲染产物的全集：协作规则 P1、挂起 P3、指引 P9、结束族 renderEndOfLoop
-// 四分支（finished-all 双态 expertsAvailable）、AC 对账节、评审材料面节、状态段 renderStateSection
+// 覆盖面 = 注入模板渲染产物的全集：协作规则 P1、挂起 P3、状态段 renderStateSection
+// 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // renderInjection 全链产物。替代身规则：纯渲染面直渲，零进程外依赖，无替身。
 import { describe, expect, it } from 'vitest'
@@ -19,14 +19,10 @@ import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import {
   detectResidualPlaceholder,
   payloadOf,
-  renderAcReconciliation,
-  renderEndOfLoop,
   renderInjection,
   renderP1,
   renderP3,
-  renderP9,
   renderStateSection,
-  type AcReconciliationItem,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
 
@@ -61,7 +57,6 @@ const LOCAL_ID = '2.10'
 const COMMIT_HASH = '3f2a1c9d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b'
 const RESUME_DOC = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\resume.md'
 const INCIDENT_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\_incident\\'
-const SPEC_PATH = 'Z:\\project\\demo\\.forge\\specs\\injection-contract-demo\\spec.md'
 /** 运行时目录夹具（S4「无阻塞项后」行真实路径断言——task_loop.runtime_dir 同径实际值） */
 const RUNTIME_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo'
 const REASON = '验收标准要求「全部测试通过」，但任务范围内既有用例与改动冲突，属规划缺口。'
@@ -126,19 +121,10 @@ const BLOCKED_EXTRAS: StateSectionExtras['blocked'] = {
 
 const PROGRESS_EXTRAS = { progress: { completed: 5, pending: 2, blocked: 1 } }
 
-const AC_ITEMS: readonly AcReconciliationItem[] = [
-  { taskKey: TASK_KEY, settledCriterion: '验收用例全绿', definitionCriteria: ['单元测试通过', '结构 pin 在场'] },
-]
-
-const MATERIAL_LINES = [
-  `- ${INCIDENT_DIR} — 事故文件夹`,
-  `- ${SPEC_PATH} — 规格正本`,
-]
 
 /** 全部注入模板渲染产物（本测试的契约覆盖面全集——一次收集，全部断言共用） */
 function allInjectedTexts(): readonly { readonly label: string; readonly text: string }[] {
   const payload = payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), suspended: { escalation: BLOCKED_ESCALATION, since: 0 } }))
-  const withCounts = { ...payload, completed: 5, blocked: 1 }
   const extrasFull: StateSectionExtras = {
     ...PROGRESS_EXTRAS,
     blocked: BLOCKED_EXTRAS,
@@ -150,14 +136,6 @@ function allInjectedTexts(): readonly { readonly label: string; readonly text: s
   const texts: { label: string; text: string }[] = [
     { label: 'P1 协作规则', text: renderP1(payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))) },
     { label: 'P3 挂起', text: renderP3(payload) },
-    { label: 'P9 挂起处理指引', text: renderP9(payload) },
-    { label: '结束族 finished-all（专家版）', text: renderEndOfLoop('finished-all', withCounts, { acReconciliation: AC_ITEMS, materials: MATERIAL_LINES }) },
-    { label: '结束族 finished-all（回落版）', text: renderEndOfLoop('finished-all', { ...withCounts, expertsAvailable: false }, { acReconciliation: AC_ITEMS, materials: MATERIAL_LINES }) },
-    { label: '结束族 blocked-residue', text: renderEndOfLoop('blocked-residue', withCounts) },
-    { label: '结束族 spawn-failure', text: renderEndOfLoop('spawn-failure', payload) },
-    { label: '结束族 wait-timeout', text: renderEndOfLoop('wait-timeout', payload) },
-    { label: 'AC 对账节', text: renderAcReconciliation(AC_ITEMS).join('\n') },
-    { label: '评审材料面节', text: ['**评审材料面**（结算信息不在其中）：', ...MATERIAL_LINES].join('\n') },
     { label: 'S1 运行中状态段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running') },
     { label: 'S2 阻塞升级挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: BLOCKED_ESCALATION, since: 0 } }), 'suspended', { ...PROGRESS_EXTRAS, blocked: BLOCKED_EXTRAS }) },
     { label: 'S2b 暂停在飞挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: PAUSED_ESCALATION, since: 0 } }), 'suspended', PROGRESS_EXTRAS) },
@@ -185,7 +163,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   const texts = allInjectedTexts()
 
   it('夹具自检：契约覆盖面非空且含全部注入形态（防收集面静默缩空）', () => {
-    expect(texts.length).toBeGreaterThanOrEqual(17)
+    expect(texts.length).toBeGreaterThanOrEqual(10)
     for (const item of texts) {
       expect(item.text, `${item.label} 渲染产物为空`).not.toBe('')
     }
@@ -232,7 +210,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   })
 
   it('验收④：逐场景实际值渲染——每个场景产物含容器名实际值（非占位符）', () => {
-    const containerScenarios = ['P3 挂起', 'P9 挂起处理指引', '结束族 finished-all（专家版）', '结束族 finished-all（回落版）', '结束族 blocked-residue', '结束族 spawn-failure', '结束族 wait-timeout', 'S1 运行中状态段', 'S2 阻塞升级挂起段', 'S2b 暂停在飞挂起段', 'S3 死锁疑似挂起段', 'S5 等待超时段', 'S6 连续失败段', 'awaiting 缺省段（全部完成）', 'renderInjection 全链']
+  const containerScenarios = ['P3 挂起', 'S1 运行中状态段', 'S2 阻塞升级挂起段', 'S2b 暂停在飞挂起段', 'S3 死锁疑似挂起段', 'S5 等待超时段', 'S6 连续失败段', 'awaiting 缺省段（全部完成）', 'renderInjection 全链']
     for (const label of containerScenarios) {
       const item = textOf(texts, label)
       expect(item.text.includes('<slug>'), `${item.label} 含占位原文 <slug>`).toBe(false)
@@ -264,29 +242,13 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     const s1 = textOf(texts, 'S1 运行中状态段')
     expect(s1.text.includes(`任务级: ${TASK_KEY}`), 'S1 缺在飞任务键实际值').toBe(true)
 
-    const ac = textOf(texts, 'AC 对账节')
-    expect(ac.text.includes(TASK_KEY), 'AC 对账节缺任务键实际值').toBe(true)
-
-    const materials = textOf(texts, '评审材料面节')
-    expect(materials.text.includes(SPEC_PATH), '材料面缺规格正本绝对路径实际值').toBe(true)
-    expect(materials.text.includes(INCIDENT_DIR), '材料面缺事故文件夹绝对路径实际值').toBe(true)
-
-    const finished = textOf(texts, '结束族 finished-all（专家版）')
-    expect(finished.text.includes(TASK_KEY), '结束族 finished-all 缺任务键实际值（AC 对账节）').toBe(true)
-    expect(finished.text.includes(SPEC_PATH), '结束族 finished-all 缺规格正本绝对路径实际值').toBe(true)
 
     const p3 = textOf(texts, 'P3 挂起')
     expect(p3.text.includes(`dispatch_task(slug="${SLUG}"`), 'P3 续跑行缺容器名实际值').toBe(true)
     expect(p3.text.includes(TASK_KEY), 'P3 缺任务键实际值').toBe(true)
     expect(p3.text.includes(`原因：${REASON}`), 'P3 缺原因实际值').toBe(true)
 
-    const p9 = textOf(texts, 'P9 挂起处理指引')
-    expect(p9.text.includes(LOCAL_ID), 'P9 缺任务短键实际值').toBe(true)
-    expect(p9.text.includes(`dispatch_task(slug="${SLUG}"`), 'P9 续跑行缺容器名实际值').toBe(true)
 
-    const p5 = textOf(texts, '结束族 blocked-residue')
-    expect(p5.text.includes('已完成 5'), 'P5 缺计数实际值').toBe(true)
-    expect(p5.text.includes('blocked 1'), 'P5 缺阻塞计数实际值').toBe(true)
 
     const s6 = textOf(texts, 'S6 连续失败段')
     expect(s6.text.includes('连续失败 3 次'), 'S6 缺失败次数实际值').toBe(true)
@@ -357,3 +319,4 @@ describe('P1 协作规则逐字锚定（spec 场景总表 S1）', () => {
     expect(S1_COLLABORATION_RULES.includes(SLUG)).toBe(false)
   })
 })
+

@@ -12,20 +12,14 @@ import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import { FORGE_PROGRESS_SCENARIOS } from '../../host/progress/index.js'
 import {
   FORGE_DISPATCH_LOOP_SECTION_NAME,
-  LOOP_REVIEW_EXPERT_KEYS,
-  detectResidualPlaceholder,
   loopStateTitleWord,
   reasonSummary,
-  renderAcReconciliation,
-  renderEndOfLoop,
   renderInjection,
   renderP1,
   renderP3,
-  renderP9,
   renderStateSection,
   resetLoopInjectionLog,
   payloadOf,
-  type AcReconciliationItem,
   type BlockedTaskExtras,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
@@ -975,63 +969,6 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('P9 挂起处理指引：taskKey 呈现键为 slug/localId 短形', () => {
-    const text = renderP9(payload)
-    expect(text).toContain('- dispatch-loop-hardening 有一个挂起中的任务循环（任务 2.3，原因见上）。')
-    expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('结束族 kind 分支互斥单选：finished-all 即 P8 评审指示（无重复结束块）；其余分支不追加', () => {
-    const all = renderEndOfLoop('finished-all', payload)
-    expect(all).toContain('【代码评审指示】')
-    expect(all).not.toContain('【任务循环结束】')
-    for (const kind of ['blocked-residue', 'spawn-failure', 'wait-timeout'] as const) {
-      expect(renderEndOfLoop(kind, payload)).not.toContain('【代码评审指示】')
-    }
-    expect(renderEndOfLoop('spawn-failure', payload)).toContain('【任务循环终止·派发失败】')
-    expect(renderEndOfLoop('wait-timeout', payload)).toContain('【任务循环终止·等待超时】')
-  })
-
-  it('P8 组装期单选（loop-review-experts）：expertsAvailable=true 三路措辞 / 缺席回落 subagent 分域，两态互斥零冗余', () => {
-    const withExperts = renderEndOfLoop('finished-all', { ...payload, expertsAvailable: true })
-    expect(withExperts).toContain('三路交叉评审：spec-reviewer（目标面')
-    expect(withExperts).toContain('architecture-reviewer（结构面')
-    expect(withExperts).toContain('code-reviewer（范围面')
-    expect(withExperts).toContain('主会话交叉比对后决断')
-    expect(withExperts).not.toContain('subagent')
-    const fallback = renderEndOfLoop('finished-all', { ...payload, expertsAvailable: false })
-    expect(fallback).toContain('派多个 subagent 分域交叉评审，各 agent 独立评审后汇总结论')
-    // 回落版零三路实名（防「措辞点名、档案缺席」错位反向残留）
-    for (const key of LOOP_REVIEW_EXPERT_KEYS) expect(fallback).not.toContain(key)
-    // 缺省（字段缺席）= 回落口径——装配面注入前保守
-    expect(renderEndOfLoop('finished-all', payload)).toContain('subagent 分域交叉评审')
-  })
-
-  it('expertsAvailable 检测集与三路措辞同源（LOOP_REVIEW_EXPERT_KEYS 三键逐个出现在专家版渲染产物）', () => {
-    expect([...LOOP_REVIEW_EXPERT_KEYS]).toEqual(['spec-reviewer', 'code-reviewer', 'architecture-reviewer'])
-    const withExperts = renderEndOfLoop('finished-all', { ...payload, expertsAvailable: true })
-    for (const key of LOOP_REVIEW_EXPERT_KEYS) expect(withExperts).toContain(key)
-  })
-
-  it('结束族 blocked-residue：完成/阻塞计数已替换（counts 载荷驱动）', () => {
-    const text = renderEndOfLoop('blocked-residue', { ...payload, completed: 3, blocked: 2 })
-    expect(text).toContain('已完成 3，blocked 2。')
-    expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('全部模板渲染产物零残留占位符（替换纪律——绝不把占位原文发给模型）', () => {
-    const texts = [
-      renderP1(payload),
-      renderP3(payload),
-      renderP9(payload),
-      renderEndOfLoop('finished-all', { ...payload, completed: 1, blocked: 0 }),
-      renderEndOfLoop('blocked-residue', { ...payload, completed: 0, blocked: 1 }),
-      renderEndOfLoop('spawn-failure', payload),
-      renderEndOfLoop('wait-timeout', payload),
-    ]
-    for (const text of texts) expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
   it('P1 渲染产物含范围纪律节与测试纪律节（测试边界/基线两节已迁 AGENTS.md，提示段只留正本指向）', () => {
     const text = renderP1(payload)
     // 范围纪律节（独立短节——契约条款移出测试边界纪律）
@@ -1068,56 +1005,9 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     expect(sectionLines(p1, '**测试纪律**')).toEqual(['- 测试边界与基线纪律的正本在工作区约定文档 AGENTS.md——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。'])
   })
 
-  it('P8_REVIEW_COMMON 含五关口全量测试边界评审条目（提案方案 3 逐点在场——两态共用）', () => {
-    for (const mode of [true, false] as const) {
-      const text = renderEndOfLoop('finished-all', { ...payload, expertsAvailable: mode })
-      expect(text).toContain('正式代码路径是否触达测试替身')
-      expect(text).toContain('e2e profile/回放配置替代真实实现的点名形态')
-      expect(text).toContain('模拟轨与黑盒轨是否分别发现、执行和统计')
-      expect(text).toContain('断言是否可实际失败')
-      expect(text).toContain('验收目标/验收标准是否以替身混入为通过条件')
-      expect(text).toContain('回放日志不证明真实供应商闭环')
-      expect(text).toContain('观察证据不推断后端行为')
-      expect(text).toContain('结果经公开接口核对')
-      expect(text).toContain('独立出口/外部访问证据')
-      expect(text).toContain('静态关键词命中只定位不定罪')
-      expect(text).toContain('不连带删除测试侧 fake')
-      expect(text).toContain('测试侧组合根')
-      expect(text).toContain('正式装配组合根恒不接受测试配置切换')
-    }
-  })
-
-  it('P8_REVIEW_COMMON 含零测试链复核条目（提案方案 3——两态共用：零测试任务时复核关键改动的测试必要性）', () => {
-    for (const mode of [true, false] as const) {
-      const text = renderEndOfLoop('finished-all', { ...payload, expertsAvailable: mode })
-      expect(text).toContain('零测试链复核')
-      expect(text).toContain('本次循环零测试任务时')
-      expect(text).toContain('复核关键改动的测试必要性')
-      expect(text).toContain('最小单元/契约覆盖而缺席')
-    }
-  })
-
-  it('detectResidualPlaceholder 对 P1/P8 全部新增行零残留（非占位符尖括号零豁免）', () => {
-    const lines = [
-      ...renderP1(payload).split('\n').filter((line) => line.startsWith('- ')),
-      ...renderEndOfLoop('finished-all', { ...payload, expertsAvailable: true }).split('\n').filter((line) => line.startsWith('- ')),
-    ]
-    expect(lines.length).toBeGreaterThan(0)
-    for (const line of lines) expect(detectResidualPlaceholder(line)).toBeUndefined()
-  })
 })
 
 describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入收尾编排', () => {
-  /** 复盘/沉淀/收口指引词集（S5/S6/S7 注入与消息、finished-all 消息面全禁——收尾编排 S4 注入专属） */
-  const RETRO_GUIDANCE_WORDS = ['复盘与知识沉淀指示', '委派 retro-reviewer', '委派 knowledge-curator', 'retro-done'] as const
-  /** 结束族载荷（同模板正本 describe 的构造形态） */
-  const payload = payloadOf(
-    recordOf({
-      id: 'loop-1',
-      ownerSessionId: 'sess-a1',
-      suspended: { escalation: ESCALATION, since: 0 },
-    }),
-  )
 
   /** 带等待处理终态的登记行（测试侧同形构造） */
   function endRecord(loopEnd: string): LoopRecord {
@@ -1126,34 +1016,11 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
     return record
   }
 
-  it('S5 超时注入与 wait-timeout 结束族产物不含复盘/沉淀/收口指引', () => {
-    const injection = renderStateSection(endRecord('timeout'), 'awaiting', { progress: { completed: 6, pending: 1, blocked: 1 } })
-    const message = renderEndOfLoop('wait-timeout', payload)
-    for (const text of [injection, message]) {
-      for (const word of RETRO_GUIDANCE_WORDS) expect(text).not.toContain(word)
-    }
-  })
-
-  it('S6 连续失败注入与 spawn-failure/blocked-residue 结束族产物不含复盘/沉淀/收口指引', () => {
-    const record = endRecord('halted') as LoopRecord & { halt?: { failures: number; error: string } }
-    record.halt = { failures: 3, error: 'spawn ENOENT' }
-    const injection = renderStateSection(record, 'awaiting')
-    for (const text of [injection, renderEndOfLoop('spawn-failure', payload), renderEndOfLoop('blocked-residue', payload)]) {
-      for (const word of RETRO_GUIDANCE_WORDS) expect(text).not.toContain(word)
-    }
-  })
-
   it('S7 用户主动停止 = registry.remove——零注入零指引载体', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
     registry.remove('loop-1')
     expect(renderInjection('sess-a1', registry)).toBe('')
-  })
-
-  it('finished-all 结束族（消息面）不再引用复盘指示段——按系统提示词状态段收尾编排处理', () => {
-    const message = renderEndOfLoop('finished-all', payload, { acReconciliation: [], materials: ['- C:\\rt\\dispatch.jsonl — 事件流'] })
-    for (const word of RETRO_GUIDANCE_WORDS) expect(message).not.toContain(word)
-    expect(message).toContain('按系统提示词')
   })
 
   it('awaiting 注入只含场景总表内容：超时/连续失败/全部完成注入零总表外键名', () => {
@@ -1175,70 +1042,6 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
   })
 })
 
-describe('AC 对账节与评审材料面（spec §2.2——收口代码评审指示）', () => {
-  const payload = payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }))
-  const items: AcReconciliationItem[] = [
-    {
-      taskKey: 'feat-x/t4',
-      settledCriterion: '验收标准全部达成，交付可用',
-      definitionCriteria: ['全部验收标准逐条核销', '交付物在任务目录可追溯'],
-    },
-    { taskKey: 'feat-x/t7', settledCriterion: '报告已生成', definitionCriteria: [] },
-  ]
-  const materials = [
-    '零、事实材料（先读后评，结论须能追溯到下列文件）：',
-    '- 事件流（整读，残缺行跳过）：C:\\rt\\feat-x\\dispatch.jsonl',
-    '  - t1：C:\\rt\\feat-x\\t1\\',
-  ]
-
-  it('AC 对账节：逐条列任务号、结算原文、任务定义原文（任务域三列）', () => {
-    const text = renderEndOfLoop('finished-all', payload, { acReconciliation: items })
-    expect(text).toContain('**AC 对账**')
-    expect(text).toContain('- feat-x/t4｜结算原文：验收标准全部达成，交付可用｜任务定义原文：全部验收标准逐条核销；交付物在任务目录可追溯')
-    expect(text).toContain('- feat-x/t7｜结算原文：报告已生成｜任务定义原文：（无）')
-    expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('无可对账项（缺省或空清单）：AC 对账节注明「无」', () => {
-    for (const extras of [undefined, { acReconciliation: [] as AcReconciliationItem[] }]) {
-      const text = renderEndOfLoop('finished-all', payload, extras)
-      expect(text).toContain('**AC 对账**')
-      expect(text).toContain('- 无')
-    }
-  })
-
-  it('评审材料面：复用 renderRetroMaterials 产物行集（同源路径），并注明结算信息不在其中', () => {
-    const withMaterials = renderEndOfLoop('finished-all', payload, { acReconciliation: [], materials })
-    expect(withMaterials).toContain('**评审材料面**')
-    expect(withMaterials).toContain('结算信息不在其中，须读任务查询')
-    expect(withMaterials).toContain('- 事件流（整读，残缺行跳过）：C:\\rt\\feat-x\\dispatch.jsonl')
-    expect(withMaterials).toContain('  - t1：C:\\rt\\feat-x\\t1\\')
-    // 材料面缺席 = 该节省略
-    const withoutMaterials = renderEndOfLoop('finished-all', payload, { acReconciliation: [] })
-    expect(withoutMaterials).not.toContain('**评审材料面**')
-  })
-
-  it('指示文本含「委派评审时把材料面与 AC 对账节写进简报」一句（材料面缺席仍在场）', () => {
-    for (const extras of [undefined, { acReconciliation: [], materials }] as const) {
-      expect(renderEndOfLoop('finished-all', payload, extras)).toContain('委派评审时把材料面与 AC 对账节写进简报')
-    }
-  })
-
-  it('其余结束分支不追加 AC 对账节与材料面（finished-all 专属）', () => {
-    for (const kind of ['blocked-residue', 'spawn-failure', 'wait-timeout'] as const) {
-      const text = renderEndOfLoop(kind, payload, { acReconciliation: items, materials })
-      expect(text).not.toContain('**AC 对账**')
-      expect(text).not.toContain('**评审材料面**')
-    }
-  })
-
-  it('renderAcReconciliation 纯函数：行集直出（对账节单源）', () => {
-    const lines = renderAcReconciliation(items)
-    expect(lines[0]).toContain('**AC 对账**')
-    expect(lines).toContain('- feat-x/t4｜结算原文：验收标准全部达成，交付可用｜任务定义原文：全部验收标准逐条核销；交付物在任务目录可追溯')
-    expect(renderAcReconciliation([])).toContain('- 无')
-  })
-})
 
 describe('section 装配常量', () => {
   it('段名与 order 常量在场（index.ts 注册面同源）', async () => {
@@ -1374,12 +1177,6 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     }
   })
 
-  it('渲染出口全同步：renderStateSection / renderInjection / renderP1..P8 / loopStateTitleWord 均为同步函数（无 await 即零 I/O 缝）', () => {
-    for (const [name, fn] of Object.entries({ renderStateSection, renderInjection, renderP1, renderP3, renderP9, renderEndOfLoop, loopStateTitleWord })) {
-      expect(fn.constructor.name, `${name} 应为同步函数`).toBe('Function')
-    }
-  })
-
   it('全相位渲染只读登记：S1/S2/S2b/S3/S4/S5/S6 各渲染一段非空文本（输入仅 registry 记录——无数据库句柄可触达）', () => {
     const phases: readonly { readonly label: string; readonly text: string }[] = [
       { label: 'S1 running', text: renderStateSection(recordOf({ id: 'r1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }), 'running') },
@@ -1512,3 +1309,4 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
     expect(owner).not.toContain('- 材料:')
   })
 })
+

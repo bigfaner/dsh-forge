@@ -613,6 +613,11 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     expect(built.calls[0]?.text).toContain('任务概要: feat-x（完成 1 · 阻塞 0）')
     expect(built.calls[0]?.text).toMatch(/任务概要: feat-x\/2\.5 Implement the thing — 完成 · \d+[sm]/)
     // 事件透传（logs/<slug>.jsonl 里程碑不断流）
+    // 结束消息只留骨架：不追加「代码评审指示」段（P8 评审指示随消息路径退役——收尾编排改在 S4 注入状态段）
+    expect(built.calls[0]?.text).not.toContain(`【代码评审指示】`)
+    expect(built.calls[0]?.text).not.toContain(`评审重点`)
+    expect(built.calls[0]?.text).not.toContain(`AC 对账`)
+
     expect(built.events.map((e) => e.type)).toEqual(['loop-state', 'task-claimed', 'task-spawned', 'task-worker-done', 'no-ready-task', 'loop-state'])
     // 串行机械证据：worker 并发峰值 = 1（v1 严格串行——in-flight ≤1）
     expect(built.spawn.maxLive()).toBe(1)
@@ -917,7 +922,6 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
 // 于插件域复刻包装（ensure 经 LoopCheckpointsFace 直传域面——直传装配由 driver-assembly
 // 生产路径测试覆盖）。
 
-
 // ─────────────────────────── 测试基线文档简报递达（forge-test-boundary-gates 方案2） ───────────────────────────
 
 describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）', () => {
@@ -1049,72 +1053,6 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
 })
 
 describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged lazy 补标记', () => {
-  it('first-pass done：落标记一枚（HEAD 回落结算 commit）+ settle 消息不再附复盘/沉淀指示（收尾编排移 S4 注入）——零任务派生（bug 4186a70c）', async () => {
-    const built = build({
-      claim: [claimed(), NO_TASK],
-      stats: [
-        statsOf({ pending: 1 }), // 启动读
-        statsOf({ in_progress: 1 }), // claim1 领取通知读
-        statsOf({ in_progress: 1 }), // claim1 结算核池读
-        statsOf({ completed: 1 }), // claim1 review-wave 快照计数读（机械④结算点真实触发——装配修复后）
-        statsOf({ completed: 1 }), // 首轮 no-task 池读（first-pass done）
-        statsOf({ completed: 1 }), // 标记快照计数读（completed 1 = first-pass 基线）
-        statsOf({ completed: 1 }), // 静默窗池读
-        statsOf({ completed: 1 }), // 收口 stats 读
-      ],
-      checkpointRows: [],
-    })
-    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
-    await untilSettled(built.driver)
-    // first-pass-complete 标记：恰一次调用、一次 appended；HEAD = 结算 commit 回落锚
-    expect(built.cpEnsures).toHaveLength(1)
-    expect(built.cpEnsures[0]).toMatchObject({
-      projectKey: PROJECT,
-      containerSlug: 'feat-x',
-      mark: 'first-pass-complete',
-      baseCommitHash: 'abc1234',
-      appended: true,
-      snapshots: { tasksTotal: 1 },
-    })
-    // 复盘/知识沉淀不再派生任务卡——收尾编排移 S4 注入，消息不再附复盘指示段
-    expect(built.h.addTaskInputs).toHaveLength(0)
-    const settle = built.calls.at(-1)!
-    expect(settle.method).toBe('settle')
-    expect(settle.text).toContain('[forge·循环结束]')
-    expect(settle.text).toContain('【代码评审指示】')
-    expect(settle.text).not.toContain('【复盘与知识沉淀指示】')
-    expect(settle.text).not.toContain('一次通过率')
-    expect(settle.text).not.toContain('retro-done')
-    expect(settle.text).not.toContain('代码 review 已收口')
-  })
-
-  it('P8 评审指示单选随 deps.expertsPresent 分流（bug cf6254ff 消费链回归）：true = 三路实名措辞 / false = subagent 回落', async () => {
-    const runOnce = async (expertsPresent: (() => boolean) | undefined) => {
-      const built = build({
-        claim: [claimed(), NO_TASK],
-        stats: [
-          statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }),
-          statsOf({ completed: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 }),
-          statsOf({ completed: 1 }), statsOf({ completed: 1 }),
-        ],
-        checkpointRows: [],
-          ...(expertsPresent !== undefined ? { expertsPresent } : {}),
-      })
-      await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
-      await untilSettled(built.driver)
-      const settle = built.calls.at(-1)!
-      expect(settle.method).toBe('settle')
-      return settle.text
-    }
-    const withExperts = await runOnce(() => true)
-    expect(withExperts).toContain('三路交叉评审：spec-reviewer')
-    expect(withExperts).toContain('architecture-reviewer')
-    expect(withExperts).toContain('code-reviewer')
-    expect(withExperts).not.toContain('subagent 分域交叉评审')
-    const fallback = await runOnce(() => false)
-    expect(fallback).toContain('subagent 分域交叉评审')
-    expect(fallback).not.toContain('spec-reviewer')
-  })
 
   it('标记落库失败不收口：本轮 continue 留幂等窗口，次轮补落标记后才 settle（零任务派生）', async () => {
     const built = build({
@@ -5383,7 +5321,6 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     ])
   })
 })
-
 
 // ─────────────────────────── emitLoopStateEvent · 发射失败 warn 诊断告警（认领/确认清除径不静默） ───────────────────────────
 
