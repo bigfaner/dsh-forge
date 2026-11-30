@@ -9,7 +9,6 @@
 // （ov-head 展开态跨子 tab 保持——路径详情与内容区正交）。
 import { BUG_STATUSES, TASK_STATUSES, type BugStatus, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { type BugCard } from '@dsh-forge/lib-api/dto/bugs'
-import { type FeatureCard } from '@dsh-forge/lib-api/dto/forge'
 
 /** 三子 tab（对齐 apps/web：spec | 任务 | Bug 有序三枚；feature 子 tab 已退役，
  *  spec 子 tab 本体由 G3 任务交付） */
@@ -159,13 +158,6 @@ export function toggleOpenRow(state: OverviewFilterState, key: string): Overview
 /** ov-head 折叠 toggle */
 export function toggleHead(state: OverviewFilterState): OverviewFilterState {
   return { ...state, headOpen: !state.headOpen }
-}
-
-/** 活跃 feature 判据（非终态优先，否则首行；空集 = undefined）——task-tab feature pill 单源 */
-export function activeFeatureSlug(features: readonly FeatureCard[]): string | undefined {
-  const active = features.find((f) => f.featureStatus !== 'completed' && f.featureStatus !== 'archived')
-  if (active !== undefined) return active.slug
-  return features[0]?.slug
 }
 
 // 头摘要（overviewHeadSummary——「feature · N 会话 · N 完成」合成）已随 T1-head 裁决退役

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus, TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
-import type { FeatureCard, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type { TaskStats } from '@dsh-forge/lib-api/dto/forge'
 import { type RpcClientFactory } from '../rpc-channels.js'
 import { overviewRpcClientFactory } from './overview-client.js'
 import { useDirFactRows } from './dir-rows.js'
@@ -61,8 +61,6 @@ export interface OverviewTasksContext {
   readonly statusFilter: readonly TaskStatus[]
   /** 七态计数（tasks.stats——chips 计数单源） */
   readonly stats: TaskStats | undefined
-  /** 无参 feature 列（feature pill 数据源——不随搜索漂移） */
-  readonly features: readonly FeatureCard[]
   /** @ 锚文档根（帧内以 head 项目行推导填充——docsRootOf(ws, forge)；head 缺席 = 键缺席，
    *  消费方回退 `docs` 缺省锚——消息内 @ 引用按会话工作区根解析需真实文档根前缀） */
   readonly docsRoot?: string
@@ -150,7 +148,6 @@ export function OverviewFrame({
     activeStatuses: filter.activeStatuses,
     statusFilter: statusFilterParam(filter.activeStatuses),
     stats: head?.stats,
-    features: head?.features ?? [],
     ...(docsRoot !== undefined ? { docsRoot } : {}),
     onToggleStatus,
     onClearStatuses,

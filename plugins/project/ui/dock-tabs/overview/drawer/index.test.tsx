@@ -404,13 +404,6 @@ describe('fetchTaskDetail（数据面——rpc tasks.detail 唯一通道）', ()
           detail: mark('tasks.detail', (q) => impl(q as TaskDetailQuery)),
           sessionLinks: mark('tasks.sessionLinks', () => Promise.resolve([])),
         },
-        features: {
-          register: mark('features.register', () => Promise.resolve({})),
-          transition: mark('features.transition', () => Promise.resolve({})),
-          upsertDoc: mark('features.upsertDoc', () => Promise.resolve({})),
-          list: mark('features.list', () => Promise.resolve([])),
-          listDocs: mark('features.listDocs', () => Promise.resolve([])),
-        },
         docs: {
           read: mark('docs.read', () => Promise.resolve({})),
           openExternal: mark('docs.openExternal', () => Promise.resolve(undefined)),
@@ -463,7 +456,6 @@ describe('TaskDrawer（装载壳——静态首帧）', () => {
         detail: stub,
         sessionLinks: stub,
       },
-      features: { register: stub, transition: stub, upsertDoc: stub, list: stub, listDocs: stub },
       docs: { read: stub, openExternal: stub },
     } as unknown as ForgeRpcClient
   }

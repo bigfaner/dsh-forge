@@ -28,7 +28,6 @@ function stubRemoteFace(table: Record<string, (args: unknown[]) => unknown>): Fo
     forgeFs: make('forgeFs') as ForgeRemoteFace['forgeFs'],
     forgeBugs: make('forgeBugs') as ForgeRemoteFace['forgeBugs'],
     forgeWorktree: make('forgeWorktree') as ForgeRemoteFace['forgeWorktree'],
-    forgeFeatures: make('forgeFeatures') as ForgeRemoteFace['forgeFeatures'],
   }
 }
 

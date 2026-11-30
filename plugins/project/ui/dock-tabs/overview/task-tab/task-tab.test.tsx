@@ -341,7 +341,6 @@ function dispatchClient(impl: {
     projects: { register: fail, list: fail, get: fail, update: fail, reconcile: fail },
     fs: { listDir: fail },
     knowledge: { browse: fail, listEntries: fail, entryDetail: fail, heat: fail, sessionRecall: fail },
-    features: { register: fail, transition: fail, upsertDoc: fail, list: fail, listDocs: fail },
     docs: { read: fail, openExternal: fail },
     settings: { get: fail, set: fail },
   } as unknown as ForgeRpcClient
@@ -456,7 +455,6 @@ function shellClient(): {
     projects: { register: fail, list: fail, get: fail, update: fail, reconcile: fail },
     fs: { listDir: fail },
     knowledge: { browse: fail, listEntries: fail, entryDetail: fail, heat: fail, sessionRecall: fail },
-    features: { register: fail, transition: fail, upsertDoc: fail, list: fail, listDocs: fail },
     docs: { read: fail, openExternal: fail },
     settings: { get: fail, set: fail },
   } as unknown as ForgeRpcClient

@@ -86,7 +86,7 @@ describe('rpcDeriveSource 缺省真身（官方 forgeProjects.deriveTaskStoreDir
     })
     installForgeRemoteFace(() =>
       ({
-        forgeFs: {}, forgeBugs: {}, forgeWorktree: {}, forgeFeatures: {},
+        forgeFs: {}, forgeBugs: {}, forgeWorktree: {},
         forgeProjects: ns,
       }) as unknown as ForgeRemoteFace,
     )

@@ -371,12 +371,12 @@ export function subscribeTasksChanged(listener: TasksChangedListener, underlying
 // 新族（Forge设置 读写——forgeSettings 服务单门）；恒不在面的写动词收窄为 addTask/submitTask
 // （claimTask 退役并入 dispatchTask——仅存 core 服务 API）。提案域通道族已随 proposal 域
 // 整域下线批整体退役（plugin-spec/1.11）。
-import { BUGS_CHANNELS, DOCS_CHANNELS, FEATURES_CHANNELS, FS_CHANNELS, KNOWLEDGE_CHANNELS, PROJECTS_CHANNELS, SETTINGS_CHANNELS, TASKS_CHANNELS, WORKTREE_CHANNELS } from '@dsh-forge/lib-api/channels'
+import { BUGS_CHANNELS, DOCS_CHANNELS, FS_CHANNELS, KNOWLEDGE_CHANNELS, PROJECTS_CHANNELS, SETTINGS_CHANNELS, TASKS_CHANNELS, WORKTREE_CHANNELS } from '@dsh-forge/lib-api/channels'
 import { type WorktreeAheadBehindRequest, type WorktreeAheadBehindResult, type WorktreeBranchesRequest, type WorktreeBranchesResult, type WorktreeChecksRequest, type WorktreeChecksResult, type WorktreeCreateRequest, type WorktreeCreateResult, type WorktreeDeleteRequest, type WorktreeDeleteResult, type WorktreeListRequest, type WorktreeListResult, type WorktreeSealRequest, type WorktreeSelectRequest, type WorktreeSelectResult, type WorktreeEnsureWorkspaceRequest, type WorktreeEnsureWorkspaceResult, type WorktreeResolveRequest, type WorktreeResolveResult, type WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
 import { type DirListing, type ListDirRequest } from '@dsh-forge/lib-api/dto/fs'
 import { type DomainNode, type EntryDetail, type EntryActionReceipt, type EntryActionRequest, type EntryDetailQuery, type KnowledgeCard, type ListEntriesQuery, type RecallFeedbackOutcome, type RecallFeedbackRequest, type RecallGroup, type SessionRecallQuery } from '@dsh-forge/lib-api/dto/knowledge'
 import { type BugCard, type BugCommitFile, type BugCommitFilesQuery, type BugFileDiffQuery, type ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
-import { type FeatureCard, type FeatureDocumentRow, type FeatureRow, type ForgeSettings, type ListFeatureDocsQuery, type ListFeaturesQuery, type ListTasksQuery, type QueryTaskInput, type QueryTaskResult, type ReadDocRequest, type RegisterFeatureInput, type SessionLinksQuery, type SessionTaskLinkCard, type SetForgeSettingsInput, type TaskCard, type TaskDetail, type TaskDetailQuery, type TaskGraph, type TaskGraphQuery, type TaskSnapshot, type TaskStats, type TaskStatsQuery, type TransitionFeatureInput, type TransitionTaskInput, type UpsertFeatureDocInput, type ValidateFeatureTasksInput, type ValidateReport, type DocContent } from '@dsh-forge/lib-api/dto/forge'
+import { type ForgeSettings, type ListTasksQuery, type QueryTaskInput, type QueryTaskResult, type ReadDocRequest, type SessionLinksQuery, type SessionTaskLinkCard, type SetForgeSettingsInput, type TaskCard, type TaskDetail, type TaskDetailQuery, type TaskGraph, type TaskGraphQuery, type TaskSnapshot, type TaskStats, type TaskStatsQuery, type TransitionTaskInput, type ValidateFeatureTasksInput, type ValidateReport, type DocContent } from '@dsh-forge/lib-api/dto/forge'
 import { type GetProjectRequest, type Project, type ProjectPatch, type ProjectSummary, type RegisterProjectInput, type RegisterResult, type ReconcileReport, type UpdateProjectRequest } from '@dsh-forge/lib-api/dto/project'
 import { type RpcResult } from '@dsh-forge/lib-api/dto/rpc'
 
@@ -452,16 +452,6 @@ export interface ForgeTasksRpc {
   sessionLinks(q: SessionLinksQuery): Promise<SessionTaskLinkCard[]>
 }
 
-/** forge:features/* 面方法集（Interface 7 五通道——UI 直调；键 = FEATURES_CHANNELS 键） */
-export interface ForgeFeaturesRpc {
-  register(input: RegisterFeatureInput): Promise<FeatureRow>
-  transition(input: TransitionFeatureInput): Promise<FeatureRow>
-  upsertDoc(input: UpsertFeatureDocInput): Promise<FeatureDocumentRow>
-  list(q: ListFeaturesQuery): Promise<FeatureCard[]>
-  /** feature_documents 列举读面（fix-2：概览 feature 子 tab 文档行数据源） */
-  listDocs(q: ListFeatureDocsQuery): Promise<FeatureDocumentRow[]>
-}
-
 /**
  * forge:bugs/* 面方法集（fix-bug：list 列表读面 + commitFiles/fileDiff 变更内容读面——
  * fixed 证据的文件清单与单文件 diff；recordBug/resolveBug 写动词 = agent tool 专属，恒不上 RPC）。
@@ -513,7 +503,6 @@ export interface ForgeRpcClient {
   readonly fs: ForgeFsRpc
   readonly knowledge: ForgeKnowledgeRpc
   readonly tasks: ForgeTasksRpc
-  readonly features: ForgeFeaturesRpc
   readonly bugs: ForgeBugsRpc
   readonly docs: ForgeDocsRpc
   readonly settings: ForgeSettingsRpc
@@ -559,13 +548,6 @@ export function createForgeRpcClient(transport: ForgeTransport): ForgeRpcClient 
       graph: (q) => invokeRpc<TaskGraph>(transport, TASKS_CHANNELS.graph, q),
       detail: (q) => invokeRpc<TaskDetail>(transport, TASKS_CHANNELS.detail, q),
       sessionLinks: (q) => invokeRpc<SessionTaskLinkCard[]>(transport, TASKS_CHANNELS.sessionLinks, q),
-    },
-    features: {
-      register: (input) => invokeRpc<FeatureRow>(transport, FEATURES_CHANNELS.register, input),
-      transition: (input) => invokeRpc<FeatureRow>(transport, FEATURES_CHANNELS.transition, input),
-      upsertDoc: (input) => invokeRpc<FeatureDocumentRow>(transport, FEATURES_CHANNELS.upsertDoc, input),
-      list: (q) => invokeRpc<FeatureCard[]>(transport, FEATURES_CHANNELS.list, q),
-      listDocs: (q) => invokeRpc<FeatureDocumentRow[]>(transport, FEATURES_CHANNELS.listDocs, q),
     },
     bugs: {
       list: (q) => invokeRpc<BugCard[]>(transport, BUGS_CHANNELS.list, q),

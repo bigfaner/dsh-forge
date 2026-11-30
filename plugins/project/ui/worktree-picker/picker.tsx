@@ -5,7 +5,7 @@
 //     影子占用者 ForgeHeroWorkspacePicker 在其渲染面就地并列，取证见 walkthrough/
 //     hero-second-chip-decision.md）——选择菜单 + 新建/删除两弹窗 + ahead/behind 懒加载；
 //   · ForgeWorktreeSwitchMarker——切换闸虚线标记（视觉命中锚）。
-// 数据面 = 官方 forgeWorktree/forgeFeatures remote + configForms 偏好
+// 数据面 = 官方 forgeWorktree remote + configForms 偏好
 // （1.38 正典化——../rpc.ts 消费切片 + ../settings-section 偏好面缝；namespace/方法单源 =
 // typert strict 生成贡献——../remote.ts 为生成投影再导出）。
 // 点选 = 纯选中态 + 点选时点跨分支确认（1.19 语义回归）；会话创建唯一时机 = 官方 create

@@ -226,7 +226,6 @@ export function OverviewDockAssembly({
       sort={ctx.sort}
       activeStatuses={ctx.activeStatuses}
       statusFilter={ctx.statusFilter}
-      features={ctx.features}
       onToggleStatus={ctx.onToggleStatus}
       onClearStatuses={ctx.onClearStatuses}
       {...(onOpenTask !== undefined ? { onOpenTask } : {})}

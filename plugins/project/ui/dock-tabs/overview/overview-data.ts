@@ -1,10 +1,10 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 概览数据装载（定位：业务——UF-1 概览 tab 框架的 forge:{projects,features,tasks,bugs}/* 消费面）。
+// 概览数据装载（定位：业务——UF-1 概览 tab 框架的 forge:{projects,tasks,bugs}/* 消费面）。
 // Hard Rule「搜索过滤服务端承载」：search/sort 一律作为 listBugs 查询参
 // 透传（core 侧 matchesSearch + sortByActiveThenCreated），前端禁全量拉取本地过滤——
 // 本文件零行本地过滤逻辑。装载拆两路（口径沿 use-knowledge-browse 先例）：
-//   - 头路（mount/projectId/重试）：projects.get（项目名 + 三个目录位）∥ features.list（无参
-//     ——task-tab feature pill 数据源，不随搜索漂移）∥ tasks.stats（chips 计数 + 完成数）
+//   - 头路（mount/projectId/重试）：projects.get（项目名 + 三个目录位）∥ tasks.stats
+//     （chips 计数 + 完成数）
 //   - 列路（subtab/search/sort/重试）：
 //     tasks 子 tab = 3.5 无列装载（chips 消费头路 stats；三视图装载归 3.6）
 //     spec 子 tab = 无列装载（spec 列数据源与呈现归 G3 交付）
@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus } from '@dsh-forge/lib-api/labels'
 import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
-import type { FeatureCard, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type { TaskStats } from '@dsh-forge/lib-api/dto/forge'
 import { subscribeTasksChanged, type ForgeRpcClient, type RpcClientFactory } from '../rpc-channels.js'
 import { typertRpcClientFactory } from '../typert-transport.js'
 import { overviewRpcClientFactory } from './overview-client.js'
@@ -44,15 +44,13 @@ export function mapOverviewError(error: unknown): OverviewErrorInfo {
   return { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' }
 }
 
-/** ov-head 信息束（projects.get + 无参 feature 列表 + 七态计数 + 基本信息区五行目录事实） */
+/** ov-head 信息束（projects.get + 七态计数 + 基本信息区五行目录事实） */
 export interface OverviewHeadBundle {
   readonly projectName: string
   /** 项目工作区根（@ 锚文档根 docsRootOf 推导源） */
   readonly workspaceDir: string
   /** 本工作区 .forge 目录（@ 锚文档根 docsRootOf 推导源） */
   readonly forgeDir: string
-  /** 无搜索全量 feature 卡（task-tab feature pill 数据源） */
-  readonly features: readonly FeatureCard[]
   /** 七态计数（chips 计数与摘要完成数单源） */
   readonly stats: TaskStats
 }
@@ -87,26 +85,19 @@ const ZERO_TASK_STATS = {
 } as const
 
 /** 头路装载（纯异步面）：projects 单点权威（get 优先，typed 失败回退 list 现查——官方宿主
- * 网关无 get 路由，fix-15）∥ features/stats 两路增强并发——增强路 typed 失败
- * （官方宿主 degraded 族）= 空增强值落 head，ov-head/五行目录真值不被缺席族阻断；
- * 集成态三路全通行为不变。 */
+ * 网关无 get 路由，fix-15）∥ stats 增强并发——增强路 typed 失败（官方宿主 degraded 族）
+ * = 空增强值落 head，ov-head/五行目录真值不被缺席族阻断；集成态两路全通行为不变。 */
 export async function loadOverviewHead(client: ForgeRpcClient, projectId: string): Promise<OverviewFetch<OverviewHeadBundle>> {
   try {
-    const [project, enhancements] = await Promise.all([
+    const [project, stats] = await Promise.all([
       client.projects
         .get(projectId)
         .catch(async () => {
           const rows = await client.projects.list()
           return rows.find((row) => row.id === projectId) ?? null
         }),
-      Promise.all([
-        // feature 行集（task-tab feature pill 数据源——feature 子 tab 已退役，头路无参
-        // 全量保持 degraded fail-soft：typed 失败 = 空增强值落 head）
-        client.features.list({ projectId }).catch(() => [] as Awaited<ReturnType<typeof client.features.list>>),
-        client.tasks.stats({ projectId }).catch(() => ZERO_TASK_STATS),
-      ]),
+      client.tasks.stats({ projectId }).catch(() => ZERO_TASK_STATS),
     ])
-    const [features, stats] = enhancements
     if (project === null) throw new Error('项目不存在或已移除')
     return {
       ok: true,
@@ -116,7 +107,6 @@ export async function loadOverviewHead(client: ForgeRpcClient, projectId: string
         // list 回退行（ProjectSummary）无 forgeDir 字段（host get 路由缺席场景）——空串，
         // forgeDir 仅供 docsRootOf 推导（目录行真值由 forgeDirs dirRows 下发）
         forgeDir: 'forgeDir' in project ? project.forgeDir : '',
-        features,
         stats,
       },
     }
@@ -264,7 +254,7 @@ export function overviewListPlan(input: OverviewListPlanInput): { readonly isFet
  * pendingOverviewList / applyOverviewList）——effect 仅编排：键变 → 装载 → 序号守卫落点。
  * 搜索键入 = 列路缓存先行（旧行保持可见 + busy），不清场（IME 安全配套——内容区在途
  * 更新，非重建）。事件重取（交互二：写后单次重取见新值）= subscribeTasksChanged 同项目
- * 事件 → 静默 nonce 递增（头路[stats/features]与列路活跃查询全量重取、内容不清场——
+ * 事件 → 静默 nonce 递增（头路[stats]与列路活跃查询全量重取、内容不清场——
  * 50ms 合并归 web/rpc 订阅层；tasks 子 tab 三视图装载[useTasksTabLoad]与抽屉[useTaskDetail]
  * 各自订阅，同一口径）。
  * @param projectId - 当前项目（视图态注入——4.1 装配接线）

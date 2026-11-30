@@ -1,5 +1,5 @@
 // 概览数据路双宿主收口（T1-head——overview-dockkit-alignment）：
-//   头路（projects/stats/features）= Typert 适配单通路（官方宿主 forgeProjects/forgeDirs
+//   头路（projects/stats）= Typert 适配单通路（官方宿主 forgeProjects/forgeDirs
 //   namespace 可达；dsh-forge 集成态 apply 期 installForgeRemoteFace 同源装配同样命中——
 //   typert-transport 两宿主单通路注）。preload transport（window.dshForge.invoke）官方宿主
 //   构造期即抛——头数据路不再依赖 preload 通道。

@@ -17,7 +17,6 @@ const SEG_NAMESPACE: Readonly<Record<string, keyof ForgeRemoteFace>> = {
   fs: 'forgeFs',
   bugs: 'forgeBugs',
   worktree: 'forgeWorktree',
-  features: 'forgeFeatures',
   dirs: 'forgeDirs',
   specs: 'forgeSpecs', // G3 spec 子 tab（spec 插件缺席 = namespace 缺席 → typed 拒绝信封，可选边）
   tasks: 'forgeTasks', // 任务子 tab + drawer（task-loop 插件缺席 = namespace 缺席 → typed 拒绝信封，可选边）

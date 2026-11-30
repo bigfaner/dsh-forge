@@ -1,6 +1,6 @@
 // forge RPC client 窄面（定位：装配——插件 bundle 内部面，inventory §2.4「RPC 数据源改
 // 插件 bundle 内部面」）：add-project 流程与 Bug 台账 pane 的数据源单门。传输真身 =
-// 官方 Typert Remote namespace（五族 forge:* 收编 ctx.remote 第一等通道）。
+// 官方 Typert Remote namespace（四硬族 forge:* 收编 ctx.remote 第一等通道）。
 // face 安装：apply 期 installForgeRemoteFace 安装解析缝（逐调用现查不缓存——AGENTS 1.6），
 // 官方 remote 面缺席 = 通道不可用诚实降级（diag 留痕 + typed Error，不静默不炸壳；
 // mount 终态前竞速窗口的诊断静默——FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY 注）。
@@ -8,7 +8,7 @@
 // 反序列化），形状非法 fail-loud。descriptor/codec 由构建期生成物锁定（1.5——client 半
 // 生成化：$mount 贡献 = generator 产出 ./remote TYPERT_REMOTE，手写表退役）。
 import { type BugCard, type ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
-import { type DeriveTaskStoreDirResult, type FeatureCard, type ListFeaturesQuery } from '@dsh-forge/lib-api/dto/forge'
+import { type DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
 import { type DirFactRow, type Project, type ProjectPatch, type ProjectSummary, type RegisterProjectInput, type RegisterResult } from '@dsh-forge/lib-api/dto/project'
 import { type DirListing } from '@dsh-forge/lib-api/dto/fs'
 import { type RpcErrorPayload } from '@dsh-forge/lib-api/errors'
@@ -33,17 +33,16 @@ export interface ForgeRemoteNamespaceFace {
   readonly [method: string]: ((...args: never[]) => unknown) | undefined
 }
 
-/** 官方 ctx.remote 五族消费切片（apply 期 installForgeRemoteFace 安装的解析目标；
- *  forgeDirs = 基本信息区族——可选边，缺席 = 事实行 fail-soft「—」，不影响其余五族） */
+/** 官方 ctx.remote 四硬族消费切片（apply 期 installForgeRemoteFace 安装的解析目标；
+ *  forgeDirs = 基本信息区族——可选边，缺席 = 事实行 fail-soft「—」，不影响其余硬族） */
 export interface ForgeRemoteFace {
   readonly forgeProjects: ForgeRemoteNamespaceFace
   readonly forgeFs: ForgeRemoteNamespaceFace
   readonly forgeBugs: ForgeRemoteNamespaceFace
   readonly forgeWorktree: ForgeRemoteNamespaceFace
-  readonly forgeFeatures: ForgeRemoteNamespaceFace
   readonly forgeDirs?: ForgeRemoteNamespaceFace
   /** spec 子 tab 消费族（G3——可选边：spec 插件缺席 = namespace 缺席 → typed 拒绝信封，
-   *  不进 FORGE_REMOTE_NAMESPACES 必选集（缺席不得拖垮其余五族 face 解析——forgeDirs 同款）） */
+   *  不进 FORGE_REMOTE_NAMESPACES 必选集（缺席不得拖垮其余硬族 face 解析——forgeDirs 同款）） */
   readonly forgeSpecs?: ForgeRemoteNamespaceFace
   /** 任务变更事件缝（overview drawer 任务变化自动刷新——forgeTasks.follow 流，可选边：
    *  task-loop 插件 Typert 贡献经官方 gateway 下发，缺席宿主 = namespace 缺席 → 静默降级
@@ -160,7 +159,7 @@ function faceSeamOf(): ForgeRemoteFaceAnchor {
 
 /**
  * 安装官方 Typert remote 解析缝（projectClient.apply 装配期调用一次）：
- * resolver 逐调用现查 ctx.remote 五族面（reflect 防御读取，缺席宿主 = undefined 诚实降级）。
+ * resolver 逐调用现查 ctx.remote 各族面（reflect 防御读取，缺席宿主 = undefined 诚实降级）。
  */
 export function installForgeRemoteFace(
   resolver: () => ForgeRemoteFace | undefined,
@@ -207,28 +206,29 @@ export function namespaceFaceOf(face: ForgeRemoteFace, namespace: keyof ForgeRem
   return ns as ForgeRemoteNamespaceFace
 }
 
-/** 五族 forge:* namespace 键单源（forgeFaceOf 形状校验 + apply 期 inject 边声明共用） */
+/** 四硬族 forge:* namespace 键单源（forgeFaceOf 形状校验 + apply 期 inject 边声明共用；
+ *  forgeFeatures 已随 feature 域退役出必选集——desktop 单装态该 namespace 永不 provide，
+ *  留集内即整族 face 解析缝不装） */
 export const FORGE_REMOTE_NAMESPACES = [
   'forgeProjects',
   'forgeFs',
   'forgeBugs',
   'forgeWorktree',
-  'forgeFeatures',
 ] as const
 
 /**
  * 可选族 forge:* namespace 键单源（forgeSpecs = G3 spec 子 tab、forgeDirs = G1 目录行、
  * forgeTasks = 任务变更 follow 流缝——overview drawer 事件面）：
- * 在场即并入 forgeFaceOf 归一面、缺席不参与五族门控不阻断硬族解析（可选边降级语义）。
+ * 在场即并入 forgeFaceOf 归一面、缺席不参与硬族门控不阻断硬族解析（可选边降级语义）。
  * 注意 forgeSpecs 不得入 ui/index.ts apply 期 inject 边声明（外插件缺席 = 子 fiber 挂死红线）。
  */
 export const FORGE_REMOTE_OPTIONAL_NAMESPACES = ['forgeDirs', 'forgeSpecs', 'forgeTasks'] as const
 
 /**
- * 五族 forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b
+ * 硬族 forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b
  * 真根因修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，namespace 面
  * 物化为 remote.namespaces Map（entry {service}）+ remote.<ns> 平铺 cordis 服务，
- * ctx.remote 顶层无五族属性——旧顶层五属性校验恒 false → face 恒 undefined（fiber
+ * ctx.remote 顶层无硬族属性——旧顶层逐属性校验恒 false → face 恒 undefined（fiber
  * 已激活、锚已发布、resolver 恒 undefined）。归一取法复用 namespaceFaceOf 三形态
  * 回退（Map → namespaces 对象 → 顶层属性），官方 web 舞台顶层形态与 electron dev
  * Map 形态两界同源解析；缺一族 = undefined 诚实降级。可选族（FORGE_REMOTE_OPTIONAL_
@@ -391,11 +391,6 @@ export interface ForgeDirsRpc {
   facts(projectId: string): Promise<DirFactRow[]>
 }
 
-/** forge:features/* list 读面（新建弹窗 slug 候选数据源——worktree-picker 消费切片） */
-export interface ForgeFeaturesListRpc {
-  list(q: ListFeaturesQuery): Promise<FeatureCard[]>
-}
-
 // ── forgeSpecs 窄面 wire 形（G3 spec 子 tab——DTO 单点水化消费切片，零 client 拼装）──
 // 形状权威 = plugins/spec host/assembly/typert-remotes.ts（SpecCardDto/SpecDetailDto——
 // host 半聚合水化）；跨插件零 import 纪律（AGENTS §1.3）→ 本面窄镜像只取 UI 消费字段，
@@ -472,7 +467,6 @@ export interface RoadmapDetailDto {
  */
 export type WorktreeFacesRpc = {
   projects: ForgeRpcClient['projects']
-  features: ForgeRpcClient['features']
   worktree: Omit<ForgeRpcClient['worktree'], 'followSeal'> & Partial<Pick<ForgeRpcClient['worktree'], 'followSeal'>>
   /** spec 族（2.18 slug 候选三组拉取——spec 插件缺席 = 调用期 typed 拒绝，消费面 fail-soft） */
   specs: ForgeRpcClient['specs']
@@ -484,7 +478,6 @@ export interface ForgeRpcClient {
   readonly fs: ForgeFsRpc
   readonly bugs: ForgeBugsRpc
   readonly worktree: ForgeWorktreeRpc
-  readonly features: ForgeFeaturesListRpc
   readonly dirs: ForgeDirsRpc
   readonly specs: ForgeSpecsRpc
 }
@@ -517,9 +510,6 @@ export function createForgeRpcClient(): ForgeRpcClient {
       selected: (q) => invokeRemote<{ readonly path?: string }>('forgeWorktree', 'selected', [q]),
       ensureWorkspace: (q) => invokeRemote<WorktreeEnsureWorkspaceResult>('forgeWorktree', 'ensureWorkspace', [q]),
       resolve: (q) => invokeRemote<WorktreeResolveResult>('forgeWorktree', 'resolve', [q]),
-    },
-    features: {
-      list: (q) => invokeRemote<FeatureCard[]>('forgeFeatures', 'list', [q]),
     },
     dirs: {
       facts: (projectId) => invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [{ projectId }]),

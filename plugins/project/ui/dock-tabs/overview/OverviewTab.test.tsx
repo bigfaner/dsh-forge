@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
-import type { FeatureCard } from '@dsh-forge/lib-api/dto/forge'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { initialOverviewFilter, type OverviewFilterState } from './overview-model.js'
 import type { OverviewHeadBundle, OverviewListData } from './overview-data.js'
@@ -20,18 +19,6 @@ const HEAD: OverviewHeadBundle = {
   projectName: 'demo',
   workspaceDir: 'Z:/ws/demo',
   forgeDir: 'Z:/ws/demo/.forge',
-  features: [
-    {
-      featureId: 'fid-1',
-      slug: 'm2-pipeline',
-      title: 'M2 管线',
-      featureStatus: 'in-progress',
-      createdAt: CREATED,
-      updatedAt: CREATED,
-      byStatus: { pending: 2, in_progress: 0, completed: 3, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 },
-      docCount: 4,
-    },
-  ],
   stats: {
     total: 5,
     byStatus: { pending: 2, in_progress: 0, completed: 3, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 },
@@ -178,7 +165,7 @@ describe('OverviewFrame 任务子 tab（AC5——chips 过滤接口）', () => {
     expect(suspendedChip).toContain('disabled')
   })
 
-  it('renderTasksTab 槽注入（3.6 消费）：ctx 携带 search/sort/statusFilter/stats/features + docsRoot（head 项目行推导）', () => {
+  it('renderTasksTab 槽注入（3.6 消费）：ctx 携带 search/sort/statusFilter/stats + docsRoot（head 项目行推导）', () => {
     const filter: OverviewFilterState = {
       ...initialOverviewFilter(),
       subtab: 'tasks',
@@ -194,19 +181,18 @@ describe('OverviewFrame 任务子 tab（AC5——chips 过滤接口）', () => {
           sort: string
           statusFilter: readonly TaskStatus[]
           stats: { byStatus: Record<string, number> }
-          features: readonly FeatureCard[]
           projectId: string
           docsRoot?: string
         }
         return (
           <div data-dswf-test-slot="">
-            {`${c.projectId}|${c.search}|${c.sort}|${c.statusFilter.join(',')}|${c.stats.byStatus.completed}|${c.features[0]?.slug ?? ''}|${c.docsRoot ?? ''}`}
+            {`${c.projectId}|${c.search}|${c.sort}|${c.statusFilter.join(',')}|${c.stats.byStatus.completed}|${c.docsRoot ?? ''}`}
           </div>
         )
       },
     })
     expect(markup).toContain('data-dswf-test-slot')
-    expect(markup).toContain('p-1|网关|created|blocked|3|m2-pipeline|.forge/docs')
+    expect(markup).toContain('p-1|网关|created|blocked|3|.forge/docs')
     expect(markup).not.toContain('data-dswf-ov-stchips') // 槽在场 = chips 由 3.6 组合（接口同源）
   })
 

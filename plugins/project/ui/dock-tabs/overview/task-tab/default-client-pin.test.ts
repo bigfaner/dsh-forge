@@ -146,6 +146,29 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       expect(s, 'features.list 消费零残留').not.toMatch(/\bfeatures\.list\b/)
       expect(s, 'slug 候选拉取死分支已拔除').not.toContain('collectSlugCandidates')
     })
+
+    it('overview-data.ts：features.list 死通道零残留（bug 05c726ae 死族核销——头路零 features 增强）', () => {
+      const s = src('../overview-data.ts')
+      expect(s, 'features.list 消费零残留').not.toMatch(/\bfeatures\.list\b/)
+      expect(s, 'head 无 features 字段').not.toMatch(/\breadonly features\b/)
+    })
+
+    it('rpc 双客户端：forgeFeatures namespace/面零残留（bug 05c726ae——四硬族单源，desktop 单装态 face 不被退役族门控）', () => {
+      // 注释行剔除（退役判例注释允许留痕；代码词面零残留）
+      const codeOf = (s: string): string =>
+        s
+          .split('\n')
+          .filter((l) => {
+            const t = l.trim()
+            return !(t.startsWith('//') || t.startsWith('/*') || t.startsWith('*'))
+          })
+          .join('\n')
+      for (const rel of ['../../../rpc.ts', '../../rpc-channels.ts', '../../typert-transport.ts']) {
+        const s = codeOf(src(rel))
+        expect(s, `${rel} forgeFeatures 零残留`).not.toMatch(/\bforgeFeatures\b/)
+        expect(s, `${rel} ForgeFeatures 零残留`).not.toMatch(/\bForgeFeatures/)
+      }
+    })
   })
 
   // ── 2.16 全仓收口门 + 2.19 守护钉升级（钉 preload 路径而非名字）——扫描

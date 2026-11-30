@@ -400,7 +400,7 @@ describe('任务聚焦消费（4.2 UF-3 流程 7 右栏半段——pill 点击 �
     expect(markup).not.toContain('暂无任务容器')
   })
 
-  it('聚焦缺席 = 任务子 tab 缺省（门关后子 tab 仅 tasks/bugs 且缺省激活 tasks——114d71ba 用户裁定 2026-11-14；初始态不受扰动）', () => {
+  it('聚焦缺席 = Spec 子 tab 缺省（子 tab 仅 spec/tasks/bugs 且缺省激活 spec——initialOverviewFilter 单源；初始态不受扰动）', () => {
     const markup = renderToStaticMarkup(
       <OverviewDockAssembly
         {...{
@@ -412,8 +412,8 @@ describe('任务聚焦消费（4.2 UF-3 流程 7 右栏半段——pill 点击 �
         drawerTaskId={null}
       />,
     )
-    expect(markup).toContain('aria-selected="true" class="dswf-ov-subtab is-active" data-dswf-ov-subtab="tasks"')
-    expect(markup).toContain('data-dswf-ov-subtab="spec"') // spec | 任务 | Bug 有序三枚（spec 锚在调）
+    expect(markup).toContain('aria-selected="true" class="dswf-ov-subtab is-active" data-dswf-ov-subtab="spec"')
+    expect(markup).toContain('data-dswf-ov-subtab="tasks"') // spec | 任务 | Bug 有序三枚（tasks 锚在调）
   })
 
   it('桥聚焦/弹窗/转移三缝直驱（ForgeOverviewTab 面桥缝）：写回 → 快照递达面在场（effect 应用归 e2e——renderToStaticMarkup 零 effect 同全仓口径）', () => {

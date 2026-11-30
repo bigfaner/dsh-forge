@@ -148,7 +148,7 @@ export * from './bug-refs/chip-restore.js'
 export * from './bug-refs/reference-mirrors.js'
 export * from './bug-refs/dock-tab-mirrors.js'
 
-// ── 插件内部 RPC 窄面（forge:projects/fs/bugs/worktree/settings/proposals/features 消费
+// ── 插件内部 RPC 窄面（forge:projects/fs/bugs/worktree/settings/proposals 消费
 // 切片——壳侧 rpc 发布面零参与）──
 export * from './rpc.js'
 

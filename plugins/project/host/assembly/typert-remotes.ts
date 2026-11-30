@@ -29,7 +29,6 @@ import type { DeriveTaskStoreDirResult } from "@dsh-forge/lib-api/dto/forge";
 import type { DirFactRow, DirFactsQuery, Project, ProjectPatch, RegisterProjectInput, RegisterResult, ProjectSummary } from "@dsh-forge/lib-api/dto/project";
 import type { DirListing } from "@dsh-forge/lib-api/dto/fs";
 import type { WorktreeAheadBehindRequest, WorktreeAheadBehindResult, WorktreeBranchesRequest, WorktreeBranchesResult, WorktreeChecksRequest, WorktreeChecksResult, WorktreeCreateRequest, WorktreeCreateResult, WorktreeDeleteRequest, WorktreeDeleteResult, WorktreeEnsureWorkspaceRequest, WorktreeEnsureWorkspaceResult, WorktreeListRequest, WorktreeListResult, WorktreeResolveRequest, WorktreeResolveResult, WorktreeSealRequest, WorktreeSealResult, WorktreeSelectRequest, WorktreeSelectResult } from "@dsh-forge/lib-api/dto/worktree";
-import type { FeatureCard, ListFeaturesQuery } from "@dsh-forge/lib-api/dto/forge";
 import type { DirFactsPort } from "@dsh-forge/lib-api/ports";
 import { forgeDirOfWorkspace } from "../dirs/anchors.js";
 import { readdir } from "node:fs/promises";
@@ -41,7 +40,7 @@ import type { WorktreeRpcService } from "../worktrees/rpc-service.js";
 /** 封存 follow 流重估间隔 ms（外部事实源——git/盘面无事件源，轮询收敛为快照推送） */
 export const SEAL_FOLLOW_INTERVAL_MS = 3_000;
 
-/** 提案/feature 域服务惰性取法缝（core 域服务注根 ctx——缺席 = typed unavailable 诚实拒绝） */
+/** 提案派生/目录域服务惰性取法缝（core 域服务注根 ctx——缺席 = typed unavailable 诚实拒绝） */
 export type LazyDomainService = () => unknown;
 
 /** 五族控制器依赖缝（工厂惰性——缺族 = 该 namespace 不注册，不空挂） */
@@ -49,8 +48,6 @@ export interface ForgeTypertDeps {
   readonly projects?: () => ProjectsServicePort | undefined;
   readonly bugs?: () => BugsServicePort | undefined;
   readonly worktrees?: () => WorktreeRpcService | undefined;
-  /** core forgeFeatures 服务（listFeatures 读面）——缺席宿主 typed unavailable */
-  readonly features?: LazyDomainService;
   /** core forgeProjects 服务（deriveTaskStoreDir 第六法真实现）——在场恒优先委托（bug 8de6b903 委托缝） */
   readonly deriveTaskStoreDir?: LazyDomainService;
   /** 单装态自 derivation 兜底（core face 缺席 = 插件自链——self-derive 缝；双缺 = typed unavailable） */
@@ -430,30 +427,6 @@ function sealFollowDelay(signal: AbortSignal | undefined, intervalMs: number): P
   });
 }
 
-// ── forge:features 族（core 域服务读面——惰性现查，缺席 typed unavailable）──
-
-export class ForgeFeaturesRemote extends TypertRemoteService {
-  private readonly resolve: LazyDomainService;
-
-  constructor(ctx: Context, deps: ForgeTypertDeps) {
-    super(ctx, "forgeFeaturesController", { namespace: "forgeFeatures" });
-    this.resolve = deps.features ?? (() => undefined);
-  }
-
-  /** feature 清单（新建弹窗 slug 候选数据源） */
-  @Remote
-  async list(query: ListFeaturesQuery, signal?: AbortSignal): Promise<FeatureCard[]> {
-    signal?.throwIfAborted();
-    const svc = this.resolve() as
-      | { listFeatures?: (q: ListFeaturesQuery) => Promise<FeatureCard[]> }
-      | undefined;
-    if (svc === undefined || typeof svc.listFeatures !== "function") {
-      throw unavailable("list", "features");
-    }
-    return await svc.listFeatures(query);
-  }
-}
-
 // ── 装配（根 ctx plugin 注册——gateway SRC 发现面 = 根 ctx reflect.props）──
 
 /** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug bf4f3851：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
@@ -477,7 +450,6 @@ const CONTROLLERS: readonly {
   { namespace: "forgeBugs", absentWhen: (d) => d.bugs?.() === undefined, mount: (s, d) => new ForgeBugsRemote(s, d) },
   { namespace: "forgeFs", mount: (s) => new ForgeFsRemote(s) },
   { namespace: "forgeWorktree", absentWhen: (d) => d.worktrees?.() === undefined, mount: (s, d) => new ForgeWorktreeRemote(s, d) },
-  { namespace: "forgeFeatures", injectKey: "forgeFeatures", absentWhen: (d) => d.features?.() === undefined, mount: (s, d) => new ForgeFeaturesRemote(s, d) },
   { namespace: "forgeDirs", absentWhen: (d) => d.dirsWorkspaceRoot?.() === undefined && d.dirFacts?.() === undefined, mount: (s, d) => new ForgeDirsRemote(s, d) },
 ];
 

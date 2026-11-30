@@ -29,7 +29,6 @@ import {
   toggleBugStatusFilter,
   toggleOpenRow,
   toggleStatusFilter,
-  activeFeatureSlug,
 } from './overview-model.js'
 
 const ALL_STATUS = new Set<TaskStatus>(TASK_STATUSES)
@@ -189,24 +188,6 @@ describe('父行展开（AC4 多开并存）', () => {
     expect(state.openRows.has(fk)).toBe(true)
     state = toggleOpenRow(state, fk)
     expect(state.openRows.has(fk)).toBe(false)
-  })
-})
-
-describe('activeFeatureSlug（task-tab feature pill 单源——头摘要已随 T1-head 裁决退役）', () => {
-  it('非终态（completed/archived 之外）优先，否则首行；空集 = undefined', () => {
-    const card = (slug: string, featureStatus: 'prd' | 'completed' | 'archived') => ({
-      featureId: `id-${slug}`,
-      slug,
-      title: slug,
-      featureStatus,
-      createdAt: '2026-10-01T00:00:00.000Z',
-      updatedAt: '2026-10-01T00:00:00.000Z',
-      byStatus: {} as Record<TaskStatus, number>,
-      docCount: 0,
-    })
-    expect(activeFeatureSlug([card('done', 'completed'), card('live', 'prd')])).toBe('live')
-    expect(activeFeatureSlug([card('a', 'completed'), card('b', 'archived')])).toBe('a')
-    expect(activeFeatureSlug([])).toBeUndefined()
   })
 })
 

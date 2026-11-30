@@ -356,7 +356,6 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
       projects: deps.projects,
       bugs: deps.bugs,
       worktrees: worktreesSvcOnceOf(worktreesResident),
-      features: () => face.reflect?.get?.("forgeFeatures"),
       // bug 8de6b903：派生行第六法真实现委托缝——core forgeProjects 现查（缺席 = 单装态
       // selfDerive 兜底；检测永不缓存，调用期求值——AGENTS §1.6 同先例形制）
       deriveTaskStoreDir: () => face.reflect?.get?.("forgeProjects"),

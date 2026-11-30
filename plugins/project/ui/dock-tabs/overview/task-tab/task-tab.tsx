@@ -14,7 +14,7 @@
 // 容器选中：受控注入（4.2 taskFocus featureSlug）优先，否则本地切换；数据装载归
 // useTasksTabLoad（source 容器参数路由——AC5）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { type FeatureCard, type Mode, type SessionTaskLinkCard } from '@dsh-forge/lib-api/dto/forge'
+import { type Mode, type SessionTaskLinkCard } from '@dsh-forge/lib-api/dto/forge'
 import { type TaskStatus } from '@dsh-forge/lib-api/labels'
 import {
   IconSearchOutlineRegular,
@@ -508,10 +508,6 @@ export interface TasksTabProps {
   readonly activeStatuses: ReadonlySet<TaskStatus>
   /** statusFilter 白名单参（帧侧 statusFilterParam——装载查询参） */
   readonly statusFilter: readonly TaskStatus[]
-  /** 已退役（2026-11-25 容器模型改口）：features 曾为容器唯一行源（taskContainerOptions）；
-   *  容器来源改任务数据自身聚合后本参消费归零——保留可选形兼容既有装配传参（dock-tabs
-   *  ctx 透传），非门控零行为。 */
-  readonly features?: readonly FeatureCard[]
   readonly onToggleStatus: (status: TaskStatus) => void
   readonly onClearStatuses: () => void
   // ── 装配注入（4.1 接线） ──

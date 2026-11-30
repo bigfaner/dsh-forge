@@ -2,7 +2,7 @@
 // SEG_NAMESPACE specs:'forgeSpecs' 行 + rpc.ts specs 切片 invokeRemote 路径零触达的收口——
 //   ① forge:specs/list 通道经 Typert namespace 命中 + RemoteResult 信封投影（ok/failure 双支）；
 //   ② face 在场但 forgeSpecs 单边缺席（spec 插件缺席——可选边）= typed 拒绝信封降级，
-//      不拖垮五族 face（同 transport 同调 projects 通道照常可达）。
+//      不拖垮硬族 face（同 transport 同调 projects 通道照常可达）。
 // 替身纪律：替身落 installForgeRemoteFace 解析缝（测试侧组合根构造——零生产口）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -32,7 +32,6 @@ function stubFace(
     forgeFs: make('forgeFs'),
     forgeBugs: make('forgeBugs'),
     forgeWorktree: make('forgeWorktree'),
-    forgeFeatures: make('forgeFeatures'),
   } as ForgeRemoteFace
   for (const ns of extraNamespaces) {
     ;(face as unknown as Record<string, unknown>)[ns] = make(ns)
@@ -104,7 +103,7 @@ describe('typertTransport specs 通道（SEG_NAMESPACE specs 行 pin）', () => 
     })
   })
 
-  it('forgeSpecs 单边缺席（face 在场、五族健全）→ typed 拒绝信封（optional 边降级不抛构造错）', async () => {
+  it('forgeSpecs 单边缺席（face 在场、硬族健全）→ typed 拒绝信封（optional 边降级不抛构造错）', async () => {
     installForgeRemoteFace(() => stubFace({})) // 无 forgeSpecs——spec 插件缺席形态
     const result = await typertTransport()('forge:specs/list', { projectId: 'p-1' })
     expect(result.ok).toBe(false)
@@ -114,7 +113,7 @@ describe('typertTransport specs 通道（SEG_NAMESPACE specs 行 pin）', () => 
     expect(err.message).toContain('typed 降级')
   })
 
-  it('specs 缺席不拖垮五族：同 transport 同调 forge:projects/list 照常可达', async () => {
+  it('specs 缺席不拖垮硬族：同 transport 同调 forge:projects/list 照常可达', async () => {
     const list = vi.fn(() => ({ ok: true, value: [] }))
     installForgeRemoteFace(() => stubFace({ 'forgeProjects.list': () => list() })) // 无 forgeSpecs
     const transport = typertTransport()

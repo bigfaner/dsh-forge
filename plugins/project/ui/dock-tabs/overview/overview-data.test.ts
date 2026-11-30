@@ -6,9 +6,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus, TaskStatus } from '@dsh-forge/lib-api/labels'
-import type { FeatureCard, FeatureDocumentRow } from '@dsh-forge/lib-api/dto/forge'
 import type { Project } from '@dsh-forge/lib-api/dto/project'
-import { BUGS_CHANNELS, FEATURES_CHANNELS, PROJECTS_CHANNELS, TASKS_CHANNELS } from '@dsh-forge/lib-api/channels'
+import { BUGS_CHANNELS, PROJECTS_CHANNELS, TASKS_CHANNELS } from '@dsh-forge/lib-api/channels'
 import { createForgeRpcClient, type ForgeRpcClient } from '../rpc-channels.js'
 import { RpcClientError } from '../rpc-channels.js'
 import {
@@ -33,25 +32,6 @@ const PROJECT: Project = {
   archived: false,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
-}
-
-function featureCard(slug: string): FeatureCard {
-  return {
-    featureId: `fid-${slug}`,
-    slug,
-    title: slug,
-    featureStatus: 'in-progress',
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt: '2026-10-01T00:00:00.000Z',
-    byStatus: Object.fromEntries(
-      (['pending', 'in_progress', 'completed', 'blocked', 'suspended', 'skipped', 'rejected'] as const).map((s) => [
-        s,
-        0,
-      ]),
-    ) as Record<TaskStatus, number>,
-    docCount: 3,
-    proposalSlug: 'prop-1',
-  }
 }
 
 const STATS = {
@@ -90,27 +70,14 @@ function clientResponding(
 function headOkClient() {
   return clientResponding((channel) => {
     if (channel === PROJECTS_CHANNELS.get) return PROJECT
-    if (channel === FEATURES_CHANNELS.list) return [featureCard('m2-pipeline')]
-    if (channel === FEATURES_CHANNELS.listDocs) return [featureDocRow()]
     if (channel === TASKS_CHANNELS.stats) return STATS
     if (channel === BUGS_CHANNELS.list) return []
     throw new Error(`unexpected channel: ${channel}`)
   })
 }
 
-/** feature 文档行（fix-2 列举读面替身——fid-m2-pipeline 归属） */
-function featureDocRow(docKind: 'prd-spec' | 'tech-design' = 'tech-design'): FeatureDocumentRow {
-  return {
-    featureId: 'fid-m2-pipeline',
-    docKind,
-    relPath: `docs/features/m2-pipeline/${docKind === 'tech-design' ? 'design/tech-design.md' : 'prd/prd-spec.md'}`,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt: '2026-10-01T00:00:00.000Z',
-  }
-}
-
-describe('loadOverviewHead（头路并发——projects 单点 + features/stats 增强）', () => {
-  it('头路 features 通道在调（task-tab feature pill 数据源）：无参全量落 head.features', async () => {
+describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）', () => {
+  it('头路 features 通道退役（feature 域已退役——死通道零残留，default-client-pin 判例同径）：零调用且 head 无 features 字段', async () => {
     const { client, calls } = headOkClient()
     const out = await loadOverviewHead(client, 'p-1')
     expect(out).toEqual({
@@ -119,11 +86,11 @@ describe('loadOverviewHead（头路并发——projects 单点 + features/stats 
         projectName: 'demo',
         workspaceDir: 'Z:/ws/demo',
         forgeDir: 'Z:/ws/demo/.forge',
-        features: [featureCard('m2-pipeline')],
         stats: STATS,
       },
     })
-    expect(calls.filter((c) => c.channel === FEATURES_CHANNELS.list), 'features.list 通道在调').toHaveLength(1)
+    expect(out.ok && !('features' in out.data)).toBe(true)
+    expect(calls.some((c) => c.channel.startsWith('forge:features/')), 'features 通道零调用').toBe(false)
   })
 
   it('基本信息区：dirRows 缺席 = 零行（键集来自目录事实服务，无写死清单可占位）', async () => {
@@ -133,11 +100,10 @@ describe('loadOverviewHead（头路并发——projects 单点 + features/stats 
     if (out.ok) expect(overviewHeadRows(out.data)).toEqual([])
   })
 
-  it('fix-15 官方宿主降级：features/stats 通道 typed 失败 = 头路空增强值照常落 head（projects.get 单点权威）', async () => {
+  it('fix-15 官方宿主降级：stats 通道 typed 失败 = 头路空增强值照常落 head（projects.get 单点权威）', async () => {
     const client = createForgeRpcClient(async (channel) => {
       if (channel === PROJECTS_CHANNELS.get) return { ok: true, data: PROJECT }
-      // 官方宿主 degraded 族（forgeFeatures/forgeTasks namespace 未挂载）→
-      // typert 适配 typed 拒绝信封
+      // 官方宿主 degraded 族（forgeTasks namespace 未挂载）→ typert 适配 typed 拒绝信封
       return { ok: false, error: { code: 'internal', message: '通道在官方宿主不可达（Typert 未提供该 namespace 方法）——typed 降级' } }
     })
     const out = await loadOverviewHead(client, 'p-1')
@@ -145,7 +111,6 @@ describe('loadOverviewHead（头路并发——projects 单点 + features/stats 
     if (out.ok) {
       expect(out.data.projectName).toBe('demo')
       expect(out.data.workspaceDir).toBe('Z:/ws/demo')
-      expect(out.data.features).toEqual([])
       expect(out.data.stats.total).toBe(0)
     }
   })
@@ -194,12 +159,10 @@ describe('loadOverviewHead（头路并发——projects 单点 + features/stats 
 })
 
 describe('fetchOverviewList（AC6 搜索传参——服务端过滤调用断言）', () => {
-  it('spec 子 tab 短路 null（列装载归 G3）——features/bugs 通道零调用', async () => {
+  it('spec 子 tab 短路 null（列装载归 G3）——bugs 通道零调用', async () => {
     const { client, calls } = headOkClient()
     const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'spec', search: 'pipeline', sort: 'active' })
     expect(out).toBeNull()
-    expect(calls.find((c) => c.channel === FEATURES_CHANNELS.list)).toBeUndefined()
-    expect(calls.find((c) => c.channel === FEATURES_CHANNELS.listDocs)).toBeUndefined()
     expect(calls.find((c) => c.channel === BUGS_CHANNELS.list)).toBeUndefined()
   })
 
