@@ -101,6 +101,7 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(bare.mode).toBeUndefined()
     expect(bare.autosend).toBeUndefined()
     expect(bare.prefill).not.toContain('@')
+    expect(bare.prefill.split('\n')[0]).toBe('/forge-spec')
     expect(bare.prefill).toContain('标识：spec-b')
     expect(bare.prefill).toContain('状态：进行中')
     expect(bare.prefill).toContain('档位：—')
@@ -108,7 +109,10 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(bare.prefill.trimEnd().endsWith('我的意图：')).toBe(true)
     // @ 锚 = doc.relPath 所在目录（项目根相对——会话 @ 引用按工作区根解析）；文档清单 = 本体 + 目录其余
     const full = specSessionRequest(CARDS[0]!, { relPath: '.forge/specs/spec-a/spec.md', dangling: false }, ['prototype.html', 'design'])
+    expect(full.mode).toBeUndefined()
+    expect(full).not.toHaveProperty('autosend')
     expect(full.prefill.split('\n')).toEqual([
+      '/forge-spec',
       '@.forge/specs/spec-a/',
       '名称：标题 spec-a',
       '标识：spec-a',
@@ -124,7 +128,7 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     ])
     // 自定义 doc_path（不在 .forge 下）→ @ 锚随真实目录；悬空 = 本体行括注
     const custom = specSessionRequest(CARDS[0]!, { relPath: 'docs/custom/spec.md', dangling: true })
-    expect(custom.prefill.startsWith('@docs/custom/\n')).toBe(true)
+    expect(custom.prefill.startsWith('/forge-spec\n@docs/custom/\n')).toBe(true)
     expect(custom.prefill).toContain('· spec.md（悬空）')
   })
 

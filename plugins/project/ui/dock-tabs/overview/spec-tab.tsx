@@ -114,7 +114,9 @@ export function specMetaRows(card: SpecCardDto, now: number): readonly { readonl
 }
 
 /** 打开新会话预填（spec 渠道——无 mode 切换、不自动发送）：
- * `@<spec 目录>/` 首行（doc.relPath 所在目录——项目根相对，会话 @ 引用按工作区根解析；
+ * `/forge-spec` 首行（spec 侧 /forge-spec 指令契约用例见
+ * plugins/spec/tests/commands/forge-spec.test.ts——两插件以字面量样本互指，不互相 import）→
+ * `@<spec 目录>/`（doc.relPath 所在目录——项目根相对，会话 @ 引用按工作区根解析；
  * doc 缺席 = 行省略）→ 标识/状态/档位/Goal·AC → `已生成文档：`（本体行 + 目录其余条目，
  * 悬空括注）→ 空行 → `我的意图：` 空位。 */
 export function specSessionRequest(
@@ -122,7 +124,7 @@ export function specSessionRequest(
   doc?: { readonly relPath: string; readonly dangling: boolean },
   extraNames: readonly string[] = [],
 ): SessionOpenRequest {
-  const lines: string[] = []
+  const lines: string[] = ['/forge-spec']
   if (doc !== undefined) lines.push(`@${specDocDirOf(doc.relPath)}/`)
   lines.push(`名称：${card.title || card.slug}`)
   lines.push(`标识：${card.slug}`)
