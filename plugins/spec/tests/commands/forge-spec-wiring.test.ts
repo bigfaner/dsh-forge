@@ -1,0 +1,176 @@
+// 装配级单测 —— /forge-spec 指令注册挂接（roadmap-prompt-and-review-hint 1.4）：
+// specCordisPlugin（host/index.ts default 导出）经 cordis 运行期 inject(['commands'], …)
+// 挂接——commands 服务缺席（inject 回调 scope 无 commands 键）时：
+//   AC1 插件装配不抛错；
+//   AC2 工具注册清单仍含 enter_spec 与 exit_spec；
+//   AC3 协作状态下（enter_spec 真实写入进入事件）forge:spec-collab / forge:spec-stage
+//       两段渲染非空。
+// 参考 prestep-wiring.test.ts 的替身 ctx 与 late-service.test.ts 的延迟就绪替身；
+// 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import specPlugin from "../../host/index.js";
+import {
+  SPEC_COLLAB_SECTION_NAME,
+  SPEC_STAGE_SECTION_NAME,
+} from "../../host/collab/sections.js";
+import {
+  applyForgeSpecEvent,
+  initForgeSpecState,
+  type ForgeSpecState,
+} from "../../host/collab/projection.js";
+import type { SpecToolDefinition, SpecToolExecFace } from "../../host/tools/faces.js";
+
+/** 微任务排空（投影 register 异步收口） */
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+interface CapturedSection {
+  readonly name: string;
+  readonly order: number;
+  text(context: unknown): string;
+}
+
+/** 会话桩：append 即事件日志（官方 session.append 同语义切片）；投影句柄按日志折叠 */
+function makeSession(): { log: { type: string; data: unknown }[]; append(type: string, data: unknown): void } {
+  const log: { type: string; data: unknown }[] = [];
+  return {
+    log,
+    append(type, data) {
+      log.push({ type, data });
+    },
+  };
+}
+
+/** 投影句柄桩：stateOf = 按该会话日志折叠 forge/spec 事件（官方投影同语义） */
+function foldedStateOf(session: object): ForgeSpecState {
+  const log = (session as { log?: { type: string; data: unknown }[] }).log ?? [];
+  return log.reduce((state, event) => applyForgeSpecEvent(state, event), initForgeSpecState());
+}
+
+/**
+ * commands 缺席替身 ctx：cordis 运行期 inject 缝在场（结构兼容桩），但回调 scope 永远
+ * 不含 commands 键（commands 服务真缺席——inject 永不激活该依赖）。
+ */
+function assemblyStub(): {
+  ctx: Record<string, unknown>;
+  sections: CapturedSection[];
+  registered: SpecToolDefinition[];
+  diag: string[];
+  injectDeps: string[][];
+} {
+  const sections: CapturedSection[] = [];
+  const registered: SpecToolDefinition[] = [];
+  const diag: string[] = [];
+  const injectDeps: string[][] = [];
+  const ctx: Record<string, unknown> = {
+    systemPrompt: {
+      section: (section: CapturedSection) => {
+        sections.push(section);
+        return () => {
+          const at = sections.indexOf(section);
+          if (at >= 0) sections.splice(at, 1);
+        };
+      },
+    },
+    tools: {
+      register: (definition: SpecToolDefinition) => {
+        registered.push(definition);
+        return () => {
+          const at = registered.indexOf(definition);
+          if (at >= 0) registered.splice(at, 1);
+        };
+      },
+    },
+    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+    sessionProjections: {
+      register: async () => ({ stateOf: foldedStateOf }),
+    },
+    reflect: { provide: () => () => {}, get: () => undefined },
+    emit: () => {},
+    inject: (deps: readonly string[], cb: (scope: Record<string, unknown>) => unknown) => {
+      injectDeps.push([...deps]);
+      cb({}); // commands 服务缺席——scope 恒无 commands 键
+    },
+  };
+  return { ctx, sections, registered, diag, injectDeps };
+}
+
+/** commands 缝整体缺席（非 cordis 宿主形态——ctx 无 inject 方法）的替身 ctx */
+function ctxWithoutInject(): Record<string, unknown> {
+  const t = assemblyStub();
+  const { inject: _inject, ...rest } = t.ctx;
+  return rest;
+}
+
+function findSection(sections: readonly CapturedSection[], name: string): CapturedSection {
+  const section = sections.find((s) => s.name === name);
+  if (section === undefined) throw new Error(`prompt section not registered: ${name}`);
+  return section;
+}
+
+function findTool(tools: readonly SpecToolDefinition[], name: string): SpecToolDefinition {
+  const tool = tools.find((t) => t.name === name);
+  if (tool === undefined) throw new Error(`tool not registered: ${name}`);
+  return tool;
+}
+
+const CONFIG = { home: join(tmpdir(), "spec-forge-spec-wiring"), dbFile: ":memory:" } as const;
+
+describe("/forge-spec 注册挂接：commands 服务缺席（inject scope 无 commands）", () => {
+  it("AC1：插件装配与卸载均不抛错，inject 缝以 ['commands'] 依赖被挂接", () => {
+    const t = assemblyStub();
+    let dispose: (() => void) | undefined;
+    expect(() => {
+      dispose = specPlugin(t.ctx, { ...CONFIG, diag: (line) => t.diag.push(line) });
+    }).not.toThrow();
+    expect(t.injectDeps).toContainEqual(["commands"]);
+    expect(() => dispose?.()).not.toThrow();
+  });
+
+  it("AC2：工具注册清单仍含 enter_spec 与 exit_spec", () => {
+    const t = assemblyStub();
+    const dispose = specPlugin(t.ctx, { ...CONFIG, diag: () => {} });
+    try {
+      expect(t.registered.map((d) => d.name)).toContain("enter_spec");
+      expect(t.registered.map((d) => d.name)).toContain("exit_spec");
+    } finally {
+      dispose();
+    }
+  });
+
+  it("AC3：协作状态下两段渲染非空（enter_spec 真实写入进入事件）", async () => {
+    const t = assemblyStub();
+    const session = makeSession();
+    const dispose = specPlugin(t.ctx, { ...CONFIG, diag: () => {} });
+    try {
+      await flush();
+      const collab = findSection(t.sections, SPEC_COLLAB_SECTION_NAME);
+      const stage = findSection(t.sections, SPEC_STAGE_SECTION_NAME);
+      const enter = findTool(t.registered, "enter_spec");
+      const context = { agent: { session } };
+      const exec = { agent: { session } } as unknown as SpecToolExecFace;
+      // 非协作态：两段恒空
+      expect(collab.text(context)).toBe("");
+      expect(stage.text(context)).toBe("");
+      // 真置协作态：enter_spec 写入进入事件（无开启回合 → applies now 落日志）
+      const entered = (await enter.execute({}, exec)) as { ok: boolean; active: boolean };
+      expect(entered).toMatchObject({ ok: true, active: true });
+      expect(collab.text(context)).not.toBe("");
+      expect(stage.text(context)).not.toBe("");
+    } finally {
+      dispose();
+    }
+  });
+
+  it("commands 缝整体缺席（ctx.inject 非函数）：装配不抛错、两工具照常注册、诊断留 warn", () => {
+    const t = ctxWithoutInject();
+    const diag: string[] = [];
+    let dispose: (() => void) | undefined;
+    expect(() => {
+      dispose = specPlugin(t, { ...CONFIG, diag: (line) => diag.push(line) });
+    }).not.toThrow();
+    expect(diag.some((line) => line.includes("ctx.inject 缝缺席"))).toBe(true);
+    expect(() => dispose?.()).not.toThrow();
+  });
+});

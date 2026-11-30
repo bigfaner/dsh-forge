@@ -68,6 +68,7 @@ import {
   type ForgeSpecState,
   type SessionProjectionsFace,
 } from "./collab/projection.js";
+import { createForgeSpecDefinition } from "./commands/forge-spec.js";
 import { createEnterSpecTool } from "./tools/enter-spec.js";
 import { createExitSpecTool } from "./tools/exit-spec.js";
 import type { SpecToolDefinition } from "./tools/faces.js";
@@ -363,6 +364,61 @@ export function registerSpecToolFamily(
   }
 }
 
+/** 官方 commands 缝消费子面（dsh-commands CommandRuntime.register——零上游 import，结构兼容） */
+interface SpecCommandsRegisterFace {
+  register(definition: unknown): () => void;
+}
+
+/**
+ * /forge-spec 指令注册挂接（roadmap-prompt-and-review-hint 1.4——运行期挂接照 task-loop
+ * 的 /stop-dag-tasks 先例）：经 cordis 运行期 inject(['commands'], …) 生命周期缝挂接——
+ * commands 服务在场即同步注册、后到补注册、撤回随 fiber 退；注册 disposer 并入插件
+ * disposer。服务真缺席（inject 永不激活）= 指令零注册 + warn 留痕（诚实降级，不阻载）。
+ * 定义体由 createForgeSpecDefinition 单源（commands/forge-spec.ts——handler 与
+ * input.attachments 声明同文件）；intent 经 createSpecIntentDeps 与协作两工具共享同一
+ * 构建（挂起槽单例）。ctx.inject 缝整体缺席（非 cordis 宿主）= 同样降级零注册不阻载。
+ */
+function registerForgeSpecCommand(
+  ctx: unknown,
+  collab: CollabStateSource,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  let disposeCommand: (() => void) | undefined;
+  const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: SpecCommandsRegisterFace }) => void) => unknown }).inject;
+  if (typeof inject !== "function") {
+    diag("[spec] ctx.inject 缝缺席（非 cordis 宿主）——/forge-spec 指令零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  inject.call(ctx, ["commands"], (scope) => {
+    const register = scope.commands?.register;
+    if (typeof register !== "function") {
+      diag("[spec] commands.register 缺席（劣形）——/forge-spec 指令零注册（降级不阻载）", "warn");
+      return;
+    }
+    disposeCommand = register(createForgeSpecDefinition({
+      intent: createSpecIntentDeps(ctx, collab),
+      // 提问通道现查缝（AGENTS 1.6 检测永不缓存）：exit 分支零调用（用户亲手开关不确认），
+      // 声明供测试夹具断言零提问；现查抛错按缺席降级 + warn 留痕（与 exit_spec 同径）。
+      askOf: () => {
+        try {
+          return userQuestionsFaceOf(ctx);
+        } catch (cause) {
+          diag(`[spec] userQuestions 现查抛错——确认通道按缺席降级：${cause instanceof Error ? cause.message : String(cause)}`, "warn");
+          return undefined;
+        }
+      },
+    }));
+    diag("[spec] /forge-spec 指令经官方 ctx.commands.register 注册", "info");
+  });
+  return () => {
+    try {
+      disposeCommand?.();
+    } catch {
+      // 宿主注销面异常隔离
+    }
+  };
+}
+
 /** 失败码字面量已收敛至 collab/pending.ts 单点导出（ERR_SPEC_STATE_UNAVAILABLE） */
 
 /** 投影服务未就绪 typed-ish Error（message 前缀 + code 属性承载判据；callToolFace 无码成员不吞——fail-loud 重抛） */
@@ -488,6 +544,25 @@ function registerSpecPreStepListener(
 }
 
 /**
+ * SpecIntentDeps 单源工厂（协作两工具与 /forge-spec 指令共享同一构建——挂起槽取协作单源
+ * 单例、回合边界现查缝与 sink 切片同构，全插件零第二份构建体）。
+ */
+function createSpecIntentDeps(ctx: unknown, source: CollabStateSource): SpecIntentDeps {
+  return {
+    // 会话显式入参：写入发生在工具 execute / pre-step 边界 / 指令 handler 三个时点，
+    // 会话由调用方（工具面 / 监听体入参 / 指令 invocation.agent.session）各自传递，无装配侧绑定态。
+    sink: {
+      append: (session, type, data) => {
+        (session as { append(type: string, data: unknown): void }).append(type, data);
+      },
+    },
+    agentsOf: () => agentsTurnBoundaryFaceOf(ctx),
+    pending: source.pending,
+    loggedOf: source.loggedOf,
+  };
+}
+
+/**
  * 协作状态两工具装配缝（spec-review-and-design 6.2——工具表「常驻注册」）：
  * enter_spec / exit_spec 不按协作状态动态放行——激活与未激活两种投影下注册清单恒含两员。
  * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
@@ -527,22 +602,8 @@ export function registerCollabTools(
   if (agentsTurnBoundaryFaceOf(ctx) === undefined) {
     diag("[spec] agents 缝缺席——回合边界退化为无开启回合（协作意图恒立即写入，降级不阻载）", "warn");
   }
-  const agentsOf = (): AgentsTurnBoundaryFace | undefined => agentsTurnBoundaryFaceOf(ctx);
 
-  const intent: SpecIntentDeps = {
-    // 会话显式入参：写入发生在工具 execute 与 pre-step 边界两个时点，
-    // 会话由调用方（工具面 / 监听体入参）各自传递，无装配侧绑定态。
-    sink: {
-      append: (session, type, data) => {
-        (session as { append(type: string, data: unknown): void }).append(type, data);
-      },
-    },
-    agentsOf,
-    pending: source.pending,
-    // flush 落盘前「不重复写」比对读缝（官方 plan 模式 onBoundary 落盘前比对 loggedActive
-    // 同径）：投影未就绪时读缝抛错由 flush 侧 fail-soft 吸收（视同无法比对，按需追加）。
-    loggedOf: source.loggedOf,
-  };
+  const intent: SpecIntentDeps = createSpecIntentDeps(ctx, source);
 
   // pre-step 挂接（官方 plan 模式同径）：挂起意图在被接受的边界写入 + 回合终止丢弃；
   // 返回退订器并入 disposer 链（unmount 级联摘除）。
@@ -694,6 +755,9 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // 协作状态单源（全插件单点——投影注册一次、挂起槽单例）：提示词段与工具共享同一组引用
   // （官方 dsh-plan-mode selectedActive 同构——段与工具读同一份状态）
   const collabState = assembleCollabStateSource(ctx, diag)
+  // /forge-spec 指令注册挂接（1.4——经 cordis inject(['commands'], …)；缺席降级不阻载，
+  // 恒挂接不依赖 services——指令 handler 的挂起槽与回合边界均不读 db）
+  const disposeForgeSpecCommand = registerForgeSpecCommand(ctx, collabState, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
   // + forge:spec-collab / forge:spec-stage 两新段（3.7：text(context) 函数形态注册）
   const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, collabState, services)
@@ -710,7 +774,8 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
     disposeCollabTools = registerCollabTools(ctx, services, diag, collabState).dispose
   }
   return () => {
-    // 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
+    // 指令注册注销 + 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
+    disposeForgeSpecCommand()
     disposeCollabTools?.()
     disposeToolFamily?.()
     disposeDirKeys()
