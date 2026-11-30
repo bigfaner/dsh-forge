@@ -126,14 +126,22 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('禁止连推多态')
   })
 
-  it('Milestone/Roadmap 词汇 + spec_stats 工具缝引导行在场（主会话；子会话裁剪版不含总纲词汇）', () => {
-    expect(MAIN_RENDER).toContain('Roadmap')
-    expect(MAIN_RENDER).toContain('Milestone')
-    expect(MAIN_RENDER).toContain('spec_stats')
-    expect(MAIN_RENDER).toContain('里程碑')
+  it('常驻段瘦身（7.1）：大需求/里程诊断条目移除（迁 forge:spec-stage 起步规则）；进入指引在（主会话；子会话裁剪版不含总纲词汇）', () => {
+    expect(MAIN_RENDER).not.toContain('大需求走 Roadmap/Milestone')
+    expect(MAIN_RENDER).not.toContain('Roadmap')
+    expect(MAIN_RENDER).not.toContain('Milestone')
+    expect(MAIN_RENDER).not.toContain('里程诊断')
+    expect(MAIN_RENDER).not.toContain('spec_stats')
+    expect(MAIN_RENDER).not.toContain('里程碑')
+    // 进入指引：新想法或点名 spec 先进协作状态
+    expect(MAIN_RENDER).toContain('用户提出新想法或点名 spec 时，先调 `enter_spec`')
+    // 既有字符串 pin 保持
+    expect(MAIN_RENDER).toContain('grilling')
+    expect(MAIN_RENDER).toContain('to-tasks 拆解（approved 态）')
     const sub = renderSpecPipelineSection({ subagent: true })
     expect(sub).not.toContain('spec_stats')
     expect(sub).not.toContain('Milestone')
+    expect(sub).not.toContain('enter_spec')
   })
 
   it('git 纪律条件注入：isGitRepo=true 追加；false/缺省零差异', () => {

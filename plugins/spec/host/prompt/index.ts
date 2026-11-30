@@ -314,8 +314,7 @@ function mainSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): stri
 - 阶段流转确认两分——用户动作即赞同、模糊才反问：用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同，调用管线工具流转并推进，不再反问；语义模糊（未明确指向阶段推进、存在多个候选下一阶段、无阶段指向词的短指令如「继续」「好」）一律归模糊，维持 ask_user_question 显式确认。
 - 逐边推进：一次用户指令只走它指向的那一环及其后的机械边，禁止连推多态；human-only 边只认显式授权，不适用隐式赞同。
 - 隐式流转约定：隐式赞同流转后，在对话纪要与流转后回复中注明「隐式赞同：<用户动作>」；驳回态 Spec 不触发隐式翻转——该例外为提示词层软约束。${git}
-- 大需求走 Roadmap/Milestone 目标层级：Roadmap（产品级）→ Milestone（模块级）→ Spec（批次级，可选 milestone_id 挂链）；Milestone 达成 = 挂链 specs 全 completed（聚合派生查询期现算），验收确认 = transition_milestone / transition_roadmap（human-only 边）。
-- 里程诊断工具缝：里程碑收口或派发推进时点调用一次 \`spec_stats\` 自报里程（N Spec / M Goal / K AC / 投影态分布）——查询期现算零落库，agent 主动调用，零新服务登记。
+- 进入指引：用户提出新想法或点名 spec 时，先调 \`enter_spec\` 进入协作状态。
 
 ${docsBlock(dirs)}
 ### 流程
