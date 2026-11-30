@@ -86,9 +86,14 @@ export function markForgeRemoteMountSettled(): void {
 /**
  * mount 终态锚复位（projectClient.apply 每次 $mount 前调用——插件重载会重跑 $mount，上一代
  * 留下的终态锚若不清 = 新一代落座前的面缺席被误判为「落座后的真缺席」，竞速窗口失守）。
+ * FACE 锚同步清除：remoteMountSettled 有「FACE 锚在场 = 终态」回退判定——重载时旧代际
+ * FACE 锚残留会让新代际首拉失败被误判为已落座，消费方跳过落座等待直接进 error 相位
+ * （bug 05c726ae 残留三：重载双代际交错，面健康而侧栏钉死）。
  */
 export function resetForgeRemoteMountSettled(): void {
-  delete globalScopeOf()[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+  const scope = globalScopeOf()
+  delete scope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+  delete scope[FORGE_REMOTE_FACE_ANCHOR_KEY]
 }
 
 /** 页内 mount 等待者锚键（写读双注：mark 侧逐份唤醒——跨 bundle 副本共享同一 Set） */
