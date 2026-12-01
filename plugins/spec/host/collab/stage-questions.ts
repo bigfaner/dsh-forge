@@ -1,4 +1,4 @@
-// 阶段问题模板与取值映射（roadmap-prompt-and-review-hint §二/§三）：
+// 阶段问题模板与取值映射（roadmap-prompt-and-review-hint §二/§三 + spec-stage-handoff 方案一）：
 // transition_spec 流转确认同意后的第二次提问——送审（draft → awaiting_approval）与
 // 批准（awaiting_approval → approved）两处阶段问题。问题的结构、选项的取值、取值到
 // next 的映射固定在程序里（本模块单点），不做成插件配置；agent 不能在工具调用时
@@ -9,8 +9,9 @@
 //   - SpecAskFace：官方 userQuestions.ask 消费切片（host/faces.ts，与 exit_spec 同缝）；
 //   - specTitleOf：spec 标题查询缝（查不到回退锚 slug）。
 // 正式装配由 transition_spec 的装配任务接线；替身仅在测试侧组合根注入。
-// 取消判别不落本模块（官方 ASK_CANCELLED → exec.concludeTurn() 收束回合，与
-// exit_spec 同码，归 transition_spec 工具面）；ask 抛错原样上抛。
+// 未作答是正常结果而非异常：ask 函数返回「next | 未作答」判别联合，由工具面决定不流转
+// 与原话回传。取消判别不落本模块（官方 ASK_CANCELLED → exec.concludeTurn() 收束回合，
+// 与 exit_spec 同码，归 transition_spec 工具面）；ask 抛错原样上抛。
 import type { SpecAskFace, SpecAskQuestion } from "../faces.js";
 
 /** 题干占位（程序内 spec 查询填入——不接受工具入参）。 */
@@ -40,18 +41,16 @@ export const DESIGN_PROCEED_QUESTION_ID = "forge-spec-design-proceed";
 // ────────────────────────── 选项文案 ──────────────────────────
 
 /**
- * 送审第一问的三个可选项（顺序即题面顺序）+ 自由输入映射键。
- * 题面不提供「其他（自由输入）」项：官方问询弹框对每道题自带自由输入与「跳过」
- * （单选下自由输入回传 selected 空 + custom 文本），再列一项只会在选中而无输入时
- * 产出无法映射的应答。OTHER 仅作自由输入 → next 的映射键，不进题面。
+ * 送审第一问的三个可选项（顺序即题面顺序）。
+ * 题面不提供「其他（自由输入）」项：官方问询弹框对每道题自带自由输入与「跳过」，
+ * 再列一项只会在选中而无输入时产出语义重叠的应答。自由输入按应答归属表算未作答。
  */
 export const REVIEW_DISPATCH_OPTIONS = {
   AUTO: "派评审，评审方面按 spec 内容确定",
   SPECIFY: "派评审，我来指定重点评审哪些方面",
   DECLINE: "不派评审，等我自己审阅",
-  OTHER: "其他（自由输入）",
 } as const;
-/** 题面实际呈现的选项（不含自由输入映射键）。 */
+/** 题面实际呈现的选项（顺序即题面顺序）。 */
 export const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
   REVIEW_DISPATCH_OPTIONS.AUTO,
   REVIEW_DISPATCH_OPTIONS.SPECIFY,
@@ -68,12 +67,11 @@ export const REVIEW_DIMENSIONS = [
 ] as const;
 export type ReviewDimension = (typeof REVIEW_DIMENSIONS)[number]["value"];
 
-/** 批准问的三个可选项 + 自由输入映射键（OTHER 不进题面，语义同送审第一问）。 */
+/** 批准问的三个可选项（自由输入语义同送审第一问）。 */
 export const DESIGN_PROCEED_OPTIONS = {
   AUTO: "做设计，范围按 spec 内容确定",
   DOC_ONLY: "做设计，只出设计文档（只写 design.md，不做线框图、原型和接口手册）",
   DECLINE: "不做设计",
-  OTHER: "其他（自由输入）",
 } as const;
 export type DesignProceedOption = (typeof DESIGN_PROCEED_OPTIONS)[keyof typeof DESIGN_PROCEED_OPTIONS];
 
@@ -86,40 +84,54 @@ export const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
 
 // ────────────────────────── next 取值类型与映射 ──────────────────────────
 
-/** 送审流转的 next 载荷（dimensions 为 "auto" 或枚举数组；自由输入进 note）。 */
-export interface StageReviewNext {
+/** 送审流转的阶段裁决（dimensions 为 "auto" 或枚举数组）。 */
+export interface StageReviewDecision {
   readonly review: {
     readonly dispatch: boolean;
     readonly dimensions: "auto" | readonly ReviewDimension[];
-    readonly note?: string;
   };
 }
 
-/** 批准流转的 next 载荷（scope 为 "auto" 或 "doc-only"；自由输入进 note）。 */
-export interface StageDesignNext {
+/** 批准流转的阶段裁决（scope 为 "auto" 或 "doc-only"）。 */
+export interface StageDesignDecision {
   readonly design: {
     readonly proceed: boolean;
     readonly scope: "auto" | "doc-only";
-    readonly note?: string;
   };
 }
 
+/**
+ * next 的扩展参数位：按动作分型的参数对象，键与 next 的阶段键同名。
+ * 多选题勾选加打字时，勾选的方面落在这里；note（用户原话）位于 extra 之外。
+ */
+export interface StageExtra {
+  readonly review: {
+    readonly dimensions: readonly ReviewDimension[];
+  };
+}
+
+/** next 的公共尾部位（两种阶段裁决共用）：note = 用户原话，位于 extra 之外。 */
+interface StageNextTail {
+  readonly extra?: StageExtra;
+  readonly note?: string;
+}
+
+export type StageReviewNext = StageReviewDecision & StageNextTail;
+export type StageDesignNext = StageDesignDecision & StageNextTail;
 export type StageNext = StageReviewNext | StageDesignNext;
 
-/** 送审选项 → dispatch 取值（true / true / false / false——spec 题表定死）。 */
+/** 送审选项 → dispatch 取值（true / true / false——spec 题表定死）。 */
 const REVIEW_DISPATCH_BY_OPTION: Record<ReviewDispatchOption, boolean> = {
   [REVIEW_DISPATCH_OPTIONS.AUTO]: true,
   [REVIEW_DISPATCH_OPTIONS.SPECIFY]: true,
   [REVIEW_DISPATCH_OPTIONS.DECLINE]: false,
-  [REVIEW_DISPATCH_OPTIONS.OTHER]: false,
 };
 
-/** 批准选项 → { proceed, scope } 取值（自由输入同样不 proceed，note 承载输入）。 */
+/** 批准选项 → { proceed, scope } 取值。 */
 const DESIGN_NEXT_BY_OPTION: Record<DesignProceedOption, { proceed: boolean; scope: "auto" | "doc-only" }> = {
   [DESIGN_PROCEED_OPTIONS.AUTO]: { proceed: true, scope: "auto" },
   [DESIGN_PROCEED_OPTIONS.DOC_ONLY]: { proceed: true, scope: "doc-only" },
   [DESIGN_PROCEED_OPTIONS.DECLINE]: { proceed: false, scope: "auto" },
-  [DESIGN_PROCEED_OPTIONS.OTHER]: { proceed: false, scope: "auto" },
 };
 
 /** 方面题面文案 → 枚举值（单点映射，未知文案 fail-loud）。 */
@@ -129,38 +141,25 @@ export function reviewDimensionValue(label: string): ReviewDimension {
   return hit.value;
 }
 
-/**
- * 送审第一问选项 → next（dimensions 落 "auto"；「我来指定重点评审哪些方面」经第二问覆盖为枚举数组，
- * 见 askReviewStageQuestions；未派评审时 dimensions 不参与判断，恒 "auto"）。
- */
-export function reviewNextFromChoice(option: string, note?: string): StageReviewNext {
+/** 送审第一问选项 → next（dimensions 落 "auto"；「我来指定重点评审哪些方面」经第二问覆盖为枚举数组）。 */
+export function reviewNextFromChoice(option: string): StageReviewNext {
   const dispatch = REVIEW_DISPATCH_BY_OPTION[option as ReviewDispatchOption];
   if (dispatch === undefined) throw new Error(`未知的送审选项文案：${option}`);
-  return {
-    review: {
-      dispatch,
-      dimensions: "auto",
-      ...(note !== undefined && note !== "" ? { note } : {}),
-    },
-  };
+  return { review: { dispatch, dimensions: "auto" } };
 }
 
-/** 「我来指定重点评审哪些方面」的第二问应答 → next（dispatch 恒 true，方面为枚举数组）。 */
+/** 「我来指定重点评审哪些方面」的第二问勾选 → next（dispatch 恒 true，方面为枚举数组）。 */
 export function reviewNextFromDimensionLabels(labels: readonly string[]): StageReviewNext {
-  if (labels.length === 0) throw new Error("重点评审方面多选零命中——方面问题应答缺少 selected。");
-  return { review: { dispatch: true, dimensions: labels.map(reviewDimensionValue) } };
+  const dimensions = labels.map(reviewDimensionValue);
+  if (dimensions.length === 0) throw new Error("重点评审方面多选零命中——方面问题应答缺少 selected。");
+  return { review: { dispatch: true, dimensions } };
 }
 
-/** 批准问选项 → next（自由输入进 note）。 */
-export function designNextFromChoice(option: string, note?: string): StageDesignNext {
+/** 批准问选项 → next。 */
+export function designNextFromChoice(option: string): StageDesignNext {
   const mapped = DESIGN_NEXT_BY_OPTION[option as DesignProceedOption];
   if (mapped === undefined) throw new Error(`未知的批准选项文案：${option}`);
-  return {
-    design: {
-      ...mapped,
-      ...(note !== undefined && note !== "" ? { note } : {}),
-    },
-  };
+  return { design: { ...mapped } };
 }
 
 // ────────────────────────── ask 执行缝 ──────────────────────────
@@ -179,64 +178,110 @@ interface StageAskContext {
   readonly signal?: AbortSignal;
 }
 
-/** 应答回读：本问询条目的 selected（官方 ask 返回 answers 数组，与 exit_spec 同径）。 */
-function selectedLabelsOf(answer: unknown, id: string): readonly string[] {
-  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown }[] } | undefined)?.answers?.find(
-    (entry) => entry?.id === id,
-  );
-  return Array.isArray(item?.selected) ? item.selected.filter((s): s is string => typeof s === "string") : [];
+/**
+ * 未作答（应答归属表：既没勾选也没文字，或单选题只有文字）——用户未决，不是非法应答。
+ * text 为用户在弹框里打的原话（跳过时无），由工具面回传。
+ */
+export interface StageUnanswered {
+  readonly unanswered: {
+    readonly id: string;
+    readonly text?: string;
+  };
 }
 
-/** 应答回读：本问询条目的 custom（自由输入——「其他」选项的 note 承载）。 */
-function customOf(answer: unknown, id: string): string | undefined {
-  const item = (answer as { answers?: readonly { id?: unknown; custom?: unknown }[] } | undefined)?.answers?.find(
+/** 阶段问询结果：next 裁决，或未作答（判别联合——工具面按 `unanswered` 键分流）。 */
+export type StageQuestionOutcome<T> = T | StageUnanswered;
+
+export function isStageUnanswered<T>(outcome: StageQuestionOutcome<T> | unknown): outcome is StageUnanswered {
+  return typeof outcome === "object" && outcome !== null && "unanswered" in outcome;
+}
+
+// ────────────────────────── 应答形态（官方弹框提交形状的穷举） ──────────────────────────
+// 依据官方 QuestionComposer.submitDrafts：「跳过」回传 selected 空；有文字时单选题清空
+// selected 只回 custom，多选题保留 selected 并附 custom。
+
+type AnswerShape =
+  | { readonly kind: "skipped" }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "picked"; readonly labels: readonly string[] }
+  | { readonly kind: "picked-with-text"; readonly labels: readonly string[]; readonly text: string };
+
+/** 应答回读：本问询条目 → 应答形态（selected 非字符串项与空 custom 一律视同无）。 */
+function answerShapeOf(answer: unknown, id: string): AnswerShape {
+  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown; custom?: unknown }[] } | undefined)?.answers?.find(
     (entry) => entry?.id === id,
   );
-  return typeof item?.custom === "string" && item.custom !== "" ? item.custom : undefined;
+  const labels: readonly string[] = Array.isArray(item?.selected)
+    ? item.selected.filter((s): s is string => typeof s === "string")
+    : [];
+  const text = typeof item?.custom === "string" && item.custom !== "" ? item.custom : undefined;
+  if (labels.length === 0) {
+    return text === undefined ? { kind: "skipped" } : { kind: "text", text };
+  }
+  return text === undefined ? { kind: "picked", labels } : { kind: "picked-with-text", labels, text };
+}
+
+/** 多选题的勾选与原话（两者至少有其一是有效作答的前提）。 */
+interface MultiChoice {
+  readonly labels: readonly string[];
+  readonly text: string | undefined;
 }
 
 /**
- * 阶段问询未作答（官方弹框「跳过」：selected 空且无 custom）——用户未决，不是非法应答。
- * 工具面判别（isStageQuestionUnanswered）后收束回合、不流转。
+ * 单选题收束（应答归属表·单选列）：点选 → 选项文案（多命中 fail-loud）；
+ * 只有文字 = 未作答（带回原话）；勾选加文字官方弹框不会产出，出现即 fail-loud。
  */
-export class StageQuestionUnansweredError extends Error {
-  constructor(id: string) {
-    super(`问询 ${id} 未作答——用户未在弹框中单选一项，阶段决定未定。`);
-    this.name = "StageQuestionUnansweredError";
+function settleSingleChoice(answer: unknown, id: string): { readonly choice: string } | StageUnanswered {
+  const shape = answerShapeOf(answer, id);
+  switch (shape.kind) {
+    case "picked":
+      if (shape.labels.length !== 1) {
+        throw new Error(`问询 ${id} 应答非单选（selected ${shape.labels.length} 项）。`);
+      }
+      return { choice: shape.labels[0]! };
+    case "skipped":
+      return { unanswered: { id } };
+    case "text":
+      return { unanswered: { id, text: shape.text } };
+    case "picked-with-text":
+      throw new Error(`问询 ${id} 为单选题，应答不应同时带勾选与文字。`);
+    default: {
+      const exhaustive: never = shape;
+      return exhaustive;
+    }
   }
 }
 
-/** 未作答判别（结构判别，不绑类——跨包/序列化后仍可识别）。 */
-export function isStageQuestionUnanswered(cause: unknown): boolean {
-  return cause instanceof Error && cause.name === "StageQuestionUnansweredError";
-}
-
-/** 单选收束：{ choice, note }——selected 唯一命中；selected 空而有 custom = 官方单选的自由输入
- *  （custom 覆盖选项），收束为自由输入映射键 + note；零选择零输入 = 未作答；多命中 fail-loud。 */
-function singleChoiceOf(
-  answer: unknown,
-  id: string,
-  freeTextKey: string,
-): { choice: string; note: string | undefined } {
-  const labels = selectedLabelsOf(answer, id);
-  const note = customOf(answer, id);
-  if (labels.length === 0) {
-    if (note !== undefined) return { choice: freeTextKey, note };
-    throw new StageQuestionUnansweredError(id);
+/** 多选题收束：跳过 = 未作答；其余按勾选 + 原话带回（归属由调用方按题型映射）。 */
+function settleMultiChoice(answer: unknown, id: string): MultiChoice | StageUnanswered {
+  const shape = answerShapeOf(answer, id);
+  switch (shape.kind) {
+    case "skipped":
+      return { unanswered: { id } };
+    case "text":
+      return { labels: [], text: shape.text };
+    case "picked":
+      return { labels: shape.labels, text: undefined };
+    case "picked-with-text":
+      return { labels: shape.labels, text: shape.text };
+    default: {
+      const exhaustive: never = shape;
+      return exhaustive;
+    }
   }
-  if (labels.length !== 1) {
-    throw new Error(`问询 ${id} 应答非单选（selected ${labels.length} 项）。`);
-  }
-  return { choice: labels[0]!, note };
 }
 
 /**
  * 送审阶段问题（流转确认同意后发起）：先问是否派评审——
- *   - 「我来指定重点评审哪些方面」→ 追问方面多选，dimensions 落枚举数组；
- *   - 其余选项按映射收束，自由输入进 note。
+ *   - 「我来指定重点评审哪些方面」→ 追问方面多选：只勾选落枚举数组；只打字照常流转、
+ *     原话进 note、不落方面枚举；勾选加打字则勾选进 extra、原话进 note；
+ *   - 其余选项按映射收束。
  * ask 抛错（含取消）原样上抛，由 transition_spec 工具面判别收束回合。
  */
-export async function askReviewStageQuestions(deps: StageQuestionDeps, ctx: StageAskContext): Promise<StageReviewNext> {
+export async function askReviewStageQuestions(
+  deps: StageQuestionDeps,
+  ctx: StageAskContext,
+): Promise<StageQuestionOutcome<StageReviewNext>> {
   const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
   const first = await deps.ask.ask({
     questions: [
@@ -250,14 +295,31 @@ export async function askReviewStageQuestions(deps: StageQuestionDeps, ctx: Stag
     agent: ctx.agent,
     signal: ctx.signal,
   });
-  const firstChoice = singleChoiceOf(first, REVIEW_DISPATCH_QUESTION_ID, REVIEW_DISPATCH_OPTIONS.OTHER);
+  const firstChoice = settleSingleChoice(first, REVIEW_DISPATCH_QUESTION_ID);
+  if (isStageUnanswered(firstChoice)) return firstChoice;
   if (firstChoice.choice !== REVIEW_DISPATCH_OPTIONS.SPECIFY) {
-    return reviewNextFromChoice(firstChoice.choice, firstChoice.note);
+    return reviewNextFromChoice(firstChoice.choice);
   }
   const second = await deps.ask.ask({ questions: [reviewDimensionsQuestion()], agent: ctx.agent, signal: ctx.signal });
-  const labels = selectedLabelsOf(second, REVIEW_DIMENSIONS_QUESTION_ID);
-  if (labels.length === 0) throw new StageQuestionUnansweredError(REVIEW_DIMENSIONS_QUESTION_ID);
-  return reviewNextFromDimensionLabels(labels);
+  const multi = settleMultiChoice(second, REVIEW_DIMENSIONS_QUESTION_ID);
+  if (isStageUnanswered(multi)) return multi;
+  return reviewNextFromDimensions(multi);
+}
+
+/**
+ * 重点评审方面多选的应答 → next：
+ *   - 有勾选：勾选的方面落枚举数组；带文字时同一组方面另进 extra（动作参数位）、原话进 note；
+ *   - 只打字：算文字提议，评审照常派、方面不落枚举（"auto"），原话进 note。
+ */
+function reviewNextFromDimensions(choice: MultiChoice): StageReviewNext {
+  if (choice.labels.length === 0) {
+    return { review: { dispatch: true, dimensions: "auto" }, note: choice.text };
+  }
+  const next = reviewNextFromDimensionLabels(choice.labels);
+  if (choice.text === undefined) return next;
+  // review.dimensions 与 extra.review.dimensions 同值：前者是阶段裁决记录，后者是动作参数位
+  //（后续 action/hint 由此取参）——两处读者不同，不以一方推另一方。
+  return { ...next, extra: { review: { dimensions: next.review.dimensions as readonly ReviewDimension[] } }, note: choice.text };
 }
 
 /**
@@ -268,7 +330,7 @@ export async function askReviewStageQuestions(deps: StageQuestionDeps, ctx: Stag
 export async function askDesignStageQuestion(
   deps: StageQuestionDeps,
   ctx: StageAskContext & { readonly tierHasUiOrApi: boolean },
-): Promise<StageDesignNext> {
+): Promise<StageQuestionOutcome<StageDesignNext>> {
   const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
   const answer = await deps.ask.ask({
     questions: [
@@ -282,8 +344,8 @@ export async function askDesignStageQuestion(
     agent: ctx.agent,
     signal: ctx.signal,
   });
-  const { choice, note } = singleChoiceOf(answer, DESIGN_PROCEED_QUESTION_ID, DESIGN_PROCEED_OPTIONS.OTHER);
-  return designNextFromChoice(choice, note);
+  const settled = settleSingleChoice(answer, DESIGN_PROCEED_QUESTION_ID);
+  return isStageUnanswered(settled) ? settled : designNextFromChoice(settled.choice);
 }
 
 // 重点评审方面多选问询条目构造（送审第二问单点形状；multiSelect 置真才是多选题）。

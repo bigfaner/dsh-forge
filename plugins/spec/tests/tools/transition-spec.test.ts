@@ -155,7 +155,6 @@ import {
   DESIGN_PROCEED_QUESTION_ID,
   REVIEW_DISPATCH_QUESTION_ID,
   REVIEW_DIMENSIONS_QUESTION_ID,
-  DESIGN_AUTO_LABEL_WITHOUT_TIER,
   DESIGN_PROCEED_OPTIONS,
   REVIEW_DISPATCH_OPTIONS,
   fillSpecTitle,
@@ -164,10 +163,21 @@ import {
 } from "../../host/collab/stage-questions.js";
 import type { TransitionSpecCollabDeps } from "../../host/tools/transition-spec.js";
 
+/** 送审阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项；文案为现行题面第一项） */
+const REVIEW_AUTO_ANSWER = {
+  answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [REVIEW_DISPATCH_OPTIONS.AUTO] }],
+};
+
 /** 批准阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项） */
 const DESIGN_AUTO_ANSWER = {
-  answers: [{ id: "forge-spec-design-proceed", selected: ["做设计，范围按 tier 自动确定（推荐）"] }],
+  answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [DESIGN_PROCEED_OPTIONS.AUTO] }],
 };
+
+/** 用户原话夹具（应答归属表各行的同一句，断言「原话原样回传」）。 */
+const USER_TEXT = "重点看并发安全";
+
+/** 流转确认同意应答（协作态未声明 user_granted 时的第一次提问回放项）。 */
+const CONFIRM_AGREED = { answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] };
 
 describe("transition_spec 阶段问题的发起条件", () => {
   it("送审流转：流转确认同意后发起阶段问题（是否派专家评审），next 携带 review 裁决", async () => {
@@ -335,7 +345,7 @@ const REVIEW_MAPPING_ROWS: readonly {
   selected: readonly string[];
   followUp?: { selected: readonly string[] };
   custom?: string;
-  expected: { review: { dispatch: boolean; dimensions: "auto" | readonly string[]; note?: string } };
+  expected: { review: { dispatch: boolean; dimensions: "auto" | readonly string[] } };
 }[] = [
   {
     name: "推荐：dispatch=true 且 dimensions=auto",
@@ -353,24 +363,22 @@ const REVIEW_MAPPING_ROWS: readonly {
     selected: [REVIEW_DISPATCH_OPTIONS.DECLINE],
     expected: { review: { dispatch: false, dimensions: "auto" } },
   },
-  {
-    name: "自由输入（官方单选 custom 覆盖选项）进 note",
-    selected: [],
-    custom: "先自查一轮再说",
-    expected: { review: { dispatch: false, dimensions: "auto", note: "先自查一轮再说" } },
-  },
 ];
 
-describe("transition_spec 阶段问询未作答（bug 14031719）", () => {
-  const UNANSWERED = { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [] }] }; // 官方「跳过」应答形状
+/** 阶段问询结果读取面：流转前快照行 + next + notice。 */
+interface StageOutcome {
+  spec: SpecRow;
+  next: unknown;
+  notice?: string;
+}
 
-  it("draft→awaiting_approval（user_granted）阶段问询被跳过：不报「应答非单选」，不流转，next=null，收束回合，notice 指明去弹框单选", async () => {
+describe("transition_spec 阶段问询未作答（bug 14031719 + spec-stage-handoff 应答归属表）", () => {
+  const UNANSWERED = { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [] }] }; // 官方「跳过」应答形状
+  const TEXT_ONLY = { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [], custom: USER_TEXT }] }; // 官方单选打字应答形状
+
+  it("draft→awaiting_approval（user_granted）阶段问询被跳过：不流转，next=null，收束回合，notice 指明去弹框单选", async () => {
     const f = makeTransitionSpecFixture({ from: "draft", answers: [UNANSWERED] });
-    const result = (await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true })) as {
-      spec: SpecRow;
-      next: unknown;
-      notice?: string;
-    };
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true })) as StageOutcome;
     expect(result.next).toBeNull();
     expect(result.spec.specStatus).toBe("draft");
     expect(result.notice).toContain("单选");
@@ -384,11 +392,94 @@ describe("transition_spec 阶段问询未作答（bug 14031719）", () => {
   it("awaiting_approval→approved 阶段问询被跳过：同样不流转不报错", async () => {
     const f = makeTransitionSpecFixture({
       from: "awaiting_approval",
-      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [] }] }],
+      answers: [CONFIRM_AGREED, { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [] }] }],
     });
-    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+    const result = (await f.run({ slug: "probe", to: "approved" })) as StageOutcome;
     expect(result.next).toBeNull();
     expect(f.specs.calls).toEqual([]);
+    expect(f.concludeTurnCalls).toHaveLength(1);
+  });
+
+  it("单选题只有文字（送审）：spec 不流转，不追问第二题", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [TEXT_ONLY] });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true })) as StageOutcome;
+
+    expect(f.specs.calls).toEqual([]);
+    expect(result.spec.specStatus).toBe("draft");
+    expect(result.next).toBeNull();
+    expect(f.askCalls).toHaveLength(1);
+  });
+
+  it("单选题只有文字（送审）：用户原话回传在工具返回的 notice 中，回执文本含原话", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [TEXT_ONLY] });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true })) as StageOutcome;
+
+    expect(result.notice).toContain(USER_TEXT);
+    const [block] = f.tool.output.render({}, result);
+    expect(block?.text).toContain("未流转");
+    expect(block?.text).toContain(USER_TEXT);
+  });
+
+  it("单选题只有文字（批准）：spec 不流转，原话进 notice", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "awaiting_approval",
+      answers: [CONFIRM_AGREED, { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [], custom: USER_TEXT }] }],
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as StageOutcome;
+
+    expect(f.specs.calls).toEqual([]);
+    expect(result.next).toBeNull();
+    expect(result.notice).toContain(USER_TEXT);
+  });
+
+  it("只打字的未作答不收束回合：原话须经工具返回交给模型，由模型回应用户", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [TEXT_ONLY] });
+    await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true });
+    expect(f.concludeTurnCalls).toEqual([]);
+  });
+});
+
+/** 多选题（重点评审哪些方面）应答：第一问选「我来指定」+ 第二问按形状作答 */
+function reviewWithDimensionsAnswer(dimensionsAnswer: { selected?: string[]; custom?: string }): readonly unknown[] {
+  return [CONFIRM_AGREED, { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [REVIEW_DISPATCH_OPTIONS.SPECIFY] }] }, { answers: [{ id: REVIEW_DIMENSIONS_QUESTION_ID, ...dimensionsAnswer }] }];
+}
+
+describe("transition_spec 多选阶段问询的应答归属", () => {
+  it("只打字没勾选：spec 照常流转", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }) });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
+
+    expect(f.specs.calls).toEqual([{ slug: "probe", to: "awaiting_approval" }]);
+    expect(result.spec.specStatus).toBe("awaiting_approval");
+  });
+
+  it("只打字没勾选：原话进 next 的 note，不落方面枚举，无 extra", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }) });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
+
+    expect(result.next).toEqual({ review: { dispatch: true, dimensions: "auto" }, note: USER_TEXT });
+    expect(Object.keys(result.next as object).sort()).toEqual(["note", "review"]);
+  });
+
+  it("勾选加打字：勾选的方面进 next 的 extra，原话进 next 的 note", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "draft",
+      answers: reviewWithDimensionsAnswer({ selected: ["架构与设计", "可测试性"], custom: USER_TEXT }),
+    });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
+
+    const dimensions = ["architecture-and-design", "testability"];
+    expect(result.next).toEqual({ review: { dispatch: true, dimensions }, extra: { review: { dimensions } }, note: USER_TEXT });
+    expect(f.specs.calls).toEqual([{ slug: "probe", to: "awaiting_approval" }]);
+  });
+
+  it("既没勾选也没文字：spec 不流转，收束回合", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: reviewWithDimensionsAnswer({ selected: [] }) });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
+
+    expect(f.specs.calls).toEqual([]);
+    expect(result.spec.specStatus).toBe("draft");
+    expect(result.next).toBeNull();
     expect(f.concludeTurnCalls).toHaveLength(1);
   });
 });
@@ -417,7 +508,7 @@ const DESIGN_MAPPING_ROWS: readonly {
   name: string;
   selected: readonly string[];
   custom?: string;
-  expected: { design: { proceed: boolean; scope: "auto" | "doc-only"; note?: string } };
+  expected: { design: { proceed: boolean; scope: "auto" | "doc-only" } };
 }[] = [
   {
     name: "推荐：proceed=true 且 scope=auto",
@@ -434,15 +525,9 @@ const DESIGN_MAPPING_ROWS: readonly {
     selected: [DESIGN_PROCEED_OPTIONS.DECLINE],
     expected: { design: { proceed: false, scope: "auto" } },
   },
-  {
-    name: "自由输入（官方单选 custom 覆盖选项）进 note",
-    selected: [],
-    custom: "先拆解，设计缓一缓",
-    expected: { design: { proceed: false, scope: "auto", note: "先拆解，设计缓一缓" } },
-  },
 ];
 
-describe("transition_spec 批准作答 → next.design 映射（表驱动，四行）", () => {
+describe("transition_spec 批准作答 → next.design 映射（表驱动，三行）", () => {
   for (const row of DESIGN_MAPPING_ROWS) {
     it(row.name, async () => {
       const f = makeTransitionSpecFixture({
@@ -509,34 +594,42 @@ function designStageAnswers(firstSelected: readonly string[], custom?: string): 
   ];
 }
 
-describe("transition_spec 批准推荐项文案的 tier 变体", () => {
-  it("tier 含 ui 或 api：推荐项文案为「做设计，范围按 tier 自动确定（推荐）」，取值 proceed=true scope=auto", async () => {
+describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，取值映射不随 tier 变化）", () => {
+  it("tier 含 ui 或 api：推荐项文案为固定第一项，取值 proceed=true scope=auto", async () => {
     const f = makeTierStageFixture({
       specInfo: { title: "探针", tierHasUiOrApi: true },
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     });
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
 
-    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_PROCEED_OPTIONS.AUTO);
+    expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
+      DESIGN_PROCEED_OPTIONS.AUTO,
+      DESIGN_PROCEED_OPTIONS.DOC_ONLY,
+      DESIGN_PROCEED_OPTIONS.DECLINE,
+    ]);
     expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
   });
 
-  it("tier 既不含 ui 也不含 api：推荐项文案为「做设计，只出设计正文」，取值映射不变", async () => {
+  it("tier 既不含 ui 也不含 api：题面与取值同上", async () => {
     const f = makeTierStageFixture({
       specInfo: { title: "探针", tierHasUiOrApi: false },
-      answers: designStageAnswers([DESIGN_AUTO_LABEL_WITHOUT_TIER]),
+      answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     });
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
 
-    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_AUTO_LABEL_WITHOUT_TIER);
+    expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
+      DESIGN_PROCEED_OPTIONS.AUTO,
+      DESIGN_PROCEED_OPTIONS.DOC_ONLY,
+      DESIGN_PROCEED_OPTIONS.DECLINE,
+    ]);
     expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
   });
 
-  it("specInfoOf 缺席：回退为无 tier 形态（推荐项文案同「做设计，只出设计正文」）", async () => {
-    const f = makeTierStageFixture({ answers: designStageAnswers([DESIGN_AUTO_LABEL_WITHOUT_TIER]) });
+  it("specInfoOf 缺席：题面与取值同上，题干标题回退锚 slug", async () => {
+    const f = makeTierStageFixture({ answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]) });
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
 
-    expect(f.askCalls[1]?.questions[0]?.options[0]?.label).toBe(DESIGN_AUTO_LABEL_WITHOUT_TIER);
+    expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
     expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
   });
 });

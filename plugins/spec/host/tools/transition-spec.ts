@@ -33,8 +33,10 @@ import type { ForgeSpecState } from "../collab/projection.js";
 import {
   askDesignStageQuestion,
   askReviewStageQuestions,
-  isStageQuestionUnanswered,
+  isStageUnanswered,
   type StageNext,
+  type StageQuestionOutcome,
+  type StageUnanswered,
 } from "../collab/stage-questions.js";
 import type { SpecAskFace } from "../faces.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
@@ -146,7 +148,7 @@ export function createTransitionSpecTool(deps: {
             // nullable 写法照 enter_spec 的 slug 先例（oneOf 双支——additionalProperties: false
             // 下 next 必须显式声明进 properties，可为 null 的支单独成节）。
             oneOf: [
-              { type: "object", additionalProperties: true, description: "Stage decision captured via the question channel (review for draft→awaiting_approval, design for awaiting_approval→approved)." },
+              { type: "object", additionalProperties: true, description: "Stage decision captured via the question channel (review for draft→awaiting_approval, design for awaiting_approval→approved); may carry extra (action parameters) and note (the user's own words, outside extra)." },
               { type: "null", description: "This transition carries no stage question (rejection, return, and all other non-stage edges), or the stage question was cancelled/left unanswered." },
             ],
             description:
@@ -154,7 +156,7 @@ export function createTransitionSpecTool(deps: {
           },
           notice: {
             type: "string",
-            description: "Present only when the spec was NOT transitioned because the question was cancelled or left unanswered.",
+            description: "Present only when the spec was NOT transitioned because the question was cancelled or left unanswered (includes the user's typed text when they typed without choosing).",
           },
         },
         required: ["spec"],
@@ -198,7 +200,7 @@ export function createTransitionSpecTool(deps: {
         // typed NOT_FOUND 拒绝承担（不在本面重复报错）。
         const before = deps.specs.getSpec({ cwd, slug })?.spec;
 
-        let next: StageNext | null = null;
+        let next: StageQuestionOutcome<StageNext> | null = null;
         if (collabDeps !== undefined && collabState?.active && before !== undefined) {
           // ─ 第一次提问：流转确认（user_granted 声明式豁免——用户已在消息中明确要求）──
           if (userGranted !== true) {
@@ -233,21 +235,20 @@ export function createTransitionSpecTool(deps: {
             }
           }
           // ── 第二次提问：阶段问题（声明与否都出现——授权的只是流转，下一阶段做不做是另一件事）──
-          // 取消 / 未作答（弹框「跳过」）= 用户未决：concludeTurn 收束回合、不流转，notice 指明去弹框单选
+          // 取消 = 收束回合、不流转；未作答（应答归属表）= 不流转，原话经 notice 回传
           try {
             next = await askStageQuestion(collabDeps, exec, cwd, before, to);
           } catch (cause) {
-            if (isAskCancelled(cause) || isStageQuestionUnanswered(cause)) {
+            if (isAskCancelled(cause)) {
               concludeTurnIfPossible(exec, collabDeps.diag);
-              return {
-                spec: before,
-                next: null,
-                notice: isAskCancelled(cause)
-                  ? "阶段问询已取消，spec 未流转；用户再次下令后重试。"
-                  : "用户未在弹框中单选一项，阶段决定未定，spec 未流转；请用户在弹框中单选一项后再下令流转。",
-              };
+              return { spec: before, next: null, notice: "阶段问询已取消，spec 未流转；用户再次下令后重试。" };
             }
             throw cause;
+          }
+          if (isStageUnanswered(next)) {
+            // 「跳过」无原话可回传：收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
+            if (next.unanswered.text === undefined) concludeTurnIfPossible(exec, collabDeps.diag);
+            return { spec: before, next: null, notice: unansweredNotice(next) };
           }
         }
 
@@ -285,6 +286,15 @@ function requireAskFace(collabDeps: TransitionSpecCollabDeps): SpecAskFace {
   return ask;
 }
 
+/** 阶段问询未作答的回执：跳过 = 请用户点选；只打字 = 原话回传（用户未点选，决定未定）。 */
+function unansweredNotice(outcome: StageUnanswered): string {
+  const { text } = outcome.unanswered;
+  if (text === undefined) {
+    return "用户未在弹框中作答（已跳过），阶段决定未定，spec 未流转；请用户在弹框中单选一项后再下令流转。";
+  }
+  return `用户未在弹框中点选，只输入了文字：「${text}」，阶段决定未定，spec 未流转。`;
+}
+
 /** 阶段问题（边表驱动——送审/批准两处带题，其余流转 next 为 null；模板与映射单源在 stage-questions） */
 async function askStageQuestion(
   collabDeps: TransitionSpecCollabDeps,
@@ -292,7 +302,7 @@ async function askStageQuestion(
   cwd: string,
   before: SpecRow,
   to: SpecStatus,
-): Promise<StageNext | null> {
+): Promise<StageQuestionOutcome<StageNext> | null> {
   if (!(before.specStatus === "draft" && to === "awaiting_approval") && !(before.specStatus === "awaiting_approval" && to === "approved")) {
     return null;
   }

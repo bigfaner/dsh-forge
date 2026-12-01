@@ -1,8 +1,11 @@
-// 阶段问题模板与取值映射契约（roadmap-prompt-and-review-hint §二/§三）。
+// 阶段问题模板与取值映射契约（roadmap-prompt-and-review-hint §二/§三 + spec-stage-handoff 方案一）。
 // 三段组合：题干常量 typeof string；执行后 ask 调用入参的题干 = fillSpecTitle(常量, 夹具
 // 标题)；夹具 specTitleOf 替身返回固定标题，题干含该标题。取值映射逐选项表驱动核对。
 // 题型与选项：送审单选三选项 → 选第二项追加多选（multiSelect: true）恰含四个固定方面；
 // 批准单选三选项，文案恒定、不随 tier 变化。
+// 应答归属表（官方弹框提交形状的依据）：单选只要有文字，selected 被清空只回 custom——算未作答；
+// 多选文字与勾选并存——只打字照常流转（原话进 note，不落方面枚举），勾选加打字勾选进
+// extra、原话进 note，都没有算未作答。
 // 替身（fake ask face + 固定标题查询缝）仅在测试侧组合根注入。
 import { describe, expect, it } from "vitest";
 import {
@@ -18,10 +21,9 @@ import {
   SPEC_TITLE_PLACEHOLDER,
   askDesignStageQuestion,
   askReviewStageQuestions,
-  StageQuestionUnansweredError,
   designNextFromChoice,
   fillSpecTitle,
-  isStageQuestionUnanswered,
+  isStageUnanswered,
   reviewDimensionValue,
   reviewNextFromChoice,
   reviewNextFromDimensionLabels,
@@ -45,6 +47,9 @@ const DESIGN_PROCEED_LABELS = [
   "不做设计",
 ] as const;
 
+/** 用户原话夹具（应答归属表各行的同一句，断言「原话原样」）。 */
+const USER_TEXT = "重点看并发安全";
+
 /** 夹具 spec 标题查询替身：返回固定标题（生产为程序内 spec 表现查）。 */
 const specTitleOf = (slug: string): string | undefined => (slug === FIXTURE_SLUG ? FIXTURE_TITLE : undefined);
 
@@ -56,7 +61,7 @@ interface AskedQuestion {
   options: readonly { label: string }[];
 }
 
-/** fake ask face：记录每次 ask 的问询条目，按问询 id 回放预置应答。 */
+/** fake ask face：记录每次 ask 的问询条目，按问询 id 回放预置应答（官方提交形状）。 */
 function fakeAsk(byId: Record<string, { selected?: string[]; custom?: string }>): {
   ask: SpecAskFace;
   requests: AskedQuestion[];
@@ -112,13 +117,13 @@ describe("送审阶段问题（执行后 ask 入参题干 = fillSpecTitle(常量
       [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_LABELS[1]] },
       [REVIEW_DIMENSIONS_QUESTION_ID]: { selected: ["架构与设计", "可测试性"] },
     });
-    const next = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
     expect(t.requests).toHaveLength(2);
     expect(t.requests[1]!.id).toBe(REVIEW_DIMENSIONS_QUESTION_ID);
     expect(t.requests[1]!.question).toBe(REVIEW_ASPECTS_QUESTION);
     expect(t.requests[1]!.multiSelect).toBe(true);
     expect(labelsOf(t.requests[1]!)).toEqual(REVIEW_ASPECT_LABELS);
-    expect(next).toEqual({ review: { dispatch: true, dimensions: ["architecture-and-design", "testability"] } });
+    expect(outcome).toEqual({ review: { dispatch: true, dimensions: ["architecture-and-design", "testability"] } });
   });
 
   it("不选第二项时不追问多选题", async () => {
@@ -129,47 +134,23 @@ describe("送审阶段问题（执行后 ask 入参题干 = fillSpecTitle(常量
     }
   });
 
-  it("选项 → dispatch 映射 true/true/false/false（不派/其他经映射收束）", async () => {
+  it("选项 → dispatch 映射 true/true/false", () => {
     expect(reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.AUTO)).toEqual({ review: { dispatch: true, dimensions: "auto" } });
     expect(reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.SPECIFY)).toEqual({ review: { dispatch: true, dimensions: "auto" } });
     expect(reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.DECLINE)).toEqual({ review: { dispatch: false, dimensions: "auto" } });
-    expect(reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.OTHER)).toEqual({ review: { dispatch: false, dimensions: "auto" } });
-  });
-
-  it("自由输入（官方单选：custom 覆盖选项、selected 为空）进 note，dispatch=false", async () => {
-    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [], custom: "只看安全面" } });
-    const next = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
-    expect(next).toEqual({ review: { dispatch: false, dimensions: "auto", note: "只看安全面" } });
   });
 
   it("题面只给三个可作答的单选项——不提供「其他（自由输入）」项（自由输入由官方弹框自带）", async () => {
     const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.AUTO] } });
     await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
     expect(t.requests[0]!.options).toHaveLength(3);
-    expect(labelsOf(t.requests[0]!)).not.toContain(REVIEW_DISPATCH_OPTIONS.OTHER);
+    expect(labelsOf(t.requests[0]!)).toEqual(REVIEW_DISPATCH_LABELS);
   });
 
-  it("用户跳过未作答（selected 空、无 custom）：抛 StageQuestionUnanswered（指明去弹框单选），不判非法应答", async () => {
-    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: {} });
-    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
-    expect(cause).toBeInstanceOf(StageQuestionUnansweredError);
-    expect((cause as Error).message).toContain(REVIEW_DISPATCH_QUESTION_ID);
-    expect((cause as Error).message).toContain("单选");
-    expect((cause as Error).message).not.toContain("非单选");
-    expect(isStageQuestionUnanswered(cause)).toBe(true);
-  });
-
-  it("选第二项后多选题被跳过（零选择）：同样判未作答", async () => {
-    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.SPECIFY] } });
-    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
-    expect(isStageQuestionUnanswered(cause)).toBe(true);
-  });
-
-  it("单选题多命中仍是非法应答（fail-loud，与未作答区分）", async () => {
-    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.AUTO, REVIEW_DISPATCH_OPTIONS.DECLINE] } });
-    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
-    expect((cause as Error).message).toContain("应答非单选");
-    expect(isStageQuestionUnanswered(cause)).toBe(false);
+  it("specTitleOf 查不到标题时回退锚 slug", async () => {
+    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.DECLINE] } });
+    await askReviewStageQuestions({ ask: t.ask, specTitleOf }, { slug: "ghost-slug" });
+    expect(t.requests[0]!.question).toContain("ghost-slug");
   });
 
   it("多选题映射：文案 → 枚举值（单点映射函数同径）", () => {
@@ -189,11 +170,100 @@ describe("送审阶段问题（执行后 ask 入参题干 = fillSpecTitle(常量
     expect(() => reviewDimensionValue("不存在的方面")).toThrow(/未知的评审方面文案/);
     expect(() => reviewNextFromDimensionLabels([])).toThrow(/零命中/);
   });
+});
 
-  it("specTitleOf 查不到标题时回退锚 slug", async () => {
-    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.DECLINE] } });
-    await askReviewStageQuestions({ ask: t.ask, specTitleOf }, { slug: "ghost-slug" });
-    expect(t.requests[0]!.question).toContain("ghost-slug");
+describe("应答归属表：单选题", () => {
+  const ctx = { slug: FIXTURE_SLUG, tierHasUiOrApi: true };
+
+  it("只有文字没有勾选（官方单选打字时 selected 被清空）：判未作答，原话随未作答结果带回，不产生 next", async () => {
+    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [], custom: USER_TEXT } });
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+
+    expect(isStageUnanswered(outcome)).toBe(true);
+    expect(outcome).toEqual({ unanswered: { id: REVIEW_DISPATCH_QUESTION_ID, text: USER_TEXT } });
+    expect(t.requests).toHaveLength(1); // 未作答不追问第二题
+  });
+
+  it("既没勾选也没文字（跳过）：判未作答，无原话", async () => {
+    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: {} });
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+
+    expect(outcome).toEqual({ unanswered: { id: REVIEW_DISPATCH_QUESTION_ID } });
+  });
+
+  it("勾选加文字（官方单选不会产出）：fail-loud 抛错，不判未作答", async () => {
+    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.AUTO], custom: USER_TEXT } });
+    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
+
+    expect(cause).toBeInstanceOf(Error);
+    expect((cause as Error).message).toContain("勾选");
+    expect(isStageUnanswered(cause)).toBe(false);
+  });
+
+  it("多命中仍是非法应答（fail-loud，与未作答区分）", async () => {
+    const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_OPTIONS.AUTO, REVIEW_DISPATCH_OPTIONS.DECLINE] } });
+    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
+
+    expect((cause as Error).message).toContain("应答非单选");
+    expect(isStageUnanswered(cause)).toBe(false);
+  });
+
+  it("批准问只有文字：同样判未作答并带回原话", async () => {
+    const typed = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [], custom: USER_TEXT } });
+    const outcome = await askDesignStageQuestion({ ask: typed.ask, specTitleOf }, ctx);
+
+    expect(outcome).toEqual({ unanswered: { id: DESIGN_PROCEED_QUESTION_ID, text: USER_TEXT } });
+  });
+
+  it("批准问被跳过：判未作答", async () => {
+    const skipped = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: {} });
+    const outcome = await askDesignStageQuestion({ ask: skipped.ask, specTitleOf }, ctx);
+
+    expect(outcome).toEqual({ unanswered: { id: DESIGN_PROCEED_QUESTION_ID } });
+  });
+});
+
+describe("应答归属表：多选题（重点评审哪些方面）", () => {
+  const ctx = { slug: FIXTURE_SLUG };
+  const specify = { [REVIEW_DISPATCH_QUESTION_ID]: { selected: [REVIEW_DISPATCH_LABELS[1]] } };
+
+  it("只打字没勾选：算文字提议照常流转——原话进 next 的 note，不落方面枚举", async () => {
+    const t = fakeAsk({ ...specify, [REVIEW_DIMENSIONS_QUESTION_ID]: { selected: [], custom: USER_TEXT } });
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+
+    expect(isStageUnanswered(outcome)).toBe(false);
+    expect(outcome).toEqual({ review: { dispatch: true, dimensions: "auto" }, note: USER_TEXT });
+    expect(Object.keys(outcome as object).sort()).toEqual(["note", "review"]); // 无 extra 键
+  });
+
+  it("勾选加打字：勾选的方面进 next 的 extra，原话进 next 的 note", async () => {
+    const t = fakeAsk({
+      ...specify,
+      [REVIEW_DIMENSIONS_QUESTION_ID]: { selected: ["架构与设计", "可测试性"], custom: USER_TEXT },
+    });
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+
+    const dimensions = ["architecture-and-design", "testability"];
+    expect(outcome).toEqual({
+      review: { dispatch: true, dimensions },
+      extra: { review: { dimensions } },
+      note: USER_TEXT,
+    });
+  });
+
+  it("既没勾选也没文字（跳过）：判未作答", async () => {
+    const t = fakeAsk(specify);
+    const outcome = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx);
+
+    expect(outcome).toEqual({ unanswered: { id: REVIEW_DIMENSIONS_QUESTION_ID } });
+  });
+
+  it("勾选了未知方面文案：fail-loud 抛错，不流转成 next", async () => {
+    const t = fakeAsk({ ...specify, [REVIEW_DIMENSIONS_QUESTION_ID]: { selected: ["不存在的方面"] } });
+    const cause = await askReviewStageQuestions({ ask: t.ask, specTitleOf }, ctx).catch((e: unknown) => e);
+
+    expect((cause as Error).message).toContain("未知的评审方面文案");
+    expect(isStageUnanswered(cause)).toBe(false);
   });
 });
 
@@ -217,24 +287,17 @@ describe("批准阶段问题", () => {
 
   it("三个选项文案不随 spec 的 tier 变化", async () => {
     const tiers = [true, false];
-    const optionSets = [];
     for (const tierHasUiOrApi of tiers) {
       const t = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [DESIGN_PROCEED_OPTIONS.DECLINE] } });
       await askDesignStageQuestion({ ask: t.ask, specTitleOf }, { ...ctx, tierHasUiOrApi });
-      optionSets.push(labelsOf(t.requests[0]!));
+      expect(labelsOf(t.requests[0]!)).toEqual(DESIGN_PROCEED_LABELS);
     }
-    expect(optionSets).toHaveLength(tiers.length);
-    for (const labels of optionSets) expect(labels).toEqual(DESIGN_PROCEED_LABELS);
   });
 
-  it("选项 → { proceed, scope } 映射（自由输入不 proceed，进 note）", () => {
+  it("选项 → { proceed, scope } 映射", () => {
     expect(designNextFromChoice(DESIGN_PROCEED_OPTIONS.AUTO)).toEqual({ design: { proceed: true, scope: "auto" } });
     expect(designNextFromChoice(DESIGN_PROCEED_OPTIONS.DOC_ONLY)).toEqual({ design: { proceed: true, scope: "doc-only" } });
     expect(designNextFromChoice(DESIGN_PROCEED_OPTIONS.DECLINE)).toEqual({ design: { proceed: false, scope: "auto" } });
-    expect(designNextFromChoice(DESIGN_PROCEED_OPTIONS.OTHER, "只补 wireframe")).toEqual({ // OTHER = 自由输入映射键（题面不提供）
-
-      design: { proceed: false, scope: "auto", note: "只补 wireframe" },
-    });
     expect(() => designNextFromChoice("自造选项")).toThrow(/自造选项/);
   });
 
@@ -242,16 +305,6 @@ describe("批准阶段问题", () => {
     const t = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [DESIGN_PROCEED_LABELS[1]] } });
     expect(await askDesignStageQuestion({ ask: t.ask, specTitleOf }, ctx)).toEqual({
       design: { proceed: true, scope: "doc-only" },
-    });
-  });
-
-  it("用户跳过未作答：抛 StageQuestionUnanswered；自由输入进 note（proceed=false）", async () => {
-    const skipped = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: {} });
-    const cause = await askDesignStageQuestion({ ask: skipped.ask, specTitleOf }, ctx).catch((e: unknown) => e);
-    expect(isStageQuestionUnanswered(cause)).toBe(true);
-    const typed = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [], custom: "只补 wireframe" } });
-    expect(await askDesignStageQuestion({ ask: typed.ask, specTitleOf }, ctx)).toEqual({
-      design: { proceed: false, scope: "auto", note: "只补 wireframe" },
     });
   });
 });
