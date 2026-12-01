@@ -160,6 +160,7 @@ import {
   fillSpecTitle,
   DESIGN_PROCEED_QUESTION_TEMPLATE,
   REVIEW_DISPATCH_QUESTION_TEMPLATE,
+  stageHintOf,
 } from "../../host/collab/stage-questions.js";
 import type { TransitionSpecCollabDeps } from "../../host/tools/transition-spec.js";
 
@@ -180,7 +181,7 @@ const USER_TEXT = "重点看并发安全";
 const CONFIRM_AGREED = { answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] };
 
 describe("transition_spec 阶段问题的发起条件", () => {
-  it("送审流转：流转确认同意后发起阶段问题（是否派专家评审），next 携带 review 裁决", async () => {
+  it("送审流转：流转确认同意后发起阶段问题（是否派专家评审），next 为指令对象（action=dispatch-review-auto）", async () => {
     const f = makeTransitionSpecFixture({
       from: "draft",
       answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, REVIEW_AUTO_ANSWER],
@@ -191,11 +192,11 @@ describe("transition_spec 阶段问题的发起条件", () => {
     // 题干常量区分：第二次提问 = 送审阶段问题（是否派专家评审）
     expect(f.askCalls[1]?.questions[0]?.id).toBe(REVIEW_DISPATCH_QUESTION_ID);
     expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(REVIEW_DISPATCH_QUESTION_TEMPLATE, "probe"));
-    expect(result.next).toEqual({ review: { dispatch: true, dimensions: "auto" } });
+    expect(result.next).toEqual({ action: "dispatch-review-auto", hint: stageHintOf("dispatch-review-auto") });
     expect(f.specs.calls).toHaveLength(1);
   });
 
-  it("批准流转：流转确认同意后发起阶段问题（是否做设计），next 携带 design 裁决", async () => {
+  it("批准流转：流转确认同意后发起阶段问题（是否做设计），next 为指令对象（action=design-auto）", async () => {
     const f = makeTransitionSpecFixture({
       from: "awaiting_approval",
       answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, DESIGN_AUTO_ANSWER],
@@ -206,7 +207,7 @@ describe("transition_spec 阶段问题的发起条件", () => {
     // 题干常量区分：第二次提问 = 批准阶段问题（是否做设计）
     expect(f.askCalls[1]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID);
     expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
-    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
     expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]);
   });
 
@@ -217,7 +218,7 @@ describe("transition_spec 阶段问题的发起条件", () => {
     expect(f.askCalls).toHaveLength(1); // 仅阶段问题，无流转确认
     expect(f.askCalls[0]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID);
     expect(f.askCalls[0]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
-    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
     expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]);
   });
 });
@@ -307,6 +308,36 @@ describe("transition_spec 流转确认（表驱动）", () => {
     });
   }
 
+  describe("确认未决（跳过 / 只打字）按未决处理，不按拒绝", () => {
+    const CONFIRM_ID = "forge-transition-spec-confirm";
+    /** 协作态不变 + spec 不流转 */
+    const expectNotTransitioned = async (f: ReturnType<typeof makeTransitionSpecFixture>) => {
+      const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
+      expect(f.askCalls).toHaveLength(1);
+      expect(f.specs.calls).toEqual([]);
+      expect(result.spec.specStatus).toBe("draft");
+      expect(result.next).toBeNull();
+      return result;
+    };
+
+    it("AC1 确认被跳过: spec 不流转，不报 ERR_SPEC_TRANSITION_DECLINED，收束回合", async () => {
+      const f = makeTransitionSpecFixture({ from: "draft", answers: [{ answers: [{ id: CONFIRM_ID, selected: [] }] }] });
+      const result = await expectNotTransitioned(f);
+      expect(result.notice).toContain("未流转");
+      expect(f.concludeTurnCalls).toHaveLength(1);
+    });
+
+    it("AC2/AC3 确认只有文字: spec 不流转（不发阶段问题），用户原话回传在 notice 中，不收束回合", async () => {
+      const f = makeTransitionSpecFixture({
+        from: "draft",
+        answers: [{ answers: [{ id: CONFIRM_ID, selected: [], custom: USER_TEXT }] }],
+      });
+      const result = await expectNotTransitioned(f);
+      expect(result.notice).toContain(USER_TEXT);
+      expect(f.concludeTurnCalls).toHaveLength(0);
+    });
+  });
+
   it("AC1 确认问询载荷：文案写明起点状态与目标状态（断言落在 ask 调用入参上）", async () => {
     const f = makeTransitionSpecFixture({
       from: "draft",
@@ -345,23 +376,23 @@ const REVIEW_MAPPING_ROWS: readonly {
   selected: readonly string[];
   followUp?: { selected: readonly string[] };
   custom?: string;
-  expected: { review: { dispatch: boolean; dimensions: "auto" | readonly string[] } };
+  expected: { action: "dispatch-review-auto" | "dispatch-review-focused" | "no-review"; extra?: { review: { dimensions: readonly string[] } } };
 }[] = [
   {
-    name: "推荐：dispatch=true 且 dimensions=auto",
+    name: "推荐：dispatch-review-auto",
     selected: [REVIEW_DISPATCH_OPTIONS.AUTO],
-    expected: { review: { dispatch: true, dimensions: "auto" } },
+    expected: { action: "dispatch-review-auto" },
   },
   {
     name: "指定维度：追问多选，dimensions 落所勾选项的取值数组",
     selected: [REVIEW_DISPATCH_OPTIONS.SPECIFY],
     followUp: { selected: ["架构与设计", "可测试性"] },
-    expected: { review: { dispatch: true, dimensions: ["architecture-and-design", "testability"] } },
+    expected: { action: "dispatch-review-focused", extra: { review: { dimensions: ["architecture-and-design", "testability"] } } },
   },
   {
-    name: "不派：dispatch=false",
+    name: "不派：no-review",
     selected: [REVIEW_DISPATCH_OPTIONS.DECLINE],
-    expected: { review: { dispatch: false, dimensions: "auto" } },
+    expected: { action: "no-review" },
   },
 ];
 
@@ -457,8 +488,8 @@ describe("transition_spec 多选阶段问询的应答归属", () => {
     const f = makeTransitionSpecFixture({ from: "draft", answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }) });
     const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
 
-    expect(result.next).toEqual({ review: { dispatch: true, dimensions: "auto" }, note: USER_TEXT });
-    expect(Object.keys(result.next as object).sort()).toEqual(["note", "review"]);
+    expect(result.next).toEqual({ action: "dispatch-review-focused", hint: stageHintOf("dispatch-review-focused"), note: USER_TEXT });
+    expect(Object.keys(result.next as object).sort()).toEqual(["action", "hint", "note"]);
   });
 
   it("勾选加打字：勾选的方面进 next 的 extra，原话进 next 的 note", async () => {
@@ -469,7 +500,7 @@ describe("transition_spec 多选阶段问询的应答归属", () => {
     const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as StageOutcome;
 
     const dimensions = ["architecture-and-design", "testability"];
-    expect(result.next).toEqual({ review: { dispatch: true, dimensions }, extra: { review: { dimensions } }, note: USER_TEXT });
+    expect(result.next).toEqual({ action: "dispatch-review-focused", hint: stageHintOf("dispatch-review-focused"), extra: { review: { dimensions } }, note: USER_TEXT });
     expect(f.specs.calls).toEqual([{ slug: "probe", to: "awaiting_approval" }]);
   });
 
@@ -484,7 +515,7 @@ describe("transition_spec 多选阶段问询的应答归属", () => {
   });
 });
 
-describe("transition_spec 送审作答 → next.review 映射（表驱动，四行）", () => {
+describe("transition_spec 送审作答 → next.action 映射（表驱动，三行）", () => {
   for (const row of REVIEW_MAPPING_ROWS) {
     it(row.name, async () => {
       const answers: unknown[] = [
@@ -497,7 +528,9 @@ describe("transition_spec 送审作答 → next.review 映射（表驱动，四�
       const f = makeTransitionSpecFixture({ from: "draft", answers });
       const result = (await f.run({ slug: "probe", to: "awaiting_approval" })) as { next: unknown };
 
-      expect(result.next).toEqual(row.expected);
+      const next = result.next as { action: string; hint: string };
+      expect(next).toMatchObject(row.expected);
+      expect(next.hint).toBe(stageHintOf(next.action));
       expect(f.specs.calls).toEqual([{ slug: "probe", to: "awaiting_approval" }]); // 映射不阻流转
     });
   }
@@ -508,26 +541,26 @@ const DESIGN_MAPPING_ROWS: readonly {
   name: string;
   selected: readonly string[];
   custom?: string;
-  expected: { design: { proceed: boolean; scope: "auto" | "doc-only" } };
+  expected: { action: "design-auto" | "design-doc-only" | "no-design" };
 }[] = [
   {
-    name: "推荐：proceed=true 且 scope=auto",
+    name: "推荐：design-auto",
     selected: [DESIGN_PROCEED_OPTIONS.AUTO],
-    expected: { design: { proceed: true, scope: "auto" } },
+    expected: { action: "design-auto" },
   },
   {
-    name: "只做部分：scope=doc-only",
+    name: "只做部分：design-doc-only",
     selected: [DESIGN_PROCEED_OPTIONS.DOC_ONLY],
-    expected: { design: { proceed: true, scope: "doc-only" } },
+    expected: { action: "design-doc-only" },
   },
   {
-    name: "不做设计：proceed=false",
+    name: "不做设计：no-design，hint 逐字固定",
     selected: [DESIGN_PROCEED_OPTIONS.DECLINE],
-    expected: { design: { proceed: false, scope: "auto" } },
+    expected: { action: "no-design" },
   },
 ];
 
-describe("transition_spec 批准作答 → next.design 映射（表驱动，三行）", () => {
+describe("transition_spec 批准作答 → next.action 映射（表驱动，三行）", () => {
   for (const row of DESIGN_MAPPING_ROWS) {
     it(row.name, async () => {
       const f = makeTransitionSpecFixture({
@@ -539,7 +572,10 @@ describe("transition_spec 批准作答 → next.design 映射（表驱动，三�
       });
       const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
 
-      expect(result.next).toEqual(row.expected);
+      const next = result.next as { action: string; hint: string };
+      expect(next).toMatchObject(row.expected);
+      expect(next.hint).toBe(stageHintOf(next.action));
+      if (row.expected.action === "no-design") expect(next.hint).toBe("不做设计；等用户下一步指令，不自行开始拆解任务。");
       expect(f.specs.calls).toEqual([{ slug: "probe", to: "approved" }]); // 映射不阻流转
     });
   }
@@ -607,7 +643,7 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
       DESIGN_PROCEED_OPTIONS.DOC_ONLY,
       DESIGN_PROCEED_OPTIONS.DECLINE,
     ]);
-    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
   });
 
   it("tier 既不含 ui 也不含 api：题面与取值同上", async () => {
@@ -622,7 +658,7 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
       DESIGN_PROCEED_OPTIONS.DOC_ONLY,
       DESIGN_PROCEED_OPTIONS.DECLINE,
     ]);
-    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
   });
 
   it("specInfoOf 缺席：题面与取值同上，题干标题回退锚 slug", async () => {
@@ -630,7 +666,7 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
 
     expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
-    expect(result.next).toEqual({ design: { proceed: true, scope: "auto" } });
+    expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
   });
 });
 
@@ -744,19 +780,174 @@ describe("transition_spec 阶段问题被取消：结束回合并交还用户，
   });
 });
 
-describe("transition_spec 输出 schema：成功支显式声明可为 null 的 next 字段", () => {
-  it("next 走 enter_spec slug 先例的 oneOf 双支——object 支 + null 支，properties 显式声明", async () => {
-    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
-    // withFailureVariant 老式写法：output.schema = { oneOf: [成功支, 失败支] }，取成功支
-    const schema = tool.output.schema as {
-      oneOf: readonly [{ properties: { next?: { oneOf?: readonly { type?: string }[] } } }, unknown];
-    };
-    const success = schema.oneOf[0];
+// ─────────────────────────────────────────────────────────────────────────────
+// 定义机械与 next 的形态（AGENTS §1.10 + spec-stage-handoff 方案二）：工具经 defineTool
+// 定义；成功支顶层严格、嵌套开放；next 的参数位 extra 按 action 族分型（评审类带
+// review.dimensions、设计类带 design.scope，用 oneOf 表达），用户原话 note 位于 extra
+// 之外；schema 过官方方言校验器，并由同一 schema 派生 StageNext 类型（编译期钉：
+// 下方 extra 家族错配的 @ts-expect-error 必须保持成立）。
+// ─────────────────────────────────────────────────────────────────────────────
 
-    const next = success.properties.next;
-    expect(next).toBeDefined(); // additionalProperties: false 下必须显式声明
-    const branches = next?.oneOf?.map((b) => b.type);
-    expect(branches).toContain("object");
-    expect(branches).toContain("null");
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+  validateJsonSchemaValue,
+  type InferValue,
+  type JsonSchemaNode,
+} from "@deepseek-ai/dsh-tools";
+import {
+  REVIEW_DIMENSIONS,
+  STAGE_ACTIONS,
+  STAGE_NEXT_SPEC,
+  designNextFromChoice,
+  reviewNextFromChoice,
+  reviewNextFromDimensionLabels,
+  type StageNext,
+} from "../../host/collab/stage-questions.js";
+
+/** next 的一族（评审族 / 设计族）：action 枚举 + 固定形状的 extra + 与 extra 并列的 note。 */
+interface NextFamily {
+  readonly additionalProperties: boolean;
+  readonly properties: {
+    readonly action: { readonly enum: readonly string[] };
+    readonly extra: {
+      readonly type: string;
+      readonly properties: Record<string, { readonly type: string; readonly additionalProperties: boolean; readonly properties: Record<string, { readonly type: string; readonly enum?: readonly string[]; readonly items?: { readonly enum?: readonly string[] } }> }>;
+    };
+    readonly note: { readonly type: string };
+  };
+}
+
+/** 成功支里的 next 两族（按序：评审族、设计族）。 */
+function nextFamiliesOf(tool: ReturnType<typeof createTransitionSpecTool>): readonly [NextFamily, NextFamily] {
+  const schema = tool.output.schema as { oneOf: readonly [{ readonly additionalProperties: boolean; readonly properties: Record<string, unknown> }, unknown] };
+  const success = schema.oneOf[0];
+  expect(success.additionalProperties).toBe(false);
+  expect(Object.keys(success.properties).sort()).toEqual(["next", "notice", "spec"]);
+  const [review, design] = (success.properties.next as { oneOf: readonly [NextFamily, NextFamily, { readonly type: string }] }).oneOf;
+  return [review, design];
+}
+describe("transition_spec 经 defineTool 定义（AGENTS §1.10）", () => {
+  it("入参根为官方编译形态，输出 schema 过官方方言校验器", () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    expect(tool.parameters.type).toBe("object");
+    expect("additionalProperties" in tool.parameters).toBe(false);
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema as JsonSchemaNode)).not.toThrow();
+  });
+
+  it("违规入参经 defineTool 前置校验先拒（ToolArgsError），执行体不触达", async () => {
+    const ask = makeAskFace();
+    const specs = makeSpecsService("approved");
+    const tool = createTransitionSpecTool({ specs: specs as never, collab: inactiveCollabDeps(ask.face) });
+
+    const cause = await tool.execute({ slug: 123, to: "approved" }, {} as SpecToolExecFace).catch((e: unknown) => e);
+
+    expect(cause).toBeInstanceOf(Error);
+    expect((cause as Error).name).toBe("ToolArgsError");
+    expect(specs.calls).toEqual([]);
+  });
+
+  it("成功支顶层不开放多余键，嵌套 object 节点一律开放", () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    // 嵌套 object 节点（next 两族 + extra + 其内层）必须 additionalProperties: true
+    const [review, design] = nextFamiliesOf(tool);
+    for (const family of [review, design]) {
+      expect(family.additionalProperties).toBe(true);
+      expect(family.properties.extra.type).toBe("object");
+      // extra 内层（review / design）同为开放 object 节点
+      for (const inner of Object.values(family.properties.extra.properties)) {
+        expect(inner.type).toBe("object");
+        expect(inner.additionalProperties).toBe(true);
+      }
+    }
+  });
+});
+
+describe("transition_spec 的 next：extra 按 action 族分型（oneOf），note 在 extra 之外", () => {
+  it("next 为「评审族 | 设计族 | null」三支，两族的 action 枚举互斥且合起来恰为六个封闭值", () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    const [review, design] = nextFamiliesOf(tool);
+    const schema = tool.output.schema as { oneOf: readonly [{ properties: { next: { oneOf: readonly unknown[] } } }, unknown] };
+
+    expect(schema.oneOf[0].properties.next.oneOf).toHaveLength(3); // 评审族 | 设计族 | null
+    expect([...review.properties.action.enum].sort()).toEqual(["dispatch-review-auto", "dispatch-review-focused", "no-review"]);
+    expect([...design.properties.action.enum].sort()).toEqual(["design-auto", "design-doc-only", "no-design"]);
+    expect([...review.properties.action.enum, ...design.properties.action.enum].sort()).toEqual([...STAGE_ACTIONS].sort());
+  });
+
+  it("评审族的 extra 带 review.dimensions（取值为四个固定方面），设计族的 extra 带 design.scope", () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    const [review, design] = nextFamiliesOf(tool);
+
+    expect(Object.keys(review.properties.extra.properties)).toEqual(["review"]);
+    const dimensions = review.properties.extra.properties.review?.properties.dimensions;
+    expect(dimensions?.type).toBe("array"); // 枚举落在数组元素上
+    expect([...(dimensions?.items?.enum ?? [])].sort()).toEqual(
+      REVIEW_DIMENSIONS.map((entry) => entry.value).sort(),
+    );
+    expect(Object.keys(design.properties.extra.properties)).toEqual(["design"]);
+    expect(design.properties.extra.properties.design?.properties.scope?.type).toBe("string");
+    expect([...(design.properties.extra.properties.design?.properties.scope?.enum ?? [])]).toEqual(["auto", "doc-only"]);
+  });
+
+  it("note 与 extra 并列声明在 next 层，extra 内没有 note", () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    for (const family of nextFamiliesOf(tool)) {
+      expect(Object.keys(family.properties).sort()).toEqual(["action", "extra", "hint", "note"]);
+      expect(family.properties.note.type).toBe("string");
+      expect("note" in family.properties.extra.properties).toBe(false);
+      for (const inner of Object.values(family.properties.extra.properties)) {
+        expect("note" in inner.properties).toBe(false);
+      }
+    }
+  });
+
+  it("StageNext 由同一 schema 派生：extra 的家族与 action 绑定（错配是编译错误）", () => {
+    const focused: StageNext = {
+      action: "dispatch-review-focused",
+      hint: "派评审",
+      extra: { review: { dimensions: ["architecture-and-design"] } },
+      note: "用户原话",
+    };
+    const design: StageNext = { action: "design-auto", hint: "做设计", extra: { design: { scope: "auto" } } };
+    // 同一 schema 的派生类型：构造函数产出直接可赋值
+    const produced: readonly StageNext[] = [reviewNextFromChoice("不派评审，等我自己审阅"), designNextFromChoice("不做设计")];
+    expect([focused.action, design.action, ...produced.map((n) => n.action)]).toHaveLength(4);
+
+    // 嵌套对象按规则开放（不剥键），所以「note 不在 extra 内」只钉在 schema 形状上（见上）；
+    // 家族绑定则由判别联合在编译期拦截：
+    // @ts-expect-error 设计类 action 不能携带评审族的 extra
+    const wrongFamily: StageNext = { action: "design-auto", hint: "做设计", extra: { review: { dimensions: ["testability"] } } };
+
+    expect(wrongFamily.action).toBe("design-auto");
+
+    // schema 即类型真源：由 STAGE_NEXT_SPEC 推导出的值类型与 StageNext 同一
+    const sameType: InferValue<typeof STAGE_NEXT_SPEC> = focused;
+    const sameTypeBack: StageNext = sameType;
+    expect(sameTypeBack.action).toBe("dispatch-review-focused");
+  });
+
+  it("构造出的 next 与工具真实返回值过官方校验器零违规；家族错配的 extra 被拒", async () => {
+    const tool = createTransitionSpecTool({ specs: makeSpecsService("draft") as never });
+    const schema = tool.output.schema as JsonSchemaNode;
+    const hint = stageHintOf("dispatch-review-focused");
+    const valid: readonly unknown[] = [
+      { spec: { slug: "probe" }, next: { action: "design-auto", hint, extra: { design: { scope: "doc-only" } }, note: "原话" } },
+      { spec: { slug: "probe" }, next: null },
+      { spec: { slug: "probe" }, next: null, notice: "未流转" },
+      { spec: { slug: "probe" } },
+      { spec: { slug: "probe" }, next: reviewNextFromDimensionLabels(["架构与设计"]) },
+      { spec: { slug: "probe" }, next: reviewNextFromChoice("不派评审，等我自己审阅") },
+    ];
+    for (const value of valid) expect(validateJsonSchemaValue(schema, value)).toEqual([]);
+
+    const mismatch = { spec: {}, next: { action: "design-auto", hint, extra: { review: { dimensions: ["testability"] } } } };
+    expect(validateJsonSchemaValue(schema, mismatch).join("\n")).toMatch(/must match exactly one oneOf branch/);
+    // 顶层不开放多余键：多出一个 rogue 键 = 成功支与失败支都不匹配，整体被拒
+    const extraKey = { spec: {}, next: null, rogue: 1 };
+    expect(validateJsonSchemaValue(schema, extraKey).join("\n")).toMatch(/must match exactly one oneOf branch \(matched 0\)/);
+    // 对照：去掉 rogue 键即零违规
+    expect(validateJsonSchemaValue(schema, { spec: {}, next: null })).toEqual([]);
   });
 });

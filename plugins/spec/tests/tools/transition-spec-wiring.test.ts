@@ -97,7 +97,7 @@ const CONFIRM_AGREE_ANSWER = {
   answers: [{ id: "forge-transition-spec-confirm", selected: ["同意流转"] }],
 };
 const REVIEW_AUTO_ANSWER = {
-  answers: [{ id: "forge-spec-review-dispatch", selected: ["派评审，维度按 spec 内容自动确定（推荐）"] }],
+  answers: [{ id: "forge-spec-review-dispatch", selected: ["派评审，评审方面按 spec 内容确定"] }],
 };
 
 describe("transition_spec 装配接线（协作状态读缝 + 提问通道缝）", () => {
@@ -148,11 +148,12 @@ describe("transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       // 送审流转：协作态 → 提问通道被使用（未接线形态：collab 缝缺席 → 零提问 → 本断言红）
       const result = (await transition.execute({ slug: "wiring-probe", to: "awaiting_approval" }, exec)) as {
         spec: { specStatus: string };
-        next?: { review?: { dispatch: boolean } } | null;
+        next?: { action?: string; hint?: string } | null;
       };
       expect(ask.asked.length).toBe(2); // 流转确认 + 送审阶段问题
       expect(result.spec.specStatus).toBe("awaiting_approval");
-      expect(result.next?.review?.dispatch).toBe(true);
+      expect(result.next?.action).toBe("dispatch-review-auto");
+      expect(typeof result.next?.hint).toBe("string");
     } finally {
       dispose();
     }
