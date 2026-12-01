@@ -211,7 +211,7 @@ const DESIGN_ACTION_BY_OPTION: Record<DesignProceedOption, (typeof DESIGN_ACTION
 
 /** 一动作一句的 hint 模板（固定中文短句；穷举由类型保证，新增 action 漏句即编译失败）。 */
 const STAGE_HINT_TEMPLATES: Record<StageAction, string> = {
-  "dispatch-review-auto": "派专家评审，重点评审方面按 spec 内容确定。",
+  "dispatch-review-auto": "派多位专家交叉评审，重点评审方面按 spec 内容确定。",
   "dispatch-review-focused": "派专家评审，重点评审方面按用户勾选项确定。",
   "no-review": "不派专家评审；等用户自行审阅，不自行开始评审。",
   "design-auto": "做设计，范围按 spec 内容确定。",
