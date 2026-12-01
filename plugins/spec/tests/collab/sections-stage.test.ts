@@ -207,7 +207,7 @@ describe("forge:spec 段含「事实自己查，决策才问人」规则（3.3 A
   it("协作规则条目在场", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).toContain("事实自己查，决策才问人");
-    expect(text).toContain("事实用工具现查");
-    expect(text).toContain("取舍与裁决才经提问问用户");
+    expect(text).toContain("代码、文档、目录这些事实自己去查");
+    expect(text).toContain("需要用户取舍的才问");
   });
 });
