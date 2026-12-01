@@ -455,6 +455,8 @@ export function createAddTasksTool(deps: {
           }
           // spec 拆解复核提示（固定文本，无条件化、零阶段指示——spec「add_tasks 回执提示」）
           lines.push("本批由 spec 拆解而来时，派发前委派 task-reviewer 复核。");
+          // 执行授权提示（固定文本——覆盖拆解后到任务循环启动前的提示词空窗，spec-stage-handoff §四）
+          lines.push("是否执行任务由用户明确指示。");
         } else {
           lines.push(`add_tasks rejected — ${r.errors?.length ?? 0} violation(s), nothing was written. Fix every item and resubmit the whole batch:`);
           for (const e of r.errors ?? []) {

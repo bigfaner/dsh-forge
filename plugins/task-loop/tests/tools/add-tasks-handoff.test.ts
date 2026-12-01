@@ -42,6 +42,22 @@ beforeEach(() => {
   h = createTasksHarness();
 });
 
+describe("add_tasks 成功回执", () => {
+  const HINT = "是否执行任务由用户明确指示";
+
+  it("拆解成功回执含「是否执行任务由用户明确指示」", () => {
+    const tool = toolWith(() => null);
+    const text = tool.output.render({}, { ok: true, slug: "spec-demo", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => p.text).join("\n");
+    expect(text).toContain(HINT);
+  });
+
+  it("拒绝回执不含该句", () => {
+    const tool = toolWith(() => null);
+    const text = tool.output.render({}, { ok: false, slug: "spec-demo", errors: [] } as never).map((p) => p.text).join("\n");
+    expect(text).not.toContain(HINT);
+  });
+});
+
 describe("add_tasks 写 spec 交接事件", () => {
   it("spec 由已批准转入实现中：向当前会话写入交接事件，载荷含 spec 的 slug", async () => {
     const session = sessionWithAppend();
