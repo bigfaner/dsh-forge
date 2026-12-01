@@ -39,7 +39,7 @@ import {
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace } from "./faces.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
-import { withSessionIdentity } from "./tools/faces.js";
+import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
 
@@ -252,6 +252,28 @@ function declareTaskLoopDirKeys(ctx: unknown, diag: (line: string, level?: DiagL
   }
 }
 
+/**
+ * 未知键丢弃包装（注册链最外层——spec §2.2）：按工具自身 parameters.properties 已声明的
+ * 属性名过滤入参对象根，未声明键移除后传内层；调用顺序固定为 宿主 → 丢弃 → 会话身份注入
+ * （withSessionIdentity）→ 事件准备（tool-family.ts 的 forgeEvents.prepare）→ 执行体，
+ * 即丢弃在 withSessionIdentity 之外。含未知键的调用不拒绝（入参根放开）；非对象根原样
+ * 透传（前置校验面语义不变）。defineTool 产物 parameters 根为 type:object + properties，
+ * 已声明属性名从其键集读出。
+ */
+export function withUnknownKeyDrop(definition: TaskToolDefinitionFace): TaskToolDefinitionFace {
+  const declared = new Set(Object.keys(definition.parameters.properties));
+  return {
+    ...definition,
+    execute: async (args: unknown, exec: TaskToolExecFace): Promise<unknown> => {
+      const filtered =
+        args !== null && typeof args === "object" && !Array.isArray(args)
+          ? Object.fromEntries(Object.entries(args as Record<string, unknown>).filter(([key]) => declared.has(key)))
+          : args;
+      return definition.execute(filtered, exec);
+    },
+  };
+}
+
 /** 具名服务 provide（常驻 provider——装配期一次，零 provide 降级径由装配面承担）。 */
 function provideResidentServices(ctx: unknown, services: TaskLoopAssembly, diag: (line: string, level?: DiagLevel) => void): void {
   const reflect = (ctx as TaskLoopPluginCtx).reflect;
@@ -273,7 +295,7 @@ function provideResidentServices(ctx: unknown, services: TaskLoopAssembly, diag:
 
 /**
  * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
- * 工具族 11 员（add_tasks + 6 任务动词 + impl_checkpoint 双员 + dispatch/stop；
+ * 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop；
  * 注册 disposer 全量回收（unmount 撤回）；单枚注册抛错不再静默截断（loud 缝——plugin-forge
  * registerToolLoud 先例，失败 error 留痕其余照常）。缝缺席/劣形 = 工具面零注册 + warn 留痕
  * （降级诚实不阻载——单装全链不可达的根因即本缝遗漏）。
@@ -295,9 +317,11 @@ export function registerToolFamily(
   const disposers: (() => void)[] = [];
   for (const definition of family.tools) {
     try {
-      // 会话身份注入（bug e7e6a3bc——官方 ToolRunContext 只携 agent.session.id，注册缝
-      // withSessionIdentity 填 exec.sessionId 顶层子面；dispatch/stop 两环同缝覆盖）
-      disposers.push(register(withSessionIdentity(definition)));
+      // 注册链包装顺序（spec §2.2）：宿主 → 未知键丢弃（withUnknownKeyDrop，最外层）→
+      // 会话身份注入（withSessionIdentity，bug e7e6a3bc——官方 ToolRunContext 只携
+      // agent.session.id，填 exec.sessionId 顶层子面）→ 事件准备（tool-family.ts 的
+      // forgeEvents.prepare）→ 执行体；dispatch/stop 两环同缝覆盖
+      disposers.push(register(withUnknownKeyDrop(withSessionIdentity(definition))));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       diag(`[task-loop] tool register failed (${definition.name}): ${message}`, "error");
