@@ -11,7 +11,7 @@
 
 ### 1.3 插件可移植性
 - **装配缝归属插件域**：插件包（`packages/plugins/*` 与根级 `plugins/*`，如 git-worktree、task-loop）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
-- **plugins 只依赖 lib，不依赖 packages（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰 `packages/*` 的实现、契约或基元——契约与基元归 lib，插件才可能脱离 dsh-forge 的 packages 独立发版。**机械面全在 lint**（`scripts/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经 `scripts/lint-imports.plugins-baseline.json` 文件级基线只减不增，清账缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
+- **plugins 只依赖 lib，不依赖 packages（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰 `packages/*` 的实现、契约或基元——契约与基元归 lib，插件才可能脱离 dsh-forge 的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经文件级基线只减不增，缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
   - **例外**：行尾 `// raw-import` 豁免须在执行记录说明理由，且不得用于「契约/基元改走 lib」这类本该修依赖边的事——豁免只给真正的过渡期兼容，不给绕路。
   - **新增插件姿势**：依赖只写 `@dsh-forge/lib-*` 子路径 + 官方 `@deepseek-ai/*` + peer cordis；跨插件协作走 ctx 服务键（`EXPERTS_SERVICE_KEY` 先例），不走 import 另一插件。
 
@@ -95,7 +95,7 @@
 |---|---|---|
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
 | fmt | `node node_modules/oxlint/bin/oxlint -c oxlint.config.ts --fix <路径>` | 无独立 formatter；oxlint --fix 承担自动修复 |
-| lint | `node scripts/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` / `node scripts/lint-<名>.mjs` |
+| lint | `node scripts/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
 | test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e` |
 
 - **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`scripts/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。

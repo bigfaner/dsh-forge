@@ -6,10 +6,10 @@ import { defineConfig } from 'oxlint'
  *
  * 分工（均在根 `pnpm lint` 即 G0 内）：
  * - 运行期边界（web 禁 import @dsh-forge/{core,knowledge}）+ SC2 无投影禁令
- *   （禁 fs.watch/chokidar 类监听回流）在 scripts/lint-imports.mjs——oxlint 1.86
+ *   （禁 fs.watch/chokidar 类监听回流）在 lints/lint-imports.mjs——oxlint 1.86
  *   未实现 no-restricted-syntax，故以零依赖 import 扫描器机械执行；
- * - 令牌 lint（样式零裸值）在 scripts/lint-tokens.mjs——CSS 与内联样式不在 oxlint 解析面；
- * - 规则自证：scripts/lint-selftest.mjs（负样例种植 → 拦截断言 → 清理），每次 G0 重跑。
+ * - 令牌 lint（样式零裸值）在 lints/lint-tokens.mjs——CSS 与内联样式不在 oxlint 解析面；
+ * - 规则自证：lints/lint-selftest.mjs（负样例种植 → 拦截断言 → 清理），每次 G0 重跑。
  */
 
 const MSG_BASE =

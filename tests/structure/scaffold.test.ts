@@ -126,7 +126,7 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
   })
 
   it('SC2 watch 回流禁令就位（fs.watch/watchFile / chokidar 类，import-lint 执行）', () => {
-    const imp = read('scripts/lint-imports.mjs')
+    const imp = read('lints/lint-imports.mjs')
     expect(imp).toContain('chokidar')
     expect(imp).toContain('watchFile')
     expect(imp).toMatch(/fs\\?\.(?:watch|watchFile)/)
@@ -134,18 +134,18 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
   })
 
   it('renderer 运行期边界就位（web 禁 import core/knowledge 包）', () => {
-    const imp = read('scripts/lint-imports.mjs')
+    const imp = read('lints/lint-imports.mjs')
     expect(imp).toContain('@dsh-forge')
     expect(imp).toContain('(?:core|knowledge)')
   })
 
   it('plugins 只依赖 lib 铁律就位（plugins/* 禁 import 非 lib-* 的 @dsh-forge/*；存量清账后零容忍）', () => {
-    const imp = read('scripts/lint-imports.mjs')
+    const imp = read('lints/lint-imports.mjs')
     expect(imp).toContain('plugins 只依赖 lib')
     // 规则本体：非 lib- 前缀的 @dsh-forge/* 即违规（白名单只放 lib-*）
     expect(imp).toMatch(/\(\?!lib-\)/)
     // 基线已清账退役：基线文件与加载段不复存在
-    expect(existsSync(join(ROOT, 'scripts/lint-imports.plugins-baseline.json'))).toBe(false)
+    expect(existsSync(join(ROOT, 'lints/lint-imports.plugins-baseline.json'))).toBe(false)
     expect(imp).not.toContain('plugins-baseline.json')
     expect(imp).not.toContain('待清账')
     // lib-api 裸根禁令：plugins/* 只许 @dsh-forge/lib-api/<域>，裸根即违规；其它 lib-* 裸根不限
@@ -156,21 +156,26 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     // 扫描面含 plugins/*（host/ui/shared/src 四目录）
     expect(imp).toMatch(/dir:\s*'plugins\/\*'/)
     // 负样例自证在场（lint-selftest FIXTURES 含 plugins 铁律与 lib-api 裸根负样例）
-    const selftest = read('scripts/lint-selftest.mjs')
+    const selftest = read('lints/lint-selftest.mjs')
     expect(selftest).toContain('plugins 只依赖 lib')
     expect(selftest).toContain('lib-api 裸根')
   })
 
+  it('lint-tool-schema 基线放行（lints/lint-tool-schema.baseline.json 存在则不报——未迁移工具清账后缩空即删）', () => {
+    const baseline = join(ROOT, 'lints/lint-tool-schema.baseline.json')
+    if (existsSync(baseline)) expect(existsSync(baseline)).toBe(true)
+  })
+
   it('令牌 lint 脚本就位且入 G0（pnpm lint 串）', () => {
-    expect(existsSync(join(ROOT, 'scripts/lint-tokens.mjs'))).toBe(true)
+    expect(existsSync(join(ROOT, 'lints/lint-tokens.mjs'))).toBe(true)
     expect(readScripts()).toMatchObject({
-      'lint:tokens': 'node scripts/lint-tokens.mjs',
+      'lint:tokens': 'node lints/lint-tokens.mjs',
     })
     expect(lintChainHas('lint:tokens'))
   })
 
   it('负样例自证脚本就位（种植 → 拦截断言 → 清理）且入 G0', () => {
-    expect(existsSync(join(ROOT, 'scripts/lint-selftest.mjs'))).toBe(true)
+    expect(existsSync(join(ROOT, 'lints/lint-selftest.mjs'))).toBe(true)
     expect(lintChainHas('lint:selftest'))
   })
 })

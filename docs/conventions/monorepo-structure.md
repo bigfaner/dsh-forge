@@ -28,8 +28,8 @@ domains: [monorepo, pnpm, project-references, module-boundary, base-business, la
 
 ### TECH-monorepo-003: 运行期边界
 
-**Requirement**: ① renderer（apps/web）禁 import `@dsh-forge/{core,knowledge}`——只经 IPC RPC（`@dsh-forge/lib-api` 通道常量）与数据内核通信（`scripts/lint-imports.mjs` 机械执行，行尾 `// raw-import` 豁免须在执行记录说明理由）；② 插件族对 core 只依赖服务接口类型（faces.ts 结构化最小面，运行期 Cordis `inject` 解析，无实现级 import，插件可独立发版）；③ core 包内知识域 ↛ forge 域（目录边界 + lint，为未来知识域抽包保留边界）；④ core 与插件族（task-loop/spec/knowledge/project 等）不进任何 import 图给 web——经 profile 装配进入运行时。
-**Source**: feature/dsh-forge-p1-mvp TECH-003（tech-design §包间协作规则 / scripts/lint-imports.mjs）+ feature/dsh-forge-m2-pipeline（tech-design §提示词与技能资产，drift 修订：单插件 → 插件族）+ feature/dsh-forge-m3-bootstrap-presets（tech-design §边界与依赖变化 1-2，drift 修订：+spec 包 + driver 白名单）+ plugins-remediation-m1-legacy-retirement 阶段 B（边界清单去旧双包，机械禁令以 scripts/lint-imports.mjs 现值为准）
+**Requirement**: ① renderer（apps/web）禁 import `@dsh-forge/{core,knowledge}`——只经 IPC RPC（`@dsh-forge/lib-api` 通道常量）与数据内核通信（`lints/lint-imports.mjs` 机械执行，行尾 `// raw-import` 豁免须在执行记录说明理由）；② 插件族对 core 只依赖服务接口类型（faces.ts 结构化最小面，运行期 Cordis `inject` 解析，无实现级 import，插件可独立发版）；③ core 包内知识域 ↛ forge 域（目录边界 + lint，为未来知识域抽包保留边界）；④ core 与插件族（task-loop/spec/knowledge/project 等）不进任何 import 图给 web——经 profile 装配进入运行时。
+**Source**: feature/dsh-forge-p1-mvp TECH-003（tech-design §包间协作规则 / lints/lint-imports.mjs）+ feature/dsh-forge-m2-pipeline（tech-design §提示词与技能资产，drift 修订：单插件 → 插件族）+ feature/dsh-forge-m3-bootstrap-presets（tech-design §边界与依赖变化 1-2，drift 修订：+spec 包 + driver 白名单）+ plugins-remediation-m1-legacy-retirement 阶段 B（边界清单去旧双包，机械禁令以 lints/lint-imports.mjs 现值为准）
 
 ### TECH-monorepo-005: web 双入口零运行时共享（client bundle 自含）
 

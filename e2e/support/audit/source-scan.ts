@@ -1,5 +1,5 @@
 // 5.3 审计锚源码扫描引擎（Hard Rule：审计锚必须自动化——grep/构建图/测试断言落 test 面）。
-// 形制沿 G0 import 扫描器（scripts/lint-imports.mjs——行级正则 + 注释剥离），差异：
+// 形制沿 G0 import 扫描器（lints/lint-imports.mjs——行级正则 + 注释剥离），差异：
 //   · 块注释以空格替身（保行号——findings 可定位到行）；
 //   · .md 文件不剥离（markdown 无注释语法，剥离会误吞 URL 的 //）——技能文本引用扫描面；
 //   · 行尾 `audit-allow` 豁免（使用须在执行记录说明理由——raw-import 同口径）。
