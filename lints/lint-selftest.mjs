@@ -196,7 +196,7 @@ try {
   // —— import 边界面（SC2 watch + RPC）：单次扫描，逐样例断言 ——
   const impFixtures = FIXTURES.filter((f) => f.imp)
   if (impFixtures.length > 0) {
-    const res = runNode('scripts/lint-imports.mjs')
+    const res = runNode('lints/lint-imports.mjs')
     const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
     for (const f of impFixtures) {
       const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
@@ -217,7 +217,7 @@ try {
 
   // —— 令牌 lint 面：负样例断言拦截 + 豁免正样例断言放行 ——
   const tokenFixtures = FIXTURES.filter((f) => f.token)
-  const tok = runNode('scripts/lint-tokens.mjs')
+  const tok = runNode('lints/lint-tokens.mjs')
   const tokOut = `${tok.stdout ?? ''}${tok.stderr ?? ''}`
   for (const fx of tokenFixtures) {
     const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')

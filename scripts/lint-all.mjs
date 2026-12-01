@@ -28,10 +28,10 @@ const TEST_TYPE_PROJECTS = [
 
 const STEPS = [
   { name: 'lint:ox', args: [join(ROOT, 'node_modules/oxlint/bin/oxlint'), '-c', 'oxlint.config.ts', '.'] },
-  { name: 'lint:imports', args: [join(ROOT, 'scripts/lint-imports.mjs')] },
-  { name: 'lint:tokens', args: [join(ROOT, 'scripts/lint-tokens.mjs')] },
+  { name: 'lint:imports', args: [join(ROOT, 'lints/lint-imports.mjs')] },
+  { name: 'lint:tokens', args: [join(ROOT, 'lints/lint-tokens.mjs')] },
   { name: 'lint:shell-spawn', args: [join(ROOT, 'lints/lint-shell-spawn.mjs')] },
-  { name: 'lint:selftest', args: [join(ROOT, 'scripts/lint-selftest.mjs')] },
+  { name: 'lint:selftest', args: [join(ROOT, 'lints/lint-selftest.mjs')] },
   { name: 'lint:types', args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'] },
   ...TEST_TYPE_PROJECTS.map((project) => ({
     name: `lint:test-types ${project}`,
