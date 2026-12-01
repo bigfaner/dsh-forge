@@ -2,7 +2,8 @@
 // 负样例自证（G0 组成部分）—— AC2/AC3/AC4 的机械自证：
 //   种植违规样例文件（`_lintneg_*` 前缀，落在真实目录树上以命中 override 文件域）
 //   → 分别断言被 oxlint（三条依赖铁律）/ lint-imports（SC2 watch + RPC 边界）/
-//     lint-tokens（令牌零裸值）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）
+//     lint-tokens（令牌零裸值）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
+//     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
@@ -127,6 +128,20 @@ const FIXTURES = [
     path: 'apps/web/src/styles/_lintpos_raw_exempt.css',
     code: `.x { padding: 6px; /* dsw-raw 自测豁免：官方行语言刻度 */ gap: 4px; }\n`,
     tokenExempt: true,
+  },
+  {
+    // tool-schema 规则 1 负样例：name/output/execute 三件套工具对象字面量未经 defineTool 包裹
+    // （schema 嵌套行开放，保证只有规则 1 命中——归因面单一）
+    path: 'plugins/forge/host/_lintneg_tool_schema_r1.ts',
+    code: `export const t = {\n  name: 'neg-tool-schema-r1',\n  output: { schema: { type: 'object', properties: { row: { type: 'object', additionalProperties: true, properties: {} } } }, render: () => '' },\n  execute: async () => ({}),\n}\n`,
+    toolSchema: ['rule1:'],
+  },
+  {
+    // tool-schema 规则 2 负样例：defineTool 包裹（带 import，不真实解析——lint 只走 AST）
+    // 且嵌套行对象显式 additionalProperties: false（顶层严格、嵌套开放的方言约定：嵌套必须 true）
+    path: 'plugins/forge/host/_lintneg_tool_schema_r2.ts',
+    code: `import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const t = defineTool({\n  name: 'neg-tool-schema-r2',\n  output: { schema: { type: 'object', additionalProperties: false, properties: { row: { type: 'object', additionalProperties: false, properties: {} } } }, render: () => '' },\n  execute: async () => ({}),\n})\n`,
+    toolSchema: ['rule2:'],
   },
   {
     // tool-schema 负样例：嵌套 type:'object' 缺 additionalProperties: true 仍报（顶层豁免不外溢）
@@ -290,7 +305,7 @@ try {
       }
     }
   }
-  // —— 工具 schema 面：负样例断言拦截 + 顶层豁免正样例断言放行 ——
+  // —— 工具 schema 面：负样例断言拦截（逐样例逐规则行命中）+ 顶层豁免正样例断言放行 ——
   const toolSchemaFixtures = FIXTURES.filter((f) => f.toolSchema)
   if (toolSchemaFixtures.length > 0) {
     const sch = runNode('lints/lint-tool-schema.mjs')
