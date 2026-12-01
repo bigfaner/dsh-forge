@@ -951,3 +951,103 @@ describe("transition_spec 的 next：extra 按 action 族分型（oneOf），not
     expect(validateJsonSchemaValue(schema, { spec: {}, next: null })).toEqual([]);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 回执文本（bug 6996ce2e）：模型不感知弹框提问过程，全靠工具返回识别用户决定——
+// 有 next 时首行明示「用户已在问询弹框中做出决定」，给 hint 原文与按动作展开的要点，
+// 不附 JSON 序列化文本。
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e）", () => {
+  const DECISION_HEAD = "用户已在问询弹框中做出决定：";
+  const textOf = (f: ReturnType<typeof makeTransitionSpecFixture>, args: Record<string, unknown>) =>
+    f.run(args).then((r) => f.tool.output.render({}, r)[0]?.text ?? "");
+
+  it("送审勾选方面：首行明示弹框决定，列用户勾选的方面（中文文案）与备注，无 JSON", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "draft",
+      answers: reviewWithDimensionsAnswer({ selected: ["架构与设计", "可测试性"], custom: USER_TEXT }),
+    });
+    const text = await textOf(f, { slug: "probe", to: "awaiting_approval" });
+
+    expect(text).toContain("spec transitioned: probe → [awaiting_approval]");
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("dispatch-review-focused")}`);
+    expect(text).toContain("- 重点评审方面：架构与设计、可测试性");
+    expect(text).toContain(`- 备注：${USER_TEXT}`);
+    expect(text).not.toContain("architecture-and-design");
+    expect(text).not.toContain('{"');
+  });
+
+  it("送审只打字（无勾选）：hint 原文 + 备注", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }) });
+    const text = await textOf(f, { slug: "probe", to: "awaiting_approval" });
+
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("dispatch-review-focused")}`);
+    expect(text).toContain(`- 备注：${USER_TEXT}`);
+    expect(text).not.toContain("重点评审方面：");
+  });
+
+  it("送审 auto：hint 原文 + 「评审方面按 spec 内容确定」", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [REVIEW_AUTO_ANSWER] });
+    const text = await textOf(f, { slug: "probe", to: "awaiting_approval", user_granted: true });
+
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("dispatch-review-auto")}`);
+    expect(text).toContain("- 评审方面按 spec 内容确定");
+    expect(text).not.toContain("备注");
+    expect(text).not.toContain('{"');
+  });
+
+  it("不派评审：hint 原文 + 「不派评审，等用户审阅」", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "draft",
+      answers: [{ answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [REVIEW_DISPATCH_OPTIONS.DECLINE] }] }],
+    });
+    const text = await textOf(f, { slug: "probe", to: "awaiting_approval", user_granted: true });
+
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("no-review")}`);
+    expect(text).toContain("- 不派评审，等用户审阅");
+    expect(text).not.toContain('{"');
+  });
+
+  it("批准 auto：hint 原文 + 设计范围「按 spec 内容确定」", async () => {
+    const f = makeTransitionSpecFixture({ from: "awaiting_approval", answers: [DESIGN_AUTO_ANSWER] });
+    const text = await textOf(f, { slug: "probe", to: "approved", user_granted: true });
+
+    expect(text).toContain("spec transitioned: probe → [approved]");
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("design-auto")}`);
+    expect(text).toContain("- 设计范围：按 spec 内容确定");
+    expect(text).not.toContain('{"');
+  });
+
+  it("批准 doc-only：设计范围「只出设计文档」", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "awaiting_approval",
+      answers: [{ answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [DESIGN_PROCEED_OPTIONS.DOC_ONLY] }] }],
+    });
+    const text = await textOf(f, { slug: "probe", to: "approved", user_granted: true });
+
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("design-doc-only")}`);
+    expect(text).toContain("- 设计范围：只出设计文档");
+    expect(text).not.toContain('{"');
+  });
+
+  it("不做设计：只给 hint 原文", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "awaiting_approval",
+      answers: [{ answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [DESIGN_PROCEED_OPTIONS.DECLINE] }] }],
+    });
+    const text = await textOf(f, { slug: "probe", to: "approved", user_granted: true });
+
+    expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("no-design")}`);
+    expect(text).not.toContain("设计范围");
+    expect(text).not.toContain('{"');
+  });
+
+  it("notice 分支（未决）不出现「已做出决定」", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [{ answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [] }] }] });
+    const text = await textOf(f, { slug: "probe", to: "awaiting_approval", user_granted: true });
+
+    expect(text).not.toContain(DECISION_HEAD);
+    expect(text).toContain("未流转");
+  });
+});

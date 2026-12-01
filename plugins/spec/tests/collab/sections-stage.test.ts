@@ -109,6 +109,19 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     expect(lines).toHaveLength(7);
   });
 
+  it("awaiting_approval → 评审规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
+    expect(text).toContain("【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：");
+    expect(text).not.toContain("用户要求派专家评审时");
+  });
+
+  it("approved → 设计规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
+    expect(text).toContain(
+      "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+    );
+  });
+
   it("awaiting_approval → 段头后接评审规则，仅用户要求派评审时生效（prompt-sections 6.3）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     const lines = text.split("\n");
@@ -118,7 +131,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       "当前阶段：待评审（awaiting_approval），自 2026-11-20 17:30 起；",
     ]);
     expect(lines.slice(3)).toEqual([
-      "【评审规则】用户要求派专家评审时：",
+      "【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：",
       "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
       "- 每个方面挑一位对口的专家，不按人头凑数。",
       "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
@@ -131,7 +144,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     const lines = text.split("\n");
     expect(lines.slice(3)).toEqual([
       "【设计与拆解规则】",
-      "- 做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+      "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
       `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（design.md、wireframe.md、prototype\\、api-handbook.md）。`,
       "- 拆解任务用 to-tasks 技能。",
       "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
@@ -247,9 +260,9 @@ describe("状态段不描述程序自动行为（spec-stage-handoff 13）", () =
     expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"))).toContain("是否执行任务由用户明确指示");
   });
 
-  it("awaiting_approval 段：评审规则只在用户要求派评审时生效；不按 next.review 指令执行", () => {
+  it("awaiting_approval 段：评审规则前提为弹框或消息中要求；不按 next.review 指令执行", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("用户要求派专家评审时");
+    expect(text).toContain("用户在问询弹框或对话消息中要求派评审时即执行");
     for (const token of ["next.review", "next.design", "transition_spec", "dispatch", "【Spec 阶段】"]) {
       expect(text, `待评审段命中「${token}」`).not.toContain(token);
     }

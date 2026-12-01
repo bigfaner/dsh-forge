@@ -258,7 +258,7 @@ function pendingAcceptanceOf(handoffs: readonly string[], querySpec: SpecStatusQ
 
 /**
  * 阶段规则 + 「接下来可做」（纯规则部分，不含段头）——prompt-sections 第三节逐阶段：
- * draft 成文规则 / awaiting_approval 评审规则（仅用户要求派评审时生效）/ approved 设计与
+ * draft 成文规则 / awaiting_approval 评审规则（弹框或消息中要求派评审时执行）/ approved 设计与
  * 拆解规则 / in_progress 指向任务循环 / awaiting_acceptance 验收规则 / completed 冻结规则。
  * 状态不在边表内 → 空串（只出段头）。
  */
@@ -283,7 +283,7 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
       ];
     case "awaiting_approval":
       return [
-        "【评审规则】用户要求派专家评审时：",
+        "【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：",
         "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
         "- 每个方面挑一位对口的专家，不按人头凑数。",
         "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
@@ -291,7 +291,7 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
     case "approved":
       return [
         "【设计与拆解规则】",
-        "- 做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+        "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
         // 设计产物目录 = spec 文档目录下的 design 子目录（绝对路径）
         ...(specsDir === undefined
           ? []

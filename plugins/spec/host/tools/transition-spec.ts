@@ -38,6 +38,7 @@ import {
   askDesignStageQuestion,
   askReviewStageQuestions,
   isStageUnanswered,
+  REVIEW_DIMENSIONS,
   STAGE_NEXT_SPEC,
   type StageNext,
   type StageQuestionOutcome,
@@ -204,7 +205,7 @@ export function createTransitionSpecTool(deps: {
         const v = value as unknown as { spec: SpecRow; next?: StageNext | null; notice?: string };
         const lines = specSnapshotLines(v.spec);
         if (v.notice !== undefined) return [...formatOk(`spec 未流转: ${v.spec.slug}（停留 [${v.spec.specStatus}]）`, [v.notice, ...lines])];
-        if (v.next !== undefined && v.next !== null) lines.push(`- next: ${v.next.hint} | ${JSON.stringify(v.next)}`);
+        if (v.next !== undefined && v.next !== null) lines.push(...stageDecisionLines(v.next));
         return [...formatOk(`spec transitioned: ${v.spec.slug} → [${v.spec.specStatus}]`, lines)];
       },
         },
@@ -316,6 +317,42 @@ export function createTransitionSpecTool(deps: {
       })) as TransitionSpecValue;
     },
   }) as unknown as SpecToolDefinition;
+}
+
+/**
+ * 阶段决定的回执行（bug 6996ce2e）：模型不感知弹框提问过程，全靠工具返回识别用户决定——
+ * 首行明示决定来自用户在问询弹框中的选择，随后给 hint 原文与按动作展开的可读要点
+ * （方面/范围取中文文案；note 为用户原话），不附 JSON 序列化文本。
+ */
+function stageDecisionLines(next: StageNext): string[] {
+  const lines = ["用户已在问询弹框中做出决定：", `- 指令：${next.hint}`];
+  // 嵌套行对象开放（additionalProperties:true）——方面数组按运行期形状读取
+  const extra = next.extra;
+  const review = extra !== undefined && "review" in extra ? extra.review : undefined;
+  const rawDimensions = typeof review === "object" && review !== null && "dimensions" in review ? review.dimensions : undefined;
+  const dimensions: readonly unknown[] = Array.isArray(rawDimensions) ? rawDimensions : [];
+  const labels = REVIEW_DIMENSIONS.filter((entry) => dimensions.includes(entry.value)).map((entry) => entry.label);
+  switch (next.action) {
+    case "dispatch-review-focused":
+      if (labels.length > 0) lines.push(`- 重点评审方面：${labels.join("、")}`);
+      break;
+    case "dispatch-review-auto":
+      lines.push("- 评审方面按 spec 内容确定");
+      break;
+    case "no-review":
+      lines.push("- 不派评审，等用户审阅");
+      break;
+    case "design-auto":
+      lines.push("- 设计范围：按 spec 内容确定");
+      break;
+    case "design-doc-only":
+      lines.push("- 设计范围：只出设计文档");
+      break;
+    case "no-design":
+      break;
+  }
+  if (next.note !== undefined) lines.push(`- 备注：${next.note}`);
+  return lines;
 }
 
 /** 提问通道现查收束（askOf 缺席/现查抛错 = fail-loud ERR_SPEC_CONFIRM_UNAVAILABLE） */
