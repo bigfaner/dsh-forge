@@ -21,10 +21,6 @@
     "plugins/spec/host/tools/query-spec.ts",
     "plugins/spec/host/tools/roadmap-tools.ts",
     "plugins/spec/host/tools/transition-spec.ts",
-    "plugins/spec/host/tools/update-spec.ts",
-    "plugins/task-loop/host/tools/query-task.ts",
-    "plugins/task-loop/host/tools/review-task-ac.ts",
-    "plugins/task-loop/host/tools/transition-task.ts",
-    "plugins/task-loop/host/tools/update-task.ts"
+    "plugins/spec/host/tools/update-spec.ts"
   ]
 }

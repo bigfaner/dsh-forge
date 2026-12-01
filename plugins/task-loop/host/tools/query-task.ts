@@ -4,6 +4,13 @@
 // 时间线渲染最近 50 行并附总行数提示，截断只在渲染层、域动词仍返回完整时间线）。
 // 定位 = 域动词薄封装：读动词 queryTask（query.ts），本文件只做 snake_case 入参解析 +
 // 快照文本投影。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
+// 顶层 additionalProperties:false，嵌套快照对象开放；失败支经 lib-api tool-failure-spec
+// 单源包裹（typed 域错误 → 失败 DTO）。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
 import { requireArgsObject, requiredString } from "./args.js";
@@ -14,14 +21,46 @@ const TOOL = "query_task";
 /** 时间线渲染截断上限（只作用于渲染层；域动词返回完整时间线——spec 查询节） */
 const RECORD_RENDER_LIMIT = 50;
 
-const QUERY_TASK_PARAMETERS = {
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套快照/行对象开放） */
+const QUERY_TASK_OUTPUT_SPEC = withFailureVariantSpec({
   type: "object",
+  additionalProperties: false,
   properties: {
-    slug: { type: "string", description: "Container slug of the task (feature directory name or proposal slug)." },
-    local_id: { type: "string", description: "Local id of the task." },
+    task: { type: "object", additionalProperties: true, required: true, description: "Current task snapshot." },
+    container: { type: "object", additionalProperties: true, required: true, description: "Owning container (slug)." },
+    prerequisites: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      required: true,
+      description: "Prerequisite task summaries, each with its edge origin (always present).",
+    },
+    waitingOnMe: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      required: true,
+      description: "Successor task summaries waiting on this one (always present).",
+    },
+    records: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      required: true,
+      description: "Full execution timeline entries; rendering truncates to the most recent slice (always present).",
+    },
+    sessions: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      required: true,
+      description: "Attached sessions, link/record typed (always present).",
+    },
+    latestSettlement: {
+      type: "object",
+      additionalProperties: true,
+      description: "Latest settlement of the task when it has settlement history (seq/result/acResults/createdAt).",
+    },
   },
-  required: ["slug", "local_id"],
-} as const;
+} as const);
+
+type QueryTaskToolValue = InferValue<typeof QUERY_TASK_OUTPUT_SPEC>;
 
 /** record 时间线行（verb/from→to/note/payload/digest——照旧语义投影） */
 function recordLine(note: string | undefined, verb: string, from: string | undefined, to: string | undefined, actor: string, sessionId: string | undefined, digest: string | undefined): string {
@@ -32,8 +71,9 @@ function recordLine(note: string | undefined, verb: string, from: string | undef
 
 /** QueryTaskResult → 模型可见文本（✓ 首行 + 快照键值行 + 四节恒投影）；
  *  时间线截断只在渲染层：超上限时渲染最近 50 行并附总行数提示 */
-function renderQueryResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
-  const v = value as QueryTaskResult;
+function renderQueryResult(_args: unknown, value: QueryTaskToolValue): readonly { readonly type: "text"; readonly text: string }[] {
+  if (isForgeToolFailure(value)) return [...formatFailure(value)];
+  const v = value as unknown as QueryTaskResult;
   const t = v.task;
   const entries = [
     `- type: ${t.taskType}${t.priority !== undefined ? `, priority ${t.priority}` : ""}, complexity ${t.complexity}`,
@@ -96,35 +136,33 @@ export function createQueryTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
 }): TaskToolDefinitionFace {
-  return {
+  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
+  // TaskToolDefinitionFace 消费面（编译产物运行期已过 assertObjectJsonSchema，见契约测试）。
+  return defineTool({
     name: TOOL,
     description:
       "Query one task by its container slug and local id. Always returns the current snapshot plus four fixed sections: prerequisites (each with its edge origin), successor tasks waiting on this one, the execution timeline (recent slice with a total count hint when truncated), and attached sessions (dispatch vs execution). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
-    parameters: QUERY_TASK_PARAMETERS,
+    parameters: {
+      slug: { type: "string", required: true, description: "Container slug of the task (feature directory name or proposal slug)." },
+      local_id: { type: "string", required: true, description: "Local id of the task." },
+    },
     output: {
-      schema: {
-        type: "object",
-        properties: {
-          task: { type: "object", description: "Current task snapshot." },
-          container: { type: "object", description: "Owning container (slug)." },
-          prerequisites: { type: "array", items: { type: "object" }, description: "Prerequisite task summaries, each with its edge origin (always present)." },
-          waitingOnMe: { type: "array", items: { type: "object" }, description: "Successor task summaries waiting on this one (always present)." },
-          records: { type: "array", items: { type: "object" }, description: "Full execution timeline entries; rendering truncates to the most recent slice (always present)." },
-          sessions: { type: "array", items: { type: "object" }, description: "Attached sessions, link/record typed (always present)." },
-        },
-        required: ["task", "container", "prerequisites", "waitingOnMe", "records", "sessions"],
+      schema: QUERY_TASK_OUTPUT_SPEC,
+      render(_args, value) {
+        return [...renderQueryResult(_args, value)];
       },
-      render: renderQueryResult,
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryTaskResult> {
-      const a = requireArgsObject(args, TOOL);
-      const slug = requiredString(a, "slug", TOOL);
-      const localId = requiredString(a, "local_id", TOOL);
-      return queryTask(deps.verbDeps, {
-        projectKey: deps.resolveProjectKey(exec),
-        taskRef: { slug, localId },
-        include: { prerequisites: true, waitingOnMe: true, records: true, sessions: true },
-      });
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryTaskToolValue> {
+      return (await callToolFace(async () => {
+        const a = requireArgsObject(args, TOOL);
+        const slug = requiredString(a, "slug", TOOL);
+        const localId = requiredString(a, "local_id", TOOL);
+        return queryTask(deps.verbDeps, {
+          projectKey: deps.resolveProjectKey(exec),
+          taskRef: { slug, localId },
+          include: { prerequisites: true, waitingOnMe: true, records: true, sessions: true },
+        });
+      })) as QueryTaskToolValue;
     },
-  };
+  }) as unknown as TaskToolDefinitionFace;
 }

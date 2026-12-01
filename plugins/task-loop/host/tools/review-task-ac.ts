@@ -12,6 +12,13 @@
 // 判据清单写进回执；落库——追加一条结算记录（原记录保留），evidence_json 增 source=review
 // 字段（EVIDENCE_SOURCE_KEY 契约常量单源），commit_hash 为空；全部达成 success、任一未达成
 // blocked。定位 = 域动词薄封装（tools-thin-wrapper 机检适用）。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导（results「至少 1 项」为方言外约束，留在执行点显式拒绝），返回值
+// 由 output.schema 推导；成功支顶层 additionalProperties:false，失败支经 lib-api
+// tool-failure-spec 单源包裹（typed 域错误 → 失败 DTO）。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { workerSourceTaskOf } from "../dispatch-core/assemble.js";
 import type { ReviewTaskAcItem, ReviewTaskAcResult, TasksService } from "../domain/tasks/service.js";
 import { requireArgsObject, requiredString } from "./args.js";
@@ -22,7 +29,40 @@ const TOOL = "review_task_ac";
 /** 注册名单源常量（tools-registration 期望名单与 worker deny 名单同锚） */
 export const REVIEW_TASK_AC_TOOL = TOOL;
 
-/** results 项形状收窄（criterion/met/evidence 三者必填——缺失/劣形即拒） */
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套行对象开放） */
+const REVIEW_TASK_AC_OUTPUT_SPEC = withFailureVariantSpec({
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    taskId: { type: "string", required: true },
+    accepted: { type: "boolean", required: true, description: "Verdicts passed task-domain validation." },
+    results: {
+      type: "array",
+      items: { type: "object", additionalProperties: true },
+      required: true,
+      description: "Per-verdict alignment face (matched = definition | settlement; alignedTo + alignment = exact | prefix | none).",
+    },
+    unaligned: { type: "array", items: { type: "string" }, required: true, description: "Definition criteria not aligned by any verdict." },
+    absorbed: { type: "array", items: { type: "string" }, required: true, description: "Unalignable latest-settlement items absorbed via sources." },
+    settlementSeq: { type: "number", required: true, description: "Seq of the appended review settlement row." },
+    result: { type: "string", required: true, description: "Appended settlement result: success when all verdicts met, blocked otherwise." },
+    derivedFixTaskRef: {
+      type: "object",
+      additionalProperties: true,
+      description: "Present only when any verdict is unmet: the auto-derived fix card (existing fix chain — the source task is blocked and resumes when the fix completes).",
+      properties: {
+        slug: { type: "string", required: true, description: "Container slug of the derived fix card." },
+        localId: { type: "string", required: true, description: "Local id of the derived fix card (fix-N)." },
+      },
+    },
+    note: { type: "string", description: "Review notes echoed back when the call carried one." },
+  },
+} as const);
+
+type ReviewTaskAcToolValue = InferValue<typeof REVIEW_TASK_AC_OUTPUT_SPEC>;
+
+/** results 项形状收窄（criterion/met/evidence 三者必填——缺失/劣形即拒；数组至少 1 项为
+ *  方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——spec 已裁决） */
 function reviewItemsOf(a: Record<string, unknown>): ReviewTaskAcItem[] {
   const raw = a["results"];
   if (!Array.isArray(raw) || raw.length === 0) {
@@ -76,7 +116,9 @@ export function createReviewTaskAcTool(deps: {
   readonly tasks: Pick<TasksService, "reviewTaskAc">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
 }): TaskToolDefinitionFace {
-  return {
+  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
+  // TaskToolDefinitionFace 消费面（编译产物运行期已过 assertObjectJsonSchema，见契约测试）。
+  return defineTool({
     name: TOOL,
     description:
       "Review a task's acceptance criteria as the main agent (main session only — worker sessions are rejected). " +
@@ -90,69 +132,40 @@ export function createReviewTaskAcTool(deps: {
       "receipt previews the alignment face: which definition criterion each verdict aligned to (exact/prefix/none) " +
       "and which definition criteria remain unaligned.",
     parameters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        slug: { type: "string", description: "Container slug of the reviewed task." },
-        local_id: { type: "string", description: "Local id of the reviewed task." },
-        results: {
-          type: "array",
-          minItems: 1,
-          description:
-            "Review verdicts, one per criterion; each item {criterion, met, evidence, sources?} with criterion, met " +
-            "and evidence required. Criterion must be the definition criterion text verbatim, or the settled " +
-            "criterion text verbatim (normalization tolerates full-width/half-width and outer whitespace drift only). " +
-            "sources lists the worker settlement item texts this verdict absorbs — their union must cover every " +
-            "unalignable item of the task's latest settlement.",
-          items: {
-            type: "object",
-            properties: {
-              criterion: { type: "string", description: "Reviewed criterion text — a task definition criterion or a historical settlement item." },
-              met: { type: "boolean", description: "Whether you verified this criterion against the original evidence and code." },
-              evidence: { type: "string", description: "The proof you checked (test/command + result, or code anchor)." },
-              sources: {
-                type: "array",
-                items: { type: "string" },
-                description: "Absorbed worker settlement item texts (verbatim from the task's latest settlement).",
-              },
+      slug: { type: "string", required: true, description: "Container slug of the reviewed task." },
+      local_id: { type: "string", required: true, description: "Local id of the reviewed task." },
+      results: {
+        type: "array",
+        required: true,
+        description:
+          "Review verdicts, one per criterion (at least one item); each item {criterion, met, evidence, sources?} " +
+          "with criterion, met and evidence required. Criterion must be the definition criterion text verbatim, or " +
+          "the settled criterion text verbatim (normalization tolerates full-width/half-width and outer whitespace " +
+          "drift only). sources lists the worker settlement item texts this verdict absorbs — their union must " +
+          "cover every unalignable item of the task's latest settlement.",
+        items: {
+          type: "object",
+          additionalProperties: true,
+          description: "One reviewed acceptance criterion verdict.",
+          properties: {
+            criterion: { type: "string", description: "Reviewed criterion text — a task definition criterion or a historical settlement item." },
+            met: { type: "boolean", description: "Whether you verified this criterion against the original evidence and code." },
+            evidence: { type: "string", description: "The proof you checked (test/command + result, or code anchor)." },
+            sources: {
+              type: "array",
+              items: { type: "string" },
+              description: "Absorbed worker settlement item texts (verbatim from the task's latest settlement).",
             },
-            required: ["criterion", "met", "evidence"],
           },
         },
-        note: { type: "string", description: "Optional free-form review notes (used as the appended settlement's summary/reason when present)." },
       },
-      required: ["slug", "local_id", "results"],
+      note: { type: "string", description: "Optional free-form review notes (used as the appended settlement's summary/reason when present)." },
     },
     output: {
-      schema: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          taskId: { type: "string" },
-          accepted: { type: "boolean", description: "Verdicts passed task-domain validation." },
-          results: {
-            type: "array",
-            items: { type: "object" },
-            description: "Per-verdict alignment face (matched = definition | settlement; alignedTo + alignment = exact | prefix | none).",
-          },
-          unaligned: { type: "array", items: { type: "string" }, description: "Definition criteria not aligned by any verdict." },
-          absorbed: { type: "array", items: { type: "string" }, description: "Unalignable latest-settlement items absorbed via sources." },
-          settlementSeq: { type: "number", description: "Seq of the appended review settlement row." },
-          result: { type: "string", description: "Appended settlement result: success when all verdicts met, blocked otherwise." },
-          derivedFixTaskRef: {
-            type: "object",
-            description: "Present only when any verdict is unmet: the auto-derived fix card (existing fix chain — the source task is blocked and resumes when the fix completes).",
-            properties: {
-              slug: { type: "string", description: "Container slug of the derived fix card." },
-              localId: { type: "string", description: "Local id of the derived fix card (fix-N)." },
-            },
-            required: ["slug", "localId"],
-          },
-        },
-        required: ["taskId", "accepted", "results", "unaligned", "absorbed", "settlementSeq", "result"],
-      },
-      render: (_args, value): readonly { readonly type: "text"; readonly text: string }[] => {
-        const v = value as ReviewTaskAcResult;
+      schema: REVIEW_TASK_AC_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)];
+        const v = value as unknown as ReviewTaskAcResult;
         const lines = [
           `✓ review accepted — ${v.taskId} (appended seq=${String(v.settlementSeq)}, result=${v.result})`,
           ...v.results.map((r) => {
@@ -172,7 +185,7 @@ export function createReviewTaskAcTool(deps: {
         return [{ type: "text", text: lines.join("\n") }];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<ReviewTaskAcResult> {
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<ReviewTaskAcToolValue> {
       // 主会话门（execute 面双保险——add_task ERR_WORKER_ADDTASK_DENIED 同族：任务裁决权
       // 归主会话；worker 会话 id 经 spawnClaimed 登记缝在册即拒，先于 projectKey 解析。
       // 会话身份取既有注入缝——withSessionIdentity 把官方 agent.session.id 填 exec.sessionId）
@@ -183,17 +196,19 @@ export function createReviewTaskAcTool(deps: {
             `settlements; workers settle outcomes via submit_task and AC adjudication belongs to the main session`,
         );
       }
-      const a = requireArgsObject(args, TOOL);
-      const slug = requiredString(a, "slug", TOOL);
-      const localId = requiredString(a, "local_id", TOOL);
-      const results = reviewItemsOf(a);
-      const note = a["note"];
-      return deps.tasks.reviewTaskAc({
-        projectKey: deps.resolveProjectKey(exec),
-        taskRef: { slug, localId },
-        results,
-        ...(typeof note === "string" && note !== "" ? { note } : {}),
-      });
+      return (await callToolFace(async () => {
+        const a = requireArgsObject(args, TOOL);
+        const slug = requiredString(a, "slug", TOOL);
+        const localId = requiredString(a, "local_id", TOOL);
+        const results = reviewItemsOf(a);
+        const note = a["note"];
+        return deps.tasks.reviewTaskAc({
+          projectKey: deps.resolveProjectKey(exec),
+          taskRef: { slug, localId },
+          results,
+          ...(typeof note === "string" && note !== "" ? { note } : {}),
+        });
+      })) as ReviewTaskAcToolValue;
     },
-  };
+  }) as unknown as TaskToolDefinitionFace;
 }

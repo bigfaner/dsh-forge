@@ -6,6 +6,7 @@
 // ④ t10 起受理即追加落库（evidence_json.source=review、commit_hash 空）——合法入参追加
 //    一条结算记录，原记录保留。
 import { describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createReviewTaskAcTool, REVIEW_TASK_AC_TOOL } from "../../host/tools/review-task-ac.js";
 import { forgetWorkerSourceTask, rememberWorkerSourceTask } from "../../host/dispatch-core/assemble.js";
 import { createTasksService } from "../../host/domain/tasks/service.js";
@@ -49,6 +50,45 @@ const validResults = [
   { criterion: DEF_A, met: true, evidence: "vitest run ac-match —— 全绿" },
   { criterion: SETTLED, met: false, evidence: "句末句号丢失，未达成", sources: [SETTLED] },
 ];
+
+describe("review_task_ac schema 面与入参前置校验（defineTool）", () => {
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const h = seed();
+    try {
+      const tool = toolOf(serviceOf(h));
+      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+      expect(tool.parameters.required).toEqual(["slug", "local_id", "results"]);
+      // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+      expect(tool.output.schema).toHaveProperty("oneOf");
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("results 缺席被前置校验拒（ToolArgsError，执行体不触达）", async () => {
+    const h = seed();
+    try {
+      const tool = toolOf(serviceOf(h));
+      await expect(tool.execute({ slug: "feat-x", local_id: "2.1" }, execOf("main-1"))).rejects.toThrow(ToolArgsError);
+      await expect(tool.execute({ slug: "feat-x", local_id: "2.1" }, execOf("main-1"))).rejects.toThrow(/results/);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("results 空数组在执行点被拒（方言外约束 minItems 降执行点——spec 已裁决）", async () => {
+    const h = seed();
+    try {
+      const tool = toolOf(serviceOf(h));
+      await expect(
+        tool.execute({ slug: "feat-x", local_id: "2.1", results: [] }, execOf("main-1")),
+      ).rejects.toThrow(/non-empty array/);
+    } finally {
+      h.dispose();
+    }
+  });
+});
 
 describe("review_task_ac 仅主会话可用", () => {
   it("worker 会话（workerSourceTasks 在册）调用被拒", async () => {

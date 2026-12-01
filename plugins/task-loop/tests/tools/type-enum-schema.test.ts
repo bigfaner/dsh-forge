@@ -15,8 +15,7 @@ const itemSchema = tool.parameters.properties["tasks"].items as {
 const updateTool = createUpdateTaskTool({ verbDeps: {} as never });
 
 describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1）", () => {
-  it("add_tasks 任务项 expert 必填（required 在场）", () => {
-    expect(itemSchema.required).toEqual(["local_id", "title", "expert", "facets"]);
+  it("add_tasks 任务项 expert 必填（字段在场；requiredness 属方言外收集制校验面——执行点逐项报全，不入 schema required）", () => {
     expect(Object.keys(itemSchema.properties)).toContain("expert");
     expect(itemSchema.properties["expert"]!.type).toBe("string");
   });
@@ -32,14 +31,13 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
     expect(updateTool.parameters.required).toEqual(["slug", "local_id"]);
   });
 
-  it("add_tasks 任务项 facets 词表封闭 = TASK_FACET_ENUM 单源（豁免域 + 非豁免域全集）", () => {
-    expect(itemSchema.properties["facets"]!.items!.enum).toBe(TASK_FACET_ENUM);
+  it("add_tasks 任务项 facets 词表封闭 = TASK_FACET_ENUM 单源（豁免域 + 非豁免域全集；defineTool 编译后为同值数组）", () => {
+    expect(itemSchema.properties["facets"]!.items!.enum).toEqual([...TASK_FACET_ENUM]);
   });
 
-  it("add_tasks schema 顶层恰 slug + tasks 两键且均必填；tasks 至少一项", () => {
+  it("add_tasks schema 顶层恰 slug + tasks 两键且均必填；tasks 至少一项为方言外约束（minItems 降执行点——spec 已裁决）", () => {
     expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "tasks"]);
     expect(tool.parameters.required).toEqual(["slug", "tasks"]);
-    expect(tool.parameters.properties["tasks"].minItems).toBe(1);
     expect(itemSchema.type).toBe("object");
   });
 

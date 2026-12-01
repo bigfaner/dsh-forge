@@ -2,6 +2,8 @@
 // + 合法转移（状态真化 + 时间线 reason/actor）+ 非法拒绝（合法目标清单）+ completed/in_progress
 // 占位守卫 + to_status 词表拒 + 在飞径循环面接线（slug 定位 / inFlight 身份核对 / driver.pause 接力）。
 import { beforeEach, describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
+import { isForgeToolFailure, type ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { transitionTask } from "../../host/domain/tasks/transition.js";
 import type { LoopDriver, LoopPauseResult, LoopRecord } from "../../host/loop/driver-face.js";
 import { createLoopRegistry } from "../../host/loop/registry.js";
@@ -62,11 +64,18 @@ const exec = {} as TaskToolExecFace;
 const ownerExec = { sessionId: "owner-1" } as TaskToolExecFace;
 
 describe("transition_task schema 面", () => {
-  it("顶层属性恰为 slug/local_id/to_status/reason，均必填，顶层严格", () => {
+  it("顶层属性恰为 slug/local_id/to_status/reason，均必填（作者方言逐属性 required——入参根隐式开放）", () => {
     const t = makeTool();
     expect(Object.keys(t.parameters.properties).sort()).toEqual(["local_id", "reason", "slug", "to_status"]);
     expect(t.parameters.required).toEqual(["slug", "local_id", "to_status", "reason"]);
-    expect(t.parameters.additionalProperties).toBe(false);
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const t = makeTool();
+    expect(() => assertObjectJsonSchema(t.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(t.output.schema)).not.toThrow();
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(t.output.schema).toHaveProperty("oneOf");
   });
 
   it("to_status enum 含 in_progress 在飞目标 interrupted（completed 与 in_progress 不在词表）", () => {
@@ -109,33 +118,36 @@ describe("transition_task 合法转移", () => {
 });
 
 describe("transition_task 非法转移拒绝", () => {
-  it("无边的转移被拒且状态不变，错误信息列出当前态全部合法目标", async () => {
+  it("无边的转移被拒且状态不变（typed 域错误 → 失败 DTO），错误信息列出当前态全部合法目标", async () => {
     seedTask(h, "alpha", "5", { status: "blocked" });
-    await expect(
-      makeTool().execute({ slug: "alpha", local_id: "5", to_status: "suspended", reason: "x" }, exec),
-    ).rejects.toThrow(/合法目标 \[pending, skipped, rejected\]/);
+    const r = (await makeTool().execute({ slug: "alpha", local_id: "5", to_status: "suspended", reason: "x" }, exec)) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as ForgeToolFailure).message).toMatch(/合法目标 \[pending, skipped, rejected\]/);
     const row = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(`t-alpha-5`) as { task_status: string };
     expect(row.task_status).toBe("blocked");
   });
 
-  it("completed 任务一律被拒", async () => {
+  it("completed 任务一律被拒（typed 域错误 → 失败 DTO）", async () => {
     seedTask(h, "alpha", "6", { status: "completed" });
     for (const to of ["pending", "suspended", "blocked", "skipped", "rejected"]) {
-      await expect(makeTool().execute({ slug: "alpha", local_id: "6", to_status: to, reason: "x" }, exec)).rejects.toThrow();
+      const r = (await makeTool().execute({ slug: "alpha", local_id: "6", to_status: to, reason: "x" }, exec)) as unknown;
+      expect(isForgeToolFailure(r)).toBe(true);
     }
   });
 
-  it("to_status = completed / in_progress 被词表拒", async () => {
+  it("to_status = completed / in_progress 被词表拒（作者方言 enum——defineTool 前置校验 ToolArgsError，执行体不触达）", async () => {
     seedTask(h, "alpha", "7", { status: "pending" });
+    await expect(makeTool().execute({ slug: "alpha", local_id: "7", to_status: "completed", reason: "x" }, exec)).rejects.toThrow(ToolArgsError);
     await expect(makeTool().execute({ slug: "alpha", local_id: "7", to_status: "completed", reason: "x" }, exec)).rejects.toThrow(/to_status/);
+    await expect(makeTool().execute({ slug: "alpha", local_id: "7", to_status: "in_progress", reason: "x" }, exec)).rejects.toThrow(ToolArgsError);
     await expect(makeTool().execute({ slug: "alpha", local_id: "7", to_status: "in_progress", reason: "x" }, exec)).rejects.toThrow(/to_status/);
   });
 
-  it("非 in_progress 任务转 interrupted 被拒（interrupted 仅在飞目标——经循环面）", async () => {
+  it("非 in_progress 任务转 interrupted 被拒（typed 域错误 → 失败 DTO；interrupted 仅在飞目标——经循环面）", async () => {
     seedTask(h, "alpha", "13", { status: "pending" });
-    await expect(
-      makeTool().execute({ slug: "alpha", local_id: "13", to_status: "interrupted", reason: "x" }, exec),
-    ).rejects.toThrow(/合法目标 \[suspended, blocked, skipped, rejected\]/);
+    const r = (await makeTool().execute({ slug: "alpha", local_id: "13", to_status: "interrupted", reason: "x" }, exec)) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as ForgeToolFailure).message).toMatch(/合法目标 \[suspended, blocked, skipped, rejected\]/);
   });
 
   it("in_progress 任务非循环目标被拒：pending/blocked/skipped/rejected 列出在飞合法目标；无活动循环 = 拒且指路对账，状态不变", async () => {

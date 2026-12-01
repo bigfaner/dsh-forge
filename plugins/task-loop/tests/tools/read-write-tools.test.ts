@@ -4,6 +4,7 @@
 // （task-tools-transition Goal #3——旧两工具退役）。
 import { beforeEach, describe, expect, it } from "vitest";
 import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
+import { isForgeToolFailure, type ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { TASK_STATUSES } from "@dsh-forge/lib-api/labels";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
@@ -42,11 +43,13 @@ function toolOf(name: string) {
 }
 
 describe("query_task slug 必填 + 读面走通", () => {
-  it("slug / local_id 缺席即拒", async () => {
+  it("slug / local_id 缺席即拒（defineTool 前置校验——ToolArgsError，执行体不触达）", async () => {
     const tool = toolOf("query");
+    await expect(tool.execute({ local_id: "1" }, {})).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ local_id: "1" }, {})).rejects.toThrow(/slug/);
+    await expect(tool.execute({ slug: "alpha" }, {})).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ slug: "alpha" }, {})).rejects.toThrow(/local_id/);
-    await expect(tool.execute("nope", {})).rejects.toThrow(/arguments must be an object/);
+    await expect(tool.execute("nope", {})).rejects.toThrow(ToolArgsError); // 非对象根亦前置校验拒
   });
 
   it("恒返回前置、后继、时间线、会话四节（include 布尔退役）", async () => {
@@ -91,6 +94,15 @@ describe("query_task slug 必填 + 读面走通", () => {
   it("schema 顶层属性恰为 slug、local_id", () => {
     const tool = toolOf("query");
     expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "local_id"]);
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const tool = toolOf("query");
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    expect(tool.parameters.required).toEqual(["slug", "local_id"]);
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(tool.output.schema).toHaveProperty("oneOf");
   });
 
   it("时间线超 50 行：域动词仍返回完整时间线，渲染只出最近 50 行并附总行数提示", async () => {
@@ -213,10 +225,31 @@ describe("task_stats slug 可选读数", () => {
 });
 
 describe("update_task slug 必填 + 宽字段 partial", () => {
-  it("slug / local_id 缺席即拒", async () => {
+  it("slug / local_id 缺席即拒（defineTool 前置校验——ToolArgsError，执行体不触达）", async () => {
     const tool = toolOf("update");
+    await expect(tool.execute({ local_id: "1", title: "X" }, {})).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ local_id: "1", title: "X" }, {})).rejects.toThrow(/slug/);
+    await expect(tool.execute({ slug: "alpha", title: "X" }, {})).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ slug: "alpha", title: "X" }, {})).rejects.toThrow(/local_id/);
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const tool = toolOf("update");
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    expect(tool.parameters.required).toEqual(["slug", "local_id"]);
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(tool.output.schema).toHaveProperty("oneOf");
+  });
+
+  it("priority 词表外取值前置校验拒（作者方言 enum——ToolArgsError，执行体不触达）", async () => {
+    await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", priority: "P9" }, {})).rejects.toThrow(ToolArgsError);
+    await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", priority: "P9" }, {})).rejects.toThrow(/priority/);
+  });
+
+  it("facets 空数组在执行点被拒（方言外约束 minItems 降执行点——spec 已裁决）", async () => {
+    seedTask(h, "alpha", "1");
+    await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", facets: [] }, {})).rejects.toThrow(/non-empty/);
   });
 
   it("给定字段改写、未给不动（brief/priority；context KEY=VALUE 解析）", async () => {
@@ -268,10 +301,10 @@ describe("transition_task 等价迁移（旧 unblock_task / pause_task 退役—
     expect((h.db.prepare(`SELECT COUNT(*) AS n FROM task_records WHERE verb='auto-restore'`).get() as { n: number }).n).toBe(0);
   });
 
-  it("非 blocked 卡转 pending 走 tool 面边矩阵（tool face 先验——与 human 八态面独立）", async () => {
+  it("非 blocked 卡转 pending：typed 域错误收敛为失败 DTO（tool face 边矩阵先验——错误文本列出合法目标）", async () => {
     seedTask(h, "alpha", "1", { status: "suspended" });
-    await expect(
-      toolOf("transition").execute({ slug: "alpha", local_id: "1", to_status: "suspended", reason: "x" }, {}),
-    ).rejects.toThrow(/合法目标 \[pending, skipped, rejected\]/);
+    const r = (await toolOf("transition").execute({ slug: "alpha", local_id: "1", to_status: "suspended", reason: "x" }, {})) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as ForgeToolFailure).message).toMatch(/合法目标 \[pending, skipped, rejected\]/);
   });
 });

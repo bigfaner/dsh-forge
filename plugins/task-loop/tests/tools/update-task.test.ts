@@ -2,6 +2,8 @@
 // facets 可改 + 前置边 origin 标注 + description 判据）：工具层增量语义（读当前前置边 →
 // 校验 → 终集传域动词整体置换、存活边保留原 origin）。
 import { beforeEach, describe, expect, it } from "vitest";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
+import { isForgeToolFailure, type ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
@@ -163,22 +165,25 @@ describe("update_task depends_on 增量调整", () => {
     await expect(updateTool().execute({ slug: "alpha", local_id: "1", depends_on: { add: ["x"], remove: ["x"] } }, {})).rejects.toThrow(/both depends_on/);
   });
 
-  it("增删后成环：调用被拒且依赖边不变，错误信息列出环路径", async () => {
+  it("增删后成环：typed 域错误收敛为失败 DTO 且依赖边不变，错误信息列出环路径", async () => {
     const t = seedTask(h, "alpha", "1");
     const m = seedTask(h, "alpha", "2");
     seedEdge(h, m, t); // 2 等 1；再让 1 等 2 即成环
     const before = edgesOf(t);
-    const err = await updateTool()
+    const r = (await updateTool()
       .execute({ slug: "alpha", local_id: "1", depends_on: { add: ["2"] } }, {})
-      .catch((e: unknown) => e as Error);
-    expect((err as Error).message).toContain("→");
+      .catch(() => undefined)) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as ForgeToolFailure).message).toContain("→");
     expect(edgesOf(t)).toEqual(before);
   });
 
-  it("depends_on 引用不在同容器的前置：调用被拒，错误信息指认该 local_id", async () => {
+  it("depends_on 引用不在同容器的前置：typed 域错误收敛为失败 DTO，错误信息指认该 local_id", async () => {
     seedTask(h, "beta", "x");
     seedTask(h, "alpha", "1");
-    await expect(updateTool().execute({ slug: "alpha", local_id: "1", depends_on: { add: ["x"] } }, {})).rejects.toThrow(/任务未命中：alpha\/x/);
+    const r = (await updateTool().execute({ slug: "alpha", local_id: "1", depends_on: { add: ["x"] } }, {})) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as ForgeToolFailure).message).toMatch(/任务未命中：alpha\/x/);
   });
 });
 
@@ -199,13 +204,14 @@ describe("update_task 前置边 origin 标注", () => {
 });
 
 describe("update_task facets 可改（取值校验同建卡）", () => {
-  it("合法取值落列；空数组与词表外取值被拒", async () => {
+  it("合法取值落列；空数组执行点拒；词表外取值前置校验拒（作者方言 enum——ToolArgsError）", async () => {
     const t = seedTask(h, "alpha", "1");
     await updateTool().execute({ slug: "alpha", local_id: "1", facets: ["api", "pure-logic"] }, {});
     const row = h.db.prepare(`SELECT facets FROM task_tasks WHERE id = ?`).get(t) as { facets: string | null };
     expect(JSON.parse(row.facets!)).toEqual(["api", "pure-logic"]);
     await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: [] }, {})).rejects.toThrow(/non-empty/);
-    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(/vocabulary/);
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(ToolArgsError);
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(/facets\[0\]/);
   });
 });
 
