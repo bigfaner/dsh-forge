@@ -33,10 +33,18 @@ describe("grilling SKILL.md 快照契约", () => {
     }
   });
 
-  it("可选参数 token 在位（tiers / goals[].acs / doc_path / doc_content——agent 面全参数覆盖）", () => {
-    for (const param of ["tiers", "acs", "doc_path", "doc_content"]) {
+  it("可选参数 token 在位（tiers / goals[].acs / doc_content——agent 面参数覆盖；doc_path 不在位）", () => {
+    for (const param of ["tiers", "acs", "doc_content"]) {
       expect(doc).toContain(param);
     }
+    expect(doc).not.toContain("doc_path");
+  });
+
+  it("不含文档落点与注册路径描述，指向协作状态注入的成文位置", () => {
+    expect(doc).not.toContain(".forge/specs");
+    expect(doc).not.toContain("forge:pipeline");
+    expect(doc).not.toContain("{{");
+    expect(doc).toContain("协作状态注入的「成文位置」「slug 取值」为准");
   });
 
   it("tiers 封闭词表 token 在位（ui | api | pure-logic | docs）", () => {

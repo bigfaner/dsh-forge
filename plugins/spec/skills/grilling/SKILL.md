@@ -47,7 +47,7 @@ description: 就用户的计划、决策或想法持续追问到底，直至达�
 
 ### Step 4：成文（Spec 文档 + Goals/AC）
 
-Spec 文档落 `.forge/specs/{slug}/spec.md`（目录布局见 forge:pipeline 系统提示段「文档位置/目录树」），章节随 Spec 文档契约：
+Spec 文档落点与 slug 取值以协作状态注入的「成文位置」「slug 取值」为准，章节随 Spec 文档契约：
 
 1. **用户旅程**——根本需求界定 + 意图推断（new-feature / enhancement / refactor / cleanup / fix / doc）给出推理过程，用户可否决。
 2. **方案**——目标形态，不留调整修复叙事；关键术语随首次出现以定义句固化。
@@ -72,8 +72,7 @@ Spec 文档落 `.forge/specs/{slug}/spec.md`（目录布局见 forge:pipeline �
 create_spec({ slug: "<slug>", title: "<title>",
               tiers: ["ui", "api"],
               goals: [{ title: "<goal>", acs: ["<criterion>", ...] }],
-              doc_path: ".forge/specs/<slug>/spec.md",
-              doc_content: "<Spec 文档全文>" })
+               doc_content: "<Spec 文档全文>" })
 ```
 
 （goals 全集单次落库，禁散调补写；Spec 出生即 draft，送审与接受走状态流转由用户动作驱动。）
