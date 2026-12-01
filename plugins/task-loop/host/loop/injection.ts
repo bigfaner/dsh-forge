@@ -288,37 +288,40 @@ const S6_DISPOSITION_LINE =
 
 /**
  * S4 收尾编排八行（场景总表 S4 逐字正本——行序即顺序：评审 → 决断 → 非阻塞项 → 阻塞项 →
- * 呈报为一轮，有阻塞项重开循环、本轮不到复盘；无阻塞项后才复盘 → 沉淀 → 收口，前一步
- * 完成才进下一步。只写谁做什么与先后顺序，不含做法、不指向技能——做法在各专家档案）。
+ * 复盘 → 沉淀 → 收口 → 呈报，前一步完成才进下一步；有阻塞项重开循环、本轮不到复盘。
+ * 用户裁决 2026-12-01：复盘与沉淀先于提请验收；验收与交叉评审、复盘、沉淀互不依赖；
+ * 一位 spec-reviewer 核查全部 Goal，同时派发不超过 3 位。只写谁做什么与先后顺序，不含做法、
+ * 不指向技能——做法在各专家档案）。
  * 「评审」行按专家团在场性单选：缺席时改派子代理，承担的职责不变（spec S4）。
  */
-const S4_REVIEW_LINE = "- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。";
-const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组，各自评审。";
+const S4_REVIEW_LINE =
+  "- 评审: 派评审组：一位 spec-reviewer 核查全部 Goal、一位 architecture-reviewer、一位 code-reviewer，各自评审；同时派发不超过 3 位。";
+const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组，各自评审；同时派发不超过 3 位。";
 const S4_CLOSING_LINES = [
   "- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。",
   "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
   "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。",
-  "- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。",
   "- 沉淀: 委派 knowledge-curator，以复盘结论为输入。",
   "- 收口: 落 retro-done。",
+  "- 呈报: 提请用户验收。验收与交叉评审、复盘、沉淀互不依赖——规格与 Goal 的确认由用户决定。",
 ];
-/** S4「无阻塞项后」行之前的固定行（决断 → 非阻塞项 → 阻塞项 → 呈报——动态复盘行插在其后） */
-const S4_CLOSING_LINES_HEAD = S4_CLOSING_LINES.slice(0, 4);
-/** S4「无阻塞项后」行之后的固定行（沉淀 → 收口） */
-const S4_CLOSING_LINES_TAIL = S4_CLOSING_LINES.slice(4);
+/** S4 动态复盘行之前的固定行（决断 → 非阻塞项 → 阻塞项——复盘行插在其后，先于沉淀/收口/呈报） */
+const S4_CLOSING_LINES_HEAD = S4_CLOSING_LINES.slice(0, 3);
+/** S4 动态复盘行之后的固定行（沉淀 → 收口 → 呈报） */
+const S4_CLOSING_LINES_TAIL = S4_CLOSING_LINES.slice(3);
 
 /**
- * S4「无阻塞项后」动态行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
+ * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
  * 真实值）：runtimeDir 在场（LoopRecord.runtimeDir——driver 启动与 default-assembly 重启
  * 重建两写点写入的登记单源）时把 dispatch.jsonl 与运行时目录渲染为绝对路径（join 按宿主
  * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落到不带
- * 路径的措辞。
+ * 路径的措辞。复盘先于呈报（用户裁决 2026-12-01）。
  */
 function s4RetroInputLineOf(runtimeDir: string | undefined): string {
   if (runtimeDir === undefined) {
-    return "- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。";
+    return "- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。";
   }
-  return `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志。`;
+  return `- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志。`;
 }
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */

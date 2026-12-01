@@ -652,14 +652,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
       '- 修复轮次: 已用 0 / 上限 1',
       '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
-      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 评审: 派评审组：一位 spec-reviewer 核查全部 Goal、一位 architecture-reviewer、一位 code-reviewer，各自评审；同时派发不超过 3 位。',
       '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
-      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
+      '- 呈报: 提请用户验收。验收与交叉评审、复盘、沉淀互不依赖——规格与 Goal 的确认由用户决定。',
     ])
     expect(text).not.toContain('- 越阈:')
     expect(text).not.toMatch(/<[^<>\n]+>/)
@@ -690,14 +690,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '循环级',
       '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
       '- 状态: 等待验收。',
-      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 评审: 派评审组：一位 spec-reviewer 核查全部 Goal、一位 architecture-reviewer、一位 code-reviewer，各自评审；同时派发不超过 3 位。',
       '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
-      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
+      '- 呈报: 提请用户验收。验收与交叉评审、复盘、沉淀互不依赖——规格与 Goal 的确认由用户决定。',
     ])
     expect(text).not.toContain('- 规格:')
     expect(text).not.toContain('- 修复轮次:')
@@ -715,7 +715,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(renderStateSection(record, 'awaiting')).toContain('【任务循环·超时】')
   })
 
-  it('收尾编排八行：评审/决断/非阻塞项/阻塞项/呈报/无阻塞项后/沉淀/收口，行序与措辞逐字（spec S4）', () => {
+  it('收尾编排八行：评审/决断/非阻塞项/阻塞项/复盘/沉淀/收口/呈报，行序与措辞逐字（spec S4）', () => {
     const text = renderStateSection(
       finishRecord({
         progress: { completed: 8, pending: 0, blocked: 0 },
@@ -726,31 +726,31 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     )
     const tail = text.split('\n').slice(-8)
     expect(tail).toEqual([
-      '- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。',
+      '- 评审: 派评审组：一位 spec-reviewer 核查全部 Goal、一位 architecture-reviewer、一位 code-reviewer，各自评审；同时派发不超过 3 位。',
       '- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次。',
-      '- 呈报: 验收结论给用户。规格与 Goal 的确认由用户决定。',
-      '- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入。',
       '- 收口: 落 retro-done。',
+      '- 呈报: 提请用户验收。验收与交叉评审、复盘、沉淀互不依赖——规格与 Goal 的确认由用户决定。',
     ])
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
   it('收尾编排八行恒在（飞轮/规格缺席时仍完整出现）', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
-    expect(text).toContain('- 评审: 派 spec-reviewer、architecture-reviewer、code-reviewer 组成评审组，各自评审。')
+    expect(text).toContain('- 评审: 派评审组：一位 spec-reviewer 核查全部 Goal、一位 architecture-reviewer、一位 code-reviewer，各自评审；同时派发不超过 3 位。')
     expect(text).toContain('- 收口: 落 retro-done。')
   })
 
-  it('runtimeDir 登记：S4「无阻塞项后」行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
+  it('runtimeDir 登记：S4 复盘行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
     const runtimeDir = join('C:', 'Users', 'panda', 'AppData', 'Roaming', 'dsh-desktop', 'harness', 'forge', 'projects', 'demo-project', 'injection-contract-demo')
     const text = renderStateSection(
       finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }),
       'awaiting',
     )
-    const expectedLine = `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志。`
+    const expectedLine = `- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志。`
     expect(text.split('\n')).toContain(expectedLine)
     expect(text).toContain(join(runtimeDir, 'dispatch.jsonl'))
     expect(text).not.toContain('task_loop.task_dir')
@@ -763,7 +763,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       'awaiting',
       { expertsAvailable: false },
     )
-    expect(text).toContain('- 评审: 派多个子代理组成评审组，各自评审。')
+    expect(text).toContain('- 评审: 派多个子代理组成评审组，各自评审；同时派发不超过 3 位。')
     expect(text).not.toContain('- 评审: 派 spec-reviewer')
     expect(text).toContain('- 决断: 你汇总三份评审结论后决断。阻塞项 = 验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。')
     expect(text).toContain('- 收口: 落 retro-done。')
@@ -1033,7 +1033,7 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
     for (const [text, keys] of [
       [timeout, ['进度', '处置', '取证']],
       [halted, ['事件', '阶段', '错误', '处置']],
-      [finished, ['进度', '状态', '修复轮次', '飞轮', '评审', '决断', '非阻塞项', '阻塞项', '呈报', '无阻塞项后', '沉淀', '收口']],
+      [finished, ['进度', '状态', '修复轮次', '飞轮', '评审', '决断', '非阻塞项', '阻塞项', '复盘', '沉淀', '收口', '呈报']],
     ] as const) {
       for (const line of text.split('\n')) {
         if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}:`)), `总表外键名行：${line}`).toBe(true)

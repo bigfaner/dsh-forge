@@ -57,7 +57,7 @@ const LOCAL_ID = '2.10'
 const COMMIT_HASH = '3f2a1c9d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b'
 const RESUME_DOC = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\resume.md'
 const INCIDENT_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo\\2.10\\_incident\\'
-/** 运行时目录夹具（S4「无阻塞项后」行真实路径断言——task_loop.runtime_dir 同径实际值） */
+/** 运行时目录夹具（S4 复盘行真实路径断言——task_loop.runtime_dir 同径实际值） */
 const RUNTIME_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo'
 const REASON = '验收标准要求「全部测试通过」，但任务范围内既有用例与改动冲突，属规划缺口。'
 
@@ -264,11 +264,11 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s1.text.indexOf('循环级')).toBeLessThan(s1.text.indexOf('任务级:')) // 循环级组在前
   })
 
-  it('验收④：S4「无阻塞项后」行渲染真实路径——dispatch.jsonl 绝对路径与运行时目录绝对路径（非键名/占位符；join 按宿主平台分隔符）', () => {
+  it('验收④：S4 复盘行渲染真实路径——dispatch.jsonl 绝对路径与运行时目录绝对路径（非键名/占位符；join 按宿主平台分隔符）', () => {
     const s4 = textOf(texts, 'awaiting 缺省段（全部完成）')
     expect(
       s4.text.includes(
-        `- 无阻塞项后: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志。`,
+        `- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志。`,
       ),
       'S4 缺真实路径复盘输入行',
     ).toBe(true)
