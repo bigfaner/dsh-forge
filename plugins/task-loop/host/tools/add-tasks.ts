@@ -4,6 +4,15 @@
 // 单事务两遍式落库。本文件只做 agent 面 snake_case 入参解析（context[] KEY=VALUE 解析与
 // 重复键拒绝 + fix_of{slug, local_id, block_source?} → 域层 sourceTask/blockSource，缺省
 // true）+ 错误信封投影（fixHint → fix_hint、附 local_id）+ 模型可见渲染。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
+// 顶层 additionalProperties:false，嵌套行对象 additionalProperties:true（tasks/items、
+// scope、fix_of 逐节点显式开放），失败支经 lib-api tool-failure-spec 单源包裹。方言外的
+// minItems 不入 schema（作者方言无此键）——tasks 至少 1 项留在执行点拒（AC）。入参根
+// 开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/errors.js";
 import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
@@ -349,17 +358,21 @@ function parseItem(index: number, raw: AddTaskItemArgs, errors: BatchToolItemErr
   return ok ? (out as unknown as BatchAddTaskItem) : undefined;
 }
 
+/** tasks 任务项各键（作者方言——类型/枚举声明给模型与前置校验；任务项必填性与 facets
+ *  非空属收集制校验面（一次报全错误信封），不入 schema required——前置校验逐项短路会
+ *  破坏「ALL violations are returned together」契约。行对象节点显式 additionalProperties:true） */
 const TASKS_ITEM_PROPERTIES = {
   local_id: { type: "string", description: "Required; unique within this batch. Items carrying fix_of must follow the fix/disc naming form (see the fix_of note)." },
   title: { type: "string", description: "Required non-empty task title." },
   expert: { type: "string", description: "Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts." },
-  facets: { type: "array", minItems: 1, items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
+  facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
   brief: { type: "string", description: "Task brief body shown to the worker; estimates, breaking-change markers and coverage expectations belong here as plain text." },
   acceptance_criteria: { type: "array", items: { type: "string" }, description: "Acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
   priority: { type: "string", enum: ["P0", "P1", "P2"], description: "Claim order weight." },
   complexity: { type: "string", enum: ["low", "medium", "high"], description: "Persona detail level for the worker brief." },
   scope: {
     type: "object",
+    additionalProperties: true,
     description: "Files this task will create/modify/delete, each a path relative to the project root (forward slashes); keys optional; unknown keys, absolute paths, or the same path in more than one list are errors.",
     properties: {
       created: { type: "array", items: { type: "string" }, description: "Paths the task will create, relative to the project root." },
@@ -371,6 +384,7 @@ const TASKS_ITEM_PROPERTIES = {
   depends_on: { type: "array", items: { type: "string" }, description: "Prerequisite local ids, declared wholesale here (update_task adjusts them incrementally afterwards); may reference batch members or existing tasks in the same slug." },
   fix_of: {
     type: "object",
+    additionalProperties: true,
     description:
       "Fix-chain relation. slug + local_id pair with an existing task in this same container. block_source defaults true (waiting edge + source auto-block; the source resumes when the fix settles). Its conditions: give block_source true when the source task is already blocked; true rejects in-progress and terminal sources. An item carrying fix_of must name itself fix-<n> when block_source is true, otherwise disc-<n> — the loop identifies fix tasks by this form. Fix-chain depth is capped along the relation column.",
     properties: {
@@ -382,21 +396,17 @@ const TASKS_ITEM_PROPERTIES = {
 } as const;
 
 const ADD_TASKS_PARAMETERS = {
-  type: "object",
-  properties: {
-    slug: { type: "string", description: "Container slug — the container itself (same slug for every item)." },
-    tasks: {
-      type: "array",
-      minItems: 1,
-      description: "Task items, at least one; each item is a single task definition (per-key rules in the item property notes).",
-      items: {
-        type: "object",
-        properties: TASKS_ITEM_PROPERTIES,
-        required: ["local_id", "title", "expert", "facets"],
-      },
+  slug: { type: "string", required: true, description: "Container slug — the container itself (same slug for every item)." },
+  tasks: {
+    type: "array",
+    required: true,
+    description: "Task items, at least one (a single item is a batch of one); each item is a single task definition (per-key rules in the item property notes).",
+    items: {
+      type: "object",
+      additionalProperties: true,
+      properties: TASKS_ITEM_PROPERTIES,
     },
   },
-  required: ["slug", "tasks"],
 } as const;
 
 /** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源；type 已退役） */
@@ -426,26 +436,34 @@ export function createAddTasksTool(deps: {
   readonly specStartOf?: () => SpecStartFace | undefined;
   readonly diag?: ForgeDiagEmitFace;
 }): TaskToolDefinitionFace {
-  return {
+  /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，results/errors 行对象开放；
+   *  ok=false 错误信封仍是成功支值（非 forge 失败 DTO），失败支经 withFailureVariantSpec 包裹） */
+  const ADD_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      ok: { type: "boolean", required: true },
+      slug: { type: "string", required: true },
+      summary: {
+        type: "object",
+        additionalProperties: true,
+        properties: { added: { type: "integer" }, reused: { type: "integer" } },
+      },
+      results: { type: "array", items: { type: "object", additionalProperties: true } },
+      errors: { type: "array", items: { type: "object", additionalProperties: true } },
+    },
+  } as const);
+
+  type AddTasksValue = InferValue<typeof ADD_TASKS_OUTPUT_SPEC>;
+
+  return defineTool({
     name: "add_tasks",
     description: ADD_TASKS_DESCRIPTION,
     parameters: ADD_TASKS_PARAMETERS,
     output: {
-      schema: {
-        type: "object",
-        properties: {
-          ok: { type: "boolean" },
-          slug: { type: "string" },
-          summary: {
-            type: "object",
-            properties: { added: { type: "integer" }, reused: { type: "integer" } },
-          },
-          results: { type: "array", items: { type: "object" } },
-          errors: { type: "array", items: { type: "object" } },
-        },
-        required: ["ok", "slug"],
-      },
-      render: (_args, value): readonly { readonly type: "text"; readonly text: string }[] => {
+      schema: ADD_TASKS_OUTPUT_SPEC,
+      render: (_args, value): { type: "text"; text: string }[] => {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)];
         const r = value as AddTasksToolResult;
         const lines: string[] = [];
         if (r.ok) {
@@ -466,10 +484,9 @@ export function createAddTasksTool(deps: {
         return [{ type: "text", text: lines.join("\n") }];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<AddTasksToolResult> {
-      if (typeof args !== "object" || args === null) {
-        throw new Error("add_tasks: arguments must be an object");
-      }
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<AddTasksValue> {
+      // 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；方言外的
+      // minItems（tasks 至少 1 项）与 slug 非空留执行点拒（AC）。
       const a = args as Record<string, unknown>;
       if (typeof a.slug !== "string" || a.slug.trim() === "") {
         throw new Error("add_tasks: slug is required (non-empty string)");
@@ -483,10 +500,6 @@ export function createAddTasksTool(deps: {
       const items: BatchAddTaskItem[] = [];
       const localIdByIndex = new Map<number, string>();
       a.tasks.forEach((raw, index) => {
-        if (typeof raw !== "object" || raw === null) {
-          errors.push({ index, field: "tasks", code: "ERR_INPUT_CONTRACT", message: "tasks 元素必须是对象", fix_hint: "每条任务项 = { local_id, title, expert, facets, ... } 对象" });
-          return;
-        }
         // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
         if (typeof (raw as Record<string, unknown>).local_id === "string") {
           localIdByIndex.set(index, (raw as Record<string, unknown>).local_id as string);
@@ -506,7 +519,7 @@ export function createAddTasksTool(deps: {
           errors.push({ index: itemIndex, field: "expert", code: err.code, message: err.message, fix_hint: err.fixHint });
         }
       });
-      if (items.length === 0) return { ok: false, slug, errors }; // 全部条目形制不可解析
+      if (items.length === 0) return { ok: false, slug, errors } as unknown as AddTasksValue; // 全部条目形制不可解析
 
       const withLocalId = (list: readonly BatchToolItemError[]): BatchToolItemError[] =>
         list.map((e) => {
@@ -521,7 +534,7 @@ export function createAddTasksTool(deps: {
           ...errors,
           ...domainErrors.map((err) => ({ ...err, field: snakeField(err.field), fix_hint: err.fixHint }) as BatchToolItemError),
         ]).sort((x, y) => x.index - y.index); // 条目序收集制——逐条按 index 升序报全
-        if (all.length > 0) return { ok: false, slug, errors: all };
+        if (all.length > 0) return { ok: false, slug, errors: all } as unknown as AddTasksValue;
         const r = await deps.tasks.batchAddTasks({ projectKey, slug, tasks: items });
         // spec 机械段一触发（bug ec682458）：建卡成功后经 forgeSpecs.startSpec 幂等开工
         //（approved → in_progress）；slug 非 spec 容器/服务缺席/抛错一律 fail-soft。
@@ -543,7 +556,7 @@ export function createAddTasksTool(deps: {
           // （startSpec 幂等开工在前）时 pending Goal 即开工。
           await tryAdvanceSpecGoalsVia(deps, { ...specInput, trigger: "add_tasks" });
         }
-        return { ok: true, slug, results: r.results, summary: r.summary };
+        return { ok: true, slug, results: r.results, summary: r.summary } as unknown as AddTasksValue;
       } catch (e) {
         if (e instanceof BatchInvalidError || e instanceof ContainerSlugInvalidError) {
           const data = (e as BatchInvalidError).data;
@@ -555,10 +568,10 @@ export function createAddTasksTool(deps: {
               ...errors,
               ...list.map((err) => ({ index: err.index, field: snakeField(err.field), code: err.code, message: err.message, fix_hint: err.fixHint })),
             ]),
-          };
+          } as unknown as AddTasksValue;
         }
         throw e;
       }
     },
-  };
+  }) as unknown as TaskToolDefinitionFace;
 }

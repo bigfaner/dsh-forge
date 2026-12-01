@@ -2,6 +2,7 @@
 // 退役合并；tool = 域服务薄封装 + n=1 与 n≥1 同一实现 + dry-run 收集制校验错误信封
 // {index, local_id, field, code, message, fix_hint} + ADD_TASKS_DESCRIPTION 规则清单）。
 import { beforeEach, describe, expect, it } from "vitest";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createAddTasksTool, ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
 import { createTasksService } from "../../host/domain/tasks/service.js";
 import { createTasksHarness, countRows, type EventSpy, type TasksHarness } from "../domain-tasks/harness.js";
@@ -39,21 +40,34 @@ describe("收集制校验（非 fail-fast）+ 零落库", () => {
     expect(countRows(h, "task_tasks", "alpha")).toBe(0); // 校验失败零落库
   });
 
-  it("facets 必填非空 + 词表封闭：缺席 / 空数组 / 词表外取值 → 逐项收集 + 零落库", async () => {
+  it("facets 必填非空：缺席 / 空数组 → 逐项收集 + 零落库；词表外取值由 defineTool 前置校验拒（ToolArgsError，执行体不触达）", async () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
         { local_id: "1", title: "A", expert: "feature-builder" }, // facets 缺席
         { local_id: "2", title: "B", expert: "feature-builder", facets: [] }, // 空数组
-        { local_id: "3", title: "C", expert: "feature-builder", facets: ["ui", "quantum"] }, // 词表外
       ],
     });
     expect(r.ok).toBe(false);
     const errors = r.errors as Array<{ index: number; field: string; code: string }>;
-    expect(errors).toHaveLength(3);
+    expect(errors).toHaveLength(2);
     expect(errors[0]).toMatchObject({ index: 0, field: "facets", code: "ERR_FACETS_REQUIRED" });
     expect(errors[1]).toMatchObject({ index: 1, field: "facets", code: "ERR_FACETS_REQUIRED" });
-    expect(errors[2]).toMatchObject({ index: 2, field: "facets", code: "ERR_FACETS_INVALID" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+    await expect(
+      exec({ slug: "alpha", tasks: [{ local_id: "3", title: "C", expert: "feature-builder", facets: ["ui", "quantum"] }] }),
+    ).rejects.toThrow(ToolArgsError);
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
+
+  it("入参前置校验（defineTool）：slug 缺席/非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    await expect(exec({ tasks: [{ local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(ToolArgsError);
+    await expect(exec({ slug: 123, tasks: [{ local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(/slug/);
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
+
+  it("tasks 少于 1 项在执行点被拒（minItems 方言外——defineTool 前置校验放行空数组，执行点拒）", async () => {
+    await expect(exec({ slug: "alpha", tasks: [] })).rejects.toThrow(/tasks must be a non-empty array/);
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 });
