@@ -9,6 +9,7 @@ import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
 import type { ExpertsServiceFace, ForgeDiagEmitFace, ToolExecFace } from "../faces.js";
+import { appendSpecHandoffEvent, type HandoffSessionFace } from "../progress/index.js";
 import { sessionContextOf } from "./session.js";
 import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
 
@@ -17,8 +18,18 @@ export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /** spec 插件 forgeSpecs 服务窄面（机械段一开工缝——跨插件 ctx 服务键消费，零 import
  *  spec 插件实现；先例 EXPERTS_SERVICE_KEY 同型）。face 方法缺席/劣形 = 未接缝。 */
+/** 开工流转结果（spec 状态 before/after——交接事件写入判据） */
+export interface SpecStartTransition {
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface SpecStartFace {
-  startSpec(i: { cwd: string; slug: string; sessionId?: string }): unknown;
+  /**
+   * 机械段一开工：确实流转 → { from, to }；现值已 in_progress → null（已开工）；
+   * 非 spec 容器 / 非法现值 → 抛错（spec 域 typed 拒绝）。旧版 spec 插件无返回值。
+   */
+  startSpec(i: { cwd: string; slug: string; sessionId?: string }): SpecStartTransition | null;
   /** Goal 推进写动词（bug 41632974——读动词零写点后，建卡/结算径为写侧触发点）；旧版 spec 插件缺席 */
   advanceGoals?(i: { cwd: string; slug: string; sessionId?: string }): Promise<unknown>;
 }
@@ -58,11 +69,12 @@ export async function tryAdvanceSpecGoalsVia(
  * 建卡成功后的 spec 机械段一触发（bug ec682458——approved spec 首批挂链任务建卡即开工）：
  * spec 服务在场性每消费点调用期现查（AGENTS 1.6 不缓存）；缺席/抛错/非 spec 容器 slug
  * （ERR_SPEC_NOT_FOUND 同族）一律 fail-soft——不抛、不阻断建卡，diag 按级留痕。
+ * 返回值 = 开工结果透传（确实流转才非 null）——交接事件的写入判据。
  */
 export function tryStartSpecVia(
   deps: { readonly specStartOf?: () => SpecStartFace | undefined; readonly diag?: ForgeDiagEmitFace },
   input: { cwd: string; slug: string; projectId?: string; sessionId?: string },
-): void {
+): SpecStartTransition | null {
   let face: SpecStartFace | undefined;
   try {
     face = deps.specStartOf?.();
@@ -77,10 +89,10 @@ export function tryStartSpecVia(
       ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     });
-    return;
+    return null;
   }
   try {
-    face.startSpec({ cwd: input.cwd, slug: input.slug, ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}) });
+    return face.startSpec({ cwd: input.cwd, slug: input.slug, ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}) });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     deps.diag?.({
@@ -90,6 +102,7 @@ export function tryStartSpecVia(
       ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     });
+    return null;
   }
 }
 
@@ -518,7 +531,12 @@ export function createAddTasksTool(deps: {
             projectId: projectKey,
             ...(session.sessionId !== undefined && session.sessionId !== "" ? { sessionId: session.sessionId } : {}),
           };
-          tryStartSpecVia(deps, specInput);
+          // 确实发生流转（approved → in_progress）才向当前会话写交接事件；已开工 null / 旧版
+          // 无返回值 / 抛错 = 不写（spec-stage-handoff §四）。
+          const started = tryStartSpecVia(deps, specInput);
+          if (started !== null && started !== undefined) {
+            appendSpecHandoffEvent((exec as unknown as ToolExecFace).agent?.session as HandoffSessionFace | undefined, { slug }, deps.diag);
+          }
           // 写侧触发 Goal 推进（bug 41632974）：建卡后 AC 首次有任务承载——spec 已 in_progress
           // （startSpec 幂等开工在前）时 pending Goal 即开工。
           await tryAdvanceSpecGoalsVia(deps, { ...specInput, trigger: "add_tasks" });

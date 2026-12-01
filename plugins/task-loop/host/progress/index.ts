@@ -26,6 +26,7 @@
 // 「MUST be JSON-serializable」）。纪律：既有 notice 双通道零回归（notice = 模型面
 // user/message 照旧）；渲染端无机制词（#24 同源）。
 import { KNOWN_SESSION_EVENT_TYPES } from "@deepseek-ai/dsh-session";
+import { SPEC_HANDOFF_EVENT_TYPE, type SpecHandoffEventPayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag } from "../faces.js";
 import type { AgentLookupFace, ForgeDiagEmitFace } from "../faces.js";
 
@@ -298,6 +299,40 @@ export function adaptSessionProgressAppend(agents: AgentLookupFace | undefined, 
   };
 }
 
+// ─────────────────────────── spec → 任务循环交接事件（spec-stage-handoff §四） ───────────────────────────
+
+/** 写入位 = 工具执行上下文里的当前会话（官方 Session 子面：append + 出生头） */
+export interface HandoffSessionFace {
+  readonly id: string;
+  readonly header?: { readonly origin?: unknown };
+  append?(type: string, data: unknown): unknown;
+}
+
+/**
+ * 向当前会话写入交接事件（载荷 { slug }——类型与 schema 取自 @dsh-forge/lib-api，折叠识别
+ * 方 spec 插件同源取用）。不写的情形：会话缺席 / append 面缺席 / 子会话（header.origin
+ * = subagent）。append 抛错 = warn 留痕不重试、不外抛（拆解任务照常成功）。
+ * 不以协作状态为门——非协作会话同样写入。
+ */
+export function appendSpecHandoffEvent(
+  session: HandoffSessionFace | undefined,
+  payload: SpecHandoffEventPayload,
+  diag?: ForgeDiagEmitFace,
+): void {
+  if (session === undefined || typeof session.append !== "function") return;
+  if (session.header?.origin === "subagent") return;
+  try {
+    session.append(SPEC_HANDOFF_EVENT_TYPE, payload);
+  } catch (cause) {
+    emitForgeDiag(diag, {
+      level: "warn",
+      event: "task-spec-handoff",
+      message: `spec 交接事件写入失败（fail-soft 不阻建卡）：slug=${payload.slug} ${cause instanceof Error ? cause.message : String(cause)}`,
+      sessionId: session.id,
+    });
+  }
+}
+
 // ① merge-extensible（dsh-session types.d.ts L250/L433 同源语义）：键合并进官方
 // SessionEventMap——宿主 append 调用点与客户端事件窄读即得类型。仅类型面（编译期合并
 // + import type 随编译擦除——运行期零 import；projection/dispatch-loop.ts declare-module
@@ -308,6 +343,8 @@ declare module "@deepseek-ai/dsh-session/types" {
   interface SessionEventMap {
     /** forge 循环进度（1.17——非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */
     "forge/progress": import("./index.js").ForgeProgressEventData;
+    /** spec → 任务循环交接（spec 由已批准转入实现中；非模型面同上）。 */
+    "forge/spec-handoff": SpecHandoffEventPayload;
   }
 }
 
@@ -316,6 +353,12 @@ export type ForgeProgressEventKeyAssertion = Extract<
   keyof SessionEventMap,
   typeof FORGE_PROGRESS_EVENT_TYPE
 >;
+
+/** 交接事件键身份锚（同上——lib-api 类型名与本插件声明合并对不上即编译错） */
+export type SpecHandoffEventKeyAssertion = Extract<keyof SessionEventMap, typeof SPEC_HANDOFF_EVENT_TYPE>;
+
+/** 词汇表登记的 forge 会话事件类型（'forge/progress' + 'forge/spec-handoff'） */
+const FORGE_KNOWN_SESSION_EVENT_TYPES: readonly string[] = [FORGE_PROGRESS_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE];
 
 // ② 读侧词汇注册（#35 定罪修复——2026-10-11 真机）：持久化读路径对「构建未知且无
 // ignorable 标记」的事件类型拒绝解读整本日志（known-event-types.ts:10-14 + 存量校验
@@ -329,5 +372,5 @@ export function registerProgressEventVocabulary(): void {
   // 运行期依赖（boundaries 白名单成员——#35）：激活即同步注册。幂等（Set.add）。
   // 上游类型刻意 ReadonlySet（first-party 目录禁手编纪律），运行时实为可变 Set——
   // 插件注册是就地追加语义，定点按真实形状断言。
-  ;(KNOWN_SESSION_EVENT_TYPES as Set<string>).add(FORGE_PROGRESS_EVENT_TYPE);
+  for (const type of FORGE_KNOWN_SESSION_EVENT_TYPES) (KNOWN_SESSION_EVENT_TYPES as Set<string>).add(type);
 }

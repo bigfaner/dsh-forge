@@ -86,6 +86,16 @@ describe("registerProgressEventVocabulary（#35 读侧词汇注册）", () => {
     await Promise.resolve();
     expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_PROGRESS_EVENT_TYPE)).toBe(true);
   });
+  it("交接事件 forge/spec-handoff 同批登入（写入方 task-loop——未登记即毒化会话日志）", async () => {
+    const { KNOWN_SESSION_EVENT_TYPES } = await import("@deepseek-ai/dsh-session");
+    (KNOWN_SESSION_EVENT_TYPES as Set<string>).delete("forge/spec-handoff");
+    try {
+      registerProgressEventVocabulary();
+      expect(KNOWN_SESSION_EVENT_TYPES.has("forge/spec-handoff")).toBe(true);
+    } finally {
+      (KNOWN_SESSION_EVENT_TYPES as Set<string>).add("forge/spec-handoff");
+    }
+  });
   it("幂等：重复注册不抛错不劣化", () => {
     expect(() => {
       registerProgressEventVocabulary();

@@ -47,7 +47,7 @@ import {
 } from "../faces.js";
 import { WorkspaceNotRegisteredError, sessionContextOf } from "../tools/session.js";
 import type { TaskToolDefinition, TaskToolExecFace } from "../tools/faces.js";
-import { createAddTasksTool } from "../tools/add-tasks.js";
+import { createAddTasksTool, type SpecStartFace } from "../tools/add-tasks.js";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
 import { createQueryTaskTool } from "../tools/query-task.js";
@@ -393,12 +393,13 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // spec 机械段一现查缝（bug ec682458——add_tasks 建卡径触发 approved spec 开工）：
   // spec 插件 forgeSpecs 服务经 ctx.reflect 官方面现查（AGENTS 1.6 每消费点调用期求值
   // 不缓存）；spec 插件缺席/劣形/反射通道异常 = undefined（fail-soft，机械段一跳过）。
-  const specStartOf = (): { startSpec: (i: { cwd: string; slug: string }) => unknown } | undefined => {
+  // 返回值 { from, to } | null 透传给 add_tasks——交接事件写入判据。
+  const specStartOf = (): SpecStartFace | undefined => {
     try {
       const svc = (input.ctx as { reflect?: { get?(name: string): unknown } }).reflect?.get?.("forgeSpecs") as
-        | { startSpec?: unknown }
+        | { startSpec?: unknown; advanceGoals?: unknown }
         | undefined;
-      if (svc !== undefined && typeof svc.startSpec === "function") return svc as { startSpec: (i: { cwd: string; slug: string }) => unknown };
+      if (svc !== undefined && typeof svc.startSpec === "function") return svc as SpecStartFace;
     } catch {
       // 反射通道异常 = 缺席
     }

@@ -135,6 +135,49 @@ describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）"
   });
 });
 
+describe("spec 开工服务窄面带返回类型 → add_tasks 写交接事件（spec-stage-handoff 装配锚）", () => {
+  it("ctx.reflect forgeSpecs.startSpec 的返回值经窄面透传：确实流转即向当前会话写 'forge/spec-handoff'", async () => {
+    const { assembleTaskLoopServices } = await import("../../host/assembly/default-assembly.js");
+    const { assembleTaskLoopToolFamily } = await import("../../host/assembly/tool-family.js");
+    const workspace = mkdtempSync(join(tmpdir(), "task-loop-handoff-asm-"));
+    const services = assembleTaskLoopServices({ home: workspace, dbFile: ":memory:" })!;
+    const appended: { type: string; data: unknown }[] = [];
+    // 方法体读 this：窄面须带接收者调用（拆下方法再调即 this 为 undefined，TypeError 被吞）
+    const forgeSpecs = {
+      layers: {},
+      startSpec(this: unknown) {
+        if ((this as { layers?: unknown } | undefined)?.layers === undefined) throw new TypeError("receiver lost");
+        return { from: "approved", to: "in_progress" };
+      },
+    };
+    const ctx = { emit: () => {}, reflect: { get: (name: string) => (name === "forgeSpecs" ? forgeSpecs : undefined) } };
+    const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} });
+    try {
+      const addTasks = family.tools.find((t) => t.name === "add_tasks")!;
+      const exec = {
+        agent: {
+          session: {
+            id: "owner-1",
+            header: { cwd: workspace },
+            append: (type: string, data: unknown) => {
+              appended.push({ type, data });
+            },
+          },
+        },
+      };
+      const out = (await addTasks.execute(
+        { slug: "spec-demo", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"] }] },
+        exec as never,
+      )) as { ok: boolean };
+      expect(out.ok).toBe(true);
+      expect(appended).toEqual([{ type: "forge/spec-handoff", data: { slug: "spec-demo" } }]);
+    } finally {
+      family.disposeLoop();
+      services.dispose();
+    }
+  });
+});
+
 describe("官方 tools 缝缺席（RED 锚——单装工具面零注册根因钉住）", () => {
   it("ctx.tools 缺席：零注册 + 诊断 warn 留痕（含 tools.register 指认）", () => {
     const diagLines: string[] = [];
