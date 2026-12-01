@@ -89,8 +89,13 @@ export function registerOverviewDockFace(
       console.warn('[dsh-forge/project] ctx.sidebarRightTabs.register absent——概览页型不注册')
     } else {
       let disposeType: (() => void) | undefined
+      // 重入守卫（bug e32b0e9d）：官方 register 的 effect 体同步 refresh() 回调本监听器，
+      // 通知发生在 register 返回、disposeType 赋值之前——进行中即跳过，落座只记一次。
+      let registering = false
+      let deferredCount = 0
       const tryRegisterType = (): boolean => {
-        if (disposeType !== undefined) return true
+        if (registering || disposeType !== undefined) return false
+        registering = true
         try {
           const dispose = tabs.register({
             id: DSWF_OVERVIEW_TAB_KIND,
@@ -108,9 +113,17 @@ export function registerOverviewDockFace(
           disposeType = typeof dispose === 'function' ? dispose : undefined
           return true
         } catch (error) {
-          // 撞车记留痕（同表订阅补判，落座前每次通知重试；registry 面缺席同径）
-          console.warn('[dsh-forge/project] overview tab type registration deferred——等待让位后补判', error)
+          if (error instanceof Error && error.message.includes(`tab type id "${DSWF_OVERVIEW_TAB_KIND}" is already registered`)) {
+            // task-loop 单装页型让位中 = 预期路径：等待期不逐次告警，仅首撞留 1 条 info
+            deferredCount += 1
+            if (deferredCount === 1) console.info('[dsh-forge/project] overview tab type registration deferred——等待 task-loop 单装页型让位后补判')
+            return false
+          }
+          // 让位后仍被拒（kind 被占等非 id 撞车）= 真实失败才告警
+          console.warn('[dsh-forge/project] overview tab type registration failed——让位后仍无法落座', error)
           return false
+        } finally {
+          registering = false
         }
       }
       if (tryRegisterType()) registered.push(`${DSWF_OVERVIEW_TAB_KIND}: dock tab type`)

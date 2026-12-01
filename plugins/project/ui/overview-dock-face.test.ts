@@ -1,12 +1,16 @@
 // 概览 dock tab 注册面契约（host-integration-fixes 裁决 1——project = dswf-overview
 // priority 0 拥有者）：页型 + keyed body 两段落座、children 子槽声明表随行、类型撞车
 // （task-loop 单装先注册）fail-soft 记挫 + 槽订阅补判重试一次、effect 级联清理。
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerOverviewDockFace } from './overview-dock-face.js'
 import { registerKeyedSection, type SectionSlotsFace, type SlotEntryProjection } from './keyed-section.js'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from './official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 interface Occupant {
   readonly name: string
@@ -79,6 +83,27 @@ function fakeCtx(taken: readonly string[] = []): {
   const notify = (): void => {
     for (const listener of listeners) listener()
   }
+  // 注册表单例（同一服务对象——用例可包装 register 注入其它拒绝形态）
+  const tabs: Record<string, unknown> = {
+    register: (definition: { readonly id: string }) => {
+      if (takenIds.includes(definition.id)) throw new Error(`sidebarRight: tab type id "${definition.id}" is already registered`)
+      takenIds.push(definition.id)
+      // 官方 register：effect 体同步执行，enter 后 refresh() 同步通知监听器
+      // （tab-registry.ts:270-279——通知发生在 register 返回之前）
+      notify()
+      return (): void => {
+        const i = takenIds.indexOf(definition.id)
+        if (i >= 0) takenIds.splice(i, 1)
+        notify()
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
   return {
     effects,
     notifyRegistry: notify,
@@ -88,26 +113,7 @@ function fakeCtx(taken: readonly string[] = []): {
       if (i >= 0) takenIds.splice(i, 1)
       notify()
     },
-    get: (name: string) =>
-      name === 'sidebarRightTabs'
-        ? {
-            register: (definition: { readonly id: string }) => {
-              if (takenIds.includes(definition.id)) throw new Error(`sidebarRight: tab type id "${definition.id}" is already registered`)
-              const dispose = (): void => {
-                const i = takenIds.indexOf(definition.id)
-                if (i >= 0) takenIds.splice(i, 1)
-                notify()
-              }
-              return dispose
-            },
-            subscribe: (listener: () => void) => {
-              listeners.add(listener)
-              return () => {
-                listeners.delete(listener)
-              }
-            },
-          }
-        : undefined,
+    get: (name: string) => (name === 'sidebarRightTabs' ? tabs : undefined),
     effect: (factory: () => (() => void) | undefined, name?: string) => {
       effects.push([name ?? '', factory])
       return undefined
@@ -162,6 +168,56 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     // 撞车清后再通知 → 落座
     ctx.releaseOverviewType()
     expect(diag.registered.filter((n) => n === 'dswf-overview: dock tab type')).toHaveLength(1)
+  })
+
+  it('补判监听器重入安全（bug e32b0e9d）：落座 register 的同步 refresh 再入监听器不二次 tryRegisterType、零 deferred 告警、落座只记一次', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const slots = officialishSlots()
+    const ctx = fakeCtx([OVERVIEW_KEY])
+    let registerCalls = 0
+    const tabs = ctx.get('sidebarRightTabs') as { register: (d: { readonly id: string }) => () => void }
+    const baseRegister = tabs.register.bind(tabs)
+    tabs.register = (definition) => {
+      registerCalls += 1
+      return baseRegister(definition)
+    }
+    const diag = registerOverviewDockFace(ctx, slots)
+    ctx.releaseOverviewType()
+    expect(registerCalls).toBe(2) // 首撞 + 让位后落座；同步 refresh 再入零追加
+    expect(diag.registered.filter((n) => n === 'dswf-overview: dock tab type')).toHaveLength(1)
+    expect(info.mock.calls.filter((c) => String(c[0]).includes('retry registered'))).toHaveLength(1)
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('overview tab type'))).toEqual([])
+  })
+
+  it('让位等待期不告警（bug e32b0e9d）：首撞 + 撞车未清的多次通知只留 1 条 info，零 warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const slots = officialishSlots()
+    const taken: string[] = [OVERVIEW_KEY]
+    const ctx = fakeCtx(taken)
+    const diag = registerOverviewDockFace(ctx, slots)
+    for (let i = 0; i < 3; i += 1) ctx.notifyRegistry()
+    expect(diag.registered).not.toContain('dswf-overview: dock tab type')
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('overview tab type'))).toEqual([])
+    expect(info.mock.calls.filter((c) => String(c[0]).includes('overview tab type registration deferred'))).toHaveLength(1)
+  })
+
+  it('让位后仍无法落座（非 id 占用的注册拒绝）= 真实失败才 warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const slots = officialishSlots()
+    const ctx = fakeCtx([OVERVIEW_KEY])
+    const tabs = ctx.get('sidebarRightTabs') as Record<string, unknown>
+    const baseRegister = tabs['register'] as (d: { readonly id: string }) => () => void
+    let rejectOther = false
+    tabs['register'] = (definition: { readonly id: string }) => {
+      if (rejectOther) throw new Error('sidebarRight: tab kind "dswf-overview" is already registered (fallback)')
+      return baseRegister(definition)
+    }
+    registerOverviewDockFace(ctx, slots)
+    rejectOther = true
+    ctx.releaseOverviewType()
+    expect(warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('overview tab type'))).toHaveLength(1)
   })
 
   it('registry subscribe 缺席宿主：撞车 fail-soft 记挫不炸装配（无补判通道诚实降级）', () => {
