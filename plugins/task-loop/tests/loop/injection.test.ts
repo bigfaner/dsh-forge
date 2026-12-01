@@ -1002,7 +1002,7 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     const p1 = renderP1(payload)
     expect(sectionLines(p1, '**范围纪律**').length).toBeLessThanOrEqual(3)
     // 测试纪律节只剩指向行（两节条文已迁 AGENTS.md——提示段行数收窄的逐字锚）
-    expect(sectionLines(p1, '**测试纪律**')).toEqual(['- 测试边界与基线纪律的正本在工作区约定文档 AGENTS.md——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。'])
+    expect(sectionLines(p1, '**测试纪律**')).toEqual(['- 测试边界与基线纪律的正本在工作区约定文档（宿主工作区如有 AGENTS.md 等约定文件，以其为准）——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。'])
   })
 
 })

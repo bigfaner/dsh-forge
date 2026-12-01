@@ -16,7 +16,7 @@ export const ANTI_CHURN_ANCHORS: readonly string[] = [
   '检索收敛：先用 grep 定位再精读文件；只在任务相关的子树内搜索；同一文件不重复读取。',
   '一次修全：门禁失败时，一次性修复全部发现的问题，再统一复跑一次。',
   '验收一次：门禁全部通过后，不再对同一范围重复验证。',
-  '环境问题走标准解：优先采用 AGENTS.md 中已有的规范与配置，不临时发明变通做法。',
+  '环境问题走标准解：优先采用工作区约定文档（如 AGENTS.md）中已有的规范与配置，不临时发明变通做法。',
   'git 收敛：status/diff 只在提交前与诊断必要时执行。',
   '改动范围红线：不创建、不编辑、不删除任务规格（spec.md / 任务 scope）载明改动范围之外的文件——公共基础代码尤甚；实现或测试受阻于范围外代码时，以 result=blocked 上报裁决，不为通过测试越界改码。',
 ];
@@ -49,7 +49,7 @@ ${ANTI_CHURN_ANCHORS.map((a, i) => `${i + 1}. ${a}`).join("\n")}
 - 按实测结果报告，绝不伪造门禁或测试证据；门禁布尔值零妥协：false 就是 false。
 - 报告实际发生了什么；每条 AC 判定必须给出证据。
 - 对话与 summary 中只携带子文件夹路径，不粘贴长输出。
-- 断点续跑约束：当遇到阻塞性问题时，按固定次序三步——①先把过质量门的完成部分 git commit（消息带任务键，提交规范按 AGENTS.md，不含过程文件）；②再把「已完成（含 commit hash）／进行中／待办」覆盖写入 {task_loop.task_dir}/resume.md，仅保留最新状态（commit hash 供接手 worker 从 hash diff 续跑不重做）；③然后以 result=blocked 结算，附 commit hash 与剩余范围描述。
+- 断点续跑约束：当遇到阻塞性问题时，按固定次序三步——①先把过质量门的完成部分 git commit（消息带任务键，提交规范按工作区约定文档，不含过程文件）；②再把「已完成（含 commit hash）／进行中／待办」覆盖写入 {task_loop.task_dir}/resume.md，仅保留最新状态（commit hash 供接手 worker 从 hash diff 续跑不重做）；③然后以 result=blocked 结算，附 commit hash 与剩余范围描述。
 
 ### 6. 提交纪律
 - 门禁全部通过、AC 逐项核查完成后，才用 submit_task 工具结算。

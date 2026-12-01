@@ -298,7 +298,7 @@ const S1_COLLABORATION_RULES = `【任务循环协作规则】
 **范围纪律**
 - 超出任务范围或提案契约的改动不上：偏差上抛主会话裁决，不就地改提案或交付。
 **测试纪律**
-- 测试边界与基线纪律的正本在工作区约定文档 AGENTS.md——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。`
+- 测试边界与基线纪律的正本在工作区约定文档（宿主工作区如有 AGENTS.md 等约定文件，以其为准）——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。`
 
 /** 协作规则禁点名的工具与参数（文本纪律——工具用法以工具定义为唯一来源） */
 const COLLABORATION_BANNED_TOKENS = ['dispatch_task', 'stop_task_loop', 'query_task', 'record_bug', 'add_tasks', 'slug=', 'resume=true'] as const

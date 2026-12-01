@@ -331,7 +331,7 @@ export class RuntimeEvidenceRequiredError extends Error {
         `declaring non-exempt runtime facets, got neither; hit non-exempt facets: [${data.faces.join(", ")}] — ` +
         `either attach evidence (with evidence.artifacts archived on disk), or declare evidence_debt ` +
         `(settles now and auto-creates a dependent test-run debt task — never stay blocked on missing e2e evidence; ` +
-        `AGENTS 1.4：fake 契约测试全绿不算交付；豁免域 = 纯逻辑/纯文档/纯库边界不受影响)`,
+        `fake 契约测试全绿不算交付（外部依赖装配面以真机端到端取证为结算门）；豁免域 = 纯逻辑/纯文档/纯库边界不受影响)`,
     );
     this.name = "RuntimeEvidenceRequiredError";
     this.data = data;
