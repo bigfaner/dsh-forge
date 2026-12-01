@@ -11,7 +11,7 @@
 // 正式装配由 transition_spec 的装配任务接线；替身仅在测试侧组合根注入。
 // 取消判别不落本模块（官方 ASK_CANCELLED → exec.concludeTurn() 收束回合，与
 // exit_spec 同码，归 transition_spec 工具面）；ask 抛错原样上抛。
-import type { SpecAskFace, SpecAskOption, SpecAskQuestion } from "../faces.js";
+import type { SpecAskFace, SpecAskQuestion } from "../faces.js";
 
 /** 题干占位（程序内 spec 查询填入——不接受工具入参）。 */
 export const SPEC_TITLE_PLACEHOLDER = "<spec 标题>";
@@ -26,8 +26,8 @@ export function fillSpecTitle(template: string, title: string): string {
 /** 送审第一问：是否派专家评审。 */
 export const REVIEW_DISPATCH_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」派专家评审？`;
 
-/** 送审第二问：评审维度（多选，上一题选「我来指定维度」才有效）。 */
-export const REVIEW_DIMENSIONS_QUESTION = "评审哪些维度？（多选，上一题选「我来指定维度」才有效）";
+/** 送审第二问：重点评审的方面（多选，上一题选第二项才追问）。 */
+export const REVIEW_DIMENSIONS_QUESTION = "重点评审哪些方面";
 
 /** 批准问：是否做设计。 */
 export const DESIGN_PROCEED_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」做设计？`;
@@ -46,9 +46,9 @@ export const DESIGN_PROCEED_QUESTION_ID = "forge-spec-design-proceed";
  * 产出无法映射的应答。OTHER 仅作自由输入 → next 的映射键，不进题面。
  */
 export const REVIEW_DISPATCH_OPTIONS = {
-  AUTO: "派评审，维度按 spec 内容自动确定（推荐）",
-  SPECIFY: "我来指定维度",
-  DECLINE: "不派，直接等我审",
+  AUTO: "派评审，评审方面按 spec 内容确定",
+  SPECIFY: "派评审，我来指定重点评审哪些方面",
+  DECLINE: "不派评审，等我自己审阅",
   OTHER: "其他（自由输入）",
 } as const;
 /** 题面实际呈现的选项（不含自由输入映射键）。 */
@@ -59,7 +59,7 @@ export const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
 ];
 export type ReviewDispatchOption = (typeof REVIEW_DISPATCH_OPTIONS)[keyof typeof REVIEW_DISPATCH_OPTIONS];
 
-/** 评审维度：题面文案 → next 取值枚举（多选映射的单一事实源）。 */
+/** 重点评审方面：题面文案 → next 取值枚举（多选映射的单一事实源，恰四项）。 */
 export const REVIEW_DIMENSIONS = [
   { label: "架构与设计", value: "architecture-and-design" },
   { label: "自洽性", value: "self-consistency" },
@@ -70,15 +70,19 @@ export type ReviewDimension = (typeof REVIEW_DIMENSIONS)[number]["value"];
 
 /** 批准问的三个可选项 + 自由输入映射键（OTHER 不进题面，语义同送审第一问）。 */
 export const DESIGN_PROCEED_OPTIONS = {
-  AUTO: "做设计，范围按 tier 自动确定（推荐）",
-  DOC_ONLY: "只做部分，只出设计正文",
-  DECLINE: "不做设计，直接拆解",
+  AUTO: "做设计，范围按 spec 内容确定",
+  DOC_ONLY: "做设计，只出设计文档（只写 design.md，不做线框图、原型和接口手册）",
+  DECLINE: "不做设计",
   OTHER: "其他（自由输入）",
 } as const;
 export type DesignProceedOption = (typeof DESIGN_PROCEED_OPTIONS)[keyof typeof DESIGN_PROCEED_OPTIONS];
 
-/** tier 既不含 ui 也不含 api 时，推荐项替换文案（roadmap-prompt-and-review-hint 题下注）。 */
-export const DESIGN_AUTO_LABEL_WITHOUT_TIER = "做设计，只出设计正文";
+/** 批准问题面实际呈现的选项（顺序即题面顺序；文案恒定，不随 spec 的 tier 变化）。 */
+export const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
+  DESIGN_PROCEED_OPTIONS.AUTO,
+  DESIGN_PROCEED_OPTIONS.DOC_ONLY,
+  DESIGN_PROCEED_OPTIONS.DECLINE,
+];
 
 // ────────────────────────── next 取值类型与映射 ──────────────────────────
 
@@ -111,26 +115,22 @@ const REVIEW_DISPATCH_BY_OPTION: Record<ReviewDispatchOption, boolean> = {
 };
 
 /** 批准选项 → { proceed, scope } 取值（自由输入同样不 proceed，note 承载输入）。 */
-const DESIGN_NEXT_BY_OPTION: Record<
-  DesignProceedOption | typeof DESIGN_AUTO_LABEL_WITHOUT_TIER,
-  { proceed: boolean; scope: "auto" | "doc-only" }
-> = {
+const DESIGN_NEXT_BY_OPTION: Record<DesignProceedOption, { proceed: boolean; scope: "auto" | "doc-only" }> = {
   [DESIGN_PROCEED_OPTIONS.AUTO]: { proceed: true, scope: "auto" },
-  [DESIGN_AUTO_LABEL_WITHOUT_TIER]: { proceed: true, scope: "auto" },
   [DESIGN_PROCEED_OPTIONS.DOC_ONLY]: { proceed: true, scope: "doc-only" },
   [DESIGN_PROCEED_OPTIONS.DECLINE]: { proceed: false, scope: "auto" },
   [DESIGN_PROCEED_OPTIONS.OTHER]: { proceed: false, scope: "auto" },
 };
 
-/** 维度题面文案 → 枚举值（单点映射，未知文案 fail-loud）。 */
+/** 方面题面文案 → 枚举值（单点映射，未知文案 fail-loud）。 */
 export function reviewDimensionValue(label: string): ReviewDimension {
   const hit = REVIEW_DIMENSIONS.find((entry) => entry.label === label);
-  if (hit === undefined) throw new Error(`未知的评审维度文案：${label}`);
+  if (hit === undefined) throw new Error(`未知的评审方面文案：${label}`);
   return hit.value;
 }
 
 /**
- * 送审第一问选项 → next（dimensions 落 "auto"；「我来指定维度」经第二问覆盖为枚举数组，
+ * 送审第一问选项 → next（dimensions 落 "auto"；「我来指定重点评审哪些方面」经第二问覆盖为枚举数组，
  * 见 askReviewStageQuestions；未派评审时 dimensions 不参与判断，恒 "auto"）。
  */
 export function reviewNextFromChoice(option: string, note?: string): StageReviewNext {
@@ -145,9 +145,9 @@ export function reviewNextFromChoice(option: string, note?: string): StageReview
   };
 }
 
-/** 「我来指定维度」的第二问应答 → next（dispatch 恒 true，维度为枚举数组）。 */
+/** 「我来指定重点评审哪些方面」的第二问应答 → next（dispatch 恒 true，方面为枚举数组）。 */
 export function reviewNextFromDimensionLabels(labels: readonly string[]): StageReviewNext {
-  if (labels.length === 0) throw new Error("评审维度多选零命中——维度问题应答缺少 selected。");
+  if (labels.length === 0) throw new Error("重点评审方面多选零命中——方面问题应答缺少 selected。");
   return { review: { dispatch: true, dimensions: labels.map(reviewDimensionValue) } };
 }
 
@@ -232,7 +232,7 @@ function singleChoiceOf(
 
 /**
  * 送审阶段问题（流转确认同意后发起）：先问是否派评审——
- *   - 「我来指定维度」→ 追问维度多选，dimensions 落枚举数组；
+ *   - 「我来指定重点评审哪些方面」→ 追问方面多选，dimensions 落枚举数组；
  *   - 其余选项按映射收束，自由输入进 note。
  * ask 抛错（含取消）原样上抛，由 transition_spec 工具面判别收束回合。
  */
@@ -262,26 +262,21 @@ export async function askReviewStageQuestions(deps: StageQuestionDeps, ctx: Stag
 
 /**
  * 批准阶段问题（流转确认同意后发起）：是否做设计。
- * tier 既不含 ui 也不含 api 时推荐项文案替换为「做设计，只出设计正文」（取值映射不变）。
+ * 选项文案恒定，不随 spec 的 tier 变化；ctx.tierHasUiOrApi 仅为调用方签名兼容而保留，
+ * 不参与题面——应答归属与调用方收口归后续任务。
  */
 export async function askDesignStageQuestion(
   deps: StageQuestionDeps,
   ctx: StageAskContext & { readonly tierHasUiOrApi: boolean },
 ): Promise<StageDesignNext> {
   const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
-  const autoLabel = ctx.tierHasUiOrApi ? DESIGN_PROCEED_OPTIONS.AUTO : DESIGN_AUTO_LABEL_WITHOUT_TIER;
-  const options: readonly SpecAskOption[] = [
-    { label: autoLabel },
-    { label: DESIGN_PROCEED_OPTIONS.DOC_ONLY },
-    { label: DESIGN_PROCEED_OPTIONS.DECLINE },
-  ];
   const answer = await deps.ask.ask({
     questions: [
       {
         id: DESIGN_PROCEED_QUESTION_ID,
         header: "设计",
         question: fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, title),
-        options,
+        options: DESIGN_PROCEED_CHOICE_LABELS.map((label) => ({ label })),
       },
     ],
     agent: ctx.agent,
@@ -291,11 +286,12 @@ export async function askDesignStageQuestion(
   return designNextFromChoice(choice, note);
 }
 
-// 维度多选问询条目构造（送审第二问单点形状）。
+// 重点评审方面多选问询条目构造（送审第二问单点形状；multiSelect 置真才是多选题）。
 function reviewDimensionsQuestion(): SpecAskQuestion {
   return {
     id: REVIEW_DIMENSIONS_QUESTION_ID,
-    header: "评审维度",
+    header: "重点评审方面",
+    multiSelect: true,
     question: REVIEW_DIMENSIONS_QUESTION,
     options: REVIEW_DIMENSIONS.map((entry) => ({ label: entry.label })),
   };

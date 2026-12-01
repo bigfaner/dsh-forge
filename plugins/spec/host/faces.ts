@@ -61,6 +61,8 @@ export interface SpecAskQuestion {
   readonly question: string
   readonly header?: string
   readonly detail?: string
+  /** 多选标记：缺省单选，置真即多选（官方 AskUserQuestionItem.multiSelect） */
+  readonly multiSelect?: boolean
   readonly options: readonly SpecAskOption[]
 }
 
