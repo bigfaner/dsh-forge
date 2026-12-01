@@ -652,18 +652,18 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
       '- 修复轮次: 已用 0 / 上限 1',
       '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
-      '收口分三段，前段完成才进下段；③ 呈报与 ①② 互不依赖——用户的确认不等你做完。',
+      '收口依次三段，前段完成才进下段。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做，先于提请验收）',
+      '② 复盘与沉淀（无阻塞项即做）',
       '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
-      '③ 呈报（独立于 ①②）',
-      '- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论、复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。',
+      '③ 呈报',
+      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
     ])
     expect(text).not.toContain('- 越阈:')
     expect(text).not.toMatch(/<[^<>\n]+>/)
@@ -694,18 +694,18 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '循环级',
       '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
       '- 状态: 循环已结束，收口待办。',
-      '收口分三段，前段完成才进下段；③ 呈报与 ①② 互不依赖——用户的确认不等你做完。',
+      '收口依次三段，前段完成才进下段。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做，先于提请验收）',
+      '② 复盘与沉淀（无阻塞项即做）',
       '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
-      '③ 呈报（独立于 ①②）',
-      '- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论、复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。',
+      '③ 呈报',
+      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
     ])
     expect(text).not.toContain('- 规格:')
     expect(text).not.toContain('- 修复轮次:')
@@ -734,18 +734,18 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     )
     const tail = text.split('\n').slice(-12)
     expect(tail).toEqual([
-      '收口分三段，前段完成才进下段；③ 呈报与 ①② 互不依赖——用户的确认不等你做完。',
+      '收口依次三段，前段完成才进下段。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。',
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做，先于提请验收）',
+      '② 复盘与沉淀（无阻塞项即做）',
       '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
-      '③ 呈报（独立于 ①②）',
-      '- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论、复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。',
+      '③ 呈报',
+      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
     ])
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })

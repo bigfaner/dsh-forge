@@ -289,9 +289,8 @@ const S6_DISPOSITION_LINE =
 /**
  * S4 收尾编排八行（场景总表 S4 逐字正本——三段式：① 评审 → 决断 → 非阻塞项 → 阻塞项
  * （回路，有阻塞项重开循环、本轮不到复盘）；② 复盘 → 沉淀 → 收口（无阻塞项即做）；
- * ③ 呈报（独立于①②）。用户裁决 2026-12-01：复盘与沉淀先于提请验收；验收与交叉评审、
- * 复盘、沉淀互不依赖；一位 spec-reviewer 核查全部 Goal 并经 review_goal 对接 spec 状态机；
- * agent 只裁决阻塞/非阻塞，用户的确认与合并决策不以前述步骤为前置；同时派发不超过 3 位。
+ * ③ 呈报（依次执行，不涉及用户是否验收）。用户裁决 2026-12-01：复盘与沉淀先于呈报；三段依次执行；一位 spec-reviewer 核查全部 Goal 并经 review_goal 对接 spec 状态机；
+ * agent 只裁决阻塞/非阻塞，指示不涉及用户是否验收；同时派发不超过 3 位。
  * 只写谁做什么与先后顺序，不含做法、不指向工作区专有文档——做法在各专家档案）。
  * 「评审」行按专家团在场性单选：缺席时改派子代理，承担的职责不变（spec S4）。
  */
@@ -299,10 +298,10 @@ const S4_REVIEW_LINE =
   "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。";
 const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审。";
 /** S4 段导语与三段标题（段标题不带「- 键:」形——不进标签序，只分段） */
-const S4_LEAD_LINE = "收口分三段，前段完成才进下段；③ 呈报与 ①② 互不依赖——用户的确认不等你做完。";
+const S4_LEAD_LINE = "收口依次三段，前段完成才进下段。";
 const S4_SEGMENT_1 = "① 评审与决断（回路，可重开循环）";
-const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做，先于提请验收）";
-const S4_SEGMENT_3 = "③ 呈报（独立于 ①②）";
+const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做）";
+const S4_SEGMENT_3 = "③ 呈报";
 /** 段① 评审行之后：决断 → 非阻塞项 → 阻塞项 */
 const S4_CLOSING_LINES_HEAD = [
   "- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。",
@@ -316,14 +315,14 @@ const S4_CLOSING_LINES_TAIL = [
 ];
 /** 段③ 唯一行 */
 const S4_REPORT_LINE =
-  "- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论、复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。";
+  "- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。";
 
 /**
  * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
  * 真实值）：runtimeDir 在场（LoopRecord.runtimeDir——driver 启动与 default-assembly 重启
  * 重建两写点写入的登记单源）时把 dispatch.jsonl 与运行时目录渲染为绝对路径（join 按宿主
  * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落到不带
- * 路径的措辞。复盘先于呈报（用户裁决 2026-12-01）。
+ * 路径的措辞。复盘先于呈报（用户裁决 2026-12-01）；三段依次执行。
  */
 function s4RetroInputLineOf(runtimeDir: string | undefined): string {
   if (runtimeDir === undefined) {
