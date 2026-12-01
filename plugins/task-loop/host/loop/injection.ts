@@ -298,18 +298,25 @@ const S6_DISPOSITION_LINE =
 const S4_REVIEW_LINE =
   "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。";
 const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审。";
-const S4_CLOSING_LINES = [
+/** S4 段导语与三段标题（段标题不带「- 键:」形——不进标签序，只分段） */
+const S4_LEAD_LINE = "收口分三段，前段完成才进下段；③ 呈报与 ①② 互不依赖——用户的确认不等你做完。";
+const S4_SEGMENT_1 = "① 评审与决断（回路，可重开循环）";
+const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做，先于提请验收）";
+const S4_SEGMENT_3 = "③ 呈报（独立于 ①②）";
+/** 段① 评审行之后：决断 → 非阻塞项 → 阻塞项 */
+const S4_CLOSING_LINES_HEAD = [
   "- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。",
   "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
-  "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环。是否继续对照修复轮次；有阻塞项时本轮不复盘。",
+  "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。",
+];
+/** 段② 复盘行之后：沉淀 → 收口 */
+const S4_CLOSING_LINES_TAIL = [
   "- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。",
   "- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。",
-  "- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论与复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。",
 ];
-/** S4 动态复盘行之前的固定行（决断 → 非阻塞项 → 阻塞项——复盘行插在其后，先于沉淀/收口/呈报） */
-const S4_CLOSING_LINES_HEAD = S4_CLOSING_LINES.slice(0, 3);
-/** S4 动态复盘行之后的固定行（沉淀 → 收口 → 呈报） */
-const S4_CLOSING_LINES_TAIL = S4_CLOSING_LINES.slice(3);
+/** 段③ 唯一行 */
+const S4_REPORT_LINE =
+  "- 呈报: 提请用户验收，呈交 AC 投影、提交清单、评审结论、复盘要点。验收与交叉评审、复盘、沉淀互不依赖：用户的确认与合并决策不以前述步骤完成为前置。";
 
 /**
  * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
@@ -529,8 +536,17 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     );
     if (flywheel.overThreshold) lines.push("- 越阈: 复盘与沉淀照常完成，并登记卷宗。");
   }
-  lines.push(extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE);
-  lines.push(...S4_CLOSING_LINES_HEAD, s4RetroInputLineOf(record.runtimeDir), ...S4_CLOSING_LINES_TAIL);
+  lines.push(
+    S4_LEAD_LINE,
+    S4_SEGMENT_1,
+    extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE,
+    ...S4_CLOSING_LINES_HEAD,
+    S4_SEGMENT_2,
+    s4RetroInputLineOf(record.runtimeDir),
+    ...S4_CLOSING_LINES_TAIL,
+    S4_SEGMENT_3,
+    S4_REPORT_LINE,
+  );
   appendLeftoverLine(lines, record);
   return lines.join("\n");
 }
