@@ -161,9 +161,14 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     expect(selftest).toContain('lib-api 裸根')
   })
 
-  it('lint-tool-schema 基线放行（lints/lint-tool-schema.baseline.json 存在则不报——未迁移工具清账后缩空即删）', () => {
+  it('lint-tool-schema 基线（存在时）：纯文件级清单、条目文件均在场、试点文件不在列——未迁移工具清账后缩空即删', () => {
     const baseline = join(ROOT, 'lints/lint-tool-schema.baseline.json')
-    if (existsSync(baseline)) expect(existsSync(baseline)).toBe(true)
+    // 缩空即删（AGENTS §1.11）：基线文件缺席 = 已清账，合法终态
+    if (!existsSync(baseline)) return
+    const files: unknown = JSON.parse(readFileSync(baseline, 'utf8')).files
+    expect(Array.isArray(files)).toBe(true)
+    for (const rel of files as string[]) expect(existsSync(join(ROOT, rel))).toBe(true)
+    expect(files).not.toContain('plugins/markdown-kit/host/tools/validate-mermaid.ts')
   })
 
   it('令牌 lint 脚本就位且入 G0（pnpm lint 串）', () => {

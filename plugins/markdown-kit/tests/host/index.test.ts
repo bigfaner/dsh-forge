@@ -1,8 +1,8 @@
 // 1.4 单测 —— 插件入口自注册（注册 pin，镜像 plugin-forge-spec/plugin.test.ts 模式：
 // 结构化最小面替身 ToolRuntime 断言注册面）。覆盖：
 // - AC1：插件 apply 内 ctx.tools.register(validate_mermaid) 恰一注册（注册名与列序）
-// - AC2：ctx 经 faces.ts 结构化窄类型——包零 @deepseek-ai 运行时依赖（package.json 锚；dsh-tools 仅为
-//   构建期 devDependency，validate_mermaid 经 defineTool 定义）
+// - AC2：ctx 经 faces.ts 结构化窄类型——包运行期零 @deepseek-ai 依赖（package.json 锚；dsh-tools 为
+//   devDependency，运行期经官方单例外置由宿主解析，validate_mermaid 经 defineTool 定义）
 // - AC3：工具名 validate_mermaid 字面量单源导出
 // - AC4：source/docRel 入参经形状校验路由到 ./validate 裁决（壳零业务逻辑 + typed error 归一）
 import { readFileSync } from 'node:fs'
@@ -44,7 +44,7 @@ describe('AC2 faces 结构化窄类型（零 dsh 运行时依赖）', () => {
     expect([...mdMermaidPlugin.inject]).toEqual(['tools'])
   })
 
-  it('package.json 运行期依赖零 @deepseek-ai 行（dsh-tools 仅为构建期 devDependency，经 defineTool 内联）', () => {
+  it('package.json 运行期依赖零 @deepseek-ai 行（dsh-tools 仅为 devDependency，运行期官方单例外置）', () => {
     const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')) as {
       dependencies?: Record<string, string>
       peerDependencies?: Record<string, string>

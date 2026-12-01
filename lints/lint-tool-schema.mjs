@@ -217,7 +217,6 @@ function resolveExpr(expr, sf, checker, seen, error) {
     for (const element of node.elements) {
       // required: ['a','b'] / enum: [...] 等字面量元素不递归；展开元素由下方 isSpreadElement 分支报错
       if (ts.isStringLiteral(element) || ts.isNumericLiteral(element) || element.kind === ts.SyntaxKind.TrueKeyword || element.kind === ts.SyntaxKind.FalseKeyword || element.kind === ts.SyntaxKind.NullKeyword) continue
-      if (ts.isStringLiteral(element) || ts.isNumericLiteral(element) || element.kind === ts.SyntaxKind.TrueKeyword || element.kind === ts.SyntaxKind.FalseKeyword || element.kind === ts.SyntaxKind.NullKeyword) continue
       const r = resolveExpr(element, sf, checker, seen, error)
       nodes.push(...r.nodes)
     }

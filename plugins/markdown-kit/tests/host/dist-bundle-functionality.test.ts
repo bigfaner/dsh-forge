@@ -67,7 +67,6 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
         steps?: Record<string, unknown>
         error?: string
       }
-      writeFileSync(join(PKG_DIR, '..', '..', '.forge-tmp', 'mdk-probe-result.json'), JSON.stringify(result), 'utf8')
       const steps = (result.steps ?? {}) as {
         probe?: unknown
         docx?: { heading?: boolean; images?: number } | string

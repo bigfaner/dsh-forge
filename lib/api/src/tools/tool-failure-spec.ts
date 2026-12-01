@@ -3,8 +3,9 @@
  * FORGE_TOOL_FAILURE_SCHEMA 的作者面镜像：required 数组改逐属性 required:true 承载）。
  *
  * 运行期零 value import dsh-tools（tool-projection.ts 铁律）：`import type` 经 tsc
- * 直出擦除；常量以 `satisfies` 约束、不标注类型——导出类型保持推断字面量，.d.ts
- * 产物不引用 dsh-tools，下游消费包无需能解析 dsh-tools 即可 import。
+ * 直出擦除，dist 的 .js 产物不引用 dsh-tools。类型面例外：withFailureVariantSpec 以
+ * ValueSchemaSpec 作泛型约束，.d.ts 产物保留一条 `import type`——消费包需能解析
+ * dsh-tools 的类型（以 devDependency 精确 pin 同版即可）。
  */
 import type { ValueSchemaSpec } from "@deepseek-ai/dsh-tools";
 
