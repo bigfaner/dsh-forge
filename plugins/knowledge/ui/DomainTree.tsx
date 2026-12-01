@@ -167,13 +167,13 @@ export function DomainTree({
               aria-selected={isActive}
               aria-expanded={hasChildren ? !isCollapsed : undefined}
               style={{ '--dswf-depth': String(row.depth) } as CSSProperties}
-              onClick={
-                onSelect === undefined
-                  ? undefined
-                  : () => {
-                      onSelect(isRoot ? undefined : row.domainPath)
-                    }
-              }
+              // 行点击 = 选中域过滤；含子域的行同时切换收合/展开（缺省展开，点击收起再点即展开）
+              onClick={() => {
+                if (hasChildren) {
+                  setCollapsed((prev) => toggleDomainCollapsed(prev, row.domainPath))
+                }
+                if (onSelect !== undefined) onSelect(isRoot ? undefined : row.domainPath)
+              }}
               onDragOver={
                 droppable
                   ? (event) => {
@@ -187,15 +187,11 @@ export function DomainTree({
               onDrop={droppable ? (event) => handleDrop(row.domainPath, event) : undefined}
             >
               {hasChildren ? (
-                // caret = 收合/展开开关（stopPropagation——不触发行选择）；叶行空占位对齐
+                // caret = 收合态指示（开关已归行点击，此处纯视觉）；叶行空占位对齐
                 <span
                   className="dswf-kn-dom-caret"
                   data-collapsed={isCollapsed || undefined}
                   aria-hidden="true"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setCollapsed((prev) => toggleDomainCollapsed(prev, row.domainPath))
-                  }}
                 >
                   ▾
                 </span>
