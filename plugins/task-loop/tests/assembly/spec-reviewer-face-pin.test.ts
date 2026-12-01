@@ -1,6 +1,7 @@
 // spec-reviewer 档案工具面与判定/输出格式契约 pin：
-// 只读查询面（query_task / forge_resolve_path 在场、query_spec 不在场）、零写面工具、
-// 自行核验与结论清单格式明文。锚定 ac-projection-alignment-and-review 增强点。
+// 只读查询面（query_spec / query_task / forge_resolve_path 在场）+ Goal 复核提交面（review_goal——
+// spec 状态机对接：passed → awaiting_confirmation，failed + gap_note → in_progress）、
+// 其余写面工具零在场、自行核验与结论清单格式明文。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -9,16 +10,19 @@ const md = readFileSync(fileURLToPath(new URL("../../experts/spec-reviewer.md", 
 const toolsLine = md.split("\n").find((l) => l.startsWith("tools:")) ?? "";
 
 describe("spec-reviewer 档案工具面 pin", () => {
-  it("tools 含只读查询 query_task 与目录解析 forge_resolve_path", () => {
+  it("tools 含只读查询 query_spec / query_task 与目录解析 forge_resolve_path", () => {
+    expect(toolsLine).toContain("query_spec");
     expect(toolsLine).toContain("query_task");
     expect(toolsLine).toContain("forge_resolve_path");
   });
 
-  it("tools 不含 query_spec（spec AC 清单由主会话写进委派简报，专家不自行取）", () => {
-    expect(toolsLine).not.toContain("query_spec");
+  it("tools 含 Goal 复核提交面 review_goal（spec 状态机对接）", () => {
+    expect(toolsLine).toContain("review_goal");
+    expect(md).toContain("review_goal");
+    expect(md).toContain("gap_note");
   });
 
-  it("tools 保持无写面工具", () => {
+  it("tools 除 review_goal 外保持无写面工具", () => {
     const names = toolsLine.replace(/^tools:\s*\[?|\]?$/g, "").split(",").map((s) => s.trim()).filter(Boolean);
     const writeFace = new Set([
       "write",
@@ -52,8 +56,8 @@ describe("spec-reviewer 档案判定与输出格式明文 pin", () => {
     }
   });
 
-  it("明文：spec AC 清单由主会话写进委派简报，专家不自行取", () => {
-    expect(md).toContain("主会话写进委派简报");
-    expect(md).toContain("不自行取");
+  it("明文：spec AC 经 query_spec 现查，与主会话简报清单不一致以 spec 域现值为准", () => {
+    expect(md).toContain("query_spec");
+    expect(md).toContain("spec 域现值为准");
   });
 });
