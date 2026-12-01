@@ -222,7 +222,6 @@ function docsBlock(dirs: SpecPromptDirs | undefined): string {
   const sep = dirs?.forgeDir.includes('\\') ? '\\' : '/'
   const treeRow = (branch: string, segments: readonly string[], desc: string): string =>
     `${branch} ${(segments.join(sep) + sep).padEnd(20)}${desc}`
-  const specDocDir = dirs === undefined ? '.forge/specs/{slug}/' : `${dirs.specsDir}${sep}{slug}${sep}`
   const tmpRule = dirs === undefined ? '统一放临时区，用完即清' : `统一放 ${codePath(dirs.tmpDir)}，用完即清`
   const landingIntro = dirs === undefined ? '产物落点（目录经 `forge_dirs` 查询，不自行拼接）：' : '产物落点：'
   const probesLanding = dirs === undefined ? '`project.probes_dir`' : codePath(dirs.probesDir)
@@ -248,7 +247,7 @@ ${dirs === undefined ? '' : treeRow('├─', ['tmp'], '工作区临时区（临
 - 入文档根仅四类：Spec 文档、探针、Spike、圆桌纪要。
 - 代码与测试不入文档根——进仓库源码树。
 - 过程产物只归档到对应 {slug} 子目录，不另设他处。
-- Spec 文档落 ${specDocDir}spec.md（进 git 活正本）；Spec 状态以管线工具查询为准。
+- Spec 文档的成文位置以协作状态注入的「成文位置」行为准；Spec 状态以管线工具查询为准。
 
 产物管理公约（三条）：
 
@@ -294,8 +293,8 @@ function mainSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): stri
 |---|---|---|---|---|---|
 | draft | 文档草稿 | create_spec 创建，或被驳回 | grilling：追问到共识，写 spec.md 与 Goal/AC | 用户想法 | spec.md、Goal、AC |
 | awaiting_approval | 文档待评审 | 用户要求送审 | 不推进实现，等用户评审 | draft 终稿 | 用户裁决：通过 / 驳回 |
-| approved | 文档定稿，可拆解 | 用户批准 | 拆解：to-tasks，AC 判据逐字落任务 acceptance_criteria，单次 batch_add_tasks | 已批准 spec 的 AC 清单 | 任务清单 |
-| in_progress | 实现中 | 开始派发（approved → in_progress 机械边） | 派发循环执行任务，逐条结算 AC | 任务清单 | 代码、提交、AC 证据 |
+| approved | 文档定稿，可拆解 | 用户批准 | 拆解：to-tasks，AC 判据逐字落任务 acceptance_criteria，单次 add_tasks | 已批准 spec 的 AC 清单 | 任务清单 |
+| in_progress | 实现中 | 拆解任务时由程序流转（approved → in_progress 机械边） | 派发循环执行任务，逐条结算 AC | 任务清单 | 代码、提交、AC 证据 |
 | awaiting_acceptance | 实现完成，待验收 | Goals 全 completed 时链式收口进入 | 呈交证据，不做新改动，等用户验收 | AC 投影、提交清单 | 用户裁决：接受 / 退回 |
 | completed | 验收通过，冻结 | 用户明示接受（agent 须有显式授权） | 不再改动、不再拆解；后续需求走新 spec | 用户接受 | 冻结快照 |
 
@@ -304,7 +303,7 @@ function mainSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): stri
 | draft → awaiting_approval | agent | 用户要求送审 |
 | awaiting_approval → draft | agent，附理由 | 用户驳回 |
 | awaiting_approval → approved | agent | 用户批准（指向实现的指令如「拆解」「开做」亦算批准） |
-| approved → in_progress | agent | 拆解并开始派发 |
+| approved → in_progress | 程序 | 拆解任务时由程序流转；执行任务须用户明确指示 |
 | in_progress → awaiting_acceptance | 链式收口 | Goals 全 completed |
 | awaiting_acceptance → in_progress | agent，附理由 | 用户退回 |
 | awaiting_acceptance → completed | 用户，或经用户显式授权的 agent（human-only） | 用户明示验收通过 |

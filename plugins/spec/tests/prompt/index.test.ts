@@ -179,6 +179,25 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('拆解时与 AC 判据逐字一致')
   })
 
+  it('spec-stage-handoff 18：推进条件不写开始派发、add_tasks 在位、零 Spec 文档落点路径', () => {
+    for (const v of [MAIN_RENDER, renderSpecPipelineSection({ dirs: DIRS }), renderSpecPipelineSection({ subagent: true, dirs: DIRS })]) {
+      expect(v).not.toContain('开始派发')
+      expect(v).not.toContain('batch_add_tasks')
+      expect(v).not.toContain('spec.md（进 git 活正本）')
+      expect(v).not.toMatch(/Spec 文档落\s*\S*spec\.md/)
+    }
+    expect(MAIN_RENDER).toContain('| approved → in_progress | 程序 | 拆解任务时由程序流转；执行任务须用户明确指示 |')
+    expect(MAIN_RENDER).toContain('| in_progress | 实现中 | 拆解任务时由程序流转（approved → in_progress 机械边） |')
+    expect(MAIN_RENDER).toContain('单次 add_tasks')
+    // 隐式赞同规则保留不动
+    expect(MAIN_RENDER).toContain('用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同')
+    // 落点改指协作状态注入的成文位置
+    for (const v of [renderSpecPipelineSection({ dirs: DIRS }), renderSpecPipelineSection({ subagent: true })]) {
+      expect(v).toContain('Spec 文档的成文位置以协作状态注入的「成文位置」行为准')
+      expect(v).toContain('├─ specs')
+    }
+  })
+
   it('git 纪律条件注入：isGitRepo=true 追加；false/缺省零差异', () => {
     expect(renderSpecPipelineSection({ isGitRepo: true })).toContain('git 纪律')
     expect(renderSpecPipelineSection({})).not.toContain('git 纪律')
@@ -228,7 +247,6 @@ describe('renderSpecPipelineSection——目录事实在场：绝对路径直出
   it('文档根/Spec 文档目录/探针/Spike/临时区均为绝对路径', () => {
     expect(RESOLVED).toContain('文档根：`Z:\\proj\\.forge\\`')
     expect(RESOLVED).toContain('Spec 文档目录 = `Z:\\proj\\.forge\\specs\\{slug}\\`')
-    expect(RESOLVED).toContain('Spec 文档落 Z:\\proj\\.forge\\specs\\{slug}\\spec.md')
     expect(RESOLVED).toContain('- 探针 → `Z:\\proj\\.forge\\probes` 下')
     expect(RESOLVED).toContain('- Spike → `Z:\\proj\\.forge\\spikes` 下')
     expect(RESOLVED).toContain('统一放 `Z:\\proj\\.forge\\tmp`，用完即清')
@@ -686,6 +704,26 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-st
       const names = assemblyNames(stub, SUB)
       expect(names).not.toContain('forge:spec')
       expect(names).not.toContain('forge:spec-state')
+    } finally { dispose() }
+  })
+
+  it('子会话装配（未激活 × 有待验收）：两段仍恒为空串', () => {
+    const stub = stubSystemPrompt()
+    const dispose = registerSpecPromptSections({ systemPrompt: stub.face }, {}, {
+      pending: new PendingSpecIntents(),
+      stateOf: () => ({ active: false, slug: 'order-export', handoffs: ['order-export'] }),
+      querySpec: () => 'awaiting_acceptance',
+      queryAnchor: () => undefined,
+    })
+    try {
+      // 子会话求值：两段均空
+      const subNames = assemblyNames(stub, SUB)
+      expect(subNames).not.toContain('forge:spec')
+      expect(subNames).not.toContain('forge:spec-state')
+      // 同一装配主会话求值：状态段有告知、协作段为空
+      const names = assemblyNames(stub, MAIN)
+      expect(names).toContain('forge:spec-state')
+      expect(names).not.toContain('forge:spec')
     } finally { dispose() }
   })
 })
