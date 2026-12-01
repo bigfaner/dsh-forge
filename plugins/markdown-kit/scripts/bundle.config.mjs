@@ -1,8 +1,10 @@
 // @dsh-forge/markdown-kit bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
 // （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
-// host：外置表空（bug d00302ef 终局修——零运行时依赖 + 构建期全 bundling，三引擎全闭包
-// 内联）；createRequire 兜底 banner（内联 CJS vendor 对 node 内建的运行期 require）；
+// host：@deepseek-ai/* 官方单例外置（bug 5bc6d3c9——dsh-tools 内联后 createRequire
+// 位置敏感自引用悬空；官方单例解析路径由宿主提供，与 plugins/spec 同形态）；vendor 引擎
+// 零运行时依赖 + 构建期全 bundling，三引擎全闭包内联（bug d00302ef）；createRequire 兜底
+// banner（内联 CJS vendor 对 node 内建的运行期 require）；
 // pdfjs fake worker 第二入口随包（postBuild 钩子）+ ui 半（dist/ui）相对引用闭包达的
 // dist/host 模块保留不被裁剪（keep 闭包推导）。
 // client：mermaid 内联（classic script 语境无解析径）；裸名 require 面专用扫描守卫。
@@ -129,7 +131,7 @@ export default {
   id: pkg.name,
   host: {
     entries: ENTRY_POINTS,
-    external: [],
+    external: ["@deepseek-ai/*"],
     banner:
       "import { createRequire as __createRequire } from 'node:module';\nif (typeof require === 'undefined') { var require = __createRequire(import.meta.url); }",
     keep: [...KEEP],

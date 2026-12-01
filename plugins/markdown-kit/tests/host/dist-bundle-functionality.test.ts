@@ -1,10 +1,10 @@
 // dist bundle 功能等价探针（bug d00302ef 终局修——零运行时依赖 + host 半全 bundling）：
-// dist 拷入无 node_modules 的裸目录（type:module）后经纯 node 子进程动态 import——
-// 三引擎（mammoth/pdfjs/mermaid）全自 dist 内联闭包解析，docx/pdf/mermaid 功能等价
-// 断言全绿。不经 vitest 运行器装载（vite interop 对内联 CJS default 形态失真——
+// dist 拷入裸目录（type:module）后经纯 node 子进程动态 import——三引擎
+// （mammoth/pdfjs/mermaid）全自 dist 内联闭包解析，docx/pdf/mermaid 功能等价断言全绿。
+// @deepseek-ai/dsh-tools 官方单例外置（bug 5bc6d3c9）：探针目录内以目录连接指向真实安装包。不经 vitest 运行器装载（vite interop 对内联 CJS default 形态失真——
 // 纯 node 才是安装代装载语义）；子进程清空 NODE_OPTIONS 防运行器钩子串扰。
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildDocx, buildPdf } from './convert/fixtures.js'
@@ -19,6 +19,15 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
     try {
       cpSync(join(PKG_DIR, 'dist'), join(bare, 'dist'), { recursive: true })
       writeFileSync(join(bare, 'package.json'), JSON.stringify({ type: 'module' }), 'utf8')
+      // 官方单例外置（bug 5bc6d3c9）：dist/host 对 @deepseek-ai/dsh-tools 保持 import，解析路径
+      // 由宿主提供——探针以目录连接把 @deepseek-ai/dsh-tools 指向真实安装包（替代宿主解析面）。
+      const scopedDir = join(bare, 'node_modules', '@deepseek-ai')
+      mkdirSync(scopedDir, { recursive: true })
+      symlinkSync(
+        join(PKG_DIR, 'node_modules', '@deepseek-ai', 'dsh-tools'),
+        join(scopedDir, 'dsh-tools'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
       const docxPath = join(bare, 'sample.docx')
       const pdfPath = join(bare, 'sample.pdf')
       writeFileSync(docxPath, buildDocx())
