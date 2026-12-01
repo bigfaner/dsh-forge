@@ -111,10 +111,19 @@ export const SPEC_STATE_SECTION_ORDER = 512;
  */
 export type SpecsDir = string | undefined;
 
-/** spec 文档路径（基目录分隔符拼写随注入值：Windows 反斜杠 / posix 斜杠）。 */
+/** 路径分隔符随基目录拼写：Windows 反斜杠 / posix 斜杠。 */
+function pathSepOf(specsDir: string): string {
+  return specsDir.includes("\\") ? "\\" : "/";
+}
+
+/** spec 目录路径（基目录 + slug，行尾带分隔符）。 */
+function specDirPathOf(specsDir: string, slug: string): string {
+  return `${specsDir}${pathSepOf(specsDir)}${slug}${pathSepOf(specsDir)}`;
+}
+
+/** spec 文档路径。 */
 function specDocPathOf(specsDir: string, slug: string): string {
-  const sep = specsDir.includes("\\") ? "\\" : "/";
-  return `${specsDir}${sep}${slug}${sep}spec.md`;
+  return `${specDirPathOf(specsDir, slug)}spec.md`;
 }
 
 /**
@@ -178,10 +187,12 @@ function renderSpecStageRules(slug: string, specStatus: SpecStatus | undefined, 
     ].join("\n");
   }
   if (specStatus === "approved") {
+    // 设计产物目录 = spec 文档目录下的 design 子目录；基目录可查时写整条绝对路径
+    const designRoot = specsDir === undefined ? "" : `${specDirPathOf(specsDir, slug)}design${pathSepOf(specsDir)}`;
     return [
       "【Spec 阶段】设计规则：",
       "- 按 transition_spec 返回的 next.design 执行：spec 处于 approved 时按其指示做设计，不自行决定；用户拒绝则不做设计。技能：to-design。",
-      "- 产物路径：design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。",
+      `- 产物路径：${designRoot}design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。`,
     ].join("\n");
   }
   return "";
@@ -196,21 +207,51 @@ export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSec
   return {
     name: SPEC_STATE_SECTION_NAME,
     order: SPEC_STATE_SECTION_ORDER,
-    text: (context: SpecAssembleContext | undefined): string => {
-      // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
-      // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
-      if (isSubagentAssembly(context)) return "";
-      const session = context?.agent?.session as object | undefined;
-      const logged = deps.stateOf(session ?? {});
-      const pending = session !== undefined ? deps.pending.get(session) : undefined;
-      const state = effectiveState(pending ?? null, logged);
-      // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
-      const cwd = sessionCwdOf(context);
-      const specsDir = deps.specsDirOf?.(cwd);
-      if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir);
-      return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir);
-    },
+    text: (context: SpecAssembleContext | undefined): string =>
+      specStageSectionText(deps, context, deps.specsDirOf?.(sessionCwdOf(context))),
   };
+}
+
+/**
+ * forge:spec-state 段文本现算（求值体本体）：状态、状态头原料与成文位置基目录均现查零缓存。
+ * specsDir 由调用方给入——同步 text 回调经注入缝取，waterfall 重渲染经已 await 的目录事实取。
+ */
+export function specStageSectionText(
+  deps: SpecCollabSectionDeps,
+  context: SpecAssembleContext | undefined,
+  specsDir: SpecsDir,
+): string {
+  // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
+  // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
+  if (isSubagentAssembly(context)) return "";
+  const session = context?.agent?.session as object | undefined;
+  const logged = deps.stateOf(session ?? {});
+  const pending = session !== undefined ? deps.pending.get(session) : undefined;
+  const state = effectiveState(pending ?? null, logged);
+  // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
+  const cwd = sessionCwdOf(context);
+  if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir);
+  return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir);
+}
+
+/** 官方 PromptAssembly 消费子面（system-prompt/assemble waterfall 载荷——sections 可变） */
+export interface SpecStageAssemblyFace {
+  readonly sections: { readonly name: string; text: string }[]
+}
+
+/**
+ * 装配 waterfall 改写体（纯胶水）：目录事实异步现查完成后，按注入的基目录重渲染
+ * forge:spec-state 段。段缺席/空串（子会话装配整体过滤）= 原样。
+ */
+export function renderStageSectionInto(
+  assembly: SpecStageAssemblyFace,
+  deps: SpecCollabSectionDeps,
+  context: SpecAssembleContext | undefined,
+  specsDir: SpecsDir,
+): void {
+  const section = assembly.sections.find((candidate) => candidate.name === SPEC_STATE_SECTION_NAME);
+  if (section === undefined || section.text === "") return;
+  section.text = specStageSectionText(deps, context, specsDir);
 }
 
 /**

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import specPlugin, { registerSpecPromptSections } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
+import { SPEC_STATE_SECTION_NAME } from '../../host/collab/sections.js'
 import {
   FORGE_DOC_STYLE_SECTION_NAME,
   FORGE_DOC_STYLE_SECTION_ORDER,
@@ -475,6 +476,66 @@ describe('插件装配——system-prompt/assemble 监听挂接（目录事实�
     } finally {
       dispose()
     }
+  })
+
+  /**
+   * 状态段 waterfall 断言：装配 listener 对已组装的 forge:spec-state 段按目录事实重渲染。
+   * 协作态经 sessionProjections 桩给入（有锚 demo-spec）；句柄 await 后就绪，故装配后先让出一拍。
+   */
+  const stageTextAfterWaterfall = async (
+    faces: Record<string, unknown>,
+    state: { active: boolean; slug: string | null },
+  ): Promise<{ text: string; lines: string[] }> => {
+    const t = hostStub(faces)
+    const sections: { name: string; text: unknown }[] = []
+    t.ctx.systemPrompt.section = (section: { name: string; text: unknown }) => { sections.push(section); return () => {} }
+    ;(t.ctx as Record<string, unknown>).sessionProjections = { register: async () => ({ stateOf: () => state }) }
+    const dispose = specPlugin(t.ctx, { comboMark: true, dbFile: ':memory:', home: join(tmpdir(), 'spec-prompt-home'), diag: (l: string) => t.lines.push(l) })
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const context = { agent: { id: 's', session: { header: { cwd: 'Z:\\proj' } } } }
+      // 官方装配先同步求值各段 text——生产同步回调不注入基目录，成文位置行缺席
+      const stage = {
+        name: SPEC_STATE_SECTION_NAME,
+        text: (sections.find((s) => s.name === SPEC_STATE_SECTION_NAME)!.text as (c: unknown) => string)(context),
+      }
+      const assembly = { sections: [{ name: FORGE_PIPELINE_SECTION_NAME, text: renderSpecPipelineSection({}) }, stage] }
+      await t.listeners[0]!(assembly, context, async () => assembly)
+      return { text: stage.text, lines: t.lines }
+    } finally {
+      dispose()
+    }
+  }
+  const anchors = (forgeDir: string) => ({ 'forge.dirFacts': { listAnchors: async () => [
+    { dirKey: 'project.probes_dir', dir: `${forgeDir}\\probes` },
+    { dirKey: 'project.spikes_dir', dir: `${forgeDir}\\spikes` },
+    { dirKey: 'project.tmp_dir', dir: `${forgeDir}\\tmp` },
+  ] } })
+  const resolution = { 'forge.projectResolution': { resolveProject: async () => ({ projectId: 'p-main', isGit: true }) } }
+  const noAnchor = { active: true, slug: null }
+
+  it('spec-stage-handoff 15：状态段成文位置为目录查询同源的绝对路径，仅 <slug> 一处占位', async () => {
+    const { text } = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\proj\\.forge') }, { active: true, slug: null })
+    expect(text).toContain('- 成文位置：Z:\\proj\\.forge\\specs\\<slug>\\spec.md')
+    expect(text.split('<slug>')).toHaveLength(2)
+    expect(text.replace('<slug>', '')).not.toContain('<')
+    expect(text).not.toContain('{{')
+    expect(text).not.toContain('.forge/')
+  })
+
+  it('目录查询两次返回不同基目录：两次装配各含对应值（现查不缓存）', async () => {
+    const first = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\a\\.forge') }, { active: true, slug: null })
+    const second = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\b\\.forge') }, { active: true, slug: null })
+    expect(first.text).toContain('- 成文位置：Z:\\a\\.forge\\specs\\<slug>\\spec.md')
+    expect(second.text).toContain('- 成文位置：Z:\\b\\.forge\\specs\\<slug>\\spec.md')
+  })
+
+  it('目录查询不可用：状态段不出成文位置行 + warn 诊断，不退回相对路径', async () => {
+    const { text, lines } = await stageTextAfterWaterfall({}, noAnchor)
+    expect(text).toContain('当前未关联 spec')
+    expect(text).not.toContain('成文位置')
+    expect(text).not.toContain('.forge/')
+    expect(lines.some((l) => l.includes('提示段目录事实未解析'))).toBe(true)
   })
 })
 

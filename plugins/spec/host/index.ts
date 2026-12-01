@@ -52,7 +52,9 @@ import {
 import {
   makeSpecCollabSection,
   makeSpecStageSection,
+  renderStageSectionInto,
   type SpecCollabSectionDeps,
+  type SpecStageAssemblyFace,
 } from "./collab/sections.js";
 import {
   ERR_SPEC_STATE_UNAVAILABLE,
@@ -833,20 +835,24 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
 /**
  * 提示段注册的 cordis ctx 适配（systemPrompt 缝防御读取——缺席 = 零注册降级留痕）。
  * 目录事实预渲染挂点：官方 `system-prompt/assemble` waterfall（段 text 回调同步、目录事实
- * 现查异步）——每次装配现查 SpecPromptDirs 并重渲染 forge:pipeline 段为绝对路径；
- * 事件面缺席/订阅抛 = 不挂（段文本保持相对根记法 + warn 留痕，不阻载）。
+ * 现查异步）——每次装配现查 SpecPromptDirs，重渲染 forge:pipeline 段与 forge:spec-state
+ * 段为绝对路径；事件面缺席/订阅抛 = 不挂（pipeline 段退相对根记法、状态段不出成文位置行
+ * + warn 留痕，不阻载）。
  */
 function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, collab: CollabStateSource, services?: SpecAssembly): () => void {
   try {
     const systemPrompt = (ctx as { systemPrompt?: SpecContextFace["systemPrompt"] }).systemPrompt
     if (systemPrompt !== undefined && typeof systemPrompt.section === "function") {
-      const disposeSections = registerSpecPromptSections({ systemPrompt }, config, {
+      const collabDeps: SpecCollabSectionDeps = {
         pending: collab.pending,
         stateOf: collab.stateOf,
         querySpec: (slug) => querySpecStatusBridge(services, slug),
         queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
-      })
-      const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
+      }
+      // 生产装配不注入 specsDirOf：同步 text 回调不发异步请求，成文位置基目录由
+      // waterfall 按 await 后的目录事实重渲染时给入。
+      const disposeSections = registerSpecPromptSections({ systemPrompt }, config, collabDeps)
+      const disposeDirs = registerPipelineDirsRender(ctx, config, diag, collabDeps)
       return () => {
         disposeSections()
         disposeDirs()
@@ -860,8 +866,9 @@ function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginCo
 }
 
 /**
- * waterfall 监听体：先过下游（改写只落自有段名、不截断其它监听），再对 forge:pipeline 段
- * 现查目录事实重渲染；目录事实未解析/渲染异常 = 段文本原样 + warn 留痕（下游结果照常返回）。
+ * waterfall 监听体：先过下游（改写只落自有段名、不截断其它监听），再按现查目录事实
+ * 重渲染 forge:pipeline 段与 forge:spec-state 段；目录事实未解析/渲染异常 = 段文本原样
+ * + warn 留痕（下游结果照常返回）。
  */
 async function renderPipelineDirsFromWaterfall(
   ctx: unknown,
@@ -870,37 +877,43 @@ async function renderPipelineDirsFromWaterfall(
   next: () => Promise<unknown>,
   vars: { readonly presetBinding?: string },
   diag: (line: string, level?: DiagLevel) => void,
+  collabDeps: SpecCollabSectionDeps,
 ): Promise<unknown> {
   const result = await next()
   try {
+    const assembleContext = context as SpecAssembleContext | undefined
+    const facts = await resolveSpecPromptProject(ctx, sessionCwdOf(assembleContext), (line) => diag(line, "warn"))
+    if (facts === undefined) return result
     await renderPipelineDirsInto(
       assembly as SpecPromptAssemblyFace,
-      await resolveSpecPromptProject(ctx, sessionCwdOf(context as SpecAssembleContext | undefined), (line) => diag(line, "warn")),
+      facts,
       vars,
-      isSubagentAssembly(context as SpecAssembleContext | undefined),
+      isSubagentAssembly(assembleContext),
     )
+    renderStageSectionInto(assembly as SpecStageAssemblyFace, collabDeps, assembleContext, facts.dirs?.specsDir)
   } catch (cause) {
     diag(`[spec] 提示段目录事实渲染异常（段文本退相对根记法）：${cause instanceof Error ? cause.message : String(cause)}`, "warn")
   }
   return result
 }
 
-/** forge:pipeline 段目录事实预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
+/** 目录事实预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
 function registerPipelineDirsRender(
   ctx: unknown,
   config: SpecPluginConfig,
   diag: (line: string, level?: DiagLevel) => void,
+  collabDeps: SpecCollabSectionDeps,
 ): () => void {
   const on = (ctx as SpecPluginCtx).on
   if (typeof on !== "function") {
-    diag("[spec] 事件总线缺席——提示段目录事实零预渲染（段文本退相对根记法，降级不阻载）", "warn")
+    diag("[spec] 事件总线缺席——提示段目录事实零预渲染（pipeline 段退相对根记法、状态段不出成文位置行，降级不阻载）", "warn")
     return () => {}
   }
   const vars = { presetBinding: config.presetBinding }
   // 事件总线回调位按 (...args) 声明——官方 waterfall 实参 (assembly, context, next) 结构兼容
   const listener = (...args: unknown[]): Promise<unknown> => {
     const [assembly, context, next] = args as [unknown, unknown, () => Promise<unknown>]
-    return renderPipelineDirsFromWaterfall(ctx, assembly, context, next, vars, diag)
+    return renderPipelineDirsFromWaterfall(ctx, assembly, context, next, vars, diag, collabDeps)
   }
   try {
     const off = on.call(ctx, "system-prompt/assemble", listener)

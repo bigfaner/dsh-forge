@@ -5,6 +5,7 @@ import {
   SPEC_STATE_SECTION_NAME,
   makeSpecStageSection,
   renderSpecStageSection,
+  renderStageSectionInto,
   renderSpecCollabSection,
 } from "../../host/collab/sections.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
@@ -162,6 +163,70 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     // 设计规则指向 to-design 技能（roadmap-prompt-and-review-hint 5.3）。
     expect(text).toContain("to-design");
     expect(text).not.toContain("to_design");
+  });
+
+  it("approved → 基目录可查时产物路径为 design 子目录的绝对路径；缺席时只写产物文件名", () => {
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"), SPECS_DIR))
+      .toContain(`- 产物路径：${SPECS_DIR}\\spec-review\\design\\design.md、design/wireframe.md`);
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved")))
+      .toContain("- 产物路径：design.md、design/wireframe.md");
+  });
+});
+
+describe("forge:spec-state 段的绝对路径与占位纪律（spec-stage-handoff 15）", () => {
+  it("有锚 draft：成文位置为绝对路径，输出不含「<」「{{」与相对根记法「.forge/」", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR);
+    expect(text).toContain(`- 成文位置：${SPECS_DIR}\\spec-review\\spec.md`);
+    expect(text).not.toContain("<");
+    expect(text).not.toContain("{{");
+    expect(text).not.toContain(".forge/");
+  });
+
+  it("无锚起步：唯一占位为成文位置的 <slug>，其余输出不含「<」", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR);
+    expect(text.split("<slug>")).toHaveLength(2);
+    expect(text.replace("<slug>", "")).not.toContain("<");
+    expect(text).not.toContain("{{");
+  });
+
+  it("标题、序号、时间取状态头原料（spec 库与台账）的真实值", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, {
+      specStatus: "draft",
+      milestone: { title: "导出改造", seq: 7, roadmapTitle: "运营后台" },
+      enteredAt: "2026-12-01T02:20:00.000Z",
+    }, SPECS_DIR);
+    expect(text).toContain("属于 roadmap「运营后台」的 milestone「导出改造」（序号 7）；");
+    expect(text).toContain("自 2026-12-01 10:20 起");
+  });
+});
+
+describe("renderStageSectionInto（waterfall 重渲染——按已 await 的目录事实改写已组装段）", () => {
+  const depsOf = (logged: ForgeSpecState): Parameters<typeof makeSpecStageSection>[0] => ({
+    pending: new PendingSpecIntents(),
+    stateOf: () => logged,
+    querySpec: () => undefined,
+    queryAnchor: () => anchorOf("draft"),
+  });
+  const context = { agent: { id: "s1", session: { header: { cwd: "Z:\\project\\demo" } } } };
+
+  it("目录查询两次返回不同基目录：两次渲染各含对应值（现查不缓存）", () => {
+    const deps = depsOf(ACTIVE_NO_ANCHOR);
+    for (const specsDir of ["Z:\\a\\.forge\\specs", "Z:\\b\\.forge\\specs"]) {
+      const assembly = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: makeSpecStageSection(deps).text(context) }] };
+      renderStageSectionInto(assembly, deps, context, specsDir);
+      expect(assembly.sections[0]!.text).toContain(`- 成文位置：${specsDir}\\<slug>\\spec.md`);
+      expect(assembly.sections[0]!.text).not.toContain("{{");
+    }
+  });
+
+  it("段缺席或为空串（子会话装配过滤）→ 原样不改写", () => {
+    const deps = depsOf(ACTIVE_ANCHOR);
+    const missing = { sections: [{ name: "other", text: "keep" }] };
+    renderStageSectionInto(missing, deps, context, SPECS_DIR);
+    expect(missing.sections[0]!.text).toBe("keep");
+    const empty = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: "" }] };
+    renderStageSectionInto(empty, deps, context, SPECS_DIR);
+    expect(empty.sections[0]!.text).toBe("");
   });
 });
 
