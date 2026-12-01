@@ -46,7 +46,8 @@ import {
   type StageUnanswered,
 } from "../collab/stage-questions.js";
 import type { SpecAskFace } from "../faces.js";
-import { requireSessionCwd, withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
+import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { specSnapshotLines } from "./create-spec.js";
 import { specStage, transitionHeadline } from "./status-labels.js";
 

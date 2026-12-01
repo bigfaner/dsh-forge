@@ -20,7 +20,8 @@ import { ERR_SPEC_SESSION_ABSENT, isAskCancelled, recordSpecExit, type SpecInten
 import type { ForgeSpecState } from "../collab/projection.js";
 import type { SpecAskFace } from "../faces.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
-import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
+import { type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "exit_spec";
 

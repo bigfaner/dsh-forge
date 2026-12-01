@@ -5,19 +5,17 @@
 //   ② 成功支输出 schema 顶层 additionalProperties: false（官方方言显式布尔——严格顶层）；
 //   ③ 嵌套 object 节点一律开放（lints/lint-tool-schema.mjs 同判据——行对象不剥键）；
 //   ④ 编译产物过官方方言校验器（assertSupportedJsonSchema / assertObjectJsonSchema）；
-//   ⑤ faces 作者方言失败 spec 与 lib-api FORGE_TOOL_FAILURE_SCHEMA 单源不漂移。
+//   ⑤ 失败 spec 已单源收敛至 lib-api/tools/tool-failure-spec（本地副本已删，无需漂移钉子）。
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from "vitest";
 import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
-  valueSchemaSpecToJsonSchema,
   type JsonSchemaNode,
 } from "@deepseek-ai/dsh-tools";
-import { FORGE_TOOL_FAILURE_SCHEMA } from "@dsh-forge/lib-api/tools/format";
 import { createEnterSpecTool, type EnterSpecDeps } from "../../host/tools/enter-spec.js";
 import { createExitSpecTool, type ExitSpecDeps } from "../../host/tools/exit-spec.js";
-import { FORGE_TOOL_FAILURE_SPEC, type SpecToolDefinition } from "../../host/tools/faces.js";
+import { type SpecToolDefinition } from "../../host/tools/faces.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
@@ -118,21 +116,5 @@ describe("enter_spec / exit_spec 输出 schema 严格顶层 + 开放嵌套（6.1
       (n) => schema.oneOf.includes(n) === false,
     );
     for (const n of nested) expect(n.additionalProperties).toBe(true);
-  });
-});
-
-describe("失败 spec 作者方言与 lib-api 单源不漂移", () => {
-  it("FORGE_TOOL_FAILURE_SPEC 编译产物与 FORGE_TOOL_FAILURE_SCHEMA 键集/类型/顶层同构", () => {
-    const compiled = valueSchemaSpecToJsonSchema(FORGE_TOOL_FAILURE_SPEC);
-    const raw = FORGE_TOOL_FAILURE_SCHEMA as unknown as Record<string, unknown>;
-    const rawProps = raw.properties as Record<string, { type: string }>;
-    const compiledProps = compiled.properties as Record<string, JsonSchemaNode>;
-    expect(Object.keys(compiledProps).sort()).toEqual(Object.keys(rawProps).sort());
-    for (const key of Object.keys(rawProps)) {
-      expect(compiledProps[key]?.type).toBe(rawProps[key]?.type);
-    }
-    expect((compiled as unknown as Record<string, unknown>).additionalProperties).toBe(
-      raw.additionalProperties,
-    );
   });
 });

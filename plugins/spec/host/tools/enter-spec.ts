@@ -27,7 +27,8 @@ import {
   type SpecAnchorQuery,
   type SpecStatusQuery,
 } from "../collab/sections.js";
-import { sessionContextOf, withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
+import { sessionContextOf, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "enter_spec";
 

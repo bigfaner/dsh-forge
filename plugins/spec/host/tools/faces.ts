@@ -67,28 +67,3 @@ export function requireSessionCwd(exec: SpecToolExecFace): string {
   return cwd;
 }
 
-/**
- * forge 失败 DTO 的作者方言 spec（官方 defineTool ValueSchemaSpec 面——lib-api
- * FORGE_TOOL_FAILURE_SCHEMA 的作者面镜像：required 数组改逐属性 required:true 承载）。
- * 键集/类型/顶层严格性单源同构，漂移由 tests/tools/collab-tool-schema.test.ts 钉住。
- */
-export const FORGE_TOOL_FAILURE_SPEC = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    ok: { type: "boolean", required: true, description: "false = typed service error captured as the tool failure face." },
-    code: { type: "string", required: true, description: "One of the forge ERROR_CODES (e.g. ERR_TASK_NOT_FOUND)." },
-    message: { type: "string", required: true, description: "Human-readable cause of the failure." },
-    violations: {
-      type: "array",
-      items: { type: "string" },
-      required: true,
-      description: "Offending items, one entry per line (unmet prerequisites, AC checklist, cycle path); empty when the error carries no structured payload.",
-    },
-  },
-} as const;
-
-/** 成功支作者 spec → 双支作者 spec（defineTool ValueSchemaSpec 面的 withFailureVariant 同型） */
-export function withFailureVariantSpec<S extends object>(success: S): { oneOf: readonly [S, typeof FORGE_TOOL_FAILURE_SPEC] } {
-  return { oneOf: [success, FORGE_TOOL_FAILURE_SPEC] };
-}
