@@ -117,6 +117,21 @@ export interface SpecVerbDeps {
   diag?: (line: string) => void;
 }
 
+/**
+ * 状态段查询切片（spec-stage-handoff 12）：按锚现查的状态头原料——当前状态、挂链、进入时间。
+ */
+export interface SpecAnchorSnapshot {
+  readonly specStatus: SpecStatus;
+  /** 所属 milestone（带序号与所属 roadmap 标题）；null = 未挂链（独立 Spec）。 */
+  readonly milestone: {
+    readonly title: string;
+    readonly seq: number;
+    readonly roadmapTitle: string;
+  } | null;
+  /** 进入当前状态的时间：台账最近一条目标态为当前状态者；无记录（未流转过）= spec 创建时间。 */
+  readonly enteredAt: string;
+}
+
 export interface ForgeSpecsService {
   createSpec(input: CreateSpecInput): SpecRow;
   updateSpec(input: UpdateSpecInput): SpecRow;
@@ -124,6 +139,8 @@ export interface ForgeSpecsService {
   replaceGoals(input: { cwd: string; slug: string; goals: GoalInput[] }): SpecRow;
   transitionSpec(input: TransitionSpecInput): SpecRow;
   listSpecs(input: { cwd: string; statusFilter?: SpecStatus }): SpecRow[];
+  /** 状态段查询切片：按锚现查状态 / 挂链 / 进入时间——查不到返回 undefined（锚失效）。 */
+  getSpecAnchor(input: { cwd: string; slug: string }): SpecAnchorSnapshot | undefined;
   /** 父链追溯（spec→goals→acs 三跳）+ 文档登记 + 流转台账 */
   getSpec(input: { cwd: string; slug: string }):
     | {
@@ -291,6 +308,20 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       doc: doc ? { relPath: doc.relPath } : undefined,
       transitions: repos.transitions.listBySpec(chain.spec.id),
     };
+  }
+
+  /**
+   * 挂链水化：所属 roadmap 标题随 milestone 的 roadmapId 取。milestone / roadmap 均无删除径，
+   * 挂了即应有行；行缺失属库内数据不一致——按独立 Spec 呈现（不凭空造标题）。
+   */
+  function milestoneOf(spec: SpecRow): SpecAnchorSnapshot["milestone"] {
+    const { milestoneId } = spec;
+    if (milestoneId === null || milestoneId === undefined) return null;
+    const milestone = repos.milestones.findById(milestoneId);
+    if (!milestone) return null;
+    const roadmap = repos.roadmaps.findById(milestone.roadmapId);
+    if (!roadmap) return null;
+    return { title: milestone.title, seq: milestone.seq, roadmapTitle: roadmap.title };
   }
 
   /** 状态机两写单源（现值 UPDATE + 台账 append 同事务——cwd 动词与纯键通道共用） */
@@ -495,6 +526,19 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
 
     getSpecByKey({ projectKey, slug }) {
       return hydrateChain(projectKey, slug);
+    },
+
+    getSpecAnchor({ cwd, slug }) {
+      const spec = repos.specs.getBySlug(keyOf(cwd), slug);
+      if (!spec) return undefined;
+      // 台账按 created_at 升序出——倒序找第一条目标态为当前状态者
+      const ledger = repos.transitions.listBySpec(spec.id);
+      const entered = [...ledger].reverse().find((row) => row.toStatus === spec.specStatus);
+      return {
+        specStatus: spec.specStatus,
+        milestone: milestoneOf(spec),
+        enteredAt: entered?.createdAt ?? spec.createdAt,
+      };
     },
   };
 }

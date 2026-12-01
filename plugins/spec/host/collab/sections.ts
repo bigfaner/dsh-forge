@@ -6,8 +6,10 @@
 // 渲染本体为纯函数（renderSpecCollabSection）：输入生效状态，输出段文本；
 // 求值体（makeSpecCollabSection）只做 context → 生效状态的胶水，零探测零判据。
 import type { SpecStatus } from "../domain/status-machines.js";
+import type { SpecAnchorSnapshot } from "../domain/specs/service.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import type { ForgeSpecState } from "./projection.js";
+import { SPEC_STAGE_LABELS } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
 import { effectiveState } from "./effective-state.js";
 import { isSubagentAssembly } from "../prompt/index.js";
@@ -20,6 +22,41 @@ export const SPEC_SECTION_ORDER = 511;
 
 /** spec 表查询缝：按锚 slug 现查该 spec 的状态——查不到返回 undefined。 */
 export type SpecStatusQuery = (slug: string) => SpecStatus | undefined;
+
+/** 状态段查询缝：按锚 slug 现查状态头原料（状态 / 挂链 / 进入时间）——查不到返回 undefined。 */
+export type SpecAnchorQuery = (slug: string) => SpecAnchorSnapshot | undefined;
+
+/**
+ * 状态段头渲染纯函数（prompt-sections 第二节）：三行依次为当前锚、挂链、中文阶段名与进入时间。
+ * 锚查不到 → 只有「已失效」一行。文本由模板字符串现拼，不注册系统提示词变量。
+ */
+export function renderSpecStatusHeader(slug: string, snapshot: SpecAnchorSnapshot | undefined): string {
+  if (snapshot === undefined) {
+    return `【Spec 状态】当前锚 ${slug} 已失效（spec 表中查不到）。`;
+  }
+  const linkLine =
+    snapshot.milestone === null
+      ? "独立 Spec，不隶属于任何 roadmap 或 milestone；"
+      : `属于 roadmap「${snapshot.milestone.roadmapTitle}」的 milestone「${snapshot.milestone.title}」（序号 ${snapshot.milestone.seq}）；`;
+  const stage = SPEC_STAGE_LABELS[snapshot.specStatus];
+  const stageLine = stage === undefined
+    ? snapshot.specStatus
+    : `${stage}（${snapshot.specStatus}）`;
+  return [
+    `【Spec 状态】当前锚 ${slug}；`,
+    linkLine,
+    `当前阶段：${stageLine}，自 ${formatEnteredAt(snapshot.enteredAt)} 起；`,
+  ].join("\n");
+}
+
+/** 进入时间按宿主本地时区呈现为「YYYY-MM-DD HH:mm」（prompt-sections 示例形态）；不可解析则原样呈现库内值。 */
+function formatEnteredAt(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `
+    + `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 /**
  * 协作总纲四条（prompt-sections 6.1、6.2 逐字——段首行之后的常量文本，六阶段逐字相等）。
