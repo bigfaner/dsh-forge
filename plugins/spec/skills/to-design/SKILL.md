@@ -1,40 +1,35 @@
 ---
 name: to-design
-description: 为已批准的 Spec 做设计：按 spec 内容与 tier 挑选专家并产出设计文档。何时用：spec 流转到 approved 且用户授权做设计时，加载本技能作为设计阶段的执行载体。
+description: 为已批准的 Spec 组织设计：按内容与 tier 委派专家产出，主会话汇总成文。何时用：spec 流转到 approved 且用户授权做设计时，加载本技能作为设计阶段的执行载体。
 ---
 
 # To-Design（Spec 设计阶段）
 
-<HARD-GATE> 设计先行，禁止写代码或执行任何实现动作——本技能只产出设计文档，落 `.forge/specs/{slug}/design/` 下。 </HARD-GATE>
+<HARD-GATE> 本技能是流程，不是设计者：各设计面的内容由专家产出并写到主会话指定的位置；
+design.md 由主会话汇总各专家产出成文，不含主会话自己的设计。禁止写代码或执行任何实现动作。 </HARD-GATE>
 
-## 专家挑选（动态，不固定）
+## 流程
+1. 读 Spec：方案、改动范围、tiers、Goals/AC。
+2. 拟专家名单与分工：按内容定领域，按 tier 定必选面；每个设计面都有一位专家负责，主会话不兼任。名单与分工告知用户（不必等确认）。
+3. 委派：每位专家经 delegate_expert 派发。指令写明所辖面、要回答的问题、产出形态，以及产物的存储位置（`.forge/specs/{slug}/design/` 下的具体路径）。专家把产出直接写到该路径；只读代码、不改码。
+4. 汇总：核对各专家产物是否落到指定位置；取舍是决策，归纳后经 ask_user_question 问用户。
+5. 成文：主会话按各专家产出汇总成文 design/design.md，逐 Goal 对齐 AC、不留过程叙事；只引用专家产出，不补写自己的设计。
+6. 呈交：列出产物路径与未决事项，交用户审阅；不自行 add，由用户决定是否入 git。
 
-专家不设固定名单：按 Spec 正文内容与 tier 动态挑选。挑选判据：
+## 专家面（按 tier 必选，按内容加选）
+- 任意档位：架构与设计（architect）——方案落地的结构与边界。
+- 含 ui：ui-designer。含 api：API 契约侧。
+- 按内容加选：测试策略、形式化校验等。
 
-- **按内容**：Spec 方案触及什么领域，就挑对应领域的专家（如架构决策 → architect；测试策略 → test-master；UI 形态 → ui-designer；形式化校验 → formal-verifier）。
-- **按 tier**：Spec 的 tiers 交付档位决定专家面——含 `ui` 档位须挑 ui-designer，含 `api` 档位须补 API 契约侧评审；纯 `pure-logic` / `docs` 不强配专家。
-- 每位入选专家的职责与产出在派发时明确，不预设一律全派。
-
-## 执行步骤
-
-1. **读 Spec**：读 `.forge/specs/{slug}/spec.md` 全文，取方案、改动范围、tiers 与 Goals/AC。
-2. **挑专家**：按上述判据从专家清单中挑选，不固定。
-3. **分头设计**：各专家就所辖面给出设计要点与取舍；取舍是决策，仍问用户。
-4. **成文**：设计正文落 `.forge/specs/{slug}/design/design.md`，逐 Goal 对齐 AC，不留过程叙事。
-
-## 产物落点
-
-四种产物均落 `.forge/specs/{slug}/design/` 子目录下（spec 目录根只放 spec.md），agent 默认不 add，由用户决定是否入 git：
+## 交付范围（产物均落 `.forge/specs/{slug}/design/`）
 
 | 产物 | 路径 | 条件 |
 |---|---|---|
-| 设计正文 | `.forge/specs/{slug}/design/design.md` | 必出 |
-| 线框稿 | `.forge/specs/{slug}/design/wireframe.md` | ui 档位 |
-| HTML 原型 | `.forge/specs/{slug}/design/prototype/index.html` | ui 档位，供人查看 |
-| API 手册 | `.forge/specs/{slug}/design/api-handbook.md` | api 档位 |
+| 设计正文 | design/design.md | 必出，主会话汇总成文 |
+| 线框稿 | design/wireframe.md | ui 档位，专家产出 |
+| HTML 原型 | design/prototype/index.html | ui 档位，专家产出 |
+| API 手册 | design/api-handbook.md | api 档位，专家产出 |
 
-## 只出设计文档
-
-用户选「只出设计文档」（`transition_spec` 返回的 `next.design.scope` 为 `design-doc-only`）时，只产出 `design/design.md`——不挑专家、不出线框稿、原型与 API 手册，即使 spec 含 ui / api 档位。
-
-用户未授权做设计（`proceed` 为 false 的拒绝裁决）则不做，agent 不自行决定。
+- 完整设计：按档位出上表产物。
+- 只出设计文档：只落 design/design.md，不出线框稿、原型与 API 手册。交付范围只影响产物，不影响专家挑选与委派。
+- 用户未授权做设计则不做，agent 不自行决定。
