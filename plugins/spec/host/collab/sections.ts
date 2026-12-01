@@ -95,6 +95,8 @@ export interface SpecCollabSectionDeps {
   readonly querySpec: SpecStatusQuery;
   /** 状态段头查询缝（每步现查零缓存——状态段按锚取状态 / 挂链 / 进入时间）。 */
   readonly queryAnchor: SpecAnchorQuery;
+  /** 目录查询缝：按会话 cwd 现查 Spec 文档基目录（每步现查零缓存）；缺席或返回 undefined = 不出成文位置行。 */
+  readonly specsDirOf?: (cwd: string | undefined) => SpecsDir;
 }
 
 /** forge:spec-state 段名（状态段头 + 当前阶段规则）。 */
@@ -104,34 +106,68 @@ export const SPEC_STATE_SECTION_NAME = "forge:spec-state";
 export const SPEC_STATE_SECTION_ORDER = 512;
 
 /**
- * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则。
- * 非协作态 → 空串；无锚（起步）→ 不出段头，只出起步规则（档位判定、按可持续交付的增量拆批、
- * Roadmap → Milestone → Spec 挂链与工具用法、Milestone 达成判定与验收动作——文案自常驻段与
- * grilling 迁入）；有锚 → 先出状态段头（锚查不到 = 仅「已失效」一行、不接规则），
- * 再接阶段专属规则（awaiting_approval = 送审评审规则；approved = 设计规则；其余阶段无规则）。
+ * 成文位置行原料：Spec 文档基目录（目录查询同源的绝对路径）。
+ * undefined = 目录查询不可用——不出成文位置行，不退回相对路径（兜底归装配方）。
  */
-export function renderSpecStageSection(state: ForgeSpecState, anchor: SpecAnchorSnapshot | undefined): string {
+export type SpecsDir = string | undefined;
+
+/** spec 文档路径（基目录分隔符拼写随注入值：Windows 反斜杠 / posix 斜杠）。 */
+function specDocPathOf(specsDir: string, slug: string): string {
+  const sep = specsDir.includes("\\") ? "\\" : "/";
+  return `${specsDir}${sep}${slug}${sep}spec.md`;
+}
+
+/**
+ * 无锚起步状态段（prompt-sections 6.1 逐字）：当前未关联 spec、首要任务、成文位置
+ * （slug 尚未生成，写作字面 <slug>）、slug 取值、一行可用工具。
+ * 成文位置行仅在基目录可查时输出——无锚也要有成文位置：用户随时可能说「成文吧」。
+ */
+function renderSpecStartSection(specsDir: SpecsDir): string {
+  const lines = ["【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。"];
+  if (specsDir !== undefined) lines.push(`- 成文位置：${specDocPathOf(specsDir, "<slug>")}`);
+  lines.push(
+    "- slug 取值：小写英文，连字符分词，概括需求主题，项目内唯一；成文前用 list_specs 查重。",
+    "- 可用工具：create_roadmap、create_milestone、create_spec、list_specs，在共识之后按需要使用。",
+    "接下来可做：就用户想法探索与追问，直至达成共识；用户点名已有 spec 时锚定它。等用户下令。",
+  );
+  return lines.join("\n");
+}
+
+/**
+ * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则。
+ * 非协作态 → 空串；无锚（起步）→ 起步状态段；有锚 → 先出状态段头（锚查不到 = 仅
+ * 「已失效」一行、不接规则），再接阶段专属规则（draft = 成文规则；awaiting_approval =
+ * 送审评审规则；approved = 设计规则；其余阶段无规则）。
+ */
+export function renderSpecStageSection(
+  state: ForgeSpecState,
+  anchor: SpecAnchorSnapshot | undefined,
+  specsDir: SpecsDir = undefined,
+): string {
   if (!state.active) return "";
-  if (state.slug === null) {
-    return [
-      "【Spec 阶段】起步规则：",
-      "- 档位判定：先判单次成文能否承载全部验收——能（验收判据一批发得下）= 单 Spec 档，照常走完全流程；验收需拆两批以上 Spec 承载 = 走大需求档：拆 Milestone 逐批挂 Spec，不硬塞单 Spec。档位取舍是决策，拿不准即问用户裁决。",
-      "- 按可持续交付的增量拆批：大需求档不走单 Spec 注册——共识落档 create_roadmap，按可持续交付的增量逐批 create_milestone，每批单次成文一个 Spec 以 milestone_id 挂链，各走既有评审/流转/终审全程。",
-      "- Roadmap → Milestone → Spec 挂链与工具用法：先 create_roadmap 成档（承载大需求全貌），再按增量 create_milestone 建里程碑（query_roadmap 现查挂链与达成情况，move_milestone 调整批次归属），Spec 以 milestone_id 挂到所属里程碑，三层自上而下单向挂链。",
-      "- 不按技术主题归类：批次按可持续交付的增量划分，不按技术主题归类。",
-      "- 批间修订与排序：条目修订用 update_roadmap / update_milestone；优先级调整用 move_milestone（before / after 锚点互斥二选一）。",
-      "- 里程查询：query_roadmap（include=`achievement`）看达成聚合派生——查询期现算，零人工勾对。",
-      "- Milestone 达成判定与验收动作：达成判定 = 该 Milestone 挂链的全部 Spec 状态均为 completed；达成后经 transition_milestone 验收里程碑、全部里程碑达成后经 transition_roadmap 验收 Roadmap——两者均 human-only，须用户在消息中明确下令方可声明 user_granted，不代用户判定。",
-    ].join("\n");
-  }
+  if (state.slug === null) return renderSpecStartSection(specsDir);
   // 有锚：段头恒出（查不到 = 仅失效一行）；规则部分按阶段取，拼在段头之后
   const header = renderSpecStatusHeader(state.slug, anchor);
-  const rules = renderSpecStageRules(anchor?.specStatus);
+  const rules = renderSpecStageRules(state.slug, anchor?.specStatus, specsDir);
   return rules === "" ? header : `${header}\n${rules}`;
 }
 
-/** 阶段专属规则（纯规则部分，不含段头）：awaiting_approval 送审评审 / approved 设计；其余阶段无规则。 */
-function renderSpecStageRules(specStatus: SpecStatus | undefined): string {
+/**
+ * 阶段专属规则（纯规则部分，不含段头）：draft 成文规则 / awaiting_approval 送审评审 /
+ * approved 设计；其余阶段无规则。
+ */
+function renderSpecStageRules(slug: string, specStatus: SpecStatus | undefined, specsDir: SpecsDir): string {
+  if (specStatus === "draft") {
+    const locationLine = specsDir === undefined
+      ? []
+      : [`- 成文位置：${specDocPathOf(specsDir, slug)}，AC 判据逐条原子化。`];
+    return [
+      "【成文规则】",
+      ...locationLine,
+      "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
+      "- 被驳回回到本阶段时，按驳回理由修订。",
+    ].join("\n");
+  }
   if (specStatus === "awaiting_approval") {
     return [
       "【Spec 阶段】送审评审规则：",
@@ -154,7 +190,7 @@ function renderSpecStageRules(specStatus: SpecStatus | undefined): string {
 /**
  * forge:spec-state 段（text(context) 函数形态）：
  * 与 forge:spec 同一条叠加读缝（挂起意图优先，否则投影折叠态），有锚时先出状态段头
- * 再按阶段接规则；无锚只出起步规则。渲染函数导出为纯函数供单测——断言一律落在其返回值上。
+ * 再按阶段接规则；无锚只出起步状态段。渲染函数导出为纯函数供单测——断言一律落在其返回值上。
  */
 export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSection {
   return {
@@ -168,9 +204,11 @@ export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSec
       const logged = deps.stateOf(session ?? {});
       const pending = session !== undefined ? deps.pending.get(session) : undefined;
       const state = effectiveState(pending ?? null, logged);
-      if (state.slug === null) return renderSpecStageSection(state, undefined);
       // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
-      return renderSpecStageSection(state, deps.queryAnchor(state.slug, sessionCwdOf(context)));
+      const cwd = sessionCwdOf(context);
+      const specsDir = deps.specsDirOf?.(cwd);
+      if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir);
+      return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir);
     },
   };
 }

@@ -1,5 +1,5 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段的阶段规则渲染，spec-review-and-design 3.3）。
-// 断言一律落在渲染函数返回值上；起步规则前两条（档位判定、增量拆批）从常驻段与 grilling 迁入。
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff prompt-sections 6.1、6.2）。
+// 断言一律落在渲染函数返回值上；成文位置的基目录由注入的目录查询缝供给（undefined = 不出成文位置行）。
 import { describe, expect, it } from "vitest";
 import {
   SPEC_STATE_SECTION_NAME,
@@ -16,75 +16,46 @@ const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
 const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: "spec-review" };
 
+/** 注入的 Spec 文档基目录（目录查询缝同源的绝对路径）。 */
+const SPECS_DIR = "Z:\\project\\demo\\.forge\\specs";
+
 /** 状态段头原料夹具（挂链 Spec；独立 Spec = milestone:null）。 */
 const anchorOf = (specStatus: SpecStatus, milestone: SpecAnchorSnapshot["milestone"] = { title: "登录改造", seq: 2, roadmapTitle: "账号体系" }): SpecAnchorSnapshot =>
   ({ specStatus, milestone, enteredAt: "2026-11-20T09:30:00.000Z" });
 
-describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 → 段文本）", () => {
+describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 基目录 → 段文本）", () => {
   it("非协作态 → 空串（锚有无均空）", () => {
     expect(renderSpecStageSection(INACTIVE, anchorOf("draft"))).toBe("");
-    expect(renderSpecStageSection(INACTIVE, undefined)).toBe("");
+    expect(renderSpecStageSection(INACTIVE, undefined, SPECS_DIR)).toBe("");
   });
 
-  it("无锚（起步）→ 段含档位判定规则：单次成文能否承载全部验收，不能则走大需求档（3.3 AC2）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).not.toBe("");
-    expect(text).toContain("档位判定");
-    expect(text).toContain("单次成文");
-    expect(text).toContain("承载全部验收");
-    expect(text).toContain("大需求档");
+  it("无锚（起步）→ 逐字取 prompt-sections 6.1：未关联 spec、首要任务、成文位置、slug 取值、可用工具", () => {
+    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).toBe([
+      "【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。",
+      `- 成文位置：${SPECS_DIR}\\<slug>\\spec.md`,
+      "- slug 取值：小写英文，连字符分词，概括需求主题，项目内唯一；成文前用 list_specs 查重。",
+      "- 可用工具：create_roadmap、create_milestone、create_spec、list_specs，在共识之后按需要使用。",
+      "接下来可做：就用户想法探索与追问，直至达成共识；用户点名已有 spec 时锚定它。等用户下令。",
+    ].join("\n"));
   });
 
-  it("无锚（起步）→ 段含「按可持续交付的增量拆批」规则（3.3 AC3）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("按可持续交付的增量拆批");
-    expect(text).toContain("Milestone");
-    expect(text).toContain("挂 Spec");
-  });
-
-  it("无锚（起步）→ 段含 Roadmap → Milestone → Spec 挂链与工具用法（3.4 AC1）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("挂链");
-    for (const tool of ["create_roadmap", "create_milestone", "move_milestone", "query_roadmap"]) {
-      expect(text).toContain(tool);
+  it("无锚（起步）→ 旧起步规则词汇零残留", () => {
+    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR);
+    for (const token of ["档位判定", "拆批", "挂链", "{{", "【Spec 阶段】"]) {
+      expect(text, `起步段命中「${token}」`).not.toContain(token);
     }
   });
 
-  it("无锚（起步）→ 段含「不按技术主题归类」规则（disc-4 GAP-1）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("不按技术主题归类");
-    expect(text).toContain("可持续交付的增量");
+  it("无锚（起步）→ 基目录缺席时不出成文位置行，其余四行照出", () => {
+    const lines = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined).split("\n");
+    expect(lines).toHaveLength(4);
+    expect(lines.some((l) => l.startsWith("- 成文位置"))).toBe(false);
+    expect(lines[0]).toBe("【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。");
   });
 
-  it("无锚（起步）→ 段含批间修订用 update_roadmap 与 update_milestone（disc-4 GAP-2）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("批间修订");
-    expect(text).toContain("update_roadmap");
-    expect(text).toContain("update_milestone");
-  });
-
-  it("无锚（起步）→ 段含 move_milestone 的 before/after 锚点互斥二选一（disc-4 GAP-3）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("move_milestone");
-    expect(text).toContain("before");
-    expect(text).toContain("after");
-    expect(text).toContain("互斥二选一");
-  });
-
-  it("无锚（起步）→ 段含 query_roadmap 带 achievement 查看达成派生（disc-4 GAP-4）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("query_roadmap");
-    expect(text).toContain("achievement");
-    expect(text).toContain("达成");
-  });
-
-  it("无锚（起步）→ 段含 Milestone 达成判定（挂链 specs 全 completed）与验收动作（3.4 AC2）", () => {
-    const text = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).toContain("达成判定");
-    expect(text).toContain("completed");
-    expect(text).toContain("transition_milestone");
-    expect(text).toContain("transition_roadmap");
-    expect(text).toContain("human-only");
+  it("无锚（起步）→ 基目录为 posix 拼写时分隔符随之为 /", () => {
+    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, "/repo/.forge/specs"))
+      .toContain("- 成文位置：/repo/.forge/specs/<slug>/spec.md");
   });
 
   it("有锚 → 起步规则不注入；awaiting_approval 段头后接送审评审规则，approved 接设计规则（3.4 AC3）", () => {
@@ -92,11 +63,36 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 �
     expect(approval).not.toBe("");
     expect(approval).not.toContain("ask_user_question");
     expect(approval).not.toContain("征询用户是否派专家评审");
-    expect(approval).not.toContain("档位判定");
+    expect(approval).not.toContain("当前未关联 spec");
     expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"))).toContain("设计规则");
-    for (const status of ["draft", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
+    for (const status of ["in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
       expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(status)), status).not.toContain("【Spec 阶段】");
     }
+  });
+
+  it("draft（草稿）→ 段头后接成文规则，成文位置整条路径为真实值（prompt-sections 6.2）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR);
+    const lines = text.split("\n");
+    expect(lines.slice(0, 3)).toEqual([
+      "【Spec 状态】当前锚 spec-review；",
+      "属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；",
+      "当前阶段：草稿（draft），自 2026-11-20 17:30 起；",
+    ]);
+    expect(lines.slice(3)).toEqual([
+      "【成文规则】",
+      `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md，AC 判据逐条原子化。`,
+      "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
+      "- 被驳回回到本阶段时，按驳回理由修订。",
+    ]);
+    expect(text).not.toContain("<slug>");
+    expect(text).not.toContain("{{");
+  });
+
+  it("draft（草稿）→ 基目录缺席时不出成文位置行，其余成文规则照出", () => {
+    const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
+    expect(lines[3]).toBe("【成文规则】");
+    expect(lines.some((l) => l.includes("成文位置"))).toBe(false);
+    expect(lines).toHaveLength(6);
   });
 
   it("有锚 → 段头恒出且在规则之前：首行为「当前锚 <slug>」，规则标题紧随其后（spec-stage-handoff 12）", () => {
@@ -107,15 +103,8 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 �
     expect(lines[3]).toBe("【Spec 阶段】送审评审规则：");
   });
 
-  it("有锚且阶段无规则（draft）→ 段只有状态段头三行，无规则标题", () => {
-    const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toBe("【Spec 状态】当前锚 spec-review；");
-    expect(lines.some((l) => l.startsWith("【Spec 阶段】"))).toBe(false);
-  });
-
   it("锚在 spec 表查不到 → 段只有「当前锚 <slug> 已失效」一行，不接规则（spec-stage-handoff 12）", () => {
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe(
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined, SPECS_DIR)).toBe(
       "【Spec 状态】当前锚 spec-review 已失效（spec 表中查不到）。",
     );
   });
@@ -186,9 +175,11 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
   function buildSection(overrides?: {
     logged?: ForgeSpecState;
     pending?: ForgeSpecState;
+    /** 目录查询缝替身；缺省 = 不注入（成文位置行缺席）。 */
+    specsDirOf?: (cwd: string | undefined) => string | undefined;
   }) {
     const pending = new PendingSpecIntents();
-    const session = { header: {} };
+    const session = { header: { cwd: "Z:\\project\\demo" } };
     if (overrides?.pending !== undefined) pending.set(session, overrides.pending);
     const queried: Array<[string, string | undefined]> = [];
     const section = makeSpecStageSection({
@@ -199,6 +190,7 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
         queried.push([slug, cwd]);
         return fakeAnchorTable(slug);
       },
+      specsDirOf: overrides?.specsDirOf,
     });
     const text = section.text({ agent: { id: "s1", session } });
     return { text, section, queried };
@@ -215,11 +207,25 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
     expect(buildSection({ logged: INACTIVE }).text).toBe("");
   });
 
-  it("无锚协作态 → 注入起步规则前两条，且不查 spec 表", () => {
+  it("无锚协作态 → 注入起步状态段且不查 spec 表；基目录缺席则无成文位置行", () => {
     const { text, queried } = buildSection({ logged: ACTIVE_NO_ANCHOR });
-    expect(text).toContain("档位判定");
-    expect(text).toContain("按可持续交付的增量拆批");
+    expect(text).toContain("当前未关联 spec");
+    expect(text).toContain("首要任务是搞清楚用户的真实需求");
+    expect(text).not.toContain("成文位置");
     expect(queried).toEqual([]);
+  });
+
+  it("无锚协作态 → 基目录经目录查询缝按会话 cwd 现查，成文位置写 <slug> 字面", () => {
+    const seen: Array<string | undefined> = [];
+    const { text } = buildSection({
+      logged: ACTIVE_NO_ANCHOR,
+      specsDirOf: (cwd) => {
+        seen.push(cwd);
+        return SPECS_DIR;
+      },
+    });
+    expect(seen).toEqual(["Z:\\project\\demo"]);
+    expect(text).toContain(`- 成文位置：${SPECS_DIR}\\<slug>\\spec.md`);
   });
 
   it("有锚协作态 → 段头先出（首行为当前锚 slug），每步经 queryAnchor 现查并透传会话 cwd", () => {
@@ -239,18 +245,24 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
     expect(queried).toEqual([["spec-review", "Z:\\project\\demo"]]);
   });
 
+  it("有锚草稿协作态 → 成文位置整条路径为真实值", () => {
+    const { text } = buildSection({ logged: ACTIVE_ANCHOR, specsDirOf: () => SPECS_DIR });
+    expect(text).toContain(`- 成文位置：${SPECS_DIR}\\spec-review\\spec.md`);
+    expect(text).not.toContain("<slug>");
+  });
+
   it("有锚但查不到 → 求值体只出「已失效」一行", () => {
     const { text, queried } = buildSection({ logged: { active: true, slug: "gone" } });
     expect(text).toBe("【Spec 状态】当前锚 gone 已失效（spec 表中查不到）。");
-    expect(queried).toEqual([["gone", undefined]]);
+    expect(queried).toEqual([["gone", "Z:\\project\\demo"]]);
   });
 
   it("挂起中的退出使段即刻为空（日志仍无锚协作也空）", () => {
     expect(buildSection({ logged: ACTIVE_NO_ANCHOR, pending: INACTIVE }).text).toBe("");
   });
 
-  it("挂起中的无锚进入使段即刻非空（日志仍非协作）", () => {
-    expect(buildSection({ logged: INACTIVE, pending: ACTIVE_NO_ANCHOR }).text).toContain("档位判定");
+  it("挂起中的无锚进入使段即刻为起步状态段（日志仍非协作）", () => {
+    expect(buildSection({ logged: INACTIVE, pending: ACTIVE_NO_ANCHOR }).text).toContain("当前未关联 spec");
   });
 });
 

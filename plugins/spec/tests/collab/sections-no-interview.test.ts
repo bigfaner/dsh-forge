@@ -71,7 +71,7 @@ describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
     // 挂起中的无锚进入 → 注入起步规则，仍零采访措辞
     pending.set(session, ACTIVE_NO_ANCHOR);
     const text = section.text({ agent: { id: "s1", session } });
-    expect(text).toContain("档位判定");
+    expect(text).toContain("当前未关联 spec");
     for (const token of INTERVIEW_TOKENS) {
       expect(text, `求值体命中采访措辞「${token}」`).not.toContain(token);
     }
