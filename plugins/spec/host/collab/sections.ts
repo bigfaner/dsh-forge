@@ -5,7 +5,7 @@
 // 否则投影折叠态）取会话的生效状态。
 // 渲染本体为纯函数（renderSpecCollabSection）：输入生效状态，输出段文本；
 // 求值体（makeSpecCollabSection）只做 context → 生效状态的胶水，零探测零判据。
-import type { SpecStatus } from "../domain/status-machines.js";
+import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import type { SpecAnchorSnapshot } from "../domain/specs/service.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import type { ForgeSpecState } from "./projection.js";
@@ -142,11 +142,63 @@ function renderSpecStartSection(specsDir: SpecsDir): string {
   return lines.join("\n");
 }
 
+/** spec 设计产物目录路径（基目录 + slug + design，行尾带分隔符）。 */
+function designDirPathOf(specsDir: string, slug: string): string {
+  return `${specDirPathOf(specsDir, slug)}design${pathSepOf(specsDir)}`;
+}
+
+// ────────────────────────── 「接下来可做」（prompt-sections 第二节、第三节） ──────────────────────────
+
+/** 状态机边表的全部出边键「from>to」——由 SPEC_STATES 推导，边表增边即编译失败。 */
+type SpecEdgeKey = {
+  [From in SpecStatus]: (typeof SPEC_STATES.states)[From]["targets"][number] extends infer To
+    ? To extends SpecStatus ? `${From}>${To}` : never
+    : never;
+}[SpecStatus];
+
 /**
- * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则。
+ * 每条出边对应的事项；一条用户决定同时覆盖多条出边时共用一句，渲染时去重。
+ * 边表是唯一真源：这里不另记「哪些状态有哪些出边」，只给每条边配一句。
+ */
+const NEXT_ITEM_BY_EDGE: Record<SpecEdgeKey, string> = {
+  "draft>awaiting_approval": "继续完善文档；用户要求送审后流转到待评审",
+  "awaiting_approval>approved": "用户审阅后批准或驳回（驳回须附理由）",
+  "awaiting_approval>draft": "用户审阅后批准或驳回（驳回须附理由）",
+  "approved>in_progress": "拆解任务",
+  "in_progress>awaiting_acceptance": "全部 Goal 完成后进入待验收",
+  "awaiting_acceptance>completed": "用户验收通过或退回（退回须附理由）",
+  "awaiting_acceptance>in_progress": "用户验收通过或退回（退回须附理由）",
+};
+
+/** 不落在出边上的阶段内事项：出边事项之前、之后各排一次。 */
+const STAGE_LOCAL_ITEMS: Partial<Record<SpecStatus, { readonly before?: string; readonly after?: string }>> = {
+  awaiting_approval: { after: "需要时派专家评审" },
+  approved: { before: "做设计", after: "拆解后由用户指示是否执行任务" },
+  in_progress: { before: "继续、暂停或停止任务循环" },
+};
+
+/** 状态段收尾句：任何阶段不设默认动作。 */
+const AWAIT_USER_ORDER = "等用户下令。";
+
+/**
+ * 「接下来可做」行（prompt-sections 第二节）：按状态机边表列出当前状态全部出边对应的
+ * 事项，以「等用户下令。」收尾；无出边 = 无后续动作。状态不在边表内 = 不出这一行。
+ */
+function renderNextActions(specStatus: SpecStatus): string {
+  if (!(specStatus in SPEC_STATES.states)) return "";
+  const local = STAGE_LOCAL_ITEMS[specStatus];
+  const targets = SPEC_STATES.states[specStatus as keyof typeof SPEC_STATES.states].targets;
+  const edgeItems = targets.map((to) => NEXT_ITEM_BY_EDGE[`${specStatus}>${to}` as SpecEdgeKey]);
+  const items = [local?.before, ...edgeItems, local?.after].filter(
+    (item): item is string => item !== undefined,
+  );
+  return `接下来可做：${items.length === 0 ? "无后续动作" : [...new Set(items)].join("；")}。${AWAIT_USER_ORDER}`;
+}
+
+/**
+ * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则 + 「接下来可做」。
  * 非协作态 → 空串；无锚（起步）→ 起步状态段；有锚 → 先出状态段头（锚查不到 = 仅
- * 「已失效」一行、不接规则），再接阶段专属规则（draft = 成文规则；awaiting_approval =
- * 送审评审规则；approved = 设计规则；其余阶段无规则）。
+ * 「已失效」一行、不接规则），再接阶段规则与「接下来可做」（prompt-sections 第三节逐阶段）。
  */
 export function renderSpecStageSection(
   state: ForgeSpecState,
@@ -157,45 +209,60 @@ export function renderSpecStageSection(
   if (state.slug === null) return renderSpecStartSection(specsDir);
   // 有锚：段头恒出（查不到 = 仅失效一行）；规则部分按阶段取，拼在段头之后
   const header = renderSpecStatusHeader(state.slug, anchor);
-  const rules = renderSpecStageRules(state.slug, anchor?.specStatus, specsDir);
-  return rules === "" ? header : `${header}\n${rules}`;
+  const body = renderSpecStageBody(state.slug, anchor?.specStatus, specsDir);
+  return body === "" ? header : `${header}\n${body}`;
 }
 
 /**
- * 阶段专属规则（纯规则部分，不含段头）：draft 成文规则 / awaiting_approval 送审评审 /
- * approved 设计；其余阶段无规则。
+ * 阶段规则 + 「接下来可做」（纯规则部分，不含段头）——prompt-sections 第三节逐阶段：
+ * draft 成文规则 / awaiting_approval 评审规则（仅用户要求派评审时生效）/ approved 设计与
+ * 拆解规则 / in_progress 指向任务循环 / awaiting_acceptance 验收规则 / completed 冻结规则。
+ * 状态不在边表内 → 空串（只出段头）。
  */
-function renderSpecStageRules(slug: string, specStatus: SpecStatus | undefined, specsDir: SpecsDir): string {
-  if (specStatus === "draft") {
-    const locationLine = specsDir === undefined
-      ? []
-      : [`- 成文位置：${specDocPathOf(specsDir, slug)}，AC 判据逐条原子化。`];
-    return [
-      "【成文规则】",
-      ...locationLine,
-      "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
-      "- 被驳回回到本阶段时，按驳回理由修订。",
-    ].join("\n");
+function renderSpecStageBody(slug: string, specStatus: SpecStatus | undefined, specsDir: SpecsDir): string {
+  if (specStatus === undefined || !(specStatus in SPEC_STATES.states)) return "";
+  const lines = specStageRuleLines(slug, specStatus, specsDir);
+  lines.push(renderNextActions(specStatus));
+  return lines.join("\n");
+}
+
+/** 各阶段规则行（不含「接下来可做」）。路径行仅在基目录可查时输出——不退回相对路径。 */
+function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: SpecsDir): string[] {
+  switch (specStatus) {
+    case "draft":
+      return [
+        "【成文规则】",
+        ...(specsDir === undefined
+          ? []
+          : [`- 成文位置：${specDocPathOf(specsDir, slug)}，AC 判据逐条原子化。`]),
+        "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
+        "- 被驳回回到本阶段时，按驳回理由修订。",
+      ];
+    case "awaiting_approval":
+      return [
+        "【评审规则】用户要求派专家评审时：",
+        "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
+        "- 每个方面挑一位对口的专家，不按人头凑数。",
+        "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
+      ];
+    case "approved":
+      return [
+        "【设计与拆解规则】",
+        "- 做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+        // 设计产物目录 = spec 文档目录下的 design 子目录（绝对路径）
+        ...(specsDir === undefined
+          ? []
+          : [`- 设计产物落 ${designDirPathOf(specsDir, slug)}（design.md、wireframe.md、prototype\\、api-handbook.md）。`]),
+        "- 拆解任务用 to-tasks 技能。",
+        "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
+      ];
+    case "in_progress":
+      return ["本阶段由任务循环推进，其规则见任务循环的提示段，此处不重述。"];
+    case "awaiting_acceptance":
+      return ["【验收规则】呈交 AC 投影与提交清单，不做新改动。"];
+    case "completed":
+      return ["本 spec 已冻结，不改、不再拆解；后续需求另起 Spec。"];
   }
-  if (specStatus === "awaiting_approval") {
-    return [
-      "【Spec 阶段】送审评审规则：",
-      "- 按 transition_spec 返回的 next.review 执行：dispatch 为 true 则派专家评审，维度为 \"auto\" 时按 spec 内容确定；不自行决定。",
-      "- 评审维度按 spec 内容确定：从 spec 的验收条件与改动范围提取维度，不套固定清单。",
-      "- 专家按维度挑选：每个维度挑一位对口的专家，不按人头凑数。",
-      "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
-    ].join("\n");
-  }
-  if (specStatus === "approved") {
-    // 设计产物目录 = spec 文档目录下的 design 子目录；基目录可查时写整条绝对路径
-    const designRoot = specsDir === undefined ? "" : `${specDirPathOf(specsDir, slug)}design${pathSepOf(specsDir)}`;
-    return [
-      "【Spec 阶段】设计规则：",
-      "- 按 transition_spec 返回的 next.design 执行：spec 处于 approved 时按其指示做设计，不自行决定；用户拒绝则不做设计。技能：to-design。",
-      `- 产物路径：${designRoot}design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。`,
-    ].join("\n");
-  }
-  return "";
 }
 
 /**

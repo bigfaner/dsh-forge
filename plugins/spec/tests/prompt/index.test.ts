@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import specPlugin, { registerSpecPromptSections } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import { SPEC_STATE_SECTION_NAME } from '../../host/collab/sections.js'
+import { SPEC_STATE_SECTION_NAME, renderSpecStageSection } from '../../host/collab/sections.js'
 import {
   FORGE_DOC_STYLE_SECTION_NAME,
   FORGE_DOC_STYLE_SECTION_ORDER,
@@ -521,6 +521,14 @@ describe('插件装配——system-prompt/assemble 监听挂接（目录事实�
     expect(text.replace('<slug>', '')).not.toContain('<')
     expect(text).not.toContain('{{')
     expect(text).not.toContain('.forge/')
+  })
+
+  it('spec-stage-handoff 13：已批准状态段的设计产物路径为 spec 目录下 design 子目录的绝对路径', () => {
+    const pure = renderSpecStageSection({ active: true, slug: 'demo-spec' }, { specStatus: 'approved', milestone: null, enteredAt: '2026-12-01T02:20:00.000Z' }, 'Z:\\proj\\.forge\\specs')
+    expect(pure).toContain('- 设计产物落 Z:\\proj\\.forge\\specs\\demo-spec\\design\\（design.md、wireframe.md、prototype\\、api-handbook.md）。')
+    expect(pure).toContain('是否执行任务由用户明确指示')
+    expect(pure.endsWith('等用户下令。')).toBe(true)
+    expect(pure).not.toContain('<')
   })
 
   it('目录查询两次返回不同基目录：两次装配各含对应值（现查不缓存）', async () => {

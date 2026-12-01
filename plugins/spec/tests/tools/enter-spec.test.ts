@@ -103,7 +103,7 @@ describe("enter_spec 带 slug", () => {
     expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
   });
 
-  it("锚处于 awaiting_approval：sections 含协作段与送审评审阶段段", async () => {
+  it("锚处于 awaiting_approval：sections 含协作段与评审规则阶段段", async () => {
     const f = makeEnterSpecFixture({ querySpec: () => "awaiting_approval" });
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
     expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);

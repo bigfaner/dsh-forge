@@ -10,7 +10,7 @@ import {
 } from "../../host/collab/sections.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
-import type { SpecStatus } from "../../host/domain/status-machines.js";
+import { SPEC_STATES, type SpecStatus } from "../../host/domain/status-machines.js";
 import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null };
@@ -59,16 +59,23 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       .toContain("- 成文位置：/repo/.forge/specs/<slug>/spec.md");
   });
 
-  it("有锚 → 起步规则不注入；awaiting_approval 段头后接送审评审规则，approved 接设计规则（3.4 AC3）", () => {
-    const approval = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(approval).not.toBe("");
-    expect(approval).not.toContain("ask_user_question");
-    expect(approval).not.toContain("征询用户是否派专家评审");
-    expect(approval).not.toContain("当前未关联 spec");
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"))).toContain("设计规则");
-    for (const status of ["in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
-      expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(status)), status).not.toContain("【Spec 阶段】");
-    }
+  it("有锚 → 起步规则不注入", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
+    expect(text).not.toBe("");
+    expect(text).not.toContain("当前未关联 spec");
+    expect(text.split("【Spec 阶段】")).toHaveLength(1);
+  });
+
+  it("锚在 spec 表查不到 → 段只有「当前锚 <slug> 已失效」一行，不接规则与「接下来可做」", () => {
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined, SPECS_DIR)).toBe(
+      "【Spec 状态】当前锚 spec-review 已失效（spec 表中查不到）。",
+    );
+  });
+
+  it("锚的 spec 状态为边表外值 → 仍出段头，阶段行原样呈现库内状态值，不接规则与「接下来可做」", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("retired" as SpecStatus), SPECS_DIR);
+    expect(text).toContain("当前阶段：retired，自 2026-11-20 17:30 起；");
+    expect(text.split("\n")).toHaveLength(3);
   });
 
   it("draft（草稿）→ 段头后接成文规则，成文位置整条路径为真实值（prompt-sections 6.2）", () => {
@@ -84,92 +91,163 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md，AC 判据逐条原子化。`,
       "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
       "- 被驳回回到本阶段时，按驳回理由修订。",
+      "接下来可做：继续完善文档；用户要求送审后流转到待评审。等用户下令。",
     ]);
     expect(text).not.toContain("<slug>");
     expect(text).not.toContain("{{");
   });
 
-  it("draft（草稿）→ 基目录缺席时不出成文位置行，其余成文规则照出", () => {
+  it("draft（草稿）→ 基目录缺席时不出成文位置行，其余照出", () => {
     const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
     expect(lines[3]).toBe("【成文规则】");
     expect(lines.some((l) => l.includes("成文位置"))).toBe(false);
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
   });
 
-  it("有锚 → 段头恒出且在规则之前：首行为「当前锚 <slug>」，规则标题紧随其后（spec-stage-handoff 12）", () => {
-    const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval")).split("\n");
-    expect(lines[0]).toBe("【Spec 状态】当前锚 spec-review；");
-    expect(lines[1]).toBe("属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；");
-    expect(lines[2]).toBe("当前阶段：待评审（awaiting_approval），自 2026-11-20 17:30 起；");
-    expect(lines[3]).toBe("【Spec 阶段】送审评审规则：");
-  });
-
-  it("锚在 spec 表查不到 → 段只有「当前锚 <slug> 已失效」一行，不接规则（spec-stage-handoff 12）", () => {
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined, SPECS_DIR)).toBe(
-      "【Spec 状态】当前锚 spec-review 已失效（spec 表中查不到）。",
-    );
-  });
-
-  it("锚的 spec 状态为映射表外值 → 仍出段头，阶段行原样呈现库内状态值，不接规则", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("retired" as SpecStatus));
-    expect(text).toContain("当前阶段：retired，自 2026-11-20 17:30 起；");
-    expect(text).not.toContain("【Spec 阶段】");
-  });
-
-  it("awaiting_approval → 规则首条为按 transition_spec 返回的 next.review 执行（roadmap-prompt-and-review-hint 4.1）", () => {
+  it("awaiting_approval → 段头后接评审规则，仅用户要求派评审时生效（prompt-sections 6.3）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("按 transition_spec 返回的 next.review 执行");
-    expect(text).toContain("dispatch");
-    expect(text).toContain("auto");
+    const lines = text.split("\n");
+    expect(lines.slice(0, 3)).toEqual([
+      "【Spec 状态】当前锚 spec-review；",
+      "属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；",
+      "当前阶段：待评审（awaiting_approval），自 2026-11-20 17:30 起；",
+    ]);
+    expect(lines.slice(3)).toEqual([
+      "【评审规则】用户要求派专家评审时：",
+      "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
+      "- 每个方面挑一位对口的专家，不按人头凑数。",
+      "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
+      "接下来可做：用户审阅后批准或驳回（驳回须附理由）；需要时派专家评审。等用户下令。",
+    ]);
   });
 
-  it("awaiting_approval → 评审维度按 spec 内容确定，不套固定清单（3.5）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("评审维度按 spec 内容确定");
-    expect(text).toContain("验收条件与改动范围");
-    expect(text).toContain("不套固定清单");
+  it("approved → 设计与拆解规则：执行任务由用户明确指示；设计产物路径为 design 子目录绝对路径（prompt-sections 6.4）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"), SPECS_DIR);
+    const lines = text.split("\n");
+    expect(lines.slice(3)).toEqual([
+      "【设计与拆解规则】",
+      "- 做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（design.md、wireframe.md、prototype\\、api-handbook.md）。`,
+      "- 拆解任务用 to-tasks 技能。",
+      "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
+      "接下来可做：做设计；拆解任务；拆解后由用户指示是否执行任务。等用户下令。",
+    ]);
   });
 
-  it("awaiting_approval → 评审结论在对话中汇总，不落盘；用户点名才留档（3.5）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("评审结论在对话中汇总，不落盘");
-    expect(text).toContain("用户点名留档才留档");
-  });
-
-  it("approved → 注入设计规则第一条：按 transition_spec 返回的 next.design 执行（3.5）", () => {
+  it("approved → 基目录缺席时不出设计产物路径行，不退回相对路径", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
-    expect(text).not.toBe("");
-    expect(text).toContain("按 transition_spec 返回的 next.design 执行");
-    expect(text).not.toContain("ask_user_question");
-    expect(text).not.toContain("征询用户是否做设计");
-    expect(text).toContain("不自行决定");
+    expect(text).not.toContain("设计产物落");
+    expect(text).not.toContain("design/");
+    expect(text).toContain("- 拆解任务用 to-tasks 技能。");
   });
 
-  it("approved → 设计规则含「用户拒绝则不做设计」（回归守卫，roadmap-prompt-and-review-hint 4.3）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
-    expect(text).toContain("用户拒绝则不做设计");
+  it("in_progress → 规则只指向任务循环，不含任务循环规则（prompt-sections 6.5）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("in_progress"));
+    expect(text.split("\n").slice(3)).toEqual([
+      "本阶段由任务循环推进，其规则见任务循环的提示段，此处不重述。",
+      "接下来可做：继续、暂停或停止任务循环；全部 Goal 完成后进入待验收。等用户下令。",
+    ]);
   });
 
-  it("approved → 设计规则含产物路径四件（3.6）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
-    for (const path of [
-      "design.md",
-      "design/wireframe.md",
-      "design/prototype/index.html",
-      "design/api-handbook.md",
-    ]) {
-      expect(text).toContain(path);
+  it("awaiting_acceptance → 验收规则（prompt-sections 6.6）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_acceptance"));
+    expect(text.split("\n").slice(3)).toEqual([
+      "【验收规则】呈交 AC 投影与提交清单，不做新改动。",
+      "接下来可做：用户验收通过或退回（退回须附理由）。等用户下令。",
+    ]);
+  });
+
+  it("completed → 冻结规则，无出边即无后续动作（prompt-sections 6.7）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("completed"));
+    expect(text.split("\n").slice(3)).toEqual([
+      "本 spec 已冻结，不改、不再拆解；后续需求另起 Spec。",
+      "接下来可做：无后续动作。等用户下令。",
+    ]);
+  });
+});
+
+describe("「接下来可做」由状态机边表推出（spec-stage-handoff 13）", () => {
+  /** 无锚 + 五个 spec 状态。 */
+  const stages: ReadonlyArray<readonly [ForgeSpecState, SpecAnchorSnapshot | undefined, string]> = [
+    [ACTIVE_NO_ANCHOR, undefined, "无锚"],
+    [ACTIVE_ANCHOR, anchorOf("draft"), "draft"],
+    [ACTIVE_ANCHOR, anchorOf("awaiting_approval"), "awaiting_approval"],
+    [ACTIVE_ANCHOR, anchorOf("approved"), "approved"],
+    [ACTIVE_ANCHOR, anchorOf("in_progress"), "in_progress"],
+    [ACTIVE_ANCHOR, anchorOf("completed"), "completed"],
+  ];
+  const lastLineOf = (state: ForgeSpecState, anchor: SpecAnchorSnapshot | undefined): string => {
+    const lines = renderSpecStageSection(state, anchor, SPECS_DIR).split("\n");
+    return lines[lines.length - 1]!;
+  };
+
+  it("六阶段均以「接下来可做：…。等用户下令。」收尾，且全段恰有一处", () => {
+    for (const [state, anchor, label] of stages) {
+      const text = renderSpecStageSection(state, anchor, SPECS_DIR);
+      expect(text.split("接下来可做："), label).toHaveLength(2);
+      expect(lastLineOf(state, anchor), label).toMatch(/^接下来可做：.+。等用户下令。$/);
     }
-    // 设计规则指向 to-design 技能（roadmap-prompt-and-review-hint 5.3）。
-    expect(text).toContain("to-design");
-    expect(text).not.toContain("to_design");
   });
 
-  it("approved → 基目录可查时产物路径为 design 子目录的绝对路径；缺席时只写产物文件名", () => {
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"), SPECS_DIR))
-      .toContain(`- 产物路径：${SPECS_DIR}\\spec-review\\design\\design.md、design/wireframe.md`);
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved")))
-      .toContain("- 产物路径：design.md、design/wireframe.md");
+  it("每条出边在「接下来可做」中都有对应事项（边表 = 唯一真源）", () => {
+    /** 出边 → 该边事项中的标志性短语（同一用户决定覆盖的两条边共用短语）。 */
+    const markerOfEdge: Record<string, string> = {
+      "draft>awaiting_approval": "送审后流转到待评审",
+      "awaiting_approval>approved": "用户审阅后批准或驳回",
+      "awaiting_approval>draft": "驳回须附理由",
+      "approved>in_progress": "拆解任务",
+      "in_progress>awaiting_acceptance": "进入待验收",
+      "awaiting_acceptance>completed": "用户验收通过",
+      "awaiting_acceptance>in_progress": "退回须附理由",
+    };
+    const edges = Object.keys(SPEC_STATES.states).flatMap((from) =>
+      SPEC_STATES.states[from as SpecStatus].targets.map((to) => `${from}>${to}` as const));
+    expect(Object.keys(markerOfEdge).sort()).toEqual([...edges].sort());
+    for (const edge of edges) {
+      const [from, to] = edge.split(">");
+      const line = lastLineOf(ACTIVE_ANCHOR, anchorOf(from as SpecStatus));
+      expect(line, `${edge} 的事项`).toContain(markerOfEdge[`${from}>${to}`]!);
+    }
+  });
+
+  it("无出边的 completed：无后续动作", () => {
+    expect(lastLineOf(ACTIVE_ANCHOR, anchorOf("completed"))).toBe("接下来可做：无后续动作。等用户下令。");
+  });
+});
+
+describe("状态段不描述程序自动行为（spec-stage-handoff 13）", () => {
+  const banned = ["自动开工", "自动复核", "自动转入", "自动派发"] as const;
+
+  it("六阶段状态段均不含「自动开工/复核/转入/派发」", () => {
+    const anchored: readonly SpecStatus[] = ["draft", "awaiting_approval", "approved", "in_progress", "awaiting_acceptance", "completed"];
+    const texts = [
+      renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR),
+      ...anchored.map((status) => renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(status), SPECS_DIR)),
+    ];
+    for (const text of texts) {
+      for (const token of banned) {
+        expect(text, `状态段命中「${token}」`).not.toContain(token);
+      }
+    }
+  });
+
+  it("in_progress 段含「见任务循环」指向，不含 run_dag_tasks / review_goal", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("in_progress"));
+    expect(text).toContain("见任务循环");
+    expect(text).not.toContain("run_dag_tasks");
+    expect(text).not.toContain("review_goal");
+  });
+
+  it("approved 段写明是否执行任务由用户明确指示", () => {
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"))).toContain("是否执行任务由用户明确指示");
+  });
+
+  it("awaiting_approval 段：评审规则只在用户要求派评审时生效；不按 next.review 指令执行", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
+    expect(text).toContain("用户要求派专家评审时");
+    for (const token of ["next.review", "next.design", "transition_spec", "dispatch", "【Spec 阶段】"]) {
+      expect(text, `待评审段命中「${token}」`).not.toContain(token);
+    }
   });
 });
 
