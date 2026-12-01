@@ -17,6 +17,7 @@
     "lint:imports": "node lints/lint-imports.mjs",
     "lint:tokens": "node lints/lint-tokens.mjs",
     "lint:shell-spawn": "node lints/lint-shell-spawn.mjs",
+    "lint:tool-schema": "node lints/lint-tool-schema.mjs",
     "lint:selftest": "node lints/lint-selftest.mjs",
     "lint:types": "tsc -b",
     "test": "vitest run",

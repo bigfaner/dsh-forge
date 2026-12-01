@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// 全量 lint 链的单进程编排：七步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
+// 全量 lint 链的单进程编排：八步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
-// 步骤顺序与逐项口径不变：ox → imports → tokens → shell-spawn → selftest → types → test-types。
+// 步骤顺序与逐项口径不变：ox → imports → tokens → shell-spawn → tool-schema → selftest → types → test-types。
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,6 +31,7 @@ const STEPS = [
   { name: 'lint:imports', args: [join(ROOT, 'lints/lint-imports.mjs')] },
   { name: 'lint:tokens', args: [join(ROOT, 'lints/lint-tokens.mjs')] },
   { name: 'lint:shell-spawn', args: [join(ROOT, 'lints/lint-shell-spawn.mjs')] },
+  { name: 'lint:tool-schema', args: [join(ROOT, 'lints/lint-tool-schema.mjs')] },
   { name: 'lint:selftest', args: [join(ROOT, 'lints/lint-selftest.mjs')] },
   { name: 'lint:types', args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'] },
   ...TEST_TYPE_PROJECTS.map((project) => ({
