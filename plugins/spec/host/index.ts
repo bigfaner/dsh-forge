@@ -76,6 +76,7 @@ import { createEnterSpecTool } from "./tools/enter-spec.js";
 import { createExitSpecTool } from "./tools/exit-spec.js";
 import type { SpecToolDefinition } from "./tools/faces.js";
 import type { SpecAskFace } from "./faces.js";
+import type { SpecAnchorSnapshot } from "./domain/specs/service.js";
 import type { SpecStatus } from "./db/row-types.js";
 
 // docs 读域（plugin-spec 1.10 收编——forgeDocs 双锚兼容读域出口；装配层 consume）
@@ -152,6 +153,7 @@ export function registerSpecPromptSections(
       pending: collabDeps.pending,
       stateOf: collabDeps.stateOf,
       querySpec: collabDeps.querySpec,
+      queryAnchor: collabDeps.queryAnchor,
     }
     disposers.push(ctx.systemPrompt.section(makeSpecCollabSection(deps)))
     disposers.push(ctx.systemPrompt.section(makeSpecStageSection(deps)))
@@ -179,6 +181,25 @@ function querySpecStatusBridge(
       )
       .get(slug)
     return row === undefined ? undefined : (row.spec_status as SpecStatus)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 锚 slug → 状态段头原料现查桥（spec-stage-handoff 12；调用期现查零缓存）：
+ * 经域服务 getSpecAnchor 取状态 / 挂链 / 进入时间，spec 归属键由会话 cwd 派生
+ * （与工具面 cwd 路由同一来源——不另造取法）。cwd 缺席 / services 缺失（整体降级）/
+ * 查询抛错 = undefined（段面按「锚已失效」一行渲染，不阻载）。
+ */
+function specAnchorBridge(
+  services: SpecAssembly | undefined,
+  slug: string,
+  cwd: string | undefined,
+): SpecAnchorSnapshot | undefined {
+  if (services === undefined || cwd === undefined || cwd === "") return undefined
+  try {
+    return services.specs.getSpecAnchor({ cwd, slug })
   } catch {
     return undefined
   }
@@ -634,6 +655,7 @@ export function registerCollabTools(
       loggedOf,
       intent,
       querySpec: (slug) => querySpecStatusBridge(services, slug),
+      queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
     }),
     createExitSpecTool({
       loggedOf,
@@ -822,6 +844,7 @@ function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginCo
         pending: collab.pending,
         stateOf: collab.stateOf,
         querySpec: (slug) => querySpecStatusBridge(services, slug),
+        queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
       })
       const disposeDirs = registerPipelineDirsRender(ctx, config, diag)
       return () => {

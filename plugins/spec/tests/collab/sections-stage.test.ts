@@ -10,14 +10,19 @@ import {
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import type { SpecStatus } from "../../host/domain/status-machines.js";
+import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
 const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: "spec-review" };
 
-describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 → 段文本）", () => {
+/** 状态段头原料夹具（挂链 Spec；独立 Spec = milestone:null）。 */
+const anchorOf = (specStatus: SpecStatus, milestone: SpecAnchorSnapshot["milestone"] = { title: "登录改造", seq: 2, roadmapTitle: "账号体系" }): SpecAnchorSnapshot =>
+  ({ specStatus, milestone, enteredAt: "2026-11-20T09:30:00.000Z" });
+
+describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 → 段文本）", () => {
   it("非协作态 → 空串（锚有无均空）", () => {
-    expect(renderSpecStageSection(INACTIVE, "draft")).toBe("");
+    expect(renderSpecStageSection(INACTIVE, anchorOf("draft"))).toBe("");
     expect(renderSpecStageSection(INACTIVE, undefined)).toBe("");
   });
 
@@ -82,39 +87,67 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("human-only");
   });
 
-  it("有锚 → 起步规则不注入；awaiting_approval 注入送审评审规则（3.4 AC3）", () => {
-    const approval = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+  it("有锚 → 起步规则不注入；awaiting_approval 段头后接送审评审规则，approved 接设计规则（3.4 AC3）", () => {
+    const approval = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     expect(approval).not.toBe("");
     expect(approval).not.toContain("ask_user_question");
     expect(approval).not.toContain("征询用户是否派专家评审");
+    expect(approval).not.toContain("档位判定");
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"))).toContain("设计规则");
     for (const status of ["draft", "in_progress", "awaiting_acceptance", "completed"] as SpecStatus[]) {
-      expect(renderSpecStageSection(ACTIVE_ANCHOR, status)).toBe("");
+      expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(status)), status).not.toContain("【Spec 阶段】");
     }
-    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe("");
   });
 
-  it("awaiting_approval → 首条为按 transition_spec 返回的 next.review 执行（roadmap-prompt-and-review-hint 4.1）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+  it("有锚 → 段头恒出且在规则之前：首行为「当前锚 <slug>」，规则标题紧随其后（spec-stage-handoff 12）", () => {
+    const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval")).split("\n");
+    expect(lines[0]).toBe("【Spec 状态】当前锚 spec-review；");
+    expect(lines[1]).toBe("属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；");
+    expect(lines[2]).toBe("当前阶段：待评审（awaiting_approval），自 2026-11-20 17:30 起；");
+    expect(lines[3]).toBe("【Spec 阶段】送审评审规则：");
+  });
+
+  it("有锚且阶段无规则（draft）→ 段只有状态段头三行，无规则标题", () => {
+    const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe("【Spec 状态】当前锚 spec-review；");
+    expect(lines.some((l) => l.startsWith("【Spec 阶段】"))).toBe(false);
+  });
+
+  it("锚在 spec 表查不到 → 段只有「当前锚 <slug> 已失效」一行，不接规则（spec-stage-handoff 12）", () => {
+    expect(renderSpecStageSection(ACTIVE_ANCHOR, undefined)).toBe(
+      "【Spec 状态】当前锚 spec-review 已失效（spec 表中查不到）。",
+    );
+  });
+
+  it("锚的 spec 状态为映射表外值 → 仍出段头，阶段行原样呈现库内状态值，不接规则", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("retired" as SpecStatus));
+    expect(text).toContain("当前阶段：retired，自 2026-11-20 17:30 起；");
+    expect(text).not.toContain("【Spec 阶段】");
+  });
+
+  it("awaiting_approval → 规则首条为按 transition_spec 返回的 next.review 执行（roadmap-prompt-and-review-hint 4.1）", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     expect(text).toContain("按 transition_spec 返回的 next.review 执行");
     expect(text).toContain("dispatch");
     expect(text).toContain("auto");
   });
 
   it("awaiting_approval → 评审维度按 spec 内容确定，不套固定清单（3.5）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     expect(text).toContain("评审维度按 spec 内容确定");
     expect(text).toContain("验收条件与改动范围");
     expect(text).toContain("不套固定清单");
   });
 
   it("awaiting_approval → 评审结论在对话中汇总，不落盘；用户点名才留档（3.5）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "awaiting_approval");
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     expect(text).toContain("评审结论在对话中汇总，不落盘");
     expect(text).toContain("用户点名留档才留档");
   });
 
   it("approved → 注入设计规则第一条：按 transition_spec 返回的 next.design 执行（3.5）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     expect(text).not.toBe("");
     expect(text).toContain("按 transition_spec 返回的 next.design 执行");
     expect(text).not.toContain("ask_user_question");
@@ -123,12 +156,12 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
   });
 
   it("approved → 设计规则含「用户拒绝则不做设计」（回归守卫，roadmap-prompt-and-review-hint 4.3）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     expect(text).toContain("用户拒绝则不做设计");
   });
 
   it("approved → 设计规则含产物路径四件（3.6）", () => {
-    const text = renderSpecStageSection(ACTIVE_ANCHOR, "approved");
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     for (const path of [
       "design.md",
       "design/wireframe.md",
@@ -141,25 +174,14 @@ describe("renderSpecStageSection（纯渲染：生效状态 + spec 查询结果 
     expect(text).toContain("to-design");
     expect(text).not.toContain("to_design");
   });
-
-  it("锚的 spec 状态非 approved/awaiting_approval → 段为空串（3.6 表驱动六情形）", () => {
-    const table: Array<[SpecStatus | undefined, string]> = [
-      ["draft", "draft"],
-      ["in_progress", "in_progress"],
-      ["awaiting_acceptance", "awaiting_acceptance"],
-      ["completed", "completed"],
-      [undefined, "查不到"],
-      ["retired" as SpecStatus, "映射表外状态"],
-    ];
-    for (const [status, label] of table) {
-      expect(renderSpecStageSection(ACTIVE_ANCHOR, status), label).toBe("");
-    }
-  });
 });
 
 describe("makeSpecStageSection（text(context) 求值体——经 effectiveState 叠加读）", () => {
   const fakeSpecTable = (slug: string): SpecStatus | undefined =>
     slug === "spec-review" ? "draft" : undefined;
+  /** 状态段头替身：spec-review 可查到（draft）；其余查不到（锚失效）。 */
+  const fakeAnchorTable = (slug: string): SpecAnchorSnapshot | undefined =>
+    slug === "spec-review" ? anchorOf("draft") : undefined;
 
   function buildSection(overrides?: {
     logged?: ForgeSpecState;
@@ -168,13 +190,18 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
     const pending = new PendingSpecIntents();
     const session = { header: {} };
     if (overrides?.pending !== undefined) pending.set(session, overrides.pending);
+    const queried: Array<[string, string | undefined]> = [];
     const section = makeSpecStageSection({
       pending,
       stateOf: () => overrides?.logged ?? INACTIVE,
       querySpec: fakeSpecTable,
+      queryAnchor: (slug, cwd) => {
+        queried.push([slug, cwd]);
+        return fakeAnchorTable(slug);
+      },
     });
     const text = section.text({ agent: { id: "s1", session } });
-    return { text, section };
+    return { text, section, queried };
   }
 
   it("段名 = forge:spec-state（旧名 forge:spec-stage 不再注册），text 为函数形态", () => {
@@ -188,10 +215,34 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
     expect(buildSection({ logged: INACTIVE }).text).toBe("");
   });
 
-  it("无锚协作态 → 注入起步规则前两条", () => {
-    const text = buildSection({ logged: ACTIVE_NO_ANCHOR }).text;
+  it("无锚协作态 → 注入起步规则前两条，且不查 spec 表", () => {
+    const { text, queried } = buildSection({ logged: ACTIVE_NO_ANCHOR });
     expect(text).toContain("档位判定");
     expect(text).toContain("按可持续交付的增量拆批");
+    expect(queried).toEqual([]);
+  });
+
+  it("有锚协作态 → 段头先出（首行为当前锚 slug），每步经 queryAnchor 现查并透传会话 cwd", () => {
+    const queried: Array<[string, string | undefined]> = [];
+    const section = makeSpecStageSection({
+      pending: new PendingSpecIntents(),
+      stateOf: () => ACTIVE_ANCHOR,
+      querySpec: fakeSpecTable,
+      queryAnchor: (slug, cwd) => {
+        queried.push([slug, cwd]);
+        return fakeAnchorTable(slug);
+      },
+    });
+    const session = { header: { cwd: "Z:\\project\\demo" } };
+    const [head] = section.text({ agent: { id: "s1", session } }).split("\n");
+    expect(head).toBe("【Spec 状态】当前锚 spec-review；");
+    expect(queried).toEqual([["spec-review", "Z:\\project\\demo"]]);
+  });
+
+  it("有锚但查不到 → 求值体只出「已失效」一行", () => {
+    const { text, queried } = buildSection({ logged: { active: true, slug: "gone" } });
+    expect(text).toBe("【Spec 状态】当前锚 gone 已失效（spec 表中查不到）。");
+    expect(queried).toEqual([["gone", undefined]]);
   });
 
   it("挂起中的退出使段即刻为空（日志仍无锚协作也空）", () => {

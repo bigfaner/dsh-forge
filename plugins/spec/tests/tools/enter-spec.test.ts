@@ -10,20 +10,24 @@ import type { SpecToolExecFace } from "../../host/tools/faces.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME } from "../../host/collab/sections.js";
+import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: "demo-spec" };
 const IDLE: ForgeSpecState = { active: false, slug: null };
 
-/** 夹具（各用例共用单源）：替身 sink/agents/pending/loggedOf/querySpec 全在测试进程内组装 */
+/** 夹具（各用例共用单源）：替身 sink/agents/pending/loggedOf/querySpec/queryAnchor 全在测试进程内组装 */
 function makeEnterSpecFixture(opts: {
   logged?: ForgeSpecState;
   openTurn?: boolean;
   /** querySpec 替身；缺省 = demo-spec → "draft"（存在）。 */
   querySpec?: (slug: string) => string | undefined;
+  /** queryAnchor 替身；缺省 = 调用时点校验查得到的 slug 即查得到（状态取 querySpec 同值）。 */
+  queryAnchor?: (slug: string) => SpecAnchorSnapshot | undefined;
 } = {}) {
   const session: object = {};
   const appended: { type: string; data: ForgeSpecState }[] = [];
   const pending = new PendingSpecIntents();
+  const querySpec = opts.querySpec ?? ((slug: string) => (slug === "demo-spec" ? "draft" : undefined));
   const deps: EnterSpecDeps = {
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
@@ -31,7 +35,11 @@ function makeEnterSpecFixture(opts: {
       agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: opts.openTurn === true ? 1 : null }) }),
       pending,
     },
-    querySpec: opts.querySpec ?? ((slug) => (slug === "demo-spec" ? "draft" : undefined)),
+    querySpec,
+    queryAnchor: opts.queryAnchor ?? ((slug) => {
+      const status = querySpec(slug);
+      return status === undefined ? undefined : { specStatus: status, milestone: null, enteredAt: "2026-11-20T09:30:00.000Z" };
+    }),
   };
   const tool = createEnterSpecTool(deps);
   const exec = { agent: { session: session as never } } as unknown as SpecToolExecFace;
@@ -89,15 +97,20 @@ describe("enter_spec 带 slug", () => {
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
   });
 
-  it("sections 为当前非空的段名清单：锚处于 draft 时阶段段为空，只列协作段", async () => {
+  it("sections 为当前非空的段名清单：锚处于 draft 时状态段仍有段头，两段都列（spec-stage-handoff 12）", async () => {
     const f = makeEnterSpecFixture();
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
-    expect(out.sections).toEqual([SPEC_SECTION_NAME]);
-    expect(out.sections).not.toContain(SPEC_STATE_SECTION_NAME);
+    expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
   });
 
   it("锚处于 awaiting_approval：sections 含协作段与送审评审阶段段", async () => {
     const f = makeEnterSpecFixture({ querySpec: () => "awaiting_approval" });
+    const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
+    expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
+  });
+
+  it("锚查不到状态头（已失效）：状态段出「已失效」一行，仍列为非空段", async () => {
+    const f = makeEnterSpecFixture({ queryAnchor: () => undefined });
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
     expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
   });
@@ -119,8 +132,8 @@ describe("enter_spec 带 slug", () => {
     const out = (await f.run({ slug: "demo-spec" })) as { ok: boolean; slug: string | null; sections: readonly string[] };
     expect(out.ok).toBe(true);
     expect(out.slug).toBe("demo-spec");
-    // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——阶段段为空
-    expect(out.sections).toEqual([SPEC_SECTION_NAME]);
+    // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——状态段出「已失效」一行，仍为非空段
+    expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
   });
 });

@@ -24,9 +24,10 @@ import {
   SPEC_STATE_SECTION_NAME,
   renderSpecCollabSection,
   renderSpecStageSection,
+  type SpecAnchorQuery,
   type SpecStatusQuery,
 } from "../collab/sections.js";
-import { withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
+import { sessionContextOf, withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 
 const TOOL = "enter_spec";
 
@@ -58,8 +59,10 @@ export interface EnterSpecDeps {
   readonly loggedOf: (session: object) => ForgeSpecState;
   /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending） */
   readonly intent: SpecIntentDeps;
-  /** spec 表现查缝（调用时点存在性校验 + sections 求值；查不到返回 undefined） */
+  /** spec 表现查缝（调用时点存在性校验；查不到返回 undefined） */
   readonly querySpec: SpecStatusQuery;
+  /** 状态段头现查缝（sections 求值——按目标锚取状态 / 挂链 / 进入时间） */
+  readonly queryAnchor: SpecAnchorQuery;
 }
 
 /** tool 定义工厂（enter_spec——进入/切换协作状态锚） */
@@ -121,11 +124,11 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         if (changed) {
           applies = recordSpecIntent(deps.intent, session, target).applies;
         }
-        // sections 求值同样不复检失效：查不到 → 状态段为空串，只列非空段名
-        const specStatus = target.slug !== null ? deps.querySpec(target.slug) : undefined;
+        // sections 求值同样不复检失效：有锚时状态段恒非空（锚查不到 = 仅「已失效」一行），只列非空段名
+        const anchor = target.slug !== null ? deps.queryAnchor(target.slug, sessionContextOf(exec).cwd) : undefined;
         const sections = [
           renderSpecCollabSection(target) === "" ? undefined : SPEC_SECTION_NAME,
-          renderSpecStageSection(target, specStatus) === "" ? undefined : SPEC_STATE_SECTION_NAME,
+          renderSpecStageSection(target, anchor) === "" ? undefined : SPEC_STATE_SECTION_NAME,
         ].filter((s): s is string => s !== undefined);
         return { ok: true as const, active: true as const, slug: target.slug, changed, applies, sections };
       })) as EnterSpecValue;

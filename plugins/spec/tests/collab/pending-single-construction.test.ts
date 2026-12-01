@@ -88,6 +88,7 @@ describe("registerSpecPromptSections 不自建挂起槽", () => {
       pending,
       stateOf: () => initForgeSpecState(),
       querySpec: () => undefined,
+      queryAnchor: () => undefined,
     });
     const collab = stub.sections.find((s) => s.name === SPEC_SECTION_NAME)!;
     const text = collab.text as (context: unknown) => string;

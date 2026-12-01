@@ -113,6 +113,7 @@ describe("makeSpecCollabSection（text(context) 求值体——经 effectiveStat
       pending,
       stateOf: () => overrides?.logged ?? INACTIVE,
       querySpec: () => "draft",
+      queryAnchor: () => undefined,
     });
     const text = section.text({ agent: { id: "s1", session } });
     return { text, section };

@@ -13,6 +13,7 @@ import {
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { initForgeSpecState, type ForgeSpecState } from "../../host/collab/projection.js";
 import type { SpecStatus } from "../../host/domain/status-machines.js";
+import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
 import { registerSpecPromptSections } from "../../host/index.js";
 
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
@@ -30,17 +31,24 @@ const INTERVIEW_TOKENS = [
   "Q1",
 ] as const;
 
-/** 渲染三态表：无锚起步 + 有锚 awaiting_approval / approved。 */
-const RENDER_STATES: ReadonlyArray<readonly [ForgeSpecState, SpecStatus | undefined, string]> = [
+/** 状态段头原料夹具（挂链 Spec）——有锚三态共用。 */
+const anchorOf = (specStatus: SpecStatus): SpecAnchorSnapshot => ({
+  specStatus,
+  milestone: { title: "登录改造", seq: 2, roadmapTitle: "账号体系" },
+  enteredAt: "2026-11-20T09:30:00.000Z",
+});
+
+/** 渲染三态表：无锚起步 + 有锚 awaiting_approval / approved（段头 + 规则）。 */
+const RENDER_STATES: ReadonlyArray<readonly [ForgeSpecState, SpecAnchorSnapshot | undefined, string]> = [
   [ACTIVE_NO_ANCHOR, undefined, "无锚起步"],
-  [ACTIVE_ANCHOR, "awaiting_approval", "awaiting_approval"],
-  [ACTIVE_ANCHOR, "approved", "approved"],
+  [ACTIVE_ANCHOR, anchorOf("awaiting_approval"), "awaiting_approval"],
+  [ACTIVE_ANCHOR, anchorOf("approved"), "approved"],
 ];
 
 describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
   it("纯渲染：三态返回值均非空且零采访措辞", () => {
-    for (const [state, status, label] of RENDER_STATES) {
-      const text = renderSpecStageSection(state, status);
+    for (const [state, anchor, label] of RENDER_STATES) {
+      const text = renderSpecStageSection(state, anchor);
       expect(text, label).not.toBe("");
       for (const token of INTERVIEW_TOKENS) {
         expect(text, `${label} 态命中采访措辞「${token}」`).not.toContain(token);
@@ -55,6 +63,7 @@ describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
       pending,
       stateOf: () => initForgeSpecState(),
       querySpec: (slug) => (slug === "spec-review" ? "awaiting_approval" : undefined),
+      queryAnchor: (slug) => (slug === "spec-review" ? anchorOf("awaiting_approval") : undefined),
     });
     expect(typeof section.text).toBe("function");
     // 非协作态（投影初始态、零挂起）→ 空串
@@ -91,6 +100,7 @@ describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
       pending: new PendingSpecIntents(),
       stateOf: () => initForgeSpecState(),
       querySpec: () => undefined,
+      queryAnchor: () => undefined,
     });
     const names = sections.map((s) => s.name);
     expect(names).toContain(SPEC_SECTION_NAME);

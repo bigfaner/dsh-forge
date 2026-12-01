@@ -12,7 +12,7 @@ import type { ForgeSpecState } from "./projection.js";
 import { SPEC_STAGE_LABELS } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
 import { effectiveState } from "./effective-state.js";
-import { isSubagentAssembly } from "../prompt/index.js";
+import { isSubagentAssembly, sessionCwdOf } from "../prompt/index.js";
 
 /** forge:spec 段名（协作总纲）。 */
 export const SPEC_SECTION_NAME = "forge:spec";
@@ -23,8 +23,12 @@ export const SPEC_SECTION_ORDER = 511;
 /** spec 表查询缝：按锚 slug 现查该 spec 的状态——查不到返回 undefined。 */
 export type SpecStatusQuery = (slug: string) => SpecStatus | undefined;
 
-/** 状态段查询缝：按锚 slug 现查状态头原料（状态 / 挂链 / 进入时间）——查不到返回 undefined。 */
-export type SpecAnchorQuery = (slug: string) => SpecAnchorSnapshot | undefined;
+/**
+ * 状态段查询缝：按锚 slug 现查状态头原料（状态 / 挂链 / 进入时间）——查不到返回 undefined。
+ * cwd = 会话工作区根（spec 归属键由它派生，与 forge_dirs 工具路由同一读取位）；缺席由装配方
+ * 自行处理——生产桥缺 cwd 即查不到（不猜归属）。
+ */
+export type SpecAnchorQuery = (slug: string, cwd: string | undefined) => SpecAnchorSnapshot | undefined;
 
 /**
  * 状态段头渲染纯函数（prompt-sections 第二节）：三行依次为当前锚、挂链、中文阶段名与进入时间。
@@ -89,21 +93,24 @@ export interface SpecCollabSectionDeps {
   readonly stateOf: (session: object) => ForgeSpecState;
   /** spec 表查询缝（每步现查零缓存——状态段按锚取当前阶段）。 */
   readonly querySpec: SpecStatusQuery;
+  /** 状态段头查询缝（每步现查零缓存——状态段按锚取状态 / 挂链 / 进入时间）。 */
+  readonly queryAnchor: SpecAnchorQuery;
 }
 
-/** forge:spec-state 段名（状态 + 当前阶段规则）。 */
+/** forge:spec-state 段名（状态段头 + 当前阶段规则）。 */
 export const SPEC_STATE_SECTION_NAME = "forge:spec-state";
 
 /** forge:spec-state 段序（forge:spec 511 之后）。 */
 export const SPEC_STATE_SECTION_ORDER = 512;
 
 /**
- * forge:spec-state 段的阶段规则渲染纯函数（骨架）。
- * 非协作态 → 空串；无锚（起步）→ 起步规则（档位判定、按可持续交付的增量拆批、
+ * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则。
+ * 非协作态 → 空串；无锚（起步）→ 不出段头，只出起步规则（档位判定、按可持续交付的增量拆批、
  * Roadmap → Milestone → Spec 挂链与工具用法、Milestone 达成判定与验收动作——文案自常驻段与
- * grilling 迁入）；有锚 → 阶段专属规则（awaiting_approval = 送审评审规则；approved = 设计规则）。
+ * grilling 迁入）；有锚 → 先出状态段头（锚查不到 = 仅「已失效」一行、不接规则），
+ * 再接阶段专属规则（awaiting_approval = 送审评审规则；approved = 设计规则；其余阶段无规则）。
  */
-export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecStatus | undefined): string {
+export function renderSpecStageSection(state: ForgeSpecState, anchor: SpecAnchorSnapshot | undefined): string {
   if (!state.active) return "";
   if (state.slug === null) {
     return [
@@ -117,6 +124,14 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
       "- Milestone 达成判定与验收动作：达成判定 = 该 Milestone 挂链的全部 Spec 状态均为 completed；达成后经 transition_milestone 验收里程碑、全部里程碑达成后经 transition_roadmap 验收 Roadmap——两者均 human-only，须用户在消息中明确下令方可声明 user_granted，不代用户判定。",
     ].join("\n");
   }
+  // 有锚：段头恒出（查不到 = 仅失效一行）；规则部分按阶段取，拼在段头之后
+  const header = renderSpecStatusHeader(state.slug, anchor);
+  const rules = renderSpecStageRules(anchor?.specStatus);
+  return rules === "" ? header : `${header}\n${rules}`;
+}
+
+/** 阶段专属规则（纯规则部分，不含段头）：awaiting_approval 送审评审 / approved 设计；其余阶段无规则。 */
+function renderSpecStageRules(specStatus: SpecStatus | undefined): string {
   if (specStatus === "awaiting_approval") {
     return [
       "【Spec 阶段】送审评审规则：",
@@ -133,14 +148,13 @@ export function renderSpecStageSection(state: ForgeSpecState, specStatus: SpecSt
       "- 产物路径：design.md、design/wireframe.md、design/prototype/index.html、design/api-handbook.md。",
     ].join("\n");
   }
-  void specStatus;
   return "";
 }
 
 /**
  * forge:spec-state 段（text(context) 函数形态）：
- * 与 forge:spec 同一条叠加读缝（挂起意图优先，否则投影折叠态），按锚有无取
- * 起步规则或阶段专属规则。渲染函数导出为纯函数供单测——断言一律落在其返回值上。
+ * 与 forge:spec 同一条叠加读缝（挂起意图优先，否则投影折叠态），有锚时先出状态段头
+ * 再按阶段接规则；无锚只出起步规则。渲染函数导出为纯函数供单测——断言一律落在其返回值上。
  */
 export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSection {
   return {
@@ -154,8 +168,9 @@ export function makeSpecStageSection(deps: SpecCollabSectionDeps): SpecPromptSec
       const logged = deps.stateOf(session ?? {});
       const pending = session !== undefined ? deps.pending.get(session) : undefined;
       const state = effectiveState(pending ?? null, logged);
-      const specStatus = state.slug !== null ? deps.querySpec(state.slug) : undefined;
-      return renderSpecStageSection(state, specStatus);
+      if (state.slug === null) return renderSpecStageSection(state, undefined);
+      // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
+      return renderSpecStageSection(state, deps.queryAnchor(state.slug, sessionCwdOf(context)));
     },
   };
 }

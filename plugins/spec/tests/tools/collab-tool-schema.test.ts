@@ -34,6 +34,7 @@ function makeEnterTool(): SpecToolDefinition {
       pending: new PendingSpecIntents(),
     },
     querySpec: () => undefined,
+    queryAnchor: () => undefined,
   };
   return createEnterSpecTool(deps);
 }

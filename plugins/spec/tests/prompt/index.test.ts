@@ -595,6 +595,7 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-st
       pending: new PendingSpecIntents(),
       stateOf: () => ({ active: true, slug: null }),
       querySpec: () => 'draft',
+      queryAnchor: () => undefined,
     })
     return { stub, dispose }
   }
