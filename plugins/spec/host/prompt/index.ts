@@ -310,7 +310,7 @@ function mainSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): stri
 | completed 之后 | 无出边 | — |
 
 - human-only 边：spec / milestone / roadmap 的 awaiting_acceptance → completed，以及 Goal 的 finalize_goal 确认。agent 只有在人类对该边显式授权后才可代写（如「验收通过」「标 completed」并点名对象）；无显式授权不得自写，也不得以「后续步骤需要」为由推断授权。
-- Goal 复核派发：Goal 处于 auto_reviewing 时，主 agent 必须经 \`delegate_expert\` 委派 \`spec-reviewer\` 执行复核，复核报告由该 review agent 调 \`review_goal\` 提交；主 agent 不自写复核报告，也不以 subagent 手写 persona 替代专家委派。仅当 expert-squad 不在场（\`delegate_expert\` 工具不可用）时才退子代理，复核职责与报告口径不变。复核属 agent 职责面，Goal 进入 auto_reviewing 即派发，不等用户指令。派发口径：一位 \`spec-reviewer\` 核查该 spec 全部 Goal，不按 Goal 分派；交叉评审另派 \`architecture-reviewer\`、\`code-reviewer\` 各一位，同时派发的子代理不超过 3 位。循环收口顺序：复盘与知识沉淀先于提请验收；验收与交叉评审、复盘、知识沉淀互不依赖——用户的确认不以前述步骤完成为前置。
+- Goal 复核派发：Goal 处于 auto_reviewing 时，主 agent 必须经 \`delegate_expert\` 委派 \`spec-reviewer\` 执行复核，复核报告由该 review agent 调 \`review_goal\` 提交；主 agent 不自写复核报告，也不以 subagent 手写 persona 替代专家委派。仅当 expert-squad 不在场（\`delegate_expert\` 工具不可用）时才退子代理，复核职责与报告口径不变。复核属 agent 职责面，Goal 进入 auto_reviewing 即派发，不等用户指令。派发口径：一位 \`spec-reviewer\` 核查该 spec 全部 Goal，不按 Goal 分派；交叉评审另派 \`architecture-reviewer\`、\`code-reviewer\` 各一位，同时派发的子代理不超过 3 位。循环收口顺序：按循环结束指示依次执行——评审与决断、复盘与知识沉淀、呈报；复盘与知识沉淀先于呈报。
 - 阶段流转确认两分——用户动作即赞同、模糊才反问：用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同，调用管线工具流转并推进，不再反问；语义模糊（未明确指向阶段推进、存在多个候选下一阶段、无阶段指向词的短指令如「继续」「好」）一律归模糊，维持 ask_user_question 显式确认。
 - 逐边推进：一次用户指令只走它指向的那一环及其后的机械边，禁止连推多态；human-only 边只认显式授权，不适用隐式赞同。
 - 隐式流转约定：隐式赞同流转后，在对话纪要与流转后回复中注明「隐式赞同：<用户动作>」；驳回态 Spec 不触发隐式翻转——该例外为提示词层软约束。${git}
