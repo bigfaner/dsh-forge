@@ -268,7 +268,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     const s4 = textOf(texts, 'awaiting 缺省段（全部完成）')
     expect(
       s4.text.includes(
-        `- 复盘: 委派 retro-reviewer 一位复盘（先于呈报；有阻塞项重开循环时本轮不复盘）。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志。`,
+        `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志。`,
       ),
       'S4 缺真实路径复盘输入行',
     ).toBe(true)
