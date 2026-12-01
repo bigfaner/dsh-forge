@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import knowledgePlugin from '../../host/index.js'
-import type { KnowledgeContextFace, KnowledgeToolDefinition } from '../../host/index.js'
+import type { KnowledgeContextFace, KnowledgeToolDefinition } from '../../host/tools/index.js'
 import { openKnowledgeDatabase } from '../../host/storage/index.js'
 import { resolveForgeRootOf, resolveKnowledgeDbFile } from '../../host/storage/paths.js'
 

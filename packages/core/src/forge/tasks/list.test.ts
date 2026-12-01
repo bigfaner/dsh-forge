@@ -46,12 +46,14 @@ function seedSevenStatuses(): Record<string, string> {
     pending: seedTask(d, 'f1', '1.1', { status: 'pending', type: 'coding-feature', createdAt: TS(1) }),
     inProgress: seedTask(d, 'f1', '1.2', { status: 'in_progress', type: 'doc', createdAt: TS(2) }),
     blocked: seedTask(d, 'f1', '1.3', { status: 'blocked', type: 'coding-fix', createdAt: TS(3) }),
-    completed: seedTask(d, 'f1', '1.4', { status: 'completed', type: 'gate', createdAt: TS(4) }),
+    completed: seedTask(d, 'f1', '1.4', { status: 'completed', createdAt: TS(4) }),
     suspended: seedTask(d, 'f1', '1.5', { status: 'suspended', createdAt: TS(5) }),
     skipped: seedTask(d, 'f1', '1.6', { status: 'skipped', createdAt: TS(6) }),
     rejected: seedTask(d, 'f1', '1.7', { status: 'rejected', createdAt: TS(7) }),
     other: seedTask(d, 'f2', '2.1', { status: 'completed', createdAt: TS(8) }),
   }
+  // 历史 gate 行（词表外值）不经 TaskKind 类型入口——种后直写改型（同 update-gate-migration 先例）
+  d.prepare(`UPDATE tasks SET task_type = 'gate' WHERE id = ?`).run(id.completed)
   return id
 }
 
@@ -499,7 +501,8 @@ describe('AC2 taskStats.gatedPending（loop-phase-gate T9：pending ∧ 门持�
     seedTask(d, 'f2', '1.2', { status: 'pending', type: 'validation-code', createdAt: TS(3) })
     // 非计项：非 V pending / gate 卡 pending（类型天然豁免）/ proposal 容器 V pending（律四豁免）
     seedTask(d, 'f1', '2.1', { status: 'pending', type: 'coding-feature', createdAt: TS(4) })
-    seedTask(d, 'f1', '2.2', { status: 'pending', type: 'gate', createdAt: TS(5) })
+    const legacyGate = seedTask(d, 'f1', '2.2', { status: 'pending', createdAt: TS(5) })
+    d.prepare(`UPDATE tasks SET task_type = 'gate' WHERE id = ?`).run(legacyGate)
     seedProposal(d, { slug: 'p1', mode: 'blitz' })
     seedTask(d, 'p1', '1.1', { kind: 'proposal', status: 'pending', type: 'test-run', createdAt: TS(6) })
     // E2E 归因豁免（无入边 ∧ 标记=1）→ 不计；有入边 ∧ 标记=1 → 双条件缺一 → 计

@@ -1177,14 +1177,17 @@ describe('gate 弹性领取退役（task-pause-primitive §2.2-2）：blocked �
     const claim = svc()
     // blocked 历史 gate 行不再被弹性领取：唯一行 blocked → 盲选 Z1 出口，零写入零事件
     seedFeature(h!.db, { slug: 'f', status: 'tasks' })
-    seedTask(h!.db, 'f', '1.1', { type: 'gate', status: 'blocked' })
+    seedTask(h!.db, 'f', '1.1', { status: 'blocked' })
+    // 历史 gate 行（词表外值）不经 TaskKind 类型入口——种后直写改型（同 update-gate-migration 先例）
+    h!.db.prepare(`UPDATE tasks SET task_type = 'gate' WHERE id = 't-f-1.1'`).run()
     const r = await claim({ projectId: P(), sessionId: 's' })
     expect(r).toEqual({ task: null, dispatchPrompt: '', persona: '', digest: '', reclaimed: false })
     expect(rows(`SELECT * FROM task_records`)).toEqual([])
     expect(h!.events.emitted).toEqual([])
     // pending 历史 gate 行派发 fail-loud（词表守卫在 dispatchPrompt 合成点拒绝——非静默崩溃）
     seedFeature(h!.db, { slug: 'f2', status: 'tasks' })
-    seedTask(h!.db, 'f2', '1.1', { type: 'gate' })
+    seedTask(h!.db, 'f2', '1.1', {})
+    h!.db.prepare(`UPDATE tasks SET task_type = 'gate' WHERE id = 't-f2-1.1'`).run()
     await expect(claim({ projectId: P(), sessionId: 's2' })).rejects.toThrow(/unknown task type/)
   })
 })
