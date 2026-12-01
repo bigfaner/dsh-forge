@@ -1,6 +1,6 @@
 // transition_spec 非协作路径零差异钉（roadmap-prompt-and-review-hint §二 五、范围）：
 // 会话不处于协作状态且未声明 user_granted 时——不发起任何提问、流转成功、回执文本钉住
-// 字面量「spec transitioned: <slug> → [<状态>]」、成功输出的键集合恰为 spec（零 next 键）。
+// 字面量「Spec <slug>：从「A」流转到「B」」、成功输出的键集合恰为 spec（零 next 键）。
 // 另钉会话上下文缺席分支：拒绝，码为 ERR_SPEC_SESSION_ABSENT（照 exit_spec，单点复用）。
 // 单元级：specs 服务与协作缝全部以进程内替身注入，替身仅在测试侧组合根装配。
 import { describe, expect, it } from "vitest";
@@ -93,7 +93,7 @@ describe("transition_spec 非协作路径零差异", () => {
     expect(result.spec.specStatus).toBe("awaiting_approval");
   });
 
-  it("回执文本钉住字面量「spec transitioned: <slug> → [<状态>]」，且不出现 next", async () => {
+  it("回执文本钉住字面量「Spec <slug>：从「A」流转到「B」」，且不出现 next", async () => {
     const ask = makeAskFace();
     const tool = createTransitionSpecTool({
       specs: makeSpecsService("awaiting_approval") as never,
@@ -106,7 +106,7 @@ describe("transition_spec 非协作路径零差异", () => {
     )) as { spec: SpecRow };
     const [block] = tool.output.render({}, result);
 
-    expect(block?.text).toContain("spec transitioned: probe → [awaiting_approval]");
+    expect(block?.text).toContain("Spec probe：从「草稿（draft）」流转到「待评审（awaiting_approval）」");
     expect(block?.text).not.toContain("next");
   });
 
@@ -416,8 +416,8 @@ describe("transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
     expect(f.specs.calls).toEqual([]);
     expect(f.concludeTurnCalls).toHaveLength(1);
     const [block] = f.tool.output.render({}, result);
-    expect(block?.text).toContain("未流转");
-    expect(block?.text).not.toContain("spec transitioned");
+    expect(block?.text).toContain("Spec probe 未流转：停在「草稿（draft）」，未到「待评审（awaiting_approval）」");
+    expect(block?.text).not.toContain("流转到");
   });
 
   it("awaiting_approval→approved 阶段问询被跳过：同样不流转不报错", async () => {
@@ -970,7 +970,7 @@ describe("transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
     });
     const text = await textOf(f, { slug: "probe", to: "awaiting_approval" });
 
-    expect(text).toContain("spec transitioned: probe → [awaiting_approval]");
+    expect(text).toContain("Spec probe：从「草稿（draft）」流转到「待评审（awaiting_approval）」");
     expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("dispatch-review-focused")}`);
     expect(text).toContain("- 重点评审方面：架构与设计、可测试性");
     expect(text).toContain(`- 备注：${USER_TEXT}`);
@@ -1013,7 +1013,7 @@ describe("transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
     const f = makeTransitionSpecFixture({ from: "awaiting_approval", answers: [DESIGN_AUTO_ANSWER] });
     const text = await textOf(f, { slug: "probe", to: "approved", user_granted: true });
 
-    expect(text).toContain("spec transitioned: probe → [approved]");
+    expect(text).toContain("Spec probe：从「待评审（awaiting_approval）」流转到「已批准（approved）」");
     expect(text).toContain(`${DECISION_HEAD}\n- 指令：${stageHintOf("design-auto")}`);
     expect(text).toContain("- 设计范围：按 spec 内容确定");
     expect(text).not.toContain('{"');

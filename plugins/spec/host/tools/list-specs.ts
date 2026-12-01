@@ -41,7 +41,7 @@ export function createListSpecsTool(deps: { readonly specs: ForgeSpecsService })
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { specs: SpecRow[] };
         return formatOk(
-          `${v.specs.length} spec(s)`,
+          `Spec 清单：共 ${v.specs.length} 个`,
           v.specs.map((s) => `- ${s.slug} [${s.specStatus}] ${s.title} (tiers: ${s.tiers.length > 0 ? s.tiers.join("/") : "none"})`),
         );
       },

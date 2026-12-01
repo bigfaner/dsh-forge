@@ -19,6 +19,7 @@ import { OBJECTIVE_STATUSES, ROADMAP_STATES } from "../domain/status-machines.js
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalAcEntries, optionalStringArrayField, optionalStringField } from "./parse-fields.js";
+import { bracketedObjective, OBJECTIVE_STATUS_LABELS, rememberTransitionFrom, transitionHeadline } from "./status-labels.js";
 
 /** 合法边描述（roadmapMachine 边表单源展开——human-only/noteRequired 元数据随边标注）。 */
 const EDGE_DESC = OBJECTIVE_STATUSES.flatMap((from) => {
@@ -54,7 +55,7 @@ export function createCreateRoadmapTool(verbs: ForgeToolServices): SpecToolDefin
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { roadmap: RoadmapRow };
-        return formatOk(`roadmap created: ${v.roadmap.slug} [${v.roadmap.roadmapStatus}]`, roadmapLines(v.roadmap));
+        return formatOk(`Roadmap 已创建：${v.roadmap.slug}${bracketedObjective(v.roadmap.roadmapStatus)}`, roadmapLines(v.roadmap));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -97,7 +98,7 @@ export function createUpdateRoadmapTool(verbs: ForgeToolServices): SpecToolDefin
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { roadmap: RoadmapRow };
-        return formatOk(`roadmap updated: ${v.roadmap.slug} [${v.roadmap.roadmapStatus}]`, roadmapLines(v.roadmap));
+        return formatOk(`Roadmap 已更新：${v.roadmap.slug}${bracketedObjective(v.roadmap.roadmapStatus)}`, roadmapLines(v.roadmap));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -140,19 +141,26 @@ export function createTransitionRoadmapTool(verbs: ForgeToolServices): SpecToolD
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { roadmap: RoadmapRow };
-        return formatOk(`roadmap transitioned: ${v.roadmap.slug} → [${v.roadmap.roadmapStatus}]`, roadmapLines(v.roadmap));
+        return formatOk(transitionHeadline("Roadmap", v.roadmap.slug, OBJECTIVE_STATUS_LABELS, v.roadmap, v.roadmap.roadmapStatus), roadmapLines(v.roadmap));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
       return callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
+        const roadmapSlug = requiredString(a, "roadmap_slug", TOOL);
+        const cwd = requireSessionCwd(exec);
+        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
+        const from = verbs.queryRoadmap({ cwd, slug: roadmapSlug }).roadmap.roadmapStatus;
         return {
-          roadmap: verbs.transitionRoadmap({
-            cwd: requireSessionCwd(exec),
-            roadmapSlug: requiredString(a, "roadmap_slug", TOOL),
-            to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
-            ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
-          }),
+          roadmap: rememberTransitionFrom(
+            verbs.transitionRoadmap({
+              cwd,
+              roadmapSlug,
+              to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
+              ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
+            }),
+            from,
+          ),
         };
       });
     },
@@ -190,12 +198,11 @@ export function createQueryRoadmapTool(verbs: ForgeToolServices): SpecToolDefini
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { roadmap: RoadmapRow; milestones: MilestoneRow[]; achievement?: { completed: boolean } };
         const lines = [
-          `✓ roadmap ${v.roadmap.slug} [${v.roadmap.roadmapStatus}]`,
           `- milestones: ${v.milestones.length}`,
           ...v.milestones.map((m) => `  - #${m.seq} ${m.title} [${m.milestoneStatus}] id=${m.id}`),
           ...(v.achievement !== undefined ? [`- achievement: ${v.achievement.completed ? "completed" : "in progress"}`] : []),
         ];
-        return formatOk(`roadmap ${v.roadmap.slug}`, lines.slice(1));
+        return formatOk(`已查询 Roadmap：${v.roadmap.slug}${bracketedObjective(v.roadmap.roadmapStatus)}`, lines);
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -224,7 +231,7 @@ export function createListRoadmapsTool(verbs: ForgeToolServices): SpecToolDefini
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { roadmaps: RoadmapRow[] };
-        return formatOk(`${v.roadmaps.length} roadmap(s)`, v.roadmaps.map((r) => `- ${r.slug} [${r.roadmapStatus}] ${r.title}`));
+        return formatOk(`Roadmap 清单：共 ${v.roadmaps.length} 个`, v.roadmaps.map((r) => `- ${r.slug} [${r.roadmapStatus}] ${r.title}`));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {

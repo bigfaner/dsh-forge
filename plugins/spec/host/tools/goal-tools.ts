@@ -21,6 +21,7 @@ import type { ReviewRow } from "../db/row-types.js";
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalStringField, requiredPositiveInteger } from "./parse-fields.js";
+import { bracketedSpec, goalStage, REVIEW_ENTITY_LABELS } from "./status-labels.js";
 
 // ── accept_spec（human-only）──
 
@@ -44,7 +45,7 @@ export function createAcceptSpecTool(verbs: ForgeToolServices): SpecToolDefiniti
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { spec: { slug: string; specStatus: string } };
-        return formatOk(`spec accepted: ${v.spec.slug} [${v.spec.specStatus}]`, [`- slug: ${v.spec.slug}`, `- status: ${v.spec.specStatus}`]);
+        return formatOk(`Spec 已提请用户确认：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`, [`- slug: ${v.spec.slug}`, `- status: ${v.spec.specStatus}`]);
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -85,7 +86,7 @@ export function createFinalizeGoalTool(verbs: ForgeToolServices): SpecToolDefini
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { goal: { goalSeq: number; title: string; goalStatus: string } };
-        return formatOk(`goal finalized: #${String(v.goal.goalSeq)} ${v.goal.title} [${v.goal.goalStatus}]`, [`- status: ${v.goal.goalStatus}`]);
+        return formatOk(`Goal 已终审：#${String(v.goal.goalSeq)} ${v.goal.title}［${goalStage(v.goal.goalStatus)}］`, [`- status: ${v.goal.goalStatus}`]);
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -135,9 +136,9 @@ export function createReviewGoalTool(verbs: ForgeToolServices): SpecToolDefiniti
       }),
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
-        const v = value as { review: ReviewRow; goal: { goalSeq: number; goalStatus: string } };
+        const v = value as { review: ReviewRow; goal: { goalSeq: number; title: string; goalStatus: string } };
         return formatOk(
-          `goal reviewed: #${String(v.goal.goalSeq)} verdict=${v.review.verdict} → [${v.goal.goalStatus}]`,
+          `Goal 已复核：#${String(v.goal.goalSeq)} ${v.goal.title}，结论=${v.review.verdict}，现为「${goalStage(v.goal.goalStatus)}」`,
           [`- verdict: ${v.review.verdict}`, `- status: ${v.goal.goalStatus}`],
         );
       },
@@ -184,7 +185,7 @@ export function createReviewObjectiveTool(verbs: ForgeToolServices): SpecToolDef
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { review: ReviewRow };
-        return formatOk(`objective review recorded: ${v.review.entityKind} verdict=${v.review.verdict}`, [
+        return formatOk(`评审报告已记录：${REVIEW_ENTITY_LABELS[v.review.entityKind]}，结论=${v.review.verdict}`, [
           `- verdict: ${v.review.verdict}`,
           ...(v.review.gapNote !== null ? [`- gap: ${v.review.gapNote}`] : []),
         ]);
@@ -241,7 +242,7 @@ export function createSpecStatsTool(verbs: ForgeToolServices): SpecToolDefinitio
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { specCount: number; goalCount: number; acCount: number; goalStatusCounts: Record<string, number>; projectionStateCounts: Record<string, number> };
         return formatOk(
-          `spec stats: ${String(v.specCount)} specs / ${String(v.goalCount)} goals / ${String(v.acCount)} ACs`,
+          `Spec 统计：${String(v.specCount)} 个 Spec / ${String(v.goalCount)} 个 Goal / ${String(v.acCount)} 条 AC`,
           [
             `- goals: ${Object.entries(v.goalStatusCounts).map(([k, n]) => `${k}:${String(n)}`).join(", ")}`,
             `- projection: ${Object.entries(v.projectionStateCounts).map(([k, n]) => `${k}:${String(n)}`).join(", ")}`,

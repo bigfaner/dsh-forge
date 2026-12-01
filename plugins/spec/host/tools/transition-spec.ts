@@ -34,6 +34,7 @@ import type { ForgeSpecsService } from "../domain/specs/service.js";
 import { effectiveState, type CollabState } from "../collab/effective-state.js";
 import { ERR_SPEC_SESSION_ABSENT, isAskCancelled, type PendingSpecIntents } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
+import { SPEC_STAGE_LABELS } from "../collab/projection.js";
 import {
   askDesignStageQuestion,
   askReviewStageQuestions,
@@ -47,6 +48,7 @@ import {
 import type { SpecAskFace } from "../faces.js";
 import { requireSessionCwd, withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { specSnapshotLines } from "./create-spec.js";
+import { rememberTransitionFrom, rememberUnreachedTarget, specStage, transitionHeadline, unreachedTargetOf } from "./status-labels.js";
 
 const TOOL = "transition_spec";
 
@@ -199,14 +201,17 @@ export function createTransitionSpecTool(deps: {
     parameters: TRANSITION_SPEC_PARAMETERS,
     output: {
       schema: TRANSITION_SPEC_OUTPUT_SPEC,
-      render(_args, value) {
+      render(args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
         // 推导类型的 spec 位是开放行对象（Record<string, JsonValue>）——回执按快照行读
         const v = value as unknown as { spec: SpecRow; next?: StageNext | null; notice?: string };
         const lines = specSnapshotLines(v.spec);
-        if (v.notice !== undefined) return [...formatOk(`spec 未流转: ${v.spec.slug}（停留 [${v.spec.specStatus}]）`, [v.notice, ...lines])];
+        if (v.notice !== undefined) {
+          const target = unreachedTargetOf(value as object) ?? (typeof (args as { to?: unknown }).to === "string" ? (args as { to: string }).to : v.spec.specStatus);
+          return [...formatOk(`Spec ${v.spec.slug} 未流转：停在「${specStage(v.spec.specStatus)}」，未到「${specStage(target)}」`, [v.notice, ...lines])];
+        }
         if (v.next !== undefined && v.next !== null) lines.push(...stageDecisionLines(v.next));
-        return [...formatOk(`spec transitioned: ${v.spec.slug} → [${v.spec.specStatus}]`, lines)];
+        return [...formatOk(transitionHeadline("Spec", v.spec.slug, SPEC_STAGE_LABELS, v.spec, v.spec.specStatus), lines)];
       },
         },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<TransitionSpecValue> {
@@ -275,7 +280,7 @@ export function createTransitionSpecTool(deps: {
             if (selected.length === 0) {
               const text = customTextOf(answer, CONFIRM_QUESTION_ID);
               if (text === undefined) concludeTurnIfPossible(exec, collabDeps.diag);
-              return { spec: before, next: null, notice: confirmUnansweredNotice(text) };
+              return rememberUnreachedTarget({ spec: before, next: null, notice: confirmUnansweredNotice(text) }, to);
             }
             if (!selected.includes(CONFIRM_AGREE_LABEL)) {
               throw new Error(`${ERR_DECLINED}: 用户未同意 spec 流转（${before.specStatus} → ${to}）。`);
@@ -289,14 +294,14 @@ export function createTransitionSpecTool(deps: {
           } catch (cause) {
             if (isAskCancelled(cause)) {
               concludeTurnIfPossible(exec, collabDeps.diag);
-              return { spec: before, next: null, notice: "阶段问询已取消，spec 未流转；用户再次下令后重试。" };
+              return rememberUnreachedTarget({ spec: before, next: null, notice: "阶段问询已取消，spec 未流转；用户再次下令后重试。" }, to);
             }
             throw cause;
           }
           if (isStageUnanswered(outcome)) {
             // 「跳过」无原话可回传：收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
             if (outcome.unanswered.text === undefined) concludeTurnIfPossible(exec, collabDeps.diag);
-            return { spec: before, next: null, notice: unansweredNotice(outcome) };
+            return rememberUnreachedTarget({ spec: before, next: null, notice: unansweredNotice(outcome) }, to);
           }
           next = outcome;
         }
@@ -308,12 +313,14 @@ export function createTransitionSpecTool(deps: {
           ...(note !== undefined ? { note } : {}),
           actor: "plugin-tool",
         });
+        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
+        const transitioned = rememberTransitionFrom(spec, before?.specStatus);
         if (deps.advanceGoals !== undefined) {
           const sessionId = exec.agent?.session?.id;
           await deps.advanceGoals({ cwd, slug, ...(sessionId !== undefined ? { sessionId } : {}) });
         }
         // 非协作态输出零 next 键（键集合与修订前一致）；协作态恒输出 next（无边题 = null）
-        return collabState?.active ? { spec, next } : { spec };
+        return collabState?.active ? { spec: transitioned, next } : { spec: transitioned };
       })) as TransitionSpecValue;
     },
   }) as unknown as SpecToolDefinition;

@@ -85,8 +85,8 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
         const v = value as { ok: boolean; active: boolean; slug: string | null; changed: boolean; applies: SpecApplies; sections: readonly string[] };
-        const anchor = v.slug === null ? "no anchor (pre-spec path)" : `anchor: ${v.slug}`;
-        return [...formatOk(`entered the forge spec collaboration state (${anchor})`, [
+        const anchor = v.slug === null ? "无锚" : `锚：${v.slug}`;
+        return [...formatOk(`已进入 Spec 协作状态（${anchor}）`, [
           `active: true`,
           `slug: ${v.slug === null ? "null" : v.slug}`,
           `changed: ${v.changed}`,

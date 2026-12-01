@@ -13,6 +13,7 @@ import { requireArgsObject, requiredString } from "@dsh-forge/lib-api/tools/args
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalStringArrayField } from "./parse-fields.js";
+import { bracketedSpec } from "./status-labels.js";
 
 const TOOL = "query_spec";
 
@@ -70,7 +71,6 @@ export function createQuerySpecTool(verbs: ForgeToolServices): SpecToolDefinitio
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as QuerySpecResult;
         const lines: string[] = [
-          `✓ spec ${v.spec.slug} [${v.spec.specStatus}]`,
           `- goals: ${String(v.goalCount)}`,
         ];
         for (const goal of v.goals ?? []) {
@@ -82,7 +82,7 @@ export function createQuerySpecTool(verbs: ForgeToolServices): SpecToolDefinitio
         }
         if (v.doc !== undefined) lines.push(`- doc: ${v.doc.relPath}`);
         if (v.transitions !== undefined) lines.push(`- transitions: ${String(v.transitions.length)} (tail)`);
-        return [{ type: "text", text: lines.join("\n") }];
+        return [{ type: "text", text: [`✓ 已查询 Spec：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`, ...lines].join("\n") }];
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {

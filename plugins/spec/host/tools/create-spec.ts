@@ -10,6 +10,8 @@ import { SPEC_TIERS } from "../domain/specs/service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { parseGoals } from "./parse.js";
 
+import { bracketedSpec } from "./status-labels.js";
+
 const TOOL = "create_spec";
 
 const CREATE_SPEC_PARAMETERS = {
@@ -64,7 +66,7 @@ export function createCreateSpecTool(deps: { readonly specs: ForgeSpecsService }
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { spec: SpecRow; docPath: string };
-        return formatOk(`spec created: ${v.spec.slug} [${v.spec.specStatus}]`, specSnapshotLines(v.spec, v.docPath));
+        return formatOk(`Spec 已创建：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`, specSnapshotLines(v.spec, v.docPath));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {

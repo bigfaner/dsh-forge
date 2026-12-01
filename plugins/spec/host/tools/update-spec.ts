@@ -14,6 +14,7 @@ import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { parseGoals } from "./parse.js";
 import { specSnapshotLines } from "./create-spec.js";
+import { bracketedSpec } from "./status-labels.js";
 
 const UPDATE_TOOL = "update_spec";
 const REPLACE_GOALS_TOOL = "replace_spec_goals";
@@ -66,7 +67,7 @@ export function createUpdateSpecTool(deps: { readonly verbs: ForgeToolServices }
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { spec: SpecRow };
-        return formatOk(`spec updated: ${v.spec.slug} [${v.spec.specStatus}]`, specSnapshotLines(v.spec));
+        return formatOk(`Spec 已更新：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`, specSnapshotLines(v.spec));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {
@@ -103,7 +104,7 @@ export function createReplaceSpecGoalsTool(deps: { readonly verbs: ForgeToolServ
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { spec: SpecRow };
-        return formatOk(`spec goals replaced: ${v.spec.slug} [${v.spec.specStatus}]`, specSnapshotLines(v.spec));
+        return formatOk(`Spec 的 Goal 已整体替换：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`, specSnapshotLines(v.spec));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<unknown> {

@@ -21,6 +21,7 @@ import { MILESTONE_STATES, OBJECTIVE_STATUSES } from "../domain/status-machines.
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalAcEntries, optionalStringArrayField, optionalStringField } from "./parse-fields.js";
+import { bracketedObjective, OBJECTIVE_STATUS_LABELS, rememberTransitionFrom, transitionHeadline } from "./status-labels.js";
 
 /** 合法边描述（milestoneMachine 边表单源展开）。 */
 const EDGE_DESC = OBJECTIVE_STATUSES.flatMap((from) => {
@@ -60,7 +61,7 @@ export function createCreateMilestoneTool(verbs: ForgeToolServices): SpecToolDef
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { milestone: MilestoneRow };
-        return formatOk(`milestone created: #${v.milestone.seq} ${v.milestone.title} [${v.milestone.milestoneStatus}]`, milestoneLines(v.milestone));
+        return formatOk(`Milestone 已创建：#${v.milestone.seq} ${v.milestone.title}${bracketedObjective(v.milestone.milestoneStatus)}`, milestoneLines(v.milestone));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -104,7 +105,7 @@ export function createUpdateMilestoneTool(verbs: ForgeToolServices): SpecToolDef
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { milestone: MilestoneRow };
-        return formatOk(`milestone updated: #${v.milestone.seq} ${v.milestone.title} [${v.milestone.milestoneStatus}]`, milestoneLines(v.milestone));
+        return formatOk(`Milestone 已更新：#${v.milestone.seq} ${v.milestone.title}${bracketedObjective(v.milestone.milestoneStatus)}`, milestoneLines(v.milestone));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -149,7 +150,7 @@ export function createMoveMilestoneTool(verbs: ForgeToolServices): SpecToolDefin
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { order: ReadonlyArray<{ id: string; seq: number }> };
-        return formatOk(`milestone moved (${v.order.length} in roadmap)`, v.order.map((o) => `- #${o.seq} ${o.id}`));
+        return formatOk(`Milestone 已移动（Roadmap 内共 ${v.order.length} 个）`, v.order.map((o) => `- #${o.seq} ${o.id}`));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -205,7 +206,7 @@ export function createTransitionMilestoneTool(verbs: ForgeToolServices): SpecToo
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { milestone: MilestoneRow; edgeWrites?: readonly unknown[] };
         return formatOk(
-          `milestone transitioned: #${v.milestone.seq} ${v.milestone.title} → [${v.milestone.milestoneStatus}]`,
+          transitionHeadline("Milestone", `#${v.milestone.seq} ${v.milestone.title}`, OBJECTIVE_STATUS_LABELS, v.milestone, v.milestone.milestoneStatus),
           [
             ...milestoneLines(v.milestone),
             ...(v.edgeWrites !== undefined && v.edgeWrites.length > 0 ? [`- chain writes: ${v.edgeWrites.length}`] : []),
@@ -216,14 +217,19 @@ export function createTransitionMilestoneTool(verbs: ForgeToolServices): SpecToo
     async execute(args: unknown, exec: SpecToolExecFace) {
       return callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
+        const roadmapSlug = requiredString(a, "roadmap_slug", TOOL);
+        const milestoneId = requireMilestoneId(a, TOOL);
+        const cwd = requireSessionCwd(exec);
+        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
+        const from = verbs.queryMilestone({ cwd, roadmapSlug, milestoneId }).milestone.milestoneStatus;
         const result = verbs.transitionMilestone({
-          cwd: requireSessionCwd(exec),
-          roadmapSlug: requiredString(a, "roadmap_slug", TOOL),
-          milestoneId: requireMilestoneId(a, TOOL),
+          cwd,
+          roadmapSlug,
+          milestoneId,
           to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
           ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
         });
-        return { milestone: result.milestone, edgeWrites: result.edgeWrites };
+        return { milestone: rememberTransitionFrom(result.milestone, from), edgeWrites: result.edgeWrites };
       });
     },
   };
@@ -260,7 +266,7 @@ export function createQueryMilestoneTool(verbs: ForgeToolServices): SpecToolDefi
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { milestone: MilestoneRow; specs?: Array<{ spec: { slug: string; specStatus: string } }>; achievement?: { completed: boolean } };
-        return formatOk(`milestone #${v.milestone.seq} ${v.milestone.title}`, [
+        return formatOk(`已查询 Milestone：#${v.milestone.seq} ${v.milestone.title}${bracketedObjective(v.milestone.milestoneStatus)}`, [
           ...milestoneLines(v.milestone),
           ...(v.specs !== undefined ? v.specs.map((s) => `- spec: ${s.spec.slug} [${s.spec.specStatus}]`) : []),
           ...(v.achievement !== undefined ? [`- achievement: ${v.achievement.completed ? "completed" : "in progress"}`] : []),
@@ -298,7 +304,7 @@ export function createListMilestonesTool(verbs: ForgeToolServices): SpecToolDefi
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
         const v = value as { milestones: MilestoneRow[] };
-        return formatOk(`${v.milestones.length} milestone(s)`, v.milestones.map((m) => `- #${m.seq} ${m.title} [${m.milestoneStatus}] id=${m.id}`));
+        return formatOk(`Milestone 清单：共 ${v.milestones.length} 个`, v.milestones.map((m) => `- #${m.seq} ${m.title} [${m.milestoneStatus}] id=${m.id}`));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {

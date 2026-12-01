@@ -116,11 +116,11 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
         const v = value as { ok: boolean; active: boolean; exited: boolean; notice?: string };
         if (v.notice !== undefined) {
-          return [...formatOk("the exit confirmation was left unanswered; collab state stays active", ["active: true", "exited: false", v.notice])];
+          return [...formatOk("退出确认未作答，仍处于协作状态", ["active: true", "exited: false", v.notice])];
         }
         return v.exited
-          ? [...formatOk("left the forge spec collaboration state", ["active: false", "exited: true"])]
-          : [...formatOk("user dismissed the confirmation; collab state stays active", ["active: true", "exited: false"])];
+          ? [...formatOk("已退出 Spec 协作状态", ["active: false", "exited: true"])]
+          : [...formatOk("用户关闭了退出确认，仍处于协作状态", ["active: true", "exited: false"])];
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<ExitSpecValue> {
