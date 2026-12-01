@@ -12,7 +12,7 @@
 // 挂起意图为单槽 WeakMap，只在内存；后到的意图覆盖先前的。
 // 本模块即 enter_spec / exit_spec 的写入时点等价入口（工具文件由 4.1 交付，
 // 经本入口落事件）。
-import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from "./projection.js";
+import { FORGE_SPEC_EVENT_TYPE, handoffsOf, type ForgeSpecState } from "./projection.js";
 import { hasOpenTurn } from "./turn-open.js";
 
 /** 官方 agents 回合边界消费切片（官方 agents 服务：turnBoundaryOf → { openTurnStartSeq }）。 */
@@ -64,16 +64,33 @@ export function resolveApplies(boundary: { readonly openTurnStartSeq: number | n
   return hasOpenTurn(boundary) ? "next-step" : "now";
 }
 
-/** 单槽挂起意图：只在内存，键为会话对象，后到的覆盖先前的。 */
-export class PendingSpecIntents {
-  private readonly intents = new WeakMap<object, ForgeSpecState>();
+/**
+ * 挂起意图的交接基准：记下意图挂起那一刻日志里的交接标记数（undefined = 当时读不到）。
+ * 交接事件只增集合——基准与现值不等，即意图挂起之后写过交接事件。
+ */
+interface PendingIntent {
+  readonly state: ForgeSpecState;
+  readonly handoffBaseline: number | undefined;
+}
 
-  set(session: object, state: ForgeSpecState): void {
-    this.intents.set(session, state);
+/**
+ * 单槽挂起意图：只在内存，键为会话对象，后到的覆盖先前的。
+ * 每条意图携带交接基准（spec-stage-handoff §四：交接事件写入前挂起的进入意图，
+ * 写入后不再生效——由 flushPendingSpecIntent 比对现值判定）。
+ */
+export class PendingSpecIntents {
+  private readonly intents = new WeakMap<object, PendingIntent>();
+
+  set(session: object, state: ForgeSpecState, handoffBaseline: number | undefined = undefined): void {
+    this.intents.set(session, { state, handoffBaseline });
   }
 
   get(session: object): ForgeSpecState | undefined {
-    return this.intents.get(session);
+    return this.intents.get(session)?.state;
+  }
+
+  handoffBaselineOf(session: object): number | undefined {
+    return this.intents.get(session)?.handoffBaseline;
   }
 
   delete(session: object): void {
@@ -123,8 +140,29 @@ export function recordSpecIntent(deps: SpecIntentDeps, session: object, state: F
     deps.pending.delete(session);
     return { applies: "now" };
   }
-  deps.pending.set(session, state);
+  deps.pending.set(session, state, handoffCountNow(deps, session));
   return { applies: "next-step" };
+}
+
+/**
+ * 当前日志里的交接标记数（意图挂起时的基准）。loggedOf 缺席 / 现读抛错 = undefined
+ * （读不到基准，flush 时不做交接失效判定）。
+ */
+function handoffCountNow(deps: SpecIntentDeps, session: object): number | undefined {
+  try {
+    const logged = deps.loggedOf?.(session);
+    return logged === undefined ? undefined : handoffsOf(logged).length;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 交接失效判定：意图挂起之后写过交接事件（交接标记数离开基准）——挂起的进入意图
+ * 不再生效（协作状态已由交接置为未激活）。无基准（挂起时读不到日志）不判。
+ */
+function supersededByHandoff(pending: ForgeSpecState, baseline: number | undefined, logged: ForgeSpecState): boolean {
+  return pending.active && baseline !== undefined && handoffsOf(logged).length !== baseline;
 }
 
 /**
@@ -139,6 +177,7 @@ export function recordSpecExit(deps: SpecIntentDeps, session: object): { applies
  * pre-step 边界写入：挂起意图落为事件并清槽（官方 plan 模式 onBoundary 同径）：
  *   ① 落盘前与日志现状比对——目标与当前生效状态相同则不追加事件（spec-review-and-design
  *      「不重复写」条；loggedOf 缺席 / 现读抛错 = 无法比对，按需追加 fail-soft）；
+ *      挂起之后写过交接事件的进入意图同样丢弃（spec-stage-handoff §四）；
  *   ② append 成功后才清槽——失败写入留待下一个被接受的 pre-step 重试（官方同序）。
  * 无挂起为空操作。
  */
@@ -147,7 +186,11 @@ export function flushPendingSpecIntent(deps: SpecIntentDeps, session: object): v
   if (pending === undefined) return;
   try {
     const logged = deps.loggedOf?.(session);
-    if (logged !== undefined && pending.active === logged.active && pending.slug === logged.slug) {
+    if (
+      logged !== undefined &&
+      (supersededByHandoff(pending, deps.pending.handoffBaselineOf(session), logged) ||
+        (pending.active === logged.active && pending.slug === logged.slug))
+    ) {
       deps.pending.delete(session);
       return;
     }

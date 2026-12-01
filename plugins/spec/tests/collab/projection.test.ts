@@ -1,25 +1,36 @@
 // 单测 —— plugins/spec/host/collab/projection.ts（协作状态投影：定义与纯折叠）。
-// 覆盖：折叠事件序列（终态取最后一条）、完整状态载荷、非本域事件同引用门、
-// 畸形载荷防御、定义形状（键/版本/wire 客户端视图 { active, slug }、summary false/状态无阶段字段）、注册缝 await 时序
-// （替身 sessionProjections 仅装配于测试侧组合根）。
+// 覆盖：按事件类型分支折叠（forge/spec 只覆盖 active/slug、交接事件并入集合并置未激活）、
+// 无交接事件日志逐字段不变、slug 去重、非本域事件同引用门、畸形载荷防御、
+// 定义形状（键/版本 2/状态与视图 schema 分开/视图 { active, slug, stage } 不含集合）、
+// 注册缝 await 时序（替身 sessionProjections 仅装配于测试侧组合根）。
 import { describe, expect, it } from 'vitest'
+import { SPEC_HANDOFF_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import {
   FORGE_SPEC_EVENT_TYPE,
   FORGE_SPEC_PROJECTION_KEY,
   FORGE_SPEC_STATE_VERSION,
   applyForgeSpecEvent,
+  createForgeSpecProjectionDefinition,
   forgeSpecProjectionDefinition,
   initForgeSpecState,
   registerForgeSpecProjection,
   type ForgeSpecEventSlice,
+  type ForgeSpecState,
 } from '../../host/collab/projection.js'
 
-/** 本域事件构造（载荷 = 完整变更后状态）。 */
+/** forge/spec 事件构造（载荷 = 完整变更后状态）。 */
 const forgeSpecEvent = (data: unknown): ForgeSpecEventSlice => ({ type: FORGE_SPEC_EVENT_TYPE, data })
 
+/** 交接事件构造（载荷 { slug }——task-loop 写入）。 */
+const handoffEvent = (data: unknown): ForgeSpecEventSlice => ({ type: SPEC_HANDOFF_EVENT_TYPE, data })
+
+const enter = (slug: string | null = null): ForgeSpecEventSlice => forgeSpecEvent({ active: true, slug })
+const exit = forgeSpecEvent({ active: false, slug: null })
+
 describe('纯折叠 applyForgeSpecEvent', () => {
-  it('空日志初始状态：未激活、无锚', () => {
+  it('空日志初始状态：未激活、无锚、无交接标记键', () => {
     expect(initForgeSpecState()).toEqual({ active: false, slug: null })
+    expect(Object.keys(initForgeSpecState())).toEqual(['active', 'slug'])
   })
 
   it('进入→落锚→退出：每条载荷为完整变更后状态，终态取最后一条', () => {
@@ -47,33 +58,101 @@ describe('纯折叠 applyForgeSpecEvent', () => {
       'oops',
       undefined,
     ]
+    const entered = applyForgeSpecEvent(state, enter('spec-a'))
     for (const data of malformed) {
       expect(applyForgeSpecEvent(state, forgeSpecEvent(data))).toBe(state)
+      expect(applyForgeSpecEvent(entered, handoffEvent(data))).toBe(entered)
     }
   })
 })
 
-describe('投影定义 forgeSpecProjectionDefinition', () => {
-  it('键 forgeSpec、stateVersion 1；wire 客户端视图 { active, slug }、summary 为 false', () => {
-    expect(FORGE_SPEC_PROJECTION_KEY).toBe('forgeSpec')
-    expect(forgeSpecProjectionDefinition.key).toBe('forgeSpec')
-    expect(FORGE_SPEC_STATE_VERSION).toBe(1)
-    expect(forgeSpecProjectionDefinition.stateVersion).toBe(1)
-    const wire = forgeSpecProjectionDefinition.wire
-    expect(wire).toBeDefined()
-    expect(Object.keys(wire!.viewSchema.shape).sort()).toEqual(['active', 'slug'])
-    expect(wire!.viewSchema.safeParse({ active: true, slug: 'spec-review-and-design' }).success).toBe(true)
-    expect(wire!.viewSchema.safeParse({ active: true, slug: 'x', stage: 'draft' }).success).toBe(false)
-    expect(wire!.view(initForgeSpecState())).toEqual({ active: false, slug: null })
-    expect(wire!.view({ active: true, slug: 'spec-review-and-design' })).toEqual({ active: true, slug: 'spec-review-and-design' })
-    expect(wire!.summary).toBe(false)
+describe('不含交接事件的日志：折叠结果与加集合之前逐字段相同', () => {
+  it('任意 forge/spec 事件序列：状态只有 active 与 slug 两个键', () => {
+    const sequences: ForgeSpecEventSlice[][] = [
+      [enter('spec-a'), exit, enter('spec-b')],
+      [enter(), enter('spec-a'), forgeSpecEvent({ active: true, slug: 'spec-a' }), exit, exit],
+    ]
+    for (const events of sequences) {
+      const state = events.reduce(applyForgeSpecEvent, initForgeSpecState())
+      expect(state).toEqual({ active: state.active, slug: state.slug })
+      expect(Object.keys(state).sort()).toEqual(['active', 'slug'])
+    }
+  })
+})
+
+describe('交接事件折叠', () => {
+  it('协作中遇交接：slug 并入交接标记集合，active 置 false', () => {
+    const state = applyForgeSpecEvent(applyForgeSpecEvent(initForgeSpecState(), enter('spec-a')), handoffEvent({ slug: 'spec-a' }))
+    expect(state).toEqual({ active: false, slug: 'spec-a', handoffs: ['spec-a'] })
   })
 
-  it('状态 schema 接受初始状态；strict 拒绝阶段类多余字段（状态不含阶段字段）', () => {
-    expect(forgeSpecProjectionDefinition.stateSchema.safeParse(initForgeSpecState()).success).toBe(true)
-    const withStage = { ...initForgeSpecState(), stage: 'draft' }
-    expect(forgeSpecProjectionDefinition.stateSchema.safeParse(withStage).success).toBe(false)
-    expect(Object.keys(forgeSpecProjectionDefinition.stateSchema.shape).sort()).toEqual(['active', 'slug'])
+  it('非协作会话遇交接：同样并入集合（写入方不以协作状态为门）', () => {
+    const state = applyForgeSpecEvent(initForgeSpecState(), handoffEvent({ slug: 'spec-a' }))
+    expect(state).toEqual({ active: false, slug: null, handoffs: ['spec-a'] })
+  })
+
+  it('交接后遇 forge/spec 事件：只覆盖 active 与 slug，交接标记集合不变', () => {
+    const handed = applyForgeSpecEvent(applyForgeSpecEvent(initForgeSpecState(), enter('spec-a')), handoffEvent({ slug: 'spec-a' }))
+    const reentered = applyForgeSpecEvent(handed, enter('spec-b'))
+    expect(reentered).toEqual({ active: true, slug: 'spec-b', handoffs: ['spec-a'] })
+    const exited = applyForgeSpecEvent(reentered, exit)
+    expect(exited).toEqual({ active: false, slug: null, handoffs: ['spec-a'] })
+  })
+
+  it('交接标记按 slug 去重：不同 slug 依写入序追加，同一 slug 重复只记一次', () => {
+    let state = initForgeSpecState()
+    state = applyForgeSpecEvent(state, handoffEvent({ slug: 'spec-b' }))
+    state = applyForgeSpecEvent(state, handoffEvent({ slug: 'spec-a' }))
+    state = applyForgeSpecEvent(state, enter('spec-c'))
+    state = applyForgeSpecEvent(state, handoffEvent({ slug: 'spec-b' }))
+    expect(state.handoffs).toEqual(['spec-b', 'spec-a'])
+    expect(state.active).toBe(false)
+  })
+
+  it('重复交接同一 slug 且已未激活：状态返回同引用（无变化不触发重发）', () => {
+    const once = applyForgeSpecEvent(initForgeSpecState(), handoffEvent({ slug: 'spec-a' }))
+    expect(applyForgeSpecEvent(once, handoffEvent({ slug: 'spec-a' }))).toBe(once)
+  })
+})
+
+describe('投影定义', () => {
+  it('键 forgeSpec、stateVersion 2、summary 为 false', () => {
+    expect(FORGE_SPEC_PROJECTION_KEY).toBe('forgeSpec')
+    expect(FORGE_SPEC_STATE_VERSION).toBe(2)
+    expect(forgeSpecProjectionDefinition.key).toBe('forgeSpec')
+    expect(forgeSpecProjectionDefinition.stateVersion).toBe(2)
+    expect(forgeSpecProjectionDefinition.wire?.summary).toBe(false)
+  })
+
+  it('状态 schema 接受初始态与带集合态；strict 拒绝阶段类多余字段', () => {
+    const schema = forgeSpecProjectionDefinition.stateSchema
+    expect(schema.safeParse(initForgeSpecState()).success).toBe(true)
+    expect(schema.safeParse({ active: false, slug: null, handoffs: ['spec-a'] }).success).toBe(true)
+    expect(schema.safeParse({ ...initForgeSpecState(), stage: 'draft' }).success).toBe(false)
+    expect(Object.keys(schema.shape).sort()).toEqual(['active', 'handoffs', 'slug'])
+  })
+
+  it('客户端视图 schema 与状态 schema 分开：{ active, slug, stage }，拒绝交接标记集合', () => {
+    const viewSchema = forgeSpecProjectionDefinition.wire?.viewSchema
+    expect(Object.keys(viewSchema!.shape).sort()).toEqual(['active', 'slug', 'stage'])
+    expect(viewSchema!.safeParse({ active: true, slug: 'spec-a', stage: '已批准' }).success).toBe(true)
+    expect(viewSchema!.safeParse({ active: true, slug: 'spec-a', stage: '已批准', handoffs: ['spec-a'] }).success).toBe(false)
+  })
+
+  it('视图：stage 取自阶段查询缝按 slug 现查；无锚 / 查不到 / 缝缺席为 null；集合不下发', () => {
+    const stages: Record<string, string> = { 'spec-a': '已批准' }
+    const seen: string[] = []
+    const { wire } = createForgeSpecProjectionDefinition((slug) => {
+      seen.push(slug)
+      return stages[slug] ?? null
+    })
+    const anchored: ForgeSpecState = { active: true, slug: 'spec-a', handoffs: ['spec-a'] }
+    expect(wire.view(anchored)).toEqual({ active: true, slug: 'spec-a', stage: '已批准' })
+    expect(Object.keys(wire.view(anchored))).not.toContain('handoffs')
+    expect(wire.view({ ...anchored, slug: 'spec-missing' })).toEqual({ active: true, slug: 'spec-missing', stage: null })
+    expect(wire.view(initForgeSpecState())).toEqual({ active: false, slug: null, stage: null })
+    expect(seen).toEqual(['spec-a', 'spec-a', 'spec-missing'])
+    expect(forgeSpecProjectionDefinition.wire?.view(anchored)).toEqual({ active: true, slug: 'spec-a', stage: null })
   })
 })
 
@@ -87,7 +166,18 @@ describe('注册缝 registerForgeSpecProjection', () => {
       },
     }
     const handle = await registerForgeSpecProjection(face)
-    expect(captured).toEqual([forgeSpecProjectionDefinition])
+    expect(captured).toHaveLength(1)
+    const definition = captured[0] as typeof forgeSpecProjectionDefinition
+    expect(definition.key).toBe(FORGE_SPEC_PROJECTION_KEY)
+    expect(definition.stateVersion).toBe(FORGE_SPEC_STATE_VERSION)
+    expect(definition.apply).toBe(applyForgeSpecEvent)
     expect(handle.stateOf({})).toEqual({ active: false, slug: null })
+  })
+
+  it('阶段查询缝随注册进入视图闭包', async () => {
+    let registered: ReturnType<typeof createForgeSpecProjectionDefinition> | undefined
+    const face = { register(definition: unknown) { registered = definition as typeof registered; return Promise.resolve({ stateOf: () => initForgeSpecState() }) } }
+    await registerForgeSpecProjection(face, (slug) => `${slug} 阶段`)
+    expect(registered?.wire.view({ active: true, slug: 'spec-a' })).toEqual({ active: true, slug: 'spec-a', stage: 'spec-a 阶段' })
   })
 })

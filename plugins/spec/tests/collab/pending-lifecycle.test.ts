@@ -1,7 +1,8 @@
 // 单测 —— 挂起意图的保留、覆盖与丢弃（spec-review-and-design 2.2）：
 //   1. pre-step 被拒绝或中止但回合继续：挂起不写入，保留到下一个被接受的 pre-step；
 //   2. 回合终止：尚未写入的挂起被丢弃，状态以日志为准；
-//   3. 同一边界上先后挂起进入与退出：单槽后到覆盖，只有最后一个写入为事件。
+//   3. 同一边界上先后挂起进入与退出：单槽后到覆盖，只有最后一个写入为事件；
+//   4. 挂起之后写过交接事件：挂起的进入意图不再生效（spec-stage-handoff §四）。
 // 判据中的 enter_spec / exit_spec 调用以 pending 模块导出的等价入口覆盖
 // （工具文件由 4.1 与 5.1 交付）；替身日志与替身回合边界仅在测试组合根注入。
 import { describe, expect, it } from 'vitest'
@@ -119,5 +120,53 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
     recordSpecIntent(deps, session, exitCollab())
     await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
     expect(sink.appended).toEqual([exitCollab()])
+  })
+})
+
+describe('判据四：挂起之后写过交接事件 → 挂起的进入意图不再生效', () => {
+  /** 日志折叠态的可变读面（模拟 task-loop 直写交接事件后投影的变化）。 */
+  interface LoggedBox {
+    current: ForgeSpecState
+  }
+
+  /** 测试组合根：替身日志 + 替身回合边界 + 可变日志折叠态。 */
+  const assembleWithLog = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink; log: LoggedBox } => {
+    const sink = new FakeSink()
+    const log: LoggedBox = { current: { active: true, slug: 'spec-a', handoffs: ['spec-old'] } }
+    const deps: SpecIntentDeps = { sink, agentsOf: () => fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents(), loggedOf: () => log.current }
+    return { deps, sink, log }
+  }
+
+  /** 交接事件写入后的日志折叠态：协作置为未激活，交接标记集合多一个 slug。 */
+  const handoffWritten = (log: LoggedBox): void => {
+    log.current = { active: false, slug: 'spec-a', handoffs: [...(log.current.handoffs ?? []), 'spec-a'] }
+  }
+
+  it('进入意图挂起后写了交接事件：被接受的 pre-step 丢弃意图，零写入', async () => {
+    const { deps, sink, log } = assembleWithLog(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-b'))
+    handoffWritten(log)
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([])
+    expect(deps.pending.get(session)).toBeUndefined()
+  })
+
+  it('交接事件在意图挂起之前：意图照常生效', async () => {
+    const { deps, sink, log } = assembleWithLog(3)
+    const session = {}
+    handoffWritten(log)
+    recordSpecIntent(deps, session, enterWithSlug('spec-b'))
+    await runPreStep(deps, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
+  })
+
+  it('挂起时读不到日志（无基准）：不做交接失效判定，按需追加', async () => {
+    const { deps, sink } = assemble(3)
+    const session = {}
+    recordSpecIntent(deps, session, enterWithSlug('spec-b'))
+    const withLog: SpecIntentDeps = { ...deps, loggedOf: () => ({ active: false, slug: null, handoffs: ['spec-a'] }) }
+    await runPreStep(withLog, session, new AbortController().signal, async () => ({ kind: 'accept' }))
+    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
   })
 })
