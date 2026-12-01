@@ -19,7 +19,7 @@ import { OBJECTIVE_STATUSES, ROADMAP_STATES } from "../domain/status-machines.js
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalAcEntries, optionalStringArrayField, optionalStringField } from "./parse-fields.js";
-import { bracketedObjective, OBJECTIVE_STATUS_LABELS, rememberTransitionFrom, transitionHeadline } from "./status-labels.js";
+import { bracketedObjective, OBJECTIVE_STATUS_LABELS, transitionHeadline } from "./status-labels.js";
 
 /** 合法边描述（roadmapMachine 边表单源展开——human-only/noteRequired 元数据随边标注）。 */
 const EDGE_DESC = OBJECTIVE_STATUSES.flatMap((from) => {
@@ -137,11 +137,19 @@ export function createTransitionRoadmapTool(verbs: ForgeToolServices): SpecToolD
       required: ["roadmap_slug", "to"],
     },
     output: {
-      schema: withFailureVariant({ type: "object", additionalProperties: false, properties: { roadmap: { type: "object", description: "Transitioned roadmap snapshot row." } }, required: ["roadmap"] }),
+      schema: withFailureVariant({
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          roadmap: { type: "object", description: "Transitioned roadmap snapshot row." },
+          from_status: { type: "string", description: "Status before the transition (carried in the value — the headline reads it)." },
+        },
+        required: ["roadmap", "from_status"],
+      }),
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
-        const v = value as { roadmap: RoadmapRow };
-        return formatOk(transitionHeadline("Roadmap", v.roadmap.slug, OBJECTIVE_STATUS_LABELS, v.roadmap, v.roadmap.roadmapStatus), roadmapLines(v.roadmap));
+        const v = value as { roadmap: RoadmapRow; from_status: string };
+        return formatOk(transitionHeadline("Roadmap", v.roadmap.slug, OBJECTIVE_STATUS_LABELS, v.from_status, v.roadmap.roadmapStatus), roadmapLines(v.roadmap));
       },
     },
     async execute(args: unknown, exec: SpecToolExecFace) {
@@ -149,18 +157,16 @@ export function createTransitionRoadmapTool(verbs: ForgeToolServices): SpecToolD
         const a = requireArgsObject(args, TOOL);
         const roadmapSlug = requiredString(a, "roadmap_slug", TOOL);
         const cwd = requireSessionCwd(exec);
-        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
-        const from = verbs.queryRoadmap({ cwd, slug: roadmapSlug }).roadmap.roadmapStatus;
+        // 流转前状态随返回值顶层 from_status 传递——标题「从 A 流转到 B」渲染期读
+        const from_status = verbs.queryRoadmap({ cwd, slug: roadmapSlug }).roadmap.roadmapStatus;
         return {
-          roadmap: rememberTransitionFrom(
-            verbs.transitionRoadmap({
-              cwd,
-              roadmapSlug,
-              to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
-              ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
-            }),
-            from,
-          ),
+          roadmap: verbs.transitionRoadmap({
+            cwd,
+            roadmapSlug,
+            to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
+            ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
+          }),
+          from_status,
         };
       });
     },

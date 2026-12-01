@@ -1,7 +1,7 @@
 // spec 插件工具返回标题行中文化（spec-stage-handoff 23）：全部 formatOk 标题逐条钉住
 // 中文句式——状态以「中文（英文）」呈现、标题不再出现方括号包裹的裸状态；正文条目语言不变。
 // 纯标题用例直接以值调 render（渲染为纯函数）；流转类「从 A 到 B」经真实服务走一遍
-// （流转前状态由工具执行期取，渲染期只读）。
+// （流转前状态随返回值 from_status 传递，渲染期只读）。
 import { describe, expect, it } from "vitest";
 import { openSpecDb } from "../../host/db/connection.js";
 import { createForgeSpecsService } from "../../host/domain/specs/service.js";
@@ -83,7 +83,8 @@ describe("Spec 族标题", () => {
   it("transition_spec 未流转：写明停在哪个状态、未到哪个状态", () => {
     const h = harness();
     try {
-      const text = h.render(h.tools.transitionSpec, { slug: "probe", to: "awaiting_approval" }, { spec: row("probe", "draft"), next: null, notice: "用户未作答" });
+      // 目标状态随返回值 unreached_target 传递（不再依赖执行期侧表）
+      const text = h.render(h.tools.transitionSpec, {}, { spec: row("probe", "draft"), next: null, notice: "用户未作答", unreached_target: "awaiting_approval" });
       expect(text.split("\n")[0]).toBe("✓ Spec probe 未流转：停在「草稿（draft）」，未到「待评审（awaiting_approval）」");
       expect(text.split("\n")[1]).toBe("用户未作答");
     } finally {
@@ -116,6 +117,57 @@ describe("Spec 族标题", () => {
       const l = h.render(h.tools.listSpecs, {}, { specs: [row("demo-spec", "draft")] }).split("\n");
       expect(l[0]).toBe("✓ Spec 清单：共 1 个");
       expect(l[1]).toContain("- demo-spec [draft] 演示规格");
+    } finally {
+      h.close();
+    }
+  });
+});
+
+describe("真机形态：渲染前返回值被结构化克隆（bug 93873154）", () => {
+  // 真机上执行与渲染之间返回值跨边界被复制——流转前状态与未达目标必须随值传递
+  const runCloned = async (
+    h: ReturnType<typeof harness>,
+    tool: { execute: (a: unknown, e: SpecToolExecFace) => Promise<unknown> },
+    args: unknown,
+  ) => {
+    const value = structuredClone(await tool.execute(args, execOf()));
+    return h.render(tool, args, value).split("\n")[0];
+  };
+
+  it("transition_spec：从「A」流转到「B」", async () => {
+    const h = harness();
+    try {
+      await h.tools.createSpec.execute({ slug: "demo-spec", title: "演示", goals: [{ title: "目标一", acs: ["判据 A"] }] }, execOf());
+      expect(await runCloned(h, h.tools.transitionSpec, { slug: "demo-spec", to: "awaiting_approval" }))
+        .toBe("✓ Spec demo-spec：从「草稿（draft）」流转到「待评审（awaiting_approval）」");
+      expect(await runCloned(h, h.tools.transitionSpec, { slug: "demo-spec", to: "draft", note: "退回" }))
+        .toBe("✓ Spec demo-spec：从「待评审（awaiting_approval）」退回到「草稿（draft）」");
+    } finally {
+      h.close();
+    }
+  });
+
+  it("transition_roadmap / transition_milestone：从「A」流转到「B」", async () => {
+    const h = harness();
+    try {
+      await h.tools.createRoadmap.execute({ slug: "rm", title: "路线图" }, execOf());
+      await h.tools.createMilestone.execute({ roadmap_slug: "rm", title: "一程" }, execOf());
+      const ms = (await h.tools.listMilestones.execute({ roadmap_slug: "rm" }, execOf()) as { milestones: { id: string }[] }).milestones[0]!;
+      expect(await runCloned(h, h.tools.transitionMilestone, { roadmap_slug: "rm", milestone_id: ms.id, to: "awaiting_acceptance" }))
+        .toBe("✓ Milestone #1 一程：从「进行中（in_progress）」流转到「待验收（awaiting_acceptance）」");
+      expect(await runCloned(h, h.tools.transitionRoadmap, { roadmap_slug: "rm", to: "awaiting_acceptance" }))
+        .toBe("✓ Roadmap rm：从「进行中（in_progress）」流转到「待验收（awaiting_acceptance）」");
+    } finally {
+      h.close();
+    }
+  });
+
+  it("未流转回执：停在「A」，未到「B」（目标随值传递）", () => {
+    const h = harness();
+    try {
+      const value = structuredClone({ spec: row("probe", "draft"), next: null, notice: "用户未作答", unreached_target: "awaiting_approval" });
+      expect(h.render(h.tools.transitionSpec, {}, value).split("\n")[0])
+        .toBe("✓ Spec probe 未流转：停在「草稿（draft）」，未到「待评审（awaiting_approval）」");
     } finally {
       h.close();
     }

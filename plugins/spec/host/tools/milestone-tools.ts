@@ -21,7 +21,7 @@ import { MILESTONE_STATES, OBJECTIVE_STATUSES } from "../domain/status-machines.
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { optionalAcEntries, optionalStringArrayField, optionalStringField } from "./parse-fields.js";
-import { bracketedObjective, OBJECTIVE_STATUS_LABELS, rememberTransitionFrom, transitionHeadline } from "./status-labels.js";
+import { bracketedObjective, OBJECTIVE_STATUS_LABELS, transitionHeadline } from "./status-labels.js";
 
 /** 合法边描述（milestoneMachine 边表单源展开）。 */
 const EDGE_DESC = OBJECTIVE_STATUSES.flatMap((from) => {
@@ -198,15 +198,16 @@ export function createTransitionMilestoneTool(verbs: ForgeToolServices): SpecToo
         additionalProperties: false,
         properties: {
           milestone: { type: "object", description: "Transitioned milestone snapshot row." },
+          from_status: { type: "string", description: "Status before the transition (carried in the value — the headline reads it)." },
           edgeWrites: { type: "array", items: { type: "object" }, description: "Chain edge writes fired in the same transaction (empty when none)." },
         },
-        required: ["milestone"],
+        required: ["milestone", "from_status"],
       }),
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
-        const v = value as { milestone: MilestoneRow; edgeWrites?: readonly unknown[] };
+        const v = value as { milestone: MilestoneRow; from_status: string; edgeWrites?: readonly unknown[] };
         return formatOk(
-          transitionHeadline("Milestone", `#${v.milestone.seq} ${v.milestone.title}`, OBJECTIVE_STATUS_LABELS, v.milestone, v.milestone.milestoneStatus),
+          transitionHeadline("Milestone", `#${v.milestone.seq} ${v.milestone.title}`, OBJECTIVE_STATUS_LABELS, v.from_status, v.milestone.milestoneStatus),
           [
             ...milestoneLines(v.milestone),
             ...(v.edgeWrites !== undefined && v.edgeWrites.length > 0 ? [`- chain writes: ${v.edgeWrites.length}`] : []),
@@ -220,8 +221,8 @@ export function createTransitionMilestoneTool(verbs: ForgeToolServices): SpecToo
         const roadmapSlug = requiredString(a, "roadmap_slug", TOOL);
         const milestoneId = requireMilestoneId(a, TOOL);
         const cwd = requireSessionCwd(exec);
-        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
-        const from = verbs.queryMilestone({ cwd, roadmapSlug, milestoneId }).milestone.milestoneStatus;
+        // 流转前状态随返回值顶层 from_status 传递——标题「从 A 流转到 B」渲染期读
+        const from_status = verbs.queryMilestone({ cwd, roadmapSlug, milestoneId }).milestone.milestoneStatus;
         const result = verbs.transitionMilestone({
           cwd,
           roadmapSlug,
@@ -229,7 +230,7 @@ export function createTransitionMilestoneTool(verbs: ForgeToolServices): SpecToo
           to: requiredEnum<ObjectiveStatus>(a, "to", OBJECTIVE_STATUSES, TOOL),
           ...(optionalString(a, "note", TOOL) !== undefined ? { note: optionalString(a, "note", TOOL)! } : {}),
         });
-        return { milestone: rememberTransitionFrom(result.milestone, from), edgeWrites: result.edgeWrites };
+        return { milestone: result.milestone, from_status, edgeWrites: result.edgeWrites };
       });
     },
   };

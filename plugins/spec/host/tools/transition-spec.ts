@@ -48,7 +48,7 @@ import {
 import type { SpecAskFace } from "../faces.js";
 import { requireSessionCwd, withFailureVariantSpec, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { specSnapshotLines } from "./create-spec.js";
-import { rememberTransitionFrom, rememberUnreachedTarget, specStage, transitionHeadline, unreachedTargetOf } from "./status-labels.js";
+import { specStage, transitionHeadline } from "./status-labels.js";
 
 const TOOL = "transition_spec";
 
@@ -111,6 +111,15 @@ const TRANSITION_SPEC_OUTPUT_SPEC = withFailureVariantSpec({
       additionalProperties: true,
       required: true,
       description: "Spec snapshot row after the call (the unchanged row when the transition did not happen — see notice).",
+    },
+    from_status: {
+      // 流转前状态——随返回值传递，标题「从 A 流转到 B」渲染期读（不依赖对象身份）
+      type: "string",
+      description: "Status before the transition (present only when the spec was transitioned).",
+    },
+    unreached_target: {
+      type: "string",
+      description: "The target status that was NOT reached (present together with notice).",
     },
     next: {
       // 扁平三支：评审族 | 设计族 | null（两族形态单源在 STAGE_NEXT_SPEC）
@@ -204,14 +213,14 @@ export function createTransitionSpecTool(deps: {
       render(args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
         // 推导类型的 spec 位是开放行对象（Record<string, JsonValue>）——回执按快照行读
-        const v = value as unknown as { spec: SpecRow; next?: StageNext | null; notice?: string };
+        const v = value as unknown as { spec: SpecRow; next?: StageNext | null; notice?: string; from_status?: string; unreached_target?: string };
         const lines = specSnapshotLines(v.spec);
         if (v.notice !== undefined) {
-          const target = unreachedTargetOf(value as object) ?? (typeof (args as { to?: unknown }).to === "string" ? (args as { to: string }).to : v.spec.specStatus);
+          const target = v.unreached_target ?? v.spec.specStatus;
           return [...formatOk(`Spec ${v.spec.slug} 未流转：停在「${specStage(v.spec.specStatus)}」，未到「${specStage(target)}」`, [v.notice, ...lines])];
         }
         if (v.next !== undefined && v.next !== null) lines.push(...stageDecisionLines(v.next));
-        return [...formatOk(transitionHeadline("Spec", v.spec.slug, SPEC_STAGE_LABELS, v.spec, v.spec.specStatus), lines)];
+        return [...formatOk(transitionHeadline("Spec", v.spec.slug, SPEC_STAGE_LABELS, v.from_status, v.spec.specStatus), lines)];
       },
         },
     async execute(args: unknown, exec: SpecToolExecFace): Promise<TransitionSpecValue> {
@@ -280,7 +289,7 @@ export function createTransitionSpecTool(deps: {
             if (selected.length === 0) {
               const text = customTextOf(answer, CONFIRM_QUESTION_ID);
               if (text === undefined) concludeTurnIfPossible(exec, collabDeps.diag);
-              return rememberUnreachedTarget({ spec: before, next: null, notice: confirmUnansweredNotice(text) }, to);
+              return { spec: before, next: null, notice: confirmUnansweredNotice(text), unreached_target: to };
             }
             if (!selected.includes(CONFIRM_AGREE_LABEL)) {
               throw new Error(`${ERR_DECLINED}: 用户未同意 spec 流转（${before.specStatus} → ${to}）。`);
@@ -294,14 +303,14 @@ export function createTransitionSpecTool(deps: {
           } catch (cause) {
             if (isAskCancelled(cause)) {
               concludeTurnIfPossible(exec, collabDeps.diag);
-              return rememberUnreachedTarget({ spec: before, next: null, notice: "阶段问询已取消，spec 未流转；用户再次下令后重试。" }, to);
+              return { spec: before, next: null, notice: "阶段问询已取消，spec 未流转；用户再次下令后重试。", unreached_target: to };
             }
             throw cause;
           }
           if (isStageUnanswered(outcome)) {
             // 「跳过」无原话可回传：收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
             if (outcome.unanswered.text === undefined) concludeTurnIfPossible(exec, collabDeps.diag);
-            return rememberUnreachedTarget({ spec: before, next: null, notice: unansweredNotice(outcome) }, to);
+            return { spec: before, next: null, notice: unansweredNotice(outcome), unreached_target: to };
           }
           next = outcome;
         }
@@ -313,14 +322,14 @@ export function createTransitionSpecTool(deps: {
           ...(note !== undefined ? { note } : {}),
           actor: "plugin-tool",
         });
-        // 流转前状态记在返回行侧表——标题「从 A 流转到 B」渲染期读（输出键集合不变）
-        const transitioned = rememberTransitionFrom(spec, before?.specStatus);
+        // 流转前状态随返回值顶层 from_status 传递——标题「从 A 流转到 B」渲染期读
+        const transitioned = { spec, ...(before !== undefined ? { from_status: before.specStatus } : {}) };
         if (deps.advanceGoals !== undefined) {
           const sessionId = exec.agent?.session?.id;
           await deps.advanceGoals({ cwd, slug, ...(sessionId !== undefined ? { sessionId } : {}) });
         }
-        // 非协作态输出零 next 键（键集合与修订前一致）；协作态恒输出 next（无边题 = null）
-        return collabState?.active ? { spec: transitioned, next } : { spec: transitioned };
+        // 非协作态输出零 next 键；协作态恒输出 next（无边题 = null）
+        return collabState?.active ? { ...transitioned, next } : transitioned;
       })) as TransitionSpecValue;
     },
   }) as unknown as SpecToolDefinition;

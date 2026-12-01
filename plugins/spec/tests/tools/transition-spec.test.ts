@@ -110,7 +110,7 @@ describe("transition_spec 非协作路径零差异", () => {
     expect(block?.text).not.toContain("next");
   });
 
-  it("成功输出的键集合恰为 spec（零 next 键）", async () => {
+  it("成功输出的键集合恰为 spec + from_status（零 next 键）", async () => {
     const ask = makeAskFace();
     const tool = createTransitionSpecTool({
       specs: makeSpecsService("approved") as never,
@@ -122,7 +122,8 @@ describe("transition_spec 非协作路径零差异", () => {
       makeExec(),
     )) as Record<string, unknown>;
 
-    expect(Object.keys(result).sort()).toEqual(["spec"]);
+    expect(Object.keys(result).sort()).toEqual(["from_status", "spec"]);
+    expect(result.from_status).toBe("draft"); // 流转前状态取自 getSpec 快照行
   });
 
   it("会话上下文缺席：拒绝，码为 ERR_SPEC_SESSION_ABSENT", async () => {
@@ -823,7 +824,7 @@ function nextFamiliesOf(tool: ReturnType<typeof createTransitionSpecTool>): read
   const schema = tool.output.schema as { oneOf: readonly [{ readonly additionalProperties: boolean; readonly properties: Record<string, unknown> }, unknown] };
   const success = schema.oneOf[0];
   expect(success.additionalProperties).toBe(false);
-  expect(Object.keys(success.properties).sort()).toEqual(["next", "notice", "spec"]);
+  expect(Object.keys(success.properties).sort()).toEqual(["from_status", "next", "notice", "spec", "unreached_target"]);
   const [review, design] = (success.properties.next as { oneOf: readonly [NextFamily, NextFamily, { readonly type: string }] }).oneOf;
   return [review, design];
 }

@@ -47,31 +47,10 @@ export const objectiveStage = (status: string): string => stageLabel(OBJECTIVE_S
 export const bracketedObjective = (status: string): string => bracketedStage(OBJECTIVE_STATUS_LABELS, status);
 
 /**
- * 流转标题：从「A」流转到「B」（退回边写「退回到」）。流转前状态由工具执行期经
- * rememberTransitionFrom 记在返回行的侧表——输出 DTO 与 schema 不变（顶层
- * additionalProperties:false、键集合契约照旧），渲染期只读。
+ * 流转标题：从「A」流转到「B」（退回边写「退回到」）。流转前状态随返回值本身传递
+ * （输出顶层 from_status 键，执行期写、渲染期读）——返回值跨边界被复制后仍可读。
  */
-const TRANSITION_FROM = new WeakMap<object, string>();
-
-export function rememberTransitionFrom<T extends object>(row: T, from: string | undefined): T {
-  if (from !== undefined) TRANSITION_FROM.set(row, from);
-  return row;
-}
-
-/** 未流转回执的目标状态（「停在 A，未到 B」的 B）——执行期记在返回值侧表，渲染期读 */
-const UNREACHED_TARGET = new WeakMap<object, string>();
-
-export function rememberUnreachedTarget<T extends object>(value: T, target: string): T {
-  UNREACHED_TARGET.set(value, target);
-  return value;
-}
-
-export function unreachedTargetOf(value: object): string | undefined {
-  return UNREACHED_TARGET.get(value);
-}
-
-export function transitionHeadline(kind: string, id: string, labels: Readonly<Record<string, string>>, row: object, to: string): string {
-  const from = TRANSITION_FROM.get(row);
+export function transitionHeadline(kind: string, id: string, labels: Readonly<Record<string, string>>, from: string | undefined, to: string): string {
   const target = stageLabel(labels, to);
   if (from === undefined) return `${kind} ${id}：已流转到「${target}」`;
   // 退回边：送审驳回（待评审 → 草稿）与验收退回（待验收 → 实现中/进行中）
