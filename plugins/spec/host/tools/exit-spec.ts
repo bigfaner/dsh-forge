@@ -42,7 +42,11 @@ const EXIT_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
   properties: {
     ok: { type: "boolean", required: true, description: "Always true on the success branch." },
     active: { type: "boolean", required: true, description: "Collab state after the call: false once exited." },
-    exited: { type: "boolean", required: true, description: "true when an exit was recorded (or already pending); false when the user cancelled." },
+    exited: { type: "boolean", required: true, description: "false when the exit is not recorded: the confirmation was cancelled or left unanswered (see notice)." },
+    notice: {
+      type: "string",
+      description: "Present only when the user typed text in the confirmation without choosing an option: their words, verbatim. The collab state is unchanged and the decision is still pending — this is not a refusal.",
+    },
   },
 } as const);
 
@@ -56,6 +60,24 @@ function selectedLabelsOf(answer: unknown): readonly string[] {
     (entry) => entry?.id === CONFIRM_QUESTION_ID,
   );
   return Array.isArray(item?.selected) ? item.selected.filter((s): s is string => typeof s === "string") : [];
+}
+
+/** 自由输入回读：answers 内本问询条目的 custom（只打字未点选时的用户原话；无 = undefined） */
+function customTextOf(answer: unknown): string | undefined {
+  const custom = (answer as { answers?: readonly { id?: unknown; custom?: unknown }[] } | undefined)
+    ?.answers?.find((entry) => entry?.id === CONFIRM_QUESTION_ID)?.custom;
+  return typeof custom === "string" && custom !== "" ? custom : undefined;
+}
+
+/** 取消/跳过收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
+function concludeTurnOrWarn(exec: SpecToolExecFace, diag: ((line: string, level?: DiagLevel) => void) | undefined): void {
+  const conclude = (exec as { concludeTurn?: () => void }).concludeTurn;
+  if (typeof conclude === "function") {
+    conclude.call(exec);
+  } else {
+    // 官方 exit_plan_mode concludeTurn 面——缺席时不静默吞：经诊断面 warn 留痕（AGENTS §7 fail-soft 必留痕）
+    diag?.(`[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）`, "warn");
+  }
 }
 
 /** exit_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + 可选提问通道） */
@@ -92,7 +114,10 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
       schema: EXIT_SPEC_OUTPUT_SCHEMA,
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
-        const v = value as { ok: boolean; active: boolean; exited: boolean };
+        const v = value as { ok: boolean; active: boolean; exited: boolean; notice?: string };
+        if (v.notice !== undefined) {
+          return [...formatOk("the exit confirmation was left unanswered; collab state stays active", ["active: true", "exited: false", v.notice])];
+        }
         return v.exited
           ? [...formatOk("left the forge spec collaboration state", ["active: false", "exited: true"])]
           : [...formatOk("user dismissed the confirmation; collab state stays active", ["active: true", "exited: false"])];
@@ -149,27 +174,22 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
           } catch (cause) {
             // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
             if (isAskCancelled(cause)) {
-              const conclude = (exec as { concludeTurn?: () => void }).concludeTurn;
-              if (typeof conclude === "function") {
-                conclude.call(exec);
-              } else {
-                // 官方 exit_plan_mode concludeTurn 面（结束回合交还用户）——缺席时
-                // 不静默吞：经诊断面 warn 留痕（AGENTS §7 fail-soft 必留痕）
-                deps.diag?.(
-                  `[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）`,
-                  "warn",
-                );
-              }
+              concludeTurnOrWarn(exec, deps.diag);
               return { ok: true, active: true, exited: false };
             }
             throw new Error(`${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`);
           }
+          // 未决（跳过 / 只打字——未点选任何选项）≠ 拒绝：协作状态不变、原话回传。
+          // 「跳过」收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型。
           const labels = selectedLabelsOf(answer);
-          const agreed = labels.includes(AGREE_LABEL);
-          const feedback = (answer as { answers?: readonly { id?: unknown; custom?: unknown }[] } | undefined)
-            ?.answers?.find((entry) => entry?.id === CONFIRM_QUESTION_ID)?.custom;
-          if (!agreed) {
-            const note = typeof feedback === "string" && feedback !== "" ? `；反馈：${feedback}` : ""
+          if (labels.length === 0) {
+            const text = customTextOf(answer);
+            if (text === undefined) concludeTurnOrWarn(exec, deps.diag);
+            return text === undefined ? { ok: true, active: true, exited: false } : { ok: true, active: true, exited: false, notice: text };
+          }
+          if (!labels.includes(AGREE_LABEL)) {
+            const feedback = customTextOf(answer);
+            const note = feedback !== undefined ? `；反馈：${feedback}` : "";
             throw new Error(`${ERR_DECLINED}: 用户未同意退出协作状态${note}。`);
           }
         }

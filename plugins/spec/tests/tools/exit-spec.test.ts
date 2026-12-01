@@ -21,6 +21,8 @@ export function makeExitSpecFixture(opts: {
   openTurn?: boolean;
   /** ask 替身应答（selected 数组）；缺省 = 同意退出 */
   askSelected?: readonly string[];
+  /** ask 替身应答的自由输入（用户只打字未点选的形状） */
+  askCustom?: string;
   askRejects?: unknown;
   /** true = 装配方未注入提问通道（deps.askOf 缺席——5.3 通道缺席分支） */
   askOmit?: boolean;
@@ -44,7 +46,9 @@ export function makeExitSpecFixture(opts: {
             askOf: () => ({
               ask: (request) => {
                 askCalls.push({ questions: request.questions, agent: request.agent });
-                return Promise.resolve({ answers: [{ id: request.questions[0]?.id, selected: opts.askSelected ?? [AGREE_LABEL] }] });
+                return Promise.resolve({
+                  answers: [{ id: request.questions[0]?.id, selected: opts.askSelected ?? [AGREE_LABEL], custom: opts.askCustom }],
+                });
               },
             }) satisfies SpecAskFace,
           }
@@ -179,7 +183,46 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
     const success = (f.tool.output.schema as { oneOf: [Record<string, unknown>] }).oneOf[0];
     expect(success.additionalProperties).toBe(false);
     expect(success.required).toEqual(["ok", "active", "exited"]);
-    expect(Object.keys(success.properties as object)).toEqual(["ok", "active", "exited"]);
+    expect(Object.keys(success.properties as object)).toEqual(["ok", "active", "exited", "notice"]);
+  });
+
+  describe("确认未决（跳过 / 只打字）按未决处理，不按拒绝", () => {
+    const USER_TEXT = "先把范围再收窄一点";
+    /** 协作状态不变：零事件写入、槽内无意图 */
+    const expectCollabUnchanged = (f: ReturnType<typeof makeExitSpecFixture>) => {
+      expect(f.appended).toHaveLength(0);
+      expect(f.pending.get(f.session)?.active).toBeUndefined();
+    };
+
+    it("AC1 确认被跳过: 协作状态不变，不报 ERR_SPEC_EXIT_DECLINED，收束回合", async () => {
+      const f = makeExitSpecFixture({ logged: ACTIVE, askSelected: [] });
+      await expect(f.run({})).resolves.toEqual({ ok: true, active: true, exited: false });
+      expectCollabUnchanged(f);
+      expect(f.concludeTurnCalls).toHaveLength(1);
+    });
+
+    it("AC2/AC3 确认只有文字: 协作状态不变，用户原话回传在 notice 中，不收束回合", async () => {
+      const f = makeExitSpecFixture({ logged: ACTIVE, askSelected: [], askCustom: USER_TEXT });
+      const result = (await f.run({})) as Record<string, unknown>;
+      expect(result).toEqual({ ok: true, active: true, exited: false, notice: expect.stringContaining(USER_TEXT) });
+      expectCollabUnchanged(f);
+      expect(f.concludeTurnCalls).toHaveLength(0);
+    });
+
+    it("AC4 确认只有文字: 回执文本不写「用户未同意退出」，含原话", async () => {
+      const f = makeExitSpecFixture({ logged: ACTIVE, askSelected: [], askCustom: USER_TEXT });
+      const result = await f.run({});
+      const text = f.tool.output.render({}, result).map((b) => b?.text ?? "").join("\n");
+      expect(text).not.toContain("用户未同意退出");
+      expect(text).not.toContain("未同意");
+      expect(text).toContain(USER_TEXT);
+    });
+
+    it("明确点选「继续协作」仍是拒绝: 码为 ERR_SPEC_EXIT_DECLINED", async () => {
+      const f = makeExitSpecFixture({ logged: ACTIVE, askSelected: ["继续协作"] });
+      await expect(f.run({})).rejects.toThrow("ERR_SPEC_EXIT_DECLINED");
+      expectCollabUnchanged(f);
+    });
   });
 
   for (const row of CONFIRM_CASES) {
