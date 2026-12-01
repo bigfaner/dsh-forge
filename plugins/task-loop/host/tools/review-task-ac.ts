@@ -15,7 +15,7 @@
 import { workerSourceTaskOf } from "../dispatch-core/assemble.js";
 import type { ReviewTaskAcItem, ReviewTaskAcResult, TasksService } from "../domain/tasks/service.js";
 import { requireArgsObject, requiredString } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "review_task_ac";
 
@@ -75,7 +75,7 @@ function reviewItemsOf(a: Record<string, unknown>): ReviewTaskAcItem[] {
 export function createReviewTaskAcTool(deps: {
   readonly tasks: Pick<TasksService, "reviewTaskAc">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

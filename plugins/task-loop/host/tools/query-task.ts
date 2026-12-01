@@ -7,21 +7,21 @@
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
 import { requireArgsObject, requiredString } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "query_task";
 
 /** 时间线渲染截断上限（只作用于渲染层；域动词返回完整时间线——spec 查询节） */
 const RECORD_RENDER_LIMIT = 50;
 
-const QUERY_TASK_PARAMETERS: TaskToolParametersSchema = {
+const QUERY_TASK_PARAMETERS = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Container slug of the task (feature directory name or proposal slug)." },
     local_id: { type: "string", description: "Local id of the task." },
   },
   required: ["slug", "local_id"],
-};
+} as const;
 
 /** record 时间线行（verb/from→to/note/payload/digest——照旧语义投影） */
 function recordLine(note: string | undefined, verb: string, from: string | undefined, to: string | undefined, actor: string, sessionId: string | undefined, digest: string | undefined): string {
@@ -95,7 +95,7 @@ function renderQueryResult(_args: unknown, value: unknown): readonly { readonly 
 export function createQueryTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

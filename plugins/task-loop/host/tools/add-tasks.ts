@@ -11,7 +11,7 @@ import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
 import type { ExpertsServiceFace, ForgeDiagEmitFace, ToolExecFace } from "../faces.js";
 import { appendSpecHandoffEvent, type HandoffSessionFace } from "../progress/index.js";
 import { sessionContextOf } from "./session.js";
-import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
+import { type TaskToolDefinitionFace, type TaskToolExecFace } from "./faces.js";
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
@@ -349,7 +349,7 @@ function parseItem(index: number, raw: AddTaskItemArgs, errors: BatchToolItemErr
   return ok ? (out as unknown as BatchAddTaskItem) : undefined;
 }
 
-const TASKS_ITEM_PROPERTIES: TaskToolParametersSchema["properties"] = {
+const TASKS_ITEM_PROPERTIES = {
   local_id: { type: "string", description: "Required; unique within this batch. Items carrying fix_of must follow the fix/disc naming form (see the fix_of note)." },
   title: { type: "string", description: "Required non-empty task title." },
   expert: { type: "string", description: "Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts." },
@@ -381,7 +381,7 @@ const TASKS_ITEM_PROPERTIES: TaskToolParametersSchema["properties"] = {
   },
 } as const;
 
-const ADD_TASKS_PARAMETERS: TaskToolParametersSchema = {
+const ADD_TASKS_PARAMETERS = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Container slug — the container itself (same slug for every item)." },
@@ -397,7 +397,7 @@ const ADD_TASKS_PARAMETERS: TaskToolParametersSchema = {
     },
   },
   required: ["slug", "tasks"],
-};
+} as const;
 
 /** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源；type 已退役） */
 const FIELD_SNAKE: Readonly<Record<string, string>> = {
@@ -425,7 +425,7 @@ export function createAddTasksTool(deps: {
   /** spec 机械段一现查缝（forgeSpecs.startSpec——缺席 = 机械段一跳过，fail-soft） */
   readonly specStartOf?: () => SpecStartFace | undefined;
   readonly diag?: ForgeDiagEmitFace;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: "add_tasks",
     description: ADD_TASKS_DESCRIPTION,

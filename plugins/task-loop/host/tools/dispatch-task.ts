@@ -20,7 +20,7 @@ import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
 import { taskStats } from "../domain/tasks/list.js";
 import type { ContainerRef, TasksVerbDeps } from "../domain/tasks/types.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "dispatch_task";
 
@@ -220,7 +220,7 @@ function rejectionOf(message: string, guidance: readonly string[]): never {
 }
 
 /** tool 定义工厂（循环入口壳——循环逻辑零保留，主链全在 loop 驱动器） */
-export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefinition {
+export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

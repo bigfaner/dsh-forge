@@ -9,7 +9,7 @@ import { withSessionIdentity } from "../../host/tools/faces.js";
 import { registerToolFamily } from "../../host/index.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "../../host/loop/registry.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "../../host/tools/faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "../../host/tools/faces.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -112,7 +112,7 @@ describe("withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
   });
 
   it("定义其余字段原样（name/render 透传——注册面契约不漂移）", () => {
-    const raw: TaskToolDefinition = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: fakeRegistry(undefined) } });
+    const raw: TaskToolDefinitionFace = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: fakeRegistry(undefined) } });
     const wrapped = withSessionIdentity(raw);
     expect(wrapped.name).toBe(raw.name);
     expect(wrapped.description).toBe(raw.description);
@@ -125,10 +125,10 @@ describe("withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
 
 describe("registerToolFamily（注册缝逐枚注入）", () => {
   it("官方缝注册的 12 员均带注入——dispatch_task 以 fake ToolRunContext 越过身份守卫（进入 projectKey 缝 typed 拒绝）", () => {
-    const registered: TaskToolDefinition[] = [];
+    const registered: TaskToolDefinitionFace[] = [];
     const services = { db: { db: {} }, events: {}, tasks: {}, checkpoints: {} } as never;
     const ctx = {
-      tools: { register: (definition: unknown) => { registered.push(definition as TaskToolDefinition); return () => {}; } },
+      tools: { register: (definition: unknown) => { registered.push(definition as TaskToolDefinitionFace); return () => {}; } },
     };
     const family = registerToolFamily(ctx, services, () => {});
     expect(registered.length).toBe(12);

@@ -11,14 +11,14 @@ import { expertFieldError, EXPERT_KEY_PATTERN } from "./add-tasks.js";
 import { parseContextEntries } from "./add-tasks.js";
 import type { ExpertsServiceFace } from "../faces.js";
 import { optionalEnum, optionalString, optionalStringArray, requireArgsObject, requiredString } from "./args.js";
-import { type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
+import { type TaskToolDefinitionFace, type TaskToolExecFace } from "./faces.js";
 
 const TOOL = "update_task";
 
 const PRIORITIES = ["P0", "P1", "P2"] as const;
 const COMPLEXITIES = ["low", "medium", "high"] as const;
 
-const UPDATE_TASK_PARAMETERS: TaskToolParametersSchema = {
+const UPDATE_TASK_PARAMETERS = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Container slug of the task being updated (feature directory name or proposal slug)." },
@@ -50,7 +50,7 @@ const UPDATE_TASK_PARAMETERS: TaskToolParametersSchema = {
     },
   },
   required: ["slug", "local_id"],
-};
+} as const;
 
 /** tool 返回 = 更新后快照 + 前置节（每条边带 origin——manual / fix-chain） */
 export interface UpdateTaskToolResult extends Omit<TaskSnapshot, "scope" | "context"> {
@@ -136,7 +136,7 @@ export function createUpdateTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly expertsOf?: () => ExpertsServiceFace | undefined;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

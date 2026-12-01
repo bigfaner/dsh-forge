@@ -7,7 +7,7 @@
 // 支撑其它会话接管。等待处理的登记 = 确认清除：发起会话或接管集会话指向该容器即清除登记
 // （不走驱动器、零消息——结果以工具响应反馈）。越权/无活循环拒绝并自解释（归属会话 + 正确入口）。
 // sessionId 缺席（TaskToolExecFace 结构化子面无身份）= 自解释拒绝。
-import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import { emitLoopStateEvent } from "../loop/driver.js";
 import { FORGE_PROGRESS_SCENARIO } from "../progress/index.js";
@@ -76,7 +76,7 @@ export type StopTaskLoopToolDeps = {
   readonly loop: LoopToolDeps;
 };
 
-export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefinition {
+export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

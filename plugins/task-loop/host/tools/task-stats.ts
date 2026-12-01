@@ -2,22 +2,36 @@
 // 直迁 + slug 化改造：旧 source_kind/source_slug 成对 → 单参 slug（可选作用域，缺席 = 全库）。
 // 定位 = 域动词薄封装：taskStats（list.ts，GUI chips 同源同口径），本文件只做入参收窄 +
 // total/byStatus/unmetPending/gatedPending 读数渲染。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
+// 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { taskStats, type TaskStats } from "../domain/tasks/list.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
 import { optionalString, requireArgsObject } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "task_stats";
 
-const TASK_STATS_PARAMETERS: TaskToolParametersSchema = {
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套行对象开放） */
+const TASK_STATS_OUTPUT_SPEC = withFailureVariantSpec({
   type: "object",
+  additionalProperties: false,
   properties: {
-    slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
+    total: { type: "integer", required: true, description: "Total task count under the scope (whole pool when no slug given)." },
+    byStatus: { type: "object", additionalProperties: true, required: true, description: "Per-status distribution across the eight task statuses (zero counts included)." },
+    unmetPending: { type: "integer", required: true, description: "Pending tasks whose prerequisites are not all completed/skipped." },
+    gatedPending: { type: "integer", required: true, description: "Pending tasks held by the container implementation-chain phase gate." },
   },
-};
+} as const);
+
+type TaskStatsToolValue = InferValue<typeof TASK_STATS_OUTPUT_SPEC>;
 
 /** TaskStats → 模型可见文本（✓ 首行 + total/八态/unmetPending/gatedPending 键值行——照旧） */
-function renderStatsResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
+function renderStatsResult(_args: unknown, value: TaskStatsToolValue): readonly { readonly type: "text"; readonly text: string }[] {
+  if (isForgeToolFailure(value)) return [...formatFailure(value)];
   const v = value as TaskStats;
   const byStatus = Object.entries(v.byStatus)
     .map(([status, count]) => `${status} ${count}`)
@@ -40,32 +54,32 @@ function renderStatsResult(_args: unknown, value: unknown): readonly { readonly 
 export function createTaskStatsTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
-}): TaskToolDefinition {
-  return {
+}): TaskToolDefinitionFace {
+  return defineTool({
     name: TOOL,
     description:
       "Read task-pool statistics: total count, distribution across the eight task statuses, and unmetPending (pending tasks whose prerequisites are not yet completed/skipped). Optionally scope to one container via slug; omitted = whole project. Same data source as the GUI status chips.",
-    parameters: TASK_STATS_PARAMETERS,
-    output: {
-      schema: {
-        type: "object",
-        properties: {
-          total: { type: "integer", description: "Total task count under the scope (whole pool when no slug given)." },
-          byStatus: { type: "object", description: "Per-status distribution across the eight task statuses (zero counts included)." },
-          unmetPending: { type: "integer", description: "Pending tasks whose prerequisites are not all completed/skipped." },
-          gatedPending: { type: "integer", description: "Pending tasks held by the container implementation-chain phase gate." },
-        },
-        required: ["total", "byStatus", "unmetPending", "gatedPending"],
+    parameters: {
+      slug: {
+        type: "string",
+        description: "Optional container scope (feature directory name or proposal slug); omitted = whole project.",
       },
-      render: renderStatsResult,
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<TaskStats> {
-      const a = requireArgsObject(args, TOOL);
-      const slug = optionalString(a, "slug", TOOL);
-      return taskStats(deps.verbDeps, {
-        projectKey: deps.resolveProjectKey(exec),
-        ...(slug !== undefined ? { slug } : {}),
-      });
+    output: {
+      schema: TASK_STATS_OUTPUT_SPEC,
+      render(_args, value) {
+        return [...renderStatsResult(_args, value)];
+      },
     },
-  };
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<TaskStatsToolValue> {
+      return (await callToolFace(async () => {
+        const a = requireArgsObject(args, TOOL);
+        const slug = optionalString(a, "slug", TOOL);
+        return taskStats(deps.verbDeps, {
+          projectKey: deps.resolveProjectKey(exec),
+          ...(slug !== undefined ? { slug } : {}),
+        });
+      })) as TaskStatsToolValue;
+    },
+  }) as unknown as TaskToolDefinitionFace;
 }

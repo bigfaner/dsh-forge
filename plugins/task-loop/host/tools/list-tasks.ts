@@ -7,7 +7,7 @@ import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import { listTasks } from "../domain/tasks/list.js";
 import type { TaskCard, TasksVerbDeps } from "../domain/tasks/types.js";
 import { optionalString, optionalStringArray, requireArgsObject } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace, TaskToolParametersSchema } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "list_tasks";
 
@@ -23,14 +23,14 @@ function optionalStatusArray(a: Record<string, unknown>, key: string, tool: stri
   });
 }
 
-const LIST_TASKS_PARAMETERS: TaskToolParametersSchema = {
+const LIST_TASKS_PARAMETERS = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
     search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
     status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
   },
-};
+} as const;
 
 /** TaskCard[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId 数组，照旧） */
 function renderListResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
@@ -56,7 +56,7 @@ function renderListResult(_args: unknown, value: unknown): readonly { readonly t
 export function createListTasksTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

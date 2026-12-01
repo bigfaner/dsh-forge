@@ -30,7 +30,6 @@
     "plugins/task-loop/host/tools/review-task-ac.ts",
     "plugins/task-loop/host/tools/stop-task-loop.ts",
     "plugins/task-loop/host/tools/submit-task.ts",
-    "plugins/task-loop/host/tools/task-stats.ts",
     "plugins/task-loop/host/tools/transition-task.ts",
     "plugins/task-loop/host/tools/update-task.ts"
   ]

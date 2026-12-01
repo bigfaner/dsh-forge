@@ -9,11 +9,11 @@ import { transitionTask } from "../domain/tasks/transition.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
 import type { LoopPauseResult, LoopToolDeps } from "../loop/driver-face.js";
 import { requireArgsObject, requiredEnum, requiredString } from "./args.js";
-import { TASK_TRANSITION_TARGET_ENUM, type TaskToolDefinition, type TaskToolExecFace, type TaskToolParametersSchema } from "./faces.js";
+import { TASK_TRANSITION_TARGET_ENUM, type TaskToolDefinitionFace, type TaskToolExecFace } from "./faces.js";
 
 const TOOL = "transition_task";
 
-const PARAMETERS: TaskToolParametersSchema = {
+const PARAMETERS = {
   type: "object",
   properties: {
     slug: { type: "string", description: "Container slug of the task (feature directory name or proposal slug). Required." },
@@ -28,7 +28,7 @@ const PARAMETERS: TaskToolParametersSchema = {
   },
   required: ["slug", "local_id", "to_status", "reason"],
   additionalProperties: false,
-};
+} as const;
 
 /** TaskSnapshot（转移后快照）→ 模型可见文本 */
 function renderTransitionResult(args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
@@ -75,7 +75,7 @@ export function createTransitionTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly loop: LoopToolDeps;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     description:

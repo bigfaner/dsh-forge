@@ -46,7 +46,7 @@ import {
   type WorkerRouteProfile,
 } from "../faces.js";
 import { WorkspaceNotRegisteredError, sessionContextOf } from "../tools/session.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "../tools/faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "../tools/faces.js";
 import { createAddTasksTool, type SpecStartFace } from "../tools/add-tasks.js";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
@@ -71,7 +71,7 @@ export interface ToolFamilyAssemblyInput {
 
 /** 装配产物：注册清单（官方 tools 缝逐枚注册）+ 循环内核卸载收口 */
 export interface ToolFamilyAssembly {
-  readonly tools: readonly TaskToolDefinition[];
+  readonly tools: readonly TaskToolDefinitionFace[];
   /** 循环内核卸载收口（driver.dispose——活循环同步终态注销；插件 disposer 组成员） */
   readonly disposeLoop: () => void;
   /** 循环内核驱动器（测试观测面——经 driver 驱动把守 reportRecovery 透传链；运行时消费仍走工具族） */
@@ -405,7 +405,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     }
     return undefined;
   };
-  const unprepared: readonly TaskToolDefinition[] = [
+  const unprepared: readonly TaskToolDefinitionFace[] = [
     createAddTasksTool({
       tasks: services.tasks,
       resolveProjectKey,
@@ -439,7 +439,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // prepare（exec 会话 cwd → deriveTaskStoreDir 派生容器目录记忆）。worker 会话继承父
   // cwd，同链命中同一容器目录（{slug}/dispatch.jsonl 归属不断流）；缺席 = 零包装零行为变化。
   const forgeEvents = services.forgeEvents;
-  const tools: readonly TaskToolDefinition[] =
+  const tools: readonly TaskToolDefinitionFace[] =
     forgeEvents === undefined
       ? unprepared
       : unprepared.map((definition) => ({

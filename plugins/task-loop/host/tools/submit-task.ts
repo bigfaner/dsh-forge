@@ -27,7 +27,7 @@ import {
   requiredEnum,
   requiredString,
 } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 import type { ForgeDiagEmitFace } from "../faces.js";
 import { sessionContextOf } from "./session.js";
 import { tryAdvanceSpecGoalsVia, type SpecStartFace } from "./add-tasks.js";
@@ -299,7 +299,7 @@ export function createSubmitTaskTool(deps: {
   /** spec 插件 forgeSpecs 服务现查缝（bug 41632974——success 结算后写侧触发 Goal 推进；缺席 = 跳过） */
   readonly specStartOf?: () => SpecStartFace | undefined;
   readonly diag?: ForgeDiagEmitFace;
-}): TaskToolDefinition {
+}): TaskToolDefinitionFace {
   return {
     name: TOOL,
     // 工具级瘦身：只写 schema 表达不了的信息——工具职责与定位键、条件必填、互斥与同给、

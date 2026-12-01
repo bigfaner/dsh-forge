@@ -17,7 +17,7 @@ import type { TaskCard } from "../domain/tasks/types.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { computeWaveSnapshot, gitHeadCommit, type HeadCommitResolver } from "../dispatch-core/settle.js";
 import { requireArgsObject, optionalStringArray, requiredEnum, requiredString } from "./args.js";
-import type { TaskToolDefinition, TaskToolExecFace } from "./faces.js";
+import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 import { sessionContextOf } from "./session.js";
 import { emitForgeDiag, type ForgeDiagEmitFace, type ToolExecFace } from "../faces.js";
 
@@ -130,7 +130,7 @@ export function parseRecordImplCheckpointArgs(args: unknown): { slug: string; ma
 }
 
 /** record tool 定义工厂（域 appendCheckpoint 薄封装——typed 错误域内抛出） */
-export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): TaskToolDefinition {
+export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): TaskToolDefinitionFace {
   return {
     name: RECORD_TOOL,
     description:
@@ -222,7 +222,7 @@ export interface QueryImplCheckpointsResult {
 }
 
 /** query tool 定义工厂（单容器时间线 + 硬指标 / 跨容器清单——双形态合并单工具） */
-export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): TaskToolDefinition {
+export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): TaskToolDefinitionFace {
   return {
     name: QUERY_TOOL,
     description:

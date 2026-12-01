@@ -3,6 +3,7 @@
 // happy path 走域动词；旧 pause_task/unblock_task 用例迁移为 transition_task 等价用例
 // （task-tools-transition Goal #3——旧两工具退役）。
 import { beforeEach, describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { TASK_STATUSES } from "@dsh-forge/lib-api/labels";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
@@ -176,6 +177,22 @@ describe("task_stats slug 可选读数", () => {
     expect(r.byStatus.pending).toBe(2);
     expect(r.unmetPending).toBe(1);
     expect(r.gatedPending).toBe(0);
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const tool = toolOf("stats");
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug"]);
+    expect(tool.parameters.required).toBeUndefined(); // 入参根开放（作者方言隐式）
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(tool.output.schema).toHaveProperty("oneOf");
+  });
+
+  it("入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    const tool = toolOf("stats");
+    await expect(tool.execute({ slug: 123 }, {})).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute({ slug: 123 }, {})).rejects.toThrow(/slug/);
   });
 });
 
