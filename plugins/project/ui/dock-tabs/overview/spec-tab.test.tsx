@@ -25,14 +25,17 @@ import {
 } from './spec-tab.js'
 import { overviewSpecsRpcFactory } from './overview-client.js'
 
-/** 目录列举/根锚定消费切片替身（forgeFs.listDir + forgeDirs.facts——ui rpc 消费切片同型） */
-function rpcStubOf(opts: { root?: string | null; entries?: DirListing['entries']; failListDir?: boolean }): () => Pick<ForgeRpcClient, 'fs' | 'dirs'> {
+/** 目录列举/根锚定消费切片替身（forgeFs.listDir + forgeDirs.facts——ui rpc 消费切片同型）
+ * 路径精确应答：spec 根 = entries ?? byPath[dirPath]；子目录 = byPath[dirPath]，缺席 = 空目录 */
+function rpcStubOf(
+  opts: { root?: string | null; entries?: DirListing['entries']; failListDir?: boolean; byPath?: Record<string, DirListing['entries']> },
+): () => Pick<ForgeRpcClient, 'fs' | 'dirs'> {
   return () => ({
     fs: {
-      listDir: () =>
+      listDir: (dirPath?: string) =>
         opts.failListDir === true
           ? Promise.reject(new Error('目录不可达：Z:/ws/.forge/specs/spec-a（ENOENT）'))
-          : Promise.resolve<DirListing>({ path: 'Z:/ws/.forge/specs/spec-a', parentPath: 'Z:/ws/.forge/specs', entries: opts.entries ?? [] }),
+          : Promise.resolve<DirListing>({ path: dirPath ?? '', parentPath: null, entries: (dirPath === 'Z:/ws/.forge/specs/spec-a' ? opts.entries : undefined) ?? opts.byPath?.[dirPath ?? ''] ?? [] }),
     },
     dirs: {
       facts: () => Promise.resolve([{ dirKey: 'workspaceRoot', dir: opts.root === undefined ? 'Z:/ws' : opts.root, description: '项目工作区根' }]),
@@ -337,10 +340,9 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         toggle!.click()
       })
       await act(async () => {
-        await Promise.resolve()
-      })
-      await act(async () => {
-        await Promise.resolve()
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0)
+        })
       })
       return host
     }
@@ -364,6 +366,43 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       expect(row.querySelector('.dswf-ov-doc-chip')).toBeNull()
       expect(host.querySelectorAll('[data-dswf-ov-spec-file]').length).toBe(3)
     })
+    it('子目录递归列举：行名 = 相对 specs/{slug}/ 的路径，嵌套文件行可点开出同 rel', async () => {
+      const onOpenDoc = vi.fn()
+      const base = 'Z:/ws/.forge/specs/spec-a'
+      const host = await renderSpecTab({
+        makeSpecsClient: specsClientOf(async () => CARDS, async () => DOC_DETAIL),
+        makeRpc: rpcStubOf({
+          byPath: {
+            'Z:/ws/.forge/specs/spec-a': [
+              { name: 'review', path: `${base}/review`, kind: 'dir' },
+              { name: 'walkthrough', path: `${base}/walkthrough`, kind: 'dir' },
+            ],
+            [`${base}/review`]: [{ name: 'report.md', path: `${base}/review/report.md`, kind: 'file' }],
+            [`${base}/walkthrough`]: [{ name: 'record.md', path: `${base}/walkthrough/record.md`, kind: 'file' }],
+          },
+        }),
+        onOpenDoc,
+      })
+      const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+      await act(async () => {
+        toggle!.click()
+      })
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0)
+        })
+      })
+      const docs = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
+      expect(docs.textContent).toContain('文档（5 篇）') // 本体 1 + review/ + 2 嵌套文件 + walkthrough/
+      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/review"]')!.textContent).toContain('review（目录）')
+      const nested = docs.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-file-open=".forge/specs/spec-a/walkthrough/record.md"]')!
+      expect(nested.textContent).toContain('walkthrough/record.md')
+      await act(async () => {
+        nested.click()
+      })
+      expect(onOpenDoc).toHaveBeenCalledWith('specs/spec-a/walkthrough/record.md')
+    })
+
     it('目录空支（entries: [] → 仅本体行——清单计数 1）', async () => {
       const host = await renderWithFiles({})
       const files = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
@@ -411,10 +450,9 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         toggle!.click()
       })
       await act(async () => {
-        await Promise.resolve()
-      })
-      await act(async () => {
-        await Promise.resolve()
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0)
+        })
       })
       expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).toContain('logo.png')
       expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/data.bin"]')?.textContent).toContain('data.bin')

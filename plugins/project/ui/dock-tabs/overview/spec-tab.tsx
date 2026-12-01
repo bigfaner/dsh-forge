@@ -14,7 +14,8 @@
 // 提案域同款差异，非漂移）；搜索 = 服务端承载（list search 参透传——Hard Rule）。
 // 1.2 增强（overview-dockkit-alignment）：文档区目录列举——spec.md 本体行保留既有文档入口，
 // 其余条目逐行呈现（dsh-forge 文档行同形：图标 + 文件名 [+（状态）] + 行尾 ›，无类型
-// chip；子目录行静态、无查看入口——listDir 契约扩展后混合入列，经 DirEntry.kind 分流）。数据源 = forgeDirs.facts workspaceRoot
+// chip；子目录行静态、无查看入口——listDir 契约扩展后混合入列，经 DirEntry.kind 分流；
+// 子树递归列举，行名 = 相对 specs/{slug}/ 的路径）。数据源 = forgeDirs.facts workspaceRoot
 // 锚定 + forgeFs.listDir 列 relPath 所在目录（既有 @Remote 零新端点）；列举失败 = fail-soft
 // 单行降级 + diag 留痕（不阻断元数据区渲染）。查看通道官方唯一径（2.8 用户裁决
 // 2026-11-24：文档打开沿用官方渠道）：文档行/目录列举文件点击 = onOpenDoc → 官方
@@ -140,7 +141,10 @@ export function specSessionRequest(
   return { prefill: lines.join('\n') }
 }
 
-/** spec 目录其余条目列举（本体行与 spec.md 过滤——展开区文档清单与预填共用单源） */
+/**
+ * spec 目录其余条目列举（本体行与 spec.md 过滤——展开区文档清单与预填共用单源）。
+ * 递归全子树（对齐提案子 tab）：name = 相对 specs/{slug}/ 的 posix 路径；子目录行入列后继续下钻。
+ */
 async function loadSpecDirEntries(
   client: Pick<ForgeRpcClient, 'fs' | 'dirs'>,
   projectId: string,
@@ -150,11 +154,23 @@ async function loadSpecDirEntries(
   const facts = await client.dirs.facts(projectId)
   const root = facts.find((row) => row.dirKey === 'workspaceRoot')?.dir ?? null
   if (root === null) throw new Error('workspaceRoot 解析缺席')
-  const listing: DirListing = await client.fs.listDir(absSpecDirOf(root, dirRel))
   const docBase = docBaseNameOf(doc.relPath)
-  return listing.entries
-    .filter((entry) => entry.name !== docBase && entry.name !== 'spec.md')
-    .map((entry) => ({ name: entry.name, rel: joinSpecFileRel(dirRel, entry.name), kind: entry.kind }))
+  const out: { name: string; rel: string; kind?: 'dir' | 'file' }[] = []
+  const visited = new Set<string>()
+  const walk = async (subRel: string): Promise<void> => {
+    const abs = absSpecDirOf(root, [dirRel, subRel].filter(Boolean).join('/'))
+    if (visited.has(abs)) return // 回环防线（同一目录只列一次）
+    visited.add(abs)
+    const listing: DirListing = await client.fs.listDir(abs)
+    for (const entry of listing.entries) {
+      const name = joinSpecFileRel(subRel, entry.name)
+      if (subRel === '' && (entry.name === docBase || entry.name === 'spec.md')) continue
+      out.push({ name, rel: joinSpecFileRel(dirRel, name), kind: entry.kind })
+      if (entry.kind === 'dir') await walk(name)
+    }
+  }
+  await walk('')
+  return out
 }
 
 export interface SpecStatusChipsProps {
