@@ -7,11 +7,16 @@ import {
   renderSpecStageSection,
   renderStageSectionInto,
   renderSpecCollabSection,
+  renderPendingAcceptanceNotice,
 } from "../../host/collab/sections.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { SPEC_STATES, type SpecStatus } from "../../host/domain/status-machines.js";
 import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
+
+/** 告知正文（prompt-sections 第五节逐字）。 */
+const PENDING_ACCEPTANCE_BODY =
+  "请告知用户。用户明示验收通过后，对相应 spec 执行 transition_spec 到 completed；退回须附理由。未得到用户指令前不做任何流转。已经告知过而用户未回应时，不重复催促。";
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
@@ -406,6 +411,159 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
 
   it("挂起中的无锚进入使段即刻为起步状态段（日志仍非协作）", () => {
     expect(buildSection({ logged: INACTIVE, pending: ACTIVE_NO_ANCHOR }).text).toContain("当前未关联 spec");
+  });
+});
+
+// ─────────────────────────── 待验收告知（spec-stage-handoff prompt-sections 第五节） ───────────────────────────
+
+describe("renderPendingAcceptanceNotice（纯渲染：待验收 slug 清单 → 告知文本）", () => {
+  it("清单为空 → 空串", () => {
+    expect(renderPendingAcceptanceNotice([])).toBe("");
+  });
+
+  it("单 slug → 首行、有序列表一行、告知正文逐字", () => {
+    expect(renderPendingAcceptanceNotice(["user-auth-refactor"])).toBe([
+      "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：",
+      "1. user-auth-refactor",
+      PENDING_ACCEPTANCE_BODY,
+    ].join("\n"));
+  });
+
+  it("清单逐行列出、序号从 1 连续、行尾无句号、无尖括号占位", () => {
+    const lines = renderPendingAcceptanceNotice(["alpha", "beta"]).split("\n");
+    expect(lines.slice(1, -1)).toEqual(["1. alpha", "2. beta"]);
+    expect(lines.at(-1)).not.toMatch(/[a-z]\.$/);
+    expect(renderPendingAcceptanceNotice(["alpha", "beta"])).not.toContain("<");
+  });
+});
+
+describe("待验收告知与状态段的组合（四象限：激活/未激活 × 有/无待验收）", () => {
+  const WITH_NOTICE = ["user-auth-refactor"];
+  /** 去掉告知块与其后换行后的余文。 */
+  const afterNotice = (text: string): string => {
+    const noticeWithBreak = `${renderPendingAcceptanceNotice(WITH_NOTICE)}\n`;
+    expect(text.startsWith(noticeWithBreak)).toBe(true);
+    return text.slice(noticeWithBreak.length);
+  };
+
+  const QUADRANTS: ReadonlyArray<readonly [ForgeSpecState, readonly string[], string]> = [
+    [{ active: true, slug: "order-export" }, WITH_NOTICE, "激活 × 有待验收"],
+    [INACTIVE, WITH_NOTICE, "未激活 × 有待验收"],
+    [{ active: true, slug: "order-export" }, [], "激活 × 无待验收"],
+    [INACTIVE, [], "未激活 × 无待验收"],
+  ];
+
+  it("表驱动：有待验收 → 含告知；无待验收 → 不含告知", () => {
+    for (const [state, slugs, label] of QUADRANTS) {
+      const text = renderSpecStageSection(state, anchorOf("draft"), SPECS_DIR, slugs);
+      expect(text.includes("【Spec 待验收】"), label).toBe(slugs.length > 0);
+    }
+  });
+
+  it("未激活 × 有待验收：状态段只有告知；协作总纲段为空", () => {
+    const notice = renderPendingAcceptanceNotice(WITH_NOTICE);
+    expect(renderSpecStageSection(INACTIVE, undefined, SPECS_DIR, WITH_NOTICE)).toBe(notice);
+    expect(renderSpecCollabSection(INACTIVE)).toBe("");
+  });
+
+  it("未激活 × 无待验收：两段均为空串", () => {
+    expect(renderSpecStageSection(INACTIVE, undefined, SPECS_DIR)).toBe("");
+    expect(renderSpecCollabSection(INACTIVE)).toBe("");
+  });
+
+  it("激活 × 有待验收：告知在前，其后逐字等于不含告知的状态段（告知排在阶段规则之前）", () => {
+    const state: ForgeSpecState = { active: true, slug: "order-export" };
+    const stage = renderSpecStageSection(state, anchorOf("awaiting_acceptance"), SPECS_DIR, []);
+    const text = renderSpecStageSection(state, anchorOf("awaiting_acceptance"), SPECS_DIR, WITH_NOTICE);
+    expect(text).toBe(`${renderPendingAcceptanceNotice(WITH_NOTICE)}\n${stage}`);
+    expect(text.indexOf("【Spec 待验收】")).toBeLessThan(text.indexOf("【验收规则】"));
+    // 无锚起步与锚失效两种形态同样前置
+    for (const [anchor, specsDir] of [[undefined, SPECS_DIR], [undefined, undefined]] as const) {
+      expect(afterNotice(renderSpecStageSection(ACTIVE_NO_ANCHOR, anchor, specsDir, WITH_NOTICE)))
+        .toBe(renderSpecStageSection(ACTIVE_NO_ANCHOR, anchor, specsDir));
+    }
+  });
+
+  it("激活 × 无待验收：状态段逐字等于不传清单的形态（默认参数不改变既有输出）", () => {
+    const state: ForgeSpecState = { active: true, slug: "order-export" };
+    expect(renderSpecStageSection(state, anchorOf("draft"), SPECS_DIR, []))
+      .toBe(renderSpecStageSection(state, anchorOf("draft"), SPECS_DIR));
+  });
+});
+
+describe("makeSpecStageSection 求值体：交接标记现查 spec 表决定告知", () => {
+  const session = { header: { cwd: "Z:\\project\\demo" } };
+  const context = { agent: { id: "s1", session } };
+  /** spec 表替身：order-export 待验收、alpha 待验收、spec-review 草稿、gone 查不到。 */
+  const specTable: Record<string, SpecStatus> = {
+    "order-export": "awaiting_acceptance",
+    alpha: "awaiting_acceptance",
+    "spec-review": "draft",
+  };
+
+  function stageText(logged: ForgeSpecState, ctx: unknown = context): string {
+    const section = makeSpecStageSection({
+      pending: new PendingSpecIntents(),
+      stateOf: () => logged,
+      querySpec: (slug) => specTable[slug],
+      queryAnchor: () => anchorOf("draft"),
+    });
+    return section.text(ctx as never);
+  }
+
+  it("标记中有待验收的 → 注入告知，只列待验收的、按 slug 升序（标记序 alpha 在后也升序）", () => {
+    const lines = stageText({ active: true, slug: "spec-review", handoffs: ["order-export", "gone", "alpha", "spec-review"] }).split("\n");
+    expect(lines.slice(0, 4)).toEqual([
+      "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：",
+      "1. alpha",
+      "2. order-export",
+      PENDING_ACCEPTANCE_BODY,
+    ]);
+  });
+
+  it("未激活但标记中有待验收的 → 状态段只有告知", () => {
+    expect(stageText({ active: false, slug: "order-export", handoffs: ["order-export"] }))
+      .toBe(renderPendingAcceptanceNotice(["order-export"]));
+  });
+
+  it("标记里的 spec 都不是待验收（草稿/查不到）→ 不注入告知", () => {
+    expect(stageText({ active: true, slug: "spec-review", handoffs: ["spec-review", "gone"] }))
+      .not.toContain("【Spec 待验收】");
+    expect(stageText(INACTIVE)).not.toContain("【Spec 待验收】");
+  });
+
+  it("交接标记取日志折叠态：挂起意图不携带标记，挂起中的退出不丢告知", () => {
+    const pending = new PendingSpecIntents();
+    pending.set(session, INACTIVE);
+    const section = makeSpecStageSection({
+      pending,
+      stateOf: () => ({ active: true, slug: "spec-review", handoffs: ["order-export"] }),
+      querySpec: (slug) => specTable[slug],
+      queryAnchor: () => anchorOf("draft"),
+    });
+    expect(section.text(context as never)).toBe(renderPendingAcceptanceNotice(["order-export"]));
+  });
+
+  it("每步现查：spec 表流转到 completed 后下一步不再告知", () => {
+    const logged: ForgeSpecState = { active: false, slug: "order-export", handoffs: ["order-export"] };
+    specTable["order-export"] = "awaiting_acceptance";
+    expect(stageText(logged)).toContain("【Spec 待验收】");
+    specTable["order-export"] = "completed";
+    expect(stageText(logged)).toBe("");
+  });
+
+  it("子会话装配：有待验收也恒为空串；waterfall 重渲染不恢复", () => {
+    const sub = { agent: { id: "child-s", session: { header: { origin: "subagent" } } } };
+    expect(stageText({ active: false, slug: "order-export", handoffs: ["order-export"] }, sub)).toBe("");
+    const deps = {
+      pending: new PendingSpecIntents(),
+      stateOf: () => ({ active: true, slug: "order-export", handoffs: ["order-export"] as const }),
+      querySpec: (slug: string) => specTable[slug],
+      queryAnchor: () => anchorOf("awaiting_acceptance"),
+    };
+    const assembly = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: makeSpecStageSection(deps).text(sub as never) }] };
+    renderStageSectionInto(assembly, deps, sub as never, SPECS_DIR);
+    expect(assembly.sections[0]!.text).toBe("");
   });
 });
 

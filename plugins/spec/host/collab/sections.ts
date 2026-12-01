@@ -1,6 +1,8 @@
-// forge:spec 提示段渲染（spec-stage-handoff prompt-sections 第一节）：
-// 协作总纲——处于协作状态时非空、否则空串；正文是不含阶段参数的常量文本，只有段首行
+// forge:spec 提示段渲染（spec-stage-handoff prompt-sections 第一至五节）：
+// 协作总纲（forge:spec）——处于协作状态时非空、否则空串；正文是不含阶段参数的常量文本，只有段首行
 // 随有无锚变化（无锚「当前无锚」/ 有锚「当前锚 <slug>」）；状态信息一律不进本段。
+// 状态段（forge:spec-state）——待验收告知（有则前置，与协作状态无关）+ 状态段头 + 阶段规则；
+// 非协作态且无告知时两段均为空串，子会话装配恒为空串。
 // 段以 text(context) 函数形态注册——每步求值时经 effectiveState 叠加读（挂起意图优先，
 // 否则投影折叠态）取会话的生效状态。
 // 渲染本体为纯函数（renderSpecCollabSection）：输入生效状态，输出段文本；
@@ -8,8 +10,7 @@
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import type { SpecAnchorSnapshot } from "../domain/specs/service.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
-import type { ForgeSpecState } from "./projection.js";
-import { SPEC_STAGE_LABELS } from "./projection.js";
+import { SPEC_STAGE_LABELS, handoffsOf, type ForgeSpecState } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
 import { effectiveState } from "./effective-state.js";
 import { isSubagentAssembly, sessionCwdOf } from "../prompt/index.js";
@@ -91,7 +92,7 @@ export interface SpecCollabSectionDeps {
   readonly pending: PendingSpecIntents;
   /** 投影折叠态读取缝（await 后的就绪句柄 stateOf 同签名）。 */
   readonly stateOf: (session: object) => ForgeSpecState;
-  /** spec 表查询缝（每步现查零缓存——状态段按锚取当前阶段）。 */
+  /** spec 表查询缝（每步现查零缓存——待验收告知按交接标记逐个取当前状态）。 */
   readonly querySpec: SpecStatusQuery;
   /** 状态段头查询缝（每步现查零缓存——状态段按锚取状态 / 挂链 / 进入时间）。 */
   readonly queryAnchor: SpecAnchorQuery;
@@ -196,21 +197,63 @@ function renderNextActions(specStatus: SpecStatus): string {
 }
 
 /**
- * forge:spec-state 段渲染纯函数 = 状态段头 + 当前阶段规则 + 「接下来可做」。
- * 非协作态 → 空串；无锚（起步）→ 起步状态段；有锚 → 先出状态段头（锚查不到 = 仅
- * 「已失效」一行、不接规则），再接阶段规则与「接下来可做」（prompt-sections 第三节逐阶段）。
+ * forge:spec-state 段渲染纯函数 = 待验收告知（有则前置）+ 状态段头 + 当前阶段规则 + 「接下来可做」。
+ * 非协作态 → 只可能有待验收告知，否则空串；无锚（起步）→ 起步状态段；有锚 → 先出状态段头
+ * （锚查不到 = 仅「已失效」一行、不接规则），再接阶段规则与「接下来可做」（prompt-sections 第三节）。
  */
 export function renderSpecStageSection(
   state: ForgeSpecState,
   anchor: SpecAnchorSnapshot | undefined,
   specsDir: SpecsDir = undefined,
+  pendingAcceptance: readonly string[] = [],
 ): string {
-  if (!state.active) return "";
+  const notice = renderPendingAcceptanceNotice(pendingAcceptance);
+  if (!state.active) return notice;
+  const stage = renderCollabStageSection(state, anchor, specsDir);
+  return notice === "" ? stage : `${notice}\n${stage}`;
+}
+
+/** 协作态的状态段（不含待验收告知）：无锚起步段，或状态段头 + 阶段规则。 */
+function renderCollabStageSection(
+  state: ForgeSpecState,
+  anchor: SpecAnchorSnapshot | undefined,
+  specsDir: SpecsDir,
+): string {
   if (state.slug === null) return renderSpecStartSection(specsDir);
   // 有锚：段头恒出（查不到 = 仅失效一行）；规则部分按阶段取，拼在段头之后
   const header = renderSpecStatusHeader(state.slug, anchor);
   const body = renderSpecStageBody(state.slug, anchor?.specStatus, specsDir);
   return body === "" ? header : `${header}\n${body}`;
+}
+
+// ────────────────────────── 待验收告知（prompt-sections 第五节） ──────────────────────────
+
+/** 告知首行。 */
+const PENDING_ACCEPTANCE_HEADING = "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：";
+
+/** 告知正文（逐字）。 */
+const PENDING_ACCEPTANCE_BODY =
+  "请告知用户。用户明示验收通过后，对相应 spec 执行 transition_spec 到 completed；退回须附理由。未得到用户指令前不做任何流转。已经告知过而用户未回应时，不重复催促。";
+
+/**
+ * 待验收告知纯函数：slug 清单以 Markdown 有序列表逐行列出（序号从 1 起、行尾无句号），
+ * 首行与正文逐字取 prompt-sections 第五节；清单为空 → 空串（不输出这一段）。
+ * 调用方保证清单已按 slug 升序。
+ */
+export function renderPendingAcceptanceNotice(slugs: readonly string[]): string {
+  if (slugs.length === 0) return "";
+  const list = slugs.map((slug, index) => `${index + 1}. ${slug}`);
+  return [PENDING_ACCEPTANCE_HEADING, ...list, PENDING_ACCEPTANCE_BODY].join("\n");
+}
+
+/**
+ * 交接标记中当前为待验收的 slug（升序）：每个标记经 spec 表查询缝现查零缓存——
+ * 日志标记只是线索，以 spec 表为准；查不到或非待验收的不列。
+ */
+function pendingAcceptanceOf(handoffs: readonly string[], querySpec: SpecStatusQuery): string[] {
+  return handoffs
+    .filter((slug) => querySpec(slug) === "awaiting_acceptance")
+    .sort();
 }
 
 /**
@@ -297,8 +340,10 @@ export function specStageSectionText(
   const state = effectiveState(pending ?? null, logged);
   // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
   const cwd = sessionCwdOf(context);
-  if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir);
-  return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir);
+  // 交接标记只存在于日志折叠态（挂起意图不携带）——取 logged 而非叠加读结果
+  const pendingAcceptance = pendingAcceptanceOf(handoffsOf(logged), deps.querySpec);
+  if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir, pendingAcceptance);
+  return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir, pendingAcceptance);
 }
 
 /** 官方 PromptAssembly 消费子面（system-prompt/assemble waterfall 载荷——sections 可变） */
