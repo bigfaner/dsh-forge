@@ -1634,6 +1634,19 @@ export const FORGE_PLUGIN_EVENT_TYPES = [
 
 export type ForgePluginEventType = (typeof FORGE_PLUGIN_EVENT_TYPES)[number]
 
+/**
+ * spec → 任务循环交接事件的类型名（会话事件——写入方 task-loop，折叠识别方 spec 插件；
+ * 与 'forge/progress'、'forge/spec' 同族）。不并入 FORGE_PLUGIN_EVENT_TYPES：那是
+ * logs/{slug}.jsonl 台账行的 type 值域，会话事件是另一个值域。与官方会话事件类型的
+ * 声明合并在插件侧做。
+ */
+export const SPEC_HANDOFF_EVENT_TYPE = 'forge/spec-handoff' as const
+
+/** 交接事件载荷（spec 由已批准转入实现中时写入；slug = 转入实现中的 spec） */
+export interface SpecHandoffEventPayload {
+  readonly slug: string
+}
+
 // ─────────────────────────── RPC 负载映射（键 = channels.ts 族常量键） ───────────────────────────
 
 /** forge:tasks/* 请求负载（键 = TASKS_CHANNELS 键；写动词 add/claim/submit 不在此面——tool 专属） */

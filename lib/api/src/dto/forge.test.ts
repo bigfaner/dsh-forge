@@ -27,6 +27,7 @@ import {
   MODES,
   PAUSE_TASK_TRANSITION,
   REASONING_LEVELS,
+  SPEC_HANDOFF_EVENT_TYPE,
 } from './forge.js'
 import type { BeforeSuccessorAllowedStatus, ExpertsSettings, ReasoningEffortLevel } from './forge.js'
 import type { ProjectPatch, ProjectSummary } from './project.js'
@@ -67,6 +68,7 @@ import type {
   QueryTaskResult,
   SessionTaskLinkCard,
   SettingsChannelRequests,
+  SpecHandoffEventPayload,
   SettingsChannelResponses,
   SetProposalModeInput,
   TaskCard,
@@ -492,6 +494,23 @@ describe('AC3 ForgePluginEvent 两层事件联合（Interface 3：信封 × 八�
     expect(failed.failureReason).toContain('spawn 失败')
     const replayed: TriageOutcomePayload = { taskKey: 'm3/1.1', attempt: 1, outcome: 'wait-external' }
     expect(replayed.replayed).toBeUndefined() // 重放径不发 decided——replayed 缺席 = 非重放（本次执行有 decided 行在先）
+  })
+})
+
+describe('spec-stage-handoff 交接事件契约（Interface 3 旁支：会话事件，非插件台账事件）', () => {
+  it('类型名常量（task-loop 写入与 spec 折叠识别共用同一字面量）', () => {
+    expect(SPEC_HANDOFF_EVENT_TYPE).toBe('forge/spec-handoff')
+  })
+
+  it('载荷 schema：slug 必填且为 string（缺 slug 即编译期红）', () => {
+    const payload: SpecHandoffEventPayload = { slug: 'spec-stage-handoff' }
+    expect(payload.slug).toBe('spec-stage-handoff')
+    expectTypeOf<SpecHandoffEventPayload['slug']>().toEqualTypeOf<string>()
+    expectTypeOf<{ slug: string }>().toMatchTypeOf<SpecHandoffEventPayload>()
+  })
+
+  it('不并入 FORGE_PLUGIN_EVENT_TYPES（会话事件与 logs/{slug}.jsonl 台账行是两个值域）', () => {
+    expect(FORGE_PLUGIN_EVENT_TYPES).not.toContain(SPEC_HANDOFF_EVENT_TYPE)
   })
 })
 
