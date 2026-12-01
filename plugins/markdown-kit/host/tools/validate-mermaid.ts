@@ -1,4 +1,5 @@
-// validate_mermaid tool 壳（定位：装配——schema（source?/docRel?/format? 双模互斥）+
+// validate_mermaid tool 壳（定位：装配——经官方 defineTool 定义（AGENTS §1.10：入参与输出
+// schema 为唯一真源，返回值类型由 output.schema 推导）——schema（source?/docRel?/format? 双模互斥）+
 // 路由到 ./validate 裁决 + typed error 归一（tool-error 语义）。壳零业务逻辑：
 // fence 提取/头词探测/引擎裁决全在 ./validate 单源——本文件只做入参形状收窄、
 // docRel 文件读取缝（注入缺省 node:fs）与裁决值透传。typed error 统一
@@ -9,7 +10,8 @@
 // （workspace.ts 单源 assertRelUnderRoot——F-2 DRY 收口），四面反例拒绝先于任何 IO。
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { MermaidToolDefinition, TextContentBlock, ToolExecFace } from '../faces.js'
+import { defineTool, type InferValue, type ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
+import type { MermaidToolDefinition, TextContentBlock } from '../faces.js'
 import { validateDocFences, validateSource, type DocVerdict, type SourceVerdict } from '../validate/index.js'
 import { assertRelUnderRoot, isRelPathError, sessionCwdOf } from './workspace.js'
 
@@ -90,7 +92,7 @@ export function parseValidateMermaidArgs(args: unknown): ValidateMermaidToolArgs
 }
 
 /** 裁决值 → 模型可见文本（纯投影——两态逐行） */
-export function renderVerdict(value: SourceVerdict | DocVerdict): readonly TextContentBlock[] {
+export function renderVerdict(value: SourceVerdict | DocVerdict): TextContentBlock[] {
   const lines: string[] = []
   if ('fences' in value) {
     if (value.fences.length === 0) {
@@ -109,20 +111,24 @@ export function renderVerdict(value: SourceVerdict | DocVerdict): readonly TextC
   return [{ type: 'text', text: lines.join('\n') }]
 }
 
-/** 注册面输出 schema（source 裁决 | doc 裁决两支 oneOf——零 fence doc = fences 空数组命中第二支） */
-const VALIDATE_MERMAID_OUTPUT_SCHEMA = {
+/**
+ * 注册面输出 schema（ValueSchemaSpec 方言——defineTool 唯一真源；source 裁决 | doc 裁决
+ * 两成功支 oneOf，零 fence doc = fences 空数组命中第二支；失败走 throw，不设失败 DTO 支）。
+ * 顶层严格（additionalProperties:false），嵌套 object 开放（additionalProperties:true——
+ * 行对象经变量传入时宿主按 false 会剥键拒收），requiredness 逐属性声明。
+ */
+const VALIDATE_MERMAID_OUTPUT_SPEC = {
   oneOf: [
     {
       type: 'object',
       additionalProperties: false,
       properties: {
-        ok: { type: 'boolean' },
-        format: { type: 'string' },
+        ok: { type: 'boolean', required: true },
+        format: { type: 'string', required: true },
         line: { type: 'integer' },
         message: { type: 'string' },
         unsupported: { type: 'boolean' },
       },
-      required: ['ok', 'format'],
     },
     {
       type: 'object',
@@ -130,23 +136,26 @@ const VALIDATE_MERMAID_OUTPUT_SCHEMA = {
       properties: {
         fences: {
           type: 'array',
+          required: true,
           items: {
             type: 'object',
+            additionalProperties: true,
             properties: {
-              line: { type: 'integer' },
-              format: { type: 'string' },
-              ok: { type: 'boolean' },
+              line: { type: 'integer', required: true },
+              format: { type: 'string', required: true },
+              ok: { type: 'boolean', required: true },
               message: { type: 'string' },
               unsupported: { type: 'boolean' },
             },
-            required: ['line', 'format', 'ok'],
           },
         },
       },
-      required: ['fences'],
     },
   ],
-} as const
+} satisfies ValueSchemaSpec
+
+/** 输出值类型（output.schema 推导——execute 返回值与 render 入参同源） */
+type ValidateMermaidValue = InferValue<typeof VALIDATE_MERMAID_OUTPUT_SPEC>
 
 /** docRel 文件读取缝（注入点——单测替身；缺省 = node:fs 同步读；入参 = 守卫解析后的 workspace 根下绝对路径） */
 export interface ValidateMermaidToolDeps {
@@ -156,23 +165,22 @@ export interface ValidateMermaidToolDeps {
 /** tool 定义工厂 */
 export function createValidateMermaidTool(deps: ValidateMermaidToolDeps = {}): MermaidToolDefinition {
   const readDocFile = deps.readDocFile ?? ((docRel: string) => readFileSync(docRel, 'utf8'))
-  return {
+  return defineTool({
     name: MERMAID_TOOL_NAME,
     description:
       'Validate a mermaid diagram source or every ```mermaid fence in a markdown document. Pass source with the raw diagram text (single diagram), or docRel with a document path relative to the workspace to check all fences at once (line numbers reference the fence start). Returns ok/format per verdict, or line + message for invalid sources; unknown diagram heads are reported as unsupported instead of silently failing.',
+    // format 不声明 enum：词表校验留在 parseValidateMermaidArgs（ERR_INVALID_ARGS）
     parameters: {
-      type: 'object',
-      properties: {
-        source: { type: 'string', description: 'Raw mermaid diagram text to validate (single diagram). Mutually exclusive with docRel.' },
-        docRel: {
-          type: 'string',
-          description: 'Document path relative to the workspace root; every ```mermaid fence in it is verdicted. Mutually exclusive with source.',
-        },
-        format: { type: 'string', description: `Engine override; omit for auto head-word detection. One of [${FORMAT_VOCABULARY.join(', ')}].` },
+      source: { type: 'string', description: 'Raw mermaid diagram text to validate (single diagram). Mutually exclusive with docRel.' },
+      docRel: {
+        type: 'string',
+        description: 'Document path relative to the workspace root; every ```mermaid fence in it is verdicted. Mutually exclusive with source.',
       },
+      format: { type: 'string', description: `Engine override; omit for auto head-word detection. One of [${FORMAT_VOCABULARY.join(', ')}].` },
     },
-    output: { schema: VALIDATE_MERMAID_OUTPUT_SCHEMA, render: (_args, value) => renderVerdict(value as SourceVerdict | DocVerdict) },
-    async execute(args: unknown, exec?: ToolExecFace): Promise<SourceVerdict | DocVerdict> {
+    output: { schema: VALIDATE_MERMAID_OUTPUT_SPEC, render: (_args, value) => renderVerdict(value) },
+    // 官方 defineTool 先 validate(args)：形状不合法抛 ToolArgsError；以下只承载双模互斥与词表
+    async execute(args, exec?) {
       const parsed = parseValidateMermaidArgs(args)
       try {
         if (parsed.source !== undefined) {
@@ -212,12 +220,13 @@ export function createValidateMermaidTool(deps: ValidateMermaidToolDeps = {}): M
           }
           throw e
         }
-        return await validateDocFences(doc)
+        // 嵌套开放推导类型带索引签名，FenceVerdict（interface）无隐式索引签名——逐键兼容，收窄不拷贝
+        return (await validateDocFences(doc)) as ValidateMermaidValue
       } catch (e) {
         if (isValidateMermaidError(e)) throw e
         // typed error 归一：引擎/读取层意外错误不裸抛（tool-error 语义单点承载）
         throw new ValidateMermaidError('ERR_MERMAID_ENGINE', `${MERMAID_TOOL_NAME}: ${e instanceof Error ? e.message : String(e)}`)
       }
     },
-  }
+  })
 }

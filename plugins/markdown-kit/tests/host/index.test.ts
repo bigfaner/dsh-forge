@@ -1,15 +1,17 @@
 // 1.4 单测 —— 插件入口自注册（注册 pin，镜像 plugin-forge-spec/plugin.test.ts 模式：
 // 结构化最小面替身 ToolRuntime 断言注册面）。覆盖：
 // - AC1：插件 apply 内 ctx.tools.register(validate_mermaid) 恰一注册（注册名与列序）
-// - AC2：ctx 经 faces.ts 结构化窄类型——包零 @deepseek-ai 运行时依赖（package.json 锚）
+// - AC2：ctx 经 faces.ts 结构化窄类型——包零 @deepseek-ai 运行时依赖（package.json 锚；dsh-tools 仅为
+//   构建期 devDependency，validate_mermaid 经 defineTool 定义）
 // - AC3：工具名 validate_mermaid 字面量单源导出
 // - AC4：source/docRel 入参经形状校验路由到 ./validate 裁决（壳零业务逻辑 + typed error 归一）
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import mdMermaidPlugin, { MD_MERMAID_PLUGIN_NAME } from '../../host/index.js'
-import { MERMAID_TOOL_NAME, ValidateMermaidError, isValidateMermaidError } from '../../host/tools/validate-mermaid.js'
+import { MERMAID_TOOL_NAME, isValidateMermaidError } from '../../host/tools/validate-mermaid.js'
 import { CONVERT_TOOL_NAME } from '../../host/tools/convert-document.js'
 import { GET_MD_OUTLINE } from '../../host/tools/get-outline.js'
 import type { MermaidToolDefinition } from '../../host/faces.js'
@@ -42,15 +44,13 @@ describe('AC2 faces 结构化窄类型（零 dsh 运行时依赖）', () => {
     expect([...mdMermaidPlugin.inject]).toEqual(['tools'])
   })
 
-  it('package.json 零 @deepseek-ai 行（faces.ts 结构化消费的依赖面锚）', () => {
+  it('package.json 运行期依赖零 @deepseek-ai 行（dsh-tools 仅为构建期 devDependency，经 defineTool 内联）', () => {
     const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')) as {
       dependencies?: Record<string, string>
-      devDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
     }
     const all = Object.keys({
       ...pkg.dependencies,
-      ...pkg.devDependencies,
       ...pkg.peerDependencies,
     })
     expect(all.filter((n) => n.startsWith('@deepseek-ai/'))).toEqual([])
@@ -131,17 +131,22 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     await expect(tool?.execute({})).rejects.toSatisfy(
       (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
     )
-    await expect(tool?.execute('not-an-object')).rejects.toBeInstanceOf(ValidateMermaidError)
     dispose()
   })
 
-  it('source 非法形状（非 string）→ typed error ERR_INVALID_ARGS；format 出词表同径', async () => {
+  it('参数形状不合法（非对象 / source 非 string）→ 官方前置校验 ToolArgsError（defineTool 先 validate(args)）', async () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
-    await expect(tool?.execute({ source: 42 })).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
-    )
+    await expect(tool?.execute('not-an-object')).rejects.toBeInstanceOf(ToolArgsError)
+    await expect(tool?.execute({ source: 42 })).rejects.toBeInstanceOf(ToolArgsError)
+    dispose()
+  })
+
+  it('format 出词表 → typed error ERR_INVALID_ARGS（parameters 不声明 enum，词表校验留在 execute 内）', async () => {
+    const rt = new TempRuntime()
+    const dispose = mdMermaidPlugin(rt.ctx())
+    const tool = rt.registeredTools[0]
     await expect(tool?.execute({ source: 'flowchart TD\n A-->B', format: 'plantuml' })).rejects.toSatisfy(
       (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
     )

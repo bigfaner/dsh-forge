@@ -1,7 +1,8 @@
 // @dsh-forge/markdown-kit —— 插件入口（Node，cordis loader 装载面）。
 // 形态：Cordis Plugin.Function（loader 只认 default 导出，core/index.ts 同型）：
 //   inject = ['tools'] —— 唯一消费面为 dsh 官方 tool 注册面（结构化窄类型见 ./faces.ts，
-//   零 dsh 运行时依赖——plugin-forge-spec 同法）。装配：validateMermaid + convertDocument
+//   零 dsh 运行时依赖——plugin-forge-spec 同法；validate_mermaid 经官方 defineTool 定义，
+//   dsh-tools 为构建期 devDependency、随 host bundle 内联）。装配：validateMermaid + convertDocument
 //   + getOutline 三 tool 恰各一注册（tools.register），交出合并 disposer（fiber 卸载即全注销）。
 import type { MermaidPluginContextFace } from './faces.js'
 import { createValidateMermaidTool, type ValidateMermaidToolDeps } from './tools/validate-mermaid.js'

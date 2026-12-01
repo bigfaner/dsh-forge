@@ -52,18 +52,27 @@ export interface ToolExecFace {
   readonly agent?: ToolAgentFace
 }
 
-/** 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute） */
+/**
+ * defineTool 产物的参数面（官方 ToolDefinition.parameters 的宽记录形状——
+ * parameterSchemaSpecToJsonSchema 投影，逐属性 required:true 编译为 required 名单）。
+ */
+export type DefinedToolParameters = Readonly<Record<string, unknown>>
+
+/**
+ * 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute）。
+ * 手写工具给 ToolParametersSchema，经 defineTool 定义的工具给 DefinedToolParameters——两者结构兼容。
+ */
 export interface MermaidToolDefinition {
   readonly name: string
   readonly description: string
-  readonly parameters: ToolParametersSchema
+  readonly parameters: ToolParametersSchema | DefinedToolParameters
   readonly output: {
     /** 原始 JSON Schema（官方 enforced subset；registry 对成功值强制校验） */
     readonly schema: unknown
-    /** 已验证规范化值 → 模型可见内容（纯投影） */
-    render(args: unknown, value: unknown): readonly TextContentBlock[]
+    /** 已验证规范化值 → 模型可见内容（纯投影；非 text 块形状由官方 ContentBlock 定义） */
+    render(args: unknown, value: unknown): readonly unknown[]
   }
-  /** execute 第二参 = 执行上下文（官方 ToolRunContext 注入——validateMermaid 不消费，可选） */
+  /** execute 第二参 = 执行上下文（官方 ToolRunContext 注入——validate_mermaid 仅消费会话 cwd 锚，可选） */
   execute(args: unknown, exec?: ToolExecFace): Promise<unknown>
 }
 
