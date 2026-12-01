@@ -263,8 +263,9 @@ function stringProp(literal, name) {
   return p !== undefined && ts.isPropertyAssignment(p) && ts.isStringLiteral(p.initializer) ? p.initializer.text : undefined
 }
 
-function visitSchemaNode(literal, sf, checker, seen, error, violations) {
-  if (stringProp(literal, 'type') === 'object') {
+/** isTop：顶层（含 oneOf 分支根）放行 additionalProperties: false——只查顶层以下的嵌套 object */
+function visitSchemaNode(literal, sf, checker, seen, error, violations, isTop = false) {
+  if (!isTop && stringProp(literal, 'type') === 'object') {
     const ap = propMap(literal).get('additionalProperties')
     const open = ap !== undefined && ts.isPropertyAssignment(ap) && ap.initializer.kind === ts.SyntaxKind.TrueKeyword
     if (!open) violations.push(`${at(sf, ap ?? literal)}: ${MSG_RULE2}`)
@@ -323,7 +324,7 @@ function lintFile(filePath, checker) {
         if (schemaInit !== undefined && ts.isPropertyAssignment(schemaInit)) {
           const seen = new Set()
           for (const top of topSchemaNodes(schemaInit.initializer, sf, checker, seen, error)) {
-            visitSchemaNode(top, sf, checker, seen, error, violations)
+            visitSchemaNode(top, sf, checker, seen, error, violations, true)
           }
         }
       }

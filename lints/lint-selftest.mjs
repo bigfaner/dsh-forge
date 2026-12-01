@@ -128,6 +128,18 @@ const FIXTURES = [
     code: `.x { padding: 6px; /* dsw-raw 自测豁免：官方行语言刻度 */ gap: 4px; }\n`,
     tokenExempt: true,
   },
+  {
+    // tool-schema 负样例：嵌套 type:'object' 缺 additionalProperties: true 仍报（顶层豁免不外溢）
+    path: 'plugins/forge/host/_lintneg_schema_nested_closed.ts',
+    code: `export const t = defineTool({ name: 'neg', output: { schema: { type: 'object', properties: { row: { type: 'object' } } } }, execute: async () => ({}) })\n`,
+    toolSchema: ['additionalProperties: true'],
+  },
+  {
+    // tool-schema 正样例：顶层 oneOf 分支根 additionalProperties: false 合法（顶层严格、嵌套开放）不报
+    path: 'plugins/forge/host/_lintpos_schema_top_closed.ts',
+    code: `export const t = defineTool({ name: 'pos', output: { schema: { oneOf: [{ type: 'object', additionalProperties: false, properties: { row: { type: 'object', additionalProperties: true, properties: {} } } }] } }, execute: async () => ({}) })\n`,
+    toolSchemaClean: true,
+  },
 ]
 
 function sweep() {
@@ -275,6 +287,35 @@ try {
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → 子进程启动带 windowsHide 放行`)
+      }
+    }
+  }
+  // —— 工具 schema 面：负样例断言拦截 + 顶层豁免正样例断言放行 ——
+  const toolSchemaFixtures = FIXTURES.filter((f) => f.toolSchema)
+  if (toolSchemaFixtures.length > 0) {
+    const sch = runNode('lints/lint-tool-schema.mjs')
+    const schOut = `${sch.stdout ?? ''}${sch.stderr ?? ''}`
+    for (const f of toolSchemaFixtures) {
+      const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
+      for (const msg of f.toolSchema) {
+        const lineHit = schOut.split('\n').filter((l) => l.includes(rel2) && l.includes(msg))
+        if (sch.status === 0 || lineHit.length === 0) {
+          failed = true
+          console.error(`[selftest] FAIL ${f.path} 未被 tool-schema-lint 拦截（期望「${msg}」，exit=${sch.status}）`)
+        } else {
+          verified++
+          console.log(`[selftest] ok ${f.path} → tool-schema-lint 拦截「${msg}」`)
+        }
+      }
+    }
+    for (const fx of FIXTURES.filter((f) => f.toolSchemaClean)) {
+      const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
+      if (schOut.includes(rel2)) {
+        failed = true
+        console.error(`[selftest] FAIL ${rel2} 顶层 additionalProperties: false 被 tool-schema-lint 误拦`)
+      } else {
+        verified++
+        console.log(`[selftest] ok ${rel2} → 顶层豁免放行`)
       }
     }
   }
