@@ -2,19 +2,20 @@
  * 同行刻度：胶囊面 state-business-tertiary 底 + state-business-primary 字、radius-sm、
  * h28、内衬 0 8px、13px/500/20px 字面；删除图标钮对齐 DESIGN.md 行内图标钮刻度）。
  * 令牌唯一：色/字/圆角零裸值一律 --dsw-*；刻度原值以 dsw-raw 注明官方出处。 */
+/* 胶囊面：标签与删除图标同在一个面内（底色/圆角落在容器）。 */
 .dswf-spchip {
   display: inline-flex;
   align-items: center;
   gap: 4px; /* dsw-raw 官方 plan chip 行间距原值 */
+  height: 28px; /* dsw-raw 官方 plan chip 高度原值 */
+  padding: 0 4px 0 8px; /* dsw-raw 左同官方 plan chip 内衬原值，右留图标钮半宽 */
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-business-tertiary);
 }
 
 .dswf-spchip-label {
   display: inline-flex;
   align-items: center;
-  height: 28px; /* dsw-raw 官方 plan chip 高度原值 */
-  padding: 0 8px; /* dsw-raw 官方 plan chip 内衬原值 */
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
   font: var(--dsw-font-xs-strong-13);
   line-height: 20px;

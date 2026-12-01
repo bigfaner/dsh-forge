@@ -130,7 +130,7 @@ describe("specClient 装配（conversation.input.left 注册）", () => {
 // 组件面：渲染结构（标签 + 删除图标）与状态语义
 // ---------------------------------------------------------------------------
 
-const viewOf = (active: boolean, slug: string | null = "spec-a"): ForgeSpecView => ({ active, slug });
+const viewOf = (active: boolean, slug: string | null = "spec-a", stage: string | null = "草稿"): ForgeSpecView => ({ active, slug, stage });
 
 function renderToStatic(node: ReactNode): string {
   return renderToStaticMarkup(node);
@@ -160,6 +160,20 @@ describe("SpecChip 渲染结构", () => {
     expect(exit!.getAttribute("aria-label")).toBe("退出 Spec 协作");
     // 删除图标 = 官方基础件 IconCloseOutlineRegular（官方图标件渲染为 svg glyph）。
     expect(exit!.querySelector("svg")).not.toBeNull();
+    // 图标画在胶囊内部、标签右侧（同一胶囊面内，DOM 序标签在前）。
+    const pill = host.querySelector(".dswf-spchip")!;
+    expect(pill.contains(exit)).toBe(true);
+    expect(label!.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pill.firstElementChild).toBe(label);
+    expect(pill.lastElementChild).toBe(exit);
+  });
+
+  it("状态钮只随协作状态 active 渲染：待验收交接标记在场而 active=false → 不渲染", () => {
+    // 交接标记不在视图内、组件不读——渲染规则仅看 active。
+    expect(renderToStatic(<SpecChip useProjection={() => viewOf(false)} />)).toBe("");
+    expect(renderToStatic(<SpecChip useProjection={() => ({ ...viewOf(false), pendingAcceptance: true })} />)).toBe("");
+    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
+    expect(src).not.toMatch(/pending|acceptance|handoff/i);
   });
 
   it("非 active（active=false / 投影缺席 undefined）→ 不渲染", async () => {
@@ -220,9 +234,11 @@ describe("SpecChip 渲染结构", () => {
 // ---------------------------------------------------------------------------
 
 describe("SpecChip 悬停提示（官方 Tooltip label——纯函数）", () => {
-  it("specChipTooltipText：有锚携 slug，无锚含「未关联 spec」", () => {
-    expect(specChipTooltipText({ slug: "spec-a" })).toBe("Spec 协作状态 · spec-a");
-    expect(specChipTooltipText({ slug: null })).toBe("Spec 协作状态 · 未关联 spec");
+  it("specChipTooltipText：有锚携 slug 与阶段中文名，无锚「正在探索中」", () => {
+    expect(specChipTooltipText({ slug: "spec-a", stage: "草稿" })).toBe("Spec · spec-a · 草稿");
+    expect(specChipTooltipText({ slug: null, stage: null })).toBe("Spec · 正在探索中");
+    // 有锚但 spec 表查不到阶段 → 阶段位省略（不留空分隔符）。
+    expect(specChipTooltipText({ slug: "spec-a", stage: null })).toBe("Spec · spec-a");
   });
 
   it("悬停提示 = 官方 Tooltip 包裹整钮（label 走纯函数，零原生 title）", async () => {
@@ -232,7 +248,7 @@ describe("SpecChip 悬停提示（官方 Tooltip label——纯函数）", () =>
     expect(src).toContain("portal");
     const host = await renderChip();
     expect(host.querySelector(".dswf-spchip")).not.toBeNull();
-    expect(host.textContent).not.toContain("Spec 协作状态"); // label 悬停携带，不作为正文渲染
+    expect(host.textContent).not.toContain("Spec ·"); // label 悬停携带，不作为正文渲染
   });
 
   it("失败反馈文案（纯函数）＝ 退出失败说明", () => {

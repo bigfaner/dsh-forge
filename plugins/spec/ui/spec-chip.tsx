@@ -1,7 +1,8 @@
 // SpecChip —— conversation.input.left 列表槽状态钮（forge-spec-command-ui）。
 // 与官方「计划」钮（@deepseek-ai/dsh-client-ui-plan PlanChip）同型：读会话
 // forgeSpec 投影的 wire 客户端视图（useProjection 为渲染器标准 kit prop），仅
-// 协作状态激活时渲染；结构 = 标签 `Spec`（纯展示，点击不触发任何动作）+ 删除
+// 随协作状态 active 渲染、不读交接标记；结构 = 单一胶囊面，内含标签 `Spec`（纯展示，
+// 点击不触发任何动作）+ 右侧删除
 // 图标按钮（复用官方基础件 IconCloseOutlineRegular，aria-label「退出 Spec 协作」）。
 // 删除钮交互照官方引用预览移除钮先例：指针按下与按键事件阻止冒泡（不外溢
 // composer 行），点击才触发。
@@ -20,6 +21,8 @@ import "./spec-chip.css";
 export interface ForgeSpecView {
   readonly active: boolean;
   readonly slug: string | null;
+  /** 锚的当前阶段中文名（spec 表现查）；无锚或查不到为 null。 */
+  readonly stage?: string | null;
 }
 
 export interface SpecChipProps {
@@ -29,11 +32,13 @@ export interface SpecChipProps {
   readonly onExit?: () => Promise<unknown>;
 }
 
-/** 常规悬停文案（纯函数——有锚携 slug，无锚「未关联 spec」）。 */
-export function specChipTooltipText(view: Pick<ForgeSpecView, "slug">): string {
+/** 常规悬停文案（纯函数——有锚携 slug 与阶段中文名，无锚「正在探索中」）。 */
+export function specChipTooltipText(view: Pick<ForgeSpecView, "slug" | "stage">): string {
   return view.slug === null
-    ? "Spec 协作状态 · 未关联 spec"
-    : `Spec 协作状态 · ${view.slug}`;
+    ? "Spec · 正在探索中"
+    : view.stage
+      ? `Spec · ${view.slug} · ${view.stage}`
+      : `Spec · ${view.slug}`;
 }
 
 /** 退出失败反馈文案（纯函数——Tooltip label 临时切换形态，官方件直接给出）。 */
