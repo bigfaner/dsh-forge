@@ -1,7 +1,7 @@
 // package-release 契约测试（plugin-forge-combo 1.12——G1 打包门；forge-aggregate-bundle
 // 1.7 bundle 变体定形）：发布树结构 / manifest 一致性 / solo 字段剥离 / 发布树字段自检门
 // （反例红）/ forge bundle 六插行断言 + file: 依赖快层契约断言 / 五件各件自带插行断言 /
-// zip 产出。被测物 = scripts/package-release.mjs（字段驱动纯物化器）——fixture 为最小
+// tgz 产出（npm 包布局）。被测物 = scripts/package-release.mjs（字段驱动纯物化器）——fixture 为最小
 // 合成仓（forge + 两件成员），机检面与真仓六包同构；freshness 自动编译门归
 // plugins/forge/scripts/freshness.mjs（归属守卫 + 门禁功能断言见
 // tests/forge/deep-retirement-pin.test.ts），合成仓测试一律 freshness:false 直入物化面。
@@ -9,8 +9,9 @@
 // 依赖 file:./members/<pkg>——staging 孤立根除，bugs 539b7413/a96e09a5 同族复发根修）；
 // 发布树六包共置形态继续作为 monorepo 开发态通道，两者并存机检分开。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   assembleRelease,
@@ -22,6 +23,13 @@ import {
   verifyBundleClosure,
   verifyReleaseTree,
 } from '../../../scripts/package-release.mjs'
+
+/** 读归档内单个 JSON 条目（tar -xO 流出条目内容） */
+function readTarEntryJson(tgzPath: string, entry: string): unknown {
+  const r = spawnSync('tar', ['-xzOf', tgzPath, entry], { encoding: 'utf8', windowsHide: true })
+  if (r.status !== 0) throw new Error(`读取归档条目失败 ${entry}：${r.stderr}`)
+  return JSON.parse(r.stdout)
+}
 
 /** 最小合成成员包（dist + skills + patch + client bundle 声明面与真仓同构；自带插行=solo 语义在五件侧） */
 function writeMember(root: string, short: string, version: string) {
@@ -110,7 +118,7 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   const dirnameOf = (p: string): string => p.replace(/[\\/][^\\/]+$/, '')
 
   it('发布树结构：六包共置 + files 条目拷贝完整 + forge 依赖重写相对 file: + devDeps/scripts 剥离', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     for (const dir of ['forge', 'alpha', 'beta']) {
       expect(existsSync(join(outDir, dir, 'package.json')), dir).toBe(true)
     }
@@ -128,7 +136,7 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('manifest 一致性机检全绿：版本清单与树内实读逐包一致（bundle/solo 双通道，零 deep 残留）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     expect(verifyReleaseTree(outDir, { repoRoot: root })).toEqual([])
     const manifest = JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))
     expect(manifest.packages['@dsh-forge/alpha']).toEqual({ version: '0.26.1', dir: 'alpha' })
@@ -138,13 +146,13 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('bundle 六插行断言：forge 树 patch 插行清单恰 forge + 成员清单序（发布树归一交付物）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forgePatch = readFileSync(join(outDir, 'forge', 'cordis.patch.yml'), 'utf8')
     expect(patchInsertEntryNames(forgePatch)).toEqual(['@dsh-forge/forge', '@dsh-forge/alpha', '@dsh-forge/beta'])
   })
 
   it('solo 变体：file: 依赖全剥离 + forge patch 正本随副本 + 成员自带插行在树侧保留', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const solo = JSON.parse(readFileSync(join(outDir, 'solo', 'forge', 'package.json'), 'utf8'))
     expect(Object.keys(solo.dependencies ?? {}).length).toBe(0)
     const soloPatch = readFileSync(join(outDir, 'solo', 'forge', 'cordis.patch.yml'), 'utf8')
@@ -156,13 +164,13 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
 
   it('反例·client bundle 缺席：自检门红（拷贝遗漏出树前堵截）', () => {
     rmSync(join(root, 'plugins', 'alpha', 'dist', 'client.js'))
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const violations = verifyReleaseTree(outDir, { repoRoot: root })
     expect(violations.some((v) => v.includes('@dsh-forge/alpha') && v.includes('client bundle 文件缺席'))).toBe(true)
   })
 
   it('反例·版本不一致：manifest vs 树内实读红', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const alphaPkg = join(outDir, 'alpha', 'package.json')
     const pkg = JSON.parse(readFileSync(alphaPkg, 'utf8'))
     pkg.version = '9.9.9'
@@ -171,7 +179,7 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('反例·bundle 插行清单漂移：机检红（成员缺席即红；额外条目合法——preset/skills 行同入 insert 块）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forgePatchPath = join(outDir, 'forge', 'cordis.patch.yml')
     // 额外条目合法：ghost 行同入 insert 块不判红（成员包含性断言语义）
     writeFileSync(forgePatchPath, `${readFileSync(forgePatchPath, 'utf8')}    - id: ghost\n      name: '@dsh-forge/ghost'\n`)
@@ -182,7 +190,7 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('反例·file: 依赖指称悬空：快层契约断言红（file: 孤立风险快层落测）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forgePkgPath = join(outDir, 'forge', 'package.json')
     const pkg = JSON.parse(readFileSync(forgePkgPath, 'utf8'))
     pkg.dependencies['@dsh-forge/alpha'] = 'file:../gone'
@@ -192,7 +200,7 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('反例·file: 依赖指称包名不吻合：快层契约断言红', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const alphaPkgPath = join(outDir, 'alpha', 'package.json')
     const alpha = JSON.parse(readFileSync(alphaPkgPath, 'utf8'))
     alpha.name = '@dsh-forge/alias'
@@ -201,15 +209,28 @@ describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）',
   })
 
   it('反例·成员自带插行缺席：机检红（五插行语义在五件侧，不得误剥）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     writeFileSync(join(outDir, 'alpha', 'cordis.patch.yml'), '# 插行被误剥\n')
     expect(verifyReleaseTree(outDir, { repoRoot: root }).some((v) => v.includes('@dsh-forge/alpha') && v.includes('自带插行缺席'))).toBe(true)
   })
 
-  it('zip 产出：非空产物落盘', () => {
-    const { zipPath } = assembleRelease({ repoRoot: root, outDir, zip: true, freshness: false })
-    expect(zipPath).not.toBeUndefined()
-    expect(statSync(zipPath!).size).toBeGreaterThan(0)
+  it('tgz 产出：gzip 归档、npm 包布局（根 package/ 直下 forge 壳 package.json + members/ 闭包）', () => {
+    const { bundleDir, tarballPath } = assembleRelease({ repoRoot: root, outDir, tarball: true, freshness: false })
+    expect(tarballPath).toBe(join(dirname(outDir), 'forge-bundle-0.1.3.tgz'))
+    expect(statSync(tarballPath!).size).toBeGreaterThan(0)
+    // gzip 魔数（0x1f 0x8b）——压缩确已发生
+    expect([...readFileSync(tarballPath!).subarray(0, 2)]).toEqual([0x1f, 0x8b])
+    const listed = spawnSync('tar', ['-tzf', tarballPath!], { encoding: 'utf8', windowsHide: true })
+    expect(listed.status, listed.stderr).toBe(0)
+    const entries = listed.stdout.split(/\r?\n/).map((e) => e.replaceAll('\\', '/').replace(/\/$/, ''))
+    expect(entries).toContain('package/package.json')
+    expect(entries).toContain('package/cordis.patch.yml')
+    expect(entries).toContain('package/members/alpha/package.json')
+    expect(entries).toContain('package/members/beta/package.json')
+    // 归档只收 bundle 本体：发布树其余面不入包，根下无二次嵌套
+    expect(entries.some((e) => e === 'package/bundle' || e === 'forge' || e.startsWith('solo'))).toBe(false)
+    // 归档内 forge 壳清单 ≡ 交付目录清单（暂存拷贝零漂移）
+    expect(readTarEntryJson(tarballPath!, 'package/package.json')).toEqual(JSON.parse(readFileSync(join(bundleDir, 'package.json'), 'utf8')))
   })
 })
 
@@ -226,7 +247,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   const dirnameOf = (p: string): string => p.replace(/[\\/][^\\/]+$/, '')
 
   it('bundle 结构：forge 壳 + members/<pkg> 全闭包（files 条目齐备）+ 依赖改指 file:./members/<pkg>', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     for (const rel of [
       'bundle/package.json',
       'bundle/cordis.patch.yml',
@@ -248,7 +269,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('机检全绿 + manifest channels.bundle 指自包含目录（发布树兄弟通道语义不变）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     expect(verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })).toEqual([])
     const forge = JSON.parse(readFileSync(join(outDir, 'forge/package.json'), 'utf8'))
     expect(forge.dependencies).toEqual({ '@dsh-forge/alpha': 'file:../alpha', '@dsh-forge/beta': 'file:../beta' })
@@ -258,7 +279,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('bundle 生成版 package.json pnpm.overrides 退役（1.40 node:sqlite 迁移——better-sqlite3 依赖零残留）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forge = JSON.parse(readFileSync(join(outDir, 'bundle/package.json'), 'utf8'))
     expect(forge.pnpm?.overrides).toBeUndefined()
     const manifest = JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))
@@ -266,21 +287,21 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('bundle 目录补发 pnpm-workspace.yaml（allowBuilds 空批准表消 ignored-builds 门）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const wsText = readFileSync(join(outDir, 'bundle/pnpm-workspace.yaml'), 'utf8')
     expect(wsText).toMatch(/^allowBuilds:/m)
     expect(verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })).toEqual([])
   })
 
   it('反例·pnpm-workspace.yaml 缺席：闭包机检红', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     rmSync(join(outDir, 'bundle/pnpm-workspace.yaml'))
     const violations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
     expect(violations.some((v) => v.includes('pnpm-workspace.yaml 缺席'))).toBe(true)
   })
 
   it('反例·overrides 键残留：闭包机检红（1.40 退役断言——overrides 在场即红）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forgePath = join(outDir, 'bundle/package.json')
     const forge = JSON.parse(readFileSync(forgePath, 'utf8'))
     forge.pnpm = { overrides: { 'better-sqlite3': '13.0.3' } }
@@ -290,7 +311,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('bundle 交付 patch 顶层零 skills 行（forge-aggregate-bundle 1.34 技能预设独占收敛——顶层增补退役为设计，标准模式零成员技能；源码/solo 通道零回归）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const bundlePatch = readFileSync(join(outDir, 'bundle/cordis.patch.yml'), 'utf8')
     expect(bundlePatch).not.toMatch(/^ {0,4}- id: skill-filesystem-\S+$/m)
     expect(bundlePatch).not.toMatch(/- id: skill-filesystem$/m)
@@ -336,7 +357,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
       "              providerName: filesystem-expert-squad",
       '',
     ].join('\n'))
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     expect(verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })).toEqual([])
     const bundlePatch = readFileSync(join(outDir, 'bundle/cordis.patch.yml'), 'utf8')
     expect(bundlePatch).toContain('- id: skill-filesystem-forge')
@@ -346,7 +367,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   it('WYSIWYG 恒等：交付 bundle patch ≡ forge 正本逐字节一致 + 零改写（打包脚本零 patch 改写面）', () => {
     const forgePatchPath = join(root, 'plugins/forge/cordis.patch.yml')
     const sourcePatch = readFileSync(forgePatchPath, 'utf8')
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const bundlePatch = readFileSync(join(outDir, 'bundle/cordis.patch.yml'), 'utf8')
     expect(bundlePatch).toBe(sourcePatch)
     // 反例·交付 patch 被改写（≠ 正本）：闭包机检红
@@ -356,7 +377,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('反例·交付 patch 顶层承带 skills 行：闭包机检红（顶层禁承带——preset 子树嵌套实例不误伤）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const patchPath = join(outDir, 'bundle/cordis.patch.yml')
     writeFileSync(patchPath, `${readFileSync(patchPath, 'utf8')}- insert:\n  - id: skill-filesystem-alpha\n    name: '@deepseek-ai/dsh-skill-filesystem'\n`)
     const violations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
@@ -367,13 +388,13 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('成员自带插行随包收录（members 侧 solo 语义不回归）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const alphaPatch = readFileSync(join(outDir, 'bundle/members/alpha/cordis.patch.yml'), 'utf8')
     expect(patchInsertEntryNames(alphaPatch)).toEqual(['@dsh-forge/alpha'])
   })
 
   it('反例·闭包拷贝遗漏：members dist 缺席即红', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     rmSync(join(outDir, 'bundle/members/alpha/dist/client.js'))
     const violations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
     expect(violations.some((v) => v.includes('members/alpha') && v.includes('闭包拷贝遗漏'))).toBe(true)
@@ -384,7 +405,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
     const beta = JSON.parse(readFileSync(betaPkgPath, 'utf8'))
     beta.files.push('missing-dir')
     writeFileSync(betaPkgPath, JSON.stringify(beta, null, 2))
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const bundleViolations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
     expect(bundleViolations.some((v) => v.includes('members/beta') && v.includes('files 声明条目源缺席'))).toBe(true)
     const treeViolations = verifyReleaseTree(outDir, { repoRoot: root })
@@ -392,7 +413,7 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
   })
 
   it('反例·members skills 锚目录缺席：闭包机检红（交付 patch skills 行自锚落空）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     rmSync(join(outDir, 'bundle/members/alpha/skills'), { recursive: true, force: true })
     const violations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
     expect(violations.some((v) => v.includes('members/alpha') && v.includes('skills 锚目录缺席'))).toBe(true)
@@ -403,14 +424,14 @@ describe('自包含 bundle 交付目录（forge-aggregate-bundle 1.16——stagi
     const beta = JSON.parse(readFileSync(betaPkgPath, 'utf8'))
     beta.files = (beta.files as string[]).filter((entry) => entry !== 'skills')
     writeFileSync(betaPkgPath, JSON.stringify(beta, null, 2))
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     expect(existsSync(join(outDir, 'bundle/members/beta/skills'))).toBe(false)
     const violations = verifyBundleClosure(join(outDir, 'bundle'), { repoRoot: root })
     expect(violations.some((v) => v.includes('members/beta') && v.includes('skills 锚目录缺席'))).toBe(false)
   })
 
   it('反例·依赖指称树外：file: 指向 members 外目录即红（staging 孤立复发构造）', () => {
-    assembleRelease({ repoRoot: root, outDir, zip: false, freshness: false })
+    assembleRelease({ repoRoot: root, outDir, tarball: false, freshness: false })
     const forgePath = join(outDir, 'bundle/package.json')
     const forge = JSON.parse(readFileSync(forgePath, 'utf8'))
     forge.dependencies['@dsh-forge/alpha'] = 'file:../alpha'

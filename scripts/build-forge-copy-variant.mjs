@@ -65,13 +65,13 @@ export function stripPatchConfig(patchText) {
 }
 
 /**
- * 仓外副本变体组装：出聚合发布树（--no-zip 语义）→ 可选 strip-config 变体改写 →
+ * 仓外副本变体组装：出聚合发布树（不出 tgz）→ 可选 strip-config 变体改写 →
  * 合成 workspace 根（pnpm-workspace.yaml + union 根清单）→ pnpm install 物化解析
  * 闭包（装机可离线失败面：installOk=false 时调用侧 fail-loud）。
  */
 export function assembleCopyVariant({ repoRoot = REPO_ROOT, outDir, stripPatchConfig: strip = false, install = true } = {}) {
   if (outDir === undefined) throw new Error('assembleCopyVariant：outDir 必填（仓外副本目标目录）')
-  const { treeDir } = assembleRelease({ repoRoot, outDir, zip: false, deep: false }) // deep tgz 非副本变体面（npm 通道发布树/solo 语义）
+  const { treeDir } = assembleRelease({ repoRoot, outDir, tarball: false }) // 只取发布树，不出 tgz（npm 通道发布树/solo 语义）
   const packages = discoverPackages(repoRoot)
   const memberIds = packages.slice(1).map((p) => p.name.slice('@dsh-forge/'.length))
   writeFileSync(

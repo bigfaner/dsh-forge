@@ -2,16 +2,19 @@
 // bundle 变体定形）。字段驱动纯物化器：读各包 package.json 的 dsh 声明字段 → 组装发布
 // 树（六包共置）→ 重写 forge 依赖为相对 file: → manifest 版本清单 + 一致性机检 →
 // 发布树字段自检（R3-dsh-dev②：对发布树副本逐包 patch 路径解析 + dsh.client 文件存在
-// 性检查，出树前堵拷贝遗漏）→ zip。bundle 变体 = 发布树归一交付物（forge 六插行 patch
-// + 五件 file: 依赖闭包——聚合 Bundle 主通道安装物）；solo 变体（CT-DISK-09 路 C 终态
+// 性检查，出树前堵拷贝遗漏）→ tgz。bundle 变体 = 发布树归一交付物（forge 六插行 patch
+// + 五件 file: 依赖闭包——聚合 Bundle 主通道安装物）：自包含交付目录按 npm 包布局
+// （根 package/）打成 forge-bundle-<版本>.tgz，可直接交给 dsh plugin-manager 安装
+// （安装通道只认 .tgz/.tar.gz tarball，不认 zip）；solo 变体（CT-DISK-09 路 C 终态
 // 安装物）：剥离五条相对 file: 依赖（五件自带插行语义在五件侧）。deep 单文件 tgz 变体
 // 随 deep 通道退役删除（forge-aggregate-bundle 1.7）。
 // freshness 自动编译门（自 deep-build.mjs 迁入——plugins/forge/scripts/freshness.mjs）
 // 在 assembleRelease 入口前置：出树前逐件 run-once 自动编译五件 + forge + 代际双校验。
-// run-once CLI：node scripts/package-release.mjs [--root <dir>] [--out <dir>] [--no-zip]
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+// run-once CLI：node scripts/package-release.mjs [--root <dir>] [--out <dir>] [--no-tarball]
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { runFreshnessGate } from '../plugins/forge/scripts/freshness.mjs'
 
@@ -158,12 +161,12 @@ export function bundleDependencies(forgeManifest) {
 /**
  * 聚合发布树组装（bundle 变体主通道）：freshness 门入口前置（五件 + forge 自动编译 +
  * 代际双校验——圆桌裁定迁移与删除同提交，freshness 门自 1.7 起归属本链）→ outDir 清空重建 → 六包共置
- * 拷贝（forge deps 重写为相对 file:）→ solo 变体产出 → manifest 落盘 → zip。
- * 返回 { treeDir, manifestPath, zipPath, warnings }。
- * @param {{ repoRoot?: string, outDir?: string, zip?: boolean, freshness?: boolean }} [opts]
- * @returns {{ treeDir: string, bundleDir: string, manifestPath: string, zipPath: string | undefined, warnings: string[] }}
+ * 拷贝（forge deps 重写为相对 file:）→ solo 变体产出 → manifest 落盘 → bundle tgz。
+ * 返回 { treeDir, manifestPath, tarballPath, warnings }。
+ * @param {{ repoRoot?: string, outDir?: string, tarball?: boolean, freshness?: boolean }} [opts]
+ * @returns {{ treeDir: string, bundleDir: string, manifestPath: string, tarballPath: string | undefined, warnings: string[] }}
  */
-export function assembleRelease({ repoRoot = REPO_ROOT, outDir, zip = true, freshness = true } = {}) {
+export function assembleRelease({ repoRoot = REPO_ROOT, outDir, tarball = true, freshness = true } = {}) {
   // 缺省输出 = release/forge-bundle/{version}（版本取 forge 包 version——版本化目录随版本累积）
   outDir = outDir ?? join(repoRoot, 'release', 'forge-bundle', readJson(join(repoRoot, FORGE_DIR_REL, 'package.json')).version)
   if (freshness) runFreshnessGate({ repoRoot, forgeDir: join(repoRoot, FORGE_DIR_REL) })
@@ -244,12 +247,12 @@ export function assembleRelease({ repoRoot = REPO_ROOT, outDir, zip = true, fres
   }
   const manifestPath = join(outDir, 'manifest.json')
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  let zipPath
-  if (zip) {
-    zipPath = `${outDir}.zip`
-    buildZip(outDir, zipPath)
+  let tarballPath
+  if (tarball) {
+    tarballPath = join(dirname(outDir), `forge-bundle-${versions[forgeEntry.name]}.tgz`)
+    buildTarball(bundleDir, tarballPath)
   }
-  return { treeDir: outDir, bundleDir, manifestPath, zipPath, warnings }
+  return { treeDir: outDir, bundleDir, manifestPath, tarballPath, warnings }
 }
 
 /** 发布树字段自检（R3-dsh-dev②）：单包 patch 路径解析 + dsh.client bundle 文件存在性 */
@@ -504,15 +507,24 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
   return violations
 }
 
-/** zip 产出（bsdtar -a 按扩展名定 zip 形态——run-once，只收发布树目录本体） */
-export function buildZip(treeDir, zipPath) {
-  const r = spawnSync('tar', ['-a', '-c', '-f', zipPath, '-C', dirname(treeDir), basename(treeDir)], {
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  if (r.status !== 0) throw new Error(`zip 产出失败（exit ${r.status}）：${String(r.stderr ?? '').trim()}`)
-  if (!existsSync(zipPath) || statSync(zipPath).size === 0) throw new Error(`zip 产物缺席或为空：${zipPath}`)
-  return zipPath
+/**
+ * bundle tgz 产出（run-once）：自包含交付目录按 npm 包布局打包——归档根为 package/，
+ * 其下即 bundle/ 本体，与 `npm pack` 同构（安装侧按根目录剥一层，package.json 须落
+ * package/ 直下）。根目录名靠暂存副本落定（tar -C 只认目录真名，-s/--transform 换参不跨
+ * tar 实现），暂存用毕即清。
+ */
+export function buildTarball(bundleDir, tgzPath) {
+  const stageDir = mkdtempSync(join(tmpdir(), 'dshf-forge-bundle-'))
+  try {
+    const stageRoot = join(stageDir, 'package')
+    cpSync(bundleDir, stageRoot, { recursive: true, dereference: true })
+    const r = spawnSync('tar', ['-czf', tgzPath, '-C', stageDir, 'package'], { encoding: 'utf8', windowsHide: true })
+    if (r.status !== 0) throw new Error(`tgz 产出失败（exit ${r.status}）：${String(r.stderr ?? '').trim()}`)
+  } finally {
+    rmSync(stageDir, { recursive: true, force: true })
+  }
+  if (!existsSync(tgzPath) || statSync(tgzPath).size === 0) throw new Error(`tgz 产物缺席或为空：${tgzPath}`)
+  return tgzPath
 }
 
 function main(argv) {
@@ -522,14 +534,14 @@ function main(argv) {
   }
   const rootFlag = flag('--root')
   const outFlag = flag('--out')
-  const zip = !argv.includes('--no-zip')
+  const tarball = !argv.includes('--no-tarball')
   const repoRoot = rootFlag !== undefined ? resolve(rootFlag) : REPO_ROOT
   // 缺省输出 = release/forge-bundle/{version}（版本取 forge 包 version——用户裁定 2026-11-22：
   // 版本化目录随版本自然累积，显式 --out 仍可覆盖）。
   const outDir = outFlag !== undefined
     ? resolve(outFlag)
     : join(REPO_ROOT, 'release', 'forge-bundle', readJson(join(REPO_ROOT, FORGE_DIR_REL, 'package.json')).version)
-  const { treeDir, bundleDir, manifestPath, zipPath } = assembleRelease({ repoRoot, outDir, zip })
+  const { treeDir, bundleDir, manifestPath, tarballPath } = assembleRelease({ repoRoot, outDir, tarball })
   const violations = [...verifyReleaseTree(treeDir, { repoRoot }), ...verifyBundleClosure(bundleDir, { repoRoot })]
   if (violations.length > 0) {
     console.error(`[package-release] 发布树机检 ${violations.length} 处违规：`)
@@ -538,7 +550,7 @@ function main(argv) {
   }
   console.log(`[package-release] 发布树机检全绿：${treeDir}`)
   console.log(`[package-release] manifest：${manifestPath}`)
-  if (zipPath !== undefined) console.log(`[package-release] zip：${zipPath}`)
+  if (tarballPath !== undefined) console.log(`[package-release] tgz：${tarballPath}`)
 }
 
 const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)

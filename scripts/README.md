@@ -62,6 +62,6 @@ node scripts/migrate-state-db.mjs --forge-dirs [--home <DSH_HOME>] [--registry <
 ## 其它脚本
 
 - `bump-version.mjs`：插件版本 bump 唯一正道（node JSON 往返；禁文本替换——eaea8cea 判例）。
-- `package-release.mjs`：forge bundle 打包（WYSIWYG；缺省输出 `release/forge-bundle/{version}`）。
+- `package-release.mjs`：forge bundle 打包（WYSIWYG；缺省输出 `release/forge-bundle/{version}`，并出可直装 tgz `release/forge-bundle/forge-bundle-{version}.tgz`——npm 包布局，`--no-tarball` 只出树）。
 - `migrate-forge-db-ac-columns.mjs`：存量 forge.db 后加列补齐。
 - `check-package-json.mjs`：依赖声明机检（build/dev 前置）。
