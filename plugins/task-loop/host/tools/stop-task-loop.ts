@@ -11,6 +11,13 @@ import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import { emitLoopStateEvent } from "../loop/driver.js";
 import { FORGE_PROGRESS_SCENARIO } from "../progress/index.js";
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言，两态 oneOf 成功支）
+// 推导；成功支顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
+// 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 
 const TOOL = "stop_task_loop";
 
@@ -42,8 +49,34 @@ export type StopTaskLoopResult =
   /** 确认清除（等待处理登记——发起会话或接管集会话指向该容器）：登记移除，零消息 */
   | { readonly kind: "cleared"; readonly slug: string };
 
-function renderStopTaskLoopResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
-  const v = value as StopTaskLoopResult;
+/** 输出 schema（作者方言——defineTool 唯一真源；两态成功支 oneOf，顶层严格） */
+const STOP_OUTPUT_SPEC = withFailureVariantSpec({
+  oneOf: [
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["stopped"], required: true },
+        slug: { type: "string", required: true },
+        hadInFlight: { type: "boolean", required: true, description: "true = the in-flight task was cancelled and marked interrupted." },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["cleared"], required: true },
+        slug: { type: "string", required: true },
+      },
+    },
+  ],
+} as const);
+
+type StopTaskLoopValue = InferValue<typeof STOP_OUTPUT_SPEC>;
+
+function renderStopTaskLoopResult(_args: unknown, value: StopTaskLoopValue): { readonly type: "text"; readonly text: string }[] {
+  if (isForgeToolFailure(value)) return [...formatFailure(value)];
+  const v = value as unknown as StopTaskLoopResult;
   if (v.kind === "cleared") {
     return [
       {
@@ -77,21 +110,8 @@ export type StopTaskLoopToolDeps = {
 };
 
 export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefinitionFace {
-  return {
-    name: TOOL,
-    description:
-      "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.",
-    parameters: {
-      type: "object",
-      properties: {
-        slug: {
-          type: "string",
-          description: "Container slug (the container itself) to target that container's loop; omit to stop this session's own active loop.",
-        },
-      },
-    },
-    output: { schema: {}, render: renderStopTaskLoopResult },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<StopTaskLoopResult> {
+  /** 判活 + 作用域裁决 + 委托 driver.stopLoop（defineTool 前置校验后的执行体——原返回形状单点收口） */
+  const run = async (args: unknown, exec: TaskToolExecFace): Promise<StopTaskLoopResult> => {
       const parsed = parseStopTaskLoopArgs(args);
       const sessionId = exec.sessionId;
       if (sessionId === undefined || sessionId === "") {
@@ -153,6 +173,20 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
         throw new Error("stop rejected: the loop already reached a final state (concurrent stop/settle) — no action taken");
       }
       return { kind: "stopped", slug, hadInFlight: stopped.hadInFlight };
-    },
   };
+  return defineTool({
+    name: TOOL,
+    description:
+      "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.",
+    parameters: {
+      slug: {
+        type: "string",
+        description: "Container slug (the container itself) to target that container's loop; omit to stop this session's own active loop.",
+      },
+    },
+    output: { schema: STOP_OUTPUT_SPEC, render: renderStopTaskLoopResult },
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<StopTaskLoopValue> {
+      return (await run(args, exec)) as unknown as StopTaskLoopValue;
+    },
+  }) as unknown as TaskToolDefinitionFace;
 }

@@ -21,6 +21,13 @@ import type { LoopRecord } from "../loop/registry.js";
 import { taskStats } from "../domain/tasks/list.js";
 import type { ContainerRef, TasksVerbDeps } from "../domain/tasks/types.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言，四态 oneOf 成功支）
+// 推导；成功支顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
+// 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 
 const TOOL = "dispatch_task";
 
@@ -145,9 +152,84 @@ function poolLine(pool: ToolPoolSnapshot): string {
   return pool.readFailed === true ? `${base} · ⚠ pool read FAILED (zero fallback — not actual counts)` : base;
 }
 
+/** 输出 schema（作者方言——defineTool 唯一真源；四态成功支 oneOf，顶层严格，pool 行对象开放） */
+const DISPATCH_OUTPUT_SPEC = withFailureVariantSpec({
+  oneOf: [
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["started"], required: true },
+        loopId: { type: "string", required: true },
+        slug: { type: "string", required: true },
+        pool: {
+          type: "object",
+          additionalProperties: true,
+          required: true,
+          description: "Pool snapshot: pending / in_progress / blocked / unmetPending counts; readFailed present = pool read failed (zero fallback — not actual counts).",
+        },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["claimed"], required: true },
+        loopId: { type: "string", required: true },
+        slug: { type: "string", required: true },
+        section: { type: "string", required: true, description: "Awaiting-handling status section, in full." },
+        pool: {
+          type: "object",
+          additionalProperties: true,
+          required: true,
+          description: "Pool snapshot: pending / in_progress / blocked / unmetPending counts; readFailed present = pool read failed (zero fallback — not actual counts).",
+        },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["running"], required: true },
+        slug: { type: "string", required: true },
+        ownerSessionId: { type: "string", required: true },
+        taskKey: { type: "string", description: "Current in-flight task key; absent = between rounds." },
+        pool: {
+          type: "object",
+          additionalProperties: true,
+          required: true,
+          description: "Pool snapshot: pending / in_progress / blocked / unmetPending counts; readFailed present = pool read failed (zero fallback — not actual counts).",
+        },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["suspended"], required: true },
+        loopId: { type: "string", required: true },
+        slug: { type: "string", required: true },
+        summary: { type: "string", required: true, description: "Suspension summary in full (P3 fallback read)." },
+        resumed: { type: "boolean", required: true },
+        resumeRejectedCode: { type: "string", enum: ["no-active-loop", "not-suspended", "aborted", "resume-not-requested"], description: "Present when resumed=false." },
+        takenOver: { type: "boolean", required: true },
+        pool: {
+          type: "object",
+          additionalProperties: true,
+          required: true,
+          description: "Pool snapshot: pending / in_progress / blocked / unmetPending counts; readFailed present = pool read failed (zero fallback — not actual counts).",
+        },
+      },
+    },
+  ],
+} as const);
+
+type DispatchLoopValue = InferValue<typeof DISPATCH_OUTPUT_SPEC>;
+
 /** 三态渲染（响应自解释：守卫/拒绝走抛错，其余语义在文本内） */
-function renderDispatchLoopResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
-  const v = value as DispatchLoopResult;
+function renderDispatchLoopResult(_args: unknown, value: DispatchLoopValue): { readonly type: "text"; readonly text: string }[] {
+  if (isForgeToolFailure(value)) return [...formatFailure(value)];
+  const v = value as unknown as DispatchLoopResult;
   if (v.kind === "started") {
     return [
       {
@@ -221,26 +303,8 @@ function rejectionOf(message: string, guidance: readonly string[]): never {
 
 /** tool 定义工厂（循环入口壳——循环逻辑零保留，主链全在 loop 驱动器） */
 export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefinitionFace {
-  return {
-    name: TOOL,
-    description:
-      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.",
-    parameters: {
-      type: "object",
-      properties: {
-        slug: {
-          type: "string",
-          description: "Container slug — REQUIRED: the container itself whose ready tasks the loop claims, dispatches and settles.",
-        },
-        resume: {
-          type: "boolean",
-          description: "Set true ONLY to explicitly re-enter a SUSPENDED loop after handling its blocked task (suspension freeze guard — a plain touch never resumes; running/new loops ignore this flag).",
-        },
-      },
-      required: ["slug"],
-    },
-    output: { schema: {}, render: renderDispatchLoopResult },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<DispatchLoopResult> {
+  /** 循环主链（defineTool 前置校验后的执行体——原返回形状 DispatchLoopResult 单点收口） */
+  const run = async (args: unknown, exec: TaskToolExecFace): Promise<DispatchLoopResult> => {
       const parsed = parseDispatchTaskArgs(args);
       const sessionId = exec.sessionId;
       if (sessionId === undefined || sessionId === "") {
@@ -350,6 +414,25 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
         rejectionOf(started.message, LOOP_EXCLUSIVE_GUIDANCE);
       }
       return { kind: "started", loopId: started.loopId, slug, pool };
-    },
   };
+  return defineTool({
+    name: TOOL,
+    description:
+      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.",
+    parameters: {
+      slug: {
+        type: "string",
+        required: true,
+        description: "Container slug — REQUIRED: the container itself whose ready tasks the loop claims, dispatches and settles.",
+      },
+      resume: {
+        type: "boolean",
+        description: "Set true ONLY to explicitly re-enter a SUSPENDED loop after handling its blocked task (suspension freeze guard — a plain touch never resumes; running/new loops ignore this flag).",
+      },
+    },
+    output: { schema: DISPATCH_OUTPUT_SPEC, render: renderDispatchLoopResult },
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<DispatchLoopValue> {
+      return (await run(args, exec)) as unknown as DispatchLoopValue;
+    },
+  }) as unknown as TaskToolDefinitionFace;
 }

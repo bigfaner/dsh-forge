@@ -1,6 +1,7 @@
 // dispatch_task / stop_task_loop 参数收窄与守卫路径测试（plugin-task-loop 1.11——
 // slug 必填、resume 布尔、挂起冻结 resume-not-requested 路径；driver/registry 用 fake）。
 import { describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createDispatchTaskTool, parseDispatchTaskArgs } from "../../host/tools/dispatch-task.js";
 import { parseStopTaskLoopArgs } from "../../host/tools/stop-task-loop.js";
 import { createStopTaskLoopTool } from "../../host/tools/stop-task-loop.js";
@@ -102,6 +103,35 @@ function toolDeps(registry: LoopRegistry, driver: LoopDriver) {
 }
 
 const execOf = (sessionId: string): TaskToolExecFace => ({ sessionId });
+
+describe("dispatch_task / stop_task_loop 定义契约（defineTool schema 官方校验 + 前置校验）", () => {
+  it("两员 parameters / output.schema 均过官方方言校验", () => {
+    const dispatch = createDispatchTaskTool(toolDeps(fakeRegistry(undefined), fakeDriver()));
+    const stop = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: fakeRegistry(undefined) } });
+    for (const tool of [dispatch, stop]) {
+      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    }
+    // dispatch 入参根开放（作者方言隐式）；slug 必填在 required
+    expect(dispatch.parameters.required).toEqual(["slug"]);
+    expect((dispatch.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
+    // stop slug 可选
+    expect(stop.parameters.required).toBeUndefined();
+  });
+
+  it("dispatch 入参前置校验（defineTool）：slug 缺席/非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    const tool = createDispatchTaskTool(toolDeps(fakeRegistry(undefined), fakeDriver()));
+    await expect(tool.execute({}, execOf("me"))).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute({ slug: 42 }, execOf("me"))).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute(null, execOf("me"))).rejects.toThrow(ToolArgsError);
+  });
+
+  it("stop 入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    const tool = createStopTaskLoopTool({ loop: { driver: fakeDriver(), registry: fakeRegistry(undefined) } });
+    await expect(tool.execute({ slug: 42 }, execOf("me"))).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute(null, execOf("me"))).rejects.toThrow(ToolArgsError);
+  });
+});
 
 describe("dispatch_task 挂起冻结守卫（fake driver/registry）", () => {
   it("挂起 + 未携 resume → resume-not-requested、循环保持挂起、driver.resume 零调用", async () => {

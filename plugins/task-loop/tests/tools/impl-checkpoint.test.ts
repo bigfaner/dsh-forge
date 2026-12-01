@@ -2,6 +2,7 @@
 // record 顶层恰 slug/mark（服务端快照 + HEAD + wave_seq 自动递增 + 无 HEAD 降级诊断）；
 // query slug 可选双形态（时间线 + 四项硬指标 / 跨容器清单 + 失败容器隔离）；文本输出「无 HEAD」。
 import { beforeEach, describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import {
   CheckpointAlreadyExistsError,
   createCheckpointsService,
@@ -80,15 +81,26 @@ function makeDeps(o: {
 }
 
 describe("record_impl_checkpoint 入参瘦身", () => {
-  it("schema 顶层属性恰为 slug、mark，mark 六类进 enum，required 恰两者", () => {
+  it("schema 顶层属性恰为 slug、mark，required 恰两者；mark 词表校验降执行点（review-wave-<n> 归一）", () => {
     const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
     expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "mark"]);
     expect(tool.parameters.required).toEqual(["slug", "mark"]);
-    expect(tool.parameters.additionalProperties).toBe(false);
-    expect(tool.parameters.properties.mark!.enum).toEqual([...CHECKPOINT_MARKS]);
+    // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
+    expect((tool.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
+    // 方言外约束：enum 无法表达 review-wave-<n> 派生形态——词表校验降执行点（description 携词表）
+    expect((tool.parameters.properties.mark as { enum?: unknown }).enum).toBeUndefined();
+    expect((tool.parameters.properties.mark as { description?: string }).description).toContain("review-wave-N");
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
   });
 
-  it("入参防御收窄：schema 外键由 additionalProperties:false 在注册面拒——执行点解析忽略多键只取 slug/mark", () => {
+  it("入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
+    await expect(tool.execute({ slug: 123, mark: "merged" }, execWithCwd("Z:\\ws"))).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute(null, execWithCwd("Z:\\ws"))).rejects.toThrow(ToolArgsError);
+  });
+
+  it("入参防御收窄：未知键由注册缝丢弃层过滤——执行点解析忽略多键只取 slug/mark", () => {
     expect(parseRecordImplCheckpointArgs({ slug: "alpha", mark: "stabilized", snapshots: {} })).toEqual({
       slug: "alpha",
       mark: "stabilized",
@@ -194,13 +206,22 @@ describe("record_impl_checkpoint 入参瘦身", () => {
 });
 
 describe("query_impl_checkpoints 合并工具", () => {
-  it("schema 顶层属性恰为 slug、marks，均可选；marks 取值进 enum", () => {
+  it("schema 顶层属性恰为 slug、marks，均可选；marks 取值进 enum；输出 schema 过官方校验", () => {
     const tool = createQueryImplCheckpointsTool(makeDeps({ tasks: fakeTasks({}) }));
     expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "marks"]);
     expect(tool.parameters.required).toBeUndefined();
-    expect(tool.parameters.additionalProperties).toBe(false);
+    // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
+    expect((tool.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
     expect(tool.parameters.properties.marks!.items).toMatchObject({ type: "string", enum: [...CHECKPOINT_MARKS] });
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
     expect(parseQueryImplCheckpointsArgs({})).toEqual({});
+  });
+
+  it("入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    const tool = createQueryImplCheckpointsTool(makeDeps({ tasks: fakeTasks({}) }));
+    await expect(tool.execute({ slug: 123 }, execWithCwd("Z:\\ws"))).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute({ marks: "stabilized" }, execWithCwd("Z:\\ws"))).rejects.toThrow(ToolArgsError);
   });
 
   it("给 slug：该容器时间线（时序升序）+ 四项硬指标", async () => {

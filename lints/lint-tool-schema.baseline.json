@@ -23,11 +23,8 @@
     "plugins/spec/host/tools/transition-spec.ts",
     "plugins/spec/host/tools/update-spec.ts",
     "plugins/task-loop/host/tools/add-tasks.ts",
-    "plugins/task-loop/host/tools/dispatch-task.ts",
-    "plugins/task-loop/host/tools/impl-checkpoint.ts",
     "plugins/task-loop/host/tools/query-task.ts",
     "plugins/task-loop/host/tools/review-task-ac.ts",
-    "plugins/task-loop/host/tools/stop-task-loop.ts",
     "plugins/task-loop/host/tools/transition-task.ts",
     "plugins/task-loop/host/tools/update-task.ts"
   ]
