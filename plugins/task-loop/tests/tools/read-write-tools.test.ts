@@ -149,8 +149,24 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     expect(JSON.parse(JSON.stringify(value))).toStrictEqual(value); // 无损往返
   });
 
-  it("status 词表外元素拒（schema enum 八态 + 执行点兜底同词表）", async () => {
-    await expect(toolOf("list").execute({ status: ["doing"] }, {})).rejects.toThrow(/must only contain/);
+  it("status 词表外元素拒（schema enum 八态第一道 → ToolArgsError 前置校验；执行点兜底同词表）", async () => {
+    await expect(toolOf("list").execute({ status: ["doing"] }, {})).rejects.toThrow(ToolArgsError);
+    await expect(toolOf("list").execute({ status: ["doing"] }, {})).rejects.toThrow(/status/);
+  });
+
+  it("入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    await expect(toolOf("list").execute({ slug: 123 }, {})).rejects.toThrow(ToolArgsError);
+    await expect(toolOf("list").execute({ slug: 123 }, {})).rejects.toThrow(/slug/);
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    const tool = toolOf("list");
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "search", "status"]);
+    expect(tool.parameters.required).toBeUndefined(); // 入参根开放（作者方言隐式）
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(tool.output.schema).toHaveProperty("oneOf");
   });
 
   it("schema 顶层属性恰为 slug、search、status；status enum 恰为八态词表", () => {

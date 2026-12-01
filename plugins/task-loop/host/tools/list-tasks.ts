@@ -3,6 +3,13 @@
 // 八态词表进 schema enum），sort 退役——恒按活跃优先（域动词 sort 形状不变，工具层恒传
 // active）。定位 = 域动词薄封装：listTasks（list.ts，search/statusFilter/slug 透传），
 // 本文件只做 snake_case 入参收窄 + TaskCard 文本投影（前置摘要投影为 localId 数组——照旧）。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
+// 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。入参根
+// 开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
+import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import { listTasks } from "../domain/tasks/list.js";
 import type { TaskCard, TasksVerbDeps } from "../domain/tasks/types.js";
@@ -23,20 +30,28 @@ function optionalStatusArray(a: Record<string, unknown>, key: string, tool: stri
   });
 }
 
-const LIST_TASKS_PARAMETERS = {
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，cards 行对象开放） */
+const LIST_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
   type: "object",
+  additionalProperties: false,
   properties: {
-    slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
-    search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
-    status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
+    cards: {
+      type: "array",
+      required: true,
+      items: { type: "object", additionalProperties: true },
+      description: "Matching task cards, active tasks first.",
+    },
   },
-} as const;
+} as const);
+
+type ListTasksValue = InferValue<typeof LIST_TASKS_OUTPUT_SPEC>;
 
 /** TaskCard[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId 数组，照旧） */
-function renderListResult(_args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[] {
+function renderListResult(_args: unknown, value: ListTasksValue): readonly { readonly type: "text"; readonly text: string }[] {
+  if (isForgeToolFailure(value)) return [...formatFailure(value)];
   // Root cause: execute 返回值须与声明 output schema（{cards: [...]}, type: "object"）一致，
   // 裸数组会被 host schema 校验以 "value must be an object" 拒绝。
-  const cards = (value as { cards: TaskCard[] }).cards;
+  const cards = (value as unknown as { cards: TaskCard[] }).cards;
   const lines =
     cards.length === 0
       ? ["(no matching tasks)"]
@@ -57,23 +72,23 @@ export function createListTasksTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
 }): TaskToolDefinitionFace {
-  return {
+  return defineTool({
     name: TOOL,
     description:
       "List task cards (lightweight: natural key, title, status, priority, prerequisite local ids, session count, fix-source tag — no task descriptions or acceptance criteria). Cards come back in a fixed order with active tasks first. Optional filters narrow the set: a container scope via slug, free-text search, and status chips; omitting all of them lists the whole project.",
-    parameters: LIST_TASKS_PARAMETERS,
-    output: {
-      schema: {
-        type: "object",
-        properties: {
-          cards: { type: "array", items: { type: "object" }, description: "Matching task cards, active tasks first." },
-        },
-        required: ["cards"],
-      },
-      render: renderListResult,
+    parameters: {
+      slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
+      search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
+      status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<{ cards: TaskCard[] }> {
-      const a = requireArgsObject(args, TOOL);
+    output: {
+      schema: LIST_TASKS_OUTPUT_SPEC,
+      render(_args, value) {
+        return [...renderListResult(_args, value)];
+      },
+    },
+    async execute(args: unknown, exec: TaskToolExecFace): Promise<ListTasksValue> {
+      const a = requireArgsObject(args as Record<string, unknown>, TOOL) as Record<string, unknown>;
       const slug = optionalString(a, "slug", TOOL);
       const search = optionalString(a, "search", TOOL);
       const statusFilter = optionalStatusArray(a, "status", TOOL);
@@ -84,7 +99,7 @@ export function createListTasksTool(deps: {
         ...(statusFilter !== undefined ? { statusFilter } : {}),
         sort: "active",
       });
-      return { cards };
+      return { cards } as unknown as ListTasksValue;
     },
-  };
+  }) as unknown as TaskToolDefinitionFace;
 }

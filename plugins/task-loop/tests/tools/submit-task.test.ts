@@ -8,8 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
+import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { BlockClassificationRequiredError } from "../../host/domain/tasks/errors.js";
-import { acResultsOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
+import { acResultsOf, blockedOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
 import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -69,15 +70,30 @@ describe("入参面 13 项（顶层 schema 键集与必填）", () => {
         "summary",
       ].sort(),
     );
-    expect(tool.parameters).toMatchObject({ required: ["slug", "local_id", "result"], additionalProperties: false });
+    expect(tool.parameters.required).toEqual(["slug", "local_id", "result"]);
+    // 入参根开放（作者方言隐式——顶层严格按裁决删除；未知键由注册缝丢弃层过滤）
+    expect((tool.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
+  });
+
+  it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+    // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
+    expect(tool.output.schema).toHaveProperty("oneOf");
+  });
+
+  it("入参前置校验（defineTool）：slug 非字符串即拒 ToolArgsError，执行体不触达", async () => {
+    await expect(tool.execute({ slug: 123, local_id: "1", result: "success" }, {})).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute({ slug: 123, local_id: "1", result: "success" }, {})).rejects.toThrow(/slug/);
   });
 
   it("slug / local_id / result 缺席即拒；result 非法词表拒", async () => {
     await expect(tool.execute({ local_id: "1" }, {})).rejects.toThrow(/slug/);
     await expect(tool.execute({ slug: "alpha" }, {})).rejects.toThrow(/local_id/);
     await expect(tool.execute({ slug: "alpha", local_id: "1" }, {})).rejects.toThrow(/result/);
+    await expect(exec({ result: "nope" })).rejects.toThrow(ToolArgsError);
     await expect(exec({ result: "nope" })).rejects.toThrow(/result/);
-    await expect(tool.execute("nope", {})).rejects.toThrow(/arguments must be an object/);
+    await expect(tool.execute("nope", {})).rejects.toThrow(ToolArgsError);
   });
 
   it("result=success 未带 summary → 域门拒", async () => {
@@ -96,9 +112,17 @@ describe("gate 对象（all-or-none + coverage 0–1）", () => {
     expect(() => gateOf({ gate: { coverage: 0.8 } })).toThrow(/gate\.coverage — expected the four gate results/);
   });
 
-  it("coverage 超 0–1 拒；非布尔门项拒", () => {
+  it("coverage 超 0–1 拒（方言外约束——执行点 gateOf，schema 不承载上下界）；非布尔门项拒", () => {
     expect(() => gateOf({ gate: { ...FULL_GATE, coverage: 1.2 } })).toThrow(/between 0 and 1/);
+    expect(() => gateOf({ gate: { ...FULL_GATE, coverage: -0.1 } })).toThrow(/between 0 and 1/);
     expect(() => gateOf({ gate: { ...FULL_GATE, compile: "yes" } })).toThrow(/compile must be a boolean/);
+  });
+
+  it("coverage 0–1 越界经工具 execute 在执行点被拒（AC——defineTool 前置校验放行 number，越界由 gateOf 拒）", async () => {
+    seedInProgress(null);
+    await expect(exec({ result: "success", summary: "done", gate: { ...FULL_GATE, coverage: 1.5 } })).rejects.toThrow(
+      /coverage must be a number between 0 and 1/,
+    );
   });
 
   it("AC 证据门：带判据任务 gate.test!==true 拒；全绿 gate + 同数核销走通", async () => {
@@ -192,7 +216,8 @@ describe("files 对象（created/modified/removed → 有序并集去 removed）
 
   it("files 非对象 / 组元素非字符串拒", async () => {
     seedInProgress(null);
-    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(/files — expected an object/);
+    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(ToolArgsError);
+    await expect(exec({ result: "success", summary: "done", files: ["a.ts"] })).rejects.toThrow(/files/);
     await expect(exec({ result: "success", summary: "done", files: { created: [1] } })).rejects.toThrow(/created/);
   });
 });
@@ -319,11 +344,13 @@ describe("schema 形状（对象逐键类型+说明；enum 与上下界进 schem
     expect((p["ac_results"] as unknown as { items: { type: string } }).items.type).toBe("object");
   });
 
-  it("result 与 blocked.kind 取值进 enum；gate.coverage 带 0–1 上下界", () => {
+  it("result 与 blocked.kind 取值进 enum；gate.coverage 为 number 且无上下界（0–1 越界由执行点拒）", () => {
     const p = params();
     expect(p["result"]?.enum).toEqual(["success", "blocked"]);
     expect(p["blocked"]?.properties?.["kind"]?.enum).toEqual(["new-problem", "same-family-recurrence"]);
-    expect(p["gate"]?.properties?.["coverage"]).toMatchObject({ minimum: 0, maximum: 1 });
+    expect(p["gate"]?.properties?.["coverage"]).toMatchObject({ type: "number" });
+    expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("minimum");
+    expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("maximum");
   });
 });
 
@@ -446,11 +473,16 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     expect(msg).toContain("give gate.compile, gate.fmt, gate.lint and gate.test together");
   });
 
-  it("blocked.kind 非法：期望词表 + 实际值回显 + 改法", async () => {
-    seedInProgress(null);
-    await expect(exec({ result: "blocked", blocked: { reason: "x", kind: "whatever" } })).rejects.toThrow(
-      /blocked\.kind — expected one of \[new-problem, same-family-recurrence\], got "whatever"; set blocked\.kind/,
-    );
+  it("blocked.kind 非法（执行点兜底 blockedOf）：期望词表 + 实际值回显 + 改法", () => {
+    let msg = "";
+    try {
+      blockedOf({ blocked: { reason: "x", kind: "whatever" } }, "blocked", "submit_task");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("blocked.kind — expected one of [new-problem, same-family-recurrence]");
+    expect(msg).toContain('got "whatever"');
+    expect(msg).toContain("set blocked.kind");
   });
 
   it("ac_results 条数不等：期望条数与实际条数写明", async () => {
