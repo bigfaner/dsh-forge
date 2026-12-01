@@ -14,6 +14,8 @@ import {
   forgeSpecProjectionDefinition,
   initForgeSpecState,
   registerForgeSpecProjection,
+  registerSpecEventVocabulary,
+  SPEC_STAGE_LABELS,
   type ForgeSpecEventSlice,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
@@ -179,5 +181,30 @@ describe('注册缝 registerForgeSpecProjection', () => {
     const face = { register(definition: unknown) { registered = definition as typeof registered; return Promise.resolve({ stateOf: () => initForgeSpecState() }) } }
     await registerForgeSpecProjection(face, (slug) => `${slug} 阶段`)
     expect(registered?.wire.view({ active: true, slug: 'spec-a' })).toEqual({ active: true, slug: 'spec-a', stage: 'spec-a 阶段' })
+  })
+})
+
+describe('读侧词汇注册 registerSpecEventVocabulary', () => {
+  it('forge/spec 与 forge/spec-handoff 登入官方 KNOWN_SESSION_EVENT_TYPES（先撤出模拟未注册进程；幂等）', async () => {
+    const { KNOWN_SESSION_EVENT_TYPES } = await import('@deepseek-ai/dsh-session')
+    for (const type of [FORGE_SPEC_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE]) (KNOWN_SESSION_EVENT_TYPES as Set<string>).delete(type)
+    expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_SPEC_EVENT_TYPE)).toBe(false)
+    registerSpecEventVocabulary()
+    registerSpecEventVocabulary()
+    expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_SPEC_EVENT_TYPE)).toBe(true)
+    expect(KNOWN_SESSION_EVENT_TYPES.has(SPEC_HANDOFF_EVENT_TYPE)).toBe(true)
+  })
+})
+
+describe('阶段名表 SPEC_STAGE_LABELS', () => {
+  it('SpecStatus 六态逐一有中文阶段名，与 prompt-sections 阶段标题一致', () => {
+    expect(SPEC_STAGE_LABELS).toEqual({
+      draft: '草稿',
+      awaiting_approval: '待评审',
+      approved: '已批准',
+      in_progress: '实现中',
+      awaiting_acceptance: '待验收',
+      completed: '已完成',
+    })
   })
 })

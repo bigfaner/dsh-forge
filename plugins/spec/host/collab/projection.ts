@@ -16,6 +16,9 @@
 // 须 await 后才能取 stateOf）注入，正式装配由 host/index.ts 接线。
 import { z } from "zod";
 import { SPEC_HANDOFF_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
+import type { SpecHandoffEventPayload } from "@dsh-forge/lib-api/dto/forge";
+import { KNOWN_SESSION_EVENT_TYPES } from "@deepseek-ai/dsh-session";
+import type { SpecStatus } from "../domain/status-machines.js";
 
 /** 投影键（官方 ProjectionDefinition.key）。 */
 export const FORGE_SPEC_PROJECTION_KEY = "forgeSpec" as const;
@@ -38,7 +41,13 @@ export interface ForgeSpecState {
   readonly handoffs?: readonly string[];
 }
 
-/** forge/spec 事件载荷：完整变更后协作状态。strict——多带任何字段（含阶段类字段）即拒绝。 */
+/** forge/spec 事件载荷：完整变更后协作状态。 */
+export interface ForgeSpecEventPayload {
+  readonly active: boolean;
+  readonly slug: string | null;
+}
+
+/** forge/spec 事件载荷 schema：strict——多带任何字段（含阶段类字段）即拒绝。 */
 const forgeSpecPayloadSchema = z
   .object({
     active: z.boolean(),
@@ -86,6 +95,16 @@ export interface ForgeSpecEventSlice {
  * 无锚 / 查不到 / 缝缺席 = null。
  */
 export type SpecStageLookup = (slug: string) => string | null;
+
+/** Spec 六态的中文阶段名（prompt-sections §六阶段标题同源——状态钮与视图共用）。 */
+export const SPEC_STAGE_LABELS: Readonly<Record<SpecStatus, string>> = {
+  draft: "草稿",
+  awaiting_approval: "待评审",
+  approved: "已批准",
+  in_progress: "实现中",
+  awaiting_acceptance: "待验收",
+  completed: "已完成",
+};
 
 /** 交接标记集合读值（键缺席视同空集合）。 */
 export function handoffsOf(state: ForgeSpecState): readonly string[] {
@@ -187,4 +206,33 @@ export async function registerForgeSpecProjection(
   stageOf?: SpecStageLookup,
 ): Promise<ForgeSpecProjectionHandle> {
   return await sessionProjections.register(createForgeSpecProjectionDefinition(stageOf));
+}
+
+// ─────────────────────────── 官方会话事件类型（task-loop forge/progress 先例同型） ───────────────────────────
+
+// ① merge-extensible：键合并进官方 SessionEventMap——宿主 append 调用点与客户端事件窄读
+// 即得类型。仅类型面（import type 随编译擦除，运行期零 import）。
+import type { SessionEventMap } from "@deepseek-ai/dsh-session/types";
+
+declare module "@deepseek-ai/dsh-session/types" {
+  interface SessionEventMap {
+    /** spec 协作状态变更（本插件写入；非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */
+    "forge/spec": ForgeSpecEventPayload;
+    /** spec → 任务循环交接（task-loop 写入，载荷契约取自 @dsh-forge/lib-api）。 */
+    "forge/spec-handoff": SpecHandoffEventPayload;
+  }
+}
+
+/** 表键身份锚（编译期断言：合并失败 = never 显形即编译错） */
+export type ForgeSpecEventKeyAssertion = Extract<keyof SessionEventMap, typeof FORGE_SPEC_EVENT_TYPE>;
+export type SpecHandoffEventKeyAssertion = Extract<keyof SessionEventMap, typeof SPEC_HANDOFF_EVENT_TYPE>;
+
+/**
+ * 读侧词汇注册：持久化读路径对「构建未知且无 ignorable 标记」的事件类型拒绝解读整本
+ * 日志，而 session.append 的信封无 ignorable 设置口——激活即向官方导出的词汇表登记
+ * 本构建理解的两类事件。幂等（Set.add）。
+ */
+export function registerSpecEventVocabulary(): void {
+  // 上游类型刻意 ReadonlySet，运行时实为可变 Set——插件注册即就地追加，按真实形状断言。
+  for (const type of [FORGE_SPEC_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE]) (KNOWN_SESSION_EVENT_TYPES as Set<string>).add(type);
 }

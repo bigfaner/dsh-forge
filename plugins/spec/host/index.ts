@@ -64,9 +64,12 @@ import {
 import {
   initForgeSpecState,
   registerForgeSpecProjection,
+  registerSpecEventVocabulary,
+  SPEC_STAGE_LABELS,
   type ForgeSpecProjectionHandle,
   type ForgeSpecState,
   type SessionProjectionsFace,
+  type SpecStageLookup,
 } from "./collab/projection.js";
 import { createForgeSpecDefinition } from "./commands/forge-spec.js";
 import { createEnterSpecTool } from "./tools/enter-spec.js";
@@ -179,6 +182,17 @@ function querySpecStatusBridge(
   } catch {
     return undefined
   }
+}
+
+/**
+ * 阶段查询缝：按 slug 同步现查 spec 表取中文阶段名。services 缺席 / 查不到 /
+ * 表内状态不在六态值域 = null（视图按无阶段名渲染，不阻载）。
+ */
+function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
+  return (slug) => {
+    const status = querySpecStatusBridge(services, slug);
+    return status !== undefined && status in SPEC_STAGE_LABELS ? SPEC_STAGE_LABELS[status] : null;
+  };
 }
 
 /** forgeSpecs 域服务 provide（常驻 provider——装配期一次；缺席径由装配面承担）。 */
@@ -469,7 +483,11 @@ export interface CollabStateSource {
   readonly loggedOf: (session: object) => ForgeSpecState;
 }
 
-export function assembleCollabStateSource(ctx: unknown, diag: (line: string, level?: DiagLevel) => void): CollabStateSource {
+export function assembleCollabStateSource(
+  ctx: unknown,
+  diag: (line: string, level?: DiagLevel) => void,
+  stageOf?: SpecStageLookup,
+): CollabStateSource {
   const pending = new PendingSpecIntents();
   let projection: ForgeSpecProjectionHandle | undefined;
   let unavailableCause = "投影句柄尚未就绪";
@@ -478,7 +496,7 @@ export function assembleCollabStateSource(ctx: unknown, diag: (line: string, lev
     unavailableCause = "sessionProjections 服务缺席";
     diag("[spec] sessionProjections 缝缺席——协作状态投影未接线（enter_spec/exit_spec 调用将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝）", "warn");
   } else {
-    registerForgeSpecProjection(sessionProjections)
+    registerForgeSpecProjection(sessionProjections, stageOf)
       .then((handle) => {
         projection = handle;
       })
@@ -748,6 +766,8 @@ export function registerBuiltinExpertsRoot(
 const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig = {}): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   assertInstallMutex(ctx, config, "@dsh-forge/spec")
+  // 读侧词汇注册：forge/spec 与 forge/spec-handoff 登入官方会话事件词汇表（幂等）
+  registerSpecEventVocabulary()
   const diag = config.diag ?? consoleDiagFallback
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）
   registerBuiltinExpertsRoot(ctx, diag)
@@ -755,8 +775,9 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）
   const services = assembleSpecServices(config, diag)
   // 协作状态单源（全插件单点——投影注册一次、挂起槽单例）：提示词段与工具共享同一组引用
-  // （官方 dsh-plan-mode selectedActive 同构——段与工具读同一份状态）
-  const collabState = assembleCollabStateSource(ctx, diag)
+  // （官方 dsh-plan-mode selectedActive 同构——段与工具读同一份状态）；投影视图的阶段名
+  // 经阶段查询缝按锚 slug 现查 spec 表（services 缺席 = stage 恒 null）
+  const collabState = assembleCollabStateSource(ctx, diag, specStageLookup(services))
   // /forge-spec 指令注册挂接（1.4——经 cordis inject(['commands'], …)；缺席降级不阻载，
   // 恒挂接不依赖 services——指令 handler 的挂起槽与回合边界均不读 db）
   const disposeForgeSpecCommand = registerForgeSpecCommand(ctx, collabState, diag)

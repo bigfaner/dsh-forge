@@ -7,6 +7,7 @@
 // 写入对段不可见（两段恒空串）。
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）：sessionProjections / agents /
 // systemPrompt / tools 均为结构兼容桩；投影句柄按会话日志折叠事件，与官方机械同语义。
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,6 +18,7 @@ import {
 } from "../../host/collab/sections.js";
 import {
   applyForgeSpecEvent,
+  createForgeSpecProjectionDefinition,
   initForgeSpecState,
   type ForgeSpecState,
 } from "../../host/collab/projection.js";
@@ -53,6 +55,7 @@ function foldedStateOf(session: object): ForgeSpecState {
 function assemblyStub() {
   const sections: CapturedSection[] = [];
   const registered: SpecToolDefinition[] = [];
+  const capturedDefinitions: ProjectionDefinition[] = [];
   const ctx: Record<string, unknown> = {
     systemPrompt: {
       section: (section: CapturedSection) => {
@@ -74,13 +77,19 @@ function assemblyStub() {
     },
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     sessionProjections: {
-      register: async () => ({ stateOf: foldedStateOf }),
+      register: async (definition: unknown) => {
+        capturedDefinitions.push(definition as ProjectionDefinition);
+        return { stateOf: foldedStateOf };
+      },
     },
     reflect: { provide: () => () => {}, get: () => undefined },
     emit: () => {},
   };
-  return { ctx, sections, registered };
+  return { ctx, sections, registered, capturedDefinitions };
 }
+
+/** 投影定义消费切片（断言客户端视图闭包） */
+type ProjectionDefinition = ReturnType<typeof createForgeSpecProjectionDefinition>;
 
 function findSection(sections: readonly CapturedSection[], name: string): CapturedSection {
   const section = sections.find((s) => s.name === name);
@@ -148,6 +157,39 @@ describe("插件装配单源：提示词段与工具共享同一状态源（6.2 
       expect(exited).toMatchObject({ ok: true, exited: true });
       expect(collab.text(context)).toBe("");
       expect(stage.text(context)).toBe("");
+    } finally {
+      dispose();
+    }
+  });
+
+  it("全装配后投影视图带阶段名：按锚 slug 现查 spec 表取中文阶段名；无锚 / 查不到为 null", async () => {
+    const t = assemblyStub();
+    const session = makeSession();
+    const dispose = specPlugin(t.ctx, {
+      home: join(tmpdir(), "spec-assembly-single-source"),
+      dbFile: ":memory:",
+      diag: () => {},
+    });
+    try {
+      await flush();
+      const view = t.capturedDefinitions[0]?.wire.view;
+      if (view === undefined) throw new Error("forgeSpec projection not registered");
+
+      // 无锚：stage 为 null
+      expect(view(initForgeSpecState())).toEqual({ active: false, slug: null, stage: null });
+      // spec 表查不到的锚：stage 为 null
+      expect(view({ active: true, slug: "missing-spec" })).toEqual({ active: true, slug: "missing-spec", stage: null });
+
+      // 经已注册的 create_spec 工具落一条 spec（draft），再以该 slug 落锚
+      const create = findTool(t.registered, "create_spec");
+      const workDir = mkdtempSync(join(tmpdir(), "spec-stage-wiring-"));
+      const created = (await create.execute(
+        { slug: "wiring-spec", title: "接线", goals: [{ title: "g", acs: ["c"] }] },
+        { agent: { session: { ...session, header: { cwd: workDir } } } } as unknown as SpecToolExecFace,
+      )) as { spec?: { specStatus: string }; code?: string };
+      if (created.code !== undefined) throw new Error(`create_spec failed: ${JSON.stringify(created)}`);
+      expect(created.spec?.specStatus).toBe("draft");
+      expect(view({ active: true, slug: "wiring-spec" })).toEqual({ active: true, slug: "wiring-spec", stage: "草稿" });
     } finally {
       dispose();
     }
