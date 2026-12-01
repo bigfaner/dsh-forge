@@ -1,8 +1,9 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-collab 段渲染，spec-review-and-design 3.1）。
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec 协作总纲段渲染，prompt-sections 第六节）。
 // 断言一律落在渲染函数返回值上；空串判据（非协作态为空串）天然可红。
 import { describe, expect, it } from "vitest";
 import {
-  SPEC_COLLAB_SECTION_NAME,
+  SPEC_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
   makeSpecCollabSection,
   renderSpecCollabSection,
 } from "../../host/collab/sections.js";
@@ -14,46 +15,59 @@ const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
 const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: "spec-review" };
 
-describe("renderSpecCollabSection（纯渲染：生效状态 + spec 查询结果 → 段文本）", () => {
+/** 六阶段：无锚 + 五个 spec 状态。 */
+const SIX_STAGES: ReadonlyArray<readonly [ForgeSpecState, SpecStatus | undefined, string]> = [
+  [ACTIVE_NO_ANCHOR, undefined, "无锚"],
+  [ACTIVE_ANCHOR, "draft", "draft"],
+  [ACTIVE_ANCHOR, "awaiting_approval", "awaiting_approval"],
+  [ACTIVE_ANCHOR, "approved", "approved"],
+  [ACTIVE_ANCHOR, "in_progress", "in_progress"],
+  [ACTIVE_ANCHOR, "completed", "completed"],
+];
+
+/** 去掉段首行后的正文。 */
+const bodyOf = (text: string): string => text.slice(text.indexOf("\n") + 1);
+
+describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段文本）", () => {
   it("非协作态 → 空串（锚有无均空）", () => {
-    expect(renderSpecCollabSection(INACTIVE, "draft")).toBe("");
-    expect(renderSpecCollabSection(INACTIVE, undefined)).toBe("");
+    expect(renderSpecCollabSection(INACTIVE)).toBe("");
   });
 
-  it("协作态恒非空——无锚（起步）", () => {
-    const text = renderSpecCollabSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text).not.toBe("");
-    expect(text.length).toBeGreaterThan(0);
+  it("段首行：无锚为「【Spec 协作】当前无锚」", () => {
+    const [head] = renderSpecCollabSection(ACTIVE_NO_ANCHOR).split("\n");
+    expect(head).toBe("【Spec 协作】当前无锚");
   });
 
-  it("段首写明当前锚与该 spec 的状态", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "awaiting_approval");
-    expect(text.startsWith("【Spec 协作】")).toBe(true);
-    expect(text).toContain("spec-review");
-    expect(text).toContain("awaiting_approval");
+  it("段首行：有锚为「【Spec 协作】当前锚 <slug>」，不随 spec 状态变化", () => {
+    for (const [state, , label] of SIX_STAGES.slice(1)) {
+      const [head] = renderSpecCollabSection(state).split("\n");
+      expect(head, label).toBe("【Spec 协作】当前锚 spec-review");
+    }
   });
 
-  it("无锚时段首写明无锚（起步）", () => {
-    const text = renderSpecCollabSection(ACTIVE_NO_ANCHOR, undefined);
-    expect(text.startsWith("【Spec 协作】")).toBe(true);
-    expect(text).toContain("无锚");
+  it("六阶段渲染除段首行外逐字相等（总纲是不含阶段参数的常量文本）", () => {
+    const bodies = SIX_STAGES.map(([state, , label]) => [bodyOf(renderSpecCollabSection(state)), label] as const);
+    const [first, ...rest] = bodies;
+    expect(first[0]).not.toBe("");
+    for (const [body, label] of rest) {
+      expect(body, label).toBe(first[0]);
+    }
   });
 
-  it("锚查不到时段首另标注锚已失效（3.2 AC1：段首标注）", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, undefined);
-    expect(text.indexOf("已失效")).toBeLessThan(text.indexOf("协作规则"));
-    expect(text).toContain("spec-review");
-    expect(text).toContain("查不到");
+  it("段首行不含 spec 状态（状态信息不进总纲段）", () => {
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
+    expect(text).not.toContain("awaiting_approval");
+    expect(text).not.toContain("已失效");
   });
 
   it("含 user_granted 声明纪律——用户未在消息中明确要求时不得声明（3.2 AC2）", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).toContain("用户未在消息中明确要求");
     expect(text).toContain("不得声明 user_granted");
   });
 
   it("含需求粒度与 AC 原子性规则——只承诺一件事、可独立判定、能指认证据、不用连接词合并承诺（3.2 AC3）", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).toContain("需求粒度");
     expect(text).toContain("AC 原子性");
     expect(text).toContain("只承诺一件事");
@@ -63,7 +77,7 @@ describe("renderSpecCollabSection（纯渲染：生效状态 + spec 查询结果
   });
 
   it("协作规则关键纪律在场；评审/设计征询条目已退役（roadmap-prompt-and-review-hint 4.1）", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).toContain("AC");
     expect(text).toContain("user_granted");
     expect(text).not.toContain("ask_user_question");
@@ -72,10 +86,16 @@ describe("renderSpecCollabSection（纯渲染：生效状态 + spec 查询结果
   });
 });
 
-describe("makeSpecCollabSection（text(context) 求值体——经 effectiveState 叠加读）", () => {
-  const fakeSpecTable = (slug: string): SpecStatus | undefined =>
-    slug === "spec-review" ? "draft" : undefined;
+describe("段名（prompt-sections 第一节：forge:spec 与 forge:spec-state）", () => {
+  it("协作总纲段名 = forge:spec；旧段名不再使用", () => {
+    expect(SPEC_SECTION_NAME).toBe("forge:spec");
+    expect(SPEC_STATE_SECTION_NAME).toBe("forge:spec-state");
+    expect([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]).not.toContain("forge:spec-collab");
+    expect([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]).not.toContain("forge:spec-stage");
+  });
+});
 
+describe("makeSpecCollabSection（text(context) 求值体——经 effectiveState 叠加读）", () => {
   function buildSection(overrides?: {
     logged?: ForgeSpecState;
     pending?: ForgeSpecState;
@@ -86,15 +106,15 @@ describe("makeSpecCollabSection（text(context) 求值体——经 effectiveStat
     const section = makeSpecCollabSection({
       pending,
       stateOf: () => overrides?.logged ?? INACTIVE,
-      querySpec: fakeSpecTable,
+      querySpec: () => "draft",
     });
     const text = section.text({ agent: { id: "s1", session } });
     return { text, section };
   }
 
-  it("段名 = forge:spec-collab，text 为函数形态", () => {
+  it("段名 = forge:spec，text 为函数形态", () => {
     const { section } = buildSection();
-    expect(section.name).toBe(SPEC_COLLAB_SECTION_NAME);
+    expect(section.name).toBe("forge:spec");
     expect(typeof section.text).toBe("function");
   });
 
@@ -110,7 +130,8 @@ describe("makeSpecCollabSection（text(context) 求值体——经 effectiveStat
     expect(buildSection({ logged: ACTIVE_ANCHOR, pending: INACTIVE }).text).toBe("");
   });
 
-  it("求值体按锚现查 spec 表状态写入段首", () => {
-    expect(buildSection({ logged: ACTIVE_ANCHOR }).text).toContain("draft");
+  it("求值体：有锚时段首行带锚 slug", () => {
+    const [head] = buildSection({ logged: ACTIVE_ANCHOR }).text.split("\n");
+    expect(head).toBe("【Spec 协作】当前锚 spec-review");
   });
 });

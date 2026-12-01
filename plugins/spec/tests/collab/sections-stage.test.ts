@@ -1,8 +1,8 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-stage 段渲染，spec-review-and-design 3.3）。
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段的阶段规则渲染，spec-review-and-design 3.3）。
 // 断言一律落在渲染函数返回值上；起步规则前两条（档位判定、增量拆批）从常驻段与 grilling 迁入。
 import { describe, expect, it } from "vitest";
 import {
-  SPEC_STAGE_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
   makeSpecStageSection,
   renderSpecStageSection,
   renderSpecCollabSection,
@@ -177,9 +177,10 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
     return { text, section };
   }
 
-  it("段名 = forge:spec-stage，text 为函数形态", () => {
+  it("段名 = forge:spec-state（旧名 forge:spec-stage 不再注册），text 为函数形态", () => {
     const { section } = buildSection();
-    expect(section.name).toBe(SPEC_STAGE_SECTION_NAME);
+    expect(section.name).toBe("forge:spec-state");
+    expect(section.name).toBe(SPEC_STATE_SECTION_NAME);
     expect(typeof section.text).toBe("function");
   });
 
@@ -202,9 +203,9 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
   });
 });
 
-describe("forge:spec-collab 段含「事实自己查，决策才问人」规则（3.3 AC1）", () => {
+describe("forge:spec 段含「事实自己查，决策才问人」规则（3.3 AC1）", () => {
   it("协作规则条目在场", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).toContain("事实自己查，决策才问人");
     expect(text).toContain("事实用工具现查");
     expect(text).toContain("取舍与裁决才经提问问用户");

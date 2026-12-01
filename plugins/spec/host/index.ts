@@ -125,7 +125,7 @@ interface SpecPluginCtx {
 
 /**
  * 注册 spec 提示词面（forge:pipeline + forge:doc-style 两段；collabDeps 提供时另注册
- * forge:spec-collab / forge:spec-stage 两新段——spec-review-and-design 3.1/3.3，text(context)
+ * forge:spec / forge:spec-state 两新段——spec-review-and-design 3.1/3.3，text(context)
  * 函数形态经 effectiveState 叠加读求值；返回注销器——插件卸载级联摘除）。
  */
 export function registerSpecPromptSections(
@@ -782,7 +782,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   // 恒挂接不依赖 services——指令 handler 的挂起槽与回合边界均不读 db）
   const disposeForgeSpecCommand = registerForgeSpecCommand(ctx, collabState, diag)
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
-  // + forge:spec-collab / forge:spec-stage 两新段（3.7：text(context) 函数形态注册）
+  // + forge:spec / forge:spec-state 两新段（3.7：text(context) 函数形态注册）
   const disposePromptSections = registerSpecPromptSectionsFromCordis(ctx, config, diag, collabState, services)
   // 目录键声明登记（spec.dir / spec.dossier_dir——纯声明不依赖 db，恒登记）
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)

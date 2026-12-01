@@ -127,7 +127,7 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('禁止连推多态')
   })
 
-  it('常驻段瘦身（7.1）：大需求/里程诊断条目移除（迁 forge:spec-stage 起步规则）；进入指引在（主会话；子会话裁剪版不含总纲词汇）', () => {
+  it('常驻段瘦身（7.1）：大需求/里程诊断条目移除（迁 forge:spec-state 起步规则）；进入指引在（主会话；子会话裁剪版不含总纲词汇）', () => {
     expect(MAIN_RENDER).not.toContain('大需求走 Roadmap/Milestone')
     expect(MAIN_RENDER).not.toContain('Roadmap')
     expect(MAIN_RENDER).not.toContain('Milestone')
@@ -586,7 +586,7 @@ describe('registerSpecPromptSections——提示段注册恒在（A1 自含形�
 
 // ─────────────────────────── 7.3 常驻段瘦身：子会话装配不含协作两段 ───────────────────────────
 
-describe('7.3 子会话装配路径段名清单不含 forge:spec-collab / forge:spec-stage', () => {
+describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-state', () => {
   // 断言装配路径的段名清单（官方 system-prompt 对空串 section 整体过滤——段 text 空 = 不入清单），
   // 不做 token 扫描；协作态判据用既有子会话上下文 SUB（isSubagentAssembly 同径）。
   function registerCollab() {
@@ -605,17 +605,17 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec-collab / forge:
     const { stub, dispose } = registerCollab()
     try {
       const names = assemblyNames(stub, MAIN)
-      expect(names).toContain('forge:spec-collab')
-      expect(names).toContain('forge:spec-stage')
+      expect(names).toContain('forge:spec')
+      expect(names).toContain('forge:spec-state')
     } finally { dispose() }
   })
 
-  it('子会话装配（协作态）：段名清单不含 forge:spec-collab 与 forge:spec-stage', () => {
+  it('子会话装配（协作态）：段名清单不含 forge:spec 与 forge:spec-state', () => {
     const { stub, dispose } = registerCollab()
     try {
       const names = assemblyNames(stub, SUB)
-      expect(names).not.toContain('forge:spec-collab')
-      expect(names).not.toContain('forge:spec-stage')
+      expect(names).not.toContain('forge:spec')
+      expect(names).not.toContain('forge:spec-state')
     } finally { dispose() }
   })
 })

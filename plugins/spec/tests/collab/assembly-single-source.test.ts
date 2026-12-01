@@ -1,7 +1,7 @@
 // 装配级单源测试（spec-review-and-design 6.2 修复——提示词段与工具共享同一状态源）：
 // 经插件装配函数（specCordisPlugin，host/index.ts default 导出）组装后——
 //   ① 全插件只注册一次 forgeSpec 投影、只建一个 PendingSpecIntents（单源单例）；
-//   ② enter_spec 写入进入后，forge:spec-collab 与 forge:spec-stage 两段 text 渲染非空；
+//   ② enter_spec 写入进入后，forge:spec 与 forge:spec-state 两段 text 渲染非空；
 //   ③ exit_spec 写入退出后，两段渲染为空串。
 // 该测试在修复前的装配形态下为红：段侧 stateOf 是恒初始态桩、pending 与工具侧各自 new，
 // 写入对段不可见（两段恒空串）。
@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import specPlugin from "../../host/index.js";
 import {
-  SPEC_COLLAB_SECTION_NAME,
-  SPEC_STAGE_SECTION_NAME,
+  SPEC_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
 } from "../../host/collab/sections.js";
 import {
   applyForgeSpecEvent,
@@ -115,8 +115,8 @@ describe("插件装配单源：提示词段与工具共享同一状态源（6.2 
     try {
       // 单注册：协作两段各注册一次；投影单点由装配函数保证（assembleCollabStateSource
       // 只在插件体调用一次）——工具侧写入与段侧 stateOf 走同一句柄槽。
-      expect(t.sections.filter((s) => s.name === SPEC_COLLAB_SECTION_NAME)).toHaveLength(1);
-      expect(t.sections.filter((s) => s.name === SPEC_STAGE_SECTION_NAME)).toHaveLength(1);
+      expect(t.sections.filter((s) => s.name === SPEC_SECTION_NAME)).toHaveLength(1);
+      expect(t.sections.filter((s) => s.name === SPEC_STATE_SECTION_NAME)).toHaveLength(1);
       expect(t.registered.filter((d) => d.name === "enter_spec")).toHaveLength(1);
       expect(t.registered.filter((d) => d.name === "exit_spec")).toHaveLength(1);
       void session;
@@ -135,8 +135,8 @@ describe("插件装配单源：提示词段与工具共享同一状态源（6.2 
     });
     try {
       await flush();
-      const collab = findSection(t.sections, SPEC_COLLAB_SECTION_NAME);
-      const stage = findSection(t.sections, SPEC_STAGE_SECTION_NAME);
+      const collab = findSection(t.sections, SPEC_SECTION_NAME);
+      const stage = findSection(t.sections, SPEC_STATE_SECTION_NAME);
       const enter = findTool(t.registered, "enter_spec");
       const exit = findTool(t.registered, "exit_spec");
       const context = { agent: { session } };

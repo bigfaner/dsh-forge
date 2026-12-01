@@ -9,7 +9,7 @@ import { createEnterSpecTool, type EnterSpecDeps } from "../../host/tools/enter-
 import type { SpecToolExecFace } from "../../host/tools/faces.js";
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
-import { SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME } from "../../host/collab/sections.js";
+import { SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME } from "../../host/collab/sections.js";
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: "demo-spec" };
 const IDLE: ForgeSpecState = { active: false, slug: null };
@@ -64,7 +64,7 @@ describe("enter_spec 无 slug（无锚进入是正常路径）", () => {
       slug: null,
       changed: true,
       applies: "now",
-      sections: [SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME],
+      sections: [SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME],
     });
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: null } }]);
     expect(f.pending.get(f.session)).toBeUndefined();
@@ -92,14 +92,14 @@ describe("enter_spec 带 slug", () => {
   it("sections 为当前非空的段名清单：锚处于 draft 时阶段段为空，只列协作段", async () => {
     const f = makeEnterSpecFixture();
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
-    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME]);
-    expect(out.sections).not.toContain(SPEC_STAGE_SECTION_NAME);
+    expect(out.sections).toEqual([SPEC_SECTION_NAME]);
+    expect(out.sections).not.toContain(SPEC_STATE_SECTION_NAME);
   });
 
   it("锚处于 awaiting_approval：sections 含协作段与送审评审阶段段", async () => {
     const f = makeEnterSpecFixture({ querySpec: () => "awaiting_approval" });
     const out = (await f.run({ slug: "demo-spec" })) as { sections: readonly string[] };
-    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME]);
+    expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]);
   });
 
   it("slug 查不到 → 拒绝且码为 ERR_SPEC_NOT_FOUND，零写入零挂起", async () => {
@@ -120,7 +120,7 @@ describe("enter_spec 带 slug", () => {
     expect(out.ok).toBe(true);
     expect(out.slug).toBe("demo-spec");
     // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——阶段段为空
-    expect(out.sections).toEqual([SPEC_COLLAB_SECTION_NAME]);
+    expect(out.sections).toEqual([SPEC_SECTION_NAME]);
     expect(f.appended).toEqual([{ type: "forge/spec", data: { active: true, slug: "demo-spec" } }]);
   });
 });
@@ -174,7 +174,7 @@ describe("enter_spec 覆盖挂起的退出（最新为准，不拦截）", () =>
     const f = makeEnterSpecFixture({ openTurn: true });
     f.pending.set(f.session, { active: false, slug: null });
     const out = (await f.run({})) as { ok: boolean; changed: boolean; applies: string; slug: string | null };
-    expect(out).toEqual({ ok: true, active: true, slug: null, changed: true, applies: "next-step", sections: [SPEC_COLLAB_SECTION_NAME, SPEC_STAGE_SECTION_NAME] });
+    expect(out).toEqual({ ok: true, active: true, slug: null, changed: true, applies: "next-step", sections: [SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME] });
     expect(f.appended).toEqual([]);
     expect(f.pending.get(f.session)).toEqual({ active: true, slug: null });
   });

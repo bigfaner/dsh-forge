@@ -3,7 +3,7 @@
 // 挂接——commands 服务缺席（inject 回调 scope 无 commands 键）时：
 //   AC1 插件装配不抛错；
 //   AC2 工具注册清单仍含 enter_spec 与 exit_spec；
-//   AC3 协作状态下（enter_spec 真实写入进入事件）forge:spec-collab / forge:spec-stage
+//   AC3 协作状态下（enter_spec 真实写入进入事件）forge:spec / forge:spec-state
 //       两段渲染非空。
 // 参考 prestep-wiring.test.ts 的替身 ctx 与 late-service.test.ts 的延迟就绪替身；
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import specPlugin from "../../host/index.js";
 import {
-  SPEC_COLLAB_SECTION_NAME,
-  SPEC_STAGE_SECTION_NAME,
+  SPEC_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
 } from "../../host/collab/sections.js";
 import {
   applyForgeSpecEvent,
@@ -174,8 +174,8 @@ describe("/forge-spec 注册挂接：commands 服务缺席（inject scope 无 co
     const dispose = specPlugin(t.ctx, { ...CONFIG, diag: () => {} });
     try {
       await flush();
-      const collab = findSection(t.sections, SPEC_COLLAB_SECTION_NAME);
-      const stage = findSection(t.sections, SPEC_STAGE_SECTION_NAME);
+      const collab = findSection(t.sections, SPEC_SECTION_NAME);
+      const stage = findSection(t.sections, SPEC_STATE_SECTION_NAME);
       const enter = findTool(t.registered, "enter_spec");
       const context = { agent: { session } };
       const exec = { agent: { session } } as unknown as SpecToolExecFace;

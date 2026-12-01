@@ -20,8 +20,8 @@ import { effectiveState } from "../collab/effective-state.js";
 import { ERR_SPEC_SESSION_ABSENT, ERR_SPEC_STATE_UNAVAILABLE, recordSpecIntent, type SpecIntentDeps, type SpecApplies } from "../collab/pending.js";
 import type { ForgeSpecState } from "../collab/projection.js";
 import {
-  SPEC_COLLAB_SECTION_NAME,
-  SPEC_STAGE_SECTION_NAME,
+  SPEC_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
   renderSpecCollabSection,
   renderSpecStageSection,
   type SpecStatusQuery,
@@ -121,11 +121,11 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         if (changed) {
           applies = recordSpecIntent(deps.intent, session, target).applies;
         }
-        // sections 求值同样不复检失效：查不到 → 阶段段为空串，只列非空段名
+        // sections 求值同样不复检失效：查不到 → 状态段为空串，只列非空段名
         const specStatus = target.slug !== null ? deps.querySpec(target.slug) : undefined;
         const sections = [
-          renderSpecCollabSection(target, specStatus) === "" ? undefined : SPEC_COLLAB_SECTION_NAME,
-          renderSpecStageSection(target, specStatus) === "" ? undefined : SPEC_STAGE_SECTION_NAME,
+          renderSpecCollabSection(target) === "" ? undefined : SPEC_SECTION_NAME,
+          renderSpecStageSection(target, specStatus) === "" ? undefined : SPEC_STATE_SECTION_NAME,
         ].filter((s): s is string => s !== undefined);
         return { ok: true as const, active: true as const, slug: target.slug, changed, applies, sections };
       })) as EnterSpecValue;

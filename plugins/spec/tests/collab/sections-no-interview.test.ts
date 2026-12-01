@@ -1,11 +1,11 @@
 // 单测 —— plugins/spec/host/collab/sections.ts 负向断言（spec-review-and-design 3.7）：
-// forge:spec-stage 段在无锚（起步）与 awaiting_approval / approved 三态下都不含有
+// forge:spec-state 段在无锚（起步）与 awaiting_approval / approved 三态下都不含有
 // 采访步骤——采访归 grilling 技能。断言一律落在渲染函数返回值与 text(context) 求值体上：
 // grilling 采访步骤的特征措辞（Need Gate、分轮访谈等）零出现。
 import { describe, expect, it } from "vitest";
 import {
-  SPEC_COLLAB_SECTION_NAME,
-  SPEC_STAGE_SECTION_NAME,
+  SPEC_SECTION_NAME,
+  SPEC_STATE_SECTION_NAME,
   makeSpecStageSection,
   renderSpecCollabSection,
   renderSpecStageSection,
@@ -37,7 +37,7 @@ const RENDER_STATES: ReadonlyArray<readonly [ForgeSpecState, SpecStatus | undefi
   [ACTIVE_ANCHOR, "approved", "approved"],
 ];
 
-describe("forge:spec-stage 段不含采访步骤（3.7 负向断言）", () => {
+describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
   it("纯渲染：三态返回值均非空且零采访措辞", () => {
     for (const [state, status, label] of RENDER_STATES) {
       const text = renderSpecStageSection(state, status);
@@ -68,8 +68,8 @@ describe("forge:spec-stage 段不含采访步骤（3.7 负向断言）", () => {
     }
   });
 
-  it("forge:spec-collab 段同理零采访措辞（同缝复核）", () => {
-    const text = renderSpecCollabSection(ACTIVE_ANCHOR, "draft");
+  it("forge:spec 段同理零采访措辞（同缝复核）", () => {
+    const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     expect(text).not.toBe("");
     for (const token of INTERVIEW_TOKENS) {
       expect(text, `collab 段命中采访措辞「${token}」`).not.toContain(token);
@@ -93,12 +93,16 @@ describe("forge:spec-stage 段不含采访步骤（3.7 负向断言）", () => {
       querySpec: () => undefined,
     });
     const names = sections.map((s) => s.name);
-    expect(names).toContain(SPEC_COLLAB_SECTION_NAME);
-    expect(names).toContain(SPEC_STAGE_SECTION_NAME);
-    expect(sections.find((s) => s.name === SPEC_COLLAB_SECTION_NAME)?.order).toBe(511);
-    expect(sections.find((s) => s.name === SPEC_STAGE_SECTION_NAME)?.order).toBe(512);
-    const stage = sections.find((s) => s.name === SPEC_STAGE_SECTION_NAME)!;
-    expect(typeof stage.text).toBe("function");
+    expect(names).toContain(SPEC_SECTION_NAME);
+    expect(names).toContain(SPEC_STATE_SECTION_NAME);
+    // 旧段名不再注册
+    expect(names).not.toContain("forge:spec-collab");
+    expect(names).not.toContain("forge:spec-stage");
+    expect(sections.find((s) => s.name === SPEC_SECTION_NAME)?.order).toBe(511);
+    expect(sections.find((s) => s.name === SPEC_STATE_SECTION_NAME)?.order).toBe(512);
+    for (const name of [SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]) {
+      expect(typeof sections.find((s) => s.name === name)!.text).toBe("function");
+    }
     dispose();
     expect(sections).toHaveLength(0);
   });

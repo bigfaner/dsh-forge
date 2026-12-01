@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { registerSpecPromptSections } from "../../host/index.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { initForgeSpecState } from "../../host/collab/projection.js";
-import { SPEC_COLLAB_SECTION_NAME } from "../../host/collab/sections.js";
+import { SPEC_SECTION_NAME } from "../../host/collab/sections.js";
 import { FORGE_DOC_STYLE_SECTION_NAME, FORGE_PIPELINE_SECTION_NAME } from "../../host/prompt/index.js";
 
 const HOST_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
@@ -89,7 +89,7 @@ describe("registerSpecPromptSections 不自建挂起槽", () => {
       stateOf: () => initForgeSpecState(),
       querySpec: () => undefined,
     });
-    const collab = stub.sections.find((s) => s.name === SPEC_COLLAB_SECTION_NAME)!;
+    const collab = stub.sections.find((s) => s.name === SPEC_SECTION_NAME)!;
     const text = collab.text as (context: unknown) => string;
     expect(text({ agent: { id: "s1" } })).toBe("");
     // 与工具写入同一实例：挂起进入即非空（叠加读——挂起意图优先）
