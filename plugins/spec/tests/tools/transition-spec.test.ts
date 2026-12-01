@@ -354,12 +354,44 @@ const REVIEW_MAPPING_ROWS: readonly {
     expected: { review: { dispatch: false, dimensions: "auto" } },
   },
   {
-    name: "其他：自由输入进 note",
-    selected: [REVIEW_DISPATCH_OPTIONS.OTHER],
+    name: "自由输入（官方单选 custom 覆盖选项）进 note",
+    selected: [],
     custom: "先自查一轮再说",
     expected: { review: { dispatch: false, dimensions: "auto", note: "先自查一轮再说" } },
   },
 ];
+
+describe("transition_spec 阶段问询未作答（bug 14031719）", () => {
+  const UNANSWERED = { answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [] }] }; // 官方「跳过」应答形状
+
+  it("draft→awaiting_approval（user_granted）阶段问询被跳过：不报「应答非单选」，不流转，next=null，收束回合，notice 指明去弹框单选", async () => {
+    const f = makeTransitionSpecFixture({ from: "draft", answers: [UNANSWERED] });
+    const result = (await f.run({ slug: "probe", to: "awaiting_approval", user_granted: true })) as {
+      spec: SpecRow;
+      next: unknown;
+      notice?: string;
+    };
+    expect(result.next).toBeNull();
+    expect(result.spec.specStatus).toBe("draft");
+    expect(result.notice).toContain("单选");
+    expect(f.specs.calls).toEqual([]);
+    expect(f.concludeTurnCalls).toHaveLength(1);
+    const [block] = f.tool.output.render({}, result);
+    expect(block?.text).toContain("未流转");
+    expect(block?.text).not.toContain("spec transitioned");
+  });
+
+  it("awaiting_approval→approved 阶段问询被跳过：同样不流转不报错", async () => {
+    const f = makeTransitionSpecFixture({
+      from: "awaiting_approval",
+      answers: [{ answers: [{ id: "forge-transition-spec-confirm", selected: [TRANSITION_AGREE_LABEL] }] }, { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [] }] }],
+    });
+    const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+    expect(result.next).toBeNull();
+    expect(f.specs.calls).toEqual([]);
+    expect(f.concludeTurnCalls).toHaveLength(1);
+  });
+});
 
 describe("transition_spec 送审作答 → next.review 映射（表驱动，四行）", () => {
   for (const row of REVIEW_MAPPING_ROWS) {
@@ -403,8 +435,8 @@ const DESIGN_MAPPING_ROWS: readonly {
     expected: { design: { proceed: false, scope: "auto" } },
   },
   {
-    name: "其他：自由输入进 note",
-    selected: [DESIGN_PROCEED_OPTIONS.OTHER],
+    name: "自由输入（官方单选 custom 覆盖选项）进 note",
+    selected: [],
     custom: "先拆解，设计缓一缓",
     expected: { design: { proceed: false, scope: "auto", note: "先拆解，设计缓一缓" } },
   },

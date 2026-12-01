@@ -33,6 +33,7 @@ import type { ForgeSpecState } from "../collab/projection.js";
 import {
   askDesignStageQuestion,
   askReviewStageQuestions,
+  isStageQuestionUnanswered,
   type StageNext,
 } from "../collab/stage-questions.js";
 import type { SpecAskFace } from "../faces.js";
@@ -146,18 +147,23 @@ export function createTransitionSpecTool(deps: {
             // 下 next 必须显式声明进 properties，可为 null 的支单独成节）。
             oneOf: [
               { type: "object", additionalProperties: true, description: "Stage decision captured via the question channel (review for draft→awaiting_approval, design for awaiting_approval→approved)." },
-              { type: "null", description: "This transition carries no stage question (rejection, return, and all other non-stage edges)." },
+              { type: "null", description: "This transition carries no stage question (rejection, return, and all other non-stage edges), or the stage question was cancelled/left unanswered." },
             ],
             description:
-              "Stage decision captured via the question channel; null when this transition carries no stage question. Key absent outside the collab state.",
+              "Stage decision captured via the question channel; null when this transition carries no stage question or the question was cancelled/left unanswered (see notice). Key absent outside the collab state.",
+          },
+          notice: {
+            type: "string",
+            description: "Present only when the spec was NOT transitioned because the question was cancelled or left unanswered.",
           },
         },
         required: ["spec"],
       }),
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value);
-        const v = value as { spec: SpecRow; next?: StageNext | null };
+        const v = value as { spec: SpecRow; next?: StageNext | null; notice?: string };
         const lines = specSnapshotLines(v.spec);
+        if (v.notice !== undefined) return formatOk(`spec 未流转: ${v.spec.slug}（停留 [${v.spec.specStatus}]）`, [v.notice, ...lines]);
         if (v.next !== undefined && v.next !== null) lines.push(`- next: ${JSON.stringify(v.next)}`);
         return formatOk(`spec transitioned: ${v.spec.slug} → [${v.spec.specStatus}]`, lines);
       },
@@ -227,12 +233,19 @@ export function createTransitionSpecTool(deps: {
             }
           }
           // ── 第二次提问：阶段问题（声明与否都出现——授权的只是流转，下一阶段做不做是另一件事）──
+          // 取消 / 未作答（弹框「跳过」）= 用户未决：concludeTurn 收束回合、不流转，notice 指明去弹框单选
           try {
             next = await askStageQuestion(collabDeps, exec, cwd, before, to);
           } catch (cause) {
-            if (isAskCancelled(cause)) {
+            if (isAskCancelled(cause) || isStageQuestionUnanswered(cause)) {
               concludeTurnIfPossible(exec, collabDeps.diag);
-              return { spec: before, next: null };
+              return {
+                spec: before,
+                next: null,
+                notice: isAskCancelled(cause)
+                  ? "阶段问询已取消，spec 未流转；用户再次下令后重试。"
+                  : "用户未在弹框中单选一项，阶段决定未定，spec 未流转；请用户在弹框中单选一项后再下令流转。",
+              };
             }
             throw cause;
           }

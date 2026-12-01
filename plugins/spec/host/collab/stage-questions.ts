@@ -39,13 +39,24 @@ export const DESIGN_PROCEED_QUESTION_ID = "forge-spec-design-proceed";
 
 // ────────────────────────── 选项文案 ──────────────────────────
 
-/** 送审第一问的四个选项（顺序即题面顺序）。 */
+/**
+ * 送审第一问的三个可选项（顺序即题面顺序）+ 自由输入映射键。
+ * 题面不提供「其他（自由输入）」项：官方问询弹框对每道题自带自由输入与「跳过」
+ * （单选下自由输入回传 selected 空 + custom 文本），再列一项只会在选中而无输入时
+ * 产出无法映射的应答。OTHER 仅作自由输入 → next 的映射键，不进题面。
+ */
 export const REVIEW_DISPATCH_OPTIONS = {
   AUTO: "派评审，维度按 spec 内容自动确定（推荐）",
   SPECIFY: "我来指定维度",
   DECLINE: "不派，直接等我审",
   OTHER: "其他（自由输入）",
 } as const;
+/** 题面实际呈现的选项（不含自由输入映射键）。 */
+export const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
+  REVIEW_DISPATCH_OPTIONS.AUTO,
+  REVIEW_DISPATCH_OPTIONS.SPECIFY,
+  REVIEW_DISPATCH_OPTIONS.DECLINE,
+];
 export type ReviewDispatchOption = (typeof REVIEW_DISPATCH_OPTIONS)[keyof typeof REVIEW_DISPATCH_OPTIONS];
 
 /** 评审维度：题面文案 → next 取值枚举（多选映射的单一事实源）。 */
@@ -57,7 +68,7 @@ export const REVIEW_DIMENSIONS = [
 ] as const;
 export type ReviewDimension = (typeof REVIEW_DIMENSIONS)[number]["value"];
 
-/** 批准问的四个选项（顺序即题面顺序）。 */
+/** 批准问的三个可选项 + 自由输入映射键（OTHER 不进题面，语义同送审第一问）。 */
 export const DESIGN_PROCEED_OPTIONS = {
   AUTO: "做设计，范围按 tier 自动确定（推荐）",
   DOC_ONLY: "只做部分，只出设计正文",
@@ -184,14 +195,39 @@ function customOf(answer: unknown, id: string): string | undefined {
   return typeof item?.custom === "string" && item.custom !== "" ? item.custom : undefined;
 }
 
-/** 单选收束：selected 唯一命中，零命中/多命中 fail-loud（阶段问题均为单选，维度问除外）。 */
-function singleChoiceOf(answer: unknown, id: string): string {
+/**
+ * 阶段问询未作答（官方弹框「跳过」：selected 空且无 custom）——用户未决，不是非法应答。
+ * 工具面判别（isStageQuestionUnanswered）后收束回合、不流转。
+ */
+export class StageQuestionUnansweredError extends Error {
+  constructor(id: string) {
+    super(`问询 ${id} 未作答——用户未在弹框中单选一项，阶段决定未定。`);
+    this.name = "StageQuestionUnansweredError";
+  }
+}
+
+/** 未作答判别（结构判别，不绑类——跨包/序列化后仍可识别）。 */
+export function isStageQuestionUnanswered(cause: unknown): boolean {
+  return cause instanceof Error && cause.name === "StageQuestionUnansweredError";
+}
+
+/** 单选收束：{ choice, note }——selected 唯一命中；selected 空而有 custom = 官方单选的自由输入
+ *  （custom 覆盖选项），收束为自由输入映射键 + note；零选择零输入 = 未作答；多命中 fail-loud。 */
+function singleChoiceOf(
+  answer: unknown,
+  id: string,
+  freeTextKey: string,
+): { choice: string; note: string | undefined } {
   const labels = selectedLabelsOf(answer, id);
-  const choice = labels[0];
-  if (labels.length !== 1 || choice === undefined) {
+  const note = customOf(answer, id);
+  if (labels.length === 0) {
+    if (note !== undefined) return { choice: freeTextKey, note };
+    throw new StageQuestionUnansweredError(id);
+  }
+  if (labels.length !== 1) {
     throw new Error(`问询 ${id} 应答非单选（selected ${labels.length} 项）。`);
   }
-  return choice;
+  return { choice: labels[0]!, note };
 }
 
 /**
@@ -208,18 +244,20 @@ export async function askReviewStageQuestions(deps: StageQuestionDeps, ctx: Stag
         id: REVIEW_DISPATCH_QUESTION_ID,
         header: "专家评审",
         question: fillSpecTitle(REVIEW_DISPATCH_QUESTION_TEMPLATE, title),
-        options: Object.values(REVIEW_DISPATCH_OPTIONS).map((label) => ({ label })),
+        options: REVIEW_DISPATCH_CHOICE_LABELS.map((label) => ({ label })),
       },
     ],
     agent: ctx.agent,
     signal: ctx.signal,
   });
-  const choice = singleChoiceOf(first, REVIEW_DISPATCH_QUESTION_ID);
-  if (choice !== REVIEW_DISPATCH_OPTIONS.SPECIFY) {
-    return reviewNextFromChoice(choice, customOf(first, REVIEW_DISPATCH_QUESTION_ID));
+  const firstChoice = singleChoiceOf(first, REVIEW_DISPATCH_QUESTION_ID, REVIEW_DISPATCH_OPTIONS.OTHER);
+  if (firstChoice.choice !== REVIEW_DISPATCH_OPTIONS.SPECIFY) {
+    return reviewNextFromChoice(firstChoice.choice, firstChoice.note);
   }
   const second = await deps.ask.ask({ questions: [reviewDimensionsQuestion()], agent: ctx.agent, signal: ctx.signal });
-  return reviewNextFromDimensionLabels(selectedLabelsOf(second, REVIEW_DIMENSIONS_QUESTION_ID));
+  const labels = selectedLabelsOf(second, REVIEW_DIMENSIONS_QUESTION_ID);
+  if (labels.length === 0) throw new StageQuestionUnansweredError(REVIEW_DIMENSIONS_QUESTION_ID);
+  return reviewNextFromDimensionLabels(labels);
 }
 
 /**
@@ -236,7 +274,6 @@ export async function askDesignStageQuestion(
     { label: autoLabel },
     { label: DESIGN_PROCEED_OPTIONS.DOC_ONLY },
     { label: DESIGN_PROCEED_OPTIONS.DECLINE },
-    { label: DESIGN_PROCEED_OPTIONS.OTHER },
   ];
   const answer = await deps.ask.ask({
     questions: [
@@ -250,7 +287,8 @@ export async function askDesignStageQuestion(
     agent: ctx.agent,
     signal: ctx.signal,
   });
-  return designNextFromChoice(singleChoiceOf(answer, DESIGN_PROCEED_QUESTION_ID), customOf(answer, DESIGN_PROCEED_QUESTION_ID));
+  const { choice, note } = singleChoiceOf(answer, DESIGN_PROCEED_QUESTION_ID, DESIGN_PROCEED_OPTIONS.OTHER);
+  return designNextFromChoice(choice, note);
 }
 
 // 维度多选问询条目构造（送审第二问单点形状）。
