@@ -60,29 +60,35 @@ describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
     expect(text).not.toContain("已失效");
   });
 
-  it("含 user_granted 声明纪律——用户未在消息中明确要求时不得声明（3.2 AC2）", () => {
+  /** 协作总纲四条（prompt-sections 6.1、6.2 逐字）。 */
+  const FOUR_RULES = [
+    "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",
+    "- 事实自己查，决策才问人：代码、文档、目录这些事实自己去查，不拿去问用户；需要用户取舍的才问。",
+    "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
+    "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出协作状态一律由工具弹框征得用户同意。",
+  ] as const;
+
+  it("协作总纲恰为四条，逐字取 prompt-sections 6.1、6.2", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
-    expect(text).toContain("用户未在消息中明确要求");
-    expect(text).toContain("不得声明 user_granted");
+    const [head, ...items] = text.split("\n");
+    expect(head).toBe("【Spec 协作】当前锚 spec-review");
+    expect(items).toEqual([...FOUR_RULES]);
   });
 
-  it("含需求粒度与 AC 原子性规则——只承诺一件事、可独立判定、能指认证据、不用连接词合并承诺（3.2 AC3）", () => {
+  /** grilling 技能内部步骤词汇——总纲只留一句原则指向技能，不复述步骤。 */
+  const FORBIDDEN_TOKENS = ["建设计树", "分轮访谈", "终局确认", "一致性检查"] as const;
+
+  it("总纲不含 grilling 步骤词汇（方法归技能，避免两份漂移）", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
-    expect(text).toContain("需求粒度");
-    expect(text).toContain("AC 原子性");
-    expect(text).toContain("只承诺一件事");
-    expect(text).toContain("可独立判定");
-    expect(text).toContain("能指认证据");
-    expect(text).toContain("不用连接词合并承诺");
+    for (const token of FORBIDDEN_TOKENS) {
+      expect(text, `总纲命中禁词「${token}」`).not.toContain(token);
+    }
   });
 
-  it("协作规则关键纪律在场；评审/设计征询条目已退役（roadmap-prompt-and-review-hint 4.1）", () => {
+  it("评审/设计征询条目已退役（roadmap-prompt-and-review-hint 4.1）", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
-    expect(text).toContain("AC");
-    expect(text).toContain("user_granted");
     expect(text).not.toContain("ask_user_question");
     expect(text).not.toContain("是否派专家评审与是否做设计");
-    expect(text).toContain("事实自己查");
   });
 });
 
