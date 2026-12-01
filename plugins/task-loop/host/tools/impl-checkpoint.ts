@@ -23,7 +23,7 @@ import { requireArgsObject, optionalStringArray, requiredEnum, requiredString } 
 // 单源包裹。入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
 // 方言外的约束降执行点：record 的 mark 词表校验留执行点（review-wave-<n> 带序数形态
 // 归一——bug 6171ecd4——schema enum 无法表达派生形态）。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
@@ -154,20 +154,25 @@ const RECORD_OUTPUT_SPEC = withFailureVariantSpec({
 
 type RecordCheckpointValue = InferValue<typeof RECORD_OUTPUT_SPEC>;
 
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const RECORD_CHECKPOINT_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug the checkpoint attaches to." },
+  mark: {
+    type: "string",
+    required: true,
+    description: `Checkpoint mark to append; one of [${CHECKPOINT_MARKS.join(", ")}]. A review wave may be written with its number (review-wave-<n>) and is stored as review-wave-N with that sequence.`,
+  },
+} as const;
+
+type RecordCheckpointArgs = InferArgs<typeof RECORD_CHECKPOINT_PARAMETERS>;
+
 /** record tool 定义工厂（域 appendCheckpoint 薄封装——typed 错误域内抛出） */
 export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): TaskToolDefinitionFace {
   return defineTool({
     name: RECORD_TOOL,
     description:
       "Append an implementation checkpoint mark row for a container (main agent only; append-only ledger). The four snapshot counters, the wave sequence and the base commit hash (session worktree HEAD; unavailable → stored as empty string) are all taken server-side — do not pass them. A review wave may be written with its number (review-wave-<n>), which is then used as the wave sequence; without it the sequence auto-increments. Duplicate milestone marks are rejected with the existing mark and wave sequence named.",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug the checkpoint attaches to." },
-      mark: {
-        type: "string",
-        required: true,
-        description: `Checkpoint mark to append; one of [${CHECKPOINT_MARKS.join(", ")}]. A review wave may be written with its number (review-wave-<n>) and is stored as review-wave-N with that sequence.`,
-      },
-    },
+    parameters: RECORD_CHECKPOINT_PARAMETERS,
     output: {
       schema: RECORD_OUTPUT_SPEC,
       render(_args, value) {
@@ -182,7 +187,7 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
         return [...textOf(["✓ checkpoint recorded", ...bits].join("\n"))];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<RecordCheckpointValue> {
+    async execute(args: RecordCheckpointArgs, exec: TaskToolExecFace): Promise<RecordCheckpointValue> {
       const parsed = parseRecordImplCheckpointArgs(args);
       const projectKey = deps.resolveProjectKey(exec);
       // 四计数快照：既有快照口径服务端现算（settle computeWaveSnapshot 单源——容器任务域全集；
@@ -272,20 +277,25 @@ const QUERY_OUTPUT_SPEC = withFailureVariantSpec({
 
 type QueryCheckpointsValue = InferValue<typeof QUERY_OUTPUT_SPEC>;
 
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const QUERY_CHECKPOINTS_PARAMETERS = {
+  slug: { type: "string", description: "Container slug whose checkpoint timeline to read; omit for the cross-container checklist." },
+  marks: {
+    type: "array",
+    items: { type: "string", enum: [...CHECKPOINT_MARKS] },
+    description: "Mark filter; empty or omitted = all.",
+  },
+} as const;
+
+type QueryCheckpointsArgs = InferArgs<typeof QUERY_CHECKPOINTS_PARAMETERS>;
+
 /** query tool 定义工厂（单容器时间线 + 硬指标 / 跨容器清单——双形态合并单工具） */
 export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): TaskToolDefinitionFace {
   return defineTool({
     name: QUERY_TOOL,
     description:
       "Query implementation checkpoints (main agent only). With slug: that container's chronological timeline plus the four hard metrics computed from the frames. Without slug: the checkpoint rows across all containers, each row annotated with container slug (no metrics); a container that fails to read is listed without affecting the others.",
-    parameters: {
-      slug: { type: "string", description: "Container slug whose checkpoint timeline to read; omit for the cross-container checklist." },
-      marks: {
-        type: "array",
-        items: { type: "string", enum: [...CHECKPOINT_MARKS] },
-        description: "Mark filter; empty or omitted = all.",
-      },
-    },
+    parameters: QUERY_CHECKPOINTS_PARAMETERS,
     output: {
       schema: QUERY_OUTPUT_SPEC,
       render(_args, value) {
@@ -310,7 +320,7 @@ export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): Ta
         return [...textOf([`✓ ${String(checkpoints.length)} checkpoint(s)${withSlug ? " across containers" : ""}`, ...lines].join("\n"))];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryCheckpointsValue> {
+    async execute(args: QueryCheckpointsArgs, exec: TaskToolExecFace): Promise<QueryCheckpointsValue> {
       const parsed = parseQueryImplCheckpointsArgs(args);
       const projectKey = deps.resolveProjectKey(exec);
       const marks = parsed.marks;

@@ -7,7 +7,7 @@
 // parameters 作者方言推导（嵌套对象节点显式开放；facets「至少 1 项」为方言外约束，留在
 // 执行点显式拒绝），返回值由 output.schema 推导；成功支顶层 additionalProperties:false
 // （快照全键显式声明），失败支经 lib-api tool-failure-spec 单源包裹（typed 域错误 → 失败 DTO）。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
@@ -61,6 +61,41 @@ const UPDATE_TASK_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type UpdateTaskToolValue = InferValue<typeof UPDATE_TASK_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const UPDATE_TASK_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug of the task being updated (feature directory name or proposal slug)." },
+  local_id: { type: "string", required: true, description: "Local id of the task being updated." },
+  title: { type: "string", description: "New short title." },
+  expert: { type: "string", description: "New assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. Same validation rules as at card creation." },
+  priority: { type: "string", enum: PRIORITIES, description: "New priority — claim order weight." },
+  complexity: { type: "string", enum: COMPLEXITIES, description: "New complexity — persona detail level for the worker brief." },
+  brief: { type: "string", description: "New content payload (hard rules, reference list, free text)." },
+  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Replacement acceptance criteria checklist (overwritten as a whole)." },
+  scope: {
+    type: "object",
+    additionalProperties: true,
+    description: "Files this task will create/modify/delete, each a path relative to the project root (forward slashes); overwritten as a whole; keys optional.",
+    properties: {
+      created: { type: "array", items: { type: "string" }, description: "Paths the task will create, relative to the project root." },
+      modified: { type: "array", items: { type: "string" }, description: "Paths the task will modify, relative to the project root." },
+      removed: { type: "array", items: { type: "string" }, description: "Paths the task will delete, relative to the project root." },
+    },
+  },
+  facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Replacement runtime-assembly facets declaration (overwritten as a whole); same closed vocabulary and non-empty rules as at card creation; multiple facets take the strictest interpretation. At least one item." },
+  context: { type: "array", items: { type: "string" }, description: "Replacement KEY=VALUE entries (overwritten as a whole; duplicate keys rejected)." },
+  depends_on: {
+    type: "object",
+    additionalProperties: true,
+    description: "Incremental prerequisite adjustment (works on every prerequisite edge regardless of origin, fix-chain waiting edges included). At least one key non-empty; the same id in both keys is rejected; cycles after the change reject the call with edges untouched.",
+    properties: {
+      add: { type: "array", items: { type: "string" }, description: "Prerequisite local ids to append (same container); naming an already-prerequisite id is an idempotent no-op." },
+      remove: { type: "array", items: { type: "string" }, description: "Prerequisite local ids to drop; naming a task that is not currently a prerequisite is rejected (the error names it)." },
+    },
+  },
+} as const;
+
+type UpdateTaskArgs = InferArgs<typeof UPDATE_TASK_PARAMETERS>;
 
 /** tool 返回 = 更新后快照 + 前置节（每条边带 origin——manual / fix-chain） */
 export interface UpdateTaskToolResult extends Omit<TaskSnapshot, "scope" | "context"> {
@@ -154,44 +189,14 @@ export function createUpdateTaskTool(deps: {
     name: TOOL,
     description:
       "Update an existing task (located by its container slug + local_id): partial semantics — given fields are rewritten, absent fields stay untouched. Rewritable: title, expert (the assigned expert key — same validation as at card creation), priority, complexity, brief, acceptance_criteria (replaced wholesale), scope (replaced wholesale, keys created/modified/removed), facets (replaced wholesale — same closed vocabulary and non-empty rules as at card creation), context (KEY=VALUE entries, replaced wholesale, keys unique). depends_on adjusts prerequisites incrementally and works on every prerequisite edge regardless of origin (fix-chain waiting edges included): add appends prerequisites (naming an already-prerequisite id is an idempotent no-op), remove drops them (naming a task that is not currently a prerequisite is rejected and the error names it). Rules: at least one key non-empty; the same id in both keys is rejected; prerequisites must live in the same container (dangling references are rejected and the error names them); a cycle after the change rejects the call and leaves all edges untouched (the error lists the cycle path); when a blocked task's remaining prerequisites are all satisfied after a removal it automatically returns to pending. Removing a fix-chain waiting edge only changes scheduling — the fix relation itself stays and the task still settles as a fix task; correcting a wrong fix relation is not possible here: reject the old fix task and rebuild it with the correct fix_of via add_tasks. add_tasks declares the same-named depends_on wholesale as a set of prerequisite ids while update_task adjusts it with add/remove — same name, different shape. A status gate applies: only pending, blocked and suspended tasks accept updates — read the updated snapshot back.",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug of the task being updated (feature directory name or proposal slug)." },
-      local_id: { type: "string", required: true, description: "Local id of the task being updated." },
-      title: { type: "string", description: "New short title." },
-      expert: { type: "string", description: "New assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. Same validation rules as at card creation." },
-      priority: { type: "string", enum: PRIORITIES, description: "New priority — claim order weight." },
-      complexity: { type: "string", enum: COMPLEXITIES, description: "New complexity — persona detail level for the worker brief." },
-      brief: { type: "string", description: "New content payload (hard rules, reference list, free text)." },
-      acceptance_criteria: { type: "array", items: { type: "string" }, description: "Replacement acceptance criteria checklist (overwritten as a whole)." },
-      scope: {
-        type: "object",
-        additionalProperties: true,
-        description: "Files this task will create/modify/delete, each a path relative to the project root (forward slashes); overwritten as a whole; keys optional.",
-        properties: {
-          created: { type: "array", items: { type: "string" }, description: "Paths the task will create, relative to the project root." },
-          modified: { type: "array", items: { type: "string" }, description: "Paths the task will modify, relative to the project root." },
-          removed: { type: "array", items: { type: "string" }, description: "Paths the task will delete, relative to the project root." },
-        },
-      },
-      facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Replacement runtime-assembly facets declaration (overwritten as a whole); same closed vocabulary and non-empty rules as at card creation; multiple facets take the strictest interpretation. At least one item." },
-      context: { type: "array", items: { type: "string" }, description: "Replacement KEY=VALUE entries (overwritten as a whole; duplicate keys rejected)." },
-      depends_on: {
-        type: "object",
-        additionalProperties: true,
-        description: "Incremental prerequisite adjustment (works on every prerequisite edge regardless of origin, fix-chain waiting edges included). At least one key non-empty; the same id in both keys is rejected; cycles after the change reject the call with edges untouched.",
-        properties: {
-          add: { type: "array", items: { type: "string" }, description: "Prerequisite local ids to append (same container); naming an already-prerequisite id is an idempotent no-op." },
-          remove: { type: "array", items: { type: "string" }, description: "Prerequisite local ids to drop; naming a task that is not currently a prerequisite is rejected (the error names it)." },
-        },
-      },
-    },
+    parameters: UPDATE_TASK_PARAMETERS,
     output: {
       schema: UPDATE_TASK_OUTPUT_SPEC,
       render(_args, value) {
         return [...renderUpdateResult(_args, value)];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<UpdateTaskToolValue> {
+    async execute(args: UpdateTaskArgs, exec: TaskToolExecFace): Promise<UpdateTaskToolValue> {
       return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL) as Record<string, unknown>;
         const slug = requiredString(a, "slug", TOOL);

@@ -25,7 +25,7 @@ import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言，四态 oneOf 成功支）
 // 推导；成功支顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
 // 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 
@@ -226,6 +226,21 @@ const DISPATCH_OUTPUT_SPEC = withFailureVariantSpec({
 
 type DispatchLoopValue = InferValue<typeof DISPATCH_OUTPUT_SPEC>;
 
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const DISPATCH_TASK_PARAMETERS = {
+  slug: {
+    type: "string",
+    required: true,
+    description: "Container slug — REQUIRED: the container itself whose ready tasks the loop claims, dispatches and settles.",
+  },
+  resume: {
+    type: "boolean",
+    description: "Set true ONLY to explicitly re-enter a SUSPENDED loop after handling its blocked task (suspension freeze guard — a plain touch never resumes; running/new loops ignore this flag).",
+  },
+} as const;
+
+type DispatchTaskArgs = InferArgs<typeof DISPATCH_TASK_PARAMETERS>;
+
 /** 三态渲染（响应自解释：守卫/拒绝走抛错，其余语义在文本内） */
 function renderDispatchLoopResult(_args: unknown, value: DispatchLoopValue): { readonly type: "text"; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)];
@@ -419,19 +434,9 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
     name: TOOL,
     description:
       "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.",
-    parameters: {
-      slug: {
-        type: "string",
-        required: true,
-        description: "Container slug — REQUIRED: the container itself whose ready tasks the loop claims, dispatches and settles.",
-      },
-      resume: {
-        type: "boolean",
-        description: "Set true ONLY to explicitly re-enter a SUSPENDED loop after handling its blocked task (suspension freeze guard — a plain touch never resumes; running/new loops ignore this flag).",
-      },
-    },
+    parameters: DISPATCH_TASK_PARAMETERS,
     output: { schema: DISPATCH_OUTPUT_SPEC, render: renderDispatchLoopResult },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<DispatchLoopValue> {
+    async execute(args: DispatchTaskArgs, exec: TaskToolExecFace): Promise<DispatchLoopValue> {
       return (await run(args, exec)) as unknown as DispatchLoopValue;
     },
   }) as unknown as TaskToolDefinitionFace;

@@ -10,7 +10,7 @@
 // scope、fix_of 逐节点显式开放），失败支经 lib-api tool-failure-spec 单源包裹。方言外的
 // minItems 不入 schema（作者方言无此键）——tasks 至少 1 项留在执行点拒（AC）。入参根
 // 开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/errors.js";
@@ -426,6 +426,9 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
 
 const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field;
 
+/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
+type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>;
+
 /** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
  *  expertsOf = 专家服务现查缝，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
 export function createAddTasksTool(deps: {
@@ -484,7 +487,7 @@ export function createAddTasksTool(deps: {
         return [{ type: "text", text: lines.join("\n") }];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<AddTasksValue> {
+    async execute(args: AddTasksArgs, exec: TaskToolExecFace): Promise<AddTasksValue> {
       // 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；方言外的
       // minItems（tasks 至少 1 项）与 slug 非空留执行点拒（AC）。
       const a = args as Record<string, unknown>;

@@ -18,7 +18,7 @@
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。方言外的
 // coverage 0–1 上下界不入 schema（作者方言无 minimum/maximum），留执行点 gateOf 拒。
 // 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { existsSync } from "node:fs";
@@ -41,6 +41,85 @@ import { sessionContextOf } from "./session.js";
 import { tryAdvanceSpecGoalsVia, type SpecStartFace } from "./add-tasks.js";
 
 const TOOL = "submit_task";
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const SUBMIT_TASK_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug of the task being submitted (feature directory name or proposal slug)." },
+  local_id: { type: "string", required: true, description: "Local id of the task being submitted." },
+  result: { type: "string", required: true, enum: ["success", "blocked"], description: "Settlement verdict." },
+  summary: { type: "string", description: "One-line result sentence (required for result=success)." },
+  gate: {
+    type: "object",
+    additionalProperties: true,
+    description: "Quality gate results — all four given together (all-or-none).",
+    properties: {
+      compile: { type: "boolean", description: "Type check / build passed." },
+      fmt: { type: "boolean", description: "Formatting passed." },
+      lint: { type: "boolean", description: "Lint passed." },
+      test: { type: "boolean", description: "Tests passed (must be true for tasks with acceptance criteria)." },
+      coverage: { type: "number", description: "Optional fraction of tests covered." },
+    },
+  },
+  ac_results: {
+    type: "array",
+    description:
+      "Acceptance-criterion verification results — same count and order as the task definition's criteria; each item {met, evidence?} with evidence a one-line proof (test/command + result; long output goes to disk, pass only the path). Do not restate criterion text — filled verbatim from the definition.",
+    items: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        met: { type: "boolean", required: true, description: "Whether this criterion is verified." },
+        evidence: { type: "string", description: "One-line proof (test/command + result)." },
+      },
+    },
+  },
+  files: {
+    type: "object",
+    additionalProperties: true,
+    description: "Actually changed files, grouped; stored files are the ordered union of created+modified minus removed.",
+    properties: {
+      created: { type: "array", items: { type: "string" }, description: "Files created by this task." },
+      modified: { type: "array", items: { type: "string" }, description: "Files modified by this task." },
+      removed: { type: "array", items: { type: "string" }, description: "Files deleted by this task." },
+    },
+  },
+  evidence: {
+    type: "object",
+    additionalProperties: true,
+    description: "Real-machine evidence, done form — the alternative to evidence_debt (mutually exclusive).",
+    properties: {
+      face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
+      artifacts: { type: "array", items: { type: "string" }, description: "Forensic artifact paths (screenshots/logs/trace) — every entry must exist on disk." },
+      note: { type: "string", description: "Evidence method and environment notes." },
+    },
+  },
+  evidence_debt: {
+    type: "object",
+    additionalProperties: true,
+    description: "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task.",
+    properties: {
+      suite: { type: "string", description: "e2e evidence-debt suite name (e.g. 'e2e')." },
+      specs: { type: "array", items: { type: "string" }, description: "Spec paths the owed e2e assertions cover (forward slashes)." },
+      note: { type: "string", description: "What evidence is owed and why." },
+    },
+  },
+  blocked: {
+    type: "object",
+    additionalProperties: true,
+    description: "Blocker payload (required for result=blocked).",
+    properties: {
+      reason: { type: "string", description: "Why the task is blocked (non-empty)." },
+      kind: { type: "string", enum: ["new-problem", "same-family-recurrence"], description: "Root-cause classification: first occurrence vs recurrence of a known problem." },
+      recurrence_of: { type: "string", description: "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence)." },
+    },
+  },
+  key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions, split out of the summary." },
+  commit_hash: { type: "string", description: "Commit hash containing the change." },
+  notes: { type: "string", description: "Free-form notes." },
+} as const;
+
+/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
+type SubmitTaskArgs = InferArgs<typeof SUBMIT_TASK_PARAMETERS>;
 
 /** T2 归类 kind 合法集（blocked.kind 词表） */
 const BLOCK_KINDS = ["new-problem", "same-family-recurrence"] as const;
@@ -350,80 +429,7 @@ export function createSubmitTaskTool(deps: {
       "definition declares non-exempt runtime facets (the facets column set at card creation) requires exactly " +
       "one of them — evidence.artifacts entries must exist on disk; declaring " +
       "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug of the task being submitted (feature directory name or proposal slug)." },
-      local_id: { type: "string", required: true, description: "Local id of the task being submitted." },
-      result: { type: "string", required: true, enum: ["success", "blocked"], description: "Settlement verdict." },
-      summary: { type: "string", description: "One-line result sentence (required for result=success)." },
-      gate: {
-        type: "object",
-        additionalProperties: true,
-        description: "Quality gate results — all four given together (all-or-none).",
-        properties: {
-          compile: { type: "boolean", description: "Type check / build passed." },
-          fmt: { type: "boolean", description: "Formatting passed." },
-          lint: { type: "boolean", description: "Lint passed." },
-          test: { type: "boolean", description: "Tests passed (must be true for tasks with acceptance criteria)." },
-          coverage: { type: "number", description: "Optional fraction of tests covered." },
-        },
-      },
-      ac_results: {
-        type: "array",
-        description:
-          "Acceptance-criterion verification results — same count and order as the task definition's criteria; each item {met, evidence?} with evidence a one-line proof (test/command + result; long output goes to disk, pass only the path). Do not restate criterion text — filled verbatim from the definition.",
-        items: {
-          type: "object",
-          additionalProperties: true,
-          properties: {
-            met: { type: "boolean", required: true, description: "Whether this criterion is verified." },
-            evidence: { type: "string", description: "One-line proof (test/command + result)." },
-          },
-        },
-      },
-      files: {
-        type: "object",
-        additionalProperties: true,
-        description: "Actually changed files, grouped; stored files are the ordered union of created+modified minus removed.",
-        properties: {
-          created: { type: "array", items: { type: "string" }, description: "Files created by this task." },
-          modified: { type: "array", items: { type: "string" }, description: "Files modified by this task." },
-          removed: { type: "array", items: { type: "string" }, description: "Files deleted by this task." },
-        },
-      },
-      evidence: {
-        type: "object",
-        additionalProperties: true,
-        description: "Real-machine evidence, done form — the alternative to evidence_debt (mutually exclusive).",
-        properties: {
-          face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
-          artifacts: { type: "array", items: { type: "string" }, description: "Forensic artifact paths (screenshots/logs/trace) — every entry must exist on disk." },
-          note: { type: "string", description: "Evidence method and environment notes." },
-        },
-      },
-      evidence_debt: {
-        type: "object",
-        additionalProperties: true,
-        description: "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task.",
-        properties: {
-          suite: { type: "string", description: "e2e evidence-debt suite name (e.g. 'e2e')." },
-          specs: { type: "array", items: { type: "string" }, description: "Spec paths the owed e2e assertions cover (forward slashes)." },
-          note: { type: "string", description: "What evidence is owed and why." },
-        },
-      },
-      blocked: {
-        type: "object",
-        additionalProperties: true,
-        description: "Blocker payload (required for result=blocked).",
-        properties: {
-          reason: { type: "string", description: "Why the task is blocked (non-empty)." },
-          kind: { type: "string", enum: ["new-problem", "same-family-recurrence"], description: "Root-cause classification: first occurrence vs recurrence of a known problem." },
-          recurrence_of: { type: "string", description: "Predecessor bug_id from the ledger recurrence chain (same-family-recurrence)." },
-        },
-      },
-      key_decisions: { type: "array", items: { type: "string" }, description: "Key decisions, split out of the summary." },
-      commit_hash: { type: "string", description: "Commit hash containing the change." },
-      notes: { type: "string", description: "Free-form notes." },
-    },
+    parameters: SUBMIT_TASK_PARAMETERS,
     output: {
       schema: SUBMIT_TASK_OUTPUT_SPEC,
       render(_args, value) {
@@ -437,7 +443,7 @@ export function createSubmitTaskTool(deps: {
         return [{ type: "text", text: [`✓ Task submitted — ${v.status}`, ...lines].join("\n") }];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<SubmitTaskValue> {
+    async execute(args: SubmitTaskArgs, exec: TaskToolExecFace): Promise<SubmitTaskValue> {
       const a = requireArgsObject(args as Record<string, unknown>, TOOL) as Record<string, unknown>;
       const slug = requiredString(a, "slug", TOOL);
       const localId = requiredString(a, "local_id", TOOL);

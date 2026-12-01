@@ -7,7 +7,7 @@
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。入参根
 // 开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
@@ -46,6 +46,15 @@ const LIST_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
 
 type ListTasksValue = InferValue<typeof LIST_TASKS_OUTPUT_SPEC>;
 
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const LIST_TASKS_PARAMETERS = {
+  slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
+  search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
+  status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
+} as const;
+
+type ListTasksArgs = InferArgs<typeof LIST_TASKS_PARAMETERS>;
+
 /** TaskCard[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId 数组，照旧） */
 function renderListResult(_args: unknown, value: ListTasksValue): readonly { readonly type: "text"; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)];
@@ -76,18 +85,14 @@ export function createListTasksTool(deps: {
     name: TOOL,
     description:
       "List task cards (lightweight: natural key, title, status, priority, prerequisite local ids, session count, fix-source tag — no task descriptions or acceptance criteria). Cards come back in a fixed order with active tasks first. Optional filters narrow the set: a container scope via slug, free-text search, and status chips; omitting all of them lists the whole project.",
-    parameters: {
-      slug: { type: "string", description: "Optional container scope (feature directory name or proposal slug); omitted = whole project." },
-      search: { type: "string", description: "Free-text filter, matched server-side against bilingual (zh/en) label constants." },
-      status: { type: "array", items: { type: "string", enum: TASK_STATUSES }, description: "Status chips filter; empty or omitted = all." },
-    },
+    parameters: LIST_TASKS_PARAMETERS,
     output: {
       schema: LIST_TASKS_OUTPUT_SPEC,
       render(_args, value) {
         return [...renderListResult(_args, value)];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<ListTasksValue> {
+    async execute(args: ListTasksArgs, exec: TaskToolExecFace): Promise<ListTasksValue> {
       const a = requireArgsObject(args as Record<string, unknown>, TOOL) as Record<string, unknown>;
       const slug = optionalString(a, "slug", TOOL);
       const search = optionalString(a, "search", TOOL);

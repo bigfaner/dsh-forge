@@ -15,7 +15,7 @@ import { FORGE_PROGRESS_SCENARIO } from "../progress/index.js";
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言，两态 oneOf 成功支）
 // 推导；成功支顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
 // 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 
@@ -73,6 +73,16 @@ const STOP_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type StopTaskLoopValue = InferValue<typeof STOP_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const STOP_TASK_LOOP_PARAMETERS = {
+  slug: {
+    type: "string",
+    description: "Container slug (the container itself) to target that container's loop; omit to stop this session's own active loop.",
+  },
+} as const;
+
+type StopTaskLoopArgs = InferArgs<typeof STOP_TASK_LOOP_PARAMETERS>;
 
 function renderStopTaskLoopResult(_args: unknown, value: StopTaskLoopValue): { readonly type: "text"; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)];
@@ -178,14 +188,9 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
     name: TOOL,
     description:
       "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one.",
-    parameters: {
-      slug: {
-        type: "string",
-        description: "Container slug (the container itself) to target that container's loop; omit to stop this session's own active loop.",
-      },
-    },
+    parameters: STOP_TASK_LOOP_PARAMETERS,
     output: { schema: STOP_OUTPUT_SPEC, render: renderStopTaskLoopResult },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<StopTaskLoopValue> {
+    async execute(args: StopTaskLoopArgs, exec: TaskToolExecFace): Promise<StopTaskLoopValue> {
       return (await run(args, exec)) as unknown as StopTaskLoopValue;
     },
   }) as unknown as TaskToolDefinitionFace;

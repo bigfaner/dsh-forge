@@ -8,7 +8,7 @@
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，嵌套快照对象开放；失败支经 lib-api tool-failure-spec
 // 单源包裹（typed 域错误 → 失败 DTO）。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
@@ -61,6 +61,14 @@ const QUERY_TASK_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type QueryTaskToolValue = InferValue<typeof QUERY_TASK_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const QUERY_TASK_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug of the task (feature directory name or proposal slug)." },
+  local_id: { type: "string", required: true, description: "Local id of the task." },
+} as const;
+
+type QueryTaskArgs = InferArgs<typeof QUERY_TASK_PARAMETERS>;
 
 /** record 时间线行（verb/from→to/note/payload/digest——照旧语义投影） */
 function recordLine(note: string | undefined, verb: string, from: string | undefined, to: string | undefined, actor: string, sessionId: string | undefined, digest: string | undefined): string {
@@ -142,17 +150,14 @@ export function createQueryTaskTool(deps: {
     name: TOOL,
     description:
       "Query one task by its container slug and local id. Always returns the current snapshot plus four fixed sections: prerequisites (each with its edge origin), successor tasks waiting on this one, the execution timeline (recent slice with a total count hint when truncated), and attached sessions (dispatch vs execution). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug of the task (feature directory name or proposal slug)." },
-      local_id: { type: "string", required: true, description: "Local id of the task." },
-    },
+    parameters: QUERY_TASK_PARAMETERS,
     output: {
       schema: QUERY_TASK_OUTPUT_SPEC,
       render(_args, value) {
         return [...renderQueryResult(_args, value)];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<QueryTaskToolValue> {
+    async execute(args: QueryTaskArgs, exec: TaskToolExecFace): Promise<QueryTaskToolValue> {
       return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
         const slug = requiredString(a, "slug", TOOL);

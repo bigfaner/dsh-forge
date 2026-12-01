@@ -8,7 +8,7 @@
 // parameters 作者方言推导（to_status 词表 = 作者方言 enum），返回值由 output.schema 推导；
 // 成功支顶层 additionalProperties:false（快照全键显式声明），失败支经 lib-api
 // tool-failure-spec 单源包裹（typed 域错误 → 失败 DTO）。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { queryTask } from "../domain/tasks/query.js";
@@ -55,6 +55,22 @@ const TRANSITION_TASK_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type TransitionTaskToolValue = InferValue<typeof TRANSITION_TASK_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const TRANSITION_TASK_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug of the task (feature directory name or proposal slug). Required." },
+  local_id: { type: "string", required: true, description: "Local id of the task within the container. Required." },
+  to_status: {
+    type: "string",
+    enum: TASK_TRANSITION_TARGET_ENUM,
+    required: true,
+    description:
+      "Target status: pending, suspended, blocked, skipped, rejected, or interrupted. completed and in_progress are not valid targets — completion goes through submit_task, in-progress only through the dispatch loop's claim. interrupted is only legal for a task currently in_progress (executed through the loop face); for any other current status it is rejected. Required.",
+  },
+  reason: { type: "string", required: true, description: "Why the transition happens (recorded on the task execution timeline for audit). Required." },
+} as const;
+
+type TransitionTaskArgs = InferArgs<typeof TRANSITION_TASK_PARAMETERS>;
 
 /** TaskSnapshot（转移后快照）→ 模型可见文本 */
 function renderTransitionResult(args: unknown, value: TransitionTaskToolValue): readonly { readonly type: "text"; readonly text: string }[] {
@@ -109,25 +125,14 @@ export function createTransitionTaskTool(deps: {
     name: TOOL,
     description:
       "Transition a task's status — the single human entry point for suspending, blocking, skipping, rejecting, or re-queueing a task (located by its container slug + local_id). reason is required and is recorded on the task execution timeline for audit. A task currently in_progress can only go to suspended or interrupted, both executed through the loop face (the in-flight worker is hard-interrupted first, then the status is written; a task without an active loop is rejected — orphans are reconciled to interrupted at loop start). Completion is never a transition: settle the outcome with submit_task (settlement/gate/AC loads are not accepted here); in_progress is not a valid target either (running tasks are only claimed by the dispatch loop). Invalid targets are rejected with the list of legal targets from the current status.",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug of the task (feature directory name or proposal slug). Required." },
-      local_id: { type: "string", required: true, description: "Local id of the task within the container. Required." },
-      to_status: {
-        type: "string",
-        enum: TASK_TRANSITION_TARGET_ENUM,
-        required: true,
-        description:
-          "Target status: pending, suspended, blocked, skipped, rejected, or interrupted. completed and in_progress are not valid targets — completion goes through submit_task, in-progress only through the dispatch loop's claim. interrupted is only legal for a task currently in_progress (executed through the loop face); for any other current status it is rejected. Required.",
-      },
-      reason: { type: "string", required: true, description: "Why the transition happens (recorded on the task execution timeline for audit). Required." },
-    },
+    parameters: TRANSITION_TASK_PARAMETERS,
     output: {
       schema: TRANSITION_TASK_OUTPUT_SPEC,
       render(args, value) {
         return [...renderTransitionResult(args, value)];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<TransitionTaskToolValue> {
+    async execute(args: TransitionTaskArgs, exec: TaskToolExecFace): Promise<TransitionTaskToolValue> {
       return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
         const slug = requiredString(a, "slug", TOOL);

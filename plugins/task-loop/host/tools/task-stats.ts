@@ -5,7 +5,7 @@
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { taskStats, type TaskStats } from "../domain/tasks/list.js";
@@ -28,6 +28,16 @@ const TASK_STATS_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type TaskStatsToolValue = InferValue<typeof TASK_STATS_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const TASK_STATS_PARAMETERS = {
+  slug: {
+    type: "string",
+    description: "Optional container scope (feature directory name or proposal slug); omitted = whole project.",
+  },
+} as const;
+
+type TaskStatsArgs = InferArgs<typeof TASK_STATS_PARAMETERS>;
 
 /** TaskStats → 模型可见文本（✓ 首行 + total/八态/unmetPending/gatedPending 键值行——照旧） */
 function renderStatsResult(_args: unknown, value: TaskStatsToolValue): readonly { readonly type: "text"; readonly text: string }[] {
@@ -59,19 +69,14 @@ export function createTaskStatsTool(deps: {
     name: TOOL,
     description:
       "Read task-pool statistics: total count, distribution across the eight task statuses, and unmetPending (pending tasks whose prerequisites are not yet completed/skipped). Optionally scope to one container via slug; omitted = whole project. Same data source as the GUI status chips.",
-    parameters: {
-      slug: {
-        type: "string",
-        description: "Optional container scope (feature directory name or proposal slug); omitted = whole project.",
-      },
-    },
+    parameters: TASK_STATS_PARAMETERS,
     output: {
       schema: TASK_STATS_OUTPUT_SPEC,
       render(_args, value) {
         return [...renderStatsResult(_args, value)];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<TaskStatsToolValue> {
+    async execute(args: TaskStatsArgs, exec: TaskToolExecFace): Promise<TaskStatsToolValue> {
       return (await callToolFace(async () => {
         const a = requireArgsObject(args, TOOL);
         const slug = optionalString(a, "slug", TOOL);

@@ -16,7 +16,7 @@
 // parameters 作者方言推导（results「至少 1 项」为方言外约束，留在执行点显式拒绝），返回值
 // 由 output.schema 推导；成功支顶层 additionalProperties:false，失败支经 lib-api
 // tool-failure-spec 单源包裹（typed 域错误 → 失败 DTO）。
-import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { workerSourceTaskOf } from "../dispatch-core/assemble.js";
@@ -60,6 +60,40 @@ const REVIEW_TASK_AC_OUTPUT_SPEC = withFailureVariantSpec({
 } as const);
 
 type ReviewTaskAcToolValue = InferValue<typeof REVIEW_TASK_AC_OUTPUT_SPEC>;
+
+/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
+const REVIEW_TASK_AC_PARAMETERS = {
+  slug: { type: "string", required: true, description: "Container slug of the reviewed task." },
+  local_id: { type: "string", required: true, description: "Local id of the reviewed task." },
+  results: {
+    type: "array",
+    required: true,
+    description:
+      "Review verdicts, one per criterion (at least one item); each item {criterion, met, evidence, sources?} " +
+      "with criterion, met and evidence required. Criterion must be the definition criterion text verbatim, or " +
+      "the settled criterion text verbatim (normalization tolerates full-width/half-width and outer whitespace " +
+      "drift only). sources lists the worker settlement item texts this verdict absorbs — their union must " +
+      "cover every unalignable item of the task's latest settlement.",
+    items: {
+      type: "object",
+      additionalProperties: true,
+      description: "One reviewed acceptance criterion verdict.",
+      properties: {
+        criterion: { type: "string", description: "Reviewed criterion text — a task definition criterion or a historical settlement item." },
+        met: { type: "boolean", description: "Whether you verified this criterion against the original evidence and code." },
+        evidence: { type: "string", description: "The proof you checked (test/command + result, or code anchor)." },
+        sources: {
+          type: "array",
+          items: { type: "string" },
+          description: "Absorbed worker settlement item texts (verbatim from the task's latest settlement).",
+        },
+      },
+    },
+  },
+  note: { type: "string", description: "Optional free-form review notes (used as the appended settlement's summary/reason when present)." },
+} as const;
+
+type ReviewTaskAcArgs = InferArgs<typeof REVIEW_TASK_AC_PARAMETERS>;
 
 /** results 项形状收窄（criterion/met/evidence 三者必填——缺失/劣形即拒；数组至少 1 项为
  *  方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——spec 已裁决） */
@@ -131,36 +165,7 @@ export function createReviewTaskAcTool(deps: {
       "as a new settlement record (original preserved, evidence_json.source=review, empty commit_hash) and the " +
       "receipt previews the alignment face: which definition criterion each verdict aligned to (exact/prefix/none) " +
       "and which definition criteria remain unaligned.",
-    parameters: {
-      slug: { type: "string", required: true, description: "Container slug of the reviewed task." },
-      local_id: { type: "string", required: true, description: "Local id of the reviewed task." },
-      results: {
-        type: "array",
-        required: true,
-        description:
-          "Review verdicts, one per criterion (at least one item); each item {criterion, met, evidence, sources?} " +
-          "with criterion, met and evidence required. Criterion must be the definition criterion text verbatim, or " +
-          "the settled criterion text verbatim (normalization tolerates full-width/half-width and outer whitespace " +
-          "drift only). sources lists the worker settlement item texts this verdict absorbs — their union must " +
-          "cover every unalignable item of the task's latest settlement.",
-        items: {
-          type: "object",
-          additionalProperties: true,
-          description: "One reviewed acceptance criterion verdict.",
-          properties: {
-            criterion: { type: "string", description: "Reviewed criterion text — a task definition criterion or a historical settlement item." },
-            met: { type: "boolean", description: "Whether you verified this criterion against the original evidence and code." },
-            evidence: { type: "string", description: "The proof you checked (test/command + result, or code anchor)." },
-            sources: {
-              type: "array",
-              items: { type: "string" },
-              description: "Absorbed worker settlement item texts (verbatim from the task's latest settlement).",
-            },
-          },
-        },
-      },
-      note: { type: "string", description: "Optional free-form review notes (used as the appended settlement's summary/reason when present)." },
-    },
+    parameters: REVIEW_TASK_AC_PARAMETERS,
     output: {
       schema: REVIEW_TASK_AC_OUTPUT_SPEC,
       render(_args, value) {
@@ -185,7 +190,7 @@ export function createReviewTaskAcTool(deps: {
         return [{ type: "text", text: lines.join("\n") }];
       },
     },
-    async execute(args: unknown, exec: TaskToolExecFace): Promise<ReviewTaskAcToolValue> {
+    async execute(args: ReviewTaskAcArgs, exec: TaskToolExecFace): Promise<ReviewTaskAcToolValue> {
       // 主会话门（execute 面双保险——add_task ERR_WORKER_ADDTASK_DENIED 同族：任务裁决权
       // 归主会话；worker 会话 id 经 spawnClaimed 登记缝在册即拒，先于 projectKey 解析。
       // 会话身份取既有注入缝——withSessionIdentity 把官方 agent.session.id 填 exec.sessionId）
