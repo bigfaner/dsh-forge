@@ -239,7 +239,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s5.text.includes(RESUME_DOC), 'S5 缺续跑说明绝对路径实际值').toBe(true)
 
     const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text.includes(`任务级: ${TASK_KEY}`), 'S1 缺在飞任务键实际值').toBe(true)
+    expect(s1.text.includes(`- 循环：${SLUG}`), 'S1 缺容器名实际值').toBe(true)
 
 
     const p3 = textOf(texts, 'P3 挂起')
@@ -254,13 +254,16 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s6.text.includes('spawn failed: exit 1'), 'S6 缺错误原文实际值').toBe(true)
   })
 
-  it('验收④：S1 运行中状态段含进度计数、进行中任务与「无需干预」（场景总表 S1 逐字行）', () => {
+  it('验收④：S1 运行中场景体与 spec 方案节正文逐字一致（容器 slug 实际值；相位内零读数——无进度计数/任务级行）', () => {
     const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text.startsWith(`【任务循环·进行中】${SLUG}`), 'S1 标题行为容器实际值').toBe(true)
-    expect(s1.text.includes(`- 进度: 已完成 0 · 待处理 0 · 已阻塞 0`), 'S1 缺循环级进度计数行').toBe(true)
-    expect(s1.text.includes('- 状态: 无需干预。循环结束或挂起时会通知你。'), 'S1 缺「无需干预」状态行').toBe(true)
-    expect(s1.text.includes(`任务级: ${TASK_KEY}\n- 状态: 进行中`), 'S1 缺任务级进行中任务组').toBe(true)
-    expect(s1.text.indexOf('循环级')).toBeLessThan(s1.text.indexOf('任务级:')) // 循环级组在前
+    expect(s1.text).toBe(
+      [
+        '## 任务循环（forge:dispatch-loop）',
+        '',
+        `- 循环：${SLUG}`,
+        '- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。',
+      ].join('\n'),
+    )
   })
 
   it('验收④：S4 复盘行渲染真实路径——dispatch.jsonl 绝对路径与运行时目录绝对路径（非键名/占位符；join 按宿主平台分隔符）', () => {
