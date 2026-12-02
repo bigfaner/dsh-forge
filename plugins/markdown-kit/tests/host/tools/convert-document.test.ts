@@ -2,6 +2,7 @@
 // session.cwd 锚 / emitDiag 成功失败双路径 / lossless JSON 整值边界）。
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ToolArgsError, assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import { createConvertDocumentTool, parseConvertDocumentArgs, sessionCwdOf, renderConvertSummary, CONVERT_TOOL_NAME } from '../../../host/tools/convert-document.js'
 import { ConvertDocumentError, isConvertDocumentError } from '../../../host/convert/errors.js'
 import type { MermaidToolDefinition, ToolExecFace } from '../../../host/faces.js'
@@ -13,30 +14,33 @@ const CWD = WIN ? 'C:\\ws\\demo' : '/ws/demo'
 const abs = (...parts: string[]) => resolve(CWD, ...parts)
 const execAt = (cwd: string): ToolExecFace => ({ agent: { session: { id: 's-1', header: { cwd } } } })
 
-describe('参数收窄（schema 面拒绝——ERR_INVALID_ARGS）', () => {
+describe('入参校验（官方前置校验 + 方言外约束——defineTool 先 validate(args)）', () => {
   it.each([
-    ['非对象入参', 'nope', 'arguments must be an object'],
-    ['docRel 缺席', {}, 'docRel must be a non-empty string'],
-    ['docRel 空串', { docRel: '  ' }, 'docRel must be a non-empty string'],
-    ['docRel 非字符串', { docRel: 42 }, 'docRel must be a non-empty string'],
+    ['非对象入参', 'nope'],
+    ['docRel 缺席', {}],
+    ['docRel 非字符串', { docRel: 42 }],
+    ['outRel 非字符串', { docRel: 'a.docx', outRel: 7 }],
+  ])('%s → 前置校验 ToolArgsError（执行体不触达）', async (_label, args) => {
+    const tool = createConvertDocumentTool()
+    await expect(tool.execute(args as never, execAt(CWD))).rejects.toBeInstanceOf(ToolArgsError)
+  })
+
+  it.each([
+    ['docRel 空白', { docRel: '  ' }, 'docRel must be a non-empty string'],
     ['images 出词表', { docRel: 'a.docx', images: 'inline' }, 'images must be one of'],
     ['format 出词表', { docRel: 'a.docx', format: 'pptx' }, 'format must be one of'],
-    ['outRel 非字符串', { docRel: 'a.docx', outRel: 7 }, 'outRel must be a string'],
-  ])('%s → ERR_INVALID_ARGS', (_label, args, message) => {
-    const caught = (() => {
-      try {
-        parseConvertDocumentArgs(args)
-        return undefined
-      } catch (e) {
-        return e
-      }
-    })()
+  ])('%s → ERR_INVALID_ARGS（方言外约束留在执行点）', async (_label, args, message) => {
+    const tool = createConvertDocumentTool()
+    const caught = await tool.execute(args, execAt(CWD)).then(
+      () => undefined,
+      (e: unknown) => e,
+    )
     expect(caught).toSatisfy(
       (e: unknown) => isConvertDocumentError(e) && e.code === 'ERR_INVALID_ARGS' && e.message.includes(message),
     )
   })
 
-  it('合法入参收窄（缺省键不落 undefined 显式键）', () => {
+  it('合法入参收窄（缺省键不落 undefined 显式键；outRel 空串视同缺省）', () => {
     expect(parseConvertDocumentArgs({ docRel: 'a.docx' })).toEqual({ docRel: 'a.docx' })
     expect(parseConvertDocumentArgs({ docRel: 'a.docx', outRel: '', images: undefined })).toEqual({ docRel: 'a.docx' })
     expect(parseConvertDocumentArgs({ docRel: 'a.pdf', images: 'discard', format: 'pdf' })).toEqual({
@@ -149,5 +153,38 @@ describe('注册面形状（双 tool 并存 + schema/render 面）', () => {
     const minimal = renderConvertSummary({ ok: true, outRel: 'b.md', engine: 'docx' })
     expect(minimal[0]!.text).toContain('b.md')
     expect(minimal[0]!.text).not.toContain('pages')
+  })
+})
+
+describe('官方注册面契约（validate-mermaid.schema.test.ts 同法——官方校验器直检工具定义）', () => {
+  it('output.schema 过官方方言校验，parameters 过对象 schema 校验', () => {
+    const tool = createConvertDocumentTool()
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
+  })
+
+  it('output 方言形状：成功摘要单支、顶层严格（additionalProperties:false）、无失败 DTO 攵', () => {
+    const tool = createConvertDocumentTool()
+    const schema = tool.output.schema as {
+      type: string
+      additionalProperties: boolean
+      properties: Record<string, unknown>
+      required: string[]
+    }
+    expect(schema.type).toBe('object')
+    expect(schema.additionalProperties).toBe(false)
+    expect(Object.keys(schema.properties).sort()).toEqual(['discardedImages', 'engine', 'extractedImages', 'ok', 'outRel', 'pages'])
+    expect(schema.required).toEqual(['ok', 'outRel', 'engine'])
+    expect(schema.properties).not.toHaveProperty('oneOf')
+  })
+
+  it('parameters：docRel 必填四属性齐备，不声明 enum（词表校验留在执行点）', () => {
+    const tool = createConvertDocumentTool()
+    const params: unknown = tool.parameters
+    assertObjectJsonSchema(params)
+    const paramsObject = params as { properties: Record<string, unknown>; required: string[] }
+    expect(Object.keys(paramsObject.properties).sort()).toEqual(['docRel', 'format', 'images', 'outRel'])
+    expect(paramsObject.required).toEqual(['docRel'])
+    expect(JSON.stringify(params)).not.toContain('enum')
   })
 })

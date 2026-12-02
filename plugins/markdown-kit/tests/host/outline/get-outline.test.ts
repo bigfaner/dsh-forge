@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ToolArgsError, assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import { parseMarkdownOutline } from '../../../host/outline/index.js'
 import {
   GET_MD_OUTLINE,
@@ -136,10 +137,19 @@ describe('get_outline 壳（schema 收窄 + cwd 锚 + fs 缝 + typed error + dia
     expect(renderOutline(value)[0].text).toContain('setext-style headings are not supported')
   })
 
-  it('ERR_INVALID_ARGS：docRel 缺席/空、depth 非整数或越界', async () => {
+  it('形状非法（非对象 / docRel 缺席 / depth 非整数或非数值）→ 官方前置校验 ToolArgsError', async () => {
     const tool = createGetOutlineTool()
-    for (const args of [undefined, {}, { docRel: '' }, { docRel: 'a.md', depth: 0 }, { docRel: 'a.md', depth: 7 }, { docRel: 'a.md', depth: 1.5 }, { docRel: 'a.md', depth: '2' }]) {
-      await expect(tool.execute(args, execWithCwd(WS))).rejects.toSatisfy((e: unknown) => isGetOutlineError(e) && e.code === 'ERR_INVALID_ARGS')
+    for (const args of [undefined, {}, { docRel: 'a.md', depth: 1.5 }, { docRel: 'a.md', depth: '2' }]) {
+      await expect(tool.execute(args as never, execWithCwd(WS))).rejects.toBeInstanceOf(ToolArgsError)
+    }
+  })
+
+  it('方言外约束在执行点：docRel 空白 / depth 越界（0 或 7）→ ERR_INVALID_ARGS', async () => {
+    const tool = createGetOutlineTool()
+    for (const args of [{ docRel: '' }, { docRel: 'a.md', depth: 0 }, { docRel: 'a.md', depth: 7 }]) {
+      await expect(tool.execute(args, execWithCwd(WS))).rejects.toSatisfy(
+        (e: unknown) => isGetOutlineError(e) && e.code === 'ERR_INVALID_ARGS',
+      )
     }
     expect(parseGetOutlineArgs({ docRel: 'a.md', depth: 3 })).toEqual({ docRel: 'a.md', depth: 3 })
   })
@@ -186,5 +196,53 @@ describe('get_outline 壳（schema 收窄 + cwd 锚 + fs 缝 + typed error + dia
     const tool = createGetOutlineTool({ fs: mem.fs })
     const value = (await tool.execute({ docRel: 'doc.md', depth: 1 }, execWithCwd(WS))) as ReturnType<typeof parseMarkdownOutline>
     expect(linesOf(value.nodes)).toEqual([1])
+  })
+})
+
+describe('官方注册面契约（validate-mermaid.schema.test.ts 同法——官方校验器直检工具定义）', () => {
+  it('output.schema 过官方方言校验，parameters 过对象 schema 校验', () => {
+    const tool = createGetOutlineTool()
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
+  })
+
+  it('output 方言形状：成功值单支、顶层严格、nodes 元素行对象开放、children 固定展开一层（内层 json 收底）', () => {
+    const tool = createGetOutlineTool()
+    const schema = tool.output.schema as {
+      type: string
+      additionalProperties: boolean
+      properties: Record<string, unknown>
+      required: string[]
+    }
+    expect(schema.type).toBe('object')
+    expect(schema.additionalProperties).toBe(false)
+    expect(Object.keys(schema.properties).sort()).toEqual(['nodes', 'setextUnsupportedLines'])
+    expect(schema.required).toEqual(['nodes'])
+    const node = (schema.properties.nodes as { items: unknown }).items as {
+      additionalProperties: boolean
+      properties: Record<string, unknown>
+    }
+    expect(node.additionalProperties).toBe(true)
+    expect(Object.keys(node.properties).sort()).toEqual(['children', 'level', 'line', 'title'])
+    const innerNode = (node.properties.children as { items: unknown }).items as {
+      additionalProperties: boolean
+      properties: Record<string, { type: string }>
+      required?: string[]
+    }
+    expect(innerNode.additionalProperties).toBe(true)
+    // 内层 children 以 type:'json' 收底——官方编译产物为注解-only 节点（无 type 键）
+    expect(innerNode.properties.children).not.toHaveProperty('type')
+    expect([...(innerNode.required as string[])].sort()).toEqual(['children', 'level', 'line', 'title'])
+  })
+
+  it('parameters：docRel 必填 + depth integer（1-6 范围不进 schema——方言外约束在执行点）', () => {
+    const tool = createGetOutlineTool()
+    const params: unknown = tool.parameters
+    assertObjectJsonSchema(params)
+    const paramsObject = params as { properties: Record<string, { type: string }>; required: string[] }
+    expect(Object.keys(paramsObject.properties).sort()).toEqual(['depth', 'docRel'])
+    expect(paramsObject.properties.depth.type).toBe('integer')
+    expect(paramsObject.required).toEqual(['docRel'])
+    expect(JSON.stringify(params)).not.toContain('"min"')
   })
 })

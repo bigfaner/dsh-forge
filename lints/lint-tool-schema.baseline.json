@@ -3,8 +3,6 @@
   "files": [
     "plugins/expert-squad/host/dispatch/dispatch.ts",
     "plugins/expert-squad/host/tools.ts",
-    "plugins/markdown-kit/host/tools/convert-document.ts",
-    "plugins/markdown-kit/host/tools/get-outline.ts",
     "plugins/spec/host/tools/create-spec.ts",
     "plugins/spec/host/tools/goal-tools.ts",
     "plugins/spec/host/tools/list-specs.ts",
