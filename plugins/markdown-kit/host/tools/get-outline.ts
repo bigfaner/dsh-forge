@@ -137,9 +137,9 @@ export interface GetOutlineToolDeps {
   readonly emit?: DiagEmitter
 }
 
-/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径） */
-function stripUndefined(value: OutlineResult): OutlineResult {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as unknown as OutlineResult
+/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径；泛型单断言，零强转） */
+function stripUndefined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }
 
 /** 路径穿越守卫（workspace.ts 单源——RelPathError → GetOutlineError(ERR_IO) 转译） */
@@ -199,7 +199,8 @@ export function createGetOutlineTool(deps: GetOutlineToolDeps = {}): MermaidTool
           cwd,
           docRel: parsed.docRel,
         })
-        // 嵌套开放推导类型带索引签名，OutlineResult（interface）无隐式索引签名——收窄不拷贝
+        // 嵌套开放推导类型带索引签名（Record<string,JsonValue>），OutlineResult（interface）
+        // 无隐式索引签名——外层收窄断言，逐键结构兼容、收窄不拷贝
         return stripUndefined(result) as GetOutlineValue
       } catch (e) {
         if (isGetOutlineError(e)) {

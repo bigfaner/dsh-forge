@@ -111,9 +111,9 @@ export interface ConvertDocumentToolDeps {
   readonly emit?: DiagEmitter
 }
 
-/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径） */
-function stripUndefined(value: ConvertDocumentSummary): ConvertDocumentSummary {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as unknown as ConvertDocumentSummary
+/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径；泛型单断言，零强转） */
+function stripUndefined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }
 
 /** tool 定义工厂 */
