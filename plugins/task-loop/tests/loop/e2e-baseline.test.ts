@@ -6,10 +6,15 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { hostOwnedPidsSnapshot } from '../../host/spawn/job-tree.js'
 import { attributionTaskInput, baselineForHead, createE2eBaselineFace, issueAttributionCard, loadPersistedBaseline, parseE2eRedCases, runE2eBaseline } from '../../host/loop/e2e-baseline.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
+import { addTask } from '../../host/domain/tasks/add.js'
+import { claimTask } from '../../host/domain/tasks/claim.js'
+import { submitTask } from '../../host/domain/tasks/submit.js'
+import { TestEvidenceRequiredError } from '../../host/domain/tasks/errors.js'
+import { createTasksHarness, type TasksHarness } from '../domain-tasks/harness.js'
 
 describe('parseE2eRedCases（套件输出 → 红灯用例清单）', () => {
   it('FAIL 行用例级提取（路径 + 用例链）+ 去重 + 字母序', () => {
@@ -258,8 +263,11 @@ describe('baselineForHead（disc-2 · HEAD 键控基线缓存）', () => {
 })
 
 describe('attributionTaskInput（三分流归因卡载荷）', () => {
+  const SPEC = 'e2e/specs/a.spec.ts'
+  const TEMPLATE_AC = `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`
+
   it('test-run 卡 + 三分流指示 + BASELINE_SPEC context', () => {
-    const input = attributionTaskInput({ slug: 'feat-x' }, 'e2e/specs/a.spec.ts', { projectId: 'p-1' })
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
     expect(input).toMatchObject({
       projectKey: 'p-1',
       slug: 'feat-x',
@@ -272,6 +280,70 @@ describe('attributionTaskInput（三分流归因卡载荷）', () => {
     expect(input.brief).toContain('陈旧断言')
     expect(input.brief).toContain('真回归')
     expect(input.brief).toContain('recordBug')
+  })
+
+  it('建卡门 AC：ac_json = 宿主模板判据（非空，<spec> 逐字内插）', () => {
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
+    expect(input.acceptanceCriteria).toEqual([TEMPLATE_AC])
+  })
+
+  it('brief 含结算口径：预期失败 + gate.test=true 语义 + ac_results 对齐判据原文', () => {
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
+    expect(input.brief).toContain('该 spec 预期失败')
+    expect(input.brief).toContain('gate.test=true')
+    expect(input.brief).toContain('spec 已实际运行并留取证产物')
+    expect(input.brief).toContain('acceptanceCriteria 逐条对齐')
+  })
+})
+
+describe('归因卡按 brief 结算口径提交 success（建卡门闭环）', () => {
+  const SPEC = 'e2e/specs/red.spec.ts'
+
+  let h: TasksHarness
+  beforeEach(() => {
+    h = createTasksHarness()
+  })
+
+  async function inFlightAttributionCard() {
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: h.projectKey })
+    const t = await addTask(h.verbDeps, input)
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: 'sess-1', source: { slug: 'feat-x' } })
+    return t
+  }
+
+  it('gate.test=true + ac_results 逐条对齐判据原文 → success 不被 TestEvidenceRequiredError 拒', async () => {
+    const t = await inFlightAttributionCard()
+    await expect(
+      submitTask(h.verbDeps, {
+        projectKey: h.projectKey,
+        taskRef: { slug: 'feat-x', localId: t.localId },
+        result: 'success',
+        summary: '结论：环境问题（超时抖动）；证据 e2e-artifacts/red-run.log',
+        gate: { compile: true, fmt: true, lint: true, test: true },
+        acceptanceCriteria: [
+          {
+            criterion: `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`,
+            met: true,
+            evidence: 'spec 已实际运行，红灯复现 + 证据落 e2e-artifacts/red-run.log',
+          },
+        ],
+      }),
+    ).resolves.toBeDefined()
+  })
+
+  it('gate.test 缺席 → TestEvidenceRequiredError（AC 非空后证据门生效——建卡门不再直通）', async () => {
+    const t = await inFlightAttributionCard()
+    await expect(
+      submitTask(h.verbDeps, {
+        projectKey: h.projectKey,
+        taskRef: { slug: 'feat-x', localId: t.localId },
+        result: 'success',
+        summary: '无证据结算',
+        acceptanceCriteria: [
+          { criterion: `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`, met: true },
+        ],
+      }),
+    ).rejects.toThrow(TestEvidenceRequiredError)
   })
 })
 

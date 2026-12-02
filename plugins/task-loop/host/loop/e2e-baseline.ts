@@ -164,12 +164,19 @@ export function persistBaseline(path: string, head: string, redCases: readonly s
 
 /** 归因卡载荷（改进7 三分流）：基线红灯 spec 逐一生成 test-run 归因卡——结论三分流
  *  （环境 / 陈旧断言 / 真回归），真回归经 recordBug 落台账，修复或钉基线后新取证才可信。 */
+/** 归因卡宿主模板 AC（建卡门——单条判据；<spec> 逐字内插，submit 侧 ac_results 逐条对齐原文） */
+export function attributionAcceptanceCriteria(spec: string): readonly string[] {
+  return [`执行 ${spec} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`];
+}
+
 export function attributionTaskInput(
   source: ContainerRef,
   spec: string,
   extra: { readonly projectId: string },
 ): AddTaskInput {
-  // 归因卡无来源任务——facets 列为空（未声明，task-tools-card-query 派生表；结算不设证据门）。
+  // 归因卡无来源任务——facets 列为空（未声明，task-tools-card-query 派生表），强制域取证门不触发；
+  // AC = 宿主模板判据（建卡门要求非空）。结算口径：该 spec 预期失败，success 时 gate.test=true
+  // 指 spec 已实际运行并留取证产物，ac_results 逐条对齐模板判据原文（交叉校验不可对齐只 warn）。
   return {
     projectKey: extra.projectId,
     slug: source.slug,
@@ -177,6 +184,7 @@ export function attributionTaskInput(
     type: "test-run",
     expert: "test-runner", // 基线红灯排查固定专家键（不在场走通用 worker 档——派发路由面裁定）
     priority: "P1" as TaskPriority,
+    acceptanceCriteria: attributionAcceptanceCriteria(spec),
     brief: [
       `本 spec 在循环启动时运行的 e2e 基线中已失败——在当前任务开始前就已存在，不是当前任务造成的回归。`,
       "执行该 spec，并按下列三类给出结论（结论写入完成摘要，附证据路径）：",
@@ -184,6 +192,7 @@ export function attributionTaskInput(
       "2. 陈旧断言——spec 断言与现状脱节：给出断言更新建议（不直接改断言，交主会话决定）；",
       "3. 真回归——既有行为破坏：用 recordBug 登记缺陷（trigger/expected/actual 齐全），由主会话安排修复。",
       "得出结论之前，不要顺手修复 spec 或产品代码。",
+      "结算口径：该 spec 预期失败——提交 success 时 gate.test=true 指 spec 已实际运行并留取证产物（非测试全绿）；acceptanceCriteria 逐条对齐任务判据原文并全部 met=true（交叉校验不可对齐只 warn 不拒）。",
     ].join("\n"),
     context: { BASELINE_SPEC: spec },
   };
