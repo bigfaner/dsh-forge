@@ -34,9 +34,9 @@ describe("listTasks search（关键词筛选——大小写不敏感子串；匹
   let other = "";
 
   beforeEach(async () => {
-    gateway = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-pay", title: "网关重试 Gateway Retry", type: "coding-fix", expert: "bug-hunter" })).localId;
-    docs = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-pay", title: "文档补全", type: "doc" })).localId;
-    other = (await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "spec-search", title: "另一个 spec 的任务", type: "coding-feature" })).localId;
+    gateway = (await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "spec-pay", title: "网关重试 Gateway Retry", type: "coding-fix", expert: "bug-hunter" })).localId;
+    docs = (await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "spec-pay", title: "文档补全", type: "doc" })).localId;
+    other = (await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "spec-search", title: "另一个 spec 的任务", type: "coding-feature" })).localId;
   });
 
   const search = (q: string | undefined) => listTasks(h.verbDeps, { projectKey: h.projectKey, ...(q === undefined ? {} : { search: q }) });
@@ -69,9 +69,8 @@ describe("listTasks search（关键词筛选——大小写不敏感子串；匹
 
 describe("listTasks / taskStats / taskGraph", () => {
   it("TaskCard 水化：prerequisites/sessionCount/sourceTask/containerSlug（run-dag 判别面 slug 化）", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
-    const b = await addTask(h.verbDeps, {
-      projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId],
+    const a = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const b = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"],      projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId],
     });
     seedLink(h, b.taskId, "sess-1");
     const cards = await listTasks(h.verbDeps, { projectKey: h.projectKey, slug: "alpha" });
@@ -87,7 +86,7 @@ describe("listTasks / taskStats / taskGraph", () => {
   });
 
   it("taskStats：total/byStatus 零计数态含 0 键 + unmetPending/gatedPending 同 scope 口径", async () => {
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const stats = await taskStats(h.verbDeps, { projectKey: h.projectKey, slug: "alpha" });
     expect(stats.total).toBe(1);
     expect(stats.byStatus.pending).toBe(1);
@@ -98,9 +97,8 @@ describe("listTasks / taskStats / taskGraph", () => {
   });
 
   it("taskGraph：容器子图边三元组；未命中容器 → 空图", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
-    const b = await addTask(h.verbDeps, {
-      projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId],
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const b = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"],       projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId],
     });
     const g = await taskGraph(h.verbDeps, { projectKey: h.projectKey, slug: "alpha" });
     expect(g.tasks).toHaveLength(2);
@@ -109,7 +107,7 @@ describe("listTasks / taskStats / taskGraph", () => {
   });
 
   it("taskSettlements：读源 task_settlements（success commit_hash）；fixDerived = fix_of_task_id", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(a.taskId);
     h.db
       .prepare(
@@ -125,8 +123,7 @@ describe("listTasks / taskStats / taskGraph", () => {
 
 describe("queryTask / taskDetail / sessionLinks", () => {
   it("queryTask：快照键缺席形态 + include 四节门控 + 容器摘要 slug 单键", async () => {
-    const a = await addTask(h.verbDeps, {
-      projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature", context: { K: "V" }, brief: "正文",
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature", context: { K: "V" }, brief: "正文",
     });
     const r = await queryTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: a.localId }, include: { records: true, sessions: true },
@@ -142,8 +139,7 @@ describe("queryTask / taskDetail / sessionLinks", () => {
   });
 
   it("queryTask latestSettlement：结算史在场带出逐条 AC 状态（1.18-b 判例——读面缺口）；无结算键缺席", async () => {
-    const a = await addTask(h.verbDeps, {
-      projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature",
+    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature",
       acceptanceCriteria: ["AC1 判据", "AC2 判据"],
     });
     await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha" } });
@@ -170,7 +166,7 @@ describe("queryTask / taskDetail / sessionLinks", () => {
   });
 
   it("taskDetail：全量水化（allowedTransitions human 面 + records + actualFiles 双缺省 [] + refs 置灰）", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const d = await taskDetail({ db: h.db, resolveWsPath: () => "." }, { projectKey: h.projectKey, taskId: a.taskId });
     expect(d.container).toEqual({ slug: "alpha" });
     expect(d.allowedTransitions).not.toContain("pending"); // human 面 = 八态 − 当前态
@@ -180,7 +176,7 @@ describe("queryTask / taskDetail / sessionLinks", () => {
   });
 
   it("sessionLinks：双源分型（link 在前 record 在后）+ claimedAt 加性列", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     seedLink(h, t.taskId, "link-sess");
     seedRecord(h, t.taskId, { verb: "submit", sessionId: "rec-sess" });
     const cards = await sessionLinks({ db: h.db }, { projectKey: h.projectKey, sessionId: "link-sess" });
@@ -194,14 +190,14 @@ describe("queryTask / taskDetail / sessionLinks", () => {
 
 describe("退役字段读取面取值（task-tools-card-query#5——spec 取值表）", () => {
   it("TaskCard：estimatedTime 键缺席", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const cards = await listTasks(h.verbDeps, { projectKey: h.projectKey, slug: "alpha" });
     const card = cards.find((c) => c.localId === a.localId)!;
     expect("estimatedTime" in card).toBe(false);
   });
 
   it("TaskSnapshot：estimatedTime/coverageThreshold 键缺席、breaking 恒 false", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const r = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: a.localId } });
     expect("estimatedTime" in r.task).toBe(false);
     expect("coverageThreshold" in r.task).toBe(false);
@@ -209,7 +205,7 @@ describe("退役字段读取面取值（task-tools-card-query#5——spec 取值
   });
 
   it("TaskDetail：estimatedTime/coverage 键缺席、breaking 恒 false", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const d = await taskDetail({ db: h.db, resolveWsPath: () => "." }, { projectKey: h.projectKey, taskId: a.taskId });
     expect("estimatedTime" in d).toBe(false);
     expect("coverage" in d).toBe(false);
@@ -219,8 +215,8 @@ describe("退役字段读取面取值（task-tools-card-query#5——spec 取值
 
 describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
   it("readUnsettledChain：链集合 = 非 fix（fix_of IS NULL）未终态清单；slug 作用域（类型维度随阶段门退役——Goal #3）", async () => {
-    const impl = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
-    const fix = await addTask(h.verbDeps, {
+    const impl = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
+    const fix = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"],
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
       sourceTask: { slug: "alpha", localId: impl.localId }, blockSource: true,
     });
@@ -232,8 +228,8 @@ describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
   });
 
   it("countGatedPending：阶段门退役（Goal #3）——恒 0，验证类 pending 不再被门持有", async () => {
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "V", type: "validation-code" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "I", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "V", type: "validation-code" });
     expect(countGatedPending(h.db, h.projectKey, { slug: "alpha" })).toBe(0);
   });
 
@@ -241,7 +237,7 @@ describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
     await expect(
       markE2eAttribution(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", localId: "9.9" }),
     ).rejects.toMatchObject({ code: "ERR_TASK_NOT_FOUND" });
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const before = h.events.emitted.length;
     await markE2eAttribution(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", localId: t.localId });
     expect(h.events.emitted.length).toBe(before + 1);
@@ -250,7 +246,7 @@ describe("phase-gate / readUnsettledChain / markE2eAttribution", () => {
 
 describe("submit → settlement 单事务两写（模块②落位）→ taskSettlements 读面", () => {
   it("success 结算落 settlement 行（单事务两写）→ taskSettlements 消费 commit_hash", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await claim();
     await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",

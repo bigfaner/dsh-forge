@@ -61,7 +61,7 @@ describe("bug 82e26739 · evidence_debt 伪清账结算门", () => {
     const h = createTasksHarness();
     try {
       const ref = inProgressPlainCard(h);
-      const result = await submitTask(h.verbDeps, {
+      const result = await submitTask(h.verbDeps, { gate: { test: true },
         projectKey: h.projectKey,
         taskRef: ref,
         result: "success",
@@ -114,7 +114,7 @@ describe("bug 82e26739 · evidence_debt 伪清账结算门", () => {
     const h = createTasksHarness();
     try {
       const ref = inProgressPlainCard(h);
-      const result = await submitTask(h.verbDeps, {
+      const result = await submitTask(h.verbDeps, { gate: { test: true },
         projectKey: h.projectKey,
         taskRef: ref,
         result: "success",

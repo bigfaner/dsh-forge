@@ -67,7 +67,7 @@ describe("RED2 批内环", () => {
 describe("RED3 全过批：两遍式单事务落库 + reused 按条命中 + facets 落列", () => {
   it("批内互引连边；库内既有 reused 不阻断他条（逐条结果 + 汇总计数）", async () => {
     // 库内既有任务（无 fix 链源——批条亦无 sourceTask，常规批条恒 added；断言 added=3）
-    const existing = await addTask(h.verbDeps, {
+    const existing = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature", brief: "同文",
     });
     const r = await batchAddTasks(h.verbDeps, {
@@ -126,7 +126,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
   });
 
   it("fix 链 blockSource 逐条生效（同事务锁源置 blocked + auto-block 记录）；disc 条零边", async () => {
-    const src = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     const r = await batchAddTasks(h.verbDeps, {
       projectKey: h.projectKey,
       slug: "alpha",
@@ -145,12 +145,12 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
   });
 
   it("链深上限沿 fix_of_task_id 列上溯（收集制——dry-run 即拒，零落库）；disc 继任不耗深", async () => {
-    const src = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     let sourceLocalId = src.localId;
     for (let i = 1; i <= 6; i++) {
-      const fix = await addTask(h.verbDeps, {
+      const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
         projectKey: h.projectKey, slug: "alpha", title: `F${i}`, type: "coding-fix",
-        sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true,
+        sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: sourceLocalId }, blockSource: true,
       });
       sourceLocalId = fix.localId;
     }
@@ -165,10 +165,10 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
     expect(countRows(h, "task_tasks", "alpha")).toBe(7);
 
     // disc 继任不耗深：未阻塞源上派 disc（不耗深、零等待边），disc 上再派 fix-7 放行（fix 祖先仅一级）
-    const s2 = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
-    const disc = await addTask(h.verbDeps, {
+    const s2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
+    const disc = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-enhancement",
-      sourceTask: { slug: "alpha", localId: s2.localId },
+      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: s2.localId },
     });
     expect(disc.localId).toBe("disc-1");
     const r2 = await batchAddTasks(h.verbDeps, {
@@ -182,7 +182,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
   });
 
   it("带 sourceTask 项 local_id 形制：fix 项非 fix-N / disc 项非 disc-N → ERR_FIX_LOCAL_ID_FORM 收集拒", async () => {
-    const src = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     const err = await batchAddTasks(h.verbDeps, {
       projectKey: h.projectKey,
       slug: "alpha",

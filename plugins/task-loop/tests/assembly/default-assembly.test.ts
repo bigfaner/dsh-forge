@@ -84,13 +84,13 @@ function writeLoopState(harness: Harness, slug: string, ts: number, payload: Rec
 
 /** 种容器：三任务——1.1 blocked（带 blocked 结算）、1.2 已完成、1.3 循环来源已挂起 */
 async function seedContainer(harness: Harness, slug: string): Promise<void> {
-  await harness.tasks.addTask({ projectKey: PROJECT_KEY, slug, title: "阻塞任务", brief: "b" });
-  await harness.tasks.addTask({ projectKey: PROJECT_KEY, slug, title: "完成任务" });
-  const t3 = await harness.tasks.addTask({ projectKey: PROJECT_KEY, slug, title: "遗留挂起" });
+  await harness.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug, title: "阻塞任务", brief: "b" });
+  await harness.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug, title: "完成任务" });
+  const t3 = await harness.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug, title: "遗留挂起" });
   await harness.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "w-1", taskRef: { slug, localId: "1.1" }, loopSourced: true }); // 1.1
   await harness.tasks.submitTask({ projectKey: PROJECT_KEY, taskRef: { slug, localId: "1.1" }, result: "blocked", reason: "lint gate red", blockClassification: { kind: "new-problem" }, commitHash: "abc1234" });
   await harness.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "w-2", taskRef: { slug, localId: "1.2" }, loopSourced: true }); // 1.2
-  await harness.tasks.submitTask({ projectKey: PROJECT_KEY, taskRef: { slug, localId: "1.2" }, result: "success", summary: "done" });
+  await harness.tasks.submitTask({ gate: { test: true }, projectKey: PROJECT_KEY, taskRef: { slug, localId: "1.2" }, result: "success", summary: "done" });
   await harness.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "w-3", taskRef: { slug, localId: "1.3" }, loopSourced: true }); // 1.3 → suspended（最新 claim 仍 loop_sourced=1）
   await harness.tasks.transitionTask({ projectKey: PROJECT_KEY, taskId: t3.taskId, toStatus: "suspended", reason: "等待基线刷新", face: "tool" });
 }
@@ -156,7 +156,7 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     const harness = build();
     await seedContainer(harness, "rebuild-leftover");
     // 手工挂起（claim 径 loopSourced 缺省 false → 最新 claim 无循环来源）
-    const manual = await harness.tasks.addTask({ projectKey: PROJECT_KEY, slug: "rebuild-leftover", title: "手工挂起" });
+    const manual = await harness.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug: "rebuild-leftover", title: "手工挂起" });
     await harness.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "w-9", taskRef: { slug: "rebuild-leftover", localId: "1.4" } });
     await harness.tasks.transitionTask({ projectKey: PROJECT_KEY, taskId: manual.taskId, toStatus: "suspended", reason: "人工暂停", face: "tool" });
     writeLoopState(harness, "rebuild-leftover", 3000, {
@@ -330,7 +330,7 @@ describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
       resolveWsPath: () => WS,
     })!;
     try {
-      await services.tasks.addTask({ projectKey: PROJECT_KEY, slug: SLUG, title: "T" });
+      await services.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug: SLUG, title: "T" });
       const cp = {
         projectKey: PROJECT_KEY,
         containerSlug: SLUG,

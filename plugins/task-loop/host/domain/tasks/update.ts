@@ -11,8 +11,9 @@
 // 幂等、增量环校验共用；与 dependsOn 互斥。
 // 审计：verb='updateTask' 行（actor='plugin-tool'）。blocked 卡改写后同事务补跑恢复判定。
 import { withTransaction } from "@dsh-forge/lib-db";
+import { acceptanceCriteriaIssue } from "./ac-predicate.js";
 import { findPathThroughOutEdges, naturalKeysByIds } from "./add.js";
-import { CycleDetectedError, TaskLockedError, TaskNotFoundError } from "./errors.js";
+import { AcceptanceCriteriaRequiredError, CycleDetectedError, TaskLockedError, TaskNotFoundError } from "./errors.js";
 import { resolveTaskRef, toTaskSnapshot } from "./query.js";
 import { restoreBlockedWaiter } from "./transition.js";
 import type { TaskSnapshot, TaskStatus, TaskScope, TasksVerbDeps } from "./types.js";
@@ -65,6 +66,18 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
         taskRef: input.taskRef,
         taskStatus: row.task_status,
       });
+    }
+
+    // ②b AC 判据门（给定且不合格 → 拒带 taskRef；存量 0 AC 任务追加非空 AC 仍合法）
+    if (input.acceptanceCriteria !== undefined) {
+      const acIssue = acceptanceCriteriaIssue(input.acceptanceCriteria);
+      if (acIssue !== undefined) {
+        throw new AcceptanceCriteriaRequiredError({
+          verb: "updateTask",
+          reason: acIssue,
+          taskRef: input.taskRef,
+        });
+      }
     }
 
     // ③ 依赖段（两径分派——白通道）

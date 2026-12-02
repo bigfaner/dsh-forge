@@ -177,10 +177,10 @@ describe("worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       diag: () => {},
     });
     const tasks = provided.get(FORGE_TASKS_SERVICE_KEY) as {
-      addTask(input: { projectKey: string; slug: string; title: string; type: string }): Promise<{ localId: string }>;
+      addTask(input: {acceptanceCriteria: ["验收判据"],  projectKey: string; slug: string; title: string; type: string }): Promise<{ localId: string }>;
       claimTask(input: { projectKey: string; sessionId: string; taskRef: { slug: string; localId: string } }): Promise<{ persona: string }>;
     };
-    const added = await tasks.addTask({ projectKey: "proj-key", slug: "feat-x", title: "t", type: "coding-feature" });
+    const added = await tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: "proj-key", slug: "feat-x", title: "t", type: "coding-feature" });
     const claimed = await tasks.claimTask({ projectKey: "proj-key", sessionId: "s-1", taskRef: { slug: "feat-x", localId: added.localId } });
     // 拉缝行为锚：生产装配（index.ts reflectOf 缺省注入宿主 reflect 面）下 claim 现查反射 dirKeys.*——
     // 删 index.ts 注入行（reflectOf 落 undefined）或改回自拼 = 本断言红

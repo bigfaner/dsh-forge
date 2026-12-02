@@ -201,7 +201,7 @@ describe("启动对账接线（reconcile 降级）", () => {
     const services = assembleTaskLoopServices({ home })!;
     // 种中断态：addTask → loopSourced claim（in_progress ∧ loop_sourced=1）
     const projectKey = "p-reconcile";
-    const added = await services.tasks.addTask({ projectKey, slug: "alpha", title: "T", type: "coding-feature" });
+    const added = await services.tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey, slug: "alpha", title: "T", type: "coding-feature" });
     await services.tasks.claimTask({ projectKey, sessionId: "s-1", source: { slug: "alpha" }, loopSourced: true });
     await services.reconcile();
     const status = services.db.db
@@ -247,10 +247,10 @@ describe("worker persona 专家人格段接线（bug 044a310c 回归）", () => 
     });
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ":memory:" });
     const tasks = (ctx as { reflect: { get(name: string): unknown } }).reflect.get("forgeTasks") as {
-      addTask(input: { projectKey: string; slug: string; title: string; expert: string }): Promise<{ taskId: string }>;
+      addTask(input: {acceptanceCriteria: ["验收判据"],  projectKey: string; slug: string; title: string; expert: string }): Promise<{ taskId: string }>;
       claimTask(input: { projectKey: string; sessionId: string; source: { slug: string } }): Promise<{ task: unknown; persona: string }>;
     };
-    await tasks.addTask({ projectKey: "p-persona", slug: "alpha", title: "T", expert: "tech-writer" });
+    await tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: "p-persona", slug: "alpha", title: "T", expert: "tech-writer" });
     const claimed = await tasks.claimTask({ projectKey: "p-persona", sessionId: "s-1", source: { slug: "alpha" } });
     // 人格段在前（renderExpertProfileSection：你是<title>。\n\n<personaMd>）、程序段在后
     expect(claimed.persona.startsWith("你是技术作家。")).toBe(true);
@@ -264,10 +264,10 @@ describe("worker persona 专家人格段接线（bug 044a310c 回归）", () => 
     const { ctx } = stubCtx();
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ":memory:" });
     const tasks = (ctx as { reflect: { get(name: string): unknown } }).reflect.get("forgeTasks") as {
-      addTask(input: { projectKey: string; slug: string; title: string; type: string }): Promise<{ taskId: string }>;
+      addTask(input: {acceptanceCriteria: ["验收判据"],  projectKey: string; slug: string; title: string; type: string }): Promise<{ taskId: string }>;
       claimTask(input: { projectKey: string; sessionId: string; source: { slug: string } }): Promise<{ task: unknown; persona: string }>;
     };
-    await tasks.addTask({ projectKey: "p-nopersona", slug: "alpha", title: "T", type: "doc" });
+    await tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: "p-nopersona", slug: "alpha", title: "T", type: "doc" });
     const claimed = await tasks.claimTask({ projectKey: "p-nopersona", sessionId: "s-1", source: { slug: "alpha" } });
     expect(claimed.persona.startsWith("你是")).toBe(false);
     expect(claimed.persona).toContain("## 核心纪律");
@@ -281,10 +281,10 @@ describe("worker persona 专家人格段接线（bug 044a310c 回归）", () => 
     });
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ":memory:" });
     const tasks = (ctx as { reflect: { get(name: string): unknown } }).reflect.get("forgeTasks") as {
-      addTask(input: { projectKey: string; slug: string; title: string; type: string }): Promise<{ taskId: string }>;
+      addTask(input: {acceptanceCriteria: ["验收判据"],  projectKey: string; slug: string; title: string; type: string }): Promise<{ taskId: string }>;
       claimTask(input: { projectKey: string; sessionId: string; source: { slug: string } }): Promise<{ task: unknown; persona: string }>;
     };
-    await tasks.addTask({ projectKey: "p-nokey", slug: "alpha", title: "T", type: "validation-code" });
+    await tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: "p-nokey", slug: "alpha", title: "T", type: "validation-code" });
     const claimed = await tasks.claimTask({ projectKey: "p-nokey", sessionId: "s-1", source: { slug: "alpha" } });
     expect(claimed.persona.startsWith("你是")).toBe(false);
     dispose();
@@ -388,13 +388,13 @@ describe("结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       writeFileSync(specMd, "# 既有 Spec 正本\n", "utf8");
 
       // 真实任务域：add → claim → submit（success 结算落 completed）
-      await services.tasks.addTask({ projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
+      await services.tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
       const claimed = await services.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "s-1", source: { slug: "alpha" } });
       const task = claimed.task as TaskSnapshot;
       const runtimeDir = join(tasksHome, derivedKey, "alpha", task.localId);
       mkdirSync(runtimeDir, { recursive: true });
       writeFileSync(join(runtimeDir, "settle-report.md"), "# 结算回收证明\n", "utf8");
-      await services.tasks.submitTask({
+      await services.tasks.submitTask({ gate: { test: true },
         projectKey: PROJECT_KEY,
         taskRef: { slug: "alpha", localId: task.localId },
         result: "success",
@@ -431,7 +431,7 @@ describe("结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       const derivedKey = services.db.projectKeyOf(ws);
       mkdirSync(join(ws, ".forge", "specs", "alpha"), { recursive: true });
       // 真实任务域：add（不预领——由循环驱动器自己 claim）
-      await services.tasks.addTask({ projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
+      await services.tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
       const cards = await services.tasks.listTasks({ projectKey: PROJECT_KEY, slug: "alpha" });
       const localId = cards[0]!.localId;
       // 预置运行时回收源（结算前落 .md 报告——localId 随真实任务编号）
@@ -439,7 +439,7 @@ describe("结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       mkdirSync(runtimeDir, { recursive: true });
       writeFileSync(join(runtimeDir, "settle-report.md"), "# driver 透传回收证明\n", "utf8");
       fakeSpawnState.submit = () =>
-        services.tasks.submitTask({
+        services.tasks.submitTask({ gate: { test: true },
           projectKey: PROJECT_KEY,
           taskRef: { slug: "alpha", localId },
           result: "success",
@@ -534,7 +534,7 @@ describe("生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     const dispose = taskLoopPlugin(ctx, { tasksHome });
     try {
       const tasks = services.forgeTasks as import("../../host/domain/tasks/service.js").TasksService;
-      await tasks.addTask({ projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
+      await tasks.addTask({acceptanceCriteria: ["验收判据"],  projectKey: PROJECT_KEY, slug: "alpha", title: "T", type: "doc" });
       const claimed = await tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "s-1", source: { slug: "alpha" } });
       const task = claimed.task as TaskSnapshot;
       // ① worker 简报任务目录字符串（经 resolveWorkerContext 产物 = persona 尾部锚点节取）

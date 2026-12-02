@@ -253,6 +253,32 @@ export class AcCriteriaMismatchError extends Error {
   }
 }
 
+/** ERR_AC_REQUIRED（建卡门——addTask/updateTask 零 AC 拒写；判据单源 = ac-predicate.ts） */
+export interface AcceptanceCriteriaRequiredData {
+  readonly verb: "addTask" | "updateTask";
+  /** 谓词给出的不合格原因（「缺席或为空数组」/「第 N 条为空白」） */
+  readonly reason: string;
+  /** updateTask 径携带被拒任务定位 */
+  readonly taskRef?: TaskRef;
+}
+
+export class AcceptanceCriteriaRequiredError extends Error {
+  readonly code = "ERR_AC_REQUIRED" as const;
+  readonly data: AcceptanceCriteriaRequiredData;
+
+  constructor(data: AcceptanceCriteriaRequiredData) {
+    const where =
+      data.verb === "updateTask" && data.taskRef !== undefined ? ` for ${data.taskRef.slug}/${data.taskRef.localId}` : "";
+    super(
+      `${data.verb}${where}: acceptanceCriteria — expected a non-empty list of non-blank criteria ` +
+        `(${data.reason}); a task without acceptance criteria cannot be created or updated — ` +
+        `give at least one verifiable acceptance criterion`,
+    );
+    this.name = "AcceptanceCriteriaRequiredError";
+    this.data = data;
+  }
+}
+
 /** ERR_FIX_TASK_AC_REQUIRED（rescue fix 任务 success 零核销——bug faf0ca57②真实性门） */
 export class FixTaskAcRequiredError extends Error {
   readonly code = "ERR_FIX_TASK_AC_REQUIRED" as const;

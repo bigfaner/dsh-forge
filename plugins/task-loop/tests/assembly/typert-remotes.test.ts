@@ -149,8 +149,7 @@ describe("快照方法族 DTO 聚合（AC 进度批水化）", () => {
 
   it("graph：cards 全量 AC 进度水化 + 边三元组原样透传", async () => {
     const svc = buildService();
-    const t = await addTask(h.verbDeps, {
-      projectKey: h.projectKey,
+    const t = await addTask(h.verbDeps, {       projectKey: h.projectKey,
       slug: "alpha",
       title: "T",
       type: "coding-feature",
@@ -173,8 +172,8 @@ describe("快照方法族 DTO 聚合（AC 进度批水化）", () => {
 
   it("list/stats/graph：入参按界面契约携带 source（projectId + source），容器筛选经 source.slug 生效（bug 553ec45a）", async () => {
     const svc = buildService();
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "beta", title: "B", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "beta", title: "B", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
     // 界面实际发送形态（plugins/project/ui/dock-tabs/overview/task-tab/task-tab-data.ts）：
     // 不带 slug，带 source = ContainerRef{kind, slug}（lib/api DTO 契约）
@@ -191,7 +190,7 @@ describe("快照方法族 DTO 聚合（AC 进度批水化）", () => {
 
   it("validateFeatureTasks：入参按界面契约携带 featureSlug（projectId + featureSlug），域侧经 slug 命中该容器（bug 553ec45a 同类）", async () => {
     const svc = buildService();
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
     // 界面实际发送形态（plugins/project/ui/dock-tabs/overview/task-tab/task-tab.tsx）：
     // { projectId, featureSlug }（lib/api ValidateFeatureTasksInput 契约）
@@ -201,7 +200,7 @@ describe("快照方法族 DTO 聚合（AC 进度批水化）", () => {
 
   it("stats/query/sessionLinks：域读面原样透传（裸值直返）", async () => {
     const svc = buildService();
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
     const stats = await remote.stats({ projectId: h.projectKey });
     expect(stats.total).toBe(1);
@@ -240,7 +239,7 @@ describe("typed unavailable 与 follow 快照钩", () => {
 
   it("follow：首帧 baseline（seq=0）+ 快照变化才逐帧增量（seq 单调）+ abort 出循环", async () => {
     const svc = buildService();
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks"), followIntervalMs: 0 });
     const frames: number[] = [];
     const controller = new AbortController();
@@ -433,7 +432,7 @@ function projectsFaceOf(wsPath: string | null): ForgeProjectsIdentityFace {
 describe("入参身份 host 半解析（projectId → project_key）", () => {
   it("缝在场：projectId 经 wsPath 派生归属键后查域表——list/stats/graph 命中行集", async () => {
     const svc = buildService();
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
     const listed = await remote.list({ projectId: "uuid-1" });
     expect(listed).toHaveLength(1);
@@ -445,7 +444,7 @@ describe("入参身份 host 半解析（projectId → project_key）", () => {
 
   it("缝缺席：快照族 fail-soft 降级「无任务数据」（list 空集/stats 全零/graph 空板/follow 单帧空板）+ 诊断留痕不静默", async () => {
     const svc = buildService();
-    await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature" });
     const diag = vi.fn();
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, diag });
     const listed = await remote.list({ projectId: "uuid-2" });
@@ -568,7 +567,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
   it("list：主根 + worktree 两键卡片合并（去重保序）", async () => {
     const svc = buildService();
     seedTask(h, "alpha", "1", { status: "pending" });
-    await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
     const remote = familyRemote(svc);
     const cards = await remote.list({ projectId: "uuid-1" });
     expect(cards.map((c) => c.title).sort()).toEqual(["WT", "任务 1"]);
@@ -578,7 +577,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
     const svc = buildService();
     seedTask(h, "alpha", "1", { status: "pending" });
     seedTask(h, "alpha", "2", { status: "in_progress" });
-    await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
     const remote = familyRemote(svc);
     const stats = await remote.stats({ projectId: "uuid-1" });
     expect(stats.total).toBe(3);
@@ -589,7 +588,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
   it("graph：键族 tasks 并集去重 + edges 并集", async () => {
     const svc = buildService();
     const mainId = seedTask(h, "alpha", "1", { status: "pending" });
-    const wtTaskId = (await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" })).taskId;
+    const wtTaskId = (await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" })).taskId;
     // wt 键边行（worktree 键子图——并集判据：主键边集为空、wt 键边恰一条）
     await h.db.prepare(`INSERT INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at) VALUES (?, ?, 'manual', ?, ?)`).run(wtTaskId, wtTaskId, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
     const remote = familyRemote(svc);
@@ -601,7 +600,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
   it("follow：baseline 帧按键族聚合（cards 合并 + stats 求和）", async () => {
     const svc = buildService();
     seedTask(h, "alpha", "1", { status: "pending" });
-    await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), {
       tasks: () => svc,
       projects: () => projectsFaceOf("Z:\\ws\\domain-tasks"),
@@ -623,7 +622,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
   it("键族缝缺席（forge.worktrees 未装配）→ 快照族回退单键现状 + 诊断留痕", async () => {
     const svc = buildService();
     seedTask(h, "alpha", "1", { status: "pending" });
-    await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
     const diag = vi.fn();
     const remote = new ForgeTasksRemote(fakeCtx(), {
       tasks: () => svc,
@@ -653,7 +652,7 @@ describe("键族聚合（2026-11-24 方案 A——快照族多键合并）", () 
   it("非快照操作面维持单键 keyOf（聚合不外溢写路径）：detail 主根键照常解析、族键不参与", async () => {
     const svc = buildService();
     seedTask(h, "alpha", "1", { status: "pending" });
-    await addTask(h.verbDeps, { projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
+    await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: WT_KEY, slug: "alpha", title: "WT", type: "coding-feature" });
     const remote = familyRemote(svc);
     // 快照族：两键卡片均可见
     const listed = await remote.list({ projectId: "uuid-1" });
@@ -694,8 +693,7 @@ describe("生产形状双层不可再发（host 裸值 → serve 单层 → clie
 
   it("九个一元端点 host 裸值逐点钉（每端点一次真实调用，非单点 list 抽样）+ acSettlements 成功路径直接断言", async () => {
     const svc = buildService();
-    const settled = await addTask(h.verbDeps, {
-      projectKey: h.projectKey,
+    const settled = await addTask(h.verbDeps, {       projectKey: h.projectKey,
       slug: "alpha",
       title: "T",
       type: "coding-feature",
@@ -710,7 +708,7 @@ describe("生产形状双层不可再发（host 裸值 → serve 单层 → clie
       gate: { compile: true, fmt: true, lint: true, test: true },
       acceptanceCriteria: [{ criterion: "判据 A", met: true, evidence: "绿" }],
     });
-    const pending = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "T2", type: "coding-feature" });
+    const pending = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T2", type: "coding-feature" });
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
     const values: Record<string, unknown> = {
       list: await remote.list({ projectId: h.projectKey }),

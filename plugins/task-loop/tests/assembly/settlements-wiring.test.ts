@@ -44,7 +44,7 @@ function setup() {
 
 /** 真实任务域：add → claim → 返回快照 */
 async function claimedTask(services: NonNullable<ReturnType<typeof assembleTaskLoopServices>>, slug: string) {
-  await services.tasks.addTask({ projectKey: PROJECT_KEY, slug, title: "T", type: "doc" });
+  await services.tasks.addTask({ acceptanceCriteria: ["验收判据"], projectKey: PROJECT_KEY, slug, title: "T", type: "doc" });
   const claimed = await services.tasks.claimTask({ projectKey: PROJECT_KEY, sessionId: "s-1", source: { slug } });
   return claimed.task as TaskSnapshot;
 }
@@ -67,7 +67,7 @@ describe("结算行读缝生产装配（bug 23507eb5——装配漏接回归锚�
 
       // 真实写径落结算行（success + commitHash + summary/files/evidenceDebt 全语义载荷）
       const task = await claimedTask(services, "alpha");
-      await services.tasks.submitTask({
+      await services.tasks.submitTask({ gate: { test: true },
         projectKey: PROJECT_KEY,
         taskRef: { slug: "alpha", localId: task.localId },
         result: "success",
@@ -92,7 +92,7 @@ describe("结算行读缝生产装配（bug 23507eb5——装配漏接回归锚�
     const { services, family } = setup();
     try {
       const task = await claimedTask(services, "beta");
-      await services.tasks.submitTask({
+      await services.tasks.submitTask({ gate: { test: true },
         projectKey: PROJECT_KEY,
         taskRef: { slug: "beta", localId: task.localId },
         result: "blocked",
@@ -119,7 +119,7 @@ describe("结算行读缝生产装配（bug 23507eb5——装配漏接回归锚�
     const { services, family } = setup();
     try {
       const task = await claimedTask(services, "gamma");
-      await services.tasks.submitTask({
+      await services.tasks.submitTask({ gate: { test: true },
         projectKey: PROJECT_KEY,
         taskRef: { slug: "gamma", localId: task.localId },
         result: "success",
@@ -137,7 +137,7 @@ describe("结算行读缝生产装配（bug 23507eb5——装配漏接回归锚�
       // 反向锚：落点命中 → settled（新任务径——landing-rejected 已把上一任务真化 interrupted，
       // 二次结算读非终态为 failed noSettlement 不可复用）。断言加严：成功结算且 commitHash 在场。
       const okTask = await claimedTask(services, "delta");
-      await services.tasks.submitTask({
+      await services.tasks.submitTask({ gate: { test: true },
         projectKey: PROJECT_KEY,
         taskRef: { slug: "delta", localId: okTask.localId },
         result: "success",

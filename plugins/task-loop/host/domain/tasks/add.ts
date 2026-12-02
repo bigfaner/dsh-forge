@@ -22,7 +22,9 @@ import type Database from "@dsh-forge/lib-db";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
 import { BEFORE_SUCCESSOR_ALLOWED_STATUSES, FIX_CHAIN_DEPTH_LIMIT } from "@dsh-forge/lib-api/dto/forge";
 import { withTransaction } from "@dsh-forge/lib-db";
+import { acceptanceCriteriaIssue } from "./ac-predicate.js";
 import {
+  AcceptanceCriteriaRequiredError,
   BeforeSuccessorInvalidError,
   BlockSourceInProgressError,
   BlockSourceRequiredError,
@@ -425,6 +427,11 @@ function appendAutoBlock(
  */
 export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise<AddTaskResult> {
   assertContainerSlugAllowed(input.slug);
+  // ⓪ AC 建卡门（判据单源谓词——零 AC 任务拒写，事务前拒绝即零落库）
+  const acIssue = acceptanceCriteriaIssue(input.acceptanceCriteria);
+  if (acIssue !== undefined) {
+    throw new AcceptanceCriteriaRequiredError({ verb: "addTask", reason: acIssue });
+  }
   if (input.projectKey === "") {
     throw new Error("projectKey 派生失败（空归属键）——容器写点拒写");
   }

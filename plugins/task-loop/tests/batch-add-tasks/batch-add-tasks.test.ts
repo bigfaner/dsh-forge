@@ -108,7 +108,7 @@ describe("n=1 与 n≥1 同一实现：全过批两遍式单事务落库", () =>
   it("批内互引连边；reused 按条命中不阻断他条；facets 落列", async () => {
     // 库内既有 fix 链源 + 活 fix 任务（与批条同型同 brief 同 context → reused 命中）
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     h.db
       .prepare(
@@ -193,7 +193,7 @@ describe("scope / context 形制逐条精确 + 零落库", () => {
 describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）", () => {
   it("block_source 缺省即 true：等待边（fix-chain）+ 源 auto-block + auto-block 记录；落库结果与现状三参数一致", async () => {
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     const r = await exec({
       slug: "alpha",
@@ -216,7 +216,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("block_source: false → disc 径：零等待边、源不阻塞；local_id 须 disc 形制", async () => {
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     const r = await exec({
       slug: "alpha",
@@ -233,7 +233,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("带 fix_of 项 local_id 形制不符（fix 项非 fix-N / disc 项非 disc-N）→ 建卡被拒且错误写明形制 + 零落库", async () => {
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     const r = await exec({
       slug: "alpha",
@@ -254,10 +254,11 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("修复链深上限：沿 fix_of_task_id 上溯，第 7 级 fix 拒收（整批零写入）+ 错误带链", async () => {
     const { addTask } = await import("../../host/domain/tasks/add.js");
-    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    const src = await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     let sourceLocalId = src.localId;
     for (let i = 1; i <= 6; i++) {
       const fix = await addTask({ db: h.db, events }, {
+        acceptanceCriteria: ["验收判据"],
         projectKey: h.projectKey, slug: "alpha", title: `F${i}`, type: "coding-fix",
         sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true,
       });
@@ -279,14 +280,13 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("disc 继任不耗深：fix 链 6 级后经 disc 继任再派 fix 仍受上限约束但 disc 不计深", async () => {
     const { addTask } = await import("../../host/domain/tasks/add.js");
-    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
-    await addTask({ db: h.db, events }, {
-      projectKey: h.projectKey, slug: "alpha", title: "F1", type: "coding-fix",
+    const src = await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "F1", type: "coding-fix",
       sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true,
     });
     // disc 继任（未阻塞源上派——不耗深、不建等待边）
-    const s2 = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
-    await addTask({ db: h.db, events }, {
+    const s2 = await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
+    await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"],
       projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-enhancement",
       sourceTask: { slug: "alpha", localId: s2.localId },
     });
@@ -302,7 +302,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("fix_of 成对条件：blocked 源 + block_source false → ERR_BLOCK_SOURCE_REQUIRED 拒收", async () => {
     const { addTask } = await import("../../host/domain/tasks/add.js");
-    const src = await addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
+    const src = await addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     h.db.prepare(`UPDATE task_tasks SET task_status = 'blocked' WHERE id = ?`).run(src.taskId);
     const r = await exec({
       slug: "alpha",
@@ -320,7 +320,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
   // disc 径（block_source=false）放行且源状态不动（disc = 不挂等待边、不阻塞源的整改继任）。
   const completedSource = async (): Promise<{ taskId: string; localId: string }> => {
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(src.taskId);
     return { taskId: src.taskId, localId: src.localId };
@@ -357,7 +357,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
 
   it("在飞源 + disc 径 → 放行（disc 不挂等待边，源状态不限）；在飞源 + fix 径 → ERR_BLOCK_SOURCE_IN_PROGRESS", async () => {
     const src = await import("../../host/domain/tasks/add.js").then((m) =>
-      m.addTask({ db: h.db, events }, { projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
+      m.addTask({ db: h.db, events }, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" }),
     );
     h.db.prepare(`UPDATE task_tasks SET task_status = 'in_progress' WHERE id = ?`).run(src.taskId);
     const disc = await exec({

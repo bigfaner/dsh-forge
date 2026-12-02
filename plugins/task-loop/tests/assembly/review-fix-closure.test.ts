@@ -23,8 +23,7 @@ const claim = (sessionId = "sess-1") =>
   svc.claimTask({ projectKey: h.projectKey, sessionId, source: { slug: "feat-x" } });
 
 async function seedReviewedTask(): Promise<{ taskId: string; localId: string }> {
-  const added = await svc.addTask({
-    projectKey: h.projectKey,
+  const added = await svc.addTask({ projectKey: h.projectKey,
     slug: "feat-x",
     title: "投影对齐",
     type: "coding-feature",
@@ -122,8 +121,7 @@ describe("修复闭环（ac-projection-alignment-and-review §2.4）", () => {
   });
 
   it("派生失败 fail-soft：源任务在飞（in_progress）→ 复核行照常落库，derivedFixTaskRef 缺席 + diag warn 留痕", async () => {
-    const added = await svc.addTask({
-      projectKey: h.projectKey,
+    const added = await svc.addTask({ projectKey: h.projectKey,
       slug: "feat-x",
       title: "在飞源",
       type: "coding-feature",

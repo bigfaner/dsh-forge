@@ -10,7 +10,7 @@ import { unblockTask } from "../../host/domain/tasks/unblock.js";
 import { updateTask } from "../../host/domain/tasks/update.js";
 import { recordSpawn } from "../../host/domain/tasks/spawn.js";
 import { queryTask } from "../../host/domain/tasks/query.js";
-import { createTasksHarness, seedEdge, seedRecord, type TasksHarness } from "./harness.js";
+import { createTasksHarness, seedEdge, seedRecord, seedTask, type TasksHarness } from "./harness.js";
 
 let h: TasksHarness;
 beforeEach(() => {
@@ -21,14 +21,26 @@ const claim = () => claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId:
 
 describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
   async function inFlightTask(acceptance: string[] = [], facets?: readonly string[]) {
-    const t = await addTask(h.verbDeps, {
-      projectKey: h.projectKey,
-      slug: "alpha",
-      title: "T",
-      type: "coding-feature",
-      ...(acceptance.length > 0 ? { acceptanceCriteria: acceptance } : {}),
-      ...(facets !== undefined ? { facets } : {}),
-    });
+    let t: { taskId: string; localId: string };
+    if (acceptance.length > 0) {
+      t = await addTask(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug: "alpha",
+        title: "T",
+        type: "coding-feature",
+        acceptanceCriteria: acceptance,
+        ...(facets !== undefined ? { facets } : {}),
+      });
+    } else {
+      // 无 AC 存量卡形态（ac_json NULL——addTask 建卡门后经 seed 直写承载该前提）
+      const { n } = h.db.prepare(`SELECT COUNT(*) AS n FROM task_tasks WHERE slug = 'alpha'`).get() as { n: number };
+      const localId = `${Math.floor(n / 2) + 1}.${(n % 2) + 1}`;
+      const id = seedTask(h, "alpha", localId, { acJson: null });
+      if (facets !== undefined) {
+        h.db.prepare(`UPDATE task_tasks SET facets = ? WHERE id = ?`).run(JSON.stringify([...facets]), id);
+      }
+      t = { taskId: id, localId };
+    }
     await claim();
     return t;
   }
@@ -157,9 +169,9 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "blocked", reason: "红了",
       blockClassification: { kind: "new-problem" },
     });
-    const fix = await addTask(h.verbDeps, {
+    const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "fix", type: "coding-fix",
-      brief: "修红", sourceTask: { slug: "alpha", localId: t.localId }, blockSource: true,
+      brief: "修红", sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t.localId }, blockSource: true,
     });
     await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha", localId: fix.localId } });
     await submitTask(deps, {
@@ -237,8 +249,8 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
   });
 
   it("恢复钩子：completed 挂——blocked 后继前置全满足 → auto-restore pending（边不删）", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
-    const b = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId] });
+    const a = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const b = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId] });
     h.db.prepare(`UPDATE task_tasks SET task_status = 'blocked' WHERE id = ?`).run(b.taskId);
     await claim();
     const r = await submitTask(h.verbDeps, {
@@ -254,7 +266,7 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
 
 describe("transitionTask / pauseTask / unblockTask", () => {
   it("human 通道：from≠to 任意转移 + reason 必带（note 列）+ actor 缺省 ui", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const snap = await transitionTask(h.verbDeps, {
       projectKey: h.projectKey, taskId: t.taskId, toStatus: "skipped", reason: "人工跳过",
     });
@@ -271,7 +283,7 @@ describe("transitionTask / pauseTask / unblockTask", () => {
   });
 
   it("非法转移拒（agent 面矩阵格：completed 无出边）", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await transitionTask(h.verbDeps, { projectKey: h.projectKey, taskId: t.taskId, toStatus: "completed", reason: "改判" });
     // to === current 同路拒绝（human/agent 两 face 目标集均不含自身）
     await expect(
@@ -280,7 +292,7 @@ describe("transitionTask / pauseTask / unblockTask", () => {
   });
 
   it("pauseTask：in_progress→suspended（actor 恒 core）；unblockTask：blocked→pending（不挂恢复钩子）", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await claim();
     const paused = await pauseTask(h.verbDeps, { projectKey: h.projectKey, taskId: t.taskId, reason: "让路" });
     expect(paused.taskStatus).toBe("suspended");
@@ -304,7 +316,7 @@ describe("transitionTask / pauseTask / unblockTask", () => {
 
 describe("reconcileInterrupted 三重收敛判据", () => {
   it("registryEmpty=false 短路零写入；命中行真化 interrupted（loop_sourced claim 行）+ note=进程重启", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "s", source: { slug: "alpha" }, loopSourced: true });
     const r1 = await reconcileInterrupted(h.verbDeps, { projectKey: h.projectKey, registryEmpty: false });
     expect(r1.reconciled).toEqual([]);
@@ -314,7 +326,7 @@ describe("reconcileInterrupted 三重收敛判据", () => {
   });
 
   it("skill 会话路线（claim 无标记）不命中——幂等重入语义不变", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await claim(); // loopSourced 缺省 false
     const r = await reconcileInterrupted(h.verbDeps, { projectKey: h.projectKey, registryEmpty: true });
     expect(r.reconciled).toEqual([]);
@@ -325,7 +337,7 @@ describe("reconcileInterrupted 三重收敛判据", () => {
 
 describe("updateTask / recordSpawn", () => {
   it("宽字段 partial 改写 + 状态门（in_progress 拒改）+ updateTask 审计行", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const snap = await updateTask(h.verbDeps, {
       projectKey: h.projectKey,
       taskRef: { slug: "alpha", localId: t.localId },
@@ -342,7 +354,7 @@ describe("updateTask / recordSpawn", () => {
   });
 
   it("recordSpawn：spawn 记录落库 + 事件", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     await recordSpawn(h.verbDeps, { projectKey: h.projectKey, taskId: t.taskId, sessionId: "worker-1" });
     const rec = h.db.prepare(`SELECT verb, session_id FROM task_records WHERE task_id = ? AND verb = 'spawn'`).get(t.taskId) as {
       verb: string;
@@ -352,8 +364,8 @@ describe("updateTask / recordSpawn", () => {
   });
 
   it("updateTask dependsOnAppend 白通道：blocked 卡补边前置全满足即恢复 pending", async () => {
-    const a = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
-    const b = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature" });
+    const a = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    const b = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature" });
     seedEdge(h, b.taskId, a.taskId); // b 依赖 a
     h.db.prepare(`UPDATE task_tasks SET task_status = 'blocked' WHERE id = ?`).run(b.taskId);
     h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(a.taskId);
@@ -417,10 +429,9 @@ describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
     const q2 = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId } });
     expect(q2.latestSettlement).toBeDefined();
     expect(q2.latestSettlement).not.toHaveProperty("unmatchedSettled");
-    // 无定义判据 → 无对齐目标，键缺席
-    const t3 = await addTask(h.verbDeps, {
-      projectKey: h.projectKey, slug: "alpha", title: "T3", type: "coding-feature",
-    });
+    // 无定义判据 → 无对齐目标，键缺席（0 AC 存量卡形态——seed 直写承载前提）
+    const id3 = seedTask(h, "alpha", "2.1", { acJson: null });
+    const t3 = { taskId: id3, localId: "2.1" };
     await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha", localId: t3.localId } });
     await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",

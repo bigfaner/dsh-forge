@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { addTask } from "../../host/domain/tasks/add.js";
 import { claimTask } from "../../host/domain/tasks/claim.js";
 import { updateTask } from "../../host/domain/tasks/update.js";
-import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
+import { createTasksHarness, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
 
 let h: TasksHarness;
 beforeEach(() => {
@@ -47,7 +47,9 @@ describe("update-ac 变更行", () => {
   });
 
   it("不改 AC 零变更行；状态门拒改（in_progress）零行落库", async () => {
-    const t = await addTask(h.verbDeps, { projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
+    // 存量 0 AC 卡形态（ac_json NULL——addTask 建卡门后经 seed 直写承载该前提）
+    const id = seedTask(h, "alpha", "1", { acJson: null });
+    const t = { taskId: id, localId: "1" };
     await updateTask(h.verbDeps, {
       projectKey: h.projectKey,
       taskRef: { slug: "alpha", localId: t.localId },

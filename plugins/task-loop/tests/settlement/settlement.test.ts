@@ -16,7 +16,7 @@ beforeEach(() => {
 const claim = () => claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha" } });
 
 async function inFlightTask(acceptance: string[] = []) {
-  const t = await addTask(h.verbDeps, {
+  const t = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"],
     projectKey: h.projectKey,
     slug: "alpha",
     title: "T",
