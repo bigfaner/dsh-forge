@@ -7,22 +7,17 @@
 // - reconcileWorkerReasoning：档位兼容收口（异步纯折叠——目录解析器注入缝，零运行期依赖）。
 // 定位与 tool-projection.ts 同判据：中立域纯逻辑，官方机械仅经 type-only import 触达，
 // 运行期零 cordis 依赖（contracts 零逻辑零依赖铁律——无运行期官方包依赖）。
+import type { ExpertProfile } from './expert-squad.js'
 import type { ReasoningEffortLevel } from './dto/forge.js'
 
 /**
- * 人设合成条目窄面（结构子面——expert-squad ExpertRecord 等满足即兼容，contracts
- * 不反向依赖插件域类型）。
+ * 人设合成条目窄面（结构同形于 ExpertProfile 的读取子面，非 expert 专属——forge 的
+ * S2 persona 合成条目等满足即兼容，contracts 不反向依赖插件域类型）。
  */
-export interface PersonaComposeSource {
-  /** 英文键正本 */
-  readonly name: string
-  /** 岗位/简介头 */
-  readonly title: string
-  /** 选人依据简介 */
-  readonly description: string
-  /** 人设 Markdown 原文（尾部空白 trimEnd 后拼接） */
-  readonly personaMd: string
-}
+export type PersonaComposeSource = Pick<
+  ExpertProfile,
+  'name' | 'title' | 'description' | 'personaMd'
+>
 
 /** 人设全文合成：身份头（键/岗位/简介）+ 人设 Markdown 原文。 */
 export function composePersonaText(entry: PersonaComposeSource): string {
@@ -40,11 +35,10 @@ export function composePersonaText(entry: PersonaComposeSource): string {
  * 路由级形状（expert-squad-default-routing——四级链各级同形）：provider/model 整组同给
  * 同缺（官方 AgentOptions 成对语义）；reasoning 缺省 = 该级不下发档位。
  */
-export interface WorkerRouteLevel {
-  readonly provider?: string
-  readonly model?: string
-  readonly reasoning?: ReasoningEffortLevel
-}
+/** 路由级形状（expert-squad-default-routing——四级链各级同形，ExpertProfile 路由子面派生）：
+ * provider/model 整组同给同缺（官方 AgentOptions 成对语义）；reasoning 缺省 = 该级不下发档位。
+ */
+export type WorkerRouteLevel = Pick<ExpertProfile, 'provider' | 'model' | 'reasoning'>
 
 /**
  * worker agentOptions 组装（expert-squad-default-routing——配置主权归 expert-squad，

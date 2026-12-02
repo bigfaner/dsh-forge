@@ -13,6 +13,8 @@ export * from './dto/project.js'
 export * from './dto/rpc.js'
 export * from './dto/worktree.js'
 export * from './ports.js'
+// expert-squad 跨插件契约（专家档案记录 ExpertProfile 单源 + experts 服务键/排除集）
+export * from './expert-squad.js'
 // tool 面共享原语（plugin-spec 1.4 下沉单源：format 双友好模板 + args 防御收窄 +
 // forge-paths 路径派生常量——插件 tool 层统一经本单源消费，禁插件间互拷）
 export * from './tools/format.js'
