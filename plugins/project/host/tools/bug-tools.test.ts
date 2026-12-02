@@ -4,9 +4,17 @@
 // + render 面投影文本。
 import { describe, expect, it, vi } from "vitest";
 import { normalizeFsPath } from "@dsh-forge/lib-path";
-import { createBugTools, type BugToolDefinition } from "./bug-tools.js";
-import { WorkspaceNotRegisteredError } from "./session.js";
+import { createBugTools } from "./bug-tools.js";
+import { WorkspaceNotRegisteredError, type BugToolExecFace } from "./session.js";
 import type { BugCard, BugsServicePort, RegisterBugResult } from "@dsh-forge/lib-api";
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
+
+/** 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
+ * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
+ * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。 */
+type BugToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
+  execute(args: unknown, exec: BugToolExecFace): Promise<unknown>;
+};
 
 const cardOf = (bugId: string, over: Partial<BugCard> = {}): BugCard => ({
   bugId,
@@ -42,7 +50,7 @@ function bugsStub(): BugsServicePort & {
 function harness() {
   const stub = bugsStub();
   const deps = { bugs: () => stub, resolveProjectId: (cwd: string) => (normalizeFsPath(cwd) === "z:/proj" ? "p1" : undefined) };
-  const tools = Object.fromEntries(createBugTools(deps).map((t) => [t.name, t])) as Record<string, BugToolDefinition>;
+  const tools = Object.fromEntries(createBugTools(deps).map((t) => [t.name, t])) as Record<string, BugToolDefinitionFace>;
   const exec = (cwd = "Z:\\proj", sessionId = "s1") => ({
     agent: { session: { id: sessionId, header: { cwd } } },
   });

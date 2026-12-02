@@ -12,7 +12,6 @@
     "plugins/knowledge/host/tools/write.ts",
     "plugins/markdown-kit/host/tools/convert-document.ts",
     "plugins/markdown-kit/host/tools/get-outline.ts",
-    "plugins/project/host/tools/bug-tools.ts",
     "plugins/spec/host/tools/create-spec.ts",
     "plugins/spec/host/tools/goal-tools.ts",
     "plugins/spec/host/tools/list-specs.ts",

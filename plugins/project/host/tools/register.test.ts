@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
 import type { DomainDb } from "../db/connection.js";
 import { projectKeyOf } from "@dsh-forge/lib-path";
-import { createBugTools, type BugToolDefinition } from "./bug-tools.js";
+import { createBugTools } from "./bug-tools.js";
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { createBugProjectIdResolver, registerBugTools, withUnknownKeyDrop } from "./register.js";
 
 /** 最小 DomainDb 替身（只塑 resolver 消费的四方法——其余零实现） */
@@ -127,7 +128,7 @@ describe("worktree cwd record_bug 全链（审计 M6）", () => {
     const db = fakeDb({
       byKey: { [projectKeyOf("X:\\ws")]: { id: "p-wt" } },
     });
-    const registerBug = vi.fn().mockResolvedValue({});
+    const registerBug = vi.fn().mockResolvedValue({ card: { bugId: "b-wt", bugStatus: "open", summary: "s" }, errorTypeSuggestions: [] });
     const tools = Object.fromEntries(
       createBugTools({
         bugs: () => ({ registerBug }) as unknown as never,
@@ -143,9 +144,9 @@ describe("worktree cwd record_bug 全链（审计 M6）", () => {
 describe("withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge-paths 双员两处注册入口共用的单源包装）", () => {
   const ROGUE = "__rogue_unknown_key__";
 
-  function spyTool(): { seen: unknown[]; wrapped: BugToolDefinition } {
+  function spyTool(): { seen: unknown[]; wrapped: ToolDefinition } {
     const seen: unknown[] = [];
-    const inner: BugToolDefinition = {
+    const inner: ToolDefinition = {
       name: "spy_tool",
       description: "spy",
       parameters: { type: "object", properties: { bug_id: { type: "string", description: "b" } }, required: ["bug_id"] },
@@ -175,10 +176,10 @@ describe("withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
     const card = { bugId: "b-1", bugStatus: "open", summary: "s" };
     const service = {
       registerBug: async () => ({ card, errorTypeSuggestions: [] }),
-      resolveBug: async () => ({ card }),
+      resolveBug: async () => card,
       updateBug: async () => card,
       getBug: async () => ({ card }),
-      listBugs: async () => ({ cards: [] }),
+      listBugs: async () => [card],
     } as unknown as BugsServicePort;
     const registered: { name: string; execute: (args: unknown, exec: unknown) => Promise<unknown> }[] = [];
     const ctx = {

@@ -4,9 +4,10 @@
 // 对本宿主不可达的根因即缝缺席，非静默失联）。
 import { normalizeFsPath, resolveProjectKey } from "@dsh-forge/lib-path";
 import { spawnGitWorktreePorcelain, type GitPorcelainRunner } from "@dsh-forge/lib-path/project-root";
+import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import type { BugsServicePort, ProjectsServicePort } from "@dsh-forge/lib-api/ports";
 import type { DomainDb } from "../db/connection.js";
-import { createBugTools, type BugToolDefinition, type BugToolsDeps } from "./bug-tools.js";
+import { createBugTools, type BugToolsDeps } from "./bug-tools.js";
 import type { BugProjectIdResolver } from "./session.js";
 
 /** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛——try/catch
@@ -119,7 +120,7 @@ export function registerBugTools(
     bugs: deps.bugs,
     resolveProjectId: createBugProjectIdResolver({ db: deps.db, coreProjects: deps.coreProjects, diag }),
   };
-  const tools: readonly BugToolDefinition[] = createBugTools(toolDeps);
+  const tools: readonly ToolDefinition[] = createBugTools(toolDeps);
   const disposers: (() => void)[] = [];
   for (const definition of tools) {
     try {
