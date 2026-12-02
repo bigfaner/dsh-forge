@@ -1673,14 +1673,14 @@ describe('blocked 结算分支（图 C）', () => {
       triage: async (input) => {
         expect(input.task.localId).toBe('2.5')
         expect(input.reason).toBe('tests hang on flaky selector')
-        return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }
+        return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1', 'AC-2 修复后复跑绿'], note: '修选择器等待' }
       },
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
     // 宿主忠实执行 add-fix：addTask 带 sourceTask + blockSource（fix 链机械面——源同事务置 blocked）
-    // 强制域继承：修复任务 facets = 源任务 facets（task-tools-card-query 派生表）
+    // 建卡门：决策 acceptanceCriteria 逐字落卡
     expect(built.h.addTaskInputs).toEqual([
       expect.objectContaining({
         projectKey: PROJECT,
@@ -1689,6 +1689,7 @@ describe('blocked 结算分支（图 C）', () => {
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: true,
         facets: ['api'],
+        acceptanceCriteria: ['AC-1', 'AC-2 修复后复跑绿'],
       }),
     ])
     // ⑧ 自愈阻塞静默（R-Q4）——零消息，进度事件投影
@@ -1708,13 +1709,14 @@ describe('blocked 结算分支（图 C）', () => {
         statsOf({ pending: 1, blocked: 1 }),
       ],
       query: [queryOf('blocked')],
-      triage: async () => ({ action: 'split-remainder', title: 'Split: remaining scope', taskDesc: '承接 C/D', note: '已完成 A/B', acceptanceCriteria: ['AC-1'] }),
+      triage: async () => ({ action: 'split-remainder', title: 'Split: remaining scope', taskDesc: '承接 C/D', note: '已完成 A/B', acceptanceCriteria: ['AC-1', 'AC-2 剩余面验收绿'] }),
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
     // disc-N 机械：blockSource:false——继任承接剩余范围，源任务同事务不置恢复链（保持 blocked）
     // 强制域继承：继任任务 facets = 源任务 facets（task-tools-card-query 派生表）
+    // 建卡门：决策 acceptanceCriteria 逐字落卡
     expect(built.h.addTaskInputs).toEqual([
       expect.objectContaining({
         projectKey: PROJECT,
@@ -1723,6 +1725,7 @@ describe('blocked 结算分支（图 C）', () => {
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: false,
         facets: ['api'],
+        acceptanceCriteria: ['AC-1', 'AC-2 剩余面验收绿'],
       }),
     ])
     // 源任务保持 blocked 不恢复：零 pending 方向的状态迁移（不重头开始的结构保证）

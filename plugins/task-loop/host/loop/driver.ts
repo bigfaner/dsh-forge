@@ -2591,6 +2591,7 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         slug: source.slug,
         title: decision.title ?? `Fix: ${task.title}`,
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
+        acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
         ...(task.expert !== undefined && task.expert !== "" ? { expert: task.expert } : {}), // 专家键继承源任务（缺失/不可用保留原键——派发路由面裁定）
@@ -2666,6 +2667,7 @@ async function runTriageLadder(loop: ActiveLoop, input: TriageLadderInput): Prom
         slug: source.slug,
         title: decision.title ?? `Split: ${task.title}`,
         ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
+        acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
         sourceTask: { slug: task.slug, localId: task.localId },
         blockSource: false,
         ...(task.expert !== undefined && task.expert !== "" ? { expert: task.expert } : {}), // 专家键继承源任务（disc 继任同源保留原键）

@@ -421,6 +421,10 @@ describe("提示词组装（纯函数——决策规则与输出契约自释）"
     expect(text).toContain("split-remainder")
     expect(text).toContain("{\"action\":\"escalate\"}")
     expect(text).toContain("{\"action\":\"split-remainder\"")
+    // 建卡门：add-fix / split-remainder 的字段说明、决策契约重申与示例行均含必填非空 acceptanceCriteria
+    expect(text).toContain("acceptanceCriteria（必填非空，验收判据字符串数组——缺省/空数组/空白条目即无效决策，建卡门拒绝）")
+    expect(text).toContain("\"acceptanceCriteria\":[\"判据 1\",\"判据 2\"]")
+    expect((text.match(/必带 acceptanceCriteria（非空验收判据字符串数组/g) ?? []).length).toBe(0) // 重申行仅 last-failure 径携带
     expect(text).toContain("（无记录）")
     expect(text).not.toContain("undefined")
   })
@@ -431,6 +435,7 @@ describe("提示词组装（纯函数——决策规则与输出契约自释）"
     expect(withFailure).toContain("<last-failure>")
     expect(withFailure).toContain("RAW-SNIPPET")
     expect(withFailure).toContain("封闭四动作枚举")
+    expect(withFailure).toContain("必带 acceptanceCriteria（非空验收判据字符串数组——缺省/空数组/空白条目即无效）")
     expect(composeTriagePrompt(base)).not.toContain("<last-failure>")
   })
 
