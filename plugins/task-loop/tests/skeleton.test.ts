@@ -274,7 +274,9 @@ describe("bundle 管线产物 self-containment", () => {
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 的 dsh-session 为外置宿主单例（bug 6772ae40——内联副本使 forge/progress 词汇注册落插件私有 Set，宿主拒读整本会话日志）", () => {
     const bundled = readFileSync(HOST_DIST_ENTRY, "utf8");
     expect(bundled).toMatch(/from\s*["']@deepseek-ai\/dsh-session["']/);
-    expect(bundled).not.toMatch(/KNOWN_SESSION_EVENT_TYPES = /);
+    // 内联第二副本的定义形态 = 本包内出现 KNOWN_SESSION_EVENT_TYPES 的 Set 构造（含 PURE 注释
+    // 变体）；须词首锚定——FORGE_KNOWN_SESSION_EVENT_TYPES 等本包自有别名不构成内联。
+    expect(bundled).not.toMatch(/(?<![\w$])KNOWN_SESSION_EVENT_TYPES\s*=\s*(?:\/\*[^*]*\*\/\s*)?new\s+Set/);
   });
 
   it.skipIf(!existsSync(HOST_DIST_ENTRY))("host bundle 零静态 dsh-client-connection 具名导入（装载期解耦——bug e4aa1a5f：宿主解析面无 Peer 导出即整 entry 拒激活；运行期 ctor 惰性动态加载承担）", () => {
