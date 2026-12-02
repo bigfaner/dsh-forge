@@ -64,14 +64,17 @@ describe("修复闭环（ac-projection-alignment-and-review §2.4）", () => {
     expect(review.derivedFixTaskRef).toEqual({ slug: "feat-x", localId: "fix-1" });
     const srcRow = () => h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
     expect(srcRow().task_status).toBe("blocked"); // blockSource 同事务锁源置 blocked
-    const fixRow = h.db.prepare(`SELECT id, brief, fix_of_task_id FROM task_tasks WHERE slug = 'feat-x' AND local_id = 'fix-1'`).get() as {
+    const fixRow = h.db.prepare(`SELECT id, brief, ac_json, fix_of_task_id FROM task_tasks WHERE slug = 'feat-x' AND local_id = 'fix-1'`).get() as {
       id: string;
       brief: string;
+      ac_json: string | null;
       fix_of_task_id: string;
     };
     expect(fixRow.fix_of_task_id).toBe(src.taskId); // fix 链挂在源任务上
     expect(fixRow.brief).toContain(DEF_B); // 修复卡简报含未达成判据
     expect(fixRow.brief).toContain("grep 全域零派生点"); // 与复核证据
+    // 派生修复卡携带 AC = 未达成判据（域层 AC 门不被空 AC 拒绝）
+    expect(JSON.parse(fixRow.ac_json!)).toEqual([DEF_B]);
     // 复核行 = 源任务最新结算行（result=blocked，source=review）
     const srcSettlements = repo.listByTask(src.taskId);
     const reviewRow = srcSettlements[srcSettlements.length - 1]!;

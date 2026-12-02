@@ -338,6 +338,7 @@ export function createTasksService(deps: TasksServiceDeps) {
                 .map((r) => `- 未达成判据：${r.criterion}\n  复核证据：${r.evidence}`),
               ...(input.note !== undefined ? [`复核备注：${input.note}`] : []),
             ].join("\n"),
+            acceptanceCriteria: unmet, // 未达成判据即派生修复卡的 AC（域层 AC 门要求）
             sourceTask: { slug: input.taskRef.slug, localId: input.taskRef.localId },
             blockSource: true,
           });
