@@ -1,10 +1,11 @@
 // @dsh-forge/markdown-kit —— 插件入口（Node，cordis loader 装载面）。
 // 形态：Cordis Plugin.Function（loader 只认 default 导出，core/index.ts 同型）：
 //   inject = ['tools'] —— 唯一消费面为 dsh 官方 tool 注册面（结构化窄类型见 ./faces.ts，
-//   运行期零 @deepseek-ai 依赖——validate_mermaid 经官方 defineTool 定义，dsh-tools 为
 //   devDependency、随 host bundle 官方单例外置由宿主解析）。装配：validateMermaid + convertDocument
-//   + getOutline 三 tool 恰各一注册（tools.register），交出合并 disposer（fiber 卸载即全注销）。
+//   + getOutline 三 tool 恰各一注册（tools.register，经 ./tools/register.ts 未知键丢弃包装——
+//   丢弃层即注册链最外层），交出合并 disposer（fiber 卸载即全注销）。
 import type { MermaidPluginContextFace } from './faces.js'
+import { withUnknownKeyDrop } from './tools/register.js'
 import { createValidateMermaidTool, type ValidateMermaidToolDeps } from './tools/validate-mermaid.js'
 import { createConvertDocumentTool, type ConvertDocumentToolDeps } from './tools/convert-document.js'
 import { createGetOutlineTool, type GetOutlineToolDeps } from './tools/get-outline.js'
@@ -29,9 +30,11 @@ const mdMermaidPlugin: MdMermaidPlugin = Object.assign(
       typeof ctx.emit === 'function'
         ? (payload: Parameters<NonNullable<MermaidPluginContextFace['emit']>>[1]) => ctx.emit!('diag/log', payload)
         : undefined
-    const disposeValidate = ctx.tools.register(createValidateMermaidTool(config))
-    const disposeConvert = ctx.tools.register(createConvertDocumentTool({ fs: config.fs, emit: diagEmit }))
-    const disposeOutline = ctx.tools.register(createGetOutlineTool({ fs: config.fs, emit: diagEmit }))
+    // 三注册统一套未知键丢弃包装（入参根放开——含未知键的调用不拒绝，执行体收到的
+    // 入参不含 parameters 未声明的键；validate_mermaid 一并套上，三员行为一致）
+    const disposeValidate = ctx.tools.register(withUnknownKeyDrop(createValidateMermaidTool(config)))
+    const disposeConvert = ctx.tools.register(withUnknownKeyDrop(createConvertDocumentTool({ fs: config.fs, emit: diagEmit })))
+    const disposeOutline = ctx.tools.register(withUnknownKeyDrop(createGetOutlineTool({ fs: config.fs, emit: diagEmit })))
     return () => {
       disposeValidate()
       disposeConvert()

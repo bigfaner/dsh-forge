@@ -9,23 +9,6 @@ export interface TextContentBlock {
   readonly text: string
 }
 
-/**
- * 参数 schema（注册面消费的编译后 JSON Schema 形状——官方
- * parameterSchemaSpecToJsonSchema 产物子集；type 固定 object 根）。
- */
-export interface ToolParametersSchema {
-  readonly type: 'object'
-  readonly properties: Readonly<Record<string, ToolParameterProperty>>
-  readonly required?: readonly string[]
-}
-
-/** 单个参数属性（官方 enforced JSON Schema subset 内的节点——标量与数组） */
-export interface ToolParameterProperty {
-  readonly type: 'string' | 'integer' | 'number' | 'boolean' | 'array'
-  readonly items?: { readonly type: 'string' | 'integer' | 'number' | 'boolean' }
-  readonly description: string
-}
-
 import type { DiagEmitFace } from './convert/diag.js'
 
 /** 会话头（官方 SessionHeader 子面：cwd = 会话创建时的工作目录 = 工作区根） */
@@ -52,20 +35,16 @@ export interface ToolExecFace {
   readonly agent?: ToolAgentFace
 }
 
-/**
- * defineTool 产物的参数面（官方 ToolDefinition.parameters 的宽记录形状——
- * parameterSchemaSpecToJsonSchema 投影，逐属性 required:true 编译为 required 名单）。
- */
-export type DefinedToolParameters = Readonly<Record<string, unknown>>
-
-/**
- * 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute）。
- * 手写工具给 ToolParametersSchema，经 defineTool 定义的工具给 DefinedToolParameters——两者结构兼容。
- */
+/** 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute） */
 export interface MermaidToolDefinition {
   readonly name: string
   readonly description: string
-  readonly parameters: ToolParametersSchema | DefinedToolParameters
+  /**
+   * 参数面 = 官方 ToolDefinition.parameters 子面（ToolSchema.parameters 同型——
+   * defineTool 作者方言经 parameterSchemaSpecToJsonSchema 编译出的 JSON Schema
+   * object 根，宽记录；defineTool 产物直接赋值）。
+   */
+  readonly parameters: Record<string, unknown>
   readonly output: {
     /** 原始 JSON Schema（官方 enforced subset；registry 对成功值强制校验） */
     readonly schema: unknown

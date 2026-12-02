@@ -5,15 +5,17 @@
 //   devDependency，运行期经官方单例外置由宿主解析，validate_mermaid 经 defineTool 定义）
 // - AC3：工具名 validate_mermaid 字面量单源导出
 // - AC4：source/docRel 入参经形状校验路由到 ./validate 裁决（壳零业务逻辑 + typed error 归一）
+// - AC5：三员注册套未知键丢弃包装——含未知键的调用不拒绝，执行体收到的键集只含已声明键
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import mdMermaidPlugin, { MD_MERMAID_PLUGIN_NAME } from '../../host/index.js'
-import { MERMAID_TOOL_NAME, isValidateMermaidError } from '../../host/tools/validate-mermaid.js'
-import { CONVERT_TOOL_NAME } from '../../host/tools/convert-document.js'
-import { GET_MD_OUTLINE } from '../../host/tools/get-outline.js'
+import { MERMAID_TOOL_NAME, createValidateMermaidTool, isValidateMermaidError } from '../../host/tools/validate-mermaid.js'
+import { CONVERT_TOOL_NAME, createConvertDocumentTool, isConvertDocumentError } from '../../host/tools/convert-document.js'
+import { GET_MD_OUTLINE, createGetOutlineTool } from '../../host/tools/get-outline.js'
+import { withUnknownKeyDrop } from '../../host/tools/register.js'
 import type { MermaidToolDefinition } from '../../host/faces.js'
 
 /** 临时 runtime：注册捕获 + disposer 记账（plugin-forge-spec TempRuntime 同型裁剪——本插件只消费 tools 面） */
@@ -254,6 +256,63 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const tool = rt.registeredTools[0]
     await expect(tool?.execute({ docRel: 'x.md' }, EXEC_WS)).rejects.toSatisfy(
       (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_MERMAID_ENGINE' && /disk exploded/.test(e.message),
+    )
+    dispose()
+  })
+})
+
+describe('AC5 未知键丢弃包装（注册链最外层——三员行为一致）', () => {
+  /** session cwd 锚替身（docRel 模式取数位） */
+  const EXEC_WS = { agent: { session: { header: { cwd: 'Z:\\ws' } } } } as const
+
+  /** fs 缝替身（get_outline 只读；convert_document 走引擎层，形状/丢弃面之上断言不因未知键被拒） */
+  const fakeFs = {
+    readFile: (absPath: string) => Buffer.from(`# stub for ${absPath}\n`),
+    writeFile: () => {},
+    mkdir: () => {},
+  }
+
+  /** 素材表：三员的（工厂, 最小合法入参, exec）——键集断言与不拒绝断言共用 */
+  const FIXTURES = [
+    { name: MERMAID_TOOL_NAME, factory: () => createValidateMermaidTool(), args: { source: 'flowchart TD\n  A --> B', bogus: 'x' }, exec: undefined },
+    { name: CONVERT_TOOL_NAME, factory: () => createConvertDocumentTool({ fs: fakeFs }), args: { docRel: 'a.docx', bogus: 'x' }, exec: EXEC_WS },
+    { name: GET_MD_OUTLINE, factory: () => createGetOutlineTool({ fs: fakeFs }), args: { docRel: 'a.md', bogus: 'x' }, exec: EXEC_WS },
+  ] as const
+
+  it('执行体收到的键集只含 parameters 已声明的键（未知键在丢弃层剔除，factory+withUnknownKeyDrop 与 index.ts 注册同缝）', async () => {
+    for (const { name, factory, args, exec } of FIXTURES) {
+      const tool = factory()
+      let seen: Record<string, unknown> | undefined
+      // 内层记录器替换 defineTool 产物 execute（不透传真执行体——只断言丢弃后传入的键集）
+      const wrapped = withUnknownKeyDrop({
+        ...tool,
+        execute: async (a: unknown) => {
+          seen = a as Record<string, unknown>
+          return {}
+        },
+      })
+      await wrapped.execute({ ...args }, exec as never)
+      expect(Object.keys(seen ?? {}), `${name} 执行体键集`).toEqual(Object.keys(args).filter((k) => k !== 'bogus'))
+    }
+  })
+
+  it('含未知键的调用不因未知键被拒：validate_mermaid/get_outline 全程成功，convert_document 走过丢弃与前置校验进引擎层', async () => {
+    const rt = new TempRuntime()
+    const dispose = mdMermaidPlugin(rt.ctx(), { fs: fakeFs })
+    const byName = new Map(rt.registeredTools.map((t) => [t.name, t]))
+
+    const verdict = (await byName.get(MERMAID_TOOL_NAME)?.execute(
+      { source: 'flowchart TD\n  A --> B', bogus: 'x' },
+    )) as { ok: boolean }
+    expect(verdict.ok).toBe(true)
+
+    const outline = (await byName.get(GET_MD_OUTLINE)?.execute({ docRel: 'a.md', bogus: 'x' }, EXEC_WS)) as { nodes: unknown[] }
+    expect(Array.isArray(outline.nodes)).toBe(true)
+
+    // convert_document：fake docx 字节进不了引擎——但拒绝必为引擎/IO 域 typed error，
+    // 不得是官方前置校验 ToolArgsError（未知键若被拒即在丢弃层之前爆 ToolArgsError）
+    await expect(byName.get(CONVERT_TOOL_NAME)?.execute({ docRel: 'a.docx', bogus: 'x' }, EXEC_WS)).rejects.toSatisfy(
+      (e: unknown) => isConvertDocumentError(e),
     )
     dispose()
   })
