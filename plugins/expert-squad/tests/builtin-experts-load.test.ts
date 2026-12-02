@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ExpertsRegistry } from "../host/registry.js";
 import type { ExpertRoot } from "../host/store/scan.js";
+import type { ExpertProfile } from "@dsh-forge/lib-api/expert-squad";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGINS_ROOT = resolve(HERE, "..", "..");
@@ -97,6 +98,21 @@ describe("真实 scan 链装载四插件随包 experts/ 目录", () => {
         expect(entry?.instanceId, `plugin ${pluginName} 键 ${key}`).toBe(`${pluginName}#${key}`);
         expect(entry.title.length, `plugin ${pluginName} 键 ${key} title 非空`).toBeGreaterThan(0);
         expect(entry.sourcePath.endsWith(`${key}.md`)).toBe(true);
+        // 契约断言：真实 scan 链装载产物满足 lib/api ExpertProfile（表达式位
+        // satisfies，字段显式枚举——契约增删字段即本文件类型门编译红，
+        // tsconfig.test.json 承接）。
+        const profile = {
+          name: entry.name,
+          title: entry.title,
+          description: entry.description,
+          personaMd: entry.personaMd,
+          tools: entry.tools,
+          skills: entry.skills,
+          ...(entry.model !== undefined ? { model: entry.model } : {}),
+          ...(entry.provider !== undefined ? { provider: entry.provider } : {}),
+          ...(entry.reasoning !== undefined ? { reasoning: entry.reasoning } : {}),
+        } satisfies ExpertProfile;
+        expect(profile.name, `plugin ${pluginName} 键 ${key} 契约投影`).toBe(key);
       }
     }
   });

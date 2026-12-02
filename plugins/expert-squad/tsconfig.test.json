@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "sourceMap": false,
+    "incremental": false,
+    "rootDir": "../../"
+  },
+  "include": ["shared", "tests/builtin-experts-load.test.ts"],
+  "exclude": []
+}
