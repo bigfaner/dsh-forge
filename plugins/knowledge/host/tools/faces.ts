@@ -5,6 +5,7 @@
 // 运行期由 profile 装配注入。零 core 依赖（SC-2；1.7 A2 服务切换后服务面
 // = 自有 'knowledge' 服务，本插件不再消费任何 forge 服务）。
 import type { KnowledgeAssembleContext } from '../service/session-prompt.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** dsh 官方 ContentBlock 的文本块子面（output.render 产物） */
 export interface TextContentBlock {
@@ -96,8 +97,12 @@ export interface KnowledgeToolDefinition {
 
 /** dsh tools 服务子面（官方 ToolRuntime.register） */
 export interface ToolRegisterFace {
-  /** 注册一枚 tool；返回注销器（Cordis effect disposer 同型） */
-  register(definition: KnowledgeToolDefinition): () => void
+  /**
+   * 注册一枚 tool；返回注销器（Cordis effect disposer 同型）。参数 = 官方 ToolDefinition
+   * （defineTool 产物同形）∪ 本地 KnowledgeToolDefinition（未迁 defineTool 的手写定义
+   * 过渡态——schema 面宽为 unknown；迁毕由 faces 类型清理收敛为官方 ToolDefinition）。
+   */
+  register(definition: ToolDefinition | KnowledgeToolDefinition): () => void
 }
 
 /** dsh systemPrompt 服务子面（官方 SystemPrompt.section） */

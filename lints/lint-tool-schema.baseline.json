@@ -3,7 +3,6 @@
   "files": [
     "plugins/expert-squad/host/dispatch/dispatch.ts",
     "plugins/expert-squad/host/tools.ts",
-    "plugins/knowledge/host/tools/browse.ts",
     "plugins/knowledge/host/tools/read-abstract.ts",
     "plugins/knowledge/host/tools/read.ts",
     "plugins/knowledge/host/tools/reinstate.ts",
