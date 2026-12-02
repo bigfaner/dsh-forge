@@ -47,29 +47,46 @@ describe("grilling SKILL.md 快照契约", () => {
     expect(doc).toContain("Spec 状态段注入的「成文位置」「slug 取值」为准");
   });
 
-  it("tiers 封闭词表 token 在位（ui | api | pure-logic | docs）", () => {
+  it("tiers 封闭词表 = 四值（词表唯一出处为 create_spec 工具描述，技能不复述）", () => {
+    const tiers = (tool.parameters.properties as { tiers: { description: string } }).tiers;
     for (const tier of ["ui", "api", "pure-logic", "docs"]) {
-      expect(doc).toContain(tier);
+      expect(tiers.description).toContain(tier);
+    }
+    expect(doc).not.toContain("ui | api | pure-logic | docs");
+  });
+
+  it("章节契约不复述在技能里——指向 Spec 状态段成文规则（契约单源在 draft 阶段规则）", () => {
+    expect(doc).toContain("章节与成文门槛（缺一不成文的清单）见 Spec 状态段成文规则");
+    expect(doc).not.toContain("ui = 原型走查");
+  });
+
+  it("create_spec 工具描述承载 tiers 含义（词义唯一出处）", () => {
+    const tiers = (tool.parameters.properties as { tiers: { description: string } }).tiers;
+    expect(tiers.description).toContain("ui (prototype walkthrough + E2E)");
+    expect(tiers.description).toContain("pure-logic (unit-test base)");
+  });
+
+  it("成文门槛清单在 draft 阶段规则：五章 token 逐项在位", async () => {
+    const { renderSpecStageSection } = await import("../../plugins/spec/host/collab/sections.js");
+    const text = renderSpecStageSection(
+      { active: true, slug: "spec-review" },
+      { specStatus: "draft", milestone: null, enteredAt: "2026-11-20T09:30:00.000Z" },
+    );
+    expect(text).toContain("缺一不成文");
+    for (const token of ["用户旅程", "方案", "改动范围", "tiers 交付档位", "Goals/AC 全集", "禁散调补写"]) {
+      expect(text, token).toContain(token);
     }
   });
 
   it("单次全批调用形态断言（模板 = 单次 create_spec({ slug, title, tiers, goals: [...] })）", () => {
     expect(doc).toContain("create_spec({");
     expect(doc).toContain("goals: [");
-    expect(doc).toContain("禁散调");
-  });
-
-  it("Spec 文档契约章节 token 在位（用户旅程/改动范围/tiers 交付档位结构）", () => {
-    expect(doc).toContain("用户旅程");
-    expect(doc).toContain("改动范围");
-    expect(doc).toContain("tiers 交付档位");
-    expect(doc).toContain("Goals/AC");
   });
 });
 
 describe("迁移技能注册面结构 pin（skills 目录文件清单）", () => {
   it("spec 包 skills 目录 = 迁移清单四技能，逐一 SKILL.md 在场且 frontmatter name 与目录名一致", () => {
-    const expected = ["fix-bug", "grilling", "investigate-bug"];
+    const expected = ["fix-bug", "grilling", "investigate-bug", "to-design"];
     expect(readdirSync(SKILLS_DIR).sort()).toEqual([...expected].sort());
     for (const name of expected) {
       const skill = readFileSync(join(SKILLS_DIR, name, "SKILL.md"), "utf8");

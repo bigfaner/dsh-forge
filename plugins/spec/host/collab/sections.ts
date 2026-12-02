@@ -274,11 +274,14 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
   switch (specStatus) {
     case "draft":
       return [
-        "【成文规则】",
+        "【成文规则】缺一不成文：",
         ...(specsDir === undefined
           ? []
-          : [`- 成文位置：${specDocPathOf(specsDir, slug)}，AC 判据逐条原子化。`]),
-        "- 成文前先输出用例图（mermaid）与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
+          : [`- 成文位置：${specDocPathOf(specsDir, slug)}。`]),
+        "- 用例图已与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
+        "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位（含义见 create_spec 工具描述）/ Goals/AC 全集。",
+        "- AC 逐条原子：一条判据只承诺一件事、可独立判定、能指认证据；一致性检查已过。",
+        "- Goals/AC 全集随 create_spec 一次落库，禁散调补写。",
         "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
         "- 被驳回回到本阶段时，按驳回理由修订。",
       ];

@@ -92,9 +92,12 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       "当前阶段：草稿（draft），自 2026-11-20 17:30 起；",
     ]);
     expect(lines.slice(3)).toEqual([
-      "【成文规则】",
-      `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md，AC 判据逐条原子化。`,
-      "- 成文前先输出用例图（mermaid）与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
+      "【成文规则】缺一不成文：",
+      `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md。`,
+      "- 用例图已与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
+      "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位（含义见 create_spec 工具描述）/ Goals/AC 全集。",
+      "- AC 逐条原子：一条判据只承诺一件事、可独立判定、能指认证据；一致性检查已过。",
+      "- Goals/AC 全集随 create_spec 一次落库，禁散调补写。",
       "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
       "- 被驳回回到本阶段时，按驳回理由修订。",
       "接下来可做：继续完善文档；用户要求送审后流转到待评审。等用户下令。",
@@ -105,9 +108,9 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
 
   it("draft（草稿）→ 基目录缺席时不出成文位置行，其余照出", () => {
     const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
-    expect(lines[3]).toBe("【成文规则】");
+    expect(lines[3]).toBe("【成文规则】缺一不成文：");
     expect(lines.some((l) => l.includes("成文位置"))).toBe(false);
-    expect(lines).toHaveLength(8);
+    expect(lines).toHaveLength(11);
   });
 
   it("用例图规则只在 draft 成文规则内——其它阶段与无锚起步段不出现", () => {
@@ -115,6 +118,10 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     for (const stage of ["awaiting_approval", "approved", "in_progress", "awaiting_acceptance", "completed"] as const) {
       expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(stage), SPECS_DIR), stage).not.toContain("用例图");
     }
+  });
+
+  it("成文门槛清单只在 draft：无锚起步段不出「缺一不成文」", () => {
+    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).not.toContain("缺一不成文");
   });
 
   it("awaiting_approval → 评审规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {

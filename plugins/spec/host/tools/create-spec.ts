@@ -19,7 +19,7 @@ const CREATE_SPEC_PARAMETERS = {
   properties: {
     slug: { type: "string", description: "Spec slug (unique per project)." },
     title: { type: "string", description: "Spec title." },
-    tiers: { type: "array", items: { type: "string" }, description: "Delivery tiers, closed set: ui | api | pure-logic | docs." },
+    tiers: { type: "array", items: { type: "string" }, description: "Delivery tiers, closed set: ui (prototype walkthrough + E2E) | api (contract docs + integration tests) | pure-logic (unit-test base) | docs (no tests)." },
     goals: {
       type: "array",
       items: { type: "object" },
