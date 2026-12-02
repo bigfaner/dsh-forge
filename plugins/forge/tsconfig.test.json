@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.host.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "sourceMap": false,
+    "incremental": false,
+    "rootDir": "../..",
+    "tsBuildInfoFile": ""
+  },
+  "include": ["host", "tests"],
+  "exclude": ["host/_lintneg*", "host/_lintpos*"],
+  "files": [
+    "../project/host/forge-dirs.d.ts",
+    "../expert-squad/host/forge-dirs.d.ts",
+    "../spec/host/forge-dirs.d.ts",
+    "../spec/host/remote-error-codes.d.ts",
+    "../task-loop/host/forge-dirs.d.ts",
+    "../task-loop/host/remote-error-codes.d.ts"
+  ]
+}
