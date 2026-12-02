@@ -3,6 +3,7 @@
 // mode/surface）在本域退役：容器 = slug 本身（通用执行容器，project_key 内唯一）——
 // 本文件为包内 host 面 DTO 单源（C2 裁决：包内两半共享载荷留包内不出包）。
 import type { TaskStatus, TaskType } from "@dsh-forge/lib-api/labels";
+import type { ExpertProfile } from "@dsh-forge/lib-api/expert-squad";
 
 export type { TaskStatus, TaskType };
 
@@ -172,13 +173,9 @@ export interface TasksVerbDeps {
   readonly onDiag?: (payload: DiagEventPayload) => void;
 }
 
-/** 专家档案投影（persona 组装所需最小字段集）。 */
-export interface ExpertPersonaProfile {
-  readonly name: string;
-  readonly title?: string;
-  readonly personaMd: string;
-  readonly expertKey?: string;
-}
+/** 专家档案投影（persona 组装所需最小字段集；由 lib/api ExpertProfile 契约派生——单源）。 */
+export type ExpertPersonaProfile = Pick<ExpertProfile, "name" | "personaMd"> &
+  Partial<Pick<ExpertProfile, "title">> & { readonly expertKey?: string };
 
 /** bug 台账 recurrence 候选（submitTask T2 交叉校验只读形状）。 */
 export interface BugRecurrenceCandidate {

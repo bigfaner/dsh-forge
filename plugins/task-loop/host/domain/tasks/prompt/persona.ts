@@ -80,15 +80,7 @@ ${items}`;
 
 // ─────────────────────── 档案人格段 ───────────────────────
 
-/**
- * 专家档案投影（claim 链档案取用面注入）。title 缺席回落 name。
- */
-export interface ExpertPersonaProfile {
-  readonly name: string;
-  readonly title?: string;
-  readonly personaMd: string;
-  readonly expertKey?: string;
-}
+import type { ExpertPersonaProfile } from "../types.js";
 
 /** 档案人格段（身份头 + personaMd 正文） */
 export function renderExpertProfileSection(profile: ExpertPersonaProfile): string {
