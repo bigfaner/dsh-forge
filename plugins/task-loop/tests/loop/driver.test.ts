@@ -1396,7 +1396,7 @@ describe('blocked 结算分支（图 C）', () => {
         statsOf({ completed: 2 }),
       ],
       query: [queryOfBlocked(), queryOf('completed')],
-      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', note: '修复选择器' }),
+      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修复选择器' }),
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
@@ -1673,7 +1673,7 @@ describe('blocked 结算分支（图 C）', () => {
       triage: async (input) => {
         expect(input.task.localId).toBe('2.5')
         expect(input.reason).toBe('tests hang on flaky selector')
-        return { action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }
+        return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }
       },
     })
     blockedScript(built)
@@ -1708,7 +1708,7 @@ describe('blocked 结算分支（图 C）', () => {
         statsOf({ pending: 1, blocked: 1 }),
       ],
       query: [queryOf('blocked')],
-      triage: async () => ({ action: 'split-remainder', title: 'Split: remaining scope', taskDesc: '承接 C/D', note: '已完成 A/B' }),
+      triage: async () => ({ action: 'split-remainder', title: 'Split: remaining scope', taskDesc: '承接 C/D', note: '已完成 A/B', acceptanceCriteria: ['AC-1'] }),
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
@@ -1847,7 +1847,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
       ],
       query: [queryOf('blocked')],
       triageHook: (h) => {
-        triageSpawn = triageSpawnWith('分析过程略。\n{"action":"add-fix","title":"Fix: flaky selector","note":"修选择器等待"}')
+        triageSpawn = triageSpawnWith('分析过程略。\n{"action":"add-fix","title":"Fix: flaky selector","note":"修选择器等待","acceptanceCriteria":["AC-1"]}')
         // 真钩子装配同形（src/index.ts）：tasks/spawn 服务面与驱动器同源
         return createTriageHook({ tasks: h.tasks, spawn: triageSpawn.spawn })
       },
@@ -1925,7 +1925,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
           return 'D:\\forge-tasks\\logs\\feat-x\\2.5\\001-blocked'
         },
       },
-      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }),
+      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }),
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
@@ -2611,7 +2611,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       triage: () => {
         calls += 1
         if (calls <= 2) return Promise.reject(new Error('越权动作——dispatch'))
-        return Promise.resolve({ action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' })
+        return Promise.resolve({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' })
       },
     })
     blockedScript(built)
@@ -2635,7 +2635,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       query: [queryOf('blocked')],
       triage: () => {
         calls += 1
-        return Promise.resolve({ action: 'add-fix', note: `第${calls}次修复` })
+        return Promise.resolve({ action: 'add-fix', note: `第${calls}次修复`, acceptanceCriteria: ['AC-1'] })
       },
     })
     blockedScript(built)
@@ -2665,7 +2665,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
       claim: [claimed('2.5')],
       stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1, blocked: 1 }), statsOf({ in_progress: 1, blocked: 1 })],
       query: [queryOf('blocked')],
-      triage: () => Promise.resolve({ action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }),
+      triage: () => Promise.resolve({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }),
     })
     blockedScript(built)
     built.h.tasks.addTask = async () => {
@@ -3215,11 +3215,11 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
-  it('②错误类别分流（纯函数）：TriageDecisionInvalidError 判无效；摘要取 rawSummary 优先', () => {
+  it('②错误类别分流（纯函数）：TriageDecisionInvalidError 判无效；摘要取 rawSummary 优先（随契约含错误原因 + 原始输出）', () => {
     const invalid = new TriageDecisionInvalidError('决策 JSON 解析失败', 'raw-snippet')
     expect(isTriageInvalidOutput(invalid)).toBe(true)
     expect(isTriageInvalidOutput(new Error('spawn boom'))).toBe(false)
-    expect(triageFailureSummary(invalid)).toBe('raw-snippet')
+    expect(triageFailureSummary(invalid)).toBe('决策 JSON 解析失败；原始输出: raw-snippet')
     expect(triageFailureSummary(new Error('spawn boom'))).toBe('spawn boom')
     expect(triageFailureSummary('flat')).toBe('flat')
   })
@@ -3273,7 +3273,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
       query: [queryOfBlocked()],
       triage: async () => {
         triageCalls += 1
-        return { action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }
+        return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }
       },
     })
     blockedScript(built)
@@ -3299,7 +3299,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
       query: [queryOfBlocked()],
       triage: async () => {
         triageCalls += 1
-        return { action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }
+        return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }
       },
     })
     blockedScript(built)
@@ -3353,7 +3353,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
       query: [queryOfBlocked()],
       triage: async (input) => {
         inputs.push(input)
-        if (inputs.length === 1) return { action: 'add-fix', title: 'Fix: flaky selector' }
+        if (inputs.length === 1) return { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'] }
         return { action: 'escalate' }
       },
     })
@@ -4265,7 +4265,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
       ],
       query: [queryOfBlocked(), queryOf('completed')],
       // 契约定形返回形：决策 + 处置子会话 id（spawn 产物 handle 上浮）
-      triage: async () => ({ decision: { action: 'add-fix', title: 'Fix: flaky selector', note: '修复选择器' }, workerSessionId: 'triage-1' }),
+      triage: async () => ({ decision: { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修复选择器' }, workerSessionId: 'triage-1' }),
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
@@ -4346,7 +4346,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
       query: [queryOfBlocked()],
       triage: async () => {
         triageCalls += 1
-        return { decision: { action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }, workerSessionId: 'triage-9' }
+        return { decision: { action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修选择器等待' }, workerSessionId: 'triage-9' }
       },
     })
     blockedScript(built)
@@ -4506,7 +4506,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
         statsOf({ pending: 1, blocked: 1 }),
       ],
       query: [queryOf('blocked')],
-      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', note: '修复选择器' }),
+      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'], note: '修复选择器' }),
       findRecurrenceCandidates: () => CHAIN3,
     })
     built.h.lists.created = [] // 无 worker 派生 fix（followUp 缺席——阶梯进 add-fix 执行径）
@@ -4532,7 +4532,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
         statsOf({ pending: 1, blocked: 1 }),
       ],
       query: [queryOf('blocked')],
-      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector' }),
+      triage: async () => ({ action: 'add-fix', title: 'Fix: flaky selector', acceptanceCriteria: ['AC-1'] }),
     })
     built.h.lists.created = [] // 无 worker 派生 fix（followUp 缺席——阶梯进 add-fix 执行径）
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })

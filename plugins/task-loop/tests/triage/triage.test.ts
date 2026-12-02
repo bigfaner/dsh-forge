@@ -348,15 +348,16 @@ describe("persona 档案合成（专家取用缝——缺档 fail-loud 同 worke
 // ─────────────────────────── 结构化三动作决策 ───────────────────────────
 
 describe("结构化三动作决策（封闭枚举——宿主忠实执行的解析面）", () => {
-  it("add-fix：围栏 JSON（title/taskDesc/note 全参；type 键退役被忽略——Goal #3）", () => {
+  it("add-fix：围栏 JSON（title/taskDesc/note 全参 + 必填 acceptanceCriteria；type 键退役被忽略——Goal #3）", () => {
     const decision = parseTriageDecision(
-      ["分析过程略。", "```json", "{\"action\":\"add-fix\",\"title\":\"修构建脚本\",\"type\":\"coding-fix\",\"taskDesc\":\"锁版本\",\"note\":\"修构建脚本依赖版本\"}", "```"].join("\n"),
+      ["分析过程略。", "```json", "{\"action\":\"add-fix\",\"title\":\"修构建脚本\",\"type\":\"coding-fix\",\"taskDesc\":\"锁版本\",\"note\":\"修构建脚本依赖版本\",\"acceptanceCriteria\":[\"构建脚本锁定版本\"]}", "```"].join("\n"),
     )
-    expect(decision).toEqual({ action: "add-fix", title: "修构建脚本", taskDesc: "锁版本", note: "修构建脚本依赖版本" })
+    expect(decision).toEqual({ action: "add-fix", title: "修构建脚本", taskDesc: "锁版本", note: "修构建脚本依赖版本", acceptanceCriteria: ["构建脚本锁定版本"] })
   })
 
-  it("add-fix：裸 JSON 缺省参（宿主补缺省——title/taskDesc/note 全可选）", () => {
-    expect(parseTriageDecision("前置说明 {\"action\":\"add-fix\"} 后置说明")).toEqual({ action: "add-fix" })
+  it("add-fix：裸 JSON 缺省参（title/taskDesc/note 可缺省；acceptanceCriteria 必填——建卡门）", () => {
+    expect(parseTriageDecision("前置说明 {\"action\":\"add-fix\",\"acceptanceCriteria\":[\"AC-1\"]} 后置说明")).toEqual({ action: "add-fix", acceptanceCriteria: ["AC-1"] })
+    expect(() => parseTriageDecision("前置说明 {\"action\":\"add-fix\"} 后置说明")).toThrowError(/add-fix\.acceptanceCriteria/)
   })
 
   it("wait-external：externalSlug 必带（trim）", () => {
@@ -381,7 +382,7 @@ describe("无效/越权输出 → TriageDecisionInvalidError（计处置失败�
     expect(() => parseTriageDecision("{\"action\":\"wait-external\"}")).toThrowError(/externalSlug/)
   })
   it("add-fix.type 键退役：被忽略不抛、不入决策", () => {
-    expect(parseTriageDecision("{\"action\":\"add-fix\",\"type\":\"not-a-type\"}")).toEqual({ action: "add-fix" })
+    expect(parseTriageDecision("{\"action\":\"add-fix\",\"type\":\"not-a-type\",\"acceptanceCriteria\":[\"AC-1\"]}")).toEqual({ action: "add-fix", acceptanceCriteria: ["AC-1"] })
   })
   it("字段型错（title 数字）", () => {
     expect(() => parseTriageDecision("{\"action\":\"add-fix\",\"title\":42}")).toThrowError(/add-fix\.title/)
@@ -643,9 +644,9 @@ describe("hook 返回形状 { decision, workerSessionId? }（triage-progress-row
   it("决策 + spawn 产物 handle.workerSessionId 一起返回", async () => {
     const built = build()
     const done = createTriageHook(built.hookDeps).run(triageInput())
-    built.resolve("分析过程略。\n{\"action\":\"add-fix\",\"note\":\"修依赖版本\"}")
+    built.resolve("分析过程略。\n{\"action\":\"add-fix\",\"note\":\"修依赖版本\",\"acceptanceCriteria\":[\"AC-1\"]}")
     await expect(done).resolves.toEqual({
-      decision: { action: "add-fix", note: "修依赖版本" },
+      decision: { action: "add-fix", note: "修依赖版本", acceptanceCriteria: ["AC-1"] },
       workerSessionId: "triage-1",
     })
     expect(built.disposeCount()).toBe(1)

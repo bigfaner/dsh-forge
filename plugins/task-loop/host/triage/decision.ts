@@ -13,16 +13,18 @@
 // 类型退役（task-loop-expert-carried-tasks Goal #3）：决策契约的 type 字段退役——解析面
 // 忽略该键（旧输出形态兼容），建卡不再传类型（专家键继承源任务）。
 import type { LoopTriageDecision } from "../loop/index.js";
+import { acceptanceCriteriaIssue } from "../domain/tasks/ac-predicate.js";
 
 /** 无效/越权处置决策（宿主忠实执行纪律的拒绝面——计处置失败入重试上限，driver 消费） */
 export class TriageDecisionInvalidError extends Error {
-  /** 原始输出摘要（落盘/历史行用——非全文） */
+  /** 失败回灌摘要（回灌/历史行用——错误原因 message + 原始输出摘要，非全文） */
   readonly rawSummary: string;
 
   constructor(message: string, raw: string) {
     super(`处置决策无效——${message}`)
     this.name = "TriageDecisionInvalidError";
-    this.rawSummary = raw.length > 200 ? `${raw.slice(0, 200)}……` : raw;
+    const summary = `${message}；原始输出: ${raw}`;
+    this.rawSummary = summary.length > 200 ? `${summary.slice(0, 200)}……` : summary;
   }
 }
 
@@ -73,6 +75,23 @@ function optionalString(record: Record<string, unknown>, key: string, action: st
   return value;
 }
 
+/**
+ * 必填验收判据（建卡门 spec task-loop-ac-required-on-create——add-fix / split-remainder 落卡径）：
+ * 型错即无效（非字符串数组）；缺席/空数组/空白条经域层 AC 合格判据单源谓词判定——
+ * 不合格抛 TriageDecisionInvalidError（宿主计处置失败入重试上限，绝不猜测兜底零落卡）。
+ */
+function requiredAcceptanceCriteria(record: Record<string, unknown>, action: string): readonly string[] {
+  const value = record.acceptanceCriteria;
+  if (value !== undefined && (!Array.isArray(value) || value.some((v) => typeof v !== "string"))) {
+    throw new TriageDecisionInvalidError(`${action}.acceptanceCriteria 须为字符串数组`, JSON.stringify(record))
+  }
+  const issue = acceptanceCriteriaIssue(value);
+  if (issue !== undefined) {
+    throw new TriageDecisionInvalidError(`${action}.acceptanceCriteria ${issue}——建卡门要求必填非空验收判据`, JSON.stringify(record))
+  }
+  return value as readonly string[];
+}
+
 /** escalate 载荷文本节（在场必须限内字符串——型错/超限即无效，不静默截断） */
 function escalationSection(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key];
@@ -115,7 +134,8 @@ function escalationPointers(record: Record<string, unknown>): readonly string[] 
 /**
  * 决策解析（triage 代理终态 output → 封闭四动作决策）：
  * - add-fix：宿主经 addTask 建 fix 链（title/taskDesc/note 全可选——缺省由宿主补，
- *   blockSource 挂接归宿主定，模型只定内容参数）；
+ *   blockSource 挂接归宿主定，模型只定内容参数；acceptanceCriteria 必填——建卡门
+ *   spec task-loop-ac-required-on-create，不合规即无效不落卡）；
  * - wait-external：externalSlug 必带非空（外部任务源键——记录等待续领其它）；
  * - escalate：上浮主会话（原 ask-user 改名——上浮非问询）；可选升级载荷四节
  *   （classification/disposition/delegateTarget 文本各 ≤ 限长 + evidencePointers 指针数组），
@@ -144,22 +164,26 @@ export function parseTriageDecision(raw: string): LoopTriageDecision {
       const title = optionalString(record, "title", "add-fix")
       const taskDesc = optionalString(record, "taskDesc", "add-fix")
       const note = optionalString(record, "note", "add-fix")
+      const acceptanceCriteria = requiredAcceptanceCriteria(record, "add-fix")
       return {
         action: "add-fix",
         ...(title !== undefined ? { title } : {}),
         ...(taskDesc !== undefined ? { taskDesc } : {}),
         ...(note !== undefined ? { note } : {}),
+        acceptanceCriteria,
       }
     }
     case "split-remainder": {
       const title = optionalString(record, "title", "split-remainder")
       const taskDesc = optionalString(record, "taskDesc", "split-remainder")
       const note = optionalString(record, "note", "split-remainder")
+      const acceptanceCriteria = requiredAcceptanceCriteria(record, "split-remainder")
       return {
         action: "split-remainder",
         ...(title !== undefined ? { title } : {}),
         ...(taskDesc !== undefined ? { taskDesc } : {}),
         ...(note !== undefined ? { note } : {}),
+        acceptanceCriteria,
       }
     }
     case "wait-external": {

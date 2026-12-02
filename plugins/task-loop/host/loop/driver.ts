@@ -188,6 +188,8 @@ export type LoopTriageDecision =
       readonly taskDesc?: string;
       /** 叙述的修复内容摘要（系统动作行括注） */
       readonly note?: string;
+      /** 验收判据（必填——建卡门 spec task-loop-ac-required-on-create） */
+      readonly acceptanceCriteria: readonly string[];
     }
   | { readonly action: "wait-external"; readonly externalSlug: string }
   | { readonly action: "escalate"; readonly payload?: TriageEscalationPayload }
@@ -198,6 +200,8 @@ export type LoopTriageDecision =
       readonly taskDesc?: string;
       /** 分割内容摘要（叙述系统行动作行括注） */
       readonly note?: string;
+      /** 验收判据（必填——建卡门 spec task-loop-ac-required-on-create） */
+      readonly acceptanceCriteria: readonly string[];
     }
 
 /**
