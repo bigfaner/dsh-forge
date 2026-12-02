@@ -163,8 +163,8 @@ export function createWriteTool(deps: KnowledgeToolDeps) {
         necessity,
       }
       // KnowledgeWriteOutcome 与 output.schema 推导形状同构（嵌套建议只读数组与宽记录
-      // 索引签名缺于服务类型面——形状收口在此，同 browse 先例）
-      return (await deps.knowledge.write(q)) as unknown as WriteToolValue
+      // 索引签名缺于服务类型面——单断言收口，不允许 as unknown as 双重强转，同 browse 先例）
+      return (await deps.knowledge.write(q)) as WriteToolValue
     },
   })
 }

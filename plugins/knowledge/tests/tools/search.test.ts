@@ -183,7 +183,7 @@ describe('output.render（hint 行在前 + 摘要先行命中行）', () => {
     const tool = createSearchTool(deps(service))
     const outcome: SearchToolValue = {
       hint: 'domain "后端" was dropped after zero hits; retried across all domains — 1 hit(s) found.',
-      hits: [hit(), hit({ entryId: 8, frontmatterId: 'kb-002', title: '网关', domainPath: '后端/api', score: 0.5, effectiveRank: 0.6 })],
+      hits: [hit(), hit({ entryId: 8, frontmatterId: 'kb-002', title: '网关', domainPath: '后端/api', score: 0.5, effectiveRank: 0.6 })] as SearchToolValue['hits'],
     }
     const blocks = tool.output.render({}, outcome) as TextBlock[]
     const text = blocks[0]?.text ?? ''

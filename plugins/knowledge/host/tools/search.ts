@@ -88,6 +88,7 @@ const SEARCH_OUTPUT_SCHEMA = {
 } as const
 
 type SearchToolValue = InferValue<typeof SEARCH_OUTPUT_SCHEMA>
+export type { SearchToolValue }
 
 /** 单命中行（output.schema 推导的元素形状——SearchHit 结构镜像） */
 type HitRow = SearchToolValue['hits'][number]
@@ -201,8 +202,8 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
       // hint 落 query_json 快照键（零新列——写时点结果事实，回填同 call 行）
       if (hint !== null) deps.knowledge.annotateSearchHint({ callId, hint })
       // SearchHit 与 output.schema 推导元素形状同构（additionalProperties:true 的宽记录
-      // 索引签名缺于服务类型面——形状收口在此，同 browse 先例）
-      return { hint, hits: merged as unknown as SearchToolValue['hits'] }
+      // 索引签名缺于服务类型面——单断言收口，不允许 as unknown as 双重强转，同 browse 先例）
+      return { hint, hits: merged as SearchToolValue['hits'] }
     },
   })
 }

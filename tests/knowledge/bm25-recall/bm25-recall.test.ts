@@ -29,7 +29,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
-import { createSearchTool, parseSearchArgs } from '../../../plugins/knowledge/host/tools/search.js'
+import { createSearchTool } from '../../../plugins/knowledge/host/tools/search.js'
 import { createProjectResolver } from '../../../plugins/knowledge/host/tools/session.js'
 import type { BrowseKnowledgeService, SearchHit } from '../../../plugins/knowledge/host/service/types.js'
 import { disposeMounts, mountRealCorpus } from '../recall-baseline/harness.js'
@@ -268,7 +268,7 @@ describe('CT-bm25-recall-05 零命中诚实回执（BR-G5/BR-E5）', () => {
       knowledge: w.service as never,
       resolveProjectId: createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }]),
     })
-    const plain = tool.output.render({ domain_prefix: 'core', text: 'nosuchterm', limit: 5 }, { hint: null, hits: [] })
+    const plain = tool.output.render({ domain_prefix: 'core', text: 'nosuchterm', limit: 5 }, { hint: null, hits: [] }) as { type: 'text'; text: string }[]
     const text = plain[0]?.text ?? ''
     expect(text).toContain('No knowledge entries matched')
     expect(text).toContain('domain_prefix="core"') // O2 过滤条件回显
@@ -279,7 +279,7 @@ describe('CT-bm25-recall-05 零命中诚实回执（BR-G5/BR-E5）', () => {
     const hinted = tool.output.render(
       { text: 'nosuchterm' },
       { hint: 'zero hits. You may reword once and retry with retry=true.', hits: [] },
-    )
+    ) as { type: 'text'; text: string }[]
     const hintedText = hinted[0]?.text ?? ''
     expect(hintedText.indexOf('hint:')).toBeLessThan(hintedText.indexOf('Query:'))
     // O4 零兜底拒例：不存在建议替换词/自动改写类内容
@@ -296,22 +296,36 @@ describe('CT-bm25-recall-05 零命中诚实回执（BR-G5/BR-E5）', () => {
 // ── CT-stage4-search-schema 检索面键集与词面参数（stage④ §3 / J1 scope-source.md §1 S4） ──
 
 describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-S4）', () => {
-  it('O1 tool parameters 键集 = domain_prefix/text/limit/retry（keywords 退役——键缺席断言 + J1-S4 零 scope 参数）；O2 parseSearchArgs 收窄透传与拒例', async () => {
+  it('O1 tool parameters 键集 = domain_prefix/text/limit/retry（keywords 退役——键缺席断言 + J1-S4 零 scope 参数）；O2 前置校验收窄透传与拒例（defineTool 迁移后 parseSearchArgs 收窄归官方前置校验）', async () => {
     const w = world('ct-schema')
     await w.service.rebuildIndex(w.projectId)
     const tool = createSearchTool({
       knowledge: w.service as never,
       resolveProjectId: createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }]),
     })
+    const exec = { agent: { session: { id: 's', header: { cwd: w.ws } } } } as never
     // O1 键集闭集（J1-S4 INV-1：检索面零按库收窄参数——scope 键缺席 + keywords 键退役）
     expect(Object.keys(tool.parameters.properties ?? {}).sort()).toEqual(['domain_prefix', 'limit', 'retry', 'text'])
     expect((tool.parameters.properties as Record<string, unknown>).keywords).toBeUndefined()
     expect((tool.parameters.properties as Record<string, unknown>).scope).toBeUndefined()
     // O2 参数防御收窄：text/limit/retry 透传；keywords 键被忽略（退役不透传）；拒例可判定
-    expect(parseSearchArgs({ text: 'krecall', limit: 5, retry: true })).toEqual({ text: 'krecall', limit: 5, retry: true })
-    expect(parseSearchArgs({ keywords: ['krecall'] })).toEqual({})
-    expect(() => parseSearchArgs({ limit: 0 })).toThrow(/limit/)
-    expect(() => parseSearchArgs({ text: 1 })).toThrow(/text/)
+    const calls: unknown[] = []
+    const probe = createSearchTool({
+      knowledge: {
+        search: (q: { text?: string; limit?: number; retry?: boolean; keywords?: unknown }) => {
+          calls.push(q)
+          return []
+        },
+        annotateSearchHint: () => {},
+      } as never,
+      resolveProjectId: createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }]),
+    })
+    await probe.execute({ text: 'krecall', limit: 5, retry: true }, exec)
+    expect(calls[0]).toMatchObject({ text: 'krecall', limit: 5 })
+    await expect(probe.execute({ keywords: ['krecall'] } as never, exec)).resolves.toBeDefined()
+    expect(calls[1]).not.toHaveProperty('keywords')
+    await expect(probe.execute({ limit: 0 }, exec)).rejects.toThrow(/limit/)
+    await expect(probe.execute({ text: 1 } as never, exec)).rejects.toThrow(/text/)
   })
 })
 

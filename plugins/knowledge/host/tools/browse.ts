@@ -135,8 +135,9 @@ export function createBrowseTool(deps: KnowledgeToolDeps) {
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
         ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
       })
-      // BrowseEntryItem 与 output.schema 推导元素形状同构（服务类型面缺宽记录索引签名——形状收口在此）
-      return { entries: rows as unknown as BrowseToolValue['entries'] }
+      // BrowseEntryItem 与 output.schema 推导元素形状同构（服务类型面缺宽记录索引签名——
+      // 单断言收口，不允许 as unknown as 双重强转）
+      return { entries: rows as BrowseToolValue['entries'] }
     },
   })
 }
