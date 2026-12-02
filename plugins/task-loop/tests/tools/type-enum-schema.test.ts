@@ -65,6 +65,13 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
     expect(Object.keys(tool.parameters.properties)).not.toContain("block_source");
   });
 
+  it("add_tasks schema 不为 acceptance_criteria 设置 required 或 minItems（宿主前置校验会短路「一次报全」——收集制守卫）", () => {
+    const ac = itemSchema.properties["acceptance_criteria"] as Record<string, unknown>;
+    expect("required" in ac).toBe(false);
+    expect("minItems" in ac).toBe(false);
+    expect(ac.items !== undefined && "minItems" in (ac.items as Record<string, unknown>)).toBe(false);
+  });
+
   it("嵌套对象节点不设 additionalProperties:false（AGENTS 1.10——scope / fix_of / tasks.items 开放）", () => {
     const raw = JSON.stringify(tool.parameters);
     expect(raw.includes('"additionalProperties":false')).toBe(false);

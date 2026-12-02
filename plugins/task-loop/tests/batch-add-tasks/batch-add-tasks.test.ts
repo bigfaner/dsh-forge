@@ -96,6 +96,23 @@ describe("AC 建卡门（ERR_AC_REQUIRED，信封 field=acceptance_criteria）",
     expect(errors[2].message).toContain("第 2 条为空白");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
+  it("形制不可解析项不入 items：其后各项（工具层与域层错误）index/local_id 仍对应原始入参位置", async () => {
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "bad", title: "A", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["x"], fix_of: {} }, // fix_of 缺 slug/local_id 对 → 形制不可解析，不入 items
+        { local_id: "noexp", title: "B", facets: ["pure-logic"], acceptance_criteria: ["x"] }, // 缺 expert → 工具层错，index 须 = 1
+        { local_id: "noac", title: "C", expert: "feature-builder", facets: ["pure-logic"] }, // 缺 AC → 域层错，index 须 = 2
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ index: number; local_id?: string; field: string; code: string }>;
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toMatchObject({ index: 0, local_id: "bad", field: "fix_of", code: "ERR_INPUT_CONTRACT" }); // 形制项自身按原始 index 报
+    expect(errors[1]).toMatchObject({ index: 1, local_id: "noexp", field: "expert", code: "ERR_EXPERT_REQUIRED" });
+    expect(errors[2]).toMatchObject({ index: 2, local_id: "noac", field: "acceptance_criteria", code: "ERR_AC_REQUIRED" });
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
 });
 
 describe("批内环 + 重复 local_id", () => {

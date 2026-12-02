@@ -501,6 +501,10 @@ export function createAddTasksTool(deps: {
       const projectKey = deps.resolveProjectKey(exec);
       const errors: BatchToolItemError[] = [];
       const items: BatchAddTaskItem[] = [];
+      // 原始下标并行数组：形制不可解析项不入 items，items 下标 ≠ 原始入参下标——
+      // 后续所有以 items 下标报错的信封（expert 工具层校验 / 域层校验）须经 rawIndexOf
+      // 重映射回原始下标（形制不可解析项自身已按原始 index 报 ERR_INPUT_CONTRACT）。
+      const rawIndexOf: number[] = [];
       const localIdByIndex = new Map<number, string>();
       args.tasks.forEach((raw, index) => {
         // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
@@ -508,18 +512,22 @@ export function createAddTasksTool(deps: {
           localIdByIndex.set(index, raw.local_id);
         }
         const item = parseItem(index, raw, errors);
-        if (item !== undefined) items.push(item);
+        if (item !== undefined) {
+          items.push(item);
+          rawIndexOf.push(index);
+        }
       });
       // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）
       const experts = deps.expertsOf?.();
       items.forEach((item, itemIndex) => {
+        const rawIndex = rawIndexOf[itemIndex] ?? itemIndex;
         if (item.expert === undefined) {
-          errors.push({ index: itemIndex, field: "expert", code: "ERR_EXPERT_REQUIRED", message: "expert 缺席", fix_hint: "expert 必填——指派专家键（可用键经 list_experts 列出）" });
+          errors.push({ index: rawIndex, field: "expert", code: "ERR_EXPERT_REQUIRED", message: "expert 缺席", fix_hint: "expert 必填——指派专家键（可用键经 list_experts 列出）" });
           return;
         }
         const err = expertFieldError(item.expert, experts);
         if (err !== undefined) {
-          errors.push({ index: itemIndex, field: "expert", code: err.code, message: err.message, fix_hint: err.fixHint });
+          errors.push({ index: rawIndex, field: "expert", code: err.code, message: err.message, fix_hint: err.fixHint });
         }
       });
       if (items.length === 0) return { ok: false, slug, errors } as unknown as AddTasksValue; // 全部条目形制不可解析
@@ -535,7 +543,8 @@ export function createAddTasksTool(deps: {
         const domainErrors = await deps.tasks.validateBatchAddTasks({ projectKey, slug, tasks: items });
         const all = withLocalId([
           ...errors,
-          ...domainErrors.map((err) => ({ ...err, field: snakeField(err.field), fix_hint: err.fixHint }) as BatchToolItemError),
+          // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
+          ...domainErrors.map((err) => ({ ...err, index: rawIndexOf[err.index] ?? err.index, field: snakeField(err.field), fix_hint: err.fixHint }) as BatchToolItemError),
         ]).sort((x, y) => x.index - y.index); // 条目序收集制——逐条按 index 升序报全
         if (all.length > 0) return { ok: false, slug, errors: all } as unknown as AddTasksValue;
         const r = await deps.tasks.batchAddTasks({ projectKey, slug, tasks: items });
@@ -569,7 +578,8 @@ export function createAddTasksTool(deps: {
             slug,
             errors: withLocalId([
               ...errors,
-              ...list.map((err) => ({ index: err.index, field: snakeField(err.field), code: err.code, message: err.message, fix_hint: err.fixHint })),
+              // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
+              ...list.map((err) => ({ index: rawIndexOf[err.index] ?? err.index, field: snakeField(err.field), code: err.code, message: err.message, fix_hint: err.fixHint })),
             ]),
           } as unknown as AddTasksValue;
         }
