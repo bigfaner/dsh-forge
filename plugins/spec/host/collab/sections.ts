@@ -278,6 +278,7 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
         ...(specsDir === undefined
           ? []
           : [`- 成文位置：${specDocPathOf(specsDir, slug)}，AC 判据逐条原子化。`]),
+        "- 成文前先输出用例图（mermaid）与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
         "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
         "- 被驳回回到本阶段时，按驳回理由修订。",
       ];

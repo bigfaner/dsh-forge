@@ -27,6 +27,10 @@ describe("grilling AC 原子化结构 pin（spec §2.6）", () => {
     expect(step4).toContain("一格一 AC");
   });
 
+  it("用户旅程章节以已确认的用例图（mermaid）开头", () => {
+    expect(step4).toContain("以已与用户逐项确认的用例图（mermaid）开头");
+  });
+
   it("一致性检查含「能否只达成一半」自检项，且挂在 Step 4 一致性检查段内", () => {
     const consistency = step4.slice(step4.indexOf("一致性检查"), step4.indexOf("对照示例"));
     expect(consistency).toContain("这条判据能否只达成一半");

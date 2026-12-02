@@ -94,6 +94,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     expect(lines.slice(3)).toEqual([
       "【成文规则】",
       `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md，AC 判据逐条原子化。`,
+      "- 成文前先输出用例图（mermaid）与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
       "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
       "- 被驳回回到本阶段时，按驳回理由修订。",
       "接下来可做：继续完善文档；用户要求送审后流转到待评审。等用户下令。",
@@ -106,7 +107,14 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
     expect(lines[3]).toBe("【成文规则】");
     expect(lines.some((l) => l.includes("成文位置"))).toBe(false);
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(8);
+  });
+
+  it("用例图规则只在 draft 成文规则内——其它阶段与无锚起步段不出现", () => {
+    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).not.toContain("用例图");
+    for (const stage of ["awaiting_approval", "approved", "in_progress", "awaiting_acceptance", "completed"] as const) {
+      expect(renderSpecStageSection(ACTIVE_ANCHOR, anchorOf(stage), SPECS_DIR), stage).not.toContain("用例图");
+    }
   });
 
   it("awaiting_approval → 评审规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {
