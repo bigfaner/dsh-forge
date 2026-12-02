@@ -50,6 +50,7 @@ function externalPackagesOf(files: string[]): string[] {
     // 只认 import 语句的指定符（from "x" / import("x")）——普通字符串字面量不算解析面
     for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)"([^"]+)"/g)) {
       const spec = m[1];
+      if (spec === undefined) continue;
       if (spec.startsWith("@deepseek-ai/") || spec === "chokidar" || spec === "gray-matter") {
         names.add(spec);
       }

@@ -4,6 +4,7 @@
 // 组合专行——denyTools 守卫微件已撤销）；tools 面缺席 fail-soft 不崩。
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SubagentRuntime } from "@deepseek-ai/dsh-subagent";
 import expertSquadPlugin from "../host/index.js";
 import { EXPERT_TOOLS } from "../host/tools.js";
 import { DELEGATE_EXPERT_TOOL_NAME } from "../host/dispatch/dispatch.js";
@@ -32,7 +33,10 @@ function makeToolsFace() {
 /** 宿主 ctx 替身：subagents 走 ctx 具名正门（bug 5a1e1132——官方 cordis Context
  *  模块扩充 subagents: SubagentRuntime，非 reflect 字符串键）；reflect 只供可选服务
  *  storage/tools（真可选——cordis 4.0.4 无可选 inject 语法，静态声明会永久 pending）。 */
-function makeCtx(tools: unknown, subagents: unknown = undefined) {
+function makeCtx(
+  tools: unknown,
+  subagents: Pick<SubagentRuntime, "startActivation"> | undefined = undefined,
+) {
   const effects: unknown[] = [];
   return {
     ctx: {
@@ -55,7 +59,11 @@ function makeCtx(tools: unknown, subagents: unknown = undefined) {
   };
 }
 
-const SUBAGENTS = { startActivation: async () => ({ childId: "c", messageId: "m" }) };
+// 替身窄面：ExpertSquadCtx 只消费 startActivation（spec 签名自官方 SubagentRuntime
+// Pick 单源）；运行时仅子集行为——显式 `as unknown as` 标注替身子集意图。
+const SUBAGENTS = {
+  startActivation: async () => ({ childId: "c", messageId: "m" }),
+} as unknown as Pick<SubagentRuntime, "startActivation">;
 
 // 热刷新接线后每次 boot 会注册真实 watcher（registryFor(process.cwd())）——afterEach
 // 统一 disposer 回收，避免遍历成本跨用例外溢。

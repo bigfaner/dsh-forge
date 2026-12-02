@@ -40,7 +40,7 @@ const consumerPlugin = ((c2: CordisContext) => {
 }) as unknown as EsPlugin
 const sessionPlugin = (async (c: CordisContext) => {
   const scoped = c.isolate('forgeDirs')
-  await scoped.plugin(consumerPlugin)
+  await scoped.plugin(consumerPlugin, { name: 'forge-dirs-consumer' } as never)
 }) as unknown as EsPlugin
 
 let ctx: CordisContext

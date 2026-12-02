@@ -1,4 +1,4 @@
-﻿// delegate_expert 通道一委派工具测试（fix-1 agentPreset 通道重设计）：
+// delegate_expert 通道一委派工具测试（fix-1 agentPreset 通道重设计）：
 // 结构镜像对照官方 dsh-tools register 门；行为面——组装内核 → startActivation
 // 正门（request.agentPreset = 档案键原样，delivery = parent，parent/signal 透传，
 // 接受点即结算返回 childId）、禁用/不存在 fail-loud、subagent/end 监听仅驱动面板。
@@ -11,7 +11,7 @@ import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
 } from "@deepseek-ai/dsh-tools";
-import type { SubagentActivationSpec } from "@deepseek-ai/dsh-subagent";
+import type { SubagentActivationSpec, SubagentRunEndInfo } from "@deepseek-ai/dsh-subagent";
 import {
   DELEGATE_EXPERT_TOOL_NAME,
   ExpertRunPanelState,
@@ -62,6 +62,9 @@ const baseEntry: ExpertEntry = {
   skills: ["review"],
   origin: "user",
   enabled: true,
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  sourcePath: "/fake/experts/code-reviewer.md",
+  instanceId: "user#code-reviewer",
 };
 
 const parentAgent = { session: { id: "parent-session" } } as never;
@@ -140,7 +143,7 @@ describe("delegate_expert 结构镜像", () => {
       {},
       { dispatched: true, expert: "code-reviewer", childId: "child-1", messageId: "msg-1" },
     );
-    const joined = blocks.map((b) => b.text).join("\n");
+    const joined = blocks.map((b) => ("text" in b ? b.text : "")).join("\n");
     expect(joined).toContain("已派发");
     expect(joined).toContain("code-reviewer");
     expect(joined).toContain("child-1");
@@ -376,25 +379,35 @@ describe("subagent/end 监听", () => {
   it("end 边仅写面板 stopReason；非本插件派发的运行不落面板", () => {
     const panel = new ExpertRunPanelState();
     panel.markDispatched("child-1", "code-reviewer", "msg-1");
-    const listeners: Array<(info: { id: string; stopReason: string }) => void> = [];
+    const listeners: Array<(info: SubagentRunEndInfo) => void> = [];
     const events = {
-      on(_event: "subagent/end", listener: (info: { id: string; stopReason: string }) => void) {
+      on(_event: "subagent/end", listener: (info: SubagentRunEndInfo) => void) {
         listeners.push(listener);
         return () => {
           listeners.splice(listeners.indexOf(listener), 1);
         };
       },
     };
+    // 刻意非法夹具：监听体契约只消费 id/stopReason 子面——其余必填位以占位值补齐。
+    const endInfo = (id: string, stopReason: string): SubagentRunEndInfo =>
+      ({
+        runId: `run:${id}`,
+        provider: "spawn",
+        parentSessionId: "parent-session",
+        id,
+        local: true,
+        stopReason,
+      }) as unknown as SubagentRunEndInfo;
     const dispose = observeSubagentEnd(events, panel);
     expect(listeners).toHaveLength(1);
 
-    listeners[0]!({ id: "child-1", stopReason: "completed" });
+    listeners[0]!(endInfo("child-1", "completed"));
     expect(panel.list()).toEqual([
       { childId: "child-1", expert: "code-reviewer", messageId: "msg-1", stopReason: "completed" },
     ]);
 
     // 非本插件派发 → 面板零反应
-    listeners[0]!({ id: "stranger-child", stopReason: "completed" });
+    listeners[0]!(endInfo("stranger-child", "completed"));
     expect(panel.list()).toHaveLength(1);
 
     dispose();

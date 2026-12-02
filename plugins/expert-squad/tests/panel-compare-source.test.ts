@@ -452,15 +452,17 @@ describe("ExpertGroupView 差异入口（⑤——内联对比退役）", () => 
 
 describe("ExpertPanel 来源筛选头部（②）", () => {
   function renderPanel(overrides: Partial<ExpertPanelProps> = {}): string {
-    const props: ExpertPanelProps = {
+    // overrides = Partial 覆写夹具（合并后必填位由夹具兜底），显式收敛为完整 props。
+    const props = {
       phase: "ready",
       entries: layered,
       query: "",
       status: "all",
       onQueryChange: () => undefined,
       onStatusChange: () => undefined,
+      onOriginChange: () => undefined,
       ...overrides,
-    };
+    } as ExpertPanelProps;
     return renderToStaticMarkup(React.createElement(ExpertPanel, props));
   }
 

@@ -20,6 +20,7 @@ import {
   unionSkills,
   validateDraft,
   type ExpertDraft,
+  type ExpertWireDraft,
 } from "../ui/panel/detail-logic.js";import {
   ExpertDetailController,
   TOAST_AUTO_DISMISS_MS,
@@ -46,7 +47,10 @@ import type { ExpertView } from "../ui/panel/filter.js";
 import { ExpertListController } from "../ui/panel/list-source.js";
 import { defaultDetailMutations } from "../ui/panel/expert-panel.js";
 
-function entry(overrides: Partial<ExpertView> = {}): ExpertView {
+/** 卡片视图覆写（instanceId 经 configKeyOf 结构化读取——ExpertView 类型面之外的寻址键）。 */
+type EntryOverrides = Partial<ExpertView> & { instanceId?: string };
+
+function entry(overrides: EntryOverrides = {}): ExpertView {
   return {
     name: "code-reviewer",
     title: "资深评审",
@@ -68,8 +72,8 @@ function noMutations(): DetailMutations {
 }
 
 /** 带 instanceId 的条目（experts 配置写径寻址键）。 */
-function idEntry(overrides: Partial<ExpertView> = {}): ExpertView {
-  return entry({ instanceId: "layer:project#code-reviewer", ...overrides } as Partial<ExpertView> as ExpertView);
+function idEntry(overrides: EntryOverrides = {}): ExpertView {
+  return entry({ instanceId: "layer:project#code-reviewer", ...overrides });
 }
 
 // ---- 纯逻辑面 ---------------------------------------------------------------
@@ -269,7 +273,7 @@ describe("ExpertDetailController（F2 双模式状态机）", () => {
   });
 
   it("保存成功：update 带全载荷 → 回查看态 + 专家换新 + Toast 热刷新", async () => {
-    let payload: ExpertDraft | undefined;
+    let payload: ExpertWireDraft | undefined;
     const updated = entry({ title: "首席评审" });
     const ctl = new ExpertDetailController({
       ...noMutations(),
@@ -536,7 +540,7 @@ describe("provider/model 成对编辑（1.10）", () => {
   });
 
   it("成对保存：整组进 update 载荷（热刷新 Toast 语义不变）", async () => {
-    let payload: ExpertDraft | undefined;
+    let payload: ExpertWireDraft | undefined;
     const ctl = new ExpertDetailController({
       ...noMutations(),
       update: async (_name, draft) => {
@@ -555,7 +559,7 @@ describe("provider/model 成对编辑（1.10）", () => {
   });
 
   it("清空两字段保存 → 载荷两键归缺（frontmatter 无键回落继承）", async () => {
-    let payload: ExpertDraft | undefined;
+    let payload: ExpertWireDraft | undefined;
     const ctl = new ExpertDetailController({
       ...noMutations(),
       update: async (_name, draft) => {
@@ -841,12 +845,12 @@ describe("experts 条目写径（1.5：Agent选项+工具写 experts，内容不
 
   it("保存（配置缝在场）：配置半写失败 = 停留编辑态 + Toast 透出错误", async () => {
     const ctl = new ExpertDetailController({
-      update: async () => entry({ instanceId: "layer:user#x" } as Partial<ExpertView> as ExpertView),
+      update: async () => entry({ instanceId: "layer:user#x" }),
       writeExpertsConfig: async () => {
         throw new Error("config rejected");
       },
     });
-    ctl.open(entry({ instanceId: "layer:user#x" } as Partial<ExpertView> as ExpertView));
+    ctl.open(entry({ instanceId: "layer:user#x" }));
     ctl.startEdit();
     await ctl.save();
     expect(ctl.getSnapshot().mode).toBe("edit");
@@ -854,7 +858,7 @@ describe("experts 条目写径（1.5：Agent选项+工具写 experts，内容不
   });
 
   it("保存（配置缝缺席 = 旧装配降级）：既有档案径不变（provider/model 随 update）", async () => {
-    let payload: ExpertDraft | undefined;
+    let payload: ExpertWireDraft | undefined;
     const ctl = new ExpertDetailController({
       update: async (_name, draft) => {
         payload = draft;
@@ -1050,7 +1054,7 @@ describe("writeExpertsConfig 生产装配缝（bug 5cf9768e）", () => {
         writes.push([id, patch]);
       });
       const ctl = new ExpertDetailController(mutations);
-      ctl.open(entry({ instanceId: "@dsh-forge/expert-squad#code-reviewer" } as Partial<ExpertView> as ExpertView));
+      ctl.open(entry({ instanceId: "@dsh-forge/expert-squad#code-reviewer" }));
       ctl.startEdit();
       ctl.setField("provider", "deepseek");
       ctl.setField("model", "reasoner");
@@ -1090,7 +1094,7 @@ function renderDialog(overrides: {
   return renderToStaticMarkup(
     React.createElement(ExpertDetailDialog, {
       controller: ctl,
-      allSkills: ["review", "tsc"],
+      allSkills: [{ name: "review" }, { name: "tsc" }],
     }),
   );
 }

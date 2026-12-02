@@ -25,15 +25,17 @@ function entry(overrides: Partial<ExpertView> = {}): ExpertView {
 }
 
 function renderPanel(overrides: Partial<ExpertPanelProps> = {}): string {
-  const props: ExpertPanelProps = {
+  // overrides = Partial 覆写夹具（合并后必填位由夹具兜底），显式收敛为完整 props。
+  const props = {
     phase: "ready",
     entries: [entry()],
     query: "",
     status: "all",
     onQueryChange: () => undefined,
     onStatusChange: () => undefined,
+    onOriginChange: () => undefined,
     ...overrides,
-  };
+  } as ExpertPanelProps;
   return renderToStaticMarkup(React.createElement(ExpertPanel, props));
 }
 
@@ -315,7 +317,7 @@ describe("openPluginConfigTab 导航序列", () => {
       textContent: node.text as string,
       click: () => {
         clicks.push(node.name as string);
-        node.on?.click?.();
+        (node.on as { click?: () => void } | undefined)?.click?.();
       },
     });
     const doc = {

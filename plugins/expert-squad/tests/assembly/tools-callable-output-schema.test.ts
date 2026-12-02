@@ -72,6 +72,9 @@ function makeDelegateDeps(): {
     skills: ["review"],
     origin: "user",
     enabled: true,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    sourcePath: "/fake/experts/code-reviewer.md",
+    instanceId: "user#code-reviewer",
   };
   const byKey = new Map([entry].map((e) => [e.name, e]));
   const service: ExpertsService = {

@@ -46,6 +46,9 @@ const baseEntry: ExpertEntry = {
   skills: ["review", "tsc"],
   origin: "user",
   enabled: true,
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  sourcePath: "/fake/experts/code-reviewer.md",
+  instanceId: "user#code-reviewer",
 };
 
 describe("compose 组装内核（agentPreset 通道）", () => {

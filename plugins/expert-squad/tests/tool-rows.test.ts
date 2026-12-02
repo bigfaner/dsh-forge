@@ -18,6 +18,7 @@ function upstreamRowOf(text: string, packageName: string): string | undefined {
   const block: string[] = [];
   for (let i = at + 1; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) break;
     if (/^\s*(-\s*)?id:/.test(line) || /name:\s*'@deepseek-ai\//.test(line)) break;
     if (line.trim()) block.push(line.trim());
   }

@@ -9,6 +9,7 @@ import {
   EXPERT_SQUAD_API_BASE,
   EXPERT_SQUAD_ENDPOINTS,
   type ConnectionLike,
+  type DelegateAssemblyState,
   type ExpertRoutesDeps,
   type FetchRouteLike,
   expertSquadRoute,
@@ -167,7 +168,7 @@ describe("expert-squad fetch 路由族（官方 fetch.register 契约镜像）",
   it("GET run-state：delegate 装配状态字段（delegateState dep 透传；未供给 = 字段缺席）", async () => {
     const withDelegate = {
       ...makeDeps(),
-      delegateState: (): unknown => ({ status: "registered" }),
+      delegateState: (): DelegateAssemblyState => ({ status: "registered" }),
     };
     const routes = expertSquadRoutes(withDelegate);
     const route = routes.find((r) => r.path === expertSquadRoute("run-state"))!;
@@ -185,7 +186,7 @@ describe("expert-squad fetch 路由族（官方 fetch.register 契约镜像）",
   it("GET list：查询门解析 workspace/includeDisabled，JSON 应答", async () => {
     const deps = makeDeps();
     const [route] = expertSquadRoutes(deps);
-    const res = await route.fetch(
+    const res = await route!.fetch(
       new Request(
         "http://host/api/expert-squad/list?workspace=C%3A%5Cws%5Ca&includeDisabled=true",
       ),
@@ -202,7 +203,7 @@ describe("expert-squad fetch 路由族（官方 fetch.register 契约镜像）",
   it("GET list：缺 workspace → 400 文本，handler 不运行", async () => {
     const deps = makeDeps();
     const [route] = expertSquadRoutes(deps);
-    const res = await route.fetch(
+    const res = await route!.fetch(
       new Request("http://host/api/expert-squad/list"),
     );
     expect(res.status).toBe(400);
@@ -213,7 +214,7 @@ describe("expert-squad fetch 路由族（官方 fetch.register 契约镜像）",
   it("GET get：key+workspace 查询门，handler 收到显式 workspace", async () => {
     const deps = makeDeps();
     const [, route] = expertSquadRoutes(deps);
-    const res = await route.fetch(
+    const res = await route!.fetch(
       new Request(
         "http://host/api/expert-squad/get?workspace=C%3A%5Cws&key=code-reviewer",
       ),
@@ -313,7 +314,7 @@ describe("expert-squad fetch 路由族（官方 fetch.register 契约镜像）",
   it("handler 抛业务错（键不存在）→ 400 文本（annotutor 先例同型）", async () => {
     const deps = makeDeps();
     const [, route] = expertSquadRoutes(deps);
-    const res = await route.fetch(
+    const res = await route!.fetch(
       new Request("http://host/api/expert-squad/get?workspace=C%3A%5Cws&key=ghost"),
     );
     expect(res.status).toBe(400);

@@ -35,7 +35,7 @@ function evalBundleAsClassicScript(): Registration[] {
   const previousLoader = globals.__ModuleLoader__;
   // Node 求值环境无 window——classic <script> 语义里 window 即全局对象，别名补齐
   const previousWindow = globals.window;
-  globals.window = globals;
+  (globals as Record<string, unknown>).window = globals;
   globals.__ModuleLoader__ = {
     load: (r: Registration) => registrations.push(r),
   };

@@ -171,7 +171,7 @@ describe("applyExpertToolWhitelist（畸形载荷与 fail-open——崩溃判例
       applyExpertToolWhitelist({ agent: makeAgent({ restrictThrows: new Error("x") }).agent }, allowOf(), vi.fn()),
     ];
     for (const r of returns) {
-      const isPromise = r !== undefined && typeof (r as PromiseLike<unknown>).then === "function";
+      const isPromise = r !== undefined && typeof (r as unknown as PromiseLike<unknown>).then === "function";
       expect(isPromise).toBe(false);
     }
   });

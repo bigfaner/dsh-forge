@@ -109,7 +109,7 @@ describe("官方注册面契约：8 员工具定义可被 ctx.tools.register 接
 
   for (const name of EXPERT_TOOLS) {
     describe(name, () => {
-      const tool = makeTools()[name];
+      const tool = makeTools()[name]!;
 
       it("parameters 过官方 assertObjectJsonSchema", () => {
         expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
@@ -135,16 +135,18 @@ describe("官方注册面契约：8 员工具定义可被 ctx.tools.register 接
     await refresh();
     for (const def of Object.values(makeTools())) {
       expect(typeof def.output.render).toBe("function");
-      const sample =
-        def.name === "list_experts"
-          ? { experts: [] }
-          : def.name === "list_tools"
-            ? { tools: [] }
-            : def.name === "list_skills"
-              ? { skills: [] }
-              : def.name === "rename_expert"
-                ? { name: "x", path: "p" }
-                : { name: "x", path: "p", enabled: true };
+      let sample: Parameters<ExpertToolDefinition["output"]["render"]>[1];
+      if (def.name === "list_experts") {
+        sample = { experts: [] };
+      } else if (def.name === "list_tools") {
+        sample = { tools: [] };
+      } else if (def.name === "list_skills") {
+        sample = { skills: [] };
+      } else if (def.name === "rename_expert") {
+        sample = { name: "x", path: "p" };
+      } else {
+        sample = { name: "x", path: "p", enabled: true };
+      }
       const blocks = def.output.render({}, sample);
       expect(Array.isArray(blocks)).toBe(true);
       expect(blocks.length).toBeGreaterThan(0);
@@ -615,7 +617,10 @@ describe("list_tools / list_skills — 白名单键名取数面", () => {
         t,
       ]),
     );
-    const result = (await tools.list_tools!.execute({})) as { tools: unknown[]; note?: string };
+    const result = (await tools.list_tools!.execute({})) as {
+      tools: { name: string; description: string; source: string }[];
+      note?: string;
+    };
     expect(result.tools).toEqual([]);
     const rendered = (tools.list_tools!.output.render({}, result)[0] as { text: string }).text;
     expect(rendered).toContain("absent");
@@ -650,7 +655,10 @@ describe("list_tools / list_skills — 白名单键名取数面", () => {
         t,
       ]),
     );
-    const result = (await tools.list_skills!.execute({})) as { skills: unknown[]; note?: string };
+    const result = (await tools.list_skills!.execute({})) as {
+      skills: { name: string; description: string; source: string }[];
+      note?: string;
+    };
     expect(result.skills).toEqual([]);
     const rendered = (tools.list_skills!.output.render({}, result)[0] as { text: string }).text;
     expect(rendered).toContain("absent");
@@ -709,7 +717,7 @@ function makePresetFace(ids: string[], opts?: { releaseThrows?: (id: string) => 
 describe("list_tools / list_skills — 全模式并集视图（bug 6337a936）", () => {
   it("list_tools 并集 = 全局视图 + 逐 preset scope 视图，按 name 去重（description 取先见者），租约用后 dispose", async () => {
     const presets = makePresetFace(["hr", "dev"]);
-    const calls: (string | undefined)[] = [];
+    const calls: (object | undefined)[] = [];
     const tools = Object.fromEntries(
       createExpertTools({
         registry,
@@ -765,7 +773,7 @@ describe("list_tools / list_skills — 全模式并集视图（bug 6337a936）",
 
   it("list_skills 并集 = 全局层 + 逐 preset scope 层（skills.list 携 cwd+scope），租约用后 dispose", async () => {
     const presets = makePresetFace(["hr"]);
-    const calls: { cwd: string; scope?: string }[] = [];
+    const calls: { cwd: string; scope?: object }[] = [];
     const tools = Object.fromEntries(
       createExpertTools({
         registry,

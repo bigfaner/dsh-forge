@@ -8,8 +8,10 @@
     "emitDeclarationOnly": false,
     "sourceMap": false,
     "incremental": false,
-    "rootDir": "../../"
+    "rootDir": "../../",
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["shared", "tests/builtin-experts-load.test.ts"],
+  "include": ["host", "shared", "tests"],
   "exclude": []
 }
