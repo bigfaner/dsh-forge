@@ -1,10 +1,11 @@
 // convert_document tool 壳单测（装配面：schema 收窄 / 路由零业务逻辑 / typed error 归一 /
 // session.cwd 锚 / emitDiag 成功失败双路径 / lossless JSON 整值边界）。
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import { createConvertDocumentTool, parseConvertDocumentArgs, sessionCwdOf, renderConvertSummary, CONVERT_TOOL_NAME } from '../../../host/tools/convert-document.js'
 import { ConvertDocumentError, isConvertDocumentError } from '../../../host/convert/errors.js'
+import type { ConvertFsSeam } from '../../../host/convert/index.js'
 import type { MermaidToolDefinition, ToolExecFace } from '../../../host/faces.js'
 import { createMemoryFs } from '../convert/memory-fs.js'
 import { buildDocx, buildPdf } from '../convert/fixtures.js'
@@ -14,15 +15,30 @@ const CWD = WIN ? 'C:\\ws\\demo' : '/ws/demo'
 const abs = (...parts: string[]) => resolve(CWD, ...parts)
 const execAt = (cwd: string): ToolExecFace => ({ agent: { session: { id: 's-1', header: { cwd } } } })
 
+/** 依赖缝 spy（fs 三法 + emit）——前置校验拒绝时执行体不触达的零调用对账锚 */
+const spySeams = (): { fs: ConvertFsSeam; emit: ReturnType<typeof vi.fn> } => {
+  const fs = {
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+    mkdir: vi.fn(),
+  } as unknown as ConvertFsSeam
+  return { fs, emit: vi.fn() }
+}
+
 describe('入参校验（官方前置校验 + 方言外约束——defineTool 先 validate(args)）', () => {
   it.each([
     ['非对象入参', 'nope'],
     ['docRel 缺席', {}],
     ['docRel 非字符串', { docRel: 42 }],
     ['outRel 非字符串', { docRel: 'a.docx', outRel: 7 }],
-  ])('%s → 前置校验 ToolArgsError（执行体不触达）', async (_label, args) => {
-    const tool = createConvertDocumentTool()
+  ])('%s → 前置校验 ToolArgsError（执行体不触达——fs/emit spy 零调用）', async (_label, args) => {
+    const { fs, emit } = spySeams()
+    const tool = createConvertDocumentTool({ fs, emit })
     await expect(tool.execute(args as never, execAt(CWD))).rejects.toBeInstanceOf(ToolArgsError)
+    expect(fs.readFile).not.toHaveBeenCalled()
+    expect(fs.writeFile).not.toHaveBeenCalled()
+    expect(fs.mkdir).not.toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalled()
   })
 
   it.each([

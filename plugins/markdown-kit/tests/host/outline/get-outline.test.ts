@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import { parseMarkdownOutline } from '../../../host/outline/index.js'
 import {
@@ -19,6 +19,7 @@ import {
   parseGetOutlineArgs,
   renderOutline,
 } from '../../../host/tools/get-outline.js'
+import type { ConvertFsSeam } from '../../../host/convert/index.js'
 import { createMemoryFs } from '../convert/memory-fs.js'
 import type { ToolExecFace } from '../../../host/faces.js'
 
@@ -28,6 +29,16 @@ const WS = 'Z:\\ws'
 const wsFile = (rel: string): string => resolve(WS, rel)
 
 const execWithCwd = (cwd: string): ToolExecFace => ({ agent: { session: { header: { cwd } } } })
+
+/** 依赖缝 spy（fs 三法 + emit）——前置校验拒绝时执行体不触达的零调用对账锚 */
+const spySeams = (): { fs: ConvertFsSeam; emit: ReturnType<typeof vi.fn> } => {
+  const fs = {
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+    mkdir: vi.fn(),
+  } as unknown as ConvertFsSeam
+  return { fs, emit: vi.fn() }
+}
 
 /** 收集树内全部行号（按 line 集合断言——契约 GO 锚面） */
 function linesOf(nodes: ReturnType<typeof parseMarkdownOutline>['nodes']): number[] {
@@ -137,11 +148,16 @@ describe('get_outline 壳（schema 收窄 + cwd 锚 + fs 缝 + typed error + dia
     expect(renderOutline(value)[0].text).toContain('setext-style headings are not supported')
   })
 
-  it('形状非法（非对象 / docRel 缺席 / depth 非整数或非数值）→ 官方前置校验 ToolArgsError', async () => {
-    const tool = createGetOutlineTool()
-    for (const args of [undefined, {}, { docRel: 'a.md', depth: 1.5 }, { docRel: 'a.md', depth: '2' }]) {
+  it('形状非法（非对象 / docRel 缺席 / docRel 非字符串 / depth 非整数或非数值）→ 官方前置校验 ToolArgsError（执行体不触达——fs/emit spy 零调用）', async () => {
+    const { fs, emit } = spySeams()
+    const tool = createGetOutlineTool({ fs, emit })
+    for (const args of [undefined, {}, { docRel: 42 }, { docRel: 'a.md', depth: 1.5 }, { docRel: 'a.md', depth: '2' }]) {
       await expect(tool.execute(args as never, execWithCwd(WS))).rejects.toBeInstanceOf(ToolArgsError)
     }
+    expect(fs.readFile).not.toHaveBeenCalled()
+    expect(fs.writeFile).not.toHaveBeenCalled()
+    expect(fs.mkdir).not.toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalled()
   })
 
   it('方言外约束在执行点：docRel 空白 / depth 越界（0 或 7）→ ERR_INVALID_ARGS', async () => {
