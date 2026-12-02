@@ -51,7 +51,7 @@ async function mount(corpus: Record<string, string>) {
   disposers.push(
     knowledgePlugin(
       {
-        tools: { register: (d) => (registeredTools.push(d), () => undefined) },
+        tools: { register: (d) => (registeredTools.push(d as unknown as KnowledgeToolDefinition), () => undefined) },
         systemPrompt: { section: (s) => (sections.push(s), () => undefined) },
         reflect: {
           get: () => undefined,

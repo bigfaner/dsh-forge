@@ -17,7 +17,6 @@ import knowledgePlugin from '../../../plugins/knowledge/host/index.js'
 import type {
   KnowledgeContextFace,
   KnowledgePromptSection,
-  KnowledgeToolDefinition,
 } from '../../../plugins/knowledge/host/tools/index.js'
 import type { KnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
 import { openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
@@ -35,15 +34,24 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
+/** 注册 tool 收集面（注册缝 union 形状——name/object 根 schema/描述/输出渲染/执行体） */
+interface RegisteredToolFace {
+  readonly name: string
+  readonly description: string
+  readonly parameters: { readonly type?: unknown }
+  readonly output: { readonly render: unknown }
+  execute(args: unknown, exec: unknown): Promise<unknown>
+}
+
 /** 结构化 ctx 子面收集器（faces.ts 官方面结构兼容——记录注册/段/provide/诊断流） */
 function fakeCtx(): {
   ctx: KnowledgeContextFace
-  tools: KnowledgeToolDefinition[]
+  tools: RegisteredToolFace[]
   sections: KnowledgePromptSection[]
   provides: Map<string, unknown>
   diag: DiagEventPayload[]
 } {
-  const tools: KnowledgeToolDefinition[] = []
+  const tools: RegisteredToolFace[] = []
   const sections: KnowledgePromptSection[] = []
   const provides = new Map<string, unknown>()
   const diag: DiagEventPayload[] = []
