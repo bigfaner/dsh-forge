@@ -128,6 +128,12 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('禁止连推多态')
   })
 
+  it('裁决问询顺序：先在响应消息描述、再 ask_user_question 批量提问（主会话；子会话裁剪版不含）', () => {
+    expect(MAIN_RENDER).toContain('先在本轮响应消息正文里逐项写清背景、待裁决点与各选项的影响，再调 `ask_user_question` 把本轮全部待裁决项一次打包发出')
+    expect(MAIN_RENDER).toContain('也不把一项裁决拆成多轮逐个提问')
+    expect(renderSpecPipelineSection({ subagent: true })).not.toContain('裁决问询顺序')
+  })
+
   it('常驻段瘦身（7.1）：大需求/里程诊断条目移除（迁 forge:spec-state 起步规则）；进入指引在（主会话；子会话裁剪版不含总纲词汇）', () => {
     expect(MAIN_RENDER).not.toContain('大需求走 Roadmap/Milestone')
     expect(MAIN_RENDER).not.toContain('Roadmap')
