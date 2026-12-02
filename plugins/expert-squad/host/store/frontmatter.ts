@@ -5,9 +5,14 @@
 // 见 review-tech-report §组装内核）；同层撞名拒绝；name 建档后不可改。
 
 import matter from "gray-matter";
+import type { ReasoningEffortLevel } from "@dsh-forge/lib-api/dto/forge";
 
-/** 推理档位（proposal expert-squad-default-routing：固定三值，缺省 = 不下发 effort） */
-export type ExpertReasoning = "low" | "medium" | "high";
+/**
+ * 推理档位（spec expert-profile-contract-to-lib：改引 lib/api 契约同源取型——
+ * dto/forge 的 ReasoningEffortLevel（Exclude<ReasoningLevel, "default">），上游收窄/扩档
+ * 编译期同源红/绿；缺省 = 不下发 effort，语义不变）。
+ */
+export type ExpertReasoning = ReasoningEffortLevel;
 
 export const EXPERT_REASONING_LEVELS: readonly ExpertReasoning[] = ["low", "medium", "high"];
 

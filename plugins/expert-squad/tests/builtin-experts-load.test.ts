@@ -16,6 +16,14 @@ import { describe, expect, it } from "vitest";
 import { ExpertsRegistry } from "../host/registry.js";
 import type { ExpertRoot } from "../host/store/scan.js";
 import type { ExpertProfile } from "@dsh-forge/lib-api/expert-squad";
+import type { ExpertRecord } from "../host/store/frontmatter.js";
+
+// 编译期断言（spec expert-profile-contract-to-lib）：ExpertRecord 可赋值给 ExpertProfile
+// ——可变数组 string[] 经结构兼容吸收进 readonly 面；契约漂移即本文件类型门编译红
+//（tsconfig.test.json 承接）。
+type ExpertRecordAssignableToExpertProfile = ExpertRecord extends ExpertProfile ? true : never;
+const _expertRecordAssignableToExpertProfile: ExpertRecordAssignableToExpertProfile = true;
+void _expertRecordAssignableToExpertProfile;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGINS_ROOT = resolve(HERE, "..", "..");
