@@ -40,11 +40,11 @@ describe("grilling SKILL.md 快照契约", () => {
     expect(doc).not.toContain("doc_path");
   });
 
-  it("不含文档落点与注册路径描述，指向协作状态注入的成文位置", () => {
+  it("不含文档落点与注册路径描述，指向 Spec 状态段注入的成文位置", () => {
     expect(doc).not.toContain(".forge/specs");
     expect(doc).not.toContain("forge:pipeline");
     expect(doc).not.toContain("{{");
-    expect(doc).toContain("协作状态注入的「成文位置」「slug 取值」为准");
+    expect(doc).toContain("Spec 状态段注入的「成文位置」「slug 取值」为准");
   });
 
   it("tiers 封闭词表 token 在位（ui | api | pure-logic | docs）", () => {
