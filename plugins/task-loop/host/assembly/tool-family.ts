@@ -145,7 +145,7 @@ export function reviewExpertsPresent(ctx: unknown): boolean {
 }
 
 /**
- * 单装工具族装配：11 员工具定义 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+ * 单装工具族装配：12 员工具定义 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
  * projectKey 路由 = exec 会话 cwd → deriveProjectKey 本地派生（db 单源——cwd 缺席 =
  * WorkspaceNotRegisteredError typed 拒绝）。
  */

@@ -261,7 +261,7 @@ function declareTaskLoopDirKeys(ctx: unknown, diag: (line: string, level?: DiagL
  * 已声明属性名从其键集读出。
  */
 export function withUnknownKeyDrop(definition: TaskToolDefinitionFace): TaskToolDefinitionFace {
-  const declared = new Set(Object.keys(definition.parameters.properties));
+  const declared = new Set(Object.keys(definition.parameters.properties as object));
   return {
     ...definition,
     execute: async (args: unknown, exec: TaskToolExecFace): Promise<unknown> => {

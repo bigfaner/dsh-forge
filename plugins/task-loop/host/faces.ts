@@ -1,7 +1,9 @@
 // 结构化最小面（定位：业务——插件对 dsh 宿主服务的消费形状锚定；knowledge 同型）。
-// 与 core/index.ts 的 CoreContextFace 同一纪律：插件不依赖 dsh 运行时包
-// （@deepseek-ai/* / cordis），仅以结构化子面消费官方面——真实现
+// 与 core/index.ts 的 CoreContextFace 同一纪律：官方面仅以结构化子面消费——真实现
 // （ToolRuntime / SystemPrompt / 真 Context）结构兼容，运行期由 profile 装配注入。
+// 官方包依赖口径：@deepseek-ai/dsh-tools 为定义期 devDependency（工具经 defineTool
+// 定义），打包外置、由宿主运行期解析同源份；本面锚定的其余运行期官方面（ToolRuntime /
+// SystemPrompt / Session 等）仍走结构化子面，零运行时包 import。
 // 对 core 的唯一依赖 = forgeTasks 服务接口类型（contracts 单一来源），
 // 零实现级 import（可独立发版前提）。参数 schema 面恒取官方 enforced subset 标量形
 // （string/integer/number/boolean + 数组）——嵌套负载（gate/include/vars）在 tool 面

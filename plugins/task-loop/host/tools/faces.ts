@@ -26,43 +26,13 @@ export interface TaskToolExecFace {
 }
 
 /**
- * 注册面 tool 定义（官方 ToolDefinition 消费子面——name/description 直接取官方面；
- * parameters/output.schema 为编译后 JSON Schema（迁移完成前未迁工具仍为手写字面量），
- * render 文本块取官方 ContentBlock 的 text 子面）。defineTool 产物结构兼容（经投影收窄，
- * 见各 create*Tool 工厂）。
+ * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
+ * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
+ * TaskToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
  */
-export interface TaskToolDefinitionFace extends Pick<ToolDefinition, "name" | "description"> {
-  /** 编译后参数 JSON Schema（官方 enforced subset；type 固定 object 根） */
-  readonly parameters: {
-    readonly type: "object";
-    readonly properties: Readonly<
-      Record<
-        string,
-        {
-          readonly type: "string" | "integer" | "number" | "boolean" | "array" | "object";
-          readonly items?: unknown;
-          readonly properties?: Readonly<Record<string, unknown>>;
-          readonly enum?: readonly string[];
-          readonly minimum?: number;
-          readonly maximum?: number;
-          /** 数组节点最小项数（方言外约束——迁移完成后降执行点退役） */
-          readonly minItems?: number;
-          readonly description: string;
-        }
-      >
-    >;
-    readonly required?: readonly string[];
-    /** 顶层严格（schema 外的键不识别——task-tools-redesign 阶段一收口） */
-    readonly additionalProperties?: boolean;
-  };
-  readonly output: {
-    /** 原始 JSON Schema（官方 enforced subset；registry 对成功值强制校验） */
-    readonly schema: unknown;
-    /** 已验证规范化值 → 模型可见内容（纯投影） */
-    render(args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[];
-  };
+export type TaskToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
   execute(args: unknown, exec: TaskToolExecFace): Promise<unknown>;
-}
+};
 
 /**
  * 会话身份注入（bug e7e6a3bc——a033636f 家族共性：官方 ToolRunContext 面字段映射不完整）：
