@@ -283,12 +283,12 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       const browse = rt.registeredTools.find((t) => t.name === 'knowledge_browse')
       const result = (await browse?.execute(
         { domain: 'lessons', rogue: 'x', extra: 1 },
-        { agent: { session: { id: 's', header: { cwd: wsDir } } } },
+        { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1],
       )) as { entries?: unknown[] }
       expect(result).toMatchObject({ entries: [] })
       // 形状违规仍由官方前置校验拒（domain 缺席——ToolArgsError），丢弃层不吞前置校验
       await expect(
-        browse?.execute({ rogue: 'x' }, { agent: { session: { id: 's', header: { cwd: wsDir } } } }),
+        browse?.execute({ rogue: 'x' }, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1]),
       ).rejects.toThrow()
       dispose()
     } finally {
@@ -316,11 +316,11 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
       // 绑定命中：解析出 p-9 注入服务 query（未注册项目 → 服务面 fail-loud，零命中面以桩路径验证）
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } }),
+        search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/项目不存在/)
       // 绑定缺席：同表下其它 cwd 拒绝
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } }),
+        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {
@@ -341,14 +341,14 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       await service.registerProject({ wsPath: wsDir, projectId: 'p-reg' }) // 注册行唯一写径（host 回填径同型）
       const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
       // cwd 命中注册行 → 解析出 p-reg 注入服务（空知识库零命中、不抛 not bound）
-      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } })) as {
+      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1])) as {
         content?: string
       }
       expect(result).toBeDefined()
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 注册行缺席的 cwd 仍 not bound（失败口径不变）
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } }),
+        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {
@@ -370,12 +370,12 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       await service.registerProject({ wsPath: wsDir, projectId: 'p-wt' }) // 只落主检出注册行
       const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
       // worktree cwd → 解析出 p-wt 注入服务（空知识库零命中，不抛 not bound）
-      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: worktree } } } })) as unknown
+      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: worktree } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1])) as unknown
       expect(result).toMatchObject({ hint: expect.any(String), hits: expect.any(Array) })
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 主检出外非 worktree 路径失败口径不变
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } }),
+        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {

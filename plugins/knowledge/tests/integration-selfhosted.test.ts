@@ -73,7 +73,7 @@ async function mount(corpus: Record<string, string>) {
     sessionId: 'sess-int-1',
     wsDir,
     knowledgeDir,
-    exec: { agent: { session: { id: 'sess-int-1', header: { cwd: wsDir } } } },
+    exec: { agent: { session: { id: 'sess-int-1', header: { cwd: wsDir } } } } as unknown as Parameters<ToolDefinition['execute']>[1],
   }
 }
 
@@ -166,7 +166,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     const search = tools.find((t) => t.name === 'knowledge_search')
     if (search === undefined) throw new Error('knowledge_search 未注册')
     await expect(
-      search.execute({}, { agent: { session: { id: 'sess-x', header: { cwd: 'C:\\definitely\\not\\bound' } } } }),
+      search.execute({}, { agent: { session: { id: 'sess-x', header: { cwd: 'C:\\definitely\\not\\bound' } } } } as unknown as Parameters<ToolDefinition['execute']>[1]),
     ).rejects.toThrow(/not bound/)
     const groups = await service.sessionRecall({ projectId, sessionId: 'sess-x' })
     expect(groups).toHaveLength(0) // 失败于解析点，未触服务——无日志行

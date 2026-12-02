@@ -15,6 +15,7 @@ import knowledgePlugin, { KNOWLEDGE_SERVICE_NAME } from '../../host/index.js'
 import { validateJsonSchemaValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { BrowseKnowledgeService } from '../../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import type { KnowledgeContextFace } from '../../host/tools/index.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
@@ -87,7 +88,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
     try {
       const wsDir = join(root, 'ws')
       mkdirSync(wsDir, { recursive: true })
-      const dispose = knowledgePlugin(rt.ctx(), {
+      const dispose = knowledgePlugin(rt.ctx() as KnowledgeContextFace, {
         dbFile: rt.dbFile(),
         projects: [{ wsPath: wsDir, projectId: 'p-asm' }],
       })
@@ -113,7 +114,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         const seen: unknown[] = []
         const methodTable = service as unknown as Record<string, (q: unknown) => Promise<unknown>>
         for (const method of ['write', 'read', 'readAbstract', 'browseEntries', 'search', 'supersedeEntry', 'reinstateEntry']) {
-          const original = methodTable[method]
+          const original = methodTable[method]!
           methodTable[method] = async (q: unknown) => {
             seen.push(q)
             return original.call(service, q)
@@ -122,7 +123,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         // 注册行落自持注册表（服务面写径——绑定解析后项目须在场，未注册 = fail-loud）
         await service.registerProject({ wsPath: wsDir, projectId: 'p-asm' })
 
-        const EXEC = { agent: { session: { id: 's-1', header: { cwd: wsDir } } } }
+        const EXEC = { agent: { session: { id: 's-1', header: { cwd: wsDir } } } } as unknown as Parameters<ToolDefinition['execute']>[1]
 
         // 写两员真实条目（读/摘要/浏览/检索/归并/逆向全部以真实条目供数——零命中假阳被排除）。
         // knowledge_write 先行：必要性三问全 true 过门，written 回执携带 slug id 供后续员消费。
