@@ -9,7 +9,8 @@ import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createKnowledgeRegistry, openKnowledgeDatabase } from '../host/storage/index.js'
 import knowledgePlugin from '../host/index.js'
-import type { KnowledgePromptSection, KnowledgeToolDefinition } from '../host/tools/index.js'
+import type { KnowledgePromptSection } from '../host/tools/index.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { EntryAbstract, SearchHit } from '../host/service/index.js'
 import type { BrowseKnowledgeService } from '../host/service/index.js'
 
@@ -43,7 +44,7 @@ async function mount(corpus: Record<string, string>) {
 
   // ② 插件装配（config 静态绑定表 = 两级解析第一级；tools/systemPrompt 桩捕获注册面；
   //    provide 捕获 'knowledge' 服务——host 桥面世消费面同构）
-  const registeredTools: KnowledgeToolDefinition[] = []
+  const registeredTools: ToolDefinition[] = []
   const sections: KnowledgePromptSection[] = []
   const provided = new Map<string, unknown>()
   const projectId = 'p-int-1'
@@ -51,7 +52,7 @@ async function mount(corpus: Record<string, string>) {
   disposers.push(
     knowledgePlugin(
       {
-        tools: { register: (d) => (registeredTools.push(d as unknown as KnowledgeToolDefinition), () => undefined) },
+        tools: { register: (d) => (registeredTools.push(d), () => undefined) },
         systemPrompt: { section: (s) => (sections.push(s), () => undefined) },
         reflect: {
           get: () => undefined,

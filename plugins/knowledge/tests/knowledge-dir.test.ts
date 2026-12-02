@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { defaultKnowledgeDirOf, resolveKnowledgeDir } from '../host/knowledge-dir.js'
 import knowledgePlugin, { KNOWLEDGE_SERVICE_NAME } from '../host/index.js'
-import type { KnowledgePromptSection, KnowledgeToolDefinition, KnowledgeContextFace } from '../host/tools/index.js'
+import type { KnowledgePromptSection, KnowledgeContextFace } from '../host/tools/index.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { BrowseKnowledgeService } from '../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
@@ -59,7 +60,7 @@ function makeRt(): {
   const provided = new Map<string, unknown>()
   const diagEvents: DiagEventPayload[] = []
   const ctx = (): KnowledgeContextFace => ({
-    tools: { register: (_d: KnowledgeToolDefinition) => () => {} },
+    tools: { register: (_d: ToolDefinition) => () => {} },
     systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
     emit: (_event: string, payload: unknown) => {
       diagEvents.push(payload as DiagEventPayload)

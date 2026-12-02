@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import knowledgePlugin, { KNOWLEDGE_DIR_ENTRIES } from '../host/index.js'
 import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs, type ForgeDirSources, type ForgeDirs } from '@dsh-forge/lib-path'
-import type { KnowledgePromptSection, KnowledgeToolDefinition } from '../host/tools/index.js'
+import type { KnowledgePromptSection } from '../host/tools/index.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 // 自持存储锚摘除（hermetic——plugin.test.ts 同口径）：装配走显式 dbFile。
 const prevEnv = { DSH_HOME: process.env.DSH_HOME, DSH_FORGE_TASKS_HOME: process.env.DSH_FORGE_TASKS_HOME }
@@ -44,7 +45,7 @@ function makeCtx(overrides: CtxOverrides = {}): Record<string, unknown> {
         ? { provide: overrides.reflectProvide }
         : undefined
   return {
-    tools: { register: (_d: KnowledgeToolDefinition) => () => {} },
+    tools: { register: (_d: ToolDefinition) => () => {} },
     systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
     ...(reflect !== undefined ? { reflect } : {}),
   }
@@ -171,7 +172,7 @@ describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝�
       const ctx = makeCtx(overrides)
       const registered: string[] = []
       ctx.tools = {
-        register: (d: KnowledgeToolDefinition) => {
+        register: (d: ToolDefinition) => {
           registered.push(d.name)
           return () => {}
         },

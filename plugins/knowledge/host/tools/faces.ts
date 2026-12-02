@@ -1,8 +1,8 @@
 // 结构化最小面（定位：业务——插件对 dsh 宿主服务的消费形状锚定）。
-// 与官方插件的 Context Face 同一纪律：插件不依赖 dsh 运行时包
-// （@deepseek-ai/dsh-tools / dsh-system-prompt / cordis），仅以结构化子面
-// 消费官方面——真实现（ToolRuntime / SystemPrompt / 真 Context）结构兼容，
-// 运行期由 profile 装配注入。零 core 依赖（SC-2；1.7 A2 服务切换后服务面
+// 与官方插件的 Context Face 同一纪律：dsh-tools 仅为定义期 devDependency，
+// 打包外置、由宿主解析；宿主运行期服务仅以结构化子面消费——真实现
+// （ToolRuntime / SystemPrompt / 真 Context）结构兼容，运行期由 profile
+// 装配注入。零 core 依赖（SC-2；1.7 A2 服务切换后服务面
 // = 自有 'knowledge' 服务，本插件不再消费任何 forge 服务）。
 import type { KnowledgeAssembleContext } from '../service/session-prompt.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -11,24 +11,6 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 export interface TextContentBlock {
   readonly type: 'text'
   readonly text: string
-}
-
-/**
- * 参数 schema（注册面消费的编译后 JSON Schema 形状——官方
- * parameterSchemaSpecToJsonSchema 产物子集；type 固定 object 根）。
- */
-export interface ToolParametersSchema {
-  readonly type: 'object'
-  readonly properties: Readonly<Record<string, ToolParameterProperty>>
-  readonly required?: readonly string[]
-}
-
-/** 单个参数属性（官方 enforced JSON Schema subset 内的节点） */
-export interface ToolParameterProperty {
-  readonly type: 'string' | 'integer' | 'number' | 'boolean' | 'array'
-  /** 数组参数的元素类型（type: 'array' 时）；标量参数无此字段 */
-  readonly items?: { readonly type: 'string' | 'integer' | 'number' | 'boolean' }
-  readonly description: string
 }
 
 /** 会话头（官方 SessionHeader 子面：cwd = 会话创建时的工作目录 = 工作区根） */
@@ -81,28 +63,13 @@ export interface ToolExecFace {
   readonly agent?: ToolAgentFace
 }
 
-/** 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute） */
-export interface KnowledgeToolDefinition {
-  readonly name: string
-  readonly description: string
-  readonly parameters: ToolParametersSchema
-  readonly output: {
-    /** 原始 JSON Schema（官方 enforced subset；registry 对成功值强制校验） */
-    readonly schema: unknown
-    /** 已验证规范化值 → 模型可见内容（纯投影） */
-    render(args: unknown, value: unknown): readonly TextContentBlock[]
-  }
-  execute(args: unknown, exec: ToolExecFace): Promise<unknown>
-}
-
 /** dsh tools 服务子面（官方 ToolRuntime.register） */
 export interface ToolRegisterFace {
   /**
-   * 注册一枚 tool；返回注销器（Cordis effect disposer 同型）。参数 = 官方 ToolDefinition
-   * （defineTool 产物同形）∪ 本地 KnowledgeToolDefinition（未迁 defineTool 的手写定义
-   * 过渡态——schema 面宽为 unknown；迁毕由 faces 类型清理收敛为官方 ToolDefinition）。
+   * 注册一枚 tool；返回注销器（Cordis effect disposer 同型）。参数 = 官方
+   * ToolDefinition（defineTool 产物同形）。
    */
-  register(definition: ToolDefinition | KnowledgeToolDefinition): () => void
+  register(definition: ToolDefinition): () => void
 }
 
 /** dsh systemPrompt 服务子面（官方 SystemPrompt.section） */

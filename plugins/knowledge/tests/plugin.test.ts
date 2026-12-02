@@ -14,7 +14,8 @@ import { canonicalWsPath } from '../host/storage/registry.js'
 // 被测口径 = knowledge 派生键（lib projectKeyOf · canonical 基准 ws_path）
 const projectKeyOf = (wsPath: string): string => libProjectKeyOf(canonicalWsPath(wsPath))
 import type { KnowledgeAssembleContext } from '../host/index.js'
-import type { KnowledgePromptSection, KnowledgeToolDefinition } from '../host/tools/index.js'
+import type { KnowledgePromptSection } from '../host/tools/index.js'
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { BrowseKnowledgeService } from '../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
@@ -35,7 +36,7 @@ afterAll(() => {
 
 /** 临时 runtime：服务表 + 注册捕获 + provide 捕获 + disposer 记账（提示词两段均全局注册——section 捕获面统一） */
 class TempRuntime {
-  readonly registeredTools: KnowledgeToolDefinition[] = []
+  readonly registeredTools: ToolDefinition[] = []
   readonly sections: KnowledgePromptSection[] = []
   readonly provided = new Map<string, unknown>()
   private readonly disposed = { tools: 0, sections: 0 }
@@ -51,7 +52,7 @@ class TempRuntime {
   ctx() {
     return {
       tools: {
-        register: (d: KnowledgeToolDefinition) => {
+        register: (d: ToolDefinition) => {
           this.registeredTools.push(d)
           return () => {
             this.disposed.tools += 1
@@ -479,10 +480,19 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
 })
 
 describe('名形 pin（fix-19）：注册 tool 名全集匹配供应商工具名形', () => {
+  /** 官方件占位 tool（dsh ToolRuntime 同场注册面——全集迭代断言不区分来源） */
+  const placeholderTool: ToolDefinition = defineTool({
+    name: 'read_file',
+    description: 'official fixture placeholder',
+    parameters: {},
+    output: { schema: { type: 'object', additionalProperties: true }, render: () => [] },
+    execute: async () => ({}),
+  })
+
   it('全部注册 tool 名匹配 ^[a-zA-Z0-9_-]+$（OpenAI 兼容端点强校验名形——含官方件在场时亦然，防未来再犯）', () => {
     const rt = freshRt()
     // 官方件占位先行注册（dsh ToolRuntime 同场注册面——全集迭代断言不区分来源）
-    rt.ctx().tools.register({ name: 'read_file' } as KnowledgeToolDefinition)
+    rt.ctx().tools.register(placeholderTool)
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
     expect(rt.registeredTools.length, '官方占位 + 产品双 tool 同场').toBeGreaterThanOrEqual(3)
     for (const tool of rt.registeredTools) {

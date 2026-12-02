@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import knowledgePlugin from '../../host/index.js'
-import type { KnowledgeContextFace, KnowledgeToolDefinition } from '../../host/tools/index.js'
+import type { KnowledgeContextFace } from '../../host/tools/index.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { openKnowledgeDatabase } from '../../host/storage/index.js'
 import { resolveForgeRootOf, resolveKnowledgeDbFile } from '../../host/storage/paths.js'
 
@@ -97,9 +98,9 @@ describe('装配期全局注册消费点（index.ts，forge 根层级）', () =>
     mkdirSync(join(j.target, 'forge'), { recursive: true })
     // 反例：入口拼写的全局目录 ≠ 真实路径全局目录
     expect(join(entryForge, 'knowledge', 'global')).not.toBe(join(j.target, 'forge', 'knowledge', 'global'))
-    const tools: KnowledgeToolDefinition[] = []
+    const tools: ToolDefinition[] = []
     const ctx = {
-      tools: { register: (d: KnowledgeToolDefinition) => (tools.push(d), () => {}) },
+      tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
       systemPrompt: { section: (_s: unknown) => () => {} },
       reflect: {
         get: (name: string) => (name === 'dshHomePath' ? (segment: string) => join(j.entry, segment) : undefined),
