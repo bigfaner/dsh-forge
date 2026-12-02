@@ -304,7 +304,7 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
         // 设计产物目录 = spec 文档目录下的 design 子目录（绝对路径）
         ...(specsDir === undefined
           ? []
-          : [`- 设计产物落 ${designDirPathOf(specsDir, slug)}（design.md、ui-usage.md、api-usage.md、wireframe.md、prototype\\、api-handbook.md）。`]),
+          : [`- 设计产物落 ${designDirPathOf(specsDir, slug)}（必出：design.md、ui-usage.md（ui 档位）、api-usage.md（api 档位）；其余产物经用户确认后在委派简报中写明）。`]),
         "- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。",
         "- 拆解任务用 to-tasks 技能。",
         "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",

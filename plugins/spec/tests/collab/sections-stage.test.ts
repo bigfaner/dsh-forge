@@ -162,7 +162,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       "- **核心原则——最小必要**：只设计当前 spec 的 AC 所要求的东西，不为假想的将来预留，避免过度设计；好的设计必定优雅且简洁。",
       "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
       "- 设计站在使用方与调用方的角度：ui 档位出 ui-usage.md，api 档位出 api-usage.md（使用方式文档），以此检验设计好不好用。",
-      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（design.md、ui-usage.md、api-usage.md、wireframe.md、prototype\\、api-handbook.md）。`,
+      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（必出：design.md、ui-usage.md（ui 档位）、api-usage.md（api 档位）；其余产物经用户确认后在委派简报中写明）。`,
       "- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。",
       "- 拆解任务用 to-tasks 技能。",
       "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",

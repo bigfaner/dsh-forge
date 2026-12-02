@@ -22,7 +22,7 @@ describe("to-design SKILL.md 文本契约", () => {
 
   it("委派步骤：主会话指定产物存储位置，专家直接写到该路径", () => {
     expect(doc).toContain("delegate_expert");
-    expect(doc).toContain("产物的存储位置（`.forge/specs/{slug}/design/` 下的具体路径）");
+    expect(doc).toContain("`.forge/specs/{slug}/design/` 下的具体路径与形态");
     expect(doc).toContain("专家把产出直接写到该路径");
   });
 
@@ -69,22 +69,32 @@ describe("to-design SKILL.md 文本契约", () => {
     expect(doc).toContain("design/api-handbook.md");
   });
 
-  it("产物表：ui 档位出 design/ui-usage.md（ui-designer），api 档位出 design/api-usage.md（architect）", () => {
+  it("产物分必出与候选：ui-usage.md / api-usage.md 按档位必出；线框稿、原型、API 手册为候选", () => {
     expect(doc).toContain("design/ui-usage.md");
     expect(doc).toContain("design/api-usage.md");
-    expect(doc).toContain("ui-designer 产出");
-    expect(doc).toContain("architect 产出");
+    expect(doc).toContain("**候选**（经用户确认才出）");
     expect(doc).not.toContain("design/usage.md");
   });
 
-  it("SOP 不越界：不含设计方法，只传递阶段规则；汇总前复核产物已生成", () => {
+  it("做什么设计经用户确认：清单与名单先问用户，用户确认的产物必须交付；复核对照确认清单", () => {
+    expect(doc).toContain("经 ask_user_question 请用户确认清单与名单；用户确认的产物必须交付，用户增删即照改");
+    expect(doc).toContain("对照用户确认的产物清单逐项核对已生成，缺项不成文、不自行补写");
+  });
+
+  it("产物归谁写不写死：任务简报写明四项，档案不预设产物", () => {
+    expect(doc).toContain("每项产物由哪位专家写，在任务简报里写明，不在本技能固定");
+    expect(doc).toContain("任务简报写明四项");
+    expect(doc).not.toContain("ui-designer 产出");
+    expect(doc).not.toContain("architect 产出");
+  });
+
+  it("SOP 不越界：不含设计方法，只传递阶段规则", () => {
     expect(doc).not.toContain("每个典型场景配一个完整示例");
     expect(doc).not.toContain("## 设计原则");
-    expect(doc).toContain("指令须带上 Spec 状态段「设计与拆解规则」全文（核心原则：最小必要）");
-    expect(doc).toContain("汇总前按档位逐项核对下表产物已生成，缺项不成文");
+    expect(doc).toContain("Spec 状态段「设计与拆解规则」全文：核心原则是最小必要");
   });
 
   it("只出设计文档时使用方式文档照出", () => {
-    expect(doc).toContain("只落 design/design.md 与档位对应的使用方式文档（ui-usage.md / api-usage.md）");
+    expect(doc).toContain("只落 design/design.md 与档位对应的使用方式文档，不出候选产物");
   });
 });
