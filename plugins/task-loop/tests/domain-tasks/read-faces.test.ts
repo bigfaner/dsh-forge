@@ -82,7 +82,7 @@ describe("listTasks / taskStats / taskGraph", () => {
     // active 序：pending 在前，completed 殿后
     h.db.prepare(`UPDATE task_tasks SET task_status = 'completed' WHERE id = ?`).run(a.taskId);
     const cards2 = await listTasks(h.verbDeps, { projectKey: h.projectKey });
-    expect(cards2[0].localId).toBe(b.localId);
+    expect(cards2[0]!.localId).toBe(b.localId);
   });
 
   it("taskStats：total/byStatus 零计数态含 0 键 + unmetPending/gatedPending 同 scope 口径", async () => {
@@ -184,7 +184,7 @@ describe("queryTask / taskDetail / sessionLinks", () => {
     expect(cards[0]).toMatchObject({ sessionId: "link-sess", source: "link", claimedAt: expect.any(String) });
     const cards2 = await sessionLinks({ db: h.db }, { projectKey: h.projectKey, sessionId: "rec-sess" });
     expect(cards2).toHaveLength(1);
-    expect(cards2[0].source).toBe("record");
+    expect(cards2[0]!.source).toBe("record");
   });
 });
 

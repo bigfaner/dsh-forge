@@ -57,7 +57,6 @@ interface SnapshotShape {
     readonly actor: string;
     readonly created_at: string;
   }[];
-  readonly projectKey: string;
   readonly success: {
     readonly result: { readonly taskId: string; readonly status: string };
     readonly task: TaskRowProjection;
@@ -204,11 +203,11 @@ async function buildActual(): Promise<SnapshotShape> {
     });
 
     const readTasks = (id: string): TaskRowProjection =>
-      h.db.prepare(`SELECT id, slug, local_id, task_type, task_status, project_key, fix_of_task_id, updated_at FROM task_tasks WHERE id = ?`).get(id) as TaskRowProjection;
+      h.db.prepare(`SELECT id, slug, local_id, task_type, task_status, project_key, fix_of_task_id, updated_at FROM task_tasks WHERE id = ?`).get(id) as unknown as TaskRowProjection;
     const readSettlements = (): SettlementRowProjection[] =>
-      h.db.prepare(`SELECT id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at FROM task_settlements ORDER BY created_at, seq, id`).all() as SettlementRowProjection[];
+      h.db.prepare(`SELECT id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at FROM task_settlements ORDER BY created_at, seq, id`).all() as unknown as SettlementRowProjection[];
     const readRecords = (id: string): RecordRowProjection =>
-      h.db.prepare(`SELECT task_id, verb, from_status, to_status, actor, created_at FROM task_records WHERE task_id = ? AND verb = 'submit'`).get(id) as RecordRowProjection;
+      h.db.prepare(`SELECT task_id, verb, from_status, to_status, actor, created_at FROM task_records WHERE task_id = ? AND verb = 'submit'`).get(id) as unknown as RecordRowProjection;
 
     return normalize({
       projectKey: h.projectKey,

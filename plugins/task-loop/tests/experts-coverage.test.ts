@@ -61,6 +61,7 @@ describe("硬引用键覆盖门（expert-builtin-redistribution 迁移后快照�
     const files = existsSync(EXPERTS_DIR)
       ? readdirSync(EXPERTS_DIR).filter((n) => n.endsWith(".md")).map((n) => n.slice(0, -3))
       : [];
-    expect(new Set(files).difference(new Set(SNAPSHOT_KEYS))).toEqual(new Set());
+    // Set 基合差（ES2025 Set methods 之外的等价写法——目标 lib ES2023）
+    expect(new Set(files.filter((f) => !SNAPSHOT_KEYS.includes(f)))).toEqual(new Set());
   });
 });

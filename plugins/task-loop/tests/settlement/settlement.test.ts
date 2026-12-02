@@ -48,13 +48,13 @@ describe("submitTask 单事务两写（模块②终态）", () => {
     const rows = createSettlementRepo(h.db).listByTask(t.taskId);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ task_id: t.taskId, seq: 1, result: "success", commit_hash: "abc123", fix_root_id: null });
-    expect(JSON.parse(rows[0].ac_results_json)).toEqual([{ criterion: "判据一", met: true, evidence: "vitest run 12 passed" }]);
-    const evidence = JSON.parse(rows[0].evidence_json) as Record<string, unknown>;
+    expect(JSON.parse(rows[0]!.ac_results_json)).toEqual([{ criterion: "判据一", met: true, evidence: "vitest run 12 passed" }]);
+    const evidence = JSON.parse(rows[0]!.evidence_json!) as Record<string, unknown>;
     expect(Object.keys(evidence)).toEqual(["summary", "gates", "files", "fields"]);
     expect(evidence.summary).toBe("收口");
     expect(evidence.files).toEqual(["a.ts"]);
     expect(evidence.gates).toMatchObject({ test: true, coverage: 0.9 });
-    expect(rows[0].created_at).toBeTruthy();
+    expect(rows[0]!.created_at).toBeTruthy();
   });
 
   it("拆条即 RED：settlement INSERT 强制失败 → 任务终态迁移整体回滚（零半态）", async () => {
@@ -96,8 +96,8 @@ describe("submitTask 单事务两写（模块②终态）", () => {
     });
     const rows = createSettlementRepo(h.db).listByTask(t.taskId);
     expect(rows).toHaveLength(1);
-    expect(rows[0].result).toBe("blocked");
-    const evidence = JSON.parse(rows[0].evidence_json) as Record<string, unknown>;
+    expect(rows[0]!.result).toBe("blocked");
+    const evidence = JSON.parse(rows[0]!.evidence_json!) as Record<string, unknown>;
     expect(evidence.reason).toBe("测试红");
     expect(evidence.gates).toMatchObject({ test: false });
     expect(evidence.fields).toMatchObject({ blockClassification: { kind: "new-problem" } });

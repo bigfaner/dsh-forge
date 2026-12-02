@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createRunDagTasksHandler, nonTerminalSourcesOf } from "../../host/commands/run-dag-tasks.js";
 import { createStopDagTasksHandler, NO_ACTIVE_LOOP_TEXT } from "../../host/commands/stop-dag-tasks.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
-import type { TaskCard } from "@dsh-forge/lib-api/dto/forge";
+import type { TaskCard } from "../../host/domain/tasks/types.js";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
 
 // ─────────────────────────── fake 面 ───────────────────────────
@@ -48,7 +48,7 @@ function depsOf(cards: readonly TaskCard[], driver: LoopDriver, ask?: unknown) {
     driver,
     tasks: { listTasks: async () => cards },
     resolveProjectKey: () => "pk",
-    ...(ask !== undefined ? { ask } : {}),
+    ...(ask !== undefined ? { ask: ask as never } : {}),
   };
 }
 

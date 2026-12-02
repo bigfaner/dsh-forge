@@ -112,7 +112,9 @@ function dualFormDisposerOf(ctx: ReturnType<typeof fakeCtx>): (() => void) | und
 
 /** project 概览占用条目入座（集成形态裁决键——priority 0 拥有者；返回撤销器供卸载分支） */
 function seatProject(slots: ReturnType<typeof dualSlots>): () => void {
-  return slots.register({ name: SIDEBAR_RIGHT_PANE_TAB_SLOT, key: OVERVIEW_KEY, priority: PRIORITY_PROJECT_OVERVIEW_OWNER }, 'project-body')
+  return (
+    slots.register as (slot: { name: string; key: string; priority: number }, body: string) => () => void
+  )({ name: SIDEBAR_RIGHT_PANE_TAB_SLOT, key: OVERVIEW_KEY, priority: PRIORITY_PROJECT_OVERVIEW_OWNER }, 'project-body')
 }
 
 describe('概览 tab 双形态注册切换（裁决 1）', () => {

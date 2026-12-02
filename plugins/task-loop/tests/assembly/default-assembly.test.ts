@@ -111,7 +111,7 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     expect(record).not.toBeUndefined();
     expect(record!.ownerSessionId).toBe(OWNER);
     expect([...record!.takeoverSessions]).toEqual([TAKER]);
-    expect(record!.loopEnd).toBe("finished-all");
+    expect((record as unknown as { loopEnd: string }).loopEnd).toBe("finished-all");
     expect(record!.progress).toEqual({ completed: 1, pending: 0, blocked: 1 });
     // 阻塞信息现算：reason 取最新 blocked 结算、续跑说明取任务目录派生路径
     expect(record!.blockedInfo).toHaveLength(1);
@@ -288,8 +288,10 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     writeLoopState(harness, slugEarly, 7000, { verb: "timeout", scenario: "loop/timeout", status: "blocked", ownerSessionId: OWNER, takeoverSessions: [] });
     await harness.services.reconcile();
     expect(harness.registry.awaitingAll().map((r) => r.source.slug)).toEqual([slugEarly, slugLate]);
-    expect(harness.registry.awaitingBySlug(slugEarly)!.loopEnd).toBe("timeout");
-    expect(harness.registry.awaitingBySlug(slugLate)!.loopEnd).toBe("halted");
+    const early = harness.registry.awaitingBySlug(slugEarly)!;
+    const late = harness.registry.awaitingBySlug(slugLate)!;
+    expect((early as unknown as { loopEnd: string }).loopEnd).toBe("timeout");
+    expect((late as unknown as { loopEnd: string }).loopEnd).toBe("halted");
     harness.services.dispose();
   });
 });

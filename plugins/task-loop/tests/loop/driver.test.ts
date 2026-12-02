@@ -86,6 +86,7 @@ function card(slug: string, localId: string, over: Partial<TaskCard> = {}): Task
     prerequisites: [],
     sessionCount: 0,
     ...over,
+    containerSlug: over.containerSlug ?? slug,
   }
 }
 
@@ -110,9 +111,9 @@ function queryOf(status: TaskStatus, over: Partial<TaskSnapshot> = {}): QueryTas
     container: { slug: 'feat-x' },
     records:
       status === 'completed'
-        ? [{ verb: 'submit', toStatus: 'completed', summary: 'did the thing', commitHash: 'abc1234', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
+        ? [{ verb: 'submit', toStatus: 'completed', loopSourced: false, payload: { summary: 'did the thing', commitHash: 'abc1234' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
         : status === 'blocked'
-          ? [{ verb: 'submit', toStatus: 'blocked', reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'], actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
+          ? [{ verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'] }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
           : [],
   }
 }
@@ -122,7 +123,7 @@ function queryOfBlockedNoProgress(): QueryTaskResult {
   return {
     task: snapshot({ taskStatus: 'blocked' }),
     container: { slug: 'feat-x' },
-    records: [{ verb: 'submit', toStatus: 'blocked', reason: 'needs human verdict', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
+    records: [{ verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'needs human verdict' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
   }
 }
 
@@ -249,10 +250,11 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
         slug: input.slug,
         localId: 'fix-2',
         title: input.title,
-        taskType: input.type,
+        taskType: input.type ?? 'coding-fix',
         taskStatus: 'pending',
         prerequisites: [],
         sessionCount: 0,
+        containerSlug: input.slug,
       })
       return { taskId: 'fix-uuid', slug: input.slug, localId: 'fix-2', reused: false }
     },
@@ -277,16 +279,18 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
       const view = seenQueries.get(taskId)
       const rec = view?.records?.filter((r) => r.verb === 'submit').at(-1)
       if (rec === undefined) return undefined
+      // submit 载荷面读 payload（TaskRecordEntry v1 列面 note/payload 融合形）
+      const p = (rec.payload ?? {}) as { commitHash?: string; reason?: string; summary?: string; files?: string[] }
       return rec.toStatus === 'blocked'
         ? {
             result: 'blocked' as const,
-            ...(rec.commitHash !== undefined ? { commitHash: rec.commitHash } : {}),
-            evidence: { reason: rec.reason ?? '', ...(rec.files !== undefined ? { files: rec.files } : {}) },
+            ...(p.commitHash !== undefined ? { commitHash: p.commitHash } : {}),
+            evidence: { reason: p.reason ?? '', ...(p.files !== undefined ? { files: p.files } : {}) },
           }
         : {
             result: 'success' as const,
-            ...(rec.commitHash !== undefined ? { commitHash: rec.commitHash } : {}),
-            evidence: { summary: rec.summary ?? '', ...(rec.files !== undefined ? { files: rec.files } : {}) },
+            ...(p.commitHash !== undefined ? { commitHash: p.commitHash } : {}),
+            evidence: { summary: p.summary ?? '', ...(p.files !== undefined ? { files: p.files } : {}) },
           }
     },
   }
@@ -522,7 +526,10 @@ function build(options: {
         }
       : {}),
     ...(options.expertsPresent !== undefined ? { expertsPresent: options.expertsPresent } : {}),
-    ...(options.settings !== undefined ? { settings: { get: async () => options.settings } } : {}),
+    ...(options.settings !== undefined
+      ? // 窄面替身：driver 只消费 settings.get 的 flywheel 子面
+        { settings: { get: async () => options.settings as never } }
+      : {}),
     ...(options.containerDirOf !== undefined ? { containerDirOf: options.containerDirOf } : {}),
     escalation: {
       escalate: async (e) => {
@@ -1100,6 +1107,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       taskStatus: 'completed',
       prerequisites: [],
       sessionCount: 0,
+      containerSlug: 'feat-x',
       sourceTask: { slug: 'feat-x', localId: '0' }, // fixDerived 单源 = fix_of_task_id 在场（类型判别退役）
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
@@ -1129,6 +1137,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       taskStatus: 'completed',
       prerequisites: [],
       sessionCount: 0,
+      containerSlug: 'feat-x',
       sourceTask: { slug: 'feat-x', localId: '0' }, // fixDerived 单源 = fix_of_task_id 在场（类型判别退役）
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
@@ -1325,11 +1334,14 @@ describe('blocked 结算分支（图 C）', () => {
         {
           verb: 'submit',
           toStatus: 'blocked',
-          reason: 'tests hang on flaky selector',
+          loopSourced: false,
+          payload: {
+            reason: 'tests hang on flaky selector',
+            ...(over.commitHash !== undefined ? { commitHash: over.commitHash } : {}),
+            ...(over.files !== undefined ? { files: over.files } : {}),
+          },
           actor: 'plugin-tool',
           createdAt: '2026-10-11T01:00:00.000Z',
-          ...(over.commitHash !== undefined ? { commitHash: over.commitHash } : {}),
-          ...(over.files !== undefined ? { files: over.files } : {}),
         },
       ],
     }
@@ -2703,7 +2715,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
           task: snapshot({ taskStatus: 'blocked' }),
           container: { slug: 'feat-x' },
           records: [
-            { verb: 'submit', toStatus: 'blocked', reason: fullReason, files: ['packages/x/src/changed.ts'], actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
+            { verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: fullReason, files: ['packages/x/src/changed.ts'] }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
           ],
         },
       ],
@@ -3180,7 +3192,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
       task: snapshot({ taskStatus: 'blocked' }),
       container: { slug: 'feat-x' },
       records: [
-        { verb: 'submit', toStatus: 'blocked', reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'], actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
+        { verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'] }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
       ],
     }
   }
@@ -3703,7 +3715,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
       task: snapshot({ taskStatus: 'blocked' }),
       container: { slug: 'feat-x' },
       records: [
-        { verb: 'submit', toStatus: 'blocked', reason: 'needs human verdict', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
+        { verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'needs human verdict' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
       ],
     })
     const built = build({
@@ -3849,7 +3861,7 @@ describe('3c 回归：循环生命周期归属会话无关（host registry 独�
     const queryBlockedNoProgress = (): QueryTaskResult => ({
       task: snapshot({ taskStatus: 'blocked' }),
       container: { slug: 'feat-x' },
-      records: [{ verb: 'submit', toStatus: 'blocked', reason: 'needs human verdict', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
+      records: [{ verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'needs human verdict' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
     })
     const built = build({
       claim: [claimed('2.5'), claimed('2.6'), NO_TASK],
@@ -3878,7 +3890,7 @@ describe('cwd 钉定（1.14 判例修复——worker 会话未钉定 worktree、
   const queryCompletedNoCommit = (): QueryTaskResult => ({
     task: snapshot({ taskStatus: 'completed' }),
     container: { slug: 'feat-x' },
-    records: [{ verb: 'submit', toStatus: 'completed', summary: 'did the thing', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
+    records: [{ verb: 'submit', toStatus: 'completed', loopSourced: false, payload: { summary: 'did the thing' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
   })
 
   it('start 携带 worktree：LoopRecord.worktree 登记 + spawn 请求携带 workspaceCwd（钉定 = 发起循环的检出）', async () => {
@@ -4285,7 +4297,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
       task: snapshot({ taskStatus: 'blocked' }),
       container: { slug: 'feat-x' },
       records: [
-        { verb: 'submit', toStatus: 'blocked', reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'], actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
+        { verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'tests hang on flaky selector', files: ['packages/x/src/changed.ts'] }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' },
       ],
     }
   }
@@ -4849,7 +4861,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     return {
       task: snapshot({ taskStatus: 'blocked' }),
       container: { slug: 'feat-x' },
-      records: [{ verb: 'submit', toStatus: 'blocked', reason: 'tests hang on <FlakySelector>', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
+      records: [{ verb: 'submit', toStatus: 'blocked', loopSourced: false, payload: { reason: 'tests hang on <FlakySelector>' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }],
     }
   }
 
@@ -5046,9 +5058,12 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
         {
           verb: 'submit',
           toStatus: 'blocked',
-          reason: 'tests hang on flaky selector\nsecond line',
-          commitHash: 'abc1234',
-          files: ['packages/x/src/changed.ts'],
+          loopSourced: false,
+          payload: {
+            reason: 'tests hang on flaky selector\nsecond line',
+            commitHash: 'abc1234',
+            files: ['packages/x/src/changed.ts'],
+          },
           actor: 'plugin-tool',
           createdAt: '2026-10-11T01:00:00.000Z',
         },

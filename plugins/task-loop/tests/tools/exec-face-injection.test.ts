@@ -117,7 +117,7 @@ describe("withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
     expect(wrapped.name).toBe(raw.name);
     expect(wrapped.description).toBe(raw.description);
     expect(wrapped.parameters).toBe(raw.parameters);
-    expect(wrapped.render).toBe(raw.render);
+    expect((wrapped as Record<string, unknown>).render).toBe((raw as Record<string, unknown>).render);
   });
 });
 

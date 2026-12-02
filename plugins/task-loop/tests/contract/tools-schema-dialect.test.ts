@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { assertObjectJsonSchema, assertSupportedJsonSchema } from "@deepseek-ai/dsh-tools";
-import type { TasksVerbDeps } from "@dsh-forge/lib-api/tasks";
+import type { TasksVerbDeps } from "../../host/domain/tasks/types.js";
 import { createAddTasksTool } from "../../host/tools/add-tasks.js";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import { createQueryImplCheckpointsTool, createRecordImplCheckpointTool } from "../../host/tools/impl-checkpoint.js";

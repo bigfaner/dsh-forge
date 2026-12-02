@@ -75,7 +75,8 @@ describe("query_task slug 必填 + 读面走通", () => {
     const tool = toolOf("query");
     const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { acceptanceCriteria?: string[] } };
     expect(r.task.acceptanceCriteria).toEqual(["判据甲", "判据乙"]); // 域动词形状不变
-    const text = tool.output.render({}, r)[0]!.text;
+    const first = tool.output.render({}, r)[0]!;
+    const text = "text" in first ? first.text : "";
     expect(text).toContain("acceptanceCriteria (2):");
     expect(text).toContain("  - [AC-1] 判据甲");
     expect(text).toContain("  - [AC-2] 判据乙");
@@ -86,14 +87,15 @@ describe("query_task slug 必填 + 读面走通", () => {
     const tool = toolOf("query");
     const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { acceptanceCriteria?: string[] } };
     expect(r.task.acceptanceCriteria).toBeUndefined();
-    const text = tool.output.render({}, r)[0]!.text;
+    const first = tool.output.render({}, r)[0]!;
+    const text = "text" in first ? first.text : "";
     expect(text).toContain("acceptanceCriteria: 0 items");
     expect(text).not.toContain("  - [AC-");
   });
 
   it("schema 顶层属性恰为 slug、local_id", () => {
     const tool = toolOf("query");
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "local_id"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "local_id"]);
   });
 
   it("方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）", () => {
@@ -113,8 +115,9 @@ describe("query_task slug 必填 + 读面走通", () => {
     const tool = toolOf("query");
     const r = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { records: unknown[] };
     expect(r.records).toHaveLength(55); // 截断只在渲染层
-    const rendered = tool.output.render({}, r);
-    const text = rendered[0]!.text;
+    const rendered = tool.output.render({}, r as never);
+    const first = rendered[0]!;
+    const text = "text" in first ? first.text : "";
     expect(text).toContain("(last 50 of 55 total)");
     expect(text).toContain("  - v5 "); // 最早保留行 = 第 51 条（0 基索引 5 起）
     expect(text).toContain("  - v54");
@@ -132,7 +135,7 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     expect(all.cards).toHaveLength(2);
     const scoped = (await toolOf("list").execute({ slug: "alpha" }, {})) as { cards: { slug: string }[] };
     expect(scoped.cards).toHaveLength(1);
-    expect(scoped.cards[0].slug).toBe("alpha");
+    expect(scoped.cards[0]!.slug).toBe("alpha");
   });
 
   it("返回值零显式 undefined 键（dsh harness 输出边界：显式 undefined 属性值 → 整结果 not lossless JSON 拒绝）", async () => {
@@ -142,8 +145,9 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     seedRecord(h, `t-alpha-fix-1`, { verb: "claim", createdAt: "2026-01-01T00:00:00.000Z" });
     seedRecord(h, `t-alpha-fix-1`, { verb: "submit", createdAt: "2026-01-01T00:00:05.000Z" });
     const value = (await toolOf("list").execute({}, {})) as Record<string, unknown>;
-    expect(value.cards).toHaveLength(2);
-    expect(value.cards[1]).toMatchObject({ priority: "P0", actualDurationMs: 5000, sourceTask: { slug: "alpha", localId: "1" } });
+    const cards = value.cards as Array<Record<string, unknown>>;
+    expect(cards).toHaveLength(2);
+    expect(cards[1]).toMatchObject({ priority: "P0", actualDurationMs: 5000, sourceTask: { slug: "alpha", localId: "1" } });
     const undefKeys: string[] = [];
     const walk = (x: unknown, path: string): void => {
       if (x === null || typeof x !== "object") return;
@@ -155,7 +159,7 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     walk(value, "");
     expect(undefKeys).toEqual([]);
     // 缺省卡：可选键缺席（非键在场值 undefined）
-    expect(Object.keys(value.cards[0]).sort()).toEqual(
+    expect(Object.keys(cards[0]!).sort()).toEqual(
       ["containerSlug", "localId", "prerequisites", "sessionCount", "slug", "taskStatus", "taskId", "taskType", "title"].sort(),
     );
     expect(JSON.parse(JSON.stringify(value))).toStrictEqual(value); // 无损往返
@@ -175,7 +179,7 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
     const tool = toolOf("list");
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "search", "status"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "search", "status"]);
     expect(tool.parameters.required).toBeUndefined(); // 入参根开放（作者方言隐式）
     // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
     expect(tool.output.schema).toHaveProperty("oneOf");
@@ -183,7 +187,7 @@ describe("list_tasks slug 可选过滤 + statusFilter 词表收窄", () => {
 
   it("schema 顶层属性恰为 slug、search、status；status enum 恰为八态词表", () => {
     const tool = toolOf("list");
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "search", "status"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "search", "status"]);
     expect((tool.parameters.properties as Record<string, { items?: { enum?: string[] } }>).status?.items?.enum).toEqual([
       ...TASK_STATUSES,
     ]);
@@ -211,7 +215,7 @@ describe("task_stats slug 可选读数", () => {
     const tool = toolOf("stats");
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug"]);
     expect(tool.parameters.required).toBeUndefined(); // 入参根开放（作者方言隐式）
     // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
     expect(tool.output.schema).toHaveProperty("oneOf");

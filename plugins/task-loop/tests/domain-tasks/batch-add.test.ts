@@ -63,9 +63,9 @@ describe("AC 建卡门（收集制——ERR_AC_REQUIRED，判据单源谓词）"
     for (const e of errors) {
       expect(e).toMatchObject({ field: "acceptanceCriteria", code: "ERR_AC_REQUIRED", fixHint: expect.any(String) });
     }
-    expect(errors[0].message).toContain("缺席或为空数组");
-    expect(errors[1].message).toContain("缺席或为空数组");
-    expect(errors[2].message).toContain("第 2 条为空白");
+    expect(errors[0]!.message).toContain("缺席或为空数组");
+    expect(errors[1]!.message).toContain("缺席或为空数组");
+    expect(errors[2]!.message).toContain("第 2 条为空白");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 
@@ -99,7 +99,7 @@ describe("RED2 批内环", () => {
     }).catch((e) => e);
     const errors = (err as BatchInvalidError).data.errors;
     expect(errors[0]).toMatchObject({ code: "ERR_DEPENDENCY_CYCLE" });
-    expect(errors[0].message).toContain("a → b → a");
+    expect(errors[0]!.message).toContain("a → b → a");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
     expect(countRows(h, "task_edges")).toBe(0);
   });
@@ -125,13 +125,13 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中 + face
     // 批内互引：a → b（manual）；c → a（before 反转）
     const edgeAb = h.db
       .prepare(`SELECT origin FROM task_edges WHERE task_id = ? AND prerequisite_id = ?`)
-      .get(r.results![0].taskId, r.results![1].taskId);
+      .get(r.results![0]!.taskId, r.results![1]!.taskId);
     expect(edgeAb).toMatchObject({ origin: "manual" });
     const edgeCa = h.db
       .prepare(`SELECT origin FROM task_edges WHERE task_id = ? AND prerequisite_id = ?`)
-      .get(r.results![0].taskId, r.results![2].taskId);
+      .get(r.results![0]!.taskId, r.results![2]!.taskId);
     expect(edgeCa).toMatchObject({ origin: "manual" });
-    const facetsRow = h.db.prepare(`SELECT facets FROM task_tasks WHERE id = ?`).get(r.results![0].taskId) as { facets: string };
+    const facetsRow = h.db.prepare(`SELECT facets FROM task_tasks WHERE id = ?`).get(r.results![0]!.taskId) as { facets: string };
     expect(JSON.parse(facetsRow.facets)).toEqual(["ui"]);
     expect(existing.taskId).toBeDefined();
   });
@@ -210,7 +210,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
     expect(srcStatus.task_status).toBe("blocked");
     const fixEdges = h.db
       .prepare(`SELECT COUNT(*) AS n FROM task_edges WHERE prerequisite_id IN (?, ?) AND origin = 'fix-chain'`)
-      .get(r.results![0].taskId, r.results![1].taskId) as { n: number };
+      .get(r.results![0]!.taskId, r.results![1]!.taskId) as { n: number };
     expect(fixEdges.n).toBe(1); // 仅 fix-1 挂等待边
   });
 
@@ -220,7 +220,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
     for (let i = 1; i <= 6; i++) {
       const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
         projectKey: h.projectKey, slug: "alpha", title: `F${i}`, type: "coding-fix",
-        sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: sourceLocalId }, blockSource: true,
+        sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true,
       });
       sourceLocalId = fix.localId;
     }
@@ -238,7 +238,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
     const s2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S2", type: "coding-feature" });
     const disc = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-enhancement",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: s2.localId },
+      sourceTask: { slug: "alpha", localId: s2.localId },
     });
     expect(disc.localId).toBe("disc-1");
     const r2 = await batchAddTasks(h.verbDeps, {

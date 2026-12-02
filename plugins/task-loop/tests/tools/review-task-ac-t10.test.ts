@@ -21,7 +21,7 @@ function seed(): ReturnType<typeof createTasksHarness> {
     .prepare(`UPDATE task_tasks SET ac_json = ? WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .run(JSON.stringify([DEF_A, DEF_B, DEF_C]), h.projectKey);
   const id = h.db
-    .prepare<{ id: string }>(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
+    .prepare<unknown[], { id: string }>(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .get(h.projectKey)!.id;
   createSettlementRepo(h.db).appendSettlement({
     taskId: id,
@@ -99,7 +99,7 @@ describe("review_task_ac 回执预演（t10）", () => {
           { criterion: SETTLED, met: true, evidence: "e2", sources: [SETTLED] },
           { criterion: DEF_A, met: true, evidence: "e" },
         ],
-      })) as {
+      })) as unknown as {
         results: { criterion: string; alignedTo: string | null; alignment: string }[];
         unaligned: readonly string[];
       };
@@ -133,7 +133,7 @@ describe("review_task_ac 落库（t10）", () => {
         note: "复核收口",
       });
       const rows = h.db
-        .prepare<{ id: string; result: string; commit_hash: string | null; evidence_json: string | null }>(
+        .prepare<unknown[], { id: string; result: string; commit_hash: string | null; evidence_json: string | null }>(
           `SELECT id, result, commit_hash, evidence_json FROM task_settlements ORDER BY created_at, seq, id`,
         )
         .all();
@@ -161,7 +161,7 @@ describe("review_task_ac 落库（t10）", () => {
         ],
       });
       const latest = h.db
-        .prepare<{ result: string; evidence_json: string | null }>(
+        .prepare<unknown[], { result: string; evidence_json: string | null }>(
           `SELECT result, evidence_json FROM task_settlements ORDER BY created_at DESC, seq DESC LIMIT 1`,
         )
         .get();
@@ -183,7 +183,7 @@ describe("review_task_ac 落库（t10）", () => {
         results: [{ criterion: DEF_A, met: true, evidence: "e", sources: [SETTLED] }],
       });
       const rows = h.db
-        .prepare<{ seq: number; ac_results_json: string }>(
+        .prepare<unknown[], { seq: number; ac_results_json: string }>(
           `SELECT seq, ac_results_json FROM task_settlements ORDER BY seq`,
         )
         .all();

@@ -46,7 +46,7 @@ describe("rescue fix 核销门（bug faf0ca57②——fix 任务 success 零判�
       slug: "alpha",
       title: "fix",
       type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId },
+      sourceTask: { slug: "alpha", localId: t1.localId },
       blockSource: true,
     });
     await claim();
@@ -106,7 +106,7 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     await claim();
     await blockedSubmit("alpha", t1.localId, "test 红");
     const repo = createSettlementRepo(h.db);
-    const s1 = repo.listByTask(t1.taskId)[0];
+    const s1 = repo.listByTask(t1.taskId)[0]!;
     expect(s1.fix_root_id).toBeNull(); // 非 fix 任务：根结算行零链身份
 
     const t2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
@@ -114,12 +114,12 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
       slug: "alpha",
       title: "fix",
       type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId },
+      sourceTask: { slug: "alpha", localId: t1.localId },
       blockSource: true,
     });
     await claim();
     await successSubmit("alpha", t2.localId, "c1");
-    const s2 = repo.listByTask(t2.taskId)[0];
+    const s2 = repo.listByTask(t2.taskId)[0]!;
     expect(s2.fix_root_id).toBe(s1.id);
   });
 
@@ -128,13 +128,13 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     await claim();
     await blockedSubmit("alpha", t1.localId, "红");
     const repo = createSettlementRepo(h.db);
-    const s1 = repo.listByTask(t1.taskId)[0];
-    const t2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
+    const s1 = repo.listByTask(t1.taskId)[0]!;
+    const t2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],
       projectKey: h.projectKey,
       slug: "alpha",
       title: "fix",
       type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId },
+      sourceTask: { slug: "alpha", localId: t1.localId },
       blockSource: true,
     });
     // T3：对 fix 结果再修（直种行绕开 completed 源建链守卫——链形态本身由 entities ③① 承载）
@@ -142,8 +142,8 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     await claim();
     await successSubmit("alpha", t2.localId, "c1");
     await successSubmit("alpha", "fix-2", "c2");
-    expect(repo.listByTask(t2.taskId)[0].fix_root_id).toBe(s1.id);
-    expect(repo.listByTask(t3)[0].fix_root_id).toBe(s1.id);
+    expect(repo.listByTask(t2.taskId)[0]!.fix_root_id).toBe(s1.id);
+    expect(repo.listByTask(t3)[0]!.fix_root_id).toBe(s1.id);
   });
 
   it("fix 任务自身 blocked→再 success：两结算同挂链首（root 由任务归属非结算结果决定）", async () => {
@@ -151,20 +151,22 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     await claim();
     await blockedSubmit("alpha", t1.localId, "红");
     const repo = createSettlementRepo(h.db);
-    const s1 = repo.listByTask(t1.taskId)[0];
-    const t2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
+    const s1 = repo.listByTask(t1.taskId)[0]!;
+    const t2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],
       projectKey: h.projectKey,
       slug: "alpha",
       title: "fix",
       type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId },
+      sourceTask: { slug: "alpha", localId: t1.localId },
       blockSource: true,
     });
     await claim();
     await blockedSubmit("alpha", t2.localId, "fix 也没修好");
     // blocked → completed 直达（agent 面矩阵格）——无需再 claim
     await successSubmit("alpha", t2.localId, "c1");
-    const [sa, sb] = repo.listByTask(t2.taskId);
+    const [saRow, sbRow] = repo.listByTask(t2.taskId);
+    const sa = saRow!;
+    const sb = sbRow!;
     expect(sa.fix_root_id).toBe(s1.id);
     expect(sb.fix_root_id).toBe(s1.id);
     expect(sa.seq).toBe(1);
@@ -183,7 +185,7 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     const r = await successSubmit("alpha", "fix-1", "c1");
     expect(r.status).toBe("completed");
     const repo = createSettlementRepo(h.db);
-    expect(repo.listByTask(r.taskId)[0].fix_root_id).toBeNull();
+    expect(repo.listByTask(r.taskId)[0]!.fix_root_id).toBeNull();
   });
 
   it("bug: 已 completed 源上派 disc-1（block_source=false）→ 建成、源保持 completed、claim 后正常结算", async () => {
@@ -194,14 +196,14 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     });
     const d = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId },
+      sourceTask: { slug: "alpha", localId: t1.localId },
     });
     expect(d.localId).toBe("disc-1");
     expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(t1.taskId)).toEqual({ task_status: "completed" });
     await claim();
     const r = await successSubmit("alpha", d.localId, "c1");
     expect(r.status).toBe("completed");
-    expect(createSettlementRepo(h.db).listByTask(d.taskId)[0].fix_root_id).toBeNull();
+    expect(createSettlementRepo(h.db).listByTask(d.taskId)[0]!.fix_root_id).toBeNull();
     expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(t1.taskId)).toEqual({ task_status: "completed" });
   });
 
@@ -209,12 +211,12 @@ describe("fix 链构造（fix_root_id × fix_of_task_id 分工）", () => {
     const t1 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "T1", type: "coding-feature" });
     const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "fix", type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t1.localId }, blockSource: true,
+      sourceTask: { slug: "alpha", localId: t1.localId }, blockSource: true,
     });
     await claim();
     const r = await successSubmit("alpha", fix.localId, "c1");
     expect(r.status).toBe("completed");
-    expect(createSettlementRepo(h.db).listByTask(fix.taskId)[0].fix_root_id).toBeNull();
+    expect(createSettlementRepo(h.db).listByTask(fix.taskId)[0]!.fix_root_id).toBeNull();
   });
 
   it("批内/单条拒裸 fix-% 前缀容器 slug（fix 判别单源化）", async () => {

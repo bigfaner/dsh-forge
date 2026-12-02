@@ -29,7 +29,7 @@ function junctionEntry(prefix: string): { entry: string; target: string; cleanup
 }
 
 function poolEvent(sessionId: string): ForgePluginEvent {
-  return { ts: Date.now(), sessionId, slug: "_pool", type: "tool-error", payload: { verb: "dispatch_task", code: "X", message: "m" } } as ForgePluginEvent;
+  return { ts: Date.now(), sessionId, slug: "_pool", type: "tool-error", payload: { verb: "dispatch_task", code: "X", message: "m" } } as unknown as ForgePluginEvent;
 }
 
 describe("resolveTaskLoopHome 链后规范化（dsh home 层级）", () => {
@@ -41,7 +41,7 @@ describe("resolveTaskLoopHome 链后规范化（dsh home 层级）", () => {
       // 反例（纯字符串事实）：入口拼写 ≠ 真实路径
       expect(j.entry).not.toBe(j.target);
       process.env.DSH_HOME = j.entry;
-      const home = resolveTaskLoopHome({});
+      const home = resolveTaskLoopHome({})!;
       expect(home).toBe(realpathSync.native(j.target));
       // dsh home 层级的值只拼一次 forge 段——拼名与真实路径落点逐字相等
       expect(domainDbFileName(home)).toBe(join(j.target, "forge", "db", "task-loop", "task-loop.db"));

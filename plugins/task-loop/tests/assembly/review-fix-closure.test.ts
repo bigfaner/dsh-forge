@@ -141,7 +141,7 @@ describe("修复闭环（ac-projection-alignment-and-review §2.4）", () => {
     repo.appendSettlement({
       taskId: added.taskId,
       result: "success",
-      acceptanceCriteria: [{ criterion: DEF_A, met: true, evidence: "w" }],
+      acResults: [{ criterion: DEF_A, met: true, evidence: "w" }],
       evidence: { summary: "s" },
     });
     const diagCalls: unknown[] = [];

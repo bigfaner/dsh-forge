@@ -6,6 +6,7 @@ import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createAddTasksTool, ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
 import { createTasksService } from "../../host/domain/tasks/service.js";
 import { createTasksHarness, countRows, type EventSpy, type TasksHarness } from "../domain-tasks/harness.js";
+import type { ExpertsServiceFace } from "../../host/faces.js";
 
 let h: TasksHarness;
 let emitted: string[];
@@ -91,9 +92,9 @@ describe("AC 建卡门（ERR_AC_REQUIRED，信封 field=acceptance_criteria）",
     expect(errors[0]).toMatchObject({ index: 0, local_id: "1" });
     expect(errors[1]).toMatchObject({ index: 1, local_id: "2" });
     expect(errors[2]).toMatchObject({ index: 2, local_id: "3" });
-    expect(errors[0].message).toContain("缺席或为空数组");
-    expect(errors[1].message).toContain("缺席或为空数组");
-    expect(errors[2].message).toContain("第 2 条为空白");
+    expect(errors[0]!.message).toContain("缺席或为空数组");
+    expect(errors[1]!.message).toContain("缺席或为空数组");
+    expect(errors[2]!.message).toContain("第 2 条为空白");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
   it("形制不可解析项不入 items：其后各项（工具层与域层错误）index/local_id 仍对应原始入参位置", async () => {
@@ -127,7 +128,7 @@ describe("批内环 + 重复 local_id", () => {
     expect(r.ok).toBe(false);
     const errors = r.errors as Array<{ code: string; message: string }>;
     expect(errors[0]).toMatchObject({ code: "ERR_DEPENDENCY_CYCLE" });
-    expect(errors[0].message).toContain("a → b → a");
+    expect(errors[0]!.message).toContain("a → b → a");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
     expect(countRows(h, "task_edges")).toBe(0);
   });
@@ -228,7 +229,7 @@ describe("scope / context 形制逐条精确 + 零落库", () => {
     expect(r.ok).toBe(false);
     const errors = r.errors as Array<{ index: number; field: string; code: string; fix_hint: string }>;
     expect(errors[0]).toMatchObject({ index: 0, field: "context", code: "ERR_CONTEXT_INVALID" });
-    expect(errors[0].fix_hint).toContain("KEY=VALUE");
+    expect(errors[0]!.fix_hint).toContain("KEY=VALUE");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 });
@@ -289,9 +290,9 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const errors = r.errors as Array<{ index: number; field: string; code: string; message: string }>;
     expect(errors).toHaveLength(2);
     expect(errors[0]).toMatchObject({ index: 0, field: "local_id", code: "ERR_FIX_LOCAL_ID_FORM" });
-    expect(errors[0].message).toContain("fix-<n>");
+    expect(errors[0]!.message).toContain("fix-<n>");
     expect(errors[1]).toMatchObject({ index: 1, field: "local_id", code: "ERR_FIX_LOCAL_ID_FORM" });
-    expect(errors[1].message).toContain("disc-<n>");
+    expect(errors[1]!.message).toContain("disc-<n>");
     expect(countRows(h, "task_tasks", "alpha")).toBe(1); // 仅库内既有源
   });
 
@@ -317,7 +318,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     expect(r.ok).toBe(false);
     const errors = r.errors as Array<{ field: string; code: string; message: string }>;
     expect(errors[0]).toMatchObject({ field: "fix_of", code: "ERR_CHAIN_DEPTH_EXCEEDED" });
-    expect(errors[0].message).toContain("上限 6");
+    expect(errors[0]!.message).toContain("上限 6");
     expect(countRows(h, "task_tasks", "alpha")).toBe(7); // S + fix-1..6，第 7 级零写入
   });
 
@@ -452,7 +453,8 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
         throw new Error(`expert not found: ${key}`);
       },
       list: () => [{ name: "ui-craftsman" }, { name: "tech-writer" }],
-    };
+      // 刻意窄面替身：get 抛错路径——ExpertsServiceFace 其余成员不被消费
+    } as unknown as ExpertsServiceFace;
     const tool = createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey, expertsOf: () => stubExperts });
     const r = (await tool.execute(
       {
@@ -463,7 +465,7 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     )) as { ok: boolean; errors?: Array<{ code: string; message: string }> };
     expect(r.ok).toBe(false);
     expect(r.errors![0]).toMatchObject({ field: "expert", code: "ERR_EXPERT_UNAVAILABLE" });
-    expect(r.errors![0].message).toContain("ui-craftsman, tech-writer");
+    expect(r.errors![0]!.message).toContain("ui-craftsman, tech-writer");
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 
@@ -472,7 +474,8 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     const stubExperts = {
       get: (key: string) => ({ name: key, personaMd: "x" }),
       list: () => [{ name: "ui-craftsman" }],
-    };
+      // 刻意窄面替身：只消费 get/list 子面
+    } as unknown as ExpertsServiceFace;
     const present = createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey, expertsOf: () => stubExperts });
     const r1 = (await present.execute(
       { slug: "alpha", tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "ui-craftsman", facets: ["pure-logic"] }] },
@@ -495,9 +498,9 @@ describe("成功回执 render 面含 spec 拆解复核提示（固定文本，�
 
   it("成功支 render 输出含复核提示；失败支不含", () => {
     const tool = createAddTasksTool({ tasks: createTasksService({ db: h.db, events, resolveWsPath: () => "" }), resolveProjectKey: () => h.projectKey });
-    const okText = tool.output.render({}, { ok: true, slug: "alpha", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => p.text).join("\n");
+    const okText = tool.output.render({}, { ok: true, slug: "alpha", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => ("text" in p ? p.text : "")).join("\n");
     expect(okText).toContain(REVIEW_HINT);
-    const failText = tool.output.render({}, { ok: false, slug: "alpha", errors: [] } as never).map((p) => p.text).join("\n");
+    const failText = tool.output.render({}, { ok: false, slug: "alpha", errors: [] } as never).map((p) => ("text" in p ? p.text : "")).join("\n");
     expect(failText).not.toContain(REVIEW_HINT);
   });
 

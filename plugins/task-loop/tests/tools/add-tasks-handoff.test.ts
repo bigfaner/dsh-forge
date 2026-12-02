@@ -30,7 +30,7 @@ function sessionWithAppend(origin?: string): { appended: { type: string; data: u
 }
 
 function toolWith(startSpec: StartSpec, diag?: Diag): ReturnType<typeof createAddTasksTool> {
-  const service = createTasksService({ db: h.db, events: { emitted: [], emitTasksChanged: () => {} }, resolveWsPath: () => "" });
+  const service = createTasksService({ db: h.db, events: { emitTasksChanged: () => {} }, resolveWsPath: () => "" });
   return createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey, specStartOf: () => ({ startSpec }), ...(diag !== undefined ? { diag } : {}) });
 }
 
@@ -47,13 +47,13 @@ describe("add_tasks 成功回执", () => {
 
   it("拆解成功回执含「是否执行任务由用户明确指示」", () => {
     const tool = toolWith(() => null);
-    const text = tool.output.render({}, { ok: true, slug: "spec-demo", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => p.text).join("\n");
+    const text = tool.output.render({}, { ok: true, slug: "spec-demo", summary: { added: 1, reused: 0 }, results: [] } as never).map((p) => ("text" in p ? p.text : "")).join("\n");
     expect(text).toContain(HINT);
   });
 
   it("拒绝回执不含该句", () => {
     const tool = toolWith(() => null);
-    const text = tool.output.render({}, { ok: false, slug: "spec-demo", errors: [] } as never).map((p) => p.text).join("\n");
+    const text = tool.output.render({}, { ok: false, slug: "spec-demo", errors: [] } as never).map((p) => ("text" in p ? p.text : "")).join("\n");
     expect(text).not.toContain(HINT);
   });
 });

@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { isForgeToolFailure, type ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { transitionTask } from "../../host/domain/tasks/transition.js";
-import type { LoopDriver, LoopPauseResult, LoopRecord } from "../../host/loop/driver-face.js";
+import type { LoopDriver, LoopPauseResult } from "../../host/loop/driver-face.js";
+import type { LoopRecord } from "../../host/loop/registry.js";
 import { createLoopRegistry } from "../../host/loop/registry.js";
 import { createTransitionTaskTool } from "../../host/tools/transition-task.js";
 import { TASK_TRANSITION_TARGET_ENUM, type TaskToolExecFace } from "../../host/tools/faces.js";
@@ -66,7 +67,7 @@ const ownerExec = { sessionId: "owner-1" } as TaskToolExecFace;
 describe("transition_task schema 面", () => {
   it("顶层属性恰为 slug/local_id/to_status/reason，均必填（作者方言逐属性 required——入参根隐式开放）", () => {
     const t = makeTool();
-    expect(Object.keys(t.parameters.properties).sort()).toEqual(["local_id", "reason", "slug", "to_status"]);
+    expect(Object.keys(t.parameters.properties as Record<string, unknown>).sort()).toEqual(["local_id", "reason", "slug", "to_status"]);
     expect(t.parameters.required).toEqual(["slug", "local_id", "to_status", "reason"]);
   });
 
@@ -80,10 +81,11 @@ describe("transition_task schema 面", () => {
 
   it("to_status enum 含 in_progress 在飞目标 interrupted（completed 与 in_progress 不在词表）", () => {
     const t = makeTool();
-    expect(t.parameters.properties.to_status.enum).toEqual([...TASK_TRANSITION_TARGET_ENUM]);
-    expect(t.parameters.properties.to_status.enum).toContain("interrupted");
-    expect(t.parameters.properties.to_status.enum).not.toContain("completed");
-    expect(t.parameters.properties.to_status.enum).not.toContain("in_progress");
+    const props = t.parameters.properties as Record<string, { enum?: string[] }>;
+    expect(props.to_status!.enum).toEqual([...TASK_TRANSITION_TARGET_ENUM]);
+    expect(props.to_status!.enum).toContain("interrupted");
+    expect(props.to_status!.enum).not.toContain("completed");
+    expect(props.to_status!.enum).not.toContain("in_progress");
   });
 });
 
@@ -105,15 +107,15 @@ describe("transition_task 合法转移", () => {
 
   it("suspended → pending：重新入队", async () => {
     seedTask(h, "alpha", "2", { status: "suspended" });
-    const snap = await makeTool().execute({ slug: "alpha", local_id: "2", to_status: "pending", reason: "resume" }, exec);
+    const snap = (await makeTool().execute({ slug: "alpha", local_id: "2", to_status: "pending", reason: "resume" }, exec)) as { taskStatus: string };
     expect(snap.taskStatus).toBe("pending");
   });
 
   it("skipped → rejected / rejected → pending：终态间人工纠偏边", async () => {
     seedTask(h, "alpha", "3", { status: "skipped" });
-    expect((await makeTool().execute({ slug: "alpha", local_id: "3", to_status: "rejected", reason: "r" }, exec)).taskStatus).toBe("rejected");
+    expect(((await makeTool().execute({ slug: "alpha", local_id: "3", to_status: "rejected", reason: "r" }, exec)) as { taskStatus: string }).taskStatus).toBe("rejected");
     seedTask(h, "alpha", "4", { status: "rejected" });
-    expect((await makeTool().execute({ slug: "alpha", local_id: "4", to_status: "pending", reason: "r" }, exec)).taskStatus).toBe("pending");
+    expect(((await makeTool().execute({ slug: "alpha", local_id: "4", to_status: "pending", reason: "r" }, exec)) as { taskStatus: string }).taskStatus).toBe("pending");
   });
 });
 
@@ -159,7 +161,7 @@ describe("transition_task 非法转移拒绝", () => {
     }
     // 无活动循环（孤儿 in_progress）：拒绝 + 改法指路（重新 dispatch 启动对账回收为 interrupted）
     await expect(
-      makeTool().execute({ slug: "alpha", local_id: "8", to_status: "suspended", reason: "pause it" }, makeTool()),
+      makeTool().execute({ slug: "alpha", local_id: "8", to_status: "suspended", reason: "pause it" }, makeTool() as unknown as TaskToolExecFace),
     ).rejects.toThrow(/no active loop for container alpha/);
     const row = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(`t-alpha-8`) as { task_status: string };
     expect(row.task_status).toBe("in_progress");
@@ -185,10 +187,10 @@ describe("transition_task 在飞径（Goal #2——经循环面执行）", () =>
   it("interrupted 目标：同缝接力 driver.pause（toStatus=interrupted），真化 interrupted", async () => {
     const taskId = seedTask(h, "alpha", "9", { status: "in_progress" });
     const lh = makeLoopHarness(taskId);
-    const snap = await makeTool(lh.loop).execute(
+    const snap = (await makeTool(lh.loop).execute(
       { slug: "alpha", local_id: "9", to_status: "interrupted", reason: "改判中断" },
       ownerExec,
-    );
+    )) as { taskStatus: string };
     expect(snap.taskStatus).toBe("interrupted");
     const rows = h.db.prepare(`SELECT to_status, note, actor FROM task_records WHERE task_id = ?`).all(taskId) as {
       to_status: string;

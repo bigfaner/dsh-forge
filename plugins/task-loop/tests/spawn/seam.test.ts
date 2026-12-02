@@ -3,7 +3,7 @@
 // script 动作序（tool→runTool 会话身份、fs-write 工作区围栏、git-commit 哈希代位 '$commit'
 // 哨兵）/ 键漂移 spawn 拒绝 / 计划载入形状门。
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -45,7 +45,7 @@ function rmRfGit(dir: string): void {
 }
 
 function clearReadOnlyRecursive(dir: string): void {
-  let entries: ReturnType<typeof readdirSync>
+  let entries: Dirent<string>[]
   try {
     entries = readdirSync(dir, { withFileTypes: true })
   } catch {

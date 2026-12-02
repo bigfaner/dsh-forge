@@ -93,9 +93,8 @@ const PAUSED_ESCALATION: LoopEscalation = {
   kind: 'task-paused',
   ownerSessionId: 'sess-a1',
   source: { slug: SLUG },
-  task: { slug: SLUG, localId: LOCAL_ID, title: '契约夹具任务' } as TaskSnapshot,
+  taskKey: `${SLUG}/${LOCAL_ID}`,
   reason: '主会话要求暂停：先调整验收标准。',
-  history: [],
 }
 
 const DEADLOCK_ESCALATION: LoopEscalation = {
@@ -103,8 +102,8 @@ const DEADLOCK_ESCALATION: LoopEscalation = {
   ownerSessionId: 'sess-a1',
   source: { slug: SLUG },
   blockedItems: [
-    { taskKey: `${SLUG}/2.10`, reason: REASON },
-    { taskKey: `${SLUG}/2.11`, reason: '前置任务不可满足。' },
+    { taskKey: `${SLUG}/2.10`, note: REASON },
+    { taskKey: `${SLUG}/2.11`, note: '前置任务不可满足。' },
   ],
 } as LoopEscalation
 
@@ -140,9 +139,9 @@ function allInjectedTexts(): readonly { readonly label: string; readonly text: s
     { label: 'S2 阻塞升级挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: BLOCKED_ESCALATION, since: 0 } }), 'suspended', { ...PROGRESS_EXTRAS, blocked: BLOCKED_EXTRAS }) },
     { label: 'S2b 暂停在飞挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: PAUSED_ESCALATION, since: 0 } }), 'suspended', PROGRESS_EXTRAS) },
     { label: 'S3 死锁疑似挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: DEADLOCK_ESCALATION, since: 0 } }), 'suspended', extrasFull) },
-    { label: 'S5 等待超时段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as LoopRecord), 'awaiting', extrasFull) },
-    { label: 'S6 连续失败段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'spawn failed: exit 1' } } as LoopRecord), 'awaiting') },
-    { label: 'awaiting 缺省段（全部完成）', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as LoopRecord), 'awaiting') },
+    { label: 'S5 等待超时段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as unknown as LoopRecord), 'awaiting', extrasFull) },
+    { label: 'S6 连续失败段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'spawn failed: exit 1' } } as unknown as LoopRecord), 'awaiting') },
+    { label: 'awaiting 缺省段（全部完成）', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as unknown as LoopRecord), 'awaiting') },
   ]
   const registry = createLoopRegistry()
   registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))

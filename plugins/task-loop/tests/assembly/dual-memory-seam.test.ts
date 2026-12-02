@@ -63,7 +63,7 @@ it("注入侧规范化：联接入口 dsh home → 注册表派生全为真实�
     expect(join(entry, "forge")).not.toBe(resolved["forge.home"]);
     for (const key of ["task_loop.runtime_dir", "task_loop.task_dir", "knowledge.global", "expert_squad.experts"]) {
       // 逐条目核对：派生输出落在联接目标（真实路径）子树内
-      expect(resolved[key].startsWith(realTarget), `${key} 应为真实路径写法：${resolved[key]}`).toBe(true);
+      expect(resolved[key]!.startsWith(realTarget), `${key} 应为真实路径写法：${resolved[key]}`).toBe(true);
     }
   } finally {
     rmSync(entry, { recursive: true, force: true });

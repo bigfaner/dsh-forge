@@ -21,11 +21,12 @@ import {
   resetLoopInjectionLog,
   payloadOf,
   type BlockedTaskExtras,
+  type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
 
-/** 建活登记行（takeoverSessions 为必填集合字段——registry 同形） */
-function recordOf(overrides: Partial<LoopRecord> & { id: string; ownerSessionId: string }): LoopRecord {
+/** 建活登记行（takeoverSessions 为必填集合字段——registry 同形；loopEnd 运行期序列化键） */
+function recordOf(overrides: Partial<LoopRecord> & { id: string; ownerSessionId: string; loopEnd?: string }): LoopRecord {
   return {
     source: { slug: 'dispatch-loop-hardening' },
     projectId: 'proj-1',
@@ -481,11 +482,11 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     expect(lines.indexOf(leftoverLine)).toBeLessThan(lines.indexOf('任务级: dispatch-loop-hardening/3.2'))
     // finish-all（S4 体，不同 verb）
     const finishedRegistry = createLoopRegistry()
-    finishedRegistry.awaitHandling(recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') } as Partial<LoopRecord>))
+    finishedRegistry.awaitHandling(recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') }))
     expect(renderInjection('sess-a1', finishedRegistry)).toContain(leftoverLine)
     // 反例：rebuild 投影缺席 → 「遗留」行不出现
     const bareRegistry = createLoopRegistry()
-    bareRegistry.awaitHandling(recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' } as Partial<LoopRecord>))
+    bareRegistry.awaitHandling(recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' }))
     expect(renderInjection('sess-a1', bareRegistry)).not.toContain('- 遗留:')
   })
 
@@ -1038,9 +1039,11 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
   it('awaiting 注入只含场景总表内容：超时/连续失败/全部完成注入零总表外键名', () => {
     const timeout = renderStateSection(endRecord('timeout'), 'awaiting', { progress: { completed: 6, pending: 1, blocked: 1 } })
     const halted = renderStateSection(endRecord('halted'), 'awaiting')
-    const finished = renderStateSection(endRecord('finished-all'), 'awaiting', {
+    const finishedRecord = endRecord('finished-all')
+    // 飞轮数值读登记（record.flywheel）——非 extras
+    finishedRecord.flywheel = { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 }
+    const finished = renderStateSection(finishedRecord, 'awaiting', {
       progress: { completed: 8, pending: 0, blocked: 0 },
-      flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
     })
     for (const [text, keys] of [
       [timeout, ['进度', '处置', '取证']],
@@ -1067,8 +1070,9 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
   })
 
   /** 发射缝桩（vi.fn 收事件） */
-  function statusLogOf(): { emit: ReturnType<typeof vi.fn> } {
-    return { emit: vi.fn() }
+  function statusLogOf(): LoopInjectionStatusLog & { emit: ReturnType<typeof vi.fn> } {
+    // 替身窄面：状态日志发射缝只消费 emit——vi.fn 即替身，交叉类型保 .mock 断言面
+    return { emit: vi.fn() } as unknown as LoopInjectionStatusLog & { emit: ReturnType<typeof vi.fn> }
   }
 
   it('文本首现：追加一条 loop-injection——含容器、会话与注入全文（不截断），零诊断日志', () => {
@@ -1195,9 +1199,9 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
       { label: 'S2 suspended', text: renderStateSection(recordOf({ id: 'r2', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } }), 'suspended', { progress: { completed: 5, pending: 2, blocked: 1 } }) },
       { label: 'S2b suspended', text: renderStateSection(recordOf({ id: 'r3', ownerSessionId: 'sess-a1', suspended: { escalation: { ...ESCALATION, kind: 'task-paused', taskKey: 'dispatch-loop-hardening/2.3', reason: '需改写简报' }, since: 0 } }), 'suspended') },
       { label: 'S3 suspended', text: renderStateSection(recordOf({ id: 'r4', ownerSessionId: 'sess-a1', suspended: { escalation: { kind: 'deadlock', ownerSessionId: 'sess-a1', source: { slug: 'dispatch-loop-hardening' }, blockedItems: [{ taskKey: 'dispatch-loop-hardening/3.2', note: '' }] }, since: 0 } }), 'suspended') },
-      { label: 'S4 awaiting', text: renderStateSection(recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', progress: { completed: 8, pending: 0, blocked: 0 } } as LoopRecord), 'awaiting') },
-      { label: 'S5 awaiting', text: renderStateSection(recordOf({ id: 'r6', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as LoopRecord), 'awaiting') },
-      { label: 'S6 awaiting', text: renderStateSection(recordOf({ id: 'r7', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'boom' } } as LoopRecord), 'awaiting') },
+      { label: 'S4 awaiting', text: renderStateSection(recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', progress: { completed: 8, pending: 0, blocked: 0 } } as unknown as LoopRecord), 'awaiting') },
+      { label: 'S5 awaiting', text: renderStateSection(recordOf({ id: 'r6', ownerSessionId: 'sess-a1', loopEnd: 'timeout' } as unknown as LoopRecord), 'awaiting') },
+      { label: 'S6 awaiting', text: renderStateSection(recordOf({ id: 'r7', ownerSessionId: 'sess-a1', loopEnd: 'halted', halt: { failures: 3, error: 'boom' } } as unknown as LoopRecord), 'awaiting') },
     ]
     for (const phase of phases) {
       expect(phase.text, `${phase.label} 渲染产物为空`).not.toBe('')
@@ -1206,7 +1210,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'r1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
     registry.register(recordOf({ id: 'r2', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } }))
-    const record = recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' } as LoopRecord)
+    const record = recordOf({ id: 'r5', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' })
     registry.register(record)
     registry.awaitHandling(record)
     const text = renderInjection('sess-a1', registry)

@@ -28,7 +28,7 @@ function registryAwaiting(record: LoopRecord): LoopAwaitingRegistry {
   return registry;
 }
 
-function fakeDriver(overrides: Partial<Pick<LoopDriver, "start">> = {}): LoopDriver {
+function fakeDriver(overrides: Partial<Pick<LoopDriver, "start" | "resume">> = {}): LoopDriver {
   return {
     start: async () => ({ ok: true, loopId: "loop-new" }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),

@@ -41,7 +41,7 @@ function fakeClient(listResults: (Error | { cards: { taskStatus: string }[] })[]
       calls += 1
       client.listCalls = calls
       if (r instanceof Error) throw r
-      return r.cards
+      return r!.cards
     }) as ForgeTasksRpc['list'],
   }
   return client as unknown as ForgeTasksRpc & { listCalls: number }

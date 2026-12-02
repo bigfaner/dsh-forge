@@ -31,7 +31,7 @@ describe("元数据表格（行序固定 + 缺省行省）", () => {
     const keys = doc
       .split("\n")
       .filter((l) => l.startsWith("| "))
-      .map((l) => l.split("|")[1].trim());
+      .map((l) => l.split("|")[1]!.trim());
     expect(keys).toEqual(["键", "TASK_ID", "FLAGS", "CONTEXT", "E2E_BASELINE_RED", "TEST_BASELINE"]);
     expect(doc).toContain("| FLAGS | P1, fix-of plugin-task-loop/1.4 |");
     expect(doc).toContain("| CONTEXT | SKIP_EVAL_GATE=1 |");

@@ -62,8 +62,9 @@ function buildProductionChain(entries: { provider?: string; model?: string } | u
       ...entries,
     })),
     registerRoot: () => {},
+    // 替身窄面：ExpertsServiceFace 生产装配只消费 get/registerRoot 子面
   }
-  const resolver = createExpertProfileResolver({ experts })
+  const resolver = createExpertProfileResolver({ experts: experts as unknown as import("../../host/faces.js").ExpertsServiceFace })
   // 模块④ 装配同构关键位：路由档位解析缝（expertsOf 现查缝——缺席 = generic 兜底档）
   const resolveWorkerProfile = (expertKey?: string) =>
     resolveWorkerRouteProfile({ expertsOf: () => resolver, parentAgentOptions: () => undefined }, expertKey)

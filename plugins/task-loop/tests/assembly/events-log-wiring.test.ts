@@ -23,7 +23,7 @@ function config(over: { tasksHome?: string } = {}): { home: string; dbFile: stri
 }
 
 function poolEvent(sessionId: string): ForgePluginEvent {
-  return { ts: Date.now(), sessionId, slug: "_pool", type: "tool-error", payload: { verb: "dispatch_task", code: "X", message: "m" } };
+  return { ts: Date.now(), sessionId, slug: "_pool", type: "tool-error", payload: { verb: "dispatch_task", code: "X", message: "m" } } as unknown as ForgePluginEvent;
 }
 
 describe("tasksHome 注入 → forge 事件日志链装配（bug a93c1277 RED 锚）", () => {

@@ -16,7 +16,7 @@ import type { LocaleServiceFace } from "../../ui/locale.js";
 /** 形状合法假 slots（inject 子缝直调） */
 function fakeSlots(): SectionSlotsFace {
   return {
-    inject: (_key, cb) => {
+    inject: (_key: unknown, cb: () => void) => {
       cb();
       return () => {};
     },

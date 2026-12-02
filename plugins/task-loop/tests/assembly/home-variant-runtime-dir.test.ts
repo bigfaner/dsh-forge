@@ -93,7 +93,7 @@ describe("注册表派生消费点：task_loop.runtime_dir（forge 根以入口/
       expect(join(entry, "forge")).not.toBe(realForge);
       const dirs = await deriveRuntimeDir(join(entry, "forge"), ws);
       expect(dirs["forge.home"]).toBe(realForge);
-      const runtimeDir = dirs["task_loop.runtime_dir"];
+      const runtimeDir = dirs["task_loop.runtime_dir"]!;
       expect(runtimeDir.startsWith(realForge + sep), `应为真实路径写法：${runtimeDir}`).toBe(true);
       // 反例：未规范化按入口拼写派生的 runtime_dir 与注册表输出不相等
       expect(join(entry, "forge", "projects")).not.toBe(runtimeDir.slice(0, join(entry, "forge", "projects").length));
@@ -129,7 +129,7 @@ describe("注册表派生消费点：task_loop.runtime_dir（forge 根以入口/
       expect(variantForge).not.toBe(standardForge);
       const dirs = await deriveRuntimeDir(variantForge, ws);
       expect(dirs["forge.home"]).toBe(standardForge);
-      const runtimeDir = dirs["task_loop.runtime_dir"];
+      const runtimeDir = dirs["task_loop.runtime_dir"]!;
       expect(runtimeDir.startsWith(standardForge + sep), `应为标准写法真实路径：${runtimeDir}`).toBe(true);
       // 同一变体两次解析稳定
       expect(await deriveRuntimeDir(variantForge, ws)).toEqual(dirs);

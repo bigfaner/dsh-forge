@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { AC_RESULTS_KEY, CriterionAlignmentRule } from "../../shared/contract-constants.js";
+import { AC_RESULTS_KEY, type CriterionAlignmentRule } from "../../shared/contract-constants.js";
 import { createAddTasksTool } from "../../host/tools/add-tasks.js";
 
 const PKG_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -15,7 +15,7 @@ const doc = readFileSync(SKILL_PATH, "utf8");
 
 /** 工具 schema 必填集单源（add_tasks 工具定义直读——不手抄清单）。 */
 const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
-const REQUIRED_ROOT_PARAMS = tool.parameters.required ?? [];
+const REQUIRED_ROOT_PARAMS = (tool.parameters.required as readonly string[] | undefined) ?? [];
 
 /** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 12 键；type 已退役由 expert 承位）。 */
 const ITEM_PARAMS = [

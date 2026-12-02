@@ -35,7 +35,7 @@ function buildService(): TasksService {
   return createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "Z:\\ws\\domain-tasks" });
 }
 
-function fakeCtx(): unknown {
+function fakeCtx(): Context {
   // 真实 cordis ctx（TypertRemoteService 构造期 super(ctx, key) 走 reflect.provide——
   // shape 替身不可满足；project typert 测试同径）
   return new Context();
@@ -132,9 +132,9 @@ describe("快照方法族 DTO 聚合（AC 进度批水化）", () => {
     let settlementStatements = 0;
     const originPrepare = h.db.prepare.bind(h.db);
     const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "Z:\\ws" });
-    h.db.prepare = ((sql: string, ...rest: never[]) => {
+    h.db.prepare = ((sql: string) => {
       if (sql.includes("task_settlements")) settlementStatements += 1;
-      return originPrepare(sql, ...rest);
+      return originPrepare(sql);
     }) as typeof h.db.prepare;
 
     const remote = new ForgeTasksRemote(fakeCtx(), { tasks: () => svc, projects: () => projectsFaceOf("Z:\\ws\\domain-tasks") });
@@ -220,7 +220,7 @@ describe("typed unavailable 与 follow 快照钩", () => {
       ["graph", () => remote.graph({ projectId: "p", source: { kind: "feature", slug: "alpha" } })],
       ["detail", () => remote.detail({ projectId: "p", taskId: "t-1" })],
       ["query", () => remote.query({ projectId: "p", taskRef: { slug: "alpha", localId: "1" } })],
-      ["sessionLinks", () => remote.sessionLinks({ projectId: "p" })],
+      ["sessionLinks", () => remote.sessionLinks({ projectId: "p", sessionId: "s-1" })],
       ["validateFeatureTasks", () => remote.validateFeatureTasks({ projectId: "p", featureSlug: "alpha" })],
       ["transition", () => remote.transition({ projectId: "p", taskId: "t-1", toStatus: "completed", reason: "r" })],
     ] as const) {
@@ -474,7 +474,7 @@ describe("入参身份 host 半解析（projectId → project_key）", () => {
     for (const [name, run] of [
       ["detail", () => remote.detail({ projectId: "p", taskId: "t-1" })],
       ["query", () => remote.query({ projectId: "p", taskRef: { slug: "alpha", localId: "1" } })],
-      ["sessionLinks", () => remote.sessionLinks({ projectId: "p" })],
+      ["sessionLinks", () => remote.sessionLinks({ projectId: "p", sessionId: "s-1" })],
       ["validateFeatureTasks", () => remote.validateFeatureTasks({ projectId: "p", featureSlug: "alpha" })],
       ["transition", () => remote.transition({ projectId: "p", taskId: "t-1", toStatus: "completed", reason: "r" })],
     ] as const) {
@@ -716,7 +716,7 @@ describe("生产形状双层不可再发（host 裸值 → serve 单层 → clie
       graph: await remote.graph({ projectId: h.projectKey, source: { kind: "feature", slug: "alpha" } }),
       detail: await remote.detail({ projectId: h.projectKey, taskId: settled.taskId }),
       query: await remote.query({ projectId: h.projectKey, taskRef: { slug: "alpha", localId: settled.localId } }),
-      sessionLinks: await remote.sessionLinks({ projectId: h.projectKey }),
+      sessionLinks: await remote.sessionLinks({ projectId: h.projectKey, sessionId: "s-submit" }),
       validateFeatureTasks: await remote.validateFeatureTasks({ projectId: h.projectKey, featureSlug: "alpha" }),
       transition: await remote.transition({ projectId: h.projectKey, taskId: pending.taskId, toStatus: "in_progress", reason: "r" }),
       acSettlements: await remote.acSettlements({ projectId: h.projectKey, criteria: ["判据 A"] }),

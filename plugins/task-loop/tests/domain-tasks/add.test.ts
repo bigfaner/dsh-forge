@@ -71,7 +71,7 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
       type: "coding-fix",
       brief: "修 X",
       context: { A: "1", B: "2" },
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" },
+      sourceTask: { slug: "alpha", localId: "1.1" },
       blockSource: true,
     });
     expect(r1.reused).toBe(false);
@@ -82,7 +82,7 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
       type: "coding-fix",
       brief: "修 X",
       context: { A: "1", B: "2" },
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" },
+      sourceTask: { slug: "alpha", localId: "1.1" },
       blockSource: true,
     });
     expect(r2).toMatchObject({ taskId: r1.taskId, reused: true });
@@ -95,11 +95,11 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
     await sourceOf();
     const r1 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 X", context: { A: "1", B: "2" }, sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 X", context: { A: "1", B: "2" }, sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     const r2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 X", context: { B: "2", A: "1" }, sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 X", context: { B: "2", A: "1" }, sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     expect(r2.taskId).toBe(r1.taskId);
     expect(r2.reused).toBe(true);
@@ -109,11 +109,11 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
     await sourceOf();
     const r1 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 X", sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 X", sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     const r2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 Y", sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 Y", sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     expect(r2.reused).toBe(false);
     expect(r2.taskId).not.toBe(r1.taskId);
@@ -124,11 +124,11 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
     await sourceOf();
     await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 X", context: { A: "1" }, sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 X", context: { A: "1" }, sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     const r2 = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      brief: "修 X", context: { A: "2" }, sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: "1.1" }, blockSource: true,
+      brief: "修 X", context: { A: "2" }, sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true,
     });
     expect(r2.reused).toBe(false);
     expect(countFixRows()).toBe(2);
@@ -211,7 +211,7 @@ describe("fix 链 / 环 / before 守卫", () => {
     const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: src.localId }, blockSource: true,
+      sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true,
     });
     expect(fix.localId).toBe("fix-1");
     const edge = h.db
@@ -232,7 +232,7 @@ describe("fix 链 / 环 / before 守卫", () => {
     await expect(
       addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
         projectKey: h.projectKey, slug: "alpha", title: "D", type: "coding-enhancement",
-        sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: src.localId },
+        sourceTask: { slug: "alpha", localId: src.localId },
       }),
     ).rejects.toMatchObject({ code: "ERR_BLOCK_SOURCE_REQUIRED" });
     expect(

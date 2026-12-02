@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
 import type { TasksService } from "../../host/domain/tasks/service.js";
 import type { ClaimTaskResult } from "../../host/domain/tasks/claim.js";
-import type { TaskStats, TaskStatus } from "../../host/domain/tasks/list.js";
+import type { TaskStats } from "../../host/domain/tasks/list.js";
+import type { TaskStatus } from "../../host/domain/tasks/types.js";
 import { claimForDispatch, dispatchCore } from "../../host/dispatch-core/core.js";
 import type { DispatchCoreArgs, DispatchCoreDeps, DispatchCoreExec } from "../../host/dispatch-core/core.js";
 import {

@@ -346,7 +346,7 @@ describe("schema 形状（对象逐键类型+说明；enum 与上下界进 schem
   it("result 与 blocked.kind 取值进 enum；gate.coverage 为 number 且无上下界（0–1 越界由执行点拒）", () => {
     const p = params();
     expect(p["result"]?.enum).toEqual(["success", "blocked"]);
-    expect(p["blocked"]?.properties?.["kind"]?.enum).toEqual(["new-problem", "same-family-recurrence"]);
+    expect((p["blocked"]?.properties as Record<string, { enum?: string[] }> | undefined)?.["kind"]?.enum).toEqual(["new-problem", "same-family-recurrence"]);
     expect(p["gate"]?.properties?.["coverage"]).toMatchObject({ type: "number" });
     expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("minimum");
     expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("maximum");

@@ -83,13 +83,13 @@ function makeDeps(o: {
 describe("record_impl_checkpoint 入参瘦身", () => {
   it("schema 顶层属性恰为 slug、mark，required 恰两者；mark 词表校验降执行点（review-wave-<n> 归一）", () => {
     const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "mark"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "mark"]);
     expect(tool.parameters.required).toEqual(["slug", "mark"]);
     // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
     expect((tool.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
     // 方言外约束：enum 无法表达 review-wave-<n> 派生形态——词表校验降执行点（description 携词表）
-    expect((tool.parameters.properties.mark as { enum?: unknown }).enum).toBeUndefined();
-    expect((tool.parameters.properties.mark as { description?: string }).description).toContain("review-wave-N");
+    expect(((tool.parameters.properties as Record<string, { enum?: unknown }>).mark!).enum).toBeUndefined();
+    expect(((tool.parameters.properties as Record<string, { description?: string }>).mark!).description).toContain("review-wave-N");
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
   });
@@ -162,8 +162,8 @@ describe("record_impl_checkpoint 入参瘦身", () => {
 
   it("文本输出：空字符串 base_commit_hash 显示「无 HEAD」", () => {
     const tool = createRecordImplCheckpointTool(makeDeps({ tasks: fakeTasks({}) }));
-    const text = tool.output.render({}, { checkpoint: { id: "1", projectKey: "p", slug: "alpha", mark: "merged", createdAt: "t", baseCommitHash: "", tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 } });
-    expect(text[0]!.text).toContain("无 HEAD");
+    const text = tool.output.render({}, { checkpoint: { id: "1", projectKey: "p", slug: "alpha", mark: "merged", createdAt: "t", baseCommitHash: "", tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 } })[0]!;
+    expect("text" in text ? text.text : "").toContain("无 HEAD");
   });
 
   it("里程碑重复被拒：错误信息写明已存在的 mark（typed 拒写零副作用）", async () => {
@@ -204,11 +204,11 @@ describe("record_impl_checkpoint 入参瘦身", () => {
 describe("query_impl_checkpoints 合并工具", () => {
   it("schema 顶层属性恰为 slug、marks，均可选；marks 取值进 enum；输出 schema 过官方校验", () => {
     const tool = createQueryImplCheckpointsTool(makeDeps({ tasks: fakeTasks({}) }));
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "marks"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "marks"]);
     expect(tool.parameters.required).toBeUndefined();
     // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
     expect((tool.parameters as { additionalProperties?: unknown }).additionalProperties).toBeUndefined();
-    expect(tool.parameters.properties.marks!.items).toMatchObject({ type: "string", enum: [...CHECKPOINT_MARKS] });
+    expect((tool.parameters.properties as Record<string, { items?: unknown }>).marks!.items).toMatchObject({ type: "string", enum: [...CHECKPOINT_MARKS] });
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
     expect(parseQueryImplCheckpointsArgs({})).toEqual({});
@@ -254,7 +254,7 @@ describe("query_impl_checkpoints 合并工具", () => {
     const realList = svc.listCheckpoints.bind(svc);
     const flaky: CheckpointsService = {
       ...svc,
-      listCheckpoints: async (q: { slug: string }) => {
+      listCheckpoints: async (q: Parameters<CheckpointsService["listCheckpoints"]>[0]) => {
         if (q.slug === "beta") throw new Error("beta db locked");
         return realList(q);
       },
@@ -293,8 +293,10 @@ describe("query_impl_checkpoints 合并工具", () => {
     const exec = execWithCwd("Z:\\ws");
     const withSlug = (await tool.execute({ slug: "alpha" }, exec)) as unknown;
     const noSlug = (await tool.execute({}, exec)) as unknown;
-    const textWithSlug = tool.output.render({}, withSlug)[0]!.text.split("\n");
-    const textNoSlug = tool.output.render({}, noSlug)[0]!.text.split("\n");
+    const withSlugBlock = tool.output.render({}, withSlug as never)[0]!;
+    const noSlugBlock = tool.output.render({}, noSlug as never)[0]!;
+    const textWithSlug = ("text" in withSlugBlock ? withSlugBlock.text : "").split("\n");
+    const textNoSlug = ("text" in noSlugBlock ? noSlugBlock.text : "").split("\n");
     expect(textWithSlug[0]).toBe("✓ 1 checkpoint(s)");
     expect(textNoSlug[0]).toBe("✓ 1 checkpoint(s) across containers");
     expect(textNoSlug[1]).toContain("alpha");

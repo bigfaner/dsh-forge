@@ -27,7 +27,7 @@ function seed(): ReturnType<typeof createTasksHarness> {
     .prepare(`UPDATE task_tasks SET ac_json = ? WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .run(JSON.stringify([DEF_A, DEF_B]), h.projectKey);
   const id = h.db
-    .prepare<{ id: string }>(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
+    .prepare<unknown[], { id: string }>(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .get(h.projectKey)!.id;
   createSettlementRepo(h.db).appendSettlement({
     taskId: id,
@@ -42,7 +42,7 @@ function serviceOf(h: ReturnType<typeof createTasksHarness>) {
   return createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "" });
 }
 
-function toolOf(tasks: { reviewTaskAc: (input: unknown) => Promise<unknown> }, projectKey = "pk") {
+function toolOf(tasks: { reviewTaskAc: (input: never) => Promise<unknown> }, projectKey = "pk") {
   return createReviewTaskAcTool({ tasks: tasks as never, resolveProjectKey: () => projectKey });
 }
 
@@ -129,7 +129,7 @@ describe("review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
         projectKey: h.projectKey,
         taskRef: { slug: "feat-x", localId: "2.1" },
         results: [{ criterion: DEF_A, met: true, evidence: "e", sources: [SETTLED] }],
-      })) as { results: { matched: string }[] };
+      })) as unknown as { results: { matched: string }[] };
       expect(out.results[0]!.matched).toBe("definition");
     } finally {
       h.dispose();
@@ -144,7 +144,7 @@ describe("review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
         projectKey: h.projectKey,
         taskRef: { slug: "feat-x", localId: "2.1" },
         results: [{ criterion: drifted, met: false, evidence: "漂移原文复核", sources: [SETTLED] }],
-      })) as { results: { matched: string }[] };
+      })) as unknown as { results: { matched: string }[] };
       expect(out.results[0]!.matched).toBe("settlement");
     } finally {
       h.dispose();
@@ -207,12 +207,12 @@ describe("review_task_ac 落库（t10 起受理即追加结算行）", () => {
     const h = seed();
     try {
       const before = (
-        h.db.prepare<{ n: number }>(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }
+        h.db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }
       ).n;
       const tool = toolOf(serviceOf(h), h.projectKey);
       await tool.execute({ slug: "feat-x", local_id: "2.1", results: validResults, note: "n" }, execOf("main-1"));
       const rows = h.db
-        .prepare<{ result: string; commit_hash: string | null; evidence_json: string | null }>(
+        .prepare<unknown[], { result: string; commit_hash: string | null; evidence_json: string | null }>(
           `SELECT result, commit_hash, evidence_json FROM task_settlements ORDER BY created_at, seq, id`,
         )
         .all();

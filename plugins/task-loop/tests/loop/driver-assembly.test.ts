@@ -77,7 +77,7 @@ function queryOf(status: TaskStatus): QueryTaskResult {
     container: { slug: 'feat-x' },
     records:
       status === 'completed'
-        ? [{ verb: 'submit', toStatus: 'completed', summary: 'did it', commitHash: 'abc1234', actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
+        ? [{ verb: 'submit', toStatus: 'completed', loopSourced: false, payload: { summary: 'did it', commitHash: 'abc1234' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
         : [],
   }
 }
@@ -93,6 +93,7 @@ function cardOf(localId: string, over: Partial<TaskCard> = {}): TaskCard {
     prerequisites: [],
     sessionCount: 0,
     ...over,
+    containerSlug: over.containerSlug ?? 'feat-x',
   }
 }
 

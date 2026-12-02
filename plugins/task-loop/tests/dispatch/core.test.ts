@@ -9,7 +9,8 @@
 import { describe, expect, it } from "vitest";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
-import type { TaskStats, TaskStatus, TaskType } from "../../host/domain/tasks/list.js";
+import type { TaskStats } from "../../host/domain/tasks/list.js";
+import type { TaskStatus, TaskType } from "../../host/domain/tasks/types.js";
 import type { ClaimTaskResult } from "../../host/domain/tasks/claim.js";
 import type { QueryTaskResult } from "../../host/domain/tasks/query.js";
 import type { TasksService } from "../../host/domain/tasks/service.js";

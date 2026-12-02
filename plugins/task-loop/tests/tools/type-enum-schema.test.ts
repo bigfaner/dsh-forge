@@ -7,12 +7,12 @@ import { createUpdateTaskTool } from "../../host/tools/update-task.js";
 import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
 
 const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
-const itemSchema = tool.parameters.properties["tasks"].items as {
+const itemSchema = (tool.parameters.properties as unknown as Record<string, { items?: unknown }>)["tasks"]!.items as {
   type: string;
-  properties: Record<string, { enum?: readonly string[]; items?: { enum?: readonly string[] } }>;
+  properties: Record<string, { type?: string; enum?: readonly string[]; items?: { enum?: readonly string[] } }>;
   required?: readonly string[];
 };
-const updateTool = createUpdateTaskTool({ verbDeps: {} as never });
+const updateTool = createUpdateTaskTool({ verbDeps: {} as never, resolveProjectKey: () => "p" });
 
 describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1）", () => {
   it("add_tasks 任务项 expert 必填（字段在场；requiredness 属方言外收集制校验面——执行点逐项报全，不入 schema required）", () => {
@@ -22,12 +22,12 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
 
   it("type 零残留：add_tasks 任务项与 update_task 顶层均无 type 参数", () => {
     expect(Object.keys(itemSchema.properties)).not.toContain("type");
-    expect(Object.keys(updateTool.parameters.properties)).not.toContain("type");
+    expect(Object.keys(updateTool.parameters.properties as Record<string, unknown>)).not.toContain("type");
     expect(Object.keys(itemSchema.properties)).not.toContain("block_source");
   });
 
   it("update_task expert 参数在场（可改，非必填——必填语义只归 add_tasks 建卡）", () => {
-    expect(Object.keys(updateTool.parameters.properties)).toContain("expert");
+    expect(Object.keys(updateTool.parameters.properties as Record<string, unknown>)).toContain("expert");
     expect(updateTool.parameters.required).toEqual(["slug", "local_id"]);
   });
 
@@ -36,7 +36,7 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
   });
 
   it("add_tasks schema 顶层恰 slug + tasks 两键且均必填；tasks 至少一项为方言外约束（minItems 降执行点——spec 已裁决）", () => {
-    expect(Object.keys(tool.parameters.properties)).toEqual(["slug", "tasks"]);
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "tasks"]);
     expect(tool.parameters.required).toEqual(["slug", "tasks"]);
     expect(itemSchema.type).toBe("object");
   });
@@ -62,7 +62,7 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
     for (const retired of ["before", "estimated_time", "breaking", "coverage_threshold", "source_task_slug", "source_task_local_id"]) {
       expect(Object.keys(itemSchema.properties)).not.toContain(retired);
     }
-    expect(Object.keys(tool.parameters.properties)).not.toContain("block_source");
+    expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).not.toContain("block_source");
   });
 
   it("add_tasks schema 不为 acceptance_criteria 设置 required 或 minItems（宿主前置校验会短路「一次报全」——收集制守卫）", () => {

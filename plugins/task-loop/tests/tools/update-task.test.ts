@@ -9,6 +9,7 @@ import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
 import { createUpdateTaskTool, type UpdateTaskToolResult } from "../../host/tools/update-task.js";
 import { createTasksHarness, seedEdge, seedTask, type TasksHarness } from "../domain-tasks/harness.js";
+import type { ExpertsServiceFace } from "../../host/faces.js";
 
 let h: TasksHarness;
 
@@ -20,7 +21,8 @@ function updateTool(experts?: { get(key: string): unknown; list?: (opts?: { incl
   return createUpdateTaskTool({
     verbDeps: h.verbDeps,
     resolveProjectKey: () => h.projectKey,
-    ...(experts !== undefined ? { expertsOf: () => experts } : {}),
+    // 替身窄面：ExpertsServiceFace 只消费 get/list 子面
+    ...(experts !== undefined ? { expertsOf: () => experts as unknown as ExpertsServiceFace } : {}),
   });
 }
 
@@ -44,7 +46,7 @@ function statusOf(taskId: string): string {
 describe("update_task schema 收口（15 → 12）", () => {
   it("顶层属性恰为 12 项且次序固定；必填 = slug + local_id", () => {
     const t = updateTool();
-    expect(Object.keys(t.parameters.properties)).toEqual([
+    expect(Object.keys(t.parameters.properties as Record<string, unknown>)).toEqual([
       "slug",
       "local_id",
       "title",
@@ -63,12 +65,15 @@ describe("update_task schema 收口（15 → 12）", () => {
 
   it("退役键零残留：type / estimated_time / coverage_threshold / depends_on_append 不在 schema", () => {
     for (const retired of ["type", "estimated_time", "coverage_threshold", "depends_on_append"]) {
-      expect(Object.keys(updateTool().parameters.properties)).not.toContain(retired);
+      expect(Object.keys(updateTool().parameters.properties as Record<string, unknown>)).not.toContain(retired);
     }
   });
 
   it("depends_on 声明为含 add、remove 两键的对象；scope 逐键给出类型与说明", () => {
-    const p = updateTool().parameters.properties;
+    const p = updateTool().parameters.properties as Record<
+      string,
+      { type?: string; description?: string; properties?: Record<string, { type?: string; description?: string }> }
+    >;
     expect(p["depends_on"]!.type).toBe("object");
     expect(Object.keys(p["depends_on"]!.properties!)).toEqual(["add", "remove"]);
     expect(p["depends_on"]!.properties!["add"]!.type).toBe("array");
@@ -76,7 +81,7 @@ describe("update_task schema 收口（15 → 12）", () => {
     expect(p["scope"]!.type).toBe("object");
     for (const key of ["created", "modified", "removed"]) {
       expect(p["scope"]!.properties![key]!.type).toBe("array");
-      expect(p["scope"]!.properties![key]!.description.length).toBeGreaterThan(0);
+      expect(p["scope"]!.properties![key]!.description?.length).toBeGreaterThan(0);
     }
   });
 });
@@ -197,9 +202,11 @@ describe("update_task 前置边 origin 标注", () => {
     const r = (await updateTool().execute({ slug: "alpha", local_id: "1", title: "改" }, {})) as UpdateTaskToolResult;
     expect(r.prerequisites).toContainEqual({ slug: "alpha", localId: "a", taskStatus: "completed", origin: "manual" });
     expect(r.prerequisites).toContainEqual({ slug: "alpha", localId: "fix-1", taskStatus: "pending", origin: "fix-chain" });
-    const rendered = queryTool().output.render({}, await queryTool().execute({ slug: "alpha", local_id: "1" }, {}));
-    expect(rendered[0]!.text).toContain("[completed] (manual)");
-    expect(rendered[0]!.text).toContain("[pending] (fix-chain)");
+    const rendered = queryTool().output.render({}, (await queryTool().execute({ slug: "alpha", local_id: "1" }, {})) as never);
+    const first = rendered[0]!;
+    const text = "text" in first ? first.text : "";
+    expect(text).toContain("[completed] (manual)");
+    expect(text).toContain("[pending] (fix-chain)");
   });
 });
 
@@ -230,7 +237,7 @@ describe("update_task expert 可改（校验同建卡——task-loop-expert-carr
     const row = h.db.prepare(`SELECT expert FROM task_tasks WHERE local_id = '1' AND slug = 'alpha'`).get() as { expert: string | null };
     expect(row.expert).toBe("ui-craftsman");
     const q = createQueryTaskTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
-    const r = await q.execute({ slug: "alpha", local_id: "1" }, {});
+    const r = (await q.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { expert?: string } };
     expect(r.task.expert).toBe("ui-craftsman");
     const l = createListTasksTool({ verbDeps: h.verbDeps, resolveProjectKey: () => h.projectKey });
     const { cards } = (await l.execute({ slug: "alpha" }, {})) as { cards: Array<{ localId: string; expert?: string }> };

@@ -34,7 +34,7 @@ describe("就绪选择（仅扫 pending 池）", () => {
     const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });
     await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "F", type: "coding-fix",
-      sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: src.localId }, blockSource: true,
+      sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true,
     });
     const r = await claim({ source: { slug: "alpha" } });
     expect(r.task?.localId).toBe("fix-1");
@@ -167,7 +167,7 @@ describe("dispatchPrompt 合成（新简报形态）+ digest", () => {
   });
 
   it("BLOCKERS 行 = 前置快照（领取瞬间取数）", async () => {
-    const a = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature", status: undefined });
+    const a = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "A", type: "coding-feature" });
     const b = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "B", type: "coding-feature", dependsOn: [a.localId],
     });

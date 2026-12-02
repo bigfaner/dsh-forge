@@ -171,9 +171,9 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     });
     const fix = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"], 
       projectKey: h.projectKey, slug: "alpha", title: "fix", type: "coding-fix",
-      brief: "修红", sourceTask: {acceptanceCriteria: ["验收判据"],  slug: "alpha", localId: t.localId }, blockSource: true,
+      brief: "修红", sourceTask: { slug: "alpha", localId: t.localId }, blockSource: true,
     });
-    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha", localId: fix.localId } });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha" } });
     await submitTask(deps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: fix.localId }, result: "success", summary: "修好",
       gate: { test: true },
@@ -420,7 +420,7 @@ describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
       projectKey: h.projectKey, slug: "alpha", title: "T2", type: "coding-feature",
       acceptanceCriteria: ["判据甲"],
     });
-    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", source: { slug: "alpha", localId: t2.localId } });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", source: { slug: "alpha" } });
     await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
       gate: { test: true },
@@ -432,7 +432,7 @@ describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
     // 无定义判据 → 无对齐目标，键缺席（0 AC 存量卡形态——seed 直写承载前提）
     const id3 = seedTask(h, "alpha", "2.1", { acJson: null });
     const t3 = { taskId: id3, localId: "2.1" };
-    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha", localId: t3.localId } });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha" } });
     await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
     });
