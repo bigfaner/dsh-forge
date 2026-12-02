@@ -1,13 +1,17 @@
-// 管理 tool 面测试（tech-design §7 tool 面 / AC）：结构镜像对照官方
-// dsh-tools register 门（output {schema, render} 强制 + 受支持 JSON Schema
-// 子集白名单），加行为面（recruit/update 写路径经 frontmatter 校验 fail-loud、
-// 启停工作区隔离语义经真 ExpertsRegistry + 临时目录）。
+// 管理 tool 面测试（tech-design §7 tool 面 / AC）：定义面经官方
+// @deepseek-ai/dsh-tools 校验器（assertObjectJsonSchema / assertSupportedJsonSchema，
+// bug-tools.schema.test.ts 同法），加行为面（recruit/update 写路径经 frontmatter
+// 校验 fail-loud、启停工作区隔离语义经真 ExpertsRegistry + 临时目录）。
 
 import { mkdirSync, rmSync, existsSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ToolArgsError } from "@deepseek-ai/dsh-tools";
+import {
+  ToolArgsError,
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from "@deepseek-ai/dsh-tools";
 import {
   EXPERT_TOOLS,
   ExpertToolError,
@@ -20,113 +24,30 @@ import { EXCLUDED_EXPERT_TOOL_NAMES } from "../shared/constants.js";
 import { ExpertsRegistry } from "../host/registry.js";
 
 // ---------------------------------------------------------------------------
-// 官方 register 门镜像（dsh-tools lib/index.js assertSupportedJsonSchema 关键字
-// 白名单面 + required ⊆ properties 规则 + output 声明强制）
+// 官方注册面契约（dsh-tools assertObjectJsonSchema / assertSupportedJsonSchema）
 // ---------------------------------------------------------------------------
 
-const SUBSET_KEYWORDS = new Set([
-  "type",
-  "oneOf",
-  "properties",
-  "required",
-  "additionalProperties",
-  "items",
-  "enum",
-  "const",
-  "description",
-  "title",
-  "default",
-  "examples",
-]);
-
-function unsupportedKeywords(node: unknown, path = "schema"): string[] {
-  if (Array.isArray(node)) {
-    return node.flatMap((entry, i) => unsupportedKeywords(entry, `${path}[${i}]`));
+/** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
+function pinDialect(schema: unknown, path: string, topLevel = true): void {
+  if (Array.isArray(schema)) {
+    schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel));
+    return;
   }
-  if (node === null || typeof node !== "object") return [];
-  const out: string[] = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (!SUBSET_KEYWORDS.has(key)) out.push(`${path}.${key}`);
-    if (key === "type" && Array.isArray(value)) {
-      out.push(`${path}.type must be a single type string (type arrays are not supported)`);
-      continue;
-    }
-    if (key === "properties") {
-      if (value === null || typeof value !== "object" || Array.isArray(value)) {
-        out.push(`${path}.properties must be an object of schemas`);
-        continue;
-      }
-      for (const [name, schema] of Object.entries(value)) {
-        out.push(...unsupportedKeywords(schema, `${path}.properties.${name}`));
-      }
-      continue;
-    }
-    if (key === "description" || key === "title" || key === "default" || key === "examples") continue;
-    out.push(...unsupportedKeywords(value, `${path}.${key}`));
-  }
-  return out;
-}
-
-function requiredNotInProperties(node: unknown, path = "schema"): string[] {
-  if (Array.isArray(node)) {
-    return node.flatMap((entry, i) => requiredNotInProperties(entry, `${path}[${i}]`));
-  }
-  if (node === null || typeof node !== "object") return [];
-  const out: string[] = [];
-  const record = node as Record<string, unknown>;
-  const required = record.required;
-  if (Array.isArray(required)) {
-    const declared =
-      record.properties !== null && typeof record.properties === "object" && !Array.isArray(record.properties)
-        ? (record.properties as Record<string, unknown>)
-        : {};
-    for (const key of required) {
-      if (typeof key === "string" && !(key in declared)) {
-        out.push(`${path}.required names "${key}" which is not in properties`);
-      }
-    }
-  }
-  for (const [key, value] of Object.entries(record)) {
-    if (key === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
-      for (const [name, schema] of Object.entries(value as Record<string, unknown>)) {
-        out.push(...requiredNotInProperties(schema, `${path}.properties.${name}`));
-      }
-    } else if (key !== "description" && key !== "title" && key !== "default" && key !== "examples") {
-      out.push(...requiredNotInProperties(value, `${path}.${key}`));
-    }
-  }
-  return out;
-}
-
-interface OfficialDefinition {
-  name: string;
-  description: string;
-  parameters: unknown;
-  output?: { schema?: unknown; render?: unknown };
-  execute(args: unknown): Promise<unknown>;
-}
-
-/** 官方 register 门镜像（dsh-tools register：output 闸 + schema 子集断言）。 */
-function officialRegistry() {
-  const registered: OfficialDefinition[] = [];
-  return {
-    registered,
-    register(def: OfficialDefinition) {
-      const output = def.output;
-      if (
-        output === undefined ||
-        typeof output !== "object" ||
-        typeof output.render !== "function"
-      ) {
-        throw new TypeError(`tool "${def.name}" must declare output { schema, render }`);
-      }
-      const violations = [...unsupportedKeywords(output.schema), ...requiredNotInProperties(output.schema)];
-      if (violations.length > 0) {
-        throw new Error(`tool "${def.name}" output.schema outside supported subset: ${violations.join("; ")}`);
-      }
-      registered.push(def);
-    },
+  const node = schema as {
+    type?: string;
+    additionalProperties?: unknown;
+    properties?: Record<string, unknown>;
+    items?: unknown;
+    oneOf?: unknown[];
   };
+  if (node.oneOf !== undefined) {
+    node.oneOf.forEach((branch, i) => pinDialect(branch, `${path}.oneOf[${i}]`, topLevel));
+    return;
+  }
+  if (node.type !== "object") return;
+  expect(node.additionalProperties, `${path} ${topLevel ? "顶层" : "嵌套"}必须 additionalProperties:${topLevel ? "false" : "true"}`).toBe(topLevel ? false : true);
+  for (const [key, child] of Object.entries(node.properties ?? {})) pinDialect(child, `${path}.properties.${key}`, false);
+  if (node.items !== undefined) pinDialect(node.items, `${path}.items`, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -169,11 +90,11 @@ const RECRUIT_ARGS = {
 
 // ---------------------------------------------------------------------------
 
-describe("official dsh-tools register gate mirror", () => {
-  it("8 工具带 output { schema, render } 通过官方 register 门镜像", () => {
-    const official = officialRegistry();
-    expect(() => registerExpertTools(official, { registry, userRoot: () => userRoot })).not.toThrow();
-    expect(official.registered.map((d) => d.name).sort()).toEqual([...EXPERT_TOOLS].sort());
+describe("官方注册面契约：8 员工具定义可被 ctx.tools.register 接受", () => {
+  it("8 工具注册名齐", () => {
+    const registered: ExpertToolDefinition[] = [];
+    expect(() => registerExpertTools({ register: (d) => void registered.push(d) }, { registry, userRoot: () => userRoot })).not.toThrow();
+    expect(registered.map((d) => d.name).sort()).toEqual([...EXPERT_TOOLS].sort());
     expect([...EXPERT_TOOLS].sort()).toEqual([
       "disable_expert",
       "enable_expert",
@@ -186,18 +107,33 @@ describe("official dsh-tools register gate mirror", () => {
     ]);
   });
 
-  it("parameters 也落在受支持子集内（无 $schema/minLength/anyOf/type 数组）", () => {
-    const official = officialRegistry();
-    registerExpertTools(official, { registry, userRoot: () => userRoot });
-    for (const def of official.registered) {
-      expect([...unsupportedKeywords(def.parameters), ...requiredNotInProperties(def.parameters)], `tool ${def.name}`).toEqual([]);
-    }
-  });
+  for (const name of EXPERT_TOOLS) {
+    describe(name, () => {
+      const tool = makeTools()[name];
+
+      it("parameters 过官方 assertObjectJsonSchema", () => {
+        expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+      });
+
+      it("output.schema 过官方 assertSupportedJsonSchema", () => {
+        expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+      });
+
+      it("方言钉：顶层 additionalProperties:false、嵌套 object additionalProperties:true", () => {
+        assertSupportedJsonSchema(tool.output.schema);
+        pinDialect(tool.output.schema, "$");
+      });
+
+      it("失败支钉：output.schema 只有成功支（不含失败 DTO 分支）", () => {
+        const schema = tool.output.schema as { oneOf?: unknown[] };
+        expect(schema.oneOf).toBeUndefined();
+      });
+    });
+  }
 
   it("每工具 render 是纯投影：返回 text 内容块", async () => {
     await refresh();
-    const tools = makeTools();
-    for (const def of Object.values(tools)) {
+    for (const def of Object.values(makeTools())) {
       expect(typeof def.output.render).toBe("function");
       const sample =
         def.name === "list_experts"
