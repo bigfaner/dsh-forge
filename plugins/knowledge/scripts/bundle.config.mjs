@@ -2,8 +2,9 @@
 // （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
 // host：@dsh-forge/lib-* 内联；官方机械（@deepseek-ai/*）内联（inline-official 位），
-// 唯 cordis 豁免外置（peer 单例由宿主注入）；better-sqlite3/gray-matter 真实外部依赖外置
-// —— dist/host 外部 @deepseek-ai import 面收敛断言仅允许 cordis peer（residualExtern）。
+// cordis / dsh-tools 豁免外置（cordis peer 单例由宿主注入；dsh-tools 位置敏感自引用且
+// 内联第二副本分裂官方单例语义）；better-sqlite3/gray-matter 真实外部依赖外置
+// —— dist/host 外部 @deepseek-ai import 面收敛断言仅允许 cordis / dsh-tools 豁免（residualExtern）。
 // INLINE_OFFICIAL_FILTER / INLINE_EXEMPT 字面量为 scripts/check-package-json.mjs 联动
 // 核销锚（共享脚本 inline-official 位内置同款 ^@deepseek-ai\/ 过滤器）。
 import { readFileSync } from "node:fs";
@@ -15,7 +16,7 @@ const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
 
 const INLINE_OFFICIAL_FILTER = /^@deepseek-ai\//;
-const INLINE_EXEMPT = /^@deepseek-ai\/cordis(?:\/|$)/;
+const INLINE_EXEMPT = /^@deepseek-ai\/(?:cordis|dsh-tools)(?:\/|$)/;
 if (!INLINE_OFFICIAL_FILTER.test("@deepseek-ai/dsh-client-connection")) {
   throw new Error("bundle.config: INLINE_OFFICIAL_FILTER 漂移——check-package-json 联动锚失真");
 }
