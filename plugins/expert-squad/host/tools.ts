@@ -27,18 +27,11 @@ export interface TextContentBlock {
   readonly text: string;
 }
 
-/** 官方 defineTool 产物 render 的返回面（ContentBlock[]——本地字段子面的超集）。 */
-type OfficialRenderBlocks = ReturnType<ToolDefinition["output"]["render"]>;
-
-/** 官方 register 门消费的 tool 定义子面（八员 defineTool 产物的结构镜像）。 */
-export interface ExpertToolDefinition {
-  readonly name: string;
-  readonly description: string;
-  readonly parameters: unknown;
-  readonly output: {
-    readonly schema: unknown;
-    render(args: unknown, value: unknown): OfficialRenderBlocks;
-  };
+/** 官方 register 门消费的 tool 定义子面（九员 defineTool 产物——官方 ToolDefinition
+ *  消费字段子面：name/description/parameters/output 收窄为官方类型，schema 不擦
+ *  unknown；execute 的 exec 参数保持可选——测试面单参直调兼容）。 */
+export interface ExpertToolDefinition
+  extends Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> {
   execute(args: unknown, exec?: unknown): Promise<unknown>;
 }
 
