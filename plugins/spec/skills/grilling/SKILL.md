@@ -47,7 +47,7 @@ description: 就用户的计划、决策或想法持续追问到底，直至达�
 
 ### Step 4：成文（Spec 文档 + Goals/AC）
 
-Spec 文档落点与 slug 取值以 Spec 状态段注入的「成文位置」「slug 取值」为准；章节与成文门槛（缺一不成文的清单）见 Spec 状态段成文规则，此处只写怎么写。tiers 交付档位的含义见 create_spec 工具描述；取舍是决策，随访谈裁决。
+Spec 文档落点与 slug 取值以 Spec 状态段注入的「成文位置」「slug 取值」为准；章节与成文门槛（缺一不成文的清单）见 Spec 状态段成文规则，此处只写怎么写。tiers 交付档位的含义见 create_spec / update_spec 工具描述；取舍是决策，随访谈裁决。
 
 **各章写法要点**：
 

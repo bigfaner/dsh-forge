@@ -54,6 +54,22 @@ export function compareSpecListing(
 /** tiers 交付档位封闭四值（提案 §二 裁决；应用层校验——DDL 只保 JSON 良构）。 */
 export const SPEC_TIERS = ["ui", "api", "pure-logic", "docs"] as const;
 
+/**
+ * 各档位含义——唯一出处：工具描述（create_spec / update_spec 的 tiers 参数）与提示段一律经
+ * specTiersDescription 派生，不手抄。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
+ */
+export const SPEC_TIER_MEANINGS: Record<(typeof SPEC_TIERS)[number], string> = {
+  ui: "prototype walkthrough + E2E",
+  api: "contract docs + integration tests",
+  "pure-logic": "unit-test base",
+  docs: "no tests",
+};
+
+/** tiers 封闭集的描述文本：`ui (<含义>) | api (<含义>) | …`。 */
+export function specTiersDescription(): string {
+  return SPEC_TIERS.map((tier) => `${tier} (${SPEC_TIER_MEANINGS[tier]})`).join(" | ");
+}
+
 export interface GoalInput {
   title: string;
   brief?: string;

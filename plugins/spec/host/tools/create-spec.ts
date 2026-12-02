@@ -6,7 +6,7 @@ import { optionalStringArray, requireArgsObject, requiredString } from "@dsh-for
 import { callToolFace, formatFailure, formatOk, isForgeToolFailure, withFailureVariant } from "@dsh-forge/lib-api/tools/format";
 import type { SpecRow } from "../db/row-types.js";
 import type { ForgeSpecsService } from "../domain/specs/service.js";
-import { SPEC_TIERS } from "../domain/specs/service.js";
+import { SPEC_TIERS, specTiersDescription } from "../domain/specs/service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { parseGoals } from "./parse.js";
 
@@ -19,7 +19,7 @@ const CREATE_SPEC_PARAMETERS = {
   properties: {
     slug: { type: "string", description: "Spec slug (unique per project)." },
     title: { type: "string", description: "Spec title." },
-    tiers: { type: "array", items: { type: "string" }, description: "Delivery tiers, closed set: ui (prototype walkthrough + E2E) | api (contract docs + integration tests) | pure-logic (unit-test base) | docs (no tests)." },
+    tiers: { type: "array", items: { type: "string" }, description: `Delivery tiers, closed set: ${specTiersDescription()}.` },
     goals: {
       type: "array",
       items: { type: "object" },
