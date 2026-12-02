@@ -1,15 +1,22 @@
 // forge_dirs + forge_resolve_path 双 agent 只读查询工具（plugin-project 挂载缝——官方宿主
 // 目录事实查询面）：输出完全由注册表条目派生（@dsh-forge/lib-path ForgeDirs 基座声明 +
-// dirKeys.* 反向拉取声明——resolveForgeDirs 单源解析），本文件只做参数收窄 / 受控面
-// typed 拒绝 / 官方 tools 缝注册，工具内不存在第二份目录数据。
+// dirKeys.* 反向拉取声明——resolveForgeDirs 单源解析），本文件只做官方 tools 缝注册 /
+// 受控面 typed 拒绝，工具内不存在第二份目录数据。
 // - forge_dirs：无参条目查询（dirKey 可选/缺省全量——逐条取条目 resolve 与 description；
 //   含第三方键经声明拉取缝现查合并）。
 // - forge_resolve_path：带参条目解析（枚举、所需参数与校验由条目自动生成，dest 即条目键名，
 //   基目录取自被依赖条目的解析结果——resolveForgeDirs 拓扑解析）。
-// - 受控面拒绝（未知 dirKey/dest、缺参、参数不合法）= typed ERR_DIR_PATH_INVALID 拒绝并
-//   列举法集/点名所缺或不合法参数（ForgeDirPathInvalidError——contracts errors.ts 词表）。
+// - 受控面拒绝（未知 dirKey、缺参、参数不合法）= typed ERR_DIR_PATH_INVALID 拒绝并
+//   点名所缺或不合法参数（ForgeDirPathInvalidError——contracts errors.ts 词表）；dest 词表
+//   在带参声明在场时由 parameters 枚举承担（官方前置校验 ToolArgsError 拒）。
+// - 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+//   parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
+//   推导（InferValue）；成功支顶层 additionalProperties:false，嵌套行对象开放。
+// - 注册缝未知键丢弃：本文件注册函数逐员套 withUnknownKeyDrop（register.ts 单源——
+//   含未知键的调用不拒绝，执行体入参只含声明键）。
 // - 装配期同名守卫：现查 tools 面已存同名定义即跳过 + diag warn（先在者胜，不缓存）；
 //   声明拉取缝降级经 onDeclareDiag warn 留痕（AGENTS 1.6/§7）。
+import { defineTool, type InferArgs, type InferValue, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import type { ForgeDirDeclaration, ForgeDirSources } from "@dsh-forge/lib-path";
 import {
   DECLARED_DIR_KEYS_PREFIX,
@@ -21,25 +28,26 @@ import {
   resolveDeclaredDirs,
   type ReflectDeclarePullFace,
 } from "../dirs/anchors.js";
-import { optionalString, requireArgsObject, requiredString } from "@dsh-forge/lib-api/tools/args";
 import type { BugProjectIdResolver, BugToolExecFace } from "./session.js";
-import type { BugToolParametersSchema } from "./bug-tools.js";
 import { requireProjectId, sessionContextOf } from "./session.js";
+import { withUnknownKeyDrop } from "./register.js";
 
 const DIRS_TOOL = "forge_dirs";
 const RESOLVE_TOOL = "forge_resolve_path";
 
-/** 注册面 tool 定义（官方 ToolDefinition 消费字段子集——bug-tools 同形） */
-export interface ForgePathToolDefinition {
-  readonly name: string;
-  readonly description: string;
-  readonly parameters: BugToolParametersSchema;
-  readonly output: {
-    readonly schema: unknown;
-    render(args: unknown, value: unknown): readonly { readonly type: "text"; readonly text: string }[];
-  };
+/**
+ * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
+ * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
+ * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
+ */
+/**
+ * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
+ * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
+ * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
+ */
+export type ForgePathToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
   execute(args: unknown, exec: BugToolExecFace): Promise<unknown>;
-}
+};
 
 /** 双工具共消费面（装配注入——三事实解析缝 + 声明集现查） */
 export interface ForgePathsToolFace {
@@ -79,66 +87,56 @@ export class ForgeDirPathInvalidError extends Error {
 
 // ── forge_dirs ──
 
-/** agent 面参数（dirKey 可选——缺省全量无参条目清单） */
-export interface ForgeDirsToolArgs {
-  readonly dirKey?: string;
-}
+/** 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导） */
+const FORGE_DIRS_PARAMETERS = {
+  dirKey: { type: "string", description: "Directory key to look up (any key from the full listing); omitted = list all entries." },
+} as const;
 
-/** 参数防御性收窄 */
-export function parseForgeDirsArgs(args: unknown): ForgeDirsToolArgs {
-  const a = requireArgsObject(args, DIRS_TOOL);
-  const dirKey = optionalString(a, "dirKey", DIRS_TOOL);
-  return dirKey === undefined ? {} : { dirKey };
-}
+type ForgeDirsToolArgs = InferArgs<typeof FORGE_DIRS_PARAMETERS>;
 
 // output.schema 受官方 tools.register 的 JSON Schema 方言约束（@deepseek-ai/dsh-tools
-// assertSupportedJsonSchema）：type 只能是单个类型字符串（可空用 oneOf），object 节点必须显式
-// 声明布尔 additionalProperties——违反即注册被拒、工具静默缺席（契约测试 forge-paths.schema.test.ts 钉住）。
+// ValueSchemaSpec 方言——成功支顶层 additionalProperties:false，嵌套行对象开放）：违反即
+// 注册被拒、工具静默缺席（契约测试 forge-paths.schema.test.ts 钉住）。
 const FORGE_DIRS_OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    ok: { type: "boolean", description: "true = directory listing resolved." },
+    ok: { type: "boolean", required: true, description: "true = directory listing resolved." },
     paths: {
       type: "array",
+      required: true,
       description:
         "Every declared directory key, in declaration order. Parameterless entries carry the resolved absolute dir; parameterized entries carry dir = null plus the params they require — resolve those with forge_resolve_path.",
       items: {
         type: "object",
-        additionalProperties: false,
+        additionalProperties: true,
         properties: {
-          dirKey: { type: "string", description: "Directory key (declared by its owning plugin)." },
+          dirKey: { type: "string", required: true, description: "Directory key (declared by its owning plugin)." },
           dir: {
             oneOf: [
               { type: "string", description: "Resolved absolute directory path (parameterless entries)." },
               { type: "null", description: "Parameterized entries carry null — resolve them with forge_resolve_path." },
             ],
+            required: true,
           },
           params: { type: "array", items: { type: "string" }, description: "Required parameter names — present only on parameterized entries." },
-          description: { type: "string", description: "One-line semantics, same source as the registry entry." },
+          description: { type: "string", required: true, description: "One-line semantics, same source as the registry entry." },
         },
-        required: ["dirKey", "dir", "description"],
       },
     },
   },
-  required: ["ok", "paths"],
 } as const;
 
-/** forge_dirs 行（声明集派生——无参键带绝对路径，带参键值留空并列所需参数） */
-interface ForgeDirsRow {
-  readonly dirKey: string;
-  readonly dir: string | null;
-  readonly params?: readonly string[];
-  readonly description: string;
-}
+type ForgeDirsToolValue = InferValue<typeof FORGE_DIRS_OUTPUT_SCHEMA>;
+type ForgeDirsRow = ForgeDirsToolValue["paths"][number];
 
-function renderForgeDirs(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
-  const v = value as { ok: true; paths: readonly ForgeDirsRow[] };
-  const resolvedCount = v.paths.filter((p) => p.dir !== null).length;
-  const parameterizedCount = v.paths.length - resolvedCount;
+/** forge_dirs 行渲染（✓ 首行分开计有无参键 + 逐行 dirKey/dir/description） */
+function renderForgeDirs(value: ForgeDirsToolValue): { type: "text"; text: string }[] {
+  const resolvedCount = value.paths.filter((p) => p.dir !== null).length;
+  const parameterizedCount = value.paths.length - resolvedCount;
   const head =
     parameterizedCount > 0 ? `✓ ${resolvedCount} dir(s) + ${parameterizedCount} parameterized` : `✓ ${resolvedCount} dir(s)`;
-  const lines = v.paths.map((p) =>
+  const lines = value.paths.map((p) =>
     p.dir !== null
       ? `- ${p.dirKey}: ${p.dir} — ${p.description}`
       : `- ${p.dirKey}: (requires: ${(p.params ?? []).join(", ")}) → ${RESOLVE_TOOL} — ${p.description}`,
@@ -147,20 +145,21 @@ function renderForgeDirs(_args: unknown, value: unknown): readonly { type: "text
 }
 
 /** tool 定义工厂（forge_dirs——目录键发现面：全部声明键逐行，带参键标明所需参数） */
-export function createForgeDirsTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinition {
-  return {
+export function createForgeDirsTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinitionFace {
+  return defineTool({
     name: DIRS_TOOL,
     description:
       "Query forge directory facts — the single source of truth for directory paths and the discovery face for every declared directory key. Omit dirKey to list all declared keys: parameterless entries come with their absolute dir; parameterized entries list the params they need and are resolved with forge_resolve_path. Give dirKey for one entry. Read-only.",
-    parameters: {
-      type: "object",
-      properties: {
-        dirKey: { type: "string", description: "Directory key to look up (any key from the full listing); omitted = list all entries." },
+    parameters: FORGE_DIRS_PARAMETERS,
+    output: {
+      schema: FORGE_DIRS_OUTPUT_SCHEMA,
+      render(_args, value) {
+        return renderForgeDirs(value);
       },
     },
-    output: { schema: FORGE_DIRS_OUTPUT_SCHEMA, render: renderForgeDirs },
-    async execute(args: unknown, exec: BugToolExecFace): Promise<unknown> {
-      const parsed = parseForgeDirsArgs(args);
+    async execute(args: ForgeDirsToolArgs, exec: BugToolExecFace): Promise<ForgeDirsToolValue> {
+      // 空串视为缺省（方言外语义——schema 只保证在场径的 string 类型，optionalString 旧语义保真）
+      const dirKey = args.dirKey === "" ? undefined : args.dirKey;
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(resolveProjectId, session);
       const declarations = face.declarations();
@@ -171,66 +170,51 @@ export function createForgeDirsTool(face: ForgePathsToolFace, resolveProjectId: 
         const entry = declaredEntryOf(declarations, key)!;
         const params = entry.params ?? [];
         return params.length > 0
-          ? { dirKey: key, dir: null, params, description: entry.description }
+          ? { dirKey: key, dir: null, params: [...params], description: entry.description }
           : { dirKey: key, dir: resolved[key]!, description: entry.description };
       };
       const keys = declaredDirKeys(declarations);
-      if (parsed.dirKey !== undefined) {
-        if (declaredEntryOf(declarations, parsed.dirKey) === undefined) {
-          throw new ForgeDirPathInvalidError(`unknown dirKey '${parsed.dirKey}' — legal keys: ${keys.join(", ")}`);
+      if (dirKey !== undefined) {
+        if (declaredEntryOf(declarations, dirKey) === undefined) {
+          throw new ForgeDirPathInvalidError(`unknown dirKey '${dirKey}' — legal keys: ${keys.join(", ")}`);
         }
-        return { ok: true, paths: [rowOf(parsed.dirKey)] };
+        return { ok: true, paths: [rowOf(dirKey)] };
       }
       return { ok: true, paths: keys.map(rowOf) };
     },
-  };
+  });
 }
 
 // ── forge_resolve_path ──
-
-/** agent 面参数（dest 必填 + slug/localId 按条目 params） */
-export interface ForgeResolvePathToolArgs {
-  readonly dest: string;
-  readonly slug?: string;
-  readonly localId?: string;
-}
-
-/** 参数防御性收窄（dest 词表校验落执行点——枚举单源 = 带参条目键） */
-export function parseForgeResolvePathArgs(args: unknown): ForgeResolvePathToolArgs {
-  const a = requireArgsObject(args, RESOLVE_TOOL);
-  return {
-    dest: requiredString(a, "dest", RESOLVE_TOOL),
-    slug: optionalString(a, "slug", RESOLVE_TOOL),
-    localId: optionalString(a, "localId", RESOLVE_TOOL),
-  };
-}
 
 const FORGE_RESOLVE_PATH_OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    ok: { type: "boolean", description: "true = parameterized dir resolved." },
-    dest: { type: "string", description: "The directory key that was resolved." },
+    ok: { type: "boolean", required: true, description: "true = parameterized dir resolved." },
+    dest: { type: "string", required: true, description: "The directory key that was resolved." },
     params: {
       type: "object",
       // 动态键（目的地声明的参数名）——方言要求 additionalProperties 为布尔，取 true
       additionalProperties: true,
+      required: true,
       description: "The parameters this destination requires, with the values used (extra args are not echoed).",
     },
-    dir: { type: "string", description: "Resolved absolute path of the directory key (params come from the entry declaration, not caller choice)." },
+    dir: { type: "string", required: true, description: "Resolved absolute path of the directory key (params come from the entry declaration, not caller choice)." },
   },
-  required: ["ok", "dest", "params", "dir"],
 } as const;
 
-function renderForgeResolvePath(_args: unknown, value: unknown): readonly { type: "text"; text: string }[] {
-  const v = value as { ok: true; dest: string; params: Readonly<Record<string, string>>; dir: string };
-  const params = Object.entries(v.params)
+type ForgeResolvePathToolValue = InferValue<typeof FORGE_RESOLVE_PATH_OUTPUT_SCHEMA>;
+
+/** forge_resolve_path 行渲染（✓ 首行 + dest/params/dir 三行） */
+function renderForgeResolvePath(value: ForgeResolvePathToolValue): { type: "text"; text: string }[] {
+  const params = Object.entries(value.params)
     .map(([name, val]) => `${name}=${val}`)
     .join(", ");
   return [
     {
       type: "text",
-      text: [`✓ dir resolved`, `- dest: ${v.dest}`, ...(params === "" ? [] : [`- params: ${params}`]), `- dir: ${v.dir}`].join("\n"),
+      text: [`✓ dir resolved`, `- dest: ${value.dest}`, ...(params === "" ? [] : [`- params: ${params}`]), `- dir: ${value.dir}`].join("\n"),
     },
   ];
 }
@@ -248,34 +232,41 @@ function describeDestinations(declarations: readonly ForgeDirDeclaration[]): str
 }
 
 /** tool 定义工厂（forge_resolve_path——带参条目解析，枚举/参数/校验由条目生成） */
-export function createForgeResolvePathTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinition {
-  // 枚举与目的地清单在注册时从声明集生成（工具不感知任何插件——零手写键名）；执行期校验
-  // 仍按当次声明集现算，注册后才装载的插件不会被错误拒绝或放行。
+export function createForgeResolvePathTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinitionFace {
+  // 枚举与目的地清单在注册时从声明集生成（工具不感知任何插件——零手写键名）；声明变化后
+  // 的重注册（refresh）按当次声明集重新生成——执行期校验仍按当次声明集现算，注册后才装载
+  // 的插件不会被错误拒绝或放行。
   const declared = face.declarations();
   const paramed = parameterizedKeysOf(declared);
   const destDescription =
     paramed.length > 0
       ? `Directory key with params — controlled enum generated from the declared entries: ${describeDestinations(declared)}. Unknown dest is rejected with the legal set.`
       : "Directory key with params — no parameterized directory key is currently declared; any dest is rejected with the (empty) legal set.";
-  return {
+  const RESOLVE_PARAMETERS = {
+    dest: {
+      type: "string",
+      ...(paramed.length > 0 ? { enum: paramed } : {}),
+      description: destDescription,
+      required: true,
+    },
+    slug: { type: "string", description: "Container slug (feature directory name or proposal slug) — required by entries listing slug." },
+    localId: { type: "string", description: "Task local id (e.g. 1.1 / fix-1) — required by entries listing localId." },
+  } as const;
+  type ForgeResolvePathToolArgs = InferArgs<typeof RESOLVE_PARAMETERS>;
+  return defineTool({
     name: RESOLVE_TOOL,
     description: `Resolve a parameterized forge directory key to its absolute form. dest is a controlled enum generated from the declared entries with params; give slug/localId as the entry declares. The dependency chain (base dir of a parameterized key) resolves through the same registry — you cannot pick an anchor or pass a free-form path. Read-only.`,
-    parameters: {
-      type: "object",
-      properties: {
-        dest: {
-          type: "string",
-          ...(paramed.length > 0 ? { enum: [...paramed] } : {}),
-          description: destDescription,
-        },
-        slug: { type: "string", description: "Container slug (feature directory name or proposal slug) — required by entries listing slug." },
-        localId: { type: "string", description: "Task local id (e.g. 1.1 / fix-1) — required by entries listing localId." },
+    parameters: RESOLVE_PARAMETERS,
+    output: {
+      schema: FORGE_RESOLVE_PATH_OUTPUT_SCHEMA,
+      render(_args, value) {
+        return renderForgeResolvePath(value);
       },
-      required: ["dest"],
     },
-    output: { schema: FORGE_RESOLVE_PATH_OUTPUT_SCHEMA, render: renderForgeResolvePath },
-    async execute(args: unknown, exec: BugToolExecFace): Promise<unknown> {
-      const parsed = parseForgeResolvePathArgs(args);
+    async execute(parsed: ForgeResolvePathToolArgs, exec: BugToolExecFace): Promise<ForgeResolvePathToolValue> {
+      // 空串视为缺省（方言外语义——optionalString 旧语义保真）
+      const slug = parsed.slug === "" ? undefined : parsed.slug;
+      const localId = parsed.localId === "" ? undefined : parsed.localId;
       const session = sessionContextOf(exec);
       const projectId = await requireProjectId(resolveProjectId, session);
       const declarations = face.declarations();
@@ -284,24 +275,25 @@ export function createForgeResolvePathTool(face: ForgePathsToolFace, resolveProj
         throw new ForgeDirPathInvalidError(`unknown dest '${parsed.dest}' — legal destinations: ${describeDestinations(declarations)}`);
       }
       const requires = entry.params ?? [];
-      const missing = requires.filter((r) => parsed[r] === undefined);
+      const provided: Record<string, string | undefined> = { ...parsed, slug, localId };
+      const missing = requires.filter((r) => provided[r] === undefined);
       if (missing.length > 0) {
         throw new ForgeDirPathInvalidError(`${parsed.dest} requires: ${requires.join(", ")} (missing: ${missing.join(", ")})`);
       }
       for (const name of requires) {
-        if (!isValidDirParam(parsed[name]!)) {
-          throw new ForgeDirPathInvalidError(`forge 目录参数不合法：${name}=${JSON.stringify(parsed[name])}（不得含路径分隔符或 '..'）`);
+        if (!isValidDirParam(provided[name]!)) {
+          throw new ForgeDirPathInvalidError(`forge 目录参数不合法：${name}=${JSON.stringify(provided[name])}（不得含路径分隔符或 '..'）`);
         }
       }
       const sources = await face.anchorsOf(projectId);
-      const resolved = resolveDeclaredDirs(declarations, sources, { slug: parsed.slug, localId: parsed.localId });
-      const used = Object.fromEntries(requires.map((name) => [name, parsed[name]!]));
+      const resolved = resolveDeclaredDirs(declarations, sources, { slug, localId });
+      const used = Object.fromEntries(requires.map((name) => [name, provided[name]!]));
       return { ok: true, dest: parsed.dest, params: used, dir: resolved[parsed.dest]! };
     },
-  };
+  });
 }
 
-// ── 官方 tools 缝注册（装配期同名守卫——先在者胜） ──
+// ── 官方 tools 缝注册（装配期同名守卫——先在者胜；未知键丢弃包装逐员套用） ──
 
 /** 官方 tools 缝防御读取（register + get 两子面——get 承担同名守卫现查；inject 门由 index.ts "tools" 声明承担） */
 function toolsFaceOf(ctx: unknown): { register?(definition: unknown): () => void; get?(name: string): unknown } | undefined {
@@ -329,6 +321,7 @@ function destinationsSignatureOf(face: ForgePathsToolFace): string {
 }
 
 /** 双工具注册（官方 tools 缝——apply 期注册、unmount 撤回；零注册降级 = no-op 句柄）。
+ *  逐员套未知键丢弃包装（register.ts withUnknownKeyDrop 单源——含未知键调用不拒绝）。
  *  同名守卫：逐工具现查 tools 面已存同名定义（tools.get）——先在者胜，本插件跳过并
  *  diag warn（不缓存——每次装配注册期现求值，跨插件服务在场性消费点现查口径）。 */
 export function registerForgePathsTools(
@@ -355,9 +348,9 @@ export function registerForgePathsTools(
     owned = new Map();
   };
   const registerAll = (): void => {
-    const definitions: readonly ForgePathToolDefinition[] = [
-      createForgeDirsTool(deps.face, deps.resolveProjectId),
-      createForgeResolvePathTool(deps.face, deps.resolveProjectId),
+    const definitions: readonly ForgePathToolDefinitionFace[] = [
+      withUnknownKeyDrop(createForgeDirsTool(deps.face, deps.resolveProjectId)),
+      withUnknownKeyDrop(createForgeResolvePathTool(deps.face, deps.resolveProjectId)),
     ];
     for (const definition of definitions) {
       if (!owned.has(definition.name)) {

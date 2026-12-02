@@ -6,6 +6,7 @@
 //   ⑤ 缝缺席降级（register 缺席 = 零注册 warn no-op disposer）；
 //   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接。
 import { describe, expect, it, vi } from "vitest";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import type { ForgeDirDeclaration, ForgeDirSources } from "@dsh-forge/lib-path";
@@ -18,6 +19,7 @@ import {
   createForgeResolvePathTool,
   registerForgePathsTools,
   watchDirKeysDeclarations,
+  type ForgePathToolDefinitionFace,
   type ForgePathsToolFace,
 } from "./forge-paths.js";
 
@@ -215,32 +217,41 @@ describe("forge_resolve_path（带参条目解析——枚举/参数/校验由�
     );
   });
 
-  it("旧键名退役：forge.* 业务目录键报未知目的地/未知 dirKey", async () => {
+  it("旧键名退役：forge.* 业务目录键——dest 走枚举前置校验（ToolArgsError）、dirKey 走执行点 typed 拒", async () => {
     const tool = createForgeResolvePathTool(faceOf([specDeclaration, taskLoopDeclaration]), RESOLVER);
-    await expect(tool.execute({ dest: "forge.spec_dir", slug: "demo" }, EXEC)).rejects.toThrow(ForgeDirPathInvalidError);
-    await expect(tool.execute({ dest: "forge.task_logs_dir", slug: "demo", localId: "1.1" }, EXEC)).rejects.toThrow(ForgeDirPathInvalidError);
+    await expect(tool.execute({ dest: "forge.spec_dir", slug: "demo" }, EXEC)).rejects.toThrow(ToolArgsError);
+    await expect(tool.execute({ dest: "forge.task_logs_dir", slug: "demo", localId: "1.1" }, EXEC)).rejects.toThrow(/"dest" must be one of/);
     await expect(createForgeDirsTool(faceOf(), RESOLVER).execute({ dirKey: "forge.docs_root" }, EXEC)).rejects.toThrow(
       /legal keys: .*project\.docs_dir/,
     );
   });
 
-  it("未知 dest typed 拒绝并列出法集（带参条目枚举单源）", async () => {
+  it("未知 dest 前置校验拒（dest 枚举在场的官方校验面——ToolArgsError，执行体未触达）", async () => {
     const tool = createForgeResolvePathTool(faceOf([specDeclaration, taskLoopDeclaration]), RESOLVER);
-    await expect(tool.execute({ dest: "nope" }, EXEC)).rejects.toThrow(ForgeDirPathInvalidError);
+    await expect(tool.execute({ dest: "nope" }, EXEC)).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ dest: "nope" }, EXEC)).rejects.toThrow(
-      /legal destinations: spec\.dir \(requires: slug\); spec\.dossier_dir \(requires: slug, localId\); task_loop\.runtime_dir \(requires: slug\); task_loop\.task_dir \(requires: slug, localId\)/,
+      /"dest" must be one of .*spec\.dir.*spec\.dossier_dir.*task_loop\.runtime_dir.*task_loop\.task_dir/,
     );
   });
 
-  it("缺参 typed 拒绝并点名所缺参数；无参 dest（如 forge.home）不是合法 dest", async () => {
+  it("缺参 typed 拒绝并点名所缺参数；无参 dest（如 forge.home）经 dest 枚举前置校验拒", async () => {
     const tool = createForgeResolvePathTool(faceOf([specDeclaration, taskLoopDeclaration]), RESOLVER);
     await expect(tool.execute({ dest: "task_loop.task_dir", slug: "demo" }, EXEC)).rejects.toThrow(
       "task_loop.task_dir requires: slug, localId (missing: localId)",
     );
-    await expect(tool.execute({ dest: "forge.home" }, EXEC)).rejects.toThrow(/legal destinations/);
+    await expect(tool.execute({ dest: "forge.home" }, EXEC)).rejects.toThrow(ToolArgsError);
     await expect(tool.execute({ dest: "task_loop.runtime_dir" }, EXEC)).rejects.toThrow(
       "task_loop.runtime_dir requires: slug (missing: slug)",
     );
+  });
+
+  it("形状非法由 defineTool 前置校验拒（ToolArgsError——dest 缺席 / dirKey 类型劣形 / 非对象根）", async () => {
+    const dirs = createForgeDirsTool(faceOf(), RESOLVER);
+    await expect(dirs.execute({ dirKey: 123 }, EXEC)).rejects.toThrow(ToolArgsError);
+    await expect(dirs.execute("nope", EXEC)).rejects.toThrow(ToolArgsError);
+    const resolve = createForgeResolvePathTool(faceOf([specDeclaration]), RESOLVER);
+    await expect(resolve.execute({ slug: "demo" }, EXEC)).rejects.toThrow(ToolArgsError);
+    await expect(resolve.execute({ dest: 7 }, EXEC)).rejects.toThrow(ToolArgsError);
   });
 
   it("参数不合法 typed 拒绝并点名参数（路径分隔符/..——isValidDirParam 同源）", async () => {
@@ -298,6 +309,29 @@ describe("注册缝（官方 tools 缝——同名守卫先在者胜）", () => 
     expect(() => handle.dispose()).not.toThrow();
     expect(handle.refresh()).toBe(false);
     expect(diag).toHaveBeenCalledWith(expect.stringContaining("ctx.tools.register 缺席"), "warn");
+  });
+
+  it("注册缝未知键丢弃：含未知键的调用不被拒绝，声明键照常生效（含未知键的入参经注册链剥键后达执行体）", async () => {
+    const registered: ForgePathToolDefinitionFace[] = [];
+    const ctx = {
+      tools: {
+        register: (d: ForgePathToolDefinitionFace) => {
+          registered.push(d);
+          return () => {};
+        },
+        get: () => undefined,
+      },
+    };
+    const handle = registerForgePathsTools(ctx, { face: faceOf([specDeclaration]), resolveProjectId: RESOLVER }, () => {});
+    const rogue = "__rogue_unknown_key__";
+    const dirs = registered.find((t) => t.name === "forge_dirs")!;
+    const listed = (await dirs.execute({ dirKey: "project.docs_dir", [rogue]: true }, EXEC)) as { paths: { dirKey: string }[] };
+    expect(listed.paths).toHaveLength(1);
+    expect(listed.paths[0]!.dirKey).toBe("project.docs_dir");
+    const resolve = registered.find((t) => t.name === "forge_resolve_path")!;
+    const resolved = (await resolve.execute({ dest: "spec.dir", slug: "demo", [rogue]: true }, EXEC)) as { dir: string };
+    expect(resolved.dir).toBe(join(SOURCES.workspaceRoot, ".forge", "specs", "demo"));
+    handle.dispose();
   });
 });
 
