@@ -61,7 +61,7 @@ describe("forge:commander 段装配注册（prompt-cache-stability/3）", () => 
     const h = apply();
     try {
       const section = commanderSectionOf(h);
-      expect(section.order).toBe(513);
+      expect(section.order).toBe(515);
       expect(typeof section.text).toBe("function");
     } finally {
       h.dispose();

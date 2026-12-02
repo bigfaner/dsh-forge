@@ -13,9 +13,9 @@ import {
 const HERE = join(import.meta.dirname, "..", "..", "host", "prompt");
 
 describe("forge:commander 段（直迁契约 pin）", () => {
-  it("段名/段序（dispatch-loop 512 之后——forge 段族次序稳定）", () => {
+  it("段名/段序（dispatch-loop 514 之后——forge 段族次序稳定）", () => {
     expect(FORGE_COMMANDER_SECTION_NAME).toBe("forge:commander");
-    expect(FORGE_COMMANDER_SECTION_ORDER).toBe(513);
+    expect(FORGE_COMMANDER_SECTION_ORDER).toBe(515);
   });
 
   it("话术锚（expert-squad 既有判据续用——文本级对读）", () => {

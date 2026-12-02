@@ -33,8 +33,8 @@ import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
 /** systemPrompt section 段名（index.ts 注册面同源单点） */
 export const FORGE_DISPATCH_LOOP_SECTION_NAME = "forge:dispatch-loop";
 
-/** systemPrompt section 段序（pipeline 段 + 1——forge 段族内部次序稳定） */
-export const FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET = 1;
+/** systemPrompt section 段序（字面值常量——forge 段族 510-515 内占 514，次序稳定） */
+export const FORGE_DISPATCH_LOOP_SECTION_ORDER = 514;
 
 /** 类型化载荷（渲染插值面——数值与键名取自登记与结算读数，机制侧补齐） */
 export interface InjectionPayload {

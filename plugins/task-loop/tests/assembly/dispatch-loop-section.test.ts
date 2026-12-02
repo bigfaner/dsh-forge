@@ -11,7 +11,7 @@ import type { ForgeAssembleContext, ForgePromptSection } from "../../host/faces.
 import { createLoopRegistry, type LoopAwaitingRegistry } from "../../host/loop/registry.js";
 import {
   FORGE_DISPATCH_LOOP_SECTION_NAME,
-  FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET,
+  FORGE_DISPATCH_LOOP_SECTION_ORDER,
   renderInjection,
 } from "../../host/loop/injection.js";
 
@@ -76,14 +76,15 @@ describe("forge:dispatch-loop 段装配注册（prompt-cache-stability）", () =
     expect(taskLoopPlugin.inject).toContain("systemPrompt");
   });
 
-  it("经本体装配：forge:dispatch-loop 段注册到 systemPrompt.section，order = 510 + OFFSET", () => {
+  it("经本体装配：forge:dispatch-loop 段注册到 systemPrompt.section，order = FORGE_DISPATCH_LOOP_SECTION_ORDER（514）", () => {
     const h = apply();
     try {
       // 同装面另注册 forge:commander 段（prompt-cache-stability/3）——本测试只认 dispatch-loop 段
       const section = h.sections.find((s) => s.name === FORGE_DISPATCH_LOOP_SECTION_NAME)!;
       expect(section).toBeDefined();
       expect(section.name).toBe(FORGE_DISPATCH_LOOP_SECTION_NAME);
-      expect(section.order).toBe(510 + FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET);
+      expect(section.order).toBe(FORGE_DISPATCH_LOOP_SECTION_ORDER);
+      expect(section.order).toBe(514);
     } finally {
       h.dispose();
     }

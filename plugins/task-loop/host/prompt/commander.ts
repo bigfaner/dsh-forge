@@ -9,8 +9,8 @@
 /** 段名（expert-squad-forge-2 提案：forge:commander） */
 export const FORGE_COMMANDER_SECTION_NAME = 'forge:commander'
 
-/** 段序（dispatch-loop 512 之后——forge 段族次序稳定） */
-export const FORGE_COMMANDER_SECTION_ORDER = 513
+/** 段序（dispatch-loop 514 之后——forge 段族次序稳定） */
+export const FORGE_COMMANDER_SECTION_ORDER = 515
 
 /**
  * 指挥者段全文（常量模板，零入参——条件性由调用点的 text 函数承担：服务缺席返回

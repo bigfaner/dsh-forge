@@ -81,7 +81,7 @@ export type { LoopTerminalEnd } from "./driver.js";
 // 动态注入（模板正本 + section 纯投影——装配方 systemPrompt 注册消费）
 export {
   FORGE_DISPATCH_LOOP_SECTION_NAME,
-  FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET,
+  FORGE_DISPATCH_LOOP_SECTION_ORDER,
   LOOP_REVIEW_EXPERT_KEYS,
   detectResidualPlaceholder,
   payloadOf,

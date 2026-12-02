@@ -37,7 +37,7 @@ import {
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
-import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET, renderInjection } from "./loop/injection.js";
+import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
@@ -405,8 +405,8 @@ function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
 
 /**
  * forge:dispatch-loop 提示段注册（prompt-cache-stability——两段装配缺口补回，bug b41a866d）：
- * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order =
- * 510 + FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET（常量不改名不改值）；text 函数形态每步按
+ * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order = FORGE_DISPATCH_LOOP_SECTION_ORDER
+ * （字面值常量 514——prompt-cache-stability 任务 7）；text 函数形态每步按
  * 装配上下文求值——agentId 从 context.agent.id 现取（不在注册时捕获），取不到空串；
  * renderInjection 以 services.registry、diag、statusLog（forgeEvents 事件 sink）、
  * settings 读面四参调用。缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
@@ -426,7 +426,7 @@ function registerDispatchLoopSection(
   try {
     const dispose = systemPrompt.section({
       name: FORGE_DISPATCH_LOOP_SECTION_NAME,
-      order: 510 + FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET,
+      order: FORGE_DISPATCH_LOOP_SECTION_ORDER,
       text: (context) =>
         renderInjection(context.agent?.id ?? "", services.registry, diagEmit, services.forgeEvents, services.settings),
     });
