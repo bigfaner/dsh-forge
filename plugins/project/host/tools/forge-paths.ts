@@ -35,20 +35,6 @@ import { withUnknownKeyDrop } from "./register.js";
 const DIRS_TOOL = "forge_dirs";
 const RESOLVE_TOOL = "forge_resolve_path";
 
-/**
- * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
- * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
- * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
- */
-/**
- * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
- * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
- * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
- */
-export type ForgePathToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
-  execute(args: unknown, exec: BugToolExecFace): Promise<unknown>;
-};
-
 /** 双工具共消费面（装配注入——三事实解析缝 + 声明集现查） */
 export interface ForgePathsToolFace {
   /** projectId → 三运行时事实（dirs/self-anchors 装配缝产物） */
@@ -145,7 +131,7 @@ function renderForgeDirs(value: ForgeDirsToolValue): { type: "text"; text: strin
 }
 
 /** tool 定义工厂（forge_dirs——目录键发现面：全部声明键逐行，带参键标明所需参数） */
-export function createForgeDirsTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinitionFace {
+export function createForgeDirsTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver) {
   return defineTool({
     name: DIRS_TOOL,
     description:
@@ -232,7 +218,7 @@ function describeDestinations(declarations: readonly ForgeDirDeclaration[]): str
 }
 
 /** tool 定义工厂（forge_resolve_path——带参条目解析，枚举/参数/校验由条目生成） */
-export function createForgeResolvePathTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver): ForgePathToolDefinitionFace {
+export function createForgeResolvePathTool(face: ForgePathsToolFace, resolveProjectId: BugProjectIdResolver) {
   // 枚举与目的地清单在注册时从声明集生成（工具不感知任何插件——零手写键名）；声明变化后
   // 的重注册（refresh）按当次声明集重新生成——执行期校验仍按当次声明集现算，注册后才装载
   // 的插件不会被错误拒绝或放行。
@@ -348,7 +334,7 @@ export function registerForgePathsTools(
     owned = new Map();
   };
   const registerAll = (): void => {
-    const definitions: readonly ForgePathToolDefinitionFace[] = [
+    const definitions: readonly ToolDefinition[] = [
       withUnknownKeyDrop(createForgeDirsTool(deps.face, deps.resolveProjectId)),
       withUnknownKeyDrop(createForgeResolvePathTool(deps.face, deps.resolveProjectId)),
     ];
