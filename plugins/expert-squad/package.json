@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/expert-squad",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "description": "专家团：把一句用人需求澄清成可直接差遣的专家档案——招募、修改、启停、查询专家，一键委派任务给专家执行。",
@@ -54,6 +54,7 @@
     "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
     "@deepseek-ai/dsh-storage-json": "0.2.2-rc.5",
     "@deepseek-ai/dsh-subagent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.18.4",
     "@dsh-forge/lib-path": "workspace:*",
