@@ -66,8 +66,6 @@ describe('renderKnowledgeStaticSection（固定文本——中文 + 归档规则
     expect(text).not.toContain('弃域')
     // 检索主流程不经 read_abstract（命中行已带摘要——用户裁决 2026-11-11）
     expect(text).not.toContain('knowledge_read_abstract')
-    // browse 指认行移除（域目录树由动态段承载——用户裁决 2026-11-11）
-    expect(text).not.toContain('knowledge_browse')
   })
 
   it('归档规则块五条齐备（最深既有子域 / 自释名 / 满额分裂 / 犹豫归父 / 补简介）', () => {
@@ -75,6 +73,8 @@ describe('renderKnowledgeStaticSection（固定文本——中文 + 归档规则
     expect(text).toContain('最深既有子域')
     expect(text).toContain('子域名须自释义')
     expect(text).toContain('禁止预建空架子')
+    expect(text).not.toContain('约 30 篇')
+    expect(text).toContain('knowledge_browse')
     expect(text).toContain('归父域')
     expect(text).toContain('补写简介')
   })
@@ -149,6 +149,47 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     expect(text).toContain('├─ c0') // 字典序最前者保留
     expect(text).not.toContain('c6')
     expect(text).toContain('… 还有 3 个子域')
+  })
+
+  it('条目数序与路径序错位：超配额仍保留条目数多的子域（截断先于排序），块内显示按路径字典序', () => {
+    // 6 个子域超配额 5：zzz 条目数最多但路径字典序最后——按条目数截须保留 zzz、裁掉条目数最少的 mid
+    const children = [
+      row('t/aaa', 2),
+      row('t/bbb', 3),
+      row('t/ccc', 4),
+      row('t/ddd', 5),
+      row('t/eee', 6),
+      row('t/zzz', 100),
+    ]
+    const text = renderKnowledgeDomainsSection([row('t', 120), ...children])
+    // 条目数最多的 zzz（路径序最后）被保留；有隐藏行时末个保留子域仍是 ├─
+    expect(text).toContain('├─ zzz')
+    // 条目数最少的 aaa（路径序最先）被裁
+    expect(text).not.toContain('aaa')
+    expect(text).toContain('… 还有 1 个子域')
+    // 块内显示序 = 域路径字典序（bbb 首、zzz 末）
+    expect(text.indexOf('bbb')).toBeLessThan(text.indexOf('ccc'))
+    expect(text.indexOf('ccc')).toBeLessThan(text.indexOf('ddd'))
+    expect(text.indexOf('ddd')).toBeLessThan(text.indexOf('eee'))
+    expect(text.indexOf('eee')).toBeLessThan(text.indexOf('├─ zzz'))
+  })
+
+  it('条目数序与路径序错位：顶层域与保留子域均按域路径字典序显示', () => {
+    // 顶域 zzz 条目数最多、aaa 最少——显示仍按路径序 aaa → zzz；各子域同理
+    const text = renderKnowledgeDomainsSection([
+      row('zzz', 200, '多'),
+      row('zzz/kid2', 90),
+      row('aaa', 1, '少'),
+      row('aaa/kid1', 1),
+    ])
+    const a = text.indexOf('aaa — 少')
+    const z = text.indexOf('zzz — 多')
+    expect(a).toBeGreaterThan(0)
+    expect(a).toBeLessThan(z)
+    // 子域行显示叶名：各顶域块内保留子域按路径序
+    expect(text.indexOf('kid1')).toBeGreaterThan(a)
+    expect(text.indexOf('kid1')).toBeLessThan(z)
+    expect(text.indexOf('kid2')).toBeGreaterThan(z)
   })
 
   it('总量 28 行超限：超容顶域整块截 + `… 还有 N 个域（用 domain_prefix 检索）` 行', () => {

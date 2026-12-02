@@ -31,7 +31,7 @@ export const KNOWLEDGE_DOMAINS_SECTION_ORDER = 911
 /** 动态段内容行总量上限（含顶域主行与子域行，不含首尾标签与指认行；超限附计数行） */
 export const KNOWLEDGE_DOMAINS_MAX_ROWS = 28
 
-/** 单顶域行配额（主行 1 + 子域行至多 5；超配子域按域路径字典序截并附计数行） */
+/** 单顶域行配额（主行 1 + 子域行至多 5；超配子域按条目数截——保留条目数多者） */
 export const KNOWLEDGE_DOMAINS_ROWS_PER_TOP = 6
 
 /**
@@ -70,7 +70,7 @@ export function renderKnowledgeStaticSection(): string {
     '归档规则（每次写入均须遵循）：',
     '- 归入与主题匹配的最深既有子域；仅当无父域容纳时才新建子域。',
     '- 子域名须自释义（如 lessons/windows）：无简介时选域只凭域名。',
-    '- 子域超过约 30 篇且出现明显子簇才分裂；禁止预建空架子；层级上限 ' + depth + ' 级。',
+    '- 子域分裂时机：用 knowledge_browse 查看子域篇数，篇数多且出现明显子簇才分裂；禁止预建空架子；层级上限 ' + depth + ' 级。',
     '- 两个候选域间犹豫时归父域，靠关键词区分——缺口靠打磨判据，不靠加深层级。',
     '- 新建子域后立即用域描述工具补写简介。',
     '',
@@ -92,12 +92,13 @@ function childLineOf(row: DomainIndexRow, isLast: boolean): string {
   return `${indent}${connector}${leaf}${desc}`
 }
 
-/** 单顶域块行集（主行 + 子域行；保留子域按域路径字典序；超配额按字典序截并附 `… 还有 N 个子域` 行） */
+/** 单顶域块行集（主行 + 子域行；截断按条目数选取、显示按域路径字典序；超配额附 `… 还有 N 个子域` 行） */
 function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[]): string[] {
   const quota = KNOWLEDGE_DOMAINS_ROWS_PER_TOP - 1 // 主行占 1
   const kept = [...descendants]
-    .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
+    .sort((a, b) => b.entryCount - a.entryCount) // 截断先于排序：按条目数选取保留者
     .slice(0, quota)
+    .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1)) // 显示按域路径字典序
   const hidden = descendants.length - kept.length
   const lines = [topLineOf(top)]
   kept.forEach((row, i) => {
@@ -114,7 +115,8 @@ function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[])
  * 动态域索引段全文（纯函数——行集由实时聚合的 DomainIndexRow[] 供数，目录树形态）。
  * 顶域行顶格、子域两空格/层缩进（├─/└─ 按兄弟位置）；顶层域与保留子域均按域路径字典序
  * 显示；子域简介有则展示、无则省略；
- * 双限截断：单顶域配额 KNOWLEDGE_DOMAINS_ROWS_PER_TOP、总量 KNOWLEDGE_DOMAINS_MAX_ROWS
+ * 单顶域行配额 KNOWLEDGE_DOMAINS_ROWS_PER_TOP（超配按条目数截——保留条目数多的子域，
+ * 截断先于排序）、总量 KNOWLEDGE_DOMAINS_MAX_ROWS
  * （超总量顶域整块截并附 `… 还有 N 个域` 计数行）；段尾固定指认行（归档规则在静态段 +
  * 子域 prefix 构成规则）。count ≤ 0 域隐去；空行集 → 空串（段整体退场）。
  */
