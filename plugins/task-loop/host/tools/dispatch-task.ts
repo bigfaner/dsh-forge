@@ -41,36 +41,6 @@ const LOOP_EXCLUSIVE_GUIDANCE: readonly string[] = [
 
 // ─────────────────────────── 参数面（slug 必填——容器限定，无池级盲选） ───────────────────────────
 
-/** agent 面参数：slug（容器 = slug 本身）+ resume 可选 */
-export interface DispatchTaskToolArgs {
-  /** 容器 slug（循环绑定的唯一容器） */
-  readonly slug: string;
-  /**
-   * 显式 re-entry 确认（挂起冻结守卫——bug 8fb77b41）：挂起待裁决期间对 dispatch_task 的
-   * 触碰不续接循环（只回挂起摘要），携 resume=true 才续接——被唤醒模型回合的即时触碰
-   * 不得绕过裁决冻结窗。守卫修订（end-of-loop-instruction 1.9）：非 owner 首触 = 认领，
-   * 副作用收敛为追加一条 loop-state 事件（接管会话入载荷，容器目录补记）——不改任务与
-   * 循环状态，冻结语义不变。
-   */
-  readonly resume?: boolean;
-}
-
-/** 参数防御性收窄（slug 必填非空；退役键 source_kind/source_slug 落未知键零效应） */
-export function parseDispatchTaskArgs(args: unknown): DispatchTaskToolArgs {
-  if (typeof args !== "object" || args === null) {
-    throw new Error(`${TOOL}: arguments must be an object`);
-  }
-  const a = args as Record<string, unknown>;
-  const slug = a.slug;
-  if (typeof slug !== "string" || slug === "") {
-    throw new Error(
-      `${TOOL}: slug is required (container slug) — dispatch_task has no pool-wide mode; it starts/re-enters the dispatch loop of exactly one container`,
-    );
-  }
-  const resume = typeof a.resume === "boolean" ? a.resume : undefined;
-  return { slug, ...(resume !== undefined ? { resume } : {}) };
-}
-
 // ─────────────────────────── 结果与渲染（三态自解释——started/running/suspended） ───────────────────────────
 
 /** 工具侧池快照（PoolSnapshot 扩展——readFailed 在场 = taskStats 读数失败，零值为兜底非实况） */
@@ -239,6 +209,9 @@ const DISPATCH_TASK_PARAMETERS = {
   },
 } as const;
 
+/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口）。
+ *  形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；slug 非空为方言外
+ *  语义校验，留执行点拒（run 内）。resume 语义见 parameters.resume 描述（挂起冻结守卫）。 */
 type DispatchTaskArgs = InferArgs<typeof DISPATCH_TASK_PARAMETERS>;
 
 /** 三态渲染（响应自解释：守卫/拒绝走抛错，其余语义在文本内） */
@@ -319,15 +292,20 @@ function rejectionOf(message: string, guidance: readonly string[]): never {
 /** tool 定义工厂（循环入口壳——循环逻辑零保留，主链全在 loop 驱动器） */
 export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefinitionFace {
   /** 循环主链（defineTool 前置校验后的执行体——原返回形状 DispatchLoopResult 单点收口） */
-  const run = async (args: unknown, exec: TaskToolExecFace): Promise<DispatchLoopResult> => {
-      const parsed = parseDispatchTaskArgs(args);
+  const run = async (args: DispatchTaskArgs, exec: TaskToolExecFace): Promise<DispatchLoopResult> => {
+      const slug = args.slug;
+      if (slug === "") {
+        // slug 非空（方言外语义——schema 只保证在场与 string 类型）
+        throw new Error(
+          `${TOOL}: slug is required (container slug) — dispatch_task has no pool-wide mode; it starts/re-enters the dispatch loop of exactly one container`,
+        );
+      }
       const sessionId = exec.sessionId;
       if (sessionId === undefined || sessionId === "") {
         // 会话身份缺席 = 自解释拒绝（owner 归属/接管集/作用域裁决全依赖 sessionId）
         throw new Error(`${TOOL}: no session identity in tool execution context — dispatch_task requires a sessionId (ToolRunContext) to attribute the loop owner`);
       }
       const projectKey = deps.resolveProjectKey(exec);
-      const slug = parsed.slug;
       const { driver, registry } = deps.loop;
       const pool = await poolSnapshotOf(deps, projectKey, slug);
       const source: ContainerRef = { slug };
@@ -349,7 +327,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
           }
           // 摘要先取（P3 同源挂起摘要）——resume 清 record.suspended 后载荷投影即失真
           const payload = payloadOf(record);
-          if (parsed.resume !== true) {
+          if (args.resume !== true) {
             // 冻结守卫生效：循环保持挂起，仅回摘要 + 续跑指引
             return {
               kind: "suspended",
@@ -439,5 +417,5 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
     async execute(args: DispatchTaskArgs, exec: TaskToolExecFace): Promise<DispatchLoopValue> {
       return (await run(args, exec)) as unknown as DispatchLoopValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

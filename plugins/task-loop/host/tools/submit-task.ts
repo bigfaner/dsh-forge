@@ -27,12 +27,9 @@ import { resolveTaskRef } from "../domain/tasks/query.js";
 import { submitTask, type SubmitTaskInput, type SubmitTaskResult } from "../domain/tasks/submit.js";
 import type { TaskAcResult, TasksVerbDeps } from "../domain/tasks/types.js";
 import {
-  optionalBoolean,
   optionalFraction,
   optionalString,
   optionalStringArray,
-  requireArgsObject,
-  requiredEnum,
   requiredString,
 } from "./args.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
@@ -149,14 +146,16 @@ function objectAt(a: Record<string, unknown>, key: string, tool: string): Record
   return v as Record<string, unknown>;
 }
 
-/** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage 0–1 可选 */
+/** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage 0–1 可选。
+ *  布尔形由 schema 前置校验承担（ToolArgsError）；all-or-none 与 coverage 0–1 为方言外约束，
+ *  留执行点拒（AC） */
 export function gateOf(a: Record<string, unknown>, tool = TOOL): SubmitTaskInput["gate"] {
   const g = objectAt(a, "gate", tool);
   if (g === undefined) return undefined;
-  const compile = optionalBoolean(g, "compile", tool);
-  const fmt = optionalBoolean(g, "fmt", tool);
-  const lint = optionalBoolean(g, "lint", tool);
-  const test = optionalBoolean(g, "test", tool);
+  const compile = g.compile;
+  const fmt = g.fmt;
+  const lint = g.lint;
+  const test = g.test;
   const coverage = optionalFraction(g, "coverage", tool);
   const present = [compile, fmt, lint, test].filter((v) => v !== undefined);
   const given = present.length;
@@ -209,8 +208,10 @@ export function blockedOf(
         `got ${actualOf(b["reason"])}; state the concrete blocker in blocked.reason`,
     );
   }
-  const kind = optionalString(b, "kind", tool);
-  if (kind === undefined || !BLOCK_KINDS.includes(kind as BlockKind)) {
+  // 词表由 schema enum 前置校验承担（ToolArgsError）——此处只承载「blocked 必带 kind」的
+  // 成组语义（result=blocked 时 kind 必填，作者方言表达不了条件必填）
+  const kind = b["kind"];
+  if (kind === undefined) {
     throw new Error(
       `${tool}: blocked.kind — expected one of [${BLOCK_KINDS.join(", ")}], got ${actualOf(b["kind"])}; ` +
         `set blocked.kind to a listed root-cause classification`,
@@ -444,10 +445,12 @@ export function createSubmitTaskTool(deps: {
       },
     },
     async execute(args: SubmitTaskArgs, exec: TaskToolExecFace): Promise<SubmitTaskValue> {
-      const a = requireArgsObject(args as Record<string, unknown>, TOOL) as Record<string, unknown>;
+      const a = args;
+      // 必填非空（方言外语义——schema 保证在场与 string 类型）；result 词表由 schema enum
+      // 前置校验承担（ToolArgsError），执行体不再收窄
       const slug = requiredString(a, "slug", TOOL);
       const localId = requiredString(a, "local_id", TOOL);
-      const result = requiredEnum(a, "result", ["success", "blocked"] as const, TOOL);
+      const result = a.result;
       const projectKey = deps.resolveProjectKey(exec);
       const gate = gateOf(a, TOOL);
       const blocked = blockedOf(a, result, TOOL);
@@ -527,5 +530,5 @@ export function createSubmitTaskTool(deps: {
       }
       return settled as unknown as SubmitTaskValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

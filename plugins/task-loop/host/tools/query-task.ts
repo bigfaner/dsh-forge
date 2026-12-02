@@ -13,7 +13,7 @@ import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
-import { requireArgsObject, requiredString } from "./args.js";
+import { requiredString } from "./args.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "query_task";
@@ -144,8 +144,6 @@ export function createQueryTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
 }): TaskToolDefinitionFace {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // TaskToolDefinitionFace 消费面（编译产物运行期已过 assertObjectJsonSchema，见契约测试）。
   return defineTool({
     name: TOOL,
     description:
@@ -159,9 +157,9 @@ export function createQueryTaskTool(deps: {
     },
     async execute(args: QueryTaskArgs, exec: TaskToolExecFace): Promise<QueryTaskToolValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL);
-        const slug = requiredString(a, "slug", TOOL);
-        const localId = requiredString(a, "local_id", TOOL);
+        // 必填非空（方言外语义——schema 保证在场与 string 类型，非空不可表达）
+        const slug = requiredString(args, "slug", TOOL);
+        const localId = requiredString(args, "local_id", TOOL);
         return queryTask(deps.verbDeps, {
           projectKey: deps.resolveProjectKey(exec),
           taskRef: { slug, localId },
@@ -169,5 +167,5 @@ export function createQueryTaskTool(deps: {
         });
       })) as QueryTaskToolValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

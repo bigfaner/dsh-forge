@@ -16,7 +16,7 @@ import {
 import type { TaskCard } from "../domain/tasks/types.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { computeWaveSnapshot, gitHeadCommit, type HeadCommitResolver } from "../dispatch-core/settle.js";
-import { requireArgsObject, optionalStringArray, requiredEnum, requiredString } from "./args.js";
+import { requiredEnum, requiredString } from "./args.js";
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，嵌套行对象开放；失败支经 lib-api tool-failure-spec
@@ -83,18 +83,6 @@ export function computeCheckpointMetrics(rows: readonly CheckpointRow[]): Checkp
   };
 }
 
-/** mark 元素词表收窄 */
-function optionalMarkArray(a: Record<string, unknown>, key: string, tool: string): CheckpointMark[] | undefined {
-  const raw = optionalStringArray(a, key, tool);
-  if (raw === undefined) return undefined;
-  return raw.map((e) => {
-    if (!(CHECKPOINT_MARKS as readonly string[]).includes(e)) {
-      throw new Error(`${tool}: ${key} must only contain [${CHECKPOINT_MARKS.join(", ")}]`);
-    }
-    return e as CheckpointMark;
-  });
-}
-
 /** render 纯文本单行投影 */
 function textOf(text: string): readonly { readonly type: "text"; readonly text: string }[] {
   return [{ type: "text", text }];
@@ -123,19 +111,19 @@ const WAVE_MARK: CheckpointMark = "review-wave-N";
 const NUMBERED_WAVE_MARK = /^review-wave-(\d+)$/;
 
 /**
- * 参数防御性收窄（顶层恰 slug、mark——快照/提交哈希全服务端取）。
+ * 参数解析（顶层 slug/mark——快照/提交哈希全服务端取）。
  * mark 不带序数 = 词表原样命中且不传 waveSeq（域侧自动递增 max+1）；带序数 = 归一并透传 waveSeq。
+ * 形状校验由 defineTool 前置校验承担（ToolArgsError）——此处只承载方言外语义：slug 非空
+ * 与 mark 词表（review-wave-<n> 带序数形态不能进 schema enum——bug 6171ecd4）。
  */
-export function parseRecordImplCheckpointArgs(args: unknown): { slug: string; mark: CheckpointMark; waveSeq?: number } {
-  const a = requireArgsObject(args, RECORD_TOOL);
-  const slug = requiredString(a, "slug", RECORD_TOOL);
-  const raw = a["mark"];
-  const numbered = typeof raw === "string" ? NUMBERED_WAVE_MARK.exec(raw) : null;
+export function parseRecordImplCheckpointArgs(args: RecordCheckpointArgs): { slug: string; mark: CheckpointMark; waveSeq?: number } {
+  const slug = requiredString(args, "slug", RECORD_TOOL);
+  const numbered = NUMBERED_WAVE_MARK.exec(args.mark);
   if (numbered !== null) {
     const waveSeq = Number(numbered[1]);
     if (Number.isInteger(waveSeq) && waveSeq >= 1) return { slug, mark: WAVE_MARK, waveSeq };
   }
-  return { slug, mark: requiredEnum(a, "mark", CHECKPOINT_MARKS, RECORD_TOOL) };
+  return { slug, mark: requiredEnum(args, "mark", CHECKPOINT_MARKS, RECORD_TOOL) };
 }
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，checkpoint 行对象开放） */
@@ -215,27 +203,18 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
       });
       return { checkpoint } as unknown as RecordCheckpointValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }
 
 // ─────────────────────────── query_impl_checkpoints ───────────────────────────
 
 const QUERY_TOOL = "query_impl_checkpoints";
 
-/** 参数防御性收窄（slug/marks 均可选——不给 slug = 跨容器清单） */
-export function parseQueryImplCheckpointsArgs(args: unknown): { slug?: string; marks?: readonly CheckpointMark[] } {
-  const a = requireArgsObject(args, QUERY_TOOL);
-  const marks = optionalMarkArray(a, "marks", QUERY_TOOL);
-  const slug = optionalSlug(a);
-  return { ...(slug !== undefined ? { slug } : {}), ...(marks !== undefined ? { marks } : {}) };
-}
-
-/** 可选字符串 slug（空串视为缺省——同 optionalString 口径，不引 args.ts 新原语） */
-function optionalSlug(a: Record<string, unknown>): string | undefined {
-  const v = a["slug"];
-  if (v === undefined) return undefined;
-  if (typeof v !== "string") throw new Error(`${QUERY_TOOL}: slug must be a string`);
-  return v === "" ? undefined : v;
+/** 参数解析（slug/marks 均可选——不给 slug = 跨容器清单；词表由 schema enum 前置校验承担，
+ *  空串视为缺省为方言外语义） */
+export function parseQueryImplCheckpointsArgs(args: QueryCheckpointsArgs): { slug?: string; marks?: readonly CheckpointMark[] } {
+  const slug = args.slug === "" ? undefined : args.slug;
+  return { ...(slug !== undefined ? { slug } : {}), ...(args.marks !== undefined ? { marks: args.marks } : {}) };
 }
 
 /** 跨容器单容器读取失败行（失败容器列出——不吞掉、不拖垮其它容器） */
@@ -358,5 +337,5 @@ export function createQueryImplCheckpointsTool(deps: ImplCheckpointToolDeps): Ta
       const failedContainers = grouped.flatMap((g) => (g.failed !== undefined ? [g.failed] : []));
       return { checkpoints, ...(failedContainers.length > 0 ? { failedContainers } : {}) } as unknown as QueryCheckpointsValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

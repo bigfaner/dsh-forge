@@ -21,7 +21,7 @@ import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { workerSourceTaskOf } from "../dispatch-core/assemble.js";
 import type { ReviewTaskAcItem, ReviewTaskAcResult, TasksService } from "../domain/tasks/service.js";
-import { requireArgsObject, requiredString } from "./args.js";
+import { requiredString } from "./args.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "review_task_ac";
@@ -150,8 +150,6 @@ export function createReviewTaskAcTool(deps: {
   readonly tasks: Pick<TasksService, "reviewTaskAc">;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
 }): TaskToolDefinitionFace {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // TaskToolDefinitionFace 消费面（编译产物运行期已过 assertObjectJsonSchema，见契约测试）。
   return defineTool({
     name: TOOL,
     description:
@@ -202,18 +200,19 @@ export function createReviewTaskAcTool(deps: {
         );
       }
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL);
-        const slug = requiredString(a, "slug", TOOL);
-        const localId = requiredString(a, "local_id", TOOL);
-        const results = reviewItemsOf(a);
-        const note = a["note"];
+        // 必填非空（方言外语义——schema 保证在场与 string 类型）；results 的逐项
+        // criterion/met/evidence 必填校验留在 reviewItemsOf（schema 未声明 required）
+        const slug = requiredString(args, "slug", TOOL);
+        const localId = requiredString(args, "local_id", TOOL);
+        const results = reviewItemsOf(args);
+        const note = args.note;
         return deps.tasks.reviewTaskAc({
           projectKey: deps.resolveProjectKey(exec),
           taskRef: { slug, localId },
           results,
-          ...(typeof note === "string" && note !== "" ? { note } : {}),
+          ...(note !== undefined && note !== "" ? { note } : {}),
         });
       })) as ReviewTaskAcToolValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

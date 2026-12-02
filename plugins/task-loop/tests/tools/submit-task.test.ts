@@ -112,10 +112,9 @@ describe("gate 对象（all-or-none + coverage 0–1）", () => {
     expect(() => gateOf({ gate: { coverage: 0.8 } })).toThrow(/gate\.coverage — expected the four gate results/);
   });
 
-  it("coverage 超 0–1 拒（方言外约束——执行点 gateOf，schema 不承载上下界）；非布尔门项拒", () => {
+  it("coverage 超 0–1 拒（方言外约束——执行点 gateOf，schema 不承载上下界）", () => {
     expect(() => gateOf({ gate: { ...FULL_GATE, coverage: 1.2 } })).toThrow(/between 0 and 1/);
     expect(() => gateOf({ gate: { ...FULL_GATE, coverage: -0.1 } })).toThrow(/between 0 and 1/);
-    expect(() => gateOf({ gate: { ...FULL_GATE, compile: "yes" } })).toThrow(/compile must be a boolean/);
   });
 
   it("coverage 0–1 越界经工具 execute 在执行点被拒（AC——defineTool 前置校验放行 number，越界由 gateOf 拒）", async () => {
@@ -473,15 +472,15 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     expect(msg).toContain("give gate.compile, gate.fmt, gate.lint and gate.test together");
   });
 
-  it("blocked.kind 非法（执行点兜底 blockedOf）：期望词表 + 实际值回显 + 改法", () => {
+  it("blocked.kind 缺席（成组语义——result=blocked 必带 kind；词表由 schema enum 前置校验）", () => {
     let msg = "";
     try {
-      blockedOf({ blocked: { reason: "x", kind: "whatever" } }, "blocked", "submit_task");
+      blockedOf({ blocked: { reason: "x" } }, "blocked", "submit_task");
     } catch (e) {
       msg = (e as Error).message;
     }
     expect(msg).toContain("blocked.kind — expected one of [new-problem, same-family-recurrence]");
-    expect(msg).toContain('got "whatever"');
+    expect(msg).toContain("got absent");
     expect(msg).toContain("set blocked.kind");
   });
 

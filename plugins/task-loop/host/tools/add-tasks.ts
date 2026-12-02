@@ -490,24 +490,23 @@ export function createAddTasksTool(deps: {
     async execute(args: AddTasksArgs, exec: TaskToolExecFace): Promise<AddTasksValue> {
       // 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；方言外的
       // minItems（tasks 至少 1 项）与 slug 非空留执行点拒（AC）。
-      const a = args as Record<string, unknown>;
-      if (typeof a.slug !== "string" || a.slug.trim() === "") {
+      const slug = args.slug;
+      if (slug.trim() === "") {
         throw new Error("add_tasks: slug is required (non-empty string)");
       }
-      if (!Array.isArray(a.tasks) || a.tasks.length === 0) {
+      if (args.tasks.length === 0) {
         throw new Error("add_tasks: tasks must be a non-empty array (a single item is a batch of one)");
       }
-      const slug = a.slug;
       const projectKey = deps.resolveProjectKey(exec);
       const errors: BatchToolItemError[] = [];
       const items: BatchAddTaskItem[] = [];
       const localIdByIndex = new Map<number, string>();
-      a.tasks.forEach((raw, index) => {
+      args.tasks.forEach((raw, index) => {
         // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
-        if (typeof (raw as Record<string, unknown>).local_id === "string") {
-          localIdByIndex.set(index, (raw as Record<string, unknown>).local_id as string);
+        if (typeof raw.local_id === "string") {
+          localIdByIndex.set(index, raw.local_id);
         }
-        const item = parseItem(index, raw as AddTaskItemArgs, errors);
+        const item = parseItem(index, raw, errors);
         if (item !== undefined) items.push(item);
       });
       // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）
@@ -576,5 +575,5 @@ export function createAddTasksTool(deps: {
         throw e;
       }
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

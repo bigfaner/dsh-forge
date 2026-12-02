@@ -10,7 +10,6 @@ import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { taskStats, type TaskStats } from "../domain/tasks/list.js";
 import type { TasksVerbDeps } from "../domain/tasks/types.js";
-import { optionalString, requireArgsObject } from "./args.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "task_stats";
@@ -78,13 +77,13 @@ export function createTaskStatsTool(deps: {
     },
     async execute(args: TaskStatsArgs, exec: TaskToolExecFace): Promise<TaskStatsToolValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL);
-        const slug = optionalString(a, "slug", TOOL);
+        // 空串视为缺省（方言外语义——schema 只保证在场径的 string 类型）
+        const slug = args.slug === "" ? undefined : args.slug;
         return taskStats(deps.verbDeps, {
           projectKey: deps.resolveProjectKey(exec),
           ...(slug !== undefined ? { slug } : {}),
         });
       })) as TaskStatsToolValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

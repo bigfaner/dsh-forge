@@ -10,25 +10,13 @@
 import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
-import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
+import { TASK_STATUSES } from "@dsh-forge/lib-api/labels";
 import { listTasks } from "../domain/tasks/list.js";
 import type { TaskCard, TasksVerbDeps } from "../domain/tasks/types.js";
-import { optionalString, optionalStringArray, requireArgsObject } from "./args.js";
+import { optionalString } from "./args.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 
 const TOOL = "list_tasks";
-
-/** status 元素词表收窄（八态词表外即拒——schema enum 为第一道，执行点保留兜底） */
-function optionalStatusArray(a: Record<string, unknown>, key: string, tool: string): TaskStatus[] | undefined {
-  const raw = optionalStringArray(a, key, tool);
-  if (raw === undefined) return undefined;
-  return raw.map((e) => {
-    if (!(TASK_STATUSES as readonly string[]).includes(e)) {
-      throw new Error(`${tool}: ${key} must only contain [${TASK_STATUSES.join(", ")}]`);
-    }
-    return e as TaskStatus;
-  });
-}
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，cards 行对象开放） */
 const LIST_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
@@ -93,10 +81,10 @@ export function createListTasksTool(deps: {
       },
     },
     async execute(args: ListTasksArgs, exec: TaskToolExecFace): Promise<ListTasksValue> {
-      const a = requireArgsObject(args as Record<string, unknown>, TOOL) as Record<string, unknown>;
-      const slug = optionalString(a, "slug", TOOL);
-      const search = optionalString(a, "search", TOOL);
-      const statusFilter = optionalStatusArray(a, "status", TOOL);
+      // 空串视为缺省（方言外语义，optionalString 单源）；status 词表由 schema enum 前置校验
+      const slug = optionalString(args, "slug", TOOL);
+      const search = optionalString(args, "search", TOOL);
+      const statusFilter = args.status;
       const cards = await listTasks(deps.verbDeps, {
         projectKey: deps.resolveProjectKey(exec),
         ...(slug !== undefined ? { slug } : {}),
@@ -106,5 +94,5 @@ export function createListTasksTool(deps: {
       });
       return { cards } as unknown as ListTasksValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

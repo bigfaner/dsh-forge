@@ -15,7 +15,7 @@ import { queryTask } from "../domain/tasks/query.js";
 import { transitionTask } from "../domain/tasks/transition.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
 import type { LoopPauseResult, LoopToolDeps } from "../loop/driver-face.js";
-import { requireArgsObject, requiredEnum, requiredString } from "./args.js";
+import { requiredString } from "./args.js";
 import { TASK_TRANSITION_TARGET_ENUM, type TaskToolDefinitionFace, type TaskToolExecFace } from "./faces.js";
 
 const TOOL = "transition_task";
@@ -72,18 +72,17 @@ const TRANSITION_TASK_PARAMETERS = {
 
 type TransitionTaskArgs = InferArgs<typeof TRANSITION_TASK_PARAMETERS>;
 
-/** TaskSnapshot（转移后快照）→ 模型可见文本 */
-function renderTransitionResult(args: unknown, value: TransitionTaskToolValue): readonly { readonly type: "text"; readonly text: string }[] {
+/** TaskSnapshot（转移后快照）→ 模型可见文本（args 为推导类型——render 读入参不再擦回 unknown） */
+function renderTransitionResult(args: TransitionTaskArgs, value: TransitionTaskToolValue): readonly { readonly type: "text"; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)];
   const v = value as unknown as TaskSnapshot;
-  const a = args as { slug?: string; local_id?: string; reason?: string };
-  const where = a.slug !== undefined && a.local_id !== undefined ? `${a.slug}/${a.local_id} ` : "";
+  const where = `${args.slug}/${args.local_id} `;
   return [
     {
       type: "text",
       text: [
         `✓ task ${where}transitioned (${v.slug}) — now [${v.taskStatus}]`,
-        ...(a.reason !== undefined ? [`- reason: ${a.reason}`] : []),
+        ...(args.reason !== undefined ? [`- reason: ${args.reason}`] : []),
         // 续跑预期如实呈报（task-tools-transition Goal #2——不做自动恢复）：interrupted 卡
         // 不随循环 resume 批量恢复（走既有 adopt 径）；suspended 卡由 resume 序批量恢复 pending。
         ...(v.taskStatus === "interrupted"
@@ -119,8 +118,6 @@ export function createTransitionTaskTool(deps: {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly loop: LoopToolDeps;
 }): TaskToolDefinitionFace {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // TaskToolDefinitionFace 消费面（编译产物运行期已过 assertObjectJsonSchema，见契约测试）。
   return defineTool({
     name: TOOL,
     description:
@@ -134,11 +131,12 @@ export function createTransitionTaskTool(deps: {
     },
     async execute(args: TransitionTaskArgs, exec: TaskToolExecFace): Promise<TransitionTaskToolValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL);
-        const slug = requiredString(a, "slug", TOOL);
-        const localId = requiredString(a, "local_id", TOOL);
-        const toStatus = requiredEnum(a, "to_status", TASK_TRANSITION_TARGET_ENUM, TOOL);
-        const reason = requiredString(a, "reason", TOOL);
+        // 必填非空（方言外语义——schema 保证在场与 string 类型）；to_status 词表由 schema
+        // enum 前置校验承担（ToolArgsError），执行体不再收窄
+        const slug = requiredString(args, "slug", TOOL);
+        const localId = requiredString(args, "local_id", TOOL);
+        const toStatus = args.to_status;
+        const reason = requiredString(args, "reason", TOOL);
         if (reason.trim() === "") {
           throw new Error(`${TOOL}: reason must be a non-empty string (it is recorded on the task timeline for audit)`);
         }
@@ -195,5 +193,5 @@ export function createTransitionTaskTool(deps: {
         });
       })) as TransitionTaskToolValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

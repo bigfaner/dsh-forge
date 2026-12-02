@@ -1,12 +1,13 @@
-// 参数防御收窄共享原语（packages/plugin-forge/src/tools/args.ts 直迁子集——本插件工具
-// 实际消费面）。定位：无状态窄化原语——注册面不做 schema 前置校验，各 tool execute
-// 在执行点自证类型与词表；错误信息统一带 tool 可读上下文（英文同款）。
-/** 对象根检查（一切 parseXxxArgs 第一步） */
-export function requireArgsObject(args: unknown, tool: string): Record<string, unknown> {
-  if (typeof args !== "object" || args === null) throw new Error(`${tool}: arguments must be an object`);
-  return args as Record<string, unknown>;
-}
-
+// 参数收窄共享原语（packages/plugin-forge/src/tools/args.ts 直迁子集——仅保留方言表达
+// 不了的语义校验；形状校验——对象根/必填/类型/词表 enum/数组元素类型——已由 defineTool
+// 前置校验以 ToolArgsError 承担（AGENTS §1.10），不再在此重复）。保留理由逐原语注明：
+// optionalString——空串视为缺省（agent 空串噪声归 absent，schema 无此语义）；
+// optionalStringArray——元素非空（schema items 只表达元素类型，非空不可表达）；
+// optionalFraction——0–1 上下界（作者方言无 minimum/maximum）；
+// requiredEnum——执行点词表兜底（impl_checkpoint 的 mark 因 review-wave-<n> 带序数形态
+// 归一不能进 schema enum——bug 6171ecd4）；
+// requiredString——必填非空（schema 保证在场与类型，非空不可表达）。
+// 错误信息统一带 tool 可读上下文（英文同款）。
 /** 可选字符串参数（在场即须为 string；空串视为缺省——agent 常见空串噪声） */
 export function optionalString(a: Record<string, unknown>, key: string, tool: string): string | undefined {
   const v = a[key];
@@ -22,39 +23,18 @@ export function requiredString(a: Record<string, unknown>, key: string, tool: st
   return v;
 }
 
-/** 可选布尔参数 */
-export function optionalBoolean(a: Record<string, unknown>, key: string, tool: string): boolean | undefined {
-  const v = a[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== "boolean") throw new Error(`${tool}: ${key} must be a boolean`);
-  return v;
-}
-
-/** 可选受限词表参数（枚举值在调用方词表内——schema 面无 enum，收窄落执行点） */
-export function optionalEnum<T extends string>(
-  a: Record<string, unknown>,
-  key: string,
-  vocabulary: readonly T[],
-  tool: string,
-): T | undefined {
-  const v = a[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== "string" || !vocabulary.includes(v as T)) {
-    throw new Error(`${tool}: ${key} must be one of [${vocabulary.join(", ")}]`);
-  }
-  return v as T;
-}
-
-/** 必填受限词表参数 */
+/** 必填受限词表参数（执行点词表兜底——词表不在 schema enum 时的执行点承担面） */
 export function requiredEnum<T extends string>(
   a: Record<string, unknown>,
   key: string,
   vocabulary: readonly T[],
   tool: string,
 ): T {
-  const v = optionalEnum(a, key, vocabulary, tool);
-  if (v === undefined) throw new Error(`${tool}: ${key} must be one of [${vocabulary.join(", ")}]`);
-  return v;
+  const v = a[key];
+  if (typeof v !== "string" || !vocabulary.includes(v as T)) {
+    throw new Error(`${tool}: ${key} must be one of [${vocabulary.join(", ")}]`);
+  }
+  return v as T;
 }
 
 /** 可选字符串数组参数（元素非空） */
@@ -73,16 +53,6 @@ export function optionalFraction(a: Record<string, unknown>, key: string, tool: 
   if (v === undefined) return undefined;
   if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 1) {
     throw new Error(`${tool}: ${key} must be a number between 0 and 1`);
-  }
-  return v;
-}
-
-/** 可选非负整数参数（计数形——负数/非整数/非 number 拒） */
-export function optionalNonNegativeInteger(a: Record<string, unknown>, key: string, tool: string): number | undefined {
-  const v = a[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
-    throw new Error(`${tool}: ${key} must be a non-negative integer`);
   }
   return v;
 }

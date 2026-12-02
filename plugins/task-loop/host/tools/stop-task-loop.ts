@@ -23,24 +23,9 @@ const TOOL = "stop_task_loop";
 
 // ─────────────────────────── 参数面（slug 可选——缺席 = 停本会话自己的活循环） ───────────────────────────
 
-export interface StopTaskLoopToolArgs {
-  /** 目标容器 slug；缺席 = byOwner(本会话)——停自己发起的活循环 */
-  readonly slug?: string;
-}
-
-/** 参数防御性收窄（slug 可选非空字符串） */
-export function parseStopTaskLoopArgs(args: unknown): StopTaskLoopToolArgs {
-  if (typeof args !== "object" || args === null) {
-    throw new Error(`${TOOL}: arguments must be an object`);
-  }
-  const a = args as Record<string, unknown>;
-  const slug = a.slug;
-  if (slug === undefined) return {};
-  if (typeof slug !== "string" || slug === "") {
-    throw new Error(`${TOOL}: slug must be a non-empty container slug (omit it to stop this session's own active loop)`);
-  }
-  return { slug };
-}
+// 执行体入参类型由 parameters 作者方言经官方 InferArgs 推导（StopTaskLoopArgs，下方）。
+// 形状校验（对象根/类型）由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；
+// slug 非空为方言外语义校验，留执行点拒（run 内）。
 
 // ─────────────────────────── 结果与渲染（stopped 自解释） ───────────────────────────
 
@@ -121,26 +106,30 @@ export type StopTaskLoopToolDeps = {
 
 export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefinitionFace {
   /** 判活 + 作用域裁决 + 委托 driver.stopLoop（defineTool 前置校验后的执行体——原返回形状单点收口） */
-  const run = async (args: unknown, exec: TaskToolExecFace): Promise<StopTaskLoopResult> => {
-      const parsed = parseStopTaskLoopArgs(args);
+  const run = async (args: StopTaskLoopArgs, exec: TaskToolExecFace): Promise<StopTaskLoopResult> => {
+      const targetSlug = args.slug;
+      if (targetSlug !== undefined && targetSlug === "") {
+        // slug 非空（方言外语义——schema 只保证在场径的 string 类型）
+        throw new Error(`${TOOL}: slug must be a non-empty container slug (omit it to stop this session's own active loop)`);
+      }
       const sessionId = exec.sessionId;
       if (sessionId === undefined || sessionId === "") {
         // 会话身份缺席 = 自解释拒绝（owner 作用域裁决全依赖 sessionId）
         throw new Error(`${TOOL}: no session identity in tool execution context — stop_task_loop requires a sessionId (ToolRunContext) to resolve loop ownership`);
       }
       const { driver, registry } = deps.loop;
-      const record = parsed.slug !== undefined ? registry.bySlug(parsed.slug) : registry.byOwner(sessionId);
+      const record = targetSlug !== undefined ? registry.bySlug(targetSlug) : registry.byOwner(sessionId);
       // 等待处理登记 = 确认清除（登记分两册——bySlug/byOwner 只查活循环册，此处显式查册）：
       // 发起会话或接管集会话指向该容器即移除登记；不走驱动器、零消息——结果以工具响应反馈。
       // 其它会话 = 越权拒绝（自解释：归属会话 + 接管入口）。仅 slug 指名径生效。
-      if (record === undefined && parsed.slug !== undefined) {
-        const awaiting = registry.awaitingBySlug(parsed.slug);
+      if (record === undefined && targetSlug !== undefined) {
+        const awaiting = registry.awaitingBySlug(targetSlug);
         if (awaiting !== undefined) {
           const entitled = awaiting.ownerSessionId === sessionId || awaiting.takeoverSessions.has(sessionId);
           if (!entitled) {
             throw new Error(
               [
-                `stop rejected: the finished loop for ${parsed.slug} is awaiting handling (owner session ${awaiting.ownerSessionId}) — only the owner session or a takeover-set member may clear the registration`,
+                `stop rejected: the finished loop for ${targetSlug} is awaiting handling (owner session ${awaiting.ownerSessionId}) — only the owner session or a takeover-set member may clear the registration`,
                 "- call dispatch_task(slug) first to join the takeover set (claim only — the registration stays), then clear it with stop_task_loop",
               ].join("\n"),
             );
@@ -149,21 +138,21 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
           emitLoopStateEvent({
             ...(deps.loop.events !== undefined ? { events: deps.loop.events } : {}),
             ...(deps.loop.diag !== undefined ? { diag: deps.loop.diag } : {}),
-            slug: parsed.slug,
+            slug: targetSlug,
             sessionId,
             ownerSessionId: awaiting.ownerSessionId,
             takeoverSessions: [...awaiting.takeoverSessions],
             state: { verb: "stop", scenario: FORGE_PROGRESS_SCENARIO.loopStopped, status: "completed" },
           });
-          registry.removeAwaitingHandling(parsed.slug);
-          return { kind: "cleared", slug: parsed.slug };
+          registry.removeAwaitingHandling(targetSlug);
+          return { kind: "cleared", slug: targetSlug };
         }
       }
       if (record === undefined) {
         // 无活循环：自解释拒绝（含启动入口）
         throw new Error(
           "stop rejected: there is no active dispatch loop" +
-            (parsed.slug !== undefined ? ` for ${parsed.slug}` : " owned by this session") +
+            (targetSlug !== undefined ? ` for ${targetSlug}` : " owned by this session") +
             " — loops end on their own when the container settles; start one with dispatch_task(slug) or /run-dag-tasks <slug>",
         );
       }
@@ -193,5 +182,5 @@ export function createStopTaskLoopTool(deps: StopTaskLoopToolDeps): TaskToolDefi
     async execute(args: StopTaskLoopArgs, exec: TaskToolExecFace): Promise<StopTaskLoopValue> {
       return (await run(args, exec)) as unknown as StopTaskLoopValue;
     },
-  }) as unknown as TaskToolDefinitionFace;
+  });
 }

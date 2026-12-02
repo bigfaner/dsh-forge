@@ -100,11 +100,7 @@ describe("record_impl_checkpoint 入参瘦身", () => {
     await expect(tool.execute(null, execWithCwd("Z:\\ws"))).rejects.toThrow(ToolArgsError);
   });
 
-  it("入参防御收窄：未知键由注册缝丢弃层过滤——执行点解析忽略多键只取 slug/mark", () => {
-    expect(parseRecordImplCheckpointArgs({ slug: "alpha", mark: "stabilized", snapshots: {} })).toEqual({
-      slug: "alpha",
-      mark: "stabilized",
-    });
+  it("入参解析只取 slug/mark（形状由前置校验、未知键由注册缝丢弃层过滤）", () => {
     expect(parseRecordImplCheckpointArgs({ slug: "alpha", mark: "stabilized" })).toEqual({
       slug: "alpha",
       mark: "stabilized",
