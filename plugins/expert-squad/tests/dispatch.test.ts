@@ -6,6 +6,7 @@
 // 结果面 degradedNote），不阻载插件。
 
 import { describe, expect, it, vi } from "vitest";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import type { SubagentActivationSpec } from "@deepseek-ai/dsh-subagent";
 import {
   DELEGATE_EXPERT_TOOL_NAME,
@@ -18,6 +19,7 @@ import {
   type SubagentsStartFace,
 } from "../host/dispatch/dispatch.js";
 import { ExpertDisabledError, ExpertNotFoundError } from "../host/registry.js";
+import { ExpertToolError } from "../host/tools.js";
 import type { ExpertEntry, ExpertsService } from "../host/registry.js";
 import type { ExpertToolDefinition } from "../host/tools.js";
 
@@ -208,11 +210,19 @@ describe("delegate_expert 派发", () => {
     expect(subagents.specs[0]!.agentPreset).toBe("code-reviewer");
   });
 
-  it("非法参数 fail-loud（ExpertToolError 语义——消息含原因）", async () => {
+  it("缺必填键（task 缺席）→ ToolArgsError（defineTool 前置校验，执行体未触达）", async () => {
     const { tool } = makeTool();
     await expect(tool.execute({ expert: "code-reviewer" }, makeExec())).rejects.toThrow(
-      /invalid arguments/,
+      ToolArgsError,
     );
+  });
+
+  it("task 空串 → 执行点拒收（ExpertToolError，不产生派发——方言外约束）", async () => {
+    const { tool, subagents } = makeTool();
+    await expect(
+      tool.execute({ expert: "code-reviewer", task: "" }, makeExec()),
+    ).rejects.toThrow(new ExpertToolError("delegate_expert: task must be a non-empty string"));
+    expect(subagents.specs).toHaveLength(0);
   });
 
   it("无调用 agent 上下文 fail-loud（parent 是官方请求必填面）", async () => {

@@ -1,18 +1,15 @@
 // 管理 tool 面（tech-design §7 tool 面 / D1 全局注册）：5 管理 + list 取用，
-// 动词+名词命名。每工具声明 output { schema, render }（官方 dsh-tools register
-// 门强制，annotutor tools.ts 先例）；写路径五员已迁官方 defineTool（AGENTS §1.10——
-// 入参作者方言 / 输出 ValueSchemaSpec 方言）；其余三员（list_*）仍为 zod 面手写：参数/结果 zod
-// schema 经受支持子集净化——
-// 裸 zod 产物带 $schema/minLength/anyOf/type 数组等子集外关键字会被官方 register
-// 门拒绝；净化只放宽模型面形状描述，处理器内校验仍是唯一强制闸。
+// 动词+名词命名。八员全部经官方 defineTool 定义（AGENTS §1.10——入参作者方言 /
+// 输出 ValueSchemaSpec 方言，入参类型 InferArgs、返回类型 InferValue）；
+// 每工具声明 output { schema, render }（官方 dsh-tools register 门强制，
+// annotutor tools.ts 先例）。
 // 写路径（recruit/update）经 store/frontmatter 校验（parseExpertFile /
 // validateExpertUpdate）：必填字段、禁裸 {{、name 建档后不可改、撞名 fail-loud。
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import matter from "gray-matter";
-import { z } from "zod";
-import { defineTool, type ToolDefinition } from "@deepseek-ai/dsh-tools";
+import { defineTool, type InferValue, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { createUnionToolNamesProbe, unionAcrossPresets, type AgentPresetsFace, type CatalogEntry, type ToolsSchemasReader } from "@dsh-forge/lib-api/tool-projection";
 import type { ExpertsRegistry } from "./registry.js";
 import { parseExpertFile, validateExpertUpdate, type ExpertReasoning } from "./store/frontmatter.js";
@@ -33,7 +30,7 @@ export interface TextContentBlock {
 /** 官方 defineTool 产物 render 的返回面（ContentBlock[]——本地字段子面的超集）。 */
 type OfficialRenderBlocks = ReturnType<ToolDefinition["output"]["render"]>;
 
-/** 官方 register 门消费的 tool 定义子面（八员混编：zod 面手写 + defineTool 产物）。 */
+/** 官方 register 门消费的 tool 定义子面（八员 defineTool 产物的结构镜像）。 */
 export interface ExpertToolDefinition {
   readonly name: string;
   readonly description: string;
@@ -234,48 +231,87 @@ const DISABLE_OUTPUT_SCHEMA = {
   },
 } as const;
 
-// list_experts 无参数——返回体恒不含禁用专家（用户裁决：禁用项对取用面不可见）。
-const listParams = z.object({});
-
-const listResult = z.object({
-  experts: z.array(
-    z.object({
-      name: z.string(),
-      title: z.string(),
-      description: z.string(),
-      tools: z.array(z.string()),
-      skills: z.array(z.string()),
-      origin: z.string(),
-    }),
-  ),
-});
-
-// list_tools / list_skills（猎头核销 recruit/update 白名单键名的取数面）：
+// ---------------------------------------------------------------------------
+// list 三员（取数面）——defineTool 迁移（AGENTS §1.10）：无入参（parameters 空
+// 映射）；输出 ValueSchemaSpec 方言（成功支顶层严格、行对象嵌套开放 additionalProperties:
+// true）；返回类型 InferValue。list_experts 返回体恒不含禁用专家（用户裁决：禁用项对
+// 取用面不可见）。list_tools / list_skills（猎头核销 recruit/update 白名单键名的取数面）：
 // name+description 投影；note = 数据面缺席/异常时的 fail-soft 说明位（缺席不抛错）。
-const listToolsResult = z.object({
-  tools: z.array(
-    z.object({
-      name: z.string(),
-      description: z.string(),
-      /** 条目级来源（bug c19eb719 增量字段）："global" = 全局层，preset id = 该模式
-       *  scope 层；既有消费面（render/键名取用）零变化。 */
-      source: z.string().optional(),
-    }),
-  ),
-  note: z.string().optional(),
-});
+// ---------------------------------------------------------------------------
 
-const listSkillsResult = z.object({
-  skills: z.array(
-    z.object({
-      name: z.string(),
-      description: z.string(),
-      /** 条目级来源（同 list_tools source——增量字段）。 */
-      source: z.string().optional(),
-    }),
-  ),
-  note: z.string().optional(),
-});
+/** list_experts 输出 schema（行对象嵌套开放）。 */
+const LIST_EXPERTS_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    experts: {
+      type: "array",
+      required: true,
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          name: { type: "string", required: true },
+          title: { type: "string", required: true },
+          description: { type: "string", required: true },
+          tools: { type: "array", required: true, items: { type: "string" } },
+          skills: { type: "array", required: true, items: { type: "string" } },
+          origin: { type: "string", required: true },
+        },
+      },
+    },
+  },
+} as const;
+
+type ListExpertsValue = InferValue<typeof LIST_EXPERTS_OUTPUT_SCHEMA>;
+
+/** list_tools 输出 schema（行对象嵌套开放；source = 条目级来源，bug c19eb719 增量字段）。 */
+const LIST_TOOLS_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    tools: {
+      type: "array",
+      required: true,
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          name: { type: "string", required: true },
+          description: { type: "string", required: true },
+          source: { type: "string" },
+        },
+      },
+    },
+    note: { type: "string" },
+  },
+} as const;
+
+type ListToolsValue = InferValue<typeof LIST_TOOLS_OUTPUT_SCHEMA>;
+
+/** list_skills 输出 schema（行对象嵌套开放；source 同 list_tools）。 */
+const LIST_SKILLS_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    skills: {
+      type: "array",
+      required: true,
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          name: { type: "string", required: true },
+          description: { type: "string", required: true },
+          source: { type: "string" },
+        },
+      },
+    },
+    note: { type: "string" },
+  },
+} as const;
+
+type ListSkillsValue = InferValue<typeof LIST_SKILLS_OUTPUT_SCHEMA>;
 
 /** 技能目录读取函数子面（ctx.skills.list({cwd, scope?})——AGENTS 1.6 调用点现查不 memoize）。 */
 export interface SkillsListFace {
@@ -332,71 +368,6 @@ export async function unionSkillsCatalog(
     async (scope) => await face.list({ cwd: process.cwd(), scope }),
     agentPresets,
   );
-}
-
-// ---------------------------------------------------------------------------
-// zod → 受支持 JSON Schema 子集净化（annotutor tools.ts 先例）
-// ---------------------------------------------------------------------------
-
-/** 受支持子集约束关键字（官方 dsh-tools assertSupportedJsonSchema 白名单面）。 */
-const CONSTRAINT_KEYS = new Set([
-  "type",
-  "oneOf",
-  "properties",
-  "required",
-  "additionalProperties",
-  "items",
-  "enum",
-  "const",
-]);
-/** 受支持子集注解关键字——值须原样保留（任意 JSON 数据，不按 schema 走）。 */
-const ANNOTATION_KEYS = new Set(["description", "title", "default", "examples"]);
-
-function toSupportedJsonSchema(node: unknown): unknown {
-  if (node === null || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map(toSupportedJsonSchema);
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node)) {
-    if (ANNOTATION_KEYS.has(key)) {
-      out[key] = value;
-      continue;
-    }
-    if (key === "properties") {
-      out.properties = sanitizeProperties(value);
-      continue;
-    }
-    if (key === "type" && Array.isArray(value)) {
-      // zod 可空标量发 type 数组；子集只收单 type 或 oneOf——转 oneOf 分支
-      const types = value.filter((t): t is string => typeof t === "string");
-      if (types.length >= 2) out.oneOf = types.map((t) => ({ type: t }));
-      else if (types.length === 1) out.type = types[0];
-      continue;
-    }
-    if (key === "anyOf") {
-      const branches = (Array.isArray(value) ? value : []).map(toSupportedJsonSchema);
-      if (branches.length >= 2) out.oneOf = branches;
-      else Object.assign(out, branches[0] ?? {});
-      continue;
-    }
-    if (!CONSTRAINT_KEYS.has(key)) continue;
-    out[key] = toSupportedJsonSchema(value);
-  }
-  return out;
-}
-
-function sanitizeProperties(value: unknown): Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
-  const out: Record<string, unknown> = {};
-  for (const [name, schema] of Object.entries(value)) {
-    const clean = toSupportedJsonSchema(schema);
-    if (clean !== null && typeof clean === "object") out[name] = clean;
-  }
-  return out;
-}
-
-/** zod → 官方 register 门受支持子集 JSON Schema（工具面共用净化单点）。 */
-export function zToJSONSchema(schema: z.ZodType, io: "input" | "output"): unknown {
-  return toSupportedJsonSchema(z.toJSONSchema(schema, { io }));
 }
 
 // ---------------------------------------------------------------------------
@@ -460,17 +431,6 @@ export interface ExpertToolsDeps {
 }
 
 const text = (t: string): TextContentBlock => ({ type: "text", text: t });
-
-/** zod parse 统一归一 ExpertToolError（fail-loud——错误消息含 zod 具体原因）。 */
-function parseArgs<T extends z.ZodType>(tool: string, schema: T, args: unknown): z.output<T> {
-  const r = schema.safeParse(args);
-  if (!r.success) {
-    throw new ExpertToolError(
-      `${tool}: invalid arguments — ${r.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`,
-    );
-  }
-  return r.data;
-}
 
 /** 工厂：8 枚管理/取数 tool 定义（不注册——注册走 registerExpertTools）。 */
 export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[] {
@@ -683,22 +643,21 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
     },
   });
 
-  const listTool: ExpertToolDefinition = {
+  const listTool = defineTool({
     name: "list_experts",
     description:
       "List available experts with selection fields (title/description/tools) and origin; disabled experts are not included.",
-    parameters: zToJSONSchema(listParams, "input"),
+    parameters: {},
     output: {
-      schema: zToJSONSchema(listResult, "output"),
+      schema: LIST_EXPERTS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const experts = (value as { experts: { name: string; title: string; description: string }[] }).experts;
+        const experts = value.experts;
         if (experts.length === 0) return [text("experts: (none)")];
         const lines = experts.map((e) => `- ${e.name} — ${e.title}：${e.description}`);
         return [text(`experts (${experts.length}):\n${lines.join("\n")}`)];
       },
     },
-    async execute(args) {
-      parseArgs("list_experts", listParams, args);
+    async execute(): Promise<ListExpertsValue> {
       const experts = registry.list().map((e) => ({
         name: e.name,
         title: e.title,
@@ -707,69 +666,67 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
         skills: e.skills,
         origin: e.origin,
       }));
-      return listResult.parse({ experts });
+      return { experts };
     },
-  };
+  });
 
-  const listToolsTool: ExpertToolDefinition = {
+  const listToolsTool = defineTool({
     name: "list_tools",
     description:
       "List globally registered tools (name + description) usable as recruit/update tool whitelist keys.",
-    parameters: zToJSONSchema(listParams, "input"),
+    parameters: {},
     output: {
-      schema: zToJSONSchema(listToolsResult, "output"),
+      schema: LIST_TOOLS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const v = value as { tools: { name: string; description: string }[]; note?: string };
-        const lines = v.tools.map((t) => `- ${t.name}${t.description ? ` — ${t.description}` : ""}`);
-        const head = v.note ? `tools: ${v.note}` : `tools (${v.tools.length}):`;
-        return [text(v.tools.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
+        const lines = value.tools.map((t) => `- ${t.name}${t.description ? ` — ${t.description}` : ""}`);
+        const head = value.note !== undefined ? `tools: ${value.note}` : `tools (${value.tools.length}):`;
+        return [text(value.tools.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
       },
     },
-    async execute(args) {
-      parseArgs("list_tools", listParams, args);
+    async execute(): Promise<ListToolsValue> {
       const read = deps.toolsSchemas;
       if (read === undefined) {
-        return listToolsResult.parse({ tools: [], note: "tools catalog absent" });
+        return { tools: [], note: "tools catalog absent" };
       }
       // 全模式并集（bug 6337a936；共用取数面 unionToolsCatalog——candidates 读口同源，bug c19eb719）
       const union = await unionToolsCatalog(read, deps.agentPresets?.());
       if (union === undefined) {
-        return listToolsResult.parse({ tools: [], note: "tools catalog absent" });
+        return { tools: [], note: "tools catalog absent" };
       }
       const { entries, note } = union;
-      return listToolsResult.parse({ tools: entries, ...(note !== undefined ? { note } : {}) });
+      // CatalogEntry 与 output.schema 推导行形状同构（服务类型面缺宽记录索引签名——
+      // 单断言收口，browse.ts 同法，不允许 as unknown as 双重强转）
+      return { tools: entries as ListToolsValue["tools"], ...(note !== undefined ? { note } : {}) };
     },
-  };
+  });
 
-  const listSkillsTool: ExpertToolDefinition = {
+  const listSkillsTool = defineTool({
     name: "list_skills",
     description:
       "List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills service is absent.",
-    parameters: zToJSONSchema(listParams, "input"),
+    parameters: {},
     output: {
-      schema: zToJSONSchema(listSkillsResult, "output"),
+      schema: LIST_SKILLS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const v = value as { skills: { name: string; description: string }[]; note?: string };
-        const lines = v.skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`);
-        const head = v.note ? `skills: ${v.note}` : `skills (${v.skills.length}):`;
-        return [text(v.skills.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
+        const lines = value.skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`);
+        const head = value.note !== undefined ? `skills: ${value.note}` : `skills (${value.skills.length}):`;
+        return [text(value.skills.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
       },
     },
-    async execute(args) {
-      parseArgs("list_skills", listParams, args);
+    async execute(): Promise<ListSkillsValue> {
       const face = deps.skills?.(); // 调用点现查（AGENTS 1.6——检测结果不 memoize）
       if (face === undefined || typeof face.list !== "function") {
-        return listSkillsResult.parse({ skills: [], note: "skills service absent" });
+        return { skills: [], note: "skills service absent" };
       }
       // 全模式并集（bug 6337a936；共用取数面 unionSkillsCatalog——candidates 读口同源，bug c19eb719）
       const union = await unionSkillsCatalog(face, deps.agentPresets?.());
       if (union === undefined) {
-        return listSkillsResult.parse({ skills: [], note: "skills service unavailable" });
+        return { skills: [], note: "skills service unavailable" };
       }
       const { entries, note } = union;
-      return listSkillsResult.parse({ skills: entries, ...(note !== undefined ? { note } : {}) });
+      return { skills: entries as ListSkillsValue["skills"], ...(note !== undefined ? { note } : {}) };
     },
-  };
+  });
 
   return [recruitTool, updateTool, renameTool, enableTool, disableTool, listTool, listToolsTool, listSkillsTool];
 }

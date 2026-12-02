@@ -21,18 +21,15 @@
 // subagent/end 监听仅驱动面板状态（ExpertRunPanelState，供 fetch 路由面取数），
 // 不写会话流：监听体内零 session emit、零 send、零 tool 调用。
 
-import { z } from "zod";
 import type {
   SubagentActivationSpec,
   SubagentRunEndInfo,
   SubagentRuntime,
 } from "@deepseek-ai/dsh-subagent";
+import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
 import type { ExpertsService } from "../registry.js";
 import type { DiagEmit } from "../registry.js";
-import {
-  ExpertToolError,
-  zToJSONSchema,
-} from "../tools.js";
+import { ExpertToolError } from "../tools.js";
 import type {
   ExpertToolDefinition,
   TextContentBlock,
@@ -127,23 +124,38 @@ export function observeSubagentEnd(
 
 export const DELEGATE_EXPERT_TOOL_NAME = "delegate_expert" as const;
 
-const delegateParams = z.object({
-  expert: z
-    .string()
-    .min(1)
-    .describe("Expert key to delegate to (see list_experts)"),
-  task: z.string().min(1).describe("Full task text delivered as the child's first message"),
-});
+/** delegate 入参 schema（作者方言——defineTool 唯一真源；task 非空串约束在执行点）。 */
+const DELEGATE_PARAMETERS = {
+  expert: {
+    type: "string",
+    required: true,
+    description: "Expert key to delegate to (see list_experts)",
+  },
+  task: {
+    type: "string",
+    required: true,
+    description: "Full task text delivered as the child's first message",
+  },
+} as const;
 
-const delegateResult = z.object({
-  dispatched: z.literal(true),
-  expert: z.string(),
-  childId: z.string(),
-  messageId: z.string(),
-  degradedNote: z.string().optional(),
-});
+/** delegate 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格；无嵌套对象）。 */
+const DELEGATE_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    dispatched: { type: "boolean", const: true, required: true },
+    expert: { type: "string", required: true },
+    childId: { type: "string", required: true },
+    messageId: { type: "string", required: true },
+    degradedNote: {
+      type: "string",
+      description:
+        "Present only when the expert's preset row was absent and the dispatch fell back to the parent composition.",
+    },
+  },
+} as const;
 
-export type DelegateToolResult = z.output<typeof delegateResult>;
+export type DelegateToolResult = InferValue<typeof DELEGATE_OUTPUT_SCHEMA>;
 
 /** 追问指引（B2：工具结果携带——追问经 send_message，回复回会话流）。 */
 export const FOLLOW_UP_GUIDANCE =
@@ -183,34 +195,30 @@ export function delegateLabel(task: string): string {
 export function createDelegateExpertTool(deps: DelegateToolDeps): ExpertToolDefinition {
   const compose = createExpertComposer(deps.registry);
 
-  const tool: ExpertToolDefinition = {
+  const tool = defineTool({
     name: DELEGATE_EXPERT_TOOL_NAME,
     description:
       "Delegate a task to a registered expert: starts a child subagent bound to the expert's preset (persona + tool whitelist composed by the expert-squad plugin) with the task as its first message. Settles at acceptance (returns childId); the child's output streams into the session afterwards. Follow-ups go through subagent send_message.",
-    parameters: zToJSONSchema(delegateParams, "input"),
+    parameters: DELEGATE_PARAMETERS,
     output: {
-      schema: zToJSONSchema(delegateResult, "output"),
+      schema: DELEGATE_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const r = value as DelegateToolResult;
-        const note = r.degradedNote !== undefined ? `（降级：${r.degradedNote}）` : "";
-        return [text(`已派发给 ${r.expert}（childId=${r.childId}）。${note}${FOLLOW_UP_GUIDANCE}`)];
+        const note = value.degradedNote !== undefined ? `（降级：${value.degradedNote}）` : "";
+        return [text(`已派发给 ${value.expert}（childId=${value.childId}）。${note}${FOLLOW_UP_GUIDANCE}`)];
       },
     },
-    async execute(args: unknown, exec?: DelegateRunContext) {
-      const parsed = delegateParams.safeParse(args);
-      if (!parsed.success) {
-        throw new ExpertToolError(
-          `${DELEGATE_EXPERT_TOOL_NAME}: invalid arguments — ${parsed.error.issues
-            .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
-            .join("; ")}`,
-        );
+    async execute(args, exec?: DelegateRunContext) {
+      // 方言外约束（作者方言字符串无 minLength）——执行点 fail-loud：空任务照常会派发
+      // 一个空首消息的子会话，必须在触达组装/派发前拒收。
+      if (args.task.length === 0) {
+        throw new ExpertToolError(`${DELEGATE_EXPERT_TOOL_NAME}: task must be a non-empty string`);
       }
       if (exec?.agent === undefined) {
         throw new ExpertToolError(
           `${DELEGATE_EXPERT_TOOL_NAME}: no calling agent context — delegation requires a parent agent`,
         );
       }
-      const { expert, task } = parsed.data;
+      const { expert, task } = args;
       const parent = exec.agent;
       const signal = exec.signal;
       const request = await compose(expert, task); // 不存在/禁用 → ExpertAccessError 原样上抛（AD1）
@@ -250,16 +258,16 @@ export function createDelegateExpertTool(deps: DelegateToolDeps): ExpertToolDefi
       } as SubagentActivationSpec;
       const start = await deps.subagents.startActivation(spec); // 发布点即结算
       deps.panel.markDispatched(start.childId, expert, start.messageId ?? "");
-      const result = delegateResult.parse({
+      const result: DelegateToolResult = {
         dispatched: true,
         expert,
         childId: start.childId,
         messageId: start.messageId ?? "",
         ...(degradedNote !== undefined ? { degradedNote } : {}),
-      });
+      };
       return result;
     },
-  };
+  });
   return tool;
 }
 
