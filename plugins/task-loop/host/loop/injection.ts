@@ -592,8 +592,9 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
 }
 
 /**
- * 状态段骨架（单登记单段——标题行 `【任务循环·<循环状态词>】<容器>` + 循环级组在前、
- * 任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
+ * 状态段骨架（单登记单段——S1 运行中 = spec prompt-cache-stability 方案节三行正文（标题 +
+ * 循环/状态两行，相位内零读数）；其余场景标题行 `【任务循环·<循环状态词>】<容器>` +
+ * 循环级组在前、任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
  * S2 挂起（blocked-ask-user）走专用体：循环级 进度/状态/处置/取证/续跑 + 任务级六项；
  * S2b 暂停在飞任务（task-paused）走专用体：循环级 进度/状态/续跑 + 任务级原因（无处置与取证行）；
  * S3 挂起（deadlock）走专用体：循环级 进度/状态（总数）/处置/取证/续跑 + 逐任务六项
@@ -632,17 +633,19 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "halted") {
     return renderS6Body(record, awaitingEndOf(record).halt);
   }
+  // S1 运行中（spec prompt-cache-stability 方案节「运行中场景体正文」逐字——相位内零读数：
+  // 进度计数行与任务级行删，进度需要时才用 task_stats 查询，无需主动轮询）。
+  if (phase === "running") {
+    return [
+      "## 任务循环（forge:dispatch-loop）",
+      "",
+      `- 循环：${record.source.slug}`,
+      "- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。",
+    ].join("\n");
+  }
   const stateWord = PHASE_STATE_WORD[phase];
   const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级"];
-  if (phase === "running") {
-    // S1 运行中（场景总表逐字）：循环级 = 进度计数（登记写回值，未写回按零值投影）+
-    // 「无需干预」状态行；任务级组（在飞任务 → 进行中）追加于后。
-    const counts = record.progress ?? { completed: 0, pending: 0, blocked: 0 };
-    lines.push(`- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`);
-    lines.push("- 状态: 无需干预。循环结束或挂起时会通知你。");
-  } else {
-    lines.push(`- 状态: ${stateWord}`);
-  }
+  lines.push(`- 状态: ${stateWord}`);
   if (phase === "awaiting") appendLeftoverLine(lines, record);
   const task = taskViewOf(record, phase);
   if (task !== undefined) {

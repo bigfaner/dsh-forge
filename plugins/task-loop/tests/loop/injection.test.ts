@@ -64,30 +64,36 @@ function titleWordsOf(text: string): string[] {
 }
 
 describe('renderInjection · 渲染骨架（两级分组与标准状态词）', () => {
-  it('running 相位：owner 获协作规则 + 状态段（循环级组在前、任务级组在后，层级标明）；他会话空串', () => {
+  it('running 相位：owner 获协作规则 + 运行中场景体（spec 方案节逐字）；他会话空串', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环协作规则】')
-    expect(owner).toContain('【任务循环·进行中】dispatch-loop-hardening')
-    expect(owner.indexOf('【任务循环协作规则】')).toBeLessThan(owner.indexOf('【任务循环·进行中】'))
-    // 两级分组：组首行标明层级，循环级在前、任务级在后，组内「- 键: 值」；
-    // 循环级 = 进度计数 + 「无需干预」（spec 场景总表 S1 逐字）
-    expect(owner).toContain('循环级\n- 进度: 已完成 0 · 待处理 0 · 已阻塞 0\n- 状态: 无需干预。循环结束或挂起时会通知你。')
-    expect(owner).toContain('任务级: dispatch-loop-hardening/2.3\n- 状态: 进行中')
-    expect(owner.indexOf('循环级')).toBeLessThan(owner.indexOf('任务级:'))
+    // 场景体 = spec 方案节「运行中场景体正文」逐字（标题行与正文行间空行；容器 slug 处为登记 slug）
+    expect(owner).toContain(
+      '## 任务循环（forge:dispatch-loop）\n\n- 循环：dispatch-loop-hardening\n- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。',
+    )
+    expect(owner.indexOf('【任务循环协作规则】')).toBeLessThan(owner.indexOf('## 任务循环（forge:dispatch-loop）'))
+    // 相位内零读数：进度计数行与任务级行已删
+    expect(owner).not.toContain('- 进度:')
+    expect(owner).not.toContain('任务级:')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
     expect(renderInjection('sess-b2', registry)).toBe('')
   })
 
-  it('S1 运行中：进度计数取登记写回值（record.progress），无需干预行在场', () => {
+  it('S1 运行中：场景体全文等于方案节正文（容器 slug 处为登记 slug），进度读数不出现', () => {
     const text = renderStateSection(
       recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }),
       'running',
     )
-    expect(text).toContain('【任务循环·进行中】dispatch-loop-hardening')
-    expect(text).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 0')
-    expect(text).toContain('- 状态: 无需干预。循环结束或挂起时会通知你。')
+    expect(text).toBe(
+      [
+        '## 任务循环（forge:dispatch-loop）',
+        '',
+        '- 循环：dispatch-loop-hardening',
+        '- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。',
+      ].join('\n'),
+    )
   })
 
   it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；blocked-ask-user 走 S2 挂起体）；第三会话空串', () => {
@@ -158,13 +164,21 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
       recordOf({
         id: 'loop-1',
         ownerSessionId: 'sess-a1',
-        inFlight: inFlightOf('dispatch-loop-hardening/2.<unknown-token>'),
+        suspended: {
+          escalation: {
+            kind: 'task-paused',
+            ownerSessionId: 'sess-a1',
+            source: { slug: 'dispatch-loop-hardening' },
+            taskKey: 'dispatch-loop-hardening/2.<unknown-token>',
+            reason: '需改写简报',
+          },
+          since: 0,
+        },
       }),
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    // 唤醒时注入必须在场（2.12）：段不置空——净化后全文在场，含协作规则段
+    // 唤醒时注入必须在场（2.12）：段不置空——净化后全文在场（挂起场景体任务级行）
     const text = renderInjection('sess-a1', registry)
-    expect(text).toContain(renderP1(payloadOf(registry.get('loop-1')!)))
     expect(text).toContain('任务级: dispatch-loop-hardening/2.〈unknown-token〉')
     expect(text).not.toMatch(/<[^<>\n]+>/) // 输出不含 ASCII 尖括号占位符形态
     expect(warn).toHaveBeenCalledTimes(1)
@@ -194,10 +208,10 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     registry.register(
       recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1', source: { slug: 'other' }, suspended: { escalation: ESCALATION, since: 1 } }),
     )
-    const standard = ['进行中', '挂起', '待你裁决', '循环受阻', '超时', '连续失败', '全部完成', '循环已停止']
     const words = titleWordsOf(renderInjection('sess-a1', registry))
-    expect(words.length).toBe(2)
-    for (const word of words) expect(standard).toContain(word)
+    // 运行中场景体改用「## 任务循环（forge:dispatch-loop）」标题（spec 方案节）——【…】标准词只出自挂起登记
+    expect(words).toEqual(['挂起'])
+    expect(renderInjection('sess-a1', registry)).toContain('## 任务循环（forge:dispatch-loop）')
   })
 })
 
@@ -320,7 +334,7 @@ describe('renderInjection · 多登记多段与段序', () => {
     registry.register(recordOf({ id: 'run-1', ownerSessionId: 'sess-a1', source: { slug: 'run-a' } }))
     registry.register(recordOf({ id: 'susp-1', ownerSessionId: 'sess-a1', source: { slug: 'susp-a' }, suspended: { escalation: ESCALATION, since: 100 } }))
     const text = renderInjection('sess-a1', registry)
-    const order = ['【任务循环·进行中】run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
+    const order = ['## 任务循环（forge:dispatch-loop）\n\n- 循环：run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order[0]).toBeLessThan(order[1]!)
     expect(order[1]).toBeLessThan(order[2]!)
@@ -1090,7 +1104,7 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     expect(event.payload.text).toBe(text) // 全文不截断
   })
 
-  it('文本未变的回合不重复记录；文本一变即记全文', () => {
+  it('文本未变的回合不重复记录；仅进度变化不新增记录（运行中场景体相位内不变）；文本一变即记全文', () => {
     const registry = createLoopRegistry()
     const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() })
     registry.register(record)
@@ -1100,11 +1114,15 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     // 未变：重复渲染零追加
     renderInjection('sess-a1', registry, undefined, statusLog)
     expect(statusLog.emit).toHaveBeenCalledTimes(1)
-    // 一变：进度计数变化 → 记新全文
+    // 仅进度变化：运行中场景体不变 → 零追加
     record.progress = { completed: 3, pending: 1, blocked: 0 }
     renderInjection('sess-a1', registry, undefined, statusLog)
+    expect(statusLog.emit).toHaveBeenCalledTimes(1)
+    // 一变：登记转挂起 → 记新全文
+    record.suspended = { escalation: ESCALATION, since: 0 }
+    renderInjection('sess-a1', registry, undefined, statusLog)
     expect(statusLog.emit).toHaveBeenCalledTimes(2)
-    expect(statusLog.emit.mock.calls[1]?.[0].payload.text).toContain('已完成 3')
+    expect(statusLog.emit.mock.calls[1]?.[0].payload.text).toContain('【任务循环·挂起】')
   })
 
   it('空注入（无命中登记）不记录；发射缝缺席零影响；渲染失败兜底径同样按最终文本记录', () => {
@@ -1151,7 +1169,16 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
       recordOf({
         id: 'loop-1',
         ownerSessionId: 'sess-a1',
-        inFlight: inFlightOf('dispatch-loop-hardening/2.<unknown-token>'),
+        suspended: {
+          escalation: {
+            kind: 'task-paused',
+            ownerSessionId: 'sess-a1',
+            source: { slug: 'dispatch-loop-hardening' },
+            taskKey: 'dispatch-loop-hardening/2.<unknown-token>',
+            reason: '需改写简报',
+          },
+          since: 0,
+        },
       }),
     )
     const diag = vi.fn()
@@ -1214,7 +1241,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     registry.register(record)
     registry.awaitHandling(record)
     const text = renderInjection('sess-a1', registry)
-    expect(text).toContain('【任务循环·进行中】')
+    expect(text).toContain('## 任务循环（forge:dispatch-loop）')
     expect(text).toContain('【任务循环·挂起】')
     expect(text).toContain('【任务循环·全部完成】')
   })
@@ -1323,6 +1350,41 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
     expect(owner).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 1')
     expect(owner).not.toContain('- 已做:')
     expect(owner).not.toContain('- 材料:')
+  })
+})
+
+describe('renderInjection · 运行中场景体相位内不变（prompt-cache-stability）', () => {
+  beforeEach(() => {
+    resetLoopInjectionLog()
+  })
+
+  it('以一组运行中登记为基线，逐项只改 progress/inFlight/blockedInfo/takeoverSessions/rebuild 之一，renderInjection 输出与基线逐字节相同', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
+    registry.register(recordOf({ id: 'loop-2', ownerSessionId: 'sess-b2', source: { slug: 'other-loop' }, inFlight: inFlightOf('other-loop/1.1') }))
+    const baseline = renderInjection('sess-a1', registry)
+    expect(baseline).not.toBe('')
+    const loop1 = (): LoopRecord => registry.get('loop-1')!
+    const mutations: readonly (readonly [string, () => void])[] = [
+      ['progress', () => { loop1().progress = { completed: 7, pending: 0, blocked: 1 } }],
+      ['inFlight', () => { loop1().inFlight = inFlightOf('dispatch-loop-hardening/9.9') }],
+      ['blockedInfo', () => { loop1().blockedInfo = [{ taskKey: 'dispatch-loop-hardening/2.3', title: '样例', commitHash: 'abc1234' }] }],
+      ['takeoverSessions', () => { loop1().takeoverSessions.add('sess-take') }],
+      [
+        'rebuild',
+        () => {
+          ;(loop1() as LoopRecord & { rebuild?: unknown }).rebuild = {
+            lastLoopState: { verb: 'finish-all', scenario: 'loop/finish-all', status: 'finished' },
+            ts: 0,
+            leftoverSuspended: [],
+          }
+        },
+      ],
+    ]
+    for (const [name, mutate] of mutations) {
+      mutate()
+      expect(renderInjection('sess-a1', registry), `改动 ${name} 后输出偏离基线`).toBe(baseline)
+    }
   })
 })
 

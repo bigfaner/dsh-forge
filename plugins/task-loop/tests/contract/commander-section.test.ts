@@ -35,6 +35,15 @@ describe("forge:commander 段（直迁契约 pin）", () => {
     expect(commanderSectionText(subContext, present)).toBe("");
   });
 
+  it("两次求值：experts 替身先在场后缺席——第一次全文、第二次空串（检测结果永不缓存）", () => {
+    let present = true;
+    const mainContext = { agent: { id: "s1" } };
+    const text = () => commanderSectionText(mainContext, () => present);
+    expect(text()).toBe(renderCommanderSection());
+    present = false;
+    expect(text()).toBe("");
+  });
+
   it("段文本禁裸 {{（SystemPrompt 插值炸渲染防护——既有纪律句续用）", () => {
     const src = readFileSync(join(HERE, "commander.ts"), "utf8");
     const text = renderCommanderSection();

@@ -36,8 +36,10 @@ import {
   type ForgeTasksRemoteDeps,
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
-import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace } from "./faces.js";
+import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
+import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET, renderInjection } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
+import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
@@ -389,6 +391,88 @@ function registerStopDagTasksCommand(
   };
 }
 
+/** 官方 systemPrompt 缝防御读取（cordis inject 门同 toolsFaceOf 配方——fail-soft 归 undefined） */
+function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
+  try {
+    const face = (ctx as { systemPrompt?: unknown }).systemPrompt;
+    return face !== null && typeof face === "object" && typeof (face as SystemPromptSectionFace).section === "function"
+      ? (face as SystemPromptSectionFace)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * forge:dispatch-loop 提示段注册（prompt-cache-stability——两段装配缺口补回，bug b41a866d）：
+ * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order =
+ * 510 + FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET（常量不改名不改值）；text 函数形态每步按
+ * 装配上下文求值——agentId 从 context.agent.id 现取（不在注册时捕获），取不到空串；
+ * renderInjection 以 services.registry、diag、statusLog（forgeEvents 事件 sink）、
+ * settings 读面四参调用。缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
+ * @returns 注销器（未注册时 no-op）——并入插件 disposer。
+ */
+function registerDispatchLoopSection(
+  ctx: unknown,
+  services: TaskLoopAssembly,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  const systemPrompt = systemPromptFaceOf(ctx);
+  if (systemPrompt === undefined) {
+    diag("[task-loop] systemPrompt 缝缺席（劣形）——forge:dispatch-loop 段零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  try {
+    const dispose = systemPrompt.section({
+      name: FORGE_DISPATCH_LOOP_SECTION_NAME,
+      order: 510 + FORGE_DISPATCH_LOOP_SECTION_ORDER_OFFSET,
+      text: (context) =>
+        renderInjection(context.agent?.id ?? "", services.registry, diagEmit, services.forgeEvents, services.settings),
+    });
+    diag("[task-loop] forge:dispatch-loop 提示段经官方 systemPrompt.section 注册（agentId 每步现取）", "info");
+    return typeof dispose === "function" ? () => void dispose() : () => {};
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    diag(`[task-loop] forge:dispatch-loop 段注册失败——零注册不阻载：${message}`, "warn");
+    return () => {};
+  }
+}
+
+/**
+ * forge:commander 段注册（prompt-cache-stability 任务 3——bug b41a866d 装配缺口补回）：
+ * 本体装配期经官方 ctx.systemPrompt.section 正门注册（commander.ts 渲染不改，order =
+ * FORGE_COMMANDER_SECTION_ORDER 既有常量，次序调整归任务 7）；text 每次求值期经
+ * commanderSectionText 求值——experts 在场性经 expertsPresent 缝现查（惰性 + try/catch，
+ * 检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 = 先全文后空串）。
+ * 缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
+ * @returns 注销器（未注册时 no-op）——并入插件 disposer。
+ */
+function registerCommanderSection(
+  ctx: unknown,
+  expertsPresent: () => boolean,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  const systemPrompt = systemPromptFaceOf(ctx);
+  if (systemPrompt === undefined) {
+    diag("[task-loop] systemPrompt 缝缺席（劣形）——forge:commander 段零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  try {
+    const dispose = systemPrompt.section({
+      name: FORGE_COMMANDER_SECTION_NAME,
+      order: FORGE_COMMANDER_SECTION_ORDER,
+      text: (context) => commanderSectionText(context, expertsPresent),
+    });
+    diag("[task-loop] forge:commander 提示段经官方 systemPrompt.section 注册（experts 在场性每次求值现查）", "info");
+    return typeof dispose === "function" ? () => void dispose() : () => {};
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    diag(`[task-loop] forge:commander 段注册失败——零注册不阻载：${message}`, "warn");
+    return () => {};
+  }
+}
+
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
  * 2 级——双候选取在场目录；均缺席 = undefined 由注册面 warn 留痕）。 */
 function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undefined {
@@ -481,6 +565,9 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     return createExpertProfileResolver({ experts, diag: diagEmit });
   };
   const profileResolver = resolveExpertProfile();
+  // forge:commander 段装配注册（bug b41a866d 缺口补回——experts 现查缝复用 expertsFaceOf，
+  // 每次 text 求值期现查不缓存；注册无条件、text 侧承担条件注入语义）
+  const disposeCommanderSection = registerCommanderSection(ctx, () => expertsFaceOf() !== undefined, diag);
   // 目录键声明登记（task_loop.* ——纯声明不依赖 db，恒登记；先于服务装配）
   const disposeDirKeys = declareTaskLoopDirKeys(ctx, diag);
   // 单装缺省装配（三件单源——home 缺席/db 打开失败 = 整体降级零 provide）
@@ -505,10 +592,12 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // 单装工具族注册（官方 tools 缝——apply 期注册、unmount 撤回；域服务缺席 = 零注册降级）
   let disposeToolFamily: (() => void) | undefined;
   let disposeCommand: (() => void) | undefined;
+  let disposeSection: (() => void) | undefined;
   if (services !== undefined) {
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
     disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
+    disposeSection = registerDispatchLoopSection(ctx, services, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
     void services.reconcile().catch((cause: unknown) => {
@@ -537,6 +626,8 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     // 工具族注销（官方 tools 缝 disposer 全量回收 + 循环内核活循环终态注销）+ 目录键声明撤回
     disposeToolFamily?.();
     disposeCommand?.();
+    disposeSection?.();
+    disposeCommanderSection?.();
     disposeDirKeys();
     // 库句柄关闭（cordis provide 注销面由宿主管辖——本插件自持资源仅 db 句柄）
     services?.dispose();
@@ -570,11 +661,13 @@ export type { QueryTaskResult } from "./domain/tasks/query.js";
 // generic 兜底档不阻载）；forge.projects = 身份解析缝显式入名单（bug 9407ff29
 // 修型——解析缝生命周期绑 inject 名单显式；缺席 fail-soft 降级「无任务数据」+ 诊断留痕，
 // 253b8265 判例同族）。tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
-// ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。
+// ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
+// 显式入名单（prompt-cache-stability——forge:dispatch-loop 段装配期注册正门，bug b41a866d
+// 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。
 /** forge.projects 缝键（plugins/project host/assembly/seams.ts PROJECT_SEAM_KEYS.projects
  *  同值——跨包结构消费，本包零依赖声明只持同值常量，漂移由 identity 解析面诊断兜底） */
 const PROJECT_SEAM_KEY = "forge.projects";
 
-taskLoopPlugin.inject = ["webServer", PROJECT_SEAM_KEY, "tools", "experts"] as const;
+taskLoopPlugin.inject = ["webServer", PROJECT_SEAM_KEY, "tools", "experts", "systemPrompt"] as const;
 
 export default taskLoopPlugin;
