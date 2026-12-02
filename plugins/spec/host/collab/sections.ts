@@ -67,7 +67,7 @@ function formatEnteredAt(iso: string): string {
 /**
  * 协作总纲五条（段首行之后的常量文本，六阶段逐字相等）。
  * 探索与成文的方法归 grilling 技能，这里只留一句原则指向技能，不复述步骤。
- * 交付档位的四值与含义经 specTiersDescription 派生（单源在 domain 层，工具描述同源）。
+ * 交付档位的四值与含义经 specTiersDescription 派生（单源在 domain 层；工具描述只列四值）。
  */
 const SPEC_COLLAB_RULES = [
   "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",

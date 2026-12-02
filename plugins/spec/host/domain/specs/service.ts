@@ -55,8 +55,8 @@ export function compareSpecListing(
 export const SPEC_TIERS = ["ui", "api", "pure-logic", "docs"] as const;
 
 /**
- * 各档位含义——唯一出处：协作总纲的交付档位规则、工具描述（create_spec / update_spec 的 tiers 参数）
- * 一律经 specTiersDescription 派生，不手抄。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
+ * 各档位含义——唯一出处：协作总纲的交付档位条目经 specTiersDescription 派生，不手抄；
+ * 工具描述只列四值（SPEC_TIERS），不带含义。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
  */
 export const SPEC_TIER_MEANINGS: Record<(typeof SPEC_TIERS)[number], string> = {
   ui: "原型走查 + E2E",

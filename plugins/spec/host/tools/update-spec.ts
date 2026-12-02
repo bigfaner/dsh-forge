@@ -10,7 +10,7 @@ import {
 } from "@dsh-forge/lib-api/tools/format";
 import { optionalStringArray, requireArgsObject, requiredString } from "@dsh-forge/lib-api/tools/args";
 import type { SpecRow } from "../db/row-types.js";
-import { specTiersDescription } from "../domain/specs/service.js";
+import { SPEC_TIERS } from "../domain/specs/service.js";
 import type { ForgeToolServices } from "../domain/specs/tool-service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { parseGoals } from "./parse.js";
@@ -25,7 +25,7 @@ const UPDATE_SPEC_PARAMETERS = {
   properties: {
     slug: { type: "string", description: "Spec slug." },
     title: { type: "string", description: "New title (optional)." },
-    tiers: { type: "array", items: { type: "string" }, description: `New delivery tiers (optional; closed set ${specTiersDescription()}).` },
+    tiers: { type: "array", items: { type: "string" }, description: `New delivery tiers (optional; closed set ${SPEC_TIERS.join(" | ")}).` },
     doc_path: { type: "string", description: "New spec doc registration path (optional; old doc file is kept)." },
     milestone_id: { type: "string", description: "New milestone link (optional; linkability guarded by the service layer — same gate as create_spec)." },
   },
