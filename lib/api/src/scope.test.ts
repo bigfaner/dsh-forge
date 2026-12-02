@@ -11,6 +11,8 @@
 // - tools/doc-style.ts —— doc-style 系统提示段渲染单源（模板块文本合成纯函数）。
 // - tools/forge-paths.ts —— Spec 文档落盘路径派生单源（specDocRelPath 纯函数 + 常量）。
 // - tools/format.ts —— tool 返回面双友好格式化模板单源（formatOk/formatErr 纯函数族）。
+// - tools/tool-failure-spec.ts —— tool 失败面输出 schema 单源（ValueSchemaSpec 常量族）；对
+//   官方 dsh-tools 仅 type-only import（AGENTS §1.10 工具 schema 定义），运行期零依赖。
 // 归属待裁决项（不在本卡移动）：tools/ 目录四文件为「业务 tool 面共享原语」，逻辑语义上
 // 已超出契约基座——寄居 lib/api 基座是 plugin-spec 1.4 的既定落位，如需归位到独立 lib 包
 // 另行裁决。
@@ -29,6 +31,7 @@ const LOGIC_MODULES = [
   'tools/doc-style.ts',
   'tools/forge-paths.ts',
   'tools/format.ts',
+  'tools/tool-failure-spec.ts',
 ]
 
 function isLogicModule(rel: string): boolean {
