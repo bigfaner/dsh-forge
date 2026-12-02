@@ -18,6 +18,7 @@
 // projectId 解析缝（用户裁决 Q19）：纯 config 静态注入——config.projects 绑定表为唯一
 // 数据源；服务面两级解析 projectId→wsPath→注册行。
 import { createKnowledgeTools, createProjectResolver, createWsPathResolver } from './tools/index.js'
+import { withUnknownKeyDrop } from './tools/register.js'
 // 声明合并文件随源引入（跨程序编译——tests/e2e 传递包含本文件时不经包级 include，
 // 不引入则 ForgeDirs 增强缺席 satisfies 受检失效）
 import type {} from './forge-dirs.js'
@@ -516,13 +517,15 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
           })
         }),
       }),
-      ctx.tools.register(tools.search),
-      ctx.tools.register(tools.browse),
-      ctx.tools.register(tools.readAbstract),
-      ctx.tools.register(tools.write),
-      ctx.tools.register(tools.read),
-      ctx.tools.register(tools.supersede),
-      ctx.tools.register(tools.reinstate),
+      // 七员逐枚套未知键丢弃包装（tools/register.ts withUnknownKeyDrop——含未知键的
+      // 调用不拒绝，执行体入参只含 parameters.properties 已声明键；丢弃层即最外层）
+      ctx.tools.register(withUnknownKeyDrop(tools.search)),
+      ctx.tools.register(withUnknownKeyDrop(tools.browse)),
+      ctx.tools.register(withUnknownKeyDrop(tools.readAbstract)),
+      ctx.tools.register(withUnknownKeyDrop(tools.write)),
+      ctx.tools.register(withUnknownKeyDrop(tools.read)),
+      ctx.tools.register(withUnknownKeyDrop(tools.supersede)),
+      ctx.tools.register(withUnknownKeyDrop(tools.reinstate)),
     ]
     return () => {
       for (const dispose of [...disposers, ...connectionDisposers]) dispose()

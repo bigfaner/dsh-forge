@@ -264,6 +264,37 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     }
   })
 
+  it('注册缝未知键丢弃：含未知键的调用不拒绝，execute 收到的入参不含 parameters 未声明键（七员同包装）', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-unk-'))
+    try {
+      const wsDir = join(root, 'ws')
+      const dispose = knowledgePlugin(rt.ctx(), {
+        dbFile: rt.dbFile(),
+        projects: [{ wsPath: wsDir, projectId: 'p-unk' }],
+      })
+      // 注册行落自持注册表（服务面写径——绑定解析后项目须在场，未注册 = fail-loud）
+      const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
+        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+      }
+      await service.registerProject({ wsPath: wsDir, projectId: 'p-unk' })
+      // 绑定会话 + 未知键：browse 正常走通（零命中诚实空回——未知键未致拒绝）
+      const browse = rt.registeredTools.find((t) => t.name === 'knowledge_browse')
+      const result = (await browse?.execute(
+        { domain: 'lessons', rogue: 'x', extra: 1 },
+        { agent: { session: { id: 's', header: { cwd: wsDir } } } },
+      )) as { entries?: unknown[] }
+      expect(result).toMatchObject({ entries: [] })
+      // 形状违规仍由官方前置校验拒（domain 缺席——ToolArgsError），丢弃层不吞前置校验
+      await expect(
+        browse?.execute({ rogue: 'x' }, { agent: { session: { id: 's', header: { cwd: wsDir } } } }),
+      ).rejects.toThrow()
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
   it('disposer 全注销（服务 provide + tool×7 + 全局段×2，各恰一次；自持库关闭）', () => {
     const rt = freshRt()
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
