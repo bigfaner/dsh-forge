@@ -71,6 +71,36 @@ export function createBugProjectIdResolver(deps: {
 }
 
 /**
+ * 未知键丢弃包装（注册链最外层——spec tool-contract-m4 §2：bug 五员与 forge-paths 双员
+ * 两处注册入口共用）：按工具自身 parameters.properties 已声明的属性名过滤入参对象根，
+ * 未声明键移除后传内层；含未知键的调用不拒绝（入参根放开）。非对象根（含数组）原样
+ * 透传（前置校验面语义不变——ToolArgsError 仍由工具层抛）。判据对七员成立：bug 五员
+ * 仍为手写 JSON Schema，同样带 properties 声明，按其 properties 过滤即可。
+ */
+export function withUnknownKeyDrop<D extends {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: object;
+  readonly output: unknown;
+  execute(args: unknown, exec: never): Promise<unknown>;
+}>(definition: D): D {
+  // defineTool 产物 parameters 根为 type:object + properties（手写 JSON Schema 同形）——
+  // 已声明属性名从其键集读出（官方面 parameters 为宽 Record，防御读取）
+  const properties = (definition.parameters as { properties?: Record<string, unknown> }).properties ?? {};
+  const declared = new Set(Object.keys(properties));
+  return {
+    ...definition,
+    execute: async (args: unknown, exec: never): Promise<unknown> => {
+      const filtered =
+        args !== null && typeof args === "object" && !Array.isArray(args)
+          ? Object.fromEntries(Object.entries(args as Record<string, unknown>).filter(([key]) => declared.has(key)))
+          : args;
+      return definition.execute(filtered, exec);
+    },
+  };
+}
+
+/**
  * bug 工具族注册（官方 tools 缝——apply 期注册、unmount 撤回）。
  * 返回 disposer（零注册降级 = no-op disposer——调用方零分支）。
  */
@@ -93,7 +123,7 @@ export function registerBugTools(
   const disposers: (() => void)[] = [];
   for (const definition of tools) {
     try {
-      disposers.push(register(definition));
+      disposers.push(register(withUnknownKeyDrop(definition)));
     } catch (cause) {
       diag(`[project] bug tool register failed (${definition.name}): ${cause instanceof Error ? cause.message : String(cause)}`, "error");
     }

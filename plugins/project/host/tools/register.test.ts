@@ -5,10 +5,11 @@
 // no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from "vitest";
+import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
 import type { DomainDb } from "../db/connection.js";
 import { projectKeyOf } from "@dsh-forge/lib-path";
-import { createBugTools } from "./bug-tools.js";
-import { createBugProjectIdResolver, registerBugTools } from "./register.js";
+import { createBugTools, type BugToolDefinition } from "./bug-tools.js";
+import { createBugProjectIdResolver, registerBugTools, withUnknownKeyDrop } from "./register.js";
 
 /** 最小 DomainDb 替身（只塑 resolver 消费的四方法——其余零实现） */
 function fakeDb(input: {
@@ -136,6 +137,75 @@ describe("worktree cwd record_bug 全链（审计 M6）", () => {
     const exec = { agent: { session: { id: "s1", header: { cwd: "X:\\ws\\.forge\\worktrees\\wt" } } } };
     await tools["record_bug"]!.execute({ summary: "s", bug_desc: "d", trigger_desc: "t", expected: "e", actual: "a" }, exec);
     expect(registerBug).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p-wt" }));
+  });
+});
+
+describe("withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge-paths 双员两处注册入口共用的单源包装）", () => {
+  const ROGUE = "__rogue_unknown_key__";
+
+  function spyTool(): { seen: unknown[]; wrapped: BugToolDefinition } {
+    const seen: unknown[] = [];
+    const inner: BugToolDefinition = {
+      name: "spy_tool",
+      description: "spy",
+      parameters: { type: "object", properties: { bug_id: { type: "string", description: "b" } }, required: ["bug_id"] },
+      output: { schema: {}, render: () => [] },
+      execute: async (args) => {
+        seen.push(args);
+        return {};
+      },
+    };
+    return { seen, wrapped: withUnknownKeyDrop(inner) };
+  }
+
+  it("对象根剥未声明键后传内层；含未知键的调用不拒绝", async () => {
+    const { seen, wrapped } = spyTool();
+    await expect(wrapped.execute({ bug_id: "b-1", [ROGUE]: true }, {})).resolves.toEqual({});
+    expect(seen).toEqual([{ bug_id: "b-1" }]); // 执行体收到的入参不含 parameters 未声明的键
+  });
+
+  it("非对象根（含数组）原样透传——前置校验面语义不回归（ToolArgsError 仍由工具层抛）", async () => {
+    const { seen, wrapped } = spyTool();
+    await wrapped.execute("nope", {});
+    await wrapped.execute(["x"], {});
+    expect(seen).toEqual(["nope", ["x"]]);
+  });
+
+  it("bug 五员经 registerBugTools 注册后逐员含未知键调用不被拒绝", async () => {
+    const card = { bugId: "b-1", bugStatus: "open", summary: "s" };
+    const service = {
+      registerBug: async () => ({ card, errorTypeSuggestions: [] }),
+      resolveBug: async () => ({ card }),
+      updateBug: async () => card,
+      getBug: async () => ({ card }),
+      listBugs: async () => ({ cards: [] }),
+    } as unknown as BugsServicePort;
+    const registered: { name: string; execute: (args: unknown, exec: unknown) => Promise<unknown> }[] = [];
+    const ctx = {
+      tools: {
+        register: (d: unknown) => {
+          registered.push(d as { name: string; execute: (args: unknown, exec: unknown) => Promise<unknown> });
+          return () => {};
+        },
+      },
+    };
+    const handle = registerBugTools(ctx, { db: fakeDb({ byKey: { [projectKeyOf("X:\\ws")]: { id: "p-1" } } }), bugs: () => service }, () => {});
+    const exec = { agent: { session: { id: "s1", header: { cwd: "X:\\ws" } } } };
+    const MIN_ARGS: Record<string, Record<string, unknown>> = {
+      record_bug: { summary: "s", bug_desc: "d", trigger_desc: "t", expected: "e", actual: "a" },
+      resolve_bug: { bug_id: "b-1", outcome: "closed", close_kind: "not-a-bug", close_reason: "r" },
+      update_bug: { bug_id: "b-1", note: "n" },
+      get_bug: { bug_id: "b-1" },
+      list_bugs: {},
+    };
+    try {
+      expect(registered).toHaveLength(5);
+      for (const tool of registered) {
+        await expect(tool.execute({ ...MIN_ARGS[tool.name]!, [ROGUE]: true }, exec)).resolves.toBeDefined();
+      }
+    } finally {
+      handle.dispose();
+    }
   });
 });
 
