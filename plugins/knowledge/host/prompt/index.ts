@@ -31,7 +31,7 @@ export const KNOWLEDGE_DOMAINS_SECTION_ORDER = 911
 /** 动态段内容行总量上限（含顶域主行与子域行，不含首尾标签与指认行；超限附计数行） */
 export const KNOWLEDGE_DOMAINS_MAX_ROWS = 28
 
-/** 单顶域行配额（主行 1 + 子域行至多 5；超配子域按计数降序截并附计数行） */
+/** 单顶域行配额（主行 1 + 子域行至多 5；超配子域按域路径字典序截并附计数行） */
 export const KNOWLEDGE_DOMAINS_ROWS_PER_TOP = 6
 
 /**
@@ -78,27 +78,25 @@ export function renderKnowledgeStaticSection(): string {
   ].join('\n')
 }
 
-/** 单条索引行渲染（顶域主行 `路径(N 篇) — 简介`；简介缺席降级 `<无简介>`） */
+/** 单条索引行渲染（顶域主行 `路径 — 简介`；简介缺席降级 `<无简介>`） */
 function topLineOf(row: DomainIndexRow): string {
-  const n = `${row.entryCount} 篇`
-  return row.description !== null ? `${row.domainPath}(${n}) — ${row.description}` : `${row.domainPath}(${n}) — <无简介>`
+  return row.description !== null ? `${row.domainPath} — ${row.description}` : `${row.domainPath} — <无简介>`
 }
 
 /** 子域行渲染（叶名 + 树形连接符，两空格/层缩进；简介有则附、无则省） */
 function childLineOf(row: DomainIndexRow, isLast: boolean): string {
   const indent = '  '.repeat(row.depth - 1)
   const connector = isLast ? '└─ ' : '├─ '
-  const n = `${row.entryCount} 篇`
   const leaf = row.domainPath.split('/').pop() ?? row.domainPath
   const desc = row.description !== null ? ` — ${row.description}` : ''
-  return `${indent}${connector}${leaf}(${n})${desc}`
+  return `${indent}${connector}${leaf}${desc}`
 }
 
-/** 单顶域块行集（主行 + 子域行；子域超配额按计数降序截并附 `… 还有 N 个子域` 行） */
+/** 单顶域块行集（主行 + 子域行；保留子域按域路径字典序；超配额按字典序截并附 `… 还有 N 个子域` 行） */
 function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[]): string[] {
   const quota = KNOWLEDGE_DOMAINS_ROWS_PER_TOP - 1 // 主行占 1
   const kept = [...descendants]
-    .sort((a, b) => b.entryCount - a.entryCount || (a.domainPath < b.domainPath ? -1 : 1))
+    .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
     .slice(0, quota)
   const hidden = descendants.length - kept.length
   const lines = [topLineOf(top)]
@@ -114,7 +112,8 @@ function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[])
 
 /**
  * 动态域索引段全文（纯函数——行集由实时聚合的 DomainIndexRow[] 供数，目录树形态）。
- * 顶域行顶格、子域两空格/层缩进（├─/└─ 按兄弟位置）；子域简介有则展示、无则省略；
+ * 顶域行顶格、子域两空格/层缩进（├─/└─ 按兄弟位置）；顶层域与保留子域均按域路径字典序
+ * 显示；子域简介有则展示、无则省略；
  * 双限截断：单顶域配额 KNOWLEDGE_DOMAINS_ROWS_PER_TOP、总量 KNOWLEDGE_DOMAINS_MAX_ROWS
  * （超总量顶域整块截并附 `… 还有 N 个域` 计数行）；段尾固定指认行（归档规则在静态段 +
  * 子域 prefix 构成规则）。count ≤ 0 域隐去；空行集 → 空串（段整体退场）。
@@ -122,7 +121,7 @@ function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[])
 export function renderKnowledgeDomainsSection(rows: readonly DomainIndexRow[]): string {
   const active = rows.filter((r) => r.entryCount > 0)
   if (active.length === 0) return ''
-  const tops = active.filter((r) => r.depth === 1)
+  const tops = active.filter((r) => r.depth === 1).sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
   const lines: string[] = []
   let skippedTops = 0
   for (const top of tops) {

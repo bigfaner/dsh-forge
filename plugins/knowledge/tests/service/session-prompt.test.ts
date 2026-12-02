@@ -2,9 +2,15 @@
 // 全局注册一处，text(context) 每步按 context.agent 现取会话 cwd → 解析项目 → 域树实时聚合；
 // 未绑定 / 注册库缺席 / agent 缺席空返 ''、求值抛错 fail-soft 留痕。规则段 forge:knowledge
 // 为静态全局注册（plugin.test.ts 钉），不经本文件。
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { KNOWLEDGE_DOMAINS_SECTION_ORDER } from '../../host/prompt/index.js'
 import { createKnowledgeDomainsText, type KnowledgePromptBindDeps } from '../../host/service/session-prompt.js'
+import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../host/storage/index.js'
+import { createKnowledgeService } from '../../host/service/service.js'
+import { domainTreeIndexOf } from '../../host/service/internal.js'
 import type { DomainIndexRow } from '../../host/service/internal.js'
 
 const WS = 'C:/ws/a'
@@ -33,7 +39,7 @@ describe('绑定会话注入（每步按 context.agent 现取 cwd）', () => {
   it('cwd 命中绑定行且注册库在场 → 渲染域树（顶域聚合经解析出的 ws_path）', () => {
     const r = mount()
     const text = createKnowledgeDomainsText(r.deps)
-    expect(text(agentOf(WS))).toContain('conventions(3 篇) — 约束')
+    expect(text(agentOf(WS))).toContain('conventions — 约束')
     expect(r.topCalls).toEqual([WS])
     expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
   })
@@ -44,8 +50,8 @@ describe('绑定会话注入（每步按 context.agent 现取 cwd）', () => {
     expect(text(agentOf(WS))).not.toContain('fresh')
     r.stats.push({ domainPath: 'fresh', entryCount: 1, depth: 1, description: null })
     const next = text(agentOf(WS))
-    expect(next).toContain('conventions(3 篇) — 约束')
-    expect(next).toContain('fresh(1 篇) — <无简介>')
+    expect(next).toContain('conventions — 约束')
+    expect(next).toContain('fresh — <无简介>')
   })
 
   it('实时性：同一 text 函数对不同会话各按自身 cwd 求值（不缓存首步的会话绑定）', () => {
@@ -105,5 +111,72 @@ describe('fail-soft（段失败只让本段缺席，不炸整轮装配）', () =
     const r = mount()
     const text = createKnowledgeDomainsText({ ...r.deps, resolveProjectId: () => { throw new Error('x') } })
     expect(text(agentOf(WS))).toBe('')
+  })
+})
+
+describe('段稳定性（真实临时库供数——条目数变化不改段文本，域集合变化才改）', () => {
+  const projectId = 'p-stab'
+  let home: string
+  let wsDir: string
+  let db: import('@dsh-forge/lib-db').Database
+  let service: ReturnType<typeof createKnowledgeService>
+
+  /** 真实库供数的段求值（topDomains = domainTreeIndexOf 实时聚合，与装配缝同口径） */
+  const textOf = (): string =>
+    createKnowledgeDomainsText({
+      resolveProjectId: (cwd) => (cwd === wsDir ? projectId : undefined),
+      resolveWsPath: (id) => (id === projectId ? wsDir : undefined),
+      isRegistered: (wsPath) => wsPath === wsDir,
+      topDomains: (wsPath) => domainTreeIndexOf(db, wsPath),
+    })(agentOf(wsDir))
+
+  const writeQ = (title: string, domain: string) => ({
+    projectId,
+    title,
+    summary: 's',
+    keywords: [`probe-${domain}`],
+    body: 'b',
+    domain,
+    necessity: { stable: true, nonTrivial: true, value: true },
+  } as const)
+
+  beforeAll(async () => {
+    home = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-stab-'))
+    wsDir = join(home, 'ws')
+    db = openKnowledgeDatabase(join(home, 'knowledge.db'))
+    createKnowledgeRegistry(db).upsert(wsDir, join(wsDir, '.knowledge'), projectId)
+    service = createKnowledgeService({
+      db,
+      resolveWsPath: (id) => (id === projectId ? wsDir : undefined),
+      emit: () => {},
+    })
+    // 预置既有域 lessons 2 条 → 基线段文本非空
+    await service.write(writeQ('Stability Seed A', 'lessons'))
+    await service.write(writeQ('Stability Seed B', 'lessons'))
+  })
+
+  afterAll(() => {
+    db.close()
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  })
+
+  it('既有域写入 20 条条目（不新增域、不越截断阈值）→ 前后段文本逐字节相同', async () => {
+    const before = textOf()
+    expect(before).toContain('lessons')
+    for (let i = 0; i < 20; i += 1) {
+      const out = await service.write(writeQ(`Stability Probe ${String(i)}`, 'lessons'))
+      expect(out).toMatchObject({ outcome: 'written' })
+    }
+    // 条目计数不进段文本 → lessons 行零变化（逐字节相同）
+    expect(textOf()).toBe(before)
+  })
+
+  it('新建一个域 → 段文本变化且新增该域一行', async () => {
+    const before = textOf()
+    const out = await service.write(writeQ('Stability Fresh Domain', 'fresh-domain'))
+    expect(out).toMatchObject({ outcome: 'written' })
+    const after = textOf()
+    expect(after).not.toBe(before)
+    expect(after).toContain('fresh-domain — <无简介>')
   })
 })

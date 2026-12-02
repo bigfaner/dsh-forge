@@ -106,17 +106,18 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     expect(renderKnowledgeDomainsSection([])).toBe('')
     expect(renderKnowledgeDomainsSection([row('zero', 0)])).toBe('')
     const text = renderKnowledgeDomainsSection([row('kept', 3, 'x'), row('kept/sub', 0)])
-    expect(text).toContain('kept(3 篇) — x')
+    expect(text).toContain('kept — x')
     expect(text).not.toContain('sub')
   })
 
-  it('顶域行顶格 `域名(N 篇) — 简介`；简介缺席降级 `<无简介>`', () => {
+  it('顶域行顶格 `域名 — 简介`，零条目计数；简介缺席降级 `<无简介>`', () => {
     const text = renderKnowledgeDomainsSection([row('examples', 22)])
     expect(text).toContain('<knowledge-domains>')
-    expect(text).toContain('examples(22 篇) — <无简介>')
+    expect(text).toContain('examples — <无简介>')
+    expect(text).not.toContain('篇')
     expect(text).toContain('</knowledge-domains>')
     const described = renderKnowledgeDomainsSection([row('conventions', 44, '声明性约束与惯例')])
-    expect(described).toContain('conventions(44 篇) — 声明性约束与惯例')
+    expect(described).toContain('conventions — 声明性约束与惯例')
   })
 
   it('子域树行：两空格缩进 + ├─/└─ 连接符 + 叶名；简介有则附、无则省；末子域 └─', () => {
@@ -125,12 +126,12 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
       row('conventions/windows', 12),
       row('conventions/assembly', 8, '装配/守卫类判据'),
     ])
-    expect(text).toContain('conventions(25 篇) — 工程纪律')
-    // 子域展示序 = 计数降序（windows 12 → ├─ 首、assembly 8 → └─ 末）
-    expect(text).toContain('├─ windows(12 篇)')
-    expect(text).toContain('└─ assembly(8 篇) — 装配/守卫类判据')
+    expect(text).toContain('conventions — 工程纪律')
+    // 子域展示序 = 域路径字典序（assembly → ├─ 首、windows → └─ 末）
+    expect(text).toContain('├─ assembly — 装配/守卫类判据')
+    expect(text).toContain('└─ windows')
     // 简介缺席的子域行不带「 — 」段
-    const lines = text.split('\n').filter((l) => l.includes('windows(12 篇)'))
+    const lines = text.split('\n').filter((l) => l.includes('windows'))
     expect(lines.every((l) => !l.includes(' — '))).toBe(true)
   })
 
@@ -141,12 +142,12 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     expect(text.endsWith('```\n\n</knowledge-domains>')).toBe(true)
   })
 
-  it('单顶域超配额：子域按计数降序截至 5 + `… 还有 N 个子域` 行', () => {
+  it('单顶域超配额：保留子域按域路径字典序截至 5 + `… 还有 N 个子域` 行', () => {
     const children = Array.from({ length: 8 }, (_, i) => row(`t/c${String(i)}`, 10 - i))
     const text = renderKnowledgeDomainsSection([row('t', 100), ...children])
-    expect(text).toContain('t(100 篇) — <无简介>')
-    expect(text).toContain('├─ c0(10 篇)') // 计数最高者保留
-    expect(text).not.toContain('c6(')
+    expect(text).toContain('t — <无简介>')
+    expect(text).toContain('├─ c0') // 字典序最前者保留
+    expect(text).not.toContain('c6')
     expect(text).toContain('… 还有 3 个子域')
   })
 
@@ -162,11 +163,11 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     // 4 块 × 6 行 + 截断行 + 指认行 = 26（另加 fence 首尾两行不计内容行）
     expect(bodyLines).toHaveLength(26)
     expect(text).toContain('… 还有 6 个域（用 domain_prefix 检索）')
-    expect(text).not.toContain('t4(46 篇)')
+    expect(text).not.toContain('t4')
   })
 
   it('根域文件不入树（domainPath 空 = 供数面已裁——渲染面防御性再滤）', () => {
     const text = renderKnowledgeDomainsSection([row('a', 1)])
-    expect(text).toContain('a(1 篇) — <无简介>')
+    expect(text).toContain('a — <无简介>')
   })
 })
