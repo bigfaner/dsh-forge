@@ -8,6 +8,7 @@
 // 渲染本体为纯函数（renderSpecCollabSection）：输入生效状态，输出段文本；
 // 求值体（makeSpecCollabSection）只做 context → 生效状态的胶水，零探测零判据。
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
+import { specTiersDescription } from "../domain/specs/service.js";
 import type { SpecAnchorSnapshot } from "../domain/specs/service.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import { SPEC_STAGE_LABELS, handoffsOf, type ForgeSpecState } from "./projection.js";
@@ -64,13 +65,15 @@ function formatEnteredAt(iso: string): string {
 }
 
 /**
- * 协作总纲四条（prompt-sections 6.1、6.2 逐字——段首行之后的常量文本，六阶段逐字相等）。
+ * 协作总纲五条（段首行之后的常量文本，六阶段逐字相等）。
  * 探索与成文的方法归 grilling 技能，这里只留一句原则指向技能，不复述步骤。
+ * 交付档位的四值与含义经 specTiersDescription 派生（单源在 domain 层，工具描述同源）。
  */
 const SPEC_COLLAB_RULES = [
   "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",
   "- 事实自己查，决策才问人：代码、文档、目录这些事实自己去查，不拿去问用户；需要用户取舍的才问。",
   "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
+  `- 交付档位贯穿探索：tiers 四值 ${specTiersDescription()}——探索中逐个需求点对照定档，档位是决策、由用户裁决，成文时落「tiers 交付档位」章。`,
   "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出 Spec 状态一律由工具弹框征得用户同意。",
 ].join("\n");
 
@@ -279,7 +282,7 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
           ? []
           : [`- 成文位置：${specDocPathOf(specsDir, slug)}。`]),
         "- 用例图已与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
-        "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位（含义见工具描述）/ Goals/AC 全集。",
+        "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位 / Goals/AC 全集。",
         "- AC 逐条原子：一条判据只承诺一件事、可独立判定、能指认证据；一致性检查已过。",
         "- Goals/AC 全集随 create_spec 一次落库，禁散调补写。",
         "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",

@@ -10,6 +10,7 @@ import {
 import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import type { SpecStatus } from "../../host/domain/status-machines.js";
+import { specTiersDescription } from "../../host/domain/specs/service.js";
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
@@ -60,19 +61,28 @@ describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
     expect(text).not.toContain("已失效");
   });
 
-  /** 协作总纲四条（prompt-sections 6.1、6.2 逐字）。 */
-  const FOUR_RULES = [
+  /** 协作总纲五条（交付档位一条的四值与含义由 domain 单源派生）。 */
+  const FIVE_RULES = [
     "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",
     "- 事实自己查，决策才问人：代码、文档、目录这些事实自己去查，不拿去问用户；需要用户取舍的才问。",
     "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
+    `- 交付档位贯穿探索：tiers 四值 ${specTiersDescription()}——探索中逐个需求点对照定档，档位是决策、由用户裁决，成文时落「tiers 交付档位」章。`,
     "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出 Spec 状态一律由工具弹框征得用户同意。",
   ] as const;
 
-  it("协作总纲恰为四条，逐字取 prompt-sections 6.1、6.2", () => {
+  it("协作总纲恰为五条，逐字如上", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
     const [head, ...items] = text.split("\n");
     expect(head).toBe("【Spec 状态】当前锚 spec-review");
-    expect(items).toEqual([...FOUR_RULES]);
+    expect(items).toEqual([...FIVE_RULES]);
+  });
+
+  it("交付档位条目的四值与含义来自 domain 单源（增删档位即随动，不手抄）", () => {
+    const line = renderSpecCollabSection(ACTIVE_ANCHOR).split("\n").find((l) => l.includes("交付档位贯穿探索"));
+    expect(line).toContain("ui（原型走查 + E2E）");
+    expect(line).toContain("api（契约文档 + 集成测试）");
+    expect(line).toContain("pure-logic（单测基座）");
+    expect(line).toContain("docs（零测试）");
   });
 
   /** grilling 技能内部步骤词汇——总纲只留一句原则指向技能，不复述步骤。 */

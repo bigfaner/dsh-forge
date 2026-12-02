@@ -19,10 +19,10 @@ function step4Section(text: string): string {
 describe("grilling AC 原子化结构 pin（spec §2.6）", () => {
   const step4 = step4Section(src);
 
-  it("章节与成文门槛指向 Spec 状态段成文规则，tiers 含义指向 create_spec 工具描述（技能不复述契约）", () => {
+  it("章节与成文门槛指向 Spec 状态段成文规则（技能不复述契约，tiers 含义归总纲）", () => {
     expect(step4).toContain("章节与成文门槛（缺一不成文的清单）见 Spec 状态段成文规则，此处只写怎么写");
-    expect(step4).toContain("tiers 交付档位的含义见 create_spec / update_spec 工具描述");
-    expect(step4).not.toContain("ui = 原型走查");
+    expect(src).not.toContain("ui = 原型走查");
+    expect(src).toContain("对照 Spec 状态段总纲的 tiers 四值定档");
   });
 
   it("写法要点在位：用户旅程以已确认的用例图（mermaid）开头", () => {

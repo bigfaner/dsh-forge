@@ -50,7 +50,7 @@ describe("grilling SKILL.md 快照契约", () => {
   it("tiers 封闭词表 = 四值（词表唯一出处为 create_spec 工具描述，技能不复述）", () => {
     const tiers = (tool.parameters.properties as { tiers: { description: string } }).tiers;
     for (const tier of ["ui", "api", "pure-logic", "docs"]) {
-      expect(tiers.description).toContain(`${tier} (`);
+      expect(tiers.description).toContain(`${tier}（`);
     }
     expect(doc).not.toContain("ui | api | pure-logic | docs");
   });
@@ -60,15 +60,17 @@ describe("grilling SKILL.md 快照契约", () => {
     expect(doc).not.toContain("ui = 原型走查");
   });
 
-  it("tiers 含义单源：create_spec 与 update_spec 的 tiers 描述同由 SPEC_TIER_MEANINGS 派生，逐字一致", async () => {
+  it("tiers 含义单源：协作总纲、create_spec 与 update_spec 的 tiers 描述同由 SPEC_TIER_MEANINGS 派生", async () => {
     const { createUpdateSpecTool } = await import("../../plugins/spec/host/tools/update-spec.js");
     const { specTiersDescription } = await import("../../plugins/spec/host/domain/specs/service.js");
+    const { renderSpecCollabSection } = await import("../../plugins/spec/host/collab/sections.js");
     const create = (tool.parameters.properties as { tiers: { description: string } }).tiers;
     const update = createUpdateSpecTool({ verbs: {} as never });
     const updateTiers = (update.parameters.properties as { tiers: { description: string } }).tiers;
-    for (const description of [create.description, updateTiers.description]) {
-      expect(description).toContain(specTiersDescription());
-      expect(description).toContain("pure-logic (unit-test base)");
+    const collab = renderSpecCollabSection({ active: true, slug: null });
+    for (const text of [create.description, updateTiers.description, collab]) {
+      expect(text).toContain(specTiersDescription());
+      expect(text).toContain("pure-logic（单测基座）");
     }
   });
 

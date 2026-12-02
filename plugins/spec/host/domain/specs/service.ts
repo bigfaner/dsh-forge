@@ -55,19 +55,19 @@ export function compareSpecListing(
 export const SPEC_TIERS = ["ui", "api", "pure-logic", "docs"] as const;
 
 /**
- * 各档位含义——唯一出处：工具描述（create_spec / update_spec 的 tiers 参数）与提示段一律经
- * specTiersDescription 派生，不手抄。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
+ * 各档位含义——唯一出处：协作总纲的交付档位规则、工具描述（create_spec / update_spec 的 tiers 参数）
+ * 一律经 specTiersDescription 派生，不手抄。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
  */
 export const SPEC_TIER_MEANINGS: Record<(typeof SPEC_TIERS)[number], string> = {
-  ui: "prototype walkthrough + E2E",
-  api: "contract docs + integration tests",
-  "pure-logic": "unit-test base",
-  docs: "no tests",
+  ui: "原型走查 + E2E",
+  api: "契约文档 + 集成测试",
+  "pure-logic": "单测基座",
+  docs: "零测试",
 };
 
-/** tiers 封闭集的描述文本：`ui (<含义>) | api (<含义>) | …`。 */
+/** tiers 封闭集的描述文本：`ui（含义）| api（含义）| …`。 */
 export function specTiersDescription(): string {
-  return SPEC_TIERS.map((tier) => `${tier} (${SPEC_TIER_MEANINGS[tier]})`).join(" | ");
+  return SPEC_TIERS.map((tier) => `${tier}（${SPEC_TIER_MEANINGS[tier]}）`).join(" | ");
 }
 
 export interface GoalInput {
