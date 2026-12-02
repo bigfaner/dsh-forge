@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { startSelfHostedStorage } from '../../host/storage/start.js'
 import { createKnowledgeService } from '../../host/service/index.js'
 import type { KnowledgeWriteQuery } from '../../host/service/index.js'
@@ -60,7 +61,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
 
       // tool 装配：会话绑定 wsA（agent 视角在 A 项目内发起归并，winner 却属 B 域）
       const tool = createSupersedeTool({ knowledge: service, resolveProjectId: createProjectResolver(bindings) })
-      const exec = { agent: { session: { id: 'sess-x', header: { cwd: wsA } } } }
+      const exec = { agent: { session: { id: 'sess-x', header: { cwd: wsA } } } } as ToolRunContext
       const out = await tool.execute({ winner_id: winner.id, loser_id: loser.id, reason: '误判重复对' }, exec)
 
       expect(out).toMatchObject({ outcome: 'cas-failed', loserId: loser.id, reason: 'cross-project' })
@@ -73,8 +74,8 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
         .get(loser.id)
       expect(loserRow?.merged_into).toBeNull() // 投影零污染
 
-      // 回执 render 呈现拒因（agent 可读，非裸错）
-      const text = tool.output.render({}, out)[0]?.text ?? ''
+      // 回执 render 呈现拒因（agent 可读，非裸错；ContentBlock 联合收敛 text 块）
+      const text = (tool.output.render({}, out as never) as { type: 'text'; text: string }[])[0]?.text ?? ''
       expect(text).toContain('cas-failed (cross-project)')
 
       // 同域对照组：winner/loser 同落 A 域 → merged（证明上例拒绝源于跨项目校验而非其它前置）
@@ -120,7 +121,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
       const before = readFileSync(loserFile, 'utf8')
 
       const tool = createSupersedeTool({ knowledge: service, resolveProjectId: createProjectResolver(bindings) })
-      const exec = { agent: { session: { id: 'sess-y', header: { cwd: wsA } } } }
+      const exec = { agent: { session: { id: 'sess-y', header: { cwd: wsA } } } } as ToolRunContext
       const out = await tool.execute({ winner_id: winner.id, loser_id: loser.id }, exec)
       expect(out).toMatchObject({ outcome: 'cas-failed', reason: 'cross-project' })
       expect(readFileSync(loserFile, 'utf8')).toBe(before) // 正本逐字未动

@@ -3,10 +3,6 @@
   "files": [
     "plugins/expert-squad/host/dispatch/dispatch.ts",
     "plugins/expert-squad/host/tools.ts",
-    "plugins/knowledge/host/tools/read-abstract.ts",
-    "plugins/knowledge/host/tools/read.ts",
-    "plugins/knowledge/host/tools/reinstate.ts",
-    "plugins/knowledge/host/tools/supersede.ts",
     "plugins/markdown-kit/host/tools/convert-document.ts",
     "plugins/markdown-kit/host/tools/get-outline.ts",
     "plugins/spec/host/tools/create-spec.ts",
