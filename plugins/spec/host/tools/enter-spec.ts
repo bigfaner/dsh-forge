@@ -78,7 +78,7 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
       slug: {
         type: "string",
         description:
-          "Spec slug to anchor the collaboration state on. Omit to enter the collaboration state without an anchor (the normal path before a spec exists).",
+          "Spec slug to anchor the spec state on. Omit to enter the spec state without an anchor (the normal path before a spec exists).",
       },
     },
     output: {
@@ -87,7 +87,7 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         if (isForgeToolFailure(value)) return [...formatFailure(value)];
         const v = value as { ok: boolean; active: boolean; slug: string | null; changed: boolean; applies: SpecApplies; sections: readonly string[] };
         const anchor = v.slug === null ? "无锚" : `锚：${v.slug}`;
-        return [...formatOk(`已进入 Spec 协作状态（${anchor}）`, [
+        return [...formatOk(`已进入 Spec 状态（${anchor}）`, [
           `active: true`,
           `slug: ${v.slug === null ? "null" : v.slug}`,
           `changed: ${v.changed}`,

@@ -199,7 +199,7 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同')
     // 落点改指协作状态注入的成文位置
     for (const v of [renderSpecPipelineSection({ dirs: DIRS }), renderSpecPipelineSection({ subagent: true })]) {
-      expect(v).toContain('Spec 文档的成文位置以协作状态注入的「成文位置」行为准')
+      expect(v).toContain('Spec 文档的成文位置以 Spec 状态段注入的「成文位置」行为准')
       expect(v).toContain('├─ specs')
     }
   })

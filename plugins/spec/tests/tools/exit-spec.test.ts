@@ -1,6 +1,6 @@
 // exit_spec tool 单测（spec-review-and-design 5.1–5.3）——确认分支表驱动夹具（5.1–5.4 共用）：
 // 入参面（只有可选 user_granted）、协作态 + 声明 user_granted = 零弹框直接退出、
-// 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出协作状态」；同意 → 写入或
+// 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出 Spec 状态」；同意 → 写入或
 // 挂起；拒绝 → ERR_SPEC_EXIT_DECLINED）。替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from "vitest";
 import { createExitSpecTool, type ExitSpecDeps } from "../../host/tools/exit-spec.js";
@@ -13,7 +13,7 @@ import type { SpecAskFace, SpecAskQuestion } from "../../host/faces.js";
 
 const ACTIVE: ForgeSpecState = { active: true, slug: "demo-spec" };
 const IDLE: ForgeSpecState = { active: false, slug: null };
-const AGREE_LABEL = "退出协作状态";
+const AGREE_LABEL = "退出 Spec 状态";
 
 /** 表驱动夹具（5.1–5.4 共用单源）：替身 sink/agents/pending/ask 全在测试进程内组装 */
 export function makeExitSpecFixture(opts: {
@@ -247,14 +247,14 @@ describe("exit_spec（5.1 确认分支——表驱动）", () => {
     });
   }
 
-  it("AC1(5.2) 确认问询载荷：单问询、文案写明「退出协作状态」、双选项含同意退出", async () => {
+  it("AC1(5.2) 确认问询载荷：单问询、文案写明「退出 Spec 状态」、双选项含同意退出", async () => {
     const f = makeExitSpecFixture({ logged: ACTIVE });
     await f.run({});
     expect(f.askCalls).toHaveLength(1);
     const qs = f.askCalls[0].questions;
     expect(qs).toHaveLength(1);
-    // 断言落在 ask 调用入参上：问询正文写明「退出协作状态」
-    expect(qs[0].question).toContain("退出协作状态");
+    // 断言落在 ask 调用入参上：问询正文写明「退出 Spec 状态」
+    expect(qs[0].question).toContain("退出 Spec 状态");
     expect(qs[0].options.map((o) => o.label)).toContain(AGREE_LABEL);
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
     expect(f.askCalls[0].agent).toBeDefined();
@@ -309,7 +309,7 @@ describe("exit_spec（5.4 未激活与重复退出）", () => {
       message = cause instanceof Error ? cause.message : String(cause);
     }
     expect(message).toContain("ERR_SPEC_EXIT_NOT_ACTIVE");
-    expect(message).toContain("进入协作状态");
+    expect(message).toContain("进入 Spec 状态");
     expect(message).toContain("enter_spec");
     expect(f.askCalls).toHaveLength(0);
     expect(f.appended).toHaveLength(0);

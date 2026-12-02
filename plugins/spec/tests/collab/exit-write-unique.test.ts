@@ -54,7 +54,7 @@ describe('描述契约：exit_spec 描述写明仅协作状态下使用', () => 
   it('工具 description 含「仅协作状态激活时可用」语义', () => {
     const { deps } = assemble(null)
     const tool = createExitSpecTool({ loggedOf: () => ({ active: false, slug: null }), intent: deps })
-    expect(tool.description).toMatch(/Only usable while the collaboration state is active/)
+    expect(tool.description).toMatch(/Only usable while the spec state is active/)
   })
 })
 

@@ -150,14 +150,14 @@ async function renderChip(props: Partial<Parameters<typeof SpecChip>[0]> = {}): 
 }
 
 describe("SpecChip 渲染结构", () => {
-  it("active：渲染为标签 Spec + 删除图标按钮（aria-label「退出 Spec 协作」）两部分", async () => {
+  it("active：渲染为标签 Spec + 删除图标按钮（aria-label「退出 Spec 状态」）两部分", async () => {
     const host = await renderChip();
     expect(host.querySelector(".dswf-spchip")).not.toBeNull();
     const label = host.querySelector(".dswf-spchip-label");
     expect(label?.textContent).toBe("Spec");
     const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]");
     expect(exit).not.toBeNull();
-    expect(exit!.getAttribute("aria-label")).toBe("退出 Spec 协作");
+    expect(exit!.getAttribute("aria-label")).toBe("退出 Spec 状态");
     // 删除图标 = 官方基础件 IconCloseOutlineRegular（官方图标件渲染为 svg glyph）。
     expect(exit!.querySelector("svg")).not.toBeNull();
     // 图标画在胶囊内部、标签右侧（同一胶囊面内，DOM 序标签在前）。

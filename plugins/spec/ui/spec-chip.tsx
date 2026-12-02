@@ -97,7 +97,7 @@ export function SpecChip({ useProjection, onExit }: SpecChipProps) {
           type="button"
           className="dswf-spchip-exit"
           data-dswf-spchip-exit
-          aria-label="退出 Spec 协作"
+          aria-label="退出 Spec 状态"
           onPointerDown={stop}
           onKeyDown={stop}
           onClick={exit}

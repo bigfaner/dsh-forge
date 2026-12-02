@@ -71,7 +71,7 @@ const SPEC_COLLAB_RULES = [
   "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",
   "- 事实自己查，决策才问人：代码、文档、目录这些事实自己去查，不拿去问用户；需要用户取舍的才问。",
   "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
-  "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出协作状态一律由工具弹框征得用户同意。",
+  "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出 Spec 状态一律由工具弹框征得用户同意。",
 ].join("\n");
 
 /**
@@ -82,7 +82,7 @@ const SPEC_COLLAB_RULES = [
 export function renderSpecCollabSection(state: ForgeSpecState): string {
   if (!state.active) return "";
   const anchorLine =
-    state.slug === null ? "【Spec 协作】当前无锚" : `【Spec 协作】当前锚 ${state.slug}`;
+    state.slug === null ? "【Spec 状态】当前无锚" : `【Spec 状态】当前锚 ${state.slug}`;
   return `${anchorLine}\n${SPEC_COLLAB_RULES}`;
 }
 

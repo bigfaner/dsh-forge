@@ -235,15 +235,15 @@ describe("协作状态标题", () => {
   it("enter_spec：有锚 / 无锚", () => {
     const tool = createEnterSpecTool(deps);
     const base = { ok: true, active: true, changed: true, applies: "now", sections: [] as string[] };
-    expect(text(tool.output.render({}, { ...base, slug: "demo-spec" })).split("\n")[0]).toBe("✓ 已进入 Spec 协作状态（锚：demo-spec）");
-    expect(text(tool.output.render({}, { ...base, slug: null })).split("\n")[0]).toBe("✓ 已进入 Spec 协作状态（无锚）");
+    expect(text(tool.output.render({}, { ...base, slug: "demo-spec" })).split("\n")[0]).toBe("✓ 已进入 Spec 状态（锚：demo-spec）");
+    expect(text(tool.output.render({}, { ...base, slug: null })).split("\n")[0]).toBe("✓ 已进入 Spec 状态（无锚）");
   });
 
   it("exit_spec 三处", () => {
     const tool = createExitSpecTool({} as never);
     const out = (v: unknown) => text(tool.output.render({}, v)).split("\n")[0];
-    expect(out({ ok: true, active: false, exited: true })).toBe("✓ 已退出 Spec 协作状态");
-    expect(out({ ok: true, active: true, exited: false, notice: "原话" })).toBe("✓ 退出确认未作答，仍处于协作状态");
-    expect(out({ ok: true, active: true, exited: false })).toBe("✓ 用户关闭了退出确认，仍处于协作状态");
+    expect(out({ ok: true, active: false, exited: true })).toBe("✓ 已退出 Spec 状态");
+    expect(out({ ok: true, active: true, exited: false, notice: "原话" })).toBe("✓ 退出确认未作答，仍处于 Spec 状态");
+    expect(out({ ok: true, active: true, exited: false })).toBe("✓ 用户关闭了退出确认，仍处于 Spec 状态");
   });
 });

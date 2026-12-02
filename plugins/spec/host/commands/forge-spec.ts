@@ -68,15 +68,15 @@ function forgeSpecUserMessage(attachments: readonly ForgeSpecAttachment[], messa
 /** 回执措辞（官方 /plan 同型双措辞——now 立即生效 / next-step 下一步起生效）。 */
 function entryReceipt(applies: SpecApplies): string {
   return applies === "now"
-    ? "已进入协作状态（立即生效）。带文本与附件可作为消息继续；退出请用 /forge-spec exit。"
-    : "进入协作状态（自下一步起生效）。带文本与附件可作为消息继续；退出请用 /forge-spec exit。";
+    ? "已进入 Spec 状态（立即生效）。带文本与附件可作为消息继续；退出请用 /forge-spec exit。"
+    : "进入 Spec 状态（自下一步起生效）。带文本与附件可作为消息继续；退出请用 /forge-spec exit。";
 }
 
 /** 回执措辞（exit——官方 /plan off 同型不确认；now 立即生效 / next-step 下一步起生效）。 */
 function exitReceipt(applies: SpecApplies): string {
   return applies === "now"
-    ? "已退出协作状态（立即生效）。"
-    : "退出协作状态（自下一步起生效）。";
+    ? "已退出 Spec 状态（立即生效）。"
+    : "退出 Spec 状态（自下一步起生效）。";
 }
 
 export interface ForgeSpecCommandDeps {
