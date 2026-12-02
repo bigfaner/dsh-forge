@@ -18,6 +18,7 @@ import type { ListTasksQuery, TaskStats } from '../../host/domain/tasks/list.js'
 import type { QueryTaskResult } from '../../host/domain/tasks/query.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { TaskCard, TaskSnapshot, TaskStatus } from '../../host/domain/tasks/types.js'
+import { AcceptanceCriteriaRequiredError } from '../../host/domain/tasks/errors.js'
 import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
 import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
 import type { LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
@@ -3324,6 +3325,47 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
         '重放执行再次失败——缓存清账，交人工裁决',
       ],
     })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('升级前缓存的无 AC triage 决策重放：零 AC 落库被拒——按落库失败径处置，不产生 0 AC 任务（ac-required-on-create）', async () => {
+    const addTaskInputs: AddTaskInput[] = []
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.5')],
+      stats: BASE_STATS,
+      query: [queryOfBlocked()],
+      // 升级前缓存的无 AC 决策：缓存绕过决策解析直达 addTask——acceptanceCriteria 字段缺席
+      triage: async () =>
+        ({ action: 'add-fix', title: 'Fix: flaky selector', note: '修选择器等待' }) as unknown as LoopTriageDecisionResult,
+    })
+    blockedScript(built)
+    built.h.tasks.addTask = async (input: AddTaskInput) => {
+      addTaskInputs.push(input)
+      // 真域层 AC 建卡门同款：零 AC → ERR_AC_REQUIRED 拒写
+      if (input.acceptanceCriteria === undefined) {
+        throw new AcceptanceCriteriaRequiredError({ verb: 'addTask', reason: '缺席或为空数组' })
+      }
+      return { taskId: 'fix-uuid', slug: input.slug, localId: 'fix-2', reused: false }
+    }
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    // 缓存重放直达 addTask：两次执行尝试（首败 + 重放再败）传入的 acceptanceCriteria 均为 undefined
+    expect(addTaskInputs).toHaveLength(2)
+    for (const input of addTaskInputs) expect(input.acceptanceCriteria).toBeUndefined()
+    // 落库失败径处置：重放再败 → 缓存清账 + 挂起待裁决（同 ③ 重放再败有界收口）
+    expect(suspended.escalation).toMatchObject({ kind: 'blocked-ask-user', ownerSessionId: OWNER })
+    const history = suspended.escalation.kind === 'blocked-ask-user' ? suspended.escalation.history : []
+    expect(history.at(-1)).toBe('重放执行再次失败——缓存清账，交人工裁决')
+    // 不产生 0 AC 任务：addTask 从未成功——outcome 全为 failed 且失败原因指向 AC 建卡门
+    const outcomes = built.events.filter((e) => e.type === 'triage-outcome')
+    expect(outcomes).toHaveLength(2)
+    for (const o of outcomes) {
+      const p = o.payload as TriageOutcomePayload
+      expect(p.outcome).toBe('failed')
+      expect(p.failureReason).toContain('acceptanceCriteria')
+    }
+    // decided 恰一枚（首跑产出点；重放不再发）
+    expect(built.events.filter((e) => e.type === 'triage-decided')).toHaveLength(1)
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
