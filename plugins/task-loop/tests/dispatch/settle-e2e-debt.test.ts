@@ -119,6 +119,17 @@ describe("改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）", () 
     });
   });
 
+  it("欠账卡带可判定验收判据且证据形态写真机（bug 82e26739）", async () => {
+    const h = harness(successSettlement(true));
+    await settleWorkerRun({ tasks: h.tasks, settlements: h.settlements }, ctxOf());
+    const input = h.addTaskInputs[0] as { acceptanceCriteria?: string[]; brief: string };
+    expect(input.acceptanceCriteria).toBeDefined();
+    expect(input.acceptanceCriteria?.length).toBeGreaterThan(0);
+    expect(input.acceptanceCriteria?.join("\n")).toContain("在官方宿主内实际执行被测路径");
+    // 形态②封堵：简报写明欠账声明不构成结算门——真机取证才是
+    expect(input.brief).toContain("欠账声明不构成本卡的完成证据");
+  });
+
   it("欠账 test-run 任务继承实现卡 facets（task-tools-card-query 派生表——结算证据门随卡走）；实现卡 facets 缺席 → 键缺席", async () => {
     const withFacets = harness(successSettlement(true));
     await settleWorkerRun({ tasks: withFacets.tasks, settlements: withFacets.settlements }, ctxOf({ facets: ["api"] }));

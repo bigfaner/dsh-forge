@@ -338,6 +338,50 @@ export class RuntimeEvidenceRequiredError extends Error {
   }
 }
 
+/** ERR_EVIDENCE_DEBT_SPEC_NOT_E2E（bug 82e26739——evidence_debt.specs 指向非 e2e 执行树拒写） */
+export interface EvidenceDebtSpecNotE2eData {
+  readonly specs: readonly string[];
+}
+
+export class EvidenceDebtSpecNotE2eError extends Error {
+  readonly code = "ERR_EVIDENCE_DEBT_SPEC_NOT_E2E" as const;
+  readonly data: EvidenceDebtSpecNotE2eData;
+
+  constructor(data: EvidenceDebtSpecNotE2eData) {
+    super(
+      `submitTask: evidence_debt.specs — expected every spec to be an e2e journey in the e2e execution tree ` +
+        `(e2e/ directory, Playwright *.spec.ts), got non-e2e path(s): [${data.specs.join(", ")}]; ` +
+        `a vitest unit-test or source file is not real-machine evidence — either settle with evidence ` +
+        `(evidence.artifacts archived on disk) instead, or rewrite evidence_debt.specs to point at the ` +
+        `e2e journey spec that covers the changed path`,
+    );
+    this.name = "EvidenceDebtSpecNotE2eError";
+    this.data = data;
+  }
+}
+
+/** ERR_EVIDENCE_DEBT_CARD_AC_REQUIRED（bug 82e26739——欠账卡无验收判据不得结算 success） */
+export interface EvidenceDebtCardAcRequiredData {
+  readonly taskRef: TaskRef;
+}
+
+export class EvidenceDebtCardAcRequiredError extends Error {
+  readonly code = "ERR_EVIDENCE_DEBT_CARD_AC_REQUIRED" as const;
+  readonly data: EvidenceDebtCardAcRequiredData;
+
+  constructor(data: EvidenceDebtCardAcRequiredData) {
+    super(
+      `submitTask: acceptance criteria — e2e debt card ${data.taskRef.slug}/${data.taskRef.localId} ` +
+        `(context E2E_DEBT_SOURCE present) has no acceptance criteria, so a success settlement cannot be ` +
+        `verified against anything; settle result=blocked instead, or first update the card to carry a ` +
+        `real-machine acceptance criterion (run the path under test in the official host and archive forensic artifacts), ` +
+        `then resubmit with matching ac_results`,
+    );
+    this.name = "EvidenceDebtCardAcRequiredError";
+    this.data = data;
+  }
+}
+
 /** ERR_RUNTIME_EVIDENCE_CONFLICT（取证声明二选一——并存即口径歧义） */
 export interface RuntimeEvidenceConflictData {
   readonly verb: "submitTask";

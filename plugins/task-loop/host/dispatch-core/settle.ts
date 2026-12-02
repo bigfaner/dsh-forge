@@ -464,16 +464,25 @@ async function createE2eDebtTask(
 ): Promise<DispatchSpawnedResult["evidenceDebt"]> {
   try {
     const specsLine = debt.specs.join(", ");
+    // 验收判据可判定化（bug 82e26739）：欠账卡必须带真机取证判据——证据形态写真机，
+    // 不接受 vitest 单测运行或欠账声明本身充当完成证据
+    const acceptanceCriteria = [
+      `在官方宿主内实际执行被测路径（e2e 套件：${debt.suite}；spec：${specsLine}）并留取证产物` +
+        `（run-output/截图/trace 存盘），不得以 vitest 单测运行替代`,
+    ];
     const added = await deps.tasks.addTask({
       projectKey: ctx.projectId,
       slug: ctx.task.slug,
       title: `e2e 补充验证：${ctx.task.title}`,
       type: "test-run",
       expert: "test-runner", // 欠账 test-run 固定专家键（不在场走通用 worker 档——派发路由面裁定）
+      acceptanceCriteria,
       brief: [
         `任务 ${ctx.task.slug}/${ctx.task.localId} 已完成实现与单元测试；本任务补做它还未完成的真机 e2e 验证。`,
         `e2e 套件：${debt.suite}；待验证 spec：${specsLine}。`,
         ...(debt.note !== undefined ? [`补充说明：${debt.note}`] : []),
+        "本卡的结算门是验收判据中的真机取证：欠账声明不构成本卡的完成证据；真机 e2e 无法执行时如实以 result=blocked 上报。",
+
         // 文案与简报行真实存在性一致（bug ca061ef6）：简报红灯清单在场才指示比对——
         // 无红灯/基线门未接线时兜底文案，不指示真机不存在的简报行
         e2eBaselineRedCases !== undefined && e2eBaselineRedCases.length > 0

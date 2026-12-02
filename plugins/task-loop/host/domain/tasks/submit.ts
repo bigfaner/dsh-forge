@@ -35,6 +35,8 @@ import {
   AcNotMetError,
   BlockClassificationRequiredError,
   FilesUnionMismatchError,
+  EvidenceDebtCardAcRequiredError,
+  EvidenceDebtSpecNotE2eError,
   FixTaskAcRequiredError,
   ReasonRequiredError,
   RuntimeEvidenceConflictError,
@@ -57,6 +59,30 @@ import type {
 
 /** 归类 kind 合法集（T2 presence 校验——kind 非法同形拒绝；程序零语义判断） */
 const BLOCK_CLASSIFICATION_KINDS = new Set(["new-problem", "same-family-recurrence"]);
+
+/**
+ * e2e 欠账 spec 形判定（bug 82e26739——以仓内既定划分为准：e2e 旅程 = Playwright
+ * *.spec.ts（e2e/specs 执行树，suite 相对路径形如 specs/a.spec.ts 亦合法）；vitest
+ * 单测为 *.test.ts（vitest.config.ts 各池 include 面），源码文件两者皆非。仅做路径
+ * 形状判定，不触盘不猜目录语义）。
+ */
+export function isE2eJourneySpecPath(spec: string): boolean {
+  const normalized = spec.trim().replace(/\\/g, "/");
+  return normalized.endsWith(".spec.ts");
+}
+
+/** 欠账卡身份判据（settle.ts createE2EeDebtTask 派生时写入的 context 键） */
+const E2E_DEBT_SOURCE_KEY = "E2E_DEBT_SOURCE";
+
+function isE2eDebtCard(row: Pick<TaskStorageRow, "context_json">): boolean {
+  if (row.context_json === null) return false;
+  try {
+    const context = JSON.parse(row.context_json) as unknown;
+    return typeof context === "object" && context !== null && E2E_DEBT_SOURCE_KEY in context;
+  } catch {
+    return false;
+  }
+}
 
 /** 任务定义 facets 解析（task_tasks.facets 列 JSON 字符串数组——NULL/畸形 = undefined 零对照）。 */
 function taskFacetsOf(row: { readonly facets: string | null }): readonly string[] | undefined {
@@ -331,6 +357,14 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
     if (input.result === "success" && (input.summary ?? "").trim() === "") {
       throw new SummaryRequiredError({ verb: "submitTask" });
     }
+    // ②a' evidence_debt spec 形门（bug 82e26739——欠账申报不得以 vitest 单测/源码文件充当
+    //    待验证 spec；success 结算入参校验，拒写不落库）
+    if (input.result === "success" && input.evidenceDebt !== undefined) {
+      const notE2e = input.evidenceDebt.specs.filter((s) => !isE2eJourneySpecPath(s));
+      if (notE2e.length > 0) {
+        throw new EvidenceDebtSpecNotE2eError({ specs: notE2e });
+      }
+    }
 
     // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
     //    旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
@@ -338,6 +372,12 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
     // ②c AC 证据门（仅挂 success 结算——blocked submit 不经）
     if (input.result === "success") {
       const acceptanceCriteria = row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : [];
+
+      // ②c'' 欠账卡验收判据门（bug 82e26739——无验收判据的欠账卡不得结算 success：
+      //   没有可判定判据 = 任何运行都可伪清；有判据时走既有 AC 证据门逐项核销）
+      if (isE2eDebtCard(row) && acceptanceCriteria.length === 0) {
+        throw new EvidenceDebtCardAcRequiredError({ taskRef: input.taskRef });
+      }
 
       // ②c' rescue fix 核销门（bug faf0ca57②——结算证据真实性门）：fix 任务 success 零核销
       //   （ac_results 缺席/空数组）= 未核销拒写——rescue 轮必须逐条核验（或 blocked 收口）。
