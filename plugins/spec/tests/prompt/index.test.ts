@@ -61,14 +61,11 @@ describe('段名/段序（knowledge 500 之后 forge 段族）', () => {
 describe('renderSpecPipelineSection——唯一模式（四模板删远征两份、突击两份改写为 Spec 词汇）', () => {
   const MAIN_RENDER = renderSpecPipelineSection({ isGitRepo: true })
 
-  it('主会话全文：总纲（Spec 状态库 / AC 对齐键 / 状态机逐态表 + human-only 边）三段结构在场', () => {
+  it('主会话全文：总纲（跨阶段行为规则）+ 文档位置与存储约束两段在场', () => {
     expect(MAIN_RENDER).toContain('## Forge 任务管线')
     expect(MAIN_RENDER).toContain('### 总纲与核心规则')
     expect(MAIN_RENDER).toContain('### 文档位置与存储约束')
-    expect(MAIN_RENDER).toContain('### 流程')
-    // Spec 词汇核心规则
-    expect(MAIN_RENDER).toContain('Spec/Goal/AC')
-    expect(MAIN_RENDER).toContain('querySpec')
+    expect(MAIN_RENDER).toContain('各阶段的规则与接下来可做之事由 Spec 状态段每步给出')
     expect(MAIN_RENDER).toContain('completed')
     // XML 标签包裹（HTML 块空行边界）
     expect(MAIN_RENDER.startsWith(`<${XML_TAGS.forgePipeline}>\n\n`)).toBe(true)
@@ -113,16 +110,12 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     }
   })
 
-  it('流程图 = Spec 管线（grilling → createSpec → 用户评审 → to-tasks 拆解 → 派发 → 交付）', () => {
-    expect(MAIN_RENDER).toContain('grilling')
-    expect(MAIN_RENDER).toContain('createSpec')
-    expect(MAIN_RENDER).toContain('to-tasks')
-    expect(MAIN_RENDER).toContain('run-dag-tasks')
-    // 拆解挂 approved；completed = 验收冻结，非拆解前置
-    expect(MAIN_RENDER).toContain('to-tasks 拆解（approved 态）')
-    expect(MAIN_RENDER).not.toContain('completed 拆解前置锚')
-    expect(MAIN_RENDER).not.toContain('仅 completed 态')
-    expect(MAIN_RENDER).toContain('| completed | 验收通过，冻结 |')
+  it('阶段机逐态表、边表与流程图不在常驻段（阶段规则归 forge:spec-state，合法边归 transition_spec 描述）', () => {
+    expect(MAIN_RENDER).not.toContain('| 边 | 触发方 | 条件 |')
+    expect(MAIN_RENDER).not.toContain('| 状态 | 含义 | 进入条件 |')
+    expect(MAIN_RENDER).not.toContain('mermaid')
+    expect(MAIN_RENDER).not.toContain('Spec 状态机')
+    // 行为规则保留
     expect(MAIN_RENDER).toContain('agent 只有在人类对该边显式授权后才可代写')
     expect(MAIN_RENDER).toContain('human-only 边只认显式授权，不适用隐式赞同')
     expect(MAIN_RENDER).toContain('禁止连推多态')
@@ -141,48 +134,37 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).not.toContain('里程诊断')
     expect(MAIN_RENDER).not.toContain('spec_stats')
     expect(MAIN_RENDER).not.toContain('里程碑')
-    // 进入指引：新想法或点名 spec 先进协作状态
+    // 进入指引：新想法或点名 spec 先进 Spec 状态
     expect(MAIN_RENDER).toContain('用户提出新想法或点名 spec 时，先调 `enter_spec`')
-    // 既有字符串 pin 保持
-    expect(MAIN_RENDER).toContain('grilling')
-    expect(MAIN_RENDER).toContain('to-tasks 拆解（approved 态）')
     const sub = renderSpecPipelineSection({ subagent: true })
     expect(sub).not.toContain('spec_stats')
     expect(sub).not.toContain('Milestone')
     expect(sub).not.toContain('enter_spec')
   })
 
-  it('Goal 复核派发：主会话段写明委派 spec-reviewer，禁自写报告与手写 persona 替代；子会话裁剪版不含', () => {
-    expect(MAIN_RENDER).toContain('Goal 处于 auto_reviewing 时，主 agent 必须经 `delegate_expert` 委派 `spec-reviewer` 执行复核')
-    expect(MAIN_RENDER).toContain('复核报告由该 review agent 调 `review_goal` 提交')
-    expect(MAIN_RENDER).toContain('主 agent 不自写复核报告，也不以 subagent 手写 persona 替代专家委派')
-    expect(MAIN_RENDER).toContain('仅当 expert-squad 不在场（`delegate_expert` 工具不可用）时才退子代理')
+  it('Goal 复核派发：主会话段只留时机与禁自写，派发口径归循环结束指示；子会话裁剪版不含', () => {
     expect(MAIN_RENDER).toContain('Goal 进入 auto_reviewing 即派发，不等用户指令')
+    expect(MAIN_RENDER).toContain('复核报告由 `spec-reviewer` 调 `review_goal` 提交，主 agent 不自写')
+    expect(MAIN_RENDER).not.toContain('delegate_expert')
     const sub = renderSpecPipelineSection({ subagent: true })
     expect(sub).not.toContain('spec-reviewer')
     expect(sub).not.toContain('review_goal')
   })
 
-  it('常驻段回归守卫（7.2）：瘦身不误删——状态机表与边表、文档位置与存储约束、AC 判据逐字一致规则在（主会话段）', () => {
-    // 状态机逐态表：表头 + 六个状态行
-    expect(MAIN_RENDER).toContain('| 状态 | 含义 | 进入条件 | 本环节做什么 | 输入 | 输出 |')
-    expect(MAIN_RENDER).toContain('| draft | 文档草稿 |')
-    expect(MAIN_RENDER).toContain('| awaiting_approval | 文档待评审 |')
-    expect(MAIN_RENDER).toContain('| approved | 文档定稿，可拆解 |')
-    expect(MAIN_RENDER).toContain('| in_progress | 实现中 |')
-    expect(MAIN_RENDER).toContain('| awaiting_acceptance | 实现完成，待验收 |')
-    expect(MAIN_RENDER).toContain('| completed | 验收通过，冻结 |')
-    // 边表：表头 + 关键边行
-    expect(MAIN_RENDER).toContain('| 边 | 触发方 | 条件 |')
-    expect(MAIN_RENDER).toContain('| draft → awaiting_approval | agent | 用户要求送审 |')
-    expect(MAIN_RENDER).toContain('| awaiting_acceptance → completed | 用户，或经用户显式授权的 agent（human-only） | 用户明示验收通过 |')
-    expect(MAIN_RENDER).toContain('| completed 之后 | 无出边 | — |')
+  it('常驻段回归守卫（7.2）：瘦身不误删——跨阶段行为规则与文档位置与存储约束在（主会话段）', () => {
+    // 跨阶段行为规则
+    expect(MAIN_RENDER).toContain('human-only 边：spec / milestone / roadmap')
+    expect(MAIN_RENDER).toContain('阶段流转确认两分')
+    expect(MAIN_RENDER).toContain('裁决问询顺序')
+    expect(MAIN_RENDER).toContain('逐边推进')
+    expect(MAIN_RENDER).toContain('隐式流转约定')
+    // 阶段机逐态表、边表、AC 逐字规则已迁出（归 forge:spec-state / transition_spec 描述 / to-tasks 技能）
+    expect(MAIN_RENDER).not.toContain('| 状态 | 含义 | 进入条件 | 本环节做什么 | 输入 | 输出 |')
+    expect(MAIN_RENDER).not.toContain('| 边 | 触发方 | 条件 |')
+    expect(MAIN_RENDER).not.toContain('AC 判据 = 投影对齐键')
     // 文档位置与存储约束块
     expect(MAIN_RENDER).toContain('### 文档位置与存储约束')
     expect(MAIN_RENDER).toContain('存储约束')
-    // AC 判据与拆解逐字一致规则
-    expect(MAIN_RENDER).toContain('AC 判据 = 投影对齐键')
-    expect(MAIN_RENDER).toContain('拆解时与 AC 判据逐字一致')
   })
 
   it('spec-stage-handoff 18：推进条件不写开始派发、add_tasks 在位、零 Spec 文档落点路径', () => {
@@ -192,12 +174,9 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
       expect(v).not.toContain('spec.md（进 git 活正本）')
       expect(v).not.toMatch(/Spec 文档落\s*\S*spec\.md/)
     }
-    expect(MAIN_RENDER).toContain('| approved → in_progress | 程序 | 拆解任务时由程序流转；执行任务须用户明确指示 |')
-    expect(MAIN_RENDER).toContain('| in_progress | 实现中 | 拆解任务时由程序流转（approved → in_progress 机械边） |')
-    expect(MAIN_RENDER).toContain('单次 add_tasks')
     // 隐式赞同规则保留不动
     expect(MAIN_RENDER).toContain('用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同')
-    // 落点改指协作状态注入的成文位置
+    // 落点改指 Spec 状态段注入的成文位置
     for (const v of [renderSpecPipelineSection({ dirs: DIRS }), renderSpecPipelineSection({ subagent: true })]) {
       expect(v).toContain('Spec 文档的成文位置以 Spec 状态段注入的「成文位置」行为准')
       expect(v).toContain('├─ specs')
@@ -209,7 +188,7 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(renderSpecPipelineSection({})).not.toContain('git 纪律')
   })
 
-  it('子会话裁剪版：目录树 + git 句在；六条总纲/流程图不入；测试分层纪律段在（类型职责迁移——层间不降级不越级）', () => {
+  it('子会话裁剪版：目录树 + git 句在；总纲不入；测试分层纪律段在（类型职责迁移——层间不降级不越级）', () => {
     const sub = renderSpecPipelineSection({ subagent: true, isGitRepo: true })
     expect(sub).toContain('## Forge 工作纪律（子会话）')
     expect(sub).toContain('specs/{slug}/')
@@ -218,8 +197,7 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(sub).toContain('判别锚恒为装配位置')
     expect(sub).toContain('能单元覆盖的不升集成，能集成覆盖的不升 e2e')
     expect(sub).not.toContain('### 总纲与核心规则')
-    expect(sub).not.toContain('### 流程')
-    expect(sub).not.toContain('```mermaid')
+    expect(sub).not.toContain('裁决问询顺序')
   })
 
   it('测试分层纪律段只入子会话变体（主会话职责面）', () => {
@@ -250,9 +228,8 @@ const DIRS = {
 describe('renderSpecPipelineSection——目录事实在场：绝对路径直出，零占位/指代', () => {
   const RESOLVED = renderSpecPipelineSection({ isGitRepo: true, dirs: DIRS })
 
-  it('文档根/Spec 文档目录/探针/Spike/临时区均为绝对路径', () => {
+  it('文档根/探针/Spike/临时区均为绝对路径', () => {
     expect(RESOLVED).toContain('文档根：`Z:\\proj\\.forge\\`')
-    expect(RESOLVED).toContain('Spec 文档目录 = `Z:\\proj\\.forge\\specs\\{slug}\\`')
     expect(RESOLVED).toContain('- 探针 → `Z:\\proj\\.forge\\probes` 下')
     expect(RESOLVED).toContain('- Spike → `Z:\\proj\\.forge\\spikes` 下')
     expect(RESOLVED).toContain('统一放 `Z:\\proj\\.forge\\tmp`，用完即清')
@@ -281,7 +258,6 @@ describe('renderSpecPipelineSection——目录事实在场：绝对路径直出
     })
     expect(posix).toContain('文档根：`/repo/.forge/`')
     expect(posix).toContain('```text\n/repo/.forge/\n├─ specs/{slug}/')
-    expect(posix).toContain('Spec 文档目录 = `/repo/.forge/specs/{slug}/`')
   })
 
   it('目录事实缺席 = 相对根记法 + 工具查询指引（降级态即改写前形态）', () => {

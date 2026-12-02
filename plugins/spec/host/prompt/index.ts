@@ -247,7 +247,7 @@ ${dirs === undefined ? '' : treeRow('├─', ['tmp'], '工作区临时区（临
 - 入文档根仅四类：Spec 文档、探针、Spike、圆桌纪要。
 - 代码与测试不入文档根——进仓库源码树。
 - 过程产物只归档到对应 {slug} 子目录，不另设他处。
-- Spec 文档的成文位置以 Spec 状态段注入的「成文位置」行为准；Spec 状态以管线工具查询为准。
+- Spec 文档的成文位置以 Spec 状态段注入的「成文位置」行为准；spec 的阶段以管线工具查询为准。
 
 产物管理公约（三条）：
 
@@ -274,68 +274,31 @@ ${lookupRule}
 
 /**
  * 主会话段模板（自包含，唯一模式）。
- * 总纲 = Spec/Goal/AC 词汇（状态库/AC 对齐键/状态机逐态表 + human-only 边/流转确认两分/隐式赞同）。
+ * 只收跨阶段的行为规则（human-only 边 / 流转确认两分 / 裁决问询 / 逐边推进 / 隐式赞同）；
+ * 阶段机逐态表、边表与流程图不在此——各阶段规则由 forge:spec-state 段每步给出，
+ * 合法边由 transition_spec 工具描述给出。
  */
 function mainSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): string {
   const git = isGitRepo ? gitRule() : ''
-  const sep = dirs?.forgeDir.includes('\\') ? '\\' : '/'
-  const specDocDir = dirs === undefined ? '.forge/specs/{slug}/' : codePath(`${dirs.specsDir}${sep}{slug}${sep}`)
   return `## Forge 任务管线
 
 ### 总纲与核心规则
 
-- 状态存于 spec 管线的状态库（Spec/Goal/AC/文档登记四域，按工作区注册）；一切状态判断以管线工具（forgeSpecs 查询族）的结果为准，不以盘上文件或记忆推断。
-- Spec 身份 = slug；Spec 文档目录 = ${specDocDir}；Goal/AC 经 querySpec 父链追溯（spec → goals → acs）查询，不凭记忆复述。
-- AC 判据 = 投影对齐键：判据文本逐字精确存储，匹配层 trim + 全半角折叠后精确相等即命中——任务侧承接面 = 自带 acceptance_criteria，拆解时与 AC 判据逐字一致（抄写漂移即投影 unmatched）。
-- Spec 状态机 draft → awaiting_approval → approved → in_progress → awaiting_acceptance → completed；驳回（awaiting_approval → draft）与退回（awaiting_acceptance → in_progress）附理由留痕。各态含义与推进条件见下表；completed = 实现验收通过后的冻结快照，不是拆解前置。
-
-| 状态 | 含义 | 进入条件 | 本环节做什么 | 输入 | 输出 |
-|---|---|---|---|---|---|
-| draft | 文档草稿 | create_spec 创建，或被驳回 | grilling：追问到共识，写 spec.md 与 Goal/AC | 用户想法 | spec.md、Goal、AC |
-| awaiting_approval | 文档待评审 | 用户要求送审 | 不推进实现，等用户评审 | draft 终稿 | 用户裁决：通过 / 驳回 |
-| approved | 文档定稿，可拆解 | 用户批准 | 拆解：to-tasks，AC 判据逐字落任务 acceptance_criteria，单次 add_tasks | 已批准 spec 的 AC 清单 | 任务清单 |
-| in_progress | 实现中 | 拆解任务时由程序流转（approved → in_progress 机械边） | 派发循环执行任务，逐条结算 AC | 任务清单 | 代码、提交、AC 证据 |
-| awaiting_acceptance | 实现完成，待验收 | Goals 全 completed 时链式收口进入 | 呈交证据，不做新改动，等用户验收 | AC 投影、提交清单 | 用户裁决：接受 / 退回 |
-| completed | 验收通过，冻结 | 用户明示接受（agent 须有显式授权） | 不再改动、不再拆解；后续需求走新 spec | 用户接受 | 冻结快照 |
-
-| 边 | 触发方 | 条件 |
-|---|---|---|
-| draft → awaiting_approval | agent | 用户要求送审 |
-| awaiting_approval → draft | agent，附理由 | 用户驳回 |
-| awaiting_approval → approved | agent | 用户批准（指向实现的指令如「拆解」「开做」亦算批准） |
-| approved → in_progress | 程序 | 拆解任务时由程序流转；执行任务须用户明确指示 |
-| in_progress → awaiting_acceptance | 链式收口 | Goals 全 completed |
-| awaiting_acceptance → in_progress | agent，附理由 | 用户退回 |
-| awaiting_acceptance → completed | 用户，或经用户显式授权的 agent（human-only） | 用户明示验收通过 |
-| completed 之后 | 无出边 | — |
-
+- spec 的阶段以管线工具查询结果为准，不以盘上文件或记忆推断；各阶段的规则与接下来可做之事由 Spec 状态段每步给出。
 - human-only 边：spec / milestone / roadmap 的 awaiting_acceptance → completed，以及 Goal 的 finalize_goal 确认。agent 只有在人类对该边显式授权后才可代写（如「验收通过」「标 completed」并点名对象）；无显式授权不得自写，也不得以「后续步骤需要」为由推断授权。
-- Goal 复核派发：Goal 处于 auto_reviewing 时，主 agent 必须经 \`delegate_expert\` 委派 \`spec-reviewer\` 执行复核，复核报告由该 review agent 调 \`review_goal\` 提交；主 agent 不自写复核报告，也不以 subagent 手写 persona 替代专家委派。仅当 expert-squad 不在场（\`delegate_expert\` 工具不可用）时才退子代理，复核职责与报告口径不变。复核属 agent 职责面，Goal 进入 auto_reviewing 即派发，不等用户指令。派发口径：一位 \`spec-reviewer\` 核查该 spec 全部 Goal，不按 Goal 分派；交叉评审另派 \`architecture-reviewer\`、\`code-reviewer\` 各一位，同时派发的子代理不超过 3 位。循环收口顺序：按循环结束指示依次执行——评审与决断、复盘与知识沉淀、呈报；复盘与知识沉淀先于呈报。
+- Goal 复核派发：Goal 进入 auto_reviewing 即派发，不等用户指令；复核报告由 \`spec-reviewer\` 调 \`review_goal\` 提交，主 agent 不自写。派发口径与收口顺序按循环结束指示。
 - 阶段流转确认两分——用户动作即赞同、模糊才反问：用户消息明确指向某一阶段（送审、批准、拆解、开跑、退回等）即视为赞同，调用管线工具流转并推进，不再反问；语义模糊（未明确指向阶段推进、存在多个候选下一阶段、无阶段指向词的短指令如「继续」「好」）一律归模糊，维持 ask_user_question 显式确认。
 - 裁决问询顺序——先描述、后批量提问：凡需要用户裁决的事项，先在本轮响应消息正文里逐项写清背景、待裁决点与各选项的影响，再调 \`ask_user_question\` 把本轮全部待裁决项一次打包发出；不在消息里描述就直接弹问询，也不把一项裁决拆成多轮逐个提问。
 - 逐边推进：一次用户指令只走它指向的那一环及其后的机械边，禁止连推多态；human-only 边只认显式授权，不适用隐式赞同。
 - 隐式流转约定：隐式赞同流转后，在对话纪要与流转后回复中注明「隐式赞同：<用户动作>」；驳回态 Spec 不触发隐式翻转——该例外为提示词层软约束。${git}
 - 进入指引：用户提出新想法或点名 spec 时，先调 \`enter_spec\` 进入 Spec 状态。
 
-${docsBlock(dirs)}
-### 流程
-
-\`\`\`mermaid
-flowchart LR
-    A[grilling] -->|"spec.md + createSpec"| B{用户评审}
-    B -->|"驳回退 draft"| A
-    B -->|"approved"| E["to-tasks 拆解（approved 态）"]
-    E -->|"任务清单"| F["/run-dag-tasks 派发（in_progress）"]
-    F -->|"Goals 全 completed"| D["验收 awaiting_acceptance"]
-    D -->|"completed（仅用户确认）"| G["冻结"]
-    D -->|"退回"| F
-\`\`\`
-`
+${docsBlock(dirs)}`
 }
 
 /**
  * 子会话裁剪模板（自包含）。
- * 受众判据：六条总纲/流程图为主会话职责面，不入本版；共享基底（文档位置与存储约束
+ * 受众判据：总纲（跨阶段行为规则）为主会话职责面，不入本版；共享基底（文档位置与存储约束
  * + git 句）与主会话版逐字双份。
  */
 function subagentSection(isGitRepo: boolean, dirs: SpecPromptDirs | undefined): string {
