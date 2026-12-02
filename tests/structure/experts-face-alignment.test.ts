@@ -17,13 +17,16 @@ import { describe, expect, it } from 'vitest'
 const expertsServiceSatisfiesFace = null as unknown as ExpertsService satisfies ExpertsServiceFace
 export type ExpertsServiceSatisfiesFace = typeof expertsServiceSatisfiesFace
 
-/** face get 返回投影形状（消费面窄化面） */
+/** face get 返回投影形状（消费面窄化面——由 lib/api ExpertProfile 契约派生：
+ *  expert-profile-contract-to-lib——档案形状单源，键面 = ExpertProfile 全量读取面子集） */
 export type FaceProjection = ReturnType<ExpertsServiceFace['get']>
 
 /** ② face 投影键都在实现面条目上在场（漂移即编译错） */
 export type FaceProjectionKeysOnEntry = keyof FaceProjection extends keyof ExpertEntry ? true : false
 
-/** face 投影键面机械枚举（字面量受 satisfies 约束——face 删键即编译错；内容由 it 断言给红面） */
+/** face 投影键面机械枚举（字面量受 satisfies 约束——face 删键即编译错；内容由 it 断言给红面。
+ *  改后 get 返回面经 lib/api ExpertProfile 派生，键集仍为七员：name/title/personaMd/tools/
+ *  model/provider/reasoning——与实现面 ExpertEntry 读取子面逐键一致。 */
 export const FACE_PROJECTION_KEYS = [
   'name',
   'title',
