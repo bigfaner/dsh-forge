@@ -1,7 +1,7 @@
 // 管理 tool 面（tech-design §7 tool 面 / D1 全局注册）：5 管理 + list 取用，
 // 动词+名词命名。每工具声明 output { schema, render }（官方 dsh-tools register
-// 门强制，annotutor tools.ts 先例）；recruit_expert 已迁官方 defineTool（AGENTS §1.10——
-// 入参作者方言 / 输出 ValueSchemaSpec 方言）；其余七员仍为 zod 面手写：参数/结果 zod
+// 门强制，annotutor tools.ts 先例）；写路径五员已迁官方 defineTool（AGENTS §1.10——
+// 入参作者方言 / 输出 ValueSchemaSpec 方言）；其余三员（list_*）仍为 zod 面手写：参数/结果 zod
 // schema 经受支持子集净化——
 // 裸 zod 产物带 $schema/minLength/anyOf/type 数组等子集外关键字会被官方 register
 // 门拒绝；净化只放宽模型面形状描述，处理器内校验仍是唯一强制闸。
@@ -133,64 +133,109 @@ const RECRUIT_OUTPUT_SCHEMA = {
   },
 } as const;
 
-// update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层
-//（仍走 zod 面手写——本批只迁 recruit_expert）。
-const updateParams = z.object({
-  name: z.string().describe("Expert key (immutable after creation)"),
-  title: z.string().describe("Short title shown in selection UI"),
-  description: z.string().describe("What this expert does + what it does NOT do"),
-  tools: z.array(z.string()).describe("Tool whitelist keys mapped to toolFilter at dispatch"),
-  skills: z.array(z.string()).optional().describe("Optional skill tags"),
-  model: z.string().optional().describe("Optional dispatch model preference"),
-  provider: z.string().optional().describe("Optional dispatch provider preference (paired with model at dispatch)"),
-  personaMd: z
-    .string()
-    .min(1)
-    .describe(
+/** update 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导）。
+ *  update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层。 */
+const UPDATE_PARAMETERS = {
+  name: {
+    type: "string",
+    required: true,
+    description: "Expert key (immutable after creation)",
+  },
+  title: { type: "string", required: true, description: "Short title shown in selection UI" },
+  description: {
+    type: "string",
+    required: true,
+    description: "What this expert does + what it does NOT do",
+  },
+  tools: {
+    type: "array",
+    required: true,
+    items: { type: "string" },
+    description: "Tool whitelist keys mapped to toolFilter at dispatch",
+  },
+  skills: { type: "array", items: { type: "string" }, description: "Optional skill tags" },
+  model: { type: "string", description: "Optional dispatch model preference" },
+  provider: {
+    type: "string",
+    description: "Optional dispatch provider preference (paired with model at dispatch)",
+  },
+  personaMd: {
+    type: "string",
+    required: true,
+    description:
       "Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. " +
-        "System integrity: duties must be mutually exclusive with other experts (no overlapping territory); " +
-        "the archive must be self-contained (no reliance on repo paths or other archives); " +
-        "criteria shared across archives must stay consistent",
-    ),
-});
+      "System integrity: duties must be mutually exclusive with other experts (no overlapping territory); " +
+      "the archive must be self-contained (no reliance on repo paths or other archives); " +
+      "criteria shared across archives must stay consistent",
+  },
+} as const;
 
-// rename_expert（同层原子迁移）：from/to 仍走 zod 正则闸（沿用 EXPERT_KEY 正则正本）——
-// 新键即新档键，合法性在参数闸前置校验；撞名/旧键缺席在处理器内 fail-loud。
-const renameParams = z.object({
-  from: z.string().regex(EXPERT_KEY, "expert key must be a lowercase english key (a-z, 0-9, -)").describe("Existing expert key to rename"),
-  to: z.string().regex(EXPERT_KEY, "expert key must be a lowercase english key (a-z, 0-9, -)").describe("New expert key (lowercase english, must not collide with an existing key)"),
-});
+/** update 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
+const UPDATE_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    name: { type: "string", required: true },
+    path: { type: "string", required: true },
+  },
+} as const;
 
-const enableParams = z.object({
-  name: z.string().min(1).describe("Existing expert key to enable"),
-});
+/** rename 入参 schema（作者方言）。
+ *  rename_expert（同层原子迁移）：from/to 的 EXPERT_KEY 正则闸在执行点前置（写盘前）；
+ *  撞名/旧键缺席在处理器内 fail-loud。 */
+const RENAME_PARAMETERS = {
+  from: {
+    type: "string",
+    required: true,
+    description: "Existing expert key to rename",
+  },
+  to: {
+    type: "string",
+    required: true,
+    description: "New expert key (lowercase english, must not collide with an existing key)",
+  },
+} as const;
 
-const disableParams = z.object({
-  name: z.string().min(1).describe("Existing expert key to disable"),
-});
+/** rename 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
+const RENAME_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    name: { type: "string", required: true },
+    path: { type: "string", required: true },
+  },
+} as const;
+
+/** enable/disable 入参 schema（作者方言——name 非空串约束在执行点）。 */
+const ENABLE_PARAMETERS = {
+  name: { type: "string", required: true, description: "Existing expert key to enable" },
+} as const;
+
+const DISABLE_PARAMETERS = {
+  name: { type: "string", required: true, description: "Existing expert key to disable" },
+} as const;
+
+/** enable/disable 输出 schema（ValueSchemaSpec 方言——enabled 用 const 单值）。 */
+const ENABLE_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    name: { type: "string", required: true },
+    enabled: { type: "boolean", const: true, required: true },
+  },
+} as const;
+
+const DISABLE_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    name: { type: "string", required: true },
+    enabled: { type: "boolean", const: false, required: true },
+  },
+} as const;
 
 // list_experts 无参数——返回体恒不含禁用专家（用户裁决：禁用项对取用面不可见）。
 const listParams = z.object({});
-
-const updateResult = z.object({
-  name: z.string(),
-  path: z.string(),
-});
-
-const renameResult = z.object({
-  name: z.string(),
-  path: z.string(),
-});
-
-const enableResult = z.object({
-  name: z.string(),
-  enabled: z.literal(true),
-});
-
-const disableResult = z.object({
-  name: z.string(),
-  enabled: z.literal(false),
-});
 
 const listResult = z.object({
   experts: z.array(
@@ -488,19 +533,21 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
     },
   });
 
-  const updateTool: ExpertToolDefinition = {
+  const updateTool = defineTool({
     name: "update_expert",
     description:
       "Update an existing expert profile in the user experts root. The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).",
-    parameters: zToJSONSchema(updateParams, "input"),
+    parameters: UPDATE_PARAMETERS,
     output: {
-      schema: zToJSONSchema(updateResult, "output"),
-      render: (_args, value) => [
-        text(`expert updated: ${(value as { name: string }).name} (${(value as { path: string }).path})`),
-      ],
+      schema: UPDATE_OUTPUT_SCHEMA,
+      render: (_args, value) => [text(`expert updated: ${value.name} (${value.path})`)],
     },
     async execute(args) {
-      const p = parseArgs("update_expert", updateParams, args);
+      const p = args;
+      // 方言外约束（作者方言字符串无 minLength）——执行点 fail-loud：
+      if (p.name.length === 0) {
+        throw new ExpertToolError("update_expert: name must be a non-empty string");
+      }
       const file = join(userRoot(), `${p.name}.md`);
       if (!existsSync(file)) {
         throw new ExpertToolError(
@@ -514,23 +561,33 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
       if (!verdict.ok) throw new ExpertToolError(`update_expert: ${verdict.reason}`);
       writeFileSync(file, content, "utf8");
       await registry.refresh(); // 所见即所得：返回时点快照已含新内容（不等 watch 异步失效）
-      return updateResult.parse({ name: p.name, path: file });
+      return { name: p.name, path: file };
     },
-  };
+  });
 
-  const renameTool: ExpertToolDefinition = {
+  const renameTool = defineTool({
     name: "rename_expert",
     description:
       "Rename an expert key by atomic migration within its layer (project/user layers: the old key file is removed and a new key file is born; plugin layer: shadowing migration — the new key file is written to the user layer while the read-only built-in file is left untouched). The immutable-after-creation rule is NOT relaxed — this is a separate migration path. All fields and the persona body are carried over unchanged except name.",
-    parameters: zToJSONSchema(renameParams, "input"),
+    parameters: RENAME_PARAMETERS,
     output: {
-      schema: zToJSONSchema(renameResult, "output"),
-      render: (_args, value) => [
-        text(`expert renamed: ${(value as { name: string }).name} (${(value as { path: string }).path})`),
-      ],
+      schema: RENAME_OUTPUT_SCHEMA,
+      render: (_args, value) => [text(`expert renamed: ${value.name} (${value.path})`)],
     },
     async execute(args) {
-      const p = parseArgs("rename_expert", renameParams, args);
+      const p = args;
+      // 方言外约束（作者方言字符串无 pattern）——执行点正则闸前置（写盘前）：
+      // 空串 to 尤其不能漏——existsSync(join(dir, ".md")) 会误判走撞名分支。
+      if (!EXPERT_KEY.test(p.from)) {
+        throw new ExpertToolError(
+          `rename_expert: from must be a lowercase english key (a-z, 0-9, -): ${p.from}`,
+        );
+      }
+      if (!EXPERT_KEY.test(p.to)) {
+        throw new ExpertToolError(
+          `rename_expert: to must be a lowercase english key (a-z, 0-9, -): ${p.to}`,
+        );
+      }
       // 迁移语义按 origin 分层（与面板 update 来源保持裁决同则）：
       // - project → projectRoot 落点（缺席报错），user → userRoot：删旧迁新（同层原子迁移）；
       // - plugin → 真遮蔽迁移：以 plugin 层原档案（registry 定位的 sourcePath，非 userRoot
@@ -583,41 +640,48 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
       writeFileSync(newFile, content, "utf8");
       if (entry?.origin !== "plugin") rmSync(oldFile); // plugin 层只读不动（遮蔽迁移无删除）
       await registry.refresh(); // 所见即所得：list 面新键可见、旧键被遮蔽或消失
-      return renameResult.parse({ name: p.to, path: newFile });
+      return { name: p.to, path: newFile };
     },
-  };
+  });
 
-  const enableTool: ExpertToolDefinition = {
+  const enableTool = defineTool({
     name: "enable_expert",
     description:
       "Enable a previously disabled expert (workspace-scoped). Fails loudly if the key does not exist.",
-    parameters: zToJSONSchema(enableParams, "input"),
+    parameters: ENABLE_PARAMETERS,
     output: {
-      schema: zToJSONSchema(enableResult, "output"),
-      render: (_args, value) => [text(`expert enabled: ${(value as { name: string }).name}`)],
+      schema: ENABLE_OUTPUT_SCHEMA,
+      render: (_args, value) => [text(`expert enabled: ${value.name}`)],
     },
     async execute(args) {
-      const p = parseArgs("enable_expert", enableParams, args);
+      const p = args;
+      // 方言外约束（作者方言字符串无 minLength）——执行点 fail-loud：
+      if (p.name.length === 0) {
+        throw new ExpertToolError("enable_expert: name must be a non-empty string");
+      }
       await registry.setEnabled(p.name, true);
-      return enableResult.parse({ name: p.name, enabled: true });
+      return { name: p.name, enabled: true };
     },
-  };
+  });
 
-  const disableTool: ExpertToolDefinition = {
+  const disableTool = defineTool({
     name: "disable_expert",
     description:
       "Disable an expert (workspace-scoped): hidden from default list and rejected at dispatch. Fails loudly if the key does not exist.",
-    parameters: zToJSONSchema(disableParams, "input"),
+    parameters: DISABLE_PARAMETERS,
     output: {
-      schema: zToJSONSchema(disableResult, "output"),
-      render: (_args, value) => [text(`expert disabled: ${(value as { name: string }).name}`)],
+      schema: DISABLE_OUTPUT_SCHEMA,
+      render: (_args, value) => [text(`expert disabled: ${value.name}`)],
     },
     async execute(args) {
-      const p = parseArgs("disable_expert", disableParams, args);
+      const p = args;
+      if (p.name.length === 0) {
+        throw new ExpertToolError("disable_expert: name must be a non-empty string");
+      }
       await registry.setEnabled(p.name, false);
-      return disableResult.parse({ name: p.name, enabled: false });
+      return { name: p.name, enabled: false };
     },
-  };
+  });
 
   const listTool: ExpertToolDefinition = {
     name: "list_experts",

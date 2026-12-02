@@ -411,6 +411,20 @@ describe("update_expert — name 建档后不可改 + 不存在键 fail-loud", (
       tools.update_expert!.execute({ ...RECRUIT_ARGS, name: "ghost", title: "x", description: "y", tools: ["read"], personaMd: "p" }),
     ).rejects.toThrow(/not found/);
   });
+
+  // defineTool 前置校验（官方）：形状违规抛 ToolArgsError，执行体不触达。
+  it("缺必填键（title 缺席）→ ToolArgsError（defineTool 前置校验，执行体未触达）", async () => {
+    const tools = makeTools();
+    const { title: _omit, ...noTitle } = RECRUIT_ARGS;
+    await expect(tools.update_expert!.execute(noTitle)).rejects.toThrow(ToolArgsError);
+  });
+
+  // 方言外约束在执行点（spec §2.3）：作者方言字符串无 minLength，空串过前置校验，
+  // 由执行体拒收（ExpertToolError）。
+  it("name 空串 → 执行点拒收（ExpertToolError）", async () => {
+    const tools = makeTools();
+    await expect(tools.update_expert!.execute({ ...RECRUIT_ARGS, name: "" })).rejects.toThrow(ExpertToolError);
+  });
 });
 
 describe("rename_expert — 同层原子迁移", () => {
@@ -451,11 +465,36 @@ describe("rename_expert — 同层原子迁移", () => {
     expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(true);
   });
 
-  it("新键非法（EXPERT_KEY 正则）→ 参数闸 fail-loud", async () => {
+  // 方言外约束在执行点（spec §2.3）：作者方言字符串无 pattern，EXPERT_KEY 正则
+  // 闸在执行体前置（写盘前）——正则失败仍是业务失败（ExpertToolError）。
+  it("新键非法（EXPERT_KEY 正则）→ 执行点正则闸 fail-loud（ExpertToolError）", async () => {
     const tools = makeTools();
     await expect(tools.rename_expert!.execute({ from: "code-reviewer", to: "Bad Key!" })).rejects.toThrow(
       ExpertToolError,
     );
+    expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(true);
+  });
+
+  it("旧键非法（EXPERT_KEY 正则）→ 执行点正则闸 fail-loud（ExpertToolError）", async () => {
+    const tools = makeTools();
+    await expect(tools.rename_expert!.execute({ from: "Bad Key!", to: "diff-keeper" })).rejects.toThrow(
+      ExpertToolError,
+    );
+    expect(existsSync(join(userRoot, "diff-keeper.md"))).toBe(false);
+  });
+
+  // to 空串不能走错分支：existsSync(join(dir, ".md")) 会误判目录存在 → 撞名分支。
+  it("to 空串 → 执行点拒收（ExpertToolError，不走撞名分支）", async () => {
+    const tools = makeTools();
+    await expect(tools.rename_expert!.execute({ from: "code-reviewer", to: "" })).rejects.toThrow(
+      ExpertToolError,
+    );
+    expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(true);
+  });
+
+  it("缺必填键（to 缺席）→ ToolArgsError（defineTool 前置校验，执行体未触达）", async () => {
+    const tools = makeTools();
+    await expect(tools.rename_expert!.execute({ from: "code-reviewer" })).rejects.toThrow(ToolArgsError);
     expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(true);
   });
 
@@ -584,6 +623,21 @@ describe("enable_expert / disable_expert / list_experts", () => {
     const tools = makeTools();
     await expect(tools.disable_expert!.execute({ name: "ghost" })).rejects.toThrow(/not found/);
     await expect(tools.enable_expert!.execute({ name: "ghost" })).rejects.toThrow(/not found/);
+  });
+
+  // 方言外约束在执行点（spec §2.3）：作者方言字符串无 minLength，空串过前置校验，
+  // 由执行体拒收（ExpertToolError）。
+  it("name 空串 → 执行点拒收（ExpertToolError，enable/disable 同径）", async () => {
+    const tools = makeTools();
+    await expect(tools.disable_expert!.execute({ name: "" })).rejects.toThrow(ExpertToolError);
+    await expect(tools.enable_expert!.execute({ name: "" })).rejects.toThrow(ExpertToolError);
+    expect(registry.list({ includeDisabled: true }).map((e) => e.name)).toContain("code-reviewer");
+  });
+
+  it("name 缺失 → ToolArgsError（defineTool 前置校验，执行体未触达）", async () => {
+    const tools = makeTools();
+    await expect(tools.disable_expert!.execute({})).rejects.toThrow(ToolArgsError);
+    await expect(tools.enable_expert!.execute({})).rejects.toThrow(ToolArgsError);
   });
 });
 
