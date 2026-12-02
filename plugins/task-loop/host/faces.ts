@@ -9,6 +9,7 @@
 // （string/integer/number/boolean + 数组）——嵌套负载（gate/include/vars）在 tool 面
 // 平铺为显式参数（Interface 8 snake_case + 任务定位两显式参口径的延伸）。
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
+import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
 import { clampLoopSummary, forgeLoopSource } from './forge-loop-source.js'
@@ -538,16 +539,11 @@ export const FORGE_PACKAGE_NAME = '@dsh-forge/task-loop' as const
 export interface ExpertsServiceFace {
   /** 按键取档案（不存在/禁用 → 实现侧 fail-loud 抛错，消息含键名）。reasoning = experts
    *  服务折叠应答档位（①条目 > ②档案 frontmatter > ③defaultAgentOptions——expert-squad
-   *  buildEntry 单源；'low'|'medium'|'high'，缺省 = 不下发 effort）。 */
-  get(key: string): {
-    readonly name: string
-    readonly title?: string
-    readonly personaMd: string
-    readonly tools?: readonly string[]
-    readonly model?: string
-    readonly provider?: string
-    readonly reasoning?: 'low' | 'medium' | 'high'
-  }
+   *  buildEntry 单源；'low'|'medium'|'high'，缺省 = 不下发 effort）。
+   *  返回面由 lib/api ExpertProfile 派生（expert-profile-contract-to-lib——档案形状单源，
+   *  与改前手写字段清单逐字段一致：name/personaMd 必填，title/tools/model/provider/reasoning
+   *  可选；不带 expertKey 注解）。 */
+  get(key: string): Pick<ExpertProfile, 'name' | 'personaMd'> & Partial<Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>>
   /** 可用专家键枚举（默认只含启用项——includeDisabled 显式开启才含禁用；缺席 = 实现面
    *  未供枚举，消费方回落 fail 提示经 list_experts 自查）。 */
   list?(opts?: { includeDisabled?: boolean }): readonly { readonly name: string }[]
@@ -558,20 +554,17 @@ export interface ExpertsServiceFace {
   refresh?(): Promise<void>
 }
 
-/** claim 链消费的专家档案投影（ExpertEntry 收窄——persona 组装所需最小字段集） */
-export interface ForgeExpertProfile {
-  readonly name: string
-  readonly title?: string
-  readonly personaMd: string
-  readonly tools?: readonly string[]
-  readonly model?: string
-  readonly provider?: string
-  /** experts 服务折叠应答档位（①条目 > ②frontmatter > ③defaultAgentOptions；缺省不下发） */
-  readonly reasoning?: 'low' | 'medium' | 'high'
-  /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（任务 expert 列取用）；
-   *  仅 claim 结果带回消费，persona/spawn 组装面不读。 */
-  readonly expertKey?: string
-}
+/** claim 链消费的专家档案投影（ExpertEntry 收窄——persona 组装所需最小字段集；
+ *  由 lib/api ExpertProfile 契约派生（expert-profile-contract-to-lib——档案形状单源），
+ *  不再手写档案字段。 */
+export type ForgeExpertProfile =
+  & Pick<ExpertProfile, 'name' | 'personaMd'>
+  & Partial<Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>>
+  & {
+    /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（任务 expert 列取用）；
+     *  仅 claim 结果带回消费，persona/spawn 组装面不读。 */
+    readonly expertKey?: string
+  }
 
 /**
  * spawn 组装消费的档案工具/模型投影（expert-squad-forge 1.4——ForgeExpertProfile 再收窄：
