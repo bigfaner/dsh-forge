@@ -1,6 +1,7 @@
 // 装配序集成形态断言（builtin-redistribution AC1）：两形态装载序下，四件消费插件
 // （spec/task-loop/forge/knowledge）注册后面板可见键集 =
-// task-loop 22 + spec 6 + knowledge 1 + forge 6。
+// task-loop 16 + spec 6 + knowledge 1 + forge 6（task-loop 23→16、全集 36→29：
+// 7d590d73 expert-roster-consolidation-a/1.1 删除 7 个下线专家档案）。
 //   形态A（裁决②序修正后当前 patch 序）：expert-squad（provide）→ forge → spec → task-loop → knowledge
 //   形态B（t-1.2 证伪的旧序）：forge → spec → task-loop → knowledge → expert-squad（provide）
 //     ——裁决①迟到补偿（官方 cordis internal/service 同语义机械，见各注册面注释核销落款）
@@ -97,10 +98,11 @@ describe.each([
   ["形态A——裁决②序修正后（expert-squad 先行 provide）", 0],
   ["形态B——旧序（expert-squad 最后 provide，迟到补偿兜底）", 4],
 ])("装配序集成形态（builtin-redistribution AC1）——%s", (_label, provideAt) => {
-  it("四包注册后面板可见键集 = task-loop 23 + spec 6 + knowledge 1 + forge 6", () => {
+  it("四包注册后面板可见键集 = task-loop 16 + spec 6 + knowledge 1 + forge 6", () => {
     const registrations = runAssembly(provideAt);
     expect(registrations, "四包各注册一次").toHaveLength(4);
-    expect(expectedByPlugin(registrations, "task-loop")).toHaveLength(23);
+    // 23→16：7d590d73 expert-roster-consolidation-a/1.1 删除 7 个下线专家档案（已提交事实）
+    expect(expectedByPlugin(registrations, "task-loop")).toHaveLength(16);
     expect(expectedByPlugin(registrations, "spec")).toHaveLength(6);
     expect(expectedByPlugin(registrations, "knowledge")).toHaveLength(1);
     expect(expectedByPlugin(registrations, "forge")).toHaveLength(6);
@@ -111,6 +113,7 @@ describe.each([
       ...keysOf(expertsDirOf("knowledge")),
       ...keysOf(expertsDirOf("forge")),
     ].sort();
-    expect(union).toHaveLength(36);
+    // 36→29：7d590d73 删除 7 个下线专家档案后四包随包并集
+    expect(union).toHaveLength(29);
   });
 });
