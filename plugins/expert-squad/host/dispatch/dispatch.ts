@@ -29,7 +29,7 @@ import type {
 import { defineTool, type InferValue } from "@deepseek-ai/dsh-tools";
 import type { ExpertsService } from "../registry.js";
 import type { DiagEmit } from "../registry.js";
-import { ExpertToolError } from "../tools.js";
+import { ExpertToolError, withUnknownKeyDrop } from "../tools.js";
 import type {
   ExpertToolDefinition,
   TextContentBlock,
@@ -271,10 +271,11 @@ export function createDelegateExpertTool(deps: DelegateToolDeps): ExpertToolDefi
   return tool;
 }
 
-/** 注册 delegate_expert（官方 tools.register 正门——插件宿主半 apply 内全局调用，D1）。 */
+/** 注册 delegate_expert（官方 tools.register 正门——插件宿主半 apply 内全局调用，D1）。
+ *  注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
 export function registerDelegateExpertTool(
   registryFace: ToolRegisterFace,
   deps: DelegateToolDeps,
 ): void {
-  registryFace.register(createDelegateExpertTool(deps));
+  registryFace.register(withUnknownKeyDrop(createDelegateExpertTool(deps)));
 }
