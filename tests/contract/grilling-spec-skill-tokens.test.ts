@@ -49,7 +49,7 @@ describe("grilling SKILL.md 快照契约", () => {
 
   it("tiers 封闭词表 = 四值（工具描述只列值，含义不进工具）", async () => {
     const { SPEC_TIERS } = await import("../../plugins/spec/host/domain/specs/service.js");
-    const tiers = tool.parameters.properties["tiers"];
+    const tiers = tool.parameters.properties["tiers"]!;
     for (const tier of SPEC_TIERS) {
       expect(tiers.description).toContain(tier);
     }
@@ -66,9 +66,9 @@ describe("grilling SKILL.md 快照契约", () => {
     const { createUpdateSpecTool } = await import("../../plugins/spec/host/tools/update-spec.js");
     const { specTiersDescription } = await import("../../plugins/spec/host/domain/specs/service.js");
     const { renderSpecCollabSection } = await import("../../plugins/spec/host/collab/sections.js");
-    const create = tool.parameters.properties["tiers"];
+    const create = tool.parameters.properties["tiers"]!;
     const update = createUpdateSpecTool({ verbs: {} as never });
-    const updateTiers = update.parameters.properties["tiers"];
+    const updateTiers = update.parameters.properties["tiers"]!;
     expect(renderSpecCollabSection({ active: true, slug: null })).toContain(specTiersDescription());
     for (const description of [create.description, updateTiers.description]) {
       expect(description).not.toContain(specTiersDescription());
