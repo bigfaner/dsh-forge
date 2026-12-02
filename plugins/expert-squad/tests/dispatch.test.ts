@@ -1,4 +1,4 @@
-// delegate_expert 通道一委派工具测试（fix-1 agentPreset 通道重设计）：
+﻿// delegate_expert 通道一委派工具测试（fix-1 agentPreset 通道重设计）：
 // 结构镜像对照官方 dsh-tools register 门；行为面——组装内核 → startActivation
 // 正门（request.agentPreset = 档案键原样，delivery = parent，parent/signal 透传，
 // 接受点即结算返回 childId）、禁用/不存在 fail-loud、subagent/end 监听仅驱动面板。
@@ -6,7 +6,11 @@
 // 结果面 degradedNote），不阻载插件。
 
 import { describe, expect, it, vi } from "vitest";
-import { ToolArgsError } from "@deepseek-ai/dsh-tools";
+import {
+  ToolArgsError,
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from "@deepseek-ai/dsh-tools";
 import type { SubagentActivationSpec } from "@deepseek-ai/dsh-subagent";
 import {
   DELEGATE_EXPERT_TOOL_NAME,
@@ -141,6 +145,76 @@ describe("delegate_expert 结构镜像", () => {
     expect(joined).toContain("code-reviewer");
     expect(joined).toContain("child-1");
     expect(joined).toContain(FOLLOW_UP_GUIDANCE);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 官方注册面契约（bug-tools.schema.test.ts / tools.test.ts 同法——第九员
+// delegate_expert；八员已由 tools.test.ts 覆盖）：parameters 过
+// assertObjectJsonSchema、output.schema 过 assertSupportedJsonSchema，并钉
+// 顶层 additionalProperties:false、嵌套 object additionalProperties:true。
+// ---------------------------------------------------------------------------
+
+/** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
+function pinDialect(schema: unknown, path: string, topLevel = true): void {
+  if (Array.isArray(schema)) {
+    schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel));
+    return;
+  }
+  const node = schema as {
+    type?: string;
+    additionalProperties?: unknown;
+    properties?: Record<string, unknown>;
+    items?: unknown;
+    oneOf?: unknown[];
+  };
+  if (node.oneOf !== undefined) {
+    node.oneOf.forEach((branch, i) => pinDialect(branch, `${path}.oneOf[${i}]`, topLevel));
+    return;
+  }
+  if (node.type !== "object") return;
+  expect(node.additionalProperties, `${path} ${topLevel ? "顶层" : "嵌套"}必须 additionalProperties:${topLevel ? "false" : "true"}`).toBe(topLevel ? false : true);
+  for (const [key, child] of Object.entries(node.properties ?? {})) pinDialect(child, `${path}.properties.${key}`, false);
+  if (node.items !== undefined) pinDialect(node.items, `${path}.items`, false);
+}
+
+describe("官方注册面契约：delegate_expert 工具定义可被 ctx.tools.register 接受", () => {
+  it("parameters 过官方 assertObjectJsonSchema", () => {
+    const { tool } = makeTool();
+    expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
+  });
+
+  it("output.schema 过官方 assertSupportedJsonSchema", () => {
+    const { tool } = makeTool();
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
+  });
+
+  it("方言钉：顶层 additionalProperties:false、嵌套 object additionalProperties:true", () => {
+    const { tool } = makeTool();
+    assertSupportedJsonSchema(tool.output.schema);
+    pinDialect(tool.output.schema, "$");
+  });
+
+  it("失败支钉：output.schema 只有成功支（不含失败 DTO 分支）", () => {
+    const { tool } = makeTool();
+    expect((tool.output.schema as { oneOf?: unknown[] }).oneOf).toBeUndefined();
+  });
+
+  it("判例钉：type 数组与非布尔 additionalProperties 确为官方校验器所拒（防判例失效后测试空转）", () => {
+    expect(() =>
+      assertSupportedJsonSchema({
+        type: "object",
+        additionalProperties: false,
+        properties: { a: { type: ["string", "null"] } },
+      }),
+    ).toThrow(/single type string/);
+    expect(() =>
+      assertSupportedJsonSchema({
+        type: "object",
+        additionalProperties: false,
+        properties: { a: { type: "object", additionalProperties: { type: "string" } } },
+      }),
+    ).toThrow(/additionalProperties must be a boolean/);
   });
 });
 
