@@ -4,9 +4,10 @@
 //   ③ 声明合并第三方键经 forge_dirs 全量可见（与内置键不双列）；
 //   ④ 装配期同名守卫（现查 tools 面已存同名定义即跳过 + diag warn 先在者胜）；
 //   ⑤ 缝缺席降级（register 缺席 = 零注册 warn no-op disposer）；
-//   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接。
+//   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接；
+//   ⑦ defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from "vitest";
-import { ToolArgsError } from "@deepseek-ai/dsh-tools";
+import { ToolArgsError, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import type { ForgeDirDeclaration, ForgeDirSources } from "@dsh-forge/lib-path";
@@ -19,7 +20,6 @@ import {
   createForgeResolvePathTool,
   registerForgePathsTools,
   watchDirKeysDeclarations,
-  type ForgePathToolDefinitionFace,
   type ForgePathsToolFace,
 } from "./forge-paths.js";
 
@@ -48,6 +48,14 @@ const knowledgeDeclaration: ForgeDirDeclaration = {
 function faceOf(pulled: readonly ForgeDirDeclaration[] = []): ForgePathsToolFace {
   const declarations = mergeDeclarations(pulled);
   return { anchorsOf: async () => SOURCES, declarations: () => declarations };
+}
+
+/** 前置校验用例替身面：anchorsOf 与 resolveProjectId 均为 spy（执行体触达即计次） */
+function spiedFaceOf(pulled: readonly ForgeDirDeclaration[] = []): { face: ForgePathsToolFace; anchorsOf: ReturnType<typeof vi.fn>; resolver: ReturnType<typeof vi.fn> } {
+  const anchorsOf = vi.fn(async () => SOURCES);
+  const resolver = vi.fn(async () => "p-1");
+  const face: ForgePathsToolFace = { anchorsOf, declarations: () => mergeDeclarations(pulled) };
+  return { face, anchorsOf, resolver };
 }
 
 /** spec / task-loop 插件声明的替身（真条目归各插件单测；此处验证汇总工具对带参插件键的枚举与解析） */
@@ -154,6 +162,14 @@ describe("forge_dirs（目录键发现面——全部声明键逐行）", () => 
     await expect(tool.execute({ dirKey: "forge.nope" }, EXEC)).rejects.toThrow(ForgeDirPathInvalidError);
     await expect(tool.execute({ dirKey: "forge.nope" }, EXEC)).rejects.toThrow(/legal keys: .*knowledge\.root/);
   });
+
+  it("已声明键形状违规前置校验拒（dirKey 给数字——ToolArgsError），执行体未触达（依赖缝 spy 零调用）", async () => {
+    const { face, anchorsOf, resolver } = spiedFaceOf();
+    const tool = createForgeDirsTool(face, resolver);
+    await expect(tool.execute({ dirKey: 123 }, EXEC)).rejects.toThrow(ToolArgsError);
+    expect(anchorsOf).not.toHaveBeenCalled();
+    expect(resolver).not.toHaveBeenCalled();
+  });
 });
 
 describe("forge_resolve_path（带参条目解析——枚举/参数/校验由条目生成）", () => {
@@ -254,6 +270,14 @@ describe("forge_resolve_path（带参条目解析——枚举/参数/校验由�
     await expect(resolve.execute({ dest: 7 }, EXEC)).rejects.toThrow(ToolArgsError);
   });
 
+  it("已声明键形状违规前置校验拒（slug 给数字——ToolArgsError），执行体未触达（依赖缝 spy 零调用）", async () => {
+    const { face, anchorsOf, resolver } = spiedFaceOf([specDeclaration]);
+    const tool = createForgeResolvePathTool(face, resolver);
+    await expect(tool.execute({ dest: "spec.dir", slug: 123 }, EXEC)).rejects.toThrow(ToolArgsError);
+    expect(anchorsOf).not.toHaveBeenCalled();
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
   it("参数不合法 typed 拒绝并点名参数（路径分隔符/..——isValidDirParam 同源）", async () => {
     const tool = createForgeResolvePathTool(faceOf([specDeclaration, taskLoopDeclaration]), RESOLVER);
     await expect(tool.execute({ dest: "spec.dir", slug: "../evil" }, EXEC)).rejects.toThrow(/参数不合法：slug/);
@@ -312,10 +336,10 @@ describe("注册缝（官方 tools 缝——同名守卫先在者胜）", () => 
   });
 
   it("注册缝未知键丢弃：含未知键的调用不被拒绝，声明键照常生效（含未知键的入参经注册链剥键后达执行体）", async () => {
-    const registered: ForgePathToolDefinitionFace[] = [];
+    const registered: ToolDefinition[] = [];
     const ctx = {
       tools: {
-        register: (d: ForgePathToolDefinitionFace) => {
+        register: (d: ToolDefinition) => {
           registered.push(d);
           return () => {};
         },

@@ -1,18 +1,18 @@
-// bug 四 tool 单测（plugin-project bug 工具面）：参数防御收窄 + cwd→projectId 路由
+// bug 五 tool 单测（plugin-project bug 工具面）：参数防御收窄 + cwd→projectId 路由
 // （typed ERR_WORKSPACE_NOT_REGISTERED）+ 服务缝透传（session 键注入/缺席降级）+ 返回面
 // 形状（{cards}/{card} 对象包装——bug d8374afd/aac1a701 同族教训：裸值被 output schema 拒）
-// + render 面投影文本。
+// + render 面投影文本 + defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from "vitest";
 import { normalizeFsPath } from "@dsh-forge/lib-path";
+import { ToolArgsError, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { createBugTools } from "./bug-tools.js";
 import { WorkspaceNotRegisteredError, type BugToolExecFace } from "./session.js";
 import type { BugCard, BugsServicePort, RegisterBugResult } from "@dsh-forge/lib-api";
-import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 
 /** 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
  * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
  * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。 */
-type BugToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
+type BugToolFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
   execute(args: unknown, exec: BugToolExecFace): Promise<unknown>;
 };
 
@@ -50,7 +50,7 @@ function bugsStub(): BugsServicePort & {
 function harness() {
   const stub = bugsStub();
   const deps = { bugs: () => stub, resolveProjectId: (cwd: string) => (normalizeFsPath(cwd) === "z:/proj" ? "p1" : undefined) };
-  const tools = Object.fromEntries(createBugTools(deps).map((t) => [t.name, t])) as Record<string, BugToolDefinitionFace>;
+  const tools = Object.fromEntries(createBugTools(deps).map((t) => [t.name, t])) as Record<string, BugToolFace>;
   const exec = (cwd = "Z:\\proj", sessionId = "s1") => ({
     agent: { session: { id: sessionId, header: { cwd } } },
   });
@@ -304,6 +304,42 @@ describe("get_bug / list_bugs", () => {
     await expect(tools["list_bugs"].execute({ status: ["doing"] }, exec())).rejects.toThrow(/status/);
     await expect(tools["list_bugs"].execute({ sort: "newest" }, exec())).rejects.toThrow(/sort/);
     await expect(tools["list_bugs"].execute({ offset: -1 }, exec())).rejects.toThrow(/offset/);
+  });
+});
+
+describe("defineTool 前置校验（已声明键形状违规——七员用例之 bug 五员）", () => {
+  // 只断言已声明键的形状违规（必填串给数字 / 必填键缺失），不断言未知键被拒（入参根开放）；
+  // ToolArgsError 由 defineTool 官方前置校验抛出，执行体（服务缝 spy）零调用。
+  it("record_bug：必填串给数字（summary: 123）→ ToolArgsError，registerBug 零调用", async () => {
+    const { stub, tools, exec } = harness();
+    await expect(
+      tools["record_bug"].execute({ summary: 123, bug_desc: "d", trigger_desc: "t", expected: "e", actual: "a" }, exec()),
+    ).rejects.toThrow(ToolArgsError);
+    expect(stub.registerBug).not.toHaveBeenCalled();
+  });
+
+  it("resolve_bug：必填键缺失（bug_id 缺席）→ ToolArgsError，resolveBug 零调用", async () => {
+    const { stub, tools, exec } = harness();
+    await expect(tools["resolve_bug"].execute({ outcome: "fixed" }, exec())).rejects.toThrow(ToolArgsError);
+    expect(stub.resolveBug).not.toHaveBeenCalled();
+  });
+
+  it("update_bug：必填串给数字（note: 7）→ ToolArgsError，updateBug 零调用", async () => {
+    const { stub, tools, exec } = harness();
+    await expect(tools["update_bug"].execute({ bug_id: "b1", note: 7 }, exec())).rejects.toThrow(ToolArgsError);
+    expect(stub.updateBug).not.toHaveBeenCalled();
+  });
+
+  it("get_bug：必填键缺失（bug_id 缺席）→ ToolArgsError，getBug 零调用", async () => {
+    const { stub, tools, exec } = harness();
+    await expect(tools["get_bug"].execute({}, exec())).rejects.toThrow(ToolArgsError);
+    expect(stub.getBug).not.toHaveBeenCalled();
+  });
+
+  it("list_bugs：已声明键形状违规（offset 给字符串）→ ToolArgsError，listBugs 零调用", async () => {
+    const { stub, tools, exec } = harness();
+    await expect(tools["list_bugs"].execute({ offset: "1" }, exec())).rejects.toThrow(ToolArgsError);
+    expect(stub.listBugs).not.toHaveBeenCalled();
   });
 });
 
