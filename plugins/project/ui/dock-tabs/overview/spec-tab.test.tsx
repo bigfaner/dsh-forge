@@ -393,8 +393,10 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         })
       })
       const docs = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
-      expect(docs.textContent).toContain('文档（5 篇）') // 本体 1 + review/ + 2 嵌套文件 + walkthrough/
-      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/review"]')!.textContent).toContain('review（目录）')
+      expect(docs.textContent).toContain('文档（3 篇）') // 本体 1 + 2 嵌套文件；目录行不入列
+      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/review"]')).toBeNull()
+      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/walkthrough"]')).toBeNull()
+      expect(docs.querySelector('[data-dswf-ov-spec-file-open=".forge/specs/spec-a/review/report.md"]')!.textContent).toContain('review/report.md')
       const nested = docs.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-file-open=".forge/specs/spec-a/walkthrough/record.md"]')!
       expect(nested.textContent).toContain('walkthrough/record.md')
       await act(async () => {
@@ -410,19 +412,16 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       expect(host.querySelector('[data-dswf-ov-spec-file]')).toBeNull()
     })
 
-    it('混合目录形态：文件行 + 子目录行各自呈现、类型 tag 正确（子目录无查看入口）', async () => {
+    it('混合目录形态：只呈文档行，子目录不入列（空子目录不产生任何行）', async () => {
       const host = await renderWithFiles({
         entries: [
           { name: 'design', path: 'Z:/ws/.forge/specs/spec-a/design', kind: 'dir' },
           { name: 'notes.md', path: 'Z:/ws/.forge/specs/spec-a/notes.md', kind: 'file' },
         ],
       })
-      const dirRow = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/design"]')
-      expect(dirRow).not.toBeNull()
-      expect(dirRow!.textContent).toContain('design（目录）')
-      expect(dirRow!.hasAttribute('data-dswf-ov-spec-file-open')).toBe(false)
-      expect(dirRow!.tagName).toBe('DIV')
-      expect(dirRow!.querySelector('[data-dswf-ov-spec-file-external]')).toBeNull()
+      const docs = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
+      expect(docs.textContent).toContain('文档（2 篇）') // 本体 1 + notes.md
+      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/design"]')).toBeNull()
       const fileRow = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/notes.md"]')
       expect(fileRow).not.toBeNull()
       expect(fileRow!.textContent).toContain('notes.md')

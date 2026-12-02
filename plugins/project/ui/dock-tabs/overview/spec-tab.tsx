@@ -143,7 +143,7 @@ export function specSessionRequest(
 
 /**
  * spec 目录其余条目列举（本体行与 spec.md 过滤——展开区文档清单与预填共用单源）。
- * 递归全子树（对齐提案子 tab）：name = 相对 specs/{slug}/ 的 posix 路径；子目录行入列后继续下钻。
+ * 递归全子树（对齐提案子 tab）：name = 相对 specs/{slug}/ 的 posix 路径；子目录不入列，只继续下钻——清单只呈文档。
  */
 async function loadSpecDirEntries(
   client: Pick<ForgeRpcClient, 'fs' | 'dirs'>,
@@ -165,8 +165,11 @@ async function loadSpecDirEntries(
     for (const entry of listing.entries) {
       const name = joinSpecFileRel(subRel, entry.name)
       if (subRel === '' && (entry.name === docBase || entry.name === 'spec.md')) continue
+      if (entry.kind === 'dir') {
+        await walk(name)
+        continue
+      }
       out.push({ name, rel: joinSpecFileRel(dirRel, name), kind: entry.kind })
-      if (entry.kind === 'dir') await walk(name)
     }
   }
   await walk('')
@@ -575,41 +578,26 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                                 目录列举失败（降级呈现）
                               </div>
                             ) : null}
-                            {extra.map((entry) => {
-                              const isDir = entry.kind === 'dir'
-                              const body = (
-                                <>
-                                  <span className="dswf-ov-doc-icon" aria-hidden="true">
-                                    {isDir ? '📁' : '📄'}
-                                  </span>
-                                  <span className="dswf-ov-doc-name">{entry.name}</span>
-                                  {isDir ? <span className="dswf-ov-doc-state">（目录）</span> : null}
-                                  {isDir ? null : (
-                                    <span className="dswf-ov-doc-arrow" aria-hidden="true">
-                                      ›
-                                    </span>
-                                  )}
-                                </>
-                              )
-                              return isDir ? (
-                                <div className="dswf-ov-doc is-static" key={entry.rel} data-dswf-ov-spec-file={entry.rel}>
-                                  {body}
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="dswf-ov-doc"
-                                  key={entry.rel}
-                                  data-dswf-ov-spec-file={entry.rel}
-                                  data-dswf-ov-spec-file-open={entry.rel}
-                                  onClick={() => {
-                                    onOpenDoc?.(specForgeDocRelOf(entry.rel))
-                                  }}
-                                >
-                                  {body}
-                                </button>
-                              )
-                            })}
+                            {extra.map((entry) => (
+                              <button
+                                type="button"
+                                className="dswf-ov-doc"
+                                key={entry.rel}
+                                data-dswf-ov-spec-file={entry.rel}
+                                data-dswf-ov-spec-file-open={entry.rel}
+                                onClick={() => {
+                                  onOpenDoc?.(specForgeDocRelOf(entry.rel))
+                                }}
+                              >
+                                <span className="dswf-ov-doc-icon" aria-hidden="true">
+                                  📄
+                                </span>
+                                <span className="dswf-ov-doc-name">{entry.name}</span>
+                                <span className="dswf-ov-doc-arrow" aria-hidden="true">
+                                  ›
+                                </span>
+                              </button>
+                            ))}
                           </>
                         )
                       })()}
