@@ -68,4 +68,23 @@ describe("to-design SKILL.md 文本契约", () => {
   it("写明 api 档位产出 design/api-handbook.md", () => {
     expect(doc).toContain("design/api-handbook.md");
   });
+
+  it("产物表：ui 档位出 design/ui-usage.md（ui-designer），api 档位出 design/api-usage.md（architect）", () => {
+    expect(doc).toContain("design/ui-usage.md");
+    expect(doc).toContain("design/api-usage.md");
+    expect(doc).toContain("ui-designer 产出");
+    expect(doc).toContain("architect 产出");
+    expect(doc).not.toContain("design/usage.md");
+  });
+
+  it("SOP 不越界：不含设计方法，只传递阶段规则；汇总前复核产物已生成", () => {
+    expect(doc).not.toContain("每个典型场景配一个完整示例");
+    expect(doc).not.toContain("## 设计原则");
+    expect(doc).toContain("指令须带上 Spec 状态段「设计与拆解规则」全文（核心原则：最小必要）");
+    expect(doc).toContain("汇总前按档位逐项核对下表产物已生成，缺项不成文");
+  });
+
+  it("只出设计文档时使用方式文档照出", () => {
+    expect(doc).toContain("只落 design/design.md 与档位对应的使用方式文档（ui-usage.md / api-usage.md）");
+  });
 });

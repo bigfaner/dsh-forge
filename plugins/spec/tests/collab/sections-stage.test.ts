@@ -159,8 +159,11 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     const lines = text.split("\n");
     expect(lines.slice(3)).toEqual([
       "【设计与拆解规则】",
+      "- **核心原则——最小必要**：只设计当前 spec 的 AC 所要求的东西，不为假想的将来预留，避免过度设计；好的设计必定优雅且简洁。",
       "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
-      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（design.md、wireframe.md、prototype\\、api-handbook.md）。`,
+      "- 设计站在使用方与调用方的角度：ui 档位出 ui-usage.md，api 档位出 api-usage.md（使用方式文档），以此检验设计好不好用。",
+      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（design.md、ui-usage.md、api-usage.md、wireframe.md、prototype\\、api-handbook.md）。`,
+      "- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。",
       "- 拆解任务用 to-tasks 技能。",
       "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
       "接下来可做：做设计；拆解任务；拆解后由用户指示是否执行任务。等用户下令。",
@@ -171,6 +174,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     expect(text).not.toContain("设计产物落");
     expect(text).not.toContain("design/");
+    expect(text).toContain("- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。");
     expect(text).toContain("- 拆解任务用 to-tasks 技能。");
   });
 
