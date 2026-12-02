@@ -145,6 +145,67 @@ describe("任务级去重判据（判例 fix-11 硬约束——brief + context �
   }
 });
 
+describe("fix 去重命中时 AC 补写", () => {
+  const makeReuseHit = async (acJson: string | null): Promise<{ srcId: string; r1TaskId: string }> => {
+    const src = await addTask(h.verbDeps, {
+      acceptanceCriteria: ["源判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature",
+    });
+    h.db
+      .prepare(`INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json,
+         scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+       VALUES ('t-seed-fix', 'alpha', 'fix-0', 'F', '', 'pending', '修 X', ?, NULL, '{"A":"1"}', ?, 'medium', ?, ?, ?)`)
+      .run(acJson, src.taskId, h.projectKey, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    return { srcId: src.taskId, r1TaskId: "t-seed-fix" };
+  };
+
+  const reuseInput = (projectKey: string) => ({
+    acceptanceCriteria: ["补写判据一", "补写判据二"],
+    projectKey, slug: "alpha", title: "F", type: "coding-fix" as const,
+    brief: "修 X", context: { A: "1" },
+    sourceTask: { slug: "alpha", localId: "1.1" }, blockSource: true as const,
+  });
+
+  it("既有卡 AC 为空 + 本次 AC 非空 → 补写 ac_json + update-ac 审计行（actor='core'）+ 回执 reused=true", async () => {
+    const { srcId, r1TaskId } = await makeReuseHit(null);
+    const before = h.events.emitted.length;
+    const r = await addTask(h.verbDeps, reuseInput(h.projectKey));
+    expect(r).toMatchObject({ taskId: r1TaskId, reused: true });
+    const row = h.db.prepare(`SELECT ac_json, fix_of_task_id FROM task_tasks WHERE id = ?`).get(r.taskId) as {
+      ac_json: string; fix_of_task_id: string;
+    };
+    expect(JSON.parse(row.ac_json)).toEqual(["补写判据一", "补写判据二"]);
+    expect(row.fix_of_task_id).toBe(srcId); // 复用既有行，零新卡
+    const rec = h.db
+      .prepare(`SELECT verb, payload_json, actor FROM task_records WHERE task_id = ? AND verb = 'update-ac'`)
+      .get(r.taskId) as { verb: string; payload_json: string; actor: string };
+    expect(rec.actor).toBe("core");
+    expect(JSON.parse(rec.payload_json)).toEqual(["补写判据一", "补写判据二"]);
+    expect(h.events.emitted.length).toBe(before + 1); // 补写后发射任务变更事件
+    expect((h.db.prepare(`SELECT COUNT(*) AS n FROM task_tasks`).get() as { n: number }).n).toBe(2);
+  });
+
+  it("既有卡 AC 为 '[]'（空数组 JSON）→ 同款补写", async () => {
+    await makeReuseHit("[]");
+    const r = await addTask(h.verbDeps, reuseInput(h.projectKey));
+    expect(r.reused).toBe(true);
+    const row = h.db.prepare(`SELECT ac_json FROM task_tasks WHERE id = ?`).get(r.taskId) as { ac_json: string };
+    expect(JSON.parse(row.ac_json)).toEqual(["补写判据一", "补写判据二"]);
+  });
+
+  it("既有卡 AC 已合格 → 不补写不发射（纯读零变更，回执 reused=true）", async () => {
+    await makeReuseHit(JSON.stringify(["既有判据"]));
+    const before = h.events.emitted.length;
+    const r = await addTask(h.verbDeps, reuseInput(h.projectKey));
+    expect(r).toMatchObject({ taskId: "t-seed-fix", reused: true });
+    expect(r.acBackfilled).toBeUndefined();
+    const row = h.db.prepare(`SELECT ac_json FROM task_tasks WHERE id = ?`).get(r.taskId) as { ac_json: string };
+    expect(JSON.parse(row.ac_json)).toEqual(["既有判据"]); // 既有 AC 不被覆盖
+    expect(h.events.emitted.length).toBe(before); // 零事件
+    const recs = h.db.prepare(`SELECT COUNT(*) AS n FROM task_records WHERE task_id = ? AND verb = 'update-ac'`).get(r.taskId) as { n: number };
+    expect(recs.n).toBe(0);
+  });
+});
+
 describe("fix 链 / 环 / before 守卫", () => {
   it("blockSource：等待边（fix-chain）+ 源 auto-block + auto-block 记录（actor='core'）", async () => {
     const src = await addTask(h.verbDeps, {acceptanceCriteria: ["验收判据"],  projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature" });

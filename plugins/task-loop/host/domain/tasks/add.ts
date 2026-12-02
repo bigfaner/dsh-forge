@@ -306,6 +306,8 @@ export interface AddTaskResult {
   readonly slug: string;
   readonly localId: string;
   readonly reused: boolean;
+  /** 内部标记：fix 去重命中时补写了既有卡 AC（回执仍 reused=true；调用点据此发射任务变更事件） */
+  readonly acBackfilled?: boolean;
   readonly beforeSuccessors?: readonly string[];
 }
 
@@ -332,10 +334,10 @@ function findReusableTask(
   sourceId: string,
   brief: string | undefined,
   context: Readonly<Record<string, string>> | undefined,
-): { id: string; slug: string; local_id: string } | undefined {
+): { id: string; slug: string; local_id: string; ac_json: string | null } | undefined {
   const active = db
-    .prepare<unknown[], { id: string; slug: string; local_id: string; brief: string | null; context_json: string | null }>(
-      `SELECT id, slug, local_id, brief, context_json FROM task_tasks
+    .prepare<unknown[], { id: string; slug: string; local_id: string; brief: string | null; context_json: string | null; ac_json: string | null }>(
+      `SELECT id, slug, local_id, brief, context_json, ac_json FROM task_tasks
        WHERE fix_of_task_id = ?
          AND task_status NOT IN ('completed', 'skipped', 'rejected')
        ORDER BY created_at, id LIMIT 1`,
@@ -350,6 +352,30 @@ function findReusableTask(
     return active;
   }
   return undefined;
+}
+
+/** fix 去重命中时的 AC 补写（既有卡 AC 为空——判据单源谓词判；本次 AC 合格 → 同事务
+ *  UPDATE ac_json + 追加 verb='update-ac' 审计行（actor='core'，写法照 update.ts）。
+ *  回执 reused 保持为 true，调用点据此发射任务变更事件） */
+function backfillReuseAc(
+  db: Database.Database,
+  now: string,
+  hit: { id: string; ac_json: string | null },
+  acceptanceCriteria: readonly string[] | undefined,
+): boolean {
+  if (acceptanceCriteria === undefined || acceptanceCriteriaIssue(acceptanceCriteria) !== undefined) return false;
+  const existing = hit.ac_json !== null ? (JSON.parse(hit.ac_json) as unknown) : undefined;
+  if (acceptanceCriteriaIssue(existing) === undefined) return false;
+  db.prepare(`UPDATE task_tasks SET ac_json = ?, updated_at = ? WHERE id = ?`).run(
+    JSON.stringify(acceptanceCriteria),
+    now,
+    hit.id,
+  );
+  db.prepare(
+    `INSERT INTO task_records (task_id, verb, payload_json, actor, created_at, updated_at)
+     VALUES (?, 'update-ac', ?, 'core', ?, ?)`,
+  ).run(hit.id, JSON.stringify(acceptanceCriteria), now, now);
+  return true;
 }
 
 /** task_tasks 行写入点（task_tasks 列面 v2——缺省 pending/medium 族；id 纯 UUID
@@ -452,13 +478,21 @@ export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise
       }
     }
 
-    // ③ 任务级去重（两级去重之一——纯读零变更）：同源且未终态 + brief 相等 +
+    // ③ 任务级去重（两级去重之一）：同源且未终态 + brief 相等 +
     //    context 键序无关规范化相等 → 复用既有行（reused=true；判例 fix-11 硬约束——
-    //    判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）
+    //    判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）；
+    //    既有卡 AC 为空而本次 AC 合格 → 同事务补写 ac_json + update-ac 审计行（回执仍 reused）
     if (source !== undefined) {
       const hit = findReusableTask(db, source.id, input.brief, input.context);
       if (hit !== undefined) {
-        return { taskId: hit.id, slug: hit.slug, localId: hit.local_id, reused: true };
+        const acBackfilled = backfillReuseAc(db, now, hit, input.acceptanceCriteria);
+        return {
+          taskId: hit.id,
+          slug: hit.slug,
+          localId: hit.local_id,
+          reused: true,
+          ...(acBackfilled ? { acBackfilled } : {}),
+        };
       }
     }
 
@@ -626,8 +660,8 @@ export async function addTask(deps: TasksVerbDeps, input: AddTaskInput): Promise
     };
   });
 
-  // 复用命中（纯读零变更）不发射；写路径事务提交后 emitTasksChanged
-  if (!result.reused) deps.events.emitTasksChanged(input.projectKey);
+  // 复用命中纯读不发射；去重补写 AC 时既有卡被更新（acBackfilled 标记），随事务提交发射
+  if (!result.reused || result.acBackfilled === true) deps.events.emitTasksChanged(input.projectKey);
   return result;
 }
 
@@ -938,6 +972,8 @@ export async function batchAddTasks(deps: TasksVerbDeps, input: BatchAddTasksInp
       if (source !== undefined) {
         const hit = findReusableTask(db, source.id, item.brief, item.context);
         if (hit !== undefined) {
+          // 命中复用同 addTask 单条：既有卡 AC 为空而本次 AC 合格 → 同事务补写（批面本就整批发射）
+          backfillReuseAc(db, now, hit, item.acceptanceCriteria);
           inserted.set(item.localId, { id: hit.id, status: "reused" });
           out.push({ localId: item.localId, status: "reused", taskId: hit.id, slug: hit.slug });
           continue;

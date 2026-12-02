@@ -136,6 +136,35 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中 + face
     expect(existing.taskId).toBeDefined();
   });
 
+  it("fix 去重命中且既有卡 AC 为空 → 同事务补写 ac_json + update-ac 审计行，回执仍 reused", async () => {
+    const src = await addTask(h.verbDeps, {
+      acceptanceCriteria: ["源判据"], projectKey: h.projectKey, slug: "alpha", title: "S", type: "coding-feature",
+    });
+    h.db
+      .prepare(`INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json,
+         scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
+       VALUES ('t-seed-fix', 'alpha', 'fix-0', 'F', '', 'pending', '同文', NULL, NULL, '{}', ?, 'medium', ?, ?, ?)`)
+      .run(src.taskId, h.projectKey, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    const r = await batchAddTasks(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: "alpha",
+      tasks: [
+        { acceptanceCriteria: ["批条补写判据"], localId: "fix-1", title: "F", type: "coding-fix", facets: ["api"],
+          brief: "同文", context: {}, sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.summary).toMatchObject({ added: 0, reused: 1 });
+    const row = h.db.prepare(`SELECT ac_json FROM task_tasks WHERE id = 't-seed-fix'`).get() as { ac_json: string };
+    expect(JSON.parse(row.ac_json)).toEqual(["批条补写判据"]); // 既有卡被补写，零新卡
+    const rec = h.db.prepare(`SELECT payload_json, actor FROM task_records WHERE task_id = 't-seed-fix' AND verb = 'update-ac'`).get() as {
+      payload_json: string;
+      actor: string;
+    };
+    expect(rec.actor).toBe("core");
+    expect(JSON.parse(rec.payload_json)).toEqual(["批条补写判据"]);
+  });
+
   it("批内重复 localId 拒全批（ERR_DUP_LOCAL_ID）", async () => {
     const err = await batchAddTasks(h.verbDeps, {
       projectKey: h.projectKey,
