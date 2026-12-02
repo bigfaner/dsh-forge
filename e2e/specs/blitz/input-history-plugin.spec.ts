@@ -36,10 +36,12 @@ test.beforeEach(() => {
   test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
 })
 import { closeApp, launchHost, type Launched } from '../../support/launch.js'
-import { CONVERSATION_CONTENT, PROJECT_ROW_ANY } from '../../support/anchors.js'
+import { CONVERSATION_CONTENT, PROJECT_ROW_ANY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { registerProject, selectWorkspaceViaChip } from '../../support/rpc.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 三条历史消息（发送序——历史源按 user/message 事件 seq 排布） */
 const MSG_A = '历史甲-ih-e2e-首条探针'

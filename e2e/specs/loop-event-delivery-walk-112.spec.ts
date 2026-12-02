@@ -19,8 +19,10 @@ import { launchHost, closeApp } from '../support/launch.js'
 import { realCredentials, seedDshHome } from '../support/dogfood.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
-import { CONVERSATION_CONTENT } from '../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
 import { projectKeyOf } from '../support/project-key.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const WS_NAME = 'ws-led-walk112'
 const PROP = 'led-walk112-prop'

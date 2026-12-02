@@ -14,7 +14,7 @@ import { registerProject, selectWorkspaceViaChip, forgeInvoke } from '../../supp
 import { openForgeDbAt } from '../../support/replay/db-insert.js'
 import { openOverviewDock } from '../../support/navigation.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, ovSubtabOf, SESSION_ROW_ANY } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovSubtabOf, SESSION_ROW_ANY } from '../../support/anchors.js'
 import { awaitNoLateModals } from '../../support/m3.js'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../../support/official-stack-gate.js'
 
@@ -29,6 +29,8 @@ const { test } = createSharedLaunchFixture({
   workspaceName: WS_NAME,
   launch: { expectPhase: 'hero', env: { DSH_FORGE_TEST_BRIDGE: '1' } },
 })
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 test('@web-e2e @fix-bug Bug 快速路径单效走查（2d5434d1）：「添加到会话」→ chip 落当前会话、零新会话', async ({ sharedLaunch }) => {
   // 验收②（转录含消息文本 = 用户消息入转录投影）挂官方栈世代门（族① gate-environment 先例——

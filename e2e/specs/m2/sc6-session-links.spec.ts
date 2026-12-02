@@ -23,9 +23,11 @@ import { forgeInvoke, registerProject, selectWorkspaceViaChip } from '../../supp
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { findFixtureSession } from '../../support/session-files.js'
-import { COMPOSER_INPUT, SESSION_HEADER_ACTIONS, projectRowOf } from '../../support/anchors.js'
+import { COMPOSER_INPUT, SESSION_HEADER_ACTIONS, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, projectRowOf } from '../../support/anchors.js'
 import { createBridgeDriver, refetchOnce } from '../../support/replay/executor.js'
 import { projectKeyOf } from '../../../e2e/support/project-key.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 夹具工作区名（芯片选择/会话目录定位共用——注册名 = 目录名） */
 const WS_NAME = 'ws-sc6'

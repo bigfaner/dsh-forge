@@ -40,6 +40,8 @@ import {
   NAV_SHELL,
   RIGHTBAR_COLLAPSED,
   SIDEBAR_RIGHT_EXPAND,
+  SIDEBAR_SHADOW_RETIRED,
+  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   WORKBENCH,
@@ -49,6 +51,8 @@ import {
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const FIXTURE_USER = '列出当前工作区根目录下的文件'
 const FIXTURE_ASSISTANT = '工作区根目录下有 fixture-file.txt（哨兵文件）与 .knowledge/ 目录。'

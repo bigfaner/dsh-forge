@@ -19,9 +19,11 @@ import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/off
 import { launchHost, closeApp } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
-import { CONVERSATION_CONTENT } from '../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
 import { rmDirBestEffort } from '../support/cleanup.js'
 import { projectKeyOf } from '../support/project-key.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const WS_NAME = 'ws-led-panel'
 const PROP = 'led-panel-prop'

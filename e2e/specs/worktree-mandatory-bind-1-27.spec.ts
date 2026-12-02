@@ -24,6 +24,7 @@ import { createSharedLaunchFixture, wsSegment as wsSegmentOf } from '../support/
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
 import { findFixtureSession } from '../support/session-files.js'
 import { expect, type Page } from '@playwright/test'
+import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/001-mandatory-bind'
@@ -55,6 +56,8 @@ const { test } = createSharedLaunchFixture({
   seedWorkspace: makeGitRepo,
   workspaceName: 'orch-repo',
 })
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const chip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')

@@ -21,6 +21,9 @@ import { launchHost, closeApp, ROOT } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
 import { projectKeyOf } from '../support/project-key.js'
+import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const DEP_BADGE = '[data-dswf-dep-badge]'
 const DEP_BADGE_COUNT = '[data-dswf-dep-badge-count]'

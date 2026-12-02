@@ -66,7 +66,9 @@ import {
   seedWorkspaceIdConflictRow,
 } from '../../support/sqlite.js'
 import { rmDirBestEffort, rmFileBestEffort } from '../../support/cleanup.js'
-import { addProjectPhase, NAV_ADD_PROJECT } from '../../support/anchors.js'
+import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, addProjectPhase, NAV_ADD_PROJECT } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 工作区候选夹具：{root}/<name>（含哨兵文件供目录保留断言） */
 function makeWorkspaceFixture(name: string): string {

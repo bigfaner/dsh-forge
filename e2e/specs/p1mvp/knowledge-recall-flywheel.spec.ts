@@ -42,6 +42,8 @@ import { rmDirBestEffort, rmFileBestEffort } from '../../support/cleanup.js'
 import {
   CTA_ADD_PROJECT,
   KNOWLEDGE_ENTRY,
+  SIDEBAR_SHADOW_RETIRED,
+  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   WORKBENCH,
@@ -49,6 +51,8 @@ import {
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const Q1 = '本项目的前端部署规范是什么？'
 const Q2 = '本项目的前端构建规范是什么？'

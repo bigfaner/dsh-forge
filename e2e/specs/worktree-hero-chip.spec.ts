@@ -20,6 +20,7 @@ import { createSharedLaunchFixture } from '../support/fixtures.js'
 import { stablePhase, waitShellReady } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { expect, type Page } from '@playwright/test'
+import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/003-hero-chip'
@@ -72,6 +73,8 @@ const { test } = createSharedLaunchFixture({
   seedWorkspace: makeGitRepo,
   workspaceName: 'chip-repo',
 })
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const heroChip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')

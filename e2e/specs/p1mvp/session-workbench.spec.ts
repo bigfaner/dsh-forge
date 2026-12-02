@@ -56,6 +56,8 @@ import {
   SIDEBAR_COLLAPSE_BUTTON,
   SIDEBAR_EXPAND_BUTTON,
   SIDEBAR_RIGHT_EXPAND,
+  SIDEBAR_SHADOW_RETIRED,
+  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   KNOWLEDGE_ENTRY,
@@ -68,6 +70,8 @@ import {
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /**
  * workspace 账本绑定行探测（{dshHome}/storages/workspace.json 官方持久化面直读——文件

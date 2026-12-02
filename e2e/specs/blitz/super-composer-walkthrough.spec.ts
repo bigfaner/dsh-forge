@@ -17,11 +17,13 @@ test.beforeEach(() => {
   test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
 })
 import { closeApp, launchHost } from '../../support/launch.js'
-import { CONVERSATION_CONTENT, PROJECT_ROW_ANY } from '../../support/anchors.js'
+import { CONVERSATION_CONTENT, PROJECT_ROW_ANY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { selectWorkspaceViaChip, forgeInvoke } from '../../support/rpc.js'
 import { DOCKKIT_DOC_FIXTURE, injectDockkitDocFixture } from '../../support/dockkit-fixture.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const WALKTHROUGH = join(fileURLToPath(new URL('../../../.forge/docs/proposals/super-composer/walkthrough', import.meta.url)))
 

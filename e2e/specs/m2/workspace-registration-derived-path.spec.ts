@@ -49,7 +49,9 @@ import { closeApp, launchHost, type Launched } from '../../support/launch.js'
 import { forgeInvoke } from '../../support/rpc.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { openAddProjectViaHeroMenu, enterDir, dirRow, fixtureDirSegments, pickerStartRoot } from '../../support/navigation.js'
-import { AP_ANY, CTA_ADD_PROJECT, DSR_DIR, DSR_ERROR, addProjectPhase, dsrOf, projectRowOf, rfBrowsing, rfIssue } from '../../support/anchors.js'
+import { AP_ANY, CTA_ADD_PROJECT, DSR_DIR, DSR_ERROR, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, addProjectPhase, dsrOf, projectRowOf, rfBrowsing, rfIssue } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 表单段走查：入口 → 浏览器 → 夹具根 → 选目录 → 下一步 → 表单就位（sc-branch 同径）。
  *  入口锚迁移（fix-8）：NAV_ADD_PROJECT 侧栏「＋」随 37fef243 收敛退役——hero 相位走

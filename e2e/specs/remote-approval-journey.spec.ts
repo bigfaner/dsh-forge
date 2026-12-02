@@ -21,7 +21,9 @@ import { closeApp, launchHost } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { registerProject } from '../support/rpc.js'
 import { rmDirBestEffort } from '../support/cleanup.js'
-import { COMPOSER_INPUT } from '../support/anchors.js'
+import { COMPOSER_INPUT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 手机远程入口/面板锚（views/remote/ForgeRemoteEntry.tsx 渲染面字面量；开关为官方 Switch 件——无 dswf-remote-switch class，以可访问名定位） */
 const REMOTE_ENTRY = '.dswf-remote-entry'

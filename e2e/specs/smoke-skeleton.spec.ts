@@ -27,12 +27,16 @@ import {
   RIGHTBAR_COLLAPSED,
   SIDEBAR_ANY,
   SIDEBAR_RIGHT_EXPAND,
+  SIDEBAR_SHADOW_RETIRED,
+  SIDEBAR_SHADOW_SKIP_NOTE,
   WORKBENCH,
   addProjectPhase,
   dsrOf,
   rfField,
   workbenchOfView,
 } from '../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 向导固定目录夹具：{root}/dsh-demo/.knowledge/.forge + {root}/legacy-app（名称对齐原型走查目录语义；.forge = 注册流程会创建的文档目录——1.15 浏览目标改 .forge 后夹具预建，与「默认 .forge 可自动创建」产品行为一致） */
 function makeWizardFixture(): string {

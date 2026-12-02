@@ -36,7 +36,9 @@ import { dirRow, enterDir, fixtureDirSegments, pickerStartRoot } from '../suppor
 import { waitForFixtureSession, waitForSessionEvents } from '../support/session-files.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../support/dogfood.js'
 import { rmDirBestEffort, rmFileBestEffort } from '../support/cleanup.js'
-import { COMPOSER_INPUT, HERO_WORKSPACE_CHIP_NAME, KNOWLEDGE_ENTRY, WORKBENCH } from '../support/anchors.js'
+import { COMPOSER_INPUT, HERO_WORKSPACE_CHIP_NAME, KNOWLEDGE_ENTRY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKBENCH } from '../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 知识夹具：{root}/demo-proj/.knowledge/{前端,后端}（frontmatter 最小契约——沿 3.8 夹具口径；

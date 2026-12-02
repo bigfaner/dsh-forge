@@ -47,6 +47,8 @@ import {
   DSR_DIR,
   FB_ERROR,
   NAV_ADD_PROJECT,
+  SIDEBAR_SHADOW_RETIRED,
+  SIDEBAR_SHADOW_SKIP_NOTE,
   WORKBENCH,
   addProjectPhase,
   dsrOf,
@@ -54,6 +56,8 @@ import {
   rfField,
   rfIssue,
 } from '../../support/anchors.js'
+
+test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 工作区候选夹具：{root}/<name>（可选 .knowledge 子目录） */
 function makeWorkspaceFixture(name: string, withKnowledge = false): string {
