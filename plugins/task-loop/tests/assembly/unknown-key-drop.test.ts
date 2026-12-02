@@ -17,7 +17,7 @@ const ROGUE = "__rogue_unknown_key__";
 
 /** 每员最小入参（工具层前置校验必填键；域级拒绝走失败 DTO 返回，不抛）+ 未知键 */
 const MIN_ARGS: Record<string, Record<string, unknown>> = {
-  add_tasks: { slug: "alpha", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"] }] },
+  add_tasks: { slug: "alpha", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] },
   submit_task: { slug: "alpha", local_id: "1", result: "blocked", blocked: { reason: "r", kind: "new-problem" }, ac_results: [{ met: true, evidence: "e" }] },
   review_task_ac: { slug: "alpha", local_id: "1", results: [{ criterion: "c1", met: true, evidence: "e" }] },
   query_task: { slug: "alpha", local_id: "1" },
@@ -112,7 +112,7 @@ describe("装配 12 员逐员可调用 + 返回值过各自 output.schema 官方
         .prepare(`UPDATE task_tasks SET task_status = 'in_progress', ac_json = ? WHERE slug = 'alpha' AND local_id = '1'`)
         .run(JSON.stringify(["c1"])); // review_task_ac 判据须逐字命中任务定义判据
       for (const tool of registered) {
-        const base = tool.name === "add_tasks" ? { slug: "alpha", tasks: [{ local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"] }] } : MIN_ARGS[tool.name]!;
+        const base = tool.name === "add_tasks" ? { slug: "alpha", tasks: [{ local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] } : MIN_ARGS[tool.name]!;
         const value = await tool.execute({ ...base, [ROGUE]: true }, exec); // 不抛 = 含未知键的调用不被拒绝
         const violations = validateJsonSchemaValue(tool.output.schema as never, value);
         expect({ tool: tool.name, violations }).toEqual({ tool: tool.name, violations: [] });

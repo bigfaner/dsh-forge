@@ -16,9 +16,9 @@ describe("RED1 收集制校验（非 fail-fast）+ 零落库", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "1", type: "coding-feature", facets: ["pure-logic"], title: "" }, // 缺 title
-        { localId: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["ghost"] }, // dependsOn 悬空
-        { localId: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], context: { K: 1 as unknown as string } }, // context 值非字符串
+        { acceptanceCriteria: ["验收判据"], localId: "1", type: "coding-feature", facets: ["pure-logic"], title: "" }, // 缺 title
+        { acceptanceCriteria: ["验收判据"], localId: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["ghost"] }, // dependsOn 悬空
+        { acceptanceCriteria: ["验收判据"], localId: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], context: { K: 1 as unknown as string } }, // context 值非字符串
       ],
     }).catch((e) => e);
     expect(err).toBeInstanceOf(BatchInvalidError);
@@ -35,13 +35,54 @@ describe("RED1 收集制校验（非 fail-fast）+ 零落库", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "1", title: "A", type: "coding-feature" }, // facets 缺席
-        { localId: "2", title: "B", type: "coding-feature", facets: [] }, // 空
-        { localId: "3", title: "C", type: "coding-feature", facets: ["quantum"] }, // 词表外
+        { acceptanceCriteria: ["验收判据"], localId: "1", title: "A", type: "coding-feature" }, // facets 缺席
+        { acceptanceCriteria: ["验收判据"], localId: "2", title: "B", type: "coding-feature", facets: [] }, // 空
+        { acceptanceCriteria: ["验收判据"], localId: "3", title: "C", type: "coding-feature", facets: ["quantum"] }, // 词表外
       ],
     }).catch((e) => e);
     const errors = (err as BatchInvalidError).data.errors;
     expect(errors.map((e) => e.code)).toEqual(["ERR_FACETS_REQUIRED", "ERR_FACETS_REQUIRED", "ERR_FACETS_INVALID"]);
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
+});
+
+describe("AC 建卡门（收集制——ERR_AC_REQUIRED，判据单源谓词）", () => {
+  it("缺席/空数组/空白条目逐项收集，message 区分两类 + 零落库", async () => {
+    const err = await batchAddTasks(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: "alpha",
+      tasks: [
+        { localId: "1", title: "A", facets: ["pure-logic"] }, // AC 缺席
+        { localId: "2", title: "B", facets: ["pure-logic"], acceptanceCriteria: [] }, // 空数组
+        { localId: "3", title: "C", facets: ["pure-logic"], acceptanceCriteria: ["合格判据", "   "] }, // 空白条目
+      ],
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(BatchInvalidError);
+    const errors = (err as BatchInvalidError).data.errors;
+    expect(errors).toHaveLength(3);
+    for (const e of errors) {
+      expect(e).toMatchObject({ field: "acceptanceCriteria", code: "ERR_AC_REQUIRED", fixHint: expect.any(String) });
+    }
+    expect(errors[0].message).toContain("缺席或为空数组");
+    expect(errors[1].message).toContain("缺席或为空数组");
+    expect(errors[2].message).toContain("第 2 条为空白");
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
+
+  it("多任务 AC 不合规一次报全（各自 index/localId）+ 零落库", async () => {
+    const err = await batchAddTasks(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: "alpha",
+      tasks: [
+        { localId: "a", title: "A", facets: ["pure-logic"], acceptanceCriteria: ["\t"] },
+        { localId: "b", title: "B", facets: ["pure-logic"], acceptanceCriteria: ["合格判据"] },
+        { localId: "c", title: "C", facets: ["pure-logic"] },
+      ],
+    }).catch((e) => e);
+    const errors = (err as BatchInvalidError).data.errors;
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatchObject({ index: 0, code: "ERR_AC_REQUIRED" });
+    expect(errors[1]).toMatchObject({ index: 2, code: "ERR_AC_REQUIRED" });
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 });
@@ -52,8 +93,8 @@ describe("RED2 批内环", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "a", title: "A", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["b"] },
-        { localId: "b", title: "B", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["a"] },
+        { acceptanceCriteria: ["验收判据"], localId: "a", title: "A", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["b"] },
+        { acceptanceCriteria: ["验收判据"], localId: "b", title: "B", type: "coding-feature", facets: ["pure-logic"], dependsOn: ["a"] },
       ],
     }).catch((e) => e);
     const errors = (err as BatchInvalidError).data.errors;
@@ -74,9 +115,9 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中 + face
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "a", title: "A", type: "coding-feature", facets: ["ui"], dependsOn: ["b"] },
-        { localId: "b", title: "B", type: "coding-feature", facets: ["ui"] },
-        { localId: "c", title: "C", type: "coding-feature", facets: ["pure-logic"], before: ["a"] },
+        { acceptanceCriteria: ["验收判据"], localId: "a", title: "A", type: "coding-feature", facets: ["ui"], dependsOn: ["b"] },
+        { acceptanceCriteria: ["验收判据"], localId: "b", title: "B", type: "coding-feature", facets: ["ui"] },
+        { acceptanceCriteria: ["验收判据"], localId: "c", title: "C", type: "coding-feature", facets: ["pure-logic"], before: ["a"] },
       ],
     });
     expect(r.ok).toBe(true);
@@ -100,8 +141,8 @@ describe("RED3 全过批：两遍式单事务落库 + reused 按条命中 + face
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "a", title: "A", type: "coding-feature", facets: ["pure-logic"] },
-        { localId: "a", title: "A-dup", type: "coding-feature", facets: ["pure-logic"] },
+        { acceptanceCriteria: ["验收判据"], localId: "a", title: "A", type: "coding-feature", facets: ["pure-logic"] },
+        { acceptanceCriteria: ["验收判据"], localId: "a", title: "A-dup", type: "coding-feature", facets: ["pure-logic"] },
       ],
     }).catch((e) => e);
     expect((err as BatchInvalidError).data.errors[0]).toMatchObject({ code: "ERR_DUP_LOCAL_ID" });
@@ -115,9 +156,9 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "1", title: "A", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["Z:\\abs\\path.ts"] } },
-        { localId: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], scope: { touched: ["x.ts"] } as never },
-        { localId: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["a.ts"], modified: ["a.ts"] } },
+        { acceptanceCriteria: ["验收判据"], localId: "1", title: "A", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["Z:\\abs\\path.ts"] } },
+        { acceptanceCriteria: ["验收判据"], localId: "2", title: "B", type: "coding-feature", facets: ["pure-logic"], scope: { touched: ["x.ts"] } as never },
+        { acceptanceCriteria: ["验收判据"], localId: "3", title: "C", type: "coding-feature", facets: ["pure-logic"], scope: { created: ["a.ts"], modified: ["a.ts"] } },
       ],
     }).catch((e) => e);
     const errors = (err as BatchInvalidError).data.errors;
@@ -131,8 +172,8 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "fix-1", title: "F1", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true },
-        { localId: "disc-1", title: "F2", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId } },
+        { acceptanceCriteria: ["验收判据"], localId: "fix-1", title: "F1", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true },
+        { acceptanceCriteria: ["验收判据"], localId: "disc-1", title: "F2", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId } },
       ],
     });
     expect(r.ok).toBe(true);
@@ -158,7 +199,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "fix-7", title: "F7", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true },
+        { acceptanceCriteria: ["验收判据"], localId: "fix-7", title: "F7", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: sourceLocalId }, blockSource: true },
       ],
     }).catch((e) => e);
     expect((err as BatchInvalidError).data.errors[0]).toMatchObject({ code: "ERR_CHAIN_DEPTH_EXCEEDED" });
@@ -175,7 +216,7 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "fix-7", title: "F7b", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: "disc-1" }, blockSource: true },
+        { acceptanceCriteria: ["验收判据"], localId: "fix-7", title: "F7b", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: "disc-1" }, blockSource: true },
       ],
     });
     expect(r2.ok).toBe(true);
@@ -187,8 +228,8 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
       projectKey: h.projectKey,
       slug: "alpha",
       tasks: [
-        { localId: "f1", title: "F", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true },
-        { localId: "x1", title: "D", type: "coding-enhancement", facets: ["pure-logic"], sourceTask: { slug: "alpha", localId: src.localId } },
+        { acceptanceCriteria: ["验收判据"], localId: "f1", title: "F", type: "coding-fix", facets: ["api"], sourceTask: { slug: "alpha", localId: src.localId }, blockSource: true },
+        { acceptanceCriteria: ["验收判据"], localId: "x1", title: "D", type: "coding-enhancement", facets: ["pure-logic"], sourceTask: { slug: "alpha", localId: src.localId } },
       ],
     }).catch((e) => e);
     const errors = (err as BatchInvalidError).data.errors;

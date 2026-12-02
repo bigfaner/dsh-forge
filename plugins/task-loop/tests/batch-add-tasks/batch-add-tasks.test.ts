@@ -26,9 +26,9 @@ describe("收集制校验（非 fail-fast）+ 零落库", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", expert: "feature-builder", facets: ["pure-logic"] }, // 缺 title
-        { local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["ghost"] }, // 悬空引用
-        { local_id: "3", title: "C", expert: "feature-builder", facets: ["pure-logic"], context: ["K without V"] }, // context 非法 KEY=VALUE
+        { acceptance_criteria: ["验收判据"], local_id: "1", expert: "feature-builder", facets: ["pure-logic"] }, // 缺 title
+        { acceptance_criteria: ["验收判据"], local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["ghost"] }, // 悬空引用
+        { acceptance_criteria: ["验收判据"], local_id: "3", title: "C", expert: "feature-builder", facets: ["pure-logic"], context: ["K without V"] }, // context 非法 KEY=VALUE
       ],
     });
     expect(r.ok).toBe(false);
@@ -44,8 +44,8 @@ describe("收集制校验（非 fail-fast）+ 零落库", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", expert: "feature-builder" }, // facets 缺席
-        { local_id: "2", title: "B", expert: "feature-builder", facets: [] }, // 空数组
+        { acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "feature-builder" }, // facets 缺席
+        { acceptance_criteria: ["验收判据"], local_id: "2", title: "B", expert: "feature-builder", facets: [] }, // 空数组
       ],
     });
     expect(r.ok).toBe(false);
@@ -55,14 +55,14 @@ describe("收集制校验（非 fail-fast）+ 零落库", () => {
     expect(errors[1]).toMatchObject({ index: 1, field: "facets", code: "ERR_FACETS_REQUIRED" });
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
     await expect(
-      exec({ slug: "alpha", tasks: [{ local_id: "3", title: "C", expert: "feature-builder", facets: ["ui", "quantum"] }] }),
+      exec({ slug: "alpha", tasks: [{ acceptance_criteria: ["验收判据"], local_id: "3", title: "C", expert: "feature-builder", facets: ["ui", "quantum"] }] }),
     ).rejects.toThrow(ToolArgsError);
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 
   it("入参前置校验（defineTool）：slug 缺席/非字符串即拒 ToolArgsError，执行体不触达", async () => {
-    await expect(exec({ tasks: [{ local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(ToolArgsError);
-    await expect(exec({ slug: 123, tasks: [{ local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(/slug/);
+    await expect(exec({ tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(ToolArgsError);
+    await expect(exec({ slug: 123, tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] })).rejects.toThrow(/slug/);
     expect(countRows(h, "task_tasks", "alpha")).toBe(0);
   });
 
@@ -72,13 +72,39 @@ describe("收集制校验（非 fail-fast）+ 零落库", () => {
   });
 });
 
+describe("AC 建卡门（ERR_AC_REQUIRED，信封 field=acceptance_criteria）", () => {
+  it("缺席/空数组/空白条目逐项收集 + local_id 回报 + message 区分两类 + 零落库", async () => {
+    const r = await exec({
+      slug: "alpha",
+      tasks: [
+        { local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"] }, // AC 缺席
+        { local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: [] }, // 空数组
+        { local_id: "3", title: "C", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["ok", " "] }, // 空白条目
+      ],
+    });
+    expect(r.ok).toBe(false);
+    const errors = r.errors as Array<{ index: number; local_id?: string; field: string; code: string; message: string; fix_hint: string }>;
+    expect(errors).toHaveLength(3);
+    for (const e of errors) {
+      expect(e).toMatchObject({ field: "acceptance_criteria", code: "ERR_AC_REQUIRED", local_id: expect.any(String), fix_hint: expect.any(String) });
+    }
+    expect(errors[0]).toMatchObject({ index: 0, local_id: "1" });
+    expect(errors[1]).toMatchObject({ index: 1, local_id: "2" });
+    expect(errors[2]).toMatchObject({ index: 2, local_id: "3" });
+    expect(errors[0].message).toContain("缺席或为空数组");
+    expect(errors[1].message).toContain("缺席或为空数组");
+    expect(errors[2].message).toContain("第 2 条为空白");
+    expect(countRows(h, "task_tasks", "alpha")).toBe(0);
+  });
+});
+
 describe("批内环 + 重复 local_id", () => {
   it("批内 A↔B 环 → ERR_DEPENDENCY_CYCLE 一次性指出 + 零落库", async () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "a", title: "A", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["b"] },
-        { local_id: "b", title: "B", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["a"] },
+        { acceptance_criteria: ["验收判据"], local_id: "a", title: "A", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["b"] },
+        { acceptance_criteria: ["验收判据"], local_id: "b", title: "B", expert: "feature-builder", facets: ["pure-logic"], depends_on: ["a"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -93,8 +119,8 @@ describe("批内环 + 重复 local_id", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "a", title: "A", expert: "feature-builder", facets: ["pure-logic"] },
-        { local_id: "a", title: "A-dup", expert: "feature-builder", facets: ["pure-logic"] },
+        { acceptance_criteria: ["验收判据"], local_id: "a", title: "A", expert: "feature-builder", facets: ["pure-logic"] },
+        { acceptance_criteria: ["验收判据"], local_id: "a", title: "A-dup", expert: "feature-builder", facets: ["pure-logic"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -120,9 +146,9 @@ describe("n=1 与 n≥1 同一实现：全过批两遍式单事务落库", () =>
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], brief: "同文", context: [], fix_of: { slug: "alpha", local_id: src.localId } },
-        { local_id: "b", title: "B", expert: "feature-builder", facets: ["api"], depends_on: ["fix-1"] }, // 批内互引（含 reused 行）
-        { local_id: "c", title: "C", expert: "feature-builder", facets: ["pure-logic"] },
+        { acceptance_criteria: ["验收判据"], local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], brief: "同文", context: [], fix_of: { slug: "alpha", local_id: src.localId } },
+        { acceptance_criteria: ["验收判据"], local_id: "b", title: "B", expert: "feature-builder", facets: ["api"], depends_on: ["fix-1"] }, // 批内互引（含 reused 行）
+        { acceptance_criteria: ["验收判据"], local_id: "c", title: "C", expert: "feature-builder", facets: ["pure-logic"] },
       ],
     });
     expect(r.ok).toBe(true);
@@ -161,9 +187,9 @@ describe("scope / context 形制逐条精确 + 零落库", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], scope: { created: ["Z:\\abs\\path.ts"] } },
-        { local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], scope: { touched: ["x.ts"] } },
-        { local_id: "3", title: "C", expert: "feature-builder", facets: ["pure-logic"], scope: { created: ["a.ts"], modified: ["a.ts"] } },
+        { acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], scope: { created: ["Z:\\abs\\path.ts"] } },
+        { acceptance_criteria: ["验收判据"], local_id: "2", title: "B", expert: "feature-builder", facets: ["pure-logic"], scope: { touched: ["x.ts"] } },
+        { acceptance_criteria: ["验收判据"], local_id: "3", title: "C", expert: "feature-builder", facets: ["pure-logic"], scope: { created: ["a.ts"], modified: ["a.ts"] } },
       ],
     });
     expect(r.ok).toBe(false);
@@ -179,7 +205,7 @@ describe("scope / context 形制逐条精确 + 零落库", () => {
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], context: ["K=1", "K=2"] },
+        { acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], context: ["K=1", "K=2"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -198,7 +224,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } },
+        { acceptance_criteria: ["验收判据"], local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } },
       ],
     });
     expect(r.ok).toBe(true);
@@ -221,7 +247,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "disc-1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+        { acceptance_criteria: ["验收判据"], local_id: "disc-1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
       ],
     });
     expect(r.ok).toBe(true);
@@ -238,8 +264,8 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "f1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } },
-        { local_id: "d1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+        { acceptance_criteria: ["验收判据"], local_id: "f1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } },
+        { acceptance_criteria: ["验收判据"], local_id: "d1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
       ],
     });
     expect(r.ok).toBe(false);
@@ -268,7 +294,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "fix-7", title: "F7", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: sourceLocalId } },
+        { acceptance_criteria: ["验收判据"], local_id: "fix-7", title: "F7", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: sourceLocalId } },
       ],
     });
     expect(r.ok).toBe(false);
@@ -294,7 +320,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "fix-2", title: "F2", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: "disc-1" } },
+        { acceptance_criteria: ["验收判据"], local_id: "fix-2", title: "F2", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: "disc-1" } },
       ],
     });
     expect(r.ok).toBe(true);
@@ -307,7 +333,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "disc-1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
+        { acceptance_criteria: ["验收判据"], local_id: "disc-1", title: "D", expert: "refactor-surgeon", facets: ["pure-logic"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } },
       ],
     });
     expect(r.ok).toBe(false);
@@ -330,7 +356,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const src = await completedSource();
     const r = await exec({
       slug: "alpha",
-      tasks: [{ local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } }],
+      tasks: [{ acceptance_criteria: ["验收判据"], local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId } }],
     });
     expect(r.ok).toBe(false);
     expect((r.errors as Array<{ code: string; fix_hint: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_TERMINAL" });
@@ -346,7 +372,7 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     const src = await completedSource();
     const r = await exec({
       slug: "alpha",
-      tasks: [{ local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
+      tasks: [{ acceptance_criteria: ["验收判据"], local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
     });
     expect(r.ok).toBe(true);
     const srcStatus = h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(src.taskId) as { task_status: string };
@@ -362,12 +388,12 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     h.db.prepare(`UPDATE task_tasks SET task_status = 'in_progress' WHERE id = ?`).run(src.taskId);
     const disc = await exec({
       slug: "alpha",
-      tasks: [{ local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
+      tasks: [{ acceptance_criteria: ["验收判据"], local_id: "disc-1", title: "D", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: false } }],
     });
     expect(disc.ok).toBe(true);
     const fix = await exec({
       slug: "alpha",
-      tasks: [{ local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } }],
+      tasks: [{ acceptance_criteria: ["验收判据"], local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } }],
     });
     expect(fix.ok).toBe(false);
     expect((fix.errors as Array<{ code: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_IN_PROGRESS" });
@@ -379,8 +405,8 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     const r = await exec({
       slug: "alpha",
       tasks: [
-        { local_id: "1", title: "A", facets: ["pure-logic"] },
-        { local_id: "2", title: "B", facets: ["pure-logic"] },
+        { acceptance_criteria: ["验收判据"], local_id: "1", title: "A", facets: ["pure-logic"] },
+        { acceptance_criteria: ["验收判据"], local_id: "2", title: "B", facets: ["pure-logic"] },
       ],
     });
     expect(r.ok).toBe(false);
@@ -394,7 +420,7 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
   it("键形制非法（^[a-z][a-z0-9-]*$ 之外）逐项收集（ERR_EXPERT_INVALID）", async () => {
     const r = await exec({
       slug: "alpha",
-      tasks: [{ local_id: "1", title: "A", expert: "Bad_Key", facets: ["pure-logic"] }],
+      tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "Bad_Key", facets: ["pure-logic"] }],
     });
     expect(r.ok).toBe(false);
     expect((r.errors as Array<{ code: string }>)[0]).toMatchObject({ field: "expert", code: "ERR_EXPERT_INVALID" });
@@ -414,7 +440,7 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     const r = (await tool.execute(
       {
         slug: "alpha",
-        tasks: [{ local_id: "1", title: "A", expert: "ghost-key", facets: ["pure-logic"] }],
+        tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "ghost-key", facets: ["pure-logic"] }],
       },
       {},
     )) as { ok: boolean; errors?: Array<{ code: string; message: string }> };
@@ -432,7 +458,7 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     };
     const present = createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey, expertsOf: () => stubExperts });
     const r1 = (await present.execute(
-      { slug: "alpha", tasks: [{ local_id: "1", title: "A", expert: "ui-craftsman", facets: ["pure-logic"] }] },
+      { slug: "alpha", tasks: [{ acceptance_criteria: ["验收判据"], local_id: "1", title: "A", expert: "ui-craftsman", facets: ["pure-logic"] }] },
       {},
     )) as { ok: boolean };
     expect(r1.ok).toBe(true);
@@ -440,7 +466,7 @@ describe("expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     expect(row.expert).toBe("ui-craftsman");
     const absent = createAddTasksTool({ tasks: service, resolveProjectKey: () => h.projectKey, expertsOf: () => undefined });
     const r2 = (await absent.execute(
-      { slug: "alpha", tasks: [{ local_id: "2", title: "B", expert: "not-registered-anywhere", facets: ["pure-logic"] }] },
+      { slug: "alpha", tasks: [{ acceptance_criteria: ["验收判据"], local_id: "2", title: "B", expert: "not-registered-anywhere", facets: ["pure-logic"] }] },
       {},
     )) as { ok: boolean };
     expect(r2.ok).toBe(true);

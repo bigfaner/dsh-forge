@@ -708,7 +708,18 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
     if (typeof item.title !== "string" || item.title.trim() === "") {
       fail("title", "ERR_FIELD_REQUIRED", "title 缺席或空白", "title 为必填非空字符串");
     }
-    // 2b. facets（必填非空 + 封闭词表——强制域判定的建卡约束面）
+    // 2b. AC 建卡门（判据单源谓词——缺席/空数组/空白条目收集拒，与 addTask 单条同门；
+    //     收集制保持一次报全，错误信封带该项 index + localId）
+    const acIssue = acceptanceCriteriaIssue(item.acceptanceCriteria);
+    if (acIssue !== undefined) {
+      fail(
+        "acceptanceCriteria",
+        "ERR_AC_REQUIRED",
+        acIssue,
+        "acceptance_criteria 必填非空——缺席/空数组/含空白条目均拒，逐条写可验证的验收判据文本",
+      );
+    }
+    // 2c. facets（必填非空 + 封闭词表——强制域判定的建卡约束面）
     if (!Array.isArray(item.facets) || item.facets.length === 0) {
       fail("facets", "ERR_FACETS_REQUIRED", "facets 缺席或为空", "facets 必填非空——声明交付触及的运行期装配面，取值限于强制域封闭词表");
     } else {

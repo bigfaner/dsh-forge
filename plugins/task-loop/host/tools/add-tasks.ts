@@ -415,6 +415,7 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
   title: "title",
   expert: "expert",
   facets: "facets",
+  acceptanceCriteria: "acceptance_criteria",
   brief: "brief",
   context: "context",
   scope: "scope",
