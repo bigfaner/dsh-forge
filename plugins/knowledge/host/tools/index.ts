@@ -70,12 +70,10 @@ export type {
   ToolSessionFace,
   ToolSessionHeaderFace,
 } from './faces.js'
-export { parseSearchArgs } from './search.js'
 export type { SearchToolArgs } from './search.js'
 export { deriveTurnContext } from './session.js'
 export { parseReadAbstractArgs } from './read-abstract.js'
 export type { ReadAbstractToolArgs } from './read-abstract.js'
-export { parseWriteArgs } from './write.js'
 export type { WriteToolArgs } from './write.js'
 export { parseReadArgs } from './read.js'
 export type { ReadToolArgs } from './read.js'

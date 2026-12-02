@@ -6,71 +6,112 @@
 // { hint, hits }（hint = 单条检索说明字符串，承载编排裁决与零命中动作指引，无则 null；
 // 命中行已带 summary——检索主流程不经 read_abstract）。retry 参数维持现役：标记换词
 // 重试调用，仍零命中时 hint 明示不要再检索。
+// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
+// 推导（InferValue）；成功支顶层 additionalProperties:false，嵌套命中行对象开放。入参
+// 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
+// 执行点——limit 为正整数（作者方言无 minimum）。
 import { randomUUID } from 'node:crypto'
+import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
 import type { SearchHit, SearchQuery } from '../service/types.js'
-import type { KnowledgeToolDefinition, ToolExecFace } from './faces.js'
+import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
 import { sessionContextOf, unboundSessionError } from './session.js'
 
-/** agent 面参数（snake_case = dsh tool 惯例；键集 = domain_prefix/text/limit/retry——keywords 退役） */
-export interface SearchToolArgs {
-  readonly domain_prefix?: string
-  readonly text?: string
-  readonly limit?: number
-  /** 本次调用是换词重试（首查省略/传 false）——影响零命中 hint 的动作指引 */
-  readonly retry?: boolean
+/** 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导；全可选，keywords 退役） */
+const SEARCH_PARAMETERS = {
+  domain_prefix: {
+    type: 'string',
+    description:
+      'Optional domain path prefix (e.g. "backend/api") picked from the <knowledge-domains> block; omit if unsure. Dropped automatically on zero hits (retry without it, noted in the hint).',
+  },
+  text: {
+    type: 'string',
+    description:
+      'Free-text query — matched against entry titles, summaries and keywords (BM25); short terms or phrases work best, not full question sentences.',
+  },
+  limit: {
+    type: 'integer',
+    description: 'Cap on selected hits returned after rerank (default 3).',
+  },
+  retry: {
+    type: 'boolean',
+    description:
+      'Set true when this call is a reworded retry. On zero hits the hint then instructs you to stop searching instead of retrying again.',
+  },
+} as const
+
+type SearchToolArgs = InferArgs<typeof SEARCH_PARAMETERS>
+export type { SearchToolArgs }
+
+/** 输出 schema（ValueSchemaSpec 方言——顶层严格，嵌套命中行对象开放；hit 七字段必填） */
+const SEARCH_OUTPUT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    hint: {
+      oneOf: [{ type: 'string' }, { type: 'null' }],
+      required: true,
+      description: 'single search note: orchestration facts and zero-hit action guidance — read before the hits',
+    },
+    hits: {
+      type: 'array',
+      required: true,
+      description: 'Reranked hits (score descending, at most limit rows) — every row already carries the summary.',
+      items: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          entryId: {
+            type: 'integer',
+            required: true,
+            description: 'index rowid (diagnostic only — not the knowledge_read key)',
+          },
+          frontmatterId: {
+            type: 'string',
+            required: true,
+            description: 'stable slug id — the unified identity key across knowledge tools (knowledge_read / knowledge_read_abstract)',
+          },
+          title: { type: 'string', required: true },
+          summary: { type: 'string', required: true },
+          domainPath: { type: 'string', required: true },
+          score: { type: 'number', required: true },
+          effectiveRank: {
+            type: 'number',
+            required: true,
+            description: 'admission rank: 1.0 confirmed / 0.6 unconfirmed / 0.4 conflict-isolated / 0.2 superseded-redirect',
+          },
+        },
+      },
+    },
+  },
+} as const
+
+type SearchToolValue = InferValue<typeof SEARCH_OUTPUT_SCHEMA>
+
+/** 单命中行（output.schema 推导的元素形状——SearchHit 结构镜像） */
+type HitRow = SearchToolValue['hits'][number]
+
+/** 方言外约束（执行点）：limit 为正整数（作者方言无 minimum） */
+function checkPositiveLimit(args: SearchToolArgs): void {
+  if (args.limit !== undefined && (!Number.isInteger(args.limit) || args.limit <= 0)) {
+    throw new Error('knowledge_search: limit must be a positive integer')
+  }
 }
 
-/** 参数防御性收窄（无 defineTool 包装——注册面不做 schema 前置校验，执行点自证） */
-export function parseSearchArgs(args: unknown): SearchToolArgs {
-  if (typeof args !== 'object' || args === null) throw new Error('knowledge_search: arguments must be an object')
-  const a = args as Record<string, unknown>
-  const out: { domain_prefix?: string; text?: string; limit?: number; retry?: boolean } = {}
-  if (a.domain_prefix !== undefined) {
-    if (typeof a.domain_prefix !== 'string') throw new Error('knowledge_search: domain_prefix must be a string')
-    out.domain_prefix = a.domain_prefix
-  }
-  if (a.text !== undefined) {
-    if (typeof a.text !== 'string') throw new Error('knowledge_search: text must be a string')
-    out.text = a.text
-  }
-  if (a.limit !== undefined) {
-    if (typeof a.limit !== 'number' || !Number.isInteger(a.limit) || a.limit <= 0) {
-      throw new Error('knowledge_search: limit must be a positive integer')
-    }
-    out.limit = a.limit
-  }
-  if (a.retry !== undefined) {
-    if (typeof a.retry !== 'boolean') throw new Error('knowledge_search: retry must be a boolean')
-    out.retry = a.retry
-  }
-  return out
-}
-
-/** 单命中行（摘要先行：标题/域/摘要/得分/rank——id 恒为 slug（frontmatterId），knowledge_read 的钥匙） */
-function renderHit(hit: SearchHit): string {
+/** 单命中行渲染（摘要先行：标题/域/摘要/得分/rank——id 恒为 slug（frontmatterId），knowledge_read 的钥匙） */
+function renderHit(hit: HitRow): string {
   return `- [${hit.domainPath}] ${hit.title} (${hit.frontmatterId}, score ${hit.score.toFixed(2)}, rank ${hit.effectiveRank.toFixed(1)}) — ${hit.summary}`
 }
 
 /** 查询回显行（诚实回执——回显查询词与过滤条件，零兜底：不注入建议） */
-function searchEcho(args: unknown): string {
+function searchEcho(args: SearchToolArgs): string {
   const parts: string[] = []
-  if (typeof args === 'object' && args !== null) {
-    const a = args as Record<string, unknown>
-    if (a.domain_prefix !== undefined) parts.push(`domain_prefix="${String(a.domain_prefix)}"`)
-    if (a.text !== undefined) parts.push(`text="${String(a.text)}"`)
-    if (a.limit !== undefined) parts.push(`limit=${String(a.limit)}`)
-    if (a.retry !== undefined) parts.push(`retry=${String(a.retry)}`)
-  }
+  if (args.domain_prefix !== undefined) parts.push(`domain_prefix="${args.domain_prefix}"`)
+  if (args.text !== undefined) parts.push(`text="${args.text}"`)
+  if (args.limit !== undefined) parts.push(`limit=${String(args.limit)}`)
+  if (args.retry !== undefined) parts.push(`retry=${String(args.retry)}`)
   return parts.length > 0 ? parts.join(', ') : 'no filters (all domains)'
-}
-
-/** 检索结果整体（hits + hint——单条检索说明，承载编排裁决与零命中动作指引） */
-export interface SearchOutcome {
-  /** 检索说明（单条；无 = null） */
-  readonly hint: string | null
-  /** rerank 后的精选命中（score 降序，至多 limit 条） */
-  readonly hits: readonly SearchHit[]
 }
 
 /** 单次检索尝试（text 词面 + 可选域前缀；limit 由 base 携带（缺省 3）——
@@ -105,65 +146,20 @@ function zeroHitHint(retry: boolean): string {
 }
 
 /** tool 定义工厂（deps 注入服务与解析器——纯函数体，无插件级状态） */
-export function createSearchTool(deps: KnowledgeToolDeps): KnowledgeToolDefinition {
-  return {
+export function createSearchTool(deps: KnowledgeToolDeps) {
+  return defineTool({
     name: 'knowledge_search',
     description:
       'Search the registered knowledge bases (all registered domains are covered). Optionally pick a domain first (domain_prefix from the <knowledge-domains> block, omit if unsure) and pass a free-text query — results are reranked by score and capped to limit (default 3). Every hit already carries the entry summary. On zero hits the hint tells you what to do: reword once with retry=true, or stop searching when told to. Read the hint before the hits.',
-    parameters: {
-      type: 'object',
-      properties: {
-        domain_prefix: {
-          type: 'string',
-          description:
-            'Optional domain path prefix (e.g. "backend/api") picked from the <knowledge-domains> block; omit if unsure. Dropped automatically on zero hits (retry without it, noted in the hint).',
-        },
-        text: {
-          type: 'string',
-          description:
-            'Free-text query — matched against entry titles, summaries and keywords (BM25); short terms or phrases work best, not full question sentences.',
-        },
-        limit: {
-          type: 'integer',
-          description: 'Cap on selected hits returned after rerank (default 3).',
-        },
-        retry: {
-          type: 'boolean',
-          description:
-            'Set true when this call is a reworded retry. On zero hits the hint then instructs you to stop searching instead of retrying again.',
-        },
-      },
-    },
+    parameters: SEARCH_PARAMETERS,
     output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          hint: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'single search note: orchestration facts and zero-hit action guidance — read before the hits' },
-          hits: {
-            type: 'array',
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                entryId: { type: 'integer', description: 'index rowid (diagnostic only — not the knowledge_read key)' },
-                frontmatterId: { type: 'string', description: 'stable slug id — the unified identity key across knowledge tools (knowledge_read / knowledge_read_abstract)' },
-                title: { type: 'string' },
-                summary: { type: 'string' },
-                domainPath: { type: 'string' },
-                score: { type: 'number' },
-                effectiveRank: { type: 'number', description: 'admission rank: 1.0 confirmed / 0.6 unconfirmed / 0.4 conflict-isolated / 0.2 superseded-redirect' },
-              },
-              required: ['entryId', 'frontmatterId', 'title', 'summary', 'domainPath', 'score', 'effectiveRank'],
-            },
-          },
-        },
-        required: ['hint', 'hits'],
+      schema: SEARCH_OUTPUT_SCHEMA,
+      render(args, value) {
+        return renderOutcome(args, value)
       },
-      render: renderOutcome,
     },
-    async execute(args: unknown, exec: ToolExecFace): Promise<SearchOutcome> {
-      const parsed = parseSearchArgs(args)
+    async execute(args: SearchToolArgs, exec: ToolExecFace): Promise<SearchToolValue> {
+      checkPositiveLimit(args)
       // 会话归因派生（roundtable2 B2——sessionContextOf 唯一派生点，每调用期现派生零缓存；
       // fail-soft 双 NULL + warn diag）
       const session = sessionContextOf(exec, deps.emit)
@@ -173,45 +169,47 @@ export function createSearchTool(deps: KnowledgeToolDeps): KnowledgeToolDefiniti
       // 调用锚：域弃重试与首发共用同 call（hint 为该逻辑调用的写时点结果事实——
       // annotateSearchHint 按此回填同 call 行 query_json 快照键）
       const callId = randomUUID()
-      const limit = parsed.limit ?? 3
+      const limit = args.limit ?? 3
       const base: Omit<SearchQuery, 'domainPrefix'> = {
         projectId,
         sessionId: session.sessionId,
         callId,
         limit,
-        ...(parsed.text !== undefined ? { text: parsed.text } : {}),
+        ...(args.text !== undefined ? { text: args.text } : {}),
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
         ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
       }
-      const isRetry = parsed.retry === true
+      const isRetry = args.retry === true
       const parts: string[] = []
 
-      const first = await searchAttempt(deps.knowledge.search.bind(deps.knowledge), base, parsed.domain_prefix)
+      const first = await searchAttempt(deps.knowledge.search.bind(deps.knowledge), base, args.domain_prefix)
       let merged = unionRerank(first, limit)
-      if (merged.length === 0 && parsed.domain_prefix !== undefined) {
+      if (merged.length === 0 && args.domain_prefix !== undefined) {
         const second = await searchAttempt(deps.knowledge.search.bind(deps.knowledge), base, undefined)
         const retried = unionRerank(second, limit)
         if (retried.length > 0) {
           parts.push(
-            `domain "${parsed.domain_prefix}" was dropped after zero hits; retried across all domains — ${retried.length} hit(s) found.`,
+            `domain "${args.domain_prefix}" was dropped after zero hits; retried across all domains — ${retried.length} hit(s) found.`,
           )
           merged = retried
         } else {
-          parts.push(`domain "${parsed.domain_prefix}" was dropped after zero hits; the retry across all domains found nothing.`)
+          parts.push(`domain "${args.domain_prefix}" was dropped after zero hits; the retry across all domains found nothing.`)
         }
       }
       if (merged.length === 0) parts.push(zeroHitHint(isRetry))
       const hint = parts.length > 0 ? parts.join(' ') : null
       // hint 落 query_json 快照键（零新列——写时点结果事实，回填同 call 行）
       if (hint !== null) deps.knowledge.annotateSearchHint({ callId, hint })
-      return { hint, hits: merged }
+      // SearchHit 与 output.schema 推导元素形状同构（additionalProperties:true 的宽记录
+      // 索引签名缺于服务类型面——形状收口在此，同 browse 先例）
+      return { hint, hits: merged as unknown as SearchToolValue['hits'] }
     },
-  }
+  })
 }
 
 /** 检索结果 → 模型可见文本（hint 行在前；零命中且无 hint = 诚实空回执，零兜底） */
-function renderOutcome(args: unknown, value: unknown): readonly { type: 'text'; text: string }[] {
-  const { hint, hits } = value as SearchOutcome
+function renderOutcome(args: SearchToolArgs, value: SearchToolValue): { type: 'text'; text: string }[] {
+  const { hint, hits } = value
   const lines = hint !== null ? [`hint: ${hint}`] : []
   if (hits.length === 0) {
     if (hint === null) {
