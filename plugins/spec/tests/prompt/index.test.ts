@@ -113,7 +113,7 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
   it('阶段机逐态表、边表与流程图不在常驻段（阶段规则归 forge:spec-state，合法边归 transition_spec 描述）', () => {
     expect(MAIN_RENDER).not.toContain('| 边 | 触发方 | 条件 |')
     expect(MAIN_RENDER).not.toContain('| 状态 | 含义 | 进入条件 |')
-    expect(MAIN_RENDER).not.toContain('mermaid')
+    expect(MAIN_RENDER).not.toContain('```mermaid')
     expect(MAIN_RENDER).not.toContain('Spec 状态机')
     // 行为规则保留
     expect(MAIN_RENDER).toContain('agent 只有在人类对该边显式授权后才可代写')
@@ -125,6 +125,17 @@ describe('renderSpecPipelineSection——唯一模式（四模板删远征两份
     expect(MAIN_RENDER).toContain('先在本轮响应消息正文里逐项写清背景、待裁决点与各选项的影响，再调 `ask_user_question` 把本轮全部待裁决项一次打包发出')
     expect(MAIN_RENDER).toContain('也不把一项裁决拆成多轮逐个提问')
     expect(renderSpecPipelineSection({ subagent: true })).not.toContain('裁决问询顺序')
+  })
+
+  it('解答疑问图为主文为辅 + 讲解代码以代码示例为主（主会话；子会话裁剪版不含）', () => {
+    expect(MAIN_RENDER).toContain('解答疑问——图为主、文为辅：回答用户的疑问时，先给一张 mermaid 图')
+    expect(MAIN_RENDER).toContain('一两句就能说清的简单疑问不强行配图')
+    expect(MAIN_RENDER).toContain('讲解代码——以代码示例为主：疑问涉及代码时，代码示例就是那张图')
+    expect(MAIN_RENDER).toContain('优先引用仓库里的真实代码，示意写法须标明是示意')
+    expect(MAIN_RENDER).toContain('mermaid 图与代码示例并用：图讲整体，代码讲细节')
+    const sub = renderSpecPipelineSection({ subagent: true })
+    expect(sub).not.toContain('解答疑问')
+    expect(sub).not.toContain('讲解代码')
   })
 
   it('常驻段瘦身（7.1）：大需求/里程诊断条目移除（迁 forge:spec-state 起步规则）；进入指引在（主会话；子会话裁剪版不含总纲词汇）', () => {
