@@ -146,7 +146,8 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     const children = Array.from({ length: 8 }, (_, i) => row(`t/c${String(i)}`, 10 - i))
     const text = renderKnowledgeDomainsSection([row('t', 100), ...children])
     expect(text).toContain('t — <无简介>')
-    expect(text).toContain('├─ c0') // 字典序最前者保留
+    // 本夹具条目数序与路径序一致，保留 c0 不可区分两种序；错位时见下一用例
+    expect(text).toContain('├─ c0')
     expect(text).not.toContain('c6')
     expect(text).toContain('… 还有 3 个子域')
   })
