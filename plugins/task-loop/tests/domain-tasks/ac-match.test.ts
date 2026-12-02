@@ -280,6 +280,30 @@ describe("service.matchAcSettlements（服务接线——每任务最新结算�
     const other = await svc.matchAcSettlements("other-project", ["判据一"]);
     expect(other.matches[0]).toMatchObject({ met: false, taskRefs: [] });
   });
+
+  it("容器限域（bug 4bbe41e3）：containerSlugs 在场 → 只聚合该容器任务结算，跨容器同文本判据不串 met", async () => {
+    const tA = seedTask(h, "spec-a", "1", { status: "completed" });
+    seedTask(h, "spec-b", "1", { status: "completed" }); // 同文本判据但未结算/未做
+    const { createSettlementRepo } = await import("../../host/db/repositories/settlement-repo.js");
+    createSettlementRepo(h.db).appendSettlement({
+      taskId: tA,
+      result: "success",
+      acResults: [{ criterion: "同文本判据", met: true }],
+      evidence: { summary: "s" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    const svc = createTasksService({ db: h.db, events: h.events, resolveWsPath: () => "." });
+    // 限域 spec-b：spec-a 的结算不串入 → unmet
+    const scopedB = await svc.matchAcSettlements(h.projectKey, ["同文本判据"], ["spec-b"]);
+    expect(scopedB.matches[0]).toMatchObject({ criterion: "同文本判据", met: false, taskRefs: [] });
+    expect(scopedB.unmatched).toEqual(["同文本判据"]);
+    // 限域 spec-a：本容器结算命中 → met
+    const scopedA = await svc.matchAcSettlements(h.projectKey, ["同文本判据"], ["spec-a"]);
+    expect(scopedA.matches[0]).toMatchObject({ criterion: "同文本判据", met: true, taskRefs: [ref("spec-a", "1")] });
+    // 缺省（第三参缺席）= 旧口径全容器聚合（向后兼容）
+    const unscoped = await svc.matchAcSettlements(h.projectKey, ["同文本判据"]);
+    expect(unscoped.matches[0]).toMatchObject({ met: true });
+  });
 });
 
 /**

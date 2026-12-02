@@ -19,9 +19,9 @@ export interface AcSettlementsAggregate {
   readonly unmatched: readonly string[];
 }
 
-/** task-loop forgeTasks.matchAcSettlements 聚合动词窄面 */
+/** task-loop forgeTasks.matchAcSettlements 聚合动词窄面（containerSlugs = 容器限域——bug 4bbe41e3） */
 export interface AcSettlementsFace {
-  matchAcSettlements(projectKey: string, criteria: readonly string[]): Promise<AcSettlementsAggregate>;
+  matchAcSettlements(projectKey: string, criteria: readonly string[], containerSlugs?: readonly string[]): Promise<AcSettlementsAggregate>;
 }
 
 /** AC 投影态（entities §3——不落库，查询期惰性现算直出） */

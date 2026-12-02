@@ -135,7 +135,7 @@ export async function advanceGoalsIfDue(deps: GoalVerbDeps, input: AdvanceGoalsI
   let aggregate: Awaited<ReturnType<AcSettlementsFace["matchAcSettlements"]>> | undefined;
   try {
     const face = deps.acSettlementsOf?.();
-    aggregate = face === undefined ? undefined : await face.matchAcSettlements(input.projectKey, allCriteria);
+    aggregate = face === undefined ? undefined : await face.matchAcSettlements(input.projectKey, allCriteria, [input.specSlug]);
   } catch {
     aggregate = undefined;
   }

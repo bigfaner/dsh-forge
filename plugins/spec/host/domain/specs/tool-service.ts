@@ -446,7 +446,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
           const face = deps.acSettlementsOf?.();
           if (face !== undefined) {
             degradedBy = "";
-            aggregate = await face.matchAcSettlements(projectKey, criteria);
+            aggregate = await face.matchAcSettlements(projectKey, criteria, [chain.spec.slug]);
           }
         } catch {
           aggregate = undefined;

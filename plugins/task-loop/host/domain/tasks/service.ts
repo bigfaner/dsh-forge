@@ -422,12 +422,18 @@ export function createTasksService(deps: TasksServiceDeps) {
    * 前缀命中发 aligned-by-prefix 诊断事件（onDiag 注入缝），投影照常。未达成判据并入
    * unmatched。
    */
-  async matchAcSettlements(projectKey: string, criteria: readonly string[]): Promise<AcSettlementsAggregate> {
+  async matchAcSettlements(projectKey: string, criteria: readonly string[], containerSlugs?: readonly string[]): Promise<AcSettlementsAggregate> {
+    // 容器限域（bug 4bbe41e3）：containerSlugs 在场 → 只聚合这些容器（task_tasks.slug）的
+    // 任务结算——跨容器同文本判据不再串 met；缺席 = 旧口径全容器聚合（向后兼容）。
+    const scoped = containerSlugs !== undefined;
+    if (scoped && containerSlugs.length === 0) {
+      return { matches: criteria.map((criterion) => ({ criterion, met: false, taskRefs: [] })), unmatched: [...criteria] };
+    }
     const rows = deps.db
       .prepare<unknown[], { id: string; slug: string; local_id: string; ac_json: string | null }>(
-        `SELECT id, slug, local_id, ac_json FROM task_tasks WHERE project_key = ? ORDER BY slug, local_id`,
+        `SELECT id, slug, local_id, ac_json FROM task_tasks WHERE project_key = ?${scoped ? ` AND slug IN (${containerSlugs.map(() => "?").join(", ")})` : ""} ORDER BY slug, local_id`,
       )
-      .all(projectKey);
+      .all(...(scoped ? [projectKey, ...containerSlugs] : [projectKey]));
     const slugs = [...new Set(rows.map((r) => r.slug))];
     const latest = settlements.latestSettlementsByTask(projectKey, slugs);
     const acByTask = new Map(latest.map((r) => [r.task_id, parseAcResults(r.ac_results_json)]));

@@ -101,11 +101,12 @@ async function createDemo(tools: SpecTools): Promise<void> {
 function stubTools(
   h: ReturnType<typeof harness>,
   rowsFor: (criteria: readonly string[], call: number) => readonly AcMatchRow[],
-): { tools: SpecTools; calls: { n: number } } {
-  const calls = { n: 0 };
+): { tools: SpecTools; calls: { n: number; containerSlugs?: readonly string[] } } {
+  const calls: { n: number; containerSlugs?: readonly string[] } = { n: 0 };
   const seam: AcSettlementsFace = {
-    matchAcSettlements: async (projectKey, criteria) => {
+    matchAcSettlements: async (projectKey, criteria, containerSlugs) => {
       calls.n += 1;
+      calls.containerSlugs = containerSlugs;
       expect(projectKey).toBe(deriveProjectKey(CWD));
       const matches = rowsFor(criteria, calls.n);
       return {
@@ -169,6 +170,22 @@ describe("AC 投影在场三态契约（进程内注入桩——met / unmet / un
       );
       const result = await queryProjection(tools);
       expect(flatRows(result)[0]).toEqual({ criterion: "判据 A", state: "unmet" });
+    } finally {
+      h.close();
+    }
+  });
+
+  it("查询限域（bug 4bbe41e3）：querySpec 投影现查携带本 spec slug 作容器限域——同文本判据不被他 spec 结算串 met", async () => {
+    const h = harness();
+    try {
+      await createDemo(h.tools);
+      // 桩模拟跨容器假阳性旧行为：无视限域一律 met —— 投影结果仍应按限域桩判定为 met
+      // （本用例钉桩的是入参限域：containerSlugs 必须等于本 spec slug）
+      const { tools, calls } = stubTools(h, (criteria) => criteria.map((c) => ({ criterion: c, met: true })));
+      const result = await queryProjection(tools);
+      expect(flatStates(result)).toEqual(["met", "met", "met"]);
+      expect(calls.n).toBeGreaterThan(0);
+      expect(calls.containerSlugs).toEqual(["demo-spec"]);
     } finally {
       h.close();
     }
