@@ -1,6 +1,8 @@
 // 管理 tool 面（tech-design §7 tool 面 / D1 全局注册）：5 管理 + list 取用，
 // 动词+名词命名。每工具声明 output { schema, render }（官方 dsh-tools register
-// 门强制，annotutor tools.ts 先例）；参数/结果 zod schema 经受支持子集净化——
+// 门强制，annotutor tools.ts 先例）；recruit_expert 已迁官方 defineTool（AGENTS §1.10——
+// 入参作者方言 / 输出 ValueSchemaSpec 方言）；其余七员仍为 zod 面手写：参数/结果 zod
+// schema 经受支持子集净化——
 // 裸 zod 产物带 $schema/minLength/anyOf/type 数组等子集外关键字会被官方 register
 // 门拒绝；净化只放宽模型面形状描述，处理器内校验仍是唯一强制闸。
 // 写路径（recruit/update）经 store/frontmatter 校验（parseExpertFile /
@@ -10,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import matter from "gray-matter";
 import { z } from "zod";
+import { defineTool, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { createUnionToolNamesProbe, unionAcrossPresets, type AgentPresetsFace, type CatalogEntry, type ToolsSchemasReader } from "@dsh-forge/lib-api/tool-projection";
 import type { ExpertsRegistry } from "./registry.js";
 import { parseExpertFile, validateExpertUpdate, type ExpertReasoning } from "./store/frontmatter.js";
@@ -21,20 +24,23 @@ export type { AgentPresetsFace, CatalogEntry, ToolsSchemasReader } from "@dsh-fo
 // faces（官方 dsh-tools ToolDefinition 消费字段子面——md-mermaid faces.ts 同法）
 // ---------------------------------------------------------------------------
 
-/** 官方 ContentBlock 的文本块子面（output.render 产物）。 */
+/** 官方 ContentBlock 的文本块子面（output.render 产物——本地 render 实现统一产 text 块）。 */
 export interface TextContentBlock {
   readonly type: "text";
   readonly text: string;
 }
 
-/** 官方 register 门消费的 tool 定义子面。 */
+/** 官方 defineTool 产物 render 的返回面（ContentBlock[]——本地字段子面的超集）。 */
+type OfficialRenderBlocks = ReturnType<ToolDefinition["output"]["render"]>;
+
+/** 官方 register 门消费的 tool 定义子面（八员混编：zod 面手写 + defineTool 产物）。 */
 export interface ExpertToolDefinition {
   readonly name: string;
   readonly description: string;
   readonly parameters: unknown;
   readonly output: {
     readonly schema: unknown;
-    render(args: unknown, value: unknown): readonly TextContentBlock[];
+    render(args: unknown, value: unknown): OfficialRenderBlocks;
   };
   execute(args: unknown, exec?: unknown): Promise<unknown>;
 }
@@ -59,33 +65,84 @@ export class ExpertToolError extends Error {
 // 参数/结果 zod schemas（处理器内强制闸 + schema 声明单源）
 // ---------------------------------------------------------------------------
 
-/** 英文键正本（建档后不可改的档案键——文件名同键）。 */
-const EXPERT_KEY = z
-  .string()
-  .regex(/^[a-z][a-z0-9-]*$/, "expert key must be a lowercase english key (a-z, 0-9, -)");
+/** 英文键正则（专家档案键的唯一正本——建档后不可改，文件名同键）。
+ *  作者方言字符串无 pattern，方言外校验在执行点用 .test() 前置（写盘前）。 */
+const EXPERT_KEY = /^[a-z][a-z0-9-]*$/;
 
-const recruitParams = z.object({
-  name: EXPERT_KEY.describe("Expert key (lowercase english, unique, immutable after creation)"),
-  title: z.string().min(1).describe("Short title shown in selection UI"),
-  description: z
-    .string()
-    .min(1)
-    .describe(
+// ---------------------------------------------------------------------------
+// recruit_expert（defineTool 迁移样板批——AGENTS §1.10）：入参作者方言、入参类型
+// InferArgs；输出 ValueSchemaSpec 方言（成功支顶层严格）、返回类型 InferValue。
+// 方言外约束（正则 / 非空串 / 数组 minItems）在执行点校验（fail-loud ExpertToolError）。
+// ---------------------------------------------------------------------------
+
+/** recruit 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导）。 */
+const RECRUIT_PARAMETERS = {
+  name: {
+    type: "string",
+    required: true,
+    description: "Expert key (lowercase english, unique, immutable after creation)",
+  },
+  title: { type: "string", required: true, description: "Short title shown in selection UI" },
+  description: {
+    type: "string",
+    required: true,
+    description:
       "What this expert does + what it does NOT do (two-sentence selection basis; each typical scenario routes to exactly one expert, <=120 chars advised)",
-    ),
-  tools: z.array(z.string()).min(1).describe("Tool whitelist keys mapped to toolFilter at dispatch"),
+  },
+  tools: {
+    type: "array",
+    required: true,
+    items: { type: "string" },
+    description: "Tool whitelist keys mapped to toolFilter at dispatch (at least 1 key)",
+  },
+  skills: { type: "array", items: { type: "string" }, description: "Optional skill tags" },
+  model: { type: "string", description: "Optional dispatch model preference" },
+  provider: {
+    type: "string",
+    description: "Optional dispatch provider preference (paired with model at dispatch)",
+  },
+  // 归属层必填（用户裁决：召唤建档须先询问用户放哪层）——缺席即参数错误，
+  // 逼迫调用方（HR 会话）先经 ask-user 确认再建档。
+  target: {
+    type: "string",
+    enum: ["user", "project"],
+    required: true,
+    description:
+      "Archive layer. ASK THE USER which layer before calling: " +
+      '"user" = 跨项目共享（{DSH_HOME}/forge/experts，角标「用户」）；' +
+      '"project" = 本项目共享（项目根 .dsh/experts，角标「项目」）',
+  },
+  personaMd: {
+    type: "string",
+    required: true,
+    description:
+      "Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. " +
+      "System integrity: duties must be mutually exclusive with other experts (no overlapping territory); " +
+      "the archive must be self-contained (no reliance on repo paths or other archives); " +
+      "criteria shared across archives must stay consistent",
+  },
+} as const;
+
+/** recruit 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
+const RECRUIT_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    name: { type: "string", required: true },
+    path: { type: "string", required: true },
+  },
+} as const;
+
+// update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层
+//（仍走 zod 面手写——本批只迁 recruit_expert）。
+const updateParams = z.object({
+  name: z.string().describe("Expert key (immutable after creation)"),
+  title: z.string().describe("Short title shown in selection UI"),
+  description: z.string().describe("What this expert does + what it does NOT do"),
+  tools: z.array(z.string()).describe("Tool whitelist keys mapped to toolFilter at dispatch"),
   skills: z.array(z.string()).optional().describe("Optional skill tags"),
   model: z.string().optional().describe("Optional dispatch model preference"),
   provider: z.string().optional().describe("Optional dispatch provider preference (paired with model at dispatch)"),
-  // 归属层必填（用户裁决：召唤建档须先询问用户放哪层）——缺席即参数错误，
-  // 逼迫调用方（HR 会话）先经 ask-user 确认再建档。
-  target: z
-    .enum(["user", "project"])
-    .describe(
-      "Archive layer. ASK THE USER which layer before calling: " +
-        '"user" = 跨项目共享（{DSH_HOME}/forge/experts，角标「用户」）；' +
-        '"project" = 本项目共享（项目根 .dsh/experts，角标「项目」）',
-    ),
   personaMd: z
     .string()
     .min(1)
@@ -97,14 +154,11 @@ const recruitParams = z.object({
     ),
 });
 
-// update_expert 同形但无 target——编辑恒写回原层（来源保持），不换层
-const updateParams = recruitParams.omit({ target: true });
-
-// rename_expert（同层原子迁移）：from/to 均走 EXPERT_KEY 正则——新键即新档键，
-// 合法性在参数闸前置校验；撞名/旧键缺席在处理器内 fail-loud。
+// rename_expert（同层原子迁移）：from/to 仍走 zod 正则闸（沿用 EXPERT_KEY 正则正本）——
+// 新键即新档键，合法性在参数闸前置校验；撞名/旧键缺席在处理器内 fail-loud。
 const renameParams = z.object({
-  from: EXPERT_KEY.describe("Existing expert key to rename"),
-  to: EXPERT_KEY.describe("New expert key (lowercase english, must not collide with an existing key)"),
+  from: z.string().regex(EXPERT_KEY, "expert key must be a lowercase english key (a-z, 0-9, -)").describe("Existing expert key to rename"),
+  to: z.string().regex(EXPERT_KEY, "expert key must be a lowercase english key (a-z, 0-9, -)").describe("New expert key (lowercase english, must not collide with an existing key)"),
 });
 
 const enableParams = z.object({
@@ -117,11 +171,6 @@ const disableParams = z.object({
 
 // list_experts 无参数——返回体恒不含禁用专家（用户裁决：禁用项对取用面不可见）。
 const listParams = z.object({});
-
-const recruitResult = z.object({
-  name: z.string(),
-  path: z.string(),
-});
 
 const updateResult = z.object({
   name: z.string(),
@@ -394,21 +443,31 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
     return projectDir;
   };
 
-  const recruitTool: ExpertToolDefinition = {
+  const recruitTool = defineTool({
     name: "recruit_expert",
     description:
       "Recruit (create) a new expert profile: writes a validated expert .md archive into the layer chosen by target (user or project). The key must be a lowercase english key and is immutable after creation; rename_expert offers a separate migration path. The persona body must not contain bare {{.",
-    parameters: zToJSONSchema(recruitParams, "input"),
+    parameters: RECRUIT_PARAMETERS,
     output: {
-      schema: zToJSONSchema(recruitResult, "output"),
+      schema: RECRUIT_OUTPUT_SCHEMA,
       render: (_args, value) => [
-        text(
-          `expert recruited: ${(value as { name: string }).name} (${(value as { path: string }).path}) — usable now via list_experts / delegate_expert`,
-        ),
+        text(`expert recruited: ${value.name} (${value.path}) — usable now via list_experts / delegate_expert`),
       ],
     },
     async execute(args) {
-      const p = parseArgs("recruit_expert", recruitParams, args);
+      const p = args;
+      // 方言外约束（作者方言字符串无 minLength/pattern、数组无 minItems）——执行点 fail-loud：
+      if (!EXPERT_KEY.test(p.name)) {
+        throw new ExpertToolError(
+          `recruit_expert: name must be a lowercase english key (a-z, 0-9, -): ${p.name}`,
+        );
+      }
+      if (p.personaMd.length === 0) {
+        throw new ExpertToolError("recruit_expert: personaMd must be a non-empty string");
+      }
+      if (p.tools.length < 1) {
+        throw new ExpertToolError("recruit_expert: tools must contain at least 1 key");
+      }
       const rootDir = recruitRootOf(p.target);
       const file = join(rootDir, `${p.name}.md`);
       if (existsSync(file)) {
@@ -425,9 +484,9 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
       mkdirSync(rootDir, { recursive: true });
       writeFileSync(file, content, "utf8");
       await registry.refresh(); // 所见即所得：返回时点快照已含新档案（不等 watch 异步失效）
-      return recruitResult.parse({ name: p.name, path: file });
+      return { name: p.name, path: file };
     },
-  };
+  });
 
   const updateTool: ExpertToolDefinition = {
     name: "update_expert",

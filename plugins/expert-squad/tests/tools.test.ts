@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, existsSync, writeFileSync, readFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import {
   EXPERT_TOOLS,
   ExpertToolError,
@@ -211,8 +212,9 @@ describe("official dsh-tools register gate mirror", () => {
       const blocks = def.output.render({}, sample);
       expect(Array.isArray(blocks)).toBe(true);
       expect(blocks.length).toBeGreaterThan(0);
-      expect(blocks[0].type).toBe("text");
-      expect(typeof blocks[0].text).toBe("string");
+      const first = blocks[0] as { type: string; text: string };
+      expect(first.type).toBe("text");
+      expect(typeof first.text).toBe("string");
     }
   });
 });
@@ -246,18 +248,40 @@ describe("recruit_expert — 写路径经 frontmatter 校验", () => {
     expect(existsSync(join(userRoot, "bad-one.md"))).toBe(false);
   });
 
-  it("非法键名（非英文键）→ fail-loud", async () => {
+  it("非法键名（非英文键）→ 执行点正则闸 fail-loud（ExpertToolError——方言字符串无 pattern）", async () => {
     await refresh();
     const tools = makeTools();
     await expect(tools.recruit_expert!.execute({ ...RECRUIT_ARGS, name: "bad name!" })).rejects.toThrow(ExpertToolError);
+    expect(existsSync(join(userRoot, "bad name!.md"))).toBe(false);
+  });
+
+  // 方言外约束在执行点（spec §2.3）：空 personaMd / 空 tools 数组形状过官方前置校验，
+  // 由执行体校验拒收（ExpertToolError）。
+  it("personaMd 空串 → 执行点拒收（ExpertToolError，不落盘）", async () => {
+    await refresh();
+    const tools = makeTools();
+    await expect(
+      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, personaMd: "" }),
+    ).rejects.toThrow(ExpertToolError);
+    expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(false);
+  });
+
+  it("tools 少于 1 项 → 执行点拒收（ExpertToolError，不落盘）", async () => {
+    await refresh();
+    const tools = makeTools();
+    await expect(
+      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, tools: [] }),
+    ).rejects.toThrow(ExpertToolError);
+    expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(false);
   });
 
   // 归属层询问裁决（用户 2026-10-31）：target 必填——缺席 = 参数错误（逼迫调用方先问用户）
-  it("target 缺席 → 参数错误（HR 须先询问用户归属层再建档）", async () => {
+  // defineTool 前置校验（官方）：形状违规抛 ToolArgsError，执行体不触达。
+  it("target 缺席 → ToolArgsError（defineTool 前置校验，执行体未触达）", async () => {
     await refresh();
     const tools = makeTools();
     const { target: _omit, ...noTarget } = RECRUIT_ARGS;
-    await expect(tools.recruit_expert!.execute(noTarget)).rejects.toThrow(/recruit_expert/);
+    await expect(tools.recruit_expert!.execute(noTarget)).rejects.toThrow(ToolArgsError);
     expect(existsSync(join(userRoot, "code-reviewer.md"))).toBe(false);
   });
 
