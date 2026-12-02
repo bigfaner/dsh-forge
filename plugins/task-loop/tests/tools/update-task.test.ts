@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { isForgeToolFailure, type ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
-import { ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
+import { ADD_TASKS_DESCRIPTION, createAddTasksTool } from "../../host/tools/add-tasks.js";
 import { createListTasksTool } from "../../host/tools/list-tasks.js";
 import { createQueryTaskTool } from "../../host/tools/query-task.js";
 import { createUpdateTaskTool, type UpdateTaskToolResult } from "../../host/tools/update-task.js";
@@ -271,5 +271,15 @@ describe("description 判据（机械核对——add_tasks 与 update_task 共�
     expect(d).toMatch(/fix-chain waiting edges included/);
     expect(d).toMatch(/returns to pending/);
     expect(d).toMatch(/rebuild it with the correct fix_of via add_tasks/);
+  });
+
+  it("acceptance_criteria 必填非空口径（add_tasks 规则 7 + 两侧参数 description）", () => {
+    const rule7 = ADD_TASKS_DESCRIPTION.match(/^7\. acceptance_criteria.+$/m)?.[0] ?? "";
+    expect(rule7).toMatch(/required non-empty/i);
+    const addTasksTool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => h.projectKey });
+    const addAcDesc = (addTasksTool.parameters as { properties: { tasks: { items: { properties: { acceptance_criteria: { description?: string } } } } } }).properties.tasks.items.properties.acceptance_criteria.description ?? "";
+    expect(addAcDesc).toMatch(/^Required non-empty/);
+    const updAcDesc = (updateTool().parameters as { properties: { acceptance_criteria: { description?: string } } }).properties.acceptance_criteria.description ?? "";
+    expect(updAcDesc).toMatch(/required non-empty/i);
   });
 });

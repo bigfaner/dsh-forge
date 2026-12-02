@@ -71,7 +71,7 @@ const UPDATE_TASK_PARAMETERS = {
   priority: { type: "string", enum: PRIORITIES, description: "New priority — claim order weight." },
   complexity: { type: "string", enum: COMPLEXITIES, description: "New complexity — persona detail level for the worker brief." },
   brief: { type: "string", description: "New content payload (hard rules, reference list, free text)." },
-  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Replacement acceptance criteria checklist (overwritten as a whole)." },
+  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Replacement acceptance criteria checklist; required non-empty." },
   scope: {
     type: "object",
     additionalProperties: true,

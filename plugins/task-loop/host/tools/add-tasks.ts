@@ -153,7 +153,7 @@ Rules — check each task item against this list:
 4. brief: optional but recommended — it becomes the task brief body shown to the worker (spec-less tasks have no other definition source); estimates, breaking-change markers and coverage expectations belong here as plain text.
 5. scope: optional; files this task will create/modify/delete, each a path relative to the project root (e.g. "plugins/task-loop/host/index.ts"); keys optional, unknown keys / absolute paths / the same path appearing in more than one list are all errors.
 6. context: optional KEY=VALUE entries; keys unique, values text (e.g. SOURCE_FILES=..., SKIP_EVAL_GATE=1).
-7. acceptance_criteria: when decomposing from a spec AC list, carry each AC's criterion text VERBATIM (word-for-word) — downstream projection matches settlements by this exact text.
+7. acceptance_criteria: required non-empty — every item needs at least one criterion and no blank entries; when decomposing from a spec AC list, carry each AC's criterion text VERBATIM (word-for-word) — downstream projection matches settlements by this exact text.
 8. depends_on: prerequisite local ids, declared wholesale; may reference batch members (resolved in-batch) or existing tasks in the same slug; dangling or cyclic references reject the whole batch. To make an existing task wait on a new one, create the new task with depends_on, then adjust the successor via update_task (two steps; if the second is rejected the new task already exists — the error explains why). Same name, different shape: add_tasks declares depends_on wholesale as a set of prerequisite ids, update_task adjusts it incrementally with add/remove.
 9. fix chain: fix_of pairs slug + local_id with an existing task in this same container; block_source defaults true — its conditions are stated in the fix_of parameter note only. Fix-chain depth is capped along the relation column; exceeding it rejects the item.
 On success you get one result per item (added / reused with summary counts).`;
@@ -367,7 +367,7 @@ const TASKS_ITEM_PROPERTIES = {
   expert: { type: "string", description: "Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts." },
   facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
   brief: { type: "string", description: "Task brief body shown to the worker; estimates, breaking-change markers and coverage expectations belong here as plain text." },
-  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
+  acceptance_criteria: { type: "array", items: { type: "string" }, description: "Required non-empty; acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
   priority: { type: "string", enum: ["P0", "P1", "P2"], description: "Claim order weight." },
   complexity: { type: "string", enum: ["low", "medium", "high"], description: "Persona detail level for the worker brief." },
   scope: {
