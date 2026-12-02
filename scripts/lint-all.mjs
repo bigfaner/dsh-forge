@@ -2,6 +2,7 @@
 // 全量 lint 链的单进程编排：八步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
 // 步骤顺序与逐项口径不变：ox → imports → tokens → shell-spawn → tool-schema → selftest → types → test-types。
+// `--test-types-only` 只执行测试类型步骤（复用 TEST_TYPE_PROJECTS 清单与下方同一执行循环）。
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +21,8 @@ const TEST_TYPE_PROJECTS = [
   'packages/core/tsconfig.test.json',
   'plugins/knowledge/tsconfig.test.json',
   'plugins/expert-squad/tsconfig.test.json',
+  'plugins/forge/tsconfig.test.json',
+  'plugins/task-loop/tsconfig.test.json',
   'apps/host/tsconfig.test.json',
   'apps/web/tsconfig.test.json',
   'apps/mobile/tsconfig.json',
@@ -27,7 +30,7 @@ const TEST_TYPE_PROJECTS = [
   'tests/tsconfig.json',
 ]
 
-const STEPS = [
+const STEPS_ALL = [
   { name: 'lint:ox', args: [join(ROOT, 'node_modules/oxlint/bin/oxlint'), '-c', 'oxlint.config.ts', '.'] },
   { name: 'lint:imports', args: [join(ROOT, 'lints/lint-imports.mjs')] },
   { name: 'lint:tokens', args: [join(ROOT, 'lints/lint-tokens.mjs')] },
@@ -40,6 +43,11 @@ const STEPS = [
     args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', project],
   })),
 ]
+
+const testTypesOnly = process.argv.includes('--test-types-only')
+const STEPS = testTypesOnly
+  ? STEPS_ALL.filter((step) => step.name.startsWith('lint:test-types'))
+  : STEPS_ALL
 
 let failed = 0
 for (const step of STEPS) {
