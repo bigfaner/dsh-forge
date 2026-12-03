@@ -4,9 +4,11 @@
 // schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
 // 经 agent.steer 向会话排一条用户消息（循 /forge-spec handler 的 forgeSpecUserMessage
 // 先例——由主会话按接力指示启动链头）。handler 不启动循环（已裁决）。
-// stop 分支、问询、各拒绝分支由后续任务交付——本任务对 stop 与空输入给最小占位回执。
+// stop 分支由后续任务交付——本任务对 stop 给最小占位回执；空输入走问询建链（任务 5）：
+// 候选过滤与分组排列落 schedule/questions.ts（已批准 ∧ 无 retro-done；执行顺序跟随排列）。
 import { FORGE_SCHEDULE_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
 import { appendForgeScheduleEvent } from "../schedule/projection.js";
+import { askSpecSelection, type MultiSelectAskFace, type ScheduleQuestionsDeps } from "../schedule/questions.js";
 import type { HandoffSessionFace } from "../progress/index.js";
 import type { ForgeCommandDefinition, ForgeCommandInvocation, ForgeCommandResult, ForgeDiagEmitFace } from "../faces.js";
 
@@ -24,13 +26,17 @@ export const FORGE_SCHEDULE_INPUT_HINT =
 /** stop 分支最小占位回执（stop 分支由后续任务交付） */
 export const STOP_PLACEHOLDER_TEXT = "编排停止分支尚未启用——stop 分支将由后续任务交付";
 
-/** 空输入最小占位回执（多选问询由后续任务交付） */
+/** 空输入最小占位回执（问询缝未接 = 行为零变化降级——缝接线后不再出现） */
 export const EMPTY_INPUT_PLACEHOLDER_TEXT = "spec 多选问询尚未启用——请带 spec 顺序执行：/forge-schedule <slug…>";
 
-/** handler 依赖（装配方注入；问询/链读缝等由后续任务按设计 §2 补齐） */
+/** handler 依赖（装配方注入；链读缝等由后续任务按设计 §2 补齐） */
 export interface ForgeScheduleDeps {
   /** 诊断发射缝（事件写入失败 warn 留痕走 diag 面） */
   readonly diag?: ForgeDiagEmitFace;
+  /** 问询取数缝（forgeSpecsOf / checkpoints / resolveProjectKey——缺席 = 空输入占位降级） */
+  readonly specQuestions?: ScheduleQuestionsDeps;
+  /** 多选问询收束面（EscalationAskFace 同构——缺席 = 空输入占位降级） */
+  readonly ask?: MultiSelectAskFace;
 }
 
 /** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
@@ -38,7 +44,6 @@ interface ForgeScheduleAgentDuck {
   readonly session?: HandoffSessionFace;
   readonly steer?: (message: unknown) => void;
 }
-
 /**
  * 用户消息铸造（forgeSpecUserMessage 先例同形：id 铸造 + role/content/source）。
  * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
@@ -81,14 +86,54 @@ export function createForgeScheduleHandler(
 ): (invocation: ForgeCommandInvocation) => Promise<ForgeCommandResult> {
   return async ({ agent, rawInput }: ForgeCommandInvocation): Promise<ForgeCommandResult> => {
     const input = rawInput.trim();
+    // agent 结构化鸭子读（session / steer——零上游 import）
+    const duck = agent as ForgeScheduleAgentDuck | undefined;
     if (input.toLowerCase() === "stop") {
       return { kind: "success", text: STOP_PLACEHOLDER_TEXT };
     }
     if (input === "") {
-      return { kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT };
+      // 问询缝未接 = 行为零变化占位降级（dispatch chainGate 缺席同径）
+      const questions = deps.specQuestions;
+      const ask = deps.ask;
+      if (questions === undefined || ask === undefined) {
+        return { kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT };
+      }
+      // 会话检出根（run-dag-tasks 先例同径：header.cwd ?? session.cwd——鸭子读零上游 import）
+      const cwdDuck = duck as
+        | { session?: { readonly cwd?: string; readonly header?: { readonly cwd?: string } } }
+        | undefined;
+      const cwd = cwdDuck?.session?.header?.cwd ?? cwdDuck?.session?.cwd;
+      if (cwd === undefined) {
+        return { kind: "error", text: "编排未创建：无法解析会话检出根（cwd），spec 清单不可查" };
+      }
+      const outcome = await askSpecSelection(questions, {
+        cwd,
+        ask: ask.ask,
+        agent: duck,
+      });
+      if (outcome.kind === "failed") {
+        return { kind: "error", text: `编排未创建：${outcome.reason}` };
+      }
+      if (outcome.kind === "empty") {
+        return { kind: "success", text: "当前没有可编排的 spec（已批准且未收口的清单为空）" };
+      }
+      if (outcome.kind === "cancelled") {
+        return { kind: "success", text: "已取消——未编排" };
+      }
+      // agent 鸭子面在问询后校验（问询本身不需要会话写面）
+      const session = duck?.session;
+      if (session === undefined || typeof session.append !== "function") {
+        return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
+      }
+      const steer = duck?.steer;
+      if (typeof steer !== "function") {
+        return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
+      }
+      const chainId = crypto.randomUUID();
+      appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs }, deps.diag);
+      steer(forgeScheduleUserMessage(chainId, outcome.slugs));
+      return { kind: "success", text: chainCreatedReceipt(chainId, outcome.slugs) };
     }
-    // agent 结构化鸭子读（session / steer——零上游 import）
-    const duck = agent as ForgeScheduleAgentDuck | undefined;
     const session = duck?.session;
     if (session === undefined || typeof session.append !== "function") {
       return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
