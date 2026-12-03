@@ -38,7 +38,7 @@ import { deriveTaskStoreDir } from '../../../lib/path/src/derive-dir.js'
 import { closeApp, launchHost, type Launched } from '../../support/launch.js'
 import { dismissOnboardingModals } from '../../support/modals.js'
 import { forgeInvoke } from '../../support/rpc.js'
-import { dirRow, enterDir, fixtureDirSegments, pickerStartRoot } from '../../support/navigation.js'
+import { dirRow, enterDir, fixtureDirSegments, openAddProjectViaHeroMenu, pickerStartRoot } from '../../support/navigation.js'
 import { openStateDb, deleteProjectRowByWsPath } from '../../support/sqlite.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import {
@@ -46,9 +46,6 @@ import {
   CTA_ADD_PROJECT,
   DSR_DIR,
   FB_ERROR,
-  NAV_ADD_PROJECT,
-  SIDEBAR_SHADOW_RETIRED,
-  SIDEBAR_SHADOW_SKIP_NOTE,
   WORKBENCH,
   addProjectPhase,
   dsrOf,
@@ -57,8 +54,6 @@ import {
   rfIssue,
 } from '../../support/anchors.js'
 import { workspaceRowOfProject } from '../../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 工作区候选夹具：{root}/<name>（可选 .knowledge 子目录） */
 function makeWorkspaceFixture(name: string, withKnowledge = false): string {
@@ -226,11 +221,11 @@ test('@web-e2e @p1mvp project-registration·Step2 attach-existing-workspace：�
     // 收模态（链路无后续 boot——毒化面不适用）
     await dismissOnboardingModals(page)
 
-    // 挂接走查（侧栏「＋」入口——WAL 外删不触发工作台重拉锚，相位保持 session；
+    // 挂接走查（入口 = hero 菜单「添加项目…」径——侧栏「＋」随 37fef243 收敛退役；
     // 挂接态前置以 RPC 口径断言：应用库零行）
     const before = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list')
     expect(before.filter((p) => p.wsPath === targetDir), '挂接态前置：应用库零行（registry 保留）').toHaveLength(0)
-    await page.locator(NAV_ADD_PROJECT).first().click()
+    await openAddProjectViaHeroMenu(page)
     await expect(page.locator(addProjectPhase('browser'))).toBeVisible()
     for (const segment of fixtureDirSegments(fixtureRoot, pickerStartRoot())) {
       await enterDir(page, segment)
@@ -473,8 +468,8 @@ test('@web-e2e @p1mvp project-registration·Step5 second-project-via-tree：项�
     await expect(page.locator(WORKBENCH)).toHaveAttribute('data-dswf-phase', 'session', { timeout: 30_000 })
     void dirA
 
-    // 项目态下经项目树「＋」打开同一两段式流程（浏览器起始 = 主目录——导航至夹具根）
-    await page.locator(NAV_ADD_PROJECT).first().click()
+    // 项目态下经 hero 菜单「添加项目…」打开同一两段式流程（侧栏「＋」退役；浏览器起始 = 主目录——导航至夹具根）
+    await openAddProjectViaHeroMenu(page)
     await expect(page.locator(addProjectPhase('browser'))).toBeVisible()
     for (const segment of fixtureDirSegments(fixtureRoot, pickerStartRoot())) {
       await enterDir(page, segment)

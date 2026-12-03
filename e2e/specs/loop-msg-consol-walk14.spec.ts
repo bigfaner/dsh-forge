@@ -21,10 +21,8 @@ import { launchHost, closeApp, ROOT } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
 import { projectKeyOf } from '../support/project-key.js'
-import { SIDEBAR_EXPAND_BUTTON, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_TREE } from '../support/anchors.js'
+import { SIDEBAR_EXPAND_BUTTON, WORKSPACE_TREE } from '../support/anchors.js'
 import { startSessionInProject } from '../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const DEP_BADGE = '[data-dswf-dep-badge]'
 const DEP_BADGE_COUNT = '[data-dswf-dep-badge-count]'

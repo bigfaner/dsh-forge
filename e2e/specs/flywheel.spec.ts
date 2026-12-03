@@ -36,9 +36,7 @@ import { dirRow, enterDir, fixtureDirSegments, pickerStartRoot } from '../suppor
 import { waitForFixtureSession, waitForSessionEvents } from '../support/session-files.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../support/dogfood.js'
 import { rmDirBestEffort, rmFileBestEffort } from '../support/cleanup.js'
-import { COMPOSER_INPUT, HERO_WORKSPACE_CHIP_NAME, KNOWLEDGE_ENTRY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKBENCH } from '../support/anchors.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
+import { COMPOSER_INPUT, HERO_WORKSPACE_CHIP_NAME, KNOWLEDGE_ENTRY, WORKBENCH } from '../support/anchors.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 知识夹具：{root}/demo-proj/.knowledge/{前端,后端}（frontmatter 最小契约——沿 3.8 夹具口径；
@@ -75,13 +73,13 @@ test('4.2·飞轮 6 步链：注册 → 会话 → agent 召回 → 事件落库
   const credentials = realCredentials()
   test.skip(
     credentials === undefined,
-    `dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（Open Question ②：dogfood 为主，录制回放仅 flake 时评估、不预建）`,
+    `credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（Open Question ②：dogfood 为主，录制回放仅 flake 时评估、不预建）`,
   )
   // 去模型化门（worker-exec-evidence-replay SC4/SC5 边界裁决）：知识召回语义类 = 真实 LLM
   // 按需人工清单，不进自动门——仅显式 DSH_FORGE_DOGFOOD_RECORD=1 时运行。
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
+    'credential: 去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
   )
 
   const userData = mkdtempSync(join(tmpdir(), 'dsh-forge-e2e-fly-ud-'))

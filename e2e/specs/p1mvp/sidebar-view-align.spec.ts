@@ -1,7 +1,6 @@
 ﻿// @feature:dsh-forge-p1-mvp @web-e2e
 // 【重建（sidebar-official-workspace-browser/15）】官方 WorkspaceBrowser 直渲左栏（产品影子
-// 退役）——本 spec 全部改用官方结构锚断言，旧产品锚（data-dswf-sidebar* / data-dswf-project*
-// / .dswf-sidebar-*）零消费。官方锚集（核销 = DSH Desktop 宿主 bundle 内 ui-sidebar 正本源，
+// 退役）——本 spec 全部改用官方结构锚断言，旧产品锚（退役产品侧栏/项目/会话分区锚全族）零消费。官方锚集（核销 = DSH Desktop 宿主 bundle 内 ui-sidebar 正本源，
 // WorkspaceBrowser JSX 与 SidebarRoot JSX 逐字）：
 //   - [data-sidebar-workspace-header]——workspace 段头（恒挂载）；
 //   - [data-sidebar-list-area]——列表 seat（恒挂载；宽态兼滚动容器 = bindScrollerRef 同节点）；

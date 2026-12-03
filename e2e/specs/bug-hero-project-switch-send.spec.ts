@@ -15,10 +15,7 @@ import { closeApp, launchHost } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../support/dogfood.js'
 import { expect, test, type Page } from '@playwright/test'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
 import { startSessionInProject } from '../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const EVIDENCE_DIR =
   'C:/Users/panda/AppData/Roaming/dsh-forge/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/session-binding-guarantee/bug-hero-switch-send'
@@ -148,7 +145,7 @@ test('bug 复现：hero 切换项目后首条消息发送（throwIfAborted 在�
   // 真实发送条件（崩溃点疑似在凭据依赖的 assistant 流打开——隔离环境零凭据不可达）：
   // dogfood 口径播种真实凭据 + 低成本模型叠层；凭据缺席 = 留痕 skip（不伪造）
   const credentials = realCredentials()
-  test.skip(credentials === undefined, '复现前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
+  test.skip(credentials === undefined, 'credential: 复现前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
   const userData = mkdtempSync(join(tmpdir(), 'dsh-forge-bugrep-ud-'))
   seedDshHome(join(userData, 'dsh-home'), credentials as string)
   const overlay = writeDogfoodOverlay()

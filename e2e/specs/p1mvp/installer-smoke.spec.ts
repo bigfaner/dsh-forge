@@ -49,9 +49,9 @@ import {
   KNOWLEDGE_ENTRY,
   MAIN_CONVERSATION,
   NAV_SHELL,
-  PROJECT_ROW_ANY,
   RIGHTBAR_COLLAPSED,
-  SIDEBAR_ANY,
+  SIDEBAR_WORKSPACES_SLOT,
+  WORKSPACE_UNGROUPED_BUCKET_ROW_KEY,
   WORKBENCH,
   workbenchOfView,
 } from '../../support/anchors.js'
@@ -198,11 +198,16 @@ test('@web-e2e @p1mvp installer-smoke·冒烟前半：安装→启动零错→�
 
     // ── Step 3 success：主界面可达——三区工作台骨架（零项目 hero 确定相位） ──
     await expect(page.locator(NAV_SHELL).first(), '左栏导航 rail 入口在位').toBeVisible({ timeout: 30_000 })
-    await expect(page.locator(SIDEBAR_ANY).first(), '产品工作区面板').toBeVisible()
+    await expect(page.locator(SIDEBAR_WORKSPACES_SLOT).first(), '官方工作区面板槽（左栏直渲区）').toBeVisible()
     // knowledge 1.9 A5 重开放：插件随包 + 用户层行装载 → 宿主插件位 true → 左栏
     // 「知识库」入口行登记（原 bug 2ffb0a82 隐藏态翻转——探测已改双形态两探针）
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), '知识库入口（插件装载位 true = 在场）').toBeVisible({ timeout: 30_000 })
-    await expect(page.locator(PROJECT_ROW_ANY), '零项目态：项目树空').toHaveCount(0)
+    await expect(
+      page.locator(
+        `[data-row-key^="workspace:"][role="treeitem"]:not([data-row-key="${WORKSPACE_UNGROUPED_BUCKET_ROW_KEY}"])`,
+      ),
+      '零项目态：项目树空（官方项目行定点，排除未分组桶行）',
+    ).toHaveCount(0)
     // fix-7 定性收口（smoke-skeleton L44 同源矛盾）：view 镜像 = 官方面板态投影（hero 相位
     // 产品 'dswf-hero' 面板替换呈现 → 镜像恒 'hero'）；本组自带零项目 hero 确定相位（组题
     // 即证 + 下方 hero/CTA 断言组同真相）——镜像按相位断终态，无条件 session 断言退役。

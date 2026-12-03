@@ -52,11 +52,9 @@ import {
 } from '../../support/replay/dogfood-record.js'
 import { findFixtureSession, waitForSessionEvents } from '../../support/session-files.js'
 import { awaitNoLateModals, newBlankSession } from '../../support/m3.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, OV_TASK_PANEL, SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovRowOf } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT, OV_TASK_PANEL, SESSION_TREE_ROW, ovRowOf } from '../../support/anchors.js'
 import { writeReplayPlan, type ReplayPlan } from '../../../plugins/task-loop/host/spawn/seam.js'
 import { projectKeyOf } from '../../support/project-key.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const FEATURE = 'dsh-forge-m3.5-knowledge-consolidation'
 const WS_NAME = 'm35-ws'

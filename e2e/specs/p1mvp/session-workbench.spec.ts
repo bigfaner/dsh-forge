@@ -56,8 +56,6 @@ import {
   SIDEBAR_COLLAPSE_BUTTON,
   SIDEBAR_EXPAND_BUTTON,
   SIDEBAR_RIGHT_EXPAND,
-  SIDEBAR_SHADOW_RETIRED,
-  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   KNOWLEDGE_ENTRY,
@@ -71,8 +69,6 @@ import {
   workbenchOfView,
 } from '../../support/anchors.js'
 import { startSessionInProject, workspaceRowOfProject } from '../../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /**
  * workspace 账本绑定行探测（{dshHome}/storages/workspace.json 官方持久化面直读——文件
@@ -108,14 +104,14 @@ test('@web-e2e @p1mvp session-workbench·冒烟：首屏→往返→轨迹→恢
   const credentials = realCredentials()
   test.skip(
     credentials === undefined,
-    'dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（沿 flywheel.spec 口径，不伪造凭据）',
+    'credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（沿 flywheel.spec 口径，不伪造凭据）',
   )
   // 去模型化门（worker-exec-evidence-replay SC4/SC5）：自动套件零真实模型——本冒烟为
   // 真实模型往返面（会话 UI 走查生产者），仅显式 DSH_FORGE_DOGFOOD_RECORD=1 时运行；
   // 无往返依赖的确定性子集（1b/1c/2b/2c/4b/4c/5/6）在本文件独立无 dogfood 测试照常跑。
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：自动套件零真实模型——真实往返冒烟须显式 DSH_FORGE_DOGFOOD_RECORD=1（转录播种回放面承接中）',
+    'credential: 去模型化门：自动套件零真实模型——真实往返冒烟须显式 DSH_FORGE_DOGFOOD_RECORD=1（转录播种回放面承接中）',
   )
 
   const fixtureRoot = makeWorkspaceFixture('sw-demo')
@@ -360,7 +356,7 @@ test('@web-e2e @p1mvp session-workbench·Step1b rail-collapse：收起为 rail �
     await collapseBtn.click()
     // Output：产品面板折叠为 rail（fix-25：知识入口 = 官方 panellist 行——常驻侧栏列，
     // rail 态官方行自持图标），导航内容不丢失
-    await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方左栏段头（rail 态恒挂载）').toBeVisible({ timeout: 15_000 })
+    await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方左栏段头（rail 态恒挂载——hidden 但 attached，M1 首跑 DOM 实测）').toBeAttached({ timeout: 15_000 })
     await expect(page.locator(WORKSPACE_TREE), 'rail 态官方树本体整域卸载').toHaveCount(0)
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), 'rail 态图标保留（官方 panellist 行）').toBeVisible()
     // 再展开恢复完整导航
@@ -504,7 +500,10 @@ test('@web-e2e @p1mvp session-workbench·Step1c zero-project-rail-empty：零项
       await page.screenshot({ path: join(tmpdir(), `dsh-forge-step1c-hidden-${Date.now()}.png`) }).catch(() => undefined)
       throw error
     }
-    await expect(page.locator(WORKSPACE_TREE_ITEM), 'rail 项目树零行（空态）').toHaveCount(0)
+    // 官方语义适配（e2e-sidebar-anchor-migration 2.2 首跑实测）：官方 bootstrap 恒物化
+    // 默认工作区行——零项目空态 = 树内仅默认工作区行（非注册项目行）
+    await expect(page.locator(WORKSPACE_TREE_ITEM), 'rail 项目树仅默认工作区行（官方 bootstrap 恒物化——零注册项目）').toHaveCount(1)
+    await expect(page.locator(WORKSPACE_TREE_ITEM).first(), '默认工作区行文本（官方 workspaceDisplayTitle）').toContainText(/默认/)
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), '导航入口在场（空态不缺位）').toBeVisible()
   } finally {
     await closeApp(app)

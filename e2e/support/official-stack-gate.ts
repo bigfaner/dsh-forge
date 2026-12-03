@@ -41,6 +41,6 @@ export function officialStackConverged(): boolean {
 }
 
 export const OFFICIAL_STACK_GATE_NOTE =
-  '族① gate-environment（bug eb786e62）：官方 0.2.2 世代 web 栈收敛前提未满足' +
+  'officialStackConverged: 族① gate-environment（bug eb786e62）：官方 0.2.2 世代 web 栈收敛前提未满足' +
   '（安装世代 dsh-client-ui-primitives < 0.2.2——会话渲染槽位 projectUserText 取值落空' +
   '原生崩溃，用户消息不入转录；断言面为有效产品面，整代 co-upgrade 落地后自动复跑）'

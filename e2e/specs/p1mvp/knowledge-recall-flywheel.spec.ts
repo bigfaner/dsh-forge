@@ -42,8 +42,6 @@ import { rmDirBestEffort, rmFileBestEffort } from '../../support/cleanup.js'
 import {
   CTA_ADD_PROJECT,
   KNOWLEDGE_ENTRY,
-  SIDEBAR_SHADOW_RETIRED,
-  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   WORKBENCH,
@@ -52,8 +50,6 @@ import {
   workbenchOfView,
 } from '../../support/anchors.js'
 import { workspaceRowOfProject } from '../../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const Q1 = '本项目的前端部署规范是什么？'
 const Q2 = '本项目的前端构建规范是什么？'
@@ -159,13 +155,13 @@ test('@web-e2e @p1mvp flywheel·冒烟：注册→会话→检索链→回答→
   const credentials = realCredentials()
   test.skip(
     credentials === undefined,
-    'dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（沿 flywheel.spec 口径，不伪造凭据）',
+    'credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip（沿 flywheel.spec 口径，不伪造凭据）',
   )
   // 去模型化门（worker-exec-evidence-replay SC4/SC5 边界裁决）：知识召回语义类 = 真实 LLM
   // 按需人工清单，不进自动门——仅显式 DSH_FORGE_DOGFOOD_RECORD=1 时运行。
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
+    'credential: 去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
   )
 
   const fixtureRoot = makeFlywheelFixture()
@@ -428,11 +424,11 @@ test('@web-e2e @p1mvp flywheel·Step7c 失效半边：外部删除后行级「�
 test('@web-e2e @p1mvp flywheel·Step2b no-knowledge-dir-session：无知识段注入（dogfood）', async () => {
   test.setTimeout(600_000)
   const credentials = realCredentials()
-  test.skip(credentials === undefined, 'dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
+  test.skip(credentials === undefined, 'credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
   // 去模型化门（SC4/SC5 边界裁决——语义类退人工清单，不进自动门）
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
+    'credential: 去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
   )
 
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'dsh-forge-e2e-p1mvp-fw2b-'))
@@ -488,11 +484,11 @@ test('@web-e2e @p1mvp flywheel·Step2b no-knowledge-dir-session：无知识段�
 test('@web-e2e @p1mvp flywheel·Step2c empty-knowledge-dir-session：空目录无知识段（dogfood）', async () => {
   test.setTimeout(600_000)
   const credentials = realCredentials()
-  test.skip(credentials === undefined, 'dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
+  test.skip(credentials === undefined, 'credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
   // 去模型化门（SC4/SC5 边界裁决——语义类退人工清单，不进自动门）
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
+    'credential: 去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
   )
 
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'dsh-forge-e2e-p1mvp-fw2c-'))
@@ -621,11 +617,11 @@ test('@web-e2e @p1mvp flywheel·Step7b no-recall-placeholder：零召回占位�
 test('@web-e2e @p1mvp flywheel·Step4d no-hit-fallback：无关库回答不阻塞（dogfood）', async () => {
   test.setTimeout(600_000)
   const credentials = realCredentials()
-  test.skip(credentials === undefined, 'dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
+  test.skip(credentials === undefined, 'credential: dogfood 前置缺口：真实模型凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
   // 去模型化门（SC4/SC5 边界裁决——语义类退人工清单，不进自动门）
   test.skip(
     process.env.DSH_FORGE_DOGFOOD_RECORD !== '1',
-    '去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
+    'credential: 去模型化门：知识召回语义类退人工按需清单（不进自动门）——须显式 DSH_FORGE_DOGFOOD_RECORD=1',
   )
 
   const fixtureRoot = makeUnrelatedFixture()

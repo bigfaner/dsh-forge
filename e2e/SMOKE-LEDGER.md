@@ -27,8 +27,8 @@
 
 | 原断言（行号） | 原文 | e2e 载体（组一） | 适配记录 |
 |---|---|---|---|
-| L41 | 左栏渲染(纯菜单与导航) | `#root nav[aria-label]` 可见 + `[data-dswf-sidebar]` 可见 | 载体适配：M0 左栏 = 官方 sidebar 壳（路线 A）+ 产品工作区面板，非原型自绘纯菜单 |
-| L42 | 左栏 = 品牌/新会话/知识库入口/项目树/设置 | `button[aria-label="知识库"]` 可见 + `.dswf-sidebar-sectionlabel`「项目」可见 | 载体适配：品牌/新会话/设置 = 官方壳承继域；知识库入口 = 官方 panellist 行（fix-25：产品 nav 行迁官方 PanelRow）；项目树 = 产品面板 |
+| L41 | 左栏渲染(纯菜单与导航) | `#root nav[aria-label]` 可见 + `[data-slot="sidebar.workspaces"]` 可见（官方 WorkspaceBrowser 直渲槽锚） | 载体适配：M0 左栏 = 官方 sidebar 壳（路线 A）+ 产品工作区面板，非原型自绘纯菜单 |
+| L42 | 左栏 = 品牌/新会话/知识库入口/项目树/设置 | `button[aria-label="知识库"]` 可见 + `[data-sidebar-workspace-header]` 可见（官方 WorkspaceBrowser 段头锚） | 载体适配：品牌/新会话/设置 = 官方壳承继域；知识库入口 = 官方 panellist 行（fix-25：产品 nav 行迁官方 PanelRow）；项目树 = 产品面板 |
 | L44 | 默认中区 = 会话视图(conv 可见 / knview 隐藏) | `[data-dswf-workbench][data-dswf-view="session"]` + `[data-dswf-knowledge-view]` 隐藏；相位门 ∈ {hero, session} | M0 语义：hero = 首用替换呈现（UF-2），session = 会话视图；知识视图恒隐藏语义不变；中区 = 官方 ConversationRoot（fix-25 影子退役），视图镜像锚 = 壳宿主。fix-7 定性收口：view 镜像 = 官方面板态投影（centerViewOf——hero 相位产品面板替换呈现 → 镜像恒 `hero`），无条件 session 断言命中的只是 boot 驱动落位前的首帧瞬态 → 按稳定相位断镜像终态（session 相位断言原样；hero 相位断 hero 镜像在场——瞬态命中改终态命中，断言强度只增） |
 | L45 | tabs = 对话/轨迹/知识召回 | `[data-conversation-tabs] [role="tab"]` 计 3 + 三 label 可见（真实会话载体归 session-workbench Step3/krf；无会话面 = 官方语义无页签行） | fix-25：官方 roster 形态——对话 = 官方 chat 直用，轨迹/知识召回 = 产品登记项（官方头部链点亮已白拿）；页签行会话作用域——无会话/空白会话不渲染（官方语义） |
 | L46 | 右栏默认收起(轨道归零) | `[data-rightbar-collapsed]` 在场 | fix-23 锚迁移：右栏 = 官方 AppFrame 第三列（ui-sidebar-right）——frame 收起标记承载「轨道归零」语义（自研 data-dswf-dock 退役） |
@@ -182,7 +182,7 @@
 - 锚 divergence 上报（fix/disc 归 fix 链承载，spec 以实锚断言，详见各 spec 头锚核对节）：disc-HIF-A-1/A-2/A-3（AN-2/AN-3/AN-4）、disc-HIF-B-1/B-2（AN-5/AN-6/降级「—」字面）、disc-HIF-C-1/C-2/C-3（AN-9/AN-10/契约文档编码缺陷）。
 ## 10. sidebar-official-workspace-browser/19 退役合入门跑批记录（2026-12-03）
 
-- 开关：`e2e/support/anchors.ts` `SIDEBAR_SHADOW_RETIRED` 翻 true——23 个 spec 文件整批 skip 门生效（清单 = `SIDEBAR_SHADOW_RETIRED` 消费面 grep）。
+- 开关：`e2e/support/anchors.ts` 影子退役开关常量翻 true——23 个 spec 文件整批 skip 门生效（清单 = 该开关常量消费面 grep；2.2 撤跳过后常量与 skip 均已退役）。
 - 前置：plugins/project bundle 全量重建（clean→typert→tsc -b→host→client 全过离手门）；dist/client.js 断言 registerSidebarFace=absent / ForgeSidebarSlot=absent / DirectoryFlowSeam=present；dev-profile junction 指向本 worktree（装载版本 0.54.5）；boot 稳定门探针 PASS（退役负向锚命中 0 + `[data-sidebar-workspace-header]` 在场；探针正本 `.forge/probes/sidebar-19-retire-gate/README.md`）。
 - 三点名 spec（run-once，--retries=0）：web-shell 2/2 绿、sidebar-loop-tri-state-1-6 2/2 绿、p1mvp/sidebar-view-align 5/6——树层级锚用例红（父行 aria-expanded 期望 true 实测 false，15s 窗口 33 次采样稳定，非时序 flake）。
 - 全量回归（三 project，44.4m）：137 passed / 144 skipped / **83 failed** + 8 个 test 外 error——合入门「全量零 fail」不达。失败族归因（runner 实测归类，修红归实现/测试侧）：
@@ -193,3 +193,23 @@
 - 证据落盘：任务目录 19/001-sidebar-view-align-fail/（error-context.md + trace.zip + full-run.log 全量输出）。
 
 - 附记：8 个 test 外 error = 7 夹具建目录 EPERM（shared-launch-ws-* mkdtemp 被拒——harness 沙箱环境因素）+ 1 截图超时 + @napi-rs/canvas 缺包警告（截图通道降级）。
+
+## 11. 门控 skip 台账（e2e-sidebar-anchor-migration 2.2 撤跳过批登记）
+
+影子退役整批 skip 退役（23 spec 的 `test.skip(影子开关, …)` 全撤、开关常量删除、pin-18 过渡态守卫同批撤销）。保留的门控 skip 逐条登记如下；判定式 = reporter skipped 计数 − 本节登记数 == 0，且非门控 spec 的 skipped == 0。
+
+| 门 | 前缀 | 载体（spec:位置） | 触发条件 | 2026-12-04 全量跑实测 |
+|---|---|---|---|---|
+| 官方栈收敛门 | `officialStackConverged:` | `e2e/support/official-stack-gate.ts` OFFICIAL_STACK_GATE_NOTE（消费面 = blitz 族 ×8 + loop 族 ×3 + m3/worktree 族 ×10 等，grep `officialStackConverged()`） | 安装世代 dsh-client-ui-primitives < 0.2.2 | 不触发（现世代 0.2.2-rc.5 ≥ 0.2.2） |
+| 凭据门 | `credential:` | bug-hero-project-switch-send:144 / loop-event-delivery-walk-112:147 / flywheel:76 / session-workbench:88 / knowledge-recall-flywheel:141,382,438,554 | `~/.dsh/.credentials.yaml` 缺席 | 不触发（凭据在场） |
+| 去模型化门（凭据族） | `credential:` | flywheel:82 / session-workbench:93 / knowledge-recall-flywheel:146,383,439,555 | 真实 LLM 冒烟须显式 `DSH_FORGE_DOGFOOD_RECORD=1` | 触发（6 test skip 留痕） |
+| 结构性留痕门（既有，非本批新增） | — | knowledge-recall-flywheel:371,538,624,631 / project-registration-compensation:415,422,429 / session-workbench:584 / flywheel 通道缺位族 | 注入缝/能力面通道缺席（§7–§9 同口径） | 触发（10 test skip 留痕） |
+
+- 2026-12-04 全量跑（23 spec desktop project，workers=2）：16 skipped = 去模型化 6 + 结构性 10，判定式闭合（16 − 16 = 0）；非门控 spec skipped == 0。
+
+## 12. 2.2 撤跳过批跑批记录（2026-12-04）
+
+- 前置：plugins/project bundle 全量重建（clean→typert→tsc→host→client）+ dist/client.js 断言 registerSidebarFace=absent / ForgeSidebarSlot=absent / SIDEBAR_SHADOW=absent / DirectoryFlowSeam=present（任务目录 2.2/001-unskip/dist-assert.txt）。
+- 静态门：tsc -b 零错；oxlint e2e+tests/contract 零告警；pin-18 静态半 5/5 绿（反例注入弄坏→红→复原→绿，2.2/001-unskip/counterexample-*.txt）。
+- e2e/ 零退役锚字面量：data-dswf-sidebar / data-dswf-project / data-dswf-session / SIDEBAR 常量引用 grep 计 0（web-shell 零残留负向守卫的选择器类名 dswf-sidebar-* 为守卫本体，非消费）。
+- 全量三批 run-output（2.2/002-e2e-run、005-full-rerun、006-retry-fix3）：首轮 26 failed/16 skipped/24 passed → 修复轮 23 failed → 三轮累计绿面扩至 32 test；残余 12 failed 六族归因（官方行 hover card 消歧 hoverPath 读取恒空 / 会话行差集 waitForFunction 超时族 / compensation 断言面 / 零凭据遮罩拦截 / harness 沙箱 EPERM（§10 附记同族）/ 退役产品面断言：ov-bugrow、.dswf-remote-entry、hero 芯片菜单水化缺席）——修红超出本任务撤跳过边界，红灯清单与 commit 时点记容器 test-baseline.md。

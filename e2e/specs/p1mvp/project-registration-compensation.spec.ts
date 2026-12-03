@@ -55,7 +55,7 @@ import type { ProjectSummary, RegisterResult } from '@dsh-forge/lib-api/dto/proj
 import { closeApp, launchHost, type Launched } from '../../support/launch.js'
 import { dismissOnboardingModals, ensureNoBlockingDialog } from '../../support/modals.js'
 import { forgeInvoke } from '../../support/rpc.js'
-import { dirRow, enterDir, fixtureDirSegments, pickerStartRoot } from '../../support/navigation.js'
+import { dirRow, enterDir, fixtureDirSegments, openAddProjectViaHeroMenu, pickerStartRoot } from '../../support/navigation.js'
 import {
   countReconcileWarnLogs,
   deleteProjectRowByWsPath,
@@ -66,9 +66,7 @@ import {
   seedWorkspaceIdConflictRow,
 } from '../../support/sqlite.js'
 import { rmDirBestEffort, rmFileBestEffort } from '../../support/cleanup.js'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_UNGROUPED_BUCKET_ROW_KEY, addProjectPhase, NAV_ADD_PROJECT } from '../../support/anchors.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
+import { WORKSPACE_UNGROUPED_BUCKET_ROW_KEY, addProjectPhase } from '../../support/anchors.js'
 
 /** 官方非桶项目行（官方项目行 + hasText 定点——计数排除未分组桶行 data-row-key="workspace:"） */
 function officialProjectRowNonBucket(page: Page, name: string): ReturnType<Page['locator']> {
@@ -106,7 +104,7 @@ async function launch(userData: string, options?: { readonly dismiss?: boolean }
 /** UI 走查注册指定工作区目录（两段式全链——返回表单终态后续由调用侧断言） */
 async function registerViaUi(page: Page, fixtureRoot: string, dirName: string): Promise<void> {
   await ensureNoBlockingDialog(page)
-  await page.locator(NAV_ADD_PROJECT).first().click()
+  await openAddProjectViaHeroMenu(page)
   await expect(page.locator(addProjectPhase('browser'))).toBeVisible()
   for (const segment of fixtureDirSegments(fixtureRoot, pickerStartRoot())) {
     await enterDir(page, segment)

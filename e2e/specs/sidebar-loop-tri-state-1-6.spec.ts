@@ -1,6 +1,6 @@
 // loop-consol-flywheel-improvement fix-1（1.6 解锁）—— sidebar 列表三态 e2e 旅程。
 // 【重建（sidebar-official-workspace-browser/14）】官方 WorkspaceBrowser 直渲左栏（产品影子
-// 退役）：旧产品会话行锚（data-dswf-session* / data-dswf-session-loop* 三件套——ForgeWorkspacePanel
+// 退役）：旧产品会话行锚（退役产品会话行锚三件套——ForgeWorkspacePanel
 // SessionRow）随影子整体退役，产品源码零消费面；本 spec 重建为官方列表三态（test-strategy §4
 // 「sidebar-loop-tri-state-1-6」行），断言面 = 官方结构锚（ui-workspace bundle 内正本 JSX）：
 //   态① 空态——新注册工作区组内零会话行（[data-row-key^="session:"] 组内零命中）；

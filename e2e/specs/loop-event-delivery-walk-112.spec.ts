@@ -19,11 +19,9 @@ import { launchHost, closeApp } from '../support/launch.js'
 import { realCredentials, seedDshHome } from '../support/dogfood.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
-import { CONVERSATION_CONTENT, SIDEBAR_EXPAND_BUTTON, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_TREE } from '../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_EXPAND_BUTTON, WORKSPACE_TREE } from '../support/anchors.js'
 import { startSessionInProject } from '../support/navigation.js'
 import { projectKeyOf } from '../support/project-key.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const WS_NAME = 'ws-led-walk112'
 const PROP = 'led-walk112-prop'
@@ -155,7 +153,7 @@ test('@web-e2e @loop-event-delivery 1.12 真机走查：web 五项交互 + 消�
   // 真实凭据播种（bug eb0aacc8：源 = 真 home 全文含 refs 段，dogfood realCredentials 单源；
   // 缺源 fail-soft = 留痕 skip 不伪造）+ LAN 绑定设置
   const credentials = realCredentials()
-  test.skip(credentials === undefined, 'dogfood 前置缺口：真实凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
+  test.skip(credentials === undefined, 'credential: dogfood 前置缺口：真实凭据（~/.dsh/.credentials.yaml）不在场——留痕 skip')
   seedDshHome(join(userData, 'dsh-home'), credentials as string)
   writeFileSync(join(userData, 'forge-settings.json'), JSON.stringify({ remoteApproval: { enabled: true } }), 'utf8')
   const launched = await launchHost({ userData, expectPhase: 'hero', env: { DSH_FORGE_TEST_BRIDGE: '1' } })

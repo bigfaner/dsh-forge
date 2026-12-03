@@ -20,7 +20,7 @@ import { createSharedLaunchFixture } from '../support/fixtures.js'
 import { stablePhase, waitShellReady } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { expect, type Page } from '@playwright/test'
-import { SESSION_TREE_ROW, SESSION_TREE_ROW_SELECTED, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SESSION_TREE_ROW, SESSION_TREE_ROW_SELECTED } from '../support/anchors.js'
 import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
@@ -74,8 +74,6 @@ const { test } = createSharedLaunchFixture({
   seedWorkspace: makeGitRepo,
   workspaceName: 'chip-repo',
 })
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const heroChip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')

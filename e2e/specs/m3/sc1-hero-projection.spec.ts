@@ -23,10 +23,8 @@ import { registerProject, selectWorkspaceViaChip } from '../../support/rpc.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { findFixtureSession, waitForSessionEvents } from '../../support/session-files.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT } from '../../support/anchors.js'
 import { awaitPresetHeaderLabel, awaitSeatLabel, seatPresent, seatRoot, selectPreset } from '../../support/m3.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const WS_NAME = 'ws-sc1'
 const MARKER = 'SC1 blank 锁断言夹具消息'

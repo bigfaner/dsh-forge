@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { createSharedLaunchFixture, wsSegment as wsSegmentOf } from '../support/fixtures.js'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
 import { expect, type Page } from '@playwright/test'
-import { SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SESSION_TREE_ROW } from '../support/anchors.js'
 import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
@@ -59,8 +59,6 @@ const { test } = createSharedLaunchFixture({
   seedWorkspace: makeGitRepo,
   workspaceName: 'orch-repo',
 })
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 const chip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')

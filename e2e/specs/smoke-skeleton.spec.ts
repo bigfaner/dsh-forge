@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { deriveTaskStoreDir } from '../../lib/path/src/derive-dir.js'
 import { bridgeDispatch, closeApp, launchHost, stablePhase } from '../support/launch.js'
-import { dirRow, enterDir, fixtureDirSegments, pickerStartRoot } from '../support/navigation.js'
+import { dirRow, enterDir, fixtureDirSegments, openAddProjectViaHeroMenu, pickerStartRoot } from '../support/navigation.js'
 import {
   DOCKKIT_CONTENT,
   DOCKKIT_STRIP_TAB,
@@ -29,8 +29,6 @@ import {
   SIDEBAR_LIST_AREA,
   SIDEBAR_WORKSPACE_HEADER,
   SIDEBAR_RIGHT_EXPAND,
-  SIDEBAR_SHADOW_RETIRED,
-  SIDEBAR_SHADOW_SKIP_NOTE,
   WORKBENCH,
   addProjectPhase,
   dsrOf,
@@ -38,8 +36,6 @@ import {
   workbenchOfView,
 } from '../support/anchors.js'
 import { workspaceRowOfProject } from '../support/navigation.js'
-
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 /** 向导固定目录夹具：{root}/dsh-demo/.knowledge/.forge + {root}/legacy-app（名称对齐原型走查目录语义；.forge = 注册流程会创建的文档目录——1.15 浏览目标改 .forge 后夹具预建，与「默认 .forge 可自动创建」产品行为一致） */
 function makeWizardFixture(): string {
@@ -129,10 +125,10 @@ test('骨架组·三区/视图互换/页签跟随（smoke L41–L66、L474、L68
 
     // ── L3 布局对照断言起步池（样式纪律第 6 条；台账「L3 起步池」节；fix-25：产品三区
     // 容器退役——中区 = 官方 AppFrame/ConversationRoot，结构位断言让位官方面）──
-    const l3 = await page.evaluate(() => {
+    const l3 = await page.evaluate((sessionRowSelector) => {
       const rightbarCol = document.querySelector('[data-rightbar-col]')
       const officialRow = document.querySelector('#root nav[aria-label] button')
-      const entry = document.querySelector(SESSION_TREE_ROW)
+      const entry = document.querySelector(sessionRowSelector)
       const cs = (el: Element | null) => (el ? getComputedStyle(el) : null)
       return {
         rightbarColWidth: cs(rightbarCol)?.width,
@@ -141,7 +137,7 @@ test('骨架组·三区/视图互换/页签跟随（smoke L41–L66、L474、L68
         entryHeight: entry?.getBoundingClientRect().height,
         entryFontSize: cs(entry)?.fontSize,
       }
-    })
+    }, SESSION_TREE_ROW)
     // 轨道归零 computed 载体（L46 的 computed-style 样本——官方右栏列收起 0px）
     expect(l3.rightbarColWidth, 'L3·收起官方右栏列宽度归零').toBe('0px')
     // 左栏行对照：产品会话行与官方行同 token 圆角（--dsw-radius-md 实解析比对）+ 官方 workspace 行刻度。
@@ -262,7 +258,8 @@ test('骨架组·向导两段走查 ①–④（smoke L753–L811 实机；L766/
   const { app, page, pageErrors } = await launchHost({ userData })
   try {
     // 打开入口 = 左栏「＋」（原型 data-act=add-project 的 M0 载体；hero CTA 路径归组三）
-    await page.locator('[data-dswf-nav="add-project"]').first().click()
+    // 入口锚迁移（2.2）：侧栏「＋」随 37fef243 收敛退役——hero 菜单/CTA 径同位打开模态
+    await openAddProjectViaHeroMenu(page)
     // L753 ① 先弹文件浏览器（选择工作区目录；载体适配，台账 #157：M0 = 单模态「添加项目」
     // 内嵌浏览器面，原型 = 独立「选择工作区目录」对话框标题）
     await expect(page.locator(addProjectPhase('browser'))).toBeVisible()

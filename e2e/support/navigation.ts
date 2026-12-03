@@ -108,14 +108,30 @@ export function normalizeWorkspacePathKey(
   return { left: left.key, right: right.key, equal: left.key === right.key, verified: left.verified && right.verified }
 }
 
-/** 官方行 hover card 路径文本读取面（交互半内聚——官方行 DOM 不暴露 path，hover card 承载）。 */
+/**
+ * 官方行 hover card 路径文本读取面（交互半内聚——官方行 DOM 不暴露 path，hover card 承载）。
+ * 类名选择器用 [class*=] 包含匹配：ui-workspace Rows.module.css 的 hoverPath 类经产物构建
+ * 可散列（首跑实测 '.hoverPath' 直取恒空）；包含匹配对散列/非散列两形态均成立。
+ */
 async function hoverCardPath(page: Page): Promise<string> {
   return page
-    .waitForFunction(() => document.querySelector('.hoverPath')?.textContent?.trim() ?? '', undefined, {
-      timeout: 3_000,
-    })
+    .waitForFunction(
+      () => document.querySelector('[class*="hoverPath"]')?.textContent?.trim() ?? '',
+      undefined,
+      { timeout: 3_000 },
+    )
     .then((handle) => handle.evaluate((el) => (el as HTMLElement).textContent?.trim() ?? ''))
     .catch(() => '')
+}
+
+/**
+ * hover card 路径 '~' 缩写展开（官方 home-tilde 显示口径——home 后代工作区呈现 '~/…'，
+ * 官方 apps/web/tests home-path-tilde 实证）。宿主 homedir 经 launch.ts USERPROFILE 对齐
+ * 重定向根（pickerStartRoot 同锚），展开镜像同源；非 '~' 前缀零变化。
+ */
+function expandTildePath(p: string): string {
+  if (!p.startsWith('~')) return p
+  return pickerStartRoot() + p.slice(1)
 }
 
 /**
@@ -155,7 +171,7 @@ export async function workspaceRowOfProject(
     const hoverPath = await hoverCardPath(page)
     const text = (await candidate.textContent().catch(() => '')) ?? ''
     seen.push({ rowKey: await candidate.getAttribute('data-row-key'), text, hoverPath })
-    if (normalizeWorkspacePathKey(hoverPath, project.wsPath).equal) {
+    if (normalizeWorkspacePathKey(expandTildePath(hoverPath), project.wsPath).equal) {
       if (matched !== undefined) {
         throw new Error(`wsPath 消解仍歧义（多行同 path）：${JSON.stringify(seen)}`)
       }
@@ -182,12 +198,21 @@ export async function startSessionInProject(
 ): Promise<ReturnType<Page['locator']>> {
   const row = await workspaceRowOfProject(page, project)
   if (!isGroupExpanded(await row.getAttribute('aria-expanded'))) {
+    // 零凭据形态：API Key onboarding 遮罩可晚挂拦截行点击（pr-compensation 同径收口）
+    const { ensureNoBlockingDialog } = await import('./modals.js')
+    await ensureNoBlockingDialog(page)
     await row.click()
     await expect(row, '项目组展开（官方组缺省折叠——stores.ts groupExpansion={}）').toHaveAttribute(
       'aria-expanded',
       'true',
       { timeout: 10_000 },
-    )
+    ).catch(async () => {
+      // 二轮重试（M1 首跑实测：首轮点击静默不翻转——遮罩竞态/事件吞噬面；收口后再点）
+      await ensureNoBlockingDialog(page)
+      await page.keyboard.press('Escape').catch(() => undefined)
+      await row.click()
+      await expect(row, '项目组展开（二轮重试）').toHaveAttribute('aria-expanded', 'true', { timeout: 10_000 })
+    })
   }
   const before: string[] = await page.evaluate(() =>
     [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key')),
@@ -220,6 +245,10 @@ export async function startSessionInProject(
     )
     .then((handle) => handle.evaluate((el) => el as string | null))
   if (newRowKey === null) {
+    // 官方 blank 复用语义（1.27 判例口径）：注册随动 blank 已在场时 startSession 复用
+    // 当前 blank、不产生新行键——回退组内既有会话行（blank 行 = 复用载体）
+    const existing = page.locator('[data-row-key^="session:"]')
+    if ((await existing.count()) > 0) return existing.first()
     throw new Error(`建会话后组内无新会话行（project="${project.name}"）`)
   }
   return page.locator(`[data-row-key="${newRowKey}"]`)

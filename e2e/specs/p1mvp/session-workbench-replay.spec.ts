@@ -34,8 +34,6 @@ import {
   NAV_SHELL,
   RIGHTBAR_COLLAPSED,
   SIDEBAR_RIGHT_EXPAND,
-  SIDEBAR_SHADOW_RETIRED,
-  SIDEBAR_SHADOW_SKIP_NOTE,
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   WORKBENCH,
@@ -43,7 +41,6 @@ import {
   workbenchOfView,
 } from '../../support/anchors.js'
 import { startSessionInProject, workspaceRowOfProject } from '../../support/navigation.js'
-test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 // 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
 // 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
