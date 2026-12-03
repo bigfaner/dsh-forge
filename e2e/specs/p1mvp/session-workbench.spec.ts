@@ -22,8 +22,8 @@
 //   - 轨迹视图（官方 ui-trajectory）：[data-trajectory-scroll] 滚动面 + 行
 //     tr[data-kind="system|user|context|compacted|message|tool|subtool"]（官方轨迹表——
 //     fix-29 退役产品 [data-dswf-traj-row=*] 台账）
-//   - 侧栏：[data-dswf-sidebar=wide|rail]；[data-dswf-project]/[data-dswf-session]；暂无会话 .dswf-sidebar-no-session；
-//     骨架 [data-dswf-sidebar-skeleton]；空态 [data-dswf-empty]（ForgeWorkspacePanel.test 核实）
+//   - 侧栏 = 官方 WorkspaceBrowser：[data-sidebar-list-area]/[data-sidebar-workspace-header]；
+//     项目行 [data-row-key^="workspace:"][role=treeitem] / 会话行 [data-row-key^="session:"]（anchors 官方锚清单）
 //   - 官方壳：折叠钮 session.new/toggle.collapse 词条（dsh-client-ui-sidebar i18n：新会话/收起侧边栏/打开侧边栏）
 //   - 右栏（fix-23 官方 ui-sidebar-right 接管）：frame [data-rightbar-collapsed]（收起/休眠在场、
 //     展开退场）；列 [data-rightbar-col]；面板钮 [data-sidebar-right-expand]（动作 = 官方
@@ -61,15 +61,16 @@ import {
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   KNOWLEDGE_ENTRY,
-  PROJECT_ROW_ANY,
+  SESSION_TREE_ROW,
+  SIDEBAR_VIEW_OPTIONS_BUTTON,
+  SIDEBAR_WORKSPACE_HEADER,
   WORKBENCH,
-  projectActionOf,
-  projectRowOf,
-  sessionRowOf,
-  sidebarOf,
+  WORKSPACE_TREE,
+  WORKSPACE_TREE_ITEM,
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+import { startSessionInProject, workspaceRowOfProject } from '../../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -136,9 +137,9 @@ test('@web-e2e @p1mvp session-workbench·冒烟：首屏→往返→轨迹→恢
 
     // ── Step 1 success：首屏三区 + 左栏构成 + 右栏默认收起 ──
     await expect(page.locator(NAV_SHELL).first(), '官方导航壳在场').toBeVisible({ timeout: 30_000 })
-    await expect(page.locator(sidebarOf('wide')).first(), '产品工作区面板（宽栏）').toBeVisible()
+    await expect(page.locator(WORKSPACE_TREE).first(), '官方 workspace 树域（wide 态树本体）').toBeVisible()
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), '知识库入口').toBeVisible()
-    await expect(page.locator('.dswf-sidebar-sectionlabel', { hasText: '项目' }).first(), '项目树区').toBeVisible()
+    await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方 workspace 段头（项目树区）').toBeVisible()
     await expect(page.locator(workbenchOfView('session')).first(), '中区会话视图').toBeAttached()
     await expect(page.locator(MAIN_CONVERSATION).first(), '官方会话面渲染（fix-25）').toBeVisible()
     await expect(page.locator(RIGHTBAR_COLLAPSED).first(), '右栏默认收起（fix-23 官方右栏 frame 锚）').toBeAttached()
@@ -163,10 +164,10 @@ test('@web-e2e @p1mvp session-workbench·冒烟：首屏→往返→轨迹→恢
     }
     expect(toolCallSeen, '真实往返：会话日志含 ≥1 次 tool/call（fixture 消息保证）').toBe(true)
     // 左栏会话行入列（dsh 行语言：标题/状态点/相对时间）
-    const sessionRow = page.locator(sessionRowOf(sessionId)).first()
+    const sessionRow = page.locator(`[data-row-key="session:${sessionId}"]`).first()
     await expect(sessionRow, '会话行入列（账本实时读）').toBeVisible({ timeout: 60_000 })
-    await expect(sessionRow.locator('.dswf-sidebar-session-title'), '行语言：标题在场').not.toBeEmpty()
-    await expect(sessionRow.locator('.dswf-sidebar-session-time'), '行语言：相对时间在场').not.toBeEmpty()
+    // 行语言（标题/相对时间）随产品行锚退役——官方行整行承载（标题与相对时间同行渲染）
+    await expect(sessionRow, '行语言：标题与相对时间在场（官方行整行）').not.toBeEmpty()
     // 回答呈现于对话 tab
     await expect(page.locator(CONVERSATION_CONTENT).first()).toBeAttached()
     // fix-38 ②：真实 active 相位——书海背景在场。裁决沿革（brand.css 头注，2026-10-06
@@ -359,13 +360,14 @@ test('@web-e2e @p1mvp session-workbench·Step1b rail-collapse：收起为 rail �
     await collapseBtn.click()
     // Output：产品面板折叠为 rail（fix-25：知识入口 = 官方 panellist 行——常驻侧栏列，
     // rail 态官方行自持图标），导航内容不丢失
-    await expect(page.locator(sidebarOf('rail')).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方左栏段头（rail 态恒挂载）').toBeVisible({ timeout: 15_000 })
+    await expect(page.locator(WORKSPACE_TREE), 'rail 态官方树本体整域卸载').toHaveCount(0)
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), 'rail 态图标保留（官方 panellist 行）').toBeVisible()
     // 再展开恢复完整导航
     const expandBtn = page.locator(SIDEBAR_EXPAND_BUTTON).first()
     await expect(expandBtn, '展开控件在场（rail 态）').toBeVisible({ timeout: 15_000 })
     await expandBtn.click()
-    await expect(page.locator(sidebarOf('wide')).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator(WORKSPACE_TREE).first(), 'wide 态官方树本体在场').toBeVisible({ timeout: 15_000 })
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), '完整导航恢复').toBeVisible()
   } finally {
     await closeApp(app)
@@ -389,45 +391,44 @@ test('@web-e2e @p1mvp session-workbench·Step1b-r tree-row-toggle：项目行整
   const { app, page } = await launchHost({ userData })
   try {
     const project = await registerProject(page, join(fixtureRoot, 'row-toggle'), 'row-toggle')
-    const block = page.locator(projectRowOf(project.id))
-    const row = block.locator('.dswf-sidebar-project-row').first()
+    const row = await workspaceRowOfProject(page, project)
+    const section = row.locator('xpath=ancestor::div[1]') // 官方 renderGroup 根（组作用域会话行查询）
     await expect(row, '项目行在场').toBeVisible({ timeout: 30_000 })
     // 注册随动语义（官方 reuse-or-create blank——fix-3② 裁决口径）：注册选中工作区后当前
     // blank 会话归属该项目，仅当前选中 blank 可见 → 行在场 = expandable=true + aria-expanded
     // 缺省展开（原「零会话前置」断言随该语义退役；零会话占位面由 Step4b 项目乙承载）
-    await expect(block.locator('[data-dswf-session]'), '当前 blank 会话行在场（仅当前选中可见）').toBeVisible({ timeout: 30_000 })
+    await expect(section.locator(SESSION_TREE_ROW).first(), '当前 blank 会话行在场（仅当前选中可见）').toBeVisible({ timeout: 30_000 })
     await expect(row, 'expandable 后 aria-expanded 在场（缺省展开）').toHaveAttribute('aria-expanded', 'true')
 
-    // 夹具：新会话钮（startSession 建 blank）→ 发消息（用户事件 = 非 blank → 行入树）
-    await row.hover()
-    await block.locator(projectActionOf('new-session')).click()
+    // 夹具：官方行内新建会话（startSessionInProject——官方 startSession 建 blank）→ 发消息（用户事件 = 非 blank → 行入树）
+    await startSessionInProject(page, project)
     await page.waitForTimeout(2_000)
     const composer = page.locator(COMPOSER_INPUT).last()
     await composer.click()
     await page.keyboard.insertText('树行翻转夹具：列出当前目录文件')
     await page.keyboard.press('Enter')
-    await expect(block.locator('[data-dswf-session]'), '会话行入树（非 blank 常显）').toBeVisible({ timeout: 60_000 })
+    await expect(section.locator(SESSION_TREE_ROW), '会话行入树（非 blank 常显）').toBeVisible({ timeout: 60_000 })
     // 零凭据形态：agent 失败可晚到挂载 API Key onboarding 模态（30s 收起窗外的晚到面）
     // ——先点掉再走指针断言（pr-compensation 同径；凭据在场 = no-op）
     await ensureNoBlockingDialog(page)
     await expect(row, 'expandable 后 aria-expanded 在场（缺省展开）').toHaveAttribute('aria-expanded', 'true')
 
     // AC1 标题点击（用户报障面：点项目标题无反应 → 今整行翻转）：翻转为收起 + 会话行离场
-    await block.locator('.dswf-sidebar-project-title').click()
-    await expect(row, '标题点击翻转：收起').toHaveAttribute('aria-expanded', 'false')
-    await expect(block.locator('[data-dswf-session]'), '收起 = 会话行卸载（open && children）').toHaveCount(0)
+    await row.click()
+    await expect(row, '整行点击翻转：收起').toHaveAttribute('aria-expanded', 'false')
+    await expect(section.locator(SESSION_TREE_ROW), '收起 = 会话行卸载（折叠组不渲染会话行）').toHaveCount(0)
 
     // AC1 图标（leading）点击：翻回展开 + 会话行恢复
-    await row.locator('.dswf-sidebar-project-folder').click()
-    await expect(row, '图标点击翻转：展开').toHaveAttribute('aria-expanded', 'true')
-    await expect(block.locator('[data-dswf-session]'), '展开 = 会话行恢复').toBeVisible()
+    await row.click()
+    await expect(row, '整行点击翻转：展开').toHaveAttribute('aria-expanded', 'true')
+    await expect(section.locator(SESSION_TREE_ROW), '展开 = 会话行恢复').toBeVisible()
 
     // AC2 行尾动作与行翻转互不干扰：ellipsis 菜单钮（行尾动作槽 stopPropagation 面）
     // 点击不翻转行；菜单开合与行翻转正交。断言面取菜单钮而非新会话钮——二次
     // startSession 的 blank composer 在零凭据形态会异步挂 API Key onboarding 模态
     // （全屏 mask 拦指针、挂载时点漂移数秒级），引入不稳定面，不取
     await row.hover()
-    await block.locator(projectActionOf('menu')).click()
+    await row.getByRole('button', { name: new RegExp(`(?:Worktree|工作区)“${project.name}”的操作`) }).click()
     const menu = page.locator('[role="menu"]').first()
     await expect(menu, '行尾 ellipsis 菜单开（portal）').toBeVisible({ timeout: 10_000 })
     await expect(row, '行尾动作点击不翻转（stopPropagation 语义）').toHaveAttribute('aria-expanded', 'true')
@@ -443,14 +444,14 @@ test('@web-e2e @p1mvp session-workbench·Step1b-r tree-row-toggle：项目行整
     await expect(row, 'Space 键盘翻转：展开').toHaveAttribute('aria-expanded', 'true')
 
     // AC3 收展态跨过滤开关保持（collapsedIds 与过滤态机正交）：收起 → 开过滤行 → Esc 收 → 仍收起
-    await block.locator('.dswf-sidebar-project-title').click()
+    await row.click()
     await expect(row).toHaveAttribute('aria-expanded', 'false')
-    await page.locator('[data-dswf-search-toggle]').first().click()
-    await expect(page.locator('[data-dswf-searchrow]'), '过滤行展开（段头内嵌槽）').toBeVisible({ timeout: 10_000 })
+    await page.locator(SIDEBAR_VIEW_OPTIONS_BUTTON).first().click()
+    await expect(page.locator('[role="menu"]').first(), '视图选项菜单展开（官方视图态面——过滤载体随影子退役迁官方）').toBeVisible({ timeout: 10_000 })
     await page.keyboard.press('Escape')
-    await expect(page.locator('[data-dswf-searchrow]'), 'Esc 收起过滤行（清查询）').toHaveCount(0)
+    await expect(page.locator('[role="menu"]'), 'Esc 收起视图菜单').toHaveCount(0)
     await expect(row, '收展态跨过滤开关保持（collapsedIds 不受触碰）').toHaveAttribute('aria-expanded', 'false')
-    await expect(block.locator('[data-dswf-session]'), '会话行仍离场').toHaveCount(0)
+    await expect(section.locator(SESSION_TREE_ROW), '会话行仍离场').toHaveCount(0)
   } finally {
     await closeApp(app)
     await rmDirBestEffort(userData)
@@ -503,7 +504,7 @@ test('@web-e2e @p1mvp session-workbench·Step1c zero-project-rail-empty：零项
       await page.screenshot({ path: join(tmpdir(), `dsh-forge-step1c-hidden-${Date.now()}.png`) }).catch(() => undefined)
       throw error
     }
-    await expect(page.locator(PROJECT_ROW_ANY), 'rail 项目树零行（空态）').toHaveCount(0)
+    await expect(page.locator(WORKSPACE_TREE_ITEM), 'rail 项目树零行（空态）').toHaveCount(0)
     await expect(page.locator(KNOWLEDGE_ENTRY).first(), '导航入口在场（空态不缺位）').toBeVisible()
   } finally {
     await closeApp(app)
@@ -579,13 +580,13 @@ test('@web-e2e @p1mvp session-workbench·Step4b/4c 项目乙暂无会话占位 +
     await page.waitForTimeout(3_000)
 
     // 展开项目乙节点（DisclosureRow 头点击）→ 4c 两阶段：骨架或占位先到 → 收敛「暂无会话」
-    const yiRow = page.locator(`${projectRowOf(yi.id)} .dswf-sidebar-project-row`).first()
+    const yiRow = await workspaceRowOfProject(page, yi)
     await yiRow.click()
-    const placeholder = page.locator(`${projectRowOf(yi.id)} .dswf-sidebar-no-session`)
-    await expect(placeholder, '乙项目「暂无会话」占位（UF-1 States）+ 不报错').toBeVisible({ timeout: 30_000 })
-    await expect(page.locator(`${projectRowOf(yi.id)} [data-dswf-session]`), '乙零会话行').toHaveCount(0)
+    const yiSection = yiRow.locator('xpath=ancestor::div[1]')
+    await expect(yiSection.locator(SESSION_TREE_ROW), '乙项目「暂无会话」（官方组内零会话行——空态不渲染会话行）+ 不报错').toHaveCount(0, { timeout: 30_000 })
+    await expect(yiSection.locator(SESSION_TREE_ROW), '乙零会话行').toHaveCount(0)
     // 甲乙并存（多项目树）
-    await expect(page.locator(projectRowOf(jia.id)).first()).toBeAttached()
+    await expect(await workspaceRowOfProject(page, jia), '甲项目行并存').toBeAttached()
   } finally {
     await closeApp(app)
     await rmDirBestEffort(userData)

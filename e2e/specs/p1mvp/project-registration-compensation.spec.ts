@@ -66,9 +66,16 @@ import {
   seedWorkspaceIdConflictRow,
 } from '../../support/sqlite.js'
 import { rmDirBestEffort, rmFileBestEffort } from '../../support/cleanup.js'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, addProjectPhase, NAV_ADD_PROJECT } from '../../support/anchors.js'
+import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_UNGROUPED_BUCKET_ROW_KEY, addProjectPhase, NAV_ADD_PROJECT } from '../../support/anchors.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
+
+/** 官方非桶项目行（官方项目行 + hasText 定点——计数排除未分组桶行 data-row-key="workspace:"） */
+function officialProjectRowNonBucket(page: Page, name: string): ReturnType<Page['locator']> {
+  return page
+    .locator(`[data-row-key^="workspace:"][role="treeitem"]:not([data-row-key="${WORKSPACE_UNGROUPED_BUCKET_ROW_KEY}"])`)
+    .filter({ hasText: name })
+}
 
 /** 工作区候选夹具：{root}/<name>（含哨兵文件供目录保留断言） */
 function makeWorkspaceFixture(name: string): string {
@@ -203,7 +210,7 @@ test('@web-e2e @p1mvp compensation·冒烟：③写入失败 → ④补偿删除
     await expect(failure.locator('.dswf-ap-feedback-title')).toHaveText('应用库写入失败（补偿已执行）')
     // Step 3 Output 终态：该路径无注册（registry 探针）+ 应用侧无残留 + 目录与日志保留
     expect(registryContains(join(userData, 'dsh-home'), dirB), '④补偿后 registry 无 comp-b（孤儿 = 0）').toBe(false)
-    await expect(launched.page.locator('.dswf-sidebar-project', { hasText: 'comp-b' })).toHaveCount(0)
+    await expect(officialProjectRowNonBucket(launched.page, 'comp-b'), '补偿后无残留项目行（官方项目行定点，排除未分组桶行）').toHaveCount(0)
     expect(existsSync(join(dirB, 'keep.txt')), '补偿只删注册记录——工作区目录保留').toBe(true)
     // 失败态可关闭退出（事后关闭非取消）
     await launched.page.locator('.dswf-ap-dismiss', { hasText: '关闭' }).first().click()
@@ -224,7 +231,7 @@ test('@web-e2e @p1mvp compensation·冒烟：③写入失败 → ④补偿删除
     await expect(launched.page.locator(addProjectPhase('success'))).toBeVisible({ timeout: 30_000 })
     await expect(launched.page.locator('.dswf-ap')).toHaveCount(0, { timeout: 15_000 })
     expect(registryContains(join(userData, 'dsh-home'), dirB), '重试成功：registry 重新含 comp-b').toBe(true)
-    await expect(launched.page.locator('.dswf-sidebar-project', { hasText: 'comp-b' }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(officialProjectRowNonBucket(launched.page, 'comp-b').first(), '重试注册项目行在场（官方项目行定点）').toBeVisible({ timeout: 30_000 })
     const projects = await forgeInvoke<readonly ProjectSummary[]>(launched.page, 'forge:projects/list')
     const compB = projects.filter((p) => p.wsPath === dirB)
     expect(compB, '重试落库恰一行').toHaveLength(1)

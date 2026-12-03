@@ -56,6 +56,7 @@ import {
   rfField,
   rfIssue,
 } from '../../support/anchors.js'
+import { workspaceRowOfProject } from '../../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -151,7 +152,7 @@ test('@web-e2e @p1mvp project-registration·冒烟：hero → 两段式注册 �
     await expect(page.locator(AP_ANY)).toHaveCount(0, { timeout: 15_000 })
     await expect(page.locator(WORKBENCH)).toHaveAttribute('data-dswf-phase', 'session', { timeout: 30_000 })
     await expect(page.locator('[data-dswf-hero]')).toHaveCount(0)
-    await expect(page.locator('.dswf-sidebar-project', { hasText: 'reg-demo' }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, { name: 'reg-demo', wsPath: targetDir })).toBeVisible({ timeout: 30_000 })
     const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list')
     expect(projects, '注册落库：projects 单行（含 workspace 外键链）').toHaveLength(1)
     expect(projects[0]!.wsPath).toBe(targetDir)
@@ -487,8 +488,8 @@ test('@web-e2e @p1mvp project-registration·Step5 second-project-via-tree：项�
     await expect(page.locator(AP_ANY)).toHaveCount(0, { timeout: 15_000 })
 
     // Output：左栏项目树新增该项目，多项目并存，hero 不再出现
-    await expect(page.locator('.dswf-sidebar-project', { hasText: 'proj-a' }).first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.dswf-sidebar-project', { hasText: 'proj-b' }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, { name: 'proj-a', wsPath: dirA })).toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, { name: 'proj-b', wsPath: join(fixtureRoot, 'proj-b') })).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-dswf-hero]')).toHaveCount(0)
     await expect(page.locator(WORKBENCH)).toHaveAttribute('data-dswf-phase', 'session')
     const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list')

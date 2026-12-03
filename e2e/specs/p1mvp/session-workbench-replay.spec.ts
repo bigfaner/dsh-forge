@@ -39,12 +39,10 @@ import {
   TAB_ITEM,
   TRAJECTORY_SCROLL,
   WORKBENCH,
-  projectActionOf,
-  projectRowOf,
-  sessionRowOf,
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+import { startSessionInProject, workspaceRowOfProject } from '../../support/navigation.js'
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
 // 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
@@ -79,10 +77,9 @@ test('@web-e2e @p1mvp session-workbench·回放版：转录播种→对话/轨�
     const page = launched.page
     const project = await registerProject(page, wsDir, 'sw-replay')
     await expect(page.locator(WORKBENCH)).toHaveAttribute('data-dswf-phase', 'session', { timeout: 30_000 })
-    const block = page.locator(projectRowOf(project.id))
-    await expect(block.locator('.dswf-sidebar-project-row').first(), '项目行在场').toBeVisible({ timeout: 30_000 })
-    await block.locator('.dswf-sidebar-project-row').first().hover() // 行尾动作钮 hover 显形（tree-row 同径）
-    await block.locator(projectActionOf('new-session')).click()
+    const row = await workspaceRowOfProject(page, project)
+    await expect(row, '项目行在场').toBeVisible({ timeout: 30_000 })
+    await startSessionInProject(page, project) // 官方行内新建会话（官方 startSession 面）
     await page.waitForTimeout(3_000) // 官方 startSession 落盘收敛窗（同冒烟静置口径）
     await ensureNoBlockingDialog(page)
 
@@ -126,16 +123,14 @@ test('@web-e2e @p1mvp session-workbench·回放版：转录播种→对话/轨�
     await ensureNoBlockingDialog(page2)
 
     // Step 4 恢复链载体：侧栏会话行（账本绑定 + 标题 = 种子 session/title）
-    const sessionRow = page2.locator(sessionRowOf(sessionId)).first()
+    const sessionRow = page2.locator(`[data-row-key="session:${sessionId}"]`).first()
     await expect(sessionRow, '种子会话行入列（账本实时读）').toBeVisible({ timeout: 60_000 })
-    await expect(sessionRow.locator('.dswf-sidebar-session-title'), '行语言：种子标题在场').toContainText(FIXTURE_TITLE, { timeout: 30_000 })
+    await expect(sessionRow, '行语言：种子标题在场（官方行整行承载）').toContainText(FIXTURE_TITLE, { timeout: 30_000 })
 
     // Step 4 回放面：先开新会话再点回历史行 → 转录完整呈现（恢复链载体——冒烟同径）。
     // 项目行锚必须在 page2 上重取——launch#1 的 page/block 已随 closeApp 关闭（复启用旧
     // locator = 「Target page closed」即发即崩；1.9 实测教训）。
-    const block2 = page2.locator(projectRowOf(project.id))
-    await block2.locator('.dswf-sidebar-project-row').first().hover() // 行尾动作钮 hover 显形（tree-row 同径）
-    await block2.locator(projectActionOf('new-session')).click()
+    await startSessionInProject(page2, project) // 官方行内新建会话（行锚随 page2 重取）
     await page2.waitForTimeout(2_000)
     await ensureNoBlockingDialog(page2) // 零凭据形态二次开户的晚到 onboarding 模态收口（tree-row 同径）
     await sessionRow.click()

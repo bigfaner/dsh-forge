@@ -51,6 +51,7 @@ import {
   trajectoryRow,
   workbenchOfView,
 } from '../../support/anchors.js'
+import { workspaceRowOfProject } from '../../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -182,7 +183,7 @@ test('@web-e2e @p1mvp flywheel·冒烟：注册→会话→检索链→回答→
     // ── Step 1：注册（hero 两段式全链；使用事件基线 = 0——全新注册） ──
     await registerViaUi(page, fixtureRoot, 'fw-demo')
     await expect(page.locator(WORKBENCH)).toHaveAttribute('data-dswf-phase', 'session', { timeout: 30_000 })
-    await expect(page.locator('.dswf-sidebar-project', { hasText: 'fw-demo' }).first(), '左栏出现项目').toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, { name: 'fw-demo', wsPath: join(fixtureRoot, 'fw-demo') }), '左栏出现项目').toBeVisible({ timeout: 30_000 })
     const projects = await forgeInvoke<readonly { id: string; wsPath: string }[]>(page, 'forge:projects/list')
     const projectId = projects.find((p) => p.wsPath === join(fixtureRoot, 'fw-demo'))!.id
     await page.waitForTimeout(5_000)
@@ -307,7 +308,7 @@ test('@web-e2e @p1mvp flywheel·冒烟：注册→会话→检索链→回答→
     // fix-22：不强制 read-abstract 次数形状与「Q2 必触 K2/不触 K1」命中形状，判例见下方注记） ──
     // 回会话视图（知识模式无会话面板——点会话行切回）。Step 7 遗留召回 tab 激活 = keep-alive
     // 常态（AC-4 切换不重置——面板态跨视图往返保留，fix-11 首次实跑暴露）；发送前回对话 tab。
-    await page.locator(`[data-dswf-session="${sessionId}"]`).first().click()
+    await page.locator(`[data-row-key="session:${sessionId}"]`).first().click()
     await expect(page.locator(workbenchOfView('session')).first()).toBeAttached()
     await page.locator(TAB_ITEM, { hasText: '对话' }).click()
     await expect(page.locator('[data-conversation-content]').first()).toBeVisible()
