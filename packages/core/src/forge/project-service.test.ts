@@ -1271,3 +1271,32 @@ describe('diag-milestone-coverage 双失败径：归并/自愈/对账失败且�
     expect(diagCalls[0]?.message).toContain('对账单项失败记账降级')
   })
 })
+
+// ── sidebar-official fix-2：善后链委托动词（findProjectIdByWorkspace / deleteProject） ──
+
+describe('善后链委托动词（sidebar-official fix-2 共库≠同表收口——bug 7b50891f）', () => {
+  it('findProjectIdByWorkspace：workspace_id 命中解析 projectId；未命中 null', async () => {
+    const { db, service } = setupDiag()
+    seedProjectRow(db, { id: 'p-find', workspaceId: 'ws-hit', wsPath: join(WS, 'hit') })
+    await expect(service.findProjectIdByWorkspace('ws-hit')).resolves.toBe('p-find')
+    await expect(service.findProjectIdByWorkspace('ws-miss')).resolves.toBeNull()
+  })
+
+  it('deleteProject：删前 emitDiag info 整行留痕，行删净返回 true', async () => {
+    const { db, service, diagCalls } = setupDiag()
+    seedProjectRow(db, { id: 'p-del', workspaceId: 'ws-del', wsPath: join(WS, 'del') })
+    await expect(service.deleteProject('p-del')).resolves.toBe(true)
+    expect(readRows(db).find((r) => r.id === 'p-del')).toBeUndefined()
+    expect(diagCalls).toHaveLength(1)
+    expect(diagCalls[0]).toMatchObject({ level: 'info', event: 'project-delete', projectId: 'p-del' })
+    expect(diagCalls[0]?.message).toContain('"workspace_id":"ws-del"')
+  })
+
+  it('deleteProject 未知 id 幂等 false（B13 同语义零抛错），零诊断零删行', async () => {
+    const { db, service, diagCalls } = setupDiag()
+    seedProjectRow(db, { id: 'p-keep', workspaceId: 'ws-keep', wsPath: join(WS, 'keep') })
+    await expect(service.deleteProject('p-nope')).resolves.toBe(false)
+    expect(diagCalls).toEqual([])
+    expect(readRows(db).find((r) => r.id === 'p-keep')).toBeDefined()
+  })
+})

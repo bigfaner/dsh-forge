@@ -159,7 +159,7 @@ describe('pin ⑦-3 运行期服务注入面（真实 cordis + 真实 core/knowl
     }
   })
 
-  it('服务属性面：forgeProjects 五法（Interface 1 全法在场）；forgeKnowledge 已退役（1.8——零注册）', async () => {
+  it('服务属性面：forgeProjects 七法（Interface 1 全法在场 + 善后链委托双动词 fix-2）；forgeKnowledge 已退役（1.8——零注册）', async () => {
     const { ctx } = await bootRuntime()
     try {
       ctx.reflect.provide('workspaceRegistry', registryStub())
@@ -167,7 +167,15 @@ describe('pin ⑦-3 运行期服务注入面（真实 cordis + 真实 core/knowl
       ctx.reflect.provide('workspaceController', renameStub())
       await ctx.plugin(corePlugin as unknown as PlugFn, { dbFile: dbFile() })
       const projects = ctx.get('forgeProjects') as Record<string, unknown>
-      for (const method of ['registerProject', 'listProjects', 'getProject', 'updateProject', 'reconcileAtStartup']) {
+      for (const method of [
+        'registerProject',
+        'listProjects',
+        'getProject',
+        'updateProject',
+        'reconcileAtStartup',
+        'findProjectIdByWorkspace',
+        'deleteProject',
+      ]) {
         expect(typeof projects[method], `forgeProjects.${method}`).toBe('function')
       }
       expect(ctx.get('forgeKnowledge'), 'knowledge 域退役：core 零 forgeKnowledge 注册').toBeUndefined()

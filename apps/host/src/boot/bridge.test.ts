@@ -719,6 +719,9 @@ describe('createBridgeProxy（主侧代理）', () => {
       'getProject',
       'updateProject',
       'reconcileAtStartup',
+      // sidebar-official fix-2：善后链委托双动词（findProjectIdByWorkspace/deleteProject）
+      'findProjectIdByWorkspace',
+      'deleteProject',
     ])
     expect([...KNOWLEDGE_SERVICE_METHODS]).toEqual([
       'rebuildIndex',
@@ -956,7 +959,7 @@ describe('方法白名单类型锚（fix-33 ⑮——经测试类型门消费的
     assertType<never>(undefined as ProjectsM2WhitelistCoverage)
     assertType<never>(undefined as ApprovalWhitelistCoverage) // fix-2 审批桥白名单覆盖完备性
     assertType<never>(undefined as ServiceNamesCoverage)
-    expect(PROJECT_SERVICE_METHODS).toHaveLength(5)
+    expect(PROJECT_SERVICE_METHODS).toHaveLength(7) // Interface 1 五法 + fix-2 善后链委托双动词
     expect(KNOWLEDGE_SERVICE_METHODS).toHaveLength(26) // …review-ui 1.4 +裁决五法；stage④ 1.5 +recallFeedback/annotateSearchHint（browse 双法补锚）
     expect(TASKS_SERVICE_METHODS).toHaveLength(16) // S3 +reconcileInterrupted…；1.16 +taskSettlementserrupted；1.1 +updateTask；78b9227e +recordSpawn；blocked-verdict-restore-primitive +unblockTask
     expect(FEATURES_SERVICE_METHODS).toHaveLength(5)

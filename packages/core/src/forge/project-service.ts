@@ -148,7 +148,44 @@ export function createProjectService(deps: ProjectServiceDeps): ProjectServiceM2
     async deriveTaskStoreDir(q: DeriveTaskStoreDirRequest): Promise<DeriveTaskStoreDirResult> {
       return deriveTaskStoreDirVerb(deps, q)
     },
+    async findProjectIdByWorkspace(workspaceId: string): Promise<string | null> {
+      return findProjectIdByWorkspace(deps, workspaceId)
+    },
+    async deleteProject(id: string): Promise<boolean> {
+      return deleteProject(deps, id)
+    },
   }
+}
+
+/**
+ * 善后链委托解析缝（sidebar-official fix-2——共库≠同表收口）：按 dsh workspaceId 解析
+ * core projects 行 id。集成态插件 host 半场（workspace-follow）经 ctx.forgeProjects
+ * 服务键消费本动词——core 写 projects 表、插件自有 project_workspaces 分表与其无行级
+ * 关联，直查自有分表恒 miss（bug 7b50891f 根因）。未命中 → null（幂等收敛语义）。
+ */
+function findProjectIdByWorkspace(deps: ProjectServiceDeps, workspaceId: string): string | null {
+  const row = deps.db
+    .prepare<unknown[], { id: string }>(`SELECT id FROM projects WHERE workspace_id = ?`)
+    .get(workspaceId)
+  return row?.id ?? null
+}
+
+/**
+ * 善后链委托删行动词（sidebar-official fix-2）：删 projects 行。删前 emitDiag info
+ * 留痕整行（AGENTS §7——善后链可观测）；未知 id = false（幂等收敛，B13 同语义——
+ * 与启动对账径交错时零动作零抛错）。失败原样上抛（fail-soft 分流归调用侧）。
+ */
+function deleteProject(deps: ProjectServiceDeps, id: string): boolean {
+  const row = getRow(deps, id)
+  if (row === undefined) return false
+  emitDiagOrFallback(deps.onDiag, {
+    level: 'info',
+    event: 'project-delete',
+    message: `善后链委托删行——projects 行整行留痕：${JSON.stringify(row)}`,
+    projectId: row.id,
+  })
+  deps.db.prepare(`DELETE FROM projects WHERE id = ?`).run(id)
+  return true
 }
 
 /**

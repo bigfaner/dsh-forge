@@ -3,7 +3,10 @@
 // 事件源 = 官方 cordis 'domain/changed'（dsh-storage-domain lib/types/events.d.ts
 // DomainChanged——domain/table/key/operation/value），过滤口径与官方 feed.js:83 同款：
 // domain === 'workspace' 且 table !== ''（官方删除附带 table='' 全局 put 不落本域）。
-// deleted：删行经插件自有 repo（ProjectsRepo/WorkspacesRepo——共库 forge.db 直写 SQL 白名单位），
+// deleted：core forgeProjects 服务在场（集成态）→ 经 ctx.forgeProjects 服务键解析后委托
+// core deleteProject（core projects 表真源——共库≠同表收口，bug 7b50891f：core 写 projects
+// 表、本插件 repo 读 project_workspaces 分表，直查恒 miss）；服务缺席（单装态）走插件自有
+// repo（ProjectsRepo/WorkspacesRepo——共库 forge.db 直写 SQL 白名单位），
 // 删前 emitDiag 留痕整行（lib-diag，禁 console）；行已不存在视为已收敛不抛错（B13），
 // 善后动作抛错 fail-soft 不阻断官方操作（B12）。
 // put（官方改名双向同步 B10/B11）：事件侧自持 last-known registry.title 快照做 diff，
@@ -16,9 +19,23 @@
 // 的 title 窄切片）。
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { Project, ProjectPatch } from '@dsh-forge/lib-api/dto/project'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
+
+/**
+ * core forgeProjects 服务消费窄面（善后链委托缝——sidebar-official fix-2 共库≠同表收口：
+ * 集成态 core 写 projects 表、插件自有 project_workspaces 分表与其无行级关联，直查自有
+ * 分表恒 miss）。经 ctx.forgeProjects 服务键惰性现查委托（AGENTS 1.3——插件不 import
+ * packages/core；1.6——每个消费点调用期求值，禁 memoize）。
+ */
+export interface CoreProjectsFollowFace {
+  findProjectIdByWorkspace(workspaceId: string): Promise<string | null>
+  deleteProject(id: string): Promise<boolean>
+  getProject(id: string): Promise<Project | null>
+  updateProject(id: string, patch: ProjectPatch): Promise<Project>
+}
 
 /** 官方 `domain/changed` 载荷消费切片（窄结构本地声明——升版漂移面，契约测试锚定）。 */
 export interface DomainChangedEvent {
@@ -45,6 +62,27 @@ export interface WorkspaceFollowDeps {
   readonly onDiag?: ((payload: DiagPayload) => void) | undefined
   /** registry 惰性现查闭包（每个消费点调用期求值——服务可中途装卸，禁 memoize）。 */
   readonly registry?: (() => FollowRegistryFace | undefined) | undefined
+  /**
+   * core forgeProjects 服务惰性现查闭包（sidebar-official fix-2——集成态善后链委托缝：
+   * deleted/put 两径经 ctx.forgeProjects 服务键委托 core projects 表真源）。检测永不
+   * 缓存（AGENTS 1.6）；缺席/劣形 = undefined → 单装态走自有 repo 分表（行为零变化）。
+   */
+  readonly coreProjects?: (() => CoreProjectsFollowFace | undefined) | undefined
+}
+
+/**
+ * core 服务窄面守卫取法（劣形防御——合同动词四员齐备才算在场；单装态旧 core/缺失 =
+ * undefined 走自有 repo 兜底）。每次调用期求值，零缓存。
+ */
+function coreFollowFaceOf(deps: WorkspaceFollowDeps): CoreProjectsFollowFace | undefined {
+  const core = deps.coreProjects?.()
+  if (core === undefined || core === null) return undefined
+  return typeof core.findProjectIdByWorkspace === 'function' &&
+    typeof core.deleteProject === 'function' &&
+    typeof core.getProject === 'function' &&
+    typeof core.updateProject === 'function'
+    ? core
+    : undefined
 }
 
 /**
@@ -114,15 +152,34 @@ export async function handleWorkspaceChanged(
   if (!shouldFollowWorkspaceChange(event)) return
   if (event.operation === 'deleted') {
     rename?.titles.delete(event.key)
-    followWorkspaceDeleted(deps, event.key)
+    await followWorkspaceDeleted(deps, event.key)
     return
   }
-  followWorkspacePut(deps, rename, event.key, event.value)
+  await followWorkspacePut(deps, rename, event.key, event.value)
 }
 
-/** deleted 处置单态：删对应 projects 行 + 关系行（删前 emitDiag 留痕整行）。 */
-function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string): void {
+/**
+ * deleted 处置（sidebar-official fix-2 委托版）：core 服务在场 → 解析 projectId 后委托
+ * deleteProject（core projects 表真源——emitDiag 整行留痕语义归 core 删行动词）；缺席 →
+ * 单装态自有 repo 分表径（行为零变化）。行不在（core null / own repo undefined）= 已收敛
+ * 不抛错（B13）；善后动作抛错 fail-soft（B12）不阻断官方操作。
+ */
+async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string): Promise<void> {
   try {
+    const core = coreFollowFaceOf(deps)
+    if (core !== undefined) {
+      // B13：core 行不在（与启动对账径交错收敛）——视为已收敛，零动作零抛错
+      const projectId = await core.findProjectIdByWorkspace(workspaceId)
+      if (projectId === null) return
+      emitDiagOrFallback(deps.onDiag, {
+        level: 'info',
+        event: 'workspace-follow-delete',
+        message: `官方 workspace 删除——经 forgeProjects 服务键委托 core 删行（project=${projectId}）`,
+        projectId,
+      })
+      await core.deleteProject(projectId)
+      return
+    }
     const main = deps.workspaces.getMainByWorkspaceId(workspaceId)
     // B13：行已不存在（与 core 对账径交错收敛）——视为已收敛，零动作零抛错。
     if (main === undefined) return
@@ -149,21 +206,47 @@ function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string):
 }
 
 /**
- * put 处置（官方改名双向同步）：回声抑制双门（title ≠ 快照 且 ≠ projects.name）才
- * 直写 SQL 回写 projects.name（不走 updateProject——避免 alignWorkspaceTitle 回环），
- * 回写后同步快照；门 2 拦截（forge 侧写者回声）时同步快照自愈。基线未就绪（primed
- * 未翻 true）延迟跳过——防基线竞态把回声误判为真实改名。全程 fail-soft（B12 同语义）。
+ * put 处置（官方改名双向同步；sidebar-official fix-2 委托版）：回声抑制双门语义不变
+ * （title ≠ 快照 且 ≠ projects.name 才回写）。core 服务在场 → 项目行真源经 core
+ * getProject 取、回写经 core updateProject(id,{name})（其 alignWorkspaceTitle 链回声
+ * put 落回本 handler 门 2 拦截——语义不变）；缺席 → 单装态自有 repo 直写 SQL 径（零变化）。
+ * 基线未就绪延迟跳过——防基线竞态把回声误判为真实改名。全程 fail-soft（B12 同语义）。
  */
-function followWorkspacePut(
+async function followWorkspacePut(
   deps: WorkspaceFollowDeps,
   rename: RenameFollowState | undefined,
   workspaceId: string,
   value: unknown,
-): void {
+): Promise<void> {
   if (rename === undefined || !rename.primed) return
   const title = putTitleOf(value)
   if (title === undefined) return
   try {
+    const core = coreFollowFaceOf(deps)
+    if (core !== undefined) {
+      const projectId = await core.findProjectIdByWorkspace(workspaceId)
+      if (projectId === null) return // 未注册 workspace（官方自管域）——零动作
+      const project = await core.getProject(projectId)
+      if (project === null) return
+      const snapshot = rename.titles.get(workspaceId)
+      // 门 1：=快照 → 基线内已知值，非改名——跳过
+      if (snapshot !== undefined && title === snapshot) return
+      // 门 2：=projects.name → core updateProject 写者回声——同步快照自愈后跳过
+      if (title === project.name) {
+        rename.titles.set(workspaceId, title)
+        return
+      }
+      // 双门皆过 → 真实官方改名：经 core updateProject 回写 projects.name + 快照同步
+      await core.updateProject(projectId, { name: title })
+      rename.titles.set(workspaceId, title)
+      emitDiagOrFallback(deps.onDiag, {
+        level: 'info',
+        event: 'workspace-follow-rename',
+        message: `官方 workspace 改名——经 forgeProjects 服务键委托 core 回写 projects.name（project=${projectId}）：${JSON.stringify(project.name)} → ${JSON.stringify(title)}`,
+        projectId,
+      })
+      return
+    }
     const main = deps.workspaces.getMainByWorkspaceId(workspaceId)
     if (main === undefined) return // 未注册 workspace（官方自管域）——零动作
     const row = deps.projects.get(main.projectId)
@@ -219,7 +302,13 @@ export function attachWorkspaceFollow(
       void handleWorkspaceChanged(deps, change as DomainChangedEvent, state)
     }) as (() => void) | undefined
     return typeof off === 'function' ? off : undefined
-  } catch {
+  } catch (cause) {
+    // 订阅登记失败 fail-soft = undefined（零订阅，不阻载）——但诊断不静默（AGENTS §7）
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-attach-failed',
+      message: `domain/changed 订阅登记失败（fail-soft 零订阅，不阻载）：${String(cause)}`,
+    })
     return undefined
   }
 }

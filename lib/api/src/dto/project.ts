@@ -150,4 +150,15 @@ export interface ProjectService {
   updateProject(id: string, patch: ProjectPatch): Promise<Project>
   /** ws_path 失配找回 / 孤儿工作区提示数据 */
   reconcileAtStartup(): Promise<ReconcileReport>
+  /**
+   * 按 dsh workspaceId 解析在册项目 id（善后链委托解析缝——共库≠同表：
+   * 集成态宿主半场经 ctx.forgeProjects 服务键消费 core projects 表，不直查自有分表）。
+   * 未注册/已删 → null（幂等收敛语义）。
+   */
+  findProjectIdByWorkspace(workspaceId: string): Promise<string | null>
+  /**
+   * 删 projects 行（善后链委托写径：删前 emitDiag 留痕整行，失败 fail-soft 留痕语义
+   * 归实现侧）。未知 id = false（幂等收敛，与 registry.delete 幂等口径同族）。
+   */
+  deleteProject(id: string): Promise<boolean>
 }

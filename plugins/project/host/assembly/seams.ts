@@ -94,6 +94,10 @@ export function stubProjectsService(onDiag?: SeamDiag): ProjectsServicePort {
     getProject: async () => null,
     updateProject: unavailable,
     reconcileAtStartup: async () => ({ repaired: [], orphans: [] }),
+    // 善后链委托动词（sidebar-official fix-2）——兜底面零库，解析恒 null / 删行恒 false
+    // （幂等收敛语义，与 B13 同族）
+    findProjectIdByWorkspace: async () => null,
+    deleteProject: async () => false,
   }
   return stub
 }

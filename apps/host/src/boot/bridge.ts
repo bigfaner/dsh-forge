@@ -261,9 +261,10 @@ export type { BridgeEventMessage, TasksChangedEvent }
 type AssertNever<T extends never> = T
 
 /**
- * ProjectService 方法白名单（Interface 1 五法；主侧代理与子侧可达面共用锚）。
+ * ProjectService 方法白名单（Interface 1 七法；主侧代理与子侧可达面共用锚）。
  * fix-33 类型锚：satisfies 收敛到 contracts 服务面（改名/漂移编译期显形）；
  * 覆盖完备性经 ProjectWhitelistCoverage 收敛 never（服务面新增方法未入白名单即报错）。
+ * sidebar-official fix-2：善后链委托双动词随族入列（主侧代理可达面扩两员）。
  */
 export const PROJECT_SERVICE_METHODS = [
   'registerProject',
@@ -271,6 +272,8 @@ export const PROJECT_SERVICE_METHODS = [
   'getProject',
   'updateProject',
   'reconcileAtStartup',
+  'findProjectIdByWorkspace',
+  'deleteProject',
 ] as const satisfies readonly (keyof ProjectService)[]
 
 /** 白名单覆盖完备性（= never：缺席的 ProjectService 方法在此编译期点名） */

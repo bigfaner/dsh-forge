@@ -233,9 +233,16 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
       const raw: unknown = face.reflect?.get?.("forgeProjects");
       if (raw === null || typeof raw !== "object") return undefined;
       const candidate = raw as ProjectsServicePort;
-      return typeof candidate.listProjects === "function" && typeof candidate.registerProject === "function"
-        ? candidate
-        : undefined;
+      // fix-2：善后链委托动词在场校验（旧 core 无 findProjectIdByWorkspace/deleteProject
+      // —— 劣形 = undefined 退自有 repo 分表，单装态语义零变化）
+      return (
+        typeof candidate.listProjects === "function" &&
+        typeof candidate.registerProject === "function" &&
+        typeof candidate.findProjectIdByWorkspace === "function" &&
+        typeof candidate.deleteProject === "function"
+          ? candidate
+          : undefined
+      );
     } catch {
       return undefined;
     }
@@ -267,6 +274,10 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
             const registryFace = defaultRegistry();
             return registryFace === undefined ? undefined : createRegistryAdapter(registryFace);
           },
+          // fix-2 善后链委托缝：core forgeProjects 服务惰性现查（集成态 deleted/put 两径
+          // 经 ctx.forgeProjects 服务键委托 core projects 表真源——共库≠同表收口，bug
+          // 7b50891f；缺席 = 单装态自有 repo 分表径，AGENTS 1.6 检测永不缓存）。
+          coreProjects: coreProjectsOf,
         })
       : undefined;
 

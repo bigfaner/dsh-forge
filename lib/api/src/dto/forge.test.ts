@@ -170,10 +170,12 @@ describe('AC1 服务面方法签名锚（Interface 1–5 逐项在场）', () =>
     expect(docsMethods).toHaveLength(1)
   })
 
-  it('ProjectServiceM2 = P1 五法 + deriveTaskStoreDir（Interface 5 扩族）', () => {
+  it('ProjectServiceM2 = P1 五法 + deriveTaskStoreDir（Interface 5 扩族）+ 善后链委托双动词（fix-2）', () => {
     expectTypeOf<ProjectServiceM2>().toHaveProperty('deriveTaskStoreDir')
     expectTypeOf<ProjectServiceM2>().toHaveProperty('registerProject')
     expectTypeOf<ProjectServiceM2>().toHaveProperty('reconcileAtStartup')
+    expectTypeOf<ProjectServiceM2>().toHaveProperty('findProjectIdByWorkspace')
+    expectTypeOf<ProjectServiceM2>().toHaveProperty('deleteProject')
   })
 
   it('project-manual-order 类型面：ProjectSummary 可选 sortOrder 随行 + update patch sortOrders 键编译期生效', () => {

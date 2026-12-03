@@ -115,6 +115,27 @@ export function createProjectsServicePort(deps: ProjectsPortDeps): ProjectServic
       }
       return reconcileAtStartup({ projects, workspaces, registry: registryPort(), onDiag: deps.onDiag })
     },
+    // 善后链委托解析缝（sidebar-official fix-2）：main 关系行 workspaceId 锚单源解析
+    // （与 getProject 别名锚同源——queries 域口径），未注册 → null（幂等收敛语义）
+    findProjectIdByWorkspace: (workspaceId: string): Promise<string | null> => {
+      const main = workspaces.getMainByWorkspaceId(workspaceId)
+      return Promise.resolve(main?.projectId ?? null)
+    },
+    // 善后链委托删行动词（sidebar-official fix-2 单装态单源）：删前 emitDiag 留痕整行，
+    // 未知 id = false（幂等收敛，B13 同语义）；删行随带关系行清理（自有 repo 分表径）
+    deleteProject: (id: string): Promise<boolean> => {
+      const row = projects.get(id)
+      if (row === undefined) return Promise.resolve(false)
+      deps.onDiag?.({
+        level: 'info',
+        event: 'project-delete',
+        message: `善后链委托删行——projects 行整行留痕：${JSON.stringify(row)}`,
+        projectId: row.id,
+      })
+      projects.delete(id)
+      workspaces.deleteByProject(id)
+      return Promise.resolve(true)
+    },
   }
 }
 
