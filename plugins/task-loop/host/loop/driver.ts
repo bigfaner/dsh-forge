@@ -574,6 +574,19 @@ export interface LoopDriverDeps {
    * （终态判定不受影响），行为零变化）
    */
   readonly settlements?: DispatchCoreDeps["settlements"];
+  /**
+   * 异常停链接线（forge-schedule-command §6——可选；缺席 = 行为零变化）：链头循环异常
+   * 结束（超时结束 / 连续派发失败结束 / 用户停止终止）经本回调通报——装配闭包组装为
+   * stopChain 统一出口（schedule/chain.ts）。driver 域零编排知识：只通报
+   * { slug, reason, ownerSessionId, projectId }，fire-and-forget fail-soft，零循环正确性依赖。
+   * finished-all（编排结束推导）与挂起（等人不算结束）不接线。
+   */
+  readonly onLoopAbnormalEnd?: (info: {
+    readonly slug: string;
+    readonly reason: "timeout" | "halted" | "loop-stopped-by-user";
+    readonly ownerSessionId: string;
+    readonly projectId: string;
+  }) => void;
 }
 
 /** 诊断埋点载荷（diag-events DiagEventPayload 的驱动器窄投影——process/trace 由装配面补齐） */
@@ -601,6 +614,28 @@ export type LoopTerminalEnd = "finished-all" | "timeout" | "halted";
 function markLoopEnd(loop: ActiveLoop, loopEnd: LoopTerminalEnd): void {
   loop.loopEnd = loopEnd;
   (loop.record as { loopEnd?: LoopTerminalEnd }).loopEnd = loopEnd;
+}
+
+type LoopAbnormalReason = NonNullable<LoopDriverDeps["onLoopAbnormalEnd"]> extends (info: infer I) => void ? I : never;
+
+/** 异常停链通报（forge-schedule-command §6——onLoopAbnormalEnd 注入消费；fire-and-forget
+ *  fail-soft：回调抛错/拒绝只 warn 留痕，零循环正确性依赖；缺席 = 行为零变化） */
+function notifyLoopAbnormalEnd(loop: ActiveLoop, reason: "timeout" | "halted" | "loop-stopped-by-user"): void {
+  const cb = loop.deps.onLoopAbnormalEnd;
+  if (cb === undefined) return;
+  const info: LoopAbnormalReason = {
+    slug: loop.record.source.slug,
+    reason,
+    ownerSessionId: loop.record.ownerSessionId,
+    projectId: loop.record.projectId,
+  };
+  try {
+    void Promise.resolve(cb(info)).catch((cause: unknown) => {
+      emitLoopDiag(loop, "warn", "loop-stop-chain", `异常停链回调拒绝（fail-soft，reason=${reason}）: ${cause instanceof Error ? cause.message : String(cause)}`);
+    });
+  } catch (cause) {
+    emitLoopDiag(loop, "warn", "loop-stop-chain", `异常停链回调异常（fail-soft，reason=${reason}）: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
 }
 
 /** 终态转等待处理（终局统一收口——转册或注销；独占注销双径同源） */
@@ -1287,6 +1322,26 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
     registry.remove(record.id); // 终态即登记表删除（新实例 = guard 计数复位）
     clearExclusiveLoopSource(record.source, record.id); // 独占注销（归属校验——幂等）
     live.delete(record.id);
+    // 异常停链（§6④——用户停止：stop_task_loop 与 /stop-dag-tasks 同径；fire-and-forget fail-soft）
+    if (deps.onLoopAbnormalEnd !== undefined) {
+      const loopForDiag = loop;
+      try {
+        void Promise.resolve(
+          deps.onLoopAbnormalEnd({
+            slug: record.source.slug,
+            reason: "loop-stopped-by-user",
+            ownerSessionId: record.ownerSessionId,
+            projectId: record.projectId,
+          }),
+        ).catch((cause: unknown) => {
+          if (loopForDiag !== undefined)
+            emitLoopDiag(loopForDiag, "warn", "loop-stop-chain", `异常停链回调拒绝（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`);
+        });
+      } catch (cause) {
+        if (loopForDiag !== undefined)
+          emitLoopDiag(loopForDiag, "warn", "loop-stop-chain", `异常停链回调异常（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
     return captured !== undefined;
   }
 
@@ -1728,6 +1783,7 @@ async function runLoop(loop: ActiveLoop): Promise<void> {
         // loop-state（S5 等待超时——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
         emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
         markLoopEnd(loop, "timeout");
+        notifyLoopAbnormalEnd(loop, "timeout"); // 异常停链（§6①——链 open ∧ 本循环是编排容器时写 stopped）
         await loop.deps.narrator.settle(
           record.ownerSessionId,
           renderNarrative("finished-timeout", {
@@ -2901,6 +2957,7 @@ async function onNoTask(loop: ActiveLoop, pool: PoolSnapshot): Promise<RoundOutc
     // loop-state（S5 等待超时——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒；耐心耗尽径）
     emitLoopState(loop, { verb: "timeout", scenario: FORGE_PROGRESS_SCENARIO.loopTimeout, status: "blocked" });
     markLoopEnd(loop, "timeout");
+    notifyLoopAbnormalEnd(loop, "timeout"); // 异常停链（§6①——耐心耗尽径）
     // 等待超时收口 = settlement 形态（复盘指示不再随消息——S5 取消，指引在注入状态段）
     await loop.deps.narrator.settle(
       loop.record.ownerSessionId,
@@ -2929,6 +2986,7 @@ async function haltLoop(loop: ActiveLoop): Promise<RoundOutcome> {
   // loop-state（S6 连续派发失败——先写状态后发消息：登记记录含 loopEnd 才发终局唤醒）
   emitLoopState(loop, { verb: "halt", scenario: FORGE_PROGRESS_SCENARIO.loopHalt, status: "blocked" });
   markLoopEnd(loop, "halted");
+  notifyLoopAbnormalEnd(loop, "halted"); // 异常停链（§6②——连续派发失败结束）
   // 终局异常径先行（问询另行发起——与阻塞径同序）；settlement 形态。
   // 异常最小充分信息集（AC）：任务标识（taskKey（标题））/错误原文/阶段（spawn）/重试计数/处置入口
   await deps.narrator.settle(

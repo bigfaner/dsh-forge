@@ -426,6 +426,8 @@ function build(options: {
   sendProbe?: (sessionId: string, text: string) => void
   /** 2.12 注入发送失败（按 form 分流——fail-soft 通道吞错，登记不变断言用） */
   failSends?: { readonly form?: NarrationCall['form'] }
+  /** 异常停链通报桩（forge-schedule-command §6——onLoopAbnormalEnd 录制） */
+  onLoopAbnormalEnd?: (info: { slug: string; reason: 'timeout' | 'halted' | 'loop-stopped-by-user'; ownerSessionId: string; projectId: string }) => void
 } = {}): Built {
   const h = tasksHarness({ addTaskFailures: options.addTaskFailures })
   if (options.claim !== undefined) h.setClaim(options.claim)
@@ -531,6 +533,7 @@ function build(options: {
         { settings: { get: async () => options.settings as never } }
       : {}),
     ...(options.containerDirOf !== undefined ? { containerDirOf: options.containerDirOf } : {}),
+    ...(options.onLoopAbnormalEnd !== undefined ? { onLoopAbnormalEnd: options.onLoopAbnormalEnd } : {}),
     escalation: {
       escalate: async (e) => {
         escalations.push(e)
@@ -4600,6 +4603,60 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
 })
 
 // ─────────────────────────── 终态转等待处理（task-loop-end-of-loop-instruction 1.1——登记分两册） ───────────────────────────
+
+describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd 注入消费）', () => {
+  it('超时结束（最大轮次封顶）：通报 { slug, reason: timeout, ownerSessionId, projectId }', async () => {
+    const abnormal: unknown[] = []
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.6'), claimed('2.7')],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      limits: { maxRounds: 2 },
+      onLoopAbnormalEnd: (info) => abnormal.push(info),
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(abnormal).toEqual([{ slug: 'feat-x', reason: 'timeout', ownerSessionId: OWNER, projectId: PROJECT }])
+  })
+
+  it('连续派发失败结束（spawn 连败 ×3 halted）：通报 reason: halted', async () => {
+    const abnormal: unknown[] = []
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      onLoopAbnormalEnd: (info) => abnormal.push(info),
+    })
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(built)
+    expect(abnormal).toEqual([{ slug: 'feat-x', reason: 'halted', ownerSessionId: OWNER, projectId: PROJECT }])
+  })
+
+  it('用户停止（stop 统一结束处理径）：通报 reason: loop-stopped-by-user', async () => {
+    const abnormal: unknown[] = []
+    const built = build({ claim: [claimed()], query: [queryOf('in_progress')], onLoopAbnormalEnd: (info) => abnormal.push(info) })
+    built.spawn.setBehavior(parkedSpawn) // 永不结算
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await vi.waitFor(() => expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined(), { timeout: 2000, interval: 5 })
+    await built.driver.stop({ ownerSessionId: OWNER })
+    expect(abnormal).toEqual([{ slug: 'feat-x', reason: 'loop-stopped-by-user', ownerSessionId: OWNER, projectId: PROJECT }])
+  })
+
+  it('正常跑完（finished-all）与挂起不接线：零通报（承重用例——编排结束推导，不写 stopped）', async () => {
+    const abnormal: unknown[] = []
+    const finished = build({ claim: [claimed(), NO_TASK], stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ completed: 1 })], onLoopAbnormalEnd: (info) => abnormal.push(info) })
+    await finished.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilAwaiting(finished)
+    // finished-all 终态登记保留但零异常通报
+    expect(abnormal).toEqual([])
+    const suspended = build({ claim: [claimed()], query: [queryOfBlockedNoProgress()], onLoopAbnormalEnd: (info) => abnormal.push(info) })
+    await suspended.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSuspended(suspended.driver)
+    expect(abnormal).toEqual([]) // 挂起等人不算结束——零通报
+    await suspended.driver.stop({ ownerSessionId: OWNER })
+  })
+})
 
 describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重开清册）', () => {
   const SETTLED_STATS = [

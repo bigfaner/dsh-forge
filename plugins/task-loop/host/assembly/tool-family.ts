@@ -19,6 +19,7 @@ import type { TaskLoopAssembly } from "./default-assembly.js";
 import { createLoopDriver } from "../loop/driver.js";
 import { LOOP_REVIEW_EXPERT_KEYS } from "../loop/injection.js";
 import type { LoopDriver } from "../loop/driver-face.js";
+import type { LoopDriverDeps } from "../loop/driver.js";
 import type { LoopAwaitingRegistry } from "../loop/registry.js";
 import { createNarrator } from "../notify/narrator.js";
 import { adaptSessionProgressAppend } from "../progress/index.js";
@@ -70,6 +71,8 @@ export interface ToolFamilyAssemblyInput {
   readonly diag: (line: string, level?: "info" | "warn" | "error") => void;
   /** dispatch_task 编排两道门（forge-schedule-command §4——index.ts 装配闭包注入；缺席 = 门关闭） */
   readonly chainGate?: ChainGateFace;
+  /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
+  readonly onLoopAbnormalEnd?: LoopDriverDeps["onLoopAbnormalEnd"];
 }
 
 /** 装配产物：注册清单（官方 tools 缝逐枚注册）+ 循环内核卸载收口 */
@@ -380,6 +383,8 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     // 收口复盘事实材料面（机械③指示段「零、事实材料」——运行时目录扫描；缺席 = 材料节缺席）
     ...(services.retroMaterialsOf !== undefined ? { retroMaterialsOf: services.retroMaterialsOf } : {}),
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    // 异常停链接线（forge-schedule-command §6——stopChain 统一出口；缺席 = 行为零变化）
+    ...(input.onLoopAbnormalEnd !== undefined ? { onLoopAbnormalEnd: input.onLoopAbnormalEnd } : {}),
   });
 
   // ── 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）──

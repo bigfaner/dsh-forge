@@ -28,6 +28,7 @@ import {
 } from "./assembly/default-assembly.js";
 import { assembleTaskLoopToolFamily } from "./assembly/tool-family.js";
 import type { LoopDriver } from "./loop/driver-face.js";
+import type { LoopDriverDeps } from "./loop/driver.js";
 import { createStopDagTasksHandler } from "./commands/stop-dag-tasks.js";
 import {
   lazyWorktreesFace,
@@ -43,7 +44,7 @@ import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
-import { createChainGate, createRetroDoneJudge, type ChainGateFace } from "./schedule/chain.js";
+import { createChainGate, createRetroDoneJudge, createStopChain, type ChainGateFace } from "./schedule/chain.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -322,13 +323,28 @@ export function registerToolFamily(
       ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
       : {}),
   });
+  // 异常停链统一出口 stopChain（forge-schedule-command §6——driver 三触发点经
+  // onLoopAbnormalEnd 通报至此；会话锚循任务 1 结算 notes 待核销假设 2 结论：链创建时
+  // 捕获的 owner 会话引用（chainOwnerSessionOf）；投影句柄 + 检查点读面每次现查不缓存）。
+  // driver 域词汇 = projectId（LoopRecord 字段）；schedule 域取数键 = projectKey——装配闭包适配
+  const onLoopAbnormalEnd: LoopDriverDeps["onLoopAbnormalEnd"] = (d) => {
+    void stopChain({ slug: d.slug, reason: d.reason, ownerSessionId: d.ownerSessionId, projectKey: d.projectId });
+  };
+  const stopChain = createStopChain({
+    chainOf: () => forgeScheduleProjectionHandleOf(),
+    sessionAnchorOf: () => chainOwnerSessionOf(),
+    checkpointsOf: () => services.checkpoints,
+    ...(createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) !== undefined
+      ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
+      : {}),
+  });
   if (register === undefined) {
     diag("[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）", "warn");
     // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
-    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate });
+    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd });
     return { dispose: () => bare.disposeLoop(), driver: bare.driver };
   }
-  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate });
+  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd });
   const disposers: (() => void)[] = [];
   for (const definition of family.tools) {
     try {

@@ -13,7 +13,12 @@
 // = 门整体关闭（行为零变化）；查询异常 fail-soft（warn 留痕 + 该 slug 视同无标记，
 // 不阻派发）。拒绝路径发 §7 编排门拒绝诊断（event 'forge-schedule'，warn，带
 // chainId / 容器 / 原因）。
-import { chainHeadOf, type ForgeScheduleState } from "./projection.js";
+import {
+  appendForgeScheduleEvent,
+  chainHeadOf,
+  type ForgeScheduleState,
+} from "./projection.js";
+import type { HandoffSessionFace } from "../progress/index.js";
 import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
 
 /** 检查点读面窄面（真实域服务签名镜像——listCheckpoints 标记过滤，questions.ts 同形） */
@@ -165,6 +170,126 @@ export function createChainGate(deps: ChainGateDeps): ChainGateFace {
       emitForgeDiag(deps.diag, payload);
     }
     return verdict;
+  };
+}
+
+// ─────────────────────────── 异常停链统一出口（§6 stopChain） ───────────────────────────
+
+/** 循环异常结束原因（driver 三触发点——restart-unresumable 由重建径下一任务接入） */
+export type LoopAbnormalEndReason = "timeout" | "halted" | "loop-stopped-by-user";
+
+/** 循环异常结束通报（driver onLoopAbnormalEnd 消费入参——driver 域零编排知识，只通报） */
+export interface LoopAbnormalEndInfo {
+  /** 异常结束的容器（应为当前链头） */
+  readonly slug: string;
+  readonly reason: LoopAbnormalEndReason;
+  /** owner 会话 id（诊断载荷 sessionId） */
+  readonly ownerSessionId: string;
+  /** 项目键（检查点现查取数） */
+  readonly projectKey: string;
+}
+
+export interface StopChainDeps {
+  /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 零停链） */
+  readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
+  /** 会话锚读缝（链创建时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = 零停链） */
+  readonly sessionAnchorOf: () => unknown;
+  /** 检查点读面缝（最后节点 retro-done 在场判定的取数源；缺席 = warn 后零停链） */
+  readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
+  /** 诊断发射缝（链停下 info / 写失败 warn；缺席 = emitForgeDiag console 兜底） */
+  readonly diag?: ForgeDiagEmitFace;
+}
+
+/** 停链出口（driver onLoopAbnormalEnd 装配闭包组装产物——fire-and-forget，内部 fail-soft 全包） */
+export type StopChainFace = (info: LoopAbnormalEndInfo) => Promise<void>;
+
+/**
+ * 统一出口 stopChain（架构设计 §6——幂等停链，每次调用现查投影与检查点，无本地影子状态）：
+ *   1. 投影读缝现查：链 open 为假（已写 stopped / 无编排）→ no-op（不重复写）；
+ *   2. 异常结束容器不在编排 slugs 内 → no-op（非编排循环零触碰——正常跑完与挂起不接线）；
+ *   3. slugs 最后一个节点的 retro-done 检查点在场 → 按编排结束处理，不写 stopped；
+ *   4. 否则写 action=stopped 编排事件（appendForgeScheduleEvent 单点——写失败 warn 留痕
+ *      不重试）+ 链停下 info 诊断。
+ * 检查点查询故障 fail-soft 视同无标记 → 照写 stopped（宁可停链不可静默锁链——投影折叠
+ * 对重复 stopped 幂等，误写的代价小于链永久 open 锁死单活门）。
+ * 全程 fail-soft：抛错不外溢（driver 侧 fire-and-forget，零循环正确性依赖）。
+ */
+export function createStopChain(deps: StopChainDeps): StopChainFace {
+  let warnedSeamMissing = false;
+  const warnOnce = (message: string): void => {
+    if (warnedSeamMissing) return;
+    warnedSeamMissing = true;
+    emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message });
+  };
+  return async (info: LoopAbnormalEndInfo): Promise<void> => {
+    try {
+      const handle = deps.chainOf();
+      if (handle === undefined) {
+        warnOnce("停链出口：投影句柄未就绪/缝缺席——本异常结束零停链（warn 一次）");
+        return;
+      }
+      const session = deps.sessionAnchorOf();
+      if (session === undefined) {
+        warnOnce("停链出口：链 owner 会话锚缺席（未建链）——本异常结束零停链（warn 一次）");
+        return;
+      }
+      let state: ForgeScheduleState;
+      try {
+        state = handle.stateOf(session);
+      } catch (cause) {
+        emitForgeDiag(deps.diag, {
+          level: "warn",
+          event: "forge-schedule",
+          message: `停链出口投影读取异常——本异常结束零停链（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+        return;
+      }
+      if (!state.open) return; // 已写 stopped / 无编排——不重复写（幂等由投影状态承载）
+      if (!state.slugs.includes(info.slug)) return; // 非编排容器——零触碰
+      const chainId = state.chainId;
+      if (chainId === null) return;
+      const checkpoints = deps.checkpointsOf();
+      if (checkpoints === undefined || typeof checkpoints.listCheckpoints !== "function") {
+        warnOnce("停链出口：检查点读面缺席——无法判最后节点 retro-done，零停链（warn 一次）");
+        return;
+      }
+      const last = state.slugs[state.slugs.length - 1];
+      if (last === undefined) return;
+      let lastDone = false;
+      try {
+        const rows = await checkpoints.listCheckpoints({ projectKey: info.projectKey, slug: last, marks: ["retro-done"] });
+        lastDone = rows.length > 0;
+      } catch (cause) {
+        emitForgeDiag(deps.diag, {
+          level: "warn",
+          event: "forge-schedule",
+          message: `停链出口检查点查询异常（slug=${last} 视同无标记——宁可停链不可静默锁链）：${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+      }
+      if (lastDone) return; // 最后节点 retro-done 在场——按编排结束处理，不写 stopped
+      appendForgeScheduleEvent(
+        session as HandoffSessionFace,
+        { action: "stopped", chainId, slugs: state.slugs, reason: info.reason },
+        deps.diag,
+      );
+      const payload: ForgeDiagPayload = {
+        level: "info",
+        event: "forge-schedule",
+        message: `编排链停下（reason=${info.reason}，chainId=${chainId}，节点 ${state.slugs.join(" → ")}）——链头 ${info.slug} 的任务循环异常结束`,
+        sessionId: info.ownerSessionId,
+        chainId,
+        slug: info.slug,
+        projectId: info.projectKey,
+      };
+      emitForgeDiag(deps.diag, payload);
+    } catch (cause) {
+      // fail-soft 全包：停链抛错不外溢（fire-and-forget 消费面）
+      emitForgeDiag(deps.diag, {
+        level: "warn",
+        event: "forge-schedule",
+        message: `停链出口异常（fail-soft 不外溢）：${cause instanceof Error ? cause.message : String(cause)}`,
+      });
+    }
   };
 }
 
