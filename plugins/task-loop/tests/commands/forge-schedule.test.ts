@@ -331,6 +331,36 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
     expect(appends).toHaveLength(1);
     expect((appends[0]!.data as { action: string }).action).toBe("stopped");
   });
+
+  it("调用会话缺席、兜底锚读出 open 链：经兜底锚写入 action=stopped 事件、回执与投影状态一致（承重——bug 2c86f531 兜底锚径）", async () => {
+    const anchorAppends: { type: string; data: unknown }[] = [];
+    const anchor = {
+      id: "owner-sess",
+      header: {},
+      append: (type: string, data: unknown) => {
+        anchorAppends.push({ type, data });
+        return undefined;
+      },
+    };
+    const handler = createForgeScheduleHandler({
+      diag: () => {},
+      chainOf: () => handleOf({ chainId: "chain-9", slugs: ["alpha", "beta"], open: true }),
+      sessionAnchorOf: () => anchor,
+    } as ForgeScheduleDeps);
+    const result = await handler(invocationOf(agentFace(undefined, []), "stop"));
+    expect(result.kind).toBe("success");
+    // 事件写入断言（非仅回执文本）：兜底锚的 append 恰命中一条 stopped
+    expect(anchorAppends).toHaveLength(1);
+    const event = anchorAppends[0]!;
+    expect(event.type).toBe("forge/schedule");
+    const payload = event.data as { action: string; chainId: string; slugs: readonly string[]; reason: string };
+    expect(payload.action).toBe("stopped");
+    expect(payload.chainId).toBe("chain-9");
+    expect(payload.slugs).toEqual(["alpha", "beta"]);
+    expect(payload.reason).toBe(FORGE_SCHEDULE_STOP_REASON_BY_COMMAND);
+    expect(result.text).toContain("chain-9");
+    expect(result.text).toContain("已停止");
+  });
 });
 
 describe("/forge-schedule 占位分支", () => {

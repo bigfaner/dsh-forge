@@ -147,7 +147,7 @@ function chainStoppedReceipt(chainId: string, slugs: readonly string[]): string 
  *      视同无活跃编排回执（stateOf 是本会话语义：无锚即无本会话编排可读）；
  *   3. stateOf 抛错 = error 回执 + warn 留痕（fail-soft 不外溢）；
  *   4. 链 open 为假（已写过 stopped / 本会话无编排）→ 无活跃编排回执，不重复写；
- *   5. 未结束 → appendForgeScheduleEvent 单点写 stopped（reason =
+ *   5. 未结束 → appendForgeScheduleEvent 单点写 stopped（写入用会话锚 anchor——兜底径与 chain.ts stopChain 同形态；reason =
  *      schedule-stopped-by-command）+ 回执确认。
  */
 async function runStop(
@@ -159,7 +159,8 @@ async function runStop(
     return { kind: "error", text: STOP_SEAM_MISSING_TEXT };
   }
   const anchor = session ?? deps.sessionAnchorOf?.();
-  if (anchor === undefined) {
+  if (anchor === undefined || anchor === null) {
+    // null 锚与无锚同义（无会话身份可写）——走无活跃编排回执
     return { kind: "success", text: STOP_NOTHING_ACTIVE_TEXT };
   }
   let state: ForgeScheduleState;
@@ -178,7 +179,7 @@ async function runStop(
     return { kind: "success", text: STOP_NOTHING_ACTIVE_TEXT };
   }
   appendForgeScheduleEvent(
-    session,
+    anchor as HandoffSessionFace,
     { action: "stopped", chainId: state.chainId, slugs: state.slugs, reason: FORGE_SCHEDULE_STOP_REASON_BY_COMMAND },
     deps.diag,
   );
