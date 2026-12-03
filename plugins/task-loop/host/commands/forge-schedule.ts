@@ -37,6 +37,11 @@ export interface ForgeScheduleDeps {
   readonly specQuestions?: ScheduleQuestionsDeps;
   /** 多选问询收束面（EscalationAskFace 同构——缺席 = 空输入占位降级） */
   readonly ask?: MultiSelectAskFace;
+  /**
+   * 建链时捕获 owner 会话引用（forge-schedule-command §5 读缝备选——retro-done 判定钩子
+   * 的 stateOf 会话锚；host/index.ts 装配闭包承接持有。缺席 = 不捕获，钩子径零判定降级）。
+   */
+  readonly onChainCreated?: (session: HandoffSessionFace) => void;
 }
 
 /** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
@@ -131,6 +136,7 @@ export function createForgeScheduleHandler(
       }
       const chainId = crypto.randomUUID();
       appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs }, deps.diag);
+      deps.onChainCreated?.(session);
       steer(forgeScheduleUserMessage(chainId, outcome.slugs));
       return { kind: "success", text: chainCreatedReceipt(chainId, outcome.slugs) };
     }
@@ -146,6 +152,8 @@ export function createForgeScheduleHandler(
     const chainId = crypto.randomUUID();
     // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
     appendForgeScheduleEvent(session, { action: "created", chainId, slugs }, deps.diag);
+    // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
+    deps.onChainCreated?.(session);
     // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）
     steer(forgeScheduleUserMessage(chainId, slugs));
     return { kind: "success", text: chainCreatedReceipt(chainId, slugs) };

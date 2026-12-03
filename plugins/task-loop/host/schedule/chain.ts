@@ -167,3 +167,135 @@ export function createChainGate(deps: ChainGateDeps): ChainGateFace {
     return verdict;
   };
 }
+
+// ─────────────────────────── retro-done 写点编排判定（§5 检查点钩子本体） ───────────────────────────
+
+/** 判定入参切片（CheckpointRow 消费子面——判据只需 slug + projectKey） */
+export interface RetroDoneRowSlice {
+  readonly slug: string;
+  readonly projectKey: string;
+}
+
+export interface RetroDoneJudgeDeps {
+  /** 投影句柄读缝（现查不缓存——AGENTS 1.6；句柄未就绪/缝缺席 = warn 一次后静默） */
+  readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
+  /** 会话锚读缝（建链时捕获的 owner 会话引用——stateOf 强制会话参数） */
+  readonly sessionAnchorOf: () => unknown;
+  /** 检查点读面缝（链头现查「尚无 retro-done」的判定输入；缺席 = warn 一次后静默） */
+  readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
+  /** 诊断发射缝（留痕与 fail-soft warn；缺席 = emitForgeDiag console 兜底） */
+  readonly diag?: ForgeDiagEmitFace;
+}
+
+/** retro-done 写点判定钩子（service onCheckpointAppended 消费面——同步返回，内部 fail-soft 全包） */
+export type RetroDoneJudge = (row: RetroDoneRowSlice) => void;
+
+/**
+ * 判定本体（架构设计 §5 judgeRetroDone，fail-soft 全包——抛错不外溢出 appendCheckpoint）：
+ *   1. 投影读缝现查：chain.open 为假 → 返回（无未结束编排）；
+ *   2. 容器（row.slug）不是（记录时点的）当前链头 → 返回（只对链头生效）——判据：本行
+ *      落库后链头恰推进到本容器的直接后继（或推空 = 最后节点）；链已推进后的迟到判定
+ *      链头不在直接后继位，零动作；
+ *   3. 链头 = 最后节点（本行落库后 head = null）→ 编排结束：不写事件（推导收口，
+ *      spec 明文），info 诊断留痕；
+ *   4. 否则（链头是中间节点）→ info 诊断「链头已收口，待下一派发」后零动作——链头前移
+ *      由下一次 dispatch_task 经编排门（§4）自然兑现，本钩子只判不改（不写事件、不启动
+ *      循环、不转移任务）。
+ * 投影与检查点每次现查不缓存（承重用例 6——链推进后迟到的旧链头判定按非链头静默返回）；
+ * 读缝缺席（句柄未就绪/会话锚缺席/检查点读面缺席）= warn 一次后静默（不刷屏）。
+ */
+export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
+  let warnedSeamMissing = false;
+  const warnOnce = (message: string): void => {
+    if (warnedSeamMissing) return;
+    warnedSeamMissing = true;
+    emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message });
+  };
+  return (row: RetroDoneRowSlice): void => {
+    void (async (): Promise<void> => {
+      try {
+        const handle = deps.chainOf();
+        if (handle === undefined) {
+          warnOnce("retro-done 编排判定：投影句柄未就绪/缝缺席——本写点零判定（warn 一次）");
+          return;
+        }
+        const session = deps.sessionAnchorOf();
+        if (session === undefined) {
+          warnOnce("retro-done 编排判定：链 owner 会话锚缺席（未建链）——本写点零判定（warn 一次）");
+          return;
+        }
+        let state: ForgeScheduleState;
+        try {
+          state = handle.stateOf(session);
+        } catch (cause) {
+          emitForgeDiag(deps.diag, {
+            level: "warn",
+            event: "forge-schedule",
+            message: `retro-done 编排判定投影读取异常——本写点零判定（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+          });
+          return;
+        }
+        if (!state.open) return;
+        if (!state.slugs.includes(row.slug)) return;
+        const checkpoints = deps.checkpointsOf();
+        if (checkpoints === undefined || typeof checkpoints.listCheckpoints !== "function") {
+          warnOnce("retro-done 编排判定：检查点读面缺席——本写点零判定（warn 一次）");
+          return;
+        }
+        const completionMarks = new Set<string>();
+        for (const slug of state.slugs) {
+          try {
+            const rows = await checkpoints.listCheckpoints({ projectKey: row.projectKey, slug, marks: ["retro-done"] });
+            if (rows.length > 0) completionMarks.add(slug);
+          } catch (cause) {
+            emitForgeDiag(deps.diag, {
+              level: "warn",
+              event: "forge-schedule",
+              message: `retro-done 编排判定检查点查询异常（slug=${slug} 视同无标记，fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+            });
+          }
+        }
+        const { head, open } = chainHeadOf(state, (slug) => completionMarks.has(slug));
+        if (!open) return;
+        // 「容器是（记录时点的）当前链头」判据：本行落库后链头恰推进到本容器的直接后继
+        // （或推空 = 本容器是最后节点）。钩子只在本行写点被触发——若链头不在本容器的直接
+        // 后继位（含迟到/链已推进），说明本行不是链头收口写点，零动作（承重用例 6——
+        // 现查不缓存，链推进后的迟到旧链头判定不误触发）。
+        const index = state.slugs.indexOf(row.slug);
+        if (index < 0) return;
+        const successor = state.slugs[index + 1] ?? null;
+        if (head !== successor) return;
+        if (successor === null) {
+          // 链头 = 最后节点：全部节点已带 retro-done → 编排结束（推导收口，不写事件）
+          const payload: ForgeDiagPayload = {
+            level: "info",
+            event: "forge-schedule",
+            message: `编排结束：最后节点 ${row.slug} 的 retro-done 在场（chainId=${state.chainId ?? "-"}，推导收口不写事件）——向用户发编排总结`,
+            ...(state.chainId !== null ? { chainId: state.chainId } : {}),
+            slug: row.slug,
+            projectId: row.projectKey,
+          };
+          emitForgeDiag(deps.diag, payload);
+          return;
+        }
+        // 链头是中间节点：推进由下一次 dispatch_task 链头径兑现——本钩子零动作 + info 留痕
+        const advance: ForgeDiagPayload = {
+          level: "info",
+          event: "forge-schedule",
+          message: `链头 ${row.slug} 已收口（retro-done 在场，chainId=${state.chainId ?? "-"}），待下一派发推进`,
+          ...(state.chainId !== null ? { chainId: state.chainId } : {}),
+          slug: row.slug,
+          projectId: row.projectKey,
+        };
+        emitForgeDiag(deps.diag, advance);
+      } catch (cause) {
+        // fail-soft 全包：钩子抛错不外溢出 appendCheckpoint
+        emitForgeDiag(deps.diag, {
+          level: "warn",
+          event: "forge-schedule",
+          message: `retro-done 编排判定异常——检查点写入语义不受影响（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+      }
+    })();
+  };
+}

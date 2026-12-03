@@ -128,6 +128,12 @@ export interface CheckpointsServiceDeps {
   readonly db: Database.Database;
   /** 写后事件发射器（装配单例——写动词闭包尾部 emitTasksChanged） */
   readonly events: TaskEvents;
+  /**
+   * retro-done 写点可选通报（forge-schedule-command §5）：retro-done 行落库后携行通报，
+   * 编排判定本体在 schedule/chain.ts（本域零链上下文——只通报「retro-done 已落行」，
+   * 不做任何编排判断）。其它标记零通报；钩子抛错不外溢（调用侧 fail-soft 包裹）。
+   */
+  readonly onCheckpointAppended?: (row: CheckpointRow) => void;
 }
 
 /** task_checkpoints 行存储形状（snake_case → DTO 映射唯一落点） */
@@ -257,8 +263,12 @@ export function createCheckpointsService(deps: CheckpointsServiceDeps) {
         .prepare<unknown[], CheckpointStorageRow>(`SELECT ${CHECKPOINT_COLUMNS} FROM task_checkpoints WHERE id = ?`)
         .get(id);
       if (row === undefined) throw new Error(`appendCheckpoint 回读缺席（不可达）：${id}`);
+      const dto = toCheckpointRow(row);
       deps.events.emitTasksChanged(input.projectKey);
-      return toCheckpointRow(row);
+      // retro-done 写点通报（forge-schedule-command §5——判定本体在 schedule/chain.ts；
+      // 携 DTO 行，回调自身 fail-soft——createRetroDoneJudge 全包不外溢）
+      if (input.mark === "retro-done") deps.onCheckpointAppended?.(dto);
+      return dto;
     },
 
     /** lazy 补标记：标记已在场幂等 no-op（merged/stabilized 漏打兜底——趋势链不断点）。

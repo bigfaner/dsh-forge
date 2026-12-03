@@ -22,7 +22,7 @@ import {
 } from "@dsh-forge/lib-path";
 import { FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT, type ForgePluginEvent, type ForgeSettingsService } from "@dsh-forge/lib-api/dto/forge";
 import { domainDbFileName, openDomainDb, type DomainDb } from "../db/connection.js";
-import { createCheckpointsService, type CheckpointsService } from "../domain/checkpoints/service.js";
+import { createCheckpointsService, type CheckpointRow, type CheckpointsService } from "../domain/checkpoints/service.js";
 import { listDistinctProjectKeys } from "../domain/tasks/query.js";
 import { renderWorkerContext } from "../domain/tasks/worker-context.js";
 import { taskLogsDirOf } from "../domain/tasks/task-logs-dir.js";
@@ -97,6 +97,11 @@ export interface TaskLoopAssemblyConfig {
    * 与驱动器径同源同口径；缺席/读故障 = 默认值 6）。
    */
   readonly settings?: Pick<ForgeSettingsService, "get">;
+  /**
+   * retro-done 写点编排判定钩子（forge-schedule-command §5——checkpoints service 通报注穿）：
+   * host/index.ts 装配闭包组装 createRetroDoneJudge 传入；缺席 = 零通报（行为零变化）。
+   */
+  readonly onRetroDone?: (row: CheckpointRow) => void;
 }
 
 type AssemblyDiag = (line: string, level?: DiagLevel) => void;
@@ -408,7 +413,12 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
           }
         : {}),
   });
-  const checkpoints = createCheckpointsService({ db: db.db, events });
+  const checkpoints = createCheckpointsService({
+    db: db.db,
+    events,
+    // retro-done 写点编排判定通报（forge-schedule-command §5——判定本体在 schedule/chain.ts）
+    ...(config.onRetroDone !== undefined ? { onCheckpointAppended: config.onRetroDone } : {}),
+  });
   let forgeEvents: ForgeEventSink | undefined;
   let detachLogListener: (() => void) | undefined;
   if (tasksHome !== undefined && containerDirDefaultOf !== undefined) {

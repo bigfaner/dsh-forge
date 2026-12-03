@@ -43,7 +43,7 @@ import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
-import { createChainGate, type ChainGateFace } from "./schedule/chain.js";
+import { createChainGate, createRetroDoneJudge, type ChainGateFace } from "./schedule/chain.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -414,6 +414,7 @@ function registerForgeScheduleCommand(
   ctx: unknown,
   diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
+  onChainCreated?: (session: unknown) => void,
 ): () => void {
   let disposeCommand: (() => void) | undefined;
   const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: CommandsRegisterFace }) => void) => unknown }).inject;
@@ -428,7 +429,12 @@ function registerForgeScheduleCommand(
       return;
     }
     // 方法形态调用（读 this.layers——同 registerStopDagTasksCommand 注记）
-    disposeCommand = commands.register(createForgeScheduleDefinition(diagEmit !== undefined ? { diag: diagEmit } : {}));
+    disposeCommand = commands.register(
+      createForgeScheduleDefinition({
+        ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        ...(onChainCreated !== undefined ? { onChainCreated } : {}),
+      }),
+    );
     diag("[task-loop] /forge-schedule 指令经官方 ctx.commands.register 注册", "info");
   });
   return () => {
@@ -630,6 +636,21 @@ export function forgeScheduleProjectionHandleOf(): ForgeScheduleProjectionHandle
   return scheduleProjectionHandle;
 }
 
+// ── 链 owner 会话锚（forge-schedule-command §5 读缝形态：stateOf 强制会话参数 → 建链时
+//    捕获会话引用——/forge-schedule handler 建链成功即捕获，retro-done 判定钩子径照此形态
+//    取会话锚）。单链单锚：新链覆盖旧锚（一会话一活跃编排）。
+let chainOwnerSession: unknown;
+
+/** 建链时捕获 owner 会话引用（handler 建链成功后调用——覆盖式单锚）。 */
+export function captureChainOwnerSession(session: unknown): void {
+  chainOwnerSession = session;
+}
+
+/** 链 owner 会话锚读面（retro-done 判定钩子现查——未建链 = undefined）。 */
+export function chainOwnerSessionOf(): unknown {
+  return chainOwnerSession;
+}
+
 const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig = {}): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   assertInstallMutex(ctx, config, "@dsh-forge/task-loop");
@@ -692,6 +713,17 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
       // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
       // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
       settings: config.settings ?? settingsReadFaceOf(ctx),
+      // retro-done 写点编排判定钩子（forge-schedule-command §5——判定本体 createRetroDoneJudge，
+      // 投影句柄 + 链 owner 会话锚每次现查不缓存；检查点读面消费下方 services 装配产物——
+      // 闭包后值绑定，钩子触发时 services 已就绪；显式 config 注入优先，测试侧组合根同径）
+      onRetroDone:
+        config.onRetroDone ??
+        createRetroDoneJudge({
+          chainOf: () => forgeScheduleProjectionHandleOf(),
+          sessionAnchorOf: () => chainOwnerSessionOf(),
+          checkpointsOf: () => services?.checkpoints,
+          ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        }),
       ...(profileResolver !== undefined ? { resolveExpertProfile: profileResolver } : {}),
     },
     diag,
@@ -705,7 +737,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
     disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
-    disposeScheduleCommand = registerForgeScheduleCommand(ctx, diagEmit, diag);
+    disposeScheduleCommand = registerForgeScheduleCommand(ctx, diagEmit, diag, captureChainOwnerSession);
     disposeSection = registerDispatchLoopSection(ctx, services, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
