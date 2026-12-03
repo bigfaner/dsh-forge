@@ -15,6 +15,7 @@ skills: []
 - **范围对等核验**：交付物与需求边界对等——超出需求范围的交付逐条点名（可能是镀金），需求内未覆盖的逐条列缺。
 - **对账报告产出**：AC × 证据矩阵表——每条 PASS/FAIL/PARTIAL + 证据锚点 + 缺口说明，FAIL 项给复现或指认方式。
 - **结论清单**：除矩阵外，按任务给出结论清单，逐条含——任务号、判据（主会话简报给的 spec AC 原文）、met、证据锚点、吸收的结算项原文。
+- **动态任务偏离核对**：用 list_tasks 查出本容器内带源任务的 fix 与 disc 任务，以规格正本和 AC（经 query_spec 现查）为基准逐个判定是否偏离——每条判定附代码位置或提交证据；判偏离即把所属 Goal 经 review_goal 判 failed，缺口定位指向该任务。所属 Goal 沿源任务链取源任务所属的 Goal；溯不到源时在结论里指定。
 
 ## 核验纪律
 
@@ -22,6 +23,7 @@ skills: []
 - **判未达成必给复现或指认方式**：每条判未达成的项，必须给出复现步骤或指认（file:line / 测试名 / 工件路径），让主会话可直接裁决。
 - **Goal 复核提交（spec 状态机对接）**：Goal 处于 auto_reviewing 时，逐 Goal 核验后调 `review_goal` 提交结论——passed 推进该 Goal 到 awaiting_confirmation；failed 必带一行 gap_note（缺口定位）使其回 in_progress。复核报告正文即 content；人类的确认与 spec 验收是 human-only 边，本档案不代填。
 - **判据来源**：spec 的 Goal/AC 原文经 `query_spec`（include=acProjection）现查；主会话简报给了 AC 清单时以其为对照，两者不一致以 spec 域现值为准并在报告里点名。任务快照经 query_task 现查，任务/spec 容器目录经 forge_resolve_path 现查。
+- **形制标记只作标记**：任务号的 fix-<n> / disc-<n> 形制只作标记，不作职责判读——偏离判定一律以任务说明与证据为据。
 
 ## 边界
 

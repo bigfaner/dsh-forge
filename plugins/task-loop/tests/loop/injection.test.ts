@@ -1390,3 +1390,23 @@ describe('renderInjection · 运行中场景体相位内不变（prompt-cache-st
   })
 })
 
+describe('renderInjection · 来源任务规则注入（P1 新规则——不随有无在执行任务切换）', () => {
+  const SOURCE_TASK_RULE_LINE = '- 评审决断后创建的修复任务，以评审所指的任务为来源任务，只记录来源，不改变其状态。'
+
+  it('running 相位：有在执行任务时注入含来源任务规则新行', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain(SOURCE_TASK_RULE_LINE)
+    expect(owner).toContain('【任务循环协作规则】')
+  })
+
+  it('running 相位：无在执行任务（空登记）时同样注入含来源任务规则新行', () => {
+    const registry = createLoopRegistry()
+    registry.register(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }))
+    const owner = renderInjection('sess-a1', registry)
+    expect(owner).toContain(SOURCE_TASK_RULE_LINE)
+    expect(owner).toContain('【任务循环协作规则】')
+  })
+})
+

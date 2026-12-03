@@ -60,4 +60,25 @@ describe("spec-reviewer 档案判定与输出格式明文 pin", () => {
     expect(md).toContain("query_spec");
     expect(md).toContain("spec 域现值为准");
   });
+
+  it("明文：动态任务偏离核对以规格正本和 AC 为基准逐个判定", () => {
+    expect(md).toContain("以规格正本和 AC（经 query_spec 现查）为基准逐个判定");
+  });
+
+  it("明文：每条偏离判定附代码位置或提交证据", () => {
+    expect(md).toContain("每条判定附代码位置或提交证据");
+  });
+
+  it("明文：判偏离即把所属 Goal 经 review_goal 判 failed", () => {
+    expect(md).toContain("判偏离即把所属 Goal 经 review_goal 判 failed");
+  });
+
+  it("明文：所属 Goal 沿源任务链取源任务所属的 Goal，溯不到源时在结论里指定", () => {
+    expect(md).toContain("所属 Goal 沿源任务链取源任务所属的 Goal；溯不到源时在结论里指定");
+  });
+
+  it("明文：形制标记只作标记，不作职责判读", () => {
+    expect(md).toContain("形制标记只作标记");
+    expect(md).toContain("任务号的 fix-<n> / disc-<n> 形制只作标记，不作职责判读——偏离判定一律以任务说明与证据为据");
+  });
 });

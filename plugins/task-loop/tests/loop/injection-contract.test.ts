@@ -360,3 +360,13 @@ describe('P1 协作规则逐字锚定（spec 场景总表 S1）', () => {
   })
 })
 
+// ── 「在飞」全禁断言（agent 可见文本——注入渲染产物全集；源码注释不做扫描测试）──
+
+describe('注入产物「在飞」全禁（渲染产物全集）', () => {
+  it('allInjectedTexts() 每个渲染产物均不含「在飞」', () => {
+    for (const item of allInjectedTexts()) {
+      expect(item.text.includes('在飞'), `${item.label} 渲染产物含「在飞」`).toBe(false)
+    }
+  })
+})
+
