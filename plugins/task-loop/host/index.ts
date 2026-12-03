@@ -41,6 +41,7 @@ import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, re
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
+import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -529,6 +530,58 @@ export function registerBuiltinExpertsRoot(
   }
 }
 
+/** 官方 sessionProjections 缝防御读取（register 方法在场的对象；缺席/劣形/抛错 = undefined）。
+ * 配方同 spec 插件 host/index.ts sessionProjectionsFaceOf（collab/projection.ts 注记同源）。 */
+function sessionProjectionsFaceOf(ctx: unknown): SessionProjectionsFace | undefined {
+  try {
+    const face = (ctx as { sessionProjections?: unknown }).sessionProjections;
+    if (face !== null && typeof face === "object" && typeof (face as SessionProjectionsFace).register === "function") {
+      return face as SessionProjectionsFace;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * forgeSchedule 投影注册（forge-schedule-command 架构设计 §1——官方 sessionProjections
+ * 缝接入）：装配期防御读取（sessionProjectionsFaceOf）→ registerForgeScheduleProjection
+ * 注册投影定义（register 返回 Promise-like 句柄，await 收口后才能取 stateOf——spec 插件
+ * registerForgeSpecProjection 先例同径）。缝缺席 = 注册跳过 + warn 留痕（spec 明文降级
+ * 语义——后续消费点对 stateOf 面缺席回执报错，本插件既有事件零影响）；注册失败 = error
+ * 留痕不阻载。fire-and-forget（cordis apply 期不可 await——句柄就绪经闭包变量承载，
+ * 供后续编排消费点现查）。
+ */
+function registerForgeScheduleProjectionSeam(
+  ctx: unknown,
+  diag: (line: string, level?: DiagLevel) => void,
+): void {
+  const sessionProjections = sessionProjectionsFaceOf(ctx);
+  if (sessionProjections === undefined) {
+    diag("[task-loop] sessionProjections 缝缺席——forgeSchedule 投影注册跳过（/forge-schedule 将以缝缺席回执报错）", "warn");
+    return;
+  }
+  void registerForgeScheduleProjection(sessionProjections)
+    .then((handle: ForgeScheduleProjectionHandle) => {
+      diag("[task-loop] forgeSchedule 投影经官方 sessionProjections 缝注册完成", "info");
+      scheduleProjectionHandle = handle;
+    })
+    .catch((cause: unknown) => {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      diag(`[task-loop] forgeSchedule 投影注册失败——投影读缝缺席（不阻载）：${message}`, "error");
+    });
+}
+
+/** forgeSchedule 投影句柄（装配期 fire-and-forget 就绪后承载；未就绪/缝缺席 = undefined）。
+ * 消费点现查本读面——句柄未就绪即投影读缝缺席（回执报错语义归消费点）。 */
+let scheduleProjectionHandle: ForgeScheduleProjectionHandle | undefined;
+
+/** forgeSchedule 投影句柄读面（编排消费点现查入口——检测不缓存，AGENTS 1.6）。 */
+export function forgeScheduleProjectionHandleOf(): ForgeScheduleProjectionHandle | undefined {
+  return scheduleProjectionHandle;
+}
+
 const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig = {}): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   assertInstallMutex(ctx, config, "@dsh-forge/task-loop");
@@ -538,6 +591,8 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // Root cause: 直迁（76224990）只带了定义与单测，apply 期调用点未随迁；注册落点还须是
   // 宿主那份 dsh-session（bundle 对 dsh-session 内联豁免，见 scripts/bundle.config.mjs）。
   registerProgressEventVocabulary();
+  // forgeSchedule 投影注册（官方 sessionProjections 缝——缺席注册跳过 + warn，降级不阻载）
+  registerForgeScheduleProjectionSeam(ctx, diag);
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
   const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit);
@@ -667,11 +722,12 @@ export type { QueryTaskResult } from "./domain/tasks/query.js";
 // 253b8265 判例同族）。tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
 // ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
 // 显式入名单（prompt-cache-stability——forge:dispatch-loop 段装配期注册正门，bug b41a866d
-// 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。
+// 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。sessionProjections = forgeSchedule 编排
+// 投影注册缝显式入名单（forge-schedule-command——注册跳过 + warn 降级，spec 明文缝缺席回执报错）。
 /** forge.projects 缝键（plugins/project host/assembly/seams.ts PROJECT_SEAM_KEYS.projects
  *  同值——跨包结构消费，本包零依赖声明只持同值常量，漂移由 identity 解析面诊断兜底） */
 const PROJECT_SEAM_KEY = "forge.projects";
 
-taskLoopPlugin.inject = ["webServer", PROJECT_SEAM_KEY, "tools", "experts", "systemPrompt"] as const;
+taskLoopPlugin.inject = ["webServer", PROJECT_SEAM_KEY, "tools", "experts", "systemPrompt", "sessionProjections"] as const;
 
 export default taskLoopPlugin;

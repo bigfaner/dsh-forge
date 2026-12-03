@@ -1647,6 +1647,26 @@ export interface SpecHandoffEventPayload {
   readonly slug: string
 }
 
+/**
+ * forge/schedule 编排事件的类型名（会话事件——写入方 task-loop，折叠识别方 task-loop
+ * 投影 forgeSchedule；与 'forge/progress'、'forge/spec-handoff' 同族）。不并入
+ * FORGE_PLUGIN_EVENT_TYPES：那是 logs/{slug}.jsonl 台账行的 type 值域，会话事件是
+ * 另一个值域。与官方会话事件类型的声明合并在插件侧做。
+ */
+export const FORGE_SCHEDULE_EVENT_TYPE = 'forge/schedule' as const
+
+/**
+ * 编排事件载荷（链被创建 / 被停止时写入 owner 会话日志）。
+ * reason 仅 action='stopped' 携带，值域：timeout | halted | restart-unresumable |
+ * loop-stopped-by-user | schedule-stopped-by-command。
+ */
+export interface ForgeScheduleEventPayload {
+  readonly action: 'created' | 'stopped'
+  readonly chainId: string
+  readonly slugs: readonly string[]
+  readonly reason?: string
+}
+
 // ─────────────────────────── RPC 负载映射（键 = channels.ts 族常量键） ───────────────────────────
 
 /** forge:tasks/* 请求负载（键 = TASKS_CHANNELS 键；写动词 add/claim/submit 不在此面——tool 专属） */

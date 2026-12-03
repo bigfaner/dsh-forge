@@ -26,7 +26,7 @@
 // 「MUST be JSON-serializable」）。纪律：既有 notice 双通道零回归（notice = 模型面
 // user/message 照旧）；渲染端无机制词（#24 同源）。
 import { KNOWN_SESSION_EVENT_TYPES } from "@deepseek-ai/dsh-session";
-import { SPEC_HANDOFF_EVENT_TYPE, type SpecHandoffEventPayload } from "@dsh-forge/lib-api/dto/forge";
+import { SPEC_HANDOFF_EVENT_TYPE, FORGE_SCHEDULE_EVENT_TYPE, type SpecHandoffEventPayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag } from "../faces.js";
 import type { AgentLookupFace, ForgeDiagEmitFace } from "../faces.js";
 
@@ -357,8 +357,12 @@ export type ForgeProgressEventKeyAssertion = Extract<
 /** 交接事件键身份锚（同上——lib-api 类型名与本插件声明合并对不上即编译错） */
 export type SpecHandoffEventKeyAssertion = Extract<keyof SessionEventMap, typeof SPEC_HANDOFF_EVENT_TYPE>;
 
-/** 词汇表登记的 forge 会话事件类型（'forge/progress' + 'forge/spec-handoff'） */
-const FORGE_KNOWN_SESSION_EVENT_TYPES: readonly string[] = [FORGE_PROGRESS_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE];
+/** 词汇表登记的 forge 会话事件类型（'forge/progress' + 'forge/spec-handoff' + 'forge/schedule'） */
+const FORGE_KNOWN_SESSION_EVENT_TYPES: readonly string[] = [
+  FORGE_PROGRESS_EVENT_TYPE,
+  SPEC_HANDOFF_EVENT_TYPE,
+  FORGE_SCHEDULE_EVENT_TYPE,
+];
 
 // ② 读侧词汇注册（#35 定罪修复——2026-10-11 真机）：持久化读路径对「构建未知且无
 // ignorable 标记」的事件类型拒绝解读整本日志（known-event-types.ts:10-14 + 存量校验

@@ -28,8 +28,9 @@ import {
   PAUSE_TASK_TRANSITION,
   REASONING_LEVELS,
   SPEC_HANDOFF_EVENT_TYPE,
+  FORGE_SCHEDULE_EVENT_TYPE,
 } from './forge.js'
-import type { BeforeSuccessorAllowedStatus, ExpertsSettings, ReasoningEffortLevel } from './forge.js'
+import type { BeforeSuccessorAllowedStatus, ExpertsSettings, ForgeScheduleEventPayload, ReasoningEffortLevel } from './forge.js'
 import type { ProjectPatch, ProjectSummary } from './project.js'
 import type {
   AddTaskInput,
@@ -513,6 +514,30 @@ describe('spec-stage-handoff 交接事件契约（Interface 3 旁支：会话事
 
   it('不并入 FORGE_PLUGIN_EVENT_TYPES（会话事件与 logs/{slug}.jsonl 台账行是两个值域）', () => {
     expect(FORGE_PLUGIN_EVENT_TYPES).not.toContain(SPEC_HANDOFF_EVENT_TYPE)
+  })
+})
+
+describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件，非插件台账事件）', () => {
+  it('类型名常量（task-loop 写入与投影折叠识别共用同一字面量）', () => {
+    expect(FORGE_SCHEDULE_EVENT_TYPE).toBe('forge/schedule')
+  })
+
+  it('载荷 schema：action 两值、chainId 必填、slugs 必填、reason 仅 stopped 携带', () => {
+    const created: ForgeScheduleEventPayload = { action: 'created', chainId: 'c-1', slugs: ['a', 'b'] }
+    expect(created).toEqual({ action: 'created', chainId: 'c-1', slugs: ['a', 'b'] })
+    const stopped: ForgeScheduleEventPayload = { action: 'stopped', chainId: 'c-1', slugs: ['a', 'b'], reason: 'timeout' }
+    expect(stopped.reason).toBe('timeout')
+    expectTypeOf<ForgeScheduleEventPayload['action']>().toEqualTypeOf<'created' | 'stopped'>()
+    expectTypeOf<ForgeScheduleEventPayload['chainId']>().toEqualTypeOf<string>()
+    expectTypeOf<ForgeScheduleEventPayload['slugs']>().toEqualTypeOf<readonly string[]>()
+    expectTypeOf<ForgeScheduleEventPayload['reason']>().toEqualTypeOf<string | undefined>()
+    // stopped 无 reason：契约允许（reason 可选）
+    const stoppedNoReason: ForgeScheduleEventPayload = { action: 'stopped', chainId: 'c-1', slugs: [] }
+    expect(stoppedNoReason.reason).toBeUndefined()
+  })
+
+  it('不并入 FORGE_PLUGIN_EVENT_TYPES（会话事件与 logs/{slug}.jsonl 台账行是两个值域）', () => {
+    expect(FORGE_PLUGIN_EVENT_TYPES).not.toContain(FORGE_SCHEDULE_EVENT_TYPE)
   })
 })
 
