@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { createStopChain, type LoopAbnormalEndInfo, type StopChainDeps } from "../../host/schedule/chain.js";
 import type { ForgeScheduleState } from "../../host/schedule/projection.js";
-import type { ForgeDiagPayload } from "../../host/faces.js";
+import type { ForgeDiagBase } from "../../host/faces.js";
 
 function stateOf(partial: Partial<ForgeScheduleState>): ForgeScheduleState {
   return { chainId: "chain-1", slugs: ["feat-a", "feat-b"], open: true, ...partial };
@@ -14,7 +14,7 @@ function stateOf(partial: Partial<ForgeScheduleState>): ForgeScheduleState {
 
 interface Harness {
   events: Array<{ type: string; data: unknown }>;
-  diag: ForgeDiagPayload[];
+  diag: ForgeDiagBase[];
   setHandle: (handle: { stateOf(session: unknown): ForgeScheduleState } | undefined) => void;
   failAppend: (times: number) => void;
   checkpointRows: (slugs: string[]) => void;
@@ -23,7 +23,7 @@ interface Harness {
 
 function harness(state: ForgeScheduleState | undefined = stateOf({})): { deps: StopChainDeps; h: Harness } {
   const events: Array<{ type: string; data: unknown }> = [];
-  const diag: ForgeDiagPayload[] = [];
+  const diag: ForgeDiagBase[] = [];
   let appendFails = 0;
   let cpFails = 0;
   let doneSlugs: string[] = [];
