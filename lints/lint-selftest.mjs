@@ -8,7 +8,7 @@
 //   → 清理（finally；下次运行前还会先清扫残留）。
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -333,6 +333,35 @@ try {
         console.log(`[selftest] ok ${rel2} → 顶层豁免放行`)
       }
     }
+  }
+  // —— 基线路径面（bug fcc6e0ed）：缺席容忍只留给缺省路径；显式传不存在的路径须报错非零退出 ——
+  const missBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_missing_baseline.json'])
+  const missOut = `${missBase.stdout ?? ''}${missBase.stderr ?? ''}`
+  if (missBase.status === 0 || !missOut.includes('基线路径不存在')) {
+    failed = true
+    console.error(`[selftest] FAIL 显式传入不存在的基线路径未被 tool-schema-lint 报错拦截（期望「基线路径不存在」，exit=${missBase.status}）`)
+    console.error(missOut.split('\n').slice(0, 12).join('\n'))
+  } else {
+    verified++
+    console.log('[selftest] ok 显式传入不存在的基线路径 → tool-schema-lint 报错非零退出')
+  }
+  // 缺省路径缺席 → 容忍（缩空即删终态）：临时挪走真实基线，lint 不得报「基线路径不存在」而须正常跑完
+  const baselineAbs = join(ROOT, 'lints', 'lint-tool-schema.baseline.json')
+  const stashAbs = baselineAbs + '.selftest-stash'
+  renameSync(baselineAbs, stashAbs)
+  try {
+    const defBase = runNode('lints/lint-tool-schema.mjs')
+    const defOut = `${defBase.stdout ?? ''}${defBase.stderr ?? ''}`
+    if (defOut.includes('基线路径不存在') || !defOut.includes('个 host 文件')) {
+      failed = true
+      console.error(`[selftest] FAIL 缺省基线路径缺席未获容忍（exit=${defBase.status}）`)
+      console.error(defOut.split('\n').slice(0, 12).join('\n'))
+    } else {
+      verified++
+      console.log('[selftest] ok 缺省基线路径缺席 → tool-schema-lint 容忍并正常运行')
+    }
+  } finally {
+    renameSync(stashAbs, baselineAbs)
   }
 } finally {
   sweep()

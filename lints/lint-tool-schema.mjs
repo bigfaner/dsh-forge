@@ -336,15 +336,18 @@ function lintFile(filePath, checker) {
 
 // ---------- 基线：纯文件级清单，缺席视为空；空数组 / 缩空条目报错 ----------
 
-function loadBaseline(path) {
-  if (!existsSync(path)) return { files: new Set() }
+function loadBaseline(path, explicit = false) {
+  if (!existsSync(path)) {
+    if (explicit) throw new Error(`[tool-schema-lint] 基线路径不存在：${path}`)
+    return { files: new Set() }
+  }
   const parsed = JSON.parse(readFileSync(path, 'utf8'))
   return { files: new Set(parsed.files ?? []), empty: (parsed.files ?? []).length === 0, exists: true }
 }
 
 // ---------- main ----------
 
-function main({ baselinePath = BASELINE } = {}) {
+function main({ baselinePath = BASELINE, explicitBaseline = false } = {}) {
   const t0 = Date.now()
   const programs = buildPrograms()
   const hostFiles = collectHostFiles()
@@ -354,7 +357,13 @@ function main({ baselinePath = BASELINE } = {}) {
     if (errors.length > 0) hits.set(relFromRoot(file), errors)
   }
 
-  const baseline = loadBaseline(baselinePath)
+  let baseline
+  try {
+    baseline = loadBaseline(baselinePath, explicitBaseline)
+  } catch (e) {
+    console.error(e.message)
+    process.exit(1)
+  }
   const errors = []
   if (baseline.exists && baseline.empty) errors.push('[tool-schema-lint] 基线缩空——删除基线文件与放行分支（缩空即删）')
   for (const [rel, lines] of hits) {
@@ -375,4 +384,7 @@ function main({ baselinePath = BASELINE } = {}) {
 }
 
 const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isCli) main({ baselinePath: process.argv[2] })
+if (isCli) {
+  const arg = process.argv[2]
+  main(arg === undefined ? {} : { baselinePath: arg, explicitBaseline: true })
+}
