@@ -415,10 +415,10 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
       tasks: [{ acceptance_criteria: ["验收判据"], local_id: "fix-1", title: "F", expert: "bug-hunter", facets: ["api"], fix_of: { slug: "alpha", local_id: src.localId, block_source: true } }],
     });
     expect(fix.ok).toBe(false);
-    expect((fix.errors as Array<{ code: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_IN_PROGRESS" });
-    const fixMsg = (fix.errors as Array<{ message: string }>)[0].message;
-    expect(fixMsg).not.toContain("在飞");
-    expect(fixMsg).toContain("正在执行");
+    const fixErr = (fix.errors as Array<{ code: string; message: string }>)[0]!;
+    expect(fixErr).toMatchObject({ code: "ERR_BLOCK_SOURCE_IN_PROGRESS" });
+    expect(fixErr.message).not.toContain("在飞");
+    expect(fixErr.message).toContain("正在执行");
   });
 
   it("InvalidTransitionError（tool 面 + in_progress）message 不含「在飞」（文案改版——text-changes §4）", () => {
