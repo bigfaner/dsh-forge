@@ -160,17 +160,13 @@ html[data-windows-titlebar] [data-sidebar-collapsed='true'] [data-slot='sidebar'
   corner-shape: auto;
 }
 
-/* panelList / regionArea / footArea：un-hide（对冲 WCO 收起 display:none——
- * 插件行/知识库行/产品轨（搜索/＋——项目 folder 图标列 2026-10-11 用户裁决退役）/
- * 设置行随轨回归；行形自持官方收起态
- * 刻度，本块零行级覆写）
- * pin-15 重核（sidebar-official-workspace-browser §3）：regionArea 一行按两态实机对照
- * 判据处置——官方 WorkspaceBrowser 直渲后官方 .regionArea 展开态自带 flex column，但
- * 本行语义是收起态 un-hide（对冲官方 WCO 收起 display:none，D2 59px 轨三分区常驻），
- * 非展开态布局补偿；删除须以「与无插件官方宿主折叠/展开两态逐位零偏差」实证——两态
- * 对照取证未落地前规则与 pin-15 条目保留。 */
+/* panelList / footArea：un-hide（对冲 WCO 收起 display:none——
+ * 插件行/设置行随轨回归；行形自持官方收起态刻度，本块零行级覆写。
+ * regionArea（:has > [data-slot='sidebar.workspaces']）行已退役：官方 WorkspaceBrowser
+ * 直渲后 .regionArea 自带 display:flex; flex-direction:column（SidebarRoot.module.css），
+ * 槽锚 display:contents 布局零参与——补偿无对冲对象（pin-15 重核
+ * sidebar-official-workspace-browser §3 删除径）。 */
 html[data-windows-titlebar] [data-sidebar-collapsed='true'] [data-slot='sidebar'] > div > nav,
-html[data-windows-titlebar] [data-sidebar-collapsed='true'] [data-slot='sidebar'] > div > div:has(> [data-slot='sidebar.workspaces']),
 html[data-windows-titlebar] [data-sidebar-collapsed='true'] [data-slot='sidebar'] > div > div:last-child {
   display: flex;
 }

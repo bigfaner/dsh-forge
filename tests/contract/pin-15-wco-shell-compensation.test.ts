@@ -183,7 +183,6 @@ describe('pin ⑮-6 本仓偏离块（wco.css——D1/D2/D31/D32 规则面 + 记
 
   it('D2 三区 un-hide + 双圆钮退役 + 侧栏根 padding 复位（官方收起态刻度）', () => {
     expect(ruleOf("\\[data-slot='sidebar'\\] > div > nav")).toContain('display: flex')
-    expect(ruleOf("div:has\\(> \\[data-slot='sidebar.workspaces'\\]\\)")).toContain('display: flex')
     expect(ruleOf("\\[data-slot='sidebar'\\] > div > div:last-child")).toContain('display: flex')
     const rootPad = (css.match(/\[data-slot='sidebar'\] > div\s*\{([^}]*)\}/m) ?? [])[1] ?? ''
     expect(rootPad.replace(/\s+/g, ' ')).toContain('padding: 18px 10px 6px')
@@ -263,8 +262,8 @@ describe('pin ⑮-6 本仓偏离块（wco.css——D1/D2/D31/D32 规则面 + 记
       expect(selector).toContain('[data-windows-titlebar]')
     }
     const collapsed = css.match(/html\[data-windows-titlebar\] \[data-sidebar-collapsed='true'\][^{]*\{/g) ?? []
-    // 覆层轨/让位+列位钉定/右栏列位钉定/根 padding/logoRow/toggle/newSession/三区 un-hide
-    // （末组三选择器共体）；D31/D41 收起态变体走属性限定 frame 锚
+    // 覆层轨/让位+列位钉定/右栏列位钉定/根 padding/logoRow/toggle/newSession/双区 un-hide
+    // （末组两选择器共体——regionArea 行已随补偿退役）；D31/D41 收起态变体走属性限定 frame 锚
     // （div[data-sidebar-collapsed]——特异性对账，不落本弱式选择器族）
     expect(collapsed.length).toBeGreaterThanOrEqual(7)
   })
