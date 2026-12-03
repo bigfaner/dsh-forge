@@ -45,6 +45,21 @@ export function commanderSectionText(context: import('../faces.js').ForgeAssembl
 }
 
 /**
+ * experts 在场性翻转沿观察（只观察不改写现查结果——在场性仍每次求值期现查，留存的
+ * 仅上一次的布尔值用于识别翻转）：在场 → 缺席 时调 onDropped（异常卸载信号留痕）；
+ * 缺席 → 在场 与 初次求值不通知。
+ */
+export function watchExpertsPresence(expertsServicePresent: () => boolean, onDropped: () => void): () => boolean {
+  let last: boolean | undefined
+  return () => {
+    const present = expertsServicePresent()
+    if (last === true && !present) onDropped()
+    last = present
+    return present
+  }
+}
+
+/**
  * 子会话装配单点判据（prompt-scoping-and-desc-trim/1.2——与 forge:pipeline 段同源判据；
  * 本包 pipeline 段归 spec，未随迁——单源先落 commander 侧，pipeline 迁移批改消费）。
  */

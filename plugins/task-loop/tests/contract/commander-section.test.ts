@@ -8,6 +8,7 @@ import {
   FORGE_COMMANDER_SECTION_ORDER,
   commanderSectionText,
   renderCommanderSection,
+  watchExpertsPresence,
 } from "../../host/prompt/commander.js";
 
 const HERE = join(import.meta.dirname, "..", "..", "host", "prompt");
@@ -42,6 +43,24 @@ describe("forge:commander 段（直迁契约 pin）", () => {
     expect(text()).toBe(renderCommanderSection());
     present = false;
     expect(text()).toBe("");
+  });
+
+  it("在场性翻转沿：在场 → 缺席通知一次，缺席 → 在场与初次求值不通知；求值结果仍为现查值", () => {
+    let present = false;
+    let dropped = 0;
+    const text = watchExpertsPresence(() => present, () => (dropped += 1));
+    expect(text()).toBe(false); // 初次（缺席）不通知
+    expect(dropped).toBe(0);
+    present = true;
+    expect(text()).toBe(true); // 缺席 → 在场不通知
+    expect(dropped).toBe(0);
+    expect(text()).toBe(true); // 持续在场不通知
+    expect(dropped).toBe(0);
+    present = false;
+    expect(text()).toBe(false); // 在场 → 缺席通知
+    expect(dropped).toBe(1);
+    expect(text()).toBe(false); // 持续缺席不重复通知
+    expect(dropped).toBe(1);
   });
 
   it("段文本禁裸 {{（SystemPrompt 插值炸渲染防护——既有纪律句续用）", () => {

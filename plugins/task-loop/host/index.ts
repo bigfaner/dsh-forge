@@ -39,7 +39,7 @@ import {
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
 import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
-import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText } from "./prompt/commander.js";
+import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
@@ -462,7 +462,13 @@ function registerCommanderSection(
     const dispose = systemPrompt.section({
       name: FORGE_COMMANDER_SECTION_NAME,
       order: FORGE_COMMANDER_SECTION_ORDER,
-      text: (context) => commanderSectionText(context, expertsPresent),
+      text: (context) =>
+        commanderSectionText(
+          context,
+          watchExpertsPresence(expertsPresent, () =>
+            diag("[task-loop] experts 服务由在场转缺席——forge:commander 段自本次求值起注入空串（异常卸载信号）", "warn"),
+          ),
+        ),
     });
     diag("[task-loop] forge:commander 提示段经官方 systemPrompt.section 注册（experts 在场性每次求值现查）", "info");
     return typeof dispose === "function" ? () => void dispose() : () => {};
