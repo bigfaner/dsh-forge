@@ -30,3 +30,29 @@
 ## 刷新约定
 
 下一容器循环开跑时由主会话先跑一次全量基线并刷新本文件（AGENTS §4）。
+
+## E2E 段（合入门，SIDEBAR_SHADOW_RETIRED=true）
+
+- 时点：commit `3b35f56e`（分支 `plugins`，fix-3 提交后）；日期：2026-12-03 21:05（Asia/Shanghai）
+- 命令：`node node_modules/@playwright/test/cli.js test -c e2e/playwright.config.ts --project=desktop`（三点名 spec 定向，E2E_MAX_CONCURRENCY=1 串行；run-once）
+- 前置：plugins/project bundle 重建（clean + typert + tsc + host + client 全链 exit 0），`dist/client.js` 断言 `registerSidebarFace`=0 命中、`ForgeSidebarSlot`=0 命中
+
+### M1 面三点名 spec（本门）
+
+| spec | 结果 |
+|---|---|
+| `e2e/specs/web-shell.spec.ts` | 2/2 绿（AC1–AC3 壳载入+官方 ui-* 渲染+RPC 往返；AC4 能力走查 groupBy「按目录树」/行菜单/Cmd+O/拖拽） |
+| `e2e/specs/sidebar-loop-tri-state-1-6.spec.ts` | 2/2 绿（态①②空态→有行；态③官方删除→行消失+forge 行同步删行 B8 端际） |
+| `e2e/specs/p1mvp/sidebar-view-align.spec.ts` | 3/3 绿（长列表滚动到底；rail 折叠两态容器锚；树层级嵌套与缩进深度） |
+
+合计：7 passed / 0 failed / 0 skipped（2.1m）——boot 稳定断言：产品侧栏影子锚（`SIDEBAR_ANY`/`data-dswf-sidebar*`）零消费，`[data-sidebar-workspace-header]` 官方区锚在场（web-shell AC1–AC3 承载）。
+
+### 全量其余失败逐族归因（与 M1 无关的既有红灯，不计本门，已记 bug 另修）
+
+| 族 | bug_id | 归因 | 失败面 |
+|---|---|---|---|
+| B | `7933c83b-6f1b-48eb-9d24-1a99e9c79215` | e2e 夹具 addTask 建卡缺 acceptanceCriteria 被宿主校验拒（test-fixture-contract-drift） | m2/m3 派发链族、desktop-journeys task-loop 旅程 spec（beforeAll 建卡步即红） |
+| C | `71f8c2ef-cec2-4d2b-a06d-74e6a41cfdd7` | worktree-lifecycle CT-J2-G1 picker 行集与 git 事实不符（journey-assertion-drift） | journeys worktree-lifecycle spec CT-J2-G1 用例 |
+| D | `aa151c59-4955-47f6-87b9-918b0a8f5ff4` | mobile 探针入口引用 apps/mobile 已移除导出，esbuild 构建失败（stale-probe-import） | 依赖 drawer-probe-entry / hero-probe-entry 的 4 个 mobile spec |
+
+skip 态 23 个为影子锚迁移期 `test.skip(SIDEBAR_SHADOW_RETIRED, …)` 转换，计数守卫归迁移 spec 承载，不计失败。
