@@ -667,7 +667,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
       '- 修复轮次: 已用 0 / 上限 1',
       '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
-      '收口依次三段，前段完成才进下段。',
+      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',
@@ -709,7 +709,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '循环级',
       '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
       '- 状态: 循环已结束，收口待办。',
-      '收口依次三段，前段完成才进下段。',
+      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',
@@ -749,7 +749,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     )
     const tail = text.split('\n').slice(-12)
     expect(tail).toEqual([
-      '收口依次三段，前段完成才进下段。',
+      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
       '① 评审与决断（回路，可重开循环）',
       '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
       '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',

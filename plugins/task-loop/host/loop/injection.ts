@@ -299,7 +299,9 @@ const S4_REVIEW_LINE =
   "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
 const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
 /** S4 段导语与三段标题（段标题不带「- 键:」形——不进标签序，只分段） */
-const S4_LEAD_LINE = "收口依次三段，前段完成才进下段。";
+// Root cause: 导语只说「依次三段」，评审行写「派评审组」而不写派发通道——主会话据字面用
+// 通用 subagent 手写职责派发，专家档案的职责面与工具白名单未生效（bug 9be398ff）。
+const S4_LEAD_LINE = "收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。";
 const S4_SEGMENT_1 = "① 评审与决断（回路，可重开循环）";
 const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做）";
 const S4_SEGMENT_3 = "③ 呈报";
