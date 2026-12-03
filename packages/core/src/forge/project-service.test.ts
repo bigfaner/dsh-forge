@@ -554,14 +554,14 @@ describe('fix-33 ⑬ 对账记账防护（记账抛错不截断本轮剩余行�
     // 行序：失败行在前（id 序）——记账被吞后第二行必须仍被修复（原样上抛 = 本轮截断）
     seedProjectRow(db, { id: 'a-bad', workspaceId: 'ws-x', wsPath: join(WS, 'missing') })
     seedProjectRow(db, { id: 'b-ok', workspaceId: ok.id, wsPath: ok.path })
-    registry.failCreate = new Error('dsh create down') // a-bad 修复链失败 → 逐项 catch 走记账
+    db.exec(`CREATE TRIGGER fail_projects_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'delete down'); END`) // a-bad 删行失败 → 逐项 catch 走记账
     db.exec('DROP TABLE app_key_logs') // 记账面本身损坏 → recordKeyLog 抛
 
     const report = await service.reconcileAtStartup() // 不 reject 即达成（外层整体降级兜底）
 
     expect(report.repaired).toEqual([]) // a-bad 失败不入清单（b-ok 健康短路零修复）
     expect(readRows(db).find((r) => r.id === 'b-ok')?.workspace_id).toBe(ok.id) // 剩余行照常对账
-    // a-bad 引用未动（修复失败语义不变）
+    // a-bad 行保留、引用未动（删行失败语义 = 单项降级跳过）
     expect(readRows(db).find((r) => r.id === 'a-bad')?.workspace_id).toBe('ws-x')
   })
 })
@@ -1255,15 +1255,16 @@ describe('diag-milestone-coverage 双失败径：归并/自愈/对账失败且�
     expect(diagCalls[0]?.message).toContain('启动对账整体失败记账降级')
   })
 
-  it('对账单项失败 + 记账失败 → warn emit，剩余行继续对账（逐项循环不被记账失败截断）', async () => {
+  it('对账单项失败（删行径 DELETE 触发器 ABORT）+ 记账失败 → warn emit，剩余行继续对账（逐项循环不被记账失败截断）', async () => {
     const { db, registry, service, diagCalls } = setupDiag()
     const ok = registry.seed(join(WS, 'repair-ok'))
     seedProjectRow(db, { id: 'a-bad', workspaceId: 'ws-x', wsPath: join(WS, 'missing') })
     seedProjectRow(db, { id: 'b-ok', workspaceId: ok.id, wsPath: ok.path })
-    registry.failCreate = new Error('dsh create down') // a-bad 修复链失败 → 逐项 catch 走记账
+    db.exec(`CREATE TRIGGER fail_projects_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'delete down'); END`) // a-bad 删行失败 → 逐项 catch 走记账
     db.exec('DROP TABLE app_key_logs')
     const report = await service.reconcileAtStartup()
     expect(report.repaired).toEqual([])
+    expect(readRows(db).find((r) => r.id === 'a-bad')?.workspace_id).toBe('ws-x') // 行保留（删行失败）
     expect(readRows(db).find((r) => r.id === 'b-ok')?.workspace_id).toBe(ok.id) // 剩余行照常对账
     expect(diagCalls).toHaveLength(1)
     expect(diagCalls[0]).toMatchObject({ level: 'warn', event: 'project-reconcile' })

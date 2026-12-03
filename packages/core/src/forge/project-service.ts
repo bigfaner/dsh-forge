@@ -27,7 +27,8 @@
 // 于中央行落库之前，拒绝注册零副作用——分类器/派生单源在 @dsh-forge/lib-path derive-dir）+
 // deriveTaskStoreDir 第六动词（表单预检位，纯读）。两注入缺席 = P1 行为零变化。
 // 查询面 + 启动对账（2.3）：listProjects（archived 态随行=过滤口径）/ getProject / updateProject
-// （patch 仅 name/archived）/ reconcileAtStartup（失配找回、找不回幂等重建、孤儿只提示不删；
+// （patch 仅 name/archived）/ reconcileAtStartup（失配找回 relink、找不回删行留痕（B9 对账
+// 反转——注册径 repairProjectRef 仍幂等重建归并不删行）、孤儿只提示不删；
 // 全程异常降级 app_key_logs 永不抛断启动）。SQLite 写仅经 db/ 句柄（单写路径）；
 // registry 调用只依赖 dsh 官方 ctx.workspaceRegistry 面。
 import { randomUUID } from 'node:crypto'
@@ -590,10 +591,10 @@ async function mergeSameAnchorProject(
         },
       })
     }
-    // 引用健康保障复用（悬空 → relink/recreate 单向修引用），失败由外层 catch 降级
+    // 引用健康保障复用（悬空 → relink/recreate 单向修引用——注册径归并不删行），失败由外层 catch 降级
     const refRow = { id: main.row.id, workspace_id: main.row.workspace_id, ws_path: main.row.ws_path }
     if (!isRefHealthy(requireRegistry(deps), refRow)) {
-      await reconcileProjectRef(deps, refRow, { repaired: [], orphans: [] })
+      await repairProjectRef(deps, refRow, { repaired: [], orphans: [] })
     }
     const after = getRow(deps, main.row.id)
     if (after === undefined) return undefined // 不可达兜底（单写者无并发删除）
@@ -630,7 +631,7 @@ async function mergeSameAnchorProject(
  *   · 健康引用（isRefHealthy：registry.get 命中且 path 一致）→ 幂等成功返回既有项目
  *     （projectId 复用——注册幂等语义；dsh 工作区健康而行已存在的正常重注册同径）；
  *   · 悬空引用（fix-18 home 翻转类遗留：行 workspace_id 在现行 registry 无实体）→ 复用
- *     对账单项修复 reconcileProjectRef（relink/recreate + UPDATE 单向修引用）后幂等返回
+ *     对账单项修复 repairProjectRef（relink/recreate + UPDATE 单向修引用）后幂等返回
  *     ——不新 INSERT、不登记补偿（挂接保护恒成立）。
  * fix-30：行查找按归一键（normalizeFsPath 同源键）——BINARY 等值查询被拼写变体（盘符
  * 大小写/正反斜杠/尾分隔符）击穿面收口；projects 表为行级小表，全量行 JS 侧键比对。
@@ -649,7 +650,7 @@ async function attachExistingRow(
       .find((r) => normalizeFsPath(r.ws_path) === key)
     if (row === undefined) return undefined
     if (!isRefHealthy(requireRegistry(deps), row)) {
-      await reconcileProjectRef(deps, row, { repaired: [], orphans: [] }) // 悬空引用 → 单项修复
+      await repairProjectRef(deps, row, { repaired: [], orphans: [] }) // 悬空引用 → 单项修复
     }
     const after = getRow(deps, row.id)
     if (after === undefined) return undefined // 不可达兜底（单写者无并发删除）——降级现行链
@@ -931,7 +932,7 @@ async function reconcileRowDegrade(
   report: ReconcileReport,
 ): Promise<void> {
   try {
-    await reconcileProjectRef(deps, row, report)
+    await reconcileProjectRow(deps, row, report)
   } catch (cause) {
     try {
       recordKeyLog(deps.db, {
@@ -958,14 +959,21 @@ async function reconcileRowDegrade(
   }
 }
 
-async function reconcileProjectRef(
+/**
+ * 注册径引用修复（B9 对账反转拆径——本函数只服务注册侧 mergeSameAnchorProject /
+ * attachExistingRow）：悬空引用 → 按 ws_path 找回 relink / 找不回 create(ws_path) 幂等
+ * 重建（dsh 侧补实体）+ UPDATE 单向修引用——归并语义保行，绝不删 projects 行
+ * （对账侧删行语义归 reconcileProjectRow）。单向修引用：只改应用侧 workspace_id，
+ * 绝不反向改 dsh 侧（Implementation Notes）；单语句 UPDATE 原子（fix-35）。
+ */
+async function repairProjectRef(
   deps: ProjectServiceDeps,
   row: ProjectRefRow,
   report: ReconcileReport,
 ): Promise<void> {
   const { db } = deps
-  const registry = requireRegistry(deps) // 对账径只经 reconcileAtStartup 门后到达（注册径 fail-loud 同门）
-  // 校验：get(workspace_id) 的 path 与 ws_path 一致即通过（§交互三逐项路径）
+  const registry = requireRegistry(deps) // 注册径——fail-loud（inject 声明保证在场）
+  // 校验：get(workspace_id) 的 path 与 ws_path 一致即通过
   if (isRefHealthy(registry, row)) return
   // 失配：list() 按 ws_path 找回（对账钥匙 = ws_path，idx_projects_ws_path）
   const found = registry.list().find((ws) => ws.path === row.ws_path)
@@ -979,7 +987,6 @@ async function reconcileProjectRef(
     target = await registry.create(row.ws_path)
     action = 'recreated'
   }
-  // 单向修引用：只改应用侧 workspace_id，绝不反向改 dsh 侧（Implementation Notes）；
   // 单语句 UPDATE 原子（fix-35 去单语句事务样板）
   db.prepare(`UPDATE projects SET workspace_id = ?, updated_at = ? WHERE id = ?`).run(
     target.id,
@@ -1004,6 +1011,61 @@ async function reconcileProjectRef(
     })
   }
   report.repaired.push({ projectId: row.id, workspaceId: target.id, action })
+}
+
+/**
+ * 对账径单项处理器（B9 对账反转——只服务 reconcileAtStartup）：registry 已无该 ws_path
+ * 实体时不再 create 回滚重建（删除被尊重），改为删 projects 行 + emitDiag 留痕整行；
+ * 找回径（relinked）UPDATE 修引用后调官方 rename 对齐 forge 项目名（B14——与注册径
+ * fix-24 ② 同位，title 跟行不跟输入）。孤儿语义（detectOrphanWorkspaces 仅提示）不变。
+ */
+async function reconcileProjectRow(
+  deps: ProjectServiceDeps,
+  row: ProjectRefRow,
+  report: ReconcileReport,
+): Promise<void> {
+  const { db } = deps
+  const registry = requireRegistry(deps) // 对账径只经 reconcileAtStartup 门后到达（注册径 fail-loud 同门）
+  // 校验：get(workspace_id) 的 path 与 ws_path 一致即通过（§交互三逐项路径）
+  if (isRefHealthy(registry, row)) return
+  // 失配：list() 按 ws_path 找回（对账钥匙 = ws_path，idx_projects_ws_path）
+  const found = registry.list().find((ws) => ws.path === row.ws_path)
+  if (found === undefined) {
+    // B9 对账反转：registry 已删该路径实体 → 删行（不 create 回滚重建），emitDiag 留痕整行
+    db.prepare(`DELETE FROM projects WHERE id = ?`).run(row.id)
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'project-reconcile',
+      message: `启动对账删行：registry 已无路径 ${row.ws_path} 的实体——projects 行 ${row.id}（workspace_id=${row.workspace_id}）已删除（尊重 dsh 侧删除，不重建）`,
+    })
+    return
+  }
+  // 单向修引用：只改应用侧 workspace_id，绝不反向改 dsh 侧（Implementation Notes）；
+  // 单语句 UPDATE 原子（fix-35 去单语句事务样板）
+  db.prepare(`UPDATE projects SET workspace_id = ?, updated_at = ? WHERE id = ?`).run(
+    found.id,
+    new Date().toISOString(),
+    row.id,
+  )
+  // 记账口径（§交互三 + ER 记名域②）：失配找回 warn 单条、old→new 与处置结果入 data_json
+  recordKeyLog(db, {
+    level: 'warn',
+    scope: 'reconcile',
+    message: `ws_path 失配找回：项目 ${row.id} 引用 ${row.workspace_id} → ${found.id}（${row.ws_path}）——已单向修正应用侧引用，dsh 侧不动`,
+    data: {
+      projectId: row.id,
+      wsPath: row.ws_path,
+      oldWorkspaceId: row.workspace_id,
+      workspaceId: found.id,
+      action: 'relinked',
+      disposition: '已单向修正应用侧 workspace_id 引用（dsh 侧不动）',
+    },
+  })
+  // B14 relink 对齐：UPDATE 后调官方 rename 以 projects.name 对齐 forge 项目名
+  // （与注册径 alignWorkspaceTitle 同缝；fail-soft 永不抛——展示面增益不拖垮对账）
+  const after = db.prepare<unknown[], { name: string }>(`SELECT name FROM projects WHERE id = ?`).get(row.id)
+  if (after !== undefined) await alignWorkspaceTitle(deps, found.id, after.name)
+  report.repaired.push({ projectId: row.id, workspaceId: found.id, action: 'relinked' })
 }
 
 function detectOrphanWorkspaces(deps: ProjectServiceDeps, report: ReconcileReport): void {

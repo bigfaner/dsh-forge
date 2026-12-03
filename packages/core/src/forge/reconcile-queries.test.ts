@@ -17,6 +17,9 @@ import { StubRegistry } from '../testutil/registry-stub.js'
 import { keyLogs, readRows } from '../testutil/project-rows.js'
 import { SEED_TS, seedProjectRow } from '../testutil/db-seeds.js'
 import type { DiagEventPayload } from '../telemetry/diag-events.js'
+import { normalizeFsPath } from '@dsh-forge/lib-path'
+import { type GitIdentityPort, type WorktreeEntry } from '@dsh-forge/lib-git'
+import type { WorkspaceRenamePort } from './registry.js'
 
 // ── 测试环境（每用例独占临时库，2.2 口径） ──
 
@@ -45,20 +48,54 @@ interface SetupOpts {
   noRegistry?: boolean
 }
 
-function setup(opts: SetupOpts = {}) {
+/** rename 调用记录桩（B14 relink 对齐断言面——调用形状与 project-service.test StubRename 同型） */
+class StubRename implements WorkspaceRenamePort {
+  readonly calls: { workspaceId: string; title: string }[] = []
+  async rename(request: { readonly workspaceId: string; readonly title: string }): Promise<unknown> {
+    this.calls.push({ workspaceId: request.workspaceId, title: request.title })
+    return { workspace: {} }
+  }
+}
+
+/** git 身份探针桩（mergeSameAnchorProject 注册径用例——path→锚映射 + 在场 worktree 清单，最小面） */
+class StubGitIdentity implements GitIdentityPort {
+  private readonly pathAnchor = new Map<string, string>()
+  private readonly worktreesByAnchor = new Map<string, WorktreeEntry[]>()
+
+  repo(anchor: string, worktrees: WorktreeEntry[]): this {
+    for (const e of worktrees) this.pathAnchor.set(normalizeFsPath(e.path), anchor)
+    this.worktreesByAnchor.set(anchor, worktrees)
+    return this
+  }
+
+  async commonDirAnchor(dir: string): Promise<string | null> {
+    return this.pathAnchor.get(normalizeFsPath(dir)) ?? null
+  }
+
+  async worktrees(dir: string): Promise<WorktreeEntry[] | null> {
+    const anchor = this.pathAnchor.get(normalizeFsPath(dir))
+    return anchor === undefined ? null : (this.worktreesByAnchor.get(anchor) ?? null)
+  }
+
+  async originDefaultBranch(): Promise<string | null> {
+    return 'main'
+  }
+}
+
+function setup(opts: SetupOpts & { gitIdentity?: GitIdentityPort } = {}) {
   const db = openDatabase(dbPath())
   dbs.push(db)
   const registry = new StubRegistry()
   const diags: Omit<DiagEventPayload, 'process'>[] = []
   const onDiag = (p: Omit<DiagEventPayload, 'process'>): void => diags.push(p)
-  // fix-33 ⑩ rename 桩补齐（fix-24 后 ProjectServiceDeps 必填——本面不断言 rename 调用形状，
-  // 形状断言归 project-service.test；TS2741 由测试类型门拦截不再漏网）
+  // fix-33 ⑩ rename 桩补齐（fix-24 后 ProjectServiceDeps 必填——调用形状断言经返回的 rename 桩）
+  const rename = new StubRename()
   const service = createProjectService(
     opts.noRegistry === true
-      ? { db, registry: undefined, rename: { rename: async () => ({}) }, onDiag } satisfies ProjectServiceDeps
-      : { db, registry, rename: { rename: async () => ({}) }, onDiag } satisfies ProjectServiceDeps,
+      ? { db, registry: undefined, rename, onDiag } satisfies ProjectServiceDeps
+      : { db, registry, rename, gitIdentity: opts.gitIdentity, onDiag } satisfies ProjectServiceDeps,
   )
-  return { db, registry, service, diags }
+  return { db, registry, service, diags, rename }
 }
 
 const logData = (db: Database.Database, i: number): Record<string, unknown> =>
@@ -131,25 +168,24 @@ describe('AC1 ws_path 失配 → 按 ws_path 找回，单向修 workspace_id 引
   })
 })
 
-// ── AC2 找不回 → create(ws_path) 幂等重建修引用 ──
+// ── AC2 找不回 → 删行（B9 对账反转：尊重 dsh 侧删除，不 create 回滚重建） ──
 
-describe('AC2 找不回 → create(ws_path) 幂等重建并修引用', () => {
-  it('registry 无此路径 → create(ws_path) 一次 + 新 id 修引用 + action=recreated（成功重建不记账）', async () => {
-    const { db, registry, service } = setup()
+describe('AC2 找不回 → 删行 + emitDiag 留痕整行（对账反转，不重建）', () => {
+  it('registry 无此路径 → 行删除 + warn emit 留痕整行；零 create、零修引用、零记账', async () => {
+    const { db, registry, service, diags } = setup()
     const p = resolve(join(WS, 'd'))
     seedProjectRow(db, { id: 'p-4', workspaceId: 'ws-vanished', wsPath: p })
 
     const report = await service.reconcileAtStartup()
 
-    expect(registry.createCalls).toEqual([p])
-    expect(report.repaired).toEqual([
-      { projectId: 'p-4', workspaceId: expect.any(String) as string, action: 'recreated' },
-    ])
-    const repairedTo = report.repaired[0]?.workspaceId
-    expect(registry.records.get(repairedTo ?? '')?.path).toBe(p) // dsh 侧新实体落位
-    expect(readRows(db)[0]?.workspace_id).toBe(repairedTo) // 引用已修
-    expect(report.orphans).toEqual([])
-    expect(keyLogs(db)).toEqual([]) // 交互三：记账仅失配找回与孤儿发现——重建成功不记
+    expect(registry.createCalls).toEqual([]) // 不再 create 重建（删除被尊重）
+    expect(report).toEqual({ repaired: [], orphans: [] })
+    expect(readRows(db)).toEqual([]) // 行已删
+    expect(diags).toHaveLength(1)
+    expect(diags[0]).toMatchObject({ level: 'warn', event: 'project-reconcile' })
+    expect(diags[0]?.message).toContain('p-4') // 留痕整行
+    expect(diags[0]?.message).toContain('ws-vanished')
+    expect(keyLogs(db)).toEqual([])
   })
 })
 
@@ -272,17 +308,17 @@ describe('AC4 查询面：list/get/update 与 Interface 1 一致（archived 过�
 // ── AC5 对账全程永不抛断启动（异常降级记账） ──
 
 describe('AC5 对账全程永不抛断启动（关键异常降级 app_key_logs，绝不 reject）', () => {
-  it('重建路径 registry.create 抛错 → 单项降级跳过（error 记账、引用未动），其余项目照常对账', async () => {
+  it('删行路径 DELETE 失败（触发器 ABORT）→ 单项降级跳过（error 记账、行保留），其余项目照常对账', async () => {
     const { db, registry, service } = setup()
     const ok = registry.seed(join(WS, 'ga'))
     seedProjectRow(db, { id: 'p-bad', workspaceId: 'ws-x', wsPath: resolve(join(WS, 'gmissing')) }) // id 序在前的失联行
     seedProjectRow(db, { id: 'p-ok', workspaceId: ok.id, wsPath: ok.path })
-    registry.failCreate = new Error('dsh create down')
+    db.exec(`CREATE TRIGGER fail_projects_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'delete down'); END`)
 
     const report = await service.reconcileAtStartup() // 不 reject 即达成
 
     expect(report.repaired).toEqual([]) // 失败项不入修复清单
-    expect(readRows(db).find((r) => r.id === 'p-bad')?.workspace_id).toBe('ws-x') // 引用未动
+    expect(readRows(db).find((r) => r.id === 'p-bad')?.workspace_id).toBe('ws-x') // 行保留、引用未动
     const logs = keyLogs(db)
     expect(logs).toHaveLength(1) // 单项降级单条
     expect(logs[0]).toMatchObject({ level: 'error', scope: 'reconcile' })
@@ -308,6 +344,64 @@ describe('AC5 对账全程永不抛断启动（关键异常降级 app_key_logs�
     const logs = keyLogs(db)
     expect(logs).toHaveLength(2) // 单项降级 1 + 孤儿面整体降级 1
     expect(logs.every((l) => l.level === 'error' && l.scope === 'reconcile')).toBe(true)
+  })
+})
+
+// ── B9/B14 拆径：注册径归并不删行（repairProjectRef）+ relink 后 rename 对齐 ──
+
+describe('B9 拆径：注册径（mergeSameAnchorProject / attachExistingRow）悬空引用仍 create 重建归并——不删行', () => {
+  it('attachExistingRow 路径：既有行悬空引用 + registry 无 path → 重注册幂等返回既有项目，行保留引用已修', async () => {
+    const { db, registry, service } = setup()
+    const p = resolve(join(WS, 'rereg'))
+    seedProjectRow(db, { id: 'p-rereg', workspaceId: 'ws-gone', wsPath: p })
+
+    const result = await service.registerProject({ workspaceDir: p, name: 'rereg', forgeDir: join(p, '.forge') })
+
+    expect(result).toMatchObject({ projectId: 'p-rereg', attachedToExisting: true }) // 归并幂等返回既有行
+    expect(registry.createCalls).toEqual([p]) // 注册径找不回仍 create 重建
+    const rows = readRows(db)
+    expect(rows).toHaveLength(1) // 归并不删行
+    expect(rows[0]?.workspace_id).toBe(result.workspaceId) // 引用已修
+  })
+
+  it('mergeSameAnchorProject 路径：主行悬空引用 → 归并解析主项目，create 重建修引用、行保留', async () => {
+    const git = new StubGitIdentity().repo(resolve(join(WS, 'anchor')), [
+      { path: resolve(join(WS, 'repo-main')), branch: 'main' },
+    ])
+    const { db, registry, service } = setup({ gitIdentity: git })
+    const mainPath = resolve(join(WS, 'repo-main'))
+    seedProjectRow(db, { id: 'root', workspaceId: 'ws-gone', wsPath: mainPath })
+
+    const result = await service.registerProject({ workspaceDir: mainPath, name: 'root', forgeDir: join(mainPath, '.forge') })
+
+    expect(result).toEqual({ projectId: 'root', workspaceId: expect.any(String) as string, attachedToExisting: true })
+    expect(registry.createCalls).toEqual([mainPath]) // 归并径悬空 → 仍 create 重建
+    const rows = readRows(db)
+    expect(rows).toHaveLength(1) // 归并不删行
+    expect(rows[0]?.workspace_id).toBe(result.workspaceId) // 引用已修
+  })
+})
+
+describe('B14 relink 对齐：对账 relink 后官方 rename 以 projects.name 调用', () => {
+  it('relink UPDATE 后 → rename({workspaceId: 修正后 id, title: 行 name}) 恰一调用', async () => {
+    const { db, registry, service, rename } = setup()
+    const ws = registry.seed(join(WS, 'relink-rename'))
+    seedProjectRow(db, { id: 'p-rel', workspaceId: 'ws-gone', wsPath: ws.path, name: 'alpha' })
+
+    const report = await service.reconcileAtStartup()
+
+    expect(report.repaired).toEqual([{ projectId: 'p-rel', workspaceId: ws.id, action: 'relinked' }])
+    expect(rename.calls).toEqual([{ workspaceId: ws.id, title: 'alpha' }]) // title 跟行不跟输入
+  })
+
+  it('删行路径（registry 无实体）→ 零 rename（行已删，无对齐对象）', async () => {
+    const { db, service, rename } = setup()
+    seedProjectRow(db, { id: 'p-del', workspaceId: 'ws-gone', wsPath: resolve(join(WS, 'del-only')) })
+
+    await service.reconcileAtStartup()
+
+    expect(readRows(db)).toEqual([])
+    expect(rename.calls).toEqual([])
   })
 })
 
