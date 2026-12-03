@@ -11,11 +11,15 @@ import {
   FORGE_SCHEDULE_INPUT_HINT,
   FORGE_SCHEDULE_STOP_REASON_BY_COMMAND,
   EMPTY_INPUT_PLACEHOLDER_TEXT,
+  CHAIN_CREATION_SEAM_MISSING_TEXT,
+  ASK_CHANNEL_MISSING_TEXT,
+  chainOpenRejectionText,
+  loopRunningRejectionText,
   createForgeScheduleDefinition,
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
 } from "../../host/commands/forge-schedule.js";
-import type { ForgeScheduleState } from "../../host/schedule/projection.js";
+import { initForgeScheduleState, type ForgeScheduleProjectionHandle, type ForgeScheduleState } from "../../host/schedule/projection.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -48,6 +52,24 @@ function depsOf(diagWarns: unknown[] = []): ForgeScheduleDeps {
   } as ForgeScheduleDeps;
 }
 
+/** 投影句柄桩：stateOf 返回受控编排状态 */
+function handleOf(state: ForgeScheduleState): ForgeScheduleProjectionHandle {
+  return { stateOf: () => state };
+}
+
+/** 带投影读缝的 deps（建链径在拒绝门后放行所需——编排状态受控） */
+function chainDepsOf(
+  state: ForgeScheduleState = initForgeScheduleState(),
+  diagWarns: unknown[] = [],
+  extra: Partial<ForgeScheduleDeps> = {},
+): ForgeScheduleDeps {
+  return {
+    diag: (payload: unknown) => void diagWarns.push(payload),
+    chainOf: () => handleOf(state),
+    ...extra,
+  } as ForgeScheduleDeps;
+}
+
 const invocationOf = (agent: unknown, rawInput = "") => ({ agent, rawInput }) as import("../../host/faces.js").ForgeCommandInvocation;
 
 describe("/forge-schedule 指令定义文本", () => {
@@ -68,7 +90,7 @@ describe("/forge-schedule 建链主径", () => {
   it("给定 spec 顺序：写 created 事件（chainId UUID + slugs 存储序）、回执列出顺序、steer 排一条消息", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(chainDepsOf());
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha beta gamma"));
     expect(result.kind).toBe("success");
     // created 事件恰好一条
@@ -99,7 +121,7 @@ describe("/forge-schedule 建链主径", () => {
   it("逗号分隔输入同样按序建链", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(chainDepsOf());
     await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha，beta"));
     const payload = appends[0]?.data as { slugs: readonly string[] };
     expect(payload.slugs).toEqual(["alpha", "beta"]);
@@ -108,7 +130,7 @@ describe("/forge-schedule 建链主径", () => {
   it("会话缺席 = error 回执、零事件零 steer", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(chainDepsOf());
     const result = await handler(invocationOf(agentFace(undefined, steered), "alpha"));
     expect(result.kind).toBe("error");
     expect(appends).toHaveLength(0);
@@ -117,10 +139,91 @@ describe("/forge-schedule 建链主径", () => {
 
   it("steer 面缺席 = error 回执、事件不写（handler 不半途建链）", async () => {
     const appends: { type: string; data: unknown }[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(chainDepsOf());
     const result = await handler(invocationOf({ session: sessionFace(appends) }, "alpha"));
     expect(result.kind).toBe("error");
     expect(appends).toHaveLength(0);
+  });
+});
+
+describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副作用）", () => {
+  it("投影注册缝缺席：error 回执 + warn 诊断、零事件零 steer（承重用例 8）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const diagWarns: unknown[] = [];
+    const handler = createForgeScheduleHandler(depsOf(diagWarns));
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toBe(CHAIN_CREATION_SEAM_MISSING_TEXT);
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+    // 诊断随用例附带断言（AC——投影缝缺席的诊断）
+    const warn = diagWarns.find((p) => (p as { event?: string }).event === "forge-schedule") as
+      | { level?: string; message?: string }
+      | undefined;
+    expect(warn).toBeDefined();
+    expect(warn?.level).toBe("warn");
+    expect(warn?.message ?? "").toContain("投影注册缝缺席");
+  });
+
+  it("本会话有任务循环在跑：建链被拒、回执说明等循环结束、零事件零 steer", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(initForgeScheduleState(), [], {
+        activeLoopOf: (ownerSessionId: string) =>
+          ownerSessionId === "sess-1" ? { slug: "looping-slug" } : undefined,
+      }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha beta"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toBe(loopRunningRejectionText("looping-slug"));
+    expect(result.text).toContain("循环在跑");
+    expect(result.text).toContain("等待");
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+  });
+
+  it("循环在跑（问询径同样被拒——空输入不发起问询）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const asks: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(initForgeScheduleState(), [], {
+        ask: { ask: async (request: unknown) => void asks.push(request) },
+        activeLoopOf: () => ({ slug: "busy" }),
+      }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), ""));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("循环在跑");
+    expect(asks).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
+  it("已有未结束编排：建链被拒、回执说明先停止当前编排、零事件零 steer", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf({ chainId: "chain-9", slugs: ["alpha", "beta"], open: true }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha beta"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toBe(chainOpenRejectionText("chain-9"));
+    expect(result.text).toContain("停止当前编排");
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+  });
+
+  it("编排已停止（open=false）：拒绝门放行、建链照常", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf({ chainId: "chain-9", slugs: ["alpha"], open: false }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha"));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(1);
+    expect(steered).toHaveLength(1);
   });
 });
 
@@ -231,10 +334,25 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
 });
 
 describe("/forge-schedule 占位分支", () => {
-  it("空输入 = 最小占位回执、零事件零 steer", async () => {
+  it("提问通道缺席 = error 回执、零事件零 steer（AC——报错不静默）", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(chainDepsOf());
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "  "));
+    expect(result.kind).toBe("error");
+    expect(result.text).toBe(ASK_CHANNEL_MISSING_TEXT);
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+  });
+
+  it("提问通道在场、取数缝缺席 = 占位回执（行为零变化降级）、零事件零 steer", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler({
+      diag: () => {},
+      ask: { ask: async () => undefined },
+      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+    } as ForgeScheduleDeps);
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "  "));
     expect(result.kind).toBe("success");
     expect(result.text).toContain(EMPTY_INPUT_PLACEHOLDER_TEXT);

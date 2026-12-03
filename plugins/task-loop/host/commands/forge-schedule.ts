@@ -42,6 +42,28 @@ export const NONE_SELECTED_TEXT = "未编排——未选择任何 spec，未建�
 /** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
 export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
 
+/** 建链回执：投影注册缝缺席（无法登记/读编排状态——诚实报错，零事件；诊断 warn 随行） */
+export const CHAIN_CREATION_SEAM_MISSING_TEXT =
+  "编排未创建：编排状态投影注册缝缺席，无法登记编排（未写任何事件）";
+
+/** 建链回执：提问通道缺席（多选问询无法投递——报错不静默，零事件） */
+export const ASK_CHANNEL_MISSING_TEXT =
+  "编排未创建：提问通道缺席，spec 多选问询无法投递（未写任何事件）";
+
+/** 建链回执：投影状态读取异常（fail-soft 报错——无法核实无未结束编排，宁可拒不写） */
+export const CHAIN_CREATION_STATE_READ_FAILED_TEXT =
+  "编排未创建：编排状态读取异常，未写任何事件（可重试 /forge-schedule）";
+
+/** 建链拒绝回执：本会话有任务循环在跑（AC——回执说明等循环结束） */
+export function loopRunningRejectionText(slug: string): string {
+  return `建链被拒：本会话有任务循环在跑（容器 ${slug}）——请等待当前循环结束后再建链编排`;
+}
+
+/** 建链拒绝回执：已有未结束的编排（AC——回执说明先停止当前编排） */
+export function chainOpenRejectionText(chainId: string): string {
+  return `建链被拒：已有未结束的编排链（${chainId}）——请先执行 /forge-schedule stop 停止当前编排`;
+}
+
 /**
  * handler 依赖（装配方注入；链读缝等由后续任务按设计 §2 补齐）
  */
@@ -67,6 +89,11 @@ export interface ForgeScheduleDeps {
    * 缺席 = 视同无活跃编排）。
    */
   readonly sessionAnchorOf?: () => unknown;
+  /**
+   * 会话活循环读缝（建链拒绝门——ownerSingleActiveRejection 同源读数；
+   * ownerSessionId → 活循环视图（含挂起中），无 = undefined。缺席 = 该门关闭）。
+   */
+  readonly activeLoopOf?: (ownerSessionId: string) => { readonly slug: string } | undefined;
 }
 
 /** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
@@ -159,9 +186,57 @@ async function runStop(
 }
 
 /**
+ * 建链前置拒绝门（forge-schedule-command/7——四条拒绝径的建链侧三条；零副作用：
+ * 任一命中都不写事件、不 steer、不发起问询）：
+ *   1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
+ *   2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
+ *   3. 投影读出未结束编排（stateOf 现查 open 态）→ 拒绝回执说明先停止当前编排。
+ * stateOf 抛错 = error 回执 + warn（无法核实无未结束编排，宁可拒不写）。
+ * 会话缺席 = 门放行（后续会话身份校验径兜底报错）。
+ */
+function chainCreationGate(
+  deps: ForgeScheduleDeps,
+  session: HandoffSessionFace | undefined,
+): ForgeCommandResult | undefined {
+  const handle = deps.chainOf?.();
+  if (deps.chainOf === undefined || handle === undefined) {
+    emitForgeDiag(deps.diag, {
+      level: "warn",
+      event: "forge-schedule",
+      message: "建链被拒：投影注册缝缺席，编排不可登记（零事件）",
+      ...(session !== undefined ? { sessionId: session.id } : {}),
+    });
+    return { kind: "error", text: CHAIN_CREATION_SEAM_MISSING_TEXT };
+  }
+  if (session === undefined) return undefined;
+  const active = deps.activeLoopOf?.(session.id);
+  if (active !== undefined && active !== null) {
+    return { kind: "error", text: loopRunningRejectionText(active.slug) };
+  }
+  let state: ForgeScheduleState;
+  try {
+    state = handle.stateOf(session);
+  } catch (cause) {
+    emitForgeDiag(deps.diag, {
+      level: "warn",
+      event: "forge-schedule",
+      message: `建链被拒：编排状态读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+      sessionId: session.id,
+    });
+    return { kind: "error", text: CHAIN_CREATION_STATE_READ_FAILED_TEXT };
+  }
+  if (state.open && state.chainId !== null) {
+    return { kind: "error", text: chainOpenRejectionText(state.chainId) };
+  }
+  return undefined;
+}
+
+/**
  * handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息）：
  * - 输入 trim 后恰为 stop（大小写不敏感）→ stop 分支（runStop）；
- * - 空输入 → 最小占位回执（问询由后续任务交付）；
+ * - 建链径（空输入问询 / 显式 slug 顺序）先过建链前置拒绝门（chainCreationGate——
+ *   投影缝缺席报错 / 循环在跑拒 / 已有未结束编排拒，零副作用）；
+ * - 空输入 → 提问通道缺席报错（缝未接 = 占位降级仅剩取数缝缺席径）→ 多选问询建链；
  * - 其余输入 = 选中的 spec 顺序 → 写 created 事件 + 回执顺序 + agent.steer 排消息。
  */
 export function createForgeScheduleHandler(
@@ -174,11 +249,18 @@ export function createForgeScheduleHandler(
     if (input.toLowerCase() === "stop") {
       return await runStop(deps, duck?.session);
     }
+    const session = duck?.session;
+    // 建链前置拒绝门（forge-schedule-command/7——任一命中零副作用）
+    const gate = chainCreationGate(deps, session);
+    if (gate !== undefined) return gate;
     if (input === "") {
-      // 问询缝未接 = 行为零变化占位降级（dispatch chainGate 缺席同径）
+      // 提问通道缺席 = error 回执（报错不静默，零副作用——AC 口径）
+      if (deps.ask === undefined) {
+        return { kind: "error", text: ASK_CHANNEL_MISSING_TEXT };
+      }
+      // 取数缝未接 = 行为零变化占位降级（提问通道已在上方报错）
       const questions = deps.specQuestions;
-      const ask = deps.ask;
-      if (questions === undefined || ask === undefined) {
+      if (questions === undefined) {
         return { kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT };
       }
       // 会话检出根（run-dag-tasks 先例同径：header.cwd ?? session.cwd——鸭子读零上游 import）
@@ -191,7 +273,7 @@ export function createForgeScheduleHandler(
       }
       const outcome = await askSpecSelection(questions, {
         cwd,
-        ask: ask.ask,
+        ask: deps.ask.ask,
         agent: duck,
       });
       if (outcome.kind === "failed") {
@@ -206,8 +288,7 @@ export function createForgeScheduleHandler(
       if (outcome.kind === "cancelled") {
         return { kind: "success", text: "已取消——未编排" };
       }
-      // agent 鸭子面在问询后校验（问询本身不需要会话写面）
-      const session = duck?.session;
+      // agent 鸭子面在问询后校验（问询本身不需要会话写面；session 已在门前置取）
       if (session === undefined || typeof session.append !== "function") {
         return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
       }
@@ -221,7 +302,6 @@ export function createForgeScheduleHandler(
       steer(forgeScheduleUserMessage(chainId, outcome.slugs));
       return { kind: "success", text: chainCreatedReceipt(chainId, outcome.slugs) };
     }
-    const session = duck?.session;
     if (session === undefined || typeof session.append !== "function") {
       return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
     }

@@ -215,7 +215,12 @@ describe("askSpecSelection 多选收束", () => {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function handlerDeps(questions: ScheduleQuestionsDeps, askFaceValue: unknown) {
-  return { specQuestions: questions, ask: askFaceValue } as never;
+  // 投影读缝桩（建链拒绝门放行所需——空日志初始态；forge-schedule-command/7 门后建链）
+  return {
+    specQuestions: questions,
+    ask: askFaceValue,
+    chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+  } as never;
 }
 
 function agentFace(session: unknown, steered: unknown[]): unknown {
@@ -294,8 +299,22 @@ describe("/forge-schedule 空输入 → 多选问询建链", () => {
     expect(appends).toHaveLength(0);
   });
 
-  it("问询缝未接（specQuestions 缺席）= 占位回执、行为零变化", async () => {
-    const handler = createForgeScheduleHandler({} as never);
+  it("提问通道缺席（ask 缺席）= error 回执、不发起问询、零事件（AC——报错不静默）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler({
+      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+    } as never);
+    const result = await invoke(handler, agentFace(sessionFace(appends), []));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("提问通道缺席");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("取数缝未接（specQuestions 缺席、提问通道在场）= 占位回执、行为零变化", async () => {
+    const handler = createForgeScheduleHandler({
+      ask: { ask: async () => undefined },
+      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+    } as never);
     const result = await invoke(handler, agentFace(sessionFace([]), []));
     expect(result.kind).toBe("success");
     expect(result.text).toContain("尚未启用");

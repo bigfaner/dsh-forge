@@ -46,6 +46,7 @@ import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderS
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
 import { createChainGate, createRetroDoneJudge, createStopChain, type ChainGateFace } from "./schedule/chain.js";
+import { ownerActiveLoopOf } from "./dispatch-core/index.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -482,6 +483,9 @@ function registerForgeScheduleCommand(
         // stop 分支读缝（forge-schedule-command/4——投影句柄 + owner 会话锚现查不缓存）
         chainOf: () => forgeScheduleProjectionHandleOf(),
         sessionAnchorOf: () => chainOwnerSessionOf(),
+        // 建链拒绝门活循环读缝（forge-schedule-command/7——byOwner 现查不缓存，
+        // ownerSingleActiveRejection 同源读数；活循环含挂起中）
+        activeLoopOf: (ownerSessionId: string) => ownerActiveLoopOf((id) => services.registry.byOwner(id), ownerSessionId),
         // 问询接线（forge-schedule-command/6——多选建链问询；候选取数三缝 + 提问通道现查）
         specQuestions: {
           forgeSpecsOf: forgeSpecsQuestionFaceOf,

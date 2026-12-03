@@ -108,6 +108,11 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
       if (defer) pending = [...pending, cb];
       else cb({ commands: commandsFace });
     };
+    // sessionProjections 注册缝替身（官方缝同语义切片——register 即回就绪句柄；
+    // 缺席时建链拒绝门以缝缺席回执报错——forge-schedule-command/7，问询接线用例需缝在场）
+    (ctx as Record<string, unknown>).sessionProjections = {
+      register: async () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+    };
     return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending.forEach((cb) => cb({ commands: commandsFace })) };
   }
 
@@ -116,7 +121,7 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     const dispose = taskLoopPlugin(ctx, config(home));
     expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
     expect(await defs[0]!.handler({ agent: { session: { id: "s1" } } })).toEqual({ kind: "success", text: "本会话没有派发任务" });
-    // /forge-schedule 空输入已接问询缝：bare ctx（forgeSpecs/提问通道双缺席）= 取数路降级 error
+    // /forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
     const degraded = await defs[1]!.handler({ agent: { session: { id: "s1" } }, rawInput: "" });
     expect((degraded as { kind: string }).kind).toBe("error");
     dispose();
@@ -153,6 +158,8 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     (ctx.reflect as Record<string, unknown>).get = (name: string) =>
       name === "forgeSpecs" ? forgeSpecs : name === "userQuestions" ? askFace : undefined;
     taskLoopPlugin(ctx, config(home));
+    // 投影注册为 fire-and-forget（句柄经微任务承载）——先排空微任务再驱动 handler
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const handler = defs.find((d) => d.name === "forge-schedule")!.handler;
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
@@ -183,11 +190,12 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     const forgeSpecs = { listSpecs: () => [{ slug: "a" }], getSpecAnchor: () => undefined };
     (ctx.reflect as Record<string, unknown>).get = (name: string) => (name === "forgeSpecs" ? forgeSpecs : undefined);
     taskLoopPlugin(ctx, config(home));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const handler = defs.find((d) => d.name === "forge-schedule")!.handler;
     const appends: { type: string; data: unknown }[] = [];
     const result = (await handler({ agent: { session: { id: "s1", header: { cwd: join(home, "plain-cwd") }, append: (t: string, d: unknown) => void appends.push({ type: t, data: d }) } }, rawInput: "" })) as { kind: string; text: string };
     expect(result.kind).toBe("error");
-    expect(result.text).toContain("userQuestions");
+    expect(result.text).toContain("提问通道");
     expect(appends).toHaveLength(0);
   });
 });
