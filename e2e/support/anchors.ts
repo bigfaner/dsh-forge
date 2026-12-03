@@ -104,9 +104,9 @@ export const SIDEBAR_SKELETON = '[data-dswf-sidebar-skeleton]'
  * 依赖产品侧栏锚（data-dswf-sidebar* / data-dswf-project* / data-dswf-session* / .dswf-sidebar-*）
  * 的 spec 在影子退役后必红：退役提交把本常量翻 true 整批跳过；
  * 入口迁移由 spec e2e-sidebar-anchor-migration 完成，迁移后逐文件撤 skip 并删除本开关。
- * 现值 false = 影子仍在场，相关 spec 照常跑。
+ * 现值 true = 影子已退役（官方 WorkspaceBrowser 直渲），相关 spec 整批 skip。
  */
-export const SIDEBAR_SHADOW_RETIRED = false
+export const SIDEBAR_SHADOW_RETIRED = true
 export const SIDEBAR_SHADOW_SKIP_NOTE =
   '左栏影子已退役（官方 WorkspaceBrowser 直渲），本 spec 依赖的产品侧栏锚已消失；' +
   '入口迁移见 spec e2e-sidebar-anchor-migration，迁移完成后撤本 skip'

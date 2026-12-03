@@ -180,3 +180,16 @@
   - CT-KBACKFILL-3（会话中期新注册双态）：②次装载期归舞台管理（宿主 = harness 域外进程——a-faces CT-J2-E5 同判例）。
   - AN-7/AN-11 diag 日志面取证（CT-DERIVE-2-O1 / CT-KBACKFILL-1-O1 diag 半断言）：emitDiag → main appender 日志定位通道未核销——真机收口轮承载。
 - 锚 divergence 上报（fix/disc 归 fix 链承载，spec 以实锚断言，详见各 spec 头锚核对节）：disc-HIF-A-1/A-2/A-3（AN-2/AN-3/AN-4）、disc-HIF-B-1/B-2（AN-5/AN-6/降级「—」字面）、disc-HIF-C-1/C-2/C-3（AN-9/AN-10/契约文档编码缺陷）。
+## 10. sidebar-official-workspace-browser/19 退役合入门跑批记录（2026-12-03）
+
+- 开关：`e2e/support/anchors.ts` `SIDEBAR_SHADOW_RETIRED` 翻 true——23 个 spec 文件整批 skip 门生效（清单 = `SIDEBAR_SHADOW_RETIRED` 消费面 grep）。
+- 前置：plugins/project bundle 全量重建（clean→typert→tsc -b→host→client 全过离手门）；dist/client.js 断言 registerSidebarFace=absent / ForgeSidebarSlot=absent / DirectoryFlowSeam=present；dev-profile junction 指向本 worktree（装载版本 0.54.5）；boot 稳定门探针 PASS（退役负向锚命中 0 + `[data-sidebar-workspace-header]` 在场；探针正本 `.forge/probes/sidebar-19-retire-gate/README.md`）。
+- 三点名 spec（run-once，--retries=0）：web-shell 2/2 绿、sidebar-loop-tri-state-1-6 2/2 绿、p1mvp/sidebar-view-align 5/6——树层级锚用例红（父行 aria-expanded 期望 true 实测 false，15s 窗口 33 次采样稳定，非时序 flake）。
+- 全量回归（三 project，44.4m）：137 passed / 144 skipped / **83 failed** + 8 个 test 外 error——合入门「全量零 fail」不达。失败族归因（runner 实测归类，修红归实现/测试侧）：
+  - 族 A（本任务面）：p1mvp/sidebar-view-align 树层级锚 1 例——父项目行 aria-expanded=false（子目录工作区注册后父组未展开或官方展开链未触发）。
+  - 族 B（task-loop 契约漂移）：m2/m3 派发链族 + desktop-journeys task-loop 旅程——e2e 夹具经 addTask 建卡被宿主拒绝：`acceptanceCriteria — expected a non-empty list`（宿主 AC 门与 e2e 夹具/支撑层失配）。
+  - 族 C（journeys 断言面）：worktree-lifecycle CT-J2-G1——picker 非主树行集合空 vs git 事实 1 行（行集投影断言失配）。
+  - 族 D（mobile 探针陈旧 import）：drawer-probe-entry / hero-probe-entry 引 apps/mobile 已移除导出（read-cursor.ts / HERO_SESSION_CREATE_CHANNEL）——esbuild 构建失败 4 spec。
+- 证据落盘：任务目录 19/001-sidebar-view-align-fail/（error-context.md + trace.zip + full-run.log 全量输出）。
+
+- 附记：8 个 test 外 error = 7 夹具建目录 EPERM（shared-launch-ws-* mkdtemp 被拒——harness 沙箱环境因素）+ 1 截图超时 + @napi-rs/canvas 缺包警告（截图通道降级）。
