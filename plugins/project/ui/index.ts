@@ -188,6 +188,7 @@ import {
 import { registerSidebarFace } from './sidebar-face.js'
 import { registerHeroPickerFace } from './hero-picker-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
+import { registerLocaleFace } from './locale/face.js'
 
 // ── keyed section 扩展点 + 配置节双缝（1.16：tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
@@ -385,6 +386,15 @@ export const projectClient = {
       console.info(`[dsh-forge/project] hero picker face registered=[${hero.registered.join(', ')}]`)
     } catch (error) {
       console.warn('[dsh-forge/project] hero picker face registration failed——降级不注册（官方 WorkspacePicker 保持）', error)
+    }
+    // zh-CN 语言包正门（sidebar-official-workspace-browser Goal 3——addLanguage + 两 NS
+    // 字典覆盖；inject 'locale' 边已声明（:248），disposer 经 ctx.effect 随 fiber 级联拆卸；
+    // 零 setLocale——语言切换由用户手动完成，插件零偏好写入）。
+    try {
+      const localeFaces = registerLocaleFace(rec ?? {})
+      console.info(`[dsh-forge/project] locale face registered=[${localeFaces.registered.join(', ')}]`)
+    } catch (error) {
+      console.warn('[dsh-forge/project] locale face registration failed——降级不注册（官方文案保持）', error)
     }
   },
 };

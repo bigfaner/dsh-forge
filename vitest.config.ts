@@ -162,7 +162,9 @@ export default defineConfig({
           include: ['plugins/project/host/**/*.test.{ts,tsx}', 'plugins/project/ui/**/*.test.{ts,tsx}'],
           server: {
             deps: {
-              inline: ['@deepseek-ai/dsh-client-ui-primitives'],
+              // dsh-client-locale：语言包单测消费官方 LocaleRuntime 源（src 子路径 TS——
+              // node 直载 .ts/.css 不行，内联走 vite 转换管道，primitives css 桩化同构）
+              inline: ['@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-locale'],
             },
           },
         },
