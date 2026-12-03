@@ -15,6 +15,7 @@ import type {
   WorktreeServicePort,
 } from "@dsh-forge/lib-api/ports";
 import type { OfficialRegistryFace } from "./projects/registry-adapter.js";
+import { createRegistryAdapter } from "./projects/registry-adapter.js";
 import {
   registerProjectSeams,
   type ProjectSeamDeps,
@@ -259,6 +260,12 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           onDiag: (payload) => {
             diag(`[project-workspace-follow] ${payload.message}`, payload.level);
             diagEmit?.(payload);
+          },
+          // 改名回写快照基线源——registry 惰性现查（每个消费点调用期求值，禁 memoize；
+          // 缺席 = 快照留空 + warn 诊断），经 registry-adapter 适配官方 face。
+          registry: () => {
+            const registryFace = defaultRegistry();
+            return registryFace === undefined ? undefined : createRegistryAdapter(registryFace);
           },
         })
       : undefined;
