@@ -7,12 +7,12 @@
 // 子路径出口直供（event-tap/session-actions 先例；remote 解析缝页内锚回退——rpc.ts 锚注）。
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
-import type { LedgerWorkspacesSnapshot } from '@dsh-forge/project/client-ui/sidebar'
-import { useForgeProjects, type ProjectsPhase } from '@dsh-forge/project/client-ui/sidebar'
+import type { LedgerWorkspacesSnapshot } from '@dsh-forge/project/client-ui/workspaces-snapshot'
+import { useForgeProjects, type ProjectsPhase } from '@dsh-forge/project/client-ui/workspaces-snapshot'
 import {
   createTypertRpcClient,
   type WorktreeResolveClientFactory,
-} from '@dsh-forge/project/client-ui/sidebar'
+} from '@dsh-forge/project/client-ui/workspaces-snapshot'
 import type { KitSelectorHook } from '../views/session/ConversationViews.js'
 
 /**

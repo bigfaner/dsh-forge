@@ -94,8 +94,8 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       expect(m?.[1], 'projects.list+worktree.list 消费点缺省 = Typert 切片工厂').toBe('createForgeRpcClient')
     })
 
-    it('sidebar/use-forge-projects.ts：useForgeProjects 缺省 = createForgeRpcClient（projects.list Typert）', () => {
-      const s = typertPin('../../../sidebar/use-forge-projects.ts', 'sidebar projects')
+    it('workspaces-snapshot/use-forge-projects.ts：useForgeProjects 缺省 = createForgeRpcClient（projects.list Typert）', () => {
+      const s = typertPin('../../../workspaces-snapshot/use-forge-projects.ts', 'sidebar projects')
       const m = s.match(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/)
       expect(m?.[1], 'projects.list 消费点缺省 = Typert 切片工厂').toBe('createForgeRpcClient')
     })

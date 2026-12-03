@@ -21,9 +21,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { IconFolderCloseRegular, IconPlusOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { openAddProjectFlow } from '../add-project/flow-open.js'
-import { useForgeProjects } from '../sidebar/use-forge-projects.js'
+import { useForgeProjects } from '../workspaces-snapshot/use-forge-projects.js'
 import { createForgeRpcClient, forgeRemoteMountSettled, waitForRemoteMountSettled, type RpcClientFactory } from '../rpc.js'
-import type { LedgerWorkspacesSnapshot, SnapshotSource } from '../sidebar/sidebar-model.js'
+import type { LedgerWorkspacesSnapshot, SnapshotSource } from '../workspaces-snapshot/types.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
 import { openWorkspaceFace, type OpenWorkspaceFace } from '../state/open-workspace-face.js'
 import {

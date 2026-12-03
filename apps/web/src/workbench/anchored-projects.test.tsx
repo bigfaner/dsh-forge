@@ -14,7 +14,7 @@ import {
   type AnchoredProjects,
 } from './anchored-projects.js'
 // 1.6：归属解析工厂窄类型随 useWorkspaceProjectMap 收窄（worktree.resolve 消费切片）
-import type { WorktreeResolveClientFactory } from '@dsh-forge/project/client-ui/sidebar'
+import type { WorktreeResolveClientFactory } from '@dsh-forge/project/client-ui/workspaces-snapshot'
 
 describe('isWorkspacesSnapshot 快照窄判定', () => {
   it('最小形状（items 数组）通过；其余（null/非对象/缺 items/非数组）降级 false', () => {

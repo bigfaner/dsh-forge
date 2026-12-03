@@ -10,7 +10,7 @@ import {
   type HeroPickerFaceCtx,
 } from './hero-picker-face.js'
 import type { SectionSlotsFace } from './keyed-section.js'
-import type { SnapshotSource } from './sidebar/sidebar-model.js'
+import type { SnapshotSource } from './workspaces-snapshot/types.js'
 
 /** 官方 slots 服务替身（声明缝 cb 收集 + register 记账——plugin.test fake 同型） */
 function fakeSlots(): {

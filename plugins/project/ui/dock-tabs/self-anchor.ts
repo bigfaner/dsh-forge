@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { activeSessionIdOf, type ForgeSessionsService, type ForgeWorkspacesService } from "../session-actions.js";
 import { isWorkspacesSnapshot } from "../anchored-projects.js";
-import type { LedgerWorkspacesSnapshot } from "../sidebar/sidebar-model.js";
+import type { LedgerWorkspacesSnapshot } from "../workspaces-snapshot/types.js";
 
 /**
  * 归属解析缝（纯本地单路径裁决——宿主半 project.db 归属行 + workspaceRegistry 进程内

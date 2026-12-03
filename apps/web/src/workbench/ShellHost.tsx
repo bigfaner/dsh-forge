@@ -380,5 +380,5 @@ export function ForgeShellHost(props: ForgeShellHostProps): ReactNode {
   )
 }
 
-/** ProjectsPhase 再导出（ShellHost 消费面的类型同源——单测注入用；1.6 迁 @dsh-forge/project ui/sidebar） */
-export type { ProjectsPhase } from '@dsh-forge/project/client-ui/sidebar'
+/** ProjectsPhase 再导出（ShellHost 消费面的类型同源——单测注入用；1.49 迁 @dsh-forge/project ui/workspaces-snapshot） */
+export type { ProjectsPhase } from '@dsh-forge/project/client-ui/workspaces-snapshot'

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/project",
-  "version": "0.52.1",
+  "version": "0.52.2",
   "private": true,
   "type": "module",
   "description": "项目台：管理项目与工作树，提供项目台账、目录事实与工作区选择。",
@@ -36,9 +36,9 @@
       "types": "./dist/client/ui/dock-tabs/index.d.ts",
       "default": "./ui/dock-tabs/index.ts"
     },
-    "./client-ui/sidebar": {
-      "types": "./dist/client/ui/sidebar/index.d.ts",
-      "default": "./ui/sidebar/index.ts"
+    "./client-ui/workspaces-snapshot": {
+      "types": "./dist/client/ui/workspaces-snapshot/index.d.ts",
+      "default": "./ui/workspaces-snapshot/index.ts"
     },
     "./client-ui/session-actions": {
       "types": "./dist/client/ui/session-actions.d.ts",

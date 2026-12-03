@@ -13,8 +13,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
 import type { WorktreeResolveRequest, WorktreeResolveResult } from '@dsh-forge/lib-api/dto/worktree'
-import type { LedgerWorkspacesSnapshot } from './sidebar/sidebar-model.js'
-import { useForgeProjects, type ProjectsPhase } from './sidebar/use-forge-projects.js'
+import type { LedgerWorkspacesSnapshot } from './workspaces-snapshot/types.js'
+import { useForgeProjects, type ProjectsPhase } from './workspaces-snapshot/use-forge-projects.js'
 import { createForgeRpcClient } from './rpc.js'
 
 /** kit 选择器钩子（官方 kit hook 形状——root 标准 props 递达面；可选 = 降级；knowledge shared/kit-types 镜像同型） */

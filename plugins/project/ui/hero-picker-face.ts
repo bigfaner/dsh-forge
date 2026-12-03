@@ -31,7 +31,7 @@
 import { ForgeHeroWorkspacePicker } from './worktree-picker/hero-workspace-picker.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import { waitForWorkspacePresent, type OpenSessionWaitOptions } from './open-session.js'
-import type { LedgerWorkspacesSnapshot, SnapshotSource } from './sidebar/sidebar-model.js'
+import type { LedgerWorkspacesSnapshot, SnapshotSource } from './workspaces-snapshot/types.js'
 
 /** 洞名：官方新会话 hero 工作区选择/切换控件（single/root——audit §5 单源字面量） */
 export const HERO_WORKSPACE_SLOT = 'conversation.hero.workspace'
