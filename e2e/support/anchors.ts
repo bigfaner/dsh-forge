@@ -51,6 +51,18 @@ export const SIDEBAR_EXPAND_BUTTON =
 export const NAV_SHELL = '#root nav[aria-label]'
 /** 知识库入口（官方 panellist 行 aria——fix-25 产品 nav 行迁官方 PanelRow） */
 export const KNOWLEDGE_ENTRY = 'button[aria-label="知识库"]'
+/** 官方 WorkspaceBrowser 槽锚（sidebar.workspaces single 槽渲染点——官方直渲左栏） */
+export const SIDEBAR_WORKSPACES_SLOT = '[data-slot="sidebar.workspaces"]'
+/** 官方 workspace 段头（WorkspaceBrowser 恒挂载——B1 直渲区锚） */
+export const SIDEBAR_WORKSPACE_HEADER = '[data-sidebar-workspace-header]'
+/** 官方列表 seat（恒挂载；宽态兼滚动容器 = bindScrollerRef 同节点——B1 直渲区锚） */
+export const SIDEBAR_LIST_AREA = '[data-sidebar-list-area]'
+/** 官方 workspace 树行（role=treeitem——宽态树内容，rail 态整域卸载） */
+export const WORKSPACE_TREE_ITEM = '[data-row-key^="workspace:"][role="treeitem"]'
+/** 官方会话树行（workspace 组内嵌套会话行） */
+export const SESSION_TREE_ROW = '[data-row-key^="session:"]'
+/** 官方列表空态行（零会话全集时渲染——empty.none 语境） */
+export const SIDEBAR_EMPTY_ROW = '[data-row-key="empty"]'
 /** 官方右栏 guide 入口卡（值 = tab kind——'files' = 官方工作区文件入口卡） */
 export const guideEntryOf = (kind: string): string => `[data-sidebar-right-guide-entry="${kind}"]`
 /** 官方文件树 tab body 根（值锚 data-files-root = 会话工作区根绝对路径） */

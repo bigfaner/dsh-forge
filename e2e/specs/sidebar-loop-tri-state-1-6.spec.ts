@@ -1,266 +1,148 @@
-// loop-consol-flywheel-improvement fix-1（1.6 解锁）—— sidebar 循环标识三态 e2e 旅程。
-// 断言面（apps/web/src/views/sidebar/ForgeWorkspacePanel.tsx SessionRow + sidebar-model.ts）：
-//   行锚三件套 data-dswf-session-loop / data-dswf-session-loop-edge / data-dswf-session-loop-slug
-//   + aria 语义层「任务源 slug · 状态 状态词」（sessionLoopAriaLabel：派发循环中/循环挂起/循环已结束）。
-// 驱动配方对齐 loop-msg-consol-walk14.spec.ts：夹具 ws + 隔离 userData（真实凭据播种）+
-// DSH_FORGE_TEST_BRIDGE 桥驱动（createBridgeDriver + /run-dag-tasks commands/execute）——
-// 回放驱动、零模型参与（运行期事件全部由循环进度事件流驱动 UI，无模型回合断言面）。
-// 三态驱动：
-//   态① running —— 3 doc 任务容器启动后循环运行期（进度组卡着陆）读行锚 + aria；
-//   态② terminal —— 同容器结算收敛后终态锚（D2：终态标识持续保留）+ aria；
-//   态③ suspended —— 径②③故障注入配方（worker 模型档位失效 → worker-abort 退避梯次
-//        超限 suspend）→ 循环挂起态锚 + aria。
-// 本任务只产出 spec 文件，不执行断言（执行归 1.6 test-run）。
-import { mkdirSync, mkdtempSync, copyFileSync, writeFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
+// loop-consol-flywheel-improvement fix-1（1.6 解锁）—— sidebar 列表三态 e2e 旅程。
+// 【重建（sidebar-official-workspace-browser/14）】官方 WorkspaceBrowser 直渲左栏（产品影子
+// 退役）：旧产品会话行锚（data-dswf-session* / data-dswf-session-loop* 三件套——ForgeWorkspacePanel
+// SessionRow）随影子整体退役，产品源码零消费面；本 spec 重建为官方列表三态（test-strategy §4
+// 「sidebar-loop-tri-state-1-6」行），断言面 = 官方结构锚（ui-workspace bundle 内正本 JSX）：
+//   态① 空态——新注册工作区组内零会话行（[data-row-key^="session:"] 组内零命中）；
+//   态② 有行——官方行尾新会话钮（actions.newSession.aria）点击后官方会话行在场
+//        （blank 会话标题 = session.new「新会话」——zh-CN 包不覆盖会话级键，zh/zh-CN 同文案）；
+//   态③ 删除——官方行菜单「删除 Worktree」（delete.workspace，zh-CN 覆盖键；fallback 官方
+//        zh =「删除工作区」，两环境形态分支）→ 确认 Modal → 官方行消失 + forge projects 行
+//        同步删行（B8 真机端际半边，Goal 4 事件级联——处置单态 = 删行，非 archived 降级）。
+// 官方锚集（核销 = 官方检出 ui-workspace/src/client/rows/{WorkspaceBrowser,Rows}.tsx 逐字）：
+//   [data-sidebar-list-area]（列表 seat）；[role="tree"]；行锚 [data-row-key^="workspace:"]
+//   [role="treeitem"] / [data-row-key^="session:"]；官方 Modal role=dialog。
+// 驱动：共享 launch fixture（e2e-fast-shared-launch）——launchHost 整 spec 一次 + 用例间重播种；
+// 公开接口驱动（官方 UI 交互 + forge projects RPC 读面），零内部触达、零进程内替身。
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type Page } from '@playwright/test'
-import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
-import { launchHost, closeApp, ROOT } from '../support/launch.js'
-import { registerProject } from '../support/rpc.js'
-import { createBridgeDriver } from '../support/replay/executor.js'
-import { projectKeyOf } from '../support/project-key.js'
+import { expect, type Locator } from '@playwright/test'
+import { registerProject, forgeInvoke } from '../support/rpc.js'
+import { createSharedLaunchFixture } from '../support/fixtures.js'
+import { PROJECTS_CHANNELS } from '@dsh-forge/lib-api/channels'
+import { SESSION_TREE_ROW, SIDEBAR_LIST_AREA, WORKSPACE_TREE_ITEM } from '../support/anchors.js'
 
-/** 真实凭据源（主检出 dev 实例 dsh-home——同文件同字节播种，walk14 先例） */
-const CRED_SRC = join(ROOT, 'apps', 'host', 'userdata.dev', 'dsh-home', '.credentials.yaml')
+// 共享 launch fixture：夹具 ws 播种 乙/丙 两个子目录工作区（根 ws 由 fixture 基准注册）
+const { test } = createSharedLaunchFixture({
+  seedWorkspace: (dir) => {
+    for (const sub of ['乙', '丙']) {
+      mkdirSync(join(dir, sub, '.knowledge'), { recursive: true })
+      writeFileSync(join(dir, sub, 'fixture-file.txt'), 'sentinel', 'utf8')
+    }
+  },
+  workspaceName: 'ws-looptri',
+})
 
-/** 公共底座（walk14 bootFixture 同款裁剪）：夹具 ws + 隔离 userData → launchHost → 项目 → 任务容器播种 → GUI 会话 */
-async function bootFixture(options: {
-  wsName: string
-  slug: string
-  taskTitles: readonly string[]
-  forgeSettings?: Record<string, unknown>
-  /** 专家档案（用户层 experts root——launch 净化删 DSH_HOME 后宿主 main.ts
-   *  `DSH_HOME ??= paths.dshHome`（= {userData}/dsh-home）→ 插件 resolveUserExpertsRoot
-   *  扫 {userData}/dsh-home/experts；cwd registry 单工作区进程恒扫该层。
-   *  故障注入经档案 provider/model 路由对进派发链） */
-  extraExperts?: ReadonlyArray<{ readonly file: string; readonly md: string }>
-}): Promise<{
-  page: Page
-  app: Parameters<typeof closeApp>[0]
-  sessionId: string
-  runLoop: (slug: string, rpcId: string) => Promise<void>
-  fixtureRoot: string
-}> {
-  const { wsName, slug, taskTitles, forgeSettings, extraExperts } = options
-  const fixtureRoot = mkdtempSync(join(tmpdir(), `dsh-loopedge-${slug}-ws-`))
-  const wsDir = join(fixtureRoot, wsName)
-  mkdirSync(wsDir, { recursive: true })
-  execFileSync('git', ['init', '-q'], { cwd: wsDir })
-  execFileSync('git', ['config', 'user.email', 'loopedge@e2e.local'], { cwd: wsDir })
-  execFileSync('git', ['config', 'user.name', 'loopedge'], { cwd: wsDir })
-  writeFileSync(join(wsDir, 'README.md'), 'loopedge fixture\n')
-  execFileSync('git', ['add', '.'], { cwd: wsDir })
-  execFileSync('git', ['commit', '-q', '-m', 'fixture'], { cwd: wsDir })
-  const userData = mkdtempSync(join(tmpdir(), `dsh-loopedge-${slug}-ud-`))
-  mkdirSync(join(userData, 'dsh-home'), { recursive: true })
-  copyFileSync(CRED_SRC, join(userData, 'dsh-home', '.credentials.yaml'))
-  if (extraExperts !== undefined) {
-    const expertsDir = join(userData, 'dsh-home', 'experts')
-    mkdirSync(expertsDir, { recursive: true })
-    for (const e of extraExperts) writeFileSync(join(expertsDir, e.file), e.md, 'utf8')
-  }
-  writeFileSync(join(userData, 'forge-settings.json'), JSON.stringify(forgeSettings ?? {}), 'utf8')
-  const launched = await launchHost({ userData, expectPhase: 'hero', env: { DSH_FORGE_TEST_BRIDGE: '1' } })
-  const { app, page } = launched
-  const project = await registerProject(page, wsDir, wsName)
-  const projectKey = projectKeyOf(wsDir)
-  const driver = createBridgeDriver(app)
-  // 任务容器 = slug 弱引用（proposal 域退役——/run-dag-tasks 任务源解析 = tasks.listTasks，
-  // createProposal 播种已不需要）
-  for (const t of taskTitles) {
-    await driver.call('forgeTasks', 'addTask', { projectKey, slug, title: t, type: 'doc' })
-  }
-  // 会话创建（官方直通——项目行尾新会话钮 startSession(workspaceId)，walk14 同款）
-  await page
-    .locator('[data-dswf-sidebar="wide"]', { has: page.locator(`[data-dswf-project="${project.id}"]`) })
-    .first()
-    .waitFor({ state: 'visible', timeout: 30_000 })
-    .catch(async () => {
-      await page.locator('button[aria-label="打开侧边栏"], button[title="打开侧边栏"]').first().click()
-      await expect(page.locator(`[data-dswf-project="${project.id}"]`).first()).toBeVisible({ timeout: 15_000 })
-    })
-  await page.locator('.dswf-sidebar-project-row').first().hover()
-  await page.locator('[data-dswf-project-action="new-session"]').first().click({ force: true })
-  const sessionRow = page.locator(`[data-dswf-project="${project.id}"] [data-dswf-session]`).first()
-  await sessionRow.waitFor({ state: 'visible', timeout: 30_000 })
-  const sessionId = await sessionRow.getAttribute('data-dswf-session')
-  expect(sessionId, '会话描述（sessionId 在场）').toBeTruthy()
-  await page.locator(`[data-dswf-session="${String(sessionId)}"]`).first().click()
-  await expect(page.locator('[data-composer-input]').last(), '会话 composer 可用（活 agent）').toBeEnabled({ timeout: 30_000 })
-  const manifest = (await page.evaluate(() => {
-    const forge = (globalThis as unknown as {
-      dshForge?: { getBootManifest(): Promise<{ url: string }> }
-    }).dshForge
-    if (forge === undefined) throw new Error('dshForge preload 面缺席')
-    return forge.getBootManifest()
-  })) as { url: string }
-  const bootUrl = new URL(manifest.url)
-  const boot = await fetch(manifest.url, { redirect: 'manual' })
-  const cookie = (boot.headers.get('set-cookie') ?? '').split(';')[0]
-  expect(boot.status, '官方认证交换（303 + set-cookie）').toBe(303)
-  const runLoop = async (loopSlug: string, rpcId: string): Promise<void> => {
-    const res = await fetch(`${bootUrl.origin}/api/commands/execute`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie },
-      body: JSON.stringify({
-        type: 'client-request',
-        rpcId,
-        method: 'commands/execute',
-        payload: { args: { agentId: sessionId, line: `/run-dag-tasks ${loopSlug}`, submittedAttachments: [] } },
-      }),
-    })
-    expect(res.status, `commands/execute HTTP 200（${loopSlug}）`).toBe(200)
-  }
-  return { page, app, sessionId: String(sessionId), runLoop, fixtureRoot }
+const TREE = `${SIDEBAR_LIST_AREA} [role="tree"]`
+
+/** 官方树内按行名取 workspace 行（role=treeitem 语义择行——文案锚，不锁 key 编码格式） */
+function rowByName(tree: Locator, name: string): Locator {
+  return tree.locator(WORKSPACE_TREE_ITEM, { hasText: name })
 }
 
-// ═══════════════════════ 态① running + 态② terminal（同一容器先后覆盖） ═══════════════════════
+/** 行所在 groupSection（行 div 的最近 div 祖先——官方 renderGroup 根） */
+function groupSectionOf(row: Locator): Locator {
+  return row.locator('xpath=ancestor::div[1]')
+}
 
-// 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
-// 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
-test.beforeEach(() => {
-  test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
+/**
+ * 环境形态分支取词（删除项/行菜单钮可访问名）：zh-CN 覆盖包在场 = Worktree 语境，
+ * fallback 官方 zh = 工作区语境——两形态语义同一动作（Goal 3 覆盖链的呈现分支，非断言稀释：
+ * 两候选互斥，单环境恒只命中其一，另一形态命中即红）。
+ */
+const DELETE_ITEM_NAME = /删除 (Worktree|工作区)/
+const ROW_MENU_NAME = (name: string): RegExp => new RegExp(`(?:Worktree|工作区)“${name}”的操作`)
+
+// ═══════════════ 态① 空态 → 态② 有行（官方会话行生命周期前两态） ═══════════════
+
+test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 列表三态·态①空态→态②有行（官方组内零会话行→新会话行在场）', async ({ sharedLaunch }) => {
+  test.setTimeout(240_000)
+  const { page, wsDir } = sharedLaunch
+  const project = await registerProject(page, join(wsDir, '乙'), '乙项目')
+  const tree = page.locator(TREE)
+  const row = rowByName(tree, project.name)
+  await expect(row, '官方 workspace 行在场').toBeVisible({ timeout: 30_000 })
+
+  // 展开组（官方 treeitem aria-expanded——展开态是组内会话行可见前提）
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+  await expect(row, '行展开态（组内容可见前提）').toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 })
+  const section = groupSectionOf(row)
+
+  // 态① 空态：该组零会话行（新注册工作区——官方列表组内 [data-row-key^="session:"] 零命中）
+  await expect(section.locator(SESSION_TREE_ROW), '态① 空态：组内零会话行').toHaveCount(0, { timeout: 15_000 })
+
+  // 态② 动作：行尾新会话钮（官方 actions.newSession.aria——zh-CN 包不覆盖，zh/zh-CN 同文案）
+  await row.hover()
+  const newSessionButton = row.getByRole('button', { name: `在“${project.name}”中新建会话` })
+  await expect(newSessionButton, '行尾新会话钮在场（官方 hover 动作带）').toHaveCount(1, { timeout: 15_000 })
+  await newSessionButton.click()
+
+  // 态② 有行：官方会话行在组内在场，标题 = blank 会话词「新会话」
+  const sessionRow = section.locator(SESSION_TREE_ROW).first()
+  await expect(sessionRow, '态② 有行：官方会话行在场').toBeVisible({ timeout: 30_000 })
+  await expect(sessionRow, '会话行标题 = blank 会话词「新会话」').toContainText('新会话', { timeout: 15_000 })
 })
 
-test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 循环标识态①派发循环中 + 态②循环已结束（锚三件套 + aria）', async () => {
-  test.setTimeout(1_800_000)
-  const PROP = 'loopedge-prop-a'
-  const fx = await bootFixture({
-    wsName: 'ws-loopedge-a',
-    slug: PROP,
-    taskTitles: [
-      'loopedge-任务甲：在 ws 根写 loopedge-a.md 一行内容',
-      'loopedge-任务乙：在 ws 根写 loopedge-b.md 一行内容',
-      'loopedge-任务丙：在 ws 根写 loopedge-c.md 一行内容',
-    ],
-  })
-  const { page, app, sessionId, runLoop } = fx
-  try {
-    await runLoop(PROP, 'e2e-loopedge-a')
-    const row = page.locator(`[data-dswf-session="${sessionId}"]`).first()
+// ═══════════════ 态③ 删除（官方删除 → 行消失 + forge 行同步——B8 真机端际半边） ═══════════════
 
-    // ── 态① running：循环运行期行锚三件套 + aria「派发循环中」──
-    await expect(
-      row,
-      '态① 行锚 data-dswf-session-loop="running"（运行期左缘标记在场）',
-    ).toHaveAttribute('data-dswf-session-loop', 'running', { timeout: 180_000 })
-    await expect(row, '态① 行锚 data-dswf-session-loop-slug 承载容器 slug').toHaveAttribute(
-      'data-dswf-session-loop-slug',
-      PROP,
-    )
-    // data-dswf-session-loop-edge 挂在行内左缘标记后代 span（ForgeWorkspacePanel.tsx:360），非行元素——
-    // 断言锚到 row 内后代 [data-dswf-session-loop-edge]。
-    await expect(
-      row.locator('[data-dswf-session-loop-edge="running"]'),
-      '态① 左缘标记锚 data-dswf-session-loop-edge="running"（流光）',
-    ).toHaveCount(1)
-    await expect(row, '态① aria「任务源 slug · 状态 派发循环中」').toHaveAttribute(
-      'aria-label',
-      `任务源 ${PROP} · 状态 派发循环中`,
-    )
+test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 列表三态·态③删除（官方删除 Worktree→行消失+forge 行同步删行 B8 端际）', async ({ sharedLaunch }) => {
+  test.setTimeout(240_000)
+  const { page, wsDir, udDir } = sharedLaunch
+  const project = await registerProject(page, join(wsDir, '丙'), '丙项目')
+  const tree = page.locator(TREE)
+  const row = rowByName(tree, project.name)
+  await expect(row, '官方 workspace 行在场').toBeVisible({ timeout: 30_000 })
 
-    // ── 态② terminal：结算收敛后终态锚（D2：终态标识持续保留不消失）──
-    await expect(
-      row,
-      '态② 行锚 data-dswf-session-loop="terminal"（结算收敛）',
-    ).toHaveAttribute('data-dswf-session-loop', 'terminal', { timeout: 900_000 })
-    await expect(row, '态② 行锚 data-dswf-session-loop-slug 终态保留容器 slug').toHaveAttribute(
-      'data-dswf-session-loop-slug',
-      PROP,
-    )
-    await expect(
-      row.locator('[data-dswf-session-loop-edge="terminal"]'),
-      '态② 左缘标记锚 data-dswf-session-loop-edge="terminal"（灰质静态）',
-    ).toHaveCount(1)
-    await expect(row, '态② aria「任务源 slug · 状态 循环已结束」').toHaveAttribute(
-      'aria-label',
-      `任务源 ${PROP} · 状态 循环已结束`,
-    )
-    // D2 终态保留：持续驻留（10s 窗口内不退化为零标记/渐隐卸载）
-    await page.waitForTimeout(10_000)
-    await expect(row, '终态标识持续保留（10s 后仍在场）').toHaveAttribute('data-dswf-session-loop', 'terminal')
-  } finally {
-    await closeApp(app)
-    console.log(`[loopedge-A] done; fixture ws kept at ${fx.fixtureRoot}`)
+  // 动作：行尾操作菜单钮（官方 actions.workspace.aria——两环境形态见取词注记）
+  await row.hover()
+  const menuButton = row.getByRole('button', { name: ROW_MENU_NAME(project.name) })
+  await expect(menuButton, '行尾操作菜单钮在场（官方 hover 动作带）').toHaveCount(1, { timeout: 15_000 })
+  await menuButton.click()
+  const menu = page.locator('[role="menu"]').first()
+  await expect(menu, '官方上下文菜单打开').toBeVisible({ timeout: 15_000 })
+  const deleteItem = menu.getByRole('menuitem', { name: DELETE_ITEM_NAME })
+  await expect(deleteItem, '菜单含删除项恰一枚（语义择行唯一）').toHaveCount(1, { timeout: 15_000 })
+  await deleteItem.click()
+
+  // 确认 Modal（官方 WorkspaceDialogs：title = delete.workspace 覆盖/回退同词；确认钮同词）
+  const dialog = page.locator('[role="dialog"][aria-modal="true"]', { hasText: DELETE_ITEM_NAME })
+  await expect(dialog, '官方删除确认 Modal 打开').toBeVisible({ timeout: 15_000 })
+  const confirmButton = dialog.getByRole('button', { name: DELETE_ITEM_NAME }).last()
+  await expect(confirmButton, '确认钮在场').toBeVisible()
+  await confirmButton.click()
+
+  // 后效①：官方行消失（Modal 待删除列表投影收敛后自关——官方 WorkspaceDialogs 提交语义）
+  await expect(row, '官方删除后行消失').toHaveCount(0, { timeout: 60_000 })
+  await expect(dialog, '确认 Modal 自关（提交语义收敛）').toBeHidden({ timeout: 30_000 })
+
+  // 取证留痕：host 诊断汇（{userData}/logs/app-*.jsonl）中 workspace-follow / domain 相关行
+  // （级联链是否收到删除事件的可观察证据——B12/B13 fail-soft 不静默，留痕必查）
+  await page.waitForTimeout(3_000)
+  const logsDir = join(udDir, 'logs')
+  if (existsSync(logsDir)) {
+    for (const name of readdirSync(logsDir)) {
+      if (!/^app-\d{8}\.jsonl$/.test(name)) continue
+      for (const raw of readFileSync(join(logsDir, name), 'utf8').split('\n')) {
+        if (raw.trim() === '') continue
+        if (/project-seams|workspace-follow|domain.changed|workspace.{0,12}(删|delete)/i.test(raw)) console.log(`[looptri-C diag] ${raw.slice(0, 500)}`)
+      }
+    }
+  } else {
+    console.log('[looptri-C diag] 无 logs 目录（host 诊断汇缺席）')
   }
-})
 
-// ═══════════════════════ 态③ suspended（径②③故障注入——worker 档位失效） ═══════════════════════
-test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 循环标识态③循环挂起（故障注入 → suspend 梯次）', async () => {
-  // 45min 预算：bootFixture + 运行期窗 + 挂起梯次终局窗（慢载下退避梯次走满需时上行）
-  test.setTimeout(2_700_000)
-  const PROP = 'loopedge-prop-b'
-  const fx = await bootFixture({
-    wsName: 'ws-loopedge-b',
-    slug: PROP,
-    taskTitles: ['loopedge-任务丁：在 ws 根写 loopedge-d.md 一行内容'],
-    // 真机环境故障注入（expert-squad-default-routing 后配方）：worker 路由对现走 experts
-    // 服务折叠（forgeSettings.worker 机械读取径已退役——triage.ts/core.ts 装配注记）——
-    // 夹具坏路由档案（provider/model 均不存在）经 experts.mapping.doc 映射进 doc 任务派发链
-    // → worker 首请求 NO_ADAPTER 异常退出 → worker-abort 退避梯次 → 超限 suspend 挂起
-    // （suspend/abort-over-limit）。
-    forgeSettings: {
-      remoteApproval: { enabled: true },
-      experts: { mapping: { doc: 'loopedge-broken-worker' } },
-    },
-    extraExperts: [
-      {
-        file: 'loopedge-broken-worker.md',
-        md: [
-          '---',
-          'name: loopedge-broken-worker',
-          'description: >-',
-          '  Fixture expert with a deliberately nonexistent dispatch route for e2e fault injection.',
-          'title: 夹具坏路由',
-          'tools: [read, write]',
-          'provider: no-such-provider',
-          'model: no-such-model',
-          '---',
-          '',
-          '## 职责',
-          '',
-          '夹具人设正文：坏路由故障注入载体。',
-          '',
-        ].join('\n'),
+  // 后效②（B8 真机端际半边）：官方删除事件级联 → forge projects 行整行删行（Goal 4 处置
+  // 单态 = 删行——workspace-follow.ts followWorkspaceDeleted；活跃行集零残留）
+  await expect
+    .poll(
+      async () => {
+        const rows = await forgeInvoke<readonly { id: string; name: string; archived?: boolean }[]>(
+          page, PROJECTS_CHANNELS.list,
+        )
+        return rows.filter((r) => r.name === project.name).length
       },
-    ],
-  })
-  const { page, app, sessionId, runLoop } = fx
-  try {
-    await runLoop(PROP, 'e2e-loopedge-b')
-    const row = page.locator(`[data-dswf-session="${sessionId}"]`).first()
+      { timeout: 60_000, message: 'forge 行集零残留（官方删除→forge 行同步删行）' },
+    )
+    .toBe(0)
 
-    // ── 态③ suspended：挂起态行锚三件套 + aria「循环挂起」──
-    // 前置不做单值断言：慢载下首枚 loop 级事件到达时序上行——终局等待语义，
-    // 首态为 running（常规径）或已直落 suspended（极慢载下梯次先行收敛）均放行。
-    await expect
-      .poll(
-        async () => await row.getAttribute('data-dswf-session-loop'),
-        { timeout: 300_000, message: '循环标识进入运行期（running）或已收敛挂起（suspended）' },
-      )
-      .toMatch(/^(running|suspended)$/)
-    // 挂起梯次终局等待（20min 窗——worker-abort 退避梯次超限挂起，慢载下走满需时上行）：
-    // 等状态终局而非固定窗，suspended 一到即放行。
-    await expect(
-      row,
-      '态③ 行锚 data-dswf-session-loop="suspended"（退避超限挂起）',
-    ).toHaveAttribute('data-dswf-session-loop', 'suspended', { timeout: 1_200_000 })
-    await expect(row, '态③ 行锚 data-dswf-session-loop-slug 承载容器 slug').toHaveAttribute(
-      'data-dswf-session-loop-slug',
-      PROP,
-    )
-    await expect(
-      row.locator('[data-dswf-session-loop-edge="suspended"]'),
-      '态③ 左缘标记锚 data-dswf-session-loop-edge="suspended"（琥珀静态）',
-    ).toHaveCount(1)
-    await expect(row, '态③ aria 含状态词「循环挂起」').toHaveAttribute(
-      'aria-label',
-      `任务源 ${PROP} · 状态 循环挂起`,
-    )
-  } finally {
-    await closeApp(app)
-    console.log(`[loopedge-B] done; fixture ws kept at ${fx.fixtureRoot}`)
-  }
 })
