@@ -47,6 +47,22 @@ function agentFace(session: unknown, steered: unknown[]): unknown {
   return { session, steer: (message: unknown) => void steered.push(message) };
 }
 
+/**
+ * 类方法形态的 agent：steer 内部经 this 取收件箱——与官方 Agent 同形态。方法一旦被摘下接收者
+ * 裸调，this 为 undefined 即抛（真机判例 bug 2584ba1d：undefined.send）。
+ */
+class ClassAgent {
+  readonly session: unknown;
+  readonly inbox: { send(message: unknown): void };
+  constructor(session: unknown, steered: unknown[]) {
+    this.session = session;
+    this.inbox = { send: (message: unknown) => void steered.push(message) };
+  }
+  steer(message: unknown): void {
+    this.inbox.send(message);
+  }
+}
+
 function depsOf(diagWarns: unknown[] = []): ForgeScheduleDeps {
   return {
     diag: (payload: unknown) => void diagWarns.push(payload),
@@ -117,6 +133,17 @@ describe("/forge-schedule 建链主径", () => {
     expect(textBlocks).toContain(payload.chainId);
     expect(textBlocks).toContain("alpha");
     expect(typeof payload.chainId).toBe("string");
+  });
+
+  it("bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时建链仍成功——方法不得脱离接收者裸调", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(chainDepsOf());
+    const agent = new ClassAgent(sessionFace(appends), steered);
+    const result = await handler(invocationOf(agent, "alpha"));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(1);
+    expect(steered).toHaveLength(1);
   });
 
   it("逗号分隔输入同样按序建链", async () => {

@@ -304,22 +304,20 @@ export function createForgeScheduleHandler(
       if (session === undefined || typeof session.append !== "function") {
         return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
       }
-      const steer = duck?.steer;
-      if (typeof steer !== "function") {
+      if (typeof duck?.steer !== "function") {
         return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
       }
       const chainId = crypto.randomUUID();
       // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
       appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs as readonly [string, ...string[]] }, deps.diag);
       deps.onChainCreated?.(session);
-      steer(forgeScheduleUserMessage(chainId, outcome.slugs));
+      duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs));
       return { kind: "success", text: chainCreatedReceipt(chainId, outcome.slugs) };
     }
     if (session === undefined || typeof session.append !== "function") {
       return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
     }
-    const steer = duck?.steer;
-    if (typeof steer !== "function") {
+    if (typeof duck?.steer !== "function") {
       return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
     }
     const slugs = slugsOf(input);
@@ -333,8 +331,10 @@ export function createForgeScheduleHandler(
     appendForgeScheduleEvent(session, { action: "created", chainId, slugs }, deps.diag);
     // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
     deps.onChainCreated?.(session);
-    // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）
-    steer(forgeScheduleUserMessage(chainId, slugs));
+    // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）。
+    // Root cause: steer 曾被摘下接收者裸调，类方法内 this 为 undefined 即抛（run-dag-tasks
+    // commitDispatchLine 同成因先例）——调用面恒以 agent 为其绑定 this。
+    duck.steer(forgeScheduleUserMessage(chainId, slugs));
     return { kind: "success", text: chainCreatedReceipt(chainId, slugs) };
   };
 }
