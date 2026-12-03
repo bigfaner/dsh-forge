@@ -1,4 +1,4 @@
-// @feature:dsh-forge-p1-mvp @web-e2e
+﻿// @feature:dsh-forge-p1-mvp @web-e2e
 // 【重建（sidebar-official-workspace-browser/15）】官方 WorkspaceBrowser 直渲左栏（产品影子
 // 退役）——本 spec 全部改用官方结构锚断言，旧产品锚（data-dswf-sidebar* / data-dswf-project*
 // / .dswf-sidebar-*）零消费。官方锚集（核销 = DSH Desktop 宿主 bundle 内 ui-sidebar 正本源，
@@ -10,8 +10,9 @@
 //   - 壳 frame [data-sidebar-collapsed]——折叠态壳级锚；
 //   - [role="tree"] + 行锚 [data-row-key^="workspace:"][role="treeitem"][aria-expanded]
 //     / [data-row-key^="session:"]——宽态树内容（rail 态整域卸载）；
-//   - 树层级：workspace-tree 分组下嵌套子工作区渲染于父 groupSection 内 [role="group"] 容器，
-//     深度以 CSS 自定义属性 --dsh-workspace-indent（depth*12px）编码在 groupSection 上。
+//   - 树层级：groupBy='workspace-tree'（nestWorkspaces）时子工作区渲染于父 groupSection 内
+//     [role="group"] 容器，深度以 CSS 自定义属性 --dsh-workspace-indent（depth*12px）编码在
+//     groupSection 上；默认 groupBy='workspace'（stores.ts:85）不嵌套。
 // 三用例（测试策略 §4 p1mvp/sidebar-view-align 行）：①长列表滚动到底可达（滚动位置后效，
 // 禁视觉坐标）；②rail 折叠两态容器锚（scrollport 两态 + collapsed 锚 + wide-only 卸载）；
 // ③树层级锚（项目→子目录工作区嵌套 + 缩进深度结构编码）。真机两态对照截图 = 人工旁证
@@ -139,9 +140,26 @@ test('@web-e2e @p1mvp sidebar-view-align·树层级锚：项目→子目录工�
   const parentRow = rowByName(tree, parent.name)
   await expect(parentRow, '父项目行在场').toBeVisible({ timeout: 30_000 })
 
-  // 官方树语义：父行 treeitem + aria-expanded（官方展开含当前组的祖先链）
+  // 切分组方式 → 按工作区树（官方默认 groupBy='workspace' 不嵌套，stores.ts:85；嵌套仅
+  // nestWorkspaces=groupBy==='workspace-tree' 生效，WorkspaceBrowser.tsx:1412——用户经
+  // 视图选项菜单切换，展开/折叠为用户动作）
+  const optionsButton = page.getByRole('button', { name: '视图选项' })
+  await expect(optionsButton, '视图选项按钮在场').toBeVisible({ timeout: 15_000 })
+  await optionsButton.click()
+  const treeModeItem = page.getByRole('menuitem', { name: '按目录树' })
+  await expect(treeModeItem, '按目录树菜单项在场（语言包覆盖 workspace NS——任务 15 全键覆盖）').toBeVisible({ timeout: 15_000 })
+  await treeModeItem.click()
+  await expect(parentRow, '切树分组后父行仍择行唯一（语义锚）').toBeVisible({ timeout: 15_000 })
+
+  // 官方树语义：父行 treeitem + aria-expanded。展开态两源（WorkspaceBrowser.tsx expandedGroups）：
+  // 用户 toggle 写入的 groupExpansion（stores.ts:94 初始空）+ workspace-tree 模式下含子组的
+  // 祖先键默认展开（ancestorKeys）——父行可能默认已展开，仅在折叠态执行用户展开动作
   await expect(parentRow, '父行 treeitem 语义').toHaveAttribute('role', 'treeitem')
-  await expect(parentRow, '父行展开态（子组可见前提）').toHaveAttribute('aria-expanded', 'true', {
+  const expandedBefore = await parentRow.getAttribute('aria-expanded')
+  if (expandedBefore !== 'true') {
+    await parentRow.click()
+  }
+  await expect(parentRow, '展开态（默认祖先展开或用户 toggle 后）').toHaveAttribute('aria-expanded', 'true', {
     timeout: 15_000,
   })
 
@@ -166,8 +184,10 @@ test('@web-e2e @p1mvp sidebar-view-align·树层级锚：项目→子目录工�
     groupSectionOf(row).evaluate((el) => el.style.getPropertyValue('--dsh-workspace-indent'))
   const parentIndent = await indentOf(parentRow)
   const childIndent = await indentOf(childARow)
-  expect(parentIndent, '父组缩进深度 = 0（树顶层）').toBe('0px')
-  expect(childIndent, '子组缩进深度非 0（嵌套层结构编码在案）').not.toBe('0px')
+  // 夹具几何：ws-sva 宿主工作区是树根（depth 0），丙嵌套其下（12px），子目录工作区再嵌一层
+  const indentPx = (v: string): number => Number.parseFloat(v)
+  expect(indentPx(parentIndent), '父组缩进深度非 0（嵌套于 ws-sva 根组之下，结构编码在案）').toBe(12)
+  expect(indentPx(childIndent), '子组缩进深度 = 父 + 12px（嵌套层结构编码在案）').toBe(indentPx(parentIndent) + 12)
   const childBIndent = await indentOf(childBRow)
-  expect(childBIndent, '同层子组缩进一致（丙/一 vs 丙/二）').toBe(childIndent)
+  expect(indentPx(childBIndent), '同层子组缩进一致（丙/一 vs 丙/二）').toBe(indentPx(childIndent))
 })
