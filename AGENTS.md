@@ -109,6 +109,7 @@
   - 红灯清单与时点（commit/时间）记入测试基线文档（容器文档目录下的 test-baseline.md），修复任务结算后刷新基线。
   - 基线缺席或时点早于近期 HEAD 前进时，worker 遇失败默认按新回归上报（宁误报不漏报）。
 - **循环收口顺序（用户裁决 2026-12-01）**：任务循环全部完成后，主会话按循环结束指示**依次**执行：评审与决断（spec-reviewer / architecture-reviewer / code-reviewer）→ 复盘（`retro-reviewer`）与知识沉淀（learn）及 bug 台账回填 → 呈报；复盘与沉淀不得排到呈报之后。
+- **点名专家的派发一律经 `delegate_expert`**：凡以专家名义派发的工作（三面评审、复盘、拆解复核等），必须用 `delegate_expert` 绑定对应专家档案——不用通用 `subagent` 在指令里手写职责，也不给通用子代理取专家名。点名专家 = 该专家的职责面与工具白名单生效，这是派发方式的一部分，不是可选项。
 - **专家并行上限**：主会话同时派发的子代理（专家/子会话）**最多 3 位**，超出分批串行派发，避免触发 LLM 限流。
 - **测试策略正本**：测试分层、执行树布局、旅程/脚本目录约定与环境约束见 `docs/conventions/testing/core.md`——应用向 forge 测试链（test-gen-journeys → test-gen-contracts → test-gen-scripts → test-run）声明的策略与约束；技能在仓内探测该目录，在场即装载遵循。
 
