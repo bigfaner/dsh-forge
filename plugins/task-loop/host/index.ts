@@ -38,7 +38,7 @@ import {
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
-import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection } from "./loop/injection.js";
+import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection, type ChainHint } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
@@ -475,6 +475,32 @@ function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
 }
 
 /**
+ * S4 编排链提示读缝（forge-schedule-command §8——注入组装方现查投影传入）：投影句柄
+ * 与链 owner 会话锚每次现查不缓存（AGENTS 1.6），stateOf(session) 同步读（异常
+ * fail-soft = undefined）；链 open 为假 / 本容器不在编排清单 = 无未结束编排（undefined，
+ * S4 体零追加）。nextSlug = 编排清单中本容器的直接后继；末节点 = finished（编排结束
+ * 推导）。渲染径零数据库调用、零检查点现查——读数只取投影状态。
+ */
+function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
+  const handle = forgeScheduleProjectionHandleOf();
+  const session = chainOwnerSessionOf();
+  if (handle === undefined || session === undefined) return undefined;
+  let state;
+  try {
+    state = handle.stateOf(session);
+  } catch {
+    return undefined;
+  }
+  if (!state.open || state.chainId === null) return undefined;
+  const index = state.slugs.indexOf(slug);
+  if (index === -1) return undefined;
+  const position = index + 1;
+  const next = state.slugs[index + 1];
+  if (next === undefined) return { chainId: state.chainId, position, finished: true };
+  return { chainId: state.chainId, position, nextSlug: next };
+}
+
+/**
  * forge:dispatch-loop 提示段注册（prompt-cache-stability——两段装配缺口补回，bug b41a866d）：
  * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order = FORGE_DISPATCH_LOOP_SECTION_ORDER
  * （字面值常量 514——prompt-cache-stability 任务 7）；text 函数形态每步按
@@ -499,7 +525,7 @@ function registerDispatchLoopSection(
       name: FORGE_DISPATCH_LOOP_SECTION_NAME,
       order: FORGE_DISPATCH_LOOP_SECTION_ORDER,
       text: (context) =>
-        renderInjection(context.agent?.id ?? "", services.registry, diagEmit, services.forgeEvents, services.settings),
+        renderInjection(context.agent?.id ?? "", services.registry, diagEmit, services.forgeEvents, services.settings, forgeScheduleChainHintOf),
     });
     diag("[task-loop] forge:dispatch-loop 提示段经官方 systemPrompt.section 注册（agentId 每步现取）", "info");
     return typeof dispose === "function" ? () => void dispose() : () => {};

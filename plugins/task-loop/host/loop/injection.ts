@@ -250,6 +250,16 @@ export interface BlockedTaskExtras {
   readonly incidentDir?: string;
 }
 
+/**
+ * S4 编排链提示（forge-schedule-command §8——读数由注入组装方现查投影传入，渲染径
+ * 零数据库调用；缺席 = 无未结束编排，S4 体逐字节等于现状）。position = 本容器在
+ * 编排清单中的序位（1 起）；nextSlug = 编排清单中本容器的直接后继；finished = 本容器
+ * 已是末节点（编排结束推导）。
+ */
+export type ChainHint =
+  | { readonly chainId: string; readonly position: number; readonly nextSlug: string; readonly finished?: undefined }
+  | { readonly chainId: string; readonly position: number; readonly finished: true; readonly nextSlug?: undefined };
+
 /** renderStateSection 的机制侧补齐视图（缺席 = 零值进度 + 六项全缺省——骨架行为） */
 export interface StateSectionExtras {
   readonly progress?: LoopProgressCounts;
@@ -261,6 +271,8 @@ export interface StateSectionExtras {
   readonly roundLimit?: number;
   /** S4 评审组专家团在场性（收尾编排「评审」行单选——true/缺席 = 三评审实名措辞；false = 改派子代理） */
   readonly expertsAvailable?: boolean;
+  /** S4 编排链提示（forge-schedule-command §8——组装方现查投影传入；缺席 = 无未结束编排，零追加） */
+  readonly chainHint?: ChainHint;
 }
 
 /** 原因摘要（S2「原因」行——阻塞结算 reason 的首行，最多 80 字） */
@@ -319,6 +331,22 @@ const S4_CLOSING_LINES_TAIL = [
 /** 段③ 唯一行 */
 const S4_REPORT_LINE =
   "- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。";
+
+/**
+ * S4 编排接力句（forge-schedule-command §8 逐字锚——chainHint 在场才追加，恒两行：
+ * 编排链说明行 + 推进/结束行；追加位置 = 收口行之后、③ 呈报之前。缺席 = 零行，
+ * S4 体逐字节等于现状。模板值（chainId/slug）经插值进入，占位符完整性闸门同径生效）。
+ */
+const S4_CHAIN_FINISHED_LINE = "- 编排结束: 所有节点已完成，向用户发编排总结";
+
+function s4ChainLinesOf(chainHint: ChainHint): string[] {
+  const chainLine = `- 编排: 本容器属于自动编排链 ${chainHint.chainId} · 序位 ${chainHint.position}`;
+  if (chainHint.finished === true) return [chainLine, S4_CHAIN_FINISHED_LINE];
+  return [
+    chainLine,
+    `- 编排推进: 本容器收口三段做完后，直接派发下一节点 ${chainHint.nextSlug}（未拆解先拆解再派发，已拆解直接 dispatch_task）`,
+  ];
+}
 
 /**
  * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
@@ -546,6 +574,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     S4_SEGMENT_2,
     s4RetroInputLineOf(record.runtimeDir),
     ...S4_CLOSING_LINES_TAIL,
+    ...(extras?.chainHint !== undefined ? s4ChainLinesOf(extras.chainHint) : []),
     S4_SEGMENT_3,
     S4_REPORT_LINE,
   );
@@ -753,6 +782,8 @@ export function renderInjection(
   diag?: ForgeDiagEmitFace,
   statusLog?: LoopInjectionStatusLog,
   settings?: Pick<ForgeSettingsService, "get">,
+  /** 编排链提示读缝（forge-schedule-command §8——组装方现查投影传入；缺席 = 零追加） */
+  chainHintOf?: (contextSlug: string) => ChainHint | undefined,
 ): string {
   // S4 轮次上限渲染时点读设置（当前值语义——渲染径零 await，异步预取刷新快照见 roundLimitOf）
   const roundLimit = roundLimitOf(settings);
@@ -776,7 +807,9 @@ export function renderInjection(
   const renderOneSection = ({ record, phase }: { readonly record: LoopRecord; readonly phase: LoopPhase }): string => {
     const contextSlug = record.source.slug;
     try {
-      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase, { roundLimit }), warn);
+      const chainHint = chainHintOf?.(contextSlug);
+      const extras: StateSectionExtras = { roundLimit, ...(chainHint !== undefined ? { chainHint } : {}) };
+      return checkPlaceholders(FORGE_DISPATCH_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase, extras), warn);
     } catch (error) {
       const errorText = error instanceof Error ? error.message : String(error);
       emitForgeDiag(diag, {
