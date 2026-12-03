@@ -186,6 +186,7 @@ import {
   registerConversationToolFaces,
 } from './conversation-views-face.js'
 import { registerHeroPickerFace } from './hero-picker-face.js'
+import { registerDirectoryFlowFace } from './directory-flow-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
 
@@ -378,6 +379,16 @@ export const projectClient = {
       console.info(`[dsh-forge/project] hero picker face registered=[${hero.registered.join(', ')}]`)
     } catch (error) {
       console.warn('[dsh-forge/project] hero picker face registration failed——降级不注册（官方 WorkspacePicker 保持）', error)
+    }
+    // sidebar.workspaces.directoryFlow 影子缝（sidebar-official-workspace-browser Goal 2——
+    // priority -100 恒选胜，官方 picker 条目留注册表落选零抛错；headless 缝组件 + 官方
+    // Modal 承载 AddProjectFlow，「+」/Cmd+O/菜单 Add 项激活；workspaces/locale 服务经
+    // ctx.get 现查，缺席 = 不注册官方保持）。
+    try {
+      const directoryFlow = registerDirectoryFlowFace(rec as never, slots)
+      console.info(`[dsh-forge/project] directory flow face registered=[${directoryFlow.registered.join(', ')}]`)
+    } catch (error) {
+      console.warn('[dsh-forge/project] directory flow face registration failed——降级不注册（官方 picker 保持）', error)
     }
     // zh-CN 语言包正门（sidebar-official-workspace-browser Goal 3——addLanguage + 两 NS
     // 字典覆盖；inject 'locale' 边已声明（:248），disposer 经 ctx.effect 随 fiber 级联拆卸；

@@ -72,6 +72,8 @@ export interface RegisterFormViewProps {
   readonly browseBusy?: boolean
   /** 原生改选失败文案（错误面呈现；null = 无） */
   readonly nativePickError?: string | null
+  /** 提交禁用（directoryFlow 缝 B7 透传——owner busy=true 采纳在途；缺省 false 现行行为零变化） */
+  readonly commitDisabled?: boolean
   /** 直输改字段（值更新 + touched 置位） */
   readonly onEdit?: (field: EditableField, value: string) => void
   /** 「重新选择」重开浏览器换工作区（联动 = relinkWorkspace） */
@@ -150,6 +152,7 @@ export function RegisterFormView({
   workspaceRegistered = false,
   browseBusy = false,
   nativePickError = null,
+  commitDisabled = false,
   onEdit,
   onRepick,
   onBrowse,
@@ -243,7 +246,7 @@ export function RegisterFormView({
           variant="primary"
           size="md"
           className="dswf-rf-confirm"
-          disabled={issues.length > 0 || taskStorePhase.state === 'suspected-move'}
+          disabled={issues.length > 0 || taskStorePhase.state === 'suspected-move' || commitDisabled}
           onClick={onSubmit}
         >
           确认
@@ -291,6 +294,8 @@ export interface RegisterFormProps {
   readonly nativePicker?: NativePickSource | null
   /** 派生数据源（4.3：缺省 = RPC 真身 forge:projects/deriveTaskStoreDir；注入 = 测试桩） */
   readonly deriveSource?: DeriveSource
+  /** 提交禁用（directoryFlow 缝 B7 透传——owner busy=true 采纳在途；缺省 false 现行行为零变化） */
+  readonly commitDisabled?: boolean
   /** 「确认」采集载荷上抛（执行链 registerProject 归 2.10 接线——Hard Rules） */
   readonly onSubmit?: (input: RegisterProjectInput) => void
 }
@@ -310,6 +315,7 @@ export function RegisterForm({
   registeredPaths = EMPTY_REGISTERED,
   nativePicker,
   deriveSource,
+  commitDisabled = false,
   onSubmit,
 }: RegisterFormProps): ReactNode {
   const [form, setForm] = useState<FormState>(() => initialFormState(selection))
@@ -385,6 +391,7 @@ export function RegisterForm({
         workspaceRegistered={registeredPaths.has(form.values.workspaceDir)}
         browseBusy={nativeBusy}
         nativePickError={nativeError}
+        commitDisabled={commitDisabled}
         onEdit={actions.edit}
         onRepick={() => { nativeBrowse('workspace', browseStartDirOf('workspace', form.values)) }}
         onBrowse={(target) => { nativeBrowse(target, browseStartDirOf(target, form.values)) }}
@@ -417,6 +424,7 @@ export function RegisterForm({
       taskStorePhase={taskStorePhase}
       forgeDirExternal={isForgeDirExternal(form.values.workspaceDir, form.values.forgeDir)}
       workspaceRegistered={registeredPaths.has(form.values.workspaceDir)}
+      commitDisabled={commitDisabled}
       onEdit={actions.edit}
       onRepick={actions.repick}
       onBrowse={actions.browse}

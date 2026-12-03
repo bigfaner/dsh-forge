@@ -89,6 +89,8 @@ export interface AddProjectFlowViewProps {
   readonly onBack?: () => void
   /** 表单「确认」载荷上抛（执行链接线——form 相位一次性放行） */
   readonly onSubmit?: (input: RegisterProjectInput) => void
+  /** 提交禁用（directoryFlow 缝 B7 透传——owner busy=true 采纳在途；缺省 false 现行行为零变化） */
+  readonly commitDisabled?: boolean
   /** 失败反馈关闭（dismiss——事后关闭非取消） */
   readonly onDismissFailure?: () => void
 }
@@ -208,6 +210,7 @@ export function AddProjectFlowView({
   onPick,
   onBack,
   onSubmit,
+  commitDisabled = false,
   onDismissFailure,
 }: AddProjectFlowViewProps): ReactNode {
   const { phase, selection } = state
@@ -253,6 +256,7 @@ export function AddProjectFlowView({
               source={dirSource}
               registeredPaths={registeredPaths}
               onSubmit={onSubmit}
+              commitDisabled={commitDisabled}
             />
           </div>
         </>
