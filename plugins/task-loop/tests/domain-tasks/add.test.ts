@@ -192,6 +192,14 @@ describe("fix 去重命中时 AC 补写", () => {
     expect(JSON.parse(row.ac_json)).toEqual(["补写判据一", "补写判据二"]);
   });
 
+  it("既有卡 ac_json 为非法 JSON 串（存量损坏）→ 视同 AC 不合格走补写，不以 SyntaxError 中止（bug 7ed2f849）", async () => {
+    const { r1TaskId } = await makeReuseHit("{not json");
+    const r = await addTask(h.verbDeps, reuseInput(h.projectKey));
+    expect(r).toMatchObject({ taskId: r1TaskId, reused: true });
+    const row = h.db.prepare(`SELECT ac_json FROM task_tasks WHERE id = ?`).get(r.taskId) as { ac_json: string };
+    expect(JSON.parse(row.ac_json)).toEqual(["补写判据一", "补写判据二"]);
+  });
+
   it("既有卡 AC 已合格 → 不补写不发射（纯读零变更，回执 reused=true）", async () => {
     await makeReuseHit(JSON.stringify(["既有判据"]));
     const before = h.events.emitted.length;

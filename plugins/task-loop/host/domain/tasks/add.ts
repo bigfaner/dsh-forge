@@ -364,7 +364,14 @@ function backfillReuseAc(
   acceptanceCriteria: readonly string[] | undefined,
 ): boolean {
   if (acceptanceCriteria === undefined || acceptanceCriteriaIssue(acceptanceCriteria) !== undefined) return false;
-  const existing = hit.ac_json !== null ? (JSON.parse(hit.ac_json) as unknown) : undefined;
+  // Root cause: 既有卡 ac_json 被裸 JSON.parse——存量损坏行以 SyntaxError 中止整个建卡事务。
+  // 解析失败 = 既有 AC 不合格，照常走补写（bug 7ed2f849）。
+  let existing: unknown;
+  try {
+    existing = hit.ac_json !== null ? (JSON.parse(hit.ac_json) as unknown) : undefined;
+  } catch {
+    existing = undefined;
+  }
   if (acceptanceCriteriaIssue(existing) === undefined) return false;
   db.prepare(`UPDATE task_tasks SET ac_json = ?, updated_at = ? WHERE id = ?`).run(
     JSON.stringify(acceptanceCriteria),
