@@ -205,12 +205,31 @@ describe("files 对象（created/modified/removed → 有序并集去 removed）
       result: "success",
       summary: "done",
       files: { created: ["src/a.ts", "src/b.ts"], modified: ["src/b.ts", "src/c.ts"], removed: ["src/b.ts"] },
+      commit_hash: "abc1234",
     });
     const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
     const evidence = JSON.parse(row.evidence_json) as { files?: string[]; fields?: { filesCreated?: string[]; filesModified?: string[] } };
     expect(evidence.files).toEqual(["src/a.ts", "src/c.ts"]);
     expect(evidence.fields?.filesCreated).toEqual(["src/a.ts", "src/b.ts"]);
     expect(evidence.fields?.filesModified).toEqual(["src/b.ts", "src/c.ts"]);
+  });
+
+  it("success 结算申报了交付文件却不带 commit_hash → 拒（ERR_DELIVERY_COMMIT_REQUIRED），任务留在 in_progress（bug 43f241c7）", async () => {
+    const id = seedInProgress(null);
+    await expect(
+      exec({ result: "success", summary: "done", files: { created: ["src/a.ts"], modified: ["src/b.ts"] } }),
+    ).rejects.toMatchObject({ code: "ERR_DELIVERY_COMMIT_REQUIRED" });
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "in_progress" });
+    expect((h.db.prepare(`SELECT COUNT(*) AS n FROM task_settlements`).get() as { n: number }).n).toBe(0);
+    // 补上 commit_hash 后同一申报走通
+    await exec({ result: "success", summary: "done", files: { created: ["src/a.ts"], modified: ["src/b.ts"] }, commit_hash: "abc1234" });
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "completed" });
+  });
+
+  it("success 结算零文件申报（纯分析/核对类任务）不带 commit_hash → 放行", async () => {
+    const id = seedInProgress(null);
+    await exec({ result: "success", summary: "done" });
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "completed" });
   });
 
   it("files 非对象 / 组元素非字符串拒", async () => {

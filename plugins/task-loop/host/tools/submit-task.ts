@@ -426,7 +426,8 @@ export function createSubmitTaskTool(deps: {
       "classification in blocked.kind; " +
       "blocked.recurrence_of names the ledger predecessor bug_id for the recurrence case; a blocked card may " +
       "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
-      "(forward slashes). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
+      "(forward slashes); when files declares any created/modified entry, commit_hash is required on success " +
+      "(commit the declared files first). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
       "definition declares non-exempt runtime facets (the facets column set at card creation) requires exactly " +
       "one of them — evidence.artifacts entries must exist on disk; declaring " +
       "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",

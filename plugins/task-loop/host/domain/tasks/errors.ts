@@ -293,6 +293,23 @@ export class FixTaskAcRequiredError extends Error {
   }
 }
 
+/** ERR_DELIVERY_COMMIT_REQUIRED（success 结算申报了交付文件却不带 commit hash——bug 43f241c7
+ *  结算真实性门：交付未提交即 completed，交付随工作区丢失或被后续任务夹带） */
+export class DeliveryCommitRequiredError extends Error {
+  readonly code = "ERR_DELIVERY_COMMIT_REQUIRED" as const;
+  readonly data: { readonly files: readonly string[] };
+
+  constructor(data: { readonly files: readonly string[] }) {
+    super(
+      `submitTask commit_hash — expected the commit containing the declared delivery files when settling ` +
+        `result=success with files declared (created/modified), got none; files=${JSON.stringify(data.files)}; ` +
+        `commit the declared files and resubmit with commit_hash (git rev-parse HEAD)`,
+    );
+    this.name = "DeliveryCommitRequiredError";
+    this.data = data;
+  }
+}
+
 /** ERR_FILES_UNION_MISMATCH（files 与 {created, modified} 并存且 files ≠ 并集） */
 export interface FilesUnionMismatchData {
   readonly files: readonly string[];

@@ -34,6 +34,7 @@ import {
 import {
   AcNotMetError,
   BlockClassificationRequiredError,
+  DeliveryCommitRequiredError,
   FilesUnionMismatchError,
   EvidenceDebtCardAcRequiredError,
   EvidenceDebtSpecNotE2eError,
@@ -463,6 +464,20 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
           throw new FilesUnionMismatchError({ files: input.files, created, modified });
         }
       }
+    }
+
+    // ②f' 交付提交门（bug 43f241c7——结算面不把「交付已提交」作为成功条件，worker 改完不提交
+    //   也 completed，交付停在工作区被后续任务夹带或丢失）：success ∧ 申报了 created/modified
+    //   文件 ∧ commit_hash 缺席 → 拒。零文件申报（纯核对/分析类任务）不设门。
+    //   放在事务之前——拒写零落库。
+    if (
+      input.result === "success" &&
+      input.commitHash === undefined &&
+      [...(input.filesCreated ?? []), ...(input.filesModified ?? [])].length > 0
+    ) {
+      throw new DeliveryCommitRequiredError({
+        files: [...(input.filesCreated ?? []), ...(input.filesModified ?? [])],
+      });
     }
 
     // ③ agent 面矩阵先验（in_progress → completed|blocked；blocked→completed 直达）
