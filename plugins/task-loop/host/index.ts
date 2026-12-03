@@ -714,6 +714,11 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   const disposeCommanderSection = registerCommanderSection(ctx, () => expertsFaceOf() !== undefined, diag);
   // 目录键声明登记（task_loop.* ——纯声明不依赖 db，恒登记；先于服务装配）
   const disposeDirKeys = declareTaskLoopDirKeys(ctx, diag);
+  // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
+  // headOnly stopChain（该容器是当前链头且链 open 才写 stopped，reason=restart-unresumable）；
+  // 惰性建单例（检查点读面消费 services 装配产物——闭包后值绑定），投影句柄 + 链 owner
+  // 会话锚每次现查不缓存
+  let rebuildStopChain: ReturnType<typeof createStopChain> | undefined;
   // 单装缺省装配（三件单源——home 缺席/db 打开失败 = 整体降级零 provide）
   const services = assembleTaskLoopServices(
     {
@@ -739,6 +744,26 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
           sessionAnchorOf: () => chainOwnerSessionOf(),
           checkpointsOf: () => services?.checkpoints,
           ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        }),
+      // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记
+      // 重建为等待处理登记时经 headOnly stopChain 写 stopped（reason=restart-unresumable）；
+      // 显式 config 注入优先，测试侧组合根同径；缺席 = 零通报行为零变化）
+      onRebuildAbnormalEnd:
+        config.onRebuildAbnormalEnd ??
+        ((info) => {
+          rebuildStopChain ??= createStopChain({
+            chainOf: () => forgeScheduleProjectionHandleOf(),
+            sessionAnchorOf: () => chainOwnerSessionOf(),
+            checkpointsOf: () => services?.checkpoints,
+            headOnly: true,
+            ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+          });
+          void rebuildStopChain({
+            slug: info.slug,
+            reason: "restart-unresumable",
+            ownerSessionId: info.ownerSessionId,
+            projectKey: info.projectKey,
+          });
         }),
       ...(profileResolver !== undefined ? { resolveExpertProfile: profileResolver } : {}),
     },

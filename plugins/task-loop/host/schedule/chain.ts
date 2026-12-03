@@ -175,8 +175,8 @@ export function createChainGate(deps: ChainGateDeps): ChainGateFace {
 
 // ─────────────────────────── 异常停链统一出口（§6 stopChain） ───────────────────────────
 
-/** 循环异常结束原因（driver 三触发点——restart-unresumable 由重建径下一任务接入） */
-export type LoopAbnormalEndReason = "timeout" | "halted" | "loop-stopped-by-user";
+/** 循环异常结束原因（driver 三触发点 + 重建径 timeout/halt 重建的 restart-unresumable——§6 接线点③） */
+export type LoopAbnormalEndReason = "timeout" | "halted" | "loop-stopped-by-user" | "restart-unresumable";
 
 /** 循环异常结束通报（driver onLoopAbnormalEnd 消费入参——driver 域零编排知识，只通报） */
 export interface LoopAbnormalEndInfo {
@@ -198,6 +198,12 @@ export interface StopChainDeps {
   readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
   /** 诊断发射缝（链停下 info / 写失败 warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace;
+  /**
+   * 链头门（§6 接线点③ 重建径专用——触发条件「该容器是当前链头」）：true 时异常结束
+   * 容器不是当前链头（slugs 中尚无 retro-done 的第一个）即零停链。缺省 false——driver
+   * 三触发点径行为零变化（运行中的循环恒为链头，无需复检）。
+   */
+  readonly headOnly?: boolean;
 }
 
 /** 停链出口（driver onLoopAbnormalEnd 装配闭包组装产物——fire-and-forget，内部 fail-soft 全包） */
@@ -256,15 +262,37 @@ export function createStopChain(deps: StopChainDeps): StopChainFace {
       const last = state.slugs[state.slugs.length - 1];
       if (last === undefined) return;
       let lastDone = false;
-      try {
-        const rows = await checkpoints.listCheckpoints({ projectKey: info.projectKey, slug: last, marks: ["retro-done"] });
-        lastDone = rows.length > 0;
-      } catch (cause) {
-        emitForgeDiag(deps.diag, {
-          level: "warn",
-          event: "forge-schedule",
-          message: `停链出口检查点查询异常（slug=${last} 视同无标记——宁可停链不可静默锁链）：${cause instanceof Error ? cause.message : String(cause)}`,
-        });
+      if (deps.headOnly === true) {
+        // 链头门（重建径 §6③——触发条件「该容器是当前链头」）：逐节点现查 retro-done
+        // 推导当前链头，异常结束容器不是链头即零停链；head === null（全部节点已带
+        // retro-done）= 编排结束推导，同样不写 stopped。
+        const completionMarks = new Set<string>();
+        for (const slug of state.slugs) {
+          try {
+            const rows = await checkpoints.listCheckpoints({ projectKey: info.projectKey, slug, marks: ["retro-done"] });
+            if (rows.length > 0) completionMarks.add(slug);
+          } catch (cause) {
+            emitForgeDiag(deps.diag, {
+              level: "warn",
+              event: "forge-schedule",
+              message: `停链出口检查点查询异常（slug=${slug} 视同无标记——宁可停链不可静默锁链）：${cause instanceof Error ? cause.message : String(cause)}`,
+            });
+          }
+        }
+        const { head } = chainHeadOf(state, (slug) => completionMarks.has(slug));
+        if (head !== info.slug) return; // 非当前链头（含 head=null 全收口推导）——零停链
+        lastDone = false; // head 在场 = 链未结束（全收口已在上行返回）
+      } else {
+        try {
+          const rows = await checkpoints.listCheckpoints({ projectKey: info.projectKey, slug: last, marks: ["retro-done"] });
+          lastDone = rows.length > 0;
+        } catch (cause) {
+          emitForgeDiag(deps.diag, {
+            level: "warn",
+            event: "forge-schedule",
+            message: `停链出口检查点查询异常（slug=${last} 视同无标记——宁可停链不可静默锁链）：${cause instanceof Error ? cause.message : String(cause)}`,
+          });
+        }
       }
       if (lastDone) return; // 最后节点 retro-done 在场——按编排结束处理，不写 stopped
       appendForgeScheduleEvent(

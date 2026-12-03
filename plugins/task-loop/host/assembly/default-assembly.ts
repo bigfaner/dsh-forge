@@ -102,6 +102,18 @@ export interface TaskLoopAssemblyConfig {
    * host/index.ts 装配闭包组装 createRetroDoneJudge 传入；缺席 = 零通报（行为零变化）。
    */
   readonly onRetroDone?: (row: CheckpointRow) => void;
+  /**
+   * 重建径异常停链通报（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
+   * timeout/halt 终态登记重建为等待处理登记时通报（suspend/finish-all 不接线——挂起
+   * 不算结束、编排结束推导不写事件）；host/index.ts 装配闭包组装 headOnly stopChain
+   * 传入（该容器是当前链头且链 open 才写 stopped，reason=restart-unresumable）；
+   * 缺席 = 零通报（行为零变化）。
+   */
+  readonly onRebuildAbnormalEnd?: (info: {
+    readonly slug: string;
+    readonly projectKey: string;
+    readonly ownerSessionId: string;
+  }) => void;
 }
 
 type AssemblyDiag = (line: string, level?: DiagLevel) => void;
@@ -471,6 +483,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
     ...(forgeEvents !== undefined ? { forgeEvents } : {}),
     ...(config.settings !== undefined ? { settings: config.settings } : {}),
+    ...(config.onRebuildAbnormalEnd !== undefined ? { onRebuildAbnormalEnd: config.onRebuildAbnormalEnd } : {}),
     ...(diag !== undefined ? { diag } : {}),
   });
   return {
@@ -628,6 +641,12 @@ interface AwaitingRebuildDeps {
   readonly forgeEvents?: ForgeEventSink;
   /** settings 读缝（重建径飞轮阈值 flywheel.reviewWaveThreshold 现读——缺席/读故障 = 默认值 6） */
   readonly settings?: Pick<ForgeSettingsService, "get">;
+  /** 重建径异常停链通报缝（§6 接线点③——timeout/halt 重建时上抛装配闭包 stopChain） */
+  readonly onRebuildAbnormalEnd?: (info: {
+    readonly slug: string;
+    readonly projectKey: string;
+    readonly ownerSessionId: string;
+  }) => void;
   readonly diag?: AssemblyDiag;
 }
 
@@ -734,6 +753,25 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
       deps.forgeEvents?.remember(candidate.record.ownerSessionId, candidate.containerDir);
       for (const sessionId of candidate.record.takeoverSessions) {
         deps.forgeEvents?.remember(sessionId, candidate.containerDir);
+      }
+      // 重建径异常停链通报（forge-schedule-command §6 接线点③——restart-unresumable）：
+      // timeout/halt 终态登记重建为等待处理登记时上抛装配闭包 stopChain（suspend 挂起
+      // 不算结束、finish-all 编排结束推导——两者不接线）。fire-and-forget，通报抛错
+      // fail-soft warn 留痕不阻载重建。
+      const rebuiltVerb = candidate.record.rebuild?.lastLoopState.verb;
+      if (deps.onRebuildAbnormalEnd !== undefined && (rebuiltVerb === "timeout" || rebuiltVerb === "halt")) {
+        try {
+          deps.onRebuildAbnormalEnd({
+            slug: candidate.record.source.slug,
+            projectKey: candidate.record.projectId,
+            ownerSessionId: candidate.record.ownerSessionId,
+          });
+        } catch (cause) {
+          deps.diag?.(
+            `[task-loop] 重建径异常停链通报失败（fail-soft）：容器 ${candidate.record.source.slug}——${cause instanceof Error ? cause.message : String(cause)}`,
+            "warn",
+          );
+        }
       }
       deps.diag?.(
         `[task-loop] 重建等待处理登记：容器 ${candidate.record.source.slug}（verb=${candidate.record.rebuild?.lastLoopState.verb ?? ""}）`,

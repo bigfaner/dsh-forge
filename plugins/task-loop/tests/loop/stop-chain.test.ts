@@ -158,3 +158,42 @@ describe("createStopChain · 统一出口（§6 幂等停链）", () => {
     await expect(stop(info())).resolves.toBeUndefined();
   });
 });
+
+describe("createStopChain · headOnly 链头门（§6 接线点③ 重建径 restart-unresumable）", () => {
+  it("容器是当前链头 ∧ 链 open ∧ 最后节点无 retro-done：实写 stopped（reason=restart-unresumable）+ info 诊断", async () => {
+    const { deps, h } = harness();
+    await createStopChain({ ...deps, headOnly: true })(info({ reason: "restart-unresumable" }));
+    expect(h.events).toEqual([
+      { type: "forge/schedule", data: { action: "stopped", chainId: "chain-1", slugs: ["feat-a", "feat-b"], reason: "restart-unresumable" } },
+    ]);
+    expect(h.diag[0]?.level).toBe("info");
+    expect(h.diag[0]?.message).toContain("restart-unresumable");
+  });
+
+  it("容器不是当前链头（尚无 retro-done 的第一个是另一节点）：零停链不写事件", async () => {
+    const { deps, h } = harness();
+    await createStopChain({ ...deps, headOnly: true })(info({ slug: "feat-b" }));
+    expect(h.events).toEqual([]);
+  });
+
+  it("全部节点已带 retro-done（head=null 编排结束推导）：不写 stopped", async () => {
+    const { deps, h } = harness();
+    h.checkpointRows(["feat-a", "feat-b"]);
+    await createStopChain({ ...deps, headOnly: true })(info());
+    expect(h.events).toEqual([]);
+  });
+
+  it("headOnly 时后继节点已收口、链头未收口（head=链头）：链头命中照写 stopped", async () => {
+    const { deps, h } = harness();
+    h.checkpointRows(["feat-b"]);
+    await createStopChain({ ...deps, headOnly: true })(info());
+    expect(h.events).toHaveLength(1);
+    expect((h.events[0]!.data as { reason: string }).reason).toBe("timeout");
+  });
+
+  it("headOnly 缺省（driver 三触发点径）：非链头容器的异常结束照写 stopped——行为零变化", async () => {
+    const { deps, h } = harness();
+    await createStopChain(deps)(info({ slug: "feat-b" }));
+    expect(h.events).toHaveLength(1);
+  });
+});
