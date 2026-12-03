@@ -87,7 +87,9 @@ function setup(opts: SetupOpts & { gitIdentity?: GitIdentityPort } = {}) {
   dbs.push(db)
   const registry = new StubRegistry()
   const diags: Omit<DiagEventPayload, 'process'>[] = []
-  const onDiag = (p: Omit<DiagEventPayload, 'process'>): void => diags.push(p)
+  const onDiag = (p: Omit<DiagEventPayload, 'process'>): void => {
+    diags.push(p)
+  }
   // fix-33 ⑩ rename 桩补齐（fix-24 后 ProjectServiceDeps 必填——调用形状断言经返回的 rename 桩）
   const rename = new StubRename()
   const service = createProjectService(

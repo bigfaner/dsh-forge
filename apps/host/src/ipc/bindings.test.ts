@@ -32,6 +32,8 @@ describe('withKnowledgeRegistryRow（1.15 注册链进表径）', () => {
       getProject,
       listProjects: vi.fn().mockResolvedValue([]),
       updateProject: vi.fn(),
+      findProjectIdByWorkspace: vi.fn().mockResolvedValue(null),
+      deleteProject: vi.fn().mockResolvedValue(false),
       reconcileAtStartup: vi.fn().mockResolvedValue({ repaired: [], orphans: [] }),
     } satisfies ProjectService
     return { service, registerProject, getProject }

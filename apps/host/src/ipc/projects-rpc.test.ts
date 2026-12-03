@@ -57,6 +57,8 @@ function fakeService() {
     listProjects: vi.fn().mockResolvedValue(summaries),
     getProject: vi.fn().mockResolvedValue(projectRow),
     updateProject: vi.fn().mockResolvedValue({ ...projectRow, name: 'renamed' }),
+    findProjectIdByWorkspace: vi.fn().mockResolvedValue('p-1'),
+    deleteProject: vi.fn().mockResolvedValue(true),
     reconcileAtStartup: vi.fn().mockResolvedValue(reconcileReport),
   } satisfies ProjectService
 }

@@ -6,6 +6,8 @@
 // forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取（本插件未装载 = 两键缺席）。
 import { join } from "node:path";
 import type { ForgeDirs } from "@dsh-forge/lib-path";
+// 声明合并文件随本编译单元显式入程序（tests tsconfig 不自动收录同目录 d.ts——augmentation 缺席即 satisfies 受检红）
+import type {} from "./forge-dirs.js";
 
 /** dirKeys.<声明方> 约定服务名（project 侧 anchors.ts DECLARED_DIR_KEYS_PREFIX 同前缀） */
 export const SPEC_DIR_KEYS_SERVICE_NAME = "dirKeys.spec";
