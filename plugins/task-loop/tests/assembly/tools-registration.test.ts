@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import taskLoopPlugin from "../../host/index.js";
+import { EMPTY_INPUT_PLACEHOLDER_TEXT } from "../../host/commands/forge-schedule.js";
 
 /** 期望注册名面（snake_case 单源——与既有 tool 定义 TOOL 常量一致） */
 const EXPECTED_TOOL_NAMES = [
@@ -82,13 +83,13 @@ describe("host apply 期官方 tools 缝工具族注册（bug a033636f）", () =
   });
 });
 
-describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）", () => {
+describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands.register 正门）", () => {
   type CommandDef = { name: string; handler: (invocation: unknown) => Promise<unknown> };
   function fakeCtx(commands: unknown, defer = false) {
     const { ctx, registered } = fakeCtxWithTools();
     const defs: CommandDef[] = [];
     const disposed: boolean[] = [];
-    let pending: ((scope: Record<string, unknown>) => void) | undefined;
+    let pending: ((scope: Record<string, unknown>) => void)[] = [];
     const commandsFace = {
       // 照官方 CommandRuntime.register：方法体读 this——脱钩调用（拆下再调）即抛
       layers: {},
@@ -104,19 +105,22 @@ describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）"
       },
     };
     (ctx as Record<string, unknown>).inject = (_deps: readonly string[], cb: (scope: Record<string, unknown>) => void) => {
-      if (defer) pending = cb;
+      // 多个 inject 消费者并存（每条指令注册各 inject 一次）——延迟激活逐一补回调
+      if (defer) pending = [...pending, cb];
       else cb({ commands: commandsFace });
     };
-    return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending?.({ commands: commandsFace }) };
+    return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending.forEach((cb) => cb({ commands: commandsFace })) };
   }
 
-  it("commands 在场：恰注册 /stop-dag-tasks 一枚，unmount 撤回", async () => {
+  it("commands 在场：注册 /stop-dag-tasks 与 /forge-schedule，unmount 撤回", async () => {
     const { ctx, defs, disposed } = fakeCtx(undefined);
     const dispose = taskLoopPlugin(ctx, config(home));
-    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks"]);
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
     expect(await defs[0]!.handler({ agent: { session: { id: "s1" } } })).toEqual({ kind: "success", text: "本会话没有派发任务" });
+    // /forge-schedule 空输入占位回执（stop 分支与问询由后续任务交付）
+    expect(await defs[1]!.handler({ agent: { session: { id: "s1" }, steer: () => {} }, rawInput: "" })).toEqual({ kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT });
     dispose();
-    expect(disposed).toEqual([true]);
+    expect(disposed).toEqual([true, true]);
   });
 
   it("commands 后到（inject 迟到激活）：补注册", () => {
@@ -124,7 +128,7 @@ describe("/stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）"
     taskLoopPlugin(ctx, config(home));
     expect(defs).toHaveLength(0);
     activate();
-    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks"]);
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
   });
 
   it("ctx.inject 缝缺席：零注册 + warn 留痕不抛", () => {

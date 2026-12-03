@@ -1,0 +1,124 @@
+// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2；任务 3 只做
+// 建链主径）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
+// 给定选中的 spec 顺序后写 forge/schedule created 事件（chainId = UUID，写入经
+// schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
+// 经 agent.steer 向会话排一条用户消息（循 /forge-spec handler 的 forgeSpecUserMessage
+// 先例——由主会话按接力指示启动链头）。handler 不启动循环（已裁决）。
+// stop 分支、问询、各拒绝分支由后续任务交付——本任务对 stop 与空输入给最小占位回执。
+import { FORGE_SCHEDULE_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
+import { appendForgeScheduleEvent } from "../schedule/projection.js";
+import type { HandoffSessionFace } from "../progress/index.js";
+import type { ForgeCommandDefinition, ForgeCommandInvocation, ForgeCommandResult, ForgeDiagEmitFace } from "../faces.js";
+
+/** 指令名（无前导斜杠——官方 CommandDefinition.name 口径） */
+export const FORGE_SCHEDULE_COMMAND_NAME = "forge-schedule";
+
+/** 指令描述（发现 UI 的人类可读摘要——写明用法） */
+export const FORGE_SCHEDULE_DESCRIPTION =
+  "把已批准的 spec 串成自动编排链，逐个做完，节点之间不停下来等人；输入 stop 停止本会话的编排";
+
+/** 输入提示（composer hint——含建链与 stop 的示例） */
+export const FORGE_SCHEDULE_INPUT_HINT =
+  "直接回车从已批准的 spec 中多选建链编排；输入 stop 停止编排。示例：/forge-schedule（建链）、/forge-schedule stop（停止编排）";
+
+/** stop 分支最小占位回执（stop 分支由后续任务交付） */
+export const STOP_PLACEHOLDER_TEXT = "编排停止分支尚未启用——stop 分支将由后续任务交付";
+
+/** 空输入最小占位回执（多选问询由后续任务交付） */
+export const EMPTY_INPUT_PLACEHOLDER_TEXT = "spec 多选问询尚未启用——请带 spec 顺序执行：/forge-schedule <slug…>";
+
+/** handler 依赖（装配方注入；问询/链读缝等由后续任务按设计 §2 补齐） */
+export interface ForgeScheduleDeps {
+  /** 诊断发射缝（事件写入失败 warn 留痕走 diag 面） */
+  readonly diag?: ForgeDiagEmitFace;
+}
+
+/** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
+interface ForgeScheduleAgentDuck {
+  readonly session?: HandoffSessionFace;
+  readonly steer?: (message: unknown) => void;
+}
+
+/**
+ * 用户消息铸造（forgeSpecUserMessage 先例同形：id 铸造 + role/content/source）。
+ * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
+ */
+function forgeScheduleUserMessage(chainId: string, slugs: readonly string[]): unknown {
+  const text = [
+    `已创建编排链 ${chainId}，节点顺序：${slugs.join(" → ")}。`,
+    "当前链头是第一个节点；本容器任务循环结束并完成收口三段后，直接派发下一节点（未拆解先拆解再派发，已拆解直接 dispatch_task）。",
+  ].join("\n");
+  return {
+    id: crypto.randomUUID(),
+    role: "user",
+    content: [{ type: "text", text }],
+    source: { kind: "forge-schedule", chainId, form: "notice", summary: `编排链已创建：${slugs.join(" → ")}` },
+  };
+}
+
+/** 建链回执（列出编排顺序——AC 口径） */
+function chainCreatedReceipt(chainId: string, slugs: readonly string[]): string {
+  const lines = slugs.map((slug, index) => `${index + 1}. ${slug}`);
+  return [`编排链已创建（${chainId}）`, "编排顺序：", ...lines].join("\n");
+}
+
+/** 输入 → slug 顺序（空白或中文逗号分隔，保持书写序） */
+function slugsOf(rawInput: string): readonly string[] {
+  return rawInput
+    .split(/[\s，,]+/)
+    .map((slug) => slug.trim())
+    .filter((slug) => slug !== "");
+}
+
+/**
+ * handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息）：
+ * - 输入 trim 后恰为 stop（大小写不敏感）→ 最小占位回执（零事件零 steer，后续任务交付）；
+ * - 空输入 → 最小占位回执（问询由后续任务交付）；
+ * - 其余输入 = 选中的 spec 顺序 → 写 created 事件 + 回执顺序 + agent.steer 排消息。
+ */
+export function createForgeScheduleHandler(
+  deps: ForgeScheduleDeps,
+): (invocation: ForgeCommandInvocation) => Promise<ForgeCommandResult> {
+  return async ({ agent, rawInput }: ForgeCommandInvocation): Promise<ForgeCommandResult> => {
+    const input = rawInput.trim();
+    if (input.toLowerCase() === "stop") {
+      return { kind: "success", text: STOP_PLACEHOLDER_TEXT };
+    }
+    if (input === "") {
+      return { kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT };
+    }
+    // agent 结构化鸭子读（session / steer——零上游 import）
+    const duck = agent as ForgeScheduleAgentDuck | undefined;
+    const session = duck?.session;
+    if (session === undefined || typeof session.append !== "function") {
+      return { kind: "error", text: "编排未创建：指令调用缺少会话身份，无法写入编排事件" };
+    }
+    const steer = duck?.steer;
+    if (typeof steer !== "function") {
+      return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
+    }
+    const slugs = slugsOf(input);
+    const chainId = crypto.randomUUID();
+    // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
+    appendForgeScheduleEvent(session, { action: "created", chainId, slugs }, deps.diag);
+    // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）
+    steer(forgeScheduleUserMessage(chainId, slugs));
+    return { kind: "success", text: chainCreatedReceipt(chainId, slugs) };
+  };
+}
+
+/**
+ * /forge-schedule 指令定义体（ForgeCommandDefinition 形状——描述与 input.hint 写明用法，
+ * 提示含建链与 stop 的示例）。注册在 host/index.ts（ctx.commands.register 生命周期缝）。
+ */
+export function createForgeScheduleDefinition(deps: ForgeScheduleDeps): ForgeCommandDefinition {
+  return {
+    name: FORGE_SCHEDULE_COMMAND_NAME,
+    description: FORGE_SCHEDULE_DESCRIPTION,
+    input: { hint: FORGE_SCHEDULE_INPUT_HINT },
+    handler: createForgeScheduleHandler(deps),
+  };
+}
+
+/** 事件类型身份锚（编译期引用——写入类型与 lib/api 契约同源） */
+export type ForgeScheduleEventTypeAssertion = typeof FORGE_SCHEDULE_EVENT_TYPE;

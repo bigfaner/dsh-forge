@@ -39,6 +39,7 @@ import {
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
 import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
+import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
@@ -392,6 +393,42 @@ function registerStopDagTasksCommand(
   };
 }
 
+/**
+ * /forge-schedule 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
+ * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
+ * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
+ * 接力消息；stop 分支与问询由后续任务交付）。
+ */
+function registerForgeScheduleCommand(
+  ctx: unknown,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  let disposeCommand: (() => void) | undefined;
+  const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: CommandsRegisterFace }) => void) => unknown }).inject;
+  if (typeof inject !== "function") {
+    diag("[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/forge-schedule 指令零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  inject.call(ctx, ["commands"], (scope) => {
+    const commands = scope.commands;
+    if (commands === undefined || typeof commands.register !== "function") {
+      diag("[task-loop] commands.register 缺席（劣形）——/forge-schedule 指令零注册（降级不阻载）", "warn");
+      return;
+    }
+    // 方法形态调用（读 this.layers——同 registerStopDagTasksCommand 注记）
+    disposeCommand = commands.register(createForgeScheduleDefinition(diagEmit !== undefined ? { diag: diagEmit } : {}));
+    diag("[task-loop] /forge-schedule 指令经官方 ctx.commands.register 注册", "info");
+  });
+  return () => {
+    try {
+      disposeCommand?.();
+    } catch {
+      // 宿主注销面异常隔离
+    }
+  };
+}
+
 /** 官方 systemPrompt 缝防御读取（cordis inject 门同 toolsFaceOf 配方——fail-soft 归 undefined） */
 function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
   try {
@@ -651,11 +688,13 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // 单装工具族注册（官方 tools 缝——apply 期注册、unmount 撤回；域服务缺席 = 零注册降级）
   let disposeToolFamily: (() => void) | undefined;
   let disposeCommand: (() => void) | undefined;
+  let disposeScheduleCommand: (() => void) | undefined;
   let disposeSection: (() => void) | undefined;
   if (services !== undefined) {
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
     disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
+    disposeScheduleCommand = registerForgeScheduleCommand(ctx, diagEmit, diag);
     disposeSection = registerDispatchLoopSection(ctx, services, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
@@ -685,6 +724,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     // 工具族注销（官方 tools 缝 disposer 全量回收 + 循环内核活循环终态注销）+ 目录键声明撤回
     disposeToolFamily?.();
     disposeCommand?.();
+    disposeScheduleCommand?.();
     disposeSection?.();
     disposeCommanderSection?.();
     disposeDirKeys();
