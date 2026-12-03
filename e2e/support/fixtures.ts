@@ -202,8 +202,8 @@ export class SharedLaunchSession {
       // API Key onboarding（mask 拦指针）——复位窗内点掉，防残入用例体拦截 chip 点击。
       await ensureNoBlockingDialog(page)
     }
-    // ④ 侧栏视图态复位（序列态轮转红：视图态机 useState 挂 ForgeWorkspacePanel——共享
-    //   launch 下面板跨用例存活，上用例遗留 archivedFilter=only / groupBy=flat 使下用例
+    // ④ 侧栏视图态复位（序列态轮转红：视图态机 useState 挂侧栏工作区面——共享
+    //   launch 下侧栏跨用例存活，上用例遗留 archivedFilter=only / groupBy=flat 使下用例
     //   项目行锚失配（项目改名用例锚不外——D2 triage 判例）。经视图菜单点回缺省基准
     //   （SIDEBAR_VIEW_DEFAULT = 按项目树 + 不含归档）；测试侧序态泄漏，非产品红。
     await this.resetSidebarView(page)
