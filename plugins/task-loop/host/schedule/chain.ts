@@ -1,0 +1,169 @@
+// schedule/chain.ts · 派发编排两道门（forge-schedule-command 架构设计 §4/§7）：
+// 门判定纯函数 + 回执 guidance 单源 + createChainGate 工厂——dispatch_task 在
+// driver.start 之前消费（挂起 resume 续接 / 等待处理登记重开两条既有径在门之前
+// 放行；既有 ownerSingleActiveRejection 一会话一循环守卫不动，其拒绝不进任何
+// 失败计数）。
+// 门语义：
+//   门①（编排门）：链 open 时只放行当前链头——head = slugs 中尚无 retro-done 的
+//       第一个（chainHeadOf 推导）；非链头即拒，回执指明当前链头。
+//   门②（收口门）：链头的直接后继（下一节点）在上一节点尚无 retro-done 检查点时
+//       拒，回执说明上一节点尚未收口（head 推导已收口的链头免检——其前节点必已
+//       带 retro-done）。
+// 门只读（投影 + 检查点现查）零写入；读缝缺席（投影句柄未就绪 / 检查点读面缺席）
+// = 门整体关闭（行为零变化）；查询异常 fail-soft（warn 留痕 + 该 slug 视同无标记，
+// 不阻派发）。拒绝路径发 §7 编排门拒绝诊断（event 'forge-schedule'，warn，带
+// chainId / 容器 / 原因）。
+import { chainHeadOf, type ForgeScheduleState } from "./projection.js";
+import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
+
+/** 检查点读面窄面（真实域服务签名镜像——listCheckpoints 标记过滤，questions.ts 同形） */
+export interface ChainGateCheckpointsFace {
+  listCheckpoints(q: {
+    readonly projectKey: string;
+    readonly slug: string;
+    readonly marks?: readonly string[];
+  }): Promise<readonly unknown[]>;
+}
+
+/** 门判定入参（dispatch_task run 现场可得：会话锚 + 会话 id + 项目键 + 容器 slug） */
+export interface ChainGateInput {
+  /** 会话锚（官方投影 stateOf(session)——exec.agent.session 鸭子读） */
+  readonly session: unknown;
+  /** 会话 id（诊断载荷 sessionId） */
+  readonly sessionId?: string;
+  readonly projectKey: string;
+  readonly slug: string;
+}
+
+/** 门判定（ok: true = 放行；ok: false = 拒——code/message/guidance 自解释） */
+export type ChainGateVerdict =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly code: "not-head" | "prev-not-retro-done";
+      /** 链 id（诊断载荷；open 态判定拒必携带） */
+      readonly chainId?: string;
+      readonly message: string;
+      readonly guidance: readonly string[];
+    };
+
+/** dispatch_task 消费的门面（deps 注入，缺席 = 门关闭——行为零变化） */
+export type ChainGateFace = (input: ChainGateInput) => Promise<ChainGateVerdict>;
+
+// ─────────────────────────── 回执 guidance 单源（逐字断言锚） ───────────────────────────
+
+/** 门① guidance（rejectionOf 补 "- " 前缀后的逐字文案） */
+export function chainNotHeadGuidance(head: string): string {
+  return `该容器不是当前编排链头（链头 ${head}）——编排推进中，请等待链头完成或 /forge-schedule stop 停止编排`;
+}
+
+/** 门② guidance（rejectionOf 补 "- " 前缀后的逐字文案） */
+export function chainPrevNotRetroDoneGuidance(prev: string): string {
+  return `上一节点 ${prev} 的 retro-done 检查点不在场——收口三段完成后编排会自动推进`;
+}
+
+// ─────────────────────────── 门判定纯函数（单测锚） ───────────────────────────
+
+/**
+ * 门判定本体（纯函数）：链 open 为假 = 无进行中编排恒过；head 缺席（全部节点已带
+ * retro-done，编排结束推导）恒过；slug = 链头放行；slug = 链头直接后继走门②（上一
+ * 节点无 retro-done 即拒）；其余非链头 slug 走门①（回执指明当前链头）。
+ * completionMarks = 编排清单内各 slug 的 retro-done 在场集（消费点现查后传入）。
+ */
+export function chainGateVerdictOf(input: {
+  readonly state: ForgeScheduleState;
+  readonly slug: string;
+  readonly completionMarks: ReadonlySet<string>;
+}): ChainGateVerdict {
+  const { state, slug, completionMarks } = input;
+  const { head, open } = chainHeadOf(state, (s) => completionMarks.has(s));
+  if (!open || head === null) return { ok: true };
+  if (slug === head) return { ok: true };
+  const headIndex = state.slugs.indexOf(head);
+  const slugIndex = state.slugs.indexOf(slug);
+  if (slugIndex === headIndex + 1) {
+    const prev = state.slugs[headIndex]!;
+    if (!completionMarks.has(prev)) {
+      return {
+        ok: false,
+        code: "prev-not-retro-done",
+        ...(state.chainId !== null ? { chainId: state.chainId } : {}),
+        message: `派发拒绝：上一节点 ${prev} 的 retro-done 检查点不在场，下一节点 ${slug} 尚不能启动`,
+        guidance: [chainPrevNotRetroDoneGuidance(prev)],
+      };
+    }
+  }
+  return {
+    ok: false,
+    code: "not-head",
+    ...(state.chainId !== null ? { chainId: state.chainId } : {}),
+    message: `派发拒绝：${slug} 不是当前编排链头（链头 ${head}）`,
+    guidance: [chainNotHeadGuidance(head)],
+  };
+}
+
+// ─────────────────────────── 门工厂（读缝注入——装配闭包组装） ───────────────────────────
+
+export interface ChainGateDeps {
+  /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 门关闭） */
+  readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
+  /** 检查点读面缝（缺席 = 门关闭） */
+  readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
+  /** 诊断发射缝（拒绝路径 warn 留痕；缺席 = emitForgeDiag console 兜底） */
+  readonly diag?: ForgeDiagEmitFace;
+}
+
+/**
+ * 门工厂：注入投影句柄读缝 + 检查点读面 + 诊断面 → dispatch_task 消费的 chainGate。
+ * 每次调用现查投影与检查点（无影子状态）；检查点查询逐 slug 失败 fail-soft（warn
+ * 留痕 + 视同无标记）。拒绝路径发编排门拒绝诊断（§7——event 'forge-schedule'，
+ * warn，载荷带 chainId / slug / projectId / sessionId）。
+ */
+export function createChainGate(deps: ChainGateDeps): ChainGateFace {
+  return async (input: ChainGateInput): Promise<ChainGateVerdict> => {
+    const handle = deps.chainOf();
+    if (handle === undefined) return { ok: true };
+    let state: ForgeScheduleState;
+    try {
+      state = handle.stateOf(input.session);
+    } catch (cause) {
+      emitForgeDiag(deps.diag, {
+        level: "warn",
+        event: "forge-schedule",
+        message: `编排门投影读缝异常——门对本派发放行（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+        ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+      });
+      return { ok: true };
+    }
+    const checkpoints = deps.checkpointsOf();
+    if (checkpoints === undefined || typeof checkpoints.listCheckpoints !== "function") return { ok: true };
+    const completionMarks = new Set<string>();
+    for (const slug of state.slugs) {
+      try {
+        const rows = await checkpoints.listCheckpoints({ projectKey: input.projectKey, slug, marks: ["retro-done"] });
+        if (rows.length > 0) completionMarks.add(slug);
+      } catch (cause) {
+        emitForgeDiag(deps.diag, {
+          level: "warn",
+          event: "forge-schedule",
+          message: `编排门检查点查询异常（slug=${slug} 视同无标记，fail-soft 不阻派发）：${cause instanceof Error ? cause.message : String(cause)}`,
+          ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+        });
+      }
+    }
+    const verdict = chainGateVerdictOf({ state, slug: input.slug, completionMarks });
+    if (!verdict.ok) {
+      const payload: ForgeDiagPayload = {
+        level: "warn",
+        event: "forge-schedule",
+        message: `派发被编排门拒绝（${verdict.code}）：${verdict.message}`,
+        ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+        ...(verdict.chainId !== undefined ? { chainId: verdict.chainId } : {}),
+        slug: input.slug,
+        projectId: input.projectKey,
+      };
+      emitForgeDiag(deps.diag, payload);
+    }
+    return verdict;
+  };
+}

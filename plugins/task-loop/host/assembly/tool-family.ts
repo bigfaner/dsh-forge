@@ -49,6 +49,7 @@ import { WorkspaceNotRegisteredError, sessionContextOf } from "../tools/session.
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "../tools/faces.js";
 import { createAddTasksTool, type SpecStartFace } from "../tools/add-tasks.js";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
+import type { ChainGateFace } from "../schedule/chain.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
 import { createQueryTaskTool } from "../tools/query-task.js";
 import { createReviewTaskAcTool } from "../tools/review-task-ac.js";
@@ -67,6 +68,8 @@ export interface ToolFamilyAssemblyInput {
   readonly services: TaskLoopAssembly;
   readonly ctx: unknown;
   readonly diag: (line: string, level?: "info" | "warn" | "error") => void;
+  /** dispatch_task 编排两道门（forge-schedule-command §4——index.ts 装配闭包注入；缺席 = 门关闭） */
+  readonly chainGate?: ChainGateFace;
 }
 
 /** 装配产物：注册清单（官方 tools 缝逐枚注册）+ 循环内核卸载收口 */
@@ -425,7 +428,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createListTasksTool({ verbDeps, resolveProjectKey }),
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
-    createDispatchTaskTool({ verbDeps, resolveProjectKey, loop }),
+    createDispatchTaskTool({ verbDeps, resolveProjectKey, loop, ...(input.chainGate !== undefined ? { chainGate: input.chainGate } : {}) }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({
       checkpoints: services.checkpoints,

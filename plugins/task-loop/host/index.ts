@@ -43,6 +43,7 @@ import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
+import { createChainGate, type ChainGateFace } from "./schedule/chain.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
 import { TASK_LOOP_DIR_ENTRIES, TASK_LOOP_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import type { TasksService } from "./domain/tasks/service.js";
@@ -311,13 +312,23 @@ export function registerToolFamily(
 ): { dispose: () => void; driver: LoopDriver } {
   const toolsFace = toolsFaceOf(ctx);
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
+  // dispatch_task 编排两道门（forge-schedule-command §4——schedule/chain.ts 工厂）：
+  // 投影句柄读缝现查（forgeScheduleProjectionHandleOf——句柄未就绪/缝缺席 = 门关闭）+
+  // 检查点域服务读面 + 诊断发射缝（ctx.emit 收窄）。注入缺席 = 门关闭行为零变化。
+  const chainGate: ChainGateFace = createChainGate({
+    chainOf: () => forgeScheduleProjectionHandleOf(),
+    checkpointsOf: () => services.checkpoints,
+    ...(createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) !== undefined
+      ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
+      : {}),
+  });
   if (register === undefined) {
     diag("[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）", "warn");
     // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
-    const bare = assembleTaskLoopToolFamily({ services, ctx, diag });
+    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate });
     return { dispose: () => bare.disposeLoop(), driver: bare.driver };
   }
-  const family = assembleTaskLoopToolFamily({ services, ctx, diag });
+  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate });
   const disposers: (() => void)[] = [];
   for (const definition of family.tools) {
     try {

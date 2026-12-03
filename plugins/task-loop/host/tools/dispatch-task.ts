@@ -28,6 +28,7 @@ import type { TaskToolDefinitionFace, TaskToolExecFace } from "./faces.js";
 import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
+import type { ChainGateFace } from "../schedule/chain.js";
 
 const TOOL = "dispatch_task";
 
@@ -273,6 +274,14 @@ export type DispatchTaskToolDeps = {
   readonly verbDeps: TasksVerbDeps;
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly loop: LoopToolDeps;
+  /**
+   * 编排两道门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
+   * driver.start 前判定（门① 只放行链头 / 门② 上一节点 retro-done 收口）。缺席 = 门
+   * 整体关闭（行为零变化）。判定只拦「新容器的新 start」——挂起 resume 与等待处理
+   * 登记重开两条既有径在本门之前放行（承重用例 3）；既有 ownerSingleActiveRejection
+   * （driver.start owner-active）不动，其拒绝不进任何连续派发失败计数。
+   */
+  readonly chainGate?: ChainGateFace;
 };
 
 /** 池快照现读（fail-soft——读面故障零值兜底 + readFailed 标注） */
@@ -389,6 +398,15 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             pool,
           };
         }
+      }
+
+      // 编排两道门（forge-schedule-command §4——只在真正的新 start 前判定；等待处理
+      // 登记重开（awaitingRecord 在场 entitled）属链头自身的重开，不经门）。门拒绝 =
+      // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
+      if (deps.chainGate !== undefined && awaitingRecord === undefined) {
+        const sessionAnchor = (exec.agent as { session?: unknown } | undefined)?.session;
+        const verdict = await deps.chainGate({ session: sessionAnchor, sessionId, projectKey, slug });
+        if (!verdict.ok) rejectionOf(verdict.message, verdict.guidance);
       }
 
       // 无登记（或等待处理登记重开）→ 启动循环（会话单活/同源独占门控在 driver.start 兑现——双入口同源）；

@@ -8,6 +8,7 @@ import { renderInjection, resetLoopInjectionLog } from "../../host/loop/injectio
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
+import type { ChainGateFace } from "../../host/schedule/chain.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -28,7 +29,9 @@ function registryAwaiting(record: LoopRecord): LoopAwaitingRegistry {
   return registry;
 }
 
-function fakeDriver(overrides: Partial<Pick<LoopDriver, "start" | "resume">> = {}): LoopDriver {
+function fakeDriver(
+  overrides: Partial<Pick<LoopDriver, "start" | "resume" | "stop" | "stopLoop" | "pause">> = {},
+): LoopDriver {
   return {
     start: async () => ({ ok: true, loopId: "loop-new" }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
@@ -47,6 +50,7 @@ function toolDeps(
   driver: LoopDriver,
   events?: { readonly emit: (e: ForgePluginEvent) => void; readonly remember?: (sessionId: string, dir: string) => void },
   containerDirOf?: (projectId: string) => string,
+  chainGate?: ChainGateFace,
 ) {
   return {
     verbDeps: {} as never,
@@ -57,6 +61,7 @@ function toolDeps(
       ...(events !== undefined ? { events } : {}),
       ...(containerDirOf !== undefined ? { containerDirOf } : {}),
     },
+    ...(chainGate !== undefined ? { chainGate } : {}),
   };
 }
 
@@ -342,6 +347,122 @@ describe("dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
     );
     await tool.execute({ slug: SLUG }, execOf("me"));
     expect(remembered).toEqual(["me|T:/containers/pk"]);
+  });
+});
+
+// ─────────────────────────── 编排两道门（forge-schedule-command §4——测试策略第 4 类） ───────────────────────────
+
+/** 门面桩：按脚本回放判定（记录调用现场） */
+function fakeGate(
+  script: { ok: true } | { ok: false; code: "not-head" | "prev-not-retro-done"; message: string; guidance: readonly string[] } = { ok: true },
+): ChainGateFace & { readonly calls: unknown[] } {
+  const calls: unknown[] = [];
+  const gate = async (input: unknown) => {
+    calls.push(input);
+    return script;
+  };
+  return Object.assign(gate, { calls });
+}
+
+describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
+  it("有活跃编排：链头容器的新 start 放行（门过 → driver.start 触达）", async () => {
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const gate = fakeGate({ ok: true });
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver, undefined, undefined, gate));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result.kind).toBe("started");
+    expect(starts).toHaveLength(1);
+    // 门消费现场：会话锚 / 会话 id / 项目键 / 容器 slug 入参齐备
+    expect(gate.calls).toEqual([{ session: undefined, sessionId: "me", projectKey: "pk", slug: SLUG }]);
+  });
+
+  it("有活跃编排：非链头容器拒，回执指明当前链头与门① guidance；循环零启动", async () => {
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const gate = fakeGate({ ok: false, code: "not-head", message: "派发拒绝：beta 不是当前编排链头（链头 alpha）", guidance: ["该容器不是当前编排链头（链头 alpha）——编排推进中，请等待链头完成或 /forge-schedule stop 停止编排"] });
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver, undefined, undefined, gate));
+    let message = "";
+    try {
+      await tool.execute({ slug: "beta" }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      [
+        "派发拒绝：beta 不是当前编排链头（链头 alpha）",
+        "- 该容器不是当前编排链头（链头 alpha）——编排推进中，请等待链头完成或 /forge-schedule stop 停止编排",
+      ].join("\n"),
+    );
+    expect(starts).toEqual([]);
+  });
+
+  it("上一节点尚无 retro-done 拒，回执说明上一节点尚未收口（门② guidance 逐字）", async () => {
+    const gate = fakeGate({ ok: false, code: "prev-not-retro-done", message: "派发拒绝：上一节点 alpha 的 retro-done 检查点不在场，下一节点 beta 尚不能启动", guidance: ["上一节点 alpha 的 retro-done 检查点不在场——收口三段完成后编排会自动推进"] });
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver(), undefined, undefined, gate));
+    let message = "";
+    try {
+      await tool.execute({ slug: "beta" }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain("上一节点 alpha 的 retro-done 检查点不在场——收口三段完成后编排会自动推进");
+  });
+
+  it("chainGate 缺席 = 门关闭（行为零变化——无活跃编排语义直启）", async () => {
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver));
+    expect(((await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string }).kind).toBe("started");
+  });
+
+  it("等待处理登记重开（entitled）不经门——承重用例 3：门必拒脚本下仍放行重开", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
+    const registry = registryAwaiting(record);
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const gate = fakeGate({ ok: false, code: "not-head", message: "拒", guidance: ["拒"] });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver, undefined, undefined, gate));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    expect(result.kind).toBe("started");
+    expect(starts).toHaveLength(1);
+    expect(gate.calls).toEqual([]); // 门零消费——重开径在门之前放行
+  });
+
+  it("挂起循环 resume 续接不经门——承重用例 3：挂起径在门之前放行", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "me" });
+    const registry = registrySuspended(record);
+    const resumes: unknown[] = [];
+    const driver = fakeDriver({ resume: (input) => { resumes.push(input); return { ok: true as const, loopId: "loop-suspended" }; } });
+    const gate = fakeGate({ ok: false, code: "not-head", message: "拒", guidance: ["拒"] });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver, undefined, undefined, gate));
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as { kind: string; resumed: boolean };
+    expect(result.kind).toBe("suspended");
+    expect(result.resumed).toBe(true);
+    expect(resumes).toHaveLength(1);
+    expect(gate.calls).toEqual([]);
+  });
+
+  it("owner-active（一会话一循环守卫）拒绝不进任何循环终态——不计入连续派发失败（承重用例 2）", async () => {
+    const registry = createLoopRegistry();
+    const terminalCalls: string[] = [];
+    const driver = fakeDriver({
+      start: async () => ({ ok: false as const, code: "owner-active", activeSource: { slug: SLUG }, activeOwnerSessionId: "me", suspended: false, message: "owner session already runs a loop", guidance: ["stop it first"] }),
+      stopLoop: async () => { terminalCalls.push("stopLoop"); return { ok: true as const, stopped: true, hadInFlight: false }; },
+      stop: async () => { terminalCalls.push("stop"); return { ok: true as const, stopped: true, hadInFlight: false }; },
+    });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver));
+    let message = "";
+    try {
+      await tool.execute({ slug: SLUG }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain("owner session already runs a loop");
+    // 守卫拒绝 = 一次 start 拒绝返回：不触任何终态/停链路径，登记表零变化
+    expect(terminalCalls).toEqual([]);
+    expect(registry.all()).toEqual([]);
+    expect(registry.awaitingAll()).toEqual([]);
   });
 });
 
