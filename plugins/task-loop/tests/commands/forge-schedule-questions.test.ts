@@ -10,6 +10,7 @@ import {
   askSpecSelection,
   orderSpecOptions,
   type ForgeSpecOption,
+  type ForgeSpecsQuestionFace,
   type ScheduleQuestionsDeps,
 } from "../../host/schedule/questions.js";
 import { createForgeScheduleHandler } from "../../host/commands/forge-schedule.js";
@@ -39,7 +40,7 @@ function forgeSpecsOf(
 function depsOf(
   specs: readonly { slug: string }[],
   anchors: Record<string, { milestone: { seq: number; roadmapTitle: string } | null } | undefined> = {},
-  forgeSpecs?: ReturnType<typeof forgeSpecsOf>,
+  forgeSpecs?: () => ForgeSpecsQuestionFace | undefined,
 ): ScheduleQuestionsDeps & { projectKey: string } {
   const checkpoints = createCheckpointsService({ db: h.db, events: h.events });
   return {
@@ -184,9 +185,9 @@ describe("askSpecSelection 多选收束", () => {
     expect(outcome).toEqual({ kind: "selected", slugs: ["a", "b"] });
   });
 
-  it("未选（空应答）= empty；取消 = cancelled；通道异常 = failed 带原因", async () => {
+  it("未选（空应答）= none-selected（与候选空分值）；取消 = cancelled；通道异常 = failed 带原因", async () => {
     const deps = depsOf([{ slug: "a" }]);
-    expect(await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ selected: [] }).ask })).toEqual({ kind: "empty" });
+    expect(await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
     expect(await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
     const failed = await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
     expect(failed.kind).toBe("failed");
@@ -225,6 +226,12 @@ function sessionFace(appends: { type: string; data: unknown }[]): unknown {
   return { id: "sess-1", header: { cwd: "Z:\\ws" }, append: (type: string, data: unknown) => void appends.push({ type, data }) };
 }
 
+/** 类型化调用助手（鸭子面桩 → ForgeCommandInvocation 收窄——替身只落测试目录） */
+type ScheduleHandler = ReturnType<typeof createForgeScheduleHandler>;
+function invoke(handler: ScheduleHandler, agent: unknown, rawInput = "") {
+  return handler({ agent, rawInput } as unknown as Parameters<ScheduleHandler>[0]);
+}
+
 describe("/forge-schedule 空输入 → 多选问询建链", () => {
   it("选中后写 created 事件，slugs 跟随分组排列（非点选序）+ 回执顺序 + steer", async () => {
     await appendRetroDone("done");
@@ -237,7 +244,7 @@ describe("/forge-schedule 空输入 → 多选问询建链", () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await handler({ agent: agentFace(sessionFace(appends), steered), rawInput: "" });
+    const result = await invoke(handler, agentFace(sessionFace(appends), steered));
     expect(result.kind).toBe("success");
     expect(appends).toHaveLength(1);
     const payload = appends[0]!.data as { action: string; chainId: string; slugs: readonly string[] };
@@ -249,23 +256,32 @@ describe("/forge-schedule 空输入 → 多选问询建链", () => {
     expect(steered).toHaveLength(1);
   });
 
-  it("未选 = 回执未编排、零事件零 steer", async () => {
+  it("未选 = 回执未编排（非「没有可编排的 spec」）、零事件零 steer", async () => {
     const deps = depsOf([{ slug: "a" }]);
     const ask = askFace({ selected: [] });
     const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await handler({ agent: agentFace(sessionFace(appends), []), rawInput: "" });
+    const result = await invoke(handler, agentFace(sessionFace(appends), steered));
     expect(result.kind).toBe("success");
+    const text = result.text ?? "";
+    expect(text).toContain("未编排");
+    expect(text).not.toContain("没有可编排的 spec");
     expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+    expect(ask.requests).toHaveLength(1);
   });
 
-  it("候选空 = 回执提示、不发起问询", async () => {
+  it("候选空 = 回执提示（没有可编排的 spec）、不发起问询、零事件", async () => {
     const deps = depsOf([]);
     const ask = askFace({});
+    const appends: { type: string; data: unknown }[] = [];
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await handler({ agent: agentFace(sessionFace([]), []), rawInput: "" });
+    const result = await invoke(handler, agentFace(sessionFace(appends), []));
     expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可编排的 spec");
     expect(ask.requests).toHaveLength(0);
+    expect(appends).toHaveLength(0);
   });
 
   it("forgeSpecs 缺席 = error 回执（报错不静默）、零事件", async () => {
@@ -273,14 +289,14 @@ describe("/forge-schedule 空输入 → 多选问询建链", () => {
     const ask = askFace({});
     const appends: { type: string; data: unknown }[] = [];
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await handler({ agent: agentFace(sessionFace(appends), []), rawInput: "" });
+    const result = await invoke(handler, agentFace(sessionFace(appends), []));
     expect(result.kind).toBe("error");
     expect(appends).toHaveLength(0);
   });
 
   it("问询缝未接（specQuestions 缺席）= 占位回执、行为零变化", async () => {
     const handler = createForgeScheduleHandler({} as never);
-    const result = await handler({ agent: agentFace(sessionFace([]), []), rawInput: "" });
+    const result = await invoke(handler, agentFace(sessionFace([]), []));
     expect(result.kind).toBe("success");
     expect(result.text).toContain("尚未启用");
   });

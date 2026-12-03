@@ -139,17 +139,18 @@ function isAskAborted(cause: unknown): boolean {
   return /ASK_ABORTED|AbortError/i.test(text);
 }
 
-/** askSpecSelection 收束结果（全量 selected → 分组排列序 slugs） */
+/** askSpecSelection 收束结果（全量 selected → 分组排列序 slugs；none-selected = 应答零选中，与候选空分值） */
 export type SpecSelectionOutcome =
   | { readonly kind: "selected"; readonly slugs: readonly string[] }
   | { readonly kind: "empty" }
+  | { readonly kind: "none-selected" }
   | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly reason: string };
 
 /**
  * 多选问询收束：候选过滤 + 分组排列 → 问询项（multiSelect 标记 + 排列序选项）→ 全量
  * selected 收束——slugs 跟随分组排列（编排的执行顺序跟随排列，与点选序无关）。
- * 候选空 = empty（不发起问询）；取消/未选 = cancelled/empty；通道故障 = failed。
+ * 候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；通道故障 = failed。
  */
 export async function askSpecSelection(
   deps: ScheduleQuestionsDeps,
@@ -189,7 +190,7 @@ export async function askSpecSelection(
   const selected = Array.isArray(item?.selected)
     ? (item.selected as unknown[]).filter((s): s is string => typeof s === "string")
     : [];
-  if (selected.length === 0) return { kind: "empty" };
+  if (selected.length === 0) return { kind: "none-selected" };
   // slugs 跟随分组排列：按排列序过滤出被选中的候选（点选序不参与执行顺序）
   const chosen = candidates.options.filter((o) => selected.includes(o.slug)).map((o) => o.slug);
   return { kind: "selected", slugs: chosen };

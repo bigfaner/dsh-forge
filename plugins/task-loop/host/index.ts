@@ -41,6 +41,7 @@ import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PA
 import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection, type ChainHint } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
+import type { ForgeSpecsQuestionFace, MultiSelectAskFace } from "./schedule/questions.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
@@ -424,16 +425,45 @@ function registerStopDagTasksCommand(
  * /forge-schedule 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
  * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
  * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
- * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面；问询由后续任务交付）。
+ * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面）。问询接线
+ * （forge-schedule-command/6）：specQuestions（forgeSpecs 服务键现查 + 检查点域服务 +
+ * projectKeyOfCwd）与 ask（官方 userQuestions 提问通道现查——spec 插件 userQuestionsFaceOf
+ * 同径，反射通道异常 = 缺席）随指令注入；两缝均调用期现查不缓存（AGENTS 1.6），缺席 =
+ * 取数/投递路降级（handler 回执报错，不静默）。
  */
 function registerForgeScheduleCommand(
   ctx: unknown,
+  services: TaskLoopAssembly,
   diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
   onChainCreated?: (session: unknown) => void,
 ): () => void {
   let disposeCommand: (() => void) | undefined;
   const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: CommandsRegisterFace }) => void) => unknown }).inject;
+  // forgeSpecs 服务键现查（AGENTS 1.6——每消费点调用期求值；spec 插件缺席/劣形/反射异常 = undefined）
+  const forgeSpecsQuestionFaceOf = (): ForgeSpecsQuestionFace | undefined => {
+    try {
+      const svc = (ctx as TaskLoopPluginCtx).reflect?.get?.("forgeSpecs") as ForgeSpecsQuestionFace | undefined;
+      if (svc !== undefined && typeof svc.listSpecs === "function" && typeof svc.getSpecAnchor === "function") {
+        return svc;
+      }
+    } catch {
+      // 反射通道异常 = 缺席
+    }
+    return undefined;
+  };
+  // userQuestions 提问通道现查（spec 插件 userQuestionsFaceOf 同径——ask 方法在场才采信）
+  const userQuestionsAskFaceOf = (): { ask(request: unknown): Promise<unknown> } | undefined => {
+    try {
+      const face = (ctx as TaskLoopPluginCtx).reflect?.get?.("userQuestions") as { ask?: unknown } | undefined;
+      if (face !== undefined && face !== null && typeof face.ask === "function") {
+        return face as unknown as { ask(request: unknown): Promise<unknown> };
+      }
+    } catch {
+      // 反射通道异常 = 缺席
+    }
+    return undefined;
+  };
   if (typeof inject !== "function") {
     diag("[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/forge-schedule 指令零注册（降级不阻载）", "warn");
     return () => {};
@@ -452,6 +482,22 @@ function registerForgeScheduleCommand(
         // stop 分支读缝（forge-schedule-command/4——投影句柄 + owner 会话锚现查不缓存）
         chainOf: () => forgeScheduleProjectionHandleOf(),
         sessionAnchorOf: () => chainOwnerSessionOf(),
+        // 问询接线（forge-schedule-command/6——多选建链问询；候选取数三缝 + 提问通道现查）
+        specQuestions: {
+          forgeSpecsOf: forgeSpecsQuestionFaceOf,
+          checkpoints: services.checkpoints,
+          resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
+          ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        },
+        ask: {
+          ask: (request: Parameters<MultiSelectAskFace["ask"]>[0]): Promise<unknown> => {
+            const face = userQuestionsAskFaceOf();
+            if (face === undefined) {
+              throw new Error("userQuestions 提问通道缺席——多选问询不可投递");
+            }
+            return face.ask(request);
+          },
+        },
       }),
     );
     diag("[task-loop] /forge-schedule 指令经官方 ctx.commands.register 注册", "info");
@@ -807,7 +853,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
     disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
-    disposeScheduleCommand = registerForgeScheduleCommand(ctx, diagEmit, diag, captureChainOwnerSession);
+    disposeScheduleCommand = registerForgeScheduleCommand(ctx, services, diagEmit, diag, captureChainOwnerSession);
     disposeSection = registerDispatchLoopSection(ctx, services, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）

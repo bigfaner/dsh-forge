@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import taskLoopPlugin from "../../host/index.js";
-import { EMPTY_INPUT_PLACEHOLDER_TEXT } from "../../host/commands/forge-schedule.js";
 
 /** 期望注册名面（snake_case 单源——与既有 tool 定义 TOOL 常量一致） */
 const EXPECTED_TOOL_NAMES = [
@@ -117,8 +116,9 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     const dispose = taskLoopPlugin(ctx, config(home));
     expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
     expect(await defs[0]!.handler({ agent: { session: { id: "s1" } } })).toEqual({ kind: "success", text: "本会话没有派发任务" });
-    // /forge-schedule 空输入占位回执（stop 分支与问询由后续任务交付）
-    expect(await defs[1]!.handler({ agent: { session: { id: "s1" }, steer: () => {} }, rawInput: "" })).toEqual({ kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT });
+    // /forge-schedule 空输入已接问询缝：bare ctx（forgeSpecs/提问通道双缺席）= 取数路降级 error
+    const degraded = await defs[1]!.handler({ agent: { session: { id: "s1" } }, rawInput: "" });
+    expect((degraded as { kind: string }).kind).toBe("error");
     dispose();
     expect(disposed).toEqual([true, true]);
   });
@@ -136,6 +136,59 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     const lines: string[] = [];
     expect(() => taskLoopPlugin(ctx, { ...config(home), diag: (l: string) => lines.push(l) })).not.toThrow();
     expect(lines.some((l) => l.startsWith("[task-loop]") && l.includes("ctx.inject"))).toBe(true);
+  });
+
+  it("问询接线（forge-schedule-command/6）：/forge-schedule 空输入经 ctx.reflect 现查的 forgeSpecs/提问通道发起多选问询，未选零事件", async () => {
+    const { ctx, defs } = fakeCtx(undefined);
+    // 提问通道替身（官方 userQuestions.ask 同语义切片——记录请求、回传受控多选答案）
+    const asks: unknown[] = [];
+    let answer: { answers: { id: string; selected: string[] }[] } | undefined = undefined;
+    const askFace = {
+      ask: async (request: unknown) => {
+        asks.push(request);
+        return answer;
+      },
+    };
+    const forgeSpecs = { listSpecs: () => [{ slug: "a" }], getSpecAnchor: () => undefined };
+    (ctx.reflect as Record<string, unknown>).get = (name: string) =>
+      name === "forgeSpecs" ? forgeSpecs : name === "userQuestions" ? askFace : undefined;
+    taskLoopPlugin(ctx, config(home));
+    const handler = defs.find((d) => d.name === "forge-schedule")!.handler;
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const agent = { session: { id: "s1", header: { cwd: join(home, "plain-cwd") }, append: (type: string, data: unknown) => void appends.push({ type, data }) }, steer: (m: unknown) => void steered.push(m) };
+    // 未选择任何选项：问询已发起（multiSelect 透传）但零建链、零事件、零 steer，回执未编排
+    answer = { answers: [] };
+    const noneResult = (await handler({ agent, rawInput: "" })) as { kind: string; text: string };
+    expect(asks).toHaveLength(1);
+    expect((asks[0] as { questions: { multiSelect?: boolean }[] }).questions[0]?.multiSelect).toBe(true);
+    expect(noneResult.kind).toBe("success");
+    expect(noneResult.text).toContain("未编排");
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+    // 选中后：写 created 事件 + steer 接力消息
+    asks.length = 0;
+    answer = { answers: [{ id: "forge-schedule-spec-selection", selected: ["a"] }] };
+    const selectedResult = (await handler({ agent, rawInput: "" })) as { kind: string; text: string };
+    expect(selectedResult.kind).toBe("success");
+    expect(appends).toHaveLength(1);
+    expect((appends[0] as { type: string }).type).toBe("forge/schedule");
+    expect((appends[0] as { data: { action: string; slugs: string[] } }).data.action).toBe("created");
+    expect((appends[0] as { data: { slugs: string[] } }).data.slugs).toEqual(["a"]);
+    expect(steered).toHaveLength(1);
+  });
+
+  it("问询通道缺席（ctx.reflect 无 userQuestions）：error 回执、零事件零问询", async () => {
+    const { ctx, defs } = fakeCtx(undefined);
+    const forgeSpecs = { listSpecs: () => [{ slug: "a" }], getSpecAnchor: () => undefined };
+    (ctx.reflect as Record<string, unknown>).get = (name: string) => (name === "forgeSpecs" ? forgeSpecs : undefined);
+    taskLoopPlugin(ctx, config(home));
+    const handler = defs.find((d) => d.name === "forge-schedule")!.handler;
+    const appends: { type: string; data: unknown }[] = [];
+    const result = (await handler({ agent: { session: { id: "s1", header: { cwd: join(home, "plain-cwd") }, append: (t: string, d: unknown) => void appends.push({ type: t, data: d }) } }, rawInput: "" })) as { kind: string; text: string };
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("userQuestions");
+    expect(appends).toHaveLength(0);
   });
 });
 

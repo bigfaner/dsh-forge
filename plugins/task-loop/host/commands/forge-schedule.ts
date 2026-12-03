@@ -36,6 +36,9 @@ export const EMPTY_INPUT_PLACEHOLDER_TEXT = "spec 多选问询尚未启用——
 /** stop 回执：无活跃编排（含已写过 stopped 的幂等径——同一文案说明无可停止对象） */
 export const STOP_NOTHING_ACTIVE_TEXT = "当前没有可停止的编排——没有活跃编排，或编排已经停止";
 
+/** 问询后未选择任何选项的回执（forge-schedule-command/6——未编排：不建链、不写事件） */
+export const NONE_SELECTED_TEXT = "未编排——未选择任何 spec，未建链、未写任何事件";
+
 /** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
 export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
 
@@ -196,6 +199,9 @@ export function createForgeScheduleHandler(
       }
       if (outcome.kind === "empty") {
         return { kind: "success", text: "当前没有可编排的 spec（已批准且未收口的清单为空）" };
+      }
+      if (outcome.kind === "none-selected") {
+        return { kind: "success", text: NONE_SELECTED_TEXT };
       }
       if (outcome.kind === "cancelled") {
         return { kind: "success", text: "已取消——未编排" };
