@@ -20,7 +20,7 @@ import type {
   TaskSnapshot,
   TasksVerbDeps,
 } from "./types.js";
-import { claimTask, type ClaimTaskInput, type ClaimTaskResult } from "./claim.js";
+import { claimTask, releaseClaimedTask, type ClaimTaskInput, type ClaimTaskResult, type ReleaseClaimInput } from "./claim.js";
 import { taskDetail, type TaskDetail, type TaskDetailQuery, type TasksDetailDeps } from "./detail.js";
 import type { GitExecFile } from "./git-lookup.js";
 import {
@@ -194,6 +194,13 @@ export function createTasksService(deps: TasksServiceDeps) {
     },
     async claimTask(input: ClaimTaskInput): Promise<ClaimTaskResult> {
       return claimTask(verbDeps, input);
+    },
+    /**
+     * spawn 未启动认领退回（bug 479e3ec9——dispatch-core spawnClaimed spawn 失败径消费）：
+     * in_progress → pending 可重领；非 in_progress 行 no-op false。语义见 claim.releaseClaimedTask。
+     */
+    async releaseClaim(input: ReleaseClaimInput): Promise<boolean> {
+      return releaseClaimedTask(verbDeps, input);
     },
     async submitTask(input: SubmitTaskInput): Promise<SubmitTaskResult> {
       return submitTask(verbDeps, input);

@@ -355,6 +355,43 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
   return result;
 }
 
+/** spawn 未启动释放入参（bug 479e3ec9——认领退回） */
+export interface ReleaseClaimInput {
+  readonly projectKey: string;
+  readonly sessionId: string;
+  readonly taskRef: TaskRef;
+  /** 释放原因（transition 记录 note——指向性留痕） */
+  readonly reason: string;
+}
+
+/**
+ * releaseClaimedTask——spawn 未启动认领退回（bug 479e3ec9 第二半）：claim 成功后 spawn 失败
+ * （worker 未真正启动）时把 in_progress 认领退回 pending 可重领，避免循环 halt 后任务悬死。
+ * in_progress → pending 非状态机 agent/human 面——核心面直转（reconcileInterrupted 同径）。
+ * 仅 in_progress 行生效（幂等：已推进 interrupted/completed 等 = no-op false 零写入零事件，
+ * 「worker 已启动后异常退出」的既有处理径不受影响）。转移 + transition 记录（note = reason）
+ * 单事务；释放后 emitTasksChanged。
+ */
+export async function releaseClaimedTask(deps: TasksVerbDeps, input: ReleaseClaimInput): Promise<boolean> {
+  const db = deps.db;
+  const now = new Date().toISOString();
+  const released = withTransaction(db, (): boolean => {
+    const row = resolveTaskRef(db, input.projectKey, input.taskRef);
+    if (row.task_status !== "in_progress") return false;
+    const changed = db
+      .prepare(`UPDATE task_tasks SET task_status = 'pending', updated_at = ? WHERE id = ? AND task_status = 'in_progress'`)
+      .run(now, row.id);
+    if (changed.changes === 0) return false;
+    db.prepare(
+      `INSERT INTO task_records (task_id, verb, from_status, to_status, note, actor, session_id, created_at, updated_at)
+       VALUES (?, 'transition', 'in_progress', 'pending', ?, 'core', ?, ?, ?)`,
+    ).run(row.id, input.reason, input.sessionId, now, now);
+    return true;
+  });
+  if (released) deps.events.emitTasksChanged(input.projectKey);
+  return released;
+}
+
 function safeParseScope(raw: string): Record<string, readonly string[]> | undefined {
   try {
     const parsed = JSON.parse(raw) as unknown;

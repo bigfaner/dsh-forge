@@ -440,6 +440,61 @@ export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCor
   };
 }
 
+/**
+ * 子会话 restrict 未知名清单解析（bug 479e3ec9 第一半——指向性报错）：上游 restrict 的
+ * unknown loud 校验报文形如 `tools.restrict() names unknown global tools "a", "b"; known
+ * global tools: ...`（dsh-tools lib/index.js restrict 拆一切窗口）。命中即摘出引号名表
+ * （= allow 里不在子会话可限制集内的名字）；非 restrict 报错 / 无名可摘 = undefined。
+ */
+function unknownToolNamesFromRestrictError(message: string): readonly string[] | undefined {
+  if (!message.includes("tools.restrict()") || !message.includes("unknown global tool")) return undefined;
+  const listed = message.slice(0, message.indexOf("; known global tools"));
+  const names = [...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+  return names.length > 0 ? names : undefined;
+}
+
+/**
+ * restrict 作用域缺工具的指向性报错包装（bug 479e3ec9 第一半）：spawn 抛 unknown 时在
+ * 原始报错后追加——当前会话子会话工具作用域缺哪些工具名（restrict 报文可解析 = 精确
+ * 名表；否则回落 allow 全表）+ 一句可行动提示。非 restrict 类错误原样返回零变化。
+ */
+function enrichRestrictScopeFailure(cause: unknown, allow: readonly string[] | undefined): unknown {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const missing = unknownToolNamesFromRestrictError(message) ?? (message.includes("tools.restrict()") ? allow : undefined);
+  if (missing === undefined || missing.length === 0) return cause;
+  const hint =
+    `worker tool filter allow contains ${missing.length} tool name(s) not available in this session's ` +
+    `subagent tool scope: [${missing.join(", ")}] — these tools are not restrictable in the current session's ` +
+    `subagent scope (the session's tool scope lacks them). Action: re-dispatch from a session whose tool ` +
+    `scope includes them (e.g. the main session), or narrow the worker tool filter to the session's ` +
+    `restrictable tool set.`;
+  return new Error(`${message} ${hint}`);
+}
+
+/**
+ * spawn 未启动认领退回（bug 479e3ec9 第二半）：spawnClaimed 失败径（worker 未真正启动）
+ * 把认领退回 pending 可重领。releaseClaim 缺席/抛错 = fail-soft（退回失败不遮蔽原失败
+ * DTO——防线照常计数，任务留 in_progress 走幂等重入旧径）。
+ */
+async function releaseClaimQuietly(
+  deps: DispatchCoreDeps,
+  scope: DispatchChainScope,
+  task: { readonly slug: string; readonly localId: string },
+  cause: unknown,
+): Promise<void> {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  try {
+    await deps.tasks.releaseClaim({
+      projectKey: scope.projectId,
+      sessionId: scope.sessionId,
+      taskRef: { slug: task.slug, localId: task.localId },
+      reason: `worker spawn failed (worker never started): ${detail.slice(0, 200)}`,
+    });
+  } catch {
+    // 退回失败 fail-soft（旧 stub / 域写故障——不遮蔽 spawn 失败主因）
+  }
+}
+
 // ─────────────────────────── 阶段二：spawn（组装 + spawn + 事件） ───────────────────────────
 
 /** spawn 阶段返回（ok = 句柄直持——发布即回，result 阻塞至终态；失败 = 防线 DTO 或 halted） */
@@ -493,6 +548,7 @@ export async function spawnClaimed(
     // persona 由 claim 阶段合成（S2a 组成矩阵）——此处仅透传
     agentOptions = await reconcileWorkerReasoning(route.agentOptions, deps.resolveModelReasoning);
   } catch (cause) {
+    await releaseClaimQuietly(deps, options.scope, task, cause);
     return { ok: false, failure: spawnFailed(task.slug, taskKey, cause) };
   }
 
@@ -512,7 +568,12 @@ export async function spawnClaimed(
       ...(options.workspaceCwd !== undefined ? { workspaceCwd: options.workspaceCwd } : {}),
     });
   } catch (cause) {
-    return { ok: false, failure: spawnFailed(task.slug, taskKey, cause) };
+    // bug 479e3ec9 两半：restrict unknown → 指向性报错（缺名清单 + 行动提示）；
+    // worker 未真正启动 → 认领退回可重领（既有幂等重入径的 halt 后悬死修正——
+    // worker 已启动后的失败归阶段三 settle 径，不经此处）。
+    const enriched = enrichRestrictScopeFailure(cause, toolFilter.allow);
+    await releaseClaimQuietly(deps, options.scope, task, enriched);
+    return { ok: false, failure: spawnFailed(task.slug, taskKey, enriched) };
   }
   // 来源任务登记（fix-bug——recordBug 的 source_task_id 派发上下文注入源；结算核注销）
   rememberWorkerSourceTask(handle.workerSessionId, task.taskId);

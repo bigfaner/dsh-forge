@@ -364,6 +364,7 @@ export type TasksWhitelistCoverage = AssertNever<
     | 'latestSettlementsByTask'
   | 'matchAcSettlements'
 | 'reviewTaskAc' // ac-projection-alignment-and-review §2.3：主会话 AC 复核动词——工具面专属，无 renderer/main 代理消费面
+| 'releaseClaim' // spawn 未启动认领退回（bug 479e3ec9）——dispatch-core spawnClaimed 失败径内部消费，无 renderer/main 代理消费面
   >
 >
 
