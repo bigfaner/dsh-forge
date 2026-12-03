@@ -424,7 +424,7 @@ function registerStopDagTasksCommand(
  * /forge-schedule 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
  * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
  * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
- * 接力消息；stop 分支与问询由后续任务交付）。
+ * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面；问询由后续任务交付）。
  */
 function registerForgeScheduleCommand(
   ctx: unknown,
@@ -449,6 +449,9 @@ function registerForgeScheduleCommand(
       createForgeScheduleDefinition({
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         ...(onChainCreated !== undefined ? { onChainCreated } : {}),
+        // stop 分支读缝（forge-schedule-command/4——投影句柄 + owner 会话锚现查不缓存）
+        chainOf: () => forgeScheduleProjectionHandleOf(),
+        sessionAnchorOf: () => chainOwnerSessionOf(),
       }),
     );
     diag("[task-loop] /forge-schedule 指令经官方 ctx.commands.register 注册", "info");

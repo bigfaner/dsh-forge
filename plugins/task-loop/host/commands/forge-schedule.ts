@@ -1,16 +1,20 @@
-// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2；任务 3 只做
-// 建链主径）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
+// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2；任务 3 建链主径 +
+// 任务 4 stop 分支）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
 // 给定选中的 spec 顺序后写 forge/schedule created 事件（chainId = UUID，写入经
 // schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
 // 经 agent.steer 向会话排一条用户消息（循 /forge-spec handler 的 forgeSpecUserMessage
 // 先例——由主会话按接力指示启动链头）。handler 不启动循环（已裁决）。
-// stop 分支由后续任务交付——本任务对 stop 给最小占位回执；空输入走问询建链（任务 5）：
-// 候选过滤与分组排列落 schedule/questions.ts（已批准 ∧ 无 retro-done；执行顺序跟随排列）。
+// stop 分支：经投影读缝（chainOf + 会话锚）现查当前链头与是否未结束——未结束写
+// stopped 事件（reason = schedule-stopped-by-command），已写过（open=false）不重复写；
+// 只写事件与回执，不触达任务循环的任何停止面；无活跃编排回执说明；投影缝缺席 error
+// 回执零事件。空输入走问询建链（任务 5）：候选过滤与分组排列落 schedule/questions.ts
+// （已批准 ∧ 无 retro-done；执行顺序跟随排列）。
 import { FORGE_SCHEDULE_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
-import { appendForgeScheduleEvent } from "../schedule/projection.js";
+import { appendForgeScheduleEvent, type ForgeScheduleState } from "../schedule/projection.js";
 import { askSpecSelection, type MultiSelectAskFace, type ScheduleQuestionsDeps } from "../schedule/questions.js";
 import type { HandoffSessionFace } from "../progress/index.js";
 import type { ForgeCommandDefinition, ForgeCommandInvocation, ForgeCommandResult, ForgeDiagEmitFace } from "../faces.js";
+import { emitForgeDiag } from "../faces.js";
 
 /** 指令名（无前导斜杠——官方 CommandDefinition.name 口径） */
 export const FORGE_SCHEDULE_COMMAND_NAME = "forge-schedule";
@@ -23,13 +27,21 @@ export const FORGE_SCHEDULE_DESCRIPTION =
 export const FORGE_SCHEDULE_INPUT_HINT =
   "直接回车从已批准的 spec 中多选建链编排；输入 stop 停止编排。示例：/forge-schedule（建链）、/forge-schedule stop（停止编排）";
 
-/** stop 分支最小占位回执（stop 分支由后续任务交付） */
-export const STOP_PLACEHOLDER_TEXT = "编排停止分支尚未启用——stop 分支将由后续任务交付";
+/** stop 写入的停止原因（载荷 reason 值域成员——schedule/projection.ts FORGE_SCHEDULE_STOP_REASONS 同源） */
+export const FORGE_SCHEDULE_STOP_REASON_BY_COMMAND = "schedule-stopped-by-command";
 
 /** 空输入最小占位回执（问询缝未接 = 行为零变化降级——缝接线后不再出现） */
 export const EMPTY_INPUT_PLACEHOLDER_TEXT = "spec 多选问询尚未启用——请带 spec 顺序执行：/forge-schedule <slug…>";
 
-/** handler 依赖（装配方注入；链读缝等由后续任务按设计 §2 补齐） */
+/** stop 回执：无活跃编排（含已写过 stopped 的幂等径——同一文案说明无可停止对象） */
+export const STOP_NOTHING_ACTIVE_TEXT = "当前没有可停止的编排——没有活跃编排，或编排已经停止";
+
+/** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
+export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
+
+/**
+ * handler 依赖（装配方注入；链读缝等由后续任务按设计 §2 补齐）
+ */
 export interface ForgeScheduleDeps {
   /** 诊断发射缝（事件写入失败 warn 留痕走 diag 面） */
   readonly diag?: ForgeDiagEmitFace;
@@ -42,6 +54,16 @@ export interface ForgeScheduleDeps {
    * 的 stateOf 会话锚；host/index.ts 装配闭包承接持有。缺席 = 不捕获，钩子径零判定降级）。
    */
   readonly onChainCreated?: (session: HandoffSessionFace) => void;
+  /**
+   * 投影句柄读缝（stop 分支消费——现查不缓存，AGENTS 1.6；句柄未就绪/缝缺席 =
+   * stop 回执报错、零事件写入）。
+   */
+  readonly chainOf?: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
+  /**
+   * 链 owner 会话锚读缝（stop 分支的 stateOf 会话参数备选——调用会话缺席时兜底；
+   * 缺席 = 视同无活跃编排）。
+   */
+  readonly sessionAnchorOf?: () => unknown;
 }
 
 /** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
@@ -80,9 +102,62 @@ function slugsOf(rawInput: string): readonly string[] {
     .filter((slug) => slug !== "");
 }
 
+/** stop 回执（链已停止——列链 id 与编排清单；文案说明任务循环不受影响） */
+function chainStoppedReceipt(chainId: string, slugs: readonly string[]): string {
+  return [
+    `编排链已停止（${chainId}，节点 ${slugs.join(" → ")}）。`,
+    "只停止了编排推进——正在运行的任务循环不受影响。",
+  ].join("\n");
+}
+
+/**
+ * stop 分支（只写事件与回执——不触达任务循环的任何停止面）：
+ *   1. 投影读缝现查（chainOf——句柄未就绪/缝缺席 = error 回执、零事件）；
+ *   2. 会话锚：调用会话（agent.session）优先，缺席兜底 deps.sessionAnchorOf——双缺席
+ *      视同无活跃编排回执（stateOf 是本会话语义：无锚即无本会话编排可读）；
+ *   3. stateOf 抛错 = error 回执 + warn 留痕（fail-soft 不外溢）；
+ *   4. 链 open 为假（已写过 stopped / 本会话无编排）→ 无活跃编排回执，不重复写；
+ *   5. 未结束 → appendForgeScheduleEvent 单点写 stopped（reason =
+ *      schedule-stopped-by-command）+ 回执确认。
+ */
+async function runStop(
+  deps: ForgeScheduleDeps,
+  session: HandoffSessionFace | undefined,
+): Promise<ForgeCommandResult> {
+  const handle = deps.chainOf?.();
+  if (deps.chainOf === undefined || handle === undefined) {
+    return { kind: "error", text: STOP_SEAM_MISSING_TEXT };
+  }
+  const anchor = session ?? deps.sessionAnchorOf?.();
+  if (anchor === undefined) {
+    return { kind: "success", text: STOP_NOTHING_ACTIVE_TEXT };
+  }
+  let state: ForgeScheduleState;
+  try {
+    state = handle.stateOf(anchor);
+  } catch (cause) {
+    emitForgeDiag(deps.diag, {
+      level: "warn",
+      event: "forge-schedule",
+      message: `stop 分支投影读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+      ...(session !== undefined ? { sessionId: session.id } : {}),
+    });
+    return { kind: "error", text: "编排停止失败：编排状态读取异常，未写任何事件（可重试 /forge-schedule stop）" };
+  }
+  if (!state.open || state.chainId === null) {
+    return { kind: "success", text: STOP_NOTHING_ACTIVE_TEXT };
+  }
+  appendForgeScheduleEvent(
+    session,
+    { action: "stopped", chainId: state.chainId, slugs: state.slugs, reason: FORGE_SCHEDULE_STOP_REASON_BY_COMMAND },
+    deps.diag,
+  );
+  return { kind: "success", text: chainStoppedReceipt(state.chainId, state.slugs) };
+}
+
 /**
  * handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息）：
- * - 输入 trim 后恰为 stop（大小写不敏感）→ 最小占位回执（零事件零 steer，后续任务交付）；
+ * - 输入 trim 后恰为 stop（大小写不敏感）→ stop 分支（runStop）；
  * - 空输入 → 最小占位回执（问询由后续任务交付）；
  * - 其余输入 = 选中的 spec 顺序 → 写 created 事件 + 回执顺序 + agent.steer 排消息。
  */
@@ -94,7 +169,7 @@ export function createForgeScheduleHandler(
     // agent 结构化鸭子读（session / steer——零上游 import）
     const duck = agent as ForgeScheduleAgentDuck | undefined;
     if (input.toLowerCase() === "stop") {
-      return { kind: "success", text: STOP_PLACEHOLDER_TEXT };
+      return await runStop(deps, duck?.session);
     }
     if (input === "") {
       // 问询缝未接 = 行为零变化占位降级（dispatch chainGate 缺席同径）

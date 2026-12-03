@@ -1,18 +1,21 @@
-// /forge-schedule 指令测试（forge-schedule-command/3——建链主径）：
+// /forge-schedule 指令测试（forge-schedule-command/3 建链主径 + /4 stop 分支）：
 // 指令定义文本 pin（描述 + input.hint 含建链与 stop 示例）、建链径（created 事件 +
-// 回执顺序 + agent.steer 排消息）、stop 与空输入最小占位回执（零副作用）。
-// 替身只落测试目录：session append spy + steer spy。
+// 回执顺序 + agent.steer 排消息）、stop 分支（读缝读编排态 → 未结束写 stopped 事件
+// reason=schedule-stopped-by-command；已写过不重复写；无活跃编排回执说明；投影缝
+// 缺席 error；零循环停止面触达）、空输入占位回执。
+// 替身只落测试目录：session append spy + steer spy + 投影句柄桩。
 import { describe, expect, it } from "vitest";
 import {
   FORGE_SCHEDULE_COMMAND_NAME,
   FORGE_SCHEDULE_DESCRIPTION,
   FORGE_SCHEDULE_INPUT_HINT,
-  STOP_PLACEHOLDER_TEXT,
+  FORGE_SCHEDULE_STOP_REASON_BY_COMMAND,
   EMPTY_INPUT_PLACEHOLDER_TEXT,
   createForgeScheduleDefinition,
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
 } from "../../host/commands/forge-schedule.js";
+import type { ForgeScheduleState } from "../../host/schedule/projection.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -45,7 +48,7 @@ function depsOf(diagWarns: unknown[] = []): ForgeScheduleDeps {
   } as ForgeScheduleDeps;
 }
 
-const invocationOf = (agent: unknown, rawInput = "") => ({ agent, rawInput });
+const invocationOf = (agent: unknown, rawInput = "") => ({ agent, rawInput }) as import("../../host/faces.js").ForgeCommandInvocation;
 
 describe("/forge-schedule 指令定义文本", () => {
   it("定义 pin：名称/描述/输入提示含建链与 stop 示例", () => {
@@ -121,18 +124,113 @@ describe("/forge-schedule 建链主径", () => {
   });
 });
 
-describe("/forge-schedule 占位分支", () => {
-  it("输入 stop = 最小占位回执、零事件零 steer", async () => {
+describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
+  /** 投影句柄桩：stateOf 返回受控编排状态 */
+  function handleOf(state: ForgeScheduleState): { stateOf(session: unknown): ForgeScheduleState } {
+    return { stateOf: () => state };
+  }
+  /** 带投影读缝的 deps（编排状态受控；withAnchor = 注入链 owner 会话锚读缝） */
+  function stopDepsOf(state: ForgeScheduleState, diagWarns: unknown[] = [], opts: { readonly withAnchor?: boolean } = {}): ForgeScheduleDeps {
+    return {
+      diag: (payload: unknown) => void diagWarns.push(payload),
+      chainOf: () => handleOf(state),
+      ...(opts.withAnchor === true
+        ? { sessionAnchorOf: () => ({ id: "owner-sess" }) }
+        : {}),
+    } as ForgeScheduleDeps;
+  }
+
+  it("链未结束：写 action=stopped 事件（reason=schedule-stopped-by-command）、回执确认、零 steer", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(depsOf());
+    const handler = createForgeScheduleHandler(
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha", "beta"], open: true }),
+    );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "stop"));
     expect(result.kind).toBe("success");
-    expect(result.text).toContain(STOP_PLACEHOLDER_TEXT);
+    expect(appends).toHaveLength(1);
+    const event = appends[0]!;
+    expect(event.type).toBe("forge/schedule");
+    const payload = event.data as { action: string; chainId: string; slugs: readonly string[]; reason: string };
+    expect(payload.action).toBe("stopped");
+    expect(payload.chainId).toBe("chain-1");
+    expect(payload.slugs).toEqual(["alpha", "beta"]);
+    expect(payload.reason).toBe(FORGE_SCHEDULE_STOP_REASON_BY_COMMAND);
+    expect(payload.reason).toBe("schedule-stopped-by-command");
+    // 只写事件与回执——不排任何会话消息
+    expect(steered).toHaveLength(0);
+    expect(result.text).toContain("chain-1");
+    expect(result.text).toContain("已停止");
+  });
+
+  it("已写过 stopped（open=false）：不重复写入、回执说明没有可停止的编排", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: false }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "  STOP  "));
+    expect(result.kind).toBe("success");
     expect(appends).toHaveLength(0);
+    expect(result.text).toContain("没有可停止的编排");
     expect(steered).toHaveLength(0);
   });
 
+  it("投影状态无活跃编排（open=false）：回执说明没有可停止的编排、零事件", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(
+      stopDepsOf({ chainId: null, slugs: [], open: false }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(0);
+    expect(result.text).toContain("没有可停止的编排");
+  });
+
+  it("投影缝缺席（chainOf 未注入/句柄未就绪）：error 回执、零事件写入", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(depsOf());
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
+    expect(result.kind).toBe("error");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("会话锚与调用会话双缺席：回执说明没有可停止的编排、零事件", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const deps = stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: true });
+    const handler = createForgeScheduleHandler(deps);
+    const result = await handler(invocationOf(agentFace(undefined, []), "stop"));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(0);
+    expect(result.text).toContain("没有可停止的编排");
+  });
+
+  it("投影读取抛错：error 回执 + warn 诊断、零事件（fail-soft 不外溢）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const diagWarns: unknown[] = [];
+    const handler = createForgeScheduleHandler({
+      diag: (payload: unknown) => void diagWarns.push(payload),
+      chainOf: () => ({ stateOf: () => { throw new Error("boom"); } }),
+    } as ForgeScheduleDeps);
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
+    expect(result.kind).toBe("error");
+    expect(appends).toHaveLength(0);
+    expect(diagWarns.some((p) => (p as { event?: string }).event === "forge-schedule")).toBe(true);
+  });
+
+  it("stop 不触达任务循环停止面：deps 未给任何 driver/stop 面，写入路径只经 session.append（承重用例 11）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: true }),
+    );
+    // ForgeScheduleDeps 不含任何循环停止依赖——类型面即边界；此处只断言写入行为
+    await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
+    expect(appends).toHaveLength(1);
+    expect((appends[0]!.data as { action: string }).action).toBe("stopped");
+  });
+});
+
+describe("/forge-schedule 占位分支", () => {
   it("空输入 = 最小占位回执、零事件零 steer", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
