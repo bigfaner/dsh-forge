@@ -175,6 +175,15 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     expect(text.indexOf('eee')).toBeLessThan(text.indexOf('├─ zzz'))
   })
 
+  it('条目数并列：保留集按域路径字典序选取，不依赖输入行序', () => {
+    // 6 个子域条目数全等——并列时字典序最后的 fff 被裁；输入逆序给出以证明不依赖上游行序
+    const children = ['fff', 'eee', 'ddd', 'ccc', 'bbb', 'aaa'].map((leaf) => row(`t/${leaf}`, 5))
+    const text = renderKnowledgeDomainsSection([row('t', 30), ...children])
+    expect(text).toContain('├─ eee')
+    expect(text).not.toContain('fff')
+    expect(text).toContain('… 还有 1 个子域')
+  })
+
   it('条目数序与路径序错位：顶层域与保留子域均按域路径字典序显示', () => {
     // 顶域 zzz 条目数最多、aaa 最少——显示仍按路径序 aaa → zzz；各子域同理
     const text = renderKnowledgeDomainsSection([

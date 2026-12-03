@@ -96,7 +96,7 @@ function childLineOf(row: DomainIndexRow, isLast: boolean): string {
 function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[]): string[] {
   const quota = KNOWLEDGE_DOMAINS_ROWS_PER_TOP - 1 // 主行占 1
   const kept = [...descendants]
-    .sort((a, b) => b.entryCount - a.entryCount) // 截断先于排序：按条目数选取保留者
+    .sort((a, b) => b.entryCount - a.entryCount || (a.domainPath < b.domainPath ? -1 : 1)) // 截断先于排序：按条目数选取保留者，并列按路径字典序
     .slice(0, quota)
     .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1)) // 显示按域路径字典序
   const hidden = descendants.length - kept.length
