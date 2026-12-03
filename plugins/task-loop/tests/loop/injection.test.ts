@@ -674,7 +674,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
       '② 复盘与沉淀（无阻塞项即做）',
-      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
       '③ 呈报',
@@ -716,7 +716,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
       '② 复盘与沉淀（无阻塞项即做）',
-      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
       '③ 呈报',
@@ -756,7 +756,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
       '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
       '② 复盘与沉淀（无阻塞项即做）',
-      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。',
+      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
       '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
       '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
       '③ 呈报',
@@ -769,6 +769,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
     expect(text).toContain('- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。')
     expect(text).toContain('- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。')
+    expect(text).toContain('list_tasks 查到的带源任务的任务及其处置记录，逐任务归因')
   })
 
   it('runtimeDir 登记：S4 复盘行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
@@ -777,8 +778,9 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }),
       'awaiting',
     )
-    const expectedLine = `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志。`
+    const expectedLine = `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。`
     expect(text.split('\n')).toContain(expectedLine)
+    expect(text).toContain('list_tasks 查到的带源任务的任务及其处置记录，逐任务归因')
     expect(text).toContain(join(runtimeDir, 'dispatch.jsonl'))
     expect(text).not.toContain('task_loop.task_dir')
     expect(text).not.toMatch(/<[^<>\n]+>/)

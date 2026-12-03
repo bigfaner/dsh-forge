@@ -327,9 +327,9 @@ const S4_REPORT_LINE =
  */
 function s4RetroInputLineOf(runtimeDir: string | undefined): string {
   if (runtimeDir === undefined) {
-    return "- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志。";
+    return "- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。";
   }
-  return `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志。`;
+  return `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。`;
 }
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
