@@ -21,7 +21,8 @@ import { closeApp, launchHost } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { registerProject } from '../support/rpc.js'
 import { rmDirBestEffort } from '../support/cleanup.js'
-import { COMPOSER_INPUT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { COMPOSER_INPUT, SESSION_TREE_ROW, SIDEBAR_LIST_AREA, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { workspaceRowOfProject } from '../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -116,7 +117,7 @@ test('远程配对→监控→审批旅程：默认关→开启(待重启)→重
     expect(offReach.reachable, `远程关闭：外部地址 ${lanUrl} 不可达（${offReach.detail}）`).toBe(false)
 
     const project = await registerProject(page, join(root, '远'), '远程旅项目')
-    await expect(page.locator('[data-dswf-project]').first(), '注册项目行收敛').toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, project), '注册项目行收敛').toBeVisible({ timeout: 30_000 })
 
     // ── 旅程①桌面开启远程（fix-3：写产品自有配置——重启生效形态）──
     await page.locator(REMOTE_ENTRY).click()
@@ -164,8 +165,8 @@ test('远程配对→监控→审批旅程：默认关→开启(待重启)→重
     await expect(page.locator('.dswf-rview-list, .dswf-rview-empty').first(), '进度列表/空态在场').toBeAttached({ timeout: 15_000 })
     // 暴露面边界：无完整工作台能力（无会话对话/知识库/文档入口）
     await expect(page.locator('[data-dswf-workbench]'), '无工作台').toHaveCount(0)
-    await expect(page.locator('[data-dswf-sidebar], .dswf-sidebar-wide, .dswf-sidebar-rail'), '无侧栏导航').toHaveCount(0)
-    await expect(page.locator('[data-dswf-session]'), '无会话行/入口').toHaveCount(0)
+    await expect(page.locator(`${SIDEBAR_LIST_AREA}, [data-slot="sidebar.workspaces"]`), '无侧栏导航（官方侧栏容器族）').toHaveCount(0)
+    await expect(page.locator(SESSION_TREE_ROW), '无会话行/入口（官方会话行）').toHaveCount(0)
     await expect(page.locator(COMPOSER_INPUT), '无对话 composer').toHaveCount(0)
     const bodyText = await page.locator('body').innerText()
     expect(bodyText, '受限页无知识库入口文案').not.toContain('知识库')
@@ -176,7 +177,7 @@ test('远程配对→监控→审批旅程：默认关→开启(待重启)→重
       await page.goto(`${origin}/?forgeRemote=1${route}`)
       await expect(page.locator('.dswf-rview-title'), `${route} 路由态仍受限单页标题`).toHaveText('任务进度', { timeout: 15_000 })
       await expect(
-        page.locator('[data-dswf-workbench], [data-dswf-sidebar], [data-dswf-session]').first(),
+        page.locator(`[data-dswf-workbench], ${SIDEBAR_LIST_AREA}, ${SESSION_TREE_ROW}`).first(),
         `${route} 路由态无任何工作台/侧栏/会话元素`,
       ).toHaveCount(0)
     }

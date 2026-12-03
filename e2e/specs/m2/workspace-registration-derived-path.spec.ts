@@ -49,7 +49,8 @@ import { closeApp, launchHost, type Launched } from '../../support/launch.js'
 import { forgeInvoke } from '../../support/rpc.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { openAddProjectViaHeroMenu, enterDir, dirRow, fixtureDirSegments, pickerStartRoot } from '../../support/navigation.js'
-import { AP_ANY, CTA_ADD_PROJECT, DSR_DIR, DSR_ERROR, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, addProjectPhase, dsrOf, projectRowOf, rfBrowsing, rfIssue } from '../../support/anchors.js'
+import { AP_ANY, CTA_ADD_PROJECT, DSR_DIR, DSR_ERROR, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, addProjectPhase, dsrOf, rfBrowsing, rfIssue } from '../../support/anchors.js'
+import { workspaceRowOfProject } from '../../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -116,7 +117,7 @@ test('@web-e2e @m2 注册派生·冒烟：选目录 → 派生行四面一致 �
     const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list')
     const row = projects.find((p) => p.wsPath === wsDir)
     expect(row, '中央项目行在场（ws_path canonical）').toBeDefined()
-    await expect(page.locator(projectRowOf((row as ProjectSummary).id)).first(), '侧栏项目树行在场').toBeVisible({ timeout: 30_000 })
+    await expect(await workspaceRowOfProject(page, row as ProjectSummary), '侧栏项目树行在场').toBeVisible({ timeout: 30_000 })
     await forgeInvoke(page, FEATURES_CHANNELS.list, { projectId: (row as ProjectSummary).id })
     expect(existsSync(join(literal, 'forge.db')), '实际建库位置 = 表单呈现（SC2 ③——forge.db 恰在该路径）').toBe(true)
 

@@ -16,6 +16,7 @@ import { dismissOnboardingModals } from '../support/modals.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../support/dogfood.js'
 import { expect, test, type Page } from '@playwright/test'
 import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -168,11 +169,7 @@ test('bug 复现：hero 切换项目后首条消息发送（throwIfAborted 在�
     await page.locator('button[aria-label="选择工作区"]').first().click()
     await page.locator('.dswf-hero-picker-list').getByText('bugrep-a', { exact: false }).first().click()
     await expect(chip(page), 'hero worktree chip 未注入').toBeVisible({ timeout: 30_000 })
-    await page
-      .locator('.dswf-sidebar-project-row', { hasText: 'bugrep-a' })
-      .first()
-      .hover()
-    await page.locator('[data-dswf-project-action="new-session"]').first().click()
+    await startSessionInProject(page, { name: 'bugrep-a', wsPath: wsA })
     await snap(page, '01a-session-in-a.png')
 
     // ② 侧栏顶部「新会话」→ 新会话引导态（hero 草稿相位）→ 切换前先键入草稿（跨切换携带）

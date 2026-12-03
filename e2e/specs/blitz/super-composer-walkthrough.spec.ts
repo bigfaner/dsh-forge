@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../../support/official-stack-gate.js'
 import { closeApp, launchHost } from '../../support/launch.js'
-import { CONVERSATION_CONTENT, PROJECT_ROW_ANY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { selectWorkspaceViaChip, forgeInvoke } from '../../support/rpc.js'
@@ -588,5 +588,3 @@ test('@web-e2e @probe super-composer 真机取证走查（AC1/2/6/7 可达面 + 
   }
 })
 
-// 防 PROJECT_ROW_ANY 未用告警（保留导入以复用锚面）
-void PROJECT_ROW_ANY

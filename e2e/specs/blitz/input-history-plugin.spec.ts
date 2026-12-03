@@ -30,7 +30,8 @@ import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../../support/official-stack-gate.js'
 import { closeApp, launchHost, type Launched } from '../../support/launch.js'
-import { CONVERSATION_CONTENT, PROJECT_ROW_ANY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
+import { startSessionInProject } from '../../support/navigation.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { registerProject, selectWorkspaceViaChip } from '../../support/rpc.js'
@@ -205,19 +206,9 @@ test('@web-e2e @blitz input-history 壳缺省装载：boot 图行 + 翻阅/回�
     const wsDir2 = join(fixtureRoot2, 'ih-demo-2')
     mkdirSync(wsDir2, { recursive: true })
     await registerProject(page, wsDir2, 'ih-demo-2')
-    // 开会话径 = 侧栏项目行尾「在 ih-demo-2 新建会话」钮（fix-42 官方 startSession 面——hover 显现）
+    // 开会话径 = 官方 WorkspaceBrowser 行内新建会话（startSessionInProject——官方 startSession 面）
     // → blank 会话 hero 座位（bug-hero 先例：hero 相位 data-composer-input 在场可键入）
-    const ws2Row = page.locator(PROJECT_ROW_ANY).filter({ hasText: 'ih-demo-2' }).first()
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await ws2Row.hover({ timeout: 15_000 })
-        await ws2Row.getByRole('button', { name: /新建会话/ }).last().click({ timeout: 10_000 })
-        break
-      } catch (error) {
-        if (attempt >= 2) throw error
-        await page.waitForTimeout(3_000)
-      }
-    }
+    await startSessionInProject(page, { name: 'ih-demo-2', wsPath: wsDir2 })
     await page.waitForTimeout(3_000)
     await page.screenshot({
       path: 'D:\\software\\dsh-forge\\data\\forge-workspaces\\Z-project-dsh-dsh-forge@dadf6b04\\logs\\composer-input-history-plugin\\1.5\\001-shell-e2e\\ws2-after-newsession.png',

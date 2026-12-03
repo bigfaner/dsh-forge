@@ -52,7 +52,7 @@ import {
 } from '../../support/replay/dogfood-record.js'
 import { findFixtureSession, waitForSessionEvents } from '../../support/session-files.js'
 import { awaitNoLateModals, newBlankSession } from '../../support/m3.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, OV_TASK_PANEL, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovRowOf } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT, OV_TASK_PANEL, SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovRowOf } from '../../support/anchors.js'
 import { writeReplayPlan, type ReplayPlan } from '../../../plugins/task-loop/host/spawn/seam.js'
 import { projectKeyOf } from '../../support/project-key.js'
 
@@ -146,13 +146,14 @@ async function dispatchViaCommand(
   cmd: { run(line: string, agentId: string): Promise<void> },
   feature: string,
 ): Promise<void> {
-  let agentId = await page.locator('[data-dswf-session]').first().getAttribute('data-dswf-session')
-  if (agentId === null || agentId === '') {
+  const rowKey = await page.locator(SESSION_TREE_ROW).first().getAttribute('data-row-key')
+  let agentId = rowKey !== null && rowKey !== '' ? rowKey.slice('session:'.length) : ''
+  if (agentId === '') {
     agentId = await page.locator(CONVERSATION_CONTENT).first().getAttribute('data-conversation-session')
   }
   expect(agentId, '活跃会话身份在场（commands/execute agentId）').toBeTruthy()
   // 会话行显式激活 + composer 活 agent 门（walk14 配方——命令派发前置）
-  const row = page.locator(`[data-dswf-session="${String(agentId)}"]`).first()
+  const row = page.locator(`[data-row-key="session:${String(agentId)}"]`).first()
   await row.click({ timeout: 15_000 }).catch(() => undefined)
   await expect(page.locator('[data-composer-input]').last(), '会话 composer 可用（活 agent）').toBeEnabled({ timeout: 30_000 })
   await cmd.run(`/run-dag-tasks ${feature}`, agentId as string)

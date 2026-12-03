@@ -164,7 +164,7 @@ test('4.2·飞轮 6 步链：注册 → 会话 → agent 召回 → 事件落库
     const readAt = Math.min(...readGroups.map((g) => Date.parse(g.createdAt)))
     expect(readAt, 'read 晚于 search（多步链次序）').toBeGreaterThanOrEqual(firstSearchAt)
     // 左栏会话行（官方口径：blank 期不显示，回合完成后入列——dsh 账本实时读）
-    const sessionRow = page.locator(`[data-dswf-session="${sessionId}"]`).first()
+    const sessionRow = page.locator(`[data-row-key="session:${sessionId}"]`).first()
     await expect(sessionRow, '会话行入列（非 blank——账本实时读）').toBeVisible({ timeout: 60_000 })
 
     // 真实轨迹可查（SC10 e2e 断言载体）：会话持久化文件的 tool/call 轨迹 + system/message 提示词

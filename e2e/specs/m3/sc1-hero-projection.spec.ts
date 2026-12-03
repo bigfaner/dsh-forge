@@ -23,7 +23,7 @@ import { registerProject, selectWorkspaceViaChip } from '../../support/rpc.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { findFixtureSession, waitForSessionEvents } from '../../support/session-files.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, sessionRowOf } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
 import { awaitPresetHeaderLabel, awaitSeatLabel, seatPresent, seatRoot, selectPreset } from '../../support/m3.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
@@ -110,7 +110,7 @@ test('@web-e2e @m3 SC1·hero 投影四断言：座位在场/中文直出 order 1
     const relaunched = await launchHost({ userData, collectConsole: true })
     launched = relaunched
     const page2 = relaunched.page
-    const row = page2.locator(sessionRowOf(sessionId)).first()
+    const row = page2.locator(`[data-row-key="session:${sessionId}"]`).first()
     await expect(row, '复启后会话行在场（账本持久）').toBeVisible({ timeout: 60_000 })
     await row.click()
     await expect(page2.locator(CONVERSATION_CONTENT).first(), '会话转录恢复').toBeVisible({ timeout: 30_000 })

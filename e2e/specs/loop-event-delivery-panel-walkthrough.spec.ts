@@ -1,8 +1,8 @@
 // loop-event-delivery 1.17 —— web 悬浮进度流面板（DispatchEventsPanel）真机走查（fix-3 改道 RPC 驱动）：
 // 真实派发循环会话驱动 forge/progress 事件 → 投影键 forge-dispatch-events fold → 面板任务轨行 +
 // head/统计条真机呈现。配方（GUI 直通终态）：
-//   注册 = RPC 直注（forge:projects/register）；建会话 = 官方 GUI（项目行尾新会话钮
-//   startSession(workspaceId)——binding-derivation 官方直通）；循环启动 = 官方 commands HTTP
+//   注册 = RPC 直注（forge:projects/register）；建会话 = 官方 WorkspaceBrowser 行内新建会话
+//   （startSessionInProject——官方直通）；循环启动 = 官方 commands HTTP
 //   transport（POST /api/commands/execute 提交 /run-dag-tasks）；composer/dock 官方 GUI 入口
 //   在无人值守探针环境不可判读——记为环境局限，非产品缺陷判定面。
 // 断言：悬浮球两态/拖动、head（圆点/任务进度/live·不经模型）、任务轨行（rail+状态点+标题/备注+时间）、
@@ -19,7 +19,8 @@ import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/off
 import { launchHost, closeApp } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
-import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_EXPAND_BUTTON, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_TREE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 import { rmDirBestEffort } from '../support/cleanup.js'
 import { projectKeyOf } from '../support/project-key.js'
 
@@ -135,22 +136,20 @@ test('@web-e2e @loop-event-delivery 进度流面板真机走查（RPC 驱动）�
     expect(cookie, '会话 cookie 在场').not.toBe('')
     // 会话创建（binding-derivation 官方直通，WYSIWYG）：项目行尾新会话钮 = startSession(workspaceId)
     // ——fresh blank 仅选中者可见（官方口径），行出现即取 sessionId；弃 HTTP 线（不经页面无选中态）
-    await page.locator('[data-dswf-sidebar="wide"]', { has: page.locator(`[data-dswf-project="${project.id}"]`) }).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
-      await page.locator('button[aria-label="打开侧边栏"], button[title="打开侧边栏"]').first().click()
-      await expect(page.locator(`[data-dswf-project="${project.id}"]`).first()).toBeVisible({ timeout: 15_000 })
+    // 官方项目行 wide 态前置（rail 态树本体整域卸载——先展开侧栏再走官方建会话径）
+    await page.locator(WORKSPACE_TREE).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
+      await page.locator(SIDEBAR_EXPAND_BUTTON).first().click()
     })
-    await page.locator('.dswf-sidebar-project-row').first().hover()
-    await page.locator('[data-dswf-project-action="new-session"]').first().click({ force: true })
-    const sessionRow = page.locator(`[data-dswf-project="${project.id}"] [data-dswf-session]`).first()
+    const sessionRow = await startSessionInProject(page, project)
     await sessionRow.waitFor({ state: 'visible', timeout: 30_000 })
-    const sessionId = await sessionRow.getAttribute('data-dswf-session')
-    expect(sessionId, '会话描述（sessionId 在场）').toBeTruthy()
+    const sessionId = ((await sessionRow.getAttribute('data-row-key')) ?? '').slice('session:'.length)
+    expect(sessionId, '会话描述（sessionId 在场——官方行键与账本 id 同源）').toBeTruthy()
 
     // ── 打开会话（侧栏会话行）+ 官方 commands HTTP transport 驱动 /run-dag-tasks（fix-2 配方：
     // composer/dock 官方 GUI 入口在无人值守探针环境不可判读（insertText 零效果 = 发送钮
     // disabled 形态、dock 派发按钮缺席），记环境局限非产品断言面；零凭据 spawn 失败 →
     // 重试 ×3 → halt，循环事件链照常发射）──
-    await page.locator(`[data-dswf-session="${sessionId}"]`).first().click()
+    await sessionRow.click()
     await expect(page.locator('[data-composer-input]').last(), '会话 composer 可用（活 agent）').toBeEnabled({ timeout: 30_000 })
     // 官方 commands HTTP transport（POST /api/<method>——api-ref.jsonl wire 形：client-request 信封
     // + method + payload.args；args = commands.execute(agentId, line, submittedAttachments)）
@@ -264,7 +263,7 @@ test('@web-e2e @loop-event-delivery 进度流面板真机走查（RPC 驱动）�
       await expect(page.locator(DEP_BADGE), 'worker 子会话：悬浮球隐藏').toHaveCount(0)
       // 回父会话恢复悬浮球——best-effort（零凭据 halt 链可能封存 fixture 会话致父行离场；
       // 恢复面证据由折叠往返 + round-001 镜像实例真机取证承载）
-      const parentRow = page.locator(`[data-dswf-session="${sessionId}"]`).first()
+      const parentRow = page.locator(`[data-row-key="session:${sessionId}"]`).first()
       if ((await parentRow.count()) > 0) {
         await parentRow.evaluate((el) => (el as HTMLElement).click()).catch(() => undefined)
         await expect(page.locator(DEP_BADGE).first(), '回父会话恢复悬浮球').toBeVisible({ timeout: 15_000 }).catch(() => undefined)

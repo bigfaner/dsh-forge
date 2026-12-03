@@ -21,7 +21,8 @@ import { launchHost, closeApp, ROOT } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
 import { projectKeyOf } from '../support/project-key.js'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SIDEBAR_EXPAND_BUTTON, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_TREE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -94,9 +95,9 @@ async function scrollTranscriptBottom(page: Page): Promise<void> {
 async function reopenSession(page: Page, sessionId: string): Promise<void> {
   await page.reload()
   await page.waitForTimeout(6_000)
-  const r = page.locator(`[data-dswf-session="${sessionId}"]`).first()
+  const r = page.locator(`[data-row-key="session:${sessionId}"]`).first()
   if ((await r.count()) === 0) await page.waitForTimeout(5_000)
-  await page.locator(`[data-dswf-session="${String(sessionId)}"]`).first().click()
+  await page.locator(`[data-row-key="session:${String(sessionId)}"]`).first().click()
   await page.waitForTimeout(3_000)
 }
 
@@ -213,18 +214,16 @@ async function bootFixture(options: {
     await driver.call('forgeTasks', 'addTask', { projectKey, slug, title: t, type: 'doc' })
   }
   // 会话创建（binding-derivation 官方直通——项目行尾新会话钮 startSession(workspaceId)）
-  await page.locator('[data-dswf-sidebar="wide"]', { has: page.locator(`[data-dswf-project="${project.id}"]`) }).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
-    await page.locator('button[aria-label="打开侧边栏"], button[title="打开侧边栏"]').first().click()
-    await expect(page.locator(`[data-dswf-project="${project.id}"]`).first()).toBeVisible({ timeout: 15_000 })
+  // 官方项目行 wide 态前置（rail 态先展开侧栏）→ 官方行内新建会话（startSessionInProject）
+  await page.locator(WORKSPACE_TREE).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
+    await page.locator(SIDEBAR_EXPAND_BUTTON).first().click()
   })
-  await page.locator('.dswf-sidebar-project-row').first().hover()
-  await page.locator('[data-dswf-project-action="new-session"]').first().click({ force: true })
-  const sessionRow = page.locator(`[data-dswf-project="${project.id}"] [data-dswf-session]`).first()
+  const sessionRow = await startSessionInProject(page, project)
   await sessionRow.waitFor({ state: 'visible', timeout: 30_000 })
-  const sessionId = await sessionRow.getAttribute('data-dswf-session')
-  expect(sessionId, '会话描述（sessionId 在场）').toBeTruthy()
+  const sessionId = ((await sessionRow.getAttribute('data-row-key')) ?? '').slice('session:'.length)
+  expect(sessionId, '会话描述（sessionId 在场——官方行键与账本 id 同源）').toBeTruthy()
   meta.sessionId = sessionId
-  await page.locator(`[data-dswf-session="${String(sessionId)}"]`).first().click()
+  await sessionRow.click()
   await expect(page.locator('[data-composer-input]').last(), '会话 composer 可用（活 agent）').toBeEnabled({ timeout: 30_000 })
   const manifest = (await page.evaluate(() => {
     const forge = (globalThis as unknown as {

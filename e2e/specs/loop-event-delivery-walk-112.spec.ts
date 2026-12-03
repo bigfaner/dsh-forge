@@ -19,7 +19,8 @@ import { launchHost, closeApp } from '../support/launch.js'
 import { realCredentials, seedDshHome } from '../support/dogfood.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
-import { CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { CONVERSATION_CONTENT, SIDEBAR_EXPAND_BUTTON, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, WORKSPACE_TREE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 import { projectKeyOf } from '../support/project-key.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
@@ -214,22 +215,20 @@ test('@web-e2e @loop-event-delivery 1.12 真机走查：web 五项交互 + 消�
     const boot = await fetch(manifest.url, { redirect: 'manual' })
     const cookie = (boot.headers.get('set-cookie') ?? '').split(';')[0]
     expect(boot.status, '官方认证交换（303 + set-cookie）').toBe(303)
-    // 会话创建（binding-derivation 官方直通，WYSIWYG）：项目行尾新会话钮 = startSession(workspaceId)
+    // 会话创建（官方直通，WYSIWYG）：官方 WorkspaceBrowser 行内新建会话（startSessionInProject）
     // ——fresh blank 仅选中者可见（官方口径），行出现即取 sessionId；弃 HTTP 线（不经页面无选中态）
-    await page.locator('[data-dswf-sidebar="wide"]', { has: page.locator(`[data-dswf-project="${project.id}"]`) }).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
-      await page.locator('button[aria-label="打开侧边栏"], button[title="打开侧边栏"]').first().click()
-      await expect(page.locator(`[data-dswf-project="${project.id}"]`).first()).toBeVisible({ timeout: 15_000 })
+    // 官方项目行 wide 态前置（rail 态树本体整域卸载——先展开侧栏再走官方建会话径）
+    await page.locator(WORKSPACE_TREE).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(async () => {
+      await page.locator(SIDEBAR_EXPAND_BUTTON).first().click()
     })
-    await page.locator('.dswf-sidebar-project-row').first().hover()
-    await page.locator('[data-dswf-project-action="new-session"]').first().click({ force: true })
-    const sessionRow = page.locator(`[data-dswf-project="${project.id}"] [data-dswf-session]`).first()
+    const sessionRow = await startSessionInProject(page, project)
     await sessionRow.waitFor({ state: 'visible', timeout: 30_000 })
-    const sessionId = await sessionRow.getAttribute('data-dswf-session')
-    expect(sessionId, '会话描述（sessionId 在场）').toBeTruthy()
+    const sessionId = ((await sessionRow.getAttribute('data-row-key')) ?? '').slice('session:'.length)
+    expect(sessionId, '会话描述（sessionId 在场——官方行键与账本 id 同源）').toBeTruthy()
     meta.sessionId = sessionId
     console.log(`[walk112] sessionId = ${String(sessionId)}`)
 
-    await page.locator(`[data-dswf-session="${sessionId}"]`).first().click()
+    await sessionRow.click()
     await expect(page.locator('[data-composer-input]').last(), '会话 composer 可用（活 agent）').toBeEnabled({ timeout: 30_000 })
 
     // ── 启动真实派发循环（commands HTTP transport）──
@@ -454,7 +453,7 @@ test('@web-e2e @loop-event-delivery 1.12 真机走查：web 五项交互 + 消�
     await expect(page.locator(DEP_PANEL), 'worker 子会话：面板随所属会话隐藏').toHaveCount(0)
     await expect(page.locator(DEP_BADGE), 'worker 子会话：悬浮球隐藏').toHaveCount(0)
     await fullShot(page, join(WALKTHROUGH, 'web-worker-session-hidden.png'))
-    const parentRow = page.locator(`[data-dswf-session="${String(sessionId)}"]`).first()
+    const parentRow = page.locator(`[data-row-key="session:${String(sessionId)}"]`).first()
     let badgeRestored = false
     for (let i = 0; i < 3 && !badgeRestored; i++) {
       await parentRow.evaluate((el) => (el as HTMLElement).click()).catch(() => undefined)

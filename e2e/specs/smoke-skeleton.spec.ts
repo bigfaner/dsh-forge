@@ -25,7 +25,9 @@ import {
   CONVERSATION_HEADER,
   NAV_SHELL,
   RIGHTBAR_COLLAPSED,
-  SIDEBAR_ANY,
+  SESSION_TREE_ROW,
+  SIDEBAR_LIST_AREA,
+  SIDEBAR_WORKSPACE_HEADER,
   SIDEBAR_RIGHT_EXPAND,
   SIDEBAR_SHADOW_RETIRED,
   SIDEBAR_SHADOW_SKIP_NOTE,
@@ -35,6 +37,7 @@ import {
   rfField,
   workbenchOfView,
 } from '../support/anchors.js'
+import { workspaceRowOfProject } from '../support/navigation.js'
 
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 
@@ -96,10 +99,10 @@ test('骨架组·三区/视图互换/页签跟随（smoke L41–L66、L474、L68
     // ── 三区装配（smoke「三区布局(SC1)」组）──
     // L41 左栏渲染：官方 sidebar 壳在场（nav = 折叠/导航/快捷键白拿）+ 产品工作区面板
     await expect(page.locator(NAV_SHELL).first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator(SIDEBAR_ANY).first()).toBeVisible()
+    await expect(page.locator(SIDEBAR_LIST_AREA).first(), '官方左栏列表 seat 在场（workspace 面板）').toBeVisible()
     // L42 左栏构成（载体适配，台账 #2）：品牌/新会话 = 官方壳承继；知识库入口/项目树 = 产品面板
     await expect(page.locator(KNOWLEDGE_ENTRY).first()).toBeVisible()
-    await expect(page.locator('.dswf-sidebar-sectionlabel', { hasText: '项目' }).first()).toBeVisible()
+    await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方 workspace 段头（项目树区）').toBeVisible()
     // L44 默认中区 = 会话视图（M0 相位语义：hero = 首用替换呈现，否则会话视图；知识视图恒隐藏）
     // fix-7 定性收口（与 fix-25 hero 相位语义的矛盾）：view 镜像 = 官方面板态投影
     // （panel-model.centerViewOf——hero 相位产品 'dswf-hero' 面板替换呈现 → 镜像恒 'hero'），
@@ -129,7 +132,7 @@ test('骨架组·三区/视图互换/页签跟随（smoke L41–L66、L474、L68
     const l3 = await page.evaluate(() => {
       const rightbarCol = document.querySelector('[data-rightbar-col]')
       const officialRow = document.querySelector('#root nav[aria-label] button')
-      const entry = document.querySelector('.dswf-sidebar-session')
+      const entry = document.querySelector(SESSION_TREE_ROW)
       const cs = (el: Element | null) => (el ? getComputedStyle(el) : null)
       return {
         rightbarColWidth: cs(rightbarCol)?.width,
@@ -478,7 +481,7 @@ test('骨架组·hero 相位 + ⑤ 确认入库 + 已注册标记（前置 host 
     await expect(workbench).toHaveAttribute('data-dswf-phase', 'session', { timeout: 30_000 })
     await expect(page.locator('[data-dswf-hero]')).toHaveCount(0)
     // 落位证据 = 左栏项目树出现注册项目（M0 载体——原型 window.FORGE.db 直查的适配）
-    await expect(page.locator('.dswf-sidebar-project', { hasText: 'legacy-app' }).first()).toBeVisible({
+    await expect(await workspaceRowOfProject(page, { name: 'legacy-app', wsPath: legacyDir })).toBeVisible({
       timeout: 30_000,
     })
 

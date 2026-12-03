@@ -23,7 +23,8 @@ import { forgeInvoke, registerProject, selectWorkspaceViaChip } from '../../supp
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { findFixtureSession } from '../../support/session-files.js'
-import { COMPOSER_INPUT, SESSION_HEADER_ACTIONS, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, projectRowOf } from '../../support/anchors.js'
+import { COMPOSER_INPUT, SESSION_HEADER_ACTIONS, SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
+import { workspaceRowOfProject } from '../../support/navigation.js'
 import { createBridgeDriver, refetchOnce } from '../../support/replay/executor.js'
 import { projectKeyOf } from '../../../e2e/support/project-key.js'
 
@@ -63,8 +64,8 @@ test('@web-e2e @m2 5.2 SC6③：挂接双侧双源相异断言（sessionLinks �
     await composer.click()
     await page.keyboard.insertText('SC6③ 挂接双侧断言夹具消息（零凭据形态）')
     await page.keyboard.press('Enter')
-    const block = page.locator(projectRowOf(projectId))
-    await expect(block.locator('[data-dswf-session]'), '会话行入树（用户事件落地 = 非 blank）').toBeVisible({ timeout: 60_000 })
+    const row = await workspaceRowOfProject(page, project)
+    await expect(row.locator('xpath=ancestor::div[1]').locator(SESSION_TREE_ROW), '会话行入树（用户事件落地 = 非 blank）').toBeVisible({ timeout: 60_000 })
     // 零凭据形态：agent 失败可晚到挂载 API Key onboarding 模态（全屏 mask 拦指针）——先点掉
     await ensureNoBlockingDialog(page)
     const session = findFixtureSession(dshHome, WS_NAME)
