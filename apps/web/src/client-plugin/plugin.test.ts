@@ -422,14 +422,14 @@ describe('forgeClientPlugin 形状（cordis 插件面）', () => {
   })
 })
 
-describe('槽位路线 A 注册（AC1：品牌行内容洞位；sidebar.workspaces 顶替注册已迁 @dsh-forge/project——1.6）', () => {
-  it('品牌两洞位经 slots.inject 声明依赖；发布组件 + 影子优先级；诊断回填落座；sidebar.workspaces 壳零登记（fix-13 断言，1.6）', () => {
+describe('槽位路线 A 注册（AC1：品牌行内容洞位；sidebar.workspaces 影子登记已退役——sidebar-official-workspace-browser）', () => {
+  it('品牌两洞位经 slots.inject 声明依赖；发布组件 + 影子优先级；诊断回填落座；sidebar.workspaces 壳零登记（退役断言）', () => {
     const views = publishFakeViews()
     const { ctx, registers, injectedKeys } = fakeClientCtx()
     forgeClientPlugin().apply(ctx)
     expect(injectedKeys).toEqual([
-      // 1.6 注记：SIDEBAR_WORKSPACES_SLOT 注入随 sidebar.workspaces 顶替注册迁
-      // @dsh-forge/project（ui/sidebar-face.ts）——壳注入清单摘除该行。
+      // sidebar.workspaces 注入行随影子登记退役摘除（壳与插件两侧零登记——结构面 pin =
+      // tests/structure/web-shell.test.ts 的 registerSidebarFace 零引用断言）。
       SIDEBAR_BRAND_MARK_SLOT,
       SIDEBAR_BRAND_NAME_SLOT,
       // fix-13 注记（1.40）：SIDEBAR_FOOTER_ACTION_SLOT（手机远程入口）注入迁 project
@@ -440,10 +440,8 @@ describe('槽位路线 A 注册（AC1：品牌行内容洞位；sidebar.workspac
       // project bundle（ui/hero-picker-face.ts）——壳注入清单摘除该行。
       SHELL_OVERLAY_SLOT,
     ])
-    // fix-13 断言（1.6）：sidebar.workspaces 顶替注册迁 @dsh-forge/project bundle
-    // （ui/sidebar-face.ts——负优先级恒选胜语义 audit §6）——壳对 workspaces 洞位零登记
-    // （发布面零 ForgeSidebarSlot 键 + 零注册行）。
-    expect(registers.find((r) => r.key === SIDEBAR_WORKSPACES_SLOT)).toBeUndefined()
+    // sidebar.workspaces 影子登记已退役（ui/sidebar-face.ts + ui/sidebar/ 整删）——壳对
+    // workspaces 洞位零登记（源码零 registerSidebarFace 引用 = web-shell.test 结构断言面）。
     const mark = registers.find((r) => r.key === SIDEBAR_BRAND_MARK_SLOT)
     const name = registers.find((r) => r.key === SIDEBAR_BRAND_NAME_SLOT)
     expect(mark!.component).toBe(views.ForgeBrandMark)
@@ -783,7 +781,7 @@ describe('会话头挂接槽 + 悬浮面板（1.13 退役收口）', () => {
 });
 
 describe('fix-33 ⑥ 缝族对称性（桥/词典/标记的发布与撤销）', () => {
-  it('apply 中途抛错（首个洞位 inject 失败——fix-13 注记 1.45：dock pane.tab inject 缝已迁 @dsh-forge/project，首缝 = sidebar.workspaces）→ catch 补撤销：桥全局清空 + locale 词典撤销（死闭包不残留）', () => {
+  it('apply 中途抛错（首个洞位 inject 失败——fix-13 注记 1.45：dock pane.tab inject 缝已迁 @dsh-forge/project，首缝 = sidebar.brand.mark）→ catch 补撤销：桥全局清空 + locale 词典撤销（死闭包不残留）', () => {
     const marker = (globalThis as { __DSH_FORGE_CLIENT__?: unknown }).__DSH_FORGE_CLIENT__
     publishFakeViews()
     const base = fakeClientCtx()

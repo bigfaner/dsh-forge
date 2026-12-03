@@ -185,7 +185,6 @@ import { registerWorktreeDetailSection } from './detail-section/index.js'
 import {
   registerConversationToolFaces,
 } from './conversation-views-face.js'
-import { registerSidebarFace } from './sidebar-face.js'
 import { registerHeroPickerFace } from './hero-picker-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
@@ -368,15 +367,8 @@ export const projectClient = {
     } catch (error) {
       console.warn('[dsh-forge/project] overview dock face registration failed——降级不注册', error)
     }
-    // sidebar.workspaces 顶替（1.6 迁入——B 类顶替①：官方 WorkspaceBrowser 整段替换，
-    // 负优先级恒选胜语义 audit §6；项目列表五功能复刻，数据源 = forge.projects Typert；
-    // sessions/workspaces/uiWorkspace 服务经 ctx.get 现查，缺席 = 不注册官方保持）。
-    try {
-      const sidebar = registerSidebarFace(rec as never, slots)
-      console.info(`[dsh-forge/project] sidebar face registered=[${sidebar.registered.join(', ')}]`)
-    } catch (error) {
-      console.warn('[dsh-forge/project] sidebar face registration failed——降级不注册（官方 WorkspaceBrowser 保持）', error)
-    }
+    // sidebar.workspaces 影子登记已退役（sidebar-official-workspace-browser：ui/sidebar-face.ts
+    // 与 ui/sidebar/ 目录整删）——官方 WorkspaceBrowser 直渲左栏，插件侧零登记。
     // conversation.hero.workspace 顶替（1.7 B 类顶替②——官方 WorkspacePicker 弹层位替换，
     // 负优先级恒选胜语义 audit §5；hero 区项目 + worktree 双 select，数据源 = forgeProjects
     // Typert + 官方 workspaces 快照；workspaces/uiWorkspace 服务经 ctx.get 现查，缺席 =

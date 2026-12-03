@@ -15,7 +15,6 @@ import {
   SIDEBAR_BRAND_MARK_SLOT,
   SIDEBAR_BRAND_NAME_SLOT,
   SIDEBAR_SHADOW_PRIORITY,
-  SIDEBAR_WORKSPACES_SLOT,
 } from '../../apps/web/src/client-plugin/plugin.js'
 import {
   dshClientDecl,
@@ -115,8 +114,7 @@ describe('pin ③-5 dsh.client 声明（组合依赖常量面）', () => {
 })
 
 describe('pin ③-6 我方镜像兼容（apps/web client-plugin 槽位路线 A）', () => {
-  it('洞名常量 = 上游洞名（workspaces 替换目标 + 品牌行两内容洞）', () => {
-    expect(SIDEBAR_WORKSPACES_SLOT).toBe('sidebar.workspaces')
+  it('洞名常量 = 上游洞名（品牌行两内容洞；workspaces 洞名 pin 已随影子登记退役改锚上方官方契约面③-2——产品常量零侧零断言）', () => {
     expect(SIDEBAR_BRAND_MARK_SLOT).toBe('sidebar.brand.mark')
     expect(SIDEBAR_BRAND_NAME_SLOT).toBe('sidebar.brand.name')
   })

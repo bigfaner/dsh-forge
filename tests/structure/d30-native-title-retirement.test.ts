@@ -120,7 +120,6 @@ const PROJECT_UI = [
   join(ROOT, 'plugins/project/ui/add-project'),
   join(ROOT, 'plugins/project/ui/bug-refs'),
   join(ROOT, 'plugins/project/ui/dock-tabs'),
-  join(ROOT, 'plugins/project/ui/sidebar'),
   join(ROOT, 'plugins/knowledge/ui'),
 ]
 
@@ -161,26 +160,26 @@ const TOOLTIP_FILES = [
   'plugins/task-loop/ui/dispatch-events-panel/DispatchEventsPanel.tsx',
   // disc-2 壳侧死面退役：RecallTab 本体迁 @dsh-forge/knowledge（ui/RecallTab.tsx）——扫描路径随迁
   'plugins/knowledge/ui/RecallTab.tsx',
-  // 1.6：面板本体迁 @dsh-forge/project（ui/sidebar/）——扫描路径随迁
-  'plugins/project/ui/sidebar/ForgeWorkspacePanel.tsx',
+  // sidebar-official-workspace-browser：ui/sidebar/ 整目录退役（面板正本零在场——扫描路径随删）
 ] as const
 
 /** 组件标题 prop 排除清单（标题文本 prop 非悬浮提示位——D30 记账；计数冻结） */
 const EXEMPT_LEDGER: Readonly<Record<string, number>> = {
-  // 空态标题（文案标题非 tooltip）×16：task-tab×2/KnowledgeView/
-  // RecallTab/docs/drawer/KnowledgeCardGrid×3/dock-tabs×2/EntryDrawer/ForgeWorkspacePanel +
-  // bug 域新面：bug-reference/BugPreview×2、overview/bug-tab/bug-list×1
+  // 空态标题（文案标题非 tooltip）：task-tab×2/KnowledgeView/
+  // RecallTab/docs/drawer/KnowledgeCardGrid×3/dock-tabs×2/EntryDrawer
+  //（ForgeWorkspacePanel 空态位随 ui/sidebar/ 退役出清单）
+  // + bug 域新面：bug-reference/BugPreview×2、overview/bug-tab/bug-list×1
   //（feature-tab 位已随 feature 子 tab 退役出清单）
   // 2.8 减一位：docs/index.tsx DocsTab 悬空占位 EmptyState 随自绘预览退役（文件删除）
-  EmptyState: 15,
-  // 对话框标题（Modal 头部标题文本）×9：ForgeWorkspacePanel×3（项目改名 + D45 会话改名
-  // + D45 停止并归档确认）/AddProjectFlow +
+  EmptyState: 14,
+  // 对话框标题（Modal 头部标题文本）：AddProjectFlow +
   // knowledge-review-ui 面×2（KnowledgeToolbar 批量裁决确认 + EntryDrawer SC-G 驳回确认
   // ——知识详情承载改自持可拖移 dialog，自绘头行非 Modal 标题 prop）+
   // stage④ 1.8 召回 tab×3（负反馈说明 + read 快照 + 就地详情——ui/card-design.md 官方
-  // Modal 形态；详情就地化后 onOpenEntry 桥缝退役）
+  // Modal 形态；详情就地化后 onOpenEntry 桥缝退役）+ spec 子 tab 状态流转对话框×1
+  //（ForgeWorkspacePanel×3 位随 ui/sidebar/ 退役出清单）
   //（remote/ForgeRemoteEntry×2 位随远程入口死组件整改删除出清单）
-  Modal: 10,
+  Modal: 7,
   // stage④ 1.8：read 快照 dialog 组件标题文本 prop（RecallTab 就地快照呈现——标题文本
   // 非悬浮提示位；Modal 承载计入上行）
   RecallSnapshotDialog: 1,
@@ -189,11 +188,12 @@ const EXEMPT_LEDGER: Readonly<Record<string, number>> = {
   // 自绘 dialog 头标题文本 prop ×1（remote/ForgeRemoteEntry RemoteDialogHead——fix-19 ⑥
   // 标题读数，标题文本非悬浮提示位）
   // +1 位：spec 子 tab 状态流转对话框（spec-transition-dialog Modal 承载，随 spec 流转入口入场）
-  // 官方 Rows 行标题文本 prop ×2（ForgeWorkspacePanel 项目行名称；ForgeEventEntries
+  // 官方 Rows 行标题文本 prop ×1（ForgeEventEntries
   // 'forge/progress' 折叠行单行摘要 title——标题文本非悬浮提示位；
-  // DispatchEventsPanel 任务轨行面已由 ForgeEventEntries 折叠组替代——计数随现状收敛）
-  // 1.13 迁移退役：ForgeEventEntries 折叠组随迁 task-loop——DisclosureRow title 位余 ForgeWorkspacePanel 项目行 1 位
-  DisclosureRow: 1,
+  // DispatchEventsPanel 任务轨行面已由 ForgeEventEntries 折叠组替代——计数随现状收敛；
+  // ForgeWorkspacePanel 项目行位随 ui/sidebar/ 退役出清单）
+  // 1.13 迁移退役：ForgeEventEntries 折叠组随迁 task-loop——DisclosureRow 零保留位
+  //（ui/sidebar/ 退役后本键零在场——条目随退役删除）
   // 抽屉分块折叠头标题 ×2（任务内容/时间线——drawer/index）
   //（RemoteDialogHead ×1 位——remote/ForgeRemoteEntry 自绘 dialog 头——随远程入口死组件
   // 整改删除出清单）

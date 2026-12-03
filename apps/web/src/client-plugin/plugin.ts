@@ -1,6 +1,7 @@
 // 产品 client 插件本体（定位：装配——可测纯面；入口 index.ts 零导出保 classic script 形状）。
 // 2.7：槽位路线 A —— 品牌行内容洞位（sidebar.brand.mark/name）壳侧承载；sidebar.workspaces
-// 顶替注册已于 1.6 随 B 类顶替①迁 @dsh-forge/project bundle（ui/sidebar-face.ts）——壳零登记。
+// 影子登记已随 sidebar-official-workspace-browser 退役（ui/sidebar-face.ts + ui/sidebar/ 整删）
+// ——官方 WorkspaceBrowser 直渲左栏，壳与插件两侧零登记。
 // fix-25 架构重排（官方头部链点亮）：main.conversation 影子退役——官方 ConversationRoot
 // 渲染中区，官方头部链（conversation.header → session.header → lineage/actions/
 // utilities「打开方式」+「⋯」/corner 官方 ExpandButton）与官方页签行/内容面全部白拿
@@ -84,7 +85,11 @@ export const FORGE_CLIENT_PLUGIN_ID = '@dsh-forge/web-client'
 /** 构建指纹（手工递增——运行期与源码版本对账用，2d5434d1 指纹裁决） */
 export const FORGE_CLIENT_BUILD_TAG = '2026-10-24.1'
 
-/** 洞名：官方 sidebar 壳的工作区浏览区（本项目树 + 会话列表占用此洞——AC1 替换目标） */
+/**
+ * 洞名：官方 sidebar 壳的工作区浏览区。产品 -100 影子登记已随 sidebar-official-workspace-
+ * browser 退役——官方 WorkspaceBrowser 直渲左栏，产品零登记；本常量保留 =
+ * FORGE_HEALTH_SLOT_KEYS 看门键（官方占用行计数基线）+ e2e 同源字面量。
+ */
 export const SIDEBAR_WORKSPACES_SLOT = 'sidebar.workspaces'
 /** 洞名：品牌行字标 / 字名（壳拥有品牌行；内容洞位 = 产品品牌件） */
 export const SIDEBAR_BRAND_MARK_SLOT = 'sidebar.brand.mark'
@@ -900,9 +905,9 @@ export function forgeClientPlugin(): ForgeClientPlugin {
         // @dsh-forge/project bundle；知识面板族（knowledge/panellist/main）/召回页签迁
         // @dsh-forge/knowledge bundle——七组注册面壳登记仅余 sidebar 品牌行/dock 族/shell.overlay。1.7 注记：hero picker 影子随
         // B 类顶替②同迁（ui/hero-picker-face.ts）——views 族壳登记归零。
-        // 1.6 注记：sidebar.workspaces 顶替注册迁 @dsh-forge/project bundle（fix-13，
-        // ui/sidebar-face.ts）——壳零登记；FORGE_HEALTH_SLOT_KEYS 的 workspaces 键保留 =
-        // 看门对插件侧登记行的计数消费（官方行计入基线）。
+        // 1.6 注记：sidebar.workspaces 影子登记已随 sidebar-official-workspace-browser 退役
+        // （ui/sidebar-face.ts + ui/sidebar/ 整删）——壳与插件两侧零登记；
+        // FORGE_HEALTH_SLOT_KEYS 的 workspaces 键保留 = 看门对官方占用行的计数基线。
         // bug 2ffb0a82 门（knowledgeEnabled）= @dsh-forge/knowledge bundle ui/faces.ts
         // knowledgeEnabledOf——fail-closed 在彼侧读同一页内缝。
         registerSidebarSlots(clientCtx, views, sidebarDiagnostics)

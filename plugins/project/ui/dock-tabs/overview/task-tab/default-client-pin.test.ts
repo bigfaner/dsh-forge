@@ -104,16 +104,16 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
   // ── 2.15 添加项目向导/Bug 引用/侧栏改名组扩面（用户裁决 2026-11-25：preload 通道消费点
   //    全量换官方宿主可达 Typert 工厂）——同读源码口径，零替身注入，任一文件退回 preload
   //    即红。2.19 升级：数据通路断言 = import 来源断言（钉 ui/rpc.js 路径，不钉名字）。──
-  describe('添加项目向导/Bug 引用/侧栏改名组缺省 client 工厂扩面（生产默认值——零替身注入面）', () => {
+  describe('添加项目向导/Bug 引用组缺省 client 工厂扩面（生产默认值——零替身注入面）', () => {
     const files = [
       '../../../add-project/AddProjectFlow.tsx',
       '../../../add-project/derive-source.ts',
       '../../../add-project/dir-source.ts',
       '../../../add-project/flow-actions.ts',
       '../../../official-seams.ts',
-      '../../../sidebar/ForgeSidebarSlot.tsx',
+      // sidebar-official-workspace-browser：ui/sidebar/ForgeSidebarSlot.tsx 随影子登记退役整删出组
     ]
-    it('本组 6 文件零 preloadRpcClientFactory 字面量，createForgeRpcClient import 自 ui/rpc.js（Typert 切片）', () => {
+    it('本组 5 文件零 preloadRpcClientFactory 字面量，createForgeRpcClient import 自 ui/rpc.js（Typert 切片）', () => {
       for (const rel of files) {
         const s = src(rel)
         expect(s, `${rel} 零 preload 工厂引用`).not.toMatch(/\bpreloadRpcClientFactory\b/)

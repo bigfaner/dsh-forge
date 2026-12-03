@@ -127,7 +127,7 @@ export async function resolveWorkspaceProjectMap(
  * 工作区归属映射（bug 52fc94db 收敛单源——ForgeSidebarSlot 既有 effect 迁入）：workspace
  * 快照的全部路径经 forge:worktree/resolve 批量通道交 host 身份归并单点裁决（git common-dir
  * 锚 + 主树行必胜，与 hero 编排/必绑拦截同一 resolveProject 基础设施），产出 归一工作区
- * 路径 → projectId 映射。消费面：左栏树分组（buildSidebarTree）+ 概览锚定（projectAnchorOf
+ * 路径 → projectId 映射。消费面：概览锚定（projectAnchorOf
  * miss 段——worktree 工作区会话归并属主项目）。**重梳级联 = deps 含项目数据对象身份**
  * （useForgeProjects 每次刷新/静默刷新产新对象——注册/归档后一次项目刷新即重梳；只比相位
  * 字符串会使「已开 workspace 后补注册」永不重梳）。失败 fail-soft 空映射（消费方维持各自

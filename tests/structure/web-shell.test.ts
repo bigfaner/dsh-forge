@@ -584,7 +584,17 @@ describe('workbench 工作台装配 pin（2.12 + 3.8 → fix-25 官方基座降�
     expect(views).not.toContain('ForgeTrajectoryView') // fix-29：轨迹 = 官方 ui-trajectory 直用
     expect(views).not.toContain('ForgeSessionTaskPills') // m3.1 D5：会话头挂接 pill 槽位卸载
     expect(views).not.toContain('ForgeSettingsSection') // 4.7：配置主权归 expert-squad 配置 tab
-    expect(views).not.toContain('ForgeSidebarSlot') // 1.6：sidebar.workspaces 迁 @dsh-forge/project
+  })
+
+  it('sidebar.workspaces 影子登记退役（sidebar-official-workspace-browser——插件侧零 registerSidebarFace + ui/sidebar/ 目录退役 + ./client-ui/sidebar 出口退役）', () => {
+    // 插件侧 index.ts 源码零 registerSidebarFace 引用（壳与插件两侧同一断言面——
+    // 壳侧零登记由 plugin.test.ts 槽位路线 A describe 承接）
+    expect(read('plugins/project/ui/index.ts')).not.toContain('registerSidebarFace')
+    // ui/sidebar/ 目录退役（面板本体随官方 WorkspaceBrowser 直渲整删）
+    expect(existsSync(join(ROOT, 'plugins/project/ui/sidebar')), 'ui/sidebar/ 目录应已退役').toBe(false)
+    // ./client-ui/sidebar 出口退役（package.json exports 零该键）
+    const exports = Object.keys((JSON.parse(read('plugins/project/package.json')) as { exports: Record<string, unknown> }).exports)
+    expect(exports, 'exports 应零 ./client-ui/sidebar 键').not.toContain('./client-ui/sidebar')
   })
 
   it('工作台桥键面一致：workbench-bridge（发布侧 + 读取侧同模块）键 __DSH_FORGE_WORKBENCH__；e2e bridgeDispatch 面保持', () => {

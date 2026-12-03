@@ -3,12 +3,12 @@
 // ConversationViews / KnowledgePanel 四装配面同型 15 行「快照 useState + 窄化 +
 // useForgeProjects + 条件 WorkspacesAnchor」模式的单一来源）。
 // 铁律口径：「视图同级互禁」只禁同级业务互引——本模块 = 公共下层（装配域共享面），
-// 数据源 useForgeProjects 仍唯一（./sidebar/use-forge-projects.ts——Typert 正典）。
+// 数据源 useForgeProjects 仍唯一（./workspaces-snapshot/use-forge-projects.js——Typert 正典）。
 // knowledge-plugin-migration 1.4 正本归位：anchored-projects 链（project.db +
 // workspaceRegistry 归属裁决）是 project 域职责，自 ui/knowledge/ 迁出正本归位本位；
 // knowledge 插件侧消费 = 镜像窄面（plugins/knowledge/ui/anchored-projects.tsx——
 // 镜像同步 pin：knowledge/ui/mirrors-pin.test.ts export 形状/内容 hash 对账）。
-// kit 窄类型本地化：LedgerWorkspacesSnapshot 引 ./sidebar/sidebar-model.js 既有副本；
+// kit 窄类型本地化：LedgerWorkspacesSnapshot 引 ./workspaces-snapshot/types.js 既有副本；
 // KitSelectorHook 本地声明（knowledge shared/kit-types.ts 持下沉副本，pin 对账）。
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
@@ -141,7 +141,7 @@ export async function resolveWorkspaceProjectMap(
  * 工作区归属映射（bug 52fc94db 收敛单源——ForgeSidebarSlot 既有 effect 迁入）：workspace
  * 快照的全部路径经 forge:worktree/resolve 批量通道交 host 身份归并单点裁决（git common-dir
  * 锚 + 主树行必胜，与 hero 编排/必绑拦截同一 resolveProject 基础设施），产出 归一工作区
- * 路径 → projectId 映射。消费面：左栏树分组（buildSidebarTree）+ 概览锚定（projectAnchorOf
+ * 路径 → projectId 映射。消费面：概览锚定（projectAnchorOf
  * miss 段——worktree 工作区会话归并属主项目）。**重梳级联 = deps 含项目数据对象身份**
  * （useForgeProjects 每次刷新/静默刷新产新对象——注册/归档后一次项目刷新即重梳；只比相位
  * 字符串会使「已开 workspace 后补注册」永不重梳）。失败 fail-soft 空映射（消费方维持各自
