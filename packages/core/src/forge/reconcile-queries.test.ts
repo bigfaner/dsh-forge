@@ -16,6 +16,7 @@ import { createProjectService, type ProjectServiceDeps } from './project-service
 import { StubRegistry } from '../testutil/registry-stub.js'
 import { keyLogs, readRows } from '../testutil/project-rows.js'
 import { SEED_TS, seedProjectRow } from '../testutil/db-seeds.js'
+import type { DiagEventPayload } from '../telemetry/diag-events.js'
 
 // ── 测试环境（每用例独占临时库，2.2 口径） ──
 
@@ -39,14 +40,25 @@ afterAll(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
-function setup() {
+interface SetupOpts {
+  /** 跳过 registry 注入（B9a 就绪门用例——deps.registry === undefined 形态） */
+  noRegistry?: boolean
+}
+
+function setup(opts: SetupOpts = {}) {
   const db = openDatabase(dbPath())
   dbs.push(db)
   const registry = new StubRegistry()
+  const diags: Omit<DiagEventPayload, 'process'>[] = []
+  const onDiag = (p: Omit<DiagEventPayload, 'process'>): void => diags.push(p)
   // fix-33 ⑩ rename 桩补齐（fix-24 后 ProjectServiceDeps 必填——本面不断言 rename 调用形状，
   // 形状断言归 project-service.test；TS2741 由测试类型门拦截不再漏网）
-  const service = createProjectService({ db, registry, rename: { rename: async () => ({}) } } satisfies ProjectServiceDeps)
-  return { db, registry, service }
+  const service = createProjectService(
+    opts.noRegistry === true
+      ? { db, registry: undefined, rename: { rename: async () => ({}) }, onDiag } satisfies ProjectServiceDeps
+      : { db, registry, rename: { rename: async () => ({}) }, onDiag } satisfies ProjectServiceDeps,
+  )
+  return { db, registry, service, diags }
 }
 
 const logData = (db: Database.Database, i: number): Record<string, unknown> =>
@@ -296,5 +308,23 @@ describe('AC5 对账全程永不抛断启动（关键异常降级 app_key_logs�
     const logs = keyLogs(db)
     expect(logs).toHaveLength(2) // 单项降级 1 + 孤儿面整体降级 1
     expect(logs.every((l) => l.level === 'error' && l.scope === 'reconcile')).toBe(true)
+  })
+})
+
+// ── B9a 就绪门：registry 缺席 → 对账不执行、零删行、emitDiag warn、空报告 ──
+
+describe('B9a 就绪门：deps.registry === undefined → 对账跳过（只留门不补跑）', () => {
+  it('registry 未注入 → 对账不执行：行原样零删、引用未动、零记账、warn 留痕、空报告', async () => {
+    const { db, service, diags } = setup({ noRegistry: true })
+    seedProjectRow(db, { id: 'p-gate', workspaceId: 'ws-gone', wsPath: resolve(join(WS, 'gate')) })
+
+    const report = await service.reconcileAtStartup()
+
+    expect(report).toEqual({ repaired: [], orphans: [] }) // 空报告
+    const rows = readRows(db)
+    expect(rows).toHaveLength(1) // 零删行——行原样
+    expect(rows[0]?.workspace_id).toBe('ws-gone') // 引用未动（对账未执行）
+    expect(keyLogs(db)).toEqual([]) // 零记账（对账未执行）
+    expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile' }])
   })
 })

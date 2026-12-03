@@ -68,4 +68,14 @@ describe('projects port——workspaceRegistry face 调用期现查（bug e63515
       }),
     ).rejects.toThrow(/registry/)
   })
+
+  it('face 缺席时点对账 → 空转不再静默：emitDiag warn 留痕 + 空报告（B9a 同口径）', async () => {
+    const domainDb = mem()
+    const diags: unknown[] = []
+    const port = createProjectsServicePort({ domainDb, registry: () => undefined, onDiag: (p) => diags.push(p) })
+    const report = await port.reconcileAtStartup()
+    expect(report).toEqual({ repaired: [], orphans: [] })
+    expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+    domainDb.db.close()
+  })
 })

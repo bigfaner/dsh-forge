@@ -114,20 +114,23 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     }
   })
 
-  it('悬空找不回 → recreate（registry.create 幂等重建）再修引用', async () => {
+  it('悬空找不回 → 删行（projects 实体行 + main 关系行，emitDiag 留痕整行），registry 零写入', async () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
       const row = seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\lost', workspaceId: 'ws-gone' })
+      const diags: unknown[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: present(),
+        onDiag: (p) => diags.push(p),
       })
-      expect(report.repaired).toHaveLength(1)
-      expect(report.repaired[0]).toMatchObject({ projectId: 'p1', action: 'recreated' })
-      expect(domain.repos.workspaces.get(row.id!)!.workspaceId).toBe(report.repaired[0].workspaceId)
+      expect(report.repaired).toEqual([]) // 删行不入修复清单
+      expect(domain.repos.projects.get('p1')).toBeUndefined() // projects 实体行已删
+      expect(domain.repos.workspaces.get(row.id!)).toBeUndefined() // main 关系行已删
+      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-deleted', projectId: 'p1' }])
     } finally {
       domain.db.close()
     }

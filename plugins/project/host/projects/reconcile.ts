@@ -1,7 +1,7 @@
 // reconcile 启动对账（plugin-project 1.10，design-key-flows §3 矩阵）：
 // 逐行对账三对象——project_projects 实体行 / project_workspaces 关系行 / registry 行。
-// 处置面：relink（ws_path 找回单向修引用）/ recreate（幂等重建再修引用）/ 孤儿降级保留
-// （不自动清理——孤儿工作区只提示不删）。三层防御：单项降级 → 整体降级 → 记账失败吞掉，
+// 处置面：relink（ws_path 找回单向修引用）/ 删行（registry 找不回——与事件侧同终态，留痕整行）/
+// 孤儿降级保留（不自动清理——孤儿工作区只提示不删）。三层防御：单项降级 → 整体降级 → 记账失败吞掉，
 // 永不抛断启动；全程异常经 emitDiag。
 import { existsSync } from 'node:fs'
 import type { ReconcileReport } from '@dsh-forge/lib-api/dto/project'
@@ -79,10 +79,17 @@ async function reconcileRow(
     report.repaired.push({ projectId: row.projectId, workspaceId: found.workspaceId, action: 'relinked' })
     return
   }
-  // 找不回 → recreate（registry.create 幂等重建）再修引用
-  const recreated = await registry.create(row.wsPath, projectTitle)
-  if (row.id !== null) workspaces.updateWorkspaceRef(row.id, recreated.workspaceId)
-  report.repaired.push({ projectId: row.projectId, workspaceId: recreated.workspaceId, action: 'recreated' })
+  // 找不回 → 删行（对账反转 B9——与事件侧同终态，不再 registry.create 重建）：删 main 关系行
+  // + projects 实体行，emitDiag 留痕整行，官方侧零写入；失败经单项降级承接（下次启动重试）。
+  workspaces.deleteByWsPath(row.wsPath)
+  deps.projects.delete(row.projectId)
+  diag(deps.onDiag, {
+    level: 'warn',
+    event: 'project-reconcile-deleted',
+    message: `对账删行：registry 找不回（悬空引用且 ws_path 未命中）——projects 行与 main 关系行删除：${row.wsPath}（${projectTitle}）`,
+    projectId: row.projectId,
+    cwd: row.wsPath,
+  })
 }
 
 /**

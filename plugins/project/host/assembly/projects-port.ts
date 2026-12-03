@@ -105,6 +105,12 @@ export function createProjectsServicePort(deps: ProjectsPortDeps): ProjectServic
     reconcileAtStartup: (): Promise<ReconcileReport> => {
       // face 调用期现查（bug e6351546 同口径——缺席时点对账空转，不缓存装配期快照）
       if (resolveFace() === undefined) {
+        // 就绪门 B9a 同口径（AGENTS §7 不静默）：缺席空转补 emitDiag warn 留痕后返回空报告
+        deps.onDiag?.({
+          level: 'warn',
+          event: 'project-reconcile-degraded',
+          message: '启动对账跳过：workspaceRegistry face 未就绪——对账不执行、零删行（缺席会话交下一次启动对账收敛）',
+        })
         return Promise.resolve({ repaired: [], orphans: [] })
       }
       return reconcileAtStartup({ projects, workspaces, registry: registryPort(), onDiag: deps.onDiag })

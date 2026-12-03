@@ -150,6 +150,8 @@ const corePlugin: CorePlugin = Object.assign(
       'forgeProjects',
       createProjectService({
         db,
+        // 就绪门（B9a）：registry 快照随 deps 可空——boot 期 ctx.workspaceRegistry 未就绪时
+        // 对账径跳过（不执行不删行），注册径 fail-loud（requireRegistry 单门收窄）
         registry: ctx.workspaceRegistry,
         rename: ctx.workspaceController,
         tasksHome: config.tasksHome, // 1.4 缝（可选）——3.4 装配 onRegistered 建库+扫描闭包

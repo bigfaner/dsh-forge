@@ -66,8 +66,14 @@ export interface RegisteredProject {
 export interface ProjectServiceDeps {
   /** SQLite 句柄（db/ 唯一产出；一切 SQL prepared） */
   db: Database.Database
-  /** dsh 官方面（ctx.workspaceRegistry；G1 pin 4 幂等/get 语义见 ./registry.ts） */
-  registry: WorkspaceRegistryPort
+  /**
+   * dsh 官方面（ctx.workspaceRegistry；G1 pin 4 幂等/get 语义见 ./registry.ts）。
+   * 就绪门（B9a——只留门不补跑，裁决 2026-12-03）：可空——undefined = 官方 workspaceRegistry
+   * 未就绪（boot 期服务快照在 core 重载后可绑定死实例/缺席）。对账径原生消费可空值：
+   * undefined → 对账不执行、零删行、emitDiag warn、返回空报告；注册径经 requireRegistry(deps)
+   * 非空收窄（inject 声明保证在场——registry 缺席时插件整体不 apply，fail-loud）。
+   */
+  registry: WorkspaceRegistryPort | undefined
   /** dsh 官方面（ctx.workspaceController——workspace/rename 命令；fix-24 ② 标题对齐） */
   rename: WorkspaceRenamePort
   /**
@@ -97,6 +103,18 @@ export interface ProjectServiceDeps {
    * 其余→console.warn）。process 进程位由装配桥接层补齐。
    */
   onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
+}
+
+/**
+ * registry 非空收窄单门（就绪门 B9a 配套）：注册径 5 处消费经它取值——undefined 即未就绪，
+ * fail-loud 普通错误（不扩六码 typed 面）；对账径（reconcileAtStartup）不走本门——
+ * 原生消费可空值，undefined 跳过对账。
+ */
+function requireRegistry(deps: ProjectServiceDeps): WorkspaceRegistryPort {
+  if (deps.registry === undefined) {
+    throw new Error('registry 未注入（workspaceRegistry 未就绪）——注册径要求在场（fail-loud）')
+  }
+  return deps.registry
 }
 
 /**
@@ -169,7 +187,7 @@ function assertNoRegistrationCollision(deps: ProjectServiceDeps, tasksHome: stri
     // present 态中央确认：dsh registry 持同路径实体 = 挂接径放行（① 预检承接，零抛）
     if (collision.state === 'present') {
       const key = normalizeFsPath(workspaceDir)
-      if (deps.registry.list().some((ws) => normalizeFsPath(ws.path) === key)) return
+      if (requireRegistry(deps).list().some((ws) => normalizeFsPath(ws.path) === key)) return
     }
     throw new SuspectedMoveError(collision.data)
   }
@@ -326,7 +344,8 @@ async function compensateFailedWrite(
   input: RegisterProjectInput,
   o: { workspace: WorkspaceLike; createdNow: boolean; projectId: string; writeCause: unknown },
 ): Promise<RegisterResult> {
-  const { db, registry } = deps
+  const { db } = deps
+  const registry = requireRegistry(deps) // 注册径——fail-loud（inject 声明保证在场）
   const { workspace, createdNow, projectId, writeCause } = o
 
   // fix-30 兜底①：UNIQUE(ws_path) 撞既有行 = 变体径穿透预检的残余面（入口归一不可达回退
@@ -373,7 +392,8 @@ async function compensateFailedWrite(
 
 /** 注册主链（纯编排：归一 → 自愈预检 → ① 预检 → 目录确保（fix-39，仅新建径）→ ② create → ③ 写行 → 标题对齐） */
 async function registerProject(deps: ProjectServiceDeps, input: RegisterProjectInput): Promise<RegisterResult> {
-  const { db, registry } = deps
+  const { db } = deps
+  const registry = requireRegistry(deps) // 注册径——fail-loud（inject 声明保证在场）
 
   // fix-30 入口归一：注册输入（workspaceDir/forgeDir）可达则 realpath——拼写
   // 变体在进 ① 预检/自愈查询前收敛到磁盘真值拼写；比对口径 = normalizeFsPath 同源键
@@ -572,7 +592,7 @@ async function mergeSameAnchorProject(
     }
     // 引用健康保障复用（悬空 → relink/recreate 单向修引用），失败由外层 catch 降级
     const refRow = { id: main.row.id, workspace_id: main.row.workspace_id, ws_path: main.row.ws_path }
-    if (!isRefHealthy(deps.registry, refRow)) {
+    if (!isRefHealthy(requireRegistry(deps), refRow)) {
       await reconcileProjectRef(deps, refRow, { repaired: [], orphans: [] })
     }
     const after = getRow(deps, main.row.id)
@@ -628,7 +648,7 @@ async function attachExistingRow(
       .all()
       .find((r) => normalizeFsPath(r.ws_path) === key)
     if (row === undefined) return undefined
-    if (!isRefHealthy(deps.registry, row)) {
+    if (!isRefHealthy(requireRegistry(deps), row)) {
       await reconcileProjectRef(deps, row, { repaired: [], orphans: [] }) // 悬空引用 → 单项修复
     }
     const after = getRow(deps, row.id)
@@ -863,6 +883,17 @@ function isRefHealthy(registry: WorkspaceRegistryPort, row: ProjectRefRow): bool
 
 async function reconcileAtStartup(deps: ProjectServiceDeps): Promise<ReconcileReport> {
   const report: ReconcileReport = { repaired: [], orphans: [] }
+  // 就绪门（B9a——只留门不补跑，裁决 2026-12-03）：registry 缺席 = 官方 workspaceRegistry 未就绪
+  // ——对账不执行、零删行，emitDiag warn 留痕，返回空报告。在场保证来自 cordis inject 声明
+  // （不自造运行期补跑）；缺席会话内官方删除的行交下一次应用启动对账收敛。
+  if (deps.registry === undefined) {
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'project-reconcile',
+      message: '启动对账跳过：workspaceRegistry 未就绪（undefined）——对账不执行、零删行，缺席会话交下一次启动对账收敛',
+    })
+    return report
+  }
   // 三层防御：单项降级（reconcileRowDegrade）→ 孤儿面/整体降级 → 记账本身失败亦吞掉——绝不抛断启动（AC5）
   try {
     const rows = deps.db
@@ -932,7 +963,8 @@ async function reconcileProjectRef(
   row: ProjectRefRow,
   report: ReconcileReport,
 ): Promise<void> {
-  const { db, registry } = deps
+  const { db } = deps
+  const registry = requireRegistry(deps) // 对账径只经 reconcileAtStartup 门后到达（注册径 fail-loud 同门）
   // 校验：get(workspace_id) 的 path 与 ws_path 一致即通过（§交互三逐项路径）
   if (isRefHealthy(registry, row)) return
   // 失配：list() 按 ws_path 找回（对账钥匙 = ws_path，idx_projects_ws_path）
@@ -975,7 +1007,8 @@ async function reconcileProjectRef(
 }
 
 function detectOrphanWorkspaces(deps: ProjectServiceDeps, report: ReconcileReport): void {
-  const { db, registry } = deps
+  const { db } = deps
+  const registry = requireRegistry(deps) // 对账径只经 reconcileAtStartup 门后到达（注册径 fail-loud 同门）
   // 反查（修引用后口径）：dsh 全量 ↔ projects 现行 workspace_id——不在引用集即孤儿
   const known = new Set(
     db.prepare<unknown[], { workspace_id: string }>(`SELECT workspace_id FROM projects`).all().map((r) => r.workspace_id),
