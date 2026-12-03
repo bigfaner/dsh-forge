@@ -3,6 +3,8 @@
 // 下次锚迁移改一处。值拼装厂（workbenchOfView 等）承载带值锚；CSS 类名锚
 // （.dswf-kn-card/.dswf-fb-item/.dswf-heat-badge 等组件内样式钩）不在 data-* 台账内，
 // 留守字面量。选择器值与既有 specs 逐字等价（机械替换，零语义变化）。
+// 左栏影子锚已退役（spec e2e-sidebar-anchor-migration）：产品左栏分区锚整体删除，
+// 左栏定位一律走下方「官方 WorkspaceBrowser 锚清单」。
 
 // ─── 官方锚（上游 dsh-client-ui DOM 契约——升级窗口时对照面） ───
 
@@ -53,6 +55,27 @@ export const NAV_SHELL = '#root nav[aria-label]'
 export const KNOWLEDGE_ENTRY = 'button[aria-label="知识库"]'
 /** 官方 WorkspaceBrowser 槽锚（sidebar.workspaces single 槽渲染点——官方直渲左栏） */
 export const SIDEBAR_WORKSPACES_SLOT = '[data-slot="sidebar.workspaces"]'
+
+// ─── 官方 WorkspaceBrowser 锚清单（spec e2e-sidebar-anchor-migration G1-1）───
+// 每项取证 = 官方源码核销（Z:\project\github\deepseek-harness HEAD 7d8503904ca6cd39506a21c41bd68523b67e0cc0）
+// + dev 宿主实机 DOM 采样（探针 .forge/probes/sidebar-anchor-dom/，运行数据不入 git）。
+// · 项目行：[data-row-key^="workspace:"][role="treeitem"]（Rows.tsx:215/216）——data-* 属性，
+//   脆弱级低；注意 data-row-key="workspace:" 字面键 = 未分组桶行（tree.ts:20 UNGROUPED_KEY=''），
+//   按前缀计数/择行处必须排除（WORKSPACE_UNGROUPED_BUCKET_ROW_KEY）。
+// · 会话行：[data-row-key^="session:"]（Rows.tsx:580）——data-* 属性，脆弱级低；行键 id 与
+//   官方 session list 的 s.id 同源（tree.ts:420），与 forge sessions list id 等价。
+// · 行内新建会话钮：button[aria-label="在“{name}”中新建会话"]（Rows.tsx:257 + ui-workspace
+//   locales.ts:113 actions.newSession.aria）——官方行无 data-* 动作锚，locale 文案耦合，脆弱级中。
+// · 选中态：会话行 aria-selected="true"（Rows.tsx:587）——WAI-ARIA 标准态，脆弱级低；
+//   工作区行无 aria-selected（展开态语义 aria-expanded，Rows.tsx:217）。
+// · 分组视图：树容器 role="tree"（WorkspaceBrowser.tsx:663 AnimatedRows）→ 组合锚
+//   [data-sidebar-list-area] [role="tree"]，脆弱级低；分组方式缺省 workspace（stores.ts:92）；
+//   视图选项菜单触发钮 aria「视图选项」（ViewOptionsMenu anchor + locales.ts:27）——locale
+//   文案耦合，脆弱级中。
+// · wide-rail 边界：data-sidebar-list-area 恒挂载但树本体仅 wide 态渲染（WorkspaceBrowser.tsx
+//   :1364-1365 `{wide && …}`；rail 态只有图标）；groupBy=flat 态无工作区行（:1383-1385）；
+//   默认工作区行文本经 workspaceDisplayTitle 替换为「默认工作区」（WorkspaceBrowser.tsx:950-957）——
+//   行文本 ≠ ProjectSummary.name 形态，helper 注释与单测记此。
 /** 官方 workspace 段头（WorkspaceBrowser 恒挂载——B1 直渲区锚） */
 export const SIDEBAR_WORKSPACE_HEADER = '[data-sidebar-workspace-header]'
 /** 官方列表 seat（恒挂载；宽态兼滚动容器 = bindScrollerRef 同节点——B1 直渲区锚） */
@@ -61,6 +84,14 @@ export const SIDEBAR_LIST_AREA = '[data-sidebar-list-area]'
 export const WORKSPACE_TREE_ITEM = '[data-row-key^="workspace:"][role="treeitem"]'
 /** 官方会话树行（workspace 组内嵌套会话行） */
 export const SESSION_TREE_ROW = '[data-row-key^="session:"]'
+/** 官方会话树行选中态（aria-selected=true——官方选中语义；工作区行无此态） */
+export const SESSION_TREE_ROW_SELECTED = '[data-row-key^="session:"][role="treeitem"][aria-selected="true"]'
+/** 官方 workspace 树域组合锚（role=tree 容器——wide 态树本体；rail 态整域缺席） */
+export const WORKSPACE_TREE = '[data-sidebar-list-area] [role="tree"]'
+/** 官方未分组桶行行键字面（data-row-key="workspace:"——key ''；前缀选择器会误命中，计数/择行排除） */
+export const WORKSPACE_UNGROUPED_BUCKET_ROW_KEY = 'workspace:'
+/** 官方视图选项菜单触发钮（ViewOptionsMenu——视图态复位锚；locale 文案耦合，脆弱级中） */
+export const SIDEBAR_VIEW_OPTIONS_BUTTON = 'button[aria-label="视图选项"]'
 /** 官方列表空态行（零会话全集时渲染——empty.none 语境） */
 export const SIDEBAR_EMPTY_ROW = '[data-row-key="empty"]'
 /** 官方右栏 guide 入口卡（值 = tab kind——'files' = 官方工作区文件入口卡） */
@@ -93,16 +124,9 @@ export const workbenchOfView = (view: string): string =>
   `[data-dswf-workbench][data-dswf-view="${view}"]`
 /** 工作台相位值读取厂（getAttribute 断言面用 toHaveAttribute('data-dswf-phase', …)） */
 export const WORKBENCH_PHASE_ATTR = 'data-dswf-phase'
-/** 产品工作区面板（值 = wide|rail） */
-export const sidebarOf = (mode: string): string => `[data-dswf-sidebar="${mode}"]`
-/** 产品工作区面板（任意态） */
-export const SIDEBAR_ANY = '[data-dswf-sidebar]'
-/** 侧栏骨架 */
-export const SIDEBAR_SKELETON = '[data-dswf-sidebar-skeleton]'
 /**
  * 左栏影子退役跳过开关（spec: sidebar-official-workspace-browser）。
- * 依赖产品侧栏锚（data-dswf-sidebar* / data-dswf-project* / data-dswf-session* / .dswf-sidebar-*）
- * 的 spec 在影子退役后必红：退役提交把本常量翻 true 整批跳过；
+ * 依赖产品左栏影子锚的 spec 在影子退役后必红：退役提交把本常量翻 true 整批跳过；
  * 入口迁移由 spec e2e-sidebar-anchor-migration 完成，迁移后逐文件撤 skip 并删除本开关。
  * 现值 true = 影子已退役（官方 WorkspaceBrowser 直渲），相关 spec 整批 skip。
  */
@@ -110,22 +134,6 @@ export const SIDEBAR_SHADOW_RETIRED = true
 export const SIDEBAR_SHADOW_SKIP_NOTE =
   '左栏影子已退役（官方 WorkspaceBrowser 直渲），本 spec 依赖的产品侧栏锚已消失；' +
   '入口迁移见 spec e2e-sidebar-anchor-migration，迁移完成后撤本 skip'
-/** 项目树行（值 = projectId） */
-export const projectRowOf = (projectId: string): string => `[data-dswf-project="${projectId}"]`
-/** 项目树行（任意） */
-export const PROJECT_ROW_ANY = '[data-dswf-project]'
-/** rail 态项目图标钮（任意——2026-10-11 用户裁决退役：负向断言面，恒零命中） */
-export const RAIL_PROJECT_ANY = '[data-dswf-rail-project]'
-/** 平铺视图列表容器（fix-42 groupBy=flat） */
-export const SIDEBAR_FLATLIST = '[data-dswf-flatlist]'
-/** 项目行尾动作钮（值 = new-session|menu——fix-42 行语言） */
-export const projectActionOf = (action: string): string => `[data-dswf-project-action="${action}"]`
-/** 项目改名模态输入（fix-42） */
-export const RENAME_INPUT = '[data-dswf-rename-input]'
-/** 会话行（值 = 账本 sessionId） */
-export const sessionRowOf = (sessionId: string): string => `[data-dswf-session="${sessionId}"]`
-/** 会话行（任意） */
-export const SESSION_ROW_ANY = '[data-dswf-session]'
 /** hero「＋添加项目」CTA */
 export const CTA_ADD_PROJECT = '[data-dswf-cta="add-project"]'
 /** 侧栏「＋」添加入口（项目态走查入口） */

@@ -211,16 +211,20 @@ export class SharedLaunchSession {
   }
 
   /**
-   * 侧栏视图态复位（④）：宽态侧栏段头视图菜单（[data-dswf-view-menu]）点回缺省两维
-   * （按项目树 + 不含归档）。菜单 onSelect 即收，两维各开一轮；幂等（已选中项再点
+   * 侧栏视图态复位（④）：官方 WorkspaceBrowser 视图选项菜单（ViewOptionsMenu 触发钮
+   * aria「视图选项」——anchors.ts SIDEBAR_VIEW_OPTIONS_BUTTON 单源）点回缺省两维
+   * （按工作区 groupBy=workspace + 隐藏已归档——官方缺省 stores.ts:92 + archivedFilter
+   * 缺省 hide-archived）。菜单 onSelect 即收，两维各开一轮；幂等（已选中项再点
    * zero-op）且全步 fail-soft（侧栏收起/菜单缺席 = 无遗留可复位，零操作）。
    * 步超时 3s 有界（bug 09f5b987 定谳探针：③′ 会话态复位把主视图归 hero 面后侧栏
    * 段头在场、菜单项失配——缺省 15s click 超时 ×2 轮烧满 30s 顶穿 beginTest 预算；
-   * fail-soft 步不配长等，失配即让步）。
+   * fail-soft 步不配长等，失配即让步）。原产品视图菜单锚随左栏影子退役
+   * （spec e2e-sidebar-anchor-migration）改指官方面——菜单项文案 locale 耦合（脆弱级中）。
    */
   private async resetSidebarView(page: Page): Promise<void> {
-    for (const label of ['按项目树', '不含归档']) {
-      const trigger = page.locator('[data-dswf-view-menu]').first()
+    const { SIDEBAR_VIEW_OPTIONS_BUTTON } = await import('./anchors.js')
+    for (const label of ['按工作区', '隐藏已归档']) {
+      const trigger = page.locator(SIDEBAR_VIEW_OPTIONS_BUTTON).first()
       if ((await trigger.isVisible().catch(() => false)) !== true) return
       await trigger.click({ timeout: 3_000 }).catch(() => undefined)
       const menu = page.locator('[role="menu"]').first()

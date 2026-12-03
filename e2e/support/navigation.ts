@@ -4,10 +4,26 @@
 // 5.2 增 dock 导航面：openOverviewDock（右栏官方 guide 入口卡 → 产品概览 tab body 挂载）。
 // fix-11 增夹具导航段推导面：pickerStartRoot/fixtureDirSegments——去 ['AppData','Local','Temp']
 // %TEMP% 位置假设（fix-10 dispatch TMP 重定向后夹具落 .e2e-tmp，硬编码段恒脱节）。
+// e2e-sidebar-anchor-migration：左栏影子锚退役——官方 WorkspaceBrowser 建会话入口 helper
+// （workspaceRowOfProject / startSessionInProject）落此（与 ensureOfficialSessionBound 同域）；
+// 纯函数半（行选择器构造 / 折叠态判读 / realpath 归一）由 e2e-support vitest 池单测
+// （navigation.test.ts），交互半由 sidebar-loop-tri-state-1-6 改调 helper 兼作验收旅程。
 import { expect, type Page } from '@playwright/test'
+import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, relative, resolve } from 'node:path'
-import { COMPOSER_INPUT, DOCKKIT_STRIP_TAB, OV_PANEL, RIGHTBAR_COLLAPSED, RIGHTBAR_COL, addProjectPhase } from './anchors.js'
+import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import {
+  COMPOSER_INPUT,
+  DOCKKIT_STRIP_TAB,
+  OV_PANEL,
+  RIGHTBAR_COLLAPSED,
+  RIGHTBAR_COL,
+  WORKSPACE_TREE,
+  WORKSPACE_TREE_ITEM,
+  WORKSPACE_UNGROUPED_BUCKET_ROW_KEY,
+  addProjectPhase,
+} from './anchors.js'
 
 /**
  * 回退浏览器起始根（host listDir 缺省 = os.homedir() 的 spec 侧镜像）。
@@ -49,16 +65,175 @@ export async function enterDir(page: Page, name: string): Promise<void> {
   await expect(page.locator('.dswf-fb-crumb-current')).toHaveText(name, { timeout: 15_000 })
 }
 
+// ─── 官方 WorkspaceBrowser 建会话入口（spec e2e-sidebar-anchor-migration G1-3） ───
+
+/**
+ * 行选择器构造（纯函数半）：官方项目行锚（WORKSPACE_TREE_ITEM）+ 行文本过滤语义。
+ * 返回 {base, hasText} 而非 Locator——Locator 化留交互半（单测零 page 依赖）。
+ * hasText 为字面串（Playwright 子串匹配，非正则）——名字含正则特殊字符（`$*(`）零歧义。
+ * 注意：hasText='未分组' 时未分组桶行（data-row-key="workspace:" 字面键）会命中——
+ * 交互半消费前必须再过 isUngroupedBucketRow 排除（桶行无 backing Workspace，不可建会话）。
+ */
+export function workspaceRowSelector(name: string): { base: string; hasText: string } {
+  return { base: WORKSPACE_TREE_ITEM, hasText: name }
+}
+
+/** 未分组桶行判读（纯函数半）：行键字面 `workspace:` = key '' 的未分组桶（tree.ts UNGROUPED_KEY）。 */
+export function isUngroupedBucketRow(rowKey: string | null): boolean {
+  return rowKey === WORKSPACE_UNGROUPED_BUCKET_ROW_KEY
+}
+
+/** 折叠态判读谓词（纯函数半）：aria-expanded 仅 'true' 为展开；'false'/null/undefined 均判折叠。 */
+export function isGroupExpanded(attr: string | null): boolean {
+  return attr === 'true'
+}
+
+/**
+ * workspace path 归一键（纯函数半；bug 9d2905a4 防回归点——双侧 realpathSync.native 归一）。
+ * realpath 失败（ENOENT 等）→ 退原始 resolve() 比较并标 unverified（调用方自行取舍）。
+ */
+export function normalizeWorkspacePathKey(
+  a: string,
+  b: string,
+): { left: string; right: string; equal: boolean; verified: boolean } {
+  const canon = (p: string): { key: string; verified: boolean } => {
+    try {
+      return { key: realpathSync.native(p), verified: true }
+    } catch {
+      return { key: resolve(p), verified: false }
+    }
+  }
+  const left = canon(a)
+  const right = canon(b)
+  return { left: left.key, right: right.key, equal: left.key === right.key, verified: left.verified && right.verified }
+}
+
+/** 官方行 hover card 路径文本读取面（交互半内聚——官方行 DOM 不暴露 path，hover card 承载）。 */
+async function hoverCardPath(page: Page): Promise<string> {
+  return page
+    .waitForFunction(() => document.querySelector('.hoverPath')?.textContent?.trim() ?? '', undefined, {
+      timeout: 3_000,
+    })
+    .then((handle) => handle.evaluate((el) => (el as HTMLElement).textContent?.trim() ?? ''))
+    .catch(() => '')
+}
+
+/**
+ * 官方项目行定位（交互半）：以 ProjectSummary.name 对行文本择行。
+ * 前置断言：官方树域 wide 态在场（WORKSPACE_TREE 可见——rail 态树本体整域卸载、
+ * groupBy=flat 态无工作区行，两者都落在该断言上）。
+ * 择行序：① 行文本命中 name 的非桶行（未分组桶行文本 =「未分组」，显式 isUngroupedBucketRow
+ * 再排除）；② 零/多候选（歧义）→ wsPath 消解：逐候选 hover 取官方 hover card 路径文本，
+ * normalizeWorkspacePathKey 归一比对，唯一命中即返回。
+ * 已知形态（单测与注释记此）：官方行文本 = workspace title，**≠ ProjectSummary.name**——
+ * 默认工作区经 workspaceDisplayTitle 替换为「默认工作区」（WorkspaceBrowser.tsx:950-957）；
+ * 新注册工作区初始 title 可为目录名（探针 anchor-dom-facts.json 实证）。行文本失配由 ② 兜底。
+ */
+export async function workspaceRowOfProject(
+  page: Page,
+  project: Pick<ProjectSummary, 'name' | 'wsPath'>,
+): Promise<ReturnType<Page['locator']>> {
+  await expect(
+    page.locator(WORKSPACE_TREE).first(),
+    '官方 workspace 树域 wide 态在场（rail/flat 态前置失配）',
+  ).toBeVisible({ timeout: 30_000 })
+  const { base, hasText } = workspaceRowSelector(project.name)
+  const named = page.locator(base).filter({ hasText: hasText })
+  const namedRows = await named.count()
+  if (namedRows === 1 && !isUngroupedBucketRow(await named.first().getAttribute('data-row-key'))) {
+    return named.first()
+  }
+  // wsPath 歧义消解：全树非桶工作区行逐行 hover 读 hover card path（有界 20 行防长树拖死）
+  const all = page.locator(base)
+  const total = Math.min(await all.count(), 20)
+  let matched: ReturnType<Page['locator']> | undefined
+  const seen: Array<{ rowKey: string | null; text: string; hoverPath: string }> = []
+  for (let i = 0; i < total; i++) {
+    const candidate = all.nth(i)
+    if (isUngroupedBucketRow(await candidate.getAttribute('data-row-key'))) continue
+    await candidate.hover().catch(() => undefined)
+    const hoverPath = await hoverCardPath(page)
+    const text = (await candidate.textContent().catch(() => '')) ?? ''
+    seen.push({ rowKey: await candidate.getAttribute('data-row-key'), text, hoverPath })
+    if (normalizeWorkspacePathKey(hoverPath, project.wsPath).equal) {
+      if (matched !== undefined) {
+        throw new Error(`wsPath 消解仍歧义（多行同 path）：${JSON.stringify(seen)}`)
+      }
+      matched = candidate
+    }
+  }
+  if (matched === undefined) {
+    throw new Error(
+      `官方项目行未定位（name="${project.name}" wsPath="${project.wsPath}"；采样=${JSON.stringify(seen)}）`,
+    )
+  }
+  return matched
+}
+
+/**
+ * 官方建会话入口（交互半）：组折叠态判读（aria-expanded）→ 未展开先点行展开 →
+ * 行内「在“X”中新建会话」钮点击 → 返回组内新出现的 `data-row-key^="session:"` 会话行
+ * （blank 行置顶，官方 session id 与 forge sessions list id 同源）。
+ * 新会话行判定 = 点击前后行键差集（官方无「组内作用域」选择器，差集语义精确且免结构假设）。
+ */
+export async function startSessionInProject(
+  page: Page,
+  project: Pick<ProjectSummary, 'name' | 'wsPath'>,
+): Promise<ReturnType<Page['locator']>> {
+  const row = await workspaceRowOfProject(page, project)
+  if (!isGroupExpanded(await row.getAttribute('aria-expanded'))) {
+    await row.click()
+    await expect(row, '项目组展开（官方组缺省折叠——stores.ts groupExpansion={}）').toHaveAttribute(
+      'aria-expanded',
+      'true',
+      { timeout: 10_000 },
+    )
+  }
+  const before: string[] = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key')),
+  )
+  await row.hover().catch(() => undefined)
+  // 首选 DOM 级直点（行 hover 面在裁剪树内，locator 可见性过滤不稳）；aria 文案 locale
+  // 耦合（中/英）——正则双语义；locator 径作挂载竞速兜底。
+  const clicked = await page.evaluate((rowKey) => {
+    const el = document.querySelector(`[data-row-key="${rowKey}"]`)
+    const btn = [...(el?.querySelectorAll('button[aria-label]') ?? [])].find((b) =>
+      /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
+    )
+    if (btn === undefined) return false
+    ;(btn as HTMLButtonElement).click()
+    return true
+  }, await row.getAttribute('data-row-key'))
+  if (!clicked) {
+    const btn = row.locator('button[aria-label*="新建会话"], button[aria-label*="New session in"]').first()
+    await expect(btn, '行内新建会话钮在场（官方行 hover 呈现面）').toBeVisible({ timeout: 10_000 }).catch(() => undefined)
+    await btn.click({ timeout: 5_000 }).catch(() => undefined)
+  }
+  const newRowKey = await page
+    .waitForFunction(
+      (prev) => {
+        const keys = [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key'))
+        return keys.find((k) => !prev.includes(k)) ?? null
+      },
+      before,
+      { timeout: 30_000 },
+    )
+    .then((handle) => handle.evaluate((el) => el as string | null))
+  if (newRowKey === null) {
+    throw new Error(`建会话后组内无新会话行（project="${project.name}"）`)
+  }
+  return page.locator(`[data-row-key="${newRowKey}"]`)
+}
+
 /**
  * fix-10 会话绑定收敛门（探针实证——注册与官方会话物化竞速：胜者 ~30s 内
  * data-conversation-content 绑上 data-conversation-session；败者恒 hero/headerSessionless，
- * corner 槽 ExpandButton 无载体恒缺席）。绑定期 15s；缺席则点工作区行「在 {name} 新建会话」
- * 强制物化（空白会话同样承载 corner 槽——probe round0 实证 headerBlank + expand present），
- * 再等 30s。返回绑定是否收敛（调用方自行决定放行语义）。
+ * corner 槽 ExpandButton 无载体恒缺席）。绑定期 15s；缺席则经官方建会话入口强制物化
+ * （e2e-sidebar-anchor-migration：兜底径改走官方 WorkspaceBrowser 行内新建会话——
+ * 原产品行尾 action 锚已随影子退役），再等 30s。返回绑定是否收敛（调用方自行决定放行语义）。
  * fix-2 增补第二兜底：回放环境实证（bug 4af56ed4 探针）hero 工作区芯片未锚定时行尾
- * 行动点击不物化——先经 hero「选择工作区」picker 选中项目行挂芯片，再点行尾
- * new-session 行动创建活跃会话（bug-hero spec ① 同径：chip 锚定后行行动作 = 活跃会话
- * 创建径；空白会话同样承载 corner 槽），后再等 30s。
+ * 行动点击不物化——先经 hero「选择工作区」picker 选中项目行挂芯片，再经官方建会话入口
+ * 创建活跃会话（空白会话同样承载 corner 槽），后再等 30s。
  */
 export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
   const bound = () =>
@@ -70,15 +245,20 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
       .catch(() => false)
   )
     return true
-  // 兜底一：工作区行「在 {name} 新建会话」（DOM 级直点 onClick 载体——候选钮在侧栏行
-  // hover 面/裁剪树内，locator 可见性过滤不稳）
+  // 兜底一：官方 WorkspaceBrowser 行内建会话（DOM 级直点 onClick 载体——候选钮在侧栏行
+  // hover 面/裁剪树内，locator 可见性过滤不稳；首个非桶工作区行先展开再点行内钮）
   await page
     .evaluate(() => {
-      const target = Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-label]')).find((button) =>
-        /在 .+ 新建会话/.test(button.getAttribute('aria-label') ?? ''),
+      const rows = [...document.querySelectorAll('[data-row-key^="workspace:"]')].filter(
+        (r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:',
       )
-      if (target === undefined) return
-      target.click()
+      const row = rows.find((r) => r.getAttribute('aria-expanded') !== 'true') ?? rows[0]
+      row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      const btn = [...document.querySelectorAll('[data-row-key^="workspace:"] button[aria-label]')].find((b) =>
+        /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
+      )
+      if (btn === undefined) return
+      ;(btn as HTMLButtonElement).click()
     })
     .catch(() => undefined)
   if (
@@ -90,8 +270,8 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
     return true
   // 兜底二（fix-2）：hero「选择工作区」picker 选中首个项目行挂芯片（run10 探针实证：
   // picker 开 + 行点击命中；芯片锚 = [data-dswt-hero-trigger]，bug-hero spec ① 同径）
-  // → 行尾 new-session 行动创建活跃会话（壳顶「新建会话」仅落引导态不绑定——run10 实证；
-  // bug-hero spec ①：chip 挂载后行行动作 = 「A 活跃会话」创建径）→ 等绑定。
+  // → 官方行内新建会话创建活跃会话（壳顶「新建会话」仅落引导态不绑定——run10 实证）
+  // → 等绑定。
   await page.locator('button[aria-label="选择工作区"]').first().click({ timeout: 15_000 }).catch(() => undefined)
   await page
     .locator('.dswf-hero-picker-list button, .dswf-hero-picker-list [role="option"]')
@@ -105,9 +285,17 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
     .waitFor({ state: 'visible', timeout: 30_000 })
     .catch(() => undefined)
   await page
-    .locator('[data-dswf-project-action="new-session"]')
-    .first()
-    .click({ timeout: 15_000 })
+    .evaluate(() => {
+      const row = [...document.querySelectorAll('[data-row-key^="workspace:"]')].find(
+        (r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:',
+      )
+      row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      const btn = [...document.querySelectorAll('[data-row-key^="workspace:"] button[aria-label]')].find((b) =>
+        /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
+      )
+      if (btn === undefined) return
+      ;(btn as HTMLButtonElement).click()
+    })
     .catch(() => undefined)
   return page
     .waitForFunction(bound, undefined, { timeout: 30_000 })
@@ -188,7 +376,7 @@ export async function openOverviewDock(page: Page): Promise<void> {
 }
 
 /**
- * 会话相位添加项目入口（fix-8 锚迁移：data-dswf-nav「＋」侧栏入口随 37fef243 收敛退役——
+ * 会话相位添加项目入口（fix-8 锚迁移：侧栏「＋」入口随 37fef243 收敛退役——
  * 空态 CTA 之外唯一残存添加径 = hero 芯片弹层 footer「添加项目…」）。composer 宿主在场的
  * 会话相位打开弹层 → 点 footer 项 → 注册两段模态 browser 相位就位。
  */
