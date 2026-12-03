@@ -82,6 +82,25 @@ describe("rescue fix 核销门（bug faf0ca57②——fix 任务 success 零判�
     ).rejects.toMatchObject({ code: "ERR_FIX_TASK_AC_REQUIRED" });
   });
 
+  it("存量 0 判据 fix 卡（定义侧 ac_json 空，建卡门之前产生）success 结算不被核销门拒——工具层要求 ac_results 恰 0 项，核销门不得同时要求非空（bug 441b5007）", async () => {
+    const t1 = await addTask(h.verbDeps, { acceptanceCriteria: ["验收判据"], projectKey: h.projectKey, slug: "alpha", title: "T1", type: "coding-feature" });
+    await claim();
+    await blockedSubmit("alpha", t1.localId, "红");
+    // 绕过建卡门直插历史形态：fix 卡 0 判据
+    h.db
+      .prepare(`INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, fix_of_task_id, complexity, project_key, created_at, updated_at)
+         VALUES ('t-legacy-fix', 'alpha', 'fix-9', 'legacy fix', '', 'in_progress', ?, 'medium', ?, ?, ?)`)
+      .run(t1.taskId, h.projectKey, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    const r = await submitTask(h.verbDeps, {
+      projectKey: h.projectKey,
+      taskRef: { slug: "alpha", localId: "fix-9" },
+      result: "success",
+      summary: "fixed",
+      gate: { test: true },
+    });
+    expect(r.status).toBe("completed");
+  });
+
   it("fix 任务 success 带自报核销快照（ac_json 缺席 = 无定义侧锚，跳过逐字交叉）→ 走通", async () => {
     const { taskId, localId } = await blockedThenFix();
     const r = await submitTask(h.verbDeps, {

@@ -381,8 +381,20 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
 
       // ②c' rescue fix 核销门（bug faf0ca57②——结算证据真实性门）：fix 任务 success 零核销
       //   （ac_results 缺席/空数组）= 未核销拒写——rescue 轮必须逐条核验（或 blocked 收口）。
-      if (isFixTask(row) && (input.acceptanceCriteria?.length ?? 0) === 0) {
+      //   Root cause（bug 441b5007）：定义侧 0 判据的 fix 卡，工具层要求 ac_results 恰 0 项，本门
+      //   却要求非空——结构上无法 success 结算。定义侧有判据才要求核销；0 判据（建卡门之前的
+      //   存量卡，新卡已被 ERR_AC_REQUIRED 拦下）放行并留痕。
+      if (isFixTask(row) && acceptanceCriteria.length > 0 && (input.acceptanceCriteria?.length ?? 0) === 0) {
         throw new FixTaskAcRequiredError({ verb: "submitTask" });
+      }
+      if (isFixTask(row) && acceptanceCriteria.length === 0) {
+        emitDiagOrFallback(deps.onDiag, {
+          level: "warn",
+          event: "fix-task-ac-undefined",
+          message:
+            `submitTask fix 任务定义侧 0 判据（建卡门之前的存量卡），无可核销项，按 success 结算放行：` +
+            `${input.taskRef.slug}/${input.taskRef.localId}`,
+        });
       }
 
       // ②d AC 交叉 warn 门（双 warn 机械门①——与投影同源的 ac-match 对齐函数判定：
