@@ -296,8 +296,8 @@ const S6_DISPOSITION_LINE =
  * 「评审」行按专家团在场性单选：缺席时改派子代理，承担的职责不变（spec S4）。
  */
 const S4_REVIEW_LINE =
-  "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。";
-const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审。";
+  "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
+const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
 /** S4 段导语与三段标题（段标题不带「- 键:」形——不进标签序，只分段） */
 const S4_LEAD_LINE = "收口依次三段，前段完成才进下段。";
 const S4_SEGMENT_1 = "① 评审与决断（回路，可重开循环）";
@@ -305,7 +305,7 @@ const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做）";
 const S4_SEGMENT_3 = "③ 呈报";
 /** 段① 评审行之后：决断 → 非阻塞项 → 阻塞项 */
 const S4_CLOSING_LINES_HEAD = [
-  "- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层。其余为非阻塞项。",
+  "- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。",
   "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
   "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。",
 ];

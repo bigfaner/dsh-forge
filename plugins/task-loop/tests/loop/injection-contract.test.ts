@@ -279,6 +279,43 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   })
 })
 
+// ── S4 收尾行逐字锚定（两版评审行与决断行——spec 场景总表 S4 正本，随实现模板同步）──
+
+/** S4 评审行·专家在场版正本 */
+const S4_REVIEW_LINE_ANCHOR =
+  '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。'
+
+/** S4 评审行·回落版正本（expertsAvailable=false） */
+const S4_REVIEW_FALLBACK_LINE_ANCHOR =
+  '- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。'
+
+/** S4 决断行正本（阻塞项清单含动态追加任务兜底项） */
+const S4_DECISION_LINE_ANCHOR =
+  '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。'
+
+/** 渲染 S4 awaiting 收尾段（runtimeDir 在场——收尾段随 awaiting finished-all 输出） */
+function renderS4Awaiting(expertsAvailable: boolean | undefined): string {
+  return renderStateSection(recordOf({ id: 'loop-s4', ownerSessionId: 'sess-s4', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as unknown as LoopRecord), 'awaiting', expertsAvailable === undefined ? {} : { expertsAvailable })
+}
+
+describe('S4 收尾行逐字锚定（评审两版与决断行——无条件措辞，不随有无动态任务切换）', () => {
+  it('S4 评审行（专家在场版）与正本逐字一致——含 list_tasks 查带源任务审偏离措辞', () => {
+    expect(renderS4Awaiting(undefined)).toContain(S4_REVIEW_LINE_ANCHOR)
+    expect(renderS4Awaiting(true)).toContain(S4_REVIEW_LINE_ANCHOR)
+  })
+
+  it('S4 评审行（回落版）与正本逐字一致——核查 Goal 的一位承担 list_tasks 偏离核查', () => {
+    expect(renderS4Awaiting(false)).toContain(S4_REVIEW_FALLBACK_LINE_ANCHOR)
+    expect(renderS4Awaiting(false)).not.toContain('spec-reviewer 核查全部 Goal')
+  })
+
+  it('S4 决断行与正本逐字一致——阻塞项清单含「动态追加任务的改动超出规格正本或 AC」', () => {
+    for (const expertsAvailable of [undefined, true, false]) {
+      expect(renderS4Awaiting(expertsAvailable)).toContain(S4_DECISION_LINE_ANCHOR)
+    }
+  })
+})
+
 // ── P1 协作规则逐字锚定（spec 场景总表 S1——文本以契约测试逐字锚定，不含工具名与参数名）──
 
 /** spec 场景总表 S1 协作规则段正本（逐字——spec.md `【任务循环协作规则】` 至测试纪律节末行；
