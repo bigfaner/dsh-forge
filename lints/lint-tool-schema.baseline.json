@@ -1,13 +1,13 @@
 {
-  "comment": "lint-tool-schema（defineTool 化 + 嵌套 object 开放）的文件级存量基线——纯文件清单，只减不增：文件清零违规后 lint 报「基线缩空」，届时删去该行；缩空即删基线与放行分支。试点 plugins/markdown-kit/host/tools/validate-mermaid.ts 不入基线。",
-  "files": [
-    "plugins/spec/host/tools/create-spec.ts",
-    "plugins/spec/host/tools/goal-tools.ts",
-    "plugins/spec/host/tools/list-specs.ts",
-    "plugins/spec/host/tools/milestone-tools.ts",
-    "plugins/spec/host/tools/query-spec.ts",
-    "plugins/spec/host/tools/roadmap-tools.ts",
-    "plugins/spec/host/tools/transition-spec.ts",
-    "plugins/spec/host/tools/update-spec.ts"
-  ]
+  "comment": "lint-tool-schema（defineTool 化 + 嵌套 object 开放）的计数级存量基线——文件 → 违规条数：实际违规数 ≤ 记录值即放行，新增违规逐条报出；实际 < 记录值时 lint 报「下调该条」（只减不增）；文件清零违规即报「基线缩空」，届时删去该条；缩空即删基线与放行分支。试点 plugins/markdown-kit/host/tools/validate-mermaid.ts 不入基线。",
+  "files": {
+    "plugins/spec/host/tools/create-spec.ts": 2,
+    "plugins/spec/host/tools/goal-tools.ts": 12,
+    "plugins/spec/host/tools/list-specs.ts": 2,
+    "plugins/spec/host/tools/milestone-tools.ts": 15,
+    "plugins/spec/host/tools/query-spec.ts": 5,
+    "plugins/spec/host/tools/roadmap-tools.ts": 12,
+    "plugins/spec/host/tools/transition-spec.ts": 1,
+    "plugins/spec/host/tools/update-spec.ts": 6
+  }
 }

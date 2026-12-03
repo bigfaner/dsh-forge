@@ -363,6 +363,62 @@ try {
   } finally {
     renameSync(stashAbs, baselineAbs)
   }
+  // —— 计数级基线面（bug d295721c）：基线为「文件 → 违规条数」，基线内文件新增违规须逐条报出 ——
+  // 负样例：基线内文件记录条数低于实际（少记 1 处）→ 多出的违规须报出并指明该条，非零退出
+  const negBaseAbs = join(ROOT, 'lints', '_lintneg_count_baseline.json')
+  writeFileSync(negBaseAbs, JSON.stringify({ comment: 'selftest', files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 0 } }), 'utf8')
+  try {
+    const negBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_count_baseline.json'])
+    const negOut = `${negBase.stdout ?? ''}${negBase.stderr ?? ''}`
+    const negHit = negOut.split('\n').filter((l) => l.includes('_lintneg_tool_schema_r1.ts') && l.includes('rule1:'))
+    if (negBase.status === 0 || negHit.length === 0) {
+      failed = true
+      console.error(`[selftest] FAIL 基线内文件新增违规未被计数级基线拦截（期望报出该条，exit=${negBase.status}）`)
+      console.error(negOut.split('\n').slice(0, 12).join('\n'))
+    } else {
+      verified++
+      console.log('[selftest] ok 基线内文件新增违规 → 计数级基线报出该条并非零退出')
+    }
+    // 下调面：基线记录条数高于实际 → 提示下调该条（只减不增），非零退出
+    const downBase = (() => {
+      writeFileSync(negBaseAbs, JSON.stringify({ comment: 'selftest', files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 2 } }), 'utf8')
+      return runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_count_baseline.json'])
+    })()
+    const downOut = `${downBase.stdout ?? ''}${downBase.stderr ?? ''}`
+    if (downBase.status === 0 || !downOut.includes('下调该条')) {
+      failed = true
+      console.error(`[selftest] FAIL 基线记录条数高于实际未提示下调（期望「下调该条」，exit=${downBase.status}）`)
+    } else {
+      verified++
+      console.log('[selftest] ok 基线记录条数高于实际 → 提示下调该条（只减不增）')
+    }
+    // 正样例：基线内文件违规条数等于记录值 → 放行（干净文件记 0，整体零违规退出）
+    // 正样例：基线内文件违规条数等于记录值 → 放行。基线从负样例轮的输出动态构建
+    // （负样例轮 recorded=0 使全部违规逐条打印，逐文件计数即为实测条数——夹具组合动态变化也不失真）
+    const posCounts = {}
+    for (const line of negOut.split('\n')) {
+      const m = line.match(/^  (\S+\.ts):\d+: /)
+      if (m) posCounts[m[1]] = (posCounts[m[1]] ?? 0) + 1
+    }
+    const posBaseAbs = join(ROOT, 'lints', '_lintpos_count_baseline.json')
+    writeFileSync(posBaseAbs, JSON.stringify({ comment: 'selftest', files: posCounts }), 'utf8')
+    try {
+      const posBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintpos_count_baseline.json'])
+      const posOut = `${posBase.stdout ?? ''}${posBase.stderr ?? ''}`
+      if (posBase.status !== 0 || posOut.includes('基线缩空')) {
+        failed = true
+        console.error(`[selftest] FAIL 基线内文件违规条数等于记录值未获放行（exit=${posBase.status}）`)
+        console.error(posOut.split('\n').slice(0, 12).join('\n'))
+      } else {
+        verified++
+        console.log('[selftest] ok 基线内文件违规条数等于记录值 → 放行')
+      }
+    } finally {
+      rmSync(posBaseAbs, { force: true })
+    }
+  } finally {
+    rmSync(negBaseAbs, { force: true })
+  }
 } finally {
   sweep()
 }

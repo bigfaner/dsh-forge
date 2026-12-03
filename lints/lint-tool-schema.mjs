@@ -9,8 +9,9 @@
 //           逐属性 required:true 与 required:[…] 两种方言都合法，不影响本规则。
 //           数组展开、元素访问、跨包 identifier、无法跟随的调用一律显式报错，不静默跳过。
 // program 以 plugins/*/tsconfig.host.json 的 fileNames 为 root（源码解析，不依赖 lib dist）。
-// 基线 lints/lint-tool-schema.baseline.json 为纯文件级清单 { files: [...] }：基线内放行、
-// 只减不增（登记文件不再违规即报错）、基线为空数组即报错要求删除——缺席时视为空（容忍缺席）。
+// 基线 lints/lint-tool-schema.baseline.json 为计数级清单 { files: { 文件: 违规条数 } }：
+// 实际违规数 ≤ 记录值即放行；实际 < 记录值时提示下调该条（只减不增）；实际 > 记录值时逐条报出多出的违规；
+// 文件清零违规即报「基线缩空」；基线为空对象即报错要求删除——缺席时视为空（容忍缺席）。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -334,15 +335,19 @@ function lintFile(filePath, checker) {
   return [...violations, ...resolutionErrors]
 }
 
-// ---------- 基线：纯文件级清单，缺席视为空；空数组 / 缩空条目报错 ----------
+// ---------- 基线：计数级清单 { files: { 文件: 违规条数 } }，缺席视为空；空对象 / 缩空条目报错 ----------
 
 function loadBaseline(path, explicit = false) {
   if (!existsSync(path)) {
     if (explicit) throw new Error(`[tool-schema-lint] 基线路径不存在：${path}`)
-    return { files: new Set() }
+    return { counts: new Map() }
   }
   const parsed = JSON.parse(readFileSync(path, 'utf8'))
-  return { files: new Set(parsed.files ?? []), empty: (parsed.files ?? []).length === 0, exists: true }
+  const raw = parsed.files ?? {}
+  if (Array.isArray(raw) || typeof raw !== 'object' || raw === null) {
+    throw new Error('[tool-schema-lint] 基线格式须为计数级 { files: { 文件: 违规条数 } }')
+  }
+  return { counts: new Map(Object.entries(raw).map(([rel, n]) => [rel, Number(n)])), exists: true }
 }
 
 // ---------- main ----------
@@ -365,12 +370,18 @@ function main({ baselinePath = BASELINE, explicitBaseline = false } = {}) {
     process.exit(1)
   }
   const errors = []
-  if (baseline.exists && baseline.empty) errors.push('[tool-schema-lint] 基线缩空——删除基线文件与放行分支（缩空即删）')
+  if (baseline.exists && baseline.counts.size === 0) errors.push('[tool-schema-lint] 基线缩空——删除基线文件与放行分支（缩空即删）')
   for (const [rel, lines] of hits) {
-    if (baseline.files.has(rel)) continue
-    errors.push(...lines)
+    const recorded = baseline.counts.get(rel)
+    if (recorded === undefined) {
+      errors.push(...lines)
+    } else if (lines.length > recorded) {
+      errors.push(...lines.slice(recorded))
+    } else if (lines.length < recorded) {
+      errors.push(`${rel}: [tool-schema-lint] 基线缩空——该文件违规 ${lines.length} 处少于基线记录 ${recorded} 处，下调该条（只减不增）`)
+    }
   }
-  for (const rel of baseline.files) {
+  for (const [rel] of baseline.counts) {
     if (!hits.has(rel)) errors.push(`${rel}: [tool-schema-lint] 基线缩空——该文件已无违规，删去基线条目（只减不增）`)
   }
 
@@ -379,7 +390,7 @@ function main({ baselinePath = BASELINE, explicitBaseline = false } = {}) {
     for (const e of errors) console.error('  ' + e)
     process.exit(1)
   }
-  const baselined = [...hits.keys()].filter((rel) => baseline.files.has(rel)).length
+  const baselined = [...hits.keys()].filter((rel) => baseline.counts.has(rel)).length
   console.log(`[tool-schema-lint] 0 违规（${hostFiles.length} 个 host 文件、${programs.length} 个 program、基线放行 ${baselined} 个文件、${Date.now() - t0}ms）`)
 }
 

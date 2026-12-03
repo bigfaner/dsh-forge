@@ -48,7 +48,7 @@
   - zod 只用于包内部数据；不用 zod 或 schemastery 构造工具 schema，不写 schemastery/zod 到 JSON Schema 的转换层。
 - **工具一律经 `defineTool` 定义**：入参类型由 `parameters` 推导（`InferArgs`），返回值类型由 `output.schema` 推导（`InferValue`）——schema 是唯一真源，返回值少键、多顶层键由 `tsc` 拦截，不手写 JSON Schema 白名单。
 - **顶层严格、嵌套不剥键**：`output.schema` 成功支顶层 `additionalProperties: false`；嵌套行对象一律 `additionalProperties: true`（行对象经变量传入时 `tsc` 不查多余键，宿主按 `false` 会拒）。
-- **lint 落点**：`lints/lint-tool-schema.mjs`——工具必须经 `defineTool` 定义、嵌套 object 节点必须开放；未迁移工具走文件级基线，只减不增。
+- **lint 落点**：`lints/lint-tool-schema.mjs`——工具必须经 `defineTool` 定义、嵌套 object 节点必须开放；未迁移工具走计数级基线（文件 → 违规条数），只减不增。
 
 ### 1.11 约束落地优先级
 - **能程序实现的优先程序，其次 lint，最后才是 agent 约束**（用户裁决 2026-11-28）：一条规则落地时按此顺序选手段——类型推导、编译期断言、运行期校验能做到的不写 lint；lint 能机械拦截的不写进提示词/文档靠 agent 自觉；AGENTS.md 只收前两者做不到的行为约定。
