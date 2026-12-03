@@ -28,6 +28,23 @@ describe("retro-reviewer 档案归因词表 pin", () => {
     expect(md.includes("上下文缺失") || md.includes("拆解缺口")).toBe(true);
   });
 
+  it("职责点名的取证工具均在白名单内（复盘可独立取证，bug 7dd9ad50）", () => {
+    const toolsLine = md.split(/\r?\n/).find((line) => line.startsWith("tools:")) ?? "";
+    for (const tool of [
+      "list_tasks",
+      "query_task",
+      "query_spec",
+      "query_impl_checkpoints",
+      "forge_resolve_path",
+      "list_bugs",
+      "get_bug",
+      "pwsh",
+      "knowledge_search",
+    ]) {
+      expect(toolsLine, `职责点名的工具未授权：${tool}`).toContain(tool);
+    }
+  });
+
   it("信条段切片含「评审新发现」且不含退役措辞——词表统一落到信条段", () => {
     expect(creed).toContain("评审新发现");
     for (const token of retired) {
