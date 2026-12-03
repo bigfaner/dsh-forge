@@ -30,7 +30,14 @@ import {
   SPEC_HANDOFF_EVENT_TYPE,
   FORGE_SCHEDULE_EVENT_TYPE,
 } from './forge.js'
-import type { BeforeSuccessorAllowedStatus, ExpertsSettings, ForgeScheduleEventPayload, ReasoningEffortLevel } from './forge.js'
+import type {
+  BeforeSuccessorAllowedStatus,
+  ExpertsSettings,
+  ForgeScheduleCreatedEventPayload,
+  ForgeScheduleEventPayload,
+  ForgeScheduleStoppedEventPayload,
+  ReasoningEffortLevel,
+} from './forge.js'
 import type { ProjectPatch, ProjectSummary } from './project.js'
 import type {
   AddTaskInput,
@@ -526,9 +533,10 @@ describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件�
     const created: ForgeScheduleEventPayload = { action: 'created', chainId: 'c-1', slugs: ['a', 'b'] }
     expect(created).toEqual({ action: 'created', chainId: 'c-1', slugs: ['a', 'b'] })
     expectTypeOf<ForgeScheduleCreatedEventPayload['slugs']>().toEqualTypeOf<readonly [string, ...string[]]>()
-    // created 载荷 slugs 至少一项（min(1)——空链退化态在契约层拒绝，bug B2）
+    // created 载荷 slugs 至少一项（min(1)——空链退化态在契约层拒绝，bug B2）：
+    // 断言 created 支本身（非宽联合——[] 在联合下可分派给 stopped 支，钉不住）
     // @ts-expect-error created 的 slugs 不允许空数组
-    const createdEmpty: ForgeScheduleEventPayload = { action: 'created', chainId: 'c-1', slugs: [] }
+    const createdEmpty: ForgeScheduleCreatedEventPayload = { action: 'created', chainId: 'c-1', slugs: [] }
     expect(createdEmpty.action).toBe('created')
     const stopped: ForgeScheduleEventPayload = { action: 'stopped', chainId: 'c-1', slugs: ['a', 'b'], reason: 'timeout' }
     expect(stopped.reason).toBe('timeout')

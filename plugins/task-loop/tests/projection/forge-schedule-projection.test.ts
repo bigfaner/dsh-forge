@@ -22,11 +22,12 @@ import type { ForgeDiagBase } from '../../host/faces.js'
 /** 本域事件构造（载荷契约取自 lib-api）。 */
 const scheduleEvent = (
   payload:
-    | { action: 'created'; chainId: string; slugs: string[] }
-    | { action: 'stopped'; chainId: string; slugs: string[]; reason?: string },
+    | { action: 'created'; chainId: string; slugs: readonly [string, ...string[]] }
+    | { action: 'stopped'; chainId: string; slugs: readonly string[]; reason?: string },
 ): ForgeScheduleEventSlice => ({ type: FORGE_SCHEDULE_EVENT_TYPE, data: payload })
 
-const created = (chainId = 'c-1', slugs = ['a', 'b', 'c']) => scheduleEvent({ action: 'created', chainId, slugs })
+const created = (chainId = 'c-1', slugs: readonly [string, ...string[]] = ['a', 'b', 'c']) =>
+  scheduleEvent({ action: 'created', chainId, slugs })
 const stopped = (reason = 'timeout') => scheduleEvent({ action: 'stopped', chainId: 'c-1', slugs: ['a', 'b', 'c'], reason })
 
 /** 事件序列重放：空状态起折叠整个序列。 */
@@ -160,7 +161,7 @@ describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例�
   })
   const diagCalls: ForgeDiagBase[] = []
   const diag = (payload: ForgeDiagBase) => diagCalls.push(payload)
-  const payload = { action: 'created' as const, chainId: 'c-1', slugs: ['a'] }
+  const payload = { action: 'created' as const, chainId: 'c-1', slugs: ['a'] as const }
 
   it('会话在场：append 以 forge/schedule 类型写入载荷', () => {
     const calls: Array<{ type: string; data: unknown }> = []
