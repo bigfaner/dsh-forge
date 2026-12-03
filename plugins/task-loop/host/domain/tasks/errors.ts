@@ -28,7 +28,7 @@ export class InvalidTransitionError extends Error {
   constructor(data: InvalidTransitionData) {
     const inProgressNote =
       data.face === "tool" && data.current === "in_progress"
-        ? "（interrupted 仅经循环面——在飞任务的合法目标 suspended/interrupted 均须经循环面执行）"
+        ? "（interrupted 仅经循环面——任务执行中，合法目标 suspended/interrupted 均须经循环面执行）"
         : "";
     super(
       `非法任务转移：${data.current} → ${data.to}（${data.face} 面）——合法目标 [${data.allowed.join(", ")}]${inProgressNote}`,
@@ -533,7 +533,7 @@ export class BlockSourceInProgressError extends Error {
 
   constructor(data: BlockSourceInProgressData) {
     super(
-      `block_source 源任务在飞：${data.taskRef.slug}/${data.taskRef.localId} 当前 in_progress——` +
+      `block_source 源任务正在执行：${data.taskRef.slug}/${data.taskRef.localId} 当前 in_progress——` +
         `先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume（project ${data.projectKey}）`,
     );
     this.name = "BlockSourceInProgressError";

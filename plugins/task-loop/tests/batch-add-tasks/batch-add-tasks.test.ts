@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createAddTasksTool, ADD_TASKS_DESCRIPTION } from "../../host/tools/add-tasks.js";
+import { BlockSourceInProgressError, InvalidTransitionError } from "../../host/domain/tasks/errors.js";
 import { createTasksService } from "../../host/domain/tasks/service.js";
 import { createTasksHarness, countRows, type EventSpy, type TasksHarness } from "../domain-tasks/harness.js";
 import type { ExpertsServiceFace } from "../../host/faces.js";
@@ -415,6 +416,21 @@ describe("fix_of 修复链（取代 source_task 对 + block_source 顶层键）"
     });
     expect(fix.ok).toBe(false);
     expect((fix.errors as Array<{ code: string }>)[0]).toMatchObject({ code: "ERR_BLOCK_SOURCE_IN_PROGRESS" });
+    const fixMsg = (fix.errors as Array<{ message: string }>)[0].message;
+    expect(fixMsg).not.toContain("在飞");
+    expect(fixMsg).toContain("正在执行");
+  });
+
+  it("InvalidTransitionError（tool 面 + in_progress）message 不含「在飞」（文案改版——text-changes §4）", () => {
+    const err = new InvalidTransitionError({ current: "in_progress", to: "completed", face: "tool", allowed: ["suspended", "interrupted"] });
+    expect(err.message).not.toContain("在飞");
+    expect(err.message).toContain("任务执行中");
+  });
+
+  it("BlockSourceInProgressError message 不含「在飞」（文案改版——text-changes §4）", () => {
+    const err = new BlockSourceInProgressError({ projectKey: h.projectKey, taskRef: { slug: "alpha", localId: "1" }, taskStatus: "in_progress" });
+    expect(err.message).not.toContain("在飞");
+    expect(err.message).toContain("正在执行");
   });
 });
 
