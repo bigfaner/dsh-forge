@@ -18,9 +18,12 @@
 //     （官方 createWorkspace 收尾）→ attachAfterOfficialLand 等官方落地 → projects.register
 //     归并挂接。注册成功 → 成功反馈 + 自动关闭；注册失败 → 失败反馈面板（产品注册链
 //     自身失败——官方采纳失败 B6b 由官方 owner 自弹，本缝零另弹提示）。
+//   · 选取失败走 onError（B6c——design/ui-usage.md 状态表）：原生选取被拒 / canonical 列举
+//     被拒 → 向 owner 调用 onError(message) 恰一次 + Modal 自关（官方以同一错误 Modal
+//     呈现，本缝不另弹错误面）；经 forgeDiagEmit 诊断面留痕（§7 失败路径不静默）。
 //   · 关闭 ≡ 取消（B6a）：非 busy 关闭（取消/Esc/遮罩/✕/失败 dismiss）= 放弃等待 +
 //     onCancel()，零 register 零第二次 onPicked。
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import type { RegisterProjectInput } from '@dsh-forge/lib-api/dto/project'
@@ -46,6 +49,7 @@ import {
   toFlowFailure,
   type FlowState,
 } from '../add-project/flow-model.js'
+import { forgeDiagEmit } from '../rpc.js'
 import { attachAfterOfficialLand, type AttachDeps } from './attach.js'
 
 /**
@@ -109,14 +113,25 @@ export function DirectoryFlowSeam({
   // 上升沿 armed（官方 flow.ts armed 同形：busy 重渲染不重入，下降沿复位）
   const armed = useRef(false)
   const [session, setSession] = useState(false)
-  const [flow, setFlow] = useState<FlowState>(initialFlow ?? initialFlowState)
-  const flowRef = useRef(flow)
-  flowRef.current = flow
+  // 流程态镜像单源（ref 先行 + useState 渲染投影）：runNativePick 的在途收场与迟到守卫
+  // 读相位不依赖 React 提交时点——picker/dirSource 的 Promise 续体可先于 commit 到达，
+  // 纯渲染态 ref 会恒读到旧相位、选取收场被迟到守卫误判丢弃（B6c 失败静默的直接漏点）。
+  const flowRef = useRef<FlowState>(initialFlow ?? initialFlowState())
+  const [flow, setFlow] = useState<FlowState>(flowRef.current)
   const [registeredPaths, setRegisteredPaths] = useState<ReadonlySet<string>>(EMPTY_REGISTERED)
   const registeredPathsRef = useRef(registeredPaths)
   registeredPathsRef.current = registeredPaths
   // 等待期放弃守卫（关闭 ≡ 取消——B6a 零半注册）
   const abandonedRef = useRef(false)
+  // 选取失败上报守卫（B6c 恰一次——每次选取在途起步复位，同轮失败只报一次）
+  const pickFailureReportedRef = useRef(false)
+
+  // 镜像推进写（ref 即时 + setState 投影——flowActions 与本组件全部流程态写走此唯一入口）
+  const setFlowTracked = useCallback((update: FlowState | ((prev: FlowState) => FlowState)): void => {
+    const next = typeof update === 'function' ? update(flowRef.current) : update
+    flowRef.current = next
+    setFlow(next)
+  }, [])
 
   const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
     () => registeredPathsSource ?? rpcRegisteredPathsSource(),
@@ -135,7 +150,7 @@ export function DirectoryFlowSeam({
         register: async () => {
           throw new Error('unreachable: directoryFlow seam executes registration via attachAfterOfficialLand')
         },
-        setState: setFlow,
+        setState: (updater) => setFlowTracked(updater),
         getState: () => flowRef.current,
         finish: () => {
           setSession(false)
@@ -145,7 +160,7 @@ export function DirectoryFlowSeam({
         dirSource: effectiveDirSource,
         getRegisteredPaths: () => registeredPathsRef.current,
       }),
-    [effectiveNativePick, effectiveDirSource],
+    [effectiveNativePick, effectiveDirSource, setFlowTracked],
   )
 
   // 上升沿触发一次 / 下降沿收会话（官方 NativeDirectoryFlow effect 同形——armed ref +
@@ -156,15 +171,32 @@ export function DirectoryFlowSeam({
       armed.current = false
       abandonedRef.current = true
       setSession(false)
-      setFlow(initialFlow ?? initialFlowState())
+      setFlowTracked(initialFlow ?? initialFlowState())
       return
     }
     if (armed.current) return
     armed.current = true
     abandonedRef.current = false
+    pickFailureReportedRef.current = false
     setSession(true)
     void loadRegisteredPaths(effectiveRegisteredSource).then(setRegisteredPaths) // fail-soft
-  }, [open, effectiveRegisteredSource, initialFlow])
+  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked])
+
+  // 选取失败上报（B6c）：flowActions runNativePick catch 把失败文案落 nativePickError
+  // （回落起源相位零副作用）——缝组件在此观测面把失败转译给 owner：onError(message) 恰一次
+  // + Modal 自关（官方以同一错误 Modal 呈现，本缝不另弹）。每次选取在途（native-pick 相位）
+  // 复位守卫——repick 重选再失败仍各报一次。
+  useEffect(() => {
+    if (flow.phase === 'native-pick') {
+      pickFailureReportedRef.current = false
+      return
+    }
+    if (flow.nativePickError === null || pickFailureReportedRef.current) return
+    pickFailureReportedRef.current = true
+    forgeDiagEmit(`[directory-flow] 选取失败——onError 转交 owner 并自关 Modal：${flow.nativePickError}`)
+    setSession(false)
+    latest.current.onError(flow.nativePickError)
+  }, [flow])
 
   // 注册成功 → 成功反馈 + 自动关闭（AddProjectFlow AC3 同径；owner 落地成功亦会撤回 open）
   useEffect(() => {
@@ -202,11 +234,11 @@ export function DirectoryFlowSeam({
         if (abandonedRef.current || result === null) return
         const next = beginExecute(flowRef.current, input)
         if (next === null) return // 一次性守卫（会话已被取消/复位）
-        setFlow(finishExecute(next, result))
+        setFlowTracked(finishExecute(next, result))
       } catch (error) {
         const next = beginExecute(flowRef.current, input)
         if (next === null || abandonedRef.current) return
-        setFlow(failExecute(next, toFlowFailure(error)))
+        setFlowTracked(failExecute(next, toFlowFailure(error)))
       }
     })()
   }
