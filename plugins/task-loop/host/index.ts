@@ -459,16 +459,14 @@ function registerCommanderSection(
     return () => {};
   }
   try {
+    // 翻转沿观察器每次注册建一份（跨 text 求值留存上一次在场布尔值）
+    const watchedExpertsPresent = watchExpertsPresence(expertsPresent, () =>
+      diag("[task-loop] experts 服务由在场转缺席——forge:commander 段自本次求值起注入空串（异常卸载信号）", "warn"),
+    );
     const dispose = systemPrompt.section({
       name: FORGE_COMMANDER_SECTION_NAME,
       order: FORGE_COMMANDER_SECTION_ORDER,
-      text: (context) =>
-        commanderSectionText(
-          context,
-          watchExpertsPresence(expertsPresent, () =>
-            diag("[task-loop] experts 服务由在场转缺席——forge:commander 段自本次求值起注入空串（异常卸载信号）", "warn"),
-          ),
-        ),
+      text: (context) => commanderSectionText(context, watchedExpertsPresent),
     });
     diag("[task-loop] forge:commander 提示段经官方 systemPrompt.section 注册（experts 在场性每次求值现查）", "info");
     return typeof dispose === "function" ? () => void dispose() : () => {};

@@ -20,6 +20,14 @@ interface Harness {
 
 /** 经 taskLoopPlugin 本体装配（systemPrompt 缝桩捕获注册面；ctxServices.experts = experts 替身） */
 function apply(ctxServices: Record<string, unknown> = {}): Harness {
+  return applyWithDiag(ctxServices, () => {});
+}
+
+/** 同上，诊断缝由调用方给定（捕获装配期 warn） */
+function applyWithDiag(
+  ctxServices: Record<string, unknown>,
+  diag: (line: string, level?: string) => void,
+): Harness {
   const sections: ForgePromptSection[] = [];
   const ctx = {
     reflect: {
@@ -45,7 +53,7 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
     home: mkdtempSync(join(tmpdir(), "tl-cmdr-home-")),
     dbFile: ":memory:",
     tasksHome: mkdtempSync(join(tmpdir(), "tl-cmdr-")),
-    diag: () => {},
+    diag,
   });
   return { dispose, sections };
 }
@@ -94,6 +102,35 @@ describe("forge:commander 段装配注册（prompt-cache-stability/3）", () => 
       expect(evaluate({ agent: { id: "s1" } })).toBe(renderCommanderSection());
       present = false;
       expect(evaluate({ agent: { id: "s1" } })).toBe("");
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("在场转缺席经装配期诊断面留痕一次：跨两次段求值共用同一观察器，缺席续查不重复告警", () => {
+    let present = true;
+    const expertsStub = { get: (_key: string) => ({ title: "t", description: "d" }) };
+    const drops: string[] = [];
+    const h = applyWithDiag({
+      get experts() {
+        return present ? expertsStub : undefined;
+      },
+    }, (line) => {
+      if (line.includes("在场转缺席")) drops.push(line);
+    });
+    try {
+      const section = commanderSectionOf(h);
+      const evaluate = (context: ForgeAssembleContext) =>
+        (section.text as (c: ForgeAssembleContext) => string)(context);
+      const mainContext = { agent: { id: "s1" } };
+      expect(evaluate(mainContext)).toBe(renderCommanderSection());
+      expect(evaluate(mainContext)).toBe(renderCommanderSection());
+      present = false;
+      expect(evaluate(mainContext)).toBe("");
+      expect(drops).toHaveLength(1);
+      expect(drops[0]).toContain("在场转缺席");
+      expect(evaluate(mainContext)).toBe("");
+      expect(drops).toHaveLength(1);
     } finally {
       h.dispose();
     }
