@@ -11,6 +11,7 @@ import {
   FORGE_SCHEDULE_INPUT_HINT,
   FORGE_SCHEDULE_STOP_REASON_BY_COMMAND,
   EMPTY_INPUT_PLACEHOLDER_TEXT,
+  EMPTY_SLUGS_REJECTION_TEXT,
   CHAIN_CREATION_SEAM_MISSING_TEXT,
   ASK_CHANNEL_MISSING_TEXT,
   chainOpenRejectionText,
@@ -125,6 +126,27 @@ describe("/forge-schedule 建链主径", () => {
     await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha，beta"));
     const payload = appends[0]?.data as { slugs: readonly string[] };
     expect(payload.slugs).toEqual(["alpha", "beta"]);
+  });
+
+  it("显式输入 split 后为空（`，`）：error 回执、零事件零 steer（B2——不建空链）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(chainDepsOf());
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "，"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toBe(EMPTY_SLUGS_REJECTION_TEXT);
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+  });
+
+  it("纯分隔符输入（空格+逗号混合）：error 回执、零事件零 steer（B2）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(chainDepsOf());
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), " , ， "));
+    expect(result.kind).toBe("error");
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
   });
 
   it("会话缺席 = error 回执、零事件零 steer", async () => {

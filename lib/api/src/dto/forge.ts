@@ -1656,16 +1656,25 @@ export interface SpecHandoffEventPayload {
 export const FORGE_SCHEDULE_EVENT_TYPE = 'forge/schedule' as const
 
 /**
- * 编排事件载荷（链被创建 / 被停止时写入 owner 会话日志）。
- * reason 仅 action='stopped' 携带，值域：timeout | halted | restart-unresumable |
- * loop-stopped-by-user | schedule-stopped-by-command。
+ * 编排事件载荷（链被创建 / 被停止时写入 owner 会话日志）——按 action 判别联合：
+ * created 的 slugs 至少一项（min(1)——空链退化态在契约层拒绝，bug B2）；
+ * stopped 的 slugs 保持宽松（历史链读回兼容）。reason 仅 stopped 携带，值域：
+ * timeout | halted | restart-unresumable | loop-stopped-by-user | schedule-stopped-by-command。
  */
-export interface ForgeScheduleEventPayload {
-  readonly action: 'created' | 'stopped'
+export interface ForgeScheduleCreatedEventPayload {
+  readonly action: 'created'
+  readonly chainId: string
+  readonly slugs: readonly [string, ...string[]]
+}
+
+export interface ForgeScheduleStoppedEventPayload {
+  readonly action: 'stopped'
   readonly chainId: string
   readonly slugs: readonly string[]
   readonly reason?: string
 }
+
+export type ForgeScheduleEventPayload = ForgeScheduleCreatedEventPayload | ForgeScheduleStoppedEventPayload
 
 // ─────────────────────────── RPC 负载映射（键 = channels.ts 族常量键） ───────────────────────────
 

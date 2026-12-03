@@ -50,6 +50,10 @@ export const CHAIN_CREATION_SEAM_MISSING_TEXT =
 export const ASK_CHANNEL_MISSING_TEXT =
   "编排未创建：提问通道缺席，spec 多选问询无法投递（未写任何事件）";
 
+/** 建链回执：显式 slug 输入 split 后为空（空串/纯分隔符——零事件零副作用，不建空链） */
+export const EMPTY_SLUGS_REJECTION_TEXT =
+  "编排未创建：未从输入解析出任何 spec slug（输入为空或只含分隔符），未写任何事件";
+
 /** 建链回执：投影状态读取异常（fail-soft 报错——无法核实无未结束编排，宁可拒不写） */
 export const CHAIN_CREATION_STATE_READ_FAILED_TEXT =
   "编排未创建：编排状态读取异常，未写任何事件（可重试 /forge-schedule）";
@@ -124,12 +128,19 @@ function chainCreatedReceipt(chainId: string, slugs: readonly string[]): string 
   return [`编排链已创建（${chainId}）`, "编排顺序：", ...lines].join("\n");
 }
 
-/** 输入 → slug 顺序（空白或中文逗号分隔，保持书写序） */
-function slugsOf(rawInput: string): readonly string[] {
-  return rawInput
+/**
+ * 输入 → slug 顺序（空白或中文逗号分隔，保持书写序）。
+ * split 后为空（trim 非空的纯分隔符输入如 `，`）= null——写前校验拒绝建空链（bug B2）。
+ */
+function slugsOf(rawInput: string): readonly [string, ...string[]] | null {
+  const slugs = rawInput
     .split(/[\s，,]+/)
     .map((slug) => slug.trim())
     .filter((slug) => slug !== "");
+  if (slugs.length === 0) return null;
+  const [head, ...tail] = slugs;
+  const narrowed: readonly [string, ...string[]] = [head!, ...tail];
+  return narrowed;
 }
 
 /** stop 回执（链已停止——列链 id 与编排清单；文案说明任务循环不受影响） */
@@ -298,7 +309,8 @@ export function createForgeScheduleHandler(
         return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
       }
       const chainId = crypto.randomUUID();
-      appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs }, deps.diag);
+      // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
+      appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs as readonly [string, ...string[]] }, deps.diag);
       deps.onChainCreated?.(session);
       steer(forgeScheduleUserMessage(chainId, outcome.slugs));
       return { kind: "success", text: chainCreatedReceipt(chainId, outcome.slugs) };
@@ -311,6 +323,11 @@ export function createForgeScheduleHandler(
       return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
     }
     const slugs = slugsOf(input);
+    if (slugs === null) {
+      // 写前校验（bug B2——`，` 等 trim 非空、split 后为空的输入曾写出 slugs: [] 空链）：
+      // 回执报错、零事件、零副作用
+      return { kind: "error", text: EMPTY_SLUGS_REJECTION_TEXT };
+    }
     const chainId = crypto.randomUUID();
     // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
     appendForgeScheduleEvent(session, { action: "created", chainId, slugs }, deps.diag);
