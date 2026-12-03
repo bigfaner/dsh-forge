@@ -24,7 +24,7 @@
 | G1 滚动/几何对齐（B2） | 长列表滚动 / rail 折叠 / 树缩进 | e2e（p1mvp/sidebar-view-align 重建） | ✅（逐位对照判据降级问题见开放问题 5） |
 | G1 官方能力走查 | groupBy 菜单 / 行菜单 / Cmd+O / 拖拽 | e2e（web-shell） | ✅ |
 | G1 SIDEBAR_SHADOW_RETIRED 翻 true | e2e 全量零 fail（skip 23 除外） | e2e 合入门 | ✅ |
-| G1 升版漂移面 7 项 | 官方契约锚定 | 契约 pin（pin-03 改锚 + 新锚定测试） | ✅ |
+| G1 升版漂移面 8 项 | 官方契约锚定 | 契约 pin（pin-03 改锚 + 新锚定测试） | ✅ |
 | G1 pin-15 处置 | 规则删或留 + 条目同步 | 契约 pin | ✅ |
 | G2 priority===-100 + entries>0（B3） | 注册参数 + 账本语义 | 单元（缝组件单测 + keyed-section 既有语义） | ⚠️ 半一致：B3 的「入口激活」半边（「+」/Cmd+O 可点）只在真实装配可观察 → 应由 web-shell e2e 承载，Goal 5 表只列了单测半边 |
 | G2 open 上升沿 / Modal（B4） | 缝组件行为 | 单元（createRoot 夹具） | ✅ |

@@ -142,7 +142,7 @@ flowchart LR
 - 添加入口激活（B3）：「+」按钮在场可点并打开缝组件 Modal；证据：e2e `web-shell` 断言（入口激活只在真实装配可观察）
 - E2E：`web-shell` / `sidebar-loop-tri-state-1-6` / `p1mvp/sidebar-view-align` 三 spec 锚重建为官方锚并绿（`anchors.ts:85-89` 的 `sidebarOf` / `SIDEBAR_ANY` / `SIDEBAR_SKELETON` 由迁移 spec 处置，本 spec 不动）
 - 退役提交同批 `e2e/support/anchors.ts` 的 `SIDEBAR_SHADOW_RETIRED` 翻为 true；证据：三点名 spec 全绿，全量其余失败中与本 spec 无关的既有红灯登记 test-baseline 与 bug 台账另修（裁决 2026-12-03；skip 态 23 个除外，计数守卫由迁移 spec 承载）
-- 升版漂移面（7 项）登记 official-face-contract-anchors 台账并各配锚定测试：WorkspaceBrowser 内部 JSX、directoryFlow owner props、locale addLanguage/register/fallback 链（含 fallback 传递依赖与区域码检测）、`domain/changed` 载荷形状（domain/table/key/operation/value，全局单例 table=''）、`createWorkspace` canonical 幂等、`deleteKnown` order-before-table 写序、`createCanonical` 三段写回滚、`WorkspacePicker.tsx:103-110`（occupant 卸载 snap-back）与 `:173-178`（错误 Modal 上重触发）语义
+- 升版漂移面（8 项）登记 official-face-contract-anchors 台账并各配锚定测试：WorkspaceBrowser 内部 JSX、directoryFlow owner props、locale addLanguage/register/fallback 链（含 fallback 传递依赖与区域码检测）、`domain/changed` 载荷形状（domain/table/key/operation/value，全局单例 table=''）、`createWorkspace` canonical 幂等、`deleteKnown` order-before-table 写序、`createCanonical` 三段写回滚、`WorkspacePicker.tsx:103-110`（occupant 卸载 snap-back）与 `:173-178`（错误 Modal 上重触发）语义
 - pin-15 补偿 CSS 按 §3 重核判据处置；证据：`pin-15-wco-shell-compensation.test.ts:186` 条目随规则删除，或保留并附两态偏差截图
 
 **Goal 2 添加项目入口：官方缝影子转接 AddProjectFlow**
