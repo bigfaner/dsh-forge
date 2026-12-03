@@ -14,10 +14,10 @@
 //     ——隔离 profile 无模型凭据，user 消息落账不受影响）；零重复建。
 // 断言面 = forge:worktree/seal（header.cwd 推导读侧）+ forge:worktree/checks（官方
 // workspace record sessionIds 计数）。基线取 boot 后快照（以「零新增」为口径）。
-// data 锚：chip = [data-dswt-hero-trigger]；菜单 = .dswt-hero-menu；新会话钮 =
-// [data-dswf-project-action="new-session"]；创建弹窗 = data-dswt-worktree-input /
+// data 锚：chip = [data-dswt-hero-trigger]；菜单 = .dswt-hero-menu；行内新建会话 =
+// 官方 WorkspaceBrowser 行内钮（startSessionInProject）；创建弹窗 = data-dswt-worktree-input /
 // data-dswt-branch-input / data-dswt-create-submit；风险框 = role dialog「跨分支风险确认」；
-// 会话行 = [data-dswf-session]；composer = [data-composer-input]。
+// 会话行 = [data-row-key^="session:"]；composer = [data-composer-input]。
 // e2e-fast-shared-launch 存量迁移（批次三b）：共享 launch fixture——launchHost 整 spec 一次，
 // 夹具工作区即隔离 git 仓（seedWorkspace 播种基准态）；会话开户判读改扫共享 userData 根
 //（支撑层单源定位——SharedLaunchHandle.udDir 透传）内 dsh-home，以夹具工作区目录末段唯一锚定。
@@ -27,7 +27,8 @@ import { join } from 'node:path'
 import { createSharedLaunchFixture, wsSegment as wsSegmentOf } from '../support/fixtures.js'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
 import { expect, type Page } from '@playwright/test'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/002-pure-selection'
@@ -64,7 +65,6 @@ test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 const chip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')
 const heroRiskDialog = (page: Page) => page.getByRole('dialog', { name: '跨分支风险确认' })
-const newSessionButton = (page: Page) => page.locator('[data-dswf-project-action="new-session"]').first()
 
 /**
  * 经产品创建弹窗建 worktree（流程 A：git worktree add + 官方 workspace 幂等创建 + DTO
@@ -116,13 +116,9 @@ async function selectWorktree(page: Page, text: string): Promise<void> {
     .toContain(text)
 }
 
-/** 项目行「新会话」钮（行尾动作 = hover 显现；显式 workspaceId = 项目根 workspace 直通） */
-async function clickNewSession(page: Page): Promise<void> {
-  await page
-    .locator('.dswf-sidebar-project-row', { hasText: 'orch-repo' })
-    .first()
-    .hover()
-  await newSessionButton(page).click()
+/** 项目行「新会话」（官方 WorkspaceBrowser 行内新建会话——startSessionInProject 官方径） */
+async function clickNewSession(page: Page, wsPath: string): Promise<void> {
+  await startSessionInProject(page, { name: 'orch-repo', wsPath })
 }
 
 /** 官方壳「新会话」钮（无参 startSession——入口锚定 wrap 消费 chip 显示选中树路由） */
@@ -219,7 +215,7 @@ test('1.29 UI（推导制）：快速切换点选即切换（openWorkspace 显�
 
     // ── 根树开户（项目行钮——显式项目根 workspaceId 直通官方；wrap 无参路由的官方锚在管
     // 形态）→ 快速切换 feat-a → main → feat-a：点选即建/复用该树 blank（主视图随之切换）──
-    await clickNewSession(page)
+    await clickNewSession(page, wsDir)
     let rootSessionId = ''
     await expect
       .poll(async () => {
@@ -313,7 +309,7 @@ test('1.29 UI（推导制）：快速切换点选即切换（openWorkspace 显�
     // 发送落账判读：左栏会话行标题 = 首条消息文本（官方会话题名取首条 user 消息）
     await expect
       .poll(async () => {
-        const rows = page.locator('[data-dswf-session]')
+        const rows = page.locator(SESSION_TREE_ROW)
         const n = await rows.count()
         for (let i = 0; i < n; i += 1) {
           if (((await rows.nth(i).textContent()) ?? '').includes(MARKER)) return true

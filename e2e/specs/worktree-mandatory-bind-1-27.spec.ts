@@ -12,7 +12,7 @@
 // workspace record sessionIds 计数）。基线取 boot 后快照（官方 boot 默认会话在场——
 // 推导制下计数 = 官方挂账事实，绝对 0 不可达，以「零新增」为口径）。
 // data 锚：chip = [data-dswt-hero-trigger]；菜单 = .dswt-hero-menu；新会话钮 =
-// [data-dswf-project-action="new-session"]；创建弹窗 = data-dswt-worktree-input /
+// 行内新建会话 = 官方 WorkspaceBrowser 行内钮（startSessionInProject）；创建弹窗 = data-dswt-worktree-input /
 // data-dswt-branch-input / data-dswt-create-submit；风险框 = role dialog「跨分支风险确认」。
 // e2e-fast-shared-launch 存量迁移（批次三a）：共享 launch fixture——launchHost 整 spec 一次，
 // 夹具工作区即隔离 git 仓（seedWorkspace 播种基准态）；会话开户判读改扫共享 userData 根
@@ -25,6 +25,7 @@ import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/off
 import { findFixtureSession } from '../support/session-files.js'
 import { expect, type Page } from '@playwright/test'
 import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/001-mandatory-bind'
@@ -62,7 +63,6 @@ test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 const chip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')
 const heroRiskDialog = (page: Page) => page.getByRole('dialog', { name: '跨分支风险确认' })
-const newSessionButton = (page: Page) => page.locator('[data-dswf-project-action="new-session"]').first()
 
 /**
  * 经产品创建弹窗建 worktree（流程 A：git worktree add + 官方 workspace 幂等创建 + DTO
@@ -109,13 +109,9 @@ async function acknowledgeUntilSettled(page: Page): Promise<void> {
   }
 }
 
-/** 项目行「新会话」钮（行尾动作 = hover 显现——显式 workspaceId = 项目根 workspace 直通） */
-async function clickNewSession(page: Page): Promise<void> {
-  await page
-    .locator('.dswf-sidebar-project-row', { hasText: 'orch-repo' })
-    .first()
-    .hover()
-  await newSessionButton(page).click()
+/** 项目行「新会话」（官方 WorkspaceBrowser 行内新建会话——startSessionInProject 官方径） */
+async function clickNewSession(page: Page, wsPath: string): Promise<void> {
+  await startSessionInProject(page, { name: 'orch-repo', wsPath })
 }
 
 /** 官方壳「新会话」钮（无参 startSession——入口锚定 wrap 消费 chip 显示选中树路由） */
@@ -186,7 +182,7 @@ test('1.27 UI（推导制）：选树 → 会话 cwd = 所选树；官方 blank 
   // ── 场景 A（默认锚主树）：回填零新增 → 项目行「新会话」钮 → 会话 cwd = 项目根 ──
   await page.waitForTimeout(2_000)
   expect(await attachedSessions(page, wsDir, wsDir), '回填零新增主树会话（展示回填零副作用）').toBe(baseRoot)
-  await clickNewSession(page)
+  await clickNewSession(page, wsDir)
   let rootSessionId = ''
   await expect
     .poll(async () => {
@@ -208,7 +204,7 @@ test('1.27 UI（推导制）：选树 → 会话 cwd = 所选树；官方 blank 
   expect(rootBinding?.sealed, '主树恒在场恒不封存').toBe(false)
   // 官方 blank 复用天然命中：再次点击 → reuseOrCreateBlank 采纳既有 blank——零重复建
   const countAfterFirst = await attachedSessions(page, wsDir, wsDir)
-  await clickNewSession(page)
+  await clickNewSession(page, wsDir)
   await page.waitForTimeout(10_000)
   expect(await attachedSessions(page, wsDir, wsDir), '官方复用天然命中：主树零重复建').toBe(countAfterFirst)
   await snap(page, 'scene-a-root-bound-blank-reuse.png')

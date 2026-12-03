@@ -14,7 +14,7 @@ import { registerProject, selectWorkspaceViaChip, forgeInvoke } from '../../supp
 import { openForgeDbAt } from '../../support/replay/db-insert.js'
 import { openOverviewDock } from '../../support/navigation.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
-import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovSubtabOf, SESSION_ROW_ANY } from '../../support/anchors.js'
+import { COMPOSER_INPUT, CONVERSATION_CONTENT, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE, ovSubtabOf, SESSION_TREE_ROW } from '../../support/anchors.js'
 import { awaitNoLateModals } from '../../support/m3.js'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../../support/official-stack-gate.js'
 
@@ -76,7 +76,7 @@ test('@web-e2e @fix-bug Bug 快速路径单效走查（2d5434d1）：「添加�
     await expect(addBtn, '「添加到会话」按钮在场').toBeVisible({ timeout: 15_000 })
 
     // ── 单次点击（台账复现动作）──
-    const sessionRowsBefore = await page.locator(SESSION_ROW_ANY).count()
+    const sessionRowsBefore = await page.locator(SESSION_TREE_ROW).count()
     expect(sessionRowsBefore, '前置：当前会话行在场（唯一非 blank）').toBeGreaterThanOrEqual(1)
     await addBtn.click()
 
@@ -87,7 +87,7 @@ test('@web-e2e @fix-bug Bug 快速路径单效走查（2d5434d1）：「添加�
     // ── 验收②：零新会话（双效链切断）──
     await page.waitForTimeout(3_000) // 双效跳转窗（实机症状 = 点击后瞬时开新会话）
     await expect(page.locator(CONVERSATION_CONTENT).first(), '转录仍为当前会话内容（未跳转新会话）').toContainText(MARKER)
-    const sessionRowsAfter = await page.locator(SESSION_ROW_ANY).count()
+    const sessionRowsAfter = await page.locator(SESSION_TREE_ROW).count()
     expect(sessionRowsAfter, `侧栏会话行数不变（前 ${String(sessionRowsBefore)} 后 ${String(sessionRowsAfter)}——未开新会话）`).toBe(sessionRowsBefore)
     await expect(page.locator(COMPOSER_INPUT).first(), '草稿仍持引用（无新会话预填劫持）').toContainText('双效走查 Bug')
 

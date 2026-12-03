@@ -10,7 +10,7 @@
 // data 锚：chip = [data-dswt-session-chip]；信息卡 = [data-dswt-session-chip-popover]；
 // hero chip = [data-dswt-hero-trigger]；菜单 = .dswt-hero-menu；创建弹窗 =
 // data-dswt-worktree-input / data-dswt-branch-input / data-dswt-create-submit；
-// 会话行 = [data-dswf-session]。
+// 会话行 = [data-row-key^="session:"]（官方行键，id 与账本同源）。
 // e2e-fast-shared-launch 存量迁移（批次三a）：共享 launch fixture——launchHost 整 spec 一次，
 // 夹具工作区即隔离 git 仓（seedWorkspace 播种基准态，单用例 spec = 每跑批一次冷启）。
 import { execFileSync } from 'node:child_process'
@@ -20,7 +20,8 @@ import { createSharedLaunchFixture } from '../support/fixtures.js'
 import { stablePhase, waitShellReady } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { expect, type Page } from '@playwright/test'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SESSION_TREE_ROW, SESSION_TREE_ROW_SELECTED, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/003-hero-chip'
@@ -79,7 +80,6 @@ test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 const heroChip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')
 const heroRiskDialog = (page: Page) => page.getByRole('dialog', { name: '跨分支风险确认' })
-const newSessionButton = (page: Page) => page.locator('[data-dswf-project-action="new-session"]').first()
 const sessionChip = (page: Page) => page.locator('[data-dswt-session-chip]')
 const driftBanner = (page: Page) => page.locator('[data-dswt-bind-drift-notice]')
 
@@ -133,13 +133,9 @@ async function selectWorktree(page: Page, text: string): Promise<void> {
     .toContain(text)
 }
 
-/** 项目行「新会话」钮（行尾动作 = hover 显现；显式 workspaceId = 项目根 workspace 直通） */
-async function clickNewSession(page: Page): Promise<void> {
-  await page
-    .locator('.dswf-sidebar-project-row', { hasText: 'chip-repo' })
-    .first()
-    .hover()
-  await newSessionButton(page).click()
+/** 项目行「新会话」（官方 WorkspaceBrowser 行内新建会话——startSessionInProject 官方径） */
+async function clickNewSession(page: Page, wsPath: string): Promise<void> {
+  await startSessionInProject(page, { name: 'chip-repo', wsPath })
 }
 
 /** 官方壳「新会话」钮（无参 startSession——入口锚定 wrap 消费 chip 显示选中树路由） */
@@ -152,9 +148,10 @@ async function clickOfficialNewSession(page: Page): Promise<void> {
   await page.getByRole('button', { name: /新会话|新建会话/ }).first().click()
 }
 
-/** 活跃（data-selected）会话行 id */
+/** 活跃（aria-selected）官方会话行 id（行键 session:<id>，id 与账本同源） */
 async function activeSessionId(page: Page): Promise<string> {
-  return (await page.locator('[data-dswf-session][data-selected]').first().getAttribute('data-dswf-session')) ?? ''
+  const key = await page.locator(SESSION_TREE_ROW_SELECTED).first().getAttribute('data-row-key')
+  return key !== null ? key.slice('session:'.length) : ''
 }
 
 /** 重挂触发 seal 现算（页面重载 → 重开主树会话行——判定随渲染现算，无轮询内建；
@@ -166,7 +163,7 @@ async function remountAndOpenRoot(page: Page, rootSessionId: string): Promise<vo
   await dismissOnboardingModals(page)
   await stablePhase(page)
   const needle = rootSessionId.replace(/^session-/, '')
-  const rows = page.locator('[data-dswf-session]')
+  const rows = page.locator(SESSION_TREE_ROW)
   const n = await rows.count()
   for (let i = 0; i < n; i += 1) {
     await rows.nth(i).click()
@@ -203,7 +200,7 @@ test('hero-chip UI（推导制）：chip 实时分支 + 内联 ahead/behind + §
     // ── 建两个会话（主树 + wt-a）供切换重挂（blank 复用天然命中：每树恒一个）──
     // 顺序纪律：root 会话基线必须取自干净启动态（仅 root blank 在场）——worktree 创建
     // 自动选中树 blank（WYSIWYG），先建树再取基线会与创建时序竞态误捕获（run6–run9 判例）
-    await clickNewSession(page)
+    await clickNewSession(page, wsDir)
     let rootSessionId = ''
     await expect
       .poll(async () => (rootSessionId = await activeSessionId(page)), { timeout: 60_000, message: '主树会话应激活' })
@@ -228,7 +225,7 @@ test('hero-chip UI（推导制）：chip 实时分支 + 内联 ahead/behind + §
 
     // ── AC：§2.3.1 目标形态（主树会话，main ahead 1 / behind 1）——项目行「新会话」
     // 重开主树视图；header actions 槽 chip 在会话非空后渲染，先发一条 marker 消息 ──
-    await clickNewSession(page)
+    await clickNewSession(page, wsDir)
     const MARKER = 'hero-chip-root-first-message'
     await page
       .waitForFunction(
@@ -255,7 +252,7 @@ test('hero-chip UI（推导制）：chip 实时分支 + 内联 ahead/behind + §
     // 落账判读：会话行标题 = 消息文本（非 blank 会话行入列——header actions 槽渲染前提）
     await expect
       .poll(async () => {
-        const rows = page.locator('[data-dswf-session]')
+        const rows = page.locator(SESSION_TREE_ROW)
         const n = await rows.count()
         for (let i = 0; i < n; i += 1) {
           if (((await rows.nth(i).textContent()) ?? '').includes(MARKER)) return true

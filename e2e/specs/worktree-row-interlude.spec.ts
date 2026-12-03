@@ -15,7 +15,8 @@ import { createSharedLaunchFixture } from '../support/fixtures.js'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
 import { findFixtureSession } from '../support/session-files.js'
 import { expect, type Page } from '@playwright/test'
-import { SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { SESSION_TREE_ROW, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../support/anchors.js'
+import { startSessionInProject } from '../support/navigation.js'
 
 const EVIDENCE_DIR =
   'D:/software/dsh-forge/data/forge-workspaces/Z-project-dsh-dsh-forge@dadf6b04/logs/binding-derivation/1.9/003-project-row-interlude'
@@ -52,7 +53,7 @@ test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
 const chip = (page: Page) => page.locator('[data-dswt-hero-trigger]')
 const heroMenu = (page: Page) => page.locator('.dswt-hero-menu')
 const heroRiskDialog = (page: Page) => page.getByRole('dialog', { name: '跨分支风险确认' })
-const newSessionButton = (page: Page) => page.locator('[data-dswf-project-action="new-session"]').first()
+
 /** 官方 hero 工作区 chip（aria-label 稳定锚）+ 项目行弹层（.dswf-hero-picker-list） */
 const workspaceChip = (page: Page) => page.getByRole('button', { name: '选择工作区' })
 
@@ -105,12 +106,9 @@ async function selectWorktree(page: Page, text: string): Promise<void> {
     .toContain(text)
 }
 
-async function clickNewSession(page: Page): Promise<void> {
-  await page
-    .locator('.dswf-sidebar-project-row', { hasText: 'orch-repo' })
-    .first()
-    .hover()
-  await newSessionButton(page).click()
+/** 项目行「新会话」（官方 WorkspaceBrowser 行内新建会话——startSessionInProject 官方径） */
+async function clickNewSession(page: Page, wsPath: string): Promise<void> {
+  await startSessionInProject(page, { name: 'orch-repo', wsPath })
 }
 
 async function attachedSessions(page: Page, wsDir: string, path: string): Promise<number> {
@@ -158,7 +156,7 @@ test('切换序列回归：选树 X → 非 git 项目折返 → 选树 Y → �
     await createWorktreeViaDialog(page, wsDir, 'feat-b', 'wt-b')
 
     // ── 选树 X（wt-a）→ 开户 ──
-    await clickNewSession(page)
+    await clickNewSession(page, wsDir)
     await selectWorktree(page, 'feat-a')
     await expect
       .poll(async () => attachedSessions(page, wsDir, wtA), { timeout: 30_000, message: '选 wt-a 应开户' })
@@ -225,7 +223,7 @@ test('切换序列回归：选树 X → 非 git 项目折返 → 选树 Y → �
     else await page.keyboard.press('Enter')
     await expect
       .poll(async () => {
-        const rows = page.locator('[data-dswf-session]')
+        const rows = page.locator(SESSION_TREE_ROW)
         const n = await rows.count()
         for (let i = 0; i < n; i += 1) {
           if (((await rows.nth(i).textContent()) ?? '').includes(MARKER)) return true
