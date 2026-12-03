@@ -22,6 +22,24 @@ flowchart LR
 | locale-detectBrowserLocale | 同包 `detectBrowserLocale`（rc.5 `lib/client.js:1476-1488` / src `:539-555`）：按 `navigator.languages` 顺序逐标签「精确匹配区域码 → 主语言子串匹配」，先判 `typeof window`（node 恒落 en）；`addLanguage` 注册时重检浏览器语言表（`:1289-1291` 注记——插件晚装配同样生效）；移除激活中语言只回落 fallback、不清存储偏好 | 同上消费点 + `zh-cn.test.ts` 自动生效/卸载安全用例（`vi.stubGlobal('window'/'navigator')` node 构造） | —（官方机械零消费面漂移即测试红：zh-TW/zh-HK 落内建 `zh`、zh-CN 精确命中覆盖包） | — | `zh-cn.test.ts`「自动生效」三条 +「卸载安全」一条 |
 | locale-coverage-table | 官方 workspace NS zh 字典（`dsh-client-ui-workspace` `src/client/locales.ts` zh，0.2.2-rc.5）含「工作区」字样键集合 + common NS `workspace.defaultName`（`dsh-client-locale src/locales/zh.ts:35`） | `plugins/project/ui/locale/zh-cn.ts` 覆盖表字典（16 键 + 新增 `workspace.adding` + common 1 键；升版官方新增含「工作区」键 = 补盖义务） | —（覆盖值锚定于 `zh-cn.test.ts` 覆盖表逐键断言；键集合 == 官方对照归 pin-16 契约测试） | — | `zh-cn.test.ts` 覆盖表用例 + 契约测试（tests/contract/pin-16，本 spec 联动任务承载） |
 
+## 升版漂移面（sidebar-official-workspace-browser）
+
+左栏官方 WorkspaceBrowser 直渲（影子退役）与普后跟随链对官方包内部形态的消费登记。
+锚定测试 = `tests/contract/pin-official-face-drift-anchors.test.ts`（pin `@deepseek-ai/*`
+`0.2.2-rc.5`，profile 锚点工程实装版；语义以 pin 版本分发面为验收口径，行号以源码仓
+`Z:\project\github\deepseek-harness` HEAD `7d8503904c` 为参照——升版时按行重核销）。
+
+| 锚 id | 判据源（官方面） | 消费点 | 退化行为 | 锚定测试 |
+|---|---|---|---|---|
+| offi-browser-jsx | `ui-workspace` `src/client/rows/WorkspaceBrowser.tsx`：根容器 `clsx(css.root, !wide && css.rail)`、列表区 `data-sidebar-list-area`、`useSectionScroller` 绑定仅宽态生效（`ref={wide ? bindScrollerRef : undefined}`）；登记面 `src/client/index.ts`（`sidebar.workspaces` 官方占用者，priority 缺省 0） | e2e 官方结构锚（web-shell / sidebar-view-align）与壳侧 `wco.css` 补偿保留判据 | JSX 漂移 → e2e 结构锚红，按台账重核销 | 漂移面锚定测试 ① |
+| offi-directoryflow-owner | `ui-workspace` `src/client/contract/slots.ts:80-91` `DirectoryFlowOwnerProps { open, busy, onPicked, onCancel, onError }` + `:143` 洞声明 `'sidebar.workspaces.directoryFlow': { kind: 'single'; scope: 'root'; owner }` | `plugins/project/ui` directoryFlow 缝组件（headless，`open` 上升沿触发一次，`onPicked`/`onCancel`/`onError` 恰一回报） | 形状漂移 → 缝组件契约面失锚（注册照抄形态失效） | 漂移面锚定测试 ② |
+| offi-locale-chain | `dsh-client-locale`：`addLanguage(input): () => void`（id BCP 47 pattern `LOCALE_ID_PATTERN`、fallback 须已注册、沿链必须终止于 English——`assertFallbackChain`，环/断链/不到 en 均 fail-loud）；`register(ns, locale)` 二元组唯一；`detectBrowserLocale` 先精确匹配再主语言子标签匹配 | zh-CN 语言包插件（addLanguage id `zh-CN` fallback `zh` + workspace NS 覆盖表，零 setLocale） | 链语义漂移 → 语言包注册/回落假设失锚（键覆盖面与自动命中失效） | 漂移面锚定测试 ③（键覆盖面另见 `pin-16-zh-cn-locale-coverage.test.ts`） |
+| offi-domain-changed-payload | `dsh-storage-domain` `lib/types/events.d.ts`：`DomainChangedBase { domain, table, key }` + `operation: 'put'/'deleted'` 判别 + put `value`；`table: ''` = 全局单例写口径 | `plugins/project/host/projects/workspace-follow.ts` 载荷窄类型本地声明 + 过滤谓词（domain==='workspace' 且 table!==''） | 载荷形状漂移 → 窄类型失锚、过滤口径失效 | `pin-domain-changed-payload.test.ts`（形状 + 过滤行为面）＋ 漂移面锚定测试 ④ |
+| offi-create-canonical | `dsh-workspace` `lib/types/index.d.ts` `create()`：路径经 `fs.realpath` canonical 化；同 canonical 重复调用返回既有实体且不改标题（幂等） | core 注册链 `projects.register` 落地确认（`phase==='ready'` + canonical path 判据；重复注册行风险的官方防线） | 幂等口径漂移 → 同目录多 workspace 行假设失锚 | 漂移面锚定测试 ⑤ |
+| offi-delete-order-first | 同上 `delete()`：durable order 先于 table 删除写；table 写失败恢复既有 order 且实体保持发布；未知 id 幂等 no-op | Goal 4 删除级联（`workspace-follow` deleted 事件判据 + 对账「删除被尊重不回滚」） | 写序漂移 → 级联中断窗口与对账终态假设失锚 | 漂移面锚定测试 ⑥ |
+| offi-createcanonical-three-phase | `dsh-workspace` `spec.d.ts` `pendingMutation` 判别联合（`create`/`delete`）+ `index.d.ts` 私有声明 `createCanonical` / `recoverPendingMutation`：三段写 = pending 标记入全局态 → table put → 终态 order 写，逐段失败回滚（标记是启动恢复的事实源） | 启动对账就绪门（探针 `workspace-registry-readiness`：inject 门 = init 串行完成 pending 恢复后在场） | 三段写/恢复面漂移 → 就绪门与对账反转的承重假设失锚 | 漂移面锚定测试 ⑦ |
+| offi-picker-snapback-retry | `ui-workspace` `src/client/WorkspacePicker.tsx:103-110`（occupant 卸载后空洞上的 open flow snap-back effect）+ `:173-178`（`openDirectoryFlow`：错误 Modal 上重触发 = 清错误态再抬 flow；重试钮 `disabled={!flowAvailable}`） | 产品 headless 缝组件交互形态（形态照抄官方 native picker）+ e2e Ctrl+O 缝 Modal 走查 | 语义漂移 → 缝组件交互语义失锚（卸载残留/无人应答的 flow） | 漂移面锚定测试 ⑧ |
+
 ## INV-U 统一选主谓词（判据书面化）
 
 两侧同锚集合选主契约（单一裁决口径，禁双轨分叉——ef8b3a45 家族成因形态教训）：

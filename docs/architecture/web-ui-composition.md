@@ -7,7 +7,7 @@
 
 ## 0. 一句话心智模型
 
-dsh-forge 不是「仿 dsh 的自研界面」，而是**官方壳的另一个占用者**：与官方桌面共用同一壳内核、同一组件库、同一套 `--dsw-*` 令牌。fix-25 后占用方式收束为**官方缝登记**——产品的每一块界面都登记在官方槽位/名册上，由官方基座渲染；仅官方无对应件处自绘领域组件（行语言对齐官方）。影子里程只剩三处 single 槽内容替换（左栏浏览区 + 品牌行两内容洞 + hero 工作区控件），`main.conversation` 整面影子已退役。
+dsh-forge 不是「仿 dsh 的自研界面」，而是**官方壳的另一个占用者**：与官方桌面共用同一壳内核、同一组件库、同一套 `--dsw-*` 令牌。fix-25 后占用方式收束为**官方缝登记**——产品的每一块界面都登记在官方槽位/名册上，由官方基座渲染；仅官方无对应件处自绘领域组件（行语言对齐官方）。sidebar-official-workspace-browser 后左栏浏览区亦归官方 WorkspaceBrowser 直渲（§6），影子里程只剩品牌行两内容洞 + hero 工作区控件三处 single 槽内容替换，`main.conversation` 整面影子已退役。
 
 两条硬纪律贯穿：**令牌唯一**（视觉全走官方令牌，lint 拦裸值；布局刻度走 dsw-raw 豁免注记制）+ **SC2 直读**（状态全部 RPC/官方快照源直读，零 watch、零快照回流、零全局 store）。
 
@@ -68,7 +68,7 @@ dsh-forge 不是「仿 dsh 的自研界面」，而是**官方壳的另一个占
 
 | # | 官方槽位 | 槽型与登记参数 | 占用组件 | 注入面 |
 |---|---|---|---|---|
-| 1 | `sidebar.workspaces` | single · priority **-100** 影子 | ForgeSidebarSlot | `sessions.list` / `workspaces.list` 快照源 + `openSession`（→ 官方 `uiWorkspace.openSession`） |
+| 1 | `sidebar.workspaces` | single · **官方直渲**（影子登记退役，sidebar-official-workspace-browser——壳与插件两侧零登记） | 官方 WorkspaceBrowser（ui-workspace，priority 缺省 0 胜出） | ——（官方 kit 自持；`sidebar.workspaces.directoryFlow` 子洞由项目插件 -100 缝占用，见 §6） |
 | 2 | `sidebar.brand.mark` | single · -100 影子 | ForgeBrandMark | ——（品牌图标内容；行本体归官方壳） |
 | 3 | `sidebar.brand.name` | single · -100 影子 | ForgeBrandName | ——（品牌字标内容） |
 | 4 | `main` | keyed · key `'dswf-hero'` | ForgeHeroPanel | ——（UF-2 零项目引导面板） |
@@ -86,6 +86,7 @@ dsh-forge 不是「仿 dsh 的自研界面」，而是**官方壳的另一个占
 - **激活自证**：`__DSH_FORGE_CLIENT__`（先于注册立标；sidebar/center/views/shell 四族 registered/error 诊断）。
 - **工作台桥**：apply 期经发布面工厂创建并发布 `__DSH_FORGE_WORKBENCH__`（showKnowledge = `selectPanel('dswf-knowledge')`、showSession = `selectPanel(null)` + 知识抽屉目标 store）；随 shell.overlay 登记同期撤销，缺席期导航 fail-soft no-op。
 - **`main.conversation` 影子登记缺席**（fix-25 退役——官方 ConversationRoot 直渲，见 §3/§11）。
+- **升版漂移面**：左栏官方面与普后跟随链对官方包内部形态的结构镜像消费（WorkspaceBrowser 内部 JSX / directoryFlow owner props / locale 链 / `domain/changed` 载荷 / `createWorkspace` 幂等 / `deleteKnown` 写序 / `createCanonical` 三段写 / Picker snap-back 与重触发）登记于 `docs/conventions/official-face-contract-anchors.md`「升版漂移面」节，锚定测试 `tests/contract/pin-official-face-drift-anchors.test.ts`。
 
 ## 3. 中区 = 官方 ConversationRoot（白拿口径）
 
@@ -142,12 +143,21 @@ hero 工作区控件（新会话输入框上方）：`conversation.hero.workspac
 
 ```
 官方 ui-sidebar SidebarRoot（壳：几何/收展 56px rail ↔ 展开宽/快捷键/新会话/设置/品牌行）
- ├─ renderSlot('sidebar.workspaces') → ForgeSidebarSlot（接线层，影子 -100）
- │   ├─ useSyncExternalStore（sessions/workspaces 官方快照源直读——SC2）
- │   ├─ useForgeProjects（forge:projects/list RPC）
- │   ├─ sidebarActions(openSession)（单参——官方导航动作绑定）
- │   └─ ForgeWorkspacePanel（纯面板：宽态/rail 态/四相位——骨架/错误/空态引导；
- │       项目块 = 官方 DisclosureRow + StateDot + 官方行语言 + relativeTime）
+ ├─ renderSlot('sidebar.workspaces') → 官方 WorkspaceBrowser【ui-workspace】直渲左栏项目列表
+ │   （分组切换/拖拽排序/归档/置顶/重命名/Ctrl+O 快捷搜索全官方面自持；结构锚 =
+ │    css.root/rail 根容器 + data-sidebar-list-area 列表区 + useSectionScroller 宽态绑定——
+ │    漂移面 offi-browser-jsx 入台账）
+ │   ├─ sidebar.workspaces.directoryFlow 子洞 → @dsh-forge/project directory-flow 缝
+ │   │   （single · -100 影子占用——官方 picker 条目留注册表落选；headless，按 owner.open
+ │   │    上升沿触发一次选取；onPicked → 官方 adoptDirectory → createWorkspace（canonical
+ │   │    幂等）收尾，采纳失败官方自弹错误 Modal——漂移面 offi-directoryflow-owner /
+ │   │    offi-picker-snapback-retry 入台账）
+ │   └─ zh-CN 语言包正门（project ui/locale/face：addLanguage {zh-CN, fallback zh} +
+ │       workspace/common 两 NS register 覆盖，零 setLocale——漂移面 offi-locale-chain 入台账）
+ ├─ host 半场普后跟随（project host/projects/workspace-follow：官方 'domain/changed' 订阅——
+ │   官方删除 → projects 删行级联善后、官方重命名 → projects.name 回写；fail-soft +
+ │   emitDiag 留痕——漂移面 offi-domain-changed-payload 入台账；registry 写序假设
+ │   offi-delete-order-first / offi-createcanonical-three-phase 入台账）
  ├─ sidebar.brand.mark/name 内容洞 → ForgeBrandMark/ForgeBrandName（行本体与
  │   「整块 = 新会话快捷」交互归壳——品牌行点击走官方 startSession）
  └─ sidebar.panellist 'dswf-knowledge' 行（官方 PanelRow——知识库入口，
