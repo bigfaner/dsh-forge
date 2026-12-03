@@ -29,6 +29,8 @@ export interface EscalationAskQuestion {
   /** 支撑材料（reason 原文 + 处置历史——裁决全文档） */
   readonly detail?: string;
   readonly header?: string;
+  /** 多选标记：缺省单选，置真即多选（官方 AskUserQuestionItem.multiSelect 同形透传） */
+  readonly multiSelect?: boolean;
   readonly options?: readonly EscalationAskOption[];
 }
 
@@ -57,13 +59,20 @@ function isAskAborted(cause: unknown): boolean {
   return /ASK_ABORTED|AbortError/i.test(text);
 }
 
-/** 单选问询收束（指令面枚举/操作问询与第三层裁决问询共用协议单源） */
-export async function askOption(
+/** 单选/多选共用问询收束（协议单源——投递 + 取消判别 + 应答 selected 解析，防双实现漂移） */
+interface AskAnswered {
+  readonly kind: "answered";
+  readonly selected: readonly string[];
+}
+
+type AskSettled = AskAnswered | Extract<AskOutcome, { kind: "cancelled" }> | Extract<AskOutcome, { kind: "failed" }>;
+
+async function askSettled(
   ask: EscalationAskFace,
-  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly options: readonly EscalationAskOption[] },
+  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly multiSelect?: boolean; readonly options: readonly EscalationAskOption[] },
   signal?: AbortSignal,
   agent?: unknown,
-): Promise<AskOutcome> {
+): Promise<AskSettled> {
   let answer: unknown;
   try {
     answer = await ask.ask({
@@ -73,6 +82,7 @@ export async function askOption(
           header: question.header,
           question: question.question,
           ...(question.detail !== undefined ? { detail: question.detail } : {}),
+          ...(question.multiSelect !== undefined ? { multiSelect: question.multiSelect } : {}),
           options: question.options,
         },
       ],
@@ -88,7 +98,42 @@ export async function askOption(
     (entry) => entry?.id === question.id,
   );
   const selected = Array.isArray(item?.selected) ? item.selected.filter((s): s is string => typeof s === "string") : [];
-  return selected.length > 0 ? { kind: "selected", label: selected[0] as string } : { kind: "cancelled" };
+  return { kind: "answered", selected };
+}
+
+/** 单选问询收束（指令面枚举/操作问询与第三层裁决问询共用协议单源） */
+export async function askOption(
+  ask: EscalationAskFace,
+  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly options: readonly EscalationAskOption[] },
+  signal?: AbortSignal,
+  agent?: unknown,
+): Promise<AskOutcome> {
+  const settled = await askSettled(ask, question, signal, agent);
+  if (settled.kind !== "answered") return settled;
+  return settled.selected.length > 0
+    ? { kind: "selected", label: settled.selected[0] as string }
+    : { kind: "cancelled" };
+}
+
+/** 多选问询收束（forge-schedule 建链问询）：返回全量选中标签（非首个）——
+ *  取消判别与应答解析与 askOption 共用协议单源，multiSelect 透传官方问询项。 */
+export type AskMultiOutcome =
+  | { readonly kind: "selected"; readonly labels: readonly string[] }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "failed"; readonly reason: string };
+
+export async function askMultiOptions(
+  ask: EscalationAskFace,
+  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly multiSelect?: boolean; readonly options: readonly EscalationAskOption[] },
+  signal?: AbortSignal,
+  agent?: unknown,
+): Promise<AskMultiOutcome> {
+  const settled = await askSettled(ask, question, signal, agent);
+  return settled.kind === "answered" && settled.selected.length > 0
+    ? { kind: "selected", labels: settled.selected }
+    : settled.kind === "answered"
+      ? { kind: "cancelled" }
+      : settled;
 }
 
 // ─────────────────────────── 第三层裁决挂钩实装（问询材料 + 回执） ───────────────────────────

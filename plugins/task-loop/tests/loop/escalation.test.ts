@@ -4,7 +4,7 @@
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
 import { describe, expect, it } from 'vitest'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
-import { createUserQuestionsEscalation, renderEscalationAsk } from '../../host/loop/escalation-ask.js'
+import { askMultiOptions, createUserQuestionsEscalation, renderEscalationAsk } from '../../host/loop/escalation-ask.js'
 import type { EscalationAskFace, EscalationAskQuestion } from '../../host/loop/escalation-ask.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { LoopSourceRef } from '../../host/loop/registry.js'
@@ -61,6 +61,99 @@ function build(escalation: LoopEscalation, resolveAgent?: (sessionId: string) =>
     },
   }
 }
+
+// ───────────────────── askMultiOptions（forge-schedule/2 多选收束——官方 multiSelect 透传） ─────────────────────
+
+const MULTI_QUESTION = {
+  id: 'forge-schedule-pick',
+  header: '编排',
+  question: '选择要编排的 spec',
+  detail: '按 roadmap 分组',
+  options: [
+    { label: 'spec-a', description: '第一个' },
+    { label: 'spec-b', description: '第二个' },
+    { label: 'spec-c', description: '第三个' },
+  ],
+} as const
+
+describe('askMultiOptions（多选收束——假设 3 核销后落地）', () => {
+  it('multiSelect: true 透传官方问询项多选标记', async () => {
+    const seen: unknown[] = []
+    const ask: EscalationAskFace = {
+      ask: async (request) => {
+        seen.push(...request.questions)
+        return { answers: [{ id: MULTI_QUESTION.id, selected: ['spec-a'] }] }
+      },
+    }
+    await askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })
+    expect(seen[0]).toMatchObject({ id: MULTI_QUESTION.id, multiSelect: true })
+  })
+
+  it('未置 multiSelect 的问询不携带该键（单选语义零差异）', async () => {
+    const seen: unknown[] = []
+    const ask: EscalationAskFace = {
+      ask: async (request) => {
+        seen.push(...request.questions)
+        return { answers: [{ id: MULTI_QUESTION.id, selected: ['spec-a'] }] }
+      },
+    }
+    await askMultiOptions(ask, MULTI_QUESTION)
+    expect('multiSelect' in (seen[0] as Record<string, unknown>)).toBe(false)
+  })
+
+  it('应答回传全量选中标签（非首个）', async () => {
+    const ask: EscalationAskFace = {
+      ask: async () => ({ answers: [{ id: MULTI_QUESTION.id, selected: ['spec-c', 'spec-a'] }] }),
+    }
+    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({
+      kind: 'selected',
+      labels: ['spec-c', 'spec-a'],
+    })
+  })
+
+  it('空 selected = cancelled（未选不建链）', async () => {
+    const ask: EscalationAskFace = {
+      ask: async () => ({ answers: [{ id: MULTI_QUESTION.id, selected: [] }] }),
+    }
+    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({ kind: 'cancelled' })
+  })
+
+  it('取消径与 askOption 同判别：ASK_ABORTED → cancelled', async () => {
+    const ask: EscalationAskFace = {
+      ask: async () => {
+        throw Object.assign(new Error('ASK_ABORTED'), { name: 'AskAbortedError' })
+      },
+    }
+    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({ kind: 'cancelled' })
+  })
+
+  it('故障径与 askOption 同构：NO_PROVIDER → failed + reason', async () => {
+    const ask: EscalationAskFace = {
+      ask: async () => {
+        throw new Error('NO_PROVIDER')
+      },
+    }
+    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({
+      kind: 'failed',
+      reason: 'NO_PROVIDER',
+    })
+  })
+
+  it('signal 与 agent 透传官方 ask 请求面', async () => {
+    const seen: { agent: unknown; signal: unknown }[] = []
+    const agent = { id: 'root-1' }
+    const controller = new AbortController()
+    const ask: EscalationAskFace = {
+      ask: async (request) => {
+        seen.push({ agent: request.agent, signal: request.signal })
+        return { answers: [{ id: MULTI_QUESTION.id, selected: ['spec-a'] }] }
+      },
+    }
+    await askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }, controller.signal, agent)
+    expect(seen[0]?.agent).toBe(agent)
+    expect(seen[0]?.signal).toBe(controller.signal)
+  })
+})
 
 const FULL_REASON = '验收标准与任务硬规则冲突\n第二行细节 SECRET-DETAIL-99'
 
