@@ -4,13 +4,22 @@
 // @deepseek-ai/dsh-tools 官方单例外置（bug 5bc6d3c9）：探针目录内以目录连接指向真实安装包。不经 vitest 运行器装载（vite interop 对内联 CJS default 形态失真——
 // 纯 node 才是安装代装载语义）；子进程清空 NODE_OPTIONS 防运行器钩子串扰。
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildDocx, buildPdf } from './convert/fixtures.js'
 
 const PKG_DIR = join(import.meta.dirname, '..', '..')
 const DIST_INDEX = join(PKG_DIR, 'dist', 'host', 'index.js')
+
+// 按链接类型选摘除方式（bug 14599577）：目录符号链接（POSIX 探针分支）用 unlinkSync——
+// rmdirSync 对目录符号链接抛 ENOTDIR；junction（win32 探针分支）保持 rmdirSync（判例 bug f5f5c953）。
+// junction 在 lstat 下同样报 isSymbolicLink，无法运行时区分，故按创建分支的平台语义判定。
+// 先摘链接再清裸目录——rmSync recursive 会穿透链接清到真实安装包，摘除方式不得改为递归穿链写法。
+export function removeProbeDirLink(linkPath: string): void {
+  if (process.platform === 'win32') rmdirSync(linkPath)
+  else unlinkSync(linkPath)
+}
 
 describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子进程）', () => {
   it('三引擎自 dist 内联闭包解析：convertDocument docx/pdf + validateMermaid 全绿', { timeout: 60_000 }, () => {
@@ -84,11 +93,39 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
       expect(pdf.text, 'pdf 文本提取功能等价').toBe(true)
       expect(steps.mermaid, `mermaid 引擎（内联）判决 ok：${steps.mermaid}`).toBe(true)
     } finally {
-      // junction 先 unlink（非递归）再清裸目录——rmSync recursive 会穿透目录连接链，
-      // 把真实安装包 node_modules/@deepseek-ai/dsh-tools 的内容一并清空（判例：同 gate 内
-      // index.test / validate-mermaid.schema.test 的 dsh-tools import 随机 Cannot find package）
-      rmdirSync(join(scopedDir, 'dsh-tools'))
+      // junction（win32）/ 目录符号链接（POSIX）摘除按链接类型选路（见 removeProbeDirLink）：
+      // rmSync recursive 会穿透目录连接链，把真实安装包 node_modules/@deepseek-ai/dsh-tools
+      // 的内容一并清空（判例：同 gate 内 index.test / validate-mermaid.schema.test 的
+      // dsh-tools import 随机 Cannot find package）
+      removeProbeDirLink(join(scopedDir, 'dsh-tools'))
       rmSync(bare, { recursive: true, force: true })
+    }
+  })
+
+  it('目录符号链接摘除用 unlink：链接移除且目标内容完好（POSIX 分支；win32 无权限建 dir symlink 时跳过）', () => {
+    const canSymlink = (() => {
+      try {
+        const t = mkdtempSync(join(import.meta.dirname, '.tmp-symlink-probe-'))
+        symlinkSync(t, join(t, 'self'), 'dir')
+        rmSync(t, { recursive: true, force: true })
+        return true
+      } catch {
+        return false
+      }
+    })()
+    if (!canSymlink) return // Windows 无开发者权限/特权：无法构造目录符号链接，如实跳过
+    const target = mkdtempSync(join(import.meta.dirname, '.tmp-symlink-probe-'))
+    const linkPath = mkdtempSync(join(import.meta.dirname, '.tmp-symlink-probe-'))
+    try {
+      writeFileSync(join(target, 'canary.txt'), 'payload', 'utf8')
+      symlinkSync(target, join(linkPath, 'dsh-tools'), 'dir')
+      // 旧行为（rmdirSync）在此处抛 ENOTDIR——新行为摘链接后目标完好
+      removeProbeDirLink(join(linkPath, 'dsh-tools'))
+      expect(existsSync(join(linkPath, 'dsh-tools'))).toBe(false)
+      expect(readFileSync(join(target, 'canary.txt'), 'utf8')).toBe('payload')
+    } finally {
+      rmSync(linkPath, { recursive: true, force: true })
+      rmSync(target, { recursive: true, force: true })
     }
   })
 })
