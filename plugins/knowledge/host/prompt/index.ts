@@ -115,7 +115,7 @@ function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[])
  * 动态域索引段全文（纯函数——行集由实时聚合的 DomainIndexRow[] 供数，目录树形态）。
  * 顶域行顶格、子域两空格/层缩进（├─/└─ 按兄弟位置）；顶层域与保留子域均按域路径字典序
  * 显示；子域简介有则展示、无则省略；
- * 单顶域行配额 KNOWLEDGE_DOMAINS_ROWS_PER_TOP（超配按条目数截——保留条目数多的子域，
+ * 单顶域行配额 KNOWLEDGE_DOMAINS_ROWS_PER_TOP（超配按条目数截——保留条目数多的子域，并列按路径字典序，
  * 截断先于排序）、总量 KNOWLEDGE_DOMAINS_MAX_ROWS
  * （超总量顶域整块截并附 `… 还有 N 个域` 计数行）；段尾固定指认行（归档规则在静态段 +
  * 子域 prefix 构成规则）。count ≤ 0 域隐去；空行集 → 空串（段整体退场）。
