@@ -64,6 +64,7 @@ import { registerBugTools, createBugProjectIdResolver } from "./tools/register.j
 import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarations } from "./tools/forge-paths.js";
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
+import { attachWorkspaceFollow } from "./projects/workspace-follow.js";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
@@ -246,6 +247,21 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   // runProfile 后 provide 同键）后注入即覆写——两侧同源 project.db 行集语义等价。
   // db 缺席 = 零 provide（worktrees 退独立模式默认扩展点）。
   provideWorktreeIdentity(face, domainDb, config, defaultRegistry(), diag, coreProjectsOf);
+
+  // workspace 域 domain/changed 事件跟随（sidebar-official Goal 4——官方删除 → 级联删
+  // projects 行；与官方插件同 cordis 事件总线，随插件 fiber 级联卸载）。db 缺席 = 零订阅。
+  // 删行善后 fail-soft（B12）+ emitDiag 留痕整行——域逻辑归 workspace-follow.ts，此处只装配。
+  const disposeWorkspaceFollow =
+    domainDb !== undefined
+      ? attachWorkspaceFollow(face as unknown as Parameters<typeof attachWorkspaceFollow>[0], {
+          projects: domainDb.repos.projects,
+          workspaces: domainDb.repos.workspaces,
+          onDiag: (payload) => {
+            diag(`[project-workspace-follow] ${payload.message}`, payload.level);
+            diagEmit?.(payload);
+          },
+        })
+      : undefined;
 
   // worktrees 常驻工厂（组装面 = assembly/worktrees-port.ts——惰性单例与 Port 投影归位）
   const worktreesResident = createWorktreesResident({
@@ -432,6 +448,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   });
   return () => {
     closeAllWorktreeListWatchers();
+    disposeWorkspaceFollow?.();
     disposeWorktrees();
     disposeBugTools?.();
     unwatchDirKeys();
