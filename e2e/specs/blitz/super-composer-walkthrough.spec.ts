@@ -10,20 +10,19 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../../support/official-stack-gate.js'
-
-// 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
-// 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
-test.beforeEach(() => {
-  test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
-})
 import { closeApp, launchHost } from '../../support/launch.js'
 import { CONVERSATION_CONTENT, PROJECT_ROW_ANY, SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE } from '../../support/anchors.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { rmDirBestEffort } from '../../support/cleanup.js'
 import { selectWorkspaceViaChip, forgeInvoke } from '../../support/rpc.js'
 import { DOCKKIT_DOC_FIXTURE, injectDockkitDocFixture } from '../../support/dockkit-fixture.js'
-
 test.skip(SIDEBAR_SHADOW_RETIRED, SIDEBAR_SHADOW_SKIP_NOTE)
+
+// 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
+// 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
+test.beforeEach(() => {
+  test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
+})
 
 const WALKTHROUGH = join(fileURLToPath(new URL('../../../.forge/docs/proposals/super-composer/walkthrough', import.meta.url)))
 
