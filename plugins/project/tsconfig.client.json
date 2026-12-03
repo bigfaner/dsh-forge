@@ -11,5 +11,5 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo-client"
   },
   "include": ["ui"],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx", "ui/locale/fake-client-context.ts"]
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "ui/locale/fake-client-context.ts", "ui/directory-flow/observable-fake.ts"]
 }
