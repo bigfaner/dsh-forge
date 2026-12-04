@@ -30,8 +30,8 @@ import { isSubagentAssembly, sessionCwdOf } from "../prompt/index.js";
 /** forge:spec 段名（协作总纲）。 */
 export const SPEC_SECTION_NAME = "forge:spec";
 
-/** forge:spec 段序（forge:doc-style 511 之后）。 */
-export const SPEC_SECTION_ORDER = 512;
+/** forge:spec 段序（段序表 prompt-consolidation：knowledge-domains 570 之后）。 */
+export const SPEC_SECTION_ORDER = 580;
 
 /** spec 表查询缝：按锚 slug 现查该 spec 的状态——查不到返回 undefined。 */
 export type SpecStatusQuery = (slug: string) => SpecStatus | undefined;
@@ -120,8 +120,8 @@ export interface SpecCollabSectionDeps {
 /** forge:spec-state 段名（状态段头 + 当前阶段规则）。 */
 export const SPEC_STATE_SECTION_NAME = "forge:spec-state";
 
-/** forge:spec-state 段序（forge:spec 512 之后）。 */
-export const SPEC_STATE_SECTION_ORDER = 513;
+/** forge:spec-state 段序（段序表 prompt-consolidation：forge:spec 580 之后）。 */
+export const SPEC_STATE_SECTION_ORDER = 590;
 
 /**
  * 成文位置行原料：Spec 文档基目录（目录查询同源的绝对路径）。

@@ -1,12 +1,12 @@
 [
-  { "order": 510, "name": "forge:tenets", "plugin": "project" },
-  { "order": 520, "name": "forge:doc-style", "plugin": "project" },
-  { "order": 530, "name": "forge:pipeline", "plugin": "spec" },
-  { "order": 540, "name": "forge:commander", "plugin": "expert-squad" },
-  { "order": 550, "name": "forge:test-discipline", "plugin": "task-loop" },
-  { "order": 560, "name": "forge:knowledge", "plugin": "knowledge" },
-  { "order": 570, "name": "forge:knowledge-domains", "plugin": "knowledge" },
-  { "order": 580, "name": "forge:spec", "plugin": "spec" },
-  { "order": 590, "name": "forge:spec-state", "plugin": "spec" },
-  { "order": 650, "name": "forge:task-loop", "plugin": "task-loop" }
+  { "order": 510, "name": "forge:tenets", "plugin": "project", "source": "plugins/project/host/prompt/tenets.ts", "orderConstant": "FORGE_TENETS_SECTION_ORDER", "nameConstant": "FORGE_TENETS_SECTION_NAME" },
+  { "order": 520, "name": "forge:doc-style", "plugin": "project", "source": "plugins/project/host/prompt/doc-style.ts", "orderConstant": "FORGE_DOC_STYLE_SECTION_ORDER", "nameConstant": "FORGE_DOC_STYLE_SECTION_NAME" },
+  { "order": 530, "name": "forge:pipeline", "plugin": "spec", "source": "plugins/spec/host/prompt/index.ts", "orderConstant": "FORGE_PIPELINE_SECTION_ORDER", "nameConstant": "FORGE_PIPELINE_SECTION_NAME" },
+  { "order": 540, "name": "forge:commander", "plugin": "expert-squad", "source": "plugins/expert-squad/host/prompt/commander.ts", "orderConstant": "FORGE_COMMANDER_SECTION_ORDER", "nameConstant": "FORGE_COMMANDER_SECTION_NAME" },
+  { "order": 550, "name": "forge:test-discipline", "plugin": "task-loop", "source": "plugins/task-loop/host/prompt/test-discipline.ts", "orderConstant": "FORGE_TEST_DISCIPLINE_SECTION_ORDER", "nameConstant": "FORGE_TEST_DISCIPLINE_SECTION_NAME" },
+  { "order": 560, "name": "forge:knowledge", "plugin": "knowledge", "source": "plugins/knowledge/host/prompt/index.ts", "orderConstant": "KNOWLEDGE_SECTION_ORDER", "nameConstant": "KNOWLEDGE_SECTION_NAME" },
+  { "order": 570, "name": "forge:knowledge-domains", "plugin": "knowledge", "source": "plugins/knowledge/host/prompt/index.ts", "orderConstant": "KNOWLEDGE_DOMAINS_SECTION_ORDER", "nameConstant": "KNOWLEDGE_DOMAINS_SECTION_NAME" },
+  { "order": 580, "name": "forge:spec", "plugin": "spec", "source": "plugins/spec/host/collab/sections.ts", "orderConstant": "SPEC_SECTION_ORDER", "nameConstant": "SPEC_SECTION_NAME" },
+  { "order": 590, "name": "forge:spec-state", "plugin": "spec", "source": "plugins/spec/host/collab/sections.ts", "orderConstant": "SPEC_STATE_SECTION_ORDER", "nameConstant": "SPEC_STATE_SECTION_NAME" },
+  { "order": 650, "name": "forge:task-loop", "plugin": "task-loop", "source": "plugins/task-loop/host/loop/injection.ts", "orderConstant": "FORGE_TASK_LOOP_SECTION_ORDER", "nameConstant": "FORGE_TASK_LOOP_SECTION_NAME" }
 ]

@@ -108,8 +108,8 @@ describe("forge:spec-state 段不含采访步骤（3.7 负向断言）", () => {
     // 旧段名不再注册
     expect(names).not.toContain("forge:spec-collab");
     expect(names).not.toContain("forge:spec-stage");
-    expect(sections.find((s) => s.name === SPEC_SECTION_NAME)?.order).toBe(512);
-    expect(sections.find((s) => s.name === SPEC_STATE_SECTION_NAME)?.order).toBe(513);
+    expect(sections.find((s) => s.name === SPEC_SECTION_NAME)?.order).toBe(580);
+    expect(sections.find((s) => s.name === SPEC_STATE_SECTION_NAME)?.order).toBe(590);
     for (const name of [SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME]) {
       expect(typeof sections.find((s) => s.name === name)!.text).toBe("function");
     }
