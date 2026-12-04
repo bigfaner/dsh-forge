@@ -293,7 +293,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     const s4 = textOf(texts, 'awaiting 缺省段（全部完成）')
     expect(
       s4.text.includes(
-        `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。`,
+        `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`,
       ),
       'S4 缺真实路径复盘输入行',
     ).toBe(true)
@@ -302,39 +302,63 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   })
 })
 
-// ── S4 收尾行逐字锚定（两版评审行与决断行——spec 场景总表 S4 正本，随实现模板同步）──
+// ── S4 派发清单逐字锚定（评审组两版与决断行——spec S4 条件句正本，随实现模板同步）──
 
-/** S4 评审行·专家在场版正本 */
-const S4_REVIEW_LINE_ANCHOR =
-  '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。'
+/** S4 评审组·专家在场版正本（评审行列出三评审专家键） */
+const S4_REVIEW_GROUP_NAMED_ANCHOR = [
+  '- 评审：按评审组名单派 3 位',
+  '- 1. spec-reviewer：核查全部 Goal，逐个调 review_goal 提交结论（passed 则 Goal 进入 awaiting_confirmation；failed 须带 gap_note，Goal 回到 in_progress）；另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离 spec 正文与 AC',
+  '- 2. architecture-reviewer：出书面的架构评审结论',
+  '- 3. code-reviewer：出书面的代码评审结论',
+].join('\n')
 
-/** S4 评审行·回落版正本（expertsAvailable=false） */
-const S4_REVIEW_FALLBACK_LINE_ANCHOR =
-  '- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。'
+/** S4 评审组·子代理版正本（专家缺席——写明派子代理、承担对应专家职责） */
+const S4_REVIEW_GROUP_SUBAGENTS_ANCHOR = [
+  '- 评审：派 3 位子代理，职责不变',
+  '- 1. 子代理（承担 spec-reviewer 职责）：核查全部 Goal，逐个调 review_goal 提交结论（passed 则 Goal 进入 awaiting_confirmation；failed 须带 gap_note，Goal 回到 in_progress）；另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离 spec 正文与 AC',
+  '- 2. 子代理（承担 architecture-reviewer 职责）：出书面的架构评审结论',
+  '- 3. 子代理（承担 code-reviewer 职责）：出书面的代码评审结论',
+].join('\n')
 
-/** S4 决断行正本（阻塞项清单含动态追加任务兜底项） */
+/** S4 决断行正本（阻塞项清单含动态追加改动兜底项） */
 const S4_DECISION_LINE_ANCHOR =
-  '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。'
+  '- 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞'
 
-/** 渲染 S4 awaiting 收尾段（runtimeDir 在场——收尾段随 awaiting finished-all 输出） */
-function renderS4Awaiting(expertsAvailable: boolean | undefined): string {
-  return renderStateSection(recordOf({ id: 'loop-s4', ownerSessionId: 'sess-s4', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as unknown as LoopRecord), 'awaiting', expertsAvailable === undefined ? {} : { expertsAvailable })
+/** 渲染 S4 awaiting 收尾段（experts 三值视图——undefined = 未提供按在场处理） */
+function renderS4Awaiting(
+  experts:
+    | undefined
+    | { readonly present: true; readonly reviewKeysPresent: boolean }
+    | { readonly present: false },
+): string {
+  return renderStateSection(
+    recordOf({ id: 'loop-s4', ownerSessionId: 'sess-s4', loopEnd: 'finished-all', runtimeDir: RUNTIME_DIR } as unknown as LoopRecord),
+    'awaiting',
+    experts === undefined ? {} : { experts },
+  )
 }
 
-describe('S4 收尾行逐字锚定（评审两版与决断行——无条件措辞，不随有无动态任务切换）', () => {
-  it('S4 评审行（专家在场版）与正本逐字一致——含 list_tasks 查带源任务审偏离措辞', () => {
-    expect(renderS4Awaiting(undefined)).toContain(S4_REVIEW_LINE_ANCHOR)
-    expect(renderS4Awaiting(true)).toContain(S4_REVIEW_LINE_ANCHOR)
+describe('S4 派发清单逐字锚定（评审组两版与决断行——无条件措辞，不随有无动态读数切换）', () => {
+  it('S4 评审组（专家在场版）与正本逐字一致——评审行列出 spec-reviewer、architecture-reviewer、code-reviewer', () => {
+    expect(renderS4Awaiting(undefined)).toContain(S4_REVIEW_GROUP_NAMED_ANCHOR)
+    expect(renderS4Awaiting({ present: true, reviewKeysPresent: true })).toContain(S4_REVIEW_GROUP_NAMED_ANCHOR)
+    expect(renderS4Awaiting(undefined)).toContain('spec-reviewer')
+    expect(renderS4Awaiting(undefined)).toContain('architecture-reviewer')
+    expect(renderS4Awaiting(undefined)).toContain('code-reviewer')
   })
 
-  it('S4 评审行（回落版）与正本逐字一致——核查 Goal 的一位承担 list_tasks 偏离核查', () => {
-    expect(renderS4Awaiting(false)).toContain(S4_REVIEW_FALLBACK_LINE_ANCHOR)
-    expect(renderS4Awaiting(false)).not.toContain('spec-reviewer 核查全部 Goal')
+  it('S4 评审组（子代理版）与正本逐字一致——专家缺席不含专家名并写明派子代理；服务在场但三评审键缺席同落子代理态', () => {
+    for (const experts of [{ present: false } as const, { present: true, reviewKeysPresent: false } as const]) {
+      const text = renderS4Awaiting(experts)
+      expect(text).toContain(S4_REVIEW_GROUP_SUBAGENTS_ANCHOR)
+      expect(text).not.toContain(S4_REVIEW_GROUP_NAMED_ANCHOR)
+      expect(text).not.toContain('- 1. spec-reviewer：')
+    }
   })
 
-  it('S4 决断行与正本逐字一致——阻塞项清单含「动态追加任务的改动超出规格正本或 AC」', () => {
-    for (const expertsAvailable of [undefined, true, false]) {
-      expect(renderS4Awaiting(expertsAvailable)).toContain(S4_DECISION_LINE_ANCHOR)
+  it('S4 决断行与正本逐字一致——阻塞项清单含「动态追加的改动超出 spec 正文或 AC」', () => {
+    for (const experts of [undefined, { present: true, reviewKeysPresent: true }, { present: true, reviewKeysPresent: false }, { present: false }] as const) {
+      expect(renderS4Awaiting(experts)).toContain(S4_DECISION_LINE_ANCHOR)
     }
   })
 })

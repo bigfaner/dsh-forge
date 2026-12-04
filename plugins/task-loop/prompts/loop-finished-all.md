@@ -1,1 +1,29 @@
-loop-finished-all.md 占位文件（构建期内联机械验证用）：正式正文由 prompt-consolidation 各插件批次按 design.md 第二节替换。
+【任务循环·全部完成】<slug>
+
+- 进度：已完成 <completed> · 待处理 <pending> · 已阻塞 <blocked>
+- 状态：循环已结束，待收口
+<规格行>
+<修复轮次行>
+<飞轮行>
+<超出阈值行>
+<遗留行>
+
+收口分三段，前一段完成才进下一段。点名专家按 forge:commander 派发，同时不超过 3 位。
+
+① 评审与决断
+
+<评审组>
+- 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞
+- 非阻塞项：用 record_bug 逐条登记，不建修复任务
+- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环，是否继续对照修复轮次上限；本轮到此为止，不做②③
+
+② 复盘与沉淀（无阻塞项时）
+
+<复盘行>
+- 沉淀：委派 knowledge-curator，以复盘结论为输入；回填本批 bug 台账的终态
+- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done
+<编排行>
+
+③ 呈报
+
+- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点

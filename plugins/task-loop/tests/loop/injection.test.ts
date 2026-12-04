@@ -23,7 +23,7 @@ import {
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from '../../host/prompt/prompts.js'
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from '../../host/prompt/prompts.js'
 
 const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
@@ -513,10 +513,10 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     // 循环级组内：遗留行在任务级组头之前
     const lines = suspendText.split('\n')
     expect(lines.indexOf(leftoverLine)).toBeLessThan(lines.indexOf('任务级：dispatch-loop-hardening/3.2'))
-    // finish-all（S4 体，不同 verb——遗留行旧格式，本批范围外零回归）
+    // finish-all（S4 体，不同 verb——遗留行同 full-width 冒号目标文本）
     const finishedRegistry = createLoopRegistry()
     finishedRegistry.awaitHandling(recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') }))
-    expect(renderInjection('sess-a1', finishedRegistry)).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
+    expect(renderInjection('sess-a1', finishedRegistry)).toContain('- 遗留：重启前遗留的已挂起任务：dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
     // 反例：rebuild 投影缺席 → 「遗留」行不出现
     const bareRegistry = createLoopRegistry()
     bareRegistry.awaitHandling(recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' }))
@@ -689,143 +689,155 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     return record
   }
 
-  it('循环级体：标题【任务循环·全部完成】+ 进度/状态/规格/修复轮次/飞轮（数值全读登记；未越阈无「越阈」行）', () => {
+  const RUNTIME_DIR = 'C:\\Users\\panda\\AppData\\Roaming\\dsh-desktop\\harness\\forge\\projects\\demo-project\\injection-contract-demo'
+  const SPEC_DOC = 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md'
+  const FULL_FLYWHEEL = { passRate: 0.6, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: true, usedRounds: 2 }
+
+  it('S4 全量（专家在场 + 读数齐备）：渲染结果逐字等于期望文件（fixtures/prompts/loop-finished-all.expect.md）；内联常量 === md 正本', () => {
+    const record = finishRecord({
+      progress: { completed: 8, pending: 0, blocked: 0 },
+      flywheel: FULL_FLYWHEEL,
+      specDoc: SPEC_DOC,
+      runtimeDir: RUNTIME_DIR,
+    })
+    ;(record as { rebuild?: unknown }).rebuild = {
+      lastLoopState: { verb: 'finished-all', scenario: 'loop/finish-all', status: 'finished' },
+      ts: 0,
+      leftoverSuspended: ['dispatch-loop-hardening/3.3', 'dispatch-loop-hardening/4.2'],
+    }
+    const text = renderStateSection(record, 'awaiting', { roundLimit: 6 })
+    expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-finished-all.expect.md')))
+    // 内联同构：LOOP_FINISHED_ALL_MD 常量 === prompts/loop-finished-all.md 文件内容（LF 归一）
+    expect(LOOP_FINISHED_ALL_MD).toBe(readLf(join('prompts', 'loop-finished-all.md')))
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('S4 全量（专家缺席 + 读数缺席行省略）：渲染结果逐字等于期望文件（fixtures/prompts/loop-finished-all-experts-absent.expect.md）', () => {
+    const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting', {
+      experts: { present: false },
+    })
+    expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-finished-all-experts-absent.expect.md')))
+    expect(text).not.toContain('- 规格：')
+    expect(text).not.toContain('- 修复轮次：')
+    expect(text).not.toContain('- 飞轮：')
+    expect(text).not.toContain('- 超出阈值：')
+    expect(text).not.toContain('- 遗留')
+    expect(text).not.toContain('spec-reviewer：核查全部 Goal')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
+  })
+
+  it('循环级体：标题【任务循环·全部完成】+ 进度/状态/规格/修复轮次/飞轮（数值全读登记；未超出阈值无「超出阈值」行；专家在场性未提供按在场处理）', () => {
     const text = renderStateSection(
       finishRecord({
         progress: { completed: 8, pending: 0, blocked: 0 },
         flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
-        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+        specDoc: SPEC_DOC,
       }),
       'awaiting',
     )
-    expect(text.split('\n')).toEqual([
+    expect(text.split('\n').slice(0, 7)).toEqual([
       '【任务循环·全部完成】dispatch-loop-hardening',
-      '循环级',
-      '- 进度: 已完成 8 · 待处理 0 · 已阻塞 0',
-      '- 状态: 循环已结束，收口待办。',
-      '- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
-      '- 修复轮次: 已用 0 / 上限 1',
-      '- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6',
-      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
-      '① 评审与决断（回路，可重开循环）',
-      '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
-      '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',
-      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
-      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做）',
-      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
-      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
-      '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
-      '③ 呈报',
-      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
+      '',
+      '- 进度：已完成 8 · 待处理 0 · 已阻塞 0',
+      '- 状态：循环已结束，待收口',
+      `- 规格：${SPEC_DOC}`,
+      '- 修复轮次：已用 0 / 上限 1',
+      '- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6',
     ])
-    expect(text).not.toContain('- 越阈:')
+    expect(text).not.toContain('- 超出阈值：')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；越阈时其后出现「越阈」行；轮次上限取 extras.roundLimit', () => {
-    const text = renderStateSection(
-      finishRecord({
-        progress: { completed: 5, pending: 0, blocked: 0 },
-        flywheel: { passRate: 0.6, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: true, usedRounds: 2 },
-        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
-      }),
-      'awaiting',
-      { roundLimit: 6 },
-    )
-    expect(text).toContain('- 修复轮次: 已用 2 / 上限 6')
-    expect(text).toContain('- 飞轮: 一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已越阈，阈值 6')
-    const flywheelIndex = text.indexOf('- 飞轮:')
-    const overIndex = text.indexOf('- 越阈: 复盘与沉淀照常完成，并登记卷宗。')
+  it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；超出阈值行紧随飞轮行；轮次上限取 extras.roundLimit', () => {
+    const text = renderStateSection(finishRecord({ progress: { completed: 5, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC }), 'awaiting', {
+      roundLimit: 6,
+    })
+    expect(text).toContain('- 修复轮次：已用 2 / 上限 6')
+    expect(text).toContain('- 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6')
+    const flywheelIndex = text.indexOf('- 飞轮：')
+    const overIndex = text.indexOf('- 超出阈值：复盘与沉淀照常完成，并登记卷宗')
     expect(overIndex).toBeGreaterThan(flywheelIndex)
     expect(text.indexOf('\n', flywheelIndex) + 1).toBe(overIndex)
   })
 
   it('缺席行省略：flywheel 与 specDoc 缺席 = 飞轮/修复轮次/规格行整行省略；进度与状态行恒在（进度读登记 record.progress）', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
-    expect(text.split('\n')).toEqual([
+    expect(text.split('\n').slice(0, 6)).toEqual([
       '【任务循环·全部完成】dispatch-loop-hardening',
-      '循环级',
-      '- 进度: 已完成 3 · 待处理 0 · 已阻塞 0',
-      '- 状态: 循环已结束，收口待办。',
-      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
-      '① 评审与决断（回路，可重开循环）',
-      '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
-      '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',
-      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
-      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做）',
-      '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
-      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
-      '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
-      '③ 呈报',
-      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
+      '',
+      '- 进度：已完成 3 · 待处理 0 · 已阻塞 0',
+      '- 状态：循环已结束，待收口',
+      '',
+      '收口分三段，前一段完成才进下一段。点名专家按 forge:commander 派发，同时不超过 3 位。',
     ])
-    expect(text).not.toContain('- 规格:')
-    expect(text).not.toContain('- 修复轮次:')
-    expect(text).not.toContain('- 飞轮:')
-    expect(text).not.toContain('任务概要')
+    expect(text).not.toContain('- 规格：')
+    expect(text).not.toContain('- 修复轮次：')
+    expect(text).not.toContain('- 飞轮：')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
   it('非 finished-all 等待处理登记不走 S4 体（互斥单选：timeout 仍走 S5；骨架「待你裁决」不变）', () => {
     const skeleton = renderStateSection(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }), 'awaiting')
     expect(skeleton).toContain('【任务循环·待你裁决】dispatch-loop-hardening')
-    expect(skeleton).not.toContain('- 飞轮:')
+    expect(skeleton).not.toContain('- 飞轮')
     const record = recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
     record.loopEnd = 'timeout'
     expect(renderStateSection(record, 'awaiting')).toContain('【任务循环·超时】')
   })
 
-  it('收尾编排三段（导语+段①评审/决断/非阻塞项/阻塞项+段②复盘/沉淀/收口+段③呈报），行序与措辞逐字（spec S4）', () => {
+  it('收尾编排三段（导语+段①评审组/决断/非阻塞项/阻塞项+段②复盘/沉淀/收口+段③呈报），行序与措辞逐字（spec S4）', () => {
     const text = renderStateSection(
       finishRecord({
         progress: { completed: 8, pending: 0, blocked: 0 },
         flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
-        specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+        specDoc: SPEC_DOC,
       }),
       'awaiting',
     )
-    const tail = text.split('\n').slice(-12)
+    const tail = text.split('\n').slice(-21)
     expect(tail).toEqual([
-      '收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。',
-      '① 评审与决断（回路，可重开循环）',
-      '- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。',
-      '- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。',
-      '- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。',
-      '- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。',
-      '② 复盘与沉淀（无阻塞项即做）',
+      '收口分三段，前一段完成才进下一段。点名专家按 forge:commander 派发，同时不超过 3 位。',
+      '',
+      '① 评审与决断',
+      '',
+      '- 评审：按评审组名单派 3 位',
+      '- 1. spec-reviewer：核查全部 Goal，逐个调 review_goal 提交结论（passed 则 Goal 进入 awaiting_confirmation；failed 须带 gap_note，Goal 回到 in_progress）；另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离 spec 正文与 AC',
+      '- 2. architecture-reviewer：出书面的架构评审结论',
+      '- 3. code-reviewer：出书面的代码评审结论',
+      '- 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞',
+      '- 非阻塞项：用 record_bug 逐条登记，不建修复任务',
+      '- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环，是否继续对照修复轮次上限；本轮到此为止，不做②③',
+      '',
+      '② 复盘与沉淀（无阻塞项时）',
+      '',
       '- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。',
-      '- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。',
-      '- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。',
+      '- 沉淀：委派 knowledge-curator，以复盘结论为输入；回填本批 bug 台账的终态',
+      '- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done',
+      '',
       '③ 呈报',
-      '- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。',
+      '',
+      '- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点',
     ])
-    expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
   it('收尾编排三段恒在（飞轮/规格缺席时仍完整出现）', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 3, pending: 0, blocked: 0 } }), 'awaiting')
-    expect(text).toContain('- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。')
-    expect(text).toContain('- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。')
+    expect(text).toContain('- 评审：按评审组名单派 3 位')
+    expect(text).toContain('- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done')
     expect(text).toContain('list_tasks 查到的带源任务的任务及其处置记录，逐任务归因')
   })
 
   it('runtimeDir 登记：S4 复盘行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
     const runtimeDir = join('C:', 'Users', 'panda', 'AppData', 'Roaming', 'dsh-desktop', 'harness', 'forge', 'projects', 'demo-project', 'injection-contract-demo')
-    const text = renderStateSection(
-      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }),
-      'awaiting',
-    )
-    const expectedLine = `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。`
+    const text = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }), 'awaiting')
+    const expectedLine = `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`
     expect(text.split('\n')).toContain(expectedLine)
-    expect(text).toContain('list_tasks 查到的带源任务的任务及其处置记录，逐任务归因')
     expect(text).toContain(join(runtimeDir, 'dispatch.jsonl'))
     expect(text).not.toContain('task_loop.task_dir')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('无编排组（forge-schedule §8）：chainHint 缺席 = S4 体零编排行，逐字节等于现状基线', () => {
+  it('无编排组（forge-schedule §8）：chainHint 缺席 = S4 体零编排行', () => {
     const record = finishRecord({
       progress: { completed: 8, pending: 0, blocked: 0 },
       flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
@@ -841,24 +853,27 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       chainHint: { chainId: '11111111-2222-3333-4444-555555555555', position: 2, nextSlug: 'next-node' },
     })
     const lines = text.split('\n')
-    const tailIndex = lines.indexOf('- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。')
-    expect(lines.slice(tailIndex + 1, tailIndex + 4)).toEqual([
-      '- 编排: 本容器属于自动编排链 11111111-2222-3333-4444-555555555555 · 序位 2',
-      '- 编排推进: 本容器收口三段做完后，直接派发下一节点 next-node（未拆解先拆解再派发，已拆解直接 dispatch_task）',
+    const tailIndex = lines.indexOf('- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done')
+    expect(lines.slice(tailIndex + 1, tailIndex + 5)).toEqual([
+      '- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 2',
+      '- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task',
+      '',
       '③ 呈报',
     ])
     expect(text).not.toContain('- 编排结束')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('有编排组·结束形（forge-schedule §8）：编排链说明行 + 编排结束行（发总结），无推进行', () => {
+  it('有编排组·结束形（forge-schedule §8）：编排链说明行 + 编排结束行（提交编排总结），无推进行', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }), 'awaiting', {
       chainHint: { chainId: '11111111-2222-3333-4444-555555555555', position: 3, finished: true },
     })
     const lines = text.split('\n')
-    const tailIndex = lines.indexOf('- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。')
-    expect(lines.slice(tailIndex + 1, tailIndex + 4)).toEqual([
-      '- 编排: 本容器属于自动编排链 11111111-2222-3333-4444-555555555555 · 序位 3',
-      '- 编排结束: 所有节点已完成，向用户发编排总结',
+    const tailIndex = lines.indexOf('- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done')
+    expect(lines.slice(tailIndex + 1, tailIndex + 5)).toEqual([
+      '- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 3',
+      '- 编排结束：所有节点已完成，向用户提交编排总结',
+      '',
       '③ 呈报',
     ])
     expect(text).not.toContain('- 编排推进')
@@ -873,22 +888,35 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const withHint = renderInjection('sess-a1', registry, undefined, undefined, undefined, (slug) =>
       slug === 'dispatch-loop-hardening' ? { chainId: 'chain-1', position: 1, nextSlug: 'next-node' } : undefined,
     )
-    expect(withHint).toContain('- 编排: 本容器属于自动编排链 chain-1 · 序位 1')
-    expect(withHint).toContain('- 编排推进: 本容器收口三段做完后，直接派发下一节点 next-node（未拆解先拆解再派发，已拆解直接 dispatch_task）')
+    expect(withHint).toContain('- 编排：本容器属于自动编排链 chain-1，序位 1')
+    expect(withHint).toContain('- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task')
     const withoutHint = renderInjection('sess-a1', registry)
     expect(withoutHint).not.toContain('- 编排')
   })
 
-  it('专家团缺席（extras.expertsAvailable=false）：评审行改派子代理，其余各行不变', () => {
-    const text = renderStateSection(
-      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }),
-      'awaiting',
-      { expertsAvailable: false },
-    )
-    expect(text).toContain('- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。')
-    expect(text).not.toContain('- 评审: 派 spec-reviewer')
-    expect(text).toContain('- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。')
-    expect(text).toContain('- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。')
+  it('评审组三值（spec 条件句 L559 + design 6.2）：专家缺席改派子代理（写明承担职责）；服务在场但三评审键缺席同落子代理态；未提供按在场处理', () => {
+    const record = finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } })
+    // 缺席（experts 服务整体缺席）→ 子代理措辞，不含专家实名评审行
+    const absent = renderStateSection(record, 'awaiting', { experts: { present: false } })
+    expect(absent).toContain('- 评审：派 3 位子代理，职责不变')
+    expect(absent).toContain('- 1. 子代理（承担 spec-reviewer 职责）：')
+    expect(absent).toContain('- 2. 子代理（承担 architecture-reviewer 职责）：出书面的架构评审结论')
+    expect(absent).toContain('- 3. 子代理（承担 code-reviewer 职责）：出书面的代码评审结论')
+    expect(absent).not.toContain('- 评审：按评审组名单派 3 位')
+    // 服务在场但三评审键缺席 → 同落子代理态（渲染文案两态）
+    const keysMissing = renderStateSection(record, 'awaiting', { experts: { present: true, reviewKeysPresent: false } })
+    expect(keysMissing).toContain('- 评审：派 3 位子代理，职责不变')
+    expect(keysMissing).not.toContain('- 评审：按评审组名单派 3 位')
+    // 在场 + 三评审键齐备 → 实名评审组
+    const present = renderStateSection(record, 'awaiting', { experts: { present: true, reviewKeysPresent: true } })
+    expect(present).toContain('- 评审：按评审组名单派 3 位')
+    expect(present).toContain('- 1. spec-reviewer：')
+    expect(present).toContain('- 2. architecture-reviewer：')
+    expect(present).toContain('- 3. code-reviewer：')
+    expect(present).not.toContain('子代理（承担')
+    // 未提供（undefined）→ 按在场处理
+    const undefinedView = renderStateSection(record, 'awaiting')
+    expect(undefinedView).toContain('- 评审：按评审组名单派 3 位')
   })
 
   it('renderInjection 全链：finished-all 等待处理登记输出 S4 循环级组（owner 与接管集同得；零数据库调用——全读登记）', () => {
@@ -896,16 +924,16 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const record = finishRecord({
       progress: { completed: 8, pending: 0, blocked: 0 },
       flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 0 },
-      specDoc: 'Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md',
+      specDoc: SPEC_DOC,
     })
     registry.register(record)
     registry.awaitHandling(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·全部完成】dispatch-loop-hardening')
-    expect(owner).toContain('- 进度: 已完成 8 · 待处理 0 · 已阻塞 0')
-    expect(owner).toContain('- 规格: Z:\\project\\dsh\\dsh-forge\\.forge\\specs\\dispatch-loop-hardening\\spec.md')
-    expect(owner).toContain('- 修复轮次: 已用 0 / 上限 1')
-    expect(owner).toContain('- 飞轮: 一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未越阈，阈值 6')
+    expect(owner).toContain('- 进度：已完成 8 · 待处理 0 · 已阻塞 0')
+    expect(owner).toContain(`- 规格：${SPEC_DOC}`)
+    expect(owner).toContain('- 修复轮次：已用 0 / 上限 1')
+    expect(owner).toContain('- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·全部完成】')
     expect(renderInjection('sess-out', registry)).toBe('')
@@ -936,14 +964,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       renderInjection('sess-a1', registry, undefined, undefined, settings as never)
       await flush()
       expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
-        '- 修复轮次: 已用 1 / 上限 6',
+        '- 修复轮次：已用 1 / 上限 6',
       )
       // 再改 3 → 同径跟随
       rounds = 3
       renderInjection('sess-a1', registry, undefined, undefined, settings as never)
       await flush()
       expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
-        '- 修复轮次: 已用 1 / 上限 3',
+        '- 修复轮次：已用 1 / 上限 3',
       )
     } finally {
       resetLoopInjectionLog()
@@ -1131,10 +1159,10 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
     for (const [text, keys] of [
       [timeout, ['进度', '处置', '取证']],
       [halted, ['事件', '阶段', '错误', '处置']],
-      [finished, ['进度', '状态', '修复轮次', '飞轮', '评审', '决断', '非阻塞项', '阻塞项', '复盘', '沉淀', '收口', '呈报']],
+      [finished, ['进度', '状态', '规格', '修复轮次', '飞轮', '超出阈值', '遗留', '评审', '1.', '2.', '3.', '决断', '非阻塞项', '阻塞项', '复盘', '沉淀', '收口', '呈报']],
     ] as const) {
       for (const line of text.split('\n')) {
-        if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}：`) || line.startsWith(`- ${key}:`)), `总表外键名行：${line}`).toBe(true)
+        if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}`)), `总表外键名行：${line}`).toBe(true)
       }
     }
   })

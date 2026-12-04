@@ -27,7 +27,7 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { join } from "node:path";
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from "../prompt/prompts.js";
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from "../prompt/prompts.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -247,8 +247,13 @@ export interface StateSectionExtras {
   readonly blockedByTask?: Readonly<Record<string, BlockedTaskExtras>>;
   /** S4 修复轮次上限（settings flywheel.reviewAutoFixRounds 当前值语义——登记不存上限） */
   readonly roundLimit?: number;
-  /** S4 评审组专家团在场性（收尾编排「评审」行单选——true/缺席 = 三评审实名措辞；false = 改派子代理） */
-  readonly expertsAvailable?: boolean;
+  /**
+   * S4 评审组专家三值视图（prompt-consolidation design 6.2——渲染文案仍两态，三值差异只落
+   * 诊断与测试断言面）：present∧reviewKeysPresent → 实名评审组；present∧!reviewKeysPresent
+   * （服务在场但三评审键缺席）→ 子代理措辞；present:false（experts 服务整体缺席）→ 子代理
+   * 措辞。缺席（undefined）= 在场性未提供，按在场处理。
+   */
+  readonly experts?: { readonly present: true; readonly reviewKeysPresent: boolean } | { readonly present: false };
   /** S4 编排链提示（forge-schedule-command §8——组装方现查投影传入；缺席 = 无未结束编排，零追加） */
   readonly chainHint?: ChainHint;
 }
@@ -270,52 +275,45 @@ export function reasonSummary(reason: string, max = 80): string {
 // S6 连续派发失败固定行并入 prompts/loop-halt.md（事件/阶段/处置固定行正本在 md；
 // 「错误」行读数缺席时整行省略、「遗留」行为整行占位符）。S5 超时不触发复盘（复盘指引只在 S4）。
 
-/**
- * S4 收尾编排八行（场景总表 S4 逐字正本——三段式：① 评审 → 决断 → 非阻塞项 → 阻塞项
- * （回路，有阻塞项重开循环、本轮不到复盘）；② 复盘 → 沉淀 → 收口（无阻塞项即做）；
- * ③ 呈报（依次执行，不涉及用户是否验收）。用户裁决 2026-12-01：复盘与沉淀先于呈报；三段依次执行；一位 spec-reviewer 核查全部 Goal 并经 review_goal 对接 spec 状态机；
- * agent 只裁决阻塞/非阻塞，指示不涉及用户是否验收；同时派发不超过 3 位。
- * 只写谁做什么与先后顺序，不含做法、不指向工作区专有文档——做法在各专家档案）。
- * 「评审」行按专家团在场性单选：缺席时改派子代理，承担的职责不变（spec S4）。
- */
-const S4_REVIEW_LINE =
-  "- 评审: 派评审组（同时不超过 3 位）：一位 spec-reviewer 核查全部 Goal 并逐个调 review_goal 提交结论（passed → Goal 进 awaiting_confirmation；failed 须带 gap_note，Goal 回 in_progress）；一位 architecture-reviewer、一位 code-reviewer，各自出书面评审结论。spec-reviewer 另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
-const S4_REVIEW_FALLBACK_LINE = "- 评审: 派多个子代理组成评审组（同时不超过 3 位），承担的职责不变：一位核查全部 Goal 并逐个调 review_goal 提交，其余两位做架构与代码评审；核查 Goal 的一位另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离规格正本与 AC。";
-/** S4 段导语与三段标题（段标题不带「- 键:」形——不进标签序，只分段） */
-// Root cause: 导语只说「依次三段」，评审行写「派评审组」而不写派发通道——主会话据字面用
-// 通用 subagent 手写职责派发，专家档案的职责面与工具白名单未生效（bug 9be398ff）。
-const S4_LEAD_LINE = "收口依次三段，前段完成才进下段。点名专家一律经 delegate_expert 派发；只有明写「子代理」的才用 subagent。";
-const S4_SEGMENT_1 = "① 评审与决断（回路，可重开循环）";
-const S4_SEGMENT_2 = "② 复盘与沉淀（无阻塞项即做）";
-const S4_SEGMENT_3 = "③ 呈报";
-/** 段① 评审行之后：决断 → 非阻塞项 → 阻塞项 */
-const S4_CLOSING_LINES_HEAD = [
-  "- 决断: 你只裁决阻塞/非阻塞。阻塞项 = review_goal 判 failed，或评审指出验收判据未满足、规格目标未达成、破坏架构分层、动态追加任务的改动超出规格正本或 AC。其余为非阻塞项。",
-  "- 非阻塞项: 用 record_bug 逐条登记。不建修复任务。",
-  "- 阻塞项: add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），dispatch_task 重开循环（是否继续对照修复轮次）。本轮到此为止，不复盘。",
-];
-/** 段② 复盘行之后：沉淀 → 收口 */
-const S4_CLOSING_LINES_TAIL = [
-  "- 沉淀: 委派 knowledge-curator，以复盘结论为输入；本批 bug 台账回填终态。",
-  "- 收口: 落 retro-done——复盘、沉淀、台账回填齐备才算收口完成。",
-];
-/** 段③ 唯一行 */
-const S4_REPORT_LINE =
-  "- 呈报: 呈交验收材料——AC 投影、提交清单、评审结论、复盘要点。";
+// S4 循环级固定行已随 forge:task-loop 全部完成场景 md 化（prompt-consolidation）并入
+// prompts/loop-finished-all.md（整行占位符骨架——规格/修复轮次/飞轮/超出阈值/遗留/评审组/
+// 复盘/编排行由渲染函数按登记读数填充）；收尾编排三段的固定行正本在 md。
 
 /**
- * S4 编排接力句（forge-schedule-command §8 逐字锚——chainHint 在场才追加，恒两行：
- * 编排链说明行 + 推进/结束行；追加位置 = 收口行之后、③ 呈报之前。缺席 = 零行，
- * S4 体逐字节等于现状。模板值（chainId/slug）经插值进入，占位符完整性闸门同径生效）。
+ * S4 评审组整行占位符的填充块（spec S4 条件句 L559 逐字正本——两态单选）：
+ * 专家在场（或在场性未提供）列三评审实名；缺席写明派子代理、三位承担对应专家职责。
  */
-const S4_CHAIN_FINISHED_LINE = "- 编排结束: 所有节点已完成，向用户发编排总结";
+const S4_REVIEW_GROUP_NAMED = [
+  "- 评审：按评审组名单派 3 位",
+  "- 1. spec-reviewer：核查全部 Goal，逐个调 review_goal 提交结论（passed 则 Goal 进入 awaiting_confirmation；failed 须带 gap_note，Goal 回到 in_progress）；另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离 spec 正文与 AC",
+  "- 2. architecture-reviewer：出书面的架构评审结论",
+  "- 3. code-reviewer：出书面的代码评审结论",
+].join("\n");
+const S4_REVIEW_GROUP_SUBAGENTS = [
+  "- 评审：派 3 位子代理，职责不变",
+  "- 1. 子代理（承担 spec-reviewer 职责）：核查全部 Goal，逐个调 review_goal 提交结论（passed 则 Goal 进入 awaiting_confirmation；failed 须带 gap_note，Goal 回到 in_progress）；另用 list_tasks 查本容器内带源任务的 fix 与 disc 任务，逐个审是否偏离 spec 正文与 AC",
+  "- 2. 子代理（承担 architecture-reviewer 职责）：出书面的架构评审结论",
+  "- 3. 子代理（承担 code-reviewer 职责）：出书面的代码评审结论",
+].join("\n");
 
+/** 评审组两态单选（experts 三值视图投影——undefined 按在场处理；present∧!reviewKeysPresent 与 present:false 同落子代理态） */
+function s4ReviewGroupOf(extras: StateSectionExtras | undefined): string {
+  const experts = extras?.experts;
+  return experts !== undefined && !(experts.present && experts.reviewKeysPresent) ? S4_REVIEW_GROUP_SUBAGENTS : S4_REVIEW_GROUP_NAMED;
+}
+
+/**
+ * S4 编排接力两行（forge-schedule §8 逐字锚——prompt-consolidation 条件句 L555-558 新文本；
+ * chainHint 在场才追加，恒两行：编排链说明行 + 推进/结束行；追加位置 = md「编排行」占位符
+ * ——收口行之后、③ 呈报之前。缺席 = 零行。模板值（chainId/nextSlug）直插，占位符完整性
+ * 闸门同径生效）。
+ */
 function s4ChainLinesOf(chainHint: ChainHint): string[] {
-  const chainLine = `- 编排: 本容器属于自动编排链 ${chainHint.chainId} · 序位 ${chainHint.position}`;
-  if (chainHint.finished === true) return [chainLine, S4_CHAIN_FINISHED_LINE];
+  const chainLine = `- 编排：本容器属于自动编排链 ${chainHint.chainId}，序位 ${chainHint.position}`;
+  if (chainHint.finished === true) return [chainLine, "- 编排结束：所有节点已完成，向用户提交编排总结"];
   return [
     chainLine,
-    `- 编排推进: 本容器收口三段做完后，直接派发下一节点 ${chainHint.nextSlug}（未拆解先拆解再派发，已拆解直接 dispatch_task）`,
+    `- 编排推进：本容器的收口三段做完后，直接派发下一节点 ${chainHint.nextSlug}；未拆解的先拆解再派发，已拆解的直接调 dispatch_task`,
   ];
 }
 
@@ -323,14 +321,14 @@ function s4ChainLinesOf(chainHint: ChainHint): string[] {
  * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
  * 真实值）：runtimeDir 在场（LoopRecord.runtimeDir——driver 启动与 default-assembly 重启
  * 重建两写点写入的登记单源）时把 dispatch.jsonl 与运行时目录渲染为绝对路径（join 按宿主
- * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落到不带
- * 路径的措辞。复盘先于呈报（用户裁决 2026-12-01）；三段依次执行。
+ * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落旧措辞。
+ * 复盘先于呈报（用户裁决 2026-12-01）；三段依次执行。
  */
 function s4RetroInputLineOf(runtimeDir: string | undefined): string {
   if (runtimeDir === undefined) {
     return "- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。";
   }
-  return `- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。`;
+  return `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`;
 }
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
@@ -526,45 +524,40 @@ function firstLineOf(text: string): string {
 }
 
 /**
- * S4 循环级体（全部完成——loopEnd=finished-all 专属：循环级组 = 进度/状态/规格/修复轮次/
- * 飞轮（实时数值：一次通过率、返工增量比、修正波次、fix 密度、越阈判定与阈值）；
- * 越阈时其后出现「越阈」行。数值全部读登记（进度 record.progress、飞轮 record.flywheel、
- * 规格 record.specDoc——循环全部完成时点经目录注册表解析写回，渲染径零数据库调用）；
+ * S4 循环级体（全部完成——loopEnd=finished-all 专属：循环级固定行来自 prompts/loop-finished-all.md
+ * 构建期内联常量（prompt-consolidation）——标题/进度/状态/收口导语/三段固定行正本在 md；
+ * 整行占位符由渲染函数按登记读数逐行填充：规格（record.specDoc）、修复轮次（flywheel.usedRounds
+ * + extras.roundLimit）、飞轮（record.flywheel 四值 + 越阈判定 + 阈值）、超出阈值（overThreshold
+ * === true 才出）、遗留（rebuild.leftoverSuspended 非空才出）、评审组（experts 三值两态单选）、
+ * 复盘（runtimeDir 在场渲染绝对路径）、编排（chainHint 在场才追加）。读数缺席整行省略。
  * 轮次上限不在此存（settings reviewAutoFixRounds 当前值语义——extras.roundLimit，缺席默认 1）。
- * 缺席行省略：flywheel 缺席 = 飞轮/修复轮次/越阈行整行省略；specDoc 缺席 = 规格行省略。
  */
 function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
   const counts = record.progress ?? { completed: 0, pending: 0, blocked: 0 };
   const flywheel = record.flywheel;
   const specDoc = (record as { specDoc?: string }).specDoc;
-  const lines = [
-    `【任务循环·全部完成】${record.source.slug}`,
-    "循环级",
-    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
-    "- 状态: 循环已结束，收口待办。",
-  ];
-  if (specDoc !== undefined) lines.push(`- 规格: ${specDoc}`);
-  if (flywheel !== undefined) {
-    lines.push(`- 修复轮次: 已用 ${flywheel.usedRounds} / 上限 ${extras?.roundLimit ?? 1}`);
-    lines.push(
-      `- 飞轮: 一次通过率 ${percentOf(flywheel.passRate)} · 返工增量比 ${percentOf(flywheel.reworkRatio)} · 修正波次 ${flywheel.waveCount} · fix 密度 ${percentOf(flywheel.fixDensity)} · ${flywheel.overThreshold ? "已越阈" : "未越阈"}，阈值 ${flywheel.threshold}`,
-    );
-    if (flywheel.overThreshold) lines.push("- 越阈: 复盘与沉淀照常完成，并登记卷宗。");
-  }
-  lines.push(
-    S4_LEAD_LINE,
-    S4_SEGMENT_1,
-    extras?.expertsAvailable === false ? S4_REVIEW_FALLBACK_LINE : S4_REVIEW_LINE,
-    ...S4_CLOSING_LINES_HEAD,
-    S4_SEGMENT_2,
-    s4RetroInputLineOf(record.runtimeDir),
-    ...S4_CLOSING_LINES_TAIL,
-    ...(extras?.chainHint !== undefined ? s4ChainLinesOf(extras.chainHint) : []),
-    S4_SEGMENT_3,
-    S4_REPORT_LINE,
-  );
-  appendLeftoverLine(lines, record);
-  return lines.join("\n");
+  let text = interpolate(LOOP_FINISHED_ALL_MD, {
+    slug: record.source.slug,
+    completed: String(counts.completed),
+    pending: String(counts.pending),
+    blocked: String(counts.blocked),
+  });
+  text = replaceWholeLinePlaceholders(text, [
+    ["规格行", specDoc !== undefined ? `- 规格：${specDoc}` : ""],
+    ["修复轮次行", flywheel !== undefined ? `- 修复轮次：已用 ${flywheel.usedRounds} / 上限 ${extras?.roundLimit ?? 1}` : ""],
+    [
+      "飞轮行",
+      flywheel !== undefined
+        ? `- 飞轮：一次通过率 ${percentOf(flywheel.passRate)} · 返工增量比 ${percentOf(flywheel.reworkRatio)} · 修正波次 ${flywheel.waveCount} · fix 密度 ${percentOf(flywheel.fixDensity)} · ${flywheel.overThreshold ? "已超出阈值" : "未超出阈值"}，阈值 ${flywheel.threshold}`
+        : "",
+    ],
+    ["超出阈值行", flywheel?.overThreshold === true ? "- 超出阈值：复盘与沉淀照常完成，并登记卷宗" : ""],
+    ["遗留行", leftoverLineOf(record)],
+    ["评审组", s4ReviewGroupOf(extras)],
+    ["复盘行", s4RetroInputLineOf(record.runtimeDir)],
+    ["编排行", extras?.chainHint !== undefined ? s4ChainLinesOf(extras.chainHint).join("\n") : ""],
+  ]);
+  return text.trimEnd();
 }
 
 /** 百分数（飞轮行——一位小数、整数不带小数位：100% / 62.5%） */
