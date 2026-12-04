@@ -138,6 +138,19 @@ export class WorkspacesRepo {
     return r ? toRow(r) : undefined
   }
 
+  /**
+   * worktree 成员行读面（sidebar-official Goal 4 级联删除识别判据——member_role ≠ 'main'
+   * 的在场行；spec §2.4「官方删除 worktree 工作区 → 级联删除 git worktree」识别单源）。
+   */
+  getMemberByWorkspaceId(workspaceId: string): WorkspaceRow | undefined {
+    const r = this.#db
+      .prepare<[string], WorkspaceDbRow>(
+        `SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE workspace_id = ? AND member_role <> 'main'`,
+      )
+      .get(workspaceId)
+    return r ? toRow(r) : undefined
+  }
+
   listByProject(projectId: string): WorkspaceRow[] {
     return (
       this.#db

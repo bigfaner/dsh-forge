@@ -65,7 +65,10 @@ import { registerBugTools, createBugProjectIdResolver } from "./tools/register.j
 import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarations } from "./tools/forge-paths.js";
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
-import { attachWorkspaceFollow } from "./projects/workspace-follow.js";
+import { attachWorkspaceFollow, type WorktreeCascadeFace } from "./projects/workspace-follow.js";
+import { deleteWorktree } from "./worktrees/worktree-ops.js";
+import { normalizePathForCompare } from "./worktrees/seal-guard.js";
+import { existsSync } from "node:fs";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 import { installProjectPromptSections } from "./prompt/index.js";
 
@@ -279,6 +282,17 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           // 经 ctx.forgeProjects 服务键委托 core projects 表真源——共库≠同表收口，bug
           // 7b50891f；缺席 = 单装态自有 repo 分表径，AGENTS 1.6 检测永不缓存）。
           coreProjects: coreProjectsOf,
+          // Goal 4 级联真删（bug 702f9f11）：worktree 成员 workspace 删除 → git worktree
+          // remove（非 force）。Git 执行面 = worktrees 域既有 worktree-ops.deleteWorktree
+          // （结构化 argv、显式 cwd、超时，禁 shell）；惰性现查闭包（AGENTS 1.6 禁 memoize）。
+          worktreeCascade: createWorktreeCascadeFace({
+            rootService: rootServiceOf(face),
+            onDiag: (payload) => {
+              diag(`[project-workspace-follow] ${payload.message}`, payload.level);
+              diagEmit?.(payload);
+            },
+            onRemoved: (projectRoot) => invalidateResolveCaches(projectRoot),
+          }),
         })
       : undefined;
 
@@ -485,6 +499,57 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
 };
 
 // ── 装配段 helper（模块级纯函数——插件工厂内零内联） ──
+
+/** 官方 sessionQuery 列举面窄切片（listSessions 记录——header.cwd + live 标记） */
+interface LiveSessionRecordSlice {
+  readonly live?: boolean
+  readonly header?: { readonly cwd?: string }
+}
+
+/**
+ * Goal 4 级联删除执行面工厂（bug 702f9f11）。Git 动词唯一 = worktree-ops.deleteWorktree
+ * 投影（`git worktree remove`，非 force，确认回调恒通过——删除决策归域事件跟随）；运行中
+ * 会话守卫 = 官方 sessionQuery.listSessions live 记录 header.cwd 命中（host-side.ts:190
+ * sessions live face 同源口径）；onRemoved = worktrees 域清单/解析缓存唯一失效出口。
+ */
+function createWorktreeCascadeFace(deps: {
+  readonly rootService: (name: string) => unknown;
+  readonly onDiag: (payload: DiagEventPayload) => void;
+  readonly onRemoved?: ((projectRoot: string) => void) | undefined;
+}): () => WorktreeCascadeFace {
+  return () => ({
+    removeWorktree: ({ cwd, path }) => deleteWorktree(cwd, path, async () => true),
+    pathPresent: (wsPath) => existsSync(wsPath),
+    hasLiveSessions: async (wsPath) => {
+      try {
+        const query = deps.rootService("sessionQuery") as
+          | { listSessions?: (signal?: AbortSignal) => Promise<readonly LiveSessionRecordSlice[]> }
+          | undefined;
+        if (typeof query?.listSessions !== "function") return false;
+        const records = await query.listSessions();
+        const target = normalizePathForCompare(wsPath);
+        return records.some((record) => record.live === true && typeof record.header?.cwd === "string" && normalizePathForCompare(record.header.cwd) === target);
+      } catch (cause) {
+        deps.onDiag({
+          level: "warn",
+          event: "workspace-follow-live-session-probe-failed",
+          message: `运行中会话守卫探测失败（fail-soft 按无会话降级）：${wsPath}：${String(cause)}`,
+          process: "main",
+        });
+        return false;
+      }
+    },
+    notify: (notice) => {
+      deps.onDiag({
+        level: "warn",
+        event: notice.kind,
+        message: notice.message,
+        process: "main",
+      });
+    },
+    onRemoved: deps.onRemoved,
+  });
+}
 
 /** sessionPersistence root 锚定取法（符号键根 ?? face 双探针；缺席/异常 = undefined fail-soft——bug bf4f3851：ctx.root 属性取法触发 cordis 1.1.0 inject 门控） */
 function rootServiceOf(face: ProjectPluginCtx): (name: string) => unknown {

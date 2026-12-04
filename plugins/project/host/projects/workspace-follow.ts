@@ -17,10 +17,12 @@
 // 载荷窄类型本地声明（升版漂移面——契约测试 tests/contract/pin-domain-changed-payload.test.ts
 // 喂官方形状锚定；put value = 官方 WorkspaceRecord {path,title,sessionIds,createdAt,updatedAt}
 // 的 title 窄切片）。
+import { existsSync } from 'node:fs'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { Project, ProjectPatch } from '@dsh-forge/lib-api/dto/project'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
+import type { WorkspaceRow } from '../db/row-types.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
@@ -55,6 +57,33 @@ export interface FollowRegistryFace {
   list(): Promise<readonly { readonly workspaceId: string; readonly title: string }[]>
 }
 
+/**
+ * worktree 级联删除执行面（Goal 4 级联真删——bug 702f9f11）。Git 执行归 worktrees 域
+ * 既有面（worktree-ops.deleteWorktree 投影：结构化 argv、显式 cwd、超时，禁 shell，
+ * `git worktree remove` **非 force**）；本面为封闭动词集——零 branch 删除、零会话删除
+ * （守卫③④结构性成立）。dsh-forge 语境终态投影：成功/ENOENT → 成员关系行删净
+ * （= diskCleanup completed + 移出管理——本仓 worktree 清单为 git 推导无持久记录，
+ * 缓存失效经 onRemoved 锚交 worktrees 域唯一失效出口）；失败 → 行保留 = 「目录残留」
+ * 标记（重入可再收敛，与对账径同终态）；绑定转 detached = 会话 cwd 指向已删目录的
+ * 推导事实（官方已归未分组，零写入面）。
+ */
+export interface WorktreeCascadeFace {
+  /** `git worktree remove <path>`（非 force）执行面——cwd = 项目主检出。 */
+  removeWorktree(input: { readonly cwd: string; readonly path: string }): Promise<unknown>
+  /** 目录在场探测缝（缺省 existsSync——测试注入桩）。 */
+  pathPresent?(wsPath: string): boolean
+  /** 运行中会话守卫（守卫②）：该 worktree 有 live 会话 = true → 跳过删除。缺席 = 无守卫。 */
+  hasLiveSessions?(wsPath: string): Promise<boolean> | boolean
+  /** 客户端提示上报缝（worktreeNotifications 等价——失败/跳过提示）。 */
+  notify?(notice: {
+    readonly kind: 'worktree-directory-residual' | 'worktree-live-session-skip'
+    readonly wsPath: string
+    readonly message: string
+  }): void
+  /** 移出管理锚（成功后调用——worktrees 域清单/解析缓存失效）。 */
+  onRemoved?(projectRoot: string): void
+}
+
 export interface WorkspaceFollowDeps {
   readonly projects: ProjectsRepo
   readonly workspaces: WorkspacesRepo
@@ -68,6 +97,11 @@ export interface WorkspaceFollowDeps {
    * 缓存（AGENTS 1.6）；缺席/劣形 = undefined → 单装态走自有 repo 分表（行为零变化）。
    */
   readonly coreProjects?: (() => CoreProjectsFollowFace | undefined) | undefined
+  /**
+   * worktree 级联删除执行面惰性现查闭包（Goal 4——每个消费点调用期求值，禁 memoize；
+   * 缺席/劣形 = undefined → 成员行保留 + warn 留痕，零级联）。
+   */
+  readonly worktreeCascade?: (() => WorktreeCascadeFace | undefined) | undefined
 }
 
 /**
@@ -168,9 +202,14 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
   try {
     const core = coreFollowFaceOf(deps)
     if (core !== undefined) {
-      // B13：core 行不在（与启动对账径交错收敛）——视为已收敛，零动作零抛错
+      // B13：core 行不在（与启动对账径交错收敛）——worktree 成员行级联（Goal 4）或已收敛
       const projectId = await core.findProjectIdByWorkspace(workspaceId)
-      if (projectId === null) return
+      if (projectId === null) {
+        const member = deps.workspaces.getMemberByWorkspaceId(workspaceId)
+        if (member === undefined) return
+        await cascadeWorktreeMember(deps, member)
+        return
+      }
       emitDiagOrFallback(deps.onDiag, {
         level: 'info',
         event: 'workspace-follow-delete',
@@ -184,19 +223,24 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
       return
     }
     const main = deps.workspaces.getMainByWorkspaceId(workspaceId)
-    // B13：行已不存在（与 core 对账径交错收敛）——视为已收敛，零动作零抛错。
-    if (main === undefined) return
-    const row = deps.projects.get(main.projectId)
-    if (row !== undefined) {
-      emitDiagOrFallback(deps.onDiag, {
-        level: 'info',
-        event: 'workspace-follow-delete',
-        message: `官方 workspace 删除——级联删 projects 行（整行留痕）：${JSON.stringify(row)}`,
-        projectId: row.id,
-      })
-      deps.projects.delete(row.id)
+    if (main !== undefined) {
+      const row = deps.projects.get(main.projectId)
+      if (row !== undefined) {
+        emitDiagOrFallback(deps.onDiag, {
+          level: 'info',
+          event: 'workspace-follow-delete',
+          message: `官方 workspace 删除——级联删 projects 行（整行留痕）：${JSON.stringify(row)}`,
+          projectId: row.id,
+        })
+        deps.projects.delete(row.id)
+      }
+      deps.workspaces.deleteByProject(main.projectId)
+      return
     }
-    deps.workspaces.deleteByProject(main.projectId)
+    // Goal 4：worktree 成员行（member_role ≠ main 在场行）→ 级联真删；不在 = B13 收敛
+    const member = deps.workspaces.getMemberByWorkspaceId(workspaceId)
+    if (member === undefined) return
+    await cascadeWorktreeMember(deps, member)
   } catch (cause) {
     // B12：善后动作抛错 fail-soft 不阻断官方操作——error 级 emitDiag 留痕，下次启动
     // 对账收敛同一终态（reconcile 径同终态单源裁决 §4.3）。
@@ -204,6 +248,92 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
       level: 'error',
       event: 'workspace-follow-delete-failed',
       message: `workspace 删除级联删行失败（fail-soft，待下次启动对账收敛）：${String(cause)}`,
+    })
+  }
+}
+
+/**
+ * worktree 成员级联（Goal 4 级联真删——spec §2.4 守卫序）：
+ * ① 目录 ENOENT → 视为已清理仅标记（删成员行，不执行 Git）；
+ * ② 运行中会话（hasLiveSessions live face）→ 跳过删除、目录保留、提示；
+ * ③ `git worktree remove`（非 force）失败/抛错 → 不 force、目录保留、行保留
+ *    （「目录残留」标记——重入可再收敛）、error 留痕 + notify 提示；
+ * ④ 成功 → 成员行删净（移出管理）+ onRemoved 缓存失效锚；分支保留、会话不删
+ *    （执行面封闭动词集——WorktreeCascadeFace 结构性成立）。全程 fail-soft（B12）。
+ */
+async function cascadeWorktreeMember(deps: WorkspaceFollowDeps, member: WorkspaceRow): Promise<void> {
+  const cascade = deps.worktreeCascade?.()
+  const wsPath = member.wsPath
+  if (cascade === undefined || typeof cascade.removeWorktree !== 'function') {
+    // 执行面缺席（单装/未装配 Git 面）——目录残留保守态：行保留 + warn 留痕，零级联
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-worktree-cascade-absent',
+      message: `worktree 成员 workspace 删除——级联执行面缺席（保守保留目录与成员行）：${wsPath}`,
+    })
+    return
+  }
+  const projectRoot = deps.workspaces.getMain(member.projectId)?.wsPath
+  if (projectRoot === undefined || projectRoot === '') {
+    // 主检出锚缺失（无法给 git 显式 cwd）——同保守态：行保留 + warn + 提示
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-worktree-anchor-missing',
+      message: `worktree 成员 workspace 删除——主检出锚缺失（保守保留目录与成员行）：${wsPath}`,
+    })
+    cascade.notify?.({
+      kind: 'worktree-directory-residual',
+      wsPath,
+      message: `worktree 目录保留（项目主检出锚缺失，未执行删除）：${wsPath}`,
+    })
+    return
+  }
+  const present = cascade.pathPresent?.(wsPath) ?? existsSync(wsPath)
+  if (!present) {
+    // 守卫①前奏：目录 ENOENT → 视为已清理仅标记（不执行 Git）
+    deps.workspaces.deleteByWsPath(wsPath)
+    cascade.onRemoved?.(projectRoot)
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'info',
+      event: 'workspace-follow-worktree-cleaned',
+      message: `worktree 目录 ENOENT——视为已清理仅标记（成员行移出管理，零 Git 执行）：${wsPath}`,
+    })
+    return
+  }
+  if ((await cascade.hasLiveSessions?.(wsPath)) === true) {
+    // 守卫②：运行中会话 → 跳过删除、目录保留、提示
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-worktree-live-session',
+      message: `worktree 有运行中会话——跳过删除、目录保留：${wsPath}`,
+    })
+    cascade.notify?.({
+      kind: 'worktree-live-session-skip',
+      wsPath,
+      message: `worktree 有运行中会话，已跳过删除（目录保留）：${wsPath}`,
+    })
+    return
+  }
+  try {
+    await cascade.removeWorktree({ cwd: projectRoot, path: wsPath })
+    deps.workspaces.deleteByWsPath(wsPath)
+    cascade.onRemoved?.(projectRoot)
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'info',
+      event: 'workspace-follow-worktree-removed',
+      message: `git worktree remove 成功（非 force）——成员行移出管理、缓存失效：${wsPath}`,
+    })
+  } catch (cause) {
+    // 守卫①：remove 失败/工作区脏 → 不 force、目录保留、行保留（目录残留标记）
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'error',
+      event: 'workspace-follow-worktree-remove-failed',
+      message: `git worktree remove 失败（不 force，目录保留为残留态，重入可再收敛）：${wsPath}：${String(cause)}`,
+    })
+    cascade.notify?.({
+      kind: 'worktree-directory-residual',
+      wsPath,
+      message: `worktree 目录删除失败（有未提交改动或 Git 拒绝），目录已保留：${wsPath}`,
     })
   }
 }
