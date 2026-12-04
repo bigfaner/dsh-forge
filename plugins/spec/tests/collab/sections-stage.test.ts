@@ -599,11 +599,10 @@ describe("makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
   });
 });
 
-describe("forge:spec 段含「事实自己查，决策才问人」规则（3.3 AC1）", () => {
-  it("协作规则条目在场", () => {
+describe("forge:spec 段不再含「事实自己查，决策才问人」规则（prompt-consolidation：已抽到 forge:tenets）", () => {
+  it("该规则条目已退役", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
-    expect(text).toContain("事实自己查，决策才问人");
-    expect(text).toContain("代码、文档、目录这些事实自己去查");
-    expect(text).toContain("需要用户取舍的才问");
+    expect(text).not.toContain("事实自己查");
+    expect(text).not.toContain("决策才问人");
   });
 });

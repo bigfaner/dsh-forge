@@ -1,5 +1,7 @@
 // 单测 —— plugins/spec/host/collab/sections.ts（forge:spec 协作总纲段渲染，prompt-sections 第六节）。
 // 断言一律落在渲染函数返回值上；空串判据（非协作态为空串）天然可红。
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SPEC_SECTION_NAME,
@@ -28,6 +30,10 @@ const SIX_STAGES: ReadonlyArray<readonly [ForgeSpecState, SpecStatus | undefined
 
 /** 去掉段首行后的正文。 */
 const bodyOf = (text: string): string => text.slice(text.indexOf("\n") + 1);
+
+/** LF 归一读文件（md-inline 构建期内联同构口径），相对插件根。 */
+const HERE = join(import.meta.dirname, "..", "..");
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), "utf8").replace(/\r\n?/g, "\n");
 
 describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段文本）", () => {
   it("非协作态 → 空串（锚有无均空）", () => {
@@ -61,20 +67,27 @@ describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
     expect(text).not.toContain("已失效");
   });
 
-  /** 协作总纲五条（交付档位一条的四值与含义由 domain 单源派生）。 */
-  const FIVE_RULES = [
-    "- 需求探索与成文按 grilling 技能进行：广泛探索，深度追问，直至能用一句话说清真实需求和怎样算做完。",
-    "- 事实自己查，决策才问人：代码、文档、目录这些事实自己去查，不拿去问用户；需要用户取舍的才问。",
-    "- 需求粒度与 AC 原子性：需求按单一可交付的 Spec 成文；AC 判据只承诺一件事、可独立判定、能指认证据，不用连接词合并承诺。",
-    `- 交付档位贯穿探索：tiers 四值 ${specTiersDescription()}——探索中逐个需求点对照定档，档位是决策、由用户裁决，成文时落「tiers 交付档位」章。`,
-    "- 用户未在消息中明确要求流转或退出时，不得声明 user_granted——退出 Spec 状态一律由工具弹框征得用户同意。",
-  ] as const;
+  /**
+   * 协作总纲四条——期望文件 fixtures/prompts/spec-collab.expect.md（与 prompts/spec-collab.md
+   * 同文，占位符 <交付档位说明> 保留；比对前以 domain 单源派生值替换）。
+   */
+  const EXPECT_BODY = readLf("tests/fixtures/prompts/spec-collab.expect.md").trimEnd();
+  const expectedBody = (): string =>
+    EXPECT_BODY.replace("<交付档位说明>", specTiersDescription());
 
-  it("协作总纲恰为五条，逐字如上", () => {
+  it("协作总纲正文逐字等于期望文件（占位符 <交付档位说明> 经 domain 单源替换）", () => {
+    expect(bodyOf(renderSpecCollabSection(ACTIVE_ANCHOR))).toBe(expectedBody());
+  });
+
+  it("md 正本与期望文件同文（构建期内联产物 === md）", async () => {
+    const { SPEC_COLLAB_MD } = await import("../../host/prompt/prompts.js");
+    expect(SPEC_COLLAB_MD.trim()).toBe(EXPECT_BODY);
+  });
+
+  it("「事实自己查，决策才问人」一条不再出现（已抽到 forge:tenets）", () => {
     const text = renderSpecCollabSection(ACTIVE_ANCHOR);
-    const [head, ...items] = text.split("\n");
-    expect(head).toBe("【Spec 状态】当前锚 spec-review");
-    expect(items).toEqual([...FIVE_RULES]);
+    expect(text).not.toContain("事实自己查");
+    expect(text).not.toContain("决策才问人");
   });
 
   it("交付档位条目的四值与含义来自 domain 单源（增删档位即随动，不手抄）", () => {
