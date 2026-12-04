@@ -459,6 +459,74 @@ describe("来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
   });
 });
 
+describe("bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + try/catch，fail-soft）", () => {
+  /** 装配插件（捕获 diag/log warn），extra 并入 ctx。 */
+  async function bootWithDiag(extra: Record<string, unknown>): Promise<{
+    routes: FetchRouteLike[];
+    endListeners: Array<(...args: unknown[]) => unknown>;
+    diags: Array<{ level: string; event: string; message: string }>;
+  }> {
+    const routes: FetchRouteLike[] = [];
+    const endListeners: Array<(...args: unknown[]) => unknown> = [];
+    const diags: Array<{ level: string; event: string; message: string }> = [];
+    await expertSquadPlugin({
+      connection: {
+        fetch: {
+          register: (route: FetchRouteLike): unknown => {
+            routes.push(route);
+            return route;
+          },
+        },
+      },
+      on: (event: string, listener: (...args: unknown[]) => unknown): unknown => {
+        if (event === "subagent/end") endListeners.push(listener);
+        return undefined;
+      },
+      emit: (event: string, payload: unknown): unknown => {
+        if (event === "diag/log") diags.push(payload as { level: string; event: string; message: string });
+        return undefined;
+      },
+      effect: (dispose: () => unknown): unknown => {
+        disposers.push(dispose);
+        return undefined;
+      },
+      ...extra,
+    } as never);
+    return { routes, endListeners, diags };
+  }
+
+  it("装配期读 sessions 抛错：插件仍正常装配 + warn 诊断（不中断装配）", async () => {
+    // cordis 注入守卫形态：未声明 inject 的属性读取即抛（bug 触发拓扑）。
+    const guardCtx: Record<string, unknown> = {};
+    Object.defineProperty(guardCtx, "sessions", {
+      enumerable: false,
+      get() {
+        throw new Error("cannot get property sessions without inject");
+      },
+    });
+    const { routes, endListeners, diags } = await bootWithDiag(guardCtx);
+    expect(routes.some((r) => r.path === "/api/expert-squad/run-state"), "装配不得被 sessions 读取中断").toBe(true);
+    expect(endListeners, "subagent/end 监听照常挂接").toHaveLength(1);
+    const warn = diags.find((d) => d.level === "warn" && d.event === "expert-squad-sessions-absent");
+    expect(warn, "装配期须留一条 warn 诊断说明 sessions 未接线原因").toBeDefined();
+  });
+
+  it("sessions 缺席（reflect.get 恒 undefined）：装配照常 + 取码路径未接线（warn 留痕）", async () => {
+    const { routes, endListeners, diags } = await bootWithDiag({
+      reflect: { get: (): undefined => undefined },
+    });
+    expect(routes.some((r) => r.path === "/api/expert-squad/run-state"), "缺席不得阻断装配").toBe(true);
+    expect(endListeners).toHaveLength(1);
+    expect(
+      diags.some((d) => d.level === "warn" && d.event === "expert-squad-sessions-absent"),
+      "缺席 = 取码路径未接线，warn 留痕",
+    ).toBe(true);
+    const route = routes.find((r) => r.path === "/api/expert-squad/run-state")!;
+    const res = await route.fetch(new Request("http://host/api/expert-squad/run-state"));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("bug f9410209: registry 首刷 rejected promise 逐出（下次请求重试而非恒 400）", () => {
   /** flaky state 存储面：blocked 期间 table().get 抛错（registry 刷新 reject），解除后恢复。 */
   function bootWithFlakyStorage(blocked: { value: boolean }): Promise<FetchRouteLike[]> {
