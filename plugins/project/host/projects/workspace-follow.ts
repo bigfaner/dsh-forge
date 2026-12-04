@@ -178,6 +178,9 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
         projectId,
       })
       await core.deleteProject(projectId)
+      // bug 4bee3120：单装态升级前留下的自有分表关系行同步清理（幂等——core 委托
+      // 径不 return 直落自有分表 deleteByProject，读取面 wsPathOf 不再命中陈旧行）
+      deps.workspaces.deleteByProject(projectId)
       return
     }
     const main = deps.workspaces.getMainByWorkspaceId(workspaceId)

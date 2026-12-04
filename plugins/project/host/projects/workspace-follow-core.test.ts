@@ -173,6 +173,43 @@ describe('善后链集成态（forgeProjects 服务在场）——deleted 径', 
     expect(rig.diag.mock.calls.filter((c) => c[0]!.level === 'error')).toEqual([])
   })
 
+  it('混合升级态官方删除 → core 删行 + 自有分表关系行同步清理（零孤儿，bug 4bee3120）', async () => {
+    const db = coreDb()
+    const core = coreDouble(db)
+    seedCoreRow(db, { id: 'p-core-h', workspaceId: 'ws-hybrid', name: 'proj' })
+    const rig = await rigOf(core)
+    // 升级前单装态留下的自有分表关系行
+    const project = {
+      id: 'p-core-h',
+      projectKey: 'key-h',
+      title: 'proj',
+      forgeDir: 'Z:\\ws\\p-core-h\\.forge',
+      forgeDirExternal: false,
+      worktreeDir: '',
+      sortOrder: null,
+      archived: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    rig.own.repos.workspaces.insertProjectWithMain(project, {
+      id: null,
+      projectId: 'p-core-h',
+      workspaceId: 'ws-hybrid',
+      wsPath: 'Z:\\ws\\legacy',
+      memberRole: 'main',
+      boundAt: '2026-01-01T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    await handleWorkspaceChanged(rig.deps, deletedEvent('ws-hybrid'))
+    // core projects 行已不在
+    expect(db.prepare(`SELECT id FROM projects WHERE workspace_id = 'ws-hybrid'`).get()).toBeUndefined()
+    // 自有分表零孤儿关系行（wsPathOf 读取面 getMainByWorkspaceId 的行源——幂等 deleteByProject）
+    expect(rig.own.repos.workspaces.getMainByWorkspaceId('ws-hybrid')).toBeUndefined()
+    expect(rig.own.repos.workspaces.listByProject('p-core-h')).toEqual([])
+    const errDiag = rig.diag.mock.calls.filter((c) => c[0]!.level === 'error')
+    expect(errDiag).toEqual([])
+  })
+
   it('core 行不在（B13 交错收敛）→ 解析 null，零删行动词调用、零抛错', async () => {
     const db = coreDb()
     const core = coreDouble(db)
