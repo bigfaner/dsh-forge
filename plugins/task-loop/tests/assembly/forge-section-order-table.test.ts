@@ -9,10 +9,15 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-interface SectionOrderRow {
+/** 段序表的段级事实（spec 文档字面值与入库表共有的部分）。 */
+interface SectionOrderBase {
   readonly order: number;
   readonly name: string;
   readonly plugin: string;
+}
+
+/** 入库表行：段级事实 + 源内定位（供逐段读源码对账）。 */
+interface SectionOrderRow extends SectionOrderBase {
   /** 该段 order/name 常量所在的源文件（相对仓库根）。 */
   readonly source: string;
   /** 源内 order 常量名。 */
@@ -33,7 +38,7 @@ const OFFICIAL_ORDERS = JSON.parse(
 ) as Readonly<Record<string, number>>;
 
 /** spec.md 段序表逐行字面值（入库表的对账锚）。 */
-const SPEC_TABLE: readonly SectionOrderRow[] = [
+const SPEC_TABLE: readonly SectionOrderBase[] = [
   { order: 510, name: "forge:tenets", plugin: "project" },
   { order: 520, name: "forge:doc-style", plugin: "project" },
   { order: 530, name: "forge:pipeline", plugin: "spec" },
