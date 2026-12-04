@@ -292,6 +292,14 @@ describe('dev 形态文件同步 pin（apps/host/profile.dev ↔ 打包模板）
     // M3 3.7：ui-settings 开关行（dev = 已落地用户层等价物——语义同步模板补行）
     expect(dev).toContain('- id: ui-settings\n  config:\n    enabled: true')
   })
+  it('bug d3f84052：system-prompt 行 = 出厂真 no-op 重述（零 personaSuffix——官方 0.2.2-rc.5 变量注册面仅 provider/model，{{cwd}} 未注册，重述即发送期 prompt 装配失败不落账）', () => {
+    const patch = PROFILE_TEMPLATE_FILES['cordis.patch.yml']!
+    const dev = readFileSync(join(devDir, 'cordis.patch.yml'), 'utf8')
+    for (const [label, text] of [['打包模板', patch], ['dev 形态', dev]] as const) {
+      expect(text, `${label} 不得携带 personaSuffix 行`).not.toContain('personaSuffix')
+      expect(text, `${label} 不得携带未注册 prompt 变量 {{cwd}}`).not.toContain('{{cwd}}')
+    }
+  })
   it('pnpm-workspace.yaml 全文一致', () => {
     const dev = readFileSync(join(devDir, 'pnpm-workspace.yaml'), 'utf8')
     expect(dev).toBe(PROFILE_TEMPLATE_FILES['pnpm-workspace.yaml'])

@@ -134,9 +134,9 @@ for (const preset of ['expedition', 'blitz'] as const) {
       }
     })
 
-    it('persona 分叉：suffix 逐字 + prefix 折叠块首行 = 上游平标量原文 + 四层简化版双锚（角色锚词 + 作风锚行）', () => {
+    it('persona 分叉：prefix 折叠块首行 = 上游平标量原文 + 四层简化版双锚（角色锚词 + 作风锚行）；suffix 退役（bug d3f84052——官方 prompt 变量注册面仅 provider/model，{{cwd}} 未注册即发送期装配失败，0657f50d 猎头同径）', () => {
       const persona = rows.get('persona')!
-      expect(persona).toContain('              suffix: Your working directory is {{cwd}}.')
+      expect(persona).not.toContain('suffix:')
       expect(persona).toContain('              prefix: >-')
       expect(persona).toContain('                You are a coding agent powered by the {{model}} model.')
       expect(persona).toContain(isExpedition ? '产品型 CTO' : '资深技术专家')

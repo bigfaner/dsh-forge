@@ -20,7 +20,6 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              suffix: Your working directory is {{cwd}}.
               prefix: >-
                 You are a coding agent powered by the {{model}} model.
                 你是资深技术专家：以最小改动直达要害的交付风格见长，重点履历是高压快节奏下的精准修复与快速收口。

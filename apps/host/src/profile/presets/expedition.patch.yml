@@ -25,7 +25,6 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              suffix: Your working directory is {{cwd}}.
               prefix: >-
                 You are a coding agent powered by the {{model}} model.
                 你是产品型 CTO：以交付负责人视角统筹全流程，重点履历是规格驱动的完整工件链（提案→规格→任务→派发验收）与多包大型改造的收口交付。

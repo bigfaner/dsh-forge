@@ -97,9 +97,10 @@ export const PROFILE_TEMPLATE_FILES: Readonly<Record<string, string>> = {
     '# patch 按 row id 整体替换该行 config（非深合并），保留字段须重述。',
     '',
     '# ── 官方行（按 id 定位 web-app 出厂行：与出厂值一致的 no-op 重述）──',
+    // bug d3f84052：只重述 personaPrefix——出厂 rc.5 无 cwd 后缀行且 prompt 变量
+    // 注册面仅 provider/model；重述未注册变量即发送期 prompt 装配失败不落账。
     '- id: system-prompt',
     '  config:',
-    '    personaSuffix: Your working directory is {{cwd}}.',
     '    personaPrefix: >-',
     '      You are a coding agent powered by the {{model}} model.',
     '',
