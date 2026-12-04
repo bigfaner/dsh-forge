@@ -80,6 +80,7 @@ async function setupWorld(page: Page, wsDir: string, wsName: string, feature: st
 function fixArgs(projectKey: string, feature: string, source: AddResult, title: string): Record<string, unknown> {
   return {
     projectKey, slug: feature, title, type: 'coding-fix',
+    acceptanceCriteria: [`${title}：修复核销可判（fix 链演示判据）`],
     sourceTask: { slug: feature, localId: source.localId }, blockSource: true,
   }
 }
@@ -105,6 +106,7 @@ test('@web-e2e @m2 fix链·冒烟：受阻→建链→修复→恢复→三视�
     // ── Step 1：源任务受阻结算（in_progress→blocked，reason 落审计）──
     const src = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '源任务 X（将受阻）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] fix 链全链演示（受阻→建链→修复→恢复）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: src.localId }, sessionId: DISP })
     const REASON = 'fxr 冒烟：测试面红灯受阻'
@@ -185,6 +187,7 @@ test('@web-e2e @m2 fix链·Step1 受阻结算缺 reason：输入面拒绝（不�
     const driver = createBridgeDriver(app)
     const src = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '缺因结算任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 缺 reason 拒绝面（ERR_REASON_REQUIRED）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: src.localId }, sessionId: DISP })
 
@@ -265,9 +268,11 @@ test('@web-e2e @m2 fix链·Step2 环构造双 flag：拒绝 + 完整环路径 + 
     // 既有等待链：S(1.1) ← D(1.2)（D dependsOn S）；T = dependsOn D × blockSource S → 环 S→T→D→S
     const s = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '源 S（环构造）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 环守卫演示源（环拒绝 + 零残留）可判'],
     })) as AddResult
     const d = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '等待方 D', type: 'doc', dependsOn: [s.localId],
+      acceptanceCriteria: ['[AC-1] 环路径回报含等待方（断言面）'],
     })) as AddResult
     const db = openTaskLoopDbFull(udDir)
     const countBefore = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM task_tasks WHERE slug = ?`).get(FEATURE)?.n ?? 0
@@ -275,6 +280,7 @@ test('@web-e2e @m2 fix链·Step2 环构造双 flag：拒绝 + 完整环路径 + 
 
     const rejection = await rejectMessage(driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '环构造 T', type: 'coding-fix',
+      acceptanceCriteria: ['[AC-1] 双 flag 环构造被拒（ERR_CYCLE_DETECTED）'],
       dependsOn: [d.localId], sourceTask: { slug: FEATURE, localId: s.localId }, blockSource: true,
     }))
     expect(rejection, '双 flag 组合 → ERR_CYCLE_DETECTED').toContain('检测到依赖环')
@@ -305,6 +311,7 @@ test('@web-e2e @m2 fix链·Step2 链深 6 上限：第 7 层拒绝 + 提示人�
     // 单测钉死边界：根 + 6 fix 合法，挂第 7 层 fix 才拒绝 ERR_CHAIN_DEPTH_EXCEEDED）
     let current = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '链深任务 T1（根）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 链深 ≤6 守卫（第 7 层拒绝）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: current.localId }, sessionId: DISP })
     await driver.call('forgeTasks', 'submitTask', {
@@ -350,6 +357,7 @@ test('@web-e2e @m2 fix链·Step2 重复受阻重试：任务级去重复用（�
 
     const src = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '去重演示源任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 任务级去重（reused=true 零新建）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: src.localId }, sessionId: DISP })
     await driver.call('forgeTasks', 'submitTask', {
@@ -397,6 +405,7 @@ test('@web-e2e @m2 fix链·Step3 fix 自身受阻：fix-of-fix 链深 +1（单�
     // X 受阻 → fix F；F 自身执行受阻 → fix-of-fix FF（同三件套原子语义，localId 顺延）
     const x = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '源 X（fix-of-fix 演示）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] fix-of-fix 链深 +1 谱系可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: x.localId }, sessionId: DISP })
     await driver.call('forgeTasks', 'submitTask', {
@@ -444,6 +453,7 @@ test('@web-e2e @m2 fix链·Step4 人工跳过 fix：skipped ∈ 满足集 → �
 
     const src = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '跳过恢复源任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] skipped ∈ 满足集恢复（auto-restore 行）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: src.localId }, sessionId: DISP })
     await driver.call('forgeTasks', 'submitTask', {
@@ -489,6 +499,7 @@ test('@web-e2e @m2 fix链·blocked 源建链守卫：disc 径缺省被拒 → fi
     // 源任务受阻（worker submit result=blocked 落账——与真实事故链同态）
     const src = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '源任务（将受阻）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] blocked 源建链守卫（disc 拒 / fix 放行 / 恢复）可判'],
     })) as AddResult
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: FEATURE, localId: src.localId }, sessionId: DISP })
     await driver.call('forgeTasks', 'submitTask', {
@@ -502,6 +513,7 @@ test('@web-e2e @m2 fix链·blocked 源建链守卫：disc 径缺省被拒 → fi
     db.close()
     const rejection = await rejectMessage(driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: 'disc 逃生径（应被拒）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] disc 径缺省被拒（ERR_BLOCK_SOURCE_REQUIRED）'],
       sourceTask: { slug: FEATURE, localId: src.localId },
     }))
     expect(rejection, 'blocked 源 + 缺省 → ERR_BLOCK_SOURCE_REQUIRED（typed 守卫拒绝）').toContain('源任务已 blocked')

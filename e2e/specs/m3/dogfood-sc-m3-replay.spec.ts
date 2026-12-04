@@ -651,6 +651,7 @@ test('@web-e2e @m3 5.3 SC-M3 门回放版：spawn 缝回放驱动器消费（四
       slug: FEATURE,
       title: 'Fix: create freshness-checklist.md',
       type: 'doc',
+      acceptanceCriteria: ['[AC-1] freshness-checklist.md 在工作区根且含一行 marker'],
       sourceTask: { slug: FEATURE, localId: '1.3' },
       blockSource: true,
       brief: 'freshness-checklist.md 缺席（SC-M3 回放 1.3 一轮受阻）——创建之并含一行 marker。',

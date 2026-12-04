@@ -176,6 +176,7 @@ test('@web-e2e @loop-event-delivery 1.12 真机走查：web 五项交互 + 消�
     for (const t of ['walk112-任务甲：在 ws 根写 walk112-a.md 一行内容', 'walk112-任务乙：在 ws 根写 walk112-b.md 一行内容']) {
       await driver.call('forgeTasks', 'addTask', {
         projectKey, slug: PROP, title: t, type: 'doc',
+        acceptanceCriteria: ['[AC-1] 工作区根写出对应 marker 文件一行内容（walk112）'],
       })
     }
     // ── 驱动前夹具重置（fix-6）：容器内一切非 pending 任务回退 pending（种子任务重跑幂等）；

@@ -51,6 +51,7 @@ async function addClaimed(env: Boot, title: string, args: AddArgs = {}): Promise
     slug: SLUG,
     title,
     type: 'doc',
+    acceptanceCriteria: args.acceptanceCriteria ?? ['[AC-1] 双 warn 门断言可判（e2e 夹具契约判据）'],
     ...args,
   })) as { taskId: string; localId: string }
   await env.driver.call('forgeTasks', 'claimTask', { projectKey: env.projectKey, taskRef: { slug: SLUG, localId: added.localId }, sessionId: SESSION })

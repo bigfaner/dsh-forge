@@ -9,11 +9,12 @@
 //      信息面归 5.3 dogfood 运行期断言，本件断账本两态）。
 // 载体：写动词经测试钩子直调（回放主径——与 tool 面同一服务路径）；错误面捕获 =
 // bridge 直调 typed error 文案（formatErr 渲染前同源）。
+import { randomUUID } from 'node:crypto'
 import { expect } from '@playwright/test'
 import { registerProject, forgeInvoke } from '../../support/rpc.js'
 import { createSharedLaunchFixture } from '../../support/fixtures.js'
 import { createBridgeDriver } from '../../support/replay/executor.js'
-import { openTaskLoopDb } from '../../support/sqlite.js'
+import { openTaskLoopDb, openTaskLoopDbFull } from '../../support/sqlite.js'
 import { projectKeyOf } from '../../support/project-key.js'
 
 const WS_NAME = 'ws-sc7'
@@ -43,8 +44,23 @@ test('@web-e2e @m3 SC7·提交定式：AC 拒含清单 + gate_json 落账 + comm
     await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'SC7 提交定式演示' })
     const add = async (title: string, type: string, acceptanceCriteria?: string[]): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
-        projectKey, slug: FEATURE, title, type, ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+        projectKey, slug: FEATURE, title, type,
+        acceptanceCriteria: acceptanceCriteria ?? ['[AC-1] SC7 提交定式断言可判（e2e 夹具契约判据）'],
       })) as { taskId: string; slug: string; localId: string }
+    /** 0 判据存量卡种行（受控初态——「缺 gate 载荷放行」场景在现行建卡契约下不可经 addTask 承载） */
+    const seedPlainCard = (title: string, localId: string): { taskId: string; slug: string; localId: string } => {
+      const taskId = randomUUID()
+      const db = openTaskLoopDbFull(udDir)
+      try {
+        db.prepare(
+          `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, project_key, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'doc', 'in_progress', ?, '2026-10-06T00:00:00.000Z', '2026-10-06T00:00:00.000Z')`,
+        ).run(taskId, FEATURE, localId, title, projectKey)
+      } finally {
+        db.close()
+      }
+      return { taskId, slug: FEATURE, localId }
+    }
 
     // ── ① AC 双门：缺测试证据拒（清单逐行）→ 补齐放行 ──
     const AC = ['[AC-1] 断言甲在场（SC7 演示）', '[AC-2] 断言乙含清单呈现（SC7 演示）']
@@ -74,7 +90,8 @@ test('@web-e2e @m3 SC7·提交定式：AC 拒含清单 + gate_json 落账 + comm
       sessionId: 'e2e-sc7-executor',
     })
     // 缺载荷放行独立任务（success 结算后不可重复结算——completed → completed 非法转移）
-    const relaxedTask = await add('SC7 缺载荷放行任务', 'doc')
+    // —— 0 判据存量卡（种行承载：AC 卡的 success 结算被测试证据门拒，缺载荷放行仅对无判据卡可达）
+    const relaxedTask = seedPlainCard('SC7 缺载荷放行任务', '2')
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, sessionId: 'e2e-sc7-dispatch' })
     const relaxed = await driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: relaxedTask.slug, localId: relaxedTask.localId }, result: 'success',
@@ -83,7 +100,7 @@ test('@web-e2e @m3 SC7·提交定式：AC 拒含清单 + gate_json 落账 + comm
     expect(relaxed, '非 gate 型任务缺 gate 载荷结算放行（摘要门已退役）').toBeTruthy()
 
     // ── ③ commit 两态 + gate 账本断言（task-loop.db task_settlements 域账——域写点单源） ──
-    const plainTask = await add('SC7 无 commit 结算任务', 'doc')
+    const plainTask = seedPlainCard('SC7 无 commit 结算任务', '3')
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: plainTask.slug, localId: plainTask.localId }, sessionId: 'e2e-sc7-dispatch' })
     await driver.call('forgeTasks', 'submitTask', {
       projectKey, taskRef: { slug: plainTask.slug, localId: plainTask.localId }, result: 'success',

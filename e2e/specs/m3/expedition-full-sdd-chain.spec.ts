@@ -116,9 +116,11 @@ test('@web-e2e @m3 远征全链·冒烟：features 注册 → 三类规格文档
     // ── Step6：breakdown-tasks 建任务（挂 slug 容器 + 依赖 DAG）──
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '远征任务甲', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 远征全链断言可判（甲）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '远征任务乙', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] 远征全链断言可判（乙·依赖方）'],
     })) as { taskId: string; slug: string; localId: string }
 
     // ── Step7：派发执行（回放主径）——AC gate → commit → submitTask 全绿 ──
@@ -224,9 +226,11 @@ test('@web-e2e @m3 远征全链·Step3b/4b/6b/8b：注册幂等 + 文档 upsert 
     // ── DAG 领取守卫：前置未终态不可领取（无越序）──
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '前置任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] DAG 领取守卫断言可判（前置）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '依赖任务', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] DAG 领取守卫断言可判（依赖方）'],
     })) as { taskId: string; slug: string; localId: string }
     const premature = await rejectMessage(driver.call('forgeTasks', 'claimTask', {
       projectKey, taskRef: { slug: t2.slug, localId: t2.localId }, sessionId: 'e2e-jefc3-dispatch',

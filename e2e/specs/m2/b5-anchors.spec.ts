@@ -59,7 +59,11 @@ test('@web-e2e @m2 5.2 B.5 六断言锚：环双 flag / 满足集 rejected / 两
     await forgeInvoke(page, FEATURES_CHANNELS.register, { projectId, slug: 'b5-other', title: 'B.5 跨域' })
     const driver = createBridgeDriver(app)
     const add = (input: Record<string, unknown>): Promise<AddResult> =>
-      driver.call('forgeTasks', 'addTask', { projectKey, slug: 'b5', ...input }) as Promise<AddResult>
+      driver.call('forgeTasks', 'addTask', {
+        projectKey, slug: 'b5',
+        acceptanceCriteria: ['[AC-1] 六锚演示断言面可判（B.5 e2e 夹具契约判据）'],
+        ...input,
+      }) as Promise<AddResult>
     const taskCount = (db: ReturnType<typeof openTaskLoopDbFull>): number =>
       db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM task_tasks WHERE slug = 'b5'`).get()?.n ?? 0
 
@@ -81,7 +85,7 @@ test('@web-e2e @m2 5.2 B.5 六断言锚：环双 flag / 满足集 rejected / 两
       // ══ ④ 同 feature 约束（B.5-4）：跨 feature 前置写入即拒（服务不变量——DB CHECK 退役裁决）══
       const countBeforeCross = taskCount(db)
       const crossRejection = await driver
-        .call('forgeTasks', 'addTask', { projectKey, slug: 'b5-other', title: '跨域任务', type: 'doc', dependsOn: ['1.1'] })
+        .call('forgeTasks', 'addTask', { projectKey, slug: 'b5-other', title: '跨域任务', type: 'doc', dependsOn: ['1.1'], acceptanceCriteria: ['[AC-1] 跨 feature 前置解析拒绝（B.5-4 断言面）'] })
         .then(() => 'unexpectedly-resolved', (cause: unknown) => String((cause as Error)?.message ?? cause))
       expect(crossRejection, '跨 feature 边 → 同 feature 前置解析未命中拒（slug 作用域查捞）').toContain('任务未命中')
       expect(crossRejection).toContain('b5-other/1.1')

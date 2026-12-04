@@ -55,8 +55,8 @@ test('@web-e2e @m2 5.1 回放主径：env 门控钩子 + 手工夹具回放 + �
     // ── ①③ 手工夹具回放：add×2（P0/P2 定序——就绪选择确定性）→ 单次重取即见 pending ──
     const driver = createBridgeDriver(app)
     const addFixture = createFixtureBuilder({ source: 'hand', note: '5.1 运行面自证·写段' })
-      .verb('forgeTasks', 'addTask', { projectKey, slug: 'demo-feature', title: '任务甲（回放）', type: 'coding-feature', priority: 'P0' })
-      .verb('forgeTasks', 'addTask', { projectKey, slug: 'demo-feature', title: '任务乙（回放）', type: 'test-run', priority: 'P2' })
+      .verb('forgeTasks', 'addTask', { projectKey, slug: 'demo-feature', title: '任务甲（回放）', type: 'coding-feature', priority: 'P0', acceptanceCriteria: ['[AC-1] 回放主径建卡 + 就绪选择可判（回放演示）'] })
+      .verb('forgeTasks', 'addTask', { projectKey, slug: 'demo-feature', title: '任务乙（回放）', type: 'test-run', priority: 'P2', acceptanceCriteria: ['[AC-1] 回放主径建卡（P2 就绪序对照）'] })
       .build()
     const addOutcomes = await replayWrites(driver, addFixture)
     expect(addOutcomes.map((o) => o.verb)).toEqual(['addTask', 'addTask'])

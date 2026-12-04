@@ -214,7 +214,7 @@ async function bootFixture(options: {
   // 任务容器 = slug 弱引用（proposal 域退役——task-loop errors.ts「无容器主表可命中校验」；
   // /run-dag-tasks 任务源解析 = tasks.listTasks 单查询，createProposal 播种已不需要）
   for (const t of taskTitles) {
-    await driver.call('forgeTasks', 'addTask', { projectKey, slug, title: t, type: 'doc' })
+    await driver.call('forgeTasks', 'addTask', { projectKey, slug, title: t, type: 'doc', acceptanceCriteria: ['[AC-1] walk14 消息面断言达成（e2e 夹具契约判据）'] })
   }
   // 会话创建（binding-derivation 官方直通——项目行尾新会话钮 startSession(workspaceId)）
   // 官方项目行 wide 态前置（rail 态先展开侧栏）→ 官方行内新建会话（startSessionInProject）

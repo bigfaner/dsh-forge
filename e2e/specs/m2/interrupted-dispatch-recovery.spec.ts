@@ -141,6 +141,7 @@ test('@web-e2e @m2 中断恢复·冒烟：中断→重入→重简报→结算�
     // ── 中断前：首次领取（claim 行 + 挂接落账）──
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '中断恢复冒烟任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 中断恢复链（重入 claim + 恢复结算）可判（5.3 e2e）'],
     })) as { taskId: string; slug: string; localId: string }
     const first = (await driver.call('forgeTasks', 'claimTask', {
       projectKey, taskRef: { slug: added.slug, localId: added.localId }, sessionId: DISP_SESSION,
@@ -317,6 +318,7 @@ test('@web-e2e @m2 中断恢复·Step2 多次中断：逐次幂等重入 + diges
     const driver = createBridgeDriver(app)
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '多次中断任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 多次中断重入（reclaimed 序）可判（5.3 e2e）'],
     })) as { taskId: string; slug: string; localId: string }
 
     // 首领领取（round 0 = 首次 claim——reclaimed=false）+ 两次中断重入（reclaimed=true）

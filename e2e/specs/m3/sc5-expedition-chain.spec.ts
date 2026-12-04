@@ -78,9 +78,11 @@ test('@web-e2e @m3 SC5·远征全链：features 注册 → 规格文档 → 任�
     // ── 任务（breakdown-tasks 产出承载：slug 容器直挂）──
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: 'SC5 远征任务甲', type: 'doc',
+      acceptanceCriteria: ['[AC-1] SC5 远征派发入口断言可判（甲）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: 'SC5 远征任务乙', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] SC5 远征派发入口断言可判（乙·依赖方）'],
     })) as { taskId: string }
 
     // ── 派发入口（UF-3 新开路由联动）：任务子 tab「派发」→ 新会话（远征）+ 单行指令自动发送 ──

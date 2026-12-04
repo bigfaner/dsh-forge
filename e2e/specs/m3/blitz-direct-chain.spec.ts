@@ -70,9 +70,11 @@ test('@web-e2e @m3 突击直达链·冒烟：features 注册容器 → 直挂任
     }
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '突击任务甲', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 突击直达链断言可判（甲）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '突击任务乙', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] 突击直达链断言可判（乙·依赖方）'],
     })) as { taskId: string; slug: string; localId: string }
     expect(/^\d+(\.\d+)?$/.test(t1.localId), `突击整数 ID 语义（localId=${t1.localId}——无 stage-gate 段，sc3 同口径）`).toBe(true)
     expect(/^\d+(\.\d+)?$/.test(t2.localId), '乙同为整数 ID（依赖前置声明可解析）').toBe(true)
@@ -162,6 +164,7 @@ test('@web-e2e @m3 突击直达链·Step3b/4b：受阻结算落账 + AC 缺证�
     await forgeInvoke(page, FEATURES_CHANNELS.register, { projectId, slug: PROP, title: 'Jbdc 受阻与证据门演示' })
     const tBlocked = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '受阻任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] worker-blocked 受阻落账断言可判（Jbdc）'],
     })) as { taskId: string; slug: string; localId: string }
     const AC = ['[AC-1] 突击证据甲在场（Jbdc）', '[AC-2] 突击证据乙含清单（Jbdc）']
     const tAc = (await driver.call('forgeTasks', 'addTask', {

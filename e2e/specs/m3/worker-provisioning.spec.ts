@@ -96,6 +96,7 @@ test('@web-e2e @m3 worker 供给·T1：addTask 逃生通道前缀二分（fix-N 
     const add = async (title: string, sourceTask?: { slug: string; localId: string }, blockSource?: boolean): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
         projectKey, slug: PROP, title, type: 'doc',
+        acceptanceCriteria: ['[AC-1] 逃生通道前缀二分断言可判（Jwp e2e 夹具契约判据）'],
         ...(sourceTask !== undefined ? { sourceTask } : {}), ...(blockSource !== undefined ? { blockSource } : {}),
       })) as { taskId: string; slug: string; localId: string }
 

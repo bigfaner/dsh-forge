@@ -48,9 +48,11 @@ test('@web-e2e @m3 SC4·突击直达链：容器注册 + 直挂任务 + 容器 p
     await forgeInvoke(page, FEATURES_CHANNELS.register, { projectId, slug: PROP, title: 'SC4 突击直达链演示' })
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '突击任务甲', type: 'doc',
+      acceptanceCriteria: ['[AC-1] SC4 三视图即时刷新断言可判（甲）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '突击任务乙', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] SC4 依赖方池态一致断言可判（乙）'],
     })) as { taskId: string; slug: string; localId: string }
     // 任务账本（task-loop.db 域账单源——slug 容器弱引用两行）
     const tl0 = openTaskLoopDbFull(udDir)

@@ -55,6 +55,7 @@ test('@web-e2e @m2 5.2 SC7：tool 写 → 三读面单次重取即见新值 + �
         title: 'SC7 真闭环任务（列表/抽屉/泳道三面）',
         type: 'coding-feature',
         priority: 'P0',
+        acceptanceCriteria: ['[AC-1] 列表/抽屉/泳道三面单次重取即见任务（SC7 真闭环）'],
       })
       .build()
     const addOutcomes = await replayWrites(driver, addFixture)

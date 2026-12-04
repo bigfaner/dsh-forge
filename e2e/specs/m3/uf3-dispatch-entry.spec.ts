@@ -83,9 +83,11 @@ test('@web-e2e @m3 UF-3·派发入口：执行中跳转不重发 + 全终态置�
     await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'UF-3 派发入口演示' })
     const t1 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: 'UF-3 演示任务甲', type: 'doc',
+      acceptanceCriteria: ['[AC-1] UF-3 派发入口联动断言可判（甲）'],
     })) as { taskId: string; slug: string; localId: string }
     const t2 = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: 'UF-3 演示任务乙', type: 'doc', dependsOn: [t1.localId],
+      acceptanceCriteria: ['[AC-1] UF-3 派发入口联动断言可判（乙·依赖方）'],
     })) as { taskId: string; slug: string; localId: string }
 
     // ── 跳转目标会话夹具：芯片流 → 夹具消息（会话 A·非 blank）→ 新开 blank（会话 B·hero 面）──
@@ -180,6 +182,7 @@ test('@web-e2e @m3 UF-3·新开路由：容器派发 → 容器对应模式新�
     await forgeInvoke(page, FEATURES_CHANNELS.register, { projectId, slug: PROP, title: 'UF-3 派发容器演示' })
     await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: 'UF-3 派发容器任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 容器 pill 切换断言可判（UF-3 派发容器）'],
     })
     await selectWorkspaceViaChip(page, WS_NAME)
 

@@ -104,6 +104,7 @@ test('@web-e2e @m2 派发链·冒烟：意图发起→领取→简报→结算�
     // ── Step 1（意图入口）：夹具就位 = 就绪任务在场（前置全终态的 pending）──
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '派发链冒烟任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 派发链冒烟：claim/结算/审计链逐段可判（5.1 e2e）'],
     })) as { taskId: string; slug: string; localId: string; reused: boolean }
     expect(added.reused, 'addTask 新建（非复用）').toBe(false)
 
@@ -236,9 +237,11 @@ test('@web-e2e @m2 派发链·Step2c 前置未终态：守卫拒绝 + 未满足�
     // 前置 P（in_progress——满足集外）+ 等待方 W（dependsOn P，pending）
     const p = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '前置 P（保持未终态）', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 依赖守卫演示前置（保持未终态）'],
     })) as { taskId: string; slug: string; localId: string }
     const w = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '等待方 W', type: 'doc', dependsOn: [p.localId],
+      acceptanceCriteria: ['[AC-1] 前置未终态领取被拒（依赖守卫断言面）'],
     })) as { taskId: string; slug: string; localId: string }
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: p.slug, localId: p.localId }, sessionId: DISP_SESSION })
 
@@ -376,6 +379,7 @@ test('@web-e2e @m2 派发链·Step5b 受阻结算：blocked 落账 + reason 入�
     const driver = createBridgeDriver(app)
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '受阻结算任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 受阻结算链（blocked + 归类）落账可判（5b）'],
     })) as { taskId: string; slug: string; localId: string }
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: added.slug, localId: added.localId }, sessionId: DISP_SESSION })
 
@@ -425,6 +429,7 @@ test('@web-e2e @m2 派发链·Step5c/5d reason/summary 缺席：输入面拒绝�
     const driver = createBridgeDriver(app)
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '输入面校验任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] 输入面拒绝族（reason/summary 缺失）逐项可判（5c）'],
     })) as { taskId: string; slug: string; localId: string }
     await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: added.slug, localId: added.localId }, sessionId: DISP_SESSION })
 
@@ -468,6 +473,7 @@ test('@web-e2e @m2 派发链·Step6b 并发浏览无锁竞争：页签活跃期�
     const driver = createBridgeDriver(app)
     const added = (await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: FEATURE, title: '并发浏览任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] WAL 并发读写期 UI 不冻结（6b 断言面）'],
     })) as { taskId: string; slug: string; localId: string }
 
     // 前置：概览页签打开且读路径活跃（用户正在浏览——task-loop 接管版锚）

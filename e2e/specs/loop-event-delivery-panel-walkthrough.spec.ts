@@ -116,6 +116,7 @@ test('@web-e2e @loop-event-delivery 进度流面板真机走查（RPC 驱动）�
     // createProposal 播种已不需要）
     await driver.call('forgeTasks', 'addTask', {
       projectKey, slug: PROP, title: '面板走查任务', type: 'doc',
+      acceptanceCriteria: ['[AC-1] /run-dag-tasks 循环事件在面板可观测（面板走查断言面）'],
     })
     // 官方认证 + boot manifest 前移（会话创建 HTTP 通路前提）
     const manifest = (await page.evaluate(() => {

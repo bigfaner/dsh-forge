@@ -368,6 +368,8 @@ export function buildDogfoodFixture(input: DogfoodFixtureInput): ReplayFixture {
             slug: task.slug,
             title: task.title,
             type: task.taskType,
+            // 建卡门契约（add_tasks：非空验收判据）——录制行无判据列，重建载荷按现役契约补夹具判据
+            acceptanceCriteria: [`${task.title}：回放夹具契约判据（dogfood 录制重建）`],
             ...(task.taskDesc !== null ? { taskDesc: task.taskDesc } : {}),
             ...(task.priority !== null ? { priority: task.priority } : {}),
             ...(vars !== undefined ? { vars } : {}),

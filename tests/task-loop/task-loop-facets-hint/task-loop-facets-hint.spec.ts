@@ -54,6 +54,7 @@ test('@task-loop-e2e @task-loop-facets-hint facets 提示预填链：提示随�
       slug: SLUG,
       title: 'facets 提示预填任务',
       type: 'doc',
+      acceptanceCriteria: ['[AC-1] facets 提示预填链断言可判（结算门咬合）'],
       context: { facets: HINT },
     })) as { taskId: string; localId: string }
     // 无提示对照卡（零对照路径）
@@ -62,6 +63,7 @@ test('@task-loop-e2e @task-loop-facets-hint facets 提示预填链：提示随�
       slug: SLUG,
       title: 'facets 提示缺席对照任务',
       type: 'doc',
+      acceptanceCriteria: ['[AC-1] 对照卡零提示可辨（context_json NULL）'],
     })) as { taskId: string; localId: string }
 
     // ── 读面单发：提示卡与对照卡可辨（list 双卡在列） ──

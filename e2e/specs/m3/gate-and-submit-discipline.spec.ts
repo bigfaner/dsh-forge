@@ -92,6 +92,7 @@ test('@web-e2e @m3 提交定式·冒烟：AGENTS.md 两态结算账本（commit_
     const add = async (title: string, type: string): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
         projectKey, slug: FEATURE, title, type,
+        acceptanceCriteria: ['[AC-1] 提交定式四门结算断言可判（Jgsd e2e 夹具契约判据）'],
       })) as { taskId: string; slug: string; localId: string }
     const COMMIT_A = 'aaaa1234bbbb5678cccc9012dddd3456eeee7890'
 
@@ -165,7 +166,8 @@ test('@web-e2e @m3 提交定式·拒绝面族：AC 清单 / 非法转移 / 空�
     await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'Jgsd 拒绝面演示' })
     const add = async (title: string, type: string, acceptanceCriteria?: string[]): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
-        projectKey, slug: FEATURE, title, type, ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+        projectKey, slug: FEATURE, title, type,
+        acceptanceCriteria: acceptanceCriteria ?? ['[AC-1] 拒绝面族断言可判（Jgsd e2e 夹具契约判据）'],
       })) as { taskId: string; slug: string; localId: string }
     const claim = async (t: { slug: string; localId: string }): Promise<void> => {
       await driver.call('forgeTasks', 'claimTask', { projectKey, taskRef: { slug: t.slug, localId: t.localId }, sessionId: 'e2e-jgsd2-dispatch' })
@@ -258,7 +260,8 @@ test('@web-e2e @m3 提交定式·受阻径：blocked submit 不经双门（reaso
     await forgeInvoke(page, 'forge:features/register', { projectId, slug: FEATURE, title: 'Jgsd 受阻径演示' })
     const add = async (title: string, type: string, acceptanceCriteria?: string[]): Promise<{ taskId: string; slug: string; localId: string }> =>
       (await driver.call('forgeTasks', 'addTask', {
-        projectKey, slug: FEATURE, title, type, ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+        projectKey, slug: FEATURE, title, type,
+        acceptanceCriteria: acceptanceCriteria ?? ['[AC-1] 受阻径断言可判（Jgsd e2e 夹具契约判据）'],
       })) as { taskId: string; slug: string; localId: string }
 
     // ── blocked-submit-skips-doors：带 AC 任务受阻结算（reason 在场、无证据）双门不拦 ──

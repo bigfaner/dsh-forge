@@ -53,6 +53,7 @@ test('@web-e2e @m2 5.2 SC6③：挂接双侧双源相异断言（sessionLinks �
       slug: FEATURE,
       title: 'SC6③ 挂接双侧任务',
       type: 'doc',
+      acceptanceCriteria: ['[AC-1] sessionLinks 双源两卡在列且结算态刷新（SC6③ 断言面）'],
     })) as { taskId: string; slug: string; localId: string }
 
     // ── 零凭据会话夹具：芯片流选定工作区 → composer 一条消息（非 blank → 会话头常显）──
