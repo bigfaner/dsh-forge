@@ -33,11 +33,20 @@ function guardSpy() {
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-/** 官方 SubagentRun 桩（真形状子集——id/localAgent（子 session header）/result/dispose） */
-function runStub(over: Partial<{ id: string; stopReason: string; output: { type: 'text'; text: string }[] }> = {}) {
+/** 官方 SubagentRun 桩（真形状子集——id/localAgent（子 session header）/result/dispose）；
+ *  events 在场 = session.snapshotEvents 桩（d5c4a1fa——适配层从子会话事件取末条 turn/end reason） */
+function runStub(
+  over: Partial<{ id: string; stopReason: string; output: { type: 'text'; text: string }[]; events: unknown[] }> = {},
+) {
+  const events = over.events
   return {
     id: over.id ?? 'worker-session-7',
-    localAgent: { session: { header: { id: over.id ?? 'worker-session-7', createdAt: 1_760_000_000_000 } } },
+    localAgent: {
+      session: {
+        header: { id: over.id ?? 'worker-session-7', createdAt: 1_760_000_000_000 },
+        ...(events !== undefined ? { snapshotEvents: () => events } : {}),
+      },
+    },
     result: Promise.resolve({
       output: over.output ?? [{ type: 'text', text: 'worker final answer' }],
       stopReason: over.stopReason ?? 'completed',
@@ -198,6 +207,45 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     expect(driverSignal!.aborted).toBe(false) // 中继信号永不 abort（驱动器监听器不再有炸点）
     settle({ output: [{ type: 'text', text: 'worker final answer' }], stopReason: 'max-tokens' })
     expect((await handle.result).stopReason).toBe('aborted') // cancelled → 'aborted' 缝内投影
+  })
+
+  it('bug d5c4a1fa（E2 缝判别）：子会话末条 turn/end reason（含 error.code）随结果透出——限流码可达 handle.result', async () => {
+    const spawn = createInProcessDriverSpawn()
+    const run = runStub({
+      stopReason: 'error',
+      output: [{ type: 'text', text: 'mid-turn failure' }], // output 无限流词——码只能来自 turn/end
+      events: [
+        { type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } },
+        { type: 'step/start', seq: 2, time: 2, data: { turn: 1, step: 1 } },
+        { type: 'assistant/message', seq: 3, time: 3, data: {} },
+        {
+          type: 'turn/end',
+          seq: 4,
+          time: 4,
+          data: { turn: 1, reason: { kind: 'error', error: { code: 'RATE_LIMIT', message: 'provider 429 rate limit exceeded' } } },
+        },
+      ],
+    })
+    startInProcessRun.mockResolvedValueOnce(run)
+    const handle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    const result = await handle.result
+    expect(result.stopReason).toBe('error')
+    expect(result.turnEndReason).toEqual({
+      kind: 'error',
+      errorCode: 'RATE_LIMIT',
+      errorMessage: 'provider 429 rate limit exceeded',
+    })
+  })
+
+  it('bug d5c4a1fa（fail-soft）：会话事件面缺席 / 无 turn/end = 结果不携带 turnEndReason 键（行为零变化）', async () => {
+    const spawn = createInProcessDriverSpawn()
+    startInProcessRun.mockResolvedValueOnce(runStub({ stopReason: 'completed' })) // session 无 snapshotEvents
+    const bare = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    expect('turnEndReason' in (await bare.result)).toBe(false)
+    const noEnd = runStub({ stopReason: 'error', events: [{ type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } }] })
+    startInProcessRun.mockResolvedValueOnce(noEnd)
+    const noEndHandle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    expect('turnEndReason' in (await noEndHandle.result)).toBe(false)
   })
 
   it('驱动器 start 拒绝 = spawn 拒绝面（dispatchTask ERR_SPAWN_FAILED 防线承接）', async () => {

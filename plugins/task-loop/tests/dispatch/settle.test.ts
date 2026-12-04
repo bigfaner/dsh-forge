@@ -172,6 +172,36 @@ describe("settleWorkerRun 失败判词（bug 63112ab2）", () => {
     expect(message).toBe("worker run ended without a settlement (stopReason: error)");
   });
 
+  it("bug d5c4a1fa：无结算失败判词携带回合终止事实（stopReason + turnEndReason 码）——循环侧按码路由的载体", async () => {
+    const handle: SpawnWorkerHandle = {
+      workerSessionId: "worker-1",
+      result: Promise.resolve({
+        stopReason: "error",
+        output: "mid-turn failure",
+        turnEndReason: { kind: "error", errorCode: "RATE_LIMIT", errorMessage: "provider 429 rate limit exceeded" },
+      }),
+      dispose: async () => {},
+    };
+    const settlement = await settleWorkerRun({ tasks: { queryTask: async () => ({ task: snapshot(), container: { slug: "feat-x" } }) } as unknown as TasksService }, { projectId: "p-1", task: snapshot(), digest: "d", handle, spawnStartedAt: Date.now() });
+    expect(settlement.case).toBe("failed");
+    if (settlement.case !== "failed") return;
+    expect(settlement.stopReason).toBe("error");
+    expect(settlement.turnEndReason).toEqual({ kind: "error", errorCode: "RATE_LIMIT", errorMessage: "provider 429 rate limit exceeded" });
+  });
+
+  it("bug d5c4a1fa（fail-soft）：run 拒绝径 = 无 stopReason / turnEndReason（行为零变化）", async () => {
+    const handle: SpawnWorkerHandle = {
+      workerSessionId: "worker-1",
+      result: Promise.reject(new Error("worker crashed mid-run")),
+      dispose: async () => {},
+    };
+    const settlement = await settleWorkerRun({ tasks: { queryTask: async () => ({ task: snapshot(), container: { slug: "feat-x" } }) } as unknown as TasksService }, { projectId: "p-1", task: snapshot(), digest: "d", handle, spawnStartedAt: Date.now() });
+    expect(settlement.case).toBe("failed");
+    if (settlement.case !== "failed") return;
+    expect("stopReason" in settlement).toBe(false);
+    expect("turnEndReason" in settlement).toBe(false);
+  });
+
   it("跑完未结算（stopReason: completed）= 协议违约分桶：noSettlement 标记落面（spawn-false-alarm——不得冠 spawn failed）", async () => {
     const handle: SpawnWorkerHandle = {
       workerSessionId: "worker-1",

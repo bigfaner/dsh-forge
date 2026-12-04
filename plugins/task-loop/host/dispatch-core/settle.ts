@@ -23,7 +23,7 @@ import type { SettlementEvidence } from "../db/repositories/settlement-repo.js";
 import { EVIDENCE_SOURCE_KEY, EVIDENCE_SOURCE_REVIEW } from "../../shared/contract-constants.js";
 import { forgetWorkerSourceTask } from "./assemble.js";
 import { exclusiveLoopSourceOf } from "./exclusivity.js";
-import type { SpawnWorkerHandle } from "./spawn.js";
+import type { SpawnWorkerHandle, WorkerTurnEndReason } from "./spawn.js";
 import { poolOf, type PoolSnapshot } from "./pool.js";
 import type { DispatchSpawnedResult } from "./result.js";
 
@@ -544,6 +544,12 @@ export type WorkerSettlement =
       readonly cause: unknown
       /** 分桶标记（spawn-false-alarm——run 正常结束但未 submitTask = 协议违约，非 spawn/进程故障） */
       readonly noSettlement?: boolean
+      /**
+       * worker 回合终止事实（bug d5c4a1fa——run 结束径携带：stopReason + 子会话末条
+       * turn/end reason 结构化投影；run 拒绝径缺席——无终态可读）。循环侧按码路由的载体。
+       */
+      readonly stopReason?: string
+      readonly turnEndReason?: WorkerTurnEndReason
     }
   | { readonly case: "landing-rejected"; readonly cause: Error };
 
@@ -633,6 +639,9 @@ export async function settleWorkerRun(
       case: "failed",
       cause: new Error(`worker run ended without a settlement (stopReason: ${run.stopReason})${detail !== "" ? `: ${detail}` : ""}`),
       noSettlement: true, // 分桶：跑完未结算（协议违约）——报文类别不得冠 spawn-failed（判例 014 误报）
+      // 回合终止事实随判词携带（bug d5c4a1fa——循环侧 error.code 码路由的载体；缺席 = 键不携带）
+      stopReason: run.stopReason,
+      ...(run.turnEndReason !== undefined ? { turnEndReason: run.turnEndReason } : {}),
     };
   }
 

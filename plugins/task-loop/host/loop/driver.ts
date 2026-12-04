@@ -2067,6 +2067,9 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     // 流控分流（bug 63112ab2）：限流窗口内退避重试必再撞限流——零重试直接挂起返回主会话
     // （附流控原因），择时重派由主会话决定；非流控照旧走退避阶梯。
     if (isRateLimitFailure(failure.message)) {
+      // 挂起径任务真化 interrupted（f7843d54 候选 c——spawn 未成 worker 必死，任务不再以
+      // in_progress 留库成孤儿；fail-soft：转移故障不阻断挂起）
+      await interruptedize(loop, task.taskId, { slug: task.slug, localId: task.localId }, { reason: "spawn 限流挂起——任务转中断待重派" });
       // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
       return await suspendWithWakeup(loop, { kind: "rate-limit", ownerSessionId: owner, source: record.source, taskKey, reason: failure.message }, {
         minor: "spawn-rate-limited",
@@ -2161,13 +2164,25 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     // 失败 DTO（结算核 failed 径——killSignal 在场时 killed 已先行返回）：
     // worker 异常终止属执行受阻非 spawn 机制故障（guardOnFailure=false 零防线计数零 tool-error）——
     // bounded 立即重入（claim 面按 links 幂等重入同任务，不退避）→ 超限第三层
-    // 流控分流（bug 63112ab2）：限流终态（输出原文随判词在场）零重入——挂起返回主会话择时重派
-    if (isRateLimitFailure(settled.message)) {
+    // 流控分流（bug 63112ab2 + d5c4a1fa 根治）：码路由优先——settled.turnEndReason 的
+    // error.code = RATE_LIMIT 即限流终态（官方背书 route on code, never by parsing message；
+    // 回合中途死亡时限流原文只在子会话 turn/end，output 文本判别必落空）；文本启发式仅兜底
+    // （无码透出的旧形态 output 带限流词）。
+    if (settled.turnEndReason?.errorCode === "RATE_LIMIT" || isRateLimitFailure(settled.message)) {
+      // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress
+      // 留库成孤儿；fail-soft：转移故障不阻断挂起）
+      await interruptedize(loop, task.taskId, { slug: task.slug, localId: task.localId }, { reason: "worker 限流挂起——任务转中断待重派" });
+      // 码径判词补码原文（output 无限流词时唤醒卡原因仍可辨）
+      const codeNote =
+        settled.turnEndReason?.errorCode !== undefined && settled.turnEndReason.errorMessage !== undefined
+          ? `（turn/end ${settled.turnEndReason.errorCode}: ${settled.turnEndReason.errorMessage}）`
+          : "";
+      const rateLimitReason = `${settled.message}${codeNote}`;
       // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
-      return await suspendWithWakeup(loop, { kind: "rate-limit", ownerSessionId: owner, source: record.source, taskKey, reason: settled.message }, {
+      return await suspendWithWakeup(loop, { kind: "rate-limit", ownerSessionId: owner, source: record.source, taskKey, reason: rateLimitReason }, {
         minor: "worker-rate-limited",
         eventType: "worker-rate-limited",
-        reason: settled.message,
+        reason: rateLimitReason,
         incidentTaskKey: task.localId,
         progressTaskKey: taskKey,
         taskTitle: task.title,
@@ -2183,6 +2198,9 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     loop.deps.narrator.recordIncident({ projectId: scope.projectId, sourceSlug: slug, taskKey: task.localId, eventType: noSettlement ? "worker-no-settlement" : "worker-aborted", error: settled.message });
     if (attempt > LOOP_WORKER_ABORT_MAX_RETRIES) {
       // 裁决①：worker-abort-over-limit → 挂起待裁决（执行面反复崩溃需人裁决——非终局）
+      // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress
+      // 留库成孤儿；fail-soft：转移故障不阻断挂起）
+      await interruptedize(loop, task.taskId, { slug: task.slug, localId: task.localId }, { reason: "worker 反复异常退出挂起——任务转中断待裁决" });
       // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
       return await suspendWithWakeup(loop, {
         kind: "worker-abort-over-limit",
@@ -2216,6 +2234,15 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     emitLoopDiag(loop, "warn", "loop-retry", noSettlement
       ? `worker 跑完未结算第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`
       : `worker 异常退出第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`);
+    // 症状级退避（候选 B——bug d5c4a1fa 止血）：stopReason 'error' 的未结算终态零退避立即
+    // 重入会在限流尖峰里连打（原 17s/81s 间隔只是 spawn 耗时）——复用 spawn 失败退避机械
+    // （base×attempt 递增）。跑完未结算（协议违约）与 refusal/max-tokens 照旧立即幂等重入；
+    // 自动重试径不得真化任务（幂等重入依赖 in_progress——f7843d54 候选 c 边界）。
+    if (settled.stopReason === "error") {
+      const delayMs = backoffDelayMs(loop.delays.backoffBaseMs, attempt);
+      if (signal.aborted) return unwindOutcome(loop); // 退避途中被叫停/暂停——让渡
+      return (await sleepOrAbort(signal, delayMs)) ? "continue" : unwindOutcome(loop);
+    }
     return "continue";
   }
 

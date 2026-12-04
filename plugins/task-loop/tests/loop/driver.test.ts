@@ -2116,6 +2116,108 @@ describe('流控分类器 isRateLimitFailure', () => {
   })
 })
 
+// ─────────────────────────── 回合终止原因透传（bug d5c4a1fa——码路由 + 退避 + 挂起径真化） ───────────────────────────
+
+describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）', () => {
+  it('限流码（turnEndReason.errorCode=RATE_LIMIT，output 无限流词）：零重试直接挂起 worker-rate-limited + 任务真化 interrupted', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      query: [queryOf('in_progress')],
+    })
+    built.spawn.setBehavior(async (n) => ({
+      workerSessionId: `worker-${n}`,
+      result: Promise.resolve({
+        stopReason: 'error',
+        output: 'mid-turn failure', // 无限流词——本次事故形态，文本启发式必落空
+        turnEndReason: { kind: 'error', errorCode: 'RATE_LIMIT', errorMessage: 'provider 429 rate limit exceeded' },
+      }),
+      dispose: async () => {},
+    }))
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    expect(built.spawn.requests).toHaveLength(1) // 码路由——零重试
+    expect(suspended.escalation).toMatchObject({ kind: 'rate-limit', taskKey: 'feat-x/2.5' })
+    expect(suspended.escalation.kind === 'rate-limit' && suspended.escalation.reason).toContain('RATE_LIMIT')
+    // 挂起径任务真化 interrupted（f7843d54 候选 c）——不再以 in_progress 留库
+    expect(built.h.transitions).toEqual([expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' })])
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('非限流错误终态：自动重入带退避（base×attempt 递增），重试径零真化；超限挂起径才真化 interrupted', async () => {
+    const at: number[] = []
+    const built = build({
+      claim: [claimed(), claimed(), claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      query: [queryOf('in_progress')],
+      backoffBaseMs: 60,
+    })
+    built.spawn.setBehavior(async (n) => {
+      at.push(Date.now())
+      return {
+        workerSessionId: `worker-${n}`,
+        result: Promise.resolve({
+          stopReason: 'error',
+          output: 'mid-turn failure',
+          turnEndReason: { kind: 'error', errorCode: 'UNKNOWN', errorMessage: 'boom' },
+        }),
+        dispose: async () => {},
+      }
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    expect(built.spawn.requests).toHaveLength(4)
+    // 退避节奏：第 1→2 与 2→3 次重入间隔 ≥ 退避基长（base×1、base×2）
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(50)
+    expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(110)
+    // 自动重试径（1-3 次）不得真化——幂等重入依赖 in_progress；超限挂起径恰一次
+    expect(built.h.transitions).toEqual([expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' })])
+    expect(suspended.escalation).toMatchObject({ kind: 'worker-abort-over-limit', taskKey: 'feat-x/2.5' })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('spawn 阶段限流挂起径：任务真化 interrupted（挂起前转出 in_progress）', async () => {
+    const built = build({
+      claim: [claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      query: [queryOf('in_progress')],
+    })
+    built.spawn.setBehavior(async () => {
+      throw new Error('provider rejected session start: 429 rate limit exceeded')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    expect(suspended.escalation).toMatchObject({ kind: 'rate-limit', taskKey: 'feat-x/2.5' })
+    expect(built.h.transitions).toEqual([expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' })])
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('回归锚：跑完未结算（stopReason: completed，协议违约）重入零退避零真化（既有幂等重入语义不回归）', async () => {
+    const at: number[] = []
+    const built = build({
+      claim: [claimed(), claimed()],
+      stats: [statsOf({ pending: 1 }), statsOf({ in_progress: 1 }), statsOf({ in_progress: 1 })],
+      query: [queryOf('in_progress')],
+      backoffBaseMs: 200,
+    })
+    built.spawn.setBehavior(async (n) => {
+      at.push(Date.now())
+      return {
+        workerSessionId: `worker-${n}`,
+        result: Promise.resolve({ stopReason: 'completed', output: 'ran out of turns without submit' }),
+        dispose: async () => {},
+      }
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const suspended = await untilSuspended(built.driver)
+    expect(built.spawn.requests).toHaveLength(4)
+    expect(at[1]! - at[0]!).toBeLessThan(100) // 零退避——立即幂等重入
+    expect(built.h.transitions).toEqual([expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' })]) // 重试径零真化；仅超限挂起径一次
+    expect(suspended.escalation).toMatchObject({ kind: 'worker-abort-over-limit' })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+})
+
 // ─────────────────────────── 静默挂起径补录（⑱-㉑——唤醒 + forge/progress suspend 事件） ───────────────────────────
 
 describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + forge/progress suspend 事件）', () => {

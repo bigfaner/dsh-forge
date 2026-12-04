@@ -42,12 +42,35 @@ export interface SpawnWorkerRequest {
   readonly workspaceCwd?: string;
 }
 
+/**
+ * worker 回合终止原因事实（bug d5c4a1fa 根治——子会话末条 turn/end reason 的结构化投影）：
+ * 官方背书按 error.code 路由（Stable machine-routable failure class——never by parsing
+ * message）。回合中途被限流打死时限流原文只在子会话 turn/end 事件里，output 文本判别必落空。
+ * 结构化最小面（boundaries 白名单禁新增 @deepseek-ai import——不直接引用 SessionEvent 形）。
+ */
+export interface WorkerTurnEndReason {
+  /** turn/end reason.kind（completed/aborted/blocked/error/max-tokens/…——merge-extensible） */
+  readonly kind: string;
+  /** LlmFailure.code（稳定机读码，如 RATE_LIMIT——在场 = kind 为 error 的结构化失败） */
+  readonly errorCode?: string;
+  /** LlmFailure.message（人话原文——判词与挂起原因的承载） */
+  readonly errorMessage?: string;
+}
+
 /** spawn 句柄（两段：start 发布即回——task-spawned 事件先于 worker 执行；result 阻塞至终态） */
 export interface SpawnWorkerHandle {
   /** worker 子会话 id（对账锚——追溯三键闭环） */
   readonly workerSessionId: string
-  /** 终态（stopReason 非必要——结算以任务终态为准）；拒绝 = 基建故障（spawn 失败径） */
-  readonly result: Promise<{ readonly stopReason: string; readonly output: string }>
+  /**
+   * 终态（stopReason 非必要——结算以任务终态为准）；拒绝 = 基建故障（spawn 失败径）。
+   * turnEndReason 缺席（键不携带）= 会话事件面不可读或无 turn/end——下游按无码处理，
+   * 文本启发式兜底不变（bug d5c4a1fa fail-soft）。
+   */
+  readonly result: Promise<{
+    readonly stopReason: string
+    readonly output: string
+    readonly turnEndReason?: WorkerTurnEndReason
+  }>
   /** 收尾（幂等——取消剩余工作 + 静默） */
   dispose(): Promise<void>;
 }

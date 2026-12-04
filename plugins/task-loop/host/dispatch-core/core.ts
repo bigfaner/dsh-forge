@@ -39,7 +39,7 @@ import type { DispatchCoreFailure, DispatchTaskResult } from "./result.js";
 import { disposeQuietly, settleWorkerRun } from "./settle.js";
 import type { HeadCommitResolver, SettleCheckpointsFace, SettleReportRecoveryDeps, SettleSettlementsFace } from "./settle.js";
 import type { CommitLandingVerifier } from "./settle.js";
-import type { SpawnWorker, SpawnWorkerHandle } from "./spawn.js";
+import type { SpawnWorker, SpawnWorkerHandle, WorkerTurnEndReason } from "./spawn.js";
 
 // ─────────────────────────── 核心面入参/依赖（参数化点） ───────────────────────────
 
@@ -225,7 +225,13 @@ interface ChainClosures {
     slug: string,
     taskKey: string,
     cause: unknown,
-    options?: { readonly guard?: boolean; readonly noSettlement?: boolean },
+    options?: {
+      readonly guard?: boolean;
+      readonly noSettlement?: boolean;
+      /** worker 回合终止事实（bug d5c4a1fa——无结算失败径透传；缺席 = 键不携带） */
+      readonly stopReason?: string;
+      readonly turnEndReason?: WorkerTurnEndReason;
+    },
   ) => DispatchCoreFailure | HaltedOutcome;
 }
 
@@ -256,10 +262,17 @@ function chainClosuresOf(deps: DispatchCoreDeps, exec: DispatchCoreExec, scope: 
     if (deps.events === undefined) return;
     deps.events.emit({ ts: Date.now(), sessionId: scope.sessionId, slug, type, payload } as ForgePluginEvent);
   };
-  const failureDto = (taskKey: string, message: string, category?: "ended-without-settlement"): DispatchCoreFailure => ({
+  const failureDto = (
+    taskKey: string,
+    message: string,
+    category?: "ended-without-settlement",
+    facts?: { readonly stopReason?: string; readonly turnEndReason?: WorkerTurnEndReason },
+  ): DispatchCoreFailure => ({
     ok: false,
     code: "ERR_SPAWN_FAILED",
     ...(category !== undefined ? { category } : {}),
+    ...(facts?.stopReason !== undefined ? { stopReason: facts.stopReason } : {}),
+    ...(facts?.turnEndReason !== undefined ? { turnEndReason: facts.turnEndReason } : {}),
     message,
     violations: [
       `retry: call dispatch_task again to re-enter ${taskKey} (in_progress idempotent re-claim, briefing re-synthesized)`,
@@ -274,16 +287,20 @@ function chainClosuresOf(deps: DispatchCoreDeps, exec: DispatchCoreExec, scope: 
       // 分桶（spawn-false-alarm）：跑完未结算（协议违约）不得冠 spawn-failed 类别词——判例
       // e2e-known-reds-triage/1.12（014 误报复盘）：正常收官被读成 spawn 阶段崩溃。
       const noSettlement = options?.noSettlement === true;
+      const facts = {
+        ...(options?.stopReason !== undefined ? { stopReason: options.stopReason } : {}),
+        ...(options?.turnEndReason !== undefined ? { turnEndReason: options.turnEndReason } : {}),
+      };
       const message = noSettlement
         ? `worker finished without submitTask for ${taskKey} (ended-without-settlement — protocol violation, not a spawn failure): ${detail}`
         : `worker spawn failed for ${taskKey}: ${detail}`;
       if (options?.guard === false) {
-        return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined);
+        return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined, facts);
       }
       const { stuck } = bumpSpawnFailures(scope.guardKey, taskKey, cause);
       emitToolError(deps.events, scope.sessionId, slug, exec.verb, { ok: false, code: "ERR_SPAWN_FAILED", message, violations: [] });
       if (stuck) return { kind: "halted", reason: HALTED_REASON };
-      return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined);
+      return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined, facts);
     },
   };
 }
@@ -688,6 +705,9 @@ export async function settleClaimed(deps: DispatchCoreDeps, exec: DispatchCoreEx
   const failure = spawnFailed(task.slug, taskKey, settlement.cause, {
     ...(input.guardOnFailure === false ? { guard: false } : {}),
     ...(settlement.case === "failed" && settlement.noSettlement === true ? { noSettlement: true } : {}),
+    // 回合终止事实透传（bug d5c4a1fa——无结算失败径；run 拒绝径字段缺席 = 键不携带）
+    ...(settlement.case === "failed" && settlement.stopReason !== undefined ? { stopReason: settlement.stopReason } : {}),
+    ...(settlement.case === "failed" && settlement.turnEndReason !== undefined ? { turnEndReason: settlement.turnEndReason } : {}),
   });
   return failure;
 }

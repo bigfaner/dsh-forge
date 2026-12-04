@@ -7,6 +7,7 @@
 import type { ErrorCode } from "@dsh-forge/lib-api/errors";
 import type { TaskRef } from "../domain/tasks/types.js";
 import type { PoolSnapshot } from "./pool.js";
+import type { WorkerTurnEndReason } from "./spawn.js";
 
 /** spawned 分支（结算 + 池快照；blocked 增 reason——Interface 2 渲染模板「原因行」承载） */
 export interface DispatchSpawnedResult {
@@ -43,6 +44,13 @@ export interface DispatchCoreFailure {
    * 消除「跑完未结算被冠以 spawn failed」的误报类别词。
    */
   readonly category?: "ended-without-settlement";
+  /**
+   * worker 回合终止事实（bug d5c4a1fa——无结算失败径携带；缺席 = spawn 阶段失败或
+   * run 拒绝径）。循环侧按 error.code 码路由的载体（官方背书：route on code, never
+   * by parsing message）；下游渲染面零消费零感知（附加键）。
+   */
+  readonly stopReason?: string;
+  readonly turnEndReason?: WorkerTurnEndReason;
   /** 违规清单（自然键/AC 条目/环路径——逐行投影；无结构化载荷 = 空数组） */
   readonly violations: readonly string[];
 }

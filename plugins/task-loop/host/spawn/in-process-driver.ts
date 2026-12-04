@@ -17,7 +17,7 @@
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { emitForgeDiag } from '../faces.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
-import type { SpawnWorker, SpawnWorkerHandle } from '../dispatch-core/index.js'
+import type { SpawnWorker, SpawnWorkerHandle, WorkerTurnEndReason } from '../dispatch-core/index.js'
 import { noopWorkerTreeGuard } from './job-tree.js'
 import type { WorkerTreeGuard } from './job-tree.js'
 
@@ -87,6 +87,35 @@ function outputTextOf(output: readonly unknown[]): string {
     }
   }
   return parts.join('\n')
+}
+
+/**
+ * 子会话末条 turn/end reason 投影（bug d5c4a1fa 根治——官方 readResult 同数据面：
+ * session.snapshotEvents() 末条 turn/end 携带 TurnEndReason，error 形态的 LlmFailure.code
+ * 即稳定机读限流码）。调用时点 = run.result 结算后（终态事件已落盘）。fail-soft：事件面
+ * 不可读 / 无 turn-end / reason 缺席 = undefined（键不携带——下游按无码处理，文本启发式
+ * 兜底不变）。事件词汇（'turn/end'）与官方驱动器 foldConsumedWork 消费同源（dist 核销）。
+ */
+function turnEndReasonOf(localAgent: unknown): WorkerTurnEndReason | undefined {
+  try {
+    const events = (localAgent as { session?: { snapshotEvents?: () => unknown } } | undefined)?.session?.snapshotEvents?.()
+    if (!Array.isArray(events)) return undefined
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i] as { type?: unknown; data?: { reason?: unknown } } | undefined
+      if (event?.type !== 'turn/end') continue
+      const reason = event.data?.reason
+      if (typeof reason !== 'object' || reason === null) return undefined
+      const { kind, error } = reason as { kind?: unknown; error?: { code?: unknown; message?: unknown } }
+      return {
+        kind: typeof kind === 'string' ? kind : 'unknown',
+        ...(typeof error?.code === 'string' ? { errorCode: error.code } : {}),
+        ...(typeof error?.message === 'string' ? { errorMessage: error.message } : {}),
+      }
+    }
+    return undefined
+  } catch {
+    return undefined // 事件面异常 = reason 缺席（行为零变化）
+  }
 }
 
 /**
@@ -212,12 +241,18 @@ export function createInProcessDriverSpawn(deps: { readonly treeGuard?: () => Wo
       if (cancelled) forward() // 创建窗口内已 abort 的补投（子代理现身后立即取消）
       const handle: SpawnWorkerHandle = {
         workerSessionId: run.id,
-        result: run.result.then((r) => ({
-          // cancelled → 'aborted'（驱动器 flags.cancelled 投影的缝内等价——绕开驱动器
-          // signal 通道后由本缝承担；completed 终态不覆写，与上游同式）
-          stopReason: cancelled && r.stopReason !== 'completed' ? 'aborted' : r.stopReason,
-          output: outputTextOf(r.output),
-        })),
+        result: run.result.then((r) => {
+          // 回合终止原因透传（bug d5c4a1fa 根治——终态落定后读子会话事件末条 turn/end；
+          // 缺席 = 键不携带，行为零变化）
+          const turnEndReason = turnEndReasonOf(run.localAgent)
+          return {
+            // cancelled → 'aborted'（驱动器 flags.cancelled 投影的缝内等价——绕开驱动器
+            // signal 通道后由本缝承担；completed 终态不覆写，与上游同式）
+            stopReason: cancelled && r.stopReason !== 'completed' ? 'aborted' : r.stopReason,
+            output: outputTextOf(r.output),
+            ...(turnEndReason !== undefined ? { turnEndReason } : {}),
+          }
+        }),
         dispose: () => {
           request.signal.removeEventListener('abort', forward) // 中继监听随句柄收尾（未触发的转发不留挂）
           const disposed = run.dispose()
