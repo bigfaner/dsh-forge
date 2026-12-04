@@ -6,16 +6,26 @@ import type { ErrorCode, SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
-/** 注册域 typed error 基类（code ∈ ERROR_CODES 字面量池；data 结构化附载原样透传）。 */
+/**
+ * 注册域 typed error 基类（code ∈ ERROR_CODES 字面量池；data 结构化附载原样透传）。
+ * 官方 RemoteError 形（bug 7bf81ee2）：isDSHRemoteError 结构标记 + string code + details
+ * 三件套满足官方 TypertGateway rpcFailure 的 remoteErrorOf 结构判定——网关对命中者原样
+ * 放行 code/message/details，未命中折为 gateway/internal 只保 message。跨 realm 判定恒
+ * 结构式（官方包注释明证），本面以同形字段复用该缝，不改官方包。
+ */
 export class ProjectDomainError extends Error {
+  readonly isDSHRemoteError: true = true
   readonly code: ErrorCode
   readonly data?: unknown
+  /** wire 附载（= data 同源；官方 RemoteFailure.details 通道，UI 侧投影回 data 消费） */
+  readonly details: object
 
   constructor(code: ErrorCode, message: string, data?: unknown) {
     super(message)
     this.name = code
     this.code = code
     this.data = data
+    this.details = (data ?? {}) as object
   }
 }
 
@@ -45,6 +55,31 @@ export class CompensationError extends ProjectDomainError {
   constructor(message: string, data?: unknown) {
     super('ERR_COMPENSATION', message, data)
   }
+}
+
+/**
+ * typed 抛错 → 官方 RemoteError 形翻译（bug 7bf81ee2——Remote 边界缝）：集成态注册委托
+ * core 服务，core 域 typed error（code + data 附载，packages/core/src/forge/errors.ts）与
+ * 本插件域 ProjectDomainError 同走 forgeProjects/* 端点过网关。官方 TypertGateway rpcFailure
+ * 只对结构识别的 RemoteError（isDSHRemoteError===true ∧ typeof code==='string'）原样放行
+ * code/message/details，其余折 gateway/internal 只保 message——本缝把带 ERROR_CODES 码位的
+ * 抛错统一翻译为该形（details = data 同源，UI 侧投影回 data 消费）；已具结构标记者与
+ * 非 typed 抛错原样透传（不改 message、不造码位）。
+ */
+export function asRemoteErrorShape(cause: unknown): unknown {
+  if (typeof cause !== 'object' || cause === null) return cause
+  const err = cause as { isDSHRemoteError?: unknown; code?: unknown; message?: unknown; data?: unknown }
+  if (err.isDSHRemoteError === true) return cause
+  if (typeof err.code !== 'string') return cause
+  const shaped = new Error(typeof err.message === 'string' ? err.message : String(cause))
+  const sourceName = (cause as { name?: unknown }).name
+  shaped.name = typeof sourceName === 'string' && sourceName !== 'Error' ? sourceName : err.code
+  return Object.assign(shaped, {
+    isDSHRemoteError: true as const,
+    code: err.code,
+    data: err.data,
+    details: (err.data ?? {}) as object,
+  })
 }
 
 /**

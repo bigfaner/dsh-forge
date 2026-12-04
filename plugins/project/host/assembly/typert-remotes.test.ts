@@ -465,6 +465,93 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
     expect((err as Error).message).toContain('目录不可达')
   })
 
+  // bug 7bf81ee2：typed error 过官方网关保真——Remote 边界翻译官方 RemoteError 形
+  //（isDSHRemoteError + code + details），网关 rpcFailure 结构命中原样放行；
+  // 非 typed 抛错原样透传（gateway 折叠 gateway/internal 语义不变）。
+  describe('typed error 过网关保真（bug 7bf81ee2——Remote 边界翻译）', () => {
+    /** core 域 typed error 形（packages/core/src/forge/errors.ts 投影——code + data 附载） */
+    function coreStyleTypedError(code: string, message: string, data: object): Error {
+      const err = new Error(message)
+      Object.assign(err, { name: 'ProjectWriteError', code, data })
+      return err
+    }
+
+    it('register 端点：typed error（code+data）→ isDSHRemoteError + code + details=data', async () => {
+      const svc = new ForgeProjectsRemote(fakeCtx(), {
+        projects: () =>
+          ({
+            registerProject: async () => {
+              throw coreStyleTypedError('ERR_PROJECT_WRITE', '应用库写入失败（补偿已执行）', {
+                wsPath: 'Z:\\w',
+                compensated: { workspaceId: 'ws-9', reason: 'r' },
+              })
+            },
+          }) as never,
+      })
+      const err: unknown = await svc
+        .register({ workspaceDir: 'Z:\\w', name: 'w' } as never)
+        .catch((e: unknown) => e)
+      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(true)
+      expect((err as { code?: unknown }).code).toBe('ERR_PROJECT_WRITE')
+      expect((err as { details?: unknown }).details).toEqual({
+        wsPath: 'Z:\\w',
+        compensated: { workspaceId: 'ws-9', reason: 'r' },
+      })
+      expect((err as Error).message).toBe('应用库写入失败（补偿已执行）')
+    })
+
+    it('update 端点：typed error 同径翻译（ERR_PROJECT_SORT_INVALID 家族）', async () => {
+      const svc = new ForgeProjectsRemote(fakeCtx(), {
+        projects: () =>
+          ({
+            updateProject: async () => {
+              throw coreStyleTypedError('ERR_PROJECT_SORT_INVALID', 'sortOrders 校验拒绝', {
+                missingProjectIds: ['p-x'],
+              })
+            },
+          }) as never,
+      })
+      const err: unknown = await svc.update('p-1', { sortOrders: { 'p-x': 1 } } as never).catch((e: unknown) => e)
+      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(true)
+      expect((err as { code?: unknown }).code).toBe('ERR_PROJECT_SORT_INVALID')
+    })
+
+    it('非 typed 抛错原样透传（无码位不翻译——gateway/internal 折叠语义不变）', async () => {
+      const svc = new ForgeProjectsRemote(fakeCtx(), {
+        projects: () =>
+          ({
+            registerProject: async () => {
+              throw new Error('普通失败')
+            },
+          }) as never,
+      })
+      const err: unknown = await svc
+        .register({ workspaceDir: 'Z:\\w', name: 'w' } as never)
+        .catch((e: unknown) => e)
+      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBeUndefined()
+      expect((err as Error).message).toBe('普通失败')
+    })
+
+    it('已具结构标记的抛错原样透传（插件域 ProjectDomainError 不二次包装）', async () => {
+      const svc = new ForgeProjectsRemote(fakeCtx(), {
+        projects: () =>
+          ({
+            registerProject: async () => {
+              const e = new Error(' SuspectedMoveError')
+              Object.assign(e, { isDSHRemoteError: true as const, code: 'ERR_SUSPECTED_MOVE', details: { guidance: 'g' } })
+              throw e
+            },
+          }) as never,
+      })
+      const err: unknown = await svc
+        .register({ workspaceDir: 'Z:\\w', name: 'w' } as never)
+        .catch((e: unknown) => e)
+      expect((err as { code?: unknown }).code).toBe('ERR_SUSPECTED_MOVE')
+      expect((err as { details?: unknown }).details).toEqual({ guidance: 'g' })
+    })
+  })
+
+
   function rootAbsent(): string {
     return join(tmpdir(), `forge-typert-absent-${Math.random().toString(36).slice(2)}`)
   }

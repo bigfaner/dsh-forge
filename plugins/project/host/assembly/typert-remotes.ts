@@ -31,6 +31,7 @@ import type { DirListing } from "@dsh-forge/lib-api/dto/fs";
 import type { WorktreeAheadBehindRequest, WorktreeAheadBehindResult, WorktreeBranchesRequest, WorktreeBranchesResult, WorktreeChecksRequest, WorktreeChecksResult, WorktreeCreateRequest, WorktreeCreateResult, WorktreeDeleteRequest, WorktreeDeleteResult, WorktreeEnsureWorkspaceRequest, WorktreeEnsureWorkspaceResult, WorktreeListRequest, WorktreeListResult, WorktreeResolveRequest, WorktreeResolveResult, WorktreeSealRequest, WorktreeSealResult, WorktreeSelectRequest, WorktreeSelectResult } from "@dsh-forge/lib-api/dto/worktree";
 import type { DirFactsPort } from "@dsh-forge/lib-api/ports";
 import { forgeDirOfWorkspace } from "../dirs/anchors.js";
+import { asRemoteErrorShape } from "../projects/errors.js";
 import { readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
@@ -124,13 +125,17 @@ export class ForgeProjectsRemote extends TypertRemoteService {
     return await port.listProjects();
   }
 
-  /** 注册项目（add-project 流程写面） */
+  /** 注册项目（add-project 流程写面）。typed 抛错经边界缝翻译官方 RemoteError 形过网关（bug 7bf81ee2） */
   @Remote
   async register(input: RegisterProjectInput, signal?: AbortSignal): Promise<RegisterResult> {
     signal?.throwIfAborted();
     const port = this.port();
     if (port === undefined) throw unavailable("register", "projects");
-    return await port.registerProject(input);
+    try {
+      return await port.registerProject(input);
+    } catch (cause) {
+      throw asRemoteErrorShape(cause);
+    }
   }
 
   /**
@@ -162,17 +167,21 @@ export class ForgeProjectsRemote extends TypertRemoteService {
         event: "project-derive-store-dir",
         message: `deriveTaskStoreDir 派生失败（typed 上抛，UI 派生行降级）：${messageOf(cause)}`,
       });
-      throw cause;
+      throw asRemoteErrorShape(cause);
     }
   }
 
-  /** 项目行变更（sidebar 五功能写面：rename/archived/sortOrders patch——host 权威 registry 写入） */
+  /** 项目行变更（sidebar 五功能写面：rename/archived/sortOrders patch——host 权威 registry 写入）。typed 抛错同径翻译（bug 7bf81ee2） */
   @Remote
   async update(id: string, patch: ProjectPatch, signal?: AbortSignal): Promise<Project> {
     signal?.throwIfAborted();
     const port = this.port();
     if (port === undefined) throw unavailable("update", "projects");
-    return await port.updateProject(id, patch);
+    try {
+      return await port.updateProject(id, patch);
+    } catch (cause) {
+      throw asRemoteErrorShape(cause);
+    }
   }
 }
 
