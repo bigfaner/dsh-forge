@@ -358,7 +358,8 @@ test('@web-e2e @p1mvp session-workbench·Step1b rail-collapse：收起为 rail �
     // rail 态官方行自持图标），导航内容不丢失
     await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方左栏段头（rail 态恒挂载——hidden 但 attached，M1 首跑 DOM 实测）').toBeAttached({ timeout: 15_000 })
     await expect(page.locator(WORKSPACE_TREE), 'rail 态官方树本体整域卸载').toHaveCount(0)
-    await expect(page.locator(KNOWLEDGE_ENTRY).first(), 'rail 态图标保留（官方 panellist 行）').toBeVisible()
+    await expect(page.locator(KNOWLEDGE_ENTRY).first(), 'rail 态知识行在场（官方 panellist 行——attached 但整域隐藏）').toBeAttached()
+    await expect(page.locator(KNOWLEDGE_ENTRY).first(), '官方 rail 形态：面板导航整域不显示（探针 004 定谳，用户裁决 2026-12-04）').not.toBeVisible()
     // 再展开恢复完整导航
     const expandBtn = page.locator(SIDEBAR_EXPAND_BUTTON).first()
     await expect(expandBtn, '展开控件在场（rail 态）').toBeVisible({ timeout: 15_000 })
@@ -372,15 +373,15 @@ test('@web-e2e @p1mvp session-workbench·Step1b rail-collapse：收起为 rail �
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Step 1 Outcome "tree-row-toggle"（fix-41：项目行整行点击/键盘翻转——报障③）
+// Step 1 Outcome "tree-row-toggle"（fix-41：项目行整行点击翻转——报障③）
 // DisclosureRow expandOnRowClick 官方开关（fix-42 落地收编 fix-41 A 面）行为钉：
-// 标题/图标点击翻转 + Enter/Space 键盘翻转 + aria-expanded 全程在场 + 行尾动作
+// 标题/图标点击翻转 + aria-expanded 全程在场 + 行尾动作
 // stopPropagation 不翻转 + 收展态跨过滤开关保持（collapsedIds 语义）。
 // 会话入树夹具（零凭据径）：行尾新会话钮（官方 startSession 建 blank 会话）→
 // composer 发一条消息（用户事件落地 = 非 blank → sessionVisible 常显，现行口径
 // ——blank 行入树需选中态传播，fix-42 台账边界）。
 // ─────────────────────────────────────────────────────────────────────────────
-test('@web-e2e @p1mvp session-workbench·Step1b-r tree-row-toggle：项目行整行点击/键盘翻转（fix-41）', async () => {
+test('@web-e2e @p1mvp session-workbench·Step1b-r tree-row-toggle：项目行整行点击翻转（fix-41）', async () => {
   test.setTimeout(240_000)
   const fixtureRoot = makeWorkspaceFixture('row-toggle')
   const userData = mkdtempSync(join(tmpdir(), 'dsh-forge-e2e-p1mvp-sw-ud-'))
@@ -432,12 +433,7 @@ test('@web-e2e @p1mvp session-workbench·Step1b-r tree-row-toggle：项目行整
     await expect(menu, 'Esc 收起菜单').toBeHidden({ timeout: 10_000 })
     await expect(row, '菜单开合后行仍展开').toHaveAttribute('aria-expanded', 'true')
 
-    // AC1 键盘：Enter 收起 / Space 展开（rowExpands onKeyDown 官方面）
-    await row.focus()
-    await page.keyboard.press('Enter')
-    await expect(row, 'Enter 键盘翻转：收起').toHaveAttribute('aria-expanded', 'false')
-    await page.keyboard.press(' ')
-    await expect(row, 'Space 键盘翻转：展开').toHaveAttribute('aria-expanded', 'true')
+    // 官方项目行仅响应点击（Rows.tsx 只有 onClick）——键盘翻转段经用户裁决 2026-12-04 删除
 
     // AC3 收展态跨过滤开关保持（collapsedIds 与过滤态机正交）：收起 → 开过滤行 → Esc 收 → 仍收起
     await row.click()
