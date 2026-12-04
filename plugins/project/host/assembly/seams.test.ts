@@ -106,7 +106,6 @@ describe('provider 可替换性（每缝 fake 注入 → 消费面行为随 fake
         listAnchors: async () => [{ dirKey: 'task_loop.task_dir', dir: 'Z:/logs', description: 'fake' }],
         resolveDestination: async () => 'Z:/logs/x',
         audit: () => ({ missingPartitions: [], misplacedDirs: [], strayFiles: [] }),
-        docStyleSection: () => '',
       }),
     })
     const dirFacts = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.dirFacts, () => stubProjectsService()) as never

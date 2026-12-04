@@ -20,7 +20,6 @@ import {
   type ReflectDeclarePullFace,
 } from './anchors.js'
 import { auditDirTree } from './audit.js'
-import { renderDocStyleSection } from './doc-style.js'
 import type { ForgeDirDeclaration, ForgeDirSources } from '@dsh-forge/lib-path'
 
 /** DirFactsPort provider 装配依赖（三事实解析缝 + 声明集源——常驻/兜底仅声明源不同） */
@@ -67,9 +66,6 @@ function createDirFactsProvider(deps: DirFactsProviderDeps): DirFactsPort {
     audit(root: string): DirAuditDiff {
       // 分区 = 同一声明集按 root 为 workspaceRoot 键表派生（与 init/forge_dirs 同源）
       return auditDirTree(root, workspacePartitionsOf(root, deps.declarations(), deps.onDiag))
-    },
-    docStyleSection(): string {
-      return renderDocStyleSection()
     },
   }
 }

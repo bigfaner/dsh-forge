@@ -125,7 +125,7 @@ export interface DirAuditDiff {
 /**
  * 目录事实面服务缝契约（plugin-project 1.12 归拢——proposal seam 表 `forge.dirFacts`，
  * code-design §6）。常驻 provider = plugins/project host/dirs DirFactsPort 实现
- * （anchors 注册表 + declare merge 第三方键 + 机械审计 + doc-style 提示段）；
+ * （anchors 注册表 + declare merge 第三方键 + 机械审计）；
  * 兜底 provider = 仅内置 dirKeys 的最小 provider（minimalDirFactsPort）；消费方 =
  * dirKeys 查询 tool、各插件目录消费（注入在场即覆写、缺席退兜底）。
  */
@@ -136,6 +136,4 @@ export interface DirFactsPort {
   resolveDestination(projectId: string, dest: string, params: { readonly slug?: string; readonly localId?: string }): Promise<string>
   /** 工作区目录结构审计（机械扫描 + 存储地图比对——只读零副作用） */
   audit(root: string): DirAuditDiff
-  /** forge:doc-style 提示段全文（含 ADR 文件约定条目） */
-  docStyleSection(): string
 }
