@@ -191,7 +191,7 @@ async function hoverCardPath(page: Page, rowKey: string | null): Promise<string>
         undefined,
         { timeout: HOVER_CARD_RETRIGGER_MS },
       )
-      .then((handle) => handle.evaluate((el) => (el as HTMLElement).textContent?.trim() ?? ''))
+      .then((handle) => handle.jsonValue())
       .catch(() => '')
     if (path !== '' || Date.now() >= deadline) return path
   }
@@ -312,7 +312,9 @@ export async function startSessionInProject(
     })
   }
   const before: string[] = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key')),
+    [...document.querySelectorAll('[data-row-key^="session:"]')]
+      .map((r) => r.getAttribute('data-row-key'))
+      .filter((k): k is string => k !== null),
   )
   await row.hover().catch(() => undefined)
   // 首选 DOM 级直点（行 hover 面在裁剪树内，locator 可见性过滤不稳）；aria 文案 locale
@@ -338,7 +340,9 @@ export async function startSessionInProject(
   let newRowKey: string | null = null
   for (const deadline = Date.now() + SESSION_DIFF_TIMEOUT_MS; Date.now() < deadline; ) {
     const keys = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key')),
+      [...document.querySelectorAll('[data-row-key^="session:"]')]
+        .map((r) => r.getAttribute('data-row-key'))
+        .filter((k): k is string => k !== null),
     )
     newRowKey = findNewSessionKey(before, keys)
     if (newRowKey !== null) break
@@ -351,7 +355,9 @@ export async function startSessionInProject(
     const rowKey = await row.getAttribute('data-row-key')
     if (rowKey !== null) {
       const allRowKeys = await page.evaluate(() =>
-        [...document.querySelectorAll('[data-row-key]')].map((r) => r.getAttribute('data-row-key')),
+        [...document.querySelectorAll('[data-row-key]')]
+          .map((r) => r.getAttribute('data-row-key'))
+          .filter((k): k is string => k !== null),
       )
       const groupKey = groupSessionKeyOf(allRowKeys, rowKey)
       if (groupKey !== null) return page.locator(`[data-row-key="${groupKey}"]`)
