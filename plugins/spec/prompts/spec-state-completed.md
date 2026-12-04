@@ -1,1 +1,1 @@
-spec-state-completed.md 占位文件（构建期内联机械验证用）：正式正文由 prompt-consolidation 各插件批次按 design.md 第二节替换。
+本 spec 已冻结，不改、不再拆解；新需求另起 Spec

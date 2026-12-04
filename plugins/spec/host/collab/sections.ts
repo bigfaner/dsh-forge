@@ -16,7 +16,9 @@ import {
   SPEC_STATE_AWAITING_ACCEPTANCE_MD,
   SPEC_STATE_AWAITING_APPROVAL_MD,
   SPEC_STATE_DRAFT_MD,
+  SPEC_STATE_COMPLETED_MD,
   SPEC_STATE_IN_PROGRESS_MD,
+  SPEC_STATE_PENDING_NOTICE_MD,
   SPEC_STATE_UNLINKED_MD,
 } from "../prompt/prompts.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
@@ -242,22 +244,17 @@ function renderCollabStageSection(
 
 // ────────────────────────── 待验收告知（prompt-sections 第五节） ──────────────────────────
 
-/** 告知首行。 */
-const PENDING_ACCEPTANCE_HEADING = "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：";
-
-/** 告知正文（逐字）。 */
-const PENDING_ACCEPTANCE_BODY =
-  "请告知用户。用户明示验收通过后，对相应 spec 执行 transition_spec 到 completed；退回须附理由。未得到用户指令前不做任何流转。已经告知过而用户未回应时，不重复催促。";
-
 /**
- * 待验收告知纯函数：slug 清单以 Markdown 有序列表逐行列出（序号从 1 起、行尾无句号），
- * 首行与正文逐字取 prompt-sections 第五节；清单为空 → 空串（不输出这一段）。
- * 调用方保证清单已按 slug 升序。
+ * 待验收告知纯函数（prompt-consolidation：正文正本 prompts/spec-state-pending-notice.md——
+ * 首行为告知首行、其余行为告知正文；<slug> 清单行不进 md，由本函数逐行生成）：
+ * slug 清单按升序排稳后以 Markdown 有序列表逐行列出（序号从 1 起、行尾无句号），
+ * 清单与正文之间空一行；清单为空 → 空串（不输出这一段）。
  */
 export function renderPendingAcceptanceNotice(slugs: readonly string[]): string {
   if (slugs.length === 0) return "";
-  const list = slugs.map((slug, index) => `${index + 1}. ${slug}`);
-  return [PENDING_ACCEPTANCE_HEADING, ...list, PENDING_ACCEPTANCE_BODY].join("\n");
+  const [heading, ...bodyLines] = SPEC_STATE_PENDING_NOTICE_MD.trim().split("\n");
+  const list = [...slugs].sort().map((slug, index) => `${index + 1}. ${slug}`);
+  return [heading, ...list, "", bodyLines.join("\n")].join("\n");
 }
 
 /**
@@ -318,7 +315,8 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
       // 正文正本 prompts/spec-state-awaiting-acceptance.md（构建期内联，无占位符无条件句）
       return [SPEC_STATE_AWAITING_ACCEPTANCE_MD.trim()];
     case "completed":
-      return ["本 spec 已冻结，不改、不再拆解；后续需求另起 Spec。"];
+      // 正文正本 prompts/spec-state-completed.md（构建期内联，无占位符无条件句）
+      return [SPEC_STATE_COMPLETED_MD.trim()];
   }
 }
 

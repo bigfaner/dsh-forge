@@ -1,6 +1,6 @@
 // 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff 6.1、6.2；
 // prompt-consolidation sp2a：未关联/起草/待评审三形态正文正本 prompts/*.md，期望文件 fixtures/prompts/；
-// sp2b：已批准/实现中/待验收三形态同上）。
+// sp2b：已批准/实现中/待验收三形态同上；sp2c：已完成与待验收告知同上，告知 <slug> 行由渲染函数逐行生成。
 // 断言一律落在渲染函数返回值上；成文位置的基目录由注入的目录查询缝供给（undefined = 不出成文位置行）。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ const readLf = (rel: string): string => readFileSync(join(HERE, rel), "utf8").re
 
 /** 告知正文（prompt-sections 第五节逐字）。 */
 const PENDING_ACCEPTANCE_BODY =
-  "请告知用户。用户明示验收通过后，对相应 spec 执行 transition_spec 到 completed；退回须附理由。未得到用户指令前不做任何流转。已经告知过而用户未回应时，不重复催促。";
+  "请告知用户。用户明确验收通过后，对相应 spec 调 transition_spec 到 completed；退回须附理由。用户没有指令前不做任何流转；告知过而用户未回应时，不重复催促";
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null };
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null };
@@ -191,10 +191,10 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     ]);
   });
 
-  it("completed → 冻结规则，无出边即无后续动作（prompt-sections 6.7）", () => {
+  it("completed → 冻结规则（期望文件逐字），无出边即无后续动作（prompt-sections 6.7）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("completed"));
     expect(text.split("\n").slice(3)).toEqual([
-      "本 spec 已冻结，不改、不再拆解；后续需求另起 Spec。",
+      ...readLf("tests/fixtures/prompts/spec-state-completed.expect.md").split("\n"),
       "接下来可做：无后续动作。等用户下令。",
     ]);
   });
@@ -451,17 +451,23 @@ describe("renderPendingAcceptanceNotice（纯渲染：待验收 slug 清单 → 
     expect(renderPendingAcceptanceNotice([])).toBe("");
   });
 
-  it("单 slug → 首行、有序列表一行、告知正文逐字", () => {
-    expect(renderPendingAcceptanceNotice(["user-auth-refactor"])).toBe([
-      "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：",
-      "1. user-auth-refactor",
-      PENDING_ACCEPTANCE_BODY,
-    ].join("\n"));
+  it("单 slug → 逐字等于期望文件（fixtures/prompts/spec-state-pending-notice.expect.md 换 slug）", () => {
+    expect(renderPendingAcceptanceNotice(["user-auth-refactor"])).toBe(
+      readLf("tests/fixtures/prompts/spec-state-pending-notice.expect.md")
+        .replace("1. alpha", "1. user-auth-refactor")
+        .replace("\n2. order-export", ""),
+    );
+  });
+
+  it("清单未按序传入 → 渲染函数按 slug 升序输出（sp2c）", () => {
+    const lines = renderPendingAcceptanceNotice(["order-export", "alpha"]).split("\n");
+    expect(lines.slice(1, 3)).toEqual(["1. alpha", "2. order-export"]);
   });
 
   it("清单逐行列出、序号从 1 连续、行尾无句号、无尖括号占位", () => {
     const lines = renderPendingAcceptanceNotice(["alpha", "beta"]).split("\n");
-    expect(lines.slice(1, -1)).toEqual(["1. alpha", "2. beta"]);
+    expect(lines.slice(1, 3)).toEqual(["1. alpha", "2. beta"]);
+    expect(lines[3]).toBe("");
     expect(lines.at(-1)).not.toMatch(/[a-z]\.$/);
     expect(renderPendingAcceptanceNotice(["alpha", "beta"])).not.toContain("<");
   });
@@ -543,10 +549,11 @@ describe("makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
 
   it("标记中有待验收的 → 注入告知，只列待验收的、按 slug 升序（标记序 alpha 在后也升序）", () => {
     const lines = stageText({ active: true, slug: "spec-review", handoffs: ["order-export", "gone", "alpha", "spec-review"] }).split("\n");
-    expect(lines.slice(0, 4)).toEqual([
-      "【Spec 待验收】本会话跟过的 spec 中，以下已实现完成、等待用户验收：",
+    expect(lines.slice(0, 5)).toEqual([
+      "【Spec 待验收】本会话处理过的 spec 中，以下已实现完成，等待用户验收：",
       "1. alpha",
       "2. order-export",
+      "",
       PENDING_ACCEPTANCE_BODY,
     ]);
   });
@@ -655,4 +662,24 @@ describe("sp2b 三形态：prompts md 正本与期望文件同文（构建期内
       expect(constantOf[name]!.trim()).toBe(md);
     });
   }
+});
+
+// ─────────────────────────── sp2c：已完成 + 待验收告知 md 正本与期望文件 ───────────────────────────
+
+describe("sp2c 两形态：prompts md 正本与期望文件同文（构建期内联产物 === md）", () => {
+  it("已完成（spec-state-completed）", async () => {
+    const md = readLf("prompts/spec-state-completed.md");
+    expect(md).toBe(readLf("tests/fixtures/prompts/spec-state-completed.expect.md"));
+    const { SPEC_STATE_COMPLETED_MD } = await import("../../host/prompt/prompts.js");
+    expect(SPEC_STATE_COMPLETED_MD.trim()).toBe(md);
+  });
+
+  it("待验收告知（spec-state-pending-notice）", async () => {
+    const md = readLf("prompts/spec-state-pending-notice.md");
+    const { SPEC_STATE_PENDING_NOTICE_MD } = await import("../../host/prompt/prompts.js");
+    expect(SPEC_STATE_PENDING_NOTICE_MD.trim()).toBe(md);
+    // 渲染结果逐字等于期望文件：<slug> 行由渲染函数逐行生成，清单按 slug 升序
+    expect(renderPendingAcceptanceNotice(["order-export", "alpha"]))
+      .toBe(readLf("tests/fixtures/prompts/spec-state-pending-notice.expect.md"));
+  });
 });
