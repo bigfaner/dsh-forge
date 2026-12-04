@@ -40,6 +40,7 @@ import {
   type DshHomePathProbe,
 } from './storage/index.js'
 import { canonicalWsPath } from './storage/registry.js'
+import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { joinDirSegment } from '@dsh-forge/lib-path'
 import { canonicalizePath, projectKeyOf, type ForgeDirs } from '@dsh-forge/lib-path'
@@ -500,7 +501,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       ctx.systemPrompt.section({
         name: KNOWLEDGE_SECTION_NAME,
         order: KNOWLEDGE_SECTION_ORDER,
-        text: renderKnowledgeStaticSection(),
+        text: renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH }),
       }),
       // 动态域段：全局注册，text(context) 每步按 context.agent 现取会话 cwd 求值（规则段
       // 紧前于域段，同 turn 相邻在场）。求值抛错只让本段缺席，诊断留痕不炸整轮装配。

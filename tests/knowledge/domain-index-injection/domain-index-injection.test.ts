@@ -8,7 +8,7 @@
 //   （createKnowledgeDomainsText——全局注册段的 text 函数）每步按 context.agent 求值」，
 //   仅官方装配上下文（context.agent）以桩承载。
 //   静态段 forge:knowledge 归插件工厂全局注册（fix-11 裁决 B 侧 Interface 3——bug
-//   90d9b515 判例），不经 scoped 缝：本 spec 以 renderKnowledgeStaticSection() 纯函数
+//   90d9b515 判例），不经 scoped 缝：本 spec 以 renderKnowledgeStaticSection({ maxDepth }) 纯函数
 //   为静态段锚（注册面由 plugin.test.ts / pin-06 钉）。
 // · 真机限定面（it.skip 留痕，归 test-run）：真实 Electron 宿主的 session-bind 两态
 //   （G2/G3/G5 完整链）与最终系统提示词内两段相对 FILE_REFERENCE 的位次（E7 O1）。
@@ -20,6 +20,7 @@ import { canonicalWsPath, createKnowledgeRegistry, openKnowledgeDatabase } from 
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
 import { domainTreeIndexOf } from '../../../plugins/knowledge/host/service/internal.js'
 import { createKnowledgeDomainsText } from '../../../plugins/knowledge/host/service/session-prompt.js'
+import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import {
   KNOWLEDGE_DOMAINS_SECTION_NAME,
   KNOWLEDGE_DOMAINS_SECTION_ORDER,
@@ -133,7 +134,7 @@ function mountScoped() {
 
 const dynamicOf = (dynamic: string): string => dynamic
 /** 静态段锚（全局注册的固定文本——fix-11 裁决 B 侧 Interface 3，注册面由 plugin.test/pin-06 钉） */
-const staticTextOf = (): string => renderKnowledgeStaticSection()
+const staticTextOf = (): string => renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
 
 // ── CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/DI-E5） ──
 
@@ -143,14 +144,14 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
     await W.service.setDomainDescription({ wsPath: W.wsP, domain: 'alpha', description: '声明性约束与惯例' })
   })
 
-  it('O1 绑定注入：cwd 命中绑定行且注册库在场 → 动态段求值得域树（实时计数行在场）；静态段全局注册（fix-11 裁决）', () => {
+  it('O1 绑定注入：cwd 命中绑定行且注册库在场 → 动态段求值得域树（顶域简介行在场）；静态段全局注册（fix-11 裁决）', () => {
     const r = mountScoped()
     // DI-G2：静态段全局在场（插件工厂注册）+ 动态段按会话 cwd 求值（段名/段序为注册面常量）
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
     expect(staticTextOf()).toContain('<knowledge-base>')
     const dynamic = dynamicOf(r.fire(W.wsP))
     expect(dynamic).toContain('<knowledge-domains>')
-    expect(dynamic).toContain('alpha(4 篇) — 声明性约束与惯例') // alpha 顶域含 alpha/sub 子域计数
+    expect(dynamic).toContain('alpha — 声明性约束与惯例')
   })
 
   it('O2 未绑定退场：无绑定 cwd 会话空串（两标签字符串均不出现）', () => {
@@ -169,7 +170,7 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
     registry.upsert(wsX, dirX, 'p-di-X')
     await W.service.rebuildIndex(W.projectIdP)
     // 绑定 X（注册库在场）→ 注入
-    expect(r.fire(wsX)).toContain('tmpzone(1 篇) — <无简介>')
+    expect(r.fire(wsX)).toContain('tmpzone — <无简介>')
     // 注销（registry 行删除 + 级联域行）→ 动态段下一步求值空返；静态段固定文本不受注销影响
     registry.remove(wsX)
     expect(r.fire(wsX)).toBe('')
@@ -194,14 +195,18 @@ describe('CT-domain-index-injection-02 顶域计数与行格式（DI-G2/E6）', 
     const r = mountScoped()
     const dynamic = dynamicOf(r.fire(W.wsP))
     // O1：alpha = a1+a2+a3（confirmed×2 + unconfirmed×1）+ a6（alpha/sub 计入父域）= 4；
-    // a4 superseded 不计、a5 redirect（merged_into）不计
-    expect(dynamic).toContain('alpha(4 篇) — 声明性约束与惯例')
+    // a4 superseded 不计、a5 redirect（merged_into）不计——行面零计数（DI-E6 收敛），
+    // 计数语义在供数面（domainTreeIndexOf entryCount）可判
+    const counts = new Map(domainTreeIndexOf(W.db, W.wsP).map((s) => [s.domainPath, s.entryCount]))
+    expect(counts.get('alpha')).toBe(4)
     // O2：beta = 全量 confirmed（2 条）
-    expect(dynamic).toContain('beta(2 篇) — <无简介>')
-    // O3：顶域行顶格 `路径(N 篇)`、子域行缩进树形——计数行格式统一可判
-    for (const line of dynamic.split('\n').filter((l) => l.includes('(') && l.includes('篇)'))) {
-      expect(line.trim()).toMatch(/^(├─ |└─ )?\S+\(\d+ 篇\)( — .+)?$/)
+    expect(counts.get('beta')).toBe(2)
+    // O3：顶域行顶格 `路径 — 简介|<无简介>`、子域行缩进树形——行格式统一可判
+    for (const line of dynamic.split('\n').filter((l) => l.includes(' — '))) {
+      expect(line).toMatch(/^(├─ |└─ )?\S+ — .+$/)
     }
+    expect(dynamic).toContain('alpha — 声明性约束与惯例')
+    expect(dynamic).toContain('beta — <无简介>')
   })
 })
 
@@ -212,9 +217,9 @@ describe('CT-domain-index-injection-03 降级行（DI-E1）', () => {
     const r = mountScoped()
     const dynamic = dynamicOf(r.fire(W.wsP))
     // O1：delta 无简介 → 降级行（非空简介位、非缺席）
-    expect(dynamic).toContain('delta(1 篇) — <无简介>')
+    expect(dynamic).toContain('delta — <无简介>')
     // O2：同段内简介行（alpha）与降级行（beta/delta）并存
-    expect(dynamic).toContain('alpha(4 篇) — 声明性约束与惯例')
+    expect(dynamic).toContain('alpha — 声明性约束与惯例')
   })
 })
 
@@ -236,7 +241,7 @@ describe('CT-domain-index-injection-04 截断与枚举（DI-E2）', () => {
     expect(rows).toHaveLength(33)
     const dynamic = renderKnowledgeDomainsSection(rows)
     // O1：顶域行恰 27（alpha 块含子域行占 2 行——内容行 28 封顶）+ 截断行
-    const listed = [...dynamic.matchAll(/^(\S+)\(\d+ 篇\)/gm)].map((m) => m[1]!)
+    const listed = [...dynamic.matchAll(/^(\S+) — /gm)].map((m) => m[1]!)
     expect(listed).toHaveLength(27)
     expect(dynamic).toContain('… 还有 5 个域（用 domain_prefix 检索）')
     // O2：被截顶域 = 5 个 tzone（alpha/sub 以子域行在场不算顶域被截，但不在顶域已列集内）
@@ -262,13 +267,15 @@ describe('CT-domain-index-injection-05 域变化下一 turn 生效（DI-G4/E3）
     // 下一步：同一 text 求值体按同会话 cwd 重新求值（非首步冻结）
     const v2 = r.fire(W.wsR).split('\n')
     // O1：新域降级行在场
-    expect(v2).toContain('freshzone(1 篇) — <无简介>')
-    // O2：rzone 计数 1 → 2（实时聚合）
-    expect(v2).toContain('rzone(2 篇) — <无简介>')
-    expect(v1).toContain('rzone(1 篇) — <无简介>')
+    expect(v2).toContain('freshzone — <无简介>')
+    // O2：rzone 条目数 1 → 2（实时聚合——供数面可判）
+    const rCounts = new Map(domainTreeIndexOf(W.db, W.wsR).map((s) => [s.domainPath, s.entryCount]))
+    expect(rCounts.get('rzone')).toBe(2)
+    expect(v1).toContain('rzone — <无简介>')
+    expect(v2).toContain('rzone — <无简介>')
     // O3：未涉域行零漂移（v2 去掉 freshzone 行与 rzone 行后 = v1 去掉 rzone 行后）
     const strip = (lines: readonly string[], drop: readonly string[]): string[] =>
-      lines.filter((l) => !drop.some((d) => l.startsWith(`${d}(`)))
+      lines.filter((l) => !drop.some((d) => l.startsWith(`${d} `)))
     expect(strip(v2, ['freshzone', 'rzone'])).toEqual(strip(v1, ['rzone']))
   })
 })
@@ -291,7 +298,7 @@ describe('CT-domain-index-injection-06 重绑切换与域隔离（DI-G5/E4）', 
     // R 会话（重绑语义：新 agent 新 scope 捕获 R 的 ws_path 闭包）
     const rDynamic = dynamicOf(r.fire(W.wsR))
     // O1：段内域集 = R 顶域集（集合相等判定——顶域行顶格无树形前缀）
-    const rListed = new Set([...rDynamic.matchAll(/^(\S+)\(\d+ 篇\)/gm)].map((m) => m[1]))
+    const rListed = new Set([...rDynamic.matchAll(/^(\S+) — /gm)].map((m) => m[1]))
     expect(rListed).toEqual(new Set(domainTreeIndexOf(W.db, W.wsR).filter((s) => s.depth === 1).map((s) => s.domainPath)))
     // O2：P 独有域名在 R 段出现即 FAIL（跨库零泄漏）
     expect(rDynamic).not.toContain('alpha')
@@ -303,16 +310,15 @@ describe('CT-domain-index-injection-06 重绑切换与域隔离（DI-G5/E4）', 
 // ── CT-domain-index-injection-07 装配位次与双段互指（DI-E7） ──
 
 describe('CT-domain-index-injection-07 位次与互指（DI-E7）', () => {
-  it('O2 互指成立：静态段指认串在场且动态段同名标签承接；静态段（全局）910 紧前于动态段（全局）911；O3 退场负例（注销后动态段空返）', async () => {
+  it('O2 互指成立：静态段指认串在场且动态段同名标签承接；静态段（全局）560 紧前于动态段（全局）570；O3 退场负例（注销后动态段空返）', async () => {
     const r = mountScoped()
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
-    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
-    expect(KNOWLEDGE_SECTION_ORDER).toBe(910)
-    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
+    expect(KNOWLEDGE_SECTION_ORDER).toBe(560)
+    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(570)
     expect(KNOWLEDGE_SECTION_ORDER).toBeLessThan(KNOWLEDGE_DOMAINS_SECTION_ORDER)
     // O2：静态段指认串（全局固定文本）+ 动态段同名标签（同一 turn 求值产物）
     const staticText = staticTextOf()
-    expect(staticText).toContain('列于下文')
+    expect(staticText).toContain('<knowledge-domains> 块')
     expect(staticText).toContain('<knowledge-domains>')
     expect(dynamicOf(r.fire(W.wsP))).toContain('<knowledge-domains>')
     // O3 退场负例：注册库注销后动态段空返（空段自然退场；静态段全局固定不受影响）
@@ -327,7 +333,7 @@ describe('CT-domain-index-injection-07 位次与互指（DI-E7）', () => {
       resolveWsPath: (id) => registry.findByProjectId(id)?.wsPath,
     })
     await serviceY.rebuildIndex('p-di-Y')
-    expect(r.fire(wsY)).toContain('yzone(1 篇) — <无简介>')
+    expect(r.fire(wsY)).toContain('yzone — <无简介>')
     registry.remove(wsY)
     expect(r.fire(wsY)).toBe('')
   })

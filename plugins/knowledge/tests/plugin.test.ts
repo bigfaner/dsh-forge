@@ -221,13 +221,13 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     // 静态段全局注册（fix-11 裁决 B 侧 Interface 3 静态回归——plugin load 时点先于一切
     // 会话装配，首轮请求即在场；bug be4bac44 判例：scoped 注册晚于首轮装配）
     expect(rt.sections.map((s) => s.name)).toEqual(['forge:knowledge', 'forge:knowledge-domains'])
-    expect(rt.sections[0]?.order).toBe(910)
+    expect(rt.sections[0]?.order).toBe(560)
     expect(typeof rt.sections[0]?.text).toBe('string')
     expect(rt.sections[0]!.text as string).toContain('<knowledge-base>')
     expect(rt.sections[0]!.text as string).not.toContain('knowledge_write') // 写入面零工具说明（检索面指针行豁免）
     expect(rt.sections[0]!.text as string).not.toContain('knowledge_supersede')
-    // 动态段全局注册（order 911，text 函数形态——每步按装配上下文求值）
-    expect(rt.sections[1]?.order).toBe(911)
+    // 动态段全局注册（order 570，text 函数形态——每步按装配上下文求值）
+    expect(rt.sections[1]?.order).toBe(570)
     expect(typeof rt.sections[1]?.text).toBe('function')
     dispose()
   })

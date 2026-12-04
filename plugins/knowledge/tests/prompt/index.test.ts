@@ -1,7 +1,10 @@
-// stage③ C2 单测——提示词两段函数化（提案 §2.2 裁决 #3/#9 + §7 审核稿；域细分改造
-// 2026-11-05：静态段中文归档规则 + 动态段目录树渲染/双限截断）。
+// 提示词两段单测（prompt-consolidation B3c——静态段 md 正本化 + wrapXmlBlock 包裹；
+// 段序表 560/570；动态段目录树渲染/双限截断不变）。
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
+import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
 import {
   KNOWLEDGE_DOMAINS_MAX_ROWS,
   KNOWLEDGE_DOMAINS_ROWS_PER_TOP,
@@ -14,83 +17,60 @@ import {
 } from '../../host/prompt/index.js'
 import type { DomainIndexRow } from '../../host/service/internal.js'
 
-describe('段常量（提案 §7 审核稿定死）', () => {
-  it('两段名 forge:knowledge / forge:knowledge-domains，order 910/911（900 与官方 FILE_REFERENCE 撞位上移）', () => {
+// LF 归一读文件（md-inline 构建期内联同构口径）；去尾换行（文件惯例 vs 渲染产物）
+const HERE = join(import.meta.dirname, '..', '..')
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
+
+describe('段常量（prompt-consolidation 段序表）', () => {
+  it('两段名 forge:knowledge / forge:knowledge-domains，order 560/570', () => {
     expect(KNOWLEDGE_SECTION_NAME).toBe('forge:knowledge')
-    expect(KNOWLEDGE_SECTION_ORDER).toBe(910)
+    expect(KNOWLEDGE_SECTION_ORDER).toBe(560)
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
-    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
+    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(570)
     expect(KNOWLEDGE_DOMAINS_MAX_ROWS).toBe(28)
     expect(KNOWLEDGE_DOMAINS_ROWS_PER_TOP).toBe(6)
   })
 })
 
-describe('renderKnowledgeStaticSection（固定文本——中文 + 归档规则块）', () => {
-  const text = renderKnowledgeStaticSection()
+describe('renderKnowledgeStaticSection（md 正本 + 占位符替换 + wrapXmlBlock 包裹）', () => {
+  const text = renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
 
-  it('XML 标签制 + 摘要先行 + domain_prefix 指引 + 与 <knowledge-domains> 互指', () => {
-    expect(text).toContain('<knowledge-base>')
-    expect(text).toContain('作为 domain_prefix 传入')
+  it('渲染结果逐字等于期望文件（fixtures/prompts/knowledge.expect.md，LF）', () => {
+    expect(text).toBe(readLf('tests/fixtures/prompts/knowledge.expect.md').trimEnd())
+    // md 正本在场：prompts/knowledge.md 非空
+    expect(readLf('prompts/knowledge.md').trimEnd()).not.toBe('')
+  })
+
+  it('经 wrapXmlBlock 包裹：knowledge-base 标签行独立成 HTML 块（开标签后/闭标签前各留空行）', () => {
+    expect(text.startsWith(`<${XML_TAGS.knowledgeBase}>\n\n`)).toBe(true)
+    expect(text.endsWith(`\n\n</${XML_TAGS.knowledgeBase}>`)).toBe(true)
+  })
+
+  it('正文锚句在场：检索三步 / 正本回退 / 归档规则五条；<knowledge-domains> 互指原样透传（XML 标签非占位符）', () => {
+    expect(text).toContain('## 知识库')
+    expect(text).toContain('动手前先检索，不凭记忆重推')
+    expect(text).toContain('检索无结果时同样回到原始文件')
+    expect(text).toContain('1. 定域：从下方 <knowledge-domains> 块选最匹配的域，传 domain_prefix')
+    expect(text).toContain('2. 检索：调 knowledge_search')
+    expect(text).toContain('3. 精读：按摘要与 score 选文档，用 knowledge_read 读正文')
+    expect(text).toContain('归档规则（每次写入都遵循）：')
+    expect(text).toContain('- 归入与主题匹配的最深一级既有子域；没有合适的父域才新建子域')
+    expect(text).toContain('- 子域名要能自解释：没有简介时，只能凭域名选域')
+    expect(text).toContain('- 用 knowledge_browse 查看子域条目数')
+    expect(text).toContain('- 两个候选域拿不准时归父域，靠关键词区分')
+    expect(text).toContain('- 新建子域后立即补写域简介')
     expect(text).toContain('<knowledge-domains> 块')
   })
 
-  it('何时检索/何时回退双段齐备（检索触发场景 + 正本优先与零命中回退）', () => {
-    expect(text).toContain('何时检索知识库')
-    expect(text).toContain('避免凭记忆重推或复犯已知错误')
-    expect(text).toContain('何时退回原始文件')
-    expect(text).toContain('以仓库源码与文档正本为准')
-    expect(text).toContain('零命中时同样退回原始文件查找')
-  })
-
-  it('检索方法段齐备（agentic search 三步 SOP：domain_prefix 优先硬规则 / hint 反应 / 精读）', () => {
-    expect(text).toContain('检索方法（agentic search 三步')
-    expect(text).toContain('第 1 步 定域')
-    // 纪律 B 硬规则：优先传 domain_prefix，仅域不明才全域检索
-    expect(text).toContain('优先传 domain_prefix')
-    expect(text).toContain('（仅域不明确时才省略、走全域检索）。')
-    expect(text).toContain('第 2 步 检索')
-    expect(text).toContain('先读 hint 再看命中')
-    expect(text).toContain('hint 明示不要再检索时立即停止')
-    expect(text).toContain('第 3 步 精读')
-    expect(text).toContain('结合摘要与 score 挑选文档')
-    expect(text).toContain('回答内容以正文为准')
-    expect(text).not.toContain('hints')
-    // keywords 教学正文全量退役（stage④ 1.6——检索面不再教 agent 产 keywords）
-    expect(text).not.toContain('keywords')
-    expect(text).not.toContain('同义词/近义词')
-    expect(text).not.toContain('拆词')
-    // 只指示 agent 要做什么——服务端/工具内部机制不进提示词（用户裁决 2026-11-11）
-    expect(text).not.toContain('服务端')
-    expect(text).not.toContain('rerank')
-    expect(text).not.toContain('并集')
-    expect(text).not.toContain('弃域')
-    // 检索主流程不经 read_abstract（命中行已带摘要——用户裁决 2026-11-11）
-    expect(text).not.toContain('knowledge_read_abstract')
-  })
-
-  it('归档规则块五条齐备（最深既有子域 / 自释名 / 满额分裂 / 犹豫归父 / 补简介）', () => {
-    expect(text).toContain('归档规则（每次写入均须遵循）：')
-    expect(text).toContain('最深既有子域')
-    expect(text).toContain('子域名须自释义')
-    expect(text).toContain('禁止预建空架子')
-    expect(text).not.toContain('约 30 篇')
-    expect(text).toContain('knowledge_browse')
-    expect(text).toContain('归父域')
-    expect(text).toContain('补写简介')
-  })
-
-  it('写入面零工具说明（renderToolUsage 退役——工具加载由 dsh 机械承载；检索面 knowledge_search/read 为指针行除外）', () => {
-    for (const name of ['knowledge_write', 'knowledge_supersede', 'knowledge_reinstate', 'entry_id']) {
+  it('最大层级占位符 = lib/api 常量（单一来源）；写入面零工具说明；零裸 {{ 与残留占位符', () => {
+    expect(text).toContain(`子域最多 ${String(FRONTMATTER_DOMAIN_MAX_DEPTH)} 级`)
+    expect(text).not.toContain('<最大层级>')
+    for (const name of ['knowledge_write', 'knowledge_supersede', 'knowledge_reinstate']) {
       expect(text).not.toContain(name)
     }
-  })
-
-  it('契约事实取自 contracts 常量（域层级上限插值——单一来源）', () => {
-    expect(text).toContain(`最多 ${String(FRONTMATTER_DOMAIN_MAX_DEPTH)} 级`)
-  })
-
-  it('段文本禁用裸 {{（SystemPrompt 默认插值，未知引用会炸渲染）', () => {
-    expect(text).not.toContain('{{')
+    expect(text.match(/\{\{/g)).toBeNull()
+    // 闭标签形态不在 detectResidualPlaceholder 豁免面（lib 原语只豁免开标签名）——
+    // 残留判定只针对未替换占位符：<最大层级> 缺席即无残留（上方断言）
   })
 })
 

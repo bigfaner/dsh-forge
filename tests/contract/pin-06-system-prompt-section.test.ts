@@ -17,6 +17,7 @@ import {
   renderKnowledgeDomainsSection,
   renderKnowledgeStaticSection,
 } from '../../plugins/knowledge/host/prompt/index.js'
+import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { expectPinnedVersion, importUpstream, interfaceMembers, norm, readUpstream } from './pins.js'
 
 /** cordis Context 结构化最小面（真实 Context 结构兼容——探针实测） */
@@ -52,7 +53,7 @@ async function bootSystemPrompt(): Promise<{ ctx: CordisCtxFace; sys: SystemProm
 /** 构造两段文本源（stage③ C2：静态固定文本 + 动态域索引行集——零工具定义引用） */
 function knowledgeSectionTexts(): { staticText: string; domainsText: string } {
   return {
-    staticText: renderKnowledgeStaticSection(),
+    staticText: renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH }),
     domainsText: renderKnowledgeDomainsSection([
       { domainPath: 'conventions', entryCount: 44, depth: 1, description: '声明性约束与惯例' },
       { domainPath: 'pitfalls', entryCount: 1, depth: 1, description: null },
@@ -162,21 +163,21 @@ describe('pin ⑥-3 运行期 order 约定（真实 SystemPrompt 装配自证）
 })
 
 describe('pin ⑥-4 forge:knowledge 两段形状（stage③ C2 重锚——提案 §7 审核稿）', () => {
-  it('段名/段序：forge:knowledge/910 + forge:knowledge-domains/911（原 500 与官方 FILE_REFERENCE 900 撞位上移队尾区）', () => {
+  it('段名/段序：forge:knowledge/560 + forge:knowledge-domains/570（段序表 prompt-consolidation——test-discipline 550 之后相邻）', () => {
     expect(KNOWLEDGE_SECTION_NAME).toBe('forge:knowledge')
-    expect(KNOWLEDGE_SECTION_ORDER).toBe(910)
+    expect(KNOWLEDGE_SECTION_ORDER).toBe(560)
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
-    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
+    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(570)
   })
 
-  it('段序落位：FILE_REFERENCE(900) < 910 < 911 < DELIVERABLE_FILE_REFERENCES(9000)——队尾区带内不撞官方中央分配位', async () => {
+  it('段序落位：DEPLOYMENT_PERSONA_PREFIX(0) < 560 < 570 < FILE_REFERENCE(900) < DELIVERABLE_FILE_REFERENCES(9000)——官方中央分配位带内零撞位', async () => {
     const { ctx, sys } = await bootSystemPrompt()
     try {
-      expect(sys.getSectionOrder('FILE_REFERENCE')).toBe(900)
       expect(sys.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX')).toBeLessThan(KNOWLEDGE_SECTION_ORDER)
-      expect(sys.getSectionOrder('FILE_REFERENCE')).toBeLessThan(KNOWLEDGE_SECTION_ORDER)
       expect(KNOWLEDGE_SECTION_ORDER).toBeLessThan(KNOWLEDGE_DOMAINS_SECTION_ORDER)
-      expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBeLessThan(sys.getSectionOrder('DELIVERABLE_FILE_REFERENCES'))
+      expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBeLessThan(sys.getSectionOrder('FILE_REFERENCE'))
+      expect(sys.getSectionOrder('FILE_REFERENCE')).toBe(900)
+      expect(sys.getSectionOrder('FILE_REFERENCE')).toBeLessThan(sys.getSectionOrder('DELIVERABLE_FILE_REFERENCES'))
     } finally {
       await ctx.fiber.dispose()
     }
@@ -196,9 +197,9 @@ describe('pin ⑥-4 forge:knowledge 两段形状（stage③ C2 重锚——提�
       for (const toolName of ['knowledge_write', 'knowledge_supersede', 'knowledge_reinstate']) {
         expect(rendered).not.toContain(toolName)
       }
-      // 行格式契约：目录树 `路径(N 篇) — 简介` + 降级 <无简介>；契约事实（域层级上限）机械入文
-      expect(rendered).toContain('conventions(44 篇) — 声明性约束与惯例')
-      expect(rendered).toContain('pitfalls(1 篇) — <无简介>')
+      // 行格式契约：目录树 `路径 — 简介` + 降级 <无简介>；契约事实（域层级上限）机械入文
+      expect(rendered).toContain('conventions — 声明性约束与惯例')
+      expect(rendered).toContain('pitfalls — <无简介>')
       expect(rendered).toContain('最多 3 级')
     } finally {
       await ctx.fiber.dispose()

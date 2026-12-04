@@ -41,7 +41,7 @@ describe('绑定会话注入（每步按 context.agent 现取 cwd）', () => {
     const text = createKnowledgeDomainsText(r.deps)
     expect(text(agentOf(WS))).toContain('conventions — 约束')
     expect(r.topCalls).toEqual([WS])
-    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(911)
+    expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(570)
   })
 
   it('实时性：域树随顶域聚合变化（write 新域 → 下一步求值得新清单，非首步冻结）', () => {
