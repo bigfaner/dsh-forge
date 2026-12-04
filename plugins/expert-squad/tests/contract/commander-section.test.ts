@@ -10,6 +10,7 @@ import {
   commanderSectionText,
   renderCommanderSection,
   watchExpertsPresence,
+  type ForgeAssembleContext,
 } from "../../host/prompt/commander.js";
 import { COMMANDER_MD } from "../../host/prompt/prompts.js";
 
@@ -43,8 +44,8 @@ describe("forge:commander 段（迁入契约 pin）", () => {
   it("experts 条件锚（1.6 配方）：服务缺席 = 空串；主会话在场 = 全文；子会话装配 = 空串", () => {
     const present = () => true;
     const absent = () => false;
-    const mainContext = { agent: { id: "s1" } };
-    const subContext = { agent: { id: "s2", session: { header: { origin: "subagent" } } } };
+    const mainContext: ForgeAssembleContext = { agent: { session: { header: { origin: "main" } } } };
+    const subContext: ForgeAssembleContext = { agent: { session: { header: { origin: "subagent" } } } };
     expect(commanderSectionText(mainContext, absent)).toBe("");
     expect(commanderSectionText(mainContext, present)).toBe(renderCommanderSection());
     expect(commanderSectionText(subContext, present)).toBe("");
@@ -52,7 +53,7 @@ describe("forge:commander 段（迁入契约 pin）", () => {
 
   it("两次求值：experts 替身先在场后缺席——第一次全文、第二次空串（检测结果永不缓存）", () => {
     let present = true;
-    const mainContext = { agent: { id: "s1" } };
+    const mainContext: ForgeAssembleContext = { agent: { session: { header: { origin: "main" } } } };
     const text = () => commanderSectionText(mainContext, () => present);
     expect(text()).toBe(renderCommanderSection());
     present = false;

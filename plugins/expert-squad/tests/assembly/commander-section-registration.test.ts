@@ -67,6 +67,11 @@ function commanderSectionOf(h: Harness): ForgePromptSection {
   return section!;
 }
 
+/** 主会话装配上下文（与宿主 ForgeAssembleContext 形状一致——header.origin 非 subagent） */
+const mainContext: ForgeAssembleContext = {
+  agent: { session: { header: { origin: "main" } } },
+};
+
 describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => {
   it("经本体装配：forge:commander 段注册到 systemPrompt.section（name/order = 段序表 540）", async () => {
     const h = await apply();
@@ -83,7 +88,7 @@ describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => 
     const h = await apply();
     try {
       const section = commanderSectionOf(h);
-      const text = (section.text as (context: ForgeAssembleContext) => string)({ agent: { id: "s1" } });
+      const text = (section.text as (context: ForgeAssembleContext) => string)(mainContext);
       expect(text).toBe("");
     } finally {
       h.dispose();
@@ -97,7 +102,7 @@ describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => 
       const section = commanderSectionOf(h);
       const evaluate = (context: ForgeAssembleContext) =>
         (section.text as (c: ForgeAssembleContext) => string)(context);
-      expect(evaluate({ agent: { id: "s1" } })).toBe(renderCommanderSection());
+      expect(evaluate(mainContext)).toBe(renderCommanderSection());
     } finally {
       h.dispose();
     }
@@ -110,7 +115,8 @@ describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => 
       const section = commanderSectionOf(h);
       const evaluate = (context: ForgeAssembleContext) =>
         (section.text as (c: ForgeAssembleContext) => string)(context);
-      expect(evaluate({ agent: { id: "s2", session: { header: { origin: "subagent" } } } })).toBe("");
+      const subContext: ForgeAssembleContext = { agent: { session: { header: { origin: "subagent" } } } };
+      expect(evaluate(subContext)).toBe("");
     } finally {
       h.dispose();
     }
@@ -124,9 +130,9 @@ describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => 
       const section = commanderSectionOf(h);
       const evaluate = (context: ForgeAssembleContext) =>
         (section.text as (c: ForgeAssembleContext) => string)(context);
-      expect(evaluate({ agent: { id: "s1" } })).toBe(renderCommanderSection());
+      expect(evaluate(mainContext)).toBe(renderCommanderSection());
       present = false;
-      expect(evaluate({ agent: { id: "s1" } })).toBe("");
+      expect(evaluate(mainContext)).toBe("");
     } finally {
       h.dispose();
     }
@@ -141,7 +147,6 @@ describe("forge:commander 段装配注册（prompt-consolidation 4.2）", () => 
       const section = commanderSectionOf(h);
       const evaluate = (context: ForgeAssembleContext) =>
         (section.text as (c: ForgeAssembleContext) => string)(context);
-      const mainContext = { agent: { id: "s1" } };
       const drops = () => lines.filter((line) => line.includes("在场转缺席"));
       expect(evaluate(mainContext)).toBe(renderCommanderSection());
       expect(evaluate(mainContext)).toBe(renderCommanderSection());
