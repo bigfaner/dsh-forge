@@ -183,9 +183,9 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     expect(resolveCalls, '失效缝未清缓存——注册后清单停在 isGit:false（bug 在场）').toBe(2)
   })
 
-  it('存量 healing 第二触发点：list 顺带对齐树工作区 title（主行跳过；已在途打开/选择的旧工作区自愈）', async () => {
+  it('存量 healing 第二触发点：list 顺带修正树工作区历史污染 title → worktreeName（bug bd4e8974；主行跳过）', async () => {
     const { registry, titled } = fakeWorkspaceRegistry(undefined, {
-      'C:/repo/.forge/worktrees/wt-a': 'redesign', // 旧工作区残留错误 title
+      'C:/repo/.forge/worktrees/wt-a': 'dsh-forge', // 历史污染：成员 title 被旧写者对齐成项目名
     })
     const service = createWorktreeRpcService({
       gitWorktree: fakeExt,
@@ -199,8 +199,8 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     const result = await service.list({ projectRoot: 'C:/repo' })
     expect(result.isGit).toBe(true)
     await new Promise<void>((resolve) => setTimeout(resolve, 0)) // heal 为 fire-and-forget——让微任务排空
-    expect(titled, '旧工作区未随 list 自愈（存量边界）').toEqual([
-      { path: 'C:/repo/.forge/worktrees/wt-a', title: 'dsh-forge' },
+    expect(titled, '历史污染 title 未随 list 修正为 worktreeName（存量边界）').toEqual([
+      { path: 'C:/repo/.forge/worktrees/wt-a', title: 'wt-a' },
     ])
   })
 

@@ -19,8 +19,11 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
   const resolveWorkspaceRegistry = ctx.resolveWorkspaceRegistry
   return {
     /**
-     * 存量树工作区 title 对齐（list 通道顺带 healing）。幂等：title 已等于项目名即零写；
-     * 主行跳过（用户命名面）；失败 fail-soft 零扰清单。
+     * 存量树工作区 title 对齐（list 通道顺带 healing）。bug bd4e8974：对成员不再写项目名
+     * （全仓唯一污染写者退役）——仅当 title === 项目名（历史污染）时修正为 worktreeName
+     * （与创建写者 service registry.create 同源目录名）；title 已等于 worktreeName 幂等零写；
+     * 其它标题（用户手动改名）零触碰。主行跳过（命名面归 register.alignTitle）；
+     * 失败 fail-soft 零扰清单。
      */
     healWorkspaceTitles(resolution, dtos) {
       const registry = resolveWorkspaceRegistry()
@@ -33,8 +36,10 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
         void (async (): Promise<void> => {
           try {
             const workspace = await registry.resolveByPath?.(entry.path)
-            if (workspace === undefined || workspace.title === projectName) return
-            await workspace.setTitle?.(projectName)
+            if (workspace === undefined || workspace.title === entry.worktreeName) return
+            // 只修历史污染（title === 项目名）；其它标题 = 用户手动改名，零触碰。
+            if (workspace.title !== projectName) return
+            await workspace.setTitle?.(entry.worktreeName)
           } catch (cause) {
             ctx.warn(`[git-worktree] 树工作区 title 对齐失败（fail-soft）：${entry.worktreeName}：${String(cause)}`)
           }
