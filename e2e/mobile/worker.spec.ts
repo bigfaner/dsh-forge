@@ -101,7 +101,7 @@ test('worker 双形态：列表过滤 + catalog 投影 + 子会话流（one-shot
   await expect(face.locator('.view')).toContainText('评审结论：链路成立，可续聊注入下一轮确认。')
   // 模式/worktree 只读继承（composer chip disabled）
   await expect(face.locator('.composer .plugin.disabled')).toHaveCount(1)
-  const input = face.locator('.composer input')
+  const input = face.locator('.composer textarea')
   await input.fill('请复核第 2 条结论')
   await face.locator('.composer .send').click()
   await expect

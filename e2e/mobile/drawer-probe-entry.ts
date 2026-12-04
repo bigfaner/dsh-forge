@@ -1,8 +1,12 @@
 // drawer 双级未读 e2e 探针入口（mobile project spec 构建用）：
-// 真组件 createDrawerView + fake rpc（grouped 载荷可变）+ file:// localStorage 游标。
+// 真组件 createDrawerView + fake rpc（grouped 载荷可变 + read-state 游标可变）。
 // window.__probe 钩子供 spec 驱动：setPayload / writeCursor / payload。
-import { createDrawerView, DRAWER_DISCONNECT_CHANNEL, DRAWER_GROUPED_CHANNEL } from '../../apps/mobile/src/views/drawer.ts'
-import { readCursorKey, writeReadCursor } from '../../apps/mobile/src/core/read-cursor.ts'
+import {
+  createDrawerView,
+  DRAWER_DISCONNECT_CHANNEL,
+  DRAWER_GROUPED_CHANNEL,
+  READ_STATE_CHANNEL,
+} from '../../apps/mobile/src/views/drawer.ts'
 import type { RemoteRpc, RpcResult } from '../../apps/mobile/src/core/rpc.ts'
 
 const NOW = Date.now()
@@ -35,16 +39,20 @@ let payload: unknown = {
   ],
 }
 
+// 已读游标 host 单点（bug 1dd4b437）：探针侧可变游标表，经 forge:remote/read-state 通道应答。
+const cursors: Record<string, number> = {}
+
+const params = new URLSearchParams(location.search)
+const pairDomain = params.get('pairDomain') ?? 'probe'
+
 const rpc: RemoteRpc = {
   async call<T = unknown>(channel: string): Promise<RpcResult<T>> {
     if (channel === DRAWER_GROUPED_CHANNEL) return { ok: true, data: payload as T }
     if (channel === DRAWER_DISCONNECT_CHANNEL) return { ok: true, data: { revoked: true } as T }
+    if (channel === READ_STATE_CHANNEL) return { ok: true, data: { cursors: { ...cursors } } as T }
     return { ok: false, error: { code: 'unknown', reason: channel } }
   },
 }
-
-const params = new URLSearchParams(location.search)
-const pairDomain = params.get('pairDomain') ?? 'probe'
 
 interface ProbeHooks {
   payload: unknown
@@ -59,7 +67,9 @@ interface ProbeHooks {
     payload = next
   },
   writeCursor(sessionId: string, seq: number) {
-    writeReadCursor(window.localStorage, readCursorKey(pairDomain), sessionId, seq)
+    // 等价 host read-state-write：写探针游标表，下次拉取（轮询/打开）即收敛到徽标。
+    void pairDomain
+    cursors[sessionId] = seq
   },
 }
 
