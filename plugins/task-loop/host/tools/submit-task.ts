@@ -83,17 +83,19 @@ const SUBMIT_TASK_PARAMETERS = {
   evidence: {
     type: "object",
     additionalProperties: true,
-    description: "Real-machine evidence, done form — the alternative to evidence_debt (mutually exclusive).",
+    description:
+      "Runtime evidence, done form — the alternative to evidence_debt (mutually exclusive). e2e-observable facets (ui/desktop/mobile-app/cli/web-server/tui/browser-extension): real-machine artifacts (screenshots/traces/logs). Integration-tier facets only (api/mq/cron/db-migration): in-process integration test — at least one artifacts entry must be an integration test file (*.integration.test.ts); no Playwright run required.",
     properties: {
       face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
-      artifacts: { type: "array", items: { type: "string" }, description: "Forensic artifact paths (screenshots/logs/trace) — every entry must exist on disk." },
+      artifacts: { type: "array", items: { type: "string" }, description: "Artifact paths (screenshots/logs/trace/integration test files) — every entry must exist on disk." },
       note: { type: "string", description: "Evidence method and environment notes." },
     },
   },
   evidence_debt: {
     type: "object",
     additionalProperties: true,
-    description: "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task.",
+    description:
+      "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task. Only accepted for cards with an e2e-observable facet; integration-tier cards (api/mq/cron/db-migration only) are rejected — attach evidence instead.",
     properties: {
       suite: { type: "string", description: "e2e evidence-debt suite name (e.g. 'e2e')." },
       specs: { type: "array", items: { type: "string" }, description: "Spec paths the owed e2e assertions cover (forward slashes)." },
@@ -430,7 +432,10 @@ export function createSubmitTaskTool(deps: {
       "(commit the declared files first). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
       "definition declares non-exempt runtime facets (the facets column set at card creation) requires exactly " +
       "one of them — evidence.artifacts entries must exist on disk; declaring " +
-      "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence).",
+      "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence). " +
+      "Evidence tier follows the definition facets: any e2e-observable facet (ui/desktop/mobile-app/cli/web-server/tui/browser-extension) " +
+      "takes the e2e tier (real-machine evidence or evidence_debt); integration-tier-only facets (api/mq/cron/db-migration) require " +
+      "evidence with at least one integration test file (*.integration.test.ts) among artifacts and reject evidence_debt.",
     parameters: SUBMIT_TASK_PARAMETERS,
     output: {
       schema: SUBMIT_TASK_OUTPUT_SPEC,

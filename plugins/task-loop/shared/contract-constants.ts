@@ -46,6 +46,25 @@ export const TASK_FACET_ENUM: readonly string[] = [
 ];
 
 /**
+ * e2e 可观察面（bug 5e255d63——取证档位按测试金字塔分层）：交付面可被 e2e 黑盒驱动
+ * （经公开接口驱动真实应用）的 facets。非豁免且不在其中的面（api / mq / cron /
+ * db-migration）= 集成面：结算证据是进程内组装真实模块的集成测试，不要求 Playwright。
+ * api 在此指宿主内部服务面（无可直驱的公开入口）；对外的 HTTP 面须另声明 web-server。
+ */
+export const E2E_OBSERVABLE_FACES: readonly string[] = [
+  "ui",
+  "desktop",
+  "mobile-app",
+  "cli",
+  "web-server",
+  "tui",
+  "browser-extension",
+];
+
+/** 集成面结算证据的集成测试命名后缀（测试策略正本：docs/conventions/testing/core.md 分层模型） */
+export const INTEGRATION_TEST_SUFFIX = ".integration.test.";
+
+/**
  * evidence_json 来源标记键（ac-projection-alignment-and-review §2.3——零表结构改动，
  * 复核追加行的来源落 evidence_json 字段，字段名进 shared 契约常量单源）。
  */

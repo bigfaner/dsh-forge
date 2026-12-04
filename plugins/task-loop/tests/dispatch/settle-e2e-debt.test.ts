@@ -132,12 +132,29 @@ describe("改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）", () 
 
   it("欠账 test-run 任务继承实现卡 facets（task-tools-card-query 派生表——结算证据门随卡走）；实现卡 facets 缺席 → 键缺席", async () => {
     const withFacets = harness(successSettlement(true));
-    await settleWorkerRun({ tasks: withFacets.tasks, settlements: withFacets.settlements }, ctxOf({ facets: ["api"] }));
-    expect((withFacets.addTaskInputs[0] as { facets?: string[] }).facets).toEqual(["api"]);
+    await settleWorkerRun({ tasks: withFacets.tasks, settlements: withFacets.settlements }, ctxOf({ facets: ["ui"] }));
+    expect((withFacets.addTaskInputs[0] as { facets?: string[] }).facets).toEqual(["ui"]);
 
     const withoutFacets = harness(successSettlement(true));
     await settleWorkerRun({ tasks: withoutFacets.tasks, settlements: withoutFacets.settlements }, ctxOf());
     expect((withoutFacets.addTaskInputs[0] as { facets?: string[] }).facets).toBeUndefined();
+  });
+
+  it("bug 5e255d63 · 兜底：源卡为集成面（无 e2e 可观察面）→ 不派生债务卡（零 addTask）+ warn diag 留痕", async () => {
+    const h = harness(successSettlement(true));
+    const diags: { level: string; event: string; message: string }[] = [];
+    const settlement = await settleWorkerRun(
+      { tasks: h.tasks, settlements: h.settlements, diag: (p) => diags.push(p as (typeof diags)[number]) },
+      ctxOf({ facets: ["api", "mq"] }),
+    );
+    expect(settlement.case).toBe("settled");
+    if (settlement.case !== "settled") return;
+    expect(settlement.result.outcome).toBe("success");
+    expect(h.addTaskInputs).toHaveLength(0);
+    expect(settlement.result.evidenceDebt).toBeUndefined();
+    expect(diags).toHaveLength(1);
+    expect(diags[0]).toMatchObject({ level: "warn", event: "forge-settle" });
+    expect(diags[0]?.message).toContain("feat-x/2.5");
   });
 
   it("addTask 落库故障 fail-soft：结算保持 success（不回滚），result 零 evidenceDebt", async () => {

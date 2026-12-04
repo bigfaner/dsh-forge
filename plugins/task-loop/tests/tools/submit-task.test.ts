@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { BlockClassificationRequiredError } from "../../host/domain/tasks/errors.js";
+import { INTEGRATION_TEST_SUFFIX } from "../../shared/contract-constants.js";
 import { acResultsOf, blockedOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
 import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -296,6 +297,82 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
     const evidence = JSON.parse(row.evidence_json) as { fields?: { facets?: string[] }; gates?: { evidenceDebt?: { suite: string; note?: string } } };
     expect(evidence.fields?.facets).toBeUndefined(); // 入参 facets 退役——落库 fields 不再带 facets
     expect(evidence.gates?.evidenceDebt).toMatchObject({ suite: "e2e", note: "欠真机 e2e" });
+  });
+});
+
+describe("bug 5e255d63 · 取证档位（e2e 可观察面 / 集成面——按测试金字塔分层）", () => {
+  /** 临时目录内落一份按命名落位的集成测试文件（在场性门靶） */
+  function integrationTestOnDisk(): string {
+    const dir = mkdtempSync(join(tmpdir(), "evidence-tier-"));
+    const file = join(dir, "probe.integration.test.ts");
+    writeFileSync(file, "it('x', () => {});", "utf8");
+    return file;
+  }
+
+  it("集成面（api）无 evidence 无 debt：强制域门保留 → ERR_RUNTIME_EVIDENCE_REQUIRED", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    await expect(exec({ result: "success", summary: "done" })).rejects.toMatchObject({ code: "ERR_RUNTIME_EVIDENCE_REQUIRED" });
+  });
+
+  it("集成面（api）申报 evidence_debt → 拒写 ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE（无 e2e 可观察面不派债务卡）", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    let msg = "";
+    try {
+      await exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("hits integration-tier facets only: [api]");
+    expect(msg).toContain("attach evidence instead");
+    expect(msg).toContain(INTEGRATION_TEST_SUFFIX);
+  });
+
+  it("集成面（api）evidence.artifacts 不含 *.integration.test.ts（仅普通单测/日志）→ 拒写 ERR_INTEGRATION_EVIDENCE_REQUIRED", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    const dir = mkdtempSync(join(tmpdir(), "evidence-tier-"));
+    const unit = join(dir, "probe.test.ts");
+    const log = join(dir, "run-output.log");
+    writeFileSync(unit, "it('x', () => {});", "utf8");
+    writeFileSync(log, "passed", "utf8");
+    let msg = "";
+    try {
+      await exec({ result: "success", summary: "done", evidence: { face: "api", artifacts: [unit, log] } });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain(`expected at least one evidence.artifacts entry to be an integration test (${INTEGRATION_TEST_SUFFIX}ts`);
+    expect(msg).toContain("got none among [");
+  });
+
+  it("集成面（api）evidence.artifacts 含盘上在场的 *.integration.test.ts → 结算成功", async () => {
+    const id = seedInProgress(null, "coding-feature", "1", ["api"]);
+    const file = integrationTestOnDisk();
+    const r = await exec({
+      result: "success",
+      summary: "done",
+      evidence: { face: "api", artifacts: [file], note: "宿主内集成测试" },
+    });
+    expect(r.status).toBe("completed");
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "completed" });
+  });
+
+  it("多面从严：api + ui 按 e2e 档处理——申报 evidence_debt 照常放行（集成面的拒写不生效）", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api", "ui"]);
+    const r = await exec({
+      result: "success",
+      summary: "done",
+      evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] },
+    });
+    expect(r.status).toBe("completed");
+  });
+
+  it("集成面（mq / cron / db-migration）同档：申报 evidence_debt 拒写", async () => {
+    for (const [i, facet] of ["mq", "cron", "db-migration"].entries()) {
+      seedInProgress(null, "coding-feature", String(i + 2), [facet]);
+      await expect(
+        exec({ local_id: String(i + 2), result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+      ).rejects.toMatchObject({ code: "ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE" });
+    }
   });
 });
 

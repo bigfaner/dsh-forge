@@ -15,6 +15,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { noteHostOwnedChild } from "../spawn/job-tree.js";
 import { emitForgeDiag } from "../faces.js";
 import type { ForgeDiagEmitFace, ProjectDirServiceFace } from "../faces.js";
+import { evidenceTierOf } from "../domain/tasks/submit.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { RESUME_POINTER_FILE } from "../domain/tasks/evidence-pointer.js";
 import type { ContainerRef, TaskRef, TaskSnapshot } from "../domain/tasks/types.js";
@@ -716,9 +717,20 @@ export async function settleWorkerRun(
     );
   }
   const followUp = outcome === "blocked" ? await findFixTaskRef(deps.tasks, ctx.projectId, ctx.task) : undefined;
-  // 改进7：实现态部分结算（evidenceDebt 在场）→ 自动生成欠账 test-run 任务（fail-soft）
+  // 改进7：实现态部分结算（evidenceDebt 在场）→ 自动生成欠账 test-run 任务（fail-soft）。
+  // 兜底（bug 5e255d63）：源卡为集成面（无 e2e 可观察面）时债务卡按构造不可达——结算面已拒写
+  // 此类申报，此处只兜旁路写入的结算行：跳过派生，diag 留痕。
+  const integrationTier = evidenceTierOf(ctx.task.facets) === "integration";
+  if (outcome === "success" && submit.evidenceDebt !== undefined && integrationTier) {
+    emitForgeDiag(deps.diag, {
+      level: "warn",
+      event: "forge-settle",
+      message: `forge settle: e2e debt task not spawned for integration-tier card ${ctx.task.slug}/${ctx.task.localId} (no e2e-observable facet)`,
+      projectId: ctx.projectId,
+    });
+  }
   const evidenceDebt =
-    outcome === "success" && submit.evidenceDebt !== undefined
+    outcome === "success" && submit.evidenceDebt !== undefined && !integrationTier
       ? await createE2eDebtTask({ tasks: deps.tasks, diag: deps.diag }, ctx, submit.evidenceDebt, ctx.e2eBaselineRedCases)
       : undefined;
   const pool: PoolSnapshot = poolOf(

@@ -18,7 +18,7 @@
 // （提交后）T2 应答增补 + emitTasksChanged。
 import { taskFilesUnion } from "./files.js";
 import { alignSettledCriterion } from "./ac-match.js";
-import { FACETS_KEY } from "../../../shared/contract-constants.js";
+import { FACETS_KEY, E2E_OBSERVABLE_FACES } from "../../../shared/contract-constants.js";
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ProjectKeyDerivationError } from "@dsh-forge/lib-path";
 import {
@@ -38,6 +38,8 @@ import {
   FilesUnionMismatchError,
   EvidenceDebtCardAcRequiredError,
   EvidenceDebtSpecNotE2eError,
+  EvidenceDebtNotE2eObservableError,
+  IntegrationEvidenceRequiredError,
   FixTaskAcRequiredError,
   ReasonRequiredError,
   RuntimeEvidenceConflictError,
@@ -193,6 +195,21 @@ const RUNTIME_EXEMPT_FACES = new Set(["library", "sdk", "pure-logic", "docs"]);
 
 export function requiresRuntimeAssemblyEvidence(faces: readonly string[]): boolean {
   return faces.some((face) => !RUNTIME_EXEMPT_FACES.has(face.trim().toLowerCase()));
+}
+
+/** 取证档位（测试金字塔）：e2e = 真机取证或欠账；integration = 集成测试证据，不可欠账 */
+export type EvidenceTier = "e2e" | "integration" | "exempt" | "undeclared";
+
+export function evidenceTierOf(faces: readonly string[] | undefined): EvidenceTier {
+  if (faces === undefined) return "undeclared";
+  const normalized = faces.map((face) => face.trim().toLowerCase());
+  if (normalized.some((face) => E2E_OBSERVABLE_FACES.includes(face))) return "e2e"; // 多面从严
+  return requiresRuntimeAssemblyEvidence(normalized) ? "integration" : "exempt";
+}
+
+/** 集成测试路径形判定（按命名落位——*.integration.test.ts / .tsx） */
+export function isIntegrationTestPath(path: string): boolean {
+  return /\.integration\.test\.tsx?$/.test(path.trim().replace(/\\/g, "/"));
 }
 
 /**
@@ -366,6 +383,23 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         throw new EvidenceDebtSpecNotE2eError({ specs: notE2e });
       }
     }
+    // ②a'' 取证档位门（bug 5e255d63——无 e2e 可观察面的集成面不走 e2e 欠账）：
+    //    集成面申报 evidence_debt = 派生出的债务卡按构造不可达（无 UI 可断言），拒写；
+    //    集成面的 evidence 必须指向按命名落位的集成测试。
+    const definitionFacets = taskFacetsOf(row);
+    const evidenceTier = evidenceTierOf(definitionFacets);
+    const integrationFaces = (definitionFacets ?? []).filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase()));
+    if (input.result === "success" && evidenceTier === "integration" && input.evidenceDebt !== undefined) {
+      throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: integrationFaces });
+    }
+    if (
+      input.result === "success" &&
+      evidenceTier === "integration" &&
+      input.runtimeEvidence !== undefined &&
+      !input.runtimeEvidence.artifacts.some(isIntegrationTestPath)
+    ) {
+      throw new IntegrationEvidenceRequiredError({ taskRef: input.taskRef, artifacts: input.runtimeEvidence.artifacts });
+    }
 
     // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
     //    旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
@@ -438,16 +472,16 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       if (input.runtimeEvidence !== undefined && input.evidenceDebt !== undefined) {
         throw new RuntimeEvidenceConflictError({ verb: "submitTask" });
       }
-      const definitionFacets = taskFacetsOf(row);
       if (
         definitionFacets !== undefined &&
         requiresRuntimeAssemblyEvidence(definitionFacets) &&
         input.runtimeEvidence === undefined &&
         input.evidenceDebt === undefined
       ) {
-        // 非豁免 facets 明细随错误带回（错误信息四要素：命中的非豁免 facets + 两种改法）
+        // 非豁免 facets 明细随错误带回（错误信息四要素：命中的非豁免 facets + 按档改法）
         throw new RuntimeEvidenceRequiredError({
           faces: definitionFacets.filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase())),
+          tier: evidenceTier === "integration" ? "integration" : "e2e",
         });
       }
     }
