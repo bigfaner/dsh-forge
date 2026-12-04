@@ -206,6 +206,41 @@ describe('B6a 校验失败/取消零写入', () => {
   })
 })
 
+// ── Goal 2：取消系统对话框 ≡ onCancel 恰一次、projects.register 零写入 ──
+// （spec sidebar-official-followups：直达原生 pick 被 用户取消（resolve null）→ 干净退出
+// 零写入；选取被拒（reject）的 onError 面归上方 B6c 既有用例）
+
+describe('Goal 2 取消系统对话框零写入', () => {
+  it('pick 返回 null（用户取消系统对话框）→ onCancel 恰一次、onPicked/register 零调用、零模态残留', async () => {
+    const onPicked = vi.fn()
+    const onCancel = vi.fn()
+    const calls: RpcCalls = { register: [] }
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        failureProps(
+          {
+            onPicked,
+            onCancel,
+            initialFlow: undefined, // 直达形态起步（上升沿直达 native pick）
+            nativePicker: async () => null,
+            dirSource: async () => LISTING,
+          },
+          calls,
+        ),
+      ),
+    )
+    await flush() // 上升沿直达 pick 在途 → 桩返回 null 收场
+    expect(onCancel).toHaveBeenCalledTimes(1) // 干净退出恰一次
+    expect(onPicked).not.toHaveBeenCalled()
+    expect(calls.register).toHaveLength(0) // projects.register 零调用
+    expect(document.body.querySelector('.dswf-ap')).toBeNull() // 零模态残留
+    await flush()
+    expect(onCancel).toHaveBeenCalledTimes(1) // 不重入
+    expect(calls.register).toHaveLength(0)
+  })
+})
+
 // ── B6b：onPicked 已回呼、官方 createWorkspace 失败 → 零写入 + onError 恒静默 ──
 
 describe('B6b 采纳失败零写入（官方自弹对话框——产品 onError 静默）', () => {

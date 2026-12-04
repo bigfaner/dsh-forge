@@ -244,6 +244,69 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
     expect(document.body.querySelector('input[data-dswf-rf-name]')).not.toBeNull()
   })
 
+  it('AC1 全链：pick 选中 → form 相位确认 → onPicked 后按 B5 时序注册（官方先建、forge 后挂）', async () => {
+    const onPicked = vi.fn()
+    const workspaces = createWorkspacesObservableFake() // 初始 pending 空列表（B5 三段时序同夹具）
+    const register = vi.fn(async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
+      projectId: 'p1',
+      workspaceId: 'ws1',
+      attachedToExisting: false,
+    }))
+    const pick = deferred<string | null>()
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          onPicked,
+          workspaces,
+          register,
+          initialFlow: undefined,
+          nativePicker: () => pick.promise,
+          channels: () => ({ authorized: true }),
+          dirSource: async () => LISTING,
+        }),
+      ),
+    )
+    await act(async () => {
+      pick.resolve(CANONICAL) // 系统对话框选中 → form 相位（Modal 开）
+    })
+    await flush()
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull()
+    expect(onPicked).not.toHaveBeenCalled() // 确认前零 onPicked
+
+    const nameInput = document.body.querySelector('input[data-dswf-rf-name]') as HTMLInputElement
+    await act(async () => {
+      setInputValue(nameInput, 'proj')
+    })
+    await click(submitButton()!)
+
+    // ① 确认时点：onPicked 恰一次（官方 createWorkspace 收尾），register 尚未调用
+    expect(onPicked).toHaveBeenCalledTimes(1)
+    expect(onPicked.mock.calls[0]![0]).toBe(CANONICAL)
+    expect(register).not.toHaveBeenCalled()
+
+    await flush()
+    // ② 官方快照未 ready → 零注册（等待不轮询）
+    expect(register).not.toHaveBeenCalled()
+    expect(workspaces.listenerCount()).toBe(1)
+    // ready 但 canonical 不在场 → 仍零注册
+    await act(async () => {
+      workspaces.emit('ready', [{ path: 'C:/other' }])
+    })
+    await flush()
+    expect(register).not.toHaveBeenCalled()
+
+    // ③ 快照 ready 且含 canonical → register 恰一次且 ws_path = canonical（B5）
+    await act(async () => {
+      workspaces.emit('ready', [{ path: 'C:/other' }, { path: CANONICAL, title: 'proj' }])
+    })
+    await flush()
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(register.mock.calls[0]![0].workspaceDir).toBe(CANONICAL)
+    expect(register.mock.calls[0]![0].name).toBe('proj')
+    expect(workspaces.listenerCount()).toBe(0) // 落地即退订
+  })
+
   it('AC2 桥缺席走 uiWorkspace 通道：ctx.uiWorkspace.pickDirectory 桩被调（同直达形态）', async () => {
     const pick = deferred<string | null>()
     const workspacePick = vi.fn(() => pick.promise)
