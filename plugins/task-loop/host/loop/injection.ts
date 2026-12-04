@@ -27,7 +27,7 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { join } from "node:path";
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from "../prompt/prompts.js";
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from "../prompt/prompts.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -265,14 +265,10 @@ export function reasonSummary(reason: string, max = 80): string {
 // S3 循环级固定行已随 forge:task-loop 循环受阻场景 md 化（prompt-consolidation）并入
 // prompts/loop-deadlock.md（处置/取证/续跑固定行正本在 md；「状态」行为整行占位符）。
 
-/** S5/S6 循环级固定行（处置/取证——场景总表 S5/S6 逐字正本） */
-const S5_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。";
-const S5_FORENSICS_LINE = "- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。";
-
-/** S6 连续派发失败固定行（阶段/处置——场景总表 S6 逐字正本；失败次数与错误为实际值） */
-const S6_STAGE_LINE = "- 阶段: 启动子代理";
-const S6_DISPOSITION_LINE =
-  "- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。";
+// S5 循环级固定行已随 forge:task-loop 超时场景 md 化（prompt-consolidation）并入
+// prompts/loop-timeout.md（处置/取证固定行正本在 md；「遗留」行与任务级组为整行占位符）。
+// S6 连续派发失败固定行并入 prompts/loop-halt.md（事件/阶段/处置固定行正本在 md；
+// 「错误」行读数缺席时整行省略、「遗留」行为整行占位符）。S5 超时不触发复盘（复盘指引只在 S4）。
 
 /**
  * S4 收尾编排八行（场景总表 S4 逐字正本——三段式：① 评审 → 决断 → 非阻塞项 → 阻塞项
@@ -456,8 +452,6 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
     : items.length > S3_TASK_GROUP_LIMIT
       ? `- 状态：循环受阻——没有可执行的任务，已阻塞 ${items.length} 个，列出前 ${S3_TASK_GROUP_LIMIT} 个`
       : `- 状态：循环受阻——没有可执行的任务，已阻塞 ${items.length} 个`;
-  const leftover = record.rebuild?.leftoverSuspended;
-  const leftoverLine = leftover !== undefined && leftover.length > 0 ? `- 遗留：重启前遗留的已挂起任务：${leftover.join("、")}` : "";
   const taskGroups = items
     .slice(0, S3_TASK_GROUP_LIMIT)
     .map((item) => {
@@ -472,36 +466,44 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
     blocked: String(counts.blocked),
     状态行: statusLine,
   });
-  // 整行占位符：值缺席连前置换行整段删除（不留空行残骸）；值在场整行替换
-  for (const [name, value] of [["遗留行", leftoverLine], ["任务级组", taskGroups]] as const) {
-    text = value === "" ? text.replace(`\n<${name}>`, "").replace(`<${name}>\n`, "").replace(`<${name}>`, "") : text.replace(`<${name}>`, value);
-  }
+  text = replaceWholeLinePlaceholders(text, [["遗留行", leftoverLineOf(record)], ["任务级组", taskGroups]]);
   return text.trimEnd();
 }
 
-/** S5 循环级体（等待超时——loopEnd=timeout：进度 + 处置/取证固定行 + 已阻塞任务任务级组） */
-function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
-  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
-  const lines = [
-    `【任务循环·超时】${record.source.slug}`,
-    "循环级",
-    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
-    S5_DISPOSITION_LINE,
-    S5_FORENSICS_LINE,
-  ];
-  appendLeftoverLine(lines, record);
-  appendBlockedTaskGroups(lines, blockedInfoByTaskOf(record, extras));
-  return lines.join("\n");
+/** 整行占位符替换（S3/S5/S6 共用格式单源——值缺席连前置换行整段删除，不留空行残骸；值在场整行替换） */
+function replaceWholeLinePlaceholders(text: string, pairs: readonly (readonly [string, string])[]): string {
+  let result = text;
+  for (const [name, value] of pairs) {
+    result = value === "" ? result.replace(`\n<${name}>`, "").replace(`<${name}>\n`, "").replace(`<${name}>`, "") : result.replace(`<${name}>`, value);
+  }
+  return result;
 }
 
-/**
- * 任务级六项信息组追加（S5/S3 共用格式单源——每个已阻塞任务一组：组头「任务级: <taskKey>」+
- * 原因行（逐任务 extras.reason）+ 六项信息行（缺席整行省略）；组头恒在、零空值行）。
- */
-function appendBlockedTaskGroups(lines: string[], byTask: Readonly<Record<string, BlockedTaskExtras>>): void {
-  for (const [taskKey, taskExtras] of Object.entries(byTask)) {
-    lines.push(taskGroupOf(taskKey, taskExtras.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras)));
-  }
+/** 「遗留」行（rebuild.leftoverSuspended 非空即整行、空集/缺席 = 空串整行省略——S3/S5/S6 同文单源） */
+function leftoverLineOf(record: LoopRecord): string {
+  const leftover = record.rebuild?.leftoverSuspended;
+  return leftover !== undefined && leftover.length > 0 ? `- 遗留：重启前遗留的已挂起任务：${leftover.join("、")}` : "";
+}
+
+/** S5 循环级体（等待超时——loopEnd=timeout：循环级固定行来自 prompts/loop-timeout.md 构建期内联
+ *  常量（prompt-consolidation）——进度/处置/取证；「遗留」行与任务级组为整行占位符，读数缺席
+ *  整行删除。任务级组每个已阻塞任务一组、行同 S2（taskGroupOf 单源）。超时不触发复盘——
+ *  复盘与沉淀指引只在 S4 全部完成场景（spec S5）。 */
+function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const byTask = blockedInfoByTaskOf(record, extras);
+  const taskGroups = Object.entries(byTask)
+    .map(([taskKey, taskExtras]) => taskGroupOf(taskKey, taskExtras.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras)))
+    .join("\n\n");
+  return replaceWholeLinePlaceholders(
+    interpolate(LOOP_TIMEOUT_MD, {
+      slug: record.source.slug,
+      completed: String(counts.completed),
+      pending: String(counts.pending),
+      blocked: String(counts.blocked),
+    }),
+    [["遗留行", leftoverLineOf(record)], ["任务级组", taskGroups]],
+  ).trimEnd();
 }
 
 /**
@@ -571,21 +573,17 @@ function percentOf(value: number): string {
 }
 
 /**
- * S6 循环级体（连续派发失败——loopEnd=halted 专属：事件（失败次数）/阶段/错误（首行，
- * 缺席整行省略）/处置固定行——场景总表 S6 逐字正本；任务级组不在本场景。
+ * S6 循环级体（连续派发失败——loopEnd=halted 专属：循环级固定行来自 prompts/loop-halt.md
+ * 构建期内联常量（prompt-consolidation）——事件（失败次数）/阶段/处置；「错误」行读数
+ * （最近一次错误首行）缺席整行省略、「遗留」行为整行占位符；任务级组不在本场景。
  */
 function renderS6Body(record: LoopRecord, halt: AwaitingEndView["halt"]): string {
-  const lines = [
-    `【任务循环·连续失败】${record.source.slug}`,
-    "循环级",
-    `- 事件: 启动子代理连续失败 ${halt?.failures ?? 0} 次`,
-    S6_STAGE_LINE,
-  ];
   const error = halt !== undefined ? firstLineOf(halt.error) : "";
-  if (error !== "") lines.push(`- 错误: ${error}`);
-  lines.push(S6_DISPOSITION_LINE);
-  appendLeftoverLine(lines, record);
-  return lines.join("\n");
+  const errorLine = error !== "" ? `- 错误：${error}` : "";
+  return replaceWholeLinePlaceholders(
+    interpolate(LOOP_HALT_MD, { slug: record.source.slug, failures: String(halt?.failures ?? 0) }),
+    [["错误行", errorLine], ["遗留行", leftoverLineOf(record)]],
+  ).trimEnd();
 }
 
 /**

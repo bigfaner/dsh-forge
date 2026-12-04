@@ -23,7 +23,7 @@ import {
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from '../../host/prompt/prompts.js'
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from '../../host/prompt/prompts.js'
 
 const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
@@ -546,17 +546,35 @@ describe('renderStateSection · S5 等待超时（awaiting + loopEnd=timeout）'
   }
   const counts = { completed: 6, pending: 1, blocked: 1 }
 
-  it('循环级体：标题【任务循环·超时】+ 进度/处置/取证（场景总表 S5 逐字）', () => {
+  it('S5 全量：渲染结果逐字等于期望文件（fixtures/prompts/loop-timeout.expect.md）；内联常量 === md 正本', () => {
     const record = timeoutRecord()
     ;(record as { loopEnd?: string }).loopEnd = 'timeout'
-    const text = renderStateSection(record, 'awaiting', { progress: counts })
-    expect(text.split('\n')).toEqual([
-      '【任务循环·超时】dispatch-loop-hardening',
-      '循环级',
-      '- 进度: 已完成 6 · 待处理 1 · 已阻塞 1',
-      '- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。',
-      '- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
-    ])
+    ;(record as { loopEnd?: string; rebuild?: unknown }).rebuild = {
+      lastLoopState: { verb: 'timeout', scenario: 'loop/timeout', status: 'timeout' },
+      ts: 0,
+      leftoverSuspended: ['dispatch-loop-hardening/3.3', 'dispatch-loop-hardening/4.2'],
+    }
+    const text = renderStateSection(record, 'awaiting', {
+      progress: counts,
+      blockedByTask: {
+        'dispatch-loop-hardening/3.3': {
+          reason: '样式令牌缺席，渲染回落默认值。',
+          commitHash: '3f2a1c9',
+          resumeDoc: 'C:\\rt\\d\\3.3\\resume.md',
+          fixRound: 2,
+          recurrenceCount: 2,
+          classification: '同族复发（前驱 bug-a）',
+          similarCandidates: 3,
+          incidentDir: 'C:\\rt\\d\\3.3\\_incident\\',
+        },
+      },
+    })
+    expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-timeout.expect.md')))
+    // 内联同构：LOOP_TIMEOUT_MD 常量 === prompts/loop-timeout.md 文件内容（LF 归一）
+    expect(LOOP_TIMEOUT_MD).toBe(readLf(join('prompts', 'loop-timeout.md')))
+    // 超时不触发复盘：S5 体零复盘/沉淀/收口指引（复盘只在 S4 全部完成）
+    expect(text).not.toContain('复盘')
+    expect(text).not.toContain('沉淀')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
@@ -595,10 +613,11 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
     })
     expect(text.split('\n')).toEqual([
       '【任务循环·超时】dispatch-loop-hardening',
-      '循环级',
-      '- 进度: 已完成 6 · 待处理 1 · 已阻塞 1',
-      '- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。',
-      '- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
+      '',
+      '- 进度：已完成 6 · 待处理 1 · 已阻塞 1',
+      '- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task 重开循环',
+      '- 取证：用 query_task 查已阻塞任务的执行记录与前置任务；归类指向的前驱缺陷用 get_bug 读；再读材料目录',
+      '',
       '任务级：dispatch-loop-hardening/3.3',
       '',
       '- 原因：样式令牌缺席，渲染回落默认值。',
@@ -635,7 +654,7 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
     registry.awaitHandling(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·超时】dispatch-loop-hardening')
-    expect(owner).toContain('- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。')
+    expect(owner).toContain('- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task 重开循环')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·超时】dispatch-loop-hardening')
   })
@@ -944,32 +963,38 @@ describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halte
     return record
   }
 
-  it('循环级组：标题【任务循环·连续失败】+ 事件/阶段/错误（首行）/处置（场景总表 S6 逐字）', () => {
-    const text = renderStateSection(haltRecord({ failures: 3, error: 'ENOSPC: no space left on device\n    at spawn (node:child_process)' }), 'awaiting')
-    expect(text.split('\n')).toEqual([
-      '【任务循环·连续失败】dispatch-loop-hardening',
-      '循环级',
-      '- 事件: 启动子代理连续失败 3 次',
-      '- 阶段: 启动子代理',
-      '- 错误: ENOSPC: no space left on device',
-      '- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。',
-    ])
+  it('S6 全量：渲染结果逐字等于期望文件（fixtures/prompts/loop-halt.expect.md）；内联常量 === md 正本', () => {
+    const record = haltRecord({ failures: 3, error: 'ENOSPC: no space left on device\n    at spawn (node:child_process)' })
+    ;(record as { rebuild?: unknown }).rebuild = {
+      lastLoopState: { verb: 'halt', scenario: 'loop/halt', status: 'failed' },
+      ts: 0,
+      leftoverSuspended: ['dispatch-loop-hardening/3.3', 'dispatch-loop-hardening/4.2'],
+    }
+    const text = renderStateSection(record, 'awaiting')
+    expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-halt.expect.md')))
+    // 内联同构：LOOP_HALT_MD 常量 === prompts/loop-halt.md 文件内容（LF 归一）
+    expect(LOOP_HALT_MD).toBe(readLf(join('prompts', 'loop-halt.md')))
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('错误原文缺席：错误行整行省略（不输出空值行），其余行不变', () => {
+  it('错误原文缺席：「错误」行整行省略（不输出空值行），其余行不变', () => {
     const text = renderStateSection(haltRecord({ failures: 3, error: '' }), 'awaiting')
-    expect(text).not.toContain('- 错误:')
-    expect(text).toContain('- 事件: 启动子代理连续失败 3 次')
-    expect(text).toContain('- 阶段: 启动子代理')
-    expect(text).toContain('- 处置: 先检查环境（进程、内存、磁盘）。排除后 dispatch_task 重开循环。当前实例不会自动恢复。')
+    expect(text.split('\n')).toEqual([
+      '【任务循环·连续失败】dispatch-loop-hardening',
+      '',
+      '- 事件：启动子代理连续失败 3 次',
+      '- 阶段：启动子代理',
+      '- 处置：先查环境（进程、内存、磁盘）；排除后调 dispatch_task 重开循环。当前实例不会自动恢复',
+    ])
+    expect(text).not.toContain('- 错误：')
+    expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
   it('非 halted 等待处理登记不走 S6 体；halted 不误走 S5 体（互斥单选）', () => {
     const halted = renderStateSection(haltRecord({ failures: 3, error: 'boom' }), 'awaiting')
     expect(halted).toContain('【任务循环·连续失败】')
-    expect(halted).not.toContain('- 进度:')
-    expect(halted).not.toContain('- 处置: 用 rescue-task-loop 技能')
+    expect(halted).not.toContain('- 进度：')
+    expect(halted).not.toContain('- 处置：用 rescue-task-loop 技能')
     const timeout = renderStateSection(
       (() => {
         const record = recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
@@ -979,7 +1004,7 @@ describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halte
       'awaiting',
     )
     expect(timeout).toContain('【任务循环·超时】')
-    expect(timeout).not.toContain('- 事件:')
+    expect(timeout).not.toContain('- 事件：')
   })
 
   it('renderInjection 全链：halted 等待处理登记输出连续失败段（owner 与接管集同得）', () => {
@@ -994,7 +1019,7 @@ describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halte
     registry.awaitHandling(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·连续失败】dispatch-loop-hardening')
-    expect(owner).toContain('- 错误: spawn ENOENT')
+    expect(owner).toContain('- 错误：spawn ENOENT')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·连续失败】dispatch-loop-hardening')
   })
@@ -1109,7 +1134,7 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
       [finished, ['进度', '状态', '修复轮次', '飞轮', '评审', '决断', '非阻塞项', '阻塞项', '复盘', '沉淀', '收口', '呈报']],
     ] as const) {
       for (const line of text.split('\n')) {
-        if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}:`)), `总表外键名行：${line}`).toBe(true)
+        if (line.startsWith('- ')) expect(keys.some((key) => line.startsWith(`- ${key}：`) || line.startsWith(`- ${key}:`)), `总表外键名行：${line}`).toBe(true)
       }
     }
   })
@@ -1380,7 +1405,7 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
     registry.register(record)
     registry.awaitHandling(record)
     const owner = renderInjection('sess-a1', registry)
-    expect(owner).toContain('- 进度: 已完成 5 · 待处理 2 · 已阻塞 1')
+    expect(owner).toContain('- 进度：已完成 5 · 待处理 2 · 已阻塞 1')
     expect(owner).toContain('任务级：dispatch-loop-hardening/3.3')
     expect(owner).toContain('- 已做：提交 3f2a1c9')
     expect(owner).toContain('- 材料：C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
