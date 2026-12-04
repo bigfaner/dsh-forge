@@ -13,7 +13,7 @@
 //     host?: {
 //       entries: string[],                     // TS 源入口（绝对路径，配置经 exportsDistPaths 推导）
 //       external: string[],                    // esbuild external 表
-//       plugins?: ("decorators"|"inline-official")[] | object[],  // 内置插件位按名引用，或配置自带 esbuild 插件对象
+//       plugins?: ("decorators"|"inline-official"|"md-inline")[] | object[],  // 内置插件位按名引用，或配置自带 esbuild 插件对象
 //       pluginsConfig?: { inlineOfficial?: { exempt?: RegExp } },
 //       banner?: string,                       // host banner（markdown-kit createRequire 兜底形态）
 //       keep: string[],                        // 裁剪后保留的 dist 相对路径（exports 入口 + 随包附件）
@@ -67,6 +67,7 @@ import { tmpdir } from "node:os";
 import vm from "node:vm";
 import { decoratorDownlevel } from "./plugin-bundle/plugins/decorator-downlevel.mjs";
 import { cssInline } from "./plugin-bundle/plugins/css-inline.mjs";
+import { mdInline } from "./plugin-bundle/plugins/md-inline.mjs";
 import { cordisExempt, CORDIS_EXEMPT } from "./plugin-bundle/plugins/cordis-exempt.mjs";
 
 const USAGE = `usage: node plugin-bundle.mjs <host|client|self-check|clean> [插件目录相对路径] [--tarball <tgz>]
@@ -157,6 +158,9 @@ function resolvePlugins(section, { config, pluginDir, requirePkg }) {
       }
       if (p === "inline-official") return cordisExempt({ pkgDir: pluginDir, exempt: exempt ?? CORDIS_EXEMPT });
       if (p === "css-inline") return cssInline({ pluginId: config.id });
+      // md 内联：只放行本插件 prompts/ 目录下的 .md（提示词正本构建期内联，边界内
+      // 读取器侧 fail-loud）。
+      if (p === "md-inline") return mdInline({ promptsDirs: [join(pluginDir, "prompts")] });
       fail(`未知内置插件位：${p}`);
     })
     .flat();

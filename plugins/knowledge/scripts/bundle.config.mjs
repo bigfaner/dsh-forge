@@ -46,7 +46,7 @@ export default {
   host: {
     entries: ENTRY_POINTS,
     external: ["@deepseek-ai/*", "gray-matter"],
-    plugins: ["inline-official"],
+    plugins: ["inline-official", "md-inline"],
     pluginsConfig: { inlineOfficial: { exempt: INLINE_EXEMPT } },
     keep: HOST_RUNTIME_ENTRIES.map((rel) => resolve(pkgDir, rel)),
     audit: { requireDist: true, exportsPrefixes: ["./dist/host"] },

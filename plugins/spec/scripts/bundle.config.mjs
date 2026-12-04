@@ -38,7 +38,7 @@ export default {
   host: {
     entries: ENTRY_POINTS,
     external: ["@deepseek-ai/*"],
-    plugins: ["decorators"],
+    plugins: ["decorators", "md-inline"],
     keep: HOST_RUNTIME_ENTRIES.map((rel) => resolve(pkgDir, rel)),
     audit: { requireDist: true, exportsPrefixes: ["./dist/host"] },
   },

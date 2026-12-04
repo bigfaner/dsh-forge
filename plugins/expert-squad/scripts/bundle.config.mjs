@@ -40,6 +40,7 @@ export default {
   host: {
     entries: ENTRY_POINTS,
     external: ["@deepseek-ai/*", "chokidar", "gray-matter"],
+    plugins: ["md-inline"],
     keep: HOST_RUNTIME_ENTRIES.map((rel) => resolve(pkgDir, rel)),
     audit: { requireDist: true, exportsPrefixes: ["./dist/host"] },
   },

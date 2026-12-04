@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 // decorator（仓库根 pin）不再暴露全量 API 形状——装饰器降级改用 generator 自带的
 // typescript 依赖（WorkspaceAnalyzer 编译面同源，降级语义与生成取材一致）。
@@ -40,12 +41,23 @@ const dshDecoratorsPlugin = (): Plugin => ({
   },
 })
 
+// md 内联（prompt-consolidation B2）：测试进程 import prompts/*.md 经同一 md-inline
+// 核心读取（去 BOM + LF 归一）得与真实构建同构的字符串常量；vitest 5 / vite 8 oxc
+// 转换管道不消费 esbuild 插件，故测试侧经 mdInlineVite（vite transform 形态）挂同一
+// 核心读取。白名单 = 五个涉 md 插件的 prompts/ 目录，越界 fail-loud。
+const { mdInlineVite } = (await import('./scripts/plugin-bundle/plugins/md-inline.mjs')) as {
+  mdInlineVite: (o: { promptsDirs: string[] }) => Plugin
+}
+const MD_PROMPTS_DIRS = ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge'].map((pkg) =>
+  fileURLToPath(new URL(`./plugins/${pkg}/prompts/`, import.meta.url)),
+)
+
 // G1 + 单测门基座（`pnpm test`）。
 // 项目划分按 Testing Strategy Per-Layer Test Plan：core/knowledge 单测 + 集成（vitest）、
 // 契约面 pin 回归（vitest）、结构化骨架 pin（1.2 起步）。web 的验证面是 e2e（G2），
 // web 项目仅预留纯逻辑单测位（视图态机等）。
 export default defineConfig({
-  plugins: [dshDecoratorsPlugin()],
+  plugins: [dshDecoratorsPlugin(), mdInlineVite({ promptsDirs: MD_PROMPTS_DIRS })],
   test: {
     passWithNoTests: true,
     // 并发上限（16C/32GB 实测 OOM 收口）：默认按核数（15 worker）起 fork，每 worker 独立
