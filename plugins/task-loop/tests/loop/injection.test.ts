@@ -11,11 +11,10 @@ import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import { FORGE_PROGRESS_SCENARIOS } from '../../host/progress/index.js'
 import {
-  FORGE_DISPATCH_LOOP_SECTION_NAME,
+  FORGE_TASK_LOOP_SECTION_NAME,
   loopStateTitleWord,
   reasonSummary,
   renderInjection,
-  renderP1,
   renderP3,
   renderStateSection,
   resetLoopInjectionLog,
@@ -24,6 +23,11 @@ import {
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
+import { LOOP_RUNNING_MD } from '../../host/prompt/prompts.js'
+
+const HERE = join(import.meta.dirname, '..', '..')
+/** LF 归一读文件（md-inline 构建期内联同构口径） */
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
 /** 建活登记行（takeoverSessions 为必填集合字段——registry 同形；loopEnd 运行期序列化键） */
 function recordOf(overrides: Partial<LoopRecord> & { id: string; ownerSessionId: string; loopEnd?: string }): LoopRecord {
@@ -64,36 +68,35 @@ function titleWordsOf(text: string): string[] {
 }
 
 describe('renderInjection · 渲染骨架（两级分组与标准状态词）', () => {
-  it('running 相位：owner 获协作规则 + 运行中场景体（spec 方案节逐字）；他会话空串', () => {
+  it('running 相位：owner 获协作规则 + 运行中场景体（prompts/loop-running.md 渲染）；他会话空串', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
     const owner = renderInjection('sess-a1', registry)
-    expect(owner).toContain('【任务循环协作规则】')
-    // 场景体 = spec 方案节「运行中场景体正文」逐字（标题行与正文行间空行；容器 slug 处为登记 slug）
-    expect(owner).toContain(
-      '## 任务循环（forge:dispatch-loop）\n\n- 循环：dispatch-loop-hardening\n- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。',
-    )
-    expect(owner.indexOf('【任务循环协作规则】')).toBeLessThan(owner.indexOf('## 任务循环（forge:dispatch-loop）'))
+    // 场景体 = prompts/loop-running.md 以登记 slug 填 <slug> 占位符的渲染结果（期望文件逐字）
+    const expected = readLf(join('tests', 'fixtures', 'prompts', 'loop-running.expect.md'))
+    expect(owner).toBe(expected)
+    expect(owner).toContain('【协作规则】')
+    expect(owner.indexOf('## 任务循环')).toBeLessThan(owner.indexOf('【协作规则】'))
     // 相位内零读数：进度计数行与任务级行已删
     expect(owner).not.toContain('- 进度:')
     expect(owner).not.toContain('任务级:')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
+    // AC：子会话装配（非 owner、非接管集）时段文本为空串——登记只认发起会话与接管会话
+    expect(renderInjection('subagent-session', registry)).toBe('')
     expect(renderInjection('sess-b2', registry)).toBe('')
   })
 
-  it('S1 运行中：场景体全文等于方案节正文（容器 slug 处为登记 slug），进度读数不出现', () => {
+  it('S1 运行中：场景体全文 = loop-running.md 内联常量填 slug（期望文件逐字），进度读数不出现', () => {
     const text = renderStateSection(
       recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }),
       'running',
     )
-    expect(text).toBe(
-      [
-        '## 任务循环（forge:dispatch-loop）',
-        '',
-        '- 循环：dispatch-loop-hardening',
-        '- 状态：任务循环运行中。需要进度时才用 task_stats 查询，无需主动轮询。',
-      ].join('\n'),
-    )
+    const expected = readLf(join('tests', 'fixtures', 'prompts', 'loop-running.expect.md'))
+    expect(text).toBe(expected)
+    // 内联同构：LOOP_RUNNING_MD 常量 === prompts/loop-running.md 文件内容（LF 归一）
+    expect(LOOP_RUNNING_MD).toBe(readLf(join('prompts', 'loop-running.md')))
+    expect(text).not.toContain('- 进度:')
+    expect(text).not.toContain('任务级:')
   })
 
   it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；blocked-ask-user 走 S2 挂起体）；第三会话空串', () => {
@@ -182,7 +185,7 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     expect(text).toContain('任务级: dispatch-loop-hardening/2.〈unknown-token〉')
     expect(text).not.toMatch(/<[^<>\n]+>/) // 输出不含 ASCII 尖括号占位符形态
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]?.[0]).toContain('forge:dispatch-loop')
+    expect(warn.mock.calls[0]?.[0]).toContain('forge:task-loop')
     expect(warn.mock.calls[0]?.[0]).toContain('占位符')
   })
 
@@ -209,9 +212,9 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
       recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1', source: { slug: 'other' }, suspended: { escalation: ESCALATION, since: 1 } }),
     )
     const words = titleWordsOf(renderInjection('sess-a1', registry))
-    // 运行中场景体改用「## 任务循环（forge:dispatch-loop）」标题（spec 方案节）——【…】标准词只出自挂起登记
+    // 运行中场景体为「## 任务循环」标题（prompts/loop-running.md 正本）——【…】标准词只出自挂起登记
     expect(words).toEqual(['挂起'])
-    expect(renderInjection('sess-a1', registry)).toContain('## 任务循环（forge:dispatch-loop）')
+    expect(renderInjection('sess-a1', registry)).toContain('## 任务循环\n\n- 循环：dispatch-loop-hardening')
   })
 })
 
@@ -334,7 +337,7 @@ describe('renderInjection · 多登记多段与段序', () => {
     registry.register(recordOf({ id: 'run-1', ownerSessionId: 'sess-a1', source: { slug: 'run-a' } }))
     registry.register(recordOf({ id: 'susp-1', ownerSessionId: 'sess-a1', source: { slug: 'susp-a' }, suspended: { escalation: ESCALATION, since: 100 } }))
     const text = renderInjection('sess-a1', registry)
-    const order = ['## 任务循环（forge:dispatch-loop）\n\n- 循环：run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
+    const order = ['## 任务循环\n\n- 循环：run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order[0]).toBeLessThan(order[1]!)
     expect(order[1]).toBeLessThan(order[2]!)
@@ -1037,57 +1040,25 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     }),
   )
 
-  it('P1 协作规则：标题/分组逐字在场，不含容器名（文本纪律——协作规则只写行为约束，容器在状态段）', () => {
-    const text = renderP1(payload)
-    expect(text).toContain('**角色定位**')
-    expect(text).toContain('**运行方式**')
-    expect(text).not.toContain('dispatch-loop-hardening')
-    expect(text).not.toMatch(/(add_tasks|dispatch_task|query_task|stop_task_loop|record_bug|get_bug|list_bugs|submit_task|source_task)/)
-    expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
   it('P3 挂起：slug/taskKey/reason 已替换（P2 守卫模板已删——生产拒绝径在 dispatch-task.ts 自建单分支文案）', () => {
     const text = renderP3(payload)
     expect(text).toContain('【任务循环挂起】')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('P1 渲染产物含范围纪律节与测试纪律节（测试边界/基线两节已迁 AGENTS.md，提示段只留正本指向）', () => {
-    const text = renderP1(payload)
-    // 范围纪律节（独立短节——契约条款移出测试边界纪律）
-    expect(text).toContain('**范围纪律**')
-    expect(text).toContain('超出任务范围或提案契约的改动不上')
-    expect(text).toContain('偏差上抛主会话裁决，不就地改提案或交付')
-    // 测试纪律节（正本指向 AGENTS.md；两节条文不在提示段）
-    expect(text).toContain('**测试纪律**')
-    expect(text).toContain('AGENTS.md')
-    expect(text).toContain('循环开跑后先跑一次全量单元/集成测试作基线的例外条款')
-    expect(text).not.toContain('**测试边界纪律**')
-    expect(text).not.toContain('**测试基线')
+  it('S1 协作规则（loop-running.md 正本）：含范围纪律节；指向工作区约定文档的「测试」分组已删除', () => {
+    const text = renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running')
+    // 范围纪律节（独立短节）
+    expect(text).toContain('范围：')
+    expect(text).toContain('由主会话裁决，不就地改提案或交付物')
+    // 测试纪律节（指向工作区约定文档的分组）已退役——正文不引用工作区约定文档
+    expect(text).not.toContain('测试纪律')
+    expect(text).not.toContain('AGENTS.md')
+    expect(text).not.toContain('测试边界与基线')
     expect(text).not.toContain('test-baseline.md')
     expect(text).not.toContain('测试替身')
-    expect(text).not.toContain('记入测试基线文档')
+    expect(text).not.toContain('【任务循环协作规则】')
   })
-
-  it('P1 三节每节非空行 ≤3（按 **节名** 头行切节的纯函数断言）', () => {
-    /** 按 **节名** 头行切节，取指定节内非空行数（编写期断言辅助——纯函数零状态） */
-    const sectionLines = (text: string, header: string): string[] => {
-      const lines = text.split('\n')
-      const start = lines.findIndex((line) => line.trim() === header)
-      expect(start).toBeGreaterThanOrEqual(0)
-      const body: string[] = []
-      for (let i = start + 1; i < lines.length; i += 1) {
-        if (/^\*\*.+\*\*$/.test(lines[i]!.trim())) break
-        if (lines[i]!.trim() !== '') body.push(lines[i]!.trim())
-      }
-      return body
-    }
-    const p1 = renderP1(payload)
-    expect(sectionLines(p1, '**范围纪律**').length).toBeLessThanOrEqual(3)
-    // 测试纪律节只剩指向行（两节条文已迁 AGENTS.md——提示段行数收窄的逐字锚）
-    expect(sectionLines(p1, '**测试纪律**')).toEqual(['- 测试边界与基线纪律的正本在工作区约定文档（宿主工作区如有 AGENTS.md 等约定文件，以其为准）——含循环开跑后先跑一次全量单元/集成测试作基线的例外条款。'])
-  })
-
 })
 
 describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入收尾编排', () => {
@@ -1129,8 +1100,8 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
 
 
 describe('section 装配常量', () => {
-  it('段名与 order 常量在场（index.ts 注册面同源）', async () => {
-    expect(FORGE_DISPATCH_LOOP_SECTION_NAME).toBe('forge:dispatch-loop')
+  it('段名与 order 常量在场（index.ts 注册面同源；prompt-consolidation 改名 forge:task-loop / 650）', async () => {
+    expect(FORGE_TASK_LOOP_SECTION_NAME).toBe('forge:task-loop')
   })
 })
 
@@ -1297,7 +1268,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     registry.register(record)
     registry.awaitHandling(record)
     const text = renderInjection('sess-a1', registry)
-    expect(text).toContain('## 任务循环（forge:dispatch-loop）')
+    expect(text).toContain('## 任务循环')
     expect(text).toContain('【任务循环·挂起】')
     expect(text).toContain('【任务循环·全部完成】')
   })
@@ -1444,15 +1415,15 @@ describe('renderInjection · 运行中场景体相位内不变（prompt-cache-st
   })
 })
 
-describe('renderInjection · 来源任务规则注入（P1 新规则——不随有无在执行任务切换）', () => {
-  const SOURCE_TASK_RULE_LINE = '- 评审决断后创建的修复任务，以评审所指的任务为来源任务，只记录来源，不改变其状态。'
+describe('renderInjection · 来源任务规则注入（S1 协作规则——不随有无在执行任务切换）', () => {
+  const SOURCE_TASK_RULE_LINE = '- 评审后建的修复任务，以被评审的任务为来源，只记录来源，不改它的状态'
 
   it('running 相位：有在执行任务时注入含来源任务规则新行', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain(SOURCE_TASK_RULE_LINE)
-    expect(owner).toContain('【任务循环协作规则】')
+    expect(owner).toContain('【协作规则】')
   })
 
   it('running 相位：无在执行任务（空登记）时同样注入含来源任务规则新行', () => {
@@ -1460,7 +1431,7 @@ describe('renderInjection · 来源任务规则注入（P1 新规则——不随
     registry.register(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }))
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain(SOURCE_TASK_RULE_LINE)
-    expect(owner).toContain('【任务循环协作规则】')
+    expect(owner).toContain('【协作规则】')
   })
 })
 
