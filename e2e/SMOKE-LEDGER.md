@@ -204,6 +204,7 @@
 | 凭据门 | `credential:` | bug-hero-project-switch-send:144 / loop-event-delivery-walk-112:147 / flywheel:76 / session-workbench:88 / knowledge-recall-flywheel:141,382,438,554 | `~/.dsh/.credentials.yaml` 缺席 | 不触发（凭据在场） |
 | 去模型化门（凭据族） | `credential:` | flywheel:82 / session-workbench:93 / knowledge-recall-flywheel:146,383,439,555 | 真实 LLM 冒烟须显式 `DSH_FORGE_DOGFOOD_RECORD=1` | 触发（6 test skip 留痕） |
 | 结构性留痕门（既有，非本批新增） | — | knowledge-recall-flywheel:371,538,624,631 / project-registration-compensation:415,422,429 / session-workbench:584 / flywheel 通道缺位族 | 注入缝/能力面通道缺席（§7–§9 同口径） | 触发（10 test skip 留痕） |
+| 远程暴露绑定门 | `remoteExposeWildcard:` | `e2e/support/official-stack-gate.ts` REMOTE_EXPOSE_GATE_NOTE（消费面 = loop-msg-consol-walk14 ×3 beforeEach / loop-event-delivery-walk-112:147） | 安装世代官方 dsh-host-webserver 拒载 wildcard 且产品 dist overlay 仍写 0.0.0.0（fix-5 E2——宿主启动即退 firstWindow 早闭，bug 62c4be48） | 触发（4 test skip 留痕，fix-5/002-e2-gate-run）
 
 - 2026-12-04 全量跑（23 spec desktop project，workers=2）：16 skipped = 去模型化 6 + 结构性 10，判定式闭合（16 − 16 = 0）；非门控 spec skipped == 0。
 

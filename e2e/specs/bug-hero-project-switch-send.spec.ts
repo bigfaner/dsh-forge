@@ -8,10 +8,11 @@
 // data 锚沿用 1-27/k3：chip = [data-dswt-hero-trigger]；弹层 = .dswf-hero-picker-list；
 // composer = [data-composer-input]；发送钮 = role button「发送消息」。
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeApp, launchHost } from '../support/launch.js'
+import { rmRfResilient } from '../support/cleanup.js'
 import { dismissOnboardingModals } from '../support/modals.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../support/dogfood.js'
 import { expect, test, type Page } from '@playwright/test'
@@ -224,8 +225,8 @@ test('bug 复现：hero 切换项目后首条消息发送（throwIfAborted 在�
       // 留痕失败不影响清理
     }
     await closeApp(app.app)
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(wsA, { recursive: true, force: true })
-    rmSync(wsB, { recursive: true, force: true })
+    rmRfResilient(userData)
+    rmRfResilient(wsA)
+    rmRfResilient(wsB)
   }
 })

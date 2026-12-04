@@ -15,6 +15,7 @@
 //    统一 closeApp + tmp 清理。
 // 复用核销：launchHost/closeApp/registerProject 全部取自既有单源（launch.js / rpc.js），零复制。
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { rmRfResilient } from './cleanup.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test'
@@ -321,8 +322,9 @@ export class SharedLaunchSession {
       }
       this.launched = undefined
     }
-    if (this.userData !== undefined) rmSync(this.userData, { recursive: true, force: true })
-    if (this.wsDirValue !== undefined) rmSync(this.wsDirValue, { recursive: true, force: true })
+    // fix-5 E1：rmRfResilient 单源——夹具 ws 含 .git 只读对象树，裸 rmSync 恒 EPERM
+    if (this.userData !== undefined) rmRfResilient(this.userData)
+    if (this.wsDirValue !== undefined) rmRfResilient(this.wsDirValue)
   }
 }
 

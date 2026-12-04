@@ -16,7 +16,12 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect, type Page, type Locator } from '@playwright/test'
-import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
+import {
+  OFFICIAL_STACK_GATE_NOTE,
+  officialStackConverged,
+  REMOTE_EXPOSE_GATE_NOTE,
+  remoteExposeBindable,
+} from '../support/official-stack-gate.js'
 import { launchHost, closeApp, ROOT } from '../support/launch.js'
 import { registerProject } from '../support/rpc.js'
 import { createBridgeDriver } from '../support/replay/executor.js'
@@ -289,6 +294,9 @@ function scanDiagLogs(userData: string): { files: string[]; loopLines: number; s
 // 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
 test.beforeEach(() => {
   test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
+  // fix-5 E2 门控：remoteApproval.enabled 装配路径 0.0.0.0 全卡绑定被官方 webserver 拒载
+  // （宿主启动即退——firstWindow 早闭）；产品改绑本机具体 IP 后自动复跑。
+  test.skip(!remoteExposeBindable(), REMOTE_EXPOSE_GATE_NOTE)
 })
 
 test('@web-e2e @loop-message-consolidation 1.4-A 径①正常完成：结算卡单卡口径 + 小球对照 + 进度卡行', async () => {

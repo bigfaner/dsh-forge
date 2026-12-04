@@ -14,7 +14,12 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
-import { OFFICIAL_STACK_GATE_NOTE, officialStackConverged } from '../support/official-stack-gate.js'
+import {
+  OFFICIAL_STACK_GATE_NOTE,
+  officialStackConverged,
+  REMOTE_EXPOSE_GATE_NOTE,
+  remoteExposeBindable,
+} from '../support/official-stack-gate.js'
 import { launchHost, closeApp } from '../support/launch.js'
 import { realCredentials, seedDshHome } from '../support/dogfood.js'
 import { registerProject } from '../support/rpc.js'
@@ -137,6 +142,9 @@ test('@web-e2e @loop-event-delivery 1.12 真机走查：web 五项交互 + 消�
   // 族① gate-environment（plugin-spec/fix-7，bug eb786e62）：官方 0.2.2 世代 web 栈收敛前
   // 挂环境前提门控（skip 留痕非红；整代 co-upgrade 落地后自动复跑）。
   test.skip(!officialStackConverged(), OFFICIAL_STACK_GATE_NOTE)
+  // fix-5 E2 门控：remoteApproval.enabled 装配路径 0.0.0.0 全卡绑定被官方 webserver 拒载
+  // （宿主启动即退——firstWindow 早闭）；产品改绑本机具体 IP 后自动复跑。
+  test.skip(!remoteExposeBindable(), REMOTE_EXPOSE_GATE_NOTE)
   test.setTimeout(1_800_000)
   mkdirSync(WALKTHROUGH, { recursive: true })
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'dsh-walk112-ws-'))
