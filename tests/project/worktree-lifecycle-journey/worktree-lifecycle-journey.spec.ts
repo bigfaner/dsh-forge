@@ -22,7 +22,7 @@
 //   - CT-J2-G2 O-row-deferred-selfheal / O-git-fail：registry/关系行失败注入无缝——留痕 skip。
 import { execFileSync } from 'node:child_process'
 import DatabaseDefault from '@dsh-forge/lib-db'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
@@ -53,11 +53,22 @@ function workspaceRowFor(dshHome: string, wsPath: string): { member_role: string
 }
 
 // ── git 事实面（真 git CLI——CT-J2 副作用事实锚） ──
+// 路径归一（realpath.native：斜杠方向/大小写/短名统一到与夹具同形态）——
+// git worktree list --porcelain 输出正斜杠路径，夹具为 node:path.join 反斜杠路径，
+// 原样比较会使主树行误留非主树集合（CT-J2-G1 判例）。失败（树目录已被外部删除）回退原值。
+function normalizePath(p: string): string {
+  try {
+    return realpathSync.native(p)
+  } catch {
+    return p
+  }
+}
+
 function gitWorktreePaths(repo: string): readonly string[] {
   return execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
-    .map((line) => line.slice('worktree '.length).trim())
+    .map((line) => normalizePath(line.slice('worktree '.length).trim()))
 }
 
 // ── 夹具 ──
@@ -79,7 +90,7 @@ function makeRepoFixture(tag: string): Fixture {
   g(['commit', '-q', '-m', 'init'])
   g(['branch', 'feat-a'])
   const userData = mkdtempSync(join(tmpdir(), `dsh-j2-${tag}-ud-`))
-  return { userData, dshHome: join(userData, 'dsh-home'), repo }
+  return { userData, dshHome: join(userData, 'dsh-home'), repo: normalizePath(repo) }
 }
 
 interface Boot {
