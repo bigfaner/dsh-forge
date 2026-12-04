@@ -26,7 +26,7 @@ const COVERAGE_TABLE: ReadonlyArray<readonly ['workspace' | 'common', string, st
   ['workspace', 'field.workspaceName', 'Worktree 名称'],
   ['workspace', 'conflict.named', '已存在名为“{name}”的 Worktree。'],
   ['workspace', 'delete.workspace', '删除 Worktree'],
-  ['workspace', 'delete.desc', '将把“{name}”从项目列表中移除。文件夹与会话记录会保留，其会话将显示在“未分组”下。'],
+  ['workspace', 'delete.desc', '将把“{name}”从项目列表移除（worktree 目录将一并删除，分支保留；目录有未提交改动或会话运行中则保留）。'],
   ['workspace', 'delete.pending', '正在删除 Worktree…'],
   ['workspace', 'picker.loading', '正在加载项目…'],
   ['workspace', 'defaultWorkspace.failed', '无法创建默认项目，请通过“选择项目”选择文件夹'],

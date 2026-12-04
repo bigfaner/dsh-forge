@@ -156,16 +156,10 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     }
   })
 
-  it('worktree 行：registry 缺席 → 行保留 degraded 禁删禁自动重挂；盘上目录消失 → 行保留 + warn', async () => {
+  it('worktree 行：registry 命中而盘上目录消失 → 行保留 + warn（关系表不清理）', async () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      const degraded = seedRow(domain, {
-        projectId: 'p1',
-        wsPath: 'Z:\\ws\\wt-degraded',
-        workspaceId: 'ws-gone',
-        memberRole: 'worktree',
-      })
       const vanished = seedRow(domain, {
         projectId: 'p1',
         wsPath: 'Z:\\ws\\missing-dir',
@@ -180,14 +174,77 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         pathPresent: present(),
         onDiag: (p) => diags.push(p),
       })
-      // 行保留：零修复零删除
       expect(report.repaired).toEqual([])
-      expect(domain.repos.workspaces.get(degraded.id!)).toBeDefined()
       expect(domain.repos.workspaces.get(vanished.id!)).toBeDefined()
+      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('worktree 行指向已不存在的 workspace 且目录已删 → 标记 cleaned（删成员行，与事件侧同终态），幂等', async () => {
+    const domain = mem()
+    try {
+      seedProject(domain, { id: 'p1' })
+      const row = seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\wt-deleted',
+        workspaceId: 'ws-gone',
+        memberRole: 'worktree',
+      })
+      const diags: unknown[] = []
+      const deps = {
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry: fakeRegistry(),
+        pathPresent: (p) => p !== 'Z:\\ws\\wt-deleted',
+        onDiag: (p: unknown) => diags.push(p),
+      }
+      const report = await reconcileAtStartup(deps)
+      // cleaned = 成员关系行删净（与事件侧 diskCleanup completed 同终态）；projects 实体行保留
+      expect(report.repaired).toEqual([])
+      expect(domain.repos.workspaces.get(row.id!)).toBeUndefined()
+      expect(domain.repos.projects.get('p1')).toBeDefined()
+      expect(diags).toMatchObject([{ level: 'info', event: 'project-reconcile-worktree-cleaned' }])
+      // 幂等：重入零动作（行已删，无诊断、无修复）
+      diags.length = 0
+      const report2 = await reconcileAtStartup(deps)
+      expect(report2).toEqual({ repaired: [], orphans: [] })
+      expect(diags).toEqual([])
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('worktree 行指向已不存在的 workspace 而目录在场 → 行保留「目录残留」标记（重入可再收敛）', async () => {
+    const domain = mem()
+    try {
+      seedProject(domain, { id: 'p1' })
+      const row = seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\wt-residual',
+        workspaceId: 'ws-gone',
+        memberRole: 'worktree',
+      })
+      const diags: unknown[] = []
+      const deps = {
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry: fakeRegistry(),
+        pathPresent: () => true,
+        onDiag: (p: unknown) => diags.push(p),
+      }
+      const report = await reconcileAtStartup(deps)
+      expect(report.repaired).toEqual([])
+      expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
       expect(diags).toMatchObject([
-        { level: 'info', event: 'project-reconcile-degraded' },
-        { level: 'warn', event: 'project-reconcile-degraded' },
+        { level: 'warn', event: 'project-reconcile-degraded', message: expect.stringContaining('目录残留') },
       ])
+      // 幂等：重入同终态（行保留 + 同一 warn，零修复）
+      diags.length = 0
+      await reconcileAtStartup(deps)
+      expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
+      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
     } finally {
       domain.db.close()
     }

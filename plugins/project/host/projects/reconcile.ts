@@ -34,14 +34,29 @@ async function reconcileRow(
   const { registry, workspaces } = deps
   const pathPresent = deps.pathPresent ?? ((p: string) => existsSync(p))
   if (row.memberRole === 'worktree') {
-    // worktree 行半态：registry 缺席 → 行保留 degraded（禁删禁自动重挂）；盘上目录消失 →
-    // 行保留 + warn（封存判定承接会话面，关系表不清理）
+    // worktree 行收敛（spec sidebar-official-followups §2.4，与事件侧同终态）：
+    // registry 缺席 = worktree 记录指向已不存在的官方 workspace（官方删除后）——
+    // 目录已删 → 标记 cleaned（删成员行，与事件侧「成员行删净」同终态，info 留痕；
+    // 重入幂等：行已删，下次对账零动作）；目录在场 → 行保留 = 「目录残留」标记
+    // （warn 留痕，重入可再收敛）。registry 命中 → 行保留 degraded（禁删禁自动重挂）；
+    // 盘上目录消失 → 行保留 + warn（封存判定承接会话面，关系表不清理）。
     const entry = await registry.get(row.workspaceId)
     if (entry === undefined) {
+      if (!pathPresent(row.wsPath)) {
+        workspaces.deleteByWsPath(row.wsPath)
+        diag(deps.onDiag, {
+          level: 'info',
+          event: 'project-reconcile-worktree-cleaned',
+          message: `worktree 记录指向的官方 workspace 已删且目录已删——标记 cleaned（成员行移出管理，幂等）：${row.wsPath}`,
+          projectId: row.projectId,
+          cwd: row.wsPath,
+        })
+        return
+      }
       diag(deps.onDiag, {
-        level: 'info',
+        level: 'warn',
         event: 'project-reconcile-degraded',
-        message: `worktree 行 registry 缺席——行保留 degraded（禁删禁自动重挂）：${row.wsPath}`,
+        message: `worktree 记录指向的官方 workspace 已删而目录残留——行保留「目录残留」标记（重入可再收敛）：${row.wsPath}`,
         projectId: row.projectId,
         cwd: row.wsPath,
       })
