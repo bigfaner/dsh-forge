@@ -155,14 +155,15 @@ function primedState(): RenameFollowState {
   return state
 }
 
-/** 经 put 事件喂路径快照（生产形态——官方 put 载荷带 WorkspaceRecord.path） */
+/** 经 put 事件喂路径快照（生产形态——官方 put 载荷带 WorkspaceRecord.path；sessionIds 可选） */
 async function feedPut(
   deps: WorkspaceFollowDeps,
   state: RenameFollowState,
   workspaceId: string,
   wsPath: string,
+  sessionIds: readonly string[] = [],
 ): Promise<void> {
-  await handleWorkspaceChanged(deps, { domain: 'workspace', table: 'workspaces', key: workspaceId, operation: 'put', value: { title: 'wt', path: wsPath } }, state)
+  await handleWorkspaceChanged(deps, { domain: 'workspace', table: 'workspaces', key: workspaceId, operation: 'put', value: { title: 'wt', path: wsPath, sessionIds } }, state)
 }
 
 /** porcelain 反查面替身（生产 = index.ts resolveMainCheckoutRoot 现查；测试替身只落测试树） */
@@ -186,7 +187,6 @@ function cascadeStub(patch: Partial<Record<string, unknown>> = {}): {
       removeCalls.push(input)
     }),
     pathPresent: (): boolean => true,
-    hasLiveSessions: (): boolean => false,
     notify: vi.fn(),
     onRemoved: vi.fn(),
     ...patch,
@@ -271,17 +271,17 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     expect((face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ kind: 'worktree-directory-residual', wsPath: WT_PATH })
   })
 
-  it('守卫② 运行中会话：跳过删除、目录保留、notify 提示；不触 Git', async () => {
+  it('守卫② 挂账会话非空（运行中会话）：跳过删除、目录保留、notify 提示；不触 Git', async () => {
     const db = mem()
     seedMainOnly(db)
     const state = primedState()
-    const { face, removeCalls } = cascadeStub({ hasLiveSessions: (): boolean => true })
+    const { face, removeCalls } = cascadeStub()
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db),
       worktreeCascade: () => face,
       worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
     }
-    await feedPut(deps, state, 'ws-wt-live', WT_PATH)
+    await feedPut(deps, state, 'ws-wt-live', WT_PATH, ['session-live-1'])
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-live'), state)
     expect(removeCalls).toEqual([])
     expect(face.onRemoved).not.toHaveBeenCalled()
@@ -302,7 +302,7 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-keep'), state)
     expect(removeCalls).toHaveLength(1)
     expect(Object.keys(removeCalls[0]!).sort()).toEqual(['cwd', 'path'])
-    expect(Object.keys(face).sort()).toEqual(['hasLiveSessions', 'notify', 'onRemoved', 'pathPresent', 'removeWorktree'])
+    expect(Object.keys(face).sort()).toEqual(['notify', 'onRemoved', 'pathPresent', 'removeWorktree'])
   })
 
   it('识别不到 worktree（resolver 反查 undefined：非 git / 不在清单）——warn 留痕、零级联', async () => {

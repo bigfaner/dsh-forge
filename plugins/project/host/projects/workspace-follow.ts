@@ -49,11 +49,20 @@ export interface DomainChangedEvent {
 }
 
 /**
- * registry 消费窄面（改名回写快照基线源）——官方 workspaceRegistry 的 list 投影
- * （registry-adapter ProjectRegistryPort 同形子集；缺席 = 快照留空 + warn 诊断）。
+ * registry 消费窄面（改名回写快照基线源 + 级联识别/守卫快照源）——官方 workspaceRegistry
+ * 的 list 投影（registry-adapter ProjectRegistryPort 同形子集；缺席 = 快照留空 + warn 诊断）。
+ * sessionIds = 官方 durable 挂账集（守卫②「运行中会话」口径——worktrees 域
+ * attachedSessionsOf 同源；put 载荷 WorkspaceRecord.sessionIds 同形）。
  */
 export interface FollowRegistryFace {
-  list(): Promise<readonly { readonly workspaceId: string; readonly title: string; readonly wsPath?: string }[]>
+  list(): Promise<
+    readonly {
+      readonly workspaceId: string
+      readonly title: string
+      readonly wsPath?: string
+      readonly sessionIds?: readonly string[]
+    }[]
+  >
 }
 
 /**
@@ -71,8 +80,6 @@ export interface WorktreeCascadeFace {
   removeWorktree(input: { readonly cwd: string; readonly path: string }): Promise<unknown>
   /** 目录在场探测缝（缺省 existsSync——测试注入桩）。 */
   pathPresent?(wsPath: string): boolean
-  /** 运行中会话守卫（守卫②）：该 worktree 有 live 会话 = true → 跳过删除。缺席 = 无守卫。 */
-  hasLiveSessions?(wsPath: string): Promise<boolean> | boolean
   /** 客户端提示上报缝（worktreeNotifications 等价——失败/跳过提示）。 */
   notify?(notice: {
     readonly kind: 'worktree-directory-residual' | 'worktree-live-session-skip'
@@ -158,18 +165,32 @@ export function putPathOf(value: unknown): string | undefined {
 }
 
 /**
+ * put 载荷 sessionIds 窄切片提取（官方 WorkspaceRecord {path,title,sessionIds,...}——
+ * 守卫②「运行中会话」快照源；形状漂移由契约测试锚定）。
+ */
+export function putSessionIdsOf(value: unknown): readonly string[] {
+  if (value === null || typeof value !== 'object') return []
+  const ids = (value as { sessionIds?: unknown }).sessionIds
+  if (!Array.isArray(ids)) return []
+  return ids.filter((id): id is string => typeof id === 'string' && id !== '')
+}
+
+/**
  * 改名跟随自持状态：last-known registry.title 快照（订阅建立时 registry.list() 全量）
+ * + 路径/挂账会话快照（bug 7cffdf64 级联识别与守卫②源）
  * + 就绪门（快照基线尚未落定时 put 改名处置延迟跳过——防基线竞态误写）。
  */
 export interface RenameFollowState {
   readonly titles: Map<string, string>
   /** workspaceId → last-known 路径快照（bug 7cffdf64 级联识别判据源——prime 基线 + put 增量） */
   readonly paths: Map<string, string>
+  /** workspaceId → last-known 挂账会话集（守卫②「运行中会话」判据源——prime 基线 + put 增量） */
+  readonly sessions: Map<string, readonly string[]>
   primed: boolean
 }
 
 export function createRenameFollowState(): RenameFollowState {
-  return { titles: new Map(), paths: new Map(), primed: false }
+  return { titles: new Map(), paths: new Map(), sessions: new Map(), primed: false }
 }
 
 /**
@@ -190,6 +211,7 @@ export async function primeRenameSnapshot(deps: WorkspaceFollowDeps, state: Rena
     for (const entry of await registry.list()) {
       state.titles.set(entry.workspaceId, entry.title)
       if (typeof entry.wsPath === 'string' && entry.wsPath !== '') state.paths.set(entry.workspaceId, entry.wsPath)
+      if (entry.sessionIds !== undefined) state.sessions.set(entry.workspaceId, entry.sessionIds)
     }
   } catch (cause) {
     emitDiagOrFallback(deps.onDiag, {
@@ -315,20 +337,26 @@ async function followWorktreeByPath(
     return
   }
   if (resolution.kind === 'main') return // 主检出——归 core/main 行径，零级联零 warn
-  await cascadeWorktree(deps, wsPath, resolution.projectRoot)
+  await cascadeWorktree(deps, wsPath, resolution.projectRoot, rename?.sessions.get(workspaceId) ?? [])
 }
 
 /**
  * worktree 级联真删（Goal 4——spec §2.4 守卫序；bug 7cffdf64 后入参 = 快照路径 + 主检出
- * 根，识别判据不再经成员行）：
+ * 根 + 挂账会话快照，识别判据不再经成员行）：
  * ① 目录 ENOENT → 视为已清理仅标记（成员行清账幂等——生产零行，不执行 Git）；
- * ② 运行中会话（hasLiveSessions live face）→ 跳过删除、目录保留、提示；
+ * ② 挂账会话非空（官方 durable 挂账口径——worktrees 域 attachedSessionsOf 同源）→
+ *    跳过删除、目录保留、提示；
  * ③ `git worktree remove`（非 force）失败/抛错 → 不 force、目录保留
  *    （「目录残留」标记——重入可再收敛）、error 留痕 + notify 提示；
  * ④ 成功 → 成员行清账 + onRemoved 缓存失效锚；分支保留、会话不删
  *    （执行面封闭动词集——WorktreeCascadeFace 结构性成立）。全程 fail-soft（B12）。
  */
-async function cascadeWorktree(deps: WorkspaceFollowDeps, wsPath: string, projectRoot: string): Promise<void> {
+async function cascadeWorktree(
+  deps: WorkspaceFollowDeps,
+  wsPath: string,
+  projectRoot: string,
+  boundSessions: readonly string[],
+): Promise<void> {
   const cascade = deps.worktreeCascade?.()
   if (cascade === undefined || typeof cascade.removeWorktree !== 'function') {
     // 执行面缺席（单装/未装配 Git 面）——目录残留保守态：行保留 + warn 留痕，零级联
@@ -351,17 +379,17 @@ async function cascadeWorktree(deps: WorkspaceFollowDeps, wsPath: string, projec
     })
     return
   }
-  if ((await cascade.hasLiveSessions?.(wsPath)) === true) {
-    // 守卫②：运行中会话 → 跳过删除、目录保留、提示
+  if (boundSessions.length > 0) {
+    // 守卫②：挂账会话非空（运行中会话）→ 跳过删除、目录保留、提示
     emitDiagOrFallback(deps.onDiag, {
       level: 'warn',
       event: 'workspace-follow-worktree-live-session',
-      message: `worktree 有运行中会话——跳过删除、目录保留：${wsPath}`,
+      message: `worktree 有挂账会话（${boundSessions.length} 席）——跳过删除、目录保留：${wsPath}`,
     })
     cascade.notify?.({
       kind: 'worktree-live-session-skip',
       wsPath,
-      message: `worktree 有运行中会话，已跳过删除（目录保留）：${wsPath}`,
+      message: `worktree 有挂账会话，已跳过删除（目录保留）：${wsPath}`,
     })
     return
   }
@@ -403,9 +431,10 @@ async function followWorkspacePut(
   value: unknown,
 ): Promise<void> {
   if (rename === undefined) return
-  // bug 7cffdf64：路径快照增量先落（不设 primed 门——路径记录零回声风险，关闭基线竞态丢快照）
+  // bug 7cffdf64：路径/挂账快照增量先落（不设 primed 门——记录零回声风险，关闭基线竞态丢快照）
   const path = putPathOf(value)
   if (path !== undefined) rename.paths.set(workspaceId, path)
+  rename.sessions.set(workspaceId, putSessionIdsOf(value))
   if (!rename.primed) return
   const title = putTitleOf(value)
   if (title === undefined) return

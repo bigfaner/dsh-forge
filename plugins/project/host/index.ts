@@ -287,7 +287,6 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           // remove（非 force）。Git 执行面 = worktrees 域既有 worktree-ops.deleteWorktree
           // （结构化 argv、显式 cwd、超时，禁 shell）；惰性现查闭包（AGENTS 1.6 禁 memoize）。
           worktreeCascade: createWorktreeCascadeFace({
-            rootService: rootServiceOf(face),
             onDiag: (payload) => {
               diag(`[project-workspace-follow] ${payload.message}`, payload.level);
               diagEmit?.(payload);
@@ -506,45 +505,20 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
 
 // ── 装配段 helper（模块级纯函数——插件工厂内零内联） ──
 
-/** 官方 sessionQuery 列举面窄切片（listSessions 记录——header.cwd + live 标记） */
-interface LiveSessionRecordSlice {
-  readonly live?: boolean
-  readonly header?: { readonly cwd?: string }
-}
-
 /**
  * Goal 4 级联删除执行面工厂（bug 702f9f11）。Git 动词唯一 = worktree-ops.deleteWorktree
- * 投影（`git worktree remove`，非 force，确认回调恒通过——删除决策归域事件跟随）；运行中
- * 会话守卫 = 官方 sessionQuery.listSessions live 记录 header.cwd 命中（host-side.ts:190
- * sessions live face 同源口径）；onRemoved = worktrees 域清单/解析缓存唯一失效出口。
+ * 投影（`git worktree remove`，非 force，确认回调恒通过——删除决策归域事件跟随）；守卫②
+ * 「运行中会话」判据 = 官方 durable 挂账集（put/prime 快照 sessionIds——worktrees 域
+ * attachedSessionsOf 同源口径），归域侧现读；onRemoved = worktrees 域清单/解析缓存唯一
+ * 失效出口。
  */
 function createWorktreeCascadeFace(deps: {
-  readonly rootService: (name: string) => unknown;
   readonly onDiag: (payload: DiagEventPayload) => void;
   readonly onRemoved?: ((projectRoot: string) => void) | undefined;
 }): () => WorktreeCascadeFace {
   return () => ({
     removeWorktree: ({ cwd, path }) => deleteWorktree(cwd, path, async () => true),
     pathPresent: (wsPath) => existsSync(wsPath),
-    hasLiveSessions: async (wsPath) => {
-      try {
-        const query = deps.rootService("sessionQuery") as
-          | { listSessions?: (signal?: AbortSignal) => Promise<readonly LiveSessionRecordSlice[]> }
-          | undefined;
-        if (typeof query?.listSessions !== "function") return false;
-        const records = await query.listSessions();
-        const target = normalizePathForCompare(wsPath);
-        return records.some((record) => record.live === true && typeof record.header?.cwd === "string" && normalizePathForCompare(record.header.cwd) === target);
-      } catch (cause) {
-        deps.onDiag({
-          level: "warn",
-          event: "workspace-follow-live-session-probe-failed",
-          message: `运行中会话守卫探测失败（fail-soft 按无会话降级）：${wsPath}：${String(cause)}`,
-          process: "main",
-        });
-        return false;
-      }
-    },
     notify: (notice) => {
       deps.onDiag({
         level: "warn",

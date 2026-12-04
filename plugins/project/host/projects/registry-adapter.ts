@@ -8,6 +8,8 @@ export interface RegistryEntry {
   readonly workspaceId: string
   readonly wsPath: string
   readonly title: string
+  /** 官方 durable 挂账会话集（缺席 = 旧替身/降级面——workspace-follow prime 消费） */
+  readonly sessionIds?: readonly string[]
 }
 
 /** 官方 Workspace 消费窄面（结构化本地声明——@deepseek-ai/dsh-workspace Workspace 同形子集）。 */
@@ -17,6 +19,8 @@ export interface OfficialWorkspaceFace {
   /** 官方 canonical path（create 时点 realpath） */
   readonly path: string
   readonly title: string
+  /** 官方 durable 挂账会话集（缺席 = 旧替身/降级面） */
+  readonly sessionIds?: readonly string[]
   /** 官方 durable 改名（标题对齐缝；替身可缺席） */
   setTitle?(title: string): Promise<void>
 }
@@ -48,9 +52,9 @@ export interface ProjectRegistryPort {
   resolveByPath(wsPath: string): Promise<RegistryEntryMutable | undefined>
 }
 
-/** 官方实体 → 端口 entry 投影（setTitle 透传可缺席）。 */
+/** 官方实体 → 端口 entry 投影（setTitle/sessionIds 透传可缺席）。 */
 function toEntry(w: OfficialWorkspaceFace): RegistryEntryMutable {
-  return { workspaceId: w.id, wsPath: w.path, title: w.title, setTitle: w.setTitle }
+  return { workspaceId: w.id, wsPath: w.path, title: w.title, sessionIds: w.sessionIds, setTitle: w.setTitle }
 }
 
 /**
