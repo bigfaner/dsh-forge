@@ -1,5 +1,8 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff prompt-sections 6.1、6.2）。
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff 6.1、6.2；
+// prompt-consolidation sp2a：未关联/起草/待评审三形态正文正本 prompts/*.md，期望文件 fixtures/prompts/）。
 // 断言一律落在渲染函数返回值上；成文位置的基目录由注入的目录查询缝供给（undefined = 不出成文位置行）。
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SPEC_STATE_SECTION_NAME,
@@ -13,6 +16,10 @@ import type { ForgeSpecState } from "../../host/collab/projection.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { SPEC_STATES, type SpecStatus } from "../../host/domain/status-machines.js";
 import type { SpecAnchorSnapshot } from "../../host/domain/specs/service.js";
+
+/** LF 归一读文件（md-inline 构建期内联同构口径），相对插件根。 */
+const HERE = join(import.meta.dirname, "..", "..");
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), "utf8").replace(/\r\n?/g, "\n").trimEnd();
 
 /** 告知正文（prompt-sections 第五节逐字）。 */
 const PENDING_ACCEPTANCE_BODY =
@@ -35,14 +42,10 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     expect(renderSpecStageSection(INACTIVE, undefined, SPECS_DIR)).toBe("");
   });
 
-  it("无锚（起步）→ 逐字取 prompt-sections 6.1：未关联 spec、首要任务、成文位置、slug 取值、可用工具", () => {
-    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).toBe([
-      "【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。",
-      `- 成文位置：${SPECS_DIR}\\<slug>\\spec.md`,
-      "- slug 取值：小写英文，连字符分词，概括需求主题，项目内唯一；成文前用 list_specs 查重。",
-      "- 可用工具：create_roadmap、create_milestone、create_spec、list_specs，在共识之后按需要使用。",
-      "接下来可做：就用户想法探索与追问，直至达成共识；用户点名已有 spec 时锚定它。等用户下令。",
-    ].join("\n"));
+  it("无锚（起步）→ 逐字等于期望文件（fixtures/prompts/spec-state-unlinked.expect.md）", () => {
+    const expected = readLf("tests/fixtures/prompts/spec-state-unlinked.expect.md")
+      .replace("<Spec 文档基目录>", `${SPECS_DIR}\\`);
+    expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).toBe(expected);
   });
 
   it("无锚（起步）→ 旧起步规则词汇零残留", () => {
@@ -52,16 +55,16 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     }
   });
 
-  it("无锚（起步）→ 基目录缺席时不出成文位置行，其余四行照出", () => {
+  it("无锚（起步）→ 基目录缺席时不出成文位置行，其余行照出", () => {
     const lines = renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined).split("\n");
-    expect(lines).toHaveLength(4);
     expect(lines.some((l) => l.startsWith("- 成文位置"))).toBe(false);
-    expect(lines[0]).toBe("【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。");
+    expect(lines[0]).toBe("【Spec 状态】当前未关联 spec。首要任务是澄清用户的真实需求。");
+    expect(lines.at(-1)).toBe("接下来可做：就用户的想法探索与追问，直到达成共识；用户点名已有 spec 时锚定它。等待用户指示。");
   });
 
-  it("无锚（起步）→ 基目录为 posix 拼写时分隔符随之为 /", () => {
+  it("无锚（起步）→ 文件名部分的分隔符随 md 正本字面（Windows 反斜杠），目录分隔符随基目录写法", () => {
     expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, "/repo/.forge/specs"))
-      .toContain("- 成文位置：/repo/.forge/specs/<slug>/spec.md");
+      .toContain("- 成文位置：/repo/.forge/specs/<slug>\\spec.md");
   });
 
   it("有锚 → 起步规则不注入", () => {
@@ -83,7 +86,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     expect(text.split("\n")).toHaveLength(3);
   });
 
-  it("draft（草稿）→ 段头后接成文规则，成文位置整条路径为真实值（prompt-sections 6.2）", () => {
+  it("draft（草稿）→ 段头后接成文规则（期望文件逐字），成文位置整条路径为真实值", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR);
     const lines = text.split("\n");
     expect(lines.slice(0, 3)).toEqual([
@@ -92,14 +95,9 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       "当前阶段：草稿（draft），自 2026-11-20 17:30 起；",
     ]);
     expect(lines.slice(3)).toEqual([
-      "【成文规则】缺一不成文：",
-      `- 成文位置：${SPECS_DIR}\\spec-review\\spec.md。`,
-      "- 用例图已与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
-      "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位 / Goals/AC 全集。",
-      "- AC 逐条原子：一条判据只承诺一件事、可独立判定、能指认证据；一致性检查已过。",
-      "- Goals/AC 全集随 create_spec 一次落库，禁散调补写。",
-      "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
-      "- 被驳回回到本阶段时，按驳回理由修订。",
+      ...readLf("tests/fixtures/prompts/spec-state-draft.expect.md")
+        .replace("<Spec 文档路径>", `${SPECS_DIR}\\spec-review\\spec.md`)
+        .split("\n"),
       "接下来可做：继续完善文档；用户要求送审后流转到待评审。等用户下令。",
     ]);
     expect(text).not.toContain("<slug>");
@@ -109,8 +107,8 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
   it("draft（草稿）→ 基目录缺席时不出成文位置行，其余照出", () => {
     const lines = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft")).split("\n");
     expect(lines[3]).toBe("【成文规则】缺一不成文：");
+    expect(lines[4]).toBe("");
     expect(lines.some((l) => l.includes("成文位置"))).toBe(false);
-    expect(lines).toHaveLength(11);
   });
 
   it("用例图规则只在 draft 成文规则内——其它阶段与无锚起步段不出现", () => {
@@ -126,7 +124,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
 
   it("awaiting_approval → 评审规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：");
+    expect(text).toContain("【评审规则】用户在问询弹框或对话里要求派评审时才执行。问询弹框里的选择，等同用户在消息里的明确指令。");
     expect(text).not.toContain("用户要求派专家评审时");
   });
 
@@ -137,7 +135,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     );
   });
 
-  it("awaiting_approval → 段头后接评审规则，仅用户要求派评审时生效（prompt-sections 6.3）", () => {
+  it("awaiting_approval → 段头后接评审规则（期望文件逐字）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
     const lines = text.split("\n");
     expect(lines.slice(0, 3)).toEqual([
@@ -146,10 +144,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       "当前阶段：待评审（awaiting_approval），自 2026-11-20 17:30 起；",
     ]);
     expect(lines.slice(3)).toEqual([
-      "【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：",
-      "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
-      "- 每个方面挑一位对口的专家，不按人头凑数。",
-      "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
+      ...readLf("tests/fixtures/prompts/spec-state-awaiting-approval.expect.md").split("\n"),
       "接下来可做：用户审阅后批准或驳回（驳回须附理由）；需要时派专家评审。等用户下令。",
     ]);
   });
@@ -218,11 +213,12 @@ describe("「接下来可做」由状态机边表推出（spec-stage-handoff 13�
     return lines[lines.length - 1]!;
   };
 
-  it("六阶段均以「接下来可做：…。等用户下令。」收尾，且全段恰有一处", () => {
+  it("六阶段均以「接下来可做：…」收尾，且全段恰有一处（无锚 = 等待用户指示，锚定态 = 等用户下令）", () => {
     for (const [state, anchor, label] of stages) {
       const text = renderSpecStageSection(state, anchor, SPECS_DIR);
+      const tailRegex = label === "无锚" ? /^接下来可做：.+。等待用户指示。$/ : /^接下来可做：.+。等用户下令。$/;
       expect(text.split("接下来可做："), label).toHaveLength(2);
-      expect(lastLineOf(state, anchor), label).toMatch(/^接下来可做：.+。等用户下令。$/);
+      expect(lastLineOf(state, anchor), label).toMatch(tailRegex);
     }
   });
 
@@ -281,7 +277,7 @@ describe("状态段不描述程序自动行为（spec-stage-handoff 13）", () =
 
   it("awaiting_approval 段：评审规则前提为弹框或消息中要求；不按 next.review 指令执行", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_approval"));
-    expect(text).toContain("用户在问询弹框或对话消息中要求派评审时即执行");
+    expect(text).toContain("用户在问询弹框或对话里要求派评审时才执行");
     for (const token of ["next.review", "next.design", "transition_spec", "dispatch", "【Spec 阶段】"]) {
       expect(text, `待评审段命中「${token}」`).not.toContain(token);
     }
@@ -390,7 +386,7 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
   it("无锚协作态 → 注入起步状态段且不查 spec 表；基目录缺席则无成文位置行", () => {
     const { text, queried } = buildSection({ logged: ACTIVE_NO_ANCHOR });
     expect(text).toContain("当前未关联 spec");
-    expect(text).toContain("首要任务是搞清楚用户的真实需求");
+    expect(text).toContain("首要任务是澄清用户的真实需求");
     expect(text).not.toContain("成文位置");
     expect(queried).toEqual([]);
   });
@@ -605,4 +601,30 @@ describe("forge:spec 段不再含「事实自己查，决策才问人」规则�
     expect(text).not.toContain("事实自己查");
     expect(text).not.toContain("决策才问人");
   });
+});
+
+// ─────────────────────────── 三形态 md 正本与期望文件（prompt-consolidation sp2a） ───────────────────────────
+
+describe("sp2a 三形态：prompts md 正本与期望文件同文（构建期内联产物 === md）", () => {
+  /** 三形态：md 文件 ↔ 期望文件同文（占位符原样保留，渲染期替换）。 */
+  const FORMS: ReadonlyArray<readonly [string, string]> = [
+    ["spec-state-unlinked", "未关联"],
+    ["spec-state-draft", "起草"],
+    ["spec-state-awaiting-approval", "待评审"],
+  ];
+
+  for (const [name, label] of FORMS) {
+    it(`${label}（${name}）`, async () => {
+      const md = readLf(`prompts/${name}.md`);
+      expect(md).toBe(readLf(`tests/fixtures/prompts/${name}.expect.md`));
+      const { SPEC_STATE_UNLINKED_MD, SPEC_STATE_DRAFT_MD, SPEC_STATE_AWAITING_APPROVAL_MD } =
+        await import("../../host/prompt/prompts.js");
+      const constantOf: Record<string, string> = {
+        "spec-state-unlinked": SPEC_STATE_UNLINKED_MD,
+        "spec-state-draft": SPEC_STATE_DRAFT_MD,
+        "spec-state-awaiting-approval": SPEC_STATE_AWAITING_APPROVAL_MD,
+      };
+      expect(constantOf[name]!.trim()).toBe(md);
+    });
+  }
 });

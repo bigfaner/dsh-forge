@@ -10,7 +10,7 @@
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import { specTiersDescription, type SpecAnchorSnapshot } from "../domain/specs/service.js";
 import { replacePromptPlaceholders } from "@dsh-forge/lib-api/prompt-placeholder";
-import { SPEC_COLLAB_MD } from "../prompt/prompts.js";
+import { SPEC_STATE_AWAITING_APPROVAL_MD, SPEC_STATE_DRAFT_MD, SPEC_STATE_UNLINKED_MD, SPEC_COLLAB_MD } from "../prompt/prompts.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import { SPEC_STAGE_LABELS, handoffsOf, type ForgeSpecState } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
@@ -129,20 +129,24 @@ function specDocPathOf(specsDir: string, slug: string): string {
   return `${specDirPathOf(specsDir, slug)}spec.md`;
 }
 
+/** 目录不可查时整行省略：滤除以给定前缀开头的行（成文位置行——不退回相对路径，兜底归装配方）。 */
+function omitLineOf(body: string, linePrefix: string): string {
+  return body.split("\n").filter((line) => !line.startsWith(linePrefix)).join("\n");
+}
+
 /**
- * 无锚起步状态段（prompt-sections 6.1 逐字）：当前未关联 spec、首要任务、成文位置
- * （slug 尚未生成，写作字面 <slug>）、slug 取值、一行可用工具。
+ * 无锚起步状态段（prompt-consolidation 目标文本）：正文正本 prompts/spec-state-unlinked.md
+ * （构建期内联，md 为唯一正本；本函数只做整行省略与占位符替换）。
+ * 占位符 <Spec 文档基目录> 取目录查询同源的绝对路径（行尾带分隔符）；<slug> 是写给 agent
+ * 看的字面写法（slug 尚未生成），不在值表内即原样保留。
  * 成文位置行仅在基目录可查时输出——无锚也要有成文位置：用户随时可能说「成文吧」。
  */
 function renderSpecStartSection(specsDir: SpecsDir): string {
-  const lines = ["【Spec 状态】当前未关联 spec。首要任务是搞清楚用户的真实需求。"];
-  if (specsDir !== undefined) lines.push(`- 成文位置：${specDocPathOf(specsDir, "<slug>")}`);
-  lines.push(
-    "- slug 取值：小写英文，连字符分词，概括需求主题，项目内唯一；成文前用 list_specs 查重。",
-    "- 可用工具：create_roadmap、create_milestone、create_spec、list_specs，在共识之后按需要使用。",
-    "接下来可做：就用户想法探索与追问，直至达成共识；用户点名已有 spec 时锚定它。等用户下令。",
-  );
-  return lines.join("\n");
+  let body = SPEC_STATE_UNLINKED_MD.trim();
+  if (specsDir === undefined) body = omitLineOf(body, "- 成文位置：");
+  return replacePromptPlaceholders(body, {
+    "Spec 文档基目录": specsDir === undefined ? "" : `${specsDir}${pathSepOf(specsDir)}`,
+  });
 }
 
 /** spec 设计产物目录路径（基目录 + slug + design，行尾带分隔符）。 */
@@ -271,29 +275,23 @@ function renderSpecStageBody(slug: string, specStatus: SpecStatus | undefined, s
   return lines.join("\n");
 }
 
-/** 各阶段规则行（不含「接下来可做」）。路径行仅在基目录可查时输出——不退回相对路径。 */
+/** 起草规则段：md 正本 + <Spec 文档路径> 占位符替换；基目录缺席时成文位置行整行省略。 */
+function draftRuleLinesOf(specsDir: SpecsDir, slug: string): string {
+  let body = SPEC_STATE_DRAFT_MD.trim();
+  if (specsDir === undefined) return omitLineOf(body, "- 成文位置：");
+  return replacePromptPlaceholders(body, { "Spec 文档路径": specDocPathOf(specsDir, slug) });
+}
+
+/** 各阶段规则行（不含「接下来可做」）。 */
 function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: SpecsDir): string[] {
   switch (specStatus) {
     case "draft":
-      return [
-        "【成文规则】缺一不成文：",
-        ...(specsDir === undefined
-          ? []
-          : [`- 成文位置：${specDocPathOf(specsDir, slug)}。`]),
-        "- 用例图已与用户逐项确认需求点，Spec 文档以该图开头；无外部使用者的 Spec 豁免；图写入前过 validate_mermaid。",
-        "- 五章齐备：用户旅程 / 方案 / 改动范围（file 粒度触点清单 + 复用核销结论）/ tiers 交付档位 / Goals/AC 全集。",
-        "- AC 逐条原子：一条判据只承诺一件事、可独立判定、能指认证据；一致性检查已过。",
-        "- Goals/AC 全集随 create_spec 一次落库，禁散调补写。",
-        "- 共识达成后按需要使用工具成文：单 Spec 档用 create_spec；验收需分批承载的大需求，用 create_roadmap 与 create_milestone。",
-        "- 被驳回回到本阶段时，按驳回理由修订。",
-      ];
+      // 正文正本 prompts/spec-state-draft.md（构建期内联）；<Spec 文档路径> 占位符取真实值；
+      // validate_mermaid 在场半句的条件追加归 prompt-consolidation sp3（本任务不含）。
+      return [draftRuleLinesOf(specsDir, slug)];
     case "awaiting_approval":
-      return [
-        "【评审规则】用户在问询弹框或对话消息中要求派评审时即执行；弹框里的选择等同用户的明确指令：",
-        "- 重点评审方面取用户勾选与提议，结合 spec 内容综合确定。",
-        "- 每个方面挑一位对口的专家，不按人头凑数。",
-        "- 评审结论在对话中汇总，不落盘；用户点名留档才留档。",
-      ];
+      // 正文正本 prompts/spec-state-awaiting-approval.md（构建期内联，无占位符无条件句）
+      return [SPEC_STATE_AWAITING_APPROVAL_MD.trim()];
     case "approved":
       return [
         "【设计与拆解规则】",
