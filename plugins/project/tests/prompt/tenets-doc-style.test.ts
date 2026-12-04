@@ -16,7 +16,7 @@ import {
   FORGE_DOC_STYLE_SECTION_ORDER,
   renderDocStyleSection,
 } from "../../host/prompt/doc-style.js";
-import { installProjectPromptSections } from "../../host/prompt/index.js";
+import { installProjectPromptSections, resolveTenetsFacts } from "../../host/prompt/index.js";
 import { TENETS_COMMUNICATION_MD, TENETS_DOC_LOCATIONS_MD, DOC_STYLE_MD } from "../../host/prompt/prompts.js";
 import {
   FORGE_DOC_STYLE_SECTION_NAME as DIRS_DOC_STYLE_NAME,
@@ -171,5 +171,91 @@ describe("installProjectPromptSections（官方 systemPrompt.section 正门装�
     const absent = installProjectPromptSections({ ...ctx, systemPrompt: undefined });
     expect(absent).toBeTypeOf("function");
     absent();
+  });
+
+  /** 目录事实可查装配桩：fake 目录键返回样本路径（workspaceRoot = Z:\proj\demo，Windows 分隔符） */
+  function resolvableCtx() {
+    const ws = join("Z:", "proj", "demo");
+    const anchors = [
+      { dirKey: "project.docs_dir", dir: join(ws, ".forge", "docs") },
+      { dirKey: "project.probes_dir", dir: join(ws, ".forge", "probes") },
+      { dirKey: "project.spikes_dir", dir: join(ws, ".forge", "spikes") },
+      { dirKey: "project.tmp_dir", dir: join(ws, ".forge", "tmp") },
+    ];
+    const specDirEntry = {
+      description: "规格目录",
+      deps: ["workspaceRoot"],
+      params: ["slug"],
+      resolve: (deps: { workspaceRoot: string }, params: { slug: string }): string =>
+        join(deps.workspaceRoot, ".forge", "specs", params.slug),
+    };
+    const base = stubCtx();
+    const ctx = {
+      ...base.ctx,
+      reflect: {
+        props: { "dirKeys.spec": true },
+        get(name: string) {
+          if (name === "forge.projectResolution") return () => ({ resolveProject: async () => ({ projectId: "p1", isGit: true }) });
+          if (name === "forge.dirFacts") return () => ({ listAnchors: async () => anchors });
+          if (name === "dirKeys.spec") return { "spec.dir": specDirEntry };
+          return undefined;
+        },
+      },
+    };
+    return { ctx, ws, sections: base.sections, listeners: base.listeners };
+  }
+
+  describe("目录事实可查（fake 目录键样本路径——prompt-consolidation/pr3a）", () => {
+    it("resolveTenetsFacts：文档根与四目录 = 绝对路径（行尾分隔符随样本路径）", async () => {
+      const { ctx, ws } = resolvableCtx();
+      const facts = await resolveTenetsFacts(ctx, join(ws, "ws-a"));
+      expect(facts).toEqual({
+        isGit: true,
+        dirs: {
+          docsRoot: join(ws, ".forge") + "\\",
+          specsBase: join(ws, ".forge", "specs") + "\\",
+          probes: join(ws, ".forge", "probes") + "\\",
+          spikes: join(ws, ".forge", "spikes") + "\\",
+          tmp: join(ws, ".forge", "tmp") + "\\",
+          roundtables: join(ws, ".forge", "roundtables") + "\\",
+        },
+      });
+    });
+
+    it("waterfall：tenets 段文档根与四目录均绝对路径，不含 .forge/ 相对根记法；分隔符随样本路径", async () => {
+      const { ctx, ws, sections, listeners } = resolvableCtx();
+      installProjectPromptSections(ctx);
+      const listener = listeners["system-prompt/assemble"]![0] as (
+        assembly: { sections: { name: string; text: string }[] },
+        context: unknown,
+        next: () => Promise<unknown>,
+      ) => Promise<unknown>;
+      const assembly = { sections: sections.map((s) => ({ name: s.name, text: (s.text as () => string)() })) };
+      await listener(assembly, { agent: { session: { header: { cwd: join(ws, "ws-a") } } } }, async () => "settled");
+      const tenets = assembly.sections.find((s) => s.name === "forge:tenets")!.text;
+      expect(tenets).toContain(`文档根：${join(ws, ".forge")}\\`);
+      expect(tenets).toContain(`${join(ws, ".forge", "specs")}\\{slug}\\spec.md`);
+      expect(tenets).toContain(`${join(ws, ".forge", "probes")}\\`);
+      expect(tenets).toContain(`${join(ws, ".forge", "spikes")}\\`);
+      expect(tenets).toContain(`${join(ws, ".forge", "tmp")}\\`);
+      expect(tenets).toContain(`${join(ws, ".forge", "roundtables")}\\{slug}\\`);
+      expect(tenets).not.toContain(".forge/");
+      expect(tenets).not.toContain("以上目录的绝对路径经 forge_dirs 查询");
+    });
+
+    it("waterfall：doc-style 段 ADR 落点 = 含真实项目根的绝对路径", async () => {
+      const { ctx, ws, sections, listeners } = resolvableCtx();
+      installProjectPromptSections(ctx);
+      const listener = listeners["system-prompt/assemble"]![0] as (
+        assembly: { sections: { name: string; text: string }[] },
+        context: unknown,
+        next: () => Promise<unknown>,
+      ) => Promise<unknown>;
+      const assembly = { sections: sections.map((s) => ({ name: s.name, text: (s.text as () => string)() })) };
+      await listener(assembly, { agent: { session: { header: { cwd: join(ws, "ws-a") } } } }, async () => "settled");
+      const docStyle = assembly.sections.find((s) => s.name === "forge:doc-style")!.text;
+      expect(docStyle).toContain(`落 ${join(ws, ".forge", "adr")}\\YYYY-MM-DD-{slug}.md，进 git`);
+      expect(docStyle).not.toContain(".forge/adr/");
+    });
   });
 });

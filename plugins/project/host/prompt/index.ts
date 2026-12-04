@@ -9,12 +9,11 @@
 import { dirname, join } from "node:path";
 import {
   collectDeclaredDirKeys,
+  declaredEntryOf,
   mergeDeclarations,
-  resolveDeclaredDirs,
   type DirKeysPullDiagFace,
   type ReflectDeclarePullFace,
 } from "../dirs/anchors.js";
-import type { ForgeDirSources } from "@dsh-forge/lib-path";
 import {
   FORGE_TENETS_SECTION_NAME,
   FORGE_TENETS_SECTION_ORDER,
@@ -129,15 +128,20 @@ export async function resolveTenetsFacts(ctx: unknown, cwd: string | undefined, 
         return dir;
       };
       // 工作区分区键均为 {workspaceRoot}/.forge/<段>——文档根取 project.docs_dir 父目录，
-      // 工作区根再取上一级；spec.dir 经当次声明注册表带参解析（slug = {slug} 占位写法）后
-      // dirname 去 slug 段（与 forge_resolve_path 同一 resolve，天然同源）。
+      // 工作区根再取上一级；spec.dir 经当次声明注册表取条目后直接 resolve（slug = {slug}
+      // 占位写法，dirname 去 slug 段；与 forge_resolve_path 同一条目 resolve，天然同源——
+      // 不走 resolveForgeDirs 整表解析：其参数合法性校验拒绝 {slug} 占位写法）。
       const docsDir = dirOf("project.docs_dir");
       const sep = sepOf(docsDir);
       const docsRootRaw = dirname(docsDir);
       const reflect = (ctx as { reflect?: unknown }).reflect as ReflectDeclarePullFace | undefined;
-      const sources: ForgeDirSources = { dshHome: "", projectRoot: "", workspaceRoot: dirname(docsRootRaw) };
-      const specDir = resolveDeclaredDirs(mergeDeclarations(collectDeclaredDirKeys(reflect)), sources, { slug: "{slug}" })["spec.dir"];
-      if (typeof specDir !== "string" || specDir === "") throw new Error("目录键 spec.dir 缺席");
+      const specEntry = declaredEntryOf(mergeDeclarations(collectDeclaredDirKeys(reflect)), "spec.dir");
+      if (specEntry === undefined) throw new Error("目录键 spec.dir 缺席");
+      const specDir = (specEntry.resolve as (deps: Record<string, string>, params: Record<string, string>) => string)(
+        { workspaceRoot: dirname(docsRootRaw) },
+        { slug: "{slug}" },
+      );
+      if (typeof specDir !== "string" || specDir === "") throw new Error("目录键 spec.dir 解析为空");
       facts.dirs = {
         docsRoot: docsRootRaw + sep,
         specsBase: dirname(specDir) + sep,
