@@ -1,5 +1,6 @@
 // 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff 6.1、6.2；
-// prompt-consolidation sp2a：未关联/起草/待评审三形态正文正本 prompts/*.md，期望文件 fixtures/prompts/）。
+// prompt-consolidation sp2a：未关联/起草/待评审三形态正文正本 prompts/*.md，期望文件 fixtures/prompts/；
+// sp2b：已批准/实现中/待验收三形态同上）。
 // 断言一律落在渲染函数返回值上；成文位置的基目录由注入的目录查询缝供给（undefined = 不出成文位置行）。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -131,7 +132,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
   it("approved → 设计规则前提含问询弹框，弹框选择等同明确指令（bug 6996ce2e）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     expect(text).toContain(
-      "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
+      "- 用户在问询弹框或对话里要求做设计时才执行。问询弹框里的选择，等同用户在消息里的明确指令。做设计走 to-design 技能，范围按 spec 内容与档位确定，细节向用户追问",
     );
   });
 
@@ -149,42 +150,43 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     ]);
   });
 
-  it("approved → 设计与拆解规则：执行任务由用户明确指示；设计产物路径为 design 子目录绝对路径（prompt-sections 6.4）", () => {
+  it("approved → 设计与拆解规则（期望文件逐字），设计产物路径为 design 子目录绝对路径（prompt-sections 6.4）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"), SPECS_DIR);
     const lines = text.split("\n");
+    expect(lines.slice(0, 3)).toEqual([
+      "【Spec 状态】当前锚 spec-review；",
+      "属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；",
+      "当前阶段：已批准（approved），自 2026-11-20 17:30 起；",
+    ]);
     expect(lines.slice(3)).toEqual([
-      "【设计与拆解规则】",
-      "- **核心原则——最小必要**：只设计当前 spec 的 AC 所要求的东西，不为假想的将来预留，避免过度设计；好的设计必定优雅且简洁。",
-      "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
-      "- 设计站在使用方与调用方的角度：ui 档位出 ui-usage.md，api 档位出 api-usage.md（使用方式文档），以此检验设计好不好用。",
-      `- 设计产物落 ${SPECS_DIR}\\spec-review\\design\\（必出：design.md、ui-usage.md（ui 档位）、api-usage.md（api 档位）；其余产物经用户确认后在委派简报中写明）。`,
-      "- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。",
-      "- 拆解任务用 to-tasks 技能。",
-      "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
+      ...readLf("tests/fixtures/prompts/spec-state-approved.expect.md")
+        .replace("<设计目录>", `${SPECS_DIR}\\spec-review\\design\\`)
+        .split("\n"),
       "接下来可做：做设计；拆解任务；拆解后由用户指示是否执行任务。等用户下令。",
     ]);
+    expect(text).not.toContain("<设计目录>");
   });
 
-  it("approved → 基目录缺席时不出设计产物路径行，不退回相对路径", () => {
+  it("approved → 基目录缺席时不出设计产物落点行，不退回相对路径", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
-    expect(text).not.toContain("设计产物落");
+    expect(text).not.toContain("设计产物放");
     expect(text).not.toContain("design/");
-    expect(text).toContain("- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。");
-    expect(text).toContain("- 拆解任务用 to-tasks 技能。");
+    expect(text).toContain("- 设计收尾按档位逐项核对产物，缺项不算完成");
+    expect(text).toContain("- 拆解任务用 to-tasks 技能");
   });
 
   it("in_progress → 规则只指向任务循环，不含任务循环规则（prompt-sections 6.5）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("in_progress"));
     expect(text.split("\n").slice(3)).toEqual([
-      "本阶段由任务循环推进，其规则见任务循环的提示段，此处不重述。",
+      ...readLf("tests/fixtures/prompts/spec-state-in-progress.expect.md").split("\n"),
       "接下来可做：继续、暂停或停止任务循环；全部 Goal 完成后进入待验收。等用户下令。",
     ]);
   });
 
-  it("awaiting_acceptance → 验收规则（prompt-sections 6.6）", () => {
+  it("awaiting_acceptance → 验收规则（期望文件逐字，prompt-sections 6.6）", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("awaiting_acceptance"));
     expect(text.split("\n").slice(3)).toEqual([
-      "【验收规则】呈交 AC 投影与提交清单，不做新改动。",
+      ...readLf("tests/fixtures/prompts/spec-state-awaiting-acceptance.expect.md").split("\n"),
       "接下来可做：用户验收通过或退回（退回须附理由）。等用户下令。",
     ]);
   });
@@ -264,9 +266,9 @@ describe("状态段不描述程序自动行为（spec-stage-handoff 13）", () =
     }
   });
 
-  it("in_progress 段含「见任务循环」指向，不含 run_dag_tasks / review_goal", () => {
+  it("in_progress 段含 forge:task-loop 段指向，不含 run_dag_tasks / review_goal", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("in_progress"));
-    expect(text).toContain("见任务循环");
+    expect(text).toContain("forge:task-loop 段");
     expect(text).not.toContain("run_dag_tasks");
     expect(text).not.toContain("review_goal");
   });
@@ -623,6 +625,32 @@ describe("sp2a 三形态：prompts md 正本与期望文件同文（构建期内
         "spec-state-unlinked": SPEC_STATE_UNLINKED_MD,
         "spec-state-draft": SPEC_STATE_DRAFT_MD,
         "spec-state-awaiting-approval": SPEC_STATE_AWAITING_APPROVAL_MD,
+      };
+      expect(constantOf[name]!.trim()).toBe(md);
+    });
+  }
+});
+
+// ─────────────────────────── sp2b 三形态 md 正本与期望文件（prompt-consolidation sp2b） ───────────────────────────
+
+describe("sp2b 三形态：prompts md 正本与期望文件同文（构建期内联产物 === md）", () => {
+  /** 三形态：md 文件 ↔ 期望文件同文（占位符原样保留，渲染期替换）。 */
+  const FORMS: ReadonlyArray<readonly [string, string]> = [
+    ["spec-state-approved", "已批准"],
+    ["spec-state-in-progress", "实现中"],
+    ["spec-state-awaiting-acceptance", "待验收"],
+  ];
+
+  for (const [name, label] of FORMS) {
+    it(`${label}（${name}）`, async () => {
+      const md = readLf(`prompts/${name}.md`);
+      expect(md).toBe(readLf(`tests/fixtures/prompts/${name}.expect.md`));
+      const { SPEC_STATE_APPROVED_MD, SPEC_STATE_IN_PROGRESS_MD, SPEC_STATE_AWAITING_ACCEPTANCE_MD } =
+        await import("../../host/prompt/prompts.js");
+      const constantOf: Record<string, string> = {
+        "spec-state-approved": SPEC_STATE_APPROVED_MD,
+        "spec-state-in-progress": SPEC_STATE_IN_PROGRESS_MD,
+        "spec-state-awaiting-acceptance": SPEC_STATE_AWAITING_ACCEPTANCE_MD,
       };
       expect(constantOf[name]!.trim()).toBe(md);
     });

@@ -10,7 +10,15 @@
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import { specTiersDescription, type SpecAnchorSnapshot } from "../domain/specs/service.js";
 import { replacePromptPlaceholders } from "@dsh-forge/lib-api/prompt-placeholder";
-import { SPEC_STATE_AWAITING_APPROVAL_MD, SPEC_STATE_DRAFT_MD, SPEC_STATE_UNLINKED_MD, SPEC_COLLAB_MD } from "../prompt/prompts.js";
+import {
+  SPEC_COLLAB_MD,
+  SPEC_STATE_APPROVED_MD,
+  SPEC_STATE_AWAITING_ACCEPTANCE_MD,
+  SPEC_STATE_AWAITING_APPROVAL_MD,
+  SPEC_STATE_DRAFT_MD,
+  SPEC_STATE_IN_PROGRESS_MD,
+  SPEC_STATE_UNLINKED_MD,
+} from "../prompt/prompts.js";
 import type { SpecAssembleContext, SpecPromptSection } from "../faces.js";
 import { SPEC_STAGE_LABELS, handoffsOf, type ForgeSpecState } from "./projection.js";
 import type { PendingSpecIntents } from "./pending.js";
@@ -282,6 +290,13 @@ function draftRuleLinesOf(specsDir: SpecsDir, slug: string): string {
   return replacePromptPlaceholders(body, { "Spec 文档路径": specDocPathOf(specsDir, slug) });
 }
 
+/** 已批准规则段：md 正本 + <设计目录> 占位符替换；基目录缺席时设计产物落点行整行省略（沿用现行为）。 */
+function approvedRuleLinesOf(specsDir: SpecsDir, slug: string): string {
+  let body = SPEC_STATE_APPROVED_MD.trim();
+  if (specsDir === undefined) return omitLineOf(body, "- 设计产物放 ");
+  return replacePromptPlaceholders(body, { "设计目录": designDirPathOf(specsDir, slug) });
+}
+
 /** 各阶段规则行（不含「接下来可做」）。 */
 function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: SpecsDir): string[] {
   switch (specStatus) {
@@ -293,23 +308,15 @@ function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: Spec
       // 正文正本 prompts/spec-state-awaiting-approval.md（构建期内联，无占位符无条件句）
       return [SPEC_STATE_AWAITING_APPROVAL_MD.trim()];
     case "approved":
-      return [
-        "【设计与拆解规则】",
-        "- **核心原则——最小必要**：只设计当前 spec 的 AC 所要求的东西，不为假想的将来预留，避免过度设计；好的设计必定优雅且简洁。",
-        "- 用户在问询弹框或对话消息中要求做设计时即执行，弹框里的选择等同用户的明确指令；做设计走 to-design 技能，范围按 spec 内容与 tier 决定，细节向用户追问。",
-        "- 设计站在使用方与调用方的角度：ui 档位出 ui-usage.md，api 档位出 api-usage.md（使用方式文档），以此检验设计好不好用。",
-        // 设计产物目录 = spec 文档目录下的 design 子目录（绝对路径）
-        ...(specsDir === undefined
-          ? []
-          : [`- 设计产物落 ${designDirPathOf(specsDir, slug)}（必出：design.md、ui-usage.md（ui 档位）、api-usage.md（api 档位）；其余产物经用户确认后在委派简报中写明）。`]),
-        "- 设计收尾须复核产物：按档位逐项核对上列产物已生成，缺项不算完成。",
-        "- 拆解任务用 to-tasks 技能。",
-        "- 是否执行任务由用户明确指示，未得到指示不启动任务循环。",
-      ];
+      // 正文正本 prompts/spec-state-approved.md（构建期内联）；<设计目录> 占位符取真实值
+      // （设计产物目录 = spec 文档目录下的 design 子目录，绝对路径）
+      return [approvedRuleLinesOf(specsDir, slug)];
     case "in_progress":
-      return ["本阶段由任务循环推进，其规则见任务循环的提示段，此处不重述。"];
+      // 正文正本 prompts/spec-state-in-progress.md（构建期内联，无占位符无条件句）
+      return [SPEC_STATE_IN_PROGRESS_MD.trim()];
     case "awaiting_acceptance":
-      return ["【验收规则】呈交 AC 投影与提交清单，不做新改动。"];
+      // 正文正本 prompts/spec-state-awaiting-acceptance.md（构建期内联，无占位符无条件句）
+      return [SPEC_STATE_AWAITING_ACCEPTANCE_MD.trim()];
     case "completed":
       return ["本 spec 已冻结，不改、不再拆解；后续需求另起 Spec。"];
   }
