@@ -19,6 +19,9 @@
     "../spec/host/forge-dirs.d.ts",
     "../spec/host/remote-error-codes.d.ts",
     "../task-loop/host/forge-dirs.d.ts",
-    "../task-loop/host/remote-error-codes.d.ts"
+    "../task-loop/host/remote-error-codes.d.ts",
+    "../spec/host/prompt/md-modules.d.ts",
+    "../task-loop/host/prompt/md-modules.d.ts",
+    "../knowledge/host/prompt/md-modules.d.ts"
   ]
 }

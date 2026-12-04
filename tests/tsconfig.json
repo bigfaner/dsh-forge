@@ -12,5 +12,10 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  "files": [
+    "../plugins/spec/host/prompt/md-modules.d.ts",
+    "../plugins/task-loop/host/prompt/md-modules.d.ts",
+    "../plugins/knowledge/host/prompt/md-modules.d.ts"
+  ]
 }
