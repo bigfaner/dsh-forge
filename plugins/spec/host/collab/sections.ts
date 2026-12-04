@@ -110,6 +110,11 @@ export interface SpecCollabSectionDeps {
   readonly queryAnchor: SpecAnchorQuery;
   /** 目录查询缝：按会话 cwd 现查 Spec 文档基目录（每步现查零缓存）；缺席或返回 undefined = 不出成文位置行。 */
   readonly specsDirOf?: (cwd: string | undefined) => SpecsDir;
+  /**
+   * validate_mermaid 工具在场性缝（官方 tools 面按名现查——每次求值期调用零缓存，AGENTS 1.6；
+   * 返回/抛错按缺席处理）。缺席缝 = 按工具缺席（半句不出现）。
+   */
+  readonly mermaidToolPresent?: () => boolean;
 }
 
 /** forge:spec-state 段名（状态段头 + 当前阶段规则）。 */
@@ -138,6 +143,15 @@ function specDirPathOf(specsDir: string, slug: string): string {
 function specDocPathOf(specsDir: string, slug: string): string {
   return `${specDirPathOf(specsDir, slug)}spec.md`;
 }
+
+/**
+ * validate_mermaid 在场半句（prompt-consolidation 条件句——起草「用例图」条目尾，
+ * 工具在场才追加；文本不进 md，由渲染函数按在场性拼接）。
+ */
+const MERMAID_PRESENT_SUFFIX = "；图写入前先过 validate_mermaid";
+
+/** 用例图条目行前缀（draft 成文规则——半句只追加到这一行）。 */
+const USE_CASE_LINE_PREFIX = "- 用例图";
 
 /** 目录不可查时整行省略：滤除以给定前缀开头的行（成文位置行——不退回相对路径，兜底归装配方）。 */
 function omitLineOf(body: string, linePrefix: string): string {
@@ -222,10 +236,11 @@ export function renderSpecStageSection(
   anchor: SpecAnchorSnapshot | undefined,
   specsDir: SpecsDir = undefined,
   pendingAcceptance: readonly string[] = [],
+  mermaidToolPresent = false,
 ): string {
   const notice = renderPendingAcceptanceNotice(pendingAcceptance);
   if (!state.active) return notice;
-  const stage = renderCollabStageSection(state, anchor, specsDir);
+  const stage = renderCollabStageSection(state, anchor, specsDir, mermaidToolPresent);
   return notice === "" ? stage : `${notice}\n${stage}`;
 }
 
@@ -234,11 +249,12 @@ function renderCollabStageSection(
   state: ForgeSpecState,
   anchor: SpecAnchorSnapshot | undefined,
   specsDir: SpecsDir,
+  mermaidToolPresent: boolean,
 ): string {
   if (state.slug === null) return renderSpecStartSection(specsDir);
   // 有锚：段头恒出（查不到 = 仅失效一行）；规则部分按阶段取，拼在段头之后
   const header = renderSpecStatusHeader(state.slug, anchor);
-  const body = renderSpecStageBody(state.slug, anchor?.specStatus, specsDir);
+  const body = renderSpecStageBody(state.slug, anchor?.specStatus, specsDir, mermaidToolPresent);
   return body === "" ? header : `${header}\n${body}`;
 }
 
@@ -273,18 +289,32 @@ function pendingAcceptanceOf(handoffs: readonly string[], querySpec: SpecStatusQ
  * 拆解规则 / in_progress 指向任务循环 / awaiting_acceptance 验收规则 / completed 冻结规则。
  * 状态不在边表内 → 空串（只出段头）。
  */
-function renderSpecStageBody(slug: string, specStatus: SpecStatus | undefined, specsDir: SpecsDir): string {
+function renderSpecStageBody(
+  slug: string,
+  specStatus: SpecStatus | undefined,
+  specsDir: SpecsDir,
+  mermaidToolPresent: boolean,
+): string {
   if (specStatus === undefined || !(specStatus in SPEC_STATES.states)) return "";
-  const lines = specStageRuleLines(slug, specStatus, specsDir);
+  const lines = specStageRuleLines(slug, specStatus, specsDir, mermaidToolPresent);
   lines.push(renderNextActions(specStatus));
   return lines.join("\n");
 }
 
-/** 起草规则段：md 正本 + <Spec 文档路径> 占位符替换；基目录缺席时成文位置行整行省略。 */
-function draftRuleLinesOf(specsDir: SpecsDir, slug: string): string {
+/**
+ * 起草规则段：md 正本 + <Spec 文档路径> 占位符替换；基目录缺席时成文位置行整行省略。
+ * validate_mermaid 在场（prompt-consolidation sp3——每次求值期经在场性缝现查的布尔给入）时，
+ * 「用例图」条目尾追加半句；缺席缝/缺席 = 原行不变。
+ */
+function draftRuleLinesOf(specsDir: SpecsDir, slug: string, mermaidToolPresent: boolean): string {
   let body = SPEC_STATE_DRAFT_MD.trim();
-  if (specsDir === undefined) return omitLineOf(body, "- 成文位置：");
-  return replacePromptPlaceholders(body, { "Spec 文档路径": specDocPathOf(specsDir, slug) });
+  if (specsDir === undefined) body = omitLineOf(body, "- 成文位置：");
+  else body = replacePromptPlaceholders(body, { "Spec 文档路径": specDocPathOf(specsDir, slug) });
+  if (!mermaidToolPresent) return body;
+  return body
+    .split("\n")
+    .map((line) => (line.startsWith(USE_CASE_LINE_PREFIX) ? `${line}${MERMAID_PRESENT_SUFFIX}` : line))
+    .join("\n");
 }
 
 /** 已批准规则段：md 正本 + <设计目录> 占位符替换；基目录缺席时设计产物落点行整行省略（沿用现行为）。 */
@@ -295,12 +325,12 @@ function approvedRuleLinesOf(specsDir: SpecsDir, slug: string): string {
 }
 
 /** 各阶段规则行（不含「接下来可做」）。 */
-function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: SpecsDir): string[] {
+function specStageRuleLines(slug: string, specStatus: SpecStatus, specsDir: SpecsDir, mermaidToolPresent: boolean): string[] {
   switch (specStatus) {
     case "draft":
       // 正文正本 prompts/spec-state-draft.md（构建期内联）；<Spec 文档路径> 占位符取真实值；
-      // validate_mermaid 在场半句的条件追加归 prompt-consolidation sp3（本任务不含）。
-      return [draftRuleLinesOf(specsDir, slug)];
+      // validate_mermaid 在场半句按求值期现查的在场性条件追加（prompt-consolidation sp3）。
+      return [draftRuleLinesOf(specsDir, slug, mermaidToolPresent)];
     case "awaiting_approval":
       // 正文正本 prompts/spec-state-awaiting-approval.md（构建期内联，无占位符无条件句）
       return [SPEC_STATE_AWAITING_APPROVAL_MD.trim()];
@@ -354,8 +384,20 @@ export function specStageSectionText(
   const cwd = sessionCwdOf(context);
   // 交接标记只存在于日志折叠态（挂起意图不携带）——取 logged 而非叠加读结果
   const pendingAcceptance = pendingAcceptanceOf(handoffsOf(logged), deps.querySpec);
-  if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir, pendingAcceptance);
-  return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir, pendingAcceptance);
+  // validate_mermaid 在场性每次求值期现查零缓存（缝抛/缺席 = 按缺席，fail-soft 不阻渲染）
+  const mermaidPresent = mermaidPresentOf(deps);
+  if (state.slug === null) return renderSpecStageSection(state, undefined, specsDir, pendingAcceptance, mermaidPresent);
+  return renderSpecStageSection(state, deps.queryAnchor(state.slug, cwd), specsDir, pendingAcceptance, mermaidPresent);
+}
+
+/** validate_mermaid 在场性现查（缝缺席/抛错 = 按缺席——检测结果零缓存，AGENTS 1.6）。 */
+function mermaidPresentOf(deps: SpecCollabSectionDeps): boolean {
+  if (deps.mermaidToolPresent === undefined) return false;
+  try {
+    return deps.mermaidToolPresent() === true;
+  } catch {
+    return false;
+  }
 }
 
 /** 官方 PromptAssembly 消费子面（system-prompt/assemble waterfall 载荷——sections 可变） */

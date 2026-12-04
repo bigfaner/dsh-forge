@@ -119,6 +119,29 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     }
   });
 
+  it("validate_mermaid 在场（第五参 true）→ draft 用例图条目尾追加半句，其余行逐字不变", () => {
+    const absent = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR);
+    const present = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR, [], true);
+    const absentLines = absent.split("\n");
+    const presentLines = present.split("\n");
+    expect(presentLines).toHaveLength(absentLines.length);
+    const idx = presentLines.findIndex((l) => l.startsWith("- 用例图"));
+    expect(idx).toBeGreaterThan(0);
+    expect(presentLines[idx]).toBe(`${absentLines[idx]}；图写入前先过 validate_mermaid`);
+    for (let i = 0; i < presentLines.length; i++) {
+      if (i !== idx) expect(presentLines[i], `行 ${i}`).toBe(absentLines[i]);
+    }
+    expect(present.split("validate_mermaid")).toHaveLength(2); // 恰一次
+  });
+
+  it("validate_mermaid 缺席（缺省与显式 false）→ 半句不出现", () => {
+    for (const flag of [undefined, false] as const) {
+      const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("draft"), SPECS_DIR, [], flag);
+      expect(text).not.toContain("validate_mermaid");
+      expect(text).not.toContain("图写入前先过");
+    }
+  });
+
   it("成文门槛清单只在 draft：无锚起步段不出「缺一不成文」", () => {
     expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR)).not.toContain("缺一不成文");
   });
@@ -340,6 +363,30 @@ describe("renderStageSectionInto（waterfall 重渲染——按已 await 的目�
     const empty = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: "" }] };
     renderStageSectionInto(empty, deps, context, SPECS_DIR);
     expect(empty.sections[0]!.text).toBe("");
+  });
+
+  it("mermaidToolPresent 缝：求值期现查零缓存——在场 → 缺席 → 在场沿翻转即读当前值；缝抛 = 按缺席", () => {
+    let present = true;
+    let shouldThrow = false;
+    const deps = {
+      ...depsOf(ACTIVE_ANCHOR),
+      mermaidToolPresent: () => {
+        if (shouldThrow) throw new Error("seam gone");
+        return present;
+      },
+    };
+    const draftLineOf = (): string => {
+      const assembly = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: makeSpecStageSection(deps).text(context) }] };
+      renderStageSectionInto(assembly, deps, context, SPECS_DIR);
+      return assembly.sections[0]!.text.split("\n").find((l) => l.startsWith("- 用例图"))!;
+    };
+    expect(draftLineOf().endsWith("；图写入前先过 validate_mermaid")).toBe(true);
+    present = false;
+    expect(draftLineOf().endsWith("；图写入前先过 validate_mermaid")).toBe(false);
+    present = true;
+    expect(draftLineOf().endsWith("；图写入前先过 validate_mermaid")).toBe(true);
+    shouldThrow = true;
+    expect(draftLineOf().endsWith("；图写入前先过 validate_mermaid")).toBe(false);
   });
 });
 

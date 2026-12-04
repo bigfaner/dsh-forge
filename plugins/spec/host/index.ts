@@ -113,6 +113,8 @@ interface SpecPluginCtx {
   /** 官方 dsh tools 注册缝（单装工具族注册正门——inject 名单显式声明，缺席 = 零注册降级） */
   readonly tools?: {
     register?(definition: unknown): () => void
+    /** 按注册名取 tool 定义（官方 get(name, scope?)——缺席/未注册 = undefined；在场性现查用） */
+    get?(name: string): unknown
   }
   /** 宿主事件总线订阅面（internal/service 迟到补偿挂点；缺席 = 补偿通道降级跳过） */
   readonly on?: ((event: string, listener: (...args: unknown[]) => unknown) => () => unknown) | undefined
@@ -266,6 +268,26 @@ function toolsFaceOf(ctx: unknown): SpecPluginCtx["tools"] | undefined {
     return face !== null && typeof face === "object" ? face : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * validate_mermaid 工具注册名（markdown-kit 提供方——字面量本地单源，插件间零 import：
+ * 在场性判据只认官方 tools 面按名取用的结果，不依赖提供方包）。
+ */
+const MERMAID_VALIDATE_TOOL_NAME = "validate_mermaid"
+
+/**
+ * validate_mermaid 工具在场性现查（官方 tools 面按名取用——每次调用期重求值零缓存，
+ * AGENTS 1.6；tools 缝/get 缺席、查询抛 = 按缺席 false，fail-soft 不外抛）。
+ */
+function mermaidToolPresentOf(ctx: unknown): boolean {
+  try {
+    const get = toolsFaceOf(ctx)?.get
+    if (typeof get !== "function") return false
+    return get.call(toolsFaceOf(ctx), MERMAID_VALIDATE_TOOL_NAME) !== undefined
+  } catch {
+    return false
   }
 }
 
@@ -838,6 +860,9 @@ function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginCo
         stateOf: collab.stateOf,
         querySpec: (slug) => querySpecStatusBridge(services, slug),
         queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
+        // validate_mermaid 在场性缝：官方 tools 面按名现查（每次求值期调用零缓存，AGENTS 1.6；
+        // tools 缝缺席/查询抛 = 按缺席 fail-soft——半句不出现，不阻渲染）。
+        mermaidToolPresent: () => mermaidToolPresentOf(ctx),
       }
       // 生产装配不注入 specsDirOf：同步 text 回调不发异步请求，成文位置基目录由
       // waterfall 按 await 后的目录事实重渲染时给入。
