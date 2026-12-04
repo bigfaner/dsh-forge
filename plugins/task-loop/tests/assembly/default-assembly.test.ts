@@ -146,8 +146,8 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     harness.registry.awaitHandling(record);
     const text = renderInjection(OWNER, harness.registry);
     expect(text).toContain("【任务循环·挂起】rebuild-suspend");
-    // 重建径（verb=suspend）状态行换写「进程重启，循环不可续跑」（1.8——S3_REBUILT_SUSPEND_STATUS_LINE）
-    expect(text).toContain("循环受阻——进程重启，循环不可续跑。");
+    // 重建径（verb=suspend）状态行换写「进程重启后循环无法续跑」（prompt-consolidation——S3_REBUILT_SUSPEND_STATUS_LINE）
+    expect(text).toContain("循环受阻——进程重启后循环无法续跑");
     expect(text).toContain("任务级：rebuild-suspend/1.1");
     harness.services.dispose();
   });

@@ -23,7 +23,7 @@ import {
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from '../../host/prompt/prompts.js'
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from '../../host/prompt/prompts.js'
 
 const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
@@ -390,18 +390,10 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
     },
   })
 
-  it('循环级组：标题【任务循环·挂起】+ 进度/状态（已阻塞总数）/处置/取证/续跑五行（场景总表 S3 逐字）', () => {
+  it('S3 循环级 + 任务级全量：渲染结果逐字等于期望文件（fixtures/prompts/loop-deadlock.expect.md）；内联常量 === md 正本', () => {
     const text = renderStateSection(record, 'suspended', extras())
-    const expected = [
-      '【任务循环·挂起】dispatch-loop-hardening',
-      '循环级',
-      '- 进度: 已完成 5 · 待处理 0 · 已阻塞 3',
-      '- 状态: 循环受阻——无可执行任务，已阻塞任务 3 个。',
-      '- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。',
-      '- 取证: 逐个任务用 query_task 查执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。',
-      '- 续跑: dispatch_task(slug="dispatch-loop-hardening", resume=true)',
-    ]
-    expect(text.split('\n').slice(0, expected.length)).toEqual(expected)
+    expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-deadlock.expect.md')))
+    expect(LOOP_DEADLOCK_MD).toBe(readLf(join('prompts', 'loop-deadlock.md')))
   })
 
   it('任务级组：每个已阻塞任务一组，六项信息格式同 S2（逐任务取 blockedByTask），缺席项整行省略', () => {
@@ -420,16 +412,17 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
       '- 归类：同族复发（前驱 bug-a）',
       '- 疑似同族候选：3 条',
       '- 材料：C:\\rt\\d\\3.2\\_incident\\',
+      '',
     ])
     // 3.3 只有 reason——其余缺席行省略（截到下一组头）
     const start41 = lines.indexOf('任务级：dispatch-loop-hardening/4.1')
-    expect(lines.slice(start33, start41)).toEqual(['任务级：dispatch-loop-hardening/3.3', '', '- 原因：依赖 3.2 的接口形状。'])
+    expect(lines.slice(start33, start41)).toEqual(['任务级：dispatch-loop-hardening/3.3', '', '- 原因：依赖 3.2 的接口形状。', ''])
     // 4.1 无 extras——组头在场、零空值行
     expect(lines).toContain('任务级：dispatch-loop-hardening/4.1')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('超过 3 个：任务级组只列前 3 个，状态行写总数「已阻塞任务 N 个，列前 3 个」', () => {
+  it('超过 3 个：任务级组只列前 3 个，状态行写总数「已阻塞 N 个，列出前 3 个」', () => {
     const many: LoopEscalation = {
       ...DEADLOCK,
       blockedItems: [
@@ -442,7 +435,7 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
     }
     const manyRecord = recordOf({ id: 'loop-9', ownerSessionId: 'sess-a1', source: { slug: 'many' }, suspended: { escalation: many, since: 0 } })
     const text = renderStateSection(manyRecord, 'suspended', { progress: { completed: 0, pending: 0, blocked: 5 } })
-    expect(text).toContain('- 状态: 循环受阻——无可执行任务，已阻塞任务 5 个，列前 3 个。')
+    expect(text).toContain('- 状态：循环受阻——没有可执行的任务，已阻塞 5 个，列出前 3 个')
     expect(text).toContain('任务级：d/a')
     expect(text).toContain('任务级：d/b')
     expect(text).toContain('任务级：d/c')
@@ -455,10 +448,10 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
     registry.register(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
-    expect(owner).toContain('- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。')
-    expect(owner).toContain('- 取证: 逐个任务用 query_task 查执行记录与前置')
+    expect(owner).toContain('- 处置：用 rescue-task-loop 技能逐个处置，处置完后重开循环')
+    expect(owner).toContain('- 取证：逐个任务用 query_task 查执行记录与前置任务')
     record.takeoverSessions.add('sess-take')
-    expect(renderInjection('sess-take', registry)).toContain('- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。')
+    expect(renderInjection('sess-take', registry)).toContain('- 处置：用 rescue-task-loop 技能逐个处置，处置完后重开循环')
   })
 })
 
@@ -491,13 +484,15 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     })
   }
 
-  it('全链 · 重建 suspend：经 awaitHandling 入等待处理册，renderInjection 输出 S3 体且状态行为「循环受阻——进程重启，循环不可续跑。」（逐字）', () => {
+  it('全链 · 重建 suspend：经 awaitHandling 入等待处理册，renderInjection 输出 S3 体且状态行为「循环受阻——进程重启后循环无法续跑」（逐字 = 期望文件）', () => {
     const registry = createLoopRegistry()
     registry.awaitHandling(rebuiltSuspendRecord('loop-1'))
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·挂起】dispatch-loop-hardening')
-    expect(owner).toContain('- 状态: 循环受阻——进程重启，循环不可续跑。')
-    expect(owner).not.toContain('已阻塞任务')
+    expect(owner).toContain('- 状态：循环受阻——进程重启后循环无法续跑')
+    expect(owner).not.toContain('没有可执行的任务')
+    // 渲染结果逐字等于期望文件（fixtures/prompts/loop-deadlock-rebuilt.expect.md）
+    expect(owner).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-deadlock-rebuilt.expect.md')))
   })
 
   it('全链 · 反例：rebuild 投影缺席的 awaiting 登记（loopEnd=timeout 同径）不输出重启状态行——守卫可红', () => {
@@ -505,12 +500,12 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     const withoutRebuild = recordOf({ id: 'loop-0', ownerSessionId: 'sess-a1', progress: counts }) as LoopRecord & { loopEnd?: string }
     withoutRebuild.loopEnd = 'timeout'
     registry.awaitHandling(withoutRebuild)
-    expect(renderInjection('sess-a1', registry)).not.toContain('循环受阻——进程重启，循环不可续跑。')
+    expect(renderInjection('sess-a1', registry)).not.toContain('循环受阻——进程重启后循环无法续跑')
   })
 
-  it('全链 · 遗留行：经 awaitHandling 入等待处理册的重建登记，renderInjection 循环级组含「遗留」行（awaiting 相位各场景体）；rebuild.leftoverSuspended 缺席反例不出现', () => {
-    const leftoverLine = '- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2'
-    // suspend（S3 体）
+  it('全链 · 遗留行：经 awaitHandling 入等待处理册的重建登记，renderInjection 循环级组含「遗留」行；rebuild.leftoverSuspended 缺席反例不出现', () => {
+    const leftoverLine = '- 遗留：重启前遗留的已挂起任务：dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2'
+    // suspend（S3 体——prompt-consolidation 目标文本全角冒号）
     const suspendRegistry = createLoopRegistry()
     suspendRegistry.awaitHandling(rebuiltSuspendRecord('loop-2'))
     const suspendText = renderInjection('sess-a1', suspendRegistry)
@@ -518,14 +513,14 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     // 循环级组内：遗留行在任务级组头之前
     const lines = suspendText.split('\n')
     expect(lines.indexOf(leftoverLine)).toBeLessThan(lines.indexOf('任务级：dispatch-loop-hardening/3.2'))
-    // finish-all（S4 体，不同 verb）
+    // finish-all（S4 体，不同 verb——遗留行旧格式，本批范围外零回归）
     const finishedRegistry = createLoopRegistry()
     finishedRegistry.awaitHandling(recordOf({ id: 'loop-3', ownerSessionId: 'sess-a1', loopEnd: 'finished-all', rebuild: rebuildOf('finish-all') }))
-    expect(renderInjection('sess-a1', finishedRegistry)).toContain(leftoverLine)
+    expect(renderInjection('sess-a1', finishedRegistry)).toContain('- 遗留: dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2')
     // 反例：rebuild 投影缺席 → 「遗留」行不出现
     const bareRegistry = createLoopRegistry()
     bareRegistry.awaitHandling(recordOf({ id: 'loop-4', ownerSessionId: 'sess-a1', loopEnd: 'finished-all' }))
-    expect(renderInjection('sess-a1', bareRegistry)).not.toContain('- 遗留:')
+    expect(renderInjection('sess-a1', bareRegistry)).not.toContain('- 遗留')
   })
 
   it('全链 · 残缺重建登记（suspended 投影缺席）仍按 S3 骨架渲染重启状态行，渲染不抛错', () => {
@@ -533,14 +528,14 @@ describe('renderStateSection · 重启重建（end-of-loop-instruction 1.8）', 
     registry.awaitHandling(recordOf({ id: 'loop-5', ownerSessionId: 'sess-a1', rebuild: rebuildOf('suspend') }))
     const text = renderInjection('sess-a1', registry)
     expect(text).toContain('【任务循环·挂起】dispatch-loop-hardening')
-    expect(text).toContain('- 状态: 循环受阻——进程重启，循环不可续跑。')
+    expect(text).toContain('- 状态：循环受阻——进程重启后循环无法续跑')
   })
 
-  it('零回归：运行径登记无 rebuild 投影 = 无「遗留」行，S3 状态行沿用原逐字文本', () => {
+  it('零回归：运行径登记无 rebuild 投影 = 无「遗留」行，S3 状态行沿用运行径逐字文本', () => {
     const record = recordOf({ id: 'loop-6', ownerSessionId: 'sess-a1', suspended: { escalation: DEADLOCK, since: 0 } })
     const text = renderStateSection(record, 'suspended', { progress: counts })
-    expect(text).not.toContain('- 遗留:')
-    expect(text).toContain('- 状态: 循环受阻——无可执行任务，已阻塞任务 1 个。')
+    expect(text).not.toContain('- 遗留：')
+    expect(text).toContain('- 状态：循环受阻——没有可执行的任务，已阻塞 1 个')
   })
 })
 
@@ -1365,7 +1360,7 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
       }),
     )
     const owner = renderInjection('sess-a1', registry)
-    expect(owner).toContain('- 进度: 已完成 5 · 待处理 0 · 已阻塞 2')
+    expect(owner).toContain('- 进度：已完成 5 · 待处理 0 · 已阻塞 2')
     expect(owner).toContain('任务级：dispatch-loop-hardening/3.2')
     expect(owner).toContain('任务级：dispatch-loop-hardening/3.3')
     expect(owner).toContain('- 已做：提交 3f2a1c9')

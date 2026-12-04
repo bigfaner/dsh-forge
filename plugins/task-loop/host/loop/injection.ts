@@ -27,7 +27,7 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { join } from "node:path";
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from "../prompt/prompts.js";
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from "../prompt/prompts.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -262,9 +262,8 @@ export function reasonSummary(reason: string, max = 80): string {
 // S2 循环级固定行已随 forge:task-loop 单任务阻塞场景 md 化（prompt-consolidation）并入
 // prompts/loop-blocked-single.md；S2b 循环级固定行并入 prompts/loop-paused-task.md。
 
-/** S3 循环级固定行（处置/取证——场景总表 S3 逐字正本） */
-const S3_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。";
-const S3_FORENSICS_LINE = "- 取证: 逐个任务用 query_task 查执行记录与前置；归类所指的前驱缺陷用 get_bug 读；再读材料。";
+// S3 循环级固定行已随 forge:task-loop 循环受阻场景 md 化（prompt-consolidation）并入
+// prompts/loop-deadlock.md（处置/取证/续跑固定行正本在 md；「状态」行为整行占位符）。
 
 /** S5/S6 循环级固定行（处置/取证——场景总表 S5/S6 逐字正本） */
 const S5_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能处置已阻塞任务。确认前置可满足后 dispatch_task 重开循环。";
@@ -341,8 +340,8 @@ function s4RetroInputLineOf(runtimeDir: string | undefined): string {
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
 const S3_TASK_GROUP_LIMIT = 3;
 
-/** S3 重建分支「状态」行（end-of-loop-instruction 1.8——最后一条 verb 为 suspend 的重建登记逐字正本） */
-const S3_REBUILT_SUSPEND_STATUS_LINE = "- 状态: 循环受阻——进程重启，循环不可续跑。";
+/** S3 重建分支「状态」行（prompt-consolidation spec——重建登记逐字正本） */
+const S3_REBUILT_SUSPEND_STATUS_LINE = "- 状态：循环受阻——进程重启后循环无法续跑";
 
 /**
  * 重建登记「遗留」行（end-of-loop-instruction 1.8——rebuild.leftoverSuspended 非空即循环级组
@@ -440,37 +439,44 @@ function renderS2bBody(record: LoopRecord, extras: StateSectionExtras | undefine
 }
 
 /**
- * S3 挂起体（死锁疑似——kind=deadlock 专属：循环级组含 进度/状态（已阻塞总数）/处置/
- * 取证/续跑；每个已阻塞任务一个任务级组带六项信息（原因取逐任务 extras.reason），
- * 超过 3 个只列前 3 个并在状态行写总数（场景总表 S3 逐字正本）。重建分支：最后一条
- * verb 为 suspend 的重建登记状态行换写「循环受阻——进程重启，循环不可续跑」（1.8）。
- * 重建登记 rebuild.leftoverSuspended 非空时循环级组追加「遗留」行（1.8）。
+ * S3 挂起体（死锁疑似与重启重建 suspend 径共用：循环级固定行来自 prompts/loop-deadlock.md
+ * 构建期内联常量（prompt-consolidation）——进度/处置/取证/续跑；「状态」行为整行占位符，
+ * 渲染函数按分支单选：重建分支换写「循环受阻——进程重启后循环无法续跑」，运行径超限分支
+ * 追加「列出前 3 个」。「遗留」行按 rebuild.leftoverSuspended 读数出现、缺席整行删除
+ * ——不留空行残骸。任务级组每个已阻塞任务一组、行同 S2（taskGroupOf 单源，原因取逐任务
+ * extras.reason），超过 3 个只列前 3 个；无任务级组时整行占位符删除。
  */
 function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "deadlock" }>): string {
   const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
   const byTask = blockedInfoByTaskOf(record, extras);
   const items = escalation.blockedItems;
   const rebuiltSuspend = record.rebuild?.lastLoopState.verb === "suspend";
-  const totalLine = rebuiltSuspend
+  const statusLine = rebuiltSuspend
     ? S3_REBUILT_SUSPEND_STATUS_LINE
     : items.length > S3_TASK_GROUP_LIMIT
-      ? `- 状态: 循环受阻——无可执行任务，已阻塞任务 ${items.length} 个，列前 ${S3_TASK_GROUP_LIMIT} 个。`
-      : `- 状态: 循环受阻——无可执行任务，已阻塞任务 ${items.length} 个。`;
-  const lines = [
-    `【任务循环·挂起】${record.source.slug}`,
-    "循环级",
-    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
-    totalLine,
-    S3_DISPOSITION_LINE,
-    S3_FORENSICS_LINE,
-    `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
-  ];
-  appendLeftoverLine(lines, record);
-  for (const item of items.slice(0, S3_TASK_GROUP_LIMIT)) {
-    const taskExtras = byTask[item.taskKey];
-    lines.push(taskGroupOf(item.taskKey, taskExtras?.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras)));
+      ? `- 状态：循环受阻——没有可执行的任务，已阻塞 ${items.length} 个，列出前 ${S3_TASK_GROUP_LIMIT} 个`
+      : `- 状态：循环受阻——没有可执行的任务，已阻塞 ${items.length} 个`;
+  const leftover = record.rebuild?.leftoverSuspended;
+  const leftoverLine = leftover !== undefined && leftover.length > 0 ? `- 遗留：重启前遗留的已挂起任务：${leftover.join("、")}` : "";
+  const taskGroups = items
+    .slice(0, S3_TASK_GROUP_LIMIT)
+    .map((item) => {
+      const taskExtras = byTask[item.taskKey];
+      return taskGroupOf(item.taskKey, taskExtras?.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras));
+    })
+    .join("\n\n");
+  let text = interpolate(LOOP_DEADLOCK_MD, {
+    slug: record.source.slug,
+    completed: String(counts.completed),
+    pending: String(counts.pending),
+    blocked: String(counts.blocked),
+    状态行: statusLine,
+  });
+  // 整行占位符：值缺席连前置换行整段删除（不留空行残骸）；值在场整行替换
+  for (const [name, value] of [["遗留行", leftoverLine], ["任务级组", taskGroups]] as const) {
+    text = value === "" ? text.replace(`\n<${name}>`, "").replace(`<${name}>\n`, "").replace(`<${name}>`, "") : text.replace(`<${name}>`, value);
   }
-  return lines.join("\n");
+  return text.trimEnd();
 }
 
 /** S5 循环级体（等待超时——loopEnd=timeout：进度 + 处置/取证固定行 + 已阻塞任务任务级组） */
@@ -612,7 +618,7 @@ function taskViewOf(record: LoopRecord, phase: LoopPhase): { readonly key: strin
  * 错误（首行）/处置。S4 全部完成（awaiting + loopEnd=finished-all）走专用体：进度/状态/
  * 规格/修复轮次/飞轮（数值全读登记）+ 越阈时「越阈」行。重启重建的 suspend 登记
  * （awaiting + rebuild.lastLoopState.verb=suspend——重建写点经 awaitHandling 入等待处理册）
- * 走 S3 体且状态行换写「循环受阻——进程重启，循环不可续跑」。等待处理各场景体与
+ * 走 S3 体且状态行换写「循环受阻——进程重启后循环无法续跑」。等待处理各场景体与
  * awaiting 通用骨架一律输出「遗留」行（rebuild.leftoverSuspended 非空即追加）。
  * S7 用户主动停止不进等待处理册（registry.remove）——零注入。
  * （均场景总表逐字正本；机制侧补齐值经 extras 传入，缺席行省略。）
@@ -630,7 +636,7 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   }
   if (phase === "awaiting" && record.rebuild?.lastLoopState.verb === "suspend") {
     // 重建 suspend（重启重建径——登记经 awaitHandling 入等待处理册，相位恒为 awaiting）：
-    // 按 S3 体渲染，状态行换写「循环受阻——进程重启，循环不可续跑」（场景总表 1.8）。
+    // 按 S3 体渲染，状态行换写「循环受阻——进程重启后循环无法续跑」（prompt-consolidation S3）。
     return renderS3Body(record, extras, escalation?.kind === "deadlock" ? escalation : rebuiltSuspendEscalationOf(record));
   }
   if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "finished-all") {
