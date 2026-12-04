@@ -10,7 +10,7 @@ skills: []
 
 ## 职责
 
-- **三类沉淀**：conventions（约定）、lessons（经验教训）、examples（示例）三类全量经 learn 技能提取落库，按类别归入 .knowledge/ 对应目录。
+- **三类沉淀**：conventions（约定）、lessons（经验教训）、examples（示例）三类全量经 knowledge_write 工具落库，按域归入知识库对应子域。
 - **条目字段与溯源**：markdown 同构字段 title / summary / keywords / domainPath，另带溯源字段——来源容器 slug、来源任务、bug id。
 - **测试判例三类沉淀**：flaky 史（用例 + 环境 + 复发轮次）、测试退役理由（被测物变更 → 用例去向）、覆盖真空（评审发现的缺席面）；测试判例/翻车点按此三类归类沉淀，不漏判例。
 - **conventions 晋升独立裁决**：提炼态 conventions 晋升 docs/conventions 正本仍走独立裁决流程，不直改技能检查项。
