@@ -6,7 +6,7 @@
 //   · detectResidualPlaceholder —— 残留 <...> 检测，返回首个不在豁免集内的占位符名；
 //     默认豁免 XML_TAG_SET（XML 标签非占位符）。
 // 定位：纯函数，零 IO 零副作用。
-import { XML_TAG_SET } from './xml-tags.js'
+import { XML_TAG_SET } from '../xml-tags.js'
 
 /** 占位符形态：<名称>（名称不含尖括号与换行——跨行不是占位符） */
 const PLACEHOLDER_PATTERN = /<([^<>\n]+)>/g

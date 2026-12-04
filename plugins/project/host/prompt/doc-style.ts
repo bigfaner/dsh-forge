@@ -5,7 +5,7 @@
 // 注意：SystemPrompt 段文本默认 {{var}} 插值（未知引用会炸渲染）——文本禁用裸 {{。
 
 import { DOC_STYLE_XML_TAG } from "@dsh-forge/lib-api/tools/doc-style";
-import { replacePromptPlaceholders } from "@dsh-forge/lib-api/prompt-placeholder";
+import { replacePromptPlaceholders } from "@dsh-forge/lib-api/tools/prompt-placeholder";
 import { wrapXmlBlock } from "@dsh-forge/lib-api/tools/wrap-xml-block";
 import { DOC_STYLE_MD } from "./prompts.js";
 

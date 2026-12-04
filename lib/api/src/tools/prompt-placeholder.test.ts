@@ -3,7 +3,7 @@
 // 输出中的路径分隔符必须与值表样本路径逐字符一致。
 import { describe, expect, it } from 'vitest'
 import { detectResidualPlaceholder, replacePromptPlaceholders } from './prompt-placeholder.js'
-import { XML_TAG_SET } from './xml-tags.js'
+import { XML_TAG_SET } from '../xml-tags.js'
 
 describe('replacePromptPlaceholders', () => {
   it('值表已知的 <名称> 占位符全部替换', () => {

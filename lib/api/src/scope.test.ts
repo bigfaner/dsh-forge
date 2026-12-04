@@ -11,6 +11,10 @@
 // - tools/doc-style.ts —— doc-style 系统提示段渲染单源（模板块文本合成纯函数）。
 // - tools/forge-paths.ts —— Spec 文档落盘路径派生单源（specDocRelPath 纯函数 + 常量）。
 // - tools/format.ts —— tool 返回面双友好格式化模板单源（formatOk/formatErr 纯函数族）。
+// - tools/prompt-placeholder.ts —— 目录占位符替换纯函数（<名称> 占位符替换/残留检测，
+//   prompt-consolidation 设计 3.2；零 IO，值表注入即全路径可测）。
+// - tools/wrap-xml-block.ts —— XML 标签包裹纯函数（wrapXmlBlock，prompt-consolidation
+//   设计第五节；Markdown 正文注入 XML 块的共享原语，零依赖）。
 // - tools/tool-failure-spec.ts —— tool 失败面输出 schema 单源（ValueSchemaSpec 常量族）；对
 //   官方 dsh-tools 仅 type-only import（AGENTS §1.10 工具 schema 定义），运行期零依赖。
 // 归属待裁决项（不在本卡移动）：tools/ 目录四文件为「业务 tool 面共享原语」，逻辑语义上
@@ -31,6 +35,8 @@ const LOGIC_MODULES = [
   'tools/doc-style.ts',
   'tools/forge-paths.ts',
   'tools/format.ts',
+  'tools/prompt-placeholder.ts',
+  'tools/wrap-xml-block.ts',
   'tools/tool-failure-spec.ts',
 ]
 

@@ -16,7 +16,7 @@
 // 标签名单源 XML_TAGS；本模块零工具定义引用。
 // 注意：SystemPrompt 段文本默认 {{var}} 插值（未知引用会炸渲染）——两段文本禁用裸 {{。
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
-import { replacePromptPlaceholders } from '@dsh-forge/lib-api/prompt-placeholder'
+import { replacePromptPlaceholders } from '@dsh-forge/lib-api/tools/prompt-placeholder'
 import { wrapXmlBlock } from '@dsh-forge/lib-api/tools/wrap-xml-block'
 import { KNOWLEDGE_MD } from './prompts.js'
 import type { DomainIndexRow } from '../service/internal.js'

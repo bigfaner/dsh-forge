@@ -5,7 +5,7 @@
 // git 句/退路行按条件追加于「存储约束」末尾。
 // 注意：SystemPrompt 段文本默认 {{var}} 插值（未知引用会炸渲染）——文本禁用裸 {{。
 
-import { replacePromptPlaceholders } from "@dsh-forge/lib-api/prompt-placeholder";
+import { replacePromptPlaceholders } from "@dsh-forge/lib-api/tools/prompt-placeholder";
 import { TENETS_COMMUNICATION_MD, TENETS_DOC_LOCATIONS_MD } from "./prompts.js";
 
 /** 段名（prompt-consolidation 段序表：forge:tenets） */

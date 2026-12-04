@@ -9,7 +9,7 @@
 // 求值体（makeSpecCollabSection）只做 context → 生效状态的胶水，零探测零判据。
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import { specTiersDescription, type SpecAnchorSnapshot } from "../domain/specs/service.js";
-import { replacePromptPlaceholders } from "@dsh-forge/lib-api/prompt-placeholder";
+import { replacePromptPlaceholders } from "@dsh-forge/lib-api/tools/prompt-placeholder";
 import {
   SPEC_COLLAB_MD,
   SPEC_STATE_APPROVED_MD,
