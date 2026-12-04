@@ -27,8 +27,10 @@ function scanLiterals(source: string): string[] {
   const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(code))) {
-    if (m[2].length < 8) continue;
-    literals.push(m[2].replace(/\\n/g, "\n").replace(/\\(['"`\\])/g, "$1"));
+    const content = m[2];
+    if (content === undefined) continue;
+    if (content.length < 8) continue;
+    literals.push(content.replace(/\\n/g, "\n").replace(/\\(['"`\\])/g, "$1"));
   }
   return literals;
 }
