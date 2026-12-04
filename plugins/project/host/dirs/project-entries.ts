@@ -27,7 +27,8 @@ export const PROJECT_DIR_ENTRIES = {
     resolve: (deps: { workspaceRoot: string }): string => join(deps.workspaceRoot, ".forge", "probes"),
   },
   "project.spikes_dir": {
-    description: "Spike 目录（探索验证的结论与脚本，按 <slug> 分子目录）",
+    description:
+      "Spike 目录（方案级不确定时的探索验证结论与脚本；适用：对接外部系统、引入第三方库或新机制之前，回答「可不可行、什么形态、代价多大」；按 <主题> 分子目录；须有 README.md——问题、结论（可行 / 不可行 / 条件可行）、关键取舍、证据，脚本仅作佐证；不入 git；需长期保留的结论经 learn 技能进知识库）",
     deps: ["workspaceRoot"],
     resolve: (deps: { workspaceRoot: string }): string => join(deps.workspaceRoot, ".forge", "spikes"),
   },

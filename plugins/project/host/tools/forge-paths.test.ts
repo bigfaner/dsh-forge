@@ -119,6 +119,10 @@ describe("forge_dirs（目录键发现面——全部声明键逐行）", () => 
     expect(value.paths.find((p) => p.dirKey === "project.probes_dir")!.description).toBe(
       "探针目录（一次性验证脚本与取证产物；先检索知识库已有结论再探索，探索只读求证、不改产品代码；适用：复现缺陷、判别根因、核验外部或官方机械的承重假设、走查取证，回答「事实是什么」；按 <bugId>（缺陷链）或 <主题> 分子目录；顶层须有 .md 结论文件——验证了什么、怎么验、结论、证据引用；不入 git；需长期保留的结论经 learn 技能进知识库）",
     );
+    // 目录键 description 逐字 pin——spikes_dir 契约（design 4.7.1：适用情形/按主题分子目录/README.md/三态结论/不入 git）
+    expect(value.paths.find((p) => p.dirKey === "project.spikes_dir")!.description).toBe(
+      "Spike 目录（方案级不确定时的探索验证结论与脚本；适用：对接外部系统、引入第三方库或新机制之前，回答「可不可行、什么形态、代价多大」；按 <主题> 分子目录；须有 README.md——问题、结论（可行 / 不可行 / 条件可行）、关键取舍、证据，脚本仅作佐证；不入 git；需长期保留的结论经 learn 技能进知识库）",
+    );
   });
 
   it("带参键同列：值留空 + 标明所需参数（声明序）；渲染文本条数分开计并指向 forge_resolve_path", async () => {
@@ -162,6 +166,13 @@ describe("forge_dirs（目录键发现面——全部声明键逐行）", () => 
     expect(probes.paths[0]!.description).toContain("顶层须有 .md 结论文件");
     expect(probes.paths[0]!.description).toContain("不入 git");
     expect(probes.paths[0]!.description).toContain("按 <bugId>（缺陷链）或 <主题> 分子目录");
+    const spikes = (await tool.execute({ dirKey: "project.spikes_dir" }, EXEC)) as { paths: { dirKey: string; dir: string; description: string }[] };
+    expect(spikes.paths).toHaveLength(1);
+    expect(spikes.paths[0]!.dir).toBe("Z:\\ws\\.forge\\spikes");
+    expect(spikes.paths[0]!.description).toContain("须有 README.md");
+    expect(spikes.paths[0]!.description).toContain("可行 / 不可行 / 条件可行");
+    expect(spikes.paths[0]!.description).toContain("按 <主题> 分子目录");
+    expect(spikes.paths[0]!.description).toContain("不入 git");
     const paramed = (await tool.execute({ dirKey: "spec.dossier_dir" }, EXEC)) as { paths: { dir: string | null; params?: string[] }[] };
     expect(paramed.paths[0]!.dir).toBeNull();
     expect(paramed.paths[0]!.params).toEqual(["slug", "localId"]);

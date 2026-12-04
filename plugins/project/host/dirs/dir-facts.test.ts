@@ -59,6 +59,10 @@ describe('DirFactsPort provider（forge.dirFacts seam——常驻 + 最小兜底
     expect(anchors.find((a) => a.dirKey === 'project.probes_dir')!.description).toBe(
       '探针目录（一次性验证脚本与取证产物；先检索知识库已有结论再探索，探索只读求证、不改产品代码；适用：复现缺陷、判别根因、核验外部或官方机械的承重假设、走查取证，回答「事实是什么」；按 <bugId>（缺陷链）或 <主题> 分子目录；顶层须有 .md 结论文件——验证了什么、怎么验、结论、证据引用；不入 git；需长期保留的结论经 learn 技能进知识库）',
     )
+    // spikes_dir 契约描述逐字 pin（design 4.7.1——seam 面同源钉住）
+    expect(anchors.find((a) => a.dirKey === 'project.spikes_dir')!.description).toBe(
+      'Spike 目录（方案级不确定时的探索验证结论与脚本；适用：对接外部系统、引入第三方库或新机制之前，回答「可不可行、什么形态、代价多大」；按 <主题> 分子目录；须有 README.md——问题、结论（可行 / 不可行 / 条件可行）、关键取舍、证据，脚本仅作佐证；不入 git；需长期保留的结论经 learn 技能进知识库）',
+    )
   })
 
   it('单键查询 = 仅该键；未知 dirKey 拒绝并列出全部合法键', async () => {
