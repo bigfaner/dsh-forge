@@ -3,24 +3,14 @@
 // 仅 directoryFlow 缝组件消费）+ common NS workspace.defaultName。映射原则：列表行/行操作
 // 语境 = Worktree，面板/入口语境 = 项目，树视图 = 按目录树；引号排版随官方 zh 字典全角引号。
 // 不覆盖键（groupBy.flat、排序/筛选/会话级文案、picker.search 等）经 fallback 回落官方 zh。
-// 注册元数据：id 固定 zh-CN（裁决 2026-12-03，BCP 47 简式命中官方 detectBrowserLocale 精确
-// 匹配）、fallback=zh（依赖内建 zh 在场，链 zh-CN→zh→en）、label 为设置页语言菜单呈现名。
-
-/** 语言包注册的 locale id。 */
-export const ZH_CN_LANGUAGE_ID = 'zh-CN'
+// 语言注册元数据已退役（spec sidebar-official-followups 任务 3——zh 激活走内建 zh，
+// 本字典只作 translate wrap 覆盖表消费）。
 
 /** workspace 字典命名空间（官方 ui-workspace 拥有）。 */
 export const WORKSPACE_NS = 'workspace'
 
 /** 共享词汇命名空间（官方 dsh-client-locale 拥有）。 */
 export const COMMON_NS = 'common'
-
-/** addLanguage 注册元数据（官方 LanguageRegistration 形状）。 */
-export const ZH_CN_LANGUAGE = {
-  id: ZH_CN_LANGUAGE_ID,
-  label: '中文（中国）',
-  fallback: 'zh',
-} as const
 
 /** workspace NS zh-CN 覆盖字典（16 覆盖键 + 新增 workspace.adding）。 */
 export const ZH_CN_WORKSPACE_DICT: Record<string, string> = {

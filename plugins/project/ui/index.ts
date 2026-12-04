@@ -390,9 +390,10 @@ export const projectClient = {
     } catch (error) {
       console.warn('[dsh-forge/project] directory flow face registration failed——降级不注册（官方 picker 保持）', error)
     }
-    // zh-CN 语言包正门（sidebar-official-workspace-browser Goal 3——addLanguage + 两 NS
-    // 字典覆盖；inject 'locale' 边已声明（:248），disposer 经 ctx.effect 随 fiber 级联拆卸；
-    // 零 setLocale——语言切换由用户手动完成，插件零偏好写入）。
+    // locale translate wrap 正门（sidebar-official-followups Goal 1——zh-CN addLanguage/
+    // register 注册已退役，只装 translate wrap：zh 激活改写覆盖表键；inject 'locale' 边
+    // 已声明（:248），disposer 经 ctx.effect 随 fiber 级联拆卸；零 setLocale——语言切换
+    // 由用户手动完成，插件零偏好写入）。
     try {
       const localeFaces = registerLocaleFace(rec ?? {})
       console.info(`[dsh-forge/project] locale face registered=[${localeFaces.registered.join(', ')}]`)

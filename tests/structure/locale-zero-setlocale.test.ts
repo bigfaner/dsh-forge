@@ -41,3 +41,14 @@ describe('plugins/project/ 源码零 setLocale 引用（Goal 3 结构半——�
     expect(offenders, `发现 setLocale 调用点：${offenders.join(', ')}`).toEqual([])
   })
 })
+
+describe('plugins/project/ 源码零 addLanguage/register zh-CN 注册引用（spec sidebar-official-followups 任务 3——注册退役）', () => {
+  it('全部正式源码文件零 `.addLanguage(` 调用点（zh-CN 语言注册退役——zh 系激活走内建 zh，文案经 translate wrap 覆盖）', () => {
+    const files = collectSourceFiles(PLUGIN_DIR)
+    expect(files.length, '源码文件收集非空（守卫自证在守）').toBeGreaterThan(0)
+    // 断言形态用 `.addLanguage(` 调用点匹配而非裸词：源码注释中的「addLanguage 注册退役」
+    // 说明文字（ui/index.ts locale 正门注、face.ts 头注）是纪律留痕，不是引用——裸词匹配会误红。
+    const offenders = files.filter((f) => /\.addLanguage\s*\(/.test(readFileSync(f, 'utf8')))
+    expect(offenders, `发现 addLanguage 调用点：${offenders.join(', ')}`).toEqual([])
+  })
+})
