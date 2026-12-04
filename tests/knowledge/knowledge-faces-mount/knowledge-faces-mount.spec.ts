@@ -16,9 +16,9 @@ import {
   KNOWLEDGE_VIEW,
   RECALL_PANE,
   WORKBENCH,
-  projectRowOf,
   workbenchOfView,
 } from '../../../e2e/support/anchors.js'
+import { workspaceRowOfProject } from '../../../e2e/support/navigation.js'
 import { realCredentials, seedDshHome, writeDogfoodOverlay } from '../../../e2e/support/dogfood.js'
 import { bridgeDispatch, launchHost, type Launched } from '../../../e2e/support/launch.js'
 import { selectWorkspaceViaChip } from '../../../e2e/support/rpc.js'
@@ -40,7 +40,9 @@ test('CT-M1.O1 装载→三面注册落座（GP1–GP3 + A-KN-8 门控诊断 + �
     const launched = l.launched
     const page = launched.page
     const projectId = l.projectId
-    await expect(page.locator(projectRowOf(projectId)).first()).toBeVisible({ timeout: 30_000 })
+    await expect(
+      (await workspaceRowOfProject(page, { name: 'demo-proj', wsPath: fixture.wsDir })).first(),
+    ).toBeVisible({ timeout: 30_000 })
 
     // [A-KN-8] registered 读数 = 三面清单（CT-M1 Output）+ enabled=true（CT-KN-GATE G-A）
     expect(registeredLine(l), 'A-KN-8 registered 读数在场').toBeDefined()

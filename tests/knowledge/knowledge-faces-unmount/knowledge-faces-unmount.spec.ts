@@ -25,8 +25,8 @@ import {
   KNOWLEDGE_ENTRY,
   KNOWLEDGE_VIEW,
   RECALL_PANE,
-  projectRowOf,
 } from '../../../e2e/support/anchors.js'
+import { workspaceRowOfProject } from '../../../e2e/support/navigation.js'
 import { launchHost, type Launched } from '../../../e2e/support/launch.js'
 
 test.setTimeout(600_000)
@@ -64,7 +64,9 @@ test('CT-U1.O1 卸载→三面干净消失（GP1–GP3 + 非knowledge面零连�
 
     // [GP2 / A-KN-4]：面板行零在场；非 knowledge 面零连带——项目树行存活
     await expect(page.locator(KNOWLEDGE_ENTRY).first()).toHaveCount(0)
-    await expect(page.locator(projectRowOf(projectId)).first()).toBeVisible({ timeout: 30_000 })
+    await expect(
+      (await workspaceRowOfProject(page, { name: 'demo-proj', wsPath: fixture.wsDir })).first(),
+    ).toBeVisible({ timeout: 30_000 })
 
     // [GP3 / A-KN-1 + A-KN-2 + A-KN-6]：知识面板/视图态/召回视图区全部零在场
     await expect(page.locator(KN_PANEL_ROOT).first()).toHaveCount(0)
