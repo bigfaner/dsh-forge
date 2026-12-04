@@ -39,6 +39,7 @@ import {
 } from "./assembly/typert-remotes.js";
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
 import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection, type ChainHint } from "./loop/injection.js";
+import { registerTestDisciplineSection } from "./prompt/test-discipline.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { createRunDagTasksHandler, RUN_DAG_TASKS_NAME } from "./commands/run-dag-tasks.js";
 import type { EscalationAskFace } from "./loop/escalation-ask.js";
@@ -666,6 +667,21 @@ function registerDispatchLoopSection(
   }
 }
 
+/**
+ * forge:test-discipline 提示段注册（prompt-consolidation——产品能力常驻段，段序表 550）：
+ * 主/子同一文本（零条件句零占位符），官方 ctx.systemPrompt.section 正门注册静态文本；
+ * 缝缺席/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
+ * @returns 注销器（未注册时 no-op）——并入插件 disposer。
+ */
+function registerTestDisciplineSectionOnCtx(ctx: unknown, diag: (line: string, level?: DiagLevel) => void): () => void {
+  const systemPrompt = systemPromptFaceOf(ctx);
+  if (systemPrompt === undefined) {
+    diag("[task-loop] systemPrompt 缝缺席（劣形）——forge:test-discipline 段零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  return registerTestDisciplineSection(systemPrompt, diag);
+}
+
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
  * 2 级——双候选取在场目录；均缺席 = undefined 由注册面 warn 留痕）。 */
 function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undefined {
@@ -890,6 +906,8 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   let disposeRunCommand: (() => void) | undefined;
   let disposeScheduleCommand: (() => void) | undefined;
   let disposeSection: (() => void) | undefined;
+  // forge:test-discipline 常驻段（不依赖域服务——services 缺席也注册，生效条件 = 常驻）
+  const disposeTestDisciplineSection = registerTestDisciplineSectionOnCtx(ctx, diag);
   if (services !== undefined) {
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
@@ -928,6 +946,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     disposeRunCommand?.();
     disposeScheduleCommand?.();
     disposeSection?.();
+    disposeTestDisciplineSection?.();
     disposeDirKeys();
     // 库句柄关闭（cordis provide 注销面由宿主管辖——本插件自持资源仅 db 句柄）
     services?.dispose();
