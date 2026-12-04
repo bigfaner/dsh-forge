@@ -68,7 +68,6 @@ import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
 import { attachWorkspaceFollow, type WorktreeCascadeFace, type WorktreePathResolverFace } from "./projects/workspace-follow.js";
 import { deleteWorktree } from "./worktrees/worktree-ops.js";
-import { normalizePathForCompare } from "./worktrees/seal-guard.js";
 import { existsSync } from "node:fs";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
 import { installProjectPromptSections } from "./prompt/index.js";
