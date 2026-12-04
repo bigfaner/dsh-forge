@@ -72,6 +72,7 @@ function depsFake(source: WorkspaceSourceLike, calls: RpcCalls): AttachDeps {
   return {
     workspacesSource: () => source,
     makeClient: rpcFake(calls),
+    canonicalize: async (p: string) => p, // 恒等 canonical fake（对账径归 attach 单测专测）
   }
 }
 

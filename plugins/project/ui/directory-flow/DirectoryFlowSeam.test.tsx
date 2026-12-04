@@ -76,6 +76,7 @@ function depsFake(source: WorkspaceSourceLike | undefined, calls: RpcCalls): Att
   return {
     workspacesSource: () => source,
     makeClient: rpcFake(calls),
+    canonicalize: async (p) => p, // 恒等 canonical fake（非 canonical 对账径——下方专测）
   }
 }
 
@@ -292,6 +293,7 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
     const calls: RpcCalls = { register: [] }
     const source = sourceFake([], 'pending')
     const pending = attachAfterOfficialLand(depsFake(source, calls), INPUT)
+    await act(async () => {}) // canonical 化前置 await（host 通道微任务）后 subscribe 落位
     expect(calls.register).toHaveLength(0) // 未落地零注册
     expect(source.listenerCount()).toBe(1)
     await act(async () => {
@@ -327,5 +329,27 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
     const result = await attachAfterOfficialLand(depsFake(undefined, calls), INPUT)
     expect(result).toBeNull()
     expect(calls.register).toHaveLength(0)
+  })
+
+  it('非 canonical 输入经 host canonicalize 对账（bug 9d2905a4——junction/subst/大小写拼写，row.path = canonical 才 register）', async () => {
+    const calls: RpcCalls = { register: [] }
+    // 官方快照行 path = realpath canonical（createWorkspace 时点）；输入 = 非 canonical 拼写
+    // （盘符大小写/分隔符/junction 入口）。判据 = row.path === canonicalize(input.workspaceDir)。
+    const CANONICAL = 'C:\\Work\\ALPHA'
+    const SPELLED = 'c:/work/alpha/'
+    const canonicalCalls: string[] = []
+    const source = sourceFake([{ path: CANONICAL }], 'ready')
+    const deps: AttachDeps = {
+      workspacesSource: () => source,
+      makeClient: rpcFake(calls),
+      canonicalize: async (p) => {
+        canonicalCalls.push(p)
+        return p === SPELLED ? CANONICAL : p // host realpath canonical fake 投影
+      },
+    }
+    const result = await attachAfterOfficialLand(deps, { ...INPUT, workspaceDir: SPELLED })
+    expect(canonicalCalls).toEqual([SPELLED]) // 判据经注入 canonicalize 对账（非原样比对）
+    expect(result).not.toBeNull()
+    expect(calls.register).toEqual([{ ...INPUT, workspaceDir: SPELLED }]) // 注册输入原样透传
   })
 })

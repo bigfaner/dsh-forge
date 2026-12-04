@@ -65,9 +65,9 @@ describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁�
     expect(endpointsOf(svc)).toEqual(['list'])
   })
 
-  it('forgeFs：listDir 单端点', () => {
+  it('forgeFs：listDir/canonicalize 双端点（canonicalize = bug 9d2905a4 落地判据对账通道）', () => {
     const svc = new ForgeFsRemote(fakeCtx())
-    expect(endpointsOf(svc)).toEqual(['listDir'])
+    expect(endpointsOf(svc)).toEqual(['listDir', 'canonicalize'])
   })
 
   it('forgeWorktree：十二端点——remove 以 exportName delete 投影 + followSeal mode:stream + resolve（1.6 归属解析）', () => {
@@ -463,6 +463,28 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
     const err = await listDir(join(rootAbsent(), 'gone')).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).toContain('目录不可达')
+  })
+
+  it('canonicalize：realpath 收敛真实拼写与大小写（junction/subst/大小写同径——bug 9d2905a4）', async () => {
+    const real = await mkdtemp(join(tmpdir(), 'forge-typert-can-'))
+    try {
+      // 造与磁盘大小写不同的拼写段（realpathSync.native 收敛真实大小写——自证拼写确非 canonical）
+      const segments = real.split(/[\\/]/)
+      const last = segments.pop()!
+      const spelled = [...segments, last.toUpperCase()].join('\\')
+      const { realpathSync } = await import('node:fs')
+      expect(realpathSync.native(spelled)).not.toBe(spelled) // 前置：拼写确与真实路径不同
+      const svc = new ForgeFsRemote(fakeCtx())
+      await expect(svc.canonicalize(spelled)).resolves.toBe(real) // canonical 对账成立
+    } finally {
+      await rm(real, { recursive: true, force: true })
+    }
+  })
+
+  it('canonicalize：不可达路径 fail-soft 原样返回（canonical-path.ts 兜底语义同口径）', async () => {
+    const absent = join(rootAbsent(), 'gone')
+    const svc = new ForgeFsRemote(fakeCtx())
+    await expect(svc.canonicalize(absent)).resolves.toBe(absent)
   })
 
   // bug 7bf81ee2：typed error 过官方网关保真——Remote 边界翻译官方 RemoteError 形

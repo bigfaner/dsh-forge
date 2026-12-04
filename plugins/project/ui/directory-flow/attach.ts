@@ -29,12 +29,18 @@ export interface WorkspaceSourceLike {
   subscribe(fn: () => void): () => void
 }
 
-/** 依赖注入缝（architect §2.2 AttachDeps）：两根 prop 注入，测试替身只落测试树。 */
+/** 依赖注入缝（architect §2.2 AttachDeps）：三根 prop 注入，测试替身只落测试树。 */
 export interface AttachDeps {
   /** 官方快照 observable 工厂——生产 = ctx.workspaces.list 插件闭包；测试注入内存 fake。 */
   readonly workspacesSource: () => WorkspaceSourceLike | undefined
   /** RPC 工厂——生产 = createForgeRpcClient（ui/rpc.ts 正典）；测试注入计数桩。 */
   readonly makeClient: RpcClientFactory
+  /**
+   * host canonical 化通道（bug 9d2905a4——官方 createWorkspace 经 fs.realpath canonical 化，
+   * 输入拼写 junction/subst/大小写不同则原样比对永不满足）：生产 = forgeFs.canonicalize
+   * （lib-path canonicalizePath 单源）；测试注入 fake 投影。
+   */
+  readonly canonicalize: (path: string) => Promise<string>
 }
 
 /** 取消放弃守卫（缝组件关闭路径置位——等待期中断零注册）。 */
@@ -57,13 +63,16 @@ export async function attachAfterOfficialLand(
 ): Promise<RegisterResult | null> {
   const source = deps.workspacesSource()
   if (source === undefined) return null
+  // canonical 化单点前置（bug 9d2905a4）：仅依赖输入，不随快照逐读——host canonical 通道
+  // 对账一次；官方 createWorkspace 落 canonical path（realpath），判据 = canonical 已在 items。
+  const canonical = await deps.canonicalize(input.workspaceDir)
   // 落地判据（architect §2.2）：官方快照 ready 且 canonical path 已在 items。
   const landed = (): boolean => {
     const snapshot = source.getSnapshot()
     return (
       snapshot.phase === 'ready' &&
       Array.isArray(snapshot.items) &&
-      snapshot.items.some((row) => row.path === input.workspaceDir)
+      snapshot.items.some((row) => row.path === canonical)
     )
   }
   if (landed()) {

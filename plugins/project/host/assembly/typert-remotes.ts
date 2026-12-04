@@ -31,6 +31,7 @@ import type { DirListing } from "@dsh-forge/lib-api/dto/fs";
 import type { WorktreeAheadBehindRequest, WorktreeAheadBehindResult, WorktreeBranchesRequest, WorktreeBranchesResult, WorktreeChecksRequest, WorktreeChecksResult, WorktreeCreateRequest, WorktreeCreateResult, WorktreeDeleteRequest, WorktreeDeleteResult, WorktreeEnsureWorkspaceRequest, WorktreeEnsureWorkspaceResult, WorktreeListRequest, WorktreeListResult, WorktreeResolveRequest, WorktreeResolveResult, WorktreeSealRequest, WorktreeSealResult, WorktreeSelectRequest, WorktreeSelectResult } from "@dsh-forge/lib-api/dto/worktree";
 import type { DirFactsPort } from "@dsh-forge/lib-api/ports";
 import { forgeDirOfWorkspace } from "../dirs/anchors.js";
+import { canonicalizePath } from "@dsh-forge/lib-path";
 import { asRemoteErrorShape } from "../projects/errors.js";
 import { readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
@@ -244,6 +245,18 @@ export class ForgeFsRemote extends TypertRemoteService {
   @Remote
   async listDir(dirPath: string | undefined, signal?: AbortSignal): Promise<DirListing> {
     return await listDir(dirPath, signal);
+  }
+
+  /**
+   * 路径 canonical 化（bug 9d2905a4——官方 createWorkspace 经 fs.realpath canonical 化，
+   * 落地判据须以 canonical 对账；插件自有 host 通道复用 lib-path 单源，不经 forgeProjects
+   * 服务键）。realpath native 收敛 junction/subst/8.3/大小写（canonical-path.ts 同口径）；
+   * 不可达 fail-soft 原样返回。
+   */
+  @Remote
+  async canonicalize(path: string, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted();
+    return canonicalizePath(path);
   }
 }
 

@@ -16,7 +16,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import { createForgeRpcClient, type RpcClientFactory } from './rpc.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import { DirectoryFlowSeam } from './directory-flow/DirectoryFlowSeam.js'
-import type { WorkspaceSourceLike } from './directory-flow/attach.js'
+import type { AttachDeps, WorkspaceSourceLike } from './directory-flow/attach.js'
 
 /** 洞名：官方 sidebar 工作区浏览区 directoryFlow single 缝（官方 SlotMap 单源字面量） */
 export const DIRECTORY_FLOW_SLOT = 'sidebar.workspaces.directoryFlow'
@@ -41,8 +41,8 @@ interface LocaleBindFace {
 /**
  * sidebar.workspaces.directoryFlow 影子注册（apply 编排）：两段式——slots.inject 声明缝
  * cb 内现查官方两服务（workspaces.list 快照源 / locale.bind 缺席 = warn 不注册，官方
- * picker 保持）→ registerKeyedSection 落座（priority -100 影子；inject = t + 快照源闭包 +
- * RPC 工厂）。返回值 = 声明缝诊断（随插件 fiber 级联撤销）。
+ * picker 保持）→ registerKeyedSection 落座（priority -100 影子；inject = t + AttachDeps 三根
+ * 依赖闭包——快照源 + RPC 工厂 + canonicalize host 通道）。返回值 = 声明缝诊断（随插件 fiber 级联撤销）。
  */
 export function registerDirectoryFlowFace(
   ctx: DirectoryFlowFaceCtx,
@@ -69,10 +69,17 @@ export function registerDirectoryFlowFace(
     const t = locale.bind('workspace') as Translate
     const makeClient: RpcClientFactory = () => createForgeRpcClient()
     const workspacesSource = (): WorkspaceSourceLike => list
+    // canonical 化走插件自有 host 通道（bug 9d2905a4——forgeFs.canonicalize，lib-path 单源；
+    // 不经 forgeProjects 服务键），经 AttachDeps 三根注入缝递达 attach 判据。
+    const deps: AttachDeps = {
+      workspacesSource,
+      makeClient,
+      canonicalize: (dirPath) => makeClient().fs.canonicalize(dirPath),
+    }
     const dispose = registerKeyedSection(slots, {
       slot: DIRECTORY_FLOW_SLOT,
       priority: DIRECTORY_FLOW_SHADOW_PRIORITY,
-      inject: (): Record<string, unknown> => ({ t, workspacesSource, makeClient }),
+      inject: (): Record<string, unknown> => ({ t, deps }),
       component: DirectoryFlowSeam,
     })
     if (dispose !== undefined) registered.push(DIRECTORY_FLOW_SLOT)

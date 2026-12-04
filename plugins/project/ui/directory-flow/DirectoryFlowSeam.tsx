@@ -1,7 +1,7 @@
 // directoryFlow 缝组件（定位：装配——spec sidebar-official-workspace-browser Goal 2 /
 // architect §2.1/2.3）：官方 `sidebar.workspaces.directoryFlow` single 槽 headless 占缝——
 // owner 契约 {open, busy, onPicked, onCancel, onError}（官方 DirectoryFlowOwnerProps
-// 结构同型镜像，见 attach.ts 头注）+ 本面 inject face {t, workspacesSource, makeClient}。
+// 结构同型镜像，见 attach.ts 头注）+ 本面 inject face {t, deps: AttachDeps}。
 // 形态契约：
 //   · headless——`open` 上升沿触发一次（armed ref、下降沿复位，官方 NativeDirectoryFlow
 //     flow.ts:46-63 同形）；关闭态 `return null`。
@@ -73,7 +73,7 @@ export interface DirectoryFlowOwnerProps {
 export interface DirectoryFlowSeamProps extends DirectoryFlowOwnerProps {
   /** locale seat（workspace NS 绑定——Modal title/closeLabel/等待指示取词）。 */
   readonly t: Translate
-  /** 注册时序依赖（快照源 + RPC 工厂——inject face 闭包绑定，测试注入内存桩）。 */
+  /** 注册时序依赖（快照源 + RPC 工厂 + canonicalize host 通道——inject face 闭包绑定，测试注入内存桩）。 */
   readonly deps: AttachDeps
   /** 向导数据源透传（测试桩缝——缺省 RPC 真身）。 */
   readonly dirSource?: DirSource

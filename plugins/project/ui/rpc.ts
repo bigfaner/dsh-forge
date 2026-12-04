@@ -374,9 +374,11 @@ export interface ForgeProjectsRpc {
   update(id: string, patch: ProjectPatch): Promise<Project>
 }
 
-/** forge:fs/* 面方法集（目录浏览器数据源——只读列举） */
+/** forge:fs/* 面方法集（目录浏览器数据源——只读列举 + 路径 canonical 化对账通道） */
 export interface ForgeFsRpc {
   listDir(dirPath?: string): Promise<DirListing>
+  /** 路径 canonical 化（bug 9d2905a4——host realpath 单源；落地判据 canonical 对账用） */
+  canonicalize(dirPath: string): Promise<string>
 }
 
 /** forge:bugs/* 面方法集（Bug 台账 pane 现查读面） */
@@ -509,6 +511,7 @@ export function createForgeRpcClient(): ForgeRpcClient {
     },
     fs: {
       listDir: (dirPath) => invokeRemote<DirListing>('forgeFs', 'listDir', [dirPath]),
+      canonicalize: (dirPath) => invokeRemote<string>('forgeFs', 'canonicalize', [dirPath]),
     },
     bugs: {
       list: (q) => invokeRemote<BugCard[]>('forgeBugs', 'list', [q]),

@@ -60,6 +60,7 @@ function seamProps(
   const deps: AttachDeps = {
     workspacesSource: () => workspaces.source, // 工厂 prop 注入缝
     makeClient: makeClientFake(register),
+    canonicalize: async (p) => p, // 恒等 canonical fake（对账径归 attach 单测专测）
   }
   const { workspaces: _w, register: _r, ...rest } = overrides
   void _w
