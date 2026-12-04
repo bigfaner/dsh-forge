@@ -533,24 +533,34 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
   // 晚到模态处置（openRealSession 同径）：零凭据形态 API Key onboarding 可晚挂 mask 拦 chip 点击
   const { ensureNoBlockingDialog } = await import('./modals.js')
   await ensureNoBlockingDialog(page)
-  const menu = page.locator('.dswf-hero-picker-list')
+  // 弹层锚双锚（fix-3② 判别——bug 5ea038be 同族收编：官方 Menu role=menu ∪ 产品
+  // .dswf-hero-picker-list 同体在场；单锚在官方 Menu portal 面下会漏）
+  const menu = page.locator('[role="menu"], .dswf-hero-picker-list').first()
   // 产品芯片锚 = data-dswt-hero-trigger（bug-hero 判例锚——官方 blank composer 自带同名
   // aria「选择工作区」钮，aria .first() 会误中官方面；触发器锚唯一定位产品弹层宿主；
   // 缺席回退 aria 面——hero 相位变体）
   const chip = page.locator('[data-dswt-hero-trigger]').first()
   const chipTarget = (await chip.isVisible().catch(() => false)) === true ? chip : page.locator('button[aria-label="选择工作区"]').first()
-  // 两轮尝试（show-session 还原序列下 chip 水化/菜单竞速——首轮空等即重开）
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await chipTarget.click()
-    const appeared = await menu
-      .waitFor({ state: 'visible', timeout: 15_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (appeared) break
-    await page.keyboard.press('Escape')
-    await ensureNoBlockingDialog(page)
+  // 开边沿有界重开（fix-3② 判别——开请求可被瞬时吞没：owner pickerOpen 翻转后 Menu 外点/
+  // blur 收口或 addOnly 陈旧空集 openAdd→onClose；探针实证锚契约完好，开成时双锚同体）。
+  // 快轮询 2s×5 有界补点（芯片点击 = 开关翻转，仅弹层缺席时补点，已开零打扰）——
+  // selectWorkspaceViaChip（rpc.ts）同型，语义零改。
+  const menuVisible = (timeout: number): Promise<boolean> =>
+    menu.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false)
+  // 模态在场侦测（fix-3② 补形）：弹层空集 addIsTheOnlyEntry 效应直达 = openAdd→onClose
+  // 直接开注册模态（hero-workspace-picker addOnly——弹层不呈现），芯片点击命中此形时
+  // browser 相位已在场，点「添加项目…」菜单项的路径整段跳过（终态断言同归）。
+  const modalUp = (): Promise<boolean> =>
+    page.locator(addProjectPhase('browser')).first().waitFor({ state: 'visible', timeout: 2_000 }).then(() => true).catch(() => false)
+  if (!(await menuVisible(2_000)) && !(await modalUp())) {
+    for (let attempt = 0; attempt < 5 && !(await menuVisible(2_000)) && !(await modalUp()); attempt++) {
+      await ensureNoBlockingDialog(page)
+      await chipTarget.click()
+    }
   }
-  await expect(menu, 'hero 芯片弹层卡在场').toBeVisible({ timeout: 15_000 })
-  await menu.locator('[role="menuitem"]', { hasText: '添加项目…' }).first().click()
+  if ((await modalUp()) === false) {
+    await expect(menu, 'hero 芯片弹层卡在场').toBeVisible({ timeout: 10_000 })
+    await menu.locator('[role="menuitem"]', { hasText: '添加项目…' }).first().click()
+  }
   await expect(page.locator(addProjectPhase('browser')), '添加项目模态 browser 相位（注册流入口）').toBeVisible({ timeout: 30_000 })
 }
