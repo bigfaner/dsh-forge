@@ -4,7 +4,7 @@
 // SessionRow）随影子整体退役，产品源码零消费面；本 spec 重建为官方列表三态（test-strategy §4
 // 「sidebar-loop-tri-state-1-6」行），断言面 = 官方结构锚（ui-workspace bundle 内正本 JSX）：
 //   态① 空态——新注册工作区组内零会话行（[data-row-key^="session:"] 组内零命中）；
-//   态② 有行——官方行尾新会话钮（actions.newSession.aria）点击后官方会话行在场
+//   态② 有行——官方行尾新会话钮点击后官方会话行在场
 //        （blank 会话标题 = session.new「新会话」——zh-CN 包不覆盖会话级键，zh/zh-CN 同文案）；
 //   态③ 删除——官方行菜单「删除 Worktree」（delete.workspace，zh-CN 覆盖键；fallback 官方
 //        zh =「删除工作区」，两环境形态分支）→ 确认 Modal → 官方行消失 + forge projects 行
@@ -14,13 +14,17 @@
 //   [role="treeitem"] / [data-row-key^="session:"]；官方 Modal role=dialog。
 // 驱动：共享 launch fixture（e2e-fast-shared-launch）——launchHost 整 spec 一次 + 用例间重播种；
 // 公开接口驱动（官方 UI 交互 + forge projects RPC 读面），零内部触达、零进程内替身。
+// 【改调 helper（e2e-sidebar-anchor-migration G1-3）】行定位/展开判读/行内新建会话钮定位改调
+// e2e/support/navigation.ts 的 workspaceRowOfProject / startSessionInProject（兼作 helper
+// 验收旅程）；本 spec 独有的三态状态断言（空态零行、会话行标题、删除链）保持不变。
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator } from '@playwright/test'
 import { registerProject, forgeInvoke } from '../support/rpc.js'
 import { createSharedLaunchFixture } from '../support/fixtures.js'
+import { workspaceRowOfProject, startSessionInProject, isGroupExpanded } from '../support/navigation.js'
 import { PROJECTS_CHANNELS } from '@dsh-forge/lib-api/channels'
-import { SESSION_TREE_ROW, SIDEBAR_LIST_AREA, WORKSPACE_TREE_ITEM } from '../support/anchors.js'
+import { SESSION_TREE_ROW } from '../support/anchors.js'
 
 // 共享 launch fixture：夹具 ws 播种 乙/丙 两个子目录工作区（根 ws 由 fixture 基准注册）
 const { test } = createSharedLaunchFixture({
@@ -32,13 +36,6 @@ const { test } = createSharedLaunchFixture({
   },
   workspaceName: 'ws-looptri',
 })
-
-const TREE = `${SIDEBAR_LIST_AREA} [role="tree"]`
-
-/** 官方树内按行名取 workspace 行（role=treeitem 语义择行——文案锚，不锁 key 编码格式） */
-function rowByName(tree: Locator, name: string): Locator {
-  return tree.locator(WORKSPACE_TREE_ITEM, { hasText: name })
-}
 
 /** 行所在 groupSection（行 div 的最近 div 祖先——官方 renderGroup 根） */
 function groupSectionOf(row: Locator): Locator {
@@ -59,26 +56,22 @@ test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 列表三态·态
   test.setTimeout(240_000)
   const { page, wsDir } = sharedLaunch
   const project = await registerProject(page, join(wsDir, '乙'), '乙项目')
-  const tree = page.locator(TREE)
-  const row = rowByName(tree, project.name)
+  const row = await workspaceRowOfProject(page, project)
   await expect(row, '官方 workspace 行在场').toBeVisible({ timeout: 30_000 })
 
-  // 展开组（官方 treeitem aria-expanded——展开态是组内会话行可见前提）
-  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+  // 展开组（判读谓词 = navigation.isGroupExpanded——组内容可见前提；态② 动作由
+  // startSessionInProject 内聚，此处先行展开以承载态① 空态的组作用域断言）
+  if (!isGroupExpanded(await row.getAttribute('aria-expanded'))) await row.click()
   await expect(row, '行展开态（组内容可见前提）').toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 })
   const section = groupSectionOf(row)
 
   // 态① 空态：该组零会话行（新注册工作区——官方列表组内 [data-row-key^="session:"] 零命中）
   await expect(section.locator(SESSION_TREE_ROW), '态① 空态：组内零会话行').toHaveCount(0, { timeout: 15_000 })
 
-  // 态② 动作：行尾新会话钮（官方 actions.newSession.aria——zh-CN 包不覆盖，zh/zh-CN 同文案）
-  await row.hover()
-  const newSessionButton = row.getByRole('button', { name: `在“${project.name}”中新建会话` })
-  await expect(newSessionButton, '行尾新会话钮在场（官方 hover 动作带）').toHaveCount(1, { timeout: 15_000 })
-  await newSessionButton.click()
+  // 态② 动作：改调 helper（行内新建会话钮定位 + 差集判定新会话行——navigation.ts 内聚）
+  const sessionRow = await startSessionInProject(page, project)
 
   // 态② 有行：官方会话行在组内在场，标题 = blank 会话词「新会话」
-  const sessionRow = section.locator(SESSION_TREE_ROW).first()
   await expect(sessionRow, '态② 有行：官方会话行在场').toBeVisible({ timeout: 30_000 })
   await expect(sessionRow, '会话行标题 = blank 会话词「新会话」').toContainText('新会话', { timeout: 15_000 })
 })
@@ -89,8 +82,7 @@ test('@web-e2e @loop-consol-flywheel-improvement fix-1 sidebar 列表三态·态
   test.setTimeout(240_000)
   const { page, wsDir, udDir } = sharedLaunch
   const project = await registerProject(page, join(wsDir, '丙'), '丙项目')
-  const tree = page.locator(TREE)
-  const row = rowByName(tree, project.name)
+  const row = await workspaceRowOfProject(page, project)
   await expect(row, '官方 workspace 行在场').toBeVisible({ timeout: 30_000 })
 
   // 动作：行尾操作菜单钮（官方 actions.workspace.aria——两环境形态见取词注记）
