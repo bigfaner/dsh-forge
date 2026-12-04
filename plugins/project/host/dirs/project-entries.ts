@@ -21,7 +21,8 @@ export const PROJECT_DIR_ENTRIES = {
     resolve: (deps: { workspaceRoot: string }): string => join(deps.workspaceRoot, ".forge", "docs"),
   },
   "project.probes_dir": {
-    description: "探针目录（一次性验证脚本与取证产物，按 <bugId> 分子目录）",
+    description:
+      "探针目录（一次性验证脚本与取证产物；先检索知识库已有结论再探索，探索只读求证、不改产品代码；适用：复现缺陷、判别根因、核验外部或官方机械的承重假设、走查取证，回答「事实是什么」；按 <bugId>（缺陷链）或 <主题> 分子目录；顶层须有 .md 结论文件——验证了什么、怎么验、结论、证据引用；不入 git；需长期保留的结论经 learn 技能进知识库）",
     deps: ["workspaceRoot"],
     resolve: (deps: { workspaceRoot: string }): string => join(deps.workspaceRoot, ".forge", "probes"),
   },
