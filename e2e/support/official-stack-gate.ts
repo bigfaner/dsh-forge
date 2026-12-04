@@ -85,6 +85,6 @@ export function remoteExposeBindable(): boolean {
 }
 
 export const REMOTE_EXPOSE_GATE_NOTE =
-  'remoteExposeWildcard: 族① gate-environment（fix-5 E2）：产品 remoteApproval.enabled 装配路径' +
+  'officialStackConverged: 族① gate-environment（fix-5 E2）：产品 remoteApproval.enabled 装配路径' +
   '把 webserver host 覆写 0.0.0.0 全卡绑定，安装世代官方 dsh-host-webserver 拒载 wildcard' +
   '（boot child 致命失败 → 宿主启动即退 → firstWindow 早闭）；产品改绑本机具体 IP 后自动复跑'

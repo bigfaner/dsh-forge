@@ -1,4 +1,4 @@
-﻿# smoke-ui 断言迁移台账（2.14 起步）
+# smoke-ui 断言迁移台账（2.14 起步）
 
 > 断言资产源：`docs/proposals/dsh-forge-redesign/prototype/smoke-ui.cjs`（重构原型 UI 冒烟）。
 > 迁移载体：Playwright `_electron` e2e（`e2e/specs/smoke-skeleton.spec.ts`，G2 门 = `pnpm test:e2e`）。
@@ -204,7 +204,7 @@
 | 凭据门 | `credential:` | bug-hero-project-switch-send:144 / loop-event-delivery-walk-112:147 / flywheel:76 / session-workbench:88 / knowledge-recall-flywheel:141,382,438,554 | `~/.dsh/.credentials.yaml` 缺席 | 不触发（凭据在场） |
 | 去模型化门（凭据族） | `credential:` | flywheel:82 / session-workbench:93 / knowledge-recall-flywheel:146,383,439,555 | 真实 LLM 冒烟须显式 `DSH_FORGE_DOGFOOD_RECORD=1` | 触发（6 test skip 留痕） |
 | 结构性留痕门（既有，非本批新增） | — | knowledge-recall-flywheel:371,538,624,631 / project-registration-compensation:415,422,429 / session-workbench:584 / flywheel 通道缺位族 | 注入缝/能力面通道缺席（§7–§9 同口径） | 触发（10 test skip 留痕） |
-| 远程暴露绑定门 | `remoteExposeWildcard:` | `e2e/support/official-stack-gate.ts` REMOTE_EXPOSE_GATE_NOTE（消费面 = loop-msg-consol-walk14 ×3 beforeEach / loop-event-delivery-walk-112:147） | 安装世代官方 dsh-host-webserver 拒载 wildcard 且产品 dist overlay 仍写 0.0.0.0（fix-5 E2——宿主启动即退 firstWindow 早闭，bug 62c4be48） | 触发（4 test skip 留痕，fix-5/002-e2-gate-run）
+| 远程暴露绑定门 | `officialStackConverged:` | `e2e/support/official-stack-gate.ts` REMOTE_EXPOSE_GATE_NOTE（消费面 = loop-msg-consol-walk14 ×3 beforeEach / loop-event-delivery-walk-112:147） | 安装世代官方 dsh-host-webserver 拒载 wildcard 且产品 dist overlay 仍写 0.0.0.0（fix-5 E2——宿主启动即退 firstWindow 早闭，bug 62c4be48） | 触发（4 test skip 留痕，fix-5/002-e2-gate-run）
 
 - 2026-12-04 全量跑（23 spec desktop project，workers=2）：16 skipped = 去模型化 6 + 结构性 10，判定式闭合（16 − 16 = 0）；非门控 spec skipped == 0。
 - 2026-12-04 fix-4 追加轮：上表新增「产品手机入口退役门」行（remote-approval-journey:104 整用例 `test.skip(REMOTE_ENTRY_RETIRED, …)`，门常量 spec 内自持——产品自绘手机入口 `.dswf-remote-entry` 已自 footer.action 槽退役（用户裁决 2026-11-22），官方宿主底行承载同形入口；用例跳过不删代码，用户裁决 2026-12-04，bug c895024f closed/not-a-bug）。判定式按新登记数重算——定向复跑 remote-approval-journey skipped 计 1（fix-4 run-output）。
