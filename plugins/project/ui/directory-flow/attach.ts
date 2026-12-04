@@ -46,6 +46,11 @@ export interface AttachDeps {
 /** 取消放弃守卫（缝组件关闭路径置位——等待期中断零注册）。 */
 export interface AttachGuard {
   readonly abandoned?: () => boolean
+  /**
+   * 下降沿退订缝（bug ef048e81）：等待期 attach 注册放弃回调——持有方在 open 下降沿
+   * 置 abandoned 的同一时点同步调用之，退订即时发生，不推迟到下一次快照事件。
+   */
+  readonly onAbandon?: (abandon: () => void) => void
 }
 
 /**
@@ -87,6 +92,12 @@ export async function attachAfterOfficialLand(
       settled = true
       unsubscribe()
     }
+    // 放弃下降沿即结算（bug ef048e81）：退订即时，promise 以 null 收口（迟到的快照事件零注册）。
+    const abandon = (): void => {
+      cleanup()
+      resolve(null)
+    }
+    guard?.onAbandon?.(abandon)
     const settle = (): void => {
       cleanup()
       if (guard?.abandoned?.()) {

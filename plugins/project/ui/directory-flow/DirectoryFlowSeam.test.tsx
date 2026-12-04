@@ -324,6 +324,42 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
     expect(source.listenerCount()).toBe(0)
   })
 
+  it('onAbandon：放弃下降沿即退订（bug ef048e81——不等下一次快照事件）', async () => {
+    const calls: RpcCalls = { register: [] }
+    const source = sourceFake([], 'pending')
+    const offSpy = vi.fn()
+    const rawSubscribe = source.subscribe.bind(source)
+    source.subscribe = (fn) => {
+      const off = rawSubscribe(fn)
+      return () => {
+        offSpy()
+        off()
+      }
+    }
+    let abandoned = false
+    let abandonCb: (() => void) | undefined
+    const pending = attachAfterOfficialLand(depsFake(source, calls), INPUT, {
+      abandoned: () => abandoned,
+      onAbandon: (abandon) => {
+        abandonCb = abandon
+      },
+    })
+    await act(async () => {}) // canonical 化前置 await 后 subscribe 落位
+    expect(source.listenerCount()).toBe(1)
+    expect(abandonCb).toBeTypeOf('function')
+    // 模拟 owner open 下降沿：置位 + 立即调已注册 abandon——同步退订（off spy 恰一次）
+    abandoned = true
+    abandonCb!()
+    expect(offSpy).toHaveBeenCalledTimes(1)
+    expect(source.listenerCount()).toBe(0)
+    // 后续快照事件（即便落地）零注册、promise 以 null 结算
+    await act(async () => {
+      source.land([{ path: 'C:/proj' }])
+    })
+    await expect(pending).resolves.toBeNull()
+    expect(calls.register).toHaveLength(0)
+  })
+
   it('快照源缺席 = 返回 null 零注册（fail-soft）', async () => {
     const calls: RpcCalls = { register: [] }
     const result = await attachAfterOfficialLand(depsFake(undefined, calls), INPUT)

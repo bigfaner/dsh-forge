@@ -121,8 +121,15 @@ export function DirectoryFlowSeam({
   const [registeredPaths, setRegisteredPaths] = useState<ReadonlySet<string>>(EMPTY_REGISTERED)
   const registeredPathsRef = useRef(registeredPaths)
   registeredPathsRef.current = registeredPaths
-  // 等待期放弃守卫（关闭 ≡ 取消——B6a 零半注册）
+  // 等待期放弃守卫（关闭 ≡ 取消——B6a 零半注册）；abandonCb = attach 注册的下降沿
+  // 退订回调（bug ef048e81——放弃时点同步退订，不推迟到下一次快照事件）。
   const abandonedRef = useRef(false)
+  const abandonCbRef = useRef<(() => void) | null>(null)
+  const abandonWait = useCallback((): void => {
+    abandonedRef.current = true
+    abandonCbRef.current?.()
+    abandonCbRef.current = null
+  }, [])
   // 选取失败上报守卫（B6c 恰一次——每次选取在途起步复位，同轮失败只报一次）
   const pickFailureReportedRef = useRef(false)
 
@@ -169,7 +176,7 @@ export function DirectoryFlowSeam({
   useEffect(() => {
     if (!open) {
       armed.current = false
-      abandonedRef.current = true
+      abandonWait()
       setSession(false)
       setFlowTracked(initialFlow ?? initialFlowState())
       return
@@ -180,7 +187,7 @@ export function DirectoryFlowSeam({
     pickFailureReportedRef.current = false
     setSession(true)
     void loadRegisteredPaths(effectiveRegisteredSource).then(setRegisteredPaths) // fail-soft
-  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked])
+  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked, abandonWait])
 
   // 选取失败上报（B6c）：flowActions runNativePick catch 把失败文案落 nativePickError
   // （回落起源相位零副作用）——缝组件在此观测面把失败转译给 owner：onError(message) 恰一次
@@ -212,7 +219,7 @@ export function DirectoryFlowSeam({
   // createWorkspace 落地）。
   const handleClose = (): void => {
     if (latest.current.busy) return
-    abandonedRef.current = true
+    abandonWait()
     setSession(false)
     latest.current.onCancel()
   }
@@ -223,6 +230,7 @@ export function DirectoryFlowSeam({
   const handleSubmit = (input: RegisterProjectInput): void => {
     if (latest.current.busy || flowRef.current.phase !== 'form') return
     abandonedRef.current = false
+    abandonCbRef.current = null
     latest.current.onPicked(input.workspaceDir)
     void (async () => {
       // 落地 → executing 相位（ExecutingPanel）→ register → 成功/失败反馈相位；
@@ -230,6 +238,9 @@ export function DirectoryFlowSeam({
       try {
         const result = await attachAfterOfficialLand(latest.current.deps, input, {
           abandoned: () => abandonedRef.current,
+          onAbandon: (abandon) => {
+            abandonCbRef.current = abandon
+          },
         })
         if (abandonedRef.current || result === null) return
         const next = beginExecute(flowRef.current, input)
