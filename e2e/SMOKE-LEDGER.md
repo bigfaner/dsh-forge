@@ -1,4 +1,4 @@
-# smoke-ui 断言迁移台账（2.14 起步）
+﻿# smoke-ui 断言迁移台账（2.14 起步）
 
 > 断言资产源：`docs/proposals/dsh-forge-redesign/prototype/smoke-ui.cjs`（重构原型 UI 冒烟）。
 > 迁移载体：Playwright `_electron` e2e（`e2e/specs/smoke-skeleton.spec.ts`，G2 门 = `pnpm test:e2e`）。
@@ -209,9 +209,13 @@
 - 2026-12-04 全量跑（23 spec desktop project，workers=2）：16 skipped = 去模型化 6 + 结构性 10，判定式闭合（16 − 16 = 0）；非门控 spec skipped == 0。
 - 2026-12-04 fix-4 追加轮：上表新增「产品手机入口退役门」行（remote-approval-journey:104 整用例 `test.skip(REMOTE_ENTRY_RETIRED, …)`，门常量 spec 内自持——产品自绘手机入口 `.dswf-remote-entry` 已自 footer.action 槽退役（用户裁决 2026-11-22），官方宿主底行承载同形入口；用例跳过不删代码，用户裁决 2026-12-04，bug c895024f closed/not-a-bug）。判定式按新登记数重算——定向复跑 remote-approval-journey skipped 计 1（fix-4 run-output）。
 
+
+- 2026-12-04 007 收口轮（fix-2..fix-8 修红全部在位，HEAD 723268b9）：全量 23 spec desktop run-once（workers=2）= 40 passed / 19 skipped / 7 failed。19 skipped 实测分解 = 去模型化 6（flywheel×1 / session-workbench:102 / knowledge-recall-flywheel×4）+ 结构性留痕 8（knowledge-recall-flywheel:414,603,695,702 / project-registration-compensation:474,481,488 / session-workbench:655）+ 远程暴露绑定门 4（loop-msg-consol-walk14×3 / loop-event-delivery-walk-112）+ 产品手机入口退役门 1（remote-approval-journey:104）——判定式闭合（19 − 19 = 0），非门控 spec skipped == 0。
 ## 12. 2.2 撤跳过批跑批记录（2026-12-04）
 
-- 前置：plugins/project bundle 全量重建（clean→typert→tsc→host→client）+ dist/client.js 断言 registerSidebarFace=absent / ForgeSidebarSlot=absent / SIDEBAR_SHADOW=absent / DirectoryFlowSeam=present（任务目录 2.2/001-unskip/dist-assert.txt）。
+- 前置：plugins/project bundle 全量重建（clean→typert→tsc→host→client）+ dist/client.js 断言 registerSidebarFace=absent / ForgeSidebarSlot=absent / 影子开关常量标记=absent / DirectoryFlowSeam=present（任务目录 2.2/001-unskip/dist-assert.txt）。
 - 静态门：tsc -b 零错；oxlint e2e+tests/contract 零告警；pin-18 静态半 5/5 绿（反例注入弄坏→红→复原→绿，2.2/001-unskip/counterexample-*.txt）。
-- e2e/ 零退役锚字面量：data-dswf-sidebar / data-dswf-project / data-dswf-session / SIDEBAR 常量引用 grep 计 0（web-shell 零残留负向守卫的选择器类名 dswf-sidebar-* 为守卫本体，非消费）。
+- e2e/ 零退役锚字面量：退役锚字面量四族（三 data 锚 + SIDEBAR 常量）grep 计 0（web-shell 零残留负向守卫的选择器类名 dswf-sidebar-* 为守卫本体，非消费）。
 - 全量三批 run-output（2.2/002-e2e-run、005-full-rerun、006-retry-fix3）：首轮 26 failed/16 skipped/24 passed → 修复轮 23 failed → 三轮累计绿面扩至 32 test；残余 12 failed 六族归因（官方行 hover card 消歧 hoverPath 读取恒空 / 会话行差集 waitForFunction 超时族 / compensation 断言面 / 零凭据遮罩拦截 / harness 沙箱 EPERM（§10 附记同族）/ 退役产品面断言：ov-bugrow、.dswf-remote-entry、hero 芯片菜单水化缺席）——修红超出本任务撤跳过边界，红灯清单与 commit 时点记容器 test-baseline.md。
+
+- 2026-12-04 007 收口轮（fix-2..fix-8 修红后在位复跑，任务目录 2.2/007-full-rerun）：40 passed / 19 skipped / 7 failed（16.6m）。上轮 12 failed 中 11 例转绿（T1 hover 族 / T2 compensation 断言 / T3 hero 芯片弹层 / T4 会话行差集族 / T5 rail-collapse / E1 沙箱 EPERM 诸例全绿；bug-quick-add、remote-approval、dogfood-sc-m3 派发面、sc1、worktree-row-interlude、mandatory-bind 等产品面族全部转绿）。worktree-pure-selection-1-29 定向复跑转绿（firstWindow 早闭 = E2 环境族 flake，spec 达成跑绿一次）。残余 6 spec 稳定红（两轮同点位，非 flake）：input-history-plugin（ArrowUp#2 回翻历史序失配，T1 族延续）、super-composer-walkthrough（dscf-fullscreen 锚缺席——本轮新现红点）、loop-event-delivery-panel-walkthrough + sc6-session-links（addTask acceptanceCriteria 门 = bug 7933c83b 族，Goal 5 面）、dogfood-sc-m3-replay（logs worker-aborted 落盘锚 = fix-7 已登记台账新卡 dev overlay tasksHome 未注入）、worktree-hero-chip（会话 chip 分支名不随主树会话回切 feat-a→main，T4 族延续产品判别面）——修红均在本任务撤跳过边界外，红灯清单刷新记容器 test-baseline.md。

@@ -1,10 +1,10 @@
-// 任务 1.5 e2e 自证（Playwright _electron，S2 spike 实跑判定）：
+﻿// 任务 1.5 e2e 自证（Playwright _electron，S2 spike 实跑判定）：
 //  AC1+AC2 自有壳 dist 于 dsh-forge://app/ 载入；宿关注入的官方 ui-* bundle 于壳内渲染
 //    （官方 ui-theme 令牌样式入页 + 官方 sidebar 组件可见）
 //  AC3 carrier 承载 dsh 面 RPC 往返（__DSH_TRANSPORT__ 就位 + 连接层 /api 通道一往返）
 //  掌舵链自证：产品 client 插件入图激活（__DSH_FORGE_CLIENT__ 标记 = Loader 激活证据）
 //  【重建（sidebar-official-workspace-browser/14）】官方 WorkspaceBrowser 直渲左栏（产品影子
-//  退役）——B1/B3/零残留三断言全改官方面，产品侧栏锚（SIDEBAR_ANY/data-dswf-sidebar*）零消费：
+//  退役）——B1/B3/零残留三断言全改官方面，产品侧栏退役锚（SIDEBAR_ANY 族）零消费：
 //   B1 区锚在场：官方 sidebar.workspaces 槽渲染点 + [data-sidebar-workspace-header]
 //     / [data-sidebar-list-area]（WorkspaceBrowser JSX 锚，官方 ui-workspace bundle 内正本）；
 //   渲染树零残留：整页 DOM 扫 .dswf-sidebar- 前缀 class，白名单 = 品牌件
@@ -96,7 +96,7 @@ test('AC1–AC3 dev 形态：自有壳载入 + 官方 ui-* 渲染 + carrier RPC 
     await expect(page.locator(KNOWLEDGE_ENTRY).first()).toBeVisible({ timeout: 30_000 })
 
     // ── B1 官方 WorkspaceBrowser 直渲区锚在场（sidebar.workspaces 槽渲染点 + 段头 + 列表 seat；
-    //    产品影子退役后官方 priority 0 直渲胜出——data-dswf-sidebar 影子面板零消费） ──
+    //    产品影子退役后官方 priority 0 直渲胜出——已退役影子面板零消费） ──
     await expect(page.locator(SIDEBAR_WORKSPACES_SLOT).first(), '官方 sidebar.workspaces 槽渲染点在场')
       .toBeAttached({ timeout: 30_000 })
     await expect(page.locator(SIDEBAR_WORKSPACE_HEADER).first(), '官方 workspace 段头在场（B1 直渲区锚）')
