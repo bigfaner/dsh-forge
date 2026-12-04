@@ -1,0 +1,25 @@
+{
+  "comment": "占位符词表与 XML 标签豁免集（prompt-consolidation f5——跨段约束入库正本）。placeholders：十个段的渲染结果不得残留的装配占位符（带尖括号逐字形态）；xmlTagExemptions：正文合法的 XML 标签封闭集（lib/api XML_TAG_SET 七枚——非占位符，原样透传）。正文其余合法尖括号（如 <slug>、「验收通过 <slug>」示例）既非占位符也非 XML 标签，不入本文件。",
+  "placeholders": [
+    "<文档根>",
+    "<Spec 文档基目录>",
+    "<探针目录>",
+    "<Spike 目录>",
+    "<临时区目录>",
+    "<圆桌纪要目录>",
+    "<Spec 文档路径>",
+    "<设计目录>",
+    "<ADR 目录>",
+    "<交付档位说明>",
+    "<最大层级>"
+  ],
+  "xmlTagExemptions": [
+    "forge-pipeline",
+    "constraints",
+    "task-context",
+    "type-policy",
+    "doc-style",
+    "knowledge-base",
+    "knowledge-domains"
+  ]
+}
