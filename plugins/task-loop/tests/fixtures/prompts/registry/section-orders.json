@@ -1,0 +1,12 @@
+[
+  { "order": 510, "name": "forge:tenets", "plugin": "project" },
+  { "order": 520, "name": "forge:doc-style", "plugin": "project" },
+  { "order": 530, "name": "forge:pipeline", "plugin": "spec" },
+  { "order": 540, "name": "forge:commander", "plugin": "expert-squad" },
+  { "order": 550, "name": "forge:test-discipline", "plugin": "task-loop" },
+  { "order": 560, "name": "forge:knowledge", "plugin": "knowledge" },
+  { "order": 570, "name": "forge:knowledge-domains", "plugin": "knowledge" },
+  { "order": 580, "name": "forge:spec", "plugin": "spec" },
+  { "order": 590, "name": "forge:spec-state", "plugin": "spec" },
+  { "order": 650, "name": "forge:task-loop", "plugin": "task-loop" }
+]
