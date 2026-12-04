@@ -1,7 +1,8 @@
-// forge:commander 段契约（plugin-task-loop 1.12 直迁——注册面同体、行为零变化；
-// experts 条件锚按 AGENTS 1.6 可选消费配方改写）。
+// forge:commander 段契约（prompt-consolidation design 4.2 自 task-loop 迁入——注册面同体、
+// 行为零变化，正文换 prompts/commander.md 构建期内联正本；experts 条件锚按 AGENTS 1.6
+// 可选消费配方续用）。
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   FORGE_COMMANDER_SECTION_NAME,
@@ -10,20 +11,33 @@ import {
   renderCommanderSection,
   watchExpertsPresence,
 } from "../../host/prompt/commander.js";
+import { COMMANDER_MD } from "../../host/prompt/prompts.js";
 
-const HERE = join(import.meta.dirname, "..", "..", "host", "prompt");
+const HERE = join(import.meta.dirname, "..", "..");
+/** LF 归一读文件（md-inline 构建期内联同构口径） */
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), "utf8").replace(/\r\n?/g, "\n");
 
-describe("forge:commander 段（直迁契约 pin）", () => {
-  it("段名/段序（dispatch-loop 514 之后——forge 段族次序稳定）", () => {
+describe("forge:commander 段（迁入契约 pin）", () => {
+  it("段名/段序（prompt-consolidation 段序表：order 540）", () => {
     expect(FORGE_COMMANDER_SECTION_NAME).toBe("forge:commander");
-    expect(FORGE_COMMANDER_SECTION_ORDER).toBe(515);
+    expect(FORGE_COMMANDER_SECTION_ORDER).toBe(540);
   });
 
-  it("话术锚（expert-squad 既有判据续用——文本级对读）", () => {
+  it("内联同构：COMMANDER_MD 常量 === prompts/commander.md 文件内容（LF 归一）", () => {
+    expect(COMMANDER_MD).toBe(readLf(join("prompts", "commander.md")));
+  });
+
+  it("渲染结果逐字等于期望文件（tests/fixtures/prompts/commander.expect.md）", () => {
+    expect(renderCommanderSection()).toBe(readLf(join("tests", "fixtures", "prompts", "commander.expect.md")));
+  });
+
+  it("话术锚（spec 目标文本——文本级对读）", () => {
     const text = renderCommanderSection();
-    expect(text).toContain("查找专家");
-    expect(text).toContain("职责近似时选更合适");
-    expect(text).not.toContain("专家体系影响面核对");
+    expect(text).toContain("## 专家委派");
+    expect(text).toContain("delegate_expert");
+    expect(text).toContain("list_experts");
+    expect(text).toContain("roundtable 技能组织");
+    expect(text).not.toContain("指挥者模式");
   });
 
   it("experts 条件锚（1.6 配方）：服务缺席 = 空串；主会话在场 = 全文；子会话装配 = 空串", () => {
@@ -64,7 +78,7 @@ describe("forge:commander 段（直迁契约 pin）", () => {
   });
 
   it("段文本禁裸 {{（SystemPrompt 插值炸渲染防护——既有纪律句续用）", () => {
-    const src = readFileSync(join(HERE, "commander.ts"), "utf8");
+    const src = readFileSync(join(dirname(import.meta.filename), "..", "..", "host", "prompt", "commander.ts"), "utf8");
     const text = renderCommanderSection();
     expect(text).not.toContain("{{");
     expect(src).toContain("文本禁用裸 {{");

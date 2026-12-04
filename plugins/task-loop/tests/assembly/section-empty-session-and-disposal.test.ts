@@ -1,8 +1,9 @@
 // assembly · prompt-cache-stability/4：无循环登记会话的空串承诺 + disposer 段注销回收。
 // ① 无循环登记的会话中，经 taskLoopPlugin 本体装配取得的 forge:dispatch-loop 段文本为空串
 //   （agentId 在场、登记册为空——renderInjection 空投影语义）；
-// ② 调用插件 disposer 后，forge:dispatch-loop 与 forge:commander 两段的注销器均被调用
-//   （替身记录 section 注册与注销调用逐段核对，不靠单一布尔标量）。
+// ② 调用插件 disposer 后，forge:dispatch-loop 段的注销器被调用（替身记录 section 注册
+//   与注销调用逐段核对，不靠单一布尔标量）。forge:commander 段已迁出本插件
+//   （prompt-consolidation——归 expert-squad 注册），不在本装配面。
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +11,6 @@ import { describe, expect, it } from "vitest";
 import taskLoopPlugin from "../../host/index.js";
 import type { ForgeAssembleContext, ForgePromptSection } from "../../host/faces.js";
 import { FORGE_DISPATCH_LOOP_SECTION_NAME } from "../../host/loop/injection.js";
-import { FORGE_COMMANDER_SECTION_NAME } from "../../host/prompt/commander.js";
 
 interface Harness {
   readonly dispose: () => void;
@@ -67,13 +67,11 @@ describe("forge 两段空串承诺与 disposer 注销（prompt-cache-stability/4
     }
   });
 
-  it("disposer 调用后：forge:dispatch-loop 与 forge:commander 两段均已注销（各恰好一次）", () => {
+  it("disposer 调用后：forge:dispatch-loop 段已注销（恰好一次）", () => {
     const h = apply();
     expect(h.sections.some((s) => s.name === FORGE_DISPATCH_LOOP_SECTION_NAME)).toBe(true);
-    expect(h.sections.some((s) => s.name === FORGE_COMMANDER_SECTION_NAME)).toBe(true);
     expect(h.unregisterCalls.size).toBe(0); // 装配期零注销
     h.dispose();
     expect(h.unregisterCalls.get(FORGE_DISPATCH_LOOP_SECTION_NAME)).toBe(1);
-    expect(h.unregisterCalls.get(FORGE_COMMANDER_SECTION_NAME)).toBe(1);
   });
 });

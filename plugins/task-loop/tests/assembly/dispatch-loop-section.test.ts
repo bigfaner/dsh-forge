@@ -62,7 +62,7 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
   return { dispose, registry, sections };
 }
 
-/** dispatch-loop 段选取（同装面另注册 forge:commander 段——按名选取不靠序） */
+/** dispatch-loop 段选取（按名选取不靠序——装面段集随迁移批变化，按名只认本段） */
 function dispatchSectionOf(h: Harness): ForgePromptSection {
   return h.sections.find((s) => s.name === FORGE_DISPATCH_LOOP_SECTION_NAME)!;
 }
@@ -79,7 +79,7 @@ describe("forge:dispatch-loop 段装配注册（prompt-cache-stability）", () =
   it("经本体装配：forge:dispatch-loop 段注册到 systemPrompt.section，order = FORGE_DISPATCH_LOOP_SECTION_ORDER（514）", () => {
     const h = apply();
     try {
-      // 同装面另注册 forge:commander 段（prompt-cache-stability/3）——本测试只认 dispatch-loop 段
+      // 同装面段集随迁移批变化——本测试只认 dispatch-loop 段
       const section = h.sections.find((s) => s.name === FORGE_DISPATCH_LOOP_SECTION_NAME)!;
       expect(section).toBeDefined();
       expect(section.name).toBe(FORGE_DISPATCH_LOOP_SECTION_NAME);

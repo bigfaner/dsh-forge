@@ -10,7 +10,7 @@ const FORGE_SECTION_ORDER_TABLE = {
   "forge:spec": 512,
   "forge:spec-state": 513,
   "forge:dispatch-loop": 514,
-  "forge:commander": 515,
+  "forge:commander": 540,
   "forge:knowledge": 910,
   "forge:knowledge-domains": 911,
 } as const;
@@ -33,7 +33,7 @@ describe("forge 八段 order 字面量表（prompt-cache-stability）", () => {
     expect(FORGE_SECTION_ORDER_TABLE["forge:spec"]).toBe(512);
     expect(FORGE_SECTION_ORDER_TABLE["forge:spec-state"]).toBe(513);
     expect(FORGE_SECTION_ORDER_TABLE["forge:dispatch-loop"]).toBe(514);
-    expect(FORGE_SECTION_ORDER_TABLE["forge:commander"]).toBe(515);
+    expect(FORGE_SECTION_ORDER_TABLE["forge:commander"]).toBe(540);
     expect(FORGE_SECTION_ORDER_TABLE["forge:knowledge"]).toBe(910);
     expect(FORGE_SECTION_ORDER_TABLE["forge:knowledge-domains"]).toBe(911);
   });

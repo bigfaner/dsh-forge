@@ -57,6 +57,7 @@ import {
   resolveUserExpertsRoot,
   type ExpertRoot,
 } from "./store/scan.js";
+import { registerCommanderSection, type ForgePromptSection } from "./prompt/commander.js";
 import { ExpertWatchManager, makeFsObservedInvalidator, type FsObservedTarget } from "./store/watch.js";
 
 /** 包名（实例 ID 前缀——本包 experts/ 随包档案的实例 ID = `@dsh-forge/expert-squad#键`）。 */
@@ -175,6 +176,9 @@ interface ExpertSquadCtx {
   on?(event: string, listener: (...args: unknown[]) => unknown): unknown;
   /** 宿主事件总线 emit 面（diag/log 诊断事件域发射；缺席 → console 兜底）。 */
   emit?(event: string, ...args: unknown[]): unknown;
+  /** 官方 systemPrompt 段注册缝（forge:commander 段正门——prompt-consolidation 4.2
+   *  段归属迁入本插件；缺席 = 段零注册 fail-soft）。 */
+  readonly systemPrompt?: { section(section: ForgePromptSection): unknown };
   effect(dispose: () => unknown): unknown;
 }
 
@@ -566,6 +570,30 @@ async function expertSquadPlugin(ctx: ExpertSquadCtx, config?: ExpertSquadPlugin
   };
   registerExpertSquadRoutes(connection, routes);
 
+  // forge:commander 提示段注册（prompt-consolidation design 4.2——段归属自 task-loop
+  // 迁入本插件）：官方 ctx.systemPrompt.section 正门（order 540）；experts 在场性每次
+  // text 求值期经 readOptionalService 现查（惰性 + try/catch，检测结果永不缓存——
+  // AGENTS 1.6：同会话 experts 先在场后缺席 = 先全文后空串）；子会话装配 = 空串。
+  // 缝缺席 = 零注册 fail-soft + warn 留痕不阻载；注销器经 effect 并入插件生命周期。
+  const systemPromptFace = (() => {
+    try {
+      const face = ctx.systemPrompt;
+      return face !== undefined && typeof face.section === "function" ? face : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  if (systemPromptFace === undefined) {
+    diag("warn", "expert-squad-systemprompt-absent", "ctx.systemPrompt absent——forge:commander 段零注册（降级不阻载）");
+  } else {
+    const disposeCommanderSection = registerCommanderSection(
+      systemPromptFace,
+      () => readOptionalService(ctx, EXPERTS_SERVICE_KEY) !== undefined,
+      diag,
+    );
+    ctx.effect(() => () => disposeCommanderSection());
+  }
+
   // 服务键 experts provide（bug 7b1c9ed4）：官方 provide 机械（cordis reflect.ts
   // `provide(name, value)`——经 fiber.effect 注册，服务生命周期归属插件 fiber、卸载
   // 级联注销；typed 正门 ctx.provide 的 reflect 层同语义入口，core/index.ts 先例同
@@ -740,7 +768,7 @@ async function expertSquadPlugin(ctx: ExpertSquadCtx, config?: ExpertSquadPlugin
   });
 }
 
-expertSquadPlugin.inject = ['connection', 'subagents', 'skills', 'agentPresets'];
+expertSquadPlugin.inject = ['connection', 'subagents', 'skills', 'agentPresets', 'systemPrompt'];
 // cordis Config schema（StandardSchemaV1 正门——loader 按此校验并解析 volatile 引用）。
 expertSquadPlugin.Config = expertSquadConfig;
 

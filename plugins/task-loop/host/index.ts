@@ -44,7 +44,6 @@ import { createRunDagTasksHandler, RUN_DAG_TASKS_NAME } from "./commands/run-dag
 import type { EscalationAskFace } from "./loop/escalation-ask.js";
 import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import type { ForgeSpecsQuestionFace, MultiSelectAskFace } from "./schedule/questions.js";
-import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
 import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
 import { createChainGate, createRetroDoneJudge, createStopChain, type ChainGateFace } from "./schedule/chain.js";
@@ -667,44 +666,6 @@ function registerDispatchLoopSection(
   }
 }
 
-/**
- * forge:commander 段注册（prompt-cache-stability 任务 3——bug b41a866d 装配缺口补回）：
- * 本体装配期经官方 ctx.systemPrompt.section 正门注册（commander.ts 渲染不改，order =
- * FORGE_COMMANDER_SECTION_ORDER 既有常量，次序调整归任务 7）；text 每次求值期经
- * commanderSectionText 求值——experts 在场性经 expertsPresent 缝现查（惰性 + try/catch，
- * 检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 = 先全文后空串）。
- * 缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
- * @returns 注销器（未注册时 no-op）——并入插件 disposer。
- */
-function registerCommanderSection(
-  ctx: unknown,
-  expertsPresent: () => boolean,
-  diag: (line: string, level?: DiagLevel) => void,
-): () => void {
-  const systemPrompt = systemPromptFaceOf(ctx);
-  if (systemPrompt === undefined) {
-    diag("[task-loop] systemPrompt 缝缺席（劣形）——forge:commander 段零注册（降级不阻载）", "warn");
-    return () => {};
-  }
-  try {
-    // 翻转沿观察器每次注册建一份（跨 text 求值留存上一次在场布尔值）
-    const watchedExpertsPresent = watchExpertsPresence(expertsPresent, () =>
-      diag("[task-loop] experts 服务由在场转缺席——forge:commander 段自本次求值起注入空串（异常卸载信号）", "warn"),
-    );
-    const dispose = systemPrompt.section({
-      name: FORGE_COMMANDER_SECTION_NAME,
-      order: FORGE_COMMANDER_SECTION_ORDER,
-      text: (context) => commanderSectionText(context, watchedExpertsPresent),
-    });
-    diag("[task-loop] forge:commander 提示段经官方 systemPrompt.section 注册（experts 在场性每次求值现查）", "info");
-    return typeof dispose === "function" ? () => void dispose() : () => {};
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    diag(`[task-loop] forge:commander 段注册失败——零注册不阻载：${message}`, "warn");
-    return () => {};
-  }
-}
-
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
  * 2 级——双候选取在场目录；均缺席 = undefined 由注册面 warn 留痕）。 */
 function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undefined {
@@ -866,9 +827,6 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     return createExpertProfileResolver({ experts, diag: diagEmit });
   };
   const profileResolver = resolveExpertProfile();
-  // forge:commander 段装配注册（bug b41a866d 缺口补回——experts 现查缝复用 expertsFaceOf，
-  // 每次 text 求值期现查不缓存；注册无条件、text 侧承担条件注入语义）
-  const disposeCommanderSection = registerCommanderSection(ctx, () => expertsFaceOf() !== undefined, diag);
   // 目录键声明登记（task_loop.* ——纯声明不依赖 db，恒登记；先于服务装配）
   const disposeDirKeys = declareTaskLoopDirKeys(ctx, diag);
   // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
@@ -970,7 +928,6 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     disposeRunCommand?.();
     disposeScheduleCommand?.();
     disposeSection?.();
-    disposeCommanderSection?.();
     disposeDirKeys();
     // 库句柄关闭（cordis provide 注销面由宿主管辖——本插件自持资源仅 db 句柄）
     services?.dispose();
