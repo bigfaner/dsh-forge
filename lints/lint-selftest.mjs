@@ -155,6 +155,18 @@ const FIXTURES = [
     code: `export const t = defineTool({ name: 'pos', output: { schema: { oneOf: [{ type: 'object', additionalProperties: false, properties: { row: { type: 'object', additionalProperties: true, properties: {} } } }] } }, execute: async () => ({}) })\n`,
     toolSchemaClean: true,
   },
+  {
+    // tool-schema 正样例的跨文件被调方：导出返回 schema 字面量的函数（供下一则样例导入调用）
+    path: 'plugins/forge/host/_lintpos_schema_props_fn.ts',
+    code: `export function posProps() {\n  return { id: { type: 'string', required: true }, row: { type: 'object', additionalProperties: true } } as const\n}\n`,
+  },
+  {
+    // tool-schema 正样例：output.schema 的 properties 由「跨文件导入的函数调用」给出——
+    // 调用点的符号是导入别名，须解析到别名指向的函数声明再跟随其 return（否则误报「无法跟随」）
+    path: 'plugins/forge/host/_lintpos_schema_crossfile_call.ts',
+    code: `import { defineTool } from '@deepseek-ai/dsh-tools'\nimport { posProps } from './_lintpos_schema_props_fn.js'\nexport const t = defineTool({ name: 'pos-crossfile', output: { schema: { type: 'object', additionalProperties: false, properties: posProps() } }, render: () => '', execute: async () => ({}) })\n`,
+    toolSchemaClean: true,
+  },
 ]
 
 function sweep() {

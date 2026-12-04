@@ -71,9 +71,23 @@ function buildPrograms() {
 }
 
 function checkerFor(programs, filePath) {
+  return programFor(programs, filePath)?.getTypeChecker()
+}
+
+/** 文件所属的 program（无 → undefined）。lintFile 须用 program 内已附着的 SourceFile——
+ *  另起 createSourceFile 得到的节点不属于任何 program，getTypeChecker().getSymbolAtLocation
+ *  对其恒返 undefined，跨文件声明永远跟不到（只剩同文件回退）。 */
+function programFor(programs, filePath) {
   const key = toPosix(filePath).toLowerCase()
   const hit = programs.find((p) => p.fileNames.has(key))
-  return hit ? hit.program.getTypeChecker() : undefined
+  return hit ? hit.program : undefined
+}
+
+/** program 内已附着的 SourceFile（按规范化路径比对；无 program 或未命中 → undefined） */
+function attachedSourceFile(program, filePath) {
+  if (program === undefined) return undefined
+  const key = toPosix(filePath).toLowerCase()
+  return program.getSourceFiles().find((s) => toPosix(s.fileName).toLowerCase() === key)
 }
 
 // ---------- host 源文件收集：plugins/*/host/**/*.ts（排除 .d.ts 与 *.test.ts） ----------
@@ -196,7 +210,13 @@ function localDeclarations(sf, name) {
 
 function declarationsOf(name, calleeNode, checker, sf) {
   if (checker !== undefined) {
-    const sym = checker.getSymbolAtLocation(calleeNode)
+    let sym = checker.getSymbolAtLocation(calleeNode)
+    // Root cause: 跨文件导入的名字在调用点拿到的是导入别名符号，其 declarations 是 import
+    // 说明符（既非变量声明也非函数声明）——被下方过滤清空后误报「无法跟随」。沿别名链
+    // 解析到真实声明（支持再导出的多级别名）。
+    for (let hop = 0; sym !== undefined && (sym.flags & ts.SymbolFlags.Alias) !== 0 && hop < 8; hop++) {
+      sym = checker.getAliasedSymbol(sym)
+    }
     const decls = sym?.declarations ?? []
     if (decls.length > 0) return decls.filter((d) => ts.isVariableDeclaration(d) || ts.isFunctionDeclaration(d))
   }
@@ -309,8 +329,11 @@ function topSchemaNodes(schemaInit, sf, checker, seen, error) {
 
 // ---------- 单文件规则执行 ----------
 
-function lintFile(filePath, checker) {
-  const sf = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true)
+function lintFile(filePath, checker, program) {
+  // 优先用 program 内已附着的 SourceFile（跨文件符号可解析）；无 program 时回落独立解析（同文件回退）。
+  // Root cause: 此前恒用独立解析的 SourceFile，却不属于 program——checker 不认识其节点，
+  // 跨文件导入的 schema 构造函数被误报「无法跟随」。
+  const sf = attachedSourceFile(program, filePath) ?? ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true)
   const violations = []
   const resolutionErrors = []
   const error = (e) => resolutionErrors.push(`${e.at}: ${MSG_RESOLVE}${e.message}`)
@@ -358,7 +381,7 @@ function main({ baselinePath = BASELINE, explicitBaseline = false } = {}) {
   const hostFiles = collectHostFiles()
   const hits = new Map()
   for (const file of hostFiles) {
-    const errors = lintFile(file, checkerFor(programs, file))
+    const errors = lintFile(file, checkerFor(programs, file), programFor(programs, file))
     if (errors.length > 0) hits.set(relFromRoot(file), errors)
   }
 
