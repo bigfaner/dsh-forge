@@ -20,8 +20,9 @@ import { TASK_TRANSITION_TARGET_ENUM, type TaskToolDefinitionFace, type TaskTool
 
 const TOOL = "transition_task";
 
-/** TaskSnapshot → 作者方言对象节点（openness 显式；可选键不带 required——快照可选字段照实） */
-function snapshotProperties() {
+/** TaskSnapshot → 作者方言对象节点（openness 显式；可选键不带 required——快照可选字段照实）。
+ *  requeue_task 输出面共用（快照 schema 单源，禁复制第二实现） */
+export function snapshotProperties() {
   return {
     taskId: { type: "string", required: true },
     slug: { type: "string", required: true },

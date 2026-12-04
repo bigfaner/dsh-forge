@@ -1,5 +1,5 @@
-// 注册缝未知键丢弃 + 装配 12 员可调用（spec tool-contract-m3-task-loop §2.2）：
-// ① 经 assembleTaskLoopToolFamily / registerToolFamily 装配的 12 员逐员调用，返回值通过
+// 注册缝未知键丢弃 + 装配 13 员可调用（spec tool-contract-m3-task-loop §2.2）：
+// ① 经 assembleTaskLoopToolFamily / registerToolFamily 装配的 13 员逐员调用，返回值通过
 //    各自 output.schema 的官方校验（@deepseek-ai/dsh-tools validateJsonSchemaValue）；
 // ② 含未知键的入参调用不被拒绝，执行体收到的入参不含 parameters 未声明的键；
 //    注册链顺序：宿主 → 丢弃（withUnknownKeyDrop，最外层）→ 会话身份注入
@@ -25,6 +25,7 @@ const MIN_ARGS: Record<string, Record<string, unknown>> = {
   list_tasks: {},
   task_stats: {},
   transition_task: { slug: "alpha", local_id: "1", to_status: "suspended", reason: "r" },
+  requeue_task: { slug: "alpha", local_id: "1", brief: "新简报", reason: "r" },
   dispatch_task: { slug: "gamma" },
   stop_task_loop: {},
   record_impl_checkpoint: { slug: "alpha", mark: "retro-done" },
@@ -97,12 +98,12 @@ describe("未知键丢弃包装语义与注册链顺序（宿主 → 丢弃 → 
   });
 });
 
-describe("装配 12 员逐员可调用 + 返回值过各自 output.schema 官方校验", () => {
+describe("装配 13 员逐员可调用 + 返回值过各自 output.schema 官方校验", () => {
   it("每员含未知键调用成功（不抛）且返回值通过 validateJsonSchemaValue 零违规", async () => {
     const { ctx, registered } = captureCtx();
     const family = registerToolFamily(ctx, services, () => {});
     try {
-      expect(registered).toHaveLength(12);
+      expect(registered).toHaveLength(13);
       const exec = execOf(home);
       // 先落一只 in_progress 任务（submit_task 的 agent 面矩阵先验要求 in_progress）
       const addTasks = registered.find((t) => t.name === "add_tasks")!;

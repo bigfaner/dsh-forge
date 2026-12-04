@@ -1,5 +1,5 @@
 // host/assembly · tool-family.ts —— 单装工具族装配（bug a033636f——fix-8）：
-// 任务域 12 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+// 任务域 13 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
 // 定位 = 装配缝合零域逻辑：工具薄封装消费本插件两域服务（tasks/checkpoints）；循环内核
 // 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级，循环正确性
 // 只依赖宿主事件）。返回注册清单 + 循环卸载收口（driver.dispose——活循环同步终态注销）。
@@ -53,6 +53,7 @@ import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import type { ChainGateFace } from "../schedule/chain.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
 import { createQueryTaskTool } from "../tools/query-task.js";
+import { createRequeueTaskTool } from "../tools/requeue-task.js";
 import { createReviewTaskAcTool } from "../tools/review-task-ac.js";
 import { createStopTaskLoopTool } from "../tools/stop-task-loop.js";
 import { createSubmitTaskTool } from "../tools/submit-task.js";
@@ -387,7 +388,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     ...(input.onLoopAbnormalEnd !== undefined ? { onLoopAbnormalEnd: input.onLoopAbnormalEnd } : {}),
   });
 
-  // ── 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）──
+  // ── 工具族 13 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）──
   const loop = {
     driver,
     registry,
@@ -433,6 +434,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createListTasksTool({ verbDeps, resolveProjectKey }),
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
+    createRequeueTaskTool({ verbDeps, resolveProjectKey, loop }),
     createDispatchTaskTool({ verbDeps, resolveProjectKey, loop, ...(input.chainGate !== undefined ? { chainGate: input.chainGate } : {}) }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({
@@ -460,7 +462,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   emitForgeDiag(diagEmit, {
     level: "info",
     event: "task-loop-tools",
-    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）`,
   });
   return { tools, driver, disposeLoop: () => driver.dispose(), reportRecovery, registry };
 }
