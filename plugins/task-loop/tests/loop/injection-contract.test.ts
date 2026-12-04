@@ -217,22 +217,22 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
 
   it('验收④：逐场景实际值渲染——任务键/提交哈希/路径位为传入实际值（非模板占位原文）', () => {
     const s2 = textOf(texts, 'S2 阻塞升级挂起段')
-    expect(s2.text.includes(`任务级: ${TASK_KEY}`), 'S2 缺任务键实际值').toBe(true)
+    expect(s2.text.includes(`任务级：${TASK_KEY}`), 'S2 缺任务键实际值').toBe(true)
     expect(s2.text.includes(`提交 ${COMMIT_HASH}`), 'S2 缺提交哈希实际值').toBe(true)
-    expect(s2.text.includes(`续跑说明: ${RESUME_DOC}`), 'S2 缺续跑说明绝对路径实际值').toBe(true)
-    expect(s2.text.includes(`材料: ${INCIDENT_DIR}`), 'S2 缺事故材料绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`续跑说明：${RESUME_DOC}`), 'S2 缺续跑说明绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`材料：${INCIDENT_DIR}`), 'S2 缺事故材料绝对路径实际值').toBe(true)
     expect(s2.text.includes(`dispatch_task(slug="${SLUG}", resume=true)`), 'S2 续跑行缺容器名实际值').toBe(true)
 
     const s2b = textOf(texts, 'S2b 暂停在飞挂起段')
-    expect(s2b.text.includes(`任务级: ${TASK_KEY}`), 'S2b 缺任务键实际值').toBe(true)
+    expect(s2b.text.includes(`任务级：${TASK_KEY}`), 'S2b 缺任务键实际值').toBe(true)
 
     const s3 = textOf(texts, 'S3 死锁疑似挂起段')
-    expect(s3.text.includes(`任务级: ${TASK_KEY}`), 'S3 缺任务键实际值').toBe(true)
-    expect(s3.text.includes(`任务级: ${SLUG}/2.11`), 'S3 缺第二任务键实际值').toBe(true)
+    expect(s3.text.includes(`任务级：${TASK_KEY}`), 'S3 缺任务键实际值').toBe(true)
+    expect(s3.text.includes(`任务级：${SLUG}/2.11`), 'S3 缺第二任务键实际值').toBe(true)
     expect(s3.text.includes(`提交 ${COMMIT_HASH}`), 'S3 逐任务六项缺提交哈希实际值').toBe(true)
 
     const s5 = textOf(texts, 'S5 等待超时段')
-    expect(s5.text.includes(`任务级: ${TASK_KEY}`), 'S5 缺任务键实际值').toBe(true)
+    expect(s5.text.includes(`任务级：${TASK_KEY}`), 'S5 缺任务键实际值').toBe(true)
     expect(s5.text.includes(`提交 ${COMMIT_HASH}`), 'S5 缺提交哈希实际值').toBe(true)
     expect(s5.text.includes(RESUME_DOC), 'S5 缺续跑说明绝对路径实际值').toBe(true)
 

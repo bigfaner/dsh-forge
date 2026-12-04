@@ -27,7 +27,7 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { join } from "node:path";
-import { LOOP_RUNNING_MD } from "../prompt/prompts.js";
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD } from "../prompt/prompts.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -213,7 +213,7 @@ export interface LoopProgressCounts {
 /**
  * S2 任务级六项信息的机制侧补齐面（driver 阻塞结算写回登记——本面纯消费；
  * 缺席项整行省略，不输出空值行）：commitHash → 已做、resumeDoc → 续跑说明（绝对路径）、
- * fixRound → 修复链、recurrenceCount → 同缝复发、classification → 归类、
+ * fixRound → 修复轮次、recurrenceCount → 复发、classification → 归类、
  * similarCandidates → 疑似同族候选、incidentDir → 材料（绝对路径）。
  */
 export interface BlockedTaskExtras {
@@ -259,10 +259,8 @@ export function reasonSummary(reason: string, max = 80): string {
   return firstLine.length > max ? firstLine.slice(0, max) : firstLine;
 }
 
-/** S2 循环级固定行（处置/取证——军事指令风格逐字正本，场景总表 S2 同文） */
-const S2_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能。同缝复发 ≥2 不再盲试修复。";
-const S2_FORENSICS_LINE =
-  "- 取证: 用 query_task 查已阻塞任务的执行记录与前置；归类所指的前驱缺陷用 get_bug 读；疑似同族候选用 list_bugs 核对；再读材料。深挖根因用 investigate-bug 技能。";
+// S2 循环级固定行已随 forge:task-loop 单任务阻塞场景 md 化（prompt-consolidation）并入
+// prompts/loop-blocked-single.md；S2b 循环级固定行并入 prompts/loop-paused-task.md。
 
 /** S3 循环级固定行（处置/取证——场景总表 S3 逐字正本） */
 const S3_DISPOSITION_LINE = "- 处置: 用 rescue-task-loop 技能。逐个处置后重开循环。";
@@ -364,18 +362,18 @@ function rebuiltSuspendEscalationOf(record: LoopRecord): Extract<LoopEscalation,
   return { kind: "deadlock", ownerSessionId: record.ownerSessionId, source: record.source, blockedItems: [] };
 }
 
-/** 任务级六项信息行集（S2/S3 同格式单源——已做/续跑说明/修复链/同缝复发/归类/疑似同族候选/材料；缺席整行省略） */
+/** 任务级六项信息行集（S2/S3/S5 行同 S2 格式单源——已做/续跑说明/修复轮次/复发/归类/疑似同族候选/材料；缺席整行省略） */
 function blockedExtrasLines(extras: BlockedTaskExtras | undefined, classificationFallback?: string): readonly string[] {
   if (extras === undefined) return [];
   const lines: string[] = [];
-  if (extras.commitHash !== undefined) lines.push(`- 已做: 提交 ${extras.commitHash}`);
-  if (extras.resumeDoc !== undefined) lines.push(`- 续跑说明: ${extras.resumeDoc}`);
-  if (extras.fixRound !== undefined) lines.push(`- 修复链: 第 ${extras.fixRound} 次修复后仍已阻塞`);
-  if (extras.recurrenceCount !== undefined) lines.push(`- 同缝复发: ${extras.recurrenceCount} 次`);
+  if (extras.commitHash !== undefined) lines.push(`- 已做：提交 ${extras.commitHash}`);
+  if (extras.resumeDoc !== undefined) lines.push(`- 续跑说明：${extras.resumeDoc}`);
+  if (extras.fixRound !== undefined) lines.push(`- 修复轮次：第 ${extras.fixRound} 次修复后仍阻塞`);
+  if (extras.recurrenceCount !== undefined) lines.push(`- 复发：同一处阻塞已复发 ${extras.recurrenceCount} 次`);
   const classification = extras.classification ?? classificationFallback;
-  if (classification !== undefined) lines.push(`- 归类: ${classification}`);
-  if (extras.similarCandidates !== undefined) lines.push(`- 疑似同族候选: ${extras.similarCandidates} 条`);
-  if (extras.incidentDir !== undefined) lines.push(`- 材料: ${extras.incidentDir}`);
+  if (classification !== undefined) lines.push(`- 归类：${classification}`);
+  if (extras.similarCandidates !== undefined) lines.push(`- 疑似同族候选：${extras.similarCandidates} 条`);
+  if (extras.incidentDir !== undefined) lines.push(`- 材料：${extras.incidentDir}`);
   return lines;
 }
 
@@ -390,50 +388,55 @@ function blockedInfoByTaskOf(record: LoopRecord, extras: StateSectionExtras | un
   return { ...registered, ...extras?.blockedByTask };
 }
 
-/** S2 挂起体（单任务阻塞升级——blocked-ask-user 专属：循环级五行 + 任务级六项，缺席行省略） */
-function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "blocked-ask-user" }>): string {
-  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
-  const narrative = escalationNarrative(escalation);
-  const expert = escalation.task.expert;
-  const lines = [
-    `【任务循环·挂起】${record.source.slug}`,
-    "循环级",
-    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
-    "- 状态: 待你裁决。",
-    S2_DISPOSITION_LINE,
-    S2_FORENSICS_LINE,
-    `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
-  ];
-  if (narrative.taskKey !== "") {
-    const registeredBlocked = (record.blockedInfo ?? []).find((info) => info.taskKey === narrative.taskKey);
-    const headerExpert = expert !== undefined && expert !== "" ? expert : registeredBlocked?.expert;
-    lines.push(`任务级: ${narrative.taskKey}${headerExpert !== undefined && headerExpert !== "" ? `（专家 ${headerExpert}）` : ""}`);
-    lines.push(`- 原因: ${reasonSummary(escalation.reason)}`);
-    lines.push(...blockedExtrasLines(extras?.blocked ?? registeredBlocked, escalation.advice?.classification));
-  }
+/**
+ * S2/S2b 任务级组（渲染函数填充的动态块——组头「任务级：<taskKey>（专家 <title>）」+
+ * 空行 + 原因行；随后按登记读数出现「已做」到「材料」各行，读数缺席整行省略）。
+ * expertSuffix 在场才追加「（专家 <title>）」；原因行缺席（空串）也省略。
+ */
+function taskGroupOf(taskKey: string, reason: string, expertSuffix: string, extrasLines: readonly string[]): string {
+  const lines = [`任务级：${taskKey}${expertSuffix}`, ""];
+  if (reason !== "") lines.push(`- 原因：${reason}`);
+  lines.push(...extrasLines);
   return lines.join("\n");
 }
 
+/** S2 挂起体（单任务阻塞升级——blocked-ask-user 专属：循环级固定行来自 prompts/loop-blocked-single.md
+ *  构建期内联常量（prompt-consolidation），任务级组由渲染函数填充——taskKey 缺席整组省略） */
+function renderS2Body(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "blocked-ask-user" }>): string {
+  const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
+  const narrative = escalationNarrative(escalation);
+  let text = interpolate(LOOP_BLOCKED_SINGLE_MD, {
+    slug: record.source.slug,
+    completed: String(counts.completed),
+    pending: String(counts.pending),
+    blocked: String(counts.blocked),
+  }).trimEnd();
+  if (narrative.taskKey !== "") {
+    const registeredBlocked = (record.blockedInfo ?? []).find((info) => info.taskKey === narrative.taskKey);
+    const headerExpert = escalation.task.expert !== undefined && escalation.task.expert !== "" ? escalation.task.expert : registeredBlocked?.expert;
+    const expertSuffix = headerExpert !== undefined && headerExpert !== "" ? `（专家 ${headerExpert}）` : "";
+    text += `\n\n${taskGroupOf(narrative.taskKey, reasonSummary(escalation.reason), expertSuffix, blockedExtrasLines(extras?.blocked ?? registeredBlocked, escalation.advice?.classification))}`;
+  }
+  return text;
+}
+
 /**
- * S2b 挂起体（暂停在飞任务——kind=task-paused 专属：循环级组只含 进度/状态/续跑，
- * 任务级组只含原因；不含处置与取证行——非阻塞结算，不走 S2 的处置与取证面。
- * 任务级其余各项缺席省略（场景总表 S2b 逐字正本）。
+ * S2b 挂起体（暂停在飞任务——kind=task-paused 专属：循环级固定行来自 prompts/loop-paused-task.md
+ * 构建期内联常量；任务级组只含原因——非阻塞结算，不走 S2 的处置与取证面。taskKey 缺席整组省略）。
  */
 function renderS2bBody(record: LoopRecord, extras: StateSectionExtras | undefined, escalation: Extract<LoopEscalation, { kind: "task-paused" }>): string {
   const counts = extras?.progress ?? record.progress ?? { completed: 0, pending: 0, blocked: 0 };
-  const lines = [
-    `【任务循环·挂起】${record.source.slug}`,
-    "循环级",
-    `- 进度: 已完成 ${counts.completed} · 待处理 ${counts.pending} · 已阻塞 ${counts.blocked}`,
-    "- 状态: 任务已暂停，循环挂起。",
-    `- 续跑: dispatch_task(slug="${record.source.slug}", resume=true)`,
-  ];
+  let text = interpolate(LOOP_PAUSED_TASK_MD, {
+    slug: record.source.slug,
+    completed: String(counts.completed),
+    pending: String(counts.pending),
+    blocked: String(counts.blocked),
+  }).trimEnd();
   const narrative = escalationNarrative(escalation);
   if (narrative.taskKey !== "") {
-    lines.push(`任务级: ${narrative.taskKey}`);
-    lines.push(`- 原因: ${reasonSummary(escalation.reason)}`);
+    text += `\n\n${taskGroupOf(narrative.taskKey, reasonSummary(escalation.reason), "", [])}`;
   }
-  return lines.join("\n");
+  return text;
 }
 
 /**
@@ -464,10 +467,8 @@ function renderS3Body(record: LoopRecord, extras: StateSectionExtras | undefined
   ];
   appendLeftoverLine(lines, record);
   for (const item of items.slice(0, S3_TASK_GROUP_LIMIT)) {
-    lines.push(`任务级: ${item.taskKey}`);
     const taskExtras = byTask[item.taskKey];
-    if (taskExtras?.reason !== undefined) lines.push(`- 原因: ${reasonSummary(taskExtras.reason)}`);
-    lines.push(...blockedExtrasLines(taskExtras));
+    lines.push(taskGroupOf(item.taskKey, taskExtras?.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras)));
   }
   return lines.join("\n");
 }
@@ -493,9 +494,7 @@ function renderS5Body(record: LoopRecord, extras: StateSectionExtras | undefined
  */
 function appendBlockedTaskGroups(lines: string[], byTask: Readonly<Record<string, BlockedTaskExtras>>): void {
   for (const [taskKey, taskExtras] of Object.entries(byTask)) {
-    lines.push(`任务级: ${taskKey}`);
-    if (taskExtras.reason !== undefined) lines.push(`- 原因: ${reasonSummary(taskExtras.reason)}`);
-    lines.push(...blockedExtrasLines(taskExtras));
+    lines.push(taskGroupOf(taskKey, taskExtras.reason !== undefined ? reasonSummary(taskExtras.reason) : "", "", blockedExtrasLines(taskExtras)));
   }
 }
 
