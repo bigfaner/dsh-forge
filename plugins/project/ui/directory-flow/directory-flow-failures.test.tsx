@@ -98,6 +98,7 @@ function failureProps(
     deps: depsFake(sourceFake([], 'pending'), calls),
     registeredPathsSource: async () => [],
     nativePicker: null, // 强制回退浏览器面（缺省口径；B6c 用例显式注入选取桩覆盖）
+    channels: () => ({ authorized: true }), // 门控授权桩（缺省口径——B6c 桥桩走主路径需授权）
     ...overrides,
   }
 }
@@ -125,7 +126,6 @@ const bodyText = (): string => document.body.textContent ?? ''
 const submitButton = (): HTMLButtonElement | null => document.body.querySelector('button.dswf-rf-confirm')
 const closeButton = (): HTMLButtonElement | null =>
   document.body.querySelector('button[aria-label="关闭"], button[title="关闭"]')
-const nativePickButton = (): HTMLButtonElement | null => document.body.querySelector('button[data-dswf-np-pick]')
 
 /** React 受控 input 值注入（native setter + input 事件——happy-dom 同 React 18/19 兼容口径） */
 function setInputValue(input: HTMLInputElement, value: string): void {
@@ -250,6 +250,8 @@ describe('B6b 采纳失败零写入（官方自弹对话框——产品 onError 
 })
 
 // ── B6c：选取交互自身失败（选取被拒 / 列举被拒）→ onError(message) 恰一次 ──
+// （spec sidebar-official-followups Goal 2：授权形态 open 上升沿直达原生 pick——失败注入
+// 经 nativePicker 桩在直达在途抛出，不再经 Modal 内按钮驱动）
 
 describe('B6c 选取失败走 onError', () => {
   it('原生选取被拒（chooser reject）→ onError(message) 恰一次、Modal 自关、onPicked/register 零', async () => {
@@ -273,9 +275,7 @@ describe('B6c 选取失败走 onError', () => {
         ),
       ),
     )
-    expect(nativePickButton()).not.toBeNull()
-    await click(nativePickButton()!)
-    await flush()
+    await flush() // 上升沿直达 pick 在途 → 桩 reject 收场
     expect(onError).toHaveBeenCalledTimes(1) // 恰一次（官方同一错误 Modal 呈现——多弹即红）
     expect(onError.mock.calls[0]![0]).toContain('EACCES: directory chooser denied')
     expect(onPicked).not.toHaveBeenCalled()
@@ -303,7 +303,6 @@ describe('B6c 选取失败走 onError', () => {
         ),
       ),
     )
-    await click(nativePickButton()!)
     await flush()
     expect(onError).toHaveBeenCalledTimes(1)
     expect(onError.mock.calls[0]![0]).toContain('EPERM: listDir denied')

@@ -15,7 +15,10 @@
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import { createForgeRpcClient, type RpcClientFactory } from './rpc.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
-import { DirectoryFlowSeam } from './directory-flow/DirectoryFlowSeam.js'
+import {
+  DirectoryFlowSeam,
+  type NativeChannelsSource,
+} from './directory-flow/DirectoryFlowSeam.js'
 import type { AttachDeps, WorkspaceSourceLike } from './directory-flow/attach.js'
 
 /** 洞名：官方 sidebar 工作区浏览区 directoryFlow single 缝（官方 SlotMap 单源字面量） */
@@ -25,7 +28,7 @@ export const DIRECTORY_FLOW_SHADOW_PRIORITY = -100
 
 /** apply ctx 窄面（官方服务现查消费切片——hero-picker-face HeroPickerFaceCtx 同型） */
 export interface DirectoryFlowFaceCtx {
-  get(name: 'workspaces' | 'locale'): unknown
+  get(name: 'workspaces' | 'locale' | 'remoteAccess' | 'uiWorkspace'): unknown
 }
 
 /** 注册面诊断（registered = 实际落座面；e2e/排障锚——hero-picker-face 同型） */
@@ -76,10 +79,36 @@ export function registerDirectoryFlowFace(
       makeClient,
       canonicalize: (dirPath) => makeClient().fs.canonicalize(dirPath),
     }
+    // remoteAccess/uiWorkspace 通道现查器（spec sidebar-official-followups Goal 2——可选
+    // 服务消费，AGENTS 1.6：检测永不缓存，每次调用重新现查 + 形状守卫，不进硬 inject 边；
+    // expert-squad uiWorkspaceOf 判例同径）。authorized = remoteAccess.whenAccess(
+    // 'directoryPicker/pick')（官方 native picker 注册门同判据；fail-closed：非 boolean
+    // true 一律未授权——Promise 等劣形不放大为授权）；workspacePicker =
+    // uiWorkspace.pickDirectory 成员访问调用保 receiver（this 不脱绑——bug 9d9d1bd3 同径）。
+    // 缺席/异常 = undefined → 缝组件 browse 回退。
+    const channels: NativeChannelsSource = () => {
+      try {
+        const remoteAccess = ctx.get('remoteAccess') as { whenAccess?: unknown } | undefined
+        const whenAccess = remoteAccess?.whenAccess
+        const authorized =
+          typeof whenAccess === 'function' &&
+          whenAccess.call(remoteAccess, 'directoryPicker/pick') === true
+        const uiWorkspace = ctx.get('uiWorkspace') as { pickDirectory?: unknown } | undefined
+        const pickDirectory = uiWorkspace?.pickDirectory
+        const workspacePicker =
+          typeof pickDirectory === 'function'
+            ? (startDir?: string) =>
+                pickDirectory.call(uiWorkspace, startDir) as Promise<string | null>
+            : undefined
+        return { authorized, workspacePicker }
+      } catch {
+        return undefined
+      }
+    }
     const dispose = registerKeyedSection(slots, {
       slot: DIRECTORY_FLOW_SLOT,
       priority: DIRECTORY_FLOW_SHADOW_PRIORITY,
-      inject: (): Record<string, unknown> => ({ t, deps }),
+      inject: (): Record<string, unknown> => ({ t, deps, channels }),
       component: DirectoryFlowSeam,
     })
     if (dispose !== undefined) registered.push(DIRECTORY_FLOW_SLOT)

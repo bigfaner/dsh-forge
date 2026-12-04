@@ -21,6 +21,15 @@
 //   · 选取失败走 onError（B6c——design/ui-usage.md 状态表）：原生选取被拒 / canonical 列举
 //     被拒 → 向 owner 调用 onError(message) 恰一次 + Modal 自关（官方以同一错误 Modal
 //     呈现，本缝不另弹错误面）；经 forgeDiagEmit 诊断面留痕（§7 失败路径不静默）。
+//   · 直达编排（spec sidebar-official-followups Goal 2 / fix-16 同形）：open 上升沿先做
+//     owner 门控 + 通道现查——remoteAccess.whenAccess('directoryPicker/pick') 授权且原生
+//     通道在场时走 `flowActions.open()` 直达（复用 fix-16 冷启直达编排：pick 在途 Modal
+//     不挂载，选中落 form 相位 reveal 开 Modal，取消 ≡ onCancel() 零写入干净退出）；通道
+//     优先级 = preload 桥 __DSH_DIRECTORY_PICKER__（dir-picker.ts 既有探测）→
+//     ctx.uiWorkspace.pickDirectory()（官方 native picker 同径，结构同型镜像）→ 均不可用
+//     回 Modal 浏览径。remoteAccess/uiWorkspace 为可选服务消费（AGENTS 1.6：调用期现查 +
+//     形状守卫，经 face 递达的现查器闭包，不进主插件 inject 硬边），缺席/未授权 =
+//     browse 回退（Modal 浏览径，native pick 面不出场）。
 //   · 关闭 ≡ 取消（B6a）：非 busy 关闭（取消/Esc/遮罩/✕/失败 dismiss）= 放弃等待 +
 //     onCancel()，零 register 零第二次 onPicked。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -80,12 +89,34 @@ export interface DirectoryFlowSeamProps extends DirectoryFlowOwnerProps {
   readonly registeredPathsSource?: RegisteredPathsSource
   /** 原生选取源（缺省 = 桥探测；null = 强制回退内嵌浏览器——回退面测试口径）。 */
   readonly nativePicker?: NativePickSource | null
+  /**
+   * remoteAccess/uiWorkspace 通道现查器（可选服务消费缝——face 注入递达，测试注桩；
+   * 缺省 undefined = 服务缺席 → browse 回退，桥亦不出场——owner 门控覆盖原生通道全量）。
+   */
+  readonly channels?: NativeChannelsSource
   /** 初始流程态（缺省 initialFlowState；测试缝——busy 禁用面直接落 form 相位断言）。 */
   readonly initialFlow?: FlowState
 }
 
 /** 成功反馈自动关闭时序缺省（AddProjectFlow 同值——反馈呈现窗口）。 */
 const SUCCESS_AUTOCLOSE_MS = 1600
+
+/**
+ * remoteAccess/uiWorkspace 可选服务消费切片（结构同型镜像——运行期边界禁 import 官方/host
+ * 源码）：authorized = remoteAccess.whenAccess('directoryPicker/pick') 判定（fail-closed：
+ * 非 boolean true 一律未授权）；workspacePicker = ctx.uiWorkspace.pickDirectory 包装
+ * （官方 native picker 同径——ui-directory-picker-native 桥→uiWorkspace 同语义）。
+ */
+export interface NativeChannels {
+  readonly authorized: boolean
+  readonly workspacePicker?: NativePickSource
+}
+
+/**
+ * 通道现查器（AGENTS 1.6 检测永不缓存——face 递达 ctx 闭包，每次调用重新现查；缺席/劣形
+ * 返回 undefined = browse 回退）。
+ */
+export type NativeChannelsSource = () => NativeChannels | undefined
 
 /**
  * headless 占缝组件：关闭态 `return null`；open 上升沿开一轮 Modal 会话（armed ref
@@ -105,6 +136,7 @@ export function DirectoryFlowSeam({
   dirSource,
   registeredPathsSource,
   nativePicker,
+  channels,
   initialFlow,
 }: DirectoryFlowSeamProps): ReactNode | null {
   // 最新 props ref（attach/settle 回调读最新 owner handler——官方 flow outcome ref 同形）
@@ -113,6 +145,8 @@ export function DirectoryFlowSeam({
   // 上升沿 armed（官方 flow.ts armed 同形：busy 重渲染不重入，下降沿复位）
   const armed = useRef(false)
   const [session, setSession] = useState(false)
+  // 直达编排在途标记（fix-16——上升沿直达 native-pick 时置位；取消收场转译 onCancel）
+  const directPickRef = useRef(false)
   // 流程态镜像单源（ref 先行 + useState 渲染投影）：runNativePick 的在途收场与迟到守卫
   // 读相位不依赖 React 提交时点——picker/dirSource 的 Promise 续体可先于 commit 到达，
   // 纯渲染态 ref 会恒读到旧相位、选取收场被迟到守卫误判丢弃（B6c 失败静默的直接漏点）。
@@ -149,6 +183,28 @@ export function DirectoryFlowSeam({
     () => resolveNativePickSource(nativePicker),
     [nativePicker],
   )
+  // 通道组合（owner 门控 + 通道优先级，spec Goal 2）：调用期现查（AGENTS 1.6 检测永不缓存
+  // ——channels 现查器每次消费点重读；桥探测按 props memo 复用包装）。优先级：桥 →
+  // uiWorkspace.pickDirectory → 均不可用 null = Modal 浏览径；未授权（fail-closed）或通道
+  // 服务缺席（现查器 undefined）→ null（browse 形态，native pick 面零出场）。
+  const channelsLatest = useRef(channels)
+  channelsLatest.current = channels
+  const pickSourceOf = useCallback((): NativePickSource | null => {
+    let channel: NativeChannels | undefined
+    try {
+      channel = channelsLatest.current?.()
+    } catch {
+      channel = undefined // 现查异常 = 缺席（browse 回退，不炸流程壳）
+    }
+    if (channel === undefined || channel.authorized !== true) return null
+    if (effectiveNativePick !== null) return effectiveNativePick // ① preload 桥
+    const workspacePicker = channel.workspacePicker // ② uiWorkspace.pickDirectory
+    return typeof workspacePicker === 'function' ? workspacePicker : null // ③ browse 回退
+  }, [effectiveNativePick])
+  const pickRef = useRef(pickSourceOf)
+  pickRef.current = pickSourceOf
+  // 渲染投影（nativePickEnabled 判据——view 面 native pick 按钮随通道实况出场）
+  const pickSource = pickSourceOf()
 
   // 相位转移面（flowActions 既有状态机——注册源不可达：confirm 执行链由缝组件替换）
   const actions = useMemo(
@@ -162,20 +218,33 @@ export function DirectoryFlowSeam({
         finish: () => {
           setSession(false)
         },
-        reveal: () => {},
-        nativePick: effectiveNativePick ?? undefined,
+        // fix-16 直达收场通知：选中/失败收场开 Modal（取消不开——干净退出零模态残留，取消
+        // 面由下方直达取消收场 effect 转译 onCancel）。幂等 no-op 语义保留。
+        reveal: () => {
+          setSession(true)
+        },
+        // 原生选取转发缝（调用期现查——每次 pick 重读通道组合；null = 不可达，防御性拒绝）。
+        nativePick: ((startDir?: string): Promise<string | null> => {
+          const current = pickRef.current()
+          if (current === null) return Promise.reject(new Error('native directory picker unavailable'))
+          return current(startDir)
+        }) as NativePickSource,
         dirSource: effectiveDirSource,
         getRegisteredPaths: () => registeredPathsRef.current,
       }),
-    [effectiveNativePick, effectiveDirSource, setFlowTracked],
+    [effectiveDirSource, setFlowTracked],
   )
 
   // 上升沿触发一次 / 下降沿收会话（官方 NativeDirectoryFlow effect 同形——armed ref +
   // 下降沿复位重武装）。下降沿 = 官方 owner 撤回（采纳失败 setFlowOpen(false) / 落地成功
   // caller 关 flow）：在途等待放弃（零注册）、本地 Modal 同步关闭、残态复位。
+  // 上升沿路由（spec Goal 2 直达编排）：授权且原生通道在场 → flowActions.open() 直达
+  // native-pick 在途（Modal 不挂载，选中/失败收场 reveal 开 Modal）；未授权/通道缺席 →
+  // browse 形态 Modal 即挂载（现行形态零变化）。
   useEffect(() => {
     if (!open) {
       armed.current = false
+      directPickRef.current = false
       abandonWait()
       setSession(false)
       setFlowTracked(initialFlow ?? initialFlowState())
@@ -185,9 +254,31 @@ export function DirectoryFlowSeam({
     armed.current = true
     abandonedRef.current = false
     pickFailureReportedRef.current = false
-    setSession(true)
     void loadRegisteredPaths(effectiveRegisteredSource).then(setRegisteredPaths) // fail-soft
-  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked, abandonWait])
+    if (pickSourceOf() !== null) {
+      directPickRef.current = true
+      setSession(false) // pick 在途 Modal 不挂载（fix-16 直达编排）
+      actions.open()
+      return
+    }
+    setSession(true) // browse 回退：Modal 浏览径起步
+  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked, abandonWait, actions, pickSourceOf])
+
+  // 直达取消收场：native-pick 在途被用户取消（回落 browser 相位零副作用）且 Modal 从未
+  // 出场 → ≡ onCancel()（干净退出零写入，spec Goal 2「取消 ≡ onCancel」）；owner 撤回 open
+  // 后下降沿复位残态。选中/失败收场经 reveal 已开 Modal（session=true）——不在此列。
+  useEffect(() => {
+    if (!directPickRef.current) return
+    if (flow.phase === 'native-pick') return // 在途
+    if (session) {
+      directPickRef.current = false // 选中/失败收场：Modal 已开，交既有相位面
+      return
+    }
+    if (flow.phase === 'browser' && flow.nativePickError === null) {
+      directPickRef.current = false
+      latest.current.onCancel()
+    }
+  }, [flow, session])
 
   // 选取失败上报（B6c）：flowActions runNativePick catch 把失败文案落 nativePickError
   // （回落起源相位零副作用）——缝组件在此观测面把失败转译给 owner：onError(message) 恰一次
@@ -267,7 +358,7 @@ export function DirectoryFlowSeam({
         state={flow}
         registeredPaths={registeredPaths}
         dirSource={effectiveDirSource}
-        nativePickEnabled={effectiveNativePick !== null}
+        nativePickEnabled={pickSource !== null}
         onNativePick={actions.nativePick}
         onPick={actions.pick}
         onBack={

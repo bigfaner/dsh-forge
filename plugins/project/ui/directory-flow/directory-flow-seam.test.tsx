@@ -15,6 +15,7 @@ import type { AttachDeps } from './attach.js'
 import { createWorkspacesObservableFake } from './observable-fake.js'
 import { initialFlowState, selectDirectory } from '../add-project/flow-model.js'
 import { selectionOf } from '../add-project/browser-model.js'
+import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
 import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
 
 // ── fakes ────────────────────────────────────────────────────────
@@ -194,5 +195,150 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
     await flush()
     expect(register).toHaveBeenCalledTimes(1)
     expect(register.mock.calls[0]![0].workspaceDir).toBe(CANONICAL)
+  })
+})
+
+// ── Goal 2：open 上升沿直达系统对话框（remoteAccess 门控 + 通道优先级） ──
+// （spec sidebar-official-followups：授权形态 pick 在途 Modal 未挂载；通道优先级 = preload
+// 桥 → ctx.uiWorkspace.pickDirectory → 均不可用回 Modal 浏览径；未授权/服务缺席 = browse
+// 形态 Modal 挂载、不调 pick；取消 ≡ onCancel 零写入）
+
+const LISTING: DirListing = { path: CANONICAL, entries: [] }
+
+/** 手动收场选取桩（在途断言窗口——mount 后 resolve 前可断言 Modal 未挂载） */
+function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal 2）', () => {
+  it('AC1 桥通道直达：pick 桩被调 + 在途无 .dswf-ap；选中落 form 相位开 Modal（确认前零 onPicked）', async () => {
+    const onPicked = vi.fn()
+    const pick = deferred<string | null>()
+    const pickStub = vi.fn(() => pick.promise)
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          onPicked,
+          initialFlow: undefined,
+          nativePicker: pickStub,
+          channels: () => ({ authorized: true }),
+          dirSource: async () => LISTING,
+        }),
+      ),
+    )
+    expect(pickStub).toHaveBeenCalledTimes(1) // 上升沿直达 pick
+    expect(document.body.querySelector('.dswf-ap')).toBeNull() // pick 在途 Modal 未挂载
+    await act(async () => {
+      pick.resolve(CANONICAL)
+    })
+    await flush()
+    expect(onPicked).not.toHaveBeenCalled() // 选中落 form——表单确认前零 onPicked
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull() // form 相位 Modal 开
+    expect(document.body.querySelector('input[data-dswf-rf-name]')).not.toBeNull()
+  })
+
+  it('AC2 桥缺席走 uiWorkspace 通道：ctx.uiWorkspace.pickDirectory 桩被调（同直达形态）', async () => {
+    const pick = deferred<string | null>()
+    const workspacePick = vi.fn(() => pick.promise)
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          initialFlow: undefined,
+          nativePicker: null, // 桥缺席
+          channels: () => ({ authorized: true, workspacePicker: workspacePick }),
+          dirSource: async () => LISTING,
+        }),
+      ),
+    )
+    expect(workspacePick).toHaveBeenCalledTimes(1) // ② uiWorkspace.pickDirectory 同径
+    expect(document.body.querySelector('.dswf-ap')).toBeNull()
+    await act(async () => {
+      pick.resolve(CANONICAL)
+    })
+    await flush()
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull()
+  })
+
+  it('AC2 通道均不可用（授权但桥/uiWorkspace 均缺席）→ Modal 浏览径即挂载', async () => {
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          initialFlow: undefined,
+          nativePicker: null,
+          channels: () => ({ authorized: true }), // workspacePicker 缺席
+        }),
+      ),
+    )
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull() // ③ browse 回退
+    expect(document.body.querySelector('input[data-dswf-rf-name]')).toBeNull() // 浏览器相位起步
+  })
+
+  it('AC3 未授权：browse 形态 Modal 挂载、桥/uiWorkspace 桩均不调', async () => {
+    const bridgePick = vi.fn(async () => CANONICAL)
+    const workspacePick = vi.fn(async () => CANONICAL)
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          initialFlow: undefined,
+          nativePicker: bridgePick,
+          channels: () => ({ authorized: false, workspacePicker: workspacePick }),
+        }),
+      ),
+    )
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull()
+    expect(document.body.querySelector('button[data-dswf-np-pick]')).toBeNull() // native 面零出场
+    expect(bridgePick).not.toHaveBeenCalled()
+    expect(workspacePick).not.toHaveBeenCalled()
+  })
+
+  it('AC3 服务缺席（channels 缺省 undefined）：browse 形态 Modal 挂载、桥桩不调', async () => {
+    const bridgePick = vi.fn(async () => CANONICAL)
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({ initialFlow: undefined, nativePicker: bridgePick }), // channels 缺省
+      ),
+    )
+    expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull()
+    expect(bridgePick).not.toHaveBeenCalled()
+  })
+
+  it('取消系统对话框 ≡ onCancel 恰一次、零写入（零 onPicked 零 register）', async () => {
+    const onCancel = vi.fn()
+    const onPicked = vi.fn()
+    const register = vi.fn()
+    const pick = deferred<string | null>()
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({
+          onPicked,
+          onCancel,
+          register,
+          initialFlow: undefined,
+          nativePicker: () => pick.promise,
+          channels: () => ({ authorized: true }),
+          dirSource: async () => LISTING,
+        }),
+      ),
+    )
+    await act(async () => {
+      pick.resolve(null) // 用户取消系统对话框
+    })
+    await flush()
+    expect(onCancel).toHaveBeenCalledTimes(1) // 干净退出
+    expect(onPicked).not.toHaveBeenCalled()
+    expect(register).not.toHaveBeenCalled() // 零写入
+    expect(document.body.querySelector('.dswf-ap')).toBeNull() // 零模态残留
   })
 })
