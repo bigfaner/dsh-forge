@@ -27,6 +27,14 @@ import { workspaceRowOfProject } from '../support/navigation.js'
 /** 手机远程入口/面板锚（views/remote/ForgeRemoteEntry.tsx 渲染面字面量；开关为官方 Switch 件——无 dswf-remote-switch class，以可访问名定位） */
 const REMOTE_ENTRY = '.dswf-remote-entry'
 const REMOTE_PANEL = '.dswf-remote-panel'
+/**
+ * 产品手机入口退役门（bug c895024f 判别 = 断言过时；用户裁决 2026-11-22 入口退役，
+ * 用户裁决 2026-12-04 用例跳过）：产品自绘手机入口 `.dswf-remote-entry` 已自 footer.action
+ * 槽退役（官方宿主底行提供同形手机入口），依赖该入口的本旅程用例挂门控 skip——不删用例
+ * 代码（remote-status 模型与 forge:remote/* 缝零改动，入口复职即撤门复跑）；门控台账
+ * e2e/SMOKE-LEDGER.md §11 逐条登记。
+ */
+const REMOTE_ENTRY_RETIRED = true
 /** 官方 Switch 件（ForgeRemoteEntry.tsx:838-848，props.label 作 accessible name） */
 const remoteSwitchIn = (panel: Locator) => panel.getByRole('switch', { name: '远程访问开关' })
 
@@ -94,6 +102,7 @@ async function probeReachable(url: string): Promise<{
 }
 
 test('远程配对→监控→审批旅程：默认关→开启(待重启)→重启真监听+未配对被拒→受限视图进度+暴露面边界→审批决策→关闭(待重启)→重启收回后被拒', async () => {
+  test.skip(REMOTE_ENTRY_RETIRED, 'officialStackConverged: 远控入口已由官方宿主底行承载，产品入口退役（用户裁决 2026-11-22）——用例跳过（用户裁决 2026-12-04）')
   test.setTimeout(420_000)
   const root = makeWorkspaceFixture('远程旅')
   const userData = mkdtempSync(join(tmpdir(), 'dsh-forge-e2e-mra-journey-ud-'))

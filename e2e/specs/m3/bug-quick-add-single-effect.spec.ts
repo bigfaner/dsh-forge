@@ -10,8 +10,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { createSharedLaunchFixture } from '../../support/fixtures.js'
-import { registerProject, selectWorkspaceViaChip, forgeInvoke } from '../../support/rpc.js'
-import { openForgeDbAt } from '../../support/replay/db-insert.js'
+import { registerProject, selectWorkspaceViaChip } from '../../support/rpc.js'
+import { openProjectDb, seedBugRow } from '../../support/project-db.js'
 import { openOverviewDock } from '../../support/navigation.js'
 import { ensureNoBlockingDialog } from '../../support/modals.js'
 import { COMPOSER_INPUT, CONVERSATION_CONTENT, ovSubtabOf, SESSION_TREE_ROW } from '../../support/anchors.js'
@@ -38,20 +38,23 @@ test('@web-e2e @fix-bug Bug 快速路径单效走查（2d5434d1）：「添加�
   const { page, pageErrors, wsDir } = sharedLaunch
   try {
     // ── 夹具：项目 + 台账 bug 行 ──
+    // （bug 158620ef：种行通道 = 现役台账 project.db（project_key 归属行）——退役任务库
+    //   forge.db 直插通道撤销，forge:bugs/list 读 project.db 永不见旧通道行；断言面不动。）
     await registerProject(page, wsDir, WS_NAME)
     await selectWorkspaceViaChip(page, WS_NAME)
-    const dir = (await forgeInvoke<{ dir: string }>(page, 'forge:projects/deriveTaskStoreDir', { workspaceDir: wsDir })).dir
     const bugId = randomUUID()
-    const now = new Date().toISOString()
-    const db = openForgeDbAt(dir)
+    const projectDb = openProjectDb(sharedLaunch.udDir)
     try {
-      db.prepare(
-        `INSERT INTO bugs (id, summary, bug_desc, trigger_desc, expected, actual, suspected, error_type,
-                           bug_status, source_task_id, report_session_id, reporter, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, 'e2e-walkthrough', ?, ?)`,
-      ).run(bugId, '双效走查 Bug', '走查复现体', '点「添加到会话」', '单效', '历史曾双效', null, 'walkthrough', now, now)
+      seedBugRow(projectDb, {
+        id: bugId,
+        summary: '双效走查 Bug',
+        bugDesc: '走查复现体',
+        triggerDesc: '点「添加到会话」',
+        expected: '单效',
+        actual: '历史曾双效',
+      })
     } finally {
-      db.close()
+      projectDb.db.close()
     }
 
     // ── 当前会话有历史（台账复现条件）：GUI 会话 composer 直发落地一条消息
