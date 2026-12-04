@@ -66,7 +66,7 @@ import { registerBugTools, createBugProjectIdResolver } from "./tools/register.j
 import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarations } from "./tools/forge-paths.js";
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
-import { attachWorkspaceFollow, type WorktreeCascadeFace, type WorktreePathResolverFace } from "./projects/workspace-follow.js";
+import { attachWorkspaceFollow, type SessionIdleProbeFace, type WorktreeCascadeFace, type WorktreePathResolverFace } from "./projects/workspace-follow.js";
 import { deleteWorktree } from "./worktrees/worktree-ops.js";
 import { existsSync } from "node:fs";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
@@ -297,6 +297,11 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           // 快照路径在清单内 → kind=worktree（projectRoot=主检出根=首条目）/ kind=main；
           // 非 git / 不在清单 = undefined（识别判据缺位 warn 留痕，不再静默）。
           worktreePathResolver: createWorktreePathResolver(),
+          // 守卫②「非空闲」口径现证缝（主会话裁决 2026-12-05）：官方 sessionPersistence
+          // 读句柄（root 锚定惰性取法，逐消费点现查——AGENTS 1.6 禁 memoize）。空会话 =
+          // header-only 工件零事件 → 放行级联；有事件 = 非空闲 → 拦；读面缺席/失败 →
+          // 域侧保守视为非空闲跳过删除并留痕。
+          sessionIdleProbe: createSessionIdleProbe(rootServiceOf(face)),
         })
       : undefined;
 
@@ -528,6 +533,50 @@ function createWorktreeCascadeFace(deps: {
     },
     onRemoved: deps.onRemoved,
   });
+}
+
+/**
+ * 会话空闲探针工厂（守卫②「非空闲」口径现证——读缝 = 官方 sessionPersistence.open
+ * (id,'read') 读句柄，worktrees 域 seal/header 切片同径）：read(0,1) 取首事件切片——
+ * 空会话（header-only 工件）= 零事件 false；有事件 true；读面缺席/读失败/形状劣形 =
+ * undefined（域侧保守视为非空闲）。persistence 缺席 = 探针面 undefined。
+ */
+function createSessionIdleProbe(rootService: (name: string) => unknown): () => SessionIdleProbeFace | undefined {
+  return () => {
+    let persistence: unknown;
+    try {
+      persistence = rootService("sessionPersistence");
+    } catch {
+      return undefined;
+    }
+    const face = persistence as { open?: unknown } | null | undefined;
+    if (typeof face?.open !== "function") return undefined;
+    return {
+      hasEvents: async (sessionId) => {
+        // 读缝 = open(id,'read') 事件切片（stat().eventCount 经实机核销不可作空判据——
+        // header-only 工件亦报 1，把头行计入；0.58.6/0.58.7 实证）。方法形式调用保
+        // this 接收者（0.58.9 实证：拆离调用触发后端 undefined 'ensureRootEncoding'）。
+        const handle = (await (face as { open: (id: string, mode: string) => Promise<unknown> }).open(sessionId, "read")) as
+          | { read?: (offset?: number, length?: number) => Promise<{ events?: readonly { type?: unknown }[] }>; close?: () => Promise<void> }
+          | undefined;
+        try {
+          const page = await handle?.read?.(0, 50);
+          const events = page?.events;
+          if (!Array.isArray(events)) return undefined;
+          // 非空闲判据（主会话裁决字面口径）= 已有用户/助手消息（surface message 事件）。
+          // 官方自动建会话即追加 permission/preset 等预设事件（0.58.12 实机定谳）——
+          // 零事件 ≠ 空会话，只认 user/message / assistant/message。
+          const hasMessage = events.some((e) => {
+            const t = (e as { type?: unknown } | undefined)?.type;
+            return t === "user/message" || t === "assistant/message";
+          });
+          return hasMessage;
+        } finally {
+          await handle?.close?.();
+        }
+      },
+    };
+  };
 }
 
 /**

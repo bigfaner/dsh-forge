@@ -194,6 +194,13 @@ function cascadeStub(patch: Partial<Record<string, unknown>> = {}): {
   return { face, removeCalls }
 }
 
+/** 会话空闲探针替身（生产 = index.ts sessionPersistence.open(id,'read') 现证缝） */
+function probeStub(
+  impl: (sessionId: string) => Promise<boolean | undefined>,
+): NonNullable<WorkspaceFollowDeps['sessionIdleProbe']> {
+  return () => ({ hasEvents: impl })
+}
+
 describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）', () => {
   it('成功径：put 路径快照 + porcelain 反查 → git worktree remove（非 force，cwd=主检出）；全程零成员行', async () => {
     const db = mem()
@@ -271,21 +278,71 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     expect((face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ kind: 'worktree-directory-residual', wsPath: WT_PATH })
   })
 
-  it('守卫② 挂账会话非空（运行中会话）：跳过删除、目录保留、notify 提示；不触 Git', async () => {
+  it('守卫② 三径·仅空会话：挂账集非空但探针全零事件 → 照常级联（官方自动建空会话不拦）', async () => {
     const db = mem()
     seedMainOnly(db)
     const state = primedState()
+    const diag = vi.fn()
     const { face, removeCalls } = cascadeStub()
+    const probed: string[] = []
     const deps: WorkspaceFollowDeps = {
-      ...depsOf(db),
+      ...depsOf(db, diag),
       worktreeCascade: () => face,
       worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      sessionIdleProbe: probeStub(async (id) => {
+        probed.push(id)
+        return false
+      }),
     }
-    await feedPut(deps, state, 'ws-wt-live', WT_PATH, ['session-live-1'])
+    await feedPut(deps, state, 'ws-wt-empty', WT_PATH, ['session-auto-1'])
+    await handleWorkspaceChanged(deps, deletedEvent('ws-wt-empty'), state)
+    // 挂账集逐席现证（非空闲口径——挂账 ≠ 拦截）
+    expect(probed).toEqual(['session-auto-1'])
+    expect(removeCalls).toEqual([{ cwd: MAIN_REPO, path: WT_PATH }])
+    expect(face.onRemoved).toHaveBeenCalledOnce()
+    expect(diag.mock.calls.some((c) => (c[0] as { event: string }).event === 'workspace-follow-worktree-removed')).toBe(true)
+  })
+
+  it('守卫② 三径·非空闲会话：任一挂账会话有事件 → 跳过删除、目录保留、notify；不触 Git', async () => {
+    const db = mem()
+    seedMainOnly(db)
+    const state = primedState()
+    const diag = vi.fn()
+    const { face, removeCalls } = cascadeStub()
+    const deps: WorkspaceFollowDeps = {
+      ...depsOf(db, diag),
+      worktreeCascade: () => face,
+      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      sessionIdleProbe: probeStub(async (id) => id === 'session-live-2'),
+    }
+    await feedPut(deps, state, 'ws-wt-live', WT_PATH, ['session-empty-1', 'session-live-2'])
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-live'), state)
     expect(removeCalls).toEqual([])
     expect(face.onRemoved).not.toHaveBeenCalled()
+    expect(diag.mock.calls.some((c) => (c[0] as { event: string; level: string }).event === 'workspace-follow-worktree-live-session' && c[0].level === 'warn')).toBe(true)
     expect((face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ kind: 'worktree-live-session-skip', wsPath: WT_PATH })
+  })
+
+  it('守卫② 三径·状态读面缺席/失败：保守视为非空闲 → 跳过删除并 warn 留痕（缺席保守）', async () => {
+    const db = mem()
+    seedMainOnly(db)
+    const state = primedState()
+    const diag = vi.fn()
+    for (const probe of [undefined, probeStub(async () => undefined), probeStub(async () => { throw new Error('read boom') })]) {
+      const { face, removeCalls } = cascadeStub()
+      const deps: WorkspaceFollowDeps = {
+        ...depsOf(db, diag),
+        worktreeCascade: () => face,
+        worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+        sessionIdleProbe: probe,
+      }
+      await feedPut(deps, state, 'ws-wt-unknown', WT_PATH, ['session-x'])
+      const warnCount = diag.mock.calls.length
+      await handleWorkspaceChanged(deps, deletedEvent('ws-wt-unknown'), state)
+      expect(removeCalls).toEqual([])
+      expect(face.onRemoved).not.toHaveBeenCalled()
+      expect(diag.mock.calls.slice(warnCount).some((c) => (c[0] as { event: string; level: string }).event === 'workspace-follow-worktree-session-state-unknown' && c[0].level === 'warn')).toBe(true)
+    }
   })
 
   it('分支保留 + 会话不删：级联动词封闭面只有 worktree remove——零 branch 删除、零会话删除动词', async () => {

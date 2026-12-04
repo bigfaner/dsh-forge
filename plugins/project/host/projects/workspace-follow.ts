@@ -51,8 +51,8 @@ export interface DomainChangedEvent {
 /**
  * registry 消费窄面（改名回写快照基线源 + 级联识别/守卫快照源）——官方 workspaceRegistry
  * 的 list 投影（registry-adapter ProjectRegistryPort 同形子集；缺席 = 快照留空 + warn 诊断）。
- * sessionIds = 官方 durable 挂账集（守卫②「运行中会话」口径——worktrees 域
- * attachedSessionsOf 同源；put 载荷 WorkspaceRecord.sessionIds 同形）。
+ * sessionIds = 官方 durable 挂账集（守卫②候选集——非空闲口径经 SessionIdleProbeFace
+ * 现证；put 载荷 WorkspaceRecord.sessionIds 同形）。
  */
 export interface FollowRegistryFace {
   list(): Promise<
@@ -104,6 +104,18 @@ export interface WorktreePathResolverFace {
   >
 }
 
+/**
+ * 会话空闲探针面（守卫②「非空闲」口径——主会话裁决 2026-12-05）：读缝 = 官方
+ * sessionPersistence.open(id,'read') 读句柄（worktrees 域 seal/header 切片同径）。
+ * 非空闲 = 已有用户/助手消息（user/message / assistant/message surface 事件在场——
+ * 回合执行中必已落 user/message，两支同覆盖）；官方自动建会话即追加 permission/preset
+ * 等预设事件（0.58.12 实机定谳），预设事件不算消息。返回 undefined = 读面缺席/读
+ * 失败/形状劣形（保守视为非空闲——AGENTS 1.6 缺席保守）。
+ */
+export interface SessionIdleProbeFace {
+  hasEvents(sessionId: string): Promise<boolean | undefined>
+}
+
 export interface WorkspaceFollowDeps {
   readonly projects: ProjectsRepo
   readonly workspaces: WorkspacesRepo
@@ -127,6 +139,11 @@ export interface WorkspaceFollowDeps {
    * 缺席 = 识别判据缺位 → warn 留痕，不再静默）。
    */
   readonly worktreePathResolver?: (() => WorktreePathResolverFace | undefined) | undefined
+  /**
+   * 会话空闲探针惰性现查闭包（守卫②「非空闲」口径——每个消费点调用期求值，禁 memoize；
+   * 缺席/劣形 = undefined → 挂账集非空时保守视为非空闲、跳过删除并留痕）。
+   */
+  readonly sessionIdleProbe?: (() => SessionIdleProbeFace | undefined) | undefined
 }
 
 /**
@@ -184,7 +201,7 @@ export interface RenameFollowState {
   readonly titles: Map<string, string>
   /** workspaceId → last-known 路径快照（bug 7cffdf64 级联识别判据源——prime 基线 + put 增量） */
   readonly paths: Map<string, string>
-  /** workspaceId → last-known 挂账会话集（守卫②「运行中会话」判据源——prime 基线 + put 增量） */
+  /** workspaceId → last-known 挂账会话集（守卫②候选集源——prime 基线 + put 增量） */
   readonly sessions: Map<string, readonly string[]>
   primed: boolean
 }
@@ -341,11 +358,39 @@ async function followWorktreeByPath(
 }
 
 /**
+ * 挂账集空闲裁决（守卫②「非空闲」口径）：探针面缺席/劣形或任一会话状态不可证 =
+ * 'unknown'（保守非空闲）；任一会话有事件 = 'active'；全空 = 'idle'（仅空会话放行级联）。
+ * 逐会话 try/catch fail-soft（读失败不炸级联链）。
+ */
+async function boundSessionsIdleVerdict(
+  deps: WorkspaceFollowDeps,
+  sessionIds: readonly string[],
+): Promise<{ verdict: 'idle' | 'active' | 'unknown'; cause?: string; probes?: string }> {
+  const probe = deps.sessionIdleProbe?.()
+  if (probe === undefined || typeof probe.hasEvents !== 'function') return { verdict: 'unknown', cause: 'probe-face-absent' }
+  let sawActive = false
+  const probes: string[] = []
+  for (const sessionId of sessionIds) {
+    let has: boolean | undefined
+    try {
+      has = await probe.hasEvents(sessionId)
+    } catch (cause) {
+      return { verdict: 'unknown', cause: `read-failed:${String(cause)}`, probes: probes.join(',') }
+    }
+    probes.push(`${sessionId}=${has === undefined ? 'unknown' : has ? 'events' : 'empty'}`)
+    if (has === undefined) return { verdict: 'unknown', cause: `probe-undefined:${sessionId}`, probes: probes.join(',') }
+    if (has) sawActive = true
+  }
+  return { verdict: sawActive ? 'active' : 'idle', probes: probes.join(',') }
+}
+
+/**
  * worktree 级联真删（Goal 4——spec §2.4 守卫序；bug 7cffdf64 后入参 = 快照路径 + 主检出
  * 根 + 挂账会话快照，识别判据不再经成员行）：
  * ① 目录 ENOENT → 视为已清理仅标记（成员行清账幂等——生产零行，不执行 Git）；
- * ② 挂账会话非空（官方 durable 挂账口径——worktrees 域 attachedSessionsOf 同源）→
- *    跳过删除、目录保留、提示；
+ * ② 挂账集非空时按「非空闲」口径裁决（主会话裁决 2026-12-05——官方删除 desc 自述空会话
+ *    保留并归未分组，不拦级联）：存在非空闲会话（已有用户/助手消息，或状态不可证）→
+ *    跳过删除、目录保留、提示；全为空会话（自动创建的 header-only 会话）→ 照常级联；
  * ③ `git worktree remove`（非 force）失败/抛错 → 不 force、目录保留
  *    （「目录残留」标记——重入可再收敛）、error 留痕 + notify 提示；
  * ④ 成功 → 成员行清账 + onRemoved 缓存失效锚；分支保留、会话不删
@@ -380,18 +425,27 @@ async function cascadeWorktree(
     return
   }
   if (boundSessions.length > 0) {
-    // 守卫②：挂账会话非空（运行中会话）→ 跳过删除、目录保留、提示
-    emitDiagOrFallback(deps.onDiag, {
-      level: 'warn',
-      event: 'workspace-follow-worktree-live-session',
-      message: `worktree 有挂账会话（${boundSessions.length} 席）——跳过删除、目录保留：${wsPath}`,
-    })
-    cascade.notify?.({
-      kind: 'worktree-live-session-skip',
-      wsPath,
-      message: `worktree 有挂账会话，已跳过删除（目录保留）：${wsPath}`,
-    })
-    return
+    const { verdict, cause, probes } = await boundSessionsIdleVerdict(deps, boundSessions)
+    if (verdict !== 'idle') {
+      // 守卫②（非空闲口径）：存在非空闲会话，或状态不可证（保守视为非空闲）→
+      // 跳过删除、目录保留、提示；仅空会话（官方自动创建的 header-only 会话）放行级联
+      const unknown = verdict === 'unknown'
+      emitDiagOrFallback(deps.onDiag, {
+        level: 'warn',
+        event: unknown ? 'workspace-follow-worktree-session-state-unknown' : 'workspace-follow-worktree-live-session',
+        message: unknown
+          ? `worktree 会话空闲状态不可证（空闲探针缺席/读失败，保守视为非空闲；cause=${cause ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`
+          : `worktree 有非空闲会话（${boundSessions.length} 席：${probes ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`,
+      })
+      cascade.notify?.({
+        kind: 'worktree-live-session-skip',
+        wsPath,
+        message: unknown
+          ? `worktree 会话状态无法确认，已跳过删除（目录保留）：${wsPath}`
+          : `worktree 有非空闲会话，已跳过删除（目录保留）：${wsPath}`,
+      })
+      return
+    }
   }
   try {
     await cascade.removeWorktree({ cwd: projectRoot, path: wsPath })
