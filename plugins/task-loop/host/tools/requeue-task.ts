@@ -11,6 +11,7 @@ import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-to
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
 import { queryTask } from "../domain/tasks/query.js";
+import { TaskLockedError } from "../domain/tasks/errors.js";
 import { reviseAndRequeue } from "../domain/tasks/requeue.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
@@ -87,14 +88,16 @@ export function createRequeueTaskTool(deps: {
         const found = await queryTask(deps.verbDeps, { projectKey, taskRef: { slug, localId } });
         // 无在飞守卫闭包：registry.bySlug 现查（AGENTS 1.6——检测永不缓存），record.inFlight
         // 挂该卡即拒；无活循环登记 = 无在飞（放行）。闭包交域动词在转移事务内复验。
+        // 拒绝走 TaskLockedError 类型化面（ERR_TASK_LOCKED——bug 4e90284f：与同动词其它
+        // 拒绝同型，经 callToolFace 统一转失败 DTO，不再裸 Error fail-loud 重抛）。
         const assertNotInFlight = (): void => {
           const record = deps.loop.registry.bySlug(slug);
           if (record !== undefined && record.inFlight !== undefined && record.inFlight.taskId === found.task.taskId) {
-            throw new Error(
-              `${TOOL}: task ${slug}/${localId} currently has an in-flight worker — wait for it to settle ` +
-                `(or transition it via transition_task through the loop face); revise-and-requeue is only ` +
-                `allowed for tasks without an in-flight worker`,
-            );
+            throw new TaskLockedError({
+              projectKey,
+              taskRef: { slug, localId },
+              taskStatus: found.task.taskStatus,
+            });
           }
         };
         return reviseAndRequeue(deps.verbDeps, {

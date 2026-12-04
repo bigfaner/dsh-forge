@@ -86,12 +86,15 @@ describe("requeue_task 原子修订并重新排队", () => {
     expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "pending" });
   });
 
-  it("有在飞（record.inFlight 挂该卡）被拒：状态与简报不变", async () => {
+  it("有在飞（record.inFlight 挂该卡）被拒：ERR_TASK_LOCKED 失败 DTO（同动词其它拒绝同一类型化面——bug 4e90284f），状态与简报不变", async () => {
     const id = seedTask(h, "alpha", "8", { status: "in_progress", brief: "旧简报" });
     const lh = makeLoopHarness({ taskId: id });
-    await expect(
-      makeTool(lh.loop).execute({ slug: "alpha", local_id: "8", brief: "新简报", reason: "r" }, exec),
-    ).rejects.toThrow(/in-flight worker/);
+    const r = (await makeTool(lh.loop).execute(
+      { slug: "alpha", local_id: "8", brief: "新简报", reason: "r" },
+      exec,
+    )) as unknown;
+    expect(isForgeToolFailure(r)).toBe(true);
+    expect((r as { code: string }).code).toBe("ERR_TASK_LOCKED");
     expect(h.db.prepare(`SELECT task_status, brief FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({
       task_status: "in_progress",
       brief: "旧简报",

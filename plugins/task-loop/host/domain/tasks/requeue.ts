@@ -57,13 +57,17 @@ export async function reviseAndRequeue(deps: TasksVerbDeps, input: ReviseAndRequ
 
     // ④ 直转 pending + 覆写 brief（核心面直转——releaseClaimedTask 同款条件 UPDATE，
     //    条件带状态再次核对，并发窗口下零误写）
-    const changed = db
+    db
       .prepare(
         `UPDATE task_tasks SET task_status = 'pending', brief = ?, updated_at = ?
          WHERE id = ? AND task_status IN ('in_progress', 'interrupted')`,
       )
       .run(input.brief, now, row.id);
-    if (changed.changes === 0) return toTaskSnapshot(row);
+    // changes === 0 分支删除（bug 4e90284f）：零写入静默返回旧快照是死防御——本事务内
+    // 同步无 await 交错点，②状态门刚对同一行读过 task_status，其它写者无法在本事务
+    // 提交前插入改写（better-sqlite3 同步事务内单写者），故条件 UPDATE 恒命中 ≥1 行。
+    // 保留该分支会制造「零写入却返回成功形快照」的假语义；若未来引入异步点，须在
+    // UPDATE 后显式复核并在零行时抛类型化错误，而非静默放行。
 
     // ⑤ transition 审计行（note = reason，actor = plugin-tool——主会话工具面发起）
     db.prepare(
