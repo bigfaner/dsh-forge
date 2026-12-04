@@ -37,17 +37,11 @@ import { createForgeToolServices } from "./domain/specs/tool-service.js";
 import type { ForgeSpecsService } from "./domain/specs/service.js";
 import type { SpecAssembleContext, SpecContextFace } from "./faces.js";
 import {
-  FORGE_DOC_STYLE_SECTION_NAME,
-  FORGE_DOC_STYLE_SECTION_ORDER,
   FORGE_PIPELINE_SECTION_NAME,
   FORGE_PIPELINE_SECTION_ORDER,
-  isSubagentAssembly,
-  renderDocStyleSection,
-  renderPipelineDirsInto,
-  resolveSpecPromptProject,
+  resolveSpecsDirOf,
   sessionCwdOf,
   specPipelineSectionText,
-  type SpecPromptAssemblyFace,
 } from "./prompt/index.js";
 import {
   makeSpecCollabSection,
@@ -127,9 +121,10 @@ interface SpecPluginCtx {
 }
 
 /**
- * 注册 spec 提示词面（forge:pipeline + forge:doc-style 两段；collabDeps 提供时另注册
- * forge:spec / forge:spec-state 两新段——spec-review-and-design 3.1/3.3，text(context)
- * 函数形态经 effectiveState 叠加读求值；返回注销器——插件卸载级联摘除）。
+ * 注册 spec 提示词面（forge:pipeline 单段——prompt-consolidation sp1a 撤 doc-style 注册，
+ * 该段归 project 插件；collabDeps 提供时另注册 forge:spec / forge:spec-state 两新段——
+ * spec-review-and-design 3.1/3.3，text(context) 函数形态经 effectiveState 叠加读求值；
+ * 返回注销器——插件卸载级联摘除）。
  */
 export function registerSpecPromptSections(
   ctx: Pick<SpecContextFace, 'systemPrompt'>,
@@ -141,12 +136,7 @@ export function registerSpecPromptSections(
     order: FORGE_PIPELINE_SECTION_ORDER,
     text: (context) => specPipelineSectionText(context, { presetBinding: config.presetBinding }),
   })
-  const disposeDocStyle = ctx.systemPrompt.section({
-    name: FORGE_DOC_STYLE_SECTION_NAME,
-    order: FORGE_DOC_STYLE_SECTION_ORDER,
-    text: renderDocStyleSection(),
-  })
-  const disposers: (() => void)[] = [disposePipeline, disposeDocStyle]
+  const disposers: (() => void)[] = [disposePipeline]
   if (collabDeps !== undefined) {
     // 两新段共享装配单源：pending / stateOf 必传——本函数不得自建第二个挂起槽或恒
     // 初始态桩（cordis 装配恒传入 assembleCollabStateSource 的单例槽，与工具写入同一
@@ -834,10 +824,10 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
 
 /**
  * 提示段注册的 cordis ctx 适配（systemPrompt 缝防御读取——缺席 = 零注册降级留痕）。
- * 目录事实预渲染挂点：官方 `system-prompt/assemble` waterfall（段 text 回调同步、目录事实
- * 现查异步）——每次装配现查 SpecPromptDirs，重渲染 forge:pipeline 段与 forge:spec-state
- * 段为绝对路径；事件面缺席/订阅抛 = 不挂（pipeline 段退相对根记法、状态段不出成文位置行
- * + warn 留痕，不阻载）。
+ * forge:spec-state 成文位置行的目录事实挂点：官方 `system-prompt/assemble` waterfall
+ * （段 text 回调同步、目录事实现查异步——prompt-consolidation design 4.4 收窄：监听
+ * 只服务 spec-state 的 specsDir 单值，forge:pipeline 段 text 回调即终态零重渲染）；
+ * 事件面缺席/订阅抛 = 不挂（状态段不出成文位置行 + warn 留痕，不阻载）。
  */
 function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginConfig, diag: (line: string, level?: DiagLevel) => void, collab: CollabStateSource, services?: SpecAssembly): () => void {
   try {
@@ -852,7 +842,7 @@ function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginCo
       // 生产装配不注入 specsDirOf：同步 text 回调不发异步请求，成文位置基目录由
       // waterfall 按 await 后的目录事实重渲染时给入。
       const disposeSections = registerSpecPromptSections({ systemPrompt }, config, collabDeps)
-      const disposeDirs = registerPipelineDirsRender(ctx, config, diag, collabDeps)
+      const disposeDirs = registerPipelineDirsRender(ctx, diag, collabDeps)
       return () => {
         disposeSections()
         disposeDirs()
@@ -867,53 +857,44 @@ function registerSpecPromptSectionsFromCordis(ctx: unknown, config: SpecPluginCo
 
 /**
  * waterfall 监听体：先过下游（改写只落自有段名、不截断其它监听），再按现查目录事实
- * 重渲染 forge:pipeline 段与 forge:spec-state 段；目录事实未解析/渲染异常 = 段文本原样
- * + warn 留痕（下游结果照常返回）。
+ * 重渲染 forge:spec-state 段（成文位置行 specsDir 单值——prompt-consolidation design 4.4；
+ * forge:pipeline 段无目录占位符，text 回调即终态）；目录事实未解析/渲染异常 = 段文本
+ * 原样（成文位置行省略）+ warn 留痕（下游结果照常返回）。
  */
 async function renderPipelineDirsFromWaterfall(
   ctx: unknown,
   assembly: unknown,
   context: unknown,
   next: () => Promise<unknown>,
-  vars: { readonly presetBinding?: string },
   diag: (line: string, level?: DiagLevel) => void,
   collabDeps: SpecCollabSectionDeps,
 ): Promise<unknown> {
   const result = await next()
   try {
     const assembleContext = context as SpecAssembleContext | undefined
-    const facts = await resolveSpecPromptProject(ctx, sessionCwdOf(assembleContext), (line) => diag(line, "warn"))
-    if (facts === undefined) return result
-    await renderPipelineDirsInto(
-      assembly as SpecPromptAssemblyFace,
-      facts,
-      vars,
-      isSubagentAssembly(assembleContext),
-    )
-    renderStageSectionInto(assembly as SpecStageAssemblyFace, collabDeps, assembleContext, facts.dirs?.specsDir)
+    const specsDir = await resolveSpecsDirOf(ctx, sessionCwdOf(assembleContext), (line) => diag(line, "warn"))
+    renderStageSectionInto(assembly as SpecStageAssemblyFace, collabDeps, assembleContext, specsDir)
   } catch (cause) {
-    diag(`[spec] 提示段目录事实渲染异常（段文本退相对根记法）：${cause instanceof Error ? cause.message : String(cause)}`, "warn")
+    diag(`[spec] 提示段目录事实渲染异常（成文位置行省略）：${cause instanceof Error ? cause.message : String(cause)}`, "warn")
   }
   return result
 }
 
-/** 目录事实预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
+/** spec-state 成文位置目录预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
 function registerPipelineDirsRender(
   ctx: unknown,
-  config: SpecPluginConfig,
   diag: (line: string, level?: DiagLevel) => void,
   collabDeps: SpecCollabSectionDeps,
 ): () => void {
   const on = (ctx as SpecPluginCtx).on
   if (typeof on !== "function") {
-    diag("[spec] 事件总线缺席——提示段目录事实零预渲染（pipeline 段退相对根记法、状态段不出成文位置行，降级不阻载）", "warn")
+    diag("[spec] 事件总线缺席——spec-state 成文位置目录零预渲染（状态段不出成文位置行，降级不阻载）", "warn")
     return () => {}
   }
-  const vars = { presetBinding: config.presetBinding }
   // 事件总线回调位按 (...args) 声明——官方 waterfall 实参 (assembly, context, next) 结构兼容
   const listener = (...args: unknown[]): Promise<unknown> => {
     const [assembly, context, next] = args as [unknown, unknown, () => Promise<unknown>]
-    return renderPipelineDirsFromWaterfall(ctx, assembly, context, next, vars, diag, collabDeps)
+    return renderPipelineDirsFromWaterfall(ctx, assembly, context, next, diag, collabDeps)
   }
   try {
     const off = on.call(ctx, "system-prompt/assemble", listener)

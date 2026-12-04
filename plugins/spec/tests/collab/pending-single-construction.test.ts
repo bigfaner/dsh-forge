@@ -11,7 +11,7 @@ import { registerSpecPromptSections } from "../../host/index.js";
 import { PendingSpecIntents } from "../../host/collab/pending.js";
 import { initForgeSpecState } from "../../host/collab/projection.js";
 import { SPEC_SECTION_NAME } from "../../host/collab/sections.js";
-import { FORGE_DOC_STYLE_SECTION_NAME, FORGE_PIPELINE_SECTION_NAME } from "../../host/prompt/index.js";
+import { FORGE_PIPELINE_SECTION_NAME } from "../../host/prompt/index.js";
 
 const HOST_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
 
@@ -72,10 +72,10 @@ describe("registerSpecPromptSections 不自建挂起槽", () => {
     return { face, sections };
   }
 
-  it("未传协作依赖：只注册 pipeline + doc-style 两段（零自建回落）", () => {
+  it("未传协作依赖：只注册 pipeline 一段（零自建回落；doc-style 段已撤——归 project 插件）", () => {
     const stub = stubFace();
     const dispose = registerSpecPromptSections({ systemPrompt: stub.face }, {});
-    expect(stub.sections.map((s) => s.name).sort()).toEqual([FORGE_DOC_STYLE_SECTION_NAME, FORGE_PIPELINE_SECTION_NAME]);
+    expect(stub.sections.map((s) => s.name)).toEqual([FORGE_PIPELINE_SECTION_NAME]);
     dispose();
     expect(stub.sections).toHaveLength(0);
   });
