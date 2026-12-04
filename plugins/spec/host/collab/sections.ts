@@ -313,7 +313,7 @@ function draftRuleLinesOf(specsDir: SpecsDir, slug: string, mermaidToolPresent: 
   if (!mermaidToolPresent) return body;
   return body
     .split("\n")
-    .map((line) => (line.startsWith(USE_CASE_LINE_PREFIX) ? `${line}${MERMAID_PRESENT_SUFFIX}` : line))
+    .map((line: string) => (line.startsWith(USE_CASE_LINE_PREFIX) ? `${line}${MERMAID_PRESENT_SUFFIX}` : line))
     .join("\n");
 }
 
