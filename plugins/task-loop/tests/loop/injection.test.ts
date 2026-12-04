@@ -837,6 +837,39 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
+  it('渲染确定性（AC2）：同一登记读数下多次调用渲染函数得到逐字相同文本——renderStateSection 与 renderInjection 双径一致；行序显式固定，不依赖对象遍历序', () => {
+    const REORDERED_FLYWHEEL = {
+      threshold: 6,
+      usedRounds: 2,
+      reworkRatio: 0.2,
+      overThreshold: true,
+      waveCount: 3,
+      fixDensity: 0.25,
+      passRate: 0.6,
+    } as typeof FULL_FLYWHEEL
+    const baseline = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting', { roundLimit: 3 })
+    // flywheel 键序打乱的同读数登记——渲染结果逐字相同（行序由占位符对数组显式固定，不依赖对象遍历序）
+    expect(renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: REORDERED_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting', { roundLimit: 3 })).toBe(baseline)
+    // 同一登记重复调用逐字相同
+    const record = finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR })
+    expect(renderStateSection(record, 'awaiting', { roundLimit: 3 })).toBe(baseline)
+    expect(renderStateSection(record, 'awaiting', { roundLimit: 3 })).toBe(baseline)
+    // renderInjection 双径：同一登记读数重复调用逐字相同（loop-injection 去重记忆不改变输出文本）
+    resetLoopInjectionLog()
+    try {
+      const registry = createLoopRegistry()
+      registry.register(record)
+      registry.awaitHandling(record)
+      const first = renderInjection('sess-a1', registry)
+      const second = renderInjection('sess-a1', registry)
+      expect(first).toBe(second)
+      // 全链径上限走 settings 快照默认（1）——与显式 extras 径的修复轮次行差该值，其余逐字一致
+      expect(first.replace('上限 1', '上限 3')).toBe(baseline)
+    } finally {
+      resetLoopInjectionLog()
+    }
+  })
+
   it('无编排组（forge-schedule §8）：chainHint 缺席 = S4 体零编排行', () => {
     const record = finishRecord({
       progress: { completed: 8, pending: 0, blocked: 0 },
