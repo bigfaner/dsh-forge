@@ -40,6 +40,8 @@ import {
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
 import { FORGE_DISPATCH_LOOP_SECTION_NAME, FORGE_DISPATCH_LOOP_SECTION_ORDER, renderInjection, type ChainHint } from "./loop/injection.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
+import { createRunDagTasksHandler, RUN_DAG_TASKS_NAME } from "./commands/run-dag-tasks.js";
+import type { EscalationAskFace } from "./loop/escalation-ask.js";
 import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import type { ForgeSpecsQuestionFace, MultiSelectAskFace } from "./schedule/questions.js";
 import { FORGE_COMMANDER_SECTION_NAME, FORGE_COMMANDER_SECTION_ORDER, commanderSectionText, watchExpertsPresence } from "./prompt/commander.js";
@@ -412,6 +414,82 @@ function registerStopDagTasksCommand(
       handler: createStopDagTasksHandler({ driver, ...(diagEmit !== undefined ? { diag: diagEmit } : {}) }),
     });
     diag("[task-loop] /stop-dag-tasks 指令经官方 ctx.commands.register 注册", "info");
+  });
+  return () => {
+    try {
+      disposeCommand?.();
+    } catch {
+      // 宿主注销面异常隔离
+    }
+  };
+}
+
+/**
+ * /run-dag-tasks 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
+ * 同径逐字循；bug c743c906：plugin-forge 退役直迁时 handler 模块随迁而本注册面缺失——
+ * 指令零注册 → 官方 commands.execute admission miss 静默 ok:true，命令面 200 成功而派发
+ * 循环永不启动，零模型回放面（e2e dogfood-sc-m3-replay）下 claims 恒 0）。问询/激活/活根
+ * 三缝调用期惰性现查不缓存（AGENTS 1.6——cordis 一切皆插件可中途装卸）：userQuestions
+ * 问询通道、agents 注册表活根解析、sessionController 未进入态激活面；缺席 = 对应路降级
+ * （handler 回执指引，不静默）。
+ */
+function registerRunDagTasksCommand(
+  ctx: unknown,
+  services: TaskLoopAssembly,
+  driver: LoopDriver,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): () => void {
+  let disposeCommand: (() => void) | undefined;
+  const inject = (ctx as { inject?: (deps: readonly string[], cb: (scope: { readonly commands?: CommandsRegisterFace }) => void) => unknown }).inject;
+  if (typeof inject !== "function") {
+    diag("[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/run-dag-tasks 指令零注册（降级不阻载）", "warn");
+    return () => {};
+  }
+  inject.call(ctx, ["commands"], (scope) => {
+    const commands = scope.commands;
+    if (commands === undefined || typeof commands.register !== "function") {
+      diag("[task-loop] commands.register 缺席（劣形）——/run-dag-tasks 指令零注册（降级不阻载）", "warn");
+      return;
+    }
+    // 方法形态调用（读 this.layers——同 registerStopDagTasksCommand 注记）
+    disposeCommand = commands.register({
+      name: RUN_DAG_TASKS_NAME,
+      description: "派发任务——自动逐个执行一个任务源里的任务直到全部完成",
+      input: { hint: "[<slug>]" },
+      handler: createRunDagTasksHandler({
+        driver,
+        tasks: services.tasks,
+        resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
+        ask: {
+          ask: (request: Parameters<EscalationAskFace["ask"]>[0]): Promise<unknown> => {
+            const face = (ctx as { reflect?: { get?(name: string): unknown } }).reflect?.get?.("userQuestions") as
+              | { ask?: unknown }
+              | undefined;
+            if (face === undefined || face === null || typeof face.ask !== "function") {
+              throw new Error("userQuestions 提问通道缺席——问询不可投递");
+            }
+            return face.ask(request);
+          },
+        },
+        resolveAgent: (ownerSessionId: string) => {
+          const agents = (ctx as { reflect?: { get?(name: string): unknown } }).reflect?.get?.("agents") as
+            | { get?: (id: string) => unknown }
+            | undefined;
+          return agents !== undefined && typeof agents.get === "function" ? agents.get(ownerSessionId) : undefined;
+        },
+        enterAgent: async (ownerSessionId: string): Promise<unknown> => {
+          const controller = (ctx as { reflect?: { get?(name: string): unknown } }).reflect?.get?.("sessionController") as
+            | { resolveAgent?: unknown }
+            | undefined;
+          if (controller === undefined || typeof controller.resolveAgent !== "function") return undefined;
+          const result = await controller.resolveAgent(ownerSessionId);
+          return (result as { agent?: unknown } | null)?.agent;
+        },
+        ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+      }),
+    });
+    diag("[task-loop] /run-dag-tasks 指令经官方 ctx.commands.register 注册", "info");
   });
   return () => {
     try {
@@ -851,12 +929,14 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // 单装工具族注册（官方 tools 缝——apply 期注册、unmount 撤回；域服务缺席 = 零注册降级）
   let disposeToolFamily: (() => void) | undefined;
   let disposeCommand: (() => void) | undefined;
+  let disposeRunCommand: (() => void) | undefined;
   let disposeScheduleCommand: (() => void) | undefined;
   let disposeSection: (() => void) | undefined;
   if (services !== undefined) {
     const toolFamily = registerToolFamily(ctx, services, diag);
     disposeToolFamily = toolFamily.dispose;
     disposeCommand = registerStopDagTasksCommand(ctx, toolFamily.driver, diagEmit, diag);
+    disposeRunCommand = registerRunDagTasksCommand(ctx, services, toolFamily.driver, diagEmit, diag);
     disposeScheduleCommand = registerForgeScheduleCommand(ctx, services, diagEmit, diag, captureChainOwnerSession);
     disposeSection = registerDispatchLoopSection(ctx, services, diagEmit, diag);
     provideResidentServices(ctx, services, diag);
@@ -887,6 +967,7 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
     // 工具族注销（官方 tools 缝 disposer 全量回收 + 循环内核活循环终态注销）+ 目录键声明撤回
     disposeToolFamily?.();
     disposeCommand?.();
+    disposeRunCommand?.();
     disposeScheduleCommand?.();
     disposeSection?.();
     disposeCommanderSection?.();

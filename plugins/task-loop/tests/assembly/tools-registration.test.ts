@@ -116,16 +116,32 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending.forEach((cb) => cb({ commands: commandsFace })) };
   }
 
-  it("commands 在场：注册 /stop-dag-tasks 与 /forge-schedule，unmount 撤回", async () => {
+  it("commands 在场：注册 /run-dag-tasks、/stop-dag-tasks 与 /forge-schedule，unmount 撤回", async () => {
     const { ctx, defs, disposed } = fakeCtx(undefined);
     const dispose = taskLoopPlugin(ctx, config(home));
-    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "run-dag-tasks", "forge-schedule"]);
+    expect((defs.find((d) => d.name === "run-dag-tasks") as { input?: { hint?: string } } | undefined)?.input?.hint).toBe("[<slug>]");
     expect(await defs[0]!.handler({ agent: { session: { id: "s1" } } })).toEqual({ kind: "success", text: "本会话没有派发任务" });
     // /forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
-    const degraded = await defs[1]!.handler({ agent: { session: { id: "s1" } }, rawInput: "" });
+    const degraded = await defs[2]!.handler({ agent: { session: { id: "s1" } }, rawInput: "" });
     expect((degraded as { kind: string }).kind).toBe("error");
     dispose();
-    expect(disposed).toEqual([true, true]);
+    expect(disposed).toEqual([true, true, true]);
+  });
+
+  it("/run-dag-tasks 带参直通（RED 锚——指令注册缺失定罪）：未知 slug 错误回执非静默 undefined", async () => {
+    const { ctx, defs } = fakeCtx(undefined);
+    taskLoopPlugin(ctx, config(home));
+    const handler = defs.find((d) => d.name === "run-dag-tasks")!.handler;
+    const result = (await handler({
+      agent: { session: { id: "s1", header: { cwd: join(home, "plain-cwd") } } },
+      rawInput: "no-such-container",
+    })) as { kind: string; text: string };
+    // 注册面在场的直接证据：handler 被指令面驱动并产出结构化回执（官方 commands.execute 对
+    // 未注册指令 = admission miss 静默 undefined——命令 200 ok 但零回执零循环，c743c906）
+    expect(result).toBeDefined();
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("没有找到任务源");
   });
 
   it("commands 后到（inject 迟到激活）：补注册", () => {
@@ -133,7 +149,7 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     taskLoopPlugin(ctx, config(home));
     expect(defs).toHaveLength(0);
     activate();
-    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "forge-schedule"]);
+    expect(defs.map((d) => d.name)).toEqual(["stop-dag-tasks", "run-dag-tasks", "forge-schedule"]);
   });
 
   it("ctx.inject 缝缺席：零注册 + warn 留痕不抛", () => {

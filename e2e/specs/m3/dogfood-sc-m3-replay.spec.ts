@@ -69,6 +69,9 @@ const ABORT_MESSAGE = 'worker run ended without a settlement (replay halt ladder
  * pinned chat-view 在「停止打断活跃流式轮」场景 DOM 事件泵自唤醒模型轮起冻结且跨重试窗
  * 不恢复，上游 bug 347531a8；fix-24 取证 2026-10-30——command/run → command/done「已停止
  * 任务源 …」4ms 落盘完整、仅 DOM 缺席；渲染层属官方包，AGENTS 1.1 改制红线禁改）。
+ * 回执措辞双形态（c743c906 复跑实证 2026-12-04——task-loop 直迁 slug 单轨措辞「已停止
+ * 容器 …」与新代「已停止任务源 …」并存）：谓词按「已停止 + 容器 slug 点名」匹配——停止
+ * 成功的语义判据不变（成功回执必点名本容器），仅放宽字面归属词形态。
  */
 async function stopLoopWithRetry(
   page: import('@playwright/test').Page,
@@ -89,7 +92,7 @@ async function stopLoopWithRetry(
         sessionId,
         (events) =>
           events.some(
-            (e) => e.type === 'command/done' && (e.data?.text ?? '').includes('已停止任务源'),
+            (e) => e.type === 'command/done' && /已停止(任务源|容器) \S+ 的派发循环/.test((e.data?.text ?? '') as string),
           ),
         20_000,
       )
