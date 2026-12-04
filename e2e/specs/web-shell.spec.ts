@@ -19,6 +19,11 @@
 //  首轮建档物化见用例内注记）、Cmd/Ctrl+O 打开添加项目 Modal（官方 workspace.add 快捷键 →
 //  directoryFlow 洞 → 产品缝 Modal 为后效锚）、拖拽排序可触发（列表序变化为后效）。
 //  全部官方锚 + 可观察结果断言，零视觉坐标断言。
+//  【改写（sidebar-official-followups/7）】添加入口两段（B3 / Ctrl+O）按 browse 形态断言：
+//   e2e 宿主 launch 缺省 directoryPickerOff=true（launch.ts，无 preload 桥）——remoteAccess
+//   门下恒落 browse 径，Modal 相位恒为 browser（native-pick 相位不可达于本宿主——「pick
+//   在途 Modal 未挂载」与「pick 确被调用」归单测 nativePicker 桩与 Desktop 实机取证）；
+//   Esc 取消零写入经 forge:projects/list 前后快照校验（projects 台账零新增）。
 // 隔离：独立 userData（e2e 单实例纪律，沿 host-boot.spec）。
 // 载体面（launch/close/端口）经 e2e/support（fix-37 支撑层——端口走分配器，closeApp 全员强制）。
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -27,9 +32,9 @@ import { join } from 'node:path'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { closeApp, launchElectron } from '../support/launch.js'
 import { dismissOnboardingModals } from '../support/modals.js'
-import { registerProject } from '../support/rpc.js'
+import { forgeInvoke, registerProject } from '../support/rpc.js'
 import {
-  AP_ANY,
+  addProjectPhase,
   COMPOSER_INPUT,
   KNOWLEDGE_ENTRY,
   NAV_SHELL,
@@ -43,6 +48,15 @@ import {
 /** 段头「+」按钮可访问名（环境形态分支：zh-CN 覆盖包在场 = 「添加项目」，fallback 官方 zh
  *  = 「添加工作区」——两形态语义同一动作，取 /添加/ 相交面；haveText 不适用 aria-label）。 */
 const ADD_BUTTON_NAME = /添加/
+
+/** 默认工作区行名（环境形态分支：Goal 1 wrap 命中创建期调用 = 「默认项目」；创建先于
+ *  wrap apply 的 userData = 官方 zh fallback「默认工作区」——两形态语义同一行，取相交面）。 */
+const DEFAULT_ROW_NAME = /默认(?:项目|工作区)/
+
+/** projects 台账快照（Esc 取消零写入断言面——forgeInvoke list 正门） */
+function projectsSnapshot(page: Page): Promise<readonly { id: string }[]> {
+  return forgeInvoke<readonly { id: string }[]>(page, 'forge:projects/list')
+}
 
 test('AC1–AC3 dev 形态：自有壳载入 + 官方 ui-* 渲染 + carrier RPC 往返 + 产品插件掌舵激活', async () => {
   test.setTimeout(180_000)
@@ -119,8 +133,9 @@ test('AC1–AC3 dev 形态：自有壳载入 + 官方 ui-* 渲染 + carrier RPC 
     expect(offenders, '左栏渲染树零残留（.dswf-sidebar- 前缀 class 仅品牌件白名单两员）').toEqual([])
 
     // ── B3 添加入口激活：「+」按钮在场可点（directoryFlow 洞有产品条目才渲染——官方
-    //    WorkspaceBrowser header 条件渲染）→ 点击打开缝组件 Modal（产品 seam 锚 .dswf-ap）。
-    //    入口激活只在真实装配可观察：单测只能断言注册参数，此断言 = 装配链端到端证据。 ──
+    //    WorkspaceBrowser header 条件渲染）→ 点击打开缝组件 Modal，断言落 browse 形态
+    //    （.dswf-ap[data-dswf-ap="browser"]）+ Esc 取消零写入。入口激活只在真实装配可观察：
+    //    单测只能断言注册参数，此断言 = 装配链端到端证据。 ──
     // 首用 userData 挂官方 onboarding Modal「开始使用」（探针定谳：晚挂载——段头出现数秒后才
     //  入树，mask 恒拦指针）：canonical 收口（就绪锚 + 晚挂载观测窗单源）后再交互
     await dismissOnboardingModals(page)
@@ -130,14 +145,20 @@ test('AC1–AC3 dev 形态：自有壳载入 + 官方 ui-* 渲染 + carrier RPC 
       .toHaveCount(1, { timeout: 30_000 })
     await expect(addButton, '「+」按钮可点（enabled）').toBeEnabled()
     await addButton.click()
-    const seamModal = page.locator(AP_ANY).first()
-    await expect(seamModal, '缝组件 Modal 打开（.dswf-ap 承载 AddProjectFlow——B3 激活后效）')
+    // browse 形态断言：本宿主（无桥 + directoryPickerOff 缺省）remoteAccess 门下恒落 browse
+    // 径——Modal 相位恒 browser，native-pick 相位不可达（「pick 在途 Modal 未挂载」归单测
+    // nativePicker 桩与 Desktop 实机取证，不在此宿主断言）。
+    const seamModal = page.locator(addProjectPhase('browser'))
+    await expect(seamModal, '缝组件 Modal 打开且落 browse 形态（.dswf-ap[data-dswf-ap="browser"]——remoteAccess 门下 browse 回退）')
       .toBeVisible({ timeout: 15_000 })
-    const phase = await seamModal.getAttribute('data-dswf-ap')
-    expect(phase, 'Modal 处向导相位（browser|native-pick——两 picker 形态均合法）').toMatch(/^(browser|native-pick|repick)$/)
+    // 取消零写入基线：Modal 打开在途的 projects 台账快照（ forgeInvoke list 正门）
+    const projectsBefore = await projectsSnapshot(page)
     // 收口：Esc 关断 Modal（官方 Modal 缝——非 busy 期 Esc = 取消语义），零残留
     await page.keyboard.press('Escape')
     await expect(seamModal, 'Esc 关断后 Modal 退场（取消语义，无残留）').toBeHidden({ timeout: 15_000 })
+    const projectsAfter = await projectsSnapshot(page)
+    expect(projectsAfter.map((p) => p.id), 'Esc 取消零写入：projects 台账零新增（id 集与打开前逐项一致）')
+      .toEqual(projectsBefore.map((p) => p.id))
     await expect(page.locator(SIDEBAR_LIST_AREA).first(), '关断后官方列表 seat 仍在（壳未受损）').toBeVisible()
   } finally {
     await closeApp(app)
@@ -264,17 +285,23 @@ test('AC4 官方能力走查：groupBy 菜单「按目录树」/ 行菜单重命
     //    active defaults = web 族（web:windows = primary+alt），desktop:windows 的 Ctrl+O 在此
     //    形态无绑定——两 chord 均官方 workspace.add defaults 原值，按实测形态取命中者
     //    （desktop 形态命中 Control+O、本形态命中 Control+Alt+O），非断言稀释。
-    const seamModal = page.locator(AP_ANY).first()
+    //    打开按 browse 形态断言（同 B3——本宿主无桥 + directoryPickerOff 缺省恒落 browse 径），
+    //    Esc 取消零写入经 forge:projects/list 前后快照校验（cap-乙/丙 两行零新增）。
+    const seamModal = page.locator(addProjectPhase('browser'))
+    const projectsBefore = await projectsSnapshot(page)
     await page.keyboard.press('Control+O')
     let viaShortcut = await seamModal.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true).catch(() => false)
     if (!viaShortcut) {
       await page.keyboard.press('Control+Alt+O')
       viaShortcut = await seamModal.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
     }
-    await expect(seamModal, 'Cmd/Ctrl(+Alt)+O 打开添加项目 Modal（官方 workspace.add 快捷键 → 产品 directoryFlow 缝激活后效）')
+    await expect(seamModal, 'Cmd/Ctrl(+Alt)+O 打开添加项目 Modal 且落 browse 形态（官方 workspace.add 快捷键 → 产品 directoryFlow 缝激活后效）')
       .toBeVisible({ timeout: 15_000 })
     await page.keyboard.press('Escape')
     await expect(seamModal, 'Esc 关断后 Modal 退场（取消语义，无残留）').toBeHidden({ timeout: 15_000 })
+    const projectsAfter = await projectsSnapshot(page)
+    expect(projectsAfter.map((p) => p.id), 'Esc 取消零写入：projects 台账零新增（id 集与打开前逐项一致）')
+      .toEqual(projectsBefore.map((p) => p.id))
 
     // ⑤ 拖拽排序可触发（列表序变化为后效——成员集不变、仅序变化）。
     //    源 = 默认项目、目标 = cap-乙（before 半）：官方 commitWorkspaceDrag 在「source 恰在
@@ -287,7 +314,7 @@ test('AC4 官方能力走查：groupBy 菜单「按目录树」/ 行菜单重命
     //    落点 targetPosition 贴目标行上缘 = before 半（官方 workspaceGroupHalf 按 clientY 对
     //    组 section 半分）；源 = 默认项目、目标 = cap-乙——官方 commitWorkspaceDrag 在 source
     //    恰在 anchor 前时零提交（恒等序），此对恒非恒等序。
-    await rowByName(tree, '默认项目').dragTo(rowByName(tree, 'cap-乙'), { targetPosition: { x: 40, y: 4 } })
+    await tree.locator(WORKSPACE_TREE_ITEM, { hasText: DEFAULT_ROW_NAME }).dragTo(rowByName(tree, 'cap-乙'), { targetPosition: { x: 40, y: 4 } })
     await expect
       .poll(async () => workspaceRowOrder(page), { timeout: 30_000, message: '拖拽排序后效：行序变化' })
       .not.toEqual(before)
