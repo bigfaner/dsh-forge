@@ -94,7 +94,12 @@ function outputTextOf(output: readonly unknown[]): string {
  * session.snapshotEvents() 末条 turn/end 携带 TurnEndReason，error 形态的 LlmFailure.code
  * 即稳定机读限流码）。调用时点 = run.result 结算后（终态事件已落盘）。fail-soft：事件面
  * 不可读 / 无 turn-end / reason 缺席 = undefined（键不携带——下游按无码处理，文本启发式
- * 兜底不变）。事件词汇（'turn/end'）与官方驱动器 foldConsumedWork 消费同源（dist 核销）。
+ * 兜底不变）。官方缝核销锚（本工作树 apps/host node_modules 实装 dist 实核，bug d7c0ef24）：
+ * 1) @deepseek-ai/dsh-subagent-in-process-driver/lib/index.js :231-235 readResult——
+ *    `foldConsumedWork(own).end` 取末条事件、`toStopReason(lastEnd?.data.reason)` 读同位
+ *    reason（:232 `child.session.snapshotEvents(boundary)` 与本投影同数据面）；
+ * 2) @deepseek-ai/dsh-agent/lib/index.js :105-113 foldConsumedWork 的 `case "turn/end"`——
+ *    `const { turn, reason } = event.data`，命中即 `end = event`（事件词汇 'turn/end' 单源）。
  */
 function turnEndReasonOf(localAgent: unknown): WorkerTurnEndReason | undefined {
   try {

@@ -865,6 +865,15 @@ export function isRateLimitFailure(text: string): boolean {
   return RATE_LIMIT_PATTERN.test(text);
 }
 
+/**
+ * 官方 LLM 失败机读限流码（bug d7c0ef24——单源具名常量，替代散落字面量精确匹配）。
+ * 官方码源核销：@deepseek-ai/dsh-llm-deepseek/lib/index.js providerError :1828——
+ * `status === 429 || type === "rate_limit_error"` → code = "RATE_LIMIT"（经 LlmError
+ * 附载；该码经 turn/end reason 的 error.code 透出，见 spawn/in-process-driver.ts
+ * turnEndReasonOf 核销锚）。官方码变体（新增码名/改判别规则）须同步更新此常量与注释。
+ */
+const LLM_RATE_LIMIT_CODE = "RATE_LIMIT";
+
 /** 宿主执行前置校验拒绝（结构同 TriageDecisionInvalidError：立即重试 + 回灌摘要） */
 function hostRejection(message: string, rawSummary: string): Error {
   return Object.assign(new Error(`处置决策无效——${message}`), {
@@ -2165,10 +2174,11 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     // worker 异常终止属执行受阻非 spawn 机制故障（guardOnFailure=false 零防线计数零 tool-error）——
     // bounded 立即重入（claim 面按 links 幂等重入同任务，不退避）→ 超限第三层
     // 流控分流（bug 63112ab2 + d5c4a1fa 根治）：码路由优先——settled.turnEndReason 的
-    // error.code = RATE_LIMIT 即限流终态（官方背书 route on code, never by parsing message；
+    // error.code = LLM_RATE_LIMIT_CODE（"RATE_LIMIT"——官方码源见常量注释）即限流终态
+    // （官方背书 route on code, never by parsing message；
     // 回合中途死亡时限流原文只在子会话 turn/end，output 文本判别必落空）；文本启发式仅兜底
     // （无码透出的旧形态 output 带限流词）。
-    if (settled.turnEndReason?.errorCode === "RATE_LIMIT" || isRateLimitFailure(settled.message)) {
+    if (settled.turnEndReason?.errorCode === LLM_RATE_LIMIT_CODE || isRateLimitFailure(settled.message)) {
       // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress
       // 留库成孤儿；fail-soft：转移故障不阻断挂起）
       await interruptedize(loop, task.taskId, { slug: task.slug, localId: task.localId }, { reason: "worker 限流挂起——任务转中断待重派" });
