@@ -48,6 +48,7 @@ import {
   ExpertRunPanelState,
   observeSubagentEnd,
   registerDelegateExpertTool,
+  type ChildSessionStoreFace,
   type SubagentEventsFace,
 } from "./dispatch/dispatch.js";
 import {
@@ -165,6 +166,10 @@ interface ExpertSquadCtx {
   readonly tools?: ExpertSquadToolsFace;
   /** 官方 subagent 服务正门（inject: ["subagents"]——形状校验保留在取用点）。 */
   readonly subagents?: Pick<SubagentRuntime, "startActivation">;
+  /** 官方会话存储正门（inject: ["sessions"]——dsh-session 声明 `sessions: SessionStore`
+   *  非可选、宿主恒供；bug 819ea945 取码缝：按 childId 借子会话读末条 turn/end 终止码；
+   *  缺席/形状漂移 = 取码路径降级，兜底文案承载（可选消费，同 storage 先例）。 */
+  readonly sessions?: ChildSessionStoreFace;
   /** 官方 skill 目录正门（inject: ["skills"]——dsh-skill 声明 `skills: SkillRegistry`
    *  非可选、宿主恒供；形状校验保留在取用点，同 subagents 先例）。 */
   readonly skills?: Pick<SkillRegistry, "list">;
@@ -440,7 +445,13 @@ async function expertSquadPlugin(ctx: ExpertSquadCtx, config?: ExpertSquadPlugin
       on: (event, listener) =>
         ctx.on!(event, listener as (...args: unknown[]) => unknown) as () => void,
     };
-    const disposeEnd = observeSubagentEnd(eventsFace, panel);
+    // bug 819ea945 取码缝：ctx.sessions 官方具名正门（守卫内直读，同 subagents 先例；
+    // 形状漂移由 readChildErrorCode 结构守卫吞为缺席——兜底文案承载）。
+    const sessions = (ctx as { sessions?: unknown }).sessions as ChildSessionStoreFace | undefined;
+    const disposeEnd = observeSubagentEnd(eventsFace, panel, {
+      ...(sessions !== undefined && typeof sessions.get === "function" ? { sessions } : {}),
+      diag,
+    });
     if (typeof disposeEnd === "function") ctx.effect(() => () => disposeEnd());
   } else {
     diag("warn", "expert-squad-subagent-end-absent", "ctx.on absent——subagent/end 面板监听未接线（run-state 恒空）");

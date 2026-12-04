@@ -65,6 +65,14 @@ export interface SubagentEventsFace {
   ): () => void;
 }
 
+/** 官方会话存储读缝窄面（ctx.sessions SessionStore.get——按 childId 借子会话，读事件快照取终止码）。 */
+export interface ChildSessionStoreFace {
+  /** 按 id 借会话；未在留/非本进程 = undefined（官方 SessionStore.get 同型窄面）。 */
+  get(
+    id: string,
+  ): { snapshotEvents(from?: unknown): readonly unknown[] } | undefined;
+}
+
 /** 委派工具的执行上下文子面（官方 ToolRunContext 消费字段子面）。 */
 export interface DelegateRunContext {
   /** 发起委派的 agent（= SubagentStartRequest.parent，缺席即 fail-loud）。 */
@@ -84,6 +92,10 @@ export interface ExpertRunPanelEntry {
   readonly messageId: string;
   /** end 边到达后记录的停止原因；在场 = 已结算。 */
   readonly stopReason?: SubagentStopReason;
+  /** stopReason === 'error' 时经官方会话存储缝取到的终止错误码（子会话末条 turn/end 的 reason.error.code，如 RATE_LIMIT）；不可得 = 缺席。 */
+  readonly errorCode?: string;
+  /** 终止指引（stopReason === 'error' 时恒在场）：取到码 = 「子会话因 X 终止」+ 重派指引；取不到 = 官方折叠兜底文案。 */
+  readonly errorGuidance?: string;
 }
 
 /** 面板运行状态存储（dispatched 由工具写入、ended 仅由 end 监听写入）。 */
@@ -94,10 +106,20 @@ export class ExpertRunPanelState {
     this.runs.set(childId, { childId, expert, messageId });
   }
 
-  markEnded(childId: string, stopReason: SubagentStopReason): void {
+  markEnded(childId: string, stopReason: SubagentStopReason, errorCode?: string): void {
     const hit = this.runs.get(childId);
     if (hit === undefined) return; // 非本插件派发的运行——面板不管
-    this.runs.set(childId, { ...hit, stopReason });
+    // 候选 b 接入点（本卡不实现）：stopReason === 'error' 且 errorCode 为限流类时，
+    // 可经 startActivation 正门受限重派（30/60/120 秒退避、至多 2 次、重派去重）。
+    // 前提 = 并发预算联动先落地（AGENTS §4 并行上限 3 无共享计数），否则限流尖峰下
+    // 重派是负优化——见 .forge/probes/819ea945-*/modeling-report.md §3/§4。
+    this.runs.set(childId, {
+      ...hit,
+      stopReason,
+      ...(stopReason === "error"
+        ? { errorCode, errorGuidance: errorTerminationGuidance(childId, errorCode) }
+        : {}),
+    });
   }
 
   list(): ExpertRunPanelEntry[] {
@@ -105,16 +127,77 @@ export class ExpertRunPanelState {
   }
 }
 
+/** 终止指引（候选 c 兜底文案 + 候选 a 取码透传的模型/面板可见面）。 */
+export function errorTerminationGuidance(childId: string, errorCode?: string): string {
+  return errorCode !== undefined
+    ? `子会话因 ${errorCode} 终止（childId=${childId}）；建议查该子会话回合日志确认细节后经 delegate_expert 重派。`
+    : `终止原因被官方折叠为 error（childId=${childId}）；建议查该子会话回合日志后重派。`;
+}
+
+/**
+ * 候选 a 取码：按 childId 经官方会话存储缝（ctx.sessions SessionStore.get）借子会话，
+ * 读事件快照末条 turn/end 的 reason.error.code（dsh-session TurnEndReasonMap.error
+ * → dsh-llm LlmFailure.code）。任一环缺席/形状漂移/抛错 = undefined（候选 c 兜底，
+ * 不伪造原因）。E5 判别：近路（child agent 引用）不通——startActivation 只回
+ * SubagentActivation{childId,name,messageId,result,dispose}，无 agent/session 面；
+ * 绕道（会话存储缝）类型面可达，运行期在留性由结构守卫兜底。
+ */
+function readChildErrorCode(
+  childId: string,
+  sessions: ChildSessionStoreFace | undefined,
+): string | undefined {
+  if (sessions === undefined) return undefined;
+  try {
+    const session = sessions.get(childId);
+    if (session === undefined || typeof session.snapshotEvents !== "function") return undefined;
+    const events = session.snapshotEvents();
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i] as { type?: unknown; data?: { reason?: { kind?: unknown; error?: { code?: unknown } } } } | undefined;
+      if (event?.type !== "turn/end") continue;
+      const reason = event.data?.reason;
+      if (reason?.kind !== "error") return undefined; // 末条 turn/end 非 error = 无终止码可取
+      const code = reason.error?.code;
+      return typeof code === "string" && code.length > 0 ? code : undefined;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** observeSubagentEnd 可选依赖面（取码缝 + 诊断发射面）。 */
+export interface SubagentEndObservationDeps {
+  /** 官方会话存储读缝（ctx.sessions）——缺席 = 取码路径未接线，恒走兜底。 */
+  readonly sessions?: ChildSessionStoreFace;
+  /** 诊断发射面——子代理异常终止 warn（AGENTS §7 不静默）。 */
+  readonly diag?: DiagEmit;
+}
+
 /**
  * 订阅 subagent/end → 仅写面板状态。返回 disposer（fiber 卸载即退订）。
- * 监听体契约：不进会话流（零 session 写、零 send、零 tool 调用）。
+ * 监听体契约：不进会话流（零 session 写、零 send、零 tool 调用）；会话存储缝只读。
+ * stopReason === 'error' 时经 sessions 缝取终止码（readChildErrorCode）+ diag warn
+ * 留痕（带 childId 与码/原因不可得）；非 error 分支零取码零 diag。
  */
 export function observeSubagentEnd(
   events: SubagentEventsFace,
   panel: ExpertRunPanelState,
+  deps?: SubagentEndObservationDeps,
 ): () => void {
   return events.on("subagent/end", (info) => {
-    panel.markEnded(info.id, info.stopReason);
+    if (info.stopReason !== "error") {
+      panel.markEnded(info.id, info.stopReason);
+      return;
+    }
+    const errorCode = readChildErrorCode(info.id, deps?.sessions);
+    panel.markEnded(info.id, info.stopReason, errorCode);
+    deps?.diag?.(
+      "warn",
+      "expert-squad-child-error-stop",
+      errorCode !== undefined
+        ? `子代理异常终止（childId=${info.id}，错误码=${errorCode}）`
+        : `子代理异常终止（childId=${info.id}，原因不可得——官方折叠为 error，建议查子会话回合日志）`,
+    );
   });
 }
 
@@ -157,10 +240,12 @@ const DELEGATE_OUTPUT_SCHEMA = {
 
 export type DelegateToolResult = InferValue<typeof DELEGATE_OUTPUT_SCHEMA>;
 
-/** 追问指引（B2：工具结果携带——追问经 send_message，回复回会话流）。 */
+/** 追问指引（B2：工具结果携带——追问经 send_message，回复回会话流；委派后指引面：
+ * 异常终止的可见落点 = 面板 run-state 读口条目 errorCode/errorGuidance）。 */
 export const FOLLOW_UP_GUIDANCE =
   "已派发，成果将由子会话异步产出并出现在会话流中。" +
-  "追问请继续对该专家说话或经 subagent send_message 发送（回复回会话流，continuation 同上下文）。";
+  "追问请继续对该专家说话或经 subagent send_message 发送（回复回会话流，continuation 同上下文）。" +
+  "若子会话异常终止，expert-squad 面板 run-state 读口的对应条目会带终止原因（errorCode）与重派指引。";
 
 /** 工厂依赖面。 */
 export interface DelegateToolDeps {

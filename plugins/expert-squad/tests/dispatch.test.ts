@@ -431,6 +431,135 @@ describe("subagent/end 监听", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// bug 819ea945：子代理异常终止取码透传（候选 a 近路判别后落会话存储缝）+ 兜底文案
+// ---------------------------------------------------------------------------
+
+/** 官方 turn/end 事件夹具（dsh-session SessionEvent 形状——reason.error = LlmFailure）。 */
+function turnEndEvent(reason: unknown): unknown {
+  return { type: "turn/end", seq: 9, time: 0, data: { turn: 1, reason } };
+}
+
+/** 官方会话存储读缝替身：按 id 给子会话（snapshotEvents 事件快照）。 */
+function makeSessions(
+  sessions: Record<string, { events?: unknown[]; throws?: boolean }>,
+) {
+  return {
+    get(id: string) {
+      const spec = sessions[id];
+      if (spec === undefined) return undefined;
+      return {
+        snapshotEvents() {
+          if (spec.throws) throw new Error("snapshot unavailable");
+          return spec.events ?? [];
+        },
+      };
+    },
+  };
+}
+
+describe("bug 819ea945: subagent/end error 取码透传与兜底", () => {
+  const endInfo = (id: string, stopReason: string): SubagentRunEndInfo =>
+    ({
+      runId: `run:${id}`,
+      provider: "spawn",
+      parentSessionId: "parent-session",
+      id,
+      local: true,
+      stopReason,
+    }) as unknown as SubagentRunEndInfo;
+
+  function setup(
+    sessions?: ReturnType<typeof makeSessions>,
+    diag?: (level: string, event: string, message: string) => void,
+  ) {
+    const panel = new ExpertRunPanelState();
+    panel.markDispatched("child-1", "code-reviewer", "msg-1");
+    const listeners: Array<(info: SubagentRunEndInfo) => void> = [];
+    const events = {
+      on(_event: "subagent/end", listener: (info: SubagentRunEndInfo) => void) {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    const dispose = observeSubagentEnd(events, panel, {
+      ...(sessions !== undefined ? { sessions } : {}),
+      ...(diag !== undefined ? { diag: diag as never } : {}),
+    });
+    return { panel, listeners, dispose };
+  }
+
+  it("stopReason=error 且会话存储缝取到 RATE_LIMIT：面板条目带 errorCode + 指引告知「子会话因 RATE_LIMIT 终止」+ diag warn 带码", () => {
+    const diag = vi.fn<(level: string, event: string, message: string) => void>();
+    const sessions = makeSessions({
+      "child-1": {
+        events: [
+          turnEndEvent({ kind: "completed" }),
+          turnEndEvent({ kind: "error", error: { message: "rate limited", code: "RATE_LIMIT", status: 429 } }),
+        ],
+      },
+    });
+    const { panel, listeners } = setup(sessions, diag);
+    listeners[0]!(endInfo("child-1", "error"));
+    const entry = panel.list()[0]!;
+    expect(entry.stopReason).toBe("error");
+    expect(entry.errorCode).toBe("RATE_LIMIT");
+    expect(entry.errorGuidance).toContain("RATE_LIMIT");
+    expect(entry.errorGuidance).toContain("child-1");
+    expect(diag).toHaveBeenCalledWith(
+      "warn",
+      "expert-squad-child-error-stop",
+      expect.stringContaining("RATE_LIMIT"),
+    );
+    expect(String(diag.mock.calls[0]?.[2])).toContain("child-1");
+  });
+
+  it("取不到码（会话缺席/快照抛错/reason 无 error/无 code）：走兜底文案，diag warn 带「原因不可得」", () => {
+    const diag = vi.fn<(level: string, event: string, message: string) => void>();
+    const cases: ReturnType<typeof makeSessions>[] = [
+      makeSessions({}),
+      makeSessions({ "child-1": { throws: true } }),
+      makeSessions({ "child-1": { events: [turnEndEvent({ kind: "aborted" })] } }),
+      makeSessions({ "child-1": { events: [turnEndEvent({ kind: "error", error: { message: "boom" } })] } }),
+    ];
+    for (const sessions of cases) {
+      diag.mockClear();
+      const { panel, listeners } = setup(sessions, diag);
+      listeners[0]!(endInfo("child-1", "error"));
+      const entry = panel.list()[0]!;
+      expect(entry.errorCode).toBeUndefined();
+      expect(entry.errorGuidance).toContain("官方折叠为 error");
+      expect(entry.errorGuidance).toContain("重派");
+      expect(diag).toHaveBeenCalledWith(
+        "warn",
+        "expert-squad-child-error-stop",
+        expect.stringContaining("原因不可得"),
+      );
+    }
+  });
+
+  it("sessions 面缺席（未接线）：同兜底路径，不抛", () => {
+    const { panel, listeners } = setup(undefined);
+    listeners[0]!(endInfo("child-1", "error"));
+    const entry = panel.list()[0]!;
+    expect(entry.errorCode).toBeUndefined();
+    expect(entry.errorGuidance).toContain("官方折叠为 error");
+  });
+
+  it("正常完成不受影响：条目零 errorCode/errorGuidance 键，零 diag", () => {
+    const diag = vi.fn<(level: string, event: string, message: string) => void>();
+    const sessions = makeSessions({
+      "child-1": { events: [turnEndEvent({ kind: "completed" })] },
+    });
+    const { panel, listeners } = setup(sessions, diag);
+    listeners[0]!(endInfo("child-1", "completed"));
+    expect(panel.list()).toEqual([
+      { childId: "child-1", expert: "code-reviewer", messageId: "msg-1", stopReason: "completed" },
+    ]);
+    expect(diag).not.toHaveBeenCalled();
+  });
+});
+
 describe("delegateLabel", () => {
   it("取任务首行；超长截短带省略号", () => {
     expect(delegateLabel("第一行\n第二行")).toBe("第一行");
