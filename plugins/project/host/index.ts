@@ -67,6 +67,7 @@ import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
 import { attachWorkspaceFollow } from "./projects/workspace-follow.js";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
+import { installProjectPromptSections } from "./prompt/index.js";
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface ProjectPlugin {
@@ -464,11 +465,19 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     debugDiag: worktreeCacheDebugDiag,
     infoDiag: worktreeCacheInfoDiag,
   });
+  // forge:tenets / forge:doc-style 两提示段安装（prompt-consolidation B3a——官方
+  // systemPrompt.section 正门 + system-prompt/assemble waterfall 目录事实预渲染；
+  // systemPrompt/事件缝缺席 = 零注册降级不阻载）
+  const disposePromptSections = installProjectPromptSections(face, (payload) => {
+    diag(`[project-prompt] ${payload.message}`, payload.level);
+    diagEmit?.(payload);
+  });
   return () => {
     closeAllWorktreeListWatchers();
     disposeWorkspaceFollow?.();
     disposeWorktrees();
     disposeBugTools?.();
+    disposePromptSections();
     unwatchDirKeys();
     pathTools.dispose();
     // provider 生命周期归 scope（cordis provide 注销面由宿主管辖——本插件零自持资源）
@@ -548,7 +557,9 @@ function worktreesSvcOnceOf(resident: () => WorktreeServicePort): () => Worktree
 // fix-8：workspaceRegistry 具名服务 inject 声明（cordis 门内取法前置——AGENTS 1.6
 // 具名服务裁决）；五缝仍经 reflect 缝注册，gitWorktree 能力缝走防御读取（异步 provide 面）。
 // "tools" = 官方 dsh tools 注册缝（bug 工具族挂载正门——task-loop 同名单先例）。
-projectPlugin.inject = ["workspaceRegistry", "tools"] as const;
+// "systemPrompt" = 提示段注册缝（prompt-consolidation B3a——forge:tenets / forge:doc-style
+// 两段正门，spec/knowledge/task-loop 同缝先例）。
+projectPlugin.inject = ["workspaceRegistry", "tools", "systemPrompt"] as const;
 
 // ── host 侧装配面出口（apps/host 只留注册行，域装配符号自本包导入）──
 export {

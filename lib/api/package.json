@@ -107,6 +107,14 @@
       "types": "./dist/tools/doc-style.d.ts",
       "import": "./dist/tools/doc-style.js"
     },
+    "./tools/wrap-xml-block": {
+      "types": "./dist/tools/wrap-xml-block.d.ts",
+      "import": "./dist/tools/wrap-xml-block.js"
+    },
+    "./prompt-placeholder": {
+      "types": "./dist/prompt-placeholder.d.ts",
+      "import": "./dist/prompt-placeholder.js"
+    },
     "./tools/tool-failure-spec": {
       "types": "./dist/tools/tool-failure-spec.d.ts",
       "import": "./dist/tools/tool-failure-spec.js"
