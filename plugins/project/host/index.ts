@@ -25,7 +25,8 @@ import {
 } from "./assembly/seams.js";
 import { createProjectsServicePort, openProjectsDomainDb } from "./assembly/projects-port.js";
 import { rootCtxOf } from "@dsh-forge/lib-util";
-import { canonicalizePath } from "@dsh-forge/lib-path";
+import { canonicalizePath, normalizeFsPath } from "@dsh-forge/lib-path";
+import { resolveMainCheckoutRoot, spawnGitWorktreePorcelain } from "@dsh-forge/lib-path/project-root";
 import { createDiagGitIdentityPort, createWorktreeIdentity, type ForgeProjectsIdentityFace } from "./assembly/worktree-identity.js";
 import { createBugsService } from "./bugs/service.js";
 import { createProjectKeyResolver } from "./assembly/project-key.js";
@@ -65,7 +66,7 @@ import { registerBugTools, createBugProjectIdResolver } from "./tools/register.j
 import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarations } from "./tools/forge-paths.js";
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
-import { attachWorkspaceFollow, type WorktreeCascadeFace } from "./projects/workspace-follow.js";
+import { attachWorkspaceFollow, type WorktreeCascadeFace, type WorktreePathResolverFace } from "./projects/workspace-follow.js";
 import { deleteWorktree } from "./worktrees/worktree-ops.js";
 import { normalizePathForCompare } from "./worktrees/seal-guard.js";
 import { existsSync } from "node:fs";
@@ -293,6 +294,11 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
             },
             onRemoved: (projectRoot) => invalidateResolveCaches(projectRoot),
           }),
+          // bug 7cffdf64 识别真源：worktree 路径反查面——`git worktree list --porcelain`
+          // 现查（lib-path project-root 单源，spawnGitWorktreePorcelain 生产探针）。
+          // 快照路径在清单内 → kind=worktree（projectRoot=主检出根=首条目）/ kind=main；
+          // 非 git / 不在清单 = undefined（识别判据缺位 warn 留痕，不再静默）。
+          worktreePathResolver: createWorktreePathResolver(),
         })
       : undefined;
 
@@ -548,6 +554,24 @@ function createWorktreeCascadeFace(deps: {
       });
     },
     onRemoved: deps.onRemoved,
+  });
+}
+
+/**
+ * worktree 路径反查面工厂（bug 7cffdf64 识别真源——porcelain 现查归 lib-path project-root
+ * 单源）：快照路径在 `git worktree list --porcelain` 清单内 → kind=worktree（projectRoot=
+ * 主检出根=首条目，git 恒先列主检出）；路径即主检出 → kind=main（零级联）；探针失败/空
+ * 清单/不在清单 = undefined（fail-soft，识别判据缺位由跟随侧 warn 留痕）。
+ */
+function createWorktreePathResolver(): () => WorktreePathResolverFace {
+  return () => ({
+    resolve: async (wsPath) => {
+      const probe = resolveMainCheckoutRoot(wsPath, spawnGitWorktreePorcelain);
+      if (probe.entries === undefined || probe.root === undefined) return undefined;
+      const key = normalizeFsPath(wsPath);
+      if (!probe.entries.some((entry) => normalizeFsPath(entry.path) === key)) return undefined;
+      return { kind: normalizeFsPath(probe.root) === key ? "main" : "worktree", projectRoot: probe.root };
+    },
   });
 }
 

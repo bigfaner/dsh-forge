@@ -22,7 +22,6 @@ import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { Project, ProjectPatch } from '@dsh-forge/lib-api/dto/project'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
-import type { WorkspaceRow } from '../db/row-types.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
@@ -54,7 +53,7 @@ export interface DomainChangedEvent {
  * （registry-adapter ProjectRegistryPort 同形子集；缺席 = 快照留空 + warn 诊断）。
  */
 export interface FollowRegistryFace {
-  list(): Promise<readonly { readonly workspaceId: string; readonly title: string }[]>
+  list(): Promise<readonly { readonly workspaceId: string; readonly title: string; readonly wsPath?: string }[]>
 }
 
 /**
@@ -84,6 +83,20 @@ export interface WorktreeCascadeFace {
   onRemoved?(projectRoot: string): void
 }
 
+/**
+ * worktree 路径反查面（bug 7cffdf64 识别真源——porcelain 现查）：workspaceId 在 registry
+ * deleted 时点已不在，唯一在世判据 = 快照路径 + `git worktree list --porcelain` 反查
+ * （生产装配 = index.ts resolveMainCheckoutRoot/lib-path 单源）。kind=worktree → 级联；
+ * kind=main → 主检出（归 core/main 行径，零级联）；undefined = 非 git / 不在清单。
+ */
+export interface WorktreePathResolverFace {
+  resolve(wsPath: string): Promise<
+    | { readonly kind: 'worktree'; readonly projectRoot: string }
+    | { readonly kind: 'main'; readonly projectRoot: string }
+    | undefined
+  >
+}
+
 export interface WorkspaceFollowDeps {
   readonly projects: ProjectsRepo
   readonly workspaces: WorkspacesRepo
@@ -102,6 +115,11 @@ export interface WorkspaceFollowDeps {
    * 缺席/劣形 = undefined → 成员行保留 + warn 留痕，零级联）。
    */
   readonly worktreeCascade?: (() => WorktreeCascadeFace | undefined) | undefined
+  /**
+   * worktree 路径反查面惰性现查闭包（bug 7cffdf64——每个消费点调用期求值，禁 memoize；
+   * 缺席 = 识别判据缺位 → warn 留痕，不再静默）。
+   */
+  readonly worktreePathResolver?: (() => WorktreePathResolverFace | undefined) | undefined
 }
 
 /**
@@ -130,16 +148,28 @@ export function putTitleOf(value: unknown): string | undefined {
 }
 
 /**
+ * put 载荷 path 窄切片提取（官方 WorkspaceRecord {path,title,...}——bug 7cffdf64 级联
+ * 识别快照源；形状漂移由契约测试锚定）。
+ */
+export function putPathOf(value: unknown): string | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const path = (value as { path?: unknown }).path
+  return typeof path === 'string' && path !== '' ? path : undefined
+}
+
+/**
  * 改名跟随自持状态：last-known registry.title 快照（订阅建立时 registry.list() 全量）
  * + 就绪门（快照基线尚未落定时 put 改名处置延迟跳过——防基线竞态误写）。
  */
 export interface RenameFollowState {
   readonly titles: Map<string, string>
+  /** workspaceId → last-known 路径快照（bug 7cffdf64 级联识别判据源——prime 基线 + put 增量） */
+  readonly paths: Map<string, string>
   primed: boolean
 }
 
 export function createRenameFollowState(): RenameFollowState {
-  return { titles: new Map(), primed: false }
+  return { titles: new Map(), paths: new Map(), primed: false }
 }
 
 /**
@@ -157,7 +187,10 @@ export async function primeRenameSnapshot(deps: WorkspaceFollowDeps, state: Rena
       })
       return
     }
-    for (const entry of await registry.list()) state.titles.set(entry.workspaceId, entry.title)
+    for (const entry of await registry.list()) {
+      state.titles.set(entry.workspaceId, entry.title)
+      if (typeof entry.wsPath === 'string' && entry.wsPath !== '') state.paths.set(entry.workspaceId, entry.wsPath)
+    }
   } catch (cause) {
     emitDiagOrFallback(deps.onDiag, {
       level: 'warn',
@@ -186,7 +219,7 @@ export async function handleWorkspaceChanged(
   if (!shouldFollowWorkspaceChange(event)) return
   if (event.operation === 'deleted') {
     rename?.titles.delete(event.key)
-    await followWorkspaceDeleted(deps, event.key)
+    await followWorkspaceDeleted(deps, event.key, rename)
     return
   }
   await followWorkspacePut(deps, rename, event.key, event.value)
@@ -198,16 +231,15 @@ export async function handleWorkspaceChanged(
  * 单装态自有 repo 分表径（行为零变化）。行不在（core null / own repo undefined）= 已收敛
  * 不抛错（B13）；善后动作抛错 fail-soft（B12）不阻断官方操作。
  */
-async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string): Promise<void> {
+async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string, rename?: RenameFollowState | undefined): Promise<void> {
   try {
     const core = coreFollowFaceOf(deps)
     if (core !== undefined) {
-      // B13：core 行不在（与启动对账径交错收敛）——worktree 成员行级联（Goal 4）或已收敛
+      // B13：core 行不在（与启动对账径交错收敛）——worktree 级联（bug 7cffdf64 路径快照
+      // 径）或已收敛
       const projectId = await core.findProjectIdByWorkspace(workspaceId)
       if (projectId === null) {
-        const member = deps.workspaces.getMemberByWorkspaceId(workspaceId)
-        if (member === undefined) return
-        await cascadeWorktreeMember(deps, member)
+        await followWorktreeByPath(deps, rename, workspaceId)
         return
       }
       emitDiagOrFallback(deps.onDiag, {
@@ -237,10 +269,10 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
       deps.workspaces.deleteByProject(main.projectId)
       return
     }
-    // Goal 4：worktree 成员行（member_role ≠ main 在场行）→ 级联真删；不在 = B13 收敛
-    const member = deps.workspaces.getMemberByWorkspaceId(workspaceId)
-    if (member === undefined) return
-    await cascadeWorktreeMember(deps, member)
+    // Goal 4（bug 7cffdf64 生产真源版）：识别判据不再依赖 project_workspaces 成员行
+    // （M7：生产零写入——旧判据生产恒假，B13 静默吞观测）。改挂 put/registry-list
+    // 路径快照 + porcelain 现查反查；识别不到 = warn 留痕不再静默。
+    await followWorktreeByPath(deps, rename, workspaceId)
   } catch (cause) {
     // B12：善后动作抛错 fail-soft 不阻断官方操作——error 级 emitDiag 留痕，下次启动
     // 对账收敛同一终态（reconcile 径同终态单源裁决 §4.3）。
@@ -253,38 +285,57 @@ async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: st
 }
 
 /**
- * worktree 成员级联（Goal 4 级联真删——spec §2.4 守卫序）：
- * ① 目录 ENOENT → 视为已清理仅标记（删成员行，不执行 Git）；
+ * worktree 级联识别径（bug 7cffdf64 生产真源版）：workspaceId 在 registry deleted 时点已
+ * 不在，唯一生产可达判据 = last-known 路径快照（prime 基线 registry.list + put 增量）+
+ * porcelain 现查反查归属。识别不到（快照缺席 / 反查面缺席 / 非 git、不在清单）= warn
+ * 留痕不再静默（B13 静默吞观测收口）；kind=main = 主检出径归 core/main 行径（零级联）。
+ */
+async function followWorktreeByPath(
+  deps: WorkspaceFollowDeps,
+  rename: RenameFollowState | undefined,
+  workspaceId: string,
+): Promise<void> {
+  const wsPath = rename?.paths.get(workspaceId)
+  const resolver = deps.worktreePathResolver?.()
+  if (wsPath === undefined || resolver === undefined || typeof resolver.resolve !== 'function') {
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-delete-unresolved',
+      message: `worktree workspace 删除——识别判据缺位（路径快照${wsPath === undefined ? '缺席' : '在场'}、porcelain 反查面${resolver === undefined ? '缺席' : '劣形'}）：workspace=${workspaceId} path=${wsPath ?? '<unknown>'}`,
+    })
+    return
+  }
+  const resolution = await resolver.resolve(wsPath)
+  if (resolution === undefined) {
+    emitDiagOrFallback(deps.onDiag, {
+      level: 'warn',
+      event: 'workspace-follow-delete-unresolved',
+      message: `worktree workspace 删除——porcelain 反查未命中（非 git 或不在 worktree 清单，零级联）：workspace=${workspaceId} path=${wsPath}`,
+    })
+    return
+  }
+  if (resolution.kind === 'main') return // 主检出——归 core/main 行径，零级联零 warn
+  await cascadeWorktree(deps, wsPath, resolution.projectRoot)
+}
+
+/**
+ * worktree 级联真删（Goal 4——spec §2.4 守卫序；bug 7cffdf64 后入参 = 快照路径 + 主检出
+ * 根，识别判据不再经成员行）：
+ * ① 目录 ENOENT → 视为已清理仅标记（成员行清账幂等——生产零行，不执行 Git）；
  * ② 运行中会话（hasLiveSessions live face）→ 跳过删除、目录保留、提示；
- * ③ `git worktree remove`（非 force）失败/抛错 → 不 force、目录保留、行保留
+ * ③ `git worktree remove`（非 force）失败/抛错 → 不 force、目录保留
  *    （「目录残留」标记——重入可再收敛）、error 留痕 + notify 提示；
- * ④ 成功 → 成员行删净（移出管理）+ onRemoved 缓存失效锚；分支保留、会话不删
+ * ④ 成功 → 成员行清账 + onRemoved 缓存失效锚；分支保留、会话不删
  *    （执行面封闭动词集——WorktreeCascadeFace 结构性成立）。全程 fail-soft（B12）。
  */
-async function cascadeWorktreeMember(deps: WorkspaceFollowDeps, member: WorkspaceRow): Promise<void> {
+async function cascadeWorktree(deps: WorkspaceFollowDeps, wsPath: string, projectRoot: string): Promise<void> {
   const cascade = deps.worktreeCascade?.()
-  const wsPath = member.wsPath
   if (cascade === undefined || typeof cascade.removeWorktree !== 'function') {
     // 执行面缺席（单装/未装配 Git 面）——目录残留保守态：行保留 + warn 留痕，零级联
     emitDiagOrFallback(deps.onDiag, {
       level: 'warn',
       event: 'workspace-follow-worktree-cascade-absent',
       message: `worktree 成员 workspace 删除——级联执行面缺席（保守保留目录与成员行）：${wsPath}`,
-    })
-    return
-  }
-  const projectRoot = deps.workspaces.getMain(member.projectId)?.wsPath
-  if (projectRoot === undefined || projectRoot === '') {
-    // 主检出锚缺失（无法给 git 显式 cwd）——同保守态：行保留 + warn + 提示
-    emitDiagOrFallback(deps.onDiag, {
-      level: 'warn',
-      event: 'workspace-follow-worktree-anchor-missing',
-      message: `worktree 成员 workspace 删除——主检出锚缺失（保守保留目录与成员行）：${wsPath}`,
-    })
-    cascade.notify?.({
-      kind: 'worktree-directory-residual',
-      wsPath,
-      message: `worktree 目录保留（项目主检出锚缺失，未执行删除）：${wsPath}`,
     })
     return
   }
@@ -351,7 +402,11 @@ async function followWorkspacePut(
   workspaceId: string,
   value: unknown,
 ): Promise<void> {
-  if (rename === undefined || !rename.primed) return
+  if (rename === undefined) return
+  // bug 7cffdf64：路径快照增量先落（不设 primed 门——路径记录零回声风险，关闭基线竞态丢快照）
+  const path = putPathOf(value)
+  if (path !== undefined) rename.paths.set(workspaceId, path)
+  if (!rename.primed) return
   const title = putTitleOf(value)
   if (title === undefined) return
   try {
