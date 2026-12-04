@@ -9,6 +9,7 @@ const UI_WORKSPACE = '@deepseek-ai/dsh-client-ui-workspace'
 const CLIENT_LOCALE = '@deepseek-ai/dsh-client-locale'
 const WORKSPACE = '@deepseek-ai/dsh-workspace'
 const STORAGE_DOMAIN = '@deepseek-ai/dsh-storage-domain'
+const UI_RENDERER = '@deepseek-ai/dsh-client-ui-renderer'
 
 describe('① offi-browser-jsx：WorkspaceBrowser 内部 JSX（官方直渲左栏的结构锚）', () => {
   it('根容器/列表区/滚动绑定逐片段 pin + 槽位登记在位', () => {
@@ -74,6 +75,36 @@ describe('③ offi-locale-chain：locale addLanguage/register/fallback 链', () 
     expect(js).toContain('fallback:fallback.id')
     // register：(ns, locale) 二元组唯一
     expect(js).toContain('already has locale')
+  })
+
+  it('bind 闭包 this.translate 动态派发（wrap 对已绑定 t 生效的承重机械——offi-locale-bind-dispatch）', () => {
+    expectPinnedVersion('profile', CLIENT_LOCALE)
+    const src = readUpstream('profile', CLIENT_LOCALE, 'src/client/index.ts')
+    // bind(ns) 闭包在调用期动态派发 this.translate（face.ts translate 方法 wrap 的生效前提：
+    // 先 bind 后 wrap 的已绑定 t 同样命中覆盖值）
+    expect(src).toContain('t = (key, params) => this.translate(ns, key, params)')
+    // translate 为 private 原型方法（实例赋值即遮蔽——wrap 实现的结构前提）
+    expect(src).toContain('private translate(ns: string, key: string, params?: Record<string, unknown>): string')
+  })
+
+  it('渲染器 localeSeat t 缓存键 = revision、缓存闭包引用而非解析结果（offi-renderer-t-cache）', () => {
+    expectPinnedVersion('profile', UI_RENDERER)
+    const js = readUpstream('profile', UI_RENDERER, 'lib/client.js')
+    // 缓存键 = snapshot revision（revision 不变即复用，语言切换即失效）
+    expect(js).toContain('const revision=face.getSnapshot().revision')
+    expect(js).toContain('if(cached&&cached.revision===revision)return cached.t')
+    // 缓存的是闭包引用（每次调用重派发至 translate）——非解析结果字符串；未命中才 bind 重取
+    expect(js).toContain('const bound=face.bind(ns)')
+    expect(js).toContain('const t=(key,params)=>bound(key,params)')
+  })
+
+  it('resolveText(LocalizedText) 绕过 translate 的既有面（左栏不经此通道，仅登记——offi-resolvetext-bypass）', () => {
+    expectPinnedVersion('profile', CLIENT_LOCALE)
+    const src = readUpstream('profile', CLIENT_LOCALE, 'src/client/index.ts')
+    // resolveText 直解 LocalizedText（plain string 原样、map 不查注册字典）——wrap 覆盖面之外
+    expect(src).toContain('resolveText(text: LocalizedText): string {')
+    expect(src).toContain('Plain strings stay verbatim; maps do not consult registered dictionaries.')
+    expect(src).toContain('this.fallbackChain(this.snapshot.active)')
   })
 })
 
