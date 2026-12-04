@@ -10,6 +10,8 @@ vi.mock('node:fs', () => ({
 }))
 
 import {
+  findNewSessionKey,
+  groupSessionKeyOf,
   isGroupExpanded,
   isUngroupedBucketRow,
   normalizeWorkspacePathKey,
@@ -80,5 +82,47 @@ describe('normalizeWorkspacePathKey（realpath 归一——bug 9d2905a4 防回�
     const miss = normalizeWorkspacePathKey('Z:\\gone\\a', 'Z:\\other\\b')
     expect(miss.equal).toBe(false)
     expect(miss.verified).toBe(false)
+  })
+})
+
+describe('findNewSessionKey（会话行键差集——bug 1bbdb592 防回归：null 是合法结果）', () => {
+  it('有新键：返回首个不在 prev 的键', () => {
+    expect(
+      findNewSessionKey(['session:a', 'session:b'], ['session:a', 'session:c', 'session:b']),
+    ).toBe('session:c')
+  })
+
+  it('无新键（blank 复用语义）：返回 null 而非抛错——复用回退分支的可达前提', () => {
+    expect(findNewSessionKey(['session:a'], ['session:a'])).toBeNull()
+    expect(findNewSessionKey([], [])).toBeNull()
+  })
+})
+
+describe('groupSessionKeyOf（组作用域会话行键——bug 1bbdb592 复用回退取行）', () => {
+  const rows = [
+    'workspace:ws-a',
+    'session:sa-1',
+    'session:sa-2',
+    'workspace:ws-b',
+    'session:sb-1',
+    'workspace:',
+  ]
+
+  it('工作区行后首个 session: 行（组内置顶 blank 行 = 复用载体）', () => {
+    expect(groupSessionKeyOf(rows, 'workspace:ws-a')).toBe('session:sa-1')
+    expect(groupSessionKeyOf(rows, 'workspace:ws-b')).toBe('session:sb-1')
+  })
+
+  it('组内无会话行：null（下一工作区行即止，不越组）', () => {
+    expect(groupSessionKeyOf(['workspace:ws-a', 'workspace:ws-b'], 'workspace:ws-a')).toBeNull()
+  })
+
+  it('末组（后无工作区行）：取至序列尾的 session: 行；未分组桶行（workspace:）不充当组员', () => {
+    expect(groupSessionKeyOf(['workspace:ws-b', 'session:sb-1', 'workspace:'], 'workspace:ws-b')).toBe('session:sb-1')
+    expect(groupSessionKeyOf(['workspace:ws-b', 'workspace:'], 'workspace:ws-b')).toBeNull()
+  })
+
+  it('工作区行键不在序列中（水化窗）：null——调用方走全树兜底', () => {
+    expect(groupSessionKeyOf(rows, 'workspace:ws-missing')).toBeNull()
   })
 })

@@ -6,8 +6,8 @@
 // %TEMP% 位置假设（fix-10 dispatch TMP 重定向后夹具落 .e2e-tmp，硬编码段恒脱节）。
 // e2e-sidebar-anchor-migration：左栏影子锚退役——官方 WorkspaceBrowser 建会话入口 helper
 // （workspaceRowOfProject / startSessionInProject）落此（与 ensureOfficialSessionBound 同域）；
-// 纯函数半（行选择器构造 / 折叠态判读 / realpath 归一）由 e2e-support vitest 池单测
-// （navigation.test.ts），交互半由 sidebar-loop-tri-state-1-6 改调 helper 兼作验收旅程。
+// 纯函数半（行选择器构造 / 折叠态判读 / realpath 归一 / 会话行键差集）由 e2e-support vitest
+// 池单测（navigation.test.ts），交互半由 sidebar-loop-tri-state-1-6 改调 helper 兼作验收旅程。
 import { expect, type Page } from '@playwright/test'
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -109,19 +109,92 @@ export function normalizeWorkspacePathKey(
 }
 
 /**
- * 官方行 hover card 路径文本读取面（交互半内聚——官方行 DOM 不暴露 path，hover card 承载）。
- * 类名选择器用 [class*=] 包含匹配：ui-workspace Rows.module.css 的 hoverPath 类经产物构建
- * 可散列（首跑实测 '.hoverPath' 直取恒空）；包含匹配对散列/非散列两形态均成立。
+ * 新会话行键差集（纯函数半）：keys 中首个不在 prev 的行键；无新键返回 null
+ * （官方 blank 复用语义下差集恒空——null 是合法结果，非异常，见 startSessionInProject）。
  */
-async function hoverCardPath(page: Page): Promise<string> {
-  return page
-    .waitForFunction(
-      () => document.querySelector('[class*="hoverPath"]')?.textContent?.trim() ?? '',
-      undefined,
-      { timeout: 3_000 },
-    )
-    .then((handle) => handle.evaluate((el) => (el as HTMLElement).textContent?.trim() ?? ''))
-    .catch(() => '')
+export function findNewSessionKey(prev: readonly string[], keys: readonly string[]): string | null {
+  return keys.find((k) => !prev.includes(k)) ?? null
+}
+
+/**
+ * 组作用域会话行键（纯函数半）：行键扁平序列中，工作区行之后、下一工作区行之前的
+ * 首个 `session:` 行（官方无「组内作用域」选择器，DOM 序即组员序）。
+ * 工作区行键不在序列中（水化窗）返回 null；组内无会话行返回 null。
+ */
+export function groupSessionKeyOf(rowKeys: readonly string[], workspaceRowKey: string): string | null {
+  const idx = rowKeys.indexOf(workspaceRowKey)
+  if (idx === -1) return null
+  for (let i = idx + 1; i < rowKeys.length; i++) {
+    const key = rowKeys[i] ?? ''
+    if (key.startsWith('workspace:')) return null
+    if (key.startsWith('session:')) return key
+  }
+  return null
+}
+
+/** 官方项目行键快照签名（交互半内聚）：行数 + 键序列——树稳定前置的比较基元。 */
+function workspaceTreeSignature(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-row-key^="workspace:"][role="treeitem"]')]
+    return `${rows.length}:${rows.map((r) => r.getAttribute('data-row-key')).join(',')}`
+  })
+}
+
+/**
+ * 树行集稳定前置（fix-2 建模判别——bug 5eb1a5b1）：registerProject 的 RPC 收敛先于树水化
+ * （探针 #3 实测 namedCount=0 水化窗），行计数读早了会误入 hover 消歧循环；且水化 churn
+ * （行插入/重排→行元素重挂载）会清掉官方 HoverCard 的 800ms dwell 计时器（指针不再移动
+ * 即无新 enter）→ 卡永不打开。行键签名连续两次采样一致才算稳定（300ms 间隔，上界 6s——
+ * 稳定态代价 ~600ms，非加长超时而是消抖前置）。
+ */
+const TREE_SETTLE_INTERVAL_MS = 300
+const TREE_SETTLE_MAX_MS = 6_000
+
+async function waitForTreeSettled(page: Page): Promise<void> {
+  const deadline = Date.now() + TREE_SETTLE_MAX_MS
+  let prev = await workspaceTreeSignature(page)
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(TREE_SETTLE_INTERVAL_MS)
+    const next = await workspaceTreeSignature(page)
+    if (next === prev) return
+    prev = next
+  }
+}
+
+/**
+ * 消歧 hover 观测窗内的持续重触发（fix-2 bug 5eb1a5b1 判别修法）：共享 launch 长宿主下
+ * 树 churn 持续（会话活动轮询驱动行重排/行元素重挂载——失败 trace 实测 hover 连续 2-3s
+ * 「元素不稳定」重试），单次 hover 的 800ms dwell 计时器会被重挂载清理且指针不再移动
+ * → 卡永不打开。DOM 级 mouseover 重派发（bubbles——React 由 pointerover/pointerout 合成
+ * enter/leave，触发 HoverCard onPointerEnter 重启计时；与 ensureOfficialSessionBound 的
+ * MouseEvent 直派同径）绕命中测试，每 600ms 重启一次，卡文本出现即读；总窗
+ * HOVER_CARD_WINDOW_MS。
+ */
+const HOVER_CARD_WINDOW_MS = 6_000
+const HOVER_CARD_RETRIGGER_MS = 600
+
+async function hoverCardPath(page: Page, rowKey: string | null): Promise<string> {
+  const deadline = Date.now() + HOVER_CARD_WINDOW_MS
+  for (;;) {
+    if (rowKey !== null) {
+      await page
+        .evaluate((rk) => {
+          document
+            .querySelector(`[data-row-key="${rk}"]`)
+            ?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+        }, rowKey)
+        .catch(() => undefined)
+    }
+    const path = await page
+      .waitForFunction(
+        () => document.querySelector('[class*="hoverPath"]')?.textContent?.trim() ?? '',
+        undefined,
+        { timeout: HOVER_CARD_RETRIGGER_MS },
+      )
+      .then((handle) => handle.evaluate((el) => (el as HTMLElement).textContent?.trim() ?? ''))
+      .catch(() => '')
+    if (path !== '' || Date.now() >= deadline) return path
+  }
 }
 
 /**
@@ -137,10 +210,15 @@ function expandTildePath(p: string): string {
 /**
  * 官方项目行定位（交互半）：以 ProjectSummary.name 对行文本择行。
  * 前置断言：官方树域 wide 态在场（WORKSPACE_TREE 可见——rail 态树本体整域卸载、
- * groupBy=flat 态无工作区行，两者都落在该断言上）。
- * 择行序：① 行文本命中 name 的非桶行（未分组桶行文本 =「未分组」，显式 isUngroupedBucketRow
- * 再排除）；② 零/多候选（歧义）→ wsPath 消解：逐候选 hover 取官方 hover card 路径文本，
- * normalizeWorkspacePathKey 归一比对，唯一命中即返回。
+ * groupBy=flat 态无工作区行，两者都落在该断言上）；其后树行集稳定前置（fix-2——
+ * bug 5eb1a5b1 水化窗 named 计数失真判别根因，探针 #3 复现）。
+ * 择行序：⓪ wsPath→workspaceId 直锚（fix-2 根治径）：官方行键 = workspace:<id> 且 id 与
+ * forge projects 的 workspaceId 同源（探针 rowKey=workspaceId 实证）——经应用自身 RPC 桥
+ * （forge:projects/list，registerProject 同通道）解析后唯一定行，hover 卡 churn 敏感面
+ * 整体绕开；RPC miss（未注册/通道缺席/行未渲染）回退 ①②。① 行文本命中 name 的非桶行
+ * （未分组桶行文本 =「未分组」，显式 isUngroupedBucketRow 再排除）；② 零/多候选（歧义）
+ * → wsPath 消解：逐候选 hover 取官方 hover card 路径文本（观测窗持续重触发——见
+ * hoverCardPath），normalizeWorkspacePathKey 归一比对，唯一命中即返回。
  * 已知形态（单测与注释记此）：官方行文本 = workspace title，**≠ ProjectSummary.name**——
  * 默认工作区经 workspaceDisplayTitle 替换为「默认工作区」（WorkspaceBrowser.tsx:950-957）；
  * 新注册工作区初始 title 可为目录名（探针 anchor-dom-facts.json 实证）。行文本失配由 ② 兜底。
@@ -153,24 +231,39 @@ export async function workspaceRowOfProject(
     page.locator(WORKSPACE_TREE).first(),
     '官方 workspace 树域 wide 态在场（rail/flat 态前置失配）',
   ).toBeVisible({ timeout: 30_000 })
+  await waitForTreeSettled(page)
+  // ⓪ wsPath→workspaceId 直锚（确定性——churn 不敏感）
+  const { forgeInvoke } = await import('./rpc.js')
+  const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list').catch(() => [])
+  const direct = projects.find(
+    (p) => p.wsPath !== '' && normalizeWorkspacePathKey(p.wsPath, project.wsPath).equal,
+  )
+  if (direct !== undefined) {
+    const row = page.locator(`[data-row-key="workspace:${direct.workspaceId}"]`)
+    if ((await row.count()) === 1) return row
+  }
   const { base, hasText } = workspaceRowSelector(project.name)
   const named = page.locator(base).filter({ hasText: hasText })
   const namedRows = await named.count()
   if (namedRows === 1 && !isUngroupedBucketRow(await named.first().getAttribute('data-row-key'))) {
     return named.first()
   }
-  // wsPath 歧义消解：全树非桶工作区行逐行 hover 读 hover card path（有界 20 行防长树拖死）
+  // wsPath 歧义消解：全树非桶工作区行逐行 hover 读 hover card path（有界 20 行防长树拖死）。
+  // 前置模态收口（晚挂 API Key onboarding mask 面——bug 09f5b987 族；0 成本，无模态零操作）。
+  const { ensureNoBlockingDialog } = await import('./modals.js')
+  await ensureNoBlockingDialog(page)
   const all = page.locator(base)
   const total = Math.min(await all.count(), 20)
   let matched: ReturnType<Page['locator']> | undefined
   const seen: Array<{ rowKey: string | null; text: string; hoverPath: string }> = []
   for (let i = 0; i < total; i++) {
     const candidate = all.nth(i)
-    if (isUngroupedBucketRow(await candidate.getAttribute('data-row-key'))) continue
+    const candidateKey = await candidate.getAttribute('data-row-key')
+    if (isUngroupedBucketRow(candidateKey)) continue
     await candidate.hover().catch(() => undefined)
-    const hoverPath = await hoverCardPath(page)
+    const hoverPath = await hoverCardPath(page, candidateKey)
     const text = (await candidate.textContent().catch(() => '')) ?? ''
-    seen.push({ rowKey: await candidate.getAttribute('data-row-key'), text, hoverPath })
+    seen.push({ rowKey: candidateKey, text, hoverPath })
     if (normalizeWorkspacePathKey(expandTildePath(hoverPath), project.wsPath).equal) {
       if (matched !== undefined) {
         throw new Error(`wsPath 消解仍歧义（多行同 path）：${JSON.stringify(seen)}`)
@@ -191,6 +284,10 @@ export async function workspaceRowOfProject(
  * 行内「在“X”中新建会话」钮点击 → 返回组内新出现的 `data-row-key^="session:"` 会话行
  * （blank 行置顶，官方 session id 与 forge sessions list id 同源）。
  * 新会话行判定 = 点击前后行键差集（官方无「组内作用域」选择器，差集语义精确且免结构假设）。
+ * fix-2（bug 1bbdb592）：差集等待改有界手轮询——原 waitForFunction 对 null（blank 复用
+ * 语义下的合法结果，1.27 判例）恒续轮询直至 TimeoutError 抛出，复用回退分支不可达（死代码）；
+ * 轮询以 null 收敛后回退可达：组作用域既有会话行（groupSessionKeyOf）优先，全树首个兜底
+ * （原语义保持）。
  */
 export async function startSessionInProject(
   page: Page,
@@ -234,19 +331,31 @@ export async function startSessionInProject(
     await expect(btn, '行内新建会话钮在场（官方行 hover 呈现面）').toBeVisible({ timeout: 10_000 }).catch(() => undefined)
     await btn.click({ timeout: 5_000 }).catch(() => undefined)
   }
-  const newRowKey = await page
-    .waitForFunction(
-      (prev) => {
-        const keys = [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key'))
-        return keys.find((k) => !prev.includes(k)) ?? null
-      },
-      before,
-      { timeout: 30_000 },
+  // 有界差集轮询（fix-2 bug 1bbdb592）：250ms 步进、30s 上界，null = 无新行键（合法——
+  // 官方 blank 复用），替代 waitForFunction（null falsy 恒轮询→超时抛错→回退死代码）。
+  const SESSION_DIFF_TIMEOUT_MS = 30_000
+  const SESSION_DIFF_INTERVAL_MS = 250
+  let newRowKey: string | null = null
+  for (const deadline = Date.now() + SESSION_DIFF_TIMEOUT_MS; Date.now() < deadline; ) {
+    const keys = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-row-key^="session:"]')].map((r) => r.getAttribute('data-row-key')),
     )
-    .then((handle) => handle.evaluate((el) => el as string | null))
+    newRowKey = findNewSessionKey(before, keys)
+    if (newRowKey !== null) break
+    await page.waitForTimeout(SESSION_DIFF_INTERVAL_MS)
+  }
   if (newRowKey === null) {
     // 官方 blank 复用语义（1.27 判例口径）：注册随动 blank 已在场时 startSession 复用
-    // 当前 blank、不产生新行键——回退组内既有会话行（blank 行 = 复用载体）
+    // 当前 blank、不产生新行键——回退组内既有会话行（blank 行 = 复用载体），组作用域
+    // 优先（工作区行后首个 session: 行），全树首个兜底（原语义保持）。
+    const rowKey = await row.getAttribute('data-row-key')
+    if (rowKey !== null) {
+      const allRowKeys = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-row-key]')].map((r) => r.getAttribute('data-row-key')),
+      )
+      const groupKey = groupSessionKeyOf(allRowKeys, rowKey)
+      if (groupKey !== null) return page.locator(`[data-row-key="${groupKey}"]`)
+    }
     const existing = page.locator('[data-row-key^="session:"]')
     if ((await existing.count()) > 0) return existing.first()
     throw new Error(`建会话后组内无新会话行（project="${project.name}"）`)
