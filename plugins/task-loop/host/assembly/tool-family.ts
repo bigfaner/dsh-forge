@@ -49,6 +49,7 @@ import {
 import { WorkspaceNotRegisteredError, sessionContextOf } from "../tools/session.js";
 import type { TaskToolDefinitionFace, TaskToolExecFace } from "../tools/faces.js";
 import { createAddTasksTool, type SpecStartFace } from "../tools/add-tasks.js";
+import type { PluginEventEmit } from "@dsh-forge/lib-api/plugin-events";
 import { createDispatchTaskTool } from "../tools/dispatch-task.js";
 import type { ChainGateFace } from "../schedule/chain.js";
 import { createListTasksTool } from "../tools/list-tasks.js";
@@ -130,6 +131,23 @@ export function expertsFaceOf(ctx: unknown): ExpertsServiceFace | undefined {
   } catch {
     // 反射通道异常 = 缺席
   }
+  return undefined;
+}
+
+/**
+ * spec tiers 子集门发射面现查缝（bug 666fb676 装配真身）：防御读 ctx.serial（cordis
+ * serial——异步串行派发取首个非空应答，官方 emit 返回 void 取不到应答，核销
+ * @deepseek-ai/cordis 4.1.0 lib/types/events.d.ts :44/:54），方法绑定接收者调用。
+ * inject 门拒 / 缺席 / 劣形 / 抛错 = undefined（调用侧不注入 + warn 留痕，不静默）。
+ */
+function specTiersEmitOf(ctx: unknown, diag: (line: string, level?: "info" | "warn" | "error") => void): PluginEventEmit | undefined {
+  try {
+    const serial = (ctx as { serial?: unknown }).serial;
+    if (typeof serial === "function") return serial.bind(ctx) as PluginEventEmit;
+  } catch {
+    // inject 门拒（名单未声明环境）= 缺席
+  }
+  diag("[task-loop] ctx.serial 缺席（cordis serial 发射缝不在场）——add_tasks 的 specTiersEmit 未注入，spec tiers 子集门降级不拦", "warn");
   return undefined;
 }
 
@@ -414,12 +432,18 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     }
     return undefined;
   };
+  // spec tiers 子集门发射缝（bug 666fb676——装配 createAddTasksTool 漏传 specTiersEmit
+  // 子集门恒降级）：取 ctx.serial（cordis serial 异步串行派发、取首个非空应答——emit
+  // 返回 void 取不到应答，bug e7a96eb6 同源官方语义核销）。方法绑定接收者（cordis
+  // Proxy 方法解绑 this 即崩）；缺席 = 不注入 + warn 留痕（不静默降级）。
+  const specTiersEmit = specTiersEmitOf(input.ctx, input.diag);
   const unprepared: readonly TaskToolDefinitionFace[] = [
     createAddTasksTool({
       tasks: services.tasks,
       resolveProjectKey,
       expertsOf: () => expertsFaceOf(input.ctx),
       specStartOf,
+      ...(specTiersEmit !== undefined ? { specTiersEmit } : {}),
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
     createSubmitTaskTool({

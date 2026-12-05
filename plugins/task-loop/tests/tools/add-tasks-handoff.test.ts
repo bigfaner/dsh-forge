@@ -154,16 +154,18 @@ describe("add_tasks 子集门", () => {
     });
   }
 
-  /** spec tiers 查询替身：记录 (event, payload)，可抛错模拟监听方异常 */
+  /** spec tiers 查询替身：记录 (event, payload)；throw=同步抛错 / reject=Promise 拒绝 /
+   *  async=Promise 兑现 response（cordis serial 异步面——bug e7a96eb6） */
   function specEmit(
     response: unknown,
-    opts: { throw?: boolean } = {},
+    opts: { throw?: boolean; reject?: boolean; async?: boolean } = {},
     calls: { event: string; payload: unknown }[] = [],
   ): PluginEventEmit {
     return (event, payload) => {
       calls.push({ event, payload });
       if (opts.throw === true) throw new Error("listener boom");
-      return response;
+      if (opts.reject === true) return Promise.reject(new Error("listener rejected"));
+      return opts.async === true ? Promise.resolve(response) : response;
     };
   }
 
@@ -217,6 +219,27 @@ describe("add_tasks 子集门", () => {
     const diags: ForgeDiagBase[] = [];
     expect(await runGate(gateToolWith(specEmit({ tiers: ["function"] }, { throw: true }), (p) => diags.push(p)))).toMatchObject({ ok: true });
     expect(diags).toEqual([expect.objectContaining({ event: "spec-tiers-query-degraded", cause: "error" })]);
+  });
+
+  it("监听方异步 reject（cordis serial Promise 拒绝）→ 不拦 + degraded 诊断 cause=error", async () => {
+    const diags: ForgeDiagBase[] = [];
+    expect(await runGate(gateToolWith(specEmit({ tiers: ["function"] }, { reject: true }), (p) => diags.push(p)))).toMatchObject({ ok: true });
+    expect(diags).toEqual([expect.objectContaining({ event: "spec-tiers-query-degraded", cause: "error" })]);
+  });
+
+  it("异步良构应答（Promise 兑现 spec tiers）→ 拦截照常生效（async serial 面）", async () => {
+    const args = structuredClone(ONE_TASK) as { tasks: { tiers: string[] }[] };
+    args.tasks[0]!.tiers = ["ui"];
+    const tool = gateToolWith(specEmit({ tiers: ["function"] }, { async: true }));
+    const out = (await tool.execute(args, {} as ToolExecFace)) as { ok: boolean; errors?: { code: string }[] };
+    expect(out.ok).toBe(false);
+    expect(out.errors).toEqual([expect.objectContaining({ code: "ERR_TIERS_OUTSIDE_SPEC" })]);
+  });
+
+  it("劣形异步应答（Promise 兑现劣形）→ 不拦 + degraded 诊断 cause=malformed", async () => {
+    const diags: ForgeDiagBase[] = [];
+    expect(await runGate(gateToolWith(specEmit({ tiers: ["quantum"] }, { async: true }), (p) => diags.push(p)))).toMatchObject({ ok: true });
+    expect(diags).toEqual([expect.objectContaining({ event: "spec-tiers-query-degraded", cause: "malformed" })]);
   });
 
   it("劣形应答（tiers 词表外）→ 不拦 + degraded 诊断 cause=malformed", async () => {

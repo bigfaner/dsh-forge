@@ -284,6 +284,65 @@ describe("spec 开工服务窄面带返回类型 → add_tasks 写交接事件�
   });
 });
 
+describe("add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注入 ctx.serial）", () => {
+  const GATE_TASK = {
+    slug: "gate-anchor",
+    tasks: [{ local_id: "1", title: "A", expert: "feature-builder", tiers: ["ui"], acceptance_criteria: ["验收判据"] }],
+  };
+
+  it("ctx.serial 在场：装配后 add_tasks deps 带 specTiersEmit——档位越界被 ERR_TIERS_OUTSIDE_SPEC 拒写（拆掉 tool-family 注入本用例即红）", async () => {
+    const { assembleTaskLoopServices } = await import("../../host/assembly/default-assembly.js");
+    const { assembleTaskLoopToolFamily } = await import("../../host/assembly/tool-family.js");
+    const workspace = mkdtempSync(join(tmpdir(), "task-loop-gate-asm-"));
+    const services = assembleTaskLoopServices({ home: workspace, dbFile: ":memory:" })!;
+    const serialCalls: unknown[] = [];
+    // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——bug e7a96eb6 面）
+    const ctx = {
+      emit: () => {},
+      serial: (_event: string, payload: unknown) => {
+        serialCalls.push(payload);
+        return Promise.resolve({ tiers: ["function"] });
+      },
+      reflect: { get: () => undefined },
+    };
+    const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} });
+    try {
+      const addTasks = family.tools.find((t) => t.name === "add_tasks")!;
+      const exec = { agent: { session: { id: "owner-1", header: { cwd: workspace } } } };
+      const out = (await addTasks.execute(structuredClone(GATE_TASK), exec as never)) as {
+        ok: boolean;
+        errors?: { code: string }[];
+      };
+      expect(serialCalls).toHaveLength(1); // 子集门经 serial 现查（specTiersEmit 在场的直接证据）
+      expect(out.ok).toBe(false);
+      expect(out.errors).toEqual([expect.objectContaining({ code: "ERR_TIERS_OUTSIDE_SPEC" })]);
+    } finally {
+      family.disposeLoop();
+      services.dispose();
+    }
+  });
+
+  it("ctx.serial 缺席：不注入 + warn 诊断留痕（不静默降级）", async () => {
+    const { assembleTaskLoopServices } = await import("../../host/assembly/default-assembly.js");
+    const { assembleTaskLoopToolFamily } = await import("../../host/assembly/tool-family.js");
+    const workspace = mkdtempSync(join(tmpdir(), "task-loop-gate-absent-"));
+    const services = assembleTaskLoopServices({ home: workspace, dbFile: ":memory:" })!;
+    const diagLines: string[] = [];
+    const ctx = { emit: () => {}, reflect: { get: () => undefined } }; // 无 serial
+    const family = assembleTaskLoopToolFamily({ services, ctx, diag: (l, level) => diagLines.push(`${level}: ${l}`) });
+    try {
+      const addTasks = family.tools.find((t) => t.name === "add_tasks")!;
+      const exec = { agent: { session: { id: "owner-1", header: { cwd: workspace } } } };
+      const out = (await addTasks.execute(structuredClone(GATE_TASK), exec as never)) as { ok: boolean };
+      expect(out.ok).toBe(true); // 缺席 = 子集门降级不拦（行为零变化）
+      expect(diagLines.some((l) => l.startsWith("warn:") && l.includes("ctx.serial") && l.includes("specTiersEmit"))).toBe(true);
+    } finally {
+      family.disposeLoop();
+      services.dispose();
+    }
+  });
+});
+
 describe("官方 tools 缝缺席（RED 锚——单装工具面零注册根因钉住）", () => {
   it("ctx.tools 缺席：零注册 + 诊断 warn 留痕（含 tools.register 指认）", () => {
     const diagLines: string[] = [];

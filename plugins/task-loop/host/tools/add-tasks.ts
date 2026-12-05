@@ -434,11 +434,13 @@ const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field;
  *  应答（undefined）、spec tiers 为空、容器 slug 不是 spec（后者在 spec 侧应答面收敛——
  *  查询只返回 undefined/空）。无监听方/返回空/抛错/劣形应答 → 不拦 + 降级诊断
  *  spec-tiers-query-degraded（cause ∈ absent|error|malformed）。事件名经常量（本文件零字面量）。
- *  修复卡/债务卡的域动词派生路径不经此门（派生载荷继承源卡 tiers——域动词零查询缝）。 */
-export function specTiersGateErrors(
+ *  修复卡/债务卡的域动词派生路径不经此门（派生载荷继承源卡 tiers——域动词零查询缝）。
+ *  异步 serial 面（bug e7a96eb6）：cordis emit 返回 void，取应答走 serial 异步——本门
+ *  async 化，执行体 await 其结果。 */
+export async function specTiersGateErrors(
   deps: { readonly specTiersEmit?: PluginEventEmit; readonly diag?: ForgeDiagEmitFace },
   input: { projectKey: string; slug: string; items: readonly BatchAddTaskItem[]; rawIndexOf: readonly number[] },
-): BatchToolItemError[] {
+): Promise<BatchToolItemError[]> {
   const degraded = (cause: "absent" | "error" | "malformed"): void => {
     emitDiagOrFallback(deps.diag, {
       level: "warn",
@@ -454,13 +456,14 @@ export function specTiersGateErrors(
     degraded("absent");
     return [];
   }
-  // cause 三分（lib emitSpecTiersQuery 返回值上不可分辨）：包一层 emit 计数——
-  // 监听方抛错 → error；返回非 undefined 劣形 → malformed；返回 undefined → absent。
+  // cause 三分（lib emitSpecTiersQuery 返回值上不可分辨）：包一层 async emit 计数——
+  // 监听方抛错或 reject（serial Promise 拒绝）→ error；await 后非 undefined 劣形 →
+  // malformed；undefined → absent。
   let threw = false;
   let sawResponse = false;
-  const wrapped: PluginEventEmit = (event, payload) => {
+  const wrapped: PluginEventEmit = async (event, payload) => {
     try {
-      const response = emit(event, payload);
+      const response = await emit(event, payload);
       sawResponse = response !== undefined;
       return response;
     } catch (cause) {
@@ -468,7 +471,7 @@ export function specTiersGateErrors(
       throw cause;
     }
   };
-  const result = emitSpecTiersQuery(wrapped, { projectKey: input.projectKey, slug: input.slug });
+  const result = await emitSpecTiersQuery(wrapped, { projectKey: input.projectKey, slug: input.slug });
   if (result === undefined) {
     degraded(threw ? "error" : sawResponse ? "malformed" : "absent");
     return [];
@@ -501,7 +504,7 @@ export function createAddTasksTool(deps: {
   readonly expertsOf?: () => ExpertsServiceFace | undefined;
   /** spec 机械段一现查缝（forgeSpecs.startSpec——缺席 = 机械段一跳过，fail-soft） */
   readonly specStartOf?: () => SpecStartFace | undefined;
-  /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis emit 面——事件名经常量，
+  /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis serial 发射面——事件名经常量，
    *  本文件零字面量；缺席 = 无人应答同径降级不拦，spec-tiers-query-degraded 诊断留痕；
    *  AGENTS 1.6 现查不缓存） */
   readonly specTiersEmit?: PluginEventEmit;
@@ -608,7 +611,7 @@ export function createAddTasksTool(deps: {
       try {
         // 子集门（design §4）：形参校验之后、域动词 batchAdd 之前，每批一次现查——
         // 拦即批内零落库（不触达域动词）；降级四情形不拦继续走域校验。
-        const gateErrors = specTiersGateErrors(deps, { projectKey, slug, items, rawIndexOf });
+        const gateErrors = await specTiersGateErrors(deps, { projectKey, slug, items, rawIndexOf });
         if (gateErrors.length > 0) {
           return {
             ok: false,
