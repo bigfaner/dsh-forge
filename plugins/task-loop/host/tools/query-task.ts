@@ -26,7 +26,15 @@ const QUERY_TASK_OUTPUT_SPEC = withFailureVariantSpec({
   type: "object",
   additionalProperties: false,
   properties: {
-    task: { type: "object", additionalProperties: true, required: true, description: "Current task snapshot." },
+    task: {
+      type: "object",
+      additionalProperties: true,
+      required: true,
+      properties: {
+        tiers: { type: "array", items: { type: "string" }, description: "Delivery tiers declared at card creation (ui / public-api / internal-api / function / chore / docs); key absent when undeclared (legacy card). Drives the settlement evidence gate." },
+      },
+      description: "Current task snapshot (carries the declared delivery tiers).",
+    },
     container: { type: "object", additionalProperties: true, required: true, description: "Owning container (slug)." },
     prerequisites: {
       type: "array",
@@ -86,6 +94,7 @@ function renderQueryResult(_args: unknown, value: QueryTaskToolValue): readonly 
   const entries = [
     `- type: ${t.taskType}${t.priority !== undefined ? `, priority ${t.priority}` : ""}, complexity ${t.complexity}`,
     `- container: ${v.container.slug}`,
+    `- tiers: ${t.tiers !== undefined && t.tiers.length > 0 ? t.tiers.join(", ") : "(undeclared)"}`,
     ...(t.brief !== undefined ? [`- brief: ${t.brief}`] : []),
     ...(t.acceptanceCriteria !== undefined && t.acceptanceCriteria.length > 0
       ? [
@@ -147,7 +156,7 @@ export function createQueryTaskTool(deps: {
   return defineTool({
     name: TOOL,
     description:
-      "Query one task by its container slug and local id. Always returns the current snapshot plus four fixed sections: prerequisites (each with its edge origin), successor tasks waiting on this one, the execution timeline (recent slice with a total count hint when truncated), and attached sessions (dispatch vs execution). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
+      "Query one task by its container slug and local id. Always returns the current snapshot (including the declared delivery tiers) plus four fixed sections: prerequisites (each with its edge origin), successor tasks waiting on this one, the execution timeline (recent slice with a total count hint when truncated), and attached sessions (dispatch vs execution). Use it to check readiness or diagnose blockers before submitting or spawning fix tasks.",
     parameters: QUERY_TASK_PARAMETERS,
     output: {
       schema: QUERY_TASK_OUTPUT_SPEC,

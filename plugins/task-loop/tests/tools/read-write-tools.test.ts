@@ -93,6 +93,23 @@ describe("query_task slug 必填 + 读面走通", () => {
     expect(text).not.toContain("  - [AC-");
   });
 
+  it("快照回显卡的交付档位 tiers（渲染行 + task.tiers）；未声明存量卡写明 undeclared", async () => {
+    const id = seedTask(h, "alpha", "1");
+    h.db.prepare(`UPDATE task_tasks SET tiers = ? WHERE id = ?`).run(JSON.stringify(["ui", "function"]), id);
+    seedTask(h, "alpha", "2"); // tiers NULL
+    const tool = toolOf("query");
+    const declared = (await tool.execute({ slug: "alpha", local_id: "1" }, {})) as { task: { tiers?: string[] } };
+    expect(declared.task.tiers).toEqual(["ui", "function"]);
+    const textOf = (r: unknown) => {
+      const first = tool.output.render({}, r as never)[0]!;
+      return "text" in first ? first.text : "";
+    };
+    expect(textOf(declared)).toContain("- tiers: ui, function");
+    const legacy = await tool.execute({ slug: "alpha", local_id: "2" }, {});
+    expect((legacy as { task: { tiers?: string[] } }).task.tiers).toBeUndefined(); // 键缺席（lossless）
+    expect(textOf(legacy)).toContain("- tiers: (undeclared)");
+  });
+
   it("schema 顶层属性恰为 slug、local_id", () => {
     const tool = toolOf("query");
     expect(Object.keys(tool.parameters.properties as Record<string, unknown>)).toEqual(["slug", "local_id"]);
