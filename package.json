@@ -22,6 +22,7 @@
     "lint:types": "tsc -b",
     "test": "vitest run",
     "test:contract": "vitest run --project contract",
+    "test:test-host": "vitest run --mode test-host --project forge-combo-journeys tests/forge/test-host/ --fileParallelism false",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "dist:stage": "node scripts/assemble-installer-resources.mjs",
     "dist:check": "node scripts/assemble-installer-resources.mjs --check",

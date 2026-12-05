@@ -1,0 +1,274 @@
+// 真机正向链（test-host-toolchain——host-positive.test.ts，§4.2 五步 + reclone 收口）。
+// 黑盒：经 node 子进程驱动 scripts/test-host.mjs CLI，断言面 = 退出码 + 末行 JSON + 盘面。
+// 门控 = vitest --mode test-host（缺省整文件 skip 留痕，不真跑——AC 一.26/一.28）。
+// 出包共享：beforeAll 单次 up（首跑前删隔离 home 保克隆分支在场）；down 后状态清零，
+// afterAll 收尾 down + 源 home / release 前后快照一致断言（二.15 / 一.3）。
+// 映射：一.1/2/3/6/7/11–15/18（step1）、一.16/二.1/2（step2）、二.5/12（step3）、
+// 二.8/10/11（step4）、二.13（step5）、一.10（reclone）。
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  HOME_DIR,
+  OUT_ROOT,
+  PROFILE_DIR,
+  REAL_MACHINE,
+  STATE_FILE,
+  SIX_PKGS,
+  TEST_HOST_DIR,
+  WORKTREE_ROOT,
+  emptySnapshot,
+  parseLastJson,
+  isInstanceInfo,
+  pidAlive,
+  preflightCommitCharge,
+  resolveTestSourceHome,
+  runCli,
+  scanForeignJunctions,
+  realDeps,
+  resolveInstalledPkgDir,
+  snapshotTree,
+  treeDiff,
+  waitPidGone,
+  writeForensics,
+  type InstanceInfo,
+  type TreeSnapshot,
+} from './support.js'
+
+describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status → down → status', () => {
+  let firstUp: InstanceInfo | null = null
+  let sourceHomeSnapshot: TreeSnapshot = emptySnapshot()
+  let releaseSnapshot: TreeSnapshot = emptySnapshot()
+  let sourceHome: string | null = null
+
+  beforeAll(
+    async () => {
+      preflightCommitCharge()
+      // 首跑克隆分支前提（一.6）：清残留实例态与隔离 home，克隆分支必然在场
+      runCli(['down'])
+      rmSync(HOME_DIR, { recursive: true, force: true })
+      rmSync(STATE_FILE, { force: true })
+      sourceHome = resolveTestSourceHome()
+      sourceHomeSnapshot = sourceHome !== null ? snapshotTree(sourceHome) : emptySnapshot()
+      releaseSnapshot = snapshotTree(join(WORKTREE_ROOT, 'release'))
+      // ① up（首跑：克隆 + 安装 + 启动 + 校验）
+      const res = runCli(['up'])
+      if (res.code !== 0) {
+        const pointer = writeForensics('positive-up1', res.stdout, res.stderr)
+        throw new Error(`step1 up 非零退出（exit=${String(res.code)}）——取证 ${pointer}\n${res.stderr.slice(-2000)}`)
+      }
+      const parsed = parseLastJson(res.stdout, 'step1 up')
+      if (!isInstanceInfo(parsed)) throw new Error('step1 up 末行不是实例 JSON')
+      firstUp = parsed
+      mkdirSync(TEST_HOST_DIR, { recursive: true })
+    },
+    20 * 60_000,
+  )
+
+  it(
+    'step1：末行 JSON 九字段齐全（入口地址含令牌、日志、pid、隔离 home、出包目录、哈希、六包版本）',
+    () => {
+      const info = firstUp!
+      expect(info.url, '入口地址含令牌').toMatch(/token=/)
+      expect(existsSync(info.logFile), '日志绝对路径在盘').toBe(true)
+      expect(info.pid, 'pid 在场').toBeGreaterThan(0)
+      expect(info.isolatedHome, '隔离 home 即约定落点').toBe(HOME_DIR)
+      expect(info.outDir, '出包目录按哈希前 12 位分子目录').toBe(join(OUT_ROOT, info.contentHash.slice(0, 12)))
+      expect(info.contentHash, '内容哈希 64 位 hex').toMatch(/^[0-9a-f]{64}$/)
+      expect(Object.keys(info.versions).sort(), '六包版本清单').toEqual([...SIX_PKGS].sort())
+      for (const pkg of SIX_PKGS) {
+        expect(info.versions[pkg]!.packed, `出包版本在场 ${pkg}`).not.toBe('')
+        expect(info.versions[pkg]!.loaded, `装载版本在场 ${pkg}`).not.toBe('')
+      }
+      expect(info.startedAt, '启动时点在场').not.toBe('')
+      expect(existsSync(info.outDir), '出包目录在盘（一.2）').toBe(true)
+      expect(existsSync(join(info.outDir, 'bundle')), 'bundle 目录在盘').toBe(true)
+    },
+    30_000,
+  )
+
+  it(
+    'step1：release/ 前后零触碰 + 首跑克隆物化 + 零外指联接（一.3/一.6/一.7）',
+    () => {
+      expect(existsSync(join(HOME_DIR, 'profiles', 'web')), '隔离 home/profiles/web 在场（克隆分支）').toBe(true)
+      expect(scanForeignJunctions(realDeps, PROFILE_DIR, HOME_DIR), '隔离 profile 零外指联接').toEqual([])
+      const after = snapshotTree(join(WORKTREE_ROOT, 'release'))
+      expect(treeDiff(releaseSnapshot, after), 'release/ 版本目录与 tgz mtime 前后一致').toEqual([])
+    },
+    120_000,
+  )
+
+  it(
+    'step1：安装账——六 remove 后一 add（file: 指向出包 bundle）+ 启动账 argv/env（一.11/12/18）',
+    () => {
+      const account = readLatestAccount()
+      const pluginLines = account.filter((l) => l.argv[0] === 'plugin')
+      const removes = pluginLines.filter((l) => l.argv[1] === 'remove')
+      const adds = pluginLines.filter((l) => l.argv[1] === 'add')
+      expect(pluginLines.length, '安装账恰七条 plugin 命令（六 remove + 一 add）').toBe(7)
+      expect(removes.map((l) => l.argv[3]), 'remove 六包条目').toEqual([...SIX_PKGS])
+      expect(adds.length, 'add 恰一条').toBe(1)
+      expect(adds[0]!.argv[4], 'add 以 file: 前缀指向出包 bundle').toMatch(/^file:/)
+      expect(adds[0]!.argv[4]!.slice('file:'.length), 'add 源指向本 up 的 out 目录').toBe(join(firstUp!.outDir, 'bundle'))
+      const launch = account.filter((l) => l.argv[0] !== 'plugin').at(-1)
+      expect(launch, '启动账在场').toBeDefined()
+      expect(launch!.argv, '启动命令形为 --profile web --no-open --port 0').toEqual(['--profile', 'web', '--no-open', '--port', '0'])
+      expect(launch!.dshHome, '子进程 DSH_HOME = 隔离 home').toBe(HOME_DIR)
+    },
+    30_000,
+  )
+
+  it(
+    'step1 盘面：profile package.json @dsh-forge file: 全指出包目录 + 六包实体拷贝 + 冷启动解析落出包内（一.13/14/15）',
+    () => {
+      const pkgJson = JSON.parse(readFileSync(join(PROFILE_DIR, 'package.json'), 'utf8')) as {
+        dependencies?: Record<string, string>
+      }
+      const forgeEntries = Object.entries(pkgJson.dependencies ?? {}).filter(([k]) => k.startsWith('@dsh-forge'))
+      expect(forgeEntries.length, '@dsh-forge file: 条目在场').toBeGreaterThanOrEqual(6)
+      for (const [name, spec] of forgeEntries) {
+        expect(spec.startsWith('file:'), `条目 ${name} 为 file:`).toBe(true)
+        expect(spec.slice('file:'.length), `条目 ${name} 指向出包目录内`).toBe(join(firstUp!.outDir, 'bundle'))
+      }
+      for (const pkg of SIX_PKGS) {
+        const short = pkg.slice('@dsh-forge/'.length)
+        const dir = join(PROFILE_DIR, 'node_modules', '@dsh-forge', short)
+        expect(existsSync(dir) && readdirSync(dir).length > 0, `六包安装目录在场且非空 ${pkg}`).toBe(true)
+        expect(lstatSync(dir).isSymbolicLink(), `实体拷贝（LinkType 空）${pkg}`).toBe(false)
+      }
+      for (const pkg of SIX_PKGS) {
+        const dir = resolveInstalledPkgDir({ fs: realDeps.fs }, [PROFILE_DIR], pkg)
+        expect(dir, `冷启动解析命中 ${pkg}`).toBeDefined()
+        expect(dir!.startsWith(firstUp!.outDir), `解析路径落出包目录内 ${pkg}`).toBe(true)
+      }
+    },
+    60_000,
+  )
+
+  it(
+    'step2：再次 up 复用——pid 不变、同 JSON 含令牌、安装账零 plugin 命令（一.16/二.1/2）',
+    () => {
+      const res = runCli(['up'])
+      expect(res.code, `再次 up 复用退出 0\n${res.stderr.slice(-800)}`).toBe(0)
+      const parsed = parseLastJson(res.stdout, 'step2 up')
+      expect(isInstanceInfo(parsed), '复用输出实例 JSON').toBe(true)
+      const info = parsed as InstanceInfo
+      expect(info.pid, '零新进程（pid 不变）').toBe(firstUp!.pid)
+      expect(info.url, '入口地址一致且含令牌').toBe(firstUp!.url)
+      expect(readLatestAccount().filter((l) => l.argv[0] === 'plugin').length, '复用跳过安装（零安装命令）').toBe(0)
+    },
+    120_000,
+  )
+
+  it(
+    'step3：status（有实例）同形 JSON + state.json 盘面（二.5/12）',
+    () => {
+      const res = runCli(['status'])
+      expect(res.code, `status 退出 0\n${res.stderr.slice(-800)}`).toBe(0)
+      const parsed = parseLastJson(res.stdout, 'step3 status')
+      expect(isInstanceInfo(parsed), '有实例输出实例 JSON').toBe(true)
+      const info = parsed as InstanceInfo
+      expect(info.pid).toBe(firstUp!.pid)
+      expect(info.port).toBe(firstUp!.port)
+      expect(Object.keys(info.versions).sort(), '版本清单与 up 同形').toEqual([...SIX_PKGS].sort())
+      expect(existsSync(STATE_FILE), 'state.json 在盘').toBe(true)
+      const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as Record<string, unknown>
+      expect(typeof state.pid).toBe('number')
+      expect(typeof state.port).toBe('number')
+      expect(state.contentHash, 'state 含内容哈希').toBe(firstUp!.contentHash)
+      expect(typeof state.startedAt).toBe('string')
+      expect(Object.keys(state.versions as object).sort(), 'state 含六包版本清单').toEqual([...SIX_PKGS].sort())
+    },
+    60_000,
+  )
+
+  it(
+    'step4：down——进程树消失 + 隔离 home 保留 + 六包安装面零改动（二.8/10/11）',
+    async () => {
+      // 六包目录 + manifest 快照（down 前后不变）
+      const nm = join(PROFILE_DIR, 'node_modules')
+      const snaps: { dir: string; files: string[]; manifest: string }[] = []
+      for (const pkg of SIX_PKGS) {
+        const dir = join(nm, '@dsh-forge', pkg.slice('@dsh-forge/'.length))
+        snaps.push({ dir, files: Array.from(snapshotTree(dir).entries.keys()).sort(), manifest: readFileSync(join(dir, 'package.json'), 'utf8') })
+      }
+      const res = runCli(['down'])
+      expect(res.code, `down 退出 0\n${res.stderr.slice(-800)}`).toBe(0)
+      await waitPidGone(firstUp!.pid)
+      expect(pidAlive(firstUp!.pid), 'down 后记录进程消失').toBe(false)
+      expect(existsSync(HOME_DIR), '隔离 home 在盘未删').toBe(true)
+      for (const snap of snaps) {
+        const after = Array.from(snapshotTree(snap.dir).entries.keys()).sort()
+        expect(after, `六包目录零改动 ${snap.dir}`).toEqual(snap.files)
+        expect(readFileSync(join(snap.dir, 'package.json'), 'utf8'), `manifest 零改动 ${snap.dir}`).toBe(snap.manifest)
+      }
+    },
+    120_000,
+  )
+
+  it(
+    'step5：status（无实例）恰输出 {"running": false}（二.13）',
+    () => {
+      const res = runCli(['status'])
+      expect(res.code, `status 退出 0\n${res.stderr.slice(-800)}`).toBe(0)
+      const last = res.stdout.split(/\r?\n/).filter((l) => l.trim() !== '').at(-1)
+      expect(last, '恰为 {"running": false}').toBe('{"running": false}')
+    },
+    60_000,
+  )
+
+  it(
+    'reclone 分支：停实例 + 重建隔离 home + 末行 JSON 正常（一.10）',
+    async () => {
+      // 先复用 up 回到运行态，再 reclone
+      const pre = runCli(['up'])
+      expect(pre.code, `reclone 前 up 复绿\n${pre.stderr.slice(-800)}`).toBe(0)
+      const preParsed = parseLastJson(pre.stdout, 'reclone 前 up')
+      expect(isInstanceInfo(preParsed), 'reclone 前实例在场').toBe(true)
+      const oldPid = (preParsed as InstanceInfo).pid
+      const res = runCli(['up', '--reclone'])
+      expect(res.code, `up --reclone 退出 0\n${res.stderr.slice(-2000)}`).toBe(0)
+      const parsed = parseLastJson(res.stdout, 'up --reclone')
+      expect(isInstanceInfo(parsed), 'reclone 末行实例 JSON').toBe(true)
+      const info = parsed as InstanceInfo
+      expect(info.url, '入口地址含令牌').toMatch(/token=/)
+      await waitPidGone(oldPid)
+      expect(pidAlive(oldPid), '旧实例进程消失').toBe(false)
+      expect(existsSync(join(HOME_DIR, 'profiles', 'web')), '隔离 home 重建').toBe(true)
+      expect(scanForeignJunctions(realDeps, PROFILE_DIR, HOME_DIR), '重建后仍零外指联接').toEqual([])
+      firstUp = info
+    },
+    20 * 60_000,
+  )
+
+  afterAll(
+    () => {
+      // 收尾：down 清实例；源 home 前后快照一致（二.15——forge 数据/会话/工作区零触碰）
+      runCli(['down'])
+      if (sourceHome !== null) {
+        const after = snapshotTree(sourceHome)
+        expect(treeDiff(sourceHomeSnapshot, after), '源 home 清单 + mtime 前后逐项一致').toEqual([])
+      }
+      const afterRelease = snapshotTree(join(WORKTREE_ROOT, 'release'))
+      expect(treeDiff(releaseSnapshot, afterRelease), 'release/ 收尾后仍零触碰').toEqual([])
+    },
+    10 * 60_000,
+  )
+})
+
+// ── 局部辅助 ────────────────────────────────────────────────────────────────
+/** 读最近一次 CLI 运行的安装账（forensics/argv-*.jsonl 按 mtime 取最新——step 串行执行下
+ * 最新账即本步账）。 */
+function readLatestAccount(): { argv: string[]; dshHome: string | null }[] {
+  const dir = join(TEST_HOST_DIR, 'forensics')
+  if (!existsSync(dir)) return []
+  const latest = readdirSync(dir)
+    .filter((f) => f.startsWith('argv-') && f.endsWith('.jsonl'))
+    .map((f) => ({ f, m: statSync(join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.m - a.m)[0]
+  if (latest === undefined) return []
+  return readFileSync(join(dir, latest!.f), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as { argv: string[]; dshHome: string | null })
+}
