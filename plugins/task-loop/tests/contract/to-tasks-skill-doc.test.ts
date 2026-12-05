@@ -66,6 +66,10 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("判据自身矛盾");
     expect(doc).toContain("任务间冲突");
     expect(doc).toContain("可执行性");
+    // 欠账口径与 spec 一致：只对 ui/public-api 开放，集成档取不到环境属环境问题（旧欠账口径零残留）
+    expect(doc).not.toContain("做不到的应声明取证欠账");
+    expect(doc).toContain("取证欠账只对 `ui` 与 `public-api` 开放");
+    expect(doc).toContain("属环境问题，修环境、不记欠账");
     // 两级划分：阻断级穷举 + 建议级；阻断级修订后才派发
     expect(doc).toContain("阻断级");
     expect(doc).toContain("建议级");
