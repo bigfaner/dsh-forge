@@ -13,10 +13,11 @@
 import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
-import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/errors.js";
+import { BatchInvalidError, ContainerSlugInvalidError, TiersOutsideSpecError, emitDiagOrFallback } from "../domain/tasks/errors.js";
 import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { DELIVERY_TIERS } from "@dsh-forge/lib-api/delivery-tiers";
+import { emitSpecTiersQuery, type PluginEventEmit } from "@dsh-forge/lib-api/plugin-events";
 import type { ExpertsServiceFace, ForgeDiagEmitFace, ToolExecFace } from "../faces.js";
 import { appendSpecHandoffEvent, type HandoffSessionFace } from "../progress/index.js";
 import { sessionContextOf } from "./session.js";
@@ -427,6 +428,68 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
 
 const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field;
 
+/** add_tasks 子集门（delivery-tiers-unification #4——design §4）：每批一次经 emitSpecTiersQuery
+ *  现查 spec 的 tiers（不缓存——AGENTS 1.6），spec tiers 非空且任务档位越出其中 → 逐项
+ *  ERR_TIERS_OUTSIDE_SPEC 拒写（批内零落库）。不拦四情形：spec 不存在（tiers 空）、无人
+ *  应答（undefined）、spec tiers 为空、容器 slug 不是 spec（后者在 spec 侧应答面收敛——
+ *  查询只返回 undefined/空）。无监听方/返回空/抛错/劣形应答 → 不拦 + 降级诊断
+ *  spec-tiers-query-degraded（cause ∈ absent|error|malformed）。事件名经常量（本文件零字面量）。
+ *  修复卡/债务卡的域动词派生路径不经此门（派生载荷继承源卡 tiers——域动词零查询缝）。 */
+export function specTiersGateErrors(
+  deps: { readonly specTiersEmit?: PluginEventEmit; readonly diag?: ForgeDiagEmitFace },
+  input: { projectKey: string; slug: string; items: readonly BatchAddTaskItem[]; rawIndexOf: readonly number[] },
+): BatchToolItemError[] {
+  const degraded = (cause: "absent" | "error" | "malformed"): void => {
+    emitDiagOrFallback(deps.diag, {
+      level: "warn",
+      event: "spec-tiers-query-degraded",
+      message: `spec tiers 查询降级（${cause}）——子集门不拦，按全词表放行：slug=${input.slug}`,
+      projectId: input.projectKey,
+      slug: input.slug,
+      cause,
+    });
+  };
+  const emit = deps.specTiersEmit;
+  if (emit === undefined) {
+    degraded("absent");
+    return [];
+  }
+  // cause 三分（lib emitSpecTiersQuery 返回值上不可分辨）：包一层 emit 计数——
+  // 监听方抛错 → error；返回非 undefined 劣形 → malformed；返回 undefined → absent。
+  let threw = false;
+  let sawResponse = false;
+  const wrapped: PluginEventEmit = (event, payload) => {
+    try {
+      const response = emit(event, payload);
+      sawResponse = response !== undefined;
+      return response;
+    } catch (cause) {
+      threw = true;
+      throw cause;
+    }
+  };
+  const result = emitSpecTiersQuery(wrapped, { projectKey: input.projectKey, slug: input.slug });
+  if (result === undefined) {
+    degraded(threw ? "error" : sawResponse ? "malformed" : "absent");
+    return [];
+  }
+  if (result.tiers.length === 0) return []; // spec tiers 为空——不拦
+  const errors: BatchToolItemError[] = [];
+  input.items.forEach((item, itemIndex) => {
+    const offending = (item.tiers ?? []).filter((t) => !(result.tiers as readonly string[]).includes(t));
+    if (offending.length === 0) return;
+    const e = new TiersOutsideSpecError({ specTiers: result.tiers, offending });
+    errors.push({
+      index: input.rawIndexOf[itemIndex] ?? itemIndex,
+      field: "tiers",
+      code: e.code,
+      message: e.message,
+      fix_hint: "改任务档位或先改 spec tiers",
+    });
+  });
+  return errors;
+}
+
 /** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
 type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>;
 
@@ -438,6 +501,10 @@ export function createAddTasksTool(deps: {
   readonly expertsOf?: () => ExpertsServiceFace | undefined;
   /** spec 机械段一现查缝（forgeSpecs.startSpec——缺席 = 机械段一跳过，fail-soft） */
   readonly specStartOf?: () => SpecStartFace | undefined;
+  /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis emit 面——事件名经常量，
+   *  本文件零字面量；缺席 = 无人应答同径降级不拦，spec-tiers-query-degraded 诊断留痕；
+   *  AGENTS 1.6 现查不缓存） */
+  readonly specTiersEmit?: PluginEventEmit;
   readonly diag?: ForgeDiagEmitFace;
 }): TaskToolDefinitionFace {
   /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，results/errors 行对象开放；
@@ -539,6 +606,16 @@ export function createAddTasksTool(deps: {
         });
 
       try {
+        // 子集门（design §4）：形参校验之后、域动词 batchAdd 之前，每批一次现查——
+        // 拦即批内零落库（不触达域动词）；降级四情形不拦继续走域校验。
+        const gateErrors = specTiersGateErrors(deps, { projectKey, slug, items, rawIndexOf });
+        if (gateErrors.length > 0) {
+          return {
+            ok: false,
+            slug,
+            errors: withLocalId([...errors, ...gateErrors]).sort((x, y) => x.index - y.index),
+          } as unknown as AddTasksValue;
+        }
         // 解析层错与域层校验错合并一次报全（域 dry-run 校验器单点——零 db 写点保证）
         const domainErrors = await deps.tasks.validateBatchAddTasks({ projectKey, slug, tasks: items });
         const all = withLocalId([

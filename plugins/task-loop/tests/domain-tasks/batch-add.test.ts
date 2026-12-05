@@ -291,3 +291,40 @@ describe("RED4 scope 形制 + fix 链逐条 + 链深上溯", () => {
     expect(countRows(h, "task_tasks", "alpha")).toBe(1);
   });
 });
+
+describe("域动词派生不经子集门（delivery-tiers-unification #4——修复卡/债务卡走域动词）", () => {
+  it("fix 链派生经域动词 batchAddTasks 成功落库，零 ERR_TIERS_OUTSIDE_SPEC", async () => {
+    const src = await addTask(h.verbDeps, {
+      acceptanceCriteria: ["验收判据"],
+      projectKey: h.projectKey,
+      slug: "alpha",
+      title: "S",
+      type: "coding-feature",
+      tiers: ["function"],
+    });
+    const r = await batchAddTasks(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: "alpha",
+      tasks: [
+        {
+          acceptanceCriteria: ["验收判据"],
+          localId: "fix-1",
+          title: "F1",
+          type: "coding-fix",
+          tiers: ["internal-api"], // 派生卡档位继承源卡语义，域动词不做 spec 词表子集检查
+          sourceTask: { slug: "alpha", localId: src.localId },
+          blockSource: true,
+        },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    expect(countRows(h, "task_tasks", "alpha")).toBe(2);
+  });
+
+  it("域动词派生面（host/domain/tasks/add.ts）零 spec tiers 查询——源码级机检：不 import plugin-events、不含 ERR_TIERS_OUTSIDE_SPEC", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../host/domain/tasks/add.ts", import.meta.url), "utf8");
+    expect(src).not.toContain("plugin-events");
+    expect(src).not.toContain("ERR_TIERS_OUTSIDE_SPEC");
+  });
+});

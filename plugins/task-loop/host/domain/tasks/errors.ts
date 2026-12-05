@@ -657,6 +657,26 @@ export class BatchInvalidError extends Error {
   }
 }
 
+/** ERR_TIERS_OUTSIDE_SPEC 附载（add_tasks 子集门——spec tiers 非空且任务档位越出其中；
+ *  message 单源：列 spec tiers 与越界档位——design §4「add_tasks 子集门」） */
+export interface TiersOutsideSpecData {
+  readonly specTiers: readonly string[];
+  readonly offending: readonly string[];
+}
+
+export class TiersOutsideSpecError extends Error {
+  readonly code = "ERR_TIERS_OUTSIDE_SPEC" as const;
+  readonly data: TiersOutsideSpecData;
+
+  constructor(data: TiersOutsideSpecData) {
+    super(
+      `任务档位越出 spec 词表——spec tiers: [${data.specTiers.join(", ")}]，越界档位: [${data.offending.join(", ")}]`,
+    );
+    this.name = "TiersOutsideSpecError";
+    this.data = data;
+  }
+}
+
 /** better-sqlite3 UNIQUE/PK 违例判据（code + 消息定位表——两级去重的存储级拒绝面） */
 export function isUniqueViolation(cause: unknown, tableHint: string): boolean {
   if (!(cause instanceof Error)) return false;
