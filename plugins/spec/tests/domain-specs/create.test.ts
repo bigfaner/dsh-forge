@@ -148,12 +148,24 @@ describe("createSpec 校验门（事务外拒收，零落库）", () => {
     }
   });
 
-  it("tiers 越界 → ERR_SPEC_TIERS_INVALID（封闭四值 ui/api/pure-logic/docs）", () => {
+  it("tiers 越界 → ERR_SPEC_TIERS_INVALID（封闭六值 ui/public-api/internal-api/function/chore/docs，存量旧值可换算）", () => {
     const h = harness();
     try {
       const input = h.validInput();
-      input.tiers = ["ui", "cli"];
+      input.tiers = ["ui", "no-such-tier"];
       expect(codeOf(() => h.service.createSpec(input))).toBe("ERR_SPEC_TIERS_INVALID");
+    } finally {
+      h.domain.db.close();
+    }
+  });
+
+  it("tiers 存量旧值写侧换算归一：api/pure-logic → internal-api/function（保序去重）", () => {
+    const h = harness();
+    try {
+      const input = h.validInput();
+      input.tiers = ["api", "pure-logic", "api"];
+      const row = h.service.createSpec(input);
+      expect(row.tiers).toEqual(["internal-api", "function"]);
     } finally {
       h.domain.db.close();
     }

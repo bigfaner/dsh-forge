@@ -11,7 +11,7 @@ export interface SpecRow {
   slug: string;
   title: string;
   specStatus: SpecStatus;
-  /** tiers 交付档位（封闭四值多选 ui/api/pure-logic/docs；[] = 未声明） */
+  /** tiers 交付档位（六值词表正本 = lib-api/delivery-tiers；写侧归一落库，存量旧值在库不迁移、读侧换算；[] = 未声明） */
   tiers: string[];
   projectKey: string;
   /** 挂链 milestone（plugin-spec-roadmaps v2 milestone_id 列；undefined/null = 未挂链） */

@@ -6,7 +6,7 @@ import { optionalStringArray, requireArgsObject, requiredString } from "@dsh-for
 import { callToolFace, formatFailure, formatOk, isForgeToolFailure, withFailureVariant } from "@dsh-forge/lib-api/tools/format";
 import type { SpecRow } from "../db/row-types.js";
 import type { ForgeSpecsService } from "../domain/specs/service.js";
-import { SPEC_TIERS } from "../domain/specs/service.js";
+import { specTiersDescription } from "../domain/specs/service.js";
 import { requireSessionCwd, type SpecToolDefinition, type SpecToolExecFace } from "./faces.js";
 import { parseGoals } from "./parse.js";
 
@@ -19,7 +19,7 @@ const CREATE_SPEC_PARAMETERS = {
   properties: {
     slug: { type: "string", description: "Spec slug (unique per project)." },
     title: { type: "string", description: "Spec title." },
-    tiers: { type: "array", items: { type: "string" }, description: `Delivery tiers, closed set: ${SPEC_TIERS.join(" | ")}.` },
+    tiers: { type: "array", items: { type: "string" }, description: `Delivery tiers, closed set (legacy four-tier values are accepted and converted on write): ${specTiersDescription()}.` },
     goals: {
       type: "array",
       items: { type: "object" },
@@ -95,5 +95,3 @@ export function createCreateSpecTool(deps: { readonly specs: ForgeSpecsService }
   }
 }
 
-// tiers 词表单源再导出（执行点词表校验在服务层 assertTiersValid——schema 面描述引用）
-export { SPEC_TIERS };

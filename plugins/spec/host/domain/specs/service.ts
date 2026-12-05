@@ -10,6 +10,13 @@ import type Database from "@dsh-forge/lib-db";
 import { resolveProjectKey } from "@dsh-forge/lib-path";
 import type { GitPorcelainRunner } from "@dsh-forge/lib-path/project-root";
 import { withTransaction } from "@dsh-forge/lib-db";
+import {
+  DELIVERY_TIERS,
+  DELIVERY_TIER_MEANINGS,
+  isDeliveryTier,
+  legacyTierToDeliveryTier,
+  normalizeTiers,
+} from "@dsh-forge/lib-api/delivery-tiers";
 import type { SpecDomainDb } from "../../db/connection.js";
 import type { DocsRepo } from "../../db/repositories/docs-repo.js";
 import type { MilestoneRepo } from "../../db/repositories/milestone-repo.js";
@@ -51,23 +58,18 @@ export function compareSpecListing(
   return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
 }
 
-/** tiers 交付档位封闭四值（提案 §二 裁决；应用层校验——DDL 只保 JSON 良构）。 */
-export const SPEC_TIERS = ["ui", "api", "pure-logic", "docs"] as const;
+/** tiers 交付档位词表单源再导出（正本 = @dsh-forge/lib-api/delivery-tiers 六值；本地四值词表退役） */
+export const SPEC_TIERS = DELIVERY_TIERS;
 
 /**
- * 各档位含义——唯一出处：协作总纲的交付档位条目经 specTiersDescription 派生，不手抄；
- * 工具描述只列四值（SPEC_TIERS），不带含义。增删档位只改 SPEC_TIERS 与本表；漏配含义由 tsc 拦截。
+ * tiers 封闭集的描述文本：`ui（交付物：…；交付做法：…；验证方式：…）| …`。
+ * 含义单源 = lib 的 DELIVERY_TIER_MEANINGS（协作总纲交付档位条目与工具描述共用，不手抄）。
  */
-export const SPEC_TIER_MEANINGS: Record<(typeof SPEC_TIERS)[number], string> = {
-  ui: "原型走查 + E2E",
-  api: "契约文档 + 集成测试",
-  "pure-logic": "单测基座",
-  docs: "零测试",
-};
-
-/** tiers 封闭集的描述文本：`ui（含义）| api（含义）| …`。 */
 export function specTiersDescription(): string {
-  return SPEC_TIERS.map((tier) => `${tier}（${SPEC_TIER_MEANINGS[tier]}）`).join(" | ");
+  return DELIVERY_TIERS.map((tier) => {
+    const m = DELIVERY_TIER_MEANINGS[tier];
+    return `${tier}（交付物：${m.deliverable}；交付做法：${m.practice}；验证方式：${m.verification}）`;
+  }).join(" | ");
 }
 
 export interface GoalInput {
@@ -196,18 +198,25 @@ export interface ForgeSpecsService {
   startSpec(input: { cwd: string; slug: string; sessionId?: string }): { from: SpecStatus; to: "in_progress" } | null;
 }
 
-/** tiers 封闭四值校验（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）。 */
+/** tiers 校验 + 归一（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）：
+ *  值域接受六值或可换算的存量旧值（lib LEGACY_TIER_MAP），词表外拒写；
+ *  输出统一经 normalizeTiers 归一（读侧换算与写侧归一共享同一函数）。 */
 export function assertTiersValid(tiers: string[] | undefined): string[] {
   const value = tiers ?? [];
   if (!Array.isArray(value)) {
     throw new SpecError("ERR_SPEC_TIERS_INVALID", "tiers 必须为数组", { tiers: value });
   }
   for (const tier of value) {
-    if (!(SPEC_TIERS as readonly string[]).includes(tier)) {
+    if (!isDeliveryTier(tier) && legacyTierToDeliveryTier(tier) === undefined) {
       throw new SpecError("ERR_SPEC_TIERS_INVALID", `tiers 越界值：${tier}`, { tiers: value });
     }
   }
-  return value;
+  return normalizeTiers(value);
+}
+
+/** 读侧存量换算：spec 库不迁移，行 tiers 经 normalizeTiers 归一后出服务面（与写侧同口径）。 */
+function withNormalizedTiers(row: SpecRow): SpecRow {
+  return { ...row, tiers: normalizeTiers(row.tiers) };
 }
 
 function assertGoalsValid(goals: GoalInput[]): void {
@@ -272,7 +281,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     if (!spec) {
       throw new SpecError("ERR_SPEC_NOT_FOUND", `spec 不存在：${slug}`, { slug });
     }
-    return spec;
+    return withNormalizedTiers(spec);
   }
 
   function insertGoalTree(specId: string, goals: GoalInput[], ts: string): void {
@@ -316,7 +325,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     if (!chain) return undefined;
     const doc = repos.docs.getBySpec(chain.spec.id);
     return {
-      spec: chain.spec,
+      spec: withNormalizedTiers(chain.spec),
       goals: chain.goals.map(({ goal, acs }) => ({
         goal,
         acs: acs.map((a) => ({ id: a.id, criterion: a.criterion, sortKey: a.sortKey })),
@@ -533,7 +542,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
 
     listSpecs({ cwd, statusFilter }) {
       const projectKey = keyOf(cwd);
-      return repos.specs.list(projectKey, statusFilter).sort(compareSpecListing);
+      return repos.specs.list(projectKey, statusFilter).map(withNormalizedTiers).sort(compareSpecListing);
     },
 
     getSpec({ cwd, slug }) {

@@ -90,12 +90,15 @@ describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
     expect(text).not.toContain("决策才问人");
   });
 
-  it("交付档位条目的四值与含义来自 domain 单源（增删档位即随动，不手抄）", () => {
+  it("交付档位条目的六值与含义来自 lib 单源（增删档位即随动，不手抄）", () => {
     const line = renderSpecCollabSection(ACTIVE_ANCHOR).split("\n").find((l) => l.includes("交付档位贯穿探索"));
-    expect(line).toContain("ui（原型走查 + E2E）");
-    expect(line).toContain("api（契约文档 + 集成测试）");
-    expect(line).toContain("pure-logic（单测基座）");
-    expect(line).toContain("docs（零测试）");
+    for (const tier of ["ui", "public-api", "internal-api", "function", "chore", "docs"]) {
+      expect(line).toContain(`${tier}（`);
+    }
+    expect(line).toContain("原型走查");
+    expect(line).toContain("验证方式");
+    expect(line).not.toContain("pure-logic（");
+    expect(line).not.toContain("api（契约文档");
   });
 
   /** grilling 技能内部步骤词汇——总纲只留一句原则指向技能，不复述步骤。 */

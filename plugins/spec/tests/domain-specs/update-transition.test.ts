@@ -49,14 +49,64 @@ const transitionsOf = (domain: SpecDomainDb) =>
   ).map((r) => ({ from: r.from_status, to: r.to_status, note: r.note, actor: r.actor }));
 
 describe("updateSpec 字段改写", () => {
-  it("title/tiers 改写 + updated_at 刷新；查询面回读一致", () => {
+  it("title/tiers 改写 + updated_at 刷新；查询面回读一致（旧值 api 写侧归一为 internal-api）", () => {
     const h = harness();
     try {
       h.seed();
       const row = h.service.updateSpec({ cwd: CWD, slug: "demo-spec", title: "新标题", tiers: ["api"] });
       expect(row.title).toBe("新标题");
-      expect(row.tiers).toEqual(["api"]);
+      expect(row.tiers).toEqual(["internal-api"]);
       expect(row.updatedAt >= row.createdAt).toBe(true);
+    } finally {
+      h.domain.db.close();
+    }
+  });
+
+  it("tiers 越界 → ERR_SPEC_TIERS_INVALID 且现值零变化", () => {
+    const h = harness();
+    try {
+      h.seed();
+      expect(codeOf(() => h.service.updateSpec({ cwd: CWD, slug: "demo-spec", tiers: ["no-such-tier"] }))).toBe(
+        "ERR_SPEC_TIERS_INVALID",
+      );
+      const row = h.service.getSpec({ cwd: CWD, slug: "demo-spec" })!;
+      expect(row.spec.tiers).toEqual([]);
+    } finally {
+      h.domain.db.close();
+    }
+  });
+
+  it("读取回换算：库内存量旧值 api/pure-logic → 读面出 internal-api/function（spec 库不迁移）", () => {
+    const h = harness();
+    try {
+      h.seed();
+      h.domain.db.prepare(`UPDATE spec_specs SET tiers_json = '["api","pure-logic","api"]' WHERE slug = 'demo-spec'`).run();
+      const detail = h.service.getSpec({ cwd: CWD, slug: "demo-spec" })!;
+      expect(detail.spec.tiers).toEqual(["internal-api", "function"]);
+      expect(h.service.listSpecs({ cwd: CWD }).map((s) => s.tiers)).toEqual([["internal-api", "function"]]);
+      // 库内原样保留（不迁移落库）
+      expect(
+        (h.domain.db.prepare(`SELECT tiers_json FROM spec_specs WHERE slug = 'demo-spec'`).get() as { tiers_json: string })
+          .tiers_json,
+      ).toBe('["api","pure-logic","api"]');
+    } finally {
+      h.domain.db.close();
+    }
+  });
+
+  it("只改标题不传 tiers：旧值不被写回也不触发词表校验（库内 tiers_json 原样）", () => {
+    const h = harness();
+    try {
+      h.seed();
+      h.domain.db.prepare(`UPDATE spec_specs SET tiers_json = '["api"]' WHERE slug = 'demo-spec'`).run();
+      const row = h.service.updateSpec({ cwd: CWD, slug: "demo-spec", title: "只改标题" });
+      expect(row.title).toBe("只改标题");
+      // 读侧换算呈现，库内旧值不被写回
+      expect(row.tiers).toEqual(["internal-api"]);
+      expect(
+        (h.domain.db.prepare(`SELECT tiers_json FROM spec_specs WHERE slug = 'demo-spec'`).get() as { tiers_json: string })
+          .tiers_json,
+      ).toBe('["api"]');
     } finally {
       h.domain.db.close();
     }

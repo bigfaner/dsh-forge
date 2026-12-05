@@ -41,7 +41,7 @@ exports[`M4a 目标域五端点契约快照（真服务 + 工具面动词复用�
     "slug": "alpha",
     "specStatus": "awaiting_approval",
     "tiers": [
-      "api",
+      "internal-api",
     ],
     "title": "Alpha Spec",
     "updatedAt": "<updatedAt>",
@@ -236,7 +236,7 @@ exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 id
     "slug": "alpha",
     "specStatus": "draft",
     "tiers": [
-      "api",
+      "internal-api",
     ],
     "title": "Alpha Spec",
     "transitions": [],
@@ -262,7 +262,7 @@ exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 id
     "slug": "alpha",
     "specStatus": "draft",
     "tiers": [
-      "api",
+      "internal-api",
     ],
     "title": "Alpha Spec",
     "updatedAt": "<updatedAt>",
@@ -351,7 +351,7 @@ exports[`forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 id
       "slug": "alpha",
       "specStatus": "draft",
       "tiers": [
-        "api",
+        "internal-api",
       ],
       "title": "Alpha Spec",
       "updatedAt": "<updatedAt>",
