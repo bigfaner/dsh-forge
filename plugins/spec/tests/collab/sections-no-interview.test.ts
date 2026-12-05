@@ -28,8 +28,9 @@ const INTERVIEW_TOKENS = [
   "Challenge Override",
   "推荐答案置首",
   "每轮只问",
-  "Q1",
 ] as const;
+// 「Q1」采访题号词已从禁词表移除——协作总纲判别流程图正本图节点 id 即 Q1/Q5/Q2/Q3，
+// 字面「Q1」不再能区分采访措辞与图节点（fix-of delivery-tiers-unification/disc-2）。
 
 /** 状态段头原料夹具（挂链 Spec）——有锚三态共用。 */
 const anchorOf = (specStatus: SpecStatus): SpecAnchorSnapshot => ({
