@@ -328,7 +328,7 @@ function s4RetroInputLineOf(runtimeDir: string | undefined): string {
   if (runtimeDir === undefined) {
     return "- 复盘: 委派 retro-reviewer 一位复盘。输入为三份评审结论、本段各行、消息中的复盘材料、运行时目录的 dispatch.jsonl、各任务目录的执行日志、list_tasks 查到的带源任务的任务及其处置记录，逐任务归因。";
   }
-  return `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(runtimeDir, "dispatch.jsonl")}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`;
+  return `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、\`${join(runtimeDir, "dispatch.jsonl")}\`、\`${runtimeDir}\` 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`;
 }
 
 /** S3 任务级组上限（超过只列前 3 个，循环级「状态」行写总数） */
@@ -360,13 +360,13 @@ function blockedExtrasLines(extras: BlockedTaskExtras | undefined, classificatio
   if (extras === undefined) return [];
   const lines: string[] = [];
   if (extras.commitHash !== undefined) lines.push(`- 已做：提交 ${extras.commitHash}`);
-  if (extras.resumeDoc !== undefined) lines.push(`- 续跑说明：${extras.resumeDoc}`);
+  if (extras.resumeDoc !== undefined) lines.push(`- 续跑说明：\`${extras.resumeDoc}\``);
   if (extras.fixRound !== undefined) lines.push(`- 修复轮次：第 ${extras.fixRound} 次修复后仍阻塞`);
   if (extras.recurrenceCount !== undefined) lines.push(`- 复发：同一处阻塞已复发 ${extras.recurrenceCount} 次`);
   const classification = extras.classification ?? classificationFallback;
   if (classification !== undefined) lines.push(`- 归类：${classification}`);
   if (extras.similarCandidates !== undefined) lines.push(`- 疑似同族候选：${extras.similarCandidates} 条`);
-  if (extras.incidentDir !== undefined) lines.push(`- 材料：${extras.incidentDir}`);
+  if (extras.incidentDir !== undefined) lines.push(`- 材料：\`${extras.incidentDir}\``);
   return lines;
 }
 
@@ -543,7 +543,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     blocked: String(counts.blocked),
   });
   text = replaceWholeLinePlaceholders(text, [
-    ["规格行", specDoc !== undefined ? `- 规格：${specDoc}` : ""],
+    ["规格行", specDoc !== undefined ? `- 规格：\`${specDoc}\`` : ""],
     ["修复轮次行", flywheel !== undefined ? `- 修复轮次：已用 ${flywheel.usedRounds} / 上限 ${extras?.roundLimit ?? 1}` : ""],
     [
       "飞轮行",

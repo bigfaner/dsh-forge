@@ -10,9 +10,9 @@
 
 - 原因：验收标准要求「全部测试通过」，但任务范围内 3 个既有用例与改动冲突，属规划缺口。
 - 已做：提交 3f2a1c9
-- 续跑说明：C:\rt\dispatch-loop-hardening\2.3\resume.md
+- 续跑说明：`C:\rt\dispatch-loop-hardening\2.3\resume.md`
 - 修复轮次：第 2 次修复后仍阻塞
 - 复发：同一处阻塞已复发 2 次
 - 归类：同族复发（前驱 bug-a）
 - 疑似同族候选：3 条
-- 材料：C:\rt\dispatch-loop-hardening\2.3\_incident\
+- 材料：`C:\rt\dispatch-loop-hardening\2.3\_incident\`

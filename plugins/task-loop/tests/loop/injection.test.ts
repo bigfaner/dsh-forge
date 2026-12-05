@@ -271,12 +271,12 @@ describe('renderStateSection · S2 挂起（单任务阻塞升级）', () => {
       '',
       '- 原因：验收标准要求「全部测试通过」，但任务范围内 3 个既有用例与改动冲突，属规划缺口。',
       '- 已做：提交 3f2a1c9',
-      '- 续跑说明：C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md',
+      '- 续跑说明：`C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md`',
       '- 修复轮次：第 2 次修复后仍阻塞',
       '- 复发：同一处阻塞已复发 2 次',
       '- 归类：同族复发（前驱 bug-a）',
       '- 疑似同族候选：3 条',
-      '- 材料：C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\',
+      '- 材料：`C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\`',
     ]
     const lines = text.split('\n')
     const start = lines.indexOf('任务级：dispatch-loop-hardening/2.3')
@@ -406,12 +406,12 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
       '',
       '- 原因：前置任务 3.1 未收口，接口形状未定。',
       '- 已做：提交 3f2a1c9',
-      '- 续跑说明：C:\\rt\\d\\3.2\\resume.md',
+      '- 续跑说明：`C:\\rt\\d\\3.2\\resume.md`',
       '- 修复轮次：第 2 次修复后仍阻塞',
       '- 复发：同一处阻塞已复发 2 次',
       '- 归类：同族复发（前驱 bug-a）',
       '- 疑似同族候选：3 条',
-      '- 材料：C:\\rt\\d\\3.2\\_incident\\',
+      '- 材料：`C:\\rt\\d\\3.2\\_incident\\`',
       '',
     ])
     // 3.3 只有 reason——其余缺席行省略（截到下一组头）
@@ -622,12 +622,12 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
       '',
       '- 原因：样式令牌缺席，渲染回落默认值。',
       '- 已做：提交 3f2a1c9',
-      '- 续跑说明：C:\\rt\\d\\3.3\\resume.md',
+      '- 续跑说明：`C:\\rt\\d\\3.3\\resume.md`',
       '- 修复轮次：第 2 次修复后仍阻塞',
       '- 复发：同一处阻塞已复发 2 次',
       '- 归类：同族复发（前驱 bug-a）',
       '- 疑似同族候选：3 条',
-      '- 材料：C:\\rt\\d\\3.3\\_incident\\',
+      '- 材料：`C:\\rt\\d\\3.3\\_incident\\`',
     ])
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
@@ -740,7 +740,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '',
       '- 进度：已完成 8 · 待处理 0 · 已阻塞 0',
       '- 状态：循环已结束，待收口',
-      `- 规格：${SPEC_DOC}`,
+      `- 规格：\`${SPEC_DOC}\``,
       '- 修复轮次：已用 0 / 上限 1',
       '- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6',
     ])
@@ -830,7 +830,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
   it('runtimeDir 登记：S4 复盘行渲染真实路径（dispatch.jsonl 绝对路径与运行时目录绝对路径——join 按宿主平台分隔符；不出现 task_loop.task_dir 键名）', () => {
     const runtimeDir = join('C:', 'Users', 'panda', 'AppData', 'Roaming', 'dsh-desktop', 'harness', 'forge', 'projects', 'demo-project', 'injection-contract-demo')
     const text = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, runtimeDir }), 'awaiting')
-    const expectedLine = `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(runtimeDir, 'dispatch.jsonl')}、${runtimeDir} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`
+    const expectedLine = `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、\`${join(runtimeDir, 'dispatch.jsonl')}\`、\`${runtimeDir}\` 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`
     expect(text.split('\n')).toContain(expectedLine)
     expect(text).toContain(join(runtimeDir, 'dispatch.jsonl'))
     expect(text).not.toContain('task_loop.task_dir')
@@ -973,7 +973,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·全部完成】dispatch-loop-hardening')
     expect(owner).toContain('- 进度：已完成 8 · 待处理 0 · 已阻塞 0')
-    expect(owner).toContain(`- 规格：${SPEC_DOC}`)
+    expect(owner).toContain(`- 规格：\`${SPEC_DOC}\``)
     expect(owner).toContain('- 修复轮次：已用 0 / 上限 1')
     expect(owner).toContain('- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6')
     record.takeoverSessions.add('sess-take')
@@ -1420,12 +1420,12 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
     expect(owner).toContain('- 进度：已完成 5 · 待处理 2 · 已阻塞 1')
     expect(owner).toContain('任务级：dispatch-loop-hardening/2.3（专家 feature-builder）')
     expect(owner).toContain('- 已做：提交 3f2a1c9')
-    expect(owner).toContain('- 续跑说明：C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md')
+    expect(owner).toContain('- 续跑说明：`C:\\rt\\dispatch-loop-hardening\\2.3\\resume.md')
     expect(owner).toContain('- 修复轮次：第 2 次修复后仍阻塞')
     expect(owner).toContain('- 复发：同一处阻塞已复发 2 次')
     expect(owner).toContain('- 归类：同族复发（前驱 bug-a）')
     expect(owner).toContain('- 疑似同族候选：3 条')
-    expect(owner).toContain('- 材料：C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
+    expect(owner).toContain('- 材料：`C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
   })
 
@@ -1478,7 +1478,7 @@ describe('renderInjection 全链 · 登记写回计数与阻塞信息投影（6.
     expect(owner).toContain('- 进度：已完成 5 · 待处理 2 · 已阻塞 1')
     expect(owner).toContain('任务级：dispatch-loop-hardening/3.3')
     expect(owner).toContain('- 已做：提交 3f2a1c9')
-    expect(owner).toContain('- 材料：C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
+    expect(owner).toContain('- 材料：`C:\\rt\\dispatch-loop-hardening\\2.3\\_incident\\')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
   })
 

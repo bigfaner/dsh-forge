@@ -2,7 +2,7 @@
 
 - 进度：已完成 8 · 待处理 0 · 已阻塞 0
 - 状态：循环已结束，待收口
-- 规格：Z:\project\dsh\dsh-forge\.forge\specs\dispatch-loop-hardening\spec.md
+- 规格：`Z:\project\dsh\dsh-forge\.forge\specs\dispatch-loop-hardening\spec.md`
 - 修复轮次：已用 2 / 上限 6
 - 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6
 - 超出阈值：复盘与沉淀照常完成，并登记卷宗
@@ -22,7 +22,7 @@
 
 ② 复盘与沉淀（无阻塞项时）
 
-- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、C:\Users\panda\AppData\Roaming\dsh-desktop\harness\forge\projects\demo-project\injection-contract-demo\dispatch.jsonl、C:\Users\panda\AppData\Roaming\dsh-desktop\harness\forge\projects\demo-project\injection-contract-demo 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike
+- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、`C:\Users\panda\AppData\Roaming\dsh-desktop\harness\forge\projects\demo-project\injection-contract-demo\dispatch.jsonl`、`C:\Users\panda\AppData\Roaming\dsh-desktop\harness\forge\projects\demo-project\injection-contract-demo` 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike
 - 沉淀：委派 knowledge-curator，以复盘结论为输入；回填本批 bug 台账的终态
 - 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done
 

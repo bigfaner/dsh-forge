@@ -10,12 +10,12 @@
 
 - 原因：前置任务 3.1 未收口，接口形状未定。
 - 已做：提交 3f2a1c9
-- 续跑说明：C:\rt\d\3.2\resume.md
+- 续跑说明：`C:\rt\d\3.2\resume.md`
 - 修复轮次：第 2 次修复后仍阻塞
 - 复发：同一处阻塞已复发 2 次
 - 归类：同族复发（前驱 bug-a）
 - 疑似同族候选：3 条
-- 材料：C:\rt\d\3.2\_incident\
+- 材料：`C:\rt\d\3.2\_incident\`
 
 任务级：dispatch-loop-hardening/3.3
 

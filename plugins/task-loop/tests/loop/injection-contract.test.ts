@@ -219,8 +219,8 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     const s2 = textOf(texts, 'S2 阻塞升级挂起段')
     expect(s2.text.includes(`任务级：${TASK_KEY}`), 'S2 缺任务键实际值').toBe(true)
     expect(s2.text.includes(`提交 ${COMMIT_HASH}`), 'S2 缺提交哈希实际值').toBe(true)
-    expect(s2.text.includes(`续跑说明：${RESUME_DOC}`), 'S2 缺续跑说明绝对路径实际值').toBe(true)
-    expect(s2.text.includes(`材料：${INCIDENT_DIR}`), 'S2 缺事故材料绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`续跑说明：\`${RESUME_DOC}\``), 'S2 缺续跑说明绝对路径实际值').toBe(true)
+    expect(s2.text.includes(`材料：\`${INCIDENT_DIR}\``), 'S2 缺事故材料绝对路径实际值').toBe(true)
     expect(s2.text.includes(`dispatch_task(slug="${SLUG}", resume=true)`), 'S2 续跑行缺容器名实际值').toBe(true)
 
     const s2b = textOf(texts, 'S2b 暂停在飞挂起段')
@@ -293,7 +293,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     const s4 = textOf(texts, 'awaiting 缺省段（全部完成）')
     expect(
       s4.text.includes(
-        `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、${join(RUNTIME_DIR, 'dispatch.jsonl')}、${RUNTIME_DIR} 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`,
+        `- 复盘：派 retro-reviewer 一位，逐任务归因。输入：三份评审结论、本段各行、结算消息里的复盘材料、\`${join(RUNTIME_DIR, 'dispatch.jsonl')}\`、\`${RUNTIME_DIR}\` 下各任务目录的执行日志、list_tasks 查到的带源任务及其处置记录、本次循环产出的探针与 Spike`,
       ),
       'S4 缺真实路径复盘输入行',
     ).toBe(true)
