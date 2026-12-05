@@ -104,11 +104,14 @@ export function filterSpecsByStatuses(cards: readonly SpecCardDto[], active: Rea
   return cards.filter((card) => active.has(card.specStatus as SpecStatus))
 }
 
-/** 展开元数据行集（纯投影——静态可测；两列网格行主序：标识|档位 / Goal·AC|更新） */
+/** 展开元数据行集（纯投影——静态可测；两列网格行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新；
+ *  未挂链的独立 Spec = Roadmap/Milestone 两行呈 —） */
 export function specMetaRows(card: SpecCardDto, now: number): readonly { readonly label: string; readonly value: string }[] {
   return [
     { label: '标识', value: card.slug },
     { label: '档位', value: card.tiers.length > 0 ? card.tiers.join('/') : '—' },
+    { label: 'Roadmap', value: card.milestone?.roadmapTitle ?? '—' },
+    { label: 'Milestone', value: card.milestone ? `${card.milestone.seq}. ${card.milestone.title}` : '—' },
     { label: 'Goal·AC', value: `${card.goalCount} · ${card.acCount}` },
     { label: '更新', value: isoTimeLabelZh(card.updatedAt, now) },
   ]
@@ -524,7 +527,7 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                 </div>
                 {open ? (
                   <div className="dswf-ov-meta" data-dswf-ov-spec-meta={card.slug}>
-                    {/* 两列网格（行主序：标识|档位 / Goal·AC|更新） */}
+                    {/* 两列网格（行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新） */}
                     <div className="dswf-ov-fmeta-grid">
                       {specMetaRows(card, at).map((row) => (
                         <div className="dswf-ov-meta-row" key={row.label}>

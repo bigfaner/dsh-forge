@@ -425,6 +425,8 @@ export interface SpecCardDto {
   readonly goalCount: number
   readonly acCount: number
   readonly updatedAt: string
+  /** 所属 milestone + 所属 roadmap 标题（host 半水化；键缺席 = 未挂链的独立 Spec） */
+  readonly milestone?: { readonly title: string; readonly seq: number; readonly roadmapTitle: string }
 }
 
 /** Spec 详情（展开元数据消费切片——goals + 文档登记悬空态；transitions 台账不在消费面） */

@@ -135,11 +135,21 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(custom.prefill).toContain('· spec.md（悬空）')
   })
 
-  it('specMetaRows：标识/档位/Goal·AC/更新四行（空档位 = —）', () => {
+  it('specMetaRows：标识/档位/Roadmap/Milestone/Goal·AC/更新六行（空档位 = —；未挂链 = Roadmap/Milestone 呈 —）', () => {
     const rows = specMetaRows(CARDS[0]!, 1_800_000_000_000)
-    expect(rows.map((r) => r.label)).toEqual(['标识', '档位', 'Goal·AC', '更新'])
+    expect(rows.map((r) => r.label)).toEqual(['标识', '档位', 'Roadmap', 'Milestone', 'Goal·AC', '更新'])
     expect(specMetaRows(CARDS[1]!, 1_800_000_000_000)[1]!.value).toBe('—')
-    expect(specMetaRows(CARDS[0]!, 1_800_000_000_000)[2]!.value).toBe('2 · 5')
+    expect(rows[2]!.value).toBe('—')
+    expect(rows[3]!.value).toBe('—')
+    expect(rows[4]!.value).toBe('2 · 5')
+  })
+
+  it('specMetaRows：已挂链 spec 呈所属 roadmap 标题 + milestone 序号/标题', () => {
+    const rows = specMetaRows(card({ slug: 'spec-m', milestone: { title: '登录改造', seq: 2, roadmapTitle: '账号体系' } }), 1)
+    expect(rows.slice(2, 4)).toEqual([
+      { label: 'Roadmap', value: '账号体系' },
+      { label: 'Milestone', value: '2. 登录改造' },
+    ])
   })
 })
 
@@ -260,9 +270,9 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     expect(meta!.textContent).toContain('2 · 5')
     const docOpen = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-doc-open]')
     expect(docOpen?.textContent).toContain('spec.md')
-    // 两列网格（行主序：标识|档位 / Goal·AC|更新）+ 文档区在网格之后
+    // 两列网格（行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新）+ 文档区在网格之后
     const grid = meta!.querySelector('.dswf-ov-fmeta-grid')!
-    expect([...grid.querySelectorAll('.dswf-ov-meta-k')].map((k) => k.textContent)).toEqual(['标识', '档位', 'Goal·AC', '更新'])
+    expect([...grid.querySelectorAll('.dswf-ov-meta-k')].map((k) => k.textContent)).toEqual(['标识', '档位', 'Roadmap', 'Milestone', 'Goal·AC', '更新'])
     expect(
       (grid.compareDocumentPosition(meta!.querySelector('.dswf-ov-docs')!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
     ).toBe(true)
