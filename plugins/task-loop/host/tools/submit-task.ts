@@ -8,9 +8,12 @@
 // 服务端能算的不让 agent 报：ac_results 项只带 {met, evidence?}，判据原文由工具层按
 // 任务定义同序补齐（条数不等即拒，省略按 0 条计）；files = {created, modified, removed}
 // 三组，落库 evidence_json.files = created+modified 有序并集去掉 removed（工具层派生）。
-// gate/blocked/evidence/evidence_debt 各归一个对象；evidence 与 evidence_debt 互斥。
-// 证据真实性门收窄（bug faf0ca57① 口径收口）：在场性核验只针对 evidence.artifacts；
-// ac_results[].evidence 为叙述文本，不再做路径识别核验。
+// gate/blocked/evidence/evidence_debt 各归一个对象；evidence 与 evidence_debt 可并存
+// （design「交付档位统一」§4——debt 覆盖 e2e 档，evidence.tiers 承载集成/单元测试路径）。
+// 证据真实性门（bug faf0ca57① 口径收口）：在场性核验只针对 evidence.artifacts；
+// ac_results[].evidence 为叙述文本，不再做路径识别核验。evidence.face 值域收窄为
+// ui | public-api（真机取证所属档）；结算门不含任何测试文件名模式（档位门改逐档
+// tiers 分组核对，命名判定退役）。
 // 定位 = 域动词薄封装：submitTask（submit.ts，双门 + 单事务两写单源），域动词签名与
 // 旧形状不变（循环内部仍以旧形状调用）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
@@ -84,10 +87,23 @@ const SUBMIT_TASK_PARAMETERS = {
     type: "object",
     additionalProperties: true,
     description:
-      "Runtime evidence, done form — the alternative to evidence_debt (mutually exclusive). e2e-observable tiers (ui/public-api): real-machine artifacts (screenshots/traces/logs). Integration-tier tiers only (internal-api): in-process integration test — at least one artifacts entry must be an integration test file (*.integration.test.ts); no Playwright run required.",
+      "Runtime evidence, done form — the alternative to evidence_debt; may be combined with evidence_debt " +
+      "(debt covers the ui/public-api tier while tiers carries the test paths). e2e-observable tiers " +
+      "(ui/public-api): real-machine artifacts (screenshots/traces/logs) — the mechanical gate only checks " +
+      "artifacts presence, not content. internal-api → tiers.integration non-empty; function → tiers.unit " +
+      "non-empty; every tiers path must appear in artifacts.",
     properties: {
-      face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
-      artifacts: { type: "array", items: { type: "string" }, description: "Artifact paths (screenshots/logs/trace/integration test files) — every entry must exist on disk." },
+      face: { type: "string", enum: ["ui", "public-api"], description: "Primary runtime face the end consumer perceives — real-machine tier of this evidence." },
+      artifacts: { type: "array", items: { type: "string" }, description: "Artifact paths (screenshots/logs/trace/test files) — every entry must exist on disk." },
+      tiers: {
+        type: "object",
+        additionalProperties: true,
+        description: "Delivery-tier test paths taken from artifacts — omitted groups count as empty.",
+        properties: {
+          integration: { type: "array", items: { type: "string" }, description: "Integration test paths covering the changed surface (required non-empty when the card declares internal-api)." },
+          unit: { type: "array", items: { type: "string" }, description: "Unit test paths covering the changed surface (required non-empty when the card declares function)." },
+        },
+      },
       note: { type: "string", description: "Evidence method and environment notes." },
     },
   },
@@ -95,7 +111,9 @@ const SUBMIT_TASK_PARAMETERS = {
     type: "object",
     additionalProperties: true,
     description:
-      "Owed real-machine e2e evidence declaration — the alternative to evidence (mutually exclusive); settles now and auto-creates a dependent test-run debt task. Only accepted for cards with an e2e-observable facet; integration-tier cards (api/mq/cron/db-migration only) are rejected — attach evidence instead.",
+      "Owed real-machine e2e evidence declaration — settles now and auto-creates a dependent test-run debt task. " +
+      "Only accepted for cards whose definition tiers include ui or public-api; other tiers are rejected — " +
+      "attach evidence instead.",
     properties: {
       suite: { type: "string", description: "e2e evidence-debt suite name (e.g. 'e2e')." },
       specs: { type: "array", items: { type: "string" }, description: "Spec paths the owed e2e assertions cover (forward slashes)." },
@@ -259,26 +277,32 @@ export function filesUnionOf(groups: {
 }
 
 /**
- * evidence = {face, artifacts[], note?}（真机取证完成形）与
- * evidence_debt = {suite, specs[], note?}（取证欠账声明形）——互斥，二选一。
+ * evidence = {face, artifacts[], tiers?, note?}（真机取证完成形——tiers 承载集成/单元测试
+ * 路径，缺省组视为空）与 evidence_debt = {suite, specs[], note?}（取证欠账声明形）。
+ * 两者可并存（design「交付档位统一」§4——debt 覆盖 e2e 档，tiers 承载集成/单元测试路径）。
  */
 export function evidenceOf(
   a: Record<string, unknown>,
   tool = TOOL,
 ): {
-  readonly evidence?: { readonly face: string; readonly artifacts: readonly string[]; readonly note?: string };
+  readonly evidence?: {
+    readonly face: "ui" | "public-api";
+    readonly artifacts: readonly string[];
+    readonly tiers?: { readonly integration?: readonly string[]; readonly unit?: readonly string[] };
+    readonly note?: string;
+  };
   readonly evidenceDebt?: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string };
 } {
   const ev = objectAt(a, "evidence", tool);
   const debt = objectAt(a, "evidence_debt", tool);
-  if (ev !== undefined && debt !== undefined) {
-    throw new Error(
-      `${tool}: evidence / evidence_debt — expected exactly one of evidence, evidence_debt ` +
-        `(mutually exclusive), got both; drop one — real-machine evidence already collected → evidence, ` +
-        `owed e2e evidence → evidence_debt`,
-    );
-  }
-  let evidence: | { readonly face: string; readonly artifacts: readonly string[]; readonly note?: string } | undefined;
+  let evidence:
+    | {
+        readonly face: "ui" | "public-api";
+        readonly artifacts: readonly string[];
+        readonly tiers?: { readonly integration?: readonly string[]; readonly unit?: readonly string[] };
+        readonly note?: string;
+      }
+    | undefined;
   if (ev !== undefined) {
     const face = optionalString(ev, "face", tool);
     const artifactsRaw = optionalStringArray(ev, "artifacts", tool);
@@ -294,8 +318,31 @@ export function evidenceOf(
           `complete the missing keys, or drop the evidence object`,
       );
     }
+    // tiers 分组（缺省组视为空——归一由域动词 buildEvidence 承担；词表封闭由任务定义 tiers 承担）
+    const tiersRaw = ev["tiers"];
+    let tiers: { readonly integration?: readonly string[]; readonly unit?: readonly string[] } | undefined;
+    if (tiersRaw !== undefined) {
+      if (typeof tiersRaw !== "object" || tiersRaw === null || Array.isArray(tiersRaw)) {
+        throw new Error(
+          `${tool}: evidence.tiers — expected an object with integration/unit path groups, got ${actualOf(tiersRaw)}; ` +
+            `pass tiers as { integration: [...], unit: [...] } with paths taken from evidence.artifacts`,
+        );
+      }
+      const t = tiersRaw as Record<string, unknown>;
+      const integration = optionalStringArray(t, "integration", `${tool}: evidence.tiers`);
+      const unit = optionalStringArray(t, "unit", `${tool}: evidence.tiers`);
+      tiers = {
+        ...(integration !== undefined ? { integration } : {}),
+        ...(unit !== undefined ? { unit } : {}),
+      };
+    }
     const note = optionalString(ev, "note", tool);
-    evidence = { face, artifacts, ...(note !== undefined ? { note } : {}) };
+    evidence = {
+      face: face as "ui" | "public-api",
+      artifacts,
+      ...(tiers !== undefined ? { tiers } : {}),
+      ...(note !== undefined ? { note } : {}),
+    };
   }
   let evidenceDebt: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string } | undefined;
   if (debt !== undefined) {
@@ -429,13 +476,14 @@ export function createSubmitTaskTool(deps: {
       "blocked.recurrence_of names the ledger predecessor bug_id for the recurrence case; a blocked card may " +
       "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
       "(forward slashes); when files declares any created/modified entry, commit_hash is required on success " +
-      "(commit the declared files first). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
-      "definition declares non-exempt runtime tiers (the tiers column set at card creation) requires exactly " +
-      "one of them — evidence.artifacts entries must exist on disk; declaring " +
-      "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence). " +
-      "Evidence tier follows the definition tiers: any e2e-observable tier (ui/public-api) " +
-      "takes the e2e tier (real-machine evidence or evidence_debt); integration-tier-only tiers (internal-api) require " +
-      "evidence with at least one integration test file (*.integration.test.ts) among artifacts and reject evidence_debt.",
+      "(commit the declared files first). On success, evidence may be combined with evidence_debt, and a task whose " +
+      "definition declares non-exempt runtime tiers (the tiers column set at card creation) is checked per tier: " +
+      "e2e tiers (ui/public-api) are satisfied by evidence presence — the mechanical gate only checks that " +
+      "evidence.artifacts entries must exist on disk, not their content — or by evidence_debt, which settles now and " +
+      "auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence) but is rejected on " +
+      "cards whose tiers include neither ui nor public-api; internal-api → evidence.tiers.integration non-empty; " +
+      "function → evidence.tiers.unit non-empty; every tiers path must appear in artifacts; chore/docs-only or " +
+      "undeclared cards set no gate.",
     parameters: SUBMIT_TASK_PARAMETERS,
     output: {
       schema: SUBMIT_TASK_OUTPUT_SPEC,

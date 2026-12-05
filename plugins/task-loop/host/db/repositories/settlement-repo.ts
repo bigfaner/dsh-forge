@@ -45,6 +45,21 @@ export interface SettlementEvidenceBlocked {
 
 export type SettlementEvidence = SettlementEvidenceSuccess | SettlementEvidenceBlocked;
 
+/**
+ * 运行期取证声明（design「交付档位统一」§4 结算门——fields.runtimeEvidence 载荷类型单源）：
+ * face 值域收窄为真机取证所属两档；tiers 分组承载集成/单元测试路径，缺省组视为空，
+ * 路径必须出现在 artifacts 中（ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS——submit 域动词门）。
+ */
+export interface RuntimeEvidence {
+  readonly face: "ui" | "public-api";
+  readonly artifacts: readonly string[];
+  readonly tiers?: {
+    readonly integration?: readonly string[];
+    readonly unit?: readonly string[];
+  };
+  readonly note?: string;
+}
+
 /** appendSettlement 唯一写径入参（id 恒写入点生成、seq 缺省链内 max+1）。 */
 export interface SettlementInsert {
   readonly taskId: string;

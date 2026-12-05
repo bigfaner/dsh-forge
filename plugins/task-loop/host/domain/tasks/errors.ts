@@ -7,7 +7,6 @@ import type { AcNotMetData, TestEvidenceRequiredData } from "@dsh-forge/lib-api/
 import type { TaskRef } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { DiagEventPayload } from "./types.js";
-import { INTEGRATION_TEST_SUFFIX } from "../../../shared/contract-constants.js";
 
 /** 校验面（Interface 10）：human = 八态 − 当前态；agent = claim/submit 转移矩阵；
  *  tool = transition_task 工具面边矩阵（task-tools-transition Goal #1——独立第三面，
@@ -360,10 +359,9 @@ export class BeforeSuccessorInvalidError extends Error {
   }
 }
 
-/** ERR_RUNTIME_EVIDENCE_REQUIRED（强制域取证声明兜底门）；tier 决定改法文案（e2e 档两形 / 集成档仅 evidence） */
+/** ERR_RUNTIME_EVIDENCE_REQUIRED（逐档取证核对兜底门——多档为「且」，一条错误报齐未满足档位） */
 export interface RuntimeEvidenceRequiredData {
   readonly faces: readonly string[];
-  readonly tier?: "e2e" | "integration";
 }
 
 export class RuntimeEvidenceRequiredError extends Error {
@@ -371,25 +369,38 @@ export class RuntimeEvidenceRequiredError extends Error {
   readonly data: RuntimeEvidenceRequiredData;
 
   constructor(data: RuntimeEvidenceRequiredData) {
-    const integration = data.tier === "integration";
     super(
-      `submitTask: evidence / evidence_debt — expected evidence or evidence_debt for a success settlement ` +
-        `declaring non-exempt runtime tiers, got neither; hit ${integration ? "integration-tier" : "non-exempt"} ` +
-        `tiers: [${data.faces.join(", ")}] — ` +
-        (integration
-          ? `attach evidence whose artifacts include an integration test (${INTEGRATION_TEST_SUFFIX}ts, in-process ` +
-            `real modules); this card has no e2e-observable facet, so evidence_debt is not accepted`
-          : `either attach evidence (with evidence.artifacts archived on disk), or declare evidence_debt ` +
-            `(settles now and auto-creates a dependent test-run debt task — never stay blocked on missing e2e evidence; ` +
-            `fake 契约测试全绿不算交付（外部依赖装配面以真机端到端取证为结算门）)`) +
-        `; exempt-domain-only = 纯逻辑/纯文档/纯库边界不受影响`,
+      `submitTask: evidence / evidence_debt — 未满足档位: [${data.faces.join(", ")}]；按档改法: ` +
+        `internal-api → 补集成测试证据 / function → 补单元测试证据 / ui|public-api → 真机 evidence 或 evidence_debt` +
+        `（集成/单元测试按项目测试文件规范声明，路径填 evidence.tiers.integration / evidence.tiers.unit 且须在 evidence.artifacts 中）`,
     );
     this.name = "RuntimeEvidenceRequiredError";
     this.data = data;
   }
 }
 
-/** ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE（bug 5e255d63——集成面无 e2e 可观察面，欠账申报拒写） */
+/** ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS（结算门形状①——tiers 分组路径必须取自 artifacts） */
+export interface EvidenceTierNotInArtifactsData {
+  readonly paths: readonly string[];
+  readonly artifacts: readonly string[];
+}
+
+export class EvidenceTierNotInArtifactsError extends Error {
+  readonly code = "ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS" as const;
+  readonly data: EvidenceTierNotInArtifactsData;
+
+  constructor(data: EvidenceTierNotInArtifactsData) {
+    super(
+      `submitTask: evidence.tiers — expected every evidence.tiers path to appear in evidence.artifacts, ` +
+        `got path(s) not listed: [${data.paths.join(", ")}] not among artifacts [${data.artifacts.join(", ")}]; ` +
+        `add the files to evidence.artifacts or drop them from evidence.tiers`,
+    );
+    this.name = "EvidenceTierNotInArtifactsError";
+    this.data = data;
+  }
+}
+
+/** ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE（欠账只对 ui / public-api 两档开放，其余档申报即拒） */
 export interface EvidenceDebtNotE2eObservableData {
   readonly taskRef: TaskRef;
   readonly faces: readonly string[];
@@ -401,36 +412,13 @@ export class EvidenceDebtNotE2eObservableError extends Error {
 
   constructor(data: EvidenceDebtNotE2eObservableData) {
     super(
-      `submitTask: evidence_debt — expected evidence_debt only for cards with an e2e-observable facet, ` +
-        `got evidence_debt on ${data.taskRef.slug}/${data.taskRef.localId} whose definition hits integration-tier ` +
-        `tiers only: [${data.faces.join(", ")}]; a debt card asserts through the real-machine UI path, which this ` +
-        `deliverable does not expose — attach evidence instead (artifacts include an in-process integration test, ` +
-        `${INTEGRATION_TEST_SUFFIX}ts naming per the testing policy)`,
+      `submitTask: evidence_debt — expected evidence_debt only for cards with an e2e-observable tier ` +
+        `(ui / public-api), got evidence_debt on ${data.taskRef.slug}/${data.taskRef.localId} whose definition ` +
+        `tiers hit neither: [${data.faces.join(", ")}]; a debt card asserts through the real-machine path, which ` +
+        `this deliverable does not expose — attach evidence instead (integration tests are declared per the ` +
+        `project testing convention via evidence.tiers.integration)`,
     );
     this.name = "EvidenceDebtNotE2eObservableError";
-    this.data = data;
-  }
-}
-
-/** ERR_INTEGRATION_EVIDENCE_REQUIRED（bug 5e255d63——集成面 evidence 须指向按命名落位的集成测试） */
-export interface IntegrationEvidenceRequiredData {
-  readonly taskRef: TaskRef;
-  readonly artifacts: readonly string[];
-}
-
-export class IntegrationEvidenceRequiredError extends Error {
-  readonly code = "ERR_INTEGRATION_EVIDENCE_REQUIRED" as const;
-  readonly data: IntegrationEvidenceRequiredData;
-
-  constructor(data: IntegrationEvidenceRequiredData) {
-    super(
-      `submitTask: evidence.artifacts — expected at least one evidence.artifacts entry to be an integration test ` +
-        `(${INTEGRATION_TEST_SUFFIX}ts naming per the testing policy, in-process real modules) for ` +
-        `${data.taskRef.slug}/${data.taskRef.localId} (integration-tier tiers), got none among ` +
-        `[${data.artifacts.join(", ")}]; name or add the integration test covering the changed path and list it ` +
-        `among evidence.artifacts`,
-    );
-    this.name = "IntegrationEvidenceRequiredError";
     this.data = data;
   }
 }
@@ -475,25 +463,6 @@ export class EvidenceDebtCardAcRequiredError extends Error {
         `then resubmit with matching ac_results`,
     );
     this.name = "EvidenceDebtCardAcRequiredError";
-    this.data = data;
-  }
-}
-
-/** ERR_RUNTIME_EVIDENCE_CONFLICT（取证声明二选一——并存即口径歧义） */
-export interface RuntimeEvidenceConflictData {
-  readonly verb: "submitTask";
-}
-
-export class RuntimeEvidenceConflictError extends Error {
-  readonly code = "ERR_RUNTIME_EVIDENCE_CONFLICT" as const;
-  readonly data: RuntimeEvidenceConflictData;
-
-  constructor(data: RuntimeEvidenceConflictData) {
-    super(
-      `${data.verb}: evidence / evidence_debt — expected exactly one of evidence, evidence_debt, got both; ` +
-        `drop one — evidence when real-machine evidence is in hand, evidence_debt when the e2e evidence is owed`,
-    );
-    this.name = "RuntimeEvidenceConflictError";
     this.data = data;
   }
 }

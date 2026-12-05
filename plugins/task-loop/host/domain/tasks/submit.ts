@@ -25,6 +25,7 @@ import { ProjectKeyDerivationError } from "@dsh-forge/lib-path";
 import {
   createSettlementRepo,
   FixRootResolutionError,
+  type RuntimeEvidence,
   type SettlementEvidence,
   type SettlementEvidenceBlocked,
   type SettlementEvidenceSuccess,
@@ -38,12 +39,11 @@ import {
   DeliveryCommitRequiredError,
   FilesUnionMismatchError,
   EvidenceDebtCardAcRequiredError,
-  EvidenceDebtSpecNotE2eError,
   EvidenceDebtNotE2eObservableError,
-  IntegrationEvidenceRequiredError,
+  EvidenceDebtSpecNotE2eError,
+  EvidenceTierNotInArtifactsError,
   FixTaskAcRequiredError,
   ReasonRequiredError,
-  RuntimeEvidenceConflictError,
   RuntimeEvidenceRequiredError,
   SummaryRequiredError,
   TestEvidenceRequiredError,
@@ -191,31 +191,27 @@ async function deriveRecurrenceAdvisories(deps: TasksVerbDeps, input: SubmitTask
 
 export type { TasksVerbDeps };
 
-/** 机械⑤强制域判定（词表正本 = @dsh-forge/lib-api/delivery-tiers 六值；豁免档 = function / chore / docs）。 */
-const RUNTIME_EXEMPT_TIERS = new Set(["function", "chore", "docs"]);
-
-/** e2e 可观察档（真机取证或欠账）与集成档（集成测试证据，不可欠账） */
+/**
+ * 交付档位结算门词表（design「交付档位统一」§4）：e2e 档 = 真机取证或欠账（机械门只判
+ * 证据在场与否）；internal-api 档 = evidence.tiers.integration 非空；function 档 =
+ * evidence.tiers.unit 非空；chore / docs / 未声明不设门。门内不含任何测试文件名模式。
+ */
 const E2E_TIERS = ["ui", "public-api"] as const;
-const INTEGRATION_TIERS = ["internal-api"] as const;
 
-export function requiresRuntimeAssemblyEvidence(faces: readonly string[]): boolean {
-  return normalizeTiers(faces).some((tier) => !RUNTIME_EXEMPT_TIERS.has(tier));
+/** e2e 档判定（六值归一后判） */
+function isE2eTier(tier: string): boolean {
+  return (E2E_TIERS as readonly string[]).includes(tier);
 }
 
-/** 取证档位（测试金字塔）：e2e = 真机取证或欠账；integration = 集成测试证据，不可欠账 */
+/** 取证档位（settle.ts 债务卡派生消费——结算门本体已改逐档谓词，此处仅作档位投影保留） */
 export type EvidenceTier = "e2e" | "integration" | "exempt" | "undeclared";
 
 export function evidenceTierOf(faces: readonly string[] | undefined): EvidenceTier {
   if (faces === undefined) return "undeclared";
   const normalized = normalizeTiers(faces);
-  if (normalized.some((tier) => (E2E_TIERS as readonly string[]).includes(tier))) return "e2e"; // 多面从严
-  if (normalized.some((tier) => (INTEGRATION_TIERS as readonly string[]).includes(tier))) return "integration";
+  if (normalized.some(isE2eTier)) return "e2e"; // 多档从严
+  if (normalized.includes("internal-api")) return "integration";
   return "exempt";
-}
-
-/** 集成测试路径形判定（按命名落位——*.integration.test.ts / .tsx） */
-export function isIntegrationTestPath(path: string): boolean {
-  return /\.integration\.test\.tsx?$/.test(path.trim().replace(/\\/g, "/"));
 }
 
 /**
@@ -247,7 +243,15 @@ function buildEvidence(input: SubmitTaskInput): SettlementEvidence {
     ...(input.coverage !== undefined ? { coverage: input.coverage } : {}),
     ...(input.notes !== undefined ? { notes: input.notes } : {}),
     ...(input.facets !== undefined ? { [FACETS_KEY]: input.facets } : {}),
-    ...(input.runtimeEvidence !== undefined ? { runtimeEvidence: input.runtimeEvidence } : {}),
+    ...(input.runtimeEvidence !== undefined
+      ? {
+          // tiers 缺省的组落库归空（RuntimeEvidence 终态两组齐备）
+          runtimeEvidence: {
+            ...input.runtimeEvidence,
+            tiers: { integration: input.runtimeEvidence.tiers?.integration ?? [], unit: input.runtimeEvidence.tiers?.unit ?? [] },
+          },
+        }
+      : {}),
     ...(input.blockClassification !== undefined ? { blockClassification: input.blockClassification } : {}),
   };
   const hasFields = Object.keys(fields).length > 0;
@@ -335,11 +339,7 @@ export interface SubmitTaskInput {
   readonly evidenceDebt?: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string };
   /** 运行期装配面声明（submit_task 入参 facets 已退役——字段仅为快照基准输入保留，门判读不消费） */
   readonly facets?: readonly string[];
-  readonly runtimeEvidence?: {
-    readonly face: string;
-    readonly artifacts: readonly string[];
-    readonly note?: string;
-  };
+  readonly runtimeEvidence?: RuntimeEvidence;
   /** 发起会话（审计归因——可缺省落 NULL） */
   readonly sessionId?: string;
 }
@@ -381,30 +381,37 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
     if (input.result === "success" && (input.summary ?? "").trim() === "") {
       throw new SummaryRequiredError({ verb: "submitTask" });
     }
+    // ②a''' 结算门形状①（design「交付档位统一」§4——校验顺序第一层）：evidence 形状
+    //    （artifacts 盘上在场由工具层先行核验）——tiers 缺省的组视为空；tiers 内路径必须
+    //    出现在 artifacts 中，违反报 ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS。
+    if (input.result === "success" && input.runtimeEvidence !== undefined) {
+      const listed = new Set(input.runtimeEvidence.artifacts);
+      const outside = [...(input.runtimeEvidence.tiers?.integration ?? []), ...(input.runtimeEvidence.tiers?.unit ?? [])].filter(
+        (p) => !listed.has(p),
+      );
+      if (outside.length > 0) {
+        throw new EvidenceTierNotInArtifactsError({ paths: outside, artifacts: input.runtimeEvidence.artifacts });
+      }
+    }
     // ②a' evidence_debt spec 形门（bug 82e26739——欠账申报不得以 vitest 单测/源码文件充当
-    //    待验证 spec；success 结算入参校验，拒写不落库）
+    //    待验证 spec；success 结算入参校验，拒写不落库）。校验顺序②：e2e 档无 evidence 时
+    //    校验 evidence_debt。
     if (input.result === "success" && input.evidenceDebt !== undefined) {
       const notE2e = input.evidenceDebt.specs.filter((s) => !isE2eJourneySpecPath(s));
       if (notE2e.length > 0) {
         throw new EvidenceDebtSpecNotE2eError({ specs: notE2e });
       }
     }
-    // ②a'' 取证档位门（bug 5e255d63——无 e2e 可观察面的集成面不走 e2e 欠账）：
-    //    集成面申报 evidence_debt = 派生出的债务卡按构造不可达（无 UI 可断言），拒写；
-    //    集成面的 evidence 必须指向按命名落位的集成测试。
-    const definitionTiers = taskTiersOf(row);
-    const evidenceTier = evidenceTierOf(definitionTiers);
-    const integrationFaces = (definitionTiers ?? []).filter((f) => !RUNTIME_EXEMPT_TIERS.has(f.trim().toLowerCase()));
-    if (input.result === "success" && evidenceTier === "integration" && input.evidenceDebt !== undefined) {
-      throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: integrationFaces });
-    }
+    // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：
+    //    卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
+    const definitionTiers = normalizeTiers(taskTiersOf(row) ?? []);
     if (
       input.result === "success" &&
-      evidenceTier === "integration" &&
-      input.runtimeEvidence !== undefined &&
-      !input.runtimeEvidence.artifacts.some(isIntegrationTestPath)
+      input.evidenceDebt !== undefined &&
+      definitionTiers.length > 0 &&
+      !definitionTiers.some(isE2eTier)
     ) {
-      throw new IntegrationEvidenceRequiredError({ taskRef: input.taskRef, artifacts: input.runtimeEvidence.artifacts });
+      throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: definitionTiers });
     }
 
     // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
@@ -472,23 +479,20 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         throw new TestEvidenceRequiredError({ acceptanceCriteria });
       }
 
-      // ②g 强制域取证声明门（判据 = 任务定义 tiers 列，submit_task 入参 facets 已退役——
-      //   task-tools-card-query Goal #2）：任务定义 tiers 命中运行期装配面 ∧ 取证/债务均缺席 → 拒；
-      //   列为空（NULL = 未声明存量卡，迁移不回填）或全为豁免档 → 不设门。
-      if (input.runtimeEvidence !== undefined && input.evidenceDebt !== undefined) {
-        throw new RuntimeEvidenceConflictError({ verb: "submitTask" });
-      }
-      if (
-        definitionTiers !== undefined &&
-        requiresRuntimeAssemblyEvidence(definitionTiers) &&
-        input.runtimeEvidence === undefined &&
-        input.evidenceDebt === undefined
-      ) {
-        // 非豁免档明细随错误带回（错误信息四要素：命中的非豁免 tiers + 按档改法）
-        throw new RuntimeEvidenceRequiredError({
-          faces: definitionTiers.filter((f) => !RUNTIME_EXEMPT_TIERS.has(f.trim().toLowerCase())),
-          tier: evidenceTier === "integration" ? "integration" : "e2e",
-        });
+      // ②g 结算门逐档核对（design「交付档位统一」§4——校验顺序第三层，多档为「且」）：
+      //   ui / public-api → evidence 或 evidence_debt 在场即满足（机械门只判证据在场与否，
+      //   不判证据内容）；internal-api → evidence.tiers.integration 非空；function →
+      //   evidence.tiers.unit 非空；chore / docs / 档位为空不设门。逐档收集未满足档位，
+      //   一条错误报齐。evidence 与 evidence_debt 可并存（debt 覆盖 e2e 档）。
+      const ev = input.runtimeEvidence;
+      const unmetTiers = definitionTiers.filter((tier) => {
+        if (isE2eTier(tier)) return ev === undefined && input.evidenceDebt === undefined;
+        if (tier === "internal-api") return !(ev !== undefined && (ev.tiers?.integration?.length ?? 0) > 0);
+        if (tier === "function") return !(ev !== undefined && (ev.tiers?.unit?.length ?? 0) > 0);
+        return false;
+      });
+      if (unmetTiers.length > 0) {
+        throw new RuntimeEvidenceRequiredError({ faces: unmetTiers });
       }
     }
 

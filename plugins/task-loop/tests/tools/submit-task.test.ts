@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { assertObjectJsonSchema, assertSupportedJsonSchema, ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { BlockClassificationRequiredError } from "../../host/domain/tasks/errors.js";
-import { INTEGRATION_TEST_SUFFIX } from "../../shared/contract-constants.js";
 import { acResultsOf, blockedOf, createSubmitTaskTool, filesUnionOf, gateOf } from "../../host/tools/submit-task.js";
 import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
 
@@ -241,17 +240,19 @@ describe("files 对象（created/modified/removed → 有序并集去 removed）
   });
 });
 
-describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
-  it("同时出现即拒", async () => {
-    seedInProgress(null);
-    await expect(
-      exec({
-        result: "success",
-        summary: "done",
-        evidence: { face: "ui", artifacts: ["a.png"] },
-        evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
-      }),
-    ).rejects.toThrow(/mutually exclusive/);
+describe("evidence / evidence_debt（可并存 + artifacts 在场性）", () => {
+  it("并存走通：debt 覆盖 e2e 档，evidence.tiers 承载集成/单元测试路径", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "redesign-coexist-"));
+    const unit = join(dir, "probe.test.ts");
+    writeFileSync(unit, "it('x', () => {});", "utf8");
+    seedInProgress(null, "coding-feature", "1", ["ui", "pure-logic"]);
+    const r = await exec({
+      result: "success",
+      summary: "done",
+      evidence: { face: "ui", artifacts: [unit], tiers: { unit: [unit] } },
+      evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
+    });
+    expect(r.status).toBe("completed");
   });
 
   it("evidence 半形拒（face 无 artifacts / artifacts 空）", async () => {
@@ -300,79 +301,145 @@ describe("evidence / evidence_debt（互斥 + artifacts 在场性）", () => {
   });
 });
 
-describe("bug 5e255d63 · 取证档位（e2e 可观察面 / 集成面——按测试金字塔分层）", () => {
-  /** 临时目录内落一份按命名落位的集成测试文件（在场性门靶） */
-  function integrationTestOnDisk(): string {
-    const dir = mkdtempSync(join(tmpdir(), "evidence-tier-"));
-    const file = join(dir, "probe.integration.test.ts");
-    writeFileSync(file, "it('x', () => {});", "utf8");
+describe("交付档位结算门（design §4——校验顺序 ①形状 ②e2e 欠账 ③逐档非空）", () => {
+  /** 临时目录内落一份盘上在场的证据文件（在场性门靶） */
+  function fileOnDisk(name: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "tier-gate-"));
+    const file = join(dir, name);
+    writeFileSync(file, "x", "utf8");
     return file;
   }
 
-  it("集成面（api）无 evidence 无 debt：强制域门保留 → ERR_RUNTIME_EVIDENCE_REQUIRED", async () => {
-    seedInProgress(null, "coding-feature", "1", ["api"]);
-    await expect(exec({ result: "success", summary: "done" })).rejects.toMatchObject({ code: "ERR_RUNTIME_EVIDENCE_REQUIRED" });
-  });
-
-  it("集成面（api）申报 evidence_debt → 拒写 ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE（无 e2e 可观察面不派债务卡）", async () => {
-    seedInProgress(null, "coding-feature", "1", ["api"]);
-    let msg = "";
+  async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string }> {
     try {
-      await exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } });
+      await p;
     } catch (e) {
-      msg = (e as Error).message;
+      return e as Error & { code?: string };
     }
-    expect(msg).toContain("integration-tier tiers only: [api]");
-    expect(msg).toContain("attach evidence instead");
-    expect(msg).toContain(INTEGRATION_TEST_SUFFIX);
-  });
+    throw new Error("expected rejection but settled successfully");
+  }
 
-  it("集成面（api）evidence.artifacts 不含 *.integration.test.ts（仅普通单测/日志）→ 拒写 ERR_INTEGRATION_EVIDENCE_REQUIRED", async () => {
+  it("① 形状：tiers 内路径不在 artifacts → 拒写 ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS", async () => {
     seedInProgress(null, "coding-feature", "1", ["api"]);
-    const dir = mkdtempSync(join(tmpdir(), "evidence-tier-"));
-    const unit = join(dir, "probe.test.ts");
-    const log = join(dir, "run-output.log");
-    writeFileSync(unit, "it('x', () => {});", "utf8");
-    writeFileSync(log, "passed", "utf8");
-    let msg = "";
-    try {
-      await exec({ result: "success", summary: "done", evidence: { face: "api", artifacts: [unit, log] } });
-    } catch (e) {
-      msg = (e as Error).message;
-    }
-    expect(msg).toContain(`expected at least one evidence.artifacts entry to be an integration test (${INTEGRATION_TEST_SUFFIX}ts`);
-    expect(msg).toContain("got none among [");
+    const present = fileOnDisk("probe.integration.test.ts");
+    const outside = join(tmpdir(), `tier-gate-not-listed-${process.pid}.integration.test.ts`);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [present], tiers: { integration: [outside] } } }),
+    );
+    expect(err.code).toBe("ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS");
+    expect(err.message).toContain(outside);
   });
 
-  it("集成面（api）evidence.artifacts 含盘上在场的 *.integration.test.ts → 结算成功", async () => {
+  it("① 形状：tiers 缺省的组视为空——集成档 evidence 无 tiers.integration → ③ 逐档门拒（不误报形状）", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [fileOnDisk("run.log")] } }),
+    );
+    expect(err.code).toBe("ERR_RUNTIME_EVIDENCE_REQUIRED");
+    expect(err.message).toContain("未满足档位: [internal-api]");
+  });
+
+  it("校验顺序：① 形状先于 ② 欠账——tiers 越界与伪 debt 并存时报形状错", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    const present = fileOnDisk("probe.integration.test.ts");
+    const outside = join(tmpdir(), `tier-gate-order-${process.pid}.integration.test.ts`);
+    const err = await rejectionOf(
+      exec({
+        result: "success",
+        summary: "done",
+        evidence: { face: "ui", artifacts: [present], tiers: { integration: [outside] } },
+        evidence_debt: { suite: "e2e", specs: ["plugins/task-loop/tests/tools/submit-task.test.ts"] },
+      }),
+    );
+    expect(err.code).toBe("ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS");
+  });
+
+  it("② 欠账只对 e2e 档开放：internal-api 档申报 debt → 拒写 ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE", async () => {
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+    );
+    expect(err.code).toBe("ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE");
+    expect(err.message).toContain("internal-api");
+  });
+
+  it("② 同上：legacy mq 档换算后同拒", async () => {
+    seedInProgress(null, "coding-feature", "1", ["mq"]);
+    await expect(
+      exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+    ).rejects.toMatchObject({ code: "ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE" });
+  });
+
+  it("③ internal-api：tiers.integration 非空（路径取自 artifacts、盘上在场）→ 结算成功", async () => {
     const id = seedInProgress(null, "coding-feature", "1", ["api"]);
-    const file = integrationTestOnDisk();
+    const file = fileOnDisk("probe.integration.test.ts");
     const r = await exec({
       result: "success",
       summary: "done",
-      evidence: { face: "api", artifacts: [file], note: "宿主内集成测试" },
+      evidence: { face: "ui", artifacts: [file], tiers: { integration: [file] }, note: "进程内集成测试" },
     });
+    expect(r.status).toBe("completed");
+    const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
+    const evidence = JSON.parse(row.evidence_json) as {
+      fields?: { runtimeEvidence?: { face: string; artifacts: string[]; tiers?: { integration: string[]; unit: string[] } } };
+    };
+    expect(evidence.fields?.runtimeEvidence).toMatchObject({ face: "ui", tiers: { integration: [file], unit: [] } });
+  });
+
+  it("③ function：tiers.unit 非空才可结算；缺省 → 未满足档位 [function]", async () => {
+    seedInProgress(null, "coding-feature", "1", ["pure-logic"]);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [fileOnDisk("run.log")] } }),
+    );
+    expect(err.message).toContain("未满足档位: [function]");
+
+    const unit = fileOnDisk("probe.test.ts");
+    const r = await exec({
+      result: "success",
+      summary: "done",
+      evidence: { face: "ui", artifacts: [unit], tiers: { unit: [unit] } },
+    });
+    expect(r.status).toBe("completed");
+  });
+
+  it("③ 多档为「且」：ui + function 只满足 debt（覆盖 ui）→ 错误点名 function 不点 ui", async () => {
+    seedInProgress(null, "coding-feature", "1", ["ui", "pure-logic"]);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+    );
+    expect(err.code).toBe("ERR_RUNTIME_EVIDENCE_REQUIRED");
+    expect(err.message).toContain("未满足档位: [function]");
+    expect(err.message).not.toContain("未满足档位: [ui");
+  });
+
+  it("③ 多档为「且」：ui + internal-api，debt 覆盖 ui 档但 integration 仍须非空", async () => {
+    seedInProgress(null, "coding-feature", "1", ["ui", "api"]);
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+    );
+    expect(err.message).toContain("未满足档位: [internal-api]");
+  });
+
+  it("③ e2e 档机械门只判证据在场与否，不判证据内容：ui 档 evidence 无 tiers → 结算成功", async () => {
+    const id = seedInProgress(null, "coding-feature", "1", ["ui"]);
+    const shot = fileOnDisk("walk.png");
+    const r = await exec({ result: "success", summary: "done", evidence: { face: "ui", artifacts: [shot] } });
     expect(r.status).toBe("completed");
     expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "completed" });
   });
 
-  it("多面从严：api + ui 按 e2e 档处理——申报 evidence_debt 照常放行（集成面的拒写不生效）", async () => {
-    seedInProgress(null, "coding-feature", "1", ["api", "ui"]);
-    const r = await exec({
-      result: "success",
-      summary: "done",
-      evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] },
-    });
+  it("只含 chore / docs 档不设门：plain success 直通", async () => {
+    const id = seedInProgress(null, "coding-feature", "1", ["chore"]);
+    const r = await exec({ result: "success", summary: "done" });
     expect(r.status).toBe("completed");
+    expect(h.db.prepare(`SELECT task_status FROM task_tasks WHERE id = ?`).get(id)).toMatchObject({ task_status: "completed" });
   });
 
-  it("集成面（mq / cron / db-migration）同档：申报 evidence_debt 拒写", async () => {
-    for (const [i, facet] of ["mq", "cron", "db-migration"].entries()) {
-      seedInProgress(null, "coding-feature", String(i + 2), [facet]);
-      await expect(
-        exec({ local_id: String(i + 2), result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
-      ).rejects.toMatchObject({ code: "ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE" });
-    }
+  it("evidence.face 值域收窄为 ui | public-api：schema enum 承担", async () => {
+    seedInProgress(null);
+    await expect(
+      exec({ result: "success", summary: "done", evidence: { face: "api", artifacts: [fileOnDisk("x.log")] } }),
+    ).rejects.toThrow(ToolArgsError);
   });
 });
 
@@ -439,13 +506,24 @@ describe("schema 形状（对象逐键类型+说明；enum 与上下界进 schem
     expect((p["ac_results"] as unknown as { items: { type: string } }).items.type).toBe("object");
   });
 
-  it("result 与 blocked.kind 取值进 enum；gate.coverage 为 number 且无上下界（0–1 越界由执行点拒）", () => {
+  it("result 与 blocked.kind 取值进 enum；evidence.face 值域收窄为 ui | public-api；gate.coverage 无上下界（0–1 越界由执行点拒）", () => {
     const p = params();
     expect(p["result"]?.enum).toEqual(["success", "blocked"]);
     expect((p["blocked"]?.properties as Record<string, { enum?: string[] }> | undefined)?.["kind"]?.enum).toEqual(["new-problem", "same-family-recurrence"]);
+    expect((p["evidence"]?.properties as Record<string, { enum?: string[] }> | undefined)?.["face"]?.enum).toEqual(["ui", "public-api"]);
     expect(p["gate"]?.properties?.["coverage"]).toMatchObject({ type: "number" });
     expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("minimum");
     expect(p["gate"]?.properties?.["coverage"]).not.toHaveProperty("maximum");
+  });
+
+  it("evidence.tiers 进 schema：integration / unit 两组路径数组", () => {
+    const p = params();
+    const tiers = (p["evidence"]?.properties as Record<string, { type: string; properties?: Record<string, { type: string; description?: string }> }> | undefined)?.["tiers"];
+    expect(tiers).toMatchObject({ type: "object" });
+    expect(tiers?.properties?.["integration"]?.type).toBe("array");
+    expect(tiers?.properties?.["unit"]?.type).toBe("array");
+    expect(typeof tiers?.properties?.["integration"]?.description).toBe("string");
+    expect(typeof tiers?.properties?.["unit"]?.description).toBe("string");
   });
 });
 
@@ -502,17 +580,32 @@ describe("description 与参数说明（不重复 schema；退役参数名不出
     }
   });
 
-  it("description 含九项内容：职责定位/条件必填/互斥/同给/ac_results 约定/artifacts 在场/debt 派生/代结算", () => {
+  it("description 含九项内容：职责定位/条件必填/并存语义/ac_results 约定/artifacts 在场/debt 派生/代结算", () => {
     const d = tool.description ?? "";
     expect(d).toContain("Submit the outcome of a claimed task");
     expect(d).toContain("result=success requires a one-line summary");
     expect(d).toContain("all-or-none");
-    expect(d).toContain("mutually exclusive");
+    expect(d).toContain("may be combined with evidence_debt");
     expect(d).toContain("same count and order as the task definition");
     expect(d).toContain("main agent may settle on behalf");
     expect(d).toContain("omitting ac_results counts as 0 items");
     expect(d).toContain("must exist on disk");
     expect(d).toContain("auto-creates a dependent test-run debt task");
+  });
+
+  it("结算门不含任何测试文件名模式：description 与全部参数说明不含 *.integration.test 等命名后缀", () => {
+    const texts: string[] = [tool.description ?? ""];
+    const walk = (node: unknown): void => {
+      if (typeof node !== "object" || node === null) return;
+      const n = node as Record<string, unknown>;
+      if (typeof n["description"] === "string") texts.push(n["description"]);
+      for (const child of Object.values(n["properties"] ?? {})) walk(child);
+      if (n["items"] !== undefined) walk(n["items"]);
+    };
+    walk(tool.parameters);
+    for (const text of texts) {
+      expect(text).not.toMatch(/integration\.test|\bspec\.ts\b/);
+    }
   });
 });
 
@@ -604,22 +697,27 @@ describe("错误信息四要素（参数路径 + 期望 + 实际 + 改法）", (
     expect(msg).toContain("archive the forensic artifacts");
   });
 
-  it("强制域缺证据（域动词错误——判据读任务定义 tiers 列）：命中的非豁免 tiers + 补 evidence / 声明 evidence_debt 两种改法", async () => {
+  it("逐档缺证据错误：未满足档位点名 + 按档改法（design §4 文案结构）", async () => {
     seedInProgress(null, "coding-feature", "1", ["ui", "docs"]);
-    await expect(exec({ result: "success", summary: "done" })).rejects.toThrow(
-      /hit non-exempt tiers: \[ui\](?!.*docs)/s,
-    );
-    seedInProgress(null, "coding-feature", "2", ["web-server"]);
     let msg = "";
+    try {
+      await exec({ result: "success", summary: "done" });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("未满足档位: [ui]");
+    expect(msg).toContain("真机 evidence 或 evidence_debt");
+    expect(msg).not.toContain("docs");
+
+    seedInProgress(null, "coding-feature", "2", ["api"]);
     try {
       await exec({ local_id: "2", result: "success", summary: "done" });
     } catch (e) {
       msg = (e as Error).message;
     }
-    expect(msg).toContain("evidence / evidence_debt — expected evidence or evidence_debt");
-    expect(msg).toContain("hit non-exempt tiers: [web-server]");
-    expect(msg).toContain("attach evidence");
-    expect(msg).toContain("declare evidence_debt");
+    expect(msg).toContain("未满足档位: [internal-api]");
+    expect(msg).toContain("补集成测试证据");
+    expect(msg).toContain("补单元测试证据");
   });
 
   it("域动词错误（summary 缺席 / gate.test 不足）同样四要素齐备", async () => {
