@@ -614,6 +614,30 @@ describe("/forge-schedule remove 分支（多选问询移除）", () => {
     expect(diagWarns.some((p) => (p as { event?: string }).event === "forge-schedule")).toBe(true);
   });
 
+  it("复检所选节点已不在链内（同链移除径）：整体拒绝、零事件（AC 二.9）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = removeAskFace({ selected: ["b"] });
+    const handler = createForgeScheduleHandler(removeDepsOf(openState, ask, {
+      chainOf: () => sequenceHandleOf([openState, { chainId: "chain-r", slugs: ["a", "c"], done: [], open: true }]),
+    }));
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "remove"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("编排已变化");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("复检编排已结束（问询期间链被 stop）：整体拒绝、零事件（AC 二.9）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = removeAskFace({ selected: ["b"] });
+    const handler = createForgeScheduleHandler(removeDepsOf(openState, ask, {
+      chainOf: () => sequenceHandleOf([openState, { chainId: "chain-r", slugs: ["a", "b", "c"], done: [], open: false }]),
+    }));
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "remove"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("编排已变化");
+    expect(appends).toHaveLength(0);
+  });
+
   it("链不结束时 remove 不触达任务循环任何停止面：写入路径只经 session.append（AC 二.13——deps 无停止依赖，类型面即边界）", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const ask = removeAskFace({ selected: ["b"] });
