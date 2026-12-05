@@ -244,7 +244,7 @@ function emitDiag(level, event, message, data = {}) {
 function observeHostProcesses() {
   const present = []
   for (const image of ['dsh-forge-dev.exe', 'dsh-forge.exe']) {
-    const r = spawnSync('tasklist', ['/FI', `IMAGENAME eq ${image}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' })
+    const r = spawnSync('tasklist', ['/FI', `IMAGENAME eq ${image}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true })
     const out = r.stdout ?? ''
     if (out.toLowerCase().includes(image.toLowerCase())) present.push(image)
   }

@@ -27,7 +27,8 @@ function killTree(child) {
 	if (process.platform === 'win32') {
 		try {
 			spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], {
-				stdio: 'ignore'
+				stdio: 'ignore',
+				windowsHide: true
 			});
 			return;
 		} catch {
@@ -61,7 +62,8 @@ function start(name, cmd, env = {}) {
 // （非 UTF-8/非法 JSON）在此即红，不再靠 tsc TS1287 雪崩或 electron 崩溃暴露。
 // 失败拦 dev（fail-loud：清单坏了后续构建产物不可信）。
 const manifestCheck = spawnSync(process.execPath, [join(ROOT, 'scripts', 'check-package-json.mjs')], {
-	stdio: 'inherit'
+	stdio: 'inherit',
+	windowsHide: true
 });
 if (manifestCheck.status !== 0) {
 	console.error('[dev] 包清单机检失败——先修复 package.json（node JSON 往返或 git 父本回写，禁非 UTF-8 文本替换）');
@@ -75,7 +77,8 @@ const ensureHostDist = spawnSync(
 	process.execPath,
 	[join(ROOT, 'scripts', 'ensure-host-dist.mjs')],
 	{
-		stdio: 'inherit'
+		stdio: 'inherit',
+		windowsHide: true
 	}
 );
 if (ensureHostDist.status !== 0) {
@@ -202,15 +205,15 @@ setTimeout(() => {
 		try {
 			const distDir = dirname(ELECTRON_EXE);
 			for (const target of [ELECTRON_EXE, distDir]) {
-				const acl = spawnSync('icacls', [target], { encoding: 'utf8' });
+				const acl = spawnSync('icacls', [target], { encoding: 'utf8', windowsHide: true });
 				const text = acl.stdout ?? '';
 				const poisoned = /(Everyone|Mandatory Label\\Low Mandatory Level):(?!\(I\))(?=[^:]*\(DENY\))|Mandatory Label\\Low Mandatory Level:(?!\(I\))/i.test(
 					text
 				);
 				if (poisoned) {
-					spawnSync('icacls', [target, '/remove:d', 'Everyone', 'Mandatory Label'], { stdio: 'inherit' });
+					spawnSync('icacls', [target, '/remove:d', 'Everyone', 'Mandatory Label'], { stdio: 'inherit', windowsHide: true });
 					if (target === ELECTRON_EXE) {
-						spawnSync('icacls', [target, '/setintegritylevel', 'M'], { stdio: 'inherit' });
+						spawnSync('icacls', [target, '/setintegritylevel', 'M'], { stdio: 'inherit', windowsHide: true });
 					}
 					console.warn(`[dev] electron ACL 解毒：${target}（摘除安装期显式 deny/低标签烙印，bug 5c830524）`);
 				}
@@ -227,7 +230,8 @@ setTimeout(() => {
 		process.execPath,
 		[join(ROOT, 'scripts', 'copy-preset-assets.mjs')],
 		{
-			stdio: 'inherit'
+			stdio: 'inherit',
+			windowsHide: true
 		}
 	);
 	if (copyPresets.status !== 0) {
@@ -301,7 +305,7 @@ setTimeout(() => {
 			spawnSync(comspec, ['/d', '/s', '/c', 'chcp 65001>nul'], { stdio: 'ignore', windowsHide: true }); // shell-spawn-exempt: chcp 设控制台代码页，无等价非壳形态
 		}
 	}
-	const p = spawn(electronSpawnExe, [HOST_DIR, ...healSwitches, ...extraArgs], {
+	const p = spawn(electronSpawnExe, [HOST_DIR, ...healSwitches, ...extraArgs], { // shell-spawn-exempt: 起的是 GUI 宿主本体——windowsHide 会连 Electron 首窗一起隐藏
 		stdio: 'inherit',
 		cwd: ROOT,
 		env: electronEnv
