@@ -136,16 +136,20 @@ describe('legacyTierToDeliveryTier 存量映射', () => {
   })
 
   it('spec 现行 tiers 4 值全部可换算', () => {
+    const EXPECTED_SPEC: Record<(typeof LEGACY_SPEC_TIERS)[number], DeliveryTier> = {
+      ui: 'ui',
+      api: 'internal-api',
+      'pure-logic': 'function',
+      docs: 'docs',
+    }
     for (const legacy of LEGACY_SPEC_TIERS) {
-      expect(legacyTierToDeliveryTier(legacy)).toBeDefined()
+      expect(legacyTierToDeliveryTier(legacy)).toBe(EXPECTED_SPEC[legacy])
     }
   })
 
   it('全部映射目标都在 DELIVERY_TIERS 内', () => {
     for (const legacy of LEGACY_TASK_LOOP_FACETS) {
-      const tier = legacyTierToDeliveryTier(legacy)
-      expect(tier).toBeDefined()
-      expect(DELIVERY_TIERS).toContain(tier!)
+      expect([...DELIVERY_TIERS], `${legacy} 映射目标不在词表内`).toContain(legacyTierToDeliveryTier(legacy))
     }
   })
 

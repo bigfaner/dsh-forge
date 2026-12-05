@@ -7,6 +7,12 @@
 //   type-only import（@deepseek-ai/dsh-agent-preset-registry，AGENTS §1.5），运行期零依赖。
 // - subagent-assemble.ts —— 子会话组装内核纯逻辑模块（persona 合成 / agentOptions 折叠族
 //   单源）；仅包内相对导入，零官方包导入、运行期零依赖。
+// - delivery-tiers.ts —— 交付档位词表正本（六值词表 + 含义表 + 存量映射换算，纯常量 +
+//   纯函数）；spec「改动范围」明定其落位 lib/api 单源，供 spec 与 task-loop 双方 import
+//   同一份档位词表；零 import、运行期零依赖。
+// - plugin-events.ts —— 插件间事件契约单源（forge/spec-tiers-query 类型化收发，纯函数）；
+//   spec「与插件间交互契约的关系」明定契约类型在 lib/api 单源，插件源码不写事件名字面量；
+//   仅包内相对导入，零官方包导入、运行期零依赖。
 // - tools/args.ts —— tool 入参防衍收窄共享原语（parseXxxArgs 族 + ToolArgsError，纯函数）。
 // - tools/doc-style.ts —— doc-style 系统提示段渲染单源（模板块文本合成纯函数）。
 // - tools/forge-paths.ts —— Spec 文档落盘路径派生单源（specDocRelPath 纯函数 + 常量）。
@@ -31,6 +37,8 @@ const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '.')
 const LOGIC_MODULES = [
   'tool-projection.ts',
   'subagent-assemble.ts',
+  'delivery-tiers.ts',
+  'plugin-events.ts',
   'tools/args.ts',
   'tools/doc-style.ts',
   'tools/forge-paths.ts',

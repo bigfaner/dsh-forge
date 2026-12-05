@@ -62,7 +62,7 @@ export const DELIVERY_TIER_MEANINGS: Record<DeliveryTier, DeliveryTierMeaning> =
  * 未登记值返回 undefined，由调用方决定丢弃或报错。
  */
 const LEGACY_TIER_MAP: Readonly<Record<string, DeliveryTier>> = {
-  // e2e faces 七值 → ui
+  // e2e faces 五值 → ui
   ui: 'ui',
   desktop: 'ui',
   'mobile-app': 'ui',
