@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 // 子进程壳包装扫描——Windows 上「包 cmd /c」与「shell 包装不隐藏窗口」会拉起可见的
-// cmd.exe 控制台窗口（长命令即黑窗常驻）。以下三类由本零依赖扫描器机械执行（入根 `pnpm lint`）：
+// cmd.exe 控制台窗口（长命令即黑窗常驻）。以下四类由本零依赖扫描器机械执行（入根 `pnpm lint`）：
 //   1. 禁包 cmd 壳：spawn/exec 族首实参为 cmd / cmd.exe / ComSpec，或执行字符串含
 //      `cmd /c`、`cmd /k`（含 .exe 变体）。
 //   2. shell 包装须隐藏窗口：spawn/exec 族调用的实参区内 `shell` 键取非 false 值时，同一
 //      实参区须带 `windowsHide: true`（Windows 上 shell 包装即 cmd.exe /d /s /c 包装）。
 //      实参区以调用括号配对界定——类型字面量、数据表、夹具字符串里的 `shell:` 不属调用实参，不判。
 //      选项对象经变量间接传入调用时不在实参区内，本规则不覆盖。
-//   3. 子进程启动须隐藏窗口：从 node:child_process 导入的函数（spawn、exec、execFile、fork
-//      及其 Sync 变体，含 as 改名），调用实参区须带 `windowsHide: true`——无控制台的父进程
-//      （宿主主进程）每启一个控制台程序即新建一个带窗口的控制台宿主。exec/execSync 自带
-//      cmd 壳，同受本规则约束。选项对象经变量间接传入时不在实参区内，本规则不覆盖。
-//      测试与 e2e 目录（tests/、test/、e2e/、*.test.*、*.spec.*）不在本规则范围——测试进程
-//      继承测试运行器的控制台，e2e 启动的应用窗口本就应可见。
+//   3. 子进程启动须隐藏窗口：child_process 的启动函数（spawn、exec、execFile、fork 及其 Sync
+//      变体）的调用实参区须带 `windowsHide: true`——无控制台的父进程（宿主主进程）每启一个
+//      控制台程序即新建一个带窗口的控制台宿主。覆盖三种导入形态：具名导入（含 as 改名）、
+//      默认导入（`import childProcess from 'node:child_process'`）与命名空间导入
+//      （`import * as cp`）后的成员调用。exec/execSync 自带 cmd 壳，同受本规则约束。
+//      选项对象经变量间接传入调用时不在实参区内，本规则一律判违规（严格口径：内联，或行尾豁免）。
+//      测试与 e2e 目录（tests/、test/、e2e/、*.test.*、*.spec.*）不在本规则与规则 4 范围——
+//      测试进程继承测试运行器的控制台，其子进程随之继承、不新开窗口（2026-12-06 实测零泄漏）；
+//      e2e 启动的应用窗口本就应可见。
 //      存量违规登记在 lints/lint-shell-spawn.baseline.json（文件级，只减不增：登记文件不再
 //      违规即报错，须删条目）。
+//   4. 禁 detached 子进程：启动调用的实参区 `detached` 取非 false 值即违规——detached 让子进程
+//      脱离父控制台，它此后每启一个控制台程序都各自新开窗口（外层 windowsHide 管不到孙进程）。
 // 豁免：行尾 `// shell-spawn-exempt: <理由>`（无等价非壳形态时使用，理由须就地写明）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
@@ -34,9 +39,17 @@ const MSG_HIDE =
   '[shell-spawn-lint] shell 包装须隐藏窗口：调用的 shell 选项取非 false 值时同一实参区须带 windowsHide: true（Windows 上 shell 包装即 cmd.exe 包装）'
 const MSG_CHILD_HIDE =
   '[shell-spawn-lint] 子进程启动须隐藏窗口：child_process 的 spawn/exec 族调用实参区须带 windowsHide: true（无控制台的父进程每启一个控制台程序即弹窗）'
+const MSG_DETACHED =
+  '[shell-spawn-lint] 禁 detached 子进程：detached 让子进程脱离父控制台，它此后每启一个控制台程序都各自新开窗口并可能残留 OpenConsole（确需独立进程组时行尾注 // shell-spawn-exempt: <理由>）'
 /** 从 node:child_process 导入的本地名：`import { a, b as c } from 'child_process'` 与 `const { a } = require(...)` */
 const RE_CP_IMPORT = /import\s*\{([^}]*)\}\s*from\s*(['"])(?:node:)?child_process\2/g
 const RE_CP_REQUIRE = /\{([^}]*)\}\s*=\s*require\(\s*(['"])(?:node:)?child_process\2\s*\)/g
+/** child_process 的默认/命名空间导入本地名：`import childProcess from 'node:child_process'`、`import * as cp from 'node:child_process'` */
+const RE_CP_NAMESPACE = /import\s+(?:(?<!\*\s)([A-Za-z_$][\w$]*)\s+|\*\s+as\s+([A-Za-z_$][\w$]*)\s+)from\s*(['"])(?:node:)?child_process\3/g
+/** child_process 导出的启动函数（含 Sync 变体） */
+const CP_FUNCS = 'spawn|exec|execFile|fork|spawnSync|execSync|execFileSync'
+/** 成员调用形态：`cp.spawn(`、`childProcess.execFileSync(` */
+const RE_DETACHED = /\bdetached\s*:\s*(?!\s*false\b)\S/
 /** 测试与 e2e 路径——规则 3 不判（测试目录，或文件名带 .test. / .spec. 的同目录测试） */
 const RE_TEST_PATH = /(?:^|\/)(?:tests?|e2e|__tests__)\//
 
@@ -110,6 +123,21 @@ export function stripForScan(text, keepStrings) {
   return out
 }
 
+/** 自开括号后起到配对闭括号止的下标（括号计数；未闭合返回 -1） */
+function matchBracket(code, open, openCh, closeCh) {
+  let depth = 0
+  const limit = Math.min(code.length, open + 2000)
+  for (let i = open; i < limit; i++) {
+    const ch = code[i]
+    if (ch === openCh) depth++
+    else if (ch === closeCh) {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
 /** 调用实参区：自开括号后起到配对闭括号止（括号计数；超长或未闭合时截断） */
 export function callArgRegions(code) {
   const out = []
@@ -117,20 +145,37 @@ export function callArgRegions(code) {
   let m
   while ((m = RE_CALL.exec(code)) !== null) {
     const open = m.index + m[0].length - 1
-    let depth = 0
-    let end = Math.min(code.length, open + 2000)
-    for (let i = open; i < Math.min(code.length, open + 2000); i++) {
-      const ch = code[i]
-      if (ch === '(') depth++
-      else if (ch === ')') {
-        depth--
-        if (depth === 0) {
-          end = i
-          break
-        }
-      }
-    }
-    out.push({ start: open + 1, end })
+    const end = matchBracket(code, open, '(', ')')
+    out.push({ start: open + 1, end: end < 0 ? Math.min(code.length, open + 2000) : end })
+  }
+  return out
+}
+
+/** child_process 的默认/命名空间导入本地名 */
+export function childProcessNamespaces(raw) {
+  const names = new Set()
+  RE_CP_NAMESPACE.lastIndex = 0
+  let m
+  while ((m = RE_CP_NAMESPACE.exec(raw)) !== null) {
+    const local = m[1] ?? m[2]
+    if (local !== undefined && !/^\btype\s/.test(m[0])) names.add(local)
+  }
+  return names
+}
+
+/** 指定被调表达式的调用实参区（规则 3 用——别名导入与命名空间成员调用不含 spawn/exec/fork 字样，不走 RE_CALL） */
+export function namedCallRegions(code, names, member = false) {
+  const out = []
+  if (names.size === 0) return out
+  const escaped = [...names].map((n) => n.replaceAll('$', '\\$')).join('|')
+  const re = member
+    ? new RegExp(`\\b(?:${escaped})\\.(?:${CP_FUNCS})\\s*\\(`, 'g')
+    : new RegExp(`\\b(${escaped})\\s*\\(`, 'g')
+  let m
+  while ((m = re.exec(code)) !== null) {
+    const open = m.index + m[0].length - 1
+    const end = matchBracket(code, open, '(', ')')
+    out.push({ start: open + 1, end: end < 0 ? Math.min(code.length, open + 2000) : end, callee: m[0].replace(/\s*\($/, '') })
   }
   return out
 }
@@ -151,32 +196,6 @@ export function childProcessLocals(raw) {
   return names
 }
 
-/** 指定被调名的调用实参区（规则 3 用——别名导入不含 spawn/exec/fork 字样，不走 RE_CALL） */
-export function namedCallRegions(code, names) {
-  const out = []
-  if (names.size === 0) return out
-  const re = new RegExp(`\\b(${[...names].map((n) => n.replaceAll('$', '\\$')).join('|')})\\s*\\(`, 'g')
-  let m
-  while ((m = re.exec(code)) !== null) {
-    const open = m.index + m[0].length - 1
-    let depth = 0
-    let end = Math.min(code.length, open + 2000)
-    for (let i = open; i < Math.min(code.length, open + 2000); i++) {
-      const ch = code[i]
-      if (ch === '(') depth++
-      else if (ch === ')') {
-        depth--
-        if (depth === 0) {
-          end = i
-          break
-        }
-      }
-    }
-    out.push({ start: open + 1, end, callee: m[1] })
-  }
-  return out
-}
-
 export function shellSpawnViolations(rel, raw) {
   const out = []
   const lines = raw.split('\n')
@@ -193,7 +212,6 @@ export function shellSpawnViolations(rel, raw) {
     }
   }
   const isTest = RE_TEST_PATH.test(rel) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel)
-  const cpLocals = isTest ? new Set() : childProcessLocals(raw)
   for (const { start, end } of callArgRegions(noStrings)) {
     const region = noStrings.slice(start, end)
     const hit = RE_SHELL.exec(region)
@@ -201,10 +219,20 @@ export function shellSpawnViolations(rel, raw) {
       out.push(`${rel}:${lineOf(start + hit.index)}: ${MSG_HIDE}`)
     }
   }
-  for (const { start, end } of namedCallRegions(noStrings, cpLocals)) {
+  // 规则 3 与规则 4 的启动调用实参区：具名导入（含 as 改名）+ 默认/命名空间导入的成员调用
+  const launchRegions = isTest
+    ? []
+    : [
+        ...namedCallRegions(noStrings, childProcessLocals(raw)),
+        ...namedCallRegions(noStrings, childProcessNamespaces(raw), true),
+      ]
+  for (const { start, end } of launchRegions) {
     const region = noStrings.slice(start, end)
-    if (!RE_HIDE.test(region) && !exempt(start)) {
+    if (exempt(start)) continue
+    if (!RE_HIDE.test(region)) {
       out.push(`${rel}:${lineOf(start)}: ${MSG_CHILD_HIDE}`)
+    } else if (RE_DETACHED.test(region) && !exempt(start + region.search(/\bdetached\b/))) {
+      out.push(`${rel}:${lineOf(start + region.search(/\bdetached\b/))}: ${MSG_DETACHED}`)
     }
   }
   return out
@@ -268,7 +296,7 @@ function main() {
     for (const e of errors) console.error('  ' + e)
     process.exit(1)
   }
-  console.log(`[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口）`)
+  console.log(`[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口 + 禁 detached 子进程）`)
 }
 
 const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)

@@ -124,6 +124,24 @@ const FIXTURES = [
     hidePass: true,
   },
   {
+    // 子进程启动须隐藏窗口：默认导入后的成员调用同样受约束（规则 3 原先只认具名导入）
+    path: 'plugins/forge/host/_lintneg_child_default_import_no_hide.ts',
+    code: `import childProcess from 'node:child_process'\nexport const r = () => childProcess.spawn('git', ['--version'], { stdio: 'pipe' })\n`,
+    shell: ['子进程启动须隐藏窗口'],
+  },
+  {
+    // 禁 detached 子进程：即便带 windowsHide，detached 仍让子进程脱离父控制台
+    path: 'plugins/forge/host/_lintneg_child_detached.ts',
+    code: `import * as cp from 'node:child_process'\nexport const r = () => cp.spawn('node', ['x.mjs'], { windowsHide: true, detached: true, stdio: 'ignore' })\n`,
+    shell: ['禁 detached 子进程'],
+  },
+  {
+    // 正样例：命名空间导入的成员调用带 windowsHide: true、不带 detached 即放行
+    path: 'plugins/forge/host/_lintpos_child_namespace_hide.ts',
+    code: `import * as cp from 'node:child_process'\nexport const r = () => cp.execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true })\n`,
+    hidePass: true,
+  },
+  {
     // 正样例：行尾 dsw-raw 豁免（块注释剥离不吞判据——2.7 修复的行为 pin）
     path: 'apps/web/src/styles/_lintpos_raw_exempt.css',
     code: `.x { padding: 6px; /* dsw-raw 自测豁免：官方行语言刻度 */ gap: 4px; }\n`,
