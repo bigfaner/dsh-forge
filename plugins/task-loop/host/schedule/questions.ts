@@ -62,6 +62,9 @@ export interface ScheduleQuestionsDeps {
 /** 多选问询 id（answers 回读键） */
 export const SPEC_SELECTION_QUESTION_ID = "forge-schedule-spec-selection";
 
+/** remove 问询 id（独立问询 id——answers 回读键） */
+export const REMOVE_SELECTION_QUESTION_ID = "forge-schedule-remove-selection";
+
 /**
  * 排列纯函数（单测锚）：roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后；
  * 组内按列表既有序稳定（index 决胜显式稳定，不依赖排序实现稳定性）。
@@ -133,6 +136,19 @@ export async function candidateSpecOptions(
   return { kind: "candidates", options: orderSpecOptions(options) };
 }
 
+/**
+ * remove 候选纯函数（单测锚）：链内且待执行——不是当前链头、不在 done 里；
+ * 链头由 done 推导（chainHeadOf 同口径）。按编排顺序原样排列，不分组、不过
+ * orderSpecOptions（AC 二.3/4）。零副作用：不改动入参。
+ */
+export function removableSlugsOf(state: {
+  readonly slugs: readonly string[];
+  readonly done: readonly string[];
+}): string[] {
+  const head = state.slugs.find((slug) => !state.done.includes(slug)) ?? null;
+  return state.slugs.filter((slug) => slug !== head && !state.done.includes(slug));
+}
+
 /** 用户取消判别（escalation-ask isAskAborted 同判据——防双实现漂移的镜像口径） */
 function isAskAborted(cause: unknown): boolean {
   const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
@@ -147,31 +163,21 @@ export type SpecSelectionOutcome =
   | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly reason: string };
 
-/**
- * 多选问询收束：候选过滤 + 分组排列 → 问询项（multiSelect 标记 + 排列序选项）→ 全量
- * selected 收束——slugs 跟随分组排列（编排的执行顺序跟随排列，与点选序无关）。
- * 候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；通道故障 = failed。
- */
-export async function askSpecSelection(
-  deps: ScheduleQuestionsDeps,
-  input: { readonly cwd: string; readonly ask: MultiSelectAskFace["ask"]; readonly agent?: unknown; readonly signal?: AbortSignal },
-): Promise<SpecSelectionOutcome> {
-  const candidates = await candidateSpecOptions(deps, input.cwd);
-  if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
-  if (candidates.options.length === 0) return { kind: "empty" };
-  const question = {
-    id: SPEC_SELECTION_QUESTION_ID,
-    header: "编排建链",
-    question: "选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）",
-    detail: candidates.options
-      .map((o) => {
-        const linked = o.roadmapTitle !== null && o.milestoneSeq !== null ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}` : "未挂链";
-        return `- ${o.slug}（${linked}）`;
-      })
-      .join("\n"),
-    multiSelect: true,
-    options: candidates.options.map((o) => ({ label: o.slug, description: o.roadmapTitle !== null && o.milestoneSeq !== null ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}` : "未挂链" })),
-  };
+/** 问询应答的选中 label 读回（answers 按 id 定位 + string 过滤——两问询收束共用） */
+function selectedLabelsOf(answer: unknown, questionId: string): readonly string[] {
+  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown }[] } | undefined)?.answers?.find(
+    (entry) => entry?.id === questionId,
+  );
+  return Array.isArray(item?.selected)
+    ? (item.selected as unknown[]).filter((s): s is string => typeof s === "string")
+    : [];
+}
+
+/** 问询投递 + 应答读回（取消/通道故障收束——两问询共用） */
+async function askAndReadSelected(
+  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly multiSelect?: boolean; readonly options?: readonly { readonly label: string; readonly description?: string }[] },
+  input: { readonly ask: MultiSelectAskFace["ask"]; readonly agent?: unknown; readonly signal?: AbortSignal },
+): Promise<{ readonly kind: "selected"; readonly selected: readonly string[] } | { readonly kind: "cancelled" } | { readonly kind: "failed"; readonly reason: string }> {
   let answer: unknown;
   try {
     answer = await input.ask({
@@ -184,14 +190,66 @@ export async function askSpecSelection(
     const reason = cause instanceof Error ? cause.message : String(cause);
     return { kind: "failed", reason: reason === "" ? "问询通道异常" : reason };
   }
-  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown }[] } | undefined)?.answers?.find(
-    (entry) => entry?.id === SPEC_SELECTION_QUESTION_ID,
-  );
-  const selected = Array.isArray(item?.selected)
-    ? (item.selected as unknown[]).filter((s): s is string => typeof s === "string")
-    : [];
-  if (selected.length === 0) return { kind: "none-selected" };
+  return { kind: "selected", selected: selectedLabelsOf(answer, question.id) };
+}
+
+/**
+ * 多选问询收束（建链）：候选过滤 + 分组排列 → 问询项（multiSelect 标记 + 排列序选项）→ 全量
+ * selected 收束——slugs 跟随分组排列（编排的执行顺序跟随排列，与点选序无关）。
+ * 候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；通道故障 = failed。
+ */
+export async function askSpecSelection(
+  deps: ScheduleQuestionsDeps,
+  input: { readonly cwd: string; readonly ask: MultiSelectAskFace["ask"]; readonly agent?: unknown; readonly signal?: AbortSignal },
+): Promise<SpecSelectionOutcome> {
+  const candidates = await candidateSpecOptions(deps, input.cwd);
+  if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
+  if (candidates.options.length === 0) return { kind: "empty" };
+  const linkedOf = (o: ForgeSpecOption): string =>
+    o.roadmapTitle !== null && o.milestoneSeq !== null ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}` : "未挂链";
+  const question = {
+    id: SPEC_SELECTION_QUESTION_ID,
+    header: "编排建链",
+    question: "选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）",
+    detail: candidates.options.map((o) => `- ${o.slug}（${linkedOf(o)}）`).join("\n"),
+    multiSelect: true,
+    options: candidates.options.map((o) => ({ label: o.slug, description: linkedOf(o) })),
+  };
+  const outcome = await askAndReadSelected(question, input);
+  if (outcome.kind !== "selected") return outcome;
+  if (outcome.selected.length === 0) return { kind: "none-selected" };
   // slugs 跟随分组排列：按排列序过滤出被选中的候选（点选序不参与执行顺序）
-  const chosen = candidates.options.filter((o) => selected.includes(o.slug)).map((o) => o.slug);
+  const chosen = candidates.options.filter((o) => outcome.selected.includes(o.slug)).map((o) => o.slug);
+  return { kind: "selected", slugs: chosen };
+}
+
+/**
+ * 多选问询收束（remove）：选项 = 链内全部待执行节点（removableSlugsOf——编排顺序原样、
+ * 不分组），独立问询 id（REMOVE_SELECTION_QUESTION_ID）。候选空 = empty（不发起问询）；
+ * 应答零选中 = none-selected；取消 = cancelled；通道故障 = failed；slugs 跟随编排顺序
+ * （点选序不参与移除序——整体拒绝语义无需顺序，回执按编排序展示）。
+ */
+export async function askNodeRemovalSelection(
+  input: {
+    readonly state: { readonly slugs: readonly string[]; readonly done: readonly string[] };
+    readonly ask: MultiSelectAskFace["ask"];
+    readonly agent?: unknown;
+    readonly signal?: AbortSignal;
+  },
+): Promise<SpecSelectionOutcome> {
+  const candidates = removableSlugsOf(input.state);
+  if (candidates.length === 0) return { kind: "empty" };
+  const question = {
+    id: REMOVE_SELECTION_QUESTION_ID,
+    header: "编排移除",
+    question: "选择要从编排链移除的节点（可多选；链头与已收口节点不可移除）",
+    detail: candidates.map((slug) => `- ${slug}`).join("\n"),
+    multiSelect: true,
+    options: candidates.map((slug) => ({ label: slug })),
+  };
+  const outcome = await askAndReadSelected(question, input);
+  if (outcome.kind !== "selected") return outcome;
+  if (outcome.selected.length === 0) return { kind: "none-selected" };
+  const chosen = candidates.filter((slug) => outcome.selected.includes(slug));
   return { kind: "selected", slugs: chosen };
 }

@@ -5,9 +5,12 @@
 // 替身只落测试目录：forgeSpecs 窄面桩 + ask face 桩。
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  REMOVE_SELECTION_QUESTION_ID,
   SPEC_SELECTION_QUESTION_ID,
   candidateSpecOptions,
   askSpecSelection,
+  askNodeRemovalSelection,
+  removableSlugsOf,
   orderSpecOptions,
   type ForgeSpecOption,
   type ForgeSpecsQuestionFace,
@@ -347,5 +350,58 @@ describe("/forge-schedule 空输入 → 多选问询建链", () => {
     const result = await invoke(handler, agentFace(sessionFace([]), []));
     expect(result.kind).toBe("success");
     expect(result.text).toContain("尚未启用");
+  });
+});
+
+// ─────────────────────────── remove 候选与问询收束 ───────────────────────────
+
+describe("removableSlugsOf 候选纯函数", () => {
+  it("链内待执行节点按编排顺序原样排列；链头与 done 节点剔除", () => {
+    const slugs = removableSlugsOf({ slugs: ["a", "b", "c", "d"], done: ["b", "d"] });
+    expect(slugs).toEqual(["c"]); // head = a（首个未收口）
+  });
+
+  it("无 done（done 空）：只剔链头", () => {
+    expect(removableSlugsOf({ slugs: ["a", "b", "c"], done: [] })).toEqual(["b", "c"]);
+  });
+
+  it("全收口或单节点链：候选为空（不过问询）", () => {
+    expect(removableSlugsOf({ slugs: ["a", "b"], done: ["a", "b"] })).toEqual([]);
+    expect(removableSlugsOf({ slugs: ["a"], done: [] })).toEqual([]);
+    expect(removableSlugsOf({ slugs: [], done: [] })).toEqual([]);
+  });
+});
+
+describe("askNodeRemovalSelection 移除问询收束", () => {
+  it("独立问询 id + multiSelect；选项=候选、按编排顺序；选中序无关（slugs 跟随编排顺序）", async () => {
+    const ask = askFace({ selected: ["c", "b"] });
+    const outcome = await askNodeRemovalSelection({
+      state: { slugs: ["a", "b", "c"], done: [] },
+      ask: ask.ask,
+    });
+    expect(ask.requests).toHaveLength(1);
+    const question = (ask.requests[0] as { questions: { id: string; multiSelect?: boolean; options: { label: string }[] }[] }).questions[0]!;
+    expect(question.id).toBe(REMOVE_SELECTION_QUESTION_ID);
+    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID);
+    expect(question.multiSelect).toBe(true);
+    expect(question.options.map((o) => o.label)).toEqual(["b", "c"]);
+    expect(outcome).toEqual({ kind: "selected", slugs: ["b", "c"] });
+  });
+
+  it("候选空 = empty（不发起问询）", async () => {
+    const ask = askFace({});
+    const outcome = await askNodeRemovalSelection({ state: { slugs: ["a"], done: [] }, ask: ask.ask });
+    expect(outcome.kind).toBe("empty");
+    expect(ask.requests).toHaveLength(0);
+  });
+
+  it("未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因", async () => {
+    const state = { slugs: ["a", "b"], done: [] };
+    expect(await askNodeRemovalSelection({ state, ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
+    expect(await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
+    const failed = await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
+    expect(failed.kind).toBe("failed");
+    if (failed.kind !== "failed") return;
+    expect(failed.reason).toContain("NO_PROVIDER");
   });
 });

@@ -10,8 +10,14 @@
 // 回执零事件。空输入走问询建链（任务 5）：候选过滤与分组排列落 schedule/questions.ts
 // （已批准 ∧ 无 retro-done；执行顺序跟随排列）。
 import { FORGE_SCHEDULE_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
-import { appendForgeScheduleEvent, type ForgeScheduleState } from "../schedule/projection.js";
-import { askSpecSelection, type MultiSelectAskFace, type ScheduleQuestionsDeps } from "../schedule/questions.js";
+import { appendForgeScheduleEvent, chainHeadOf, type ForgeScheduleState } from "../schedule/projection.js";
+import {
+  askNodeRemovalSelection,
+  askSpecSelection,
+  removableSlugsOf,
+  type MultiSelectAskFace,
+  type ScheduleQuestionsDeps,
+} from "../schedule/questions.js";
 import type { HandoffSessionFace } from "../progress/index.js";
 import type { ForgeCommandDefinition, ForgeCommandInvocation, ForgeCommandResult, ForgeDiagEmitFace } from "../faces.js";
 import { emitForgeDiag } from "../faces.js";
@@ -38,6 +44,32 @@ export const STOP_NOTHING_ACTIVE_TEXT = "当前没有可停止的编排——没
 
 /** 问询后未选择任何选项的回执（forge-schedule-command/6——未编排：不建链、不写事件） */
 export const NONE_SELECTED_TEXT = "未编排——未选择任何 spec，未建链、未写任何事件";
+
+/** remove 回执：无可移除节点（编排内全部节点要么是链头要么已收口——不问询不写事件） */
+export const REMOVE_NO_NODES_TEXT = "编排内没有可移除的节点——只有链头与已收口节点可保留，其余才可移除";
+
+/** remove 回执：无活跃编排（含已写过 stopped 的幂等径——同一文案说明无可移除对象） */
+export const REMOVE_NOTHING_ACTIVE_TEXT = "当前没有可移除的编排——没有活跃编排，或编排已经停止";
+
+/** remove 回执：提问通道缺席（移除问询无法投递——报错不静默，零事件） */
+export const REMOVE_ASK_CHANNEL_MISSING_TEXT =
+  "节点未移除：提问通道缺席，移除多选问询无法投递（未写任何事件）";
+
+/** remove 回执：投影读缝缺席（无法读编排状态——诚实降级，零事件） */
+export const REMOVE_SEAM_MISSING_TEXT = "节点移除失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
+
+/** remove 回执：投影状态读取异常（fail-soft 报错——宁可拒不写） */
+export const REMOVE_STATE_READ_FAILED_TEXT =
+  "节点移除失败：编排状态读取异常，未写任何事件（可重试 /forge-schedule remove）";
+
+/** remove 回执：问询后未选择任何节点（不写事件） */
+export const REMOVE_NONE_SELECTED_TEXT = "未移除——未选择任何节点，未写任何事件";
+
+/** remove 回执：问询被取消（不写事件） */
+export const REMOVE_CANCELLED_TEXT = "已取消——未移除";
+
+/** remove 复检拒绝回执：问询期间编排已变化（整体拒绝、一个不移除——AC 二.9） */
+export const REMOVE_CHAIN_CHANGED_TEXT = "节点未移除：编排已变化，请重试 /forge-schedule remove";
 
 /** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
 export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
@@ -197,6 +229,93 @@ async function runStop(
   return { kind: "success", text: chainStoppedReceipt(state.chainId, state.slugs) };
 }
 
+/** remove 回执（列出移除项与移除后的完整编排顺序——AC 二.12） */
+function nodesRemovedReceipt(chainId: string, removed: readonly string[], slugs: readonly string[]): string {
+  const lines = slugs.map((slug, index) => `${index + 1}. ${slug}`);
+  return [`节点已移出编排（${chainId}）`, `移除：${removed.join("、")}`, "编排顺序：", ...lines].join("\n");
+}
+
+/**
+ * remove 分支（不收 slug，一律多选问询；尾随文本在路由处忽略）：
+ * 门序（命中任一不问询、零事件——design host.md §7）：
+ *   1. 投影读缝缺席 → error；2. 无会话锚 → 无活跃编排回执；
+ *   3. stateOf 抛错 → error + warn；4. 链未 open → 无活跃编排回执；
+ *   5. 节点已全部收口（残态）→ 无可移除节点回执；
+ *   6. 提问通道缺席 → error；7. 候选（链内待执行节点）为空 → 无可移除节点回执；
+ *   8. 多选问询（独立问询 id）→ 写前复检（重读 stateOf：链仍 open ∧ chainId 一致 ∧
+ *   所选仍在链内 ∧ 非链头 ∧ 未收口，任一不满足整体拒绝）→ 同步写 updated 事件 + 回执。
+ * 复检到写事件之间零 await；不 steer、不触达任务循环停止面（AC 二.13/14）。
+ */
+async function runRemove(
+  deps: ForgeScheduleDeps,
+  duck: ForgeScheduleAgentDuck | undefined,
+  session: HandoffSessionFace | undefined,
+): Promise<ForgeCommandResult> {
+  const handle = deps.chainOf?.();
+  if (deps.chainOf === undefined || handle === undefined) {
+    return { kind: "error", text: REMOVE_SEAM_MISSING_TEXT };
+  }
+  const anchor = session ?? deps.sessionAnchorOf?.();
+  if (anchor === undefined || anchor === null) {
+    return { kind: "success", text: REMOVE_NOTHING_ACTIVE_TEXT };
+  }
+  // stateOf 读取单点（fail-soft——抛错 warn 留痕不外溢，读缝现查不缓存）
+  const readState = (): ForgeScheduleState | null => {
+    try {
+      return handle.stateOf(anchor);
+    } catch (cause) {
+      emitForgeDiag(deps.diag, {
+        level: "warn",
+        event: "forge-schedule",
+        message: `remove 分支投影读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+        ...(session !== undefined ? { sessionId: session.id } : {}),
+      });
+      return null;
+    }
+  };
+  const state = readState();
+  if (state === null) return { kind: "error", text: REMOVE_STATE_READ_FAILED_TEXT };
+  if (!state.open || state.chainId === null) {
+    return { kind: "success", text: REMOVE_NOTHING_ACTIVE_TEXT };
+  }
+  if (state.slugs.every((slug) => state.done.includes(slug))) {
+    return { kind: "success", text: REMOVE_NO_NODES_TEXT };
+  }
+  if (deps.ask === undefined) {
+    return { kind: "error", text: REMOVE_ASK_CHANNEL_MISSING_TEXT };
+  }
+  if (removableSlugsOf(state).length === 0) {
+    return { kind: "success", text: REMOVE_NO_NODES_TEXT };
+  }
+  const outcome = await askNodeRemovalSelection({ state, ask: deps.ask.ask, agent: duck });
+  if (outcome.kind === "cancelled") return { kind: "success", text: REMOVE_CANCELLED_TEXT };
+  if (outcome.kind === "none-selected") return { kind: "success", text: REMOVE_NONE_SELECTED_TEXT };
+  if (outcome.kind === "failed") {
+    return { kind: "error", text: `节点未移除：${outcome.reason}` };
+  }
+  if (outcome.kind === "empty") return { kind: "success", text: REMOVE_NO_NODES_TEXT };
+  // 写入前复检（问询 await 属链外段——复检到写事件之间零 await，§9）
+  const next = readState();
+  if (next === null) return { kind: "error", text: REMOVE_STATE_READ_FAILED_TEXT };
+  const head = chainHeadOf(next).head;
+  const selected = outcome.slugs;
+  const unchanged = next.open && next.chainId !== null && next.chainId === state.chainId;
+  const allStillRemovable = unchanged && selected.every((slug) =>
+    next.slugs.includes(slug) && slug !== head && !next.done.includes(slug));
+  if (!allStillRemovable) {
+    return { kind: "error", text: REMOVE_CHAIN_CHANGED_TEXT };
+  }
+  const remaining = next.slugs.filter((slug) => !selected.includes(slug));
+  // 链头恒留（不可移除）——remaining 必非空；解构收窄满足契约 min(1) 元组（bug B2 同形）
+  const [first, ...rest] = remaining;
+  appendForgeScheduleEvent(
+    anchor as HandoffSessionFace,
+    { action: "updated", chainId: next.chainId, slugs: [first!, ...rest] },
+    deps.diag,
+  );
+  return { kind: "success", text: nodesRemovedReceipt(next.chainId, selected, remaining) };
+}
+
 /**
  * 建链前置拒绝门（forge-schedule-command/7——四条拒绝径的建链侧三条；零副作用：
  * 任一命中都不写事件、不 steer、不发起问询）：
@@ -260,6 +379,11 @@ export function createForgeScheduleHandler(
     const duck = agent as ForgeScheduleAgentDuck | undefined;
     if (input.toLowerCase() === "stop") {
       return await runStop(deps, duck?.session);
+    }
+    // remove 路由：`remove` 或 `remove <尾随文本>`（尾随文本一律忽略——AC 二.2）
+    const lower = input.toLowerCase();
+    if (lower === "remove" || lower.startsWith("remove ")) {
+      return await runRemove(deps, duck, duck?.session);
     }
     const session = duck?.session;
     // 建链前置拒绝门（forge-schedule-command/7——任一命中零副作用）
