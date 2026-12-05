@@ -21,24 +21,62 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
+// 测试宿主实例状态只读读面（三级回落——不自动 up；只读无副作用）
+import { readInstanceState } from '../../../scripts/test-host.mjs'
 
 /** 仓库根（tests/<module>/<journey>/ 四级上溯——tests/project/support/official-host.ts） */
 const HERE = fileURLToPath(import.meta.url)
 export const PROJECT_PKG_DIR = join(HERE, '..', '..', '..', '..', 'plugins', 'project')
 
 export interface OfficialHostStage {
-  /** 官方宿主 web 地址（E2E_OFFICIAL_WEB_URL） */
+  /** 官方宿主 web 地址（E2E_OFFICIAL_WEB_URL 或测试宿主实例入口地址） */
   readonly webUrl: string
-  /** 官方宿主 dsh-home 根（E2E_OFFICIAL_DSH_HOME；缺席 = undefined = 实体包校验降级为 UI 单校） */
+  /** 官方宿主 dsh-home 根（E2E_OFFICIAL_DSH_HOME / 测试宿主隔离 home；缺席 = undefined = 实体包校验降级为 UI 单校） */
   readonly dshHome?: string
+  /** 舞台来源留痕：'env' = 显式注入；'test-host' = scripts/test-host.mjs 实例状态回落 */
+  readonly source?: 'env' | 'test-host'
 }
 
-/** 统一口径舞台读取：env 缺席 = null（调用侧留痕 skip——官方宿主未启动不可伪造） */
+/** 三级回落依赖注入缝（替身只在测试侧；up 仅用于断言零调用——本函数不自动 up） */
+export interface OfficialHostStageDeps {
+  /** 环境读取面（process.env 或测试注入） */
+  readonly env: Record<string, string | undefined>
+  /** 实例状态读面（scripts/test-host.mjs readInstanceState 同形；缺席 = null） */
+  readonly readInstanceState: (worktreeRoot: string) => { port: number; token: string; isolatedHome: string } | null
+  /** worktree 根（缺席 = 本仓库检出根） */
+  readonly worktreeRoot?: string
+  /** up 哨兵：只允许测试注入以断言零调用 */
+  readonly up?: () => never
+}
+
+/**
+ * 三级回落核心（可注入替身——单测与真实装配同径）：
+ *   ① `E2E_OFFICIAL_WEB_URL` 在场 → env 为准（source 'env'）；
+ *   ② env 缺席且测试宿主实例状态在场 → 实例地址 + 隔离 home（source 'test-host'）；
+ *   ③ 双缺席 → null；全程不自动 up。
+ */
+export function resolveOfficialHostStage(deps: OfficialHostStageDeps): OfficialHostStage | null {
+  const webUrl = deps.env.E2E_OFFICIAL_WEB_URL
+  if (webUrl !== undefined && webUrl !== '') {
+    const dshHome = deps.env.E2E_OFFICIAL_DSH_HOME
+    return { webUrl, ...(dshHome !== undefined && dshHome !== '' ? { dshHome } : {}), source: 'env' }
+  }
+  const worktreeRoot = deps.worktreeRoot ?? join(HERE, '..', '..', '..', '..')
+  const state = deps.readInstanceState(worktreeRoot)
+  if (state === null) return null
+  return {
+    webUrl: `http://127.0.0.1:${String(state.port)}/?token=${state.token}`,
+    dshHome: state.isolatedHome,
+    source: 'test-host',
+  }
+}
+
+/** 统一口径舞台读取（三级回落；调用侧留痕 skip——官方宿主未启动不可伪造） */
 export function officialHostStage(): OfficialHostStage | null {
-  const webUrl = process.env.E2E_OFFICIAL_WEB_URL
-  if (webUrl === undefined || webUrl === '') return null
-  const dshHome = process.env.E2E_OFFICIAL_DSH_HOME
-  return { webUrl, ...(dshHome !== undefined && dshHome !== '' ? { dshHome } : {}) }
+  return resolveOfficialHostStage({
+    env: process.env,
+    readInstanceState: readInstanceState,
+  })
 }
 
 /** ① 打包最新版本：`pnpm pack`（run-once，禁 --watch 形态）→ tarball 绝对路径 */
