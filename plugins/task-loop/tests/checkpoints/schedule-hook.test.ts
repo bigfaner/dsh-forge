@@ -172,6 +172,33 @@ describe("createRetroDoneJudge · 链内即写 node-done（不看是否链头）
     ]);
   });
 
+  it("乱序收口完整链：移除链头后继后新后继先跑完，链头随后收口链正常结束（三.16）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: [] });
+    // 移除链头 a 的后继 b：updated 折叠（done 保留、slugs 收敛为 [a, c]）
+    hh.setHandle(
+      applyForgeScheduleEvent(stateOf(["a", "b", "c"]), {
+        type: "forge/schedule",
+        data: { action: "updated", chainId: "chain-9", slugs: ["a", "c"] },
+      }),
+    );
+    // 新后继 c 先跑完（乱序，先于链头收口）：照写 node-done，链未结束不补 stopped
+    await judgeNow(hh, "c");
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "c" } },
+    ]);
+    // 链头 a 随后收口：done∪{a}={a,c} 覆盖 slugs → 补写 stopped，链正常结束
+    hh.setHandle(stateWithDone(["a", "c"], ["c"]));
+    await judgeNow(hh, "a");
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "c" } },
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "a" } },
+      {
+        type: "forge/schedule",
+        data: { action: "stopped", chainId: "chain-9", slugs: ["a", "c"], reason: "chain-completed" },
+      },
+    ]);
+  });
+
   it("链内最后一个未收口节点收口：node-done 之后补写 stopped（reason=chain-completed，载荷带完整 slugs）", async () => {
     const hh = makeJudge({ slugs: ["a", "b", "c"], done: ["a", "b"] });
     await judgeNow(hh, "c");
