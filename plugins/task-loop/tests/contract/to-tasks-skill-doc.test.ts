@@ -22,7 +22,7 @@ const ITEM_PARAMS = [
   "local_id",
   "title",
   "expert",
-  "facets",
+  "tiers",
   "brief",
   "acceptance_criteria",
   "priority",
@@ -104,10 +104,39 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("10. 实机取证类任务的环境前置");
   });
 
-  it("退役机制零残留（facets 经 context 预填 / submit_task 仅 warn 提示已在阶段二退役——facets 改为任务定义必填列，submit_task 无 facets 入参）", () => {
+  it("交付档位（tiers）规则在位（定档取判据验证方式 / 判别流程兜底 / 测试代码取被测面档位 / 一任务一档 / 真机取证独立成卡 / spec tiers 子集 / 不为结算门升降层）", () => {
+    // 定档来源：判据写明的验证方式优先，判据未写按判别流程；测试代码取被测面档位
+    expect(doc).toContain("任务档位取自验收判据写明的验证方式");
+    expect(doc).toContain("判据未写时按档位判别流程确定");
+    expect(doc).toContain("测试代码不走判别流程，直接取被测面的档位");
+    // 一任务一档 + ui/public-api 真机取证独立成任务
+    expect(doc).toContain("一任务尽量只有一个档位");
+    expect(doc).toContain("的真机取证独立成任务");
+    // spec tiers 子集门 + 越界先改 spec
+    expect(doc).toContain("必须是 spec tiers 的子集");
+    expect(doc).toContain("越界先改 spec");
+    // 档位一经确定不为满足结算门升降层
+    expect(doc).toContain("不得为满足结算门而升层或降层重定档");
+    // 六档词表
+    expect(doc).toContain("`ui` `public-api` `internal-api` `function` `chore` `docs`");
+  });
+
+  it("收尾模板含任务与档位对应关系步骤（提交前列 local_id → 档位清单）", () => {
+    expect(doc).toContain("任务与档位的对应关系");
+    expect(doc).toContain("local_id → 档位");
+  });
+
+  it("收尾复核面包含档位（五个面：忠实度/判据矛盾/任务冲突/可执行性/档位）", () => {
+    expect(doc).toContain("复核的五个面");
+    expect(doc).toContain("5. 档位——任务档位在 spec tiers 内");
+    expect(doc).toContain("其余四面照常");
+  });
+
+  it("退役机制零残留（旧 facets 一词与旧词表取值零残留——SKILL.md 已全文改 tiers 六档词表；\n    历史 evidence_json 的 FACETS_KEY 读面容忍不在本文档范围）", () => {
+    expect(doc).not.toContain("facets");
+    expect(doc).not.toMatch(/`desktop`|`mobile-app`|`tui`|`browser-extension`|`web-server`|`cli`|`api`|`library`|`sdk`|`pure-logic`/);
     expect(doc).not.toContain("facets 提示");
     expect(doc).not.toContain("facets 提示格");
-    expect(doc).not.toContain("经 `context` 的 `facets` 键");
     expect(doc).not.toContain("仅 warn 提示");
     expect(doc).not.toContain("facets=<ui,api>");
   });
@@ -137,9 +166,8 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("禁转述");
   });
 
-  it("facets 提示断言退役（task-tools-card-query Goal #2——FACETS_HINT_CONTEXT_KEY 提示机制退役，\n    本测试不再约束 to-tasks 文档的 facets 提示段；SKILL.md 本体清理由技能文档任务收口）", () => {
-    // 断言面反转：仅约束拆解模板 facets 任务项键仍在位（强制域在卡上，不在 context 提示）
-    expect(doc).toContain("facets");
+  it("tiers 任务项键在位（delivery-tiers-unification——任务档位字段统一名 tiers，\n    本测试约束拆解模板 tiers 任务项键在位；六档规则由上文档位规则测试承担）", () => {
+    expect(doc).toContain("tiers: [");
   });
 
   it("shared 契约常量快照一致（AC 核销键 + 判据对齐规则登记）", () => {
