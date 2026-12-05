@@ -35,7 +35,9 @@ import type {
   ExpertsSettings,
   ForgeScheduleCreatedEventPayload,
   ForgeScheduleEventPayload,
+  ForgeScheduleNodeDoneEventPayload,
   ForgeScheduleStoppedEventPayload,
+  ForgeScheduleUpdatedEventPayload,
   ReasoningEffortLevel,
 } from './forge.js'
 import type { ProjectPatch, ProjectSummary } from './project.js'
@@ -529,20 +531,32 @@ describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件�
     expect(FORGE_SCHEDULE_EVENT_TYPE).toBe('forge/schedule')
   })
 
-  it('载荷 schema：action 两值、chainId 必填、created 的 slugs 至少一项（min(1)）、reason 仅 stopped 携带', () => {
+  it('载荷 schema：action 四值、chainId 必填、created/updated 的 slugs 至少一项（min(1)）、node-done 带 slug、reason 仅 stopped 携带', () => {
     const created: ForgeScheduleEventPayload = { action: 'created', chainId: 'c-1', slugs: ['a', 'b'] }
     expect(created).toEqual({ action: 'created', chainId: 'c-1', slugs: ['a', 'b'] })
     expectTypeOf<ForgeScheduleCreatedEventPayload['slugs']>().toEqualTypeOf<readonly [string, ...string[]]>()
-    // created 载荷 slugs 至少一项（min(1)——空链退化态在契约层拒绝，bug B2）：
+    // created 载荷 slugs 至少一项（min(1)——空清单视同非本域事件）：
     // 断言 created 支本身（非宽联合——[] 在联合下可分派给 stopped 支，钉不住）
     // @ts-expect-error created 的 slugs 不允许空数组
     const createdEmpty: ForgeScheduleCreatedEventPayload = { action: 'created', chainId: 'c-1', slugs: [] }
     expect(createdEmpty.action).toBe('created')
+    const nodeDone: ForgeScheduleEventPayload = { action: 'node-done', chainId: 'c-1', slug: 'a' }
+    expect(nodeDone).toEqual({ action: 'node-done', chainId: 'c-1', slug: 'a' })
+    expectTypeOf<ForgeScheduleNodeDoneEventPayload['slug']>().toEqualTypeOf<string>()
+    const updated: ForgeScheduleEventPayload = { action: 'updated', chainId: 'c-1', slugs: ['a', 'b'] }
+    expect(updated).toEqual({ action: 'updated', chainId: 'c-1', slugs: ['a', 'b'] })
+    expectTypeOf<ForgeScheduleUpdatedEventPayload['slugs']>().toEqualTypeOf<readonly [string, ...string[]]>()
+    // @ts-expect-error updated 的 slugs 不允许空数组
+    const updatedEmpty: ForgeScheduleUpdatedEventPayload = { action: 'updated', chainId: 'c-1', slugs: [] }
+    expect(updatedEmpty.action).toBe('updated')
     const stopped: ForgeScheduleEventPayload = { action: 'stopped', chainId: 'c-1', slugs: ['a', 'b'], reason: 'timeout' }
     expect(stopped.reason).toBe('timeout')
-    expectTypeOf<ForgeScheduleEventPayload['action']>().toEqualTypeOf<'created' | 'stopped'>()
+    expectTypeOf<ForgeScheduleEventPayload['action']>().toEqualTypeOf<'created' | 'node-done' | 'updated' | 'stopped'>()
     expectTypeOf<ForgeScheduleEventPayload['chainId']>().toEqualTypeOf<string>()
-    expectTypeOf<ForgeScheduleEventPayload['slugs']>().toEqualTypeOf<readonly [string, ...string[]] | readonly string[]>()
+    // node-done 支不带 slugs——其余三支的 slugs 形状（created/updated 至少一项、stopped 宽松）
+    expectTypeOf<Exclude<ForgeScheduleEventPayload, ForgeScheduleNodeDoneEventPayload>['slugs']>().toEqualTypeOf<
+      readonly [string, ...string[]] | readonly string[]
+    >()
     expectTypeOf<ForgeScheduleStoppedEventPayload['reason']>().toEqualTypeOf<string | undefined>()
     // stopped 无 reason：契约允许（reason 可选）；stopped 的 slugs 保持宽松（历史链读回兼容）
     const stoppedNoReason: ForgeScheduleEventPayload = { action: 'stopped', chainId: 'c-1', slugs: [] }

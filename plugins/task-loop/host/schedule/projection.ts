@@ -1,15 +1,22 @@
-// forge/schedule 编排状态投影（forge-schedule-command 架构设计 §1）：
+// forge/schedule 编排状态投影（forge-schedule-command 架构设计 §1，事件契约终形见
+// specs/forge-schedule-chain-edit-and-chip/design/host.md §1-§2）：
 // 官方 sessionProjections 服务为投影正门——本模块只产出该定义与配套读回/写入面，
 // 形态逐条循 plugins/spec/host/collab/projection.ts 先例：
-// 键 forgeSchedule、stateVersion 1、summary: false（不进 Session summary）。
-// 折叠只接收本域会话事件 forge/schedule（契约取自 @dsh-forge/lib-api）：
-//   - created：覆盖整状态（{ chainId, slugs, open: true }）——新链压掉旧链；
-//   - stopped：置 open=false 并保留 slugs（终态保留编排清单供读回）；
+// 键 forgeSchedule、stateVersion 2（state 加 done、折叠语义改版——持久缓存按官方
+// 判据弃用全量重折）、summary: false（不进 Session summary）。
+// 折叠只接收本域会话事件 forge/schedule（契约取自 @dsh-forge/lib-api），按 action
+// 分派各自的 strict schema：
+//   - created：覆盖整状态（{ chainId, slugs, done: [], open: true }）——新链压掉旧链；
+//   - node-done：slug 并入 done（幂等，重复收口不重复）；
+//   - updated：slugs 整体替换，done 收敛为仍在新清单内的子集；
+//   - stopped：置 open=false，chainId/slugs/done 原样保留（终态保留编排清单供读回）；
 //   - 非本域事件 Object.is 原样返回（官方折叠契约——零下游工作）；载荷不合法
 //     （strict schema 防御读取）视同非本域事件，不抛。
-// 投影只折叠会话事件，不查数据库——链头「尚无 retro-done」的判定输入由消费点注入
-// 检查点现查回调（chainHeadOf 第二参）；客户端视图面本次不 wire（不进 GUI），只走
-// host 侧 stateOf。
+// node-done / updated / stopped 三条先行公共守卫：链已结束（open=false）或
+// chainId 与当前链不一致（含初始 null）→ 忽略（stopped 同样校验——历史缺口补齐）。
+// 链头由 done 推导（chainHeadOf 只读状态）：head = slugs 中尚不在 done 的第一个；
+// 完成标记单一事实源 = 投影 done，检查点现查回调已退役。
+// 投影只折叠会话事件，不查数据库；客户端视图 = 状态原样（视图 = 状态序列化）。
 //
 // 折叠函数保持纯函数并单独导出，供不经注册机械直接单测。
 // 本包不依赖官方投影包：注册缝以最小结构接口（SessionProjectionsFace，签名镜像
@@ -26,7 +33,7 @@ import type { HandoffSessionFace } from "../progress/index.js";
 export const FORGE_SCHEDULE_PROJECTION_KEY = "forgeSchedule" as const;
 
 /** 投影状态结构版本：改字段或折叠语义必升版本（官方持久化缓存失效判据）。 */
-export const FORGE_SCHEDULE_STATE_VERSION = 1;
+export const FORGE_SCHEDULE_STATE_VERSION = 2;
 
 /** 停止原因值域（载荷契约注释同源——reason 仅 action='stopped' 携带）。 */
 export const FORGE_SCHEDULE_STOP_REASONS = [
@@ -35,22 +42,54 @@ export const FORGE_SCHEDULE_STOP_REASONS = [
   "restart-unresumable",
   "loop-stopped-by-user",
   "schedule-stopped-by-command",
+  "chain-completed",
 ] as const;
 
 /**
- * 投影状态：当前链 id + 编排清单（存储序 = 编排顺序）+ 编排是否未结束。
- * 空日志初始态 slugs 为空数组——与「加集合之前逐字段相同」的键缺席纪律同形。
+ * 投影状态：当前链 id + 编排清单（存储序 = 编排顺序）+ 已收口节点清单（done——
+ * 节点收口标记的单一事实源）+ 编排是否未结束。
+ * 空日志初始态 slugs/done 为空数组——与「加集合之前逐字段相同」的键缺席纪律同形。
  */
 export interface ForgeScheduleState {
   readonly chainId: string | null;
   readonly slugs: readonly string[];
+  readonly done: readonly string[];
   readonly open: boolean;
 }
 
-/** forge/schedule 事件载荷 schema：strict——多带任何字段即拒绝（防御读取，不抛）。 */
-const forgeSchedulePayloadSchema = z
+// ─────────────────────────── 载荷 schema：按 action 分派（strict） ───────────────────────────
+
+/** created：slugs 至少一项（min(1)——空清单视同非本域事件）。 */
+const createdPayloadSchema = z
   .object({
-    action: z.enum(["created", "stopped"]),
+    action: z.literal("created"),
+    chainId: z.string().min(1),
+    slugs: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+
+/** node-done：单个收口节点 slug（min(1)）。 */
+const nodeDonePayloadSchema = z
+  .object({
+    action: z.literal("node-done"),
+    chainId: z.string().min(1),
+    slug: z.string().min(1),
+  })
+  .strict();
+
+/** updated：追加/移除后的完整清单，slugs 至少一项（min(1)）。 */
+const updatedPayloadSchema = z
+  .object({
+    action: z.literal("updated"),
+    chainId: z.string().min(1),
+    slugs: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+
+/** stopped：slugs 保持宽松（历史链读回兼容——现契约注释同口径）；reason 可选 min(1)。 */
+const stoppedPayloadSchema = z
+  .object({
+    action: z.literal("stopped"),
     chainId: z.string().min(1),
     slugs: z.array(z.string().min(1)),
     reason: z.string().min(1).optional(),
@@ -62,14 +101,16 @@ export const forgeScheduleStateSchema = z
   .object({
     chainId: z.string().nullable(),
     slugs: z.array(z.string()),
+    done: z.array(z.string()),
     open: z.boolean(),
   })
   .strict();
 
-/** 客户端视图（本次不进 GUI——视图 = 状态原样序列化，仅为注册契约形状完整）。 */
+/** 客户端视图（视图 = 状态原样序列化）。 */
 export interface ForgeScheduleView {
   readonly chainId: string | null;
   readonly slugs: readonly string[];
+  readonly done: readonly string[];
   readonly open: boolean;
 }
 
@@ -84,22 +125,51 @@ export interface ForgeScheduleEventSlice {
 
 /** 空日志初始状态。 */
 export function initForgeScheduleState(): ForgeScheduleState {
-  return { chainId: null, slugs: [], open: false };
+  return { chainId: null, slugs: [], done: [], open: false };
 }
 
-/** created：覆盖整状态（新链压掉旧链）。 */
-function applyCreatedEvent(data: unknown): ForgeScheduleState {
-  const payload = forgeSchedulePayloadSchema.safeParse(data);
-  if (!payload.success || payload.data.action !== "created") return initForgeScheduleState();
-  return { chainId: payload.data.chainId, slugs: payload.data.slugs, open: true };
+/**
+ * 公共守卫（node-done / updated / stopped 三条先行）：链已结束或 chainId 与当前链
+ * 不一致（含初始 chainId === null）→ 不属于当前链，忽略。
+ */
+function belongsToOpenChain(state: ForgeScheduleState, chainId: string): boolean {
+  return state.open && state.chainId === chainId;
 }
 
-/** stopped：置 open=false 并保留 slugs；未结束态才翻转（重复 stopped 折叠幂等）。 */
+/** created：覆盖整状态（新链压掉旧链）；载荷不合法视同非本域事件——原样返回。 */
+function applyCreatedEvent(state: ForgeScheduleState, data: unknown): ForgeScheduleState {
+  const payload = createdPayloadSchema.safeParse(data);
+  if (!payload.success) return state;
+  return { chainId: payload.data.chainId, slugs: payload.data.slugs, done: [], open: true };
+}
+
+/**
+ * node-done：slug 并入 done。链外节点（不在 slugs）忽略；重复收口幂等（已含原样返回）。
+ */
+function applyNodeDoneEvent(state: ForgeScheduleState, data: unknown): ForgeScheduleState {
+  const payload = nodeDonePayloadSchema.safeParse(data);
+  if (!payload.success || !belongsToOpenChain(state, payload.data.chainId)) return state;
+  if (!state.slugs.includes(payload.data.slug)) return state;
+  if (state.done.includes(payload.data.slug)) return state;
+  return { chainId: state.chainId, slugs: state.slugs, done: [...state.done, payload.data.slug], open: true };
+}
+
+/**
+ * updated：slugs 整体替换（追加/移除后的完整清单），done 收敛为仍在新清单内的子集
+ * （被移除的是待执行节点不在 done 里；不在链内的 done 项丢弃）；chainId/open 不变。
+ */
+function applyUpdatedEvent(state: ForgeScheduleState, data: unknown): ForgeScheduleState {
+  const payload = updatedPayloadSchema.safeParse(data);
+  if (!payload.success || !belongsToOpenChain(state, payload.data.chainId)) return state;
+  const slugs = payload.data.slugs;
+  return { chainId: state.chainId, slugs, done: state.done.filter((slug) => slugs.includes(slug)), open: true };
+}
+
+/** stopped：置 open=false；chainId/slugs/done 原样保留（重复 stopped 折叠幂等）。 */
 function applyStoppedEvent(state: ForgeScheduleState, data: unknown): ForgeScheduleState {
-  const payload = forgeSchedulePayloadSchema.safeParse(data);
-  if (!payload.success || payload.data.action !== "stopped") return state;
-  if (!state.open) return state;
-  return { chainId: state.chainId, slugs: state.slugs, open: false };
+  const payload = stoppedPayloadSchema.safeParse(data);
+  if (!payload.success || !belongsToOpenChain(state, payload.data.chainId)) return state;
+  return { chainId: state.chainId, slugs: state.slugs, done: state.done, open: false };
 }
 
 /**
@@ -109,22 +179,36 @@ function applyStoppedEvent(state: ForgeScheduleState, data: unknown): ForgeSched
  */
 export function applyForgeScheduleEvent(state: ForgeScheduleState, event: ForgeScheduleEventSlice): ForgeScheduleState {
   if (event.type !== FORGE_SCHEDULE_EVENT_TYPE) return state;
-  const payload = forgeSchedulePayloadSchema.safeParse(event.data);
-  if (!payload.success) return state;
-  return payload.data.action === "created" ? applyCreatedEvent(event.data) : applyStoppedEvent(state, event.data);
+  const action = readActionOf(event.data);
+  switch (action) {
+    case "created":
+      return applyCreatedEvent(state, event.data);
+    case "node-done":
+      return applyNodeDoneEvent(state, event.data);
+    case "updated":
+      return applyUpdatedEvent(state, event.data);
+    case "stopped":
+      return applyStoppedEvent(state, event.data);
+    default:
+      return state;
+  }
+}
+
+/** 事件载荷 action 判别读（防御读取——非对象/缺 action 返回 null 落 default 忽略）。 */
+function readActionOf(data: unknown): string | null {
+  if (typeof data !== "object" || data === null) return null;
+  const action = (data as { action?: unknown }).action;
+  return typeof action === "string" ? action : null;
 }
 
 /**
  * 链头读回：open 为假 = 无进行中编排（head = null）；
- * head = slugs 中尚无完成标记的第一个——完成标记谓词（retro-done 检查点现查）由
- * 消费点注入，缺省 = 首个 slug；全部完成 = null（编排结束推导）。
+ * head = slugs 中尚不在 done 的第一个——完成标记单一事实源 = 投影 done；
+ * 全部收口（done 覆盖 slugs）= null（编排结束推导）。
  */
-export function chainHeadOf(
-  state: ForgeScheduleState,
-  hasCompletionMark?: (slug: string) => boolean,
-): { readonly head: string | null; readonly open: boolean } {
+export function chainHeadOf(state: ForgeScheduleState): { readonly head: string | null; readonly open: boolean } {
   if (!state.open) return { head: null, open: false };
-  const head = state.slugs.find((slug) => !(hasCompletionMark?.(slug) ?? false)) ?? null;
+  const head = state.slugs.find((slug) => !state.done.includes(slug)) ?? null;
   return { head, open: true };
 }
 
@@ -136,12 +220,13 @@ export function chainOpenOf(state: ForgeScheduleState): boolean {
 /**
  * 投影定义工厂（官方 ProjectionDefinition 同形——init/apply 签名兼容官方
  * `(header, inheritedEventCount)` / `(state, event)` 契约）。
- * 客户端视图 = 状态原样序列化（本次不进 GUI），summary: false。
+ * 客户端视图 = 状态原样序列化，summary: false。
  */
 export function createForgeScheduleProjectionDefinition() {
   const view = (state: ForgeScheduleState): ForgeScheduleView => ({
     chainId: state.chainId,
     slugs: state.slugs,
+    done: state.done,
     open: state.open,
   });
   return {
