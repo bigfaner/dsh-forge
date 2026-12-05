@@ -368,6 +368,39 @@ describe("forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     }
   });
 
+  it("卡片挂链水化：已挂链 spec 的 milestone（标题/序号/所属 roadmap 标题）随 list/detail 出参；未挂链 = 键缺席", async () => {
+    const root = mkdtempSync(join(tmpdir(), "spec-typert-link-"));
+    const ws = join(root, "ws-link");
+    mkdirSync(ws, { recursive: true });
+    const own = assembleSpecServices({ home: root, dbFile: ":memory:", resolveWsPath: () => ws })!;
+    try {
+      const verbs = createForgeToolServices({ db: own.db.db, repos: own.db.repos, specs: own.specs });
+      verbs.createRoadmap({ cwd: ws, slug: "rm-1", title: "Roadmap One" });
+      const milestone = verbs.createMilestone({ cwd: ws, roadmapSlug: "rm-1", title: "M1" });
+      const seed = (slug: string, milestoneId?: string) =>
+        own.specs.createSpec({
+          cwd: ws, slug, title: slug, tiers: [], goals: [{ title: "G", acs: ["AC"] }],
+          docRelPath: `.forge/specs/${slug}/spec.md`, docContent: `# ${slug}\n`,
+          ...(milestoneId !== undefined ? { milestoneId } : {}),
+        });
+      seed("linked", milestone.id);
+      seed("standalone");
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => own.specs,
+        repos: () => own.db.repos,
+        identity: async () => ({ projectKey: deriveProjectKey(ws), wsPath: ws }),
+      });
+      const expected = { title: "M1", seq: 1, roadmapTitle: "Roadmap One" };
+      const cards = await isolated.list({ projectId: "proj-1" });
+      expect(cards.find((c) => c.slug === "linked")?.milestone).toEqual(expected);
+      expect(cards.find((c) => c.slug === "standalone")).not.toHaveProperty("milestone");
+      expect((await isolated.detail({ projectId: "proj-1", slug: "linked" })).milestone).toEqual(expected);
+    } finally {
+      own.dispose();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("detail：父链全量 + transitions 台账 + doc 悬空态现算——形状契约快照", async () => {
     const alpha = await remote().detail({ projectId: "proj-1", slug: "alpha" });
     expect(normalize([alpha])).toMatchSnapshot();

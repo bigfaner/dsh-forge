@@ -191,6 +191,8 @@ export interface SpecCardDto {
   readonly goalCount: number;
   readonly acCount: number;
   readonly updatedAt: string;
+  /** 所属 milestone（含所属 roadmap 标题；键缺席 = 未挂链的独立 Spec） */
+  readonly milestone?: { readonly title: string; readonly seq: number; readonly roadmapTitle: string };
 }
 
 /** 流转台账行 DTO（transitions 节 wire 形态——边界门要约束类型禁 unknown） */
@@ -391,9 +393,10 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   }
 
   /** 卡片水化（父链回查计数——host 半单点聚合，UI 零拼装） */
-  private cardOf(chain: NonNullable<ReturnType<ForgeSpecsService["getSpec"]>>): SpecCardDto {
+  private cardOf(svc: ForgeSpecsService, cwd: string, chain: NonNullable<ReturnType<ForgeSpecsService["getSpec"]>>): SpecCardDto {
     const spec = chain.spec;
     const acCount = chain.goals.reduce((sum, g) => sum + g.acs.length, 0);
+    const milestone = svc.getSpecAnchor({ cwd, slug: spec.slug })?.milestone ?? undefined;
     return {
       slug: spec.slug,
       title: spec.title,
@@ -402,6 +405,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       goalCount: chain.goals.length,
       acCount,
       updatedAt: spec.updatedAt,
+      ...(milestone ? { milestone } : {}),
     };
   }
 
@@ -521,7 +525,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
           const chain = svc.getSpec({ cwd: ws.wsPath, slug: row.slug });
           if (chain === undefined) continue;
           seen.add(row.slug);
-          cards.push(this.cardOf(chain));
+          cards.push(this.cardOf(svc, ws.wsPath, chain));
         }
       }
       const search = q.search?.trim().toLowerCase();
@@ -546,7 +550,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       if (located.kind === "unresolved") typedFailure(IDENTITY_UNRESOLVED_CODE, `projectId 未解析：${q.projectId}`);
       if (located.kind === "missing") typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.slug}`);
       const { ws, chain } = located;
-      const card = this.cardOf(chain);
+      const card = this.cardOf(this.specs(), ws.wsPath, chain);
       const doc = chain.doc === undefined
         ? undefined
         : { relPath: chain.doc.relPath, dangling: !existsSync(join(ws.wsPath, chain.doc.relPath)) };
@@ -894,7 +898,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         const chain = svc.getSpec({ cwd: ws.wsPath, slug: row.slug });
         if (chain === undefined) continue;
         seen.add(row.slug);
-        cards.push(this.cardOf(chain));
+        cards.push(this.cardOf(svc, ws.wsPath, chain));
       }
     }
     return cards.toSorted(compareSpecListing);
