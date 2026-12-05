@@ -296,7 +296,7 @@ describe("evidence / evidence_debt（可并存 + artifacts 在场性）", () => 
     expect(r.status).toBe("completed");
     const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };
     const evidence = JSON.parse(row.evidence_json) as { fields?: { tiers?: string[] }; gates?: { evidenceDebt?: { suite: string; note?: string } } };
-    expect(evidence.fields?.facets).toBeUndefined(); // 入参 facets 退役——落库 fields 不再带 facets
+    expect(evidence.fields?.tiers).toBeUndefined(); // 单测结算无 evidence.tiers——落库 fields 不带 tiers
     expect(evidence.gates?.evidenceDebt).toMatchObject({ suite: "e2e", note: "欠真机 e2e" });
   });
 });

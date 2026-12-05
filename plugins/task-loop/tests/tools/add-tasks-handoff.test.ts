@@ -254,7 +254,7 @@ describe("add_tasks 子集门", () => {
     expect((await runGate(tool)).ok).toBe(true);
     const second = structuredClone(ONE_TASK) as { tasks: { local_id: string }[] };
     second.tasks[0]!.local_id = "2";
-    expect((await tool.execute(second, {} as ToolExecFace)).ok).toBe(true);
+    expect((await tool.execute(second, {} as ToolExecFace) as { ok: boolean }).ok).toBe(true);
     expect(calls).toHaveLength(2);
   });
 

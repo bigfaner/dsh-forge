@@ -8,6 +8,8 @@ import {
   onSpecTiersQuery,
   type PluginEventEmit,
   type PluginEventOn,
+  type SpecTiersQueryPayload,
+  type SpecTiersQueryResult,
 } from './plugin-events.js'
 
 const PAYLOAD = { projectKey: 'my-project', slug: 'delivery-tiers-unification' }
@@ -56,11 +58,13 @@ describe('事件名与载荷契约', () => {
 describe('onSpecTiersQuery 类型化挂接', () => {
   it('handler 收到载荷并返回应答；注销器生效后不再收到', () => {
     const on = fakeOn()
-    const handler = vi.fn(() => ({ tiers: ['ui'] }))
+    const handler = vi.fn<(payload: SpecTiersQueryPayload) => SpecTiersQueryResult>(() => ({ tiers: ['ui'] }))
     const dispose = onSpecTiersQuery(on, handler)
 
     expect(on.handlers).toHaveLength(1)
-    on.handlers[0](PAYLOAD)
+    const first = on.handlers[0]
+    expect(first).toBeDefined()
+    first?.(PAYLOAD)
     expect(handler).toHaveBeenCalledWith(PAYLOAD)
     expect(on.disposed[0]).toBe(false)
     dispose()
