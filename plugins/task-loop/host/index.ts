@@ -864,15 +864,14 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
       // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
       // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
       settings: config.settings ?? settingsReadFaceOf(ctx),
-      // retro-done 写点编排判定钩子（forge-schedule-command §5——判定本体 createRetroDoneJudge，
-      // 投影句柄 + 链 owner 会话锚每次现查不缓存；检查点读面消费下方 services 装配产物——
-      // 闭包后值绑定，钩子触发时 services 已就绪；显式 config 注入优先，测试侧组合根同径）
+      // retro-done 写点编排判定钩子（host.md §3——判定本体 createRetroDoneJudge，同步回调：
+      // 投影句柄 + 链 owner 会话锚每次现查不缓存；判据「本容器在链内且不在 done 里」即写
+      // node-done，不看是否链头；显式 config 注入优先，测试侧组合根同径）
       onRetroDone:
         config.onRetroDone ??
         createRetroDoneJudge({
           chainOf: () => forgeScheduleProjectionHandleOf(),
           sessionAnchorOf: () => chainOwnerSessionOf(),
-          checkpointsOf: () => services?.checkpoints,
           ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         }),
       // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记

@@ -1,19 +1,21 @@
-// checkpoints 钩子编排判定测试（forge-schedule-command 架构设计 §5 / 测试策略第 5 类，
-// 承重用例 5、6）：
+// checkpoints 钩子编排判定测试（forge-schedule-command 架构设计 §5 / 测试策略第 5 类）：
 // - service 通报一行：retro-done 落行后 onCheckpointAppended 携行通报（其它标记零通报；
 //   ensureCheckpoint 新落行通报、幂等 no-op 零通报；钩子抛错不外溢——检查点写入语义不变）。
-// - 判定本体（createRetroDoneJudge）矩阵：只对「记录 retro-done ∧ 容器为当前链头」生效；
-//   链 open 为假不动；非链头不动；链头是最后节点 = 编排结束（不写事件，info 留痕）；
-//   链头是中间节点 = info「待下一派发」后不动；投影与检查点读缝每次现查不缓存（迟到
-//   旧链头判定不误触发）；读缝缺席 warn 一次后静默。
+// - 判定本体（createRetroDoneJudge）矩阵：判据「本容器在链内且不在 done 里」即写
+//   node-done 事件（不看是否链头——节点先于链头收口合法）；done∪本行覆盖 slugs 时
+//   补写 stopped（reason=chain-completed）；链 open 为假 / 链外容器零动作；写失败后续
+//   照写；读缝缺席 warn 一次后静默。
+// - 同步性：落库返回后不排微任务即断言写事件已发生（行为判据）+ 源码结构 pin
+//   （钩子函数体无 await / async / .then，测试策略 §3a）。
 // 替身只落测试目录：投影句柄/会话锚/诊断面为桩，检查点一律真实 :memory: 域库。
 import { beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createCheckpointsService, type CheckpointRow } from "../../host/domain/checkpoints/service.js";
 import { createRetroDoneJudge, type RetroDoneJudgeDeps } from "../../host/schedule/chain.js";
-import type { ChainGateCheckpointsFace } from "../../host/schedule/chain.js";
 import { applyForgeScheduleEvent, initForgeScheduleState } from "../../host/schedule/projection.js";
 import type { ForgeScheduleState } from "../../host/schedule/projection.js";
 import { assembleTaskLoopServices } from "../../host/assembly/default-assembly.js";
@@ -66,7 +68,6 @@ describe("appendCheckpoint · retro-done 写点通报", () => {
         throw new Error("seam boom");
       },
       sessionAnchorOf: () => ({}),
-      checkpointsOf: () => undefined,
     });
     const svc = makeService({ onCheckpointAppended: (row) => judge({ slug: row.slug, projectKey: row.projectKey }) });
     const row = await append(svc, "alpha", "retro-done");
@@ -107,71 +108,137 @@ function stateOf(slugs: readonly string[], chainId = "chain-9"): ForgeScheduleSt
   });
 }
 
+/** node-done 折叠出的链状态（done 记录已收口节点） */
+function stateWithDone(slugs: readonly string[], done: readonly string[], chainId = "chain-9"): ForgeScheduleState {
+  let state = stateOf(slugs, chainId);
+  for (const slug of done) {
+    state = applyForgeScheduleEvent(state, {
+      type: "forge/schedule",
+      data: { action: "node-done", chainId, slug },
+    });
+  }
+  return state;
+}
+
 interface JudgeHarness {
   judge: (row: { slug: string; projectKey: string }) => void;
   diag: ForgeDiagBase[];
   setHandle: (state: ForgeScheduleState | undefined) => void;
+  /** 会话 append 记录（type + data——编排事件写入面） */
+  appends: { type: string; data: { action: string; [k: string]: unknown } }[];
 }
 
-function makeJudge(opts: { slugs?: readonly string[]; checkpoints?: ChainGateCheckpointsFace | undefined } = {}): JudgeHarness {
+function makeJudge(opts: { slugs?: readonly string[]; done?: readonly string[] } = {}): JudgeHarness {
   const diag: ForgeDiagBase[] = [];
-  let state: ForgeScheduleState | undefined = opts.slugs !== undefined ? stateOf(opts.slugs) : stateOf(["a", "b", "c"]);
-  const checkpoints: ChainGateCheckpointsFace | undefined =
-    "checkpoints" in opts ? opts.checkpoints : (makeService() as unknown as ChainGateCheckpointsFace);
+  let state: ForgeScheduleState | undefined =
+    opts.done !== undefined
+      ? stateWithDone(opts.slugs ?? ["a", "b", "c"], opts.done)
+      : opts.slugs !== undefined
+        ? stateOf(opts.slugs)
+        : stateOf(["a", "b", "c"]);
+  const appends: JudgeHarness["appends"] = [];
   const deps: RetroDoneJudgeDeps = {
     chainOf: () => (state === undefined ? undefined : { stateOf: () => state as ForgeScheduleState }),
-    sessionAnchorOf: () => ({ session: "owner" }),
-    checkpointsOf: () => checkpoints,
+    sessionAnchorOf: () => ({
+      append: (type: string, data: { action: string }) => {
+        appends.push({ type, data });
+      },
+    }),
     diag: (p) => diag.push(p),
   };
-  return { judge: createRetroDoneJudge(deps), diag, setHandle: (s) => void (state = s) };
+  return { judge: createRetroDoneJudge(deps), diag, setHandle: (s) => void (state = s), appends };
 }
 
-const drain = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-
-/** 钩子径时序：先真实落行（钩子由写点触发——落行后判定的生产时序），再判并等异步收口 */
-async function judgeAwait(hh: JudgeHarness, slug: string): Promise<void> {
+/** 钩子径时序：真实落行触发钩子，返回后不排微任务——同步续体断言即终态（测试策略 §5） */
+async function judgeNow(hh: JudgeHarness, slug: string): Promise<void> {
   await append(makeService(), slug, "retro-done");
   hh.judge({ slug, projectKey: h.projectKey });
-  await drain();
 }
 
-describe("createRetroDoneJudge · 编排判定矩阵（只对 retro-done ∧ 当前链头生效）", () => {
-  it("中间链头 retro-done：info「待下一派发」留痕后不动（零写入——推进交给下一次派发）", async () => {
-    const hh = makeJudge();
-    await judgeAwait(hh, "a");
-    expect(hh.diag).toHaveLength(1);
-    const p = hh.diag[0]!;
-    expect(p.level).toBe("info");
-    expect(p.event).toBe("forge-schedule");
-    expect(p.message).toContain("待下一派发");
-    expect((p as { chainId?: string }).chainId).toBe("chain-9");
-    expect((p as { slug?: string }).slug).toBe("a");
-    expect(p.projectId).toBe(h.projectKey);
+describe("createRetroDoneJudge · 链内即写 node-done（不看是否链头）", () => {
+  it("链头收口：写 node-done 载荷（chainId + slug）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: [] });
+    await judgeNow(hh, "a");
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "a" } },
+    ]);
   });
 
-  it("最后节点 retro-done 在场：编排结束，不写事件，info 留痕（承重用例 5）", async () => {
-    const hh = makeJudge();
-    await judgeAwait(hh, "a");
-    await judgeAwait(hh, "b");
-    hh.diag.length = 0;
-    await judgeAwait(hh, "c");
-    expect(hh.diag).toHaveLength(1);
-    const p = hh.diag[0]!;
-    expect(p.level).toBe("info");
-    expect(p.message).toContain("编排结束");
-    expect(p.message).toContain("c");
+  it("乱序收口（先于链头）：照写 node-done（链头收口合法，bug 教训——不得以链头为判据）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: [] });
+    await judgeNow(hh, "b");
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "b" } },
+    ]);
   });
 
-  it("非链头容器的 retro-done：零动作零诊断", async () => {
-    const hh = makeJudge();
-    await judgeAwait(hh, "b");
-    expect(hh.diag).toEqual([]);
-    await judgeAwait(hh, "c");
-    expect(hh.diag).toEqual([]);
+  it("链内最后一个未收口节点收口：node-done 之后补写 stopped（reason=chain-completed，载荷带完整 slugs）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: ["a", "b"] });
+    await judgeNow(hh, "c");
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "c" } },
+      {
+        type: "forge/schedule",
+        data: { action: "stopped", chainId: "chain-9", slugs: ["a", "b", "c"], reason: "chain-completed" },
+      },
+    ]);
   });
 
-  it("链 open 为假（无编排/已停止）：零动作零诊断", async () => {
+  it("重复 node-done（slug 已在 done 里）：判据不命中，零事件（幂等由判据承担）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: ["a"] });
+    await judgeNow(hh, "a");
+    expect(hh.appends).toEqual([]);
+  });
+
+  it("node-done 写失败（append 抛错）：不外溢；后续节点照写 node-done（宽松判据补齐）", async () => {
+    const diag: ForgeDiagBase[] = [];
+    const appends: JudgeHarness["appends"] = [];
+    let failFirst = true;
+    const deps: RetroDoneJudgeDeps = {
+      chainOf: () => ({ stateOf: () => stateWithDone(["a", "b", "c"], []) }),
+      sessionAnchorOf: () => ({
+        append: (type: string, data: { action: string }) => {
+          if (failFirst) {
+            failFirst = false;
+            throw new Error("append boom");
+          }
+          appends.push({ type, data });
+        },
+      }),
+      diag: (p) => diag.push(p),
+    };
+    const judge = createRetroDoneJudge(deps);
+    // a 收口：node-done 写失败——warn 留痕不外抛
+    expect(() => judge({ slug: "a", projectKey: h.projectKey })).not.toThrow();
+    expect(appends).toEqual([]);
+    expect(diag.some((p) => p.level === "warn")).toBe(true);
+    // b 收口：照写成功（宽松判据——done 缺项不阻后续写入）
+    judge({ slug: "b", projectKey: h.projectKey });
+    expect(appends).toEqual([{ type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "b" } }]);
+  });
+
+  it("node-done 写成功、紧随 stopped 写失败：warn 留痕不外溢（stopped 缺席，残态由建链门自愈）", async () => {
+    const diag: ForgeDiagBase[] = [];
+    const appends: JudgeHarness["appends"] = [];
+    const deps: RetroDoneJudgeDeps = {
+      chainOf: () => ({ stateOf: () => stateWithDone(["a", "b", "c"], ["a", "b"]) }),
+      sessionAnchorOf: () => ({
+        append: (type: string, data: { action: string }) => {
+          if (data.action === "stopped") throw new Error("append stopped failed");
+          appends.push({ type, data });
+        },
+      }),
+      diag: (p) => diag.push(p),
+    };
+    const judge = createRetroDoneJudge(deps);
+    expect(() => judge({ slug: "c", projectKey: h.projectKey })).not.toThrow();
+    expect(appends).toEqual([{ type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "c" } }]);
+    expect(diag.some((p) => p.level === "warn")).toBe(true);
+  });
+});
+
+describe("createRetroDoneJudge · 零动作径", () => {
+  it("链 open 为假（无编排/已停止）：零动作零事件", async () => {
     const hh = makeJudge();
     hh.setHandle(
       applyForgeScheduleEvent(stateOf(["a", "b", "c"]), {
@@ -179,53 +246,62 @@ describe("createRetroDoneJudge · 编排判定矩阵（只对 retro-done ∧ 当
         data: { action: "stopped", chainId: "chain-9", slugs: ["a", "b", "c"], reason: "timeout" },
       }),
     );
-    await judgeAwait(hh, "a");
+    await judgeNow(hh, "a");
+    expect(hh.appends).toEqual([]);
     expect(hh.diag).toEqual([]);
   });
 
-  it("链外容器的 retro-done：零动作零诊断", async () => {
+  it("链外容器的 retro-done：零动作零事件", async () => {
     const hh = makeJudge();
-    await judgeAwait(hh, "outside");
-    expect(hh.diag).toEqual([]);
-  });
-
-  it("读缝现查不缓存（承重用例 6）：链推进后迟到的旧链头判定不误触发", async () => {
-    const hh = makeJudge();
-    // 链头 a 收口（info 待下一派发）
-    await judgeAwait(hh, "a");
-    expect(hh.diag).toHaveLength(1);
-    // 链推进：链头 b 收口（head 现查 = c）
-    hh.diag.length = 0;
-    await judgeAwait(hh, "b");
-    expect(hh.diag).toHaveLength(1);
-    // 迟到的旧链头判定（无新写点，直接判 a）：head=c ≠ a 的直接后继 b → 零动作零诊断
-    hh.diag.length = 0;
-    hh.judge({ slug: "a", projectKey: h.projectKey });
-    await drain();
+    await judgeNow(hh, "outside");
+    expect(hh.appends).toEqual([]);
     expect(hh.diag).toEqual([]);
   });
 
   it("读缝缺席（句柄未就绪）：warn 一次后静默（不刷屏）", async () => {
     const hh = makeJudge();
     hh.setHandle(undefined);
-    await judgeAwait(hh, "a");
+    await judgeNow(hh, "a");
     hh.judge({ slug: "a", projectKey: h.projectKey });
-    await drain();
+    expect(hh.appends).toEqual([]);
     expect(hh.diag).toHaveLength(1);
     expect(hh.diag[0]!.level).toBe("warn");
   });
 
-  it("检查点查询异常 fail-soft：warn 留痕不外抛", async () => {
-    const hh = makeJudge({
-      checkpoints: {
-        listCheckpoints: async () => {
-          throw new Error("db gone");
-        },
-      },
-    });
-    await judgeAwait(hh, "a");
-    expect(hh.diag.length).toBeGreaterThanOrEqual(1);
-    expect(hh.diag.every((p) => p.level !== "error")).toBe(true);
+  it("会话锚缺席：warn 一次后静默", () => {
+    const diag: ForgeDiagBase[] = [];
+    const deps: RetroDoneJudgeDeps = {
+      chainOf: () => ({ stateOf: () => stateOf(["a"]) }),
+      sessionAnchorOf: () => undefined,
+      diag: (p) => diag.push(p),
+    };
+    createRetroDoneJudge(deps)({ slug: "a", projectKey: "p" });
+    expect(diag).toHaveLength(1);
+    expect(diag[0]!.level).toBe("warn");
+  });
+});
+
+// ─────────────────────────── 同步性（AC 三.2） ───────────────────────────
+
+describe("createRetroDoneJudge · 同步性", () => {
+  it("行为判据：真实落库返回后不排微任务，node-done 已写入（异步化即红）", async () => {
+    const hh = makeJudge({ slugs: ["a", "b"], done: [] });
+    await judgeNow(hh, "a");
+    // judgeNow 返回处零微任务排空——此刻断言即终态
+    expect(hh.appends).toEqual([{ type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "a" } }]);
+  });
+
+  it("结构 pin：createRetroDoneJudge 函数体内无 await / async / .then（源码文本判定）", () => {
+    const file = fileURLToPath(new URL("../../host/schedule/chain.ts", import.meta.url));
+    const source = readFileSync(file, "utf-8");
+    const start = source.indexOf("export function createRetroDoneJudge");
+    expect(start).toBeGreaterThanOrEqual(0);
+    // 截取从函数声明到文件末（createRetroDoneJudge 是文件最后一个导出——截取段即其函数体全域）
+    const body = source.slice(start).split("\n// ─")[0] ?? source.slice(start);
+    const stripped = body.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""); // 剥注释防误报
+    expect(stripped).not.toMatch(/\bawait\b/);
+    expect(stripped).not.toMatch(/\basync\b/);
+    expect(stripped).not.toMatch(/\.then\(/);
   });
 });
 

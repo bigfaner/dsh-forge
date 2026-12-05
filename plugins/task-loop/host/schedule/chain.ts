@@ -315,10 +315,8 @@ export interface RetroDoneRowSlice {
 export interface RetroDoneJudgeDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；句柄未就绪/缝缺席 = warn 一次后静默） */
   readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
-  /** 会话锚读缝（建链时捕获的 owner 会话引用——stateOf 强制会话参数） */
+  /** 会话锚读缝（建链时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = warn 一次后静默） */
   readonly sessionAnchorOf: () => unknown;
-  /** 检查点读面缝（链头现查「尚无 retro-done」的判定输入；缺席 = warn 一次后静默） */
-  readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
   /** 诊断发射缝（留痕与 fail-soft warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace;
 }
@@ -327,18 +325,17 @@ export interface RetroDoneJudgeDeps {
 export type RetroDoneJudge = (row: RetroDoneRowSlice) => void;
 
 /**
- * 判定本体（架构设计 §5 judgeRetroDone，fail-soft 全包——抛错不外溢出 appendCheckpoint）：
- *   1. 投影读缝现查：chain.open 为假 → 返回（无未结束编排）；
- *   2. 容器（row.slug）不是（记录时点的）当前链头 → 返回（只对链头生效）——判据：本行
- *      落库后链头恰推进到本容器的直接后继（或推空 = 最后节点）；链已推进后的迟到判定
- *      链头不在直接后继位，零动作；
- *   3. 链头 = 最后节点（本行落库后 head = null）→ 编排结束：不写事件（推导收口，
- *      spec 明文），info 诊断留痕；
- *   4. 否则（链头是中间节点）→ info 诊断「链头已收口，待下一派发」后零动作——链头前移
- *      由下一次 dispatch_task 经编排门（§4）自然兑现，本钩子只判不改（不写事件、不启动
- *      循环、不转移任务）。
- * 投影与检查点每次现查不缓存（承重用例 6——链推进后迟到的旧链头判定按非链头静默返回）；
- * 读缝缺席（句柄未就绪/会话锚缺席/检查点读面缺席）= warn 一次后静默（不刷屏）。
+ * 判定本体（host.md §3，同步——从读投影到写完事件零 await，抛错不外溢出 appendCheckpoint）：
+ *   1. 读缝现查：chainOf / sessionAnchorOf 任一缺席 → warn 一次后静默；
+ *   2. stateOf 现查（同步）；链 open 为假 → 零动作（链已结束）；
+ *   3. 判据「本容器在链内且不在 done 里」——不看是否链头（节点先于链头收口合法，
+ *      跳过即永久丢事件）；不命中零动作（不在链内 → 不写任何事件）；
+ *   4. 写 node-done { chainId, slug }；
+ *   5. append 之后不重读投影：收口判定只用第 3 步读到的 state.done 加本行——
+ *      done ∪ {row.slug} 覆盖 state.slugs 时补写 stopped { chainId, slugs, reason:
+ *      "chain-completed" }，否则不再写事件。
+ * 宽松判据：某节点 node-done 曾写失败（done 缺项）时，后续任一节点照常写入；
+ * 两次写入同走 appendForgeScheduleEvent 单点（内部 fail-soft warn 不抛）。
  */
 export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
   let warnedSeamMissing = false;
@@ -348,73 +345,49 @@ export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
     emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message });
   };
   return (row: RetroDoneRowSlice): void => {
-    void (async (): Promise<void> => {
+    try {
+      const handle = deps.chainOf();
+      if (handle === undefined) {
+        warnOnce("retro-done 编排判定：投影句柄未就绪/缝缺席——本写点零判定（warn 一次）");
+        return;
+      }
+      const session = deps.sessionAnchorOf();
+      if (session === undefined) {
+        warnOnce("retro-done 编排判定：链 owner 会话锚缺席（未建链）——本写点零判定（warn 一次）");
+        return;
+      }
+      let state: ForgeScheduleState;
       try {
-        const handle = deps.chainOf();
-        if (handle === undefined) {
-          warnOnce("retro-done 编排判定：投影句柄未就绪/缝缺席——本写点零判定（warn 一次）");
-          return;
-        }
-        const session = deps.sessionAnchorOf();
-        if (session === undefined) {
-          warnOnce("retro-done 编排判定：链 owner 会话锚缺席（未建链）——本写点零判定（warn 一次）");
-          return;
-        }
-        let state: ForgeScheduleState;
-        try {
-          state = handle.stateOf(session);
-        } catch (cause) {
-          emitForgeDiag(deps.diag, {
-            level: "warn",
-            event: "forge-schedule",
-            message: `retro-done 编排判定投影读取异常——本写点零判定（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
-          });
-          return;
-        }
-        if (!state.open) return;
-        if (!state.slugs.includes(row.slug)) return;
-        // 链头由投影 done 推导。（最小迁移：chainHeadOf 已收窄单参——本钩子全面改写归钩子任务）
-        const { head, open } = chainHeadOf(state);
-        if (!open) return;
-        // 「容器是（记录时点的）当前链头」判据：本行落库后链头恰推进到本容器的直接后继
-        // （或推空 = 本容器是最后节点）。钩子只在本行写点被触发——若链头不在本容器的直接
-        // 后继位（含迟到/链已推进），说明本行不是链头收口写点，零动作（承重用例 6——
-        // 现查不缓存，链推进后的迟到旧链头判定不误触发）。
-        const index = state.slugs.indexOf(row.slug);
-        if (index < 0) return;
-        const successor = state.slugs[index + 1] ?? null;
-        if (head !== successor) return;
-        if (successor === null) {
-          // 链头 = 最后节点：全部节点已带 retro-done → 编排结束（推导收口，不写事件）
-          const payload: ForgeDiagPayload = {
-            level: "info",
-            event: "forge-schedule",
-            message: `编排结束：最后节点 ${row.slug} 的 retro-done 在场（chainId=${state.chainId ?? "-"}，推导收口不写事件）——向用户发编排总结`,
-            ...(state.chainId !== null ? { chainId: state.chainId } : {}),
-            slug: row.slug,
-            projectId: row.projectKey,
-          };
-          emitForgeDiag(deps.diag, payload);
-          return;
-        }
-        // 链头是中间节点：推进由下一次 dispatch_task 链头径兑现——本钩子零动作 + info 留痕
-        const advance: ForgeDiagPayload = {
-          level: "info",
-          event: "forge-schedule",
-          message: `链头 ${row.slug} 已收口（retro-done 在场，chainId=${state.chainId ?? "-"}），待下一派发推进`,
-          ...(state.chainId !== null ? { chainId: state.chainId } : {}),
-          slug: row.slug,
-          projectId: row.projectKey,
-        };
-        emitForgeDiag(deps.diag, advance);
+        state = handle.stateOf(session);
       } catch (cause) {
-        // fail-soft 全包：钩子抛错不外溢出 appendCheckpoint
         emitForgeDiag(deps.diag, {
           level: "warn",
           event: "forge-schedule",
-          message: `retro-done 编排判定异常——检查点写入语义不受影响（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+          message: `retro-done 编排判定投影读取异常——本写点零判定（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
         });
+        return;
       }
-    })();
+      if (!state.open) return;
+      if (!state.slugs.includes(row.slug) || state.done.includes(row.slug)) return;
+      const chainId = state.chainId;
+      if (chainId === null) return;
+      appendForgeScheduleEvent(session as HandoffSessionFace, { action: "node-done", chainId, slug: row.slug }, deps.diag);
+      const remaining = state.slugs.filter((slug) => slug !== row.slug && !state.done.includes(slug));
+      if (remaining.length === 0) {
+        // done ∪ 本行覆盖 slugs——链内最后一个未收口节点收口：补写 stopped（不重读投影）
+        appendForgeScheduleEvent(
+          session as HandoffSessionFace,
+          { action: "stopped", chainId, slugs: state.slugs, reason: "chain-completed" },
+          deps.diag,
+        );
+      }
+    } catch (cause) {
+      // fail-soft 全包：钩子抛错不外溢出 appendCheckpoint
+      emitForgeDiag(deps.diag, {
+        level: "warn",
+        event: "forge-schedule",
+        message: `retro-done 编排判定异常——检查点写入语义不受影响（fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+      });
+    }
   };
 }
