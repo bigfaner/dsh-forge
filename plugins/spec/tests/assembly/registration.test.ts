@@ -10,13 +10,15 @@ import { assembleSpecServices, createSpecDocWriter } from "../../host/assembly/d
 import { FORGE_SPEC_TOOL_NAMES } from "../../host/tools/index.js";
 import { projectKeyOf as deriveProjectKey } from "@dsh-forge/lib-path";
 import { FORGE_SPECS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
+import { SPEC_TIERS_QUERY_EVENT } from "@dsh-forge/lib-api/plugin-events";
 import { SPEC_DIR_KEYS_SERVICE_NAME } from "../../host/forge-dir-entries.js";
 
-/** cordis ctx 桩（provide/register 记录面 + reflect.get 投影缝消费面） */
-function ctxStub(opts: { tools?: boolean; taskLoop?: boolean } = {}) {
+/** cordis ctx 桩（provide/register 记录面 + reflect.get 投影缝消费面 + on/emit 事件面——serial 语义：emit 取首个非 undefined 应答） */
+function ctxStub(opts: { tools?: boolean; taskLoop?: boolean; on?: boolean } = {}) {
   const provided: Array<{ name: string; value: unknown }> = [];
   const registered: string[] = [];
   const disposeFns: Array<() => void> = [];
+  const listeners = new Map<string, Array<(payload: unknown) => unknown>>();
   const ctx: Record<string, unknown> = {
     reflect: {
       provide: (name: string, value: unknown) => provided.push({ name, value }),
@@ -40,7 +42,26 @@ function ctxStub(opts: { tools?: boolean; taskLoop?: boolean } = {}) {
       },
     };
   }
-  return { ctx, provided, registered };
+  if (opts.on !== false) {
+    ctx["on"] = (event: string, handler: (payload: unknown) => unknown) => {
+      const list = listeners.get(event) ?? [];
+      list.push(handler);
+      listeners.set(event, list);
+      return () => {
+        const at = list.indexOf(handler);
+        if (at >= 0) list.splice(at, 1);
+      };
+    };
+  }
+  /** serial 语义发射：逐个调用监听方，返回首个非 undefined 应答（无监听方 = undefined） */
+  const emitSerial = (event: string, payload: unknown): unknown => {
+    for (const handler of listeners.get(event) ?? []) {
+      const response = handler(payload);
+      if (response !== undefined) return response;
+    }
+    return undefined;
+  };
+  return { ctx, provided, registered, listeners, emitSerial };
 }
 
 function config(tempRoot: string) {
@@ -90,6 +111,69 @@ describe("default plugin（cordis 装配入口——三态可观测）", () => {
     expect(inject).toContain("systemPrompt");
     expect(inject).toContain("workspaceRegistry");
     expect(inject).toContain("forge.projects");
+  });
+});
+
+describe("forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）", () => {
+  /** 挂插件 + 种一个存量旧值 spec（读侧换算断言经同一次发射覆盖） */
+  function mountWithSpec(tempRoot: string, lines: string[]) {
+    const t = ctxStub();
+    const dispose = specPlugin(t.ctx, { ...config(tempRoot), diag: (l: string, level?: string) => lines.push(`${level ?? "info"} ${l}`) });
+    const specs = t.provided.find((p) => p.name === FORGE_SPECS_SERVICE_KEY)!.value as {
+      createSpec(input: { cwd: string; slug: string; title: string; goals: { title: string; acs: string[] }[]; docRelPath: string; tiers?: string[] }): { projectKey: string; slug: string };
+    };
+    const cwd = join(tempRoot, "ws");
+    const spec = specs.createSpec({
+      cwd,
+      slug: "tiered",
+      title: "档位",
+      goals: [{ title: "G1", acs: ["AC-1"] }],
+      docRelPath: ".forge/specs/tiered/spec.md",
+      tiers: ["pure-logic", "docs"], // 存量旧值——应答面按读侧同口径换算
+    });
+    return { t, dispose, spec };
+  }
+
+  it("spec slug 返回换算后 tiers；非 spec slug 返回空（读侧换算同口径）", () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), "spec-tiersq-"));
+    try {
+      const lines: string[] = [];
+      const { t, dispose, spec } = mountWithSpec(tempRoot, lines);
+      const payload = { projectKey: spec.projectKey, slug: "tiered" };
+      expect(t.emitSerial(SPEC_TIERS_QUERY_EVENT, payload)).toEqual({ tiers: ["function", "docs"] });
+      // 非 spec slug（容器 slug 不是 spec）→ 空 tiers，调用方判空不拦
+      expect(t.emitSerial(SPEC_TIERS_QUERY_EVENT, { projectKey: spec.projectKey, slug: "not-a-spec" })).toEqual({ tiers: [] });
+      // 挂接留痕
+      expect(lines.some((l) => l.includes("forge/spec-tiers-query 监听挂接完成"))).toBe(true);
+      dispose();
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("unmount 后监听摘除：dispose 再发射 = 无人应答（undefined）", () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), "spec-tiersq-"));
+    try {
+      const lines: string[] = [];
+      const { t, dispose, spec } = mountWithSpec(tempRoot, lines);
+      dispose();
+      expect(t.emitSerial(SPEC_TIERS_QUERY_EVENT, { projectKey: spec.projectKey, slug: "tiered" })).toBeUndefined();
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("ctx.on 缝缺席：warn 留痕不挂接（零监听方，装配不失败）", () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), "spec-tiersq-"));
+    try {
+      const lines: string[] = [];
+      const t = ctxStub({ on: false });
+      const dispose = specPlugin(t.ctx, { ...config(tempRoot), diag: (l: string) => lines.push(l) });
+      expect(lines.some((l) => l.includes("ctx.on 缺席") && l.includes("forge/spec-tiers-query"))).toBe(true);
+      dispose();
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });
 

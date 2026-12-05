@@ -31,6 +31,8 @@ import {
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js"
 import { CORDIS_ROOT } from "@dsh-forge/lib-util";
+import { onSpecTiersQuery } from "@dsh-forge/lib-api/plugin-events";
+import { normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
 import type { TransitionActor } from "./db/row-types.js";
 import { SPEC_DIR_ENTRIES, SPEC_DIR_KEYS_SERVICE_NAME } from "./forge-dir-entries.js";
 import { createForgeToolServices } from "./domain/specs/tool-service.js";
@@ -599,6 +601,45 @@ function registerSpecPreStepListener(
 }
 
 /**
+ * forge/spec-tiers-query 监听挂接缝（delivery-tiers-unification——design §3「forge/spec-tiers-query
+ * 监听」）：经 lib/api plugin-events 的 onSpecTiersQuery 类型化挂接（插件源码零事件名字面量）。
+ * handler 按 projectKey+slug 现查 specs 服务（getSpecByKey 不归拢纯键读通道——worktree 成员键可达），
+ * 返回归一后的 tiers；slug 不是 spec / 查不到 = `{ tiers: [] }`（调用方判空——子集门不拦）。
+ * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）。
+ * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
+ */
+function registerSpecTiersQueryListener(
+  ctx: unknown,
+  services: SpecAssembly,
+  diag: (line: string, level?: DiagLevel) => void,
+): (() => void) | undefined {
+  const on = (ctx as SpecPluginCtx).on;
+  if (typeof on !== "function") {
+    diag("[spec] ctx.on 缺席——forge/spec-tiers-query 监听挂接缺失：add_tasks 子集门按无人应答降级不拦（降级不阻载）", "warn");
+    return undefined;
+  }
+  try {
+    const dispose = onSpecTiersQuery(
+      (event, handler) => {
+        const off = on.call(ctx, event, handler as (...args: unknown[]) => unknown);
+        return typeof off === "function" ? () => void off() : () => {};
+      },
+      (payload) => {
+        const chain = services.specs.getSpecByKey({ projectKey: payload.projectKey, slug: payload.slug });
+        // normalizeTiers 幂等（getSpecByKey 读侧已归一）——类型面 DeliveryTier[] 收口
+        return { tiers: normalizeTiers(chain?.spec.tiers ?? []) };
+      },
+    );
+    diag("[spec] forge/spec-tiers-query 监听挂接完成（add_tasks 子集门按 projectKey+slug 现查 spec tiers）", "info");
+    return dispose;
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    diag(`[spec] forge/spec-tiers-query 订阅抛——挂接零生效（降级不阻载）：${message}`, "warn");
+    return undefined;
+  }
+}
+
+/**
  * SpecIntentDeps 单源工厂（协作两工具与 /forge-spec 指令共享同一构建——挂起槽取协作单源
  * 单例、回合边界现查缝与 sink 切片同构，全插件零第二份构建体）。
  */
@@ -824,6 +865,7 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
   const disposeDirKeys = declareSpecDirKeys(ctx, diag)
   let disposeToolFamily: (() => void) | undefined
   let disposeCollabTools: (() => void) | undefined
+  let disposeTiersQuery: (() => void) | undefined
   if (services !== undefined) {
     provideSpecsService(ctx, services, diag)
     disposeToolFamily = registerSpecToolFamily(ctx, services, diag, collabState).dispose
@@ -831,12 +873,15 @@ const specCordisPlugin: SpecCordisPlugin = (ctx: unknown, config: SpecHostConfig
     // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态放行；
     // 投影未就绪拒在调用期 ERR_SPEC_STATE_UNAVAILABLE）
     disposeCollabTools = registerCollabTools(ctx, services, diag, collabState).dispose
+    // forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）
+    disposeTiersQuery = registerSpecTiersQueryListener(ctx, services, diag)
   }
   return () => {
     // 指令注册注销 + 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
     disposeForgeSpecCommand()
     disposeCollabTools?.()
     disposeToolFamily?.()
+    disposeTiersQuery?.()
     disposeDirKeys()
     disposePromptSections()
     services?.dispose()
