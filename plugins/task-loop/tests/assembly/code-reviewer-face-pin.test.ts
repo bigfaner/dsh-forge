@@ -22,4 +22,10 @@ describe("code-reviewer 档案明文 pin", () => {
       expect(md).toContain(token);
     }
   });
+
+  it("夹具生产可达性是测试-实现匹配的判据（职责与清单第 10 项双处明文）", () => {
+    expect(md).toContain("夹具生产可达性");
+    expect(md).toContain("手工种入生产从不写入的行即假绿");
+    expect(md).toContain("夹具种入生产写不出来的状态同样不算");
+  });
 });

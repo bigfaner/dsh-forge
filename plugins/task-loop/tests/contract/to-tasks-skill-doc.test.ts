@@ -96,6 +96,14 @@ describe("to-tasks SKILL.md 快照契约", () => {
     expect(doc).toContain("9. 粒度：对照第三节上限逐任务检查");
   });
 
+  it("实机取证类任务的环境前置在位（版本下限含实现提交时点对照 / 入口来源 / 隔离要求；自查清单第 10 条）", () => {
+    expect(doc).toContain("实机取证类任务的环境前置");
+    expect(doc).toContain("与实现提交的时点对照");
+    expect(doc).toContain("被测宿主入口的来源");
+    expect(doc).toContain("隔离要求");
+    expect(doc).toContain("10. 实机取证类任务的环境前置");
+  });
+
   it("退役机制零残留（facets 经 context 预填 / submit_task 仅 warn 提示已在阶段二退役——facets 改为任务定义必填列，submit_task 无 facets 入参）", () => {
     expect(doc).not.toContain("facets 提示");
     expect(doc).not.toContain("facets 提示格");
