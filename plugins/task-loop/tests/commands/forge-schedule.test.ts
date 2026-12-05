@@ -504,6 +504,17 @@ describe("/forge-schedule remove 分支（多选问询移除）", () => {
     expect(appends).toHaveLength(0);
   });
 
+  it("投影读缝缺席（chainOf 未注入）：error 回执、不问询、零事件（门序①——design host.md §7）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = removeAskFace({});
+    const handler = createForgeScheduleHandler(chainDepsOf(openState, [], { chainOf: undefined, ask }));
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "remove"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("读缝缺席");
+    expect(ask.requests).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
   it("没有未结束编排（open=false）：无可移除编排回执、不问询、零事件（AC 二.6）", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const ask = removeAskFace({});
