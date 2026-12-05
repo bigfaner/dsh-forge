@@ -4,6 +4,7 @@
 // 另钉会话上下文缺席分支：拒绝，码为 ERR_SPEC_SESSION_ABSENT（照 exit_spec，单点复用）。
 // 单元级：specs 服务与协作缝全部以进程内替身注入，替身仅在测试侧组合根装配。
 import { describe, expect, it } from "vitest";
+import { needsDesignStage } from "@dsh-forge/lib-api/delivery-tiers";
 import { createTransitionSpecTool } from "../../host/tools/transition-spec.js";
 import type { SpecRow, SpecStatus } from "../../host/db/row-types.js";
 import { initForgeSpecState } from "../../host/collab/projection.js";
@@ -582,14 +583,15 @@ describe("transition_spec 批准作答 → next.action 映射（表驱动，三�
   }
 });
 
-// ── tier 文案变体（3.2）：推荐项文案由 specInfoOf 的 tierHasUiOrApi 决定，取值映射不变 ──
+// ── tier 文案变体（3.2）：推荐项文案由 specInfoOf 的 tierNeedsDesignStage（lib needsDesignStage
+// 语义：tiers 含 ui / public-api / internal-api 任一）决定，取值映射不变 ──
 
 /**
  * tier 变体局部夹具：与共享夹具 makeTransitionSpecFixture 同构，但支持注入 specInfoOf
  * （共享夹具不含该缝，且不在本任务改动范围内——替身仅在测试侧组合根装配）。
  */
 function makeTierStageFixture(opts: {
-  specInfo?: { title: string; tierHasUiOrApi: boolean };
+  specInfo?: { title: string; tierNeedsDesignStage: boolean };
   answers?: readonly unknown[];
 } = {}) {
   const askCalls: { questions: readonly SpecAskQuestion[] }[] = [];
@@ -634,7 +636,7 @@ function designStageAnswers(firstSelected: readonly string[], custom?: string): 
 describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，取值映射不随 tier 变化）", () => {
   it("tier 含 ui 或 api：推荐项文案为固定第一项，取值 proceed=true scope=auto", async () => {
     const f = makeTierStageFixture({
-      specInfo: { title: "探针", tierHasUiOrApi: true },
+      specInfo: { title: "探针", tierNeedsDesignStage: true },
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     });
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
@@ -649,7 +651,7 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
 
   it("tier 既不含 ui 也不含 api：题面与取值同上", async () => {
     const f = makeTierStageFixture({
-      specInfo: { title: "探针", tierHasUiOrApi: false },
+      specInfo: { title: "探针", tierNeedsDesignStage: false },
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     });
     const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
@@ -668,6 +670,35 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
 
     expect(f.askCalls[1]?.questions[0]?.question).toBe(fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, "probe"));
     expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
+  });
+});
+
+// ── 设计阶段档位分叉（交付档位统一 §3）：tierNeedsDesignStage = lib needsDesignStage(tiers)，
+// tiers 含 ui / public-api / internal-api 任一即成立；分叉归一后判定（存量旧值经 needsDesignStage
+// 内部 normalizeTiers 换算）。设计阶段问询在分叉成立时触发。──
+
+describe("transition_spec 批准阶段的档位分叉（needsDesignStage 换算归一后判定）", () => {
+  const DESIGN_TIERS = ["ui", "public-api", "internal-api"] as const;
+
+  for (const tier of DESIGN_TIERS) {
+    it(`tiers 含 ${tier}：分叉成立，设计阶段问询触发（确认后第二问为批准问）`, async () => {
+      const f = makeTierStageFixture({
+        specInfo: { title: "探针", tierNeedsDesignStage: needsDesignStage([tier]) },
+        answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
+      });
+      const result = (await f.run({ slug: "probe", to: "approved" })) as { next: unknown };
+
+      expect(needsDesignStage([tier])).toBe(true);
+      expect(f.askCalls).toHaveLength(2); // 流转确认 + 设计阶段问询
+      expect(f.askCalls[1]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID);
+      expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
+    });
+  }
+
+  it("存量旧值换算归一后判定：api → internal-api 分叉成立，pure-logic → function 不成立", () => {
+    expect(needsDesignStage(["api"])).toBe(true);
+    expect(needsDesignStage(["desktop"])).toBe(true);
+    expect(needsDesignStage(["pure-logic"])).toBe(false);
   });
 });
 

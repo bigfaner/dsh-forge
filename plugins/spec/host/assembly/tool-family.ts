@@ -4,6 +4,7 @@
 // 组合根（cwd 派生 + 寻径单源——roadmapSlug + milestoneId / specSlug + goalSeq）；投影缝
 // 按 AGENTS 1.6 每次调用期现查（task-loop forgeTasks 缺席/劣形 = undefined → no-task-data
 // 降级，不缓存）。
+import { needsDesignStage } from "@dsh-forge/lib-api/delivery-tiers";
 import { FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
 import type { PendingSpecIntents } from "../collab/pending.js";
@@ -82,7 +83,7 @@ export function assembleSpecToolFamily(input: ToolFamilyAssemblyInput): { readon
                 const row = input.services.specs.getSpec(i)?.spec;
                 return row === undefined
                   ? undefined
-                  : { title: row.title, tierHasUiOrApi: row.tiers.includes("ui") || row.tiers.includes("api") };
+                  : { title: row.title, tierNeedsDesignStage: needsDesignStage(row.tiers) };
               } catch {
                 return undefined;
               }

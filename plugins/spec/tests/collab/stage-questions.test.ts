@@ -175,7 +175,7 @@ describe("送审阶段问题（执行后 ask 入参题干 = fillSpecTitle(常量
 });
 
 describe("应答归属表：单选题", () => {
-  const ctx = { slug: FIXTURE_SLUG, tierHasUiOrApi: true };
+  const ctx = { slug: FIXTURE_SLUG, tierNeedsDesignStage: true };
 
   it("只有文字没有勾选（官方单选打字时 selected 被清空）：判未作答，原话随未作答结果带回，不产生 next", async () => {
     const t = fakeAsk({ [REVIEW_DISPATCH_QUESTION_ID]: { selected: [], custom: USER_TEXT } });
@@ -271,7 +271,7 @@ describe("应答归属表：多选题（重点评审哪些方面）", () => {
 });
 
 describe("批准阶段问题", () => {
-  const ctx = { slug: FIXTURE_SLUG, tierHasUiOrApi: true };
+  const ctx = { slug: FIXTURE_SLUG, tierNeedsDesignStage: true };
 
   it("题干含夹具标题且等于占位填入结果", async () => {
     const t = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [DESIGN_PROCEED_OPTIONS.AUTO] } });
@@ -288,11 +288,11 @@ describe("批准阶段问题", () => {
     expect(labelsOf(t.requests[0]!)).toEqual(DESIGN_PROCEED_LABELS);
   });
 
-  it("三个选项文案不随 spec 的 tier 变化", async () => {
+  it("三个选项文案不随 spec 的 tier 变化（含/不含设计档两态同面）", async () => {
     const tiers = [true, false];
-    for (const tierHasUiOrApi of tiers) {
+    for (const tierNeedsDesignStage of tiers) {
       const t = fakeAsk({ [DESIGN_PROCEED_QUESTION_ID]: { selected: [DESIGN_PROCEED_OPTIONS.DECLINE] } });
-      await askDesignStageQuestion({ ask: t.ask, specTitleOf }, { ...ctx, tierHasUiOrApi });
+      await askDesignStageQuestion({ ask: t.ask, specTitleOf }, { ...ctx, tierNeedsDesignStage });
       expect(labelsOf(t.requests[0]!)).toEqual(DESIGN_PROCEED_LABELS);
     }
   });

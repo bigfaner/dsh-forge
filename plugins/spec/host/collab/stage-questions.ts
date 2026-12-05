@@ -412,12 +412,13 @@ function reviewNextFromDimensions(choice: MultiChoice): ReviewStageNext {
 
 /**
  * 批准阶段问题（流转确认同意后发起）：是否做设计。
- * 选项文案恒定，不随 spec 的 tier 变化；ctx.tierHasUiOrApi 仅为调用方签名兼容而保留，
+ * 选项文案恒定，不随 spec 的 tier 变化；ctx.tierNeedsDesignStage（语义 = lib needsDesignStage：
+ * tiers 含 ui / public-api / internal-api 任一）仅为调用方签名兼容而保留，
  * 不参与题面——应答归属与调用方收口归后续任务。
  */
 export async function askDesignStageQuestion(
   deps: StageQuestionDeps,
-  ctx: StageAskContext & { readonly tierHasUiOrApi: boolean },
+  ctx: StageAskContext & { readonly tierNeedsDesignStage: boolean },
 ): Promise<StageQuestionOutcome<StageNext>> {
   const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
   const answer = await deps.ask.ask({

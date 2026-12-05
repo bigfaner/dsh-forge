@@ -149,7 +149,7 @@ export interface TransitionSpecCollabDeps {
   readonly askOf: () => SpecAskFace | undefined;
   /** spec 标题/tier 现查桥（阶段问题题干占位与推荐项文案；缺席/抛错 = undefined 回退） */
   readonly specInfoOf?: (i: { cwd: string; slug: string }) =>
-    | { readonly title: string; readonly tierHasUiOrApi: boolean }
+    | { readonly title: string; readonly tierNeedsDesignStage: boolean }
     | undefined;
   /** 诊断发射缝（concludeTurn 缺席等降级路径 warn 留痕——AGENTS §7；缺席 = 静默） */
   readonly diag?: (line: string, level?: DiagLevel) => void;
@@ -417,6 +417,6 @@ async function askStageQuestion(
   if (before.specStatus === "draft" && to === "awaiting_approval") {
     return askReviewStageQuestions(stageDeps, ctx);
   }
-  const tierHasUiOrApi = collabDeps.specInfoOf?.({ cwd, slug: before.slug })?.tierHasUiOrApi ?? false;
-  return askDesignStageQuestion(stageDeps, { ...ctx, tierHasUiOrApi });
+  const tierNeedsDesignStage = collabDeps.specInfoOf?.({ cwd, slug: before.slug })?.tierNeedsDesignStage ?? false;
+  return askDesignStageQuestion(stageDeps, { ...ctx, tierNeedsDesignStage });
 }
