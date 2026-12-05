@@ -7,9 +7,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   REMOVE_SELECTION_QUESTION_ID,
   SPEC_SELECTION_QUESTION_ID,
+  APPEND_SELECTION_QUESTION_ID,
   candidateSpecOptions,
+  appendSpecOptions,
   askSpecSelection,
   askNodeRemovalSelection,
+  askNodeAppendSelection,
   removableSlugsOf,
   orderSpecOptions,
   type ForgeSpecOption,
@@ -400,6 +403,79 @@ describe("askNodeRemovalSelection 移除问询收束", () => {
     expect(await askNodeRemovalSelection({ state, ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
     expect(await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
     const failed = await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
+    expect(failed.kind).toBe("failed");
+    if (failed.kind !== "failed") return;
+    expect(failed.reason).toContain("NO_PROVIDER");
+  });
+});
+
+// ─────────────────────────── add 候选与问询收束 ───────────────────────────
+
+describe("appendSpecOptions 追加候选过滤", () => {
+  it("建链候选再滤链内：已批准 ∧ 无 retro-done ∧ 不在链内才进选项（AC 一.3）", async () => {
+    await appendRetroDone("done-spec");
+    const deps = depsOf([{ slug: "done-spec" }, { slug: "chained" }, { slug: "fresh" }]);
+    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: ["chained"] });
+    expect(outcome.kind).toBe("candidates");
+    if (outcome.kind !== "candidates") return;
+    expect(outcome.options.map((o) => o.slug)).toEqual(["fresh"]);
+  });
+
+  it("排列复用建链排列（orderSpecOptions——roadmap/milestone 分组，AC 一.4）", async () => {
+    const deps = depsOf([{ slug: "b" }, { slug: "solo" }, { slug: "a" }], {
+      a: anchor("r1", 1),
+      b: anchor("r2", 1),
+    });
+    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: [] });
+    if (outcome.kind !== "candidates") return expect.fail();
+    expect(outcome.options.map((o) => o.slug)).toEqual(["a", "b", "solo"]);
+  });
+
+  it("forgeSpecs 缺席 = unavailable（降级不静默，与建链候选同口径）", async () => {
+    const deps = depsOf([], {}, () => undefined);
+    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: [] });
+    expect(outcome.kind).toBe("unavailable");
+  });
+});
+
+describe("askNodeAppendSelection 追加问询收束", () => {
+  it("独立问询 id + multiSelect；选项=追加候选、按建链排列序；追加顺序跟随排列（选中序无关，AC 一.4）", async () => {
+    const deps = depsOf([{ slug: "b" }, { slug: "a" }], { a: anchor("r1", 1), b: anchor("r2", 1) });
+    const ask = askFace({ selected: ["b", "a"] });
+    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: [] }, ask: ask.ask });
+    expect(ask.requests).toHaveLength(1);
+    const question = (ask.requests[0] as { questions: { id: string; multiSelect?: boolean; options: { label: string }[] }[] }).questions[0]!;
+    expect(question.id).toBe(APPEND_SELECTION_QUESTION_ID);
+    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID);
+    expect(question.id).not.toBe(REMOVE_SELECTION_QUESTION_ID);
+    expect(question.multiSelect).toBe(true);
+    expect(question.options.map((o) => o.label)).toEqual(["a", "b"]);
+    expect(outcome).toEqual({ kind: "selected", slugs: ["a", "b"] });
+  });
+
+  it("链内 spec 不进选项（过滤在问询前生效）", async () => {
+    const deps = depsOf([{ slug: "chained" }, { slug: "fresh" }]);
+    const ask = askFace({ selected: ["fresh"] });
+    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: ["chained"] }, ask: ask.ask });
+    const question = (ask.requests[0] as { questions: { options: { label: string }[] }[] }).questions[0]!;
+    expect(question.options.map((o) => o.label)).toEqual(["fresh"]);
+    expect(outcome).toEqual({ kind: "selected", slugs: ["fresh"] });
+  });
+
+  it("候选空（全部候选都在链内）= empty（不发起问询）", async () => {
+    const deps = depsOf([{ slug: "chained" }]);
+    const ask = askFace({});
+    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: ["chained"] }, ask: ask.ask });
+    expect(outcome.kind).toBe("empty");
+    expect(ask.requests).toHaveLength(0);
+  });
+
+  it("未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因", async () => {
+    const deps = depsOf([{ slug: "a" }]);
+    const base = { deps, cwd: "Z:\\ws", state: { slugs: [] } };
+    expect(await askNodeAppendSelection({ ...base, ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
+    expect(await askNodeAppendSelection({ ...base, ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
+    const failed = await askNodeAppendSelection({ ...base, ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
     expect(failed.kind).toBe("failed");
     if (failed.kind !== "failed") return;
     expect(failed.reason).toContain("NO_PROVIDER");

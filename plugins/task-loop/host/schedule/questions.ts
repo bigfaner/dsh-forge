@@ -65,6 +65,9 @@ export const SPEC_SELECTION_QUESTION_ID = "forge-schedule-spec-selection";
 /** remove 问询 id（独立问询 id——answers 回读键） */
 export const REMOVE_SELECTION_QUESTION_ID = "forge-schedule-remove-selection";
 
+/** add 问询 id（独立问询 id——answers 回读键） */
+export const APPEND_SELECTION_QUESTION_ID = "forge-schedule-append-selection";
+
 /**
  * 排列纯函数（单测锚）：roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后；
  * 组内按列表既有序稳定（index 决胜显式稳定，不依赖排序实现稳定性）。
@@ -149,6 +152,32 @@ export function removableSlugsOf(state: {
   return state.slugs.filter((slug) => slug !== head && !state.done.includes(slug));
 }
 
+/**
+ * add 候选（单测锚）：复用建链候选（已批准 ∧ 检查点无 retro-done——candidateSpecOptions，
+ * 排列已走 orderSpecOptions），追加一道「不在当前链 slugs 内」过滤（AC 一.3）；排列即建链
+ * 排列（AC 一.4）。链内清单由调用方从投影态传入。过滤后为空 = candidates 空清单（空分支
+ * 由问询收束与 handler 回执承接）。
+ */
+export async function appendSpecOptions(
+  deps: ScheduleQuestionsDeps,
+  cwd: string,
+  state: { readonly slugs: readonly string[] },
+): Promise<
+  | { readonly kind: "candidates"; readonly options: readonly ForgeSpecOption[] }
+  | { readonly kind: "unavailable"; readonly reason: string }
+> {
+  const base = await candidateSpecOptions(deps, cwd);
+  if (base.kind === "unavailable") return base;
+  return { kind: "candidates", options: base.options.filter((o) => !state.slugs.includes(o.slug)) };
+}
+
+/** 选项描述文案（roadmap · milestone 归属标注——建链与 add 问询共用） */
+function linkedLabelOf(o: ForgeSpecOption): string {
+  return o.roadmapTitle !== null && o.milestoneSeq !== null
+    ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}`
+    : "未挂链";
+}
+
 /** 用户取消判别（escalation-ask isAskAborted 同判据——防双实现漂移的镜像口径） */
 function isAskAborted(cause: unknown): boolean {
   const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
@@ -205,8 +234,7 @@ export async function askSpecSelection(
   const candidates = await candidateSpecOptions(deps, input.cwd);
   if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
   if (candidates.options.length === 0) return { kind: "empty" };
-  const linkedOf = (o: ForgeSpecOption): string =>
-    o.roadmapTitle !== null && o.milestoneSeq !== null ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}` : "未挂链";
+  const linkedOf = linkedLabelOf;
   const question = {
     id: SPEC_SELECTION_QUESTION_ID,
     header: "编排建链",
@@ -251,5 +279,39 @@ export async function askNodeRemovalSelection(
   if (outcome.kind !== "selected") return outcome;
   if (outcome.selected.length === 0) return { kind: "none-selected" };
   const chosen = candidates.filter((slug) => outcome.selected.includes(slug));
+  return { kind: "selected", slugs: chosen };
+}
+
+/**
+ * 多选问询收束（add）：候选 = appendSpecOptions（建链候选 ∧ 不在链内，排列同建链），
+ * 独立问询 id（APPEND_SELECTION_QUESTION_ID）。追加顺序跟随选项排列（点选序不参与——
+ * AC 一.4）。候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；
+ * 通道故障 = failed。
+ */
+export async function askNodeAppendSelection(
+  input: {
+    readonly deps: ScheduleQuestionsDeps;
+    readonly cwd: string;
+    readonly state: { readonly slugs: readonly string[] };
+    readonly ask: MultiSelectAskFace["ask"];
+    readonly agent?: unknown;
+    readonly signal?: AbortSignal;
+  },
+): Promise<SpecSelectionOutcome> {
+  const candidates = await appendSpecOptions(input.deps, input.cwd, input.state);
+  if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
+  if (candidates.options.length === 0) return { kind: "empty" };
+  const question = {
+    id: APPEND_SELECTION_QUESTION_ID,
+    header: "编排追加",
+    question: "选择要追加到编排链的 spec（可多选，追加顺序按 roadmap/milestone 分组排列）",
+    detail: candidates.options.map((o) => `- ${o.slug}（${linkedLabelOf(o)}）`).join("\n"),
+    multiSelect: true,
+    options: candidates.options.map((o) => ({ label: o.slug, description: linkedLabelOf(o) })),
+  };
+  const outcome = await askAndReadSelected(question, input);
+  if (outcome.kind !== "selected") return outcome;
+  if (outcome.selected.length === 0) return { kind: "none-selected" };
+  const chosen = candidates.options.filter((o) => outcome.selected.includes(o.slug)).map((o) => o.slug);
   return { kind: "selected", slugs: chosen };
 }

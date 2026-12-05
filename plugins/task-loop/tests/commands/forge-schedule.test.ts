@@ -97,6 +97,8 @@ describe("/forge-schedule 指令定义文本", () => {
     expect(FORGE_SCHEDULE_DESCRIPTION.length).toBeGreaterThan(0);
     expect(FORGE_SCHEDULE_INPUT_HINT).toContain("/forge-schedule");
     expect(FORGE_SCHEDULE_INPUT_HINT).toContain("stop");
+    expect(FORGE_SCHEDULE_INPUT_HINT).toContain("add");
+    expect(FORGE_SCHEDULE_INPUT_HINT).toContain("remove");
     expect(definition.description).toBe(FORGE_SCHEDULE_DESCRIPTION);
     expect(definition.input?.hint).toBe(FORGE_SCHEDULE_INPUT_HINT);
     expect(typeof definition.handler).toBe("function");
@@ -645,5 +647,113 @@ describe("/forge-schedule remove 分支（多选问询移除）", () => {
     await handler(invocationOf(agentFace(sessionFace(appends), []), "remove"));
     expect(appends).toHaveLength(1);
     expect((appends[0]!.data as { action: string }).action).toBe("updated");
+  });
+});
+
+// ─────────────────────────── add 分支骨架（AC 一.2/3/4/5——门与复检由任务 10/11 接续） ───────────────────────────
+
+describe("/forge-schedule add 分支（多选问询追加——骨架）", () => {
+  /** 链内清单就绪态：链 [a, b, c] 未收口 */
+  const openState: ForgeScheduleState = { chainId: "chain-r", slugs: ["a", "b", "c"], done: [], open: true };
+
+  /** ask face 桩（同 remove 形态——记录请求、按脚本回传 selected） */
+  function addAskFace(script: { selected?: readonly string[]; throwWith?: unknown } = {}) {
+    const requests: unknown[] = [];
+    return {
+      requests,
+      ask: async (request: unknown) => {
+        requests.push(request);
+        if (script.throwWith !== undefined) throw script.throwWith;
+        const questions = (request as { questions: { id: string }[] }).questions;
+        return { answers: [{ id: questions[0]?.id, selected: script.selected ?? [] }] };
+      },
+    };
+  }
+
+  /** specQuestions 取数缝桩（forgeSpecs 窄面 + 检查点计数桩——retroDoneSlugs 内的 spec 视为已记行） */
+  function addQuestionsOf(specs: readonly string[], retroDoneSlugs: readonly string[] = []) {
+    return {
+      forgeSpecsOf: () => ({
+        listSpecs: () => specs.map((slug) => ({ slug })),
+        getSpecAnchor: () => undefined,
+      }),
+      checkpoints: {
+        listCheckpoints: async (q: { slug: string }) => (retroDoneSlugs.includes(q.slug) ? [{ mark: "retro-done" }] : []),
+      },
+      resolveProjectKey: () => "project-key",
+    } as never;
+  }
+
+  function addDepsOf(state: ForgeScheduleState, ask: unknown, extra: Partial<ForgeScheduleDeps> = {}): ForgeScheduleDeps {
+    return chainDepsOf(state, [], { ask, specQuestions: addQuestionsOf(["x", "y"]), ...extra });
+  }
+
+  /** 带 cwd 的会话鸭子面（add 径需解析检出根查 spec 清单） */
+  function cwdSessionFace(appends: { type: string; data: unknown }[]): unknown {
+    return { id: "sess-1", header: { cwd: "Z:\\ws" }, append: (type: string, data: unknown) => void appends.push({ type, data }) };
+  }
+
+  it("一律多选问询、尾随文本忽略：`add` 与 `add 尾随` 都走同一次多选问询（AC 一.2）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const handler = createForgeScheduleHandler(addDepsOf(openState, ask));
+    await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add 尾随文本"));
+    expect(ask.requests).toHaveLength(2);
+    const question = (ask.requests[0] as { questions: { id: string; multiSelect?: boolean }[] }).questions[0]!;
+    expect(question.id).toBe("forge-schedule-append-selection");
+    expect(question.multiSelect).toBe(true);
+  });
+
+  it("候选过滤：已批准 ∧ 未记 retro-done ∧ 不在链内；排列同建链（AC 一.3/4）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: [] });
+    const deps = addDepsOf(openState, ask, { specQuestions: addQuestionsOf(["a", "done-spec", "fresh"], ["done-spec"]) });
+    const handler = createForgeScheduleHandler(deps);
+    await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    const question = (ask.requests[0] as { questions: { options: { label: string }[] }[] }).questions[0]!;
+    expect(question.options.map((o) => o.label)).toEqual(["fresh"]);
+  });
+
+  it("候选空（全部候选都在链内）= 回执提示、不发起问询、零事件（AC 一.5）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({});
+    const deps = addDepsOf(openState, ask, { specQuestions: addQuestionsOf(["a", "b"]) });
+    const handler = createForgeScheduleHandler(deps);
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可追加的 spec");
+    expect(ask.requests).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
+  it("骨架径零事件零 steer：问询收束后停在写入接续点（fail-loud 回执，任务 11 接入）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const handler = createForgeScheduleHandler(addDepsOf(openState, ask));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), steered), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("未写任何事件");
+    expect(appends).toHaveLength(0);
+    expect(steered).toHaveLength(0);
+  });
+
+  it("提问通道缺席 = error 回执、不发起问询、零事件", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(chainDepsOf(openState, [], { specQuestions: addQuestionsOf(["x"]) }));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("提问通道缺席");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("投影读缝缺席 = error 回执、零事件", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler({ diag: () => undefined } as ForgeScheduleDeps);
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("读缝缺席");
+    expect(appends).toHaveLength(0);
   });
 });

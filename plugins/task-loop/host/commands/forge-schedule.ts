@@ -13,6 +13,7 @@ import { FORGE_SCHEDULE_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
 import { appendForgeScheduleEvent, chainHeadOf, type ForgeScheduleState } from "../schedule/projection.js";
 import {
   askNodeRemovalSelection,
+  askNodeAppendSelection,
   askSpecSelection,
   removableSlugsOf,
   type MultiSelectAskFace,
@@ -27,11 +28,11 @@ export const FORGE_SCHEDULE_COMMAND_NAME = "forge-schedule";
 
 /** 指令描述（发现 UI 的人类可读摘要——写明用法） */
 export const FORGE_SCHEDULE_DESCRIPTION =
-  "把已批准的 spec 串成自动编排链，逐个做完，节点之间不停下来等人；输入 stop 停止本会话的编排";
+  "把已批准的 spec 串成自动编排链，逐个做完，节点之间不停下来等人；输入 add 追加节点、remove 移除节点、stop 停止本会话的编排";
 
-/** 输入提示（composer hint——含建链与 stop 的示例） */
+/** 输入提示（composer hint——含建链、追加、移除与 stop 的示例） */
 export const FORGE_SCHEDULE_INPUT_HINT =
-  "直接回车从已批准的 spec 中多选建链编排；输入 stop 停止编排。示例：/forge-schedule（建链）、/forge-schedule stop（停止编排）";
+  "直接回车从已批准的 spec 中多选建链编排；输入 stop 停止编排。示例：/forge-schedule（建链）、/forge-schedule add（追加节点）、/forge-schedule remove（移除节点）、/forge-schedule stop（停止编排）";
 
 /** stop 写入的停止原因（载荷 reason 值域成员——schedule/projection.ts FORGE_SCHEDULE_STOP_REASONS 同源） */
 export const FORGE_SCHEDULE_STOP_REASON_BY_COMMAND = "schedule-stopped-by-command";
@@ -70,6 +71,36 @@ export const REMOVE_CANCELLED_TEXT = "已取消——未移除";
 
 /** remove 复检拒绝回执：问询期间编排已变化（整体拒绝、一个不移除——AC 二.9） */
 export const REMOVE_CHAIN_CHANGED_TEXT = "节点未移除：编排已变化，请重试 /forge-schedule remove";
+
+/** add 回执：无可追加的 spec（候选 = 已批准 ∧ 未记 retro-done ∧ 不在当前链内——不问询不写事件） */
+export const ADD_NO_SPECS_TEXT =
+  "当前没有可追加的 spec——没有已批准、未收口且不在当前编排内的 spec（未写任何事件）";
+
+/** add 回执：无活跃编排（含已写过 stopped 的幂等径——同一文案说明无可追加对象） */
+export const ADD_NOTHING_ACTIVE_TEXT = "当前没有可追加的编排——没有活跃编排，或编排已经停止";
+
+/** add 回执：投影读缝缺席（无法读编排状态——诚实降级，零事件） */
+export const ADD_SEAM_MISSING_TEXT = "节点追加失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
+
+/** add 回执：投影状态读取异常（fail-soft 报错——宁可拒不写） */
+export const ADD_STATE_READ_FAILED_TEXT =
+  "节点追加失败：编排状态读取异常，未写任何事件（可重试 /forge-schedule add）";
+
+/** add 回执：提问通道缺席（追加问询无法投递——报错不静默，零事件） */
+export const ADD_ASK_CHANNEL_MISSING_TEXT =
+  "节点未追加：提问通道缺席，追加多选问询无法投递（未写任何事件）";
+
+/** add 回执：会话检出根不可解析（spec 清单不可查——报错不静默，零事件） */
+export const ADD_CWD_UNRESOLVABLE_TEXT = "节点未追加：无法解析会话检出根（cwd），spec 清单不可查（未写任何事件）";
+
+/** add 回执：问询后未选择任何节点（不写事件） */
+export const ADD_NONE_SELECTED_TEXT = "未追加——未选择任何 spec，未写任何事件";
+
+/** add 回执：问询被取消（不写事件） */
+export const ADD_CANCELLED_TEXT = "已取消——未追加";
+
+/** add 骨架占位回执（问询已收束——链态门与写前复检、updated 写入由任务 10/11 接入本接续点；fail-loud 零事件） */
+export const ADD_WRITE_NOT_WIRED_TEXT = "节点追加：问询已收束，写入接续点尚未接入——未写任何事件";
 
 /** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
 export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
@@ -317,6 +348,71 @@ async function runRemove(
 }
 
 /**
+ * add 分支骨架（不收 slug，一律多选问询；尾随文本在路由处忽略）：
+ *   1. 投影读缝现查（候选过滤需要链内清单）→ 2. 会话锚（缺席 = 无活跃编排回执）→
+ *   3. stateOf fail-soft 读取 → 4. 提问通道缺席 error → 5. cwd 解析（建链径鸭子读同形）→
+ *   6. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
+ *   排列同建链，追加顺序跟随排列）。
+ * 链态门（open / 全部收口 / 候选空回执细化）与写前复检、updated 写入由任务 10/11 在
+ * 问询收束后的接续点接入——骨架在收束后 fail-loud 占位回执，零事件、零 steer。
+ */
+async function runAdd(
+  deps: ForgeScheduleDeps,
+  duck: ForgeScheduleAgentDuck | undefined,
+  session: HandoffSessionFace | undefined,
+): Promise<ForgeCommandResult> {
+  const handle = deps.chainOf?.();
+  if (deps.chainOf === undefined || handle === undefined) {
+    return { kind: "error", text: ADD_SEAM_MISSING_TEXT };
+  }
+  const anchor = session ?? deps.sessionAnchorOf?.();
+  if (anchor === undefined || anchor === null) {
+    return { kind: "success", text: ADD_NOTHING_ACTIVE_TEXT };
+  }
+  let state: ForgeScheduleState;
+  try {
+    state = handle.stateOf(anchor);
+  } catch (cause) {
+    emitForgeDiag(deps.diag, {
+      level: "warn",
+      event: "forge-schedule",
+      message: `add 分支投影读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+      ...(session !== undefined ? { sessionId: session.id } : {}),
+    });
+    return { kind: "error", text: ADD_STATE_READ_FAILED_TEXT };
+  }
+  if (deps.ask === undefined) {
+    return { kind: "error", text: ADD_ASK_CHANNEL_MISSING_TEXT };
+  }
+  // 会话检出根（建链径同形鸭子读：header.cwd ?? session.cwd——零上游 import）
+  const cwdDuck = duck as
+    | { session?: { readonly cwd?: string; readonly header?: { readonly cwd?: string } } }
+    | undefined;
+  const cwd = cwdDuck?.session?.header?.cwd ?? cwdDuck?.session?.cwd;
+  if (cwd === undefined) {
+    return { kind: "error", text: ADD_CWD_UNRESOLVABLE_TEXT };
+  }
+  if (deps.specQuestions === undefined) {
+    return { kind: "success", text: EMPTY_INPUT_PLACEHOLDER_TEXT };
+  }
+  const outcome = await askNodeAppendSelection({
+    deps: deps.specQuestions,
+    cwd,
+    state,
+    ask: deps.ask.ask,
+    agent: duck,
+  });
+  if (outcome.kind === "cancelled") return { kind: "success", text: ADD_CANCELLED_TEXT };
+  if (outcome.kind === "none-selected") return { kind: "success", text: ADD_NONE_SELECTED_TEXT };
+  if (outcome.kind === "failed") {
+    return { kind: "error", text: `节点未追加：${outcome.reason}` };
+  }
+  if (outcome.kind === "empty") return { kind: "success", text: ADD_NO_SPECS_TEXT };
+  // 问询收束后的接续点：链态门（任务 10）与写前复检 + updated 写入（任务 11）在此接入
+  return { kind: "error", text: ADD_WRITE_NOT_WIRED_TEXT };
+}
+
+/**
  * 建链前置拒绝门（forge-schedule-command/7——四条拒绝径的建链侧三条；零副作用：
  * 任一命中都不写事件、不 steer、不发起问询）：
  *   1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
@@ -384,6 +480,10 @@ export function createForgeScheduleHandler(
     const lower = input.toLowerCase();
     if (lower === "remove" || lower.startsWith("remove ")) {
       return await runRemove(deps, duck, duck?.session);
+    }
+    // add 路由：`add` 或 `add <尾随文本>`（不收 slug，尾随文本一律忽略——AC 一.2）
+    if (lower === "add" || lower.startsWith("add ")) {
+      return await runAdd(deps, duck, duck?.session);
     }
     const session = duck?.session;
     // 建链前置拒绝门（forge-schedule-command/7——任一命中零副作用）
