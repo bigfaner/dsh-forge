@@ -104,7 +104,7 @@ export default defineConfig({
       {
         test: {
           name: 'knowledge',
-          include: ['plugins/knowledge/tests/**/*.test.ts', 'plugins/knowledge/ui/**/*.test.{ts,tsx}'],
+          include: ['plugins/knowledge/tests/**/*.test.ts', 'plugins/knowledge/ui/**/*.test.{ts,tsx}', 'plugins/knowledge/host/**/*.test.ts'],
           server: {
             deps: {
               inline: ['@deepseek-ai/dsh-client-ui-primitives'],

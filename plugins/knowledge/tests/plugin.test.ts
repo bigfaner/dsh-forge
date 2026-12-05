@@ -3,13 +3,14 @@
 // 与注册/provide/disposer 全生命周期。
 // 假宿主语义锚定 Cordis：inject 声明的服务全部可提供才加载（service-availability）；
 // register/section 各返回注销器（effect disposer 同型）。
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import knowledgePlugin, { KNOWLEDGE_SERVICE_NAME } from '../host/index.js'
 import { projectKeyOf as libProjectKeyOf } from '@dsh-forge/lib-path'
 import { canonicalWsPath } from '../host/storage/registry.js'
+import { openKnowledgeDatabase } from '../host/storage/open.js'
 
 // 被测口径 = knowledge 派生键（lib projectKeyOf · canonical 基准 ws_path）
 const projectKeyOf = (wsPath: string): string => libProjectKeyOf(canonicalWsPath(wsPath))
@@ -476,6 +477,131 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     await settle()
     expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn')).toBe(true)
     dispose()
+  })
+
+  // ── 装载期注销孤儿注册行（spec §2.1——同次枚举反面；internal-api 档集成判据） ──
+
+  /** 直开自持库（第二连接）做种子/断言（库 schema 由首次 boot 迁移落定） */
+  const withDb = <T>(dbFile: string, fn: (db: ReturnType<typeof openKnowledgeDatabase>) => T): T => {
+    const db = openKnowledgeDatabase(dbFile)
+    try {
+      return fn(db)
+    } finally {
+      db.close()
+    }
+  }
+  /** 种注册行 + 同路径 knowledge_domains 域行（canonical 键直插——模拟既有注册态） */
+  const seedRow = (dbFile: string, wsPath: string, projectId: string): void =>
+    withDb(dbFile, (db) => {
+      const key = canonicalWsPath(wsPath)
+      const now = new Date().toISOString()
+      db.prepare(`INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`).run(key, join(key, '.knowledge'), projectId, now, now)
+      db.prepare(`INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, 'alpha', NULL, ?)`).run(key, now)
+    })
+  const registryKeys = (dbFile: string): string[] =>
+    withDb(dbFile, (db) => db.prepare<unknown[], { ws_path: string }>(`SELECT ws_path FROM knowledge_registry`).all().map((r) => r.ws_path)) as unknown as string[]
+  const domainKeys = (dbFile: string): string[] =>
+    withDb(dbFile, (db) => db.prepare<unknown[], { ws_path: string }>(`SELECT DISTINCT ws_path FROM knowledge_domains`).all().map((r) => r.ws_path)) as unknown as string[]
+
+  it('单次装载同时完成补注册与注销：官方在册行回填落行，官方无同路径行的孤儿注册行被注销（registry/domains 两表删、磁盘知识文件不动）', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-'))
+    try {
+      const wsDir = join(root, 'ws')
+      mkdirSync(wsDir, { recursive: true })
+      // 首次 boot 只为落库 schema（官方行空集——零回填零注销）
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      // 种孤儿：registry + domains 行 + 磁盘 .knowledge 条目文件（官方 registry 无此路径）
+      const gone = join(root, 'gone')
+      mkdirSync(join(gone, '.knowledge'), { recursive: true })
+      const entryFile = join(gone, '.knowledge', 'conventions', 'note.md')
+      mkdirSync(join(gone, '.knowledge', 'conventions'), { recursive: true })
+      writeFileSync(entryFile, 'content', 'utf8')
+      seedRow(rt.dbFile(), gone, 'p-gone')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const keys = registryKeys(rt.dbFile())
+      expect(keys).toContain(canonicalWsPath(wsDir)) // 同次装载补注册完成
+      expect(keys).not.toContain(canonicalWsPath(gone)) // 孤儿注册行注销（AC：findByWsPath 语义 = 该键不在表）
+      expect(domainKeys(rt.dbFile())).not.toContain(canonicalWsPath(gone)) // knowledge_domains 行删
+      expect(existsSync(entryFile)).toBe(true) // 磁盘知识文件不动
+      expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && String(d['message']).includes('注销孤儿注册行'))).toBe(true)
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('归一比对：官方行 path 以连接变体拼写（正斜杠）给出时，同路径注册行不被注销（两侧 canonicalWsPath 归一后同键）', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-case-'))
+    try {
+      const wsDir = join(root, 'WS')
+      mkdirSync(wsDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      seedRow(rt.dbFile(), wsDir, 'p-case')
+      const variant = wsDir.replace(/\\/g, '/') // 连接变体拼写（正斜杠）
+      expect(variant).not.toBe(wsDir)
+      expect(canonicalWsPath(variant)).toBe(canonicalWsPath(wsDir))
+      rt.workspaceRows.push({ id: 'w1', path: variant, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(wsDir)) // 归一命中同键——不注销
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('worktree 成员工作区被官方删除（官方 registry 只剩主项目行）后，其注册行在下次装载被注销', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-wt-'))
+    try {
+      const wsDir = join(root, 'ws')
+      const member = join(wsDir, '.forge', 'worktrees', 'plugins')
+      mkdirSync(member, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      seedRow(rt.dbFile(), member, 'p-wt')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' }) // 成员行已被官方删除
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      expect(registryKeys(rt.dbFile())).not.toContain(canonicalWsPath(member)) // 成员孤儿行注销
+      expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(wsDir)) // 主项目行保留
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('主项目与其 worktree 成员行均在官方 registry 时，两者的注册行都保留', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-both-'))
+    try {
+      const wsDir = join(root, 'ws')
+      const member = join(wsDir, '.forge', 'worktrees', 'plugins')
+      mkdirSync(member, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      seedRow(rt.dbFile(), wsDir, 'p-main')
+      seedRow(rt.dbFile(), member, 'p-wt')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' }, { id: 'w2', path: member, title: 'WT' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const keys = registryKeys(rt.dbFile())
+      expect(keys).toContain(canonicalWsPath(wsDir))
+      expect(keys).toContain(canonicalWsPath(member))
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
   })
 })
 

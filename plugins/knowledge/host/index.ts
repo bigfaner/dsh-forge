@@ -40,6 +40,7 @@ import {
   type DshHomePathProbe,
 } from './storage/index.js'
 import { canonicalWsPath } from './storage/registry.js'
+import { orphanWsPaths } from './loader-reconcile.js'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { joinDirSegment } from '@dsh-forge/lib-path'
@@ -386,8 +387,15 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
         })
       } else {
         const backfillFace = registryFace
+        // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
+        // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
+        const registryKeysAtLoad = storage.registry
+          .list()
+          .filter((registryRow) => registryRow.projectId !== null)
+          .map((registryRow) => registryRow.wsPath)
         void (async () => {
-          for (const row of await backfillFace.list()) {
+          const officialRows = await backfillFace.list()
+          for (const row of officialRows) {
             try {
               if (storage.registry.findByWsPath(row.path) !== undefined) continue
               await service.registerProject({
@@ -400,6 +408,35 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
                 event: 'knowledge-register',
                 level: 'error',
                 message: `项目行装载期回填失败（fail-soft 不阻载）：${row.path}：${String(cause)}`,
+                process: 'main',
+                stack: cause instanceof Error ? cause.stack : undefined,
+              })
+            }
+          }
+          // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
+          // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
+          // 全局库注册行（project_id 空）不清；注销复用 registry.remove（事务内删
+          // knowledge_registry + knowledge_domains 两表，不动磁盘知识文件）；单行抛错不阻断
+          // 其余行（fail-soft，诊断复用 knowledge-register 事件）。
+          const orphans = orphanWsPaths(
+            registryKeysAtLoad,
+            officialRows.map((row) => row.path),
+          )
+          for (const orphan of orphans) {
+            try {
+              if (storage.registry.remove(orphan)) {
+                diagEmit?.({
+                  event: 'knowledge-register',
+                  level: 'info',
+                  message: `装载期注销孤儿注册行（官方 registry 无同路径行）：${orphan}`,
+                  process: 'main',
+                })
+              }
+            } catch (cause) {
+              diagEmit?.({
+                event: 'knowledge-register',
+                level: 'error',
+                message: `装载期孤儿注册行注销失败（fail-soft 不阻断其余行）：${orphan}：${String(cause)}`,
                 process: 'main',
                 stack: cause instanceof Error ? cause.stack : undefined,
               })
