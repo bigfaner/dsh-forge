@@ -10,14 +10,33 @@
 //   = 逐行 `sha256:<rel>:<file-hash>`（按相对路径字典序）后整体 sha256。
 // 外部依赖经 deps 参数对象注入（fs / createHash），积木函数体内零 process.* 直取；
 // up/down/status 状态机与其它积木函数按 architecture.md 后续块逐步落位于本文件。
-import { execFile as nodeExecFile } from 'node:child_process'
+import { execFile as nodeExecFile, spawn as nodeSpawn, spawnSync as nodeSpawnSync } from 'node:child_process'
 import { createHash as nodeCreateHash } from 'node:crypto'
 import * as nodeFs from 'node:fs'
 import { homedir as nodeHomedir } from 'node:os'
 import { createRequire } from 'node:module'
-import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
+import { basename, delimiter, dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { discoverPackages } from './package-release.mjs'
+import { assembleRelease, discoverPackages } from './package-release.mjs'
+
+/**
+ * 编排层 / 新增积木的注入依赖（architecture.md §2——CLI 入口组装一次，测试侧注入替身）。
+ *
+ * @typedef {Object} HostDeps
+ * @property {typeof nodeFs} fs fs 命名空间读面
+ * @property {typeof nodeCreateHash} createHash sha256 聚合
+ * @property {typeof nodeSpawn} spawn 子进程启动（launchDshWeb / killProcessTree）
+ * @property {typeof nodeSpawnSync} spawnSync 同步子进程（身份核销命令行读取）
+ * @property {Record<string, string | undefined>} env 环境变量读面
+ * @property {() => number} now 时钟（毫秒）——锁 deadline、校验窗 deadline
+ * @property {(ms: number) => Promise<void>} sleep 有界等待轮询节拍
+ * @property {(pid: number) => boolean} pidAlive 进程存活探针
+ * @property {number} pid 本进程号（锁 token 组成）
+ * @property {NodeJS.Platform} platform 运行平台
+ * @property {typeof nodeHomedir} homedir 用户目录读面
+ * @property {typeof nodeExecFile} execFile run-once CLI 执行通道
+ */
 
 /**
  * @param {typeof nodeFs} fs 注入 fs 依赖
@@ -190,7 +209,28 @@ export function resolveDshBin(deps) {
   return hit
 }
 
-const realDeps = { fs: nodeFs, createHash: nodeCreateHash, env: process.env, homedir: nodeHomedir, platform: process.platform, execFile: nodeExecFile }
+/** @type {HostDeps} */
+const realDeps = {
+  fs: nodeFs,
+  createHash: nodeCreateHash,
+  spawn: nodeSpawn,
+  spawnSync: nodeSpawnSync,
+  env: process.env,
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  pidAlive: (pid) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  },
+  pid: process.pid,
+  platform: process.platform,
+  homedir: nodeHomedir,
+  execFile: nodeExecFile,
+}
 export { realDeps }
 
 // ── e2e 支撑层五类函数（仓内唯一实现站点——e2e/support/forge-combo.ts 与
@@ -296,7 +336,7 @@ function installedPkgDirOf(nodeModules, pkg) {
 }
 
 /** 读包目录 manifest version（缺席 '(缺)'）
- * @param {{ readFileSync: (path: string, encoding?: string) => string }} fs 注入 fs 依赖
+ * @param {{ readFileSync: (path: any, options?: any) => any }} fs 注入 fs 依赖（宽型读面——narrow 夹具与 node fs 均可传入）
  * @param {string} dir 包目录
  */
 function readVersionOf(fs, dir) {
@@ -405,7 +445,7 @@ const anchorRequire = createRequire(join(import.meta.dirname, '..', 'package.jso
  * 声明物存在性探针（真实五件 types+import 双条件、无 require/default）。判据 = 装载
  * 行为面而非物化布局；全 roots 解析缺席 → undefined（调用侧 fail-loud）。
  *
- * @param {{ fs: { existsSync: (path: string) => boolean, readFileSync: (path: string, encoding?: string) => string } }} deps 注入依赖
+ * @param {{ fs: { existsSync: (path: string) => boolean, readFileSync: (path: any, options?: any) => any } }} deps 注入依赖
  * @param {readonly string[]} resolutionRoots 解析基清单
  * @param {string} pkg 包名
  * @returns {string | undefined} 包目录
@@ -500,3 +540,668 @@ export function extractBootToken(stdout, port) {
   }
   return undefined
 }
+
+// ── 宿主实例积木层：目录 / 锁 / 状态 / 身份核销 / 克隆 / 安装 / 启动 / 校验 ──────────────
+// 外部依赖一律经 HostDeps 注入（spawn / spawnSync / fs / env / 时钟 / 存活探针），
+// 函数体内零 process.* 直取；替身只在测试侧组合根装配。
+
+/** worktree 级测试宿主目录约定落点（AGENTS §1.8——.forge/tmp/test-host/ 子树豁免用完即清）
+ * @param {string} worktreeRoot worktree 根
+ */
+function testHostPaths(worktreeRoot) {
+  const root = join(worktreeRoot, '.forge', 'tmp', 'test-host')
+  return {
+    root,
+    stateFile: join(root, 'state.json'),
+    lockFile: join(root, 'lock'),
+    home: join(root, 'home'),
+    outRoot: join(root, 'out'),
+    logsDir: join(root, 'logs'),
+  }
+}
+
+/** instance state.json 行形态（architecture.md §4.1）
+ * @typedef {Object} InstanceState
+ * @property {number} pid dsh web 进程号
+ * @property {number} port 上线端口
+ * @property {string} token 上线令牌
+ * @property {string} contentHash 出包内容哈希
+ * @property {Record<string, { packed: string, loaded: string }>} versions 六包出包/装载版本
+ * @property {string} startedAt 启动时点（ISO）
+ * @property {string} isolatedHome 隔离 home 绝对路径
+ * @property {string} outDir 出包目录绝对路径
+ * @property {string} logFile 启动日志绝对路径
+ */
+
+/** 对外实例 JSON（api-usage.md §2——末行一行 JSON 九字段）
+ * @typedef {Object} InstanceInfo
+ * @property {string} url 入口地址（含令牌）
+ * @property {number} port 上线端口
+ * @property {number} pid 进程号
+ * @property {string} logFile 启动日志绝对路径
+ * @property {string} isolatedHome 隔离 home 绝对路径
+ * @property {string} outDir 出包目录绝对路径
+ * @property {string} contentHash 内容哈希
+ * @property {Record<string, { packed: string, loaded: string }>} versions 六包版本清单
+ * @property {string} startedAt 启动时点
+ */
+
+/** 校验违例行
+ * @typedef {{ kind: 'unloaded' | 'boot' | 'resolve' | 'version', detail: string, pkg?: string }} StartupViolation
+ */
+
+/**
+ * state.json 读面：不可解析或关键字段缺失 = 视为缺席返回 null（fail-soft 读，写面才 fail-loud）。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} stateFile state.json 路径
+ * @returns {InstanceState | null}
+ */
+export function readState(deps, stateFile) {
+  try {
+    const state = /** @type {any} */ (JSON.parse(deps.fs.readFileSync(stateFile, 'utf8')))
+    if (typeof state?.pid === 'number' && typeof state?.port === 'number' && typeof state?.token === 'string') {
+      return /** @type {InstanceState} */ (state)
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * state.json 写面（全程持锁调用）。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} stateFile state.json 路径
+ * @param {InstanceState} state 实例状态
+ * @returns {void}
+ */
+export function writeState(deps, stateFile, state) {
+  deps.fs.mkdirSync(dirname(stateFile), { recursive: true })
+  deps.fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+}
+
+/** 锁文件 token 读面（不可解析 = null）
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} lockFile 锁路径
+ * @returns {string | null}
+ */
+function readLockToken(deps, lockFile) {
+  try {
+    const row = /** @type {any} */ (JSON.parse(deps.fs.readFileSync(lockFile, 'utf8')))
+    return typeof row?.token === 'string' && row.token !== '' ? row.token : null
+  } catch {
+    return null
+  }
+}
+
+/** token `<子命令>@<pid>@<ts>` 中段 pid（不可解析 = NaN → 视为持有者已死）
+ * @param {string} token 持有者 token
+ */
+function tokenPid(token) {
+  return Number(token.split('@')[1])
+}
+
+/**
+ * 文件锁获取（配方移植 tests/forge/bundle/support.ts acquireSuiteLock）：写后复验自身
+ * token（双写竞态退避重试）、持有者 pid 不存活即陈旧锁强夺、有界等待 1s 节拍轮询，
+ * 超时 fail-loud 并报告当前持有者 token。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} lockFile 锁路径
+ * @param {string} holderId 持有者 token `<子命令>@<pid>@<ts>`
+ * @param {number} timeoutMs 等待上界（毫秒）
+ * @returns {Promise<void>}
+ */
+export async function acquireLock(deps, lockFile, holderId, timeoutMs) {
+  deps.fs.mkdirSync(dirname(lockFile), { recursive: true })
+  const deadline = deps.now() + timeoutMs
+  while (deps.now() < deadline) {
+    const holder = readLockToken(deps, lockFile)
+    const holderAlive = holder !== null && deps.pidAlive(tokenPid(holder))
+    if (holder === null || !holderAlive) {
+      deps.fs.writeFileSync(lockFile, JSON.stringify({ token: holderId }), 'utf8')
+      if (readLockToken(deps, lockFile) === holderId) return
+    }
+    await deps.sleep(1000)
+  }
+  throw new Error(`锁等待超时（${String(timeoutMs)}ms）——当前持有者 ${String(readLockToken(deps, lockFile))}，锁文件 ${lockFile}`)
+}
+
+/**
+ * 文件锁释放：仅持有者本人 token 命中才删（防误删后继持有者）；幂等。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} lockFile 锁路径
+ * @param {string} holderId 持有者 token
+ * @returns {void}
+ */
+export function releaseLock(deps, lockFile, holderId) {
+  if (readLockToken(deps, lockFile) === holderId) {
+    try {
+      deps.fs.rmSync(lockFile, { force: true })
+    } catch {
+      // 幂等——并发释放竞态零危害
+    }
+  }
+}
+
+/**
+ * 身份核销：state.json 记录的 pid 存活，且其命令行含 dsh 与该实例端口。
+ * 命令行读取经注入 spawnSync（win32 走 Get-CimInstance，POSIX 走 ps）；读取失败
+ * 一律判核销失败（调用侧「失败只清状态不杀进程」，不误伤非本工具起的进程）。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ pid: number, port: number }} state 待核销实例（只取 pid 与端口最小面）
+ * @returns {boolean}
+ */
+export function verifyIdentity(deps, state) {
+  if (!deps.pidAlive(state.pid)) return false
+  const portText = String(state.port)
+  let commandLine = ''
+  if (deps.platform === 'win32') {
+    const res = deps.spawnSync(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${String(state.pid)}").CommandLine`],
+      { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
+    )
+    if (res.status !== 0) return false
+    commandLine = String(res.stdout ?? '')
+  } else {
+    const res = deps.spawnSync('ps', ['-p', String(state.pid), '-o', 'command='], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+    if (res.status !== 0) return false
+    commandLine = String(res.stdout ?? '')
+  }
+  return commandLine.toLowerCase().includes('dsh') && commandLine.includes(portText)
+}
+
+/**
+ * 停进程树：`taskkill /T /F`（Windows）/ `kill -9`（POSIX）+ 有界等待退出
+ * （bundle/support.ts killTree 配方移植；等待由注入 sleep/时钟驱动，替身时钟零真等）。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {number} pid 目标进程号
+ * @returns {Promise<void>}
+ */
+export async function killProcessTree(deps, pid) {
+  if (deps.platform === 'win32') {
+    deps.spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+  } else {
+    deps.spawn('kill', ['-9', String(pid)], { stdio: 'ignore', windowsHide: true })
+  }
+  const deadline = deps.now() + 10_000
+  while (deps.now() < deadline && deps.pidAlive(pid)) await deps.sleep(100)
+}
+
+/** dir 是否落在 root 内（path.win32.relative 大小写不敏感；POSIX 相对前缀判定）
+ * @param {string} root 根目录
+ * @param {string} dir 待判目录
+ */
+function insideDir(root, dir) {
+  const rel = relative(root, dir)
+  return rel === '' || (!rel.startsWith('..') && !resolvePath(rel).startsWith('..') && rel !== dirname(rel) + '..')
+}
+
+/**
+ * 隔离 home 克隆：源 home 的 profiles/web 以 `cpSync dereference: true` 全物化解引用
+ * 克隆到临时目录，再原子改名落位（克隆中途失败不落半成品）。fs.cpSync 缺省保留
+ * junction 绝对目标，解引用是判据 7「克隆后零外指联接」的前提。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} sourceHome 源 home（DSH_HOME 形态）
+ * @param {string} targetDir 隔离 home 落位目录
+ * @returns {void}
+ */
+export function cloneIsolatedHome(deps, sourceHome, targetDir) {
+  const tmp = `${targetDir}.cloning`
+  deps.fs.rmSync(tmp, { recursive: true, force: true })
+  deps.fs.mkdirSync(join(tmp, 'profiles'), { recursive: true })
+  deps.fs.cpSync(join(sourceHome, 'profiles', 'web'), join(tmp, 'profiles', 'web'), {
+    recursive: true,
+    dereference: true,
+    force: true,
+  })
+  deps.fs.rmSync(targetDir, { recursive: true, force: true })
+  deps.fs.renameSync(tmp, targetDir)
+}
+
+/** profile 子树联接扫描（递归；符号链/junction 本体不深入）
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} dir 当前目录
+ * @param {string} homeRoot 隔离 home 根（联接目标的合法域）
+ * @param {string[]} out 命中外指联接清单（就地累积）
+ */function walkForeignLinks(deps, dir, homeRoot, out) {
+  for (const entry of deps.fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = join(dir, entry.name)
+    if (entry.isSymbolicLink()) {
+      const target = deps.fs.readlinkSync(abs)
+      const resolved = resolvePath(dirname(abs), target)
+      const inRoot = (() => {
+        const rel = relative(homeRoot, resolved)
+        return rel !== '' && !rel.startsWith('..')
+      })()
+      if (!inRoot) out.push(`${abs} -> ${target}`)
+    } else if (entry.isDirectory()) {
+      walkForeignLinks(deps, abs, homeRoot, out)
+    }
+  }
+}
+
+/**
+ * 全树收集 profile 内指向隔离 home 之外的联接/符号链路径清单（判据 17——中止而不移除）。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} profileDir 隔离 profile 目录
+ * @param {string} homeRoot 隔离 home 根
+ * @returns {string[]} 外指联接清单（`link -> target` 行）
+ */
+export function scanForeignJunctions(deps, profileDir, homeRoot) {
+  /** @type {string[]} */
+  const out = []
+  if (deps.fs.existsSync(profileDir)) walkForeignLinks(deps, profileDir, homeRoot, out)
+  return out
+}
+
+/** 出包 bundle 内逐包目录（forge 壳在 bundleDir 根、五件在 members/）
+ * @param {string} bundleDir 出包 bundle 目录
+ * @returns {{ pkg: string, dir: string }[]}
+ */
+function bundlePkgDirs(bundleDir) {
+  return [
+    { pkg: '@dsh-forge/forge', dir: bundleDir },
+    ...BARE_BUNDLES.map((pkg) => ({ pkg, dir: join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length)) })),
+  ]
+}
+
+/**
+ * 安装六包：先全树联接中止判（外指联接在场即抛，零移除动作），再逐包冷启动解析 +
+ * 同一哈希函数比对——全一致跳过；否则 `remove` 六包条目（容忍未装）→ `file:` `add`
+ * bundle 目录（file: 虚拟 store 键按源路径编码，出包目录按内容哈希分子目录规避陈旧
+ * CAS 副本）。任一 add/remove 命令非零即抛并携带完整 stderr。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ bin: string, dshHome: string, bundleDir: string, profileDir: string }} input 安装输入
+ * @returns {Promise<{ installed: boolean }>}
+ */
+export async function installPackages(deps, { bin, dshHome, bundleDir, profileDir }) {
+  const foreign = scanForeignJunctions(deps, profileDir, dshHome)
+  if (foreign.length > 0) {
+    throw new Error(`隔离 profile 全树存在指向隔离 home 之外的联接，中止（未执行移除）：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
+  }
+  const allMatch = bundlePkgDirs(bundleDir).every(({ pkg, dir }) => {
+    const installed = resolveInstalledPkgDir(deps, [profileDir], pkg)
+    return installed !== undefined && packageContentHash(deps, installed) === packageContentHash(deps, dir)
+  })
+  if (allMatch) return { installed: false }
+  for (const pkg of SIX_PKGS) {
+    await runDsh(deps, bin, ['plugin', '--profile', 'web', 'remove', pkg], dshHome) // 未装条目 remove 非零可容忍——add 是加法语义，先清场防残留 hoist
+  }
+  const add = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'add', `file:${bundleDir}`], dshHome)
+  if (add.code !== 0) {
+    throw new Error(`插件安装失败（dsh plugin add exit ${String(add.code)}）\n${add.stderr}`)
+  }
+  return { installed: true }
+}
+
+/**
+ * 起 dsh web：`dsh --profile web --no-open --port 0`，env 走 sanitizedCliEnv 定向隔离
+ * home；Windows 垫片 shell 解析 + windowsHide；stdout/stderr 持续累积并同步落盘日志。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ bin: string, dshHome: string, logFile: string }} input 启动输入
+ * @returns {{ child: { pid?: number, stdout: { on: (event: string, cb: (chunk: unknown) => void) => void } | null, stderr: { on: (event: string, cb: (chunk: unknown) => void) => void } | null }, stdout: string, stderr: string }}
+ */
+export function launchDshWeb(deps, { bin, dshHome, logFile }) {
+  const child = /** @type {any} */ (
+    deps.spawn(bin, ['--profile', 'web', '--no-open', '--port', '0'], {
+      env: sanitizedCliEnv(deps, dshHome),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: deps.platform === 'win32', // shell-spawn-exempt: Windows 上 dsh 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
+    })
+  )
+  const acc = { stdout: '', stderr: '' }
+  child.stdout?.on('data', (/** @type {unknown} */ chunk) => {
+    const text = String(chunk)
+    acc.stdout += text
+    deps.fs.appendFileSync(logFile, text)
+  })
+  child.stderr?.on('data', (/** @type {unknown} */ chunk) => {
+    const text = String(chunk)
+    acc.stderr += text
+    deps.fs.appendFileSync(logFile, text)
+  })
+  return { child, stdout: acc.stdout, stderr: acc.stderr }
+}
+
+/** 静态校验：六包冷启动解析路径落出包目录内 + 装载版本 ≡ 出包 manifest 版本
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ manifest: { packages?: Record<string, { version?: string }> }, profileDir: string, outDir: string }} input
+ * @returns {StartupViolation[]}
+ */
+function staticVerify(deps, { manifest, profileDir, outDir }) {
+  /** @type {StartupViolation[]} */
+  const violations = []
+  for (const pkg of SIX_PKGS) {
+    const dir = resolveInstalledPkgDir(deps, [profileDir], pkg)
+    if (dir === undefined) {
+      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 冷启动解析缺席（解析基 ${profileDir}）` })
+      continue
+    }
+    if (!insideDir(outDir, dir)) {
+      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 解析路径 ${dir} 落在出包目录 ${outDir} 之外` })
+    }
+    const loaded = readVersionOf(deps.fs, dir)
+    const packed = manifest.packages?.[pkg]?.version
+    if (typeof packed === 'string' && loaded !== packed) {
+      violations.push({ pkg, kind: 'version', detail: `${pkg}: 装载 ${loaded} ≠ 出包 ${packed}` })
+    }
+  }
+  return violations
+}
+
+/**
+ * 120s 校验窗判定（architecture.md §6）：全程扫描「未装载」条目（命中立即失败，不等
+ * 满窗）与上线行；上线行出现后静默 10s 且累计 ≥30s 才做静态校验（解析路径 + 版本比对
+ * ——避免宿主装载中读到半物化状态）；上线行缺席到 deadline 即失败，不回落不假绿。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ manifest: { packages?: Record<string, { version?: string }> }, child: { stdout: { on: (event: string, cb: (chunk: unknown) => void) => void } | null, stderr: { on: (event: string, cb: (chunk: unknown) => void) => void } | null }, profileDir: string, outDir: string, bootDeadlineMs?: number }} input
+ * @returns {Promise<{ ok: boolean, violations: StartupViolation[], output: string }>}
+ */
+export async function verifyStartup(deps, { manifest, child, profileDir, outDir, bootDeadlineMs = 120_000 }) {
+  let output = ''
+  const onData = (/** @type {unknown} */ chunk) => {
+    output += String(chunk)
+  }
+  child.stdout?.on('data', onData)
+  child.stderr?.on('data', onData)
+  const deadline = deps.now() + bootDeadlineMs
+  let bootAt = null
+  let lastLen = 0
+  let lastChangeAt = deps.now()
+  while (deps.now() < deadline) {
+    const unloaded = output.split(/\r?\n/).find((line) => line.includes('未装载'))
+    if (unloaded !== undefined) {
+      return { ok: false, violations: [{ kind: 'unloaded', detail: unloaded }], output }
+    }
+    if (bootAt === null) {
+      for (const _ of output.matchAll(BOOT_URL_LINE)) {
+        bootAt = deps.now()
+        break
+      }
+    }
+    if (bootAt !== null) {
+      if (output.length !== lastLen) {
+        lastLen = output.length
+        lastChangeAt = deps.now()
+      }
+      if (deps.now() - lastChangeAt >= 10_000 && deps.now() - bootAt >= 30_000) {
+        const violations = staticVerify(deps, { manifest, profileDir, outDir })
+        return { ok: violations.length === 0, violations, output }
+      }
+    }
+    await deps.sleep(200)
+  }
+  return {
+    ok: false,
+    violations: [{ kind: 'boot', detail: `${String(bootDeadlineMs)}ms 内未出现上线行（dsh web: http://127.0.0.1:<port>/?token=…）` }],
+    output,
+  }
+}
+
+/**
+ * 供 official-host.ts 消费的只读实例读面（无锁——status 语义，读后由调用方自证；
+ * state 不可解析/关键字段缺失 = null）。
+ *
+ * @param {string} worktreeRoot worktree 根
+ * @returns {InstanceState | null}
+ */
+export function readInstanceState(worktreeRoot) {
+  return readState(realDeps, testHostPaths(worktreeRoot).stateFile)
+}
+
+// ── 编排层：upOne / downOne / statusOne（只做状态机推进与失败收尾） ─────────────────────
+
+/** 实例 state → 对外 JSON（url 由 port + token 重建）
+ * @param {InstanceState} state 实例状态
+ * @returns {InstanceInfo}
+ */
+function instanceInfo(state) {
+  return {
+    url: `http://127.0.0.1:${String(state.port)}/?token=${state.token}`,
+    port: state.port,
+    pid: state.pid,
+    logFile: state.logFile,
+    isolatedHome: state.isolatedHome,
+    outDir: state.outDir,
+    contentHash: state.contentHash,
+    versions: state.versions,
+    startedAt: state.startedAt,
+  }
+}
+
+/** 编排结算行
+ * @typedef {{ code: number, payload?: InstanceInfo | { running: boolean }, error?: Error }} OrchestrationResult
+ */
+
+/** 失败收尾公共包裹：错误转结算行（完整错误原文留在 error.message / stack 供 stderr）
+ * @param {Error} err 失败原因
+ * @returns {OrchestrationResult}
+ */
+function failureOf(err) {
+  return { code: 1, error: err instanceof Error ? err : new Error(String(err)) }
+}
+
+/**
+ * up 状态机（architecture.md §3.1）：取锁 → 出包 + 内容哈希 → 单实例判定（核销失败只清
+ * 状态不杀）→ 复用或重建（--reclone 停实例删 home 重克隆）→ 安装 → 启动 → 120s 校验 →
+ * 写 state → 末行 JSON。任何出口都释放锁；校验失败核销身份后只停本次进程树。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} worktreeRoot worktree 根
+ * @param {{ reclone?: boolean }} [opts] up 旗标
+ * @returns {Promise<OrchestrationResult>}
+ */
+export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
+  const paths = testHostPaths(worktreeRoot)
+  const token = `up@${String(deps.pid)}@${String(deps.now())}`
+  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  try {
+    await acquireLock(deps, paths.lockFile, token, timeoutMs)
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  }
+  let logFile = ''
+  try {
+    // S1：出包（显式 outDir——release/ 全程零触碰）+ 内容哈希命名子目录
+    const { hash } = computeContentHash(deps, worktreeRoot)
+    const outDir = join(paths.outRoot, hash.slice(0, 12))
+    const release = assembleRelease({ repoRoot: worktreeRoot, outDir, tarball: false })
+    const manifest = /** @type {{ packages?: Record<string, { version?: string }> }} */ (
+      JSON.parse(deps.fs.readFileSync(release.manifestPath, 'utf8'))
+    )
+    // S2/S3：单实例判定——核销失败只清状态文件，不杀进程
+    let state = readState(deps, paths.stateFile)
+    if (state !== null && !verifyIdentity(deps, state)) {
+      deps.fs.rmSync(paths.stateFile, { force: true })
+      state = null
+    }
+    if (reclone) {
+      if (state !== null) {
+        await killProcessTree(deps, state.pid)
+        deps.fs.rmSync(paths.stateFile, { force: true })
+        state = null
+      }
+      deps.fs.rmSync(paths.home, { recursive: true, force: true })
+    }
+    if (state !== null) {
+      if (!deps.fs.existsSync(paths.home)) {
+        throw new Error(`state.json 在场而隔离 home 缺席（${paths.home}）——fail-loud，请先 down 清状态`)
+      }
+      if (state.contentHash !== hash) {
+        throw new Error(`存活实例内容哈希 ${state.contentHash} ≠ 当前 ${hash}——跨任务共享实例不自动重启，请先执行 node scripts/test-host.mjs down`)
+      }
+      return { code: 0, payload: instanceInfo(state) } // 复用分支——从不杀任何进程
+    }
+    // S6/S7：隔离 home 克隆 + 联接扫描（外指联接在场即中止，零移除动作）
+    if (!deps.fs.existsSync(paths.home)) {
+      const sourceHome = resolveSourceHome(deps)
+      cloneIsolatedHome(deps, sourceHome, paths.home)
+      const foreign = scanForeignJunctions(deps, join(paths.home, 'profiles', 'web'), paths.home)
+      if (foreign.length > 0) {
+        throw new Error(`克隆后隔离 profile 全树存在指向隔离 home 之外的联接，中止：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
+      }
+    }
+    // S8：安装（全一致跳过；否则 remove 六包 → file: add bundle）
+    const profileDir = join(paths.home, 'profiles', 'web')
+    const bin = resolveDshBin(deps)
+    await installPackages(deps, { bin, dshHome: paths.home, bundleDir: release.bundleDir, profileDir })
+    // S9：启动 + 120s 校验窗
+    deps.fs.mkdirSync(paths.logsDir, { recursive: true })
+    logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
+    const launched = launchDshWeb(deps, { bin, dshHome: paths.home, logFile })
+    const verified = await verifyStartup(deps, { manifest, child: launched.child, profileDir, outDir })
+    if (!verified.ok) {
+      // 核销身份优先于杀进程——只停「本次启动的进程树」，等待退出，日志已同步落盘
+      if (launched.child.pid !== undefined) await killProcessTree(deps, launched.child.pid)
+      throw new Error(`校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}\n日志已落盘: ${logFile}`)
+    }
+    // S10：提取上线行 → 写 state → 末行 JSON
+    let bootMatch = null
+    for (const m of verified.output.matchAll(BOOT_URL_LINE)) bootMatch = m
+    if (bootMatch === null) {
+      throw new Error(`上线行解析缺席（输出已收敛但无 dsh web 上线行）\n日志已落盘: ${logFile}`)
+    }
+    /** @type {Record<string, { packed: string, loaded: string }>} */
+    const versions = {}
+    for (const pkg of SIX_PKGS) {
+      const dir = resolveInstalledPkgDir(deps, [profileDir], pkg)
+      versions[pkg] = {
+        packed: manifest.packages?.[pkg]?.version ?? '(缺)',
+        loaded: dir !== undefined ? readVersionOf(deps.fs, dir) : '(缺)',
+      }
+    }
+    state = {
+      pid: /** @type {number} */ (launched.child.pid),
+      port: Number(bootMatch[2]),
+      token: /** @type {string} */ (bootMatch[3]),
+      contentHash: hash,
+      versions,
+      startedAt: new Date(deps.now()).toISOString(),
+      isolatedHome: paths.home,
+      outDir,
+      logFile,
+    }
+    writeState(deps, paths.stateFile, state)
+    return { code: 0, payload: instanceInfo(state) }
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  } finally {
+    releaseLock(deps, paths.lockFile, token)
+  }
+}
+
+/**
+ * down 状态机（architecture.md §3.2）：取锁 → state 在场则身份核销——通过即停进程树；
+ * 不通过只清状态文件、不杀进程。不卸载插件、不删隔离 home。任何出口释放锁。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} worktreeRoot worktree 根
+ * @returns {Promise<OrchestrationResult>}
+ */
+export async function downOne(deps, worktreeRoot) {
+  const paths = testHostPaths(worktreeRoot)
+  const token = `down@${String(deps.pid)}@${String(deps.now())}`
+  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  try {
+    await acquireLock(deps, paths.lockFile, token, timeoutMs)
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  }
+  try {
+    const state = readState(deps, paths.stateFile)
+    if (state !== null) {
+      if (verifyIdentity(deps, state)) await killProcessTree(deps, state.pid)
+      deps.fs.rmSync(paths.stateFile, { force: true })
+    }
+    return { code: 0, payload: { running: false } }
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  } finally {
+    releaseLock(deps, paths.lockFile, token)
+  }
+}
+
+/**
+ * status 状态机（architecture.md §3.3）：只读语义——核销通过输出实例 JSON；失败顺手清
+ * 状态文件并输出 {"running": false}。state 不可解析 = 无实例。任何出口释放锁。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} worktreeRoot worktree 根
+ * @returns {Promise<OrchestrationResult>}
+ */
+export async function statusOne(deps, worktreeRoot) {
+  const paths = testHostPaths(worktreeRoot)
+  const token = `status@${String(deps.pid)}@${String(deps.now())}`
+  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  try {
+    await acquireLock(deps, paths.lockFile, token, timeoutMs)
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  }
+  try {
+    const state = readState(deps, paths.stateFile)
+    if (state === null) return { code: 0, payload: { running: false } }
+    if (verifyIdentity(deps, state)) return { code: 0, payload: instanceInfo(state) }
+    deps.fs.rmSync(paths.stateFile, { force: true })
+    return { code: 0, payload: { running: false } }
+  } catch (err) {
+    return failureOf(/** @type {Error} */ (err))
+  } finally {
+    releaseLock(deps, paths.lockFile, token)
+  }
+}
+
+// ── CLI 入口层：解析 argv、组装真实依赖、按子命令分发 ────────────────────────────────────
+
+const USAGE = `用法：node scripts/test-host.mjs <子命令> [旗标]
+  up [--reclone]   出包 → 单实例判定 → 隔离 home → 安装 → 启动 → 校验 → 末行实例 JSON
+  down             身份核销后停 state 记录的进程树，清状态文件
+  status           有存活实例输出实例 JSON；无实例输出 {"running": false}
+  env：TEST_HOST_SOURCE_HOME / TEST_HOST_DSH_BIN / TEST_HOST_LOCK_TIMEOUT_MS`
+
+/** 子命令结算：stderr 报文（test-host: 场景摘要 + 完整原文）→ 末行 JSON → 退出码
+ * @param {OrchestrationResult} result 编排结算行
+ * @returns {number} 退出码
+ */
+function finish(result) {
+  if (result.error !== undefined) {
+    console.error(`test-host: ${result.error.message}\n${result.error.stack ?? ''}`)
+  }
+  if (result.payload !== undefined) console.log(JSON.stringify(result.payload))
+  return result.code
+}
+
+/**
+ * CLI 主入口（api-usage.md §1——未知子命令/未知旗标退出码 2）。
+ *
+ * @param {string[]} argv 子命令与旗标
+ * @returns {Promise<number>} 退出码
+ */
+export async function main(argv) {
+  const [cmd, ...flags] = argv
+  const worktreeRoot = resolvePath(dirname(fileURLToPath(import.meta.url)), '..')
+  if (cmd === 'up' && flags.every((f) => f === '--reclone')) {
+    return finish(await upOne(realDeps, worktreeRoot, { reclone: flags.includes('--reclone') }))
+  }
+  if ((cmd === 'down' || cmd === 'status') && flags.length === 0) {
+    return finish(await (cmd === 'down' ? downOne(realDeps, worktreeRoot) : statusOne(realDeps, worktreeRoot)))
+  }
+  console.error(USAGE)
+  return 2
+}
+
+const isCli = process.argv[1] !== undefined && resolvePath(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isCli) main(process.argv.slice(2)).then((code) => { process.exitCode = code })
