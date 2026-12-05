@@ -8,20 +8,12 @@
 // AGENTS 1.8 boot token 既有语义）→ ②token 换 cookie 会话 → ③会话 GET / ok = 上线，
 // 后续静态面取件一律携 Cookie 头。
 // fetch 实现可注入（单测反例自证——不依赖真机宿主）。
+//
+// 上线行解析（extractBootToken + BOOT_URL_LINE）实现唯一站点 = scripts/test-host.mjs
+// ——本文件原位转出（引用同一函数对象），既有导出名不变。
 
-/** boot stdout 中宿主上线行（dsh web URL + token）匹配形状 */
-const BOOT_URL_LINE = /dsh web: (https?:\/\/127\.0\.0\.1:(\d+)\/\?token=([A-Za-z0-9._~-]+))/gu
-
-/**
- * 自宿主 boot stdout 提取 boot token（指定端口定向——多实例/陈旧行容错）。
- * 行缺席（宿主未上线/旧代宿主）或端口不匹配 → undefined（调用侧不上线，不假绿）。
- */
-export function extractBootToken(stdout: string, port: number): string | undefined {
-  for (const m of stdout.matchAll(BOOT_URL_LINE)) {
-    if (Number(m[2]) === port) return m[3]
-  }
-  return undefined
-}
+/** boot stdout 上线行解析——转出自 scripts/test-host.mjs（仓内唯一实现） */
+export { BOOT_URL_LINE, extractBootToken } from '../../scripts/test-host.mjs'
 
 /** token 换取的 cookie 会话（静态面取件凭证） */
 export interface WebAuthSession {

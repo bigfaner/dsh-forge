@@ -33,17 +33,30 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { promisify } from 'node:util'
 import Database from '@dsh-forge/lib-db'
 import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '../../apps/host/src/profile/template.js'
-
-const pexec = promisify(execFile)
+import {
+  forgeInstallSource as forgeInstallSourceImpl,
+  generationDriftViolations as generationDriftViolationsImpl,
+  resolveInstalledPkgDir as resolveInstalledPkgDirImpl,
+  runDsh as runDshImpl,
+  sanitizedCliEnv as sanitizedCliEnvImpl,
+  versionPairs as versionPairsImpl,
+} from '../../scripts/test-host.mjs'
 
 /** 仓库根（e2e/support 同 launch.ROOT 三级口径） */
 export const ROOT = join(import.meta.dirname, '..', '..')
+
+/** 转出层真实依赖（fs 面——test-host.mjs 实现按最小结构面消费 existsSync / readFileSync） */
+const testHostFs = {
+  existsSync,
+  readFileSync: (path: string, encoding?: string): string => readFileSync(path, (encoding ?? 'utf8') as BufferEncoding),
+}
+
+/** 转出层真实依赖（仓内五件源包根——versionPairs / generationDriftViolations 源侧） */
+const testHostPluginsRoot = join(ROOT, 'plugins')
 
 /** forge 组合器插行声明的五件裸名行（cordis.patch.yml insert 序——契约锚） */
 export const BARE_BUNDLES = [
@@ -115,49 +128,13 @@ export function comboEnv(): ComboEnv {
 }
 
 /**
- * fix-24 安装通道单源 + bug 8c4b8e35 修复面：npm 通道 `file:` add 的安装物源目录
- * （CT-NPM-01/02/03 与 web 校准轮 add 共用本函数取源——安装通道配方单源化，禁 spec
- * 各自带路径；协议 = file: 而非 link:——link: 不装 link 目标依赖闭包，file: 把五件
- * 装载闭包物化进 profile 侧）。
- *
- * 闭包物化源优先：FORGE_COMBO_NPM_SOURCE_DIR 置位且 <dir>/forge/package.json 在场 →
- * 返回该目录（build-forge-copy-variant.mjs 出树的仓外闭包物化副本——聚合 forge +
- * pnpm install 物化五件解析闭包）。根因（bug 8c4b8e35 定谳）：npm 通道 `link:` add
- * 不安装 link 目标的依赖闭包（63a9a2b8 同一机械——fix-17 已实证），发布树聚合 forge
- * 的五条相对 file: 兄弟依赖在 profile 侧完全零物化（039 轮实锚：profile 侧仅 forge
- * junction、.pnpm 空）→ 五件冷启动解析缺席。fix-24 的发布树源只解决 CAS 陈旧副本
- * （键按源路径编码），不解决 link: 闭包零物化——闭包物化面补齐 = 安装源改仓外闭包
- * 物化副本（junction 指向副本，Node 解析经 junction 达副本内 node_modules——CT-NPM-05
- * GREEN 同配方）。置位但 forge 缺席 = 配置形漂移，fail-loud。
- *
- * 发布树次优：FORGE_COMBO_RELEASE_TREE 置位且 <tree>/forge/package.json 在场 →
- * 返回 <tree>/forge（聚合形态，五条相对 file: 兄弟依赖指向同代发布树成员）。
- * 根因（issues/fix-24/findings.md 定谳）：pnpm file: 依赖虚拟 store CAS 键按依赖
- * 源路径编码（store v11 顶层 `file+<相对路径编码>_<hash>` 键目录实测），worktree
- * 稳定路径逐代复用同键 CAS 副本——036 轮实证「先 install 后 build」固化无 dist
- * 陈旧副本后，删 .pnpm 副本重装仍命中（CAS 不刷新），装载闭包断裂。发布树为
- * 一次性目录（package-release 每代新出树），路径逐代不同 → CAS 键天然逐代不同，
- * 陈旧副本不可达。
- *
- * 双源均缺席回落 env.forgeDir（worktree 形——CAS 陈旧风险回归 + 闭包零物化回归，
- * 仅存开发自跑形态；真机收口轮必须置位 FORGE_COMBO_NPM_SOURCE_DIR）。
+ * fix-24 安装通道单源 + bug 8c4b8e35 修复面：npm 通道 `file:` add 的安装物源目录。
+ * 实现唯一站点 = scripts/test-host.mjs（闭包物化源 FORGE_COMBO_NPM_SOURCE_DIR 优先 →
+ * 发布树 FORGE_COMBO_RELEASE_TREE 次优 → env.forgeDir 回落；前两态源 forge 目录缺席
+ * fail-loud）——本文件为原位转出层，以真实依赖包装保持既有签名。
  */
-export function forgeInstallSource(env: Pick<ComboEnv, 'forgeDir' | 'releaseTree' | 'npmSourceDir'>): string {
-  if (env.npmSourceDir !== undefined && env.npmSourceDir !== '') {
-    if (!existsSync(join(env.npmSourceDir, 'package.json'))) {
-      throw new Error(`npm 通道闭包物化安装源 forge 目录缺席（${env.npmSourceDir}）——FORGE_COMBO_NPM_SOURCE_DIR 形漂移 fail-loud（bug 8c4b8e35）`)
-    }
-    return env.npmSourceDir
-  }
-  if (env.releaseTree !== undefined && env.releaseTree !== '') {
-    const releaseForge = join(env.releaseTree, 'forge')
-    if (!existsSync(join(releaseForge, 'package.json'))) {
-      throw new Error(`发布树 forge 目录缺席（${releaseForge}）——FORGE_COMBO_RELEASE_TREE 形漂移 fail-loud（fix-24）`)
-    }
-    return releaseForge
-  }
-  return env.forgeDir
-}
+export const forgeInstallSource = (env: Pick<ComboEnv, 'forgeDir' | 'releaseTree' | 'npmSourceDir'>): string =>
+  forgeInstallSourceImpl({ fs: testHostFs }, env)
 export interface VirtualStoreStaleViolation {
   readonly pkg: string
   readonly storeDir: string
@@ -203,47 +180,17 @@ export interface CliResult {
 }
 
 /**
- * CLI 子进程环境消毒（fix-17）：剥离宿主会话可能携带的 dsh profile 定向覆盖变量
- * （DSH_PROFILE/DSH_PROFILE_DIR——优先级高于 --profile/DSH_HOME，泄漏即子进程全部
- * 命令读到宿主 profile 而非隔离 home，取证面整轮失真），隔离 home 单点由 DSH_HOME
- * + --profile 显式承载。
+ * CLI 子进程环境消毒（fix-17）与 run-once CLI 执行的实现唯一站点 = scripts/test-host.mjs
+ * （剥离 DSH_PROFILE/DSH_PROFILE_DIR/NODE_PATH/INIT_CWD/npm_config_registry/
+ * ELECTRON_RUN_AS_NODE 后合并 extraEnv；非零退出码捕获不抛）——本文件为原位转出层，
+ * 以真实依赖包装保持既有签名。
  */
-export function sanitizedCliEnv(dshHome: string, extraEnv: Record<string, string> = {}): Record<string, string> {
-  const env = { ...process.env, DSH_HOME: dshHome } as Record<string, string>
-  delete env.DSH_PROFILE
-  delete env.DSH_PROFILE_DIR
-  // 子进程解析面隔离（fix-20 单变量实证）：
-  // ①NODE_PATH（playwright worker 注入宿主检出 .pnpm 模块根）——dsh CLI 模块解析泄漏进
-  //   宿主依赖树（0.2.0-rc.2 世代混入安装闭包），dsh 版本门即拒装（allow-version 洪泛）；
-  // ②INIT_CWD（npm exec 注入宿主检出路径）——pnpm 把宿主检出当执行工作区；
-  // ③npm_config_registry（npm exec 自用户 .npmrc 注入镜像源）——registry 与 spec pin 非同源。
-  // 三者剥离，安装闭包与 registry spec pin 单源同径、零宿主漂移。
-  delete env.NODE_PATH
-  delete env.INIT_CWD
-  delete env.npm_config_registry
-  // ④ELECTRON_RUN_AS_NODE（harness 宿主 electron 注入）——缺省剥离：定向 dsh 宿主
-  //   electron 即纯 node 形态运行，web 宿主永不上线（fix-20 Run 9 实证「web 校准宿主
-  //   上线」红）。
-  delete env.ELECTRON_RUN_AS_NODE
-  // extraEnv 在消毒删除之后合并（bug 643a40df/e65b24c8 修复面）——显式注入对冲消毒
-  // 语义：desktop 通道官方 packaged invocation 需复注入 ELECTRON_RUN_AS_NODE=1 +
-  // DSH_DESKTOP_PNPM_ENTRY/RUNNER（resources/packaged-pnpm-invocation.mjs 契约常量
-  // PACKAGED_PNPM_ENTRY_ENV/PACKAGED_PNPM_RUNNER_ENV——0.14.0 实树核销），调用侧显式
-  // 传参即定向覆盖，缺省形态仍全量剥离。
-  return Object.assign(env, extraEnv)
-}
+export const sanitizedCliEnv = (dshHome: string, extraEnv: Record<string, string> = {}): Record<string, string> =>
+  sanitizedCliEnvImpl({ env: process.env }, dshHome, extraEnv)
 
-/** run-once CLI 执行（DSH_HOME 定向隔离 home；extraEnv 补充 desktop 通道 userData 面等；非零退出码捕获不抛——失败面断言用） */
-export async function runDsh(bin: string, args: readonly string[], dshHome: string, extraEnv: Record<string, string> = {}): Promise<CliResult> {
-  const env = sanitizedCliEnv(dshHome, extraEnv)
-  try {
-    const { stdout, stderr } = await pexec(bin, [...args], { env, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: process.platform === 'win32' })
-    return { code: 0, stdout, stderr }
-  } catch (err) {
-    const e = err as { code?: number; stdout?: string; stderr?: string }
-    return { code: e.code ?? 1, stdout: e.stdout ?? '', stderr: e.stderr ?? String(err) }
-  }
-}
+/** run-once CLI 执行（DSH_HOME 定向隔离 home；非零退出码捕获不抛——失败面断言用） */
+export const runDsh = async (bin: string, args: readonly string[], dshHome: string, extraEnv: Record<string, string> = {}): Promise<CliResult> =>
+  runDshImpl({ env: process.env, execFile, platform: process.platform }, bin, args, dshHome, extraEnv)
 
 /** profile 对账面：{DSH_HOME}/profiles/<name>/package.json → dsh.profile.bundles */
 export function installedBundles(dshHome: string, profile: string): readonly string[] {
@@ -272,14 +219,10 @@ function readPkgJson(dir: string): { version?: string; dsh?: { client?: { platfo
 }
 
 /** 版本双校验（AGENTS 1.8 前置——安装 manifest 版本 == 仓内源版本；不符调用侧即停取证）。
- * pkgs 可选收窄（fix-39：卸载段相位只校验残留件——已卸条目物理缺席为契约预期非回归） */
-export function versionPairs(nodeModules: string, pkgs?: readonly string[]): readonly { pkg: string; installed: string; source: string }[] {
-  return (pkgs ?? SIX_PKGS).map((pkg) => {
-    const installed = readPkgJson(installedPkgDir(nodeModules, pkg)).version ?? '(缺)'
-    const source = readPkgJson(sourcePkgDir(pkg)).version ?? '(缺)'
-    return { pkg, installed, source }
-  })
-}
+ * pkgs 可选收窄（fix-39：卸载段相位只校验残留件——已卸条目物理缺席为契约预期非回归）。
+ * 实现唯一站点 = scripts/test-host.mjs——本文件为原位转出层。 */
+export const versionPairs = (nodeModules: string, pkgs?: readonly string[]): readonly { pkg: string; installed: string; source: string }[] =>
+  versionPairsImpl({ fs: testHostFs, pluginsRoot: testHostPluginsRoot }, nodeModules, pkgs)
 
 /**
  * 版本双校验——单包形态（bug c26a8c2a fix-4：pnpm 11.0.9 将 link: 依赖物化进链接包自身
@@ -293,15 +236,10 @@ export function comboEntryVersionPair(nodeModules: string): { pkg: string; insta
 }
 
 /**
- * 代际戳标记（M-3 五件代际漂移程序化探针——服务面特有标记）。
- * 各件 bundle 由根 scripts/plugin-bundle.mjs 产出，banner 注入 `@dsh-forge-generation:<pkg>@<version>`
- * 注释标记（构建期单点写入，
- * 随安装世代快照拷贝——1.8 轮陈旧代际事故的教训固化：manifest 版本一致 ≠ 服务面
- * bundle 同代，服务面文件必须自证其代际）。
+ * 代际戳标记（M-3 五件代际漂移程序化探针——服务面特有标记）。实现唯一站点 =
+ * scripts/test-host.mjs——本文件原位转出（引用同一函数对象）。
  */
-export function generationMarker(pkg: string, version: string): string {
-  return `@dsh-forge-generation:${pkg}@${version}`
-}
+export { generationMarker } from '../../scripts/test-host.mjs'
 
 export interface GenerationViolation {
   readonly pkg: string
@@ -312,105 +250,6 @@ export interface GenerationViolation {
 export interface GenerationDriftOptions {
   /** 仓内五件源包根（缺省 ROOT/plugins；单测夹具可注入隔离目录） */
   readonly sourcePluginsRoot?: string
-}
-
-/** 装载面入口读面：exports["./client"].default（manifest 声明的服务面 bundle 文件——不锁物化布局） */
-function clientFaceRel(dir: string): string | undefined {
-  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
-    exports?: Record<string, { default?: string }>
-  }
-  const rel = pkg.exports?.['./client']?.default
-  return typeof rel === 'string' && rel !== '' ? rel : undefined
-}
-
-/**
- * 冷启动解析读面（bug a9404b5d 再锚机械）：从解析基 roots 逐个以 Node 解析 <pkg>
- * 入口（package.json "." 声明），命中后上溯定位包目录（package.json 所在层）。
- * 判据 = 装载行为面（运行期冷启动解析）而非物化布局——解析基为包目录（profile 目录
- * /forge 条目目录），Node 按装载链同径查 node_modules（直挂物化 / 嵌套物化 / 回链
- * 安装源均命中；dir 已名 node_modules 时 Node 跳过该层——故锚 profile 目录而非
- * node_modules 本身）。全 roots 解析缺席 → undefined（调用侧 fail-loud）。
- */
-const anchorRequire = createRequire(join(ROOT, 'package.json'))
-
-/** 解析命中后自入口文件上溯定位包目录（package.json 所在层，至多五层） */
-function pkgDirFromEntry(entry: string): string | undefined {
-  let dir = dirname(entry)
-  for (let depth = 0; depth < 5; depth++) {
-    if (existsSync(join(dir, 'package.json'))) return dir
-    const parent = dirname(dir)
-    if (parent === dir) break
-    dir = parent
-  }
-  return undefined
-}
-
-/**
- * 解析基下的包目录候选（Node node_modules 上溯语义：解析基本身已名 node_modules 时
- * 不再叠一层——嵌套物化解析基 node_modules/@dsh-forge/forge/node_modules 直接承载包条目）。
- */
-function pkgDirCandidates(root: string, pkg: string): readonly string[] {
-  const segments = pkg.split('/')
-  return basename(root) === 'node_modules' ? [join(root, ...segments)] : [join(root, 'node_modules', ...segments)]
-}
-
-/** ESM-only 解析回落（bug b4c4d1d7）：exports["."] 声明物（import/default 条件）存在性探针 */
-function esmEntryPkgDir(root: string, pkg: string): string | undefined {
-  for (const dir of pkgDirCandidates(root, pkg)) {
-    const pkgFile = join(dir, 'package.json')
-    if (!existsSync(pkgFile)) continue
-    const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as {
-      exports?: Record<string, string | { import?: string; default?: string }>
-    }
-    const entry = manifest.exports?.['.']
-    const rel =
-      typeof entry === 'string'
-        ? entry
-        : typeof entry?.import === 'string'
-          ? entry.import
-          : typeof entry?.default === 'string'
-            ? entry.default
-            : undefined
-    if (rel === undefined) continue
-    const faceFile = join(dir, ...rel.replace(/^\.\//, '').split('/'))
-    if (existsSync(faceFile)) return dir
-  }
-  return undefined
-}
-
-function resolveInstalledPkgDir(resolutionRoots: readonly string[], pkg: string): string | undefined {
-  // 形态①（CJS 条件可达——exports["."] 声明 require/default 条件）：require.resolve
-  for (const root of resolutionRoots) {
-    try {
-      const entry = anchorRequire.resolve(pkg, { paths: [root] })
-      const dir = pkgDirFromEntry(entry)
-      if (dir !== undefined) return dir
-    } catch {
-      // 该解析基解析缺席——下一解析基（不锁单一物化位置）
-    }
-  }
-  // 形态②（bug b4c4d1d7：ESM-only exports["."]——真实五件 types+import 双条件、无
-  // require/default，CJS 解析恒 ERR_PACKAGE_PATH_NOT_EXPORTED 误判解析缺席）。探针
-  // 运行形态核销 = Node ESM（vitest，node ≥22.12）——冷启动装载走 ESM import 条件，
-  // 回落 exports["."] import/default 声明物存在性探针（与装载行为同判据），双形态兼容。
-  for (const root of resolutionRoots) {
-    const dir = esmEntryPkgDir(root, pkg)
-    if (dir !== undefined) return dir
-  }
-  return undefined
-}
-
-/**
- * 代际探针解析基（bug a9404b5d 再锚）：①profile 目录解析基（profile package.json
- * 所在层——冷启动解析主路径：add 目标直挂物化 + 运行期回链安装源均经 Node 解析命中）；
- * ②forge 条目嵌套 node_modules 候选（pnpm v11 link: 依赖嵌套物化位——c26a8c2a fix-4
- * 同径回落；判据本体不锚布局，此根仅扩解析候选集）。
- */
-function generationResolutionRoots(nodeModules: string): readonly string[] {
-  const roots = [dirname(nodeModules)]
-  const nested = join(nodeModules, '@dsh-forge', 'forge', 'node_modules')
-  if (existsSync(nested)) roots.push(nested)
-  return roots
 }
 
 /**
@@ -424,55 +263,18 @@ function generationResolutionRoots(nodeModules: string): readonly string[] {
 export function bundleResolutionGaps(resolutionRoots: readonly string[], pkgs: readonly string[] = BARE_BUNDLES): readonly string[] {
   const gaps: string[] = []
   for (const pkg of pkgs) {
-    if (resolveInstalledPkgDir(resolutionRoots, pkg) === undefined) gaps.push(`${pkg}: 副本解析基冷启动解析缺席（解析基 ${resolutionRoots.join(' | ')} 均不可达——解析闭包断裂）`)
+    if (resolveInstalledPkgDirImpl({ fs: testHostFs }, resolutionRoots, pkg) === undefined) gaps.push(`${pkg}: 副本解析基冷启动解析缺席（解析基 ${resolutionRoots.join(' | ')} 均不可达——解析闭包断裂）`)
   }
   return gaps
 }
 
 /**
  * M-3 五件裸包代际漂移程序化探针——安装/装载后逐件双校验，任一件代际陈旧即违例
- * （调用侧 expect 违例清单 == [] 即 fail-loud；AGENTS 1.8 廉价校验前置纪律）：
- * ① manifest：冷启动解析安装件 → package.json version == 仓内源 version；
- * ② 服务面：安装 exports["./client"] 指向物含现行代际标记 generationMarker（陈旧
- *    世代快照的 bundle 无现行标记 → 红）。
- * 装载行为锚（bug a9404b5d 再锚——stale-anchor 三律判例「锚布局不锚行为」）：先经
- * 冷启动 Node 解析定位安装件（不锁 pnpm 物化布局），解析缺席/版本漂移/服务面缺席/
- * 标记缺席逐件回报，一次收全清单；解析基正反自证见 generation-drift 单测（嵌套
- * 物化形态正向绿 + 陈旧嵌套副本反向红 + 闭包断裂反向红）。
+ * （调用侧 expect 违例清单 == [] 即 fail-loud；AGENTS 1.8 廉价校验前置纪律）。
+ * 实现唯一站点 = scripts/test-host.mjs——本文件为原位转出层。
  */
-export function generationDriftViolations(nodeModules: string, opts: GenerationDriftOptions = {}): readonly GenerationViolation[] {
-  const sourceRoot = opts.sourcePluginsRoot ?? join(ROOT, 'plugins')
-  const resolutionRoots = generationResolutionRoots(nodeModules)
-  const violations: GenerationViolation[] = []
-  for (const pkg of BARE_BUNDLES) {
-    const short = pkg.slice('@dsh-forge/'.length)
-    const sourceVersion = readPkgJson(join(sourceRoot, short)).version ?? '(缺)'
-    const installedDir = resolveInstalledPkgDir(resolutionRoots, pkg)
-    if (installedDir === undefined) {
-      violations.push({ pkg, kind: 'manifest', detail: `冷启动解析缺席（解析基均无法解析 ${pkg} 入口——装载闭包断裂）` })
-      continue
-    }
-    const installedVersion = readPkgJson(installedDir).version ?? '(缺)'
-    if (installedVersion !== sourceVersion) {
-      violations.push({ pkg, kind: 'manifest', detail: `安装 manifest ${installedVersion} ≠ 仓内源 ${sourceVersion}（代际陈旧）` })
-    }
-    const rel = clientFaceRel(installedDir)
-    if (rel === undefined) {
-      violations.push({ pkg, kind: 'service-face', detail: 'exports["./client"] 服务面入口未声明' })
-      continue
-    }
-    const faceFile = join(installedDir, ...rel.replace(/^\.\//, '').split('/'))
-    if (!existsSync(faceFile)) {
-      violations.push({ pkg, kind: 'service-face', detail: `服务面 bundle 缺席 ${faceFile}` })
-      continue
-    }
-    const marker = generationMarker(pkg, sourceVersion)
-    if (!readFileSync(faceFile, 'utf8').includes(marker)) {
-      violations.push({ pkg, kind: 'service-face', detail: `服务面缺现行代际标记 ${marker}（陈旧 bundle）` })
-    }
-  }
-  return violations
-}
+export const generationDriftViolations = (nodeModules: string, opts: GenerationDriftOptions = {}): readonly GenerationViolation[] =>
+  generationDriftViolationsImpl({ fs: testHostFs, pluginsRoot: testHostPluginsRoot }, nodeModules, opts)
 
 /**
  * bug d36710e5 陈旧副本遮蔽探针——安装宿主 runtime node_modules 内五件裸包捆绑副本
