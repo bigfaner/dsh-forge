@@ -433,5 +433,80 @@ BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (update)'); END",
   "CREATE TRIGGER trg_task_records_no_delete BEFORE DELETE ON task_records
 BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (delete)'); END",
   "ALTER TABLE task_tasks ADD COLUMN expert TEXT",
+  "ALTER TABLE task_tasks RENAME COLUMN facets TO tiers",
+  "UPDATE task_tasks SET tiers = NULL
+WHERE tiers IS NOT NULL AND (json_valid(tiers) = 0 OR json_type(tiers) != 'array')",
+  "UPDATE task_tasks SET tiers = (
+  SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE json_group_array(m.tier) END
+  FROM (
+    SELECT CASE e.value
+      WHEN 'ui' THEN 'ui'
+      WHEN 'desktop' THEN 'ui'
+      WHEN 'mobile-app' THEN 'ui'
+      WHEN 'tui' THEN 'ui'
+      WHEN 'browser-extension' THEN 'ui'
+      WHEN 'web-server' THEN 'public-api'
+      WHEN 'cli' THEN 'public-api'
+      WHEN 'api' THEN 'internal-api'
+      WHEN 'mq' THEN 'internal-api'
+      WHEN 'cron' THEN 'internal-api'
+      WHEN 'db-migration' THEN 'internal-api'
+      WHEN 'library' THEN 'function'
+      WHEN 'sdk' THEN 'function'
+      WHEN 'pure-logic' THEN 'function'
+      WHEN 'docs' THEN 'docs'
+      WHEN 'public-api' THEN 'public-api'
+      WHEN 'internal-api' THEN 'internal-api'
+      WHEN 'function' THEN 'function'
+      WHEN 'chore' THEN 'chore'
+      ELSE NULL END AS tier, CAST(e.key AS INTEGER) AS ord
+    FROM json_each(task_tasks.tiers) AS e
+  ) AS m
+  WHERE m.tier IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1
+      FROM (
+        SELECT CASE e2.value
+      WHEN 'ui' THEN 'ui'
+      WHEN 'desktop' THEN 'ui'
+      WHEN 'mobile-app' THEN 'ui'
+      WHEN 'tui' THEN 'ui'
+      WHEN 'browser-extension' THEN 'ui'
+      WHEN 'web-server' THEN 'public-api'
+      WHEN 'cli' THEN 'public-api'
+      WHEN 'api' THEN 'internal-api'
+      WHEN 'mq' THEN 'internal-api'
+      WHEN 'cron' THEN 'internal-api'
+      WHEN 'db-migration' THEN 'internal-api'
+      WHEN 'library' THEN 'function'
+      WHEN 'sdk' THEN 'function'
+      WHEN 'pure-logic' THEN 'function'
+      WHEN 'docs' THEN 'docs'
+      WHEN 'public-api' THEN 'public-api'
+      WHEN 'internal-api' THEN 'internal-api'
+      WHEN 'function' THEN 'function'
+      WHEN 'chore' THEN 'chore'
+      ELSE NULL END AS tier2, CAST(e2.key AS INTEGER) AS ord2
+        FROM json_each(task_tasks.tiers) AS e2
+      ) AS d
+      WHERE d.ord2 < m.ord AND d.tier2 = m.tier
+    )
+  ORDER BY m.ord
+)
+WHERE tiers IS NOT NULL",
+  "INSERT INTO task_tasks (id, slug, local_id, title, task_type, priority, project_key, created_at, updated_at)
+SELECT 'task-loop-migration-conservation-guard', '', '', '',
+  CASE WHEN NOT EXISTS (
+    SELECT 1
+    FROM (SELECT tiers FROM task_tasks WHERE tiers IS NOT NULL) t, json_each(t.tiers) j
+    WHERE j.value NOT IN ('ui', 'public-api', 'internal-api', 'function', 'chore', 'docs')
+  ) THEN 'coding-feature' ELSE 'guard-abort' END,
+  CASE WHEN NOT EXISTS (
+    SELECT 1
+    FROM (SELECT tiers FROM task_tasks WHERE tiers IS NOT NULL) t, json_each(t.tiers) j
+    WHERE j.value NOT IN ('ui', 'public-api', 'internal-api', 'function', 'chore', 'docs')
+  ) THEN 'P0' ELSE 'guard-abort' END,
+  '', '', ''",
+  "DELETE FROM task_tasks WHERE id = 'task-loop-migration-conservation-guard'",
 ]
 `;

@@ -1,10 +1,11 @@
 // add_tasks / update_task 入参 schema pin（task-loop-expert-carried-tasks Goal #1——专家指派
 // 字段）：type 参数退役（两 schema 零残留）、expert 必填（add_tasks 任务项）与可改（update_task）、
-// facets 词表仍封闭。校验优先落注册面 schema 层，执行点保留兜底（专家键存在/启用校验）。
+// tiers 词表封闭（delivery-tiers-unification——词表正本 = @dsh-forge/lib-api/delivery-tiers）。
+// 校验优先落注册面 schema 层，执行点保留兜底（专家键存在/启用校验）。
 import { describe, expect, it } from "vitest";
 import { createAddTasksTool } from "../../host/tools/add-tasks.js";
 import { createUpdateTaskTool } from "../../host/tools/update-task.js";
-import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
+import { DELIVERY_TIERS } from "@dsh-forge/lib-api/delivery-tiers";
 
 const tool = createAddTasksTool({ tasks: {} as never, resolveProjectKey: () => "p" });
 const itemSchema = (tool.parameters.properties as unknown as Record<string, { items?: unknown }>)["tasks"]!.items as {
@@ -31,8 +32,8 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
     expect(updateTool.parameters.required).toEqual(["slug", "local_id"]);
   });
 
-  it("add_tasks 任务项 facets 词表封闭 = TASK_FACET_ENUM 单源（豁免域 + 非豁免域全集；defineTool 编译后为同值数组）", () => {
-    expect(itemSchema.properties["facets"]!.items!.enum).toEqual([...TASK_FACET_ENUM]);
+  it("add_tasks 任务项 tiers 词表封闭 = DELIVERY_TIERS 单源（六值全集；defineTool 编译后为同值数组）", () => {
+    expect(itemSchema.properties["tiers"]!.items!.enum).toEqual([...DELIVERY_TIERS]);
   });
 
   it("add_tasks schema 顶层恰 slug + tasks 两键且均必填；tasks 至少一项为方言外约束（minItems 降执行点——spec 已裁决）", () => {
@@ -46,7 +47,7 @@ describe("专家指派字段 schema pin（task-loop-expert-carried-tasks Goal #1
       "local_id",
       "title",
       "expert",
-      "facets",
+      "tiers",
       "brief",
       "acceptance_criteria",
       "priority",

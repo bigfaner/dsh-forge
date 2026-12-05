@@ -125,7 +125,7 @@ describe("归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     try {
       const byName = new Map(registered.map((t) => [t.name, t]));
       await byName.get("add_tasks")!.execute(
-        { slug: "rollup-pin", tasks: [{ local_id: "1", title: "rollup pin", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] },
+        { slug: "rollup-pin", tasks: [{ local_id: "1", title: "rollup pin", expert: "feature-builder", tiers: ["function"], acceptance_criteria: ["验收判据"] }] },
         execOf(wt),
       );
       const listed = (await byName.get("list_tasks")!.execute({}, execOf(root))) as {

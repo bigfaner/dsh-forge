@@ -59,8 +59,9 @@ describe("task-loop 共库分域版本线（bug e62f3458）", () => {
         { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 1 },
         { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 2 },
         { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 3 },
+        { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 4 },
       ]);
-      expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(3);
+      expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(4);
     } finally {
       domain.db.close();
     }
@@ -73,11 +74,12 @@ describe("task-loop 共库分域版本线（bug e62f3458）", () => {
       { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 1 },
       { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 2 },
       { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 3 },
+      { domain: TASK_LOOP_DB_SCHEMA_DOMAIN, version: 4 },
     ]);
     again.db.close();
   });
 
-  it("单装缺省路径零变化：本域自持库版本线 = [1, 2, 3]（域行读面与既有 lineage 断言同型）", () => {
+  it("单装缺省路径零变化：本域自持库版本线 = [1, 2, 3, 4]（域行读面与既有 lineage 断言同型）", () => {
     dir ??= mkdtempSync(join(tmpdir(), "task-loop-shared-db-"));
     const file = join(dir, `solo-${Math.random().toString(36).slice(2)}.db`);
     const domain = openDomainDb(".", { file });
@@ -85,7 +87,7 @@ describe("task-loop 共库分域版本线（bug e62f3458）", () => {
       const rows = domain.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
+      expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
     } finally {
       domain.db.close();
     }

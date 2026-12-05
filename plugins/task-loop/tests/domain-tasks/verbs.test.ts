@@ -20,7 +20,7 @@ beforeEach(() => {
 const claim = () => claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-1", source: { slug: "alpha" } });
 
 describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
-  async function inFlightTask(acceptance: string[] = [], facets?: readonly string[]) {
+  async function inFlightTask(acceptance: string[] = [], tiers?: readonly string[]) {
     let t: { taskId: string; localId: string };
     if (acceptance.length > 0) {
       t = await addTask(h.verbDeps, {
@@ -29,15 +29,15 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
         title: "T",
         type: "coding-feature",
         acceptanceCriteria: acceptance,
-        ...(facets !== undefined ? { facets } : {}),
+        ...(tiers !== undefined ? { tiers } : {}),
       });
     } else {
       // 无 AC 存量卡形态（ac_json NULL——addTask 建卡门后经 seed 直写承载该前提）
       const { n } = h.db.prepare(`SELECT COUNT(*) AS n FROM task_tasks WHERE slug = 'alpha'`).get() as { n: number };
       const localId = `${Math.floor(n / 2) + 1}.${(n % 2) + 1}`;
       const id = seedTask(h, "alpha", localId, { acJson: null });
-      if (facets !== undefined) {
-        h.db.prepare(`UPDATE task_tasks SET facets = ? WHERE id = ?`).run(JSON.stringify([...facets]), id);
+      if (tiers !== undefined) {
+        h.db.prepare(`UPDATE task_tasks SET tiers = ? WHERE id = ?`).run(JSON.stringify([...tiers]), id);
       }
       t = { taskId: id, localId };
     }
@@ -182,7 +182,7 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     expect(diags.filter((d) => d.event === "ac-criteria-drift")).toHaveLength(0);
   });
 
-  it("强制域门改读任务定义 facets 列：非豁免 facets success 未附证据拒（ERR_RUNTIME_EVIDENCE_REQUIRED）；evidence_debt 声明走通", async () => {
+  it("强制域门改读任务定义 tiers 列：非豁免 tiers success 未附证据拒（ERR_RUNTIME_EVIDENCE_REQUIRED）；evidence_debt 声明走通", async () => {
     const t = await inFlightTask([], ["ui"]);
     await expect(
       submitTask(h.verbDeps, {
@@ -196,7 +196,7 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
     expect(r.status).toBe("completed");
   });
 
-  it("强制域门豁免分支：任务定义 facets 全为豁免域 / 列为空（存量卡 NULL）→ success 不设证据门", async () => {
+  it("强制域门豁免分支：任务定义 tiers 全为豁免档 / 列为空（存量卡 NULL）→ success 不设证据门", async () => {
     const t1 = await inFlightTask([], ["docs"]);
     const r1 = await submitTask(h.verbDeps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t1.localId }, result: "success", summary: "S",

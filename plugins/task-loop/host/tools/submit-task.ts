@@ -1,10 +1,10 @@
 // submitTask tool（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面收口 28→14；
-// task-tools-card-query Goal #2——facets 顶层入参退役 14→13）：顶层入参恰 13 项
+// task-tools-card-query Goal #2——facets 顶层入参退役（交付档位改读任务定义 tiers 列））：顶层入参恰 13 项
 // （slug/local_id/result/summary/gate/ac_results/files/evidence/evidence_debt/blocked/
 // key_decisions/commit_hash/notes），必填前三；退役参数
 // （gate_* 平铺、tests_passed/tests_failed/coverage、runtime_evidence_*、
 // evidence_debt_suite/specs/note、files_created/files_modified、reason、
-// block_classification_*、facets 等）全部移出 schema——不做旧参数兼容。
+// block_classification_*、facets（交付档位现归 tiers 列）等）全部移出 schema——不做旧参数兼容。
 // 服务端能算的不让 agent 报：ac_results 项只带 {met, evidence?}，判据原文由工具层按
 // 任务定义同序补齐（条数不等即拒，省略按 0 条计）；files = {created, modified, removed}
 // 三组，落库 evidence_json.files = created+modified 有序并集去掉 removed（工具层派生）。
@@ -84,7 +84,7 @@ const SUBMIT_TASK_PARAMETERS = {
     type: "object",
     additionalProperties: true,
     description:
-      "Runtime evidence, done form — the alternative to evidence_debt (mutually exclusive). e2e-observable facets (ui/desktop/mobile-app/cli/web-server/tui/browser-extension): real-machine artifacts (screenshots/traces/logs). Integration-tier facets only (api/mq/cron/db-migration): in-process integration test — at least one artifacts entry must be an integration test file (*.integration.test.ts); no Playwright run required.",
+      "Runtime evidence, done form — the alternative to evidence_debt (mutually exclusive). e2e-observable tiers (ui/public-api): real-machine artifacts (screenshots/traces/logs). Integration-tier tiers only (internal-api): in-process integration test — at least one artifacts entry must be an integration test file (*.integration.test.ts); no Playwright run required.",
     properties: {
       face: { type: "string", description: "Primary runtime face the end consumer perceives (e.g. ui/api/cli)." },
       artifacts: { type: "array", items: { type: "string" }, description: "Artifact paths (screenshots/logs/trace/integration test files) — every entry must exist on disk." },
@@ -430,11 +430,11 @@ export function createSubmitTaskTool(deps: {
       "settle directly via result=success when no fix task is warranted. files groups the actually changed files " +
       "(forward slashes); when files declares any created/modified entry, commit_hash is required on success " +
       "(commit the declared files first). On success, evidence and evidence_debt are mutually exclusive, and a task whose " +
-      "definition declares non-exempt runtime facets (the facets column set at card creation) requires exactly " +
+      "definition declares non-exempt runtime tiers (the tiers column set at card creation) requires exactly " +
       "one of them — evidence.artifacts entries must exist on disk; declaring " +
       "evidence_debt settles now and auto-creates a dependent test-run debt task (never stay blocked on missing e2e evidence). " +
-      "Evidence tier follows the definition facets: any e2e-observable facet (ui/desktop/mobile-app/cli/web-server/tui/browser-extension) " +
-      "takes the e2e tier (real-machine evidence or evidence_debt); integration-tier-only facets (api/mq/cron/db-migration) require " +
+      "Evidence tier follows the definition tiers: any e2e-observable tier (ui/public-api) " +
+      "takes the e2e tier (real-machine evidence or evidence_debt); integration-tier-only tiers (internal-api) require " +
       "evidence with at least one integration test file (*.integration.test.ts) among artifacts and reject evidence_debt.",
     parameters: SUBMIT_TASK_PARAMETERS,
     output: {

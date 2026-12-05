@@ -17,51 +17,16 @@ export const TASK_LOOP_DB_FILENAME = "task-loop.db";
 export const AC_RESULTS_KEY = "ac_results";
 
 /**
- * 运行期装配面声明键（evidence_json fields 键同位冻结——历史结算载荷兼容；
- * submit_task 顶层入参 facets 已退役，强制域改读任务定义 task_tasks.facets 列）。
+ * 历史 evidence_json 来源标记键（读面容忍——delivery-tiers-unification「术语」节：
+ * 历史 evidence_json 里的 facets 键不改写，读面原样容忍）。本键只承担历史结算载荷
+ * 读面（submit 快照基准输入的历史透传落库键），不再作为任何入参或列名。
  */
 export const FACETS_KEY = "facets";
 
 /**
- * 任务定义 facets 封闭词表（task-tools-card-query——强制域判定建卡约束）：add_tasks /
- * update_task 工具层必填、非空与词表校验单源；词表外取值拒绝，新增领域先扩词表。
- * 豁免域 = library / sdk / pure-logic / docs（success 结算不设运行取证门）。
+ * 集成面结算证据的集成测试命名后缀（测试策略正本：docs/conventions/testing/core.md 分层模型；
+ * 退役本体在 delivery-tiers-unification §4「INTEGRATION_TEST_SUFFIX 退役清单」——后置任务收口）。
  */
-export const TASK_FACET_ENUM: readonly string[] = [
-  "ui",
-  "api",
-  "cli",
-  "tui",
-  "desktop",
-  "web-server",
-  "mq",
-  "browser-extension",
-  "mobile-app",
-  "cron",
-  "db-migration",
-  "library",
-  "sdk",
-  "pure-logic",
-  "docs",
-];
-
-/**
- * e2e 可观察面（bug 5e255d63——取证档位按测试金字塔分层）：交付面可被 e2e 黑盒驱动
- * （经公开接口驱动真实应用）的 facets。非豁免且不在其中的面（api / mq / cron /
- * db-migration）= 集成面：结算证据是进程内组装真实模块的集成测试，不要求 Playwright。
- * api 在此指宿主内部服务面（无可直驱的公开入口）；对外的 HTTP 面须另声明 web-server。
- */
-export const E2E_OBSERVABLE_FACES: readonly string[] = [
-  "ui",
-  "desktop",
-  "mobile-app",
-  "cli",
-  "web-server",
-  "tui",
-  "browser-extension",
-];
-
-/** 集成面结算证据的集成测试命名后缀（测试策略正本：docs/conventions/testing/core.md 分层模型） */
 export const INTEGRATION_TEST_SUFFIX = ".integration.test.";
 
 /**

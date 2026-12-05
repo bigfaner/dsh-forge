@@ -272,7 +272,7 @@ describe("spec 开工服务窄面带返回类型 → add_tasks 写交接事件�
         },
       };
       const out = (await addTasks.execute(
-        { slug: "spec-demo", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] },
+        { slug: "spec-demo", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", tiers: ["function"], acceptance_criteria: ["验收判据"] }] },
         exec as never,
       )) as { ok: boolean };
       expect(out.ok).toBe(true);

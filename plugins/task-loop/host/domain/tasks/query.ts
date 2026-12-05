@@ -46,7 +46,7 @@ export interface TaskStorageRow {
   priority: string | null;
   scope_json: string | null;
   context_json: string | null;
-  facets: string | null;
+  tiers: string | null;
   fix_of_task_id: string | null;
   complexity: string;
   project_key: string;
@@ -69,7 +69,7 @@ export interface TaskRecordStorageRow {
 }
 
 export const TASK_COLUMNS = `id, slug, local_id, title, task_type, expert, task_status, brief, ac_json, priority,
-  scope_json, context_json, facets, fix_of_task_id, complexity,
+  scope_json, context_json, tiers, fix_of_task_id, complexity,
   project_key, created_at, updated_at`;
 
 /**
@@ -102,7 +102,7 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
       : {}),
     ...(row.ac_json !== null ? { acceptanceCriteria: JSON.parse(row.ac_json) as string[] } : {}),
     ...(row.fix_of_task_id !== null ? { fixOfTaskId: row.fix_of_task_id } : {}),
-    ...(row.facets !== null ? { facets: parseFacetsJson(row.facets) } : {}),
+    ...(row.tiers !== null ? { tiers: parseTiersJson(row.tiers) } : {}),
     breaking: false, // v2 列退役——三列删除后读取面恒 false（spec 取值表）
     complexity: row.complexity as TaskSnapshot["complexity"],
     createdAt: row.created_at,
@@ -121,13 +121,13 @@ function parseScopeJson(raw: string): TaskSnapshot["scope"] | undefined {
   return undefined;
 }
 
-/** facets 解码（JSON 字符串数组；畸形/非数组 → 键缺席——降级不炸读面） */
-function parseFacetsJson(raw: string): readonly string[] | undefined {
+/** tiers 解码（JSON 字符串数组；畸形/非数组 → 键缺席——降级不炸读面） */
+function parseTiersJson(raw: string): readonly string[] | undefined {
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.every((v) => typeof v === "string")) return parsed as string[];
   } catch {
-    // 畸形 facets 不拖垮读面
+    // 畸形 tiers 不拖垮读面
   }
   return undefined;
 }

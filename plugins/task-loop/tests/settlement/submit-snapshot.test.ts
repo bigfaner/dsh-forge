@@ -173,7 +173,7 @@ async function buildActual(): Promise<SnapshotShape> {
       testsFailed: 0,
       coverage: 0.9,
       notes: "n",
-      facets: ["pure-logic"],
+      facets: ["function"], // SubmitTaskInput 历史 facets 透传字段——evidence_json 键保持 FACETS_KEY（历史容忍面）
     });
     const blocked = await submitTask(h.verbDeps, {
       projectKey: h.projectKey,

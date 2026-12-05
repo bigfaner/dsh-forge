@@ -1677,7 +1677,7 @@ describe('blocked 结算分支（图 C）', () => {
 
   it('blocked 无 follow-up + 处置钩子 add-fix：钩子收到任务/reason 全文 → 宿主 addTask（blockSource 链）→ ⑧ 叙述 → 续领', async () => {
     const built = build({
-      claim: [claimed('2.5', 'digestabc123', { facets: ['api'] }), NO_TASK],
+      claim: [claimed('2.5', 'digestabc123', { tiers: ['internal-api'] }), NO_TASK],
       stats: [
         statsOf({ pending: 1 }),
         statsOf({ in_progress: 1, blocked: 1 }),
@@ -1704,7 +1704,7 @@ describe('blocked 结算分支（图 C）', () => {
         title: 'Fix: flaky selector',
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: true,
-        facets: ['api'],
+        tiers: ['internal-api'],
         acceptanceCriteria: ['AC-1', 'AC-2 修复后复跑绿'],
       }),
     ])
@@ -1716,7 +1716,7 @@ describe('blocked 结算分支（图 C）', () => {
 
   it('blocked 无 follow-up + 处置钩子 split-remainder：addTask(blockSource:false) 继任落账 + 源任务保持 blocked + ⑧b 叙述 → 续领', async () => {
     const built = build({
-      claim: [claimed('2.5', 'digestabc123', { facets: ['api'] }), NO_TASK],
+      claim: [claimed('2.5', 'digestabc123', { tiers: ['internal-api'] }), NO_TASK],
       stats: [
         statsOf({ pending: 1 }),
         statsOf({ in_progress: 1, blocked: 1 }),
@@ -1731,7 +1731,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     await untilSettled(built.driver)
     // disc-N 机械：blockSource:false——继任承接剩余范围，源任务同事务不置恢复链（保持 blocked）
-    // 强制域继承：继任任务 facets = 源任务 facets（task-tools-card-query 派生表）
+    // 强制域继承：继任任务 tiers = 源任务 tiers（task-tools-card-query 派生表）
     // 建卡门：决策 acceptanceCriteria 逐字落卡
     expect(built.h.addTaskInputs).toEqual([
       expect.objectContaining({
@@ -1740,7 +1740,7 @@ describe('blocked 结算分支（图 C）', () => {
         title: 'Split: remaining scope',
         sourceTask: { slug: 'feat-x', localId: '2.5' },
         blockSource: false,
-        facets: ['api'],
+        tiers: ['internal-api'],
         acceptanceCriteria: ['AC-1', 'AC-2 剩余面验收绿'],
       }),
     ])

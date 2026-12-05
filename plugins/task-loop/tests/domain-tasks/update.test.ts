@@ -15,7 +15,7 @@ function wideFields(taskId: string): Record<string, unknown> {
   const row = h.db
     .prepare(
       `SELECT title, task_type, task_status, priority, brief, ac_json, scope_json, context_json,
-              complexity, expert, facets, fix_of_task_id FROM task_tasks WHERE id = ?`,
+              complexity, expert, tiers, fix_of_task_id FROM task_tasks WHERE id = ?`,
     )
     .get(taskId) as Record<string, unknown>;
   return row;
@@ -40,7 +40,7 @@ describe("updateTask 终态守卫（spec §2.8：终态任何字段一律拒写�
         { acceptanceCriteria: ["被偷换的判据"] },
         { scope: { created: ["a.ts"], modified: [], removed: [] } },
         { context: { K: "V" } },
-        { facets: ["api"] },
+        { tiers: ["internal-api"] },
         { dependsOn: [] },
         { dependsOnAppend: ["2"] },
       ];

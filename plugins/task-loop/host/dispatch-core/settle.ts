@@ -492,7 +492,7 @@ async function createE2eDebtTask(
       ].join("\n"),
       dependsOn: [ctx.task.localId],
       priority: "P1",
-      ...(ctx.task.facets !== undefined ? { facets: ctx.task.facets } : {}), // 强制域继承实现卡（结算证据门随卡走）
+      ...(ctx.task.tiers !== undefined ? { tiers: ctx.task.tiers } : {}), // 交付档位继承实现卡（结算证据门随卡走）
       context: { E2E_DEBT_SOURCE: `${ctx.task.slug}/${ctx.task.localId}`, E2E_DEBT_SPECS: specsLine },
     });
     return { taskRef: { slug: added.slug, localId: added.localId }, suite: debt.suite, specs: debt.specs };
@@ -720,7 +720,7 @@ export async function settleWorkerRun(
   // 改进7：实现态部分结算（evidenceDebt 在场）→ 自动生成欠账 test-run 任务（fail-soft）。
   // 兜底（bug 5e255d63）：源卡为集成面（无 e2e 可观察面）时债务卡按构造不可达——结算面已拒写
   // 此类申报，此处只兜旁路写入的结算行：跳过派生，diag 留痕。
-  const integrationTier = evidenceTierOf(ctx.task.facets) === "integration";
+  const integrationTier = evidenceTierOf(ctx.task.tiers) === "integration";
   if (outcome === "success" && submit.evidenceDebt !== undefined && integrationTier) {
     emitForgeDiag(deps.diag, {
       level: "warn",

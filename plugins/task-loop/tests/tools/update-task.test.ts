@@ -1,5 +1,5 @@
 // update_task 收口测试（task-tools-card-query Goal #3——depends_on {add, remove} 增量调整 +
-// facets 可改 + 前置边 origin 标注 + description 判据）：工具层增量语义（读当前前置边 →
+// tiers 可改 + 前置边 origin 标注 + description 判据）：工具层增量语义（读当前前置边 →
 // 校验 → 终集传域动词整体置换、存活边保留原 origin）。
 import { beforeEach, describe, expect, it } from "vitest";
 import { ToolArgsError } from "@deepseek-ai/dsh-tools";
@@ -56,7 +56,7 @@ describe("update_task schema 收口（15 → 12）", () => {
       "brief",
       "acceptance_criteria",
       "scope",
-      "facets",
+      "tiers",
       "context",
       "depends_on",
     ]);
@@ -210,15 +210,15 @@ describe("update_task 前置边 origin 标注", () => {
   });
 });
 
-describe("update_task facets 可改（取值校验同建卡）", () => {
+describe("update_task tiers 可改（取值校验同建卡）", () => {
   it("合法取值落列；空数组执行点拒；词表外取值前置校验拒（作者方言 enum——ToolArgsError）", async () => {
     const t = seedTask(h, "alpha", "1");
-    await updateTool().execute({ slug: "alpha", local_id: "1", facets: ["api", "pure-logic"] }, {});
-    const row = h.db.prepare(`SELECT facets FROM task_tasks WHERE id = ?`).get(t) as { facets: string | null };
-    expect(JSON.parse(row.facets!)).toEqual(["api", "pure-logic"]);
-    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: [] }, {})).rejects.toThrow(/non-empty/);
-    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(ToolArgsError);
-    await expect(updateTool().execute({ slug: "alpha", local_id: "1", facets: ["quantum"] }, {})).rejects.toThrow(/facets\[0\]/);
+    await updateTool().execute({ slug: "alpha", local_id: "1", tiers: ["internal-api", "function"] }, {});
+    const row = h.db.prepare(`SELECT tiers FROM task_tasks WHERE id = ?`).get(t) as { tiers: string | null };
+    expect(JSON.parse(row.tiers!)).toEqual(["internal-api", "function"]);
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", tiers: [] }, {})).rejects.toThrow(/non-empty/);
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", tiers: ["quantum"] }, {})).rejects.toThrow(ToolArgsError);
+    await expect(updateTool().execute({ slug: "alpha", local_id: "1", tiers: ["quantum"] }, {})).rejects.toThrow(/tiers\[0\]/);
   });
 });
 

@@ -374,8 +374,8 @@ export class RuntimeEvidenceRequiredError extends Error {
     const integration = data.tier === "integration";
     super(
       `submitTask: evidence / evidence_debt — expected evidence or evidence_debt for a success settlement ` +
-        `declaring non-exempt runtime facets, got neither; hit ${integration ? "integration-tier" : "non-exempt"} ` +
-        `facets: [${data.faces.join(", ")}] — ` +
+        `declaring non-exempt runtime tiers, got neither; hit ${integration ? "integration-tier" : "non-exempt"} ` +
+        `tiers: [${data.faces.join(", ")}] — ` +
         (integration
           ? `attach evidence whose artifacts include an integration test (${INTEGRATION_TEST_SUFFIX}ts, in-process ` +
             `real modules); this card has no e2e-observable facet, so evidence_debt is not accepted`
@@ -403,7 +403,7 @@ export class EvidenceDebtNotE2eObservableError extends Error {
     super(
       `submitTask: evidence_debt — expected evidence_debt only for cards with an e2e-observable facet, ` +
         `got evidence_debt on ${data.taskRef.slug}/${data.taskRef.localId} whose definition hits integration-tier ` +
-        `facets only: [${data.faces.join(", ")}]; a debt card asserts through the real-machine UI path, which this ` +
+        `tiers only: [${data.faces.join(", ")}]; a debt card asserts through the real-machine UI path, which this ` +
         `deliverable does not expose — attach evidence instead (artifacts include an in-process integration test, ` +
         `${INTEGRATION_TEST_SUFFIX}ts naming per the testing policy)`,
     );
@@ -426,7 +426,7 @@ export class IntegrationEvidenceRequiredError extends Error {
     super(
       `submitTask: evidence.artifacts — expected at least one evidence.artifacts entry to be an integration test ` +
         `(${INTEGRATION_TEST_SUFFIX}ts naming per the testing policy, in-process real modules) for ` +
-        `${data.taskRef.slug}/${data.taskRef.localId} (integration-tier facets), got none among ` +
+        `${data.taskRef.slug}/${data.taskRef.localId} (integration-tier tiers), got none among ` +
         `[${data.artifacts.join(", ")}]; name or add the integration test covering the changed path and list it ` +
         `among evidence.artifacts`,
     );

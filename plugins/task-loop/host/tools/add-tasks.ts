@@ -1,6 +1,6 @@
 // add_tasks 合并工具（task-tools-card-query Goal #1——add_task 与 batch_add_tasks 退役合并）：
 // slug + tasks[]（1 到 n 项），n=1 与 n≥1 走同一实现——dry-run 收集制全量校验（域逻辑单一
-// 事实源在 domain/tasks/add.ts collectItemErrors，含 facets / 链深 / fix_of 形制）+ 整批
+// 事实源在 domain/tasks/add.ts collectItemErrors，含 tiers / 链深 / fix_of 形制）+ 整批
 // 单事务两遍式落库。本文件只做 agent 面 snake_case 入参解析（context[] KEY=VALUE 解析与
 // 重复键拒绝 + fix_of{slug, local_id, block_source?} → 域层 sourceTask/blockSource，缺省
 // true）+ 错误信封投影（fixHint → fix_hint、附 local_id）+ 模型可见渲染。
@@ -16,7 +16,7 @@ import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-sp
 import { BatchInvalidError, ContainerSlugInvalidError } from "../domain/tasks/errors.js";
 import type { BatchAddTaskItem, BatchItemError } from "../domain/tasks/add.js";
 import type { TasksService } from "../domain/tasks/service.js";
-import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
+import { DELIVERY_TIERS } from "@dsh-forge/lib-api/delivery-tiers";
 import type { ExpertsServiceFace, ForgeDiagEmitFace, ToolExecFace } from "../faces.js";
 import { appendSpecHandoffEvent, type HandoffSessionFace } from "../progress/index.js";
 import { sessionContextOf } from "./session.js";
@@ -149,7 +149,7 @@ Every rule below is checked BEFORE any write; ALL violations are returned togeth
 Rules — check each task item against this list:
 1. local_id: required, unique within this batch (duplicates reject the whole batch). Items carrying fix_of must follow the fix/disc naming form (see the fix_of parameter note).
 2. title: required non-empty. expert: required — the assigned expert key (form ^[a-z][a-z0-9-]*$); when the experts service is present the key must exist and be enabled (violations list the currently available expert keys); when absent only the key form is checked.
-3. facets: required non-empty; declare the runtime assembly facets the deliverable touches; values from the facets vocabulary; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence. Settlement tier: any e2e-observable facet (ui/desktop/mobile-app/cli/web-server/tui/browser-extension) settles with real-machine evidence or an e2e debt; api/mq/cron/db-migration alone settle with an in-process integration test. api alone means a host-internal service face — add web-server when the HTTP surface is reachable from outside.
+3. tiers: required non-empty; declare the delivery tiers of the deliverable (values from the tiers enum — ui, public-api, internal-api, function, chore, docs); multiple tiers take the strictest interpretation. Settlement tier: cards with ui or public-api settle with real-machine evidence or an e2e debt; internal-api settles with an in-process integration test; function/chore/docs-only cards set no runtime-evidence gate.
 4. brief: optional but recommended — it becomes the task brief body shown to the worker (spec-less tasks have no other definition source); estimates, breaking-change markers and coverage expectations belong here as plain text.
 5. scope: optional; files this task will create/modify/delete, each a path relative to the project root (e.g. "plugins/task-loop/host/index.ts"); keys optional, unknown keys / absolute paths / the same path appearing in more than one list are all errors.
 6. context: optional KEY=VALUE entries; keys unique, values text (e.g. SOURCE_FILES=..., SKIP_EVAL_GATE=1).
@@ -182,7 +182,7 @@ interface AddTaskItemArgs {
   local_id?: unknown;
   title?: unknown;
   expert?: unknown;
-  facets?: unknown;
+  tiers?: unknown;
   brief?: unknown;
   acceptance_criteria?: unknown;
   priority?: unknown;
@@ -269,7 +269,7 @@ const STRING_ITEM_FIELDS = {
 const STRING_ARRAY_FIELDS = {
   acceptance_criteria: "acceptanceCriteria",
   depends_on: "dependsOn",
-  facets: "facets",
+  tiers: "tiers",
 } as const;
 
 /** snake_case 单项 → 域层 camelCase BatchAddTaskItem（收集制：形制错并入 errors 零抛） */
@@ -358,14 +358,14 @@ function parseItem(index: number, raw: AddTaskItemArgs, errors: BatchToolItemErr
   return ok ? (out as unknown as BatchAddTaskItem) : undefined;
 }
 
-/** tasks 任务项各键（作者方言——类型/枚举声明给模型与前置校验；任务项必填性与 facets
+/** tasks 任务项各键（作者方言——类型/枚举声明给模型与前置校验；任务项必填性与 tiers
  *  非空属收集制校验面（一次报全错误信封），不入 schema required——前置校验逐项短路会
  *  破坏「ALL violations are returned together」契约。行对象节点显式 additionalProperties:true） */
 const TASKS_ITEM_PROPERTIES = {
   local_id: { type: "string", description: "Required; unique within this batch. Items carrying fix_of must follow the fix/disc naming form (see the fix_of note)." },
   title: { type: "string", description: "Required non-empty task title." },
   expert: { type: "string", description: "Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts." },
-  facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Required non-empty; runtime assembly facets the deliverable touches; values from the enum; multiple facets take the strictest interpretation; exempt-domain-only declarations opt out of runtime evidence." },
+  tiers: { type: "array", items: { type: "string", enum: DELIVERY_TIERS }, description: "Required non-empty; delivery tiers of the deliverable (ui / public-api / internal-api / function / chore / docs); values from the enum; multiple tiers take the strictest interpretation; function/chore/docs-only declarations opt out of runtime evidence." },
   brief: { type: "string", description: "Task brief body shown to the worker; estimates, breaking-change markers and coverage expectations belong here as plain text." },
   acceptance_criteria: { type: "array", items: { type: "string" }, description: "Required non-empty; acceptance criterion list (verbatim criterion text when decomposing from a spec)." },
   priority: { type: "string", enum: ["P0", "P1", "P2"], description: "Claim order weight." },
@@ -414,7 +414,7 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
   localId: "local_id",
   title: "title",
   expert: "expert",
-  facets: "facets",
+  tiers: "tiers",
   acceptanceCriteria: "acceptance_criteria",
   brief: "brief",
   context: "context",

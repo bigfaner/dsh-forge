@@ -251,9 +251,9 @@ describe("update_task slug 必填 + 宽字段 partial", () => {
     await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", priority: "P9" }, {})).rejects.toThrow(/priority/);
   });
 
-  it("facets 空数组在执行点被拒（方言外约束 minItems 降执行点——spec 已裁决）", async () => {
+  it("tiers 空数组在执行点被拒（方言外约束 minItems 降执行点——spec 已裁决）", async () => {
     seedTask(h, "alpha", "1");
-    await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", facets: [] }, {})).rejects.toThrow(/non-empty/);
+    await expect(toolOf("update").execute({ slug: "alpha", local_id: "1", tiers: [] }, {})).rejects.toThrow(/non-empty/);
   });
 
   it("给定字段改写、未给不动（brief/priority；context KEY=VALUE 解析）", async () => {

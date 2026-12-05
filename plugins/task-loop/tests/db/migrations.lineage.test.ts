@@ -1,4 +1,4 @@
-// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
+﻿// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
 // DDL 快照与 entities.md 单源对读——六表列名/序从 entities.md §3 SQL 块逐表解析，
 // 与迁移语句终态逐表逐序比对（列名/约束/索引/触发器全名与 entities 逐字一致；
 // v2 重建步以 task_tasks_new 建表后 RENAME——比对前按换名映射归位终态名）。
@@ -52,21 +52,21 @@ const migrationSql = TASK_LOOP_MIGRATIONS.flatMap((m) => m.statements.map((s) =>
 const v1Sql = TASK_LOOP_MIGRATIONS[0]!.statements.map((s) => (typeof s === "string" ? s : s.sql));
 
 describe("版本线锚", () => {
-  it("版本上限 = 3；迁移序列恰三版（v1 基座 + v2 重建 + v3 expert 列）", () => {
-    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(3);
-    expect(TASK_LOOP_MIGRATIONS).toHaveLength(3);
-    expect(TASK_LOOP_MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3]);
+  it("版本上限 = 4；迁移序列恰四版（v1 基座 + v2 重建 + v3 expert 列 + v4 tiers 列改名）", () => {
+    expect(TASK_LOOP_DB_SCHEMA_VERSION).toBe(4);
+    expect(TASK_LOOP_MIGRATIONS).toHaveLength(4);
+    expect(TASK_LOOP_MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4]);
   });
 
-  it("开库后 schema_meta 版本线 = [1, 2, 3]（v1 单事务落地 + v2 表结构重建 + v3 expert 列）", () => {
+  it("开库后 schema_meta 版本线 = [1, 2, 3, 4]（v1 单事务落地 + v2 表结构重建 + v3 expert 列 + v4 tiers 列改名）", () => {
     const domain = openDomainDb(".", { file: ":memory:" });
     try {
       const row = domain.db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get();
-      expect(row?.v).toBe(3);
+      expect(row?.v).toBe(4);
       const applied = domain.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(applied.map((r) => r.version)).toEqual([1, 2, 3]);
+      expect(applied.map((r) => r.version)).toEqual([1, 2, 3, 4]);
     } finally {
       domain.db.close();
     }
@@ -82,7 +82,7 @@ describe("版本线锚", () => {
       const rows = d2.db
         .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta ORDER BY version`)
         .all();
-      expect(rows.map((r) => r.version)).toEqual([1, 2, 3]);
+      expect(rows.map((r) => r.version)).toEqual([1, 2, 3, 4]);
     } finally {
       d2.db.close();
     }
@@ -132,8 +132,8 @@ describe("v3 专家指派列锚（task-loop-expert-carried-tasks）", () => {
   });
 });
 
-describe("v2 表结构终态锚", () => {
-  it("task_tasks v2 建表终态：17 列、三退役列不在场、facets 在场（v3 加性 expert 列另锚）", () => {
+describe("v2 表结构终态锚（v4 改名后终态）", () => {
+  it("task_tasks 终态：18 列、三退役列不在场、档位列以 tiers 在场且 facets 不在场（v3 加性 expert 列另锚）", () => {
     const domain = openDomainDb(".", { file: ":memory:" });
     try {
       const columns = domain.db.pragma(`table_info('task_tasks')`) as Array<{ name: string }>;
@@ -141,7 +141,8 @@ describe("v2 表结构终态锚", () => {
       for (const retired of ["estimated_time", "breaking", "coverage_threshold"]) {
         expect(names, `${retired} 应已退役`).not.toContain(retired);
       }
-      expect(names).toContain("facets");
+      expect(names).toContain("tiers");
+      expect(names).not.toContain("facets");
       expect(names).not.toContain("estimated_time");
     } finally {
       domain.db.close();
@@ -175,7 +176,7 @@ describe("v2 表结构终态锚", () => {
         brief: "简报",
         priority: "P1",
         complexity: "high",
-        facets: null,
+        tiers: null,
       });
     } finally {
       d2.db.close();

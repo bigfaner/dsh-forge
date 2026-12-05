@@ -39,7 +39,7 @@ export function snapshotProperties() {
     acceptanceCriteria: { type: "array", items: { type: "string" } },
     fixOfTaskId: { type: "string" },
     hasFixChainEdge: { type: "boolean" },
-    facets: { type: "array", items: { type: "string" } },
+    tiers: { type: "array", items: { type: "string" } },
     breaking: { type: "boolean", required: true },
     coverageThreshold: { type: "number" },
     complexity: { type: "string", required: true },

@@ -104,7 +104,7 @@ function specTransitionRows(specs: ForgeSpecsService, cwd: string, slug: string)
   return chain.transitions.map((t) => [t.fromStatus, t.toStatus]);
 }
 
-const BATCH = { slug: "wiring-pin", tasks: [{ local_id: "1", title: "wiring pin", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] };
+const BATCH = { slug: "wiring-pin", tasks: [{ local_id: "1", title: "wiring pin", expert: "feature-builder", tiers: ["function"], acceptance_criteria: ["验收判据"] }] };
 
 describe("add_tasks 触发 spec 机械段一（bug ec682458——真实组合装配）", () => {
   it("approved spec 建卡即 in_progress（spec 现值两写 + 台账 approved→in_progress 一行）", async () => {

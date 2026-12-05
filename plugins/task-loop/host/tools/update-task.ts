@@ -1,16 +1,16 @@
 // update_task tool（task-tools-card-query Goal #3——入参面收口 15 → 12：estimated_time /
 // coverage_threshold / depends_on_append 退役；depends_on 改为 {add, remove} 增量调整；
-// facets 可改、取值校验同建卡；返回前置节带边来源 origin）。定位 = 域动词薄封装：updateTask
+// tiers 可改、取值校验同建卡；返回前置节带边来源 origin）。定位 = 域动词薄封装：updateTask
 // （update.ts，dependsOn 整体置换 + 存活边保留原 origin），本文件做 snake_case 入参收窄 +
 // depends_on 增量语义（读当前前置边 → 算增删后终集 → 传整体置换）+ 更新后快照文本投影。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
-// parameters 作者方言推导（嵌套对象节点显式开放；facets「至少 1 项」为方言外约束，留在
+// parameters 作者方言推导（嵌套对象节点显式开放；tiers「至少 1 项」为方言外约束，留在
 // 执行点显式拒绝），返回值由 output.schema 推导；成功支顶层 additionalProperties:false
 // （快照全键显式声明），失败支经 lib-api tool-failure-spec 单源包裹（typed 域错误 → 失败 DTO）。
 import { defineTool, type InferArgs, type InferValue } from "@deepseek-ai/dsh-tools";
 import { callToolFace, formatFailure, isForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
 import { withFailureVariantSpec } from "@dsh-forge/lib-api/tools/tool-failure-spec";
-import { TASK_FACET_ENUM } from "../../shared/contract-constants.js";
+import { DELIVERY_TIERS } from "@dsh-forge/lib-api/delivery-tiers";
 import { updateTask, type UpdateTaskInput } from "../domain/tasks/update.js";
 import { queryTask, type QueryTaskResult } from "../domain/tasks/query.js";
 import type { TaskSnapshot, TasksVerbDeps } from "../domain/tasks/types.js";
@@ -45,7 +45,7 @@ const UPDATE_TASK_OUTPUT_SPEC = withFailureVariantSpec({
     acceptanceCriteria: { type: "array", items: { type: "string" } },
     fixOfTaskId: { type: "string" },
     hasFixChainEdge: { type: "boolean" },
-    facets: { type: "array", items: { type: "string" } },
+    tiers: { type: "array", items: { type: "string" } },
     breaking: { type: "boolean", required: true },
     coverageThreshold: { type: "number" },
     complexity: { type: "string", required: true },
@@ -82,7 +82,7 @@ const UPDATE_TASK_PARAMETERS = {
       removed: { type: "array", items: { type: "string" }, description: "Paths the task will delete, relative to the project root." },
     },
   },
-  facets: { type: "array", items: { type: "string", enum: TASK_FACET_ENUM }, description: "Replacement runtime-assembly facets declaration (overwritten as a whole); same closed vocabulary and non-empty rules as at card creation; multiple facets take the strictest interpretation. At least one item." },
+  tiers: { type: "array", items: { type: "string", enum: DELIVERY_TIERS }, description: "Replacement delivery-tiers declaration (overwritten as a whole); same closed vocabulary (ui / public-api / internal-api / function / chore / docs) and non-empty rules as at card creation; multiple tiers take the strictest interpretation. At least one item." },
   context: { type: "array", items: { type: "string" }, description: "Replacement KEY=VALUE entries (overwritten as a whole; duplicate keys rejected)." },
   depends_on: {
     type: "object",
@@ -111,7 +111,7 @@ function renderUpdateResult(_args: unknown, value: UpdateTaskToolValue): readonl
   const entries = [
     `- taskId: ${v.taskId}`,
     `- type: ${v.taskType}${v.priority !== undefined ? `, priority ${v.priority}` : ""}, complexity ${v.complexity}`,
-    ...(v.facets !== undefined ? [`- facets: ${v.facets.join(", ")}`] : []),
+    ...(v.tiers !== undefined ? [`- tiers: ${v.tiers.join(", ")}`] : []),
     ...(v.brief !== undefined ? [`- brief: ${v.brief}`] : []),
     ...(v.acceptanceCriteria !== undefined ? [`- acceptanceCriteria: ${v.acceptanceCriteria.length} items`] : []),
     ...(v.context !== undefined ? [`- context: ${Object.keys(v.context).length} entries`] : []),
@@ -186,7 +186,7 @@ export function createUpdateTaskTool(deps: {
   return defineTool({
     name: TOOL,
     description:
-      "Update an existing task (located by its container slug + local_id): partial semantics — given fields are rewritten, absent fields stay untouched. Rewritable: title, expert (the assigned expert key — same validation as at card creation), priority, complexity, brief, acceptance_criteria (replaced wholesale), scope (replaced wholesale, keys created/modified/removed), facets (replaced wholesale — same closed vocabulary and non-empty rules as at card creation), context (KEY=VALUE entries, replaced wholesale, keys unique). depends_on adjusts prerequisites incrementally and works on every prerequisite edge regardless of origin (fix-chain waiting edges included): add appends prerequisites (naming an already-prerequisite id is an idempotent no-op), remove drops them (naming a task that is not currently a prerequisite is rejected and the error names it). Rules: at least one key non-empty; the same id in both keys is rejected; prerequisites must live in the same container (dangling references are rejected and the error names them); a cycle after the change rejects the call and leaves all edges untouched (the error lists the cycle path); when a blocked task's remaining prerequisites are all satisfied after a removal it automatically returns to pending. Removing a fix-chain waiting edge only changes scheduling — the fix relation itself stays and the task still settles as a fix task; correcting a wrong fix relation is not possible here: reject the old fix task and rebuild it with the correct fix_of via add_tasks. add_tasks declares the same-named depends_on wholesale as a set of prerequisite ids while update_task adjusts it with add/remove — same name, different shape. A status gate applies: only pending, blocked and suspended tasks accept updates — read the updated snapshot back.",
+      "Update an existing task (located by its container slug + local_id): partial semantics — given fields are rewritten, absent fields stay untouched. Rewritable: title, expert (the assigned expert key — same validation as at card creation), priority, complexity, brief, acceptance_criteria (replaced wholesale), scope (replaced wholesale, keys created/modified/removed), tiers (replaced wholesale — same closed vocabulary and non-empty rules as at card creation), context (KEY=VALUE entries, replaced wholesale, keys unique). depends_on adjusts prerequisites incrementally and works on every prerequisite edge regardless of origin (fix-chain waiting edges included): add appends prerequisites (naming an already-prerequisite id is an idempotent no-op), remove drops them (naming a task that is not currently a prerequisite is rejected and the error names it). Rules: at least one key non-empty; the same id in both keys is rejected; prerequisites must live in the same container (dangling references are rejected and the error names them); a cycle after the change rejects the call and leaves all edges untouched (the error lists the cycle path); when a blocked task's remaining prerequisites are all satisfied after a removal it automatically returns to pending. Removing a fix-chain waiting edge only changes scheduling — the fix relation itself stays and the task still settles as a fix task; correcting a wrong fix relation is not possible here: reject the old fix task and rebuild it with the correct fix_of via add_tasks. add_tasks declares the same-named depends_on wholesale as a set of prerequisite ids while update_task adjusts it with add/remove — same name, different shape. A status gate applies: only pending, blocked and suspended tasks accept updates — read the updated snapshot back.",
     parameters: UPDATE_TASK_PARAMETERS,
     output: {
       schema: UPDATE_TASK_OUTPUT_SPEC,
@@ -232,12 +232,12 @@ export function createUpdateTaskTool(deps: {
         }
         // 「至少 1 项」为方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——
         // spec 已裁决；词表由 schema enum 前置校验承担（ToolArgsError）
-        let facets: readonly string[] | undefined;
-        if (args.facets !== undefined) {
-          if (args.facets.length === 0) {
-            throw new Error(`${TOOL}: facets must be a non-empty list of values from the facets vocabulary (same rules as at card creation)`);
+        let tiers: readonly string[] | undefined;
+        if (args.tiers !== undefined) {
+          if (args.tiers.length === 0) {
+            throw new Error(`${TOOL}: tiers must be a non-empty list of values from the delivery tiers vocabulary (same rules as at card creation)`);
           }
-          facets = args.facets;
+          tiers = args.tiers;
         }
         // depends_on 增量语义：读当前前置边 → 校验 → 求增删后终集 → 域动词整体置换
         let dependsOn: readonly string[] | undefined;
@@ -253,7 +253,7 @@ export function createUpdateTaskTool(deps: {
         const snapshot = await updateTask(deps.verbDeps, {
           ...input,
           ...(expert !== undefined ? { expert } : {}),
-          ...(facets !== undefined ? { facets } : {}),
+          ...(tiers !== undefined ? { tiers } : {}),
           ...(dependsOn !== undefined ? { dependsOn } : {}),
         });
         // 前置节带 origin（更新后重读——queryTask 前置 SQL 恒选 origin）

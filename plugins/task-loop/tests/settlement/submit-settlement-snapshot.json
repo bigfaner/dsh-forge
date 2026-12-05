@@ -57,7 +57,7 @@
       "result": "success",
       "ac_results_json": "[{\"criterion\":\"C1\",\"met\":true,\"evidence\":\"e1\"}]",
       "commit_hash": "abc1234",
-      "evidence_json": "{\"summary\":\"全载荷结算\",\"gates\":{\"compile\":true,\"fmt\":true,\"lint\":true,\"test\":true},\"files\":[\"src/a.ts\",\"src/b.ts\"],\"fields\":{\"filesCreated\":[\"src/a.ts\"],\"filesModified\":[\"src/b.ts\"],\"keyDecisions\":[\"d1\"],\"testsPassed\":7,\"testsFailed\":0,\"coverage\":0.9,\"notes\":\"n\",\"facets\":[\"pure-logic\"]}}",
+      "evidence_json": "{\"summary\":\"全载荷结算\",\"gates\":{\"compile\":true,\"fmt\":true,\"lint\":true,\"test\":true},\"files\":[\"src/a.ts\",\"src/b.ts\"],\"fields\":{\"filesCreated\":[\"src/a.ts\"],\"filesModified\":[\"src/b.ts\"],\"keyDecisions\":[\"d1\"],\"testsPassed\":7,\"testsFailed\":0,\"coverage\":0.9,\"notes\":\"n\",\"facets\":[\"function\"]}}",
       "created_at": "<iso>"
     }
   },

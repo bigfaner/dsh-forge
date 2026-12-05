@@ -51,8 +51,8 @@ export interface TaskSnapshot {
    *  task-loop-expert-carried-tasks Goal #2：修复链接 ∧ fix-chain 边才受拦截；分诊
    *  继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
   readonly hasFixChainEdge?: boolean;
-  /** 强制域声明（task_tasks.facets JSON 数组；可空 = 未声明存量卡，键缺席） */
-  readonly facets?: readonly string[];
+  /** 交付档位声明（task_tasks.tiers JSON 数组；可空 = 未声明存量卡，键缺席） */
+  readonly tiers?: readonly string[];
   /** v2 表结构退役——列删除后读取面恒 false */
   readonly breaking: boolean;
   readonly coverageThreshold?: number;

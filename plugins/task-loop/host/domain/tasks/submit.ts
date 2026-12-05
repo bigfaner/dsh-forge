@@ -18,7 +18,8 @@
 // （提交后）T2 应答增补 + emitTasksChanged。
 import { taskFilesUnion } from "./files.js";
 import { alignSettledCriterion } from "./ac-match.js";
-import { FACETS_KEY, E2E_OBSERVABLE_FACES } from "../../../shared/contract-constants.js";
+import { FACETS_KEY } from "../../../shared/contract-constants.js";
+import { normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ProjectKeyDerivationError } from "@dsh-forge/lib-path";
 import {
@@ -87,16 +88,16 @@ function isE2eDebtCard(row: Pick<TaskStorageRow, "context_json">): boolean {
   }
 }
 
-/** 任务定义 facets 解析（task_tasks.facets 列 JSON 字符串数组——NULL/畸形 = undefined 零对照）。 */
-function taskFacetsOf(row: { readonly facets: string | null }): readonly string[] | undefined {
-  if (row.facets === null) return undefined;
+/** 任务定义 tiers 解析（task_tasks.tiers 列 JSON 字符串数组——NULL/畸形 = undefined 零对照）。 */
+function taskTiersOf(row: { readonly tiers: string | null }): readonly string[] | undefined {
+  if (row.tiers === null) return undefined;
   try {
-    const parsed = JSON.parse(row.facets) as unknown;
+    const parsed = JSON.parse(row.tiers) as unknown;
     if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((f) => typeof f === "string")) {
       return parsed as readonly string[];
     }
   } catch {
-    // 畸形 facets 列跳过对照（不炸结算面）
+    // 畸形 tiers 列跳过对照（不炸结算面）
   }
   return undefined;
 }
@@ -190,11 +191,15 @@ async function deriveRecurrenceAdvisories(deps: TasksVerbDeps, input: SubmitTask
 
 export type { TasksVerbDeps };
 
-/** 机械⑤强制域判定：判据 = 交付物含运行期装配面；豁免面 = SDK/库边界与纯逻辑/纯文档。 */
-const RUNTIME_EXEMPT_FACES = new Set(["library", "sdk", "pure-logic", "docs"]);
+/** 机械⑤强制域判定（词表正本 = @dsh-forge/lib-api/delivery-tiers 六值；豁免档 = function / chore / docs）。 */
+const RUNTIME_EXEMPT_TIERS = new Set(["function", "chore", "docs"]);
+
+/** e2e 可观察档（真机取证或欠账）与集成档（集成测试证据，不可欠账） */
+const E2E_TIERS = ["ui", "public-api"] as const;
+const INTEGRATION_TIERS = ["internal-api"] as const;
 
 export function requiresRuntimeAssemblyEvidence(faces: readonly string[]): boolean {
-  return faces.some((face) => !RUNTIME_EXEMPT_FACES.has(face.trim().toLowerCase()));
+  return normalizeTiers(faces).some((tier) => !RUNTIME_EXEMPT_TIERS.has(tier));
 }
 
 /** 取证档位（测试金字塔）：e2e = 真机取证或欠账；integration = 集成测试证据，不可欠账 */
@@ -202,9 +207,10 @@ export type EvidenceTier = "e2e" | "integration" | "exempt" | "undeclared";
 
 export function evidenceTierOf(faces: readonly string[] | undefined): EvidenceTier {
   if (faces === undefined) return "undeclared";
-  const normalized = faces.map((face) => face.trim().toLowerCase());
-  if (normalized.some((face) => E2E_OBSERVABLE_FACES.includes(face))) return "e2e"; // 多面从严
-  return requiresRuntimeAssemblyEvidence(normalized) ? "integration" : "exempt";
+  const normalized = normalizeTiers(faces);
+  if (normalized.some((tier) => (E2E_TIERS as readonly string[]).includes(tier))) return "e2e"; // 多面从严
+  if (normalized.some((tier) => (INTEGRATION_TIERS as readonly string[]).includes(tier))) return "integration";
+  return "exempt";
 }
 
 /** 集成测试路径形判定（按命名落位——*.integration.test.ts / .tsx） */
@@ -386,9 +392,9 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
     // ②a'' 取证档位门（bug 5e255d63——无 e2e 可观察面的集成面不走 e2e 欠账）：
     //    集成面申报 evidence_debt = 派生出的债务卡按构造不可达（无 UI 可断言），拒写；
     //    集成面的 evidence 必须指向按命名落位的集成测试。
-    const definitionFacets = taskFacetsOf(row);
-    const evidenceTier = evidenceTierOf(definitionFacets);
-    const integrationFaces = (definitionFacets ?? []).filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase()));
+    const definitionTiers = taskTiersOf(row);
+    const evidenceTier = evidenceTierOf(definitionTiers);
+    const integrationFaces = (definitionTiers ?? []).filter((f) => !RUNTIME_EXEMPT_TIERS.has(f.trim().toLowerCase()));
     if (input.result === "success" && evidenceTier === "integration" && input.evidenceDebt !== undefined) {
       throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: integrationFaces });
     }
@@ -466,21 +472,21 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
         throw new TestEvidenceRequiredError({ acceptanceCriteria });
       }
 
-      // ②g 强制域取证声明门（判据 = 任务定义 facets 列，submit_task 入参 facets 已退役——
-      //   task-tools-card-query Goal #2）：任务定义 facets 命中运行期装配面 ∧ 取证/债务均缺席 → 拒；
-      //   列为空（NULL = 本 Spec 落地前建的存量卡，迁移不回填）或全为豁免域 → 不设门。
+      // ②g 强制域取证声明门（判据 = 任务定义 tiers 列，submit_task 入参 facets 已退役——
+      //   task-tools-card-query Goal #2）：任务定义 tiers 命中运行期装配面 ∧ 取证/债务均缺席 → 拒；
+      //   列为空（NULL = 未声明存量卡，迁移不回填）或全为豁免档 → 不设门。
       if (input.runtimeEvidence !== undefined && input.evidenceDebt !== undefined) {
         throw new RuntimeEvidenceConflictError({ verb: "submitTask" });
       }
       if (
-        definitionFacets !== undefined &&
-        requiresRuntimeAssemblyEvidence(definitionFacets) &&
+        definitionTiers !== undefined &&
+        requiresRuntimeAssemblyEvidence(definitionTiers) &&
         input.runtimeEvidence === undefined &&
         input.evidenceDebt === undefined
       ) {
-        // 非豁免 facets 明细随错误带回（错误信息四要素：命中的非豁免 facets + 按档改法）
+        // 非豁免档明细随错误带回（错误信息四要素：命中的非豁免 tiers + 按档改法）
         throw new RuntimeEvidenceRequiredError({
-          faces: definitionFacets.filter((f) => !RUNTIME_EXEMPT_FACES.has(f.trim().toLowerCase())),
+          faces: definitionTiers.filter((f) => !RUNTIME_EXEMPT_TIERS.has(f.trim().toLowerCase())),
           tier: evidenceTier === "integration" ? "integration" : "e2e",
         });
       }

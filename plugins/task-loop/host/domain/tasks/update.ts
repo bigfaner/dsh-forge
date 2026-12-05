@@ -2,7 +2,7 @@
 // 1.7 内联 + v1 列面适配：brief/ac_json/context_json/scope_json 列名；相位域退役摘除）。
 // 定位口径：TaskRef = slug + localId（三键查捞），返回更新后快照。
 // 宽字段面 partial 语义：title/expert/priority/complexity/brief/acceptanceCriteria/scope/
-// facets/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
+// tiers/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
 // 状态门（统一判据：无 worker 持有 ∧ 未落结算审计）：pending/blocked/suspended 可改；其余拒。
 // dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query Goal #3）：删全部
 // 旧边 → 增量环校验（findPathThroughOutEdges 单源）→ 按存量 origin 重插（存活边保留原
@@ -11,6 +11,7 @@
 // 幂等、增量环校验共用；与 dependsOn 互斥。
 // 审计：verb='updateTask' 行（actor='plugin-tool'）。blocked 卡改写后同事务补跑恢复判定。
 import { withTransaction } from "@dsh-forge/lib-db";
+import { normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
 import { acceptanceCriteriaIssue } from "./ac-predicate.js";
 import { findPathThroughOutEdges, naturalKeysByIds } from "./add.js";
 import { AcceptanceCriteriaRequiredError, CycleDetectedError, TaskLockedError, TaskNotFoundError } from "./errors.js";
@@ -41,8 +42,8 @@ export interface UpdateTaskInput {
   readonly acceptanceCriteria?: readonly string[];
   readonly scope?: TaskScope;
   readonly context?: Readonly<Record<string, string>>;
-  /** 强制域声明（task_tasks.facets 列 JSON 数组——取值校验在工具层，同建卡口径） */
-  readonly facets?: readonly string[];
+  /** 交付档位声明（task_tasks.tiers 列 JSON 数组——取值校验在工具层，同建卡口径） */
+  readonly tiers?: readonly string[];
   readonly coverageThreshold?: number;
   /** 依赖前置整体置换（同容器 localId——工具层增量 add/remove 算出的终集；存活边保留原 origin） */
   readonly dependsOn?: readonly string[];
@@ -184,9 +185,9 @@ export async function updateTask(deps: TasksVerbDeps, input: UpdateTaskInput): P
       sets.push("scope_json = ?");
       args.push(JSON.stringify(input.scope));
     }
-    if (input.facets !== undefined) {
-      sets.push("facets = ?");
-      args.push(JSON.stringify([...input.facets]));
+    if (input.tiers !== undefined) {
+      sets.push("tiers = ?");
+      args.push(JSON.stringify(normalizeTiers(input.tiers)));
     }
     if (input.context !== undefined) {
       sets.push("context_json = ?");

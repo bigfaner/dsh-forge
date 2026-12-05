@@ -25,7 +25,7 @@ function insertTask(domain: ReturnType<typeof openDomainDb>, overrides: Record<s
     priority: null,
     scopeJson: null,
     contextJson: null,
-    facets: null,
+    tiers: null,
     fixOfTaskId: null,
     complexity: "medium",
     projectKey: "Z-project-x@aaaaaaaa",
@@ -36,10 +36,10 @@ function insertTask(domain: ReturnType<typeof openDomainDb>, overrides: Record<s
   domain.db
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-         scope_json, context_json, facets, fix_of_task_id, complexity,
+         scope_json, context_json, tiers, fix_of_task_id, complexity,
          project_key, created_at, updated_at)
        VALUES (@id, @slug, @localId, @title, @taskType, @taskStatus, @brief, @acJson, @priority,
-         @scopeJson, @contextJson, @facets, @fixOfTaskId, @complexity,
+         @scopeJson, @contextJson, @tiers, @fixOfTaskId, @complexity,
          @projectKey, @createdAt, @updatedAt)`,
     )
     .run(row);

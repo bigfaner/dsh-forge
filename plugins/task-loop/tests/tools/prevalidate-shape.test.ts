@@ -45,7 +45,7 @@ describe("12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
       resolveProjectKey: spy,
     });
     await expect(
-      tool.execute({ slug: 123, tasks: [{ local_id: "1", title: "A", expert: "x", facets: ["pure-logic"] }] }, exec),
+      tool.execute({ slug: 123, tasks: [{ local_id: "1", title: "A", expert: "x", tiers: ["function"] }] }, exec),
     ).rejects.toThrow(ToolArgsError);
     expect(spy).not.toHaveBeenCalled();
     expect(batchAddTasks).not.toHaveBeenCalled();

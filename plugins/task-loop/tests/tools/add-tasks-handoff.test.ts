@@ -12,7 +12,7 @@ type StartSpec = SpecStartFace["startSpec"];
 type Diag = (payload: ForgeDiagBase) => void;
 
 const STARTED = { from: "approved", to: "in_progress" } as const;
-const ONE_TASK = { slug: "spec-demo", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", facets: ["pure-logic"], acceptance_criteria: ["验收判据"] }] };
+const ONE_TASK = { slug: "spec-demo", tasks: [{ local_id: "1", title: "A", expert: "feature-builder", tiers: ["function"], acceptance_criteria: ["验收判据"] }] };
 
 let h: TasksHarness;
 

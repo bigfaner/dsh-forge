@@ -174,7 +174,7 @@ export function attributionTaskInput(
   spec: string,
   extra: { readonly projectId: string },
 ): AddTaskInput {
-  // 归因卡无来源任务——facets 列为空（未声明，task-tools-card-query 派生表），强制域取证门不触发；
+  // 归因卡无来源任务——tiers 列为空（未声明），交付档位取证门不触发；
   // AC = 宿主模板判据（建卡门要求非空）。结算口径：该 spec 预期失败，success 时 gate.test=true
   // 指 spec 已实际运行并留取证产物，ac_results 逐条对齐模板判据原文（交叉校验不可对齐只 warn）。
   return {

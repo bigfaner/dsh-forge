@@ -40,7 +40,11 @@ import {
 } from "./errors.js";
 export type { BatchItemError, BatchInvalidData } from "./errors.js";
 import type { TaskScope, TaskType, TasksVerbDeps } from "./types.js";
-import { TASK_FACET_ENUM } from "../../../shared/contract-constants.js";
+import { DELIVERY_TIERS, DELIVERY_TIER_MEANINGS, normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
+
+/** ERR_TIERS_INVALID 修正指引（六值及含义三要素——DELIVERY_TIER_MEANINGS 单源派生） */
+const TIERS_VOCAB_HINT = `tiers 词表（六值封闭）：` +
+  DELIVERY_TIERS.map((t) => `${t}（交付物：${DELIVERY_TIER_MEANINGS[t].deliverable}；验证：${DELIVERY_TIER_MEANINGS[t].verification}）`).join("；");
 
 export { isUniqueViolation };
 
@@ -280,8 +284,8 @@ export interface AddTaskInput {
   /** AC 承担面（任务定义侧清单——task 唯一验收承接面） */
   readonly acceptanceCriteria?: readonly string[];
   readonly priority?: "P0" | "P1" | "P2";
-  /** 强制域声明（task_tasks.facets 列——域动词对循环内部调用方允许空；工具层必填校验） */
-  readonly facets?: readonly string[];
+  /** 交付档位声明（task_tasks.tiers 列——域动词对循环内部调用方允许空；工具层必填校验） */
+  readonly tiers?: readonly string[];
   readonly estimatedTime?: string;
   /** 受影响文件范围（结构化对象三键） */
   readonly scope?: TaskScope;
@@ -396,7 +400,7 @@ function insertTaskRow(
   localId: string,
   fields: Pick<
     AddTaskInput,
-    | "title" | "type" | "expert" | "brief" | "acceptanceCriteria" | "priority" | "facets"
+    | "title" | "type" | "expert" | "brief" | "acceptanceCriteria" | "priority" | "tiers"
     | "scope" | "context" | "complexity"
   >,
   sourceId: string | null,
@@ -404,7 +408,7 @@ function insertTaskRow(
   const taskId = randomUUID();
   db.prepare(
     `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-       scope_json, context_json, facets, fix_of_task_id, complexity, expert, project_key, created_at, updated_at)
+       scope_json, context_json, tiers, fix_of_task_id, complexity, expert, project_key, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     taskId,
@@ -417,7 +421,7 @@ function insertTaskRow(
     fields.priority ?? null,
     fields.scope === undefined ? null : JSON.stringify(fields.scope),
     fields.context === undefined ? null : JSON.stringify(fields.context),
-    fields.facets === undefined ? null : JSON.stringify([...fields.facets]),
+    fields.tiers === undefined ? null : JSON.stringify(normalizeTiers(fields.tiers)),
     sourceId,
     fields.complexity ?? "medium",
     fields.expert ?? null,
@@ -685,8 +689,8 @@ export interface BatchAddTaskItem {
   readonly brief?: string;
   readonly acceptanceCriteria?: readonly string[];
   readonly priority?: "P0" | "P1" | "P2";
-  /** 强制域声明（batch 工具面必填——collectItemErrors 校验单源） */
-  readonly facets?: readonly string[];
+  /** 交付档位声明（batch 工具面必填——collectItemErrors 校验单源） */
+  readonly tiers?: readonly string[];
   readonly estimatedTime?: string;
   readonly scope?: TaskScope;
   readonly context?: Readonly<Record<string, string>>;
@@ -760,13 +764,13 @@ function collectItemErrors(db: Database.Database, projectKey: string, slug: stri
         "acceptance_criteria 必填非空——缺席/空数组/含空白条目均拒，逐条写可验证的验收判据文本",
       );
     }
-    // 2c. facets（必填非空 + 封闭词表——强制域判定的建卡约束面）
-    if (!Array.isArray(item.facets) || item.facets.length === 0) {
-      fail("facets", "ERR_FACETS_REQUIRED", "facets 缺席或为空", "facets 必填非空——声明交付触及的运行期装配面，取值限于强制域封闭词表");
+    // 2c. tiers（必填非空 + 封闭词表——交付档位判定的建卡约束面；词表正本 = lib-api delivery-tiers）
+    if (!Array.isArray(item.tiers) || item.tiers.length === 0) {
+      fail("tiers", "ERR_TIERS_REQUIRED", "tiers 缺席或为空", "tiers 必填非空——声明交付档位（六值），取值限于封闭词表");
     } else {
-      const unknown = item.facets.filter((f) => !TASK_FACET_ENUM.includes(f));
+      const unknown = item.tiers.filter((f) => !(DELIVERY_TIERS as readonly string[]).includes(f));
       if (unknown.length > 0) {
-        fail("facets", "ERR_FACETS_INVALID", `facets 词表外取值：${unknown.join(", ")}`, `facets 词表（封闭枚举）：${TASK_FACET_ENUM.join(" / ")}`);
+        fail("tiers", "ERR_TIERS_INVALID", `tiers 词表外取值：${unknown.join(", ")}`, TIERS_VOCAB_HINT);
       }
     }
     // 3. context KEY=VALUE 形制（重复键拒绝规则归装配方解析层——此处校验对象形值全字符串）
