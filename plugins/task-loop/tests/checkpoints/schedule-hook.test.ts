@@ -164,6 +164,29 @@ describe("createRetroDoneJudge · 链内即写 node-done（不看是否链头）
     ]);
   });
 
+  it("判定只读投影不查检查点表：检查点桩全程零调用（AC 三.20 分句）", async () => {
+    // 调用即计次桩经宽断言塞进 deps——RetroDoneJudgeDeps 形状已无检查点读缝，
+    // 判定本体从读投影到写事件全程不触达检查点表
+    let checkpointCalls = 0;
+    const hh = makeJudge({ slugs: ["a", "b", "c"], done: [] });
+    const depsWithProbe = {
+      chainOf: () => ({ stateOf: () => stateOf(["a", "b", "c"]) }),
+      sessionAnchorOf: () => ({ append: (type: string, data: { action: string }) => hh.appends.push({ type, data }) }),
+      checkpointsOf: () => ({
+        listCheckpoints: async () => {
+          checkpointCalls += 1;
+          return [];
+        },
+      }),
+    } as unknown as RetroDoneJudgeDeps;
+    const judge = createRetroDoneJudge(depsWithProbe);
+    judge({ slug: "a", projectKey: h.projectKey });
+    expect(hh.appends).toEqual([
+      { type: "forge/schedule", data: { action: "node-done", chainId: "chain-9", slug: "a" } },
+    ]);
+    expect(checkpointCalls).toBe(0);
+  });
+
   it("乱序收口（先于链头）：照写 node-done（链头收口合法，bug 教训——不得以链头为判据）", async () => {
     const hh = makeJudge({ slugs: ["a", "b", "c"], done: [] });
     await judgeNow(hh, "b");

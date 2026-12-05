@@ -149,6 +149,23 @@ describe("createChainGate · 投影缝与同步性", () => {
     const deps: ChainGateDeps = harnessDeps();
     expect(Object.keys(deps)).toEqual(["chainOf"]);
   });
+
+  it("门判定链头只读投影不查检查点表：检查点桩全程零调用（AC 三.20 分句）", () => {
+    // 调用即计次桩经宽断言塞进 deps——正式 deps 形状已无此缝，门判定全程不触达
+    let checkpointCalls = 0;
+    const gate = createChainGate({
+      ...harnessDeps(),
+      checkpointsOf: () => ({
+        listCheckpoints: async () => {
+          checkpointCalls += 1;
+          return [];
+        },
+      }),
+    } as ChainGateDeps);
+    const verdict = gate(INPUT("b"));
+    expect(verdict.ok).toBe(false);
+    expect(checkpointCalls).toBe(0);
+  });
 });
 
 describe("createChainGate · 拒绝路径诊断（测试策略第 10 类）", () => {

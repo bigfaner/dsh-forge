@@ -327,8 +327,9 @@ export function registerToolFamily(
       : {}),
   });
   // 异常停链统一出口 stopChain（forge-schedule-command §6——driver 三触发点经
-  // onLoopAbnormalEnd 通报至此；会话锚循任务 1 结算 notes 待核销假设 2 结论：链创建时
-  // 捕获的 owner 会话引用（chainOwnerSessionOf）；投影句柄 + 检查点读面每次现查不缓存）。
+  // onLoopAbnormalEnd 通报至此；链头由投影 done 推导，「最后节点已收口」分支已删除，
+  // 检查点读面退出停链判定；会话锚循任务 1 结算 notes 待核销假设 2 结论：链创建时
+  // 捕获的 owner 会话引用（chainOwnerSessionOf）；投影句柄每次现查不缓存）。
   // driver 域词汇 = projectId（LoopRecord 字段）；schedule 域取数键 = projectKey——装配闭包适配
   const onLoopAbnormalEnd: LoopDriverDeps["onLoopAbnormalEnd"] = (d) => {
     void stopChain({ slug: d.slug, reason: d.reason, ownerSessionId: d.ownerSessionId, projectKey: d.projectId });
@@ -336,7 +337,6 @@ export function registerToolFamily(
   const stopChain = createStopChain({
     chainOf: () => forgeScheduleProjectionHandleOf(),
     sessionAnchorOf: () => chainOwnerSessionOf(),
-    checkpointsOf: () => services.checkpoints,
     ...(createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) !== undefined
       ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
       : {}),
@@ -846,8 +846,8 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
   // 目录键声明登记（task_loop.* ——纯声明不依赖 db，恒登记；先于服务装配）
   const disposeDirKeys = declareTaskLoopDirKeys(ctx, diag);
   // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
-  // headOnly stopChain（该容器是当前链头且链 open 才写 stopped，reason=restart-unresumable）；
-  // 惰性建单例（检查点读面消费 services 装配产物——闭包后值绑定），投影句柄 + 链 owner
+  // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
+  // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
   // 会话锚每次现查不缓存
   let rebuildStopChain: ReturnType<typeof createStopChain> | undefined;
   // 单装缺省装配（三件单源——home 缺席/db 打开失败 = 整体降级零 provide）
@@ -884,7 +884,6 @@ const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig
           rebuildStopChain ??= createStopChain({
             chainOf: () => forgeScheduleProjectionHandleOf(),
             sessionAnchorOf: () => chainOwnerSessionOf(),
-            checkpointsOf: () => services?.checkpoints,
             headOnly: true,
             ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
           });

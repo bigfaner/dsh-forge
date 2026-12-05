@@ -19,15 +19,6 @@ import {
 import type { HandoffSessionFace } from "../progress/index.js";
 import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
 
-/** 检查点读面窄面（真实域服务签名镜像——listCheckpoints 标记过滤，questions.ts 同形） */
-export interface ChainGateCheckpointsFace {
-  listCheckpoints(q: {
-    readonly projectKey: string;
-    readonly slug: string;
-    readonly marks?: readonly string[];
-  }): Promise<readonly unknown[]>;
-}
-
 /** 门判定入参（dispatch_task run 现场可得：会话锚 + 会话 id + 项目键 + 容器 slug） */
 export interface ChainGateInput {
   /** 会话锚（官方投影 stateOf(session)——exec.agent.session 鸭子读） */
@@ -176,12 +167,12 @@ export type LoopAbnormalEndReason = "timeout" | "halted" | "loop-stopped-by-user
 
 /** 循环异常结束通报（driver onLoopAbnormalEnd 消费入参——driver 域零编排知识，只通报） */
 export interface LoopAbnormalEndInfo {
-  /** 异常结束的容器（应为当前链头） */
+  /** 异常结束的容器（headOnly 径应为当前链头） */
   readonly slug: string;
   readonly reason: LoopAbnormalEndReason;
   /** owner 会话 id（诊断载荷 sessionId） */
   readonly ownerSessionId: string;
-  /** 项目键（检查点现查取数） */
+  /** 项目键（诊断载荷 projectId） */
   readonly projectKey: string;
 }
 
@@ -190,30 +181,30 @@ export interface StopChainDeps {
   readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
   /** 会话锚读缝（链创建时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = 零停链） */
   readonly sessionAnchorOf: () => unknown;
-  /** 检查点读面缝（最后节点 retro-done 在场判定的取数源；缺席 = warn 后零停链） */
-  readonly checkpointsOf: () => ChainGateCheckpointsFace | undefined;
   /** 诊断发射缝（链停下 info / 写失败 warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace;
   /**
    * 链头门（§6 接线点③ 重建径专用——触发条件「该容器是当前链头」）：true 时异常结束
-   * 容器不是当前链头（slugs 中尚无 retro-done 的第一个）即零停链。缺省 false——driver
-   * 三触发点径行为零变化（运行中的循环恒为链头，无需复检）。
+   * 容器不是当前链头（链头 = slugs 中尚不在 done 的第一个，由投影推导）即零停链。
+   * 缺省 false——driver 三触发点径行为零变化（运行中的循环恒为链头，无需复检）。
    */
   readonly headOnly?: boolean;
 }
 
 /** 停链出口（driver onLoopAbnormalEnd 装配闭包组装产物——fire-and-forget，内部 fail-soft 全包） */
-export type StopChainFace = (info: LoopAbnormalEndInfo) => Promise<void>;
+export type StopChainFace = (info: LoopAbnormalEndInfo) => void;
 
 /**
- * 统一出口 stopChain（架构设计 §6——幂等停链，每次调用现查投影与检查点，无本地影子状态）：
- *   1. 投影读缝现查：链 open 为假（已写 stopped / 无编排）→ no-op（不重复写）；
- *   2. 异常结束容器不在编排 slugs 内 → no-op（非编排循环零触碰——正常跑完与挂起不接线）；
- *   3. slugs 最后一个节点的 retro-done 检查点在场 → 按编排结束处理，不写 stopped；
- *   4. 否则写 action=stopped 编排事件（appendForgeScheduleEvent 单点——写失败 warn 留痕
- *      不重试）+ 链停下 info 诊断。
- * 检查点查询故障 fail-soft 视同无标记 → 照写 stopped（宁可停链不可静默锁链——投影折叠
- * 对重复 stopped 幂等，误写的代价小于链永久 open 锁死单活门）。
+ * 统一出口 stopChain（架构设计 §6——幂等停链，每次调用现查投影，无本地影子状态；
+ * 全程同步——读缝现查与 append 均同步，host.md §5）：
+ *   1. 投影读缝现查：链 open 为假（已写 stopped / 无编排）→ no-op（不重复写——
+ *      链的结束已由 retro-done 写点钩子写 stopped 承担，「最后节点已收口」分支作废，
+ *      链停后链头循环异常结束不再写第二条 stopped，AC 三.19）；
+ *   2. 异常结束容器不在编排 slugs 内 → no-op（非编排循环零触碰）；
+ *   3. headOnly 径（重建径）：链头由投影 done 推导，异常结束容器不是当前链头
+ *      （含 head === null 全收口推导）→ 零停链；
+ *   4. 否则写 action=stopped 编排事件（appendForgeScheduleEvent 单点——写失败 warn
+ *      留痕不重试）+ 链停下 info 诊断。
  * 全程 fail-soft：抛错不外溢（driver 侧 fire-and-forget，零循环正确性依赖）。
  */
 export function createStopChain(deps: StopChainDeps): StopChainFace {
@@ -223,7 +214,7 @@ export function createStopChain(deps: StopChainDeps): StopChainFace {
     warnedSeamMissing = true;
     emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message });
   };
-  return async (info: LoopAbnormalEndInfo): Promise<void> => {
+  return (info: LoopAbnormalEndInfo): void => {
     try {
       const handle = deps.chainOf();
       if (handle === undefined) {
@@ -250,34 +241,13 @@ export function createStopChain(deps: StopChainDeps): StopChainFace {
       if (!state.slugs.includes(info.slug)) return; // 非编排容器——零触碰
       const chainId = state.chainId;
       if (chainId === null) return;
-      const checkpoints = deps.checkpointsOf();
-      if (checkpoints === undefined || typeof checkpoints.listCheckpoints !== "function") {
-        warnOnce("停链出口：检查点读面缺席——无法判最后节点 retro-done，零停链（warn 一次）");
-        return;
-      }
-      const last = state.slugs[state.slugs.length - 1];
-      if (last === undefined) return;
-      let lastDone = false;
       if (deps.headOnly === true) {
-        // 链头门（重建径 §6③——触发条件「该容器是当前链头」）：链头由投影 done 推导，
-        // 异常结束容器不是链头即零停链；head === null（done 覆盖 slugs）= 编排结束推导，
-        // 同样不写 stopped。（最小迁移：chainHeadOf 已收窄单参——本段全面改写归停链出口任务）
+        // 链头门（重建径 §6③）：链头由投影 done 推导——异常结束容器不是当前链头
+        // （含 head === null 全收口推导）即零停链；head 在场 = 链未结束（链的结束
+        // 已由钩子写 stopped 承担）。
         const { head } = chainHeadOf(state);
-        if (head !== info.slug) return; // 非当前链头（含 head=null 全收口推导）——零停链
-        lastDone = false; // head 在场 = 链未结束（全收口已在上行返回）
-      } else {
-        try {
-          const rows = await checkpoints.listCheckpoints({ projectKey: info.projectKey, slug: last, marks: ["retro-done"] });
-          lastDone = rows.length > 0;
-        } catch (cause) {
-          emitForgeDiag(deps.diag, {
-            level: "warn",
-            event: "forge-schedule",
-            message: `停链出口检查点查询异常（slug=${last} 视同无标记——宁可停链不可静默锁链）：${cause instanceof Error ? cause.message : String(cause)}`,
-          });
-        }
+        if (head !== info.slug) return;
       }
-      if (lastDone) return; // 最后节点 retro-done 在场——按编排结束处理，不写 stopped
       appendForgeScheduleEvent(
         session as HandoffSessionFace,
         { action: "stopped", chainId, slugs: state.slugs, reason: info.reason },
