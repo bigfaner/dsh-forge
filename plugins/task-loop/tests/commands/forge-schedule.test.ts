@@ -128,13 +128,15 @@ describe("/forge-schedule 建链主径", () => {
     expect(text).toContain("gamma");
     expect(text.indexOf("alpha")).toBeLessThan(text.indexOf("beta"));
     expect(text.indexOf("beta")).toBeLessThan(text.indexOf("gamma"));
-    // steer 排一条会话消息，携带链 id 与顺序
+    // steer 排一条会话消息：首句 = 立即启动链头的直接指令，其后保留接力说明
     expect(steered).toHaveLength(1);
     const message = steered[0] as { role?: string; content?: { type?: string; text?: string }[] };
     expect(message.role).toBe("user");
     const textBlocks = (message.content ?? []).filter((block) => block.type === "text").map((block) => block.text ?? "").join("\n");
-    expect(textBlocks).toContain(payload.chainId);
     expect(textBlocks).toContain("alpha");
+    const firstSentence = textBlocks.split("\n")[0] ?? "";
+    expect(firstSentence).toContain("立即对链头 alpha 执行 dispatch_task 启动任务循环");
+    expect(textBlocks).toContain("任务循环结束并完成收口三段后，直接派发下一节点");
     expect(typeof payload.chainId).toBe("string");
   });
 
@@ -302,6 +304,33 @@ describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(created.chainId).toMatch(UUID_RE);
     expect(created.slugs).toEqual(["gamma"]);
     expect(steered).toHaveLength(1);
+  });
+
+  it("空输入问询径建链：steer 消息首句为立即启动链头的直接指令、保留接力说明", async () => {
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(
+        {},
+        [],
+        {
+          ask: { ask: async () => ({ answers: [{ id: "forge-schedule-spec-selection", selected: ["beta"] }] }) },
+          specQuestions: {
+            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => null }),
+            checkpoints: { listCheckpoints: async () => [] },
+            resolveProjectKey: () => "proj-key",
+          },
+        } as Partial<ForgeScheduleDeps>,
+      ),
+    );
+    const session = { id: "sess-1", header: { cwd: "Z:/any" }, append: () => undefined };
+    const result = await handler(invocationOf(agentFace(session, steered), ""));
+    expect(result.kind).toBe("success");
+    expect(steered).toHaveLength(1);
+    const message = steered[0] as { content?: { type?: string; text?: string }[] };
+    const textBlocks = (message.content ?? []).filter((block) => block.type === "text").map((block) => block.text ?? "").join("\n");
+    const firstSentence = textBlocks.split("\n")[0] ?? "";
+    expect(firstSentence).toContain("立即对链头 beta 执行 dispatch_task 启动任务循环");
+    expect(textBlocks).toContain("任务循环结束并完成收口三段后，直接派发下一节点");
   });
 
   it("残态链问询径建链同样放行并补写 stopped（空输入建链同口径）", async () => {

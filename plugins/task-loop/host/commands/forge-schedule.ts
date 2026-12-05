@@ -209,9 +209,10 @@ interface ForgeScheduleAgentDuck {
  * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
  */
 function forgeScheduleUserMessage(chainId: string, slugs: readonly string[]): unknown {
+  const [head] = slugs;
   const text = [
-    `已创建编排链 ${chainId}，节点顺序：${slugs.join(" → ")}。`,
-    "当前链头是第一个节点；本容器任务循环结束并完成收口三段后，直接派发下一节点（未拆解先拆解再派发，已拆解直接 dispatch_task）。",
+    `立即对链头 ${head} 执行 dispatch_task 启动任务循环（未拆解先拆解再派发，已拆解直接派发）。`,
+    "链头任务循环结束并完成收口三段后，直接派发下一节点（未拆解先拆解再派发，已拆解直接 dispatch_task）。",
   ].join("\n");
   return {
     id: crypto.randomUUID(),
