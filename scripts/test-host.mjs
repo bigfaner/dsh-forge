@@ -1,4 +1,4 @@
-// 测试宿主工具链（scripts/test-host.mjs）——积木层第一块：内容哈希。
+// 测试宿主工具链（scripts/test-host.mjs）——积木层：内容哈希、源 home / dsh 入口解析。
 // 规则见 .forge/specs/test-host-toolchain/design/architecture.md §5：
 // - 包集合 = scripts/package-release.mjs discoverPackages 的六包（forge 壳在前、五件
 //   随 forge dependencies 相对 file: 序）；
@@ -11,7 +11,8 @@
 // up/down/status 状态机与其它积木函数按 architecture.md 后续块逐步落位于本文件。
 import { createHash as nodeCreateHash } from 'node:crypto'
 import * as nodeFs from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { homedir as nodeHomedir } from 'node:os'
+import { delimiter, join, relative, sep } from 'node:path'
 import { discoverPackages } from './package-release.mjs'
 
 /** 目录下全文件清单（返回 POSIX 形态的相对路径，递归；顺序不定——调用方负责排序） */
@@ -89,5 +90,81 @@ export function computeContentHash(deps, repoRoot) {
   return { hash: createHash('sha256').update(lines.join('\n')).digest('hex'), packages }
 }
 
-const realDeps = { fs: nodeFs, createHash: nodeCreateHash }
+/**
+ * 源 home 解析：`TEST_HOST_SOURCE_HOME` > `$DSH_HOME` > `~/.dsh` 逐级验 `profiles/web`
+ * 在场——未置位或 web profile 缺席的级跳过并记录原因，三级皆不可用即抛错并逐级说明。
+ *
+ * @param {{ fs: typeof nodeFs, env: Record<string, string | undefined>, homedir: typeof nodeHomedir }} deps 注入依赖
+ * @returns {string} 源 home 绝对路径
+ */
+export function resolveSourceHome(deps) {
+  const { fs, env, homedir } = deps
+  const candidates = [
+    { label: 'TEST_HOST_SOURCE_HOME', home: env.TEST_HOST_SOURCE_HOME },
+    { label: 'DSH_HOME', home: env.DSH_HOME },
+    { label: '~/.dsh', home: join(homedir(), '.dsh') },
+  ]
+  const misses = []
+  for (const { label, home } of candidates) {
+    if (typeof home !== 'string' || home === '') {
+      misses.push(`${label}: 未置位`)
+      continue
+    }
+    if (!fs.existsSync(home)) {
+      misses.push(`${label} (${home}): 目录缺席`)
+      continue
+    }
+    if (!fs.existsSync(join(home, 'profiles', 'web'))) {
+      misses.push(`${label} (${home}): profiles/web 缺席`)
+      continue
+    }
+    return home
+  }
+  throw new Error(
+    `源 home 解析失败——TEST_HOST_SOURCE_HOME > DSH_HOME > ~/.dsh 三级皆无可用 web profile：\n` +
+      misses.map((m) => `  - ${m}`).join('\n'),
+  )
+}
+
+/** PATH 目录清单（按平台分隔符切分，缺失/空段剔除） */
+function pathDirs(env, platform) {
+  return typeof env.PATH === 'string'
+    ? env.PATH.split(platform === 'win32' ? ';' : delimiter).filter((dir) => dir !== '')
+    : []
+}
+
+/** PATH 上查找 name 的首个可执行命中（win32 按 PATHEXT 垫片解析），未命中返回 null */
+function findOnPath(deps, name) {
+  const { fs, env, platform } = deps
+  const exts =
+    platform === 'win32'
+      ? (typeof env.PATHEXT === 'string' && env.PATHEXT !== '' ? env.PATHEXT : '.COM;.EXE;.BAT;.CMD').split(';')
+      : ['']
+  for (const dir of pathDirs(env, platform)) {
+    for (const ext of exts) {
+      const candidate = join(dir, name + ext)
+      if (fs.existsSync(candidate)) return candidate
+    }
+  }
+  return null
+}
+
+/**
+ * dsh 入口解析：`TEST_HOST_DSH_BIN` 置位即取该值；否则取 PATH 上的 `dsh`
+ * （Windows 按 PATHEXT 垫片解析，命中绝对路径）。PATH 全程未命中即抛错。
+ *
+ * @param {{ fs: typeof nodeFs, env: Record<string, string | undefined>, platform: NodeJS.Platform }} deps 注入依赖
+ * @returns {string} dsh 可执行入口路径
+ */
+export function resolveDshBin(deps) {
+  const override = deps.env.TEST_HOST_DSH_BIN
+  if (typeof override === 'string' && override !== '') return override
+  const hit = findOnPath(deps, 'dsh')
+  if (hit === null) {
+    throw new Error(`PATH 上未找到 dsh 可执行（platform=${deps.platform}）——可用 TEST_HOST_DSH_BIN 显式指定`)
+  }
+  return hit
+}
+
+const realDeps = { fs: nodeFs, createHash: nodeCreateHash, env: process.env, homedir: nodeHomedir, platform: process.platform }
 export { realDeps }
