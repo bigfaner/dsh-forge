@@ -99,6 +99,11 @@ describe('OverviewFrame 面板骨架（AC1/AC2）', () => {
     expect(markup).toContain('data-dswf-ov-sort')
   })
 
+  it('项目标识 data 锚（spec project-officialization-closing §2.2）：data-dswf-ov-project = 锚定项目', () => {
+    const markup = frame({})
+    expect(markup).toContain('data-dswf-ov-project="p-1"')
+  })
+
   it('ov-head 头内容（T1-head 裁决 2026-11-23）：项目名在场；无会话统计摘要行', () => {
     const markup = frame({})
     expect(markup).toContain('demo')

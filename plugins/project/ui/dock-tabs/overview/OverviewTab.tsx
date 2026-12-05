@@ -203,7 +203,8 @@ export function OverviewFrame({
 
   return (
     <div className="dswf-ov-wrap" data-dswf-ov-wrap="">
-      <div className="dswf-ov-panel" data-dswf-ov-panel="">
+      {/* 项目标识 data 锚（spec project-officialization-closing §2.2——e2e 断言锚定到哪个项目） */}
+      <div className="dswf-ov-panel" data-dswf-ov-panel="" data-dswf-ov-project={projectId}>
         {error !== undefined && error.uiState === 'banner' ? (
           <ErrorBar
             className="dswf-ov-banner"

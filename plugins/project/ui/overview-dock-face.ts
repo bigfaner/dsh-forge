@@ -19,8 +19,17 @@
 // 数据通道：组件族缺省真身自洽（overviewRpcClientFactory 本地 forgeBugs 读缝 +
 // Typert 回落；锚自解析 = anchorProjectResolver 模块单例——桥缺席宿主水化门）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
+import { Fragment, createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { PRIORITY_PROJECT_OVERVIEW_OWNER } from '@dsh-forge/lib-ui'
-import { DSWF_OVERVIEW_TAB_KIND, ForgeOverviewSectionHost, OVERVIEW_SECTIONS_CHILDREN } from './dock-tabs/dock-tabs.js'
+import {
+  DSWF_OVERVIEW_TAB_KIND,
+  ForgeOverviewSectionHost,
+  OVERVIEW_SECTIONS_CHILDREN,
+  TaskDialogOverlays,
+} from './dock-tabs/dock-tabs.js'
+import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
+import { useSelfAnchor, type SelfAnchorServices } from './dock-tabs/self-anchor.js'
+import { createWorkbenchBridge, type DshForgeWorkbenchGlobal, type ForgeOverviewContext, type WorkbenchBridge } from './dock-tabs/bridge-mirror.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import {
   buildBugQuickAdder,
@@ -160,6 +169,63 @@ export function registerOverviewDockFace(
   // selfAnchor 服务缝（bug 84acf85c——概览自解析退路的数据源）：声明缝 cb 内现查官方
   // sessions/workspaces 服务（时序纪律同 sidebar-face——槽声明在场时点服务已入座；
   // 缺席 = warn 留痕、inject 空 selfAnchor（= 现行无锚形态零行为差异）。
+  // face 级共享桥（spec project-officialization-closing §2.2 官方宿主无壳——菜单点击
+  // 写锚的通道）：页内全局已有桥（壳宿主 ShellHost 真桥）= 复用不覆盖；缺席 = 本面创建
+  // 并发布页内全局（nav 绑官方 layout.selectPanel，缺席 = 占位不动作——弹窗导航路径
+  // 零消费）。inject 经 `bridge` 一键递达消费切片供概览 tab body 订读（菜单面写页内
+  // 全局 → 同桥 → body 快照更新）。自发布形态（无壳宿主）= 本面挂 TaskDialogOverlays
+  // （此前由 OverviewTabWithBridge 本地桥自挂——桥注入后 local 分派退役，弹窗自挂
+  // 责任随桥归本面，行为面零差异）。
+  const selfPublishedBridge: WorkbenchBridge = ((): WorkbenchBridge => {
+    const g = globalThis as DshForgeWorkbenchGlobal
+    const existing = g.__DSH_FORGE_WORKBENCH__
+    if (existing !== undefined) return existing
+    const layout = (ctx.get as unknown as (name: string) => unknown)('layout') as
+      | { selectPanel?: (panelId: string | null) => void }
+      | undefined
+    const bridge = createWorkbenchBridge({
+      showKnowledge: (): void => layout?.selectPanel?.('dswf-knowledge'),
+      showSession: (): void => layout?.selectPanel?.(null),
+    })
+    g.__DSH_FORGE_WORKBENCH__ = bridge
+    return bridge
+  })()
+  const selfPublished = ((): boolean => {
+    const g = globalThis as DshForgeWorkbenchGlobal
+    return g.__DSH_FORGE_WORKBENCH__ === selfPublishedBridge
+  })()
+  const SELF_ANCHOR_PROJECT_RESOLVER = anchorProjectResolver()
+  const bridgeSubscribe = selfPublishedBridge.subscribe.bind(selfPublishedBridge)
+  const bridgeSnapshot = selfPublishedBridge.getSnapshot.bind(selfPublishedBridge)
+  // 自发布形态的 body 宿主（React.createElement——本文件保持 .ts 零 JSX）：
+  // ForgeOverviewSectionHost 原样 + TaskDialogOverlays（桥自挂——无壳宿主任务弹窗/
+  // 转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge 同判据：桥锚 null →
+  // selfAnchor 补位）。复用壳真桥形态 = 直接用 ForgeOverviewSectionHost（弹窗挂载
+  // 归 ShellHost 常驻树）。
+  const BodyHost: (props: Record<string, unknown>) => ReactNode = selfPublished
+    ? (props: Record<string, unknown>): ReactNode => {
+        const snapshot = useSyncExternalStore(bridgeSubscribe, bridgeSnapshot, bridgeSnapshot)
+        const self = useSelfAnchor(props['selfAnchor'] as SelfAnchorServices | undefined, SELF_ANCHOR_PROJECT_RESOLVER)
+        const overview: ForgeOverviewContext =
+          snapshot.overview.projectId === null && self !== null
+            ? { projectId: self.projectId, workspaceId: self.workspaceId, sessionCount: self.sessionCount }
+            : snapshot.overview
+        return createElement(
+          Fragment,
+          undefined,
+          createElement(ForgeOverviewSectionHost, props as never),
+          createElement(TaskDialogOverlays, {
+            bridge: selfPublishedBridge,
+            overview,
+            ...(props['sidebarRight'] !== undefined ? { sidebarRight: props['sidebarRight'] } : {}),
+            ...(props['onOpenSession'] !== undefined ? { onOpenSession: props['onOpenSession'] } : {}),
+            ...(props['openSession'] !== undefined ? { openSession: props['openSession'] } : {}),
+            ...(props['makeClient'] !== undefined ? { makeClient: props['makeClient'] } : {}),
+          } as never),
+        )
+      }
+    : ForgeOverviewSectionHost as unknown as (props: Record<string, unknown>) => ReactNode
+
   face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
     const sessions = ctx.get('sessions') as ForgeSessionsService | undefined
     const workspaces = ctx.get('workspaces') as ForgeWorkspacesService | undefined
@@ -222,6 +288,18 @@ export function registerOverviewDockFace(
         // spec/任务行「打开新会话」入口（行头/诊断/派发——openSessionWithPreset 组合子；
         // uiWorkspace/sessions 缺席 = 键缺席，入口不呈现）
         ...(openSession !== undefined ? { openSession } : {}),
+        // face 级共享桥消费切片（spec project-officialization-closing §2.2——菜单点击
+        // 写锚的读面；body 经 props.bridge 订读快照，写面走页内全局 __DSH_FORGE_WORKBENCH__）
+        bridge: {
+          subscribe: bridgeSubscribe,
+          getSnapshot: bridgeSnapshot,
+          openTaskDrawer: (taskId: string): void => {
+            selfPublishedBridge.openTaskDrawer(taskId)
+          },
+          openTaskTransition: (payload: Parameters<WorkbenchBridge['openTaskTransition']>[0]): void => {
+            selfPublishedBridge.openTaskTransition(payload)
+          },
+        },
       }
     }
     const dispose = registerKeyedSection(slots, {
@@ -230,7 +308,7 @@ export function registerOverviewDockFace(
       priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
       inject,
       children: OVERVIEW_SECTIONS_CHILDREN,
-      component: ForgeOverviewSectionHost,
+      component: BodyHost,
     })
     if (dispose === undefined) throw new Error('slots face unavailable')
     ctx.effect?.call?.(ctx as object, () => dispose, `${DSWF_OVERVIEW_TAB_KIND}: dock tab body`)

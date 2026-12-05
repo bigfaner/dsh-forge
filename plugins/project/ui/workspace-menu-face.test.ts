@@ -1,10 +1,15 @@
-// workspace-menu-face 注册面单测（spec project-officialization-closing §2.2 / 卡 2.1）——
+// workspace-menu-face 注册面单测（spec project-officialization-closing §2.2 / 卡 2.1+2.2）——
 // 注册入参（target workspace / order 200 介于官方重命名 100 与删除 300 之间）、
 // 主项目行判别（anchor-resolver 解析缝 + 主路径相等）、图标槽（contextMenu.icon 自有 key）、
-// wrap translate 文字解析、远端权限零访问、ctx.contextMenus 缺席降级。
+// wrap translate 文字解析、远端权限零访问、ctx.contextMenus 缺席降级；
+// 2.2 点击动作：openTab 打开概览 tab / 休眠补判展开（缺席或抛错不阻断打开）/ 工作台桥
+// setOverviewContext 锚定被点项目 / mounted 订阅锚定交还 / 缺席路径诊断经 emitDiag /
+// 源码零 console 直落（结构测试）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { initialOverviewContext, publishWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
+import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import {
   MENU_ORDER_WORKSPACE_OVERVIEW,
   WORKSPACE_OVERVIEW_ICON_KEY,
@@ -12,6 +17,7 @@ import {
   WORKSPACE_OVERVIEW_MENU_ID,
   registerWorkspaceMenuFace,
   type WorkspaceMenuFaceCtx,
+  type WorkspaceSidebarRightFace,
 } from './workspace-menu-face.js'
 
 /** 官方 workspace 目标形状（workspace src/client/contract/slots.ts:60-65 同型） */
@@ -35,6 +41,7 @@ function fakeCtx(options?: {
   contextMenus?: unknown
   locale?: unknown
   slots?: unknown
+  emit?: unknown
 }): {
   ctx: WorkspaceMenuFaceCtx
   contributions: RegisteredContribution[]
@@ -84,6 +91,7 @@ function fakeCtx(options?: {
     contextMenus,
     slots,
     locale,
+    ...(options?.emit !== undefined ? { emit: options.emit } : {}),
   } as unknown as WorkspaceMenuFaceCtx
   return { ctx, contributions, iconRegisters, translateCalls, effectFactories }
 }
@@ -246,5 +254,144 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     }
     walk(dir)
     expect(offenders).toEqual([])
+  })
+})
+
+// ── 点击动作（卡 2.2——openTab / 休眠补判展开 / 工作台桥锚定 / mounted 交还）──
+
+/** 工作台桥替身挂页内全局 + sidebarRight 替身（逐例清理经 afterEach） */
+function clickFixture(options?: {
+  readonly isExpanded?: () => boolean
+  readonly toggleExpanded?: () => void
+  /** true = fixture 不装 toggleExpanded（缺席降级径） */
+  readonly omitToggleExpanded?: boolean
+  /** true = 不发布工作台桥替身（桥缺席降级径） */
+  readonly omitBridge?: boolean
+  readonly emit?: unknown
+}): {
+  ctx: WorkspaceMenuFaceCtx
+  contributions: RegisteredContribution[]
+  openTab: ReturnType<typeof vi.fn>
+  toggle: ReturnType<typeof vi.fn>
+  setOverviewContext: ReturnType<typeof vi.fn>
+  subscribe: ReturnType<typeof vi.fn>
+} {
+  const bridgeSetOverviewContext = vi.fn()
+  if (options?.omitBridge !== true) {
+    publishWorkbenchBridge({ setOverviewContext: bridgeSetOverviewContext } as never)
+  }
+  const openTab = vi.fn()
+  const toggle = options?.toggleExpanded ?? vi.fn()
+  const subscribe = vi.fn(() => () => {})
+  const sidebarRight: WorkspaceSidebarRightFace = {
+    openTab,
+    isExpanded: options?.isExpanded ?? (() => true),
+    ...(options?.omitToggleExpanded === true ? {} : { toggleExpanded: toggle }),
+    mounted: { subscribe },
+  }
+  const { ctx, contributions } = fakeCtx(options?.emit !== undefined ? { emit: options.emit } : undefined)
+  ;(ctx as { sidebarRight?: WorkspaceSidebarRightFace }).sidebarRight = sidebarRight
+  return { ctx, contributions, openTab, toggle, setOverviewContext: bridgeSetOverviewContext, subscribe }
+}
+
+/** 注册 → resolve 主项目行 → 触发菜单项 run（点击） */
+async function clickFirst(f: ReturnType<typeof clickFixture>): Promise<void> {
+  registerWorkspaceMenuFace(f.ctx, { resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })) })
+  const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
+  const actions = (await f.contributions[0]!.resolve(target, signal())) as ReadonlyArray<{ run?: () => void }>
+  actions[0]!.run!()
+  await Promise.resolve()
+}
+
+describe('点击动作（卡 2.2）', () => {
+  afterEach(() => {
+    publishWorkbenchBridge(undefined)
+  })
+
+  it('[AC-点击] 经 ctx.sidebarRight.openTab 以概览 kind + projectId params 打开概览 tab', async () => {
+    const f = clickFixture()
+    await clickFirst(f)
+    expect(f.openTab).toHaveBeenCalledTimes(1)
+    expect(f.openTab).toHaveBeenCalledWith(DSWF_OVERVIEW_TAB_KIND, { params: { projectId: 'p-1' } })
+  })
+
+  it('[AC-展开] 右栏已展开（isExpanded true）→ toggleExpanded 零调用', async () => {
+    const f = clickFixture({ isExpanded: () => true })
+    await clickFirst(f)
+    expect(f.toggle).not.toHaveBeenCalled()
+  })
+
+  it('[AC-休眠] 右栏休眠（isExpanded false）→ toggleExpanded 恰一次', async () => {
+    const f = clickFixture({ isExpanded: () => false })
+    await clickFirst(f)
+    expect(f.toggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('[AC-降级①] toggleExpanded 抛错 → 不阻断打开（openTab 已调、不抛错）+ 诊断留痕', async () => {
+    const emit = vi.fn()
+    const f = clickFixture({ isExpanded: () => false, toggleExpanded: () => { throw new Error('no session surface') }, emit })
+    await expect(clickFirst(f)).resolves.toBeUndefined()
+    expect(f.openTab).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls.some((c) => String(c[0]) === 'diag/log' && String((c[1] as { message?: string }).message).includes('toggleExpanded'))).toBe(true)
+  })
+
+  it('[AC-降级②] toggleExpanded 缺席 → 打开不阻断 + 诊断留痕', async () => {
+    const emit = vi.fn()
+    const f = clickFixture({ isExpanded: () => false, omitToggleExpanded: true, emit })
+    await expect(clickFirst(f)).resolves.toBeUndefined()
+    expect(f.openTab).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('toggleExpanded 缺席'))).toBe(true)
+  })
+
+  it('[AC-降级③] isExpanded 缺席 → 展开补判跳过（诊断留痕）且打开照常', async () => {
+    const emit = vi.fn()
+    const f = clickFixture({ emit })
+    delete (f.ctx.sidebarRight as { isExpanded?: unknown }).isExpanded
+    await clickFirst(f)
+    expect(f.openTab).toHaveBeenCalledTimes(1)
+    expect(f.toggle).not.toHaveBeenCalled()
+    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('isExpanded 缺席'))).toBe(true)
+  })
+
+  it('[AC-锚定] 点击后 setOverviewContext 以被点行解析出的 projectId 调用', async () => {
+    const f = clickFixture()
+    await clickFirst(f)
+    expect(f.setOverviewContext).toHaveBeenCalledWith({ projectId: 'p-1', workspaceId: null })
+  })
+
+  it('[AC-锚定降级] 工作台桥缺席 → 打开照常 + 锚定降级诊断（不抛错）', async () => {
+    publishWorkbenchBridge(undefined)
+    const emit = vi.fn()
+    const f = clickFixture({ omitBridge: true, emit })
+    await expect(clickFirst(f)).resolves.toBeUndefined()
+    expect(f.openTab).toHaveBeenCalledTimes(1)
+    expect(f.setOverviewContext).not.toHaveBeenCalled()
+    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('工作台桥缺席'))).toBe(true)
+  })
+
+  it('[AC-交还] 屏上会话切换（mounted 订阅回调）→ setOverviewContext 清回初始上下文', async () => {
+    const f = clickFixture()
+    registerWorkspaceMenuFace(f.ctx, { resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })) })
+    expect(f.subscribe).toHaveBeenCalledTimes(1)
+    const listener = f.subscribe.mock.calls[0]![0] as () => void
+    f.setOverviewContext.mockClear()
+    listener()
+    expect(f.setOverviewContext).toHaveBeenCalledWith(initialOverviewContext())
+  })
+
+  it('[AC-缺席诊断] ctx.contextMenus 缺席 + emit 在场 → 诊断经 emitDiag（diag/log 事件域）发射', () => {
+    const emit = vi.fn()
+    const { ctx } = fakeCtx({ contextMenus: undefined, emit })
+    expect(() => registerWorkspaceMenuFace(ctx)).not.toThrow()
+    expect(emit).toHaveBeenCalledTimes(1)
+    const [event, payload] = emit.mock.calls[0]! as [string, Record<string, unknown>]
+    expect(event).toBe('diag/log')
+    expect(payload.event).toBe('workspace-menu-face')
+    expect(payload.level).toBe('warn')
+  })
+
+  it('[AC-结构] workspace-menu-face.ts 源码零 console. 直落引用', () => {
+    const src = readFileSync(fileURLToPath(new URL('./workspace-menu-face.ts', import.meta.url)), 'utf8')
+    expect(src).not.toMatch(/\bconsole\./)
   })
 })

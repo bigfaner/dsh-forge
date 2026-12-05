@@ -2,14 +2,19 @@
 // 台账正本：docs/conventions/official-face-contract-anchors.md「升版漂移面」节（每行锚 id
 // 与本文件 describe 一一对应）。锚策略：pin 实装版本（profile 锚点工程，PIN_VERSION 精确
 // pin）+ 上游随包分发面（src / d.ts / bundle）语义文本片段——升版漂移即红，按台账重核销。
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { expectPinnedVersion, norm, readUpstream } from './pins.js'
+import { expectPinnedVersion, norm, PIN_VERSION, readUpstream, ROOT } from './pins.js'
 
 const UI_WORKSPACE = '@deepseek-ai/dsh-client-ui-workspace'
 const CLIENT_LOCALE = '@deepseek-ai/dsh-client-locale'
 const WORKSPACE = '@deepseek-ai/dsh-workspace'
 const STORAGE_DOMAIN = '@deepseek-ai/dsh-storage-domain'
 const UI_RENDERER = '@deepseek-ai/dsh-client-ui-renderer'
+const SIDEBAR_RIGHT = '@deepseek-ai/dsh-client-ui-sidebar-right'
+const CONTEXT_MENU = '@deepseek-ai/dsh-client-ui-context-menu'
 
 describe('① offi-browser-jsx：WorkspaceBrowser 内部 JSX（官方直渲左栏的结构锚）', () => {
   it('根容器/列表区/滚动绑定逐片段 pin + 槽位登记在位', () => {
@@ -178,5 +183,33 @@ describe('⑧ offi-picker-snapback-retry：WorkspacePicker snap-back 与错误 M
     // 重试钮仅在洞有占用者时可用（无占用者不可开无人应答的 flow）
     expect(picker).toContain('disabled={!flowAvailable}')
     expect(picker).toContain("t('folderError.retry')")
+  })
+})
+
+describe('⑨ offi-workspace-menu-action + offi-sidebar-right-nav：官方项目行菜单与右栏导航消费面', () => {
+  it('ISidebarRight 导航面（d.ts）：openTab 二参 params 形态 + isExpanded/toggleExpanded + mounted on-screen Session 快照', () => {
+    expectPinnedVersion('profile', SIDEBAR_RIGHT)
+    const service = readUpstream('profile', SIDEBAR_RIGHT, 'lib/types/client/service.d.ts')
+    // openTab 二参形态（菜单点击开概览 tab：openTab(kind, { params })）
+    expect(service).toContain('openTab<K extends string>(kind: K, options?: SidebarRightOpenTabOptions<K>): void;')
+    // 展开补判面（休眠 → toggleExpanded；无在场面抛错——调用面 fail-soft 依据）
+    expect(service).toContain('isExpanded(): boolean;')
+    expect(service).toContain('toggleExpanded(): void;')
+    // 锚定交还订阅源（on-screen Session 快照——会话切换即变更的官方语义）
+    expect(service).toContain('readonly mounted: ObservableSnapshot<SessionId | undefined>;')
+    expect(service).toContain('Moves only when the on-screen Session changes')
+  })
+
+  it('MenuContribution 契约面（project 插件直依赖——经插件锚 resolve）：resolve 二参 + Promise 允许 + register 返回撤销器', () => {
+    const requireFromPlugin = createRequire(join(ROOT, 'plugins/project/package.json'))
+    const pkgRoot = dirname(requireFromPlugin.resolve(`${CONTEXT_MENU}/package.json`))
+    const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as { version?: string }
+    expect(pkg.version, 'dsh-client-ui-context-menu 实装版本漂移（project 插件锚）').toBe(PIN_VERSION)
+    const types = readFileSync(join(pkgRoot, 'src/client/types.ts'), 'utf8')
+    // resolve 缝（2.1 注册面消费）：target + signal 双参、同步数组或 Promise 均可
+    expect(types).toContain('resolve(target: ContextMenuTargetMap[K], signal: AbortSignal): readonly MenuAction[] | Promise<readonly MenuAction[]>')
+    // 注册缝：register 返回撤销器（effect 级联拆卸依据）
+    const registry = readFileSync(join(pkgRoot, 'src/client/types.ts'), 'utf8')
+    expect(registry).toContain('register<K extends keyof ContextMenuTargetMap>(contribution: MenuContribution<K>): () => void')
   })
 })

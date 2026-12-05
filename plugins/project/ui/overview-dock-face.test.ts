@@ -8,8 +8,12 @@ import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from './official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
 
+const workbenchGlobal = (): { __DSH_FORGE_WORKBENCH__?: unknown } =>
+  globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+
 afterEach(() => {
   vi.restoreAllMocks()
+  workbenchGlobal().__DSH_FORGE_WORKBENCH__ = undefined
 })
 
 interface Occupant {
@@ -292,5 +296,62 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
 
   it('registerKeyedSection 直用对照：slots 劣形返回 undefined（fail-soft 不注册）', () => {
     expect(registerKeyedSection(undefined, { slot: SIDEBAR_RIGHT_PANE_TAB_SLOT, key: OVERVIEW_KEY, component: 'x' })).toBeUndefined()
+  })
+
+  it('face 级共享桥（卡 2.2）：inject 递达 bridge 消费切片；页内全局缺席时创建并发布', () => {
+    const slots = officialishSlots()
+    let face: (() => Record<string, unknown>) | undefined
+    const original = slots.register
+    slots.register = (options, component) => {
+      const o = options as { inject?: () => Record<string, unknown> }
+      if (o.inject !== undefined) face = o.inject
+      return original(options, component)
+    }
+    const ctx = fakeCtx()
+    const baseGet = ctx.get.bind(ctx)
+    ctx.get = (name: string) => (name === 'layout' ? { selectPanel: () => {} } : baseGet(name))
+    registerOverviewDockFace(ctx as never, slots)
+    expect(face).toBeTypeOf('function')
+    const record = face!()
+    const slice = record['bridge'] as {
+      subscribe: unknown
+      getSnapshot: () => unknown
+      openTaskDrawer: (taskId: string) => void
+      openTaskTransition: (payload: Record<string, unknown>) => void
+    }
+    expect(typeof slice.subscribe).toBe('function')
+    expect(typeof slice.getSnapshot).toBe('function')
+    const published = workbenchGlobal().__DSH_FORGE_WORKBENCH__ as {
+      getSnapshot: () => { overview: { projectId: string | null; workspaceId: string | null } }
+      setOverviewContext: (c: { projectId: string | null; workspaceId: string | null }) => void
+    }
+    expect(published).toBeDefined()
+    // 菜单面写通道：写页内全局桥 → inject 切片订读同快照（同桥零镜像）
+    published.setOverviewContext({ projectId: 'p-9', workspaceId: null })
+    expect((slice.getSnapshot() as { overview: { projectId: string | null } }).overview.projectId).toBe('p-9')
+    // 写面透传（任务弹窗/转移对话框通道）
+    expect(typeof slice.openTaskDrawer).toBe('function')
+    expect(typeof slice.openTaskTransition).toBe('function')
+  })
+
+  it('壳真桥在场：inject 复用页内全局真桥，不覆盖发布', () => {
+    const shellSnapshot = { overview: { projectId: null, workspaceId: null } }
+    const realBridge = {
+      getSnapshot: (): unknown => shellSnapshot,
+      subscribe: (): (() => void) => () => {},
+    }
+    workbenchGlobal().__DSH_FORGE_WORKBENCH__ = realBridge
+    const slots = officialishSlots()
+    let face: (() => Record<string, unknown>) | undefined
+    const original = slots.register
+    slots.register = (options, component) => {
+      const o = options as { inject?: () => Record<string, unknown> }
+      if (o.inject !== undefined) face = o.inject
+      return original(options, component)
+    }
+    registerOverviewDockFace(fakeCtx() as never, slots)
+    const slice = face!()['bridge'] as { getSnapshot: () => unknown }
+    expect(workbenchGlobal().__DSH_FORGE_WORKBENCH__).toBe(realBridge)
+    expect(slice.getSnapshot()).toBe(shellSnapshot)
   })
 })
