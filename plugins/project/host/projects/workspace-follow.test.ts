@@ -4,7 +4,11 @@
 // 级联识别判据纪律（bug 7cffdf64）：夹具不得手工种 worktree 成员行（生产零写入——M7）；
 // 识别判据 = put/registry-list 路径快照（生产可达形态）+ porcelain 反查，测试以
 // put 事件与 resolver 桩驱动，project_workspaces 全程零非 main 行。
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { MIGRATIONS, openDatabase, type Database } from '@dsh-forge/lib-db'
 import { PROJECT_DB_PREFIX, openDomainDb, type DomainDb } from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import {
@@ -418,7 +422,7 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     expect(diag).not.toHaveBeenCalled()
   })
 
-  it('core 委托态（集成态）：core projects 表无行 → 落路径快照级联（fix-2 委托链同径）', async () => {
+  it('core 表行缺席形态：路径快照级联照常触发（去委托后单一路径）', async () => {
     const db = mem()
     seedMainOnly(db)
     const state = primedState()
@@ -427,12 +431,6 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
       ...depsOf(db),
       worktreeCascade: () => face,
       worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
-      coreProjects: () => ({
-        findProjectIdByWorkspace: async () => null,
-        deleteProject: async () => true,
-        getProject: async () => null,
-        updateProject: async () => { throw new Error('unused') },
-      }),
     }
     await feedPut(deps, state, 'ws-wt-core', WT_PATH)
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-core'), state)
@@ -456,5 +454,82 @@ describe('过滤谓词（官方 feed.js:83 同款口径）', () => {
     void handleWorkspaceChanged(handle, { domain: 'workspace', table: '', key: '', operation: 'put' })
     void handleWorkspaceChanged(handle, { domain: 'workspace', table: '', key: '', operation: 'deleted' })
     expect(db.repos.projects.list({ includeArchived: true })).toHaveLength(1)
+  })
+})
+
+// ── core 键在场仍走自有表（去委托退役——真实 SQLite 集成）──
+// 夹具 = core 真实 schema db（lib/db MIGRATIONS，行种 `projects` 表，模拟 core 服务键
+// 在场的共库形态）+ 插件自有分表库（行种 project_* 分表）；善后链不读 core——删行与
+// 改名回写只作用于自有库行，core `projects` 表行原样不动。
+const CORE_WS_ROOT = mkdtempSync(join(tmpdir(), 'ws-follow-delegation-'))
+let coreSeq = 0
+const coreDbs: Database[] = []
+afterAll(() => {
+  for (const db of coreDbs) db.close()
+  rmSync(CORE_WS_ROOT, { recursive: true, force: true })
+})
+
+/** core 真实 schema db（共库形态——`projects` 表行在库即「core 键在场」形状）。 */
+function coreDb(): Database {
+  const db = openDatabase(join(CORE_WS_ROOT, `core-${String(++coreSeq).padStart(3, '0')}.db`), { migrations: MIGRATIONS })
+  coreDbs.push(db)
+  return db
+}
+
+function coreRowCount(db: Database, workspaceId: string): number {
+  return (db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects WHERE workspace_id = ?`).get(workspaceId) ?? { n: -1 }).n
+}
+
+function coreNameOf(db: Database, id: string): string | undefined {
+  return db.prepare<unknown[], { name: string }>(`SELECT name FROM projects WHERE id = ?`).get(id)?.name
+}
+
+/** core 键在场夹具：core 行 + 自有库 main 行同键在库；deps 单源自有 repo（零 core 读径）。 */
+async function rigWithCoreRow(core: Database, workspaceId: string): Promise<{ own: DomainDb; diag: ReturnType<typeof vi.fn>; deps: WorkspaceFollowDeps; state: RenameFollowState }> {
+  core.prepare(
+    `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, forge_dir_external, archived, created_at, updated_at)
+     VALUES (?, ?, 'Z:\\ws\\core', 'core-name', 'Z:\\ws\\core\\.forge', 0, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+  ).run(`p-core-${coreSeq}`, workspaceId)
+  const own = mem()
+  const diag = vi.fn()
+  const deps: WorkspaceFollowDeps = {
+    projects: own.repos.projects,
+    workspaces: own.repos.workspaces,
+    onDiag: diag,
+    registry: () => ({ list: async () => [{ workspaceId, title: 'A' }] }),
+  }
+  const state = createRenameFollowState()
+  await primeRenameSnapshot(deps, state)
+  return { own, diag, deps, state }
+}
+
+describe('core 键在场仍走自有表（去委托退役——真实 SQLite 集成）', () => {
+  it('deleted 径：官方 workspace 删除 → 善后链删自有库 projects 行 + 关系行；core projects 行不动', async () => {
+    const core = coreDb()
+    const { own, diag, deps } = await rigWithCoreRow(core, 'ws-del')
+    const project = projectRow()
+    own.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-del'))
+    await handleWorkspaceChanged(deps, deletedEvent('ws-del'))
+    // 自有库行删净（删行作用于插件自有表）
+    expect(own.repos.projects.get(project.id)).toBeUndefined()
+    expect(own.repos.workspaces.listByProject(project.id)).toEqual([])
+    // core projects 表行原样不动（零 core 读径、零 core 写径）
+    expect(coreRowCount(core, 'ws-del')).toBe(1)
+    expect(diag.mock.calls.filter((c) => c[0]!.level === 'error')).toEqual([])
+  })
+
+  it('put 径：官方 workspace 改名 → 回写自有库行标题；core projects 行名不动', async () => {
+    const core = coreDb()
+    const { own, diag, deps, state } = await rigWithCoreRow(core, 'ws-put')
+    const project = projectRow({ title: 'A' })
+    own.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-put'))
+    await handleWorkspaceChanged(deps, { domain: 'workspace', table: 'workspaces', key: 'ws-put', operation: 'put', value: { path: 'Z:\\ws\\own', title: 'C', sessionIds: [] } }, state)
+    // 自有库行标题回写为官方新名
+    expect(own.repos.projects.get(project.id)?.title).toBe('C')
+    // core projects 表行名原样不动（零 core 委托）
+    expect(coreNameOf(core, `p-core-${coreSeq}`)).toBe('core-name')
+    // 回写诊断留痕
+    const infoDiag = diag.mock.calls.find((c) => c[0]!.level === 'info' && c[0]!.event === 'workspace-follow-rename')
+    expect(infoDiag).toBeDefined()
   })
 })
