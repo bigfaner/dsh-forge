@@ -388,7 +388,8 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 
   it('spec-stage-handoff 13：已批准状态段的设计产物路径为 spec 目录下 design 子目录的绝对路径', () => {
     const pure = renderSpecStageSection({ active: true, slug: 'demo-spec' }, { specStatus: 'approved', milestone: null, enteredAt: '2026-12-01T02:20:00.000Z' }, 'Z:\\proj\\.forge\\specs')
-    expect(pure).toContain('- 设计产物放 `Z:\\proj\\.forge\\specs\\demo-spec\\design\\`，必出 design.md 与对应档位的 usage 文档；其余产物经用户确认后在委派简报里写明')
+    expect(pure).toContain('- 设计产物按档位：ui 档位出 design/ui-usage.md，public-api 档位出 design/api-usage.md，其余档位无附加产物；design.md 任何档位必出；其余产物经用户确认后在委派简报里写明')
+    expect(pure).toContain('- 设计产物放 `Z:\\proj\\.forge\\specs\\demo-spec\\design\\`')
     expect(pure).toContain('是否执行任务由用户明确指示')
     expect(pure.endsWith('等用户下令。')).toBe(true)
     expect(pure).not.toContain('<')
