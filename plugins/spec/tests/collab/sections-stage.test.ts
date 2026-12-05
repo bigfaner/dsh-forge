@@ -190,10 +190,17 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
     expect(text).not.toContain("<设计目录>");
   });
 
+  it("approved → 设计产物按档位：ui 出 ui-usage.md，public-api 出 api-usage.md，其余档位无附加产物", () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"), SPECS_DIR);
+    expect(text).toContain("设计产物按档位：ui 档位出 design/ui-usage.md，public-api 档位出 design/api-usage.md，其余档位无附加产物");
+    expect(text).not.toContain("，api 档位出");
+  });
+
   it("approved → 基目录缺席时不出设计产物落点行，不退回相对路径", () => {
     const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf("approved"));
     expect(text).not.toContain("设计产物放");
-    expect(text).not.toContain("design/");
+    expect(text).not.toContain("<");
+    expect(text).toContain("设计产物按档位：ui 档位出 design/ui-usage.md");
     expect(text).toContain("- 设计收尾按档位逐项核对产物，缺项不算完成");
     expect(text).toContain("- 拆解任务用 to-tasks 技能");
   });

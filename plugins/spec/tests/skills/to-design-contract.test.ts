@@ -65,15 +65,34 @@ describe("to-design SKILL.md 文本契约", () => {
     expect(doc).toContain("design/prototype/index.html");
   });
 
-  it("写明 api 档位产出 design/api-handbook.md", () => {
+  it("写明 public-api 档位产出 design/api-handbook.md", () => {
     expect(doc).toContain("design/api-handbook.md");
   });
 
-  it("产物分必出与候选：ui-usage.md / api-usage.md 按档位必出；线框稿、原型、API 手册为候选", () => {
+  it("产物分必出与候选：ui-usage.md / api-usage.md 按档位必出、其余档位无附加产物；线框稿、原型、API 手册为候选", () => {
     expect(doc).toContain("design/ui-usage.md");
     expect(doc).toContain("design/api-usage.md");
     expect(doc).toContain("**候选**（经用户确认才出）");
+    expect(doc).toContain("其余档位无附加产物");
     expect(doc).not.toContain("design/usage.md");
+  });
+
+  it("专家面按档位：含 ui 选 ui-designer，含 public-api 或 internal-api 选 architect，含 function 时 test-master 默认在场出单元层测试策略", () => {
+    expect(doc).toContain("含 ui：ui-designer");
+    expect(doc).toContain("含 public-api 或 internal-api：architect");
+    expect(doc).toContain("含 function：test-master 默认在场，出单元层测试策略");
+  });
+
+  it("测试策略由 test-master 承担并遵循金字塔", () => {
+    expect(doc).toContain("测试策略由 test-master 承担并遵循测试金字塔");
+    expect(doc).toContain("能单元覆盖的不写集成");
+    expect(doc).toContain("能集成覆盖的不写 e2e");
+  });
+
+  it("不再以 ui、api 两档旧表述描述设计产物", () => {
+    expect(doc).not.toContain("，api 档位出");
+    expect(doc).not.toContain("含 api：");
+    expect(doc).not.toContain("，api →");
   });
 
   it("做什么设计经用户确认：清单与名单先问用户，用户确认的产物必须交付；复核对照确认清单", () => {

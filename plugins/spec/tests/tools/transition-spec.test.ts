@@ -368,8 +368,8 @@ describe("transition_spec 流转确认（表驱动）", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // 阶段问题作答 → next 的映射（roadmap-prompt-and-review-hint §二 题表——3.2）：
 // 经 2.5 常量模块取值（stage-questions 单点映射），在 transition_spec 工具面上表驱动钉住
-// 送审四行 → next.review 与批准四行 → next.design；另钉 tier 文案变体——spec 的 tier
-// 既不含 ui 也不含 api 时，批准推荐项文案为「做设计，只出设计正文」。
+// 送审四行 → next.review 与批准四行 → next.design；另钉 tier 文案变体——spec 的 tierNeedsDesignStage
+// 为假（tiers 不含 ui / public-api / internal-api 任一）时，批准推荐项文案为「做设计，只出设计正文」。
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 送审表驱动行：第一问 selected（+ 可选的维度第二问回放 / 自由输入 custom）→ 期望 next.review */
@@ -634,7 +634,7 @@ function designStageAnswers(firstSelected: readonly string[], custom?: string): 
 }
 
 describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，取值映射不随 tier 变化）", () => {
-  it("tier 含 ui 或 api：推荐项文案为固定第一项，取值 proceed=true scope=auto", async () => {
+  it("tierNeedsDesignStage 为真（含 ui / public-api / internal-api 任一）：推荐项文案为固定第一项，取值 proceed=true scope=auto", async () => {
     const f = makeTierStageFixture({
       specInfo: { title: "探针", tierNeedsDesignStage: true },
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
@@ -649,7 +649,7 @@ describe("transition_spec 批准阶段问题的 tier 无关性（文案恒定，
     expect(result.next).toEqual({ action: "design-auto", hint: stageHintOf("design-auto") });
   });
 
-  it("tier 既不含 ui 也不含 api：题面与取值同上", async () => {
+  it("tierNeedsDesignStage 为假：题面与取值同上", async () => {
     const f = makeTierStageFixture({
       specInfo: { title: "探针", tierNeedsDesignStage: false },
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
