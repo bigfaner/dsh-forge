@@ -9,12 +9,12 @@
 
 ### 文档位置与存储约束
 
-文档根：Z:\proj\demo\.forge\
+文档根：`Z:\proj\demo\.forge\`
 
-- Spec 文档：Z:\proj\demo\.forge\specs\{slug}\spec.md
-- 探针与 Spike：Z:\proj\demo\.forge\probes\、Z:\proj\demo\.forge\spikes\，不入 git
-- 工作区临时区：Z:\proj\demo\.forge\tmp\，不入 git
-- 圆桌纪要：Z:\proj\demo\.forge\roundtables\{slug}\
+- Spec 文档：`Z:\proj\demo\.forge\specs\{slug}\spec.md`
+- 探针与 Spike：`Z:\proj\demo\.forge\probes\`、`Z:\proj\demo\.forge\spikes\`，不入 git
+- 工作区临时区：`Z:\proj\demo\.forge\tmp\`，不入 git
+- 圆桌纪要：`Z:\proj\demo\.forge\roundtables\{slug}\`
 
 存储约束：
 

@@ -1,11 +1,11 @@
 ### 文档位置与存储约束
 
-文档根：.forge/
+文档根：`.forge/`
 
-- Spec 文档：.forge/specs/{slug}\spec.md
-- 探针与 Spike：.forge/probes/、.forge/spikes/，不入 git
-- 工作区临时区：.forge/tmp/，不入 git
-- 圆桌纪要：.forge/roundtables/{slug}\
+- Spec 文档：`.forge/specs/{slug}\spec.md`
+- 探针与 Spike：`.forge/probes/`、`.forge/spikes/`，不入 git
+- 工作区临时区：`.forge/tmp/`，不入 git
+- 圆桌纪要：`.forge/roundtables/{slug}\`
 
 存储约束：
 

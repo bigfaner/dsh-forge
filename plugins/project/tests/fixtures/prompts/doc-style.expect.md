@@ -12,7 +12,7 @@
 
 ### ADR（架构决策记录）
 
-- ADR 直接写文件，不经服务或工具：落 Z:\proj\demo\.forge\adr\YYYY-MM-DD-{slug}.md，进 git
+- ADR 直接写文件，不经服务或工具：落 `Z:\proj\demo\.forge\adr\YYYY-MM-DD-{slug}.md`，进 git
 - 正文四段：背景、决策、理由、影响
 
 </doc-style>

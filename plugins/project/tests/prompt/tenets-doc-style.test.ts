@@ -99,11 +99,11 @@ describe("forge:doc-style 段（project 注册契约）", () => {
     const rendered = renderDocStyleSection({ adrDir: "Z:\\x\\adr\\" });
     expect(rendered.startsWith("<doc-style>\n\n")).toBe(true);
     expect(rendered.endsWith("\n\n</doc-style>")).toBe(true);
-    expect(rendered).toContain("落 Z:\\x\\adr\\YYYY-MM-DD-{slug}.md，进 git");
+    expect(rendered).toContain("落 `Z:\\x\\adr\\YYYY-MM-DD-{slug}.md`，进 git");
   });
 
   it("目录不可查退路：ADR 目录退 .forge/adr/", () => {
-    expect(renderDocStyleSection()).toContain("落 .forge/adr/YYYY-MM-DD-{slug}.md，进 git");
+    expect(renderDocStyleSection()).toContain("落 `.forge/adr/YYYY-MM-DD-{slug}.md`，进 git");
   });
 });
 
@@ -166,7 +166,7 @@ describe("installProjectPromptSections（官方 systemPrompt.section 正门装�
     const assembly = { sections: sections.map((s) => ({ name: s.name, text: (s.text as () => string)() })) };
     await listener(assembly, { agent: { session: { header: { cwd: "Z:\\ws" } } } }, async () => "settled");
     // resolveProject 恒 null → 归属未定 → 段文本保持相对根记法（退路形态）
-    expect(assembly.sections.find((s) => s.name === "forge:tenets")!.text).toContain("文档根：.forge/");
+    expect(assembly.sections.find((s) => s.name === "forge:tenets")!.text).toContain("文档根：`.forge/`");
     // systemPrompt 缝缺席 = 零注册
     const absent = installProjectPromptSections({ ...ctx, systemPrompt: undefined });
     expect(absent).toBeTypeOf("function");
@@ -233,7 +233,7 @@ describe("installProjectPromptSections（官方 systemPrompt.section 正门装�
       const assembly = { sections: sections.map((s) => ({ name: s.name, text: (s.text as () => string)() })) };
       await listener(assembly, { agent: { session: { header: { cwd: join(ws, "ws-a") } } } }, async () => "settled");
       const tenets = assembly.sections.find((s) => s.name === "forge:tenets")!.text;
-      expect(tenets).toContain(`文档根：${join(ws, ".forge")}\\`);
+      expect(tenets).toContain(`文档根：\`${join(ws, ".forge")}\\\``);
       expect(tenets).toContain(`${join(ws, ".forge", "specs")}\\{slug}\\spec.md`);
       expect(tenets).toContain(`${join(ws, ".forge", "probes")}\\`);
       expect(tenets).toContain(`${join(ws, ".forge", "spikes")}\\`);
@@ -254,7 +254,7 @@ describe("installProjectPromptSections（官方 systemPrompt.section 正门装�
       const assembly = { sections: sections.map((s) => ({ name: s.name, text: (s.text as () => string)() })) };
       await listener(assembly, { agent: { session: { header: { cwd: join(ws, "ws-a") } } } }, async () => "settled");
       const docStyle = assembly.sections.find((s) => s.name === "forge:doc-style")!.text;
-      expect(docStyle).toContain(`落 ${join(ws, ".forge", "adr")}\\YYYY-MM-DD-{slug}.md，进 git`);
+      expect(docStyle).toContain(`落 \`${join(ws, ".forge", "adr")}\\YYYY-MM-DD-{slug}.md\`，进 git`);
       expect(docStyle).not.toContain(".forge/adr/");
     });
   });
