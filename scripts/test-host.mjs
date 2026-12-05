@@ -280,6 +280,29 @@ export function sanitizedCliEnv(deps, dshHome, extraEnv = {}) {
 }
 
 /**
+ * CLI 子进程执行内核（runDsh / pnpm install 共用——同一消毒 env、垫片 shell 与
+ * windowsHide 口径；cwd 可选，pnpm install 以隔离 profile 目录为工作目录）。
+ *
+ * @param {{ env: Record<string, string | undefined>, execFile: typeof nodeExecFile, platform: NodeJS.Platform }} deps 注入依赖（窄面——与 runDsh 转出层包装同构）
+ * @param {string} bin CLI 可执行入口
+ * @param {readonly string[]} args 参数
+ * @param {string} dshHome 隔离 dsh home
+ * @param {Record<string, string>} extraEnv 消毒后合并的显式覆盖
+ * @param {string} [cwd] 工作目录（缺席 = 继承本进程）
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+async function runCliProc(deps, bin, args, dshHome, extraEnv = {}, cwd) {
+  const env = sanitizedCliEnv(deps, dshHome, extraEnv)
+  try {
+    const { stdout, stderr } = await promisify(deps.execFile)(bin, [...args], { env, cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }) // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
+    return { code: 0, stdout, stderr }
+  } catch (err) {
+    const e = /** @type {{ code?: number, stdout?: string, stderr?: string }} */ (err)
+    return { code: e?.code ?? 1, stdout: e?.stdout ?? '', stderr: e?.stderr ?? String(err) }
+  }
+}
+
+/**
  * run-once CLI 执行（DSH_HOME 定向隔离 home；extraEnv 补充 desktop 通道 userData 面等；
  * 非零退出码捕获不抛——失败面断言用）。
  *
@@ -291,14 +314,7 @@ export function sanitizedCliEnv(deps, dshHome, extraEnv = {}) {
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
 export async function runDsh(deps, bin, args, dshHome, extraEnv = {}) {
-  const env = sanitizedCliEnv(deps, dshHome, extraEnv)
-  try {
-    const { stdout, stderr } = await promisify(deps.execFile)(bin, [...args], { env, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }) // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
-    return { code: 0, stdout, stderr }
-  } catch (err) {
-    const e = /** @type {{ code?: number, stdout?: string, stderr?: string }} */ (err)
-    return { code: e?.code ?? 1, stdout: e?.stdout ?? '', stderr: e?.stderr ?? String(err) }
-  }
+  return runCliProc(deps, bin, args, dshHome, extraEnv)
 }
 
 /**
@@ -814,11 +830,85 @@ function bundlePkgDirs(bundleDir) {
   ]
 }
 
+/** pnpm「依赖不存在」错误码——remove 阶段视为已达成（目标条目本就缺席，清场目的已达成） */
+export const MISSING_DEPS_ERROR = 'ERR_PNPM_CANNOT_REMOVE_MISSING_DEPS'
+
+/**
+ * remove 非零退出是否为「依赖不存在」（true = 清场目的已达成，继续；false = 其它任何
+ * 错误，调用侧中止并输出完整 stderr）。
+ *
+ * @param {string} stderr remove 命令完整 stderr
+ * @returns {boolean}
+ */
+export function isMissingDepsRemoveError(stderr) {
+  return stderr.includes(MISSING_DEPS_ERROR)
+}
+
+/**
+ * pnpm 入口解析：`TEST_HOST_PNPM_BIN` 置位即取该值；否则取 PATH 上的 `pnpm`
+ * （Windows 按 PATHEXT 垫片解析）。全程未命中即抛错。
+ *
+ * @param {{ fs: typeof nodeFs, env: Record<string, string | undefined>, platform: NodeJS.Platform }} deps 注入依赖
+ * @returns {string} pnpm 可执行入口路径
+ */
+export function resolvePnpmBin(deps) {
+  const override = deps.env.TEST_HOST_PNPM_BIN
+  if (typeof override === 'string' && override !== '') return override
+  const hit = findOnPath(deps, 'pnpm')
+  if (hit === null) {
+    throw new Error(`PATH 上未找到 pnpm 可执行（platform=${deps.platform}）——可用 TEST_HOST_PNPM_BIN 显式指定`)
+  }
+  return hit
+}
+
+/**
+ * 隔离 profile node_modules 重建（克隆修法——克隆来的 node_modules 携带源 home 的虚拟
+ * 仓库位置记录（node_modules/.modules.yaml），路径漂移后 pnpm 拒绝一切操作：
+ * ERR_PNPM_UNEXPECTED_VIRTUAL_STORE）。删除克隆来的 node_modules 后在隔离 profile 目录
+ * 执行一次 `pnpm install`（全走本地仓库），使 node_modules 重建为指向隔离 home 内的
+ * 虚拟仓库。install 非零即抛并携带完整 stderr。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ pnpmBin: string, dshHome: string, profileDir: string }} input 重建输入
+ * @returns {Promise<void>}
+ */
+export async function rebuildProfileNodeModules(deps, { pnpmBin, dshHome, profileDir }) {
+  deps.fs.rmSync(join(profileDir, 'node_modules'), { recursive: true, force: true })
+  const res = await runCliProc(deps, pnpmBin, ['install'], dshHome, {}, profileDir)
+  if (res.code !== 0) {
+    throw new Error(`隔离 profile node_modules 重建失败（pnpm install exit ${String(res.code)}，cwd ${profileDir}）\n${res.stderr}`)
+  }
+}
+
+/**
+ * 隔离 profile 就绪 + 安装编排（up 状态机 S6–S8 单点）：隔离 home 缺席时解析源 home →
+ * 克隆 → 联接中止判 → node_modules 重建；随后安装六包。调用序（AC 契约）：克隆 →
+ * 清理克隆来的 node_modules → 隔离 profile 目录 pnpm install → remove → add。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @param {{ dshHome: string, bin: string, pnpmBin: string, bundleDir: string }} input 就绪输入
+ * @returns {Promise<{ installed: boolean }>}
+ */
+export async function provisionIsolatedProfile(deps, { dshHome, bin, pnpmBin, bundleDir }) {
+  const profileDir = join(dshHome, 'profiles', 'web')
+  if (!deps.fs.existsSync(dshHome)) {
+    const sourceHome = resolveSourceHome(deps)
+    cloneIsolatedHome(deps, sourceHome, dshHome)
+    const foreign = scanForeignJunctions(deps, profileDir, dshHome)
+    if (foreign.length > 0) {
+      throw new Error(`克隆后隔离 profile 全树存在指向隔离 home 之外的联接，中止：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
+    }
+    await rebuildProfileNodeModules(deps, { pnpmBin, dshHome, profileDir })
+  }
+  return installPackages(deps, { bin, dshHome, bundleDir, profileDir })
+}
+
 /**
  * 安装六包：先全树联接中止判（外指联接在场即抛，零移除动作），再逐包冷启动解析 +
- * 同一哈希函数比对——全一致跳过；否则 `remove` 六包条目（容忍未装）→ `file:` `add`
- * bundle 目录（file: 虚拟 store 键按源路径编码，出包目录按内容哈希分子目录规避陈旧
- * CAS 副本）。任一 add/remove 命令非零即抛并携带完整 stderr。
+ * 同一哈希函数比对——全一致跳过；否则 `remove` 六包条目（「依赖不存在」视为已达成；
+ * 其它任何非零即中止并携带完整 stderr——虚拟仓库漂移类错误绝不静默吞掉）→ `file:`
+ * `add` bundle 目录（file: 虚拟 store 键按源路径编码，出包目录按内容哈希分子目录规避
+ * 陈旧 CAS 副本）。add 非零即抛并携带完整 stderr。
  *
  * @param {HostDeps} deps 注入依赖
  * @param {{ bin: string, dshHome: string, bundleDir: string, profileDir: string }} input 安装输入
@@ -835,7 +925,10 @@ export async function installPackages(deps, { bin, dshHome, bundleDir, profileDi
   })
   if (allMatch) return { installed: false }
   for (const pkg of SIX_PKGS) {
-    await runDsh(deps, bin, ['plugin', '--profile', 'web', 'remove', pkg], dshHome) // 未装条目 remove 非零可容忍——add 是加法语义，先清场防残留 hoist
+    const rem = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'remove', pkg], dshHome)
+    if (rem.code !== 0 && !isMissingDepsRemoveError(rem.stderr)) {
+      throw new Error(`插件移除失败（dsh plugin remove ${pkg} exit ${String(rem.code)}）\n${rem.stderr}`)
+    }
   }
   const add = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'add', `file:${bundleDir}`], dshHome)
   if (add.code !== 0) {
@@ -1045,19 +1138,12 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       }
       return { code: 0, payload: instanceInfo(state) } // 复用分支——从不杀任何进程
     }
-    // S6/S7：隔离 home 克隆 + 联接扫描（外指联接在场即中止，零移除动作）
-    if (!deps.fs.existsSync(paths.home)) {
-      const sourceHome = resolveSourceHome(deps)
-      cloneIsolatedHome(deps, sourceHome, paths.home)
-      const foreign = scanForeignJunctions(deps, join(paths.home, 'profiles', 'web'), paths.home)
-      if (foreign.length > 0) {
-        throw new Error(`克隆后隔离 profile 全树存在指向隔离 home 之外的联接，中止：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
-      }
-    }
-    // S8：安装（全一致跳过；否则 remove 六包 → file: add bundle）
+    // S6–S8：隔离 home 就绪（缺席时克隆 → 联接中止判 → node_modules 重建）+ 安装
+    // （全一致跳过；否则 remove 六包 → file: add bundle）
     const profileDir = join(paths.home, 'profiles', 'web')
     const bin = resolveDshBin(deps)
-    await installPackages(deps, { bin, dshHome: paths.home, bundleDir: release.bundleDir, profileDir })
+    const pnpmBin = resolvePnpmBin(deps)
+    await provisionIsolatedProfile(deps, { dshHome: paths.home, bin, pnpmBin, bundleDir: release.bundleDir })
     // S9：启动 + 120s 校验窗
     deps.fs.mkdirSync(paths.logsDir, { recursive: true })
     logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
