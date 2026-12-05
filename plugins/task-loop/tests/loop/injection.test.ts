@@ -897,6 +897,15 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
+  it('有编排组·跳过 done（接力句取数 §6）：hint 为跳过已收口节点后的下一个节点，position 保持原始编排位次（移除后不重排），模板按 nextSlug 原样插值', () => {
+    // 场景：slugs [a, b, c, d]，a 已收口、b 已移除；本容器 = c（原始位次 3），接力句指名 d（跳过 done 的 a 与已移除的 b）
+    const text = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }), 'awaiting', {
+      chainHint: { chainId: '11111111-2222-3333-4444-555555555555', position: 3, nextSlug: 'node-d' },
+    })
+    expect(text).toContain('- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 3')
+    expect(text).toContain('- 编排推进：本容器的收口三段做完后，直接派发下一节点 node-d；未拆解的先拆解再派发，已拆解的直接调 dispatch_task')
+  })
+
   it('有编排组·结束形（forge-schedule §8）：编排链说明行 + 编排结束行（提交编排总结），无推进行', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }), 'awaiting', {
       chainHint: { chainId: '11111111-2222-3333-4444-555555555555', position: 3, finished: true },

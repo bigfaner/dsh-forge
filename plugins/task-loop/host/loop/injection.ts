@@ -231,8 +231,8 @@ export interface BlockedTaskExtras {
 /**
  * S4 编排链提示（forge-schedule-command §8——读数由注入组装方现查投影传入，渲染径
  * 零数据库调用；缺席 = 无未结束编排，S4 体逐字节等于现状）。position = 本容器在
- * 编排清单中的序位（1 起）；nextSlug = 编排清单中本容器的直接后继；finished = 本容器
- * 已是末节点（编排结束推导）。
+ * 编排清单中的原始序位（1 起；节点移除后位次不重排）；nextSlug = 编排清单中本容器
+ * 之后第一个未收口节点（跳过 done）；finished = 其后无未收口节点（编排结束推导）。
  */
 export type ChainHint =
   | { readonly chainId: string; readonly position: number; readonly nextSlug: string; readonly finished?: undefined }

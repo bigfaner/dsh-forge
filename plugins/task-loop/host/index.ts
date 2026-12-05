@@ -608,8 +608,9 @@ function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
  * S4 编排链提示读缝（forge-schedule-command §8——注入组装方现查投影传入）：投影句柄
  * 与链 owner 会话锚每次现查不缓存（AGENTS 1.6），stateOf(session) 同步读（异常
  * fail-soft = undefined）；链 open 为假 / 本容器不在编排清单 = 无未结束编排（undefined，
- * S4 体零追加）。nextSlug = 编排清单中本容器的直接后继；末节点 = finished（编排结束
- * 推导）。渲染径零数据库调用、零检查点现查——读数只取投影状态。
+ * S4 体零追加）。nextSlug = 编排清单中本容器之后第一个未收口节点（跳过 done——已收口
+ * 节点不接力）；其后无未收口节点 = finished（编排结束推导）。position 取原始编排位次
+ * （移除节点后不重排）。渲染径零数据库调用、零检查点现查——读数只取投影状态。
  */
 function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
   const handle = forgeScheduleProjectionHandleOf();
@@ -625,9 +626,9 @@ function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
   const index = state.slugs.indexOf(slug);
   if (index === -1) return undefined;
   const position = index + 1;
-  const next = state.slugs[index + 1];
-  if (next === undefined) return { chainId: state.chainId, position, finished: true };
-  return { chainId: state.chainId, position, nextSlug: next };
+  const remaining = state.slugs.slice(index + 1).find((s) => !state.done.includes(s));
+  if (remaining === undefined) return { chainId: state.chainId, position, finished: true };
+  return { chainId: state.chainId, position, nextSlug: remaining };
 }
 
 /**
