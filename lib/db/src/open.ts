@@ -6,7 +6,7 @@
 // 归并锚（plugin-project 1.7）：自 packages/core/src/db/open.ts git mv 迁入（零语义改动，
 // 增 I4 逐连接 foreign_keys 断言——RED 锚①）。
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import { dirname } from 'node:path'
 import Database from './sqlite.js'
 import { ForeignKeysUnavailableError, MigrationTamperedError, UnsupportedSchemaVersionError } from './errors.js'
@@ -183,13 +183,17 @@ function columnExists(db: Database.Database, guard: NonNullable<GuardedStatement
 }
 
 /**
- * 单事务原子应用一条迁移：
+ * 单事务原子应用一条迁移（并发安全——bug 3392c74f）：
+ * - 事务以 BEGIN IMMEDIATE 开启：后到者在写锁上等先到者提交，两进程不会同时在迁移事务内；
+ * - 进事务后先重读当前版本：版本已达到该迁移版本（先到者已应用）→ 直接返回跳过全部语句，
+ *   不会在已迁移的 schema 上重跑 RENAME COLUMN 类语句；
  * - 事务开头机制级 `PRAGMA defer_foreign_keys = ON`（FK 校验延迟到 COMMIT——表重建期间允许暂态引用悬空）；
  * - columnGuard 命中（列已在场）的语句跳过，其余依序执行；
  * - 成功后同事务记录语句集 sha-256 指纹 + schema_meta 版本行，任一步失败整体回滚。
  */
 function applyMigration(db: Database.Database, migration: Migration, domain?: string): void {
   db.transaction(() => {
+    if (readCurrentVersion(db, domain) >= migration.version) return
     db.pragma('defer_foreign_keys = ON')
     for (const stmt of migration.statements) {
       if (typeof stmt !== 'string') {
@@ -209,20 +213,38 @@ function applyMigration(db: Database.Database, migration: Migration, domain?: st
       db.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (?, ?)`).run(migration.version, new Date().toISOString())
       db.prepare(`INSERT INTO migration_digests (version, digest) VALUES (?, ?)`).run(migration.version, digestOf(migration))
     }
-  })()
+  }).immediate()
 }
 
 /**
- * 迁移前自动备份：`VACUUM INTO '{file}.bak-{日期}-pre-v{目标版本}'`（按目标版本覆盖保留一份）。
+ * 迁移前自动备份：先 VACUUM INTO 到进程唯一临时名，再以「目标已存在就不覆盖」落位
+ * 到 `{file}.bak-{日期}-pre-v{目标版本}`（先落位者赢——bug 3392c74f）。
+ * 并发首开时两进程同时进入备份阶段：先落位的那份必是迁移前状态（每个应用者都是先落位
+ * 自己的备份再应用迁移），后到者落位遇目标已存在即保留现有那份、丢弃自己的临时副本。
  * 用 VACUUM INTO 而非裸拷贝：库开 WAL，裸拷主文件丢最近事务；VACUUM INTO 产出含全部已提交数据的完整快照。
- * 失败 fail-closed：抛错，不应用任何迁移。
+ * 失败 fail-closed：VACUUM 或落位抛错时清掉临时文件再抛错，不应用任何迁移。
  */
 function backupBeforeMigrations(db: Database.Database, file: string, targetVersion: number): void {
   const today = new Date().toISOString().slice(0, 10)
   const backupFile = `${file}.bak-${today}-pre-v${targetVersion}`
-  if (existsSync(backupFile)) unlinkSync(backupFile)
-  const escaped = backupFile.replaceAll("'", "''")
-  db.exec(`VACUUM INTO '${escaped}'`)
+  const tmpFile = `${backupFile}.${process.pid}.tmp`
+  try {
+    const escaped = tmpFile.replaceAll("'", "''")
+    db.exec(`VACUUM INTO '${escaped}'`)
+    try {
+      copyFileSync(tmpFile, backupFile, constants.COPYFILE_EXCL)
+    } catch (e) {
+      // 目标已存在 = 先落位者赢：保留现有那份，丢弃自己的临时副本（不算失败）
+      if ((e as NodeJS.ErrnoException | undefined)?.code === 'EEXIST') return
+      throw e
+    }
+  } finally {
+    try {
+      unlinkSync(tmpFile)
+    } catch {
+      /* 临时文件已被清理/从未落盘——以主流程结果为准 */
+    }
+  }
 }
 
 /**

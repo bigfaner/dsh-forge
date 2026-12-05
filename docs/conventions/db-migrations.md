@@ -50,7 +50,8 @@ flowchart TD
 
 - **指纹守卫**：`migration_digests(version PK, digest)` 为机制级基建表（不占迁移版本号）；各版本语句集（守卫形态的 `sql` 与 `columnGuard` 都参与）sha-256 随库记录。**处置**：报 `MigrationTamperedError` 时恢复该版本原语句（git 历史），或确认弃库后重建。
 - **守卫语句（columnGuard）**：适用于「列可能已在场」的收敛式迁移（补列）；建表/建索引用 `IF NOT EXISTS` 表达同语义。
-- **迁移前自动备份**：`VACUUM INTO '{file}.bak-{日期}-pre-v{目标版本}'`（按目标版本覆盖保留一份）。不用裸文件拷贝：库开 WAL，最近提交可停留在 `-wal` 文件，裸拷主文件会丢最近事务；`VACUUM INTO` 由 SQLite 产出含全部已提交数据的完整快照。备份失败 fail-closed——不应用任何迁移直接抛错。
+- **迁移前自动备份**：先 `VACUUM INTO` 到进程唯一临时名（`{备份名}.{pid}.tmp`），再以「目标已存在就不覆盖」的方式落位到 `{file}.bak-{日期}-pre-v{目标版本}`——**先落位者赢**，目标已存在时保留现有那份、丢弃自己的临时副本（Windows 上 rename 覆盖已有文件会失败，不依赖 unlink+rename）。并发首开时两进程同时进入备份阶段也安全：每个应用者都是先落位自己的备份再应用迁移，所以赢下的那份必是迁移前状态。不用裸文件拷贝：库开 WAL，最近提交可停留在 `-wal` 文件，裸拷主文件会丢最近事务；`VACUUM INTO` 由 SQLite 产出含全部已提交数据的完整快照。备份失败（VACUUM 或落位抛错）fail-closed——清理临时文件、不应用任何迁移直接抛错。
+- **迁移事务互斥与并发上界**：`applyMigration` 事务以 `BEGIN IMMEDIATE` 开启并在事务内重读当前版本——后到者在写锁上等先到者提交，拿到锁后读到新版本即跳过全部语句，不在已迁移 schema 上重跑。已知上界：先到者的迁移事务若超过 `busy_timeout`（5s），后到者仍会 `SQLITE_BUSY` 打开失败（fail-closed）。
 - **迁移事务 defer_foreign_keys**：`applyMigration` 事务开头机制级 `PRAGMA defer_foreign_keys = ON`——FK 校验延迟到 COMMIT，表重建期间允许暂态引用悬空，最终结构一致即放行；语句失败整体回滚不受影响。
 - **独立版本线**：见 §2 第 7 条。
 

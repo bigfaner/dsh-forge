@@ -1,6 +1,6 @@
 // 任务 2.1 测试 —— openDatabase 行为面（AC1 DDL 零错+索引 / AC2 FK+CHECK 负样例 /
 // AC3 schema_meta 前向门 / 事务助手 / WAL）。临时库执行（vitest，Node 直跑 better-sqlite3）。
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -487,16 +487,14 @@ describe('迁移前自动备份（VACUUM INTO，按目标版本覆盖，失败 f
     expect(existsSync(`${path}.bak-${today()}-pre-v2`)).toBe(true)
   })
 
-  it('备份按目标版本覆盖保留一份（VACUUM INTO 全量快照替换旧内容）', () => {
+  it('目标备份已存在 → 先落位者赢：保留现有那份不覆盖，迁移照常应用', () => {
     const path = dbPath()
     openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 }).close()
-    writeFileSync(`${path}.bak-${today()}-pre-v2`, 'stale-marker')
+    writeFileSync(`${path}.bak-${today()}-pre-v2`, 'first-mover-marker')
     const db = openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })
     db.close()
-    // 快照为合法 SQLite 库（非 stale 文本），且含源库数据
-    const bak = new Database(`${path}.bak-${today()}-pre-v2`, { readonly: true })
-    expect(bak.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM schema_meta`).get()?.n).toBe(1)
-    bak.close()
+    // 先落位者赢：现有备份内容原样保留（不覆盖、不重写）
+    expect(readFileSync(`${path}.bak-${today()}-pre-v2`, 'utf8')).toBe('first-mover-marker')
   })
 
   it('备份失败 → fail-closed：不应用任何迁移，库文件原状', () => {
