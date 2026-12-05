@@ -155,7 +155,9 @@ export default defineConfig({
       {
         test: {
           name: 'task-loop',
-          include: ['plugins/task-loop/tests/**/*.test.ts'],
+          // 组件测试起 .test.tsx 收录（199056b4 spec 池同构——React 渲染消费官方
+          // primitives，css 副产物走上方 inline 管道）。
+          include: ['plugins/task-loop/tests/**/*.test.{ts,tsx}'],
           server: {
             deps: {
               inline: ['@deepseek-ai/dsh-client-ui-primitives'],

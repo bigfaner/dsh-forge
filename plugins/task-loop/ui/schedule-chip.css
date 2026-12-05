@@ -1,0 +1,20 @@
+/* ScheduleChip —— conversation.input.left 状态钮样式（对齐官方「计划」钮 PlanModeControl
+ * 同行刻度 + SpecChip 胶囊面逐位精简：单一胶囊面 + 标签，无图标钮则无 gap 与半宽留白——
+ * design/ui.md §七）。令牌唯一：色/字/圆角零裸值一律 --dsw-*；刻度原值以 dsw-raw
+ * 注明官方出处。零外边距——两钮间距由槽容器条目排布统一控制，组件不补 margin。 */
+.dswf-schip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px; /* dsw-raw 官方 plan chip 高度原值 */
+  padding: 0 8px; /* dsw-raw 官方 plan chip 内衬原值（右内衬回到 8px——无图标钮） */
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.dswf-schip-label {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-state-business-primary);
+  font: var(--dsw-font-xs-strong-13);
+  line-height: 20px;
+}
