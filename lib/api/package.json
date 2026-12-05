@@ -23,6 +23,10 @@
       "types": "./dist/channels.d.ts",
       "import": "./dist/channels.js"
     },
+    "./delivery-tiers": {
+      "types": "./dist/delivery-tiers.d.ts",
+      "import": "./dist/delivery-tiers.js"
+    },
     "./diag": {
       "types": "./dist/diag.d.ts",
       "import": "./dist/diag.js"
