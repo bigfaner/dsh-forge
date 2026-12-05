@@ -1,3 +1,4 @@
+// @ts-check
 // 测试宿主工具链（scripts/test-host.mjs）——积木层：内容哈希、源 home / dsh 入口解析。
 // 规则见 .forge/specs/test-host-toolchain/design/architecture.md §5：
 // - 包集合 = scripts/package-release.mjs discoverPackages 的六包（forge 壳在前、五件
@@ -18,7 +19,12 @@ import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { discoverPackages } from './package-release.mjs'
 
-/** 目录下全文件清单（返回 POSIX 形态的相对路径，递归；顺序不定——调用方负责排序） */
+/**
+ * @param {typeof nodeFs} fs 注入 fs 依赖
+ * @param {string} baseDir 基目录
+ * @param {string} [rel] 递归携带的相对前缀
+ * @returns {string[]}
+ */
 function listFilesRelPosix(fs, baseDir, rel = '') {
   const out = []
   for (const name of fs.readdirSync(join(baseDir, rel), { withFileTypes: true })) {
@@ -29,7 +35,10 @@ function listFilesRelPosix(fs, baseDir, rel = '') {
   return out
 }
 
-/** absPath 相对 baseDir 的 POSIX 形态相对路径 */
+/** absPath 相对 baseDir 的 POSIX 形态相对路径
+ * @param {string} baseDir 基目录
+ * @param {string} absPath 绝对路径
+ */
 function posixRel(baseDir, absPath) {
   return relative(baseDir, absPath).split(sep).join('/')
 }
@@ -37,6 +46,10 @@ function posixRel(baseDir, absPath) {
 /**
  * 逐包参与哈希的文件清单：`{ rel, hash }`（rel = 包内 POSIX 相对路径，已按字典序排列）。
  * 参与面 = dist/ 子树 + package.json +（声明时）dsh.bundle.patch 文件；不含 manifest.json。
+ *
+ * @param {{ fs: typeof nodeFs, createHash: typeof nodeCreateHash }} deps 注入依赖
+ * @param {string} pkgDir 包目录
+ * @returns {{ rel: string, hash: string }[]}
  */
 function collectPackageFileHashes(deps, pkgDir) {
   const { fs, createHash } = deps
@@ -129,14 +142,22 @@ export function resolveSourceHome(deps) {
   )
 }
 
-/** PATH 目录清单（按平台分隔符切分，缺失/空段剔除） */
+/** PATH 目录清单（按平台分隔符切分，缺失/空段剔除）
+ * @param {Record<string, string | undefined>} env 环境面
+ * @param {NodeJS.Platform} platform 运行平台
+ * @returns {string[]}
+ */
 function pathDirs(env, platform) {
   return typeof env.PATH === 'string'
     ? env.PATH.split(platform === 'win32' ? ';' : delimiter).filter((dir) => dir !== '')
     : []
 }
 
-/** PATH 上查找 name 的首个可执行命中（win32 按 PATHEXT 垫片解析），未命中返回 null */
+/** PATH 上查找 name 的首个可执行命中（win32 按 PATHEXT 垫片解析），未命中返回 null
+ * @param {{ fs: { existsSync: (path: string) => boolean }, env: Record<string, string | undefined>, platform: NodeJS.Platform }} deps 注入依赖
+ * @param {string} name 可执行名
+ * @returns {string | null}
+ */
 function findOnPath(deps, name) {
   const { fs, env, platform } = deps
   const exts =
@@ -207,6 +228,7 @@ export const BOOT_URL_LINE = /dsh web: (https?:\/\/127\.0\.0\.1:(\d+)\/\?token=(
  * @returns {Record<string, string>} 消毒后的子进程 env
  */
 export function sanitizedCliEnv(deps, dshHome, extraEnv = {}) {
+  /** @type {Record<string, string | undefined>} */
   const env = { ...deps.env, DSH_HOME: dshHome }
   delete env.DSH_PROFILE
   delete env.DSH_PROFILE_DIR
@@ -234,7 +256,7 @@ export async function runDsh(deps, bin, args, dshHome, extraEnv = {}) {
     const { stdout, stderr } = await promisify(deps.execFile)(bin, [...args], { env, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }) // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
     return { code: 0, stdout, stderr }
   } catch (err) {
-    const e = err
+    const e = /** @type {{ code?: number, stdout?: string, stderr?: string }} */ (err)
     return { code: e?.code ?? 1, stdout: e?.stdout ?? '', stderr: e?.stderr ?? String(err) }
   }
 }
@@ -265,12 +287,18 @@ export function forgeInstallSource(deps, env) {
   return env.forgeDir
 }
 
-/** profile 侧 @dsh-forge 包条目目录 */
+/** profile 侧 @dsh-forge 包条目目录
+ * @param {string} nodeModules profile 侧 node_modules
+ * @param {string} pkg 包名
+ */
 function installedPkgDirOf(nodeModules, pkg) {
   return join(nodeModules, '@dsh-forge', pkg.slice('@dsh-forge/'.length))
 }
 
-/** 读包目录 manifest version（缺席 '(缺)'） */
+/** 读包目录 manifest version（缺席 '(缺)'）
+ * @param {{ readFileSync: (path: string, encoding?: string) => string }} fs 注入 fs 依赖
+ * @param {string} dir 包目录
+ */
 function readVersionOf(fs, dir) {
   return JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).version ?? '(缺)'
 }
@@ -295,19 +323,31 @@ export function versionPairs(deps, nodeModules, pkgs) {
 /**
  * 代际戳标记（服务面特有标记——bundle banner 构建期单点写入，随安装世代快照拷贝；
  * manifest 版本一致 ≠ 服务面 bundle 同代，服务面文件必须自证其代际）。
+ *
+ * @param {string} pkg 包名
+ * @param {string} version 版本号
+ * @returns {string} 代际标记行
  */
 export function generationMarker(pkg, version) {
   return `@dsh-forge-generation:${pkg}@${version}`
 }
 
-/** 装载面入口读面：exports["./client"].default（manifest 声明的服务面 bundle 文件） */
+/** 装载面入口读面：exports["./client"].default（manifest 声明的服务面 bundle 文件）
+ * @param {{ existsSync: (path: string) => boolean, readFileSync: (path: string, encoding?: string) => string }} fs 注入 fs 依赖
+ * @param {string} dir 包目录
+ * @returns {string | undefined}
+ */
 function clientFaceRel(fs, dir) {
   const pkg = JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8'))
   const rel = pkg.exports?.['./client']?.default
   return typeof rel === 'string' && rel !== '' ? rel : undefined
 }
 
-/** 解析命中后自入口文件上溯定位包目录（package.json 所在层，至多五层） */
+/** 解析命中后自入口文件上溯定位包目录（package.json 所在层，至多五层）
+ * @param {{ existsSync: (path: string) => boolean }} fs 注入 fs 依赖
+ * @param {string} entry 入口文件绝对路径
+ * @returns {string | undefined}
+ */
 function pkgDirFromEntry(fs, entry) {
   let dir = dirname(entry)
   for (let depth = 0; depth < 5; depth++) {
@@ -319,13 +359,22 @@ function pkgDirFromEntry(fs, entry) {
   return undefined
 }
 
-/** 解析基下的包目录候选（解析基本身已名 node_modules 时不叠层） */
+/** 解析基下的包目录候选（解析基本身已名 node_modules 时不叠层）
+ * @param {string} root 解析基
+ * @param {string} pkg 包名
+ * @returns {string[]}
+ */
 function pkgDirCandidates(root, pkg) {
   const segments = pkg.split('/')
   return basename(root) === 'node_modules' ? [join(root, ...segments)] : [join(root, 'node_modules', ...segments)]
 }
 
-/** ESM-only 解析回落：exports["."] 声明物（import/default 条件）存在性探针 */
+/** ESM-only 解析回落：exports["."] 声明物（import/default 条件）存在性探针
+ * @param {{ existsSync: (path: string) => boolean, readFileSync: (path: string, encoding?: string) => string }} fs 注入 fs 依赖
+ * @param {string} root 解析基
+ * @param {string} pkg 包名
+ * @returns {string | undefined}
+ */
 function esmEntryPkgDir(fs, root, pkg) {
   for (const dir of pkgDirCandidates(root, pkg)) {
     const pkgFile = join(dir, 'package.json')
@@ -379,7 +428,11 @@ export function resolveInstalledPkgDir(deps, resolutionRoots, pkg) {
   return undefined
 }
 
-/** 代际探针解析基：profile 目录解析基 + forge 条目嵌套 node_modules 候选 */
+/** 代际探针解析基：profile 目录解析基 + forge 条目嵌套 node_modules 候选
+ * @param {{ existsSync: (path: string) => boolean }} fs 注入 fs 依赖
+ * @param {string} nodeModules profile 侧 node_modules
+ * @returns {string[]}
+ */
 function generationResolutionRoots(fs, nodeModules) {
   const roots = [dirname(nodeModules)]
   const nested = join(nodeModules, '@dsh-forge', 'forge', 'node_modules')
@@ -401,6 +454,7 @@ export function generationDriftViolations(deps, nodeModules, opts = {}) {
   const { fs } = deps
   const sourceRoot = opts.sourcePluginsRoot ?? deps.pluginsRoot
   const resolutionRoots = generationResolutionRoots(fs, nodeModules)
+  /** @type {{ pkg: string, kind: 'manifest' | 'service-face', detail: string }[]} */
   const violations = []
   for (const pkg of BARE_BUNDLES) {
     const short = pkg.slice('@dsh-forge/'.length)

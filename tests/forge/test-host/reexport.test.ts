@@ -116,3 +116,25 @@ describe('scripts/test-host.mjs 禁区 import', () => {
     expect(mod).not.toMatch(/import\s[^;]*(@dsh-forge\/lib-db|apps\/host)/)
   })
 })
+
+describe('e2e/support 转出层消费者清单 pin（既有消费者零改动锚）', () => {
+  it('引用 forge-combo.js / web-boot-auth.js 的仓内测试文件集合恰好为既有清单', () => {
+    const consumers = collectSources()
+      .filter((rel) => /from\s+'[^']*e2e\/support\/(forge-combo|web-boot-auth)\.js'/.test(readFileSync(join(REPO_ROOT, rel), 'utf8')))
+      .sort()
+    expect(consumers).toEqual([
+      'tests/forge/bundle/support.ts',
+      'tests/forge/forge-desktop-install-minchain/cli-channel.test.ts',
+      'tests/forge/forge-desktop-install-minchain/desktop-anchors.test.ts',
+      'tests/forge/forge-desktop-install-minchain/forge-desktop-install-minchain.spec.ts',
+      'tests/forge/forge-npm-profile-minchain/build-approval.test.ts',
+      'tests/forge/forge-npm-profile-minchain/copy-variant.test.ts',
+      'tests/forge/forge-npm-profile-minchain/forge-npm-profile-minchain.spec.ts',
+      'tests/forge/forge-npm-profile-minchain/generation-drift.test.ts',
+      'tests/forge/forge-npm-profile-minchain/install-source.test.ts',
+      'tests/forge/forge-npm-profile-minchain/runtime-shadow.test.ts',
+      'tests/forge/forge-npm-profile-minchain/web-boot-auth.test.ts',
+      'tests/forge/test-host/reexport.test.ts',
+    ])
+  })
+})

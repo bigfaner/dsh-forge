@@ -8,6 +8,7 @@
     "declaration": false,
     "declarationMap": false,
     "allowJs": true,
+    "checkJs": false,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
@@ -16,6 +17,7 @@
   "files": [
     "../plugins/spec/host/prompt/md-modules.d.ts",
     "../plugins/task-loop/host/prompt/md-modules.d.ts",
-    "../plugins/knowledge/host/prompt/md-modules.d.ts"
+    "../plugins/knowledge/host/prompt/md-modules.d.ts",
+    "../scripts/test-host.mjs"
   ]
 }
