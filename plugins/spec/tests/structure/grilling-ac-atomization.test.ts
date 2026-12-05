@@ -22,7 +22,20 @@ describe("grilling AC 原子化结构 pin（spec §2.6）", () => {
   it("章节与成文门槛指向 Spec 状态段成文规则（技能不复述契约，tiers 含义归总纲）", () => {
     expect(step4).toContain("章节与成文门槛（缺一不成文的清单）见 Spec 状态段成文规则，此处只写怎么写");
     expect(src).not.toContain("ui = 原型走查");
-    expect(src).toContain("对照 Spec 状态段总纲的 tiers 四值定档");
+  });
+
+  it("交付档位定档口径为六值词表，四值旧表述零残留（delivery-tiers-unification）", () => {
+    expect(src).toContain("对照 Spec 状态段总纲的六个交付档位（ui / public-api / internal-api / function / chore / docs）定档");
+    expect(src).not.toContain("tiers 四值");
+    expect(src).not.toContain("ui | api | pure-logic | docs");
+    for (const tier of ["public-api", "internal-api", "function", "chore"]) {
+      expect(src).toContain(tier);
+    }
+  });
+
+  it("成文规则写明判据建议写明验证方式（即判据所属档位）", () => {
+    expect(step4).toContain("每条判据建议写明验证方式");
+    expect(step4).toContain("拆解逐任务定档时取自判据写明的验证方式");
   });
 
   it("写法要点在位：用户旅程以已确认的用例图（mermaid）开头", () => {
