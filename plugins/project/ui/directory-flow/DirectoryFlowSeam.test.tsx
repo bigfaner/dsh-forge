@@ -199,6 +199,70 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
   })
 })
 
+// ── ①b 授权门控（官方 remoteAccess.whenAccess(action, callback) 订阅形） ──
+// bug：授权探针曾写成 `whenAccess(action) === true`——官方 whenAccess 返回 disposer 而非布尔，
+// 授权恒 false → 桌面宿主永远回落内嵌浏览器。正解 = 官方 native picker 同径订阅。
+
+describe('registerDirectoryFlowFace 授权门控（官方 whenAccess 订阅形同径）', () => {
+  type AccessEffect = () => () => void
+  function captureInject(services: Record<string, unknown>) {
+    let injected: Record<string, unknown> | undefined
+    const slots = {
+      inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
+      register: (options: { inject?: () => Record<string, unknown> }) => {
+        injected = options.inject?.()
+        return () => {}
+      },
+    }
+    const ctx: DirectoryFlowFaceCtx = {
+      get: (name) =>
+        name === 'workspaces'
+          ? { list: sourceFake() }
+          : name === 'locale'
+            ? { bind: () => tFake }
+            : services[name],
+    }
+    registerDirectoryFlowFace(ctx, slots)
+    return injected as { channels: () => { authorized: boolean } }
+  }
+
+  it('owner 形态：whenAccess 同步回调（官方 reconcile 立即安装）→ authorized=true', () => {
+    const whenAccess = vi.fn((_action: string, callback: AccessEffect) => {
+      const dispose = callback() // 官方 whenAllowed：allowed 时同步 ctx.effect(callback)
+      return dispose
+    })
+    const { channels } = captureInject({ remoteAccess: { whenAccess } })
+    expect(whenAccess).toHaveBeenCalledTimes(1)
+    expect(whenAccess.mock.calls[0]![0]).toBe('directoryPicker/pick')
+    expect(channels().authorized).toBe(true)
+  })
+
+  it('remote 形态未授权（回调未安装）→ authorized=false；授权到达后翻转 true；撤销后回落 false', () => {
+    let install: AccessEffect | undefined
+    let revoke: (() => void) | undefined
+    const whenAccess = vi.fn((_action: string, callback: AccessEffect) => {
+      install = callback
+      return () => {
+        revoke?.()
+      }
+    })
+    const { channels } = captureInject({ remoteAccess: { whenAccess } })
+    expect(channels().authorized).toBe(false) // fail-closed：未授权不放大
+    revoke = install!()
+    expect(channels().authorized).toBe(true)
+    revoke!()
+    expect(channels().authorized).toBe(false)
+  })
+
+  it('remoteAccess 缺席 / whenAccess 劣形 / 订阅抛错 → authorized=false（fail-soft 不炸装配）', () => {
+    expect(captureInject({}).channels().authorized).toBe(false)
+    expect(captureInject({ remoteAccess: { whenAccess: 'nope' } }).channels().authorized).toBe(false)
+    expect(
+      captureInject({ remoteAccess: { whenAccess: () => { throw new Error('boom') } } }).channels().authorized,
+    ).toBe(false)
+  })
+})
+
 // ── ② 缝组件形态（headless / open 上升沿 / return null） ─────────
 
 describe('DirectoryFlowSeam（headless 占缝——Modal 承载 AddProjectFlow）', () => {

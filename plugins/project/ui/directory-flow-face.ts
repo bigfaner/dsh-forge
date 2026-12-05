@@ -79,20 +79,28 @@ export function registerDirectoryFlowFace(
       makeClient,
       canonicalize: (dirPath) => makeClient().fs.canonicalize(dirPath),
     }
-    // remoteAccess/uiWorkspace 通道现查器（spec sidebar-official-followups Goal 2——可选
-    // 服务消费，AGENTS 1.6：检测永不缓存，每次调用重新现查 + 形状守卫，不进硬 inject 边；
-    // expert-squad uiWorkspaceOf 判例同径）。authorized = remoteAccess.whenAccess(
-    // 'directoryPicker/pick')（官方 native picker 注册门同判据；fail-closed：非 boolean
-    // true 一律未授权——Promise 等劣形不放大为授权）；workspacePicker =
-    // uiWorkspace.pickDirectory 成员访问调用保 receiver（this 不脱绑——bug 9d9d1bd3 同径）。
-    // 缺席/异常 = undefined → 缝组件 browse 回退。
+    // 官方 remoteAccess.whenAccess 订阅（官方 native picker 同径：ctx.remoteAccess.whenAccess(
+    // 'directoryPicker/pick', callback)——callback 在授权期间安装、返回 disposer 于撤销时调用；
+    // 返回值是观察面 disposer 而非布尔）。授权态经闭包位随官方 access 快照翻转（owner 恒
+    // true；remote 按 grant），channels 现查器每次读取该位——不缓存检测、不自造判据。
+    // 订阅 effect 归调用方 ctx 的 fiber（插件卸载级联撤销）；缺席/劣形/抛错 = 未授权。
+    let accessAllowed = false
+    const remoteAccess = ctx.get('remoteAccess') as { whenAccess?: unknown } | undefined
+    const whenAccess = remoteAccess?.whenAccess
+    if (typeof whenAccess === 'function') {
+      try {
+        whenAccess.call(remoteAccess, 'directoryPicker/pick', () => {
+          accessAllowed = true
+          return () => {
+            accessAllowed = false
+          }
+        })
+      } catch {
+        accessAllowed = false // fail-soft：订阅失败 = 未授权（browse 回退，不炸装配）
+      }
+    }
     const channels: NativeChannelsSource = () => {
       try {
-        const remoteAccess = ctx.get('remoteAccess') as { whenAccess?: unknown } | undefined
-        const whenAccess = remoteAccess?.whenAccess
-        const authorized =
-          typeof whenAccess === 'function' &&
-          whenAccess.call(remoteAccess, 'directoryPicker/pick') === true
         const uiWorkspace = ctx.get('uiWorkspace') as { pickDirectory?: unknown } | undefined
         const pickDirectory = uiWorkspace?.pickDirectory
         const workspacePicker =
@@ -100,7 +108,7 @@ export function registerDirectoryFlowFace(
             ? (startDir?: string) =>
                 pickDirectory.call(uiWorkspace, startDir) as Promise<string | null>
             : undefined
-        return { authorized, workspacePicker }
+        return { authorized: accessAllowed, workspacePicker }
       } catch {
         return undefined
       }
