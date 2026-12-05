@@ -24,12 +24,6 @@ export const AC_RESULTS_KEY = "ac_results";
 export const FACETS_KEY = "facets";
 
 /**
- * 集成面结算证据的集成测试命名后缀（测试策略正本：docs/conventions/testing/core.md 分层模型；
- * 退役本体在 delivery-tiers-unification §4「INTEGRATION_TEST_SUFFIX 退役清单」——后置任务收口）。
- */
-export const INTEGRATION_TEST_SUFFIX = ".integration.test.";
-
-/**
  * evidence_json 来源标记键（ac-projection-alignment-and-review §2.3——零表结构改动，
  * 复核追加行的来源落 evidence_json 字段，字段名进 shared 契约常量单源）。
  */

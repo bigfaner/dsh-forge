@@ -132,6 +132,29 @@ function parseTiersJson(raw: string): readonly string[] | undefined {
   return undefined;
 }
 
+/**
+ * evidence_json → 运行期取证的 evidence.tiers 声明投影（fields.runtimeEvidence.tiers——
+ * 缺省组归空；结算未申报 runtimeEvidence / 畸形负载 = 键缺席，读面单点不炸）。
+ */
+function evidenceTiersDeclarationOf(raw: string | null): {
+  readonly integration: readonly string[]
+  readonly unit: readonly string[]
+} | undefined {
+  if (raw === null) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as {
+      fields?: { runtimeEvidence?: { tiers?: { integration?: unknown; unit?: unknown } } };
+    };
+    const tiers = parsed.fields?.runtimeEvidence?.tiers;
+    if (tiers === undefined || typeof tiers !== "object") return undefined;
+    const arr = (v: unknown): readonly string[] =>
+      Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    return { integration: arr(tiers.integration), unit: arr(tiers.unit) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** 容器摘要（slug 化终态——无容器主表，容器 = slug 本身；zero 水化查询）。 */
 export function taskContainerSummary(row: TaskStorageRow): { slug: string } {
   return { slug: row.slug };
@@ -269,6 +292,13 @@ export interface QueryTaskResult {
      * 收口「AC 对账」节同源；全对齐或无定义判据 = 键缺席）。
      */
     unmatchedSettled?: string[];
+    /** 卡的交付档位（task_tasks.tiers——未声明 NULL = 键缺席，lossless 同快照口径） */
+    tiers?: readonly string[];
+    /**
+     * 最新结算 evidence.tiers 声明（fields.runtimeEvidence.tiers——缺省组归空；结算未申报
+     * 运行期取证或畸形负载 = 键缺席）。
+     */
+    evidenceTiers?: { readonly integration: readonly string[]; readonly unit: readonly string[] };
   };
 }
 
@@ -345,6 +375,9 @@ export async function queryTask(deps: TasksVerbDeps, input: {
                 }) === null,
             )
             .map((item) => item.criterion);
+    // 档位回显（delivery-tiers-unification——卡的档位与 evidence.tiers 声明；键缺席 lossless）
+    const cardTiers = row.tiers !== null ? parseTiersJson(row.tiers) : undefined;
+    const evidenceTiers = evidenceTiersDeclarationOf(latest.evidence_json);
     result.latestSettlement = {
       seq: latest.seq,
       result: latest.result,
@@ -355,6 +388,8 @@ export async function queryTask(deps: TasksVerbDeps, input: {
       ),
       createdAt: latest.created_at,
       ...(unmatchedSettled.length > 0 ? { unmatchedSettled } : {}),
+      ...(cardTiers !== undefined ? { tiers: cardTiers } : {}),
+      ...(evidenceTiers !== undefined ? { evidenceTiers } : {}),
     };
   }
 

@@ -203,17 +203,6 @@ function isE2eTier(tier: string): boolean {
   return (E2E_TIERS as readonly string[]).includes(tier);
 }
 
-/** 取证档位（settle.ts 债务卡派生消费——结算门本体已改逐档谓词，此处仅作档位投影保留） */
-export type EvidenceTier = "e2e" | "integration" | "exempt" | "undeclared";
-
-export function evidenceTierOf(faces: readonly string[] | undefined): EvidenceTier {
-  if (faces === undefined) return "undeclared";
-  const normalized = normalizeTiers(faces);
-  if (normalized.some(isE2eTier)) return "e2e"; // 多档从严
-  if (normalized.includes("internal-api")) return "integration";
-  return "exempt";
-}
-
 /**
  * evidence_json 两形聚合（entities.md §3.2 evidence_json 终态）：
  * success = {summary, gates?, files?, fields?}；blocked = {reason 必填, gates?, files?, fields?}。

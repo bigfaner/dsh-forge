@@ -12,10 +12,10 @@
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
 import { noteHostOwnedChild } from "../spawn/job-tree.js";
 import { emitForgeDiag } from "../faces.js";
 import type { ForgeDiagEmitFace, ProjectDirServiceFace } from "../faces.js";
-import { evidenceTierOf } from "../domain/tasks/submit.js";
 import type { TasksService } from "../domain/tasks/service.js";
 import { RESUME_POINTER_FILE } from "../domain/tasks/evidence-pointer.js";
 import type { ContainerRef, TaskRef, TaskSnapshot } from "../domain/tasks/types.js";
@@ -452,15 +452,20 @@ export const gitCommitLanding: CommitLandingVerifier = async (worktreeDir, commi
   return commitBranches.includes(branch) ? { ok: true, branch } : { ok: false, branch, commitBranches };
 };
 
+/** e2e 档判定（六值——ui / public-api；欠账派生与债务卡档位继承只对这两档开放，bug 5e255d63） */
+const isE2eDeliveryTier = (tier: string): boolean => tier === "ui" || tier === "public-api";
+
 /**
  * e2e 取证债欠账任务（改进7）：success 结算携带 evidenceDebt = 实现态部分结算——同容器
  * 自动生成独立 test-run 欠账任务（dependsOn 实现卡 localId，不阻塞源卡——实现卡已
- * completed）。落库失败 fail-soft（diag 告警留痕，不回滚已定结算）。
+ * completed）。`inheritTiers` = 源卡档位过滤出的 e2e 档子集（债务卡只继承 ui /
+ * public-api 档——bug 5e255d63）。落库失败 fail-soft（diag 告警留痕，不回滚已定结算）。
  */
 async function createE2eDebtTask(
   deps: { readonly tasks: TasksService; readonly diag?: ForgeDiagEmitFace },
   ctx: { readonly projectId: string; readonly task: TaskSnapshot },
   debt: { readonly suite: string; readonly specs: readonly string[]; readonly note?: string },
+  inheritTiers: readonly string[],
   e2eBaselineRedCases?: readonly string[],
 ): Promise<DispatchSpawnedResult["evidenceDebt"]> {
   try {
@@ -492,7 +497,7 @@ async function createE2eDebtTask(
       ].join("\n"),
       dependsOn: [ctx.task.localId],
       priority: "P1",
-      ...(ctx.task.tiers !== undefined ? { tiers: ctx.task.tiers } : {}), // 交付档位继承实现卡（结算证据门随卡走）
+      ...(inheritTiers.length > 0 ? { tiers: inheritTiers } : {}), // 只继承源卡的 ui / public-api 档（bug 5e255d63）
       context: { E2E_DEBT_SOURCE: `${ctx.task.slug}/${ctx.task.localId}`, E2E_DEBT_SPECS: specsLine },
     });
     return { taskRef: { slug: added.slug, localId: added.localId }, suite: debt.suite, specs: debt.specs };
@@ -718,20 +723,23 @@ export async function settleWorkerRun(
   }
   const followUp = outcome === "blocked" ? await findFixTaskRef(deps.tasks, ctx.projectId, ctx.task) : undefined;
   // 改进7：实现态部分结算（evidenceDebt 在场）→ 自动生成欠账 test-run 任务（fail-soft）。
-  // 兜底（bug 5e255d63）：源卡为集成面（无 e2e 可观察面）时债务卡按构造不可达——结算面已拒写
-  // 此类申报，此处只兜旁路写入的结算行：跳过派生，diag 留痕。
-  const integrationTier = evidenceTierOf(ctx.task.tiers) === "integration";
-  if (outcome === "success" && submit.evidenceDebt !== undefined && integrationTier) {
+  // 兜底（bug 5e255d63）：欠账只对 ui / public-api 两档开放（结算面已拒其余档申报，此处只兜
+  // 旁路写入的结算行）——源卡归一后不含任何 e2e 档 → 跳过派生，diag 留痕；派生债务卡只继承
+  // 源卡的 ui / public-api 档。未声明档位的存量卡保持既有派生行为（键不继承）。
+  const sourceTiers = ctx.task.tiers === undefined ? undefined : normalizeTiers(ctx.task.tiers);
+  const hasE2eTier = sourceTiers === undefined || sourceTiers.some(isE2eDeliveryTier);
+  if (outcome === "success" && submit.evidenceDebt !== undefined && !hasE2eTier) {
     emitForgeDiag(deps.diag, {
       level: "warn",
       event: "forge-settle",
-      message: `forge settle: e2e debt task not spawned for integration-tier card ${ctx.task.slug}/${ctx.task.localId} (no e2e-observable facet)`,
+      message: `forge settle: e2e debt task not spawned for non-e2e-tier card ${ctx.task.slug}/${ctx.task.localId} (tiers: ${sourceTiers?.join(", ")})`,
       projectId: ctx.projectId,
     });
   }
+  const inheritTiers = sourceTiers?.filter(isE2eDeliveryTier) ?? [];
   const evidenceDebt =
-    outcome === "success" && submit.evidenceDebt !== undefined && !integrationTier
-      ? await createE2eDebtTask({ tasks: deps.tasks, diag: deps.diag }, ctx, submit.evidenceDebt, ctx.e2eBaselineRedCases)
+    outcome === "success" && submit.evidenceDebt !== undefined && hasE2eTier
+      ? await createE2eDebtTask({ tasks: deps.tasks, diag: deps.diag }, ctx, submit.evidenceDebt, inheritTiers, ctx.e2eBaselineRedCases)
       : undefined;
   const pool: PoolSnapshot = poolOf(
     await deps.tasks.taskStats({

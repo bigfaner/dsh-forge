@@ -440,3 +440,48 @@ describe("queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
     expect(q3.latestSettlement).not.toHaveProperty("unmatchedSettled");
   });
 });
+
+describe("queryTask latestSettlement 档位回显（delivery-tiers-unification——卡的档位与 evidence.tiers 声明）", () => {
+  it("latestSettlement 回显卡的 tiers 与结算 evidence.tiers 声明（缺省组归空）；未申报 / 未声明键缺席", async () => {
+    const t = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "T", type: "coding-feature", tiers: ["ui", "internal-api"],
+      acceptanceCriteria: ["判据一"],
+    });
+    await claim();
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
+      gate: { test: true },
+      acceptanceCriteria: [{ criterion: "判据一", met: true }],
+      runtimeEvidence: { face: "ui", artifacts: ["a"], tiers: { integration: ["a"] } },
+    });
+    const q = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId } });
+    expect(q.latestSettlement?.tiers).toEqual(["ui", "internal-api"]);
+    expect(q.latestSettlement?.evidenceTiers).toEqual({ integration: ["a"], unit: [] });
+
+    // 结算未申报 runtimeEvidence → evidenceTiers 键缺席，tiers 仍回显
+    const t2 = await addTask(h.verbDeps, {
+      projectKey: h.projectKey, slug: "alpha", title: "T2", type: "coding-feature", tiers: ["docs"],
+      acceptanceCriteria: ["判据二"],
+    });
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-2", source: { slug: "alpha" } });
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId }, result: "success", summary: "S",
+      gate: { test: true },
+      acceptanceCriteria: [{ criterion: "判据二", met: true }],
+    });
+    const q2 = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t2.localId } });
+    expect(q2.latestSettlement?.tiers).toEqual(["docs"]);
+    expect(q2.latestSettlement).not.toHaveProperty("evidenceTiers");
+
+    // 未声明档位的存量卡（tiers NULL）→ tiers 键缺席（lossless：不落 undefined 键）
+    const id3 = seedTask(h, "alpha", "3.1", { acJson: null });
+    const t3 = { taskId: id3, localId: "3.1" };
+    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: "sess-3", source: { slug: "alpha" } });
+    await submitTask(h.verbDeps, {
+      projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId }, result: "success", summary: "S",
+    });
+    const q3 = await queryTask(h.verbDeps, { projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t3.localId } });
+    expect(q3.latestSettlement).not.toHaveProperty("tiers");
+    expect(q3.latestSettlement).not.toHaveProperty("evidenceTiers");
+  });
+});
