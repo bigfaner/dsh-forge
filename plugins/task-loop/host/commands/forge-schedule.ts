@@ -129,9 +129,42 @@ export function loopRunningRejectionText(slug: string): string {
   return `建链被拒：本会话有任务循环在跑（容器 ${slug}）——请等待当前循环结束后再建链编排`;
 }
 
-/** 建链拒绝回执：已有未结束的编排（AC——回执说明先停止当前编排） */
+/** 建链拒绝回执：已有未结束的编排（AC 三.23——回执附 stop 指引：升版旧链/残态链的收口出口） */
 export function chainOpenRejectionText(chainId: string): string {
-  return `建链被拒：已有未结束的编排链（${chainId}）——请先执行 /forge-schedule stop 停止当前编排`;
+  return `建链被拒：已有未结束的编排链（${chainId}）——请先执行 /forge-schedule stop 停止当前编排；若该编排的节点实际已全部收口，请 /forge-schedule stop 后重新建链`;
+}
+
+/** 链收口补写 stopped 的停止原因（FORGE_SCHEDULE_STOP_REASONS 值域成员——末节点收口/残态闭合共用） */
+export const FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED = "chain-completed";
+
+/** 残态谓词（AC 三.13）：open ∧ done 覆盖 slugs——node-done 全写成功、紧随的 stopped 写失败 */
+function chainFullyDoneOf(state: ForgeScheduleState): boolean {
+  return state.slugs.length > 0 && state.slugs.every((slug) => state.done.includes(slug));
+}
+
+/**
+ * 残态闭合补写（host.md §8——建链径唯一自愈写点）：读到 open ∧ 节点已全部收口时，
+ * 写新链 created 前先补写一条 chainId 为旧链的 stopped（reason=chain-completed）——
+ * 先闭合旧链再开新链是写序约定（先例：后到的 stopped 会按 chainId 不匹配被折叠忽略，
+ * 顺序颠倒折叠语义上也不出错，但写序保证会话日志可读）。补写失败不阻断建链
+ * （appendForgeScheduleEvent 内部 fail-soft 不抛）。调用点与 stateOf 读取在同一同步段
+ * （host.md §9③——复检到两次写入之间不插 await），补写后不重读投影。
+ */
+function closeResidualChainBeforeCreation(deps: ForgeScheduleDeps, session: HandoffSessionFace): void {
+  const handle = deps.chainOf?.();
+  if (handle === undefined) return;
+  let state: ForgeScheduleState;
+  try {
+    state = handle.stateOf(session);
+  } catch {
+    return;
+  }
+  if (!state.open || state.chainId === null || !chainFullyDoneOf(state)) return;
+  appendForgeScheduleEvent(
+    session,
+    { action: "stopped", chainId: state.chainId, slugs: state.slugs, reason: FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED },
+    deps.diag,
+  );
 }
 
 /**
@@ -457,7 +490,9 @@ async function runAdd(
  * 任一命中都不写事件、不 steer、不发起问询）：
  *   1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
  *   2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
- *   3. 投影读出未结束编排（stateOf 现查 open 态）→ 拒绝回执说明先停止当前编排。
+ *   3. 投影读出未结束且节点未全部收口的编排（stateOf 现查）→ 拒绝回执（附 stop 指引，
+ *      AC 三.23）；未结束但节点已全部收口的残态链放行（AC 三.13/14——放行后由写点
+ *      closeResidualChainBeforeCreation 先补写旧链 stopped 再写新链 created）。
  * stateOf 抛错 = error 回执 + warn（无法核实无未结束编排，宁可拒不写）。
  * 会话缺席 = 门放行（后续会话身份校验径兜底报错）。
  */
@@ -492,7 +527,7 @@ function chainCreationGate(
     });
     return { kind: "error", text: CHAIN_CREATION_STATE_READ_FAILED_TEXT };
   }
-  if (state.open && state.chainId !== null) {
+  if (state.open && state.chainId !== null && !chainFullyDoneOf(state)) {
     return { kind: "error", text: chainOpenRejectionText(state.chainId) };
   }
   return undefined;
@@ -572,6 +607,8 @@ export function createForgeScheduleHandler(
         return { kind: "error", text: "编排未创建：agent.steer 面缺席，接力消息无法排入会话" };
       }
       const chainId = crypto.randomUUID();
+      // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
+      closeResidualChainBeforeCreation(deps, session);
       // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
       appendForgeScheduleEvent(session, { action: "created", chainId, slugs: outcome.slugs as readonly [string, ...string[]] }, deps.diag);
       deps.onChainCreated?.(session);
@@ -591,6 +628,8 @@ export function createForgeScheduleHandler(
       return { kind: "error", text: EMPTY_SLUGS_REJECTION_TEXT };
     }
     const chainId = crypto.randomUUID();
+    // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
+    closeResidualChainBeforeCreation(deps, session);
     // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
     appendForgeScheduleEvent(session, { action: "created", chainId, slugs }, deps.diag);
     // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）

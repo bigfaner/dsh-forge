@@ -15,6 +15,7 @@ import {
   CHAIN_CREATION_SEAM_MISSING_TEXT,
   ASK_CHANNEL_MISSING_TEXT,
   chainOpenRejectionText,
+  FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED,
   loopRunningRejectionText,
   createForgeScheduleDefinition,
   createForgeScheduleHandler,
@@ -255,12 +256,15 @@ describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(
-      chainDepsOf({ chainId: "chain-9", slugs: ["alpha", "beta"], open: true }),
+      chainDepsOf({ chainId: "chain-9", slugs: ["alpha", "beta"], done: [], open: true }),
     );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha beta"));
     expect(result.kind).toBe("error");
     expect(result.text).toBe(chainOpenRejectionText("chain-9"));
     expect(result.text).toContain("停止当前编排");
+    // AC 三.23：拒绝回执附 stop 指引（节点已全部收口则 stop 后重新建链）
+    expect(result.text).toContain("节点实际已全部收口");
+    expect(result.text).toContain("/forge-schedule stop");
     expect(appends).toHaveLength(0);
     expect(steered).toHaveLength(0);
   });
@@ -269,11 +273,82 @@ describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(
-      chainDepsOf({ chainId: "chain-9", slugs: ["alpha"], open: false }),
+      chainDepsOf({ chainId: "chain-9", slugs: ["alpha"], done: [], open: false }),
     );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "alpha"));
     expect(result.kind).toBe("success");
     expect(appends).toHaveLength(1);
+    expect(steered).toHaveLength(1);
+  });
+
+  it("残态链（open ∧ done 覆盖 slugs）建链放行：先补写旧链 stopped 再写新链 created（AC 三.14）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf({ chainId: "chain-old", slugs: ["alpha", "beta"], done: ["alpha", "beta"], open: true }),
+    );
+    const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "gamma"));
+    expect(result.kind).toBe("success");
+    // 两次写：第一条 = 旧链 stopped（reason=chain-completed），第二条 = 新链 created——写序约定
+    expect(appends).toHaveLength(2);
+    const stopped = appends[0]!.data as { action: string; chainId: string; slugs: readonly string[]; reason: string };
+    expect(stopped.action).toBe("stopped");
+    expect(stopped.chainId).toBe("chain-old");
+    expect(stopped.slugs).toEqual(["alpha", "beta"]);
+    expect(stopped.reason).toBe(FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED);
+    const created = appends[1]!.data as { action: string; chainId: string; slugs: readonly string[] };
+    expect(created.action).toBe("created");
+    expect(created.chainId).not.toBe("chain-old");
+    expect(created.chainId).toMatch(UUID_RE);
+    expect(created.slugs).toEqual(["gamma"]);
+    expect(steered).toHaveLength(1);
+  });
+
+  it("残态链问询径建链同样放行并补写 stopped（空输入建链同口径）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(
+        { chainId: "chain-old", slugs: ["alpha"], done: ["alpha"], open: true },
+        [],
+        {
+          ask: { ask: async () => ({ answers: [{ id: "forge-schedule-spec-selection", selected: ["beta"] }] }) },
+          specQuestions: {
+            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => null }),
+            checkpoints: { listCheckpoints: async () => [] },
+            resolveProjectKey: () => "proj-key",
+          },
+        } as Partial<ForgeScheduleDeps>,
+      ),
+    );
+    const session = { id: "sess-1", header: { cwd: "Z:/any" }, append: (type: string, data: unknown) => void appends.push({ type, data }) };
+    const result = await handler(invocationOf(agentFace(session, []), ""));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(2);
+    expect((appends[0]!.data as { action: string }).action).toBe("stopped");
+    expect((appends[0]!.data as { chainId: string }).chainId).toBe("chain-old");
+    expect((appends[1]!.data as { action: string }).action).toBe("created");
+  });
+
+  it("残态补写 stopped 失败：新链 created 照常写入（AC 三.15——补写失败不阻断建链）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const steered: unknown[] = [];
+    const session = {
+      id: "sess-1",
+      header: {},
+      append: (type: string, data: unknown) => {
+        if ((data as { action: string }).action === "stopped") throw new Error("append stopped failed");
+        appends.push({ type, data });
+      },
+    };
+    const handler = createForgeScheduleHandler(
+      chainDepsOf({ chainId: "chain-old", slugs: ["alpha"], done: ["alpha"], open: true }),
+    );
+    const result = await handler(invocationOf(agentFace(session, steered), "beta"));
+    expect(result.kind).toBe("success");
+    // stopped 写失败被 fail-soft 吞掉——只剩新链 created
+    expect(appends).toHaveLength(1);
+    expect((appends[0]!.data as { action: string }).action).toBe("created");
+    expect((appends[0]!.data as { slugs: readonly string[] }).slugs).toEqual(["beta"]);
     expect(steered).toHaveLength(1);
   });
 });
@@ -298,7 +373,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(
-      stopDepsOf({ chainId: "chain-1", slugs: ["alpha", "beta"], open: true }),
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha", "beta"], done: [], open: true }),
     );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "stop"));
     expect(result.kind).toBe("success");
@@ -321,7 +396,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(
-      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: false }),
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], done: [], open: false }),
     );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "  STOP  "));
     expect(result.kind).toBe("success");
@@ -333,7 +408,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
   it("投影状态无活跃编排（open=false）：回执说明没有可停止的编排、零事件", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const handler = createForgeScheduleHandler(
-      stopDepsOf({ chainId: null, slugs: [], open: false }),
+      stopDepsOf({ chainId: null, slugs: [], done: [], open: false }),
     );
     const result = await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
     expect(result.kind).toBe("success");
@@ -375,7 +450,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
   it("stop 不触达任务循环停止面：deps 未给任何 driver/stop 面，写入路径只经 session.append（承重用例 11）", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const handler = createForgeScheduleHandler(
-      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: true }),
+      stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], done: [], open: true }),
     );
     // ForgeScheduleDeps 不含任何循环停止依赖——类型面即边界；此处只断言写入行为
     await handler(invocationOf(agentFace(sessionFace(appends), []), "stop"));
@@ -395,7 +470,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
     };
     const handler = createForgeScheduleHandler({
       diag: () => {},
-      chainOf: () => handleOf({ chainId: "chain-9", slugs: ["alpha", "beta"], open: true }),
+      chainOf: () => handleOf({ chainId: "chain-9", slugs: ["alpha", "beta"], done: [], open: true }),
       sessionAnchorOf: () => anchor,
     } as ForgeScheduleDeps);
     const result = await handler(invocationOf(agentFace(undefined, []), "stop"));
@@ -432,7 +507,7 @@ describe("/forge-schedule 占位分支", () => {
     const handler = createForgeScheduleHandler({
       diag: () => {},
       ask: { ask: async () => undefined },
-      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }) }),
     } as ForgeScheduleDeps);
     const result = await handler(invocationOf(agentFace(sessionFace(appends), steered), "  "));
     expect(result.kind).toBe("success");

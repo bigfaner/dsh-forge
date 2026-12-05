@@ -6,7 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import taskLoopPlugin from "../../host/index.js";
 
 /** 期望注册名面（snake_case 单源——与既有 tool 定义 TOOL 常量一致） */
@@ -112,7 +112,8 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     // sessionProjections 注册缝替身（官方缝同语义切片——register 即回就绪句柄；
     // 缺席时建链拒绝门以缝缺席回执报错——forge-schedule-command/7，问询接线用例需缝在场）
     (ctx as Record<string, unknown>).sessionProjections = {
-      register: async () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
+      // 状态形状含 done（state v2——add/remove 读缝消费链内清单与收口清单）
+      register: async () => ({ stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }) }),
     };
     return { ctx, registered, defs, get disposed() { return disposed; }, get commandsFace() { return commandsFace; }, activate: () => pending.forEach((cb) => cb({ commands: commandsFace })) };
   }
@@ -128,6 +129,29 @@ describe("/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     expect((degraded as { kind: string }).kind).toBe("error");
     dispose();
     expect(disposed).toEqual([true, true, true]);
+  });
+
+  it("add/remove 读缝接线冒烟（bare ctx 无 sessionProjections）：缝缺席回执报错、零事件（spec 测试落点表）", async () => {
+    // 投影句柄是 host/index 模块级变量，已被前序用例的注册预置——重置模块注册表后
+    // 动态重取插件模块，取得句柄未就绪的真 bare 态（缝缺席径确定可达）
+    vi.resetModules();
+    const { default: freshTaskLoopPlugin } = await import("../../host/index.js");
+    const { ctx, defs } = fakeCtx(undefined);
+    delete (ctx as Record<string, unknown>).sessionProjections;
+    freshTaskLoopPlugin(ctx, config(home));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const handler = defs.find((d) => d.name === "forge-schedule")!.handler;
+    const appends: { type: string; data: unknown }[] = [];
+    const agent = { session: { id: "s1", header: { cwd: join(home, "plain-cwd") }, append: (t: string, d: unknown) => void appends.push({ type: t, data: d }) } };
+    // add：读缝缺席 = 节点追加失败 error 回执，不问询不写事件
+    const addResult = (await handler({ agent, rawInput: "add" })) as { kind: string; text: string };
+    expect(addResult.kind).toBe("error");
+    expect(addResult.text).toContain("追加");
+    // remove：读缝缺席 = 节点移除失败 error 回执，不问询不写事件
+    const removeResult = (await handler({ agent, rawInput: "remove" })) as { kind: string; text: string };
+    expect(removeResult.kind).toBe("error");
+    expect(removeResult.text).toContain("移除");
+    expect(appends).toHaveLength(0);
   });
 
   it("/run-dag-tasks 带参直通（RED 锚——指令注册缺失定罪）：未知 slug 错误回执非静默 undefined", async () => {
