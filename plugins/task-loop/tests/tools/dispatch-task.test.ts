@@ -8,7 +8,7 @@ import { renderInjection, resetLoopInjectionLog } from "../../host/loop/injectio
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
-import type { ChainGateFace } from "../../host/schedule/chain.js";
+import { chainNotHeadGuidance, chainPrevNotRetroDoneGuidance, chainRemovedFromChainGuidance, type ChainGateFace } from "../../host/schedule/chain.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -352,12 +352,14 @@ describe("dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
 
 // ─────────────────────────── 编排两道门（forge-schedule-command §4——测试策略第 4 类） ───────────────────────────
 
-/** 门面桩：按脚本回放判定（记录调用现场） */
+/** 门面桩：同步判定（签名收窄后门面不再返回 Promise），按脚本回放判定（记录调用现场） */
 function fakeGate(
-  script: { ok: true } | { ok: false; code: "not-head" | "prev-not-retro-done"; message: string; guidance: readonly string[] } = { ok: true },
+  script:
+    | { ok: true }
+    | { ok: false; code: "not-head" | "prev-not-retro-done" | "removed-from-chain"; message: string; guidance: readonly string[] } = { ok: true },
 ): ChainGateFace & { readonly calls: unknown[] } {
   const calls: unknown[] = [];
-  const gate = async (input: unknown) => {
+  const gate = (input: unknown) => {
     calls.push(input);
     return script;
   };
@@ -377,10 +379,10 @@ describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
     expect(gate.calls).toEqual([{ session: undefined, sessionId: "me", projectKey: "pk", slug: SLUG }]);
   });
 
-  it("有活跃编排：非链头容器拒，回执指明当前链头与门① guidance；循环零启动", async () => {
+  it("有活跃编排：非链头容器拒，回执指明当前链头与门① guidance（含 stop 指引）；循环零启动", async () => {
     const starts: unknown[] = [];
     const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
-    const gate = fakeGate({ ok: false, code: "not-head", message: "派发拒绝：beta 不是当前编排链头（链头 alpha）", guidance: ["该容器不是当前编排链头（链头 alpha）——编排推进中，请等待链头完成或 /forge-schedule stop 停止编排"] });
+    const gate = fakeGate({ ok: false, code: "not-head", message: "派发拒绝：beta 不是当前编排链头（链头 alpha）", guidance: [chainNotHeadGuidance("alpha")] });
     const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver, undefined, undefined, gate));
     let message = "";
     try {
@@ -389,16 +391,31 @@ describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
       message = (e as Error).message;
     }
     expect(message).toBe(
-      [
-        "派发拒绝：beta 不是当前编排链头（链头 alpha）",
-        "- 该容器不是当前编排链头（链头 alpha）——编排推进中，请等待链头完成或 /forge-schedule stop 停止编排",
-      ].join("\n"),
+      ["派发拒绝：beta 不是当前编排链头（链头 alpha）", `- ${chainNotHeadGuidance("alpha")}`].join("\n"),
+    );
+    expect(chainNotHeadGuidance("alpha")).toContain("/forge-schedule stop 后重新建链");
+    expect(starts).toEqual([]);
+  });
+
+  it("已移出编排的容器拒，回执指出移出编排并指名当前链头（removed-from-chain guidance 逐字）", async () => {
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const gate = fakeGate({ ok: false, code: "removed-from-chain", message: "派发拒绝：beta 已移出编排", guidance: [chainRemovedFromChainGuidance("alpha")] });
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver, undefined, undefined, gate));
+    let message = "";
+    try {
+      await tool.execute({ slug: "beta" }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      ["派发拒绝：beta 已移出编排", `- ${chainRemovedFromChainGuidance("alpha")}`].join("\n"),
     );
     expect(starts).toEqual([]);
   });
 
-  it("上一节点尚无 retro-done 拒，回执说明上一节点尚未收口（门② guidance 逐字）", async () => {
-    const gate = fakeGate({ ok: false, code: "prev-not-retro-done", message: "派发拒绝：上一节点 alpha 的 retro-done 检查点不在场，下一节点 beta 尚不能启动", guidance: ["上一节点 alpha 的 retro-done 检查点不在场——收口三段完成后编排会自动推进"] });
+  it("上一节点尚未收口拒，回执说明上一节点尚未收口（门② guidance 逐字——不再提检查点）", async () => {
+    const gate = fakeGate({ ok: false, code: "prev-not-retro-done", message: "派发拒绝：上一节点 alpha 尚未收口，下一节点 beta 尚不能启动", guidance: [chainPrevNotRetroDoneGuidance("alpha")] });
     const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver(), undefined, undefined, gate));
     let message = "";
     try {
@@ -406,7 +423,8 @@ describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
     } catch (e) {
       message = (e as Error).message;
     }
-    expect(message).toContain("上一节点 alpha 的 retro-done 检查点不在场——收口三段完成后编排会自动推进");
+    expect(message).toContain("上一节点 alpha 尚未收口——收口三段完成后编排会自动推进");
+    expect(message).not.toContain("检查点");
   });
 
   it("chainGate 缺席 = 门关闭（行为零变化——无活跃编排语义直启）", async () => {

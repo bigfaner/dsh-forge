@@ -275,8 +275,9 @@ export type DispatchTaskToolDeps = {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly loop: LoopToolDeps;
   /**
-   * 编排两道门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
-   * driver.start 前判定（门① 只放行链头 / 门② 上一节点 retro-done 收口）。缺席 = 门
+   * 编排门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
+   * driver.start 前判定（链头放行 / 不在链内 / 上一节点收口门 / 非链头门；同步判定）。
+   * 缺席 = 门
    * 整体关闭（行为零变化）。判定只拦「新容器的新 start」——挂起 resume 与等待处理
    * 登记重开两条既有径在本门之前放行（承重用例 3）；既有 ownerSingleActiveRejection
    * （driver.start owner-active）不动，其拒绝不进任何连续派发失败计数。
@@ -405,7 +406,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
       // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
       if (deps.chainGate !== undefined && awaitingRecord === undefined) {
         const sessionAnchor = (exec.agent as { session?: unknown } | undefined)?.session;
-        const verdict = await deps.chainGate({ session: sessionAnchor, sessionId, projectKey, slug });
+        const verdict = deps.chainGate({ session: sessionAnchor, sessionId, projectKey, slug });
         if (!verdict.ok) rejectionOf(verdict.message, verdict.guidance);
       }
 

@@ -70,7 +70,7 @@ export interface ToolFamilyAssemblyInput {
   readonly services: TaskLoopAssembly;
   readonly ctx: unknown;
   readonly diag: (line: string, level?: "info" | "warn" | "error") => void;
-  /** dispatch_task 编排两道门（forge-schedule-command §4——index.ts 装配闭包注入；缺席 = 门关闭） */
+  /** dispatch_task 编排门（forge-schedule-command §4——index.ts 装配闭包注入，同步判定；缺席 = 门关闭） */
   readonly chainGate?: ChainGateFace;
   /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
   readonly onLoopAbnormalEnd?: LoopDriverDeps["onLoopAbnormalEnd"];

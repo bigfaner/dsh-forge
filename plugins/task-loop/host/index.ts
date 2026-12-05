@@ -317,12 +317,11 @@ export function registerToolFamily(
 ): { dispose: () => void; driver: LoopDriver } {
   const toolsFace = toolsFaceOf(ctx);
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
-  // dispatch_task 编排两道门（forge-schedule-command §4——schedule/chain.ts 工厂）：
-  // 投影句柄读缝现查（forgeScheduleProjectionHandleOf——句柄未就绪/缝缺席 = 门关闭）+
-  // 检查点域服务读面 + 诊断发射缝（ctx.emit 收窄）。注入缺席 = 门关闭行为零变化。
+  // dispatch_task 编排门（forge-schedule-command §4——schedule/chain.ts 工厂）：
+  // 投影句柄读缝现查（forgeScheduleProjectionHandleOf——仅投影缝缺席 = 门关闭；
+  // 完成标记读投影 done，检查点读面不进门）+ 诊断发射缝（ctx.emit 收窄）。
   const chainGate: ChainGateFace = createChainGate({
     chainOf: () => forgeScheduleProjectionHandleOf(),
-    checkpointsOf: () => services.checkpoints,
     ...(createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) !== undefined
       ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
       : {}),
