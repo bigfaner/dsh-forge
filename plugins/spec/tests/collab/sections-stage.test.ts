@@ -65,7 +65,7 @@ describe("renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
 
   it("无锚（起步）→ 文件名部分的分隔符随 md 正本字面（Windows 反斜杠），目录分隔符随基目录写法", () => {
     expect(renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, "/repo/.forge/specs"))
-      .toContain("- 成文位置：/repo/.forge/specs/<slug>\\spec.md");
+      .toContain("- 成文位置：`/repo/.forge/specs/<slug>\\spec.md`");
   });
 
   it("有锚 → 起步规则不注入", () => {
@@ -350,7 +350,7 @@ describe("renderStageSectionInto（waterfall 重渲染——按已 await 的目�
     for (const specsDir of ["Z:\\a\\.forge\\specs", "Z:\\b\\.forge\\specs"]) {
       const assembly = { sections: [{ name: SPEC_STATE_SECTION_NAME, text: makeSpecStageSection(deps).text(context) }] };
       renderStageSectionInto(assembly, deps, context, specsDir);
-      expect(assembly.sections[0]!.text).toContain(`- 成文位置：${specsDir}\\<slug>\\spec.md`);
+      expect(assembly.sections[0]!.text).toContain(`- 成文位置：\`${specsDir}\\<slug>\\spec.md\``);
       expect(assembly.sections[0]!.text).not.toContain("{{");
     }
   });
@@ -450,7 +450,7 @@ describe("makeSpecStageSection（text(context) 求值体——经 effectiveState
       },
     });
     expect(seen).toEqual(["Z:\\project\\demo"]);
-    expect(text).toContain(`- 成文位置：${SPECS_DIR}\\<slug>\\spec.md`);
+    expect(text).toContain(`- 成文位置：\`${SPECS_DIR}\\<slug>\\spec.md\``);
   });
 
   it("有锚协作态 → 段头先出（首行为当前锚 slug），每步经 queryAnchor 现查并透传会话 cwd", () => {

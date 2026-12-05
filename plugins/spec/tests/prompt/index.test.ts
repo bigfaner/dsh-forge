@@ -379,7 +379,7 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 
   it('spec-stage-handoff 15：状态段成文位置为目录查询同源的绝对路径，仅 <slug> 一处占位', async () => {
     const { text } = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\proj\\.forge') }, { active: true, slug: null })
-    expect(text).toContain('- 成文位置：Z:\\proj\\.forge\\specs\\<slug>\\spec.md')
+    expect(text).toContain('- 成文位置：`Z:\\proj\\.forge\\specs\\<slug>\\spec.md`')
     expect(text.split('<slug>')).toHaveLength(2)
     expect(text.replace('<slug>', '')).not.toContain('<')
     expect(text).not.toContain('{{')
@@ -388,7 +388,7 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 
   it('spec-stage-handoff 13：已批准状态段的设计产物路径为 spec 目录下 design 子目录的绝对路径', () => {
     const pure = renderSpecStageSection({ active: true, slug: 'demo-spec' }, { specStatus: 'approved', milestone: null, enteredAt: '2026-12-01T02:20:00.000Z' }, 'Z:\\proj\\.forge\\specs')
-    expect(pure).toContain('- 设计产物放 Z:\\proj\\.forge\\specs\\demo-spec\\design\\，必出 design.md 与对应档位的 usage 文档；其余产物经用户确认后在委派简报里写明')
+    expect(pure).toContain('- 设计产物放 `Z:\\proj\\.forge\\specs\\demo-spec\\design\\`，必出 design.md 与对应档位的 usage 文档；其余产物经用户确认后在委派简报里写明')
     expect(pure).toContain('是否执行任务由用户明确指示')
     expect(pure.endsWith('等用户下令。')).toBe(true)
     expect(pure).not.toContain('<')
@@ -397,8 +397,8 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
   it('目录查询两次返回不同基目录：两次装配各含对应值（现查不缓存）', async () => {
     const first = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\a\\.forge') }, { active: true, slug: null })
     const second = await stageTextAfterWaterfall({ ...resolution, ...anchors('Z:\\b\\.forge') }, { active: true, slug: null })
-    expect(first.text).toContain('- 成文位置：Z:\\a\\.forge\\specs\\<slug>\\spec.md')
-    expect(second.text).toContain('- 成文位置：Z:\\b\\.forge\\specs\\<slug>\\spec.md')
+    expect(first.text).toContain('- 成文位置：`Z:\\a\\.forge\\specs\\<slug>\\spec.md`')
+    expect(second.text).toContain('- 成文位置：`Z:\\b\\.forge\\specs\\<slug>\\spec.md`')
   })
 
   it('目录查询不可用：状态段不出成文位置行 + warn 诊断，不退回相对路径', async () => {
