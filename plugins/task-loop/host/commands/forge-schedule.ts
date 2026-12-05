@@ -79,6 +79,9 @@ export const ADD_NO_SPECS_TEXT =
 /** add 回执：无活跃编排（含已写过 stopped 的幂等径——同一文案说明无可追加对象） */
 export const ADD_NOTHING_ACTIVE_TEXT = "当前没有可追加的编排——没有活跃编排，或编排已经停止";
 
+/** add 回执：编排节点已全部收口（残态视同已结束——没有可追加的编排，不问询不写事件） */
+export const ADD_CHAIN_ALL_DONE_TEXT = "当前没有可追加的编排——编排的节点已全部收口";
+
 /** add 回执：投影读缝缺席（无法读编排状态——诚实降级，零事件） */
 export const ADD_SEAM_MISSING_TEXT = "节点追加失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
 
@@ -348,13 +351,16 @@ async function runRemove(
 }
 
 /**
- * add 分支骨架（不收 slug，一律多选问询；尾随文本在路由处忽略）：
+ * add 分支（不收 slug，一律多选问询；尾随文本在路由处忽略）：
+ * 门序（命中任一不问询、零事件——design host.md §7）：
  *   1. 投影读缝现查（候选过滤需要链内清单）→ 2. 会话锚（缺席 = 无活跃编排回执）→
- *   3. stateOf fail-soft 读取 → 4. 提问通道缺席 error → 5. cwd 解析（建链径鸭子读同形）→
- *   6. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
+ *   3. stateOf fail-soft 读取 → 4. 链未 open → 无活跃编排回执 →
+ *   5. 节点已全部收口（残态视同已结束）→ 无可追加的编排回执 →
+ *   6. 提问通道缺席 error → 7. cwd 解析（建链径鸭子读同形）→
+ *   8. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
  *   排列同建链，追加顺序跟随排列）。
- * 链态门（open / 全部收口 / 候选空回执细化）与写前复检、updated 写入由任务 10/11 在
- * 问询收束后的接续点接入——骨架在收束后 fail-loud 占位回执，零事件、零 steer。
+ * 写前复检（重读 stateOf：链仍 open ∧ 未全部收口 ∧ chainId 一致）与 updated 写入由任务 11
+ * 在问询收束后的接续点接入——骨架在收束后 fail-loud 占位回执，零事件、零 steer。
  */
 async function runAdd(
   deps: ForgeScheduleDeps,
@@ -380,6 +386,12 @@ async function runAdd(
       ...(session !== undefined ? { sessionId: session.id } : {}),
     });
     return { kind: "error", text: ADD_STATE_READ_FAILED_TEXT };
+  }
+  if (!state.open || state.chainId === null) {
+    return { kind: "success", text: ADD_NOTHING_ACTIVE_TEXT };
+  }
+  if (state.slugs.every((slug) => state.done.includes(slug))) {
+    return { kind: "success", text: ADD_CHAIN_ALL_DONE_TEXT };
   }
   if (deps.ask === undefined) {
     return { kind: "error", text: ADD_ASK_CHANNEL_MISSING_TEXT };

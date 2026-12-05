@@ -650,6 +650,76 @@ describe("/forge-schedule remove 分支（多选问询移除）", () => {
   });
 });
 
+// ─────────────────────────── add 的门（AC 一.6/7/8——命中任一不问询、零事件） ───────────────────────────
+
+describe("/forge-schedule add 的链态门", () => {
+  /** 链内清单就绪态：链 [a, b, c] 未收口 */
+  const openState: ForgeScheduleState = { chainId: "chain-r", slugs: ["a", "b", "c"], done: [], open: true };
+
+  /** ask face 桩（记录请求——门命中时 requests 必须为空） */
+  function addAskFace() {
+    const requests: unknown[] = [];
+    return {
+      requests,
+      ask: async (request: unknown) => {
+        requests.push(request);
+        return { answers: [] };
+      },
+    };
+  }
+
+  function addDepsOf(state: ForgeScheduleState, ask: unknown): ForgeScheduleDeps {
+    return chainDepsOf(state, [], { ask }) as ForgeScheduleDeps;
+  }
+
+  function cwdSessionFace(appends: { type: string; data: unknown }[]): unknown {
+    return { id: "sess-1", header: { cwd: "Z:\\ws" }, append: (type: string, data: unknown) => void appends.push({ type, data }) };
+  }
+
+  it("没有未结束的编排：回执说明没有可追加的编排，不问询、零事件（AC 一.6）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace();
+    const stopped: ForgeScheduleState = { ...openState, open: false };
+    const handler = createForgeScheduleHandler(addDepsOf(stopped, ask));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可追加的编排");
+    expect(ask.requests).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
+  it("节点已全部收口（残态）：回执说明没有可追加的编排，不问询、零事件（AC 一.7）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace();
+    const allDone: ForgeScheduleState = { ...openState, done: ["a", "b", "c"] };
+    const handler = createForgeScheduleHandler(addDepsOf(allDone, ask));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可追加的编排");
+    expect(ask.requests).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
+  it("提问通道缺席：error 回执，不问询、零事件（AC 一.8）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const handler = createForgeScheduleHandler(addDepsOf(openState, undefined));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("提问通道缺席");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("门序：链未 open 时提问通道缺席不抢判定——回执说明没有可追加的编排而非报错", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const stopped: ForgeScheduleState = { ...openState, open: false };
+    const handler = createForgeScheduleHandler(addDepsOf(stopped, undefined));
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可追加的编排");
+    expect(appends).toHaveLength(0);
+  });
+});
+
 // ─────────────────────────── add 分支骨架（AC 一.2/3/4/5——门与复检由任务 10/11 接续） ───────────────────────────
 
 describe("/forge-schedule add 分支（多选问询追加——骨架）", () => {
