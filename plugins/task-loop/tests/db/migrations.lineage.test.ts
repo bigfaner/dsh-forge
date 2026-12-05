@@ -1,4 +1,4 @@
-﻿// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
+// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
 // DDL 快照与 entities.md 单源对读——六表列名/序从 entities.md §3 SQL 块逐表解析，
 // 与迁移语句终态逐表逐序比对（列名/约束/索引/触发器全名与 entities 逐字一致；
 // v2 重建步以 task_tasks_new 建表后 RENAME——比对前按换名映射归位终态名）。
