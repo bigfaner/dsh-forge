@@ -1,6 +1,6 @@
-// 归属键真源解析测试（bug b5707fe4——register 委托缝落 core 库后本库行缺席，bugs keyOf
-// 恒抛 ERR_BUG_PROJECT_KEY_REQUIRED 行集恒空）：core 代 projectId 经 registry 官方锚
-// （get(id).path）→ projectKeyOf 派生 + 惰性回写归属行（attachExisting 同语义）。
+// 归属键真源解析测试（bug b5707fe4 派生链，注册真源单源化后 = 插件自有库）：本库行缺席
+// 经 registry 官方锚（get(id).path）→ projectKeyOf 派生 + 惰性回写归属行（attachExisting 同语义）。
+// 零 core 行真值锚——core forgeProjects 服务键不在解析链（AC7）。
 import { describe, expect, it } from 'vitest'
 import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs'
@@ -74,60 +74,16 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     db.db.close()
   })
 
-  it('core 行真值锚：projectId = core randomUUID（≠ workspace id）经 getProject().wsPath 派生成功', async () => {
+  it('AC7：core 形 projectId（本库无行、registry miss）→ null 拒写（锚链唯一 = registry，零 core 行真值锚）', async () => {
     const db = makeDb()
-    // registry 只认 workspace id——core projectId（randomUUID）在 registry 必 MISS
+    // registry 只认 workspace id——core 形 projectId（randomUUID）在 registry 必 MISS；
+    // 修复前该形态经 core 行真值锚（getProject().wsPath）派生——委托缝退役后唯一结果 = null
     const registry = fakeRegistry({ 'reg-ws-1': { path: 'Z:\\other', title: 'other' } })
-    const coreProjects = (): unknown => ({
-      getProject: async (id: string) =>
-        id === 'core-uuid-1'
-          ? { id, workspaceId: 'reg-ws-1', wsPath: 'Z:\\ws\\core-ws', name: 'core-ws' }
-          : null,
-    })
-    const resolve = createProjectKeyResolver({
-      domainDb: db,
-      coreProjects: coreProjects as () => undefined,
-      registry,
-    })
-    const expected = projectKeyOf('Z:\\ws\\core-ws')
-    await expect(resolve('core-uuid-1')).resolves.toBe(expected)
-    // 回写 main 关系行 workspaceId = core 行 workspaceId（关系真值保留）
-    expect(db.repos.workspaces.getMain('core-uuid-1')?.workspaceId).toBe('reg-ws-1')
-    db.db.close()
-  })
-
-  it('core 优先序：core 行命中时不触 registry（锚序 ②→③）', async () => {
-    const db = makeDb()
-    const registry = fakeRegistry({ 'core-uuid-2': { path: 'Z:\\ws\\registry-path', title: 'r' } })
-    const coreProjects = (): unknown => ({
-      getProject: async () => ({ id: 'core-uuid-2', workspaceId: 'reg-x', wsPath: 'Z:\\ws\\core-path', name: 'c' }),
-    })
-    const resolve = createProjectKeyResolver({
-      domainDb: db,
-      coreProjects: coreProjects as () => undefined,
-      registry,
-    })
-    await expect(resolve('core-uuid-2')).resolves.toBe(projectKeyOf('Z:\\ws\\core-path'))
-    expect(registry.getCalls).toEqual([])
-    db.db.close()
-  })
-
-  it('core 抛错 fail-soft → registry 锚接力；双缺 → null', async () => {
-    const db = makeDb()
-    const throwingCore = (): unknown => ({
-      getProject: async () => {
-        throw new Error('core unavailable')
-      },
-    })
-    const registry = fakeRegistry({ 'core-uuid-3': { path: 'Z:\\ws\\fallback', title: '' } })
-    const resolve = createProjectKeyResolver({
-      domainDb: db,
-      coreProjects: throwingCore as () => undefined,
-      registry,
-    })
-    await expect(resolve('core-uuid-3')).resolves.toBe(projectKeyOf('Z:\\ws\\fallback'))
-    const bothAbsent = createProjectKeyResolver({ domainDb: db, coreProjects: () => undefined, registry: fakeRegistry({}) })
-    await expect(bothAbsent('core-uuid-4')).resolves.toBeNull()
+    const resolve = createProjectKeyResolver({ domainDb: db, registry })
+    await expect(resolve('core-uuid-1')).resolves.toBeNull()
+    // 零回写（拒写语义）
+    expect(db.repos.projects.get('core-uuid-1')).toBeUndefined()
+    expect(db.repos.workspaces.getMain('core-uuid-1')).toBeUndefined()
     db.db.close()
   })
 
@@ -173,7 +129,7 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     db.db.close()
   })
 
-  it('集成钉：core 代 projectId 经 resolver 注入 bugs 服务 → registerBug 成功（行集不再恒空）', async () => {
+  it('集成钉：本库无行 projectId 经 resolver 注入 bugs 服务 → registerBug 成功（行集不再恒空）', async () => {
     const db = makeDb()
     const registry = fakeRegistry({ 'ws-core-3': { path: 'Z:\\ws\\beta', title: 'beta' } })
     const notify: string[] = []

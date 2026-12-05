@@ -331,40 +331,37 @@ describe('selfProbeOf（bug a99a7293——官方 gateway 2.x invoke 必携 owner
 })
 
 
-describe('ForgeProjectsRemote.deriveTaskStoreDir（bug 8de6b903——占位端点退役：core forgeProjects 真实现委托）', () => {
-  it('core face 在场（宿主集成态）：委托 core deriveTaskStoreDir，结果逐字直返', async () => {
-    const calls: unknown[] = []
-    const core = {
-      deriveTaskStoreDir: async (q: { readonly workspaceDir: string }) => {
-        calls.push(q)
-        return { dir: 'T:\\tasks\\demo@1a2b3c4d' }
-      },
-    }
-    const svc = new ForgeProjectsRemote(fakeCtx(), { deriveTaskStoreDir: () => core })
-    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\demo@1a2b3c4d' })
-    expect(calls).toEqual([{ workspaceDir: 'Z:\\ws\\demo' }])
+describe('ForgeProjectsRemote.deriveTaskStoreDir（去 core 委托——self-derive 单源实现）', () => {
+  it('selfDerive 在场：端点唯一实现 = self-derive 缝，结果直返（AC10）', async () => {
+    const svc = new ForgeProjectsRemote(fakeCtx(), {
+      selfDerive: () => async (workspaceDir: string) => ({ dir: `T:\\tasks\\self@${workspaceDir.length}` }),
+    })
+    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\self@10' })
   })
 
-  it('core face 缺席（单装态）：typed unavailable 诚实拒绝（语义不变）', async () => {
+  it('selfDerive 缺席：typed unavailable 诚实拒绝（语义不变）', async () => {
     await expect(new ForgeProjectsRemote(fakeCtx(), {}).deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
       unavailableMessage('deriveTaskStoreDir', 'projects'),
     )
   })
 
-  it('core face 劣形（缺 deriveTaskStoreDir 法）：typed unavailable 诚实拒绝', async () => {
-    await expect(new ForgeProjectsRemote(fakeCtx(), { deriveTaskStoreDir: () => ({}) }).deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
-      unavailableMessage('deriveTaskStoreDir', 'projects'),
+  it('AC10：core forgeProjects 服务键在场（ctx 提供 carry deriveTaskStoreDir 的 core face）→ 端点不委托 core', async () => {
+    const ctx = new Context()
+    const coreCalls: string[] = []
+    ctx.provide(
+      'forgeProjects',
+      {
+        deriveTaskStoreDir: async () => {
+          coreCalls.push('deriveTaskStoreDir')
+          return { dir: 'core-dir' }
+        },
+      } as never,
     )
-  })
-
-  it('core face 缺席 + selfDerive 在场（单装态兜底——1.32②）：兜底结果直返 + 降级 diag 留痕', async () => {
-    const diag: string[] = []
-    const svc = new ForgeProjectsRemote(fakeCtx(), {
-      selfDerive: () => async (workspaceDir: string) => ({ dir: `T:\\tasks\\self@${workspaceDir.length}` }),
-      diag: (line) => diag.push(line),
+    const svc = new ForgeProjectsRemote(ctx as unknown as Context, {
+      selfDerive: () => async () => ({ dir: 'self-dir' }),
     })
-    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\self@10' })
-    expect(diag.join('\n')).toContain('self-derive 单装态兜底承接')
+    await expect(svc.deriveTaskStoreDir('Z:\\x')).resolves.toEqual({ dir: 'self-dir' })
+    expect(coreCalls, 'core 服务零消费（委托缝已退役）').toEqual([])
   })
 
   it('派生失败 fail-soft diag emit（host-integration-fixes/1.3）：typed 错误面上抛 + diagEmit event=project-derive-store-dir 断言在座', async () => {
@@ -379,7 +376,7 @@ describe('ForgeProjectsRemote.deriveTaskStoreDir（bug 8de6b903——占位端�
     expect(diagEmit.mock.calls[0]?.[0]?.message).toContain('projects')
   })
 
-  it('selfDerive 兜底失败：typed 错误原样上抛（真失败不遮蔽）+ diagEmit 留痕（携带失败因）', async () => {
+  it('selfDerive 失败：typed 错误原样上抛（真失败不遮蔽）+ diagEmit 留痕（携带失败因）', async () => {
     const diagEmit = vi.fn<(p: { level: string; event: string; message: string }) => void>()
     const svc = new ForgeProjectsRemote(fakeCtx(), {
       selfDerive: () => async () => {
@@ -397,37 +394,11 @@ describe('ForgeProjectsRemote.deriveTaskStoreDir（bug 8de6b903——占位端�
   it('派生成功路径零 diagEmit warn 发射（只留常规 diag 行，不噪声化）', async () => {
     const diagEmit = vi.fn<(p: { level: string; event: string; message: string }) => void>()
     const svc = new ForgeProjectsRemote(fakeCtx(), {
-      deriveTaskStoreDir: () => ({ deriveTaskStoreDir: async () => ({ dir: 'T:\\tasks\\demo@1a2b3c4d' }) }),
+      selfDerive: () => async () => ({ dir: 'T:\\tasks\\demo@1a2b3c4d' }),
       diagEmit,
     })
     await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\demo@1a2b3c4d' })
     expect(diagEmit).not.toHaveBeenCalled()
-  })
-
-  it('core face 在场时 selfDerive 不接管（优先级纪律——集成态派生根与注册闭包不分叉）', async () => {
-    const calls: unknown[] = []
-    const core = { deriveTaskStoreDir: async (q: { readonly workspaceDir: string }) => (calls.push(q), { dir: 'core-dir' }) }
-    const svc = new ForgeProjectsRemote(fakeCtx(), {
-      deriveTaskStoreDir: () => core,
-      selfDerive: () => async () => ({ dir: 'fallback-dir' }),
-    })
-    await expect(svc.deriveTaskStoreDir('Z:\\x')).resolves.toEqual({ dir: 'core-dir' })
-    expect(calls).toHaveLength(1)
-  })
-
-  it('core face 抛错时不落兜底（真失败不遮蔽——bug 8de6b903 教训同径）', async () => {
-    const core = { deriveTaskStoreDir: async () => { throw new Error('tasksHome 未注入') } }
-    const svc = new ForgeProjectsRemote(fakeCtx(), {
-      deriveTaskStoreDir: () => core,
-      selfDerive: () => async () => ({ dir: 'fallback-dir' }),
-    })
-    await expect(svc.deriveTaskStoreDir('Z:\\x')).rejects.toThrow('tasksHome 未注入')
-  })
-
-  it('core 与 selfDerive 双缺：typed unavailable 诚实拒绝（语义不变）', async () => {
-    await expect(new ForgeProjectsRemote(fakeCtx(), {}).deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
-      unavailableMessage('deriveTaskStoreDir', 'projects'),
-    )
   })
 })
 

@@ -1,7 +1,7 @@
 // register.ts 单测（bug 工具族注册缝——评审 B P1-b 覆盖真空补齐 + 审计 M6 归拢键修口，
-// 与 forge-paths.test 同族对称）：① createBugProjectIdResolver 三腿解析（projectKeyOf
-// 派生——worktree cwd 归拢主根键 / main 行 normalizeFsPath 归一匹配 / coreProjects 退路
-// ——全链 miss = undefined）；② registerBugTools 的 ctx.tools.register 缺席 → warn +
+// 与 forge-paths.test 同族对称）：① createBugProjectIdResolver 两腿解析（projectKeyOf
+// 派生——worktree cwd 归拢主根键 / main 行 normalizeFsPath 归一匹配——零 core 退路
+// ；全链 miss = undefined）；② registerBugTools 的 ctx.tools.register 缺席 → warn +
 // no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from "vitest";
@@ -36,16 +36,14 @@ function fakeDb(input: {
 /** porcelain 桩：git worktree list --porcelain 输出形状（主检出行恒先列） */
 const PORCELAIN_WS_FIRST = "worktree X:/ws\n\nworktree X:/ws/.forge/worktrees/wt\n";
 
-describe("createBugProjectIdResolver（三腿解析）", () => {
-  it("腿①：projectKeyOf 派生键 getByKey 命中即返回（不进 core 退路）", async () => {
+describe("createBugProjectIdResolver（两腿解析——零 core 退路）", () => {
+  it("腿①：projectKeyOf 派生键 getByKey 命中即返回", async () => {
     const db = fakeDb({
       byKey: { [projectKeyOf("X:/ws")]: { id: "p-key" } },
       mains: { "p-key": "X:/nowhere" },
     });
-    const coreProjects = vi.fn();
-    const resolve = createBugProjectIdResolver({ db, coreProjects });
+    const resolve = createBugProjectIdResolver({ db });
     await expect(resolve("X:/ws")).resolves.toBe("p-key");
-    expect(coreProjects).not.toHaveBeenCalled();
   });
 
   it("腿①-worktree：marker cwd 归拢主根键命中（审计 M6——porcelain 现查，主根行先列）", async () => {
@@ -93,32 +91,13 @@ describe("createBugProjectIdResolver（三腿解析）", () => {
     await expect(resolve("X:/ws/.forge/worktrees/wt")).resolves.toBe("p-main");
   });
 
-  it("腿③：db 缺席 → coreProjects 退路（listProjects wsPath 归一匹配）", async () => {
-    const resolve = createBugProjectIdResolver({
-      db: undefined,
-      coreProjects: () =>
-        ({
-          listProjects: async () => [{ id: "p-core", wsPath: "X:\\ws\\core" }],
-        }) as never,
-    });
-    await expect(resolve("X:/ws/core/")).resolves.toBe("p-core");
+  it("AC5：db 缺席（旧 core 退路形态）→ undefined（typed 拒的解析半边——零 core 委托）", async () => {
+    const resolve = createBugProjectIdResolver({ db: undefined });
+    await expect(resolve("X:/ws/core/")).resolves.toBeUndefined();
   });
 
-  it("退路 fail-soft：coreProjects 取法抛 → undefined（不外抛）", async () => {
-    const resolve = createBugProjectIdResolver({
-      db: undefined,
-      coreProjects: () => {
-        throw new Error("reflect gate");
-      },
-    });
-    await expect(resolve("X:/ws")).resolves.toBeUndefined();
-  });
-
-  it("全链 miss → undefined（db 无命中 + core 缺席——工具面 typed 拒语义的解析半边）", async () => {
-    const resolve = createBugProjectIdResolver({
-      db: fakeDb({ byKey: {}, mains: {} }),
-      coreProjects: () => undefined,
-    });
+  it("全链 miss → undefined（db 无命中——工具面 typed 拒语义的解析半边）", async () => {
+    const resolve = createBugProjectIdResolver({ db: fakeDb({ byKey: {}, mains: {} }) });
     await expect(resolve("X:/unregistered")).resolves.toBeUndefined();
   });
 });

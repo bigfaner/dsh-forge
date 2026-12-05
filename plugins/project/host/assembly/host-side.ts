@@ -2,24 +2,21 @@
 //（plugin-project 1.17 批二「卸旧装新」：自 apps/host/src/boot/child.ts 513-670 装配段 +
 // apps/host/src/ipc/worktree-identity.ts 运行时等价下沉——装配缝归属插件域，AGENTS 1.3
 // 插件可移植性：宿主只留注册行）。承载三面：
-//   ① GIT_WORKTREE_IDENTITY_SERVICE 注入缝 provide（createWorktreeIdentity——集成层扩展点
-//      实现：归并 resolveProject + worktree_dir 提供者；函数值扩展点不可经 YAML config
-//      承载——cordis ctx 服务面唯一跨插件缝；插件惰性 reflect.get 消费）；
+//   ① GIT_WORKTREE_IDENTITY_SERVICE 注入缝退役：worktree identity 只由插件自注入
+//      （provideWorktreeIdentity 单源——宿主侧装配段不再读取 forgeProjects 服务键、
+//      不再向 identity 缝注入任何数据）；
 //   ② forgeWorktree 桥服务装配（createHostWorktreeRpc——worktree RPC 通道域本体 +
 //      发送拦截装配门 + 建会话 meta.cwd 注入 + 封存判定快照；gitWorktree 能力服务惰性
 //      具名取法——provide 晚于本装配段可达）；
 //   ③ 缺席/失败 = 零装配 fail-soft（通道未注册、拦截不接线——宿主不受影响）。
 // 外部行为不变：装配逻辑逐字自 child.ts 平移（能力解析留痕 8s / 60s 拦截放弃门全保留）。
-import type { ProjectService } from '@dsh-forge/lib-api/dto/project'
 import {
   createHostWorktreeRpc,
-  GIT_WORKTREE_IDENTITY_SERVICE,
   type LiveSessionFace,
   type SessionControllerFace,
   type SessionPersistenceFace,
   type WorktreeRpcService,
 } from '../worktrees/index.js'
-import { createDiagGitIdentityPort, createWorktreeIdentity } from './worktree-identity.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 
 /** cordis ctx 的服务解析窄面（reflect.provide 的逆查询；真 Context.get 结构兼容） */
@@ -70,31 +67,10 @@ export function assembleProjectHostSide(
 ): ProjectHostSideAssembly {
   const ctx = rawCtx as HostSideCtxFace
   const { diag } = deps
-  // worktree-branch-management 1.7 扩展点注入装配：插件行在 profile 树时，把归并实现 +
-  // worktree_dir 提供者注入插件缝服务（函数值扩展点不可经 YAML config 承载——cordis ctx
-  // 服务面唯一跨插件缝；插件惰性 reflect.get 消费，激活早于本 provide 不受阻）。
-  // forgeProjects 缺席 / provide 失败 = 零注入 fail-soft（插件退默认实现 = 独立 worktree 模式）。
-  const servicesFace = ctx as ServiceGetFace
+  // worktree-branch-management 1.7 扩展点注入已退役：identity 单源 = 插件自注入
+  // （provideWorktreeIdentity）——本装配段零 core 服务键读取、零 identity 数据注入。
   try {
-    const forgeProjects = servicesFace.get('forgeProjects') as
-      | Pick<ProjectService, 'listProjects' | 'getProject'>
-      | undefined
-    const provide = (
-      ctx as unknown as { reflect?: { provide?: (name: string, value?: unknown) => unknown } }
-    ).reflect?.provide
-    if (forgeProjects !== undefined && typeof provide === 'function') {
-      provide.call(
-        (ctx as unknown as { reflect: object }).reflect,
-        GIT_WORKTREE_IDENTITY_SERVICE,
-        createWorktreeIdentity(forgeProjects, createDiagGitIdentityPort((line) => diag(line)), (line) => diag(line)),
-      )
-    } else {
-      diag('[git-worktree] forgeProjects 缺席或 reflect.provide 不可用——扩展点零注入（插件退独立模式）')
-    }
-  } catch (cause) {
-    diag(`[git-worktree] 扩展点注入失败（插件退独立模式，宿主不受影响）：${String(cause)}`)
-  }
-  try {
+    const servicesFace = ctx as ServiceGetFace
     // fix-4 具名消费（AGENTS.md Cordis 具名服务取法裁决）：gitWorktree 能力服务经模块
     // 扩充的具名属性取（类型面 = worktrees/index.ts declare module 扩充——type-only
     // 官方包裁决同径）；运行期存在性检查承担 fail-soft（provide 异步晚于本装配段

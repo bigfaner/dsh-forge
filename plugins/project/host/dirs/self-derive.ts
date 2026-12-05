@@ -1,11 +1,9 @@
-// host/dirs · self-derive——deriveTaskStoreDir 单装态自 derivation 兜底缝（plugin-task-loop/1.32②）：
-// core forgeProjects face 缺席的宿主（dsh desktop 单装态）添加项目向导派生行恒 typed unavailable
-// ——本缝在插件内承接同语义动词：tasksHome 两级解析（config.tasksHome > forge 根派生
-// {forgeHome}/projects——§2.4 forge 根单点）+ lib-path 单源算法（deriveTaskStoreDir/classifyRegistrationCollision——core 同链
-// 同语义，零复制）+ 碰撞三态同收口（suspected-move → ERR_SUSPECTED_MOVE typed 拒绝；在册项目
-// 任务库消歧——core verb registeredStoreDirs 同语义，行源 = 插件 project.db）。
-// 优先级纪律（bug 8de6b903 教训——不遮蔽真失败）：core face 在场恒委托 core，本缝只在
-// face 缺席（单装态）被装配侧消费——集成态派生根与注册闭包永不分叉。
+// host/dirs · self-derive——deriveTaskStoreDir 唯一实现缝（plugin-task-loop/1.32② 起源，
+// core 委托缝已退役）：添加项目向导派生行由本缝承接同语义动词：tasksHome 两级解析
+//（config.tasksHome > forge 根派生 {forgeHome}/projects——§2.4 forge 根单点）+ lib-path 单源算法
+//（deriveTaskStoreDir/classifyRegistrationCollision——零复制）+ 碰撞三态同收口（suspected-move →
+// ERR_SUSPECTED_MOVE typed 拒绝；在册项目任务库消歧——行源 = 插件 project.db）。
+// 单源纪律：core forgeProjects 服务键在场也不读——派生实现只在插件自有链。
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { errMessage } from "@dsh-forge/lib-util";
@@ -34,13 +32,13 @@ export interface SelfDeriveDeps {
   readonly tasksHome?: string;
   /** forge 根（resolveForgeHome 产物——缺席 tasksHome 时派生 {forgeHome}/projects） */
   readonly forgeHome?: string;
-  /** 中央在册 ws_path 清单（疑似移动消歧——core registeredStoreDirs 同语义；缺席 = 空集） */
+  /** 中央在册 ws_path 清单（疑似移动消歧；缺席 = 空集） */
   readonly registeredWsPaths?: () => readonly string[] | Promise<readonly string[]>;
   /** 诊断缝（realpath fail-soft 回退留痕——缺席零发射） */
   readonly onDiag?: (payload: { readonly level: "info"; readonly event: string; readonly message: string }) => void;
 }
 
-/** 自 derivation 动词（ForgeProjectsRemote 兜底消费面——core verb DeriveTaskStoreDirRequest 同形） */
+/** 自 derivation 动词（ForgeProjectsRemote deriveTaskStoreDir 端点消费面） */
 export type SelfDeriveVerb = (workspaceDir: string) => Promise<DeriveTaskStoreDirResult>;
 
 /**
@@ -76,7 +74,7 @@ export function createSelfDeriveOf(deps: SelfDeriveDeps): SelfDeriveVerb {
     if (collision.state === "suspected-move") {
       const rows = (await deps.registeredWsPaths?.()) ?? [];
       const registered = new Set(rows.map((ws) => deriveStoreDir(tasksHome, ws)));
-      // 在册项目任务库消歧（core verb 同语义）：existingDir 恰为某在册项目任务库 = 另一条
+      // 在册项目任务库消歧：existingDir 恰为某在册项目任务库 = 另一条
       // 在册工作区非孤儿——放行；孤儿（行源缺席）仍 ERR_SUSPECTED_MOVE typed 拒绝。
       if (!registered.has(collision.data.existingDir)) throw new SelfSuspectedMoveError(collision.data);
     }

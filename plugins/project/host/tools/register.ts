@@ -5,7 +5,7 @@
 import { normalizeFsPath, resolveProjectKey } from "@dsh-forge/lib-path";
 import { spawnGitWorktreePorcelain, type GitPorcelainRunner } from "@dsh-forge/lib-path/project-root";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
-import type { BugsServicePort, ProjectsServicePort } from "@dsh-forge/lib-api/ports";
+import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
 import type { DomainDb } from "../db/connection.js";
 import { createBugTools, type BugToolsDeps } from "./bug-tools.js";
 import type { BugProjectIdResolver } from "./session.js";
@@ -22,17 +22,15 @@ function toolsFaceOf(ctx: unknown): { register?(definition: unknown): () => void
 }
 
 /**
- * cwd → projectId 解析器（bug 工具面路由单源）：
+ * cwd → projectId 解析器（bug 工具面路由单源——零 core 退路：core 服务键在场也不读）：
  * ① own project.db 归拢键派生（lib-path resolveProjectKey 单源——worktree marker cwd
  *    经 porcelain 现查归拢主检出根再派生——审计 M6 修口，worktree 会话不再
  *    miss；git 失败/非本仓清单 = fail-soft 回退 cwd 键 + diag 留痕）；
  * ② own db main 行路径直配（normalizeFsPath 归一比较——主检出行 cwd 直配径）；
- * ③ core forgeProjects 行退路（宿主集成态注册真源在 core 库——listProjects wsPath 匹配）；
  * 全链 miss = undefined（工具面 typed ERR_WORKSPACE_NOT_REGISTERED 自解释拒）。
  */
 export function createBugProjectIdResolver(deps: {
   readonly db: DomainDb | undefined;
-  readonly coreProjects?: () => ProjectsServicePort | undefined;
   readonly gitPorcelain?: GitPorcelainRunner;
   readonly diag?: (line: string, level?: "info" | "warn" | "error") => void;
 }): BugProjectIdResolver {
@@ -60,14 +58,7 @@ export function createBugProjectIdResolver(deps: {
         if (typeof main === "string" && normalizeFsPath(main) === norm) return p.id;
       }
     }
-    try {
-      const core = deps.coreProjects?.();
-      const projects = await core?.listProjects();
-      const hit = projects?.find((p) => typeof p.wsPath === "string" && normalizeFsPath(p.wsPath) === norm);
-      return hit?.id;
-    } catch {
-      return undefined;
-    }
+    return undefined;
   };
 }
 
@@ -107,7 +98,7 @@ export function withUnknownKeyDrop<D extends {
  */
 export function registerBugTools(
   ctx: unknown,
-  deps: { readonly db: DomainDb | undefined; readonly bugs: () => BugsServicePort | undefined; readonly coreProjects?: () => ProjectsServicePort | undefined },
+  deps: { readonly db: DomainDb | undefined; readonly bugs: () => BugsServicePort | undefined },
   diag: (line: string, level?: "info" | "warn" | "error") => void,
 ): { dispose: () => void } {
   const toolsFace = toolsFaceOf(ctx);
@@ -118,7 +109,7 @@ export function registerBugTools(
   }
   const toolDeps: BugToolsDeps = {
     bugs: deps.bugs,
-    resolveProjectId: createBugProjectIdResolver({ db: deps.db, coreProjects: deps.coreProjects, diag }),
+    resolveProjectId: createBugProjectIdResolver({ db: deps.db, diag }),
   };
   const tools: readonly ToolDefinition[] = createBugTools(toolDeps);
   const disposers: (() => void)[] = [];

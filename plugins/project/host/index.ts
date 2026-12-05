@@ -94,7 +94,7 @@ declare module "@deepseek-ai/cordis" {
 
 /** bugs 常驻 provider 依赖缝（归属键派生 + git cwd——装配期由宿主/组合器注入） */
 export interface BugsResidentDeps {
-  /** b5707fe4：支持异步派生——core 代 projectId 经 registry 官方锚兜底链（project-key.ts） */
+  /** b5707fe4：支持异步派生——归属键经 registry 官方锚兜底链（project-key.ts） */
   readonly resolveProjectKey: (projectId: string) => Promise<string | null> | string | null;
   readonly resolveMainPath: (projectId: string) => string;
 }
@@ -228,38 +228,12 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     }
   };
 
-  // 宿主集成态 core forgeProjects 服务惰性取法（bug 33aec906——host 半常驻 provider 的
-  // 运营真源单源化）：core 行（dsh-forge-core 单 SQLite 句柄）provide ctx.forgeProjects，
-  // 项目注册通道（forge:projects/register）落 core 库——host 半自建 {DSH_HOME} project.db
-  // 与之分裂时 identity/清单读空库恒兜底签名。形状校验防御读取（AGENTS 1.6 检测永不
-  // 缓存：逐调用现查；缺席/劣形 = undefined → 自建库投影退路）。
-  const coreProjectsOf = (): ProjectsServicePort | undefined => {
-    try {
-      const raw: unknown = face.reflect?.get?.("forgeProjects");
-      if (raw === null || typeof raw !== "object") return undefined;
-      const candidate = raw as ProjectsServicePort;
-      // fix-2：善后链委托动词在场校验（旧 core 无 findProjectIdByWorkspace/deleteProject
-      // —— 劣形 = undefined 退自有 repo 分表，单装态语义零变化）
-      return (
-        typeof candidate.listProjects === "function" &&
-        typeof candidate.registerProject === "function" &&
-        typeof candidate.findProjectIdByWorkspace === "function" &&
-        typeof candidate.deleteProject === "function"
-          ? candidate
-          : undefined
-      );
-    } catch {
-      return undefined;
-    }
-  };
-
-  // identity 扩展点自注入（单装形态——「宿主注入 provider」的注入者即包自身装配，读
+  // identity 扩展点自注入（单源——「宿主注入 provider」的注入者即包自身装配，读
   // 自身 project.db 关系表）。worktrees 域扩展点解析链（resolveExtensionPoints）消费
   // forgeWorktreeIdentity 服务缝——单装无 boot/child.ts 注入装配时恒退默认 provider
-  // （resolveProject 恒 null → list isGit:false）。forge 宿主侧（assembly/host-side.ts
-  // runProfile 后 provide 同键）后注入即覆写——两侧同源 project.db 行集语义等价。
+  // （resolveProject 恒 null → list isGit:false）。
   // db 缺席 = 零 provide（worktrees 退独立模式默认扩展点）。
-  provideWorktreeIdentity(face, domainDb, config, defaultRegistry(), diag, coreProjectsOf);
+  provideWorktreeIdentity(face, domainDb, config, defaultRegistry(), diag);
 
   // workspace 域 domain/changed 事件跟随（sidebar-official Goal 4——官方删除 → 级联删
   // projects 行；与官方插件同 cordis 事件总线，随插件 fiber 级联卸载）。db 缺席 = 零订阅。
@@ -280,10 +254,6 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
             diagEmit?.(payload);
           },
           registry: followRegistry,
-          // fix-2 善后链委托缝：core forgeProjects 服务惰性现查（集成态 deleted/put 两径
-          // 经 ctx.forgeProjects 服务键委托 core projects 表真源——共库≠同表收口，bug
-          // 7b50891f；缺席 = 单装态自有 repo 分表径，AGENTS 1.6 检测永不缓存）。
-          coreProjects: coreProjectsOf,
           // Goal 4 级联真删（bug 702f9f11）：worktree 成员 workspace 删除 → git worktree
           // remove（非 force）。Git 执行面 = worktrees 域既有 worktree-ops.deleteWorktree
           // （结构化 argv、显式 cwd、超时，禁 shell）；惰性现查闭包（AGENTS 1.6 禁 memoize）。
@@ -364,7 +334,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           }),
       worktrees: worktreesResident,
       // bug be41552e：归属缝常驻工厂——worktree 归并实现以 forgeWorktreeIdentity 服务缝
-      // provide（provideWorktreeIdentity 自注入 / 宿主侧后注入覆写），此处惰性现查接入
+      // provide（provideWorktreeIdentity 自注入），此处惰性现查接入
       // forge.projectResolution（形状与 ProjectResolutionPort 同一）；服务缺席 = undefined
       //（resolveProvider 退兜底——独立模式 resolveProject 恒 null 语义不变）。此前本缝无
       // 常驻工厂恒兜底：提示段目录事实在 worktree 会话判「未归属项目」退相对根记法。
@@ -376,12 +346,9 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           return undefined
         }
       },
-      // projects 常驻真源现查（bug 33aec906）：core 服务在场（宿主集成态）即委托——
-      // registration 运营真源单源；自建库投影退路（单装态 db 在场）；双缺 = undefined
+      // projects 常驻真源（单源）：自有库投影（db 在场）；db 缺 = undefined
       // （resolveProvider 劣形②退兜底 stub——独立模式语义不变）。
       projects: (): ProjectsServicePort | undefined => {
-        const core = coreProjectsOf();
-        if (core !== undefined) return core;
         if (db === undefined) return undefined;
         return createProjectsServicePort({
           domainDb: db,
@@ -397,13 +364,12 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
     if (db === undefined) return base;
     // bugs 依赖兜底接真实现——config.bugsDeps 缺席时自 project.db 派生（归属键 = projects
     // 行 project_key；主路径 = workspaces main 行 ws_path），不退空实现。
-    // b5707fe4：归属键真源解析链（bugs/project-key.ts）——本库行缺席（register 委托缝落
-    // core 库）时经 registry 官方锚 get(projectId).path 派生 project_key 并惰性回写归属行；
+    // b5707fe4：归属键真源解析链（assembly/project-key.ts）——本库行缺席时经 registry
+    // 官方锚 get(projectId).path 派生 project_key 并惰性回写归属行；
     // registry try/catch fail-soft，派生失败 null（I5 拒写语义不变）。
     const bugsDeps = config.bugsDeps ?? {
       resolveProjectKey: createProjectKeyResolver({
         domainDb: db,
-        coreProjects: coreProjectsOf,
         registry: (config.registry ?? defaultRegistry()) as OfficialRegistryFace | undefined,
         onDiag: (payload) => diag(`[project-bugs] ${payload.level}: ${payload.message}`),
       }),
@@ -435,7 +401,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   const bugsProvider = deps.bugs;
   const disposeBugTools =
     domainDb !== undefined && typeof bugsProvider === "function"
-      ? registerBugTools(face, { db: domainDb, bugs: bugsProvider, coreProjects: coreProjectsOf }, (line, level) => diag(line, level)).dispose
+      ? registerBugTools(face, { db: domainDb, bugs: bugsProvider }, (line, level) => diag(line, level)).dispose
       : undefined;
   // Typert 遥控器注册（官方 UI 数据第一等通道——控制器注册进根 ctx；诊断 emit 桥接
   // diagEmit 已在装配前段构建——forge 根降级/声明拉取降级/Typert 共消费）。
@@ -444,13 +410,8 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
       projects: deps.projects,
       bugs: deps.bugs,
       worktrees: worktreesSvcOnceOf(worktreesResident),
-      // bug 8de6b903：派生行第六法真实现委托缝——core forgeProjects 现查（缺席 = 单装态
-      // selfDerive 兜底；检测永不缓存，调用期求值——AGENTS §1.6 同先例形制）
-      deriveTaskStoreDir: () => face.reflect?.get?.("forgeProjects"),
-      // 1.32②：单装态派生行兜底（dsh desktop 添加项目向导不再恒 unavailable）——
-      // self-derive 缝：config.tasksHome > forge 根派生 {forgeHome}/projects 两级根 +
-      // lib-path 单源算法 + 碰撞三态同收口（行源 = 插件 project.db 在册 ws_path——core
-      // registeredStoreDirs 同语义）。
+      // 1.32②：派生行（dsh desktop 添加项目向导）——self-derive 缝：config.tasksHome > forge 根派生 {forgeHome}/projects 两级根 +
+      // lib-path 单源算法 + 碰撞三态同收口（行源 = 插件 project.db 在册 ws_path）。
       selfDerive: () =>
         createSelfDeriveOf({
           tasksHome: config.tasksHome,
@@ -498,7 +459,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
         reflectOf: () => face.reflect as unknown as ReflectDeclarePullFace | undefined,
         onDeclareDiag: declareDiag,
       }),
-      resolveProjectId: createBugProjectIdResolver({ db: domainDb, coreProjects: coreProjectsOf }),
+      resolveProjectId: createBugProjectIdResolver({ db: domainDb }),
     },
     (line, level) => diag(line, level),
   );
@@ -641,15 +602,14 @@ function rootServiceOf(face: ProjectPluginCtx): (name: string) => unknown {
   };
 }
 
-/** identity 扩展点自注入（bug 33aec906 双源现查：core 服务优先——宿主集成态真源；
- *  自建库投影退路（单装态）；双缺 = 零 provide——fail-soft 退独立模式，不炸装配） */
+/** identity 扩展点自注入（单源：读自身 project.db 关系表——db 缺席 = 零 provide，
+ *  fail-soft 退独立模式，不炸装配） */
 function provideWorktreeIdentity(
   face: ProjectPluginCtx,
   domainDb: ReturnType<typeof openProjectsDomainDb> | undefined,
   config: ProjectHostConfig,
   registry: RegistryFace | undefined,
   diag: SeamDiag,
-  coreProjectsOf: () => ProjectsServicePort | undefined,
 ): void {
   const ownPort =
     domainDb === undefined
@@ -661,12 +621,10 @@ function provideWorktreeIdentity(
           tasksHome: config.tasksHome,
           onDiag: undefined,
         });
-  if (ownPort === undefined && coreProjectsOf() === undefined) return;
-  // 惰性双源 face（逐调用现查——core 服务装载晚于本装配段亦可达）：core 服务优先，
-  // 自建库投影退路；双缺 = 空读 face（fail-soft——identity 归并恒 null 同独立模式）。
+  if (ownPort === undefined) return;
   const identityFace: ForgeProjectsIdentityFace = {
-    listProjects: async () => (coreProjectsOf() ?? ownPort ?? emptyProjectsFace()).listProjects(),
-    getProject: async (id: string) => (coreProjectsOf() ?? ownPort ?? emptyProjectsFace()).getProject(id),
+    listProjects: async () => ownPort.listProjects(),
+    getProject: async (id: string) => ownPort.getProject(id),
   };
   const provide = (face as { provide?: (name: string, value?: unknown) => unknown }).provide;
   if (typeof provide !== "function") return;
@@ -675,14 +633,6 @@ function provideWorktreeIdentity(
   } catch (cause) {
     diag(`[project-seams] forgeWorktreeIdentity 自注入失败（fail-soft 退独立模式）：${String(cause)}`);
   }
-}
-
-/** 空读 projects face（双源全缺的 fail-soft 形态——identity 归并恒 null 同独立模式语义） */
-function emptyProjectsFace(): ForgeProjectsIdentityFace {
-  return {
-    listProjects: async () => [],
-    getProject: async () => null,
-  };
 }
 
 /** Typert worktrees 遥控器数据源 = 常驻 Port 投影（与 forge.worktrees 缝同实例同语义） */

@@ -180,7 +180,7 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
     }
     const ctx = {
       gitWorktree: capability,
-      get: (name: string) => (name === 'forgeProjects' ? undefined : undefined),
+      get: () => undefined,
       reflect: { provide: () => undefined },
       on: () => () => {},
       emit: () => {},

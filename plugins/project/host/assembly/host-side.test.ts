@@ -206,15 +206,15 @@ describe('1.17 批二 host-side 装配段（child.ts 513-670 平移面）', () =
     bindDriftDiag: () => {},
   })
 
-  it('forgeProjects 缺席 → 扩展点零注入 + 能力未解析 = 拦截零装配（fail-soft 不抛；桥服务壳恒在场同 host-assembly 契约）', () => {
+  it('core 键缺席形态（零读取）→ 拦截零装配面 fail-soft 不抛；桥服务壳恒在场同 host-assembly 契约', () => {
     const diagLines: string[] = []
     const assembled = assembleProjectHostSide({ get: () => undefined }, { ...noDeps(), diag: (l) => diagLines.push(l) })
     expect(typeof assembled.service).toBe('object') // 服务壳恒装配（能力解析门内恒独立模式面）
     expect(typeof assembled.revokeSendGuard).toBe('function') // 拦截未安装 = no-op 撤销缝
-    expect(diagLines.some((l) => l.includes('扩展点零注入'))).toBe(true)
+    expect(diagLines.some((l) => l.includes('扩展点零注入'))).toBe(false)
   })
 
-  it('扩展点 provide 装配：forgeProjects 在场 + reflect.provide 在场 → identity 服务入缝', () => {
+  it('AC11：forgeProjects 服务键在场 → 装配段零 identity 注入（identity 单源 = 插件自注入，core 数据不进缝）', () => {
     const provided: Record<string, unknown> = {}
     const ctx = {
       get: (name: string) => (name === 'forgeProjects' ? stubProjects([{ id: 'p-main', wsPath: REPO }]) : undefined),
@@ -222,7 +222,7 @@ describe('1.17 批二 host-side 装配段（child.ts 513-670 平移面）', () =
       on: () => () => {},
     }
     const assembled = assembleProjectHostSide(ctx, noDeps())
-    expect(provided['forgeWorktreeIdentity']).toBeDefined()
+    expect(provided['forgeWorktreeIdentity']).toBeUndefined()
     expect(typeof assembled.service).toBe('object')
   })
 })

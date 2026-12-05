@@ -50,9 +50,7 @@ export interface ForgeTypertDeps {
   readonly projects?: () => ProjectsServicePort | undefined;
   readonly bugs?: () => BugsServicePort | undefined;
   readonly worktrees?: () => WorktreeRpcService | undefined;
-  /** core forgeProjects 服务（deriveTaskStoreDir 第六法真实现）——在场恒优先委托（bug 8de6b903 委托缝） */
-  readonly deriveTaskStoreDir?: LazyDomainService;
-  /** 单装态自 derivation 兜底（core face 缺席 = 插件自链——self-derive 缝；双缺 = typed unavailable） */
+  /** 单装态自 derivation 兜底（self-derive 缝——派生行唯一实现；tasksHome 双缺 = typed unavailable） */
   readonly selfDerive?: LazyDomainService;
   /** workspaceRoot 解析缝（projectId → 工作区根——fix-1 插件自装配：官方宿主工作区面，零 core face），缺席 typed unavailable */
   readonly dirsWorkspaceRoot?: LazyDomainService;
@@ -103,17 +101,13 @@ function messageOf(cause: unknown): string {
 /** forgeProjects namespace 控制器（serviceKey = forgeProjectsController——官方 settingsController 同型） */
 export class ForgeProjectsRemote extends TypertRemoteService {
   private readonly port: () => ProjectsServicePort | undefined;
-  private readonly derive: LazyDomainService;
   private readonly selfDerive: LazyDomainService;
-  private readonly diag: ((line: string) => void) | undefined;
   private readonly diagEmit: ForgeTypertDeps["diagEmit"];
 
   constructor(ctx: Context, deps: ForgeTypertDeps) {
     super(ctx, "forgeProjectsController", { namespace: "forgeProjects" });
     this.port = deps.projects ?? (() => undefined);
-    this.derive = deps.deriveTaskStoreDir ?? (() => undefined);
     this.selfDerive = deps.selfDerive ?? (() => undefined);
-    this.diag = deps.diag;
     this.diagEmit = deps.diagEmit;
   }
 
@@ -140,11 +134,10 @@ export class ForgeProjectsRemote extends TypertRemoteService {
   }
 
   /**
-   * 任务库派生行（lib-path 单源真派生端点——占位已退役）：core face 在场（宿主集成态）
-   * 恒委托 core（bug 8de6b903——不遮蔽真失败纪律，集成态派生根与注册闭包同 core 单源
-   * 不分叉）；core face 缺席/劣形（单装态）= selfDerive 插件自链兜底（1.32②——tasksHome
-   * 两级解析与官方 forge.project_home 锚同口径：config.tasksHome > forge 根派生
-   * {forgeHome}/projects）；兜底亦缺席 = typed unavailable 诚实拒绝。
+   * 任务库派生行（lib-path 单源真派生端点——唯一实现 self-derive 缝）：selfDerive
+   * 插件自链（1.32②——tasksHome 两级解析与官方 forge.project_home 锚同口径：
+   * config.tasksHome > forge 根派生 {forgeHome}/projects）；缺席 = typed unavailable
+   * 诚实拒绝。零 core 委托缝——core 服务键在场也不读。
    * 派生失败 fail-soft 观测面（AGENTS §7）：typed 错误原样上抛（UI 派生行降级「—」）+
    * diagEmit event=project-derive-store-dir 留痕——失败不静默，成功路径零发射。
    */
@@ -152,15 +145,8 @@ export class ForgeProjectsRemote extends TypertRemoteService {
   async deriveTaskStoreDir(workspaceDir: string, signal?: AbortSignal): Promise<DeriveTaskStoreDirResult> {
     signal?.throwIfAborted();
     try {
-      const face = this.derive() as
-        | { deriveTaskStoreDir?: (q: { workspaceDir: string }) => Promise<DeriveTaskStoreDirResult> }
-        | undefined;
-      if (face !== undefined && typeof face.deriveTaskStoreDir === "function") {
-        return await face.deriveTaskStoreDir({ workspaceDir });
-      }
       const fallback = this.selfDerive() as ((workspaceDir: string) => Promise<DeriveTaskStoreDirResult>) | undefined;
       if (fallback === undefined) throw unavailable("deriveTaskStoreDir", "projects");
-      this.diag?.("[project-typert] deriveTaskStoreDir core face 缺席——self-derive 单装态兜底承接");
       return await fallback(workspaceDir);
     } catch (cause) {
       this.diagEmit?.({

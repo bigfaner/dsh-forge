@@ -10,9 +10,12 @@ import { describe, expect, it, vi } from "vitest";
 import { ToolArgsError, type ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
+import { projectKeyOf } from "@dsh-forge/lib-path";
 import type { ForgeDirDeclaration, ForgeDirSources } from "@dsh-forge/lib-path";
 import { FORGE_DIRS_BASE_DECLARATION, collectDeclaredDirKeys, mergeDeclarations, type ReflectDeclarePullFace } from "../dirs/anchors.js";
 import { PROJECT_DIRS_DECLARATION } from "../dirs/project-entries.js";
+import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from "../db/connection.js";
+import { createBugProjectIdResolver } from "./register.js";
 import {
   ForgeDirPathInvalidError,
   createForgeDirsTool,
@@ -527,5 +530,58 @@ describe("createForgePathsToolFace（装配闭包）", () => {
     const face = createForgePathsToolFace({ anchorsOf: async () => SOURCES, reflectOf: () => undefined, onDeclareDiag });
     expect(face.declarations()).toEqual(mergeDeclarations([]));
     expect(onDeclareDiag).not.toHaveBeenCalled();
+  });
+});
+
+describe("forge_paths projectId 解析（去 core 退路——AC9）", () => {
+  const OWN_WS = "X:\\ws\\own";
+  const EXEC_OWN = { agent: { session: { id: "s-9", header: { cwd: "X:/ws/own" } } } };
+
+  /** 自有库行集（真实 SQLite :memory:——projects 行 + main 关系行） */
+  function ownDb(): DomainDb {
+    const db = openDomainDb(".", { prefix: PROJECT_DB_PREFIX, file: ":memory:" });
+    const stamp = "2026-01-01T00:00:00.000Z";
+    db.repos.projects.insert({
+      id: "p-own",
+      projectKey: projectKeyOf(OWN_WS),
+      title: "own",
+      forgeDir: OWN_WS,
+      forgeDirExternal: false,
+      worktreeDir: "",
+      sortOrder: null,
+      archived: false,
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    db.repos.workspaces.insert({
+      id: null,
+      projectId: "p-own",
+      workspaceId: "ws-own",
+      wsPath: OWN_WS,
+      memberRole: "main",
+      boundAt: stamp,
+      createdAt: stamp,
+    });
+    return db;
+  }
+
+  it("forge_resolve_path 经真实解析器命中自有库行（projectId 收自有库 id——core 不在链上）", async () => {
+    const db = ownDb();
+    try {
+      const anchorsOf = vi.fn(async () => SOURCES);
+      const face: ForgePathsToolFace = { anchorsOf, declarations: () => mergeDeclarations([]) };
+      const tool = createForgeDirsTool(face, createBugProjectIdResolver({ db, gitPorcelain: () => "" }));
+      const value = (await tool.execute({ dirKey: "forge.home" }, EXEC_OWN)) as { ok: boolean };
+      expect(value.ok).toBe(true);
+      expect(value).toMatchObject({ paths: [{ dirKey: "forge.home" }] });
+      expect(anchorsOf, "projectId = 自有库行 id（零 core 退路）").toHaveBeenCalledWith("p-own");
+    } finally {
+      db.db.close();
+    }
+  });
+
+  it("db 缺席（旧 core 退路形态）→ typed ERR_WORKSPACE_NOT_REGISTERED（解析器 undefined，零 core 委托）", async () => {
+    const tool = createForgeDirsTool(faceOf(), createBugProjectIdResolver({ db: undefined }));
+    await expect(tool.execute({ dirKey: "forge.home" }, EXEC_OWN)).rejects.toThrow(/not bound to a registered project/);
   });
 });

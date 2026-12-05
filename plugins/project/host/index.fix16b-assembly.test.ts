@@ -1,20 +1,17 @@
-// fix-16b RED 锚（bug 33aec906——1.40 e2e 实证残余，w141-probe + project.db/state.db 双库直查）：
-//   宿主集成装配态（core forgeProjects 具名服务在场——单 SQLite 句柄真源）下，host 半
-//   projects/worktrees 常驻 provider 须消费真实 core 服务（真实服务非兜底）：
-//   ① projects 缝 registerProject 委托 core 服务（registration 落 core 行集——非自建空库）；
-//   ② worktrees 缝 list 对真 git 仓（core 行集登记）返回 isGit:true + 主树 entry——
-//     非恒兜底签名 {isGit:false,entries:[]}。
-// 修复前形态（bug 在场）：main 半自开 {DSH_HOME}/forge/db/project/project.db（运营真源
-//   在 core 库——两库分裂），identity resolveProject 读空库恒 null → list 恒兜底签名。
+// 去 core 委托集成测试（plugin-core-projects-delegation-retirement Goal 1 AC2/AC3/AC1）：
+//   core forgeProjects 服务键在场（宿主集成态形状复现——integratedCtx reflect.get 可读）
+//   下，host 半 projects/identity 数据源单源插件自有库（真实 SQLite——{DSH_HOME} project.db），
+//   core 服务桩零调用（投毒桩：任何动词触达即红）。旧形态（bug 33aec906 家族，core 委托
+//   RED 锚）已退役——本文件翻转为「core 在场仍走自有库」绿锚。
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import type { SeamCtxFace } from './assembly/seams.js'
 import { injectProjectSeam, PROJECT_SEAM_KEYS, stubProjectsService } from './assembly/seams.js'
-import type { Project, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import { openDomainDb } from './db/connection.js'
 import projectPlugin from './index.js'
 
 /** fake registry（同形 OfficialRegistryFace——Map 承载，fix8 同款） */
@@ -38,45 +35,28 @@ function fakeRegistry(): OfficialRegistryFace {
   }
 }
 
-/** core forgeProjects 服务桩（宿主集成态真源——内存行集 + register 委托计数） */
-function coreProjectsStub(): {
-  face: {
-    listProjects(): Promise<ProjectSummary[]>
-    getProject(id: string): Promise<Project | null>
-    registerProject(input: { workspaceDir: string; name: string; forgeDir?: string }): Promise<{ projectId: string; workspaceId: string; attachedToExisting: boolean }>
+/** core forgeProjects 投毒桩（core 键在场形状 + 任何消费即留痕——零消费判据面） */
+function poisonedCoreProjects(): { calls: string[]; face: Record<string, () => Promise<never>> } {
+  const calls: string[] = []
+  const poison = (verb: string): (() => Promise<never>) => async (): Promise<never> => {
+    calls.push(verb)
+    throw new Error(`core forgeProjects 服务被消费：${verb}（去 core 委托退役违例）`)
   }
-  registerCalls: number
-} {
-  const rows: ProjectSummary[] = []
-  const state = {
-    registerCalls: 0,
+  return {
+    calls,
     face: {
-      listProjects: async (): Promise<ProjectSummary[]> => [...rows],
-      getProject: async (id: string): Promise<Project | null> =>
-        rows.find((r) => r.id === id) !== undefined
-          ? ({ ...rows.find((r) => r.id === id), worktreeDir: undefined } as Project)
-          : null,
-      registerProject: async (input: { workspaceDir: string; name: string }): Promise<{ projectId: string; workspaceId: string; attachedToExisting: boolean }> => {
-        state.registerCalls += 1
-        const row = {
-          id: `core-p-${state.registerCalls}`,
-          workspaceId: `core-ws-${state.registerCalls}`,
-          wsPath: input.workspaceDir,
-          name: input.name,
-          archived: false,
-          forgeDir: input.forgeDir ?? '',
-        } as ProjectSummary
-        rows.push(row)
-        return { projectId: row.id, workspaceId: row.workspaceId, attachedToExisting: false }
-      },
+      listProjects: poison('listProjects'),
+      getProject: poison('getProject'),
+      registerProject: poison('registerProject'),
+      updateProject: poison('updateProject'),
+      deleteProject: poison('deleteProject'),
+      findProjectIdByWorkspace: poison('findProjectIdByWorkspace'),
     },
   }
-  return state
 }
 
-/** 集成态 ctx：core forgeProjects 经 reflect.get 可读（具名服务防御取法缝——in-file
- *  readGitWorktreeCapability 同配方）；workspaceRegistry 走 inject 声明属性访问；
- *  顶层 provide 面在场（gitWorktree 能力服务 provide 缝——worktrees/index.ts 消费）。 */
+/** 集成态 ctx：core forgeProjects 经 reflect.get 可读（core 键在场形状）；workspaceRegistry
+ *  走 inject 声明属性访问；顶层 provide 面在场（identity 服务 provide 缝消费）。 */
 function integratedCtx(services: { forgeProjects?: unknown; workspaceRegistry?: OfficialRegistryFace }): SeamCtxFace & Record<string, unknown> {
   const provided = new Map<string, unknown>()
   const provide = (name: string, value?: unknown): unknown => {
@@ -94,8 +74,6 @@ function integratedCtx(services: { forgeProjects?: unknown; workspaceRegistry?: 
   return ctx
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
 /** 真机 git 仓 fixture：init.defaultBranch=main + 首提交（fix8 同款） */
 function realGitRepo(parent: string, name: string): string {
   const root = join(parent, name)
@@ -109,11 +87,36 @@ function realGitRepo(parent: string, name: string): string {
   return root
 }
 
-describe('fix-16b 集成装配态：host 半常驻 provider 消费 core forgeProjects 真实服务（非兜底）', () => {
-  const home = mkdtempSync(join(tmpdir(), 'fix16b-'))
+describe('core forgeProjects 键在场：host 半数据源单源自有库（去 core 委托）', () => {
+  const home = mkdtempSync(join(tmpdir(), 'delegation-retire-'))
   const repo = realGitRepo(home, 'repo')
-  const core = coreProjectsStub()
   const previousDshHome = process.env.DSH_HOME
+  const dbFile = join(home, 'forge', 'db', 'project', 'project.db')
+
+  const openOwnDb = () => openDomainDb(home, { prefix: 'project', file: dbFile })
+
+  /** identity 服务消费面（resolveProject 归并读窄面） */
+  type ResolveFace = {
+    resolveProject(cwd: string): Promise<{ projectId: string; projectRoot: string; isGit: boolean } | null>
+  }
+
+  /** 装配（core 键在场形状）+ 注册 repo 进自有库——返回投毒桩消费记录与缝 */
+  async function setupRegistered(): Promise<{
+    coreCalls: string[]
+    projects: { listProjects(): Promise<{ id: string }[]> }
+    identity: ResolveFace | undefined
+    dispose: () => void
+    projectId: string
+  }> {
+    process.env.DSH_HOME = home
+    const core = poisonedCoreProjects()
+    const ctx = integratedCtx({ forgeProjects: core.face, workspaceRegistry: fakeRegistry() })
+    const dispose = projectPlugin(ctx, {})
+    const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => stubProjectsService())
+    const result = await projects.registerProject({ workspaceDir: repo, name: 'repo', forgeDir: join(repo, '.forge', 'docs') })
+    const identity = ctx.reflect?.get?.('forgeWorktreeIdentity') as ResolveFace | undefined
+    return { coreCalls: core.calls, projects, identity, dispose, projectId: result.projectId }
+  }
 
   afterAll(() => {
     if (previousDshHome === undefined) delete process.env.DSH_HOME
@@ -125,42 +128,44 @@ describe('fix-16b 集成装配态：host 半常驻 provider 消费 core forgePro
     }
   })
 
-  it('projects 缝 registerProject 委托 core 服务（registration 落 core 行集——非自建空库）', async () => {
-    process.env.DSH_HOME = home // 自建库落 {home}/forge/db/project——运营真源在 core 桩行集
-    const ctx = integratedCtx({ forgeProjects: core.face, workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx, {})
+  it('AC2 注册写入落自有库：core 键在场 registerProject 仍落 project.db 行（core 服务零调用）', async () => {
+    const { coreCalls, dispose, projectId } = await setupRegistered()
     try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => stubProjectsService())
-      const result = await projects.registerProject({ workspaceDir: repo, name: 'repo', forgeDir: join(repo, '.forge', 'docs') })
-      expect(core.registerCalls, 'register 委托 core 服务（真实服务非兜底）').toBe(1)
-      expect(result.projectId).toBe('core-p-1')
-      const list = await projects.listProjects()
-      expect(list.map((r) => r.wsPath), 'projects list 投影 core 行集（非空）').toContain(repo)
+      expect(existsSync(dbFile), '自有库文件在（真实 SQLite）').toBe(true)
+      const db = openOwnDb()
+      try {
+        const row = db.repos.projects.get(projectId)
+        expect(row?.title).toBe('repo')
+        expect(row?.projectKey).toBeTruthy()
+        expect(db.repos.workspaces.getMain(projectId)?.wsPath).toBeTruthy()
+      } finally {
+        db.db.close()
+      }
+      expect(coreCalls, 'core forgeProjects 服务零消费（投毒桩未触达）').toEqual([])
     } finally {
       dispose()
     }
   })
 
-  it('真 git 仓（core 行集登记）forge.worktrees list 非 empty（isGit:true）——非恒兜底签名', { timeout: 30_000 }, async () => {
-    process.env.DSH_HOME = home
-    const ctx = integratedCtx({ forgeProjects: core.face, workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx, {})
+  it('AC3 清单读取取自自有库：projects.listProjects 投影自有库注册行（core 键在场零委托）', async () => {
+    const { coreCalls, projects, dispose, projectId } = await setupRegistered()
     try {
-      const worktrees = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.worktrees, () => {
-        throw new Error('forge.worktrees seam missing')
-      })
-      let last: unknown
-      const norm = (p: string): string => p.replaceAll('\\', '/')
-      for (let i = 0; i < 50; i++) {
-        const r = await worktrees.list({ projectRoot: repo })
-        if (r.isGit && r.entries.length > 0) {
-          expect(r.entries.map((e) => norm(e.path))).toContain(norm(repo))
-          return
-        }
-        last = r
-        await sleep(200)
-      }
-      throw new Error(`forge.worktrees 10s 内未解析出真 git 清单（恒兜底签名铁证）：${JSON.stringify(last)}`)
+      const list = await projects.listProjects()
+      expect(list.some((r) => r.id === projectId), '清单命中自有库注册行').toBe(true)
+      expect(coreCalls, '清单读取零 core 消费').toEqual([])
+    } finally {
+      dispose()
+    }
+  })
+
+  it('AC1 worktree identity 项目读取落自有库：core 键在场 resolveProject 归自有库行（isGit:true）', { timeout: 30_000 }, async () => {
+    const { coreCalls, identity, dispose, projectId } = await setupRegistered()
+    try {
+      expect(identity, 'identity 服务已自注入（单源 provide）').toBeDefined()
+      const resolved = await identity!.resolveProject(repo)
+      expect(resolved).not.toBeNull()
+      expect(resolved).toMatchObject({ projectId, projectRoot: repo, isGit: true })
+      expect(coreCalls, 'identity 读取零 core 消费').toEqual([])
     } finally {
       dispose()
     }

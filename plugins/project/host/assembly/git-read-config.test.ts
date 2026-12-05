@@ -70,7 +70,7 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
     invalidateWorktreeList(root)
     const diagLines: string[] = []
     const ctx = {
-      get: (name: string) => (name === 'forgeProjects' ? undefined : undefined),
+      get: () => undefined,
       reflect: { provide: () => {} },
       on: () => () => {},
       gitWorktree: {
