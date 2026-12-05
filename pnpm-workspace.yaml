@@ -46,3 +46,6 @@ overrides:
 
 minimumReleaseAgeExclude:
   - vite@8.3.2
+
+patchedDependencies:
+  typescript@7.0.2: patches/typescript@7.0.2.patch

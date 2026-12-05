@@ -1,0 +1,13 @@
+diff --git a/lib/tsc.js b/lib/tsc.js
+index eb869b715737e45fcf1af33d1af3157b59ba08de..290598551c3cfdb4ec4d6690b0a7217dd7089d2c 100644
+--- a/lib/tsc.js
++++ b/lib/tsc.js
+@@ -16,7 +16,7 @@ if (process.platform !== "win32" && typeof process.execve === "function") {
+ }
+ 
+ try {
+-    execFileSync(exe, process.argv.slice(2), { stdio: "inherit" });
++    execFileSync(exe, process.argv.slice(2), { stdio: "inherit", windowsHide: true });
+ }
+ catch (e) {
+     if (e.status) {
