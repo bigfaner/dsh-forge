@@ -112,7 +112,9 @@ describe('折叠语义：created / node-done / updated / stopped', () => {
     // 'a' 已收口且仍在链内 → done 保留；'c' 已收口但被移出链 → done 丢弃
     const state = replay([created('c-1', ['a', 'b', 'c']), nodeDone('a'), nodeDone('c'), updated(['a', 'b', 'd'])])
     expect(state).toEqual({ chainId: 'c-1', slugs: ['a', 'b', 'd'], done: ['a'], open: true })
-    // 追加后收口链头落新增节点
+  })
+
+  it('updated 后链尾追加、新增节点收口时链头落到新增节点（AC 三.4；§3b 序列 11）', () => {
     const appended = replay([created('c-1', ['a', 'b']), nodeDone('a'), updated(['a', 'b', 'e']), nodeDone('e')])
     expect(appended.done).toEqual(['a', 'e'])
     expect(chainHeadOf(appended)).toEqual({ head: 'b', open: true })
@@ -231,9 +233,22 @@ describe('读回：链头与未结束推导（链头由 done 推导——第二�
     expect(chainOpenOf(state)).toBe(true)
   })
 
-  it('done 覆盖 slugs：head = null（编排结束推导，含残态 open=true）', () => {
+  it('done 覆盖 slugs：head = null（编排结束推导，含残态 open=true；§3b 序列 3）', () => {
     const state = replay([created('c-1', ['a', 'b']), nodeDone('a'), nodeDone('b')])
     expect(state.open).toBe(true)
+    expect(chainHeadOf(state)).toEqual({ head: null, open: true })
+  })
+
+  it('updated 移除全部待执行节点：残态 open=true 且 head=null（§3b 序列 5——残态视同已结束口径的投影面形状）', () => {
+    // done = [a, c] 覆盖 slugs = [a, c]，链仍 open 但无链头可派发
+    const state = replay([created('c-1', ['a', 'b', 'c']), nodeDone('a'), nodeDone('c'), updated(['a', 'c'])])
+    expect(state).toEqual({ chainId: 'c-1', slugs: ['a', 'c'], done: ['a', 'c'], open: true })
+    expect(chainHeadOf(state)).toEqual({ head: null, open: true })
+  })
+
+  it('节点先于链头收口、链头随后收口：全收口正常结束（§3b 序列 10——done 记收口不含顺序）', () => {
+    const state = replay([created('c-1', ['a', 'b']), nodeDone('b'), nodeDone('a')])
+    expect(state.done).toEqual(['b', 'a'])
     expect(chainHeadOf(state)).toEqual({ head: null, open: true })
   })
 
