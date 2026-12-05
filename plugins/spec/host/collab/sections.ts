@@ -9,7 +9,8 @@
 // 求值体（makeSpecCollabSection）只做 context → 生效状态的胶水，零探测零判据。
 import { SPEC_STATES, type SpecStatus } from "../domain/status-machines.js";
 import { specTiersDescription, type SpecAnchorSnapshot } from "../domain/specs/service.js";
-import { replacePromptPlaceholders } from "@dsh-forge/lib-api/tools/prompt-placeholder";
+import { replacePromptPlaceholders, detectResidualPlaceholder } from "@dsh-forge/lib-api/tools/prompt-placeholder";
+import { emitDiagOrFallback } from "@dsh-forge/lib-diag";
 import {
   SPEC_COLLAB_MD,
   SPEC_STATE_APPROVED_MD,
@@ -79,11 +80,23 @@ function formatEnteredAt(iso: string): string {
  * 协作总纲四条（段首行之后的常量文本，六阶段逐字相等）——正文正本 prompts/spec-collab.md
  * （构建期内联，md 为唯一正本；本函数只做选块与拼接，不在 md 内部做切除）。
  * 「事实自己查，决策才问人」一条已抽到 forge:tenets（project），本段不再出现。
- * 唯一占位符 <交付档位说明> 取 tiers 四值与含义的程序生成文本（specTiersDescription，
- * 单源在 domain 层；工具描述只列四值）。
+ * 唯一占位符 <交付档位说明> 注入六档含义行（specTiersDescription——单源 lib
+ * DELIVERY_TIER_MEANINGS，总纲档位说明文本由程序生成不手抄）。
+ * 替换后接入现成的占位符残留扫描（detectResidualPlaceholder）：未登记尖括号 = 渲染缺陷，
+ * warn 诊断留痕（event spec-collab-placeholder-residual），正文原样渲染不阻载——
+ * 断言面归单测（渲染结果零未登记尖括号，残留即使测试失败）。
  */
 function specCollabBody(): string {
-  return replacePromptPlaceholders(SPEC_COLLAB_MD.trim(), { "交付档位说明": specTiersDescription() });
+  const body = replacePromptPlaceholders(SPEC_COLLAB_MD.trim(), { "交付档位说明": specTiersDescription() });
+  const residual = detectResidualPlaceholder(body);
+  if (residual !== undefined) {
+    emitDiagOrFallback(undefined, {
+      event: "spec-collab-placeholder-residual",
+      level: "warn",
+      message: `协作总纲渲染残留占位符 <${residual}>——正文原样渲染不阻载，残留使单测失败`,
+    });
+  }
+  return body;
 }
 
 /**

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { detectResidualPlaceholder } from "@dsh-forge/lib-api/tools/prompt-placeholder";
 import {
   SPEC_SECTION_NAME,
   SPEC_STATE_SECTION_NAME,
@@ -90,15 +91,20 @@ describe("renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
     expect(text).not.toContain("决策才问人");
   });
 
-  it("交付档位条目的六值与含义来自 lib 单源（增删档位即随动，不手抄）", () => {
-    const line = renderSpecCollabSection(ACTIVE_ANCHOR).split("\n").find((l) => l.includes("交付档位贯穿探索"));
+  it("交付档位含义由 lib 单源派生（六档含义行整体注入，不手抄）", () => {
+    const body = bodyOf(renderSpecCollabSection(ACTIVE_ANCHOR));
+    expect(body).toContain(specTiersDescription());
     for (const tier of ["ui", "public-api", "internal-api", "function", "chore", "docs"]) {
-      expect(line).toContain(`${tier}（`);
+      expect(body).toContain(`  - ${tier}：交付物是`);
     }
-    expect(line).toContain("原型走查");
-    expect(line).toContain("验证方式");
-    expect(line).not.toContain("pure-logic（");
-    expect(line).not.toContain("api（契约文档");
+    expect(body).toContain("原型走查");
+    expect(body).not.toContain("pure-logic");
+    expect(body).not.toContain("api（契约文档");
+  });
+
+  it("总纲渲染结果零未登记尖括号（detectResidualPlaceholder 扫描——残留即失败）", () => {
+    const body = bodyOf(renderSpecCollabSection(ACTIVE_ANCHOR));
+    expect(detectResidualPlaceholder(body)).toBeUndefined();
   });
 
   /** grilling 技能内部步骤词汇——总纲只留一句原则指向技能，不复述步骤。 */

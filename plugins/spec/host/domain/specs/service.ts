@@ -62,14 +62,15 @@ export function compareSpecListing(
 export const SPEC_TIERS = DELIVERY_TIERS;
 
 /**
- * tiers 封闭集的描述文本：`ui（交付物：…；交付做法：…；验证方式：…）| …`。
- * 含义单源 = lib 的 DELIVERY_TIER_MEANINGS（协作总纲交付档位条目与工具描述共用，不手抄）。
+ * tiers 六档含义的程序生成文本（每档一行：`  - ui：交付物是…；交付做法是…；验证方式是…。`）。
+ * 含义单源 = lib 的 DELIVERY_TIER_MEANINGS——协作总纲占位符 <交付档位说明> 的注入值与
+ * 工具描述共用本函数，档位说明文本不手抄（delivery-tiers-unification 2.2）。
  */
 export function specTiersDescription(): string {
   return DELIVERY_TIERS.map((tier) => {
     const m = DELIVERY_TIER_MEANINGS[tier];
-    return `${tier}（交付物：${m.deliverable}；交付做法：${m.practice}；验证方式：${m.verification}）`;
-  }).join(" | ");
+    return `  - ${tier}：交付物是${m.deliverable}；交付做法是${m.practice}；验证方式是${m.verification}。`;
+  }).join("\n");
 }
 
 export interface GoalInput {

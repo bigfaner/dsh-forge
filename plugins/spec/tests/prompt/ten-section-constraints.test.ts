@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from "@dsh-forge/lib-api/frontmatter";
 import { XML_TAG_SET } from "@dsh-forge/lib-api/xml-tags";
+import { detectResidualPlaceholder } from "@dsh-forge/lib-api/tools/prompt-placeholder";
 import { renderDocStyleSection } from "../../../project/host/prompt/doc-style.js";
 import { renderTenetsSection } from "../../../project/host/prompt/tenets.js";
 import { renderCommanderSection } from "../../../expert-squad/host/prompt/commander.js";
@@ -125,6 +126,10 @@ describe("跨段约束（prompt-consolidation f5）：十段主会话渲染零�
   it("AC1：十段渲染结果不含占位符词表中的任一项", () => {
     const offenders = PLACEHOLDER_WORDS.placeholders.filter((word) => joined.includes(word));
     expect(offenders, `占位符残留：${offenders.join("、")}`).toEqual([]);
+  });
+
+  it("AC4：forge:spec 渲染结果零未登记尖括号（detectResidualPlaceholder 扫描——残留即失败）", () => {
+    expect(detectResidualPlaceholder(sections["forge:spec"])).toBeUndefined();
   });
 
   it("AC2：十段渲染结果不含「AGENTS.md」字样", () => {

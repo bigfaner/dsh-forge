@@ -47,13 +47,13 @@ describe("grilling SKILL.md 快照契约", () => {
     expect(doc).toContain("Spec 状态段注入的「成文位置」「slug 取值」为准");
   });
 
-  it("tiers 封闭词表 = 四值（工具描述只列值，含义不进工具）", async () => {
+  it("tiers 封闭词表 = 六值（工具描述与总纲同源，含义三要素随 specTiersDescription 派生）", async () => {
     const { SPEC_TIERS } = await import("../../plugins/spec/host/domain/specs/service.js");
     const tiers = tool.parameters.properties["tiers"]!;
     for (const tier of SPEC_TIERS) {
       expect(tiers.description).toContain(tier);
     }
-    expect(tiers.description).not.toContain("原型走查");
+    expect(tiers.description).toContain("原型走查");
     expect(doc).not.toContain("ui | api | pure-logic | docs");
   });
 
@@ -62,7 +62,7 @@ describe("grilling SKILL.md 快照契约", () => {
     expect(doc).not.toContain("ui = 原型走查");
   });
 
-  it("tiers 含义单源：含义只在协作总纲，create_spec 与 update_spec 的 tiers 描述只带四值", async () => {
+  it("tiers 含义单源：协作总纲与 create_spec / update_spec 的 tiers 描述同源 specTiersDescription", async () => {
     const { createUpdateSpecTool } = await import("../../plugins/spec/host/tools/update-spec.js");
     const { specTiersDescription } = await import("../../plugins/spec/host/domain/specs/service.js");
     const { renderSpecCollabSection } = await import("../../plugins/spec/host/collab/sections.js");
@@ -71,8 +71,7 @@ describe("grilling SKILL.md 快照契约", () => {
     const updateTiers = update.parameters.properties["tiers"]!;
     expect(renderSpecCollabSection({ active: true, slug: null })).toContain(specTiersDescription());
     for (const description of [create.description, updateTiers.description]) {
-      expect(description).not.toContain(specTiersDescription());
-      expect(description).not.toContain("单测基座");
+      expect(description).toContain(specTiersDescription());
     }
   });
 
@@ -83,7 +82,7 @@ describe("grilling SKILL.md 快照契约", () => {
       { specStatus: "draft", milestone: null, enteredAt: "2026-11-20T09:30:00.000Z" },
     );
     expect(text).toContain("缺一不成文");
-    for (const token of ["用户旅程", "方案", "改动范围", "tiers 交付档位", "Goals/AC 全集", "禁散调补写"]) {
+    for (const token of ["用户旅程", "方案", "改动范围", "tiers 交付档位", "Goals 与 AC 全集", "不分散补写"]) {
       expect(text, token).toContain(token);
     }
   });
