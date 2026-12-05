@@ -1,21 +1,68 @@
 // fix-9 host 半连接 RPC 通道单测（bug 1c2a603e）：knowledgeRpcHandler 端点分发 +
-// 信封形状（typed error 带内返回）+ projects 数据源两形态（core 服务 / workspaceRegistry
-// 投影）+ registerKnowledgeConnectionRpc 注册/注销语义。
+// 信封形状（typed error 带内返回）+ projects 数据源（registry 投影单源——core 键读取
+// 已退役）+ registerKnowledgeConnectionRpc 注册/注销语义。
 import { describe, expect, it } from 'vitest'
-import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import { EntryNotFoundError } from '../host/service/errors.js'
 import {
-  isForgeProjectsSource,
   isWorkspaceRegistryFace,
   knowledgeRpcHandler,
   registryProjectsSource,
   registerKnowledgeConnectionRpc,
-  type ForgeProjectsSource,
   type KnowledgeConnectionService,
 } from '../host/connection-rpc.js'
 import { CONNECTION_ENDPOINT_BY_CHANNEL } from '../shared/connection-rpc.js'
 import { projectKeyOf as libProjectKeyOf } from '@dsh-forge/lib-path'
 import { canonicalWsPath } from '../host/storage/registry.js'
+import knowledgePlugin from '../host/index.js'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+
+/** 插件装配最小面 harness（临时库 + 路由捕获 + reflect.get('forgeProjects') core 替身） */
+class PluginAssemblyHarness {
+  readonly routes = new Map<string, (request: { json(): Promise<unknown>; signal: AbortSignal }) => Promise<Response>>()
+  readonly workspaceRows: { id: string; path: string; title: string }[] = []
+  private dir: string | undefined
+
+  dbFile(): string {
+    this.dir ??= mkdtempSync(join(tmpdir(), 'dsh-forge-kn-connrpc-'))
+    return join(this.dir, 'knowledge.db')
+  }
+
+  ctx() {
+    return {
+      tools: { register: (_d: ToolDefinition) => () => {} },
+      systemPrompt: { section: (_s: unknown) => () => {} },
+      reflect: {
+        // core 服务键在场替身（形状 = 旧 ForgeProjectsSource 两法）——零消费应证
+        get: (name: string) =>
+          name === 'forgeProjects'
+            ? { listProjects: async () => [], getProject: async () => null }
+            : undefined,
+        provide: () => () => {},
+      },
+      connection: {
+        fetch: {
+          register: (route: { path: string; fetch: (request: { json(): Promise<unknown>; signal: AbortSignal }) => Promise<Response> }) => {
+            this.routes.set(route.path, route.fetch)
+            return () => this.routes.delete(route.path)
+          },
+        },
+      },
+      workspaceRegistry: {
+        list: async () => this.workspaceRows,
+        get: async (id: string) => this.workspaceRows.find((r) => r.id === id),
+      },
+      emit: (_event: string, _payload: DiagEventPayload) => {},
+    }
+  }
+
+  cleanup(): void {
+    if (this.dir !== undefined) rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  }
+}
 
 // 被测口径 = knowledge 派生键（lib projectKeyOf · canonical 基准 ws_path）
 const projectKeyOf = (wsPath: string): string => libProjectKeyOf(canonicalWsPath(wsPath))
@@ -151,20 +198,36 @@ describe('knowledgeRpcHandler 端点分发（case 集 = client 映射表值集�
   })
 })
 
-describe('projects 数据源两形态', () => {
-  const rows: ProjectSummary[] = [{ id: 'p-1', workspaceId: 'w-1', name: 'n', wsPath: 'C:/w', archived: false }]
+describe('projects 数据源（registry 投影单源）', () => {
 
-  it('core forgeProjects 源（isForgeProjectsSource 形状校验）', async () => {
-    const core: ForgeProjectsSource = { listProjects: async () => rows, getProject: async () => null }
-    expect(isForgeProjectsSource(core)).toBe(true)
-    expect(isForgeProjectsSource({})).toBe(false)
-    const handler = knowledgeRpcHandler({ service: fakeService(), projects: () => core })
-    expect(await call(handler, 'projects.list')).toEqual({ ok: true, value: rows })
+  it('core forgeProjects 服务键在场仍按 registry 投影应答（装配缝现查——core 键读取已退役）', async () => {
+    // 装配插件（临时库 + 连接路由捕获），ctx.reflect.get('forgeProjects') 返回 core 形状
+    // 服务替身——projectsSourceOf 零 core 分支，端点仍由官方 workspaceRegistry 投影供数。
+    const rt = new PluginAssemblyHarness()
+    const routes = rt.routes
+    const dispose = knowledgePlugin(rt.ctx() as never, { dbFile: rt.dbFile() })
+    try {
+      const route = routes.get('/api/projects.list')
+      expect(route).toBeDefined()
+      const row = { id: 'w-9', path: 'C:/kn', title: 'kn' }
+      rt.workspaceRows.push(row)
+      const response = await route!({ json: async () => ({ type: 'client-request', rpcId: 'r-1', method: 'projects.list', payload: {} }), signal: AbortSignal.abort() })
+      const envelope = await response.json() as { result?: { ok: boolean; value?: { id: string }[]; error?: { message: string } } }
+      expect(envelope.result?.ok).toBe(true)
+      expect(envelope.result?.value).toEqual([
+        { id: projectKeyOf(row.path), workspaceId: 'w-9', name: 'kn', wsPath: 'C:/kn', archived: false },
+      ])
+    } finally {
+      dispose()
+      rt.cleanup()
+    }
   })
 
-  it('双缺 = typed 拒绝（ERR_WORKSPACE_NOT_REGISTERED——knowledge 端点不受阻）', async () => {
+  it('双缺 = typed 拒绝（ERR_WORKSPACE_NOT_REGISTERED——knowledge 端点不受阻；缺席文案零 core 表述）', async () => {
     const handler = knowledgeRpcHandler({ service: fakeService(), projects: () => undefined })
-    expect(await call(handler, 'projects.list')).toMatchObject({ ok: false, error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' } })
+    const out = await call(handler, 'projects.list') as { ok: boolean; error?: { code: string; message: string } }
+    expect(out).toMatchObject({ ok: false, error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' } })
+    expect(out.error?.message).not.toContain('forgeProjects')
     expect(await call(handler, 'projects.get', { id: 'p-1' })).toMatchObject({ ok: false })
     expect(await call(handler, 'knowledge.heat', { projectId: 'p-1' })).toMatchObject({ ok: true })
   })

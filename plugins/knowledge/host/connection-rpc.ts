@@ -9,9 +9,9 @@
 // 门）/ 校验 method↔endpoint / 应答 ServerResponse 信封（rpcResultSchema 形状）。
 // knowledge 七端点（BrowseKnowledgeService 浏览/裁决/反馈法——apps/host ipc
 // knowledge-rpc.ts 同语义分派，插件域自持副本：host main pin 禁插件源码反向 import）
-// + projects 两端点（knowledge UI 消费切片 list/get——core forgeProjects 具名服务
-// 优先（dsh-forge 集成态运营真源单源），缺席回落官方 workspaceRegistry 投影
-// （官方宿主添加项目向导注册行））。全端点入口同强度 payload 校验（劣形入口即拒
+// + projects 两端点（knowledge UI 消费切片 list/get——数据源 = 官方 workspaceRegistry
+// 投影（官方宿主添加项目向导注册行）；投影缺席 projects 端点 typed 拒绝）。全端点入口
+// 同强度 payload 校验（劣形入口即拒
 // 带字段级报文——手检端点判别联合逐分支、透传端点 validatePayload 单点）。
 // 信封：ConnectionRpcHandlerResult {ok,value}|{ok,error:{code,message,details}}
 // （上游 rpc.d.ts:34-42）——typed error（code ∈ contracts ERROR_CODES）映射
@@ -35,7 +35,7 @@ export type KnowledgeConnectionService = Pick<
   | 'recallFeedback'
 >
 
-/** projects 端点数据源窄面（core forgeProjects 服务 / registry 投影两实现同型） */
+/** projects 端点数据源窄面（registry 投影单实现） */
 export interface ForgeProjectsSource {
   listProjects(): Promise<ProjectSummary[]>
   getProject(id: string): Promise<Project | null>
@@ -270,12 +270,12 @@ export function knowledgeRpcHandler(deps: KnowledgeRpcHandlerDeps): (endpoint: s
           return ok(await dispatchRecallFeedback(deps.service, body as unknown as RecallFeedbackRequest))
         case 'projects.list': {
           const projects = deps.projects()
-          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（core forgeProjects / workspaceRegistry 双缺）')
+          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（workspaceRegistry 投影缺席）')
           return ok(await projects.listProjects())
         }
         case 'projects.get': {
           const projects = deps.projects()
-          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（core forgeProjects / workspaceRegistry 双缺）')
+          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（workspaceRegistry 投影缺席）')
           return ok(await projects.getProject(body['id'] as string))
         }
         default:
@@ -340,13 +340,6 @@ export function registerKnowledgeConnectionRpc(connection: HostConnectionFace, d
   return () => {
     for (const dispose of disposers) dispose()
   }
-}
-
-/** core forgeProjects 具名服务形状校验（防御读取——AGENTS 1.6 检测永不缓存） */
-export function isForgeProjectsSource(value: unknown): value is ForgeProjectsSource {
-  if (value === null || typeof value !== 'object') return false
-  const candidate = value as Partial<ForgeProjectsSource>
-  return typeof candidate.listProjects === 'function' && typeof candidate.getProject === 'function'
 }
 
 /** 官方 workspaceRegistry 形状校验（list/get 函数面） */

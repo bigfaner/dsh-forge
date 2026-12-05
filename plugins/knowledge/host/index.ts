@@ -47,7 +47,6 @@ import { joinDirSegment } from '@dsh-forge/lib-path'
 import { canonicalizePath, projectKeyOf, type ForgeDirs } from '@dsh-forge/lib-path'
 import { defaultKnowledgeDirOf, resolveKnowledgeDir, type KnowledgeDirSetting } from './knowledge-dir.js'
 import {
-  isForgeProjectsSource,
   isWorkspaceRegistryFace,
   registryProjectsSource,
   registerKnowledgeConnectionRpc,
@@ -465,17 +464,10 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       }
     }
 
-    // fix-9 连接 RPC 数据源现查（逐调用现查不缓存——AGENTS 1.6）：① core forgeProjects
-    // 具名服务（dsh-forge 集成态——core 行 provide，运营真源单源，与 preload 面同源）；
-    // ② 官方 workspaceRegistry 投影（官方宿主——添加项目向导注册行；archived 概念缺席
-    // 恒 false）。双缺 = undefined（projects 端点 typed 拒绝，knowledge 端点不受阻）。
+    // fix-9 连接 RPC 数据源现查（逐调用现查不缓存——AGENTS 1.6）：官方 workspaceRegistry
+    // 投影（唯一数据源——官方宿主添加项目向导注册行；archived 概念缺席恒 false）。
+    // 投影缺席 = undefined（projects 端点 typed 拒绝，knowledge 端点不受阻）。
     const projectsSourceOf = (): ForgeProjectsSource | undefined => {
-      try {
-        const raw: unknown = ctx.reflect?.get?.('forgeProjects')
-        if (isForgeProjectsSource(raw)) return raw
-      } catch {
-        // 服务未 provide（官方宿主 core 行缺席）——回落 registry 投影
-      }
       try {
         const registry: unknown = (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
         if (isWorkspaceRegistryFace(registry)) return registryProjectsSource(registry)
