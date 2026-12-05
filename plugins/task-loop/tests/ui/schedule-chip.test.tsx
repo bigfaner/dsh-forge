@@ -1,4 +1,4 @@
-// ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
+﻿// ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
 // 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。本卡落渲染四态 +
 // 分组/提示纯函数 + 无点击绑定 + 插槽装配断言（design/ui.md §六——槽名/id/order/组件
 // 本体，AC 四.5）。
@@ -9,7 +9,7 @@
 (globalThis as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] = true;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -146,6 +146,7 @@ describe("ScheduleChip 零点击绑定", () => {
     expect(host.querySelector("button")).toBeNull();
     const src = readFileSync(join(import.meta.dirname, "../../ui/schedule-chip.tsx"), "utf8");
     expect(src).not.toMatch(/onClick|onPointerDown|onPointerUp|onKeyDown/);
+    expect(src).not.toMatch(/onExit|remote\.commands/); // 零退出回调、零远程指令面（AC 四.13 源码 pin 全词）
     expect(src).not.toMatch(/<svg/);
   });
 
@@ -224,6 +225,86 @@ describe("ScheduleChip 悬停提示纯函数", () => {
     const host = await renderChip();
     expect(host.textContent).not.toContain("进行中"); // label 悬停携带，不作为正文渲染
     expect(host.querySelector("title")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 提示随事件更新（AC 四.10/11/12——useProjection 桩重放事件序列：
+// created → node-done → updated（追加/移除），act 内切桩返回值模拟视图推送）
+// ---------------------------------------------------------------------------
+
+describe("ScheduleChip 提示随事件更新（重放事件序列）", () => {
+  beforeEach(() => {
+    document.body.innerHTML = ""; // portal 气泡落在 body——逐用例清场
+  });
+
+  // 事件序列 → 投影视图快照（折叠语义归投影单测；此处重放客户端视图推送）。
+  const created = viewOf({ slugs: ["a", "b", "c"], done: [] });
+  const afterNodeDone = viewOf({ slugs: ["a", "b", "c"], done: ["a"] });
+  const afterAppend = viewOf({ slugs: ["a", "b", "c", "d"], done: ["a"] });
+  const afterRemove = viewOf({ slugs: ["a", "b", "d"], done: ["a"] });
+
+  // 可切桩：同一组件实例下 act 内换桩返回值（模拟投影视图变化推送），再重渲染。
+  async function renderScripted(initial: ForgeScheduleView) {
+    let current = initial;
+    const useProjection = () => current;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<ScheduleChip useProjection={useProjection} />);
+    });
+    const push = async (view: ForgeScheduleView): Promise<void> => {
+      current = view;
+      await act(async () => {
+        root.render(<ScheduleChip useProjection={useProjection} />); // 同一实例重渲染——useProjection 现读新视图
+        await Promise.resolve();
+      });
+    };
+    return { host, push };
+  }
+
+  // 悬浮：pointerover 冒泡触发 React 合成 pointerenter（delayMs 缺省 0 即开），
+  // 官方 Tooltip 气泡 portal 到 body——读 [role="tooltip"] 的 label 文本。
+  async function hover(host: HTMLElement): Promise<void> {
+    await act(async () => {
+      host.querySelector<HTMLElement>(".dswf-schip")!.dispatchEvent(
+        new MouseEvent("pointerover", { bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+  }
+
+  const bubbleText = (): string =>
+    document.querySelector<HTMLElement>('[role="tooltip"]')?.textContent ?? "";
+
+  it("created → node-done：节点 a 移入已完成组，tooltip label 随之翻转（AC 四.11）", async () => {
+    const { host, push } = await renderScripted(created);
+    await hover(host);
+    expect(bubbleText()).toBe(["Schedule", "进行中", "a", "待执行", "b", "c"].join("\n"));
+    await push(afterNodeDone); // 同一实例、悬浮态持续，label 换新视图现算
+    expect(bubbleText()).toBe(["Schedule", "进行中", "b", "待执行", "c", "已完成", "a"].join("\n"));
+    expect(bubbleText()).toContain("已完成");
+    expect(host.querySelector(".dswf-schip")).not.toBeNull();
+  });
+
+  it("updated 追加 d / 移除 c：提示列表随之更新（AC 四.12）", async () => {
+    const { host, push } = await renderScripted(afterNodeDone);
+    await hover(host);
+    expect(bubbleText()).toBe(["Schedule", "进行中", "b", "待执行", "c", "已完成", "a"].join("\n"));
+    await push(afterAppend); // add：新节点入列（排在编排尾部）
+    expect(bubbleText()).toBe(["Schedule", "进行中", "b", "待执行", "c", "d", "已完成", "a"].join("\n"));
+    await push(afterRemove); // remove：c 出列，余序不变
+    expect(bubbleText()).toBe(["Schedule", "进行中", "b", "待执行", "d", "已完成", "a"].join("\n"));
+  });
+
+  it("没有节点的组不出现在提示中（更新径——node-done 后待执行空 → 「待执行」整段缺席，AC 四.10）", async () => {
+    const { host, push } = await renderScripted(viewOf({ slugs: ["a", "b"], done: [] }));
+    await hover(host);
+    expect(bubbleText()).toContain("待执行");
+    await push(viewOf({ slugs: ["a", "b"], done: ["a"] }));
+    expect(bubbleText()).toBe(["Schedule", "进行中", "b", "已完成", "a"].join("\n"));
+    expect(bubbleText()).not.toContain("待执行");
   });
 });
 
