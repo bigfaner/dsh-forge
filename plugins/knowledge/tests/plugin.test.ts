@@ -490,14 +490,17 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       db.close()
     }
   }
-  /** 种注册行 + 同路径 knowledge_domains 域行（canonical 键直插——模拟既有注册态） */
-  const seedRow = (dbFile: string, wsPath: string, projectId: string): void =>
+  /** 种注册行 + 同路径 knowledge_domains 域行（canonical 键直插——模拟既有注册态；projectId null = 全局库行） */
+  const seedRow = (dbFile: string, wsPath: string, projectId: string | null): void =>
     withDb(dbFile, (db) => {
       const key = canonicalWsPath(wsPath)
       const now = new Date().toISOString()
       db.prepare(`INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`).run(key, join(key, '.knowledge'), projectId, now, now)
       db.prepare(`INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, 'alpha', NULL, ?)`).run(key, now)
     })
+  /** 注销留痕 diag 计数（装载期孤儿注销 info 行——幂等断言用） */
+  const unregisterDiags = (rt: TempRuntime): Record<string, unknown>[] =>
+    rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'info' && String(d['message']).includes('注销孤儿注册行'))
   const registryKeys = (dbFile: string): string[] =>
     withDb(dbFile, (db) => db.prepare<unknown[], { ws_path: string }>(`SELECT ws_path FROM knowledge_registry`).all().map((r) => r.ws_path)) as unknown as string[]
   const domainKeys = (dbFile: string): string[] =>
@@ -601,6 +604,196 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       dispose()
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('注销前探目录：注册行路径不可达 → 跳过注销保留该行 + warn 留痕（载荷含路径），可达孤儿照常注销', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-unreach-'))
+    try {
+      const wsDir = join(root, 'ws')
+      mkdirSync(wsDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      const gone = join(root, 'gone')
+      const lost = join(root, 'lost')
+      mkdirSync(gone, { recursive: true }) // gone 可达（真孤儿）
+      // lost 只种行不建目录（不可达——瞬时不可达不判孤儿）
+      seedRow(rt.dbFile(), gone, 'p-gone')
+      seedRow(rt.dbFile(), lost, 'p-lost')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const keys = registryKeys(rt.dbFile())
+      expect(keys).not.toContain(canonicalWsPath(gone)) // 可达孤儿照常注销
+      expect(keys).toContain(canonicalWsPath(lost)) // 不可达行跳过注销保留
+      const warns = rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn' && String(d['message']).includes('目录不可达'))
+      expect(warns).toHaveLength(1)
+      expect(String(warns[0]!['message'])).toContain(canonicalWsPath(lost)) // 载荷含路径
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('全局库注册行（project_id 空）不被注销：官方 registry 无同路径行时该行保留', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-global-'))
+    try {
+      const wsDir = join(root, 'ws')
+      const gDir = join(root, 'global')
+      mkdirSync(wsDir, { recursive: true })
+      mkdirSync(gDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      seedRow(rt.dbFile(), gDir, null) // 全局库注册行
+      const gone = join(root, 'gone')
+      mkdirSync(gone, { recursive: true })
+      seedRow(rt.dbFile(), gone, 'p-gone') // 对照组：项目孤儿行
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const keys = registryKeys(rt.dbFile())
+      expect(keys).toContain(canonicalWsPath(gDir)) // 全局行保留
+      expect(keys).not.toContain(canonicalWsPath(gone)) // 项目孤儿行照常注销
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('官方 workspaceRegistry 面缺席或劣形（list 非函数）：跳过注销——既有孤儿注册行零删除 + warn 留痕', async () => {
+    for (const malform of ['absent', 'deformed'] as const) {
+      const rt = freshRt()
+      const root = mkdtempSync(join(tmpdir(), `dsh-forge-kn-recon-face-${malform}-`))
+      try {
+        const wsDir = join(root, 'ws')
+        mkdirSync(wsDir, { recursive: true })
+        const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+        await settle()
+        dispose0()
+        const gone = join(root, 'gone')
+        mkdirSync(gone, { recursive: true })
+        seedRow(rt.dbFile(), gone, 'p-gone')
+        const ctx = rt.ctx() as Record<string, unknown>
+        if (malform === 'absent') delete ctx['workspaceRegistry']
+        else ctx['workspaceRegistry'] = { get: async () => undefined } // 劣形：list 缺席
+        const dispose = knowledgePlugin(ctx as unknown as Parameters<typeof knowledgePlugin>[0], { dbFile: rt.dbFile() })
+        await settle()
+        expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(gone)) // 零删除
+        expect(unregisterDiags(rt)).toHaveLength(0)
+        expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn')).toBe(true)
+        dispose()
+      } finally {
+        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      }
+    }
+  })
+
+  it('单行注销抛错不阻断其余行：SQLite BEFORE DELETE 触发器注入单行失败，后续孤儿行仍被注销 + error 留痕', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-throw-'))
+    try {
+      const wsDir = join(root, 'ws')
+      mkdirSync(wsDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      const a = join(root, 'a')
+      const b = join(root, 'b')
+      mkdirSync(a, { recursive: true })
+      mkdirSync(b, { recursive: true })
+      seedRow(rt.dbFile(), a, 'p-a')
+      seedRow(rt.dbFile(), b, 'p-b')
+      // 单行失败注入：b 行 DELETE 触发 ABORT（独立连接建触发器——插件侧 remove 命中即抛）
+      withDb(rt.dbFile(), (db) => {
+        const key = canonicalWsPath(b).replace(/'/g, "''") // 触发器体内不能绑参——字面量插值（单引号倍增转义）
+        db.prepare(`CREATE TRIGGER recon_throw BEFORE DELETE ON knowledge_registry WHEN OLD.ws_path = '${key}' BEGIN SELECT RAISE(ABORT, 'injected'); END`).run()
+      })
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const keys = registryKeys(rt.dbFile())
+      expect(keys).not.toContain(canonicalWsPath(a)) // 其余行不阻断，照常注销
+      expect(keys).toContain(canonicalWsPath(b)) // 抛错行保留（事务回滚）
+      const errors = rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'error' && String(d['message']).includes('注销失败'))
+      expect(errors).toHaveLength(1)
+      expect(String(errors[0]!['message'])).toContain(canonicalWsPath(b)) // 载荷含路径
+      expect(unregisterDiags(rt).map((d) => String(d['message']))).toHaveLength(1) // 仅 a 成功留痕
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('注销幂等：同一孤儿态连续两次装载——第一次注销一次，第二次零注销', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-idem-'))
+    try {
+      const wsDir = join(root, 'ws')
+      mkdirSync(wsDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      const gone = join(root, 'gone')
+      mkdirSync(gone, { recursive: true })
+      seedRow(rt.dbFile(), gone, 'p-gone')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose1 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose1()
+      expect(unregisterDiags(rt)).toHaveLength(1) // 第一次：注销一次
+      const dispose2 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose2()
+      expect(unregisterDiags(rt)).toHaveLength(1) // 第二次：零注销（幂等）
+      expect(registryKeys(rt.dbFile())).not.toContain(canonicalWsPath(gone))
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('注销留痕载荷含路径：每条成功注销的 diag message 携带被注销行的归一键', async () => {
+    const rt = freshRt()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-recon-diag-'))
+    try {
+      const wsDir = join(root, 'ws')
+      mkdirSync(wsDir, { recursive: true })
+      const dispose0 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      dispose0()
+      const gone = join(root, 'gone')
+      mkdirSync(gone, { recursive: true })
+      seedRow(rt.dbFile(), gone, 'p-gone')
+      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
+      const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
+      await settle()
+      const diags = unregisterDiags(rt)
+      expect(diags).toHaveLength(1)
+      expect(String(diags[0]!['message'])).toContain(canonicalWsPath(gone))
+      dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+
+  it('结构守卫：knowledge 服务面不新增注销方法——plugins/knowledge/host 源码零 unregisterProject 引用', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const hostRoot = join(import.meta.dirname, '..', 'host')
+    const files: string[] = []
+    const walk = (dir: string): void => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name)
+        if (e.isDirectory()) walk(p)
+        else if (/\.(ts|tsx|js|mjs)$/.test(e.name)) files.push(p)
+      }
+    }
+    walk(hostRoot)
+    expect(files.length).toBeGreaterThan(0)
+    for (const f of files) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/unregisterProject/)
     }
   })
 })

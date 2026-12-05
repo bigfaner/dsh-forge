@@ -40,7 +40,7 @@ import {
   type DshHomePathProbe,
 } from './storage/index.js'
 import { canonicalWsPath } from './storage/registry.js'
-import { orphanWsPaths } from './loader-reconcile.js'
+import { dirReachable, orphanWsPaths } from './loader-reconcile.js'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { joinDirSegment } from '@dsh-forge/lib-path'
@@ -424,6 +424,17 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
           )
           for (const orphan of orphans) {
             try {
+              // 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕（含路径）
+              // ——瞬时不可达时路径归一已退化，不以此判孤儿，待下次装载对账。
+              if (!dirReachable(orphan)) {
+                diagEmit?.({
+                  event: 'knowledge-register',
+                  level: 'warn',
+                  message: `装载期注销跳过——注册行路径目录不可达（不判孤儿，保留该行）：${orphan}`,
+                  process: 'main',
+                })
+                continue
+              }
               if (storage.registry.remove(orphan)) {
                 diagEmit?.({
                   event: 'knowledge-register',
