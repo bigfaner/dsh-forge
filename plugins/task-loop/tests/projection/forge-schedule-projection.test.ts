@@ -306,6 +306,239 @@ describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例�
   })
 })
 
+// ───────────────── 重放等价性质测试（AC 三.12，test-strategy §3b） ─────────────────
+// 官方 sessionProjections 包不在本仓依赖图——重放一侧以 mini-registry 承载官方
+// 契约镜像（版本门控缓存 + 经注册的 definition.apply 全量重折；替身只落本测试
+// 文件内）。关键差异点：重放侧不直接调用 applyForgeScheduleEvent——事件先 JSON
+// 往返序列化进日志（顺带验载荷可序列化），再由 registry 消费注册定义折叠；
+// 折叠参照侧（A）直接 reduce。断言两侧逐字段相等（toEqual）。
+
+/** mini-registry 消费的注册定义切片（只取官方契约中被测面真正需要的最小能力）。 */
+interface MiniProjectionDefinition {
+  readonly stateVersion: number
+  init(): ForgeScheduleState
+  apply(state: ForgeScheduleState, event: ForgeScheduleEventSlice): ForgeScheduleState
+}
+
+/** 官方 sessionProjections 契约镜像：register(definition) → 句柄 stateOf；版本门控缓存。 */
+function createMiniRegistry() {
+  const log: ForgeScheduleEventSlice[] = []
+  let cache: { stateVersion: number; state: ForgeScheduleState } | null = null
+  let foldCount = 0
+  return {
+    /** 事件入日志：JSON 往返（持久化前置条件——不可序列化载荷在此即抛）。 */
+    appendToLog(event: ForgeScheduleEventSlice): void {
+      log.push(JSON.parse(JSON.stringify(event)) as ForgeScheduleEventSlice)
+    },
+    register(definition: MiniProjectionDefinition) {
+      return {
+        stateOf(_session: unknown): ForgeScheduleState {
+          if (cache !== null && cache.stateVersion === definition.stateVersion) return cache.state
+          let state = definition.init()
+          for (const event of log) {
+            foldCount += 1
+            state = definition.apply(state, event)
+          }
+          cache = { stateVersion: definition.stateVersion, state }
+          return state
+        },
+      }
+    },
+    /** 升版弃缓存径：注入旧版本（stateVersion - 1）的持久缓存。 */
+    seedStaleCache(state: ForgeScheduleState): void {
+      cache = { stateVersion: FORGE_SCHEDULE_STATE_VERSION - 1, state }
+    },
+    /** 同版本缓存命中径：注入当前版本的缓存值。 */
+    seedFreshCache(state: ForgeScheduleState): void {
+      cache = { stateVersion: FORGE_SCHEDULE_STATE_VERSION, state }
+    },
+    /** 重折调用计数（同版本命中径以「计数零增量」断言 registry 未重折）。 */
+    get folds(): number {
+      return foldCount
+    },
+  }
+}
+
+// ─── 受约束生成器：手写 LCG（固定种子可复现——无 fast-check 依赖） ───
+
+type Rand = () => number
+
+/** 线性同余生成器（Math.imul 保 32 位乘法不溢 Number 精度）。 */
+function createLcg(seed: number): Rand {
+  let s = seed >>> 0
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 2 ** 32
+  }
+}
+
+const pickOf = <T>(rand: Rand, values: readonly T[]): T => values[Math.floor(rand() * values.length)]!
+
+/** chainId 两值（覆盖一致/不一致两态）；slug 字母表 a–d 四字母。 */
+const CHAIN_IDS = ['c1', 'c2'] as const
+const SLUG_ALPHABET = ['a', 'b', 'c', 'd'] as const
+
+/** created/updated 的 slugs：字母表取 1–4 个、可重复（触发去重路径）。 */
+const randomSlugsOf = (rand: Rand): string[] =>
+  Array.from({ length: 1 + Math.floor(rand() * 4) }, () => pickOf(rand, SLUG_ALPHABET))
+
+/** 畸形载荷候选：缺字段 / 空 slugs / 多字段（strict）/ 非法 action / 缺 action / 非对象。 */
+const malformedPayloadsOf = (rand: Rand): readonly unknown[] => {
+  const chainId = pickOf(rand, CHAIN_IDS)
+  return [
+    { action: 'created', chainId }, // 缺 slugs
+    { action: 'created', chainId, slugs: [] }, // 空 slugs（min(1) 拒）
+    { action: 'updated', chainId, slugs: ['a'], extra: 1 }, // 多字段（strict 拒）
+    { action: 'node-done', chainId }, // 缺 slug
+    { action: 'bogus-action', chainId, slugs: randomSlugsOf(rand) }, // 非法 action
+    { chainId, slugs: ['a'] }, // 缺 action
+    'not-an-object', // 非对象载荷
+    null,
+  ]
+}
+
+/** 单条事件生成：四种事件为主、低概率混入畸形载荷与非本域事件。 */
+function generateScheduleEvent(rand: Rand): ForgeScheduleEventSlice {
+  const roll = rand()
+  if (roll < 0.08) {
+    return { type: FORGE_SCHEDULE_EVENT_TYPE, data: pickOf(rand, malformedPayloadsOf(rand)) }
+  }
+  if (roll < 0.13) {
+    return { type: 'forge/progress', data: { scenario: 'x' } } // 非本域事件——原样返回
+  }
+  const chainId = pickOf(rand, CHAIN_IDS)
+  const action = pickOf(rand, ['created', 'updated', 'node-done', 'stopped'] as const)
+  switch (action) {
+    case 'created':
+    case 'updated':
+      return { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action, chainId, slugs: randomSlugsOf(rand) } }
+    case 'node-done':
+      return { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action, chainId, slug: pickOf(rand, SLUG_ALPHABET) } }
+    case 'stopped':
+      return {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action, chainId, slugs: randomSlugsOf(rand), reason: pickOf(rand, FORGE_SCHEDULE_STOP_REASONS) },
+      }
+  }
+}
+
+/** A 侧折叠参照：空状态起直接折叠整个序列（不经注册机械）。 */
+const foldReferenceOf = (events: readonly ForgeScheduleEventSlice[]): ForgeScheduleState =>
+  events.reduce(applyForgeScheduleEvent, initForgeScheduleState())
+
+/** B 侧重放：事件经 JSON 往返入日志，registry 消费注册定义全量重折。 */
+const registryReplayOf = (events: readonly ForgeScheduleEventSlice[]): ForgeScheduleState => {
+  const registry = createMiniRegistry()
+  for (const event of events) registry.appendToLog(event)
+  return registry.register(createForgeScheduleProjectionDefinition()).stateOf({})
+}
+
+describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件折叠）', () => {
+  it('受约束随机序列（n=200，种子固定可复现）：registry 重放 ≡ 直接折叠', () => {
+    const rand = createLcg(20261205)
+    for (let sample = 0; sample < 200; sample++) {
+      const length = 1 + Math.floor(rand() * 40) // 1–40
+      const events = Array.from({ length }, () => generateScheduleEvent(rand))
+      expect(registryReplayOf(events)).toEqual(foldReferenceOf(events))
+    }
+  })
+
+  // §3b 手工枚举边界序列清单（生成器之外的必跑用例）
+  const boundarySequences: Array<{ name: string; events: ForgeScheduleEventSlice[] }> = [
+    { name: '1 空日志', events: [] },
+    {
+      name: '2 created→stopped→created（换链）',
+      events: [created('c1', ['a']), stopped('timeout', 'c1'), created('c2', ['b', 'c'])],
+    },
+    {
+      name: '3 全部 node-done（done 满、head=null）',
+      events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), nodeDone('b', 'c1')],
+    },
+    {
+      name: '4 node-done 后 updated 移除 done 内 slug（done 收敛丢弃越界项）',
+      events: [created('c1', ['a', 'b', 'c']), nodeDone('a', 'c1'), updated(['b', 'c'], 'c1')],
+    },
+    {
+      name: '5 updated 移除全部待执行（残态 open∧head=null）',
+      events: [created('c1', ['a', 'b', 'c']), nodeDone('a', 'c1'), nodeDone('c', 'c1'), updated(['a', 'c'], 'c1')],
+    },
+    {
+      name: '6 异链事件逐种混入（四种各一）',
+      events: [
+        created('c1', ['a', 'b']),
+        nodeDone('a', 'c2'),
+        updated(['a'], 'c2'),
+        stopped('halted', 'c2'),
+        created('c1', ['c', 'd']),
+      ],
+    },
+    {
+      name: '7 stopped 后四种事件各追加一',
+      events: [
+        created('c1', ['a']),
+        stopped('timeout', 'c1'),
+        nodeDone('a', 'c1'),
+        updated(['a', 'b'], 'c1'),
+        stopped('halted', 'c1'),
+        created('c2', ['z']),
+      ],
+    },
+    { name: '8 同 slug 重复 node-done', events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), nodeDone('a', 'c1')] },
+    {
+      name: '9 created/updated 空 slugs（忽略）',
+      events: [
+        created('c1', ['a']),
+        { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'created', chainId: 'c2', slugs: [] } },
+        { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'updated', chainId: 'c1', slugs: [] } },
+      ],
+    },
+    {
+      name: '10 节点先于链头收口再链头收口',
+      events: [created('c1', ['a', 'b']), nodeDone('b', 'c1'), nodeDone('a', 'c1')],
+    },
+    {
+      name: '11 updated 后追加链尾再收口',
+      events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), updated(['a', 'b', 'e'], 'c1'), nodeDone('e', 'c1')],
+    },
+  ]
+  for (const { name, events } of boundarySequences) {
+    it(`边界序列 ${name}：registry 重放 ≡ 直接折叠`, () => {
+      expect(registryReplayOf(events)).toEqual(foldReferenceOf(events))
+    })
+  }
+
+  it('升版弃缓存：注入 stateVersion-1 旧缓存后重建结果仍等于折叠参照', () => {
+    const events = [created('c1', ['a', 'b']), nodeDone('a', 'c1')]
+    const registry = createMiniRegistry()
+    for (const event of events) registry.appendToLog(event)
+    registry.seedStaleCache({ chainId: 'stale-chain', slugs: ['x'], done: ['x'], open: true })
+    const handle = registry.register(createForgeScheduleProjectionDefinition())
+    expect(handle.stateOf({})).toEqual(foldReferenceOf(events))
+  })
+
+  it('同版本缓存命中：缓存值原样返回，registry 未重折（重折计数零增量）', () => {
+    const events = [created('c1', ['a', 'b']), nodeDone('a', 'c1')]
+    const registry = createMiniRegistry()
+    for (const event of events) registry.appendToLog(event)
+    const handle = registry.register(createForgeScheduleProjectionDefinition())
+    const first = handle.stateOf({})
+    expect(registry.folds).toBe(events.length) // 首读全量重折
+    const second = handle.stateOf({})
+    expect(second).toBe(first)
+    expect(registry.folds).toBe(events.length) // 命中径零重折
+  })
+
+  it('seedFreshCache 注入同版本缓存：registry 原样返回注入值、零重折', () => {
+    const registry = createMiniRegistry()
+    registry.appendToLog(created('c1', ['a', 'b']))
+    const seeded: ForgeScheduleState = { chainId: 'seeded', slugs: ['s'], done: [], open: true }
+    registry.seedFreshCache(seeded)
+    const handle = registry.register(createForgeScheduleProjectionDefinition())
+    expect(handle.stateOf({})).toBe(seeded)
+    expect(registry.folds).toBe(0)
+  })
+})
+
 describe('类型面：SessionEventMap 合并与键身份锚', () => {
   it('forge/schedule 键已合并进官方 SessionEventMap（合并失败 = never 显形即编译错）', () => {
     expectTypeOf<'forge/schedule'>().toMatchTypeOf<keyof import('@deepseek-ai/dsh-session/types').SessionEventMap>()
