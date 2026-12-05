@@ -67,6 +67,7 @@ import { createForgePathsToolFace, registerForgePathsTools, watchDirKeysDeclarat
 import type { ReflectDeclarePullFace } from "./dirs/anchors.js";
 import { consoleDiagFallback, DIAG_EVENT, emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
 import { attachWorkspaceFollow, type SessionIdleProbeFace, type WorktreeCascadeFace, type WorktreePathResolverFace } from "./projects/workspace-follow.js";
+import { attachWorkspaceStreamDiag } from "./projects/workspace-stream-diag.js";
 import { deleteWorktree } from "./worktrees/worktree-ops.js";
 import { existsSync } from "node:fs";
 import { assertInstallMutex } from "@dsh-forge/lib-util/install-mutex";
@@ -263,6 +264,12 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   // workspace 域 domain/changed 事件跟随（sidebar-official Goal 4——官方删除 → 级联删
   // projects 行；与官方插件同 cordis 事件总线，随插件 fiber 级联卸载）。db 缺席 = 零订阅。
   // 删行善后 fail-soft（B12）+ emitDiag 留痕整行——域逻辑归 workspace-follow.ts，此处只装配。
+  // registry 惰性现查闭包——改名回写快照基线源 / 事件诊断摘要源共用（每个消费点调用期求值，
+  // 禁 memoize；缺席 = 快照留空 + warn 诊断），经 registry-adapter 适配官方 face。
+  const followRegistry = () => {
+    const registryFace = defaultRegistry();
+    return registryFace === undefined ? undefined : createRegistryAdapter(registryFace);
+  };
   const disposeWorkspaceFollow =
     domainDb !== undefined
       ? attachWorkspaceFollow(face as unknown as Parameters<typeof attachWorkspaceFollow>[0], {
@@ -272,12 +279,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
             diag(`[project-workspace-follow] ${payload.message}`, payload.level);
             diagEmit?.(payload);
           },
-          // 改名回写快照基线源——registry 惰性现查（每个消费点调用期求值，禁 memoize；
-          // 缺席 = 快照留空 + warn 诊断），经 registry-adapter 适配官方 face。
-          registry: () => {
-            const registryFace = defaultRegistry();
-            return registryFace === undefined ? undefined : createRegistryAdapter(registryFace);
-          },
+          registry: followRegistry,
           // fix-2 善后链委托缝：core forgeProjects 服务惰性现查（集成态 deleted/put 两径
           // 经 ctx.forgeProjects 服务键委托 core projects 表真源——共库≠同表收口，bug
           // 7b50891f；缺席 = 单装态自有 repo 分表径，AGENTS 1.6 检测永不缓存）。
@@ -304,6 +306,21 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
           sessionIdleProbe: createSessionIdleProbe(rootServiceOf(face)),
         })
       : undefined;
+
+  // 官方 workspace 域事件全量诊断留痕（纯观测面，零写入——排查「选中会话后左栏项目树
+  // 少组」：既有 follow 只跟行级事件，本面把全局态一并留痕，并附事件时点注册表摘要）。
+  // 不依赖 domainDb；订阅登记失败 fail-soft 不阻载（warn 留痕）。域逻辑归
+  // workspace-stream-diag.ts，此处只装配。
+  const disposeWorkspaceStreamDiag = attachWorkspaceStreamDiag(
+    face as unknown as Parameters<typeof attachWorkspaceStreamDiag>[0],
+    {
+      onDiag: (payload) => {
+        diag(`[project-workspace-stream] ${payload.message}`, payload.level);
+        diagEmit?.(payload);
+      },
+      registry: followRegistry,
+    },
+  );
 
   // worktrees 常驻工厂（组装面 = assembly/worktrees-port.ts——惰性单例与 Port 投影归位）
   const worktreesResident = createWorktreesResident({
@@ -511,6 +528,7 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
   return () => {
     closeAllWorktreeListWatchers();
     disposeWorkspaceFollow?.();
+    disposeWorkspaceStreamDiag?.();
     disposeWorktrees();
     disposeBugTools?.();
     disposePromptSections();
