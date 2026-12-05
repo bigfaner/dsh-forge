@@ -81,17 +81,18 @@ describe("to-design SKILL.md 文本契约", () => {
     expect(doc).toContain("对照用户确认的产物清单逐项核对已生成，缺项不成文、不自行补写");
   });
 
-  it("产物归谁写不写死：任务简报写明四项，档案不预设产物", () => {
+  it("产物归谁写不写死：任务简报写明三项，档案不预设产物", () => {
     expect(doc).toContain("每项产物由哪位专家写，在任务简报里写明，不在本技能固定");
-    expect(doc).toContain("任务简报写明四项");
+    expect(doc).toContain("任务简报写明三项");
     expect(doc).not.toContain("ui-designer 产出");
     expect(doc).not.toContain("architect 产出");
   });
 
-  it("SOP 不越界：不含设计方法，只传递阶段规则", () => {
+  it("SOP 不越界：不含设计方法，也不复述阶段规则（正本在 Spec 状态段与专家档案）", () => {
     expect(doc).not.toContain("每个典型场景配一个完整示例");
     expect(doc).not.toContain("## 设计原则");
-    expect(doc).toContain("Spec 状态段「设计与拆解规则」全文：核心原则是最小必要");
+    expect(doc).not.toContain("Spec 状态段「设计与拆解规则」");
+    expect(doc).toContain("设计原则不写进简报");
   });
 
   it("只出设计文档时使用方式文档照出", () => {
