@@ -346,6 +346,19 @@ const projectPlugin: ProjectPlugin = (ctx: unknown, config: ProjectHostConfig = 
               }),
           }),
       worktrees: worktreesResident,
+      // bug be41552e：归属缝常驻工厂——worktree 归并实现以 forgeWorktreeIdentity 服务缝
+      // provide（provideWorktreeIdentity 自注入 / 宿主侧后注入覆写），此处惰性现查接入
+      // forge.projectResolution（形状与 ProjectResolutionPort 同一）；服务缺席 = undefined
+      //（resolveProvider 退兜底——独立模式 resolveProject 恒 null 语义不变）。此前本缝无
+      // 常驻工厂恒兜底：提示段目录事实在 worktree 会话判「未归属项目」退相对根记法。
+      projectResolution: (): ProjectResolutionPort | undefined => {
+        try {
+          const raw = face.reflect?.get?.(GIT_WORKTREE_IDENTITY_SERVICE) as ProjectResolutionPort | undefined
+          return typeof raw?.resolveProject === "function" ? raw : undefined
+        } catch {
+          return undefined
+        }
+      },
       // projects 常驻真源现查（bug 33aec906）：core 服务在场（宿主集成态）即委托——
       // registration 运营真源单源；自建库投影退路（单装态 db 在场）；双缺 = undefined
       // （resolveProvider 劣形②退兜底 stub——独立模式语义不变）。
