@@ -189,6 +189,7 @@ import { registerHeroPickerFace } from './hero-picker-face.js'
 import { registerDirectoryFlowFace } from './directory-flow-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
+import { registerWorkspaceMenuFace } from './workspace-menu-face.js'
 
 // ── keyed section 扩展点 + 配置节双缝（1.16：tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
@@ -399,6 +400,14 @@ export const projectClient = {
       console.info(`[dsh-forge/project] locale face registered=[${localeFaces.registered.join(', ')}]`)
     } catch (error) {
       console.warn('[dsh-forge/project] locale face registration failed——降级不注册（官方文案保持）', error)
+    }
+    // 官方项目行菜单（spec project-officialization-closing §2.2——「打开项目概览」挂
+    // 官方 workspace 菜单 target/order 200；点击动作缝归后继卡 2.2 注入）。
+    try {
+      const workspaceMenu = registerWorkspaceMenuFace(rec as never)
+      console.info(`[dsh-forge/project] workspace menu face registered=${workspaceMenu.registered.length > 0}`)
+    } catch (error) {
+      console.warn('[dsh-forge/project] workspace menu face registration failed——降级不注册（官方菜单保持）', error)
     }
   },
 };

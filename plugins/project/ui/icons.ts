@@ -5,6 +5,7 @@ export {
   IconBranchOutlineRegular,
   IconChevronDownOutlineRegular,
   IconFolderCloseRegular,
+  IconGaugeOutlineRegular,
   IconPlusOutlineRegular,
   IconTrashOutlineRegular,
   IconWarningTriangleOutlineRegular,
