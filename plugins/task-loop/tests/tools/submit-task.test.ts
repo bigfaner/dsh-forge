@@ -642,7 +642,7 @@ describe("守卫：submit-task 技能文档不含退役参数名的键位引用"
   it("新入参面关键键在位：gate 同给 / files 三组 / ac_results 单数组 / evidence 两形对象键", () => {
     expect(doc).toContain("`ac_results`");
     expect(doc).toContain("{ created[], modified[], removed[] }");
-    expect(doc).toContain("`evidence` = `{ face, artifacts[], note? }`");
+    expect(doc).toContain("`evidence` = `{ face, artifacts[], tiers: { integration[], unit[] }, note? }`");
     expect(doc).toContain("`evidence_debt` = `{ suite, specs[], note? }`");
   });
 });
