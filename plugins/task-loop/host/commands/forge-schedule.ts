@@ -102,8 +102,8 @@ export const ADD_NONE_SELECTED_TEXT = "未追加——未选择任何 spec，未
 /** add 回执：问询被取消（不写事件） */
 export const ADD_CANCELLED_TEXT = "已取消——未追加";
 
-/** add 骨架占位回执（问询已收束——链态门与写前复检、updated 写入由任务 10/11 接入本接续点；fail-loud 零事件） */
-export const ADD_WRITE_NOT_WIRED_TEXT = "节点追加：问询已收束，写入接续点尚未接入——未写任何事件";
+/** add 复检拒绝回执：问询期间编排已结束或已变化（链被 stop / 换新链 / 节点全部收口——零事件） */
+export const ADD_CHAIN_CHANGED_TEXT = "节点未追加：编排已结束或已变化，请重试 /forge-schedule add";
 
 /** stop 回执：投影缝缺席（无法读编排状态——诚实降级，零事件） */
 export const STOP_SEAM_MISSING_TEXT = "编排停止失败：编排状态投影读缝缺席，无法读取当前编排（未写任何事件）";
@@ -269,6 +269,12 @@ function nodesRemovedReceipt(chainId: string, removed: readonly string[], slugs:
   return [`节点已移出编排（${chainId}）`, `移除：${removed.join("、")}`, "编排顺序：", ...lines].join("\n");
 }
 
+/** add 回执（列出追加项与追加后的完整编排顺序——AC 一.13） */
+function nodesAddedReceipt(chainId: string, added: readonly string[], slugs: readonly string[]): string {
+  const lines = slugs.map((slug, index) => `${index + 1}. ${slug}`);
+  return [`节点已追加编排（${chainId}）`, `追加：${added.join("、")}`, "编排顺序：", ...lines].join("\n");
+}
+
 /**
  * remove 分支（不收 slug，一律多选问询；尾随文本在路由处忽略）：
  * 门序（命中任一不问询、零事件——design host.md §7）：
@@ -359,8 +365,10 @@ async function runRemove(
  *   6. 提问通道缺席 error → 7. cwd 解析（建链径鸭子读同形）→
  *   8. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
  *   排列同建链，追加顺序跟随排列）。
- * 写前复检（重读 stateOf：链仍 open ∧ 未全部收口 ∧ chainId 一致）与 updated 写入由任务 11
- * 在问询收束后的接续点接入——骨架在收束后 fail-loud 占位回执，零事件、零 steer。
+ * 写前复检（重读 stateOf：链仍 open ∧ 节点未全部收口 ∧ chainId 与问询发起时一致——AC 一.10），
+ * 任一不满足拒绝、零事件；通过 → 同步写 updated 事件（追加前 slugs 依序接上选中项）+ 回执。
+ * 复检到写事件之间零 await（§9）；不 steer、不触达任务循环停止面（AC 一.14/15——本分支无
+ * activeLoopOf 门，循环在跑照常追加）。
  */
 async function runAdd(
   deps: ForgeScheduleDeps,
@@ -375,18 +383,22 @@ async function runAdd(
   if (anchor === undefined || anchor === null) {
     return { kind: "success", text: ADD_NOTHING_ACTIVE_TEXT };
   }
-  let state: ForgeScheduleState;
-  try {
-    state = handle.stateOf(anchor);
-  } catch (cause) {
-    emitForgeDiag(deps.diag, {
-      level: "warn",
-      event: "forge-schedule",
-      message: `add 分支投影读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
-      ...(session !== undefined ? { sessionId: session.id } : {}),
-    });
-    return { kind: "error", text: ADD_STATE_READ_FAILED_TEXT };
-  }
+  // stateOf 读取单点（fail-soft——抛错 warn 留痕不外溢，读缝现查不缓存）
+  const readState = (): ForgeScheduleState | null => {
+    try {
+      return handle.stateOf(anchor);
+    } catch (cause) {
+      emitForgeDiag(deps.diag, {
+        level: "warn",
+        event: "forge-schedule",
+        message: `add 分支投影读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+        ...(session !== undefined ? { sessionId: session.id } : {}),
+      });
+      return null;
+    }
+  };
+  const state = readState();
+  if (state === null) return { kind: "error", text: ADD_STATE_READ_FAILED_TEXT };
   if (!state.open || state.chainId === null) {
     return { kind: "success", text: ADD_NOTHING_ACTIVE_TEXT };
   }
@@ -420,8 +432,24 @@ async function runAdd(
     return { kind: "error", text: `节点未追加：${outcome.reason}` };
   }
   if (outcome.kind === "empty") return { kind: "success", text: ADD_NO_SPECS_TEXT };
-  // 问询收束后的接续点：链态门（任务 10）与写前复检 + updated 写入（任务 11）在此接入
-  return { kind: "error", text: ADD_WRITE_NOT_WIRED_TEXT };
+  // 写入前复检（问询 await 属链外段——复检到写事件之间零 await，§9）：
+  // 链仍 open ∧ chainId 与问询发起时一致 ∧ 节点未全部收口，任一不满足拒绝、零事件
+  const next = readState();
+  if (next === null) return { kind: "error", text: ADD_STATE_READ_FAILED_TEXT };
+  const unchanged = next.open && next.chainId !== null && next.chainId === state.chainId;
+  const notAllDone = !next.slugs.every((slug) => next.done.includes(slug));
+  if (!unchanged || !notAllDone) {
+    return { kind: "error", text: ADD_CHAIN_CHANGED_TEXT };
+  }
+  const merged = [...next.slugs, ...outcome.slugs];
+  // 多选收束 selected 保证至少一项（none-selected 已在上游收口），追加后 slugs 必非空——契约 min(1) 在场
+  const [first, ...rest] = merged;
+  appendForgeScheduleEvent(
+    anchor as HandoffSessionFace,
+    { action: "updated", chainId: next.chainId, slugs: [first!, ...rest] },
+    deps.diag,
+  );
+  return { kind: "success", text: nodesAddedReceipt(next.chainId, outcome.slugs, merged) };
 }
 
 /**

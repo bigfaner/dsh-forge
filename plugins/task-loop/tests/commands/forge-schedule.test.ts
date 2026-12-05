@@ -720,9 +720,9 @@ describe("/forge-schedule add 的链态门", () => {
   });
 });
 
-// ─────────────────────────── add 分支骨架（AC 一.2/3/4/5——门与复检由任务 10/11 接续） ───────────────────────────
+// ─────────────────────────── add 分支：问询与复检（AC 一.2/3/4/5/9/10/11/12/13/14/15） ───────────────────────────
 
-describe("/forge-schedule add 分支（多选问询追加——骨架）", () => {
+describe("/forge-schedule add 分支（多选问询追加 + 写前复检）", () => {
   /** 链内清单就绪态：链 [a, b, c] 未收口 */
   const openState: ForgeScheduleState = { chainId: "chain-r", slugs: ["a", "b", "c"], done: [], open: true };
 
@@ -797,16 +797,139 @@ describe("/forge-schedule add 分支（多选问询追加——骨架）", () =>
     expect(appends).toHaveLength(0);
   });
 
-  it("骨架径零事件零 steer：问询收束后停在写入接续点（fail-loud 回执，任务 11 接入）", async () => {
+  /** 依序返回状态并记录调用次数的投影句柄桩（门读一次 + 复检读一次——test-strategy §4/§9） */
+  function sequenceHandleOf(states: ForgeScheduleState[]): { handle: ForgeScheduleProjectionHandle; stateOfCalls: () => number } {
+    let index = 0;
+    let calls = 0;
+    const handle: ForgeScheduleProjectionHandle = {
+      stateOf: () => {
+        calls += 1;
+        return states[Math.min(index++, states.length - 1)]!;
+      },
+    };
+    return { handle, stateOfCalls: () => calls };
+  }
+
+  it("复检通过：写 updated 事件（chainId 不变、slugs=追加前⊕选中）、回执列追加项与完整顺序、零 steer（AC 一.11/12/13/15）", async () => {
     const appends: { type: string; data: unknown }[] = [];
     const steered: unknown[] = [];
     const ask = addAskFace({ selected: ["x"] });
-    const handler = createForgeScheduleHandler(addDepsOf(openState, ask));
+    const { handle, stateOfCalls } = sequenceHandleOf([openState, openState]);
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], { ask, specQuestions: addQuestionsOf(["x"]), chainOf: () => handle }),
+    );
     const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), steered), "add"));
-    expect(result.kind).toBe("error");
-    expect(result.text).toContain("未写任何事件");
-    expect(appends).toHaveLength(0);
+    expect(result.kind).toBe("success");
+    // 复检恰读一次：门一次 + 复检一次（test-strategy §9——防实现多读漏检）
+    expect(stateOfCalls()).toBe(2);
+    // updated 事件载荷：chainId 不变、追加前 slugs 依序接上选中项、无 done 字段
+    expect(appends).toHaveLength(1);
+    const event = appends[0]!;
+    expect(event.type).toBe("forge/schedule");
+    const payload = event.data as { action: string; chainId: string; slugs: readonly string[] };
+    expect(payload.action).toBe("updated");
+    expect(payload.chainId).toBe("chain-r");
+    expect(payload.slugs).toEqual(["a", "b", "c", "x"]);
+    expect((payload as Record<string, unknown>).done).toBeUndefined();
+    // 回执列出追加项与追加后的完整编排顺序
+    const text = result.text ?? "";
+    expect(text).toContain("追加：x");
+    expect(text).toContain("1. a");
+    expect(text).toContain("4. x");
+    // 不排任何会话消息（AC 一.15）
     expect(steered).toHaveLength(0);
+  });
+
+  it("未选择任何选项：未追加回执、不写事件（AC 一.9）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: [] });
+    const { handle, stateOfCalls } = sequenceHandleOf([openState]);
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], { ask, specQuestions: addQuestionsOf(["x"]), chainOf: () => handle }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("未追加");
+    expect(appends).toHaveLength(0);
+    // 未选中不进入复检——投影只被门读过一次
+    expect(stateOfCalls()).toBe(1);
+  });
+
+  it("复检 chainId 已变（问询期间换链）：拒绝回执说明编排已变化、零事件（AC 一.10）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const { handle } = sequenceHandleOf([openState, { chainId: "chain-new", slugs: ["y"], done: [], open: true }]);
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], { ask, specQuestions: addQuestionsOf(["x"]), chainOf: () => handle }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("编排已结束或已变化");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("复检编排已结束（问询期间链被 stop）：拒绝回执、零事件（AC 一.10）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const { handle } = sequenceHandleOf([openState, { ...openState, open: false }]);
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], { ask, specQuestions: addQuestionsOf(["x"]), chainOf: () => handle }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("编排已结束或已变化");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("复检节点已全部收口（问询期间残态闭合）：拒绝回执、零事件（AC 一.10）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const { handle } = sequenceHandleOf([openState, { ...openState, done: ["a", "b", "c"] }]);
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], { ask, specQuestions: addQuestionsOf(["x"]), chainOf: () => handle }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(result.text).toContain("编排已结束或已变化");
+    expect(appends).toHaveLength(0);
+  });
+
+  it("复检投影读取抛错：error 回执 + warn 诊断、零事件（fail-soft 不外溢）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const diagWarns: unknown[] = [];
+    let calls = 0;
+    const handler = createForgeScheduleHandler({
+      diag: (payload: unknown) => void diagWarns.push(payload),
+      ask: addAskFace({ selected: ["x"] }),
+      specQuestions: addQuestionsOf(["x"]),
+      chainOf: () => ({
+        stateOf: () => {
+          calls += 1;
+          if (calls > 1) throw new Error("boom");
+          return openState;
+        },
+      }),
+    } as ForgeScheduleDeps);
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("error");
+    expect(appends).toHaveLength(0);
+    expect(diagWarns.some((p) => (p as { event?: string }).event === "forge-schedule")).toBe(true);
+  });
+
+  it("本会话有任务循环在跑：add 照常追加（AC 一.14——本分支无 activeLoopOf 门）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const ask = addAskFace({ selected: ["x"] });
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(openState, [], {
+        ask,
+        specQuestions: addQuestionsOf(["x"]),
+        activeLoopOf: () => ({ slug: "busy-loop" }),
+      }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(appends).toHaveLength(1);
+    expect((appends[0]!.data as { action: string }).action).toBe("updated");
   });
 
   it("提问通道缺席 = error 回执、不发起问询、零事件", async () => {
