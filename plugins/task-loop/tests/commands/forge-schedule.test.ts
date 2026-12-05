@@ -22,6 +22,7 @@ import {
   type ForgeScheduleDeps,
 } from "../../host/commands/forge-schedule.js";
 import { initForgeScheduleState, applyForgeScheduleEvent, type ForgeScheduleProjectionHandle, type ForgeScheduleState } from "../../host/schedule/projection.js";
+import type { MultiSelectAskFace } from "../../host/schedule/questions.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -310,12 +311,12 @@ describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     const steered: unknown[] = [];
     const handler = createForgeScheduleHandler(
       chainDepsOf(
-        {},
+        initForgeScheduleState(),
         [],
         {
           ask: { ask: async () => ({ answers: [{ id: "forge-schedule-spec-selection", selected: ["beta"] }] }) },
           specQuestions: {
-            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => null }),
+            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => ({ milestone: null }) }),
             checkpoints: { listCheckpoints: async () => [] },
             resolveProjectKey: () => "proj-key",
           },
@@ -342,7 +343,7 @@ describe("/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
         {
           ask: { ask: async () => ({ answers: [{ id: "forge-schedule-spec-selection", selected: ["beta"] }] }) },
           specQuestions: {
-            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => null }),
+            forgeSpecsOf: () => ({ listSpecs: () => [{ slug: "beta" }], getSpecAnchor: () => ({ milestone: null }) }),
             checkpoints: { listCheckpoints: async () => [] },
             resolveProjectKey: () => "proj-key",
           },
@@ -455,7 +456,7 @@ describe("/forge-schedule stop 分支（forge-schedule-command/4）", () => {
 
   it("会话锚与调用会话双缺席：回执说明没有可停止的编排、零事件", async () => {
     const appends: { type: string; data: unknown }[] = [];
-    const deps = stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], open: true });
+    const deps = stopDepsOf({ chainId: "chain-1", slugs: ["alpha"], done: [], open: true });
     const handler = createForgeScheduleHandler(deps);
     const result = await handler(invocationOf(agentFace(undefined, []), "stop"));
     expect(result.kind).toBe("success");
@@ -572,7 +573,7 @@ describe("/forge-schedule remove 分支（多选问询移除）", () => {
     return { stateOf: () => states[Math.min(index++, states.length - 1)]! };
   }
 
-  function removeDepsOf(state: ForgeScheduleState, ask: unknown, extra: Partial<ForgeScheduleDeps> = {}): ForgeScheduleDeps {
+  function removeDepsOf(state: ForgeScheduleState, ask: MultiSelectAskFace | undefined, extra: Partial<ForgeScheduleDeps> = {}): ForgeScheduleDeps {
     return chainDepsOf(state, [], { ask, ...extra });
   }
 
@@ -772,7 +773,7 @@ describe("/forge-schedule add 的链态门", () => {
     };
   }
 
-  function addDepsOf(state: ForgeScheduleState, ask: unknown): ForgeScheduleDeps {
+  function addDepsOf(state: ForgeScheduleState, ask: MultiSelectAskFace | undefined): ForgeScheduleDeps {
     return chainDepsOf(state, [], { ask }) as ForgeScheduleDeps;
   }
 
@@ -858,7 +859,7 @@ describe("/forge-schedule add 分支（多选问询追加 + 写前复检）", ()
     } as never;
   }
 
-  function addDepsOf(state: ForgeScheduleState, ask: unknown, extra: Partial<ForgeScheduleDeps> = {}): ForgeScheduleDeps {
+  function addDepsOf(state: ForgeScheduleState, ask: MultiSelectAskFace | undefined, extra: Partial<ForgeScheduleDeps> = {}): ForgeScheduleDeps {
     return chainDepsOf(state, [], { ask, specQuestions: addQuestionsOf(["x", "y"]), ...extra });
   }
 
