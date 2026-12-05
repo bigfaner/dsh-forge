@@ -145,10 +145,37 @@ describe("to-tasks SKILL.md 零退役参数名引用且写明调整依赖做法"
   });
 });
 
-describe("submit-task SKILL.md 不再出现 facets 入参", () => {
+describe("submit-task SKILL.md 六档位改写后不含退役词面", () => {
   const md = readFileSync(SUBMIT_TASK_SKILL, "utf8");
-  it("零 facets 入参引用（强制域判定改读任务定义 facets）", () => {
-    expect(md).not.toMatch(/`facets`\s*入参/);
-    expect(md).not.toMatch(/以\s*`facets`/);
+  // 旧 facets 词表取值（`ui` `docs` 与新词表共用，不在退役面）；api/cli 等以连词边界判——
+  // public-api / internal-api 等新档位名内的命中不计。
+  const RETIRED_TOKENS = [
+    "facets",
+    "*.integration.test.ts",
+    "desktop",
+    "mobile-app",
+    "web-server",
+    "browser-extension",
+    "pure-logic",
+    "library",
+  ];
+  const RETIRED_BARE = ["api", "cli", "mq", "cron", "sdk", "tui"];
+
+  it("零 facets 引用、零旧词表取值、零集成测试命名模式", () => {
+    for (const token of RETIRED_TOKENS) {
+      expect(`${token}: ${(md.match(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length}`).toBe(`${token}: 0`);
+    }
+    for (const bare of RETIRED_BARE) {
+      const hits = md.match(new RegExp(`(?<![\\w-])${bare}(?![\\w-])`, "g")) ?? [];
+      expect(`${bare}: ${hits.length}`).toBe(`${bare}: 0`);
+    }
+  });
+
+  it("按六档位写明取证门与 evidence.tiers 属实复核要求", () => {
+    for (const tier of ["ui", "public-api", "internal-api", "function", "chore", "docs"]) {
+      expect(md).toContain(`\`${tier}\``);
+    }
+    expect(md).toMatch(/evidence\.tiers.*声明须属实|声明须属实.*复核/);
+    expect(md).toMatch(/会被复核|对照项目的测试文件规范核对/);
   });
 });

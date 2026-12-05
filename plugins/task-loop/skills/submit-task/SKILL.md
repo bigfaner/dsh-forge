@@ -35,26 +35,30 @@ ac_results: [
 
 数组与任务定义同数同序；任一条 `met: false` 即拒绝 success——要么补测试，要么以 blocked 结算并点名未覆盖的标准。
 
-### 强制域结算——证据两形
+### 交付档位结算——证据两形
 
-**强制域判定**（按交付物性质，不随 AC 文案漂移）：强制域在**任务定义**的 `facets` 键声明（建卡时给定，见 add_tasks 工具 schema 词表）；结算侧不再收 facets 入参——你的任务卡属强制域时（query_task 快照可见），success 结算必须附证据。
+**档位判定**（按任务定义的 `tiers` 键声明，六档词表：`ui` `public-api` `internal-api` `function` `chore` `docs`；query_task 快照可见）。结算门按卡自身的档位逐档核对，多档为「且」，一条错误报齐未满足的档位：
 
-**取证档位**（按任务定义 facets，多面从严——任一面落高档即按高档）：
-
-| 档 | facets | success 结算证据 | 能否申报欠账 |
-|---|---|---|---|
-| e2e | `ui` `desktop` `mobile-app` `cli` `web-server` `tui` `browser-extension` | 真机取证，或申报欠账 | 能 |
-| 集成 | `api` `mq` `cron` `db-migration` | 宿主内集成测试：`evidence.artifacts` 至少一项是按命名落位的集成测试文件（`*.integration.test.ts`） | 不能，拒写 |
-| 豁免 | `library` `sdk` `pure-logic` `docs` | 不设取证门（质量门 + `ac_results`） | 不适用 |
+| 卡的档位 | success 结算证据 | 能否申报欠账 |
+|---|---|---|
+| 含 `ui` 或 `public-api` | 真机 `evidence`，或申报 `evidence_debt` | 能——欠账只对这两档开放 |
+| 含 `internal-api` | `evidence.tiers.integration` 至少一项 | 不能，申报即拒 |
+| 含 `function` | `evidence.tiers.unit` 至少一项 | 不能 |
+| 只含 `chore` / `docs`，或档位为空 | 不设取证门（质量门 + `ac_results`） | 不适用 |
 
 e2e 档——**证据两形二选一**：
 
-- **取证完成形**：`evidence` = `{ face, artifacts[], note? }`（真机取证工件归档路径：截图/trace/日志）。fake 契约测试全绿不算取证。
+- **取证完成形**：`evidence` = `{ face, artifacts[], tiers: { integration[], unit[] }, note? }`。`face` = 真机取证所属档（`ui` / `public-api`）；`artifacts` 每项盘上在场；`tiers` 声明各档证据，路径必须取自 `artifacts`，缺省的组视为空；`tiers.integration` 承担 `internal-api` 档、`tiers.unit` 承担 `function` 档——一份 `evidence` 可同时覆盖 e2e 与其余档。真机取证工件（截图/trace/日志）归档路径进 `artifacts`；fake 契约测试全绿不算取证。
 - **债务声明形**：`evidence_debt` = `{ suite, specs[], note? }`——实现 + 单测绿、唯一缺口是真机取证时，声明欠账照常结算（实现态），欠账 test-run 任务由循环自动派生。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」。
 
-集成档——只走取证完成形，不要求跑 Playwright：集成测试指测试进程内组装真实模块、进程外依赖用接口级替身的测试；运行输出日志可一并列入 `artifacts`。集成档任务没有 e2e 可观察面，债务卡无从断言，申报 `evidence_debt` 会被拒写。
+**`evidence.tiers` 声明须属实、会被复核**：集成档证据 = 测试进程内组装真实模块、进程外依赖用接口级替身的测试；单元档证据 = 白盒单测。机械门不按文件名判断测试属于哪一档，`tiers` 声明是否属实由主会话与交叉评审对照项目的测试文件规范核对——虚报档位等同伪造记录。
 
-两形各自可带一个可选 `note`——只写取证方式与环境说明/欠账缘由，语境性内容；判定事实不进 note。已取得取证证据的，同时在 `ac_results` 对应条目的 `evidence` 引用归档子目录路径。强制域任务 `result=success` 证据皆缺，提交即被拒。
+两条红线：
+
+- 欠账只对 `ui` 与 `public-api` 开放。`internal-api` 档取不到环境属于环境问题，修环境，不记欠账；其余档申报 `evidence_debt` 直接被拒。
+- 档位一经判别确定，不得为满足结算门而升层或降层重定档。
+
+两形各自可带一个可选 `note`——只写取证方式与环境说明/欠账缘由，语境性内容；判定事实不进 note。已取得取证证据的，同时在 `ac_results` 对应条目的 `evidence` 引用归档子目录路径。带取证门档位的任务 `result=success` 证据皆缺，提交即被拒。
 
 ### 三类测试任务的证据口径
 
@@ -72,7 +76,7 @@ e2e 档——**证据两形二选一**：
 
 ### e2e 取证债——实现态部分结算，不为欠账 blocked
 
-真机 e2e 断言取证是外部依赖装配面的结算门，但它不挂死实现卡：实现 + 单测绿、唯一缺口是真机 e2e 断言取证时，走债务声明形（见上节）照常 `success` 结算——欠账 test-run 任务由循环自动生成（依赖你的实现卡），取证在后继卡完成。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」；单测/门禁没绿就不许走这条路（那是 blocked）。债务声明形只对 e2e 档任务开放——集成档任务（facets 仅 `api` / `mq` / `cron` / `db-migration`）交付面无 UI 可断言，债务卡按构造不可达，交集成测试证据结算。
+真机 e2e 断言取证是外部依赖装配面的结算门，但它不挂死实现卡：实现 + 单测绿、唯一缺口是真机 e2e 断言取证时，走债务声明形（见上节）照常 `success` 结算——欠账 test-run 任务由循环自动生成（依赖你的实现卡），取证在后继卡完成。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」；单测/门禁没绿就不许走这条路（那是 blocked）。债务声明形只对 `ui` / `public-api` 档任务开放——`internal-api` 档任务的验证靠集成测试、无真机可断言面，债务卡按构造不可达，交集成测试证据结算。
 
 简报带 `E2E_BASELINE_RED` 行时：清单内 spec 的失败 = e2e 套件入场前既有失败，机械判定为非本任务回归——比对归因，不顺手修；只有清单外的新红灯才可能归因到你的改动。
 
@@ -117,4 +121,4 @@ e2e 档——**证据两形二选一**：
 
 ## 如果 submitTask 调用本身失败
 
-错误文本会写明被违反的预期（缺 summary、`ac_results` 形状/条数不符、门只给了一半、强制域缺证据两形）。按其所列修好输入后重试。若工具不可达，上报派发方或用户——绝不改用文件编辑作为变通。
+错误文本会写明被违反的预期（缺 summary、`ac_results` 形状/条数不符、门只给了一半、取证门档位缺证据两形）。按其所列修好输入后重试。若工具不可达，上报派发方或用户——绝不改用文件编辑作为变通。
