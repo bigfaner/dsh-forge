@@ -63,7 +63,7 @@ function run(cmd, args, cwd) {
   // Windows 直调 pnpm shim（ps1/cmd）需 shell——改经 node 调 pnpm.cjs（node.exe 同级安装树）。
   const pnpmCjs = join(dirname(process.execPath), "node_modules", "pnpm", "bin", "pnpm.cjs");
   const argv = cmd === "pnpm" && existsSync(pnpmCjs) ? [process.execPath, pnpmCjs, ...args] : [cmd, ...args];
-  const r = spawnSync(argv[0], argv.slice(1), { cwd, stdio: "inherit" });
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, stdio: "inherit", windowsHide: true });
   if (r.status !== 0) throw new Error(`pack-bundled: ${cmd} ${args.join(" ")} 失败（exit ${r.status}）`);
 }
 
