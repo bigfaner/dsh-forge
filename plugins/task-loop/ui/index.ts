@@ -34,6 +34,7 @@ import { FORGE_TASKS_REMOTE_CONTRIBUTION } from "./remote.js";
 import { installForgeTasksFace, type ForgeTasksNamespaceFace } from "./tasks-rpc.js";
 import { installSelfAnchorFiber } from "./self-anchor.js";
 import { forgeFaceOf, installForgeRemoteFace, markForgeRemoteMountSettled } from "./rpc.js";
+import { ScheduleChip } from "./schedule-chip.js";
 import type { SectionSlotsFace } from "./keyed-section.js";
 
 /** client 组合插件面（官方宿主 apply 消费形态） */
@@ -148,6 +149,34 @@ export const taskLoopClient: TaskLoopClientPlugin = {
       }
     } catch (error) {
       console.warn("[dsh-forge/task-loop] locale dict registration failed——label 回退呈现", error);
+    }
+    // Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六）：
+    // conversation.input.left 列表槽（官方 dsh-client-ui-conversation 声明，kind list，
+    // scope session——slots.ts:320），id `@dsh-forge/task-loop`（≠ spec 的注册 id）、
+    // order: 1（官方 list 槽 order 升序、缺省 0——dsh-client-ui-slots index.ts:812–818；
+    // SpecChip 未声明 order = 0，order:1 即稳定落其右，AC 四.5）。inject 闭包返回空记录
+    // ——ScheduleChip 零动作零回调（对比 SpecChip 的 onExit/remote.commands）；投影读取
+    // 走渲染器标准 kit useProjection，不占 inject 名额，故客户端 inject 名单不扩。
+    try {
+      if (typeof slots.register === "function") {
+        slots.inject("conversation.input.left", () => {
+          const disposer = slots.register!(
+            {
+              name: "conversation.input.left",
+              id: "@dsh-forge/task-loop",
+              order: 1,
+              inject: () => ({}),
+            },
+            ScheduleChip,
+          );
+          return typeof disposer === "function" ? disposer : undefined;
+        });
+        console.info("[dsh-forge/task-loop] schedule chip registered into conversation.input.left");
+      } else {
+        console.warn("[dsh-forge/task-loop] ctx.slots.register absent; schedule chip not mounted");
+      }
+    } catch (error) {
+      console.warn("[dsh-forge/task-loop] schedule chip registration interrupted——诚实降级", error);
     }
     // ①② 对话面（dispatchTask 工具行 + 事件折叠组三段）。
     try {

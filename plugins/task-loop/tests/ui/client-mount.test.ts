@@ -10,18 +10,35 @@ import { FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY } from "../../ui/rpc.js";
 import { installForgeTasksFace, forgeTasksFaceOf } from "../../ui/tasks-rpc.js";
 import { selfAnchorSourceOf } from "../../ui/self-anchor.js";
 import { taskLoopClient } from "../../ui/index.js";
+import { ScheduleChip } from "../../ui/schedule-chip.js";
 import type { SectionSlotsFace } from "../../ui/keyed-section.js";
 import type { LocaleServiceFace } from "../../ui/locale.js";
 
-/** 形状合法假 slots（inject 子缝直调） */
+/** 槽注册记录（装配断言面——key/options/组件本体） */
+interface SlotRegistration {
+  readonly key: string;
+  readonly options: Record<string, unknown>;
+  readonly component: unknown;
+}
+
+const registrations: SlotRegistration[] = [];
+
+/** 形状合法假 slots（inject 子缝直调 + register 记录面） */
 function fakeSlots(): SectionSlotsFace {
   return {
-    inject: (_key: unknown, cb: () => void) => {
+    inject: (key: unknown, cb: () => void) => {
       cb();
       return () => {};
     },
-    register: () => () => {},
+    register: (options: Record<string, unknown>, component: unknown) => {
+      registrations.push({ key: String(options?.["name"] ?? ""), options, component });
+      return () => {};
+    },
   } as unknown as SectionSlotsFace;
+}
+
+function resetRegistrations(): void {
+  registrations.length = 0;
 }
 
 function fakeLocale(): LocaleServiceFace {
@@ -51,6 +68,19 @@ function resetAnchor(): void {
 }
 
 describe("taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）", () => {
+  it("apply：ScheduleChip 注册进 conversation.input.left 槽（id @dsh-forge/task-loop、order 1、inject 空记录）——red-when-unwired", () => {
+    resetRegistrations();
+    resetAnchor();
+    const { remote } = fakeRemote(() => Promise.resolve());
+    taskLoopClient.apply({ slots: fakeSlots(), locale: fakeLocale(), remote });
+    const hit = registrations.find((r) => r.key === "conversation.input.left");
+    expect(hit).toBeTruthy();
+    expect(hit!.component).toBe(ScheduleChip); // 注册进槽的 = 导出组件本体
+    expect(hit!.options["id"]).toBe("@dsh-forge/task-loop");
+    expect(hit!.options["order"]).toBe(1);
+    expect((hit!.options["inject"] as () => unknown)()).toEqual({}); // inject 闭包返回空记录
+  });
+
   it("$mount 贡献 = generator 产 forgeTasks 投影（package = @dsh-forge/task-loop + forgeTasks/* descriptor 族）", () => {
     expect(FORGE_TASKS_REMOTE_CONTRIBUTION).toBeTruthy();
     const info = FORGE_TASKS_REMOTE_CONTRIBUTION as { spec?: { package?: string; methods?: Record<string, unknown> } };

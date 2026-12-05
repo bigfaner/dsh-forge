@@ -1,7 +1,7 @@
 // ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
-// 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。插槽注册
-// （conversation.input.left + id @dsh-forge/task-loop + order 1）归装配卡，本卡只落
-// 渲染四态 + 分组/提示纯函数 + 无点击绑定（design/ui.md §二、§三、§四）。
+// 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。本卡落渲染四态 +
+// 分组/提示纯函数 + 无点击绑定 + 插槽装配断言（design/ui.md §六——槽名/id/order/组件
+// 本体，AC 四.5）。
 // 渲染基座平移 plugins/spec/tests/ui/spec-chip.test.tsx 写法（happy-dom、createRoot +
 // act 夹具、renderToStaticMarkup 静态断言）。
 // @vitest-environment happy-dom
@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { taskLoopClient } from "../../ui/index.js";
 import {
   ScheduleChip,
   groupScheduleChain,
@@ -21,6 +22,8 @@ import {
   scheduleTooltipText,
   type ForgeScheduleView,
 } from "../../ui/schedule-chip.js";
+import type { SectionSlotsFace } from "../../ui/keyed-section.js";
+import type { LocaleServiceFace } from "../../ui/locale.js";
 
 // ---------------------------------------------------------------------------
 // 替身装配面：投影读面 stub
@@ -50,6 +53,49 @@ async function renderChip(view: ForgeScheduleView | undefined = viewOf()): Promi
   });
   return host;
 }
+
+// ---------------------------------------------------------------------------
+// 插槽装配断言（AC 四.5——design/ui.md §六；spec-chip.test.tsx 装配 describe 同型）
+// ---------------------------------------------------------------------------
+
+describe("ScheduleChip 插槽装配（conversation.input.left）", () => {
+  const registrations: { key: string; options: Record<string, unknown>; component: unknown }[] = [];
+
+  function applyWithRecordingSlots(): void {
+    registrations.length = 0;
+    const slots = {
+      inject: (key: string, cb: () => void) => {
+        cb();
+        return () => {};
+      },
+      register: (options: Record<string, unknown>, component: unknown) => {
+        registrations.push({ key: String(options?.["name"] ?? ""), options, component });
+        return () => {};
+      },
+    } as unknown as SectionSlotsFace;
+    const locale = {
+      register: () => () => {},
+      bind: () => (key: string) => key,
+    } as unknown as LocaleServiceFace;
+    taskLoopClient.apply({ slots, locale });
+  }
+
+  it("apply 注册进槽的 = 导出 ScheduleChip 本体 + 槽名 conversation.input.left + id @dsh-forge/task-loop + order 1（red-when-unwired）", () => {
+    applyWithRecordingSlots();
+    const hit = registrations.find((r) => r.key === "conversation.input.left");
+    expect(hit).toBeTruthy();
+    expect(hit!.component).toBe(ScheduleChip);
+    expect(hit!.options["id"]).toBe("@dsh-forge/task-loop");
+    expect(hit!.options["order"]).toBe(1);
+    expect((hit!.options["inject"] as () => unknown)()).toEqual({});
+  });
+
+  it("排序在 Spec 钮右边：本钮 order 1 > SpecChip 注册 order 缺省 0（官方 list 槽 order 升序）", () => {
+    applyWithRecordingSlots();
+    const scheduleOrder = registrations.find((r) => r.key === "conversation.input.left")!.options["order"] as number;
+    expect(scheduleOrder).toBeGreaterThan(0); // SpecChip（plugins/spec/ui/index.ts）未声明 order = 缺省 0
+  });
+});
 
 // ---------------------------------------------------------------------------
 // 渲染四态（AC 四.1–4）
