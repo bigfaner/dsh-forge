@@ -19,7 +19,7 @@
 // 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅——官方「The on-screen Session;
 // moves only when the on-screen Session changes」语义）后把桥锚清回初始上下文，概览
 // 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
-// ctx.contextMenus 缺席 = 不注册不抛错（diag 经 emitDiag 发射）；slots 缺席只降图标面；
+// ctx.contextMenus 缺席（get 现查 undefined）= 不注册不抛错（diag 经 emitDiag 发射）；slots 缺席只降图标面；
 // 本文件零 console 直落（诊断一律 emitDiagOrFallback 面）。
 import type { MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -64,6 +64,8 @@ export type OverviewBridgeWriteFace = {
 
 /** 官方 contextMenus 消费切片（结构同型窄接口——客户端 bundle 纯度） */
 export interface WorkspaceMenuFaceCtx {
+  /** cordis 服务现查缝（可选服务不进 inject 名单——兄弟 fiber 拓扑下属性面取不到，仅 get 可达） */
+  readonly get?: (name: string) => unknown
   readonly effect?: (factory: () => unknown, name?: string) => unknown
   readonly contextMenus?: {
     readonly register: (contribution: MenuContribution<'workspace'>) => unknown
@@ -126,7 +128,11 @@ export function registerWorkspaceMenuFace(
   ctx: WorkspaceMenuFaceCtx,
   deps: WorkspaceMenuFaceDeps = {},
 ): WorkspaceMenuFaceResult {
-  const contextMenus = ctx?.contextMenus
+  // bug ef93a72c 修复：contextMenus 经 ctx.get 现查（每调用现查不缓存——AGENTS 1.6）；
+  // 可选服务不进 inject 名单，兄弟 fiber 拓扑下属性直取取不到（真机形态 = undefined）
+  const contextMenus = (
+    typeof ctx?.get === 'function' ? ctx.get('contextMenus') : undefined
+  ) as WorkspaceMenuFaceCtx['contextMenus'] | undefined
   if (contextMenus === undefined || typeof contextMenus.register !== 'function') {
     emitDiagOrFallback(
       typeof ctx?.emit === 'function'

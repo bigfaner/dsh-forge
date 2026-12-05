@@ -7,6 +7,7 @@
 // 源码零 console 直落（结构测试）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { initialOverviewContext, publishWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
@@ -88,7 +89,9 @@ function fakeCtx(options?: {
       effectFactories.push(factory)
       factory()
     }),
-    contextMenus,
+    // bug ef93a72c 教训：contextMenus 经 get 提供服务（真实 cordis 注入语义——
+    // 可选服务不进 inject 名单，属性面取不到；挂属性会遮蔽注入语义让缺陷逃过单测）
+    get: (name: string) => (name === 'contextMenus' ? contextMenus : undefined),
     slots,
     locale,
     ...(options?.emit !== undefined ? { emit: options.emit } : {}),
@@ -393,5 +396,65 @@ describe('点击动作（卡 2.2）', () => {
   it('[AC-结构] workspace-menu-face.ts 源码零 console. 直落引用', () => {
     const src = readFileSync(fileURLToPath(new URL('./workspace-menu-face.ts', import.meta.url)), 'utf8')
     expect(src).not.toMatch(/\bconsole\./)
+  })
+})
+
+// ── 装配锚（真实 cordis Context——bug ef93a72c）──
+// 真机拓扑同型：官方 contextMenus 由兄弟插件 fiber 提供（官方 client 插件族共享同一
+// root，各插件 fiber 互为兄弟），消费插件 fiber 的 inject 不声明 contextMenus（可选
+// 服务语义）——属性直取取不到（real cordis 4.1.0 抛「cannot get property without
+// inject」，真机宿主吞成 undefined → 恒走缺席降级，菜单从未注册），仅 ctx.get 现查可达。
+describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
+  /** 在真实 root 上起消费插件 fiber 并同步取得 registerWorkspaceMenuFace 结果 */
+  function consume(root: Context, deps?: Parameters<typeof registerWorkspaceMenuFace>[1]): Promise<ReturnType<typeof registerWorkspaceMenuFace>> {
+    return new Promise((resolve, reject) => {
+      void Promise.resolve(root.plugin({
+        name: 'project-client',
+        apply(scope) {
+          try {
+            resolve(registerWorkspaceMenuFace(scope as unknown as WorkspaceMenuFaceCtx, deps))
+          } catch (error) {
+            reject(error)
+          }
+        },
+      })).catch(reject)
+    })
+  }
+
+  it('兄弟 fiber 提供 contextMenus → ctx.get 现查 → register 被调用', async () => {
+    const root = new Context()
+    const register = vi.fn()
+    await root.plugin({
+      name: 'official-context-menus',
+      apply(scope) {
+        scope.provide('contextMenus', { register })
+      },
+    })
+    // slots/locale/sidebarRight = 消费插件 inject 声明边（ui/index.ts:243-252 同名单——属性面读取合法）
+    root.provide('slots', {})
+    root.provide('locale', {})
+    root.provide('sidebarRight', {})
+    const result = await new Promise<ReturnType<typeof registerWorkspaceMenuFace>>((resolve, reject) => {
+      void Promise.resolve(root.plugin({
+        name: 'project-client',
+        // inject 名单不含 contextMenus（可选服务语义——真机 ui/index.ts:243-252 同型）
+        inject: ['slots', 'locale', 'sidebarRight'],
+        apply(scope) {
+          try {
+            resolve(registerWorkspaceMenuFace(scope as unknown as WorkspaceMenuFaceCtx, mainRowDeps()))
+          } catch (error) {
+            reject(error)
+          }
+        },
+      })).catch(reject)
+    })
+    expect(result.registered).toEqual(['workspace-overview-menu'])
+    expect(register).toHaveBeenCalledTimes(1)
+  })
+
+  it('contextMenus 未提供 → 诚实降级（registered 空、不抛错）', async () => {
+    const root = new Context()
+    const result = await consume(root)
+    expect(result.registered).toEqual([])
   })
 })
