@@ -40,6 +40,14 @@ describe("chainGateVerdictOf · 门判定纯函数矩阵（开门序逐格）", 
     expect(verdict).toEqual({ ok: true });
   });
 
+  it("残态放行：node-done 写成功、紧随的 stopped 写失败（事件日志无 stopped——chainState 真实折叠即残态）→ 派发任意容器恒过（AC 三.13·三面收口）", () => {
+    const state = chainState(["a", "b", "c"], ["a", "b", "c"]);
+    expect(state.open).toBe(true);
+    expect([...state.done]).toEqual(["a", "b", "c"]);
+    expect(chainGateVerdictOf({ state, slug: "a" })).toEqual({ ok: true });
+    expect(chainGateVerdictOf({ state, slug: "c" })).toEqual({ ok: true });
+  });
+
   it("链头放行（done 推导——尚不在 done 的第一个 slug）", () => {
     expect(chainGateVerdictOf({ state: chainState(["a", "b", "c"]), slug: "a" })).toEqual({ ok: true });
   });

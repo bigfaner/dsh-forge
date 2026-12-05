@@ -1,4 +1,4 @@
-﻿// ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
+// ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
 // 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。本卡落渲染四态 +
 // 分组/提示纯函数 + 无点击绑定 + 插槽装配断言（design/ui.md §六——槽名/id/order/组件
 // 本体，AC 四.5）。
@@ -24,6 +24,25 @@ import {
 } from "../../ui/schedule-chip.js";
 import type { SectionSlotsFace } from "../../ui/keyed-section.js";
 import type { LocaleServiceFace } from "../../ui/locale.js";
+import { applyForgeScheduleEvent, initForgeScheduleState } from "../../host/schedule/projection.js";
+import type { ForgeScheduleState } from "../../host/schedule/projection.js";
+
+// ---------------------------------------------------------------------------
+// 残态构造（三面收口的同一残态口径——test-strategy §9）：created + 全节点 node-done
+// 逐一真实折叠，stopped 缺席（append spy 脚本中 stopped 写失败、未落事件日志）。
+// 折叠出的残态 = open ∧ done 覆盖 slugs；构造处断言形状，防折叠语义漂移。
+// ---------------------------------------------------------------------------
+
+function residualStateOf(slugs: readonly string[], chainId = "chain-1"): ForgeScheduleState {
+  let state = initForgeScheduleState();
+  state = applyForgeScheduleEvent(state, { type: "forge/schedule", data: { action: "created", chainId, slugs } });
+  for (const slug of slugs) {
+    state = applyForgeScheduleEvent(state, { type: "forge/schedule", data: { action: "node-done", chainId, slug } });
+  }
+  expect(state.open).toBe(true);
+  expect([...state.done]).toEqual([...slugs]);
+  return state;
+}
 
 // ---------------------------------------------------------------------------
 // 替身装配面：投影读面 stub
@@ -128,6 +147,10 @@ describe("ScheduleChip 渲染四态", () => {
 
   it("节点已全部收口（done 覆盖 slugs，含 stopped 写失败残态口径）→ 不渲染（AC 四.4）", () => {
     expect(renderToStatic(<ScheduleChip useProjection={() => viewOf({ done: ["a", "b", "c"] })} />)).toBe("");
+  });
+
+  it("残态（node-done 全写成功、紧随的 stopped 写失败——真实折叠构造）→ 不渲染（AC 四.4 残态径·三面收口）", () => {
+    expect(renderToStatic(<ScheduleChip useProjection={() => residualStateOf(["a", "b", "c"])} />)).toBe("");
   });
 
   it("视图缺席（undefined / 未传 useProjection）→ 不渲染（诚实降级先例）", () => {

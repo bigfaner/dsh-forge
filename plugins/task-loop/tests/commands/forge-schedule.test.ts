@@ -21,7 +21,7 @@ import {
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
 } from "../../host/commands/forge-schedule.js";
-import { initForgeScheduleState, type ForgeScheduleProjectionHandle, type ForgeScheduleState } from "../../host/schedule/projection.js";
+import { initForgeScheduleState, applyForgeScheduleEvent, type ForgeScheduleProjectionHandle, type ForgeScheduleState } from "../../host/schedule/projection.js";
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -1051,6 +1051,59 @@ describe("/forge-schedule add 分支（多选问询追加 + 写前复检）", ()
     const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
     expect(result.kind).toBe("error");
     expect(result.text).toContain("读缝缺席");
+    expect(appends).toHaveLength(0);
+  });
+});
+
+// ─────────────────────────── 残态三面收口（AC 三.13——add/remove 分句） ───────────────────────────
+
+describe("/forge-schedule 残态（node-done 写成功、紧随的 stopped 写失败）", () => {
+  /**
+   * 残态构造（三面收口的同一残态口径——test-strategy §9）：created + 全节点 node-done
+   * 逐一真实折叠；stopped 写失败未落事件日志，故缺席。折叠出的残态 = open ∧ done 覆盖
+   * slugs；构造处断言形状，防折叠语义漂移。
+   */
+  function residualStateOf(slugs: readonly string[], chainId = "chain-r"): ForgeScheduleState {
+    let state = initForgeScheduleState();
+    state = applyForgeScheduleEvent(state, { type: "forge/schedule", data: { action: "created", chainId, slugs } });
+    for (const slug of slugs) {
+      state = applyForgeScheduleEvent(state, { type: "forge/schedule", data: { action: "node-done", chainId, slug } });
+    }
+    expect(state.open).toBe(true);
+    expect([...state.done]).toEqual([...slugs]);
+    return state;
+  }
+
+  const cwdSessionFace = (appends: { type: string; data: unknown }[]): unknown =>
+    ({ id: "sess-1", header: { cwd: "Z:\\ws" }, append: (type: string, data: unknown) => void appends.push({ type, data }) });
+
+  it("add 被拒：无可追加编排回执、不问询、零事件（AC 一.7 残态径·三面收口）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const asks: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(residualStateOf(["a", "b", "c"]), [], {
+        ask: { ask: async (request: unknown) => void asks.push(request) },
+      }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "add"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可追加的编排");
+    expect(asks).toHaveLength(0);
+    expect(appends).toHaveLength(0);
+  });
+
+  it("remove 被拒：无可移除节点回执、不问询、零事件（AC 二.5 残态径·三面收口）", async () => {
+    const appends: { type: string; data: unknown }[] = [];
+    const asks: unknown[] = [];
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(residualStateOf(["a", "b"]), [], {
+        ask: { ask: async (request: unknown) => void asks.push(request) },
+      }),
+    );
+    const result = await handler(invocationOf(agentFace(cwdSessionFace(appends), []), "remove"));
+    expect(result.kind).toBe("success");
+    expect(result.text).toContain("没有可移除的节点");
+    expect(asks).toHaveLength(0);
     expect(appends).toHaveLength(0);
   });
 });
