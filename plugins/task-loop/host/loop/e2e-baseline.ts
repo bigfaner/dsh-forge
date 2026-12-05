@@ -244,7 +244,7 @@ const E2E_BASELINE_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 function killTree(pid: number | undefined, onDiag?: ForgeDiagEmitFace): void {
   if (pid === undefined) return;
   if (process.platform === "win32") {
-    const taskkill = execFile("taskkill", ["/PID", String(pid), "/T", "/F"], () => {});
+    const taskkill = execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => {});
     taskkill.once("error", () => {}); // taskkill 缺席/进程已退——回收尽力而为 fail-soft
     noteHostOwnedChild(taskkill);
   } else {
@@ -301,7 +301,7 @@ export function createE2eBaselineFace(deps: E2eBaselineFaceDeps): {
         windowsHide: true,
         shell,
         // posix 直启（shell 缺省 false）独立进程组——timeout 负 pid 组杀可达整树
-        detached: !shell && process.platform !== "win32",
+        detached: !shell && process.platform !== "win32", // shell-spawn-exempt: 仅 posix 生效（Windows 上恒为 false）——独立进程组供负 pid 组杀
       });
       const chunks: Buffer[] = [];
       let bytes = 0;

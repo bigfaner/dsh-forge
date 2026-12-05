@@ -61,7 +61,7 @@ export type HeadCommitResolver = (worktreeDir: string) => Promise<string | undef
 export const gitHeadCommit: HeadCommitResolver = async (worktreeDir) => {
   try {
     const stdout = await new Promise<string>((resolve, reject) => {
-      const git = execFile("git", ["-C", worktreeDir, "rev-parse", "HEAD"], { encoding: "utf8" }, (error, out) =>
+      const git = execFile("git", ["-C", worktreeDir, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true }, (error, out) =>
         error == null ? resolve(out) : reject(error),
       );
       noteHostOwnedChild(git); // 结算期 git 子进程 = 宿主自有（job-tree 防误收编——1.14 同口径）
@@ -437,7 +437,7 @@ export type CommitLandingVerifier = (
 export const gitCommitLanding: CommitLandingVerifier = async (worktreeDir, commitHash) => {
   const run = (args: readonly string[]): Promise<string> =>
     new Promise((resolve, reject) => {
-      const git = execFile("git", ["-C", worktreeDir, ...args], { encoding: "utf8" }, (error, stdout) =>
+      const git = execFile("git", ["-C", worktreeDir, ...args], { encoding: "utf8", windowsHide: true }, (error, stdout) =>
         error == null ? resolve(stdout) : reject(error),
       );
       // 结算期 git 核验 = 宿主自有子进程（worker 守卫已 reclaim）——显式登记防并发循环 keeper 误收编误杀

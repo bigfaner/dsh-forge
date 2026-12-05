@@ -28,7 +28,7 @@ export type GitExecFile = (
 
 /** 生产 execFile（[...args] 拷贝入参） */
 const defaultExecFile: GitExecFile = (command, args, options, callback) => {
-  execFileCallback(command, [...args], options, callback);
+  execFileCallback(command, [...args], { ...options, windowsHide: true }, callback);
 };
 
 /** 白名单守卫（未知子命令 fail-loud） */

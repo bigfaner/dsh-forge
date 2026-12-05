@@ -234,7 +234,7 @@ function resolvePowerShell(): string {
   powerShellExe ??= (() => {
     for (const exe of ['pwsh', 'powershell']) {
       try {
-        execFileSync('where.exe', [exe], { stdio: 'pipe' })
+        execFileSync('where.exe', [exe], { stdio: 'pipe', windowsHide: true })
         return exe
       } catch {
         // 本候选不在 PATH——尝试下一候选
@@ -517,7 +517,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       if (keeperPid !== undefined) {
         // 宽限未退兜底：taskkill 整树杀 keeper（keeper 自归属 Job——其子进程一并随树清理）
         await new Promise<void>((resolve) => {
-          const taskkill = execFile('taskkill', ['/PID', String(keeperPid), '/T', '/F'], () => resolve())
+          const taskkill = execFile('taskkill', ['/PID', String(keeperPid), '/T', '/F'], { windowsHide: true }, () => resolve())
           noteHostOwnedChild(taskkill) // 宿主自有子进程——在世 keeper 不得收编回收工具本身
         })
       }

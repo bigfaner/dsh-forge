@@ -203,9 +203,9 @@ export function createPlanReplaySpawn(
           mkdirSync(dirname(full), { recursive: true })
           writeFileSync(full, action.content, 'utf8')
         } else {
-          execFileSync('git', ['add', ...action.paths], { cwd: plan.workspaceDir, stdio: 'pipe' })
-          execFileSync('git', ['commit', '-m', action.message], { cwd: plan.workspaceDir, stdio: 'pipe' })
-          lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: plan.workspaceDir, encoding: 'utf8' }).trim()
+          execFileSync('git', ['add', ...action.paths], { cwd: plan.workspaceDir, stdio: 'pipe', windowsHide: true })
+          execFileSync('git', ['commit', '-m', action.message], { cwd: plan.workspaceDir, stdio: 'pipe', windowsHide: true })
+          lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: plan.workspaceDir, encoding: 'utf8', windowsHide: true }).trim()
         }
       }
       return { stopReason: 'completed', output: entry.output ?? texts.join('\n') }
