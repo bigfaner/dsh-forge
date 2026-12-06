@@ -15,6 +15,7 @@ import { GUIDANCE_BLOCK_HEADER } from "../../host/notify/templates.js";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import { createTaskStatsTool } from "../../host/tools/task-stats.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import type { StateSectionExtras } from "../../host/loop/injection.js";
 import { renderLoopGuidance, type LoopGuidancePhase } from "../../host/loop/injection.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import type { LoopEscalation } from "../../host/loop/driver-face.js";
@@ -159,7 +160,7 @@ function s3Fixture(): GuidanceFixture {
     blockedInfo: [
       { taskKey: `${SLUG}/3.2`, reason: "前置任务 3.1 未收口，接口形状未定。", ...SIX_ITEMS },
       { taskKey: `${SLUG}/3.3`, reason: "依赖 3.2 的接口形状。" },
-    ],
+    ] as unknown as LoopRecord["blockedInfo"],
   });
   return { record, phase: "suspended" };
 }

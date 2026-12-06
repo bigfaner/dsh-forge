@@ -118,7 +118,7 @@ const GSS_COUNTS_3_3 = { commitHash: "3f2a1c9", resumeDoc: "C:\\rt\\d\\3.3\\resu
 const GSS_COUNTS_3_2 = { commitHash: "3f2a1c9", resumeDoc: "C:\\rt\\d\\3.2\\resume.md", fixRound: 2, recurrenceCount: 2, classification: "同族复发（前驱 bug-a）", similarCandidates: 3, incidentDir: "C:\\rt\\d\\3.2\\_incident\\" };
 
 /** 共用入口夹具登记行（与 injection.test.ts 对账夹具同形——takeoverSessions 必填集合字段） */
-function gssRecordOf(overrides: Partial<LoopRecord>): LoopRecord {
+function gssRecordOf(overrides: Record<string, unknown>): LoopRecord {
   return {
     source: { slug: GSS_SLUG },
     projectId: "proj-1",

@@ -43,7 +43,7 @@ const ESCALATION: LoopEscalation = {
 };
 
 /** 带等待处理终态读数的登记行（settleLoopRecord/haltLoop 写点同形） */
-function awaitingRecordOf(loopEnd: string, readings: Partial<LoopRecord> = {}): LoopRecord {
+function awaitingRecordOf(loopEnd: string, readings: Record<string, unknown> = {}): LoopRecord {
   return {
     ...recordOf({ id: `await-${loopEnd}`, ownerSessionId: "sess-a1" }),
     loopEnd,
