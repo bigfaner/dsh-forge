@@ -33,6 +33,7 @@ import { attachForgeLogListener, forgeLogFileOf, readForgeEventLog } from "../ev
 import { createForgeEventSink, type ForgeEventSink } from "../events/sink.js";
 import { scanRetroMaterials, type RetroMaterials } from "../loop/retro-materials.js";
 import { flywheelMetricsOf, usedFixRoundsOf } from "../loop/driver.js";
+import { createFlywheelSource, flywheelRunCountsOf, pairRunsOf, type FlywheelRunCounts } from "../loop/flywheel-source.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopFlywheelRecord, type LoopRecord, type LoopRebuildStateSnapshot } from "../loop/registry.js";
 import type { DiagLevel } from "@dsh-forge/lib-diag";
 import type { TaskEvents, TasksVerbDeps } from "../domain/tasks/types.js";
@@ -302,6 +303,11 @@ export interface TaskLoopAssembly {
   readonly db: DomainDb;
   readonly tasks: TasksService;
   readonly checkpoints: CheckpointsService;
+  /**
+   * 飞轮指标取数单例（按运行配对的投影查询 + dispatch.jsonl 挂起事件计数——驱动器径与
+   * 重建径共消费同一 db 句柄；driver deps 注入行即装配点）。
+   */
+  readonly flywheelSource: ReturnType<typeof createFlywheelSource>;
   readonly events: ReturnType<typeof createTaskEvents>;
   /**
    * projectKey → 项目工作区根（装配期定稿的 resolveWsPath——config 注入或空串缺省）。
@@ -433,6 +439,8 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     // retro-done 写点编排判定通报（forge-schedule-command §5——判定本体在 schedule/chain.ts）
     ...(config.onRetroDone !== undefined ? { onCheckpointAppended: config.onRetroDone } : {}),
   });
+  // 飞轮指标取数单例（驱动器径与重建径共消费——装配闭包单点构造，零重复语句）
+  const flywheelSource = createFlywheelSource(db.db);
   let forgeEvents: ForgeEventSink | undefined;
   let detachLogListener: (() => void) | undefined;
   if (tasksHome !== undefined && containerDirDefaultOf !== undefined) {
@@ -482,6 +490,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     tasks,
     checkpoints,
     registry,
+    flywheelSource,
     ...(containerDirDefaultOf !== undefined ? { containerDirOf: containerDirDefaultOf } : {}),
     ...(forgeEvents !== undefined ? { forgeEvents } : {}),
     ...(config.settings !== undefined ? { settings: config.settings } : {}),
@@ -492,6 +501,7 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     db,
     tasks,
     checkpoints,
+    flywheelSource,
     events,
     resolveWsPath,
     ...(config.resolveWsPathAsync !== undefined ? { resolveWsPathAsync: config.resolveWsPathAsync } : {}),
@@ -637,6 +647,8 @@ interface AwaitingRebuildDeps {
   readonly db: DomainDb;
   readonly tasks: TasksService;
   readonly checkpoints: CheckpointsService;
+  /** 飞轮指标取数单例（装配闭包构造——按运行配对投影查询 + dispatch.jsonl 挂起计数） */
+  readonly flywheelSource: ReturnType<typeof createFlywheelSource>;
   readonly registry: LoopAwaitingRegistry;
   readonly containerDirOf?: (projectKey: string) => string;
   /** 会话 → 容器目录记忆缝（重建时为发起与接管会话补记——认领/渲染径的落盘前提） */
@@ -736,11 +748,13 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
           db: deps.db,
           tasks: deps.tasks,
           checkpoints: deps.checkpoints,
+          flywheelSource: deps.flywheelSource,
           projectKey: container.projectKey,
           slug: container.slug,
           containerDir,
           last,
           ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
+          ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
         });
         candidates.push({ record, ts: last.ts, containerDir });
       } catch (cause) {
@@ -788,12 +802,15 @@ async function buildRebuiltRecord(input: {
   readonly db: DomainDb;
   readonly tasks: TasksService;
   readonly checkpoints: CheckpointsService;
+  /** 飞轮指标取数单例（按运行配对投影查询 + dispatch.jsonl 挂起计数） */
+  readonly flywheelSource: ReturnType<typeof createFlywheelSource>;
   readonly projectKey: string;
   readonly slug: string;
   readonly containerDir: string;
   readonly last: LoopStateEventRow;
   /** settings 读缝（重建径飞轮阈值现读——缺席/读故障 = 默认值 6） */
   readonly settings?: Pick<ForgeSettingsService, "get">;
+  readonly diag?: AssemblyDiag;
 }): Promise<LoopRecord> {
   const { projectKey, slug, last } = input;
   const [stats, cards] = await Promise.all([
@@ -816,7 +833,9 @@ async function buildRebuiltRecord(input: {
       ...(fixRound !== undefined ? { fixRound } : {}),
     };
   });
-  // 飞轮指标（纯函数直算——阈值读 settings flywheel.reviewWaveThreshold 当前值，缺席回落默认 6）
+  // 飞轮指标（阈值读 settings flywheel.reviewWaveThreshold 当前值，缺席回落默认 6；
+  // passRate/reworkRatio/waveCount = flywheelSource 按运行配对新口径，fix 密度沿快照帧，
+  // 已用修复轮次 = usedFixRoundsOf 检查点口径不变）
   const checkpointRows = await input.checkpoints.listCheckpoints({ projectKey, slug });
   let threshold = FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT;
   try {
@@ -825,16 +844,7 @@ async function buildRebuiltRecord(input: {
   } catch {
     // 读故障回落默认值（阈值判定不阻载）
   }
-  const metrics = flywheelMetricsOf(checkpointRows, threshold);
-  const flywheel: LoopFlywheelRecord = {
-    passRate: metrics.passRate,
-    reworkRatio: metrics.reworkRatio,
-    waveCount: metrics.waveCount,
-    fixDensity: metrics.fixDensity,
-    threshold,
-    overThreshold: metrics.overThreshold,
-    usedRounds: usedFixRoundsOf(checkpointRows),
-  };
+  const flywheel = rebuiltFlywheelOf(input.flywheelSource, input.containerDir, projectKey, slug, checkpointRows, threshold, input.diag);
   const leftover = leftoverSuspendedKeysOf(input.db, projectKey, slug);
   return {
     id: randomUUID(),
@@ -867,4 +877,47 @@ async function buildRebuiltRecord(input: {
       ...(leftover.length > 0 ? { leftoverSuspended: leftover } : {}),
     },
   };
+}
+
+/**
+ * 重建径飞轮登记行（驱动器径 flywheelRecordOf 同口径——flywheelSource 按运行配对取数 +
+ * 快照帧 fix 密度 + usedRounds 检查点口径）。取数抛错 = 零值计数回落 fail-soft（与阈值
+ * 回落同级降级——登记行恒在，指标如实按零值口径写入），warn 留痕。
+ */
+function rebuiltFlywheelOf(
+  source: ReturnType<typeof createFlywheelSource>,
+  containerDir: string,
+  projectKey: string,
+  slug: string,
+  checkpointRows: readonly CheckpointRow[],
+  threshold: number,
+  diag?: AssemblyDiag,
+): LoopFlywheelRecord {
+  // fix 密度快照帧（merged 缺席回落 first-pass-complete——快照口径不变）
+  const frame = checkpointRows.find((r) => r.mark === "merged") ?? checkpointRows.find((r) => r.mark === "first-pass-complete");
+  const compute = (counts: FlywheelRunCounts, suspendCount: number): LoopFlywheelRecord => {
+    const m = flywheelMetricsOf({ counts, suspendCount, ...(frame !== undefined ? { frame } : {}) }, threshold);
+    return {
+      passRate: m.passRate,
+      reworkRatio: m.reworkRatio,
+      waveCount: m.waveCount,
+      fixDensity: m.fixDensity,
+      threshold,
+      overThreshold: m.overThreshold,
+      usedRounds: usedFixRoundsOf(checkpointRows),
+    };
+  };
+  try {
+    const runs = pairRunsOf(source.recordRows(projectKey, slug));
+    const counts = flywheelRunCountsOf({ settlements: source.settlementRows(projectKey, slug), runs });
+    const suspendCount = source.suspendEventCount({
+      containerDir,
+      slug,
+      diag: (line) => diag?.(line, "warn"),
+    });
+    return compute(counts, suspendCount);
+  } catch (cause) {
+    diag?.(`[task-loop] 重建径飞轮取数失败（零值回落 fail-soft）: ${slug}: ${cause instanceof Error ? cause.message : String(cause)}`, "warn");
+    return compute({ settledCount: 0, firstPassCount: 0, reworkMs: 0, totalMs: 0 }, 0);
+  }
 }

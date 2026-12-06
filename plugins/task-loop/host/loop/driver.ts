@@ -52,6 +52,7 @@ import type { Narrator } from "../notify/index.js";
 import { renderNarrative, summarizeReason } from "../notify/index.js";
 import { type BlockedTaskExtras, type LoopProgressCounts } from "./injection.js";
 import { type RetroMaterials } from "./retro-materials.js";
+import { createFlywheelSource, flywheelRunCountsOf, pairRunsOf, type FlywheelRunCounts } from "./flywheel-source.js";
 import type { ForgeProgressCounts, ForgeProgressEventData, ForgeProgressScenario, ProgressAppendFace } from "../progress/index.js";
 import { FORGE_PROGRESS_SCENARIO, FORGE_PROGRESS_SCENARIOS } from "../progress/index.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopBlockedTaskInfo, type LoopFlywheelRecord, type LoopInFlight, type LoopInstanceId, type LoopRecord, type LoopSourceRef, type SuspendedPayload } from "./registry.js";
@@ -251,35 +252,44 @@ export type LoopCheckpointsFace = Pick<CheckpointsService, "ensureCheckpoint" | 
  *  消费面：停止径 transition 扫描的终态过滤） */
 const TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set(["completed", "skipped", "rejected"]);
 
-/** 飞轮硬指标（标记快照直算——「派生硬指标」节口径） */
+/** 飞轮硬指标（按运行配对投影行直算——「收口指标口径」节，loop-mechanics-followups 方案二） */
 export interface FlywheelMetrics {
-  /** 一次通过率 = first-pass 时任务数 / merged（缺席 = 当前帧）时任务数 */
+  /**
+   * 一次通过率 = 首次结算即成功且首次成功前无非重启中断的任务数 / 已结算任务数。
+   * 说明：worker 在同一会话内提交前的自修不计返工，跨会话重新派发才计。
+   */
   readonly passRate: number;
-  /** 返工增量比 = first-pass 后 commit 增量 / 全量 commit（无 merged 帧 = 0） */
+  /**
+   * 返工增量比 = 各任务首次成功之前各次运行耗时之和 / 全部运行耗时之和。
+   * 说明：单次运行耗时 = 认领到终态记录的时间戳差，含认领到派发之间的排队与人工
+   * 等待裁决时长——误差方向是高估返工比。
+   */
   readonly reworkRatio: number;
-  /** 修正波次 = review-wave-N 标记行数（按波聚合一波一行——bug fe8d5cb5 行数口径） */
+  /** 修正波次 = 容器 dispatch.jsonl 等待处置类挂起事件条数（用户主动暂停不计；日志缺席 = 0） */
   readonly waveCount: number;
-  /** fix 密度 = fix 任务数 / 任务总数（当前帧） */
+  /** fix 密度 = 当前帧 fixes/tasks（快照口径不变——merged 缺席回落 first-pass-complete 帧） */
   readonly fixDensity: number;
   /** 越阈判定：修正波次 ≥ 阈值（settings flywheel.reviewWaveThreshold，缺席默认 6） */
   readonly overThreshold: boolean;
 }
 
-/** 飞轮硬指标计算（纯函数——快照直算，单测锚） */
-export function flywheelMetricsOf(rows: readonly LoopCheckpointRowLite[], threshold: number): FlywheelMetrics {
-  const first = rows.find((r) => r.mark === "first-pass-complete");
-  const merged = rows.find((r) => r.mark === "merged");
-  const current = merged ?? first;
-  const firstPassTasks = first?.tasksTotal ?? 0;
-  const currentTasks = current?.tasksTotal ?? firstPassTasks;
-  const commitsTotal = current?.commitsTotal ?? 0;
-  const baselineCommits = first?.commitsTotal ?? commitsTotal;
+/** 飞轮指标输入（按运行配对的聚合 + 挂起事件数 + fix 密度快照帧） */
+export interface FlywheelRunInputs {
+  readonly counts: FlywheelRunCounts;
+  readonly suspendCount: number;
+  /** fix 密度快照帧（merged ?? first-pass-complete；缺席 = fixDensity 0） */
+  readonly frame?: LoopCheckpointRowLite;
+}
+
+/** 飞轮硬指标计算（纯函数——投影行直算，单测锚） */
+export function flywheelMetricsOf(inputs: FlywheelRunInputs, threshold: number): FlywheelMetrics {
+  const { counts } = inputs;
   return {
-    passRate: currentTasks > 0 ? firstPassTasks / currentTasks : 1,
-    reworkRatio: commitsTotal > 0 ? (commitsTotal - baselineCommits) / commitsTotal : 0,
-    waveCount: rows.filter((r) => r.mark === "review-wave-N").length,
-    fixDensity: currentTasks > 0 ? (current?.fixesTotal ?? 0) / currentTasks : 0,
-    overThreshold: rows.filter((r) => r.mark === "review-wave-N").length >= threshold,
+    passRate: counts.settledCount > 0 ? counts.firstPassCount / counts.settledCount : 1,
+    reworkRatio: counts.totalMs > 0 ? counts.reworkMs / counts.totalMs : 0,
+    waveCount: inputs.suspendCount,
+    fixDensity: inputs.frame !== undefined && inputs.frame.tasksTotal > 0 ? inputs.frame.fixesTotal / inputs.frame.tasksTotal : 0,
+    overThreshold: inputs.suspendCount >= threshold,
   };
 }
 
@@ -305,19 +315,29 @@ export function usedFixRoundsOf(rows: readonly LoopCheckpointRowLite[]): number 
 }
 
 /**
- * 飞轮指标登记行（1.5——循环全部完成时写回登记的取数面）：检查点域全量行直算四指标
- * （flywheelMetricsOf——S4 注入「飞轮」行数值口径同源单点）+ 阈值取 settings
- * flywheel.reviewWaveThreshold（越阈判定与 reviewAutoFixRounds 无关——AC 口径）+
- * 已用修复轮次（usedFixRoundsOf）。检查点域缺席/读故障 = undefined（fail-soft，登记不写、
- * 收口零受阻），warn 留痕。
+ * 飞轮指标登记行（1.5——循环全部完成时写回登记的取数面）：passRate/reworkRatio/waveCount
+ * 取按运行配对的新口径（flywheelSource 注入缝取投影行 + dispatch.jsonl 挂起事件数，
+ * flywheelMetricsOf 新签名——S4 注入「飞轮」行数值口径同源单点）；fix 密度沿快照帧口径
+ * （merged 缺席回落 first-pass-complete）；阈值取 settings flywheel.reviewWaveThreshold
+ * （越阈判定与 reviewAutoFixRounds 无关——AC 口径）；已用修复轮次（usedFixRoundsOf，
+ * 检查点行口径不变）。缝缺席（flywheelSource/checkpoints 任一缺席）/取数抛错 = undefined
+ * （fail-soft，登记不写、收口零受阻），warn 留痕。
  */
 async function flywheelRecordOf(loop: ActiveLoop): Promise<LoopFlywheelRecord | undefined> {
   const checkpoints = loop.deps.checkpoints;
-  if (checkpoints === undefined) return undefined;
+  const source = loop.deps.flywheelSource;
+  if (checkpoints === undefined || source === undefined) return undefined;
+  const slug = loop.record.source.slug;
   try {
-    const rows = await checkpoints.listCheckpoints({ projectKey: loop.scope.projectId, slug: loop.record.source.slug });
+    const rows = await checkpoints.listCheckpoints({ projectKey: loop.scope.projectId, slug });
     const threshold = await reviewWaveThresholdOf(loop);
-    const m = flywheelMetricsOf(rows, threshold);
+    const runs = pairRunsOf(source.recordRows(loop.scope.projectId, slug));
+    const counts = flywheelRunCountsOf({ settlements: source.settlementRows(loop.scope.projectId, slug), runs });
+    const frame = frameOf(rows);
+    const m = flywheelMetricsOf(
+      { counts, suspendCount: suspendCountOf(loop, source), ...(frame !== undefined ? { frame } : {}) },
+      threshold,
+    );
     return {
       passRate: m.passRate,
       reworkRatio: m.reworkRatio,
@@ -332,10 +352,35 @@ async function flywheelRecordOf(loop: ActiveLoop): Promise<LoopFlywheelRecord | 
       loop,
       "warn",
       "loop-flywheel",
-      `forge loop flywheel record failed (${loop.record.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+      `forge loop flywheel record failed (${slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
     );
     return undefined;
   }
+}
+
+/** fix 密度快照帧（merged 缺席回落 first-pass-complete——快照口径不变） */
+function frameOf(rows: readonly LoopCheckpointRowLite[]): LoopCheckpointRowLite | undefined {
+  return rows.find((r) => r.mark === "merged") ?? rows.find((r) => r.mark === "first-pass-complete");
+}
+
+/**
+ * 修正波次取数（dispatch.jsonl 等待处置挂起事件数）：containerDirOf 缺席 = 计 0 + info
+ * 诊断留痕（路径不可达不炸指标）；dispatch.jsonl 在场但读失败 = source 内部 diag warn + 0。
+ */
+function suspendCountOf(
+  loop: ActiveLoop,
+  source: ReturnType<typeof createFlywheelSource>,
+): number {
+  const containerDir = loop.deps.containerDirOf?.(loop.scope.projectId);
+  if (containerDir === undefined) {
+    emitLoopDiag(loop, "info", "dispatch-log-path-unavailable", `forge loop flywheel wave count unavailable (${loop.record.source.slug}): containerDirOf seam absent — counted 0`);
+    return 0;
+  }
+  return source.suspendEventCount({
+    containerDir,
+    slug: loop.record.source.slug,
+    diag: (line) => emitLoopDiag(loop, "warn", "dispatch-log-read-error", line),
+  });
 }
 
 /** 标记时点容器分支 HEAD（git rev-parse 优先，回落最近一次结算 commit hash——标记锚不可得 = undefined） */
@@ -466,6 +511,12 @@ export interface LoopDriverDeps {
    * 缺席 = 零直记零行为变化）
    */
   readonly containerDirOf?: (projectId: string) => string;
+  /**
+   * 飞轮指标取数缝（可选——按运行配对的投影查询 + dispatch.jsonl 挂起事件计数单例；
+   * 装配方注入 createFlywheelSource(db)。缺席 = flywheel 登记不写（fail-soft 行为零变化——
+   * 登记飞轮行缺席语义）。
+   */
+  readonly flywheelSource?: ReturnType<typeof createFlywheelSource>;
   /**
    * 收口复盘事实材料面（可选——机械③指示段「零、事实材料」数据源：循环收口时点扫描本
    * 容器运行时目录，给出事件流/异常任务目录/卷宗/规格正本的绝对路径。装配面注入

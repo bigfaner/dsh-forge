@@ -28,6 +28,7 @@ import type { IncidentStore, NarrationChannel, Narrator } from '../../host/notif
 import { FORGE_PROGRESS_SCENARIO as S } from '../../host/progress/index.js'
 import type { ForgeProgressEventData } from '../../host/progress/index.js'
 import type { ForgeEventSink } from '../../host/events/sink.js'
+import type { FlywheelRecordRow, FlywheelSettlementRow } from '../../host/loop/flywheel-source.js'
 import { createTriageHook, TriageDecisionInvalidError } from '../../host/triage/index.js'
 import { exclusiveLoopSourceOf, HALTED_REASON, resetExclusiveLoopSources } from '../../host/dispatch-core/index.js'
 import type { SpawnWorker, SpawnWorkerHandle, SpawnWorkerRequest } from '../../host/dispatch-core/index.js'
@@ -404,6 +405,12 @@ function build(options: {
   checkpointRows?: Array<{ mark: string; tasksTotal: number; commitsTotal: number; fixesTotal: number; evidenceDebtsTotal: number; createdAt?: string }>
   /** 1.5 飞轮登记写回：settings 桩（flywheel 节——越阈判定阈值 / 轮次上限取值源） */
   settings?: { flywheel?: { reviewWaveThreshold?: number; reviewAutoFixRounds?: number } }
+  /** 飞轮取数缝桩（新口径——按运行配对投影行直构 + 挂起计数直定；缺席 = deps 缝缺席 → flywheel 不写） */
+  flywheelSource?: {
+    records?: readonly FlywheelRecordRow[]
+    settlements?: readonly FlywheelSettlementRow[]
+    suspendCount?: number
+  }
   /** 机械③ 标记落库故障注入（前 N 次 ensureCheckpoint 抛错——append 失败窄窗口模拟） */
   ensureFailures?: number
   /** 机械③ addTask 派生故障注入（前 N 次 addTask 抛错——知识补派失败不阻断标记模拟） */
@@ -531,6 +538,15 @@ function build(options: {
     ...(options.settings !== undefined
       ? // 窄面替身：driver 只消费 settings.get 的 flywheel 子面
         { settings: { get: async () => options.settings as never } }
+      : {}),
+    ...(options.flywheelSource !== undefined
+      ? {
+          flywheelSource: {
+            recordRows: () => options.flywheelSource!.records ?? [],
+            settlementRows: () => options.flywheelSource!.settlements ?? [],
+            suspendEventCount: () => options.flywheelSource!.suspendCount ?? 0,
+          },
+        }
       : {}),
     ...(options.containerDirOf !== undefined ? { containerDirOf: options.containerDirOf } : {}),
     ...(options.onLoopAbnormalEnd !== undefined ? { onLoopAbnormalEnd: options.onLoopAbnormalEnd } : {}),
@@ -5317,8 +5333,14 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
 describe('飞轮指标与修复轮次写入登记（1.5）', () => {
   const FIRST_PASS_AT = '2026-01-02T00:00:00.000Z'
   const wave = (createdAt: string) => ({ mark: 'review-wave-N', tasksTotal: 2, commitsTotal: 3, fixesTotal: 1, evidenceDebtsTotal: 0, createdAt })
+  // 投影行直构（按运行配对新口径——fake 面形状 = deps.flywheelSource 契约）
+  const at = (hour: number) => new Date(Date.UTC(2026, 0, 1, hour)).toISOString()
+  const claimRow = (taskId: string, atTime: string): FlywheelRecordRow => ({ id: `${taskId}-claim@${atTime}`, taskId, verb: 'claim', toStatus: null, note: null, actor: 'core', createdAt: atTime })
+  const submitRow = (taskId: string, atTime: string): FlywheelRecordRow => ({ id: `${taskId}-submit@${atTime}`, taskId, verb: 'submit', toStatus: null, note: null, actor: 'core', createdAt: atTime })
+  const interruptRow = (taskId: string, atTime: string): FlywheelRecordRow => ({ id: `${taskId}-it@${atTime}`, taskId, verb: 'transition', toStatus: 'interrupted', note: null, actor: 'core', createdAt: atTime })
+  const settleRow = (taskId: string, result: 'success' | 'blocked', atTime: string): FlywheelSettlementRow => ({ taskId, result, createdAt: atTime })
 
-  it('S4 全部完成：登记记录含 flywheel——四指标/阈值/越阈判定/已用修复轮次；settle 那一拍已在场（先写状态后发消息）', async () => {
+  it('S4 全部完成：登记记录含 flywheel——四指标（新口径）/阈值/越阈判定/已用修复轮次；settle 那一拍已在场（先写状态后发消息）', async () => {
     let reg: ReturnType<typeof createLoopRegistry> | undefined
     const snaps: Array<LoopRecord['flywheel']> = []
     const done = statsOf({ completed: 8 })
@@ -5326,26 +5348,59 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
       claim: [NO_TASK],
       stats: [done, done, done, done, done, done],
       checkpointRows: [
-        wave('2026-01-01T00:00:00.000Z'), // 早于 first-pass——不计入已用轮次、计入修正波次
+        wave('2026-01-01T00:00:00.000Z'), // 早于 first-pass——不计入已用轮次
         { mark: 'first-pass-complete', tasksTotal: 5, commitsTotal: 8, fixesTotal: 1, evidenceDebtsTotal: 0, createdAt: FIRST_PASS_AT },
         wave('2026-01-03T00:00:00.000Z'),
         wave('2026-01-04T00:00:00.000Z'),
         { mark: 'merged', tasksTotal: 8, commitsTotal: 10, fixesTotal: 2, evidenceDebtsTotal: 0, createdAt: '2026-01-05T00:00:00.000Z' },
       ],
+      // 按运行配对新口径：单任务一次通过（首次结算即 success）+ 3 个等待处置挂起事件
+      flywheelSource: {
+        records: [claimRow('t1', at(0)), submitRow('t1', at(10))],
+        settlements: [settleRow('t1', 'success', at(10))],
+        suspendCount: 3,
+      },
+      containerDirOf: () => 'Z:\\containers\\feat-x', // 挂起计数路径缝——缺席 = waveCount 计 0
       sendProbe: () => snaps.push(reg?.bySlug(SOURCE.slug)?.flywheel),
     })
     reg = built.registry
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const record = await untilAwaiting(built)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
-    // 数值口径 = flywheelMetricsOf（S4「飞轮」行同源单点：passRate 5/8 · rework 2/10 · 波次全史 3 · fix 密度 2/8）
-    expect(record.flywheel).toEqual({ passRate: 0.625, reworkRatio: 0.2, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: false, usedRounds: 2 })
+    // 数值口径 = flywheelMetricsOf 新签名（S4「飞轮」行同源单点：passRate 1/1 · rework 0 · 波次 = 挂起事件 3 · fix 密度 = merged 帧 2/8）
+    expect(record.flywheel).toEqual({ passRate: 1, reworkRatio: 0, waveCount: 3, fixDensity: 0.25, threshold: 6, overThreshold: false, usedRounds: 2 })
     // settle 发出那一拍登记已含 flywheel（emitLoopState 前写回——先写状态后发消息同拍）
     expect(snaps.length).toBeGreaterThanOrEqual(1)
     expect(snaps.at(-1)).toEqual(record.flywheel)
   })
 
-  it('越阈判定取 flywheel.reviewWaveThreshold，不受 reviewAutoFixRounds 影响（阈值 2 · 上限 6 → 2 波即越阈）', async () => {
+  it('新口径一次通过与返工比：首次结算阻塞后重跑成功不计一次通过、首次成功前中断运行计入返工分子', async () => {
+    const done = statsOf({ completed: 2 })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [done, done, done, done, done, done],
+      checkpointRows: [],
+      flywheelSource: {
+        records: [
+          claimRow('t1', at(0)), submitRow('t1', at(1)), // t1 一次通过（1h）
+          claimRow('t2', at(0)), interruptRow('t2', at(2)), // t2 首次成功前主动中断（2h——返工分子）
+          claimRow('t2', at(3)), submitRow('t2', at(5)), // t2 重跑成功（2h——交付不计返工）
+        ],
+        settlements: [
+          settleRow('t1', 'success', at(1)),
+          settleRow('t2', 'blocked', at(2)),
+          settleRow('t2', 'success', at(5)),
+        ],
+        suspendCount: 0,
+      },
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    const record = await untilAwaiting(built)
+    // settled 2 · firstPass 1 → passRate 0.5；rework 2h / total 5h → 0.4；波次 = 挂起事件 0
+    expect(record.flywheel).toMatchObject({ passRate: 0.5, reworkRatio: 0.4, waveCount: 0, threshold: 6, overThreshold: false })
+  })
+
+  it('越阈判定取 flywheel.reviewWaveThreshold，不受 reviewAutoFixRounds 影响（阈值 2 · 上限 6 → 2 个挂起事件即越阈）', async () => {
     const done = statsOf({ completed: 2 })
     const built = build({
       claim: [NO_TASK],
@@ -5356,18 +5411,30 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
         wave('2026-01-04T00:00:00.000Z'),
       ],
       settings: { flywheel: { reviewWaveThreshold: 2, reviewAutoFixRounds: 6 } },
+      flywheelSource: {
+        records: [claimRow('t1', at(0)), submitRow('t1', at(1))],
+        settlements: [settleRow('t1', 'success', at(1))],
+        suspendCount: 2,
+      },
+      containerDirOf: () => 'Z:\\containers\\feat-x',
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const record = await untilAwaiting(built)
-    expect(record.flywheel).toMatchObject({ threshold: 2, overThreshold: true, usedRounds: 2 })
+    expect(record.flywheel).toMatchObject({ waveCount: 2, threshold: 2, overThreshold: true, usedRounds: 2 })
   })
 
-  it('first-pass-complete 标记缺席：已用修复轮次 = 0（时间下界缺席不计——近似值误差方向是提前停下）', async () => {
+  it('first-pass-complete 标记缺席：已用修复轮次 = 0、fix 密度快照帧缺席 = 0（时间下界缺席不计——近似值误差方向是提前停下）', async () => {
     const done = statsOf({ completed: 1 })
     const built = build({
       claim: [NO_TASK],
       stats: [done, done, done, done, done, done],
       checkpointRows: [wave('2026-01-01T00:00:00.000Z')],
+      flywheelSource: {
+        records: [claimRow('t1', at(0)), submitRow('t1', at(1))],
+        settlements: [settleRow('t1', 'success', at(1))],
+        suspendCount: 1,
+      },
+      containerDirOf: () => 'Z:\\containers\\feat-x',
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const record = await untilAwaiting(built)
@@ -5386,6 +5453,11 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
         wave('2026-01-04T00:00:00.000Z'),
       ],
       settings: { flywheel: { reviewAutoFixRounds: 1 } },
+      flywheelSource: {
+        records: [claimRow('t1', at(0)), submitRow('t1', at(1))],
+        settlements: [settleRow('t1', 'success', at(1))],
+        suspendCount: 0,
+      },
     })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const first = await untilAwaiting(built)
@@ -5398,13 +5470,39 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     expect(second.id).not.toBe(first.id)
   })
 
-  it('检查点域缺席：flywheel 不写（缺席行省略同语义）、收口照常零受阻', async () => {
+  it('containerDirOf 缺席：修正波次计 0 + info 诊断留痕（路径不可达不炸指标）', async () => {
+    const diags: Array<{ level: string; event: string }> = []
     const done = statsOf({ completed: 1 })
-    const built = build({ claim: [NO_TASK], stats: [done, done, done] })
+    const built = build({
+      claim: [NO_TASK],
+      stats: [done, done, done],
+      checkpointRows: [{ mark: 'first-pass-complete', tasksTotal: 1, commitsTotal: 1, fixesTotal: 0, evidenceDebtsTotal: 0, createdAt: FIRST_PASS_AT }],
+      flywheelSource: {
+        records: [claimRow('t1', at(0)), submitRow('t1', at(1))],
+        settlements: [settleRow('t1', 'success', at(1))],
+        suspendCount: 5, // 缝桩值不在场——containerDirOf 缺席即直判 0（桩不被调用）
+      },
+      diag: (payload) => diags.push({ level: payload.level, event: payload.event }),
+    })
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     const record = await untilAwaiting(built)
-    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
-    expect(record.flywheel).toBeUndefined()
+    expect(record.flywheel).toMatchObject({ waveCount: 0, overThreshold: false })
+    expect(diags).toContainEqual({ level: 'info', event: 'dispatch-log-path-unavailable' })
+  })
+
+  it('检查点域或飞轮取数缝缺席：flywheel 不写（缺席行省略同语义）、收口照常零受阻', async () => {
+    const done = statsOf({ completed: 1 })
+    const withCheckpoints = build({ claim: [NO_TASK], stats: [done, done, done] })
+    await withCheckpoints.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    expect((await untilAwaiting(withCheckpoints)).flywheel).toBeUndefined()
+    // 取数缝缺席（checkpoints 在场、flywheelSource 缺席）同径不写
+    const withSource = build({
+      claim: [NO_TASK],
+      stats: [done, done, done],
+      checkpointRows: [wave('2026-01-01T00:00:00.000Z')],
+    })
+    await withSource.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    expect((await untilAwaiting(withSource)).flywheel).toBeUndefined()
   })
 })
 

@@ -12,6 +12,7 @@ import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../sh
 import { assembleTaskLoopServices, type TaskLoopAssembly } from "../../host/assembly/default-assembly.js";
 import { forgeLogFileOf } from "../../host/events/log-listener.js";
 import { renderInjection } from "../../host/loop/injection.js";
+import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import { createLoopRegistry, type LoopAwaitingRegistry } from "../../host/loop/registry.js";
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined；直通原实现） */
@@ -240,13 +241,23 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     harness.services.dispose();
   });
 
-  it("重建径飞轮阈值读 settings flywheel.reviewWaveThreshold 当前值（2 波即越阈）", async () => {
+  it("重建径飞轮阈值读 settings flywheel.reviewWaveThreshold 当前值（2 个等待处置挂起事件即越阈——新口径 waveCount = dispatch.jsonl suspend 计数）", async () => {
     const harness = build({ flywheel: { reviewWaveThreshold: 2 } });
     const slug = "rebuild-threshold";
     await seedContainer(harness, slug);
     const cp = { projectKey: PROJECT_KEY, containerSlug: slug, baseCommitHash: "base-c1", snapshots: { tasksTotal: 3, commitsTotal: 5, fixesTotal: 1, evidenceDebtsTotal: 0 } };
     await harness.services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
     await harness.services.checkpoints.appendCheckpoint({ ...cp, mark: "review-wave-N" } as never);
+    // 等待处置挂起事件两道（非用户主动暂停场景——修正波次新口径取数源）
+    for (const ts of [10100, 10200]) {
+      writeLoopState(harness, slug, ts, {
+        verb: "suspend",
+        scenario: FORGE_PROGRESS_SCENARIO.suspendRecurrenceEscalation,
+        status: "blocked",
+        ownerSessionId: OWNER,
+        takeoverSessions: [],
+      });
+    }
     writeLoopState(harness, slug, 11000, {
       verb: "finish-all",
       scenario: "loop/finish-all",
@@ -323,7 +334,7 @@ describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     };
   }
 
-  /** 种容器：文件 db（跨「重启」持久）+ 两道 review-wave 检查点 + finish-all 末条 loop-state */
+  /** 种容器：文件 db（跨「重启」持久）+ 两道 review-wave 检查点 + 两道等待处置挂起事件 + finish-all 末条 loop-state */
   async function seed(home: string, tasksHome: string): Promise<void> {
     const services = assembleTaskLoopServices({
       home,
@@ -344,8 +355,22 @@ describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     } finally {
       services.dispose();
     }
+    const logFile = mkdirAndLogFile(join(tasksHome, PROJECT_KEY), SLUG);
+    // 等待处置挂起事件两道（修正波次新口径取数源——waveCount 2 供越阈判定断言）
+    const suspendLines = [800, 900]
+      .map((ts) =>
+        JSON.stringify({
+          ts,
+          sessionId: OWNER,
+          slug: SLUG,
+          type: "loop-state",
+          payload: { contextSlug: SLUG, verb: "suspend", scenario: FORGE_PROGRESS_SCENARIO.suspendRecurrenceEscalation, status: "blocked", ownerSessionId: OWNER, takeoverSessions: [] },
+        }),
+      )
+      .join("\n");
+    appendFileSync(logFile, `${suspendLines}\n`);
     appendFileSync(
-      mkdirAndLogFile(join(tasksHome, PROJECT_KEY), SLUG),
+      logFile,
       `${JSON.stringify({
         ts: 1000,
         sessionId: OWNER,

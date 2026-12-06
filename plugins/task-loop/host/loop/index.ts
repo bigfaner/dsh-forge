@@ -32,6 +32,7 @@ export {
 } from "./driver.js";
 export type {
   FlywheelMetrics,
+  FlywheelRunInputs,
   LoopCheckpointRowLite,
   LoopCheckpointSnapshot,
   LoopCheckpointsFace,

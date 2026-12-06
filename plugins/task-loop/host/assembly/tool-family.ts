@@ -372,6 +372,8 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     spawn,
     narrator,
     checkpoints: services.checkpoints,
+    // 飞轮指标取数单例（按运行配对新口径——驱动器径与重建径共消费同一 db 句柄）
+    flywheelSource: services.flywheelSource,
     triage,
     globalToolNames,
     resolveWorkerProfile,
