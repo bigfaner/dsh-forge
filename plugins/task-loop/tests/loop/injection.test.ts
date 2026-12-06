@@ -23,7 +23,7 @@ import {
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from '../../host/prompt/prompts.js'
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_TIMEOUT_MD } from '../../host/prompt/prompts.js'
 
 const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
@@ -68,35 +68,32 @@ function titleWordsOf(text: string): string[] {
 }
 
 describe('renderInjection · 渲染骨架（两级分组与标准状态词）', () => {
-  it('running 相位：owner 获协作规则 + 运行中场景体（prompts/loop-running.md 渲染）；他会话空串', () => {
+  it('running 相位：owner 获运行中两行体（标题行 + 状态行——协作规则已迁主会话静态段）；他会话空串', () => {
     const registry = createLoopRegistry()
     registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
     const owner = renderInjection('sess-a1', registry)
-    // 场景体 = prompts/loop-running.md 以登记 slug 填 <slug> 占位符的渲染结果（期望文件逐字）
-    const expected = readLf(join('tests', 'fixtures', 'prompts', 'loop-running.expect.md'))
+    // 场景体 = 运行中两行体（容器名 + 状态；逐字）
+    const expected = ['【任务循环·进行中】dispatch-loop-hardening', '- 状态: 进行中'].join('\n')
     expect(owner).toBe(expected)
-    expect(owner).toContain('【协作规则】')
-    expect(owner.indexOf('## 任务循环')).toBeLessThan(owner.indexOf('【协作规则】'))
-    // 相位内零读数：进度计数行与任务级行已删
+    // 相位内零读数：进度计数行与任务级行已删；协作规则不回潮
     expect(owner).not.toContain('- 进度:')
     expect(owner).not.toContain('任务级:')
+    expect(owner).not.toContain('【协作规则】')
     expect(owner).not.toMatch(/<[^<>\n]+>/)
     // AC：子会话装配（非 owner、非接管集）时段文本为空串——登记只认发起会话与接管会话
     expect(renderInjection('subagent-session', registry)).toBe('')
     expect(renderInjection('sess-b2', registry)).toBe('')
   })
 
-  it('S1 运行中：场景体全文 = loop-running.md 内联常量填 slug（期望文件逐字），进度读数不出现', () => {
+  it('S1 运行中：场景体全文 = 两行（标题行含容器名 + 状态行），进度读数与协作规则不出现', () => {
     const text = renderStateSection(
       recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), progress: { completed: 5, pending: 2, blocked: 0 } }),
       'running',
     )
-    const expected = readLf(join('tests', 'fixtures', 'prompts', 'loop-running.expect.md'))
-    expect(text).toBe(expected)
-    // 内联同构：LOOP_RUNNING_MD 常量 === prompts/loop-running.md 文件内容（LF 归一）
-    expect(LOOP_RUNNING_MD).toBe(readLf(join('prompts', 'loop-running.md')))
+    expect(text).toBe(['【任务循环·进行中】dispatch-loop-hardening', '- 状态: 进行中'].join('\n'))
     expect(text).not.toContain('- 进度:')
     expect(text).not.toContain('任务级:')
+    expect(text).not.toContain('【协作规则】')
   })
 
   it('suspended 相位：owner 与接管集会话获挂起状态段（标题词「挂起」；blocked-ask-user 走 S2 挂起体）；第三会话空串', () => {
@@ -207,9 +204,9 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
       recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1', source: { slug: 'other' }, suspended: { escalation: ESCALATION, since: 1 } }),
     )
     const words = titleWordsOf(renderInjection('sess-a1', registry))
-    // 运行中场景体为「## 任务循环」标题（prompts/loop-running.md 正本）——【…】标准词只出自挂起登记
-    expect(words).toEqual(['挂起'])
-    expect(renderInjection('sess-a1', registry)).toContain('## 任务循环\n\n- 循环：dispatch-loop-hardening')
+    // 运行中场景体与挂起登记都产【…】标题——两段标准词按段序（运行中在前）
+    expect(words).toEqual(['进行中', '挂起'])
+    expect(renderInjection('sess-a1', registry)).toContain('【任务循环·进行中】dispatch-loop-hardening')
   })
 })
 
@@ -357,7 +354,7 @@ describe('renderInjection · 多登记多段与段序', () => {
     registry.register(recordOf({ id: 'run-1', ownerSessionId: 'sess-a1', source: { slug: 'run-a' } }))
     registry.register(recordOf({ id: 'susp-1', ownerSessionId: 'sess-a1', source: { slug: 'susp-a' }, suspended: { escalation: ESCALATION, since: 100 } }))
     const text = renderInjection('sess-a1', registry)
-    const order = ['## 任务循环\n\n- 循环：run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
+    const order = ['【任务循环·进行中】run-a', '【任务循环·挂起】susp-a', '【任务循环·挂起】susp-b'].map((title) => text.indexOf(title))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order[0]).toBeLessThan(order[1]!)
     expect(order[1]).toBeLessThan(order[2]!)
@@ -705,7 +702,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       ts: 0,
       leftoverSuspended: ['dispatch-loop-hardening/3.3', 'dispatch-loop-hardening/4.2'],
     }
-    const text = renderStateSection(record, 'awaiting', { roundLimit: 6 })
+    const text = renderStateSection(record, 'awaiting')
     expect(text).toBe(readLf(join('tests', 'fixtures', 'prompts', 'loop-finished-all.expect.md')))
     // 内联同构：LOOP_FINISHED_ALL_MD 常量 === prompts/loop-finished-all.md 文件内容（LF 归一）
     expect(LOOP_FINISHED_ALL_MD).toBe(readLf(join('prompts', 'loop-finished-all.md')))
@@ -749,9 +746,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
   })
 
   it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；超出阈值行紧随飞轮行；修复轮次只计数、不出现上限', () => {
-    const text = renderStateSection(finishRecord({ progress: { completed: 5, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC }), 'awaiting', {
-      roundLimit: 6,
-    })
+    const text = renderStateSection(finishRecord({ progress: { completed: 5, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC }), 'awaiting')
     expect(text).toContain('- 修复轮次：已用 2')
     expect(text).not.toContain('上限')
     expect(text).toContain('- 飞轮：一次通过率 60%（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 20%（含排队与人工等待裁决时长，偏高）· 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6')
@@ -851,13 +846,13 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       fixDensity: 0.25,
       passRate: 0.6,
     } as typeof FULL_FLYWHEEL
-    const baseline = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting', { roundLimit: 3 })
+    const baseline = renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting')
     // flywheel 键序打乱的同读数登记——渲染结果逐字相同（行序由占位符对数组显式固定，不依赖对象遍历序）
-    expect(renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: REORDERED_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting', { roundLimit: 3 })).toBe(baseline)
+    expect(renderStateSection(finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: REORDERED_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR }), 'awaiting')).toBe(baseline)
     // 同一登记重复调用逐字相同
     const record = finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC, runtimeDir: RUNTIME_DIR })
-    expect(renderStateSection(record, 'awaiting', { roundLimit: 3 })).toBe(baseline)
-    expect(renderStateSection(record, 'awaiting', { roundLimit: 3 })).toBe(baseline)
+    expect(renderStateSection(record, 'awaiting')).toBe(baseline)
+    expect(renderStateSection(record, 'awaiting')).toBe(baseline)
     // renderInjection 双径：同一登记读数重复调用逐字相同（loop-injection 去重记忆不改变输出文本）
     resetLoopInjectionLog()
     try {
@@ -881,7 +876,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const baseline = renderStateSection(record, 'awaiting')
     expect(baseline).not.toContain('- 编排')
     // extras 在场但无 chainHint 键 = 同样零追加（逐字节等于现状）
-    expect(renderStateSection(record, 'awaiting', { roundLimit: 1 })).toBe(baseline)
+    expect(renderStateSection(record, 'awaiting', {})).toBe(baseline)
   })
 
   it('有编排组·推进形（forge-schedule §8）：编排链说明行 + 编排推进行追加于「- 收口」之后、「③ 呈报」之前（逐字）', () => {
@@ -930,7 +925,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     const record = finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } })
     registry.register(record)
     registry.awaitHandling(record)
-    const withHint = renderInjection('sess-a1', registry, undefined, undefined, undefined, (slug) =>
+    const withHint = renderInjection('sess-a1', registry, undefined, undefined, (slug) =>
       slug === 'dispatch-loop-hardening' ? { chainId: 'chain-1', position: 1, nextSlug: 'next-node' } : undefined,
     )
     expect(withHint).toContain('- 编排：本容器属于自动编排链 chain-1，序位 1')
@@ -984,38 +979,6 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(renderInjection('sess-out', registry)).toBe('')
   })
 
-  it('修复轮次只计数：settings flywheel.reviewAutoFixRounds 取任何值，渲染都只出已用数、不出现「上限」', async () => {
-    resetLoopInjectionLog()
-    try {
-      const registry = createLoopRegistry()
-      const record = finishRecord({
-        progress: { completed: 8, pending: 0, blocked: 0 },
-        flywheel: { passRate: 1, reworkRatio: 0, waveCount: 0, fixDensity: 0, threshold: 6, overThreshold: false, usedRounds: 1 },
-      })
-      registry.register(record)
-      registry.awaitHandling(record)
-      // settings 后端替身（get 每调现读——core forgeSettings 文件语义同形）
-      let rounds: number | undefined
-      const settings = {
-        get: async () => {
-          const value: { flywheel?: { reviewAutoFixRounds: number } } = {}
-          if (rounds !== undefined) value.flywheel = { reviewAutoFixRounds: rounds }
-          return value
-        },
-      }
-      const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
-      for (const configured of [6, 3, undefined]) {
-        rounds = configured
-        renderInjection('sess-a1', registry, undefined, undefined, settings as never)
-        await flush()
-        const text = renderInjection('sess-a1', registry, undefined, undefined, settings as never)
-        expect(text).toContain('- 修复轮次：已用 1')
-        expect(text).not.toContain('上限')
-      }
-    } finally {
-      resetLoopInjectionLog()
-    }
-  })
 })
 
 describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halted）', () => {
@@ -1153,20 +1116,6 @@ describe('模板正本（P1–P9 + 结束族）', () => {
     const text = renderP3(payload)
     expect(text).toContain('【任务循环挂起】')
     expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('S1 协作规则（loop-running.md 正本）：含范围纪律节；指向工作区约定文档的「测试」分组已删除', () => {
-    const text = renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running')
-    // 范围纪律节（独立短节）
-    expect(text).toContain('范围：')
-    expect(text).toContain('由主会话裁决，不就地改提案或交付物')
-    // 测试纪律节（指向工作区约定文档的分组）已退役——正文不引用工作区约定文档
-    expect(text).not.toContain('测试纪律')
-    expect(text).not.toContain('AGENTS.md')
-    expect(text).not.toContain('测试边界与基线')
-    expect(text).not.toContain('test-baseline.md')
-    expect(text).not.toContain('测试替身')
-    expect(text).not.toContain('【任务循环协作规则】')
   })
 })
 
@@ -1377,7 +1326,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
     registry.register(record)
     registry.awaitHandling(record)
     const text = renderInjection('sess-a1', registry)
-    expect(text).toContain('## 任务循环')
+    expect(text).toContain('【任务循环·进行中】')
     expect(text).toContain('【任务循环·挂起】')
     expect(text).toContain('【任务循环·全部完成】')
   })
@@ -1524,26 +1473,6 @@ describe('renderInjection · 运行中场景体相位内不变（prompt-cache-st
   })
 })
 
-describe('renderInjection · 来源任务规则注入（S1 协作规则——不随有无在执行任务切换）', () => {
-  const SOURCE_TASK_RULE_LINE = '- 评审后建的修复任务，以被评审的任务为来源，只记录来源，不改它的状态'
-
-  it('running 相位：有在执行任务时注入含来源任务规则新行', () => {
-    const registry = createLoopRegistry()
-    registry.register(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }))
-    const owner = renderInjection('sess-a1', registry)
-    expect(owner).toContain(SOURCE_TASK_RULE_LINE)
-    expect(owner).toContain('【协作规则】')
-  })
-
-  it('running 相位：无在执行任务（空登记）时同样注入含来源任务规则新行', () => {
-    const registry = createLoopRegistry()
-    registry.register(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1' }))
-    const owner = renderInjection('sess-a1', registry)
-    expect(owner).toContain(SOURCE_TASK_RULE_LINE)
-    expect(owner).toContain('【协作规则】')
-  })
-})
-
 describe('P3 挂起提示 · 修改任务新表述与复核要求（逐字断言 + 反向守卫）', () => {
   const payload = payloadOf(
     recordOf({
@@ -1567,15 +1496,9 @@ describe('P3 挂起提示 · 修改任务新表述与复核要求（逐字断言
   it('反向守卫：四句旧原文退场（旧原文常量 not.toContain——挂 P3 与 S2 挂起段渲染产物，失败点名产物与命中词）', () => {
     const OLD_MODIFY_LINE = '调整范围或验收标准（适用范围同协作规则）'
     const OLD_REVIEW_LINE = '（任务描述、验收标准）应包含你补充的必要信息'
-    const OLD_TASK_OP_LINE = '调整范围或验收标准，只适用于未在执行中的任务'
-    const OLD_ROLE_LINE = '（结论、复现路径、验收标准）'
     const p3 = renderP3(payload)
     expect(p3.includes(OLD_MODIFY_LINE), `P3 挂起 含旧句「${OLD_MODIFY_LINE}」`).toBe(false)
     expect(p3.includes(OLD_REVIEW_LINE), `P3 挂起 含旧句「${OLD_REVIEW_LINE}」`).toBe(false)
-    // 协作规则旧两句挂 S1 运行中场景体渲染产物
-    const s1 = renderStateSection(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running')
-    expect(s1.includes(OLD_TASK_OP_LINE), `S1 运行中状态段 含旧句「${OLD_TASK_OP_LINE}」`).toBe(false)
-    expect(s1.includes(OLD_ROLE_LINE), `S1 运行中状态段 含旧句「${OLD_ROLE_LINE}」`).toBe(false)
   })
 })
 

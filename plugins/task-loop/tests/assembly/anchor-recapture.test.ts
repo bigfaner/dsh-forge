@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import taskLoopPlugin, {
   captureChainOwnerSession,
   chainOwnerSessionOf,
+  forgeScheduleChainHintOf,
   forgeScheduleProjectionHandleOf,
 } from "../../host/index.js";
 import { createLoopRegistry, type LoopRecord } from "../../host/loop/registry.js";
@@ -176,10 +177,9 @@ describe("链 owner 会话锚重捕获（bug 88e9b0d3）", () => {
       h.registry.awaitHandling(record);
       const section = h.sections.find((s) => s.name === "forge:task-loop");
       expect(section).toBeDefined();
-      // 锚缺席：S4 编排推进行缺席（bug 症状②）
-      const before = (section!.text as (context: { agent?: { id?: string } }) => string)({ agent: { id: "sess-owner" } });
-      expect(before).not.toContain("- 编排：");
-      expect(before).not.toContain("- 编排推进：");
+      // 锚缺席：S4 编排链读缝零提示（bug 症状②——段回调已静态化，读缝本身即证据面）
+      const before = forgeScheduleChainHintOf("alpha-node");
+      expect(before).toBeUndefined();
       // owner 会话下一次触碰（记 retro-done）→ 重捕获 + node-done
       const recordTool = h.registered.find((t) => t.name === "record_impl_checkpoint")!;
       await recordTool.execute({ slug: "alpha-node", mark: "retro-done" }, { agent: { session: h.session } });
@@ -189,12 +189,8 @@ describe("链 owner 会话锚重捕获（bug 88e9b0d3）", () => {
       });
       // 投影折叠推进（真实投影由 node-done 事件折叠——桩按状态置 done，链头推导到 next-node）
       h.setState({ chainId: "chain-9", slugs: ["alpha-node", "next-node"], done: ["alpha-node"], open: true });
-      // S4 编排推进行重新出现（症状②消除——下一节点接力句指名 next-node）
-      const after = (section!.text as (context: { agent?: { id?: string } }) => string)({ agent: { id: "sess-owner" } });
-      expect(after).toContain("- 编排：本容器属于自动编排链 chain-9，序位 1");
-      expect(after).toContain(
-        "- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task",
-      );
+      // S4 编排链读缝恢复（症状②消除）：接力提示指名下一节点 next-node（渲染面按 hint 投影推进行）
+      expect(forgeScheduleChainHintOf("alpha-node")).toEqual({ chainId: "chain-9", position: 1, nextSlug: "next-node" });
     } finally {
       h.dispose();
     }

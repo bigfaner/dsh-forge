@@ -1,10 +1,10 @@
 // loop · 动态注入（模板正本 + systemPrompt section 纯投影渲染）。注入为 registry 纯投影、
-// 零影子状态（用户裁决 2026-10-17）：section 回调每回合遍历活登记现算文本——登记状态变即
-// 输出变、登记删除即零注入（官方 dsh-system-prompt 对空串 section 整体过滤，与「从未注册」
-// 逐字节一致——injection-spec 前置核销清单①）。写动作仅挂 record（suspendForVerdict 写
-// record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。正文：协作规则与
-// 运行中场景正文驻 prompts/loop-running.md（构建期内联，prompt-consolidation）+ 按场景的状态段
-// （S1 运行中 / S2 单任务阻塞升级 / S2b 暂停在飞任务 /
+// 零影子状态（用户裁决 2026-10-17）——task-loop-status-off-system-prompt 1.3 起 section 回调
+// 已静态化（host/index.ts 按会话出身二选一返回常量，本函数退出段回调），本面保留登记投影
+// 渲染供 dispatch-task 等待处理状态段对照径。写动作仅挂 record（suspendForVerdict 写
+// record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。运行中场景正文
+// prompts/loop-running.md 已退役（协作规则迁入主会话静态段常量 loop-static.md）；按场景的
+// 状态段：S1 运行中两行体 / S2 单任务阻塞升级 / S2b 暂停在飞任务 /
 // S3 死锁疑似 / S4 全部完成 / S5 等待超时 / S6 连续派发失败；S7 用户停止零注入），
 // P3 挂起模板仅存工具响应径（dispatch-task 消费）。占位符沿用「模板 + 类型化载荷」渲染机制
 // （renderNarrative 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号
@@ -14,20 +14,16 @@
 // 组首行标明层级、组内一行一条「- 键: 值」；标题行 `【任务循环·<循环状态词>】<容器>`。
 // 状态词只用标准词：任务状态取 lib/api 任务状态标签；循环状态取 forge/progress 场景码
 // 界面标签（loopStateTitleWord 单源；挂起用徽记「挂起」）。同一会话多条登记各渲染一段
-// ——运行中在前，挂起与等待处理按进入该状态的先后在后；协作规则只在运行中场景出现。
+// ——运行中在前，挂起与等待处理按进入该状态的先后在后（协作规则已迁主会话静态段常量）。
 // 渲染出口挂 loop-injection 状态日志发射缝（1.11——注入全文变化才记、未变不重复记，
 // 全文不截断；loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
 // loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
 // 经宿主统一诊断发射面 emitForgeDiag，不直落控制台）。
-import {
-  FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT,
-  type ForgeSettingsService,
-} from "@dsh-forge/lib-api/dto/forge";
 import { TASK_STATUS_LABELS, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { ForgePluginEvent, LoopInjectionFallbackPayload, LoopInjectionSanitizePayload } from "@dsh-forge/lib-api/dto/forge";
 import { emitForgeDiag, type ForgeDiagEmitFace } from "../faces.js";
 import { join } from "node:path";
-import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_RUNNING_MD, LOOP_TIMEOUT_MD } from "../prompt/prompts.js";
+import { LOOP_BLOCKED_SINGLE_MD, LOOP_DEADLOCK_MD, LOOP_FINISHED_ALL_MD, LOOP_HALT_MD, LOOP_PAUSED_TASK_MD, LOOP_TIMEOUT_MD } from "../prompt/prompts.js";
 import { FORGE_PROGRESS_SCENARIO, type ForgeProgressScenario } from "../progress/index.js";
 import type { LoopEscalation } from "./driver-face.js";
 import type { LoopAwaitingRegistry, LoopRecord } from "./registry.js";
@@ -245,8 +241,6 @@ export interface StateSectionExtras {
   readonly blocked?: BlockedTaskExtras;
   /** S3 死锁疑似的逐任务六项信息（键 = blockedItems 的 taskKey；缺席任务组整组省略缺省行） */
   readonly blockedByTask?: Readonly<Record<string, BlockedTaskExtras>>;
-  /** S4 修复轮次上限（settings flywheel.reviewAutoFixRounds 当前值语义——登记不存上限） */
-  readonly roundLimit?: number;
   /**
    * S4 评审组专家三值视图（prompt-consolidation design 6.2——渲染文案仍两态，三值差异只落
    * 诊断与测试断言面）：present∧reviewKeysPresent → 实名评审组；present∧!reviewKeysPresent
@@ -638,10 +632,12 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
   if (phase === "awaiting" && awaitingEndOf(record).loopEnd === "halted") {
     return renderS6Body(record, awaitingEndOf(record).halt);
   }
-  // S1 运行中（prompt-consolidation：正文正本 = prompts/loop-running.md 构建期内联常量
-  // ——标题 + 协作规则 + 循环/状态两行；<slug> 占位符由渲染函数填登记 slug；相位内零读数）。
+  // S1 运行中（task-loop-status-off-system-prompt 1.3：运行中模板 loop-running.md 退役
+  // ——协作规则迁入主会话静态段常量；运行中场景体只剩标题行（容器名）与状态行两行，
+  // 相位内零读数）。
   if (phase === "running") {
-    return interpolate(LOOP_RUNNING_MD, { slug: record.source.slug });
+    const word = PHASE_STATE_WORD[phase];
+    return `【任务循环·${word}】${record.source.slug}\n- 状态: ${word}`;
   }
   const stateWord = PHASE_STATE_WORD[phase];
   const lines = [`【任务循环·${stateWord}】${record.source.slug}`, "循环级"];
@@ -668,34 +664,9 @@ export interface LoopInjectionStatusLog {
 /** 会话 → 上一次记录的注入全文（去重记忆——renderInjection 发射径单源；进程内态） */
 const LAST_INJECTION_TEXT = new Map<string, string>();
 
-/** 清空注入去重记忆（测试面——跨用例隔离；含 S4 轮次上限设置快照） */
+/** 清空注入去重记忆（测试面——跨用例隔离） */
 export function resetLoopInjectionLog(): void {
   LAST_INJECTION_TEXT.clear();
-  ROUND_LIMIT_SNAPSHOT = undefined;
-}
-
-/**
- * S4 修复轮次上限的设置快照（settings flywheel.reviewAutoFixRounds 当前值语义——渲染径读
- * 设置不走任务库）。渲染出口全同步（零 await 缝）而 settings.get 为异步 → 每次渲染入口
- * fire-and-forget 预取刷新本快照（fail-soft：读故障零改写）、渲染径零 await 读最近已知值；
- * 键缺席/未预取 = 默认 FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT（1）。改设置后下一回合渲染
- * 的上限随之变化（AC 口径）。
- */
-let ROUND_LIMIT_SNAPSHOT: number | undefined;
-
-/** 轮次上限读数（渲染入口调用——settings 缺席 = 纯快照/默认读数，零预取） */
-function roundLimitOf(settings?: Pick<ForgeSettingsService, "get">): number {
-  if (settings !== undefined) {
-    void settings
-      .get()
-      .then((value) => {
-        ROUND_LIMIT_SNAPSHOT = value.flywheel?.reviewAutoFixRounds ?? FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT;
-      })
-      .catch(() => {
-        // 读故障 fail-soft——快照保持原值，渲染不因设置读失败中断
-      });
-  }
-  return ROUND_LIMIT_SNAPSHOT ?? FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT;
 }
 
 /** 兜底状态日志事件发射（fail-soft——发射缝缺席/抛错均静默，不拖垮渲染闭包） */
@@ -735,11 +706,13 @@ function emitLoopInjection(statusLog: LoopInjectionStatusLog | undefined, agentI
 }
 
 /**
- * section 回调体：遍历登记双册，按「归属 / 挂起 / 接管集」投影渲染状态段（零影子状态）。
+ * section 回调投影渲染（task-loop-status-off-system-prompt 1.3 起 section 回调已静态化——
+ * 本函数退出段回调；既有消费面仅 dispatch-task 的等待处理状态段对照径，共用渲染入口
+ * 落地后退役）：遍历登记双册，按「归属 / 挂起 / 接管集」投影渲染状态段（零影子状态）。
  * 资格：running 仅 owner；suspended 与 awaiting owner∪接管集。段序 = 运行中在前，
  * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
- * 同一会话多条命中登记各渲染一段（协作规则只在运行中场景出现、整体至多一次，先于状态段）。
- * 占位符残留段尖括号净化 + 落盘告警（loop-injection-sanitize 语义），段保留不整段丢弃。
+ * 同一会话多条命中登记各渲染一段。占位符残留段尖括号净化 + 落盘告警
+ * （loop-injection-sanitize 语义），段保留不整段丢弃。
  * 渲染失败兜底（end-of-loop-instruction 2.13）：状态段渲染抛错 → 走兜底段——仍输出标题行
  * （含容器名）与一行「状态详情不可用，用 query_task 查询」，并按 loop-injection-fallback
  * 发 warn 告警（容器、会话、错误原文）——注入段永不整段丢弃。
@@ -749,12 +722,9 @@ export function renderInjection(
   registry: Pick<LoopAwaitingRegistry, "all" | "awaitingAll">,
   diag?: ForgeDiagEmitFace,
   statusLog?: LoopInjectionStatusLog,
-  settings?: Pick<ForgeSettingsService, "get">,
   /** 编排链提示读缝（forge-schedule-command §8——组装方现查投影传入；缺席 = 零追加） */
   chainHintOf?: (contextSlug: string) => ChainHint | undefined,
 ): string {
-  // S4 轮次上限渲染时点读设置（当前值语义——渲染径零 await，异步预取刷新快照见 roundLimitOf）
-  const roundLimit = roundLimitOf(settings);
   const entitled = (record: LoopRecord): boolean => record.ownerSessionId === agentId || record.takeoverSessions.has(agentId);
   const active = registry.all();
   const sections: readonly { readonly record: LoopRecord; readonly phase: LoopPhase }[] = [
@@ -776,7 +746,7 @@ export function renderInjection(
     const contextSlug = record.source.slug;
     try {
       const chainHint = chainHintOf?.(contextSlug);
-      const extras: StateSectionExtras = { roundLimit, ...(chainHint !== undefined ? { chainHint } : {}) };
+      const extras: StateSectionExtras = chainHint !== undefined ? { chainHint } : {};
       return checkPlaceholders(FORGE_TASK_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase, extras), warn);
     } catch (error) {
       const errorText = error instanceof Error ? error.message : String(error);

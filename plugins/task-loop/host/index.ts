@@ -38,7 +38,8 @@ import {
   type TypertAssemblyCtxFace,
 } from "./assembly/typert-remotes.js";
 import { createDiagEmitter, emitForgeDiag, createExpertProfileResolver, FORGE_PACKAGE_NAME, type ExpertProfileResolver, type ExpertsServiceFace, type ForgeDiagEmitFace, type SystemPromptSectionFace } from "./faces.js";
-import { FORGE_TASK_LOOP_SECTION_NAME, FORGE_TASK_LOOP_SECTION_ORDER, renderInjection, type ChainHint } from "./loop/injection.js";
+import { FORGE_TASK_LOOP_SECTION_NAME, FORGE_TASK_LOOP_SECTION_ORDER, type ChainHint } from "./loop/injection.js";
+import { LOOP_STATIC_MD, LOOP_STATIC_SUBAGENT_MD } from "./prompt/prompts.js";
 import { registerTestDisciplineSection } from "./prompt/test-discipline.js";
 import { STOP_DAG_TASKS_NAME } from "./commands/stop-dag-tasks.js";
 import { createRunDagTasksHandler, RUN_DAG_TASKS_NAME } from "./commands/run-dag-tasks.js";
@@ -619,7 +620,9 @@ function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
  * 节点不接力）；其后无未收口节点 = finished（编排结束推导）。position 取原始编排位次
  * （移除节点后不重排）。渲染径零数据库调用、零检查点现查——读数只取投影状态。
  */
-function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
+/** 编排链提示读缝（forge-schedule-command §8——本文件模块级单点；导出仅供装配级测试观察，
+ *  段回调静态化后 S4 编排提示的装配级证据面由此承担）。 */
+export function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
   const handle = forgeScheduleProjectionHandleOf();
   const session = chainOwnerSessionOf();
   if (handle === undefined || session === undefined) return undefined;
@@ -639,18 +642,20 @@ function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
 }
 
 /**
- * forge:task-loop 提示段注册（prompt-cache-stability 装配缺口补回 bug b41a866d；prompt-consolidation
- * 段名由 forge:dispatch-loop 改名、order 改 650）：官方 ctx.systemPrompt.section 正门注册
- * （通道不引入 context/variable）；order = FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态每步按
- * 装配上下文求值——agentId 从 context.agent.id 现取（不在注册时捕获），取不到空串；
- * renderInjection 以 services.registry、diag、statusLog（forgeEvents 事件 sink）、
- * settings 读面四参调用。缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
+ * forge:task-loop 提示段注册（task-loop-status-off-system-prompt 1.3——段回调静态化）：
+ * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order =
+ * FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态按装配上下文求值——按
+ * context.agent.session.header.origin 二选一返回常量（判据沿用 forge:commander 段写法：
+ * origin === 'subagent' → 子会话常量 LOOP_STATIC_SUBAGENT_MD，其余一律主会话常量
+ * LOOP_STATIC_MD）。两份常量逐字节恒定——段回调不再读循环登记册、设置或编排链
+ * （不调用 renderInjection），不再是前缀缓存的失效源。缝缺席/劣形/注册抛错 =
+ * 零注册 fail-soft + warn 留痕不阻载。
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 function registerTaskLoopSection(
   ctx: unknown,
-  services: TaskLoopAssembly,
-  diagEmit: ForgeDiagEmitFace | undefined,
+  _services: TaskLoopAssembly,
+  _diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
   const systemPrompt = systemPromptFaceOf(ctx);
@@ -662,10 +667,9 @@ function registerTaskLoopSection(
     const dispose = systemPrompt.section({
       name: FORGE_TASK_LOOP_SECTION_NAME,
       order: FORGE_TASK_LOOP_SECTION_ORDER,
-      text: (context) =>
-        renderInjection(context.agent?.id ?? "", services.registry, diagEmit, services.forgeEvents, services.settings, forgeScheduleChainHintOf),
+      text: (context) => (context.agent?.session?.header?.origin === "subagent" ? LOOP_STATIC_SUBAGENT_MD : LOOP_STATIC_MD),
     });
-    diag("[task-loop] forge:task-loop 提示段经官方 systemPrompt.section 注册（agentId 每步现取）", "info");
+    diag("[task-loop] forge:task-loop 提示段经官方 systemPrompt.section 注册（静态常量——按 header.origin 二选一）", "info");
     return typeof dispose === "function" ? () => void dispose() : () => {};
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);

@@ -12,14 +12,17 @@ const PKG_ROOT = join(import.meta.dirname, "..", "..", "..");
 const readLf = (rel: string): string =>
   readFileSync(join(PKG_ROOT, rel), "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 
-// design.md 第二节 task-loop 清单（8 个）
+// design.md 第二节 task-loop 清单（task-loop-status-off-system-prompt 1.3 后 9 个：
+// loop-running.md 退役——协作规则迁入主会话静态段 loop-static.md；新增 loop-static.md 与
+// loop-static-subagent.md 两份静态段）
 const EXPECTED_MD = [
   "loop-blocked-single.md",
   "loop-deadlock.md",
   "loop-finished-all.md",
   "loop-halt.md",
   "loop-paused-task.md",
-  "loop-running.md",
+  "loop-static-subagent.md",
+  "loop-static.md",
   "loop-timeout.md",
   "test-discipline.md",
 ];

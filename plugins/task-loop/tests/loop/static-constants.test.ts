@@ -1,6 +1,6 @@
-// loop · 主会话静态常量钉（task-loop-status-off-system-prompt 1.1）：prompts/loop-static.md
-// 经构建期内联为 LOOP_STATIC_MD；协作规则块与 prompts/loop-running.md 的常驻文本逐字对照
-// ——仅「循环结束不等于收口，后续指引在状态段」一句改写为指向循环结束的通知。
+// loop · 主会话静态常量钉（task-loop-status-off-system-prompt 1.1；1.3 起 loop-running.md
+// 退役——协作规则正本迁入 prompts/loop-static.md，逐字对照基线随之退役，改写句守卫保留）：
+// prompts/loop-static.md 经构建期内联为 LOOP_STATIC_MD。
 // loop · 两份静态常量不变量与获知渠道断言（task-loop-status-off-system-prompt 1.2）：
 // 主会话（LOOP_STATIC_MD）与子会话（LOOP_STATIC_SUBAGENT_MD）两份常量均不含随时间或循环
 // 变化的值（读数 / 路径 / 日期 / 会话标识 / 场景头），均不含 `{{`；获知渠道关键两句在位；
@@ -14,7 +14,6 @@ const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
 const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
-const RUNNING_MD = readLf(join('prompts', 'loop-running.md'))
 const STATIC_MD = readLf(join('prompts', 'loop-static.md'))
 const STATIC_SUBAGENT_MD = readLf(join('prompts', 'loop-static-subagent.md'))
 
@@ -45,12 +44,11 @@ describe('主会话静态常量 prompts/loop-static.md（task-loop-status-off-sy
     expect(LOOP_STATIC_MD).toBe(STATIC_MD)
   })
 
-  it('协作规则与现有运行中场景逐字相同，仅改写指向循环结束的通知的那一句', () => {
-    // 基线取自仍在本提交中的 loop-running.md 原文：唯一差异句先按规格改写，再要求逐字相等
-    const baseline = collaborationBlockOf(RUNNING_MD).replace(SENTENCE_OLD, SENTENCE_NEW)
-    expect(collaborationBlockOf(STATIC_MD)).toBe(baseline)
+  it('协作规则改写句守卫：指向循环结束的通知的新句在场，旧「状态段」句退场', () => {
     expect(STATIC_MD).toContain(SENTENCE_NEW)
     expect(STATIC_MD).not.toContain(SENTENCE_OLD)
+    // 改写句在协作规则「运行」组内（获知渠道块之外的协作规则区间）
+    expect(collaborationBlockOf(STATIC_MD)).toContain(SENTENCE_NEW)
   })
 })
 

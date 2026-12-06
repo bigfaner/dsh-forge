@@ -115,16 +115,10 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     }
   });
 
-  it("认领响应与 renderInjection 逐字同文（含尖括号净化——改设置后仍相等；修复轮次只计数、不出现上限）", async () => {
+  it("认领响应与 renderInjection 逐字同文（含尖括号净化；修复轮次只计数、不出现上限）", async () => {
     resetLoopInjectionLog();
     try {
-      // settings 后端替身（get 每调现读——injection.test 2.17 同形）
-      let rounds: number | undefined;
-      const settings = {
-        get: async () => (rounds !== undefined ? { flywheel: { reviewAutoFixRounds: rounds } } : {}),
-      };
-      const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-      // S4 全部完成登记：specDoc 携尖括号实际值（净化闸门同径）+ 飞轮（轮次上限行在文）
+      // S4 全部完成登记：specDoc 携尖括号实际值（净化闸门同径）+ 飞轮（修复轮次行在文）
       const record = {
         ...awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }),
         progress: { completed: 2, pending: 0, blocked: 0 },
@@ -134,26 +128,20 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
       } as unknown as LoopRecord;
       const registry = registryAwaiting(record);
       const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
-      // 改设置 6 → 预取落地后认领：响应段与全链注入逐字同文（含净化后的 <待写>）
-      rounds = 6;
-      renderInjection("me", registry, undefined, undefined, settings as never);
-      await flush();
+      // 认领：响应段与全链注入逐字同文（含净化后的 <待写>）
       const claim = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; section: string };
       expect(claim.kind).toBe("claimed");
       expect(claim.section).toContain("- 修复轮次：已用 1");
       expect(claim.section).not.toContain("上限");
       expect(claim.section).not.toContain("<");
-      expect(claim.section).toBe(renderInjection("me", registry, undefined, undefined, settings as never));
-      expect(claim.section).toBe(renderInjection("me", singleRecordView(record), undefined, undefined, settings as never));
-      // 再改 3 → 新会话认领仍与全链注入逐字同文
-      rounds = 3;
-      renderInjection("me", registry, undefined, undefined, settings as never);
-      await flush();
+      expect(claim.section).toBe(renderInjection("me", registry));
+      expect(claim.section).toBe(renderInjection("me", singleRecordView(record)));
+      // 新会话认领仍与全链注入逐字同文
       const claim2 = (await tool.execute({ slug: SLUG }, execOf("me-2"))) as { kind: string; section: string };
       expect(claim2.kind).toBe("claimed");
       expect(claim2.section).toContain("- 修复轮次：已用 1");
       expect(claim2.section).not.toContain("上限");
-      expect(claim2.section).toBe(renderInjection("me-2", registry, undefined, undefined, settings as never));
+      expect(claim2.section).toBe(renderInjection("me-2", registry));
     } finally {
       resetLoopInjectionLog();
     }

@@ -1,6 +1,6 @@
-// assembly · prompt-cache-stability/4：无循环登记会话的空串承诺 + disposer 段注销回收。
-// ① 无循环登记的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本为空串
-//   （agentId 在场、登记册为空——renderInjection 空投影语义）；
+// assembly · task-loop-status-off-system-prompt 1.3：段回调静态化 + disposer 段注销回收。
+// ① 无循环登记的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本恒等于
+//    常量（origin 缺席兜底落主会话常量——空串承诺随段静态化退役，段不再是缓存失效源）；
 // ② 调用插件 disposer 后，forge:task-loop 段的注销器被调用（替身记录 section 注册
 //   与注销调用逐段核对，不靠单一布尔标量）。forge:commander 段已迁出本插件
 //   （prompt-consolidation——归 expert-squad 注册），不在本装配面。
@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import taskLoopPlugin from "../../host/index.js";
 import type { ForgeAssembleContext, ForgePromptSection } from "../../host/faces.js";
 import { FORGE_TASK_LOOP_SECTION_NAME } from "../../host/loop/injection.js";
+import { LOOP_STATIC_MD } from "../../host/prompt/prompts.js";
 
 interface Harness {
   readonly dispose: () => void;
@@ -54,14 +55,14 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
   return { dispose, sections, unregisterCalls: unregisterCounts };
 }
 
-describe("forge 两段空串承诺与 disposer 注销（prompt-cache-stability/4）", () => {
-  it("无循环登记的会话：forge:task-loop 段文本为空串", () => {
+describe("forge:task-loop 段静态常量与 disposer 注销（task-loop-status-off-system-prompt 1.3）", () => {
+  it("无循环登记的会话：forge:task-loop 段文本恒等于主会话常量（origin 缺席兜底）", () => {
     const h = apply();
     try {
       const section = h.sections.find((s) => s.name === FORGE_TASK_LOOP_SECTION_NAME)!;
       expect(section).toBeDefined();
       const text = (section.text as (context: ForgeAssembleContext) => string)({ agent: { id: "sess-1" } });
-      expect(text).toBe("");
+      expect(text).toBe(LOOP_STATIC_MD);
     } finally {
       h.dispose();
     }

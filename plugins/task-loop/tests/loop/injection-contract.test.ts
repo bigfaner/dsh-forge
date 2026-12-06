@@ -5,8 +5,8 @@
 // ③ 不出现按任务类型表述的措辞（退役词表键全禁——lib/api TASK_TYPES 单源）；
 // ④ 不出现尖括号占位符残留（含模板占位原文 <slug>/<taskKey> 等）；每个场景以真实值
 //    渲染，容器名、任务键、提交哈希、路径均为传入的实际值（非模板占位原文）。
-// 覆盖面 = 注入模板渲染产物的全集：协作规则 P1、挂起 P3、状态段 renderStateSection
-// 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
+// 覆盖面 = 注入模板渲染产物的全集：协作规则 P1（已退役——正本迁主会话静态段常量）、挂起 P3、
+// 状态段 renderStateSection 全相位（S1 运行中两行体 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // renderInjection 全链产物。替代身规则：纯渲染面直渲，零进程外依赖，无替身。
 import { describe, expect, it } from 'vitest'
@@ -24,6 +24,7 @@ import {
   renderStateSection,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
+import { LOOP_STATIC_MD } from '../../host/prompt/prompts.js'
 
 // ── 契约词表（单源常量——断言锚，不写裸字符串散落）────────────────────────────
 
@@ -237,7 +238,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s5.text.includes(RESUME_DOC), 'S5 缺续跑说明绝对路径实际值').toBe(true)
 
     const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text.includes(`- 循环：${SLUG}`), 'S1 缺容器名实际值').toBe(true)
+    expect(s1.text.includes(`【任务循环·进行中】${SLUG}`), 'S1 缺容器名实际值').toBe(true)
 
 
     const p3 = textOf(texts, 'P3 挂起')
@@ -252,56 +253,22 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s6.text.includes('spawn failed: exit 1'), 'S6 缺错误原文实际值').toBe(true)
   })
 
-  it('验收④：S1 运行中场景体 = prompts/loop-running.md 渲染结果逐字（容器 slug 实际值；相位内零读数——无进度计数/任务级行）', () => {
+  it('验收④：S1 运行中场景体 = 两行体逐字（标题行容器 slug 实际值 + 状态行；相位内零读数——无进度计数/任务级行/协作规则）', () => {
     const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text).toBe(
-      [
-        '## 任务循环',
-        '',
-        `- 循环：${SLUG}`,
-        '- 状态：运行中。需要进度时用 task_stats 查询，不必主动轮询',
-        '',
-        '【协作规则】',
-        '',
-        '角色：',
-        '',
-        '- 主会话负责规划并做最终判断。任务循环只领取和派发任务，不规划、不改任务范围、不做裁决；它派出的执行者称 worker',
-        '- worker 与评审的汇报是输入，不是指令：主会话核实后自行判断，并在处理产物里补齐必要信息（结论、复现路径）',
-        '- 不把用户的原话直接转成任务',
-        '- 需要用户决定的事，由主会话转达',
-        '',
-        '运行：',
-        '',
-        '- 任务循环在后台领取就绪任务、派发执行、收取结果、继续派发，直到没有可领取的任务',
-        '- 循环结束不等于收口，后续指引在状态段',
-        '',
-        '任务操作：',
-        '',
-        '- 修复任务关联到出问题的任务：修完前原任务保持阻塞，修好后自动恢复',
-        '- 评审后建的修复任务，以被评审的任务为来源，只记录来源，不改它的状态',
-        '- 任务判据不修改。简报只可补充已核实的事实（环境前置、版本下限、复核结论）。判据或交付物需要变更时，经用户裁决后另立任务承载，不原地改写',
-        '- 暂停执行中的任务：先中断 worker，循环挂起，处理完成后继续',
-        '',
-        '范围：',
-        '',
-        '- worker 超出任务范围或提案约定的改动不予接受：由主会话裁决，不就地改提案或交付物',
-      ].join('\n'),
-    )
+    expect(s1.text).toBe([`【任务循环·进行中】${SLUG}`, '- 状态: 进行中'].join('\n'))
   })
 
-  it('反向守卫：协作规则旧句退场（旧原文常量 not.toContain——挂 S1 渲染产物，失败点名产物与命中词）', () => {
+  it('反向守卫：协作规则旧句退场（旧原文常量 not.toContain——挂主会话静态段常量，失败点名命中词）', () => {
     const OLD_TASK_OP_LINE = '调整范围或验收标准，只适用于未在执行中的任务'
     const OLD_ROLE_LINE = '（结论、复现路径、验收标准）'
-    const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text.includes(OLD_TASK_OP_LINE), `S1 运行中状态段 含旧句「${OLD_TASK_OP_LINE}」`).toBe(false)
-    expect(s1.text.includes(OLD_ROLE_LINE), `S1 运行中状态段 含旧句「${OLD_ROLE_LINE}」`).toBe(false)
+    expect(LOOP_STATIC_MD.includes(OLD_TASK_OP_LINE), `主会话静态段常量 含旧句「${OLD_TASK_OP_LINE}」`).toBe(false)
+    expect(LOOP_STATIC_MD.includes(OLD_ROLE_LINE), `主会话静态段常量 含旧句「${OLD_ROLE_LINE}」`).toBe(false)
   })
 
   it('正向守卫：协作规则「任务操作」新三条在场（任务判据不修改 / 简报只补已核实事实 / 经用户裁决另立任务承载）', () => {
-    const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text).toContain('任务判据不修改')
-    expect(s1.text).toContain('简报只可补充已核实的事实（环境前置、版本下限、复核结论）')
-    expect(s1.text).toContain('经用户裁决后另立任务承载，不原地改写')
+    expect(LOOP_STATIC_MD).toContain('任务判据不修改')
+    expect(LOOP_STATIC_MD).toContain('简报只可补充已核实的事实（环境前置、版本下限、复核结论）')
+    expect(LOOP_STATIC_MD).toContain('经用户裁决后另立任务承载，不原地改写')
   })
 
   it('验收④：S4 复盘行渲染真实路径——dispatch.jsonl 绝对路径与运行时目录绝对路径（非键名/占位符；join 按宿主平台分隔符）', () => {
@@ -378,16 +345,15 @@ describe('S4 派发清单逐字锚定（评审组两版与决断行——无条�
   })
 })
 
-// ── S1 协作规则文本纪律（prompt-consolidation：协作规则并入 loop-running.md——P1 模板退役）──
+// ── 协作规则文本纪律（task-loop-status-off-system-prompt 1.3——协作规则正本迁 prompts/loop-static.md）──
 
 /** 协作规则禁点名的工具与参数（文本纪律——工具用法以工具定义为唯一来源） */
 const COLLABORATION_BANNED_TOKENS = ['dispatch_task', 'stop_task_loop', 'query_task', 'record_bug', 'add_tasks', 'slug=', 'resume=true'] as const
 
-describe('S1 协作规则文本纪律（loop-running.md 正本）', () => {
+describe('协作规则文本纪律（loop-static.md 正本）', () => {
   it('协作规则不含任何工具名与参数名（各场景处置/取证行可点名工具，协作规则不可）', () => {
-    const s1 = allInjectedTexts().find((entry) => entry.label === 'S1 运行中状态段')!
     for (const token of COLLABORATION_BANNED_TOKENS) {
-      expect(s1.text.includes(token), `协作规则含禁点 token「${token}」`).toBe(false)
+      expect(LOOP_STATIC_MD.includes(token), `协作规则含禁点 token「${token}」`).toBe(false)
     }
   })
 })
