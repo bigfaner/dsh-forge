@@ -1,14 +1,7 @@
-// knowledge 插件 ui 自含副本（knowledge-plugin-migration 1.4 子提交 a）：领域无关小件
-// 镜像窄面——正本 = plugins/project/ui/components.tsx（apps/web src/components 同源镜像），
-// 跨 bundle 不可 import 故落自含副本；镜像同步 pin = mirrors-pin.test.ts。原头注：
-// 领域无关小件（定位：基础——apps/web src/components 同源镜像：ErrorBar / SkeletonRows /
-// StateChip / EmptyState 四件）。add-project 流程与 Bug 台账 pane 迁入插件 client bundle
-// 后的承载副本（inventory §2.4「组件本体进插件 client bundle」）；宿主壳侧正本仍归
-// src/components（其余壳内视图消费），漂移由 bug-preview.test 静态标记对账。
-// 1.45 增补 ModeChip（components/ModeChip.tsx）与相对时间标签（components/time-label.ts
-// 的 timeLabelZh/isoTimeLabelZh）——概览/提案子 tab 随 dock tab 族迁入的消费面。
-// 本件零样式持有——令牌与刻度归各域 CSS（className 注入）；壳全局样式表
-// （components.css 等）由壳侧装载，插件渲染 DOM 共享同一全局层。
+// knowledge 插件 ui 自含副本：正本 = plugins/project/ui/components.tsx。跨 bundle 不可 import，
+// 故落代码体逐字副本（头注允许分叉，代码体零漂移）。镜像同步 pin 两侧各一条：
+// plugins/knowledge/ui/mirrors-pin.test.ts 与 plugins/project/tests/mirror-sync-pin.test.ts，
+// 任一侧改动未同步另一侧即红。
 import { Tag, Tooltip, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode } from 'react'
 
@@ -27,6 +20,8 @@ export interface ErrorBarProps {
   readonly retryAnchor?: string
   /** 文案 span class（缺席 = 无 class 原样 span） */
   readonly textClassName?: string
+  /** 原始失败因（渲染为 title——文案是用户向摘要，原始 message 经此可观测，不静默丢失） */
+  readonly detail?: string
 }
 
 /** 错误条（role=alert 可达性面 + 可选重试文本钮——fail-soft 呈现，不炸壳） */
@@ -38,9 +33,15 @@ export function ErrorBar({
   anchor,
   retryAnchor,
   textClassName,
+  detail,
 }: ErrorBarProps): ReactNode {
   return (
-    <div className={className} role="alert" {...(anchor === undefined ? {} : { [anchor]: '' })}>
+    <div
+      className={className}
+      role="alert"
+      {...(anchor === undefined ? {} : { [anchor]: '' })}
+      {...(detail === undefined ? {} : { title: detail })}
+    >
       <span className={textClassName}>{message}</span>
       {onRetry === undefined ? null : (
         <button
@@ -129,7 +130,7 @@ export const MODE_CHIP_LABELS: Readonly<Record<ModeChipMode, string>> = {
   blitz: '突击',
 }
 
-/** 未标记缺省占位文案（扫描吸收旧行 = mode 键缺席） */
+/** 未标记缺省占位文案（扫描吸收旧行 = mode NULL 键缺席） */
 export const MODE_CHIP_UNMARKED_LABEL = '未标记'
 
 /** 未标记悬停说明（ui-design UF-1 States「mode 缺省」行） */
