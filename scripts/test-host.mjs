@@ -18,7 +18,6 @@ import * as nodeNet from 'node:net'
 import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 import { assembleRelease as assembleReleaseReal, discoverPackages } from './package-release.mjs'
 
 /** 壳进程可执行名集合（fix-7——启动链中的包装壳只穿透不匹配，其子代继续探查） */
@@ -360,13 +359,24 @@ export function sanitizedCliEnv(deps, dshHome, extraEnv = {}) {
  */
 async function runCliProc(deps, bin, args, dshHome, extraEnv = {}, cwd) {
   const env = sanitizedCliEnv(deps, dshHome, extraEnv)
-  try {
-    const { stdout, stderr } = await promisify(deps.execFile)(bin, [...args], { env, cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }) // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
-    return { code: 0, stdout, stderr }
-  } catch (err) {
-    const e = /** @type {{ code?: number, stdout?: string, stderr?: string }} */ (err)
-    return { code: e?.code ?? 1, stdout: e?.stdout ?? '', stderr: e?.stderr ?? String(err) }
-  }
+  // callback 形态自包 Promise（bug 36064ba7，同族先例 bug 779422b0）：不用 promisify(execFile)——
+  // windows-hide-console 预载（本仓与官方 desktop 同形）替换 execFile 后不透传
+  // util.promisify.custom，promisify 结果退化为裸 stdout 字符串，{ stdout, stderr } 解构得 undefined。
+  return new Promise((resolveRun) => {
+    deps.execFile(bin, [...args], { env, cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }, (err, stdout, stderr) => { // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
+      const text = /** @type {(value: unknown) => string} */ (value) => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value))
+      if (err === null || err === undefined) {
+        resolveRun({ code: 0, stdout: text(stdout), stderr: text(stderr) })
+        return
+      }
+      const e = /** @type {{ code?: unknown, stdout?: unknown, stderr?: unknown, message?: unknown }} */ (err)
+      resolveRun({
+        code: typeof e?.code === 'number' ? e.code : 1,
+        stdout: text(e?.stdout ?? stdout),
+        stderr: text(e?.stderr ?? stderr) || text(e?.message) || String(err),
+      })
+    })
+  })
 }
 
 /**
