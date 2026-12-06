@@ -15,6 +15,7 @@ import { createIncidentStore } from "../../host/notify/incident-log.js";
 import type { IncidentStore } from "../../host/notify/incident-log.js";
 import { GUIDANCE_BLOCK_HEADER, renderNarrative } from "../../host/notify/templates.js";
 import { localDateTimeLine } from "../../host/notify/skeleton.js";
+import type { ForgeDiagBase } from "../../host/faces.js";
 
 let home: string | undefined;
 
@@ -283,5 +284,59 @@ describe("S4 · 指引块（2.5——发送序：摘要正文 → 时间行 → 
     const summary = renderNarrative("blocked-ask-user", { sourceSlug: "feat-x", taskLabel: "2.5 t", reasonSummary: "r" }).split(`\n${GUIDANCE_BLOCK_HEADER}`)[0] ?? ""
     expect(text.startsWith(summary)).toBe(true)
     expect(text.endsWith(`\n${localDateTimeLine()}`)).toBe(true)
+  })
+})
+
+// ─────────────────────────── 指引渲染抛错兜底（task-loop-status-off-system-prompt 2.7） ───────────────────────────
+
+describe("S4 · 指引渲染抛错 → 兜底段 + warn 告警（2.7——通知照发，失败不静默）", () => {
+  const ref = { record: { source: { slug: "feat-x" } }, phase: "suspended" as const }
+
+  function throwingDiag(): { records: ForgeDiagBase[]; face: (payload: ForgeDiagBase) => void } {
+    const records: ForgeDiagBase[] = []
+    return { records, face: (payload) => records.push(payload) }
+  }
+
+  it("guidanceOf 抛错：通知照常发出、指引块位置为兜底段（标题行 + 不可用提示）、warn 告警一次", async () => {
+    const channel = recordingChannel()
+    const { face, records } = throwingDiag()
+    const narrator = createNarrator({
+      channel,
+      diag: face,
+      guidanceOf: () => {
+        throw new Error("guidance seam exploded")
+      },
+    })
+    await narrator.followup("s", "[forge·挂起] 任务源: feat-x\n下一步动作: 无", undefined, undefined, ref)
+    // 通知照发（恰一次）且含指引块标题行
+    expect(channel.calls).toHaveLength(1)
+    const text = channel.calls[0]?.text ?? ""
+    expect(text).toContain(GUIDANCE_BLOCK_HEADER)
+    // 兜底段：标题行（容器名）+ 不可用提示
+    expect(text).toContain("【任务循环·挂起】feat-x\n状态详情不可用，用 query_task 查询")
+    // warn 告警恰一次：loop-injection-fallback 同族、payload 带容器名与相位
+    expect(records).toHaveLength(1)
+    expect(records[0]?.level).toBe("warn")
+    expect(records[0]?.event).toBe("loop-injection-fallback")
+    expect((records[0] as ForgeDiagBase & { slug?: string; phase?: string }).slug).toBe("feat-x")
+    expect((records[0] as ForgeDiagBase & { slug?: string; phase?: string }).phase).toBe("suspended")
+  })
+
+  it("awaiting 相位抛错：兜底段标题词「待你裁决」，settle 径同样照发", async () => {
+    const channel = recordingChannel()
+    const { face, records } = throwingDiag()
+    const narrator = createNarrator({ channel, diag: face, guidanceOf: () => { throw new Error("boom") } })
+    await narrator.settle("s", "[forge·循环结束] 任务源: feat-x — 全部完成", { ...ref, phase: "awaiting" })
+    expect(channel.calls).toHaveLength(1)
+    expect(channel.calls[0]?.text).toContain("【任务循环·待你裁决】feat-x\n状态详情不可用，用 query_task 查询")
+    expect(records).toHaveLength(1)
+    expect((records[0] as ForgeDiagBase & { phase?: string }).phase).toBe("awaiting")
+  })
+
+  it("diag 缺席 = 静默兜底：通知照发带兜底段、零外抛", async () => {
+    const channel = recordingChannel()
+    const narrator = createNarrator({ channel, guidanceOf: () => { throw new Error("boom") } })
+    await expect(narrator.followup("s", "文本", undefined, undefined, ref)).resolves.toBeUndefined()
+    expect(channel.calls[0]?.text).toContain("状态详情不可用，用 query_task 查询")
   })
 })

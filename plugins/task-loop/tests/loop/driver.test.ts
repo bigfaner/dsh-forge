@@ -5092,6 +5092,29 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
+  it('投递失败后循环继续推进（2.7）：通道全程吞错——两任务流转 + finished-all 收口不受影响', async () => {
+    const built = build({
+      claim: [claimed(), claimed(), NO_TASK],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+      ],
+      failSends: {}, // 全部通知投递失败（fail-soft 通道吞错）
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    // 循环推进不受投递失败影响：两次领取 + 两次 spawn 照常发生，终局转等待处理保留
+    await untilAwaiting(built)
+    expect(built.h.claimInputs).toHaveLength(3)
+    expect(built.spawn.requests).toHaveLength(2)
+    // 结算通知已尝试投递且失败被吞（恰一次调用、零外抛——异常不阻断收口）
+    expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
+    expect((await untilAwaiting(built) as { loopEnd?: string }).loopEnd).toBe('finished-all')
+  })
+
   it('S3 挂起（deadlock）：followup 发出那一拍登记已含挂起状态与阻塞清单', async () => {
     const p = probeOfRegistry()
     const blocked = statsOf({ blocked: 2 })

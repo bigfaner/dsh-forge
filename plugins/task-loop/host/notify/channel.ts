@@ -11,6 +11,7 @@
 // （source.kind 铸造：forge-dispatch / forge-loop / dispatch-loop-settled）由 form 载体
 // 声明，faces.ts 适配层单点兑现。
 import type { ForgeLoopNarrationMeta } from "../forge-loop-source.js";
+import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
 
 /** 消息形态（source.kind 铸造判别——GUI 折叠消息面条目按 kind 分流） */
 export type NarrationForm = "notice" | "followup" | "settle";
@@ -37,15 +38,27 @@ export interface NarrationChannel {
   send(sessionId: string, text: string, options?: NarrationSendOptions): Promise<void>;
 }
 
-/** fail-soft 包装：注入任何故障（同步抛出/拒绝）静默降级；空 sessionId 直接跳过 */
-export function failSoftNarrationChannel(inner: NarrationChannel): NarrationChannel {
+/**
+ * fail-soft 包装：注入任何故障（同步抛出/拒绝）静默降级——异常不外抛、循环行为不变
+ * （驱动器不感知），但不再静默（AGENTS §7 + spec「投递失败不再静默」）：吞掉发送异常
+ * 的同一拍经注入的诊断发射缝发 forge-narration warn 告警；diag 缺席 = 零告警面兜底
+ * （既有静默行为）。空 sessionId 直接跳过（零调用零告警）。
+ */
+export function failSoftNarrationChannel(inner: NarrationChannel, diag?: ForgeDiagEmitFace): NarrationChannel {
   return {
     async send(sessionId: string, text: string, options?: NarrationSendOptions): Promise<void> {
       if (sessionId === "") return;
       try {
         await inner.send(sessionId, text, options)
-      } catch {
-        // 静默降级（SC7——叙述缺席不拖垮循环；仅看板+问询仍可达）
+      } catch (error) {
+        const errorText = error instanceof Error ? error.message : String(error)
+        const payload: ForgeDiagPayload = {
+          level: "warn",
+          event: "forge-narration",
+          message: `通知投递失败，静默降级（会话 ${sessionId}）：${errorText}`,
+          sessionId,
+        }
+        emitForgeDiag(diag, payload)
       }
     },
   }

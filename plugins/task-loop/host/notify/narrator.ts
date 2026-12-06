@@ -15,6 +15,7 @@ import type { IncidentInput, IncidentStore } from "./incident-log.js";
 import { localDateTimeLine, summarizeReason } from "./skeleton.js";
 import { GUIDANCE_BLOCK_HEADER, renderNarrative } from "./templates.js";
 import type { NarrativePayloadMap } from "./templates.js";
+import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
 import type { ForgeLoopNarrationMeta } from "../forge-loop-source.js";
 
 /** 异常径场景（blocked 发射径的 id 域——样例 ⑩；⑦⑧⑧b⑨ 自愈阻塞已静默化，不经本面） */
@@ -54,6 +55,8 @@ export interface NarratorDeps {
   readonly incidents?: IncidentStore;
   /** 指引读缝（装配侧绑共用渲染入口 renderLoopGuidance——渲染抛错兜底与 warn 告警入口内单点） */
   readonly guidanceOf?: (record: object, phase: NarratorGuidancePhase) => string;
+  /** 诊断发射缝（2.7——指引读缝自身抛错时发 loop-injection-fallback 同族 warn 告警；缺席 = 静默兜底） */
+  readonly diag?: ForgeDiagEmitFace;
 }
 
 /** 叙述面（循环驱动器消费的单出口） */
@@ -93,16 +96,37 @@ export interface Narrator {
 
 /** 建叙述面（装配单例——与循环同生命周期；零上游依赖，通道由装配方适配注入） */
 export function createNarrator(deps: NarratorDeps): Narrator {
-  const safe = failSoftNarrationChannel(deps.channel)
+  const safe = failSoftNarrationChannel(deps.channel, deps.diag)
   const incidents: IncidentStore = deps.incidents ?? createIncidentStore({ resolveContainerDir: () => undefined })
   const headerSuffix = `\n${GUIDANCE_BLOCK_HEADER}`
+  /** 相位 → 兜底段标题状态词（与 renderLoopGuidance 兜底输出同款措辞——挂起/等待处理二值） */
+  const FALLBACK_STATE_WORD: Readonly<Record<NarratorGuidancePhase, string>> = { suspended: "挂起", awaiting: "待你裁决" }
+  /** 指引读缝单点取文（2.7——读缝抛错不丢指引块也不丢通知：兜底段 = 标题行（容器名）+
+   *  不可用提示；同拍发 loop-injection-fallback 同族 warn 告警，payload 带容器名与相位） */
+  function guidanceTextOf(guidance: NarratorGuidanceRef): string {
+    try {
+      return deps.guidanceOf!(guidance.record, guidance.phase)
+    } catch (error) {
+      const errorText = error instanceof Error ? error.message : String(error)
+      const slug = (guidance.record as { source?: { slug?: string } }).source?.slug ?? ""
+      const payload: ForgeDiagPayload = {
+        level: "warn",
+        event: "loop-injection-fallback",
+        message: `[forge:task-loop] 通知指引读缝抛错，走兜底段（loop-injection-fallback）：容器=${slug} 相位=${guidance.phase} 错误=${errorText}`,
+        slug,
+        phase: guidance.phase,
+      }
+      emitForgeDiag(deps.diag, payload)
+      return `【任务循环·${FALLBACK_STATE_WORD[guidance.phase]}】${slug}\n状态详情不可用，用 query_task 查询`
+    }
+  }
   /** 发送拼装单点（2.5）：模板尾部标题行占位摘除 → 时间行 → 指引块（标题行 + 空行 + 全文）。
    *  guidanceOf 缺席 = 现状行为（时间行收尾，不带指引块）。 */
   function assemble(text: string, guidance?: NarratorGuidanceRef): string {
     const summary = text.endsWith(headerSuffix) ? text.slice(0, text.length - headerSuffix.length) : text
     const body = `${summary}\n${localDateTimeLine()}`
     if (guidance === undefined || deps.guidanceOf === undefined) return body
-    return `${body}\n\n${GUIDANCE_BLOCK_HEADER}\n\n${deps.guidanceOf(guidance.record, guidance.phase)}`
+    return `${body}\n\n${GUIDANCE_BLOCK_HEADER}\n\n${guidanceTextOf(guidance)}`
   }
   return {
     followup(sessionId: string, text: string, loop?: ForgeLoopNarrationMeta, headline?: string, guidance?: NarratorGuidanceRef): Promise<void> {

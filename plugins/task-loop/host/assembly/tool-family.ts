@@ -373,6 +373,8 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
   // 传入，渲染抛错兜底与 warn 告警入口内单点；缺席 = 消息不带指引块，行为零变化）
   const narrator = createNarrator({
     channel: narrationChannel,
+    // 投递失败告警缝（2.7——failSoftNarrationChannel 吞发送异常时发 forge-narration warn）
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     guidanceOf: (record, phase) => {
       const loopRecord = record as LoopRecord;
       const chainHint = input.chainHintOf?.(loopRecord.source.slug);
