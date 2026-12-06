@@ -1,5 +1,8 @@
 // submitTask / transition / unblock / reconcile 域动词随迁测试（plugin-task-loop 1.7——
 // 双门 + agent 面矩阵 + 恢复钩子 + v1 列面记录轨迹）。
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addTask } from "../../host/domain/tasks/add.js";
 import { claimTask } from "../../host/domain/tasks/claim.js";
@@ -189,9 +192,17 @@ describe("submitTask 输入面校验 + 双门（仅挂 success）", () => {
         projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
       }),
     ).rejects.toMatchObject({ code: "ERR_RUNTIME_EVIDENCE_REQUIRED" });
-    const r = await submitTask(h.verbDeps, {
+    // 欠账声明门（loop-mechanics-followups §一）后，走通腿需可核验的检出根：
+    // 临时检出根 + 盘上真建含容器 slug 段的 spec 文件。
+    const root = mkdtempSync(join(tmpdir(), "verbs-debt-"));
+    const specRel = "specs/alpha/a.spec.ts";
+    const specAbs = join(root, ...specRel.split("/"));
+    mkdirSync(join(specAbs, ".."), { recursive: true });
+    writeFileSync(specAbs, "");
+    const deps = { ...h.verbDeps, resolveCheckoutRoot: async () => root };
+    const r = await submitTask(deps, {
       projectKey: h.projectKey, taskRef: { slug: "alpha", localId: t.localId }, result: "success", summary: "S",
-      evidenceDebt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
+      evidenceDebt: { suite: "e2e", specs: [specRel] },
     });
     expect(r.status).toBe("completed");
   });

@@ -16,7 +16,9 @@
 // 矩阵先验（in_progress→completed|blocked + blocked→completed 直达）→ 转移 UPDATE →
 // settlement append（同事务）→ submit 轨迹行 → 恢复钩子（completed 挂）；闭包尾部
 // （提交后）T2 应答增补 + emitTasksChanged。
+import { existsSync } from "node:fs";
 import { taskFilesUnion } from "./files.js";
+import { debtSpecViolationsOf, type DebtSpecViolation } from "./evidence-debt-files.js";
 import { alignSettledCriterion } from "./ac-match.js";
 import { FACETS_KEY } from "../../../shared/contract-constants.js";
 import { normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
@@ -39,7 +41,9 @@ import {
   DeliveryCommitRequiredError,
   FilesUnionMismatchError,
   EvidenceDebtCardAcRequiredError,
+  EvidenceDebtCheckoutRootUnavailableError,
   EvidenceDebtNotE2eObservableError,
+  EvidenceDebtSpecFileInvalidError,
   EvidenceDebtSpecNotE2eError,
   EvidenceTierNotInArtifactsError,
   FixTaskAcRequiredError,
@@ -353,6 +357,27 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
   if (input.projectKey.trim() === "") throw new ProjectKeyDerivationError();
 
   const repo = createSettlementRepo(db);
+
+  // ⓪' 欠账声明门盘面校验（Spec 方案一）：success ∧ evidenceDebt 在场时，检出根解析与
+  //    逐文件违规收集在事务开启前 await 完成（await 不能进同步事务闭包）；结果暂存，
+  //    事务闭包内 ②a' 形门之后按暂存结果抛错——先形状后盘面，拒写零落库语义不变。
+  //    检出根解析不出（缝缺席或返回空）= fail-loud 拒写，不读盘降级。
+  let checkoutRootUnavailable = false;
+  let debtSpecViolations: readonly DebtSpecViolation[] = [];
+  if (input.result === "success" && input.evidenceDebt !== undefined) {
+    const checkoutRoot = await deps.resolveCheckoutRoot?.(input.projectKey);
+    if (checkoutRoot === undefined || checkoutRoot.trim() === "") {
+      checkoutRootUnavailable = true;
+    } else {
+      debtSpecViolations = debtSpecViolationsOf({
+        specs: input.evidenceDebt.specs,
+        slug: input.taskRef.slug,
+        root: checkoutRoot,
+        exists: (absPath) => existsSync(absPath),
+      });
+    }
+  }
+
   const result = withTransaction(db, (): SubmitTaskResult => {
     // ① 行解析（agent 面 TaskRef 三键查捞）
     const row = resolveTaskRef(db, input.projectKey, input.taskRef);
@@ -389,6 +414,17 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       const notE2e = input.evidenceDebt.specs.filter((s) => !isE2eJourneySpecPath(s));
       if (notE2e.length > 0) {
         throw new EvidenceDebtSpecNotE2eError({ specs: notE2e });
+      }
+      // ②a'' 欠账申报文件盘面门（⓪' 暂存结果）：检出根不可得或任一 spec 校验不过即拒
+      //    （逐文件收集制一条报齐；只读校验，不改测试文件）。
+      if (checkoutRootUnavailable) {
+        throw new EvidenceDebtCheckoutRootUnavailableError({
+          taskRef: input.taskRef,
+          specs: input.evidenceDebt.specs,
+        });
+      }
+      if (debtSpecViolations.length > 0) {
+        throw new EvidenceDebtSpecFileInvalidError({ slug: input.taskRef.slug, violations: debtSpecViolations });
       }
     }
     // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：

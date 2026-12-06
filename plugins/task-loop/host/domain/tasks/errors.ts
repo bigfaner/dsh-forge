@@ -445,6 +445,53 @@ export class EvidenceDebtSpecNotE2eError extends Error {
   }
 }
 
+/** ERR_EVIDENCE_DEBT_SPEC_FILE_INVALID（欠账申报逐文件盘面校验不过——存在性 + slug 段命中） */
+export interface EvidenceDebtSpecFileInvalidData {
+  readonly slug: string;
+  readonly violations: readonly import("./evidence-debt-files.js").DebtSpecViolation[];
+}
+
+export class EvidenceDebtSpecFileInvalidError extends Error {
+  readonly code = "ERR_EVIDENCE_DEBT_SPEC_FILE_INVALID" as const;
+  readonly data: EvidenceDebtSpecFileInvalidData;
+
+  constructor(data: EvidenceDebtSpecFileInvalidData) {
+    const reasonLine = (v: EvidenceDebtSpecFileInvalidData["violations"][number]): string =>
+      v.reasons
+        .map((r) => (r === "missing" ? "文件不存在（按检出根解析）" : `路径段未命中容器 slug（${data.slug}）`))
+        .join("；");
+    super(
+      `submitTask: evidence_debt.specs — expected every declared spec to exist in the project checkout ` +
+        `and contain the source container slug as a path segment (segment equality, not substring); ` +
+        `rejected files:\n${data.violations.map((v) => `- ${v.spec}: ${reasonLine(v)}`).join("\n")}`,
+    );
+    this.name = "EvidenceDebtSpecFileInvalidError";
+    this.data = data;
+  }
+}
+
+/** ERR_EVIDENCE_DEBT_CHECKOUT_ROOT_UNAVAILABLE（项目检出根解析不出——欠账申报无法核验，拒写不放行） */
+export interface EvidenceDebtCheckoutRootUnavailableData {
+  readonly taskRef: TaskRef;
+  readonly specs: readonly string[];
+}
+
+export class EvidenceDebtCheckoutRootUnavailableError extends Error {
+  readonly code = "ERR_EVIDENCE_DEBT_CHECKOUT_ROOT_UNAVAILABLE" as const;
+  readonly data: EvidenceDebtCheckoutRootUnavailableData;
+
+  constructor(data: EvidenceDebtCheckoutRootUnavailableData) {
+    super(
+      `submitTask: evidence_debt.specs — project checkout root unavailable (assembly seam ` +
+        `resolveCheckoutRoot absent or returned empty) for ${data.taskRef.slug}/${data.taskRef.localId}; ` +
+        `declared specs [${data.specs.join(", ")}] cannot be verified on disk — settlement refused, ` +
+        `no read-bypass fallback; fix the assembly wiring (resolveWsPathAsync / resolveWsPath) and resubmit`,
+    );
+    this.name = "EvidenceDebtCheckoutRootUnavailableError";
+    this.data = data;
+  }
+}
+
 /** ERR_EVIDENCE_DEBT_CARD_AC_REQUIRED（bug 82e26739——欠账卡无验收判据不得结算 success） */
 export interface EvidenceDebtCardAcRequiredData {
   readonly taskRef: TaskRef;
