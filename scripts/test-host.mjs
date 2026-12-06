@@ -847,13 +847,31 @@ export function resolveHostPid(deps, launcherPid, port) {
   return null
 }
 
-/** dir 是否落在 root 内（path.win32.relative 大小写不敏感；POSIX 相对前缀判定）
+/**
+ * dir 是否落在 root 内（含相等）。判据 = 规范化绝对路径的前缀 + 分隔符，win32 大小写不敏感。
+ * 不用 `relative(root, dir)` 的字符串形态判：root 与 dir 分属不同盘符时它原样返回 dir 的绝对路径
+ * （不以 `..` 开头），跨盘的外指目标会被误判为「在内」（bug c1d7c8c4——真机 home 在 Z 盘、
+ * 变异目标在 D 盘，联接扫描恒漏检）。前缀后必须跟分隔符：`<root>2` 不算在 `<root>` 内。
+ * @param {string} root 根目录
+ * @param {string} dir 待判目录
+ * @param {NodeJS.Platform} [platform] 平台（缺省取当前进程；经 deps.platform 注入供测试）
+ */
+export function isInsideDir(root, dir, platform = process.platform) {
+  const norm = (/** @type {string} */ p) => {
+    const r = resolvePath(p)
+    return platform === 'win32' ? r.toLowerCase() : r
+  }
+  const a = norm(root)
+  const b = norm(dir)
+  return b === a || b.startsWith(a.endsWith(sep) ? a : a + sep)
+}
+
+/** dir 是否落在 root 内（既有调用面保留——判定单源见 isInsideDir）
  * @param {string} root 根目录
  * @param {string} dir 待判目录
  */
 function insideDir(root, dir) {
-  const rel = relative(root, dir)
-  return rel === '' || (!rel.startsWith('..') && !resolvePath(rel).startsWith('..') && rel !== dirname(rel) + '..')
+  return isInsideDir(root, dir)
 }
 
 /**
@@ -887,15 +905,12 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
  */function walkForeignLinks(deps, dir, homeRoot, out) {
   for (const entry of deps.fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = join(dir, entry.name)
-    // Windows junction 在 Dirent 里被归类为目录（isSymbolicLink 恒假）——联接判定必须走
-    // lstat（junction 对 lstat 呈 symlink）。命中即解析目标判越界，且不递归穿入其外部目标。
+    // 联接判定走 lstat（junction / 符号链接对 lstat 呈 symlink）；命中即解析目标判越界，
+    // 不递归穿入其外部目标。越界判定走 isInsideDir——relative 形态判在跨盘符时失效（bug c1d7c8c4）。
     if (deps.fs.lstatSync(abs).isSymbolicLink()) {
       const target = deps.fs.readlinkSync(abs)
       const resolved = resolvePath(dirname(abs), target)
-      const inRoot = (() => {
-        const rel = relative(homeRoot, resolved)
-        return rel !== '' && !rel.startsWith('..')
-      })()
+      const inRoot = isInsideDir(homeRoot, resolved, deps.platform)
       if (!inRoot) out.push(`${abs} -> ${target}`)
     } else if (entry.isDirectory()) {
       walkForeignLinks(deps, abs, homeRoot, out)
