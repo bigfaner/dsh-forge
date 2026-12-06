@@ -18,8 +18,8 @@ domains: [task, identity, transition-targets, dispatch-prompt, worker-matrix, sc
 
 ### TECH-task-002: transitionTargets 纯函数所见即所得
 
-**Requirement**: transitionTargets(current, face) 单一纯函数双面——human = 八态 − 当前态（from≠to 任意，菜单全列机械排除自身；S3 起 TaskStatus 八值 = 七值 + interrupted）；agent = 转移矩阵推导；taskDetail.allowedTransitions（human 面）驱动转移对话框选项集，transitionTask 服务端先验 toStatus ∈ transitionTargets(current, 'human')——UI 菜单与服务端同一纯函数，零漂移。
-**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）
+**Requirement**: transitionTargets(current, face) 单一纯函数三面——human = 八态 − 当前态（from≠to 任意，菜单全列机械排除自身；S3 起 TaskStatus 八值 = 七值 + interrupted）；agent = 转移矩阵推导（claim/submit/reconcile 等动词与钩子拥有的边）；tool = transition_task 人工纠偏边矩阵（按 task-tools-transition spec 状态机图收窄，刻意不含 completed/in_progress 目标，in_progress 仅 suspended/interrupted 且须经循环面执行）。agent/tool 两面边表经 `@dsh-forge/lib-status-machine` defineStateMachine 声明（与 spec 域四台机器同载体，悬空 target 构建期 fail-fast）；human 面现算不入机器。库只回答合法性，域错误（ERR_INVALID_TRANSITION + data.allowed）与 reason 必带仍由任务域动词承担。taskDetail.allowedTransitions（human 面）驱动转移对话框选项集，transitionTask 服务端先验 toStatus ∈ transitionTargets(current, face)——UI 菜单与服务端同一纯函数，零漂移。
+**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）；spec task-tools-transition（tool 面矩阵）；载体统一（plugins/task-loop/host/domain/tasks/state-machine.ts）
 
 ## 派发简报
 
