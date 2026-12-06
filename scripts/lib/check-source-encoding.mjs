@@ -20,9 +20,9 @@ const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.tm
 const MOJIBAKE_MARKERS = ['\u{9225}', '\u{951B}', '\u{951F}', '\u{9428}', '\u{9366}', '\u{93BA}', '\u{93C2}', '\u{9239}', '\u{59B2}\u{6212}'];
 
 
-/** 仓库在场源码文件枚举：packages / plugins / scripts / tests / e2e 递归，排除生成物与隐藏目录。 */
+/** 仓库在场源码文件枚举：plugins / scripts / tests / e2e 递归，排除生成物与隐藏目录。 */
 export function enumerateRepoSources() {
-	const roots = ['packages', 'plugins', 'scripts', 'tests', 'e2e'] // apps 根随壳退役（host-and-packages-retirement 1.7）.map((r) => join(ROOT, r)).filter((r) => statSync(r, { throwIfNoEntry: false }) !== undefined);
+	const roots = ['plugins', 'scripts', 'tests', 'e2e'] // packages 根随整体退役出表（host-and-packages-retirement 1.15；apps 根随壳退役 1.7）.map((r) => join(ROOT, r)).filter((r) => statSync(r, { throwIfNoEntry: false }) !== undefined);
 	const walk = (dir, base) => {
 		const ent = readdirSync(dir, { withFileTypes: true });
 		const out = [];

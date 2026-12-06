@@ -29,18 +29,17 @@ export default defineConfig({
   ],
   categories: { correctness: 'error' },
   overrides: [
-    // —— 铁律① 基础 ↛ 业务：core db/（基础；1.7 本体迁 lib/db/src，兼容面同规）↛
+    // —— 铁律① 基础 ↛ 业务：lib/db/（基础；1.7 本体迁 lib/db/src）↛
     //    forge/（业务；knowledge 域已随 knowledge-stage1 1.8 退役移除）——
+    //    （旧 core db 域随 packages/ 整体退役出文件域——host-and-packages-retirement 1.15；
+    //     '^@dsh-forge/core' 规则只对已删 core 源码成立，随之移除）
     {
-      files: ['packages/core/src/db/**', 'lib/db/src/**'],
+      files: ['lib/db/src/**'],
       rules: {
         'no-restricted-imports': [
           'error',
           {
-            patterns: [
-              { regex: '^\\.\\./forge/', message: MSG_BASE },
-              { regex: '^@dsh-forge/core', message: MSG_BASE },
-            ],
+            patterns: [{ regex: '^\\.\\./forge/', message: MSG_BASE }],
           },
         ],
       },

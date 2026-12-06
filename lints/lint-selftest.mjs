@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // 负样例自证（G0 组成部分）—— AC2/AC3/AC4 的机械自证：
 //   种植违规样例文件（`_lintneg_*` 前缀，落在真实目录树上以命中 override 文件域）
-//   → 分别断言被 oxlint（依赖铁律）/ lint-imports（SC2 watch + plugins 只依赖 lib +
-//     lib-api 裸根）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
+//   → 分别断言被 oxlint（依赖铁律）/ lint-imports（plugins 只依赖 lib + lib-api 裸根）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
 //     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
@@ -17,17 +16,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // ox：期望 oxlint 拦截的 message 片段；imp：期望 lint-imports 拦截的 message 片段
 const FIXTURES = [
-  {
-    path: 'packages/core/src/db/_lintneg_db_to_domains.ts',
-    code: `import { f } from '../forge/service.js'\nexport const v = f\n`,
-    ox: ['基础↛业务'],
-  },
-  {
-    // core knowledge 域已退役（1.8）——forge↛knowledge 铁律面随之移除；本样例只保留 watch 面
-    path: 'packages/core/src/forge/_lintneg_watch.ts',
-    code: `import { watch } from 'node:fs'\nexport const v = watch\n`,
-    imp: ['SC2 无投影'],
-  },
   {
     // plugins 只依赖 lib 铁律：plugins/* import 非 lib-* 的 @dsh-forge/* 即违规
     path: 'plugins/forge/host/_lintneg_plugins_to_core.ts',
@@ -211,7 +199,7 @@ try {
     }
   }
 
-  // —— import 边界面（SC2 watch + RPC）：单次扫描，逐样例断言 ——
+  // —— import 边界面（plugins 只依赖 lib + lib-api 裸根）：单次扫描，逐样例断言 ——
   const impFixtures = FIXTURES.filter((f) => f.imp)
   if (impFixtures.length > 0) {
     const res = runNode('lints/lint-imports.mjs')

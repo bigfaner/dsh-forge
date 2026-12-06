@@ -49,7 +49,6 @@ const TEST_TYPE_PROJECTS = [
   'lib/git/tsconfig.test.json',
   'lib/api/tsconfig.test.json',
   'lib/session-log/tsconfig.test.json',
-  'packages/core/tsconfig.test.json',
   'plugins/knowledge/tsconfig.test.json',
   'plugins/expert-squad/tsconfig.test.json',
   'plugins/forge/tsconfig.test.json',

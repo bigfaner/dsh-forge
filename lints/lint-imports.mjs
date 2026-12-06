@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // import 边界扫描（G0）—— oxlint 1.86 未实现 no-restricted-syntax，以下几类禁令
 // 由本零依赖扫描器机械执行（与 oxlint 三铁律同入根 `pnpm lint`）：
-//   1. SC2 无投影：packages/core 禁 fs.watch / fs.watchFile / chokidar 类
-//      监听回流依赖——索引重建只经用户显式触发的扫描（core 归 1.15 退役，扫描面随之收空）。
-//   2. plugins 只依赖 lib（铁律）：plugins/* 禁 import 非 `lib-*` 的 @dsh-forge/*——插件只经
+//   1. plugins 只依赖 lib（铁律）：plugins/* 禁 import 非 `lib-*` 的 @dsh-forge/*——插件只经
 //      lib/ 基座取能力，不依赖 packages/* 的任何实现、契约或基元（白名单只放 @dsh-forge/lib-*）。
 //      存量已全部清账，规则对全部 plugins 文件零容忍。
-//   3. lib-api 裸根禁令：plugins/* 下 `@dsh-forge/lib-api` 裸根（无子路径）即违规，
+//   2. lib-api 裸根禁令：plugins/* 下 `@dsh-forge/lib-api` 裸根（无子路径）即违规，
 //      只许 `@dsh-forge/lib-api/<域>`；其它 lib-* 裸根不限。
+// （SC2 无投影 watch 禁令的扫描载体随 core 包整体退役（host-and-packages-retirement 1.15）
+//   ——扫描面随之收空，规则本体与自证面一并移除。）
 // 豁免：行尾 `// raw-import`（使用须在执行记录说明理由）。
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -15,14 +15,10 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-const MSG_WATCH =
-  '[import-lint] dsh-forge SC2 无投影：禁文件监听回流依赖（fs.watch/chokidar 类）——重建只经用户显式触发'
 const MSG_PLUGINS_LIB =
   '[import-lint] dsh-forge plugins 只依赖 lib 铁律：plugins/* 禁 import 非 lib-* 的 @dsh-forge/*（插件只经 lib/ 基座取能力）'
 const MSG_LIB_API_BARE =
   '[import-lint] dsh-forge lib-api 裸根禁令：plugins/* 禁 import @dsh-forge/lib-api 裸根（无子路径），只许 @dsh-forge/lib-api/<域>'
-
-const SCAN = [{ dir: 'packages/core/src', watch: true }]
 
 /** plugins 只依赖 lib：非 lib- 前缀的 @dsh-forge/* 子路径即违规（import / dynamic import / require 三形） */
 const RE_PLUGINS_LIB = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]@dsh-forge\/(?!lib-)[\w-]*/
@@ -99,30 +95,6 @@ function checkPluginsLib(abs) {
     })
 }
 
-function scanFile(watch, abs) {
-  const rel2 = relative(ROOT, abs).split('\\').join('/')
-  const src = readFileSync(abs, 'utf8')
-  stripComments(src)
-    .split('\n')
-    .forEach((line) => {
-      if (/raw-import/.test(line)) return
-      if (watch) {
-        if (/(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"](?:@parcel\/watcher|chokidar)['"]/.test(line)) {
-          errors.push(`${rel2} ${MSG_WATCH}（chokidar/@parcel/watcher）`)
-        }
-        if (
-          /\bimport\s+(?:type\s+)?\{[^}]*\b(?:watch|watchFile)\b[^}]*\}\s*from\s*['"](?:node:)?fs['"]/.test(line) ||
-          /\bimport\s+(?:type\s+)?\{[^}]*\b(?:watch|watchFile)\b[^}]*\}\s*from\s*['"](?:node:)?fs\/promises['"]/.test(line)
-        ) {
-          errors.push(`${rel2} ${MSG_WATCH}（fs watch/watchFile 命名导入）`)
-        }
-        if (/\b(?:fs|fsPromises|fsp)\.(?:watch|watchFile)\s*\(/.test(line)) {
-          errors.push(`${rel2} ${MSG_WATCH}（fs.watch/watchFile 调用）`)
-        }
-      }
-    })
-}
-
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -155,14 +127,6 @@ function* walkPluginsSources() {
 }
 
 let scanned = 0
-for (const { dir, watch } of SCAN) {
-  for (const p of walk(join(ROOT, dir))) {
-    const ext = extname(p)
-    if (ext !== '.ts' && ext !== '.tsx' && ext !== '.mts') continue
-    scanned++
-    scanFile(watch, p)
-  }
-}
 for (const p of walkPluginsSources()) {
   scanned++
   checkPluginsLib(p)
@@ -173,5 +137,5 @@ if (errors.length > 0) {
   process.exit(1)
 }
 console.log(
-  `[import-lint] 0 违规（${scanned} 个文件扫描：SC2 watch 禁令 + plugins 只依赖 lib + lib-api 裸根禁令）`,
+  `[import-lint] 0 违规（${scanned} 个文件扫描：plugins 只依赖 lib + lib-api 裸根禁令）`,
 )

@@ -2,7 +2,7 @@
 // 权威来源：docs/features/dsh-forge-p1-mvp/design/tech-design.md「Monorepo 工程规范与协作机制」
 // /「样式风格纪律」/「Testing Strategy」。业务实现自 2.x 起，本文件只 pin 骨架形状。
 // apps/* 断言随壳退役剔除（host-and-packages-retirement 1.7——1.5/1.6/1.8 删除后会红的
-// 断言先于删除收口；packages/* 条目归退役步骤 6/1.15 批次，本处保留）。
+// 断言先于删除收口；packages/* 条目归退役步骤 6/1.15 批次随删收口）。
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +25,6 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 
   const artifacts = [
-    ['packages/core', '@dsh-forge/core'],
     ['plugins/knowledge', '@dsh-forge/knowledge'],
   ] as const
 
@@ -97,21 +96,22 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
 describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () => {
   const ox = read('oxlint.config.ts')
 
-  it('三条依赖铁律的 override 文件域全部就位（apps/web 扫描域随壳退役出表——1.7；packages/core 域归 1.15 收口）', () => {
+  it('三条依赖铁律的 override 文件域全部就位（apps/web 扫描域随壳退役出表——1.7；packages/core 域随 1.15 整体退役出表）', () => {
     for (const scope of [
-      // 铁律① 基础 ↛ 业务（core db）
-      'packages/core/src/db/**',
+      // 铁律① 基础 ↛ 业务（lib/db）
+      'lib/db/src/**',
     ]) {
       expect(ox).toContain(scope)
     }
+    expect(ox).not.toContain('packages/core')
     expect(ox).toContain("'no-restricted-imports'")
   })
 
-  it('SC2 watch 回流禁令就位（fs.watch/watchFile / chokidar 类，import-lint 执行）', () => {
+  it('SC2 watch 回流禁令随 core 载体退役收空（fs.watch/watchFile / chokidar 扫描面移除；import-lint 执行面保留——1.15）', () => {
     const imp = read('lints/lint-imports.mjs')
-    expect(imp).toContain('chokidar')
-    expect(imp).toContain('watchFile')
-    expect(imp).toMatch(/fs\\?\.(?:watch|watchFile)/)
+    expect(imp).not.toContain('chokidar')
+    expect(imp).not.toContain('watchFile')
+    expect(imp).not.toContain('packages/core')
     expect(lintChainHas('lint:imports'))
   })
 
@@ -135,7 +135,7 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     expect(imp).toMatch(/lib-api\['"\]/)
     // 零空白形态也拦截：from 分支收紧为 from\s*（判例 bug 44d09edd——`from'@dsh-forge/lib-api'` 曾绕过）
     expect(imp).toMatch(/from\\s\*\|import\\s\*\\\(\\s\*\|require\\s\*\\\(\\s\*\)\['"\]@dsh-forge\\\/lib-api/)
-    // plugins/* 单独枚举（host/ui/shared/src 四目录；1.8 起不走 SCAN 表——SCAN 只剩 packages/core watch 面）
+    // plugins/* 单独枚举（host/ui/shared/src 四目录；1.8 起不走 SCAN 表——packages/core watch 面随 1.15 退役，plugins 枚举为唯一扫描面）
     expect(imp).toContain('walkPluginsSources')
     expect(imp).toMatch(/PLUGINS_SUBDIRS\s*=\s*\['host',\s*'ui',\s*'shared',\s*'src'\]/)
     // 负样例自证在场（lint-selftest FIXTURES 含 plugins 铁律与 lib-api 裸根负样例）
@@ -183,8 +183,6 @@ describe('AC5 G0–G2 门脚本与测试基座', () => {
 describe('Hard Rule 2 子模块占位（按设计定位标注建立；apps/* 占位随壳退役出表——1.7）', () => {
   const submodules = [
     'plugins/project/ui/add-project',
-    'packages/core/src/db',
-    'packages/core/src/forge',
     'plugins/knowledge/host/tools',
     'plugins/knowledge/host/prompt',
     // plugin-spec 1.8 提示段迁入——prompt 定位归 plugins/spec/host/prompt
@@ -195,9 +193,8 @@ describe('Hard Rule 2 子模块占位（按设计定位标注建立；apps/* 占
     expect(existsSync(join(ROOT, dir, 'README.md'))).toBe(true)
   })
 
-  it('工件入口占位就位（apps/* 入口随壳退役出表——1.7；packages/core 归步骤 6 批次）', () => {
+  it('工件入口占位就位（apps/* 入口随壳退役出表——1.7；packages/core 入口随 1.15 退役出表）', () => {
     for (const f of [
-      'packages/core/src/index.ts',
       'plugins/knowledge/host/index.ts',
       'plugins/spec/host/index.ts',
     ]) {

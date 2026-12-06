@@ -32,7 +32,7 @@ const NAMES = [
   'extractBootToken',
 ] as const
 
-const SCAN_DIRS = ['scripts', 'e2e', 'lib', 'packages', 'plugins', 'tests'] // apps 扫描根随壳退役（host-and-packages-retirement 1.7）
+const SCAN_DIRS = ['scripts', 'e2e', 'lib', 'plugins', 'tests'] // apps 扫描根随壳退役（1.7）；packages 根随整体退役出表（host-and-packages-retirement 1.15）
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'release', 'coverage', '.git', 'profile.dev'])
 const EXTS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js'])
 

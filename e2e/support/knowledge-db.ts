@@ -16,7 +16,22 @@ import { tmpdir } from 'node:os'
 import DatabaseDefault from '@dsh-forge/lib-db'
 import { join } from 'node:path'
 import { resolveKnowledgeDbFile } from '../../plugins/knowledge/host/storage/paths.js'
-import type { SeedDb } from '../../packages/core/src/testutil/db-seeds.js'
+
+// seed 库结构化最小面自持（host-and-packages-retirement 1.15——原自 packages/core
+// testutil/db-seeds.ts type-only import，载体随 packages/ 退役；better-sqlite3 Database
+// 结构兼容口径不变，函数语义零改动）。
+interface SeedStmt {
+  run(...args: unknown[]): unknown
+  get(...args: unknown[]): unknown
+  all(...args: unknown[]): unknown[]
+}
+
+export interface SeedDb {
+  prepare(sql: string): SeedStmt
+  exec(sql: string): unknown
+  pragma(source: string): unknown
+  close(): unknown
+}
 
 type SqliteCtor = new (path: string) => SeedDb
 const SqliteDatabase = DatabaseDefault as unknown as SqliteCtor
