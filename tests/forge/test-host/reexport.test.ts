@@ -32,7 +32,7 @@ const NAMES = [
   'extractBootToken',
 ] as const
 
-const SCAN_DIRS = ['scripts', 'e2e', 'apps', 'lib', 'packages', 'plugins', 'tests']
+const SCAN_DIRS = ['scripts', 'e2e', 'lib', 'packages', 'plugins', 'tests'] // apps 扫描根随壳退役（host-and-packages-retirement 1.7）
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'release', 'coverage', '.git', 'profile.dev'])
 const EXTS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js'])
 
@@ -124,9 +124,6 @@ describe('e2e/support 转出层消费者清单 pin（既有消费者零改动锚
       .sort()
     expect(consumers).toEqual([
       'tests/forge/bundle/support.ts',
-      'tests/forge/forge-desktop-install-minchain/cli-channel.test.ts',
-      'tests/forge/forge-desktop-install-minchain/desktop-anchors.test.ts',
-      'tests/forge/forge-desktop-install-minchain/forge-desktop-install-minchain.spec.ts',
       'tests/forge/forge-npm-profile-minchain/build-approval.test.ts',
       'tests/forge/forge-npm-profile-minchain/copy-variant.test.ts',
       'tests/forge/forge-npm-profile-minchain/forge-npm-profile-minchain.spec.ts',

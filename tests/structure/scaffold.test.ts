@@ -1,6 +1,8 @@
 // 任务 1.2 结构化 pin 测试 —— Monorepo 五工件骨架 + G0–G2 质量门基建。
 // 权威来源：docs/features/dsh-forge-p1-mvp/design/tech-design.md「Monorepo 工程规范与协作机制」
 // /「样式风格纪律」/「Testing Strategy」。业务实现自 2.x 起，本文件只 pin 骨架形状。
+// apps/* 断言随壳退役剔除（host-and-packages-retirement 1.7——1.5/1.6/1.8 删除后会红的
+// 断言先于删除收口；packages/* 条目归退役步骤 6/1.15 批次，本处保留）。
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +11,6 @@ import { describe, expect, it } from 'vitest'
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const readJson = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
-const readScripts = () => readJson('package.json').scripts as Record<string, unknown> // 测试类型门收窄（fix-33 ⑩）
 /** 全量 lint 链单进程编排（scripts/lint-all.mjs）——步骤在场以步骤名为锚 */
 const lintChainHas = (step: string): boolean => read('scripts/lint-all.mjs').includes(`name: '${step}`)
 const rel = (p: string) => relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
@@ -24,8 +25,6 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 
   const artifacts = [
-    ['apps/host', '@dsh-forge/host'],
-    ['apps/web', '@dsh-forge/web'],
     ['packages/core', '@dsh-forge/core'],
     ['plugins/knowledge', '@dsh-forge/knowledge'],
   ] as const
@@ -95,19 +94,13 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 })
 
-describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 lint）', () => {
+describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () => {
   const ox = read('oxlint.config.ts')
 
-  it('三条依赖铁律的 override 文件域全部就位', () => {
+  it('三条依赖铁律的 override 文件域全部就位（apps/web 扫描域随壳退役出表——1.7；packages/core 域归 1.15 收口）', () => {
     for (const scope of [
-      // 铁律① 基础 ↛ 业务（web 基础子模块 / core db）
-      'apps/web/src/shell/**',
-      'apps/web/src/components/**',
-      'apps/web/src/rpc/**',
-      'apps/web/src/styles/**',
+      // 铁律① 基础 ↛ 业务（core db）
       'packages/core/src/db/**',
-      // 铁律③ 同级业务互禁（web 双视图——knowledge 视图迁 @dsh-forge/knowledge 后余 session 单侧）
-      'apps/web/src/views/session/**',
     ]) {
       expect(ox).toContain(scope)
     }
@@ -161,68 +154,33 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     expect(Object.keys(files)).not.toContain('plugins/markdown-kit/host/tools/validate-mermaid.ts')
   })
 
-  it('令牌 lint 脚本就位且入 G0（pnpm lint 串）', () => {
-    expect(existsSync(join(ROOT, 'lints/lint-tokens.mjs'))).toBe(true)
-    expect(readScripts()).toMatchObject({
-      'lint:tokens': 'node lints/lint-tokens.mjs',
-    })
-    expect(lintChainHas('lint:tokens'))
-  })
-
-  it('负样例自证脚本就位（种植 → 拦截断言 → 清理）且入 G0', () => {
+  it('负样例自证脚本就位（种植 → 拦截断言 → 清理）且入 G0（lint:tokens 随 apps/web 退役归 1.8——1.7 出表）', () => {
     expect(existsSync(join(ROOT, 'lints/lint-selftest.mjs'))).toBe(true)
     expect(lintChainHas('lint:selftest'))
   })
 })
 
 describe('AC5 G0–G2 门脚本与测试基座', () => {
-  it('pnpm lint / test / test:e2e = G0 / G1+单测 / G2 门入口', () => {
+  it('pnpm lint / test = G0 / G1+单测 门入口（test:e2e 脚本随壳池退役归 1.6——1.7 出表）', () => {
     const scripts = readJson('package.json').scripts as Record<string, string>
     expect(scripts.test).toBe('vitest run')
-    expect(scripts['test:e2e']).toContain('playwright')
     // 全量 lint 链 = scripts/lint-all.mjs 单进程编排（根 lint 脚本只调它——不再逐段起 pnpm）
     expect(scripts.lint).toBe('node scripts/lint-all.mjs')
-    // G0 = oxlint + 令牌 lint + 规则自证 + tsc（project references 全拓扑）
+    // G0 = oxlint + 规则自证 + tsc（project references 全拓扑）
     expect(lintChainHas('lint:ox'))
     expect(lintChainHas('lint:types'))
     expect(lintChainHas('lint:test-types'))
   })
 
-  it('vitest 基座与 Playwright _electron 基座就位', () => {
+  it('vitest 基座就位（Playwright 壳池配置与 canary 随壳退役归 1.5——1.7 出表）', () => {
     expect(existsSync(join(ROOT, 'vitest.config.ts'))).toBe(true)
-    expect(existsSync(join(ROOT, 'e2e/playwright.config.ts'))).toBe(true)
-    expect(existsSync(join(ROOT, 'e2e/specs/000-canary.spec.ts'))).toBe(true)
   })
 
-  it('dev 工作流脚本就位（scripts/dev.mjs 文件保留——根 dev 脚本退役归 1.5，本处只钉文件在场）', () => {
-    expect(existsSync(join(ROOT, 'scripts/dev.mjs'))).toBe(true)
-  })
 
-  it('bug 0459d067: dev.mjs 冷启动序——electron 拉起前先 run-once vite 全量构建（竞态收口）', () => {
-    const dev = readFileSync(join(ROOT, 'scripts/dev.mjs'), 'utf8')
-    const runOnceIdx = dev.indexOf("['-C', 'apps/web', 'run', 'build:vite']")
-    const watchStartIdx = dev.indexOf("start('vite'")
-    const electronIdx = dev.indexOf('electronSpawnExe, [HOST_DIR')
-    // run-once 构建先于 watch 起跑，watch 起跑先于 electron 拉起
-    expect(runOnceIdx).toBeGreaterThanOrEqual(0)
-    expect(watchStartIdx).toBeGreaterThan(runOnceIdx)
-    expect(electronIdx).toBeGreaterThan(watchStartIdx)
-    // fail-soft：run-once 构建失败不拦 dev，但须显性告警（不静默）
-    expect(dev).toContain('vite 初始构建失败')
-  })
 })
 
-describe('Hard Rule 2 子模块占位（按设计定位标注建立）', () => {
+describe('Hard Rule 2 子模块占位（按设计定位标注建立；apps/* 占位随壳退役出表——1.7）', () => {
   const submodules = [
-    'apps/host/src/profile',
-    'apps/host/src/boot',
-    'apps/host/src/ipc',
-    'apps/host/src/window',
-    'apps/web/src/shell',
-    'apps/web/src/components',
-    'apps/web/src/rpc',
-    'apps/web/src/styles',
-    'apps/web/src/views/session',
     'plugins/project/ui/add-project',
     'packages/core/src/db',
     'packages/core/src/forge',
@@ -236,12 +194,8 @@ describe('Hard Rule 2 子模块占位（按设计定位标注建立）', () => {
     expect(existsSync(join(ROOT, dir, 'README.md'))).toBe(true)
   })
 
-  it('五工件入口占位与 vite 入口就位（无业务代码）', () => {
+  it('工件入口占位就位（apps/* 入口随壳退役出表——1.7；packages/core 归步骤 6 批次）', () => {
     for (const f of [
-      'apps/host/src/main.ts',
-      'apps/web/src/main.ts',
-      'apps/web/index.html',
-      'apps/web/vite.config.ts',
       'packages/core/src/index.ts',
       'plugins/knowledge/host/index.ts',
       'plugins/spec/host/index.ts',

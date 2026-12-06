@@ -100,23 +100,23 @@ describe('SA-1 七通道 ↔ 服务面方法一一对应（防 Pick 漏扩致通
     }
   })
 
-  it('knowledge-rpc.ts：注册行全集 ⊆ KNOWLEDGE_CHANNELS 键面且 ⊆ Pick 成员集（漏扩 Pick 即红）', () => {
-    const src = readSrc('apps/host/src/ipc/knowledge-rpc.ts')
-    const registered = [...src.matchAll(/ipc\.register\(\s*KNOWLEDGE_CHANNELS\.(\w+),/g)].map((m) => m[1] as string)
+  it('connection-rpc.ts：分发 case 全集 = KNOWLEDGE_CHANNELS 键面且 ⊆ Pick 成员集（漏扩 Pick 即红；1.7 改锚——host ipc knowledge-rpc.ts 随 apps/ 退役，通道层正本 = plugins/knowledge/host/connection-rpc.ts 插件域自持副本）', () => {
+    const src = readSrc('plugins/knowledge/host/connection-rpc.ts')
+    const registered = [...src.matchAll(/case 'knowledge\.(\w+)':/g)].map((m) => m[1] as string)
     const pickBlock = src.match(/Pick<\s*BrowseKnowledgeService,\s*([\s\S]*?)>/)?.[1]
-    expect(pickBlock, 'KnowledgeChannelService Pick 声明缺席').toBeTruthy()
+    expect(pickBlock, 'KnowledgeConnectionService Pick 声明缺席').toBeTruthy()
     const pickMembers = [...((pickBlock as string).matchAll(/'(\w+)'/g))].map((m) => m[1] as string)
     const channelKeys = Object.keys(KNOWLEDGE_CHANNELS)
-    expect(registered.length, '注册行数与 Pick 面零对齐（通道 404 风险面）').toBeGreaterThan(0)
+    expect(registered.length, '分发 case 数与 Pick 面零对齐（通道 404 风险面）').toBeGreaterThan(0)
     for (const key of registered) {
-      expect(channelKeys, `注册行 KNOWLEDGE_CHANNELS.${key} 不在通道键面`).toContain(key)
+      expect(channelKeys, `分发 case knowledge.${key} 不在通道键面`).toContain(key)
       for (const method of CHANNEL_FACADE_METHODS[key as keyof typeof CHANNEL_FACADE_METHODS]) {
-        expect(pickMembers, `通道 KNOWLEDGE_CHANNELS.${key} 已注册但 Pick 面漏扩 ${method}（防 404）`).toContain(method)
+        expect(pickMembers, `通道 KNOWLEDGE_CHANNELS.${key} 已分发但 Pick 面漏扩 ${method}（防 404）`).toContain(method)
       }
     }
-    // 五通道既有注册零回退（既有行为零回归锚）
-    for (const key of ['browse', 'listEntries', 'entryDetail', 'heat', 'sessionRecall']) {
-      expect(registered, `既有通道 KNOWLEDGE_CHANNELS.${key} 注册行退役`).toContain(key)
+    // 七通道分发零回退（既有行为零回归锚——注册面 = CONNECTION_ENDPOINT_BY_CHANNEL 全集同源）
+    for (const key of channelKeys) {
+      expect(registered, `通道 KNOWLEDGE_CHANNELS.${key} 分发 case 退役`).toContain(key)
     }
   })
 })

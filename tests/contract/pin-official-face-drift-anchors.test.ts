@@ -12,7 +12,6 @@ const UI_WORKSPACE = '@deepseek-ai/dsh-client-ui-workspace'
 const CLIENT_LOCALE = '@deepseek-ai/dsh-client-locale'
 const WORKSPACE = '@deepseek-ai/dsh-workspace'
 const STORAGE_DOMAIN = '@deepseek-ai/dsh-storage-domain'
-const UI_RENDERER = '@deepseek-ai/dsh-client-ui-renderer'
 const SIDEBAR_RIGHT = '@deepseek-ai/dsh-client-ui-sidebar-right'
 const CONTEXT_MENU = '@deepseek-ai/dsh-client-ui-context-menu'
 
@@ -92,16 +91,8 @@ describe('③ offi-locale-chain：locale addLanguage/register/fallback 链', () 
     expect(src).toContain('private translate(ns: string, key: string, params?: Record<string, unknown>): string')
   })
 
-  it('渲染器 localeSeat t 缓存键 = revision、缓存闭包引用而非解析结果（offi-renderer-t-cache）', () => {
-    expectPinnedVersion('profile', UI_RENDERER)
-    const js = readUpstream('profile', UI_RENDERER, 'lib/client.js')
-    // 缓存键 = snapshot revision（revision 不变即复用，语言切换即失效）
-    expect(js).toContain('const revision=face.getSnapshot().revision')
-    expect(js).toContain('if(cached&&cached.revision===revision)return cached.t')
-    // 缓存的是闭包引用（每次调用重派发至 translate）——非解析结果字符串；未命中才 bind 重取
-    expect(js).toContain('const bound=face.bind(ns)')
-    expect(js).toContain('const t=(key,params)=>bound(key,params)')
-  })
+  // offi-renderer-t-cache 随壳退役出表（ui-renderer 已不在任何存活 workspace 工程依赖树内——
+  // host-and-packages-retirement 1.7；台账行随升版重核销时迁官方宿主实机取证面）
 
   it('resolveText(LocalizedText) 绕过 translate 的既有面（左栏不经此通道，仅登记——offi-resolvetext-bypass）', () => {
     expectPinnedVersion('profile', CLIENT_LOCALE)

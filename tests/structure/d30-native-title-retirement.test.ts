@@ -39,9 +39,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
-const SRC = join(ROOT, 'apps/web/src')
+// apps/web/src 扫描根随壳退役（host-and-packages-retirement 1.7——扫描面 = 插件 ui 域）
 
-/** 收集 apps/web/src 全部 tsx（排除 *.test.*——测试源是断言消费方非产品面） */
+/** 收集扫描根全部 tsx（排除 *.test.*——测试源是断言消费方非产品面） */
 function tsxFiles(dir: string): string[] {
   const out: string[] = []
   for (const name of readdirSync(dir)) {
@@ -123,7 +123,7 @@ const PROJECT_UI = [
   join(ROOT, 'plugins/knowledge/ui'),
 ]
 
-const all = [...tsxFiles(SRC), ...PROJECT_UI.flatMap((d) => tsxFiles(d))].flatMap((f) => titleAttrs(f))
+const all = PROJECT_UI.flatMap((d) => tsxFiles(d)).flatMap((f) => titleAttrs(f))
 /** DOM 元素（小写标签）= 原生 tooltip 位；大写标签 = 组件标题 prop（排除清单） */
 const isComponent = (owner: string): boolean => owner[0] === owner[0]?.toUpperCase() && owner[0] !== owner[0]?.toLowerCase()
 const dom = all.filter((a) => !isComponent(a.owner))
@@ -137,7 +137,6 @@ for (const a of all) {
  * proposal-tab/feature-tab 面已随 proposal 域下线 + feature 子 tab 退役批出清单）；
  * 知识详情缘侧拖宽手柄 Tooltip 在场（可拖移 dialog 用户裁决回迁——27 walk 位恒数）。 */
 const TOOLTIP_FILES = [
-  'apps/web/src/components/ModeChip.tsx',
   'plugins/project/ui/add-project/DirectoryBrowser.tsx',
   'plugins/project/ui/add-project/RegisterForm.tsx',
   // 2.8 退役：plugins/project/ui/dock-tabs/docs/index.tsx（DocsTab 自绘预览 Tooltip 两位）
@@ -254,13 +253,4 @@ describe('D30 自绘面原生 title= 清零（官方 Tooltip 件对齐——结�
     }
   })
 
-  it('禁用态锚定包裹 CSS 在场（.dswf-tipwrap——禁用按钮吞指针事件，锚 = 包裹 span）', () => {
-    const css = readFileSync(join(ROOT, 'apps/web/src/components/components.css'), 'utf8')
-    expect(css).toContain('.dswf-tipwrap')
-    expect(css).toContain('pointer-events: none')
-  })
-
-  it('零死代码：随 1.7 退役的 SessionTaskPills 面零在场（不重复包裹）', () => {
-    expect(tsxFiles(SRC).filter((f) => /SessionTaskPills/.test(f))).toEqual([])
-  })
 })

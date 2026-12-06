@@ -54,10 +54,7 @@ const SCAN_TARGETS = [
   'plugins/task-loop/skills',
   'plugins/knowledge/host',
   'plugins/knowledge/ui',
-  'apps/web/src',
   'tests/contract',
-  'apps/host/src/profile',
-  'scripts/assemble-installer-resources.mjs',
 ] as const
 
 const SOURCE_EXT = new Set(['.ts', '.tsx', '.mjs', '.yml', '.css', '.md'])

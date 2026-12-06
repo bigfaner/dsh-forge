@@ -5,14 +5,14 @@
 // 断言面（产品侧退役 pin——上游 CSS 内部实现细节不入 pin 池，tests/contract/pins.ts Hard Rule）：
 //   1. 产品会话行机械 class 族（.dswf-sidebar-session-*）全产品源零在场；
 //   2. 产品项目行/骨架/错误条等其余 dswf-sidebar-* 面随目录退役零漂移；
-//   3. 品牌行 class（.dswf-sidebar-brand-*，迁壳侧 apps/web/src/views/sidebar/brand.css）保留。
+//   3. 品牌行 class pin 随壳退役出表（apps/web/src/views/sidebar/brand.css 归 1.5 删除——1.7）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
-const PRODUCT_SRC_ROOTS = ['apps/web/src', 'plugins/project/ui', 'plugins/knowledge/ui', 'plugins/task-loop/ui'] as const
+const PRODUCT_SRC_ROOTS = ['plugins/project/ui', 'plugins/knowledge/ui', 'plugins/task-loop/ui'] as const // apps/web/src 扫描根随壳退役（host-and-packages-retirement 1.7）
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -39,9 +39,5 @@ describe('D42/D45 会话行机械面退役 pin（官方 WorkspaceBrowser 直渲�
     expect(statSync(join(ROOT, 'plugins/project/ui/sidebar'), { throwIfNoEntry: false })?.isDirectory() ?? false).toBe(false)
   })
 
-  it('品牌行 class（.dswf-sidebar-brand-*）保留于壳侧 brand.css（ForgeBrand.tsx 消费——样式零失联）', () => {
-    const css = readFileSync(join(ROOT, 'apps/web/src/views/sidebar/brand.css'), 'utf8')
-    expect(css).toContain('.dswf-sidebar-brand-mark')
-    expect(css).toContain('.dswf-sidebar-brand-name')
-  })
+
 })

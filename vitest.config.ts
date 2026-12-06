@@ -89,8 +89,6 @@ export default defineConfig({
       // 1.14 迁移面：部分 contract 套件消费 @dsh-forge/project client ui 组件面 →
       // 官方 primitives 追入转换管道——css 副产物走 vite 转换（同 web 池）。
       { test: { name: 'contract', include: ['tests/contract/**/*.test.ts'], server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives'] } } } },
-      // mobile 表面 Journey 回归池（gen-test-scripts——回放 fixtures 驱动的契约钉面测试）
-      { test: { name: 'mobile-journeys', include: ['tests/mobile/**/*.test.ts'] } },
       // knowledge 表面 Journey 回归池（knowledge-stage1-foundation 1.10 脚本任务——
       // 断言-契约溯源：每条断言标注 testing/contracts/knowledge-* 契约条目 id；
       // 真机 Electron 面用例在 spec 内 skip 留痕，归 Playwright test-run 收口）

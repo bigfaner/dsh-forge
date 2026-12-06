@@ -5,7 +5,7 @@
 //   1. UTF-8 可解码（无非法字节序列，失败消息携首个非法字节偏移）
 //   2. 无 BOM（EF BB BF）
 //   3. 无 GBK-mojibake 签名字符（双字损坏痕迹——正常中文源码不含该字符簇）
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,9 +20,9 @@ const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.tm
 const MOJIBAKE_MARKERS = ['\u{9225}', '\u{951B}', '\u{951F}', '\u{9428}', '\u{9366}', '\u{93BA}', '\u{93C2}', '\u{9239}', '\u{59B2}\u{6212}'];
 
 
-/** 仓库在场源码文件枚举：packages / plugins / apps / scripts / tests / e2e 递归，排除生成物与隐藏目录。 */
+/** 仓库在场源码文件枚举：packages / plugins / scripts / tests / e2e 递归，排除生成物与隐藏目录。 */
 export function enumerateRepoSources() {
-	const roots = ['packages', 'plugins', 'apps', 'scripts', 'tests', 'e2e'].map((r) => join(ROOT, r)).filter((r) => statSync(r, { throwIfNoEntry: false }) !== undefined);
+	const roots = ['packages', 'plugins', 'scripts', 'tests', 'e2e'] // apps 根随壳退役（host-and-packages-retirement 1.7）.map((r) => join(ROOT, r)).filter((r) => statSync(r, { throwIfNoEntry: false }) !== undefined);
 	const walk = (dir, base) => {
 		const ent = readdirSync(dir, { withFileTypes: true });
 		const out = [];

@@ -71,7 +71,8 @@ describe('验收1/2 旧位零残留 + project 白名单口径', () => {
 
   it('全仓源码树旧位路径引用零命中（红-first——失败回显命中文件）', () => {
     const hits: string[] = []
-    for (const dir of ['apps', 'plugins', 'packages', 'lib', 'tests', 'e2e']) {
+    // apps 扫描根随壳退役（host-and-packages-retirement 1.7）
+    for (const dir of ['plugins', 'packages', 'lib', 'tests', 'e2e']) {
       scanSources(dir, (file) => { if (file !== fileURLToPath(import.meta.url)) hits.push(file) }) // 自身探针字面豁免
     }
     expect(hits, `旧位路径引用残留：${hits.join(', ')}`).toEqual([])
@@ -134,15 +135,12 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
     expect(entries.length, `旅程池目录数=${entries.length}`).toBeGreaterThanOrEqual(12)
   })
 
-  it('pin-06/07/21 三 pin 随迁在场', () => {
-    expect(existsSync(rel('tests', 'contract', 'pin-06-system-prompt-section.test.ts'))).toBe(true)
-    expect(existsSync(rel('tests', 'contract', 'pin-07-cordis-services.test.ts'))).toBe(true)
+  it('随迁 pin 在场（pin-06-system-prompt-section / pin-07 随不可达上游退役出表——1.7；pin-21 通道层正本已改锚插件域）', () => {
     expect(existsSync(rel('tests', 'contract', 'pin-21-knowledge-entryaction-golden.test.ts'))).toBe(true)
   })
 
-  it('scaffold 依赖闭包/导出面锚 + installer-pipeline 锚在场', () => {
+  it('scaffold 依赖闭包/导出面锚在场（installer-pipeline 随 apps 安装链退役出表——1.7）', () => {
     expect(existsSync(rel('tests', 'structure', 'scaffold.test.ts'))).toBe(true)
-    expect(existsSync(rel('tests', 'structure', 'installer-pipeline.test.ts'))).toBe(true)
   })
 
   it('e2e/support knowledge 夹具锚（knowledge-db + knowledge-golden）在场', () => {
@@ -150,8 +148,8 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
     expect(existsSync(rel('e2e', 'support', 'knowledge-golden'))).toBe(true)
   })
 
-  it('host 侧 knowledge-rpc 测试锚在场（apps/host/src/ipc/knowledge-rpc.test.ts）', () => {
-    expect(existsSync(rel('apps', 'host', 'src', 'ipc', 'knowledge-rpc.test.ts'))).toBe(true)
+  it('通道层正本在场（apps/host ipc knowledge-rpc 随壳退役——插件域自持副本 = host/connection-rpc.ts，1.7 改锚）', () => {
+    expect(existsSync(rel('plugins', 'knowledge', 'host', 'connection-rpc.ts'))).toBe(true)
   })
 
   it('通道键随迁 pin 双侧在场（knowledge 侧 channels-pin + project 侧 dock-tabs mirror pin）', () => {
@@ -159,9 +157,7 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
     expect(existsSync(rel('plugins', 'project', 'ui', 'dock-tabs', 'rpc-channels-mirror-pin.test.ts'))).toBe(true)
   })
 
-  it('locale 词条随迁（ui/locale.ts）+ profile.dev link 行指向新位', () => {
+  it('locale 词条随迁（ui/locale.ts）——profile.dev link 断言随壳退役（1.7）', () => {
     expect(existsSync(rel('plugins', 'knowledge', 'ui', 'locale.ts'))).toBe(true)
-    const profile = readFileSync(rel('apps', 'host', 'profile.dev', 'package.json'), 'utf8')
-    expect(profile).toContain('"@dsh-forge/knowledge": "link:../../../plugins/knowledge"')
   })
 })

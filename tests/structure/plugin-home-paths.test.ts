@@ -2,7 +2,7 @@
 //   ① 旧居所禁入：packages/plugins/ 下 md-mermaid 子居所路径字面在代码/配置/锁文件
 //     中零命中（范围 = 仓库全部文本工件，显式含 tsconfig 与 tests/；注释与文档指称
 //     白名单豁免——守卫由本 pin 沉淀承担，不靠验收期一次性 grep）。
-//   ② 新居所在场：根 tsconfig reference / apps/web tsconfig reference / vitest 项目
+//   ② 新居所在场：根 tsconfig reference / vitest 项目 include / lib/api template（apps/web tsconfig 与 profile.dev link 断言随壳退役——1.7）
 //     include / profile.dev link 指新路径（兼承零用例假绿防护——路径断链即红）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -28,12 +28,12 @@ const WHITELIST_MARKERS = [
   'scripts/dev-ensure-packages.mjs',
   'scripts/dev.mjs',
   'scripts/ensure-host-dist.mjs',
-  'scripts/workspace-plugin-dirs.mjs',
   'plugins/expert-squad/tests/panel-filter.test.ts',
   'plugins/task-loop/ui/dock-tabs/docs/index.tsx',
   'plugins/project/ui/dock-tabs/docs/index.tsx',
+  'lib/api/src/profile-template.ts', // 1.7 改锚：template 存活符号迁 lib/api
+  'apps/host/src/profile/template.ts', // 指称豁免——apps 文件随壳退役（1.5 删除后条目自然失效，1.7 保留防窗口期红）
   'apps/web/src/views/docs/README.md',
-  'apps/host/src/profile/template.ts',
   'plugins/super-composer/ui/official-input/PROVENANCE.md',
 ]
 
@@ -62,13 +62,9 @@ describe('markdown-kit 包居所拓扑守卫（md-mermaid 迁居批 1.2 + 改名
   it('新居所在场：solution/web tsconfig reference + vitest include + profile.dev link 指新路径', () => {
     const rootTs = readFileSync(join(ROOT, 'tsconfig.json'), 'utf8')
     expect(rootTs).toContain(`"path": "${NEW_PATH}"`)
-    const webTs = readFileSync(join(ROOT, 'apps/web/tsconfig.json'), 'utf8')
-    expect(webTs).toContain(`"path": "../../${NEW_PATH}"`)
     const vitest = readFileSync(join(ROOT, 'vitest.config.ts'), 'utf8')
     expect(vitest).toContain(`'${NEW_PATH}/tests/**/*.test.{ts,tsx}'`)
     expect(vitest).toContain(`'${NEW_PATH}/ui/**/*.test.{ts,tsx}'`)
-    const devPkg = readFileSync(join(ROOT, 'apps/host/profile.dev/package.json'), 'utf8')
-    expect(devPkg).toContain(`"link:../../../${NEW_PATH}"`)
     expect(readFileSync(join(ROOT, NEW_PATH, 'package.json'), 'utf8')).toBeDefined()
   })
 })
