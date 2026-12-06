@@ -25,6 +25,37 @@ export const EXCLUDED_EXPERT_TOOL_NAMES = [
 export type ExcludedExpertToolName = (typeof EXCLUDED_EXPERT_TOOL_NAMES)[number];
 
 /**
+ * 专家内置查询类工具（用户裁决 2026-12-06）：只读查询面所有专家一律自带，不分档案层——
+ * 专家登记时并入其工具清单（档案 tools ∪ 本集），展示面与派发面读同一份并集（所见即所得），
+ * 档案不再逐份手写这些名。新增查询工具只改本集一处。宿主未注册的名在求交层 fail-soft
+ * 剔除（无 spec/knowledge 插件的宿主零影响）。无退出开关：档案无法排除其中任一员。
+ * 不含 forge_dirs / forge_resolve_path（目录查询另有 worker 面放行径）与写面动词。
+ */
+export const EXPERT_BUILTIN_QUERY_TOOLS = [
+  // spec 与路线图查询
+  "query_spec",
+  "list_specs",
+  "query_roadmap",
+  "list_roadmaps",
+  "query_milestone",
+  "list_milestones",
+  // 任务查询
+  "query_task",
+  "list_tasks",
+  "task_stats",
+  "query_impl_checkpoints",
+  // bug 台账查询
+  "get_bug",
+  "list_bugs",
+  // 知识检索
+  "knowledge_search",
+  "knowledge_browse",
+  "knowledge_read",
+] as const;
+
+export type ExpertBuiltinQueryTool = (typeof EXPERT_BUILTIN_QUERY_TOOLS)[number];
+
+/**
  * 专家档案记录契约（spec expert-profile-contract-to-lib——档案形状单源，提供方与消费方
  * 同源取型，漂移在编译期红）：字段 = expert-squad 档案解析产物的全量读取面。
  * reasoning 取 dto/forge 的 ReasoningEffortLevel 同源演进（上游收窄即编译红；扩档派生面
