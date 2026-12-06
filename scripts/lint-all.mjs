@@ -3,12 +3,43 @@
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
 // 步骤顺序与逐项口径不变：ox → imports → tokens → shell-spawn → tool-schema → selftest → types → test-types。
 // `--test-types-only` 只执行测试类型步骤（复用 TEST_TYPE_PROJECTS 清单与下方同一执行循环）。
+// 全程日志落盘（事后回溯不必重跑）：`.forge/tmp/lint-all/lint-all-<时间戳>.log`，每步先写步骤头再写
+// 合并输出，控制台照常同步显示；结束行（通过与否）打印日志绝对路径。只保留最近 20 份。
 import { spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const node = process.execPath
+
+const LOG_DIR = join(ROOT, '.forge', 'tmp', 'lint-all')
+const LOG_KEEP = 20
+
+function createLogFile() {
+  mkdirSync(LOG_DIR, { recursive: true })
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-')
+  const file = join(LOG_DIR, `lint-all-${stamp}-${process.pid}.log`)
+  writeFileSync(file, `# node scripts/lint-all.mjs${process.argv.slice(2).join(' ') ? ` ${process.argv.slice(2).join(' ')}` : ''}\n# cwd: ${process.cwd()}\n# started: ${new Date().toISOString()}\n`)
+  return file
+}
+
+function pruneOldLogs(current) {
+  let names
+  try {
+    names = readdirSync(LOG_DIR).filter((name) => name.startsWith('lint-all-')).sort()
+  } catch {
+    return
+  }
+  for (const name of names.slice(0, Math.max(0, names.length - LOG_KEEP))) {
+    if (join(LOG_DIR, name) === current) continue
+    try {
+      rmSync(join(LOG_DIR, name), { force: true })
+    } catch {
+      // 旧日志清理失败不影响质量门
+    }
+  }
+}
 
 /** lib/* 与 apps/* 的测试类型工程（tsc -p）——与 lint:test-types 逐项口径一致 */
 const TEST_TYPE_PROJECTS = [
@@ -49,19 +80,34 @@ const STEPS = testTypesOnly
   ? STEPS_ALL.filter((step) => step.name.startsWith('lint:test-types'))
   : STEPS_ALL
 
+const LOG_FILE = createLogFile()
+pruneOldLogs(LOG_FILE)
+
 let failed = 0
 for (const step of STEPS) {
-  if (process.env.LINT_ALL_QUIET !== '1') console.log(`\n[lint-all] ${step.name}`)
-  const result = spawnSync(node, step.args, { cwd: ROOT, stdio: 'inherit', windowsHide: true })
+  const header = `\n[lint-all] ${step.name}`
+  if (process.env.LINT_ALL_QUIET !== '1') console.log(header)
+  // 输出经管道捕获：先落盘再原样转给控制台（顺序 = 先 stdout 后 stderr；合并口径与落盘一致）
+  const result = spawnSync(node, step.args, { cwd: ROOT, stdio: ['inherit', 'pipe', 'pipe'], windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+  const out = result.stdout ?? Buffer.alloc(0)
+  const err = result.stderr ?? Buffer.alloc(0)
+  const failedStep = result.error !== undefined || result.status !== 0
+  appendFileSync(LOG_FILE, `${header}${failedStep ? '  ← 失败' : ''}\n${out.toString('utf8')}${err.toString('utf8')}\n`)
+  if (out.length > 0) process.stdout.write(out)
+  if (err.length > 0) process.stderr.write(err)
   if (result.error !== undefined) {
-    console.error(`[lint-all] ${step.name} 无法启动：${String(result.error)}`)
+    const line = `[lint-all] ${step.name} 无法启动：${String(result.error)}`
+    console.error(line)
+    appendFileSync(LOG_FILE, `${line}\n`)
     failed++
     continue
   }
   if (result.status !== 0) failed++
 }
+const tail = `\n[lint-all] ${failed > 0 ? `${failed} 步失败` : '全部通过'}（日志：${LOG_FILE}）`
+appendFileSync(LOG_FILE, `# finished: ${new Date().toISOString()}\n${tail}\n`)
 if (failed > 0) {
-  console.error(`\n[lint-all] ${failed} 步失败`)
+  console.error(tail)
   process.exit(1)
 }
-console.log('\n[lint-all] 全部通过')
+console.log(tail)
