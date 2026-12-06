@@ -5,7 +5,7 @@
 // afterAll 收尾 down + 源 home / release 前后快照一致断言（二.15 / 一.3）。
 // 映射：一.1/2/3/6/7/11–15/18（step1）、一.16/二.1/2（step2）、二.5/12（step3）、
 // 二.8/10/11（step4）、二.13（step5）、一.10（reclone）。
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -33,14 +33,46 @@ import {
   treeDiff,
   waitPidGone,
   writeForensics,
+  type ArgvLine,
   type InstanceInfo,
   type SourceHomeSnapshot,
   type TreeSnapshot,
 } from './support.js'
 import { packageContentHash } from '../../../scripts/test-host.mjs'
 
+// ── 安装账筛选契约（缺省模式单测面 + 真机断言共用） ─────────────────────────
+// 账本行形如 ['plugin', '--profile', 'web', 'remove', '<包>']——verb 判 argv[3]，包名取 argv[4]
+const pluginLinesOf = (account: ArgvLine[]): ArgvLine[] => account.filter((l) => l.argv[0] === 'plugin')
+const verbLinesOf = (lines: ArgvLine[], verb: string): ArgvLine[] => lines.filter((l) => l.argv[3] === verb)
+
+describe('安装账筛选：argv 下标契约（plugin --profile web <verb> <pkg>）', () => {
+  it('remove / add 判 argv[3]，包名与路径取 argv[4]（真实账本行形态）', () => {
+    const account: ArgvLine[] = [
+      { argv: ['plugin', '--profile', 'web', 'remove', '@dsh-forge/forge'], dshHome: null },
+      { argv: ['plugin', '--profile', 'web', 'remove', '@dsh-forge/task-loop'], dshHome: null },
+      { argv: ['plugin', '--profile', 'web', 'add', 'file:Z:\\x\\out\\abc123\\bundle'], dshHome: null },
+      { argv: ['--profile', 'web', '--no-open', '--port', '3456'], dshHome: 'Z:\\h' },
+    ]
+    const plugin = pluginLinesOf(account)
+    expect(plugin.map((l) => l.argv).length, 'plugin 行恰三条（两 remove 一 add）').toBe(3)
+    expect(verbLinesOf(plugin, 'remove').map((l) => l.argv[4]), 'remove 包名 = argv[4]').toEqual([
+      '@dsh-forge/forge',
+      '@dsh-forge/task-loop',
+    ])
+    expect(verbLinesOf(plugin, 'add').map((l) => l.argv[4]), 'add 源 = argv[4]').toEqual(['file:Z:\\x\\out\\abc123\\bundle'])
+    // 反例锚：argv[1] 是 --profile 而非 verb——下标用错必然筛空（断言可红性锚）
+    expect(verbLinesOf(plugin, 'remove').map((l) => l.argv[1]), 'argv[1] 恒为 --profile').toEqual(['--profile', '--profile'])
+  })
+  it('零 dsh 调用的运行账本为空——本步筛出零安装命令', () => {
+    expect(pluginLinesOf([]), '空账本筛空').toEqual([])
+    expect(pluginLinesOf([{ argv: ['--profile', 'web', '--no-open', '--port', '1'], dshHome: null }]), '仅启动无安装行').toEqual([])
+  })
+})
+
 describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status → down → status', () => {
   let firstUp: InstanceInfo | null = null
+  /** step1（beforeAll）那次 up 自身的 dsh 调用账——只读本步运行 */
+  let step1ArgvLog: ArgvLine[] = []
   let sourceHomeSnapshot: SourceHomeSnapshot | null = null
   let releaseSnapshot: TreeSnapshot = emptySnapshot()
   let sourceHome: string | null = null
@@ -72,6 +104,7 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       const parsed = parseLastJson(res.stdout, 'step1 up')
       if (!isInstanceInfo(parsed)) throw new Error('step1 up 末行不是实例 JSON')
       firstUp = parsed
+      step1ArgvLog = res.argvLog
       mkdirSync(TEST_HOST_DIR, { recursive: true })
     },
     20 * 60_000,
@@ -113,14 +146,14 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
   it(
     'step1：安装账——在场六包条目逐个 remove + 一 add（file: 指向出包 bundle）+ 启动账 argv/env（一.11/12/18）',
     () => {
-      const account = readLatestAccount()
-      const pluginLines = account.filter((l) => l.argv[0] === 'plugin')
-      const removes = pluginLines.filter((l) => l.argv[1] === 'remove')
-      const adds = pluginLines.filter((l) => l.argv[1] === 'add')
+      const account = step1ArgvLog
+      const pluginLines = pluginLinesOf(account)
+      const removes = verbLinesOf(pluginLines, 'remove')
+      const adds = verbLinesOf(pluginLines, 'add')
       // 一.12（fix-7 缺陷 B-1）：spec 原文 = 移除隔离 profile 内「既有的」六包条目——
       // 干净克隆的 profile 只在场其源 dependencies 所含条目，remove 集合 = 在场 ∩ 六包
       const presentSix = SIX_PKGS.filter((pkg) => preInstallDepKeys.includes(pkg))
-      expect(removes.map((l) => l.argv[3]), 'remove = 安装前 dependencies 内在场的六包条目').toEqual([...presentSix])
+      expect(removes.map((l) => l.argv[4]), 'remove = 安装前 dependencies 内在场的六包条目').toEqual([...presentSix])
       expect(pluginLines.length, '安装账恰 = remove 数 + 一 add').toBe(presentSix.length + 1)
       expect(adds.length, 'add 恰一条').toBe(1)
       expect(adds[0]!.argv[4], 'add 以 file: 前缀指向出包 bundle').toMatch(/^file:/)
@@ -190,7 +223,9 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       const info = parsed as InstanceInfo
       expect(info.pid, '零新进程（pid 不变）').toBe(firstUp!.pid)
       expect(info.url, '入口地址一致且含令牌').toBe(firstUp!.url)
-      expect(readLatestAccount().filter((l) => l.argv[0] === 'plugin').length, '复用跳过安装（零安装命令）').toBe(0)
+      // fix-8：账本 = 本步 runCli 自己的 argvLog（复用 up 零 dsh 调用 → 账本为空），
+      // 不按 mtime 猜「最新文件」——第二次 up 不产生新账本，mtime 取法会读到首次 up 的账
+      expect(pluginLinesOf(res.argvLog), '复用跳过安装（零安装命令——本步账本）').toEqual([])
     },
     120_000,
   )
@@ -294,20 +329,3 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
     10 * 60_000,
   )
 })
-
-// ── 局部辅助 ────────────────────────────────────────────────────────────────
-/** 读最近一次 CLI 运行的安装账（forensics/argv-*.jsonl 按 mtime 取最新——step 串行执行下
- * 最新账即本步账）。 */
-function readLatestAccount(): { argv: string[]; dshHome: string | null }[] {
-  const dir = join(TEST_HOST_DIR, 'forensics')
-  if (!existsSync(dir)) return []
-  const latest = readdirSync(dir)
-    .filter((f) => f.startsWith('argv-') && f.endsWith('.jsonl'))
-    .map((f) => ({ f, m: statSync(join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.m - a.m)[0]
-  if (latest === undefined) return []
-  return readFileSync(join(dir, latest!.f), 'utf8')
-    .split('\n')
-    .filter((l) => l.trim() !== '')
-    .map((l) => JSON.parse(l) as { argv: string[]; dshHome: string | null })
-}
