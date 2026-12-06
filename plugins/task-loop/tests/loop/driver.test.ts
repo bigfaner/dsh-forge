@@ -22,7 +22,7 @@ import { AcceptanceCriteriaRequiredError } from '../../host/domain/tasks/errors.
 import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
 import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, flywheelMetricsOf, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
 import { usedFixRoundsOf } from '../../host/loop/driver.js'
-import type { LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
+import type { LoopCheckpointRowLite, LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
 import type { LoopRecord } from '../../host/loop/index.js'
 import { createNarrator } from '../../host/notify/index.js'
 import type { IncidentStore, NarrationChannel, Narrator } from '../../host/notify/index.js'
@@ -5524,7 +5524,7 @@ describe('flywheelMetricsOf / usedFixRoundsOf（纯函数——投影行直构�
   })
 
   it('零任务回落：settledCount 0 → passRate 1、totalMs 0 → reworkRatio 0；fix 密度帧缺席 = 0', () => {
-    expect(flywheelMetricsOf({ counts: counts({ settledCount: 0, firstPassCount: 0, totalMs: 0 }), suspendCount: 0 })).toEqual({
+    expect(flywheelMetricsOf({ counts: counts({ settledCount: 0, firstPassCount: 0, totalMs: 0 }), suspendCount: 0 }, 3)).toEqual({
       passRate: 1,
       reworkRatio: 0,
       waveCount: 0,

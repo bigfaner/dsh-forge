@@ -272,8 +272,7 @@ describe("欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
         ...(row.commit_hash !== null && row.commit_hash !== "" ? { commitHash: row.commit_hash } : {}),
         evidence: JSON.parse(row.evidence_json ?? "") as LastSettlementView["evidence"],
       };
-      const over: Partial<TaskSnapshot> = {};
-      if (o.tiers !== undefined) over.tiers = [...o.tiers];
+      const over: Partial<TaskSnapshot> = o.tiers !== undefined ? { tiers: [...o.tiers] } : {};
       const settleHarness = harness(view);
       await settleWorkerRun(
         { tasks: settleHarness.tasks, settlements: settleHarness.settlements },
