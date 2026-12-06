@@ -1326,30 +1326,49 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     const port = await pickFreePort(deps)
     const launched = launchDshWeb(deps, { bin, port, dshHome: paths.home, logFile })
     const verified = await verifyStartup(deps, { manifest, logFile, profileDir, outDir })
-    if (!verified.ok) {
-      // 核销身份优先于杀进程——只停「本次启动的进程树」。停止目标优先长命宿主后代
-      // （启动器壳数秒内自退，杀已亡启动器 pid 停不掉真宿主），定位缺席回退启动器 pid
-      const victimPid = (launched.child.pid !== undefined ? resolveHostPid(deps, launched.child.pid, port) : null) ?? launched.child.pid
+    /**
+     * 本次启动的回收目标：优先长命宿主后代（启动器壳数秒内自退，杀已亡启动器 pid 停不掉
+     * 真宿主），定位缺席回退启动器 pid。
+     * @returns {number | undefined}
+     */
+    const victimPidOfLaunch = () =>
+      (launched.child.pid !== undefined ? resolveHostPid(deps, launched.child.pid, port) : null) ?? launched.child.pid
+    /**
+     * 启动之后任何失败出口的统一收尾（评审阻塞项——S10 段三处 throw 曾直接抛出，不回收已
+     * 成功启动的宿主：留下占着端口、state 又无记录的孤儿）：先停本次启动的进程树，再携带
+     * 日志落点抛出。
+     * @param {string} message 失败说明
+     * @returns {Promise<never>}
+     */
+    const failAfterLaunch = async (message) => {
+      const victimPid = victimPidOfLaunch()
       if (victimPid !== undefined) await killProcessTree(deps, victimPid)
-      throw new Error(`校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}\n日志已落盘: ${logFile}`)
+      throw new Error(`${message}\n日志已落盘: ${logFile}`)
+    }
+    if (!verified.ok) {
+      await failAfterLaunch(`校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}`)
     }
     // S10：提取上线行 → 定位长命宿主 pid（fix-7 缺陷 A——state 不记短命启动器壳）→
-    // 写 state → 末行 JSON。定位失败即非零退出，不写指向已亡进程的状态。
+    // 写 state → 末行 JSON。任何失败都先回收本次启动的进程树，不写指向已亡进程的状态。
     let bootMatch = null
     for (const m of verified.output.matchAll(BOOT_URL_LINE)) bootMatch = m
     if (bootMatch === null) {
-      throw new Error(`上线行解析缺席（输出已收敛但无 dsh web 上线行）\n日志已落盘: ${logFile}`)
+      await failAfterLaunch('上线行解析缺席（输出已收敛但无 dsh web 上线行）')
     }
-    if (launched.child.pid === undefined) {
-      throw new Error(`启动子进程无 pid（spawn 替身/异常形态）——无法定位长命宿主，不写状态\n日志已落盘: ${logFile}`)
+    const launcherPid = launched.child.pid
+    if (launcherPid === undefined) {
+      await failAfterLaunch('启动子进程无 pid（spawn 替身/异常形态）——无法定位长命宿主，不写状态')
     }
-    const hostPid = resolveHostPid(deps, launched.child.pid, port)
-    if (hostPid === null) {
-      throw new Error(
-        `长命宿主进程定位失败：启动器 pid ${String(launched.child.pid)} 三代内无「存活且命令行含 --profile web 与端口 ${String(port)}」的后代——` +
-          `不写状态（state 不指向短命启动器壳）\n日志已落盘: ${logFile}`,
+    const locatedPid = resolveHostPid(deps, /** @type {number} */ (launcherPid), port)
+    if (locatedPid === null) {
+      await failAfterLaunch(
+        `长命宿主进程定位失败：启动器 pid ${String(launcherPid)} 三代内无「存活且命令行含 --profile web 与端口 ${String(port)}」的后代——` +
+          '不写状态（state 不指向短命启动器壳）',
       )
     }
+    // await 后 TypeScript 不沿「必抛」路径收窄——显式落定类型再写状态
+    const hostPid = /** @type {number} */ (locatedPid)
+    const bootToken = /** @type {string} */ (/** @type {RegExpMatchArray} */ (bootMatch)[3])
     /** @type {Record<string, { packed: string, loaded: string }>} */
     const versions = {}
     for (const pkg of SIX_PKGS) {
@@ -1359,10 +1378,11 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
         loaded: dir !== undefined ? readVersionOf(deps.fs, dir) : '(缺)',
       }
     }
-    state = {
+    /** @type {InstanceState} */
+    const launchedState = {
       pid: hostPid,
       port,
-      token: /** @type {string} */ (bootMatch[3]),
+      token: bootToken,
       contentHash: hash,
       versions,
       startedAt: new Date(deps.now()).toISOString(),
@@ -1370,8 +1390,9 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       outDir,
       logFile,
     }
-    writeState(deps, paths.stateFile, state)
-    return { code: 0, payload: instanceInfo(state) }
+    state = launchedState
+    writeState(deps, paths.stateFile, launchedState)
+    return { code: 0, payload: instanceInfo(launchedState) }
   } catch (err) {
     return failureOf(/** @type {Error} */ (err))
   } finally {

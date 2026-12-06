@@ -46,4 +46,12 @@ describe('AGENTS §1.8 执行面副 pin', () => {
     const tsconfig = JSON.parse(read('tests/tsconfig.json')) as { files?: string[] }
     expect(tsconfig.files).toContain('../scripts/test-host.mjs')
   })
+
+  it('scripts/test-host.mjs 首行为 // @ts-check（类型检查的真正开关）', () => {
+    // tests/tsconfig.json 的 compilerOptions 是 allowJs: true、checkJs: false（不整目录检查 JS）；
+    // 该文件受检全靠首行的逐文件指令。指令被删则类型门对该文件静默失效而 lint 照样绿——
+    // 收口评审曾因只看 checkJs: false 误判「未生效」，故以 pin 钉住开关本体。
+    const firstLine = read('scripts/test-host.mjs').split(/\r?\n/)[0] ?? ''
+    expect(firstLine.trim()).toBe('// @ts-check')
+  })
 })

@@ -216,6 +216,41 @@ describe.skipIf(!REAL_MACHINE)('真机负向链：六项隔离变异 + dsh 输�
   )
 
   it(
+    '变异 5b：state 在场而记录进程已不存在 → up 清掉陈旧状态后照常启动新实例（二.6）',
+    async () => {
+      runCli(['down'])
+      // 陈旧状态：pid 指向一个确已退出的进程（命令行曾含端口——核销败在「进程不存活」这一项）
+      const deadPid = spawnIdentityStub(50125)
+      killTree(deadPid)
+      await waitPidGone(deadPid)
+      expect(pidAlive(deadPid), '前提：记录进程确已不存在').toBe(false)
+      writeStateFile({
+        pid: deadPid,
+        port: 50125,
+        token: 'stale-token',
+        contentHash: '0'.repeat(64),
+        versions: {},
+        startedAt: new Date().toISOString(),
+        isolatedHome: HOME_DIR,
+        outDir,
+        logFile: '',
+      })
+      const res = runCli(['up'])
+      const pointer = writeForensics('negative-state-dead-pid', res.stdout, res.stderr)
+      expect(res.code, `陈旧状态不阻启动（取证 ${pointer}）\n${res.stderr.slice(-2000)}`).toBe(0)
+      const parsed = parseLastJson(res.stdout, '陈旧状态 up')
+      expect(isInstanceInfo(parsed), '照常启动新实例——末行为实例 JSON').toBe(true)
+      const info = parsed as InstanceInfo
+      expect(info.pid, '新实例 pid ≠ 陈旧记录的已亡进程').not.toBe(deadPid)
+      expect(pidAlive(info.pid), '新实例进程存活').toBe(true)
+      const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as { pid: number }
+      expect(state.pid, 'state.json 已被新实例覆盖').toBe(info.pid)
+      runCli(['down'])
+    },
+    10 * 60_000,
+  )
+
+  it(
     '变异 6：pid 身份不符（真机复核）——down 不杀该进程、只清状态文件（二.9）',
     () => {
       rmSync(STATE_FILE, { force: true })
