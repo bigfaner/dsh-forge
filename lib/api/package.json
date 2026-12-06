@@ -126,6 +126,10 @@
     "./tools/tool-failure-spec": {
       "types": "./dist/tools/tool-failure-spec.d.ts",
       "import": "./dist/tools/tool-failure-spec.js"
+    },
+    "./profile-template": {
+      "types": "./dist/profile-template.d.ts",
+      "import": "./dist/profile-template.js"
     }
   },
   "files": [

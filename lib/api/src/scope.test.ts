@@ -23,6 +23,9 @@
 //   设计第五节；Markdown 正文注入 XML 块的共享原语，零依赖）。
 // - tools/tool-failure-spec.ts —— tool 失败面输出 schema 单源（ValueSchemaSpec 常量族）；对
 //   官方 dsh-tools 仅 type-only import（AGENTS §1.10 工具 schema 定义），运行期零依赖。
+// - profile-template.ts —— profile 构建批准面单源（PROFILE_ALLOW_BUILDS 词表 +
+//   allowBuildsYamlLine 纯函数）；自 apps/host/src/profile/template.ts 原样迁入
+//   （host-and-packages-retirement 1.2），零 import、运行期零依赖。
 // 归属待裁决项（不在本卡移动）：tools/ 目录四文件为「业务 tool 面共享原语」，逻辑语义上
 // 已超出契约基座——寄居 lib/api 基座是 plugin-spec 1.4 的既定落位，如需归位到独立 lib 包
 // 另行裁决。
@@ -46,6 +49,7 @@ const LOGIC_MODULES = [
   'tools/prompt-placeholder.ts',
   'tools/wrap-xml-block.ts',
   'tools/tool-failure-spec.ts',
+  'profile-template.ts',
 ]
 
 function isLogicModule(rel: string): boolean {

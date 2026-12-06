@@ -236,7 +236,7 @@ importers:
         version: link:../../plugins/project
       '@dsh-forge/quote-reference':
         specifier: workspace:*
-        version: link:../../packages/plugins/quote-reference
+        version: link:../../plugins/quote-reference
       '@dsh-forge/super-composer':
         specifier: workspace:*
         version: link:../../plugins/super-composer
@@ -467,42 +467,6 @@ importers:
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
-
-  packages/plugins/quote-reference:
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: 4.1.0
-        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
-      '@deepseek-ai/dsh-api-session-controller':
-        specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(bd3a78bb92b1dc3f71096144a2619687)
-      '@deepseek-ai/dsh-client-ui-conversation':
-        specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-input-trigger':
-        specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-primitives':
-        specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
-      '@types/node':
-        specifier: 24.19.0
-        version: 24.19.0
-      '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
-      '@types/react-dom':
-        specifier: ~18.3.0
-        version: 18.3.0
-      esbuild:
-        specifier: 0.24.2
-        version: 0.24.2
-      react:
-        specifier: 18.3.1
-        version: 18.3.1
-      react-dom:
-        specifier: 18.3.1
-        version: 18.3.1(react@18.3.1)
 
   plugins/expert-squad:
     dependencies:
@@ -810,6 +774,42 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  plugins/quote-reference:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.1.0
+        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@deepseek-ai/dsh-api-session-controller':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(bd3a78bb92b1dc3f71096144a2619687)
+      '@deepseek-ai/dsh-client-ui-conversation':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@deepseek-ai/dsh-client-ui-input-trigger':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@types/node':
+        specifier: 24.19.0
+        version: 24.19.0
+      '@types/react':
+        specifier: 18.3.12
+        version: 18.3.12
+      '@types/react-dom':
+        specifier: ~18.3.0
+        version: 18.3.0
+      esbuild:
+        specifier: 0.24.2
+        version: 0.24.2
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
 
   plugins/spec:
     dependencies:

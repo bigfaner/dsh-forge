@@ -189,7 +189,7 @@ export default defineConfig({
       {
         test: {
           name: 'quote-reference',
-          include: ['packages/plugins/quote-reference/tests/**/*.test.{ts,tsx}'],
+          include: ['plugins/quote-reference/tests/**/*.test.{ts,tsx}'],
           server: {
             deps: {
               inline: ['@deepseek-ai/dsh-client-ui-primitives'],

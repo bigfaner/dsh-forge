@@ -64,7 +64,7 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
         'plugins/input-history',
         'plugins/markdown-kit',
         'packages/plugins/mobile-bridge',
-        'packages/plugins/quote-reference',
+        'plugins/quote-reference',
         'plugins/super-composer',
       ].sort(),
     )
