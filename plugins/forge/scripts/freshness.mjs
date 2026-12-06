@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { COMPOSED_MEMBERS } from "../../../scripts/plugin-bundle.mjs";
+import { hideConsoleOfDescendants } from "../../../scripts/lib/windows-hide-console.mjs";
 
 export const SKIP_REBUILD_ENV = "AGGREGATE_BUILD_SKIP_REBUILD";
 
@@ -114,7 +115,9 @@ export function runFreshnessGate({ repoRoot, forgeDir, members = COMPOSED_MEMBER
   if (!skipRebuild) {
     for (const [label, dir] of [...libBaseDirs(repoRoot), ...dirs]) {
       log(`freshness 门：pnpm -C ${relative(repoRoot, dir) || "."} build（run-once）…`);
-      const r = spawnSync("pnpm", ["-C", dir, "build"], { cwd: repoRoot, stdio: "inherit", shell: true, windowsHide: true });
+      // env 带预载标志：pnpm 起的各包 build 脚本壳不带 windowsHide，外层选项传不到孙进程——
+      // 经 NODE_OPTIONS 让全部 node 后代默认隐藏子进程窗口（判例：逐包构建每包弹一个 cmd 窗口）
+      const r = spawnSync("pnpm", ["-C", dir, "build"], { cwd: repoRoot, stdio: "inherit", shell: true, windowsHide: true, env: hideConsoleOfDescendants() });
       if (r.status !== 0) throw new Error(`${label} 自动编译失败（exit ${r.status}）——freshness 门中止`);
     }
   } else {

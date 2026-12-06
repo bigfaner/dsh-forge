@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertExpertSquadCovered, workspacePluginDirs } from './workspace-plugin-dirs.mjs'
+import { hideConsoleOfDescendants } from './lib/windows-hide-console.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // bundle 产物豁免面（distRoot 顶层，src 无对应——孤儿判定豁免）：exports 运行期 .js
@@ -125,5 +126,6 @@ for (const guard of stale) {
   }
 }
 // 全图重建（根 references 已含 plugins——tsc -b 一次性更新所有 dist，防部分 stale）
-const build = spawnSync('pnpm exec tsc -b', { shell: true, windowsHide: true, stdio: 'inherit', cwd: ROOT })
+// env 带预载标志——pnpm 起的脚本壳不带 windowsHide，经 NODE_OPTIONS 让 node 后代默认隐藏子进程窗口
+const build = spawnSync('pnpm exec tsc -b', { shell: true, windowsHide: true, stdio: 'inherit', cwd: ROOT, env: hideConsoleOfDescendants() })
 process.exit(build.status ?? 1)
