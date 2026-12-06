@@ -12,7 +12,6 @@
     "lint": "node scripts/lint-all.mjs",
     "lint:ox": "oxlint -c oxlint.config.ts .",
     "lint:imports": "node lints/lint-imports.mjs",
-    "lint:tokens": "node lints/lint-tokens.mjs",
     "lint:shell-spawn": "node lints/lint-shell-spawn.mjs",
     "lint:tool-schema": "node lints/lint-tool-schema.mjs",
     "lint:selftest": "node lints/lint-selftest.mjs",

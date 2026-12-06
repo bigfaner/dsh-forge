@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // 负样例自证（G0 组成部分）—— AC2/AC3/AC4 的机械自证：
 //   种植违规样例文件（`_lintneg_*` 前缀，落在真实目录树上以命中 override 文件域）
-//   → 分别断言被 oxlint（三条依赖铁律）/ lint-imports（SC2 watch + RPC 边界）/
-//     lint-tokens（令牌零裸值）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
+//   → 分别断言被 oxlint（依赖铁律）/ lint-imports（SC2 watch + plugins 只依赖 lib +
+//     lib-api 裸根）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
 //     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
+// 令牌 lint（lint-tokens）已随 apps/web 退役（1.8 整件删除），令牌面样例随之移除。
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,11 +17,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // ox：期望 oxlint 拦截的 message 片段；imp：期望 lint-imports 拦截的 message 片段
 const FIXTURES = [
-  {
-    path: 'apps/web/src/components/_lintneg_base_to_views.ts',
-    code: `import { p } from '../views/session/panel'\nexport const v = p\n`,
-    ox: ['基础↛业务'],
-  },
   {
     path: 'packages/core/src/db/_lintneg_db_to_domains.ts',
     code: `import { f } from '../forge/service.js'\nexport const v = f\n`,
@@ -31,27 +27,6 @@ const FIXTURES = [
     path: 'packages/core/src/forge/_lintneg_watch.ts',
     code: `import { watch } from 'node:fs'\nexport const v = watch\n`,
     imp: ['SC2 无投影'],
-  },
-  {
-    path: 'apps/web/src/views/session/_lintneg_session_to_knowledge.tsx',
-    code: `import { K } from '../knowledge/card'\nexport const v = K\n`,
-    ox: ['同级业务互禁'],
-  },
-  {
-    path: 'apps/web/src/components/_lintneg_base_watch_rpc.ts',
-    code: `import { p } from '../views/session/panel'\nimport chokidar from 'chokidar'\nimport { coreSvc } from '@dsh-forge/core'\nexport const v = [p, chokidar, coreSvc]\n`,
-    ox: ['基础↛业务'],
-    imp: ['SC2 无投影', '运行期边界'],
-  },
-  {
-    path: 'apps/mobile/src/core/_lintneg_mobile_to_web.ts',
-    code: `import { web } from '@dsh-forge/web'\nexport const v = web\n`,
-    imp: ['mobile 边界'],
-  },
-  {
-    path: 'apps/web/src/rpc/_lintneg_rpc_import.ts',
-    code: `import { knowledgeSvc } from '@dsh-forge/knowledge'\nexport const v = knowledgeSvc\n`,
-    imp: ['运行期边界'],
   },
   {
     // plugins 只依赖 lib 铁律：plugins/* import 非 lib-* 的 @dsh-forge/* 即违规
@@ -76,16 +51,6 @@ const FIXTURES = [
     path: 'plugins/forge/host/_lintneg_lib_api_bare_root_zero_space.ts',
     code: `export { api } from'@dsh-forge/lib-api'\nexport const v = api\n`,
     imp: ['lib-api 裸根'],
-  },
-  {
-    path: 'apps/web/src/styles/_lintneg_tokens.css',
-    code: `.x { color: #ff0000; font-size: 12px; padding: 4px 8px; }\n`,
-    token: true,
-  },
-  {
-    path: 'apps/web/src/components/_lintneg_tokens.tsx',
-    code: `export const s = { fontSize: '12px', color: '#00ff00' } as const\n`,
-    token: true,
   },
   {
     // 禁包 cmd 壳：spawn/exec 族首实参为 cmd.exe 并经 /c 执行即违规
@@ -142,12 +107,6 @@ const FIXTURES = [
     hidePass: true,
   },
   {
-    // 正样例：行尾 dsw-raw 豁免（块注释剥离不吞判据——2.7 修复的行为 pin）
-    path: 'apps/web/src/styles/_lintpos_raw_exempt.css',
-    code: `.x { padding: 6px; /* dsw-raw 自测豁免：官方行语言刻度 */ gap: 4px; }\n`,
-    tokenExempt: true,
-  },
-  {
     // tool-schema 规则 1 负样例：name/output/execute 三件套工具对象字面量未经 defineTool 包裹
     // （schema 嵌套行开放，保证只有规则 1 命中——归因面单一）
     path: 'plugins/forge/host/_lintneg_tool_schema_r1.ts',
@@ -190,7 +149,9 @@ const FIXTURES = [
 function sweep() {
   // 清扫可能的历史残留（前缀约定；.gitignore 亦兜底——含正样例 _lintpos_ 前缀）
   for (const base of ['apps', 'packages', 'plugins']) {
-    const stack = [join(ROOT, base)]
+    const root = join(ROOT, base)
+    if (!existsSync(root)) continue
+    const stack = [root]
     while (stack.length > 0) {
       const dir = stack.pop()
       for (const name of readdirSync(dir)) {
@@ -272,30 +233,7 @@ try {
     }
   }
 
-  // —— 令牌 lint 面：负样例断言拦截 + 豁免正样例断言放行 ——
-  const tokenFixtures = FIXTURES.filter((f) => f.token)
-  const tok = runNode('lints/lint-tokens.mjs')
-  const tokOut = `${tok.stdout ?? ''}${tok.stderr ?? ''}`
-  for (const fx of tokenFixtures) {
-    const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
-    if (tok.status === 0 || !tokOut.includes(rel2)) {
-      failed = true
-      console.error(`[selftest] FAIL ${rel2} 未被令牌 lint 拦截（exit=${tok.status}）`)
-    } else {
-      verified++
-      console.log(`[selftest] ok ${rel2} → 令牌 lint 拦截`)
-    }
-  }
-  for (const fx of FIXTURES.filter((f) => f.tokenExempt)) {
-    const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
-    if (tokOut.includes(rel2)) {
-      failed = true
-      console.error(`[selftest] FAIL ${rel2} 行尾 dsw-raw 豁免未生效（被令牌 lint 误拦）`)
-    } else {
-      verified++
-      console.log(`[selftest] ok ${rel2} → dsw-raw 豁免放行`)
-    }
-  }
+  // —— 令牌 lint 面：已随 apps/web 退役（lint-tokens.mjs 整件删除），无对应样例 ——
   // —— 子进程壳包装面（禁包 cmd 壳 + shell 包装须隐藏窗口）：负样例断言拦截 + 豁免正样例断言放行 ——
   const shellFixtures = FIXTURES.filter((f) => f.shell)
   if (shellFixtures.length > 0) {

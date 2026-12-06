@@ -115,10 +115,10 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     expect(lintChainHas('lint:imports'))
   })
 
-  it('renderer 运行期边界就位（web 禁 import core/knowledge 包）', () => {
+  it('renderer 运行期边界退役（web RPC 边界随 apps/web 退役归 1.8——1.7 出表；pin 改锚新拓扑：RPC 规则不复在场）', () => {
     const imp = read('lints/lint-imports.mjs')
-    expect(imp).toContain('@dsh-forge')
-    expect(imp).toContain('(?:core|knowledge)')
+    expect(imp).not.toContain('(?:core|knowledge)')
+    expect(imp).not.toContain('运行期边界')
   })
 
   it('plugins 只依赖 lib 铁律就位（plugins/* 禁 import 非 lib-* 的 @dsh-forge/*；存量清账后零容忍）', () => {
@@ -135,8 +135,9 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     expect(imp).toMatch(/lib-api\['"\]/)
     // 零空白形态也拦截：from 分支收紧为 from\s*（判例 bug 44d09edd——`from'@dsh-forge/lib-api'` 曾绕过）
     expect(imp).toMatch(/from\\s\*\|import\\s\*\\\(\\s\*\|require\\s\*\\\(\\s\*\)\['"\]@dsh-forge\\\/lib-api/)
-    // 扫描面含 plugins/*（host/ui/shared/src 四目录）
-    expect(imp).toMatch(/dir:\s*'plugins\/\*'/)
+    // plugins/* 单独枚举（host/ui/shared/src 四目录；1.8 起不走 SCAN 表——SCAN 只剩 packages/core watch 面）
+    expect(imp).toContain('walkPluginsSources')
+    expect(imp).toMatch(/PLUGINS_SUBDIRS\s*=\s*\['host',\s*'ui',\s*'shared',\s*'src'\]/)
     // 负样例自证在场（lint-selftest FIXTURES 含 plugins 铁律与 lib-api 裸根负样例）
     const selftest = read('lints/lint-selftest.mjs')
     expect(selftest).toContain('plugins 只依赖 lib')
