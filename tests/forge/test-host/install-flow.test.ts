@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   installPackages,
+  pickFreePort,
   profileDepKeys,
   provisionIsolatedProfile,
   readState,
@@ -363,6 +364,16 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       spawnCalls.push({ bin, args: [...args], opts: opts as { stdio?: unknown } })
       return { pid: 424242, unref: () => { unrefCount += 1 }, stdout: null, stderr: null }
     }) as unknown as typeof realDeps.spawn
+    // net 替身：固定端口取号（fix-6——listen(0, '127.0.0.1') 后即取 address().port 关服务器）
+    const FIXED_PORT = 4321
+    const fakeNet = {
+      createServer: () => ({
+        once: (_evt: string, cb: () => void) => { void cb },
+        listen: (_port: number, _host: string, cb: () => void) => { cb() },
+        address: (): { port: number } => ({ port: FIXED_PORT }),
+        close: () => {},
+      }),
+    }
     // 替身时钟 + 校验窗节拍：首个 sleep 拍向启动日志写上线行（宿主 stdout 直写文件的替身形态）
     let clock = 0
     let seeded = false
@@ -371,7 +382,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       clock += 1000
       if (!seeded) {
         seeded = true
-        appendFileSync(bootLog, 'dsh web: http://127.0.0.1:4321/?token=tok123\n', 'utf8')
+        appendFileSync(bootLog, `dsh web: http://127.0.0.1:${String(FIXED_PORT)}/?token=tok123\n`, 'utf8')
       }
     }
     const deps = {
@@ -380,6 +391,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       now: () => clock,
       sleep,
       spawn: fakeSpawn,
+      net: fakeNet as unknown as typeof realDeps.net,
       execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
       assembleRelease: fakePack.assemble,
       platform: 'win32' as NodeJS.Platform,
@@ -390,9 +402,11 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     expect(res.code, `upOne 应自返 code 0（error=${res.error instanceof Error ? res.error.message : ''}）`).toBe(0)
     const payload = res.payload as { pid: number; port: number; url: string; outDir: string; contentHash: string }
     expect(payload.pid, '实例 pid = 替身子进程（未触发 exit 事件）').toBe(424242)
-    expect(payload.port).toBe(4321)
-    // 启动子进程 stdio：stdout/stderr 直写日志文件 fd（非 'pipe'——管道会握住父进程事件循环）
+    expect(payload.port, 'state 端口 = 自选固定端口（fix-6）').toBe(FIXED_PORT)
+    // 启动 argv 含自选端口（身份核销判据：命令行含实例端口）
     expect(spawnCalls).toHaveLength(1)
+    expect(spawnCalls[0]!.args, '启动命令形为 --profile web --no-open --port <自选端口>').toEqual(['--profile', 'web', '--no-open', '--port', String(FIXED_PORT)])
+    // 启动子进程 stdio：stdout/stderr 直写日志文件 fd（非 'pipe'——管道会握住父进程事件循环）
     const stdio = spawnCalls[0]!.opts.stdio as unknown[]
     expect(stdio[0]).toBe('ignore')
     expect(typeof stdio[1]).toBe('number')
@@ -404,8 +418,10 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     expect(readdirSync(outRoot)).toEqual([payload.contentHash.slice(0, 12)])
     expect(payload.outDir).toBe(join(outRoot, payload.contentHash.slice(0, 12)))
     // state 落盘与 payload 一致
-    const state = readState(deps, join(root, 'worktree', '.forge', 'tmp', 'test-host', 'state.json'))
+    const stateFile = join(root, 'worktree', '.forge', 'tmp', 'test-host', 'state.json')
+    const state = readState(deps, stateFile)
     expect(state?.pid).toBe(424242)
+    expect(state?.port, 'state.json 端口 = 自选端口（与启动 argv 同值）').toBe(FIXED_PORT)
     expect(state?.contentHash).toBe(payload.contentHash)
   })
 
@@ -418,5 +434,47 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     const verified = await verifyStartup(deps, { manifest: {}, logFile, profileDir: join(root, 'p'), outDir: join(root, 'o') })
     expect(verified.ok).toBe(false)
     expect(verified.violations[0]?.kind).toBe('unloaded')
+  })
+})
+
+describe('pickFreePort（fix-6——net 注入替身，启动前自选空闲端口）', () => {
+  it('net 替身返回固定端口 → 取号后关闭服务器', async () => {
+    let closed = false
+    const fakeNet = {
+      createServer: () => ({
+        once: (_evt: string, cb: () => void) => { void cb },
+        listen: (port: number, host: string, cb: () => void) => {
+          expect([port, host]).toEqual([0, '127.0.0.1'])
+          cb()
+        },
+        address: (): { port: number } => ({ port: 56789 }),
+        close: () => { closed = true },
+      }),
+    }
+    const deps = { ...realDeps, net: fakeNet } as unknown as typeof realDeps
+    await expect(pickFreePort(deps)).resolves.toBe(56789)
+    expect(closed, '取号后关服务器').toBe(true)
+  })
+
+  it('listen 失败（EADDRINUSE 形态）→ 抛错（不重试，按失败径退出）', async () => {
+    const fakeNet = {
+      createServer: () => ({
+        once: (evt: string, cb: (err?: Error) => void) => {
+          if (evt === 'error') cb(new Error('listen EADDRINUSE'))
+        },
+        listen: () => {},
+        address: (): null => null,
+        close: () => {},
+      }),
+    }
+    const deps = { ...realDeps, net: fakeNet } as unknown as typeof realDeps
+    await expect(pickFreePort(deps)).rejects.toThrow(/EADDRINUSE/)
+  })
+
+  it('真实 net 注入（realDeps）→ 返回 1–65535 端口数字', async () => {
+    const port = await pickFreePort(realDeps)
+    expect(Number.isInteger(port)).toBe(true)
+    expect(port).toBeGreaterThanOrEqual(1)
+    expect(port).toBeLessThanOrEqual(65535)
   })
 })

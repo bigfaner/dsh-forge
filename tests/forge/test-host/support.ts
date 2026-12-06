@@ -1,4 +1,4 @@
-﻿// 真机共享支撑（test-host-toolchain 任务 7——host-positive / host-negative 两真机文件共用）。
+// 真机共享支撑（test-host-toolchain 任务 7——host-positive / host-negative 两真机文件共用）。
 //
 // 被测物 = scripts/test-host.mjs 的 CLI 公开面（up / down / status——黑盒，经 node 子进程
 // 驱动，进程内零拦截）。本文件只承载：
@@ -333,55 +333,72 @@ export function snapshotTree(dir: string): TreeSnapshot {
   return { entries }
 }
 
-/** 前后快照逐项一致判定结果：diff = 未豁免差异（照报面），exempted = 已豁免差异（宿主自身写入留痕面） */
-export interface TreeDiffResult {
-  diff: string[]
-  exempted: string[]
-}
-
-/**
- * 前后快照逐项一致判定。exempt 为可选「归属豁免」匹配函数（入参 = 相对路径，正斜杠形态）——
- * 命中的差异不计入 diff、以 exempted 清单随结果返回（宿主自身写入留痕，不静默丢弃）。
- * 豁免只作用于比对，不改变 snapshotTree 的采集范围。
- */
-export function treeDiff(before: TreeSnapshot, after: TreeSnapshot, exempt?: (rel: string) => boolean): TreeDiffResult {
+/** 前后快照逐项一致判定：返回差异清单（空数组 = 前后一致） */
+export function treeDiff(before: TreeSnapshot, after: TreeSnapshot): string[] {
   const diff: string[] = []
-  const exempted: string[] = []
-  const record = (line: string, rel: string): void => {
-    if (exempt?.(rel) === true) exempted.push(line)
-    else diff.push(line)
-  }
   for (const [rel, mtime] of before.entries) {
     const now = after.entries.get(rel)
-    if (now === undefined) record(`缺席: ${rel}`, rel)
-    else if (now !== mtime) record(`mtime 变动: ${rel}`, rel)
+    if (now === undefined) diff.push(`缺席: ${rel}`)
+    else if (now !== mtime) diff.push(`mtime 变动: ${rel}`)
   }
   for (const rel of after.entries.keys()) {
-    if (!before.entries.has(rel)) record(`新增: ${rel}`, rel)
+    if (!before.entries.has(rel)) diff.push(`新增: ${rel}`)
   }
-  return { diff, exempted }
+  return diff
 }
 
 /** 空树快照（release/ 缺席形态） */
 export const emptySnapshot = (): TreeSnapshot => ({ entries: new Map() })
 
-// ── 源 home 比对的宿主自身写入豁免（fix-3——窄且可枚举，只两类） ─────────────
-/** forge 数据库旁车文件后缀（SQLite WAL/SHM/journal——forge.db 本体不在列） */
+// ── 源 home 快照（二-15——三块采集面，替代全树快照） ─────────────────────────
+/** forge 数据库主文件（源 home 内相对 POSIX 路径；盘面实锚 forge/db/forge/forge.db） */
+export const FORGE_DB_MAIN_REL = 'forge/db/forge/forge.db'
+
+/** forge 数据库旁车后缀（二-15 明文不计——快照采集面天然不含，列存作口径自证） */
 export const FORGE_DB_SIDECAR_SUFFIXES = ['forge.db-wal', 'forge.db-shm', 'forge.db-journal'] as const
 
-/**
- * 宿主自身写入豁免匹配器（取证期间活着的宿主仍在写自己的数据）：
- * 1. 路径含当前取证会话 id（DSH_SESSION_ID——源 home 实锚：会话日志
- *    `sessions/<ws-key>/<id>/session.v4.jsonl.zstd`、投影缓存
- *    `storages/session_projcache/sessions/<id>.json` 均带 id）；
- * 2. forge.db 旁车文件（-wal / -shm / -journal 结尾；本体不豁免）。
- * sessionId 缺席时第二类仍生效，第一类退化为恒不命中。
- */
-export function hostSelfWriteExempt(sessionId: string | undefined): (rel: string) => boolean {
-  return (rel: string): boolean => {
-    if (sessionId !== undefined && sessionId !== '' && rel.includes(sessionId)) return true
-    return FORGE_DB_SIDECAR_SUFFIXES.some((suffix) => rel.endsWith(suffix))
+/** 源 home 三块采集面快照（二-15 判据的比对载体） */
+export interface SourceHomeSnapshot {
+  /** 块一：源 profiles/web 递归清单 + mtime（rel POSIX → mtimeMs） */
+  profileEntries: Map<string, number>
+  /** 块二：forge 数据库主文件 mtime（缺席 = null） */
+  forgeDbMtimeMs: number | null
+  /** 块三：源 home 顶层目录名字集（排序后） */
+  topLevelDirs: string[]
+}
+
+/** 采集源 home 三块：profiles/web 递归清单+mtime、forge.db 主文件 mtime（旁车不计）、顶层目录清单 */
+export function snapshotSourceHome(home: string): SourceHomeSnapshot {
+  const profileDir = join(home, 'profiles', 'web')
+  const dbPath = join(home, ...FORGE_DB_MAIN_REL.split('/'))
+  return {
+    profileEntries: existsSync(profileDir) ? snapshotTree(profileDir).entries : new Map(),
+    forgeDbMtimeMs: existsSync(dbPath) ? statSync(dbPath).mtimeMs : null,
+    topLevelDirs: existsSync(home)
+      ? readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
+      : [],
   }
+}
+
+/** 源 home 三块前后比对：范围内差异逐条报（范围外路径不在快照内，天然不报） */
+export function sourceHomeDiff(before: SourceHomeSnapshot, after: SourceHomeSnapshot): string[] {
+  const diff: string[] = []
+  for (const [rel, mtime] of before.profileEntries) {
+    const now = after.profileEntries.get(rel)
+    if (now === undefined) diff.push(`缺席: profiles/web/${rel}`)
+    else if (now !== mtime) diff.push(`mtime 变动: profiles/web/${rel}`)
+  }
+  for (const rel of after.profileEntries.keys()) {
+    if (!before.profileEntries.has(rel)) diff.push(`新增: profiles/web/${rel}`)
+  }
+  if (before.forgeDbMtimeMs !== after.forgeDbMtimeMs) diff.push(`forge 数据库主文件 mtime 变动: ${FORGE_DB_MAIN_REL}`)
+  for (const name of before.topLevelDirs) {
+    if (!after.topLevelDirs.includes(name)) diff.push(`顶层目录缺席: ${name}`)
+  }
+  for (const name of after.topLevelDirs) {
+    if (!before.topLevelDirs.includes(name)) diff.push(`顶层目录新增: ${name}`)
+  }
+  return diff
 }
 
 /** 源 home 解析（TEST_HOST_SOURCE_HOME > DSH_HOME > ~/.dsh——与产品同序，测试侧只读面） */

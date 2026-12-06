@@ -19,7 +19,6 @@ import {
   WORKTREE_ROOT,
   emptySnapshot,
   parseLastJson,
-  hostSelfWriteExempt,
   isInstanceInfo,
   pidAlive,
   preflightCommitCharge,
@@ -28,23 +27,23 @@ import {
   scanForeignJunctions,
   realDeps,
   resolveInstalledPkgDir,
+  snapshotSourceHome,
   snapshotTree,
+  sourceHomeDiff,
   treeDiff,
   waitPidGone,
   writeForensics,
   type InstanceInfo,
+  type SourceHomeSnapshot,
   type TreeSnapshot,
 } from './support.js'
 import { packageContentHash } from '../../../scripts/test-host.mjs'
 
 describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status → down → status', () => {
   let firstUp: InstanceInfo | null = null
-  let sourceHomeSnapshot: TreeSnapshot = emptySnapshot()
+  let sourceHomeSnapshot: SourceHomeSnapshot | null = null
   let releaseSnapshot: TreeSnapshot = emptySnapshot()
   let sourceHome: string | null = null
-  // 宿主自身写入豁免（fix-3）：当前会话 id 取 DSH_SESSION_ID（env 注入缝，不起进程）；
-  // 豁免只作用于源 home 比对，release/ 比对不传豁免
-  const sourceHomeExempt = hostSelfWriteExempt(process.env.DSH_SESSION_ID)
 
   beforeAll(
     async () => {
@@ -54,7 +53,8 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       rmSync(HOME_DIR, { recursive: true, force: true })
       rmSync(STATE_FILE, { force: true })
       sourceHome = resolveTestSourceHome()
-      sourceHomeSnapshot = sourceHome !== null ? snapshotTree(sourceHome) : emptySnapshot()
+      // 二-15（fix-6）：采集面 = profiles/web 清单+mtime、forge.db 主文件 mtime、顶层目录清单
+      sourceHomeSnapshot = sourceHome !== null ? snapshotSourceHome(sourceHome) : null
       releaseSnapshot = snapshotTree(join(WORKTREE_ROOT, 'release'))
       // ① up（首跑：克隆 + 安装 + 启动 + 校验）
       const res = runCli(['up'])
@@ -98,7 +98,7 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       expect(existsSync(join(HOME_DIR, 'profiles', 'web')), '隔离 home/profiles/web 在场（克隆分支）').toBe(true)
       expect(scanForeignJunctions(realDeps, PROFILE_DIR, HOME_DIR), '隔离 profile 零外指联接').toEqual([])
       const after = snapshotTree(join(WORKTREE_ROOT, 'release'))
-      expect(treeDiff(releaseSnapshot, after).diff, 'release/ 版本目录与 tgz mtime 前后一致（不传豁免）').toEqual([])
+      expect(treeDiff(releaseSnapshot, after), 'release/ 版本目录与 tgz mtime 前后一致').toEqual([])
     },
     120_000,
   )
@@ -117,7 +117,10 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       expect(adds[0]!.argv[4]!.slice('file:'.length), 'add 源指向本 up 的 out 目录').toBe(join(firstUp!.outDir, 'bundle'))
       const launch = account.filter((l) => l.argv[0] !== 'plugin').at(-1)
       expect(launch, '启动账在场').toBeDefined()
-      expect(launch!.argv, '启动命令形为 --profile web --no-open --port 0').toEqual(['--profile', 'web', '--no-open', '--port', '0'])
+      // 一.18（fix-6）：--port = 启动前自选的空闲端口，且与 state.json 记录端口一致
+      const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as { port: number }
+      expect(launch!.argv, '启动命令形为 --profile web --no-open --port <自选端口>').toEqual(['--profile', 'web', '--no-open', '--port', String(state.port)])
+      expect(firstUp!.port, 'up 末行 JSON 端口 = state.json 端口').toBe(state.port)
       expect(launch!.dshHome, '子进程 DSH_HOME = 隔离 home').toBe(HOME_DIR)
     },
     30_000,
@@ -261,16 +264,15 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
 
   afterAll(
     () => {
-      // 收尾：down 清实例；源 home 前后快照一致（二.15——forge 数据/会话/工作区零触碰）
+      // 收尾：down 清实例；源 home 三块采集面前后一致（二-15——profiles/web 清单+mtime、
+      // forge.db 主文件 mtime、顶层目录清单；-wal/-shm/-journal 旁车与范围外路径不计）
       runCli(['down'])
-      if (sourceHome !== null) {
-        const after = snapshotTree(sourceHome)
-        const { diff, exempted } = treeDiff(sourceHomeSnapshot, after, sourceHomeExempt)
-        const exemptedNote = exempted.length > 0 ? exempted.join('; ') : '无'
-        expect(diff, '源 home 清单 + mtime 前后逐项一致（未豁免差异照报；已豁免=宿主自身写入: ' + exemptedNote).toEqual([])
+      if (sourceHome !== null && sourceHomeSnapshot !== null) {
+        const after = snapshotSourceHome(sourceHome)
+        expect(sourceHomeDiff(sourceHomeSnapshot, after), '源 home 三块采集面前后一致（二-15）').toEqual([])
       }
       const afterRelease = snapshotTree(join(WORKTREE_ROOT, 'release'))
-      expect(treeDiff(releaseSnapshot, afterRelease).diff, 'release/ 收尾后仍零触碰（不传豁免）').toEqual([])
+      expect(treeDiff(releaseSnapshot, afterRelease), 'release/ 收尾后仍零触碰').toEqual([])
     },
     10 * 60_000,
   )

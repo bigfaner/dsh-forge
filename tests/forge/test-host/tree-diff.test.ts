@@ -1,125 +1,150 @@
-﻿// treeDiff 归属豁免单测（test-host-toolchain fix-3——源 home 快照比对豁免宿主自身写入）。
-// 豁免口径窄且可枚举，只两类：路径含当前 DSH_SESSION_ID 的条目；forge.db 旁车
-// （-wal/-shm/-journal 结尾；forge.db 本体不豁免）。豁免只作用于比对、不作用于采集——
-// 被豁免条目以 exempted 清单随结果返回，不静默丢弃。release/ 比对不传豁免（照报面）。
-// 反例注入留痕（断言可红性门）：见各 it 内「可红性」注记——弄坏豁免语义 → 红 → 复原 → 绿，
-// 三段式输出已随本文件交付留痕于任务证据目录 fix-3/assertion-redness.md。
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+// 快照比对单测（test-host-toolchain fix-6——二-15 源 home 三块采集面 + treeDiff 通用比对）。
+// 源 home 快照范围 = profiles/web 递归清单+mtime、forge 数据库主文件 mtime（-wal/-shm/
+// -journal 旁车不计）、顶层目录清单；范围外路径（sessions / storages / 旁车 / bak）的
+// 变动不报，范围内变动照报。反例注入留痕（断言可红性门）：各反例用例把注入的变动撤销
+// 后复断言归零——弄坏比对语义 → 红 → 复原 → 绿。
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FORGE_DB_SIDECAR_SUFFIXES, emptySnapshot, hostSelfWriteExempt, snapshotTree, treeDiff, type TreeSnapshot } from './support.js'
+import {
+  FORGE_DB_MAIN_REL,
+  FORGE_DB_SIDECAR_SUFFIXES,
+  snapshotSourceHome,
+  snapshotTree,
+  sourceHomeDiff,
+  treeDiff,
+  emptySnapshot,
+  type TreeSnapshot,
+} from './support.js'
 
-const SESSION_ID = '5773ffd6-65d6-4b5b-a15f-7b68da6b0642'
+/** 造源 home 夹具：三块采集面 + 范围外噪声（旁车、会话、bak） */
+function makeSourceHome(): { home: string; dbPath: string; profileFile: string } {
+  const home = mkdtempSync(join(tmpdir(), 'test-host-srchome-'))
+  const profileFile = join(home, 'profiles', 'web', 'package.json')
+  mkdirSync(join(home, 'profiles', 'web'), { recursive: true })
+  writeFileSync(profileFile, '{}\n')
+  const dbPath = join(home, ...FORGE_DB_MAIN_REL.split('/'))
+  mkdirSync(join(home, 'forge', 'db', 'forge'), { recursive: true })
+  writeFileSync(dbPath, 'db-body\n')
+  for (const suffix of FORGE_DB_SIDECAR_SUFFIXES) writeFileSync(`${dbPath}-${suffix.slice('forge.db-'.length)}`, 'sidecar\n')
+  mkdirSync(join(home, 'sessions'), { recursive: true })
+  writeFileSync(join(home, 'sessions', 'marker.json'), 'noise\n')
+  return { home, dbPath, profileFile }
+}
 
-/** 手工构造快照（rel → mtimeMs）——不落盘，纯比对面 */
+const PAST = { at: new Date(1_000), mtime: new Date(1_000) }
+const LATER = { at: new Date(9_000), mtime: new Date(9_000) }
+
+/** 前后两次采集，返回差异（空 = 一致） */
+function collectAndDiff(home: string, mutate?: (h: string) => void): string[] {
+  const before = snapshotSourceHome(home)
+  mutate?.(home)
+  return sourceHomeDiff(before, snapshotSourceHome(home))
+}
+
+describe('snapshotSourceHome + sourceHomeDiff（二-15 三块采集面）', () => {
+  it('正例1：零变动 → 差异为空（旁车新增与 mtime 变动在采集面外，天然不计）', () => {
+    const { home, dbPath } = makeSourceHome()
+    const diff = collectAndDiff(home, () => {
+      writeFileSync(`${dbPath}-wal`, 'wal-grow\n')
+      utimesSync(`${dbPath}-shm`, LATER.at, LATER.mtime)
+    })
+    expect(diff, '旁车变动不计（不在采集面）').toEqual([])
+  })
+
+  it('正例2：范围外路径（sessions / storages / bak）新增与变动不报', () => {
+    const { home, dbPath } = makeSourceHome()
+    const diff = collectAndDiff(home, (h) => {
+      writeFileSync(join(h, 'sessions', 'x.jsonl'), 'new\n')
+      writeFileSync(join(h, 'sessions', 'marker.json'), 'touched\n')
+      writeFileSync(`${dbPath}.bak-2026-12-06`, 'bak\n')
+    })
+    expect(diff, '采集面外零照报（顶层目录集合不变）').toEqual([])
+  })
+
+  it('正例3：顶层目录名字集一致（旁车 mtime 变动）→ 全部块零差异', () => {
+    const { home, dbPath } = makeSourceHome()
+    const before = snapshotSourceHome(home)
+    writeFileSync(`${dbPath}-wal`, 'grow2\n')
+    const after = snapshotSourceHome(home)
+    expect(before.topLevelDirs, '顶层目录名字集不变').toEqual(after.topLevelDirs)
+    expect(sourceHomeDiff(before, after), '旁车变动不报（不在任何采集块）').toEqual([])
+  })
+
+  it('反例1：profiles/web 内 mtime 变动 / 新增 / 缺席照报；撤销后归零（可红性）', () => {
+    const { home, profileFile } = makeSourceHome()
+    writeFileSync(join(home, 'profiles', 'web', 'extra.txt'), 'x\n')
+    const diff = collectAndDiff(home, (h) => {
+      utimesSync(profileFile, LATER.at, LATER.mtime)
+      rmSync(join(h, 'profiles', 'web', 'extra.txt'))
+    })
+    expect([...diff].sort(), '范围内差异照报').toEqual([
+      `mtime 变动: profiles/web/package.json`,
+      `缺席: profiles/web/extra.txt`,
+    ].sort())
+    utimesSync(profileFile, PAST.at, PAST.mtime)
+    const before = snapshotSourceHome(home)
+    writeFileSync(join(home, 'profiles', 'web', 'extra.txt'), 'x\n')
+    expect(sourceHomeDiff(before, snapshotSourceHome(home)), '复原后差异归零').toEqual(['新增: profiles/web/extra.txt'])
+  })
+
+  it('反例2：forge 数据库主文件 mtime 变动照报（旁车后缀不含本体）', () => {
+    const { home, dbPath } = makeSourceHome()
+    expect(collectAndDiff(home, (h) => utimesSync(join(h, ...FORGE_DB_MAIN_REL.split('/')), LATER.at, LATER.mtime)), '主文件照报').toEqual([
+      `forge 数据库主文件 mtime 变动: ${FORGE_DB_MAIN_REL}`,
+    ])
+    expect(() => utimesSync(dbPath, PAST.at, PAST.mtime)).not.toThrow()
+  })
+
+  it('反例3：顶层目录新增 / 缺席照报', () => {
+    const { home } = makeSourceHome()
+    expect(collectAndDiff(home, (h) => mkdirSync(join(h, 'stray-top-dir'))), '顶层新增照报').toEqual(['顶层目录新增: stray-top-dir'])
+    expect(collectAndDiff(home, (h) => rmSync(join(h, 'sessions', 'marker.json'))).some((l) => l.startsWith('顶层目录')), '仅文件缺席不报（顶层块只看目录）').toBe(false)
+  })
+
+  it('快照采集面实锚：三块逐字段核销（profileEntries 覆盖 profiles/web 全树、旁车与范围外不在列）', () => {
+    const { home } = makeSourceHome()
+    mkdirSync(join(home, 'profiles', 'web', 'sub'), { recursive: true })
+    writeFileSync(join(home, 'profiles', 'web', 'sub', 'leaf.json'), 'x\n')
+    const snap = snapshotSourceHome(home)
+    expect([...snap.profileEntries.keys()].sort(), '块一 = profiles/web 递归清单').toEqual(['package.json', 'sub/leaf.json'])
+    expect(snap.forgeDbMtimeMs, '块二 = forge.db 主文件 mtime（数值在场）').toBeGreaterThan(0)
+    expect(snap.topLevelDirs, '块三 = 顶层目录名字集（文件不在列、排序）').toEqual(['forge', 'profiles', 'sessions'])
+  })
+
+  it('FORGE_DB_MAIN_REL / 旁车后缀口径固定', () => {
+    expect(FORGE_DB_MAIN_REL).toBe('forge/db/forge/forge.db')
+    expect(FORGE_DB_SIDECAR_SUFFIXES).toEqual(['forge.db-wal', 'forge.db-shm', 'forge.db-journal'])
+  })
+})
+
+/** 手工构造树快照（rel → mtimeMs）——treeDiff 纯比对面 */
 function snap(entries: Record<string, number>): TreeSnapshot {
   return { entries: new Map(Object.entries(entries)) }
 }
 
-describe('treeDiff 归属豁免', () => {
-  it('正例1：当前会话 id 的 mtime 变动命中豁免——不报差异、进 exempted 清单', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const rel = `sessions/--Z-project-dsh-dsh-forge-worktrees-plugins--/${SESSION_ID}/session.v4.jsonl.zstd`
-    const res = treeDiff(snap({ [rel]: 1000 }), snap({ [rel]: 2000 }), exempt)
-    expect(res.diff, '当前会话日志 mtime 变动不计入 diff').toEqual([])
-    expect(res.exempted, '且以已豁免清单随结果返回').toEqual([`mtime 变动: ${rel}`])
-  })
-
-  it('正例2：forge.db 旁车（-wal/-shm/-journal）新增与 mtime 变动命中豁免——不报差异', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const before = snap({
-      'forge/db/forge/forge.db': 1000,
-      'forge/db/forge/forge.db-wal': 1000,
-    })
-    const after = snap({
-      'forge/db/forge/forge.db': 1000, // 本体不动
-      'forge/db/forge/forge.db-wal': 5000,
-      'forge/db/forge/forge.db-shm': 5000, // 新增
-      'forge/db/forge/forge.db-journal': 5000, // 新增
-    })
-    const res = treeDiff(before, after, exempt)
-    expect(res.diff, '旁车变动不计入 diff，forge.db 本体未动故零照报').toEqual([])
-    expect(res.exempted.length, '三条旁车差异全部进豁免清单').toBe(3)
-    expect(res.exempted.some((l) => l.includes('forge.db-shm')), '旁车新增在豁免清单').toBe(true)
-  })
-
-  it('正例补充：豁免只作用于比对——快照采集范围不变（被豁免条目仍在快照 entries 内）', () => {
-    // snapshotTree 是采集原语、不受豁免影响：豁免参数只进 treeDiff。此断言 pin 接口形态——
-    // snapshotTree 无豁免入口，比对层的 exempted 清单证明被豁免条目已被采集到。
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const rel = `storages/session_projcache/sessions/${SESSION_ID}.json`
-    const res = treeDiff(emptySnapshot(), snap({ [rel]: 1000 }), exempt)
-    expect(res.diff).toEqual([])
-    expect(res.exempted).toEqual([`新增: ${rel}`]) // 新增也被采集到、只是豁免于报差异
-  })
-
-  it('反例1：源 home 下其它新增文件照报（不豁免）', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const res = treeDiff(snap({ 'profiles/web/package.json': 1000 }), snap({ 'profiles/web/package.json': 1000, 'attachments/v1/objects/ab/stray.bin': 2000 }), exempt)
-    expect(res.diff, '无关新增照报').toEqual(['新增: attachments/v1/objects/ab/stray.bin'])
-    expect(res.exempted, '豁免清单为空').toEqual([])
-  })
-
-  it('反例2：其它会话 id 的存储变动照报（只豁免当前 DSH_SESSION_ID）', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const other = '00000000-1111-2222-3333-444444444444'
-    const rel = `storages/session_projcache/sessions/${other}.json`
-    const res = treeDiff(snap({ [rel]: 1000 }), snap({ [rel]: 9000 }), exempt)
-    expect(res.diff, '其它会话存储变动照报').toEqual([`mtime 变动: ${rel}`])
-    expect(res.exempted).toEqual([])
-  })
-
-  it('反例3：forge.db 本体变动照报（旁车后缀不含本体）', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const res = treeDiff(snap({ 'forge/db/forge/forge.db': 1000 }), snap({ 'forge/db/forge/forge.db': 9000 }), exempt)
-    expect(res.diff, 'forge.db 本体照报').toEqual(['mtime 变动: forge/db/forge/forge.db'])
-    expect(res.exempted).toEqual([])
-  })
-
-  it('反例4：不传豁免时一切照报（release/ 比对形态——零行为差异）', () => {
-    const rel = `forge/db/forge/forge.db-wal`
-    const res = treeDiff(snap({ [rel]: 1000 }), snap({ [rel]: 9000 }))
-    expect(res.diff, '无豁免参数即无豁免行为').toEqual([`mtime 变动: ${rel}`])
-    expect(res.exempted).toEqual([])
-  })
-
-  it('豁免清单随结果返回：exempted 与 diff 不相交、合计覆盖全部差异', () => {
-    const exempt = hostSelfWriteExempt(SESSION_ID)
-    const before = snap({
-      [`sessions/x/${SESSION_ID}/session.v4.jsonl.zstd`]: 1,
-      'forge/db/forge/forge.db-wal': 1,
-      'misc/other.bin': 1,
-    })
-    const after = snap({
-      [`sessions/x/${SESSION_ID}/session.v4.jsonl.zstd`]: 2,
-      'forge/db/forge/forge.db-wal': 2,
-      'misc/other.bin': 2,
-    })
-    const res = treeDiff(before, after, exempt)
-    expect(res.diff, '仅未豁免条目照报').toEqual(['mtime 变动: misc/other.bin'])
-    expect(res.exempted, '豁免条目两条全在清单').toEqual([
-      `mtime 变动: sessions/x/${SESSION_ID}/session.v4.jsonl.zstd`,
-      'mtime 变动: forge/db/forge/forge.db-wal',
+describe('treeDiff（release/ 等全树比对面）', () => {
+  it('缺席 / mtime 变动 / 新增逐项报；一致为空', () => {
+    expect(treeDiff(snap({ 'a.tgz': 1, 'b/': 1, 'b/c': 2 }), snap({ 'a.tgz': 9, 'b/': 1, 'b/c': 2, 'd.tgz': 3 }))).toEqual([
+      'mtime 变动: a.tgz',
+      '新增: d.tgz',
     ])
-    expect(FORGE_DB_SIDECAR_SUFFIXES, '旁车后缀枚举固定三类').toEqual(['forge.db-wal', 'forge.db-shm', 'forge.db-journal'])
+    expect(treeDiff(snap({ 'x': 1 }), snap({ 'x': 1 }))).toEqual([])
+    expect(treeDiff(emptySnapshot(), snap({ 'x': 1 }))).toEqual(['新增: x'])
+    expect(treeDiff(snap({ 'x': 1 }), emptySnapshot())).toEqual(['缺席: x'])
   })
 
-  it('snapshotTree + treeDiff 真目录联动：落盘文件被采集、豁免面只作用于比对', () => {
-    // 真实 snapshotTree 形态核销（tmpdir 落盘，采集范围断言）
-    const dir = mkdtempSync(join(tmpdir(), 'treediff-fix3-'))
+  it('snapshotTree + treeDiff 真目录联动：落盘文件被采集、变动照报', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'treediff-fix6-'))
     try {
-      writeFileSync(join(dir, `sessions-${SESSION_ID}.jsonl`), 'a')
-      writeFileSync(join(dir, 'keep.json'), 'b')
-      const exempt = hostSelfWriteExempt(SESSION_ID)
+      writeFileSync(join(dir, 'keep.json'), 'a')
       const before = snapshotTree(dir)
-      // 模拟宿主写自己：会话文件 mtime 前进（重写）
-      writeFileSync(join(dir, `sessions-${SESSION_ID}.jsonl`), 'a2')
-      const after = snapshotTree(dir)
-      const res = treeDiff(before, after, exempt)
-      expect([...before.entries.keys()].sort(), '采集范围覆盖两文件（豁免不改采集）').toEqual(['keep.json', 'sessions-' + SESSION_ID + '.jsonl'])
-      expect(res.diff).toEqual([])
-      expect(res.exempted.length).toBe(1)
+      writeFileSync(join(dir, 'keep.json'), 'a2')
+      utimesSync(join(dir, 'keep.json'), LATER.at, LATER.mtime) // 同毫秒重写 mtime 不动——显式推进
+      const res = treeDiff(before, snapshotTree(dir))
+      expect([...before.entries.keys()], '采集覆盖单文件').toEqual(['keep.json'])
+      expect(res).toEqual(['mtime 变动: keep.json'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

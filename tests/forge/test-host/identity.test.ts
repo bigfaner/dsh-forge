@@ -85,15 +85,20 @@ function depsWith(opts: {
 
 describe('verifyIdentity（pid 存活且命令行含 dsh 与实例端口）', () => {
   const state = { pid: 4321, port: 51234 }
+  const shellWrapped = (port: number): string => `cmd.exe /d /s /c "dsh.CMD --profile web --no-open --port ${String(port)}"`
 
-  it('命令行含 dsh 与端口 → 核销通过', () => {
-    const spawnSync = fakeSpawnSync('node Z:\\app\\dsh.cmd --profile web --port 51234')
+  it('命令行含 dsh 与端口（shell 包装壳形态 dsh.CMD --profile web --no-open --port <端口>）→ 核销通过', () => {
+    const spawnSync = fakeSpawnSync(shellWrapped(51234))
     expect(verifyIdentity(depsWith({ alive: true, commandLine: '', spawnSync }), state)).toBe(true)
     expect(spawnSync.calls.length).toBe(1)
   })
 
-  it('进程存活但命令行不含端口 → 核销失败', () => {
-    expect(verifyIdentity(depsWith({ alive: true, commandLine: 'node dsh --profile web --port 9999' }), state)).toBe(false)
+  it('命令行含 dsh 与端口（裸 node 形态）→ 核销通过', () => {
+    expect(verifyIdentity(depsWith({ alive: true, commandLine: 'node Z:\\app\\dsh.cmd --profile web --port 51234' }), state)).toBe(true)
+  })
+
+  it('进程存活但命令行端口不符 → 核销失败', () => {
+    expect(verifyIdentity(depsWith({ alive: true, commandLine: shellWrapped(9999) }), state)).toBe(false)
   })
 
   it('命令行不含 dsh → 核销失败', () => {

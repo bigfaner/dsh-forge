@@ -14,6 +14,7 @@ import { execFile as nodeExecFile, spawn as nodeSpawn, spawnSync as nodeSpawnSyn
 import { createHash as nodeCreateHash } from 'node:crypto'
 import * as nodeFs from 'node:fs'
 import { homedir as nodeHomedir } from 'node:os'
+import * as nodeNet from 'node:net'
 import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +36,7 @@ import { assembleRelease as assembleReleaseReal, discoverPackages } from './pack
  * @property {number} pid 本进程号（锁 token 组成）
  * @property {NodeJS.Platform} platform 运行平台
  * @property {typeof nodeHomedir} homedir 用户目录读面
+ * @property {typeof nodeNet} net 空闲端口取号（pickFreePort——net.createServer 注入缝）
  * @property {typeof nodeExecFile} execFile run-once CLI 执行通道
  * @property {typeof import('./package-release.mjs').assembleRelease} assembleRelease 出包（up S1——可注入替身以测「构建后哈希」序）
  */
@@ -230,6 +232,7 @@ const realDeps = {
   pid: process.pid,
   platform: process.platform,
   homedir: nodeHomedir,
+  net: nodeNet,
   execFile: nodeExecFile,
   assembleRelease: assembleReleaseReal,
 }
@@ -949,19 +952,44 @@ export async function installPackages(deps, { bin, dshHome, bundleDir, profileDi
 }
 
 /**
- * 起 dsh web：`dsh --profile web --no-open --port 0`，env 走 sanitizedCliEnv 定向隔离
+ * 启动前自选空闲端口（fix-6——身份核销要求命令行含实例端口，`--port 0` 永远只写
+ * 字面 0）：listen(0, '127.0.0.1') 由系统分配，拿到端口即关服务器。net 经 deps 注入。
+ * 取号与启动之间的端口被占属极小竞态，不做重试——宿主绑定失败按现有失败径非零退出。
+ *
+ * @param {HostDeps} deps 注入依赖
+ * @returns {Promise<number>} 空闲端口
+ */
+export async function pickFreePort(deps) {
+  const server = deps.net.createServer()
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', () => resolve(undefined))
+    })
+    const address = server.address()
+    if (address === null || typeof address === 'string') {
+      throw new Error(`空闲端口取号失败（server.address() = ${String(address)}）`)
+    }
+    return address.port
+  } finally {
+    server.close()
+  }
+}
+
+/**
+ * 起 dsh web：`dsh --profile web --no-open --port <自选空闲端口>`，env 走 sanitizedCliEnv 定向隔离
  * home；Windows 垫片 shell 解析 + windowsHide；stdout/stderr 直接指向日志文件描述符
  * （fix-5 缺陷 B：不经管道——管道握在父进程事件循环上，CLI 永不退出），末行 JSON 打印
  * 后 unref 让 CLI 自然退出；「未装载」判定由 verifyStartup 读日志文件承担。
  *
  * @param {HostDeps} deps 注入依赖
- * @param {{ bin: string, dshHome: string, logFile: string }} input 启动输入
+ * @param {{ bin: string, port: number, dshHome: string, logFile: string }} input 启动输入
  * @returns {{ child: { pid?: number, unref?: () => void } }}
  */
-export function launchDshWeb(deps, { bin, dshHome, logFile }) {
+export function launchDshWeb(deps, { bin, port, dshHome, logFile }) {
   const logFd = deps.fs.openSync(logFile, 'a')
   const child = /** @type {any} */ (
-    deps.spawn(bin, ['--profile', 'web', '--no-open', '--port', '0'], {
+    deps.spawn(bin, ['--profile', 'web', '--no-open', '--port', String(port)], {
       env: sanitizedCliEnv(deps, dshHome),
       stdio: ['ignore', logFd, logFd],
       windowsHide: true,
@@ -1183,10 +1211,11 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     const bin = resolveDshBin(deps)
     const pnpmBin = resolvePnpmBin(deps)
     await provisionIsolatedProfile(deps, { dshHome: paths.home, bin, pnpmBin, bundleDir })
-    // S9：启动 + 120s 校验窗
+    // S9：启动 + 120s 校验窗（fix-6——启动前自选空闲端口，--port 写真实值，state 同值）
     deps.fs.mkdirSync(paths.logsDir, { recursive: true })
     logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
-    const launched = launchDshWeb(deps, { bin, dshHome: paths.home, logFile })
+    const port = await pickFreePort(deps)
+    const launched = launchDshWeb(deps, { bin, port, dshHome: paths.home, logFile })
     const verified = await verifyStartup(deps, { manifest, logFile, profileDir, outDir })
     if (!verified.ok) {
       // 核销身份优先于杀进程——只停「本次启动的进程树」，等待退出，日志已同步落盘
@@ -1210,7 +1239,7 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     }
     state = {
       pid: /** @type {number} */ (launched.child.pid),
-      port: Number(bootMatch[2]),
+      port,
       token: /** @type {string} */ (bootMatch[3]),
       contentHash: hash,
       versions,
