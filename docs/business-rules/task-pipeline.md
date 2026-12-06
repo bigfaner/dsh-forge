@@ -41,9 +41,9 @@ domains: [task, state-machine, dispatch, audit, fix-chain, worker, ac-gate]
 
 ### BIZ-task-001: 状态机八态封闭与转移纪律
 
-**Rule**: tasks 任务状态八值封闭（CHECK 约束；S3 起七值 + interrupted——进程重启对账真化的非终态）；agent 面 = 转移矩阵推导（claim/submit/reconcile 拥有的边——含 in_progress→interrupted 与 interrupted→in_progress）；人类通道 transitionTask from≠to 任意 + reason 必带（空因拒绝留场）；转移校验先于写、单事务全成全败。
-**Context**: agent 机器校验面与人类逃生通道分治（SC7 单测锚：from 匹配 / transitionTask from≠to + reason 必带）。
-**Source**: feature/dsh-forge-m2-pipeline BIZ-001（prd-spec §In Scope ① / tech-design §Interface 1·10）；S3 增补（proposal run-tasks-host-command SC3/R6——reconcileInterrupted 启动对账）
+**Rule**: tasks 任务状态八值封闭（CHECK 约束；S3 起七值 + interrupted——进程重启对账真化的非终态）；状态机三面各有一张边表——agent 面 = 全部由程序执行的状态写入并逐边声明动作（agent 面没有零出边的状态：completed / skipped / rejected 各有一条经 rejectLanding / reviewTaskAc 转 interrupted 的出边，终态判定由状态集常量承担）；八个写入点（claimTask、submitTask、reconcileInterrupted、unblockTask、releaseClaimedTask、reviseAndRequeue、auto-block、auto-restore）写入前按「动作 + 目标」双键校验，每条边只对声明了它的动作生效；经 transitionTask 的六处程序写入（driver.pause、onRecurrenceEscalation、restorePausedCards、interruptedize、rejectLanding、reviewTaskAc）按 human 面校验目标；tool 面 = transition_task 人工纠偏边集；人类通道 transitionTask from≠to 任意 + reason 必带（空因拒绝留场）；转移校验先于写、单事务全成全败。
+**Context**: 机器校验面与人类逃生通道分治；并入新边不得放宽既有写入点的来源态（SC7 单测锚 + state-machine-actions 逐边 pin）。细则正本 = conventions/task-domain.md TECH-task-002。
+**Source**: feature/dsh-forge-m2-pipeline BIZ-001（prd-spec §In Scope ① / tech-design §Interface 1·10）；S3 增补（proposal run-tasks-host-command SC3/R6——reconcileInterrupted 启动对账）；ADR `.forge/adr/2026-12-06-task-status-edge-metadata-agent-matrix.md`（登记全部程序写入与双键校验）
 
 ### BIZ-task-002: 依赖终态守卫
 

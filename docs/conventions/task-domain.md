@@ -18,8 +18,15 @@ domains: [task, identity, transition-targets, dispatch-prompt, worker-matrix, sc
 
 ### TECH-task-002: transitionTargets 纯函数所见即所得
 
-**Requirement**: transitionTargets(current, face) 单一纯函数三面——human = 八态 − 当前态（from≠to 任意，菜单全列机械排除自身；S3 起 TaskStatus 八值 = 七值 + interrupted）；agent = 转移矩阵推导（claim/submit/reconcile 等动词与钩子拥有的边）；tool = transition_task 人工纠偏边矩阵（按 task-tools-transition spec 状态机图收窄，刻意不含 completed/in_progress 目标，in_progress 仅 suspended/interrupted 且须经循环面执行）。agent/tool 两面边表经 `@dsh-forge/lib-status-machine` defineStateMachine 声明（与 spec 域四台机器同载体，悬空 target 构建期 fail-fast）；human 面现算不入机器。库只回答合法性，域错误（ERR_INVALID_TRANSITION + data.allowed）与 reason 必带仍由任务域动词承担。taskDetail.allowedTransitions（human 面）驱动转移对话框选项集，transitionTask 服务端先验 toStatus ∈ transitionTargets(current, face)——UI 菜单与服务端同一纯函数，零漂移。
-**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）；spec task-tools-transition（tool 面矩阵）；载体统一（plugins/task-loop/host/domain/tasks/state-machine.ts）
+**Requirement**: 任务状态机三面共用 TaskStatus 八态、各有一张边表（`plugins/task-loop/host/domain/tasks/state-machine.ts` 单源）：
+- **agent 面 = 全部由程序执行的状态写入**（动词、钩子、循环动作）。边表经 `@dsh-forge/lib-status-machine` defineStateMachine 声明，边元数据类型经类型参数 `M` 扩展为 `TaskEdgeMeta`（`actions` 挂在边上；标识取入口标识——域动词取函数名、工具取工具名、钩子取动作名）。agent 面没有零出边的状态：completed / skipped / rejected 各有一条经 rejectLanding / reviewTaskAc 转 interrupted 的出边，终态判定由 `TERMINAL_TASK_STATUSES` 等状态集常量承担，不依赖矩阵。
+- **登记分两类**。校验性登记八个写入点（claimTask、submitTask、reconcileInterrupted、unblockTask、releaseClaimedTask、reviseAndRequeue、auto-block、auto-restore）：写入前经 `assertActionAllowed(current, to, action)` 按「动作 + 目标」双键校验——边存在且 `actions` 含该动作才放行，每条边只对声明了它的动作生效（并入新边不放宽任何写入点的来源态）；auto-block 对已 blocked 的源任务状态不变，不校验。标注性登记六处（driver.pause、onRecurrenceEscalation、restorePausedCards、interruptedize、rejectLanding、reviewTaskAc）：经 transitionTask 按 human 面校验目标，只描述写入事实，不参与双键。
+- **tool 面** = transition_task 人工纠偏边矩阵（按 task-tools-transition spec 状态机图收窄，刻意不含 completed / in_progress 目标；in_progress 仅 suspended / interrupted，由工具交给循环面执行），每条边动作恒 transition_task。
+- **human 面** = 八态 − 当前态，现算不入机器，不声明动作。
+- **读面**：`transitionTargets(current, face)` 目标集——taskDetail.allowedTransitions 取 human 面，与服务端 transitionTask 先验同一纯函数，零漂移；`operationsFor(status)` = agent、tool 两面出边动作并集（去重；人工可达目标不并入）；`actionTargets` / `edgeActions`。
+- **域错误不变**：ERR_INVALID_TRANSITION（InvalidTransitionError；双键被拒时带 `action`，`data.allowed` = 携带该动作的边的目标集），reason 必带仍由动词承担。
+- **测试锚**：`tests/domain-tasks/state-machine-actions.test.ts`（逐边钉 ADR 逐边表、双键拒绝面、operationsFor、登记完整性）；`transition-face.test.ts` 钉 tool 面与 agent 面目标集。
+**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）；spec task-tools-transition（tool 面矩阵）；ADR `.forge/adr/2026-12-06-task-status-edge-metadata-agent-matrix.md`（登记全部程序写入与双键校验）
 
 ## 派发简报
 

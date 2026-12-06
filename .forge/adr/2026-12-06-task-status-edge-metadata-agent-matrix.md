@@ -40,7 +40,7 @@ task-loop 的 agent、tool 两面边表经同一库声明（`plugins/task-loop/h
 
 ## 决策
 
-状态：已定向，未实施。
+状态：已实施。
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ flowchart LR
   A --> V["八个写入点按「动作 + 目标」校验<br/>直写补调"]
 ```
 
-1. **库开放边元数据类型。** `StateDef`、`StateMachineConfig`、`StateMachine`、`TransitionCheck`、`defineStateMachine` 增加类型参数 `M extends TransitionMeta = TransitionMeta`；`edgeMeta` 与 `canTransition` 成功支的 `meta` 均返回 `M`。库不引入「操作」概念。
+1. **库开放边元数据类型。** `StateDef`、`StateMachineConfig`、`StateMachine`、`TransitionCheck`、`defineStateMachine` 增加类型参数 `M extends TransitionMeta = TransitionMeta`；`edgeMeta` 与 `canTransition` 成功支的 `meta` 均返回 `M`。`M` 不从配置推断：要么显式给出，要么回落缺省 `TransitionMeta`。库不引入「操作」概念。
 2. **task-loop 自行扩展元数据。** 定义 `TaskEdgeMeta extends TransitionMeta`，增加 `actions`（动作标识数组）；agent、tool 两面边表逐边声明动作。
 3. **标识入表，函数留在动词。** 边表只记动作标识；动词仍是导出函数，由工具直接调用。标识一律是入口标识，取实际执行写入的函数名，可以按名检索到写入点；工具取工具名；两个钩子取动作名（`auto-block`、`auto-restore`）。`driver.pause` 是循环驱动器对象上的方法，标识取「对象.方法」名，检索落到驱动器的 pause 方法体。
 4. **agent 面登记全部由程序执行的状态写入**，包括动词、钩子、循环动作，不论写入经哪个面校验。动作挂在边上，不挂在状态上：某状态下可执行的动作，是从该态出发的各条边上的动作并集。
@@ -130,7 +130,7 @@ stateDiagram-v2
 
 ## 理由
 
-**库给泛型，不内置 actions。** 库不认识任务动词，内置等于让只有一方使用的词汇进入公共接口。带默认值的类型参数使 spec 四台机器源码零改动。库的设计文档已预留这个方向：业务边表归各插件，「task-loop 未来可定义自身状态机实例复用同一 lib 组件」（`status-machine.md` §7）。
+**库给泛型，不内置 actions。** 库不认识任务动词，内置等于让只有一方使用的词汇进入公共接口。带默认值的类型参数使 spec 四台机器源码零改动。`M` 不从配置推断是实施中由编译器确定的：按配置推断时，各边元数据形状不同（有的 `humanOnly`、有的 `noteRequired`）会取首条边的形状而拒绝其余边，spec 四台机器全部编译失败；不推断则两种使用方式都成立。库的设计文档已预留这个方向：业务边表归各插件，「task-loop 未来可定义自身状态机实例复用同一 lib 组件」（`status-machine.md` §7）。
 
 **元数据是标识，不是 `{ 标识, 函数 }`。**
 
@@ -161,20 +161,16 @@ stateDiagram-v2
 
 ## 影响
 
-- **lib**：类型面多一个带默认值的类型参数，运行期零变化；spec 源码与状态机测试不变。lib-status-machine 升 minor。
-- **task-loop**
-  - agent 面新增九条边：pending → blocked、in_progress → pending、in_progress → suspended、suspended → blocked、interrupted → pending、interrupted → blocked、completed → interrupted、skipped → interrupted、rejected → interrupted。对已 blocked 的源再次 auto-block 是自环，不登记。
-  - `AGENT_TRANSITION_MATRIX` 的唯一消费方是契约测试 `tests/domain-tasks/transition-face.test.ts`，其中钉住 in_progress、pending、suspended 三行（53-55 行）需更新。
-  - blocked、interrupted、completed、skipped、rejected 五行未被钉住，其 agent 面报错的 `data.allowed` 随边集变化：补断言，或明确不钉。
-  - 新增测试：
-    - 双键校验的拒绝面：unblock 对 in_progress、interrupted；submit 对 pending、suspended、interrupted，均仍拒。
-    - 校验一致性：八个双键写入点声明的边与其校验一致。
-    - 登记完整性：表一、表二的每个写入函数都出现在边表动作中。标注性登记只查在场，不断言校验。
-  - agent 面报错文案：`data.allowed` 改取携带该动作的边；`domain/tasks/claim.ts:301-315` 两处手工构造的 `InvalidTransitionError` 同步。
-  - `driver.pause` 的标识检索只到驱动器的 pause 方法，实施时在方法体内留一行含标识的注释锚点。
+- **lib**：类型面多一个带默认值的类型参数，运行期零变化；spec 源码与状态机测试不变。lib-status-machine 0.2.0。
+- **task-loop 0.67.0**
+  - agent 面含九条原不在矩阵内的边：pending → blocked、in_progress → pending、in_progress → suspended、suspended → blocked、interrupted → pending、interrupted → blocked、completed → interrupted、skipped → interrupted、rejected → interrupted。对已 blocked 的源再次 auto-block 是自环，不登记。
+  - 逐边表与每条边的动作由 `tests/domain-tasks/state-machine-actions.test.ts` 钉住；`AGENT_TRANSITION_MATRIX` 的另一消费方 `tests/domain-tasks/transition-face.test.ts` 钉 agent 面 in_progress、pending、suspended、completed 四行与 tool 面边集。
+  - 测试覆盖三件事：双键校验按动作的放行与拒绝面（八个写入点各自以函数名为动作调用同一校验入口；unblock 对 in_progress、interrupted 与 submit 对 pending、suspended、interrupted 均仍拒）；`operationsFor` 逐态结果；登记完整性（表一、表二的每个写入函数都出现在边表动作中，标注性登记只查在场，不断言校验）。
+  - 双键被拒的报错：`InvalidTransitionError` 带 `action`，`data.allowed` 取携带该动作的边；`domain/tasks/claim.ts:301-315` 两处手工构造的错误同口径。其余转移报错文案不变。
+  - `driver.pause` 的标识检索落到驱动器的 pause 方法体，方法体内有含标识的注释锚点。
 - **不变**：human 面、tool 面边集；UI 的 `allowedTransitions`（用 human 面，`domain/tasks/detail.ts:165`）；DDL。
-- **不在范围**：`packages/core` 下的同名状态机副本。它保留独立边表，本决策实施后两者边表不再相同。
-- **实施时同一批同步的文档**
+- **不在范围**：`packages/core` 下的同名状态机副本。它保留独立边表，两者边表不再相同。
+- **随本决策同步的文档**
   - `docs/conventions/task-domain.md` 的 TECH-task-002。
-  - 知识条目 `task-pipeline-business-rules`（AGENTS §1.9）。
+  - `docs/business-rules/task-pipeline.md` 的 BIZ-task-001 与知识条目 `task-pipeline-business-rules`（AGENTS §1.9）。
   - `status-machine.md` §1 的类型签名。正本在 `project.docs_dir` 下的 `proposals/plugin-spec-roadmaps/status-machine.md`，是盘上文件、不入 git，所以工作树里看不到。
