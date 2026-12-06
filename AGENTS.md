@@ -33,6 +33,7 @@
 
 ### 1.8 插件真机验证方式（官方宿主安装通道）
 - **e2e 与真机取证一律走经本工具起的 dsh web**（`node scripts/test-host.mjs up`，收尾 `down` / `status`）：一条命令拿到装着当前代码、数据隔离、版本可信的被测宿主，不手工拼命令，不自研 web harness 替代形态；Desktop 宿主不作 e2e 被测对象，不为取证去重启或改动 Desktop 宿主。
+- **例外：须自控宿主生命周期的装包套件走自带 harness**（用户裁决 2026-12-06）：`tests/forge/bundle-*` 等要对自己的隔离 home 做装/卸/重启的套件，由 `tests/forge/bundle/support.ts` 的 `launchWebHost` 自起宿主，不接入测试宿主工具；隔离 home（`FORGE_COMBO_DSH_HOME`）与版本双校验（套件内置）要求不变。拆解此类任务时按套件既有环境写简报，不套用本工具。
 - **安装源 = 打包产物目录**（本工具出包目录），tgz 仅归档——tgz 的安装通道当前不可用。
 - **测试宿主隔离数据目录（DSH_HOME），每个 worktree 只起一个、保持运行、各任务复用**：forge 数据、会话、工作区全部落在隔离目录，测试不读不写真实数据。
 - **`.forge/tmp/test-host/` 子树豁免于「用完即清」**：实例状态、隔离 home 与出包在此保留；清理前必须先 `down`。
