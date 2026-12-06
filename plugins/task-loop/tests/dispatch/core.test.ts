@@ -302,7 +302,9 @@ describe("dispatchCore 主链（claim→组装→spawn→事件发射）", () =>
     expect(req.signal).toBeInstanceOf(AbortSignal)
     // 模块④：路由档位解析面缺席 = generic 兜底档——allow = 管线必备 ∪ 执行基础集（shell 平台解析）
     expect(req.toolFilter.allow).toEqual(EXPECTED_GENERIC_ALLOW)
-    expect(req.toolFilter.deny).toEqual(expect.arrayContaining(["ask_user_question", "subagent_fork", "query_task", "dispatch_task"]))
+    expect(req.toolFilter.deny).toEqual(expect.arrayContaining(["ask_user_question", "subagent_fork", "dispatch_task"]))
+    // 用户裁决 2026-12-06：任务域只读查询归专家内置查询集，不再入 worker deny
+    expect(req.toolFilter.deny).not.toContain("query_task")
     // spawn 审计（执行会话事实诞生即入库——fail-soft 前的单调用断言）
     expect(h.calls.spawnRecord).toBe(1)
     expect(h.spawnRecords[0]).toEqual({ projectKey: "p-1", taskId: "t-1", sessionId: "worker-1" })
@@ -609,7 +611,8 @@ describe("路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
     }
     expect(req.toolFilter.allow).not.toContain("add_tasks");
     // deny 收窄面照旧（矩阵派生不回退）
-    expect(req.toolFilter.deny).toEqual(expect.arrayContaining(["ask_user_question", "query_task", "dispatch_task"]));
+    expect(req.toolFilter.deny).toEqual(expect.arrayContaining(["ask_user_question", "dispatch_task"]));
+    expect(req.toolFilter.deny).not.toContain("query_task"); // 专家内置查询集（用户裁决 2026-12-06）
     // 路由消费：档案成对路由 → 整组进 agentOptions
     expect(req.agentOptions).toEqual({ provider: "deepseek-official", model: "expert-model" });
     const spawned = h.events.find((e) => e.type === "task-spawned") as unknown as { payload: { model: string } };
@@ -631,7 +634,7 @@ describe("路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
     await dispatchCore(h.deps, execOf().exec, loopArgs({ source: { slug: "feat-x" } }));
     const req = h.spawnRequests[0]!;
     expect(req.toolFilter.allow).toEqual(EXPECTED_GENERIC_ALLOW);
-    expect(req.toolFilter.deny).toContain("query_task");
+    expect(req.toolFilter.deny).not.toContain("query_task");
     expect(req.agentOptions).toBeUndefined();
   });
 

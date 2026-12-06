@@ -104,7 +104,9 @@ describe("workerAgentOptionsOf：reasoning 三级合成（① 条目 > ② 档�
 // ─────────────────────────── 模块④：deriveWorkerToolFilter 路由档位收敛 ───────────────────────────
 
 import type { WorkerRouteProfile } from "../../host/faces.js";
+import { EXPERT_BUILTIN_QUERY_TOOLS } from "@dsh-forge/lib-api/expert-squad";
 import {
+  deriveTriageToolFilter,
   deriveWorkerToolFilter,
   WORKER_PIPELINE_ESSENTIAL_TOOLS,
   WORKER_BUG_ESSENTIAL_TOOLS,
@@ -128,7 +130,7 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
     expect(out.allow).toContain("read");
     expect(out.allow).toContain("pwsh");
     expect(out.allow).not.toContain("add_tasks");
-    expect(out.deny).toContain("query_task");
+    expect(out.deny).not.toContain("query_task"); // 专家内置查询集（用户裁决 2026-12-06）
     expect(out.deny).toContain("dispatch_task");
     // task-tools-transition Goal #2：transition_task（在飞任务暂停/中断入口）入 worker deny
     expect(out.deny).toContain("transition_task");
@@ -173,7 +175,18 @@ describe("deriveWorkerToolFilter：路由档位收敛注入（模块④）", () 
       expect(out.allow, `allow 保底 ${name}`).toContain(name);
     }
     expect(out.allow).not.toContain("add_tasks");
-    expect(out.deny).toContain("query_task");
+    expect(out.deny).not.toContain("query_task"); // 专家内置查询集（用户裁决 2026-12-06）
+  });
+
+  it("任务域只读查询四员：worker 面不拒（用户裁决 2026-12-06——查询类工具所有专家自带）；处置代理面显式恒拒；与 lib-api 内置集任务段同源", () => {
+    const four = ["query_task", "list_tasks", "task_stats", "query_impl_checkpoints"];
+    const worker = deriveWorkerToolFilter(expertRoute(["read"]));
+    const triage = deriveTriageToolFilter();
+    for (const name of four) {
+      expect(worker.deny, `worker 不拒 ${name}`).not.toContain(name);
+      expect(triage.deny, `处置代理恒拒 ${name}`).toContain(name);
+    }
+    expect(EXPERT_BUILTIN_QUERY_TOOLS.filter((name) => four.includes(name))).toEqual(four);
   });
 
   it("deny 矩阵两档位同构（generic 与 expert 输出同一 deny 集）", () => {

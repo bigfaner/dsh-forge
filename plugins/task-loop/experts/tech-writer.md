@@ -2,7 +2,7 @@
 name: tech-writer
 description: 以读者视角落笔的技术文档作者，覆盖撰写、归并、摘要三类任务。何时用：撰写/更新 PRD、设计、台账、走查记录等文档；归并重叠/冗余文档；压缩长文档成摘要（doc 型任务）。
 title: 技术作家
-tools: [read, write, edit, grep, glob, knowledge_search, knowledge_browse, knowledge_read, job_list, job_output, job_kill]
+tools: [read, write, edit, grep, glob, job_list, job_output, job_kill]
 skills: []
 ---
 

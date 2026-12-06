@@ -20,6 +20,7 @@ import {
 } from "../../host/assembly/default-assembly.js";
 import { listDistinctProjectKeys } from "../../host/domain/tasks/query.js";
 import { deriveDirName, resolveProjectKey } from "@dsh-forge/lib-path";
+import { EXPERT_BUILTIN_QUERY_TOOLS } from "@dsh-forge/lib-api/expert-squad";
 import { settleWorkerRun } from "../../host/dispatch-core/settle.js";
 import { assembleTaskLoopToolFamily } from "../../host/assembly/tool-family.js";
 import { SPEC_DIR_ENTRIES } from "../../../spec/host/forge-dir-entries.js";
@@ -330,7 +331,7 @@ describe("bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     expect(src.includes("deps.bugsPresent !== undefined ? { bugsPresent: deps.bugsPresent }")).toBe(true);
   });
 
-  it("bug-hunter / triage-analyst / bug-investigator 档案 tools 含台账工具且零驼峰旧名", () => {
+  it("bug-hunter / triage-analyst / bug-investigator 有效名单含台账工具且零驼峰旧名（get_bug/list_bugs 自用户裁决 2026-12-06 起属专家内置查询集，不再逐份写进档案）", () => {
     const archives: ReadonlyArray<[string, string[]]> = [
       ["../task-loop/experts/bug-hunter.md", ["get_bug", "list_bugs", "record_bug", "resolve_bug"]],
       ["../task-loop/experts/triage-analyst.md", ["get_bug", "list_bugs"]],
@@ -339,7 +340,9 @@ describe("bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     for (const [rel, required] of archives) {
       const md = read(rel);
       const toolsLine = md.split("\n").find((l) => l.startsWith("tools:")) ?? "";
-      for (const name of required) expect(toolsLine.includes(name), `${rel} 缺 ${name}`).toBe(true);
+      const archiveTools = toolsLine.replace(/^tools:\s*\[?|\]?\s*$/g, "").split(",").map((s) => s.trim()).filter(Boolean);
+      const effective = [...new Set([...archiveTools, ...EXPERT_BUILTIN_QUERY_TOOLS])];
+      for (const name of required) expect(effective.includes(name), `${rel} 有效名单缺 ${name}`).toBe(true);
       expect(md.match(/\b(getBug|listBugs|recordBug|resolveBug|aggregateBugs)\b/), `${rel} 驼峰旧名残留`).toBeNull();
     }
   });

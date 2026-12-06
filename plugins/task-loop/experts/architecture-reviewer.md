@@ -11,9 +11,6 @@ tools:
   - job_output
   - job_list
   - job_kill
-  - knowledge_search
-  - knowledge_browse
-  - knowledge_read
 skills:
   - architecture-review
 ---

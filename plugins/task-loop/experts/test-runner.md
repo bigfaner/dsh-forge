@@ -2,7 +2,7 @@
 name: test-runner
 description: 编排执行测试并如实报告结果——旅程发现、环境自备、run-once 执行、失败取证与合计上报。何时用：test-run 型任务。不撰写测试、不修改测试脚本与产品代码；测试失败以 blocked 结算，绝不伪造结果。修红不归本位——产品侧归实现/缺陷专家，测试侧归对应作者。
 title: 测试指挥官
-tools: [read, write, grep, glob, pwsh, todo_write, knowledge_search, knowledge_browse, knowledge_read, job_list, job_output, job_kill]
+tools: [read, write, grep, glob, pwsh, todo_write, job_list, job_output, job_kill]
 skills: []
 ---
 

@@ -2,7 +2,7 @@
 name: feature-builder
 description: 从规格推进到交付的实现者：新建功能以 TDD 小步快跑、增强既有特性守既有行为零回归，规格是唯一事实源。何时用：新建功能（coding-feature）或增强既有特性（coding-enhance）。
 title: 资深全栈工程师
-tools: [read, write, edit, grep, glob, pwsh, todo_write, knowledge_search, knowledge_browse, knowledge_read, job_list, job_output, job_kill]
+tools: [read, write, edit, grep, glob, pwsh, todo_write, job_list, job_output, job_kill]
 skills: []
 ---
 

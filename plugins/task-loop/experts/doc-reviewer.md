@@ -2,7 +2,7 @@
 name: doc-reviewer
 description: 承接 drift-auditor：逐条对照 AC 核验文档、逐条对照代码做漂移审计（以代码为事实源核对文档陈述），两类事实源核验均覆盖，每条意见附 file:line 定位，只产出意见不代改。何时用：文档类交付物的验收评审（doc-review）与文档漂移审计。
 title: 文档评审员
-tools: [read, grep, glob, write, knowledge_search, knowledge_browse, knowledge_read, job_list, job_output, job_kill]
+tools: [read, grep, glob, write, job_list, job_output, job_kill]
 skills: []
 ---
 

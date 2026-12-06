@@ -38,9 +38,14 @@ export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel }
  * coding-fix worker 放行）+ forgeDirs/forgeResolvePath 目录查询双只读径；addTask 不入
  * worker 面（任务派生权限归主会话与循环处置层——execute 面 ERR_WORKER_ADDTASK_DENIED
  * 双保险）。名单 = 本插件 FORGE_TOOL_NAMES ∪ dispatchTask − WORKER_FORGE_TOOLS（单测同步
- * 守护）——其余九员 deny（updateTask/taskStats/listTasks/listBugs 等仅主 agent 面——listBugs
- * 台账查询面分治主 agent；transitionFeature 相位转移入口（implicit-stage-approval §2.3——
- * 仅主 agent，worker 面无代转相位动词））。
+ * 守护）——其余 deny（updateTask/transitionFeature 等；listBugs 台账查询面分治主 agent；
+ * transitionFeature 相位转移入口（implicit-stage-approval §2.3——仅主 agent，worker 面无代转
+ * 相位动词））。
+ * 任务域只读查询四员（query_task / list_tasks / task_stats / query_impl_checkpoints）不在
+ * 本名单（用户裁决 2026-12-06）：查询类工具所有专家一律自带（lib-api
+ * EXPERT_BUILTIN_QUERY_TOOLS，经档案 tools 并入 expert 档 allow）；generic 档 allow 为
+ * keep-only、不含它们，故放开对 generic 档零影响。处置代理面另有显式拒绝
+ * （TRIAGE_TASK_QUERY_DENY）——一次性分类器任务域动词恒拒。
  * 官方宿主（DSH harness）迁移判例：工具注册名 = snake_case（tools/submit-task.ts
  * TOOL = "submit_task" 单源）；本表随迁，且只收**真机注册面在场的名**——未注册名
  * （transitionFeature/listBugs/aggregateBugs/
@@ -55,14 +60,10 @@ export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel }
 const FORGE_DENY_IN_WORKER: readonly string[] = [
   "add_tasks", // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
   "review_task_ac", // AC 复核裁决权归主会话（ac-projection-alignment-and-review §2.3——worker 面不注入；execute 面 workerSourceTasks 在册即拒双保险）
-  "query_task",
   "dispatch_task",
   "stop_task_loop",
   "update_task",
-  "task_stats",
-  "list_tasks",
-  "record_impl_checkpoint", // 实现检查点双工具——仅主 agent 面（记录/查询含跨容器清单）
-  "query_impl_checkpoints",
+  "record_impl_checkpoint", // 实现检查点写径——仅主 agent 面（查询径 query_impl_checkpoints 属专家内置查询集）
   "transition_task", // 在飞任务暂停/中断入口仅经循环面（task-tools-transition Goal #2——worker 拒）
   "knowledge_supersede",
   "knowledge_reinstate",
@@ -275,6 +276,14 @@ const TRIAGE_FORGE_DENY: readonly string[] = FORGE_DENY_IN_WORKER.filter(
 )
 
 /**
+ * 处置代理面禁入的任务域只读查询四员：worker 面自用户裁决 2026-12-06 起放开（查询类
+ * 工具所有专家自带，经档案 tools 并入 expert 档 allow），但处置代理不是专家——一次性
+ * 分类器只做决策与台账深挖，任务域动词恒拒不变，故从 worker 名单移出后在此显式承载。
+ * 与 lib-api EXPERT_BUILTIN_QUERY_TOOLS 的任务查询段逐字同源（单测守护）。
+ */
+const TRIAGE_TASK_QUERY_DENY: readonly string[] = ["query_task", "list_tasks", "task_stats", "query_impl_checkpoints"];
+
+/**
  * triage 额外写面 deny（plugin-task-loop/1.18-a 判例）：contracts 名表 forge 族键仍为旧宿主
  * camelCase 名（plugin-forge legacy 在册——不可单方随迁），triage deny 不再全量收编名表键，
  * forge 写面（结算/缺陷写径）改在此显式列名（本宿主注册名）。
@@ -299,6 +308,7 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): { d
     if (fam !== "forge") deny.add(name)
   }
   for (const name of TRIAGE_FORGE_DENY) deny.add(name)
+  for (const name of TRIAGE_TASK_QUERY_DENY) deny.add(name)
   for (const name of TRIAGE_EXTRA_DENY) deny.add(name)
   // 只读放开 + 处置派生径（loop-recurrence-hardening §2.2.1 + 用户裁决 2026-11-02）：
   // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_tasks = 处置分类后建 fix 卡
