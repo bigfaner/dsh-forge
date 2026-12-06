@@ -354,7 +354,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     return { calls, fn }
   }
 
-  it('替身子进程不触发 exit 事件，upOne 仍返回 code 0；启动 stdio 直写日志文件（非管道）且 unref', async () => {
+  it('替身子进程不触发 exit 事件，upOne 仍返回 code 0；state 记长命宿主后代 pid（fix-7）；启动 stdio 直写日志文件（非管道）且 unref', async () => {
     const { root, worktreeRoot, sourceHome } = makeUpFixture()
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()
@@ -364,6 +364,11 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       spawnCalls.push({ bin, args: [...args], opts: opts as { stdio?: unknown } })
       return { pid: 424242, unref: () => { unrefCount += 1 }, stdout: null, stderr: null }
     }) as unknown as typeof realDeps.spawn
+    // fix-7 缺陷 A：进程快照替身——启动器 424242 已亡，其宿主后代 424999 存活且命令行
+    // 含 --profile web 与端口；state/payload 记的是后代 pid 而非启动器
+    const fakeChildProcesses = (): { pid: number; name: string; commandLine: string }[] => [
+      { pid: 424999, name: 'DSH Desktop.exe', commandLine: `"DSH Desktop.exe" bin.js --profile web --no-open --port ${String(FIXED_PORT)}` },
+    ]
     // net 替身：固定端口取号（fix-6——listen(0, '127.0.0.1') 后即取 address().port 关服务器）
     const FIXED_PORT = 4321
     const fakeNet = {
@@ -391,6 +396,8 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       now: () => clock,
       sleep,
       spawn: fakeSpawn,
+      childProcesses: fakeChildProcesses,
+      pidAlive: (pid: number): boolean => pid === 424242 || pid === 424999,
       net: fakeNet as unknown as typeof realDeps.net,
       execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
       assembleRelease: fakePack.assemble,
@@ -401,7 +408,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
 
     expect(res.code, `upOne 应自返 code 0（error=${res.error instanceof Error ? res.error.message : ''}）`).toBe(0)
     const payload = res.payload as { pid: number; port: number; url: string; outDir: string; contentHash: string }
-    expect(payload.pid, '实例 pid = 替身子进程（未触发 exit 事件）').toBe(424242)
+    expect(payload.pid, '实例 pid = 宿主后代（非启动器 pid 424242——fix-7 缺陷 A）').toBe(424999)
     expect(payload.port, 'state 端口 = 自选固定端口（fix-6）').toBe(FIXED_PORT)
     // 启动 argv 含自选端口（身份核销判据：命令行含实例端口）
     expect(spawnCalls).toHaveLength(1)
@@ -420,9 +427,59 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     // state 落盘与 payload 一致
     const stateFile = join(root, 'worktree', '.forge', 'tmp', 'test-host', 'state.json')
     const state = readState(deps, stateFile)
-    expect(state?.pid).toBe(424242)
+    expect(state?.pid, 'state.json pid = 宿主后代（fix-7）').toBe(424999)
     expect(state?.port, 'state.json 端口 = 自选端口（与启动 argv 同值）').toBe(FIXED_PORT)
     expect(state?.contentHash).toBe(payload.contentHash)
+  })
+
+  it('fix-7 缺陷 A 反例：启动器无存活后代 → upOne 非零退出、说明原因、不写 state', async () => {
+    const { root, worktreeRoot, sourceHome } = makeUpFixture()
+    const fakePack = fakeAssemble()
+    const fakeExec = execFileMaterializing()
+    const fakeSpawn = ((bin: string, args: readonly string[], opts: Record<string, unknown>): unknown => {
+      void bin
+      void args
+      void opts
+      return { pid: 424242, unref: () => {}, stdout: null, stderr: null }
+    }) as unknown as typeof realDeps.spawn
+    const FIXED_PORT = 4322
+    const fakeNet = {
+      createServer: () => ({
+        once: (_evt: string, cb: () => void) => { void cb },
+        listen: (_port: number, _host: string, cb: () => void) => { cb() },
+        address: (): { port: number } => ({ port: FIXED_PORT }),
+        close: () => {},
+      }),
+    }
+    let clock = 0
+    let seeded = false
+    const bootLog = join(root, 'worktree', '.forge', 'tmp', 'test-host', 'logs', 'boot-0.log')
+    const sleep = async (): Promise<void> => {
+      clock += 1000
+      if (!seeded) {
+        seeded = true
+        appendFileSync(bootLog, `dsh web: http://127.0.0.1:${String(FIXED_PORT)}/?token=tok123\n`, 'utf8')
+      }
+    }
+    const deps = {
+      ...realDeps,
+      env: { ...realDeps.env, TEST_HOST_SOURCE_HOME: sourceHome, TEST_HOST_DSH_BIN: 'dsh-fake', TEST_HOST_PNPM_BIN: 'pnpm-fake' },
+      now: () => clock,
+      sleep,
+      spawn: fakeSpawn,
+      childProcesses: (): { pid: number; name: string; commandLine: string }[] => [],
+      pidAlive: (): boolean => false,
+      net: fakeNet as unknown as typeof realDeps.net,
+      execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
+      assembleRelease: fakePack.assemble,
+      platform: 'win32' as NodeJS.Platform,
+    } as typeof realDeps
+
+    const res = await upOne(deps, worktreeRoot)
+
+    expect(res.code, 'upOne 非零退出（后代查找失败）').not.toBe(0)
+    expect(res.error?.message ?? '', '错误报文说明原因').toMatch(/长命宿主进程定位失败/)
+    expect(existsSync(join(root, 'worktree', '.forge', 'tmp', 'test-host', 'state.json')), '不写指向已亡进程的状态').toBe(false)
   })
 
   it('verifyStartup 读日志文件判「未装载」——不依赖内存累积与子进程 data 事件', async () => {

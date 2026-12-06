@@ -21,6 +21,66 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { assembleRelease as assembleReleaseReal, discoverPackages } from './package-release.mjs'
 
+/** 壳进程可执行名集合（fix-7——启动链中的包装壳只穿透不匹配，其子代继续探查） */
+const SHELL_PROC_TOKENS = new Set(['cmd.exe', 'conhost.exe', 'powershell.exe', 'pwsh.exe'])
+
+/** 进程行壳判定键：优先枚举名，缺席时自命令行首 token 取 basename
+ * @param {{ name: string, commandLine: string }} proc 进程快照行
+ * @returns {string} 小写可执行名
+ */
+function shellTokenOf(proc) {
+  if (proc.name !== '') return basename(proc.name).toLowerCase()
+  const m = proc.commandLine.startsWith('"') ? /^"([^"]+)"/.exec(proc.commandLine) : /^(\S+)/.exec(proc.commandLine)
+  return basename(m?.[1] ?? '').toLowerCase()
+}
+
+/**
+ * Win32 直系子进程快照：`Get-CimInstance Win32_Process -Filter "ParentProcessId=<pid>"`
+ * 以 JSON 回读（命令行可含任意分隔符，不用文本列切分）。命令行缺席（权限/已退）记空串。
+ *
+ * @param {typeof nodeSpawnSync} spawnSync 注入同步子进程通道
+ * @param {number} pid 父进程号
+ * @returns {{ pid: number, name: string, commandLine: string }[]}
+ */
+function childProcessesWin32(spawnSync, pid) {
+  const res = spawnSync(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)}" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`],
+    { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
+  )
+  if (res.status !== 0) return []
+  try {
+    const parsed = /** @type {any} */ (JSON.parse(String(res.stdout ?? '[]')))
+    const rows = Array.isArray(parsed) ? parsed : [parsed]
+    return rows
+      .filter((r) => r !== null && typeof r === 'object' && Number.isFinite(Number(r.ProcessId)))
+      .map((r) => ({ pid: Number(r.ProcessId), name: String(r.Name ?? ''), commandLine: String(r.CommandLine ?? '') }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * POSIX 直系子进程快照：`ps -o pid= --ppid <pid>` 取子 pid，逐个 `ps -p <pid> -o command=`
+ * 回读命令行（name 面缺省为空串，壳判定走命令行首 token）。
+ *
+ * @param {typeof nodeSpawnSync} spawnSync 注入同步子进程通道
+ * @param {number} pid 父进程号
+ * @returns {{ pid: number, name: string, commandLine: string }[]}
+ */
+function childProcessesPosix(spawnSync, pid) {
+  const res = spawnSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+  if (res.status !== 0) return []
+  const pids = String(res.stdout ?? '')
+    .split(/\s+/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
+  return pids.map((childPid) => {
+    const cmd = spawnSync('ps', ['-p', String(childPid), '-o', 'command='], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+    return { pid: childPid, name: '', commandLine: cmd.status === 0 ? String(cmd.stdout ?? '').trim() : '' }
+  })
+}
+
 /**
  * 编排层 / 新增积木的注入依赖（architecture.md §2——CLI 入口组装一次，测试侧注入替身）。
  *
@@ -33,6 +93,7 @@ import { assembleRelease as assembleReleaseReal, discoverPackages } from './pack
  * @property {() => number} now 时钟（毫秒）——锁 deadline、校验窗 deadline
  * @property {(ms: number) => Promise<void>} sleep 有界等待轮询节拍
  * @property {(pid: number) => boolean} pidAlive 进程存活探针
+ * @property {(pid: number) => { pid: number, name: string, commandLine: string }[]} childProcesses 直系子进程快照（fix-7——长命宿主后代解析）
  * @property {number} pid 本进程号（锁 token 组成）
  * @property {NodeJS.Platform} platform 运行平台
  * @property {typeof nodeHomedir} homedir 用户目录读面
@@ -229,6 +290,7 @@ const realDeps = {
       return false
     }
   },
+  childProcesses: (pid) => (process.platform === 'win32' ? childProcessesWin32(nodeSpawnSync, pid) : childProcessesPosix(nodeSpawnSync, pid)),
   pid: process.pid,
   platform: process.platform,
   homedir: nodeHomedir,
@@ -755,6 +817,36 @@ export async function killProcessTree(deps, pid) {
   while (deps.now() < deadline && deps.pidAlive(pid)) await deps.sleep(100)
 }
 
+/**
+ * 长命宿主进程定位（fix-7 缺陷 A——dsh CLI 是 Electron 启动器：拉起宿主后自身退出，
+ * state 记启动器 pid 会导致身份核销判死）。从启动器 pid 出发 breadth-first 三层（深度
+ * 上限 3），壳进程（cmd / conhost / powershell / pwsh）穿透不匹配，取第一个「存活 +
+ * 命令行含 --profile web 且含该端口」的后代。找不到返回 null——调用侧不写状态、非零退出。
+ *
+ * @param {HostDeps} deps 注入依赖（childProcesses / pidAlive 注入缝）
+ * @param {number} launcherPid 启动器进程号
+ * @param {number} port 实例端口
+ * @returns {number | null} 长命宿主 pid；无命中为 null
+ */
+export function resolveHostPid(deps, launcherPid, port) {
+  const portText = String(port)
+  let frontier = [launcherPid]
+  for (let depth = 0; depth < 3 && frontier.length > 0; depth++) {
+    /** @type {number[]} */
+    const next = []
+    for (const parentPid of frontier) {
+      for (const proc of deps.childProcesses(parentPid)) {
+        if (!deps.pidAlive(proc.pid)) continue
+        const isShell = SHELL_PROC_TOKENS.has(shellTokenOf(proc))
+        if (!isShell && proc.commandLine.includes('--profile web') && proc.commandLine.includes(portText)) return proc.pid
+        next.push(proc.pid)
+      }
+    }
+    frontier = next
+  }
+  return null
+}
+
 /** dir 是否落在 root 内（path.win32.relative 大小写不敏感；POSIX 相对前缀判定）
  * @param {string} root 根目录
  * @param {string} dir 待判目录
@@ -1218,15 +1310,28 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     const launched = launchDshWeb(deps, { bin, port, dshHome: paths.home, logFile })
     const verified = await verifyStartup(deps, { manifest, logFile, profileDir, outDir })
     if (!verified.ok) {
-      // 核销身份优先于杀进程——只停「本次启动的进程树」，等待退出，日志已同步落盘
-      if (launched.child.pid !== undefined) await killProcessTree(deps, launched.child.pid)
+      // 核销身份优先于杀进程——只停「本次启动的进程树」。停止目标优先长命宿主后代
+      // （启动器壳数秒内自退，杀已亡启动器 pid 停不掉真宿主），定位缺席回退启动器 pid
+      const victimPid = (launched.child.pid !== undefined ? resolveHostPid(deps, launched.child.pid, port) : null) ?? launched.child.pid
+      if (victimPid !== undefined) await killProcessTree(deps, victimPid)
       throw new Error(`校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}\n日志已落盘: ${logFile}`)
     }
-    // S10：提取上线行 → 写 state → 末行 JSON
+    // S10：提取上线行 → 定位长命宿主 pid（fix-7 缺陷 A——state 不记短命启动器壳）→
+    // 写 state → 末行 JSON。定位失败即非零退出，不写指向已亡进程的状态。
     let bootMatch = null
     for (const m of verified.output.matchAll(BOOT_URL_LINE)) bootMatch = m
     if (bootMatch === null) {
       throw new Error(`上线行解析缺席（输出已收敛但无 dsh web 上线行）\n日志已落盘: ${logFile}`)
+    }
+    if (launched.child.pid === undefined) {
+      throw new Error(`启动子进程无 pid（spawn 替身/异常形态）——无法定位长命宿主，不写状态\n日志已落盘: ${logFile}`)
+    }
+    const hostPid = resolveHostPid(deps, launched.child.pid, port)
+    if (hostPid === null) {
+      throw new Error(
+        `长命宿主进程定位失败：启动器 pid ${String(launched.child.pid)} 三代内无「存活且命令行含 --profile web 与端口 ${String(port)}」的后代——` +
+          `不写状态（state 不指向短命启动器壳）\n日志已落盘: ${logFile}`,
+      )
     }
     /** @type {Record<string, { packed: string, loaded: string }>} */
     const versions = {}
@@ -1238,7 +1343,7 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       }
     }
     state = {
-      pid: /** @type {number} */ (launched.child.pid),
+      pid: hostPid,
       port,
       token: /** @type {string} */ (bootMatch[3]),
       contentHash: hash,

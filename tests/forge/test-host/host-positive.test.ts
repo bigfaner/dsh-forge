@@ -6,7 +6,7 @@
 // 映射：一.1/2/3/6/7/11–15/18（step1）、一.16/二.1/2（step2）、二.5/12（step3）、
 // 二.8/10/11（step4）、二.13（step5）、一.10（reclone）。
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   HOME_DIR,
@@ -44,6 +44,8 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
   let sourceHomeSnapshot: SourceHomeSnapshot | null = null
   let releaseSnapshot: TreeSnapshot = emptySnapshot()
   let sourceHome: string | null = null
+  /** 安装前隔离 profile dependencies 键集（克隆源即安装前面——remove 在场过滤的判据面） */
+  let preInstallDepKeys: string[] = []
 
   beforeAll(
     async () => {
@@ -53,6 +55,11 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       rmSync(HOME_DIR, { recursive: true, force: true })
       rmSync(STATE_FILE, { force: true })
       sourceHome = resolveTestSourceHome()
+      if (sourceHome !== null) {
+        preInstallDepKeys = Object.keys(
+          (JSON.parse(readFileSync(join(sourceHome, 'profiles', 'web', 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }).dependencies ?? {},
+        )
+      }
       // 二-15（fix-6）：采集面 = profiles/web 清单+mtime、forge.db 主文件 mtime、顶层目录清单
       sourceHomeSnapshot = sourceHome !== null ? snapshotSourceHome(sourceHome) : null
       releaseSnapshot = snapshotTree(join(WORKTREE_ROOT, 'release'))
@@ -104,14 +111,17 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
   )
 
   it(
-    'step1：安装账——六 remove 后一 add（file: 指向出包 bundle）+ 启动账 argv/env（一.11/12/18）',
+    'step1：安装账——在场六包条目逐个 remove + 一 add（file: 指向出包 bundle）+ 启动账 argv/env（一.11/12/18）',
     () => {
       const account = readLatestAccount()
       const pluginLines = account.filter((l) => l.argv[0] === 'plugin')
       const removes = pluginLines.filter((l) => l.argv[1] === 'remove')
       const adds = pluginLines.filter((l) => l.argv[1] === 'add')
-      expect(pluginLines.length, '安装账恰七条 plugin 命令（六 remove + 一 add）').toBe(7)
-      expect(removes.map((l) => l.argv[3]), 'remove 六包条目').toEqual([...SIX_PKGS])
+      // 一.12（fix-7 缺陷 B-1）：spec 原文 = 移除隔离 profile 内「既有的」六包条目——
+      // 干净克隆的 profile 只在场其源 dependencies 所含条目，remove 集合 = 在场 ∩ 六包
+      const presentSix = SIX_PKGS.filter((pkg) => preInstallDepKeys.includes(pkg))
+      expect(removes.map((l) => l.argv[3]), 'remove = 安装前 dependencies 内在场的六包条目').toEqual([...presentSix])
+      expect(pluginLines.length, '安装账恰 = remove 数 + 一 add').toBe(presentSix.length + 1)
       expect(adds.length, 'add 恰一条').toBe(1)
       expect(adds[0]!.argv[4], 'add 以 file: 前缀指向出包 bundle').toMatch(/^file:/)
       expect(adds[0]!.argv[4]!.slice('file:'.length), 'add 源指向本 up 的 out 目录').toBe(join(firstUp!.outDir, 'bundle'))
@@ -133,10 +143,14 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
         dependencies?: Record<string, string>
       }
       const forgeEntries = Object.entries(pkgJson.dependencies ?? {}).filter(([k]) => k.startsWith('@dsh-forge'))
-      expect(forgeEntries.length, '@dsh-forge file: 条目在场').toBeGreaterThanOrEqual(6)
+      // 一.13（fix-7 缺陷 B-2）：spec 原文 = 不含指向 out/ 以外的 @dsh-forge file: 条目——
+      // 直接条目只有 forge 一条（五件经 forge 的 file:./members/<pkg> 间接引入），判据 =
+      // 至少一条在场且无一条指向出包目录之外
+      expect(forgeEntries.length, '@dsh-forge file: 条目在场（至少一条）').toBeGreaterThanOrEqual(1)
       for (const [name, spec] of forgeEntries) {
         expect(spec.startsWith('file:'), `条目 ${name} 为 file:`).toBe(true)
-        expect(spec.slice('file:'.length), `条目 ${name} 指向出包目录内`).toBe(join(firstUp!.outDir, 'bundle'))
+        const target = resolve(PROFILE_DIR, spec.slice('file:'.length))
+        expect(target.startsWith(firstUp!.outDir), `条目 ${name} 指向出包目录内（无一条在外）`).toBe(true)
       }
       for (const pkg of SIX_PKGS) {
         const short = pkg.slice('@dsh-forge/'.length)
@@ -233,7 +247,10 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       const res = runCli(['status'])
       expect(res.code, `status 退出 0\n${res.stderr.slice(-800)}`).toBe(0)
       const last = res.stdout.split(/\r?\n/).filter((l) => l.trim() !== '').at(-1)
-      expect(last, '恰为 {"running": false}').toBe('{"running": false}')
+      // 二.13（fix-7 缺陷 B-3）：spec 文中空格只是排版——工具输出紧凑 JSON，判据 = 解析
+      // 后 deep-equal {"running": false}
+      expect(last, '末行 JSON 在场').toBeDefined()
+      expect(JSON.parse(last!) as unknown, '恰为 {"running": false}（解析后 deep-equal）').toEqual({ running: false })
     },
     60_000,
   )
