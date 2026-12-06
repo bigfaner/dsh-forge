@@ -3,6 +3,7 @@
 // exports（提示词是插件内部事实）；渲染函数设计为「md 文本 + 运行期事实」纯函数，
 // 本模块常量只做薄接线。
 import testDiscipline from "../../prompts/test-discipline.md";
+import loopStatic from "../../prompts/loop-static.md";
 import loopRunning from "../../prompts/loop-running.md";
 import loopBlockedSingle from "../../prompts/loop-blocked-single.md";
 import loopPausedTask from "../../prompts/loop-paused-task.md";
@@ -12,6 +13,7 @@ import loopTimeout from "../../prompts/loop-timeout.md";
 import loopHalt from "../../prompts/loop-halt.md";
 
 export const TEST_DISCIPLINE_MD = testDiscipline;
+export const LOOP_STATIC_MD = loopStatic;
 export const LOOP_RUNNING_MD = loopRunning;
 export const LOOP_BLOCKED_SINGLE_MD = loopBlockedSingle;
 export const LOOP_PAUSED_TASK_MD = loopPausedTask;
