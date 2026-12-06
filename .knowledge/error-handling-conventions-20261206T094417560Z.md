@@ -1,0 +1,47 @@
+---
+title: 错误处理约定
+summary: |-
+  >-
+    typed error 契约全链：82 错误码 lib/api/src/errors.ts 单源 → RPC 内信封序列化 → UI 按 code 映射（未映射码通用兜底，永无裸 code 泄漏）；关键异常降级记账（app_key_logs 仅记关键一致性事件、中央/工作区双 scope 分库落位）；git 只读查询白名单纪律；tool 返回面 formatOk/formatErr 双友好文本与 fail-loud 分治。
+keywords:
+  - error
+  - error-code
+  - rpc
+  - 降级
+  - key-logs
+id: error-handling-conventions
+status: unconfirmed
+version_ts: '2026-12-06T09:44:17.560Z'
+updated: '2026-12-06T09:44:17.560Z'
+type: conventions
+supersedes: '2026-11-05T14:41:09.706Z'
+---
+# 错误处理约定
+
+> typed error 契约 → RPC 序列化 → UI 映射；关键异常降级记账、永不抛断用户流程。正本 = docs/conventions/error-handling.md。
+
+## 错误契约与传播
+
+### TECH-error-001: typed error 契约与传播策略
+
+**Requirement**: 能力面/服务层抛 typed error（错误码定义于 `lib/api/src/errors.ts`，现值 82 码 = P1 六码 + M2 十五码 + M3 二码（`ERR_TEST_EVIDENCE_REQUIRED` / `ERR_SPAWN_FAILED`）+ 后续迭代扩池五十九码（bug 域、锁定面、取证声明、spec 域等——全集以 ERROR_CODES 为准）；新增错误码 = 唯一源同步）→ RPC 边界序列化为 RpcErrorPayload（`{ code, message, data }` 带内信封）→ UI 按 code 映射状态（空态/错误条/横幅；疑似移动 → 错误条 + 手工指引留场，库不可用 → 工作区隔离态；**未映射码 → 通用错误条兜底——永无裸 code 泄漏**）；补偿、对账与召回的关键异常永不抛断用户流程——降级为 app_key_logs 关键日志 + 对账提示；非法转移复用 `ERR_INVALID_TRANSITION`；开库/迁移失败永不抛断用户流程；dsh 面异常原样透传；tool 返回面双友好文本见 TECH-error-004。
+
+## 关键日志纪律
+
+### TECH-error-002: app_key_logs 关键日志纪律
+
+**Requirement**: 仅记关键一致性事件（异常/失败/自动修复/孤儿发现），成功路径一律不记；level 仅 warn/error；scope 取记账域——中央库四值（compensation / reconcile / index / recall）+ 工作区库两值（tasks / workspace——随库自带，写中央必炸，故分库落位）；单事件单条——处置结果并入同条 `data_json`；写仅经 db/ 句柄 prepared statement。
+
+## 外部命令降级
+
+### TECH-error-003: git 可选依赖与只读查询纪律
+
+**Requirement**: git = 可选环境依赖（ENOENT 与失败同路静默回退记录语；submit 质量门不含 git；executor 遇 git 缺席走 submitTask result=blocked，fix 链承接）；git 只读查询 = execFile('git', [白名单子命令]) 恒数组参、禁 shell 字符串拼接、timeout 2s（白名单 = show / diff-tree）。
+
+## tool 返回面
+
+### TECH-error-004: tool 返回面 formatOk/formatErr 双友好文本
+
+**Requirement**: 所有 forge tool 返回双友好格式化文本——成功首行 `✓ <动词结果>` + 键值行；失败首行 `✗ <code>` + 人话 + 违规清单逐行；判别口径 = code ∈ ERROR_CODES；无 code 的意外错误不吞——原样重抛保持 fail-loud；RPC/桥 typed error 信封照旧。
+
+> 注：旧文 `contracts/errors.ts` / `packages/core/src/forge/key-logs.ts` / `packages/plugin-forge/src/tools/format.ts` 落点已随 packages/ 退役改指 `lib/api/src/errors.ts` 与各插件包现址。
