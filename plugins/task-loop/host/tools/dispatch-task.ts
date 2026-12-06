@@ -95,9 +95,10 @@ export type DispatchLoopResult =
 
 /** 等待处理状态段全文（认领响应携带——共用渲染入口 renderLoopGuidance 单点（2.1）：登记与
  *  相位直传、不按登记册反查；尖括号净化闸门与抛错兜底同径，与下一回合注入逐字同文。
- *  单登记视图不再喂入——入口直接吃该登记） */
+ *  单登记视图不再喂入——入口直接吃该登记。编排链读缝与通知径 / task_stats 径同参：
+ *  extras 现查直传（bug d9ec555a——认领支与已归属触碰支此前漏传，编排行缺席） */
 function renderAwaitingSection(record: LoopRecord, deps: DispatchTaskToolDeps): string {
-  return renderLoopGuidance(record, "awaiting", undefined, deps.loop.diag);
+  return renderLoopGuidance(record, "awaiting", chainHintExtrasOf(deps, record.source.slug), deps.loop.diag);
 }
 
 /** 编排链提示 extras（挂起摘要径——读缝现查投影传入；缺席 = 无未结束编排，零追加） */

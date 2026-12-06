@@ -16,7 +16,7 @@ import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import { createTaskStatsTool } from "../../host/tools/task-stats.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
 import type { StateSectionExtras } from "../../host/loop/injection.js";
-import { renderLoopGuidance, type LoopGuidancePhase } from "../../host/loop/injection.js";
+import { renderLoopGuidance, type ChainHint, type LoopGuidancePhase } from "../../host/loop/injection.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import type { LoopEscalation } from "../../host/loop/driver-face.js";
 import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
@@ -315,6 +315,98 @@ describe("行为面：同一登记读数下三径指引逐字相等（挂起三�
 
       // 只读径：task_stats 循环清单
       expect(await taskStatsGuidanceOf(fixture.record, fixture.phase as "suspended" | "awaiting")).toBe(direct);
+    });
+  }
+});
+
+// ── 编排链读缝对账（bug d9ec555a 收口——等待处理径两支漏传 chainHint extras）──────
+// chainHintOf 注入编排链读数后，等待处理登记下通知 / dispatch_task（认领支 + 已归属
+// 触碰支）/ task_stats 三径指引均含编排行，且逐字相同（spec.md:70 三处渲染读缝相同）。
+
+const CHAIN_HINT: ChainHint = { chainId: "c1c0ffee-0000-4000-8000-000000000001", position: 2, nextSlug: "next-node-slug" };
+
+/** 各径同款 chainHintOf 读缝（按容器 slug 现查——三径注入同一函数） */
+const chainHintOf = (slug: string): ChainHint | undefined => (slug === SLUG ? CHAIN_HINT : undefined);
+
+/** 通知径（tool-family.ts 装配同款绑定）：guidanceOf 内现查 chainHintOf 再传共用入口 */
+async function narratorGuidanceWithChainOf(fixture: GuidanceFixture): Promise<string> {
+  let captured = "";
+  const narrator = createNarrator({
+    channel: { send: async (_sessionId: string, text: string) => { captured = text; } },
+    guidanceOf: (record, phase) => {
+      const loopRecord = record as LoopRecord;
+      const hint = chainHintOf(loopRecord.source.slug);
+      return renderLoopGuidance(loopRecord, phase, hint !== undefined ? { chainHint: hint } : undefined);
+    },
+  });
+  await narrator.followup("sess-1", "同源样例摘要", undefined, undefined, { record: fixture.record, phase: fixture.phase as "suspended" | "awaiting" });
+  return captured;
+}
+
+/** dispatch_task 等待处理径：variant = "claim"（非归属首触认领）/ "touch"（已归属不带 resume 触碰） */
+async function dispatchAwaitingGuidanceOf(
+  record: LoopRecord,
+  registry: LoopAwaitingRegistry,
+  variant: "claim" | "touch",
+): Promise<string> {
+  const driver = {
+    start: async () => ({ ok: true, loopId: "loop-new" }),
+  } as unknown as LoopDriver;
+  const tool = createDispatchTaskTool({
+    verbDeps: {} as never,
+    resolveProjectKey: () => "pk",
+    loop: { driver, registry },
+    chainHintOf,
+  });
+  const sessionId = variant === "claim" ? "claimer" : "owner";
+  const args = variant === "claim" ? { slug: SLUG } : { slug: SLUG };
+  const result = (await tool.execute(args, { sessionId } as TaskToolExecFace)) as { kind: string; section?: string };
+  expect(result.kind).toBe("claimed");
+  return result.section!;
+}
+
+/** task_stats 径：chainHintOf 注入同款读缝 */
+async function taskStatsGuidanceWithChainOf(record: LoopRecord): Promise<string> {
+  const registry = createLoopRegistry();
+  registry.awaitHandling(record);
+  h ??= createTasksHarness();
+  const tool = createTaskStatsTool({
+    verbDeps: h.verbDeps,
+    resolveProjectKey: () => h.projectKey,
+    registry,
+    chainHintOf,
+  });
+  const result = (await tool.execute({}, {} as TaskToolExecFace)) as { loops: { slug: string; guidance: string }[] };
+  expect(result.loops).toHaveLength(1);
+  return result.loops[0]!.guidance;
+}
+
+describe("编排链读缝对账（bug d9ec555a）：chainHintOf 注入下等待处理三径指引逐字相等", () => {
+  // S4 全部完成体含「编排行」占位（chainHint 在场才追加）；S5/S6 场景体无该占位，
+  // chainHint 零追加——对账只在占位在场的场景有意义
+  for (const { label, build } of FIXTURES.filter((f) => f.label.includes("S4"))) {
+    it(`${label}：编排行在场，认领支 / 已归属触碰支与通知径、task_stats 径逐字相同`, async () => {
+      const { record } = build();
+      const direct = renderLoopGuidance(record, "awaiting", { chainHint: CHAIN_HINT });
+      expect(direct).toContain("- 编排：本容器属于自动编排链");
+
+      // 通知径（tool-family.ts 装配同款 guidanceOf 绑定）
+      const message = await narratorGuidanceWithChainOf(build());
+      const suffix = `\n\n${GUIDANCE_BLOCK_HEADER}\n\n${direct}`;
+      expect(message.endsWith(suffix), "narrator 消息的指引块与编排链直调不同文").toBe(true);
+
+      // dispatch_task 认领支（非归属首触）
+      const claimRegistry = createLoopRegistry();
+      claimRegistry.awaitHandling(build().record);
+      expect(await dispatchAwaitingGuidanceOf(record, claimRegistry, "claim")).toBe(direct);
+
+      // dispatch_task 已归属触碰支（owner 不带 resume）
+      const touchRegistry = createLoopRegistry();
+      touchRegistry.awaitHandling(build().record);
+      expect(await dispatchAwaitingGuidanceOf(record, touchRegistry, "touch")).toBe(direct);
+
+      // task_stats 循环清单径
+      expect(await taskStatsGuidanceWithChainOf(build().record)).toBe(direct);
     });
   }
 });
