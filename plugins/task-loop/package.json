@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/task-loop",
-  "version": "0.65.1",
+  "version": "0.65.2",
   "private": true,
   "type": "module",
   "description": "任务环：把提案拆解成任务清单，自动派发执行、结算验收，全程留痕可追踪。",
@@ -68,6 +68,7 @@
     "@dsh-forge/lib-db": "workspace:*",
     "@dsh-forge/lib-diag": "workspace:*",
     "@dsh-forge/lib-path": "workspace:*",
+    "@dsh-forge/lib-status-machine": "workspace:*",
     "@dsh-forge/lib-ui": "workspace:*",
     "@dsh-forge/lib-util": "workspace:*",
     "@types/node": "24.19.0",

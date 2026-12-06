@@ -1,7 +1,11 @@
-// 任务状态机 transitionTargets——唯一目标态计算源（core forge/tasks/state-machine.ts 直迁——
-// plugin-task-loop 1.7 内联）。Hard Rule：UI 菜单（taskDetail.allowedTransitions → 转移对话框
-// 选项集）与服务端校验（transitionTask 先验 toStatus ∈ transitionTargets(current,'human)）共用
-// 本纯函数，禁复制第二实现（零漂移）。定位铁律：纯函数禁 IO。
+// 任务状态机 transitionTargets——唯一目标态计算源（原 core forge/tasks/state-machine.ts 直迁，
+// plugin-task-loop 1.7 内联；本版边表改经 @dsh-forge/lib-status-machine defineStateMachine 声明，
+// 与 spec 域四台机器同载体——边表数据化，悬空 target 构建期 fail-fast）。Hard Rule：UI 菜单
+// （taskDetail.allowedTransitions → 转移对话框选项集）与服务端校验（transitionTask 先验
+// toStatus ∈ transitionTargets(current,'human)）共用本纯函数，禁复制第二实现（零漂移）。
+// 定位铁律：纯函数禁 IO。
+import { defineStateMachine } from "@dsh-forge/lib-status-machine";
+import type { StateMachineConfig } from "@dsh-forge/lib-status-machine";
 import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
 import { InvalidTransitionError, type TransitionFace } from "./errors.js";
 
@@ -18,16 +22,26 @@ export type { TransitionFace };
  * - suspended → pending（resume 序批量恢复——「仅 resume 时点触发」守卫由调用方承担）
  * - completed / skipped / rejected：无出边（agent 面不可达）
  */
-export const AGENT_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
-  pending: ["in_progress"],
-  in_progress: ["completed", "blocked", "interrupted"],
-  blocked: ["completed", "in_progress", "pending"],
-  suspended: ["pending"],
-  interrupted: ["in_progress"],
-  completed: [],
-  skipped: [],
-  rejected: [],
+const AGENT_STATES: StateMachineConfig<TaskStatus> = {
+  initial: "pending",
+  states: {
+    pending: { targets: ["in_progress"] },
+    in_progress: { targets: ["completed", "blocked", "interrupted"] },
+    blocked: { targets: ["completed", "in_progress", "pending"] },
+    interrupted: { targets: ["in_progress"] },
+    suspended: { targets: ["pending"] },
+    completed: { targets: [] },
+    skipped: { targets: [] },
+    rejected: { targets: [] },
+  },
 };
+
+const agentMachine = defineStateMachine(AGENT_STATES);
+
+/** agent 面边表只读投影（逐态 targets——由 agentMachine 派生，契约测试对读锚；禁第二实现） */
+export const AGENT_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = Object.freeze(
+  Object.fromEntries(TASK_STATUSES.map((s) => [s, agentMachine.availableTransitions(s)])) as Record<TaskStatus, readonly TaskStatus[]>,
+);
 
 /**
  * 前置满足集（prerequisite ∈ {completed, skipped} ⟺ 满足；rejected 不满足——依赖路径死锁信号）。
@@ -47,16 +61,26 @@ export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = ["completed", "sk
  *   由任务 #2 接线；工具面执行点禁止绕过循环直写）
  * - completed：无出边，也不是合法目标（完成只走 submit_task）；in_progress 不是合法目标
  */
-export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
-  pending: ["suspended", "blocked", "skipped", "rejected"],
-  in_progress: ["suspended", "interrupted"],
-  blocked: ["pending", "skipped", "rejected"],
-  suspended: ["pending", "skipped", "rejected"],
-  interrupted: ["pending", "suspended", "skipped", "rejected"],
-  completed: [],
-  skipped: ["pending", "rejected"],
-  rejected: ["pending"],
+const TOOL_STATES: StateMachineConfig<TaskStatus> = {
+  initial: "pending",
+  states: {
+    pending: { targets: ["suspended", "blocked", "skipped", "rejected"] },
+    in_progress: { targets: ["suspended", "interrupted"] },
+    blocked: { targets: ["pending", "skipped", "rejected"] },
+    interrupted: { targets: ["pending", "suspended", "skipped", "rejected"] },
+    suspended: { targets: ["pending", "skipped", "rejected"] },
+    completed: { targets: [] },
+    skipped: { targets: ["pending", "rejected"] },
+    rejected: { targets: ["pending"] },
+  },
 };
+
+const toolMachine = defineStateMachine(TOOL_STATES);
+
+/** tool 面边表只读投影（逐态 targets——由 toolMachine 派生，契约测试对读锚；禁第二实现） */
+export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = Object.freeze(
+  Object.fromEntries(TASK_STATUSES.map((s) => [s, toolMachine.availableTransitions(s)])) as Record<TaskStatus, readonly TaskStatus[]>,
+);
 
 /**
  * 目标态计算：
@@ -66,14 +90,16 @@ export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskSt
  * 返回全新数组（纯函数——调用方改写不污染矩阵与后续计算）。
  */
 export function transitionTargets(current: TaskStatus, face: TransitionFace): TaskStatus[] {
-  if (face === "agent") return [...AGENT_TRANSITION_MATRIX[current]];
-  if (face === "tool") return [...TOOL_TRANSITION_MATRIX[current]];
+  // 展开复制：机器 targets 为冻结共享实例——沿用「返回全新数组，调用方改写不污染」契约
+  if (face === "agent") return [...agentMachine.availableTransitions(current)];
+  if (face === "tool") return [...toolMachine.availableTransitions(current)];
   return TASK_STATUSES.filter((s) => s !== current);
 }
 
 /**
  * 提前校验拒绝面（三形归一）：to ∉ transitionTargets(current, face) → ERR_INVALID_TRANSITION。
- * 消费侧：transitionTask 先验（human）/ submitTask·claimTask 转移边（agent）。
+ * 消费侧：transitionTask 先验（human/tool）、submitTask·claimTask 等动词转移边（agent）。
+ * 库 canTransition 只回答合法性；域错误（code + data.allowed）仍由本域抛出。
  */
 export function assertTransitionAllowed(current: TaskStatus, to: TaskStatus, face: TransitionFace): void {
   const allowed = transitionTargets(current, face);
