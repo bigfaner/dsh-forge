@@ -31,4 +31,4 @@ flowchart LR
 3. **超时上界**：grant 必须带超时（10s 级）fail-soft，不得无上界 await 在关键路径（会话编排/发送链路）上。
 4. **范围收敛**：预防性批量授权只针对确有归属链缺口的目标（如 `git worktree add` 产物）；不对用户自建目录链（项目根/主行）做。
 
-正本实现参考：`apps/host/src/ipc/worktree-rpc.ts`（`defaultEnsureDirAcl` / `create()` 预铸）。
+正本实现参考：`plugins/project/host/worktrees/`（dir 授权预铸——幂等短路 + 超时上界在 `git worktree add` 产物落盘前执行）。

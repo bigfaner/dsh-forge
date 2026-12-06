@@ -10,7 +10,7 @@
 - 需要能力时先核销官方同语义机械（ctx 服务键/事件/slot/loader/plugin-manager 等），有则复用；候选机制须读源码弄懂声明方式、生命周期、持久化/失效与并发语义后才能裁定——判定「官方没有」须以穷尽读懂为前提；确需自建须在提案/技术设计记录「官方缺什么、为何不自建进官方」。装配缝合优先走官方缝（cordis inject 服务键、官方 loader、plugin-manager 安装通道），不发明平行注入机制。正本见 `docs/conventions/reuse-official-mechanisms.md`。
 
 ### 1.3 插件可移植性
-- **装配缝归属插件域**：插件包（`packages/plugins/*` 与根级 `plugins/*`，如 git-worktree、task-loop）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
+- **装配缝归属插件域**：插件包（根级 `plugins/*`，如 git-worktree、task-loop）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
 - **plugins 只依赖 lib，不依赖 packages（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰 `packages/*` 的实现、契约或基元——契约与基元归 lib，插件才可能脱离 dsh-forge 的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经文件级基线只减不增，缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
   - **例外**：行尾 `// raw-import` 豁免须在执行记录说明理由，且不得用于「契约/基元改走 lib」这类本该修依赖边的事——豁免只给真正的过渡期兼容，不给绕路。
   - **新增插件姿势**：依赖只写 `@dsh-forge/lib-*` 子路径 + 官方 `@deepseek-ai/*` + peer cordis；跨插件协作走 ctx 服务键（`EXPERTS_SERVICE_KEY` 先例），不走 import 另一插件。
@@ -38,9 +38,8 @@
 - **`.forge/tmp/test-host/` 子树豁免于「用完即清」**：实例状态、隔离 home 与出包在此保留；清理前必须先 `down`。
 - **出包或取证前先检索知识库里的同象预测**（已知坑与判例已沉淀为条目）；**失败必须保留完整错误输出再归因，不按偶发重跑**。
 - **被测对象 = 最新打包版本**：安装后 **manifest 版本双校验**（manifest + 服务面 bundle 特有标记）才采证据——版本不符立即停，不采任何取证。
-- **junction/dist 直载形态一律不作验收证据**：Desktop harness 客户端束服务面按安装世代快照服务，profile maintenance 在启动期把 junction 回写安装生成目录——junction 重指不达服务面（判例 2026-11-13：三轮取证误测陈旧 0.15.0 后经抓包定谳）；dev 宿主（dsh-forge-dev）只作开发期冒烟，其取证不作为验收依据。
 - **取证顺序纪律**：先廉价校验装载版本（分钟级），再做大取证——避免全面取证后才发现被测物不对的整轮浪费。
-- **侵入操作边界**：宿主带 CDP 调试端口重启、插件重装/卸载属侵入操作，重启前 `Get-Process` 回显核对目标进程清单（§2 进程名纪律），完成后恢复原状（无调试端口重启回去、偏好零改动、旧 generation 不删）。
+- **侵入操作边界**：宿主带 CDP 调试端口重启、插件重装/卸载属侵入操作，重启前 `Get-Process` 回显核对目标进程清单，完成后恢复原状（无调试端口重启回去、偏好零改动、旧 generation 不删）。
 
 ### 1.9 知识条目与正本文档同步
 - **`docs/` 正本文档改版时，同步更新对应知识条目**（`.knowledge/` 同名 id）：知识条目为自含全文形态，正本改版后条目不同步即静默过时——新增/修订/废止正本规则的同一提交内，同步 knowledge_write（version_of 链前进）或 supersede 收敛对应条目；无法同步时在提交说明中声明欠账与补齐时点。
@@ -64,15 +63,13 @@
 - **任何原生内存崩溃先查 commit charge 再定位进程**：症状族（exit 3221226505 / heap OOM / PowerShell 0x800705AF）在 commit ≥ 95% limit 时是环境级耗尽，崩在哪个进程纯看运气——对具体进程做配方排查即误诊。诊断命令与清理流程正本见 `docs/conventions/windows-commit-exhaustion.md`。根治已落地：worker 任意终态经进程树 Job Object 整树回收（`plugins/task-loop/host/spawn/job-tree.ts`）；pagefile 扩容记录暂缓（用户裁决：记录不实施）。
 - **对目录做可继承 ACE 授权（icacls /grant (OI)(CI)）必须预铸时序 + 幂等短路 + 超时上界**：可继承 ACE 写入触发 NTFS 全子树物化传播——满树分钟级独占 1 核，空目录毫秒级；先建空目录授权再填充内容则文件出生即继承、零回溯成本。判例 bug f9a23367（曾阻塞会话发送链路）。正本见 `docs/conventions/ntfs-acl-grant-timing.md`。
 - **CDP 调试脚本统一放 `cdp/` 目录**（真机取证/驱动 renderer 的 eval、截图、探测脚本等），不散落 `.forge/tmp` 等临时位置；过程产物（截图、解压转储）不进 git（§5.2）。
-- **进程名区分（dev 清理/重启防误伤安装包）**：安装包形态的宿主进程名为 `dsh-forge`，dev 形态为 `dsh-forge-dev`。清理/重启 dev 实例的**全流程**（杀进程、启动、验证）都只允许作用于 `dsh-forge-dev`——过滤条件必须精确匹配（`Get-Process dsh-forge-dev` / `-like 'dsh-forge-dev*'`），**禁用 `dsh-forge*` 前缀通配与裸 `Stop-Process -Name dsh-forge`**（通配会同时命中安装包进程；判例 2026-10-31：清理 dev 孤儿进程时误用 `dsh-forge*` 全量 Stop-Process，幸被中断未遂）。杀进程前先 `Get-Process` 回显目标清单核对，再执行；dev 重启完成后回显确认安装包 `dsh-forge` 进程仍在、未受影响。
-- **dev 宿主经 profile.dev junction 装载插件——junction 绑定的是目录，不是分支**：`apps/host/profile.dev/node_modules/@dsh-forge/<pkg>` 用 Windows junction 链接包源（dev 态零拷贝即时生效），junction 指谁就读谁、目标停在旧分支/旧 worktree 不报错。**worktree 合回 main 后必须把指向该 worktree 的 junction 改指 main 检出**，否则 dev 实例永远装载旧产物——症状（改源码/提交/重启 dev 均「UI 不变」）与 Git/构建层无关，极易误诊。判例 2026-10-27：expert-squad junction 残留指向 expert-squad worktree，五次「提交到 main 但 dev 界面无变化」实为装载面读旧检出。诊断口诀：`Get-Item profile.dev\node_modules\@dsh-forge\<pkg>` 看 `Target`；修正 = `rmdir` 旧 junction + `New-Item -ItemType Junction -Target <main 检出包路径>`。
 - **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`（含 `cmd /k`、`ComSpec`）；确需 shell 包装时（pnpm/npm 的 `.cmd` 垫片解析等），同一调用必须带 `windowsHide: true`——Windows 上 shell 包装即 `cmd.exe /d /s /c`，不隐藏即弹出可见控制台窗口，长命令就是常驻黑窗。机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。**凡从 `node:child_process` 导入的启动调用（含 `as` 改名）一律带 `windowsHide: true`**——无控制台的父进程（宿主主进程）裸启任何控制台程序都会新建一个带窗口的控制台宿主，与是否包壳无关；存量经 `lints/lint-shell-spawn.baseline.json` 文件级基线只减不增，测试与 e2e 目录不在该规则范围。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
 - **agent 与 worker 下发的命令一律直接调 node 入口，不经 `pnpm` / `npx`**（用户裁决 2026-11-29）：Windows 上 pnpm 每执行一个脚本起两层 cmd（启动器 + 脚本壳），无控制台的父进程下每层弹一个可见窗口——实测经 pnpm 跑两步弹 4 个窗口，直接调 node 为 0。质量门入口见 §4 表；其它命令同理，取包内入口直调（如 `node node_modules/typescript/bin/tsc`、`node node_modules/vitest/vitest.mjs`、各包 `scripts/*.mjs`）。安装依赖（`pnpm install`）不在此限。
 
 ## 3. UI 与设计
 
 ### 3.1 官方对齐
-- **完全对齐官方 dsh 逻辑，尽量复用官方组件**：本项目自建 host 与 UI 层，组合官方组件需要写的**胶水代码**（装配、透传、状态缝合）是允许且预期的交付物；但**不自行编写组件**——官方已有同语义组件/机械（Modal、Switch、dialog 形态、配对/认证流程等）一律复用官方件，产品层只做组合与注入。
+- **完全对齐官方 dsh 逻辑，尽量复用官方组件**：插件 UI 层组合官方组件需要写的**胶水代码**（装配、透传、状态缝合）是允许且预期的交付物；但**不自行编写组件**——官方已有同语义组件/机械（Modal、Switch、dialog 形态、配对/认证流程等）一律复用官方件，产品层只做组合与注入。
 - 对齐判据 = 官方实机形态逐位对照（布局、交互词汇、状态语义、刷新/超时机制），不是「语义近似」；走查取证截图归档 `.forge/docs/proposals/<slug>/walkthrough/`（留盘不进 git）。
 
 ### 3.2 DESIGN.md
@@ -122,7 +119,7 @@
 
 ### 5.2 提交纪律
 - 提交按逻辑单元分批，指名路径 add，禁 `add -A/.` 一把梭；不夹带无关改动与过程产物。
-- **插件版本随改动同步 bump**（`plugins/*/package.json` 与 `packages/plugins/*/package.json`，semver 位）：修 bug → patch 位 +1（0.1.**x**）；功能升级/新增 → minor 位 +1（0.**x**.0）；bump 与对应改动同一提交落。先例：input-history 0.1.1（bug ce803be8 修复）。
+- **插件版本随改动同步 bump**（`plugins/*/package.json`，semver 位）：修 bug → patch 位 +1（0.1.**x**）；功能升级/新增 → minor 位 +1（0.**x**.0）；bump 与对应改动同一提交落。先例：input-history 0.1.1（bug ce803be8 修复）。
 - **全家桶 `@dsh-forge/forge` 版本递增即打版本 tag**（用户裁决 2026-11-30）：版本提交落地后，在该提交上打注解标签 `forge-v<版本号>`（如 `forge-v0.14.0`），说明写本版承载的交付；tag 与版本提交同一批完成，不等合并后才补。仓内多包并存，标签带 `forge-` 前缀以免与成员包版本混淆；成员包不打 tag。先例：`forge-v0.14.0`。
 - **全家桶 `@dsh-forge/forge` 的升版位随成员包的最大变化位**（用户裁决 2026-12-02）：`plugins/forge/package.json` dependencies 所列成员（spec、task-loop、project、knowledge、expert-squad）与基座 `lib/api` 自上一个 `forge-v*` 标签以来有版本变化时，forge 取其中最高的 semver 变化位——成员只有 patch 变化则 forge 升 patch，任一成员升了 minor 则 forge 升 minor，出现 breaking 才升 major；无成员变化不升版。对照口径：`git show forge-v<上一版>:plugins/<包>/package.json` 与当前比较。版本提交同样走 node JSON 往返并打 `forge-v` 标签。先例：`forge-v0.16.0`（spec、task-loop、project 升 minor，lib-api 0.5.2 → 0.6.0）。
 - **package.json 变更唯一正道 = node JSON 往返**（`node scripts/bump-version.mjs <目录> <新版本>`，写后自检；`pnpm build`/`pnpm dev` 前置 `scripts/check-package-json.mjs` 全仓机检）：**禁任何非 UTF-8 文本替换重写**（PowerShell Set-Content 等）——多字节截断损坏已六度复发（判例家族 eaea8cea）；bump 后跑 pin-19（`npx vitest run tests/contract/pin-19-package-json-encoding.test.ts`）。
@@ -132,19 +129,8 @@
   - 过程文件归档到 `.forge/docs/proposals/<slug>/walkthrough/` 等工作区目录即可（留在盘上、留在 git 外），在提交说明里用相对路径引用。
   - 提交只含代码、测试与文档（`.md` 台账/走查记录属文档，可提交）。
 
-
-## 6. mobile 端（apps/mobile）
-
-移动端项目架构、与 host 的交互逻辑（forge:proxy 通道 + forge-stream 镜像 + ask 桥）、核心流程（流式/折叠/ask/TODO/元信息行/文档卡）与验收流程的正本在 `docs/mobile/`，改 mobile 前必读：
-
-- **架构**：`docs/mobile/architecture.md`——目录职责、路由、两条数据通道（durable 历史重拉 + 瞬态流式直传）与渲染合帧。
-- **host 交互**：`docs/mobile/host-interaction.md`——`/remote/__rpc` 通道族与 allowlist、forge-stream 镜像事件来源、mobile-bridge 插件缝（waterfall 应答者组合期注册）与已排除路径清单、已读游标 host 单点、配对/审批/模型等其它宿主面索引。
-- **API 与加密**：`docs/mobile/api-and-crypto.md`——RPC/推送接口清单（含示例载荷）、隧道域 PSK 加密解密全过程（密钥层级/信封/签名/防重放，配流程图）。
-- **核心流程**：`docs/mobile/core-flows.md`——建会话/发送、流式与 turn 折叠、ask_user_question 全链、消息元信息行、TODO 面板、文档卡、已读/未读的当前语义（含用户裁决日期锚）。
-- **验收**：`docs/mobile/acceptance.md`——质量门序列、生效路径判据（bundle 刷新 vs host 重启 vs 仅新数据）、六条验收规则与真机 WiFi 验收程序；规则判例见 `docs/mobile/acceptance-examples.md`。
-
 ## 7. 可观测性
 
-- **各功能必须确保可观测性**：关键流程（成功里程碑与失败路径）必须经现有事件式日志系统输出诊断日志——host 侧统一走 `emitDiag(ctx, payload)`（`apps/host/src/telemetry/diag-events.ts`，官方 cordis `diag/log` 事件域，info/warn/error 三级），新增错误源 = 新增 emit 点、订阅侧零改动；不得以「异常被 fail-soft 吞掉」为由静默失败。
-- **禁直落 console（插件/包侧正本）**：宿主侧包禁止新增直落 `console.warn`/`console.error` 的诊断站点——一律经装配期注入的诊断发射面 + `DIAG_EVENT` 类型化 emit（client 束与 host main 早窗豁免）。规则表、process 进程位、兜底按级分流、正反判据与交付审计要求正本见 `docs/conventions/diagnostic-emit-discipline.md`。
+- **各功能必须确保可观测性**：关键流程（成功里程碑与失败路径）必须经现有事件式日志系统输出诊断日志——host 侧统一走 `emitDiag(ctx, payload)`（`lib/diag/src/diag.ts`，官方 cordis `diag/log` 事件域，info/warn/error 三级），新增错误源 = 新增 emit 点、订阅侧零改动；不得以「异常被 fail-soft 吞掉」为由静默失败。
+- **禁直落 console（插件/包侧正本）**：宿主侧包禁止新增直落 `console.warn`/`console.error` 的诊断站点——一律经装配期注入的诊断发射面 + `DIAG_EVENT` 类型化 emit（client 束早窗豁免）。规则表、process 进程位、兜底按级分流、正反判据与交付审计要求正本见 `docs/conventions/diagnostic-emit-discipline.md`。
 - 埋点规范：payload 就地携带可得字段（`event` 类别、`message`、`projectId`/`sessionId`/`cwd`/`traceId`），`event` 命名用功能域前缀（如 `worktree-create`、`session-bind`）；提案/设计文档中随流程写明埋点面。

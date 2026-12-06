@@ -27,9 +27,9 @@ flowchart TB
 - **钉档只发生一次**：`pinInitialPermission` 挂在 `session/created` + 插件激活时存量会话；此后用户经 UI/命令切换（`permissionPresets.set`——同一官方写路径，落 `permission/preset` 等三条事件）。
 - **缺省解析链**：`defaultPreset` 为 volatile 字段——设置 UI 持久值 > profile yaml 值 > 组合推断（`sandbox-policy.mode` 对应的表项）。
 
-## dsh-forge 装配（dev 形态）
+## dsh-forge 装配
 
-[apps/host/profile.dev/cordis.patch.yml](../../apps/host/profile.dev/cordis.patch.yml) `permission` 行（按 id 覆盖出厂同 id 行）：三档表与出厂一致 + `defaultPreset: danger-full-access`（dev 形态免确认打断）。打包形态用户层无此行 → 出厂缺省（workspace-write + ask）。
+[plugins/forge/cordis.patch.yml](../../plugins/forge/cordis.patch.yml) `permission` 行（按 id 覆盖出厂同 id 行）：三档表与出厂一致 + `defaultPreset: danger-full-access`（开发期免确认打断）。
 
 ## 两条创建路径的分支差（装配面必须知道的坑）
 
@@ -39,7 +39,7 @@ flowchart TB
 | 官方恢复链 | — | 补 `session/end-seed` 种子边界 |
 | pin 分支 | genuinely fresh → **defaultPreset** | 已种子化 → **组合缺省**（绕过 defaultPreset） |
 
-预铸挂靠因此掉档。装配方补齐：`createWorktreeRpcService` 的 `onSessionAdopted` 锚（adopt 成功后恰一次，fail-soft）→ [apps/host/src/boot/child.ts](../../apps/host/src/boot/child.ts) 经官方 `permissionPresets.set(session, defaultPreset)`（UI 选择器同径公共 API）补钉。语义边界：
+预铸挂靠因此掉档。装配方补齐：worktree 编排服务的 `onSessionAdopted` 锚（adopt 成功后恰一次，fail-soft）经官方 `permissionPresets.set(session, defaultPreset)`（UI 选择器同径公共 API）补钉（实现 = `plugins/project/host/worktrees/`）。语义边界：
 
 - 补钉只在采纳时点一次；此后用户手切不被打扰（blank 复用径不重触发）；
 - `defaultPreset === 'custom'` 或服务缺席 = no-op；

@@ -16,8 +16,8 @@
 | 应用内插件管理器（设置 → 插件） | 打包版 `{userData}/profile`（部署机 = `<安装目录>\data\profile`） | 仅应用自身（桌面保留 profile，走同一套 `runProfilePnpm` 机器，应用自钉 pnpm） |
 
 - `--profile desktop` 一律拒绝：`profile "desktop" is managed exclusively by the Electron application`。
-- **打包版 dsh-forge 的 profile 不在 `$DSH_HOME/profiles/` 下，CLI 射程够不到**（打包版 `DSH_HOME` 另重定向到 `{userData}/dsh-home`）。裁决：**部署机一律走应用内插件管理器；dev 侧 `~/.dsh/profiles/*` 走 CLI**。
-- CLI 无全局 `dsh` 时用仓内 shim：`node apps/host/profile.install/node_modules/@deepseek-ai/dsh/lib/bin.js plugin …`。
+- **桌面版 dsh 的 profile 不在 `$DSH_HOME/profiles/` 下，CLI 射程够不到**（桌面版 `DSH_HOME` 另重定向到 `{userData}/dsh-home`）。裁决：**部署机一律走应用内插件管理器；开发机 `~/.dsh/profiles/*` 走 CLI**。
+- CLI 无全局 `dsh` 时用官方 dsh 安装树 shim：`node <官方 dsh 安装树>/node_modules/@deepseek-ai/dsh/lib/bin.js plugin …`（官方栈随安装落在 `node_modules/@deepseek-ai/*`）。
 
 ## 2. 护栏三件套（每条命令的执行语义）
 

@@ -5,7 +5,7 @@ domains: [sqlite, schema, migration, pin-test]
 
 # DB 迁移纪律与配方
 
-> SQLite schema 迁移的单一来源规范：已发布迁移禁改、改 schema 检查清单、开库守卫机制、数据迁移配方。机制实现 = `packages/core/src/db/open.ts`（openDatabase）+ 各版本线迁移序列。
+> SQLite schema 迁移的单一来源规范：已发布迁移禁改、改 schema 检查清单、开库守卫机制、数据迁移配方。机制实现 = `lib/db/src/open.ts`（openDatabase）+ 各版本线迁移序列。
 
 ## 1. 核心纪律：已发布迁移禁改语句
 
@@ -89,8 +89,8 @@ CREATE INDEX idx_t_new ON t(new_col);
 
 | 本文条目 | 代码落点 |
 |---|---|
-| 指纹守卫 / 备份 / defer_foreign_keys / 守卫执行 | `packages/core/src/db/open.ts` |
-| `Migration` 语句与守卫类型、中央序列 | `packages/core/src/db/schema.ts` |
-| 工作区版本线序列（追加范式） | `packages/core/src/forge/workspace/migrations.ts` |
-| 表在场清单 / 结构健全性检查 | `packages/core/src/forge/workspace/store.ts` |
-| 语句 pin / 谱系收敛回归 | `packages/core/src/forge/workspace/migrations.test.ts`、`migrations.lineage.test.ts` |
+| 指纹守卫 / 备份 / defer_foreign_keys / 守卫执行 | `lib/db/src/open.ts` |
+| `Migration` 语句与守卫类型、中央序列 | `lib/db/src/schema.ts` |
+| 工作区版本线序列（追加范式） | `plugins/project/host/db/migrations.ts` |
+| 表在场清单 / 结构健全性检查 | `plugins/project/host/db/`（connection + migrations） |
+| 语句 pin / 谱系收敛回归 | `plugins/project/host/db/migrations.test.ts`、`migrations.snapshot.test.ts` |

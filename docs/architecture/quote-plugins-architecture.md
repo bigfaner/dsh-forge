@@ -1,8 +1,8 @@
-﻿# quote-reference 与 super-composer 插件架构
+# quote-reference 与 super-composer 插件架构
 
-> 位置：docs/architecture/quote-plugins-architecture.md · 对象：`packages/plugins/quote-reference`、`plugins/super-composer`
-> 本文回答三个问题：两个插件包怎么构建与装载？各自内部模块怎么组织？与宿主（官方 cordis 组合树 + 产品 web 壳）通过哪些接口点交互？
-> 约定：代码标识符保留英文，首次出现给一句解释；文内相对路径除标注外均相对 `packages/plugins/`。
+> 位置：docs/architecture/quote-plugins-architecture.md · 对象：`plugins/quote-reference`、`plugins/super-composer`
+> 本文回答三个问题：两个插件包怎么构建与装载？各自内部模块怎么组织？与宿主（官方 cordis 组合树 + 官方 web 壳）通过哪些接口点交互？
+> 约定：代码标识符保留英文，首次出现给一句解释；文内相对路径除标注外均相对 `plugins/`。
 
 ## 0. 一句话心智模型
 
@@ -30,31 +30,21 @@ esbuild 一次构建：`tsc -b` 产物 `dist/client/index.js` → `dist/client.j
 - **Lexical 差异**：super-composer 的 Lexical 家族**不**外置（官方种子表无 lexical，外置即真机 require 缺席）；复制件 editor 全链自洽用同一内联副本（`super-composer/scripts/bundle-client.mjs:22-23`）。
 - super-composer 专属 css-modules 插件：官方复制件 `.module.css` 转译为「类名恒等映射 + 选择器作用域化 `[data-dscf-official-input]` + 原文推入 `globalThis.__DSCF_OFFICIAL_CSS__` 收集器」（`bundle-client.mjs:40-139`）。
 
-## 2. 装配链路（包 → 壳 → 官方模块系统）
+## 2. 装配链路（包 → 官方宿主 → 官方模块系统）
 
 ```mermaid
 flowchart LR
     subgraph 构建
-        A["packages/plugins/*/pnpm build<br/>tsc -b + bundle-client.mjs"] --> B["dist/*-client.js<br/>自注册 CJS bundle"]
-        B --> C["vite 构建期原样发射<br/>入 apps/web dist 根"]
+        A["plugins/*/pnpm build<br/>tsc -b + bundle-client.mjs"] --> B["dist/client.js<br/>自注册 CJS bundle"]
     end
-    subgraph 双真源校验
-        D["main.ts steering 行<br/>(id / url / rev / inject)"] --> E["vite.config 断言<br/>assertPluginSteeringLine"]
-        F["package.json<br/>dsh.client 清单"] --> E
-        E -->|"漂移即 fail-loud"| G["build:vite 中断"]
+    subgraph 安装与装载
+        B --> C["plugin-manager 安装进官方宿主<br/>（安装源 = 打包产物目录）"]
+        C --> D["官方模块系统装载 classic script<br/>（按 package.json dsh.client 清单）"]
+        D --> E["__ModuleLoader__.load(id, factory)<br/>物化 module.exports"]
+        E --> F["cordis 组合调用 apply<br/>(function 或 {apply} 对象)"]
     end
-    subgraph 运行期
-        H["shell/boot.ts bootShell"] -->|"追加 __DSH_BOOT__.entries<br/>四条产品插件行"| I["官方 applyIndexInjections"]
-        I --> J["__ModuleLoader__.load(id, factory)<br/>物化 module.exports"]
-        J --> K["cordis 组合调用 apply<br/>(function 或 {apply} 对象)"]
-        L["apps/host web-document.ts<br/>资产白名单 ^/*-client.js"] -->|"serveShellDocument<br/>classic script 送达"| I
-    end
-    C --> H
 ```
 
-- **产品 steering 行**（`apps/web/src/main.ts:28-73`）：四条 `ProductClientEntry`——forge-client、input-history、quote-reference、super-composer；`id` 字面量与各包 bundle 注册头 `PLUGIN_ID` 同源，`inject` 数组与包 `dsh.client.inject` 清单同源。
-- **双真源断言**（`apps/web/src/build/plugin-manifest.ts` + `vite.config.ts:79-112`）：构建期解析各包 package.json 的 `dsh.client` 清单，与 main.ts steering 行块逐项比对 id/inject——任一漂移即构建失败。两条真源同步由机械保证，不靠人工记忆。
-- **宿主资产白名单**（`apps/host/src/window/web-document.ts:186`）：壳 protocol 只放行根级 `*-client.js`（`SHELL_ASSET_ROOT_CLIENT` 正则），forge/input-history/quote-reference/super-composer 四个 bundle 同型发射入 dist 根；陌生非 `-client.js` 不入资产面。
 - **装载正门契约**：materialize 后的 `module.exports` 本身必须是 cordis 插件面（function 或 `{apply}` 对象，嵌套导出不识别）；apply 必须返回 `undefined`（返回非空对象被当 effect 消费 → 「Invalid effect」→ entry failed → 整页 boot 失败）。
 
 ## 3. quote-reference：选区 → 引用 chip

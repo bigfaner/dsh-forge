@@ -156,10 +156,7 @@ flowchart LR
 │   └── SMOKE-LEDGER.md             # 冒烟台账（条件跳过项唯一留痕处）
 ├── lib/*/src|tests/**/*.test.ts              # lib 单元测试（vitest 项目按包：lib-util/lib-diag/…）
 │   └── 同树 `*.integration.test.ts`          # 集成测试（同项目 include 命名命中）
-├── packages/core/src/**/*.test.ts            # core 单元测试（项目 core）
 ├── plugins/*/tests|host|ui/**/*.test.ts(x)   # 插件包单测（项目按插件名：knowledge/task-loop/…）
-├── apps/host/src/**/*.test.ts                # host 单元（项目 host）
-└── apps/web/src/**/*.test.tsx                # web 单元（项目 web——SSR 直渲）
 ```
 
 vitest 项目全集与 include 清单 = `vitest.config.ts`（新增测试位置须落在既有项目的 include 内，否则不入跑批）。

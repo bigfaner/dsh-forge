@@ -1,6 +1,6 @@
 # Design System: dsh-forge Web GUI (DSW)
 
-> Extracted from: source code (apps/web/src/** + @deepseek-ai/dsh-client-ui-theme tokens)
+> Extracted from: source code (plugins/*/ui/** + @deepseek-ai/dsh-client-ui-theme tokens)
 > Date: 2026-02-27
 > Based on: Official dsh (DeepSeek Harness) — 本项目样式**尽量与 dsh 对齐**，非独立设计语言
 
@@ -66,7 +66,7 @@ Markdown 内容阶梯（随用户字号设置 `--dsh-content-font-size` 14–22p
 
 ### 自建组件清单（复用优先，用户裁决 2026-10-16）
 
-**写任何 UI 前先查本清单**：已有同语义自建件一律复用，不自建平行件；新自建件落地时**必须回写本清单**（构成 = 基于哪些官方件组合 / 用途 / 交互要点），并在 `apps/web/src/components/README.md` 同步条目——两处是 Agent 复用检索面。通用件落 `apps/web/src/components/`（零业务语义，结构 pin 机械约束），领域件归 `views/` 与插件 client（不入本清单）。
+**写任何 UI 前先查本清单**：已有同语义自建件一律复用，不自建平行件；新自建件落地时**必须回写本清单**（构成 = 基于哪些官方件组合 / 用途 / 交互要点）——本清单是 Agent 复用检索面。通用件落各插件 `ui/components.tsx`（零业务语义；跨插件复用经 `ui/components-mirror.tsx` 自含副本同步），领域件归同包 `ui/` 视图文件（不入本清单）。
 
 | 组件 | 构成 | 用途 |
 |---|---|---|
@@ -170,7 +170,7 @@ Markdown 内容阶梯（随用户字号设置 `--dsh-content-font-size` 14–22p
 | 导航/布局 | Chevron(Up/Down/Left/Right) / ChevronsUpDown / PanelLeft / Fullscreen / Ellipsis / CompareSplit / FlatList / WrapLines / Wrap(Fill) / Nowrap(Fill) / Compact |
 | 编辑/操作 | Edit / Plus / Trash ⭐ / Pin(/Fill) / Play / Pause / Archive / Unarchive / ArchiveCheck / ArchiveOff / ListPen / Checklist / SlidersTwo |
 | 产品域 | AgentPreset / Skill / Goal / Plan / WorkspaceTree / ProjectAdd / ContextInjection / CordisPlugin / PluginPinwheel / Sparkle / Shield / Api / Database / Data / Gauge / Inspect / Users / User / Personalization / Settings / Light / Dark / Followsystem / AlarmClock / Like(/Fill) / Dislike(/Fill) |
-| 自绘（官方缺件） | **Flame(Fill)**——`IconFlameFillRegular`（出口模块 `apps/web/src/components/icons.tsx`；官方库无 flame glyph，官方参照件刻度 16px viewBox / currentColor；消费位 = 知识卡片热度徽章） |
+| 自绘（官方缺件） | **Flame(Fill)**——`IconFlameFillRegular`（出口模块 `plugins/*/ui/components-mirror.tsx`；官方库无 flame glyph，官方参照件刻度 16px viewBox / currentColor；消费位 = 知识卡片热度徽章） |
 
 （⭐ = worktree-branch-management 已裁决消费：`IconBranchOutlineRegular` 分支行/chip、`IconTrashOutlineRegular` 行内删除、`IconFolderCloseRegular` 项目行、`IconPlusOutlineRegular` 新建、`IconWarningTriangleOutlineRegular` 封存警示。）
 

@@ -19,14 +19,14 @@ domains: [error, error-code, serialization, degradation, key-log, external-comma
 ### TECH-error-002: app_key_logs 关键日志纪律
 
 **Requirement**: 仅记关键一致性事件（异常/失败/自动修复/孤儿发现），成功路径一律不记；level 仅 warn/error（无 info 流水）；scope 取记账域——中央库四值（compensation / reconcile / index / recall）+ 工作区库两值（tasks / workspace——随库自带，中央 CHECK 四值不含，写中央必炸，故分库落位）；单事件单条——处置结果并入同条 `data_json`，不记过程流水；写仅经 db/ 句柄 prepared statement。
-**Source**: feature/dsh-forge-p1-mvp TECH-010（tech-design §Data Models / packages/core/src/forge/key-logs.ts）+ feature/dsh-forge-m2-pipeline（tech-design §forge/workspace 子模块，drift 修订：中央单面 → 中央 + 工作区双面 / packages/core/src/forge/workspace/app-key-logs.ts）
+**Source**: feature/dsh-forge-p1-mvp TECH-010（tech-design §Data Models）+ feature/dsh-forge-m2-pipeline（tech-design §forge/workspace 子模块，drift 修订：中央单面 → 中央 + 工作区双面）
 
 ## 外部命令降级
 
 ### TECH-error-003: git 可选依赖与只读查询纪律
 
 **Requirement**: git = 可选环境依赖（ENOENT 与失败同路静默回退记录语；submit 质量门不含 git；executor 遇 git 缺席走 submitTask result=blocked，fix 链承接）；git 只读查询 = execFile('git', [白名单子命令]) 恒数组参、禁 shell 字符串拼接、timeout 2s（白名单子命令 = show / diff-tree）；失败 / ENOENT 回退记录语。
-**Source**: feature/dsh-forge-m2-pipeline TECH-009（tech-design §Dependencies·§Interface 1·§Security Mitigations ③ / packages/core/src/forge/tasks/git-lookup.ts）
+**Source**: feature/dsh-forge-m2-pipeline TECH-009（tech-design §Dependencies·§Interface 1·§Security Mitigations ③）
 
 ## tool 返回面（M3 起）
 

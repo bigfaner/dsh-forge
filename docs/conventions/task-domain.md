@@ -12,28 +12,28 @@ domains: [task, identity, transition-targets, dispatch-prompt, worker-matrix, sc
 ### TECH-task-001: 任务身份双轨
 
 **Requirement**: tasks.id（uuid 代理主键）= FK / 前端 / RPC 引用锚，恒稳定（slug 改名零级联）；slug + local_id（UNIQUE 复合自然键）= agent 识别面（'slug/localId' 呈现；UNIQUE(slug, local_id) 查捞）；agent 面 tool 输入 = slug + local_id 两显式参（免拼接歧义），服务内解析后走 id 路径；UI/RPC 面 = taskId；TaskSnapshot / TaskCard 恒含 {taskId, slug, localId}（前端以 taskId 为 key、slug/localId 为显示）；slug 列 ≡ 容器 slug（task-loop 终态：容器语义 slug 化——source_kind/source_id 容器双列退役，任务容器 = slug 本身的通用执行容器，多态引用零 DB FK、引用完整性 = 服务不变量；行级归属键 project_key 为容器维度前导列，见 TECH-task-007 与 entities.md）。
-**Source**: feature/dsh-forge-m2-pipeline TECH-005（tech-design §Interface 1·§关键技术决策·§Cross-Layer Data Map / packages/core/src/forge/tasks）
+**Source**: feature/dsh-forge-m2-pipeline TECH-005（tech-design §Interface 1·§关键技术决策·§Cross-Layer Data Map）
 
 ## 状态转移面
 
 ### TECH-task-002: transitionTargets 纯函数所见即所得
 
 **Requirement**: transitionTargets(current, face) 单一纯函数双面——human = 八态 − 当前态（from≠to 任意，菜单全列机械排除自身；S3 起 TaskStatus 八值 = 七值 + interrupted）；agent = 转移矩阵推导；taskDetail.allowedTransitions（human 面）驱动转移对话框选项集，transitionTask 服务端先验 toStatus ∈ transitionTargets(current, 'human')——UI 菜单与服务端同一纯函数，零漂移。
-**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策 / packages/core/src/forge/tasks/state-machine.ts）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）
+**Source**: feature/dsh-forge-m2-pipeline TECH-006（tech-design §Interface 10·§关键技术决策）；S3 增补（proposal run-tasks-host-command——矩阵 +in_progress→interrupted / interrupted→in_progress 两边）
 
 ## 派发简报
 
 ### TECH-task-003: dispatchPrompt 构成契约
 
 **Requirement**: 组成序 = 人格段（task-executor，无标签）→ `<constraints>` → `<task-context>` → `<type-policy>`；XML 标签集封闭于四枚（`<forge-pipeline>` 系统提示段 + 三块级标签），新增 = 契约面变更（G1 pin 锚定）；`<task-context>` = 键值行不加键级标签（容器即 slug——SOURCE 行退役；`<goal>` 包裹撤除）；digest = sha-256(全文，含人格段与标签) 前 12 hex；dispatchPrompt = executor 唯一差异化通道（无 per-spawn 系统提示注入）；dispatchPrompt 不入库，record 只存 digest（全文本体 = dsh 子会话日志；三层存放追溯闭环见 conventions/event-logging.md TECH-event-001）。
-**Source**: feature/dsh-forge-m2-pipeline TECH-007（tech-design §Interface 9·§关键技术决策 / packages/core/src/forge/tasks/prompt）；task-loop 终态改写（容器 slug 化——SOURCE 行/`<goal>` 包裹退役 / plugins/task-loop/host/domain/tasks/prompt/compose.ts）
+**Source**: feature/dsh-forge-m2-pipeline TECH-007（tech-design §Interface 9·§关键技术决策）；task-loop 终态改写（容器 slug 化——SOURCE 行/`<goal>` 包裹退役 / plugins/task-loop/host/domain/tasks/prompt/compose.ts）
 
 ## 存储纪律
 
 ### TECH-task-004: SQL 列名与存储纪律
 
 **Requirement**: 列名保留字清剿（task_key / task_type / task_status / task_desc / feature_status / proposal_status 等跨方言保留字列名禁用）；rel_path 统一正斜杠、悬空容忍（dangling 态）；实际改动文件记录 = 结算 `evidence_json.files` 结构化键（files_created/files_modified 入参聚合，非自由文本）；全表 updated_at（基建表豁免）；库 schema 独立版本线（FORGE_DB_SCHEMA_VERSION）+ schema.sql ↔ MIGRATIONS 逐条 pin。
-**Source**: feature/dsh-forge-m2-pipeline TECH-008（tech-design §Data Models·§关键技术决策·§Cross-Layer Data Map / packages/core/src/forge/workspace/migrations.ts）
+**Source**: feature/dsh-forge-m2-pipeline TECH-008（tech-design §Data Models·§关键技术决策·§Cross-Layer Data Map）
 
 ## 派发动词与 worker 供给（M3 起）
 
@@ -52,7 +52,7 @@ domains: [task, identity, transition-targets, dispatch-prompt, worker-matrix, sc
 ### TECH-task-007: task-loop.db 六表 v2 终态
 
 **Requirement**: task-loop 自持 task-loop.db，新线 v1 DDL 单事务落地六表终态（task_tasks / task_settlements / task_checkpoints / task_edges / task_session_links / task_records）——容器语义 slug 化：行级归属键 project_key（cwd 纯函数派生）为持容器键表的前导列，附属表经 task_id FK 传导归属；代理键统一纯 UUID（六表零 AUTOINCREMENT，排序/单调性锚 = created_at + seq）；task_tasks 自带验收判据 ac_json（task 唯一承接面，零 goal 概念——goalId 族退役）+ fix_of_task_id（fix 判别单源）+ tiers（交付档位声明 JSON 数组，可空 = 本 spec 落地前存量卡）+ scope_json/context_json；v2 迁移删除 estimated_time/breaking/coverage_threshold 三列（读取面取值恒定：TaskCard/TaskSnapshot/TaskDetail 的 estimatedTime 与 coverage 键缺席、breaking 恒 false；AddTaskInput/UpdateTaskInput 对应声明保留、入参值不落库）；结算单源 = task_settlements（append-only 双触发器；ac_results_json 单列核销快照 + evidence_json 两形证据载荷——submitTask 入参终态 = ac_results 单数组，facets 入参退役——强制域判定读 task_tasks.tiers 列，旧 ac_criteria/ac_met/ac_evidence 三平行数组与 runtime_surface/runtime_face 均退役）；task_records = 动词流水（note/payload_json，submit 载荷对 settlements 封闭）；BLOCKERS 权威来源 = 最新 blocked 结算行 evidence_json.reason；schema.sql ↔ MIGRATIONS 逐条 pin（版本上限 2）。实体与 DDL 正本 = `.forge/docs/proposals/plugin-task-loop/entities.md`。
-**Source**: feature/dsh-forge-m3-bootstrap-presets TECH-003（tech-design §Data Models·差异总表 / packages/core/src/forge/workspace/migrations.ts）；task-loop 终态改写（plugin-task-loop 提案——六表 v1 单源 / plugins/task-loop/host/db/migrations/version-1.ts）；task-tools-card-query（v2 迁移 + facets 列 / submit_task facets 入参退役）
+**Source**: feature/dsh-forge-m3-bootstrap-presets TECH-003（tech-design §Data Models·差异总表）；task-loop 终态改写（plugin-task-loop 提案——六表 v1 单源 / plugins/task-loop/host/db/migrations/version-1.ts）；task-tools-card-query（v2 迁移 + facets 列 / submit_task facets 入参退役）
 
 ### TECH-task-008: agent 工具面任务 CRUD 入参终态
 

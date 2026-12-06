@@ -28,9 +28,8 @@
 
 - 图标母版：[whale-sea-mark.svg](./whale-sea-mark.svg)（viewBox 24×24，currentColor 三层：官方鲸
   剪影 ×0.62 / 双层书页浪 .88+.6 / 闪电喷泉；腹线没入书浪 = 破浪而行，16px 可辨锚 = 鲸尾卷 + 闪电）
-- 图标消费位（fix-38 落地）：`apps/web/src/views/sidebar/ForgeBrand.tsx` 内联——鲸剪影经官方
-  `FISH_LOGO_PATH` 导出面 import 消费（**几何零拷贝**，上游演进自动跟随）；书页浪两路径 + 闪电
-  喷泉一路径照母版内联（产品自有元素）；变体/禁用约定沿用上表；品牌名 `dsh-forge` 字标不变
+- 图标消费位：品牌行消费面随自建壳退役——母版与变体约定保留（鲸剪影几何 = 官方
+  `FISH_LOGO_PATH` 同源零拷贝口径，现役消费见 hero 插画）；品牌名 `dsh-forge` 字标不变
 - 对话面板背景：[whale-sea-conversation-bg.svg](./whale-sea-conversation-bg.svg)（v3——**海洋由无数本各式各样的书构成**：
   133 本四形混排「立脊如礁 / 斜倚如波 / 书堆如屿 / 翻摊如浪花」，四深度带随双正弦波脊起伏递退；
   原生 dsh 鲸 ×14 破浪其间（鲸腹前有破浪锚书制造沉浸），携闪电喷泉与灵感气泡；
@@ -46,20 +45,14 @@
   微倾 -4° 前游；书喷泉自呼吸孔（鲸头朝左）三弧连续越过鲸尾；浪四层右高左低 = 浪推鲸前；
   书海五深度带自上而下递小 + 三形书（摊开/合上/半开）混排 + 离群破均；构图经原型多轮
   零遮挡验证（文本块恒落顶部遮罩渐隐区内，喷泉书完整可见））
-  - 应用内消费（2026-10-06 用户裁决改统——**对话区全相位全视图统一背景**）：① 对话区
-    统一层——`apps/web/src/styles/brand.css` `[data-conversation-content]::after` CSS 锚
-    （官方 hero 空态 / active 会话 / 轨迹 / 知识召回四态常驻：插画 78% 高沉底 · 顶部遮罩
-    渐隐 32% · composer 座/输入卡浮于书海——总纲原型 conv-hero 同构;替代 v3 纹理的相位/
-    视图限域,原红线①②随之废止——守护收敛为:覆层不拦截指针 + 不进无障碍树 + 顶部
-    渐隐带恒净 + 可读性分层透明（hero 空态完整插画 .88;其余相位/视图正文压画降透明
-    .4——暗鲸 @ .4 于浅底呈中灰,深色正文对比 ≈ 5.8:1,文本清晰度优先））;② UF-2 零项目首用面板——`apps/web/public/brand/whale-hero-bg.svg`
-    （母版零改拷贝——vite public → dist → `dsh-forge://app/` 服务），承载 =
-    `apps/web/src/workbench/workbench.css` `.dswf-hero-bg`（HeroEmpty 件内 `<img>`
-    沉底:85% 高 + 顶部遮罩渐隐 26% + `pointer-events:none`;文本靠顶
-    `clamp(40px, 12vh, 128px)` 对偶）;暗色 = 两个消费位同口径
+  - 应用内消费（**hero 零项目首用面板**）：`plugins/project/ui/hero/HeroEmpty.tsx` 件内
+    `<img src="/brand/whale-hero-bg.svg">`（母版零改拷贝），样式承载 =
+    `plugins/project/ui/hero/hero.css` `.dswf-hero-bg`
+    （沉底:85% 高 + 顶部遮罩渐隐 26% + `pointer-events:none`;文本靠顶
+    `clamp(40px, 12vh, 128px)` 对偶）;暗色同口径
     `body[data-ds-dark-theme]` 单资产 CSS filter（`brightness(1.35) saturate(.85)`——
     原型验证值；静态插画 filter 零成本，v3 时代的 ink/paper 双资产烘焙随纹理消费一并
-    退役存档）
+    退役存档）。对话区统一背景层与 `dsh-forge://app/` 资产服务面随自建壳退役。
 - 应用图标（fix-45，用户验收 2026-10-05 反馈④-3）：`build/icon.svg`（派生母本）+
   `icon.png`（512）+ `icon.ico`（16/32/48/64/128/256 多尺寸 PNG 帧）——**位图一次生成
   入仓，打包管线零在线栅格化**。派生口径（仅有的两个派生自由度）：
@@ -78,11 +71,8 @@
     png/ico，electron Chromium 同栈但改**页面内 canvas 出帧**——capturePage 透明窗截帧
     在 Windows 混入窗后内容 + 母本注释含 ASCII `--`（XML 注释内非法）致 `<img>` 拒载，
     双坑实证后剥注释入 canvas；双渲染 byte 相等 + 两次全跑 sha256 一致自证确定性）；
-  - 接线：dev/运行窗口 BrowserWindow `icon` = `build/icon.png`（解析单源
-    apps/host/src/window/icon.ts——打包形态 `{resources}/icon.png`，assemble 物化；
-    Windows 任务栏/Alt-Tab 由 exe 内嵌优先）；electron-builder `win.icon` +
-    `nsis.installerIcon`/`uninstallerIcon` = `build/icon.ico`（shortcutIconName 缺省随
-    productName）——**退役 Electron 默认图标**（dev 任务栏 + 安装器 + 安装后 exe 三面）；
+  - 接线：窗口/exe 图标接线随自建安装包管线退役——`build/icon.svg` 母本与位图
+    （`icon.png`/`icon.ico`）留仓作为品牌图标正本；
   - 不做面：macOS .icns / Linux / 多主题动态图标（P1 Windows NSIS 单平台）。
 - v1（自绘鲸剪影）已被 v2 替换——官方几何优先，自绘形态退役不存档
 

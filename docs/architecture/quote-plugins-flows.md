@@ -2,7 +2,7 @@
 
 > 位置：docs/architecture/quote-plugins-flows.md · 基准：2026-10（super-composer 分支 HEAD）
 > 维护约定：**插件交互流程、序列化格式、构建装载链或验收分层变化时同步本文档**；通用测试策略正本见 [docs/conventions/testing/core.md](../conventions/testing/core.md)。
-> 源码：`packages/plugins/quote-reference/`（v0.1.2）、`plugins/super-composer/`（v0.2.7）。
+> 源码：`plugins/quote-reference/`、`plugins/super-composer/`。
 
 两个插件构成「划选引用 → 替身呈现 → 发送」一条链：
 
@@ -137,17 +137,16 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    A["bundle-client.mjs<br/>（esbuild classic script）"] --> B["packages/plugins/*/dist/client.js"]
-    B --> C["apps/web vite 构建<br/>原样发射 *-client.js 入 dist 根"]
-    C --> D["宿主 webserver 资产面<br/>根级 *-client.js 白名单（通用形态，<br/>不逐包点名；子目录/陌生路径不入面）"]
-    D --> E["壳steering 行入图 __DSH_BOOT__：<br/>id + url?rev=构建戳 + inject 装载序声明"]
-    E --> F["官方模块系统装载 classic script<br/>→ cordis 组合调用 apply"]
-    F --> G["quote-reference：挂选区菜单 +<br/>registerSource 入 trigger 注册表"]
-    F --> H["super-composer：挂替身 + provide<br/>superComposer 具名服务 + 工厂桥"]
+    A["bundle-client.mjs<br/>（esbuild classic script）"] --> B["plugins/*/dist/client.js"]
+    B --> C["plugin-manager 安装进官方宿主<br/>（安装源 = 打包产物目录）"]
+    C --> D["官方模块系统装载 classic script<br/>（按 dsh.client 清单 + inject 装载序）"]
+    D --> E["cordis 组合调用 apply"]
+    E --> G["quote-reference：挂选区菜单 +<br/>registerSource 入 trigger 注册表"]
+    E --> H["super-composer：挂替身 + provide<br/>superComposer 具名服务 + 工厂桥"]
 ```
 
-- **rev 缓存戳**：`?rev=__DSH_FORGE_BUILD_REV__`（apps/web 构建期注入），与模块系统 atRevision 契约一致；替身把构建版本戳渲染为 `data-dscf-rev` 属性，供真机核对当前 bundle。
-- **inject 声明**：装载序声明在插件 `package.json` 的 `dsh.client` 清单与壳steering 行双真源（vite.config 断言校验），保证 sessions/conversation/inputTriggers 先于插件 apply 可达；provide 仍可能晚于 apply，接线一律走 `ctx.inject(['sessions'])` 兜底 + 有界轮询补挂。
+- **rev 缓存戳**：替身把构建版本戳渲染为 `data-dscf-rev` 属性，供真机核对当前 bundle。
+- **inject 声明**：装载序声明在插件 `package.json` 的 `dsh.client` 清单，保证 sessions/conversation/inputTriggers 先于插件 apply 可达；provide 仍可能晚于 apply，接线一律走 `ctx.inject(['sessions'])` 兜底 + 有界轮询补挂。
 - **版本纪律**（AGENTS.md §5.2）：修 bug → patch 位 +1；功能升级/新增 → minor 位 +1；bump 与对应改动同一提交落。
 
 ## 5. 验收流程
@@ -156,7 +155,7 @@ flowchart LR
 
 | 层 | 位置与工具 | 覆盖面 |
 |---|---|---|
-| 单测 | `packages/plugins/*/src` 与 `tests/` 下 `*.test.ts`，vitest + happy-dom | 纯模型（scope / quote-source / 状态机派生 / 门控合取 / span-CAS / 序列化）+ 组件级（client-face 接线、mini-composer-mount、fullscreen、document-activity） |
+| 单测 | `plugins/*/src` 与 `tests/` 下 `*.test.ts`，vitest + happy-dom | 纯模型（scope / quote-source / 状态机派生 / 门控合取 / span-CAS / 序列化）+ 组件级（client-face 接线、mini-composer-mount、fullscreen、document-activity） |
 | 契约 | `tests/client-bundle.test.ts`（classic script 形态 pin）；e2e/support rpc 助手 | bundle 自含形状、跨包服务切片形状 |
 | 真机 e2e | `e2e/specs/blitz/`：`super-composer-*.spec.ts`、`sc-*-*.spec.ts`，Playwright `_electron` + `launchHost` 隔离 userData，每例 closeApp 后复启 | 交互链路实机取证：状态机流转、聚焦互斥、草稿双向同步、渐进增长、引用浮现、球面信号 |
 | 真机走查取证 | `.forge/docs/proposals/super-composer/walkthrough/` 归档（留盘不进 git） | 官方实机形态逐位对照截图（布局、交互词汇、状态语义） |
