@@ -3,7 +3,7 @@
 - 进度：已完成 8 · 待处理 0 · 已阻塞 0
 - 状态：循环已结束，待收口
 - 规格：`Z:\project\dsh\dsh-forge\.forge\specs\dispatch-loop-hardening\spec.md`
-- 修复轮次：已用 2 / 上限 6
+- 修复轮次：已用 2
 - 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6
 - 超出阈值：复盘与沉淀照常完成，并登记卷宗
 - 遗留：重启前遗留的已挂起任务：dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2
@@ -18,7 +18,7 @@
 - 3. code-reviewer：出书面的代码评审结论
 - 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞
 - 非阻塞项：用 record_bug 逐条登记，不建修复任务
-- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环，是否继续对照修复轮次上限；本轮到此为止，不做②③
+- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环；本轮到此为止，不做②③
 
 ② 复盘与沉淀（无阻塞项时）
 

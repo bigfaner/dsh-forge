@@ -526,11 +526,10 @@ function firstLineOf(text: string): string {
 /**
  * S4 循环级体（全部完成——loopEnd=finished-all 专属：循环级固定行来自 prompts/loop-finished-all.md
  * 构建期内联常量（prompt-consolidation）——标题/进度/状态/收口导语/三段固定行正本在 md；
- * 整行占位符由渲染函数按登记读数逐行填充：规格（record.specDoc）、修复轮次（flywheel.usedRounds
- * + extras.roundLimit）、飞轮（record.flywheel 四值 + 越阈判定 + 阈值）、超出阈值（overThreshold
+ * 整行占位符由渲染函数按登记读数逐行填充：规格（record.specDoc）、修复轮次（flywheel.usedRounds，
+ * 只计数——无上限，程序不据此拦截）、飞轮（record.flywheel 四值 + 越阈判定 + 阈值）、超出阈值（overThreshold
  * === true 才出）、遗留（rebuild.leftoverSuspended 非空才出）、评审组（experts 三值两态单选）、
  * 复盘（runtimeDir 在场渲染绝对路径）、编排（chainHint 在场才追加）。读数缺席整行省略。
- * 轮次上限不在此存（settings reviewAutoFixRounds 当前值语义——extras.roundLimit，缺席默认 1）。
  */
 function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined): string {
   const counts = record.progress ?? { completed: 0, pending: 0, blocked: 0 };
@@ -544,7 +543,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
   });
   text = replaceWholeLinePlaceholders(text, [
     ["规格行", specDoc !== undefined ? `- 规格：\`${specDoc}\`` : ""],
-    ["修复轮次行", flywheel !== undefined ? `- 修复轮次：已用 ${flywheel.usedRounds} / 上限 ${extras?.roundLimit ?? 1}` : ""],
+    ["修复轮次行", flywheel !== undefined ? `- 修复轮次：已用 ${flywheel.usedRounds}` : ""],
     [
       "飞轮行",
       flywheel !== undefined

@@ -15,7 +15,7 @@
 <评审组>
 - 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞
 - 非阻塞项：用 record_bug 逐条登记，不建修复任务
-- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环，是否继续对照修复轮次上限；本轮到此为止，不做②③
+- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环；本轮到此为止，不做②③
 
 ② 复盘与沉淀（无阻塞项时）
 

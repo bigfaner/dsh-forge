@@ -741,18 +741,19 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 进度：已完成 8 · 待处理 0 · 已阻塞 0',
       '- 状态：循环已结束，待收口',
       `- 规格：\`${SPEC_DOC}\``,
-      '- 修复轮次：已用 0 / 上限 1',
+      '- 修复轮次：已用 0',
       '- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6',
     ])
     expect(text).not.toContain('- 超出阈值：')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；超出阈值行紧随飞轮行；轮次上限取 extras.roundLimit', () => {
+  it('飞轮实时数值按登记投影（百分数一位小数、整数不带小数位）；超出阈值行紧随飞轮行；修复轮次只计数、不出现上限', () => {
     const text = renderStateSection(finishRecord({ progress: { completed: 5, pending: 0, blocked: 0 }, flywheel: FULL_FLYWHEEL, specDoc: SPEC_DOC }), 'awaiting', {
       roundLimit: 6,
     })
-    expect(text).toContain('- 修复轮次：已用 2 / 上限 6')
+    expect(text).toContain('- 修复轮次：已用 2')
+    expect(text).not.toContain('上限')
     expect(text).toContain('- 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6')
     const flywheelIndex = text.indexOf('- 飞轮：')
     const overIndex = text.indexOf('- 超出阈值：复盘与沉淀照常完成，并登记卷宗')
@@ -806,7 +807,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 3. code-reviewer：出书面的代码评审结论',
       '- 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞',
       '- 非阻塞项：用 record_bug 逐条登记，不建修复任务',
-      '- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环，是否继续对照修复轮次上限；本轮到此为止，不做②③',
+      '- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环；本轮到此为止，不做②③',
       '',
       '② 复盘与沉淀（无阻塞项时）',
       '',
@@ -863,8 +864,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       const first = renderInjection('sess-a1', registry)
       const second = renderInjection('sess-a1', registry)
       expect(first).toBe(second)
-      // 全链径上限走 settings 快照默认（1）——与显式 extras 径的修复轮次行差该值，其余逐字一致
-      expect(first.replace('上限 1', '上限 3')).toBe(baseline)
+      expect(first).toBe(baseline)
     } finally {
       resetLoopInjectionLog()
     }
@@ -974,14 +974,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(owner).toContain('【任务循环·全部完成】dispatch-loop-hardening')
     expect(owner).toContain('- 进度：已完成 8 · 待处理 0 · 已阻塞 0')
     expect(owner).toContain(`- 规格：\`${SPEC_DOC}\``)
-    expect(owner).toContain('- 修复轮次：已用 0 / 上限 1')
+    expect(owner).toContain('- 修复轮次：已用 0')
     expect(owner).toContain('- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·全部完成】')
     expect(renderInjection('sess-out', registry)).toBe('')
   })
 
-  it('renderInjection 读设置（2.17）：轮次上限 = settings flywheel.reviewAutoFixRounds 当前值——改设置后下一回合渲染的上限随之变化', async () => {
+  it('修复轮次只计数：settings flywheel.reviewAutoFixRounds 取任何值，渲染都只出已用数、不出现「上限」', async () => {
     resetLoopInjectionLog()
     try {
       const registry = createLoopRegistry()
@@ -1001,20 +1001,14 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
         },
       }
       const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
-      // 改设置 6 → 预取落地后的下一回合渲染上限随之变化
-      rounds = 6
-      renderInjection('sess-a1', registry, undefined, undefined, settings as never)
-      await flush()
-      expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
-        '- 修复轮次：已用 1 / 上限 6',
-      )
-      // 再改 3 → 同径跟随
-      rounds = 3
-      renderInjection('sess-a1', registry, undefined, undefined, settings as never)
-      await flush()
-      expect(renderInjection('sess-a1', registry, undefined, undefined, settings as never)).toContain(
-        '- 修复轮次：已用 1 / 上限 3',
-      )
+      for (const configured of [6, 3, undefined]) {
+        rounds = configured
+        renderInjection('sess-a1', registry, undefined, undefined, settings as never)
+        await flush()
+        const text = renderInjection('sess-a1', registry, undefined, undefined, settings as never)
+        expect(text).toContain('- 修复轮次：已用 1')
+        expect(text).not.toContain('上限')
+      }
     } finally {
       resetLoopInjectionLog()
     }
