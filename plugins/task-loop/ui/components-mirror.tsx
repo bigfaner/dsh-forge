@@ -2,7 +2,7 @@
 // 正本随 knowledge 28 件 git mv 迁 plugins/knowledge/ui/（子提交 b）；本副本供 project 域
 // 既有消费面（dock-tabs/docs/index.tsx MarkdownDoc 渲染链）——跨 bundle 不可 import，
 // 镜像同步 pin = plugins/knowledge/ui/mirrors-pin.test.ts（export 形状/内容 hash 对账）。
-// 领域无关小件随迁副本（自 apps/web/src/components 复制——MarkdownDoc.tsx / icons.tsx /
+// 领域无关小件随迁副本（自 src/components 复制——MarkdownDoc.tsx / icons.tsx /
 // time-label.ts 三件被用面）：plugins/project/ui/components.tsx 已镜像 ErrorBar /
 // SkeletonRows / StateChip / EmptyState 四件（消费面改引 '../components.js'），本件只
 // 补四件之外 knowledge 族消费的三面：MarkdownDoc 渲染唯一包装入口 + 自绘火焰图标 +

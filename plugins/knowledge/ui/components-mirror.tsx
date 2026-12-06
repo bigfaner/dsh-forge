@@ -1,5 +1,5 @@
 // 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 领域无关小件随迁副本（自 apps/web/src/components 复制——MarkdownDoc.tsx / icons.tsx /
+// 领域无关小件随迁副本（自 src/components 复制——MarkdownDoc.tsx / icons.tsx /
 // time-label.ts 三件被用面）：plugins/project/ui/components.tsx 已镜像 ErrorBar /
 // SkeletonRows / StateChip / EmptyState 四件（消费面改引 '../components.js'），本件只
 // 补四件之外 knowledge 族消费的三面：MarkdownDoc 渲染唯一包装入口 + 自绘火焰图标 +

@@ -3,7 +3,7 @@
 //   TypertRemoteService 子类 + @Remote 方法装饰器（namespace 'forgeTasks'、serviceKey
 //   'forgeTasksController'——既有宿主服务键命名同型）；gateway SRC 发现路径从函数签名解析
 //   参数面、codec 全 src-json，端点 = `forgeTasks/<method>`；`signal` 尾参 = cancellation。
-//   键名沿用 ForgeTasksRpc 读面八方法（apps/web/src/rpc/client.ts TASKS_CHANNELS 清单——
+//   键名沿用 ForgeTasksRpc 读面八方法（src/rpc/client.ts TASKS_CHANNELS 清单——
 //   transport 改型，键不漂移）；写面 transition 若域服务 face 在场则透传、缺席 typed
 //   unavailable（typed RemoteError 抛出——code 保真过 wire，gateway 保真折叠。注意：
 //   project 的 unavailable 抛普通 new Error、gateway 折 gateway/internal，本插件为

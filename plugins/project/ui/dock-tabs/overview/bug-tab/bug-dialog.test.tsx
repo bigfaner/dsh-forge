@@ -146,8 +146,8 @@ describe('BugDialog（会话 pill 两态——sessionTitleOfOrId 契约）', () 
 
 describe('BugDialog（变更文件区——fixed 证据 commit 的文件清单 + 单文件 diff）', () => {
   const FILES = [
-    { status: 'M', path: 'apps/web/src/a.tsx' },
-    { status: 'A', path: 'apps/web/src/b.tsx' },
+    { status: 'M', path: 'src/a.tsx' },
+    { status: 'A', path: 'src/b.tsx' },
   ]
   const DIFF = 'diff --git a/a.tsx b/a.tsx\n+console.log(1)'
 

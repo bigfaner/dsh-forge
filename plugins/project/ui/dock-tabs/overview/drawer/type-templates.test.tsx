@@ -129,7 +129,7 @@ describe('coding 族（AC3/AC4：参考文档 → 改动范围 → 验收标准�
       TypeTemplateBody({
         detail: detailFixture({
           vars: {
-            scope: 'apps/web/src/views/overview/drawer/type-templates/coding.tsx',
+            scope: 'src/views/overview/drawer/type-templates/coding.tsx',
             impl: '["PlainList 复用 parts 原子", "有数据才渲染、缺席零渲染"]',
             tests: '["组件测试两态夹具", "段序断言 refs→scope→acc→impl→tests"]',
           },
@@ -168,7 +168,7 @@ describe('coding 族（AC3/AC4：参考文档 → 改动范围 → 验收标准�
     const html = renderToStaticMarkup(
       TypeTemplateBody({
         detail: detailFixture({
-          vars: { scope: 'apps/web/src/x.ts', impl: '["最小改动", "复用现有原语"]' },
+          vars: { scope: 'src/x.ts', impl: '["最小改动", "复用现有原语"]' },
         }),
         onOpenDoc: OPEN_DOC,
       }),

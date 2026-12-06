@@ -4,7 +4,7 @@
 // 实时在场清单判定（绕过清单缓存——每次实时 git worktree list，project-git-read-caching 1.4）；
 // 不消费切换时点快照；回调执行前删树（git worktree remove）发送仍被拒（TOCTOU
 // 窗口不存在的判据面，send-guard.test.ts 临时 git 仓 fixture 锚）。
-// 依赖方向红线：零 apps/host/* import，官方控制器一律经 SessionControllerFace 注入。
+// 依赖方向红线：零 * import，官方控制器一律经 SessionControllerFace 注入。
 import type { WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
 import { assertSendable } from './seal-guard.js'
 import { consoleDiagFallback } from './diag-fallback.js'

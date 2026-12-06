@@ -4,7 +4,7 @@
 // 领域无关小件（定位：基础——apps/web src/components 同源镜像：ErrorBar / SkeletonRows /
 // StateChip / EmptyState 四件）。add-project 流程与 Bug 台账 pane 迁入插件 client bundle
 // 后的承载副本（inventory §2.4「组件本体进插件 client bundle」）；宿主壳侧正本仍归
-// apps/web/src/components（其余壳内视图消费），漂移由 bug-preview.test 静态标记对账。
+// src/components（其余壳内视图消费），漂移由 bug-preview.test 静态标记对账。
 // 1.45 增补 ModeChip（components/ModeChip.tsx）与相对时间标签（components/time-label.ts
 // 的 timeLabelZh/isoTimeLabelZh）——概览/提案子 tab 随 dock tab 族迁入的消费面。
 // 本件零样式持有——令牌与刻度归各域 CSS（className 注入）；壳全局样式表

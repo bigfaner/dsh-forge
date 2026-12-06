@@ -5,14 +5,14 @@
 // 断言面（产品侧退役 pin——上游 CSS 内部实现细节不入 pin 池，tests/contract/pins.ts Hard Rule）：
 //   1. 产品会话行机械 class 族（.dswf-sidebar-session-*）全产品源零在场；
 //   2. 产品项目行/骨架/错误条等其余 dswf-sidebar-* 面随目录退役零漂移；
-//   3. 品牌行 class pin 随壳退役出表（apps/web/src/views/sidebar/brand.css 归 1.5 删除——1.7）。
+//   3. 品牌行 class pin 随壳退役出表（src/views/sidebar/brand.css 归 1.5 删除——1.7）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
-const PRODUCT_SRC_ROOTS = ['plugins/project/ui', 'plugins/knowledge/ui', 'plugins/task-loop/ui'] as const // apps/web/src 扫描根随壳退役（host-and-packages-retirement 1.7）
+const PRODUCT_SRC_ROOTS = ['plugins/project/ui', 'plugins/knowledge/ui', 'plugins/task-loop/ui'] as const // src 扫描根随壳退役（host-and-packages-retirement 1.7）
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {

@@ -1,5 +1,5 @@
 // 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// knowledge 域 RPC channels face（结构同型镜像——自 apps/web/src/rpc 抽出被用面）：
+// knowledge 域 RPC channels face（结构同型镜像——自 src/rpc 抽出被用面）：
 // plugins/project/ui/rpc.ts 已有 Typert 六族面但无 knowledge 命名空间，且 knowledge 域
 // 数据通道保持 channels face 原样（范围外另案——提案明示，不做 Typert 改接），故本件
 // 镜像 channels 传输形态（transport 注入 + RpcResult 信封拆装 + typed error）。
@@ -39,7 +39,7 @@ export class RpcClientError extends Error {
 /** UI 状态三态（组件选型：EmptyState / 表单/面板错误条 / 应用级横幅） */
 export type RpcUiStateKind = 'error-bar' | 'banner' | 'empty-state'
 
-/** code → 状态（约定本体；理由逐行见壳侧 apps/web/src/rpc/README.md 消费约定表） */
+/** code → 状态（约定本体；理由逐行见壳侧 src/rpc/README.md 消费约定表） */
 export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> = {
   // 注册流程内失败（create 中止 / ③ 写失败，含补偿已执行口径）——表单错误条，用户原地重试
   ERR_WORKSPACE_CREATE: 'error-bar',

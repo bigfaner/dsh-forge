@@ -4,7 +4,7 @@
 // 1.7 A2 供数切换后对照载体 = knowledge-golden-plugin.test.ts（插件自持库供数 ↔
 // fixture 逐通道结构等价比对）；core 供数装配面（mountGoldenSupply）已随 core 知识域
 // 退役移除（1.8）——fixtures 为历史录制事实，source.provider 仍注 core。
-// 通道分发镜像 apps/host/src/ipc/knowledge-rpc.ts 的注册行 1:1（browse/listEntries/
+// 通道分发镜像 src/ipc/knowledge-rpc.ts 的注册行 1:1（browse/listEntries/
 // entryDetail/heat/sessionRecall → 服务法调用同形）；通道响应载荷 = 通道 handler 的域
 // 返回体（RpcResult 信封为全通道统一外层，不属域载荷，不录入）。
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'

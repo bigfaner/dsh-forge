@@ -2,7 +2,7 @@
 // Hard Rule：本池只 pin 上游公开面（npm 包导出与运行时契约），不 pin 上游内部实现细节（防脆断）。
 //
 // 锚定策略（host-and-packages-retirement 1.7 改锚）：旧三锚 host = apps/host、web = apps/web、
-// profile = apps/host/profile.dev 随 apps/ 退役——上游包解析改为「存活 workspace 工程逐包可达性」：
+// profile = profile.dev 随 apps/ 退役——上游包解析改为「存活 workspace 工程逐包可达性」：
 // 依 `anchor` 入参声明的旧锚名不再参与解析（保留入参为源级兼容），实际按包名在存活插件包
 // 与 lib/api 的依赖树内解析（pnpm 严格布局下各工程 node_modules 即真相）。被钉上游包若已
 // 不在任何存活工程依赖树内（如 dsh 元包 / dsh-system-prompt / dsh-tool-jobs / ui-chat 族），

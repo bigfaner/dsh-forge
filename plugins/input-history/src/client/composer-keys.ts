@@ -1,4 +1,4 @@
-// 键位源 + mention 菜单态守卫（composer-correction 分支 apps/web/src/client-plugin/
+// 键位源 + mention 菜单态守卫（composer-correction 分支 src/client-plugin/
 // plugin.ts:1479-1656 判例移植内联——键位接线与守卫归插件域，共享逻辑各自内联）：
 // 官方缝核销（上游 0.2.0-rc.2 源码实读，同参考分支判例）：
 //   ① 菜单开合态官方服务面：公开 SessionInput 明文不含菜单态——运行期

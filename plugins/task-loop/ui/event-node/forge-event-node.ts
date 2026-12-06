@@ -1,4 +1,4 @@
-// 1.41 随三段注册面自 apps/web/src/client-plugin/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
+// 1.41 随三段注册面自 src/client-plugin/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
 // loop-event-delivery 1.9 · 消息面事件折叠条目组——Chat 节点定义对（纯模块零 import——
 // classic script bundle 自含纪律，progress-node.ts 同型）。
 // loop-message-consolidation 1.2：组模型扩收 'forge/progress' 事件（循环进度卡数据源）

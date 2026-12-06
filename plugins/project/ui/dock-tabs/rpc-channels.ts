@@ -1,4 +1,4 @@
-// 1.45 随 dock tab 族注册面自 apps/web/src/rpc 平移镜像（装配缝归插件域，AGENTS §1.3）。
+// 1.45 随 dock tab 族注册面自 src/rpc 平移镜像（装配缝归插件域，AGENTS §1.3）。
 // dock tab 族 RPC channels face 镜像：镜像面 = client.ts 全命名空间 + errors.ts + events.ts
 // + transport + ui-state。
 // knowledge-plugin-migration 1.4 传输单源归位（typert-strict-migration 前置修同口径）：
@@ -54,7 +54,7 @@ export class RpcClientError extends Error {
 /** UI 状态三态（组件选型：EmptyState / 表单/面板错误条 / 应用级横幅） */
 export type RpcUiStateKind = 'error-bar' | 'banner' | 'empty-state'
 
-/** code → 状态（约定本体；理由逐行见壳侧 apps/web/src/rpc/README.md 消费约定表） */
+/** code → 状态（约定本体；理由逐行见壳侧 src/rpc/README.md 消费约定表） */
 export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> = {
   // 注册流程内失败（create 中止 / ③ 写失败，含补偿已执行口径）——表单错误条，用户原地重试
   ERR_WORKSPACE_CREATE: 'error-bar',

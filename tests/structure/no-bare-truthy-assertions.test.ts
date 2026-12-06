@@ -14,22 +14,8 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const ALLOWLIST: Record<string, number> = {
 // 基线刷新（盘点轮 002，sidebar-official-workspace-browser/18）：分支新增测试树的实况盘点——
 // 既有条目按当前计数重录（project-service.test 4→5、task-loop driver.test 18→25、knowledge write.test 2→1 收缩），
-// 其余为该轮后新增文件的如实在案（只许缩减、不许新增）。
-  'apps/host/src/boot/boot-spawn-smoke.test.ts': 1,
-  'apps/host/src/boot/forge-stream.test.ts': 1,
-  'apps/host/src/boot/remote-http-rpc.proxy.test.ts': 1,
-  'apps/host/src/boot/worktree-rpc-boot.test.ts': 3,
-  'apps/host/src/ipc/projects-rpc.test.ts': 1,
-  'apps/host/src/ipc/rpc-envelope.test.ts': 3,
-  'apps/host/src/ipc/test-bridge.test.ts': 2,
-  'apps/host/src/profile/paths.test.ts': 1,
-  'apps/host/src/profile/presets.test.ts': 3,
-  'apps/host/src/profile/runtime-packages.test.ts': 1,
-  'apps/host/src/tunnel/tunnel.test.ts': 1,
-  'apps/web/src/client-plugin/plugin.test.ts': 5,
-  'apps/web/src/views/remote/remote-approval-model.test.ts': 1,
-  'apps/web/src/views/remote/remote-transport.test.ts': 2,
-  'apps/web/src/workbench/workbench-bridge.test.ts': 1,
+// 其余为该轮后新增文件的如实在案（只许缩减、不许新增）。apps/ 随壳退役（1.5），
+// 其下测试文件条目随删（host-and-packages-retirement 1.11 清零字面引用）。
   'lib/api/src/dto/forge.test.ts': 1,
   'lib/db/src/schema.test.ts': 3,
   'packages/core/src/forge/project-service.test.ts': 5,

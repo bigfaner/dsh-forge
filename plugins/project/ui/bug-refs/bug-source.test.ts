@@ -58,7 +58,7 @@ describe('clipboardText（@[摘要](bug:<bugId>) 投影）', () => {
 
 describe('serializeBugCard（<bug bugId> 结构化字段块——与提案示例逐字段一致）', () => {
   it('全字段卡：summary/bugStatus/errorType/bugDesc/triggerDesc/expected/actual/suspected 逐行', () => {
-    const bug = card({ errorType: 'concurrency', suspected: 'apps/web/src/flows/add-project/browser-actions.ts:120' })
+    const bug = card({ errorType: 'concurrency', suspected: 'src/flows/add-project/browser-actions.ts:120' })
     expect(serializeBugCard(bug)).toBe(
       [
         '<bug bugId="b-42">',
@@ -69,7 +69,7 @@ describe('serializeBugCard（<bug bugId> 结构化字段块——与提案示例
         '  triggerDesc: 段一表单点「浏览…」，对话框在途时再次快速单击同钮。',
         '  expected: 在途态内后续单击被吞，恒至多一个对话框。',
         '  actual: 连开两个对话框，后开者选中结果覆盖先开者。',
-        '  suspected: apps/web/src/flows/add-project/browser-actions.ts:120',
+        '  suspected: src/flows/add-project/browser-actions.ts:120',
         '</bug>',
       ].join('\n'),
     )

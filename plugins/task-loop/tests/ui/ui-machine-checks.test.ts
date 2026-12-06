@@ -2,7 +2,7 @@
 //   ② task-loop dist/client 产物零 dshForge 引用（产物在场时跑；构建不在场时跳过并注明
 //      ——bundle 由根 scripts/plugin-bundle.mjs（配置 plugins/task-loop/scripts/bundle.config.mjs）
 //      生成，最终门主会话统一收口）。
-//   （原机检 ①「壳 apps/web/src/client-plugin/plugin.ts 零注册残留」随壳池退役剔除——
+//   （原机检 ①「壳 src/client-plugin/plugin.ts 零注册残留」随壳池退役剔除——
 //    spec host-and-packages-retirement 2.4：被测物消失的断言随删。）
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";

@@ -1,7 +1,7 @@
 // worktree-branch-management 1.7 装配层集成测试：真机 git CLI + lib-git GitIdentityPort +
 // 集成层扩展点实现（assembly/worktree-identity.ts）。真实仓库/worktree 落临时目录（外部依赖装配面
 // ——真机取证口径：fake 全绿不算交付，此处 git 链全真）。
-// 1.17 批二：自 apps/host/src/ipc/worktree-identity.test.ts 随域下沉迁入；装配段
+// 1.17 批二：自 src/ipc/worktree-identity.test.ts 随域下沉迁入；装配段
 //（host-side.ts）冒烟面补挂——扩展点 provide + 桥服务零装配 fail-soft 两形态。
 import { execFile } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

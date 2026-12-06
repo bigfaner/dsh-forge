@@ -103,7 +103,7 @@ describe('registerBug：open 行写入 + 身份解析径 + I5 归属键', () => 
   it('AC1 写 open 行：五字段 + 可空 error_type/source_task_id + report_session_id + reporter（user.name 解析）+ 通知', async () => {
     const fx = makeFixture()
     const bug = await registerOpen(fx, {
-      suspected: 'apps/host/auth.ts:88',
+      suspected: 'auth.ts:88',
       errorType: 'api',
       sourceTaskId: 'task-uuid-1',
       reportSessionId: 'sess-1',
@@ -115,7 +115,7 @@ describe('registerBug：open 行写入 + 身份解析径 + I5 归属键', () => 
     expect(bug.triggerDesc).toBe(REGISTER_BASE.triggerDesc)
     expect(bug.expected).toBe(REGISTER_BASE.expected)
     expect(bug.actual).toBe(REGISTER_BASE.actual)
-    expect(bug.suspected).toBe('apps/host/auth.ts:88')
+    expect(bug.suspected).toBe('auth.ts:88')
     expect(bug.errorType).toBe('api')
     expect(bug.sourceTaskId).toBe('task-uuid-1')
     expect(bug.reportSessionId).toBe('sess-1')
@@ -1022,13 +1022,13 @@ describe('updateBug：open 态可改八字段 + actual/suspected 追加 + bug_re
   it('AC2 actual/suspected 修正为追加一段（带时间戳分隔）——原文本保留；再次追加继续累积', async () => {
     const fx = makeFixture()
     const s = fx.service
-    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
-    const first = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '观察补充', actual: '补充：仅 HTTPS 触发', suspected: 'apps/host/auth.ts:120' })
+    const bug = await registerOpen(fx, { suspected: 'auth.ts:88' })
+    const first = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '观察补充', actual: '补充：仅 HTTPS 触发', suspected: 'auth.ts:120' })
     expect(first.actual.startsWith(REGISTER_BASE.actual)).toBe(true)
     expect(first.actual).toContain('修正追加')
     expect(first.actual).toContain('补充：仅 HTTPS 触发')
-    expect(first.suspected).toContain('apps/host/auth.ts:88')
-    expect(first.suspected).toContain('apps/host/auth.ts:120')
+    expect(first.suspected).toContain('auth.ts:88')
+    expect(first.suspected).toContain('auth.ts:120')
     // 第二次追加：首追段原样保留
     const second = await s.updateBug({ projectId: fx.projectId, bugId: bug.bugId, note: '再观察', actual: '补充：HTTP 也触发' })
     expect(second.actual).toContain('补充：仅 HTTPS 触发')
@@ -1240,7 +1240,7 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
   it('AC8 主行写与留痕写同事务：留痕写失败时 updateBug 非环径主行写回滚（重查字段未变，零留痕）', async () => {
     const fx = makeFixture()
     const s = fx.service
-    const bug = await registerOpen(fx, { suspected: 'apps/host/auth.ts:88' })
+    const bug = await registerOpen(fx, { suspected: 'auth.ts:88' })
     const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
     const original = repo.insertRevision
     repo.insertRevision = () => {

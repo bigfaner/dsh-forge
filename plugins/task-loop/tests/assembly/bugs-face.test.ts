@@ -1,5 +1,5 @@
 // bug 3a776ecc：task-loop 取 bugs 服务的次序与取法——插件缝（project，工厂形态）优先，
-// 缺席/劣形才退 core forgeBugs（服务本体）；与宿主 apps/host/src/boot/child.ts
+// 缺席/劣形才退 core forgeBugs（服务本体）；与宿主 src/boot/child.ts
 // forgeBugsServiceOf 同序。修复前：core 在前恒读 core；仅插件在场时把工厂当服务查方法
 // → 判缺席 → 四动词剔除 worker allowlist、T2/T3 静默关停。
 

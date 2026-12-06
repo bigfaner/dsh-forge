@@ -1,4 +1,4 @@
-// 1.41 随三段注册面自 apps/web/src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
+// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
 // 消息面事件折叠条目组节点数据面（定位：业务——loop-event-delivery 1.9；壳树自持纯模块）。
 // 边界纪律（1.17 forge-progress-data 先例）：守卫归唯一 runtime 消费者（壳树视图），
 // client 树零引用（定义面数据透传 unknown 不窄读）。

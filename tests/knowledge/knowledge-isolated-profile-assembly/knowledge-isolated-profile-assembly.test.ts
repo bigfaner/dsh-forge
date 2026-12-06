@@ -260,7 +260,7 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
   })
 
   // 对照组 A（patch 无 knowledge 行 → 零 knowledge 面）：profile 物化机械真机装配面——
-  // vitest 层已由 host 结构测试钉住（apps/host/src/profile/{materialize,overlay,presets}.test.ts
+  // vitest 层已由 host 结构测试钉住（src/profile/{materialize,overlay,presets}.test.ts
   // ——PRODUCT_PLUGINS 行派生 / knowledge-skills 物化 token / fail-soft 剔除）；真机启动
   // 对照归 Playwright test-run 收口，skip 留痕。
   it.skip('对照组 A：隔离 profile patch 不含 knowledge 行 → 无 knowledge 技能物化/tool schema/注册表副作用（环境前提：真机 Electron profile 装配，归 test-run 收口）', () => {
@@ -272,9 +272,9 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
 // 「隔离 profile 真实启动后技能目录物化在位（customSkillDirs 生效，learn 技能可被 agent
 // 装载）」= profile 物化机械真机端到端面（paths.ts 物化锚 → presets patch → materialize
 // → customSkillDirs → 装配），vitest 层等价锚已由 host 测试承接：
-//   · apps/host/src/profile/paths.test.ts（knowledgeSkillsDir 解析 + 缺席 fail-soft）
-//   · apps/host/src/profile/overlay.test.ts（{{knowledge-skills}} 物化替换 + 剔除降级）
-//   · apps/host/src/profile/presets.test.ts（双预设 knowledge 技能行在场）
+//   · src/profile/paths.test.ts（knowledgeSkillsDir 解析 + 缺席 fail-soft）
+//   · src/profile/overlay.test.ts（{{knowledge-skills}} 物化替换 + 剔除降级）
+//   · src/profile/presets.test.ts（双预设 knowledge 技能行在场）
 // 真机启动后装配产物归 Playwright test-run 收口任务。
 describe('真机面留痕（CT-isolated-profile-1 面①技能物化 / CT-isolated-profile-2 并发物化）', () => {
   it.skip('隔离 profile 启动后 knowledge 技能目录物化在位 + 并发 materialize 无损坏：需真机 Electron（环境前提：pnpm test:e2e，归 test-run 收口）', () => {

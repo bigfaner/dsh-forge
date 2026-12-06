@@ -32,8 +32,6 @@ const WHITELIST_MARKERS = [
   'plugins/task-loop/ui/dock-tabs/docs/index.tsx',
   'plugins/project/ui/dock-tabs/docs/index.tsx',
   'lib/api/src/profile-template.ts', // 1.7 改锚：template 存活符号迁 lib/api
-  'apps/host/src/profile/template.ts', // 指称豁免——apps 文件随壳退役（1.5 删除后条目自然失效，1.7 保留防窗口期红）
-  'apps/web/src/views/docs/README.md',
   'plugins/super-composer/ui/official-input/PROVENANCE.md',
 ]
 

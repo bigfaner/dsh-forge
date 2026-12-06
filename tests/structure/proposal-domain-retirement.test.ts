@@ -4,7 +4,7 @@
 // 重新注册/引用 proposal 域任何标识符」。
 //
 // 显式豁免（边界声明，防误报与假绿）：
-// - lib/api（contracts）proposal DTO 词汇面与 apps/host/src/boot/bridge.ts 服务名与方法
+// - lib/api（contracts）proposal DTO 词汇面与 src/boot/bridge.ts 服务名与方法
 //   白名单依存 core 提案服务（forgeProposals 服务键随 core 解散批退役——1.11 显式豁免，
 //   不入扫描范围；boot child ready 位 forgeProposals 恒 false 为 bridge 全名记录类型的
 //   伴生位，随白名单同族豁免）；ipc/proposals-rpc.ts 通道注册面已随 M2-α 整体下线

@@ -1,5 +1,5 @@
 /* 1.44 随 hero 面板注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
- * （源自 apps/web/src/workbench/workbench.css hero 段——L14-80 原样平移，零改写。） */
+ * （源自 src/workbench/workbench.css hero 段——L14-80 原样平移，零改写。） */
 /* UF-2 hero 面板舞台（官方 main 面板 'dswf-hero'——CenterColumn 全高；插画沉底由
  * overflow 裁切） */
 .dswf-hero-panel {

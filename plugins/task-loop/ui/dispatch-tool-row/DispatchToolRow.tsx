@@ -1,4 +1,4 @@
-// 1.41 随三段注册面自 apps/web/src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
+// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
 // ForgeDispatchToolRow —— dispatchTask 对话工具行（定位：业务——tool.call.toolview
 // keyed 'dispatchTask' 占用者，2026-10-09 用户实机报障收口）。
 // 报障形态：官方 ui-tool 通用行（未注册工具名的 fallback）参数摘要取「参数对象首个

@@ -4,7 +4,7 @@
 //   · 插件缝 'forge.bugs'（project 提供）= 工厂 () => service——独立模式兜底 stubBugsService
 //     无 findRecurrenceCandidates 即不合格，落 core 兜底；
 //   · core 'forgeBugs' = 服务本体（迁移期兜底，插件缺席/劣形时才用）。
-// 次序与判定同宿主 apps/host/src/boot/child.ts forgeBugsServiceOf：插件缝优先；缝不可达、
+// 次序与判定同宿主 src/boot/child.ts forgeBugsServiceOf：插件缝优先；缝不可达、
 // 抛错、或解包后不合格 → 退 core。
 //
 // Root cause: 旧取法把两个来源当同一形状——core 在前，且把插件缝的工厂函数直接当服务查方法，

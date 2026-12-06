@@ -1,5 +1,5 @@
 // @dsh-forge/project · host/assembly/channels.ts —— forge:worktree/* 通道注册
-//（plugin-project 1.17 批二自 apps/host/src/ipc/worktree-rpc.ts 迁入——通道键映射属
+//（plugin-project 1.17 批二自 src/ipc/worktree-rpc.ts 迁入——通道键映射属
 // 插件域装配缝，AGENTS 1.3 插件可移植性；信封机制（typed error → RpcResult 序列化）
 // 留宿主，经 envelope 依赖缝注入——零反向依赖）。键单源 = @dsh-forge/lib-api
 // WORKTREE_CHANNELS，键键对应 contracts dto/worktree.ts 负载映射。

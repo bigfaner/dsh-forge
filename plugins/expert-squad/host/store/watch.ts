@@ -89,7 +89,7 @@ function containedSegments(rootDir: string, path: string): string[] | undefined 
 /**
  * 锚点爬升下的链外子树剪枝（bug 4d539d97）：root 缺失使锚爬至更上层目录时，
  * chokidar 会以深度预算监听锚下全部子树——链外兄弟子树（如仓内
- * apps/host/userdata.dev 的 Chromium profile，含恒锁的 Preferences*.tmp）
+ * userdata.dev 的 Chromium profile，含恒锁的 Preferences*.tmp）
  * 被 fs.watch 触达即 EBUSY。只放行「root 链上的目录前缀」与 root 自身子树，
  * 链外同级目录整体剪除（递归遍历与事件面都不触达）。锚即 root（无爬升）
  * 时空链 → 全放行，保持既有行为。

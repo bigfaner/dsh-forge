@@ -1,5 +1,5 @@
 // MermaidDiagram —— mermaid 图渲染件（定位：业务——UF-2 文档 tab mermaid 段渲染）。
-// 自 apps/web/src/views/docs/mermaid-diagram.tsx 原样迁入（退役归 1.8，本件为 ./web 出口）。
+// 自 src/views/docs/mermaid-diagram.tsx 原样迁入（退役归 1.8，本件为 ./web 出口）。
 // 安全边界（tech-design Dependencies + Mitigations ⑦，Hard Rule）：
 //   ①懒加载——引擎唯一动态 import 径（禁同步 import；本组件零 mermaid 块不挂载 =
 //     零加载，DocsFrame 按 doc-segments 分段挂载）；

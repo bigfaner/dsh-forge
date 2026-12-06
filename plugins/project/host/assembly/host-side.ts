@@ -1,6 +1,6 @@
 // @dsh-forge/project · host/assembly/host-side.ts —— worktree 域 host 侧装配段
-//（plugin-project 1.17 批二「卸旧装新」：自 apps/host/src/boot/child.ts 513-670 装配段 +
-// apps/host/src/ipc/worktree-identity.ts 运行时等价下沉——装配缝归属插件域，AGENTS 1.3
+//（plugin-project 1.17 批二「卸旧装新」：自 src/boot/child.ts 513-670 装配段 +
+// src/ipc/worktree-identity.ts 运行时等价下沉——装配缝归属插件域，AGENTS 1.3
 // 插件可移植性：宿主只留注册行）。承载三面：
 //   ① GIT_WORKTREE_IDENTITY_SERVICE 注入缝退役：worktree identity 只由插件自注入
 //      （provideWorktreeIdentity 单源——宿主侧装配段不再读取 forgeProjects 服务键、

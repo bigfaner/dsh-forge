@@ -1,6 +1,6 @@
 // worktree-branch-management 1.7：扩展点注入装配（集成层实现——host 装配方，提案「架构
 // 分层」右块 → 左块连线）。两扩展点在此实现并注入通用层（host/worktrees 域——
-// plugin-project 1.17 批二自 apps/host/src/ipc/worktree-identity.ts 运行时等价下沉，
+// plugin-project 1.17 批二自 src/ipc/worktree-identity.ts 运行时等价下沉，
 // 装配段消费面 = assembly/host-side.ts）：
 //   ① resolveProject(cwd)：归并实现——消费 lib-git 身份归并结果（createGitIdentityPort 的
 //      common dir realpath 锚 = 归并键）+ forgeProjects 行集（ws_path 归一比对）；cwd 同锚

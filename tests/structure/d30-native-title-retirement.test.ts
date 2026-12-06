@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
-// apps/web/src 扫描根随壳退役（host-and-packages-retirement 1.7——扫描面 = 插件 ui 域）
+// src 扫描根随壳退役（host-and-packages-retirement 1.7——扫描面 = 插件 ui 域）
 
 /** 收集扫描根全部 tsx（排除 *.test.*——测试源是断言消费方非产品面） */
 function tsxFiles(dir: string): string[] {

@@ -1,4 +1,4 @@
-// 1.41 随三段注册面自 apps/web/src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
+// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
 // ForgeEventEntries —— 消息面 forge 事件折叠条目组（定位：业务——loop-event-delivery
 // 1.9；conversation.chat.node keyed 'forge-event-group' 占用者，ForgeProgressNode 同型
 // 发布面）。loop-message-consolidation 1.2：组卡呈「循环进度卡」形态——组内

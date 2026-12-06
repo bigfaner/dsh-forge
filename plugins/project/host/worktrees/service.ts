@@ -5,7 +5,7 @@
 //                → seal（封存判定快照通道——type-only 回指）
 //                → healing（list 通道顺带 healing——type-only 回指）
 //   send-guard（发送拦截）消费 seal 产出；rpc-service.ts 仅 re-export 兼容面。
-// 官方服务一律经 Face 注入，本包零 apps/host/* import（依赖方向红线）。
+// 官方服务一律经 Face 注入，本包零 * import（依赖方向红线）。
 // type-only import 整句形态（bug 9083f0f0）：inline `type` 修饰在 verbatimModuleSyntax 下
 // 保留 import 语句为空壳——ESM 空 import 仍做模块解析，外部宿主装载即 ERR_MODULE_NOT_FOUND；
 // 整句 type import 被 tsc 完全消隐，「零 dsh-forge 依赖」在产物面成立。

@@ -1,4 +1,4 @@
-// profile 模板存活符号（自 apps/host/src/profile/template.ts 原样迁入——host-and-packages-retirement 1.2）：
+// profile 模板存活符号（自 src/profile/template.ts 原样迁入——host-and-packages-retirement 1.2）：
 // apps/ 退役后仍有消费者的两个构建批准面符号落 lib/api 单源。
 // template.ts 其余符号随 apps/ 退役，不迁。
 

@@ -4,7 +4,7 @@
 // （forge-settings.json remoteApproval.enabled），宿主装配期（boot overlay webserver 行覆写）
 // 读之决定绑定，下次启动生效。相位 = 配置意图 × 实际绑定 host（boot manifest.remoteHost——
 // 装配期读数的结果面）双源纯映射派生，本模块零缓存零副本零轮询；读数面缺席 = fail-soft off。
-// 1.40 随「手机远程入口」注册面自 apps/web/src/views/remote/ 平移本包（装配缝归插件域，
+// 1.40 随「手机远程入口」注册面自 src/views/remote/ 平移本包（装配缝归插件域，
 // AGENTS §1.3）——语义逐字保持。
 // 相位语义：
 //   off       远程关（配置关 × 未暴露——灰）

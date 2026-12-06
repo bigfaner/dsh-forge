@@ -1,4 +1,4 @@
-// host 装配缝（自 apps/host/src/boot/child.ts 注入点核迁）。
+// host 装配缝（自 src/boot/child.ts 注入点核迁）。
 // 装配缝归属插件域（AGENTS 1.3 插件可移植性）：本文件把「官方服务对象 → WorktreeRpcService
 // deps 组装 + 发送拦截装配门」收敛为插件导出工厂 createHostWorktreeRpc——宿主（boot/child.ts）
 // 只做两件事：① servicesFace/ctx 惰性取法取官方服务对象（取法闭包在工厂调用前成立）；
