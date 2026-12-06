@@ -714,3 +714,106 @@ describe("dispatch_task · 挂起摘要走共用渲染入口（2.2）", () => {
     expect(warns.some((p) => p.level === "warn" && p.event === "loop-injection-fallback" && p.message.includes(SLUG))).toBe(true);
   });
 });
+
+// ─────────────────────────── 不变项守卫（2.8——三条「不变」AC 断言） ───────────────────────────
+
+describe("dispatch_task · 不变项守卫（2.8）", () => {
+  it("不变 AC：挂起循环被非发起会话带 resume=true 续跑的行为保持现状——re-entry 被接受、幂等续接不重开、接管集写点与摘要在场", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registrySuspended(record);
+    const resumes: { loopId: string }[] = [];
+    const driver = fakeDriver({ resume: (input) => { resumes.push(input as { loopId: string }); return { ok: true as const, loopId: "loop-suspended" }; } });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver));
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as { kind: string; resumed: boolean; summary: string; takenOver: boolean; resumeRejectedCode?: string };
+    expect(result.kind).toBe("suspended");
+    expect(result.resumed).toBe(true); // 续跑被接受（幂等续接）
+    expect(result.resumeRejectedCode).toBeUndefined();
+    expect(resumes).toEqual([{ loopId: "loop-suspended" }]); // driver.resume 触达一次
+    expect(result.takenOver).toBe(true); // 非发起会话首触入接管集（1.9 既有口径不变）
+    expect(result.summary).toContain(`【任务循环·挂起】${SLUG}`); // 摘要照带
+    expect(record.suspended).toBeDefined(); // 幂等续接不重开：挂起态登记不动
+  });
+
+  it("不变 AC：无会话身份 = 自解释拒绝（文案与退出行为不变）", async () => {
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver()));
+    let message = "";
+    try {
+      await tool.execute({ slug: SLUG }, {} as TaskToolExecFace);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      "dispatch_task: no session identity in tool execution context — dispatch_task requires a sessionId (ToolRunContext) to attribute the loop owner",
+    );
+  });
+
+  it("不变 AC：容器名为空 = 自解释拒绝（文案与退出行为不变）", async () => {
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), fakeDriver()));
+    let message = "";
+    try {
+      await tool.execute({ slug: "" }, execOf("me"));
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(
+      "dispatch_task: slug is required (container slug) — dispatch_task has no pool-wide mode; it starts/re-enters the dispatch loop of exactly one container",
+    );
+  });
+});
+
+// ─────────────────────────── 不变快照（2.8——list_tasks / query_task / stop_task_loop 入参与输出不变） ───────────────────────────
+
+import { createListTasksTool } from "../../host/tools/list-tasks.js";
+import { createQueryTaskTool } from "../../host/tools/query-task.js";
+import { createStopTaskLoopTool } from "../../host/tools/stop-task-loop.js";
+import type { TasksVerbDeps } from "../../host/domain/tasks/types.js";
+
+/** 输出顶层键集合（withFailureVariantSpec 顶层 oneOf = 成功支 + 失败支；成功支内还可能再嵌
+ *  oneOf（如 stop_task_loop 两态）——递归收集 properties 键并集，排序后比对） */
+function outputTopKeysOf(tool: { output: { schema: unknown } }): readonly string[] {
+  const keys = new Set<string>();
+  const collect = (schema: unknown): void => {
+    const s = schema as { properties?: Record<string, unknown>; oneOf?: readonly unknown[] };
+    for (const key of Object.keys(s.properties ?? {})) keys.add(key);
+    for (const branch of s.oneOf ?? []) collect(branch);
+  };
+  collect(tool.output.schema);
+  return [...keys].sort();
+}
+
+/** 入参名集合（defineTool 已把作者方言编译为 JSON Schema——properties 键集，排序后比对） */
+function paramKeysOf(tool: { parameters: object }): readonly string[] {
+  const params = tool.parameters as { properties?: Record<string, unknown> };
+  return Object.keys(params.properties ?? params).sort();
+}
+
+describe("task-loop 工具 · 入参与输出不变快照（2.8——list_tasks / query_task / stop_task_loop）", () => {
+  const verbDeps = {} as TasksVerbDeps;
+  const cases: readonly { readonly name: string; readonly tool: () => ReturnType<typeof createQueryTaskTool>; readonly params: readonly string[]; readonly output: readonly string[] }[] = [
+    {
+      name: "list_tasks",
+      tool: () => createListTasksTool({ verbDeps, resolveProjectKey: () => "k" }),
+      params: ["search", "slug", "status"],
+      output: ["cards", "code", "message", "ok", "violations"],
+    },
+    {
+      name: "query_task",
+      tool: () => createQueryTaskTool({ verbDeps, resolveProjectKey: () => "k" }),
+      params: ["local_id", "slug"],
+      output: ["code", "container", "latestSettlement", "message", "ok", "prerequisites", "records", "sessions", "task", "violations", "waitingOnMe"],
+    },
+    {
+      name: "stop_task_loop",
+      tool: () => createStopTaskLoopTool({ loop: {} as never }),
+      params: ["slug"],
+      output: ["code", "hadInFlight", "kind", "message", "ok", "slug", "violations"],
+    },
+  ];
+  for (const c of cases) {
+    it(`${c.name}：入参名集合与输出顶层键集合与改动前一致（快照断言）`, () => {
+      const tool = c.tool();
+      expect(paramKeysOf(tool), `${c.name} 入参名集合`).toEqual(c.params);
+      expect(outputTopKeysOf(tool), `${c.name} 输出顶层键集合`).toEqual(c.output);
+    });
+  }
+});
