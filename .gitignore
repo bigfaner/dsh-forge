@@ -3,13 +3,7 @@
 .forge/test-state.json
 .forge/worktrees/
 .forge/logs/
-docs/proposals/*/eval/
-docs/features/*/*/eval/
-docs/features/*/tasks/process/
-docs/features/*/tasks/index.json.lock
-docs/features/*/testing/results/
 tests/results/
-docs/proposals/dsh-desktop/proposal.md
 
 # Node
 node_modules/
@@ -36,8 +30,6 @@ playwright-report/
 
 # lint selftest crash leftovers (lints/lint-selftest.mjs sweeps on each run)
 **/_lintneg_*
-# host dev profile runtime artifacts (template files ARE committed; cordis.yml boot-rewritten)
-apps/host/profile.dev/cordis.yml
 
 # Installer pipeline artifacts (4.1: staging/app/installer + probes)
 release/
@@ -97,26 +89,6 @@ tmp/
 # 探针与 spike：.forge 正式分区（目录键 project.probes_dir / project.spikes_dir）——探索产物不入 git
 .forge/probes/
 .forge/spikes/
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/app.js
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/data.js
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/index.html
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/m31.css
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/probe.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/probe2.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/probe3.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/probe4.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/probe5.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/README.md
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/shots-m31.cjs
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/styles.css
-.forge/docs/proposals/dsh-forge-m3.1-ui-alignment/prototype/whale-book-sea-bg.svg
-.forge/docs/proposals/worker-lean-execution/tasks-backup-20261011.md
-logs/
-docs/proposals/dsh-forge-redesign/redesign/
-docs/proposals/dsh-forge-redesign/prototype-v2/
-
-apps/host/userdata.dev/
-# 旧管线文档与 legacy 备份整体留盘不进 git（workspace-artifact-governance §2.2）
 .forge/docs/legacy/
 .forge/docs/**/*.md
 .forge/docs/**/*.html
@@ -140,4 +112,3 @@ cdp/
 # Project-level expert profiles (local per-project, intentionally not in git —
 # hard guard replacing "never git-added" convention; see .dsh/experts/)
 .dsh/
-

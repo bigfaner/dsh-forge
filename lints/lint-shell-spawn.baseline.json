@@ -1,7 +1,6 @@
 {
-  "comment": "lint-shell-spawn 规则 3（子进程启动须隐藏窗口）的文件级存量基线——只减不增：文件清零违规后 lint 报「基线缩空」，届时删去该行。余下三个文件属 apps/host 与 packages/core，正由 host-and-packages-retirement 整体退役，不单独改写以免与其删除提交冲突；退役落地时随目录一并消失。",
+  "comment": "lint-shell-spawn 规则 3（子进程启动须隐藏窗口）的文件级存量基线——只减不增：文件清零违规后 lint 报「基线缩空」，届时删去该行。余下三个文件属 packages/core，归 host-and-packages-retirement 步骤 6 整体退役，不单独改写以免与其删除提交冲突。",
   "files": [
-    "apps/host/src/boot/run.ts",
     "packages/core/src/forge/small-domains/bugs.ts",
     "packages/core/src/forge/tasks/git-lookup.ts",
     "packages/core/src/index.ts"
