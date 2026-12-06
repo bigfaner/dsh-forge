@@ -126,7 +126,16 @@ export function cheapGenerationGate(nodeModules: string, pkgs?: readonly string[
   for (const { pkg, installed, source } of versionPairs(nodeModules, pkgs)) {
     expect(installed, `版本双校验 ${pkg}（安装 manifest == 仓内源）`).toBe(source)
   }
-  expect(generationDriftViolations(nodeModules), '五件服务面代际戳探针（manifest + bundle-client banner 双校验）').toEqual([])
+  // bug 7a8e2eab F1（B 簇）收窄透传：底层 generationDriftViolations（scripts/test-host.mjs——
+  // 本任务 scripts/ 零改动）恒查全五件、无 pkgs 收窄参数；单装一件时未装四件物理缺席，
+  // 不过滤必报「冷启动解析缺席」假红——违例清单按调用侧 pkgs 过滤（五件全集时零行为变化）。
+  const violations = generationDriftViolations(nodeModules).filter((v) => pkgs === undefined || pkgs.includes(v.pkg))
+  expect(violations, `服务面代际戳探针（manifest + bundle-client banner 双校验${pkgs === undefined ? '，五件全集' : `，收窄 ${pkgs.length} 件`}）`).toEqual([])
+}
+
+/** 共库 dbFile 派发表达式计数（dshHomePath 调用含 forge.db 参数——expectSharedDbDispatch 与零下发面负断言共用） */
+export function sharedDbDispatchCount(dump: string): number {
+  return dump.match(/dshHomePath\([^)]*forge\.db/g)?.length ?? 0
 }
 
 /** profile node_modules 六包目录逐一在场（CT-BIF-G1/O-G1-1 机械锚） */
@@ -207,9 +216,13 @@ export function expectSixInsertEntries(dump: string): void {
   }
 }
 
-/** 四持库件 dbFile 派发单源（共库落点 {DSH_HOME}/forge/db/forge/forge.db——CT-BIF-G7 config face） */
+/** 四持库件 dbFile 派发单源（共库落点 {DSH_HOME}/forge/db/forge/forge.db——CT-BIF-G7 config face）。
+ * 形态适配（bug 7a8e2eab D-dump 簇真机实锚）：现行 dsh 世代 dump-config 对 !!js 表达式
+ * 原样输出不求值——dbFile 值 = `!!js dshHomePath(...forge.db...)` 调用字面（物化路径子串
+ * forge/db/forge/forge.db 出现 0 次）。原锚「物化路径子串 ≥4 处」→ 现锚「dshHomePath(
+ * 调用含 forge.db 参数 ≥4 处」；语义判据不变（四持库件共库 dbFile 单源）。 */
 export function expectSharedDbDispatch(dump: string): void {
-  const hits = dump.match(/forge\/db\/forge\/forge\.db/g)?.length ?? 0
+  const hits = sharedDbDispatchCount(dump)
   expect(hits, `共库 dbFile 派发表达式 ≥4 处（project/spec/task-loop/knowledge）实际 ${hits}`).toBeGreaterThanOrEqual(4)
 }
 
@@ -743,11 +756,24 @@ export function generationFrozen(env: ComboEnv, profile = 'web'): boolean {
   return installed !== source && versionPairs(nodeModulesOf(env, profile), [FORGE_PKG]).every((p) => p.installed === p.source)
 }
 
-/** 基线净化（幂等 best-effort——隔离 home 内零真机污染） */
+/** 基线净化（幂等——隔离 home 内零真机污染）。
+ * bug 7a8e2eab F3（C 簇第三行）：原实现 best-effort 静默吞掉 remove 失败/半卸——solo 残件
+ * 自带 cordis.patch.yml 顶层 skills 行（`- id: skill-filesystem-<member>`，缩进 2）泄入后续
+ * 套件 dump-config，「标准模式零顶层成员 skills 行」假红（干净 home 对照该行为 0）。现补
+ * 六包目录尽出核验（60s 收敛窗），残留 fail-loud 带逐件清单。 */
 export async function purgeBaseline(env: ComboEnv, profile = 'web'): Promise<void> {
   await pluginRemove(env, FORGE_PKG, profile)
   for (const bare of BARE_BUNDLES) await pluginRemove(env, bare, profile)
   ensureProfileBuildApprovals(env.dshHome, profile)
+  const deadline = Date.now() + 60_000
+  let residual: readonly string[] = []
+  while (Date.now() < deadline) {
+    const nm = nodeModulesOf(env, profile)
+    residual = [FORGE_PKG, ...BARE_BUNDLES].filter((p) => existsSync(join(nm, '@dsh-forge', p.slice('@dsh-forge/'.length))))
+    if (residual.length === 0) return
+    await new Promise((r) => setTimeout(r, 1_000))
+  }
+  throw new Error(`purgeBaseline 残留：六包目录 ${residual.join(', ')} 未尽出（remove 失败/半卸——卸载链残留会以顶层 skills 行污染后续套件 dump-config）`)
 }
 
 // ── client apply 面（1.31 apply 化新形态锚——G10 装载往返判定面） ─────────────────────

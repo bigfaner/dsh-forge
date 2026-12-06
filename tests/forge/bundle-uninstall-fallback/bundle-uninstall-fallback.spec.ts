@@ -33,6 +33,7 @@ import {
   releaseSuiteLock,
   SUITE_HOOK_TIMEOUT_MS,
   requireBundleSource,
+  sharedDbDispatchCount,
   toggleRowSwitch,
   type WebHost,
 } from '../bundle/support.js'
@@ -100,7 +101,10 @@ test('CT-BUn-G3 #O-G3-1：呈现面回落干净（管理页零条目 + dump-conf
     await expect(h.page.locator(pluginCard(bare)), `管理页零五件条目 ${bare}`).toHaveCount(0)
   }
   const dump = await dumpConfig(env, PROFILE)
-  expect(dump.includes('forge/db/forge/forge.db'), 'forge 下发面清零（共库 dbFile 表达式缺席）').toBe(false)
+  // 原锚 `forge/db/forge/forge.db` 物化路径子串 → 现锚 sharedDbDispatchCount（dshHomePath 调用
+  // 含 forge.db 参数计数——bug 7a8e2eab D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0，
+  // 原断言对装态恒绿失锚）；语义判据不变（forge 下发面清零）。
+  expect(sharedDbDispatchCount(dump), 'forge 下发面清零（共库 dbFile 表达式缺席）').toBe(0)
 })
 
 test('CT-BUn-B1 #O-B1-1：磁盘残层核验（lockfile 零六包悬空引用）', async () => {

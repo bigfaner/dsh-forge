@@ -80,7 +80,9 @@ test('CT-BPf-G3 #O-G3-1：Forge模式插行成套生效（persona 行 + preset �
   const forgeStart = dump.indexOf('- id: preset-forge')
   const forgeEnd = dump.indexOf('\n- id: ', forgeStart + 1)
   const forgePresetBlock = dump.slice(forgeStart, forgeEnd < 0 ? dump.length : forgeEnd)
-  expect(forgePresetBlock, 'persona 行成套在场（@deepseek-ai/dsh-persona）').toContain("- name: '@deepseek-ai/dsh-persona'")
+  // 原锚 `- name: '@deepseek-ai/dsh-persona'`（顶层 name 键行）→ 现锚「- id: persona 行 + 缩进 name 行」
+  // （bug 7a8e2eab C 簇：现行序列化行带 id 键，name 换行缩进）；语义判据不变（persona 行在 forge 预设子树成套）。
+  expect(forgePresetBlock, 'persona 行成套在场（@deepseek-ai/dsh-persona）').toMatch(/- id: persona\r?\n\s+name: '@deepseek-ai\/dsh-persona'/)
   expect(forgePresetBlock, 'preset 子树 skills 混合锚实例在场（1.34 技能预设独占——filesystem-forge）').toContain('providerName: filesystem-forge')
   expect(forgePresetBlock, 'preset 子树 skills 混合锚（customSkillDirs）').toContain('customSkillDirs')
   expect(forgePresetBlock, '裁剪工具集行成套在场（tool-bash/tool-pwsh/tool-fs 插行——standard 同构裁剪新形态）').toContain('- id: tool-fs')
