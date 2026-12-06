@@ -57,9 +57,8 @@ export const EXPERT_SQUAD_PKG = "@dsh-forge/expert-squad";
 export const SETTINGS_NAMESPACE = "expert-squad";
 /**
  * namespace 候选集（bug 9577a867）：官方 Host settings describe 的 ns = profile 行 id
- * （dsh-settings describe `ns: entry.options.id`），产品模板生成行 id = `dsh-forge-expert-squad`
- *（apps/host/src/profile/template.ts）而 dev bundle 组合行 id = `expert-squad`（本包
- * cordis.patch.yml insert id）——候选双覆盖，实际 namespace 在注册时点从 served 集
+ * （dsh-settings describe `ns: entry.options.id`），聚合模板生成行 id = `dsh-forge-expert-squad`
+ *，而本包 cordis.patch.yml insert id = `expert-squad`——候选双覆盖，实际 namespace 在注册时点从 served 集
  * 解析（读写同源）。
  */
 const NAMESPACE_CANDIDATES: readonly string[] = [SETTINGS_NAMESPACE, `dsh-forge-${SETTINGS_NAMESPACE}`];

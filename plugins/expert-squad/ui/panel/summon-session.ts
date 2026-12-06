@@ -1,8 +1,8 @@
 // panel/summon-session —— [召唤] 官方会话缝（返工 fix-9 裁决：复用既有官方 chat-view，
 // 移除面板内自建消息 Modal）。[召唤] = 经官方缝打开/切换到猎头模式预设会话（PRD US14：
 // 对猎头会话说需求 → 猎头调管理工具建档 → 面板经既有 fs/observed + 5s 轮询通道热
-// 刷新联动——零新增旁路）。缝先例 = ShellHost.tsx openSessionWithPreset 编排
-//（apps/web/src/client-plugin/open-session.ts 同构）：uiWorkspace.openWorkspace
+// 刷新联动——零新增旁路）。缝先例 = openSessionWithPreset 编排（open-session 面同构）：
+// uiWorkspace.openWorkspace
 //（reuse-or-create blank，beforeOpen 同步回传会话 id）→ remote.agentPresets.select
 //（blank 会话首回合前重绑；猎头预设 id 对齐部署侧 preset-headhunter config.id = 'headhunter'
 //——原 HR · 专家管理 2026-11-01 改名）。
