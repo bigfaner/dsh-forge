@@ -21,7 +21,7 @@ task-loop 的 agent、tool 两面边表经同一库声明（`plugins/task-loop/h
 | `releaseClaimedTask` | in_progress → pending | `domain/tasks/claim.ts:382` | 否 |
 | `reviseAndRequeue` | in_progress → pending、interrupted → pending | `domain/tasks/requeue.ts:62` | 否 |
 | auto-block（`add_tasks` 带 `fix_of`） | pending、suspended、interrupted → blocked | `domain/tasks/add.ts:452` | 否 |
-| auto-restore（恢复钩子） | blocked → pending | `domain/tasks/transition.ts:48` | 是，但未调校验 |
+| auto-restore（恢复钩子） | blocked → pending | `domain/tasks/transition.ts:48`，触发源为 submitTask、transitionTask、updateTask | 是，但未调校验 |
 
 表二，经 `transitionTask` 的程序调用：
 
@@ -30,11 +30,13 @@ task-loop 的 agent、tool 两面边表经同一库声明（`plugins/task-loop/h
 | `driver.pause`（suspended 径） | in_progress → suspended | `host/loop/driver.ts:1686` |
 | `onRecurrenceEscalation` | in_progress → suspended | `host/loop/driver.ts:2389` |
 | `restorePausedCards` | suspended → pending | `host/loop/driver.ts:3180` |
-| `interruptedize` | in_progress → interrupted | `host/loop/driver.ts:3141` |
+| `interruptedize` | in_progress → interrupted | `host/loop/driver.ts:3141`，调用点 6 处：1360、1681、2132、2235、2264、3110 |
 | `rejectLanding` | completed → interrupted | `host/dispatch-core/settle.ts:527` |
 | `reviewTaskAc` | completed、skipped、rejected → interrupted | `domain/tasks/service.ts:334` |
 
-表一的四处写入各自带有显式守卫（状态判定或带状态条件的 UPDATE），正确性不依赖矩阵。
+表二按写入函数计，一个函数可以有多个调用点。
+
+表一的四处写入各自带有显式守卫（状态判定或带状态条件的 UPDATE），正确性不依赖矩阵。表二里 `restorePausedCards` 按 suspended 筛选任务，`rejectLanding` 只在结算状态为 completed 时被调用（`host/dispatch-core/settle.ts:639`），`reviewTaskAc` 有显式守卫（`domain/tasks/service.ts:333`）；`interruptedize` 自身只过滤终态（`host/loop/driver.ts:3130`），in_progress 是由调用时序决定的名义源态。
 
 ## 决策
 
@@ -47,12 +49,12 @@ flowchart LR
   T --> A["agent 面<br/>全部程序写入 + 动作"]
   T --> B["tool 面<br/>边集不变，动作 = transition_task"]
   A --> O["operationsFor(状态)<br/>两面动作合并去重"]
-  A --> V["写入一律按「动作 + 目标」校验<br/>直写补调"]
+  A --> V["八个写入点按「动作 + 目标」校验<br/>直写补调"]
 ```
 
 1. **库开放边元数据类型。** `StateDef`、`StateMachineConfig`、`StateMachine`、`TransitionCheck`、`defineStateMachine` 增加类型参数 `M extends TransitionMeta = TransitionMeta`；`edgeMeta` 与 `canTransition` 成功支的 `meta` 均返回 `M`。库不引入「操作」概念。
 2. **task-loop 自行扩展元数据。** 定义 `TaskEdgeMeta extends TransitionMeta`，增加 `actions`（动作标识数组）；agent、tool 两面边表逐边声明动作。
-3. **标识入表，函数留在动词。** 边表只记动作标识；动词仍是导出函数，由工具直接调用。标识取实际执行写入的函数名，可以按名检索到写入点；工具取工具名；两个钩子取动作名（`auto-block`、`auto-restore`）。
+3. **标识入表，函数留在动词。** 边表只记动作标识；动词仍是导出函数，由工具直接调用。标识一律是入口标识，取实际执行写入的函数名，可以按名检索到写入点；工具取工具名；两个钩子取动作名（`auto-block`、`auto-restore`）。`driver.pause` 是循环驱动器对象上的方法，标识取「对象.方法」名，检索落到驱动器的 pause 方法体。
 4. **agent 面登记全部由程序执行的状态写入**，包括动词、钩子、循环动作，不论写入经哪个面校验。动作挂在边上，不挂在状态上：某状态下可执行的动作，是从该态出发的各条边上的动作并集。
 
 ```mermaid
@@ -114,12 +116,16 @@ stateDiagram-v2
 | skipped | interrupted | reviewTaskAc |
 | rejected | interrupted | reviewTaskAc |
 
-5. **tool 面边集不变，每条边的动作声明为 `transition_task`。** human 面不变：现算，不声明动作。
+登记分两类：
+
+- **校验性登记**：八个写入点，写入前按「动作 + 目标」双键校验。四个动词是 `claimTask`、`submitTask`、`reconcileInterrupted`、`unblockTask`；四处直写是 `releaseClaimedTask`、`reviseAndRequeue`、auto-block、auto-restore。
+- **标注性登记**：表二的六处，经 `transitionTask` 按 human 面校验目标。登记只描述写入事实，不参与双键；源态由各自守卫或调用时序决定。
+
+5. **tool 面边集不变，每条边的动作声明为 `transition_task`。** 非在飞任务的转移经 `face: "tool"` 校验。in_progress 的两条边（→ suspended、→ interrupted）由工具交给循环面执行，写入按 human 面校验，属标注性登记。human 面不变：现算，不声明动作。
 6. **`operationsFor(status)` 放在 task-loop。** 合并 agent、tool 两面出边上的动作并去重。人工可达目标仍由 `transitionTargets(status, "human")` 回答，不并入。
-7. **状态写入一律经矩阵校验，按「动作 + 目标」双键。** 从当前态出发、目标为写入的目标态、且 `actions` 含该动作的边存在，才放行。
+7. **状态写入一律经矩阵校验。** 校验方式两种：八个写入点按「动作 + 目标」双键，从当前态出发、目标为写入的目标态、且 `actions` 含该动作的边存在才放行；表二六处经 `transitionTask` 按 human 面校验目标，通道不变。
    - 既有按目标校验的四个动词改为双键：`claimTask`、`submitTask`、`reconcileInterrupted`、`unblockTask`。
    - 四处直写补调双键校验：`releaseClaimedTask`、`reviseAndRequeue`、auto-block、auto-restore。auto-block 对已是 blocked 的源任务状态不变，不校验。
-   - 表二的六处经 `transitionTask`、按 human 面校验目标，通道不变。
    - 错误类型与错误码不变（`ERR_INVALID_TRANSITION`），`data.allowed` 取携带该动作的边的目标集。
 
 ## 理由
@@ -133,20 +139,20 @@ stateDiagram-v2
 - 仓内先例有两条：库的设计文档否决了函数式边，理由是「会把守卫逻辑散进边表、毁边表即测试矩阵」（`status-machine.md` §6）；spec 把数据放边表（`humanOnly`），行为放服务的守卫循环（`plugins/spec/host/domain/specs/service.ts:383-385`）。
 - 函数表只是分派表：多一层间接，代码不少，目前没有消费方。
 
-**标识取函数名。** 函数名能直接检索到写入点，「声明的边 = 实际写入点」的测试可以按名核对。
+**标识取函数名。** 函数名能直接检索到写入点，登记完整性测试可以按名核对。
 
 **agent 面登记全部程序写入。** 只登记一部分会让 `operationsFor` 的回答不完整，现状把直写边排除在外也没有设计依据，注释只称「核心面直转」（`domain/tasks/claim.ts:370`）。另设第三个面只换来报错提示的精度。登记不影响任何校验：按双键校验后，每条边只对声明了它的动作生效。
 
 **终态也登记出边。** `rejectLanding` 与 `reviewTaskAc` 会把 completed、skipped、rejected 转回 interrupted 再派修复卡，这是真实存在的程序写入。登记后 agent 面没有零出边的状态；终态判定在代码里由状态集常量承担（如 `host/loop/driver.ts:3130` 的 `TERMINAL_TASK_STATUSES`），不依赖矩阵。
 
-**tool 面以 `transition_task` 为动作。** host 内传 `face: "tool"` 的调用点只有 transition_task 工具自身（`host/tools/transition-task.ts:187-194`）。in_progress 的两个目标虽经循环面执行，入口仍是这个工具。
+**tool 面以 `transition_task` 为动作。** host 内传 `face: "tool"` 的调用点只有 transition_task 工具自身（`host/tools/transition-task.ts:187-194`）。动作标识记入口：in_progress 的两个目标由工具交给循环面执行、不经 `face: "tool"` 校验，入口仍是这个工具。
 
-**写入一律按双键校验。** 现有动词只按目标校验来源状态：`unblockTask` 的唯一来源守卫是 `assertTransitionAllowed(row.task_status, "pending", "agent")`（`domain/tasks/unblock.ts:43-44`），`submitTask` 同理（`domain/tasks/submit.ts:559`）。只按目标并入会产生两处放行：
+**并入必须伴随双键校验。** 现有动词只按目标校验来源状态：`unblockTask` 的唯一来源守卫是 `assertTransitionAllowed(row.task_status, "pending", "agent")`（`domain/tasks/unblock.ts:43-44`），`submitTask` 同理（`domain/tasks/submit.ts:559`）。现状下这两个动词对错误来源是被拒的。若只并入边、动词仍只按目标校验，会产生两处放行：
 
 - `unblockTask` 作用于 in_progress、interrupted 的任务，直写 pending，绕过循环面。
 - `submitTask(result="blocked")` 作用于 pending、suspended、interrupted 的任务。
 
-直写补调后，「每个状态写入都经矩阵校验」与「声明的边 = 实际写入点」都成为可被测试钉住的不变量；边已合法，行为不变。
+按动作校验后，每条边只对声明了它的动作生效。直写补调后，三件事成为可被测试钉住的事实：每个状态写入都经矩阵校验；每个程序写入函数都在边表中有登记；八个双键写入点声明的边与校验一致。边已合法，行为不变。
 
 **未采纳。**
 
@@ -160,8 +166,12 @@ stateDiagram-v2
   - agent 面新增九条边：pending → blocked、in_progress → pending、in_progress → suspended、suspended → blocked、interrupted → pending、interrupted → blocked、completed → interrupted、skipped → interrupted、rejected → interrupted。对已 blocked 的源再次 auto-block 是自环，不登记。
   - `AGENT_TRANSITION_MATRIX` 的唯一消费方是契约测试 `tests/domain-tasks/transition-face.test.ts`，其中钉住 in_progress、pending、suspended 三行（53-55 行）需更新。
   - blocked、interrupted、completed、skipped、rejected 五行未被钉住，其 agent 面报错的 `data.allowed` 随边集变化：补断言，或明确不钉。
-  - 新增测试：双键校验的拒绝面（unblock 对 in_progress、interrupted；submit 对 pending、suspended、interrupted，均仍拒）；每个写入点声明的边与其校验一致。
+  - 新增测试：
+    - 双键校验的拒绝面：unblock 对 in_progress、interrupted；submit 对 pending、suspended、interrupted，均仍拒。
+    - 校验一致性：八个双键写入点声明的边与其校验一致。
+    - 登记完整性：表一、表二的每个写入函数都出现在边表动作中。标注性登记只查在场，不断言校验。
   - agent 面报错文案：`data.allowed` 改取携带该动作的边；`domain/tasks/claim.ts:301-315` 两处手工构造的 `InvalidTransitionError` 同步。
+  - `driver.pause` 的标识检索只到驱动器的 pause 方法，实施时在方法体内留一行含标识的注释锚点。
 - **不变**：human 面、tool 面边集；UI 的 `allowedTransitions`（用 human 面，`domain/tasks/detail.ts:165`）；DDL。
 - **不在范围**：`packages/core` 下的同名状态机副本。它保留独立边表，本决策实施后两者边表不再相同。
 - **实施时同一批同步的文档**
