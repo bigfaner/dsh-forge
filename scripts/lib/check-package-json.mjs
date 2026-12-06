@@ -6,7 +6,7 @@
 //   2. 无 BOM（EF BB BF——TextDecoder 默认剥头部 BOM，须按原始字节断言）
 //   3. 原始文本无 U+FFFD 替换字符（编码损坏痕迹：U+FFFD 吞中文截断引号）
 //   4. JSON.parse 合法
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,17 +52,7 @@ export function expectValidPackageJson(absPath) {
 	}
 }
 
-/** 仓库在场包清单枚举：packages 递归 package.json + apps/host/package.json + 根 package.json，排除 node_modules。 */
+/** 仓库在场包清单枚举：根 package.json（apps/packages 退役——枚举面只余根清单）。 */
 export function enumerateRepoPackageJsons() {
-	const walk = (dir, base) => {
-		const out = [];
-		for (const ent of readdirSync(dir, { withFileTypes: true })) {
-			if (ent.name === 'node_modules' || ent.name.startsWith('.')) continue;
-			const rel = base ? `${base}/${ent.name}` : ent.name;
-			if (ent.isDirectory()) out.push(...walk(`${dir}/${ent.name}`, rel));
-			else if (ent.name === 'package.json') out.push(rel);
-		}
-		return out;
-	};
-	return [...walk(`${ROOT}/packages`, 'packages'), 'apps/host/package.json', 'package.json'].sort();
+	return ['package.json'];
 }

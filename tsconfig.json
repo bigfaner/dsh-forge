@@ -38,9 +38,6 @@
       "path": "plugins/spec"
     },
     {
-      "path": "packages/core"
-    },
-    {
       "path": "plugins/knowledge"
     },
     {
@@ -48,9 +45,6 @@
     },
     {
       "path": "plugins/markdown-kit"
-    },
-    {
-      "path": "packages/plugins/mobile-bridge"
     },
     {
       "path": "plugins/input-history"
@@ -63,12 +57,6 @@
     },
     {
       "path": "plugins/super-composer"
-    },
-    {
-      "path": "apps/host"
-    },
-    {
-      "path": "apps/web"
     }
   ]
 }

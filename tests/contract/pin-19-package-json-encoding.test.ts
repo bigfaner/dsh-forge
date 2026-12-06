@@ -1,7 +1,8 @@
 // G1 pin ⑲：仓库包清单编码/JSON 合法性契约。
 // 背景：package.json 编码损坏（U+FFFD 吞中文截断引号）在本仓多度复发，均靠后继崩溃偶然暴露
 // （提交体声称全绿而其树含非法 JSON）——本 pin 让损坏在 contract 套件即红，不再依赖后继暴露。
-// 断言面：全仓 packages/**/package.json（含 apps/host 与根 package.json，排除 node_modules）逐个：
+// 断言面：仓库在场包清单（apps/*、packages/* 退役后枚举面 = 根 package.json——
+// host-and-packages-retirement 1.3）逐个：
 //   1. UTF-8 可解码（无非法字节序列）
 //   2. 无 BOM（EF BB BF）
 //   3. 原始文本无 U+FFFD 替换字符
@@ -28,11 +29,10 @@ function withSampleFile(content: string, fn: () => void): void {
 }
 
 describe('pin ⑲-1 在场树：全仓 package.json 编码与 JSON 合法', () => {
-  it('枚举面非空（packages/**/package.json 含 apps/host 与根）', () => {
+  it('枚举面非空（退役后 = 根 package.json）', () => {
     const files = enumerateRepoPackageJsons()
     expect(files.length).toBeGreaterThan(0)
-    expect(files).toContain('apps/host/package.json')
-    expect(files).toContain('package.json')
+    expect(files).toEqual(['package.json'])
   })
 
   it('逐个断言 UTF-8 可解码 + 无 BOM + 无 U+FFFD + JSON.parse 合法', () => {

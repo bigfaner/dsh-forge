@@ -15,10 +15,12 @@ const lintChainHas = (step: string): boolean => read('scripts/lint-all.mjs').inc
 const rel = (p: string) => relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
 
 describe('AC1 workspace 工件与 references 拓扑', () => {
-  it('pnpm-workspace.yaml 收敛 apps/* 与 packages/*', () => {
+  it('pnpm-workspace.yaml 收敛 lib/* 与 plugins/*（apps/*、packages/* 退役——host-and-packages-retirement 1.3）', () => {
     const yaml = read('pnpm-workspace.yaml')
-    expect(yaml).toMatch(/^\s*-\s+apps\/\*\s*$/m)
-    expect(yaml).toMatch(/^\s*-\s+packages\/\*\s*$/m)
+    expect(yaml).toMatch(/^\s*-\s+lib\/\*\s*$/m)
+    expect(yaml).toMatch(/^\s*-\s+plugins\/\*\s*$/m)
+    expect(yaml).not.toMatch(/^\s*-\s+apps\/\*\s*$/m)
+    expect(yaml).not.toMatch(/^\s*-\s+packages(\/plugins)?\/\*\s*$/m)
   })
 
   const artifacts = [
@@ -32,12 +34,10 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
     expect(readJson(join(dir, 'package.json')).name).toBe(name)
   })
 
-  it('根 solution tsconfig references 工件拓扑（tsc -b 全拓扑入口；md-mermaid/input-history/expert-squad/quote-reference/mobile-bridge 先后入 packages/plugins/ 子居所，super-composer 迁根级 plugins/ 三目录制；1.17 批二 git-worktree 旧包退役；M1 阶段B plugin-forge[-spec] 旧包退役出拓扑）', () => {
+  it('根 solution tsconfig references 工件拓扑（tsc -b 全拓扑入口；apps/*、packages/* 退役出拓扑——host-and-packages-retirement 1.3；md-mermaid/input-history/expert-squad/quote-reference/mobile-bridge 先后入 packages/plugins/ 子居所，super-composer 迁根级 plugins/ 三目录制；1.17 批二 git-worktree 旧包退役；M1 阶段B plugin-forge[-spec] 旧包退役出拓扑）', () => {
     const refs = ((readJson('tsconfig.json').references ?? []) as { path: string }[]).map((r) => rel(r.path))
     expect([...refs].sort()).toEqual(
       [
-        'apps/host',
-        'apps/web',
         // lib 公共包群（plugin-project 1.2 建位 + 1.6 path 归并到位）
         'lib/api',
         'lib/db',
@@ -45,12 +45,12 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
         // M1 阶段C1：worktree identity 公共库入拓扑（core/project/host 消费）
         'lib/git',
         'lib/path',
+        'lib/session-log',
         // plugin-spec-roadmaps 1.1：泛型状态机公共包入拓扑
         'lib/status-machine',
         // lib/ui 公共包（概览槽键族单源——tsconfig refs 实际在位，pin 随合并补记）
         'lib/ui',
         'lib/util',
-        'packages/core',
         // plugin-project：project 插件包（1.3 建位——tsc -b 全拓扑入口补记）
         'plugins/project',
         // plugin-task-loop 1.5 包骨架入拓扑（引用面随包建位补记——1.13 欠账校正）
@@ -63,7 +63,6 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
         'plugins/expert-squad',
         'plugins/input-history',
         'plugins/markdown-kit',
-        'packages/plugins/mobile-bridge',
         'plugins/quote-reference',
         'plugins/super-composer',
       ].sort(),
@@ -72,20 +71,10 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
 
   it.each([
     // knowledge-stage1 1.8：core 知识域退役——过渡型 plugins/knowledge 引用随迁收口
-    // plugin-project 1.6：path-key 归并 lib/path——core refs 改指 lib/path（旧包退役）
-    ['packages/core', ['lib/api', 'lib/db', 'lib/diag', 'lib/git', 'lib/path', 'lib/util']],
-    // fix-33 ⑯：knowledge ../core 引用删除——build 面零 core import（残留引用无消费）；
-    // 测试面 core 源相对引入由 tsconfig.test.json 承载（不经 references）
     // knowledge 迁移批1.3：root 级 plugins/knowledge 三目录制——references 增 client 面
     // （tsconfig.client.json，exports["./client"] 类型链）
     ['plugins/knowledge', ['plugins/knowledge/tsconfig.client.json', 'lib/api']],
-    // typert 迁移 1.3：project tsconfig.json 改双 face solution 壳——composite 消费面直指 host 叶
-    // plugin-task-loop 1.14：host tasks 域改指 @dsh-forge/task-loop——plugins/task-loop host 叶入 references
-    ['apps/host', ['lib/api', 'packages/core', 'plugins/knowledge', 'plugins/project/tsconfig.host.json', 'plugins/task-loop/tsconfig.host.json']],
-    // 1.6：web normalize/path-key 消费改指 @dsh-forge/lib-path/path-key——增 lib/path 引用
-    // 1.14 UI 迁入：add-project/bug-refs 组件本体消费 @dsh-forge/project client ui
-    // 1.17 批二：git-worktree 旧包退役——web 引用面收 project 单源
-    ['apps/web', ['lib/api', 'lib/path', 'plugins/markdown-kit', 'plugins/project/tsconfig.host.json']],
+    // apps/*、packages/* 退役（host-and-packages-retirement 1.3）——core/host/web 工件拓扑断言随迁出表
   ] as const)('%s references 拓扑 = %j（composite 联通）', (dir, expected) => {
     const ts = readJson(join(dir, 'tsconfig.json')) as {
       compilerOptions?: { composite?: boolean }
@@ -93,7 +82,7 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
       references?: { path: string }[]
     }
     expect(ts.compilerOptions?.composite).toBe(true)
-    expect(ts.extends).toBe(dir.startsWith('packages/plugins/') ? '../../../tsconfig.base.json' : '../../tsconfig.base.json')
+    expect(ts.extends).toBe('../../tsconfig.base.json')
     const refs = (ts.references ?? []).map((r) => rel(join(dir, r.path)))
     expect([...refs].sort()).toEqual([...expected].sort())
   })
@@ -161,14 +150,15 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令 + 令牌 
     expect(selftest).toContain('lib-api 裸根')
   })
 
-  it('lint-tool-schema 基线（存在时）：纯文件级清单、条目文件均在场、试点文件不在列——未迁移工具清账后缩空即删', () => {
+  it('lint-tool-schema 基线（存在时）：计数级映射（文件 → 违规条数）、条目文件均在场、试点文件不在列——未迁移工具清账后缩空即删', () => {
     const baseline = join(ROOT, 'lints/lint-tool-schema.baseline.json')
     // 缩空即删（AGENTS §1.11）：基线文件缺席 = 已清账，合法终态
     if (!existsSync(baseline)) return
-    const files: unknown = JSON.parse(readFileSync(baseline, 'utf8')).files
-    expect(Array.isArray(files)).toBe(true)
-    for (const rel of files as string[]) expect(existsSync(join(ROOT, rel))).toBe(true)
-    expect(files).not.toContain('plugins/markdown-kit/host/tools/validate-mermaid.ts')
+    const files = JSON.parse(readFileSync(baseline, 'utf8')).files as Record<string, number>
+    expect(typeof files).toBe('object')
+    expect(Array.isArray(files)).toBe(false)
+    for (const rel of Object.keys(files)) expect(existsSync(join(ROOT, rel))).toBe(true)
+    expect(Object.keys(files)).not.toContain('plugins/markdown-kit/host/tools/validate-mermaid.ts')
   })
 
   it('令牌 lint 脚本就位且入 G0（pnpm lint 串）', () => {
@@ -204,9 +194,7 @@ describe('AC5 G0–G2 门脚本与测试基座', () => {
     expect(existsSync(join(ROOT, 'e2e/specs/000-canary.spec.ts'))).toBe(true)
   })
 
-  it('dev 工作流脚本就位（vite + tsc -b --watch + electron 指 dev profile）', () => {
-    const scripts = readJson('package.json').scripts as Record<string, string>
-    expect(scripts.dev).toContain('scripts/dev.mjs')
+  it('dev 工作流脚本就位（scripts/dev.mjs 文件保留——根 dev 脚本退役归 1.5，本处只钉文件在场）', () => {
     expect(existsSync(join(ROOT, 'scripts/dev.mjs'))).toBe(true)
   })
 

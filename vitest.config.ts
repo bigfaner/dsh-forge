@@ -98,7 +98,6 @@ export default defineConfig({
       // forge 组合器旅程池（plugin-forge-combo fix-8——tests/forge 旅程支持层单测：
       // CT-NPM-03 零缺席判据正反自证；真机 spec 归 Playwright desktop-journeys 池）
       { test: { name: 'forge-combo-journeys', include: ['tests/forge/**/*.test.ts'] } },
-      { test: { name: 'core', include: ['packages/core/src/**/*.test.ts'] } },
       // knowledge 插件包（UI 三面归位 1.4：ui 面 .test 随迁本池——组件消费官方 primitives，
       // css 副产物走 vite 转换管道 inline，git-worktree 判例同构）
       {
@@ -229,36 +228,9 @@ export default defineConfig({
           },
         },
       },
-      { test: { name: 'host', include: ['apps/host/src/**/*.test.ts'] } },
-      // mobile 工程（1.2）：纯 view 层单测（wire 投影/store/router 等纯逻辑面）
-      { test: { name: 'mobile', include: ['apps/mobile/src/**/*.test.ts'] } },
       // e2e 支撑层纯逻辑单测（5.1 replay 层起步——format/fixtures/executor/db-insert；
       // 走查面归 Playwright（e2e/specs），此处只收不启 Electron 的纯函数/纯 Node 面）
       { test: { name: 'e2e-support', include: ['e2e/support/**/*.test.ts', 'e2e/mobile/**/*.test.ts'] } },
-      {
-        test: {
-          name: 'web',
-          include: ['apps/web/src/**/*.test.{ts,tsx}'],
-          // dsh-client-* lib 携带 .css 副产物（boot 页/组件样式）——外部化（默认）会让 Node
-          // 直载 .css 报 Unknown file extension；内联走 vite 转换管道（css 按 test.css 默认桩化）
-          server: {
-            deps: {
-              inline: [
-                '@deepseek-ai/dsh-client-web',
-                '@deepseek-ai/dsh-client-store',
-                '@deepseek-ai/dsh-client-ui-primitives',
-                '@deepseek-ai/dsh-client-ui-slots',
-                '@deepseek-ai/dsh-client-ui-dockkit',
-              ],
-            },
-          },
-          // web 池文件级串行（系统 commit charge 瓶颈实测：物理内存充足但页文件仅 ~4.9GB、
-          // 整机 commit 被 IDE/浏览器等占满，多 web worker 并发时 fork 起不来或 Zone
-          // Allocation FATAL——且 flaky 轮会静默少跑测试文件）。单文件独占 worker 峰值
-          // 承诺最小；web 单测本身毫秒级，串行总耗时可忽略。根治 = 页文件扩容（bug 台账）。
-          fileParallelism: false,
-        },
-      },
     ],
   },
 })

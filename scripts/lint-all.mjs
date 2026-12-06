@@ -54,10 +54,6 @@ const TEST_TYPE_PROJECTS = [
   'plugins/expert-squad/tsconfig.test.json',
   'plugins/forge/tsconfig.test.json',
   'plugins/task-loop/tsconfig.test.json',
-  'apps/host/tsconfig.test.json',
-  'apps/web/tsconfig.test.json',
-  'apps/mobile/tsconfig.json',
-  'apps/mobile/tsconfig.test.json',
   'tests/tsconfig.json',
 ]
 
