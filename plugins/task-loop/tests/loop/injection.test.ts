@@ -16,10 +16,8 @@ import {
   reasonSummary,
   renderInjection,
   renderLoopGuidance,
-  renderP3,
   renderStateSection,
   resetLoopInjectionLog,
-  payloadOf,
   type BlockedTaskExtras,
   type LoopInjectionStatusLog,
   type StateSectionExtras,
@@ -1139,25 +1137,15 @@ describe('loopStateTitleWord · 场景码 → 循环状态词单源', () => {
   })
 })
 
-describe('模板正本（P1–P9 + 结束族）', () => {
-  const payload = payloadOf(
-    recordOf({
-      id: 'loop-1',
-      ownerSessionId: 'sess-a1',
-      inFlight: {
-        taskRef: { slug: 'dispatch-loop-hardening', localId: '2.3' },
-        taskKey: 'dispatch-loop-hardening/2.3',
-        taskId: 'uuid',
-        title: '样例',
-      },
-      suspended: { escalation: ESCALATION, since: 0 },
-    }),
-  )
+describe('P3 挂起模板退役（2.2——挂起工具响应径改走共用渲染入口 renderLoopGuidance）', () => {
+  it('renderP3 / payloadOf 符号退场（模块不再导出 P3 挂起模板径）', async () => {
+    const mod = (await import('../../host/loop/injection.js')) as Record<string, unknown>
+    expect(mod.renderP3).toBeUndefined()
+    expect(mod.payloadOf).toBeUndefined()
+  })
 
-  it('P3 挂起：slug/taskKey/reason 已替换（P2 守卫模板已删——生产拒绝径在 dispatch-task.ts 自建单分支文案）', () => {
-    const text = renderP3(payload)
-    expect(text).toContain('【任务循环挂起】')
-    expect(text).not.toMatch(/<[^<>\n]+>/)
+  it('P3 模板文案退场（源码不再含【任务循环挂起】模板正本——指引改由 S2/S2b/S3 场景体产出）', () => {
+    expect(readLf(join('host', 'loop', 'injection.ts'))).not.toContain('【任务循环挂起】')
   })
 })
 
@@ -1515,32 +1503,15 @@ describe('renderInjection · 运行中场景体相位内不变（prompt-cache-st
   })
 })
 
-describe('P3 挂起提示 · 修改任务新表述与复核要求（逐字断言 + 反向守卫）', () => {
-  const payload = payloadOf(
-    recordOf({
-      id: 'loop-1',
-      ownerSessionId: 'sess-a1',
-      suspended: { escalation: ESCALATION, since: 0 },
-    }),
-  )
-
-  it('「修改任务」一项新表述逐字在场（只可向简报补充已核实的事实；判据变更须经用户裁决）', () => {
-    const text = renderP3(payload)
-    expect(text).toContain('- 修改任务：只可向简报补充已核实的事实；判据变更须经用户裁决。')
-  })
-
-  it('复核要求新句逐字在场（只提任务描述——不再出现「验收标准」）', () => {
-    const text = renderP3(payload)
-    expect(text).toContain('- 处理产物（任务描述）应包含你补充的必要信息；不要把原始问题原文直接转为任务。')
-    expect(text).toContain('处理产物（任务描述）')
-  })
-
-  it('反向守卫：四句旧原文退场（旧原文常量 not.toContain——挂 P3 与 S2 挂起段渲染产物，失败点名产物与命中词）', () => {
-    const OLD_MODIFY_LINE = '调整范围或验收标准（适用范围同协作规则）'
-    const OLD_REVIEW_LINE = '（任务描述、验收标准）应包含你补充的必要信息'
-    const p3 = renderP3(payload)
-    expect(p3.includes(OLD_MODIFY_LINE), `P3 挂起 含旧句「${OLD_MODIFY_LINE}」`).toBe(false)
-    expect(p3.includes(OLD_REVIEW_LINE), `P3 挂起 含旧句「${OLD_REVIEW_LINE}」`).toBe(false)
+describe('P3 挂起提示退役（2.2——旧 P3 文案随模板退役；挂起指引改由 S2/S2b/S3 场景体产出，其逐字断言在 renderStateSection 各挂起体 describe 内保留）', () => {
+  it('挂起指引改走共用渲染入口：S2 场景体含处置/取证/续跑行，旧 P3 文案退场', () => {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } })
+    const text = renderLoopGuidance(record, 'suspended')
+    expect(text).toContain('- 处置：用 rescue-task-loop 技能')
+    expect(text).toContain('- 续跑：dispatch_task(slug="dispatch-loop-hardening", resume=true)')
+    expect(text).not.toContain('【任务循环挂起】')
+    expect(text).not.toContain('调整范围或验收标准（适用范围同协作规则）')
+    expect(text).not.toContain('（任务描述、验收标准）应包含你补充的必要信息')
   })
 })
 

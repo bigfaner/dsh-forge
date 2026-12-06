@@ -5,8 +5,9 @@
 // record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。运行中场景正文
 // prompts/loop-running.md 已退役（协作规则迁入主会话静态段常量 loop-static.md）；按场景的
 // 状态段：S1 运行中两行体 / S2 单任务阻塞升级 / S2b 暂停在飞任务 /
-// S3 死锁疑似 / S4 全部完成 / S5 等待超时 / S6 连续派发失败；S7 用户停止零注入），
-// P3 挂起模板仅存工具响应径（dispatch-task 消费）。占位符沿用「模板 + 类型化载荷」渲染机制
+// S3 死锁疑似 / S4 全部完成 / S5 等待超时 / S6 连续派发失败；S7 用户停止零注入；
+// P3 挂起模板已退役（2.2——挂起工具响应径改走共用渲染入口 renderLoopGuidance）。
+// 占位符沿用「模板 + 类型化载荷」渲染机制
 // （renderNarrative 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号
 // → 全角——实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
 // （唤醒时注入必须在场——end-of-loop-instruction 2.12：段永不整段丢弃）。
@@ -34,17 +35,6 @@ export const FORGE_TASK_LOOP_SECTION_NAME = "forge:task-loop";
 /** systemPrompt section 段序（prompt-consolidation 段序表：650——避开官方 TEAM_POLICY 600） */
 export const FORGE_TASK_LOOP_SECTION_ORDER = 650;
 
-/** 类型化载荷（渲染插值面——数值与键名取自登记与结算读数，机制侧补齐） */
-export interface InjectionPayload {
-  readonly slug: string;
-  readonly ownerSessionId: string;
-  /** 呈现键 'slug/localId'（叙述口径短形——P3 用） */
-  readonly taskKey: string;
-  readonly reason: string;
-  /** 处置历史（逐次记录——'；' 连接单行化） */
-  readonly history: string;
-}
-
 /** 三路交叉评审专家键集（装配面专家在场检测集同源单点——tool-family 检测消费，barrel 转出口）。 */
 export const LOOP_REVIEW_EXPERT_KEYS = ["spec-reviewer", "code-reviewer", "architecture-reviewer"] as const;
 
@@ -70,19 +60,6 @@ function escalationNarrative(escalation: LoopEscalation): {
   return { reason: escalation.reason, history: [], taskKey: "" };
 }
 
-/** 登记行 → 类型化载荷（纯投影读数——slug/ownerSessionId/taskKey/reason/history 取自 record） */
-export function payloadOf(record: LoopRecord): InjectionPayload {
-  const suspension = record.suspended;
-  const narrative = suspension !== undefined ? escalationNarrative(suspension.escalation) : undefined;
-  return {
-    slug: record.source.slug,
-    ownerSessionId: record.ownerSessionId,
-    taskKey: narrative?.taskKey ?? record.inFlight?.taskKey ?? "",
-    reason: narrative?.reason ?? "",
-    history: (narrative?.history ?? []).join("；"),
-  };
-}
-
 /** 占位符插值（模板 + 键值表——`<key>` 逐个替换为目标实际值；实际值尖括号净化——实际值不产生占位符形态） */
 function interpolate(template: string, values: Record<string, string>): string {
   let text = template;
@@ -91,7 +68,6 @@ function interpolate(template: string, values: Record<string, string>): string {
   }
   return text;
 }
-
 /**
  * 尖括号净化（ASCII `<`/`>` → 全角 `〈`/`〉`——净化后文本不再含 `<...>` 占位符形态）。
  * 两消费点：① interpolate 对实际值逐值净化（拦截源头）；② checkPlaceholders 对残留
@@ -121,43 +97,8 @@ function checkPlaceholders(section: string, contextSlug: string, text: string, w
 // ── 模板正本（injection-templates.md 逐字——一条指令一行、句内不折行；协作规则段为
 //    行为约束措辞、不点名工具；处置/续跑行用现行 snake_case 工具名。协作规则 P1 已随
 //    forge:task-loop 运行中场景 md 化（prompt-consolidation）并入 prompts/loop-running.md
-//    ——指向工作区约定文档的「测试」分组随之退役）────────────────────
-
-const P3_TEMPLATE = `【任务循环挂起】
-**挂起信息**
-- 任务 <taskKey> 以 blocked 结束，循环已暂停，等待处理。
-- 原因：<reason 全文>
-- 已尝试：<history>
-**复核要求**
-- 以上是 worker 的原始汇报，可能不完整或有误——先分析验证（读相关代码、任务简报、query_task 记录），形成你自己的判断。
-- 处理产物（任务描述）应包含你补充的必要信息；不要把原始问题原文直接转为任务。
-**处理方式（三选一）**
-- 派修复任务：修复任务挂接到问题任务，修复完成前问题任务保持阻塞，完成后自动恢复；任务描述写明复核结论、复现路径与验收标准。
-- 修改任务：只可向简报补充已核实的事实；判据变更须经用户裁决。
-- 转交用户决定，得到结论后执行上述任一步。
-**续跑**
-- 处理完成后重新调用 dispatch_task(slug="<slug>", resume=true)：从暂停处继续，已完成任务不会重跑（未携 resume 的触碰不会续接挂起循环）。
-- 处理完成前循环不会推进。
-- 处置入口：任意会话凭容器 <slug> dispatch_task 认领挂起循环继续处置。`;
-
-/** 占位符键值表（插值单源——各模板共用同一载荷视图；slug 单键，source_kind 键退役） */
-function placeholderValues(payload: InjectionPayload): Record<string, string> {
-  return {
-    slug: payload.slug,
-    taskKey: payload.taskKey,
-    "reason 全文": payload.reason,
-    history: payload.history,
-  };
-}
-
-// ── renderP3（模板正本渲染——纯函数，零状态）────────────────────────────
-
-/** P3 · 挂起（升级点挂起时；工具响应或 user message，双径同文）
- *  （P2 守卫模板已删——生产拒绝径在 dispatch-task.ts 自建单分支文案：点名 owner、
- *  非 owner 专属措辞，运行态/挂起态分流；模板孤儿且 owner 分支在被拒场景恒假。） */
-export function renderP3(payload: InjectionPayload): string {
-  return interpolate(P3_TEMPLATE, placeholderValues(payload));
-}
+//    ——指向工作区约定文档的「测试」分组随之退役。P3 挂起模板已退役（2.2——挂起工具
+//    响应径改走共用渲染入口 renderLoopGuidance）────────────────────
 
 /**
  * 循环相位（渲染骨架的状态分册视图——running = 活循环册未挂起；suspended = 活循环册挂起；

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createDispatchTaskTool } from "../../host/tools/dispatch-task.js";
 import type { LoopDriver } from "../../host/loop/driver-face.js";
 import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
-import { renderInjection, resetLoopInjectionLog } from "../../host/loop/injection.js";
+import { renderInjection, renderLoopGuidance, resetLoopInjectionLog } from "../../host/loop/injection.js";
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
 import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskToolExecFace } from "../../host/tools/faces.js";
@@ -276,7 +276,7 @@ function suspendedRecordOf(o: { slug: string; ownerSessionId: string; takeover?:
     projectId: "pk",
     takeoverSessions: new Set<string>(o.takeover ?? []),
     suspended: {
-      escalation: { kind: "blocked-ask-user", reason: "待裁决", history: [], taskKey: `${o.slug}/1.1` },
+      escalation: { kind: "blocked-ask-user", reason: "待裁决", history: [], task: { slug: o.slug, localId: "1.1", title: "样例" }, taskKey: `${o.slug}/1.1` },
       since: 1000,
     },
   } as unknown as LoopRecord;
@@ -497,6 +497,7 @@ describe("dispatch_task · 描述契约（task-loop-prompt-layering 1.2）", () 
 
   it("守卫拒绝消息逐字锚定（他人活循环——自解释指引对照改动前快照不变）", async () => {
     const registry = createLoopRegistry();
+
     registry.register({
       id: "loop-active",
       source: { slug: SLUG },
@@ -519,5 +520,110 @@ describe("dispatch_task · 描述契约（task-loop-prompt-layering 1.2）", () 
         "- observation stays available: read the source state (queryTask / GUI task tab) instead of dispatching into it",
       ].join("\n"),
     );
+  });
+});
+
+// ─────────────────── 挂起摘要 · 共用渲染径（2.2——P3 模板退役） ───────────────────
+
+describe("dispatch_task · 挂起摘要走共用渲染入口（2.2）", () => {
+  it("挂起期间任意会话不带 resume：summary 为指引全文（逐字等于 renderLoopGuidance 同径产物）且循环仍挂起", async () => {
+    resetLoopInjectionLog();
+    try {
+      for (const sessionId of ["me", "owner"]) {
+        const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+        const registry = registrySuspended(record);
+        const resumes: unknown[] = [];
+        const driver = fakeDriver({ resume: (input) => { resumes.push(input); return { ok: true as const, loopId: "loop-suspended" }; } });
+        const tool = createDispatchTaskTool(toolDeps(registry, driver));
+        const result = (await tool.execute({ slug: SLUG }, execOf(sessionId))) as { kind: string; summary: string; resumed: boolean };
+        expect(result.kind).toBe("suspended");
+        expect(result.resumed).toBe(false);
+        // 指引全文 = 共用渲染入口同径产物（不再经 P3 模板）
+        expect(result.summary).toBe(renderLoopGuidance(record, "suspended"));
+        expect(result.summary).toContain(`【任务循环·挂起】${SLUG}`);
+        expect(result.summary).toContain("- 处置：用 rescue-task-loop 技能");
+        // 循环保持挂起：resume 零触达、登记 suspending 态不动
+        expect(resumes).toEqual([]);
+        expect(record.suspended).toBeDefined();
+      }
+    } finally {
+      resetLoopInjectionLog();
+    }
+  });
+
+  it("挂起响应不再使用 P3 模板：summary 不含 P3 文案（【任务循环挂起】标题与挂起信息组退场）", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const tool = createDispatchTaskTool(toolDeps(registrySuspended(record), fakeDriver()));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { summary: string };
+    expect(result.summary).not.toContain("【任务循环挂起】");
+    expect(result.summary).not.toContain("**挂起信息**");
+    expect(result.summary).not.toContain("**复核要求**");
+  });
+
+  it("编排链读缝（与通知径同参）：chainHintOf 按容器 slug 现查，签名形态 = 2.1 共用入口 extras", async () => {
+    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registrySuspended(record);
+    const calls: string[] = [];
+    const tool = createDispatchTaskTool({
+      ...toolDeps(registry, fakeDriver()),
+      chainHintOf: (slug) => { calls.push(slug); return undefined; },
+    });
+    await tool.execute({ slug: SLUG }, execOf("me"));
+    expect(calls).toEqual([SLUG]);
+  });
+
+  it("启动（无登记新开循环）：响应不携带状态指引（零 summary / section 键，渲染文本无指引块）", async () => {
+    const driver = fakeDriver();
+    const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as Record<string, unknown>;
+    expect(result.kind).toBe("started");
+    expect("summary" in result).toBe(false);
+    expect("section" in result).toBe(false);
+    const text = tool.output.render({}, result as never).map((p) => ("text" in p ? p.text : "")).join("\n");
+    expect(text).not.toContain("任务循环·");
+    expect(text).not.toContain("【任务循环挂起】");
+  });
+
+  it("运行中摘要（owner 重调活循环）：响应不携带状态指引", async () => {
+    const registry = createLoopRegistry();
+    registry.register({ id: "loop-run", source: { slug: SLUG }, ownerSessionId: "me", projectId: "pk", takeoverSessions: new Set<string>() });
+    const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as Record<string, unknown>;
+    expect(result.kind).toBe("running");
+    expect("summary" in result).toBe(false);
+    expect("section" in result).toBe(false);
+    const text = tool.output.render({}, result as never).map((p) => ("text" in p ? p.text : "")).join("\n");
+    expect(text).not.toContain("任务循环·");
+  });
+
+  it("重开（等待处理登记 entitled 再调）：响应为 started、不携带状态指引", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
+    const registry = registryAwaiting(record);
+    const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+    await tool.execute({ slug: SLUG }, execOf("me")); // 首触认领
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as Record<string, unknown>;
+    expect(result.kind).toBe("started");
+    expect("summary" in result).toBe(false);
+    expect("section" in result).toBe(false);
+  });
+
+  it("渲染抛错：该位置为兜底文本 + loop-injection-fallback warn 告警（diag 缝在场）", async () => {
+    const record = {
+      ...suspendedRecordOf({ slug: SLUG, ownerSessionId: "owner" }),
+      suspended: {
+        escalation: { kind: "blocked-ask-user", reason: "待裁决", history: [], task: undefined },
+        since: 1000,
+      },
+    } as unknown as LoopRecord;
+    const registry = registrySuspended(record);
+    const diagPayloads: unknown[] = [];
+    const tool = createDispatchTaskTool({
+      ...toolDeps(registry, fakeDriver()),
+      loop: { ...toolDeps(registry, fakeDriver()).loop, diag: (p: unknown) => diagPayloads.push(p) },
+    });
+    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; summary: string };
+    expect(result.summary).toBe(`【任务循环·挂起】${SLUG}\n状态详情不可用，用 query_task 查询`);
+    const warns = diagPayloads as { level: string; event: string; message: string }[];
+    expect(warns.some((p) => p.level === "warn" && p.event === "loop-injection-fallback" && p.message.includes(SLUG))).toBe(true);
   });
 });

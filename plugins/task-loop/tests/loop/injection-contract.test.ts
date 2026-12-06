@@ -361,8 +361,9 @@ describe('注入产物「在飞」全禁（渲染产物全集）', () => {
 //    不引入场景体模板符号：prompts/loop-*.md 内联常量与 renderStateSection 不得出现在
 //    工具壳；对 injection.ts 的 import 只允许白名单内符号）────────────────────────────
 
-/** injection.ts 符号白名单（工具壳允许 import 的全集——场景体渲染只经共用入口 renderLoopGuidance） */
-const INJECTION_IMPORT_WHITELIST = ['payloadOf', 'renderP3', 'renderLoopGuidance'] as const
+/** injection.ts 符号白名单（工具壳允许 import 的全集——场景体渲染只经共用入口 renderLoopGuidance；
+ *  P3 模板退役（2.2）——renderP3/payloadOf 已从白名单移除，工具壳 import 即违规） */
+const INJECTION_IMPORT_WHITELIST = ['renderLoopGuidance', 'ChainHint'] as const
 
 /** 场景体模板符号禁用集（spec AC：dispatch-task.ts 与 task-stats.ts 不引入场景体模板符号） */
 const SCENE_BODY_SYMBOLS = ['renderStateSection', 'renderInjection', 'LOOP_BLOCKED_SINGLE_MD', 'LOOP_DEADLOCK_MD', 'LOOP_FINISHED_ALL_MD', 'LOOP_HALT_MD', 'LOOP_PAUSED_TASK_MD', 'LOOP_TIMEOUT_MD'] as const

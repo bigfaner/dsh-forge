@@ -4,9 +4,10 @@
 // ① 参数契约：slug 必填（schema 强制，缺失即拒绝——无池级盲选形态，工具只承载循环语义：
 //    启动 / 运行中状态摘要 / 挂起 re-entry 续接）；
 // ② 守卫与自解释响应：同容器活循环归属拒绝（守卫行——归属 + 正确入口 stop_task_loop）、
-//    owner 运行中重调返回状态摘要（非拒绝）、挂起循环响应必带挂起摘要（P3 模板同源——
-//    renderP3）+ 接管集写点与认领事件（非 owner 首触挂起循环 → takeoverSessions.add + 追加
-//    一条 loop-state——1.9 守卫修订，不改任务与循环状态）；
+//    owner 运行中重调返回状态摘要（非拒绝）、挂起循环响应必带挂起摘要（共用渲染入口
+//    renderLoopGuidance 同源——2.2 起 P3 模板退役）+ 接管集写点与认领事件（非 owner 首触
+//    挂起循环 → takeoverSessions.add + 追加一条 loop-state——1.9 守卫修订，不改任务与循环
+//    状态）；
 // ③ 委托循环核心：无登记 → driver.start（会话级单活门控/同源独占由驱动器 start 兑现）；
 //    挂起 → driver.resume（幂等续接不重开）。
 //
@@ -14,7 +15,7 @@
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from "../dispatch-core/pool.js";
-import { payloadOf, renderLoopGuidance, renderP3 } from "../loop/injection.js";
+import { renderLoopGuidance, type ChainHint } from "../loop/injection.js";
 import { emitLoopStateEvent, loopStateForClaim } from "../loop/driver.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
@@ -77,7 +78,7 @@ export type DispatchLoopResult =
       readonly kind: "suspended";
       readonly loopId: string;
       readonly slug: string;
-      /** 挂起摘要全文（P3 模板同源——挂起通知渲染失败的兜底读径） */
+      /** 挂起指引全文（共用渲染入口 renderLoopGuidance 同源——2.2 起 P3 模板退役） */
       readonly summary: string;
       /** 本次调用是否完成 re-entry（幂等续接；并发竞态 = false，零动作） */
       readonly resumed: boolean;
@@ -94,6 +95,12 @@ export type DispatchLoopResult =
  *  单登记视图不再喂入——入口直接吃该登记） */
 function renderAwaitingSection(record: LoopRecord, deps: DispatchTaskToolDeps): string {
   return renderLoopGuidance(record, "awaiting", undefined, deps.loop.diag);
+}
+
+/** 编排链提示 extras（挂起摘要径——读缝现查投影传入；缺席 = 无未结束编排，零追加） */
+function chainHintExtrasOf(deps: DispatchTaskToolDeps, slug: string): { readonly chainHint?: ChainHint } | undefined {
+  const chainHint = deps.chainHintOf?.(slug);
+  return chainHint !== undefined ? { chainHint } : undefined;
 }
 
 /**
@@ -179,7 +186,7 @@ const DISPATCH_OUTPUT_SPEC = withFailureVariantSpec({
         kind: { type: "string", enum: ["suspended"], required: true },
         loopId: { type: "string", required: true },
         slug: { type: "string", required: true },
-        summary: { type: "string", required: true, description: "Suspension summary in full (P3 fallback read)." },
+        summary: { type: "string", required: true, description: "Suspension guidance in full (shared render entry; P3 fallback read)." },
         resumed: { type: "boolean", required: true },
         resumeRejectedCode: { type: "string", enum: ["no-active-loop", "not-suspended", "aborted", "resume-not-requested"], description: "Present when resumed=false." },
         takenOver: { type: "boolean", required: true },
@@ -274,6 +281,12 @@ export type DispatchTaskToolDeps = {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   readonly loop: LoopToolDeps;
   /**
+   * 编排链提示读缝（forge-schedule-command §8——与通知径同参：组装方现查投影传入，
+   * 挂起摘要经共用渲染入口的 extras 读数消费；缺席 = 零追加零行为变化。读缝每消费点
+   * 调用期求值不缓存（AGENTS 1.6）。
+   */
+  readonly chainHintOf?: (contextSlug: string) => ChainHint | undefined;
+  /**
    * 编排门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
    * driver.start 前判定（链头放行 / 不在链内 / 上一节点收口门 / 非链头门；同步判定）。
    * 缺席 = 门
@@ -323,7 +336,8 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
       const record = registry.bySlug(slug);
       if (record !== undefined) {
         if (record.suspended !== undefined) {
-          // 挂起态：响应必带挂起摘要（P3 模板同源——丢失兜底读径）；非 owner 首触 = 接管集
+          // 挂起态：响应必带挂起摘要（共用渲染入口 renderLoopGuidance——2.2 起 P3 模板退役；
+          // 编排链读缝与通知径同参——extras 现查直传）；非 owner 首触 = 接管集
           // 唯一工具侧写点 + 认领事件。挂起冻结守卫（bug 8fb77b41；1.9 修订）：触碰不续接
           // 循环——仅携 resume:true 的显式 re-entry 才续接（幂等续接不重开）；认领的副作用
           // 收敛为追加一条 loop-state 事件（状态沿用上一条、接管会话入载荷）+ 容器目录补记，
@@ -334,15 +348,15 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             record.takeoverSessions.add(sessionId);
             if (firstClaim) claimSideEffectsOf(deps, record, sessionId);
           }
-          // 摘要先取（P3 同源挂起摘要）——resume 清 record.suspended 后载荷投影即失真
-          const payload = payloadOf(record);
+          // 摘要（挂起指引全文——renderLoopGuidance 单点；登记直传、不按登记册反查）
+          const summary = renderLoopGuidance(record, "suspended", chainHintExtrasOf(deps, slug), deps.loop.diag);
           if (args.resume !== true) {
             // 冻结守卫生效：循环保持挂起，仅回摘要 + 续跑指引
             return {
               kind: "suspended",
               loopId: record.id,
               slug,
-              summary: renderP3(payload),
+              summary,
               resumed: false,
               resumeRejectedCode: "resume-not-requested",
               takenOver: !isOwner,
@@ -354,7 +368,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             kind: "suspended",
             loopId: record.id,
             slug,
-            summary: renderP3(payload),
+            summary,
             resumed: resumed.ok,
             ...(resumed.ok ? {} : { resumeRejectedCode: resumed.code }),
             takenOver: !isOwner,

@@ -17,7 +17,7 @@
 
 import type { TaskLoopAssembly } from "./default-assembly.js";
 import { createLoopDriver } from "../loop/driver.js";
-import { LOOP_REVIEW_EXPERT_KEYS } from "../loop/injection.js";
+import { LOOP_REVIEW_EXPERT_KEYS, type ChainHint } from "../loop/injection.js";
 import type { LoopDriver } from "../loop/driver-face.js";
 import type { LoopDriverDeps } from "../loop/driver.js";
 import type { LoopAwaitingRegistry } from "../loop/registry.js";
@@ -73,6 +73,11 @@ export interface ToolFamilyAssemblyInput {
   readonly diag: (line: string, level?: "info" | "warn" | "error") => void;
   /** dispatch_task 编排门（forge-schedule-command §4——index.ts 装配闭包注入，同步判定；缺席 = 门关闭） */
   readonly chainGate?: ChainGateFace;
+  /**
+   * dispatch_task 编排链提示读缝（forge-schedule-command §8——index.ts 的
+   * forgeScheduleChainHintOf 注入；挂起摘要经共用渲染入口 extras 消费；缺席 = 零追加）。
+   */
+  readonly chainHintOf?: (contextSlug: string) => ChainHint | undefined;
   /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
   readonly onLoopAbnormalEnd?: LoopDriverDeps["onLoopAbnormalEnd"];
   /**
@@ -466,7 +471,13 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createTaskStatsTool({ verbDeps, resolveProjectKey }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
     createRequeueTaskTool({ verbDeps, resolveProjectKey, loop }),
-    createDispatchTaskTool({ verbDeps, resolveProjectKey, loop, ...(input.chainGate !== undefined ? { chainGate: input.chainGate } : {}) }),
+    createDispatchTaskTool({
+      verbDeps,
+      resolveProjectKey,
+      loop,
+      ...(input.chainGate !== undefined ? { chainGate: input.chainGate } : {}),
+      ...(input.chainHintOf !== undefined ? { chainHintOf: input.chainHintOf } : {}),
+    }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({
       checkpoints: services.checkpoints,

@@ -352,10 +352,10 @@ export function registerToolFamily(
   if (register === undefined) {
     diag("[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）", "warn");
     // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
-    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate });
+    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate, chainHintOf: forgeScheduleChainHintOf });
     return { dispose: () => bare.disposeLoop(), driver: bare.driver };
   }
-  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate });
+  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate, chainHintOf: forgeScheduleChainHintOf });
   const disposers: (() => void)[] = [];
   for (const definition of family.tools) {
     try {
