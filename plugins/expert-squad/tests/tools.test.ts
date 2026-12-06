@@ -20,7 +20,7 @@ import {
   registerExpertTools,
   type ExpertToolDefinition,
 } from "../host/tools.js";
-import { EXCLUDED_EXPERT_TOOL_NAMES } from "../shared/constants.js";
+import { EXCLUDED_EXPERT_TOOL_NAMES, EXPERT_BUILTIN_QUERY_TOOLS } from "../shared/constants.js";
 import { ExpertsRegistry } from "../host/registry.js";
 
 // ---------------------------------------------------------------------------
@@ -389,7 +389,7 @@ describe("rename_expert — 同层原子迁移", () => {
     const fresh = registry.get("diff-keeper");
     expect(fresh.title).toBe("资深评审");
     expect(fresh.description).toBe("Runs code review on diffs and files.");
-    expect(fresh.tools).toEqual(["read", "grep"]);
+    expect(fresh.tools).toEqual(["read", "grep", ...EXPERT_BUILTIN_QUERY_TOOLS]);
     expect(fresh.skills).toEqual(["review"]);
     expect(fresh.personaMd).toContain("review code");
   });

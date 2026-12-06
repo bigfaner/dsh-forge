@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Context } from "@deepseek-ai/cordis";
 import { ExpertsRegistry } from "../host/registry.js";
+import { EXPERT_BUILTIN_QUERY_TOOLS } from "../shared/constants.js";
 import type { ExpertsStateFace } from "../host/registry.js";
 import { resolvePluginExpertsRoot, type ExpertRoot } from "../host/store/scan.js";
 
@@ -91,7 +92,7 @@ describe("get：fail-loud 错误语义（AD1）", () => {
       title: "资深评审",
       description: "Runs code review on diffs and files.",
       personaMd: "## 职责\n\n评审代码。",
-      tools: ["read", "edit", "grep"],
+      tools: ["read", "edit", "grep", ...EXPERT_BUILTIN_QUERY_TOOLS],
       skills: ["review", "tsc"],
       model: undefined,
       origin: "project",

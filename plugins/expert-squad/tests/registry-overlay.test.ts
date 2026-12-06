@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpertsRegistry, type DiagEmit, type ExpertsConfigFace } from "../host/registry.js";
+import { EXPERT_BUILTIN_QUERY_TOOLS } from "../shared/constants.js";
 import type { ExpertRoot } from "../host/store/scan.js";
 import { parseExpertFile } from "../host/store/frontmatter.js";
 
@@ -211,8 +212,24 @@ describe("experts 配置叠加：get() 返回前生效", () => {
       },
     });
     const entry = reg.get("code-reviewer");
-    expect(entry.tools).toEqual(["read", "grep"]);
+    // 生效名单 = 条目 tools ∪ 内置查询集（用户裁决 2026-12-06——查询类工具所有专家自带）
+    expect(entry.tools).toEqual(["read", "grep", ...EXPERT_BUILTIN_QUERY_TOOLS]);
     expect(entry.skills).toEqual(["review"]);
+  });
+
+  it("内置查询集并入：档案原序在前、内置项按定义序追加、去重（所见即所得——展示面与派发面同一份）", async () => {
+    const reg = await makeRegistry({
+      config: {
+        experts: () => ({
+          // 条目已含两个内置名（顺序打乱）→ 不重复、不重排既有项
+          "layer:project#code-reviewer": { tools: ["grep", "query_task", "read", "knowledge_read"] },
+        }),
+      },
+    });
+    const entry = reg.get("code-reviewer");
+    expect(entry.tools.slice(0, 4)).toEqual(["grep", "query_task", "read", "knowledge_read"]);
+    expect(entry.tools.slice(4)).toEqual(EXPERT_BUILTIN_QUERY_TOOLS.filter((n) => !["query_task", "knowledge_read"].includes(n)));
+    expect(new Set(entry.tools).size).toBe(entry.tools.length);
   });
 
   it("空壳条目等价无配置（V5）", async () => {
@@ -222,7 +239,7 @@ describe("experts 配置叠加：get() 返回前生效", () => {
     const entry = reg.get("code-reviewer");
     expect(entry.provider).toBeUndefined();
     expect(entry.model).toBeUndefined();
-    expect(entry.tools).toEqual(["read", "edit", "grep"]);
+    expect(entry.tools).toEqual(["read", "edit", "grep", ...EXPERT_BUILTIN_QUERY_TOOLS]);
     expect(entry.enabled).toBe(true);
   });
 
@@ -240,7 +257,7 @@ describe("experts 配置叠加：get() 返回前生效", () => {
     const entry = reg.list().find((e) => e.name === "code-reviewer")!;
     expect(entry.provider).toBe("p1");
     expect(entry.model).toBe("m1");
-    expect(entry.tools).toEqual(["read"]);
+    expect(entry.tools).toEqual(["read", ...EXPERT_BUILTIN_QUERY_TOOLS]);
   });
 });
 

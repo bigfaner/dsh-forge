@@ -9,6 +9,7 @@
 // state 缺席 → FMEA 降级为内存态 + 重启回全启用。
 
 import type { Context } from "@deepseek-ai/cordis";
+import { EXPERT_BUILTIN_QUERY_TOOLS } from "../shared/constants.js";
 import {
   INSTANCE_ID_PLUGIN_FALLBACK,
   ORIGIN_PRIORITY,
@@ -326,6 +327,19 @@ function orderScanRoots(roots: readonly ExpertRoot[]): ExpertRoot[] {
 }
 
 /**
+ * 档案工具清单并入内置查询集（用户裁决 2026-12-06，查询类工具所有专家一律自带）：
+ * 保持档案原序，档案未写的内置项按内置集定义序追加，去重。清单正本 = lib-api
+ * EXPERT_BUILTIN_QUERY_TOOLS；档案非空校验在此之前已做。
+ */
+function withExpertBuiltinQueryTools(tools: readonly string[]): string[] {
+  const out = [...tools];
+  for (const name of EXPERT_BUILTIN_QUERY_TOOLS) {
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/**
  * ScannedExpert → ExpertEntry（附加 enabled + instanceId；sourcePath 透传为条目身份键），
  * 并叠加 experts 配置条目（proposal D7 / verification V1·V5 收口）：
  * - tools/skills：条目在场即换源，缺席回落档案（过滤语义换源；管线必备并集保底由
@@ -359,7 +373,9 @@ function buildEntry(
     title: scanned.title,
     description: scanned.description,
     personaMd: scanned.personaMd,
-    tools: cfgEntry?.tools ?? scanned.tools,
+    // 所见即所得（用户裁决 2026-12-06）：查询类工具所有专家一律自带——登记时并入，不分档案层；
+    // 展示面（list_experts）与派发面（白名单求交）读同一份并集，档案不再逐份手写这些名。
+    tools: withExpertBuiltinQueryTools(cfgEntry?.tools ?? scanned.tools),
     skills: cfgEntry?.skills ?? scanned.skills,
     model,
     provider,
