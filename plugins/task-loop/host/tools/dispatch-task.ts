@@ -65,6 +65,9 @@ export type DispatchLoopResult =
       readonly slug: string;
       /** 等待处理状态段全文（该场景注入同文口径——接管会话从下一回合起看到注入） */
       readonly section: string;
+      /** 已归属会话（发起会话/接管集成员）不带 resume 的触碰——循环不被重开（2.3）；
+       *  缺席 = 认领径（首触入接管集） */
+      readonly entitled?: boolean;
       readonly pool: ToolPoolSnapshot;
     }
   | {
@@ -155,6 +158,7 @@ const DISPATCH_OUTPUT_SPEC = withFailureVariantSpec({
         loopId: { type: "string", required: true },
         slug: { type: "string", required: true },
         section: { type: "string", required: true, description: "Awaiting-handling status section, in full." },
+        entitled: { type: "boolean", description: "Present true when the caller already owned the awaiting registration (owner or takeover-set member) — touch without resume, loop stays closed." },
         pool: {
           type: "object",
           additionalProperties: true,
@@ -239,13 +243,14 @@ function renderDispatchLoopResult(_args: unknown, value: DispatchLoopValue): { r
     ];
   }
   if (v.kind === "claimed") {
+    // 2.3：entitled = 已归属会话（发起/接管集成员）不带 resume 的触碰——只回指引，不重开
+    const tail = v.entitled === true
+      ? `- you already own this awaiting-handling loop (owner or takeover-set member) — the loop stays closed; reopen it with dispatch_task(slug='${v.slug}', resume: true) (stop_task_loop clears the registration instead)`
+      : `- you have joined the takeover set for this awaiting-handling loop — the registration is kept and no new loop started; your next dispatch_task(slug='${v.slug}', resume=true) call reopens the loop (stop_task_loop clears the registration instead)`;
     return [
       {
         type: "text",
-        text: [
-          v.section,
-          `- you have joined the takeover set for this awaiting-handling loop — the registration is kept and no new loop started; your next dispatch_task(slug='${v.slug}') call reopens the loop (stop_task_loop clears the registration instead)`,
-        ].join("\n"),
+        text: [v.section, tail].join("\n"),
       },
     ];
   }
@@ -393,9 +398,11 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
       }
 
       // 等待处理登记分流（登记分两册——活循环门控读数不返回它，此处显式查等待处理册）：
-      // 发起会话/接管集成员 = 重开（落到下方 driver.start——其内部先清该容器等待处理登记
-      // 再注册新循环，登记表只剩新循环的登记）；其它会话 = 只认领（登记保留、循环不启动、
-      // 入接管集、响应带该场景注入的状态段全文——从下一回合起看到注入）。
+      // 发起会话/接管集成员 = 归属该登记——不带 resume 只回指引不重开（2.3 挂起冻结守卫
+      // 同款照搬），resume=true 才落到下方 driver.start 重开（其内部先清该容器等待处理
+      // 登记再注册新循环，登记表只剩新循环的登记）；其它会话 = 只认领（登记保留、循环
+      // 不启动、入接管集、响应带该场景注入的状态段全文——从下一回合起看到注入），带不带
+      // resume 都只认领。
       const awaitingRecord = registry.awaitingBySlug(slug);
       if (awaitingRecord !== undefined) {
         const entitled =
@@ -409,6 +416,17 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             loopId: awaitingRecord.id,
             slug,
             section: renderAwaitingSection(awaitingRecord, deps),
+            pool,
+          };
+        }
+        if (args.resume !== true) {
+          // 已归属会话不带 resume：等待处理冻结守卫（2.3）——只回指引，循环不被重开
+          return {
+            kind: "claimed",
+            loopId: awaitingRecord.id,
+            slug,
+            section: renderAwaitingSection(awaitingRecord, deps),
+            entitled: true,
             pool,
           };
         }
@@ -443,7 +461,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
   return defineTool({
     name: TOOL,
     description:
-      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.",
+      "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); an owner/takeover-set call reopens only with resume: true, otherwise the section only.",
     parameters: DISPATCH_TASK_PARAMETERS,
     output: { schema: DISPATCH_OUTPUT_SPEC, render: renderDispatchLoopResult },
     async execute(args: DispatchTaskArgs, exec: TaskToolExecFace): Promise<DispatchLoopValue> {

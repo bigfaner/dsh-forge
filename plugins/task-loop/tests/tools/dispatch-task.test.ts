@@ -160,7 +160,7 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     const tool = createDispatchTaskTool(toolDeps(registry, driver));
     await tool.execute({ slug: SLUG }, execOf("me")); // 首触 = 认领
     expect(record.takeoverSessions.has("me")).toBe(true);
-    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; loopId: string };
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as { kind: string; loopId: string };
     expect(result.kind).toBe("started");
     expect(result.loopId).toBe("loop-new");
     expect(registry.awaitingAll()).toEqual([]); // 旧登记已清除
@@ -168,23 +168,12 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     expect(registry.all().map((r) => r.id)).toEqual(["loop-new"]); // 登记表只有新循环的登记
   });
 
-  it("发起会话调用 = 重开（等待处理态不带 resume 也重开）", async () => {
-    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
-    const registry = registryAwaiting(record);
-    const starts: unknown[] = [];
-    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
-    const tool = createDispatchTaskTool(toolDeps(registry, driver));
-    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
-    expect(result.kind).toBe("started");
-    expect(starts).toHaveLength(1);
-  });
-
-  it("接管集成员调用 = 重开", async () => {
+  it("接管集成员带 resume 调用 = 重开", async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner", takeover: ["claimer"] });
     const registry = registryAwaiting(record);
     const driver = fakeDriver();
     const tool = createDispatchTaskTool(toolDeps(registry, driver));
-    const result = (await tool.execute({ slug: SLUG }, execOf("claimer"))) as { kind: string };
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("claimer"))) as { kind: string };
     expect(result.kind).toBe("started");
   });
 
@@ -256,6 +245,104 @@ describe("dispatch_task · 等待处理登记（认领与重开）", () => {
     );
     expect(((await tool2.execute({ slug: SLUG }, execOf("me"))) as { kind: string }).kind).toBe("claimed");
     expect(remembered).toEqual([]);
+  });
+});
+
+// ─────────────────────────── 等待处理态的触碰语义（2.3——挂起冻结守卫照搬：已归属不带 resume 只回指引） ───────────────────────────
+
+describe("dispatch_task · 等待处理态触碰语义（2.3）", () => {
+  it("未认领会话不带 resume = 只认领带指引（AC：响应携带状态指引全文）", async () => {
+    resetLoopInjectionLog();
+    try {
+      const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+      const registry = registryAwaiting(record);
+      const starts: unknown[] = [];
+      const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+      const tool = createDispatchTaskTool(toolDeps(registry, driver));
+      const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; section: string; entitled?: boolean };
+      expect(result.kind).toBe("claimed");
+      expect(result.entitled).toBeUndefined(); // 认领径（非已归属）
+      expect(result.section).toBe(renderLoopGuidance(record, "awaiting"));
+      expect(starts).toEqual([]);
+    } finally {
+      resetLoopInjectionLog();
+    }
+  });
+
+  it("未认领会话带 resume = 仍只认领，循环不被重开（AC）", async () => {
+    const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" });
+    const registry = registryAwaiting(record);
+    const starts: unknown[] = [];
+    const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+    const tool = createDispatchTaskTool(toolDeps(registry, driver));
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as { kind: string; entitled?: boolean };
+    expect(result.kind).toBe("claimed");
+    expect(result.entitled).toBeUndefined();
+    expect(starts).toEqual([]);
+    expect(registry.awaitingBySlug(SLUG)?.id).toBe("loop-awaiting"); // 登记保留
+  });
+
+  it("已归属会话不带 resume = 带指引且不重开（AC：发起会话与接管集成员两形态）", async () => {
+    resetLoopInjectionLog();
+    try {
+      for (const shape of [{ ownerSessionId: "me" }, { ownerSessionId: "owner", takeover: ["me"] }]) {
+        const record = awaitingRecordOf({ slug: SLUG, ...shape });
+        const registry = registryAwaiting(record);
+        const starts: unknown[] = [];
+        const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
+        const tool = createDispatchTaskTool(toolDeps(registry, driver));
+        const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string; section: string; entitled?: boolean };
+        expect(result.kind).toBe("claimed");
+        expect(result.entitled).toBe(true); // 已归属触碰（2.3 守卫）
+        expect(result.section).toBe(renderLoopGuidance(record, "awaiting"));
+        expect(starts).toEqual([]); // 不重开
+        expect(registry.awaitingBySlug(SLUG)?.id).toBe("loop-awaiting"); // 登记保留
+      }
+    } finally {
+      resetLoopInjectionLog();
+    }
+  });
+
+  it("已归属会话带 resume = 重开循环且不带指引（AC：发起会话与接管集成员两形态）", async () => {
+    for (const shape of [{ ownerSessionId: "me" }, { ownerSessionId: "owner", takeover: ["me"] }]) {
+      const record = awaitingRecordOf({ slug: SLUG, ...shape });
+      const registry = registryAwaiting(record);
+      const starts: unknown[] = [];
+      const driver = fakeDriver({
+        start: async (input) => {
+          starts.push(input);
+          registry.removeAwaitingHandling(SLUG);
+          return { ok: true as const, loopId: "loop-new" };
+        },
+      });
+      const tool = createDispatchTaskTool(toolDeps(registry, driver));
+      const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as Record<string, unknown>;
+      expect(result.kind).toBe("started");
+      expect(starts).toHaveLength(1);
+      expect("section" in result).toBe(false);
+      expect("entitled" in result).toBe(false);
+    }
+  });
+
+  it("已归属触碰的响应渲染：指引行指名 resume: true 才重开（认领行带 resume=true）", async () => {
+    resetLoopInjectionLog();
+    try {
+      const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
+      const registry = registryAwaiting(record);
+      const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
+      const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+      const text = tool.output.render({}, result as never).map((p) => ("text" in p ? p.text : "")).join("\n");
+      expect(text).toContain("dispatch_task(slug='alpha', resume: true)");
+      // 认领径指引句（对照）
+      const registry2 = registryAwaiting(awaitingRecordOf({ slug: SLUG, ownerSessionId: "owner" }));
+      const tool2 = createDispatchTaskTool(toolDeps(registry2, fakeDriver()));
+      const claim = (await tool2.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+      const text2 = tool2.output.render({}, claim as never).map((p) => ("text" in p ? p.text : "")).join("\n");
+      expect(text2).toContain("dispatch_task(slug='alpha', resume=true)");
+      expect(text2).toContain("you have joined the takeover set");
+    } finally {
+      resetLoopInjectionLog();
+    }
   });
 });
 
@@ -431,7 +518,7 @@ describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
     const driver = fakeDriver({ start: async (input) => { starts.push(input); return { ok: true as const, loopId: "loop-new" }; } });
     const gate = fakeGate({ ok: false, code: "not-head", message: "拒", guidance: ["拒"] });
     const tool = createDispatchTaskTool(toolDeps(registry, driver, undefined, undefined, gate));
-    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as { kind: string };
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as { kind: string };
     expect(result.kind).toBe("started");
     expect(starts).toHaveLength(1);
     expect(gate.calls).toEqual([]); // 门零消费——重开径在门之前放行
@@ -478,7 +565,7 @@ describe("dispatch_task · 编排两道门（forge-schedule-command）", () => {
 
 /** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
 const DESCRIPTION =
-  "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); a second call from the owner or a claimed session REOPENS the loop.";
+  "Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); an owner/takeover-set call reopens only with resume: true, otherwise the section only.";
 
 /** 字数基线 = 1.1 改动前快照（commit 4728e586^）——只降不升 */
 const DESCRIPTION_WORD_BASELINE = 140;
@@ -596,12 +683,12 @@ describe("dispatch_task · 挂起摘要走共用渲染入口（2.2）", () => {
     expect(text).not.toContain("任务循环·");
   });
 
-  it("重开（等待处理登记 entitled 再调）：响应为 started、不携带状态指引", async () => {
+  it("重开（等待处理登记 entitled 带 resume 再调）：响应为 started、不携带状态指引", async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: "me" });
     const registry = registryAwaiting(record);
     const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()));
     await tool.execute({ slug: SLUG }, execOf("me")); // 首触认领
-    const result = (await tool.execute({ slug: SLUG }, execOf("me"))) as Record<string, unknown>;
+    const result = (await tool.execute({ slug: SLUG, resume: true }, execOf("me"))) as Record<string, unknown>;
     expect(result.kind).toBe("started");
     expect("summary" in result).toBe(false);
     expect("section" in result).toBe(false);

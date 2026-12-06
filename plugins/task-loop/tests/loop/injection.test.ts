@@ -652,7 +652,7 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
       '【任务循环·超时】dispatch-loop-hardening',
       '',
       '- 进度：已完成 6 · 待处理 1 · 已阻塞 1',
-      '- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task 重开循环',
+      '- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task(resume=true) 重开循环',
       '- 取证：用 query_task 查已阻塞任务的执行记录与前置任务；归类指向的前驱缺陷用 get_bug 读；再读材料目录',
       '',
       '任务级：dispatch-loop-hardening/3.3',
@@ -691,7 +691,7 @@ describe('renderStateSection · S5 等待超时 · 任务级组（已阻塞任�
     registry.awaitHandling(record)
     const owner = renderInjection('sess-a1', registry)
     expect(owner).toContain('【任务循环·超时】dispatch-loop-hardening')
-    expect(owner).toContain('- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task 重开循环')
+    expect(owner).toContain('- 处置：用 rescue-task-loop 技能处置已阻塞任务；确认前置可满足后调 dispatch_task(resume=true) 重开循环')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·超时】dispatch-loop-hardening')
   })
@@ -845,7 +845,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 3. code-reviewer：出书面的代码评审结论',
       '- 决断：只分阻塞与非阻塞。review_goal 判 failed，或评审指出验收判据未满足、spec 目标未达成、架构分层被破坏、动态追加的改动超出 spec 正文或 AC，都算阻塞；其余是非阻塞',
       '- 非阻塞项：用 record_bug 逐条登记，不建修复任务',
-      '- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task 重开循环；本轮到此为止，不做②③',
+      '- 阻塞项：用 add_tasks 建修复任务（brief 写评审结论与复现步骤，acceptance_criteria 写通过条件），再调 dispatch_task(resume=true) 重开循环；本轮到此为止，不做②③',
       '',
       '② 复盘与沉淀（无阻塞项时）',
       '',
@@ -1054,7 +1054,7 @@ describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halte
       '',
       '- 事件：启动子代理连续失败 3 次',
       '- 阶段：启动子代理',
-      '- 处置：先查环境（进程、内存、磁盘）；排除后调 dispatch_task 重开循环。当前实例不会自动恢复',
+      '- 处置：先查环境（进程、内存、磁盘）；排除后调 dispatch_task(resume=true) 重开循环。当前实例不会自动恢复',
     ])
     expect(text).not.toContain('- 错误：')
     expect(text).not.toMatch(/<[^<>\n]+>/)
