@@ -5,12 +5,12 @@
 // （AGENTS 1.8——junction/dev 形态不作证据）。锚值核销来源：
 // - 插行/集成 config：plugins/forge/cordis.patch.yml（1.3 落盘——五条 insert 行、
 //   四件持库件 dbFile = {DSH_HOME}/forge/db/forge/forge.db、expert-squad 裸行）
-// - forge-bundle-absent 诊断：apps/host/src/boot/child.ts forgeBundleAbsentPayloads
-//   （fix-1——event 'forge-bundle-absent'、warn、逐件携裸包名 + reason）
-// - desktop profile 落点实锚（G3 核销，收口批 1.11 修订留痕）：apps/host/src/profile/
-//   paths.ts resolveHostPaths——packaged 形态 profileDir = {userData}/profile；
-//   {DSH_HOME}/profiles/desktop 恒不产生（反向锚）。诊断落盘面 = apps/host/src/
-//   telemetry/host-wiring.ts——logsDir = {userData}/logs（app-YYYYMMDD.jsonl）。
+// - forge-bundle-absent 诊断：event 'forge-bundle-absent'、warn、逐件携裸包名 + reason
+//   （fix-1 锚形；宿主实现面随 apps 目录退役，历史出处留痕）
+// - desktop profile 落点实锚（G3 核销，收口批 1.11 修订留痕）：packaged 形态
+//   profileDir = {userData}/profile；{DSH_HOME}/profiles/desktop 恒不产生（反向锚）。
+//   诊断落盘面 = logsDir = {userData}/logs（app-YYYYMMDD.jsonl）——宿主实现面随
+//   apps 目录退役，历史出处留痕。
 // - 发布树（1.12 打包门交付物）：scripts/package-release.mjs assembleRelease 出树——
 //   聚合 forge = <tree>/forge（五条相对 file: 兄弟依赖）、solo 变体 = <tree>/solo/forge
 //   （零 file: 依赖 + 裸名插行原样）、五件成员 = <tree>/<bareId>/。
@@ -36,7 +36,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSy
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import Database from '@dsh-forge/lib-db'
-import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '../../apps/host/src/profile/template.js'
+import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '@dsh-forge/lib-api/profile-template'
 import {
   forgeInstallSource as forgeInstallSourceImpl,
   generationDriftViolations as generationDriftViolationsImpl,
@@ -503,7 +503,7 @@ export const FORGE_BUNDLE_ABSENT_EVENT = 'forge-bundle-absent'
 // registry 通道 add 新初始化 profile（dsh CLI init 落 pnpm-workspace.yaml，allowBuilds
 // 全占位值 `set this to true or false` = 未批准）→ pnpm 11 拦截构建脚本 exit 1
 //（ERR_PNPM_IGNORED_BUILDS，026-webloop 与 fix-20/001-repro 双轮同签名）。修复 =
-// 消费侧批准面固化：安装前把单源批准表（apps/host template.ts PROFILE_ALLOW_BUILDS）
+// 消费侧批准面固化：安装前把单源批准表（lib/api profile-template PROFILE_ALLOW_BUILDS）
 // 逐键写 true——dsh init 对已存在文件零触碰（fix-20/001-repro Round B 实证），add
 // 即 exit 0，零临场交互。
 
@@ -861,7 +861,7 @@ export function forgePatchResidueClues(dumpStdout: string): string[] {
 }
 
 // ── desktop 官方 Typert remote face（fix-38——window.dshForge 错锚退役面）────────────
-// window.dshForge = dsh-forge dev host（apps/host）Electron preload 暴露面，desktop
+// window.dshForge = dsh-forge dev host Electron preload 暴露面（随 apps 目录退役，历史出处留痕），desktop
 // 官方宿主装载面结构性恒缺席（fix-30 [data-dswf-workbench] 锚同族）。desktop 载体的
 // forge RPC 正门 = harness Typert remote face：POST /api/<endpoint> + boot token 交换
 // cookie（harness.log `dsh web:` 行单源；真机实证 forgeProjects/register → ok:true，

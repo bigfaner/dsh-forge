@@ -33,5 +33,4 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: './test-results-bundle-serial',
   use: { trace: 'retain-on-failure' },
-  globalSetup: './global-setup.ts',
 })

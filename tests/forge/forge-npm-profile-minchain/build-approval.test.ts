@@ -1,6 +1,6 @@
 // 构建脚本批准面固化自证（bug a85b6816 / 台账留痕 dff389f6——fix-20）：
 // ensureProfileBuildApprovals + profileBuildApprovalGaps（e2e/support/forge-combo.ts）
-// 正反双向验证（消费侧配置单源 = apps/host template.ts PROFILE_ALLOW_BUILDS）：
+// 正反双向验证（消费侧配置单源 = lib/api profile-template PROFILE_ALLOW_BUILDS）：
 // - 文件缺席 → 写最小 yaml（单源全键 true）——round B 实证形态（dsh init 零触碰已存在文件）；
 // - dsh init 占位值（`set this to true or false`）/ 值漂移 → 就地改 true，其余行零触碰；
 // - allowBuilds 块缺席 / 键缺席 → 补块/补键；
@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PROFILE_ALLOW_BUILDS, PROFILE_TEMPLATE_FILES, allowBuildsYamlLine } from '../../../apps/host/src/profile/template.js'
+import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '@dsh-forge/lib-api/profile-template'
 import {
   ensureProfileBuildApprovals,
   ensureRegistryProfile,
@@ -54,14 +54,6 @@ describe('PROFILE_ALLOW_BUILDS 单源（bug dff389f6 失败签名覆盖）', () 
       expect(PROFILE_ALLOW_BUILDS[pkg], `单源含 ${pkg}`).toBe(true)
     }
     expect(PROFILE_ALLOW_BUILDS['better-sqlite3']).toBeUndefined()
-  })
-
-  it('产品模板 yaml 与单源逐键一致（单源派生不漂移）', () => {
-    // pin 正本 = apps/host/src/profile/materialize.test.ts 全文一致锚——此处只核派生面
-    const yaml = PROFILE_TEMPLATE_FILES['pnpm-workspace.yaml']!
-    for (const [pkg, allowed] of Object.entries(PROFILE_ALLOW_BUILDS)) {
-      expect(yaml).toContain(allowBuildsYamlLine(pkg, allowed))
-    }
   })
 })
 
