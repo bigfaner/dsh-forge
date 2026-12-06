@@ -3,7 +3,7 @@
 // 降级（blocked reason =「blocking reason not recorded」、commitHash 落点核验恒不执行）。
 // 三条用例均走正式装配入口（assembleTaskLoopServices + assembleTaskLoopToolFamily），
 // 不手工注入被测缝：装配漏接变异（删注入行）即红。
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,11 +32,22 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** 正式装配入口（与生产相同调用径——零 config、零手工缝注入） */
+/** 正式装配入口（与生产相同调用径——零 config、零手工缝注入；resolveWsPath 除外——
+ *  欠账声明门盘面校验（loop-mechanics-followups §一）经生产装配读检出根，夹具须给出
+ *  真实检出根与含容器 slug 段的 spec 文件，否则全语义载荷 success 结算被门拒写） */
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "task-loop-settle-asm-"));
   dirs.push(home);
-  const services = assembleTaskLoopServices({ home, dbFile: ":memory:" })!;
+  const checkoutRoot = mkdtempSync(join(tmpdir(), "task-loop-settle-checkout-"));
+  dirs.push(checkoutRoot);
+  const spec = join(checkoutRoot, "e2e", "specs", "alpha", "a.spec.ts");
+  mkdirSync(join(spec, ".."), { recursive: true });
+  writeFileSync(spec, "", "utf8");
+  const services = assembleTaskLoopServices({
+    home,
+    dbFile: ":memory:",
+    resolveWsPath: (projectKey) => (projectKey === PROJECT_KEY ? checkoutRoot : ""),
+  })!;
   const ctx = { emit: (_event: string, _payload: Record<string, unknown>) => {} };
   const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} });
   return { services, family };
@@ -73,7 +84,7 @@ describe("结算行读缝生产装配（bug 23507eb5——装配漏接回归锚�
         result: "success",
         summary: "done",
         commitHash: "abc1234",
-        evidenceDebt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] },
+        evidenceDebt: { suite: "e2e", specs: ["e2e/specs/alpha/a.spec.ts"] },
       });
       const view = await driverDepsCapture.deps!.settlements!.lastByTask(task.taskId);
       expect(view?.result).toBe("success");

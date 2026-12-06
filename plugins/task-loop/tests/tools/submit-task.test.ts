@@ -3,7 +3,7 @@
 // 任务定义 tiers 列）：顶层恰 13 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
 // ac_results 只带 {met, evidence?}——条数同数门 + 判据原文服务端补齐；文件并集去掉
 // removed；互斥与在场性门；落库 fields 不带 testsPassed/testsFailed/coverage。
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,22 @@ function seedInProgress(acJson: string[] | null, type = "coding-feature", localI
       NOW,
     );
   return id;
+}
+
+/**
+ * 检出根注入缝（测试侧组合根装配，替身只在测试进程）：临时检出根内按容器 slug（alpha）
+ * 段真建欠账 spec 文件，并重建工具注入 resolveCheckoutRoot——生产装配恒组装该缝
+ * （createTasksService），夹具不注入即「缝缺席」，走通用例须注入。
+ */
+function withCheckoutRoot(): void {
+  const root = mkdtempSync(join(tmpdir(), "submit-checkout-"));
+  const spec = join(root, "e2e", "specs", "alpha", "a.spec.ts");
+  mkdirSync(join(spec, ".."), { recursive: true });
+  writeFileSync(spec, "", "utf8");
+  tool = createSubmitTaskTool({
+    verbDeps: { ...h.verbDeps, resolveCheckoutRoot: async () => root },
+    resolveProjectKey: () => h.projectKey,
+  });
 }
 
 describe("入参面 13 项（顶层 schema 键集与必填）", () => {
@@ -242,6 +258,7 @@ describe("files 对象（created/modified/removed → 有序并集去 removed）
 
 describe("evidence / evidence_debt（可并存 + artifacts 在场性）", () => {
   it("并存走通：debt 覆盖 e2e 档，evidence.tiers 承载集成/单元测试路径", async () => {
+    withCheckoutRoot();
     const dir = mkdtempSync(join(tmpdir(), "redesign-coexist-"));
     const unit = join(dir, "probe.test.ts");
     writeFileSync(unit, "it('x', () => {});", "utf8");
@@ -250,7 +267,7 @@ describe("evidence / evidence_debt（可并存 + artifacts 在场性）", () => 
       result: "success",
       summary: "done",
       evidence: { face: "ui", artifacts: [unit], tiers: { unit: [unit] } },
-      evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"] },
+      evidence_debt: { suite: "e2e", specs: ["e2e/specs/alpha/a.spec.ts"] },
     });
     expect(r.status).toBe("completed");
   });
@@ -286,12 +303,13 @@ describe("evidence / evidence_debt（可并存 + artifacts 在场性）", () => 
   it("任务定义 tiers 含非豁免档未附 evidence/evidence_debt → 拒；evidence_debt 声明走通（debt 并 gates 键）", async () => {
     seedInProgress(null, "coding-feature", "1", ["web-server"]);
     await expect(exec({ result: "success", summary: "done" })).rejects.toThrow();
+    withCheckoutRoot();
     const id = seedInProgress(null, "coding-feature", "2", ["web-server"]);
     const r = await exec({
       local_id: "2",
       result: "success",
       summary: "done",
-      evidence_debt: { suite: "e2e", specs: ["specs/a.spec.ts"], note: "欠真机 e2e" },
+      evidence_debt: { suite: "e2e", specs: ["e2e/specs/alpha/a.spec.ts"], note: "欠真机 e2e" },
     });
     expect(r.status).toBe("completed");
     const row = h.db.prepare(`SELECT evidence_json FROM task_settlements WHERE task_id = ?`).get(id) as { evidence_json: string };

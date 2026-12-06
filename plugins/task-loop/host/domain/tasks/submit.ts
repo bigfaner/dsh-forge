@@ -429,20 +429,6 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
     ) {
       throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: definitionTiers });
     }
-    // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效）：检出根不可得或任一
-    //    spec 校验不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
-    if (input.result === "success" && input.evidenceDebt !== undefined) {
-      if (checkoutRootUnavailable) {
-        throw new EvidenceDebtCheckoutRootUnavailableError({
-          taskRef: input.taskRef,
-          specs: input.evidenceDebt.specs,
-        });
-      }
-      if (debtSpecViolations.length > 0) {
-        throw new EvidenceDebtSpecFileInvalidError({ slug: input.taskRef.slug, violations: debtSpecViolations });
-      }
-    }
-
     // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
     //    旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
 
@@ -522,6 +508,21 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       });
       if (unmetTiers.length > 0) {
         throw new RuntimeEvidenceRequiredError({ faces: unmetTiers });
+      }
+    }
+
+    // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效——spec.md L24：②a'' 开放档
+    //    门与 ②g 逐档核对同属档位合规，本门排在两者之后）：检出根不可得或任一 spec 校验
+    //    不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
+    if (input.result === "success" && input.evidenceDebt !== undefined) {
+      if (checkoutRootUnavailable) {
+        throw new EvidenceDebtCheckoutRootUnavailableError({
+          taskRef: input.taskRef,
+          specs: input.evidenceDebt.specs,
+        });
+      }
+      if (debtSpecViolations.length > 0) {
+        throw new EvidenceDebtSpecFileInvalidError({ slug: input.taskRef.slug, violations: debtSpecViolations });
       }
     }
 
