@@ -29,7 +29,9 @@ describe('EditableCombobox 官方 Input + Menu 装配面', () => {
     expect(markup).not.toContain('role="menuitem"')
   })
   it('data 锚透传（消费方走查锚落输入面）', () => {
-    expect(render({ inputData: { 'data-dswt-branch-input': '' } })).toContain('data-dswt-branch-input')
+    expect(render({ inputData: { 'data-dswt-branch-input': '' } })).toContain(
+      'data-dswt-branch-input',
+    )
   })
   it('disabled 透传官方 Input', () => {
     expect(render({ disabled: true })).toContain('disabled')
@@ -38,6 +40,8 @@ describe('EditableCombobox 官方 Input + Menu 装配面', () => {
     expect(render({ inputStyle: { height: 34 } })).toContain('height:34px')
   })
   it('inputWrapClassName 落官方 Input 外层 .wrap 可见描边盒（宽度基准归消费方）', () => {
-    expect(render({ inputWrapClassName: 'dswt-field-control' })).toContain('dswt-field-control')
+    expect(render({ inputWrapClassName: 'dswt-field-control' })).toContain(
+      'dswt-field-control',
+    )
   })
 })

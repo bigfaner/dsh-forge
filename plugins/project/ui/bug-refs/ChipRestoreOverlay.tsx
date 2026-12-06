@@ -16,7 +16,9 @@ declare global {
 }
 
 function restorerOf(): BugChipRestorer | undefined {
-  return typeof window === 'undefined' ? undefined : window.__DSH_FORGE_BUG_CHIP_RESTORE__
+  return typeof window === 'undefined'
+    ? undefined
+    : window.__DSH_FORGE_BUG_CHIP_RESTORE__
 }
 
 /** 插件装配期发布/摘除重建闭包（摘除 = undefined——插件已废死闭包不残留） */

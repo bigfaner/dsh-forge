@@ -15,8 +15,14 @@ const PLACEHOLDER_PATTERN = /<([^<>\n]+)>/g
 export type PromptPlaceholderValues = Readonly<Record<string, string>>
 
 /** 把 text 中值表已知的 <名称> 占位符替换为对应值；未知占位符原样保留 */
-export function replacePromptPlaceholders(text: string, values: PromptPlaceholderValues): string {
-  return text.replace(PLACEHOLDER_PATTERN, (match, name: string) => values[name] ?? match)
+export function replacePromptPlaceholders(
+  text: string,
+  values: PromptPlaceholderValues,
+): string {
+  return text.replace(
+    PLACEHOLDER_PATTERN,
+    (match, name: string) => values[name] ?? match,
+  )
 }
 
 /** 残留检测：返回首个不在豁免集内的 <名称> 占位符名，无残留 = undefined */

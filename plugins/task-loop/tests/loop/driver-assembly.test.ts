@@ -13,16 +13,26 @@ import type { ClaimTaskResult } from '../../host/domain/tasks/claim.js'
 import type { TaskStats } from '../../host/domain/tasks/list.js'
 import type { QueryTaskResult } from '../../host/domain/tasks/query.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
-import type { TaskCard, TaskSnapshot, TaskStatus } from '../../host/domain/tasks/types.js'
+import type {
+  TaskCard,
+  TaskSnapshot,
+  TaskStatus,
+} from '../../host/domain/tasks/types.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import { createTasksHarness } from '../domain-tasks/harness.js'
 import { createLoopDriver } from '../../host/loop/index.js'
-import type { LoopCheckpointsFace, LoopDriverDeps } from '../../host/loop/index.js'
+import type {
+  LoopCheckpointsFace,
+  LoopDriverDeps,
+} from '../../host/loop/index.js'
 import { createNarrator } from '../../host/notify/index.js'
 import type { NarrationChannel, Narrator } from '../../host/notify/index.js'
 import type { ForgeEventSink } from '../../host/events/sink.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
-import type { SpawnWorker, SpawnWorkerHandle } from '../../host/dispatch-core/index.js'
+import type {
+  SpawnWorker,
+  SpawnWorkerHandle,
+} from '../../host/dispatch-core/index.js'
 import { resetExclusiveLoopSources } from '../../host/dispatch-core/index.js'
 
 const OWNER = 'owner-session-1'
@@ -65,10 +75,22 @@ function statsOf(over: Partial<Record<TaskStatus, number>> = {}): TaskStats {
   return { total: 1, byStatus, unmetPending: 0, gatedPending: 0 }
 }
 
-const NO_TASK: ClaimTaskResult = { task: null, dispatchPrompt: '', persona: 'PERSONA-MATRIX', digest: '', reclaimed: false }
+const NO_TASK: ClaimTaskResult = {
+  task: null,
+  dispatchPrompt: '',
+  persona: 'PERSONA-MATRIX',
+  digest: '',
+  reclaimed: false,
+}
 
 function claimed(localId = '2.5'): ClaimTaskResult {
-  return { task: snapshot({ localId }), dispatchPrompt: 'PERSONA + <task-context>', persona: 'PERSONA-MATRIX', digest: 'digestabc123', reclaimed: false }
+  return {
+    task: snapshot({ localId }),
+    dispatchPrompt: 'PERSONA + <task-context>',
+    persona: 'PERSONA-MATRIX',
+    digest: 'digestabc123',
+    reclaimed: false,
+  }
 }
 
 function queryOf(status: TaskStatus): QueryTaskResult {
@@ -77,7 +99,16 @@ function queryOf(status: TaskStatus): QueryTaskResult {
     container: { slug: 'feat-x' },
     records:
       status === 'completed'
-        ? [{ verb: 'submit', toStatus: 'completed', loopSourced: false, payload: { summary: 'did it', commitHash: 'abc1234' }, actor: 'plugin-tool', createdAt: '2026-10-11T01:00:00.000Z' }]
+        ? [
+            {
+              verb: 'submit',
+              toStatus: 'completed',
+              loopSourced: false,
+              payload: { summary: 'did it', commitHash: 'abc1234' },
+              actor: 'plugin-tool',
+              createdAt: '2026-10-11T01:00:00.000Z',
+            },
+          ]
         : [],
   }
 }
@@ -126,15 +157,26 @@ function coreCheckpointsDbSeam() {
   const h = createTasksHarness()
   const face = createCheckpointsService({ db: h.db, events: h.events })
 
-  const rows = (): SeamStorageRow[] => h.db.prepare<unknown[], SeamStorageRow>(SELECT_ROWS).all() as SeamStorageRow[]
-  return { h, face: face as unknown as LoopCheckpointsFace, appendRaw: face.appendCheckpoint.bind(face), db: h.db, rows, projectKey: h.projectKey }
+  const rows = (): SeamStorageRow[] =>
+    h.db
+      .prepare<unknown[], SeamStorageRow>(SELECT_ROWS)
+      .all() as SeamStorageRow[]
+  return {
+    h,
+    face: face as unknown as LoopCheckpointsFace,
+    appendRaw: face.appendCheckpoint.bind(face),
+    db: h.db,
+    rows,
+    projectKey: h.projectKey,
+  }
 }
 
 /** tasks 服务桩（claim 队列 + 完成态 stats；listTasks 返回 created 桶） */
 function tasksStub(options: { claim: ClaimTaskResult[]; lists?: TaskCard[] }) {
   const addTaskInputs: AddTaskInput[] = []
   const claimQueue = [...options.claim]
-  const shift = <T,>(queue: T[]): T => (queue.length > 1 ? (queue.shift() as T) : (queue[0] as T))
+  const shift = <T>(queue: T[]): T =>
+    queue.length > 1 ? (queue.shift() as T) : (queue[0] as T)
   let statsQueue: TaskStats[] = [statsOf({ completed: 1 })]
   const tasks = {
     claimTask: async () => shift(claimQueue),
@@ -155,7 +197,12 @@ function tasksStub(options: { claim: ClaimTaskResult[]; lists?: TaskCard[] }) {
         })),
     addTask: async (input: AddTaskInput) => {
       addTaskInputs.push(input)
-      return { taskId: 'retro-uuid', slug: input.slug, localId: '9.1', reused: false }
+      return {
+        taskId: 'retro-uuid',
+        slug: input.slug,
+        localId: '9.1',
+        reused: false,
+      }
     },
     submitTask: async () => {
       throw new Error('loop must never submit')
@@ -173,7 +220,13 @@ function tasksStub(options: { claim: ClaimTaskResult[]; lists?: TaskCard[] }) {
   }
 }
 
-function build(options: { claim: ClaimTaskResult[]; stats?: TaskStats[]; lists?: TaskCard[]; face?: LoopCheckpointsFace; seam?: ReturnType<typeof coreCheckpointsDbSeam> }) {
+function build(options: {
+  claim: ClaimTaskResult[]
+  stats?: TaskStats[]
+  lists?: TaskCard[]
+  face?: LoopCheckpointsFace
+  seam?: ReturnType<typeof coreCheckpointsDbSeam>
+}) {
   const calls: Array<{ method: string; text: string }> = []
   const channel: NarrationChannel = {
     send: async (_sessionId, text) => {
@@ -182,7 +235,12 @@ function build(options: { claim: ClaimTaskResult[]; stats?: TaskStats[]; lists?:
   }
   const narrator: Narrator = createNarrator({ channel })
   const events: ForgePluginEvent[] = []
-  const sink: ForgeEventSink = { emit: (e) => events.push(e), prepare: async () => {}, dirOf: () => undefined, remember: () => {} }
+  const sink: ForgeEventSink = {
+    emit: (e) => events.push(e),
+    prepare: async () => {},
+    dirOf: () => undefined,
+    remember: () => {},
+  }
   const h = tasksStub({ claim: options.claim, lists: options.lists })
   if (options.stats !== undefined) h.setStats(options.stats)
   const seam = options.seam ?? coreCheckpointsDbSeam()
@@ -206,12 +264,19 @@ function build(options: { claim: ClaimTaskResult[]; stats?: TaskStats[]; lists?:
     checkpoints: options.face ?? seam.face,
     resolveHeadCommit: async () => 'head-9',
     commitLanding: async () => ({ ok: true, branch: 'feat-x' }),
-    delays: { backoffBaseMs: 1, patiencePauseMs: 1, quiescenceWindowMs: 1, quiescencePollMs: 1 },
+    delays: {
+      backoffBaseMs: 1,
+      patiencePauseMs: 1,
+      quiescenceWindowMs: 1,
+      quiescencePollMs: 1,
+    },
   }
   return { driver: createLoopDriver(deps), h, seam, calls }
 }
 
-async function untilSettled(driver: { activeOf(id: string): unknown }): Promise<void> {
+async function untilSettled(driver: {
+  activeOf(id: string): unknown
+}): Promise<void> {
   await vi.waitFor(
     () => {
       expect(driver.activeOf(OWNER)).toBeUndefined()
@@ -224,24 +289,46 @@ describe('机械③/④ · createLoopDriver 生产装配落库级落标记（bug
   it('first-pass：no-task done 生产路径经 ensure 语义真实落库 first-pass-complete（容器 slug 弱引用锚）', async () => {
     const built = build({
       claim: [NO_TASK],
-      stats: [statsOf({ completed: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 })],
+      stats: [
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+      ],
     })
-    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+      worktree: 'Z:\\wt\\feat-x',
+    })
     await untilSettled(built.driver)
     // 真实落行：唯一约束索引下恰一行 + project_key/slug/mark/HEAD 锚/wave_seq NULL/ISO 时钟全在库
     const all = built.seam.rows()
     expect(all).toHaveLength(1)
-    expect(all[0]).toMatchObject({ project_key: built.seam.projectKey, slug: 'feat-x', mark: 'first-pass-complete', base_commit_hash: 'head-9', wave_seq: null })
+    expect(all[0]).toMatchObject({
+      project_key: built.seam.projectKey,
+      slug: 'feat-x',
+      mark: 'first-pass-complete',
+      base_commit_hash: 'head-9',
+      wave_seq: null,
+    })
     expect(all[0]?.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     // 域服务 list 读面（真实 SQL 时序查询 + 标记过滤）读得同行
-    const listed = await (built.seam.face as LoopCheckpointsFace).listCheckpoints({
+    const listed = await (
+      built.seam.face as LoopCheckpointsFace
+    ).listCheckpoints({
       projectKey: built.seam.projectKey,
       slug: 'feat-x',
       marks: ['first-pass-complete'],
     })
     expect(listed.map((r) => r.mark)).toEqual(['first-pass-complete'])
     // 收口零任务派生（bug 4186a70c——复盘/沉淀改为收口消息直接指示，不再落任务卡）
-    expect(built.h.addTaskInputs.some((t) => t.type === 'doc' && t.title === 'first-pass 复盘：feat-x')).toBe(false)
+    expect(
+      built.h.addTaskInputs.some(
+        (t) => t.type === 'doc' && t.title === 'first-pass 复盘：feat-x',
+      ),
+    ).toBe(false)
   })
 
   it('review-wave：coding-fix 任务结算生产路径透传真实落库 review-wave-N（wave_seq 自动递增 = 1）', async () => {
@@ -258,27 +345,57 @@ describe('机械③/④ · createLoopDriver 生产装配落库级落标记（bug
       ],
       lists: [cardOf('3.1')],
     })
-    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+      worktree: 'Z:\\wt\\feat-x',
+    })
     await untilSettled(built.driver)
     // review-wave-N 真实落行：wave_seq 缺省域侧自动递增（max+1，首波 = 1）
     const wave = built.seam.rows().filter((r) => r.mark === 'review-wave-N')
     expect(wave).toHaveLength(1)
-    expect(wave[0]).toMatchObject({ project_key: built.seam.projectKey, slug: 'feat-x', base_commit_hash: 'head-9', wave_seq: 1 })
+    expect(wave[0]).toMatchObject({
+      project_key: built.seam.projectKey,
+      slug: 'feat-x',
+      base_commit_hash: 'head-9',
+      wave_seq: 1,
+    })
     // 同轮 first-pass 也由生产路径落行（机械③装配同链验证）
-    const firstPass = built.seam.rows().filter((r) => r.mark === 'first-pass-complete')
+    const firstPass = built.seam
+      .rows()
+      .filter((r) => r.mark === 'first-pass-complete')
     expect(firstPass).toHaveLength(1)
-    expect(firstPass[0]).toMatchObject({ project_key: built.seam.projectKey, slug: 'feat-x', base_commit_hash: 'head-9', wave_seq: null })
+    expect(firstPass[0]).toMatchObject({
+      project_key: built.seam.projectKey,
+      slug: 'feat-x',
+      base_commit_hash: 'head-9',
+      wave_seq: null,
+    })
   })
 })
 
 describe('落库级唯一约束兜底（DDL partial unique index + append-only 触发器 + fail-soft 自愈）', () => {
   it('重复里程碑 append 被拒：域预检拒绝 + 裸 SQL 命中 partial unique index；append-only UPDATE/DELETE 触发器 ABORT', async () => {
     const seam = coreCheckpointsDbSeam()
-    const input = { projectKey: seam.projectKey, containerSlug: 'feat-x', mark: 'merged' as const, baseCommitHash: 'head-9', snapshots: { tasksTotal: 1, commitsTotal: 1, fixesTotal: 0, evidenceDebtsTotal: 0 } }
+    const input = {
+      projectKey: seam.projectKey,
+      containerSlug: 'feat-x',
+      mark: 'merged' as const,
+      baseCommitHash: 'head-9',
+      snapshots: {
+        tasksTotal: 1,
+        commitsTotal: 1,
+        fixesTotal: 0,
+        evidenceDebtsTotal: 0,
+      },
+    }
     await seam.face.appendCheckpoint({ ...input, mark: 'review-wave-N' })
     await seam.face.ensureCheckpoint(input)
     // 域侧重复 append（ensure 语义外的裸 append）→ 唯一约束预检拒写零副作用
-    await expect(seam.face.ensureCheckpoint(input)).resolves.toEqual({ appended: false })
+    await expect(seam.face.ensureCheckpoint(input)).resolves.toEqual({
+      appended: false,
+    })
     await expect(seam.appendRaw(input)).rejects.toThrow(/唯一约束命中/)
     // review-wave-N 裸 append 重复不拒（wave_seq 自动递增——多波各一行，域侧豁免语义）
     await seam.face.appendCheckpoint({ ...input, mark: 'review-wave-N' })
@@ -294,12 +411,24 @@ describe('落库级唯一约束兜底（DDL partial unique index + append-only �
         .run(seam.projectKey),
     ).toThrow(/UNIQUE/)
     // append-only 纪律：UPDATE/DELETE 直写 → 触发器 ABORT（流水只追加不可改写）
-    expect(() => seam.db.prepare(`UPDATE task_checkpoints SET tasks_total = 9`).run()).toThrow(/append-only violation/)
-    expect(() => seam.db.prepare(`DELETE FROM task_checkpoints`).run()).toThrow(/append-only violation/)
+    expect(() =>
+      seam.db.prepare(`UPDATE task_checkpoints SET tasks_total = 9`).run(),
+    ).toThrow(/append-only violation/)
+    expect(() => seam.db.prepare(`DELETE FROM task_checkpoints`).run()).toThrow(
+      /append-only violation/,
+    )
     // 零副作用（约束面内）：库内恰三行——merged 一行 + review-wave-N 两波（wave_seq 1/2）
-    const marks = seam.rows().map((r) => r.mark).sort()
+    const marks = seam
+      .rows()
+      .map((r) => r.mark)
+      .sort()
     expect(marks).toEqual(['merged', 'review-wave-N', 'review-wave-N'])
-    expect(seam.rows().filter((r) => r.mark === 'review-wave-N').map((r) => r.wave_seq)).toEqual([1, 2])
+    expect(
+      seam
+        .rows()
+        .filter((r) => r.mark === 'review-wave-N')
+        .map((r) => r.wave_seq),
+    ).toEqual([1, 2])
   })
 
   it('唯一约束命中 fail-soft：落标记拒写被吞（warn 留痕）不影响收口——下一轮在场判定自愈不重派不重落', async () => {
@@ -316,7 +445,13 @@ describe('落库级唯一约束兜底（DDL partial unique index + append-only �
                (id, project_key, slug, mark, wave_seq, created_at, base_commit_hash, tasks_total, commits_total, fixes_total, evidence_debts_total)
              VALUES ('cp-racy', ?, ?, ?, NULL, ?, ?, 1, 1, 0, 0)`,
           )
-          .run(input.projectKey, input.containerSlug, input.mark, new Date().toISOString(), input.baseCommitHash)
+          .run(
+            input.projectKey,
+            input.containerSlug,
+            input.mark,
+            new Date().toISOString(),
+            input.baseCommitHash,
+          )
         await seam.appendRaw(input)
         return { appended: true }
       },
@@ -325,16 +460,30 @@ describe('落库级唯一约束兜底（DDL partial unique index + append-only �
     }
     const built = build({
       claim: [NO_TASK, NO_TASK],
-      stats: [statsOf({ completed: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 }), statsOf({ completed: 1 })],
+      stats: [
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+      ],
       face: racyFace,
       seam,
     })
-    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {}, worktree: 'Z:\\wt\\feat-x' })
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+      worktree: 'Z:\\wt\\feat-x',
+    })
     await untilSettled(built.driver)
     // 拒写被 fail-soft 吞（warn 留痕），循环收口零受阻
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/first-pass mark failed/))
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/first-pass mark failed/),
+    )
     // 下轮自愈：标记在场判定短路——库内 first-pass-complete 恰一行（唯一约束无重复）
-    expect(built.seam.rows().filter((r) => r.mark === 'first-pass-complete')).toHaveLength(1)
+    expect(
+      built.seam.rows().filter((r) => r.mark === 'first-pass-complete'),
+    ).toHaveLength(1)
     // 收口零任务派生（bug 4186a70c——复盘/沉淀走收口指示，不落任务卡）
     expect(built.h.addTaskInputs).toHaveLength(0)
   })

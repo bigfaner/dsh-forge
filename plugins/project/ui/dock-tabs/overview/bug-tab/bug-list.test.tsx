@@ -11,7 +11,12 @@ import { bugChainGroups, BugList, BugStatusChips } from './bug-list.js'
 
 const CREATED = '2026-10-13T09:30:00.000Z'
 
-function bug(bugId: string, bugStatus: BugStatus, errorType?: string, extra: Partial<BugCard> = {}): BugCard {
+function bug(
+  bugId: string,
+  bugStatus: BugStatus,
+  errorType?: string,
+  extra: Partial<BugCard> = {},
+): BugCard {
   return {
     bugId,
     summary: `登录接口 500（${bugId}）`,
@@ -28,11 +33,18 @@ function bug(bugId: string, bugStatus: BugStatus, errorType?: string, extra: Par
   }
 }
 
-const COUNTS: Record<BugStatus, number> = { open: 3, fixed: 12, unresolved: 0, closed: 0 }
+const COUNTS: Record<BugStatus, number> = {
+  open: 3,
+  fixed: 12,
+  unresolved: 0,
+  closed: 0,
+}
 
 describe('BugStatusChips（四态计数 + 0 计数 disabled——同任务 chips 语义）', () => {
   it('四态 chips 行序 = contracts BUG_STATUSES；计数呈现', () => {
-    const markup = renderToStaticMarkup(<BugStatusChips counts={COUNTS} active={new Set()} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <BugStatusChips counts={COUNTS} active={new Set()} onToggle={() => {}} />,
+    )
     expect(markup).toContain('data-dswf-ov-bschip="open"')
     expect(markup).toContain('data-dswf-ov-bschip="fixed"')
     expect(markup).toContain('data-dswf-ov-bschip="unresolved"')
@@ -41,22 +53,38 @@ describe('BugStatusChips（四态计数 + 0 计数 disabled——同任务 chips
   })
 
   it('0 计数 disabled（unresolved 0 → chip 不可点）；非 0 可点', () => {
-    const markup = renderToStaticMarkup(<BugStatusChips counts={COUNTS} active={new Set()} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <BugStatusChips counts={COUNTS} active={new Set()} onToggle={() => {}} />,
+    )
     const at = markup.indexOf('data-dswf-ov-bschip="unresolved"')
-    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const chip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(chip).toContain('disabled')
     const openAt = markup.indexOf('data-dswf-ov-bschip="open"')
-    const openChip = markup.slice(markup.lastIndexOf('<button', openAt), markup.indexOf('</button>', openAt))
+    const openChip = markup.slice(
+      markup.lastIndexOf('<button', openAt),
+      markup.indexOf('</button>', openAt),
+    )
     expect(openChip).not.toContain('disabled')
   })
 
   it('过滤在场 = 清过滤入口；激活 chip aria-pressed', () => {
     const markup = renderToStaticMarkup(
-      <BugStatusChips counts={COUNTS} active={new Set<BugStatus>(['open'])} onToggle={() => {}} onClear={() => {}} />,
+      <BugStatusChips
+        counts={COUNTS}
+        active={new Set<BugStatus>(['open'])}
+        onToggle={() => {}}
+        onClear={() => {}}
+      />,
     )
     expect(markup).toContain('data-dswf-ov-bschip-clear')
     const at = markup.indexOf('data-dswf-ov-bschip="open"')
-    const openChip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const openChip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(openChip).toContain('aria-pressed="true"')
   })
 })
@@ -66,7 +94,12 @@ describe('BugList（行形态 + 空态 + 行点击上抛）', () => {
 
   it('行 = 提案行同构：状态点[色区分] + summary 标题左 + error_type chip 右；无状态文字/无时间', () => {
     const markup = renderToStaticMarkup(
-      <BugList bugs={[bug('b1', 'open', 'api'), bug('b2', 'fixed')]} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={[bug('b1', 'open', 'api'), bug('b2', 'fixed')]}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     expect(markup).toContain('data-dswf-ov-bugrow="b1"')
     expect(markup).toContain('dswf-ov-parent-title')
@@ -79,31 +112,60 @@ describe('BugList（行形态 + 空态 + 行点击上抛）', () => {
     // errorType 缺席行零 chip
     const b2At = markup.indexOf('data-dswf-ov-bugrow="b2"')
     const b2End = markup.indexOf('data-dswf-ov-bugrow', b2At + 1)
-    expect(markup.slice(b2At, b2End === -1 ? undefined : b2End)).not.toContain('data-dswf-ov-bugrow-type')
+    expect(markup.slice(b2At, b2End === -1 ? undefined : b2End)).not.toContain(
+      'data-dswf-ov-bugrow-type',
+    )
   })
 
   it('onOpenBug 在场 = 整行可点（role=button）；缺席 = 静态呈现', () => {
     const interactive = renderToStaticMarkup(
-      <BugList bugs={[bug('b1', 'open')]} counts={COUNTS} activeStatuses={new Set()} onOpenBug={() => {}} {...handlers} />,
+      <BugList
+        bugs={[bug('b1', 'open')]}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        onOpenBug={() => {}}
+        {...handlers}
+      />,
     )
     expect(interactive).toContain('role="button"')
     const staticMarkup = renderToStaticMarkup(
-      <BugList bugs={[bug('b1', 'open')]} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={[bug('b1', 'open')]}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     expect(staticMarkup).not.toContain('role="button"')
   })
 
   it('空态双标题：过滤在场 = 「无匹配当前状态过滤的 Bug」；缺省 = 「暂无 Bug」（搜索空态标题由帧侧注入）', () => {
     const filtered = renderToStaticMarkup(
-      <BugList bugs={[]} counts={COUNTS} activeStatuses={new Set<BugStatus>(['open'])} {...handlers} />,
+      <BugList
+        bugs={[]}
+        counts={COUNTS}
+        activeStatuses={new Set<BugStatus>(['open'])}
+        {...handlers}
+      />,
     )
     expect(filtered).toContain('无匹配当前状态过滤的 Bug')
     const empty = renderToStaticMarkup(
-      <BugList bugs={[]} counts={{ open: 0, fixed: 0, unresolved: 0 }} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={[]}
+        counts={{ open: 0, fixed: 0, unresolved: 0 }}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     expect(empty).toContain('暂无 Bug')
     const searchEmpty = renderToStaticMarkup(
-      <BugList bugs={[]} counts={COUNTS} activeStatuses={new Set()} emptyTitle="无匹配「zzz」的 Bug" {...handlers} />,
+      <BugList
+        bugs={[]}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        emptyTitle="无匹配「zzz」的 Bug"
+        {...handlers}
+      />,
     )
     expect(searchEmpty).toContain('无匹配「zzz」的 Bug')
   })
@@ -127,7 +189,12 @@ describe('BugList 行「添加到会话」（composer-bug-reference 1.4——纯
     expect(withAdd).toContain('添加到会话')
     expect(withAdd).toContain('dswf-ov-bugrow-add')
     const withoutAdd = renderToStaticMarkup(
-      <BugList bugs={[bug('b1', 'open')]} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={[bug('b1', 'open')]}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     expect(withoutAdd).not.toContain('data-dswf-ov-bugrow-add')
     expect(withoutAdd).not.toContain('添加到会话')
@@ -159,7 +226,9 @@ function chainBugs(): BugCard[] {
       recurrenceOf: 'b2',
       createdAt: '2026-10-15T14:02:00.000Z',
     }),
-    bug('b4', 'fixed', 'core', { summary: 'resolveBug 双缺席 git 身份回退缺失' }),
+    bug('b4', 'fixed', 'core', {
+      summary: 'resolveBug 双缺席 git 身份回退缺失',
+    }),
   ]
 }
 
@@ -188,7 +257,12 @@ describe('BugList 链折叠行（链根 summary + 复发徽标 + 链聚合态状
 
   it('链根行 = chevron + 链根 summary + 「复发 2 次」红徽标（N = 条数−1）+ errorType chip；徽标在 chip 左', () => {
     const markup = renderToStaticMarkup(
-      <BugList bugs={chainBugs()} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={chainBugs()}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     const row = sliceRow(markup, 'data-dswf-ov-chainrow="b1"')
     expect(row).toContain('dswf-ov-bugrow-chev')
@@ -198,25 +272,48 @@ describe('BugList 链折叠行（链根 summary + 复发徽标 + 链聚合态状
     expect(row).toContain('dswf-ov-bugrow-rbadge')
     expect(row).toContain('data-dswf-ov-bugrow-type="concurrency"')
     // 徽标位于 errorType chip 左侧（mockup 位次）
-    expect(row.indexOf('dswf-ov-bugrow-rbadge')).toBeLessThan(row.indexOf('data-dswf-ov-bugrow-type'))
+    expect(row.indexOf('dswf-ov-bugrow-rbadge')).toBeLessThan(
+      row.indexOf('data-dswf-ov-bugrow-type'),
+    )
   })
 
   it('链聚合态状态点：链上任一 open 即 error；全终态取最新条终态色', () => {
     const withOpen = renderToStaticMarkup(
-      <BugList bugs={chainBugs()} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={chainBugs()}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
-    expect(sliceRow(withOpen, 'data-dswf-ov-chainrow="b1"')).toContain('data-dswf-ov-chain-state="error"')
+    expect(sliceRow(withOpen, 'data-dswf-ov-chainrow="b1"')).toContain(
+      'data-dswf-ov-chain-state="error"',
+    )
     // 全终态链（b1/b2 fixed，b3 改 fixed）→ 最新条（b3）终态色 done
-    const allDone = chainBugs().map((b) => (b.bugId === 'b3' ? { ...b, bugStatus: 'fixed' as BugStatus } : b))
-    const markup = renderToStaticMarkup(
-      <BugList bugs={allDone} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+    const allDone = chainBugs().map((b) =>
+      b.bugId === 'b3' ? { ...b, bugStatus: 'fixed' as BugStatus } : b,
     )
-    expect(sliceRow(markup, 'data-dswf-ov-chainrow="b1"')).toContain('data-dswf-ov-chain-state="done"')
+    const markup = renderToStaticMarkup(
+      <BugList
+        bugs={allDone}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
+    )
+    expect(sliceRow(markup, 'data-dswf-ov-chainrow="b1"')).toContain(
+      'data-dswf-ov-chain-state="done"',
+    )
   })
 
   it('非链根成员不重复出现在顶层行集；零链行保留隐藏 chevron 对齐位且语言不变', () => {
     const markup = renderToStaticMarkup(
-      <BugList bugs={chainBugs()} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={chainBugs()}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     // b2/b3 不以顶层行形态出现（仅在展开区）
     expect(markup).not.toContain('data-dswf-ov-bugrow="b2"')
@@ -229,7 +326,12 @@ describe('BugList 链折叠行（链根 summary + 复发徽标 + 链聚合态状
 
   it('缺省收起：展开区不呈现；initialOpenChainIds 注入 = 展开区呈现（时间正序链根在上）', () => {
     const collapsed = renderToStaticMarkup(
-      <BugList bugs={chainBugs()} counts={COUNTS} activeStatuses={new Set()} {...handlers} />,
+      <BugList
+        bugs={chainBugs()}
+        counts={COUNTS}
+        activeStatuses={new Set()}
+        {...handlers}
+      />,
     )
     expect(collapsed).not.toContain('data-dswf-ov-bugrow-children')
     const expanded = renderToStaticMarkup(
@@ -243,7 +345,9 @@ describe('BugList 链折叠行（链根 summary + 复发徽标 + 链聚合态状
     )
     expect(expanded).toContain('data-dswf-ov-bugrow-children')
     expect(expanded).toContain('▾')
-    const children = expanded.slice(expanded.indexOf('data-dswf-ov-bugrow-children'))
+    const children = expanded.slice(
+      expanded.indexOf('data-dswf-ov-bugrow-children'),
+    )
     const atRoot = children.indexOf('data-dswf-ov-bugrow-child="b1"')
     const atR1 = children.indexOf('data-dswf-ov-bugrow-child="b2"')
     const atR2 = children.indexOf('data-dswf-ov-bugrow-child="b3"')

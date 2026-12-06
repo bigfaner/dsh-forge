@@ -10,24 +10,31 @@
 // 键拼写语义承袭 derive-dir：normalizeDirSpelling 归一（分隔符/尾分隔符不敏感，大小写敏感）。
 import { deriveDirName } from './derive-dir.js'
 import { canonicalizePath } from './canonical-path.js'
-import { isInWorktreeTree, matchPathSpelling, resolveMainCheckoutRoot, type GitPorcelainRunner } from './project-root.js'
+import {
+  isInWorktreeTree,
+  matchPathSpelling,
+  resolveMainCheckoutRoot,
+  type GitPorcelainRunner,
+} from './project-root.js'
 
 // 规范化单源已抽至 canonical-path.ts——原处转出，既有调用方零改动。
 export { canonicalizePath } from './canonical-path.js'
-
 
 /** projectKey 派生失败（空/空白路径——无归属可派生，fail-loud；typed 码 ERR_PROJECT_KEY_DERIVATION）。 */
 export class ProjectKeyDerivationError extends Error {
   readonly code = 'ERR_PROJECT_KEY_DERIVATION'
   constructor() {
-    super('project_key derivation failed: empty cwd (ERR_PROJECT_KEY_DERIVATION)')
+    super(
+      'project_key derivation failed: empty cwd (ERR_PROJECT_KEY_DERIVATION)',
+    )
     this.name = 'ProjectKeyDerivationError'
   }
 }
 
 /** 任意工作区路径 → projectKey（= deriveDirName；空/空白路径显式拒绝）。 */
 export function projectKeyOf(path: string): string {
-  if (typeof path !== 'string' || path.trim() === '') throw new ProjectKeyDerivationError()
+  if (typeof path !== 'string' || path.trim() === '')
+    throw new ProjectKeyDerivationError()
   return deriveDirName(path)
 }
 
@@ -35,7 +42,8 @@ export function projectKeyOf(path: string): string {
 export const MARKER_PATTERN = /[\\/]\.forge[\\/]worktrees[\\/]/
 
 /** 非本仓回退原因（git 清单不含 cwd） */
-const NON_MEMBER_FALLBACK_REASON = 'porcelain 清单不含 cwd（非本仓 worktree）——回退 cwd 键'
+const NON_MEMBER_FALLBACK_REASON =
+  'porcelain 清单不含 cwd（非本仓 worktree）——回退 cwd 键'
 
 /** resolveProjectKey 注入缝 */
 export interface ProjectKeyDeps {
@@ -65,7 +73,10 @@ export interface ProjectKeyResolution {
  * cwd 键；③ git 现查，cwd 归属清单任一条目子树 → 主根 = 首条目（git 主行恒先列）；④ git
  * 失败 / 清单不含 cwd → 回退 cwd 键 + fallbackReason。空 cwd 派生拒绝由 projectKeyOf 上抛。
  */
-export function resolveProjectKey(cwd: string, deps: ProjectKeyDeps): ProjectKeyResolution {
+export function resolveProjectKey(
+  cwd: string,
+  deps: ProjectKeyDeps,
+): ProjectKeyResolution {
   const canonicalize = deps.canonicalize ?? canonicalizePath
   const registryHit = deps.registryQuery(cwd)
   if (registryHit !== undefined) {
@@ -78,10 +89,18 @@ export function resolveProjectKey(cwd: string, deps: ProjectKeyDeps): ProjectKey
   }
   const probe = resolveMainCheckoutRoot(cwd, deps.gitRunner)
   if (probe.entries === undefined) {
-    return { key: projectKeyOf(canonicalize(cwd)), rolledUp: false, fallbackReason: probe.reason }
+    return {
+      key: projectKeyOf(canonicalize(cwd)),
+      rolledUp: false,
+      fallbackReason: probe.reason,
+    }
   }
   if (!isInWorktreeTree(probe.entries, cwd)) {
-    return { key: projectKeyOf(canonicalize(cwd)), rolledUp: false, fallbackReason: NON_MEMBER_FALLBACK_REASON }
+    return {
+      key: projectKeyOf(canonicalize(cwd)),
+      rolledUp: false,
+      fallbackReason: NON_MEMBER_FALLBACK_REASON,
+    }
   }
   const main = canonicalize(matchPathSpelling(cwd, probe.entries[0]!.path))
   return { key: projectKeyOf(main), mainRoot: main, rolledUp: true }

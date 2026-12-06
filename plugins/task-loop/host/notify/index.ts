@@ -15,8 +15,8 @@ export {
   summarizeReason,
   typeLine,
   validateNarrative,
-} from "./skeleton.js";
-export type { NextAction } from "./skeleton.js";
+} from './skeleton.js'
+export type { NextAction } from './skeleton.js'
 export {
   blockedAskUser,
   blockedPool,
@@ -29,7 +29,7 @@ export {
   SCENARIOS,
   spawnFailedHalted,
   stoppedByCommand,
-} from "./templates.js";
+} from './templates.js'
 export type {
   BlockedAskUserPayload,
   BlockedPoolItem,
@@ -41,9 +41,13 @@ export type {
   ScenarioId,
   SpawnFailedHaltedPayload,
   StoppedByCommandPayload,
-} from "./templates.js";
-export { failSoftNarrationChannel } from "./channel.js";
-export type { NarrationChannel, NarrationForm, NarrationSendOptions } from "./channel.js";
+} from './templates.js'
+export { failSoftNarrationChannel } from './channel.js'
+export type {
+  NarrationChannel,
+  NarrationForm,
+  NarrationSendOptions,
+} from './channel.js'
 export {
   createIncidentStore,
   INCIDENT_ERROR_FILE,
@@ -52,9 +56,14 @@ export {
   incidentDirNameOf,
   incidentAbsPathOf,
   sanitizeIncidentSegment,
-} from "./incident-log.js";
-export type { IncidentContent, IncidentInput, IncidentStore, IncidentStoreDeps } from "./incident-log.js";
-export { createNarrator } from "./narrator.js";
+} from './incident-log.js'
+export type {
+  IncidentContent,
+  IncidentInput,
+  IncidentStore,
+  IncidentStoreDeps,
+} from './incident-log.js'
+export { createNarrator } from './narrator.js'
 export type {
   BlockedEmitMeta,
   BlockedFields,
@@ -63,4 +72,4 @@ export type {
   NarratorDeps,
   NarratorGuidancePhase,
   NarratorGuidanceRef,
-} from "./narrator.js";
+} from './narrator.js'

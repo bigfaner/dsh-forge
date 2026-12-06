@@ -24,7 +24,12 @@ import {
   type ForgeComposerMenuDocument,
 } from './composer-keys.js'
 import { activeSessionIdOf, historyFeedOf } from './event-source.js'
-import { createInputHistory, type HistoryDraftSeam, type HistoryKeySource, type InputHistoryHandle } from './input-history.js'
+import {
+  createInputHistory,
+  type HistoryDraftSeam,
+  type HistoryKeySource,
+  type InputHistoryHandle,
+} from './input-history.js'
 
 /** client face 激活产物（组合 apply 接线面）。 */
 export interface InputHistoryClientFace {
@@ -54,15 +59,28 @@ function conversationOf(ctx: unknown): unknown {
 }
 
 /** 活跃会话的 conversation.input 缝解析（绑定上下文寻址——缺席 = undefined） */
-function inputFaceOf(ctx: unknown, sessions: ISessions, sessionId: string): ComposerInputFace | undefined {
+function inputFaceOf(
+  ctx: unknown,
+  sessions: ISessions,
+  sessionId: string,
+): ComposerInputFace | undefined {
   try {
     // binding(id) 官方签名收品牌化 SessionId（ISessions 类型面）——本包会话 id 来源
     // 为 sessions.list 快照行（同源 string），经结构窄面借用，语义同参考分支判例。
-    const binding = (sessions as unknown as { binding?: (id: string) => unknown }).binding?.(sessionId)
+    const binding = (
+      sessions as unknown as { binding?: (id: string) => unknown }
+    ).binding?.(sessionId)
     const actx = (binding as { ctx?: unknown } | undefined)?.ctx
     if (actx === undefined || actx === null) return undefined
-    const input = (conversationOf(ctx) as { input?: { for?: (a: unknown) => unknown } } | undefined)?.input
-    const face = typeof input?.for === 'function' ? (input.for(actx) as ComposerInputFace | undefined) : undefined
+    const input = (
+      conversationOf(ctx) as
+        | { input?: { for?: (a: unknown) => unknown } }
+        | undefined
+    )?.input
+    const face =
+      typeof input?.for === 'function'
+        ? (input.for(actx) as ComposerInputFace | undefined)
+        : undefined
     return typeof face?.setDraft === 'function' ? face : undefined
   } catch {
     return undefined
@@ -90,9 +108,14 @@ export const inputHistoryClient = {
       // 装配序兜底（官方 inject face——AGENTS.md §1.1 合法缝）：boot-graph inject 边
       // 只保证 bundle 装载序，服务 provide 仍可能晚于本插件 apply（真机判例）——
       // 运行期注入 sessions，provide 时接线；已提供则同步触发。
-      const inject = (ctx as {
-        inject?: (names: readonly string[], cb: (scope: unknown) => void) => unknown
-      }).inject
+      const inject = (
+        ctx as {
+          inject?: (
+            names: readonly string[],
+            cb: (scope: unknown) => void,
+          ) => unknown
+        }
+      ).inject
       if (typeof inject !== 'function') return
       inject.call(ctx, ['sessions'], (scope: unknown) => {
         const late = readSessionsOf(scope)
@@ -100,11 +123,17 @@ export const inputHistoryClient = {
         try {
           mountDisposeOnContext(ctx, () => wireSessions(ctx, late).dispose)
         } catch (error) {
-          console.error('[dsh-forge/input-history] late wiring failed——降级空态', error)
+          console.error(
+            '[dsh-forge/input-history] late wiring failed——降级空态',
+            error,
+          )
         }
       })
     } catch (error) {
-      console.error('[dsh-forge/input-history] client apply failed——降级空态', error)
+      console.error(
+        '[dsh-forge/input-history] client apply failed——降级空态',
+        error,
+      )
     }
   },
 }
@@ -124,7 +153,8 @@ function readSessionsOf(source: unknown): ISessions | undefined {
  * effect 缝缺席（非 cordis ctx，测试/直驱）= 只接线不挂卸载，语义同旧行为。
  */
 function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
-  const effect = (ctx as { effect?: (execute: () => unknown) => unknown }).effect
+  const effect = (ctx as { effect?: (execute: () => unknown) => unknown })
+    .effect
   if (typeof effect !== 'function') {
     mount()
     return
@@ -136,96 +166,118 @@ function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
 
 /** 接线本体（测试与诊断显式取面；apply 的 try 体——异常归类由外层缝承担）。 */
 export function wireInputHistoryClient(ctx: Context): InputHistoryClientFace {
-    const sessions = readSessionsOf(ctx)
-    if (sessions == null) {
-      return { sessionsAvailable: false, history: undefined, dispose: () => undefined }
+  const sessions = readSessionsOf(ctx)
+  if (sessions == null) {
+    return {
+      sessionsAvailable: false,
+      history: undefined,
+      dispose: () => undefined,
     }
-    return wireSessions(ctx, sessions)
+  }
+  return wireSessions(ctx, sessions)
 }
 
-function wireSessions(ctx: Context, sessions: ISessions): InputHistoryClientFace {
-    const disposes: (() => void)[] = []
-    const history = createInputHistory()
-    const doc = (globalThis as { document?: ForgeComposerMenuDocument & ForgeComposerEventTarget }).document
-    const activeIdOf = (): string => activeSessionIdOf(sessions.list) ?? ''
-    // 历史源（binding.eventSource 解包——binding 对未保留代返回 undefined = 不 attach）。
-    // Root cause（bug 2924eaf6）：初挂时新会话 eventSource 窗口为空（历史尚未装载）；
-    // UI 开会话装载历史落在换绑后的新世代 binding 上——同 session id 换新对象。只按
-    // session id 判重会持有旧世代孤儿 feed 恒空，翻阅恒不拦截。故以 binding 对象同一性
-    // 判重：id 不变但 binding 换代（或首挂）即重挂，读新世代窗口。
-    let lastBinding: unknown
-    const attachHistory = (sessionId: string): boolean => {
-      let binding: unknown
-      let feed
-      try {
-        binding = (sessions as unknown as { binding?: (id: string) => unknown }).binding?.(sessionId)
-        feed = historyFeedOf(binding)
-      } catch {
-        return false
-      }
-      if (feed === undefined) return false
-      if (history.attachedSession() === sessionId && lastBinding === binding) return true
-      history.attach(sessionId, feed)
-      lastBinding = binding
-      return true
+function wireSessions(
+  ctx: Context,
+  sessions: ISessions,
+): InputHistoryClientFace {
+  const disposes: (() => void)[] = []
+  const history = createInputHistory()
+  const doc = (
+    globalThis as {
+      document?: ForgeComposerMenuDocument & ForgeComposerEventTarget
     }
-    // 真实按键接线 + 草稿缝（有 document 才接——Node/无 DOM 环境 = 跳过，单测可注入）
-    if (doc !== undefined) {
-      try {
-        const menuOpen = composerMenuGuardOf(ctx, doc)
-        const draftTextOfActive = (): string => {
-          try {
-            const state = inputFaceOf(ctx, sessions, activeIdOf())?.state
-            const draft = typeof state?.getSnapshot === 'function' ? state.getSnapshot() : undefined
-            return typeof draft?.draft === 'string' ? draft.draft : ''
-          } catch {
-            return ''
-          }
-        }
-        const realKeys: HistoryKeySource = {
-          subscribe: (handler) =>
-            createComposerDomKeySource(doc, () => menuOpen(activeIdOf()), handler) ?? (() => undefined),
-        }
-        const realDraftSeam: HistoryDraftSeam = {
-          getDraft: draftTextOfActive,
-          getCaret: () => composerCaretOf(doc),
-          setDraft: (text) => {
-            try {
-              inputFaceOf(ctx, sessions, activeIdOf())?.setDraft(text)
-            } catch {
-              // 官方面瞬态缺席——置稿失败不外溢（翻阅态自然冻结，menu 关后自洽重启）
-            }
-          },
-        }
-        disposes.push(history.bind(realKeys, realDraftSeam))
-      } catch {
-        // 键位接线失败不外溢（其余面保持）
-      }
-    }
-    // 活跃会话跟随（会话切换即切历史源——list.subscribe 在场时订阅，缺席 = 仅初挂）
-    let disposeList: (() => void) | undefined
-    const followActive = (): void => {
-      const active = activeSessionIdOf(sessions.list)
-      if (active !== undefined) attachHistory(active)
-    }
+  ).document
+  const activeIdOf = (): string => activeSessionIdOf(sessions.list) ?? ''
+  // 历史源（binding.eventSource 解包——binding 对未保留代返回 undefined = 不 attach）。
+  // Root cause（bug 2924eaf6）：初挂时新会话 eventSource 窗口为空（历史尚未装载）；
+  // UI 开会话装载历史落在换绑后的新世代 binding 上——同 session id 换新对象。只按
+  // session id 判重会持有旧世代孤儿 feed 恒空，翻阅恒不拦截。故以 binding 对象同一性
+  // 判重：id 不变但 binding 换代（或首挂）即重挂，读新世代窗口。
+  let lastBinding: unknown
+  const attachHistory = (sessionId: string): boolean => {
+    let binding: unknown
+    let feed
     try {
-      const list = sessions.list as { subscribe?: (cb: () => void) => () => void }
-      if (typeof list?.subscribe === 'function') disposeList = list.subscribe(followActive)
+      binding = (
+        sessions as unknown as { binding?: (id: string) => unknown }
+      ).binding?.(sessionId)
+      feed = historyFeedOf(binding)
     } catch {
-      disposeList = undefined
+      return false
     }
-    followActive()
-    disposes.push(() => {
-      disposeList?.()
-      history.dispose()
-    })
-    return {
-      sessionsAvailable: true,
-      history,
-      dispose(): void {
-        for (const dispose of disposes.splice(0)) dispose()
-      },
+    if (feed === undefined) return false
+    if (history.attachedSession() === sessionId && lastBinding === binding)
+      return true
+    history.attach(sessionId, feed)
+    lastBinding = binding
+    return true
+  }
+  // 真实按键接线 + 草稿缝（有 document 才接——Node/无 DOM 环境 = 跳过，单测可注入）
+  if (doc !== undefined) {
+    try {
+      const menuOpen = composerMenuGuardOf(ctx, doc)
+      const draftTextOfActive = (): string => {
+        try {
+          const state = inputFaceOf(ctx, sessions, activeIdOf())?.state
+          const draft =
+            typeof state?.getSnapshot === 'function'
+              ? state.getSnapshot()
+              : undefined
+          return typeof draft?.draft === 'string' ? draft.draft : ''
+        } catch {
+          return ''
+        }
+      }
+      const realKeys: HistoryKeySource = {
+        subscribe: (handler) =>
+          createComposerDomKeySource(
+            doc,
+            () => menuOpen(activeIdOf()),
+            handler,
+          ) ?? (() => undefined),
+      }
+      const realDraftSeam: HistoryDraftSeam = {
+        getDraft: draftTextOfActive,
+        getCaret: () => composerCaretOf(doc),
+        setDraft: (text) => {
+          try {
+            inputFaceOf(ctx, sessions, activeIdOf())?.setDraft(text)
+          } catch {
+            // 官方面瞬态缺席——置稿失败不外溢（翻阅态自然冻结，menu 关后自洽重启）
+          }
+        },
+      }
+      disposes.push(history.bind(realKeys, realDraftSeam))
+    } catch {
+      // 键位接线失败不外溢（其余面保持）
     }
+  }
+  // 活跃会话跟随（会话切换即切历史源——list.subscribe 在场时订阅，缺席 = 仅初挂）
+  let disposeList: (() => void) | undefined
+  const followActive = (): void => {
+    const active = activeSessionIdOf(sessions.list)
+    if (active !== undefined) attachHistory(active)
+  }
+  try {
+    const list = sessions.list as { subscribe?: (cb: () => void) => () => void }
+    if (typeof list?.subscribe === 'function')
+      disposeList = list.subscribe(followActive)
+  } catch {
+    disposeList = undefined
+  }
+  followActive()
+  disposes.push(() => {
+    disposeList?.()
+    history.dispose()
+  })
+  return {
+    sessionsAvailable: true,
+    history,
+    dispose(): void {
+      for (const dispose of disposes.splice(0)) dispose()
+    },
+  }
 }
 
 /**

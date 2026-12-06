@@ -17,7 +17,11 @@
 // 约定名——跨 scope 反向拉取终态缝，bug 04d445f4）；交出合并 disposer。
 // projectId 解析缝（用户裁决 Q19）：纯 config 静态注入——config.projects 绑定表为唯一
 // 数据源；服务面两级解析 projectId→wsPath→注册行。
-import { createKnowledgeTools, createProjectResolver, createWsPathResolver } from './tools/index.js'
+import {
+  createKnowledgeTools,
+  createProjectResolver,
+  createWsPathResolver,
+} from './tools/index.js'
 import { withUnknownKeyDrop } from './tools/register.js'
 // 声明合并文件随源引入（跨程序编译——tests/e2e 传递包含本文件时不经包级 include，
 // 不引入则 ForgeDirs 增强缺席 satisfies 受检失效）
@@ -31,7 +35,10 @@ import {
 } from './prompt/index.js'
 import type { ProjectIdResolver, WsPathResolver } from './tools/index.js'
 import { domainTreeIndexOf } from './service/internal.js'
-import { createKnowledgeDomainsText, type KnowledgePromptBindDeps } from './service/session-prompt.js'
+import {
+  createKnowledgeDomainsText,
+  type KnowledgePromptBindDeps,
+} from './service/session-prompt.js'
 import { createKnowledgeService } from './service/index.js'
 import {
   startSelfHostedStorage,
@@ -44,8 +51,16 @@ import { dirReachable, orphanWsPaths } from './loader-reconcile.js'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { joinDirSegment } from '@dsh-forge/lib-path'
-import { canonicalizePath, projectKeyOf, type ForgeDirs } from '@dsh-forge/lib-path'
-import { defaultKnowledgeDirOf, resolveKnowledgeDir, type KnowledgeDirSetting } from './knowledge-dir.js'
+import {
+  canonicalizePath,
+  projectKeyOf,
+  type ForgeDirs,
+} from '@dsh-forge/lib-path'
+import {
+  defaultKnowledgeDirOf,
+  resolveKnowledgeDir,
+  type KnowledgeDirSetting,
+} from './knowledge-dir.js'
 import {
   isWorkspaceRegistryFace,
   registryProjectsSource,
@@ -111,12 +126,15 @@ export interface KnowledgePlugin {
  */
 export const KNOWLEDGE_DIR_ENTRIES = {
   'knowledge.root': {
-    description: '项目知识库（.knowledge/——conventions/lessons/examples 三类沉淀所在）',
+    description:
+      '项目知识库（.knowledge/——conventions/lessons/examples 三类沉淀所在）',
     deps: ['workspaceRoot'],
-    resolve: (deps: { workspaceRoot: string }): string => joinDirSegment(deps.workspaceRoot, '.knowledge'),
+    resolve: (deps: { workspaceRoot: string }): string =>
+      joinDirSegment(deps.workspaceRoot, '.knowledge'),
   },
   'knowledge.global': {
-    description: '全局知识库目录（{forge.home}/knowledge/global——只随 forge 根，不随库文件路径）',
+    description:
+      '全局知识库目录（{forge.home}/knowledge/global——只随 forge 根，不随库文件路径）',
     deps: ['forge.home'],
     resolve: (deps: { 'forge.home': string }): string =>
       joinDirSegment(joinDirSegment(deps['forge.home'], 'knowledge'), 'global'),
@@ -143,7 +161,11 @@ function declareKnowledgeRootDirKey(ctx: KnowledgeContextFace): () => void {
   const provide = reflect?.provide
   if (typeof provide !== 'function') return () => {}
   try {
-    const dispose = provide.call(reflect, DIR_KEYS_SERVICE_NAME, KNOWLEDGE_DIR_ENTRIES)
+    const dispose = provide.call(
+      reflect,
+      DIR_KEYS_SERVICE_NAME,
+      KNOWLEDGE_DIR_ENTRIES,
+    )
     return typeof dispose === 'function' ? () => dispose() : () => {}
   } catch {
     return () => {} // provide 抛（同名已注册等）= 零生效零抛
@@ -152,7 +174,9 @@ function declareKnowledgeRootDirKey(ctx: KnowledgeContextFace): () => void {
 
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
  * 2 级——双候选取在场目录；均缺席 = undefined 由注册面 warn 留痕）。 */
-function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undefined {
+function bundledExpertsRoot(
+  moduleUrl: string = import.meta.url,
+): string | undefined {
   for (const rel of ['../../experts/', '../experts/'] as const) {
     const dir = fileURLToPath(new URL(rel, moduleUrl))
     if (existsSync(dir)) return dir
@@ -185,7 +209,12 @@ export function registerBuiltinExpertsRoot(
   emit?: (payload: DiagEventPayload) => void,
 ): void {
   const warn = (message: string): void => {
-    emit?.({ event: 'knowledge-experts-register', level: 'warn', message, process: 'main' })
+    emit?.({
+      event: 'knowledge-experts-register',
+      level: 'warn',
+      message,
+      process: 'main',
+    })
   }
   const face = ctx as unknown as {
     reflect?: { get?(name: string): unknown }
@@ -201,7 +230,8 @@ export function registerBuiltinExpertsRoot(
     } catch {
       experts = undefined // 反射异常视同缺席（fail-soft）
     }
-    const register = (experts as { registerRoot?: unknown } | undefined)?.registerRoot
+    const register = (experts as { registerRoot?: unknown } | undefined)
+      ?.registerRoot
     if (typeof register !== 'function') return false
     const dir = bundledExpertsRoot()
     if (dir === undefined) {
@@ -217,7 +247,9 @@ export function registerBuiltinExpertsRoot(
         process: 'main',
       })
     } catch (cause) {
-      warn(`experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${String(cause)}`)
+      warn(
+        `experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${String(cause)}`,
+      )
     }
     return true // 已注册或已确认失败——均终止补偿
   }
@@ -225,7 +257,9 @@ export function registerBuiltinExpertsRoot(
     settled = true
     return
   }
-  warn('experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）')
+  warn(
+    'experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）',
+  )
   if (typeof face.on !== 'function') return // 事件总线缺席 = 补偿通道不可用（warn 已留痕）
   let off: (() => unknown) | undefined
   off = face.on('internal/service', (name: unknown) => {
@@ -239,13 +273,17 @@ export function registerBuiltinExpertsRoot(
 }
 
 const knowledgePlugin: KnowledgePlugin = Object.assign(
-  (ctx: KnowledgeContextFace, config: KnowledgePluginConfig = {}): (() => void) => {
+  (
+    ctx: KnowledgeContextFace,
+    config: KnowledgePluginConfig = {},
+  ): (() => void) => {
     // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-    assertInstallMutex(ctx, config, "@dsh-forge/knowledge")
+    assertInstallMutex(ctx, config, '@dsh-forge/knowledge')
     // 诊断发射面（埋点经装配期注入——DIAG_EVENT 类型化 emit，host main 进程位）
     const diagEmit =
       typeof ctx.emit === 'function'
-        ? (payload: DiagEventPayload) => ctx.emit!(DIAG_EVENT, { ...payload, process: 'main' })
+        ? (payload: DiagEventPayload) =>
+            ctx.emit!(DIAG_EVENT, { ...payload, process: 'main' })
         : undefined
     // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载；
     // 先于自持存储装配：存储降级早退不吞注册）
@@ -273,9 +311,12 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       })
     }
     if (dshHomePathOf() === undefined) forgeRootDegradedWarn()
-    const storage = startSelfHostedStorage(
-      { dbFile: config.dbFile, legacyStateDb: config.legacyStateDb, emit: diagEmit, dshHomePathOf },
-    )
+    const storage = startSelfHostedStorage({
+      dbFile: config.dbFile,
+      legacyStateDb: config.legacyStateDb,
+      emit: diagEmit,
+      dshHomePathOf,
+    })
     if (storage === undefined) return () => {}
 
     // SC-1 全局库装配期自启注册（幂等——boot 时序先于服务消费：判例 5e5592dc）。全局目录
@@ -286,12 +327,16 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       const forgeRoot = dshHomePathOf() // 消费点现查（不缓存——AGENTS 1.6）
       if (forgeRoot !== undefined) {
         // 全局注册消费点规范化（forge-home-path-canonicalization，forge 根层级）——与服务腿、降级腿同径。
-        storage.registry.registerGlobalIfAbsent(globalKnowledgeDir(canonicalizePath(forgeRoot)), diagEmit)
+        storage.registry.registerGlobalIfAbsent(
+          globalKnowledgeDir(canonicalizePath(forgeRoot)),
+          diagEmit,
+        )
       } else {
         diagEmit?.({
           event: 'knowledge-register',
           level: 'warn',
-          message: 'dshHomePath 缺席——全局知识库目录降级缺省 ~/.dsh/forge/knowledge/global，本装配零全局注册（不向兜底路径落盘）',
+          message:
+            'dshHomePath 缺席——全局知识库目录降级缺省 ~/.dsh/forge/knowledge/global，本装配零全局注册（不向兜底路径落盘）',
           process: 'main',
         })
       }
@@ -313,22 +358,28 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const staticResolveProjectId = createProjectResolver(config.projects ?? [])
     const staticResolveWsPath = createWsPathResolver(config.projects ?? [])
     const resolveProjectId: ProjectIdResolver = (cwd) =>
-      staticResolveProjectId(cwd)
-      ?? storage.registry.findByWsPath(cwd)?.projectId
+      staticResolveProjectId(cwd) ??
+      storage.registry.findByWsPath(cwd)?.projectId ??
       // worktree 包含层（bug b979ec34）：循环派发把 worker cwd 钉定到
       // .forge/worktrees/<slug> 检出——整串相等恒 miss → 按保留段路由到主检出项目
-      ?? storage.registry.findByWorktreePath(cwd)?.projectId
-      ?? undefined
+      storage.registry.findByWorktreePath(cwd)?.projectId ??
+      undefined
     const resolveWsPath: WsPathResolver = (projectId) =>
-      staticResolveWsPath(projectId) ?? storage.registry.findByProjectId(projectId)?.wsPath ?? undefined
+      staticResolveWsPath(projectId) ??
+      storage.registry.findByProjectId(projectId)?.wsPath ??
+      undefined
     // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
     // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
     // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）；行缺席/面缺席/抛 = undefined
     // （服务面注册行缺席统一 fail-loud）。dsh-forge 集成宿主 forge projectId 先命中前两级，
     // 本步零参与零变化。
-    const workspacePathOf = async (workspaceId: string): Promise<string | undefined> => {
+    const workspacePathOf = async (
+      workspaceId: string,
+    ): Promise<string | undefined> => {
       try {
-        const registry: unknown = (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
+        const registry: unknown = (
+          ctx as unknown as { workspaceRegistry?: unknown }
+        ).workspaceRegistry
         if (!isWorkspaceRegistryFace(registry)) return undefined
         return (await registry.get(workspaceId))?.path
       } catch {
@@ -363,7 +414,8 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const promptBindDeps: KnowledgePromptBindDeps = {
       resolveProjectId,
       resolveWsPath,
-      isRegistered: (wsPath) => storage.registry.findByWsPath(wsPath) !== undefined,
+      isRegistered: (wsPath) =>
+        storage.registry.findByWsPath(wsPath) !== undefined,
       topDomains: (wsPath) => domainTreeIndexOf(storage.db, wsPath),
     }
 
@@ -376,12 +428,15 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // projectKeyOf(path)（与 projects 投影行 id 同域——fix-11 身份统一）。requireProject
     // 四级解析 fail-loud 收口链不动。
     {
-      const registryFace: unknown = (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
+      const registryFace: unknown = (
+        ctx as unknown as { workspaceRegistry?: unknown }
+      ).workspaceRegistry
       if (!isWorkspaceRegistryFace(registryFace)) {
         diagEmit?.({
           event: 'knowledge-register',
           level: 'warn',
-          message: 'workspaceRegistry face 缺席/劣形——项目行装载期回填跳过（fail-soft 不阻载）',
+          message:
+            'workspaceRegistry face 缺席/劣形——项目行装载期回填跳过（fail-soft 不阻载）',
           process: 'main',
         })
       } else {
@@ -396,7 +451,8 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
           const officialRows = await backfillFace.list()
           for (const row of officialRows) {
             try {
-              if (storage.registry.findByWsPath(row.path) !== undefined) continue
+              if (storage.registry.findByWsPath(row.path) !== undefined)
+                continue
               await service.registerProject({
                 wsPath: row.path,
                 projectId: projectKeyOf(canonicalWsPath(row.path)),
@@ -469,8 +525,11 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 投影缺席 = undefined（projects 端点 typed 拒绝，knowledge 端点不受阻）。
     const projectsSourceOf = (): ForgeProjectsSource | undefined => {
       try {
-        const registry: unknown = (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
-        if (isWorkspaceRegistryFace(registry)) return registryProjectsSource(registry)
+        const registry: unknown = (
+          ctx as unknown as { workspaceRegistry?: unknown }
+        ).workspaceRegistry
+        if (isWorkspaceRegistryFace(registry))
+          return registryProjectsSource(registry)
       } catch {
         // 服务缺席/劣形（inject 未声明宿主）——projects 端点 typed 拒绝
       }
@@ -485,23 +544,30 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 「服务缺席」分支结构性不可达（本插件 inject 硬声明见下方 options）——此处仅保留
     // 形状劣形守卫（fetch.register 非函数 = 零注册零抛 fail-soft 不阻载），diag 留痕
     // 不静默——AGENTS §7。
-    const connectionFace = (ctx as unknown as { connection?: HostConnectionFace }).connection
+    const connectionFace = (
+      ctx as unknown as { connection?: HostConnectionFace }
+    ).connection
     const connectionDisposers: (() => void)[] = []
     if (typeof connectionFace?.fetch?.register !== 'function') {
       diagEmit?.({
         event: 'knowledge-connection-rpc',
         level: 'warn',
-        message: 'ctx.connection.fetch.register 形状劣形——/api 知识端点零注册（fail-soft 不阻载，UI 数据层回落宿主既有运输面）',
+        message:
+          'ctx.connection.fetch.register 形状劣形——/api 知识端点零注册（fail-soft 不阻载，UI 数据层回落宿主既有运输面）',
         process: 'main',
       })
     } else {
       try {
-        const d = registerKnowledgeConnectionRpc(connectionFace, { service, projects: projectsSourceOf })
+        const d = registerKnowledgeConnectionRpc(connectionFace, {
+          service,
+          projects: projectsSourceOf,
+        })
         connectionDisposers.push(d)
         diagEmit?.({
           event: 'knowledge-connection-rpc',
           level: 'info',
-          message: '/api knowledge fetch routes registered（9 端点——connection.fetch.register 官方缝）',
+          message:
+            '/api knowledge fetch routes registered（9 端点——connection.fetch.register 官方缝）',
           process: 'main',
         })
       } catch (cause) {
@@ -541,7 +607,9 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       ctx.systemPrompt.section({
         name: KNOWLEDGE_SECTION_NAME,
         order: KNOWLEDGE_SECTION_ORDER,
-        text: renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH }),
+        text: renderKnowledgeStaticSection({
+          maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH,
+        }),
       }),
       // 动态域段：全局注册，text(context) 每步按 context.agent 现取会话 cwd 求值（规则段
       // 紧前于域段，同 turn 相邻在场）。求值抛错只让本段缺席，诊断留痕不炸整轮装配。
@@ -572,7 +640,14 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       for (const dispose of [...disposers, ...connectionDisposers]) dispose()
     }
   },
-  { inject: ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'] as const },
+  {
+    inject: [
+      'tools',
+      'systemPrompt',
+      'connection',
+      'workspaceRegistry',
+    ] as const,
+  },
 )
 
 export default knowledgePlugin
@@ -587,8 +662,15 @@ export {
   renderKnowledgeStaticSection,
 } from './prompt/index.js'
 export { createKnowledgeDomainsText } from './service/session-prompt.js'
-export type { KnowledgeAssembleContext, KnowledgePromptBindDeps } from './service/session-prompt.js'
-export { createKnowledgeTools, createProjectResolver, createWsPathResolver } from './tools/index.js'
+export type {
+  KnowledgeAssembleContext,
+  KnowledgePromptBindDeps,
+} from './service/session-prompt.js'
+export {
+  createKnowledgeTools,
+  createProjectResolver,
+  createWsPathResolver,
+} from './tools/index.js'
 export type {
   KnowledgeTools,
   KnowledgeToolDeps,

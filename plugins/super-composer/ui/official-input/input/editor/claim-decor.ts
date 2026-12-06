@@ -26,7 +26,10 @@ function firstTextLeaf(): TextNodeType | null {
  * @param activeToken - live claim token accessor; null while unclaimed.
  * @returns the unregister disposer.
  */
-export function registerClaimDecoration(editor: LexicalEditor, activeToken: () => string | null): () => void {
+export function registerClaimDecoration(
+  editor: LexicalEditor,
+  activeToken: () => string | null,
+): () => void {
   return editor.registerNodeTransform(TextNode, (node) => {
     const first = firstTextLeaf()
     if (first === null || node.getKey() !== first.getKey()) {
@@ -46,7 +49,8 @@ export function registerClaimDecoration(editor: LexicalEditor, activeToken: () =
       // Typing at the token boundary lands in the styled node; split the
       // overflow back out so only the token itself carries the color.
       const [tokenNode] = node.splitText(token.length)
-      if (tokenNode !== undefined && tokenNode.getStyle() !== TOKEN_STYLE) tokenNode.setStyle(TOKEN_STYLE)
+      if (tokenNode !== undefined && tokenNode.getStyle() !== TOKEN_STYLE)
+        tokenNode.setStyle(TOKEN_STYLE)
       return
     }
     if (node.getStyle() !== TOKEN_STYLE) node.setStyle(TOKEN_STYLE)

@@ -3,7 +3,14 @@
 // 与键表派生分区允许集比对产差异载荷（缺失分区/越位目录/游离散件）；差异经 followup 同径
 // 提交会话 agent 一个分析回合（agent 只出建议清单——零文件系统变更、零清理执行、零派发面）。
 // 真实临时目录承载（node:fs IO 面——handler 即 IO 语义本体，纯桩无意义）。
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -19,7 +26,13 @@ import {
 const createdDirs: string[] = []
 
 /** 键表派生分区（docs/tmp/worktrees——与 init/workspacePartitionsOf 同源基准） */
-const PARTITIONS = ['.forge/docs', '.forge/probes', '.forge/spikes', '.forge/tmp', '.forge/worktrees'] as const
+const PARTITIONS = [
+  '.forge/docs',
+  '.forge/probes',
+  '.forge/spikes',
+  '.forge/tmp',
+  '.forge/worktrees',
+] as const
 
 function workspaceOf(label: string): string {
   const dir = mkdtempSync(join(tmpdir(), `forge-dir-audit-${label}-`))
@@ -28,11 +41,16 @@ function workspaceOf(label: string): string {
 }
 
 afterEach(() => {
-  for (const dir of createdDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of createdDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true })
 })
 
 /** 敲指令会话桩（header.cwd = 工作区根——forge-dir-init.test invocationOf 同形） */
-function invocationOf(root: string, followup?: (message: unknown) => void, agentOverride?: unknown): DirCommandInvocation {
+function invocationOf(
+  root: string,
+  followup?: (message: unknown) => void,
+  agentOverride?: unknown,
+): DirCommandInvocation {
   if (agentOverride !== undefined) {
     // 保留原型链（类方法 followup 在 prototype——脱原型展开即丢方法，非本测试靶）
     const agent: Record<string, unknown> = Object.assign(
@@ -43,21 +61,27 @@ function invocationOf(root: string, followup?: (message: unknown) => void, agent
     return { agent: agent as never, rawInput: '' }
   }
   return {
-    agent: { session: { id: 's-main', header: { cwd: root } }, ...(followup !== undefined ? { followup } : {}) } as never,
+    agent: {
+      session: { id: 's-main', header: { cwd: root } },
+      ...(followup !== undefined ? { followup } : {}),
+    } as never,
     rawInput: '',
   }
 }
 
 /** 分区目录就位（键表派生分区全建——handler 对齐基准） */
 function makePartitions(root: string): void {
-  for (const partition of PARTITIONS) mkdirSync(join(root, ...partition.split('/')), { recursive: true })
+  for (const partition of PARTITIONS)
+    mkdirSync(join(root, ...partition.split('/')), { recursive: true })
 }
 
 /** 全树快照（相对路径有序集——audit 零文件系统变更取证面） */
 function treeSnapshot(root: string): string[] {
   const out: string[] = []
   const walk = (abs: string, rel: string): void => {
-    const entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
+    const entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1,
+    )
     for (const entry of entries) {
       const childRel = rel === '' ? entry.name : `${rel}/${entry.name}`
       out.push(`${childRel}${entry.isDirectory() ? '/' : ''}`)
@@ -76,7 +100,8 @@ describe('forge-dir-audit 机械扫描（workspace-artifact-governance §2.5）'
   it('允许集由键表分区机械派生（分区 + 中间前缀 + .forge 本身）', () => {
     const allowed = allowedDirsOf(PARTITIONS)
     expect(allowed.has('.forge')).toBe(true)
-    for (const partition of PARTITIONS) expect(allowed.has(partition)).toBe(true)
+    for (const partition of PARTITIONS)
+      expect(allowed.has(partition)).toBe(true)
     expect(allowed.has('.forge/docs/legacy')).toBe(false) // 非分区子目录越位
   })
 
@@ -113,7 +138,9 @@ describe('forge-dir-audit 机械扫描（workspace-artifact-governance §2.5）'
     symlinkSync(target, join(root, 'pkg', 'link'), 'junction')
     const entries = scanDirTree(root)
     expect(entries.map((entry) => entry.rel)).toContain('pkg/link')
-    expect(entries.map((entry) => entry.rel)).not.toContain('pkg/link/inside.txt')
+    expect(entries.map((entry) => entry.rel)).not.toContain(
+      'pkg/link/inside.txt',
+    )
   })
 
   it('差异三类命中：缺失分区 / 越位目录 / 游离散件（分区 = 键表派生集）', () => {
@@ -153,7 +180,9 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     writeFileSync(join(root, '.forge', 'loose.txt'), 'x')
     const followups: unknown[] = []
     const handler = createForgeDirAuditHandler()
-    const out = (await handler(invocationOf(root, (message) => followups.push(message)))) as { kind: string; text: string }
+    const out = (await handler(
+      invocationOf(root, (message) => followups.push(message)),
+    )) as { kind: string; text: string }
     expect(out.kind).toBe('success')
     expect(followups).toHaveLength(1) // 恰一个分析回合（followup 同径——/run-dag-tasks 先例）
     const payload = JSON.stringify(followups[0])
@@ -178,7 +207,9 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
       }
     }
     const handler = createForgeDirAuditHandler()
-    const out = (await handler(invocationOf(root, undefined, new AgentStub()))) as { kind: string; text: string }
+    const out = (await handler(
+      invocationOf(root, undefined, new AgentStub()),
+    )) as { kind: string; text: string }
     expect(out.kind).toBe('success')
     expect(followups).toHaveLength(1)
   })
@@ -200,7 +231,9 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     makePartitions(root)
     const followups: unknown[] = []
     const handler = createForgeDirAuditHandler()
-    const out = (await handler(invocationOf(root, (message) => followups.push(message)))) as { kind: string; text: string }
+    const out = (await handler(
+      invocationOf(root, (message) => followups.push(message)),
+    )) as { kind: string; text: string }
     expect(out.kind).toBe('success')
     expect(out.text).toContain('零差异')
     expect(followups).toHaveLength(0)
@@ -217,7 +250,10 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
 
   it('会话工作区根缺席：error 回执（fail-soft 不炸）', async () => {
     const handler = createForgeDirAuditHandler()
-    const out = await handler({ agent: { session: { id: 's-x' } } as never, rawInput: '' })
+    const out = await handler({
+      agent: { session: { id: 's-x' } } as never,
+      rawInput: '',
+    })
     expect(out.kind).toBe('error')
     expect((out as { text: string }).text).toContain('工作区根')
   })

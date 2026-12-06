@@ -4,7 +4,13 @@
 // 关键异常降级：core 走 app_key_logs；自持域经 storage/diag.ts 事件面（rebuild 事件
 // 已含成败路径——SC-10），本文件不再另设关键日志表。
 import type Database from '@dsh-forge/lib-db'
-import type { DomainNode, KnowledgeCard, RecallGroup, RecallQuerySnapshot, RecallVerb } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  DomainNode,
+  KnowledgeCard,
+  RecallGroup,
+  RecallQuerySnapshot,
+  RecallVerb,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import { canonicalWsPath } from '../storage/registry.js'
 import { isSafeRelPath } from '../storage/index.js'
 
@@ -21,7 +27,8 @@ export function isNonEmptyString(v: unknown): v is string {
 /** updated 展示位归一：非空串直传 / Date 字面量（js-yaml 产物）ISO-8601 化 / 其余取缺省（fallbackMs 毫秒） */
 export function normalizeUpdated(value: unknown, fallbackMs: number): string {
   if (isNonEmptyString(value)) return value
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString()
+  if (value instanceof Date && !Number.isNaN(value.getTime()))
+    return value.toISOString()
   return new Date(fallbackMs).toISOString()
 }
 
@@ -32,8 +39,7 @@ export function normalizeUpdated(value: unknown, fallbackMs: number): string {
  * · feedback = -1（负反馈）行计 0——剔除该行计数贡献，条目热度只减不罚；
  * · 零 project 过滤（跨项目同 entry 聚合一条 heat——全局热度归属裁决；两语句共享）。
  */
-export const KNOWLEDGE_HEAT_TERM =
-  `SUM(CASE WHEN feedback = -1 THEN 0 WHEN verb = 'read' THEN 1.0 ELSE 0 END)`
+export const KNOWLEDGE_HEAT_TERM = `SUM(CASE WHEN feedback = -1 THEN 0 WHEN verb = 'read' THEN 1.0 ELSE 0 END)`
 
 /**
  * 事件热度语句（消费 KNOWLEDGE_HEAT_TERM 单源字面量；哨兵行 entry_id NULL 天然排除；
@@ -81,7 +87,11 @@ export function heatBonusOf(heat: number): number {
  * （+2）+ 热度加分（降序 = 相关居前）。bm25 缺位（无词面证据：无过滤全域查询 /
  * 仅子串通道命中）→ norm 取中性 0.5（不与强弱任一端重叠，避免无证据行挤占或沉底）。
  */
-export function composeSearchScore(input: { bm25?: number; effectiveRank: number; heat: number }): number {
+export function composeSearchScore(input: {
+  bm25?: number
+  effectiveRank: number
+  heat: number
+}): number {
   const norm = input.bm25 === undefined ? 0.5 : bm25Norm(input.bm25)
   return norm + rankBonusOf(input.effectiveRank) + heatBonusOf(input.heat)
 }
@@ -93,7 +103,14 @@ export function ftsQuote(term: string): string {
 
 /** 检索词面切分（小写；≥2 字符词元——与查重面 ftsMatchOf 同口径） */
 export function tokenizeSearchText(text: string): string[] {
-  return [...new Set(text.toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/).filter((t) => t.length >= 2))]
+  return [
+    ...new Set(
+      text
+        .toLowerCase()
+        .split(/[^a-z0-9\u4e00-\u9fff]+/)
+        .filter((t) => t.length >= 2),
+    ),
+  ]
 }
 
 /**
@@ -104,7 +121,10 @@ export function tokenizeSearchText(text: string): string[] {
  * CJK 子串补充通道另行 JS 判定（见 textSubstringHit）。
  * 全部词面缺席 → undefined（无 MATCH 面，全域中性分排序）。
  */
-export function buildSearchFtsMatch(q: { keywords?: readonly string[]; text?: string }): string | undefined {
+export function buildSearchFtsMatch(q: {
+  keywords?: readonly string[]
+  text?: string
+}): string | undefined {
   const parts: string[] = []
   for (const k of q.keywords ?? []) {
     const t = k.trim().toLowerCase()
@@ -112,7 +132,8 @@ export function buildSearchFtsMatch(q: { keywords?: readonly string[]; text?: st
   }
   const terms = q.text !== undefined ? tokenizeSearchText(q.text) : []
   if (terms.length === 1) parts.push(ftsQuote(terms[0]!))
-  else if (terms.length > 1) parts.push(`(${terms.map(ftsQuote).join(' AND ')})`)
+  else if (terms.length > 1)
+    parts.push(`(${terms.map(ftsQuote).join(' AND ')})`)
   return parts.length === 0 ? undefined : parts.join(' AND ')
 }
 
@@ -145,7 +166,11 @@ export function tokenizeSearchTerms(text: string): string[] {
  * run 的子词不命中——本通道按 CJK 感知词元（短 run 整体 / 长 run bigram）逐词元子串判定
  * （见 tokenizeSearchTerms）。
  */
-export function textSubstringHit(title: string, summary: string, text: string): boolean {
+export function textSubstringHit(
+  title: string,
+  summary: string,
+  text: string,
+): boolean {
   const terms = tokenizeSearchTerms(text)
   if (terms.length === 0) return false
   const t = title.toLowerCase()
@@ -161,7 +186,10 @@ export function textSubstringHit(title: string, summary: string, text: string): 
  * 词条含词元视同整词族命中，低风险放宽已随任务上报）。命中即排序加权位，不参与准入；
  * 加权按逐词元命中计数计（keywordDirectHitCount——匹配词元越多精确信号越强，score 越高）。
  */
-export function keywordDirectHitCount(keywords: readonly string[], terms: readonly string[]): number {
+export function keywordDirectHitCount(
+  keywords: readonly string[],
+  terms: readonly string[],
+): number {
   if (keywords.length === 0 || terms.length === 0) return 0
   let n = 0
   for (const t of terms) {
@@ -170,7 +198,10 @@ export function keywordDirectHitCount(keywords: readonly string[], terms: readon
   return n
 }
 
-export function keywordDirectHit(keywords: readonly string[], terms: readonly string[]): boolean {
+export function keywordDirectHit(
+  keywords: readonly string[],
+  terms: readonly string[],
+): boolean {
   return keywordDirectHitCount(keywords, terms) > 0
 }
 
@@ -188,7 +219,13 @@ export function termCoverageOf(
   const t = title.toLowerCase()
   const s = summary.toLowerCase()
   const kws = keywords.map((k) => k.toLowerCase())
-  return terms.reduce((n, term) => (t.includes(term) || s.includes(term) || kws.some((k) => k.includes(term)) ? n + 1 : n), 0)
+  return terms.reduce(
+    (n, term) =>
+      t.includes(term) || s.includes(term) || kws.some((k) => k.includes(term))
+        ? n + 1
+        : n,
+    0,
+  )
 }
 
 // ── knowledge-review-ui 1.4：statusFilter 服务端执行（零客户端过滤语义铁律维持） ──
@@ -217,7 +254,8 @@ export function validateDomainPath(domain: string): string | undefined {
   if (domain.trim() === '') return '空域路径'
   if (domain.length > 500) return `域路径超长（${domain.length} > 500）`
   const segments = domain.split('/')
-  if (segments.some((s) => s === '' || s.startsWith('.'))) return '空段或点前导段'
+  if (segments.some((s) => s === '' || s.startsWith('.')))
+    return '空段或点前导段'
   if (segments.length > 3) return `域层级超限（${segments.length} > 3）`
   if (!isSafeRelPath(`${domain}/x.md`)) return '非法相对路径（字符集/形态）'
   return undefined
@@ -239,7 +277,11 @@ export function collectEntryIdsUnderDir(
   const dirPosix = knowledgeDir.replace(/[\\/]+$/, '')
   const ids = new Set<string>()
   for (const v of versionRows) {
-    if (v.file_path.startsWith(`${dirPosix}/`) || v.file_path.startsWith(`${dirPosix}\\`)) ids.add(v.id)
+    if (
+      v.file_path.startsWith(`${dirPosix}/`) ||
+      v.file_path.startsWith(`${dirPosix}\\`)
+    )
+      ids.add(v.id)
   }
   return ids
 }
@@ -255,7 +297,8 @@ export function unionEntryIds(
 ): Set<string> {
   const ids = new Set<string>()
   for (const row of registryRows) {
-    for (const id of collectEntryIdsUnderDir(versionRows, row.knowledge_dir)) ids.add(id)
+    for (const id of collectEntryIdsUnderDir(versionRows, row.knowledge_dir))
+      ids.add(id)
   }
   return ids
 }
@@ -284,20 +327,32 @@ export interface DomainIndexRow {
  *   简介按 domain 全路径联 knowledge_domains；
  * · 输出序 = 深度升序、域路径升序（父先于子，确定性）。未注册 ws_path → 空数组。
  */
-export function domainTreeIndexOf(db: Database.Database, wsPath: string): DomainIndexRow[] {
+export function domainTreeIndexOf(
+  db: Database.Database,
+  wsPath: string,
+): DomainIndexRow[] {
   const row = db
-    .prepare<[string], { knowledge_dir: string }>(`SELECT knowledge_dir FROM knowledge_registry WHERE ws_path = ?`)
+    .prepare<
+      [string],
+      { knowledge_dir: string }
+    >(`SELECT knowledge_dir FROM knowledge_registry WHERE ws_path = ?`)
     .get(canonicalWsPath(wsPath))
   if (row === undefined) return []
   const ids = collectEntryIdsUnderDir(
-    db.prepare<unknown[], { id: string; file_path: string }>(`SELECT id, file_path FROM knowledge_entry_versions`).all(),
+    db
+      .prepare<
+        unknown[],
+        { id: string; file_path: string }
+      >(`SELECT id, file_path FROM knowledge_entry_versions`)
+      .all(),
     row.knowledge_dir,
   )
   const counts = new Map<string, number>()
   for (const e of db
-    .prepare<unknown[], { id: string; status: string; merged_into: string | null; domain: string }>(
-      `SELECT id, status, merged_into, domain FROM knowledge_entries`,
-    )
+    .prepare<
+      unknown[],
+      { id: string; status: string; merged_into: string | null; domain: string }
+    >(`SELECT id, status, merged_into, domain FROM knowledge_entries`)
     .all()) {
     if (!ids.has(e.id)) continue
     if (e.status !== 'confirmed' && e.status !== 'unconfirmed') continue
@@ -333,7 +388,9 @@ export function domainTreeIndexOf(db: Database.Database, wsPath: string): Domain
  * （与域前缀过滤同口径）；根域文件（domainPath=''）不生成节点（域树 = 目录树）。输出序
  * depth 升序再 domainPath 升序（父先于子，确定性）。
  */
-export function aggregateDomainTree(cards: readonly KnowledgeCard[]): DomainNode[] {
+export function aggregateDomainTree(
+  cards: readonly KnowledgeCard[],
+): DomainNode[] {
   const counts = new Map<string, number>()
   const unconfirmed = new Map<string, number>()
   for (const card of cards) {
@@ -419,20 +476,29 @@ export function groupRecallRows(
       }
       groups.push(current)
     }
-    if (row.entry_id === null && row.frontmatter_id === null && row.title_snap === null) continue
+    if (
+      row.entry_id === null &&
+      row.frontmatter_id === null &&
+      row.title_snap === null
+    )
+      continue
     current.hits.push({
       rowId: row.row_id,
       entryId: row.entry_id,
       frontmatterId: row.frontmatter_id,
       title: row.title_snap,
       domainPath: row.domain_snap,
-      heat: row.entry_id !== null
-        ? (heatByEntry.get(row.entry_id) ?? 0)
-        : row.frontmatter_id !== null
-          ? (heatByFrontmatterId.get(row.frontmatter_id) ?? 0)
-          : 0,
+      heat:
+        row.entry_id !== null
+          ? (heatByEntry.get(row.entry_id) ?? 0)
+          : row.frontmatter_id !== null
+            ? (heatByFrontmatterId.get(row.frontmatter_id) ?? 0)
+            : 0,
       score: row.score,
-      scope: row.frontmatter_id !== null ? (scopeBySlug.get(row.frontmatter_id) ?? 'project') : 'project',
+      scope:
+        row.frontmatter_id !== null
+          ? (scopeBySlug.get(row.frontmatter_id) ?? 'project')
+          : 'project',
     })
   }
   groups.reverse()

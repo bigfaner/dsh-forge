@@ -4,7 +4,10 @@
 // KnowledgeFrontmatter 形状承载（parser 手写校验），本文件只 pin 被消费的两常量。
 // 迁入 lib/api（bug b0a1d9de——原 packages/contracts 壳删除后覆盖断链，测试随真源落地）。
 import { describe, expect, it } from 'vitest'
-import { FRONTMATTER_DOMAIN_MAX_DEPTH, FRONTMATTER_STATUS_DEFAULT } from './frontmatter.js'
+import {
+  FRONTMATTER_DOMAIN_MAX_DEPTH,
+  FRONTMATTER_STATUS_DEFAULT,
+} from './frontmatter.js'
 
 describe('AC2 frontmatter 契约常量', () => {
   it('status 默认 draft（P1 仅承载，审核流 M4）', () => {

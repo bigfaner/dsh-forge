@@ -45,7 +45,16 @@ afterEach(() => {
 })
 
 describe('typertTransport tasks 通道（SEG_NAMESPACE tasks 行 pin）', () => {
-  const TASKS_METHODS = ['transition', 'query', 'validateFeatureTasks', 'list', 'stats', 'graph', 'detail', 'sessionLinks'] as const
+  const TASKS_METHODS = [
+    'transition',
+    'query',
+    'validateFeatureTasks',
+    'list',
+    'stats',
+    'graph',
+    'detail',
+    'sessionLinks',
+  ] as const
 
   it('forge:tasks/<method> 八通道全部命中 forgeTasks.<method>（载荷单参透传）', async () => {
     const calls: string[] = []
@@ -59,24 +68,37 @@ describe('typertTransport tasks 通道（SEG_NAMESPACE tasks 行 pin）', () => 
     installForgeRemoteFace(() => stubFace(table, ['forgeTasks']))
     const transport = typertTransport()
     for (const m of TASKS_METHODS) {
-      await expect(transport(`forge:tasks/${m}`, { projectId: 'p-1' })).resolves.toEqual({ ok: true, data: `v-${m}` })
+      await expect(
+        transport(`forge:tasks/${m}`, { projectId: 'p-1' }),
+      ).resolves.toEqual({ ok: true, data: `v-${m}` })
     }
     expect(calls).toEqual(TASKS_METHODS.map((m) => `${m}:{"projectId":"p-1"}`))
   })
 
   it('forgeTasks 缺席（task-loop 插件缺席）→ typed 拒绝信封（可选边降级不抛构造错）', async () => {
     installForgeRemoteFace(() => stubFace({})) // 无 forgeTasks
-    const result = await typertTransport()('forge:tasks/list', { projectId: 'p-1' })
+    const result = await typertTransport()('forge:tasks/list', {
+      projectId: 'p-1',
+    })
     expect(result.ok).toBe(false)
-    expect((result as { ok: false; error: { message: string } }).error.message).toContain('forge:tasks/list')
+    expect(
+      (result as { ok: false; error: { message: string } }).error.message,
+    ).toContain('forge:tasks/list')
   })
 })
 
 describe('typertTransport specs 通道（SEG_NAMESPACE specs 行 pin）', () => {
   it('forge:specs/list 命中 forgeSpecs.list：载荷单参透传 + value → data 信封投影', async () => {
-    const list = vi.fn(() => ({ ok: true, value: [{ slug: 'demo', title: 'Demo', specStatus: 'confirmed' }] }))
-    installForgeRemoteFace(() => stubFace({ 'forgeSpecs.list': (q) => list(q) }, ['forgeSpecs']))
-    const result = await typertTransport()('forge:specs/list', { projectId: 'p-1' })
+    const list = vi.fn(() => ({
+      ok: true,
+      value: [{ slug: 'demo', title: 'Demo', specStatus: 'confirmed' }],
+    }))
+    installForgeRemoteFace(() =>
+      stubFace({ 'forgeSpecs.list': (q) => list(q) }, ['forgeSpecs']),
+    )
+    const result = await typertTransport()('forge:specs/list', {
+      projectId: 'p-1',
+    })
     expect(result).toEqual({
       ok: true,
       data: [{ slug: 'demo', title: 'Demo', specStatus: 'confirmed' }],
@@ -90,24 +112,38 @@ describe('typertTransport specs 通道（SEG_NAMESPACE specs 行 pin）', () => 
         {
           'forgeSpecs.list': () => ({
             ok: false,
-            error: { code: 'ERR_ENTRY_NOT_FOUND', message: 'spec 未命中', details: { slug: 'demo' } },
+            error: {
+              code: 'ERR_ENTRY_NOT_FOUND',
+              message: 'spec 未命中',
+              details: { slug: 'demo' },
+            },
           }),
         },
         ['forgeSpecs'],
       ),
     )
-    const result = await typertTransport()('forge:specs/list', { projectId: 'p-1' })
+    const result = await typertTransport()('forge:specs/list', {
+      projectId: 'p-1',
+    })
     expect(result).toEqual({
       ok: false,
-      error: { code: 'ERR_ENTRY_NOT_FOUND', message: 'spec 未命中', data: { slug: 'demo' } },
+      error: {
+        code: 'ERR_ENTRY_NOT_FOUND',
+        message: 'spec 未命中',
+        data: { slug: 'demo' },
+      },
     })
   })
 
   it('forgeSpecs 单边缺席（face 在场、硬族健全）→ typed 拒绝信封（optional 边降级不抛构造错）', async () => {
     installForgeRemoteFace(() => stubFace({})) // 无 forgeSpecs——spec 插件缺席形态
-    const result = await typertTransport()('forge:specs/list', { projectId: 'p-1' })
+    const result = await typertTransport()('forge:specs/list', {
+      projectId: 'p-1',
+    })
     expect(result.ok).toBe(false)
-    const err = (result as { ok: false; error: { code: string; message: string } }).error
+    const err = (
+      result as { ok: false; error: { code: string; message: string } }
+    ).error
     expect(err.code).toBe('internal')
     expect(err.message).toContain('forge:specs/list')
     expect(err.message).toContain('typed 降级')
@@ -115,10 +151,17 @@ describe('typertTransport specs 通道（SEG_NAMESPACE specs 行 pin）', () => 
 
   it('specs 缺席不拖垮硬族：同 transport 同调 forge:projects/list 照常可达', async () => {
     const list = vi.fn(() => ({ ok: true, value: [] }))
-    installForgeRemoteFace(() => stubFace({ 'forgeProjects.list': () => list() })) // 无 forgeSpecs
+    installForgeRemoteFace(() =>
+      stubFace({ 'forgeProjects.list': () => list() }),
+    ) // 无 forgeSpecs
     const transport = typertTransport()
-    await expect(transport('forge:specs/list', { projectId: 'p-1' })).resolves.toMatchObject({ ok: false })
-    await expect(transport('forge:projects/list')).resolves.toEqual({ ok: true, data: [] })
+    await expect(
+      transport('forge:specs/list', { projectId: 'p-1' }),
+    ).resolves.toMatchObject({ ok: false })
+    await expect(transport('forge:projects/list')).resolves.toEqual({
+      ok: true,
+      data: [],
+    })
     expect(list).toHaveBeenCalledTimes(1)
   })
 })

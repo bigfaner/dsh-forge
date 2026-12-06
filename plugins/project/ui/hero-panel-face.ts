@@ -21,13 +21,18 @@ export const HERO_PANEL_KEY = 'dswf-hero'
  */
 export function registerHeroPanelFace(slots: SectionSlotsFace): boolean {
   try {
-    return registerKeyedSection(slots, {
-      slot: 'main',
-      key: HERO_PANEL_KEY,
-      component: ForgeHeroPanel,
-    }) !== undefined
+    return (
+      registerKeyedSection(slots, {
+        slot: 'main',
+        key: HERO_PANEL_KEY,
+        component: ForgeHeroPanel,
+      }) !== undefined
+    )
   } catch (error) {
-    console.warn('[dsh-forge/project] hero panel face registration failed——降级不注册', error)
+    console.warn(
+      '[dsh-forge/project] hero panel face registration failed——降级不注册',
+      error,
+    )
     return false
   }
 }

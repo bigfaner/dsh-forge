@@ -17,7 +17,9 @@ const PAYLOAD = { projectKey: 'my-project', slug: 'delivery-tiers-unification' }
 type FakeHandler = (payload: unknown) => unknown
 
 /** 测试侧组合根：以事件字典假 emit（serial 同形——按序取最后一位监听方的应答，异步应答原样透传）替代 cordis ctx.serial */
-function fakeEmit(handlers: FakeHandler[]): PluginEventEmit & { events: string[] } {
+function fakeEmit(
+  handlers: FakeHandler[],
+): PluginEventEmit & { events: string[] } {
   const events: string[] = []
   const emit = async (event: string, payload: unknown) => {
     events.push(event)
@@ -29,7 +31,10 @@ function fakeEmit(handlers: FakeHandler[]): PluginEventEmit & { events: string[]
 }
 
 /** 测试侧组合根：假 on，收集挂接的 handler，注销器可断言 */
-function fakeOn(): PluginEventOn & { handlers: FakeHandler[]; disposed: boolean[] } {
+function fakeOn(): PluginEventOn & {
+  handlers: FakeHandler[]
+  disposed: boolean[]
+} {
   const handlers: FakeHandler[] = []
   const disposed: boolean[] = []
   const on: PluginEventOn = (event, handler) => {
@@ -58,7 +63,9 @@ describe('事件名与载荷契约', () => {
 describe('onSpecTiersQuery 类型化挂接', () => {
   it('handler 收到载荷并返回应答；注销器生效后不再收到', () => {
     const on = fakeOn()
-    const handler = vi.fn<(payload: SpecTiersQueryPayload) => SpecTiersQueryResult>(() => ({ tiers: ['ui'] }))
+    const handler = vi.fn<
+      (payload: SpecTiersQueryPayload) => SpecTiersQueryResult
+    >(() => ({ tiers: ['ui'] }))
     const dispose = onSpecTiersQuery(on, handler)
 
     expect(on.handlers).toHaveLength(1)
@@ -74,12 +81,18 @@ describe('onSpecTiersQuery 类型化挂接', () => {
 
 describe('emitSpecTiersQuery：正常应答与三降级', () => {
   it('良构应答原样透传 tiers', async () => {
-    const result = await emitSpecTiersQuery(fakeEmit([() => ({ tiers: ['ui', 'function'] })]), PAYLOAD)
+    const result = await emitSpecTiersQuery(
+      fakeEmit([() => ({ tiers: ['ui', 'function'] })]),
+      PAYLOAD,
+    )
     expect(result).toEqual({ tiers: ['ui', 'function'] })
   })
 
   it('异步应答（监听方返回 Promise）→ await 后良构透传（cordis serial 异步面——bug e7a96eb6）', async () => {
-    const result = await emitSpecTiersQuery(fakeEmit([async () => ({ tiers: ['function'] })]), PAYLOAD)
+    const result = await emitSpecTiersQuery(
+      fakeEmit([async () => ({ tiers: ['function'] })]),
+      PAYLOAD,
+    )
     expect(result).toEqual({ tiers: ['function'] })
   })
 
@@ -88,19 +101,28 @@ describe('emitSpecTiersQuery：正常应答与三降级', () => {
   })
 
   it('监听方同步抛错 → undefined，不向上炸', async () => {
-    const emit = fakeEmit([() => {
-      throw new Error('listener exploded')
-    }])
+    const emit = fakeEmit([
+      () => {
+        throw new Error('listener exploded')
+      },
+    ])
     expect(await emitSpecTiersQuery(emit, PAYLOAD)).toBeUndefined()
   })
 
   it('监听方异步 reject（Promise 拒绝）→ undefined，不向上炸', async () => {
-    const emit = fakeEmit([() => Promise.reject(new Error('listener rejected'))])
+    const emit = fakeEmit([
+      () => Promise.reject(new Error('listener rejected')),
+    ])
     expect(await emitSpecTiersQuery(emit, PAYLOAD)).toBeUndefined()
   })
 
   it('劣形异步应答（Promise 兑现为劣形）→ undefined', async () => {
-    expect(await emitSpecTiersQuery(fakeEmit([() => Promise.resolve('not-an-object')]), PAYLOAD)).toBeUndefined()
+    expect(
+      await emitSpecTiersQuery(
+        fakeEmit([() => Promise.resolve('not-an-object')]),
+        PAYLOAD,
+      ),
+    ).toBeUndefined()
   })
 
   it.each([
@@ -111,7 +133,9 @@ describe('emitSpecTiersQuery：正常应答与三降级', () => {
     ['tiers 含词表外值', { tiers: ['function', 'facets'] }],
     ['tiers 含非字符串', { tiers: [42] }],
   ])('劣形应答：%s → undefined', async (_name, response) => {
-    expect(await emitSpecTiersQuery(fakeEmit([() => response]), PAYLOAD)).toBeUndefined()
+    expect(
+      await emitSpecTiersQuery(fakeEmit([() => response]), PAYLOAD),
+    ).toBeUndefined()
   })
 })
 

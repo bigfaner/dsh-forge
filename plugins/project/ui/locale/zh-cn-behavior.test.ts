@@ -8,7 +8,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerLocaleFace } from './face.js'
 import { WORKSPACE_NS } from './zh-cn.js'
-import { createFakeClientContext, installOfficialZhDicts } from './fake-client-context.js'
+import {
+  createFakeClientContext,
+  installOfficialZhDicts,
+} from './fake-client-context.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()

@@ -11,7 +11,12 @@
 //   4. 端到端：带该环境起真实子进程，子进程内的 child_process 已被打补丁
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { PRELOAD_URL, hideConsoleOfDescendants, patchChildProcessHide, withWindowsHide } from '../../scripts/lib/windows-hide-console.mjs'
+import {
+  PRELOAD_URL,
+  hideConsoleOfDescendants,
+  patchChildProcessHide,
+  withWindowsHide,
+} from '../../scripts/lib/windows-hide-console.mjs'
 
 describe('pin ㉓-1 选项补全', () => {
   it('缺席 → { windowsHide: true }；空对象 → 补 true', () => {
@@ -20,15 +25,22 @@ describe('pin ㉓-1 选项补全', () => {
   })
 
   it('显式值一律保留，其它键不丢', () => {
-    expect(withWindowsHide({ windowsHide: false, stdio: 'ignore' })).toEqual({ windowsHide: false, stdio: 'ignore' })
-    expect(withWindowsHide({ stdio: 'inherit' })).toEqual({ stdio: 'inherit', windowsHide: true })
+    expect(withWindowsHide({ windowsHide: false, stdio: 'ignore' })).toEqual({
+      windowsHide: false,
+      stdio: 'ignore',
+    })
+    expect(withWindowsHide({ stdio: 'inherit' })).toEqual({
+      stdio: 'inherit',
+      windowsHide: true,
+    })
   })
 })
 
 describe('pin ㉓-2 环境拼装', () => {
   it('加预载标志；标志即本模块的 file URL', () => {
     const base: Record<string, string> = { PATH: 'x' }
-    const env: Record<string, string | undefined> = hideConsoleOfDescendants(base)
+    const env: Record<string, string | undefined> =
+      hideConsoleOfDescendants(base)
     expect(env.NODE_OPTIONS).toBe(`--import=${PRELOAD_URL}`)
     expect(env.PATH).toBe('x')
   })
@@ -43,10 +55,12 @@ describe('pin ㉓-2 环境拼装', () => {
 describe('pin ㉓-3 启动函数包装（替身对象）', () => {
   function fakeCp() {
     const calls: { name: string; args: unknown[] }[] = []
-    const make = (name: string) => (...args: unknown[]) => {
-      calls.push({ name, args })
-      return { name }
-    }
+    const make =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push({ name, args })
+        return { name }
+      }
     return {
       calls,
       spawn: make('spawn'),
@@ -59,29 +73,43 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
     }
   }
 
-  it.skipIf(process.platform !== 'win32')('各签名形态：options 被补入，回调不被挤位', () => {
-    const cp = fakeCp()
-    patchChildProcessHide(cp as never)
-    const cb = () => {}
-    cp.spawnSync('git', ['--version'], { encoding: 'utf8' })
-    cp.spawn('node', ['x.mjs'], cb)
-    cp.execFile('git', ['status'], cb)
-    cp.execFileSync('git', ['status'], { windowsHide: false })
-    cp.exec('git status', cb)
-    cp.execSync('git status')
-    cp.fork('x.mjs')
-    expect(cp.calls.map((c) => c.name)).toEqual(['spawnSync', 'spawn', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork'])
-    expect(cp.calls[0]!.args[2]).toEqual({ encoding: 'utf8', windowsHide: true })
-    expect(cp.calls[1]!.args[2]).toEqual({ windowsHide: true })
-    expect(cp.calls[1]!.args[3]).toBe(cb)
-    expect(cp.calls[2]!.args[2]).toEqual({ windowsHide: true })
-    expect(cp.calls[2]!.args[3]).toBe(cb)
-    expect(cp.calls[3]!.args[2]).toEqual({ windowsHide: false })
-    expect(cp.calls[4]!.args[1]).toEqual({ windowsHide: true })
-    expect(cp.calls[4]!.args[2]).toBe(cb)
-    expect(cp.calls[5]!.args[1]).toEqual({ windowsHide: true })
-    expect(cp.calls[6]!.args[1]).toEqual({ windowsHide: true })
-  })
+  it.skipIf(process.platform !== 'win32')(
+    '各签名形态：options 被补入，回调不被挤位',
+    () => {
+      const cp = fakeCp()
+      patchChildProcessHide(cp as never)
+      const cb = () => {}
+      cp.spawnSync('git', ['--version'], { encoding: 'utf8' })
+      cp.spawn('node', ['x.mjs'], cb)
+      cp.execFile('git', ['status'], cb)
+      cp.execFileSync('git', ['status'], { windowsHide: false })
+      cp.exec('git status', cb)
+      cp.execSync('git status')
+      cp.fork('x.mjs')
+      expect(cp.calls.map((c) => c.name)).toEqual([
+        'spawnSync',
+        'spawn',
+        'execFile',
+        'execFileSync',
+        'exec',
+        'execSync',
+        'fork',
+      ])
+      expect(cp.calls[0]!.args[2]).toEqual({
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+      expect(cp.calls[1]!.args[2]).toEqual({ windowsHide: true })
+      expect(cp.calls[1]!.args[3]).toBe(cb)
+      expect(cp.calls[2]!.args[2]).toEqual({ windowsHide: true })
+      expect(cp.calls[2]!.args[3]).toBe(cb)
+      expect(cp.calls[3]!.args[2]).toEqual({ windowsHide: false })
+      expect(cp.calls[4]!.args[1]).toEqual({ windowsHide: true })
+      expect(cp.calls[4]!.args[2]).toBe(cb)
+      expect(cp.calls[5]!.args[1]).toEqual({ windowsHide: true })
+      expect(cp.calls[6]!.args[1]).toEqual({ windowsHide: true })
+    },
+  )
 
   it.skipIf(process.platform !== 'win32')('幂等：重复打补丁不叠层', () => {
     const cp = fakeCp()
@@ -93,22 +121,29 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
 })
 
 describe('pin ㉓-4 端到端：子进程经 NODE_OPTIONS 加载预载', () => {
-  it.skipIf(process.platform !== 'win32')('子进程内的 child_process 已带补丁标记，且显式 windowsHide: false 仍被保留', () => {
-    const child = spawnSync(
-      process.execPath,
-      [
-        '-e',
+  it.skipIf(process.platform !== 'win32')(
+    '子进程内的 child_process 已带补丁标记，且显式 windowsHide: false 仍被保留',
+    () => {
+      const child = spawnSync(
+        process.execPath,
         [
-          "const cp = require('node:child_process')",
-          'if (cp.__consoleHidePatched !== true) process.exit(3)',
-          // 经包装后的 execFileSync 以显式 false 起一个极短进程——证明显式值穿透
-          "cp.execFileSync(process.execPath, ['-e', 'process.exit(0)'], { windowsHide: false })",
-          "process.stdout.write('ok')",
-        ].join(';'),
-      ],
-      { encoding: 'utf8', windowsHide: true, env: hideConsoleOfDescendants() },
-    )
-    expect(child.status, child.stderr).toBe(0)
-    expect(child.stdout).toBe('ok')
-  })
+          '-e',
+          [
+            "const cp = require('node:child_process')",
+            'if (cp.__consoleHidePatched !== true) process.exit(3)',
+            // 经包装后的 execFileSync 以显式 false 起一个极短进程——证明显式值穿透
+            "cp.execFileSync(process.execPath, ['-e', 'process.exit(0)'], { windowsHide: false })",
+            "process.stdout.write('ok')",
+          ].join(';'),
+        ],
+        {
+          encoding: 'utf8',
+          windowsHide: true,
+          env: hideConsoleOfDescendants(),
+        },
+      )
+      expect(child.status, child.stderr).toBe(0)
+      expect(child.stdout).toBe('ok')
+    },
+  )
 })

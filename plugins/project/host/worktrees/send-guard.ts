@@ -24,12 +24,15 @@ export function interceptSessionSends(
 ): () => void {
   const originals: Array<[string, unknown]> = []
   const wrap = (methodName: 'prompt' | 'updateQueue'): void => {
-    const original = (controller as unknown as Record<string, unknown>)[methodName]
+    const original = (controller as unknown as Record<string, unknown>)[
+      methodName
+    ]
     if (typeof original !== 'function') return
     const bound = (original as (...args: unknown[]) => unknown).bind(controller)
     const wrapped = async (...args: unknown[]): Promise<unknown> => {
       const request = args[0] as { sessionId?: unknown } | undefined
-      const sessionId = typeof request?.sessionId === 'string' ? request.sessionId : undefined
+      const sessionId =
+        typeof request?.sessionId === 'string' ? request.sessionId : undefined
       if (sessionId !== undefined) {
         try {
           const state = await sealOf(sessionId)
@@ -40,10 +43,14 @@ export function interceptSessionSends(
           if (name === 'SessionSealedError') {
             // bug bc81f4b8 可观测性：封存拒发是正确性拦截，必须留痕（不静默）——
             // 非 git 误封存拒发的现场排查面（seal 判定链入参/结果随 bindDiag 对账）。
-            warn(`[git-worktree] 发送拦截拒绝（会话封存）：sessionId=${sessionId} method=${methodName}`)
+            warn(
+              `[git-worktree] 发送拦截拒绝（会话封存）：sessionId=${sessionId} method=${methodName}`,
+            )
             throw cause
           }
-          warn(`[git-worktree] 发送拦截判读失败（fail-open 放行）：${String(cause)}`)
+          warn(
+            `[git-worktree] 发送拦截判读失败（fail-open 放行）：${String(cause)}`,
+          )
         }
       }
       return bound(...args)

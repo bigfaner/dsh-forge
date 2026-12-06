@@ -23,12 +23,12 @@ export type PersonaComposeSource = Pick<
 export function composePersonaText(entry: PersonaComposeSource): string {
   return [
     `# ${entry.title}（${entry.name}）`,
-    "",
+    '',
     entry.description,
-    "",
+    '',
     entry.personaMd.trimEnd(),
-    "",
-  ].join("\n");
+    '',
+  ].join('\n')
 }
 
 /**
@@ -38,7 +38,10 @@ export function composePersonaText(entry: PersonaComposeSource): string {
 /** 路由级形状（expert-squad-default-routing——四级链各级同形，ExpertProfile 路由子面派生）：
  * provider/model 整组同给同缺（官方 AgentOptions 成对语义）；reasoning 缺省 = 该级不下发档位。
  */
-export type WorkerRouteLevel = Pick<ExpertProfile, 'provider' | 'model' | 'reasoning'>
+export type WorkerRouteLevel = Pick<
+  ExpertProfile,
+  'provider' | 'model' | 'reasoning'
+>
 
 /**
  * worker agentOptions 组装（expert-squad-default-routing——配置主权归 expert-squad，
@@ -66,20 +69,31 @@ export function workerAgentOptionsOf(levels: {
   readonly profile?: WorkerRouteLevel
   /** ③ defaultAgentOptions 全局默认基座 */
   readonly defaults?: WorkerRouteLevel
-}): { provider: string; model: string; reasoningEffort?: ReasoningEffortLevel } | undefined {
+}):
+  | { provider: string; model: string; reasoningEffort?: ReasoningEffortLevel }
+  | undefined {
   // 基座 = ② 成对整组（自带完整路由对，a599db30），不成对回落 ③；② 单边位与 ③ 逐位
   // 合成（仅 model 并入③基座——V1-EX1；仅 provider 不落位回落基座——既有语义）。
-  const profilePaired = levels.profile?.provider !== undefined && levels.profile?.model !== undefined
+  const profilePaired =
+    levels.profile?.provider !== undefined &&
+    levels.profile?.model !== undefined
   const base = {
-    provider: profilePaired ? levels.profile?.provider : (levels.defaults?.provider ?? levels.profile?.provider),
-    model: profilePaired ? levels.profile?.model : (levels.defaults?.model ?? levels.profile?.model),
+    provider: profilePaired
+      ? levels.profile?.provider
+      : (levels.defaults?.provider ?? levels.profile?.provider),
+    model: profilePaired
+      ? levels.profile?.model
+      : (levels.defaults?.model ?? levels.profile?.model),
   }
   const provider = levels.entry?.provider ?? base.provider
   const model = levels.entry?.model ?? base.model
   // 成对判据：provider+model 皆在场才有路由——任一缺席 = ④ 父会话继承（undefined）。
   if (provider === undefined || model === undefined) return undefined
   const route = { provider, model }
-  const reasoning = levels.entry?.reasoning ?? levels.profile?.reasoning ?? levels.defaults?.reasoning
+  const reasoning =
+    levels.entry?.reasoning ??
+    levels.profile?.reasoning ??
+    levels.defaults?.reasoning
   if (reasoning === undefined) return route
   return { ...route, reasoningEffort: reasoning }
 }
@@ -91,10 +105,25 @@ export function workerAgentOptionsOf(levels: {
  * 目录不可知（解析器缺席/模型不可解析）= 不判，原样携带。
  */
 export async function reconcileWorkerReasoning(
-  options: { provider: string; model: string; reasoningEffort?: ReasoningEffortLevel } | undefined,
-  resolveModelReasoning: ((provider: string, model: string) => Promise<readonly string[] | undefined>) | undefined,
-): Promise<{ provider: string; model: string; reasoningEffort?: ReasoningEffortLevel } | undefined> {
-  if (options === undefined || options.reasoningEffort === undefined) return options
+  options:
+    | {
+        provider: string
+        model: string
+        reasoningEffort?: ReasoningEffortLevel
+      }
+    | undefined,
+  resolveModelReasoning:
+    | ((
+        provider: string,
+        model: string,
+      ) => Promise<readonly string[] | undefined>)
+    | undefined,
+): Promise<
+  | { provider: string; model: string; reasoningEffort?: ReasoningEffortLevel }
+  | undefined
+> {
+  if (options === undefined || options.reasoningEffort === undefined)
+    return options
   if (resolveModelReasoning === undefined) return options
   let efforts: readonly string[] | undefined
   try {

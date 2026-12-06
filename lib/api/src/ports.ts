@@ -51,7 +51,9 @@ export interface WorktreeServicePort {
   create(request: WorktreeCreateRequest): Promise<WorktreeCreateResult>
   /** 封闭写集②：二次确认通过后 worktree remove（常驻 provider = rpc-service remove） */
   delete(request: WorktreeDeleteRequest): Promise<WorktreeDeleteResult>
-  ensureWorkspace(request: WorktreeEnsureWorkspaceRequest): Promise<WorktreeEnsureWorkspaceResult>
+  ensureWorkspace(
+    request: WorktreeEnsureWorkspaceRequest,
+  ): Promise<WorktreeEnsureWorkspaceResult>
   select(request: WorktreeSelectRequest): Promise<WorktreeSelectResult>
   seal(request: WorktreeSealRequest): Promise<WorktreeSealResult>
   resolve(request: WorktreeResolveRequest): Promise<WorktreeResolveResult>
@@ -96,10 +98,15 @@ export interface BugsServicePort {
   registerBug(input: RegisterBugInput): Promise<RegisterBugResult>
   resolveBug(input: ResolveBugInput): Promise<BugCard>
   /** 登记后认知更新（仅主会话——不进 WORKER_BUG_ESSENTIAL_TOOLS）；session_id 由执行会话解析注入，不手填 */
-  updateBug(input: UpdateBugInput, session?: { readonly sessionId?: string }): Promise<BugCard>
+  updateBug(
+    input: UpdateBugInput,
+    session?: { readonly sessionId?: string },
+  ): Promise<BugCard>
   listBugs(q: ListBugsQuery): Promise<BugCard[]>
   getBug(q: GetBugQuery): Promise<GetBugResponse>
-  aggregateByErrorType(projectId: string): Promise<readonly BugErrorTypeAggregate[]>
+  aggregateByErrorType(
+    projectId: string,
+  ): Promise<readonly BugErrorTypeAggregate[]>
 }
 
 /** 目录锚事实（forgeDirs 全量/单键查询投影——dirKey + 绝对目录 + 一句话语义三件套） */
@@ -131,9 +138,16 @@ export interface DirAuditDiff {
  */
 export interface DirFactsPort {
   /** 目录锚查询：dirKey 给定查单键（未知键 = typed 拒绝），缺席 = 全量锚清单（锚随 projectId 解析） */
-  listAnchors(projectId: string, dirKey?: string): Promise<readonly DirAnchorFact[]>
+  listAnchors(
+    projectId: string,
+    dirKey?: string,
+  ): Promise<readonly DirAnchorFact[]>
   /** 目的地解析（受控枚举 dest + slug/localId 按 requires——注册表锚绑定单点） */
-  resolveDestination(projectId: string, dest: string, params: { readonly slug?: string; readonly localId?: string }): Promise<string>
+  resolveDestination(
+    projectId: string,
+    dest: string,
+    params: { readonly slug?: string; readonly localId?: string },
+  ): Promise<string>
   /** 工作区目录结构审计（机械扫描 + 存储地图比对——只读零副作用） */
   audit(root: string): DirAuditDiff
 }

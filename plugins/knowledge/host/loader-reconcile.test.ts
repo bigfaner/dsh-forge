@@ -13,7 +13,12 @@ describe('loader-reconcile 纯函数（装载期孤儿注册行判定——spec 
       expect(dirReachable(root)).toBe(true)
       expect(dirReachable(join(root, 'missing'))).toBe(false)
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -29,7 +34,12 @@ describe('loader-reconcile 纯函数（装载期孤儿注册行判定——spec 
       expect(orphanWsPaths([kept, kept], [root])).toEqual([])
       expect(orphanWsPaths([gone, gone], [])).toEqual([gone])
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -41,7 +51,12 @@ describe('loader-reconcile 纯函数（装载期孤儿注册行判定——spec 
       expect(canonicalWsPath(variant)).toBe(canonicalWsPath(join(root, 'ws')))
       expect(orphanWsPaths([key], [variant])).toEqual([])
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 })

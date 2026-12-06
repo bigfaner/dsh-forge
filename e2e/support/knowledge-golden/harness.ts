@@ -22,34 +22,56 @@ export const GOLDEN_CORPUS: readonly GoldenCorpusEntry[] = [
   {
     relPath: '前端/框架选型.md',
     frontmatter: [
-      'title: 框架选型', 'id: kb-fe-001', 'status: confirmed',
-      'summary: 前端框架选型基线', 'keywords: [react, frontend]',
+      'title: 框架选型',
+      'id: kb-fe-001',
+      'status: confirmed',
+      'summary: 前端框架选型基线',
+      'keywords: [react, frontend]',
       'updated: "2026-01-15T00:00:00.000Z"',
     ].join('\n'),
   },
   {
     relPath: '前端/样式令牌.md',
-    frontmatter: 'id: kb-fe-002\nsummary: 设计令牌与主题联动\nkeywords: [css, frontend]\nupdated: "2026-01-20T00:00:00.000Z"',
+    frontmatter:
+      'id: kb-fe-002\nsummary: 设计令牌与主题联动\nkeywords: [css, frontend]\nupdated: "2026-01-20T00:00:00.000Z"',
   },
   {
     relPath: '后端/API规范.md',
     frontmatter: [
-      'title: API 规范', 'id: kb-be-001', 'status: draft', 'authors: 平台组',
-      'summary: 接口设计规范', 'keywords: [api, backend]',
+      'title: API 规范',
+      'id: kb-be-001',
+      'status: draft',
+      'authors: 平台组',
+      'summary: 接口设计规范',
+      'keywords: [api, backend]',
       'updated: "2026-02-01T00:00:00.000Z"',
     ].join('\n'),
     body: '正文-接口细则',
   },
-  { relPath: '后端/网关.md', frontmatter: 'id: kb-be-002\nsummary: API 网关路由规则\nkeywords: [api, backend]\nupdated: "2026-02-05T00:00:00.000Z"' },
-  { relPath: '编程/java/并发手册.md', frontmatter: 'id: kb-java-001\nsummary: Java 并发实践\nkeywords: [java, concurrency]\nupdated: "2026-02-10T00:00:00.000Z"' },
-  { relPath: '指南.md', frontmatter: 'id: kb-guide-001\nsummary: 新手指引\nkeywords: [guide]\nupdated: "2026-01-01T00:00:00.000Z"' },
+  {
+    relPath: '后端/网关.md',
+    frontmatter:
+      'id: kb-be-002\nsummary: API 网关路由规则\nkeywords: [api, backend]\nupdated: "2026-02-05T00:00:00.000Z"',
+  },
+  {
+    relPath: '编程/java/并发手册.md',
+    frontmatter:
+      'id: kb-java-001\nsummary: Java 并发实践\nkeywords: [java, concurrency]\nupdated: "2026-02-10T00:00:00.000Z"',
+  },
+  {
+    relPath: '指南.md',
+    frontmatter:
+      'id: kb-guide-001\nsummary: 新手指引\nkeywords: [guide]\nupdated: "2026-01-01T00:00:00.000Z"',
+  },
 ]
 
 /** 召回场景会话 id（sessionRecall/heat 典型载荷的确定性分组键） */
 export const GOLDEN_SESSION_ID = 'golden-sess-1'
 
 /** 通道典型请求载荷（entryId 经 title 确定性解析） */
-export type GoldenChannelRequest = Record<string, unknown> & { projectId: string }
+export type GoldenChannelRequest = Record<string, unknown> & {
+  projectId: string
+}
 
 /** 通道分发（镜像 knowledge-rpc.ts 注册行 1:1——通道名 → 服务法调用同形；stage④ 1.7
  *  recallFeedback 第七通道镜像 = service.recallFeedback 透传，写面 dispatch 形状校验归
@@ -65,17 +87,30 @@ export async function invokeGoldenChannel(
     case KNOWLEDGE_CHANNELS.listEntries:
       return service.listEntries({
         projectId: request.projectId as string,
-        ...(request.domainPrefix !== undefined ? { domainPrefix: request.domainPrefix as string } : {}),
-        ...(request.scopeFilter !== undefined ? { scopeFilter: request.scopeFilter as 'all' | 'project' | 'global' } : {}),
+        ...(request.domainPrefix !== undefined
+          ? { domainPrefix: request.domainPrefix as string }
+          : {}),
+        ...(request.scopeFilter !== undefined
+          ? { scopeFilter: request.scopeFilter as 'all' | 'project' | 'global' }
+          : {}),
       })
     case KNOWLEDGE_CHANNELS.entryDetail:
-      return service.getEntryDetail({ projectId: request.projectId as string, entryId: request.entryId as number })
+      return service.getEntryDetail({
+        projectId: request.projectId as string,
+        entryId: request.entryId as number,
+      })
     case KNOWLEDGE_CHANNELS.heat:
       return service.heatByEntry(request.projectId as string)
     case KNOWLEDGE_CHANNELS.sessionRecall:
-      return service.sessionRecall({ projectId: request.projectId as string, sessionId: request.sessionId as string })
+      return service.sessionRecall({
+        projectId: request.projectId as string,
+        sessionId: request.sessionId as string,
+      })
     case KNOWLEDGE_CHANNELS.entryAction:
-      return service.confirmBatch({ projectId: request.projectId as string, entryIds: [] })
+      return service.confirmBatch({
+        projectId: request.projectId as string,
+        entryIds: [],
+      })
     case KNOWLEDGE_CHANNELS.recallFeedback:
       return service.recallFeedback(request as never)
   }

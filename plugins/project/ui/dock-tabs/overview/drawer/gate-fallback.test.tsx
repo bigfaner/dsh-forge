@@ -57,16 +57,34 @@ describe('历史 gate 行时间线（gate 退役——质量门现状条目已�
       taskType: 'gate',
       prerequisites: [],
       sessions: [
-        { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'completed' as const, sessionId: 's1', source: 'link' as const },
+        {
+          taskId: 't-1',
+          slug: 'm2-pipeline',
+          localId: '2.4',
+          title: 'T',
+          taskStatus: 'completed' as const,
+          sessionId: 's1',
+          source: 'link' as const,
+        },
       ],
     })
     // kind 'gate' 已自 NowBarItem 联合退役——投影类型面即不含；渲染面兜底断言文案缺席
-    expect(nowBarItems(detail).map((item) => item.kind as string)).toEqual(['sessions'])
-    const now = renderToStaticMarkup(TimelineNow({ detail, onOpenSession: OPEN_SESSION }))
+    expect(nowBarItems(detail).map((item) => item.kind as string)).toEqual([
+      'sessions',
+    ])
+    const now = renderToStaticMarkup(
+      TimelineNow({ detail, onOpenSession: OPEN_SESSION }),
+    )
     expect(now).toContain('data-dswf-td-now=""')
     expect(now).not.toContain('质量门')
     const html = renderToStaticMarkup(
-      TimelineEvents({ detail: detailFixture({ taskType: 'gate', records: [rec('add'), rec('submit')] }), now: NOW }),
+      TimelineEvents({
+        detail: detailFixture({
+          taskType: 'gate',
+          records: [rec('add'), rec('submit')],
+        }),
+        now: NOW,
+      }),
     )
     expect(html).toContain('data-dswf-td-ev-verb="submit"')
     expect(html).not.toContain('质量门')

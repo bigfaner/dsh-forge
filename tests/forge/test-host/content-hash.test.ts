@@ -3,14 +3,35 @@
 // 与 scripts/package-release.mjs discoverPackages 同构）。正例断言聚合域（六包 dist +
 // 各 package.json + forge cordis.patch.yml）与确定性；变动敏感断言任一参与文件内容
 // 变动即哈希变动；反例断言仅 mtime 变动哈希不变（内容字节面哈希、零时间戳参与）。
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { computeContentHash, packageContentHash, packReleaseHashed, realDeps } from '../../../scripts/test-host.mjs'
+import {
+  computeContentHash,
+  packageContentHash,
+  packReleaseHashed,
+  realDeps,
+} from '../../../scripts/test-host.mjs'
 
-const MEMBER_SHORTS = ['spec', 'task-loop', 'project', 'knowledge', 'expert-squad']
+const MEMBER_SHORTS = [
+  'spec',
+  'task-loop',
+  'project',
+  'knowledge',
+  'expert-squad',
+]
 const tempRoots: string[] = []
 
 afterAll(() => {
@@ -23,16 +44,28 @@ function makeFixture(): string {
   tempRoots.push(root)
   const forgeDir = join(root, 'plugins', 'forge')
   mkdirSync(join(forgeDir, 'dist', 'host'), { recursive: true })
-  writeFileSync(join(forgeDir, 'dist', 'host', 'index.js'), 'export const forge = 1\n')
-  writeFileSync(join(forgeDir, 'cordis.patch.yml'), '- insert:\n    - id: demo\n')
+  writeFileSync(
+    join(forgeDir, 'dist', 'host', 'index.js'),
+    'export const forge = 1\n',
+  )
+  writeFileSync(
+    join(forgeDir, 'cordis.patch.yml'),
+    '- insert:\n    - id: demo\n',
+  )
   writeFileSync(
     join(forgeDir, 'package.json'),
-    JSON.stringify({
-      name: '@dsh-forge/forge',
-      version: '0.1.0',
-      dsh: { bundle: { patch: './cordis.patch.yml' } },
-      dependencies: Object.fromEntries(MEMBER_SHORTS.map((s) => [`@dsh-forge/${s}`, `file:../${s}`])),
-    }, null, 2) + '\n',
+    JSON.stringify(
+      {
+        name: '@dsh-forge/forge',
+        version: '0.1.0',
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+        dependencies: Object.fromEntries(
+          MEMBER_SHORTS.map((s) => [`@dsh-forge/${s}`, `file:../${s}`]),
+        ),
+      },
+      null,
+      2,
+    ) + '\n',
   )
   for (const short of MEMBER_SHORTS) {
     const dir = join(root, 'plugins', short)
@@ -40,7 +73,11 @@ function makeFixture(): string {
     writeFileSync(join(dir, 'dist', 'index.js'), `export const ${short} = 1\n`)
     writeFileSync(
       join(dir, 'package.json'),
-      JSON.stringify({ name: `@dsh-forge/${short}`, version: '0.1.0' }, null, 2) + '\n',
+      JSON.stringify(
+        { name: `@dsh-forge/${short}`, version: '0.1.0' },
+        null,
+        2,
+      ) + '\n',
     )
   }
   return root
@@ -50,7 +87,10 @@ describe('packageContentHash（逐包读面）', () => {
   it('聚合 dist 子树、package.json 与声明的 cordis.patch.yml；独立手工复算同值', () => {
     const root = makeFixture()
     const forgeDir = join(root, 'plugins', 'forge')
-    const fileHash = (rel: string) => createHash('sha256').update(readFileSync(join(forgeDir, rel))).digest('hex')
+    const fileHash = (rel: string) =>
+      createHash('sha256')
+        .update(readFileSync(join(forgeDir, rel)))
+        .digest('hex')
     const lines = ['cordis.patch.yml', 'dist/host/index.js', 'package.json']
       .map((rel) => `sha256:${rel}:${fileHash(rel)}`)
       .sort()
@@ -62,7 +102,10 @@ describe('packageContentHash（逐包读面）', () => {
     const root = makeFixture()
     const memberDir = join(root, 'plugins', 'spec')
     const withPatch = packageContentHash(realDeps, memberDir)
-    writeFileSync(join(memberDir, 'cordis.patch.yml'), '- insert:\n    - id: stray\n')
+    writeFileSync(
+      join(memberDir, 'cordis.patch.yml'),
+      '- insert:\n    - id: stray\n',
+    )
     expect(packageContentHash(realDeps, memberDir)).toBe(withPatch)
   })
 
@@ -80,12 +123,17 @@ describe('computeContentHash（六包聚合）', () => {
     const root = makeFixture()
     const { hash, packages } = computeContentHash(realDeps, root)
     expect(hash).toMatch(/^[0-9a-f]{64}$/)
-    expect(packages.map((p) => p.name)).toEqual(['@dsh-forge/forge', ...MEMBER_SHORTS.map((s) => `@dsh-forge/${s}`)])
+    expect(packages.map((p) => p.name)).toEqual([
+      '@dsh-forge/forge',
+      ...MEMBER_SHORTS.map((s) => `@dsh-forge/${s}`),
+    ])
   })
 
   it('确定性：重复计算同值', () => {
     const root = makeFixture()
-    expect(computeContentHash(realDeps, root).hash).toBe(computeContentHash(realDeps, root).hash)
+    expect(computeContentHash(realDeps, root).hash).toBe(
+      computeContentHash(realDeps, root).hash,
+    )
   })
 
   it('变动敏感：任一参与文件内容变动（dist / package.json / forge patch）→ 聚合哈希变动', () => {
@@ -98,7 +146,10 @@ describe('computeContentHash（六包聚合）', () => {
       const root = makeFixture()
       const before = computeContentHash(realDeps, root).hash
       if (target.endsWith('package.json')) {
-        writeFileSync(join(root, target), JSON.stringify({ name: '@dsh-forge/spec', version: '0.2.0' }) + '\n')
+        writeFileSync(
+          join(root, target),
+          JSON.stringify({ name: '@dsh-forge/spec', version: '0.2.0' }) + '\n',
+        )
       } else {
         writeFileSync(join(root, target), 'changed\n')
       }
@@ -130,7 +181,13 @@ function fakeAssemble(root: string) {
       writeFileSync(join(dir, 'dist', 'built.js'), `built:${short}\n`)
       cpSync(dir, join(outDir, short), { recursive: true })
     }
-    return { treeDir: outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json'), tarballPath: undefined, warnings: [] }
+    return {
+      treeDir: outDir,
+      bundleDir: join(outDir, 'bundle'),
+      manifestPath: join(outDir, 'manifest.json'),
+      tarballPath: undefined,
+      warnings: [],
+    }
   }
   return { builtInto, assemble }
 }
@@ -140,7 +197,10 @@ describe('packReleaseHashed（构建后哈希 + 暂存落位）', () => {
     const root = makeFixture()
     const outRoot = join(root, 'out')
     const fake = fakeAssemble(root)
-    const deps = { ...realDeps, assembleRelease: fake.assemble } as typeof realDeps
+    const deps = {
+      ...realDeps,
+      assembleRelease: fake.assemble,
+    } as typeof realDeps
     const r1 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
     const r2 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
     expect(fake.builtInto.length).toBe(2) // 两次都真实走构建（freshness）
@@ -151,7 +211,13 @@ describe('packReleaseHashed（构建后哈希 + 暂存落位）', () => {
     expect(r1.hash).toBe(computeContentHash(realDeps, root).hash)
     // 等于对出包目录逐包重算的值
     for (const { name, hash } of computeContentHash(realDeps, root).packages) {
-      expect(packageContentHash(realDeps, join(r1.outDir, name.slice('@dsh-forge/'.length))), name).toBe(hash)
+      expect(
+        packageContentHash(
+          realDeps,
+          join(r1.outDir, name.slice('@dsh-forge/'.length)),
+        ),
+        name,
+      ).toBe(hash)
     }
   })
 
@@ -159,11 +225,19 @@ describe('packReleaseHashed（构建后哈希 + 暂存落位）', () => {
     const root = makeFixture()
     const outRoot = join(root, 'out')
     const fake = fakeAssemble(root)
-    const deps = { ...realDeps, assembleRelease: fake.assemble } as typeof realDeps
+    const deps = {
+      ...realDeps,
+      assembleRelease: fake.assemble,
+    } as typeof realDeps
     const r1 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
     expect(readdirSync(outRoot)).toEqual([r1.hash.slice(0, 12)])
     // 首次出包后既有目录快照（mtime 级）——复用分支不得触碰
-    const before = new Map(readdirSync(r1.outDir).map((name) => [name, statSync(join(r1.outDir, name)).mtimeMs]))
+    const before = new Map(
+      readdirSync(r1.outDir).map((name) => [
+        name,
+        statSync(join(r1.outDir, name)).mtimeMs,
+      ]),
+    )
     const r2 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
     expect(r2.outDir).toBe(r1.outDir)
     for (const [name, mtime] of before) {

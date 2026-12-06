@@ -29,9 +29,17 @@ describe('fetchDirListing 相位映射（纯异步面——永不 reject）', ()
 
   it('失败 → error 相位（AC4 拦截数据源：Error.message 归一；非 Error 字符串化）', async () => {
     await expect(
-      fetchDirListing(() => Promise.reject(new Error('目录不可达：Z:\\gone（ENOENT）')), 'Z:\\gone'),
-    ).resolves.toEqual({ phase: 'error', message: '目录不可达：Z:\\gone（ENOENT）' })
-    await expect(fetchDirListing(() => Promise.reject('boom'))).resolves.toEqual({
+      fetchDirListing(
+        () => Promise.reject(new Error('目录不可达：Z:\\gone（ENOENT）')),
+        'Z:\\gone',
+      ),
+    ).resolves.toEqual({
+      phase: 'error',
+      message: '目录不可达：Z:\\gone（ENOENT）',
+    })
+    await expect(
+      fetchDirListing(() => Promise.reject('boom')),
+    ).resolves.toEqual({
       phase: 'error',
       message: 'boom',
     })
@@ -41,17 +49,23 @@ describe('fetchDirListing 相位映射（纯异步面——永不 reject）', ()
 describe('rpcDirSource 缺省真身（官方 forgeFs.listDir Typert remote 面——1.38）', () => {
   /** 六族面替身（只装 forgeFs.listDir 记录缝） */
   function installFace(listDir: (args: unknown[]) => unknown): void {
-    const ns = new Proxy({}, {
-      get(_t, method: string) {
-        if (method !== 'listDir') return undefined
-        return (...args: unknown[]) => listDir(args)
+    const ns = new Proxy(
+      {},
+      {
+        get(_t, method: string) {
+          if (method !== 'listDir') return undefined
+          return (...args: unknown[]) => listDir(args)
+        },
       },
-    })
-    installForgeRemoteFace(() =>
-      ({
-        forgeProjects: {}, forgeBugs: {}, forgeWorktree: {},
-        forgeFs: ns,
-      }) as unknown as ForgeRemoteFace,
+    )
+    installForgeRemoteFace(
+      () =>
+        ({
+          forgeProjects: {},
+          forgeBugs: {},
+          forgeWorktree: {},
+          forgeFs: ns,
+        }) as unknown as ForgeRemoteFace,
     )
   }
 
@@ -74,6 +88,7 @@ describe('rpcDirSource 缺省真身（官方 forgeFs.listDir Typert remote 面�
     installForgeRemoteFace(() => undefined)
     const phase = await fetchDirListing(rpcDirSource())
     expect(phase.phase).toBe('error')
-    if (phase.phase === 'error') expect(phase.message).toContain('官方 forge remote 面缺席')
+    if (phase.phase === 'error')
+      expect(phase.message).toContain('官方 forge remote 面缺席')
   })
 })

@@ -53,7 +53,12 @@ export class TextRefNode extends TextNode {
   /** Style the span the base TextNode mounts. */
   override createDOM(config: EditorConfig): HTMLElement {
     const el = super.createDOM(config)
-    el.className = clsx(el.className, css.reference, css.textRef, this.getTextContent().startsWith('/') && css.openable)
+    el.className = clsx(
+      el.className,
+      css.reference,
+      css.textRef,
+      this.getTextContent().startsWith('/') && css.openable,
+    )
     el.setAttribute('spellcheck', 'false')
     el.setAttribute('data-composer-text-ref', '')
     return el
@@ -89,7 +94,12 @@ export function registerTextRefDecoration(
   const getMatch = (text: string): { start: number; end: number } | null => {
     const claim = activeToken()
     for (const range of scanTextRefs(text, lexiconOf())) {
-      if (claim !== null && range.start === 0 && text.slice(range.start, range.end) === claim.trimEnd()) continue
+      if (
+        claim !== null &&
+        range.start === 0 &&
+        text.slice(range.start, range.end) === claim.trimEnd()
+      )
+        continue
       return { start: range.start, end: range.end }
     }
     return null
@@ -99,7 +109,7 @@ export function registerTextRefDecoration(
       editor,
       getMatch,
       TextRefNode,
-      node => new TextRefNode(node.getTextContent()),
+      (node) => new TextRefNode(node.getTextContent()),
     ),
   )
 }

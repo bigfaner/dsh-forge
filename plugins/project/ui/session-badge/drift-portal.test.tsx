@@ -13,7 +13,10 @@ import {
   markForgeRemoteMountSettled,
   type WorktreeFacesRpc,
 } from '../rpc.js'
-import type { WorktreeAheadBehindResult, WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
+import type {
+  WorktreeAheadBehindResult,
+  WorktreeSealResult,
+} from '@dsh-forge/lib-api/dto/worktree'
 import { ForgeSessionWorktreeChip } from './chip.js'
 import { ForgeWorktreeSealOverlay } from './seal-notice.js'
 
@@ -25,7 +28,10 @@ function driftRpc(): () => WorktreeFacesRpc {
         seal: async () => ({
           isGit: true,
           sealed: false,
-          binding: { branch: 'feat-b', worktreePath: 'C:/repo/.forge/worktrees/wt-a' },
+          binding: {
+            branch: 'feat-b',
+            worktreePath: 'C:/repo/.forge/worktrees/wt-a',
+          },
           worktreeName: 'wt-a',
           branchDrift: { bindBranch: 'main', branch: 'feat-b' },
         }),
@@ -55,8 +61,11 @@ function aheadBehindAbsentThenOkRpc(): () => WorktreeFacesRpc {
         seal: async () => liveFrame,
         aheadBehind: async () => {
           calls++
-          if (calls === 1) throw new Error('官方 forge remote 面缺席——通道不可用（诚实降级）')
-          return { counts: { ahead: 2, behind: 1 } } as WorktreeAheadBehindResult
+          if (calls === 1)
+            throw new Error('官方 forge remote 面缺席——通道不可用（诚实降级）')
+          return {
+            counts: { ahead: 2, behind: 1 },
+          } as WorktreeAheadBehindResult
         },
       },
     }) as unknown as WorktreeFacesRpc
@@ -75,7 +84,9 @@ async function renderOverlay(): Promise<HTMLElement> {
   document.body.appendChild(host)
   const root = createRoot(host)
   await act(async () => {
-    root.render(<ForgeWorktreeSealOverlay sessionId="s1" makeRpc={driftRpc()} />)
+    root.render(
+      <ForgeWorktreeSealOverlay sessionId="s1" makeRpc={driftRpc()} />,
+    )
   })
   await act(async () => {
     await Promise.resolve()
@@ -96,7 +107,9 @@ describe('漂移 banner 挂载位（bug ed28400a——chat-view 顶部 portal）
     const banner = document.querySelector('[data-dswt-bind-drift-notice]')
     expect(banner, '漂移 banner 应呈现').not.toBeNull()
     expect(chatFlow.contains(banner), 'banner 应落 chat 列顶部锚内').toBe(true)
-    expect(host.contains(banner), 'banner 不应留在 composer overlay 原位').toBe(false)
+    expect(host.contains(banner), 'banner 不应留在 composer overlay 原位').toBe(
+      false,
+    )
   })
 
   it('chat 列锚缺席（官方改版/降级）→ banner 回落 composer overlay 原位（fail-soft 不丢失）', async () => {
@@ -119,14 +132,22 @@ describe('会话头 chip mount 等待重取（评审 L 粘滞降级收口——�
     document.body.appendChild(host)
     const root = createRoot(host)
     await act(async () => {
-      root.render(<ForgeSessionWorktreeChip sessionId="s1" makeRpc={aheadBehindAbsentThenOkRpc()} />)
+      root.render(
+        <ForgeSessionWorktreeChip
+          sessionId="s1"
+          makeRpc={aheadBehindAbsentThenOkRpc()}
+        />,
+      )
     })
     await act(async () => {
       await Promise.resolve()
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(host.querySelector('[data-dswt-chip-ab]'), 'mount 前首拉失败 = 零小字').toBeNull()
+    expect(
+      host.querySelector('[data-dswt-chip-ab]'),
+      'mount 前首拉失败 = 零小字',
+    ).toBeNull()
     await act(async () => {
       markForgeRemoteMountSettled()
       await Promise.resolve()
@@ -134,6 +155,9 @@ describe('会话头 chip mount 等待重取（评审 L 粘滞降级收口——�
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(host.querySelector('[data-dswt-chip-ab]'), 'mount 落座重取后 ahead/behind 应到达').not.toBeNull()
+    expect(
+      host.querySelector('[data-dswt-chip-ab]'),
+      'mount 落座重取后 ahead/behind 应到达',
+    ).not.toBeNull()
   })
 })

@@ -11,11 +11,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/index.js'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/index.js'
 import type Database from '@dsh-forge/lib-db'
-import { GOLDEN_CORPUS, GOLDEN_SESSION_ID, invokeGoldenChannel } from './harness.js'
+import {
+  GOLDEN_CORPUS,
+  GOLDEN_SESSION_ID,
+  invokeGoldenChannel,
+} from './harness.js'
 import type { GoldenChannelRequest } from './harness.js'
 import { assertSameStructure, loadGoldenFixture } from './compare.js'
 
@@ -38,7 +45,11 @@ beforeAll(() => {
   for (const entry of GOLDEN_CORPUS) {
     const abs = join(knowledgeDir, ...entry.relPath.split('/'))
     mkdirSync(join(abs, '..'), { recursive: true })
-    writeFileSync(abs, `---\n${entry.frontmatter}\n---\n${entry.body ?? '正文'}`, 'utf8')
+    writeFileSync(
+      abs,
+      `---\n${entry.frontmatter}\n---\n${entry.body ?? '正文'}`,
+      'utf8',
+    )
   }
   wsDir = join(home, 'ws')
   projectId = 'p-golden-plugin'
@@ -78,8 +89,22 @@ function feedbackTargetRowId(): number {
 
 describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', () => {
   it('九法在位自证：插件服务面全集（迁移后供数形态）', () => {
-    for (const method of ['rebuildIndex', 'search', 'read', 'readAbstract', 'listEntries', 'getEntryDetail', 'heatByEntry', 'sessionRecall', 'browse', 'recallFeedback']) {
-      expect(typeof (service as Record<string, unknown>)[method], `knowledge.${method}`).toBe('function')
+    for (const method of [
+      'rebuildIndex',
+      'search',
+      'read',
+      'readAbstract',
+      'listEntries',
+      'getEntryDetail',
+      'heatByEntry',
+      'sessionRecall',
+      'browse',
+      'recallFeedback',
+    ]) {
+      expect(
+        typeof (service as Record<string, unknown>)[method],
+        `knowledge.${method}`,
+      ).toBe('function')
     }
   })
 
@@ -87,30 +112,75 @@ describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', 
     // 召回场景落账（stage④ 词面/身份面：text 词面 + slug 键 read/readAbstract +
     // browseEntries 页内锚——sessionRecall/recallFeedback 典型载荷数据面）
     await service.rebuildIndex(projectId)
-    void service.search({ projectId, domainPrefix: '前端', text: 'api', sessionId: GOLDEN_SESSION_ID })
-    void service.readAbstract({ projectId, id: 'kb-fe-001', sessionId: GOLDEN_SESSION_ID })
-    void service.search({ projectId, text: '不存在的词', sessionId: GOLDEN_SESSION_ID })
-    void service.search({ projectId, text: 'api', sessionId: GOLDEN_SESSION_ID })
-    void service.browseEntries({ projectId, domain: '后端', offset: 0, limit: 20, order: 'status', sessionId: GOLDEN_SESSION_ID })
-    await service.read({ projectId, id: 'kb-fe-001', sessionId: GOLDEN_SESSION_ID })
+    void service.search({
+      projectId,
+      domainPrefix: '前端',
+      text: 'api',
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    void service.readAbstract({
+      projectId,
+      id: 'kb-fe-001',
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    void service.search({
+      projectId,
+      text: '不存在的词',
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    void service.search({
+      projectId,
+      text: 'api',
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    void service.browseEntries({
+      projectId,
+      domain: '后端',
+      offset: 0,
+      limit: 20,
+      order: 'status',
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    await service.read({
+      projectId,
+      id: 'kb-fe-001',
+      sessionId: GOLDEN_SESSION_ID,
+    })
     // v7 热度终式对齐（stage④ 1.3——判例 293aecba/44bd7579 夹具同步）：过程动词零计热，
     // heat 通道形状（4 组 [entryId, heat] 数值对）由采纳事件（verb='read'，score 1.0）直插承载。
     const insertRead = db.prepare(
       `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, title_snap, hit_count, score, created_at)
        VALUES (?, ?, 'golden-heat-seed', 'read', ?, ?, 1, 1.0, '2026-01-01T00:00:00Z')`,
     )
-    for (const [title, count] of [['框架选型', 1], ['样式令牌', 2], ['API 规范', 1], ['网关', 1]] as const) {
+    for (const [title, count] of [
+      ['框架选型', 1],
+      ['样式令牌', 2],
+      ['API 规范', 1],
+      ['网关', 1],
+    ] as const) {
       const rowid = entryIdByTitle(title)
-      for (let i = 0; i < count; i += 1) insertRead.run(projectId, `golden-read-${title}-${i}`, rowid, title)
+      for (let i = 0; i < count; i += 1)
+        insertRead.run(projectId, `golden-read-${title}-${i}`, rowid, title)
     }
 
     const requests: Record<string, GoldenChannelRequest> = {
       [KNOWLEDGE_CHANNELS.browse]: { projectId },
       [KNOWLEDGE_CHANNELS.listEntries]: { projectId, domainPrefix: '后端' },
-      [KNOWLEDGE_CHANNELS.entryDetail]: { projectId, entryId: entryIdByTitle('框架选型') },
+      [KNOWLEDGE_CHANNELS.entryDetail]: {
+        projectId,
+        entryId: entryIdByTitle('框架选型'),
+      },
       [KNOWLEDGE_CHANNELS.heat]: { projectId },
-      [KNOWLEDGE_CHANNELS.sessionRecall]: { projectId, sessionId: GOLDEN_SESSION_ID },
-      [KNOWLEDGE_CHANNELS.recallFeedback]: { projectId, action: 'row', rowId: feedbackTargetRowId(), feedback: 1 },
+      [KNOWLEDGE_CHANNELS.sessionRecall]: {
+        projectId,
+        sessionId: GOLDEN_SESSION_ID,
+      },
+      [KNOWLEDGE_CHANNELS.recallFeedback]: {
+        projectId,
+        action: 'row',
+        rowId: feedbackTargetRowId(),
+        feedback: 1,
+      },
     }
     // legacy fixture（browse/entryDetail/heat——stage④ 形状零变化）+ stage④ overlay
     //（listEntries/sessionRecall/recallFeedback——契约正本 J1/J2/J3 §1）
@@ -130,11 +200,21 @@ describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', 
       const fixture = stage4Overlay.includes(channel)
         ? loadGoldenFixture(STAGE4_FIXTURES_DIR, channel)
         : loadGoldenFixture(FIXTURES_DIR, channel)
-      const raw = await invokeGoldenChannel(channel, service, requests[channel]!)
-      const response = channel === KNOWLEDGE_CHANNELS.heat
-        ? [...(raw as Map<number, number>).entries()].sort((a, b) => a[0] - b[0])
-        : raw
-      expect(() => assertSameStructure(fixture.response, response), `${channel} 结构比对`).not.toThrow()
+      const raw = await invokeGoldenChannel(
+        channel,
+        service,
+        requests[channel]!,
+      )
+      const response =
+        channel === KNOWLEDGE_CHANNELS.heat
+          ? [...(raw as Map<number, number>).entries()].sort(
+              (a, b) => a[0] - b[0],
+            )
+          : raw
+      expect(
+        () => assertSameStructure(fixture.response, response),
+        `${channel} 结构比对`,
+      ).not.toThrow()
     }
   })
 })

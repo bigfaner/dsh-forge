@@ -11,10 +11,19 @@
 // 点登记见 docs/conventions/official-face-contract-anchors.md。
 
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
-import { COMMON_NS, ZH_CN_COMMON_DICT, ZH_CN_WORKSPACE_DICT, WORKSPACE_NS } from './zh-cn.js'
+import {
+  COMMON_NS,
+  ZH_CN_COMMON_DICT,
+  ZH_CN_WORKSPACE_DICT,
+  WORKSPACE_NS,
+} from './zh-cn.js'
 
 /** translate 方法形状（官方 LocaleRuntime.translate 结构同型）。 */
-export type TranslateFn = (ns: string, key: string, params?: Record<string, unknown>) => string
+export type TranslateFn = (
+  ns: string,
+  key: string,
+  params?: Record<string, unknown>,
+) => string
 
 /** 官方 LocaleRuntime 消费切片（结构同型窄接口——零类型化 import，客户端 bundle 纯度）。 */
 export interface LocaleRuntimeFace {
@@ -55,8 +64,13 @@ function installTranslateWrap(
   effect: ((factory: () => unknown, name?: string) => unknown) | undefined,
   onDiag: (message: string) => void,
 ): boolean {
-  if (typeof locale.getLocale !== 'function' || typeof locale.translate !== 'function') {
-    onDiag('ctx.locale 劣形（getLocale/translate 缺席）——translate 零 wrap（诚实降级）')
+  if (
+    typeof locale.getLocale !== 'function' ||
+    typeof locale.translate !== 'function'
+  ) {
+    onDiag(
+      'ctx.locale 劣形（getLocale/translate 缺席）——translate 零 wrap（诚实降级）',
+    )
     return false
   }
   // 原实现取自实例读取（原型链解析），bind(locale) 固定 this——还原与透传同一引用
@@ -69,11 +83,15 @@ function installTranslateWrap(
         if (value !== undefined) {
           if (params === undefined) return value
           // 官方模板规则（index.ts:476-477）：命中参数替换，缺参保留占位符
-          return value.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m))
+          return value.replace(/\{(\w+)\}/g, (m, k) =>
+            k in params ? String(params[k]) : m,
+          )
         }
       }
     } catch (cause) {
-      onDiag(`translate wrap 求值异常——透传原实现（ns=${ns} key=${key}）：${String(cause)}`)
+      onDiag(
+        `translate wrap 求值异常——透传原实现（ns=${ns} key=${key}）：${String(cause)}`,
+      )
     }
     return original(ns, key, params)
   }
@@ -98,24 +116,28 @@ function installTranslateWrap(
 export function registerLocaleFace(ctx: LocaleFaceCtx): LocaleFaceResult {
   const locale = ctx?.locale as LocaleRuntimeFace | undefined
   if (locale === undefined) {
-    emitDiagOrFallback(
-      undefined,
-      { event: 'locale-face', level: 'warn', message: 'ctx.locale absent——translate wrap 不安装（诚实降级）' },
-    )
+    emitDiagOrFallback(undefined, {
+      event: 'locale-face',
+      level: 'warn',
+      message: 'ctx.locale absent——translate wrap 不安装（诚实降级）',
+    })
     return { registered: [] }
   }
   const effect = typeof ctx.effect === 'function' ? ctx.effect : undefined
   if (effect === undefined) {
-    emitDiagOrFallback(
-      undefined,
-      { event: 'locale-face', level: 'warn', message: 'ctx.effect absent——translate wrap disposer 不随 fiber 级联（诚实降级）' },
-    )
+    emitDiagOrFallback(undefined, {
+      event: 'locale-face',
+      level: 'warn',
+      message:
+        'ctx.effect absent——translate wrap disposer 不随 fiber 级联（诚实降级）',
+    })
   }
   const emit = typeof ctx.emit === 'function' ? ctx.emit : undefined
   const onDiag = (message: string): void => {
     emitDiagOrFallback(
       emit !== undefined
-        ? (payload) => emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
+        ? (payload) =>
+            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
         : undefined,
       { event: 'locale-translate-wrap', level: 'warn', message },
     )

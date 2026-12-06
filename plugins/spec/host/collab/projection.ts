@@ -14,20 +14,20 @@
 // 本包不依赖 @deepseek-ai/dsh-session-projection：注册缝以最小结构接口
 // （SessionProjectionsFace，签名镜像官方 register 契约——返回 Promise-like 句柄，
 // 须 await 后才能取 stateOf）注入，正式装配由 host/index.ts 接线。
-import { z } from "zod";
-import { SPEC_HANDOFF_EVENT_TYPE } from "@dsh-forge/lib-api/dto/forge";
-import type { SpecHandoffEventPayload } from "@dsh-forge/lib-api/dto/forge";
-import { KNOWN_SESSION_EVENT_TYPES } from "@deepseek-ai/dsh-session";
-import type { SpecStatus } from "../domain/status-machines.js";
+import { z } from 'zod'
+import { SPEC_HANDOFF_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
+import type { SpecHandoffEventPayload } from '@dsh-forge/lib-api/dto/forge'
+import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
+import type { SpecStatus } from '../domain/status-machines.js'
 
 /** 投影键（官方 ProjectionDefinition.key）。 */
-export const FORGE_SPEC_PROJECTION_KEY = "forgeSpec" as const;
+export const FORGE_SPEC_PROJECTION_KEY = 'forgeSpec' as const
 
 /** 会话日志事件类型（协作状态变更）。 */
-export const FORGE_SPEC_EVENT_TYPE = "forge/spec" as const;
+export const FORGE_SPEC_EVENT_TYPE = 'forge/spec' as const
 
 /** 投影状态结构版本：改字段或折叠语义必升版本（官方持久化缓存失效判据）。 */
-export const FORGE_SPEC_STATE_VERSION = 2;
+export const FORGE_SPEC_STATE_VERSION = 2
 
 /**
  * 投影状态：锚落到哪个 spec + 本会话的交接标记（已交接给任务循环的 slug）。
@@ -36,15 +36,15 @@ export const FORGE_SPEC_STATE_VERSION = 2;
  * 与加集合之前逐字段相同。
  */
 export interface ForgeSpecState {
-  readonly active: boolean;
-  readonly slug: string | null;
-  readonly handoffs?: readonly string[];
+  readonly active: boolean
+  readonly slug: string | null
+  readonly handoffs?: readonly string[]
 }
 
 /** forge/spec 事件载荷：完整变更后协作状态。 */
 export interface ForgeSpecEventPayload {
-  readonly active: boolean;
-  readonly slug: string | null;
+  readonly active: boolean
+  readonly slug: string | null
 }
 
 /** forge/spec 事件载荷 schema：strict——多带任何字段（含阶段类字段）即拒绝。 */
@@ -53,25 +53,25 @@ const forgeSpecPayloadSchema = z
     active: z.boolean(),
     slug: z.string().nullable(),
   })
-  .strict();
+  .strict()
 
 /** 交接事件载荷：schema 与 lib-api 的 SpecHandoffEventPayload 同形。 */
 const specHandoffPayloadSchema = z
   .object({
     slug: z.string().min(1),
   })
-  .strict();
+  .strict()
 
 /** 投影状态 schema（官方持久化缓存校验用）：载荷字段 + 可选交接标记集合。 */
 export const forgeSpecStateSchema = forgeSpecPayloadSchema
   .extend({ handoffs: z.array(z.string()).optional() })
-  .strict();
+  .strict()
 
 /** 客户端视图：协作状态 + 当前锚的中文阶段名。交接标记集合不在此面。 */
 export interface ForgeSpecView {
-  readonly active: boolean;
-  readonly slug: string | null;
-  readonly stage: string | null;
+  readonly active: boolean
+  readonly slug: string | null
+  readonly stage: string | null
 }
 
 /** 客户端视图 schema。 */
@@ -81,12 +81,12 @@ export const forgeSpecViewSchema = z
     slug: z.string().nullable(),
     stage: z.string().nullable(),
   })
-  .strict();
+  .strict()
 
 /** 官方 SessionEvent 消费切片（type + data，官方 plan 模式折叠同径）。 */
 export interface ForgeSpecEventSlice {
-  readonly type: string;
-  readonly data: unknown;
+  readonly type: string
+  readonly data: unknown
 }
 
 /**
@@ -94,43 +94,49 @@ export interface ForgeSpecEventSlice {
  * 投影折叠与视图均为同步纯函数、无读缝，阶段只能在视图闭包里经本缝现查）。
  * 无锚 / 查不到 / 缝缺席 = null。
  */
-export type SpecStageLookup = (slug: string) => string | null;
+export type SpecStageLookup = (slug: string) => string | null
 
 /** Spec 六态的中文阶段名（prompt-sections §六阶段标题同源——状态钮与视图共用）。 */
 export const SPEC_STAGE_LABELS: Readonly<Record<SpecStatus, string>> = {
-  draft: "草稿",
-  awaiting_approval: "待评审",
-  approved: "已批准",
-  in_progress: "实现中",
-  awaiting_acceptance: "待验收",
-  completed: "已完成",
-};
+  draft: '草稿',
+  awaiting_approval: '待评审',
+  approved: '已批准',
+  in_progress: '实现中',
+  awaiting_acceptance: '待验收',
+  completed: '已完成',
+}
 
 /** 交接标记集合读值（键缺席视同空集合）。 */
 export function handoffsOf(state: ForgeSpecState): readonly string[] {
-  return state.handoffs ?? [];
+  return state.handoffs ?? []
 }
 
 /** forge/spec 事件：只覆盖 active 与 slug，交接标记集合原样带过去。 */
-function applyCollabEvent(state: ForgeSpecState, data: unknown): ForgeSpecState {
-  const payload = forgeSpecPayloadSchema.safeParse(data);
-  if (!payload.success) return state;
-  const { handoffs } = state;
-  return handoffs === undefined ? payload.data : { ...payload.data, handoffs };
+function applyCollabEvent(
+  state: ForgeSpecState,
+  data: unknown,
+): ForgeSpecState {
+  const payload = forgeSpecPayloadSchema.safeParse(data)
+  if (!payload.success) return state
+  const { handoffs } = state
+  return handoffs === undefined ? payload.data : { ...payload.data, handoffs }
 }
 
 /** 交接事件：slug 并入集合（去重），active 置 false，锚不变。 */
-function applyHandoffEvent(state: ForgeSpecState, data: unknown): ForgeSpecState {
-  const payload = specHandoffPayloadSchema.safeParse(data);
-  if (!payload.success) return state;
-  const handoffs = handoffsOf(state);
-  const known = handoffs.includes(payload.data.slug);
-  if (known && !state.active) return state;
+function applyHandoffEvent(
+  state: ForgeSpecState,
+  data: unknown,
+): ForgeSpecState {
+  const payload = specHandoffPayloadSchema.safeParse(data)
+  if (!payload.success) return state
+  const handoffs = handoffsOf(state)
+  const known = handoffs.includes(payload.data.slug)
+  if (known && !state.active) return state
   return {
     active: false,
     slug: state.slug,
     handoffs: known ? handoffs : [...handoffs, payload.data.slug],
-  };
+  }
 }
 
 /**
@@ -138,20 +144,23 @@ function applyHandoffEvent(state: ForgeSpecState, data: unknown): ForgeSpecState
  * 官方约定：非本域事件必须原样返回同引用（Object.is 门——零下游工作）；
  * 载荷不合法视同非本域事件（防御读取，不抛）。
  */
-export function applyForgeSpecEvent(state: ForgeSpecState, event: ForgeSpecEventSlice): ForgeSpecState {
+export function applyForgeSpecEvent(
+  state: ForgeSpecState,
+  event: ForgeSpecEventSlice,
+): ForgeSpecState {
   switch (event.type) {
     case FORGE_SPEC_EVENT_TYPE:
-      return applyCollabEvent(state, event.data);
+      return applyCollabEvent(state, event.data)
     case SPEC_HANDOFF_EVENT_TYPE:
-      return applyHandoffEvent(state, event.data);
+      return applyHandoffEvent(state, event.data)
     default:
-      return state;
+      return state
   }
 }
 
 /** 空日志初始状态。 */
 export function initForgeSpecState(): ForgeSpecState {
-  return { active: false, slug: null };
+  return { active: false, slug: null }
 }
 
 /**
@@ -168,7 +177,7 @@ export function createForgeSpecProjectionDefinition(stageOf?: SpecStageLookup) {
     active: state.active,
     slug: state.slug,
     stage: state.slug !== null ? (stageOf?.(state.slug) ?? null) : null,
-  });
+  })
   return {
     key: FORGE_SPEC_PROJECTION_KEY,
     stateVersion: FORGE_SPEC_STATE_VERSION,
@@ -180,20 +189,21 @@ export function createForgeSpecProjectionDefinition(stageOf?: SpecStageLookup) {
       view,
       summary: false,
     },
-  };
+  }
 }
 
 /** 无阶段查询缝的投影定义（stage 恒 null）；正式装配经 registerForgeSpecProjection 注入查询缝。 */
-export const forgeSpecProjectionDefinition = createForgeSpecProjectionDefinition();
+export const forgeSpecProjectionDefinition =
+  createForgeSpecProjectionDefinition()
 
 /** 官方 sessionProjections 消费切片：register(definition) → Promise-like 句柄。 */
 export interface SessionProjectionsFace {
-  register(definition: unknown): PromiseLike<ForgeSpecProjectionHandle>;
+  register(definition: unknown): PromiseLike<ForgeSpecProjectionHandle>
 }
 
 /** 注册句柄消费切片：await 后按会话读投影状态（官方 handle.stateOf）。 */
 export interface ForgeSpecProjectionHandle {
-  stateOf(session: unknown): ForgeSpecState;
+  stateOf(session: unknown): ForgeSpecState
 }
 
 /**
@@ -205,27 +215,35 @@ export async function registerForgeSpecProjection(
   sessionProjections: SessionProjectionsFace,
   stageOf?: SpecStageLookup,
 ): Promise<ForgeSpecProjectionHandle> {
-  return await sessionProjections.register(createForgeSpecProjectionDefinition(stageOf));
+  return await sessionProjections.register(
+    createForgeSpecProjectionDefinition(stageOf),
+  )
 }
 
 // ─────────────────────────── 官方会话事件类型（task-loop forge/progress 先例同型） ───────────────────────────
 
 // ① merge-extensible：键合并进官方 SessionEventMap——宿主 append 调用点与客户端事件窄读
 // 即得类型。仅类型面（import type 随编译擦除，运行期零 import）。
-import type { SessionEventMap } from "@deepseek-ai/dsh-session/types";
+import type { SessionEventMap } from '@deepseek-ai/dsh-session/types'
 
-declare module "@deepseek-ai/dsh-session/types" {
+declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /** spec 协作状态变更（本插件写入；非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */
-    "forge/spec": ForgeSpecEventPayload;
+    'forge/spec': ForgeSpecEventPayload
     /** spec → 任务循环交接（task-loop 写入，载荷契约取自 @dsh-forge/lib-api）。 */
-    "forge/spec-handoff": SpecHandoffEventPayload;
+    'forge/spec-handoff': SpecHandoffEventPayload
   }
 }
 
 /** 表键身份锚（编译期断言：合并失败 = never 显形即编译错） */
-export type ForgeSpecEventKeyAssertion = Extract<keyof SessionEventMap, typeof FORGE_SPEC_EVENT_TYPE>;
-export type SpecHandoffEventKeyAssertion = Extract<keyof SessionEventMap, typeof SPEC_HANDOFF_EVENT_TYPE>;
+export type ForgeSpecEventKeyAssertion = Extract<
+  keyof SessionEventMap,
+  typeof FORGE_SPEC_EVENT_TYPE
+>
+export type SpecHandoffEventKeyAssertion = Extract<
+  keyof SessionEventMap,
+  typeof SPEC_HANDOFF_EVENT_TYPE
+>
 
 /**
  * 读侧词汇注册：持久化读路径对「构建未知且无 ignorable 标记」的事件类型拒绝解读整本
@@ -234,5 +252,6 @@ export type SpecHandoffEventKeyAssertion = Extract<keyof SessionEventMap, typeof
  */
 export function registerSpecEventVocabulary(): void {
   // 上游类型刻意 ReadonlySet，运行时实为可变 Set——插件注册即就地追加，按真实形状断言。
-  for (const type of [FORGE_SPEC_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE]) (KNOWN_SESSION_EVENT_TYPES as Set<string>).add(type);
+  for (const type of [FORGE_SPEC_EVENT_TYPE, SPEC_HANDOFF_EVENT_TYPE])
+    (KNOWN_SESSION_EVENT_TYPES as Set<string>).add(type)
 }

@@ -8,7 +8,11 @@ import {
   selectEntry,
   type BrowserState,
 } from './browser-model.js'
-import { fetchDirListing, type DirSource, type ListingPhase } from './dir-source.js'
+import {
+  fetchDirListing,
+  type DirSource,
+  type ListingPhase,
+} from './dir-source.js'
 
 /** 动作依赖（React setState 同形注入——测试替身直落内存） */
 export interface BrowserActionsDeps {
@@ -44,7 +48,8 @@ export function browserActions(deps: BrowserActionsDeps): BrowserActions {
     deps.setNav((prev) => navigateTo(prev, dirPath))
     void fetchDirListing(deps.source, dirPath).then((outcome) => {
       if (current !== seq) return // 迟到响应丢弃
-      if (outcome.phase === 'ready') deps.setNav((prev) => applyListing(prev, outcome.listing))
+      if (outcome.phase === 'ready')
+        deps.setNav((prev) => applyListing(prev, outcome.listing))
       // 失败：导航态保持失败目标（retry 口径）——错误条由相位承载，不出浏览器态（AC4）
       deps.setPhase(outcome)
     })

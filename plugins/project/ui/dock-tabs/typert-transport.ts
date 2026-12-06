@@ -9,7 +9,11 @@
 // 在 dsh-forge 集成态行为不变性：apply 期 installForgeRemoteFace 与 host preload 面
 // 同源装配，适配面同样命中——两宿主单通路。
 import { createForgeRpcClient, type ForgeTransport } from './rpc-channels.js'
-import { forgeRemoteFaceOf, namespaceFaceOf, type ForgeRemoteFace } from '../rpc.js'
+import {
+  forgeRemoteFaceOf,
+  namespaceFaceOf,
+  type ForgeRemoteFace,
+} from '../rpc.js'
 
 /** 通道 seg → Typert namespace（contracts channels 常量的 seg 单源映射；specs/tasks 为可选族） */
 const SEG_NAMESPACE: Readonly<Record<string, keyof ForgeRemoteFace>> = {
@@ -23,7 +27,9 @@ const SEG_NAMESPACE: Readonly<Record<string, keyof ForgeRemoteFace>> = {
 }
 
 /** 通道字符串解析（forge:<seg>/<method>——形状漂移 = null 调用方 typed 降级） */
-function channelPartsOf(channel: string): { readonly seg: string; readonly method: string } | null {
+function channelPartsOf(
+  channel: string,
+): { readonly seg: string; readonly method: string } | null {
   const match = /^forge:([a-z]+)\/([A-Za-z]+)$/.exec(channel)
   return match === null ? null : { seg: match[1]!, method: match[2]! }
 }
@@ -38,7 +44,10 @@ export function typertTransport(): ForgeTransport {
     const parts = channelPartsOf(channel)
     const namespaceName = parts === null ? undefined : SEG_NAMESPACE[parts.seg]
     const face = forgeRemoteFaceOf()
-    const namespace = face === undefined || namespaceName === undefined ? undefined : namespaceFaceOf(face, namespaceName)
+    const namespace =
+      face === undefined || namespaceName === undefined
+        ? undefined
+        : namespaceFaceOf(face, namespaceName)
     const fn = namespace?.[parts?.method ?? '']
     if (typeof fn !== 'function') {
       return {
@@ -53,16 +62,29 @@ export function typertTransport(): ForgeTransport {
     if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
       return {
         ok: false,
-        error: { code: 'internal', message: `forge:${parts!.seg}/${parts!.method} 响应形状非法（期望 RemoteResult 信封）` },
+        error: {
+          code: 'internal',
+          message: `forge:${parts!.seg}/${parts!.method} 响应形状非法（期望 RemoteResult 信封）`,
+        },
       }
     }
-    const result = raw as { ok: boolean; value?: unknown; error?: { code?: unknown; message?: unknown; details?: unknown } }
+    const result = raw as {
+      ok: boolean
+      value?: unknown
+      error?: { code?: unknown; message?: unknown; details?: unknown }
+    }
     if (result.ok) return { ok: true, data: result.value }
     return {
       ok: false,
       error: {
-        code: typeof result.error?.code === 'string' ? result.error.code : 'internal',
-        message: typeof result.error?.message === 'string' ? result.error.message : 'forge remote failure',
+        code:
+          typeof result.error?.code === 'string'
+            ? result.error.code
+            : 'internal',
+        message:
+          typeof result.error?.message === 'string'
+            ? result.error.message
+            : 'forge remote failure',
         data: result.error?.details,
       },
     }
@@ -73,6 +95,8 @@ export function typertTransport(): ForgeTransport {
  * dock tab 族 makeClient 缺省真身（fix-15）：transport = Typert 适配（官方宿主可达；
  * preload invoke 全局零依赖——构造期不抛）。
  */
-export function typertRpcClientFactory(): ReturnType<typeof createForgeRpcClient> {
+export function typertRpcClientFactory(): ReturnType<
+  typeof createForgeRpcClient
+> {
   return createForgeRpcClient(typertTransport())
 }

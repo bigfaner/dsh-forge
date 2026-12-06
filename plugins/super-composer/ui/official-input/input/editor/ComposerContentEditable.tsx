@@ -12,7 +12,8 @@ import type { HTMLAttributes, ReactNode } from 'react'
 import type { LexicalEditor } from 'lexical'
 
 /** Host props: the editor binding plus the div passthroughs the bar owns. */
-export interface ComposerContentEditableProps extends HTMLAttributes<HTMLDivElement> {
+export interface ComposerContentEditableProps
+  extends HTMLAttributes<HTMLDivElement> {
   /** The shell-owned editor; null renders the same div unbound and inert. */
   readonly editor: LexicalEditor | null
   /** Whether the user may edit (readOnly/disabled states fold in here). */
@@ -24,13 +25,19 @@ export interface ComposerContentEditableProps extends HTMLAttributes<HTMLDivElem
  * @param props - editor binding, editability, and div passthroughs.
  * @returns the resident contenteditable div.
  */
-export function ComposerContentEditable({ editor, editable, ...rest }: ComposerContentEditableProps): ReactNode {
+export function ComposerContentEditable({
+  editor,
+  editable,
+  ...rest
+}: ComposerContentEditableProps): ReactNode {
   const ref = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (editor === null || el === null) return
     editor.setRootElement(el)
-    return () => { editor.setRootElement(null) }
+    return () => {
+      editor.setRootElement(null)
+    }
   }, [editor])
   useLayoutEffect(() => {
     if (editor !== null) editor.setEditable(editable)

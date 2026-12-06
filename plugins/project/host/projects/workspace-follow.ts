@@ -61,7 +61,10 @@ export interface FollowRegistryFace {
  */
 export interface WorktreeCascadeFace {
   /** `git worktree remove <path>`（非 force）执行面——cwd = 项目主检出。 */
-  removeWorktree(input: { readonly cwd: string; readonly path: string }): Promise<unknown>
+  removeWorktree(input: {
+    readonly cwd: string
+    readonly path: string
+  }): Promise<unknown>
   /** 目录在场探测缝（缺省 existsSync——测试注入桩）。 */
   pathPresent?(wsPath: string): boolean
   /** 客户端提示上报缝（worktreeNotifications 等价——失败/跳过提示）。 */
@@ -81,7 +84,9 @@ export interface WorktreeCascadeFace {
  * kind=main → 主检出（归 core/main 行径，零级联）；undefined = 非 git / 不在清单。
  */
 export interface WorktreePathResolverFace {
-  resolve(wsPath: string): Promise<
+  resolve(
+    wsPath: string,
+  ): Promise<
     | { readonly kind: 'worktree'; readonly projectRoot: string }
     | { readonly kind: 'main'; readonly projectRoot: string }
     | undefined
@@ -116,12 +121,16 @@ export interface WorkspaceFollowDeps {
    * worktree 路径反查面惰性现查闭包（bug 7cffdf64——每个消费点调用期求值，禁 memoize；
    * 缺席 = 识别判据缺位 → warn 留痕，不再静默）。
    */
-  readonly worktreePathResolver?: (() => WorktreePathResolverFace | undefined) | undefined
+  readonly worktreePathResolver?:
+    | (() => WorktreePathResolverFace | undefined)
+    | undefined
   /**
    * 会话空闲探针惰性现查闭包（守卫②「非空闲」口径——每个消费点调用期求值，禁 memoize；
    * 缺席/劣形 = undefined → 挂账集非空时保守视为非空闲、跳过删除并留痕）。
    */
-  readonly sessionIdleProbe?: (() => SessionIdleProbeFace | undefined) | undefined
+  readonly sessionIdleProbe?:
+    | (() => SessionIdleProbeFace | undefined)
+    | undefined
 }
 
 /**
@@ -170,28 +179,39 @@ export interface RenameFollowState {
 }
 
 export function createRenameFollowState(): RenameFollowState {
-  return { titles: new Map(), paths: new Map(), sessions: new Map(), primed: false }
+  return {
+    titles: new Map(),
+    paths: new Map(),
+    sessions: new Map(),
+    primed: false,
+  }
 }
 
 /**
  * 快照基线落定（订阅建立时 registry.list() 全量）——registry 缺席/读失败 fail-soft
  * （warn 留痕、快照留空）；无论成败基线终态落定（primed 翻 true，put 处置放行）。
  */
-export async function primeRenameSnapshot(deps: WorkspaceFollowDeps, state: RenameFollowState): Promise<void> {
+export async function primeRenameSnapshot(
+  deps: WorkspaceFollowDeps,
+  state: RenameFollowState,
+): Promise<void> {
   try {
     const registry = deps.registry?.()
     if (registry === undefined) {
       emitDiagOrFallback(deps.onDiag, {
         level: 'warn',
         event: 'workspace-follow-snapshot-absent',
-        message: 'registry face 缺席——改名快照基线留空（回写双门仅剩 projects.name 门）',
+        message:
+          'registry face 缺席——改名快照基线留空（回写双门仅剩 projects.name 门）',
       })
       return
     }
     for (const entry of await registry.list()) {
       state.titles.set(entry.workspaceId, entry.title)
-      if (typeof entry.wsPath === 'string' && entry.wsPath !== '') state.paths.set(entry.workspaceId, entry.wsPath)
-      if (entry.sessionIds !== undefined) state.sessions.set(entry.workspaceId, entry.sessionIds)
+      if (typeof entry.wsPath === 'string' && entry.wsPath !== '')
+        state.paths.set(entry.workspaceId, entry.wsPath)
+      if (entry.sessionIds !== undefined)
+        state.sessions.set(entry.workspaceId, entry.sessionIds)
     }
   } catch (cause) {
     emitDiagOrFallback(deps.onDiag, {
@@ -205,7 +225,9 @@ export async function primeRenameSnapshot(deps: WorkspaceFollowDeps, state: Rena
 }
 
 /** 过滤谓词（官方 feed.js:83 同款——domain==='workspace' 且 table!==''）。 */
-export function shouldFollowWorkspaceChange(event: DomainChangedEvent): boolean {
+export function shouldFollowWorkspaceChange(
+  event: DomainChangedEvent,
+): boolean {
   return event.domain === 'workspace' && event.table !== ''
 }
 
@@ -231,7 +253,11 @@ export async function handleWorkspaceChanged(
  * deleted 处置（单一路径——自有 repo 分表径）：行不在 = 已收敛不抛错（B13）；善后动作
  * 抛错 fail-soft（B12）不阻断官方操作。
  */
-async function followWorkspaceDeleted(deps: WorkspaceFollowDeps, workspaceId: string, rename?: RenameFollowState | undefined): Promise<void> {
+async function followWorkspaceDeleted(
+  deps: WorkspaceFollowDeps,
+  workspaceId: string,
+  rename?: RenameFollowState | undefined,
+): Promise<void> {
   try {
     const main = deps.workspaces.getMainByWorkspaceId(workspaceId)
     if (main !== undefined) {
@@ -276,7 +302,11 @@ async function followWorktreeByPath(
 ): Promise<void> {
   const wsPath = rename?.paths.get(workspaceId)
   const resolver = deps.worktreePathResolver?.()
-  if (wsPath === undefined || resolver === undefined || typeof resolver.resolve !== 'function') {
+  if (
+    wsPath === undefined ||
+    resolver === undefined ||
+    typeof resolver.resolve !== 'function'
+  ) {
     emitDiagOrFallback(deps.onDiag, {
       level: 'warn',
       event: 'workspace-follow-delete-unresolved',
@@ -294,7 +324,12 @@ async function followWorktreeByPath(
     return
   }
   if (resolution.kind === 'main') return // 主检出——归 core/main 行径，零级联零 warn
-  await cascadeWorktree(deps, wsPath, resolution.projectRoot, rename?.sessions.get(workspaceId) ?? [])
+  await cascadeWorktree(
+    deps,
+    wsPath,
+    resolution.projectRoot,
+    rename?.sessions.get(workspaceId) ?? [],
+  )
 }
 
 /**
@@ -305,9 +340,14 @@ async function followWorktreeByPath(
 async function boundSessionsIdleVerdict(
   deps: WorkspaceFollowDeps,
   sessionIds: readonly string[],
-): Promise<{ verdict: 'idle' | 'active' | 'unknown'; cause?: string; probes?: string }> {
+): Promise<{
+  verdict: 'idle' | 'active' | 'unknown'
+  cause?: string
+  probes?: string
+}> {
   const probe = deps.sessionIdleProbe?.()
-  if (probe === undefined || typeof probe.hasEvents !== 'function') return { verdict: 'unknown', cause: 'probe-face-absent' }
+  if (probe === undefined || typeof probe.hasEvents !== 'function')
+    return { verdict: 'unknown', cause: 'probe-face-absent' }
   let sawActive = false
   const probes: string[] = []
   for (const sessionId of sessionIds) {
@@ -315,10 +355,21 @@ async function boundSessionsIdleVerdict(
     try {
       has = await probe.hasEvents(sessionId)
     } catch (cause) {
-      return { verdict: 'unknown', cause: `read-failed:${String(cause)}`, probes: probes.join(',') }
+      return {
+        verdict: 'unknown',
+        cause: `read-failed:${String(cause)}`,
+        probes: probes.join(','),
+      }
     }
-    probes.push(`${sessionId}=${has === undefined ? 'unknown' : has ? 'events' : 'empty'}`)
-    if (has === undefined) return { verdict: 'unknown', cause: `probe-undefined:${sessionId}`, probes: probes.join(',') }
+    probes.push(
+      `${sessionId}=${has === undefined ? 'unknown' : has ? 'events' : 'empty'}`,
+    )
+    if (has === undefined)
+      return {
+        verdict: 'unknown',
+        cause: `probe-undefined:${sessionId}`,
+        probes: probes.join(','),
+      }
     if (has) sawActive = true
   }
   return { verdict: sawActive ? 'active' : 'idle', probes: probes.join(',') }
@@ -365,14 +416,19 @@ async function cascadeWorktree(
     return
   }
   if (boundSessions.length > 0) {
-    const { verdict, cause, probes } = await boundSessionsIdleVerdict(deps, boundSessions)
+    const { verdict, cause, probes } = await boundSessionsIdleVerdict(
+      deps,
+      boundSessions,
+    )
     if (verdict !== 'idle') {
       // 守卫②（非空闲口径）：存在非空闲会话，或状态不可证（保守视为非空闲）→
       // 跳过删除、目录保留、提示；仅空会话（官方自动创建的 header-only 会话）放行级联
       const unknown = verdict === 'unknown'
       emitDiagOrFallback(deps.onDiag, {
         level: 'warn',
-        event: unknown ? 'workspace-follow-worktree-session-state-unknown' : 'workspace-follow-worktree-live-session',
+        event: unknown
+          ? 'workspace-follow-worktree-session-state-unknown'
+          : 'workspace-follow-worktree-live-session',
         message: unknown
           ? `worktree 会话空闲状态不可证（空闲探针缺席/读失败，保守视为非空闲；cause=${cause ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`
           : `worktree 有非空闲会话（${boundSessions.length} 席：${probes ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`,
@@ -465,7 +521,10 @@ async function followWorkspacePut(
 
 /** cordis ctx 事件订阅窄面（host-side.ts:178-186 ctx.on 用法先例同径）。 */
 interface FollowCtxFace {
-  readonly on?: (event: string, handler: (change: unknown) => unknown) => unknown
+  readonly on?: (
+    event: string,
+    handler: (change: unknown) => unknown,
+  ) => unknown
 }
 
 /**

@@ -34,15 +34,25 @@ export const spawnGitWorktreePorcelain: GitPorcelainRunner = (cwd) => {
   })
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) {
-    throw new Error(`git worktree list --porcelain 退出码 ${String(result.status)}：${(result.stderr ?? '').trim()}`)
+    throw new Error(
+      `git worktree list --porcelain 退出码 ${String(result.status)}：${(result.stderr ?? '').trim()}`,
+    )
   }
   return result.stdout
 }
 
 /** porcelain 解析单源（空行分块；主检出行恒首条目；branch 保留原值 refs/heads/x——短名剥离归消费面） */
-export function parseWorktreePorcelain(output: string): WorktreePorcelainEntry[] {
+export function parseWorktreePorcelain(
+  output: string,
+): WorktreePorcelainEntry[] {
   const entries: WorktreePorcelainEntry[] = []
-  let current: { path: string; head: string; branch?: string; detached: boolean; bare: boolean } | null = null
+  let current: {
+    path: string
+    head: string
+    branch?: string
+    detached: boolean
+    bare: boolean
+  } | null = null
   const flush = () => {
     if (current) entries.push(current)
     current = null
@@ -81,7 +91,10 @@ export interface MainCheckoutResolution {
  * 主检出根归拢（单源入口）：现查 porcelain → 首条目即主根。git 探针抛错 / 清单为空
  * = fail-soft（root/entries 缺席 + reason 错误面，调用方留痕不静默）。
  */
-export function resolveMainCheckoutRoot(cwd: string, run: GitPorcelainRunner = spawnGitWorktreePorcelain): MainCheckoutResolution {
+export function resolveMainCheckoutRoot(
+  cwd: string,
+  run: GitPorcelainRunner = spawnGitWorktreePorcelain,
+): MainCheckoutResolution {
   let entries: WorktreePorcelainEntry[]
   try {
     entries = parseWorktreePorcelain(run(cwd))
@@ -89,12 +102,16 @@ export function resolveMainCheckoutRoot(cwd: string, run: GitPorcelainRunner = s
     const message = cause instanceof Error ? cause.message : String(cause)
     return { reason: `git porcelain 探针失败 fail-soft：${message}` }
   }
-  if (entries.length === 0) return { reason: 'porcelain 清单为空（非 git 检出）' }
+  if (entries.length === 0)
+    return { reason: 'porcelain 清单为空（非 git 检出）' }
   return { root: entries[0]!.path, entries }
 }
 
 /** 目录是否落本仓 worktree 清单任一条目子树内（拼写归一走 normalizeFsPath 单源） */
-export function isInWorktreeTree(entries: readonly WorktreePorcelainEntry[], dir: string): boolean {
+export function isInWorktreeTree(
+  entries: readonly WorktreePorcelainEntry[],
+  dir: string,
+): boolean {
   const dirKey = normalizeFsPath(dir)
   return entries.some((entry) => {
     const entryKey = normalizeFsPath(entry.path)
@@ -104,5 +121,7 @@ export function isInWorktreeTree(entries: readonly WorktreePorcelainEntry[], dir
 
 /** 主根拼写随调用方样本路径风格改写（project_key 拼写敏感——写读两侧键全等，task-loop 1.5 同径） */
 export function matchPathSpelling(sample: string, path: string): string {
-  return sample.includes('\\') ? path.replaceAll('/', '\\') : path.replaceAll('\\', '/')
+  return sample.includes('\\')
+    ? path.replaceAll('/', '\\')
+    : path.replaceAll('\\', '/')
 }

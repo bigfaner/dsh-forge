@@ -18,12 +18,16 @@ interface DshForgeAddProjectFlowGlobal {
 
 /** 读流程宿主句柄（缺席 = undefined——fail-soft 判据） */
 export function addProjectFlowHandle(): AddProjectFlowHandle | undefined {
-  return (globalThis as DshForgeAddProjectFlowGlobal).__DSH_FORGE_ADD_PROJECT_FLOW__
+  return (globalThis as DshForgeAddProjectFlowGlobal)
+    .__DSH_FORGE_ADD_PROJECT_FLOW__
 }
 
 /** 发布/撤销流程宿主句柄（宿主 mount/unmount 期调用；undefined = 撤销） */
-export function publishAddProjectFlow(handle: AddProjectFlowHandle | undefined): void {
-  ;(globalThis as DshForgeAddProjectFlowGlobal).__DSH_FORGE_ADD_PROJECT_FLOW__ = handle
+export function publishAddProjectFlow(
+  handle: AddProjectFlowHandle | undefined,
+): void {
+  ;(globalThis as DshForgeAddProjectFlowGlobal).__DSH_FORGE_ADD_PROJECT_FLOW__ =
+    handle
 }
 
 /**

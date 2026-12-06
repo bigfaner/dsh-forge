@@ -8,17 +8,17 @@
 
 /** 方法族结构化拒绝载荷（typed unavailable——code 封闭码集、message 前置修单源 pin） */
 export interface RemoteMethodError {
-  readonly code: string;
-  readonly message: string;
+  readonly code: string
+  readonly message: string
 }
 
 /** 快照方法族返回基型：ok 携聚合 DTO / error 携 typed unavailable（诚实降级非抛错折叠） */
 export type Result<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: RemoteMethodError };
+  | { readonly ok: false; readonly error: RemoteMethodError }
 
 /** follow 流帧信封：seq 自 baseline 帧起单调递增，snapshot 恒全量快照（增量 = 变化才发帧） */
 export interface Envelope<T> {
-  readonly seq: number;
-  readonly snapshot: T;
+  readonly seq: number
+  readonly snapshot: T
 }

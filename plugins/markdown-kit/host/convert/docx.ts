@@ -23,14 +23,17 @@ interface MammothLike {
     },
   ): Promise<{ value: string; messages?: { message?: string }[] }>
   images: {
-    imgElement(convert: (image: MammothImage) => Promise<{ src: string }>): unknown
+    imgElement(
+      convert: (image: MammothImage) => Promise<{ src: string }>,
+    ): unknown
   }
 }
 
 // CJS 互操作鲁棒形态：mammoth 为 CJS 包——esbuild bundle（esm）与 vite/ Node 直载的
 // default 形态不同（bundle 态 default=module.exports、部分加载器 default 缺名）；
 // namespace + default 兜底双态收敛，加载器差异不再外溢到消费面。
-const mammothLike = ((mammothModule as { default?: unknown }).default ?? mammothModule) as unknown as MammothLike
+const mammothLike = ((mammothModule as { default?: unknown }).default ??
+  mammothModule) as unknown as MammothLike
 
 /** content-type → 图片扩展名（assets 命名面；未知类型归 .png 兜底——mammoth 侧原样字节） */
 function extOfContentType(contentType: string | undefined): string {
@@ -45,7 +48,10 @@ function extOfContentType(contentType: string | undefined): string {
     'image/x-emf': 'emf',
     'image/x-wmf': 'wmf',
   }
-  const ext = contentType === undefined ? undefined : map[contentType.split(';')[0]!.trim().toLowerCase()]
+  const ext =
+    contentType === undefined
+      ? undefined
+      : map[contentType.split(';')[0]!.trim().toLowerCase()]
   return ext ?? 'png'
 }
 
@@ -65,17 +71,28 @@ export interface DocxConvertOutcome {
 }
 
 /** docx buffer → markdown（typed error：引擎异常 → ERR_CONVERT_ENGINE，不裸抛） */
-export async function convertDocxToMarkdown(buffer: Buffer, options: DocxConvertOptions): Promise<DocxConvertOutcome> {
+export async function convertDocxToMarkdown(
+  buffer: Buffer,
+  options: DocxConvertOptions,
+): Promise<DocxConvertOutcome> {
   let imagesHandled = 0
   const imgElement = mammothLike.images.imgElement(async (image) => {
     imagesHandled += 1
     if (options.images === 'discard') return { src: '' }
-    const src = options.writeAsset ? options.writeAsset(await image.read(), extOfContentType(image.contentType)) : ''
+    const src = options.writeAsset
+      ? options.writeAsset(
+          await image.read(),
+          extOfContentType(image.contentType),
+        )
+      : ''
     return { src }
   })
   let result: { value: string }
   try {
-    result = await mammothLike.convertToMarkdown({ buffer }, { convertImage: imgElement })
+    result = await mammothLike.convertToMarkdown(
+      { buffer },
+      { convertImage: imgElement },
+    )
   } catch (e) {
     if (isConvertDocumentError(e)) throw e
     throw new ConvertDocumentError(
@@ -86,9 +103,12 @@ export async function convertDocxToMarkdown(buffer: Buffer, options: DocxConvert
   let markdown = result.value
   // assets 引用归一：mammoth markdown 出面对 URL 内标点做反斜杠转义（assets/image\-1\.png）
   // ——引用路径去转义还原为可解析相对路径（assets/image-1.png）。
-  markdown = markdown.replace(/(!\[[^\]]*\]\()((?:[^()\\]|\\.)+)\)/g, (_m, head: string, url: string) => {
-    return `${head}${url.replace(/\\([.\\\-()#[\]!_*{}>+"'])/g, '$1')})`
-  })
+  markdown = markdown.replace(
+    /(!\[[^\]]*\]\()((?:[^()\\]|\\.)+)\)/g,
+    (_m, head: string, url: string) => {
+      return `${head}${url.replace(/\\([.\\\-()#[\]!_*{}>+"'])/g, '$1')})`
+    },
+  )
   if (options.images === 'discard') {
     // 丢弃策略：剥除空图引用（src 恒空产物），零图片痕迹零落盘
     markdown = markdown.replace(/!\[[^\]]*\]\(\s*\)/g, '')

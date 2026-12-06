@@ -52,13 +52,18 @@ function request(overrides: { query?: string; quoted?: boolean } = {}) {
 
 describe('clipboardText（@[摘要](bug:<bugId>) 投影）', () => {
   it('输出 @[摘要](bug:<bugId>) 形式', () => {
-    expect(clipboardTextOf('修复双开对话框', 'b-42')).toBe('@[修复双开对话框](bug:b-42)')
+    expect(clipboardTextOf('修复双开对话框', 'b-42')).toBe(
+      '@[修复双开对话框](bug:b-42)',
+    )
   })
 })
 
 describe('serializeBugCard（<bug bugId> 结构化字段块——与提案示例逐字段一致）', () => {
   it('全字段卡：summary/bugStatus/errorType/bugDesc/triggerDesc/expected/actual/suspected 逐行', () => {
-    const bug = card({ errorType: 'concurrency', suspected: 'src/flows/add-project/browser-actions.ts:120' })
+    const bug = card({
+      errorType: 'concurrency',
+      suspected: 'src/flows/add-project/browser-actions.ts:120',
+    })
     expect(serializeBugCard(bug)).toBe(
       [
         '<bug bugId="b-42">',
@@ -89,18 +94,31 @@ describe('serializeBugCard（<bug bugId> 结构化字段块——与提案示例
 })
 
 describe('filterBugsByScope（状态口径纯过滤）', () => {
-  const bugs = [card({ bugId: 'a', bugStatus: 'open' }), card({ bugId: 'b', bugStatus: 'fixed' }), card({ bugId: 'c', bugStatus: 'unresolved' })]
+  const bugs = [
+    card({ bugId: 'a', bugStatus: 'open' }),
+    card({ bugId: 'b', bugStatus: 'fixed' }),
+    card({ bugId: 'c', bugStatus: 'unresolved' }),
+  ]
 
   it("all = 三态全列；'fixed' = 仅该状态子集", () => {
-    expect(filterBugsByScope(bugs, 'all').map((b) => b.bugId)).toEqual(['a', 'b', 'c'])
+    expect(filterBugsByScope(bugs, 'all').map((b) => b.bugId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ])
     expect(filterBugsByScope(bugs, 'fixed').map((b) => b.bugId)).toEqual(['b'])
-    expect(filterBugsByScope(bugs, 'unresolved').map((b) => b.bugId)).toEqual(['c'])
+    expect(filterBugsByScope(bugs, 'unresolved').map((b) => b.bugId)).toEqual([
+      'c',
+    ])
   })
 })
 
 describe('bugCandidates（候选行投影 + open 优先排序）', () => {
   it('投影四件套：name=bugId / label=summary / description=状态·错误类型 / hint=登记相对时间', () => {
-    const bug = card({ errorType: 'concurrency', createdAt: '2026-10-14T11:00:00.000Z' })
+    const bug = card({
+      errorType: 'concurrency',
+      createdAt: '2026-10-14T11:00:00.000Z',
+    })
     const rows = bugCandidates([bug], { statusScope: 'all', nowMs: NOW })
     expect(rows).toHaveLength(1)
     expect(at(rows, 0).name).toBe('b-42')
@@ -111,7 +129,11 @@ describe('bugCandidates（候选行投影 + open 优先排序）', () => {
 
   it('errorType 缺席：description 只含状态；open 优先排序（stable——组内保持原序）', () => {
     const rows = bugCandidates(
-      [card({ bugId: 'x', bugStatus: 'fixed' }), card({ bugId: 'y', bugStatus: 'open' }), card({ bugId: 'z', bugStatus: 'fixed' })],
+      [
+        card({ bugId: 'x', bugStatus: 'fixed' }),
+        card({ bugId: 'y', bugStatus: 'open' }),
+        card({ bugId: 'z', bugStatus: 'fixed' }),
+      ],
       { statusScope: 'all', nowMs: NOW },
     )
     expect(rows.map((r) => r.name)).toEqual(['y', 'x', 'z'])
@@ -120,7 +142,10 @@ describe('bugCandidates（候选行投影 + open 优先排序）', () => {
 
   it('statusScope 参与过滤：fixed 口径只剩 fixed 子集', () => {
     const rows = bugCandidates(
-      [card({ bugId: 'x', bugStatus: 'fixed' }), card({ bugId: 'y', bugStatus: 'open' })],
+      [
+        card({ bugId: 'x', bugStatus: 'fixed' }),
+        card({ bugId: 'y', bugStatus: 'open' }),
+      ],
       { statusScope: 'fixed', nowMs: NOW },
     )
     expect(rows.map((r) => r.name)).toEqual(['x'])
@@ -142,15 +167,32 @@ describe('relativeTime（登记相对时间）', () => {
 })
 
 describe('createBugReferenceSource（source 契约面——注入取数，零直连 RPC）', () => {
-  function deps(overrides: { listBugs?: ReturnType<typeof vi.fn>; projectId?: () => string | undefined } = {}) {
+  function deps(
+    overrides: {
+      listBugs?: ReturnType<typeof vi.fn>
+      projectId?: () => string | undefined
+    } = {},
+  ) {
     const listBugs =
       overrides.listBugs ??
-      vi.fn(() => Promise.resolve([card(), card({ bugId: 'b-7', summary: '旧 bug', bugStatus: 'fixed', createdAt: '2026-09-01T00:00:00.000Z' })]))
+      vi.fn(() =>
+        Promise.resolve([
+          card(),
+          card({
+            bugId: 'b-7',
+            summary: '旧 bug',
+            bugStatus: 'fixed',
+            createdAt: '2026-09-01T00:00:00.000Z',
+          }),
+        ]),
+      )
     return {
       listBugs,
       source: createBugReferenceSource({
         projectId: overrides.projectId ?? (() => 'proj-1'),
-        listBugs: listBugs as unknown as (q: unknown) => Promise<readonly BugCardSource[]>,
+        listBugs: listBugs as unknown as (
+          q: unknown,
+        ) => Promise<readonly BugCardSource[]>,
         now: () => NOW,
       }),
     }
@@ -159,7 +201,10 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   it('candidates：query 透传 search；all 口径不带 status；open 优先排序', async () => {
     const { listBugs, source } = deps()
     const rows = await source.candidates(SESSION, request({ query: '双开' }))
-    expect(listBugs).toHaveBeenCalledWith({ projectId: 'proj-1', search: '双开' })
+    expect(listBugs).toHaveBeenCalledWith({
+      projectId: 'proj-1',
+      search: '双开',
+    })
     expect(rows.map((r) => r.name)).toEqual(['b-42', 'b-7'])
   })
 
@@ -167,7 +212,10 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const { listBugs, source } = deps()
     source.setBugStatusScope('fixed')
     await source.candidates(SESSION, request())
-    expect(listBugs).toHaveBeenCalledWith({ projectId: 'proj-1', status: ['fixed'] })
+    expect(listBugs).toHaveBeenCalledWith({
+      projectId: 'proj-1',
+      status: ['fixed'],
+    })
   })
 
   it('quoted=true：空候选且不打 RPC（@" 引号路径态规避）', async () => {
@@ -179,20 +227,34 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
 
   it('projectId 未解析：空候选 fail-soft', async () => {
     const { listBugs } = deps({ projectId: () => undefined })
-    const source = createBugReferenceSource({ projectId: () => undefined, listBugs: listBugs as unknown as (q: unknown) => Promise<readonly BugCardSource[]>, now: () => NOW })
+    const source = createBugReferenceSource({
+      projectId: () => undefined,
+      listBugs: listBugs as unknown as (
+        q: unknown,
+      ) => Promise<readonly BugCardSource[]>,
+      now: () => NOW,
+    })
     await expect(source.candidates(SESSION, request())).resolves.toEqual([])
     expect(listBugs).not.toHaveBeenCalled()
   })
 
   it('listBugs 失败：空候选不抛（fail-soft，他组不受累）', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))) })
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))),
+    })
     await expect(source.candidates(SESSION, request())).resolves.toEqual([])
   })
 
   it('onPick：ReferenceInsert（source/ref=bug:<id>/label/clipboardText）且快照落缓存', async () => {
     const { source } = deps()
     const rows = await source.candidates(SESSION, request())
-    const outcome = source.onPick({ candidate: at(rows, 0), session: SESSION, position: 'inline', via: 'menu', action: 'pick' })
+    const outcome = source.onPick({
+      candidate: at(rows, 0),
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+    })
     expect(outcome).toMatchObject({
       insert: {
         source: 'bug',
@@ -216,7 +278,13 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   it('快照优先：pick 缓存的卡先于现查——listBugs 后来拒绝也 serialize 出全字段块', async () => {
     const { source } = deps({ listBugs: listBugsThenFail() })
     const rows = await source.candidates(SESSION, request())
-    source.onPick({ candidate: at(rows, 0), session: SESSION, position: 'inline', via: 'menu', action: 'pick' })
+    source.onPick({
+      candidate: at(rows, 0),
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+    })
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
     expect(block).toContain('<bug bugId="b-42">')
     expect(block).toContain('  summary: 修复后段一目录选取双开对话框')
@@ -224,7 +292,9 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   it('cacheBugSnapshot（bug 27ab222b）：外部插入径（按钮快速路径）直落全卡快照——serialize 命中全字段块，listBugs 拒绝也不落占位', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))) })
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))),
+    })
     source.cacheBugSnapshot(card())
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
     expect(block).toContain('<bug bugId="b-42">')
@@ -234,15 +304,25 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   it('cacheBugSnapshot 最小入参（仅 bugId+summary，bugDesc 缺席）不冒充全卡——serialize 照走现查/回退链', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.resolve([card()])) })
-    source.cacheBugSnapshot({ bugId: 'b-42', summary: '修复后段一目录选取双开对话框' })
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.resolve([card()])),
+    })
+    source.cacheBugSnapshot({
+      bugId: 'b-42',
+      summary: '修复后段一目录选取双开对话框',
+    })
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
     expect(block).toContain('  bugDesc: ')
   })
 
   it('seedSnapshots（bug 476b2d3d）：warm 预取全量台账种快照——还原 chip（无任何插入事件）serialize 恒命中全卡', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))) })
-    source.seedSnapshots([card(), card({ bugId: 'b-7', summary: '旧 bug', bugStatus: 'fixed' })])
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))),
+    })
+    source.seedSnapshots([
+      card(),
+      card({ bugId: 'b-7', summary: '旧 bug', bugStatus: 'fixed' }),
+    ])
     const block = await source.codec.serialize('bug:b-7', SIGNAL)
     expect(block).toContain('<bug bugId="b-7">')
     expect(block).toContain('  bugDesc: ')
@@ -250,7 +330,9 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   it('seedSnapshots 不覆盖既有快照（pick 的卡优先——种子只补缺席）', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))) })
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))),
+    })
     source.cacheBugSnapshot(card())
     source.seedSnapshots([card({ bugId: 'b-42', summary: '种子旧标题' })])
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
@@ -265,7 +347,9 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const source = createBugReferenceSource({
       projectId: () => undefined, // 无会话位 + 多项目：锚定与唯一项目兜底均落空
       projectIds: () => ['p-1', 'p-2'],
-      listBugs: listBugs as unknown as (q: unknown) => Promise<readonly BugCardSource[]>,
+      listBugs: listBugs as unknown as (
+        q: unknown,
+      ) => Promise<readonly BugCardSource[]>,
       now: () => NOW,
     })
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
@@ -279,10 +363,14 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const source = createBugReferenceSource({
       projectId: () => undefined,
       projectIds: () => ['p-1'],
-      listBugs: vi.fn(() => Promise.resolve([])) as unknown as (q: unknown) => Promise<readonly BugCardSource[]>,
+      listBugs: vi.fn(() => Promise.resolve([])) as unknown as (
+        q: unknown,
+      ) => Promise<readonly BugCardSource[]>,
       now: () => NOW,
     })
-    await expect(source.codec.serialize('bug:ghost', SIGNAL)).resolves.toBe('<bug bugId="ghost">\n  summary: （bug 详情不可用）\n</bug>')
+    await expect(source.codec.serialize('bug:ghost', SIGNAL)).resolves.toBe(
+      '<bug bugId="ghost">\n  summary: （bug 详情不可用）\n</bug>',
+    )
   })
 
   it('现查回退：无快照时 serialize 走 listBugs 命中', async () => {
@@ -294,29 +382,52 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   it('末级回退：两路都失败 serialize 出 id+摘要最小块且永不抛错（不阻断发送）', async () => {
-    const { source } = deps({ listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))) })
-    await expect(source.codec.serialize('bug:ghost', SIGNAL)).resolves.toBe('<bug bugId="ghost">\n  summary: （bug 详情不可用）\n</bug>')
+    const { source } = deps({
+      listBugs: vi.fn(() => Promise.reject(new Error('rpc down'))),
+    })
+    await expect(source.codec.serialize('bug:ghost', SIGNAL)).resolves.toBe(
+      '<bug bugId="ghost">\n  summary: （bug 详情不可用）\n</bug>',
+    )
   })
 
   it('clipboardText：快照摘要优先，无快照回退 bugId 充摘要，均不抛', async () => {
     const { source } = deps({ listBugs: listBugsThenFail() })
     const rows = await source.candidates(SESSION, request())
-    source.onPick({ candidate: at(rows, 0), session: SESSION, position: 'inline', via: 'menu', action: 'pick' })
-    expect(source.codec.clipboardText('bug:b-42')).toBe('@[修复后段一目录选取双开对话框](bug:b-42)')
+    source.onPick({
+      candidate: at(rows, 0),
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+    })
+    expect(source.codec.clipboardText('bug:b-42')).toBe(
+      '@[修复后段一目录选取双开对话框](bug:b-42)',
+    )
     expect(source.codec.clipboardText('bug:ghost')).toBe('@[ghost](bug:ghost)')
   })
 
   it('取数竞态守卫（bug 27ab222b）：旧查询慢返回作废——不出候选、不污染快照底，pick 仍落全卡', async () => {
     function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
       let resolve!: (v: T) => void
-      const promise = new Promise<T>((r) => { resolve = r })
+      const promise = new Promise<T>((r) => {
+        resolve = r
+      })
       return { promise, resolve }
     }
     const older = deferred<readonly BugCardSource[]>()
     const newer = deferred<readonly BugCardSource[]>()
     let call = 0
-    const listBugs = vi.fn((): Promise<readonly BugCardSource[]> => (++call === 1 ? older.promise : newer.promise))
-    const source = createBugReferenceSource({ projectId: () => 'p-1', listBugs: listBugs as unknown as (q: unknown) => Promise<readonly BugCardSource[]>, now: () => NOW })
+    const listBugs = vi.fn(
+      (): Promise<readonly BugCardSource[]> =>
+        ++call === 1 ? older.promise : newer.promise,
+    )
+    const source = createBugReferenceSource({
+      projectId: () => 'p-1',
+      listBugs: listBugs as unknown as (
+        q: unknown,
+      ) => Promise<readonly BugCardSource[]>,
+      now: () => NOW,
+    })
     const p1 = source.candidates(SESSION, request({ query: '双开' }))
     const p2 = source.candidates(SESSION, request({ query: '' }))
     newer.resolve([card()])
@@ -324,7 +435,13 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const [rows1, rows2] = await Promise.all([p1, p2])
     expect(rows1).toEqual([]) // 旧代作废——不渲染不落快照底
     expect(rows2.map((r) => r.name)).toEqual(['b-42'])
-    source.onPick({ candidate: at(rows2, 0), session: SESSION, position: 'inline', via: 'menu', action: 'pick' })
+    source.onPick({
+      candidate: at(rows2, 0),
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+    })
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
     expect(block).toContain('  bugDesc: ')
     expect(block).not.toContain('bug 详情不可用')
@@ -332,26 +449,48 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
 
   it('状态面包屑 crumb pick（action=drill）：切换状态口径并 handled', async () => {
     const { listBugs, source } = deps()
-    const outcome = source.onPick({ candidate: { name: 'scope:open', value: 'scope:open' }, session: SESSION, position: 'inline', via: 'menu', action: 'drill' })
+    const outcome = source.onPick({
+      candidate: { name: 'scope:open', value: 'scope:open' },
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'drill',
+    })
     expect(outcome).toBe('handled')
     await source.candidates(SESSION, request())
     // bug 2a284e9d 起零缓存现查后另发一次后台全量刷新（无 status 入参）——断言口径调用在列而非末次
-    expect(listBugs).toHaveBeenCalledWith({ projectId: 'proj-1', status: ['open'] })
+    expect(listBugs).toHaveBeenCalledWith({
+      projectId: 'proj-1',
+      status: ['open'],
+    })
   })
 
   it('header：状态面包屑五 crumb，当前口径标 current', () => {
     const { source } = deps()
     const crumbs = source.header?.(SESSION, { query: '', drilled: false })
-    expect(crumbs?.map((c) => c.value)).toEqual(['scope:all', 'scope:open', 'scope:fixed', 'scope:unresolved', 'scope:closed'])
+    expect(crumbs?.map((c) => c.value)).toEqual([
+      'scope:all',
+      'scope:open',
+      'scope:fixed',
+      'scope:unresolved',
+      'scope:closed',
+    ])
     expect(crumbs?.find((c) => c.current)?.value).toBe('scope:all')
   })
 })
 
 describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤，RPC 只做后台刷新）', () => {
   /** 永不决取数（模拟主进程拥塞——RPC 挂起候选也不得等待） */
-  const pendingListBugs = vi.fn(() => new Promise<readonly BugCardSource[]>(() => undefined)) as unknown as (q: unknown) => Promise<readonly BugCardSource[]>
+  const pendingListBugs = vi.fn(
+    () => new Promise<readonly BugCardSource[]>(() => undefined),
+  ) as unknown as (q: unknown) => Promise<readonly BugCardSource[]>
 
-  function localDeps(overrides: { listBugs?: unknown; extra?: Partial<Parameters<typeof createBugReferenceSource>[0]> } = {}) {
+  function localDeps(
+    overrides: {
+      listBugs?: unknown
+      extra?: Partial<Parameters<typeof createBugReferenceSource>[0]>
+    } = {},
+  ) {
     const listBugs = overrides.listBugs ?? pendingListBugs
     const source = createBugReferenceSource({
       projectId: () => 'proj-1',
@@ -364,7 +503,15 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
 
   it('seedLedger 种底后 candidates 即时返回本地候选（listBugs 在途也出结果）', async () => {
     const { listBugs, source } = localDeps()
-    source.seedLedger('proj-1', [card(), card({ bugId: 'b-7', summary: '旧 bug', bugStatus: 'fixed', createdAt: '2026-09-01T00:00:00.000Z' })])
+    source.seedLedger('proj-1', [
+      card(),
+      card({
+        bugId: 'b-7',
+        summary: '旧 bug',
+        bugStatus: 'fixed',
+        createdAt: '2026-09-01T00:00:00.000Z',
+      }),
+    ])
     const rows = await source.candidates(SESSION, request())
     expect(rows.map((r) => r.name)).toEqual(['b-42', 'b-7'])
     expect(listBugs).toHaveBeenCalledWith({ projectId: 'proj-1' }) // 后台刷新 = 全量口径（无 search/status）
@@ -372,18 +519,37 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
 
   it('本地关键词过滤：summary/bugDesc 大小写不敏感子串（六文本字段面）', async () => {
     const { source } = localDeps()
-    source.seedLedger('proj-1', [card(), card({ bugId: 'b-9', summary: 'unrelated', bugDesc: 'Race condition in picker', bugStatus: 'open' })])
+    source.seedLedger('proj-1', [
+      card(),
+      card({
+        bugId: 'b-9',
+        summary: 'unrelated',
+        bugDesc: 'Race condition in picker',
+        bugStatus: 'open',
+      }),
+    ])
     const hit = await source.candidates(SESSION, request({ query: '双开' }))
     expect(hit.map((r) => r.name)).toEqual(['b-42'])
     const hitEn = await source.candidates(SESSION, request({ query: 'race' }))
     expect(hitEn.map((r) => r.name)).toEqual(['b-9'])
-    const miss = await source.candidates(SESSION, request({ query: '不存在的关键词' }))
+    const miss = await source.candidates(
+      SESSION,
+      request({ query: '不存在的关键词' }),
+    )
     expect(miss).toEqual([])
   })
 
   it('状态口径本地过滤：fixed 口径只出 fixed 子集（缓存面不过 RPC）', async () => {
     const { source } = localDeps()
-    source.seedLedger('proj-1', [card(), card({ bugId: 'b-7', summary: '旧 bug', bugStatus: 'fixed', createdAt: '2026-09-01T00:00:00.000Z' })])
+    source.seedLedger('proj-1', [
+      card(),
+      card({
+        bugId: 'b-7',
+        summary: '旧 bug',
+        bugStatus: 'fixed',
+        createdAt: '2026-09-01T00:00:00.000Z',
+      }),
+    ])
     source.setBugStatusScope('fixed')
     const rows = await source.candidates(SESSION, request())
     expect(rows.map((r) => r.name)).toEqual(['b-7'])
@@ -391,10 +557,15 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
 
   it('后台刷新入缓存：刷新 resolve 后下一次 candidates 用上新台账（含新增行）', async () => {
     let rows: readonly BugCardSource[] = [card()]
-    const { source } = localDeps({ listBugs: vi.fn(() => Promise.resolve(rows)) })
+    const { source } = localDeps({
+      listBugs: vi.fn(() => Promise.resolve(rows)),
+    })
     source.seedLedger('proj-1', [card()])
     await source.candidates(SESSION, request()) // 触发后台刷新（取到旧表）
-    rows = [card(), card({ bugId: 'b-new', summary: '新增 bug', bugStatus: 'open' })]
+    rows = [
+      card(),
+      card({ bugId: 'b-new', summary: '新增 bug', bugStatus: 'open' }),
+    ]
     await source.candidates(SESSION, request()) // 触发第二轮刷新（取到新表并入缓存）
     await Promise.resolve()
     const next = await source.candidates(SESSION, request())
@@ -402,17 +573,28 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
   })
 
   it('零缓存回退现查：无 seedLedger 时仍等待 RPC（原语义）', async () => {
-    const { source } = localDeps({ listBugs: vi.fn(() => Promise.resolve([card()])) })
+    const { source } = localDeps({
+      listBugs: vi.fn(() => Promise.resolve([card()])),
+    })
     const rows = await source.candidates(SESSION, request({ query: '双开' }))
     expect(rows.map((r) => r.name)).toEqual(['b-42'])
   })
 
   it('慢取数诊断：超阈值的候选取数落 onDiag（事件/时长在场）', async () => {
     const diags: { event: string; durationMs: number }[] = []
-    const slow = vi.fn(() => new Promise<readonly BugCardSource[]>((r) => setTimeout(() => r([card()]), 30)))
+    const slow = vi.fn(
+      () =>
+        new Promise<readonly BugCardSource[]>((r) =>
+          setTimeout(() => r([card()]), 30),
+        ),
+    )
     const { source } = localDeps({
       listBugs: slow,
-      extra: { now: () => Date.now(), slowRpcMs: 1, onDiag: (d) => diags.push({ event: d.event, durationMs: d.durationMs }) },
+      extra: {
+        now: () => Date.now(),
+        slowRpcMs: 1,
+        onDiag: (d) => diags.push({ event: d.event, durationMs: d.durationMs }),
+      },
     })
     await source.candidates(SESSION, request())
     expect(diags.length).toBeGreaterThanOrEqual(1)
@@ -424,7 +606,11 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
     const diags: unknown[] = []
     const { source } = localDeps({
       listBugs: vi.fn(() => Promise.resolve([card()])),
-      extra: { now: () => Date.now(), slowRpcMs: 60_000, onDiag: (d) => diags.push(d) },
+      extra: {
+        now: () => Date.now(),
+        slowRpcMs: 60_000,
+        onDiag: (d) => diags.push(d),
+      },
     })
     await source.candidates(SESSION, request())
     expect(diags).toEqual([])
@@ -433,21 +619,40 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
 
 describe('bugReferenceInsertOf（chip 构造单一事实源——composer-bug-reference 1.4 快速路径）', () => {
   it('产出 = @ pick insert 同构（同 source/ref/label/clipboardText 路由）', () => {
-    expect(bugReferenceInsertOf({ bugId: 'b-42', summary: '修复后段一目录选取双开对话框' }, 'dswf-bug')).toEqual({
+    expect(
+      bugReferenceInsertOf(
+        { bugId: 'b-42', summary: '修复后段一目录选取双开对话框' },
+        'dswf-bug',
+      ),
+    ).toEqual({
       source: 'dswf-bug',
       ref: 'bug:b-42',
       label: '修复后段一目录选取双开对话框',
       clipboardText: '@[修复后段一目录选取双开对话框](bug:b-42)',
     })
-    expect(bugReferenceInsertOf({ bugId: 'b-1', summary: 's' })).toMatchObject({ source: 'bug' })
+    expect(bugReferenceInsertOf({ bugId: 'b-1', summary: 's' })).toMatchObject({
+      source: 'bug',
+    })
   })
 
   it('@ 菜单 pick 产物经同一路径（onPick insert ≡ bugReferenceInsertOf 输出）', async () => {
-    const source = createBugReferenceSource({ projectId: () => 'proj-1', listBugs: () => Promise.resolve([card()]) })
+    const source = createBugReferenceSource({
+      projectId: () => 'proj-1',
+      listBugs: () => Promise.resolve([card()]),
+    })
     const rows = await source.candidates(SESSION, request())
-    const outcome = source.onPick({ candidate: at(rows, 0), session: SESSION, position: 'inline', via: 'menu', action: 'pick' })
+    const outcome = source.onPick({
+      candidate: at(rows, 0),
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+    })
     expect(outcome).toEqual({
-      insert: bugReferenceInsertOf({ bugId: 'b-42', summary: '修复后段一目录选取双开对话框' }, source.name),
+      insert: bugReferenceInsertOf(
+        { bugId: 'b-42', summary: '修复后段一目录选取双开对话框' },
+        source.name,
+      ),
     })
   })
 })
@@ -478,11 +683,18 @@ describe('pendingBugChipRestores（bug 4b34e5d8——纯文本草稿中未 chip 
 
   it('多命中全报；形状非法的 occurrence 项不参与覆盖（防御不外溢）', () => {
     const draft = '@[a](bug:bg-1) 中 @[b](bug:bg-2)'
-    const spans = pendingBugChipRestores({ draft, occurrences: [{ nonsense: true }, 'x', null] })
+    const spans = pendingBugChipRestores({
+      draft,
+      occurrences: [{ nonsense: true }, 'x', null],
+    })
     expect(spans.map((s) => s.bugId)).toEqual(['bg-1', 'bg-2'])
   })
 
   it('非 bug 引用 / bug: 空 id 不命中', () => {
-    expect(pendingBugChipRestores({ draft: '@[a](dsh-session:s1) @[b](bug:) @[c](file:x)' })).toEqual([])
+    expect(
+      pendingBugChipRestores({
+        draft: '@[a](dsh-session:s1) @[b](bug:) @[c](file:x)',
+      }),
+    ).toEqual([])
   })
 })

@@ -2,7 +2,11 @@
 // plugin-project 1.6 随本体 git mv 迁入 lib/path（packages/path-key 退役待删）。
 // 变体矩阵 = 两消费方共同承诺：同一拼写变体在 core 命中既有行 ⟺ 在 knowledge 命中绑定行。
 import { describe, expect, it, vi } from 'vitest'
-import { normalizeDirPath, normalizeDirSpelling, normalizeFsPath } from './path-key.js'
+import {
+  normalizeDirPath,
+  normalizeDirSpelling,
+  normalizeFsPath,
+} from './path-key.js'
 
 describe('normalizeFsPath（比对归一键）', () => {
   it('反斜杠 → 正斜杠 + 去尾分隔符（含重复）——平台无关基线', () => {
@@ -32,11 +36,19 @@ describe('normalizeFsPath（比对归一键）', () => {
     try {
       // 模拟浏览器：process 缺席 + Windows UA
       ;(globalThis as { process?: unknown }).process = undefined
-      vi.stubGlobal('navigator', { platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
+      vi.stubGlobal('navigator', {
+        platform: 'Win32',
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      })
       expect(normalizeFsPath('C:\\WS\\Demo')).toBe('c:/ws/demo')
-      expect(normalizeFsPath('Z:\\Learn\\Test-01')).toBe(normalizeFsPath('z:\\learn\\TEST-01\\'))
+      expect(normalizeFsPath('Z:\\Learn\\Test-01')).toBe(
+        normalizeFsPath('z:\\learn\\TEST-01\\'),
+      )
       // 非 Windows UA → 大小写敏感
-      vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh)' })
+      vi.stubGlobal('navigator', {
+        platform: 'MacIntel',
+        userAgent: 'Mozilla/5.0 (Macintosh)',
+      })
       expect(normalizeFsPath('/WS/Demo')).toBe('/WS/Demo')
     } finally {
       vi.unstubAllGlobals()
@@ -60,6 +72,8 @@ describe('normalize 单源收敛（同则一份实现——web/core 两口径语
     expect(normalizeDirPath('/Users/panda/proj//')).toBe('/Users/panda/proj')
     expect(normalizeDirPath('/home/p/a\\b')).toBe('/home/p/a\\b') // POSIX 文件名可含 `\`，不重写
     // 两口径共享同一 Windows 面实现（单源自证）
-    expect(normalizeDirPath('C:\\a\\b\\')).toBe(normalizeDirSpelling('C:\\a\\b\\'))
+    expect(normalizeDirPath('C:\\a\\b\\')).toBe(
+      normalizeDirSpelling('C:\\a\\b\\'),
+    )
   })
 })

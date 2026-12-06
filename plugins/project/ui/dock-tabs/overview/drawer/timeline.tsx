@@ -7,9 +7,21 @@
 import { Fragment, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
-import { type SessionTaskLinkCard, type TaskDetail, type TaskRecordEntry, type TaskRecordVerb } from '@dsh-forge/lib-api/dto/forge'
+import {
+  type SessionTaskLinkCard,
+  type TaskDetail,
+  type TaskRecordEntry,
+  type TaskRecordVerb,
+} from '@dsh-forge/lib-api/dto/forge'
 import { isoTimeLabelZh } from '../../../components.js'
-import { evalScoreOf, gateSummary, prereqFullName, sessionTitleOfOrId, taskKeyLabel, varsText } from './detail-model.js'
+import {
+  evalScoreOf,
+  gateSummary,
+  prereqFullName,
+  sessionTitleOfOrId,
+  taskKeyLabel,
+  varsText,
+} from './detail-model.js'
 import { CollapsibleText, Fold } from './collapsible-text.js'
 import { templateFamilyOf } from './type-templates/index.js'
 
@@ -28,7 +40,10 @@ export const TASK_VERB_KIND: Readonly<Record<TaskRecordVerb, string>> = {
 }
 
 /** verb 标签（七值穷尽；eval 族 submit → 「评估」——呈现路由非词汇变更） */
-export function recordVerbLabel(verb: TaskRecordVerb, taskType: string): string {
+export function recordVerbLabel(
+  verb: TaskRecordVerb,
+  taskType: string,
+): string {
   if (verb === 'submit' && templateFamilyOf(taskType) === 'eval') return '评估'
   switch (verb) {
     case 'add':
@@ -53,9 +68,23 @@ export function recordVerbLabel(verb: TaskRecordVerb, taskType: string): string 
 /** 现状条条目（五型条件投影——渲染序 = 投影序） */
 export type NowBarItem =
   | { readonly kind: 'blocked'; readonly reason: string }
-  | { readonly kind: 'prereqs'; readonly items: readonly { readonly key: string; readonly slug: string; readonly statusZh: string }[] }
-  | { readonly kind: 'sessions'; readonly items: readonly SessionTaskLinkCard[] }
-  | { readonly kind: 'score'; readonly score: string; readonly severity: string }
+  | {
+      readonly kind: 'prereqs'
+      readonly items: readonly {
+        readonly key: string
+        readonly slug: string
+        readonly statusZh: string
+      }[]
+    }
+  | {
+      readonly kind: 'sessions'
+      readonly items: readonly SessionTaskLinkCard[]
+    }
+  | {
+      readonly kind: 'score'
+      readonly score: string
+      readonly severity: string
+    }
 
 /** 现状条条目投影（五型条件：blocked / 前置[键+状态] / 挂接 pill 分型 /
  *  得分+严重度[eval 族——vars.score 自由文本承载]） */
@@ -99,7 +128,8 @@ function SessionPill({
   readonly sessionTitleOf?: (sessionId: string) => string | undefined
 }): ReactNode {
   const label = `${session.source === 'link' ? '派发' : '执行'}⟞ ${sessionTitleOfOrId(sessionTitleOf, session.sessionId)}`
-  if (onOpenSession === undefined) return <span className="dswf-td-sess">{label}</span>
+  if (onOpenSession === undefined)
+    return <span className="dswf-td-sess">{label}</span>
   return (
     // D30：原生 title 退役——官方 Tooltip（portal 逃逸弹窗滚动容器/层叠上下文）
     <Tooltip label="跳转会话" portal>
@@ -149,8 +179,18 @@ export function TimelineNow({
                 {/* S3 前置编号化：只显编号（状态括注），悬停 Tooltip 补 {编号} {title} 全名 */}
                 前置{' '}
                 {item.items.map((p) => (
-                  <Tooltip key={`${p.slug}/${p.key}`} label={prereqFullName(taskTitleOf, { slug: p.slug, localId: p.key })} portal>
-                    <span className="dswf-td-prereq" data-dswf-td-prereq={p.key}>
+                  <Tooltip
+                    key={`${p.slug}/${p.key}`}
+                    label={prereqFullName(taskTitleOf, {
+                      slug: p.slug,
+                      localId: p.key,
+                    })}
+                    portal
+                  >
+                    <span
+                      className="dswf-td-prereq"
+                      data-dswf-td-prereq={p.key}
+                    >
                       {`${p.key}（${p.statusZh}）`}
                     </span>
                   </Tooltip>
@@ -161,7 +201,12 @@ export function TimelineNow({
             return (
               <span className="dswf-td-now-item" key={index}>
                 {item.items.map((session) => (
-                  <SessionPill key={session.sessionId} session={session} onOpenSession={onOpenSession} sessionTitleOf={sessionTitleOf} />
+                  <SessionPill
+                    key={session.sessionId}
+                    session={session}
+                    onOpenSession={onOpenSession}
+                    sessionTitleOf={sessionTitleOf}
+                  />
                 ))}
               </span>
             )
@@ -180,17 +225,38 @@ export function TimelineNow({
 /** 事件说明行（织入信息——垂直缩进对齐）。纯文本子串走收起/展开单源组件（S2：多行默认
  *  收起显首行、点击展开全文、保留换行；结构化 ReactNode 子串直通不折叠） */
 function Note({ children }: { readonly children: ReactNode }): ReactNode {
-  return <div className="dswf-td-ev-note">{typeof children === 'string' ? <CollapsibleText text={children} /> : children}</div>
+  return (
+    <div className="dswf-td-ev-note">
+      {typeof children === 'string' ? (
+        <CollapsibleText text={children} />
+      ) : (
+        children
+      )}
+    </div>
+  )
 }
 
 /** AC 徽标行（✓/✗ + 判据原文 + 一行证据——TaskAcResult 逐项镜像） */
-export function AcItem({ met, criterion, evidence }: { readonly met: boolean; readonly criterion: string; readonly evidence?: string }): ReactNode {
+export function AcItem({
+  met,
+  criterion,
+  evidence,
+}: {
+  readonly met: boolean
+  readonly criterion: string
+  readonly evidence?: string
+}): ReactNode {
   return (
-    <div className={`dswf-td-ac-item ${met ? 'is-met' : 'is-miss'}`} data-dswf-td-ac-item="">
+    <div
+      className={`dswf-td-ac-item ${met ? 'is-met' : 'is-miss'}`}
+      data-dswf-td-ac-item=""
+    >
       <span className="dswf-td-ac-mark">{met ? '✓' : '✗'}</span>
       <span className="dswf-td-ac-text">
         {criterion}
-        {evidence !== undefined ? <span className="dswf-td-ac-ev"> · {evidence}</span> : null}
+        {evidence !== undefined ? (
+          <span className="dswf-td-ac-ev"> · {evidence}</span>
+        ) : null}
       </span>
     </div>
   )
@@ -199,14 +265,21 @@ export function AcItem({ met, criterion, evidence }: { readonly met: boolean; re
 /** submit 结构化面（S2——task_records 结构化列消费）：ac_json 在场 = AC 折叠块（收起态
  *  「AC N/M ✓」计数，展开逐项徽标）；record_fields 在场 = keyDecisions 分列 + 分类字段
  *  行（测试通过/失败/覆盖率/notes 按在缺席渲染）。缺席字段 fail-soft 逐项省略，全缺 = 不渲染。 */
-function SubmitStructured({ record }: { readonly record: TaskRecordEntry }): ReactNode {
+function SubmitStructured({
+  record,
+}: {
+  readonly record: TaskRecordEntry
+}): ReactNode {
   const ac = record.acceptanceCriteria
   const fields = record
   const metCount = ac?.filter((item) => item.met).length ?? 0
   const fieldBits: string[] = []
-  if (fields.testsPassed !== undefined) fieldBits.push(`通过 ${fields.testsPassed}`)
-  if (fields.testsFailed !== undefined) fieldBits.push(`失败 ${fields.testsFailed}`)
-  if (fields.coverage !== undefined) fieldBits.push(`覆盖率 ${Math.round(fields.coverage * 100)}%`)
+  if (fields.testsPassed !== undefined)
+    fieldBits.push(`通过 ${fields.testsPassed}`)
+  if (fields.testsFailed !== undefined)
+    fieldBits.push(`失败 ${fields.testsFailed}`)
+  if (fields.coverage !== undefined)
+    fieldBits.push(`覆盖率 ${Math.round(fields.coverage * 100)}%`)
   return (
     <>
       {ac !== undefined && ac.length > 0 ? (
@@ -219,7 +292,14 @@ function SubmitStructured({ record }: { readonly record: TaskRecordEntry }): Rea
             }
           >
             {ac.map((item, index) => (
-              <AcItem key={index} met={item.met} criterion={item.criterion} {...(item.evidence !== undefined ? { evidence: item.evidence } : {})} />
+              <AcItem
+                key={index}
+                met={item.met}
+                criterion={item.criterion}
+                {...(item.evidence !== undefined
+                  ? { evidence: item.evidence }
+                  : {})}
+              />
             ))}
           </Fold>
         </div>
@@ -227,7 +307,11 @@ function SubmitStructured({ record }: { readonly record: TaskRecordEntry }): Rea
       {fields.keyDecisions !== undefined && fields.keyDecisions.length > 0 ? (
         <div className="dswf-td-kd" data-dswf-td-kd="">
           {fields.keyDecisions.map((decision, index) => (
-            <div className="dswf-td-kd-item" data-dswf-td-kd-item="" key={index}>
+            <div
+              className="dswf-td-kd-item"
+              data-dswf-td-kd-item=""
+              key={index}
+            >
               决策 · {decision}
             </div>
           ))}
@@ -258,13 +342,20 @@ function eventWeaves(
     case 'add': {
       // S3 前置编号化：只显编号，悬停 Tooltip 补 {编号} {title} 全名
       const prereqs = detail.prerequisites.map((p) => (
-        <Tooltip key={`${p.slug}/${p.localId}`} label={prereqFullName(taskTitleOf, p)} portal>
+        <Tooltip
+          key={`${p.slug}/${p.localId}`}
+          label={prereqFullName(taskTitleOf, p)}
+          portal
+        >
           <span className="dswf-td-prereq" data-dswf-td-prereq={p.localId}>
             {p.localId}
           </span>
         </Tooltip>
       ))
-      const fixSource = detail.sourceTask !== undefined ? taskKeyLabel(detail.sourceTask.slug, detail.sourceTask.localId) : undefined
+      const fixSource =
+        detail.sourceTask !== undefined
+          ? taskKeyLabel(detail.sourceTask.slug, detail.sourceTask.localId)
+          : undefined
       const rootCause = varsText(vars, 'rootCause')
       const sourceFiles = varsText(vars, 'sourceFiles')
       const testScript = varsText(vars, 'testScript')
@@ -292,10 +383,15 @@ function eventWeaves(
       )
     }
     case 'claim': {
-      const dispatch = record.sessionId !== undefined ? { sessionId: record.sessionId } : undefined
+      const dispatch =
+        record.sessionId !== undefined
+          ? { sessionId: record.sessionId }
+          : undefined
       return (
         <>
-          {record.digest !== undefined ? <Note>{`digest ${record.digest}`}</Note> : null}
+          {record.digest !== undefined ? (
+            <Note>{`digest ${record.digest}`}</Note>
+          ) : null}
           {dispatch !== undefined ? (
             <Note>
               <SessionPill
@@ -325,7 +421,9 @@ function eventWeaves(
           {record.gate !== undefined ? (
             <Note>
               {`gate ${summary.passed}/${summary.total}`}
-              {record.gate.coverage !== undefined ? ` · 覆盖率 ${Math.round(record.gate.coverage * 100)}%` : ''}
+              {record.gate.coverage !== undefined
+                ? ` · 覆盖率 ${Math.round(record.gate.coverage * 100)}%`
+                : ''}
             </Note>
           ) : null}
           {/* S2 结构化列消费：ac_json/record_fields_json 在场 = 结构化渲染（AC 徽标折叠块
@@ -333,7 +431,10 @@ function eventWeaves(
           <SubmitStructured record={record} />
           {record.commitHash !== undefined ? (
             <Note>
-              <span className="dswf-td-commit" data-dswf-td-commit={record.commitHash}>
+              <span
+                className="dswf-td-commit"
+                data-dswf-td-commit={record.commitHash}
+              >
                 {record.commitHash}
               </span>
               {record.summary !== undefined ? (
@@ -341,8 +442,12 @@ function eventWeaves(
                   {' '}
                   <CollapsibleText text={record.summary} />
                 </>
-              ) : ''}
-              {record.files !== undefined ? `（${record.files.length} 文件）` : ''}
+              ) : (
+                ''
+              )}
+              {record.files !== undefined
+                ? `（${record.files.length} 文件）`
+                : ''}
             </Note>
           ) : record.summary !== undefined ? (
             <Note>{record.summary}</Note>
@@ -418,7 +523,9 @@ function eventWeaves(
 
 function statusZh(status: string | undefined): string {
   if (status === undefined) return '—'
-  return TASK_STATUS_LABELS[status as keyof typeof TASK_STATUS_LABELS]?.zh ?? status
+  return (
+    TASK_STATUS_LABELS[status as keyof typeof TASK_STATUS_LABELS]?.zh ?? status
+  )
 }
 
 /** 事件流（垂直时间线——记录序 = append-only 自增序[旧 → 新]；verb 穷尽路由） */
@@ -454,12 +561,22 @@ export function TimelineEvents({
           data-dswf-td-ev-verb={record.verb}
         >
           <div className="dswf-td-ev-head">
-            <span className="dswf-td-ev-verb">{recordVerbLabel(record.verb, detail.taskType)}</span>
+            <span className="dswf-td-ev-verb">
+              {recordVerbLabel(record.verb, detail.taskType)}
+            </span>
             <Tooltip label={record.createdAt} portal>
-              <span className="dswf-td-ev-at">{isoTimeLabelZh(record.createdAt, now)}</span>
+              <span className="dswf-td-ev-at">
+                {isoTimeLabelZh(record.createdAt, now)}
+              </span>
             </Tooltip>
           </div>
-          {eventWeaves(record, detail, onOpenSession, sessionTitleOf, taskTitleOf)}
+          {eventWeaves(
+            record,
+            detail,
+            onOpenSession,
+            sessionTitleOf,
+            taskTitleOf,
+          )}
         </div>
       ))}
     </div>

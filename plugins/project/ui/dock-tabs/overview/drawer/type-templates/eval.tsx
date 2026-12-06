@@ -42,7 +42,9 @@ export function EvalTemplate({
               <div className="dswf-td-kvrow" key={entry.k}>
                 <span className="dswf-td-kv-k">{entry.k}</span>
                 <span className="dswf-td-kv-v">
-                  <span className={`dswf-td-score ${rubricClass(entry.s)}`}>{entry.s}</span>
+                  <span className={`dswf-td-score ${rubricClass(entry.s)}`}>
+                    {entry.s}
+                  </span>
                   <span className="dswf-td-score-total">/100</span>
                 </span>
               </div>

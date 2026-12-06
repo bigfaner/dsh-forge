@@ -8,16 +8,25 @@
 //   container_slug 列直比候选归属（链任一成员落本缝即整链入选——双向语义）；
 // · parseBugCoverageDeclaration：T4 覆盖声明协议行解析（前缀常量单源 = lib/api dto/bugs）；
 // · parseTaskContainerSlug：退役兼容层——harness `t-` 形制纯函数边界保留。
-import type { BugCard, BugChainContext, BugRecurrenceScope, GetBugResponse } from '@dsh-forge/lib-api/dto/bugs'
+import type {
+  BugCard,
+  BugChainContext,
+  BugRecurrenceScope,
+  GetBugResponse,
+} from '@dsh-forge/lib-api/dto/bugs'
 import type { BugRecurrenceCandidate } from '@dsh-forge/lib-api/dto/forge'
-import { BUG_COVERAGE_ANCHOR_PREFIX, BUG_COVERAGE_DECLARATION_PREFIX } from '@dsh-forge/lib-api/dto/bugs'
+import {
+  BUG_COVERAGE_ANCHOR_PREFIX,
+  BUG_COVERAGE_DECLARATION_PREFIX,
+} from '@dsh-forge/lib-api/dto/bugs'
 import { BugNotFoundError } from './errors.js'
 import type { BugRow } from '../db/row-types.js'
 
 // ── bug_id 弱引用格式校验（journey J3 I3：非法引用拒绝登记；解析非法 → null 不抛）──
 
 /** bug_id 形制（生产 = randomUUID 小写；大小写不敏感接受） */
-const BUG_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const BUG_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * bug_id 弱引用解析：格式合法返回 trim 后原值，非法/缺席返回 null（不抛——弱引用：
@@ -48,10 +57,14 @@ export function projectBug(row: BugRow): BugCard {
     ...(row.commitHash !== null ? { commitHash: row.commitHash } : {}),
     ...(row.worktree !== null ? { worktree: row.worktree } : {}),
     ...(row.branch !== null ? { branch: row.branch } : {}),
-    ...(row.unresolvedReason !== null ? { unresolvedReason: row.unresolvedReason } : {}),
+    ...(row.unresolvedReason !== null
+      ? { unresolvedReason: row.unresolvedReason }
+      : {}),
     ...(row.fixApproach !== null ? { fixApproach: row.fixApproach } : {}),
     ...(row.sourceTaskId !== null ? { sourceTaskId: row.sourceTaskId } : {}),
-    ...(row.reportSessionId !== null ? { reportSessionId: row.reportSessionId } : {}),
+    ...(row.reportSessionId !== null
+      ? { reportSessionId: row.reportSessionId }
+      : {}),
     ...(row.fixSessionId !== null ? { fixSessionId: row.fixSessionId } : {}),
     reporter: row.reporter,
     ...(row.fixer !== null ? { fixer: row.fixer } : {}),
@@ -67,7 +80,9 @@ export function projectBug(row: BugRow): BugCard {
 // ── 链算法（getBug 投影 + findRecurrenceCandidates 计数双口径）──
 
 /** 链成员映射（前驱回溯至链根 + 后继正向收齐——getBug 同口径提取；孤条不入） */
-export function recurrenceChainsOf(rows: readonly BugRow[]): Map<string, string[]> {
+export function recurrenceChainsOf(
+  rows: readonly BugRow[],
+): Map<string, string[]> {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const childrenByParent = new Map<string, string[]>()
   for (const r of rows) {
@@ -81,9 +96,14 @@ export function recurrenceChainsOf(rows: readonly BugRow[]): Map<string, string[
     const chainIds: string[] = []
     for (let cursor: BugRow | undefined = r; cursor !== undefined; ) {
       chainIds.unshift(cursor.id) // 反向回溯——链根推到队首
-      cursor = cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
+      cursor =
+        cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
     }
-    for (let frontier = childrenByParent.get(chainIds[chainIds.length - 1]!) ?? []; frontier.length > 0; ) {
+    for (
+      let frontier = childrenByParent.get(chainIds[chainIds.length - 1]!) ?? [];
+      frontier.length > 0;
+
+    ) {
       chainIds.push(...frontier)
       frontier = frontier.flatMap((id) => childrenByParent.get(id) ?? [])
     }
@@ -119,7 +139,8 @@ export function detectRecurrenceCycle(
     if (cursor.id === selfId) return true
     if (visited.has(cursor.id)) return false // 库中既有环（不含本条）——链被环困住，不构成新环
     visited.add(cursor.id)
-    cursor = cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
+    cursor =
+      cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
     depth += 1
   }
   return false
@@ -154,7 +175,8 @@ export function buildBugChainContext(
   const chainIds: string[] = []
   for (let cursor: BugRow | undefined = current; cursor !== undefined; ) {
     chainIds.unshift(cursor.id) // 反向回溯——链根推到队首
-    cursor = cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
+    cursor =
+      cursor.recurrenceOf !== null ? byId.get(cursor.recurrenceOf) : undefined
   }
   const childrenByParent = new Map<string, string[]>()
   for (const r of rows) {
@@ -163,7 +185,11 @@ export function buildBugChainContext(
     bucket.push(r.id)
     childrenByParent.set(r.recurrenceOf, bucket)
   }
-  for (let frontier = childrenByParent.get(chainIds[chainIds.length - 1]!) ?? []; frontier.length > 0; ) {
+  for (
+    let frontier = childrenByParent.get(chainIds[chainIds.length - 1]!) ?? [];
+    frontier.length > 0;
+
+  ) {
     chainIds.push(...frontier)
     frontier = frontier.flatMap((id) => childrenByParent.get(id) ?? [])
   }
@@ -173,7 +199,15 @@ export function buildBugChainContext(
   }
   const entries = unique
     .map((id) => byId.get(id)!)
-    .sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1))
+    .sort((a, b) =>
+      a.createdAt === b.createdAt
+        ? a.id < b.id
+          ? -1
+          : 1
+        : a.createdAt < b.createdAt
+          ? -1
+          : 1,
+    )
     .map(projectBug)
   const chain: BugChainContext = {
     entries,
@@ -225,7 +259,9 @@ export function findRecurrenceCandidatesOf(
       hasOpen,
       status: row.bugStatus,
       ...(row.errorType !== null ? { errorType: row.errorType } : {}),
-      ...(row.containerSlug !== null ? { containerSlug: row.containerSlug } : {}),
+      ...(row.containerSlug !== null
+        ? { containerSlug: row.containerSlug }
+        : {}),
       ...(row.suspected !== null ? { suspectedLocation: row.suspected } : {}),
       lastSeenAt: row.updatedAt,
       ...(row.recurrenceOf !== null ? { recurrenceOf: row.recurrenceOf } : {}),
@@ -249,16 +285,24 @@ export interface BugCoverageDeclaration {
 }
 
 /** fix_approach 覆盖声明协议解析（纯函数零 IO——域服务 presence 门与 tool 锚预检共享语义） */
-export function parseBugCoverageDeclaration(fixApproach: string | undefined): BugCoverageDeclaration {
+export function parseBugCoverageDeclaration(
+  fixApproach: string | undefined,
+): BugCoverageDeclaration {
   let declaration: string | undefined
   let anchor: string | undefined
   for (const line of (fixApproach ?? '').split(/\r?\n/)) {
     const t = line.trim()
     const lower = t.toLowerCase()
-    if (declaration === undefined && lower.startsWith(BUG_COVERAGE_DECLARATION_PREFIX)) {
+    if (
+      declaration === undefined &&
+      lower.startsWith(BUG_COVERAGE_DECLARATION_PREFIX)
+    ) {
       const v = t.slice(BUG_COVERAGE_DECLARATION_PREFIX.length).trim()
       if (v !== '') declaration = v
-    } else if (anchor === undefined && lower.startsWith(BUG_COVERAGE_ANCHOR_PREFIX)) {
+    } else if (
+      anchor === undefined &&
+      lower.startsWith(BUG_COVERAGE_ANCHOR_PREFIX)
+    ) {
       const v = t.slice(BUG_COVERAGE_ANCHOR_PREFIX.length).trim()
       if (v !== '') anchor = v
     }
@@ -283,7 +327,10 @@ export function parseTaskContainerSlug(sourceTaskId: string): string | null {
   if (localId === '' || !/^[0-9.]+$/.test(localId)) return null
   const stripped = parts.slice(0, -1)
   const head = stripped[stripped.length - 1] ?? ''
-  if ((DERIVED_LOCAL_ID_HEADS as readonly string[]).includes(head) && stripped.length > 2) {
+  if (
+    (DERIVED_LOCAL_ID_HEADS as readonly string[]).includes(head) &&
+    stripped.length > 2
+  ) {
     stripped.pop()
   }
   const slug = stripped.slice(1).join('-')

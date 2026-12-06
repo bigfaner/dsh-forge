@@ -18,7 +18,10 @@ export interface ConvertDiagPayload {
 }
 
 /** 官方 cordis ctx.emit 类型化发射子面（event 域固定 'diag/log'） */
-export type DiagEmitFace = (event: 'diag/log', payload: ConvertDiagPayload) => void
+export type DiagEmitFace = (
+  event: 'diag/log',
+  payload: ConvertDiagPayload,
+) => void
 
 /** 装配期注入的诊断发射面（已绑定 event 域的单参形态——插件内消费口径） */
 export type DiagEmitter = (payload: ConvertDiagPayload) => void
@@ -27,7 +30,10 @@ export type DiagEmitter = (payload: ConvertDiagPayload) => void
  * doc-convert 域埋点单点：emit 在场 → 类型化发射；缺席 → 按级分流 console 兜底
  * （error → console.error，其余 → console.warn——零静默失败）。
  */
-export function emitConvertDiag(emit: DiagEmitter | undefined, payload: ConvertDiagPayload): void {
+export function emitConvertDiag(
+  emit: DiagEmitter | undefined,
+  payload: ConvertDiagPayload,
+): void {
   if (emit !== undefined) {
     emit(payload)
     return

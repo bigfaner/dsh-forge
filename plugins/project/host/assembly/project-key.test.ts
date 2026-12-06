@@ -6,7 +6,11 @@ import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { projectKeyOf, resolveProjectKey } from '@dsh-forge/lib-path'
-import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from '../db/connection.js'
+import {
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+  type DomainDb,
+} from '../db/connection.js'
 import type { OfficialRegistryFace } from '../projects/registry-adapter.js'
 import { createBugsService } from '../bugs/service.js'
 import { createProjectKeyResolver } from './project-key.js'
@@ -24,7 +28,9 @@ function fakeRegistry(
       getCalls.push(id)
       if (opts.throwOnGet === true) throw new Error('registry unavailable')
       const e = entries[id]
-      return e === undefined ? undefined : { id, path: e.path, title: e.title ?? '' }
+      return e === undefined
+        ? undefined
+        : { id, path: e.path, title: e.title ?? '' }
     },
     create: async () => {
       throw new Error('not implemented')
@@ -61,16 +67,24 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
 
   it('core 代 projectId（本库无行）+ registry 命中 → 派生成功 + 归属行惰性补建（projects 行 + main 关系行）', async () => {
     const db = makeDb()
-    const registry = fakeRegistry({ 'ws-core-1': { path: 'Z:\\ws\\alpha', title: 'alpha' } })
+    const registry = fakeRegistry({
+      'ws-core-1': { path: 'Z:\\ws\\alpha', title: 'alpha' },
+    })
     const resolve = createProjectKeyResolver({ domainDb: db, registry })
     const expected = projectKeyOf('Z:\\ws\\alpha')
     await expect(resolve('ws-core-1')).resolves.toBe(expected)
     // 惰性回写：本库行 + main 关系行在库（attachExisting 同语义——后续链全绿）
     expect(db.repos.projects.get('ws-core-1')?.projectKey).toBe(expected)
-    expect(db.repos.workspaces.getMain('ws-core-1')?.wsPath).toBe('Z:\\ws\\alpha')
+    expect(db.repos.workspaces.getMain('ws-core-1')?.wsPath).toBe(
+      'Z:\\ws\\alpha',
+    )
     // 二次调用直读（回写生效，不重复触锚补建径——幂等）
     await expect(resolve('ws-core-1')).resolves.toBe(expected)
-    expect(db.repos.projects.list({ includeArchived: true }).filter((r) => r.id === 'ws-core-1')).toHaveLength(1)
+    expect(
+      db.repos.projects
+        .list({ includeArchived: true })
+        .filter((r) => r.id === 'ws-core-1'),
+    ).toHaveLength(1)
     db.db.close()
   })
 
@@ -78,7 +92,9 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     const db = makeDb()
     // registry 只认 workspace id——core 形 projectId（randomUUID）在 registry 必 MISS；
     // 修复前该形态经 core 行真值锚（getProject().wsPath）派生——委托缝退役后唯一结果 = null
-    const registry = fakeRegistry({ 'reg-ws-1': { path: 'Z:\\other', title: 'other' } })
+    const registry = fakeRegistry({
+      'reg-ws-1': { path: 'Z:\\other', title: 'other' },
+    })
     const resolve = createProjectKeyResolver({ domainDb: db, registry })
     await expect(resolve('core-uuid-1')).resolves.toBeNull()
     // 零回写（拒写语义）
@@ -113,25 +129,38 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     })
     const registry = fakeRegistry({ 'ws-core-2': { path: 'Z:\\ws\\alpha' } })
     const resolve = createProjectKeyResolver({ domainDb: db, registry })
-    await expect(resolve('ws-core-2')).resolves.toBe(projectKeyOf('Z:\\ws\\alpha'))
+    await expect(resolve('ws-core-2')).resolves.toBe(
+      projectKeyOf('Z:\\ws\\alpha'),
+    )
     expect(db.repos.projects.get('ws-core-2')).toBeUndefined()
     db.db.close()
   })
 
   it('registry 抛错 / 缺席 / 未命中 → null（I5 派生失败拒写语义不变，fail-soft 不炸）', async () => {
     const db = makeDb()
-    const throwing = createProjectKeyResolver({ domainDb: db, registry: fakeRegistry({}, { throwOnGet: true }) })
+    const throwing = createProjectKeyResolver({
+      domainDb: db,
+      registry: fakeRegistry({}, { throwOnGet: true }),
+    })
     await expect(throwing('ws-x')).resolves.toBeNull()
-    const absent = createProjectKeyResolver({ domainDb: db, registry: undefined })
+    const absent = createProjectKeyResolver({
+      domainDb: db,
+      registry: undefined,
+    })
     await expect(absent('ws-x')).resolves.toBeNull()
-    const missing = createProjectKeyResolver({ domainDb: db, registry: fakeRegistry({}) })
+    const missing = createProjectKeyResolver({
+      domainDb: db,
+      registry: fakeRegistry({}),
+    })
     await expect(missing('ws-unknown')).resolves.toBeNull()
     db.db.close()
   })
 
   it('集成钉：本库无行 projectId 经 resolver 注入 bugs 服务 → registerBug 成功（行集不再恒空）', async () => {
     const db = makeDb()
-    const registry = fakeRegistry({ 'ws-core-3': { path: 'Z:\\ws\\beta', title: 'beta' } })
+    const registry = fakeRegistry({
+      'ws-core-3': { path: 'Z:\\ws\\beta', title: 'beta' },
+    })
     const notify: string[] = []
     const service = createBugsService({
       bugs: db.repos.bugs,
@@ -151,7 +180,9 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     expect(card.bugStatus).toBe('open')
     expect(notify).toEqual(['ws-core-3'])
     // 行集读面：listBugs 命中登记行（修复前恒空）
-    await expect(service.listBugs({ projectId: 'ws-core-3' })).resolves.toHaveLength(1)
+    await expect(
+      service.listBugs({ projectId: 'ws-core-3' }),
+    ).resolves.toHaveLength(1)
     db.db.close()
   })
 
@@ -159,14 +190,19 @@ describe('createProjectKeyResolver：归属键真源解析链（b5707fe4）', ()
     const real = mkdtempSync(join(tmpdir(), 'projkey-resolver-case-'))
     try {
       const base = basename(real)
-      const flipped = base === base.toLowerCase() ? base.toUpperCase() : base.toLowerCase()
+      const flipped =
+        base === base.toLowerCase() ? base.toUpperCase() : base.toLowerCase()
       const spelled = join(dirname(real), flipped)
       expect(realpathSync.native(spelled)).not.toBe(spelled)
       const db = makeDb()
       try {
-        const registry = fakeRegistry({ 'ws-case-1': { path: spelled, title: 'case' } })
+        const registry = fakeRegistry({
+          'ws-case-1': { path: spelled, title: 'case' },
+        })
         const resolve = createProjectKeyResolver({ domainDb: db, registry })
-        const consumed = resolveProjectKey(spelled, { registryQuery: () => spelled }).key
+        const consumed = resolveProjectKey(spelled, {
+          registryQuery: () => spelled,
+        }).key
         const key = await resolve('ws-case-1')
         expect(key).toBe(consumed)
         // 回写归属行同键

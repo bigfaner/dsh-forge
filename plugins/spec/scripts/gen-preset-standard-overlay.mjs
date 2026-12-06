@@ -28,16 +28,22 @@ const out = []
 for (let i = 0; i < shifted.length; i++) {
   const l = shifted[i]
   out.push(l)
-  if (l.trim() === "- id: skill-filesystem") {
+  if (l.trim() === '- id: skill-filesystem') {
     const name = shifted[i + 1]
-    if (name === undefined || !name.includes("name: '@deepseek-ai/dsh-skill-filesystem'")) {
+    if (
+      name === undefined ||
+      !name.includes("name: '@deepseek-ai/dsh-skill-filesystem'")
+    ) {
       throw new Error('skill-filesystem 行形状漂移——重检官方底稿')
     }
     out.push(name)
-    const SPEC_EXPR = "!!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@dsh-forge/spec/package.json')), 'skills')"
+    const SPEC_EXPR =
+      "!!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@dsh-forge/spec/package.json')), 'skills')"
     // 行形状：name 在 i+1；config 在 i+2、customSkillDirs 在 i+3（既有 = 整块重出，
     // 折叠标量（>-）续行拼回单行表达式）+ 追加 spec 目录项；无 config = 新建单项目录。
-    const hasDirs = (shifted[i + 2] ?? '').trim() === 'config:' && (shifted[i + 3] ?? '').trim() === 'customSkillDirs:'
+    const hasDirs =
+      (shifted[i + 2] ?? '').trim() === 'config:' &&
+      (shifted[i + 3] ?? '').trim() === 'customSkillDirs:'
     let j = hasDirs ? i + 4 : i + 2
     const items = []
     let cur = undefined
@@ -46,7 +52,12 @@ for (let i = 0; i < shifted.length; i++) {
       if (l2.startsWith('          - ')) {
         if (cur !== undefined) items.push(cur)
         cur = l2.slice('          - '.length)
-      } else if (cur !== undefined && l2.startsWith('            ') && !l2.startsWith('             - ') && l2.trim() !== '') {
+      } else if (
+        cur !== undefined &&
+        l2.startsWith('            ') &&
+        !l2.startsWith('             - ') &&
+        l2.trim() !== ''
+      ) {
         cur = `${cur} ${l2.trim()}` // 折叠标量（>-）续行拼回
       } else break
     }
@@ -70,7 +81,7 @@ const header = [
   '# ② preset-standard 子树由 scripts/gen-preset-standard-overlay.mjs 从官方',
   '#    dsh-web-app/presets/standard.patch.yml 生成——官方底稿更新后须重跑再生成。',
   '- insert:',
-  "    - id: spec",
+  '    - id: spec',
   "      name: '@dsh-forge/spec'",
   '- id: skill-filesystem',
   "  name: '@deepseek-ai/dsh-skill-filesystem'",
@@ -81,5 +92,9 @@ const header = [
   "  name: '@deepseek-ai/dsh-agent-preset'",
   '  config:',
 ]
-writeFileSync(join(PKG, 'cordis.patch.yml'), [...header, ...out].join('\n') + '\n', 'utf8')
+writeFileSync(
+  join(PKG, 'cordis.patch.yml'),
+  [...header, ...out].join('\n') + '\n',
+  'utf8',
+)
 console.log('gen done:', out.length, 'config lines')

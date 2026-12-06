@@ -29,25 +29,36 @@ function stripComments(css: string): string {
 /** 提取 CSS 文本中的全部类选择器名（注释剔除后按 .cls 词法收集） */
 function classNamesOf(css: string): Set<string> {
   const names = new Set<string>()
-  for (const m of stripComments(css).matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g)) names.add(m[1]!)
+  for (const m of stripComments(css).matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g))
+    names.add(m[1]!)
   return names
 }
 
 describe('task-loop ↔ project 概览类名前缀隔离（dswl- 结构钉）', () => {
   const taskLoopDir = join(repoRoot, 'plugins', 'task-loop', 'ui')
-  const projectOverviewDir = join(repoRoot, 'plugins', 'project', 'ui', 'dock-tabs', 'overview')
+  const projectOverviewDir = join(
+    repoRoot,
+    'plugins',
+    'project',
+    'ui',
+    'dock-tabs',
+    'overview',
+  )
 
   it('两包 CSS 类选择器交集为空（同名类 = 全局注入撞车源，零容忍）', () => {
     const taskLoopNames = new Set<string>()
     for (const f of cssFilesOf(taskLoopDir)) {
-      for (const n of classNamesOf(readFileSync(f, 'utf8'))) taskLoopNames.add(n)
+      for (const n of classNamesOf(readFileSync(f, 'utf8')))
+        taskLoopNames.add(n)
     }
     const projectNames = new Set<string>()
     for (const f of cssFilesOf(projectOverviewDir)) {
       for (const n of classNamesOf(readFileSync(f, 'utf8'))) projectNames.add(n)
     }
     // is-* 状态修饰类（.is-error 等）恒与前缀化基类联用、非独立撞车载体——不入交集判据
-    const collision = [...taskLoopNames].filter((n) => !n.startsWith('is-') && projectNames.has(n))
+    const collision = [...taskLoopNames].filter(
+      (n) => !n.startsWith('is-') && projectNames.has(n),
+    )
     expect(collision, `同名类撞车：${collision.join(', ')}`).toEqual([])
   })
 

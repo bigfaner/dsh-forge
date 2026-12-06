@@ -11,26 +11,30 @@
 //      core 实现 import——绑定数据经插件 config 进入，插件不触 core 实现）。
 // 归一口径收编 @dsh-forge/lib-path 单一来源（fix-30：与 core 注册链同源——同一
 // 变体拼写在 core 命中既有行 ⟺ 在此命中绑定行）。
-import type { ToolExecFace, ToolSessionEventFace, ToolSessionFace } from "../faces.js";
+import type {
+  ToolExecFace,
+  ToolSessionEventFace,
+  ToolSessionFace,
+} from '../faces.js'
 
 /** 会话上下文（tool 执行点可解析的全部会话身份） */
 export interface ToolSessionContext {
   /** dsh 会话 id（claim = 派发会话 / submit = 执行会话；无 agent 上下文 = 空串） */
-  readonly sessionId: string;
+  readonly sessionId: string
   /** 会话工作区根（官方 session.header.cwd）；非 agent 调用无此值 */
-  readonly cwd: string | undefined;
+  readonly cwd: string | undefined
   /** 会话预设 id——**当前值**（'agent-preset/selected' 事件回放 > 出生头，上游 agentPreset
    *  投影同径——expedition/blitz 容器语境；无预设 = undefined） */
-  readonly agentPreset: string | undefined;
+  readonly agentPreset: string | undefined
 }
 
 /** cwd → projectId 解析器 */
-export type ProjectIdResolver = (cwd: string) => string | undefined;
+export type ProjectIdResolver = (cwd: string) => string | undefined
 
 /** ERR_WORKSPACE_NOT_REGISTERED 附载（tool 面 cwd 无匹配项目——cwd 缺席/不匹配两形） */
 export interface WorkspaceNotRegisteredData {
   /** 会话 cwd（无 agent 会话上下文时缺省） */
-  readonly cwd?: string;
+  readonly cwd?: string
 }
 
 /**
@@ -39,25 +43,29 @@ export interface WorkspaceNotRegisteredData {
  * （contracts 不持运行期名映射；插件禁 import core——core 侧无同名类，跨面以 code 判别）。
  */
 export class WorkspaceNotRegisteredError extends Error {
-  readonly code = "ERR_WORKSPACE_NOT_REGISTERED" as const;
-  readonly data: WorkspaceNotRegisteredData;
+  readonly code = 'ERR_WORKSPACE_NOT_REGISTERED' as const
+  readonly data: WorkspaceNotRegisteredData
 
   constructor(data: WorkspaceNotRegisteredData) {
     super(
       data.cwd === undefined
-        ? "forge tools: no session workspace in this call context — the forge project cannot be located"
+        ? 'forge tools: no session workspace in this call context — the forge project cannot be located'
         : `forge tools: workspace ${data.cwd} is not bound to a registered project`,
-    );
-    this.name = "WorkspaceNotRegisteredError";
-    this.data = data;
+    )
+    this.name = 'WorkspaceNotRegisteredError'
+    this.data = data
   }
 }
 
 /** 运行期判别（code 承载——跨 IPC / 序列化附载后仍可识别） */
-export function isWorkspaceNotRegisteredError(e: unknown): e is WorkspaceNotRegisteredError {
+export function isWorkspaceNotRegisteredError(
+  e: unknown,
+): e is WorkspaceNotRegisteredError {
   return (
-    typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ERR_WORKSPACE_NOT_REGISTERED"
-  );
+    typeof e === 'object' &&
+    e !== null &&
+    (e as { code?: unknown }).code === 'ERR_WORKSPACE_NOT_REGISTERED'
+  )
 }
 
 /**
@@ -68,41 +76,50 @@ export function isWorkspaceNotRegisteredError(e: unknown): e is WorkspaceNotRegi
  * 选择的 string 型 agentPreset；无该事件 / 形状漂移 / snapshotEvents 缺席 = undefined
  * （调用面回落出生头）。防御读取零外抛。
  */
-export function currentAgentPresetOf(session: ToolSessionFace): string | undefined {
-  if (typeof session.snapshotEvents !== "function") return undefined;
-  let events: readonly ToolSessionEventFace[];
+export function currentAgentPresetOf(
+  session: ToolSessionFace,
+): string | undefined {
+  if (typeof session.snapshotEvents !== 'function') return undefined
+  let events: readonly ToolSessionEventFace[]
   try {
-    events = session.snapshotEvents();
+    events = session.snapshotEvents()
   } catch {
-    return undefined;
+    return undefined
   }
   for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-    if (event?.type !== "agent-preset/selected") continue;
-    const preset = (event.data as { agentPreset?: unknown } | undefined)?.agentPreset;
-    return typeof preset === "string" ? preset : undefined;
+    const event = events[i]
+    if (event?.type !== 'agent-preset/selected') continue
+    const preset = (event.data as { agentPreset?: unknown } | undefined)
+      ?.agentPreset
+    return typeof preset === 'string' ? preset : undefined
   }
-  return undefined;
+  return undefined
 }
 
 /** exec → 会话上下文（无 agent / 无 session → sessionId 空串 + cwd/agentPreset undefined） */
 export function sessionContextOf(exec: ToolExecFace): ToolSessionContext {
-  const session = exec.agent?.session;
-  if (session === undefined) return { sessionId: "", cwd: undefined, agentPreset: undefined };
+  const session = exec.agent?.session
+  if (session === undefined)
+    return { sessionId: '', cwd: undefined, agentPreset: undefined }
   // 官方读取位 header.cwd / header.agentPreset；顶层 cwd 为结构兼容位（真实现不携带）
-  const cwd = session.header?.cwd ?? session.cwd;
+  const cwd = session.header?.cwd ?? session.cwd
   // 预设当前值：切换事件回放 > 出生头（出生头在切换后过期——currentAgentPresetOf 注记）
-  const agentPreset = currentAgentPresetOf(session) ?? session.header?.agentPreset;
-  return { sessionId: session.id, cwd, agentPreset };
+  const agentPreset =
+    currentAgentPresetOf(session) ?? session.header?.agentPreset
+  return { sessionId: session.id, cwd, agentPreset }
 }
 
 /**
  * 会话 → projectId（六 tool 共用路由口）。
  * cwd 缺席或绑定表未命中 → WorkspaceNotRegisteredError（ERR_WORKSPACE_NOT_REGISTERED）。
  */
-export function requireProjectId(resolver: ProjectIdResolver, session: ToolSessionContext): string {
-  if (session.cwd === undefined) throw new WorkspaceNotRegisteredError({});
-  const projectId = resolver(session.cwd);
-  if (projectId === undefined) throw new WorkspaceNotRegisteredError({ cwd: session.cwd });
-  return projectId;
+export function requireProjectId(
+  resolver: ProjectIdResolver,
+  session: ToolSessionContext,
+): string {
+  if (session.cwd === undefined) throw new WorkspaceNotRegisteredError({})
+  const projectId = resolver(session.cwd)
+  if (projectId === undefined)
+    throw new WorkspaceNotRegisteredError({ cwd: session.cwd })
+  return projectId
 }

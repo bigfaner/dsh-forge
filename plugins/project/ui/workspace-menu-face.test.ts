@@ -9,7 +9,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialOverviewContext, publishWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
+import {
+  initialOverviewContext,
+  publishWorkbenchBridge,
+} from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import {
   MENU_ORDER_WORKSPACE_OVERVIEW,
@@ -51,13 +54,21 @@ function fakeCtx(options?: {
   effectFactories: Array<() => unknown>
 } {
   const contributions: RegisteredContribution[] = []
-  const iconRegisters: Array<{ options: Record<string, unknown>; component: unknown }> = []
+  const iconRegisters: Array<{
+    options: Record<string, unknown>
+    component: unknown
+  }> = []
   const translateCalls: Array<{ ns: string; key: string }> = []
   const effectFactories: Array<() => unknown> = []
   const contextMenus =
     options !== undefined && 'contextMenus' in options
       ? options.contextMenus
-      : { register: vi.fn((c: RegisteredContribution) => { contributions.push(c); return () => {} }) }
+      : {
+          register: vi.fn((c: RegisteredContribution) => {
+            contributions.push(c)
+            return () => {}
+          }),
+        }
   const slots =
     options?.['slots'] === undefined
       ? {
@@ -76,12 +87,10 @@ function fakeCtx(options?: {
       ? {
           // zh 激活桩：bind → 查键（wrap 缝入口），键透传（覆盖表键之外的键原样返回）
           getLocale: () => ({ active: 'zh-CN' }),
-          bind:
-            (ns: string) =>
-            (key: string) => {
-              translateCalls.push({ ns, key })
-              return key
-            },
+          bind: (ns: string) => (key: string) => {
+            translateCalls.push({ ns, key })
+            return key
+          },
         }
       : options.locale
   const ctx = {
@@ -131,8 +140,15 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     const { ctx, contributions } = fakeCtx()
     const deps = mainRowDeps()
     registerWorkspaceMenuFace(ctx, deps)
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as ReadonlyArray<{
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as ReadonlyArray<{
       id: string
       label: string
     }>
@@ -146,8 +162,15 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     registerWorkspaceMenuFace(ctx, {
       resolveProjectRow: vi.fn(() => Promise.resolve(undefined)),
     })
-    const target: WorkspaceTarget = { workspaceId: 'w-2', path: 'C:\\forge\\p1\\.worktrees\\wt-a', displayTitle: 'wt-a' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as readonly unknown[]
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-2',
+      path: 'C:\\forge\\p1\\.worktrees\\wt-a',
+      displayTitle: 'wt-a',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as readonly unknown[]
     expect(actions).toEqual([])
   })
 
@@ -156,16 +179,30 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     registerWorkspaceMenuFace(ctx, {
       resolveProjectRow: vi.fn(() => Promise.resolve(undefined)),
     })
-    const target: WorkspaceTarget = { workspaceId: 'w-3', path: 'D:\\plain\\not-forge', displayTitle: 'other' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as readonly unknown[]
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-3',
+      path: 'D:\\plain\\not-forge',
+      displayTitle: 'other',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as readonly unknown[]
     expect(actions).toEqual([])
   })
 
   it('[AC-2] 菜单项文字「打开项目概览」且经 translate 缝解析（zh 激活桩）', async () => {
     const { ctx, contributions, translateCalls } = fakeCtx()
     registerWorkspaceMenuFace(ctx, mainRowDeps())
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as ReadonlyArray<{ label: string }>
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as ReadonlyArray<{ label: string }>
     expect(actions[0]!.label).toBe(WORKSPACE_OVERVIEW_LABEL)
     expect(WORKSPACE_OVERVIEW_LABEL).toBe('打开项目概览')
     expect(translateCalls.length).toBeGreaterThan(0)
@@ -180,8 +217,15 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     expect(icon.options.name).toBe('contextMenu.icon')
     expect(icon.options.key).toBe(WORKSPACE_OVERVIEW_ICON_KEY)
     expect(icon.component).toBeDefined()
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as ReadonlyArray<{
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as ReadonlyArray<{
       icon?: { key: string }
     }>
     expect(actions[0]!.icon?.key).toBe(icon.options.key)
@@ -195,23 +239,44 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
         throw new Error('remoteAccess must not be touched')
       },
     })
-    ;(ctx as unknown as Record<string, unknown>).remoteAccess = remoteAccessProbe
+    ;(ctx as unknown as Record<string, unknown>).remoteAccess =
+      remoteAccessProbe
     registerWorkspaceMenuFace(ctx, mainRowDeps())
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as readonly unknown[]
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as readonly unknown[]
     expect(actions).toHaveLength(1)
   })
 
   it('run 缝：点击触发可注入动作函数（携带 projectId 与目标行 path）', async () => {
     const { ctx, contributions } = fakeCtx()
     const onOpen = vi.fn()
-    registerWorkspaceMenuFace(ctx, { resolveProjectRow: mainRowDeps().resolveProjectRow, onOpenProjectOverview: onOpen })
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as ReadonlyArray<{
+    registerWorkspaceMenuFace(ctx, {
+      resolveProjectRow: mainRowDeps().resolveProjectRow,
+      onOpenProjectOverview: onOpen,
+    })
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as ReadonlyArray<{
       run?: () => void
     }>
     actions[0]!.run!()
-    expect(onOpen).toHaveBeenCalledWith({ projectId: 'p-1', path: 'C:\\forge\\p1' })
+    expect(onOpen).toHaveBeenCalledWith({
+      projectId: 'p-1',
+      path: 'C:\\forge\\p1',
+    })
   })
 
   it('resolve 缝抛错 → 空数组 fail-soft（不炸菜单链）', async () => {
@@ -219,8 +284,15 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     registerWorkspaceMenuFace(ctx, {
       resolveProjectRow: vi.fn(() => Promise.reject(new Error('rpc down'))),
     })
-    const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-    const actions = (await contributions[0]!.resolve(target, signal())) as readonly unknown[]
+    const target: WorkspaceTarget = {
+      workspaceId: 'w-1',
+      path: 'C:\\forge\\p1',
+      displayTitle: 'p1',
+    }
+    const actions = (await contributions[0]!.resolve(
+      target,
+      signal(),
+    )) as readonly unknown[]
     expect(actions).toEqual([])
   })
 
@@ -281,7 +353,9 @@ function clickFixture(options?: {
 } {
   const bridgeSetOverviewContext = vi.fn()
   if (options?.omitBridge !== true) {
-    publishWorkbenchBridge({ setOverviewContext: bridgeSetOverviewContext } as never)
+    publishWorkbenchBridge({
+      setOverviewContext: bridgeSetOverviewContext,
+    } as never)
   }
   const openTab = vi.fn()
   const toggle = options?.toggleExpanded ?? vi.fn()
@@ -292,16 +366,35 @@ function clickFixture(options?: {
     ...(options?.omitToggleExpanded === true ? {} : { toggleExpanded: toggle }),
     mounted: { subscribe },
   }
-  const { ctx, contributions } = fakeCtx(options?.emit !== undefined ? { emit: options.emit } : undefined)
-  ;(ctx as { sidebarRight?: WorkspaceSidebarRightFace }).sidebarRight = sidebarRight
-  return { ctx, contributions, openTab, toggle, setOverviewContext: bridgeSetOverviewContext, subscribe }
+  const { ctx, contributions } = fakeCtx(
+    options?.emit !== undefined ? { emit: options.emit } : undefined,
+  )
+  ;(ctx as { sidebarRight?: WorkspaceSidebarRightFace }).sidebarRight =
+    sidebarRight
+  return {
+    ctx,
+    contributions,
+    openTab,
+    toggle,
+    setOverviewContext: bridgeSetOverviewContext,
+    subscribe,
+  }
 }
 
 /** 注册 → resolve 主项目行 → 触发菜单项 run（点击） */
 async function clickFirst(f: ReturnType<typeof clickFixture>): Promise<void> {
-  registerWorkspaceMenuFace(f.ctx, { resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })) })
-  const target: WorkspaceTarget = { workspaceId: 'w-1', path: 'C:\\forge\\p1', displayTitle: 'p1' }
-  const actions = (await f.contributions[0]!.resolve(target, signal())) as ReadonlyArray<{ run?: () => void }>
+  registerWorkspaceMenuFace(f.ctx, {
+    resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })),
+  })
+  const target: WorkspaceTarget = {
+    workspaceId: 'w-1',
+    path: 'C:\\forge\\p1',
+    displayTitle: 'p1',
+  }
+  const actions = (await f.contributions[0]!.resolve(
+    target,
+    signal(),
+  )) as ReadonlyArray<{ run?: () => void }>
   actions[0]!.run!()
   await Promise.resolve()
 }
@@ -315,7 +408,9 @@ describe('点击动作（卡 2.2）', () => {
     const f = clickFixture()
     await clickFirst(f)
     expect(f.openTab).toHaveBeenCalledTimes(1)
-    expect(f.openTab).toHaveBeenCalledWith(DSWF_OVERVIEW_TAB_KIND, { params: { projectId: 'p-1' } })
+    expect(f.openTab).toHaveBeenCalledWith(DSWF_OVERVIEW_TAB_KIND, {
+      params: { projectId: 'p-1' },
+    })
   })
 
   it('[AC-展开] 右栏已展开（isExpanded true）→ toggleExpanded 零调用', async () => {
@@ -332,18 +427,42 @@ describe('点击动作（卡 2.2）', () => {
 
   it('[AC-降级①] toggleExpanded 抛错 → 不阻断打开（openTab 已调、不抛错）+ 诊断留痕', async () => {
     const emit = vi.fn()
-    const f = clickFixture({ isExpanded: () => false, toggleExpanded: () => { throw new Error('no session surface') }, emit })
+    const f = clickFixture({
+      isExpanded: () => false,
+      toggleExpanded: () => {
+        throw new Error('no session surface')
+      },
+      emit,
+    })
     await expect(clickFirst(f)).resolves.toBeUndefined()
     expect(f.openTab).toHaveBeenCalledTimes(1)
-    expect(emit.mock.calls.some((c) => String(c[0]) === 'diag/log' && String((c[1] as { message?: string }).message).includes('toggleExpanded'))).toBe(true)
+    expect(
+      emit.mock.calls.some(
+        (c) =>
+          String(c[0]) === 'diag/log' &&
+          String((c[1] as { message?: string }).message).includes(
+            'toggleExpanded',
+          ),
+      ),
+    ).toBe(true)
   })
 
   it('[AC-降级②] toggleExpanded 缺席 → 打开不阻断 + 诊断留痕', async () => {
     const emit = vi.fn()
-    const f = clickFixture({ isExpanded: () => false, omitToggleExpanded: true, emit })
+    const f = clickFixture({
+      isExpanded: () => false,
+      omitToggleExpanded: true,
+      emit,
+    })
     await expect(clickFirst(f)).resolves.toBeUndefined()
     expect(f.openTab).toHaveBeenCalledTimes(1)
-    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('toggleExpanded 缺席'))).toBe(true)
+    expect(
+      emit.mock.calls.some((c) =>
+        String((c[1] as { message?: string }).message).includes(
+          'toggleExpanded 缺席',
+        ),
+      ),
+    ).toBe(true)
   })
 
   it('[AC-降级③] isExpanded 缺席 → 展开补判跳过（诊断留痕）且打开照常', async () => {
@@ -353,13 +472,22 @@ describe('点击动作（卡 2.2）', () => {
     await clickFirst(f)
     expect(f.openTab).toHaveBeenCalledTimes(1)
     expect(f.toggle).not.toHaveBeenCalled()
-    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('isExpanded 缺席'))).toBe(true)
+    expect(
+      emit.mock.calls.some((c) =>
+        String((c[1] as { message?: string }).message).includes(
+          'isExpanded 缺席',
+        ),
+      ),
+    ).toBe(true)
   })
 
   it('[AC-锚定] 点击后 setOverviewContext 以被点行解析出的 projectId 调用', async () => {
     const f = clickFixture()
     await clickFirst(f)
-    expect(f.setOverviewContext).toHaveBeenCalledWith({ projectId: 'p-1', workspaceId: null })
+    expect(f.setOverviewContext).toHaveBeenCalledWith({
+      projectId: 'p-1',
+      workspaceId: null,
+    })
   })
 
   it('[AC-锚定降级] 工作台桥缺席 → 打开照常 + 锚定降级诊断（不抛错）', async () => {
@@ -369,12 +497,18 @@ describe('点击动作（卡 2.2）', () => {
     await expect(clickFirst(f)).resolves.toBeUndefined()
     expect(f.openTab).toHaveBeenCalledTimes(1)
     expect(f.setOverviewContext).not.toHaveBeenCalled()
-    expect(emit.mock.calls.some((c) => String((c[1] as { message?: string }).message).includes('工作台桥缺席'))).toBe(true)
+    expect(
+      emit.mock.calls.some((c) =>
+        String((c[1] as { message?: string }).message).includes('工作台桥缺席'),
+      ),
+    ).toBe(true)
   })
 
   it('[AC-交还] 屏上会话切换（mounted 订阅回调）→ setOverviewContext 清回初始上下文', async () => {
     const f = clickFixture()
-    registerWorkspaceMenuFace(f.ctx, { resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })) })
+    registerWorkspaceMenuFace(f.ctx, {
+      resolveProjectRow: vi.fn(() => Promise.resolve({ id: 'p-1' })),
+    })
     expect(f.subscribe).toHaveBeenCalledTimes(1)
     const listener = f.subscribe.mock.calls[0]![0] as () => void
     f.setOverviewContext.mockClear()
@@ -387,14 +521,20 @@ describe('点击动作（卡 2.2）', () => {
     const { ctx } = fakeCtx({ contextMenus: undefined, emit })
     expect(() => registerWorkspaceMenuFace(ctx)).not.toThrow()
     expect(emit).toHaveBeenCalledTimes(1)
-    const [event, payload] = emit.mock.calls[0]! as [string, Record<string, unknown>]
+    const [event, payload] = emit.mock.calls[0]! as [
+      string,
+      Record<string, unknown>,
+    ]
     expect(event).toBe('diag/log')
     expect(payload.event).toBe('workspace-menu-face')
     expect(payload.level).toBe('warn')
   })
 
   it('[AC-结构] workspace-menu-face.ts 源码零 console. 直落引用', () => {
-    const src = readFileSync(fileURLToPath(new URL('./workspace-menu-face.ts', import.meta.url)), 'utf8')
+    const src = readFileSync(
+      fileURLToPath(new URL('./workspace-menu-face.ts', import.meta.url)),
+      'utf8',
+    )
     expect(src).not.toMatch(/\bconsole\./)
   })
 })
@@ -406,18 +546,28 @@ describe('点击动作（卡 2.2）', () => {
 // inject」，真机宿主吞成 undefined → 恒走缺席降级，菜单从未注册），仅 ctx.get 现查可达。
 describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
   /** 在真实 root 上起消费插件 fiber 并同步取得 registerWorkspaceMenuFace 结果 */
-  function consume(root: Context, deps?: Parameters<typeof registerWorkspaceMenuFace>[1]): Promise<ReturnType<typeof registerWorkspaceMenuFace>> {
+  function consume(
+    root: Context,
+    deps?: Parameters<typeof registerWorkspaceMenuFace>[1],
+  ): Promise<ReturnType<typeof registerWorkspaceMenuFace>> {
     return new Promise((resolve, reject) => {
-      void Promise.resolve(root.plugin({
-        name: 'project-client',
-        apply(scope) {
-          try {
-            resolve(registerWorkspaceMenuFace(scope as unknown as WorkspaceMenuFaceCtx, deps))
-          } catch (error) {
-            reject(error)
-          }
-        },
-      })).catch(reject)
+      void Promise.resolve(
+        root.plugin({
+          name: 'project-client',
+          apply(scope) {
+            try {
+              resolve(
+                registerWorkspaceMenuFace(
+                  scope as unknown as WorkspaceMenuFaceCtx,
+                  deps,
+                ),
+              )
+            } catch (error) {
+              reject(error)
+            }
+          },
+        }),
+      ).catch(reject)
     })
   }
 
@@ -434,19 +584,28 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
     root.provide('slots', {})
     root.provide('locale', {})
     root.provide('sidebarRight', {})
-    const result = await new Promise<ReturnType<typeof registerWorkspaceMenuFace>>((resolve, reject) => {
-      void Promise.resolve(root.plugin({
-        name: 'project-client',
-        // inject 名单不含 contextMenus（可选服务语义——真机 ui/index.ts:243-252 同型）
-        inject: ['slots', 'locale', 'sidebarRight'],
-        apply(scope) {
-          try {
-            resolve(registerWorkspaceMenuFace(scope as unknown as WorkspaceMenuFaceCtx, mainRowDeps()))
-          } catch (error) {
-            reject(error)
-          }
-        },
-      })).catch(reject)
+    const result = await new Promise<
+      ReturnType<typeof registerWorkspaceMenuFace>
+    >((resolve, reject) => {
+      void Promise.resolve(
+        root.plugin({
+          name: 'project-client',
+          // inject 名单不含 contextMenus（可选服务语义——真机 ui/index.ts:243-252 同型）
+          inject: ['slots', 'locale', 'sidebarRight'],
+          apply(scope) {
+            try {
+              resolve(
+                registerWorkspaceMenuFace(
+                  scope as unknown as WorkspaceMenuFaceCtx,
+                  mainRowDeps(),
+                ),
+              )
+            } catch (error) {
+              reject(error)
+            }
+          },
+        }),
+      ).catch(reject)
     })
     expect(result.registered).toEqual(['workspace-overview-menu'])
     expect(register).toHaveBeenCalledTimes(1)

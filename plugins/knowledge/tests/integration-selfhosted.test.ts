@@ -7,7 +7,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../host/storage/index.js'
 import knowledgePlugin from '../host/index.js'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -21,7 +24,13 @@ const disposers: Array<() => void> = []
 
 afterAll(() => {
   for (const d of disposers) d()
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const root of tempRoots)
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 50,
+    })
 })
 
 /** 临时装配：自持库 + 注册表种子（wsPath → knowledge_dir）+ 插件装配（静态绑定表） */
@@ -56,10 +65,16 @@ async function mount(corpus: Record<string, string>) {
         systemPrompt: { section: (s) => (sections.push(s), () => undefined) },
         reflect: {
           get: () => undefined,
-          provide: (name: string, value: unknown) => (provided.set(name, value), () => provided.delete(name)),
+          provide: (name: string, value: unknown) => (
+            provided.set(name, value),
+            () => provided.delete(name)
+          ),
         },
       },
-      { dbFile: join(root, 'knowledge.db'), projects: [{ wsPath: wsDir, projectId }] },
+      {
+        dbFile: join(root, 'knowledge.db'),
+        projects: [{ wsPath: wsDir, projectId }],
+      },
     ),
   )
   const service = provided.get('knowledge') as BrowseKnowledgeService
@@ -73,7 +88,9 @@ async function mount(corpus: Record<string, string>) {
     sessionId: 'sess-int-1',
     wsDir,
     knowledgeDir,
-    exec: { agent: { session: { id: 'sess-int-1', header: { cwd: wsDir } } } } as unknown as Parameters<ToolDefinition['execute']>[1],
+    exec: {
+      agent: { session: { id: 'sess-int-1', header: { cwd: wsDir } } },
+    } as unknown as Parameters<ToolDefinition['execute']>[1],
   }
 }
 
@@ -81,9 +98,12 @@ async function mount(corpus: Record<string, string>) {
 
 describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自证——零 core）', () => {
   const CORPUS = {
-    'backend/api-spec.md': '---\ntitle: API 规范\nid: kb-api\nstatus: confirmed\nsummary: 接口设计规范\nkeywords: [api, backend]\n---\n正文',
-    'backend/auth.md': '---\ntitle: 认证基线\nid: kb-auth\nstatus: confirmed\nsummary: 会话与令牌认证基线\nkeywords: [api, security]\n---\n正文',
-    'frontend/theme.md': '---\ntitle: 主题令牌\nsummary: 设计令牌与主题联动\nkeywords: [css, frontend]\n---\n正文',
+    'backend/api-spec.md':
+      '---\ntitle: API 规范\nid: kb-api\nstatus: confirmed\nsummary: 接口设计规范\nkeywords: [api, backend]\n---\n正文',
+    'backend/auth.md':
+      '---\ntitle: 认证基线\nid: kb-auth\nstatus: confirmed\nsummary: 会话与令牌认证基线\nkeywords: [api, security]\n---\n正文',
+    'frontend/theme.md':
+      '---\ntitle: 主题令牌\nsummary: 设计令牌与主题联动\nkeywords: [css, frontend]\n---\n正文',
   }
 
   it('search → hits（域前缀 + 关键词过滤，摘要先行）→ sessionRecall 读回 search 日志行', async () => {
@@ -91,7 +111,10 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     const search = tools.find((t) => t.name === 'knowledge_search')
     if (search === undefined) throw new Error('knowledge_search 未注册')
 
-    const outcome = (await search.execute({ domain_prefix: 'backend', text: 'api' }, exec)) as { hint: string | null; hits: SearchHit[] }
+    const outcome = (await search.execute(
+      { domain_prefix: 'backend', text: 'api' },
+      exec,
+    )) as { hint: string | null; hits: SearchHit[] }
     const hits = outcome.hits
     expect(outcome.hint).toBeNull()
     expect(hits.length).toBe(2)
@@ -103,52 +126,81 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     const searchGroups = groups.filter((g) => g.verb === 'search')
     expect(searchGroups.length).toBe(1)
     expect(searchGroups[0]?.hitCount).toBe(2)
-    expect(searchGroups[0]?.hits.map((h) => h.title).sort()).toEqual(['API 规范', '认证基线'])
+    expect(searchGroups[0]?.hits.map((h) => h.title).sort()).toEqual([
+      'API 规范',
+      '认证基线',
+    ])
     // keywords 退役：query_json 快照零 keywords 键（存量快照行保留 legacy 可选键——读面兼容）
-    expect(searchGroups[0]?.query).toEqual({ domainPrefix: 'backend', text: 'api' })
+    expect(searchGroups[0]?.query).toEqual({
+      domainPrefix: 'backend',
+      text: 'api',
+    })
   })
 
   it('search limit 截断双层一致（1.18）：工具出参 hits = recall_logs 该 call 命中行数', async () => {
     const corpus: Record<string, string> = {}
     for (let i = 0; i < 6; i += 1) {
-      corpus[`pin/e${i}.md`] = `---\ntitle: limitpin guide ${i}\nid: kb-pin-${i}\nstatus: confirmed\nsummary: limitpin limitpin usage note ${i}\nkeywords: [limitpin, k${i}]\n---\n正文 ${i}`
+      corpus[`pin/e${i}.md`] =
+        `---\ntitle: limitpin guide ${i}\nid: kb-pin-${i}\nstatus: confirmed\nsummary: limitpin limitpin usage note ${i}\nkeywords: [limitpin, k${i}]\n---\n正文 ${i}`
     }
     for (let i = 0; i < 8; i += 1) {
-      corpus[`filler/f${i}.md`] = `---\ntitle: Filler ${i}\nid: kb-filler-${i}\nstatus: confirmed\nsummary: filler corpus filler${i} unrelated words\nkeywords: [filler${i}]\n---\n正文 ${i}`
+      corpus[`filler/f${i}.md`] =
+        `---\ntitle: Filler ${i}\nid: kb-filler-${i}\nstatus: confirmed\nsummary: filler corpus filler${i} unrelated words\nkeywords: [filler${i}]\n---\n正文 ${i}`
     }
     const { tools, service, projectId, sessionId, exec } = await mount(corpus)
     const search = tools.find((t) => t.name === 'knowledge_search')
     if (search === undefined) throw new Error('knowledge_search 未注册')
 
     // 显式 limit=2：出参 2 条，落账同 call 恰 2 行
-    const out2 = (await search.execute({ text: 'limitpin', limit: 2 }, exec)) as { hint: string | null; hits: SearchHit[] }
+    const out2 = (await search.execute(
+      { text: 'limitpin', limit: 2 },
+      exec,
+    )) as { hint: string | null; hits: SearchHit[] }
     expect(out2.hits).toHaveLength(2)
-    const groups2 = (await service.sessionRecall({ projectId, sessionId })).filter((g) => g.verb === 'search')
+    const groups2 = (
+      await service.sessionRecall({ projectId, sessionId })
+    ).filter((g) => g.verb === 'search')
     expect(groups2).toHaveLength(1)
     expect(groups2[0]?.hitCount).toBe(2)
-    expect(groups2[0]?.hits.map((h) => h.title).sort()).toEqual(out2.hits.map((h) => h.title).sort())
+    expect(groups2[0]?.hits.map((h) => h.title).sort()).toEqual(
+      out2.hits.map((h) => h.title).sort(),
+    )
 
     // 缺省 limit=3：出参 3 条，落账 3 行（第二次调用 → 第二组）
-    const out3 = (await search.execute({ text: 'limitpin' }, exec)) as { hint: string | null; hits: SearchHit[] }
+    const out3 = (await search.execute({ text: 'limitpin' }, exec)) as {
+      hint: string | null
+      hits: SearchHit[]
+    }
     expect(out3.hits).toHaveLength(3)
-    const groups3 = (await service.sessionRecall({ projectId, sessionId })).filter((g) => g.verb === 'search')
+    const groups3 = (
+      await service.sessionRecall({ projectId, sessionId })
+    ).filter((g) => g.verb === 'search')
     expect(groups3).toHaveLength(2)
     // sessionRecall 组序 = 最近调用在前
     expect(groups3[0]?.hitCount).toBe(3)
-    expect(groups3[0]?.hits.map((h) => h.title).sort()).toEqual(out3.hits.map((h) => h.title).sort())
+    expect(groups3[0]?.hits.map((h) => h.title).sort()).toEqual(
+      out3.hits.map((h) => h.title).sort(),
+    )
   })
 
   it('read-abstract → EntryAbstract（不含正文）→ 同会话追加 read-abstract 日志行', async () => {
     const { tools, service, projectId, sessionId, exec } = await mount(CORPUS)
     const search = tools.find((t) => t.name === 'knowledge_search')
     const readAbstract = tools.find((t) => t.name === 'knowledge_read_abstract')
-    if (search === undefined || readAbstract === undefined) throw new Error('双 tool 未注册')
+    if (search === undefined || readAbstract === undefined)
+      throw new Error('双 tool 未注册')
 
-    const { hits } = (await search.execute({}, exec)) as { hint: string | null; hits: SearchHit[] }
+    const { hits } = (await search.execute({}, exec)) as {
+      hint: string | null
+      hits: SearchHit[]
+    }
     const target = hits.find((h) => h.frontmatterId === 'kb-api')
     if (target === undefined) throw new Error('语料命中缺失')
 
-    const abstract = (await readAbstract.execute({ id: target.frontmatterId }, exec)) as EntryAbstract
+    const abstract = (await readAbstract.execute(
+      { id: target.frontmatterId },
+      exec,
+    )) as EntryAbstract
     expect(abstract.title).toBe('API 规范')
     expect(abstract).not.toHaveProperty('body') // 场景⑤：不含正文
 
@@ -158,7 +210,10 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     expect(raGroup?.hitCount).toBe(1)
     expect(raGroup?.query).toMatchObject({ entryId: target.entryId })
     // agentic search 多步链留痕：同会话内 search 与 read-abstract 两组并存
-    expect(groups.map((g) => g.verb).sort()).toEqual(['read-abstract', 'search'])
+    expect(groups.map((g) => g.verb).sort()).toEqual([
+      'read-abstract',
+      'search',
+    ])
   })
 
   it('绑定缺席（cwd ≠ 任何绑定行）→ 可读失败，不落日志不炸链路', async () => {
@@ -166,15 +221,27 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     const search = tools.find((t) => t.name === 'knowledge_search')
     if (search === undefined) throw new Error('knowledge_search 未注册')
     await expect(
-      search.execute({}, { agent: { session: { id: 'sess-x', header: { cwd: 'C:\\definitely\\not\\bound' } } } } as unknown as Parameters<ToolDefinition['execute']>[1]),
+      search.execute({}, {
+        agent: {
+          session: {
+            id: 'sess-x',
+            header: { cwd: 'C:\\definitely\\not\\bound' },
+          },
+        },
+      } as unknown as Parameters<ToolDefinition['execute']>[1]),
     ).rejects.toThrow(/not bound/)
-    const groups = await service.sessionRecall({ projectId, sessionId: 'sess-x' })
+    const groups = await service.sessionRecall({
+      projectId,
+      sessionId: 'sess-x',
+    })
     expect(groups).toHaveLength(0) // 失败于解析点，未触服务——无日志行
   })
 
   it('服务面未绑定 projectId（两级解析第一级缺席）→ fail-loud 裸错', async () => {
     const { service } = await mount(CORPUS)
-    await expect(service.listEntries({ projectId: 'p-not-bound' })).rejects.toThrow(/项目不存在/)
+    await expect(
+      service.listEntries({ projectId: 'p-not-bound' }),
+    ).rejects.toThrow(/项目不存在/)
   })
 
   it('knowledge_write 未声明 type（typeFinal undefined）→ written 回执 lossless JSON 合规（typeJudged 键缺席——bug 62211111 同族：显式 undefined 整值拒绝）', async () => {
@@ -196,6 +263,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     )) as Record<string, unknown>
     expect(outcome.outcome).toBe('written')
     // harness lossless JSON 同口径：Own 键值不得为 undefined
-    for (const [k, v] of Object.entries(outcome)) expect(v, `键 ${k}`).not.toBeUndefined()
+    for (const [k, v] of Object.entries(outcome))
+      expect(v, `键 ${k}`).not.toBeUndefined()
   })
 })

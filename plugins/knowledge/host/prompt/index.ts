@@ -52,14 +52,20 @@ export interface KnowledgeStaticSectionVars {
  * 2026-11-05：机制不强制归档、agent 自判按本规则执行）；与动态段的协调：md 内
  * `<knowledge-domains>` 互指（XML 标签非占位符——替换表不含此名，原样透传）。
  */
-export function renderKnowledgeStaticSection({ maxDepth }: KnowledgeStaticSectionVars): string {
-  const body = replacePromptPlaceholders(KNOWLEDGE_MD, { 最大层级: String(maxDepth) })
+export function renderKnowledgeStaticSection({
+  maxDepth,
+}: KnowledgeStaticSectionVars): string {
+  const body = replacePromptPlaceholders(KNOWLEDGE_MD, {
+    最大层级: String(maxDepth),
+  })
   return wrapXmlBlock(XML_TAGS.knowledgeBase, body)
 }
 
 /** 单条索引行渲染（顶域主行 `路径 — 简介`；简介缺席降级 `<无简介>`） */
 function topLineOf(row: DomainIndexRow): string {
-  return row.description !== null ? `${row.domainPath} — ${row.description}` : `${row.domainPath} — <无简介>`
+  return row.description !== null
+    ? `${row.domainPath} — ${row.description}`
+    : `${row.domainPath} — <无简介>`
 }
 
 /** 子域行渲染（叶名 + 树形连接符，两空格/层缩进；简介有则附、无则省） */
@@ -72,10 +78,16 @@ function childLineOf(row: DomainIndexRow, isLast: boolean): string {
 }
 
 /** 单顶域块行集（主行 + 子域行；截断按条目数选取、显示按域路径字典序；超配额附 `… 还有 N 个子域` 行） */
-function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[]): string[] {
+function topBlockOf(
+  top: DomainIndexRow,
+  descendants: readonly DomainIndexRow[],
+): string[] {
   const quota = KNOWLEDGE_DOMAINS_ROWS_PER_TOP - 1 // 主行占 1
   const kept = [...descendants]
-    .sort((a, b) => b.entryCount - a.entryCount || (a.domainPath < b.domainPath ? -1 : 1)) // 截断先于排序：按条目数选取保留者，并列按路径字典序
+    .sort(
+      (a, b) =>
+        b.entryCount - a.entryCount || (a.domainPath < b.domainPath ? -1 : 1),
+    ) // 截断先于排序：按条目数选取保留者，并列按路径字典序
     .slice(0, quota)
     .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1)) // 显示按域路径字典序
   const hidden = descendants.length - kept.length
@@ -100,23 +112,35 @@ function topBlockOf(top: DomainIndexRow, descendants: readonly DomainIndexRow[])
  * 段尾固定指认行（归档规则在静态段 + 子域 prefix 构成规则）。
  * count ≤ 0 域隐去；空行集 → 空串（段整体退场）。
  */
-export function renderKnowledgeDomainsSection(rows: readonly DomainIndexRow[]): string {
+export function renderKnowledgeDomainsSection(
+  rows: readonly DomainIndexRow[],
+): string {
   const active = rows.filter((r) => r.entryCount > 0)
   if (active.length === 0) return ''
-  const tops = active.filter((r) => r.depth === 1).sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
+  const tops = active
+    .filter((r) => r.depth === 1)
+    .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
   const lines: string[] = []
   let skippedTops = 0
   for (const top of tops) {
-    const descendants = active.filter((r) => r.depth > 1 && r.domainPath.startsWith(`${top.domainPath}/`))
+    const descendants = active.filter(
+      (r) => r.depth > 1 && r.domainPath.startsWith(`${top.domainPath}/`),
+    )
     const block = topBlockOf(top, descendants)
-    if (lines.length > 0 && lines.length + block.length > KNOWLEDGE_DOMAINS_MAX_ROWS) {
+    if (
+      lines.length > 0 &&
+      lines.length + block.length > KNOWLEDGE_DOMAINS_MAX_ROWS
+    ) {
       skippedTops += 1
       continue
     }
     lines.push(...block)
   }
-  if (skippedTops > 0) lines.push(`… 还有 ${skippedTops} 个域（用 domain_prefix 检索）`)
-  lines.push('归档规则：见上文 knowledge-base 块。子域 domain_prefix = 父路径/名称。')
+  if (skippedTops > 0)
+    lines.push(`… 还有 ${skippedTops} 个域（用 domain_prefix 检索）`)
+  lines.push(
+    '归档规则：见上文 knowledge-base 块。子域 domain_prefix = 父路径/名称。',
+  )
   // 树体包 fenced code block（wrapXmlBlock 内侧空行：轨迹面板系统提示词 tab 走
   // MarkdownText（CommonMark）——标签行独立成 HTML 块；fence 内保树形换行双面可见
   // （模型侧块结构 + 人侧目录树形态）。

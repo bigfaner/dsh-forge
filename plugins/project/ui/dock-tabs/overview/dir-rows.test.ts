@@ -9,17 +9,40 @@ const ROWS: readonly DirFactRow[] = [
   { dirKey: 'workspaceRoot', dir: 'Z:\\ws\\demo', description: '' },
   { dirKey: 'forgeDir', dir: 'Z:\\ws\\demo\\.forge', description: '' },
   { dirKey: 'forge.home', dir: 'C:\\dsh\\forge', description: '' },
-  { dirKey: 'project.tmp_dir', dir: 'Z:\\ws\\demo\\.forge\\tmp', description: '' },
-  { dirKey: 'knowledge.global', dir: 'C:\\dsh\\forge\\knowledge\\global', description: '' },
-  { dirKey: 'project.runtime_dir', dir: 'C:\\dsh\\forge\\projects\\demo', description: '' },
-  { dirKey: 'project.docs_dir', dir: 'Z:\\ws\\demo\\.forge\\docs', description: '' },
-  { dirKey: 'project.worktrees_dir', dir: 'Z:\\ws\\demo\\.forge\\worktrees', description: '' },
+  {
+    dirKey: 'project.tmp_dir',
+    dir: 'Z:\\ws\\demo\\.forge\\tmp',
+    description: '',
+  },
+  {
+    dirKey: 'knowledge.global',
+    dir: 'C:\\dsh\\forge\\knowledge\\global',
+    description: '',
+  },
+  {
+    dirKey: 'project.runtime_dir',
+    dir: 'C:\\dsh\\forge\\projects\\demo',
+    description: '',
+  },
+  {
+    dirKey: 'project.docs_dir',
+    dir: 'Z:\\ws\\demo\\.forge\\docs',
+    description: '',
+  },
+  {
+    dirKey: 'project.worktrees_dir',
+    dir: 'Z:\\ws\\demo\\.forge\\worktrees',
+    description: '',
+  },
 ]
 
 describe('dirHeadRows 显示规则（spec §2.7——键集来自目录事实服务，UI 零写死清单）', () => {
   it('隐藏 forge.home/project.tmp_dir 与插件键；显示三键有序（保 host 下发序）', () => {
     expect(dirHeadRows(ROWS)).toEqual([
-      { label: '项目运行时产物根目录', value: 'C:\\dsh\\forge\\projects\\demo' },
+      {
+        label: '项目运行时产物根目录',
+        value: 'C:\\dsh\\forge\\projects\\demo',
+      },
       { label: '文档位置', value: 'Z:\\ws\\demo\\.forge\\docs' },
       { label: 'Worktree根目录', value: 'Z:\\ws\\demo\\.forge\\worktrees' },
     ])
@@ -28,7 +51,11 @@ describe('dirHeadRows 显示规则（spec §2.7——键集来自目录事实服
   it('行缺席 / dir null = 「—」；rows undefined = 零行', () => {
     const partial: readonly DirFactRow[] = [
       { dirKey: 'project.docs_dir', dir: null, description: '' },
-      { dirKey: 'project.worktrees_dir', dir: 'Z:\\ws\\demo\\.forge\\worktrees', description: '' },
+      {
+        dirKey: 'project.worktrees_dir',
+        dir: 'Z:\\ws\\demo\\.forge\\worktrees',
+        description: '',
+      },
     ]
     const out = dirHeadRows(partial)
     expect(out).toHaveLength(2)

@@ -25,10 +25,13 @@ const proposalContainer: MessageContainer = {
 
 describe('formatPrefill（AC2——打开新会话现状预填）', () => {
   it('PRD 示例①逐字对齐（提案渠道：@path → 名称 → 摘要 → 状态 → 已生成文档清单 → 空行 → 我的意图空位）', () => {
-    const text = formatPrefill({ ...proposalContainer, docsRoot: '.forge/docs' }, [
-      { path: 'proposal.md', status: '评审中' },
-      { path: 'review-notes.md', status: '草稿' },
-    ])
+    const text = formatPrefill(
+      { ...proposalContainer, docsRoot: '.forge/docs' },
+      [
+        { path: 'proposal.md', status: '评审中' },
+        { path: 'review-notes.md', status: '草稿' },
+      ],
+    )
     expect(text).toBe(
       [
         '@.forge/docs/proposals/ui-polish-round/',
@@ -45,7 +48,9 @@ describe('formatPrefill（AC2——打开新会话现状预填）', () => {
   })
 
   it('不含模式（数据约束 5——由会话预设承载，消息体零模式字样）', () => {
-    const text = formatPrefill(proposalContainer, [{ path: 'proposal.md', status: '评审中' }])
+    const text = formatPrefill(proposalContainer, [
+      { path: 'proposal.md', status: '评审中' },
+    ])
     expect(text).not.toContain('模式')
     expect(text).not.toContain('远征')
     expect(text).not.toContain('突击')
@@ -79,20 +84,50 @@ describe('formatPrefill（AC2——打开新会话现状预填）', () => {
 
   it('可选面省略：摘要缺席 = 行省略；空文档清单 = 仅节标题（模板骨架恒定）', () => {
     const text = formatPrefill(
-      { kind: 'feature', slug: 'bare-feature', title: '裸 feature', phase: 'completed' },
+      {
+        kind: 'feature',
+        slug: 'bare-feature',
+        title: '裸 feature',
+        phase: 'completed',
+      },
       [],
     )
     expect(text).toBe(
-      ['@docs/features/bare-feature/', '名称：裸 feature', '阶段：已完成', '已生成文档：', '', '我的意图：'].join('\n'),
+      [
+        '@docs/features/bare-feature/',
+        '名称：裸 feature',
+        '阶段：已完成',
+        '已生成文档：',
+        '',
+        '我的意图：',
+      ].join('\n'),
     )
   })
 
   it('阶段短语全集 = PRD/UF-4.1 chips 词汇（需求/设计/任务/进行中/已完成/已归档）', () => {
-    const phases = ['prd', 'design', 'tasks', 'in-progress', 'completed', 'archived'] as const
-    const phaseLines = phases.map((phase) =>
-      formatPrefill({ kind: 'feature', slug: 'x', title: 't', summary: 's', phase }, []).split('\n')[3],
+    const phases = [
+      'prd',
+      'design',
+      'tasks',
+      'in-progress',
+      'completed',
+      'archived',
+    ] as const
+    const phaseLines = phases.map(
+      (phase) =>
+        formatPrefill(
+          { kind: 'feature', slug: 'x', title: 't', summary: 's', phase },
+          [],
+        ).split('\n')[3],
     )
-    expect(phaseLines).toEqual(['阶段：需求', '阶段：设计', '阶段：任务', '阶段：进行中', '阶段：已完成', '阶段：已归档'])
+    expect(phaseLines).toEqual([
+      '阶段：需求',
+      '阶段：设计',
+      '阶段：任务',
+      '阶段：进行中',
+      '阶段：已完成',
+      '阶段：已归档',
+    ])
   })
 })
 
@@ -113,7 +148,13 @@ describe('formatDiagMessage（AC3——诊断两路三态）', () => {
       taskStatus: 'blocked',
       reason: 'fix-1 创建（block-source 单事务）',
       goal: 'S4 诊断提示词自包含：去 UI 指路括注 + 目标行内嵌',
-      records: [{ verb: 'auto-block', at: '2026-10-02T12:00:00.000Z', note: 'fix-1 创建（block-source 单事务）' }],
+      records: [
+        {
+          verb: 'auto-block',
+          at: '2026-10-02T12:00:00.000Z',
+          note: 'fix-1 创建（block-source 单事务）',
+        },
+      ],
     })
     expect(text).toBe(
       [
@@ -148,7 +189,11 @@ describe('formatDiagMessage（AC3——诊断两路三态）', () => {
       taskStatus: 'blocked',
       reason: 'result=blocked：eval 用例集与幸存者裁剪清单冲突——待排查',
       records: [
-        { verb: 'submit', at: '2026-09-23T10:05:00.000Z', note: 'result=blocked：eval 用例集与幸存者裁剪清单冲突——待排查' },
+        {
+          verb: 'submit',
+          at: '2026-09-23T10:05:00.000Z',
+          note: 'result=blocked：eval 用例集与幸存者裁剪清单冲突——待排查',
+        },
       ],
     })
     expect(text).toBe(
@@ -177,7 +222,11 @@ describe('formatDiagMessage（AC3——诊断两路三态）', () => {
         docsRoot: '.forge/docs',
       },
       violations: [
-        { kind: 'liveness', message: 'dsh-forge-p1-mvp/1.3 卡死子图（1.3 → 1.4 → 1.3），涉及 2 任务' },
+        {
+          kind: 'liveness',
+          message:
+            'dsh-forge-p1-mvp/1.3 卡死子图（1.3 → 1.4 → 1.3），涉及 2 任务',
+        },
       ],
     })
     expect(text).toBe(
@@ -238,7 +287,9 @@ describe('formatDiagMessage（AC3——诊断两路三态）', () => {
 
 describe('docsRootOf（@ 锚文档根推导——三分支 + 容差）', () => {
   it('仓内（forge = <ws>\\.forge）→ 工作区相对段 + `/docs`（如 `.forge/docs`）', () => {
-    expect(docsRootOf('Z:\\project\\dsh', 'Z:\\project\\dsh\\.forge')).toBe('.forge/docs')
+    expect(docsRootOf('Z:\\project\\dsh', 'Z:\\project\\dsh\\.forge')).toBe(
+      '.forge/docs',
+    )
   })
 
   it('forge = 工作区根 → `docs`（无段前缀）', () => {
@@ -246,24 +297,38 @@ describe('docsRootOf（@ 锚文档根推导——三分支 + 容差）', () => {
   })
 
   it('仓外 → 全正斜杠绝对路径 + `/docs`（注册可仓外——@ 按工作区根解析需绝对锚）', () => {
-    expect(docsRootOf('Z:\\project\\dsh', 'D:\\forge-external')).toBe('D:/forge-external/docs')
+    expect(docsRootOf('Z:\\project\\dsh', 'D:\\forge-external')).toBe(
+      'D:/forge-external/docs',
+    )
   })
 
   it('容差：大小写不敏感（forge 段原样保留）+ 尾分隔符 + 正斜杠输入 + 深层仓内段', () => {
-    expect(docsRootOf('z:\\PROJECT\\dsh/', 'Z:\\project\\DSH\\.Forge\\')).toBe('.Forge/docs')
-    expect(docsRootOf('Z:/project/dsh', 'Z:/project/dsh/.forge')).toBe('.forge/docs')
+    expect(docsRootOf('z:\\PROJECT\\dsh/', 'Z:\\project\\DSH\\.Forge\\')).toBe(
+      '.Forge/docs',
+    )
+    expect(docsRootOf('Z:/project/dsh', 'Z:/project/dsh/.forge')).toBe(
+      '.forge/docs',
+    )
     expect(docsRootOf('Z:\\ws', 'Z:\\ws\\sub\\forge')).toBe('sub/forge/docs')
   })
 
   it('段边界敏感：`Z:\\project\\ds` 非 `Z:\\project\\dsh\\.forge` 容器（裸前缀不误判仓内）', () => {
-    expect(docsRootOf('Z:\\project\\ds', 'Z:\\project\\dsh\\.forge')).toBe('Z:/project/dsh/.forge/docs')
+    expect(docsRootOf('Z:\\project\\ds', 'Z:\\project\\dsh\\.forge')).toBe(
+      'Z:/project/dsh/.forge/docs',
+    )
   })
 
   it('POSIX（macOS/Linux）：仓内段 + 仓外正斜杠路径原样（不被改写为 `\\`）', () => {
-    expect(docsRootOf('/Users/p/proj', '/Users/p/proj/.forge')).toBe('.forge/docs')
+    expect(docsRootOf('/Users/p/proj', '/Users/p/proj/.forge')).toBe(
+      '.forge/docs',
+    )
     expect(docsRootOf('/Users/p/proj', '/Users/p/proj')).toBe('docs')
-    expect(docsRootOf('/Users/p/proj', '/opt/forge-external')).toBe('/opt/forge-external/docs')
-    expect(docsRootOf('/Users/p/pro', '/Users/p/proj/.forge')).toBe('/Users/p/proj/.forge/docs') // 段边界
+    expect(docsRootOf('/Users/p/proj', '/opt/forge-external')).toBe(
+      '/opt/forge-external/docs',
+    )
+    expect(docsRootOf('/Users/p/pro', '/Users/p/proj/.forge')).toBe(
+      '/Users/p/proj/.forge/docs',
+    ) // 段边界
   })
 })
 
@@ -279,7 +344,13 @@ describe('@ 锚数据驱动（docsRoot 注入——缺席回退 docs 缺省锚�
 
   it('formatPrefill 带 docsRoot（feature 渠道 + 仓外绝对锚变体）', () => {
     const text = formatPrefill(
-      { kind: 'feature', slug: 'f1', title: '特性', phase: 'tasks', docsRoot: 'D:/forge-external/docs' },
+      {
+        kind: 'feature',
+        slug: 'f1',
+        title: '特性',
+        phase: 'tasks',
+        docsRoot: 'D:/forge-external/docs',
+      },
       [],
     )
     expect(text.split('\n')[0]).toBe('@D:/forge-external/docs/features/f1/')
@@ -288,7 +359,12 @@ describe('@ 锚数据驱动（docsRoot 注入——缺席回退 docs 缺省锚�
   it('formatDiagMessage 带 docsRoot：任务失败/子图两路首行同口径', () => {
     const failure = formatDiagMessage({
       kind: 'task-failure',
-      container: { kind: 'proposal', slug: 'p1', title: 'P', docsRoot: '.forge/docs' },
+      container: {
+        kind: 'proposal',
+        slug: 'p1',
+        title: 'P',
+        docsRoot: '.forge/docs',
+      },
       taskKey: 'p1/1.1',
       taskTitle: '任务',
       taskStatus: 'blocked',
@@ -298,7 +374,13 @@ describe('@ 锚数据驱动（docsRoot 注入——缺席回退 docs 缺省锚�
     expect(failure.split('\n')[0]).toBe('@.forge/docs/proposals/p1/')
     const subgraph = formatDiagMessage({
       kind: 'subgraph',
-      container: { kind: 'feature', slug: 'f1', title: 'F', phase: 'prd', docsRoot: '.forge/docs' },
+      container: {
+        kind: 'feature',
+        slug: 'f1',
+        title: 'F',
+        phase: 'prd',
+        docsRoot: '.forge/docs',
+      },
       violations: [],
     })
     expect(subgraph.split('\n')[0]).toBe('@.forge/docs/features/f1/')

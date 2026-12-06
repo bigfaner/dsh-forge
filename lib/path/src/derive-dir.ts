@@ -31,7 +31,10 @@ const HASH8_SUFFIX_RE = /^[0-9a-f]{8}$/
 
 /** canonical path 扁平化（原型 deriveTaskStore 同口径）：`/`、`\` → `-`、盘符冒号去除 */
 export function flattenWorkspacePath(workspaceDir: string): string {
-  const deColonized = normalizeDirSpelling(workspaceDir).replace(/^([A-Za-z]):/, '$1')
+  const deColonized = normalizeDirSpelling(workspaceDir).replace(
+    /^([A-Za-z]):/,
+    '$1',
+  )
   return deColonized.replaceAll('\\', '-')
 }
 
@@ -41,7 +44,10 @@ export function flattenWorkspacePath(workspaceDir: string): string {
  * 「疑似移动」信号面保留）。
  */
 export function hash8OfPath(workspaceDir: string): string {
-  return createHash('sha256').update(normalizeDirSpelling(workspaceDir), 'utf8').digest('hex').slice(0, 8)
+  return createHash('sha256')
+    .update(normalizeDirSpelling(workspaceDir), 'utf8')
+    .digest('hex')
+    .slice(0, 8)
 }
 
 /** 工作区库目录名单源：`{flatten}@{hash8}`（O(1) 目录名自证——同工作区判定看尾段即知） */
@@ -57,7 +63,10 @@ function joinHome(tasksHome: string, name: string): string {
 }
 
 /** 派生目录单源：`{tasksHome}/{flatten}@{hash8}`（部署：目录下 forge.db——store.ts FORGE_DB_FILENAME） */
-export function deriveTaskStoreDir(tasksHome: string, workspaceDir: string): string {
+export function deriveTaskStoreDir(
+  tasksHome: string,
+  workspaceDir: string,
+): string {
   return joinHome(tasksHome, deriveDirName(workspaceDir))
 }
 
@@ -67,7 +76,10 @@ export function deriveTaskStoreDir(tasksHome: string, workspaceDir: string): str
  * 手工处置指引（PRD §6-111：删孤儿目录或改回原名；认领对话框 = M3——M2 留场文案即此）。
  * data.guidance 单源：动词预检位与注册闭包复检同文案。
  */
-function suspectedMoveGuidance(existingDir: string, derivedDir: string): string {
+function suspectedMoveGuidance(
+  existingDir: string,
+  derivedDir: string,
+): string {
   return (
     `疑似移动：本次推导目录 ${derivedDir}，但同扁平化主体异 hash8 目录 ${existingDir} 已在场` +
     `（工作区可能被移动或重命名）。请手工处置：删除孤儿目录 ${existingDir}，或将工作区改回原路径后重试` +
@@ -86,8 +98,16 @@ function occupiedDirGuidance(dir: string): string {
 /** 三态分类结果（present/suspected-move 均携带可直接入 SuspectedMoveError 的 data 三元） */
 export type RegistrationCollision =
   | { readonly state: 'normal' }
-  | { readonly state: 'present'; readonly dir: string; readonly data: SuspectedMoveData }
-  | { readonly state: 'suspected-move'; readonly dir: string; readonly data: SuspectedMoveData }
+  | {
+      readonly state: 'present'
+      readonly dir: string
+      readonly data: SuspectedMoveData
+    }
+  | {
+      readonly state: 'suspected-move'
+      readonly dir: string
+      readonly data: SuspectedMoveData
+    }
 
 /** 同主体目录枚举（字母序确定性；tasksHome 缺席/不可读 → 空集 = 正常新建面——全新机器首注册） */
 function listSameSubjectDirs(tasksHome: string, subject: string): string[] {
@@ -114,17 +134,39 @@ function listSameSubjectDirs(tasksHome: string, subject: string): string[] {
  *   · 仅同主体异 hash8 在场 → suspected-move（疑似移动拒绝——ERR_SUSPECTED_MOVE + 手工指引）。
  * present 胜出优先于 suspected-move（tech-design 交互三 mermaid 分支序：目录在且 hash 一致先判）。
  */
-export function classifyRegistrationCollision(tasksHome: string, workspaceDir: string): RegistrationCollision {
+export function classifyRegistrationCollision(
+  tasksHome: string,
+  workspaceDir: string,
+): RegistrationCollision {
   const dirName = deriveDirName(workspaceDir)
   const dir = joinHome(tasksHome, dirName)
-  const sameSubject = listSameSubjectDirs(tasksHome, flattenWorkspacePath(workspaceDir))
+  const sameSubject = listSameSubjectDirs(
+    tasksHome,
+    flattenWorkspacePath(workspaceDir),
+  )
   if (sameSubject.includes(dirName)) {
-    return { state: 'present', dir, data: { existingDir: dir, derivedDir: dir, guidance: occupiedDirGuidance(dir) } }
+    return {
+      state: 'present',
+      dir,
+      data: {
+        existingDir: dir,
+        derivedDir: dir,
+        guidance: occupiedDirGuidance(dir),
+      },
+    }
   }
   const foreign = sameSubject.find((name) => name !== dirName)
   if (foreign !== undefined) {
     const existingDir = joinHome(tasksHome, foreign)
-    return { state: 'suspected-move', dir, data: { existingDir, derivedDir: dir, guidance: suspectedMoveGuidance(existingDir, dir) } }
+    return {
+      state: 'suspected-move',
+      dir,
+      data: {
+        existingDir,
+        derivedDir: dir,
+        guidance: suspectedMoveGuidance(existingDir, dir),
+      },
+    }
   }
   return { state: 'normal' }
 }

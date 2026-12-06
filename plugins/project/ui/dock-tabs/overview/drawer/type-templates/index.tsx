@@ -12,7 +12,11 @@ import { TestTemplate } from './testing.js'
 import { EvalTemplate } from './eval.js'
 import { GenericTemplate } from './generic.js'
 
-export { TASK_TYPE_FAMILY, templateFamilyOf, typeCategoryClassOf } from './routing.js'
+export {
+  TASK_TYPE_FAMILY,
+  templateFamilyOf,
+  typeCategoryClassOf,
+} from './routing.js'
 export type { TemplateFamily, TypeCategoryClass } from './routing.js'
 
 /** 类型模板 props（detail 全量——coding 族改动范围双列吃 actualFiles/records） */
@@ -23,11 +27,16 @@ export interface TypeTemplateProps {
 }
 
 /** 类型模板体（族路由分发——未注册类型走通用键值回退） */
-export function TypeTemplateBody({ detail, onOpenDoc }: TypeTemplateProps): ReactNode {
+export function TypeTemplateBody({
+  detail,
+  onOpenDoc,
+}: TypeTemplateProps): ReactNode {
   const vars: Readonly<Record<string, string>> = detail.vars ?? {}
   switch (templateFamilyOf(detail.taskType)) {
     case 'coding':
-      return <CodingTemplate detail={detail} vars={vars} onOpenDoc={onOpenDoc} />
+      return (
+        <CodingTemplate detail={detail} vars={vars} onOpenDoc={onOpenDoc} />
+      )
     case 'fix':
       return <FixTemplate vars={vars} />
     case 'doc':

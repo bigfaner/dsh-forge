@@ -38,12 +38,16 @@ describe('AGENTS §1.8 插件真机验证方式文本 pin', () => {
 
 describe('AGENTS §1.8 执行面副 pin', () => {
   it('package.json scripts 含 test:test-host（真机测试入口入跑批脚本）', () => {
-    const scripts = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts
+    const scripts = (
+      JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    ).scripts
     expect(scripts['test:test-host']).toContain('test-host')
   })
 
   it('tests/tsconfig.json files 含 ../scripts/test-host.mjs（脚本入测试类型门）', () => {
-    const tsconfig = JSON.parse(read('tests/tsconfig.json')) as { files?: string[] }
+    const tsconfig = JSON.parse(read('tests/tsconfig.json')) as {
+      files?: string[]
+    }
     expect(tsconfig.files).toContain('../scripts/test-host.mjs')
   })
 

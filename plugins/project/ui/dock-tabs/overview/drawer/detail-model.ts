@@ -4,7 +4,12 @@
 // 载荷语义锚 ui-design v15（实际耗时仅 completed、core 水化 actualDurationMs——UI 只格式化）/
 // v10（改动范围：预期声明 ↔ 实际 commit 查找，无提交回退记录语）/ v13（目标/结果上下展示）。
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
-import { type TaskDetail, type TaskGateReport, type TaskPrerequisiteSummary, type TaskPriority } from '@dsh-forge/lib-api/dto/forge'
+import {
+  type TaskDetail,
+  type TaskGateReport,
+  type TaskPrerequisiteSummary,
+  type TaskPriority,
+} from '@dsh-forge/lib-api/dto/forge'
 
 /** 任务自然键呈现（界面展示 = slug/localId——身份解析约定） */
 export function taskKeyLabel(slug: string, localId: string): string {
@@ -18,22 +23,29 @@ export function taskNameLabel(localId: string, title: string): string {
 
 /** 前置引用全名（S3 编号化：前置位只显编号，悬停 Tooltip 补全名；解析器缺席/未命中 = fail-soft 回退编号） */
 export function prereqFullName(
-  taskTitleOf: ((slug: string, localId: string) => string | undefined) | undefined,
+  taskTitleOf:
+    | ((slug: string, localId: string) => string | undefined)
+    | undefined,
   prerequisite: Pick<TaskPrerequisiteSummary, 'slug' | 'localId'>,
 ): string {
   const title = taskTitleOf?.(prerequisite.slug, prerequisite.localId)
-  return title === undefined ? prerequisite.localId : taskNameLabel(prerequisite.localId, title)
+  return title === undefined
+    ? prerequisite.localId
+    : taskNameLabel(prerequisite.localId, title)
 }
 
 /** 实际耗时格式：Xm / XhYm / XdXh（缺省或 ≤0 → undefined = 不显示；仅 completed 由 chips 投影保证） */
-export function formatActualDuration(ms: number | undefined): string | undefined {
+export function formatActualDuration(
+  ms: number | undefined,
+): string | undefined {
   if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return undefined
   const minutes = Math.round(ms / 60_000)
   if (minutes < 1) return undefined
   if (minutes < 60) return `${minutes}m`
   const hours = Math.floor(minutes / 60)
   const restMinutes = minutes % 60
-  if (hours < 24) return restMinutes > 0 ? `${hours}h${restMinutes}m` : `${hours}h`
+  if (hours < 24)
+    return restMinutes > 0 ? `${hours}h${restMinutes}m` : `${hours}h`
   const days = Math.floor(hours / 24)
   const restHours = hours % 24
   return `${days}d${restHours > 0 ? `${restHours}h` : ''}`
@@ -59,14 +71,20 @@ export type TaskKvChip =
 /** kv chips 投影（缺省字段逐项省略；实际耗时 = v15 仅 completed 且可格式化） */
 export function taskKvChips(detail: TaskDetail): readonly TaskKvChip[] {
   const chips: TaskKvChip[] = [{ kind: 'category', value: detail.taskType }]
-  if (detail.priority !== undefined) chips.push({ kind: 'priority', value: detail.priority })
-  if (detail.estimatedTime !== undefined) chips.push({ kind: 'estimated', value: detail.estimatedTime })
+  if (detail.priority !== undefined)
+    chips.push({ kind: 'priority', value: detail.priority })
+  if (detail.estimatedTime !== undefined)
+    chips.push({ kind: 'estimated', value: detail.estimatedTime })
   if (detail.taskStatus === 'completed') {
     const duration = formatActualDuration(detail.actualDurationMs)
-    if (duration !== undefined) chips.push({ kind: 'actualDuration', value: duration })
+    if (duration !== undefined)
+      chips.push({ kind: 'actualDuration', value: duration })
   }
   if (detail.complexity !== undefined) {
-    chips.push({ kind: 'complexity', value: COMPLEXITY_ZH[detail.complexity] ?? detail.complexity })
+    chips.push({
+      kind: 'complexity',
+      value: COMPLEXITY_ZH[detail.complexity] ?? detail.complexity,
+    })
   }
   if (detail.breaking) chips.push({ kind: 'breaking' })
   return chips
@@ -96,12 +114,20 @@ export function sessionJumpHandler(
   sessionId: string,
 ): void {
   const links = new Set(
-    detail.sessions.filter((session) => session.source === 'link').map((session) => session.sessionId),
+    detail.sessions
+      .filter((session) => session.source === 'link')
+      .map((session) => session.sessionId),
   )
   const isWorker = detail.sessions.some(
-    (session) => session.sessionId === sessionId && session.source === 'record' && !links.has(sessionId),
+    (session) =>
+      session.sessionId === sessionId &&
+      session.source === 'record' &&
+      !links.has(sessionId),
   )
-  onOpenSession(sessionId, isWorker && links.size > 0 ? [...links][0] : undefined)
+  onOpenSession(
+    sessionId,
+    isWorker && links.size > 0 ? [...links][0] : undefined,
+  )
   onClose()
 }
 
@@ -123,7 +149,11 @@ export function isTerminalStatus(status: TaskDetail['taskStatus']): boolean {
 /** 结果推导（AC4——综合任务记录：最近 submit/transition 优先，状态兜底） */
 export type TaskResultView =
   | { readonly kind: 'eval'; readonly score: string; readonly severity: string }
-  | { readonly kind: 'submitted'; readonly summary: string; readonly commitHash?: string }
+  | {
+      readonly kind: 'submitted'
+      readonly summary: string
+      readonly commitHash?: string
+    }
   | { readonly kind: 'note'; readonly text: string }
   | { readonly kind: 'blocked'; readonly reason: string }
   | { readonly kind: 'running'; readonly text: string }
@@ -147,10 +177,16 @@ export function evalScoreOf(
 export function taskResultOf(detail: TaskDetail): TaskResultView {
   const score = evalScoreOf(detail)
   if (score !== undefined) return { kind: 'eval', ...score }
-  const last = [...detail.records].reverse().find((r) => r.verb === 'submit' || r.verb === 'transition')
+  const last = [...detail.records]
+    .reverse()
+    .find((r) => r.verb === 'submit' || r.verb === 'transition')
   if (last !== undefined) {
     if (last.verb === 'submit') {
-      return { kind: 'submitted', summary: last.summary ?? '—', commitHash: last.commitHash }
+      return {
+        kind: 'submitted',
+        summary: last.summary ?? '—',
+        commitHash: last.commitHash,
+      }
     }
     return { kind: 'note', text: last.summary ?? last.reason ?? '—' }
   }
@@ -159,28 +195,41 @@ export function taskResultOf(detail: TaskDetail): TaskResultView {
   }
   if (detail.taskStatus === 'in_progress') {
     const latest = detail.records[detail.records.length - 1]
-    return { kind: 'running', text: latest?.summary ?? latest?.reason ?? '已领取' }
+    return {
+      kind: 'running',
+      text: latest?.summary ?? latest?.reason ?? '已领取',
+    }
   }
   if (detail.taskStatus === 'pending') return { kind: 'pending' }
   return { kind: 'status', label: TASK_STATUS_LABELS[detail.taskStatus].zh }
 }
 
 /** vars 字符串取值（空串/缺省归一 undefined） */
-export function varsText(vars: Readonly<Record<string, string>>, key: string): string | undefined {
+export function varsText(
+  vars: Readonly<Record<string, string>>,
+  key: string,
+): string | undefined {
   const value = vars[key]
   if (typeof value !== 'string' || value.trim() === '') return undefined
   return value
 }
 
 /** vars 列表取值（vars_json 具体化两形态等价：JSON 数组串 | 换行分隔列表；畸形归一空列表） */
-export function varsList(vars: Readonly<Record<string, string>>, key: string): readonly string[] {
+export function varsList(
+  vars: Readonly<Record<string, string>>,
+  key: string,
+): readonly string[] {
   const value = varsText(vars, key)
   if (value === undefined) return []
   const trimmed = value.trim()
   if (trimmed.startsWith('[')) {
     try {
       const parsed: unknown = JSON.parse(trimmed)
-      if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) return parsed as string[]
+      if (
+        Array.isArray(parsed) &&
+        parsed.every((item) => typeof item === 'string')
+      )
+        return parsed as string[]
     } catch {
       // 畸形 JSON → 按换行列表回退（不炸渲染）
     }
@@ -197,14 +246,22 @@ export interface RubricEntry {
   readonly s: number
 }
 
-export function varsRubric(vars: Readonly<Record<string, string>>, key: string): readonly RubricEntry[] {
+export function varsRubric(
+  vars: Readonly<Record<string, string>>,
+  key: string,
+): readonly RubricEntry[] {
   const value = varsText(vars, key)
   if (value === undefined) return []
   try {
     const parsed: unknown = JSON.parse(value)
     if (!Array.isArray(parsed)) return []
     return parsed.flatMap((item): RubricEntry[] => {
-      if (typeof item === 'object' && item !== null && 'k' in item && 's' in item) {
+      if (
+        typeof item === 'object' &&
+        item !== null &&
+        'k' in item &&
+        's' in item
+      ) {
         const k = (item as { k: unknown }).k
         const s = (item as { s: unknown }).s
         if (typeof k === 'string' && typeof s === 'number') return [{ k, s }]
@@ -217,7 +274,10 @@ export function varsRubric(vars: Readonly<Record<string, string>>, key: string):
 }
 
 /** 质量门计数（四项布尔 compile/fmt/lint/test——submit 记录行 gate 载荷 M/N 呈现） */
-export function gateSummary(gate: TaskGateReport): { readonly passed: number; readonly total: number } {
+export function gateSummary(gate: TaskGateReport): {
+  readonly passed: number
+  readonly total: number
+} {
   const items = [gate.compile, gate.fmt, gate.lint, gate.test]
   return { passed: items.filter(Boolean).length, total: items.length }
 }
@@ -231,14 +291,23 @@ export interface ScopeDiff {
   readonly miss: number
 }
 
-export function scopeDiff(expected: readonly string[], actual: readonly string[]): ScopeDiff {
+export function scopeDiff(
+  expected: readonly string[],
+  actual: readonly string[],
+): ScopeDiff {
   const expectedSet = new Set(expected)
   let hit = 0
   for (const file of actual) {
     if (expectedSet.has(file)) hit += 1
   }
   const extra = actual.length - hit
-  return { expected: expected.length, actual: actual.length, hit, extra, miss: expected.length - hit }
+  return {
+    expected: expected.length,
+    actual: actual.length,
+    hit,
+    extra,
+    miss: expected.length - hit,
+  }
 }
 
 /** 实际改动范围投影（AC4：actualFiles → commit 来源 hashes；无提交回退记录语） */

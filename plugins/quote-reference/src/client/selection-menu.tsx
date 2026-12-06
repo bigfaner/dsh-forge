@@ -20,7 +20,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isQuotableSelection, type SelectionProbe } from './scope.js'
-import { quoteReferenceInsertOf, type QuoteReferenceInsert, type QuoteReferenceSource } from './quote-source.js'
+import {
+  quoteReferenceInsertOf,
+  type QuoteReferenceInsert,
+  type QuoteReferenceSource,
+} from './quote-source.js'
 
 // ─────────────────────────── DOM → SelectionProbe 提取 ───────────────────────────
 
@@ -58,19 +62,26 @@ export type SelectionSource =
  *（官方 ChatView `[data-chat-flow]`）取选区所在 `[data-chat-anchor-key]` 行在 flow
  * 内的序数（1 起 = 会话消息序号）。皆非 = undefined（serialize 不出 source 属性）。
  */
-export function resolveSelectionSource(_doc: Document, anchor: Node | null): SelectionSource | undefined {
+export function resolveSelectionSource(
+  _doc: Document,
+  anchor: Node | null,
+): SelectionSource | undefined {
   const anchorEl = closestOf(anchor)
   if (anchorEl === null) return undefined
   const preview = anchorEl.closest('[data-document-preview]')
   if (preview !== null) {
-    const sourcePath = preview.querySelector('[data-textpreview-path]')?.textContent?.trim() ?? ''
+    const sourcePath =
+      preview.querySelector('[data-textpreview-path]')?.textContent?.trim() ??
+      ''
     if (sourcePath !== '') return { sourceType: 'doc', sourcePath }
   }
   const flow = anchorEl.closest('[data-chat-flow]')
   if (flow !== null) {
     const row = anchorEl.closest('[data-chat-anchor-key]')
     if (row !== null) {
-      const index = Array.from(flow.querySelectorAll('[data-chat-anchor-key]')).indexOf(row)
+      const index = Array.from(
+        flow.querySelectorAll('[data-chat-anchor-key]'),
+      ).indexOf(row)
       if (index >= 0) return { sourceType: 'sessionMsg', sourceSeq: index + 1 }
     }
   }
@@ -111,7 +122,10 @@ export function selectionAnchorRect(rects: readonly DOMRect[]): DOMRect | null {
  * 首个命中选择器（声明外 = null）。锚矩形 = 选区末矩形下一行（fix-27，selectionAnchorRect
  * 纯函数）；rects 不可得/全退化时回落整体包围盒。
  */
-export function extractSelection(doc: Document, roots: readonly string[]): SelectionExtraction {
+export function extractSelection(
+  doc: Document,
+  roots: readonly string[],
+): SelectionExtraction {
   const empty: SelectionExtraction = {
     collapsed: true,
     editableTarget: false,
@@ -131,7 +145,9 @@ export function extractSelection(doc: Document, roots: readonly string[]): Selec
   const overlayEl = anchorEl?.closest(`[${OVERLAY_ROLE_ATTR}]`) ?? null
   const overlayRaw = overlayEl?.getAttribute(OVERLAY_ROLE_ATTR) ?? null
   const overlayRole =
-    overlayRaw === 'input' || overlayRaw === 'control' || overlayRaw === 'title' ? overlayRaw : null
+    overlayRaw === 'input' || overlayRaw === 'control' || overlayRaw === 'title'
+      ? overlayRaw
+      : null
   let scopeRoot: string | null = null
   if (anchorEl !== null) {
     for (const root of roots) {
@@ -146,30 +162,52 @@ export function extractSelection(doc: Document, roots: readonly string[]): Selec
     // Root cause (fix-27 bug 21b01a7e): 旧实现取 range.getBoundingClientRect() 整体
     // 包围盒——顶边即首行顶、左缘即最左，菜单浮出在选区起始处遮住选中内容。改为
     // clientRects 末个非空矩形的下一行（selectionAnchorRect 纯函数）。
-    rect = selectionAnchorRect(Array.from(range.getClientRects())) ?? range.getBoundingClientRect()
+    rect =
+      selectionAnchorRect(Array.from(range.getClientRects())) ??
+      range.getBoundingClientRect()
   } catch {
     rect = null
   }
-  return { collapsed: false, editableTarget, overlayRole, scopeRoot, text, rect, anchor: range.startContainer }
+  return {
+    collapsed: false,
+    editableTarget,
+    overlayRole,
+    scopeRoot,
+    text,
+    rect,
+    anchor: range.startContainer,
+  }
 }
 
 // ─────────────────────────── insertReferenceAtTail 同径（open-session 判例镜像） ───────────────────────────
 
 /** scoped 事件 bail 窄面（cordis actx.bail——官方 input-trigger execute 同径）。 */
-export type ScopedEventBail = (actx: unknown, name: string, payload: unknown) => unknown
+export type ScopedEventBail = (
+  actx: unknown,
+  name: string,
+  payload: unknown,
+) => unknown
 
 /** composer 输入 face 窄面（官方 SessionInput 消费切片：state 快照 + 聚焦）。 */
 export interface QuoteComposerFace {
   readonly state?: {
-    getSnapshot(): { readonly draft: string; readonly draftRev: number; readonly occurrences?: readonly unknown[] }
+    getSnapshot(): {
+      readonly draft: string
+      readonly draftRev: number
+      readonly occurrences?: readonly unknown[]
+    }
   }
   focus(): void
 }
 
 /** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面）。 */
 export interface QuoteInsertServices {
-  readonly sessions: { binding(sessionId: string): { readonly ctx: unknown } | undefined }
-  readonly conversation: { readonly input: { for(actx: unknown): QuoteComposerFace | undefined } }
+  readonly sessions: {
+    binding(sessionId: string): { readonly ctx: unknown } | undefined
+  }
+  readonly conversation: {
+    readonly input: { for(actx: unknown): QuoteComposerFace | undefined }
+  }
   readonly bail: ScopedEventBail
 }
 
@@ -200,7 +238,12 @@ export function tailSpanOf(state: {
 }): TokenSpanMirror {
   const chipExtra = (state.occurrences ?? []).reduce<number>((n, occ) => {
     const len = (occ as { length?: unknown } | null | undefined)?.length
-    return n + (typeof len === 'number' && Number.isFinite(len) ? Math.max(0, len - 1) : 0)
+    return (
+      n +
+      (typeof len === 'number' && Number.isFinite(len)
+        ? Math.max(0, len - 1)
+        : 0)
+    )
   }, 0)
   const at = state.draft.length - chipExtra
   return { start: at, end: at, draftRev: state.draftRev }
@@ -257,14 +300,22 @@ export function insertReferenceAtTail(
   if (applied !== true) {
     // 症状级复核（bug 2d5434d1）：bail 返回值漂移但插入事实已落——再取一帧快照比对。
     let after:
-      | { readonly draft: string; readonly draftRev: number; readonly occurrences?: readonly unknown[] }
+      | {
+          readonly draft: string
+          readonly draftRev: number
+          readonly occurrences?: readonly unknown[]
+        }
       | undefined
     try {
       after = face.state?.getSnapshot()
     } catch {
       return false
     }
-    if (after === undefined || !referenceApplied(state, after, reference.clipboardText)) return false
+    if (
+      after === undefined ||
+      !referenceApplied(state, after, reference.clipboardText)
+    )
+      return false
   }
   return true
 }
@@ -279,11 +330,14 @@ const MENU_SPACE_ESTIMATE = 120
 
 function summaryOf(text: string): string {
   const compact = text.replace(/\s+/g, ' ').trim()
-  return compact.length > SUMMARY_MAX ? `${compact.slice(0, SUMMARY_MAX)}…` : compact
+  return compact.length > SUMMARY_MAX
+    ? `${compact.slice(0, SUMMARY_MAX)}…`
+    : compact
 }
 
 function randomQuoteId(): string {
-  const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
+  const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string } })
+    .crypto
   if (typeof cryptoRef?.randomUUID === 'function') return cryptoRef.randomUUID()
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
     const rand = (Math.random() * 16) | 0
@@ -305,11 +359,18 @@ interface SelectionMenuProps {
  * primitives Menu 同构弹层（portal + anchorPoint = 选区矩形锚点；单行「添加到对话」；
  * autoFocus=false——划选进行中不抢焦点）。
  */
-function SelectionMenu({ open, rect, side, onAdd, onClose }: SelectionMenuProps): JSX.Element {
+function SelectionMenu({
+  open,
+  rect,
+  side,
+  onAdd,
+  onClose,
+}: SelectionMenuProps): JSX.Element {
   const items = useMemo(() => [{ id: 'add-to-chat', label: '添加到对话' }], [])
-  const anchorPoint = rect !== null
-    ? { x: rect.left, y: side === 'bottom' ? rect.bottom : rect.top }
-    : undefined
+  const anchorPoint =
+    rect !== null
+      ? { x: rect.left, y: side === 'bottom' ? rect.bottom : rect.top }
+      : undefined
   return createElement(Menu, {
     open,
     autoFocus: false,
@@ -320,7 +381,10 @@ function SelectionMenu({ open, rect, side, onAdd, onClose }: SelectionMenuProps)
     onSelect: onAdd,
     onClose,
     listClassName: 'dshf-quote-selection-menu',
-    anchor: createElement('span', { 'aria-hidden': true, 'data-quote-menu-anchor': true }),
+    anchor: createElement('span', {
+      'aria-hidden': true,
+      'data-quote-menu-anchor': true,
+    }),
   })
 }
 
@@ -356,8 +420,18 @@ export interface SelectionMenuHandle {
  *（focusFullscreenInput 提供时聚焦全屏替身，否则聚焦主 composer face——insert
  * 同径成功即 face 在场）。dispose 幂等。
  */
-export function mountSelectionMenu(deps: SelectionMenuDeps): SelectionMenuHandle {
-  const { doc, roots, resolveSessionId, services, source, focusFullscreenInput, surfaceReplacement } = deps
+export function mountSelectionMenu(
+  deps: SelectionMenuDeps,
+): SelectionMenuHandle {
+  const {
+    doc,
+    roots,
+    resolveSessionId,
+    services,
+    source,
+    focusFullscreenInput,
+    surfaceReplacement,
+  } = deps
   // 零固定税：空清单静默不挂监听（scope.ts listening 语义同源）。
   if (roots.length === 0) {
     return { dispose() {} }
@@ -409,7 +483,8 @@ export function mountSelectionMenu(deps: SelectionMenuDeps): SelectionMenuHandle
   function sideFor(extraction: SelectionExtraction): 'bottom' | 'top' {
     const win = doc.defaultView
     const bottom = extraction.rect?.bottom ?? 0
-    if (win != null && bottom + MENU_SPACE_ESTIMATE > win.innerHeight) return 'top'
+    if (win != null && bottom + MENU_SPACE_ESTIMATE > win.innerHeight)
+      return 'top'
     return 'bottom'
   }
 
@@ -424,9 +499,10 @@ export function mountSelectionMenu(deps: SelectionMenuDeps): SelectionMenuHandle
     const summary = summaryOf(snapshotText)
     // 1.32 source 语义：doc=文件相对路径 / sessionMsg=会话消息序号（结构化字段随快照入池）
     const selectionSource = resolveSelectionSource(doc, pendingAnchor)
-    const snapshot = selectionSource === undefined
-      ? { id, summary, text: snapshotText }
-      : { id, summary, text: snapshotText, ...selectionSource }
+    const snapshot =
+      selectionSource === undefined
+        ? { id, summary, text: snapshotText }
+        : { id, summary, text: snapshotText, ...selectionSource }
     // 快照入池（offerSelection 同时落缓存——@ 菜单候选 + serialize 全文块单源）
     source.offerSelection(snapshot)
     const reference = quoteReferenceInsertOf({ id, summary })
@@ -484,7 +560,8 @@ export function mountSelectionMenu(deps: SelectionMenuDeps): SelectionMenuHandle
     // 先折叠选区，此径会把刚打开的菜单抢先收层（click 永不落到 onSelect → chip 永不
     // 落稿）。官方 Menu portal 到 body（容器外），以官方 role="menu" 锚排除弹层自身。
     const target = event.target
-    if (target instanceof Element && target.closest('[role="menu"]') !== null) return
+    if (target instanceof Element && target.closest('[role="menu"]') !== null)
+      return
     const extraction = extractSelection(doc, roots)
     if (!isQuotableSelection(extraction, roots)) {
       close()

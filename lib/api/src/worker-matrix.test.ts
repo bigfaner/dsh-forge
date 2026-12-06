@@ -28,7 +28,9 @@ describe('AC2 全局拒绝集 + forge 面两动词（worker 面不含派发动�
     expect(WORKER_GLOBAL_DENY_TOOLS).not.toContain('todo_write')
     // 族代称已死：driver tools.restrict() 对未知名 loud 校验（3.9 实跑拆 spawn 的根因）
     for (const alias of ['ask-user', 'delegation', 'goal', 'todo']) {
-      expect((WORKER_GLOBAL_DENY_TOOLS as readonly string[]).includes(alias)).toBe(false)
+      expect(
+        (WORKER_GLOBAL_DENY_TOOLS as readonly string[]).includes(alias),
+      ).toBe(false)
     }
     // 惰性注册面不入表（provider 缺席环境 unknown-name 复发防线）
     expect(WORKER_GLOBAL_DENY_TOOLS).not.toContain('subagent')
@@ -59,32 +61,43 @@ describe('AC2 全局拒绝集 + forge 面两动词（worker 面不含派发动�
 
 describe('AC2 工具名映射表（OQ#2 兑现·5.1——上游 0.2.0-rc.2 standard 组合实面枚举核对）', () => {
   it('工具族词汇恰六值（fs/shell/jobs/read-image/web/forge——名表收窄语义族）', () => {
-    expect(WORKER_TOOL_FAMILIES).toEqual(['fs', 'shell', 'jobs', 'read-image', 'web', 'forge'])
-    expectTypeOf<WorkerToolFamily>().toEqualTypeOf<'fs' | 'shell' | 'jobs' | 'read-image' | 'web' | 'forge'>()
+    expect(WORKER_TOOL_FAMILIES).toEqual([
+      'fs',
+      'shell',
+      'jobs',
+      'read-image',
+      'web',
+      'forge',
+    ])
+    expectTypeOf<WorkerToolFamily>().toEqualTypeOf<
+      'fs' | 'shell' | 'jobs' | 'read-image' | 'web' | 'forge'
+    >()
   })
 
   it('全表 21 名 = forge 六员 + 五上游族逐名（机械核对记录归 G1 pin #20；addTask 仅主 agent 不入表）', () => {
-    expect(Object.keys(WORKER_TOOL_NAME_FAMILY).sort()).toEqual([
-      'bash',
-      'edit',
-      'forge_dirs',
-      'forge_resolve_path',
-      'getBug',
-      'glob',
-      'grep',
-      'job_kill',
-      'job_list',
-      'job_output',
-      'pwsh',
-      'read',
-      'read_image',
-      'recordBug',
-      'resolveBug',
-      'submitTask',
-      'web_fetch',
-      'web_search',
-      'write',
-    ].sort())
+    expect(Object.keys(WORKER_TOOL_NAME_FAMILY).sort()).toEqual(
+      [
+        'bash',
+        'edit',
+        'forge_dirs',
+        'forge_resolve_path',
+        'getBug',
+        'glob',
+        'grep',
+        'job_kill',
+        'job_list',
+        'job_output',
+        'pwsh',
+        'read',
+        'read_image',
+        'recordBug',
+        'resolveBug',
+        'submitTask',
+        'web_fetch',
+        'web_search',
+        'write',
+      ].sort(),
+    )
   })
 
   it('族归属逐名（fs 六 / shell 二含平台行 / jobs 三 / read-image 一 / web 二 / forge 六）', () => {
@@ -92,8 +105,21 @@ describe('AC2 工具名映射表（OQ#2 兑现·5.1——上游 0.2.0-rc.2 stand
     for (const [name, family] of Object.entries(WORKER_TOOL_NAME_FAMILY)) {
       byFamily.set(family, [...(byFamily.get(family) ?? []), name].sort())
     }
-    expect(byFamily.get('forge')).toEqual(['forge_dirs', 'forge_resolve_path', 'getBug', 'recordBug', 'resolveBug', 'submitTask'])
-    expect(byFamily.get('fs')).toEqual(['edit', 'glob', 'grep', 'read', 'write'])
+    expect(byFamily.get('forge')).toEqual([
+      'forge_dirs',
+      'forge_resolve_path',
+      'getBug',
+      'recordBug',
+      'resolveBug',
+      'submitTask',
+    ])
+    expect(byFamily.get('fs')).toEqual([
+      'edit',
+      'glob',
+      'grep',
+      'read',
+      'write',
+    ])
     expect(byFamily.get('shell')).toEqual(['bash', 'pwsh'])
     expect(byFamily.get('jobs')).toEqual(['job_kill', 'job_list', 'job_output'])
     expect(byFamily.get('read-image')).toEqual(['read_image'])

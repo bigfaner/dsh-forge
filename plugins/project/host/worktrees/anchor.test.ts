@@ -13,7 +13,10 @@ function fakeProbe(overrides: Partial<GitProbe> = {}): GitProbe {
   }
 }
 
-function deps(probe: GitProbe, overrides: Partial<AnchorDeps> = {}): AnchorDeps & { warns: string[] } {
+function deps(
+  probe: GitProbe,
+  overrides: Partial<AnchorDeps> = {},
+): AnchorDeps & { warns: string[] } {
   const warns: string[] = []
   return {
     probe,
@@ -29,12 +32,16 @@ function deps(probe: GitProbe, overrides: Partial<AnchorDeps> = {}): AnchorDeps 
 describe('anchor 四态 Resolution（GitProbe 构造注入——零真 git/真权限）', () => {
   it('非 git（revParse null）→ unattached，恒零注入不误归组', async () => {
     const d = deps(fakeProbe({ revParse: async () => null }))
-    await expect(resolveProjectKey('C:/plain', d)).resolves.toEqual({ kind: 'unattached' })
+    await expect(resolveProjectKey('C:/plain', d)).resolves.toEqual({
+      kind: 'unattached',
+    })
   })
 
   it('目录未注册（dirName 不在清单）→ unattached', async () => {
     const d = deps(fakeProbe({ listDirs: async () => [] }))
-    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({ kind: 'unattached' })
+    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({
+      kind: 'unattached',
+    })
   })
 
   it('目录命中 + 主行在册 + 实体在场 → attached（projectKey/projectRoot 注入）', async () => {
@@ -48,16 +55,26 @@ describe('anchor 四态 Resolution（GitProbe 构造注入——零真 git/真�
 
   it('目录命中但 main 行缺席（mainRowOf null）→ degraded', async () => {
     const d = deps(fakeProbe(), { mainRowOf: () => null })
-    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({ kind: 'degraded' })
+    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({
+      kind: 'degraded',
+    })
   })
 
   it('主行在册但实体缺席（exists false）→ degraded', async () => {
     const d = deps(fakeProbe({ exists: async () => false }))
-    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({ kind: 'degraded' })
+    await expect(resolveProjectKey('C:/repo', d)).resolves.toEqual({
+      kind: 'degraded',
+    })
   })
 
   it('R3 RED 锚③：tasksHome 不可读（listDirs 抛错）→ unreadable + warn emit 留痕（无 emit 即 RED，禁静默当空集）', async () => {
-    const d = deps(fakeProbe({ listDirs: async () => { throw new Error('EACCES 拒读') } }))
+    const d = deps(
+      fakeProbe({
+        listDirs: async () => {
+          throw new Error('EACCES 拒读')
+        },
+      }),
+    )
     const resolution = await resolveProjectKey('C:/repo', d)
     expect(resolution).toEqual({ kind: 'unreadable' })
     expect(d.warns.length).toBe(1)
@@ -65,7 +82,16 @@ describe('anchor 四态 Resolution（GitProbe 构造注入——零真 git/真�
   })
 
   it('listDirs 抛错且诊断缝缺席 → 仍 unreadable（不抛断、不静默空集误判）', async () => {
-    const bare = deps(fakeProbe({ listDirs: async () => { throw new Error('ENOENT') } }), { onDiag: undefined })
-    await expect(resolveProjectKey('C:/repo', bare)).resolves.toEqual({ kind: 'unreadable' })
+    const bare = deps(
+      fakeProbe({
+        listDirs: async () => {
+          throw new Error('ENOENT')
+        },
+      }),
+      { onDiag: undefined },
+    )
+    await expect(resolveProjectKey('C:/repo', bare)).resolves.toEqual({
+      kind: 'unreadable',
+    })
   })
 })

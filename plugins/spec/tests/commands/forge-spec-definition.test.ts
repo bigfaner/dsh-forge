@@ -9,9 +9,19 @@
 // （裸调用零 steer）——与「不进模型上下文」互为表里。
 // 单测用 registry 替身捕获定义后做结构断言，不经真实宿主。
 import { describe, expect, it } from 'vitest'
-import { PendingSpecIntents, type ForgeSpecEventSink, type SpecIntentDeps } from '../../host/collab/pending.js'
-import { createForgeSpecDefinition, FORGE_SPEC_COMMAND_NAME } from '../../host/commands/forge-spec.js'
-import type { ForgeSpecCommandDeps, ForgeSpecCommandResult } from '../../host/commands/forge-spec.js'
+import {
+  PendingSpecIntents,
+  type ForgeSpecEventSink,
+  type SpecIntentDeps,
+} from '../../host/collab/pending.js'
+import {
+  createForgeSpecDefinition,
+  FORGE_SPEC_COMMAND_NAME,
+} from '../../host/commands/forge-spec.js'
+import type {
+  ForgeSpecCommandDeps,
+  ForgeSpecCommandResult,
+} from '../../host/commands/forge-spec.js'
 
 /** 官方指令名校验（@deepseek-ai/dsh-commands lib/index.js:78 COMMAND_NAME 同源字面量）。 */
 const OFFICIAL_COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u
@@ -77,14 +87,22 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
   it('input.hint 为主案文案（含「步步追问」「达成共识」「exit 退出」）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
     const def = definition as { input: { hint: string } }
-    expect(def.input.hint).toBe('输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出')
+    expect(def.input.hint).toBe(
+      '输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出',
+    )
   })
 
   it('裸 /forge-spec：返回回执文本（kind=success 且 text 非空），不排入用户消息', () => {
     const steered: unknown[] = []
     const deps = fakeIntentDeps()
     const { definition } = captureWithRegistry({ intent: deps })
-    const { handler } = definition as { handler: (inv: { agent: object; rawInput: string; attachments: readonly unknown[] }) => ForgeSpecCommandResult }
+    const { handler } = definition as {
+      handler: (inv: {
+        agent: object
+        rawInput: string
+        attachments: readonly unknown[]
+      }) => ForgeSpecCommandResult
+    }
     const agent = {
       session: {},
       steer(message: unknown): void {
@@ -99,8 +117,18 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
 
   it('handler 返回结构为 { kind, text }（官方 command result 消费切片）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const { handler } = definition as { handler: (inv: { agent: object; rawInput: string; attachments: readonly unknown[] }) => ForgeSpecCommandResult }
-    const result = handler({ agent: { session: {}, steer() {} }, rawInput: '', attachments: [] })
+    const { handler } = definition as {
+      handler: (inv: {
+        agent: object
+        rawInput: string
+        attachments: readonly unknown[]
+      }) => ForgeSpecCommandResult
+    }
+    const result = handler({
+      agent: { session: {}, steer() {} },
+      rawInput: '',
+      attachments: [],
+    })
     expect(Object.keys(result).sort()).toEqual(['kind', 'text'])
   })
 })

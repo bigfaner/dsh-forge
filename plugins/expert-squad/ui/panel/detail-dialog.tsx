@@ -12,8 +12,15 @@
 // 官方 MarkdownDoc 组件不在插件 client bundle 外置表内（classic script 缝仅 react
 // 外置），按原型近似语义以 .dswf-* 自绘面分块渲染（标题/加粗/行内代码/列表）。
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
+import { useSyncExternalStore } from 'react'
 import {
   DESCRIPTION_MAX,
   MSEL_MENU_MAX_PX,
@@ -21,22 +28,33 @@ import {
   TOOL_CANDIDATES,
   type CandidateOption,
   type MdInline,
-} from "./detail-logic.js";
-import { maskedPeersLabel, diffFields, entryIdOf, originBadgeLabel, pluginNameOfSource, type ExpertView } from "./filter.js";
+} from './detail-logic.js'
+import {
+  maskedPeersLabel,
+  diffFields,
+  entryIdOf,
+  originBadgeLabel,
+  pluginNameOfSource,
+  type ExpertView,
+} from './filter.js'
 import {
   DiffOnlyToggle,
   PairCompareTable,
   useDiffOnly,
-} from "./compare-table.js";
-import { escNext, type ExpertDetailController, type DetailState } from "./detail-source.js";
-import { ExpertIcon } from "./expert-icon.js";
-import { FilterSelect } from "./filter-select.js";
+} from './compare-table.js'
+import {
+  escNext,
+  type ExpertDetailController,
+  type DetailState,
+} from './detail-source.js'
+import { ExpertIcon } from './expert-icon.js'
+import { FilterSelect } from './filter-select.js'
 import {
   modelOptionsOf,
   providerOptionsOf,
   type ModelCatalogEntry,
-} from "./model-catalog.js";
-import { REASONING_OPTIONS } from "../settings/default-options-logic.js";
+} from './model-catalog.js'
+import { REASONING_OPTIONS } from '../settings/default-options-logic.js'
 
 /**
  * Dialog 拖拽纯决策（头部 pointer 拖拽）：起点锚 + 起始位置 + 当前指针位 → 新位置。
@@ -44,95 +62,121 @@ import { REASONING_OPTIONS } from "../settings/default-options-logic.js";
  * fixed 后代的包含块，msel/FilterSelect 菜单（position:fixed 视口锚定）坐标会被重解释错位。
  */
 export function dialogDragPos(
-  start: { readonly px: number; readonly py: number; readonly left: number; readonly top: number },
+  start: {
+    readonly px: number
+    readonly py: number
+    readonly left: number
+    readonly top: number
+  },
   px: number,
   py: number,
 ): { left: number; top: number } {
-  return { left: start.left + (px - start.px), top: start.top + (py - start.py) };
+  return {
+    left: start.left + (px - start.px),
+    top: start.top + (py - start.py),
+  }
 }
 
 /** 头部拖拽 hooks 绑定面（位置态 + pointer 事件组；按钮点击不启动拖拽）。 */
 export interface DialogDrag {
   /** undefined = 未拖拽（维持 flex 居中）；拖拽起 = 钉在当前视口位（absolute）随动。 */
-  readonly pos: { left: number; top: number } | undefined;
-  onPointerDown(event: ReactPointerEvent<HTMLElement>): void;
-  onPointerMove(event: ReactPointerEvent<HTMLElement>): void;
-  onPointerUp(): void;
+  readonly pos: { left: number; top: number } | undefined
+  onPointerDown(event: ReactPointerEvent<HTMLElement>): void
+  onPointerMove(event: ReactPointerEvent<HTMLElement>): void
+  onPointerUp(): void
 }
 
 /** 头部拖拽 state 机（详情 Dialog 可拖动——setPointerCapture 跟手，位移落 left/top）。 */
 export function useDialogDrag(): DialogDrag {
-  const [pos, setPos] = useState<{ left: number; top: number } | undefined>(undefined);
-  const dragRef = useRef<{ px: number; py: number; left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | undefined>(
+    undefined,
+  )
+  const dragRef = useRef<{
+    px: number
+    py: number
+    left: number
+    top: number
+  } | null>(null)
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
-    if ((event.target as HTMLElement | null)?.closest("button") !== null) return;
+    if ((event.target as HTMLElement | null)?.closest('button') !== null) return
     // 起拖即钉位：以 Dialog 当前视口矩形为锚（overlay 通栏，absolute 视口系同值零跳位）
-    const dlg = event.currentTarget.closest(".dswf-dlg");
-    const rect = dlg?.getBoundingClientRect();
-    if (rect === undefined) return;
-    const start = { px: event.clientX, py: event.clientY, left: rect.left, top: rect.top };
-    dragRef.current = start;
-    setPos({ left: start.left, top: start.top });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
+    const dlg = event.currentTarget.closest('.dswf-dlg')
+    const rect = dlg?.getBoundingClientRect()
+    if (rect === undefined) return
+    const start = {
+      px: event.clientX,
+      py: event.clientY,
+      left: rect.left,
+      top: rect.top,
+    }
+    dragRef.current = start
+    setPos({ left: start.left, top: start.top })
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
-    const start = dragRef.current;
-    if (start === null) return;
-    setPos(dialogDragPos(start, event.clientX, event.clientY));
-  };
+    const start = dragRef.current
+    if (start === null) return
+    setPos(dialogDragPos(start, event.clientX, event.clientY))
+  }
   const onPointerUp = (): void => {
-    dragRef.current = null;
-  };
-  return { pos, onPointerDown, onPointerMove, onPointerUp };
+    dragRef.current = null
+  }
+  return { pos, onPointerDown, onPointerMove, onPointerUp }
 }
 
 /** textarea 行高刻度（Body 14/22——官方排版令牌行高，autosize 上下界按行数换算）。 */
-const TEXTAREA_LINE_PX = 22;
+const TEXTAREA_LINE_PX = 22
 
 /** 简介 textarea：默认 1 行起步（行高 + 上下 padding——scrollHeight 含 padding，min 须同口径）、最多 6 行自适应（内容上限 120 字不变）。 */
-const DESCRIPTION_MIN_PX = TEXTAREA_LINE_PX * 1 + 16;
-const DESCRIPTION_MAX_PX = TEXTAREA_LINE_PX * 6 + 2;
+const DESCRIPTION_MIN_PX = TEXTAREA_LINE_PX * 1 + 16
+const DESCRIPTION_MAX_PX = TEXTAREA_LINE_PX * 6 + 2
 
 /** 人设 textarea：默认 12 行、最多 100 行自适应，滚动上界兜底。 */
-const PERSONA_MIN_PX = TEXTAREA_LINE_PX * 12 + 2;
-const PERSONA_MAX_PX = TEXTAREA_LINE_PX * 100 + 2;
+const PERSONA_MIN_PX = TEXTAREA_LINE_PX * 12 + 2
+const PERSONA_MAX_PX = TEXTAREA_LINE_PX * 100 + 2
 
 /** 全目录技能候选面（multi-select 技能下拉 + 面板汇总注入）。 */
-export type AllSkills = readonly CandidateOption[];
+export type AllSkills = readonly CandidateOption[]
 
 /** msel 菜单未测量首帧兜底样式（隐藏先测量——不落 static 位置跳位）。 */
-const MSEL_MENU_HIDDEN = { visibility: "hidden" } as const;
+const MSEL_MENU_HIDDEN = { visibility: 'hidden' } as const
 
 /**
  * 自适应 textarea（min 行起步；值变化即按 scrollHeight 增高至 max 上界，超出滚动兜底）——
  * 高度 = clamp(scrollHeight, minPx, maxPx)：不固定行数，内容一行显完整时域框即一行。
  */
 function AutoTextarea(props: {
-  readonly value: string;
-  readonly minPx: number;
-  readonly maxPx: number;
-  readonly onChange: (value: string) => void;
-  readonly ariaLabel: string;
+  readonly value: string
+  readonly minPx: number
+  readonly maxPx: number
+  readonly onChange: (value: string) => void
+  readonly ariaLabel: string
 }): ReactNode {
-  const ref = useRef<HTMLTextAreaElement | null>(null);
+  const ref = useRef<HTMLTextAreaElement | null>(null)
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (el === null) return;
-    el.style.height = "auto"; // 先归零再测量——收缩与增长双向跟随
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, props.minPx), props.maxPx)}px`;
-  }, [props.value, props.minPx, props.maxPx]);
+    const el = ref.current
+    if (el === null) return
+    el.style.height = 'auto' // 先归零再测量——收缩与增长双向跟随
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, props.minPx), props.maxPx)}px`
+  }, [props.value, props.minPx, props.maxPx])
   return (
     <textarea
       ref={ref}
       className="dswf-dlg-textarea"
       aria-label={props.ariaLabel}
       rows={1}
-      maxLength={props.maxPx === DESCRIPTION_MAX_PX ? DESCRIPTION_MAX : undefined}
-      style={{ minHeight: props.minPx, maxHeight: props.maxPx, overflowY: "auto" }}
+      maxLength={
+        props.maxPx === DESCRIPTION_MAX_PX ? DESCRIPTION_MAX : undefined
+      }
+      style={{
+        minHeight: props.minPx,
+        maxHeight: props.maxPx,
+        overflowY: 'auto',
+      }}
       value={props.value}
       onChange={(event) => props.onChange(event.target.value)}
     />
-  );
+  )
 }
 
 /** 行内片段渲染（加粗 / 行内代码 / 纯文本）。 */
@@ -140,94 +184,98 @@ function Inline({ parts }: { readonly parts: readonly MdInline[] }): ReactNode {
   return (
     <>
       {parts.map((part, index) => {
-        if (part.t === "b") return <strong key={index}>{part.v}</strong>;
-        if (part.t === "code") return <code key={index}>{part.v}</code>;
-        return <span key={index}>{part.v}</span>;
+        if (part.t === 'b') return <strong key={index}>{part.v}</strong>
+        if (part.t === 'code') return <code key={index}>{part.v}</code>
+        return <span key={index}>{part.v}</span>
       })}
     </>
-  );
+  )
 }
 
 /** 人设 Markdown 分块渲染（标题/加粗/行内代码/列表）。 */
 function PersonaMd({ source }: { readonly source: string }): ReactNode {
-  const blocks = personaBlocks(source);
-  const out: ReactNode[] = [];
-  let list: ReactNode[] = [];
+  const blocks = personaBlocks(source)
+  const out: ReactNode[] = []
+  let list: ReactNode[] = []
   const flush = () => {
     if (list.length > 0) {
-      out.push(<ul key={`ul-${out.length}`}>{list}</ul>);
-      list = [];
+      out.push(<ul key={`ul-${out.length}`}>{list}</ul>)
+      list = []
     }
-  };
+  }
   blocks.forEach((block, index) => {
-    if (block.kind === "li") {
+    if (block.kind === 'li') {
       list.push(
         <li key={index}>
           <Inline parts={block.inline ?? []} />
         </li>,
-      );
-      return;
+      )
+      return
     }
-    flush();
-    if (block.kind === "heading") {
+    flush()
+    if (block.kind === 'heading') {
       out.push(
         <strong key={index} className="dswf-dlg-md-h">
           <Inline parts={block.inline ?? []} />
         </strong>,
-      );
-    } else if (block.kind === "table") {
+      )
+    } else if (block.kind === 'table') {
       // GFM 管道表格（test-runner 等内置人设含生命周期映射表）——wrap 承担超宽横滚，
       // table 本体 margin auto 居中（display:table 收敛内容宽）
       out.push(
         <div key={index} className="md-table-wrap">
           <table className="md-table">
-          <thead>
-            <tr>
-              {(block.header ?? []).map((cell, ci) => (
-                <th key={ci}>
-                  <Inline parts={cell} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(block.rows ?? []).map((row, ri) => (
-              <tr key={ri}>
-                {row.map((cell, ci) => (
-                  <td key={ci}>
+            <thead>
+              <tr>
+                {(block.header ?? []).map((cell, ci) => (
+                  <th key={ci}>
                     <Inline parts={cell} />
-                  </td>
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
+            </thead>
+            <tbody>
+              {(block.rows ?? []).map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci}>
+                      <Inline parts={cell} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>,
-      );
-    } else if (block.kind === "code") {
+      )
+    } else if (block.kind === 'code') {
       // bug b29f77e7：官方 MarkdownDoc 代码块结构镜像（.md-code-block +
       // data-code-block-content 锚 + pre>code）——md-mermaid 全局 DOM 增强器
       // （壳 apply 期启动、观察 body 子树）按内容判据扫此结构出 mermaid 图
       // （渲染成功旁插 figure 并隐藏原块；失败/非 mermaid 维持代码块现状）。
       out.push(
-        <div key={index} className="md-code-block" data-code-wrap={block.lang || undefined}>
+        <div
+          key={index}
+          className="md-code-block"
+          data-code-wrap={block.lang || undefined}
+        >
           <div data-code-block-content>
             <pre>
               <code>{block.source}</code>
             </pre>
           </div>
         </div>,
-      );
+      )
     } else {
       out.push(
         <div key={index}>
           <Inline parts={block.inline ?? []} />
         </div>,
-      );
+      )
     }
-  });
-  flush();
-  return <>{out}</>;
+  })
+  flush()
+  return <>{out}</>
 }
 
 /**
@@ -236,11 +284,11 @@ function PersonaMd({ source }: { readonly source: string }): ReactNode {
  */
 export function mselNextOpen(
   open: boolean,
-  area: "box" | "outside" | "inside",
+  area: 'box' | 'outside' | 'inside',
 ): boolean {
-  if (area === "box") return !open;
-  if (area === "outside") return false;
-  return open;
+  if (area === 'box') return !open
+  if (area === 'outside') return false
+  return open
 }
 
 /**
@@ -251,23 +299,31 @@ export function mselNextOpen(
  */
 export function attachMselCollapse(
   doc: {
-    addEventListener(type: string, listener: (event: unknown) => void, capture: boolean): void;
-    removeEventListener(type: string, listener: (event: unknown) => void, capture: boolean): void;
+    addEventListener(
+      type: string,
+      listener: (event: unknown) => void,
+      capture: boolean,
+    ): void
+    removeEventListener(
+      type: string,
+      listener: (event: unknown) => void,
+      capture: boolean,
+    ): void
   },
   root: () => { contains(target: unknown): boolean } | null,
   setOpen: (updater: (current: boolean) => boolean) => void,
 ): () => void {
   const onDocClick = (event: unknown): void => {
-    const r = root();
-    const target = (event as { target?: unknown })?.target;
+    const r = root()
+    const target = (event as { target?: unknown })?.target
     if (r && r.contains(target)) {
-      setOpen((current) => mselNextOpen(current, "inside"));
-      return;
+      setOpen((current) => mselNextOpen(current, 'inside'))
+      return
     }
-    setOpen((current) => mselNextOpen(current, "outside"));
-  };
-  doc.addEventListener("click", onDocClick, true);
-  return () => doc.removeEventListener("click", onDocClick, true);
+    setOpen((current) => mselNextOpen(current, 'outside'))
+  }
+  doc.addEventListener('click', onDocClick, true)
+  return () => doc.removeEventListener('click', onDocClick, true)
 }
 
 /**
@@ -291,29 +347,50 @@ export function mselMenuPlacement(
   viewportHeight: number,
   maxMenuPx = MSEL_MENU_MAX_PX,
 ): {
-  side: "below" | "above";
-  style: { left: number; width: number; maxHeight: number; top?: number; bottom?: number };
+  side: 'below' | 'above'
+  style: {
+    left: number
+    width: number
+    maxHeight: number
+    top?: number
+    bottom?: number
+  }
 } {
-  const below = viewportHeight - box.bottom;
-  const above = box.top;
+  const below = viewportHeight - box.bottom
+  const above = box.top
   const base = {
     left: box.left,
     width: box.width,
     // 极小视口两侧均负 → Math.max(0,…) 兜底（maxHeight 负值非法，回退零高）
     maxHeight: Math.min(maxMenuPx, Math.max(0, Math.max(below, above) - 4)),
-  };
+  }
   if (below < maxMenuPx && above > below && above - 4 > 0) {
     // bug 207b7579：maxHeight 已按 Math.max(0,…) 兜底，判向不得再读原始负值——
     // 上方无正可用空间（above-4 ≤ 0）时不翻 above（0 高菜单不落 above 展开态），兜底 below
-    return { side: "above", style: { ...base, bottom: viewportHeight - box.top + 4 } };
+    return {
+      side: 'above',
+      style: { ...base, bottom: viewportHeight - box.top + 4 },
+    }
   }
-  return { side: "below", style: { ...base, top: box.bottom + 4 } };
+  return { side: 'below', style: { ...base, top: box.bottom + 4 } }
 }
 
 /** msel 菜单 style 等值判据（place() 短路——坐标不变不 setState，官方 Menu 同语义）。 */
 export function mselMenuStyleEqual(
-  a: { left: number; width: number; maxHeight: number; top?: number; bottom?: number },
-  b: { left: number; width: number; maxHeight: number; top?: number; bottom?: number },
+  a: {
+    left: number
+    width: number
+    maxHeight: number
+    top?: number
+    bottom?: number
+  },
+  b: {
+    left: number
+    width: number
+    maxHeight: number
+    top?: number
+    bottom?: number
+  },
 ): boolean {
   return (
     a.left === b.left &&
@@ -321,7 +398,7 @@ export function mselMenuStyleEqual(
     a.maxHeight === b.maxHeight &&
     a.top === b.top &&
     a.bottom === b.bottom
-  );
+  )
 }
 
 /**
@@ -333,65 +410,78 @@ export function mselMenuStyleEqual(
  * 滚动容器的裁切上下文、允许溢出 Dialog 视觉范围。
  */
 function MultiSelect(props: {
-  readonly field: "tools" | "skills";
-  readonly label: string;
-  readonly selected: readonly string[];
-  readonly candidates: readonly CandidateOption[];
-  readonly allowAdd: boolean;
-  readonly defaultOpen?: boolean;
-  readonly onToggle: (value: string) => void;
-  readonly onAdd: (value: string) => void;
+  readonly field: 'tools' | 'skills'
+  readonly label: string
+  readonly selected: readonly string[]
+  readonly candidates: readonly CandidateOption[]
+  readonly allowAdd: boolean
+  readonly defaultOpen?: boolean
+  readonly onToggle: (value: string) => void
+  readonly onAdd: (value: string) => void
 }): ReactNode {
-  const [open, setOpen] = useState(props.defaultOpen === true);
+  const [open, setOpen] = useState(props.defaultOpen === true)
   const [menuStyle, setMenuStyle] = useState<
-    { left: number; width: number; maxHeight: number; top?: number; bottom?: number } | undefined
-  >(undefined);
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+    | {
+        left: number
+        width: number
+        maxHeight: number
+        top?: number
+        bottom?: number
+      }
+    | undefined
+  >(undefined)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (!open) return;
+    if (!open) return
     // 捕获阶段挂载（attachMselCollapse 注记——冒泡期监听被 Dialog 合成 stopPropagation 截停）
-    return attachMselCollapse(document, () => rootRef.current, setOpen);
-  }, [open]);
+    return attachMselCollapse(document, () => rootRef.current, setOpen)
+  }, [open])
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) return
     // fixed 定位：box 视口矩形 → 菜单坐标；Dialog body 滚动（capture）与窗口 resize 跟随
     const place = (): void => {
-      const box = boxRef.current;
-      if (box === null) return;
-      const next = mselMenuPlacement(box.getBoundingClientRect(), window.innerHeight).style;
+      const box = boxRef.current
+      if (box === null) return
+      const next = mselMenuPlacement(
+        box.getBoundingClientRect(),
+        window.innerHeight,
+      ).style
       // 等值短路（官方 Menu 同语义）：坐标不变不 setState——滚动/resize 逐帧 re-render 消除
-      setMenuStyle((prev) => (prev !== undefined && mselMenuStyleEqual(prev, next) ? prev : next));
-    };
+      setMenuStyle((prev) =>
+        prev !== undefined && mselMenuStyleEqual(prev, next) ? prev : next,
+      )
+    }
     // m1：useLayoutEffect——paint 前完成首次测量定位（首帧不落 static 位置跳位）；
     // 渲染面以 visibility:hidden 兜底未测量首帧（官方 Menu MEASURE_STYLE 同语义）。
-    place();
-    document.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
+    place()
+    document.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
     return () => {
-      document.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [open]);
+      document.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [open])
   // 候选并集（bug c19eb719：候选为条目对象——左名称 + 右来源标注；已选但不在候选
   // 清单的值（旧档案历史值）追加为无来源条目，保序去重）。
-  const options = [...props.candidates];
+  const options = [...props.candidates]
   for (const value of props.selected) {
-    if (!options.some((option) => option.name === value)) options.push({ name: value });
+    if (!options.some((option) => option.name === value))
+      options.push({ name: value })
   }
   return (
     <div className="dswf-dlg-field">
       <label>{props.label}</label>
       <div
         ref={rootRef}
-        className={open ? "dswf-msel dswf-msel-open" : "dswf-msel"}
+        className={open ? 'dswf-msel dswf-msel-open' : 'dswf-msel'}
         data-msel={props.field}
-        data-msel-open={open ? "" : undefined}
+        data-msel-open={open ? '' : undefined}
       >
         <div
           ref={boxRef}
           className="dswf-msel-box"
-          onClick={() => setOpen((current) => mselNextOpen(current, "box"))}
+          onClick={() => setOpen((current) => mselNextOpen(current, 'box'))}
         >
           {props.selected.map((value) => (
             <span key={value} className="chip" data-msel-chip={value}>
@@ -399,7 +489,7 @@ function MultiSelect(props: {
             </span>
           ))}
           <span className="dswf-msel-placeholder">
-            {props.selected.length === 0 ? "点击选择" : ""}
+            {props.selected.length === 0 ? '点击选择' : ''}
           </span>
           <span className="dswf-msel-caret">▾</span>
         </div>
@@ -419,7 +509,7 @@ function MultiSelect(props: {
                 <span className="dswf-msel-name">{option.name}</span>
                 {option.source !== undefined ? (
                   <span className="dswf-msel-src" data-src={option.source}>
-                    {option.source === "global" ? "全局" : option.source}
+                    {option.source === 'global' ? '全局' : option.source}
                   </span>
                 ) : null}
               </label>
@@ -431,9 +521,9 @@ function MultiSelect(props: {
                   placeholder="新增后回车"
                   aria-label="新增技能"
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      props.onAdd((event.target as HTMLInputElement).value);
-                      (event.target as HTMLInputElement).value = "";
+                    if (event.key === 'Enter') {
+                      props.onAdd((event.target as HTMLInputElement).value)
+                      ;(event.target as HTMLInputElement).value = ''
                     }
                   }}
                 />
@@ -443,7 +533,7 @@ function MultiSelect(props: {
         ) : null}
       </div>
     </div>
-  );
+  )
 }
 
 /**
@@ -453,17 +543,19 @@ function MultiSelect(props: {
  * （DESIGN Tooltip 令牌——原生 title 退役，风格统一裁决 2026-10-26），project 来源无 ?。
  */
 const ORIGIN_HELP: Readonly<Record<string, string>> = {
-  plugin: "来源插件贡献的专家档案（随插件分发）",
-  user: "当前用户全局档案（跨项目共享）",
-};
+  plugin: '来源插件贡献的专家档案（随插件分发）',
+  user: '当前用户全局档案（跨项目共享）',
+}
 
 /** 来源 tooltip：plugin 层携带来源插件名插值；未知来源（project）→ undefined（不渲染 ?）。 */
-function originHelpText(entry: Pick<ExpertView, "origin" | "sourcePath">): string | undefined {
-  const base = ORIGIN_HELP[entry.origin];
-  if (base === undefined) return undefined;
-  if (entry.origin !== "plugin") return base;
-  const plugin = pluginNameOfSource(entry.sourcePath);
-  return plugin === undefined ? base : `插件 ${plugin} 贡献的专家`;
+function originHelpText(
+  entry: Pick<ExpertView, 'origin' | 'sourcePath'>,
+): string | undefined {
+  const base = ORIGIN_HELP[entry.origin]
+  if (base === undefined) return undefined
+  if (entry.origin !== 'plugin') return base
+  const plugin = pluginNameOfSource(entry.sourcePath)
+  return plugin === undefined ? base : `插件 ${plugin} 贡献的专家`
 }
 
 function OriginBar({
@@ -471,12 +563,12 @@ function OriginBar({
   shadows,
   projectName,
 }: {
-  readonly expert: ExpertView;
-  readonly shadows: readonly ExpertView[];
-  readonly projectName?: string;
+  readonly expert: ExpertView
+  readonly shadows: readonly ExpertView[]
+  readonly projectName?: string
 }): ReactNode {
-  const masked = maskedPeersLabel(shadows);
-  const help = originHelpText(expert);
+  const masked = maskedPeersLabel(shadows)
+  const help = originHelpText(expert)
   return (
     <div className="dswf-dlg-origin-bar" data-dswf-origin-bar="">
       <span className="dswf-dlg-origin-lead">来源</span>
@@ -493,9 +585,11 @@ function OriginBar({
           ?
         </span>
       )}
-      {masked === undefined ? null : <span className="dswf-dlg-origin-masked">{masked}</span>}
+      {masked === undefined ? null : (
+        <span className="dswf-dlg-origin-masked">{masked}</span>
+      )}
     </div>
-  );
+  )
 }
 
 /** 两两对比态 body（③⑥：对象单选列表——Dialog 形态唯一选择控件，chips 为聚组展开语汇不在此；差异默认表 + 退出回查看）。 */
@@ -506,26 +600,29 @@ function CompareBody({
   projectName,
   controller,
 }: {
-  readonly state: DetailState;
+  readonly state: DetailState
   /** 对比左列生效条（bug e1d74589：同自 sameKeyEntries 按 effective 位重解析——与右列同代际）。 */
-  readonly effective?: ExpertView;
-  readonly shadows: readonly ExpertView[];
-  readonly projectName?: string;
-  readonly controller: ExpertDetailController;
+  readonly effective?: ExpertView
+  readonly shadows: readonly ExpertView[]
+  readonly projectName?: string
+  readonly controller: ExpertDetailController
 }): ReactNode {
-  const { showAll, toggle } = useDiffOnly();
-  // Root cause（bug f4020406 ⑥）：state 只存对比靶身份（compareTargetOrigin = 
+  const { showAll, toggle } = useDiffOnly()
+  // Root cause（bug f4020406 ⑥）：state 只存对比靶身份（compareTargetOrigin =
   // entryIdOf——sourcePath），渲染时从同键最新条目重解析——轮询换新后对比表随
   // sameKeyEntries 自动换新，不读陈旧快照。
-  const target = state.compareTargetOrigin === undefined
-    ? undefined
-    : shadows.find((shadow) => entryIdOf(shadow) === state.compareTargetOrigin);
+  const target =
+    state.compareTargetOrigin === undefined
+      ? undefined
+      : shadows.find(
+          (shadow) => entryIdOf(shadow) === state.compareTargetOrigin,
+        )
   // 对比对象消失自动退场：同键已无其它来源（shadows 空）→ 自动回查看态——不留
   // 「对比对象已不在」死页，对比入口（卡头对比钮）本就随 multi 消失，此处兜底
   // 打开/展示间隙来源消失的窗口期。
   useEffect(() => {
-    if (shadows.length === 0) controller.exitCompare();
-  });
+    if (shadows.length === 0) controller.exitCompare()
+  })
   return (
     <>
       <div className="dswf-cmp-pick-head">
@@ -537,13 +634,17 @@ function CompareBody({
           <button
             key={entryIdOf(shadow)}
             type="button"
-            className={`dswf-cmp-opt${target !== undefined && entryIdOf(target) === entryIdOf(shadow) ? " sel" : ""}`}
+            className={`dswf-cmp-opt${target !== undefined && entryIdOf(target) === entryIdOf(shadow) ? ' sel' : ''}`}
             data-cmp-target={entryIdOf(shadow)}
             onClick={() => controller.selectCompareTarget(shadow)}
           >
-            <span className={`origin-badge origin-${shadow.origin}`}>{originBadgeLabel(shadow, projectName)}</span>
+            <span className={`origin-badge origin-${shadow.origin}`}>
+              {originBadgeLabel(shadow, projectName)}
+            </span>
             <span>{shadow.title}</span>
-            <span className="dswf-cmp-opt-updated">{shadow.updatedAt?.slice(0, 10) ?? "随包分发"}</span>
+            <span className="dswf-cmp-opt-updated">
+              {shadow.updatedAt?.slice(0, 10) ?? '随包分发'}
+            </span>
           </button>
         ))}
       </div>
@@ -572,72 +673,74 @@ function CompareBody({
         </>
       )}
     </>
-  );
+  )
 }
 
 /** 详情 Dialog 呈递件（控制器驱动；F2 组件树逐位）。 */
 export function ExpertDetailDialog(props: {
-  readonly controller: ExpertDetailController;
+  readonly controller: ExpertDetailController
   /** 工具白名单候选（1.78 / bug c19eb719：list_tools 同款全模式并集条目含来源标注；
    *  缺席 = 内置兜底清单）。 */
-  readonly toolCandidates?: readonly CandidateOption[];
-  readonly allSkills: AllSkills;
+  readonly toolCandidates?: readonly CandidateOption[]
+  readonly allSkills: AllSkills
   /** multi-select 初始展开态（SSR 测试/调试面；默认收起 = 原型语义）。 */
-  readonly mselDefaultOpen?: boolean;
+  readonly mselDefaultOpen?: boolean
   /** 同键全层条目（1.61 裁决①③：来源置顶条 + 两两对比对象源；缺席 = 旧装配降级无来源条）。 */
-  readonly sameKeyEntries?: readonly ExpertView[];
+  readonly sameKeyEntries?: readonly ExpertView[]
   /** 项目具名（④：workspace 路径 basename——来源角标/提示具名「项目 · <名>」）。 */
-  readonly projectName?: string;
+  readonly projectName?: string
   /** 「设置>模型」目录（provider/model 下拉选项源；缺席 = 仅回落继承空选项）。 */
-  readonly modelCatalog?: readonly ModelCatalogEntry[];
+  readonly modelCatalog?: readonly ModelCatalogEntry[]
 }): ReactNode {
-  const drag = useDialogDrag();
+  const drag = useDialogDrag()
   const state = useSyncExternalStore(
     props.controller.subscribe.bind(props.controller),
     props.controller.getSnapshot.bind(props.controller),
     props.controller.getSnapshot.bind(props.controller),
-  );
-  const editing = state.mode === "edit";
-  const comparing = state.mode === "compare";
-  const expert = state.expert;
+  )
+  const editing = state.mode === 'edit'
+  const comparing = state.mode === 'compare'
+  const expert = state.expert
   // 被遮蔽同名卡（对比对象源）：同键条目中非当前呈现的只读层。身份判别 = entryIdOf
   // （sourcePath——同 origin 多份内置注册下 origin 比较会误伤同源条目，缺陷根源）。
   // bug 13f807c4 注记①（容忍语义）：在场条目缺 effective 位（旧载荷）≠ 被删——
   // 容忍渲染快照继续呈现，仅对比左列因生效位缺失禁用/空态（bug 207b7579①），非漏改。
   const shadows = (props.sameKeyEntries ?? []).filter(
     (peer) => entryIdOf(peer) !== entryIdOf(expert) && peer.effective !== true,
-  );
+  )
   // bug e1d74589：对比左列生效条同自 sameKeyEntries 按 effective 位重解析——
   // state.expert 是 open 期快照（仅 save/toggleEnabled 换新），外部改动后与右列
   // （渲染时重解析）代际错位出幻影 diff；无显式生效位条目时回落快照（旧载荷容忍）。
   // bug 207b7579①：生效位缺失不再回落 open 期快照——按失靶处理（对比入口禁用/对比态空态）。
   // bug 207b7579②：主体失靶守卫——sameKeyEntries 在场且不含打开条目 = 专家已被删；
   // 守卫为渲染期派生，轮询换新恢复条目后自动收敛。
-  const compareEffective = props.sameKeyEntries?.find((entry) => entry.effective === true);
+  const compareEffective = props.sameKeyEntries?.find(
+    (entry) => entry.effective === true,
+  )
   // bug 13f807c4 注记②（装配不变量）：空数组判已删依赖两条不变量——
   // ① sameKeyEntries 由 expert-panel 渲染期从 list-source 快照派生（非缓存态）；
   // ② list-source 拉取失败静默保持既有快照、不瞬态清空 entries——空数组只可能
   // 来自服务端真返回空（条目已删），而非加载失败误伤。
   const stale =
     props.sameKeyEntries !== undefined &&
-    !props.sameKeyEntries.some((entry) => entry.origin === expert.origin);
+    !props.sameKeyEntries.some((entry) => entry.origin === expert.origin)
   // bug 13f807c4：渲染期派生 stale 回落控制器（save/toggleEnabled 短路面）——
   // setStale 不改快照、等值短路，渲染期调用幂等无副作用（见 detail-source 注记）。
-  props.controller.setStale(stale);
+  props.controller.setStale(stale)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
+      if (event.key !== 'Escape') return
       // bug f4020406 ⑤：Esc 决策走 escNext——对比态先 exitCompare 回查看态，再按才关 Dialog
-      if (escNext(props.controller.getSnapshot().mode) === "exitCompare") {
-        props.controller.exitCompare();
-        return;
+      if (escNext(props.controller.getSnapshot().mode) === 'exitCompare') {
+        props.controller.exitCompare()
+        return
       }
-      props.controller.close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props.controller]);
+      props.controller.close()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [props.controller])
 
   const body = stale ? (
     // bug 207b7579②：打开条目已被删——查看态失靶提示，不渲染陈旧快照主体
@@ -661,28 +764,37 @@ export function ExpertDetailDialog(props: {
           className="dswf-dlg-input"
           aria-label="岗位"
           value={state.draft.title}
-          onChange={(event) => props.controller.setField("title", event.target.value)}
+          onChange={(event) =>
+            props.controller.setField('title', event.target.value)
+          }
         />
-        {state.errors.title === undefined ? null : <div className="dswf-dlg-err">{state.errors.title}</div>}
+        {state.errors.title === undefined ? null : (
+          <div className="dswf-dlg-err">{state.errors.title}</div>
+        )}
       </div>
       <div className="dswf-dlg-field" data-field="description">
-        <label>简介（模型选人依据：何时委派我 · 默认 1 行自适应，最多 6 行 ≈ 120 字）</label>
+        <label>
+          简介（模型选人依据：何时委派我 · 默认 1 行自适应，最多 6 行 ≈ 120 字）
+        </label>
         <AutoTextarea
           value={state.draft.description}
           minPx={DESCRIPTION_MIN_PX}
           maxPx={DESCRIPTION_MAX_PX}
           ariaLabel="简介"
-          onChange={(value) => props.controller.setField("description", value)}
+          onChange={(value) => props.controller.setField('description', value)}
         />
       </div>
       <div className="dswf-dlg-field" data-field="personaMd">
-        <label>人设（Markdown 自由输入 · 派发时作为 persona 注入子会话 · 默认 12 行，最多 100 行）</label>
+        <label>
+          人设（Markdown 自由输入 · 派发时作为 persona 注入子会话 · 默认 12
+          行，最多 100 行）
+        </label>
         <AutoTextarea
           value={state.draft.personaMd}
           minPx={PERSONA_MIN_PX}
           maxPx={PERSONA_MAX_PX}
           ariaLabel="人设"
-          onChange={(value) => props.controller.setField("personaMd", value)}
+          onChange={(value) => props.controller.setField('personaMd', value)}
         />
         {state.errors.personaMd === undefined ? null : (
           <div className="dswf-dlg-err">{state.errors.personaMd}</div>
@@ -703,7 +815,7 @@ export function ExpertDetailDialog(props: {
             ariaLabel="Provider"
             value={state.draft.provider}
             options={providerOptionsOf(props.modelCatalog)}
-            onChange={(value) => props.controller.setField("provider", value)}
+            onChange={(value) => props.controller.setField('provider', value)}
           />
           {state.errors.provider === undefined ? null : (
             <div className="dswf-dlg-err">{state.errors.provider}</div>
@@ -716,7 +828,7 @@ export function ExpertDetailDialog(props: {
             ariaLabel="Model"
             value={state.draft.model}
             options={modelOptionsOf(props.modelCatalog, state.draft.provider)}
-            onChange={(value) => props.controller.setField("model", value)}
+            onChange={(value) => props.controller.setField('model', value)}
           />
           {state.errors.model === undefined ? null : (
             <div className="dswf-dlg-err">{state.errors.model}</div>
@@ -729,7 +841,7 @@ export function ExpertDetailDialog(props: {
             ariaLabel="Reasoning 档位"
             value={state.draft.reasoning}
             options={REASONING_OPTIONS}
-            onChange={(value) => props.controller.setField("reasoning", value)}
+            onChange={(value) => props.controller.setField('reasoning', value)}
           />
         </div>
       </div>
@@ -740,7 +852,9 @@ export function ExpertDetailDialog(props: {
         // 兜底双写注记：toolCandidates prop 已在装配侧经 toolCandidatesOf 兜底
         // （目录缺席 → TOOL_CANDIDATES）；此处 `?? TOOL_CANDIDATES` 是 prop 缺席
         // 形态（旧调用方/透传断链）的二次兜底——双写有意保留，非冗余。
-        candidates={props.toolCandidates ?? TOOL_CANDIDATES.map((name) => ({ name }))}
+        candidates={
+          props.toolCandidates ?? TOOL_CANDIDATES.map((name) => ({ name }))
+        }
         allowAdd={false}
         defaultOpen={props.mselDefaultOpen}
         onToggle={(value) => props.controller.toggleTool(value)}
@@ -763,7 +877,7 @@ export function ExpertDetailDialog(props: {
           provider·model 双 chip，缺省 = 「继承父Agent」弱化 chip） */}
       <div className="dswf-dlg-lead">
         <div className="dswf-dlg-meta">
-          {expert.title} · {expert.enabled ? "启用中" : "已禁用"}
+          {expert.title} · {expert.enabled ? '启用中' : '已禁用'}
         </div>
         {!comparing && !editing ? (
           <span className="dswf-dlg-route-chips" data-dswf-dlg-route="">
@@ -802,7 +916,7 @@ export function ExpertDetailDialog(props: {
         ))}
       </div>
     </>
-  );
+  )
 
   return (
     <div
@@ -811,10 +925,19 @@ export function ExpertDetailDialog(props: {
       onClick={() => props.controller.close()}
     >
       <div
-        className={comparing ? "dswf-dlg wide" : "dswf-dlg"}
+        className={comparing ? 'dswf-dlg wide' : 'dswf-dlg'}
         role="dialog"
         aria-label={`专家详情 ${expert.name}`}
-        style={drag.pos === undefined ? undefined : { position: "absolute", margin: 0, left: drag.pos.left, top: drag.pos.top }}
+        style={
+          drag.pos === undefined
+            ? undefined
+            : {
+                position: 'absolute',
+                margin: 0,
+                left: drag.pos.left,
+                top: drag.pos.top,
+              }
+        }
         onClick={(event) => event.stopPropagation()}
       >
         <div
@@ -826,79 +949,86 @@ export function ExpertDetailDialog(props: {
         >
           <div className="dswf-dlg-head-row">
             <ExpertIcon size={16} />
-            <span className={`dot ${expert.enabled ? "on" : "off"}`} />
+            <span className={`dot ${expert.enabled ? 'on' : 'off'}`} />
             <b className="dswf-dlg-name">{expert.name}</b>
             {/* 禁用徽标（D3/D5：仅 Dialog 标题栏专家名右侧；卡片只置灰不加徽标） */}
             {expert.enabled ? null : (
-              <span className="dswf-dlg-disabled-badge" data-dswf-disabled-badge="">
+              <span
+                className="dswf-dlg-disabled-badge"
+                data-dswf-disabled-badge=""
+              >
                 已禁用
               </span>
             )}
             <span className="dswf-dlg-head-actions">
-            {comparing ? (
-              <button
-                type="button"
-                className="dswf-btn dswf-btn-ghost"
-                aria-label="退出对比"
-                onClick={() => props.controller.exitCompare()}
-              >
-                返回
-              </button>
-            ) : editing ? (
-              <button
-                type="button"
-                className="dswf-btn dswf-btn-primary"
-                // bug 13f807c4：stale（条目已被删）禁用保存——update 为 upsert，
-                // 放行即复活已删条目；控制器层另有短路面防入口绕过
-                disabled={state.busy || stale}
-                onClick={() => void props.controller.save()}
-              >
-                保存
-              </button>
-            ) : (
-              <>
-                {shadows.length === 0 ? null : (
+              {comparing ? (
+                <button
+                  type="button"
+                  className="dswf-btn dswf-btn-ghost"
+                  aria-label="退出对比"
+                  onClick={() => props.controller.exitCompare()}
+                >
+                  返回
+                </button>
+              ) : editing ? (
+                <button
+                  type="button"
+                  className="dswf-btn dswf-btn-primary"
+                  // bug 13f807c4：stale（条目已被删）禁用保存——update 为 upsert，
+                  // 放行即复活已删条目；控制器层另有短路面防入口绕过
+                  disabled={state.busy || stale}
+                  onClick={() => void props.controller.save()}
+                >
+                  保存
+                </button>
+              ) : (
+                <>
+                  {shadows.length === 0 ? null : (
+                    <button
+                      type="button"
+                      className="dswf-btn dswf-btn-ghost"
+                      aria-label="对比"
+                      disabled={stale || compareEffective === undefined}
+                      onClick={() => props.controller.startCompare(shadows[0]!)}
+                    >
+                      对比
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="dswf-btn dswf-btn-ghost"
-                    aria-label="对比"
-                    disabled={stale || compareEffective === undefined}
-                    onClick={() => props.controller.startCompare(shadows[0]!)}
+                    disabled={stale}
+                    onClick={() => props.controller.startEdit()}
                   >
-                    对比
+                    编辑
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="dswf-btn dswf-btn-ghost"
-                  disabled={stale}
-                  onClick={() => props.controller.startEdit()}
-                >
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  className="dswf-btn dswf-btn-ghost"
-                  data-dswf-toggle-enabled=""
-                  disabled={state.busy || stale}
-                  onClick={() => void props.controller.toggleEnabled()}
-                >
-                  {expert.enabled ? "禁用" : "启用"}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="dswf-btn dswf-btn-ghost"
-              aria-label="关闭"
-              onClick={() => props.controller.close()}
-            >
-              ✕
-            </button>
-          </span>
+                  <button
+                    type="button"
+                    className="dswf-btn dswf-btn-ghost"
+                    data-dswf-toggle-enabled=""
+                    disabled={state.busy || stale}
+                    onClick={() => void props.controller.toggleEnabled()}
+                  >
+                    {expert.enabled ? '禁用' : '启用'}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="dswf-btn dswf-btn-ghost"
+                aria-label="关闭"
+                onClick={() => props.controller.close()}
+              >
+                ✕
+              </button>
+            </span>
           </div>
           {props.sameKeyEntries === undefined ? null : (
-            <OriginBar expert={expert} shadows={shadows} projectName={props.projectName} />
+            <OriginBar
+              expert={expert}
+              shadows={shadows}
+              projectName={props.projectName}
+            />
           )}
         </div>
         <div className="dswf-dlg-body">{body}</div>
@@ -909,5 +1039,5 @@ export function ExpertDetailDialog(props: {
         )}
       </div>
     </div>
-  );
+  )
 }

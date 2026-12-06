@@ -15,7 +15,9 @@ export const COMPOSER_MENU_POPUP_SELECTOR = '[role="listbox"]'
 
 /** 记录结构消费切片（unknown → 可索引） */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 }
 
 /** 服务反射读取窄面（cordis ctx——具名服务 fail-soft 读取；异常 = undefined） */
@@ -23,7 +25,10 @@ export function serviceGet(ctx: unknown, name: string): unknown {
   const reflect = asRecord(asRecord(ctx)?.['reflect'])?.['get']
   if (typeof reflect !== 'function') return undefined
   try {
-    return (reflect as (n: string) => unknown).call(asRecord(ctx)?.['reflect'], name)
+    return (reflect as (n: string) => unknown).call(
+      asRecord(ctx)?.['reflect'],
+      name,
+    )
   } catch {
     return undefined
   }
@@ -32,7 +37,10 @@ export function serviceGet(ctx: unknown, name: string): unknown {
 /** DOM 查询窄面（bundle/test 双 tsconfig 零 DOM lib——globalThis.document 结构消费切片） */
 export interface ForgeComposerMenuDocument {
   querySelectorAll(selectors: string): { readonly length: number } | undefined
-  getSelection?(): { readonly anchorNode: unknown; readonly anchorOffset: number } | null | undefined
+  getSelection?():
+    | { readonly anchorNode: unknown; readonly anchorOffset: number }
+    | null
+    | undefined
 }
 
 /**
@@ -41,12 +49,19 @@ export interface ForgeComposerMenuDocument {
  * 共用弹层壳）；null = 关。解析器/inputTriggers/launcher 任一缺席或形状漂移 = undefined
  * （调用方降级 DOM 判定）；调用异常同 undefined。
  */
-export function officialMenuOpenOf(resolver: unknown, sessionId: string): boolean | undefined {
+export function officialMenuOpenOf(
+  resolver: unknown,
+  sessionId: string,
+): boolean | undefined {
   const inputTriggers = asRecord(resolver)?.['inputTriggers']
   if (typeof inputTriggers !== 'function') return undefined
   try {
-    const controller = asRecord((inputTriggers as (id: string) => unknown).call(resolver, sessionId))
-    const launcher = controller?.['launcher'] as { getSnapshot?: () => unknown } | undefined
+    const controller = asRecord(
+      (inputTriggers as (id: string) => unknown).call(resolver, sessionId),
+    )
+    const launcher = controller?.['launcher'] as
+      | { getSnapshot?: () => unknown }
+      | undefined
     if (typeof launcher?.getSnapshot !== 'function') return undefined
     return launcher.getSnapshot() !== null
   } catch {
@@ -59,10 +74,15 @@ export function officialMenuOpenOf(resolver: unknown, sessionId: string): boolea
  * 官方候选菜单弹层形态（漂移守卫：选择器不命中/option 结构不在 = 关；查询异常/文档
  * 缺席 = false 不拦键）。
  */
-export function domMenuPopupOpen(doc: ForgeComposerMenuDocument | undefined): boolean {
-  if (doc === undefined || typeof doc.querySelectorAll !== 'function') return false
+export function domMenuPopupOpen(
+  doc: ForgeComposerMenuDocument | undefined,
+): boolean {
+  if (doc === undefined || typeof doc.querySelectorAll !== 'function')
+    return false
   try {
-    const options = doc.querySelectorAll(`${COMPOSER_MENU_POPUP_SELECTOR} [role="option"]`)
+    const options = doc.querySelectorAll(
+      `${COMPOSER_MENU_POPUP_SELECTOR} [role="option"]`,
+    )
     return options !== undefined && options.length > 0
   } catch {
     return false
@@ -79,7 +99,10 @@ export function composerMenuGuardOf(
   doc?: ForgeComposerMenuDocument,
 ): (sessionId: string) => boolean {
   return (sessionId: string): boolean => {
-    const official = officialMenuOpenOf(asRecord(serviceGet(ctx, 'conversation'))?.['input'], sessionId)
+    const official = officialMenuOpenOf(
+      asRecord(serviceGet(ctx, 'conversation'))?.['input'],
+      sessionId,
+    )
     if (official !== undefined) return official
     return domMenuPopupOpen(doc)
   }
@@ -89,7 +112,10 @@ export function composerMenuGuardOf(
  * contenteditable 内（官方 ComposerContentEditable 渲染面——contenteditable="true" +
  * `__lexicalEditor` 挂载标记；结构漂移 = false 不接键） */
 export function isComposerEditableTarget(target: unknown): boolean {
-  const el = target as { closest?: (selectors: string) => unknown } | null | undefined
+  const el = target as
+    | { closest?: (selectors: string) => unknown }
+    | null
+    | undefined
   if (typeof el?.closest !== 'function') return false
   try {
     const editable = asRecord(el.closest('[contenteditable="true"]'))
@@ -110,8 +136,16 @@ export interface ForgeComposerDomKeyEvent {
 
 /** DOM 事件订阅窄面（capture 形态——document 捕获段先于 Lexical target 监听） */
 export interface ForgeComposerEventTarget {
-  addEventListener(type: string, listener: (event: ForgeComposerDomKeyEvent) => void, capture: boolean): void
-  removeEventListener(type: string, listener: (event: ForgeComposerDomKeyEvent) => void, capture: boolean): void
+  addEventListener(
+    type: string,
+    listener: (event: ForgeComposerDomKeyEvent) => void,
+    capture: boolean,
+  ): void
+  removeEventListener(
+    type: string,
+    listener: (event: ForgeComposerDomKeyEvent) => void,
+    capture: boolean,
+  ): void
 }
 
 /**
@@ -127,7 +161,8 @@ export function createComposerDomKeySource(
   menuOpen: () => boolean,
   handler: (gesture: { key: string; preventDefault(): void }) => void,
 ): (() => void) | undefined {
-  if (doc === undefined || typeof doc.addEventListener !== 'function') return undefined
+  if (doc === undefined || typeof doc.addEventListener !== 'function')
+    return undefined
   const listener = (event: ForgeComposerDomKeyEvent): void => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     if (!isComposerEditableTarget(event.target)) return
@@ -181,8 +216,13 @@ export function caretOffsetInEditor(
   let acc = 0
   // 零宽元素（<br> 行内换行；段内不出现空块元素）= 行内换行一处
   const isInlineBreak = (node: ForgeComposerDomNode | undefined): boolean =>
-    node !== undefined && node.nodeType !== 3 && (node.childNodes ?? []).length === 0
-  const walk = (node: ForgeComposerDomNode, atRoot: boolean): number | undefined => {
+    node !== undefined &&
+    node.nodeType !== 3 &&
+    (node.childNodes ?? []).length === 0
+  const walk = (
+    node: ForgeComposerDomNode,
+    atRoot: boolean,
+  ): number | undefined => {
     if (node === anchor) return acc + offset
     if (node.nodeType === 3) {
       acc += typeof node.textContent === 'string' ? node.textContent.length : 0
@@ -210,15 +250,27 @@ export function caretOffsetInEditor(
 
 /** 光标读面：当前 selection 在 composer 编辑面内 = 文档偏移（缺席/漂移/异常
  * = 1 非零——不满足行首门，原生光标移动不受扰） */
-export function composerCaretOf(doc: ForgeComposerMenuDocument | undefined): number {
+export function composerCaretOf(
+  doc: ForgeComposerMenuDocument | undefined,
+): number {
   try {
     const selection = doc?.getSelection?.()
     const anchor = selection?.anchorNode
     if (anchor === null || anchor === undefined) return 1
-    const el = anchor as { parentElement?: { closest?: (s: string) => unknown } } | null
-    const root = asRecord(el?.parentElement?.closest?.('[contenteditable="true"]'))
+    const el = anchor as {
+      parentElement?: { closest?: (s: string) => unknown }
+    } | null
+    const root = asRecord(
+      el?.parentElement?.closest?.('[contenteditable="true"]'),
+    )
     if (root === undefined || !('__lexicalEditor' in root)) return 1
-    return caretOffsetInEditor(root as ForgeComposerDomNode, anchor as ForgeComposerDomNode, selection?.anchorOffset ?? 0) ?? 1
+    return (
+      caretOffsetInEditor(
+        root as ForgeComposerDomNode,
+        anchor as ForgeComposerDomNode,
+        selection?.anchorOffset ?? 0,
+      ) ?? 1
+    )
   } catch {
     return 1
   }

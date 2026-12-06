@@ -11,10 +11,23 @@
 // 点选 = 纯选中态 + 点选时点跨分支确认（1.19 语义回归）；会话创建唯一时机 = 官方 create
 // 调用点（wrap 改道预铸，create 失败走官方 createFailed toast）；1.34 闩锁与「不再提示」
 // 语义见 ./model.ts。
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { setSelectedTreeDisplay } from '../state/selected-tree-window.js'
-import { openWorkspaceFace, type OpenWorkspaceFace } from '../state/open-workspace-face.js'
-import { beginWorktreeSwitch, isWorktreeSwitchPending, subscribeWorktreeSwitch } from '../state/worktree-switch-gate.js'
+import {
+  openWorkspaceFace,
+  type OpenWorkspaceFace,
+} from '../state/open-workspace-face.js'
+import {
+  beginWorktreeSwitch,
+  isWorktreeSwitchPending,
+  subscribeWorktreeSwitch,
+} from '../state/worktree-switch-gate.js'
 import {
   CreateWorktreeDialog,
   type CreateWorktreeRequest,
@@ -33,8 +46,16 @@ import {
 } from './model.js'
 import type { AheadBehind } from '@dsh-forge/lib-api/dto/worktree'
 import { EditableCombobox } from './EditableCombobox.js'
-import { createForgeRpcClient, forgeDiagEmit, type WorktreeFacesRpc } from '../rpc.js'
-import { dismissedOf, dismissedWriteOf, worktreePrefsFaceOf } from '../settings-section/index.js'
+import {
+  createForgeRpcClient,
+  forgeDiagEmit,
+  type WorktreeFacesRpc,
+} from '../rpc.js'
+import {
+  dismissedOf,
+  dismissedWriteOf,
+  worktreePrefsFaceOf,
+} from '../settings-section/index.js'
 import {
   riskDialogNeeded,
   riskDismissedMemoryOf,
@@ -59,7 +80,9 @@ const branchInputStyle: React.CSSProperties = {
 }
 
 /** list 结果 → 行渲染模型（WorktreeRow 同形——DTO 即行源，零二次派生） */
-const rowsOf = (result: Awaited<ReturnType<WorktreeFacesRpc['worktree']['list']>>) =>
+const rowsOf = (
+  result: Awaited<ReturnType<WorktreeFacesRpc['worktree']['list']>>,
+) =>
   result.entries.map((entry) => ({
     path: entry.path,
     branch: entry.branch,
@@ -84,7 +107,11 @@ interface WorktreeListPhase {
   readonly root?: string
 }
 
-const emptyPhase: WorktreeListPhase = { state: 'loading', isGit: false, rows: [] }
+const emptyPhase: WorktreeListPhase = {
+  state: 'loading',
+  isGit: false,
+  rows: [],
+}
 
 /**
  * hero 默认回填锚定链（纯函数单源）：主行（isMain）当前检出分支
@@ -93,7 +120,11 @@ const emptyPhase: WorktreeListPhase = { state: 'loading', isGit: false, rows: []
  * 锚定失败（主行 branch null / 映射行缺失 / 非 git 不进本函数）= undefined 退回占位现状。
  */
 export function anchorDefaultWorktreePath(
-  rows: readonly { readonly path: string; readonly branch: string | null; readonly isMain: boolean }[],
+  rows: readonly {
+    readonly path: string
+    readonly branch: string | null
+    readonly isMain: boolean
+  }[],
 ): string | undefined {
   const mainBranch = rows.find((row) => row.isMain)?.branch
   if (mainBranch === null || mainBranch === undefined) return undefined
@@ -111,7 +142,10 @@ export interface CreateFollowupDeps {
   readonly onSelectConfirmed: (path: string) => void
 }
 
-export async function createFollowup(createdPath: string, deps: CreateFollowupDeps): Promise<void> {
+export async function createFollowup(
+  createdPath: string,
+  deps: CreateFollowupDeps,
+): Promise<void> {
   await deps.refresh()
   deps.onSelectConfirmed(createdPath)
 }
@@ -142,17 +176,30 @@ export function ForgeHeroWorktreeMount({
   readonly openWorkspace?: OpenWorkspaceFace
 }): ReactNode {
   const [phase, setPhase] = useState<WorktreeListPhase>(emptyPhase)
-  const [aheadBehind, setAheadBehind] = useState<ReadonlyMap<string, AheadBehind>>(new Map())
+  const [aheadBehind, setAheadBehind] = useState<
+    ReadonlyMap<string, AheadBehind>
+  >(new Map())
   const [createOpen, setCreateOpen] = useState(false)
-  const [branches, setBranches] = useState<{ readonly defaultBranch: string; readonly names: readonly string[] }>({ defaultBranch: 'main', names: [] })
+  const [branches, setBranches] = useState<{
+    readonly defaultBranch: string
+    readonly names: readonly string[]
+  }>({ defaultBranch: 'main', names: [] })
   // slug 候选三组（2.18——spec/milestone/roadmap 聚合结果，弹窗打开即拉取后注入）
-  const [slugCandidates, setSlugCandidates] = useState<readonly SlugCandidate[]>([])
-  const [deleteTarget, setDeleteTarget] = useState<{ readonly path: string; readonly worktreeName: string; readonly branch: string | null } | null>(null)
+  const [slugCandidates, setSlugCandidates] = useState<
+    readonly SlugCandidate[]
+  >([])
+  const [deleteTarget, setDeleteTarget] = useState<{
+    readonly path: string
+    readonly worktreeName: string
+    readonly branch: string | null
+  } | null>(null)
   const [deleteChecks, setDeleteChecks] = useState<DeleteChecks | null>(null)
   // 选中态本地投影（host lastSelection 唯一事实源——本地态只是 host 态的 UI 镜像，挂载
   // 回填经 forge:worktree/selected 读 host；bug 05c712a4 起本地投影升格为创建路由的
   // 显示真源镜像——host 记忆仅余显示恢复职责）
-  const [localSelectedPath, setLocalSelectedPath] = useState<string | undefined>(undefined)
+  const [localSelectedPath, setLocalSelectedPath] = useState<
+    string | undefined
+  >(undefined)
   // 显示真源镜像（window 全局锚，KEY 契约 = ui/state/selected-tree-window.ts）：本地投影
   // 每次变化即同步——创建路由（start-session-wrap 无参径）读此态而非 host 选中记忆
   // （内存态易分叉，bug 05c712a4）
@@ -174,10 +221,15 @@ export function ForgeHeroWorktreeMount({
     (path: string | undefined): void => {
       if (projectRoot === null) return
       void makeRpc()
-        .worktree.select({ projectRoot, ...(path !== undefined ? { path } : {}) })
+        .worktree.select({
+          projectRoot,
+          ...(path !== undefined ? { path } : {}),
+        })
         .catch((cause: unknown) => {
           // 选中推送失败留痕（不静默）——host 记忆缺席会使创建显示源裁决回落解析树
-          console.warn(`[dswf-worktree] 选中推送失败（projectRoot=${projectRoot} path=${path}）：${String(cause)}`)
+          console.warn(
+            `[dswf-worktree] 选中推送失败（projectRoot=${projectRoot} path=${path}）：${String(cause)}`,
+          )
         })
     },
     [projectRoot, makeRpc],
@@ -189,7 +241,9 @@ export function ForgeHeroWorktreeMount({
   // bug e2a10cd4：组件 useState 被 openWorkspace 重挂清零且写透未及回读（竞态窗）→
   // 换跨分支目标重弹——落模块级跨重挂记忆（a944424f 同族形态）：初始化惰性读 + 每次变更
   // 写透（装载回填/勾选置位同一入口），组件态只作记忆镜像。
-  const [riskDismissed, setDismissedState] = useState<boolean>(() => riskDismissedMemoryOf())
+  const [riskDismissed, setDismissedState] = useState<boolean>(() =>
+    riskDismissedMemoryOf(),
+  )
   const setRiskDismissed = useCallback((next: boolean): void => {
     riskDismissedMemorySync(next)
     setDismissedState(next)
@@ -219,14 +273,19 @@ export function ForgeHeroWorktreeMount({
   // bug a944424f：闩锁挂组件 useState 会被 openWorkspace 切主视图的重挂清零——
   // 闩锁落 model.ts 模块级跨重挂记忆（单窗口单实例 =「按窗口」语义），组件态
   // 只作记忆镜像：初始化惰性读（重挂即水合）+ 每次变更写透（置位/清退同一入口）。
-  const [riskConfirmedLatch, setLatchState] = useState<RiskConfirmLatch>(() => riskLatchMemoryOf())
-  const setRiskConfirmedLatch = useCallback((resolve: (prev: RiskConfirmLatch) => RiskConfirmLatch): void => {
-    setLatchState((prev) => {
-      const next = resolve(prev)
-      riskLatchMemorySync(next)
-      return next
-    })
-  }, [])
+  const [riskConfirmedLatch, setLatchState] = useState<RiskConfirmLatch>(() =>
+    riskLatchMemoryOf(),
+  )
+  const setRiskConfirmedLatch = useCallback(
+    (resolve: (prev: RiskConfirmLatch) => RiskConfirmLatch): void => {
+      setLatchState((prev) => {
+        const next = resolve(prev)
+        riskLatchMemorySync(next)
+        return next
+      })
+    },
+    [],
+  )
   // 点选时点跨分支确认待决（1.19 语义回归）：待决期间选中态不变（确认/取消前零改选）
   const [pendingRiskPath, setPendingRiskPath] = useState<string | null>(null)
 
@@ -247,13 +306,18 @@ export function ForgeHeroWorktreeMount({
       setRiskConfirmedLatch((prev) => riskLatchReselect(prev, path))
       pushSelection(path)
       setLocalSelectedPath(path)
-      const workspaceId = phase.state === 'ready' ? phase.rows.find((candidate) => candidate.path === path)?.workspaceId : undefined
+      const workspaceId =
+        phase.state === 'ready'
+          ? phase.rows.find((candidate) => candidate.path === path)?.workspaceId
+          : undefined
       // openWorkspace 官方面双源（B 类顶替②）：注册面 inject 面优先，window 锚回退
       // （壳宿主安装面；两源契约同型——缺席 = 仅显示态现状降级）。
       const open = injectedOpenWorkspace ?? openWorkspaceFace()
       if (open === undefined) {
         if (workspaceId !== undefined) {
-          console.warn(`[dswf-worktree] openWorkspace 面缺席——点选仅显示态（旧 bundle/装配漂移）：${path}`)
+          console.warn(
+            `[dswf-worktree] openWorkspace 面缺席——点选仅显示态（旧 bundle/装配漂移）：${path}`,
+          )
         }
         return
       }
@@ -269,13 +333,17 @@ export function ForgeHeroWorktreeMount({
         .then((result): Promise<void> => {
           const ensured = result.workspaceId
           if (ensured === undefined || ensured === '') {
-            console.warn(`[dswf-worktree] workspace 懒物化缺席——点选退显示态：${path}`)
+            console.warn(
+              `[dswf-worktree] workspace 懒物化缺席——点选退显示态：${path}`,
+            )
             return Promise.resolve()
           }
           return Promise.resolve(open(ensured))
         })
         .catch((cause: unknown) => {
-          console.warn(`[dswf-worktree] workspace 懒物化失败（fail-soft 退显示态）：${String(cause)}`)
+          console.warn(
+            `[dswf-worktree] workspace 懒物化失败（fail-soft 退显示态）：${String(cause)}`,
+          )
         })
         .finally(settleSwitch)
     },
@@ -289,8 +357,14 @@ export function ForgeHeroWorktreeMount({
   // 同分支零风险直通。判定源 = 清单行 branch；闩锁/「不再提示」旁路弹框分支。
   const onSelectConfirmed = useCallback(
     (path: string): void => {
-      const row = phase.state === 'ready' ? phase.rows.find((candidate) => candidate.path === path) : undefined
-      const mainBranch = phase.state === 'ready' ? phase.rows.find((candidate) => candidate.isMain)?.branch ?? null : null
+      const row =
+        phase.state === 'ready'
+          ? phase.rows.find((candidate) => candidate.path === path)
+          : undefined
+      const mainBranch =
+        phase.state === 'ready'
+          ? (phase.rows.find((candidate) => candidate.isMain)?.branch ?? null)
+          : null
       if (
         row !== undefined &&
         isCrossBranchRisk(row.branch, mainBranch) &&
@@ -318,7 +392,8 @@ export function ForgeHeroWorktreeMount({
     (backfill: string | undefined): void => {
       if (backfill === undefined) return
       setLocalSelectedPath((prev) => prev ?? backfill)
-      const isMain = phase.rows.find((row) => row.path === backfill)?.isMain === true
+      const isMain =
+        phase.rows.find((row) => row.path === backfill)?.isMain === true
       if (!isMain) applySelection(backfill)
     },
     [phase.rows, applySelection],
@@ -330,7 +405,8 @@ export function ForgeHeroWorktreeMount({
     makeRpc()
       .worktree.selected({ projectRoot })
       .then((result) => {
-        if (alive) settleBackfill(result.path ?? anchorDefaultWorktreePath(phase.rows))
+        if (alive)
+          settleBackfill(result.path ?? anchorDefaultWorktreePath(phase.rows))
       })
       .catch(() => {
         if (alive) settleBackfill(anchorDefaultWorktreePath(phase.rows))
@@ -388,7 +464,8 @@ export function ForgeHeroWorktreeMount({
       // 新对象会在用户输入中途清空表单，1.19 e2e 实证竞态）
       .then((result) =>
         setBranches((prev) =>
-          prev.defaultBranch === result.defaultBranch && prev.names.join('\u0000') === result.branches.join('\u0000')
+          prev.defaultBranch === result.defaultBranch &&
+          prev.names.join('\u0000') === result.branches.join('\u0000')
             ? prev
             : { defaultBranch: result.defaultBranch, names: result.branches },
         ),
@@ -405,7 +482,9 @@ export function ForgeHeroWorktreeMount({
       try {
         projectId = projectIdByWsPath(await rpc.projects.list(), projectRoot)
       } catch (cause) {
-        forgeDiagEmit(`[worktree-create] slug 候选拉取失败（projectId 解析）——候选降级空集：${causeTextOf(cause)}`)
+        forgeDiagEmit(
+          `[worktree-create] slug 候选拉取失败（projectId 解析）——候选降级空集：${causeTextOf(cause)}`,
+        )
       }
       if (!alive) return
       if (projectId === undefined) {
@@ -413,31 +492,54 @@ export function ForgeHeroWorktreeMount({
         return
       }
       let specs: readonly { readonly slug: string }[] = []
-      let roadmaps: readonly { readonly slug: string; readonly milestones: readonly { readonly title: string }[] }[] = []
+      let roadmaps: readonly {
+        readonly slug: string
+        readonly milestones: readonly { readonly title: string }[]
+      }[] = []
       try {
         specs = await rpc.specs.list({ projectId })
       } catch (cause) {
-        forgeDiagEmit(`[worktree-create] slug 候选拉取失败（group=spec）——该组缺席降级：${causeTextOf(cause)}`)
+        forgeDiagEmit(
+          `[worktree-create] slug 候选拉取失败（group=spec）——该组缺席降级：${causeTextOf(cause)}`,
+        )
       }
       try {
         const rows = await rpc.specs.roadmaps({ projectId })
         const details = await Promise.all(
           rows.map(async (row) => {
             try {
-              return await rpc.specs.roadmapDetail({ projectId, slug: row.slug })
+              return await rpc.specs.roadmapDetail({
+                projectId,
+                slug: row.slug,
+              })
             } catch (cause) {
-              forgeDiagEmit(`[worktree-create] slug 候选拉取失败（group=milestone roadmap=${row.slug}）——该 roadmap 里程碑缺席降级：${causeTextOf(cause)}`)
+              forgeDiagEmit(
+                `[worktree-create] slug 候选拉取失败（group=milestone roadmap=${row.slug}）——该 roadmap 里程碑缺席降级：${causeTextOf(cause)}`,
+              )
               return null
             }
           }),
         )
         roadmaps = details
-          .filter((detail): detail is NonNullable<typeof detail> => detail !== null)
-          .map((detail) => ({ slug: detail.roadmap.slug, milestones: detail.milestones.map((m) => ({ title: m.title })) }))
+          .filter(
+            (detail): detail is NonNullable<typeof detail> => detail !== null,
+          )
+          .map((detail) => ({
+            slug: detail.roadmap.slug,
+            milestones: detail.milestones.map((m) => ({ title: m.title })),
+          }))
       } catch (cause) {
-        forgeDiagEmit(`[worktree-create] slug 候选拉取失败（group=roadmap）——milestone/roadmap 两组缺席降级：${causeTextOf(cause)}`)
+        forgeDiagEmit(
+          `[worktree-create] slug 候选拉取失败（group=roadmap）——milestone/roadmap 两组缺席降级：${causeTextOf(cause)}`,
+        )
       }
-      if (alive) setSlugCandidates(collectGroupedSlugCandidates({ specs: specs.map((s) => ({ slug: s.slug })), roadmaps }))
+      if (alive)
+        setSlugCandidates(
+          collectGroupedSlugCandidates({
+            specs: specs.map((s) => ({ slug: s.slug })),
+            roadmaps,
+          }),
+        )
     })()
     return () => {
       alive = false
@@ -473,12 +575,18 @@ export function ForgeHeroWorktreeMount({
       // path = 自定义路径优先，否则落所配 worktree 目录（弹窗 worktree 名拼尾段——同名默认；
       // joinWorktreePath 单点归一反斜杠系统口径——1.21 分隔符归一）
       const baseDir = phase.worktreeDir ?? ''
-      const path = request.customPath !== undefined && request.customPath !== ''
-        ? request.customPath
-        : joinWorktreePath(baseDir, request.worktreeName)
+      const path =
+        request.customPath !== undefined && request.customPath !== ''
+          ? request.customPath
+          : joinWorktreePath(baseDir, request.worktreeName)
       const settle = (): void => setCreating(false)
       makeRpc()
-        .worktree.create({ projectRoot, branch: request.branch, base: request.baseBranch, path })
+        .worktree.create({
+          projectRoot,
+          branch: request.branch,
+          base: request.baseBranch,
+          path,
+        })
         .then(async (result) => {
           setCreateOpen(false)
           // 创建成功 hero 选中态自动切到新 worktree（项目粒度选中记忆写入 + 本地回填 +
@@ -489,21 +597,39 @@ export function ForgeHeroWorktreeMount({
           // bug 6593d708：清单刷新先于选中态落定（createFollowup 单源），自愈判定永远
           // 面对含新树的行集；bug 97d3cd9e：与手动点选同链路（applySelection：openWorkspace
           // + 切换闸——composer 随创建敛棋系新树，WYSIWYG）。
-          await createFollowup(createdPath, { refresh, onSelectConfirmed: applySelection })
+          await createFollowup(createdPath, {
+            refresh,
+            onSelectConfirmed: applySelection,
+          })
         })
         .catch((error: unknown) => {
           // 失败不静默：表单保持打开（createOpen 不动）+ 错误呈现进弹窗错误行
-          setCreateError(error instanceof Error && error.message !== '' ? `创建失败：${error.message}` : '创建失败：git worktree 创建未成功，请检查分支名与路径')
+          setCreateError(
+            error instanceof Error && error.message !== ''
+              ? `创建失败：${error.message}`
+              : '创建失败：git worktree 创建未成功，请检查分支名与路径',
+          )
         })
         .finally(settle)
     },
-    [projectRoot, phase.worktreeDir, makeRpc, refresh, applySelection, creating],
+    [
+      projectRoot,
+      phase.worktreeDir,
+      makeRpc,
+      refresh,
+      applySelection,
+      creating,
+    ],
   )
   const openDelete = useCallback(
     (path: string): void => {
       if (projectRoot === null) return
       const row = phase.rows.find((candidate) => candidate.path === path)
-      setDeleteTarget({ path, worktreeName: row?.worktreeName ?? path, branch: row?.branch ?? null })
+      setDeleteTarget({
+        path,
+        worktreeName: row?.worktreeName ?? path,
+        branch: row?.branch ?? null,
+      })
       setDeleteChecks(null)
       makeRpc()
         .worktree.checks({ projectRoot, path })
@@ -533,7 +659,10 @@ export function ForgeHeroWorktreeMount({
   return (
     <>
       {staleNoticeName !== null && (
-        <StaleSelectionNotice worktreeName={staleNoticeName} onClose={() => setStaleNoticeName(null)} />
+        <StaleSelectionNotice
+          worktreeName={staleNoticeName}
+          onClose={() => setStaleNoticeName(null)}
+        />
       )}
       <HeroWorktreePicker
         isGit={phase.isGit}
@@ -594,8 +723,13 @@ export function ForgeHeroWorktreeMount({
       {pendingRiskPath !== null && (
         <WorktreeRiskConfirmation
           open
-          targetBranch={phase.rows.find((candidate) => candidate.path === pendingRiskPath)?.branch ?? null}
-          currentBranch={phase.rows.find((candidate) => candidate.isMain)?.branch ?? null}
+          targetBranch={
+            phase.rows.find((candidate) => candidate.path === pendingRiskPath)
+              ?.branch ?? null
+          }
+          currentBranch={
+            phase.rows.find((candidate) => candidate.isMain)?.branch ?? null
+          }
           dismissChecked={riskDismissChecked}
           onDismissChange={setRiskDismissChecked}
           onCancel={() => {
@@ -610,13 +744,19 @@ export function ForgeHeroWorktreeMount({
             if (riskDismissChecked) {
               setRiskDismissed(true)
               const form = worktreePrefsFaceOf()
-              const write = form === undefined ? undefined : dismissedWriteOf(form)
+              const write =
+                form === undefined ? undefined : dismissedWriteOf(form)
               void (write?.(true) ?? Promise.resolve(false))
                 .then((accepted) => {
-                  if (!accepted) console.warn('[dswf-worktree] 「不再提示」写未接受——等待下一次修订重写')
+                  if (!accepted)
+                    console.warn(
+                      '[dswf-worktree] 「不再提示」写未接受——等待下一次修订重写',
+                    )
                 })
                 .catch((cause: unknown) => {
-                  console.warn(`[dswf-worktree] 「不再提示」写失败（默认重问）：${String(cause)}`)
+                  console.warn(
+                    `[dswf-worktree] 「不再提示」写失败（默认重问）：${String(cause)}`,
+                  )
                 })
             }
             setRiskDismissChecked(false)
@@ -641,12 +781,18 @@ export function ForgeHeroWorktreeMount({
  * 行为不受影响）。
  */
 export function ForgeWorktreeSwitchMarker(): ReactNode {
-  const pending = useSyncExternalStore(subscribeWorktreeSwitch, isWorktreeSwitchPending, isWorktreeSwitchPending)
+  const pending = useSyncExternalStore(
+    subscribeWorktreeSwitch,
+    isWorktreeSwitchPending,
+    isWorktreeSwitchPending,
+  )
   if (!pending) return null
   return (
     <>
       <style data-dswt-switch-style="">
-        {'.uV2eYG_card:has([data-dswt-switch-blocked])::after{content:"";box-sizing:border-box;border-radius:var(--dsw-radius-panel);color:var(--dsw-alias-border-l4);pointer-events:none;border:1px dashed;transition:color .1s;position:absolute;inset:0}'}
+        {
+          '.uV2eYG_card:has([data-dswt-switch-blocked])::after{content:"";box-sizing:border-box;border-radius:var(--dsw-radius-panel);color:var(--dsw-alias-border-l4);pointer-events:none;border:1px dashed;transition:color .1s;position:absolute;inset:0}'
+        }
       </style>
       <span data-dswt-switch-blocked="" style={{ display: 'none' }} />
     </>

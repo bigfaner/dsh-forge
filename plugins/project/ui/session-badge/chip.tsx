@@ -9,14 +9,24 @@
 // 封存态 = 失效变体（警示色 + 删除线）；非 git 项目零注入。
 import { useEffect, useState, type ReactNode } from 'react'
 import './chip.css'
-import { aheadBehindInline, aheadBehindSegments } from '../worktree-picker/model.js'
+import {
+  aheadBehindInline,
+  aheadBehindSegments,
+} from '../worktree-picker/model.js'
 import type { AheadBehind } from '@dsh-forge/lib-api/dto/worktree'
 import { IconBranchOutlineRegular } from '../icons.js'
 import { HoverCard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useWorktreeSeal } from './seal-notice.js'
-import { createForgeRpcClient, forgeRemoteMountSettled, waitForRemoteMountSettled, type WorktreeFacesRpc } from '../rpc.js'
+import {
+  createForgeRpcClient,
+  forgeRemoteMountSettled,
+  waitForRemoteMountSettled,
+  type WorktreeFacesRpc,
+} from '../rpc.js'
 
-const mono = { fontFamily: 'var(--ds-font-family-code, monospace)' } satisfies React.CSSProperties
+const mono = {
+  fontFamily: 'var(--ds-font-family-code, monospace)',
+} satisfies React.CSSProperties
 
 /** 悬停展开延时（官方缺省 500ms 偏迟——chip 为高频查看面；点击锚点会收起，短延时让卡片先于点击出现） */
 const CHIP_OPEN_DELAY_MS = 150
@@ -46,20 +56,51 @@ export function SessionWorktreeInfoCard({
   sealed = false,
 }: Omit<SessionWorktreeChipProps, 'isGit'>): ReactNode {
   // chip §2.3.1：ahead/behind 内联于分支名旁（`2↓ 16↑` 落后在前），独立「领先/落后」行移除
-  const inlineAb = aheadBehind !== undefined ? aheadBehindInline(aheadBehind) : null
+  const inlineAb =
+    aheadBehind !== undefined ? aheadBehindInline(aheadBehind) : null
   const row = (label: string, value: ReactNode): ReactNode => (
-    <div key={label} style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-      <span style={{ flex: 'none', color: 'var(--dsw-alias-label-tertiary)', fontSize: 12 }}>{label}</span>
-      <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)', fontSize: 12, whiteSpace: 'nowrap' }}>{value}</span>
+    <div
+      key={label}
+      style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}
+    >
+      <span
+        style={{
+          flex: 'none',
+          color: 'var(--dsw-alias-label-tertiary)',
+          fontSize: 12,
+        }}
+      >
+        {label}
+      </span>
+      <span
+        style={{
+          ...mono,
+          color: 'var(--dsw-alias-label-primary)',
+          fontSize: 12,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {value}
+      </span>
     </div>
   )
   return (
     <div
       data-dswt-session-chip-popover=""
-      style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left' }}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        textAlign: 'left',
+      }}
     >
       {sealed && (
-        <div style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 12 }}>
+        <div
+          style={{
+            color: 'var(--dsw-alias-state-error-primary)',
+            fontSize: 12,
+          }}
+        >
           worktree 已被删除，会话已封存——可查看历史，不可发送消息
         </div>
       )}
@@ -68,7 +109,10 @@ export function SessionWorktreeInfoCard({
         <>
           {branch}
           {inlineAb !== null && (
-            <span data-dswt-chip-ab-inline="" style={{ marginLeft: 6, color: 'var(--dsw-alias-label-caption)' }}>
+            <span
+              data-dswt-chip-ab-inline=""
+              style={{ marginLeft: 6, color: 'var(--dsw-alias-label-caption)' }}
+            >
               {inlineAb}
             </span>
           )}
@@ -98,7 +142,10 @@ export function SessionWorktreeChip({
   sealed = false,
 }: SessionWorktreeChipProps): ReactNode {
   if (!isGit) return null // 非 git 项目：会话头 actions 槽零注入
-  const segments = aheadBehind !== undefined && !sealed ? aheadBehindSegments(aheadBehind) : null
+  const segments =
+    aheadBehind !== undefined && !sealed
+      ? aheadBehindSegments(aheadBehind)
+      : null
   const errorColor = 'var(--dsw-alias-state-error-primary)'
   const deduped = branch === worktreeName // 同名去重（hero chip 同口径——默认派生名恒等）
   return (
@@ -126,17 +173,37 @@ export function SessionWorktreeChip({
             overflow: 'hidden',
           }}
         >
-          <span style={{ opacity: 0.7, flex: 'none', display: 'inline-flex', color: sealed ? errorColor : 'var(--dsw-alias-label-primary)' }}>
+          <span
+            style={{
+              opacity: 0.7,
+              flex: 'none',
+              display: 'inline-flex',
+              color: sealed ? errorColor : 'var(--dsw-alias-label-primary)',
+            }}
+          >
             <IconBranchOutlineRegular size={14} />
           </span>
-          <span style={{ ...mono, color: sealed ? errorColor : 'var(--dsw-alias-label-primary)', textDecoration: sealed ? 'line-through' : undefined }}>
+          <span
+            style={{
+              ...mono,
+              color: sealed ? errorColor : 'var(--dsw-alias-label-primary)',
+              textDecoration: sealed ? 'line-through' : undefined,
+            }}
+          >
             {deduped ? branch : `${branch} · ${worktreeName}`}
           </span>
-          {segments !== null && (segments.ahead !== null || segments.behind !== null) && (
-            <span data-dswt-chip-ab="" style={{ fontSize: 11, color: 'var(--dsw-alias-label-caption)' }}>
-              {[segments.ahead, segments.behind].filter(Boolean).join(' ')}
-            </span>
-          )}
+          {segments !== null &&
+            (segments.ahead !== null || segments.behind !== null) && (
+              <span
+                data-dswt-chip-ab=""
+                style={{
+                  fontSize: 11,
+                  color: 'var(--dsw-alias-label-caption)',
+                }}
+              >
+                {[segments.ahead, segments.behind].filter(Boolean).join(' ')}
+              </span>
+            )}
         </span>
       }
       content={
@@ -167,8 +234,12 @@ export function ForgeSessionWorktreeChip({
   readonly makeRpc?: () => WorktreeFacesRpc
 }): ReactNode {
   const phase = useWorktreeSeal(sessionId, makeRpc)
-  const [aheadBehind, setAheadBehind] = useState<AheadBehind | undefined>(undefined)
-  const [info, setInfo] = useState<{ readonly worktreePath: string; readonly projectRoot: string } | undefined>(undefined)
+  const [aheadBehind, setAheadBehind] = useState<AheadBehind | undefined>(
+    undefined,
+  )
+  const [info, setInfo] = useState<
+    { readonly worktreePath: string; readonly projectRoot: string } | undefined
+  >(undefined)
   useEffect(() => {
     if (sessionId === undefined || phase.branch === null || phase.sealed) return
     // 传输构造 throw-safe（fix-13——官方 web 无 preload 桥：构造即抛，effect 同步抛 =
@@ -184,10 +255,16 @@ export function ForgeSessionWorktreeChip({
       const result = await rpc.worktree.seal({ sessionId })
       if (!alive) return
       if (result.projectRoot !== undefined && result.binding !== null) {
-        setInfo({ worktreePath: result.binding.worktreePath, projectRoot: result.projectRoot })
+        setInfo({
+          worktreePath: result.binding.worktreePath,
+          projectRoot: result.projectRoot,
+        })
       }
       if (result.projectRoot === undefined || result.binding === null) return
-      const counts = await rpc.worktree.aheadBehind({ projectRoot: result.projectRoot, path: result.binding.worktreePath })
+      const counts = await rpc.worktree.aheadBehind({
+        projectRoot: result.projectRoot,
+        path: result.binding.worktreePath,
+      })
       if (alive) setAheadBehind(counts.counts ?? undefined)
     }
     void pullInfo().catch(() => {
@@ -203,7 +280,13 @@ export function ForgeSessionWorktreeChip({
       alive = false
     }
   }, [sessionId, phase.branch, phase.sealed, makeRpc])
-  if (sessionId === undefined || !phase.isGit || phase.branch === null || phase.worktreeName === null) return null
+  if (
+    sessionId === undefined ||
+    !phase.isGit ||
+    phase.branch === null ||
+    phase.worktreeName === null
+  )
+    return null
   return (
     <SessionWorktreeChip
       isGit

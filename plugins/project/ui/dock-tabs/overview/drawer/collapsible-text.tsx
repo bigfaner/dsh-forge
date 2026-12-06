@@ -43,7 +43,9 @@ export function Fold({
     return (
       <button
         type="button"
-        className={className === undefined ? 'dswf-td-fold' : `dswf-td-fold ${className}`}
+        className={
+          className === undefined ? 'dswf-td-fold' : `dswf-td-fold ${className}`
+        }
         data-dswf-td-fold="collapsed"
         aria-expanded={false}
         onClick={toggle}
@@ -57,9 +59,20 @@ export function Fold({
     )
   }
   return (
-    <div className={className === undefined ? 'dswf-td-fold' : `dswf-td-fold ${className}`} data-dswf-td-fold="expanded">
+    <div
+      className={
+        className === undefined ? 'dswf-td-fold' : `dswf-td-fold ${className}`
+      }
+      data-dswf-td-fold="expanded"
+    >
       <div className="dswf-td-fold-body">{children}</div>
-      <button type="button" className="dswf-td-fold-collapse" data-dswf-td-fold-collapse="" aria-expanded={true} onClick={toggle}>
+      <button
+        type="button"
+        className="dswf-td-fold-collapse"
+        data-dswf-td-fold-collapse=""
+        aria-expanded={true}
+        onClick={toggle}
+      >
         ▴ 收起
       </button>
     </div>
@@ -70,12 +83,24 @@ export function Fold({
  * 纯文本收起/展开（单源面——Note/目标/结果三处同件）：单行直显 span；多行默认收起显
  * 首行，点击展开全文（pre-wrap 保留换行）。
  */
-export function CollapsibleText({ text, className, expanded }: { readonly text: string; readonly className?: string; readonly expanded?: boolean }): ReactNode {
+export function CollapsibleText({
+  text,
+  className,
+  expanded,
+}: {
+  readonly text: string
+  readonly className?: string
+  readonly expanded?: boolean
+}): ReactNode {
   if (!isMultiline(text)) {
     return <span className={className}>{text}</span>
   }
   return (
-    <Fold summary={firstLineOf(text)} {...(expanded !== undefined ? { expanded } : {})} className="is-text">
+    <Fold
+      summary={firstLineOf(text)}
+      {...(expanded !== undefined ? { expanded } : {})}
+      className="is-text"
+    >
       <span className="dswf-td-fold-text">{text}</span>
     </Fold>
   )

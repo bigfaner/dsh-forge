@@ -20,7 +20,10 @@ const SOURCES: ForgeDirSources = {
 
 const PROJECT_KEY = deriveDirName(SOURCES.projectRoot)
 
-const own = (source: string, entries: Record<string, unknown>): ForgeDirDeclaration =>
+const own = (
+  source: string,
+  entries: Record<string, unknown>,
+): ForgeDirDeclaration =>
   ({ source, entries }) as unknown as ForgeDirDeclaration
 
 describe('ForgeDirs 基座键', () => {
@@ -41,26 +44,34 @@ describe('插件键经注册表解析（基座键 + 插件声明依赖链）', (
     'sample.project_dir': {
       description: '样例项目目录',
       deps: ['forge.home', 'projectRoot'],
-      resolve: (deps: Record<string, string>) => join(deps['forge.home']!, 'projects', deriveDirName(deps.projectRoot!)),
+      resolve: (deps: Record<string, string>) =>
+        join(deps['forge.home']!, 'projects', deriveDirName(deps.projectRoot!)),
     },
     'sample.runtime_dir': {
       description: '样例运行时目录',
       deps: ['sample.project_dir'],
       params: ['slug'],
-      resolve: (deps: Record<string, string>, params: Record<string, string>) => join(deps['sample.project_dir']!, params.slug!),
+      resolve: (deps: Record<string, string>, params: Record<string, string>) =>
+        join(deps['sample.project_dir']!, params.slug!),
     },
     'sample.task_dir': {
       description: '样例任务目录',
       deps: ['sample.runtime_dir'],
       params: ['slug', 'localId'],
-      resolve: (deps: Record<string, string>, params: Record<string, string>) => join(deps['sample.runtime_dir']!, params.localId!),
+      resolve: (deps: Record<string, string>, params: Record<string, string>) =>
+        join(deps['sample.runtime_dir']!, params.localId!),
     },
   }
 
   it('无参形态（forge_dirs）：带参条目参数缺席时跳过，基座键与无参插件键逐键解析', () => {
-    const declared = resolveForgeDirs([own('lib/path', { ...BASE }), own('dirKeys.sample', SAMPLE)], SOURCES)
+    const declared = resolveForgeDirs(
+      [own('lib/path', { ...BASE }), own('dirKeys.sample', SAMPLE)],
+      SOURCES,
+    )
     expect(Object.keys(declared)).toEqual(['forge.home', 'sample.project_dir'])
-    expect(declared['sample.project_dir']).toBe(join(SOURCES.dshHome, 'forge', 'projects', PROJECT_KEY))
+    expect(declared['sample.project_dir']).toBe(
+      join(SOURCES.dshHome, 'forge', 'projects', PROJECT_KEY),
+    )
   })
 
   it('带参形态（forge_resolve_path）：依赖链上每级取被依赖条目的解析结果', () => {
@@ -77,9 +88,18 @@ describe('插件键经注册表解析（基座键 + 插件声明依赖链）', (
   })
 
   it('插件键依赖的键未被任何声明方提供：点名缺席的键（声明集不完整不静默）', () => {
-    expect(() => resolveForgeDirs([own('lib/path', { ...BASE }), own('dirKeys.sample', { 'sample.task_dir': SAMPLE['sample.task_dir'] })], SOURCES, { slug: 's', localId: '1' })).toThrow(
-      /依赖缺席.*sample\.runtime_dir/,
-    )
+    expect(() =>
+      resolveForgeDirs(
+        [
+          own('lib/path', { ...BASE }),
+          own('dirKeys.sample', {
+            'sample.task_dir': SAMPLE['sample.task_dir'],
+          }),
+        ],
+        SOURCES,
+        { slug: 's', localId: '1' },
+      ),
+    ).toThrow(/依赖缺席.*sample\.runtime_dir/)
   })
 })
 
@@ -110,7 +130,9 @@ describe('运行期注册表', () => {
         resolve: (deps: Record<string, string>) => deps['custom.missing'],
       },
     }
-    expect(() => resolveForgeDirs([own('p', dangling)], SOURCES)).toThrow(/custom\.missing/)
+    expect(() => resolveForgeDirs([own('p', dangling)], SOURCES)).toThrow(
+      /custom\.missing/,
+    )
   })
 
   it('两个声明方同名键报错并点名两方，不取先到者', () => {
@@ -128,9 +150,9 @@ describe('运行期注册表', () => {
         resolve: () => 'B',
       },
     }
-    expect(() => resolveForgeDirs([own('knowledge', a), own('other', b)], SOURCES)).toThrow(
-      /knowledge.*other|other.*knowledge/,
-    )
+    expect(() =>
+      resolveForgeDirs([own('knowledge', a), own('other', b)], SOURCES),
+    ).toThrow(/knowledge.*other|other.*knowledge/)
   })
 
   it('参数不合法：拒绝并点名不合法的参数', () => {
@@ -139,15 +161,23 @@ describe('运行期注册表', () => {
         description: '带参样例',
         deps: ['workspaceRoot'],
         params: ['slug', 'localId'],
-        resolve: (deps: Record<string, string>, params: Record<string, string>) =>
-          join(deps.workspaceRoot!, params.slug!, params.localId!),
+        resolve: (
+          deps: Record<string, string>,
+          params: Record<string, string>,
+        ) => join(deps.workspaceRoot!, params.slug!, params.localId!),
       },
     }
     expect(() =>
-      resolveForgeDirs([own('p', PARAMED)], SOURCES, { slug: '../evil', localId: '1.1' }),
+      resolveForgeDirs([own('p', PARAMED)], SOURCES, {
+        slug: '../evil',
+        localId: '1.1',
+      }),
     ).toThrow(/slug/)
     expect(() =>
-      resolveForgeDirs([own('p', PARAMED)], SOURCES, { slug: 's', localId: 'a/b' }),
+      resolveForgeDirs([own('p', PARAMED)], SOURCES, {
+        slug: 's',
+        localId: 'a/b',
+      }),
     ).toThrow(/localId/)
   })
 })
@@ -175,14 +205,24 @@ describe('参数校验函数（AC5）', () => {
 const BASE = FORGE_BASE_DIR_ENTRIES
 
 describe('dirKeyEntryShapeError（拉取缝形状校验单源——plugins/project 与 plugins/task-loop 共用）', () => {
-  const ok = { description: 'x', deps: ['workspaceRoot'] as const, resolve: () => 'x' }
+  const ok = {
+    description: 'x',
+    deps: ['workspaceRoot'] as const,
+    resolve: () => 'x',
+  }
 
   it('合格条目 = undefined；forge.* 保留名 / 无命名空间前缀 / 坏形状各点名问题', () => {
     expect(dirKeyEntryShapeError('knowledge.root', ok)).toBeUndefined()
-    expect(dirKeyEntryShapeError('forge.custom', ok)).toMatch(/forge\.\* 保留命名空间/)
+    expect(dirKeyEntryShapeError('forge.custom', ok)).toMatch(
+      /forge\.\* 保留命名空间/,
+    )
     expect(dirKeyEntryShapeError('nodot', ok)).toMatch(/命名空间/)
-    expect(dirKeyEntryShapeError('bad.resolve', { ...ok, resolve: 42 })).toMatch(/resolve 须为函数/)
-    expect(dirKeyEntryShapeError('bad.deps', { ...ok, deps: [] })).toMatch(/deps/)
+    expect(
+      dirKeyEntryShapeError('bad.resolve', { ...ok, resolve: 42 }),
+    ).toMatch(/resolve 须为函数/)
+    expect(dirKeyEntryShapeError('bad.deps', { ...ok, deps: [] })).toMatch(
+      /deps/,
+    )
     expect(dirKeyEntryShapeError('not.object', null)).toMatch(/须为对象/)
   })
 })

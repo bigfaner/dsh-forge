@@ -38,7 +38,10 @@ function edge(prerequisiteId: string, taskId: string): TaskGraphEdge {
 
 describe('detectBackEdges（DFS 灰→灰回边检测）', () => {
   it('无环图 = 空集', () => {
-    const back = detectBackEdges(['a', 'b', 'c'], [edge('a', 'b'), edge('b', 'c')])
+    const back = detectBackEdges(
+      ['a', 'b', 'c'],
+      [edge('a', 'b'), edge('b', 'c')],
+    )
     expect(back.size).toBe(0)
   })
 
@@ -53,14 +56,20 @@ describe('detectBackEdges（DFS 灰→灰回边检测）', () => {
   })
 
   it('端点不在节点集的边不参与（防御——缺端点边跳过）', () => {
-    const back = detectBackEdges(['a'], [edge('a', 'ghost'), edge('ghost', 'a')])
+    const back = detectBackEdges(
+      ['a'],
+      [edge('a', 'ghost'), edge('ghost', 'a')],
+    )
     expect(back.size).toBe(0)
   })
 })
 
 describe('layerTaskIds（最长路径分层）', () => {
   it('线性链 a→b→c = 层 0/1/2（前置在上）', () => {
-    const layers = layerTaskIds([dagCard('a'), dagCard('b'), dagCard('c')], [edge('a', 'b'), edge('b', 'c')])
+    const layers = layerTaskIds(
+      [dagCard('a'), dagCard('b'), dagCard('c')],
+      [edge('a', 'b'), edge('b', 'c')],
+    )
     expect(layers).toEqual({ a: 0, b: 1, c: 2 })
   })
 
@@ -73,7 +82,10 @@ describe('layerTaskIds（最长路径分层）', () => {
   })
 
   it('环图不炸：回边剔出分层（a→b→a = a 层 0 / b 层 1）', () => {
-    const layers = layerTaskIds([dagCard('a'), dagCard('b')], [edge('a', 'b'), edge('b', 'a')])
+    const layers = layerTaskIds(
+      [dagCard('a'), dagCard('b')],
+      [edge('a', 'b'), edge('b', 'a')],
+    )
     expect(layers).toEqual({ a: 0, b: 1 })
   })
 
@@ -93,7 +105,9 @@ describe('layoutDag（几何 + 边路径）', () => {
       expect(node.x).toBe(DAG_PAD + index * (DAG_NODE_W + DAG_GAP_X))
       expect(node.y).toBe(DAG_PAD)
     }
-    expect(layout.width).toBe(DAG_PAD * 2 + 3 * (DAG_NODE_W + DAG_GAP_X) - DAG_GAP_X)
+    expect(layout.width).toBe(
+      DAG_PAD * 2 + 3 * (DAG_NODE_W + DAG_GAP_X) - DAG_GAP_X,
+    )
     expect(layout.height).toBe(DAG_PAD * 2 + DAG_NODE_H)
   })
 
@@ -113,13 +127,22 @@ describe('layoutDag（几何 + 边路径）', () => {
     expect(first.prerequisiteId).toBe('a')
     expect(first.taskId).toBe('b')
     expect(first.done).toBe(true)
-    expect(first.d).toContain(`M${DAG_PAD + DAG_NODE_W / 2} ${DAG_PAD + DAG_NODE_H}`)
+    expect(first.d).toContain(
+      `M${DAG_PAD + DAG_NODE_W / 2} ${DAG_PAD + DAG_NODE_H}`,
+    )
     expect(first.d).toContain(`C${DAG_PAD + DAG_NODE_W / 2}`)
-    expect(first.d.endsWith(`${DAG_PAD + DAG_NODE_W / 2} ${DAG_PAD + DAG_NODE_H + DAG_GAP_Y}`)).toBe(true)
+    expect(
+      first.d.endsWith(
+        `${DAG_PAD + DAG_NODE_W / 2} ${DAG_PAD + DAG_NODE_H + DAG_GAP_Y}`,
+      ),
+    ).toBe(true)
   })
 
   it('前置非 completed = done false（普通边框色）', () => {
-    const layout = layoutDag([dagCard('a', { taskStatus: 'in_progress' }), dagCard('b')], [edge('a', 'b')])
+    const layout = layoutDag(
+      [dagCard('a', { taskStatus: 'in_progress' }), dagCard('b')],
+      [edge('a', 'b')],
+    )
     expect(layout.edges[0]?.done).toBe(false)
   })
 
@@ -179,7 +202,9 @@ describe('S5 边几何：终点切线随源→目标向量（箭头契合线走�
     const y1 = DAG_PAD + DAG_NODE_H
     const y2 = DAG_PAD + DAG_NODE_H + DAG_GAP_Y
     const arm = Math.max(12, (y2 - y1) / 2)
-    expect(e.d).toBe(`M${x} ${y1} C${x} ${y1 + arm}, ${x} ${y2 - arm}, ${x} ${y2}`)
+    expect(e.d).toBe(
+      `M${x} ${y1} C${x} ${y1 + arm}, ${x} ${y2 - arm}, ${x} ${y2}`,
+    )
   })
 })
 

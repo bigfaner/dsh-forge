@@ -10,7 +10,8 @@ import { resolveOfficialHostStage } from '../../project/support/official-host.js
 
 const tempRoots: string[] = []
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of tempRoots.splice(0))
+    rmSync(root, { recursive: true, force: true })
 })
 
 /** 实例状态读面替身：恒缺席 */
@@ -27,7 +28,11 @@ describe('officialHostStage 三级回落', () => {
   it('env 在场 → 以 env 为舞台地址（source env；实例状态在场时 env 仍优先）', () => {
     const stage = resolveOfficialHostStage({
       env: { E2E_OFFICIAL_WEB_URL: 'http://127.0.0.1:19777' },
-      readInstanceState: () => ({ port: 19877, token: 'tok.en-abc', isolatedHome: 'X:\\home' }),
+      readInstanceState: () => ({
+        port: 19877,
+        token: 'tok.en-abc',
+        isolatedHome: 'X:\\home',
+      }),
       up: fakeUp,
     })
     expect(stage).toEqual({ webUrl: 'http://127.0.0.1:19777', source: 'env' })
@@ -42,7 +47,12 @@ describe('officialHostStage 三级回落', () => {
     mkdirSync(join(tmp, '.forge', 'tmp', 'test-host'), { recursive: true })
     writeFileSync(
       stateFile,
-      JSON.stringify({ pid: 1, port: 19877, token: 'tok.en-abc', isolatedHome: join(tmp, 'home') }),
+      JSON.stringify({
+        pid: 1,
+        port: 19877,
+        token: 'tok.en-abc',
+        isolatedHome: join(tmp, 'home'),
+      }),
       'utf8',
     )
     const stage = resolveOfficialHostStage({

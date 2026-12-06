@@ -12,7 +12,11 @@
 // 同一实现同时供 pnpm build / pnpm dev 前置机检 CLI 消费，不再各持一份）。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { enumerateRepoPackageJsons, expectValidPackageJson, ROOT } from '../../scripts/lib/check-package-json.mjs'
+import {
+  enumerateRepoPackageJsons,
+  expectValidPackageJson,
+  ROOT,
+} from '../../scripts/lib/check-package-json.mjs'
 
 const BOM = '\uFEFF'
 const SAMPLE_DIR = `${ROOT}/.tmp-pin-19-samples`
@@ -44,14 +48,19 @@ describe('pin ⑲-1 在场树：全仓 package.json 编码与 JSON 合法', () =
         bad.push((err as Error).message)
       }
     }
-    expect(bad, `包清单编码/JSON 损坏（${bad.length} 个）:\n${bad.join('\n')}`).toEqual([])
+    expect(
+      bad,
+      `包清单编码/JSON 损坏（${bad.length} 个）:\n${bad.join('\n')}`,
+    ).toEqual([])
   })
 })
 
 describe('pin ⑲-2 校验器自测：构造损坏样本可使其红（自测径，临时样本不触仓库树）', () => {
   it('U+FFFD 吞中文截断引号的坏样本 → 红（含 byte 偏移与路径）', () => {
     withSampleFile(`{"name":"\uFFFD测试","version":"0.1.0}`, () => {
-      expect(() => expectValidPackageJson(SAMPLE_PATH)).toThrow(/U\+FFFD 替换字符.*pin-19-samples.*@ byte \d+/)
+      expect(() => expectValidPackageJson(SAMPLE_PATH)).toThrow(
+        /U\+FFFD 替换字符.*pin-19-samples.*@ byte \d+/,
+      )
     })
   })
 

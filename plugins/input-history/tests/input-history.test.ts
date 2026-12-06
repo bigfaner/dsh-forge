@@ -18,7 +18,11 @@ import {
 
 // --- 会话事件 feed 假件（官方事件流消费切片——snapshot + subscribe） -------
 
-function userMessage(seq: number, text: string, kind = 'user'): HistorySessionEvent {
+function userMessage(
+  seq: number,
+  text: string,
+  kind = 'user',
+): HistorySessionEvent {
   return {
     type: 'user/message',
     seq,
@@ -57,15 +61,23 @@ class TrackedFeed extends FakeFeed {
 
 describe('historyEntriesOf / isSentUserMessageEvent / userMessageTextOf', () => {
   /** rc.5 世代收件箱拼入事件假件（用户消息经 agent/inbox/spliced 进入 durable 事件窗） */
-  function inboxSpliced(seq: number, texts: { text: string; kind?: string; outcome?: string }[]): HistorySessionEvent {
+  function inboxSpliced(
+    seq: number,
+    texts: { text: string; kind?: string; outcome?: string }[],
+  ): HistorySessionEvent {
     return {
       type: 'agent/inbox/spliced',
       seq,
       data: {
         target: 'next-turn',
         start: 0,
-        ...(texts[0]?.outcome === undefined ? {} : { outcome: texts[0]!.outcome }),
-        inserted: texts.map((t) => ({ source: { kind: t.kind ?? 'user' }, content: [{ type: 'text', text: t.text }] })),
+        ...(texts[0]?.outcome === undefined
+          ? {}
+          : { outcome: texts[0]!.outcome }),
+        inserted: texts.map((t) => ({
+          source: { kind: t.kind ?? 'user' },
+          content: [{ type: 'text', text: t.text }],
+        })),
       },
     }
   }
@@ -104,9 +116,15 @@ describe('historyEntriesOf / isSentUserMessageEvent / userMessageTextOf', () => 
       { type: 'turn/start', seq: 2, data: { turn: 1 } },
       userMessage(3, '第二条'),
       userMessage(4, '模型代发', 'model'),
-      { type: 'assistant/message', seq: 5, data: { content: [{ type: 'text', text: '回复' }] } },
+      {
+        type: 'assistant/message',
+        seq: 5,
+        data: { content: [{ type: 'text', text: '回复' }] },
+      },
     ]
-    expect(events.filter(isSentUserMessageEvent).map((e) => e.seq)).toEqual([1, 3])
+    expect(events.filter(isSentUserMessageEvent).map((e) => e.seq)).toEqual([
+      1, 3,
+    ])
     expect(historyEntriesOf(events)).toEqual([
       { seq: 1, text: '第一条' },
       { seq: 3, text: '第二条' },
@@ -117,7 +135,14 @@ describe('historyEntriesOf / isSentUserMessageEvent / userMessageTextOf', () => 
     const event: HistorySessionEvent = {
       type: 'user/message',
       seq: 7,
-      data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }] },
+      data: {
+        source: { kind: 'user' },
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'image' },
+          { type: 'text', text: 'b' },
+        ],
+      },
     }
     expect(userMessageTextOf(event)).toBe('ab')
     expect(userMessageTextOf({ type: 'user/message', seq: 8 })).toBeUndefined()
@@ -189,18 +214,29 @@ describe('browseUp / browseDown（readline 键位判定）', () => {
   })
 
   it('草稿非空但光标在首行行首（caret=0）ArrowUp：同样触发', () => {
-    const { state, step } = browseUp(initialBrowseState, entries, '未提交草稿', 0)
+    const { state, step } = browseUp(
+      initialBrowseState,
+      entries,
+      '未提交草稿',
+      0,
+    )
     expect(step).toEqual({ handled: true, text: '第二条' })
     expect(state.stash).toBe('未提交草稿')
   })
 
   it('草稿非空且光标不在首行行首 ArrowUp：不拦截（原生光标移动）', () => {
-    expect(browseUp(initialBrowseState, entries, 'abc', 1).step).toEqual({ handled: false })
-    expect(browseUp(initialBrowseState, entries, 'ab\ncd', 5).step).toEqual({ handled: false })
+    expect(browseUp(initialBrowseState, entries, 'abc', 1).step).toEqual({
+      handled: false,
+    })
+    expect(browseUp(initialBrowseState, entries, 'ab\ncd', 5).step).toEqual({
+      handled: false,
+    })
   })
 
   it('无历史时 ArrowUp：不拦截', () => {
-    expect(browseUp(initialBrowseState, [], '', 0).step).toEqual({ handled: false })
+    expect(browseUp(initialBrowseState, [], '', 0).step).toEqual({
+      handled: false,
+    })
   })
 
   it('翻阅中 ArrowUp：逐条上翻；已在最旧一条则停住（仍拦截）', () => {
@@ -225,7 +261,9 @@ describe('browseUp / browseDown（readline 键位判定）', () => {
   })
 
   it('未翻阅时 ArrowDown：不拦截（原生光标移动）', () => {
-    expect(browseDown(initialBrowseState, entries, '').step).toEqual({ handled: false })
+    expect(browseDown(initialBrowseState, entries, '').step).toEqual({
+      handled: false,
+    })
   })
 
   it('翻阅中用户编辑了回忆文本：ArrowUp 重新以编辑稿为暂存起点；ArrowDown 归还暂存', () => {
@@ -259,7 +297,9 @@ describe('createInputHistory', () => {
   }
 
   function keySource() {
-    let handler: ((gesture: { key: string; preventDefault(): void }) => void) | undefined
+    let handler:
+      | ((gesture: { key: string; preventDefault(): void }) => void)
+      | undefined
     return {
       fire(key: string): boolean {
         let prevented = false
@@ -267,7 +307,9 @@ describe('createInputHistory', () => {
         return prevented
       },
       face: {
-        subscribe(h: (gesture: { key: string; preventDefault(): void }) => void): () => void {
+        subscribe(
+          h: (gesture: { key: string; preventDefault(): void }) => void,
+        ): () => void {
           handler = h
           return () => (handler = undefined)
         },
@@ -292,7 +334,10 @@ describe('createInputHistory', () => {
   })
 
   it('翻到底 ArrowDown 恢复暂存草稿；非方向键不拦截', () => {
-    const feed = new FakeFeed([userMessage(1, '第一条'), userMessage(2, '第二条')])
+    const feed = new FakeFeed([
+      userMessage(1, '第一条'),
+      userMessage(2, '第二条'),
+    ])
     const history = createInputHistory()
     history.attach('s1', feed)
     const keys = keySource()
@@ -330,7 +375,11 @@ describe('createInputHistory', () => {
   })
 
   it('attach 换源释放旧 feed 订阅（含零 listener 场景——多次切换零积压）', () => {
-    const feeds = [new TrackedFeed([userMessage(1, '一')]), new TrackedFeed([]), new TrackedFeed([userMessage(2, '三')])]
+    const feeds = [
+      new TrackedFeed([userMessage(1, '一')]),
+      new TrackedFeed([]),
+      new TrackedFeed([userMessage(2, '三')]),
+    ]
     const history = createInputHistory()
     history.attach('s1', feeds[0]!) // 零 listener：旧源从未有消费者也要释放 feed 订阅
     history.attach('s2', feeds[1]!)

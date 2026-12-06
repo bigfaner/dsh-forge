@@ -22,7 +22,10 @@ export interface WebAuthSession {
   readonly tokenStatus: number
 }
 
-type FetchLike = (url: string, init?: { headers?: Record<string, string>; redirect?: 'manual' | 'follow' }) => Promise<{
+type FetchLike = (
+  url: string,
+  init?: { headers?: Record<string, string>; redirect?: 'manual' | 'follow' },
+) => Promise<{
   ok: boolean
   status: number
   headers: { getSetCookie?: () => readonly string[] }
@@ -32,10 +35,16 @@ type FetchLike = (url: string, init?: { headers?: Record<string, string>; redire
  * token → cookie 会话建立（`GET /?token=…` redirect:manual——收 Set-Cookie 为会话凭证，
  * 不跟进 303）。零 Set-Cookie / 请求失败 → undefined（调用侧 fail-loud，不假绿）。
  */
-export async function establishWebAuthSession(base: string, token: string, doFetch: FetchLike = fetch as FetchLike): Promise<WebAuthSession | undefined> {
+export async function establishWebAuthSession(
+  base: string,
+  token: string,
+  doFetch: FetchLike = fetch as FetchLike,
+): Promise<WebAuthSession | undefined> {
   let res: Awaited<ReturnType<FetchLike>>
   try {
-    res = await doFetch(`${base}/?token=${encodeURIComponent(token)}`, { redirect: 'manual' })
+    res = await doFetch(`${base}/?token=${encodeURIComponent(token)}`, {
+      redirect: 'manual',
+    })
   } catch {
     return undefined
   }
@@ -49,9 +58,16 @@ export async function establishWebAuthSession(base: string, token: string, doFet
 }
 
 /** cookie 会话 GET / ok = web 宿主上线（认证形态就绪判据——192d4631 新锚） */
-export async function sessionReady(base: string, cookie: string, doFetch: FetchLike = fetch as FetchLike): Promise<boolean> {
+export async function sessionReady(
+  base: string,
+  cookie: string,
+  doFetch: FetchLike = fetch as FetchLike,
+): Promise<boolean> {
   try {
-    const res = await doFetch(`${base}/`, { headers: { cookie }, redirect: 'manual' })
+    const res = await doFetch(`${base}/`, {
+      headers: { cookie },
+      redirect: 'manual',
+    })
     return res.ok
   } catch {
     return false

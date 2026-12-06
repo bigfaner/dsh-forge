@@ -3,7 +3,14 @@
 //   跳过全部语句（后到者等先到者提交后读到新版本，不在已迁移 schema 上重跑语句）；
 // · 备份先落位者赢：目标已存在不覆盖（不存在「先 unlink 同名备份」路径）；
 // · 备份失败仍 fail-closed，临时文件被清理。
-import { readdirSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  readdirSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -14,7 +21,10 @@ import { openDatabase, type Migration } from './open.js'
 let dir: string
 let seq = 0
 const dbPath = () =>
-  join((dir ??= mkdtempSync(join(tmpdir(), 'dsh-forge-db-concurrency-'))), `state-${String(++seq).padStart(3, '0')}.db`)
+  join(
+    (dir ??= mkdtempSync(join(tmpdir(), 'dsh-forge-db-concurrency-'))),
+    `state-${String(++seq).padStart(3, '0')}.db`,
+  )
 
 afterAll(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
@@ -31,7 +41,10 @@ const migrations: Migration[] = [
   },
   {
     version: 2,
-    statements: [`CREATE TABLE marker_v2 (id INTEGER)`, `INSERT INTO marker_v2 VALUES (1)`],
+    statements: [
+      `CREATE TABLE marker_v2 (id INTEGER)`,
+      `INSERT INTO marker_v2 VALUES (1)`,
+    ],
   },
 ]
 
@@ -57,7 +70,10 @@ describe('applyMigration：BEGIN IMMEDIATE + 事务内重读版本', () => {
       sync.close()
       parentPort.postMessage('done')
     `
-    const worker = new Worker(workerSrc, { eval: true, workerData: { path, sab, commitAfterMs: 150 } })
+    const worker = new Worker(workerSrc, {
+      eval: true,
+      workerData: { path, sab, commitAfterMs: 150 },
+    })
     const locked = new Promise<void>((resolve) => {
       worker.on('message', (m: string) => {
         if (m === 'locked') resolve()
@@ -76,8 +92,22 @@ describe('applyMigration：BEGIN IMMEDIATE + 事务内重读版本', () => {
     await done
     try {
       // 重读版本 = 2 → v2 语句被跳过：marker 表不存在；schema_meta 恰一行 v2（worker 落的那行）
-      expect(db.prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name='marker_v2'`).get()).toBeUndefined()
-      expect(db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 2`).get()?.n).toBe(1)
+      expect(
+        db
+          .prepare<
+            unknown[],
+            { name: string }
+          >(`SELECT name FROM sqlite_master WHERE type='table' AND name='marker_v2'`)
+          .get(),
+      ).toBeUndefined()
+      expect(
+        db
+          .prepare<
+            unknown[],
+            { n: number }
+          >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 2`)
+          .get()?.n,
+      ).toBe(1)
     } finally {
       db.close()
     }
@@ -86,7 +116,10 @@ describe('applyMigration：BEGIN IMMEDIATE + 事务内重读版本', () => {
   it('迁移事务以 BEGIN IMMEDIATE 开启（源码断言：.immediate() 变体在位）', async () => {
     const { readFile } = await import('node:fs/promises')
     const { fileURLToPath } = await import('node:url')
-    const src = await readFile(join(fileURLToPath(new URL('.', import.meta.url)), 'open.ts'), 'utf8')
+    const src = await readFile(
+      join(fileURLToPath(new URL('.', import.meta.url)), 'open.ts'),
+      'utf8',
+    )
     expect(src).toContain('.immediate()')
     expect(src).toContain('readCurrentVersion(db, domain)')
   })
@@ -101,20 +134,32 @@ describe('backupBeforeMigrations：先落位者赢（目标已存在不覆盖）
 
     const db = openDatabase(path, { migrations, schemaVersion: 2 })
     try {
-      expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(2)
+      expect(
+        db
+          .prepare<
+            unknown[],
+            { v: number }
+          >(`SELECT MAX(version) AS v FROM schema_meta`)
+          .get()?.v,
+      ).toBe(2)
     } finally {
       db.close()
     }
     // 先落位者赢：现有备份内容原样保留，不覆盖
     expect(readFileSync(backupFile, 'utf8')).toBe('first-mover-marker')
     // 临时文件零残留
-    expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.tmp'))).toEqual([])
+    expect(
+      readdirSync(dirname(path)).filter((f) => f.endsWith('.tmp')),
+    ).toEqual([])
   })
 
   it('源码断言：不存在「先 unlink 同名备份」路径', async () => {
     const { readFile } = await import('node:fs/promises')
     const { fileURLToPath } = await import('node:url')
-    const src = await readFile(join(fileURLToPath(new URL('.', import.meta.url)), 'open.ts'), 'utf8')
+    const src = await readFile(
+      join(fileURLToPath(new URL('.', import.meta.url)), 'open.ts'),
+      'utf8',
+    )
     expect(src).not.toContain('unlinkSync(backupFile)')
     expect(src).toContain('COPYFILE_EXCL')
   })
@@ -126,12 +171,23 @@ describe('备份失败 fail-closed（临时名形态）', () => {
     openDatabase(path, { migrations, schemaVersion: 1 }).close()
     // 占据备份目标路径：VACUUM INTO 到临时名成功、落位 copyFileSync 必失败 → 整体拒开
     mkdirSync(`${path}.bak-${today()}-pre-v2`)
-    expect(() => openDatabase(path, { migrations, schemaVersion: 2 })).toThrowError()
+    expect(() =>
+      openDatabase(path, { migrations, schemaVersion: 2 }),
+    ).toThrowError()
 
     const check = new Database(path)
-    expect(check.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(1)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(1)
     check.close()
     // 临时文件零残留（fail-closed 清理）
-    expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.tmp'))).toEqual([])
+    expect(
+      readdirSync(dirname(path)).filter((f) => f.endsWith('.tmp')),
+    ).toEqual([])
   })
 })

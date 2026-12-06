@@ -12,37 +12,39 @@
 
 /** 官方 tools 服务消费切片（restrict 结构子面）。 */
 interface ChildToolsFace {
-  restrict(filter: object): () => void;
+  restrict(filter: object): () => void
 }
 
 /** 子 agent ctx 消费切片（tools 具名服务 + effect disposer 缝）。 */
 interface ChildCtxFace {
-  tools?: ChildToolsFace;
-  effect?(factory: () => () => void, label?: string): unknown;
+  tools?: ChildToolsFace
+  effect?(factory: () => () => void, label?: string): unknown
 }
 
 /** agent/created 载荷中的 agent 切片（只读本面消费的字段）。 */
 interface CreatedAgentFace {
-  session?: { header?: { agentPreset?: string } };
-  ctx?: ChildCtxFace;
+  session?: { header?: { agentPreset?: string } }
+  ctx?: ChildCtxFace
 }
 
 /** 白名单台账读面（ExpertPresetSync.allowOf 结构子面——undefined = 非专家/未注册）。 */
-export type AllowLookup = (key: string | undefined) => readonly string[] | undefined;
+export type AllowLookup = (
+  key: string | undefined,
+) => readonly string[] | undefined
 
 /** 诊断发射面（warn 留痕——AGENTS §7 不静默）。 */
-export type WhitelistDiag = (event: string, message: string) => void;
+export type WhitelistDiag = (event: string, message: string) => void
 
 export type WhitelistOutcome =
-  | "not-expert" // 非专家子会话（或未注册/空名单）——零动作
-  | "applied" // 白名单已落子 agent scope
-  | "no-tools-service" // ctx.tools.restrict 缺席——fail-open（全集）+ warn
-  | "failed"; // restrict 抛错——fail-open（全集）+ warn
+  | 'not-expert' // 非专家子会话（或未注册/空名单）——零动作
+  | 'applied' // 白名单已落子 agent scope
+  | 'no-tools-service' // ctx.tools.restrict 缺席——fail-open（全集）+ warn
+  | 'failed' // restrict 抛错——fail-open（全集）+ warn
 
 /** diag 调用兜底（diag 自身抛错不得外溢——最后一道防线：外层 catch 内再调 diag 抛错 会穿出监听器）。 */
 function diagSafe(diag: WhitelistDiag, event: string, message: string): void {
   try {
-    diag(event, message);
+    diag(event, message)
   } catch {
     // 诊断面异常静默——零外抛优先于留痕
   }
@@ -55,22 +57,35 @@ function diagSafe(diag: WhitelistDiag, event: string, message: string): void {
  * @param diag - 诊断发射面
  * @returns 处置结果（测试断言面；生产调用方忽略）
  */
-export function applyExpertToolWhitelist(payload: unknown, allowOf: AllowLookup, diag: WhitelistDiag): WhitelistOutcome {
+export function applyExpertToolWhitelist(
+  payload: unknown,
+  allowOf: AllowLookup,
+  diag: WhitelistDiag,
+): WhitelistOutcome {
   try {
-    const agent = (payload as { agent?: CreatedAgentFace } | undefined)?.agent;
-    const allow = allowOf(agent?.session?.header?.agentPreset);
-    if (allow === undefined || allow.length === 0) return "not-expert";
-    const childCtx = agent?.ctx;
-    const tools = childCtx?.tools;
-    if (childCtx === undefined || typeof tools?.restrict !== "function") {
-      diagSafe(diag, "expert-squad-whitelist-no-tools", "专家子会话 ctx.tools.restrict 缺席——白名单未落（该会话工具面为全集）");
-      return "no-tools-service";
+    const agent = (payload as { agent?: CreatedAgentFace } | undefined)?.agent
+    const allow = allowOf(agent?.session?.header?.agentPreset)
+    if (allow === undefined || allow.length === 0) return 'not-expert'
+    const childCtx = agent?.ctx
+    const tools = childCtx?.tools
+    if (childCtx === undefined || typeof tools?.restrict !== 'function') {
+      diagSafe(
+        diag,
+        'expert-squad-whitelist-no-tools',
+        '专家子会话 ctx.tools.restrict 缺席——白名单未落（该会话工具面为全集）',
+      )
+      return 'no-tools-service'
     }
-    const lift = tools.restrict({ allow: [...allow] });
-    if (typeof childCtx.effect === "function") childCtx.effect(() => lift, "expert-squad: tool whitelist");
-    return "applied";
+    const lift = tools.restrict({ allow: [...allow] })
+    if (typeof childCtx.effect === 'function')
+      childCtx.effect(() => lift, 'expert-squad: tool whitelist')
+    return 'applied'
   } catch (error) {
-    diagSafe(diag, "expert-squad-whitelist-fail", `专家子会话白名单落定失败（该会话工具面为全集）: ${String((error as Error)?.message ?? error)}`);
-    return "failed";
+    diagSafe(
+      diag,
+      'expert-squad-whitelist-fail',
+      `专家子会话白名单落定失败（该会话工具面为全集）: ${String((error as Error)?.message ?? error)}`,
+    )
+    return 'failed'
   }
 }

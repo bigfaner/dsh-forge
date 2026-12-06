@@ -6,18 +6,20 @@
 // 预打标归属面——materialization 时官方机械清点、卸载时 removeOwnedStyles 回收）。
 // esbuild 默认把 css 解析为独立副产物 dist/client.css，而运行期装载面只有
 // dist/client.js 单一入口 → desktop 通道 UI 全裸样式。
-import { readFileSync } from "node:fs";
+import { readFileSync } from 'node:fs'
 
 export function cssInline({ pluginId }) {
-  if (typeof pluginId !== "string" || pluginId.length === 0) {
-    throw new Error("css-inline: 必须传入 pluginId（style 标签 data-plugin 归属标记）");
+  if (typeof pluginId !== 'string' || pluginId.length === 0) {
+    throw new Error(
+      'css-inline: 必须传入 pluginId（style 标签 data-plugin 归属标记）',
+    )
   }
   return {
-    name: "css-inline-inject",
+    name: 'css-inline-inject',
     setup(build) {
       build.onLoad({ filter: /\.css$/ }, (args) => {
-        const css = readFileSync(args.path, "utf8");
-        const key = args.path.replaceAll("\\", "/");
+        const css = readFileSync(args.path, 'utf8')
+        const key = args.path.replaceAll('\\', '/')
         return {
           contents: [
             `const __cssKey__ = ${JSON.stringify(key)};`,
@@ -28,11 +30,11 @@ export function cssInline({ pluginId }) {
             `  __el__.textContent = ${JSON.stringify(css)};`,
             `  document.head.appendChild(__el__);`,
             `}`,
-            "module.exports = {};",
-          ].join("\n"),
-          loader: "js",
-        };
-      });
+            'module.exports = {};',
+          ].join('\n'),
+          loader: 'js',
+        }
+      })
     },
-  };
+  }
 }

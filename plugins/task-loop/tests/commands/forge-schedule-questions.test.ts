@@ -3,7 +3,7 @@
 // 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
 // 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
 // 替身只落测试目录：forgeSpecs 窄面桩 + ask face 桩。
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   REMOVE_SELECTION_QUESTION_ID,
   SPEC_SELECTION_QUESTION_ID,
@@ -18,219 +18,295 @@ import {
   type ForgeSpecOption,
   type ForgeSpecsQuestionFace,
   type ScheduleQuestionsDeps,
-} from "../../host/schedule/questions.js";
-import { createForgeScheduleHandler } from "../../host/commands/forge-schedule.js";
-import { createCheckpointsService } from "../../host/domain/checkpoints/service.js";
-import { createTasksHarness, type TasksHarness } from "../domain-tasks/harness.js";
+} from '../../host/schedule/questions.js'
+import { createForgeScheduleHandler } from '../../host/commands/forge-schedule.js'
+import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
+import {
+  createTasksHarness,
+  type TasksHarness,
+} from '../domain-tasks/harness.js'
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
-let h: TasksHarness;
+let h: TasksHarness
 beforeEach(() => {
-  h = createTasksHarness();
-});
+  h = createTasksHarness()
+})
 
 /** forgeSpecs 窄面桩（清单 + 锚快照——真实域签名镜像） */
 function forgeSpecsOf(
   specs: readonly { slug: string }[],
-  anchors: Record<string, { milestone: { seq: number; roadmapTitle: string } | null } | undefined> = {},
+  anchors: Record<
+    string,
+    { milestone: { seq: number; roadmapTitle: string } | null } | undefined
+  > = {},
 ) {
   return () => ({
     listSpecs: (input: { cwd: string; statusFilter?: string }) =>
-      input.statusFilter === "approved" ? specs : specs,
-    getSpecAnchor: (input: { cwd: string; slug: string }) => anchors[input.slug],
-  });
+      input.statusFilter === 'approved' ? specs : specs,
+    getSpecAnchor: (input: { cwd: string; slug: string }) =>
+      anchors[input.slug],
+  })
 }
 
 /** 真实检查点域库（:memory:）的 questions deps */
 function depsOf(
   specs: readonly { slug: string }[],
-  anchors: Record<string, { milestone: { seq: number; roadmapTitle: string } | null } | undefined> = {},
+  anchors: Record<
+    string,
+    { milestone: { seq: number; roadmapTitle: string } | null } | undefined
+  > = {},
   forgeSpecs?: () => ForgeSpecsQuestionFace | undefined,
 ): ScheduleQuestionsDeps & { projectKey: string } {
-  const checkpoints = createCheckpointsService({ db: h.db, events: h.events });
+  const checkpoints = createCheckpointsService({ db: h.db, events: h.events })
   return {
     projectKey: h.projectKey,
     forgeSpecsOf: forgeSpecs ?? forgeSpecsOf(specs, anchors),
     checkpoints,
     resolveProjectKey: () => h.projectKey,
-  } as ScheduleQuestionsDeps & { projectKey: string };
+  } as ScheduleQuestionsDeps & { projectKey: string }
 }
 
 const appendRetroDone = async (slug: string): Promise<void> => {
-  const svc = createCheckpointsService({ db: h.db, events: h.events });
+  const svc = createCheckpointsService({ db: h.db, events: h.events })
   await svc.appendCheckpoint({
     projectKey: h.projectKey,
     containerSlug: slug,
-    mark: "retro-done",
-    baseCommitHash: "base-1",
-    snapshots: { tasksTotal: 0, commitsTotal: 0, fixesTotal: 0, evidenceDebtsTotal: 0 },
-  });
-};
+    mark: 'retro-done',
+    baseCommitHash: 'base-1',
+    snapshots: {
+      tasksTotal: 0,
+      commitsTotal: 0,
+      fixesTotal: 0,
+      evidenceDebtsTotal: 0,
+    },
+  })
+}
 
 const anchor = (roadmapTitle: string | null, seq: number | null) =>
-  roadmapTitle === null || seq === null ? { milestone: null } : { milestone: { roadmapTitle, seq } };
+  roadmapTitle === null || seq === null
+    ? { milestone: null }
+    : { milestone: { roadmapTitle, seq } }
 
 /** ask face 桩：记录请求、按脚本回传 selected label 数组 */
-function askFace(script: { selected?: readonly string[]; throwWith?: unknown } = {}) {
-  const requests: unknown[] = [];
+function askFace(
+  script: { selected?: readonly string[]; throwWith?: unknown } = {},
+) {
+  const requests: unknown[] = []
   return {
     requests,
     ask: async (request: unknown) => {
-      requests.push(request);
-      if (script.throwWith !== undefined) throw script.throwWith;
-      const selected = script.selected ?? [];
-      return { answers: [{ id: (request as { questions: { id: string }[] }).questions[0]?.id, selected }] };
+      requests.push(request)
+      if (script.throwWith !== undefined) throw script.throwWith
+      const selected = script.selected ?? []
+      return {
+        answers: [
+          {
+            id: (request as { questions: { id: string }[] }).questions[0]?.id,
+            selected,
+          },
+        ],
+      }
     },
-  };
+  }
 }
 
 // ─────────────────────────── 排列纯函数 ───────────────────────────
 
-describe("orderSpecOptions 分组排列纯函数", () => {
-  it("roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后", () => {
+describe('orderSpecOptions 分组排列纯函数', () => {
+  it('roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后', () => {
     const options: ForgeSpecOption[] = [
-      { slug: "solo-a", roadmapTitle: null, milestoneSeq: null },
-      { slug: "rb-2", roadmapTitle: "roadmap-b", milestoneSeq: 2 },
-      { slug: "ra-10", roadmapTitle: "roadmap-a", milestoneSeq: 10 },
-      { slug: "ra-2", roadmapTitle: "roadmap-a", milestoneSeq: 2 },
-      { slug: "rb-1", roadmapTitle: "roadmap-b", milestoneSeq: 1 },
-      { slug: "solo-b", roadmapTitle: null, milestoneSeq: null },
-    ];
+      { slug: 'solo-a', roadmapTitle: null, milestoneSeq: null },
+      { slug: 'rb-2', roadmapTitle: 'roadmap-b', milestoneSeq: 2 },
+      { slug: 'ra-10', roadmapTitle: 'roadmap-a', milestoneSeq: 10 },
+      { slug: 'ra-2', roadmapTitle: 'roadmap-a', milestoneSeq: 2 },
+      { slug: 'rb-1', roadmapTitle: 'roadmap-b', milestoneSeq: 1 },
+      { slug: 'solo-b', roadmapTitle: null, milestoneSeq: null },
+    ]
     expect(orderSpecOptions(options).map((o) => o.slug)).toEqual([
-      "ra-2",
-      "ra-10",
-      "rb-1",
-      "rb-2",
-      "solo-a",
-      "solo-b",
-    ]);
-  });
+      'ra-2',
+      'ra-10',
+      'rb-1',
+      'rb-2',
+      'solo-a',
+      'solo-b',
+    ])
+  })
 
-  it("组内保持列表既有序（同 roadmap 同 seq = 稳定）", () => {
+  it('组内保持列表既有序（同 roadmap 同 seq = 稳定）', () => {
     const options: ForgeSpecOption[] = [
-      { slug: "first", roadmapTitle: "r", milestoneSeq: 1 },
-      { slug: "second", roadmapTitle: "r", milestoneSeq: 1 },
-      { slug: "third", roadmapTitle: "r", milestoneSeq: 1 },
-    ];
-    expect(orderSpecOptions(options).map((o) => o.slug)).toEqual(["first", "second", "third"]);
-  });
+      { slug: 'first', roadmapTitle: 'r', milestoneSeq: 1 },
+      { slug: 'second', roadmapTitle: 'r', milestoneSeq: 1 },
+      { slug: 'third', roadmapTitle: 'r', milestoneSeq: 1 },
+    ]
+    expect(orderSpecOptions(options).map((o) => o.slug)).toEqual([
+      'first',
+      'second',
+      'third',
+    ])
+  })
 
-  it("空列表 = 空排列；原列表不被原地改动", () => {
+  it('空列表 = 空排列；原列表不被原地改动', () => {
     const options: ForgeSpecOption[] = [
-      { slug: "b", roadmapTitle: "r2", milestoneSeq: 1 },
-      { slug: "a", roadmapTitle: "r1", milestoneSeq: 1 },
-    ];
-    const ordered = orderSpecOptions(options);
-    expect(ordered.map((o) => o.slug)).toEqual(["a", "b"]);
-    expect(options.map((o) => o.slug)).toEqual(["b", "a"]);
-    expect(orderSpecOptions([])).toEqual([]);
-  });
-});
+      { slug: 'b', roadmapTitle: 'r2', milestoneSeq: 1 },
+      { slug: 'a', roadmapTitle: 'r1', milestoneSeq: 1 },
+    ]
+    const ordered = orderSpecOptions(options)
+    expect(ordered.map((o) => o.slug)).toEqual(['a', 'b'])
+    expect(options.map((o) => o.slug)).toEqual(['b', 'a'])
+    expect(orderSpecOptions([])).toEqual([])
+  })
+})
 
 // ─────────────────────────── 候选过滤 ───────────────────────────
 
-describe("candidateSpecOptions 过滤", () => {
-  it("已批准清单中，无 retro-done 行的 spec 进选项", async () => {
-    await appendRetroDone("done-spec");
-    const deps = depsOf([{ slug: "done-spec" }, { slug: "fresh-spec" }]);
-    const outcome = await candidateSpecOptions(deps, "Z:\\ws");
-    expect(outcome.kind).toBe("candidates");
-    if (outcome.kind !== "candidates") return;
-    expect(outcome.options.map((o) => o.slug)).toEqual(["fresh-spec"]);
-  });
+describe('candidateSpecOptions 过滤', () => {
+  it('已批准清单中，无 retro-done 行的 spec 进选项', async () => {
+    await appendRetroDone('done-spec')
+    const deps = depsOf([{ slug: 'done-spec' }, { slug: 'fresh-spec' }])
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['fresh-spec'])
+  })
 
-  it("检查点行属其它容器时不误伤（按 slug 圈定）", async () => {
-    await appendRetroDone("other");
-    const deps = depsOf([{ slug: "target" }]);
-    const outcome = await candidateSpecOptions(deps, "Z:\\ws");
-    expect(outcome.kind).toBe("candidates");
-    if (outcome.kind !== "candidates") return;
-    expect(outcome.options.map((o) => o.slug)).toEqual(["target"]);
-  });
+  it('检查点行属其它容器时不误伤（按 slug 圈定）', async () => {
+    await appendRetroDone('other')
+    const deps = depsOf([{ slug: 'target' }])
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['target'])
+  })
 
-  it("锚快照的 roadmap/milestone 进选项（分组排列数据源）", async () => {
-    const deps = depsOf([{ slug: "linked" }], { linked: anchor("roadmap-x", 3) });
-    const outcome = await candidateSpecOptions(deps, "Z:\\ws");
-    if (outcome.kind !== "candidates") return expect.fail();
-    expect(outcome.options[0]).toEqual({ slug: "linked", roadmapTitle: "roadmap-x", milestoneSeq: 3 });
-  });
+  it('锚快照的 roadmap/milestone 进选项（分组排列数据源）', async () => {
+    const deps = depsOf([{ slug: 'linked' }], {
+      linked: anchor('roadmap-x', 3),
+    })
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    if (outcome.kind !== 'candidates') return expect.fail()
+    expect(outcome.options[0]).toEqual({
+      slug: 'linked',
+      roadmapTitle: 'roadmap-x',
+      milestoneSeq: 3,
+    })
+  })
 
-  it("forgeSpecs 服务缺席 = unavailable（降级不静默）", async () => {
-    const deps = depsOf([], {}, () => undefined);
-    const outcome = await candidateSpecOptions(deps, "Z:\\ws");
-    expect(outcome.kind).toBe("unavailable");
-  });
+  it('forgeSpecs 服务缺席 = unavailable（降级不静默）', async () => {
+    const deps = depsOf([], {}, () => undefined)
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('unavailable')
+  })
 
-  it("checkpoints 缺席 = unavailable（降级不静默）", async () => {
-    const deps = { ...depsOf([{ slug: "a" }]), checkpoints: undefined } as unknown as ScheduleQuestionsDeps & { projectKey: string };
-    const outcome = await candidateSpecOptions(deps, "Z:\\ws");
-    expect(outcome.kind).toBe("unavailable");
-  });
-});
+  it('checkpoints 缺席 = unavailable（降级不静默）', async () => {
+    const deps = {
+      ...depsOf([{ slug: 'a' }]),
+      checkpoints: undefined,
+    } as unknown as ScheduleQuestionsDeps & { projectKey: string }
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('unavailable')
+  })
+})
 
 // ─────────────────────────── 多选问询收束 ───────────────────────────
 
-describe("askSpecSelection 多选收束", () => {
-  it("问询项带多选标记，选项按分组排列序", async () => {
-    const deps = depsOf([{ slug: "b" }, { slug: "a" }], { a: anchor("r1", 1), b: anchor("r2", 1) });
-    const ask = askFace({ selected: [] });
-    await askSpecSelection(deps, { cwd: "Z:\\ws", ask: ask.ask });
-    expect(ask.requests).toHaveLength(1);
-    const request = ask.requests[0] as { questions: { id: string; multiSelect?: boolean; options: { label: string }[] }[] };
-    const question = request.questions[0]!;
-    expect(question.id).toBe(SPEC_SELECTION_QUESTION_ID);
-    expect(question.multiSelect).toBe(true);
-    expect(question.options.map((o) => o.label)).toEqual(["a", "b"]);
-  });
+describe('askSpecSelection 多选收束', () => {
+  it('问询项带多选标记，选项按分组排列序', async () => {
+    const deps = depsOf([{ slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const ask = askFace({ selected: [] })
+    await askSpecSelection(deps, { cwd: 'Z:\\ws', ask: ask.ask })
+    expect(ask.requests).toHaveLength(1)
+    const request = ask.requests[0] as {
+      questions: {
+        id: string
+        multiSelect?: boolean
+        options: { label: string }[]
+      }[]
+    }
+    const question = request.questions[0]!
+    expect(question.id).toBe(SPEC_SELECTION_QUESTION_ID)
+    expect(question.multiSelect).toBe(true)
+    expect(question.options.map((o) => o.label)).toEqual(['a', 'b'])
+  })
 
-  it("选中序无关：created slugs 跟随分组排列（执行顺序跟随排列）", async () => {
-    const deps = depsOf([{ slug: "b" }, { slug: "a" }], { a: anchor("r1", 1), b: anchor("r2", 1) });
-    const ask = askFace({ selected: ["b", "a"] });
-    const outcome = await askSpecSelection(deps, { cwd: "Z:\\ws", ask: ask.ask });
-    expect(outcome).toEqual({ kind: "selected", slugs: ["a", "b"] });
-  });
+  it('选中序无关：created slugs 跟随分组排列（执行顺序跟随排列）', async () => {
+    const deps = depsOf([{ slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const ask = askFace({ selected: ['b', 'a'] })
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+    })
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['a', 'b'] })
+  })
 
-  it("未选（空应答）= none-selected（与候选空分值）；取消 = cancelled；通道异常 = failed 带原因", async () => {
-    const deps = depsOf([{ slug: "a" }]);
-    expect(await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
-    expect(await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
-    const failed = await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
-    expect(failed.kind).toBe("failed");
-    if (failed.kind !== "failed") return;
-    expect(failed.reason).toContain("NO_PROVIDER");
-  });
+  it('未选（空应答）= none-selected（与候选空分值）；取消 = cancelled；通道异常 = failed 带原因', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    expect(
+      await askSpecSelection(deps, {
+        cwd: 'Z:\\ws',
+        ask: askFace({ selected: [] }).ask,
+      }),
+    ).toEqual({ kind: 'none-selected' })
+    expect(
+      await askSpecSelection(deps, {
+        cwd: 'Z:\\ws',
+        ask: askFace({ throwWith: new Error('ASK_ABORTED') }).ask,
+      }),
+    ).toEqual({ kind: 'cancelled' })
+    const failed = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: askFace({ throwWith: new Error('NO_PROVIDER') }).ask,
+    })
+    expect(failed.kind).toBe('failed')
+    if (failed.kind !== 'failed') return
+    expect(failed.reason).toContain('NO_PROVIDER')
+  })
 
-  it("候选清单为空 = empty（不发起问询）", async () => {
-    const deps = depsOf([]);
-    const ask = askFace({});
-    const outcome = await askSpecSelection(deps, { cwd: "Z:\\ws", ask: ask.ask });
-    expect(outcome.kind).toBe("empty");
-    expect(ask.requests).toHaveLength(0);
-  });
+  it('候选清单为空 = empty（不发起问询）', async () => {
+    const deps = depsOf([])
+    const ask = askFace({})
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+    })
+    expect(outcome.kind).toBe('empty')
+    expect(ask.requests).toHaveLength(0)
+  })
 
-  it("forgeSpecs 缺席 = failed 带原因", async () => {
-    const deps = depsOf([], {}, () => undefined);
-    const outcome = await askSpecSelection(deps, { cwd: "Z:\\ws", ask: askFace({}).ask });
-    expect(outcome.kind).toBe("failed");
-  });
-});
+  it('forgeSpecs 缺席 = failed 带原因', async () => {
+    const deps = depsOf([], {}, () => undefined)
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: askFace({}).ask,
+    })
+    expect(outcome.kind).toBe('failed')
+  })
+})
 
 // ─────────────────────────── handler 空输入接线 ───────────────────────────
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function handlerDeps(questions: ScheduleQuestionsDeps, askFaceValue: unknown) {
   // 投影读缝桩（建链拒绝门放行所需——空日志初始态；forge-schedule-command/7 门后建链）
   return {
     specQuestions: questions,
     ask: askFaceValue,
-    chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
-  } as never;
+    chainOf: () => ({
+      stateOf: () => ({ chainId: null, slugs: [], open: false }),
+    }),
+  } as never
 }
 
 function agentFace(session: unknown, steered: unknown[]): unknown {
-  return { session, steer: (message: unknown) => void steered.push(message) };
+  return { session, steer: (message: unknown) => void steered.push(message) }
 }
 
 /**
@@ -238,246 +314,346 @@ function agentFace(session: unknown, steered: unknown[]): unknown {
  * 裸调，this 为 undefined 即抛（真机判例 bug 2584ba1d：undefined.send）。
  */
 class ClassAgent {
-  readonly session: unknown;
-  readonly inbox: { send(message: unknown): void };
+  readonly session: unknown
+  readonly inbox: { send(message: unknown): void }
   constructor(session: unknown, steered: unknown[]) {
-    this.session = session;
-    this.inbox = { send: (message: unknown) => void steered.push(message) };
+    this.session = session
+    this.inbox = { send: (message: unknown) => void steered.push(message) }
   }
   steer(message: unknown): void {
-    this.inbox.send(message);
+    this.inbox.send(message)
   }
 }
 
 function sessionFace(appends: { type: string; data: unknown }[]): unknown {
-  return { id: "sess-1", header: { cwd: "Z:\\ws" }, append: (type: string, data: unknown) => void appends.push({ type, data }) };
+  return {
+    id: 'sess-1',
+    header: { cwd: 'Z:\\ws' },
+    append: (type: string, data: unknown) => void appends.push({ type, data }),
+  }
 }
 
 /** 类型化调用助手（鸭子面桩 → ForgeCommandInvocation 收窄——替身只落测试目录） */
-type ScheduleHandler = ReturnType<typeof createForgeScheduleHandler>;
-function invoke(handler: ScheduleHandler, agent: unknown, rawInput = "") {
-  return handler({ agent, rawInput } as unknown as Parameters<ScheduleHandler>[0]);
+type ScheduleHandler = ReturnType<typeof createForgeScheduleHandler>
+function invoke(handler: ScheduleHandler, agent: unknown, rawInput = '') {
+  return handler({
+    agent,
+    rawInput,
+  } as unknown as Parameters<ScheduleHandler>[0])
 }
 
-describe("/forge-schedule 空输入 → 多选问询建链", () => {
-  it("选中后写 created 事件，slugs 跟随分组排列（非点选序）+ 回执顺序 + steer", async () => {
-    await appendRetroDone("done");
-    const deps = depsOf([{ slug: "done" }, { slug: "b" }, { slug: "a" }], {
-      a: anchor("r1", 1),
-      b: anchor("r2", 1),
-      done: anchor("r1", 0),
-    });
-    const ask = askFace({ selected: ["b", "a"] });
-    const appends: { type: string; data: unknown }[] = [];
-    const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await invoke(handler, agentFace(sessionFace(appends), steered));
-    expect(result.kind).toBe("success");
-    expect(appends).toHaveLength(1);
-    const payload = appends[0]!.data as { action: string; chainId: string; slugs: readonly string[] };
-    expect(payload.action).toBe("created");
-    expect(payload.chainId).toMatch(UUID_RE);
-    expect(payload.slugs).toEqual(["a", "b"]);
-    const text = result.text ?? "";
-    expect(text.indexOf("1. a")).toBeLessThan(text.indexOf("2. b"));
-    expect(steered).toHaveLength(1);
-  });
+describe('/forge-schedule 空输入 → 多选问询建链', () => {
+  it('选中后写 created 事件，slugs 跟随分组排列（非点选序）+ 回执顺序 + steer', async () => {
+    await appendRetroDone('done')
+    const deps = depsOf([{ slug: 'done' }, { slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+      done: anchor('r1', 0),
+    })
+    const ask = askFace({ selected: ['b', 'a'] })
+    const appends: { type: string; data: unknown }[] = []
+    const steered: unknown[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends), steered),
+    )
+    expect(result.kind).toBe('success')
+    expect(appends).toHaveLength(1)
+    const payload = appends[0]!.data as {
+      action: string
+      chainId: string
+      slugs: readonly string[]
+    }
+    expect(payload.action).toBe('created')
+    expect(payload.chainId).toMatch(UUID_RE)
+    expect(payload.slugs).toEqual(['a', 'b'])
+    const text = result.text ?? ''
+    expect(text.indexOf('1. a')).toBeLessThan(text.indexOf('2. b'))
+    expect(steered).toHaveLength(1)
+  })
 
-  it("bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时问询建链仍成功", async () => {
-    const deps = depsOf([{ slug: "a" }]);
-    const ask = askFace({ selected: ["a"] });
-    const appends: { type: string; data: unknown }[] = [];
-    const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const agent = new ClassAgent(sessionFace(appends), steered);
-    const result = await invoke(handler, agent);
-    expect(result.kind).toBe("success");
-    expect(appends).toHaveLength(1);
-    expect(steered).toHaveLength(1);
-  });
+  it('bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时问询建链仍成功', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    const ask = askFace({ selected: ['a'] })
+    const appends: { type: string; data: unknown }[] = []
+    const steered: unknown[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const agent = new ClassAgent(sessionFace(appends), steered)
+    const result = await invoke(handler, agent)
+    expect(result.kind).toBe('success')
+    expect(appends).toHaveLength(1)
+    expect(steered).toHaveLength(1)
+  })
 
-  it("未选 = 回执未编排（非「没有可编排的 spec」）、零事件零 steer", async () => {
-    const deps = depsOf([{ slug: "a" }]);
-    const ask = askFace({ selected: [] });
-    const appends: { type: string; data: unknown }[] = [];
-    const steered: unknown[] = [];
-    const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await invoke(handler, agentFace(sessionFace(appends), steered));
-    expect(result.kind).toBe("success");
-    const text = result.text ?? "";
-    expect(text).toContain("未编排");
-    expect(text).not.toContain("没有可编排的 spec");
-    expect(appends).toHaveLength(0);
-    expect(steered).toHaveLength(0);
-    expect(ask.requests).toHaveLength(1);
-  });
+  it('未选 = 回执未编排（非「没有可编排的 spec」）、零事件零 steer', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    const ask = askFace({ selected: [] })
+    const appends: { type: string; data: unknown }[] = []
+    const steered: unknown[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends), steered),
+    )
+    expect(result.kind).toBe('success')
+    const text = result.text ?? ''
+    expect(text).toContain('未编排')
+    expect(text).not.toContain('没有可编排的 spec')
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(ask.requests).toHaveLength(1)
+  })
 
-  it("候选空 = 回执提示（没有可编排的 spec）、不发起问询、零事件", async () => {
-    const deps = depsOf([]);
-    const ask = askFace({});
-    const appends: { type: string; data: unknown }[] = [];
-    const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await invoke(handler, agentFace(sessionFace(appends), []));
-    expect(result.kind).toBe("success");
-    expect(result.text).toContain("没有可编排的 spec");
-    expect(ask.requests).toHaveLength(0);
-    expect(appends).toHaveLength(0);
-  });
+  it('候选空 = 回执提示（没有可编排的 spec）、不发起问询、零事件', async () => {
+    const deps = depsOf([])
+    const ask = askFace({})
+    const appends: { type: string; data: unknown }[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    expect(result.kind).toBe('success')
+    expect(result.text).toContain('没有可编排的 spec')
+    expect(ask.requests).toHaveLength(0)
+    expect(appends).toHaveLength(0)
+  })
 
-  it("forgeSpecs 缺席 = error 回执（报错不静默）、零事件", async () => {
-    const deps = depsOf([], {}, () => undefined);
-    const ask = askFace({});
-    const appends: { type: string; data: unknown }[] = [];
-    const handler = createForgeScheduleHandler(handlerDeps(deps, ask));
-    const result = await invoke(handler, agentFace(sessionFace(appends), []));
-    expect(result.kind).toBe("error");
-    expect(appends).toHaveLength(0);
-  });
+  it('forgeSpecs 缺席 = error 回执（报错不静默）、零事件', async () => {
+    const deps = depsOf([], {}, () => undefined)
+    const ask = askFace({})
+    const appends: { type: string; data: unknown }[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    expect(result.kind).toBe('error')
+    expect(appends).toHaveLength(0)
+  })
 
-  it("提问通道缺席（ask 缺席）= error 回执、不发起问询、零事件（AC——报错不静默）", async () => {
-    const appends: { type: string; data: unknown }[] = [];
+  it('提问通道缺席（ask 缺席）= error 回执、不发起问询、零事件（AC——报错不静默）', async () => {
+    const appends: { type: string; data: unknown }[] = []
     const handler = createForgeScheduleHandler({
-      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
-    } as never);
-    const result = await invoke(handler, agentFace(sessionFace(appends), []));
-    expect(result.kind).toBe("error");
-    expect(result.text).toContain("提问通道缺席");
-    expect(appends).toHaveLength(0);
-  });
+      chainOf: () => ({
+        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+      }),
+    } as never)
+    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    expect(result.kind).toBe('error')
+    expect(result.text).toContain('提问通道缺席')
+    expect(appends).toHaveLength(0)
+  })
 
-  it("取数缝未接（specQuestions 缺席、提问通道在场）= 占位回执、行为零变化", async () => {
+  it('取数缝未接（specQuestions 缺席、提问通道在场）= 占位回执、行为零变化', async () => {
     const handler = createForgeScheduleHandler({
       ask: { ask: async () => undefined },
-      chainOf: () => ({ stateOf: () => ({ chainId: null, slugs: [], open: false }) }),
-    } as never);
-    const result = await invoke(handler, agentFace(sessionFace([]), []));
-    expect(result.kind).toBe("success");
-    expect(result.text).toContain("尚未启用");
-  });
-});
+      chainOf: () => ({
+        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+      }),
+    } as never)
+    const result = await invoke(handler, agentFace(sessionFace([]), []))
+    expect(result.kind).toBe('success')
+    expect(result.text).toContain('尚未启用')
+  })
+})
 
 // ─────────────────────────── remove 候选与问询收束 ───────────────────────────
 
-describe("removableSlugsOf 候选纯函数", () => {
-  it("链内待执行节点按编排顺序原样排列；链头与 done 节点剔除", () => {
-    const slugs = removableSlugsOf({ slugs: ["a", "b", "c", "d"], done: ["b", "d"] });
-    expect(slugs).toEqual(["c"]); // head = a（首个未收口）
-  });
+describe('removableSlugsOf 候选纯函数', () => {
+  it('链内待执行节点按编排顺序原样排列；链头与 done 节点剔除', () => {
+    const slugs = removableSlugsOf({
+      slugs: ['a', 'b', 'c', 'd'],
+      done: ['b', 'd'],
+    })
+    expect(slugs).toEqual(['c']) // head = a（首个未收口）
+  })
 
-  it("无 done（done 空）：只剔链头", () => {
-    expect(removableSlugsOf({ slugs: ["a", "b", "c"], done: [] })).toEqual(["b", "c"]);
-  });
+  it('无 done（done 空）：只剔链头', () => {
+    expect(removableSlugsOf({ slugs: ['a', 'b', 'c'], done: [] })).toEqual([
+      'b',
+      'c',
+    ])
+  })
 
-  it("全收口或单节点链：候选为空（不过问询）", () => {
-    expect(removableSlugsOf({ slugs: ["a", "b"], done: ["a", "b"] })).toEqual([]);
-    expect(removableSlugsOf({ slugs: ["a"], done: [] })).toEqual([]);
-    expect(removableSlugsOf({ slugs: [], done: [] })).toEqual([]);
-  });
-});
+  it('全收口或单节点链：候选为空（不过问询）', () => {
+    expect(removableSlugsOf({ slugs: ['a', 'b'], done: ['a', 'b'] })).toEqual(
+      [],
+    )
+    expect(removableSlugsOf({ slugs: ['a'], done: [] })).toEqual([])
+    expect(removableSlugsOf({ slugs: [], done: [] })).toEqual([])
+  })
+})
 
-describe("askNodeRemovalSelection 移除问询收束", () => {
-  it("独立问询 id + multiSelect；选项=候选、按编排顺序；选中序无关（slugs 跟随编排顺序）", async () => {
-    const ask = askFace({ selected: ["c", "b"] });
+describe('askNodeRemovalSelection 移除问询收束', () => {
+  it('独立问询 id + multiSelect；选项=候选、按编排顺序；选中序无关（slugs 跟随编排顺序）', async () => {
+    const ask = askFace({ selected: ['c', 'b'] })
     const outcome = await askNodeRemovalSelection({
-      state: { slugs: ["a", "b", "c"], done: [] },
+      state: { slugs: ['a', 'b', 'c'], done: [] },
       ask: ask.ask,
-    });
-    expect(ask.requests).toHaveLength(1);
-    const question = (ask.requests[0] as { questions: { id: string; multiSelect?: boolean; options: { label: string }[] }[] }).questions[0]!;
-    expect(question.id).toBe(REMOVE_SELECTION_QUESTION_ID);
-    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID);
-    expect(question.multiSelect).toBe(true);
-    expect(question.options.map((o) => o.label)).toEqual(["b", "c"]);
-    expect(outcome).toEqual({ kind: "selected", slugs: ["b", "c"] });
-  });
+    })
+    expect(ask.requests).toHaveLength(1)
+    const question = (
+      ask.requests[0] as {
+        questions: {
+          id: string
+          multiSelect?: boolean
+          options: { label: string }[]
+        }[]
+      }
+    ).questions[0]!
+    expect(question.id).toBe(REMOVE_SELECTION_QUESTION_ID)
+    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID)
+    expect(question.multiSelect).toBe(true)
+    expect(question.options.map((o) => o.label)).toEqual(['b', 'c'])
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['b', 'c'] })
+  })
 
-  it("候选空 = empty（不发起问询）", async () => {
-    const ask = askFace({});
-    const outcome = await askNodeRemovalSelection({ state: { slugs: ["a"], done: [] }, ask: ask.ask });
-    expect(outcome.kind).toBe("empty");
-    expect(ask.requests).toHaveLength(0);
-  });
+  it('候选空 = empty（不发起问询）', async () => {
+    const ask = askFace({})
+    const outcome = await askNodeRemovalSelection({
+      state: { slugs: ['a'], done: [] },
+      ask: ask.ask,
+    })
+    expect(outcome.kind).toBe('empty')
+    expect(ask.requests).toHaveLength(0)
+  })
 
-  it("未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因", async () => {
-    const state = { slugs: ["a", "b"], done: [] };
-    expect(await askNodeRemovalSelection({ state, ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
-    expect(await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
-    const failed = await askNodeRemovalSelection({ state, ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
-    expect(failed.kind).toBe("failed");
-    if (failed.kind !== "failed") return;
-    expect(failed.reason).toContain("NO_PROVIDER");
-  });
-});
+  it('未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因', async () => {
+    const state = { slugs: ['a', 'b'], done: [] }
+    expect(
+      await askNodeRemovalSelection({
+        state,
+        ask: askFace({ selected: [] }).ask,
+      }),
+    ).toEqual({ kind: 'none-selected' })
+    expect(
+      await askNodeRemovalSelection({
+        state,
+        ask: askFace({ throwWith: new Error('ASK_ABORTED') }).ask,
+      }),
+    ).toEqual({ kind: 'cancelled' })
+    const failed = await askNodeRemovalSelection({
+      state,
+      ask: askFace({ throwWith: new Error('NO_PROVIDER') }).ask,
+    })
+    expect(failed.kind).toBe('failed')
+    if (failed.kind !== 'failed') return
+    expect(failed.reason).toContain('NO_PROVIDER')
+  })
+})
 
 // ─────────────────────────── add 候选与问询收束 ───────────────────────────
 
-describe("appendSpecOptions 追加候选过滤", () => {
-  it("建链候选再滤链内：已批准 ∧ 无 retro-done ∧ 不在链内才进选项（AC 一.3）", async () => {
-    await appendRetroDone("done-spec");
-    const deps = depsOf([{ slug: "done-spec" }, { slug: "chained" }, { slug: "fresh" }]);
-    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: ["chained"] });
-    expect(outcome.kind).toBe("candidates");
-    if (outcome.kind !== "candidates") return;
-    expect(outcome.options.map((o) => o.slug)).toEqual(["fresh"]);
-  });
+describe('appendSpecOptions 追加候选过滤', () => {
+  it('建链候选再滤链内：已批准 ∧ 无 retro-done ∧ 不在链内才进选项（AC 一.3）', async () => {
+    await appendRetroDone('done-spec')
+    const deps = depsOf([
+      { slug: 'done-spec' },
+      { slug: 'chained' },
+      { slug: 'fresh' },
+    ])
+    const outcome = await appendSpecOptions(deps, 'Z:\\ws', {
+      slugs: ['chained'],
+    })
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['fresh'])
+  })
 
-  it("排列复用建链排列（orderSpecOptions——roadmap/milestone 分组，AC 一.4）", async () => {
-    const deps = depsOf([{ slug: "b" }, { slug: "solo" }, { slug: "a" }], {
-      a: anchor("r1", 1),
-      b: anchor("r2", 1),
-    });
-    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: [] });
-    if (outcome.kind !== "candidates") return expect.fail();
-    expect(outcome.options.map((o) => o.slug)).toEqual(["a", "b", "solo"]);
-  });
+  it('排列复用建链排列（orderSpecOptions——roadmap/milestone 分组，AC 一.4）', async () => {
+    const deps = depsOf([{ slug: 'b' }, { slug: 'solo' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const outcome = await appendSpecOptions(deps, 'Z:\\ws', { slugs: [] })
+    if (outcome.kind !== 'candidates') return expect.fail()
+    expect(outcome.options.map((o) => o.slug)).toEqual(['a', 'b', 'solo'])
+  })
 
-  it("forgeSpecs 缺席 = unavailable（降级不静默，与建链候选同口径）", async () => {
-    const deps = depsOf([], {}, () => undefined);
-    const outcome = await appendSpecOptions(deps, "Z:\\ws", { slugs: [] });
-    expect(outcome.kind).toBe("unavailable");
-  });
-});
+  it('forgeSpecs 缺席 = unavailable（降级不静默，与建链候选同口径）', async () => {
+    const deps = depsOf([], {}, () => undefined)
+    const outcome = await appendSpecOptions(deps, 'Z:\\ws', { slugs: [] })
+    expect(outcome.kind).toBe('unavailable')
+  })
+})
 
-describe("askNodeAppendSelection 追加问询收束", () => {
-  it("独立问询 id + multiSelect；选项=追加候选、按建链排列序；追加顺序跟随排列（选中序无关，AC 一.4）", async () => {
-    const deps = depsOf([{ slug: "b" }, { slug: "a" }], { a: anchor("r1", 1), b: anchor("r2", 1) });
-    const ask = askFace({ selected: ["b", "a"] });
-    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: [] }, ask: ask.ask });
-    expect(ask.requests).toHaveLength(1);
-    const question = (ask.requests[0] as { questions: { id: string; multiSelect?: boolean; options: { label: string }[] }[] }).questions[0]!;
-    expect(question.id).toBe(APPEND_SELECTION_QUESTION_ID);
-    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID);
-    expect(question.id).not.toBe(REMOVE_SELECTION_QUESTION_ID);
-    expect(question.multiSelect).toBe(true);
-    expect(question.options.map((o) => o.label)).toEqual(["a", "b"]);
-    expect(outcome).toEqual({ kind: "selected", slugs: ["a", "b"] });
-  });
+describe('askNodeAppendSelection 追加问询收束', () => {
+  it('独立问询 id + multiSelect；选项=追加候选、按建链排列序；追加顺序跟随排列（选中序无关，AC 一.4）', async () => {
+    const deps = depsOf([{ slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const ask = askFace({ selected: ['b', 'a'] })
+    const outcome = await askNodeAppendSelection({
+      deps,
+      cwd: 'Z:\\ws',
+      state: { slugs: [] },
+      ask: ask.ask,
+    })
+    expect(ask.requests).toHaveLength(1)
+    const question = (
+      ask.requests[0] as {
+        questions: {
+          id: string
+          multiSelect?: boolean
+          options: { label: string }[]
+        }[]
+      }
+    ).questions[0]!
+    expect(question.id).toBe(APPEND_SELECTION_QUESTION_ID)
+    expect(question.id).not.toBe(SPEC_SELECTION_QUESTION_ID)
+    expect(question.id).not.toBe(REMOVE_SELECTION_QUESTION_ID)
+    expect(question.multiSelect).toBe(true)
+    expect(question.options.map((o) => o.label)).toEqual(['a', 'b'])
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['a', 'b'] })
+  })
 
-  it("链内 spec 不进选项（过滤在问询前生效）", async () => {
-    const deps = depsOf([{ slug: "chained" }, { slug: "fresh" }]);
-    const ask = askFace({ selected: ["fresh"] });
-    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: ["chained"] }, ask: ask.ask });
-    const question = (ask.requests[0] as { questions: { options: { label: string }[] }[] }).questions[0]!;
-    expect(question.options.map((o) => o.label)).toEqual(["fresh"]);
-    expect(outcome).toEqual({ kind: "selected", slugs: ["fresh"] });
-  });
+  it('链内 spec 不进选项（过滤在问询前生效）', async () => {
+    const deps = depsOf([{ slug: 'chained' }, { slug: 'fresh' }])
+    const ask = askFace({ selected: ['fresh'] })
+    const outcome = await askNodeAppendSelection({
+      deps,
+      cwd: 'Z:\\ws',
+      state: { slugs: ['chained'] },
+      ask: ask.ask,
+    })
+    const question = (
+      ask.requests[0] as { questions: { options: { label: string }[] }[] }
+    ).questions[0]!
+    expect(question.options.map((o) => o.label)).toEqual(['fresh'])
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['fresh'] })
+  })
 
-  it("候选空（全部候选都在链内）= empty（不发起问询）", async () => {
-    const deps = depsOf([{ slug: "chained" }]);
-    const ask = askFace({});
-    const outcome = await askNodeAppendSelection({ deps, cwd: "Z:\\ws", state: { slugs: ["chained"] }, ask: ask.ask });
-    expect(outcome.kind).toBe("empty");
-    expect(ask.requests).toHaveLength(0);
-  });
+  it('候选空（全部候选都在链内）= empty（不发起问询）', async () => {
+    const deps = depsOf([{ slug: 'chained' }])
+    const ask = askFace({})
+    const outcome = await askNodeAppendSelection({
+      deps,
+      cwd: 'Z:\\ws',
+      state: { slugs: ['chained'] },
+      ask: ask.ask,
+    })
+    expect(outcome.kind).toBe('empty')
+    expect(ask.requests).toHaveLength(0)
+  })
 
-  it("未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因", async () => {
-    const deps = depsOf([{ slug: "a" }]);
-    const base = { deps, cwd: "Z:\\ws", state: { slugs: [] } };
-    expect(await askNodeAppendSelection({ ...base, ask: askFace({ selected: [] }).ask })).toEqual({ kind: "none-selected" });
-    expect(await askNodeAppendSelection({ ...base, ask: askFace({ throwWith: new Error("ASK_ABORTED") }).ask })).toEqual({ kind: "cancelled" });
-    const failed = await askNodeAppendSelection({ ...base, ask: askFace({ throwWith: new Error("NO_PROVIDER") }).ask });
-    expect(failed.kind).toBe("failed");
-    if (failed.kind !== "failed") return;
-    expect(failed.reason).toContain("NO_PROVIDER");
-  });
-});
+  it('未选 = none-selected；取消 = cancelled；通道异常 = failed 带原因', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    const base = { deps, cwd: 'Z:\\ws', state: { slugs: [] } }
+    expect(
+      await askNodeAppendSelection({
+        ...base,
+        ask: askFace({ selected: [] }).ask,
+      }),
+    ).toEqual({ kind: 'none-selected' })
+    expect(
+      await askNodeAppendSelection({
+        ...base,
+        ask: askFace({ throwWith: new Error('ASK_ABORTED') }).ask,
+      }),
+    ).toEqual({ kind: 'cancelled' })
+    const failed = await askNodeAppendSelection({
+      ...base,
+      ask: askFace({ throwWith: new Error('NO_PROVIDER') }).ask,
+    })
+    expect(failed.kind).toBe('failed')
+    if (failed.kind !== 'failed') return
+    expect(failed.reason).toContain('NO_PROVIDER')
+  })
+})

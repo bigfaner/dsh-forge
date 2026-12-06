@@ -50,7 +50,8 @@ export class ProjectsQueryService {
    *  全链未命中同 null（零行语义不变）。 */
   async getProject(id: string): Promise<Project | null> {
     const { projects, workspaces } = this.#deps
-    const row = projects.get(id) ?? this.rowByWorkspaceId(id) ?? projects.getByKey(id)
+    const row =
+      projects.get(id) ?? this.rowByWorkspaceId(id) ?? projects.getByKey(id)
     if (row === undefined) return null
     const main = workspaces.getMain(row.id)
     this.selfCertify(row.projectKey, row.id, main?.wsPath)
@@ -72,11 +73,16 @@ export class ProjectsQueryService {
   /** workspace_id → 项目行（别名锚；未命中 undefined——读面零写零副作用）。 */
   private rowByWorkspaceId(workspaceId: string) {
     const main = this.#deps.workspaces.getMainByWorkspaceId(workspaceId)
-    return main === undefined ? undefined : this.#deps.projects.get(main.projectId)
+    return main === undefined
+      ? undefined
+      : this.#deps.projects.get(main.projectId)
   }
 
   /** 标题对齐读面：registry entry title 在场且 ≠ 库内 title → registry 为准（库侧不被自动改写）。 */
-  private async alignedTitle(projectId: string, dbTitle: string): Promise<string> {
+  private async alignedTitle(
+    projectId: string,
+    dbTitle: string,
+  ): Promise<string> {
     const registry = this.#deps.registry
     if (registry === undefined) return dbTitle
     try {
@@ -95,7 +101,11 @@ export class ProjectsQueryService {
    * f(ws_path) 先 canonicalizePath 规范化再派生（bug 24954442 读侧同写行键 3467e146 口径——
    * 注册拼写 ≠ 磁盘大小写时原样派生恒不相等，误发疑似移动警告）。
    */
-  private selfCertify(projectKey: string, projectId: string, mainWsPath: string | undefined): void {
+  private selfCertify(
+    projectKey: string,
+    projectId: string,
+    mainWsPath: string | undefined,
+  ): void {
     if (mainWsPath === undefined) return
     const expected = projectKeyOf(canonicalizePath(mainWsPath))
     if (expected === projectKey) return

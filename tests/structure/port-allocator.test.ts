@@ -18,7 +18,10 @@ describe('e2e 端口分配器（fix-37 ③）', () => {
     const seen = new Set<number>()
     for (let i = 0; i < PORT_SPAN; i++) {
       const port = allocator.next()
-      expect(seen.has(port), `第 ${String(i)} 次分配撞已用端口 ${String(port)}`).toBe(false)
+      expect(
+        seen.has(port),
+        `第 ${String(i)} 次分配撞已用端口 ${String(port)}`,
+      ).toBe(false)
       seen.add(port)
     }
   })
@@ -41,7 +44,8 @@ describe('e2e 端口分配器（fix-37 ③）', () => {
 
   it('段上界避开 Windows 临时端口段（< 49152）', () => {
     let max = 0
-    for (let pid = 0; pid < 100_000; pid += 7) max = Math.max(max, portBaseForPid(pid))
+    for (let pid = 0; pid < 100_000; pid += 7)
+      max = Math.max(max, portBaseForPid(pid))
     expect(max + PORT_SPAN).toBeLessThan(49152)
     expect(PORT_BASE).toBe(19_500)
   })

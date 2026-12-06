@@ -22,7 +22,11 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
 })
 
-function setup(root: string): { db: Database.Database; wsPath: string; knowledgeDir: string } {
+function setup(root: string): {
+  db: Database.Database
+  wsPath: string
+  knowledgeDir: string
+} {
   const wsPath = join(root, 'ws')
   const knowledgeDir = join(wsPath, '.knowledge')
   const db = openKnowledgeDatabase(join(root, 'knowledge', 'knowledge.db'))
@@ -40,24 +44,29 @@ interface DomainRow {
 function domainRows(db: Database.Database, wsPath?: string): DomainRow[] {
   return wsPath === undefined
     ? db
-        .prepare<unknown[], DomainRow>(
-          `SELECT ws_path, domain, description, updated_at FROM knowledge_domains ORDER BY ws_path, domain`,
-        )
+        .prepare<
+          unknown[],
+          DomainRow
+        >(`SELECT ws_path, domain, description, updated_at FROM knowledge_domains ORDER BY ws_path, domain`)
         .all()
     : db
-        .prepare<[string], DomainRow>(
-          `SELECT ws_path, domain, description, updated_at FROM knowledge_domains WHERE ws_path = ? ORDER BY domain`,
-        )
+        .prepare<
+          [string],
+          DomainRow
+        >(`SELECT ws_path, domain, description, updated_at FROM knowledge_domains WHERE ws_path = ? ORDER BY domain`)
         .all(wsPath)
 }
 
 function entryFile(id: string): string {
-  return (
-    `---\nid: ${id}\ntitle: T ${id}\nsummary: s\nkeywords: [k]\nversion_ts: 2026-01-0${id.length}-01T00:00:00.000Z\n---\n\n正文。`
-  )
+  return `---\nid: ${id}\ntitle: T ${id}\nsummary: s\nkeywords: [k]\nversion_ts: 2026-01-0${id.length}-01T00:00:00.000Z\n---\n\n正文。`
 }
 
-function writeEntry(knowledgeDir: string, domainDir: string, file: string, id: string): void {
+function writeEntry(
+  knowledgeDir: string,
+  domainDir: string,
+  file: string,
+  id: string,
+): void {
   const dir = join(knowledgeDir, domainDir)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, file), entryFile(id))
@@ -67,9 +76,19 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
   it('空库直开 = v6 上限版本：knowledge_domains 建表在场 + schema_meta 行含 6', () => {
     const root = tmpRoot()
     const db = openKnowledgeDatabase(join(root, 'knowledge', 'knowledge.db'))
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: 7 }) // v7 起 6 为历史版本行（stage④ 1.3）
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get(),
+    ).toEqual({ v: 7 }) // v7 起 6 为历史版本行（stage④ 1.3）
     const cols = db
-      .prepare<unknown[], { name: string; notnull: number; pk: number }>(`PRAGMA table_info(knowledge_domains)`)
+      .prepare<
+        unknown[],
+        { name: string; notnull: number; pk: number }
+      >(`PRAGMA table_info(knowledge_domains)`)
       .all()
     expect(cols.map((c) => `${c.name}:${c.notnull}:${c.pk}`).sort()).toEqual(
       ['ws_path:1:1', 'domain:1:2', 'description:0:0', 'updated_at:1:0'].sort(),
@@ -84,25 +103,52 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     // 回到 v5 形态（v5 版本线降级链逐版可用——v6 为最上单步）
     downgradeKnowledgeSchema(db, 5)
     expect(
-      db.prepare<unknown[], { n: number }>(
-        `SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`,
-      ).get(),
+      db
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`)
+        .get(),
     ).toEqual({ n: 0 })
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: 5 })
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get(),
+    ).toEqual({ v: 5 })
     db.close()
 
     // 重开 = 前向补迁至上限版本（v6 为历史版本行——knowledge_domains 在场即可）
     const db2 = openKnowledgeDatabase(file)
-    expect(db2.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: 7 })
+    expect(
+      db2
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get(),
+    ).toEqual({ v: 7 })
     expect(domainRows(db2)).toEqual([])
     // 再降级 = DROP TABLE + schema_meta 行删
     downgradeKnowledgeSchema(db2, 5)
     expect(
-      db2.prepare<unknown[], { n: number }>(
-        `SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`,
-      ).get(),
+      db2
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`)
+        .get(),
     ).toEqual({ n: 0 })
-    expect(db2.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: 5 })
+    expect(
+      db2
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get(),
+    ).toEqual({ v: 5 })
     db2.close()
   })
 })
@@ -116,8 +162,18 @@ describe('rebuild 域对账三径（与 entries 重建同事务）', () => {
 
     rebuildKnowledgeIndex(db)
     expect(domainRows(db, wsPath)).toEqual([
-      { ws_path: wsPath, domain: 'conventions', description: null, updated_at: expect.any(String) },
-      { ws_path: wsPath, domain: 'lessons', description: null, updated_at: expect.any(String) },
+      {
+        ws_path: wsPath,
+        domain: 'conventions',
+        description: null,
+        updated_at: expect.any(String),
+      },
+      {
+        ws_path: wsPath,
+        domain: 'lessons',
+        description: null,
+        updated_at: expect.any(String),
+      },
     ])
 
     // 人工简介落行（模拟 setDomainDescription 产物）+ 域外悬空行两种
@@ -136,8 +192,18 @@ describe('rebuild 域对账三径（与 entries 重建同事务）', () => {
     rmSync(join(knowledgeDir, 'lessons'), { recursive: true, force: true })
     rebuildKnowledgeIndex(db)
     expect(domainRows(db, wsPath)).toEqual([
-      { ws_path: wsPath, domain: 'conventions', description: '声明性约束与惯例', updated_at: at },
-      { ws_path: wsPath, domain: 'retired', description: '有简介无条目', updated_at: at },
+      {
+        ws_path: wsPath,
+        domain: 'conventions',
+        description: '声明性约束与惯例',
+        updated_at: at,
+      },
+      {
+        ws_path: wsPath,
+        domain: 'retired',
+        description: '有简介无条目',
+        updated_at: at,
+      },
     ])
     db.close()
   })
@@ -155,13 +221,24 @@ describe('rebuild 域对账三径（与 entries 重建同事务）', () => {
     db.prepare(`DELETE FROM knowledge_registry WHERE ws_path = ?`).run(wsPath)
     rmSync(knowledgeDir, { recursive: true, force: true })
     mkdirSync(knowledgeDir, { recursive: true })
-    db.prepare(`INSERT INTO knowledge_registry (ws_path, knowledge_dir, created_at, updated_at) VALUES (?, ?, ?, ?)`)
-      .run(join(root, 'other'), join(root, 'other', '.knowledge'), at, at)
+    db.prepare(
+      `INSERT INTO knowledge_registry (ws_path, knowledge_dir, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+    ).run(join(root, 'other'), join(root, 'other', '.knowledge'), at, at)
     writeEntry(join(root, 'other', '.knowledge'), 'pitfalls', 'c-1.md', 'c-1')
     rebuildKnowledgeIndex(db)
     expect(domainRows(db)).toEqual([
-      { ws_path: join(root, 'other'), domain: 'pitfalls', description: null, updated_at: expect.any(String) },
-      { ws_path: wsPath, domain: 'legacy', description: '旧库简介', updated_at: at },
+      {
+        ws_path: join(root, 'other'),
+        domain: 'pitfalls',
+        description: null,
+        updated_at: expect.any(String),
+      },
+      {
+        ws_path: wsPath,
+        domain: 'legacy',
+        description: '旧库简介',
+        updated_at: at,
+      },
     ])
     db.close()
   })
@@ -172,13 +249,20 @@ describe('register 首跑同径（存量域批量初始化）', () => {
     const root = tmpRoot()
     const wsPath = join(root, 'ws-r')
     writeEntry(join(wsPath, '.knowledge'), 'conventions', 'a-1.md', 'a-1')
-    writeEntry(join(wsPath, '.knowledge'), 'conventions/frontend', 'a-2.md', 'a-2')
+    writeEntry(
+      join(wsPath, '.knowledge'),
+      'conventions/frontend',
+      'a-2.md',
+      'a-2',
+    )
     const db = openKnowledgeDatabase(join(root, 'knowledge', 'knowledge.db'))
     const { registerKnowledge } = createScanRegister({ db })
     const outcome = await registerKnowledge({ wsPath })
     expect(outcome.outcome).toBe('registered')
     if (outcome.outcome !== 'registered') throw new Error('unreachable')
-    expect(domainRows(db, outcome.wsPath).map((r) => [r.domain, r.description])).toEqual([
+    expect(
+      domainRows(db, outcome.wsPath).map((r) => [r.domain, r.description]),
+    ).toEqual([
       ['conventions', null],
       ['conventions/frontend', null],
     ])

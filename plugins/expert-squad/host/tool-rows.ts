@@ -18,24 +18,33 @@
 // diag 可见）——软失败，不炸。
 
 /** preset 行类型（官方 PresetDefinition.plugins 元素——完整 Cordis EntryOptions）。 */
-export type ExpertPresetRow = import("@deepseek-ai/dsh-agent-preset-registry").PresetDefinition["plugins"][number];
+export type ExpertPresetRow =
+  import('@deepseek-ai/dsh-agent-preset-registry').PresetDefinition['plugins'][number]
 
-const isWin32 = process.platform === "win32";
+const isWin32 = process.platform === 'win32'
 
 /**
  * 专家 preset 子树的模型工具行全集（顺序即挂载序）。
  * 平台条件在模块加载期求值一次——专家 preset 不跨平台热切换，布尔足够。
  */
 export const EXPERT_TOOL_ROWS: readonly ExpertPresetRow[] = [
-  { id: "tool-bash", name: "@deepseek-ai/dsh-tool-bash", disabled: isWin32 },
-  { id: "tool-pwsh", name: "@deepseek-ai/dsh-tool-pwsh", disabled: !isWin32 },
-  { id: "tool-fs", name: "@deepseek-ai/dsh-tool-fs" },
+  { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash', disabled: isWin32 },
+  { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh', disabled: !isWin32 },
+  { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
   {
-    id: "tool-fs-search",
-    name: "@deepseek-ai/dsh-tool-fs-search",
+    id: 'tool-fs-search',
+    name: '@deepseek-ai/dsh-tool-fs-search',
     config: { sampleOverCapGlobResults: false },
   },
-  { id: "tool-jobs", name: "@deepseek-ai/dsh-tool-jobs" },
-  { id: "tool-todo", name: "@deepseek-ai/dsh-tool-todo", config: { allowParallelInProgress: true } },
-  { id: "tool-web", name: "@deepseek-ai/dsh-tool-web", config: { fetch: true, searchTimeoutMs: 60000 } },
-];
+  { id: 'tool-jobs', name: '@deepseek-ai/dsh-tool-jobs' },
+  {
+    id: 'tool-todo',
+    name: '@deepseek-ai/dsh-tool-todo',
+    config: { allowParallelInProgress: true },
+  },
+  {
+    id: 'tool-web',
+    name: '@deepseek-ai/dsh-tool-web',
+    config: { fetch: true, searchTimeoutMs: 60000 },
+  },
+]

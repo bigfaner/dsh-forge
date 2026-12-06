@@ -22,15 +22,35 @@
 // （SessionArchiveConfirmDialog 同型：清单+数量）正确叠层；保存走 entryAction editMeta
 // （版本链前进+指针前移服务语义——UI 只透传，域校验服务面承载）；校验错误留 dialog
 // （dswf-dlg-err 同型行）；UI 基准 = walkthrough/mockup.html + SC-G。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Button, IconCloseFillRegular, Modal, Pill, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  Button,
+  IconCloseFillRegular,
+  Modal,
+  Pill,
+  Tag,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { EntryDetail } from '@dsh-forge/lib-api/dto/knowledge'
 import { EmptyState, ErrorBar, StateChip } from './components.js'
 import { MD_PREVIEW_MARKDOWN_LABELS, MarkdownDoc } from './components-mirror.js'
-import { currentDefaultRpcClientFactory, type ForgeRpcClient, type RpcClientFactory } from './rpc-channels.js'
+import {
+  currentDefaultRpcClientFactory,
+  type ForgeRpcClient,
+  type RpcClientFactory,
+} from './rpc-channels.js'
 
 /** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () => currentDefaultRpcClientFactory()()
+const defaultClientFactory: RpcClientFactory = () =>
+  currentDefaultRpcClientFactory()()
 import { mapBrowseError, type BrowseErrorInfo } from './use-knowledge-browse.js'
 import { entryActionFailureText } from './browse-model.js'
 import {
@@ -49,9 +69,17 @@ export const KN_DIALOG_WIDTH_DEFAULT = 770
 /** 弹窗宽下限（px——缘侧拉伸收口） */
 export const KN_DIALOG_WIDTH_MIN = 480
 /** 宽度钳制（上探视口 92%、下不越 MIN；NaN 防御回缺省） */
-export function clampKnDialogWidth(width: number, viewportWidth?: number): number {
+export function clampKnDialogWidth(
+  width: number,
+  viewportWidth?: number,
+): number {
   if (!Number.isFinite(width)) return KN_DIALOG_WIDTH_DEFAULT
-  const ceiling = Math.max(KN_DIALOG_WIDTH_DEFAULT, viewportWidth === undefined ? KN_DIALOG_WIDTH_DEFAULT : Math.round(viewportWidth * 0.92))
+  const ceiling = Math.max(
+    KN_DIALOG_WIDTH_DEFAULT,
+    viewportWidth === undefined
+      ? KN_DIALOG_WIDTH_DEFAULT
+      : Math.round(viewportWidth * 0.92),
+  )
   return Math.min(ceiling, Math.max(KN_DIALOG_WIDTH_MIN, Math.round(width)))
 }
 
@@ -75,7 +103,12 @@ export interface KnEditDraft {
 
 /** 编辑草稿初始化（现役 detail → draft；keywords 拷贝——零共享引用漂移） */
 export function initialKnEditDraft(detail: EntryDetail): KnEditDraft {
-  return { title: detail.title, keywords: [...detail.keywords], summary: detail.summary, body: detail.body }
+  return {
+    title: detail.title,
+    keywords: [...detail.keywords],
+    summary: detail.summary,
+    body: detail.body,
+  }
 }
 
 /** 编辑校验错误（controller 同型 errors：title = 标题行错误；form = 保存回执错误——留 dialog） */
@@ -93,7 +126,11 @@ export function validateKnEditDraft(draft: KnEditDraft): KnEditErrors {
  * chip 编辑收口（G5 纯函数）：回车/失焦收口——trim 写回；空值收口 = 删除该 chip
  * （含 ＋ 新增空白 chip 后取消径——空即删同 mockup kwEdit 语义）。
  */
-export function commitKnChip(keywords: readonly string[], index: number, value: string): readonly string[] {
+export function commitKnChip(
+  keywords: readonly string[],
+  index: number,
+  value: string,
+): readonly string[] {
   const next = [...keywords]
   const trimmed = value.trim()
   if (trimmed === '') {
@@ -105,7 +142,10 @@ export function commitKnChip(keywords: readonly string[], index: number, value: 
 }
 
 /** chip 移除（✕——事件隔离归组件层 stopPropagation；落位删除归本纯函数） */
-export function removeKnChip(keywords: readonly string[], index: number): readonly string[] {
+export function removeKnChip(
+  keywords: readonly string[],
+  index: number,
+): readonly string[] {
   const next = [...keywords]
   next.splice(index, 1)
   return next
@@ -117,7 +157,9 @@ export function insertKnChip(keywords: readonly string[]): readonly string[] {
 }
 
 /** entryAction 执行结果（ok/error 归一——永不 reject；message = 用户可读文案） */
-export type EntryActionOutcome = { readonly ok: true } | { readonly ok: false; readonly message: string }
+export type EntryActionOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly message: string }
 
 /**
  * editMeta 执行（纯异步面）：保存走 forge:knowledge/entryAction editMeta——恰 1 条 +
@@ -138,13 +180,18 @@ export async function runEntryMetaEdit(
       action: 'editMeta',
       entryIds: [entryId],
       title: draft.title.trim(),
-      keywords: draft.keywords.map((keyword) => keyword.trim()).filter((keyword) => keyword !== ''),
+      keywords: draft.keywords
+        .map((keyword) => keyword.trim())
+        .filter((keyword) => keyword !== ''),
       summary: draft.summary,
       body: draft.body,
     })
     for (const result of receipt.results) {
       if (result.outcome === 'failure') {
-        return { ok: false, message: `${entryActionFailureText(result.code)}（${result.message}）` }
+        return {
+          ok: false,
+          message: `${entryActionFailureText(result.code)}（${result.message}）`,
+        }
       }
     }
     return { ok: true }
@@ -164,10 +211,17 @@ export async function runEntryVerdict(
   entryId: number,
 ): Promise<EntryActionOutcome> {
   try {
-    const receipt = await client.knowledge.entryAction({ projectId, action, entryIds: [entryId] })
+    const receipt = await client.knowledge.entryAction({
+      projectId,
+      action,
+      entryIds: [entryId],
+    })
     for (const result of receipt.results) {
       if (result.outcome === 'failure') {
-        return { ok: false, message: `${entryActionFailureText(result.code)}（${result.message}）` }
+        return {
+          ok: false,
+          message: `${entryActionFailureText(result.code)}（${result.message}）`,
+        }
       }
     }
     return { ok: true }
@@ -208,16 +262,32 @@ export interface EntryMetaRow {
  * 空域回退「根」（与卡片行语言同口径）、authors 缺省「—」、更新时间 = 本地时刻
  * `YYYY-MM-DD HH:mm`（用户裁决 localdatetime——不用相对时间标签）。
  */
-export function entryMetaRows(detail: EntryDetail, _now: number): readonly EntryMetaRow[] {
+export function entryMetaRows(
+  detail: EntryDetail,
+  _now: number,
+): readonly EntryMetaRow[] {
   return [
     {
       key: 'domain',
       label: '域',
       span: false,
-      value: { kind: 'text', text: detail.domainPath === '' ? '根' : detail.domainPath },
+      value: {
+        kind: 'text',
+        text: detail.domainPath === '' ? '根' : detail.domainPath,
+      },
     },
-    { key: 'status', label: '状态', span: false, value: { kind: 'status', status: detail.status } },
-    { key: 'authors', label: '作者', span: false, value: { kind: 'text', text: detail.authors ?? '—' } },
+    {
+      key: 'status',
+      label: '状态',
+      span: false,
+      value: { kind: 'status', status: detail.status },
+    },
+    {
+      key: 'authors',
+      label: '作者',
+      span: false,
+      value: { kind: 'text', text: detail.authors ?? '—' },
+    },
     {
       key: 'updated',
       label: '更新时间',
@@ -256,7 +326,10 @@ export async function fetchEntryDetail(
   entryId: number,
 ): Promise<EntryDetailFetch> {
   try {
-    return { ok: true, detail: await client.knowledge.entryDetail({ projectId, entryId }) }
+    return {
+      ok: true,
+      detail: await client.knowledge.entryDetail({ projectId, entryId }),
+    }
   } catch (error) {
     return { ok: false, error: mapBrowseError(error) }
   }
@@ -317,7 +390,9 @@ function MetaValue({ value }: { readonly value: EntryMetaValue }): ReactNode {
     return (
       <>
         {value.keywords.map((keyword) => (
-          <Tag key={keyword} tone="info">{keyword}</Tag>
+          <Tag key={keyword} tone="info">
+            {keyword}
+          </Tag>
         ))}
       </>
     )
@@ -328,7 +403,11 @@ function MetaValue({ value }: { readonly value: EntryMetaValue }): ReactNode {
 /** 弹窗骨架（详情拉取在途） */
 function DrawerSkeleton(): ReactNode {
   return (
-    <div className="dswf-kn-drawer-skeleton" data-dswf-kn-drawer-skeleton="" aria-hidden="true">
+    <div
+      className="dswf-kn-drawer-skeleton"
+      data-dswf-kn-drawer-skeleton=""
+      aria-hidden="true"
+    >
       <div className="dswf-kn-drawer-skline is-title" />
       <div className="dswf-kn-drawer-skline is-abs" />
       <div className="dswf-kn-drawer-skline" />
@@ -353,7 +432,12 @@ function DrawerError({
           title="知识详情不可用"
           description={error.message}
           action={
-            <button type="button" className="dswf-kn-textaction" data-dswf-kn-drawer-retry="" onClick={retry}>
+            <button
+              type="button"
+              className="dswf-kn-textaction"
+              data-dswf-kn-drawer-retry=""
+              onClick={retry}
+            >
               重试
             </button>
           }
@@ -376,7 +460,13 @@ function DrawerError({
 }
 
 /** 详情三区（AC1：元数据表首区 + 摘要块 + Markdown 正文——用户裁决元数据置顶；G2 查看模式零改动） */
-function DrawerContent({ detail, now }: { readonly detail: EntryDetail; readonly now: number }): ReactNode {
+function DrawerContent({
+  detail,
+  now,
+}: {
+  readonly detail: EntryDetail
+  readonly now: number
+}): ReactNode {
   const rows = entryMetaRows(detail, now)
   return (
     <div className="dswf-kn-drawer-content">
@@ -386,7 +476,9 @@ function DrawerContent({ detail, now }: { readonly detail: EntryDetail; readonly
           {rows.map((row) => (
             <div
               key={row.key}
-              className={row.span ? 'dswf-kn-drawer-mrow is-span' : 'dswf-kn-drawer-mrow'}
+              className={
+                row.span ? 'dswf-kn-drawer-mrow is-span' : 'dswf-kn-drawer-mrow'
+              }
               data-dswf-kn-meta-row={row.key}
             >
               <span className="dswf-kn-drawer-mk">{row.label}</span>
@@ -397,18 +489,30 @@ function DrawerContent({ detail, now }: { readonly detail: EntryDetail; readonly
           ))}
         </div>
       </section>
-      <section className="dswf-kn-drawer-summary" data-dswf-kn-summary="" aria-label="摘要">
+      <section
+        className="dswf-kn-drawer-summary"
+        data-dswf-kn-summary=""
+        aria-label="摘要"
+      >
         <div className="dswf-kn-drawer-seclabel">摘要</div>
         <h2 className="dswf-kn-drawer-title">{detail.title}</h2>
         <p className="dswf-kn-drawer-abs">{detail.summary}</p>
       </section>
-      <section className="dswf-kn-drawer-body" data-dswf-kn-body="" aria-label="正文">
+      <section
+        className="dswf-kn-drawer-body"
+        data-dswf-kn-body=""
+        aria-label="正文"
+      >
         <div className="dswf-kn-drawer-seclabel">正文</div>
         {/* 正文区 = MarkdownDoc 全量渲染（1.8 渲染链退役）；容器 dswf-kn-md-body 持官方同形
          * 刻度组（docs.css 单源——css$7 inset + white-space 重置），纯块级：
          * 滚动所有权归弹窗内容区（dswf-kn-dialog-body overflow-y:auto 既有面不动） */}
         <div className="dswf-kn-md-body">
-          <MarkdownDoc text={detail.body} variant="body" labels={MD_PREVIEW_MARKDOWN_LABELS} />
+          <MarkdownDoc
+            text={detail.body}
+            variant="body"
+            labels={MD_PREVIEW_MARKDOWN_LABELS}
+          />
         </div>
       </section>
     </div>
@@ -419,9 +523,17 @@ function DrawerContent({ detail, now }: { readonly detail: EntryDetail; readonly
  * 详情纯渲染（状态注入——静态可测全相位）：内容体（弹窗壳/头行/关闭钮归装载壳——
  * 本件只呈现三区；data-dswf-kn-drawer 内容锚保留——e2e/召回跳转断言面零改动）。
  */
-export function EntryDrawerBody({ state, retry, now }: EntryDrawerBodyProps): ReactNode {
+export function EntryDrawerBody({
+  state,
+  retry,
+  now,
+}: EntryDrawerBodyProps): ReactNode {
   return (
-    <div className="dswf-kn-drawer" data-dswf-kn-drawer="" aria-label="知识详情">
+    <div
+      className="dswf-kn-drawer"
+      data-dswf-kn-drawer=""
+      aria-label="知识详情"
+    >
       {state.phase === 'loading' ? (
         <DrawerSkeleton />
       ) : state.phase === 'error' && state.error !== undefined ? (
@@ -466,7 +578,11 @@ function KnAutoTextarea(props: {
       aria-label={props.ariaLabel}
       data-dswf-kn-edit-body=""
       rows={1}
-      style={{ minHeight: KN_BODY_MIN_PX, maxHeight: KN_BODY_MAX_PX, overflowY: 'auto' }}
+      style={{
+        minHeight: KN_BODY_MIN_PX,
+        maxHeight: KN_BODY_MAX_PX,
+        overflowY: 'auto',
+      }}
       value={props.value}
       onChange={(event) => props.onChange(event.target.value)}
     />
@@ -542,12 +658,20 @@ export interface EntryDrawerEditBodyProps {
  * 编辑模式字段面（G3 纯渲染——静态可测；chip 放大态编辑 = 组件内局部态，
  * 收口归 commitKnChip 纯函数；✕ 移除事件隔离 stopPropagation）。
  */
-export function EntryDrawerEditBody({ detail, draft, errors, busy, onChange }: EntryDrawerEditBodyProps): ReactNode {
+export function EntryDrawerEditBody({
+  detail,
+  draft,
+  errors,
+  busy,
+  onChange,
+}: EntryDrawerEditBodyProps): ReactNode {
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const finishChipEdit = useCallback((): void => {
     if (editingIndex === null) return
-    onChange({ keywords: commitKnChip(draft.keywords, editingIndex, editingValue) })
+    onChange({
+      keywords: commitKnChip(draft.keywords, editingIndex, editingValue),
+    })
     setEditingIndex(null)
     setEditingValue('')
   }, [editingIndex, editingValue, draft.keywords, onChange])
@@ -574,7 +698,9 @@ export function EntryDrawerEditBody({ detail, draft, errors, busy, onChange }: E
             onChange={(event) => onChange({ title: event.target.value })}
           />
           {errors.title === undefined ? null : (
-            <div className="dswf-kn-dlg-err" data-dswf-kn-dlg-err="">{errors.title}</div>
+            <div className="dswf-kn-dlg-err" data-dswf-kn-dlg-err="">
+              {errors.title}
+            </div>
           )}
         </div>
       </div>
@@ -651,11 +777,17 @@ export function EntryDrawerEditBody({ detail, draft, errors, busy, onChange }: E
       {/* 正文 = 随内容增长文本域（AutoTextarea 同型） */}
       <div className="dswf-kn-edit-field" data-dswf-kn-edit-field="body">
         <label>正文（Markdown · 弹窗内尽量撑满）</label>
-        <KnAutoTextarea value={draft.body} ariaLabel="正文" onChange={(value) => onChange({ body: value })} />
+        <KnAutoTextarea
+          value={draft.body}
+          ariaLabel="正文"
+          onChange={(value) => onChange({ body: value })}
+        />
       </div>
       {/* 保存回执错误行（dswf-dlg-err 同型——错误留 dialog） */}
       {errors.form === undefined ? null : (
-        <div className="dswf-kn-dlg-err" data-dswf-kn-dlg-err="form">{errors.form}</div>
+        <div className="dswf-kn-dlg-err" data-dswf-kn-dlg-err="form">
+          {errors.form}
+        </div>
       )}
     </div>
   )
@@ -693,7 +825,12 @@ export function EntryDrawerHeadActions({
   if (mode === 'edit') {
     return (
       <span className="dswf-kn-dialog-actions" data-dswf-kn-dialog-actions="">
-        <Pill className="dswf-kn-act is-accent" data-dswf-kn-dialog-save="" disabled={disabled} onClick={onSave}>
+        <Pill
+          className="dswf-kn-act is-accent"
+          data-dswf-kn-dialog-save=""
+          disabled={disabled}
+          onClick={onSave}
+        >
           保存
         </Pill>
       </span>
@@ -704,15 +841,30 @@ export function EntryDrawerHeadActions({
     <span className="dswf-kn-dialog-actions" data-dswf-kn-dialog-actions="">
       {rejectable ? (
         <>
-          <Pill className="dswf-kn-act is-accent" data-dswf-kn-dialog-confirm="" disabled={disabled} onClick={onConfirm}>
+          <Pill
+            className="dswf-kn-act is-accent"
+            data-dswf-kn-dialog-confirm=""
+            disabled={disabled}
+            onClick={onConfirm}
+          >
             通过
           </Pill>
-          <Pill className="dswf-kn-act is-error" data-dswf-kn-dialog-reject="" disabled={disabled} onClick={onReject}>
+          <Pill
+            className="dswf-kn-act is-error"
+            data-dswf-kn-dialog-reject=""
+            disabled={disabled}
+            onClick={onReject}
+          >
             驳回
           </Pill>
         </>
       ) : null}
-      <Pill className="dswf-kn-act" data-dswf-kn-dialog-edit="" disabled={disabled} onClick={onStartEdit}>
+      <Pill
+        className="dswf-kn-act"
+        data-dswf-kn-dialog-edit=""
+        disabled={disabled}
+        onClick={onStartEdit}
+      >
         编辑
       </Pill>
     </span>
@@ -728,7 +880,12 @@ const KN_TOAST_MS = 3000
 const NOOP_MUTATED = (): void => {}
 
 /** 空草稿（detail 缺席兜底——不渲染编辑体，仅型位占位） */
-const KN_EMPTY_DRAFT: KnEditDraft = { title: '', keywords: [], summary: '', body: '' }
+const KN_EMPTY_DRAFT: KnEditDraft = {
+  title: '',
+  keywords: [],
+  summary: '',
+  body: '',
+}
 
 /** dialog 动作依赖（controller 注入面——测试可换 RPC 真身） */
 interface KnDialogActionDeps {
@@ -774,7 +931,9 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | undefined>(undefined)
   const [rejectConfirming, setRejectConfirming] = useState(false)
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
 
   // detail 换代（打开新条目/保存后重拉）→ 状态机随代重置（controller 同型「随代重置」）
   useEffect(() => {
@@ -793,9 +952,13 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
       setToast((current) => (current === text ? undefined : current))
     }, KN_TOAST_MS)
   }, [])
-  useEffect(() => () => {
-    if (toastTimerRef.current !== undefined) clearTimeout(toastTimerRef.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current !== undefined)
+        clearTimeout(toastTimerRef.current)
+    },
+    [],
+  )
 
   const startEdit = useCallback((): void => {
     setErrors({})
@@ -820,24 +983,40 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
     }
     setErrors({})
     setBusy(true)
-    void runEntryMetaEdit(makeClient(), projectId, target.entryId, draft).then((out) => {
-      setBusy(false)
-      if (!out.ok) {
-        setErrors({ form: `保存失败：${out.message}` })
-        return
-      }
-      setMode('view')
-      showToast('已保存')
-      refetch()
-      onMutated() // 浏览列表重拉（保存成功卡片呈现新标题——装配级 refetch 链）
-    })
-  }, [detail, busy, draft, makeClient, projectId, refetch, onMutated, showToast])
+    void runEntryMetaEdit(makeClient(), projectId, target.entryId, draft).then(
+      (out) => {
+        setBusy(false)
+        if (!out.ok) {
+          setErrors({ form: `保存失败：${out.message}` })
+          return
+        }
+        setMode('view')
+        showToast('已保存')
+        refetch()
+        onMutated() // 浏览列表重拉（保存成功卡片呈现新标题——装配级 refetch 链）
+      },
+    )
+  }, [
+    detail,
+    busy,
+    draft,
+    makeClient,
+    projectId,
+    refetch,
+    onMutated,
+    showToast,
+  ])
 
   const confirmEntry = useCallback((): void => {
     const target = detail
     if (target === undefined || busy) return
     setBusy(true)
-    void runEntryVerdict(makeClient(), projectId, 'confirm', target.entryId).then((out) => {
+    void runEntryVerdict(
+      makeClient(),
+      projectId,
+      'confirm',
+      target.entryId,
+    ).then((out) => {
       setBusy(false)
       if (!out.ok) {
         showToast(`操作失败：${out.message}`)
@@ -853,7 +1032,12 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
     if (target === undefined || busy) return
     setRejectConfirming(false)
     setBusy(true)
-    void runEntryVerdict(makeClient(), projectId, 'reject', target.entryId).then((out) => {
+    void runEntryVerdict(
+      makeClient(),
+      projectId,
+      'reject',
+      target.entryId,
+    ).then((out) => {
       setBusy(false)
       if (!out.ok) {
         showToast(`操作失败：${out.message}`)
@@ -899,7 +1083,11 @@ function KnResizeHandle({
   onResetWidth,
 }: {
   readonly edge: DrawerResizeEdge
-  readonly onDragStart: (kind: TaskDrawerDragKind, clientX: number, clientY: number) => void
+  readonly onDragStart: (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ) => void
   readonly onDragMove: (clientX: number, clientY: number) => void
   readonly onDragEnd: () => void
   readonly onStepWidth: (delta: number) => void
@@ -922,13 +1110,21 @@ function KnResizeHandle({
         role="separator"
         aria-orientation="vertical"
         tabIndex={0}
-        aria-label={edge === 'left' ? '拖动调整弹窗宽度（左缘）' : '拖动调整弹窗宽度（右缘）'}
+        aria-label={
+          edge === 'left'
+            ? '拖动调整弹窗宽度（左缘）'
+            : '拖动调整弹窗宽度（右缘）'
+        }
         data-dswf-kn-dialog-resize={edge}
         onKeyDown={handleKeyDown}
         onDoubleClick={onResetWidth}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          onDragStart(edge === 'left' ? 'resize-left' : 'resize-right', event.clientX, event.clientY)
+          onDragStart(
+            edge === 'left' ? 'resize-left' : 'resize-right',
+            event.clientX,
+            event.clientY,
+          )
         }}
         onPointerMove={(event) => {
           if ((event.buttons & 1) === 0) return // 仅主键按住拖拽（悬停移动不触发）
@@ -973,7 +1169,14 @@ interface KnDragSession {
  * SC-G（1.8）：双模式 controller（Esc 链 编辑→查看→关闭，capture 同现役序）+
  * head-actions 右置描边钮组 + 驳回官方 Modal 叠层 + toast 面。
  */
-export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultClientFactory, now, onMutated }: EntryDrawerProps): ReactNode {
+export function EntryDrawer({
+  projectId,
+  entryId,
+  onClose,
+  makeClient = defaultClientFactory,
+  now,
+  onMutated,
+}: EntryDrawerProps): ReactNode {
   const [state, { retry }] = useEntryDetail(projectId, entryId, makeClient)
   const controller = useKnDialogController({
     projectId,
@@ -1009,18 +1212,22 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
     }
   }, [entryId, onClose, controller])
 
-  const applyGeometry = useCallback((next: { width: number; position: DrawerModalPosition }): void => {
-    widthRef.current = next.width
-    setWidth(next.width)
-    positionRef.current = next.position
-    setPosition(next.position)
-  }, [])
+  const applyGeometry = useCallback(
+    (next: { width: number; position: DrawerModalPosition }): void => {
+      widthRef.current = next.width
+      setWidth(next.width)
+      positionRef.current = next.position
+      setPosition(next.position)
+    },
+    [],
+  )
 
   const handleDragStart = useCallback(
     (kind: TaskDrawerDragKind, clientX: number, clientY: number): void => {
       const startWidth = widthRef.current
       const start =
-        positionRef.current ?? defaultDrawerPosition(window.innerWidth, window.innerHeight, startWidth)
+        positionRef.current ??
+        defaultDrawerPosition(window.innerWidth, window.innerHeight, startWidth)
       if (positionRef.current === null) {
         positionRef.current = start
         setPosition(start)
@@ -1055,14 +1262,24 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
         setPosition(next)
         return
       }
-      const edge: DrawerResizeEdge = drag.kind === 'resize-left' ? 'left' : 'right'
-      const nextWidth = drawerWidthFromEdgeDrag(edge, drag.startWidth, drag.startClientX, clientX, window.innerWidth)
+      const edge: DrawerResizeEdge =
+        drag.kind === 'resize-left' ? 'left' : 'right'
+      const nextWidth = drawerWidthFromEdgeDrag(
+        edge,
+        drag.startWidth,
+        drag.startClientX,
+        clientX,
+        window.innerWidth,
+      )
       const clamped = clampKnDialogWidth(nextWidth, window.innerWidth)
       // 对侧锚定：左缘拖宽 = 右缘不动（左随宽补）；右缘拖宽 = 左缘不动（任务弹窗同刻度）
       applyGeometry({
         width: clamped,
         position: {
-          left: edge === 'left' ? drag.startLeft + (drag.startWidth - clamped) : drag.startLeft,
+          left:
+            edge === 'left'
+              ? drag.startLeft + (drag.startWidth - clamped)
+              : drag.startLeft,
           top: drag.startTop,
         },
       })
@@ -1072,14 +1289,29 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
   const handleDragEnd = useCallback((): void => {
     dragRef.current = null
   }, [])
-  const dragProps = taskDrawerHeadDragProps(handleDragStart, handleDragMove, handleDragEnd)
+  const dragProps = taskDrawerHeadDragProps(
+    handleDragStart,
+    handleDragMove,
+    handleDragEnd,
+  )
   // 键盘步进（←/→ ±32——方向由手柄缘侧定向归 KnResizeHandle，钳制内应用）
   const stepWidth = useCallback(
     (delta: number): void => {
       const start =
-        positionRef.current ?? defaultDrawerPosition(window.innerWidth, window.innerHeight, widthRef.current)
-      const clamped = clampKnDialogWidth(widthRef.current + delta, window.innerWidth)
-      applyGeometry({ width: clamped, position: { left: start.left, top: start.top } })
+        positionRef.current ??
+        defaultDrawerPosition(
+          window.innerWidth,
+          window.innerHeight,
+          widthRef.current,
+        )
+      const clamped = clampKnDialogWidth(
+        widthRef.current + delta,
+        window.innerWidth,
+      )
+      applyGeometry({
+        width: clamped,
+        position: { left: start.left, top: start.top },
+      })
     },
     [applyGeometry],
   )
@@ -1097,10 +1329,23 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
       className="dswf-kn-dialog"
       role="dialog"
       aria-label="知识详情"
-      style={{ width: `${width}px`, ...(position !== null ? { left: `${position.left}px`, top: `${position.top}px`, transform: 'none' } : {}) }}
+      style={{
+        width: `${width}px`,
+        ...(position !== null
+          ? {
+              left: `${position.left}px`,
+              top: `${position.top}px`,
+              transform: 'none',
+            }
+          : {}),
+      }}
       data-dswf-kn-dialog=""
     >
-      <div className="dswf-kn-dialog-head" data-dswf-kn-dialog-head="" {...dragProps}>
+      <div
+        className="dswf-kn-dialog-head"
+        data-dswf-kn-dialog-head=""
+        {...dragProps}
+      >
         <span>知识详情</span>
         <span className="dswf-kn-dialog-spacer" />
         {ready && state.detail !== undefined ? (
@@ -1115,15 +1360,40 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
             onReject={controller.requestReject}
           />
         ) : null}
-        <Button variant="ghost" size="sm" className="dswf-kn-dialog-close" data-dswf-kn-dialog-close="" aria-label="关闭弹窗" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="dswf-kn-dialog-close"
+          data-dswf-kn-dialog-close=""
+          aria-label="关闭弹窗"
+          onClick={onClose}
+        >
           <IconCloseFillRegular size={14} />
         </Button>
       </div>
-      <KnResizeHandle edge="left" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={stepWidth} onResetWidth={resetWidth} />
-      <KnResizeHandle edge="right" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={stepWidth} onResetWidth={resetWidth} />
+      <KnResizeHandle
+        edge="left"
+        onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
+        onDragEnd={handleDragEnd}
+        onStepWidth={stepWidth}
+        onResetWidth={resetWidth}
+      />
+      <KnResizeHandle
+        edge="right"
+        onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
+        onDragEnd={handleDragEnd}
+        onStepWidth={stepWidth}
+        onResetWidth={resetWidth}
+      />
       <div className="dswf-kn-dialog-body">
         {ready && state.detail !== undefined && controller.mode === 'edit' ? (
-          <div className="dswf-kn-drawer" data-dswf-kn-drawer="" aria-label="知识编辑">
+          <div
+            className="dswf-kn-drawer"
+            data-dswf-kn-drawer=""
+            aria-label="知识编辑"
+          >
             <EntryDrawerEditBody
               detail={state.detail}
               draft={controller.draft}
@@ -1153,10 +1423,7 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
           className="dswf-kn-reject-modal"
           footer={
             <>
-              <Button
-                variant="outline"
-                onClick={controller.cancelReject}
-              >
+              <Button variant="outline" onClick={controller.cancelReject}>
                 取消
               </Button>
               <Button
@@ -1170,7 +1437,9 @@ export function EntryDrawer({ projectId, entryId, onClose, makeClient = defaultC
           }
         >
           <span>
-            将驳回「{state.detail.title}」（{state.detail.domainPath === '' ? '根' : state.detail.domainPath}）并删除其文件。
+            将驳回「{state.detail.title}」（
+            {state.detail.domainPath === '' ? '根' : state.detail.domainPath}
+            ）并删除其文件。
           </span>
         </Modal>
       )}

@@ -6,12 +6,12 @@
 // return footer）。format:"esm" 产物带顶层 export/import.meta → classic script 语法
 // 错误 → 「loaded without registering」→ web boot「1 entry did not activate」。
 // Run once per build；run-once, no watch（工作区 AGENTS §2 run-once 纪律）。
-import { build } from "esbuild";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { build } from 'esbuild'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PLUGIN_ID = "@dsh-forge/quote-reference";
+const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PLUGIN_ID = '@dsh-forge/quote-reference'
 
 // 平台基线外置表（对齐官方 packages/client/web/src/platform.ts 冻结种子表口径）：
 // 收敛为本 client face 运行期经 factory require 实际可达的依赖。当前骨架零运行期
@@ -25,20 +25,20 @@ const PLUGIN_ID = "@dsh-forge/quote-reference";
 // 零内联副本、零 css 副产物问题）。全部落在官方冻结种子表口径内（dsh-client-web
 // platform.ts PLATFORM_MODULES 逐位核对）。
 const PLATFORM_MODULES = [
-  "react",
-  "react/jsx-runtime",
-  "react-dom",
-  "react-dom/client",
-  "@deepseek-ai/dsh-client-ui-primitives",
-];
+  'react',
+  'react/jsx-runtime',
+  'react-dom',
+  'react-dom/client',
+  '@deepseek-ai/dsh-client-ui-primitives',
+]
 
 await build({
-  entryPoints: [resolve(pkgDir, "dist/client/index.js")],
-  outfile: resolve(pkgDir, "dist/client.js"),
+  entryPoints: [resolve(pkgDir, 'dist/client/index.js')],
+  outfile: resolve(pkgDir, 'dist/client.js'),
   bundle: true,
-  format: "cjs",
-  platform: "browser",
-  target: "es2022",
+  format: 'cjs',
+  platform: 'browser',
+  target: 'es2022',
   external: PLATFORM_MODULES,
   banner: {
     js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PLUGIN_ID)}, factory: (require) => {\nvar module = { exports: {} }; var exports = module.exports;`,
@@ -46,6 +46,6 @@ await build({
   footer: { js: `return module.exports; } });` },
   minify: false,
   sourcemap: false,
-  legalComments: "none",
-  logLevel: "warning",
-});
+  legalComments: 'none',
+  logLevel: 'warning',
+})

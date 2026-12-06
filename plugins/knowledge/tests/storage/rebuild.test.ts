@@ -1,15 +1,28 @@
 // rebuild 再生单测（stage② A1 文档权威对账）：从 md frontmatter 逐行重建等价（含
 // merged_into/redirect 与四档 effective_rank）、作用域白名单（业务账零波及）、文件亡
 // → 记录亡（purge 分级埋点 + 无孤儿中间态）、幂等、id 缺席跳过、成败事件面。
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
 import { createKnowledgeRegistry } from '../../host/storage/registry.js'
-import { rebuildKnowledgeIndex, deriveEffectiveRank } from '../../host/storage/rebuild.js'
-import { KNOWLEDGE_PURGE_EVENT, KNOWLEDGE_REBUILD_EVENT, type DiagEmitter } from '../../host/storage/index.js'
+import {
+  rebuildKnowledgeIndex,
+  deriveEffectiveRank,
+} from '../../host/storage/rebuild.js'
+import {
+  KNOWLEDGE_PURGE_EVENT,
+  KNOWLEDGE_REBUILD_EVENT,
+  type DiagEmitter,
+} from '../../host/storage/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 const roots: string[] = []
@@ -22,7 +35,11 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
 })
 
-function setup(root: string): { db: Database.Database; wsPath: string; knowledgeDir: string } {
+function setup(root: string): {
+  db: Database.Database
+  wsPath: string
+  knowledgeDir: string
+} {
   const wsPath = join(root, 'ws')
   const knowledgeDir = join(wsPath, '.knowledge')
   const db = openKnowledgeDatabase(join(root, 'knowledge', 'knowledge.db'))
@@ -123,7 +140,9 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     expect(report.skipped).toBe(2) // no-id + bad-no-summary
     expect(report.purged).toBe(0)
 
-    const ranks = Object.fromEntries(entryRows(db).map((r) => [r.id, r.effective_rank]))
+    const ranks = Object.fromEntries(
+      entryRows(db).map((r) => [r.id, r.effective_rank]),
+    )
     expect(ranks).toEqual({
       'auth-1': 1.0, // confirmed
       'loser-1': 0.2, // merged_into redirect 沉底（压过 confirmed）
@@ -144,18 +163,37 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
 
     // 版本链：chain-1 双版本 + auth-1 权威投影；版本行 = 全部 6 个 id 化文件
     const chainVersions = db
-      .prepare<unknown[], { version_ts: string }>(`SELECT version_ts FROM knowledge_entry_versions WHERE id = 'chain-1' ORDER BY version_ts`)
+      .prepare<
+        unknown[],
+        { version_ts: string }
+      >(`SELECT version_ts FROM knowledge_entry_versions WHERE id = 'chain-1' ORDER BY version_ts`)
       .all()
-    expect(chainVersions.map((r) => r.version_ts)).toEqual(['2026-01-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z'])
-    const versionCount = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_entry_versions`).get()
+    expect(chainVersions.map((r) => r.version_ts)).toEqual([
+      '2026-01-01T00:00:00.000Z',
+      '2026-02-01T00:00:00.000Z',
+    ])
+    const versionCount = db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions`)
+      .get()
     expect(versionCount).toEqual({ n: 6 })
     const chainNew = db
-      .prepare<unknown[], { file_path: string }>(`SELECT file_path FROM knowledge_entry_versions WHERE id = 'chain-1' AND version_ts = '2026-02-01T00:00:00.000Z'`)
+      .prepare<
+        unknown[],
+        { file_path: string }
+      >(`SELECT file_path FROM knowledge_entry_versions WHERE id = 'chain-1' AND version_ts = '2026-02-01T00:00:00.000Z'`)
       .get()
     expect(chainNew!.file_path).toBe(join(knowledgeDir, 'chain-1-v2.md')) // file_path 对账锚
 
     // FTS5 虚表：entries 数一致（superseded 版本轻量索引同承载）
-    const fts = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_fts`).get()
+    const fts = db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_fts`)
+      .get()
     expect(fts).toEqual({ n: 5 })
 
     expect(events).toHaveLength(1)
@@ -178,8 +216,18 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
 
     rebuildKnowledgeIndex(db)
     rebuildKnowledgeIndex(db) // 二连 rebuild 也不波及
-    const ledger = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_supersede_ledger`).get()
-    const recalls = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`).get()
+    const ledger = db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_supersede_ledger`)
+      .get()
+    const recalls = db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`)
+      .get()
     expect(ledger).toEqual({ n: 1 })
     expect(recalls).toEqual({ n: 1 })
     db.close()
@@ -192,11 +240,19 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     rebuildKnowledgeIndex(db)
     const first = rebuildKnowledgeIndex(db)
     expect(first).toEqual({ indexed: 5, skipped: 2, purged: 0 })
-    for (const t of ['knowledge_entries', 'knowledge_entry_versions', 'knowledge_fts']) {
-      const n = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${t}`).get()
+    for (const t of [
+      'knowledge_entries',
+      'knowledge_entry_versions',
+      'knowledge_fts',
+    ]) {
+      const n = db
+        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${t}`)
+        .get()
       expect(n!.n).toBeGreaterThan(0)
     }
-    const ranks = Object.fromEntries(entryRows(db).map((r) => [r.id, r.effective_rank]))
+    const ranks = Object.fromEntries(
+      entryRows(db).map((r) => [r.id, r.effective_rank]),
+    )
     expect(Object.keys(ranks)).toHaveLength(5)
     db.close()
   })
@@ -216,17 +272,26 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     const purgeEvents = events.filter((e) => e.event === KNOWLEDGE_PURGE_EVENT)
     expect(purgeEvents).toHaveLength(2)
     // 分级：confirmed → warn；unconfirmed → info
-    expect(purgeEvents.some((e) => e.level === 'warn' && e.message.includes('auth-1'))).toBe(true)
-    expect(purgeEvents.some((e) => e.level === 'info' && e.message.includes('fresh-1'))).toBe(true)
+    expect(
+      purgeEvents.some(
+        (e) => e.level === 'warn' && e.message.includes('auth-1'),
+      ),
+    ).toBe(true)
+    expect(
+      purgeEvents.some(
+        (e) => e.level === 'info' && e.message.includes('fresh-1'),
+      ),
+    ).toBe(true)
 
     // 零残留：亡 id 的 entries 行与版本行同删
     const ids = entryRows(db).map((r) => r.id)
     expect(ids).not.toContain('auth-1')
     expect(ids).not.toContain('fresh-1')
     const versionResidue = db
-      .prepare<unknown[], { n: number }>(
-        `SELECT COUNT(*) AS n FROM knowledge_entry_versions WHERE id IN ('auth-1', 'fresh-1')`,
-      )
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions WHERE id IN ('auth-1', 'fresh-1')`)
       .get()
     expect(versionResidue).toEqual({ n: 0 })
     // 存活条目不受波及
@@ -253,7 +318,9 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     const { emit, events } = collector()
     const notADir = join(root, 'blocked')
     writeFileSync(notADir, '占位', 'utf8')
-    db.prepare(`UPDATE knowledge_registry SET knowledge_dir = ? WHERE ws_path = ?`).run(notADir, wsPath)
+    db.prepare(
+      `UPDATE knowledge_registry SET knowledge_dir = ? WHERE ws_path = ?`,
+    ).run(notADir, wsPath)
     expect(() => rebuildKnowledgeIndex(db, { emit })).toThrow(/知识目录/)
     expect(events).toHaveLength(1)
     expect(events[0]!.level).toBe('error')
@@ -265,7 +332,9 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     const root = tmpRoot()
     const { db, wsPath } = setup(root)
     const { emit } = collector()
-    db.prepare(`UPDATE knowledge_registry SET knowledge_dir = ? WHERE ws_path = ?`).run(join(root, 'unmaterialized'), wsPath)
+    db.prepare(
+      `UPDATE knowledge_registry SET knowledge_dir = ? WHERE ws_path = ?`,
+    ).run(join(root, 'unmaterialized'), wsPath)
     expect(() => rebuildKnowledgeIndex(db, { emit })).not.toThrow()
     const report = rebuildKnowledgeIndex(db, { emit, silent: true })
     expect(report).toEqual({ indexed: 0, skipped: 0, purged: 0 })

@@ -4,7 +4,11 @@
 // 视图增拉 graph，边集源）+ channels 录制断言（fetch 纯异步面；hook effect 编排归 4.1
 // 装配 + 5.2 e2e——renderToStaticMarkup 不跑 effect，同 overview-data 口径）。
 import { describe, expect, it, vi } from 'vitest'
-import type { TaskCard, TaskGraph, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  TaskCard,
+  TaskGraph,
+  TaskStats,
+} from '@dsh-forge/lib-api/dto/forge'
 import { RpcClientError } from '../../rpc-channels.js'
 import type { ForgeRpcClient } from '../../rpc-channels.js'
 import {
@@ -19,8 +23,18 @@ import { cardFixture } from './task-tab-model.test.js'
 const CARDS: TaskCard[] = [cardFixture()]
 const STATS: TaskStats = {
   total: 1,
-  byStatus: { pending: 0, in_progress: 0, completed: 1, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 },
-  unmetPending: 0, gatedPending: 0,
+  byStatus: {
+    pending: 0,
+    in_progress: 0,
+    completed: 1,
+    blocked: 0,
+    suspended: 0,
+    interrupted: 0,
+    skipped: 0,
+    rejected: 0,
+  },
+  unmetPending: 0,
+  gatedPending: 0,
 }
 const GRAPH: TaskGraph = { tasks: [...CARDS], edges: [] }
 
@@ -35,9 +49,21 @@ function recordingClient(impl: {
   return {
     calls,
     client: {
-      projects: { register: fail, list: fail, get: fail, update: fail, reconcile: fail },
+      projects: {
+        register: fail,
+        list: fail,
+        get: fail,
+        update: fail,
+        reconcile: fail,
+      },
       fs: { listDir: fail },
-      knowledge: { browse: fail, listEntries: fail, entryDetail: fail, heat: fail, sessionRecall: fail },
+      knowledge: {
+        browse: fail,
+        listEntries: fail,
+        entryDetail: fail,
+        heat: fail,
+        sessionRecall: fail,
+      },
       tasks: {
         transition: fail,
         query: fail,
@@ -79,7 +105,10 @@ describe('fetchTasksTabData（唯一装载面——查询参透传）', () => {
       expect(out.stats).toEqual(STATS)
       expect(out.graph).toBeUndefined()
     }
-    expect(calls.map((c) => c.channel).sort()).toEqual(['tasks.list', 'tasks.stats'])
+    expect(calls.map((c) => c.channel).sort()).toEqual([
+      'tasks.list',
+      'tasks.stats',
+    ])
     expect(calls.find((c) => c.channel === 'tasks.list')?.payload).toEqual({
       projectId: 'p-1',
       source: { kind: 'feature', slug: 'm2-pipeline' },
@@ -122,7 +151,11 @@ describe('fetchTasksTabData（唯一装载面——查询参透传）', () => {
     })
     expect(out.ok).toBe(true)
     if (out.ok) expect(out.graph).toEqual(GRAPH)
-    expect(calls.map((c) => c.channel).sort()).toEqual(['tasks.graph', 'tasks.list', 'tasks.stats'])
+    expect(calls.map((c) => c.channel).sort()).toEqual([
+      'tasks.graph',
+      'tasks.list',
+      'tasks.stats',
+    ])
     expect(calls.find((c) => c.channel === 'tasks.graph')?.payload).toEqual({
       projectId: 'p-1',
       source: { kind: 'feature', slug: 'm2-pipeline' },
@@ -175,22 +208,32 @@ describe('fetchTasksTabData（唯一装载面——查询参透传）', () => {
         search: '网关',
         sort: 'created',
       })
-      expect(calls.find((c) => c.channel === 'tasks.stats')?.payload).toEqual({ projectId: 'p-1' })
+      expect(calls.find((c) => c.channel === 'tasks.stats')?.payload).toEqual({
+        projectId: 'p-1',
+      })
     })
 
     it('DAG：逐容器 tasks.graph（source = 各容器 kind 原样回传）合并——tasks 按 taskId 去重 + 边并集', async () => {
       const a1 = cardFixture({ taskId: 'a1', slug: 'spec-a' })
       const b1 = cardFixture({ taskId: 'b1', slug: 'spec-b' })
-      const edgeA = { taskId: 'a1', prerequisiteId: 'b1', origin: 'manual' as const }
+      const edgeA = {
+        taskId: 'a1',
+        prerequisiteId: 'b1',
+        origin: 'manual' as const,
+      }
       const bySlug = new Map<string, TaskGraph>([
         ['spec-a', { tasks: [a1, b1], edges: [edgeA] }],
         ['spec-b', { tasks: [b1], edges: [] }],
       ])
       const { client, calls } = recordingClient({})
       const seen: string[] = []
-      vi.spyOn(client.tasks, 'graph').mockImplementation(((q: { source: { slug: string } }) => {
+      vi.spyOn(client.tasks, 'graph').mockImplementation(((q: {
+        source: { slug: string }
+      }) => {
         seen.push(q.source.slug)
-        return Promise.resolve(bySlug.get(q.source.slug) ?? { tasks: [], edges: [] })
+        return Promise.resolve(
+          bySlug.get(q.source.slug) ?? { tasks: [], edges: [] },
+        )
       }) as never)
       const out = await fetchTasksTabData(client, {
         projectId: 'p-1',
@@ -213,7 +256,13 @@ describe('fetchTasksTabData（唯一装载面——查询参透传）', () => {
 
   it('任一通道 typed error → 归一错误（RpcClientError → rpcUiState 映射）', async () => {
     const { client } = recordingClient({
-      list: () => Promise.reject(new RpcClientError({ code: 'ERR_WORKSPACE_DB_UNAVAILABLE', message: '库不可用' })),
+      list: () =>
+        Promise.reject(
+          new RpcClientError({
+            code: 'ERR_WORKSPACE_DB_UNAVAILABLE',
+            message: '库不可用',
+          }),
+        ),
     })
     const out = await fetchTasksTabData(client, {
       projectId: 'p-1',
@@ -231,7 +280,9 @@ describe('fetchTasksTabData（唯一装载面——查询参透传）', () => {
   })
 
   it('非 typed 传输错误 → 错误条三态', async () => {
-    const { client } = recordingClient({ stats: () => Promise.reject(new Error('传输断开')) })
+    const { client } = recordingClient({
+      stats: () => Promise.reject(new Error('传输断开')),
+    })
     const out = await fetchTasksTabData(client, {
       projectId: 'p-1',
       source: { kind: 'feature', slug: 'f' },
@@ -258,15 +309,35 @@ describe('装载态落点（纯函数——hook 消费形）', () => {
   })
 
   it('tasksTabLoadKey：容器/视图/过滤/搜索/排序/nonce 全入键（容器键 = slug）', () => {
-    const base = { projectId: 'p-1', source: { kind: 'feature' as const, slug: 'f' }, view: 'list' as const, statusFilter: [], search: '', sort: 'active' as const, nonce: 0 }
+    const base = {
+      projectId: 'p-1',
+      source: { kind: 'feature' as const, slug: 'f' },
+      view: 'list' as const,
+      statusFilter: [],
+      search: '',
+      sort: 'active' as const,
+      nonce: 0,
+    }
     expect(tasksTabLoadKey(base)).toBe('p-1#f#list#||active#0')
-    expect(tasksTabLoadKey({ ...base, statusFilter: ['completed', 'blocked'] })).toBe('p-1#f#list#completed,blocked||active#0')
-    expect(tasksTabLoadKey({ ...base, view: 'dag' })).not.toBe(tasksTabLoadKey(base))
-    expect(tasksTabLoadKey({ ...base, search: 'fix' })).not.toBe(tasksTabLoadKey(base))
-    expect(tasksTabLoadKey({ ...base, nonce: 1 })).not.toBe(tasksTabLoadKey(base))
+    expect(
+      tasksTabLoadKey({ ...base, statusFilter: ['completed', 'blocked'] }),
+    ).toBe('p-1#f#list#completed,blocked||active#0')
+    expect(tasksTabLoadKey({ ...base, view: 'dag' })).not.toBe(
+      tasksTabLoadKey(base),
+    )
+    expect(tasksTabLoadKey({ ...base, search: 'fix' })).not.toBe(
+      tasksTabLoadKey(base),
+    )
+    expect(tasksTabLoadKey({ ...base, nonce: 1 })).not.toBe(
+      tasksTabLoadKey(base),
+    )
     // 同 slug 双轨（成链降级）键可辨——AC5 容器参数路由
-    expect(tasksTabLoadKey({ ...base, source: { kind: 'proposal', slug: 'f' } })).toBe(tasksTabLoadKey(base)) // kind 不入键
-    expect(tasksTabLoadKey({ ...base, source: undefined })).not.toBe(tasksTabLoadKey(base)) // 全部容器作用域可辨
+    expect(
+      tasksTabLoadKey({ ...base, source: { kind: 'proposal', slug: 'f' } }),
+    ).toBe(tasksTabLoadKey(base)) // kind 不入键
+    expect(tasksTabLoadKey({ ...base, source: undefined })).not.toBe(
+      tasksTabLoadKey(base),
+    ) // 全部容器作用域可辨
   })
 
   it('pendingTasksTab：清场（容器切换）= 归零骨架；否则旧内容 + busy', () => {
@@ -286,17 +357,40 @@ describe('装载态落点（纯函数——hook 消费形）', () => {
   })
 
   it('applyTasksTabFetch：error 保留旧内容 + 错误条（重取失败不掏空）', () => {
-    const ready = applyTasksTabFetch(initialTasksTabLoadState(), { ok: true, cards: CARDS, stats: STATS, graph: undefined })
-    const errored = applyTasksTabFetch(ready, { ok: false, error: { message: 'x', uiState: 'error-bar' } })
+    const ready = applyTasksTabFetch(initialTasksTabLoadState(), {
+      ok: true,
+      cards: CARDS,
+      stats: STATS,
+      graph: undefined,
+    })
+    const errored = applyTasksTabFetch(ready, {
+      ok: false,
+      error: { message: 'x', uiState: 'error-bar' },
+    })
     expect(errored.phase).toBe('ready') // 旧内容在场相位保持
     expect(errored.cards).toEqual(CARDS)
     expect(errored.error?.message).toBe('x')
-    const noContent = applyTasksTabFetch(initialTasksTabLoadState(), { ok: false, error: { message: 'x', uiState: 'error-bar' } })
+    const noContent = applyTasksTabFetch(initialTasksTabLoadState(), {
+      ok: false,
+      error: { message: 'x', uiState: 'error-bar' },
+    })
     expect(noContent.phase).toBe('error')
   })
 
   it('applyTasksTabFetch：成功落位（graph 仅 DAG 视图非缺省）', () => {
-    const out = applyTasksTabFetch(initialTasksTabLoadState(), { ok: true, cards: CARDS, stats: STATS, graph: GRAPH })
-    expect(out).toEqual({ phase: 'ready', cards: CARDS, graph: GRAPH, stats: STATS, busy: false, error: undefined })
+    const out = applyTasksTabFetch(initialTasksTabLoadState(), {
+      ok: true,
+      cards: CARDS,
+      stats: STATS,
+      graph: GRAPH,
+    })
+    expect(out).toEqual({
+      phase: 'ready',
+      cards: CARDS,
+      graph: GRAPH,
+      stats: STATS,
+      busy: false,
+      error: undefined,
+    })
   })
 })

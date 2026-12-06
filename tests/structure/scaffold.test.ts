@@ -12,8 +12,10 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const readJson = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
 /** 全量 lint 链单进程编排（scripts/lint-all.mjs）——步骤在场以步骤名为锚 */
-const lintChainHas = (step: string): boolean => read('scripts/lint-all.mjs').includes(`name: '${step}`)
-const rel = (p: string) => relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
+const lintChainHas = (step: string): boolean =>
+  read('scripts/lint-all.mjs').includes(`name: '${step}`)
+const rel = (p: string) =>
+  relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
 
 describe('AC1 workspace 工件与 references 拓扑', () => {
   it('pnpm-workspace.yaml 收敛 lib/* 与 plugins/*（apps/*、packages/* 退役——host-and-packages-retirement 1.3）', () => {
@@ -24,16 +26,16 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
     expect(yaml).not.toMatch(/^\s*-\s+packages(\/plugins)?\/\*\s*$/m)
   })
 
-  const artifacts = [
-    ['plugins/knowledge', '@dsh-forge/knowledge'],
-  ] as const
+  const artifacts = [['plugins/knowledge', '@dsh-forge/knowledge']] as const
 
   it.each(artifacts)('%s 包名 %s 就位', (dir, name) => {
     expect(readJson(join(dir, 'package.json')).name).toBe(name)
   })
 
   it('根 solution tsconfig references 工件拓扑（tsc -b 全拓扑入口；apps/*、packages/* 退役出拓扑——host-and-packages-retirement 1.3；md-mermaid/input-history/expert-squad/quote-reference/mobile-bridge 先后入 packages/plugins/ 子居所，super-composer 迁根级 plugins/ 三目录制；1.17 批二 git-worktree 旧包退役；M1 阶段B plugin-forge[-spec] 旧包退役出拓扑）', () => {
-    const refs = ((readJson('tsconfig.json').references ?? []) as { path: string }[]).map((r) => rel(r.path))
+    const refs = (
+      (readJson('tsconfig.json').references ?? []) as { path: string }[]
+    ).map((r) => rel(r.path))
     expect([...refs].sort()).toEqual(
       [
         // lib 公共包群（plugin-project 1.2 建位 + 1.6 path 归并到位）
@@ -71,7 +73,10 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
     // knowledge-stage1 1.8：core 知识域退役——过渡型 plugins/knowledge 引用随迁收口
     // knowledge 迁移批1.3：root 级 plugins/knowledge 三目录制——references 增 client 面
     // （tsconfig.client.json，exports["./client"] 类型链）
-    ['plugins/knowledge', ['plugins/knowledge/tsconfig.client.json', 'lib/api']],
+    [
+      'plugins/knowledge',
+      ['plugins/knowledge/tsconfig.client.json', 'lib/api'],
+    ],
     // apps/*、packages/* 退役（host-and-packages-retirement 1.3）——core/host/web 工件拓扑断言随迁出表
   ] as const)('%s references 拓扑 = %j（composite 联通）', (dir, expected) => {
     const ts = readJson(join(dir, 'tsconfig.json')) as {
@@ -86,7 +91,10 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 
   it('tsconfig.base.json 严格模式（strict 家族）', () => {
-    const base = readJson('tsconfig.base.json').compilerOptions as Record<string, unknown>
+    const base = readJson('tsconfig.base.json').compilerOptions as Record<
+      string,
+      unknown
+    >
     expect(base.strict).toBe(true)
     expect(base.noUncheckedIndexedAccess).toBe(true)
     expect(base.verbatimModuleSyntax).toBe(true)
@@ -127,17 +135,23 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     // 规则本体：非 lib- 前缀的 @dsh-forge/* 即违规（白名单只放 lib-*）
     expect(imp).toMatch(/\(\?!lib-\)/)
     // 基线已清账退役：基线文件与加载段不复存在
-    expect(existsSync(join(ROOT, 'lints/lint-imports.plugins-baseline.json'))).toBe(false)
+    expect(
+      existsSync(join(ROOT, 'lints/lint-imports.plugins-baseline.json')),
+    ).toBe(false)
     expect(imp).not.toContain('plugins-baseline.json')
     expect(imp).not.toContain('待清账')
     // lib-api 裸根禁令：plugins/* 只许 @dsh-forge/lib-api/<域>，裸根即违规；其它 lib-* 裸根不限
     expect(imp).toContain('lib-api 裸根')
     expect(imp).toMatch(/lib-api\['"\]/)
     // 零空白形态也拦截：from 分支收紧为 from\s*（判例 bug 44d09edd——`from'@dsh-forge/lib-api'` 曾绕过）
-    expect(imp).toMatch(/from\\s\*\|import\\s\*\\\(\\s\*\|require\\s\*\\\(\\s\*\)\['"\]@dsh-forge\\\/lib-api/)
+    expect(imp).toMatch(
+      /from\\s\*\|import\\s\*\\\(\\s\*\|require\\s\*\\\(\\s\*\)\['"\]@dsh-forge\\\/lib-api/,
+    )
     // plugins/* 单独枚举（host/ui/shared/src 四目录；1.8 起不走 SCAN 表——packages/core watch 面随 1.15 退役，plugins 枚举为唯一扫描面）
     expect(imp).toContain('walkPluginsSources')
-    expect(imp).toMatch(/PLUGINS_SUBDIRS\s*=\s*\['host',\s*'ui',\s*'shared',\s*'src'\]/)
+    expect(imp).toMatch(
+      /PLUGINS_SUBDIRS\s*=\s*\['host',\s*'ui',\s*'shared',\s*'src'\]/,
+    )
     // 负样例自证在场（lint-selftest FIXTURES 含 plugins 铁律与 lib-api 裸根负样例）
     const selftest = read('lints/lint-selftest.mjs')
     expect(selftest).toContain('plugins 只依赖 lib')
@@ -148,11 +162,17 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     const baseline = join(ROOT, 'lints/lint-tool-schema.baseline.json')
     // 缩空即删（AGENTS §1.11）：基线文件缺席 = 已清账，合法终态
     if (!existsSync(baseline)) return
-    const files = JSON.parse(readFileSync(baseline, 'utf8')).files as Record<string, number>
+    const files = JSON.parse(readFileSync(baseline, 'utf8')).files as Record<
+      string,
+      number
+    >
     expect(typeof files).toBe('object')
     expect(Array.isArray(files)).toBe(false)
-    for (const rel of Object.keys(files)) expect(existsSync(join(ROOT, rel))).toBe(true)
-    expect(Object.keys(files)).not.toContain('plugins/markdown-kit/host/tools/validate-mermaid.ts')
+    for (const rel of Object.keys(files))
+      expect(existsSync(join(ROOT, rel))).toBe(true)
+    expect(Object.keys(files)).not.toContain(
+      'plugins/markdown-kit/host/tools/validate-mermaid.ts',
+    )
   })
 
   it('负样例自证脚本就位（种植 → 拦截断言 → 清理）且入 G0（lint:tokens 随 apps/web 退役归 1.8——1.7 出表）', () => {
@@ -176,8 +196,6 @@ describe('AC5 G0–G2 门脚本与测试基座', () => {
   it('vitest 基座就位（Playwright 壳池配置与 canary 随壳退役归 1.5——1.7 出表）', () => {
     expect(existsSync(join(ROOT, 'vitest.config.ts'))).toBe(true)
   })
-
-
 })
 
 describe('Hard Rule 2 子模块占位（按设计定位标注建立；apps/* 占位随壳退役出表——1.7）', () => {

@@ -30,8 +30,14 @@
 // apply 期零读取；cb 内缺席 = 不注册（官方 WorkspacePicker 保持）。
 import { ForgeHeroWorkspacePicker } from './worktree-picker/hero-workspace-picker.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
-import { waitForWorkspacePresent, type OpenSessionWaitOptions } from './open-session.js'
-import type { LedgerWorkspacesSnapshot, SnapshotSource } from './workspaces-snapshot/types.js'
+import {
+  waitForWorkspacePresent,
+  type OpenSessionWaitOptions,
+} from './open-session.js'
+import type {
+  LedgerWorkspacesSnapshot,
+  SnapshotSource,
+} from './workspaces-snapshot/types.js'
 
 /** 洞名：官方新会话 hero 工作区选择/切换控件（single/root——audit §5 单源字面量） */
 export const HERO_WORKSPACE_SLOT = 'conversation.hero.workspace'
@@ -58,7 +64,10 @@ type OfficialOpenWorkspace = (
 
 /** 会话输入 shell 窄面（conversation.input.for 产物——草读写） */
 interface DraftShellFace {
-  readonly snapshot: { readonly draft: string; readonly attachmentIds?: readonly unknown[] }
+  readonly snapshot: {
+    readonly draft: string
+    readonly attachmentIds?: readonly unknown[]
+  }
   setDraft(text: string): void
 }
 
@@ -73,14 +82,18 @@ function resolveDraftShellFace(
   sessions: unknown,
   sessionId: string,
 ): DraftShellFace | undefined {
-  const binding = (sessions as { binding?: (id: string) => unknown } | undefined)?.binding?.(sessionId)
+  const binding = (
+    sessions as { binding?: (id: string) => unknown } | undefined
+  )?.binding?.(sessionId)
   const actx = (binding as Record<string, unknown> | undefined)?.['ctx']
   if (actx === undefined) return undefined
   const input = ((): { for?: (actx: unknown) => unknown } | undefined => {
     try {
-      return (ctx.reflect?.get('conversation', false) as { input?: unknown } | undefined)?.input as
-        | { for?: (actx: unknown) => unknown }
-        | undefined
+      return (
+        ctx.reflect?.get('conversation', false) as
+          | { input?: unknown }
+          | undefined
+      )?.input as { for?: (actx: unknown) => unknown } | undefined
     } catch {
       return undefined
     }
@@ -88,7 +101,9 @@ function resolveDraftShellFace(
   const shell = input?.for?.(actx)
   const record = shell as Record<string, unknown> | undefined
   if (record === undefined || record === null) return undefined
-  const snapshot = record['snapshot'] as { draft?: unknown; attachmentIds?: unknown } | undefined
+  const snapshot = record['snapshot'] as
+    | { draft?: unknown; attachmentIds?: unknown }
+    | undefined
   const setDraft = record['setDraft']
   const attachmentIds = snapshot?.['attachmentIds']
   if (
@@ -145,13 +160,23 @@ function officialOpenWorkspaceFaceOf(options: {
               nextShell.setDraft(draft)
               fromShell.setDraft('')
             } catch (cause: unknown) {
-              warn(`[dsh-forge/project] worktree 切换草稿迁移失败（fail-soft——不阻切换）：${String(cause)}`)
+              warn(
+                `[dsh-forge/project] worktree 切换草稿迁移失败（fail-soft——不阻切换）：${String(cause)}`,
+              )
             }
           }
-    await waitForWorkspacePresent(options.workspacesList, workspaceId, options.wait)
-    return options.open(workspaceId, beforeOpen).catch((cause: unknown): void => {
-      warn(`[dsh-forge/project] openWorkspace 失败（fail-soft）：${String(cause)}`)
-    })
+    await waitForWorkspacePresent(
+      options.workspacesList,
+      workspaceId,
+      options.wait,
+    )
+    return options
+      .open(workspaceId, beforeOpen)
+      .catch((cause: unknown): void => {
+        warn(
+          `[dsh-forge/project] openWorkspace 失败（fail-soft）：${String(cause)}`,
+        )
+      })
   }
 }
 
@@ -162,10 +187,15 @@ function officialOpenWorkspaceFaceOf(options: {
  * registerKeyedSection 落座（priority -100 影子；inject = workspaces 快照源 +
  * openWorkspace 官方面）。返回值 = 声明缝诊断（随插件 fiber 级联撤销）。
  */
-export function registerHeroPickerFace(ctx: HeroPickerFaceCtx, slots: SectionSlotsFace): HeroPickerFaceDiagnostics {
+export function registerHeroPickerFace(
+  ctx: HeroPickerFaceCtx,
+  slots: SectionSlotsFace,
+): HeroPickerFaceDiagnostics {
   const registered: string[] = []
   if (typeof slots.inject !== 'function') {
-    throw new Error('ctx.slots.inject absent——conversation.hero.workspace 不注册（官方 WorkspacePicker 保持）')
+    throw new Error(
+      'ctx.slots.inject absent——conversation.hero.workspace 不注册（官方 WorkspacePicker 保持）',
+    )
   }
   slots.inject(HERO_WORKSPACE_SLOT, () => {
     // 声明缝 cb（槽声明在场/入座时点——官方服务已入座）：现查不缓存（AGENTS 1.6）。
@@ -173,7 +203,9 @@ export function registerHeroPickerFace(ctx: HeroPickerFaceCtx, slots: SectionSlo
       | { list?: SnapshotSource<LedgerWorkspacesSnapshot> }
       | undefined
     const uiWorkspace = ctx.get('uiWorkspace') as
-      | ({ openWorkspace?: OfficialOpenWorkspace } & { mainReference?: { sessionId?: unknown } })
+      | ({ openWorkspace?: OfficialOpenWorkspace } & {
+          mainReference?: { sessionId?: unknown }
+        })
       | undefined
     const sessions = ctx.get('sessions') as unknown
     if (
@@ -182,11 +214,15 @@ export function registerHeroPickerFace(ctx: HeroPickerFaceCtx, slots: SectionSlo
       typeof workspaces.list?.subscribe !== 'function' ||
       typeof uiWorkspace?.openWorkspace !== 'function'
     ) {
-      console.warn('[dsh-forge/project] workspaces/uiWorkspace absent at slot seating——conversation.hero.workspace 不注册（官方 WorkspacePicker 保持）')
+      console.warn(
+        '[dsh-forge/project] workspaces/uiWorkspace absent at slot seating——conversation.hero.workspace 不注册（官方 WorkspacePicker 保持）',
+      )
       return undefined
     }
     const list = workspaces.list
-    const open = uiWorkspace.openWorkspace.bind(uiWorkspace) as OfficialOpenWorkspace
+    const open = uiWorkspace.openWorkspace.bind(
+      uiWorkspace,
+    ) as OfficialOpenWorkspace
     const openWorkspace = officialOpenWorkspaceFaceOf({
       open,
       workspacesList: list,
@@ -194,7 +230,8 @@ export function registerHeroPickerFace(ctx: HeroPickerFaceCtx, slots: SectionSlo
         const sessionId = uiWorkspace?.mainReference?.sessionId
         return typeof sessionId === 'string' ? sessionId : undefined
       },
-      resolveShell: (sessionId: string) => resolveDraftShellFace(ctx, sessions, sessionId),
+      resolveShell: (sessionId: string) =>
+        resolveDraftShellFace(ctx, sessions, sessionId),
     })
     const dispose = registerKeyedSection(slots, {
       slot: HERO_WORKSPACE_SLOT,

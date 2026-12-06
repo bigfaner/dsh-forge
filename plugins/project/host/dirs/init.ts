@@ -51,8 +51,12 @@ export interface ForgeDirsCommandDeps {
 }
 
 /** 声明集现查（init/audit/查询同一拉取——每次现算不缓存） */
-export function declaredDeclarationsOf(deps: ForgeDirsCommandDeps): readonly import('@dsh-forge/lib-path').ForgeDirDeclaration[] {
-  return mergeDeclarations(collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDiag))
+export function declaredDeclarationsOf(
+  deps: ForgeDirsCommandDeps,
+): readonly import('@dsh-forge/lib-path').ForgeDirDeclaration[] {
+  return mergeDeclarations(
+    collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDiag),
+  )
 }
 
 /** 分区内 git 外判定：docs 文档树可提交（.md 台账类按 AGENTS 5.2 属文档），其余分区 git 外 */
@@ -62,8 +66,12 @@ function isGitExternalPartition(partition: string): boolean {
 }
 
 /** gitignore 忽略条目派生（键表分区单源——git 外分区才设条目） */
-export function gitignoreEntriesOf(partitions: readonly string[]): readonly string[] {
-  return partitions.filter(isGitExternalPartition).map((partition) => `${partition}/`)
+export function gitignoreEntriesOf(
+  partitions: readonly string[],
+): readonly string[] {
+  return partitions
+    .filter(isGitExternalPartition)
+    .map((partition) => `${partition}/`)
 }
 
 /** gitignore 追加段注释（标注来源——人工可辨归属） */
@@ -86,7 +94,10 @@ function gitignoreKey(line: string): string {
 }
 
 /** 求缺失条目：仅与既有生效条目判重（注释行/空行不参与——注释里的路径不算已有） */
-export function missingGitignoreEntries(existingContent: string, entries: readonly string[]): string[] {
+export function missingGitignoreEntries(
+  existingContent: string,
+  entries: readonly string[],
+): string[] {
   const present = new Set(
     existingContent
       .split(/\r?\n/)
@@ -97,16 +108,28 @@ export function missingGitignoreEntries(existingContent: string, entries: readon
 }
 
 /** handler（DirCommandDefinition.handler 形状——UI command plane 直执行，零模型消息） */
-export function createForgeDirInitHandler(deps: ForgeDirsCommandDeps = {}): (invocation: DirCommandInvocation) => Promise<DirCommandResult> {
-  return async (invocation: DirCommandInvocation): Promise<DirCommandResult> => {
+export function createForgeDirInitHandler(
+  deps: ForgeDirsCommandDeps = {},
+): (invocation: DirCommandInvocation) => Promise<DirCommandResult> {
+  return async (
+    invocation: DirCommandInvocation,
+  ): Promise<DirCommandResult> => {
     // 工作区根 = 敲指令会话的工作目录（header.cwd 正读位；顶层 cwd 兼容位——faces 同径）
-    const root = invocation.agent.session.header?.cwd ?? invocation.agent.session.cwd
+    const root =
+      invocation.agent.session.header?.cwd ?? invocation.agent.session.cwd
     if (root === undefined || root.trim() === '') {
-      return { kind: 'error', text: '无法解析会话工作区根（header.cwd 缺席），目录初始化未执行' }
+      return {
+        kind: 'error',
+        text: '无法解析会话工作区根（header.cwd 缺席），目录初始化未执行',
+      }
     }
 
     // ① 分区目录初始化（键表派生单源——已存在跳过，幂等）
-    const partitions = workspacePartitionsOf(root, declaredDeclarationsOf(deps), deps.onDiag)
+    const partitions = workspacePartitionsOf(
+      root,
+      declaredDeclarationsOf(deps),
+      deps.onDiag,
+    )
     const created: string[] = []
     for (const partition of partitions) {
       const target = join(root, ...partition.split('/'))
@@ -121,11 +144,16 @@ export function createForgeDirInitHandler(deps: ForgeDirsCommandDeps = {}): (inv
     const appended: string[] = []
     const gitignorePath = join(root, '.gitignore')
     if (existsSync(join(root, '.git'))) {
-      const existing = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : ''
+      const existing = existsSync(gitignorePath)
+        ? readFileSync(gitignorePath, 'utf8')
+        : ''
       const missing = missingGitignoreEntries(existing, gitignoreEntries)
       if (missing.length > 0) {
         const section = ['', GITIGNORE_SECTION_HEADER, ...missing].join('\n')
-        const next = existing.endsWith('\n') || existing === '' ? `${existing}${section}\n` : `${existing}\n${section}\n`
+        const next =
+          existing.endsWith('\n') || existing === ''
+            ? `${existing}${section}\n`
+            : `${existing}\n${section}\n`
         writeFileSync(gitignorePath, next, 'utf8')
         appended.push(...missing)
       }
@@ -136,8 +164,13 @@ export function createForgeDirInitHandler(deps: ForgeDirsCommandDeps = {}): (inv
       return { kind: 'success', text: '工作区产物目录已按存储地图就绪，零变更' }
     }
     const parts: string[] = []
-    if (created.length > 0) parts.push(`新建目录 ${created.length} 个：${created.join(' ')}`)
-    if (appended.length > 0) parts.push(`.gitignore 追加 ${appended.length} 条：${appended.join(' ')}`)
-    return { kind: 'success', text: `forge 目录初始化完成——${parts.join('；')}` }
+    if (created.length > 0)
+      parts.push(`新建目录 ${created.length} 个：${created.join(' ')}`)
+    if (appended.length > 0)
+      parts.push(`.gitignore 追加 ${appended.length} 条：${appended.join(' ')}`)
+    return {
+      kind: 'success',
+      text: `forge 目录初始化完成——${parts.join('；')}`,
+    }
   }
 }

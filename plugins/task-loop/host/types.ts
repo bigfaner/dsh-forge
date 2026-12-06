@@ -3,7 +3,11 @@
 // （exports['./types']；根出口 '.' 不在 PUBLIC_REMOTE_TYPE_ROOTS 白名单）。
 // 本文件仅类型再导出零实现（生成器 staging 以 ./src/types.ts 为取材面，tsc 门
 // emitDeclarationOnly 产 dist/host/types.d.ts）。
-export type { Result, Envelope, RemoteMethodError } from "@dsh-forge/lib-util/result";
+export type {
+  Result,
+  Envelope,
+  RemoteMethodError,
+} from '@dsh-forge/lib-util/result'
 export type {
   AcProgress,
   TaskBoardDto,
@@ -22,8 +26,8 @@ export type {
   TasksRemoteStatsQuery,
   TasksRemoteTransitionInput,
   TasksRemoteValidateInput,
-} from "./assembly/typert-remotes.js";
-export type { AcSettlementsAggregate } from "./domain/tasks/ac-match.js";
+} from './assembly/typert-remotes.js'
+export type { AcSettlementsAggregate } from './domain/tasks/ac-match.js'
 export type {
   ListTasksQuery,
   TaskGraph,
@@ -33,12 +37,19 @@ export type {
   TaskSettlementsQuery,
   TaskStats,
   TaskStatsQuery,
-} from "./domain/tasks/list.js";
-export type { TaskDetail, TaskDetailQuery, TaskDocRef } from "./domain/tasks/detail.js";
-export type { QueryTaskResult } from "./domain/tasks/query.js";
-export type { SessionLinksQuery } from "./domain/tasks/session-links.js";
-export type { TransitionTaskInput } from "./domain/tasks/transition.js";
-export type { ValidateContainerTasksInput, ValidateReport } from "./domain/tasks/validate.js";
+} from './domain/tasks/list.js'
+export type {
+  TaskDetail,
+  TaskDetailQuery,
+  TaskDocRef,
+} from './domain/tasks/detail.js'
+export type { QueryTaskResult } from './domain/tasks/query.js'
+export type { SessionLinksQuery } from './domain/tasks/session-links.js'
+export type { TransitionTaskInput } from './domain/tasks/transition.js'
+export type {
+  ValidateContainerTasksInput,
+  ValidateReport,
+} from './domain/tasks/validate.js'
 export type {
   ContainerRef,
   SessionTaskLinkCard,
@@ -56,4 +67,4 @@ export type {
   TaskSnapshot,
   TaskStatus,
   TaskType,
-} from "./domain/tasks/types.js";
+} from './domain/tasks/types.js'

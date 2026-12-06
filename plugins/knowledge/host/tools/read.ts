@@ -8,7 +8,11 @@
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——id 不得为空/空白串（作者方言无 minLength）。
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeReadQuery } from '../service/types.js'
 import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
@@ -19,7 +23,8 @@ const READ_PARAMETERS = {
   id: {
     type: 'string',
     required: true,
-    description: 'The entry id (slug) from a knowledge_search hit (frontmatterId).',
+    description:
+      'The entry id (slug) from a knowledge_search hit (frontmatterId).',
   },
 } as const
 
@@ -35,7 +40,10 @@ const READ_OUTPUT_SCHEMA = {
     title: { type: 'string' },
     status: { type: 'string' },
     versionTs: { type: 'string' },
-    body: { type: 'string', description: 'Full markdown document (byte-equal with the on-disk file).' },
+    body: {
+      type: 'string',
+      description: 'Full markdown document (byte-equal with the on-disk file).',
+    },
     message: { type: 'string' },
   },
 } as const
@@ -43,7 +51,10 @@ const READ_OUTPUT_SCHEMA = {
 type ReadToolValue = InferValue<typeof READ_OUTPUT_SCHEMA>
 
 /** 回执 → 模型可见文本（read：全文；denied：通用拒读文案——不露存在性） */
-function renderRead(_args: ReadToolArgs, value: ReadToolValue): { type: 'text'; text: string }[] {
+function renderRead(
+  _args: ReadToolArgs,
+  value: ReadToolValue,
+): { type: 'text'; text: string }[] {
   if (value.outcome === 'read') {
     return [
       {
@@ -58,7 +69,9 @@ function renderRead(_args: ReadToolArgs, value: ReadToolValue): { type: 'text'; 
 /** 空串拒绝（方言外约束——作者方言无 minLength；同迁前 parse 口径） */
 function checkIdNonEmpty(args: ReadToolArgs): void {
   if (args.id.trim() === '') {
-    throw new Error('knowledge_read: id must be a non-empty string (the entry id from knowledge_search hits)')
+    throw new Error(
+      'knowledge_read: id must be a non-empty string (the entry id from knowledge_search hits)',
+    )
   }
 }
 
@@ -75,7 +88,10 @@ export function createReadTool(deps: KnowledgeToolDeps) {
         return renderRead(args, value)
       },
     },
-    async execute(args: ReadToolArgs, exec: ToolExecFace): Promise<ReadToolValue> {
+    async execute(
+      args: ReadToolArgs,
+      exec: ToolExecFace,
+    ): Promise<ReadToolValue> {
       checkIdNonEmpty(args)
       // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点）
       const session = sessionContextOf(exec, deps.emit)
@@ -87,7 +103,9 @@ export function createReadTool(deps: KnowledgeToolDeps) {
         sessionId: session.sessionId,
         id: args.id,
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
-        ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
+        ...(session.triggerText !== undefined
+          ? { triggerText: session.triggerText }
+          : {}),
       }
       return deps.knowledge.read(q)
     },

@@ -12,7 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../../plugins/knowledge/host/storage/index.js'
 import type { KnowledgeRegistry } from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
@@ -34,7 +37,19 @@ interface EntryFile {
 }
 
 function entryText(f: EntryFile): string {
-  return ['---', `id: ${f.id}`, `title: ${f.title}`, `status: ${f.status}`, `summary: ${f.summary}`, 'keywords: [recallscope]', "version_ts: '2026-01-01T00:00:00.000Z'", '---', '', '正文。', ''].join('\n')
+  return [
+    '---',
+    `id: ${f.id}`,
+    `title: ${f.title}`,
+    `status: ${f.status}`,
+    `summary: ${f.summary}`,
+    'keywords: [recallscope]',
+    "version_ts: '2026-01-01T00:00:00.000Z'",
+    '---',
+    '',
+    '正文。',
+    '',
+  ].join('\n')
 }
 
 function putEntries(knowledgeDir: string, files: readonly EntryFile[]): void {
@@ -46,13 +61,48 @@ function putEntries(knowledgeDir: string, files: readonly EntryFile[]): void {
 }
 
 const PROJECT_ENTRIES: readonly EntryFile[] = [
-  { domain: 'proj', file: 'p1.md', id: 'g1-proj-shared', title: 'sharedword 部署规范', summary: 'sharedword 项目部署流程', status: 'confirmed' },
-  { domain: 'proj', file: 'p2.md', id: 'g1-proj-solo', title: '项目独有条目', summary: 'projonly 仅项目库可见', status: 'confirmed' },
-  { domain: 'proj', file: 'p3.md', id: 'g1-proj-draft', title: '项目草稿条目', summary: 'draftonly 未审核草稿 sharedword', status: 'unconfirmed' },
+  {
+    domain: 'proj',
+    file: 'p1.md',
+    id: 'g1-proj-shared',
+    title: 'sharedword 部署规范',
+    summary: 'sharedword 项目部署流程',
+    status: 'confirmed',
+  },
+  {
+    domain: 'proj',
+    file: 'p2.md',
+    id: 'g1-proj-solo',
+    title: '项目独有条目',
+    summary: 'projonly 仅项目库可见',
+    status: 'confirmed',
+  },
+  {
+    domain: 'proj',
+    file: 'p3.md',
+    id: 'g1-proj-draft',
+    title: '项目草稿条目',
+    summary: 'draftonly 未审核草稿 sharedword',
+    status: 'unconfirmed',
+  },
 ]
 const GLOBAL_ENTRIES: readonly EntryFile[] = [
-  { domain: 'common', file: 'c1.md', id: 'g1-glob-shared', title: 'sharedword 新手指引', summary: 'sharedword 跨项目通用知识', status: 'confirmed' },
-  { domain: 'common', file: 'c2.md', id: 'g1-glob-draft', title: '全局草稿条目', summary: 'globaldraft 未审核全局草稿', status: 'unconfirmed' },
+  {
+    domain: 'common',
+    file: 'c1.md',
+    id: 'g1-glob-shared',
+    title: 'sharedword 新手指引',
+    summary: 'sharedword 跨项目通用知识',
+    status: 'confirmed',
+  },
+  {
+    domain: 'common',
+    file: 'c2.md',
+    id: 'g1-glob-draft',
+    title: '全局草稿条目',
+    summary: 'globaldraft 未审核全局草稿',
+    status: 'unconfirmed',
+  },
 ]
 
 interface World {
@@ -82,13 +132,27 @@ beforeAll(() => {
   const projectId = 'p-g1'
   registry.upsert(projectWs, projectDir, projectId)
   registry.registerGlobalIfAbsent(globalDir, (p) => events.push(p))
-  const service = createKnowledgeService({ db, resolveWsPath: (id) => (id === projectId ? projectWs : undefined), emit: (p) => events.push(p) })
-  Object.assign(world, { db, service, registry, projectId, projectDir, globalDir, projectWs, events })
+  const service = createKnowledgeService({
+    db,
+    resolveWsPath: (id) => (id === projectId ? projectWs : undefined),
+    emit: (p) => events.push(p),
+  })
+  Object.assign(world, {
+    db,
+    service,
+    registry,
+    projectId,
+    projectDir,
+    globalDir,
+    projectWs,
+    events,
+  })
 })
 
 afterAll(() => {
   world.db?.close()
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const r of roots.splice(0))
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 // ── J1-CT-01 全域并集检索与命中行 scope 派生（S2/S7 + INV-1/INV-4） ──
@@ -96,7 +160,12 @@ afterAll(() => {
 describe('J1-CT-01 全域并集检索与 scope 派生（O-成功/O-单库/准入对照）', () => {
   it('O-成功：两库条目同集命中且 scope 与 registry 归属一一相符（INV-1/INV-4）；准入对照：同 id 无 confirmed 版的 unconfirmed 条目 0.6 进命中（WG-13 O2 跨锚）', async () => {
     await world.service.rebuildIndex(world.projectId)
-    const hits = await world.service.search({ projectId: world.projectId, text: 'sharedword', sessionId: SESSION, callId: 'g1-call-1' })
+    const hits = await world.service.search({
+      projectId: world.projectId,
+      text: 'sharedword',
+      sessionId: SESSION,
+      callId: 'g1-call-1',
+    })
     const ids = hits.map((h) => h.frontmatterId)
     // O-成功（INV-1 检索恒全域）：项目库与全局库条目在同一结果集均命中（零按库收窄参数）
     expect(ids).toContain('g1-proj-shared')
@@ -107,8 +176,13 @@ describe('J1-CT-01 全域并集检索与 scope 派生（O-成功/O-单库/准入
     const draft = hits.find((h) => h.frontmatterId === 'g1-proj-draft')
     expect(draft?.effectiveRank).toBe(0.6)
     // scope 派生（S7）：sessionRecall 命中行 scope 与条目 registry 归属一一相符（INV-4）
-    const groups = await world.service.sessionRecall({ projectId: world.projectId, sessionId: SESSION })
-    const hitScope = new Map(groups.flatMap((g) => g.hits).map((h) => [h.frontmatterId, h.scope]))
+    const groups = await world.service.sessionRecall({
+      projectId: world.projectId,
+      sessionId: SESSION,
+    })
+    const hitScope = new Map(
+      groups.flatMap((g) => g.hits).map((h) => [h.frontmatterId, h.scope]),
+    )
     expect(hitScope.get('g1-proj-shared')).toBe('project')
     expect(hitScope.get('g1-glob-shared')).toBe('global')
   })
@@ -120,10 +194,20 @@ describe('J1-CT-01 全域并集检索与 scope 派生（O-成功/O-单库/准入
   it.skip('J1-CT-01 O4：unconfirmed 条目（含全局库）不进检索命中（锚分叉——契约 O4 与 stage③ 准入语义相逆，上报 fix/disc 后由 test-run 复核）', () => {})
 
   it('O-单库命中：query 仅命中项目库 → 命中行 scope 单一（golden 单源可比对照）', async () => {
-    const hits = await world.service.search({ projectId: world.projectId, text: 'projonly', sessionId: SESSION, callId: 'g1-call-2' })
+    const hits = await world.service.search({
+      projectId: world.projectId,
+      text: 'projonly',
+      sessionId: SESSION,
+      callId: 'g1-call-2',
+    })
     expect(hits.map((h) => h.frontmatterId)).toEqual(['g1-proj-solo'])
-    const groups = await world.service.sessionRecall({ projectId: world.projectId, sessionId: SESSION })
-    const solo = groups.flatMap((g) => g.hits).filter((h) => h.frontmatterId === 'g1-proj-solo')
+    const groups = await world.service.sessionRecall({
+      projectId: world.projectId,
+      sessionId: SESSION,
+    })
+    const solo = groups
+      .flatMap((g) => g.hits)
+      .filter((h) => h.frontmatterId === 'g1-proj-solo')
     for (const h of solo) expect(h.scope).toBe('project')
   })
 })
@@ -132,17 +216,34 @@ describe('J1-CT-01 全域并集检索与 scope 派生（O-成功/O-单库/准入
 
 describe('J1-CT-02 listEntries scopeFilter（O-成功/O-组合过滤/O-空集）', () => {
   it('O-成功：scopeFilter=global 仅回 global 卡（逐卡 scope 断言 + 零 project 行混入）；O-组合过滤：与 statusFilter AND 交集；O-空集边界', async () => {
-    const globalOnly = await world.service.listEntries({ projectId: world.projectId, scopeFilter: 'global' })
+    const globalOnly = await world.service.listEntries({
+      projectId: world.projectId,
+      scopeFilter: 'global',
+    })
     expect(globalOnly).toHaveLength(2) // 两张 global 卡（确认 + 草稿）
     for (const card of globalOnly) expect(card.scope).toBe('global') // J1-CT-02 O1（逐卡 scope）
     // O-组合过滤：scopeFilter ∧ statusFilter 交集语义（各过滤片 AND，非覆盖）
-    const draftGlobal = await world.service.listEntries({ projectId: world.projectId, scopeFilter: 'global', statusFilter: 'unconfirmed' })
+    const draftGlobal = await world.service.listEntries({
+      projectId: world.projectId,
+      scopeFilter: 'global',
+      statusFilter: 'unconfirmed',
+    })
     expect(draftGlobal).toHaveLength(1)
     // O-空集边界（J1-CT-04 O-空集成功）：project 过滤片语义同构（scope 单一可判）
-    const projectOnly = await world.service.listEntries({ projectId: world.projectId, scopeFilter: 'project' })
+    const projectOnly = await world.service.listEntries({
+      projectId: world.projectId,
+      scopeFilter: 'project',
+    })
     for (const card of projectOnly) expect(card.scope).toBe('project')
     // O-注册后非空对照（J1-CT-04 O2：先空后非空 = 过滤真生效而非恒空——空集回执 ≠ 错误分支）
-    expect((await world.service.listEntries({ projectId: world.projectId, scopeFilter: 'global' })).length).toBeGreaterThan(0)
+    expect(
+      (
+        await world.service.listEntries({
+          projectId: world.projectId,
+          scopeFilter: 'global',
+        })
+      ).length,
+    ).toBeGreaterThan(0)
   })
 })
 
@@ -150,18 +251,37 @@ describe('J1-CT-02 listEntries scopeFilter（O-成功/O-组合过滤/O-空集）
 
 describe('J1-CT-03/05 注册幂等与互不嵌套（O-幂等成功/O-嵌套跳过）', () => {
   it('O-幂等成功：全局库重复注册行数不变（ON CONFLICT DO NOTHING）；O-嵌套跳过：与既有注册行 knowledge_dir 嵌套 → 拒注册 + 零双重认领（INV-3）', () => {
-    const rowsBefore = (world.db.prepare('SELECT COUNT(*) AS n FROM knowledge_registry').get() as { n: number }).n
+    const rowsBefore = (
+      world.db
+        .prepare('SELECT COUNT(*) AS n FROM knowledge_registry')
+        .get() as { n: number }
+    ).n
     // J1-CT-03 O1：重复注册幂等（再注册一次，行集不变）
     world.registry.registerGlobalIfAbsent(world.globalDir)
-    const rowsAfter = (world.db.prepare('SELECT COUNT(*) AS n FROM knowledge_registry').get() as { n: number }).n
+    const rowsAfter = (
+      world.db
+        .prepare('SELECT COUNT(*) AS n FROM knowledge_registry')
+        .get() as { n: number }
+    ).n
     expect(rowsAfter).toBe(rowsBefore)
     // J1-CT-05 O1：嵌套于既有项目 knowledge_dir 的目录注册拒绝（互不嵌套校验负例）
-    const nested = world.registry.registerGlobalIfAbsent(join(world.projectDir, 'nested-global'))
+    const nested = world.registry.registerGlobalIfAbsent(
+      join(world.projectDir, 'nested-global'),
+    )
     expect(nested).toBe('nested-conflict')
     // J1-CT-05 O2 合法注册对照（判据差）：互不嵌套目录注册成功
     const legalRoot = tmpRoot('legal')
     const legalDir = join(legalRoot, 'another', '.knowledge')
-    putEntries(legalDir, [{ domain: 'x', file: 'x.md', id: 'g1-legal-x', title: '另库条目', summary: 'another 独立库条目', status: 'confirmed' }])
+    putEntries(legalDir, [
+      {
+        domain: 'x',
+        file: 'x.md',
+        id: 'g1-legal-x',
+        title: '另库条目',
+        summary: 'another 独立库条目',
+        status: 'confirmed',
+      },
+    ])
     expect(world.registry.registerGlobalIfAbsent(legalDir)).toBe('registered')
   })
 })
@@ -170,20 +290,31 @@ describe('J1-CT-03/05 注册幂等与互不嵌套（O-幂等成功/O-嵌套跳�
 
 describe('J1-CT-01 O-零命中（B1 终裁——破坏性用例置于尾部）', () => {
   it('O-零命中：全库索引清空 + 项目库空目录 → search 静默重建判定按逐注册行计数触发（判据 = rows 空 ∧ 调用方项目行 FS 判空——注册行在场不掩蔽信号）', async () => {
-    const { clearKnowledgeIndexByWsPath } = (await import('../../../e2e/support/knowledge-db.js')) as unknown as {
+    const { clearKnowledgeIndexByWsPath } = (await import(
+      '../../../e2e/support/knowledge-db.js'
+    )) as unknown as {
       clearKnowledgeIndexByWsPath: (db: unknown, wsPath: string) => void
     }
     // 两注册行索引全清（全局库行存在但条目行清空——信号不被既有注册行掩蔽）+ 项目库 FS 空
-    const rows = world.db.prepare(`SELECT ws_path FROM knowledge_registry`).all() as unknown as readonly { ws_path: string }[]
+    const rows = world.db
+      .prepare(`SELECT ws_path FROM knowledge_registry`)
+      .all() as unknown as readonly { ws_path: string }[]
     for (const r of rows) clearKnowledgeIndexByWsPath(world.db, r.ws_path)
     rmSync(world.projectDir, { recursive: true, force: true })
     world.events.length = 0
     mkdirSync(world.projectDir, { recursive: true }) // 空目录（rebuild 合法性前提——零条目库初始化径）
     // search 不挂、诚实空回执；静默重建径触发（diag 可观测——O-零命中 rebuild 判定面）
-    const hits = await world.service.search({ projectId: world.projectId, text: 'sharedword', sessionId: SESSION, callId: 'g1-call-3' })
+    const hits = await world.service.search({
+      projectId: world.projectId,
+      text: 'sharedword',
+      sessionId: SESSION,
+      callId: 'g1-call-3',
+    })
     // 静默重建已触发：全库重建回填全局库条目（g1-glob-shared），项目空目录保持零条目（判空不掩蔽）
     expect(hits.map((h) => h.frontmatterId)).toEqual(['g1-glob-shared'])
-    const rebuild = world.events.find((e) => e.event === 'knowledge-index-rebuild')
+    const rebuild = world.events.find(
+      (e) => e.event === 'knowledge-index-rebuild',
+    )
     expect(rebuild).toBeDefined()
   })
 })

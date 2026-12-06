@@ -7,10 +7,24 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SessionWorktreeChip, SessionWorktreeInfoCard } from './chip.js'
-import { SealNotice, SealedComposerPlaceholder, StaleSelectionNotice, BranchDriftNotice } from './seal-notice.js'
+import {
+  SealNotice,
+  SealedComposerPlaceholder,
+  StaleSelectionNotice,
+  BranchDriftNotice,
+} from './seal-notice.js'
 
-const chip = (over: Partial<Parameters<typeof SessionWorktreeChip>[0]> = {}): string =>
-  renderToStaticMarkup(<SessionWorktreeChip isGit branch="feat/api" worktreeName="wt-api" {...over} />)
+const chip = (
+  over: Partial<Parameters<typeof SessionWorktreeChip>[0]> = {},
+): string =>
+  renderToStaticMarkup(
+    <SessionWorktreeChip
+      isGit
+      branch="feat/api"
+      worktreeName="wt-api"
+      {...over}
+    />,
+  )
 
 describe('SessionWorktreeChip（会话头 actions 槽一体 chip）', () => {
   it('一体形态：feat/api · wt-api（分支 + 分隔点 + worktree 名）', () => {
@@ -28,10 +42,15 @@ describe('SessionWorktreeChip（会话头 actions 槽一体 chip）', () => {
   })
 
   it('悬停目标面：可聚焦锚点（键盘可开）+ 分支图标（一体化展示）+ 官方标签同款底色；非按钮（点击非开合控件）', () => {
-    const markup = chip({ worktreePath: 'Z:/repo/.forge/worktrees/wt-api', projectRoot: 'Z:/repo' })
+    const markup = chip({
+      worktreePath: 'Z:/repo/.forge/worktrees/wt-api',
+      projectRoot: 'Z:/repo',
+    })
     expect(markup).toContain('<svg') // 官方 IconBranchOutlineRegular（icon 一体）
     expect(markup).toContain('var(--dsw-alias-fill-tsp-secondary)') // 官方标签同款底色
-    expect(markup).toMatch(/<span[^>]*data-dswt-session-chip="live"[^>]*tabindex="0"/) // 键盘聚焦可开（HoverCard inline）
+    expect(markup).toMatch(
+      /<span[^>]*data-dswt-session-chip="live"[^>]*tabindex="0"/,
+    ) // 键盘聚焦可开（HoverCard inline）
     expect(markup).not.toContain('<button') // 不再是点击开合控件
     expect(markup).not.toContain('aria-haspopup')
     expect(markup).not.toContain('aria-expanded')
@@ -41,10 +60,19 @@ describe('SessionWorktreeChip（会话头 actions 槽一体 chip）', () => {
 
   it('根因钉：卡片经官方 HoverCard portal 承载——chip.tsx 零自定位卡片（absolute 卡片被官方头容器 overflow:clip 裁成一条线）', () => {
     const src = readFileSync(join(import.meta.dirname, 'chip.tsx'), 'utf8')
-    expect(src).toContain("import { HoverCard } from '@deepseek-ai/dsh-client-ui-primitives'")
-    expect(src, '信息卡不得自定位（position absolute/top/left/zIndex 壳退役）').not.toMatch(/position:\s*'absolute'/)
-    expect(src, '官方头容器裁剪判例：卡片不得挂 zIndex 壳').not.toMatch(/zIndex:\s*30\b/)
-    const card = renderToStaticMarkup(<SessionWorktreeInfoCard branch="b" worktreeName="w" />)
+    expect(src).toContain(
+      "import { HoverCard } from '@deepseek-ai/dsh-client-ui-primitives'",
+    )
+    expect(
+      src,
+      '信息卡不得自定位（position absolute/top/left/zIndex 壳退役）',
+    ).not.toMatch(/position:\s*'absolute'/)
+    expect(src, '官方头容器裁剪判例：卡片不得挂 zIndex 壳').not.toMatch(
+      /zIndex:\s*30\b/,
+    )
+    const card = renderToStaticMarkup(
+      <SessionWorktreeInfoCard branch="b" worktreeName="w" />,
+    )
     expect(card).not.toContain('position:absolute')
   })
 
@@ -70,7 +98,9 @@ describe('SessionWorktreeChip（会话头 actions 槽一体 chip）', () => {
 })
 
 describe('SessionWorktreeInfoCard（HoverCard 承载的完整信息卡）', () => {
-  const card = (over: Partial<Parameters<typeof SessionWorktreeInfoCard>[0]> = {}): string =>
+  const card = (
+    over: Partial<Parameters<typeof SessionWorktreeInfoCard>[0]> = {},
+  ): string =>
     renderToStaticMarkup(
       <SessionWorktreeInfoCard
         branch="feat/api"
@@ -108,11 +138,15 @@ describe('SessionWorktreeInfoCard（HoverCard 承载的完整信息卡）', () =
     const css = readFileSync(join(import.meta.dirname, 'chip.css'), 'utf8')
     expect(css).toContain('div:has(> [data-dswt-session-chip-popover])')
     expect(css).toMatch(/max-width:\s*calc\(100vw - 16px\)\s*!important/)
-    expect(css).toMatch(/\[data-dswt-session-chip-popover\]\s*\{[^}]*white-space:\s*nowrap/)
+    expect(css).toMatch(
+      /\[data-dswt-session-chip-popover\]\s*\{[^}]*white-space:\s*nowrap/,
+    )
   })
 
   it('可选行缺席不占位（worktreePath/projectRoot/aheadBehind 缺省）', () => {
-    const markup = renderToStaticMarkup(<SessionWorktreeInfoCard branch="b" worktreeName="w" />)
+    const markup = renderToStaticMarkup(
+      <SessionWorktreeInfoCard branch="b" worktreeName="w" />,
+    )
     expect(markup).not.toContain('工作区')
     expect(markup).not.toContain('项目')
     expect(markup).not.toContain('↑')
@@ -121,7 +155,9 @@ describe('SessionWorktreeInfoCard（HoverCard 承载的完整信息卡）', () =
 
 describe('BranchDriftNotice（binding-derivation §2.2——branch 漂移 warning banner）', () => {
   it('警告形态 + 引述两侧分支名 + 非阻断（无关闭态——切回即消失）', () => {
-    const markup = renderToStaticMarkup(<BranchDriftNotice bindBranch="main" branch="feat/x" />)
+    const markup = renderToStaticMarkup(
+      <BranchDriftNotice bindBranch="main" branch="feat/x" />,
+    )
     expect(markup).toContain('data-dswt-bind-drift-notice')
     expect(markup).toContain('main')
     expect(markup).toContain('feat/x')
@@ -132,7 +168,9 @@ describe('BranchDriftNotice（binding-derivation §2.2——branch 漂移 warnin
 
 describe('封存三通道（worktree 被删提示）', () => {
   it('② notice banner：警告色 + 引述 worktree 名 + 一次性关闭 + 置顶形态锚', () => {
-    const markup = renderToStaticMarkup(<SealNotice worktreeName="wt-api" onClose={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <SealNotice worktreeName="wt-api" onClose={() => {}} />,
+    )
     expect(markup).toContain('data-dswt-seal-notice')
     expect(markup).toContain('已被删除，会话已封存——可查看历史，不可发送消息')
     expect(markup).toContain('wt-api')
@@ -149,7 +187,9 @@ describe('封存三通道（worktree 被删提示）', () => {
 
 describe('hero 选中树失效 notice（bug 4a30b193——StaleSelectionNotice）', () => {
   it('警告形态 + 引述树名 + 已切回主树文案 + 一次性关闭锚', () => {
-    const markup = renderToStaticMarkup(<StaleSelectionNotice worktreeName="wt-gone" onClose={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StaleSelectionNotice worktreeName="wt-gone" onClose={() => {}} />,
+    )
     expect(markup).toContain('data-dswt-stale-selection-notice')
     expect(markup).toContain('已不存在（可能已被删除），已切回主树')
     expect(markup).toContain('wt-gone')

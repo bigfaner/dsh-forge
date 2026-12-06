@@ -5,7 +5,10 @@
 // （那是同文档双拷贝工件，注记即可）。
 import { describe, expect, it } from 'vitest'
 
-import { applyOpenArrowheads, OPEN_ARROWHEADS_D_PATTERNS } from './arrowheads.js'
+import {
+  applyOpenArrowheads,
+  OPEN_ARROWHEADS_D_PATTERNS,
+} from './arrowheads.js'
 import { MERMAID_THEME_VARIABLES } from './theme.js'
 
 /** 五族实心 d（mermaid 12.1.0 实渲染出厂形态）→ 开放燕尾 d（walkthrough/arrow-style-review 对照表） */
@@ -23,7 +26,9 @@ function markerSvg(solidD: string): string {
 
 describe('applyOpenArrowheads（开放燕尾手术——形状模式驱动）', () => {
   it('五族实心三角 d 值模式各替换为燕尾 chevron（全覆盖对照表）', () => {
-    expect(OPEN_ARROWHEADS_D_PATTERNS.map((p) => p[0])).toEqual(SOLID_TO_OPEN.map((p) => p[0]))
+    expect(OPEN_ARROWHEADS_D_PATTERNS.map((p) => p[0])).toEqual(
+      SOLID_TO_OPEN.map((p) => p[0]),
+    )
     for (const [solid, open] of SOLID_TO_OPEN) {
       const out = applyOpenArrowheads(markerSvg(solid))
       expect(out, `d "${solid}" → "${open}"`).toContain(`d="${open}"`)
@@ -55,7 +60,11 @@ describe('applyOpenArrowheads（开放燕尾手术——形状模式驱动）', 
   })
 
   it('多命中全替换（同图多 marker/多出现）', () => {
-    const svg = `<svg>${SOLID_TO_OPEN.map(([d]) => markerSvg(d).replace(/^<svg>/, '').replace(/<\/svg>$/, '')).join('')}</svg>`
+    const svg = `<svg>${SOLID_TO_OPEN.map(([d]) =>
+      markerSvg(d)
+        .replace(/^<svg>/, '')
+        .replace(/<\/svg>$/, ''),
+    ).join('')}</svg>`
     let out = applyOpenArrowheads(svg)
     for (const [, open] of SOLID_TO_OPEN) out = out.replace(`d="${open}"`, '')
     expect(out).not.toContain('M 0 0 L 10 5')

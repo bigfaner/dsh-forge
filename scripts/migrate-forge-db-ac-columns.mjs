@@ -20,8 +20,9 @@ const EXPECTED_COLUMNS = {
   tasks: {
     ac_json: 'TEXT', // AC gate 数据面（M3 1.2）
     mode: "TEXT CHECK (mode IN ('expedition', 'blitz') OR mode IS NULL)", // mode 快照
-    source_kind: "TEXT NOT NULL DEFAULT 'feature' CHECK (source_kind IN ('feature', 'proposal'))", // 源头双列
-    source_id: 'TEXT NOT NULL DEFAULT \'\'',
+    source_kind:
+      "TEXT NOT NULL DEFAULT 'feature' CHECK (source_kind IN ('feature', 'proposal'))", // 源头双列
+    source_id: "TEXT NOT NULL DEFAULT ''",
   },
   task_records: {
     ac_json: 'TEXT', // AC 逐项核验结果（S3 worker-lean-execution）
@@ -35,7 +36,8 @@ const EXPECTED_COLUMNS = {
 }
 
 const tasksHome =
-  process.env.DSH_FORGE_TASKS_HOME ?? join(homedir(), 'AppData', 'Roaming', 'dsh-forge', 'forge-workspaces')
+  process.env.DSH_FORGE_TASKS_HOME ??
+  join(homedir(), 'AppData', 'Roaming', 'dsh-forge', 'forge-workspaces')
 
 if (!existsSync(tasksHome)) {
   console.error(`tasksHome 不存在：${tasksHome}`)
@@ -53,7 +55,9 @@ for (const entry of readdirSync(tasksHome, { withFileTypes: true })) {
   try {
     db = new Database(file) // 被占用（应用未退出）→ 这里抛错
   } catch (cause) {
-    console.warn(`跳过（库被占用或无法打开，请先退出 dsh-forge 应用）：${file}——${cause.message}`)
+    console.warn(
+      `跳过（库被占用或无法打开，请先退出 dsh-forge 应用）：${file}——${cause.message}`,
+    )
     continue
   }
 
@@ -61,9 +65,18 @@ for (const entry of readdirSync(tasksHome, { withFileTypes: true })) {
     const plan = []
     for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
       const hasTable =
-        db.prepare(`SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name = ?`).get(table).c > 0
+        db
+          .prepare(
+            `SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name = ?`,
+          )
+          .get(table).c > 0
       if (!hasTable) continue // 缺整表（如 feature_records 旧形态）不在补列范围——交废弃重扫
-      const present = new Set(db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table).map((r) => r.name))
+      const present = new Set(
+        db
+          .prepare(`SELECT name FROM pragma_table_info(?)`)
+          .all(table)
+          .map((r) => r.name),
+      )
       for (const [col, ddl] of Object.entries(columns)) {
         if (!present.has(col)) plan.push([table, col, ddl])
       }
@@ -85,12 +98,20 @@ for (const entry of readdirSync(tasksHome, { withFileTypes: true })) {
 
     // 复验：全部期望列在场
     for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
-      const present = new Set(db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table).map((r) => r.name))
+      const present = new Set(
+        db
+          .prepare(`SELECT name FROM pragma_table_info(?)`)
+          .all(table)
+          .map((r) => r.name),
+      )
       const missing = Object.keys(columns).filter((c) => !present.has(c))
-      if (missing.length > 0) throw new Error(`${table} 复验缺列：${missing.join(', ')}`)
+      if (missing.length > 0)
+        throw new Error(`${table} 复验缺列：${missing.join(', ')}`)
     }
     changed++
-    console.log(`已迁移（补 ${plan.length} 列，备份 ${file}.bak-pre-ac-migration）：${file}`)
+    console.log(
+      `已迁移（补 ${plan.length} 列，备份 ${file}.bak-pre-ac-migration）：${file}`,
+    )
     console.log(`  → ${plan.map(([t, c]) => `${t}.${c}`).join(', ')}`)
   } catch (cause) {
     console.error(`迁移失败（库未变更或已回滚）：${file}——${cause.message}`)
@@ -100,4 +121,6 @@ for (const entry of readdirSync(tasksHome, { withFileTypes: true })) {
   }
 }
 
-console.log(`\n完成：迁移 ${changed} 库，无缺列 ${skipped} 库（tasksHome=${tasksHome}）`)
+console.log(
+  `\n完成：迁移 ${changed} 库，无缺列 ${skipped} 库（tasksHome=${tasksHome}）`,
+)

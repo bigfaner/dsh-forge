@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
-import { canonicalWsPath, createKnowledgeRegistry } from '../../host/storage/registry.js'
+import {
+  canonicalWsPath,
+  createKnowledgeRegistry,
+} from '../../host/storage/registry.js'
 
 const roots: string[] = []
 function tmpRoot(): string {
@@ -26,7 +29,9 @@ describe('canonicalWsPath：realpath 归一（判例 c773c09f）', () => {
   })
 
   it('缺席路径 fail-soft 回退词法 resolve（不抛）', () => {
-    expect(canonicalWsPath(join(tmpRoot(), 'never', 'created'))).toMatch(/never[\\/]created$/)
+    expect(canonicalWsPath(join(tmpRoot(), 'never', 'created'))).toMatch(
+      /never[\\/]created$/,
+    )
   })
 })
 
@@ -103,7 +108,9 @@ describe('project_id 列（fix-2 一级解析动态化——API 级 projectId �
       const reg = createKnowledgeRegistry(db)
       reg.upsert(ws, join(ws, '.knowledge'), 'p-api-2')
       reg.upsert(ws, join(ws, '.knowledge2'))
-      expect(reg.findByProjectId('p-api-2')?.knowledgeDir).toBe(join(ws, '.knowledge2'))
+      expect(reg.findByProjectId('p-api-2')?.knowledgeDir).toBe(
+        join(ws, '.knowledge2'),
+      )
     } finally {
       db.close()
     }
@@ -122,13 +129,21 @@ describe('findByWorktreePath（bug b979ec34：worktree 会话 cwd 路由——�
       expect(reg.findByWorktreePath(wt)?.projectId).toBe('p-wt')
       // 变体拼写（尾分隔符 + 更深实存子目录——realpath 归一同口径）同样命中
       mkdirSync(join(wt, 'sub'))
-      expect(reg.findByWorktreePath(join(wt, 'sub') + '\\')?.projectId).toBe('p-wt')
+      expect(reg.findByWorktreePath(join(wt, 'sub') + '\\')?.projectId).toBe(
+        'p-wt',
+      )
       // 保留段本身（.forge/worktrees 根）也命中
-      expect(reg.findByWorktreePath(join(ws, '.forge', 'worktrees'))?.projectId).toBe('p-wt')
+      expect(
+        reg.findByWorktreePath(join(ws, '.forge', 'worktrees'))?.projectId,
+      ).toBe('p-wt')
       // 非保留段子树（任意项目子目录）不命中——前缀匹配不放开
       expect(reg.findByWorktreePath(join(ws, 'src'))).toBeUndefined()
       // 注册行 wsPath 之外的兄弟路径不命中
-      expect(reg.findByWorktreePath(join(tmpRoot(), 'other-ws', '.forge', 'worktrees', 'x'))).toBeUndefined()
+      expect(
+        reg.findByWorktreePath(
+          join(tmpRoot(), 'other-ws', '.forge', 'worktrees', 'x'),
+        ),
+      ).toBeUndefined()
     } finally {
       db.close()
     }
@@ -157,15 +172,21 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
     const diag: unknown[] = []
     try {
       const reg = createKnowledgeRegistry(db)
-      expect(reg.registerGlobalIfAbsent(globalDir, (p) => diag.push(p))).toBe('registered')
+      expect(reg.registerGlobalIfAbsent(globalDir, (p) => diag.push(p))).toBe(
+        'registered',
+      )
       const row = reg.findByWsPath(globalDir)
       expect(row?.knowledgeDir).toBe(globalDir)
       expect(row?.projectId).toBeNull()
-      expect(diag.some((d) => (d as { level: string }).level === 'info')).toBe(true)
+      expect(diag.some((d) => (d as { level: string }).level === 'info')).toBe(
+        true,
+      )
       // 幂等：注册行不重复；手动改写 knowledge_dir 后再注册不覆盖（DO NOTHING 语义）
       reg.upsert(globalDir, join(root, 'manual-override'))
       expect(reg.registerGlobalIfAbsent(globalDir)).toBe('exists')
-      expect(reg.findByWsPath(globalDir)?.knowledgeDir).toBe(join(root, 'manual-override'))
+      expect(reg.findByWsPath(globalDir)?.knowledgeDir).toBe(
+        join(root, 'manual-override'),
+      )
       expect(reg.list()).toHaveLength(1)
     } finally {
       db.close()
@@ -182,12 +203,22 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
       const wsDir = join(root, 'ws')
       mkdirSync(join(wsDir, 'knowledge-global'), { recursive: true })
       reg.upsert(wsDir, wsDir, 'p-nest')
-      expect(reg.registerGlobalIfAbsent(join(wsDir, 'knowledge-global'), (p) => diag.push(p))).toBe('nested-conflict')
-      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(true)
+      expect(
+        reg.registerGlobalIfAbsent(join(wsDir, 'knowledge-global'), (p) =>
+          diag.push(p),
+        ),
+      ).toBe('nested-conflict')
+      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(
+        true,
+      )
       // 反向：全局目录为项目库父目录同样拒
       const globalParent = join(root, 'data-root')
       mkdirSync(join(globalParent, 'proj', '.knowledge'), { recursive: true })
-      reg.upsert(join(globalParent, 'proj'), join(globalParent, 'proj', '.knowledge'), 'p-nest2')
+      reg.upsert(
+        join(globalParent, 'proj'),
+        join(globalParent, 'proj', '.knowledge'),
+        'p-nest2',
+      )
       expect(reg.registerGlobalIfAbsent(globalParent)).toBe('nested-conflict')
     } finally {
       db.close()
@@ -202,8 +233,14 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
     const diag: unknown[] = []
     try {
       const reg = createKnowledgeRegistry(db)
-      expect(reg.registerGlobalIfAbsent(join(parentFile, 'knowledge-global'), (p) => diag.push(p))).toBe('unwritable')
-      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(true)
+      expect(
+        reg.registerGlobalIfAbsent(join(parentFile, 'knowledge-global'), (p) =>
+          diag.push(p),
+        ),
+      ).toBe('unwritable')
+      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(
+        true,
+      )
       expect(reg.list()).toHaveLength(0)
     } finally {
       db.close()

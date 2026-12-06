@@ -42,7 +42,8 @@ const SLASH_TOKEN_END_RE = /^(?:\s|$)/
  * @returns matched ranges in draft order.
  */
 export function scanTextRefs(
-  draft: string, lexicon: ReadonlyMap<'/' | '@', readonly string[]>,
+  draft: string,
+  lexicon: ReadonlyMap<'/' | '@', readonly string[]>,
 ): TextRefRange[] {
   if (draft === '') return []
   const out: TextRefRange[] = []
@@ -52,7 +53,11 @@ export function scanTextRefs(
     while ((m = TEXT_REF_RE.exec(draft)) !== null) {
       const trigger = m[2] as '/' | '@'
       const name = m[3] ?? ''
-      if (trigger === '/' && !SLASH_TOKEN_END_RE.test(draft.slice(m.index + m[0].length))) continue
+      if (
+        trigger === '/' &&
+        !SLASH_TOKEN_END_RE.test(draft.slice(m.index + m[0].length))
+      )
+        continue
       if (lexicon.get(trigger)?.includes(name)) {
         const start = m.index + (m[1]?.length ?? 0)
         out.push({ start, end: start + 1 + name.length, trigger })
@@ -65,7 +70,7 @@ export function scanTextRefs(
     const token = folder[2] ?? ''
     const start = folder.index + (folder[1]?.length ?? 0)
     const end = start + token.length
-    if (!out.some(range => range.start < end && range.end > start)) {
+    if (!out.some((range) => range.start < end && range.end > start)) {
       out.push({ start, end, trigger: '@' })
     }
   }

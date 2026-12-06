@@ -26,28 +26,32 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
-} from "react";
-import { createPortal } from "react-dom";
-import { createSnapshotStore, type SnapshotStore } from "./official-input/store.js";
+} from 'react'
+import { createPortal } from 'react-dom'
+import {
+  createSnapshotStore,
+  type SnapshotStore,
+} from './official-input/store.js'
 
 /** renderFactorySlot 窄面（renderer 交付 props——结构同型镜像，零运行时依赖）。 */
 export type RenderFactorySlotFace = (
   name: string,
   props: Record<string, unknown>,
   options?: { slots?: Record<string, unknown>; fallback?: ReactNode },
-) => ReactNode;
+) => ReactNode
 
 /** 工厂桥入口组件 props（renderer 交付面——只消费 renderFactorySlot）。 */
 export interface FactoryBridgeEntryProps {
-  readonly renderFactorySlot?: RenderFactorySlotFace;
+  readonly renderFactorySlot?: RenderFactorySlotFace
 }
 
 /** 工厂宿主元素快照店（替身卡 S2 落锚 → 桥入口读锚 portal；null = 无锚不渲染）。 */
-const factoryTarget: SnapshotStore<Element | null> = createSnapshotStore<Element | null>(null);
+const factoryTarget: SnapshotStore<Element | null> =
+  createSnapshotStore<Element | null>(null)
 
 /** 替身卡落工厂宿主锚（FactoryChatView mount/unmount 生命周期调用）。 */
 export function setFactoryTarget(target: Element | null): void {
-  factoryTarget.set(target);
+  factoryTarget.set(target)
 }
 
 /**
@@ -56,16 +60,24 @@ export function setFactoryTarget(target: Element | null): void {
  * 不常驻。
  */
 export function FactoryBridgeEntry(props: FactoryBridgeEntryProps): ReactNode {
-  const target = useSyncExternalStore(factoryTarget.subscribe, factoryTarget.getSnapshot);
-  const renderFactorySlot = props.renderFactorySlot;
+  const target = useSyncExternalStore(
+    factoryTarget.subscribe,
+    factoryTarget.getSnapshot,
+  )
+  const renderFactorySlot = props.renderFactorySlot
   // 诊断锚：renderer 已交付 renderFactorySlot（入口在官方树内挂载）即常驻 0 尺寸标记
   //——真机判读面（区分「未注册」与「已注册待锚」）；无标记 = 桥缺席。
-  if (typeof renderFactorySlot !== "function") return null;
-  if (target === null) return <div data-dscf-factory-bridge="" style={{ display: "contents" }} />;
+  if (typeof renderFactorySlot !== 'function') return null
+  if (target === null)
+    return <div data-dscf-factory-bridge="" style={{ display: 'contents' }} />
   return createPortal(
-    renderFactorySlot("conversation.content", { variant: "embedded", phase: "active", hero: false }),
+    renderFactorySlot('conversation.content', {
+      variant: 'embedded',
+      phase: 'active',
+      hero: false,
+    }),
     target,
-  );
+  )
 }
 
 /** slots 服务窄面（结构读取——漂移/缺席 = undefined）。 */
@@ -73,27 +85,29 @@ interface SlotsServiceFace {
   register?: (
     options: { name: string; id?: string },
     component: (props: FactoryBridgeEntryProps) => ReactNode,
-  ) => () => void;
+  ) => () => void
 }
 
 /** cordis ctx 只读反射/属性读取（与 client/index.ts readServiceOf 同缝）。 */
 function readSlotsOf(source: unknown): SlotsServiceFace | undefined {
   try {
-    const direct = (source as { slots?: unknown } | null)?.slots;
-    if (direct != null) return direct as SlotsServiceFace;
+    const direct = (source as { slots?: unknown } | null)?.slots
+    if (direct != null) return direct as SlotsServiceFace
   } catch {
     // fail-soft
   }
   try {
-    const reflect = (source as { reflect?: { get?: (name: string) => unknown } }).reflect;
-    if (typeof reflect?.get === "function") {
-      const service = reflect.get("slots");
-      if (service != null) return service as SlotsServiceFace;
+    const reflect = (
+      source as { reflect?: { get?: (name: string) => unknown } }
+    ).reflect
+    if (typeof reflect?.get === 'function') {
+      const service = reflect.get('slots')
+      if (service != null) return service as SlotsServiceFace
     }
   } catch {
     // fail-soft
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -101,19 +115,30 @@ function readSlotsOf(source: unknown): SlotsServiceFace | undefined {
  * caller ctx.effect 挂 fiber——SlotRegistry 契约；返回值再手动收口一次幂等）。slots
  * 服务缺席（无官方 renderer 的宿主）= undefined，替身 S2 呈现空流区（降级不炸组合）。
  */
-export function installFactoryBridge(ctx: unknown, fallbackSource?: unknown): (() => void) | undefined {
-  const slots = readSlotsOf(ctx) ?? readSlotsOf(fallbackSource);
-  if (typeof slots?.register !== "function") {
+export function installFactoryBridge(
+  ctx: unknown,
+  fallbackSource?: unknown,
+): (() => void) | undefined {
+  const slots = readSlotsOf(ctx) ?? readSlotsOf(fallbackSource)
+  if (typeof slots?.register !== 'function') {
     // 真机判读留痕（services provide 晚序判例——调用方须重试补挂，不可一次性焊死）
-    console.warn("[dsh-forge/super-composer] ctx.slots 服务缺席——工厂桥暂缺，待晚序补挂");
-    return undefined;
+    console.warn(
+      '[dsh-forge/super-composer] ctx.slots 服务缺席——工厂桥暂缺，待晚序补挂',
+    )
+    return undefined
   }
   try {
     // list 槽注册须带 id（SlotCore load-time 校验——真机判例 sc130：缺 id fail-loud）
-    return slots.register({ name: "shell.overlay", id: "super-composer-factory-bridge" }, FactoryBridgeEntry);
+    return slots.register(
+      { name: 'shell.overlay', id: 'super-composer-factory-bridge' },
+      FactoryBridgeEntry,
+    )
   } catch (error) {
-    console.error("[dsh-forge/super-composer] factory bridge register failed——工厂桥缺席，替身 S2 降级空流区", error);
-    return undefined;
+    console.error(
+      '[dsh-forge/super-composer] factory bridge register failed——工厂桥缺席，替身 S2 降级空流区',
+      error,
+    )
+    return undefined
   }
 }
 
@@ -131,90 +156,97 @@ export function installFactoryBridge(ctx: unknown, fallbackSource?: unknown): ((
  * 无布局环境（happy-dom 等 RO 缺席）回落 = 上限定值（锚核销口径不丢）。
  */
 /** 增长上限留白（1.40 参数裁决 2026-10-22：32px→100px）：chat-view 顶缘距标题栏底部分隔线的保留距离。 */
-export const GROW_RESERVE_PX = 100;
-const GROW_RESERVE = `${GROW_RESERVE_PX}px`;
+export const GROW_RESERVE_PX = 100
+const GROW_RESERVE = `${GROW_RESERVE_PX}px`
 
 export function FactoryChatView(props: {
-  streaming: boolean;
+  streaming: boolean
   /** 发送触发增高（mini-composer 消息流增长判据；缺省 false = 初始 40vh 块） */
-  grown?: boolean;
+  grown?: boolean
   /** 增高上限锚（标题栏底部分隔线 calc——mini-composer 按实测标题栏高计算） */
-  grownMaxHeight?: string;
+  grownMaxHeight?: string
   /**
    * fix-22（bug f959ab05）：上限数值锚（100dvh − 24px − 标题栏高 − GROW_RESERVE，
    * mini-composer 计算）——实测内容高 ≥ 上限（历史消息多）时高度在此数值面一次钳到
    * 上限（直达，不经 .25s 渐进中间值）；低于上限仍随内容逐块渐进（1.40 语义）。
    */
-  maxHeightPx?: number;
+  maxHeightPx?: number
   /**
    * fix-21（bug 0cf1818b）：本视图卸载（S2 收起）回调——S2 官方 composer 副本
    * 卸载会把 shell editor root 置 null（官方 ComposerContentEditable cleanup），
    * 挂载层据此重绑主视图官方 composer。挂载层注入稳定引用。
    */
-  onFactoryUnmount?: () => void;
+  onFactoryUnmount?: () => void
 }): React.JSX.Element {
-  const hostRef = useRef<HTMLDivElement | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null)
   // 内容驱动递进：真实内容实测高（null = 未测量/无 RO 环境 → 回落上限锚）。
   // 测量面 = 官方 embedded 消息流的内部滚动容器（[data-conversation-scroll]）的
   // 内容盒（首子元素——消息列表本体，盒高随消息/流式增量真实增长）+ chrome
   // （宿主盒 − scrollport 视口 = composer seat + 间距）。直接观察 occurrence 根
   // 不可用——根 flex:1 拉伸至宿主高（自反馈环，1.38 真机判例 sc138）。
-  const [contentH, setContentH] = useState<number | null>(null);
-  const factoryUnmountRef = useRef(props.onFactoryUnmount);
-  factoryUnmountRef.current = props.onFactoryUnmount;
+  const [contentH, setContentH] = useState<number | null>(null)
+  const factoryUnmountRef = useRef(props.onFactoryUnmount)
+  factoryUnmountRef.current = props.onFactoryUnmount
   useEffect(() => {
-    setFactoryTarget(hostRef.current);
+    setFactoryTarget(hostRef.current)
     return () => {
-      setFactoryTarget(null);
+      setFactoryTarget(null)
       // fix-21（bug 0cf1818b）：官方 S2 InputBar 卸载 cleanup（shell editor root
       // 置 null）晚于本 effect——延迟一拍到挂载层重绑缝（rebind 内 root 在场即
       // 零干预，幂等；重试时序由挂载层有界承担）。
-      setTimeout(() => factoryUnmountRef.current?.(), 0);
-    };
-  }, []);
+      setTimeout(() => factoryUnmountRef.current?.(), 0)
+    }
+  }, [])
   useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (host == null || typeof ResizeObserver === "undefined") return;
+    const host = hostRef.current
+    if (host == null || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver((entries) => {
-      let block = 0;
+      let block = 0
       for (const entry of entries) {
-        block = Math.max(block, entry.borderBoxSize?.[0]?.blockSize ?? 0);
+        block = Math.max(block, entry.borderBoxSize?.[0]?.blockSize ?? 0)
       }
-      if (block <= 0) return;
-      const child = host.firstElementChild as HTMLElement | null;
-      const scroll = child?.querySelector<HTMLElement>("[data-conversation-scroll]") ?? null;
+      if (block <= 0) return
+      const child = host.firstElementChild as HTMLElement | null
+      const scroll =
+        child?.querySelector<HTMLElement>('[data-conversation-scroll]') ?? null
       const chrome =
         child != null && scroll != null
           ? Math.max(0, child.offsetHeight - scroll.clientHeight)
-          : 0;
-      const measured = block + chrome;
+          : 0
+      const measured = block + chrome
       // 单调递增：只长不缩（渐进展开语义——回落/收起由状态机整体复位）
-      setContentH((prev) => (prev == null ? measured : Math.max(prev, measured)));
-    });
-    let observed: Element | null = null;
+      setContentH((prev) =>
+        prev == null ? measured : Math.max(prev, measured),
+      )
+    })
+    let observed: Element | null = null
     const sync = (): void => {
-      const child = host.firstElementChild;
-      if (child == null) return;
-      const scroll = child.querySelector<HTMLElement>("[data-conversation-scroll]");
-      const content = (scroll?.firstElementChild as HTMLElement | null) ?? child;
-      if (content === observed) return;
-      if (observed != null) ro.unobserve(observed);
-      observed = content;
-      ro.observe(content);
-    };
+      const child = host.firstElementChild
+      if (child == null) return
+      const scroll = child.querySelector<HTMLElement>(
+        '[data-conversation-scroll]',
+      )
+      const content = (scroll?.firstElementChild as HTMLElement | null) ?? child
+      if (content === observed) return
+      if (observed != null) ro.unobserve(observed)
+      observed = content
+      ro.observe(content)
+    }
     const mo =
-      typeof MutationObserver !== "undefined" ? new MutationObserver(sync) : null;
-    mo?.observe(host, { childList: true, subtree: true });
-    sync();
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(sync)
+        : null
+    mo?.observe(host, { childList: true, subtree: true })
+    sync()
     return () => {
-      ro.disconnect();
-      mo?.disconnect();
-    };
-  }, []);
+      ro.disconnect()
+      mo?.disconnect()
+    }
+  }, [])
   const capHeight =
     props.grownMaxHeight !== undefined
       ? `calc(${props.grownMaxHeight} - ${GROW_RESERVE})`
-      : undefined;
+      : undefined
   // 高度 = 实测内容高（逐块递进）；钳制两级：maxHeightPx 在场时数值面 min()
   // 钳到上限（fix-22——内容自然高 ≥ 上限的历史消息展开首测即直达最大高度，
   // 不呈现超出上限的渐进中间值；真实环境 RO 首测先于绘制，回落面不可见），
@@ -222,30 +254,30 @@ export function FactoryChatView(props: {
   // （测试环境 CSS 解析不识别）。未测量（RO 缺席）回落 = 上限锚定值（1.38 口径）。
   // Root cause: 旧实现高度恒等于实测内容高、钳制只在 CSS 面，展开高内容时
   // inline height 呈现超出上限的渐进中间值，无法一次到位。
-  const grown = props.grown === true && capHeight !== undefined;
-  const capPx = props.maxHeightPx;
+  const grown = props.grown === true && capHeight !== undefined
+  const capPx = props.maxHeightPx
   const height = grown
     ? contentH !== null
       ? `${Math.ceil(capPx !== undefined ? Math.min(contentH, capPx) : contentH)}px`
       : capHeight
-    : "40vh";
+    : '40vh'
   return (
     <div
       ref={hostRef}
       data-testid="dscf-messages"
-      data-streaming={props.streaming ? "true" : undefined}
-      data-grown={props.grown === true ? "true" : undefined}
+      data-streaming={props.streaming ? 'true' : undefined}
+      data-grown={props.grown === true ? 'true' : undefined}
       data-dscf-factory-host=""
       style={{
-        display: "flex",
-        flexDirection: "column",
+        display: 'flex',
+        flexDirection: 'column',
         height,
         maxHeight: grown ? capHeight : undefined,
         minHeight: 140,
-        borderTop: "0.5px solid var(--dsw-alias-border-l2)",
-        overflow: "hidden",
-        transition: "height .25s var(--ds-ease-in-out, ease)",
+        borderTop: '0.5px solid var(--dsw-alias-border-l2)',
+        overflow: 'hidden',
+        transition: 'height .25s var(--ds-ease-in-out, ease)',
       }}
     />
-  );
+  )
 }

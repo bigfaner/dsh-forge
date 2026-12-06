@@ -6,7 +6,13 @@
 // （非空时的）清除钮，子 tab/排序/内容区变更不重建搜索行（结构不变式见 sticky-bar.test）。
 // 官方件复用：输入 = 官方 Input（前导检索图标）、清除/排序 = 官方 Button/Pill——零自绘输入控件。
 import type { ReactNode } from 'react'
-import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  IconCloseFillRegular,
+  IconSearchOutlineRegular,
+  Input,
+  Pill,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   OVERVIEW_SORT_LABELS,
   OVERVIEW_SUBTABS,
@@ -49,7 +55,11 @@ export function StickyBar({
             type="button"
             role="tab"
             aria-selected={subtab === tab.value}
-            className={subtab === tab.value ? 'dswf-ov-subtab is-active' : 'dswf-ov-subtab'}
+            className={
+              subtab === tab.value
+                ? 'dswf-ov-subtab is-active'
+                : 'dswf-ov-subtab'
+            }
             data-dswf-ov-subtab={tab.value}
             onClick={() => {
               onSubtabChange(tab.value)

@@ -6,44 +6,50 @@
 // 数据源 = 注入缝（无传输环境解析成立由单测钉死：门①结构机检 + 门②解耦证明）。
 // 集成态壳侧 knowledge-anchor 裁决仍为正门，本缝仅在桥锚缺席时补位（回归零变化）。
 // 形状漂移/解析缝故障 = null fail-soft 不炸壳（AGENTS 1.6 现查不缓存）。
-import { useEffect, useState } from "react";
-import { activeSessionIdOf, type ForgeSessionsService, type ForgeWorkspacesService } from "../session-actions.js";
-import { isWorkspacesSnapshot } from "../anchored-projects.js";
-import type { LedgerWorkspacesSnapshot } from "../workspaces-snapshot/types.js";
+import { useEffect, useState } from 'react'
+import {
+  activeSessionIdOf,
+  type ForgeSessionsService,
+  type ForgeWorkspacesService,
+} from '../session-actions.js'
+import { isWorkspacesSnapshot } from '../anchored-projects.js'
+import type { LedgerWorkspacesSnapshot } from '../workspaces-snapshot/types.js'
 
 /**
  * 归属解析缝（纯本地单路径裁决——宿主半 project.db 归属行 + workspaceRegistry 进程内
  * 直查的客户端投影）：工作区原路径（归一前直送，归一键归宿主半）→ 归属项目 id；
  * 未注册/未解析 = undefined。
  */
-export type AnchorProjectResolver = (path: string) => Promise<string | undefined>;
+export type AnchorProjectResolver = (
+  path: string,
+) => Promise<string | undefined>
 
 /** 自解析服务缝（dock-tabs-face inject 递达——ctx.get 现查产物，缺席 = 缝不装） */
 export interface SelfAnchorServices {
-  readonly sessions: ForgeSessionsService;
-  readonly workspaces: ForgeWorkspacesService;
+  readonly sessions: ForgeSessionsService
+  readonly workspaces: ForgeWorkspacesService
 }
 
 /** 自解析锚上下文（ForgeOverviewContext 同形——桥锚 null 时整束补位） */
 export interface SelfAnchorContext {
-  readonly projectId: string;
-  readonly workspaceId: string | null;
-  readonly sessionCount?: number;
+  readonly projectId: string
+  readonly workspaceId: string | null
+  readonly sessionCount?: number
 }
 
 /** workspaces.list → 归属快照（getSnapshot store 形态优先，直挂 items 快照形态回退；漂移 = null） */
 function workspacesSnapshotOf(list: unknown): LedgerWorkspacesSnapshot | null {
-  if (typeof list !== "object" || list === null) return null;
-  const store = list as { getSnapshot?: unknown };
-  let snapshot: unknown = list;
-  if (typeof store.getSnapshot === "function") {
+  if (typeof list !== 'object' || list === null) return null
+  const store = list as { getSnapshot?: unknown }
+  let snapshot: unknown = list
+  if (typeof store.getSnapshot === 'function') {
     try {
-      snapshot = (store.getSnapshot as () => unknown).call(list);
+      snapshot = (store.getSnapshot as () => unknown).call(list)
     } catch {
-      return null;
+      return null
     }
   }
-  return isWorkspacesSnapshot(snapshot) ? snapshot : null;
+  return isWorkspacesSnapshot(snapshot) ? snapshot : null
 }
 
 /**
@@ -57,40 +63,57 @@ export async function resolveSelfAnchor(
   resolveProjectId: AnchorProjectResolver,
 ): Promise<SelfAnchorContext | null> {
   const fail = (reason: string): null => {
-    console.info(`[dsh-forge/project] overview self-anchor 未解析：${reason}`);
-    return null;
-  };
-  if (services === undefined) return fail("services 缺席");
-  const sessionId = activeSessionIdOf(services.sessions.list);
-  if (sessionId === undefined) return fail("活跃会话缺席（retainedBy.mainView 零在留行）");
-  const snapshot = workspacesSnapshotOf(services.workspaces.list);
-  if (snapshot === null) return fail("workspaces 快照形状漂移");
-  const home = snapshot.items.find((row) => Array.isArray(row.sessionIds) && row.sessionIds.includes(sessionId));
-  const path = home?.path;
-  if (typeof path !== "string" || path === "") return fail(`会话 ${sessionId} 不在归属行任一 sessionIds（零绑定）`);
-  let projectId: string | undefined;
-  try {
-    projectId = await resolveProjectId(path);
-  } catch (cause) {
-    return fail(`归属裁决抛错：${path}：${String(cause)}`);
+    console.info(`[dsh-forge/project] overview self-anchor 未解析：${reason}`)
+    return null
   }
-  if (projectId === undefined) return fail(`归属裁决未命中：${path}（未注册/未解析）`);
-  console.info(`[dsh-forge/project] overview self-anchor 解析落座：${sessionId} → ${path} → ${projectId}`);
+  if (services === undefined) return fail('services 缺席')
+  const sessionId = activeSessionIdOf(services.sessions.list)
+  if (sessionId === undefined)
+    return fail('活跃会话缺席（retainedBy.mainView 零在留行）')
+  const snapshot = workspacesSnapshotOf(services.workspaces.list)
+  if (snapshot === null) return fail('workspaces 快照形状漂移')
+  const home = snapshot.items.find(
+    (row) =>
+      Array.isArray(row.sessionIds) && row.sessionIds.includes(sessionId),
+  )
+  const path = home?.path
+  if (typeof path !== 'string' || path === '')
+    return fail(`会话 ${sessionId} 不在归属行任一 sessionIds（零绑定）`)
+  let projectId: string | undefined
+  try {
+    projectId = await resolveProjectId(path)
+  } catch (cause) {
+    return fail(`归属裁决抛错：${path}：${String(cause)}`)
+  }
+  if (projectId === undefined)
+    return fail(`归属裁决未命中：${path}（未注册/未解析）`)
+  console.info(
+    `[dsh-forge/project] overview self-anchor 解析落座：${sessionId} → ${path} → ${projectId}`,
+  )
   return {
     projectId,
-    workspaceId: typeof home?.workspaceId === "string" ? home.workspaceId : null,
-    sessionCount: Array.isArray(home?.sessionIds) ? home.sessionIds.length : undefined,
-  };
+    workspaceId:
+      typeof home?.workspaceId === 'string' ? home.workspaceId : null,
+    sessionCount: Array.isArray(home?.sessionIds)
+      ? home.sessionIds.length
+      : undefined,
+  }
 }
 
 /** store 订阅缝（缺席/抛错 = undefined——快照源漂移期退挂载期单次解析） */
-function subscribeStore(store: unknown, listener: () => void): (() => void) | undefined {
-  const subscribe = (store as { subscribe?: unknown } | null)?.subscribe;
-  if (typeof subscribe !== "function") return undefined;
+function subscribeStore(
+  store: unknown,
+  listener: () => void,
+): (() => void) | undefined {
+  const subscribe = (store as { subscribe?: unknown } | null)?.subscribe
+  if (typeof subscribe !== 'function') return undefined
   try {
-    return (subscribe as (l: () => void) => () => void).call(store, listener) as (() => void) | undefined;
+    return (subscribe as (l: () => void) => () => void).call(
+      store,
+      listener,
+    ) as (() => void) | undefined
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
@@ -103,28 +126,28 @@ export function useSelfAnchor(
   services: SelfAnchorServices | undefined,
   resolveProjectId: AnchorProjectResolver,
 ): SelfAnchorContext | null {
-  const [anchor, setAnchor] = useState<SelfAnchorContext | null>(null);
+  const [anchor, setAnchor] = useState<SelfAnchorContext | null>(null)
   useEffect(() => {
-    if (services === undefined) return;
-    let alive = true;
+    if (services === undefined) return
+    let alive = true
     const compute = (): void => {
       void resolveSelfAnchor(services, resolveProjectId)
         .then((next) => {
-          if (alive) setAnchor(next);
+          if (alive) setAnchor(next)
         })
         .catch(() => {
-          if (alive) setAnchor(null);
-        });
-    };
-    compute();
+          if (alive) setAnchor(null)
+        })
+    }
+    compute()
     const unsubscribes = [
       subscribeStore(services.sessions.list, compute),
       subscribeStore(services.workspaces.list, compute),
-    ];
+    ]
     return () => {
-      alive = false;
-      for (const unsubscribe of unsubscribes) unsubscribe?.();
-    };
-  }, [services, resolveProjectId]);
-  return anchor;
+      alive = false
+      for (const unsubscribe of unsubscribes) unsubscribe?.()
+    }
+  }, [services, resolveProjectId])
+  return anchor
 }

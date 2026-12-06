@@ -12,7 +12,10 @@ import './task-tab.css'
 
 /** 三选项（TASK_VIEWS 单源——label 直出菜单行；导出 = 静态测试锚——Menu 开合面
  *  携 portal 材质层[官方 MenuSurface backing]，静态不渲沿 4.2 Modal 同裁） */
-export const VIEW_DROPDOWN_ITEMS = TASK_VIEWS.map((view) => ({ id: view.value, label: view.label }))
+export const VIEW_DROPDOWN_ITEMS = TASK_VIEWS.map((view) => ({
+  id: view.value,
+  label: view.label,
+}))
 
 /** 菜单 id 守卫（未知 id = undefined 不派发——Menu onSelect 防御面） */
 export function asTaskViewMode(id: string): TaskViewMode | undefined {
@@ -31,7 +34,12 @@ export interface ViewDropdownProps {
 }
 
 /** 视图下拉（AC1：当前视图直出 + ▾；选项 列表|DAG|泳道 当前项 ✓；外点关闭） */
-export function ViewDropdown({ view, open, onViewChange, onOpenChange }: ViewDropdownProps): ReactNode {
+export function ViewDropdown({
+  view,
+  open,
+  onViewChange,
+  onOpenChange,
+}: ViewDropdownProps): ReactNode {
   const current = TASK_VIEWS.find((mode) => mode.value === view)?.label ?? view
   return (
     <Menu

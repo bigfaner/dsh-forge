@@ -10,17 +10,44 @@
 // - 有界等待 / 联接注入 / dsh 输出桩（未装载档 / 常驻档）等变异配方积木。
 // 本任务只落脚本不执行真机（任务 8、9 执行）；缺省 vitest 跑批整文件 skip 留痕。
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { realDeps, resolveDshBin, resolveInstalledPkgDir, scanForeignJunctions } from '../../../scripts/test-host.mjs'
+import {
+  realDeps,
+  resolveDshBin,
+  resolveInstalledPkgDir,
+  scanForeignJunctions,
+} from '../../../scripts/test-host.mjs'
 
-export { realDeps, resolveDshBin, resolveInstalledPkgDir, scanForeignJunctions, tmpdir }
+export {
+  realDeps,
+  resolveDshBin,
+  resolveInstalledPkgDir,
+  scanForeignJunctions,
+  tmpdir,
+}
 
 // ── 路径锚 ──────────────────────────────────────────────────────────────────
 /** 检出根（tests/forge/test-host/ 上溯三级） */
-export const WORKTREE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+export const WORKTREE_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+)
 /** 被测 CLI 脚本 */
 export const TEST_HOST_SCRIPT = join(WORKTREE_ROOT, 'scripts', 'test-host.mjs')
 /** worktree 级测试宿主目录（AGENTS §1.8——.forge/tmp/test-host/ 豁免用完即清） */
@@ -55,7 +82,8 @@ export interface InstanceInfo {
 }
 
 /** vitest mode 门面（import.meta.env 未纳入类型面——窄化读取） */
-const viteMode = (): string | undefined => (import.meta as { env?: { MODE?: string } }).env?.MODE
+const viteMode = (): string | undefined =>
+  (import.meta as { env?: { MODE?: string } }).env?.MODE
 
 // ── 真机总门（vitest --mode test-host——缺省整文件 skip 留痕） ────────────────
 export const REAL_MACHINE = viteMode() === 'test-host'
@@ -68,16 +96,29 @@ export function preflightCommitCharge(): void {
   if (process.platform !== 'win32') return
   const res = spawnSync(
     'powershell',
-    ['-NoProfile', '-NonInteractive', '-Command', '$os = Get-CimInstance Win32_OperatingSystem; "$($os.TotalVirtualMemorySize) $($os.FreeVirtualMemory)"'],
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '$os = Get-CimInstance Win32_OperatingSystem; "$($os.TotalVirtualMemorySize) $($os.FreeVirtualMemory)"',
+    ],
     { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
   )
-  const nums = (res.stdout ?? '').trim().split(/\s+/).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+  const nums = (res.stdout ?? '')
+    .trim()
+    .split(/\s+/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
   if (res.status !== 0 || nums.length < 2) {
-    throw new Error(`commit charge 预检失败（无法读取，exit=${String(res.status)}）——按 docs/conventions/windows-commit-exhaustion.md 手工核查后再跑批`)
+    throw new Error(
+      `commit charge 预检失败（无法读取，exit=${String(res.status)}）——按 docs/conventions/windows-commit-exhaustion.md 手工核查后再跑批`,
+    )
   }
   const ratio = (nums[0]! - nums[1]!) / nums[0]!
   if (ratio >= COMMIT_CHARGE_LIMIT_RATIO) {
-    throw new Error(`commit charge ${Math.round(ratio * 100)}% ≥ ${Math.round(COMMIT_CHARGE_LIMIT_RATIO * 100)}%——环境级资源耗尽风险，拒跑（先清理孤儿 --watch 子进程，见 windows-commit-exhaustion 判例）`)
+    throw new Error(
+      `commit charge ${Math.round(ratio * 100)}% ≥ ${Math.round(COMMIT_CHARGE_LIMIT_RATIO * 100)}%——环境级资源耗尽风险，拒跑（先清理孤儿 --watch 子进程，见 windows-commit-exhaustion 判例）`,
+    )
   }
 }
 
@@ -111,7 +152,11 @@ let realDshBin = ''
 /** 装配 dsh 转发代理（幂等单次）：shim.cmd → node proxy.mjs（记账后原样转发真实 dsh） */
 function ensureProxy(): string {
   if (proxyShim !== null) return proxyShim
-  realDshBin = resolveDshBin({ fs: realDeps.fs, env: process.env, platform: process.platform })
+  realDshBin = resolveDshBin({
+    fs: realDeps.fs,
+    env: process.env,
+    platform: process.platform,
+  })
   mkdirSync(STUBS_DIR, { recursive: true })
   const mjs = join(STUBS_DIR, 'dsh-proxy.mjs')
   writeFileSync(mjs, PROXY_MJS, 'utf8')
@@ -121,9 +166,15 @@ function ensureProxy(): string {
   return cmd
 }
 
-function cliEnv(opts: { env?: Record<string, string> }): { env: Record<string, string>; argvLogPath: string } {
+function cliEnv(opts: { env?: Record<string, string> }): {
+  env: Record<string, string>
+  argvLogPath: string
+} {
   mkdirSync(FORENSICS_DIR, { recursive: true })
-  const argvLogPath = join(FORENSICS_DIR, `argv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jsonl`)
+  const argvLogPath = join(
+    FORENSICS_DIR,
+    `argv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jsonl`,
+  )
   const shim = ensureProxy()
   const env = {
     ...process.env,
@@ -138,7 +189,10 @@ function cliEnv(opts: { env?: Record<string, string> }): { env: Record<string, s
 function readArgvLog(argvLogPath: string): ArgvLine[] {
   try {
     return existsSync(argvLogPath)
-      ? readFileSync(argvLogPath, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as ArgvLine)
+      ? readFileSync(argvLogPath, 'utf8')
+          .split('\n')
+          .filter((l) => l.trim() !== '')
+          .map((l) => JSON.parse(l) as ArgvLine)
       : []
   } catch {
     return [] // 账文件残缺不阻断主断言面
@@ -149,7 +203,10 @@ function readArgvLog(argvLogPath: string): ArgvLine[] {
  * 驱动被测 CLI（run-once node 子进程，黑盒——stdout/stderr/退出码）。
  * 缺省经 TEST_HOST_DSH_BIN 挂转发代理记安装账；opts.env 可整体覆盖（dsh 输出桩用例）。
  */
-export function runCli(args: readonly string[], opts: { env?: Record<string, string>; timeoutMs?: number } = {}): CliResult {
+export function runCli(
+  args: readonly string[],
+  opts: { env?: Record<string, string>; timeoutMs?: number } = {},
+): CliResult {
   const { env, argvLogPath } = cliEnv(opts)
   const res = spawnSync(process.execPath, [TEST_HOST_SCRIPT, ...args], {
     encoding: 'utf8',
@@ -158,44 +215,79 @@ export function runCli(args: readonly string[], opts: { env?: Record<string, str
     maxBuffer: 64 * 1024 * 1024,
     timeout: opts.timeoutMs ?? 15 * 60_000,
   })
-  return { code: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '', argvLog: readArgvLog(argvLogPath) }
+  return {
+    code: res.status ?? 1,
+    stdout: res.stdout ?? '',
+    stderr: res.stderr ?? '',
+    argvLog: readArgvLog(argvLogPath),
+  }
 }
 
 /** runCli 异步形态（并发 up 用例——两 CLI 进程真并发，锁配方串行化由被测物承载） */
-export function runCliAsync(args: readonly string[], opts: { env?: Record<string, string> } = {}): Promise<CliResult> {
+export function runCliAsync(
+  args: readonly string[],
+  opts: { env?: Record<string, string> } = {},
+): Promise<CliResult> {
   const { env, argvLogPath } = cliEnv(opts)
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(process.execPath, [TEST_HOST_SCRIPT, ...args], { env, windowsHide: true })
+    const child = spawn(process.execPath, [TEST_HOST_SCRIPT, ...args], {
+      env,
+      windowsHide: true,
+    })
     let stdout = ''
     let stderr = ''
-    child.stdout?.on('data', (c: Buffer) => { stdout += String(c) })
-    child.stderr?.on('data', (c: Buffer) => { stderr += String(c) })
+    child.stdout?.on('data', (c: Buffer) => {
+      stdout += String(c)
+    })
+    child.stderr?.on('data', (c: Buffer) => {
+      stderr += String(c)
+    })
     child.once('error', rejectPromise)
     child.once('exit', (code) => {
-      resolvePromise({ code: code ?? 1, stdout, stderr, argvLog: readArgvLog(argvLogPath) })
+      resolvePromise({
+        code: code ?? 1,
+        stdout,
+        stderr,
+        argvLog: readArgvLog(argvLogPath),
+      })
     })
   })
 }
 
 /** 末行一行 JSON 解析（末行不可解析即抛，携带 stdout 尾部取证） */
-export function parseLastJson(stdout: string, ctx: string): InstanceInfo | { running: boolean } {
+export function parseLastJson(
+  stdout: string,
+  ctx: string,
+): InstanceInfo | { running: boolean } {
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim() !== '')
   const last = lines.at(-1) ?? ''
   try {
     return JSON.parse(last) as InstanceInfo | { running: boolean }
   } catch {
-    throw new Error(`${ctx}：末行不是一行 JSON（末行=${last.slice(-300)}，stdout 尾部=${stdout.slice(-600)}）`)
+    throw new Error(
+      `${ctx}：末行不是一行 JSON（末行=${last.slice(-300)}，stdout 尾部=${stdout.slice(-600)}）`,
+    )
   }
 }
 
-export const isInstanceInfo = (v: InstanceInfo | { running: boolean }): v is InstanceInfo =>
-  typeof (v as InstanceInfo).pid === 'number' && typeof (v as InstanceInfo).url === 'string'
+export const isInstanceInfo = (
+  v: InstanceInfo | { running: boolean },
+): v is InstanceInfo =>
+  typeof (v as InstanceInfo).pid === 'number' &&
+  typeof (v as InstanceInfo).url === 'string'
 
 // ── 取证落盘（失败路径统一指针） ────────────────────────────────────────────
 /** 失败取证落盘（stdout+stderr 全文），返回指针路径供断言消息携带 */
-export function writeForensics(name: string, stdout: string, stderr: string): string {
+export function writeForensics(
+  name: string,
+  stdout: string,
+  stderr: string,
+): string {
   mkdirSync(FORENSICS_DIR, { recursive: true })
-  const file = join(FORENSICS_DIR, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
+  const file = join(
+    FORENSICS_DIR,
+    `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`,
+  )
   writeFileSync(file, `# stdout\n${stdout}\n# stderr\n${stderr}\n`, 'utf8')
   return file
 }
@@ -211,7 +303,10 @@ export function pidAlive(pid: number): boolean {
 }
 
 /** 有界等待 pid 消失（deadline 循环，超时抛——零无限等待） */
-export async function waitPidGone(pid: number, timeoutMs = 30_000): Promise<void> {
+export async function waitPidGone(
+  pid: number,
+  timeoutMs = 30_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (!pidAlive(pid)) return
@@ -224,7 +319,12 @@ export async function waitPidGone(pid: number, timeoutMs = 30_000): Promise<void
 export function countProcessesMatching(substr: string): number {
   const res = spawnSync(
     'powershell',
-    ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*${substr.replace(/'/g, "''")}*' }).Count`],
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*${substr.replace(/'/g, "''")}*' }).Count`,
+    ],
     { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
   )
   const n = Number((res.stdout ?? '').trim())
@@ -232,7 +332,11 @@ export function countProcessesMatching(substr: string): number {
 }
 
 /** 有界等待条件满足（deadline 循环；超窗抛——零无限等待） */
-export async function waitBounded(what: string, probe: () => boolean, timeoutMs = 30_000): Promise<void> {
+export async function waitBounded(
+  what: string,
+  probe: () => boolean,
+  timeoutMs = 30_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (probe()) return
@@ -270,9 +374,17 @@ export function suspendDir(dir: string): string {
 export function writeUnloadedStub(): string {
   mkdirSync(STUBS_DIR, { recursive: true })
   const mjs = join(STUBS_DIR, 'stub-unloaded.mjs')
-  writeFileSync(mjs, `console.log('未装载条目: stub @dsh-forge/manifest-missing')\nprocess.exit(0)\n`, 'utf8')
+  writeFileSync(
+    mjs,
+    `console.log('未装载条目: stub @dsh-forge/manifest-missing')\nprocess.exit(0)\n`,
+    'utf8',
+  )
   const cmd = join(STUBS_DIR, 'stub-unloaded.cmd')
-  writeFileSync(cmd, `@echo off\r\nnode "%~dp0stub-unloaded.mjs" %*\r\n`, 'utf8')
+  writeFileSync(
+    cmd,
+    `@echo off\r\nnode "%~dp0stub-unloaded.mjs" %*\r\n`,
+    'utf8',
+  )
   return cmd
 }
 
@@ -284,7 +396,11 @@ export function writeResidentStub(): { cmd: string; mjs: string } {
   const mjs = join(STUBS_DIR, 'stub-resident.mjs')
   writeFileSync(mjs, RESIDENT_BODY, 'utf8')
   const cmd = join(STUBS_DIR, 'stub-resident.cmd')
-  writeFileSync(cmd, `@echo off\r\nnode "%~dp0stub-resident.mjs" %*\r\n`, 'utf8')
+  writeFileSync(
+    cmd,
+    `@echo off\r\nnode "%~dp0stub-resident.mjs" %*\r\n`,
+    'utf8',
+  )
   return { cmd, mjs }
 }
 
@@ -294,7 +410,11 @@ export function writeResidentStub(): { cmd: string; mjs: string } {
  */
 export function spawnIdentityStub(port: number): number {
   const { mjs } = writeResidentStub()
-  const child = spawn(process.execPath, [mjs, 'dsh-stub', '--port', String(port)], { windowsHide: true, stdio: 'ignore' })
+  const child = spawn(
+    process.execPath,
+    [mjs, 'dsh-stub', '--port', String(port)],
+    { windowsHide: true, stdio: 'ignore' },
+  )
   if (child.pid === undefined) throw new Error('身份桩拉起失败（无 pid）')
   return child.pid
 }
@@ -302,7 +422,10 @@ export function spawnIdentityStub(port: number): number {
 /** 树杀（taskkill /T /F，Windows；POSIX SIGKILL） */
 export function killTree(pid: number): void {
   if (process.platform === 'win32') {
-    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
   } else {
     try {
       process.kill(pid, 'SIGKILL')
@@ -324,7 +447,8 @@ export function snapshotTree(dir: string): TreeSnapshot {
     const abs = rel === '' ? dir : join(dir, rel)
     const st = statSync(abs)
     if (st.isDirectory()) {
-      for (const name of readdirSync(abs)) walk(rel === '' ? name : `${rel}/${name}`)
+      for (const name of readdirSync(abs))
+        walk(rel === '' ? name : `${rel}/${name}`)
     } else {
       entries.set(rel.split('\\').join('/'), st.mtimeMs)
     }
@@ -355,7 +479,11 @@ export const emptySnapshot = (): TreeSnapshot => ({ entries: new Map() })
 export const FORGE_DB_MAIN_REL = 'forge/db/forge/forge.db'
 
 /** forge 数据库旁车后缀（二-15 明文不计——快照采集面天然不含，列存作口径自证） */
-export const FORGE_DB_SIDECAR_SUFFIXES = ['forge.db-wal', 'forge.db-shm', 'forge.db-journal'] as const
+export const FORGE_DB_SIDECAR_SUFFIXES = [
+  'forge.db-wal',
+  'forge.db-shm',
+  'forge.db-journal',
+] as const
 
 /** 源 home 三块采集面快照（二-15 判据的比对载体） */
 export interface SourceHomeSnapshot {
@@ -372,16 +500,24 @@ export function snapshotSourceHome(home: string): SourceHomeSnapshot {
   const profileDir = join(home, 'profiles', 'web')
   const dbPath = join(home, ...FORGE_DB_MAIN_REL.split('/'))
   return {
-    profileEntries: existsSync(profileDir) ? snapshotTree(profileDir).entries : new Map(),
+    profileEntries: existsSync(profileDir)
+      ? snapshotTree(profileDir).entries
+      : new Map(),
     forgeDbMtimeMs: existsSync(dbPath) ? statSync(dbPath).mtimeMs : null,
     topLevelDirs: existsSync(home)
-      ? readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
+      ? readdirSync(home, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => e.name)
+          .sort()
       : [],
   }
 }
 
 /** 源 home 三块前后比对：范围内差异逐条报（范围外路径不在快照内，天然不报） */
-export function sourceHomeDiff(before: SourceHomeSnapshot, after: SourceHomeSnapshot): string[] {
+export function sourceHomeDiff(
+  before: SourceHomeSnapshot,
+  after: SourceHomeSnapshot,
+): string[] {
   const diff: string[] = []
   for (const [rel, mtime] of before.profileEntries) {
     const now = after.profileEntries.get(rel)
@@ -391,7 +527,8 @@ export function sourceHomeDiff(before: SourceHomeSnapshot, after: SourceHomeSnap
   for (const rel of after.profileEntries.keys()) {
     if (!before.profileEntries.has(rel)) diff.push(`新增: profiles/web/${rel}`)
   }
-  if (before.forgeDbMtimeMs !== after.forgeDbMtimeMs) diff.push(`forge 数据库主文件 mtime 变动: ${FORGE_DB_MAIN_REL}`)
+  if (before.forgeDbMtimeMs !== after.forgeDbMtimeMs)
+    diff.push(`forge 数据库主文件 mtime 变动: ${FORGE_DB_MAIN_REL}`)
   for (const name of before.topLevelDirs) {
     if (!after.topLevelDirs.includes(name)) diff.push(`顶层目录缺席: ${name}`)
   }
@@ -403,9 +540,18 @@ export function sourceHomeDiff(before: SourceHomeSnapshot, after: SourceHomeSnap
 
 /** 源 home 解析（TEST_HOST_SOURCE_HOME > DSH_HOME > ~/.dsh——与产品同序，测试侧只读面） */
 export function resolveTestSourceHome(): string | null {
-  const candidates = [process.env.TEST_HOST_SOURCE_HOME, process.env.DSH_HOME, join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh')]
+  const candidates = [
+    process.env.TEST_HOST_SOURCE_HOME,
+    process.env.DSH_HOME,
+    join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh'),
+  ]
   for (const home of candidates) {
-    if (typeof home === 'string' && home !== '' && existsSync(join(home, 'profiles', 'web'))) return home
+    if (
+      typeof home === 'string' &&
+      home !== '' &&
+      existsSync(join(home, 'profiles', 'web'))
+    )
+      return home
   }
   return null
 }

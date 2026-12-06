@@ -6,7 +6,10 @@
 // 后自动对齐，无需 2.10 额外接线；projects 为应用侧数据（SC2 零副本纪律只约 dsh 账本面）。
 import { useCallback, useEffect, useState } from 'react'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
-import { currentDefaultRpcClientFactory, type RpcClientFactory } from './rpc-channels.js'
+import {
+  currentDefaultRpcClientFactory,
+  type RpcClientFactory,
+} from './rpc-channels.js'
 
 /** 项目列表相位 */
 export type ProjectsPhase =
@@ -18,12 +21,17 @@ export type ProjectsPhase =
  * 单次拉取的相位映射（纯异步面——错误归一为 error 相位，永不 reject）。
  * @param makeClient - RPC client 构造器（preload 缺席/通道未注册/typed error 统一收敛于此）
  */
-export async function fetchProjectsPhase(makeClient: RpcClientFactory): Promise<ProjectsPhase> {
+export async function fetchProjectsPhase(
+  makeClient: RpcClientFactory,
+): Promise<ProjectsPhase> {
   try {
     const projects = await makeClient().projects.list()
     return { phase: 'ready', projects }
   } catch (error) {
-    return { phase: 'error', message: error instanceof Error ? error.message : String(error) }
+    return {
+      phase: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
 }
 

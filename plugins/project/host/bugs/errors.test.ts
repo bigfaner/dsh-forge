@@ -8,7 +8,6 @@ import {
   BugCloseKindRequiredError,
   BugDuplicateOfInvalidError,
   BugNotFoundError,
-
   BugProjectKeyRequiredError,
   BugRecurrenceCycleError,
   BugRecurrenceDanglingError,
@@ -25,15 +24,20 @@ function pluginBugErrorCodes(): string[] {
     new ReasonRequiredError({ verb: 'resolveBug' }).code,
     new BugNotFoundError({ projectId: 'p', bugId: 'b' }).code,
     new BugSummaryTooLongError({ summary: 's', max: 50 }).code,
-    new BugAlreadyResolvedError({ projectId: 'p', bugId: 'b', current: 'open' }).code,
+    new BugAlreadyResolvedError({ projectId: 'p', bugId: 'b', current: 'open' })
+      .code,
     new CommitHashRequiredError({ bugId: 'b' }).code,
     new BugRecurrenceInvalidError({ recurrenceOf: 'x' }).code,
     new BugRecurrenceDanglingError({ recurrenceOf: 'x' }).code,
     new BugRecurrenceCycleError({ bugId: 'b', recurrenceOf: 'x' }).code,
     new BugCloseKindRequiredError({ closeKind: 'x' }).code,
-    new BugDuplicateOfInvalidError({ duplicateOf: 'x', reason: 'missing' }).code,
+    new BugDuplicateOfInvalidError({ duplicateOf: 'x', reason: 'missing' })
+      .code,
     new BugProjectKeyRequiredError({ projectId: 'p' }).code,
-    new BugCoverageDeclarationRequiredError({ bugId: 'b', missing: ['declaration'] }).code,
+    new BugCoverageDeclarationRequiredError({
+      bugId: 'b',
+      missing: ['declaration'],
+    }).code,
   ]
 }
 
@@ -43,7 +47,9 @@ describe('bugs 域错误码锚定 lib/api ERROR_CODES 单源（bug 0880892f pin�
     expect(new Set(codes).size).toBe(codes.length)
     const registered = ERROR_CODES as readonly string[]
     for (const code of codes) {
-      expect(registered, `${code} 未登记于 lib/api ERROR_CODES 单源`).toContain(code)
+      expect(registered, `${code} 未登记于 lib/api ERROR_CODES 单源`).toContain(
+        code,
+      )
     }
   })
 })

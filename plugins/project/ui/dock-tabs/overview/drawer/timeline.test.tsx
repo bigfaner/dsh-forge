@@ -3,7 +3,10 @@
 // 渲染面 = renderToStaticMarkup；verb 词汇 = contracts TASK_RECORD_VERBS（六值封闭）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { TASK_RECORD_VERBS, type TaskRecordEntry } from '@dsh-forge/lib-api/dto/forge'
+import {
+  TASK_RECORD_VERBS,
+  type TaskRecordEntry,
+} from '@dsh-forge/lib-api/dto/forge'
 import { detailFixture } from './detail-model.test.js'
 import {
   AcItem,
@@ -18,13 +21,23 @@ import {
 const NOW = Date.parse('2026-10-06T12:00:00.000Z')
 const OPEN_SESSION = (): void => {}
 
-function rec(verb: TaskRecordEntry['verb'], extra: Partial<TaskRecordEntry> = {}): TaskRecordEntry {
-  return { verb, actor: 'plugin-tool', createdAt: '2026-10-04T16:05:00.000Z', ...extra }
+function rec(
+  verb: TaskRecordEntry['verb'],
+  extra: Partial<TaskRecordEntry> = {},
+): TaskRecordEntry {
+  return {
+    verb,
+    actor: 'plugin-tool',
+    createdAt: '2026-10-04T16:05:00.000Z',
+    ...extra,
+  }
 }
 
 describe('verb 六值穷尽路由（AC5 + Implementation Notes）', () => {
   it('标签与节点色映射穷尽六值（创建/领取/提交/人工转移/自动恢复/自动阻塞）', () => {
-    expect(new Set(Object.keys(TASK_VERB_KIND))).toEqual(new Set(TASK_RECORD_VERBS))
+    expect(new Set(Object.keys(TASK_VERB_KIND))).toEqual(
+      new Set(TASK_RECORD_VERBS),
+    )
     expect(recordVerbLabel('add', 'coding-feature')).toBe('创建')
     expect(recordVerbLabel('claim', 'coding-feature')).toBe('领取')
     expect(recordVerbLabel('spawn', 'coding-feature')).toBe('派发执行')
@@ -47,10 +60,28 @@ describe('现状条（AC5 五型条件）', () => {
       taskStatus: 'blocked',
       blockedReason: '依赖 fix-1 未完成',
       taskType: 'coding-feature',
-      prerequisites: [{ slug: 'm2-pipeline', localId: '2.4', taskStatus: 'in_progress' }],
+      prerequisites: [
+        { slug: 'm2-pipeline', localId: '2.4', taskStatus: 'in_progress' },
+      ],
       sessions: [
-        { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'blocked', sessionId: 's1', source: 'link' },
-        { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'blocked', sessionId: 's1-1', source: 'record' },
+        {
+          taskId: 't-1',
+          slug: 'm2-pipeline',
+          localId: '2.4',
+          title: 'T',
+          taskStatus: 'blocked',
+          sessionId: 's1',
+          source: 'link',
+        },
+        {
+          taskId: 't-1',
+          slug: 'm2-pipeline',
+          localId: '2.4',
+          title: 'T',
+          taskStatus: 'blocked',
+          sessionId: 's1-1',
+          source: 'record',
+        },
       ],
     })
     const items = nowBarItems(detail)
@@ -73,19 +104,55 @@ describe('现状条（AC5 五型条件）', () => {
   })
 
   it('无条件 → 现状条不渲染', () => {
-    expect(nowBarItems(detailFixture({ taskStatus: 'pending', prerequisites: [], sessions: [], records: [] }))).toEqual([])
-    expect(renderToStaticMarkup(TimelineNow({ detail: detailFixture({ prerequisites: [] }), onOpenSession: OPEN_SESSION }))).toBe('')
+    expect(
+      nowBarItems(
+        detailFixture({
+          taskStatus: 'pending',
+          prerequisites: [],
+          sessions: [],
+          records: [],
+        }),
+      ),
+    ).toEqual([])
+    expect(
+      renderToStaticMarkup(
+        TimelineNow({
+          detail: detailFixture({ prerequisites: [] }),
+          onOpenSession: OPEN_SESSION,
+        }),
+      ),
+    ).toBe('')
   })
 
   it('渲染面：前置 = 自然键+中文状态；挂接 pill 分型（派发⟞/执行⟞）+ 点击锚；跳会话回调缺席 = 非交互呈现', () => {
     const detail = detailFixture({
-      prerequisites: [{ slug: 'm2-pipeline', localId: 'fix-1', taskStatus: 'pending' }],
+      prerequisites: [
+        { slug: 'm2-pipeline', localId: 'fix-1', taskStatus: 'pending' },
+      ],
       sessions: [
-        { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'completed', sessionId: 's1', source: 'link' },
-        { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'completed', sessionId: 's1-1', source: 'record' },
+        {
+          taskId: 't-1',
+          slug: 'm2-pipeline',
+          localId: '2.4',
+          title: 'T',
+          taskStatus: 'completed',
+          sessionId: 's1',
+          source: 'link',
+        },
+        {
+          taskId: 't-1',
+          slug: 'm2-pipeline',
+          localId: '2.4',
+          title: 'T',
+          taskStatus: 'completed',
+          sessionId: 's1-1',
+          source: 'record',
+        },
       ],
     })
-    const html = renderToStaticMarkup(TimelineNow({ detail, onOpenSession: OPEN_SESSION }))
+    const html = renderToStaticMarkup(
+      TimelineNow({ detail, onOpenSession: OPEN_SESSION }),
+    )
     expect(html).toContain('data-dswf-td-now=""')
     expect(html).toContain('fix-1')
     expect(html).toContain('待处理')
@@ -102,9 +169,15 @@ describe('事件流（AC5 织入矩阵）', () => {
   it('创建（add）：前置声明织入 + fix 链（来源自然键/根因/源文件/测试脚本）', () => {
     const detail = detailFixture({
       taskType: 'coding-fix',
-      prerequisites: [{ slug: 'm2-pipeline', localId: '2.4', taskStatus: 'in_progress' }],
+      prerequisites: [
+        { slug: 'm2-pipeline', localId: '2.4', taskStatus: 'in_progress' },
+      ],
       sourceTask: { slug: 'm2-pipeline', localId: '2.4' },
-      vars: { rootCause: '点号名形', sourceFiles: 'packages/knowledge/src/tools/faces.ts', testScript: 'pnpm vitest run packages/knowledge' },
+      vars: {
+        rootCause: '点号名形',
+        sourceFiles: 'packages/knowledge/src/tools/faces.ts',
+        testScript: 'pnpm vitest run packages/knowledge',
+      },
       records: [rec('add')],
     })
     const html = renderToStaticMarkup(TimelineEvents({ detail, now: NOW }))
@@ -120,9 +193,14 @@ describe('事件流（AC5 织入矩阵）', () => {
 
   it('领取（claim）：digest 简报 + 派发⟞ 会话 pill（记录自带 sessionId）', () => {
     const detail = detailFixture({
-      records: [rec('add'), rec('claim', { digest: '9a2b11c0', sessionId: 's1' })],
+      records: [
+        rec('add'),
+        rec('claim', { digest: '9a2b11c0', sessionId: 's1' }),
+      ],
     })
-    const html = renderToStaticMarkup(TimelineEvents({ detail, now: NOW, onOpenSession: OPEN_SESSION }))
+    const html = renderToStaticMarkup(
+      TimelineEvents({ detail, now: NOW, onOpenSession: OPEN_SESSION }),
+    )
     expect(html).toContain('data-dswf-td-ev-verb="claim"')
     expect(html).toContain('9a2b11c0')
     expect(html).toContain('派发⟞ s1')
@@ -137,12 +215,20 @@ describe('事件流（AC5 织入矩阵）', () => {
           summary: 'feat(core): 七表 schema',
           files: ['a.ts', 'b.ts', 'c.ts'],
           commitHash: 'a1b2c3d4',
-          gate: { compile: true, fmt: true, lint: true, test: true, coverage: 0.92 },
+          gate: {
+            compile: true,
+            fmt: true,
+            lint: true,
+            test: true,
+            coverage: 0.92,
+          },
           sessionId: 's1-1',
         }),
       ],
     })
-    const html = renderToStaticMarkup(TimelineEvents({ detail, now: NOW, onOpenSession: OPEN_SESSION }))
+    const html = renderToStaticMarkup(
+      TimelineEvents({ detail, now: NOW, onOpenSession: OPEN_SESSION }),
+    )
     expect(html).toContain('data-dswf-td-ev-verb="submit"')
     expect(html).toContain('gate 4/4')
     expect(html).toContain('92%')
@@ -155,7 +241,11 @@ describe('事件流（AC5 织入矩阵）', () => {
   it('人工转移（transition）：from → to + reason；auto-block/auto-restore 语义行', () => {
     const detail = detailFixture({
       records: [
-        rec('transition', { fromStatus: 'pending', toStatus: 'suspended', reason: '等定案' }),
+        rec('transition', {
+          fromStatus: 'pending',
+          toStatus: 'suspended',
+          reason: '等定案',
+        }),
         rec('auto-block', { reason: 'block-source 单事务置源 blocked' }),
         rec('auto-restore', { fromStatus: 'blocked', toStatus: 'pending' }),
       ],
@@ -188,7 +278,9 @@ describe('事件流（AC5 织入矩阵）', () => {
   })
 
   it('零记录 → 占位行（防御面——append-only 下 add 恒在场）', () => {
-    const html = renderToStaticMarkup(TimelineEvents({ detail: detailFixture({ records: [] }), now: NOW }))
+    const html = renderToStaticMarkup(
+      TimelineEvents({ detail: detailFixture({ records: [] }), now: NOW }),
+    )
     expect(html).toContain('暂无记录')
   })
 })
@@ -202,9 +294,17 @@ describe('submit 结构化消费（task-ui-visual-copy-blitz S2——结构化�
           commitHash: 'a1b2c3d4',
           gate: { compile: true, fmt: true, lint: true, test: true },
           acceptanceCriteria: [
-            { criterion: 'AC-1 七表建表', met: true, evidence: 'query.test.ts 全绿' },
+            {
+              criterion: 'AC-1 七表建表',
+              met: true,
+              evidence: 'query.test.ts 全绿',
+            },
             { criterion: 'AC-2 解码归一', met: true },
-            { criterion: 'AC-3 迁移幂等', met: false, evidence: 'migrate.test.ts 红' },
+            {
+              criterion: 'AC-3 迁移幂等',
+              met: false,
+              evidence: 'migrate.test.ts 红',
+            },
           ],
           keyDecisions: ['单事务落列', '双形制读面归一'],
           testsPassed: 9,
@@ -238,13 +338,17 @@ describe('submit 结构化消费（task-ui-visual-copy-blitz S2——结构化�
     })
     const html = renderToStaticMarkup(TimelineEvents({ detail, now: NOW }))
     expect(html).toContain('AC 2/2 ✓')
-    const met = renderToStaticMarkup(<AcItem met={true} criterion="AC-1 a" evidence="t1 绿" />)
+    const met = renderToStaticMarkup(
+      <AcItem met={true} criterion="AC-1 a" evidence="t1 绿" />,
+    )
     expect(met).toContain('data-dswf-td-ac-item=""')
     expect(met).toContain('is-met')
     expect(met).toContain('✓')
     expect(met).toContain('AC-1 a')
     expect(met).toContain('t1 绿')
-    const miss = renderToStaticMarkup(<AcItem met={false} criterion="AC-3 c" evidence="t1 红" />)
+    const miss = renderToStaticMarkup(
+      <AcItem met={false} criterion="AC-3 c" evidence="t1 红" />,
+    )
     expect(miss).toContain('is-miss')
     expect(miss).toContain('✗')
     expect(miss).toContain('AC-3 c')
@@ -282,14 +386,38 @@ describe('submit 结构化消费（task-ui-visual-copy-blitz S2——结构化�
   })
 })
 
-describe('会话 pill 名称展示（task-ui-info-density-blitz S1/SC1——task-ui-info-density-blitz/1.2）', () => {  const SESSIONS = [
-    { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'completed' as const, sessionId: 's1', source: 'link' as const },
-    { taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', title: 'T', taskStatus: 'completed' as const, sessionId: 's1-1', source: 'record' as const },
+describe('会话 pill 名称展示（task-ui-info-density-blitz S1/SC1——task-ui-info-density-blitz/1.2）', () => {
+  const SESSIONS = [
+    {
+      taskId: 't-1',
+      slug: 'm2-pipeline',
+      localId: '2.4',
+      title: 'T',
+      taskStatus: 'completed' as const,
+      sessionId: 's1',
+      source: 'link' as const,
+    },
+    {
+      taskId: 't-1',
+      slug: 'm2-pipeline',
+      localId: '2.4',
+      title: 'T',
+      taskStatus: 'completed' as const,
+      sessionId: 's1-1',
+      source: 'record' as const,
+    },
   ]
-  const RESOLVER = (sessionId: string): string | undefined => (sessionId === 's1' ? '登录修复' : undefined)
+  const RESOLVER = (sessionId: string): string | undefined =>
+    sessionId === 's1' ? '登录修复' : undefined
 
   it('解析器命中 = 现状条 pill 显示会话名称；未命中 = 回退 id', () => {
-    const html = renderToStaticMarkup(TimelineNow({ detail: detailFixture({ sessions: SESSIONS }), onOpenSession: OPEN_SESSION, sessionTitleOf: RESOLVER }))
+    const html = renderToStaticMarkup(
+      TimelineNow({
+        detail: detailFixture({ sessions: SESSIONS }),
+        onOpenSession: OPEN_SESSION,
+        sessionTitleOf: RESOLVER,
+      }),
+    )
     expect(html).toContain('派发⟞ 登录修复')
     expect(html).not.toContain('派发⟞ s1<')
     expect(html).toContain('执行⟞ s1-1') // 未命中回退 id
@@ -297,12 +425,19 @@ describe('会话 pill 名称展示（task-ui-info-density-blitz S1/SC1——task
 
   it('事件织入 pill 同名称契约（claim/submit 记录源——命中名称/缺席回退 id）+ 解析器缺席 = 纯 id（现役形制）', () => {
     const detail = detailFixture({
-      records: [rec('claim', { sessionId: 's1' }), rec('submit', { sessionId: 's1-1' })],
+      records: [
+        rec('claim', { sessionId: 's1' }),
+        rec('submit', { sessionId: 's1-1' }),
+      ],
     })
-    const hit = renderToStaticMarkup(TimelineEvents({ detail, now: NOW, sessionTitleOf: RESOLVER }))
+    const hit = renderToStaticMarkup(
+      TimelineEvents({ detail, now: NOW, sessionTitleOf: RESOLVER }),
+    )
     expect(hit).toContain('派发⟞ 登录修复')
     expect(hit).toContain('执行⟞ s1-1')
-    const noResolver = renderToStaticMarkup(TimelineEvents({ detail, now: NOW }))
+    const noResolver = renderToStaticMarkup(
+      TimelineEvents({ detail, now: NOW }),
+    )
     expect(noResolver).toContain('派发⟞ s1')
     expect(noResolver).toContain('执行⟞ s1-1')
   })

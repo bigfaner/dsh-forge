@@ -17,8 +17,12 @@ const OPTIONS: readonly ComboboxOption[] = [
 
 describe('defaultFilterOptions 输入过滤', () => {
   it('大小写不敏感子串匹配', () => {
-    expect(defaultFilterOptions(OPTIONS, 'WT').map((option) => option.id)).toEqual(['wt-a'])
-    expect(defaultFilterOptions(OPTIONS, 'Loop').map((option) => option.id)).toEqual(['dispatch-loop-hardening'])
+    expect(
+      defaultFilterOptions(OPTIONS, 'WT').map((option) => option.id),
+    ).toEqual(['wt-a'])
+    expect(
+      defaultFilterOptions(OPTIONS, 'Loop').map((option) => option.id),
+    ).toEqual(['dispatch-loop-hardening'])
   })
   it('空查询 = 全量候选（首尾空白忽略）', () => {
     expect(defaultFilterOptions(OPTIONS, '  ')).toEqual(OPTIONS)

@@ -12,7 +12,9 @@ import {
 
 afterEach(() => {
   delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
-  delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+  delete (globalThis as Record<string, unknown>)[
+    FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
+  ]
   vi.restoreAllMocks()
 })
 
@@ -20,7 +22,9 @@ describe('消费面 warn 门控（mount 终态锚）', () => {
   it('竞速窗口（零锚在场）：面缺席 → typed Error 照抛 + console 零记录（静默）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await expect(createForgeRpcClient().projects.list()).rejects.toThrow('官方 forge remote 面缺席')
+    await expect(createForgeRpcClient().projects.list()).rejects.toThrow(
+      '官方 forge remote 面缺席',
+    )
     expect(warn).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
@@ -28,7 +32,9 @@ describe('消费面 warn 门控（mount 终态锚）', () => {
   it('mount 终态（markForgeRemoteMountSettled）：面缺席 → 诚实 warn（console 兜底）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     markForgeRemoteMountSettled()
-    await expect(createForgeRpcClient().projects.list()).rejects.toThrow('官方 forge remote 面缺席')
+    await expect(createForgeRpcClient().projects.list()).rejects.toThrow(
+      '官方 forge remote 面缺席',
+    )
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('通道不可用')
   })
@@ -39,7 +45,9 @@ describe('消费面 warn 门控（mount 终态锚）', () => {
       resolver: () => undefined,
       diag,
     }
-    await expect(createForgeRpcClient().projects.list()).rejects.toThrow('官方 forge remote 面缺席')
+    await expect(createForgeRpcClient().projects.list()).rejects.toThrow(
+      '官方 forge remote 面缺席',
+    )
     expect(diag).toHaveBeenCalledWith(expect.stringContaining('通道不可用'))
   })
 
@@ -47,7 +55,10 @@ describe('消费面 warn 门控（mount 终态锚）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const client = createForgeRpcClient()
     await expect(async () => {
-      for await (const _frame of client.worktree.followSeal({ sessionId: 's1' })) void _frame
+      for await (const _frame of client.worktree.followSeal({
+        sessionId: 's1',
+      }))
+        void _frame
     }).rejects.toThrow('官方 forge remote 面缺席')
     expect(warn).not.toHaveBeenCalled()
   })

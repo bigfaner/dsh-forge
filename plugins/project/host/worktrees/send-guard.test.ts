@@ -18,7 +18,11 @@ const wt = join(root, 'wt-a')
 const wtB = join(root, 'wt-b')
 
 const git = (args: string[], cwd = root): void => {
-  execFileSync('git', ['-c', 'user.name=r5', '-c', 'user.email=r5@test', ...args], { cwd, windowsHide: true })
+  execFileSync(
+    'git',
+    ['-c', 'user.name=r5', '-c', 'user.email=r5@test', ...args],
+    { cwd, windowsHide: true },
+  )
 }
 
 git(['init', '--initial-branch', 'main'])
@@ -40,7 +44,12 @@ afterAll(() => {
   // fail-soft 清理：Windows 上临时目录句柄延迟释放可致 EPERM（存量环境问题，HEAD 基线同现）
   // ——重试后仍失败不令 suite 挂红（os.tmpdir() 目录由 OS 兜底回收），用例判定不受影响。
   try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    })
   } catch {
     // 清理失败静默——临时区目录
   }
@@ -48,35 +57,51 @@ afterAll(() => {
 
 describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓 fixture）', () => {
   it('回调执行前删树（git worktree remove）→ 发送仍被拒（SessionSealedError）', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt, listWatch: false })
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      listWatch: false,
+    })
     const controller = {
       prompt: async (_request: unknown) => 'sent',
     }
-    const revoke = interceptSessionSends(controller, (sessionId) => service.sealForSendGuard({ sessionId, cwd: wt }))
+    const revoke = interceptSessionSends(controller, (sessionId) =>
+      service.sealForSendGuard({ sessionId, cwd: wt }),
+    )
     try {
       // 回调执行前删树：盘上事实与 git worktree list 同时消失
       git(['worktree', 'remove', '--force', wt])
-      await expect(controller.prompt({ sessionId: 's1' })).rejects.toBeInstanceOf(SessionSealedError)
+      await expect(
+        controller.prompt({ sessionId: 's1' }),
+      ).rejects.toBeInstanceOf(SessionSealedError)
     } finally {
       revoke()
     }
   })
 
   it('拦截路径不读清单缓存：缓存未失效（无监听失效）时外部删树后发送仍被拒', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt, listWatch: false })
+    const service = createWorktreeRpcService({
+      gitWorktree: fakeExt,
+      listWatch: false,
+    })
     const controller = {
       prompt: async (_request: unknown) => 'sent',
     }
-    const revoke = interceptSessionSends(controller, (sessionId) => service.sealForSendGuard({ sessionId, cwd: wtB }))
+    const revoke = interceptSessionSends(controller, (sessionId) =>
+      service.sealForSendGuard({ sessionId, cwd: wtB }),
+    )
     try {
       // 预热清单缓存（测试环境无文件监听失效——缓存陈旧度受控）
       await service.seal({ sessionId: 's0', cwd: wtB })
       // 外部 git worktree remove：缓存不经失效出口，仍持有 wtB 在场陈旧行
       git(['worktree', 'remove', '--force', wtB])
       // 前置锚：followSeal 路径（走缓存）此刻确实读到陈旧行——证明缓存既热且未失效
-      await expect(service.seal({ sessionId: 's2', cwd: wtB })).resolves.toMatchObject({ sealed: false })
+      await expect(
+        service.seal({ sessionId: 's2', cwd: wtB }),
+      ).resolves.toMatchObject({ sealed: false })
       // 判据：拦截路径（sealForSendGuard）绕过缓存现查 → 必拒
-      await expect(controller.prompt({ sessionId: 's1' })).rejects.toBeInstanceOf(SessionSealedError)
+      await expect(
+        controller.prompt({ sessionId: 's1' }),
+      ).rejects.toBeInstanceOf(SessionSealedError)
     } finally {
       revoke()
     }

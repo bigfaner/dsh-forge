@@ -27,18 +27,39 @@ import { overviewSpecsRpcFactory } from './overview-client.js'
 
 /** 目录列举/根锚定消费切片替身（forgeFs.listDir + forgeDirs.facts——ui rpc 消费切片同型）
  * 路径精确应答：spec 根 = entries ?? byPath[dirPath]；子目录 = byPath[dirPath]，缺席 = 空目录 */
-function rpcStubOf(
-  opts: { root?: string | null; entries?: DirListing['entries']; failListDir?: boolean; byPath?: Record<string, DirListing['entries']> },
-): () => Pick<ForgeRpcClient, 'fs' | 'dirs'> {
+function rpcStubOf(opts: {
+  root?: string | null
+  entries?: DirListing['entries']
+  failListDir?: boolean
+  byPath?: Record<string, DirListing['entries']>
+}): () => Pick<ForgeRpcClient, 'fs' | 'dirs'> {
   return () => ({
     fs: {
       listDir: (dirPath?: string) =>
         opts.failListDir === true
-          ? Promise.reject(new Error('目录不可达：Z:/ws/.forge/specs/spec-a（ENOENT）'))
-          : Promise.resolve<DirListing>({ path: dirPath ?? '', parentPath: null, entries: (dirPath === 'Z:/ws/.forge/specs/spec-a' ? opts.entries : undefined) ?? opts.byPath?.[dirPath ?? ''] ?? [] }),
+          ? Promise.reject(
+              new Error('目录不可达：Z:/ws/.forge/specs/spec-a（ENOENT）'),
+            )
+          : Promise.resolve<DirListing>({
+              path: dirPath ?? '',
+              parentPath: null,
+              entries:
+                (dirPath === 'Z:/ws/.forge/specs/spec-a'
+                  ? opts.entries
+                  : undefined) ??
+                opts.byPath?.[dirPath ?? ''] ??
+                [],
+            }),
     },
     dirs: {
-      facts: () => Promise.resolve([{ dirKey: 'workspaceRoot', dir: opts.root === undefined ? 'Z:/ws' : opts.root, description: '项目工作区根' }]),
+      facts: () =>
+        Promise.resolve([
+          {
+            dirKey: 'workspaceRoot',
+            dir: opts.root === undefined ? 'Z:/ws' : opts.root,
+            description: '项目工作区根',
+          },
+        ]),
     },
   })
 }
@@ -64,9 +85,18 @@ const CARDS: readonly SpecCardDto[] = [
 function specsClientOf(
   list: () => Promise<readonly SpecCardDto[]>,
   detail: (slug: string) => Promise<SpecDetailDto>,
-  transition?: (q: { readonly to: string; readonly note?: string }) => Promise<{ readonly slug: string; readonly specStatus: string }>,
+  transition?: (q: {
+    readonly to: string
+    readonly note?: string
+  }) => Promise<{ readonly slug: string; readonly specStatus: string }>,
 ): typeof overviewSpecsRpcFactory {
-  const defaultTransition = async (q: { readonly slug: string; readonly to: string }): Promise<{ readonly slug: string; readonly specStatus: string }> => ({ slug: q.slug, specStatus: q.to })
+  const defaultTransition = async (q: {
+    readonly slug: string
+    readonly to: string
+  }): Promise<{ readonly slug: string; readonly specStatus: string }> => ({
+    slug: q.slug,
+    specStatus: q.to,
+  })
   return () => ({
     list: () => list(),
     detail: (q) => detail(q.slug),
@@ -74,7 +104,9 @@ function specsClientOf(
   })
 }
 
-async function renderSpecTab(props: Partial<Parameters<typeof SpecTab>[0]> = {}): Promise<HTMLElement> {
+async function renderSpecTab(
+  props: Partial<Parameters<typeof SpecTab>[0]> = {},
+): Promise<HTMLElement> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -94,8 +126,12 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(counts.in_progress).toBe(1)
     expect(counts.completed).toBe(0)
     expect(filterSpecsByStatuses(CARDS, new Set()).length).toBe(2)
-    expect(filterSpecsByStatuses(CARDS, new Set(['draft'])).map((c) => c.slug)).toEqual(['spec-a'])
-    expect(filterSpecsByStatuses(CARDS, new Set(['draft', 'in_progress'])).length).toBe(2)
+    expect(
+      filterSpecsByStatuses(CARDS, new Set(['draft'])).map((c) => c.slug),
+    ).toEqual(['spec-a'])
+    expect(
+      filterSpecsByStatuses(CARDS, new Set(['draft', 'in_progress'])).length,
+    ).toBe(2)
   })
 
   it('specSessionRequest：@ 锚随 doc 目录 + 现状行 + 文档清单；零 mode、不 autosend', () => {
@@ -111,7 +147,11 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(bare.prefill).toContain('Goal·AC：2 · 5')
     expect(bare.prefill.trimEnd().endsWith('我的意图：')).toBe(true)
     // @ 锚 = doc.relPath 所在目录（项目根相对——会话 @ 引用按工作区根解析）；文档清单 = 本体 + 目录其余
-    const full = specSessionRequest(CARDS[0]!, { relPath: '.forge/specs/spec-a/spec.md', dangling: false }, ['prototype.html', 'design'])
+    const full = specSessionRequest(
+      CARDS[0]!,
+      { relPath: '.forge/specs/spec-a/spec.md', dangling: false },
+      ['prototype.html', 'design'],
+    )
     expect(full.mode).toBeUndefined()
     expect(full).not.toHaveProperty('autosend')
     expect(full.prefill.split('\n')).toEqual([
@@ -130,14 +170,24 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
       '我的意图：',
     ])
     // 自定义 doc_path（不在 .forge 下）→ @ 锚随真实目录；悬空 = 本体行括注
-    const custom = specSessionRequest(CARDS[0]!, { relPath: 'docs/custom/spec.md', dangling: true })
+    const custom = specSessionRequest(CARDS[0]!, {
+      relPath: 'docs/custom/spec.md',
+      dangling: true,
+    })
     expect(custom.prefill.startsWith('/forge-spec\n@docs/custom/\n')).toBe(true)
     expect(custom.prefill).toContain('· spec.md（悬空）')
   })
 
   it('specMetaRows：标识/档位/Roadmap/Milestone/Goal·AC/更新六行（空档位 = —；未挂链 = Roadmap/Milestone 呈 —）', () => {
     const rows = specMetaRows(CARDS[0]!, 1_800_000_000_000)
-    expect(rows.map((r) => r.label)).toEqual(['标识', '档位', 'Roadmap', 'Milestone', 'Goal·AC', '更新'])
+    expect(rows.map((r) => r.label)).toEqual([
+      '标识',
+      '档位',
+      'Roadmap',
+      'Milestone',
+      'Goal·AC',
+      '更新',
+    ])
     expect(specMetaRows(CARDS[1]!, 1_800_000_000_000)[1]!.value).toBe('—')
     expect(rows[2]!.value).toBe('—')
     expect(rows[3]!.value).toBe('—')
@@ -145,7 +195,13 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
   })
 
   it('specMetaRows：已挂链 spec 呈所属 roadmap 标题 + milestone 序号/标题', () => {
-    const rows = specMetaRows(card({ slug: 'spec-m', milestone: { title: '登录改造', seq: 2, roadmapTitle: '账号体系' } }), 1)
+    const rows = specMetaRows(
+      card({
+        slug: 'spec-m',
+        milestone: { title: '登录改造', seq: 2, roadmapTitle: '账号体系' },
+      }),
+      1,
+    )
     expect(rows.slice(2, 4)).toEqual([
       { label: 'Roadmap', value: '账号体系' },
       { label: 'Milestone', value: '2. 登录改造' },
@@ -155,8 +211,16 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
 
 describe('SpecStatusChips（六态 chips 行）', () => {
   it('六态全呈现（生命周期行序）+ 中文词汇 + 计数', () => {
-    const markup = renderToStatic(SpecStatusChips({ counts: specStatusCounts(CARDS), active: new Set(), onToggle: () => {} }))
-    const order = SPEC_STATUSES.map((s) => markup.indexOf(`data-dswf-ov-spchip="${s}"`))
+    const markup = renderToStatic(
+      SpecStatusChips({
+        counts: specStatusCounts(CARDS),
+        active: new Set(),
+        onToggle: () => {},
+      }),
+    )
+    const order = SPEC_STATUSES.map((s) =>
+      markup.indexOf(`data-dswf-ov-spchip="${s}"`),
+    )
     expect(order.every((p) => p >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(markup).toContain('草稿')
@@ -169,13 +233,26 @@ describe('SpecStatusChips（六态 chips 行）', () => {
 
   it('0 计数 chip disabled + 激活态 aria-pressed + 清过滤/刷新入口', () => {
     const markup = renderToStatic(
-      SpecStatusChips({ counts: specStatusCounts(CARDS), active: new Set(['draft']), onToggle: () => {}, onClear: () => {}, onRefresh: () => {}, busy: true }),
+      SpecStatusChips({
+        counts: specStatusCounts(CARDS),
+        active: new Set(['draft']),
+        onToggle: () => {},
+        onClear: () => {},
+        onRefresh: () => {},
+        busy: true,
+      }),
     )
     const at = markup.indexOf('data-dswf-ov-spchip="completed"')
-    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const chip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(chip).toContain('disabled')
     const draftAt = markup.indexOf('data-dswf-ov-spchip="draft"')
-    const draftChip = markup.slice(markup.lastIndexOf('<button', draftAt), markup.indexOf('</button>', draftAt))
+    const draftChip = markup.slice(
+      markup.lastIndexOf('<button', draftAt),
+      markup.indexOf('</button>', draftAt),
+    )
     expect(draftChip).toContain('aria-pressed="true"')
     expect(markup).toContain('data-dswf-ov-spchip-clear')
     expect(markup).toContain('data-dswf-ov-sprefresh')
@@ -190,14 +267,24 @@ function renderToStatic(node: ReactNode): string {
 describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    installForgeRemoteFace(() => undefined, () => {})
+    installForgeRemoteFace(
+      () => undefined,
+      () => {},
+    )
   })
 
   it('ready：chips 行 + 列表行（标题/状态 tag）呈现；打开新会话缺席 = 按钮不呈现（降级安全）', async () => {
-    const host = await renderSpecTab({ makeSpecsClient: specsClientOf(async () => CARDS, async () => ({ ...CARDS[0]!, goals: [] })) })
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
     expect(host.querySelector('[data-dswf-ov-specpage]')).not.toBeNull()
     expect(host.querySelector('[data-dswf-ov-specs]')).not.toBeNull()
-    expect(host.querySelector('[data-dswf-ov-spec-parent="spec-a"]')).not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-a"]'),
+    ).not.toBeNull()
     expect(host.textContent).toContain('标题 spec-a')
     expect(host.querySelector('[data-dswf-ov-spec-open]')).toBeNull()
     expect(host.querySelector('[data-dswf-ov-spec-error]')).toBeNull()
@@ -206,11 +293,25 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
   it('打开新会话通道在场 → 行头按钮呈现；点击 = spec 预填请求上抛', async () => {
     const onStartSession = vi.fn()
     const host = await renderSpecTab({
-      makeSpecsClient: specsClientOf(async () => CARDS, async () => ({ ...CARDS[0]!, goals: [], doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false } })),
-      makeRpc: rpcStubOf({ entries: [{ name: 'spec.md', path: 'Z:/ws/.forge/specs/spec-a/spec.md' }, { name: 'notes.md', path: 'Z:/ws/.forge/specs/spec-a/notes.md' }] }),
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => ({
+          ...CARDS[0]!,
+          goals: [],
+          doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false },
+        }),
+      ),
+      makeRpc: rpcStubOf({
+        entries: [
+          { name: 'spec.md', path: 'Z:/ws/.forge/specs/spec-a/spec.md' },
+          { name: 'notes.md', path: 'Z:/ws/.forge/specs/spec-a/notes.md' },
+        ],
+      }),
       onStartSession,
     })
-    const button = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-open="spec-a"]')
+    const button = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spec-open="spec-a"]',
+    )
     expect(button).not.toBeNull()
     await act(async () => {
       button!.click()
@@ -223,15 +324,27 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     })
     // 点击时现查 detail + 目录（收起行 ≠ 空清单）→ @ 锚 + 文档清单
     expect(onStartSession).toHaveBeenCalledTimes(1)
-    expect(onStartSession.mock.calls[0]![0].prefill).toContain('@.forge/specs/spec-a/')
+    expect(onStartSession.mock.calls[0]![0].prefill).toContain(
+      '@.forge/specs/spec-a/',
+    )
     expect(onStartSession.mock.calls[0]![0].prefill).toContain('· spec.md')
     expect(onStartSession.mock.calls[0]![0].prefill).toContain('· notes.md')
   })
 
   it('typed 拒绝（spec 插件缺席）→ 错误条 + emitDiag 面 error 留痕（非空态）', async () => {
     const diags: string[] = []
-    installForgeRemoteFace(() => undefined, (line) => diags.push(line))
-    const host = await renderSpecTab({ makeSpecsClient: specsClientOf(async () => { throw new Error('forgeSpecs 通道不可达') }, async () => ({ ...CARDS[0]!, goals: [] })) })
+    installForgeRemoteFace(
+      () => undefined,
+      (line) => diags.push(line),
+    )
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => {
+          throw new Error('forgeSpecs 通道不可达')
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
     expect(host.querySelector('[data-dswf-ov-spec-error]')).not.toBeNull()
     expect(host.textContent).toContain('spec 列表装载失败')
     expect(host.querySelector('[data-dswf-ov-specs]')).toBeNull()
@@ -240,22 +353,39 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
 
   it('ok([])（host 半身份未解析 ws null 同径）→ 静默空态（零错误条）+ info 留痕', async () => {
     const diags: string[] = []
-    installForgeRemoteFace(() => undefined, (line) => diags.push(line))
-    const host = await renderSpecTab({ makeSpecsClient: specsClientOf(async () => [], async () => ({ ...CARDS[0]!, goals: [] })) })
+    installForgeRemoteFace(
+      () => undefined,
+      (line) => diags.push(line),
+    )
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => [],
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
     expect(host.querySelector('[data-dswf-ov-spec-error]')).toBeNull()
     expect(host.textContent).toContain('暂无 spec')
     expect(diags.some((line) => line.includes('空态呈现'))).toBe(true)
   })
 
   it('展开行：detail 按需装载 → 元数据（标识/档位/Goal·AC/更新）+ 文档区行点击上抛 onOpenDoc', async () => {
-    const detail: SpecDetailDto = { ...CARDS[0]!, goals: [{ title: 'g1', acs: [{ criterion: 'c1' }] }], doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false } }
+    const detail: SpecDetailDto = {
+      ...CARDS[0]!,
+      goals: [{ title: 'g1', acs: [{ criterion: 'c1' }] }],
+      doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false },
+    }
     const onOpenDoc = vi.fn()
     const host = await renderSpecTab({
       now: 1_800_000_000_000,
       onOpenDoc,
-      makeSpecsClient: specsClientOf(async () => CARDS, async () => detail),
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => detail,
+      ),
     })
-    const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+    const toggle = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spec-toggle="spec-a"]',
+    )
     expect(toggle!.getAttribute('aria-expanded')).toBe('false')
     await act(async () => {
       toggle!.click()
@@ -268,43 +398,76 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     expect(meta!.textContent).toContain('spec-a')
     expect(meta!.textContent).toContain('ui')
     expect(meta!.textContent).toContain('2 · 5')
-    const docOpen = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-doc-open]')
+    const docOpen = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spec-doc-open]',
+    )
     expect(docOpen?.textContent).toContain('spec.md')
     // 两列网格（行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新）+ 文档区在网格之后
     const grid = meta!.querySelector('.dswf-ov-fmeta-grid')!
-    expect([...grid.querySelectorAll('.dswf-ov-meta-k')].map((k) => k.textContent)).toEqual(['标识', '档位', 'Roadmap', 'Milestone', 'Goal·AC', '更新'])
     expect(
-      (grid.compareDocumentPosition(meta!.querySelector('.dswf-ov-docs')!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      [...grid.querySelectorAll('.dswf-ov-meta-k')].map((k) => k.textContent),
+    ).toEqual(['标识', '档位', 'Roadmap', 'Milestone', 'Goal·AC', '更新'])
+    expect(
+      (grid.compareDocumentPosition(meta!.querySelector('.dswf-ov-docs')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0,
     ).toBe(true)
     // bug 8196003a：doc.relPath 基准 = 项目根，onOpenDoc 基准 = forgeDir——上抛须剥 `.forge/`
     // 前缀，否则开出路径多拼一层 .forge（文件不存在）；呈现文本仍为原 relPath
     await act(async () => {
       docOpen!.click()
     })
-    expect(onOpenDoc.mock.calls.map((call) => call[0])).toEqual(['specs/spec-a/spec.md'])
+    expect(onOpenDoc.mock.calls.map((call) => call[0])).toEqual([
+      'specs/spec-a/spec.md',
+    ])
   })
 
   it('bug 8196003a：doc.relPath 不在 .forge 下（自定义 doc_path）→ 上抛原样不改写', async () => {
-    const detail: SpecDetailDto = { ...CARDS[0]!, goals: [], doc: { relPath: 'docs/custom/spec.md', dangling: false } }
+    const detail: SpecDetailDto = {
+      ...CARDS[0]!,
+      goals: [],
+      doc: { relPath: 'docs/custom/spec.md', dangling: false },
+    }
     const onOpenDoc = vi.fn()
     const host = await renderSpecTab({
       onOpenDoc,
-      makeSpecsClient: specsClientOf(async () => CARDS, async () => detail),
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => detail,
+      ),
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')!.click()
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-toggle="spec-a"]',
+        )!
+        .click()
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-doc-open]')!.click()
+      host
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-spec-doc-open]')!
+        .click()
     })
-    expect(onOpenDoc.mock.calls.map((call) => call[0])).toEqual(['docs/custom/spec.md'])
+    expect(onOpenDoc.mock.calls.map((call) => call[0])).toEqual([
+      'docs/custom/spec.md',
+    ])
   })
 
   it('手动刷新：nonce 重取（list 调用次数递增——无 spec-changed 事件缝的兜底入口）', async () => {
     let calls = 0
-    const host = await renderSpecTab({ makeSpecsClient: specsClientOf(async () => { calls += 1; return CARDS }, async () => ({ ...CARDS[0]!, goals: [] })) })
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => {
+          calls += 1
+          return CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
     expect(calls).toBe(1)
-    const refresh = host.querySelector<HTMLButtonElement>('[data-dswf-ov-sprefresh]')
+    const refresh = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-sprefresh]',
+    )
     expect(refresh).not.toBeNull()
     await act(async () => {
       refresh!.click()
@@ -316,7 +479,7 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
   })
 
   it('搜索词透传（服务端承载——list 收到 search 参）', async () => {
-    const seen: (unknown)[] = []
+    const seen: unknown[] = []
     const host = await renderSpecTab({
       search: 'demo',
       makeSpecsClient: () => ({
@@ -339,13 +502,24 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: false },
     }
 
-    async function renderWithFiles(opts: { entries?: DirListing['entries']; root?: string | null; failListDir?: boolean } = {}): Promise<HTMLElement> {
+    async function renderWithFiles(
+      opts: {
+        entries?: DirListing['entries']
+        root?: string | null
+        failListDir?: boolean
+      } = {},
+    ): Promise<HTMLElement> {
       const host = await renderSpecTab({
-        makeSpecsClient: specsClientOf(async () => CARDS, async () => DOC_DETAIL),
+        makeSpecsClient: specsClientOf(
+          async () => CARDS,
+          async () => DOC_DETAIL,
+        ),
         makeRpc: rpcStubOf(opts),
         onOpenDoc: () => {},
       })
-      const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+      const toggle = host.querySelector<HTMLButtonElement>(
+        '[data-dswf-ov-spec-toggle="spec-a"]',
+      )
       await act(async () => {
         toggle!.click()
       })
@@ -361,18 +535,29 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       const host = await renderWithFiles({
         entries: [
           { name: 'spec.md', path: 'Z:/ws/.forge/specs/spec-a/spec.md' },
-          { name: 'prototype.html', path: 'Z:/ws/.forge/specs/spec-a/prototype.html' },
+          {
+            name: 'prototype.html',
+            path: 'Z:/ws/.forge/specs/spec-a/prototype.html',
+          },
           { name: 'notes.txt', path: 'Z:/ws/.forge/specs/spec-a/notes.txt' },
           { name: 'logo.bin', path: 'Z:/ws/.forge/specs/spec-a/logo.bin' },
         ],
       })
       const files = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
       expect(files.textContent).toContain('文档（4 篇）') // 本体 1 + 其余 3
-      expect(host.querySelectorAll('[data-dswf-ov-spec-doc-open]').length).toBe(1) // 本体行只出现一次
-      const row = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/prototype.html"]')!
+      expect(host.querySelectorAll('[data-dswf-ov-spec-doc-open]').length).toBe(
+        1,
+      ) // 本体行只出现一次
+      const row = host.querySelector(
+        '[data-dswf-ov-spec-file=".forge/specs/spec-a/prototype.html"]',
+      )!
       expect(row.textContent).toContain('prototype.html')
       // 左对齐连排：图标 → 名称 → 行尾 ›（名称不撑满、无类型 chip）
-      expect([...row.children].map((c) => c.className)).toEqual(['dswf-ov-doc-icon', 'dswf-ov-doc-name', 'dswf-ov-doc-arrow'])
+      expect([...row.children].map((c) => c.className)).toEqual([
+        'dswf-ov-doc-icon',
+        'dswf-ov-doc-name',
+        'dswf-ov-doc-arrow',
+      ])
       expect(row.querySelector('.dswf-ov-doc-chip')).toBeNull()
       expect(host.querySelectorAll('[data-dswf-ov-spec-file]').length).toBe(3)
     })
@@ -380,20 +565,37 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       const onOpenDoc = vi.fn()
       const base = 'Z:/ws/.forge/specs/spec-a'
       const host = await renderSpecTab({
-        makeSpecsClient: specsClientOf(async () => CARDS, async () => DOC_DETAIL),
+        makeSpecsClient: specsClientOf(
+          async () => CARDS,
+          async () => DOC_DETAIL,
+        ),
         makeRpc: rpcStubOf({
           byPath: {
             'Z:/ws/.forge/specs/spec-a': [
               { name: 'review', path: `${base}/review`, kind: 'dir' },
               { name: 'walkthrough', path: `${base}/walkthrough`, kind: 'dir' },
             ],
-            [`${base}/review`]: [{ name: 'report.md', path: `${base}/review/report.md`, kind: 'file' }],
-            [`${base}/walkthrough`]: [{ name: 'record.md', path: `${base}/walkthrough/record.md`, kind: 'file' }],
+            [`${base}/review`]: [
+              {
+                name: 'report.md',
+                path: `${base}/review/report.md`,
+                kind: 'file',
+              },
+            ],
+            [`${base}/walkthrough`]: [
+              {
+                name: 'record.md',
+                path: `${base}/walkthrough/record.md`,
+                kind: 'file',
+              },
+            ],
           },
         }),
         onOpenDoc,
       })
-      const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+      const toggle = host.querySelector<HTMLButtonElement>(
+        '[data-dswf-ov-spec-toggle="spec-a"]',
+      )
       await act(async () => {
         toggle!.click()
       })
@@ -404,15 +606,31 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       })
       const docs = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
       expect(docs.textContent).toContain('文档（3 篇）') // 本体 1 + 2 嵌套文件；目录行不入列
-      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/review"]')).toBeNull()
-      expect(docs.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/walkthrough"]')).toBeNull()
-      expect(docs.querySelector('[data-dswf-ov-spec-file-open=".forge/specs/spec-a/review/report.md"]')!.textContent).toContain('review/report.md')
-      const nested = docs.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-file-open=".forge/specs/spec-a/walkthrough/record.md"]')!
+      expect(
+        docs.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/review"]',
+        ),
+      ).toBeNull()
+      expect(
+        docs.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/walkthrough"]',
+        ),
+      ).toBeNull()
+      expect(
+        docs.querySelector(
+          '[data-dswf-ov-spec-file-open=".forge/specs/spec-a/review/report.md"]',
+        )!.textContent,
+      ).toContain('review/report.md')
+      const nested = docs.querySelector<HTMLButtonElement>(
+        '[data-dswf-ov-spec-file-open=".forge/specs/spec-a/walkthrough/record.md"]',
+      )!
       expect(nested.textContent).toContain('walkthrough/record.md')
       await act(async () => {
         nested.click()
       })
-      expect(onOpenDoc).toHaveBeenCalledWith('specs/spec-a/walkthrough/record.md')
+      expect(onOpenDoc).toHaveBeenCalledWith(
+        'specs/spec-a/walkthrough/record.md',
+      )
     })
 
     it('目录空支（entries: [] → 仅本体行——清单计数 1）', async () => {
@@ -425,14 +643,28 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     it('混合目录形态：只呈文档行，子目录不入列（空子目录不产生任何行）', async () => {
       const host = await renderWithFiles({
         entries: [
-          { name: 'design', path: 'Z:/ws/.forge/specs/spec-a/design', kind: 'dir' },
-          { name: 'notes.md', path: 'Z:/ws/.forge/specs/spec-a/notes.md', kind: 'file' },
+          {
+            name: 'design',
+            path: 'Z:/ws/.forge/specs/spec-a/design',
+            kind: 'dir',
+          },
+          {
+            name: 'notes.md',
+            path: 'Z:/ws/.forge/specs/spec-a/notes.md',
+            kind: 'file',
+          },
         ],
       })
       const docs = host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!
       expect(docs.textContent).toContain('文档（2 篇）') // 本体 1 + notes.md
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/design"]')).toBeNull()
-      const fileRow = host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/notes.md"]')
+      expect(
+        host.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/design"]',
+        ),
+      ).toBeNull()
+      const fileRow = host.querySelector(
+        '[data-dswf-ov-spec-file=".forge/specs/spec-a/notes.md"]',
+      )
       expect(fileRow).not.toBeNull()
       expect(fileRow!.textContent).toContain('notes.md')
       expect(fileRow!.hasAttribute('data-dswf-ov-spec-file-open')).toBe(true)
@@ -444,17 +676,25 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     it('查看通道不分流：html/图片/无扩展名文件全部 → onOpenDoc（官方渠道按后缀选渲染器）；零 openExternal 入口', async () => {
       const onOpenDoc = vi.fn()
       const host = await renderSpecTab({
-        makeSpecsClient: specsClientOf(async () => CARDS, async () => DOC_DETAIL),
+        makeSpecsClient: specsClientOf(
+          async () => CARDS,
+          async () => DOC_DETAIL,
+        ),
         makeRpc: rpcStubOf({
           entries: [
-            { name: 'prototype.html', path: 'Z:/ws/.forge/specs/spec-a/prototype.html' },
+            {
+              name: 'prototype.html',
+              path: 'Z:/ws/.forge/specs/spec-a/prototype.html',
+            },
             { name: 'logo.png', path: 'Z:/ws/.forge/specs/spec-a/logo.png' },
             { name: 'data.bin', path: 'Z:/ws/.forge/specs/spec-a/data.bin' },
           ],
         }),
         onOpenDoc,
       })
-      const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+      const toggle = host.querySelector<HTMLButtonElement>(
+        '[data-dswf-ov-spec-toggle="spec-a"]',
+      )
       await act(async () => {
         toggle!.click()
       })
@@ -463,14 +703,30 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
           setTimeout(resolve, 0)
         })
       })
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).toContain('logo.png')
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/data.bin"]')?.textContent).toContain('data.bin')
+      expect(
+        host.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]',
+        )?.textContent,
+      ).toContain('logo.png')
+      expect(
+        host.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/data.bin"]',
+        )?.textContent,
+      ).toContain('data.bin')
       // 每个文件行都是「查看」→ onOpenDoc；不存在另一路入口
       expect(host.querySelector('[data-dswf-ov-spec-file-external]')).toBeNull()
-      expect(host.querySelector('[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]')?.textContent).not.toContain('在编辑器中打开')
+      expect(
+        host.querySelector(
+          '[data-dswf-ov-spec-file=".forge/specs/spec-a/logo.png"]',
+        )?.textContent,
+      ).not.toContain('在编辑器中打开')
       for (const rel of ['prototype.html', 'logo.png', 'data.bin']) {
         await act(async () => {
-          host.querySelector<HTMLButtonElement>(`[data-dswf-ov-spec-file-open=".forge/specs/spec-a/${rel}"]`)!.click()
+          host
+            .querySelector<HTMLButtonElement>(
+              `[data-dswf-ov-spec-file-open=".forge/specs/spec-a/${rel}"]`,
+            )!
+            .click()
         })
       }
       // bug 8196003a：上抛 forgeDir 基准 rel（剥 `.forge/` 前缀）
@@ -482,62 +738,123 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     })
 
     it('源码零 forge:docs/openExternal 依赖（官方宿主无此通道——原回退触发即忘 = 点击无反应）', () => {
-      const src = readFileSync(join(import.meta.dirname, 'spec-tab.tsx'), 'utf8')
+      const src = readFileSync(
+        join(import.meta.dirname, 'spec-tab.tsx'),
+        'utf8',
+      )
       expect(src).not.toMatch(/openExternal/)
     })
 
     it('目录列举失败 = fail-soft 单行降级 + diag 留痕（元数据区不阻断）', async () => {
       const diags: string[] = []
-      installForgeRemoteFace(() => undefined, (line) => diags.push(line))
+      installForgeRemoteFace(
+        () => undefined,
+        (line) => diags.push(line),
+      )
       const host = await renderWithFiles({ failListDir: true })
-      expect(host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')?.textContent).toContain('目录列举失败')
-      expect(host.querySelector('[data-dswf-ov-spec-meta="spec-a"]')).not.toBeNull() // 元数据区照常
-      expect(diags.some((line) => line.includes('spec 目录列举失败'))).toBe(true)
+      expect(
+        host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')?.textContent,
+      ).toContain('目录列举失败')
+      expect(
+        host.querySelector('[data-dswf-ov-spec-meta="spec-a"]'),
+      ).not.toBeNull() // 元数据区照常
+      expect(diags.some((line) => line.includes('spec 目录列举失败'))).toBe(
+        true,
+      )
     })
 
     it('workspaceRoot 解析缺席（facts null）= 同 fail-soft 单行降级', async () => {
       const host = await renderWithFiles({ root: null })
-      expect(host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')?.textContent).toContain('目录列举失败')
+      expect(
+        host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')?.textContent,
+      ).toContain('目录列举失败')
     })
 
     it('悬空 doc = 零目录列举（本体行悬空态现状不动）', async () => {
-      const DANGLING: SpecDetailDto = { ...CARDS[0]!, goals: [], doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: true } }
+      const DANGLING: SpecDetailDto = {
+        ...CARDS[0]!,
+        goals: [],
+        doc: { relPath: '.forge/specs/spec-a/spec.md', dangling: true },
+      }
       let listDirCalls = 0
       const host = await renderSpecTab({
-        makeSpecsClient: specsClientOf(async () => CARDS, async () => DANGLING),
+        makeSpecsClient: specsClientOf(
+          async () => CARDS,
+          async () => DANGLING,
+        ),
         makeRpc: () => ({
-          fs: { listDir: () => { listDirCalls += 1; return Promise.resolve({ path: '', parentPath: null, entries: [] }) } },
-          dirs: { facts: () => Promise.resolve([{ dirKey: 'workspaceRoot', dir: 'Z:/ws', description: '' }]) },
+          fs: {
+            listDir: () => {
+              listDirCalls += 1
+              return Promise.resolve({
+                path: '',
+                parentPath: null,
+                entries: [],
+              })
+            },
+          },
+          dirs: {
+            facts: () =>
+              Promise.resolve([
+                { dirKey: 'workspaceRoot', dir: 'Z:/ws', description: '' },
+              ]),
+          },
         }),
         onOpenDoc: () => {},
       })
-      const toggle = host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-toggle="spec-a"]')
+      const toggle = host.querySelector<HTMLButtonElement>(
+        '[data-dswf-ov-spec-toggle="spec-a"]',
+      )
       await act(async () => {
         toggle!.click()
       })
       await act(async () => {
         await Promise.resolve()
       })
-      expect(host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!.textContent).toContain('文档（1 篇）')
-      expect(host.querySelector('[data-dswf-ov-spec-doc-open]')!.textContent).toContain('悬空')
+      expect(
+        host.querySelector('[data-dswf-ov-spec-docs="spec-a"]')!.textContent,
+      ).toContain('文档（1 篇）')
+      expect(
+        host.querySelector('[data-dswf-ov-spec-doc-open]')!.textContent,
+      ).toContain('悬空')
       expect(listDirCalls).toBe(0)
     })
   })
 
   it('状态流转钮：有出边行呈现 / 终态（completed）不呈现；点击开对话框（官方 Modal）', async () => {
     const host = await renderSpecTab({
-      makeSpecsClient: specsClientOf(async () => [...CARDS, card({ slug: 'spec-done', specStatus: 'completed' })], async () => ({ ...CARDS[0]!, goals: [] })),
+      makeSpecsClient: specsClientOf(
+        async () => [
+          ...CARDS,
+          card({ slug: 'spec-done', specStatus: 'completed' }),
+        ],
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
     })
-    expect(host.querySelector('[data-dswf-ov-spec-advance="spec-a"]')).not.toBeNull()
-    expect(host.querySelector('[data-dswf-ov-spec-advance="spec-done"]')).toBeNull()
+    expect(
+      host.querySelector('[data-dswf-ov-spec-advance="spec-a"]'),
+    ).not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-ov-spec-advance="spec-done"]'),
+    ).toBeNull()
     expect(host.querySelector('[data-dswf-ov-std]')).toBeNull()
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-advance="spec-a"]')!.click()
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-advance="spec-a"]',
+        )!
+        .click()
     })
     const dialog = document.body.querySelector('[data-dswf-ov-std]')
     expect(dialog).not.toBeNull()
     // draft 仅一条出边 → 目标态 = 送审中；无 note 必填
-    expect((document.body.querySelector('[data-dswf-ov-std-to]') as HTMLSelectElement).value).toBe('awaiting_approval')
+    expect(
+      (
+        document.body.querySelector(
+          '[data-dswf-ov-std-to]',
+        ) as HTMLSelectElement
+      ).value,
+    ).toBe('awaiting_approval')
   })
 
   it('状态流转：确认 = forgeSpecs.transition（actor 归 host 缺省 ui）→ 关闭对话框 + 清单重拉', async () => {
@@ -545,22 +862,36 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     let lists = 0
     const host = await renderSpecTab({
       makeSpecsClient: specsClientOf(
-        async () => { lists += 1; return CARDS },
+        async () => {
+          lists += 1
+          return CARDS
+        },
         async () => ({ ...CARDS[0]!, goals: [] }),
-        async (q) => { calls.push(q); return { slug: q.slug, specStatus: q.to } },
+        async (q) => {
+          calls.push(q)
+          return { slug: q.slug, specStatus: q.to }
+        },
       ),
     })
     expect(lists).toBe(1)
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-advance="spec-a"]')!.click()
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-advance="spec-a"]',
+        )!
+        .click()
     })
     await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!.click()
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
     })
     await act(async () => {
       await Promise.resolve()
     })
-    expect(calls).toEqual([{ projectId: 'p1', slug: 'spec-a', to: 'awaiting_approval' }])
+    expect(calls).toEqual([
+      { projectId: 'p1', slug: 'spec-a', to: 'awaiting_approval' },
+    ])
     expect(document.body.querySelector('[data-dswf-ov-std]')).toBeNull()
     expect(lists).toBe(2)
   })
@@ -569,13 +900,22 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     const calls: unknown[] = []
     const host = await renderSpecTab({
       makeSpecsClient: specsClientOf(
-        async () => [card({ slug: 'spec-r', specStatus: 'awaiting_acceptance' })],
+        async () => [
+          card({ slug: 'spec-r', specStatus: 'awaiting_acceptance' }),
+        ],
         async () => ({ ...CARDS[0]!, goals: [] }),
-        async (q) => { calls.push(q); return { slug: q.slug, specStatus: q.to } },
+        async (q) => {
+          calls.push(q)
+          return { slug: q.slug, specStatus: q.to }
+        },
       ),
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-advance="spec-r"]')!.click()
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-advance="spec-r"]',
+        )!
+        .click()
     })
     // 缺省目标 = 首项 completed（human-only 验收边）；切到退回边 in_progress → note 必填
     // 受控输入模拟：取原型链上的原生 value setter（跳过实例上 React 值追踪器的同名描述符）再派发事件
@@ -588,45 +928,85 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
       }
       throw new Error('value setter 缺席')
     }
-    const select = document.body.querySelector('[data-dswf-ov-std-to]') as HTMLSelectElement
+    const select = document.body.querySelector(
+      '[data-dswf-ov-std-to]',
+    ) as HTMLSelectElement
     await act(async () => {
       valueSetterOf(select)('in_progress')
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!.click()
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
     })
     expect(calls).toEqual([])
-    expect(document.body.querySelector('[data-dswf-ov-std-error]')?.getAttribute('data-dswf-ov-std-error')).toBe('note-required')
-    const note = document.body.querySelector('[data-dswf-ov-std-note]') as HTMLTextAreaElement
+    expect(
+      document.body
+        .querySelector('[data-dswf-ov-std-error]')
+        ?.getAttribute('data-dswf-ov-std-error'),
+    ).toBe('note-required')
+    const note = document.body.querySelector(
+      '[data-dswf-ov-std-note]',
+    ) as HTMLTextAreaElement
     await act(async () => {
       valueSetterOf(note)('  AC-2 证据不足  ')
       note.dispatchEvent(new Event('input', { bubbles: true }))
       note.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!.click()
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
     })
-    expect(calls).toEqual([{ projectId: 'p1', slug: 'spec-r', to: 'in_progress', note: 'AC-2 证据不足' }])
+    expect(calls).toEqual([
+      {
+        projectId: 'p1',
+        slug: 'spec-r',
+        to: 'in_progress',
+        note: 'AC-2 证据不足',
+      },
+    ])
   })
 
   it('transition 失败 = 对话框留场 rpc 错误 + diag 留痕', async () => {
     const diags: string[] = []
-    installForgeRemoteFace(() => undefined, (line) => diags.push(line))
+    installForgeRemoteFace(
+      () => undefined,
+      (line) => diags.push(line),
+    )
     const host = await renderSpecTab({
-      makeSpecsClient: specsClientOf(async () => CARDS, async () => ({ ...CARDS[0]!, goals: [] }), async () => { throw new Error('状态机拒绝') }),
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        async () => {
+          throw new Error('状态机拒绝')
+        },
+      ),
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-dswf-ov-spec-advance="spec-a"]')!.click()
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-advance="spec-a"]',
+        )!
+        .click()
     })
     await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!.click()
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
     })
     await act(async () => {
       await Promise.resolve()
     })
-    expect(document.body.querySelector('[data-dswf-ov-std-error]')?.getAttribute('data-dswf-ov-std-error')).toBe('rpc')
-    expect(diags.some((line) => line.includes('forgeSpecs/transition 失败'))).toBe(true)
+    expect(
+      document.body
+        .querySelector('[data-dswf-ov-std-error]')
+        ?.getAttribute('data-dswf-ov-std-error'),
+    ).toBe('rpc')
+    expect(
+      diags.some((line) => line.includes('forgeSpecs/transition 失败')),
+    ).toBe(true)
   })
 
   it('子 tab 显示名（1.2）：OVERVIEW_SUBTABS spec 位 label = “Spec”（键与锚不变）', async () => {
@@ -637,7 +1017,9 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
 
 describe('SPEC_STATUS_LABELS（六态封闭）', () => {
   it('六键封闭 + 中文词汇逐键', () => {
-    expect(Object.keys(SPEC_STATUS_LABELS).sort()).toEqual([...SPEC_STATUSES].sort())
+    expect(Object.keys(SPEC_STATUS_LABELS).sort()).toEqual(
+      [...SPEC_STATUSES].sort(),
+    )
     expect(SPEC_STATUS_LABELS.awaiting_approval).toBe('送审中')
     expect(SPEC_STATUS_LABELS.awaiting_acceptance).toBe('待验收')
   })

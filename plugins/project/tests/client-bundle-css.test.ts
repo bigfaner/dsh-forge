@@ -6,26 +6,26 @@
 // factory 闭包内注入 <style data-plugin> 标签 = 官方归属/卸载机械的正道形态。
 //
 // 产物面断言（dist 构建后在场才跑——CI/本地 build 后恒在场）。
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-describe("client bundle 样式内联（disc-1）", () => {
-  const distClient = resolve(pkgDir, "dist", "client.js");
-  const distClientCss = resolve(pkgDir, "dist", "client.css");
+describe('client bundle 样式内联（disc-1）', () => {
+  const distClient = resolve(pkgDir, 'dist', 'client.js')
+  const distClientCss = resolve(pkgDir, 'dist', 'client.css')
 
-  it("client.js 内含 factory 闭包样式注入面（createElement style + data-plugin 归属标签）", () => {
-    if (!existsSync(distClient)) return; // 未构建（纯 src 测试树）
-    const bundled = readFileSync(distClient, "utf8");
-    expect(bundled).toContain('createElement("style")');
-    expect(bundled).toContain('data-plugin');
-  });
+  it('client.js 内含 factory 闭包样式注入面（createElement style + data-plugin 归属标签）', () => {
+    if (!existsSync(distClient)) return // 未构建（纯 src 测试树）
+    const bundled = readFileSync(distClient, 'utf8')
+    expect(bundled).toContain('createElement("style")')
+    expect(bundled).toContain('data-plugin')
+  })
 
-  it("独立 css 副产物退役：dist/client.css 不存在", () => {
-    if (existsSync(distClientCss)) rmSync(distClientCss); // 清历史残留副产物
-    expect(existsSync(distClientCss)).toBe(false);
-  });
-});
+  it('独立 css 副产物退役：dist/client.css 不存在', () => {
+    if (existsSync(distClientCss)) rmSync(distClientCss) // 清历史残留副产物
+    expect(existsSync(distClientCss)).toBe(false)
+  })
+})

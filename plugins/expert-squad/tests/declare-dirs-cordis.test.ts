@@ -9,14 +9,23 @@
 // 消费缝拉取逻辑与 project/host/dirs/anchors.ts collectDeclaredDirKeys 同构
 // （props 枚举 dirKeys.* + strict get + 非对象零贡献——anchors.cordis.test 同款钉法）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Context, type Context as CordisContext, type Plugin } from '@deepseek-ai/cordis'
+import {
+  Context,
+  type Context as CordisContext,
+  type Plugin,
+} from '@deepseek-ai/cordis'
 import expertSquadPlugin from '../host/index.js'
-import { DIR_KEYS_SERVICE_NAME, EXPERT_SQUAD_DIR_ENTRIES } from '../host/index.js'
+import {
+  DIR_KEYS_SERVICE_NAME,
+  EXPERT_SQUAD_DIR_ENTRIES,
+} from '../host/index.js'
 
 /** 消费缝镜像（collectDeclaredDirKeys 同构——见文件头注） */
 function pullDirKeys(reflect: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  const r = reflect as { props?: Record<string, unknown>; get?(name: string): unknown } | undefined
+  const r = reflect as
+    | { props?: Record<string, unknown>; get?(name: string): unknown }
+    | undefined
   const props = r?.props
   if (props === undefined) return out
   for (const name of Object.keys(props)) {
@@ -66,7 +75,10 @@ afterAll(async () => {
 describe('真装载 + 消费缝拉取（bug 83729990——修复前红于 get undefined）', () => {
   it('装载完成后 dirKeys.expert_squad 经消费缝可取（登记未被当场注销）', async () => {
     const applying = ctx.plugin(esPlugin, { name: 'expert-squad' } as never)
-    const outcome = await applying.then(() => 'ok', (error: unknown) => `rejected: ${String(error)}`)
+    const outcome = await applying.then(
+      () => 'ok',
+      (error: unknown) => `rejected: ${String(error)}`,
+    )
     expect(outcome).toBe('ok')
     const pulled = pullDirKeys(consumerReflect)
     expect(
@@ -76,13 +88,22 @@ describe('真装载 + 消费缝拉取（bug 83729990——修复前红于 get un
   })
 
   it('约定名取值 = 登记对象本体，条目形状 Record<expert_squad.experts, ForgeDirEntry>（删登记或改错形状 = 红）', () => {
-    const reflect = consumerReflect as { get(name: string): unknown; props: Record<string, unknown> }
+    const reflect = consumerReflect as {
+      get(name: string): unknown
+      props: Record<string, unknown>
+    }
     expect(Object.keys(reflect.props)).toContain(DIR_KEYS_SERVICE_NAME)
     expect(reflect.get(DIR_KEYS_SERVICE_NAME)).toBe(EXPERT_SQUAD_DIR_ENTRIES) // 同一登记对象
-    expect(Object.keys(EXPERT_SQUAD_DIR_ENTRIES)).toEqual(['expert_squad.experts'])
-    expect(EXPERT_SQUAD_DIR_ENTRIES['expert_squad.experts'].deps).toEqual(['forge.home'])
+    expect(Object.keys(EXPERT_SQUAD_DIR_ENTRIES)).toEqual([
+      'expert_squad.experts',
+    ])
+    expect(EXPERT_SQUAD_DIR_ENTRIES['expert_squad.experts'].deps).toEqual([
+      'forge.home',
+    ])
     expect(
-      EXPERT_SQUAD_DIR_ENTRIES['expert_squad.experts'].resolve({ 'forge.home': 'X:\\home' }),
+      EXPERT_SQUAD_DIR_ENTRIES['expert_squad.experts'].resolve({
+        'forge.home': 'X:\\home',
+      }),
     ).toBe('X:\\home\\experts')
   })
 })

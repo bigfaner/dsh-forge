@@ -10,13 +10,20 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import type { SeamCtxFace } from './assembly/seams.js'
-import { injectProjectSeam, PROJECT_SEAM_KEYS, stubProjectsService } from './assembly/seams.js'
+import {
+  injectProjectSeam,
+  PROJECT_SEAM_KEYS,
+  stubProjectsService,
+} from './assembly/seams.js'
 import { openDomainDb } from './db/connection.js'
 import projectPlugin from './index.js'
 
 /** fake registry（同形 OfficialRegistryFace——Map 承载，fix8 同款） */
 function fakeRegistry(): OfficialRegistryFace {
-  const registry = new Map<string, { id: string; path: string; title: string }>()
+  const registry = new Map<
+    string,
+    { id: string; path: string; title: string }
+  >()
   let seq = 0
   return {
     list: async () => [...registry.values()],
@@ -31,17 +38,25 @@ function fakeRegistry(): OfficialRegistryFace {
     delete: async (id: string) => {
       registry.delete(id)
     },
-    resolveByPath: async (path: string) => [...registry.values()].find((w) => w.path === path),
+    resolveByPath: async (path: string) =>
+      [...registry.values()].find((w) => w.path === path),
   }
 }
 
 /** core forgeProjects 投毒桩（core 键在场形状 + 任何消费即留痕——零消费判据面） */
-function poisonedCoreProjects(): { calls: string[]; face: Record<string, () => Promise<never>> } {
+function poisonedCoreProjects(): {
+  calls: string[]
+  face: Record<string, () => Promise<never>>
+} {
   const calls: string[] = []
-  const poison = (verb: string): (() => Promise<never>) => async (): Promise<never> => {
-    calls.push(verb)
-    throw new Error(`core forgeProjects 服务被消费：${verb}（去 core 委托退役违例）`)
-  }
+  const poison =
+    (verb: string): (() => Promise<never>) =>
+    async (): Promise<never> => {
+      calls.push(verb)
+      throw new Error(
+        `core forgeProjects 服务被消费：${verb}（去 core 委托退役违例）`,
+      )
+    }
   return {
     calls,
     face: {
@@ -57,7 +72,10 @@ function poisonedCoreProjects(): { calls: string[]; face: Record<string, () => P
 
 /** 集成态 ctx：core forgeProjects 经 reflect.get 可读（core 键在场形状）；workspaceRegistry
  *  走 inject 声明属性访问；顶层 provide 面在场（identity 服务 provide 缝消费）。 */
-function integratedCtx(services: { forgeProjects?: unknown; workspaceRegistry?: OfficialRegistryFace }): SeamCtxFace & Record<string, unknown> {
+function integratedCtx(services: {
+  forgeProjects?: unknown
+  workspaceRegistry?: OfficialRegistryFace
+}): SeamCtxFace & Record<string, unknown> {
   const provided = new Map<string, unknown>()
   const provide = (name: string, value?: unknown): unknown => {
     provided.set(name, value)
@@ -68,7 +86,8 @@ function integratedCtx(services: { forgeProjects?: unknown; workspaceRegistry?: 
     provide,
     reflect: {
       provide,
-      get: (name: string) => (name === 'forgeProjects' ? services.forgeProjects : provided.get(name)),
+      get: (name: string) =>
+        name === 'forgeProjects' ? services.forgeProjects : provided.get(name),
     },
   }
   return ctx
@@ -77,9 +96,15 @@ function integratedCtx(services: { forgeProjects?: unknown; workspaceRegistry?: 
 /** 真机 git 仓 fixture：init.defaultBranch=main + 首提交（fix8 同款） */
 function realGitRepo(parent: string, name: string): string {
   const root = join(parent, name)
-  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', root], { stdio: 'ignore' })
-  execFileSync('git', ['-C', root, 'config', 'user.email', 'test@test'], { stdio: 'ignore' })
-  execFileSync('git', ['-C', root, 'config', 'user.name', 'test'], { stdio: 'ignore' })
+  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', root], {
+    stdio: 'ignore',
+  })
+  execFileSync('git', ['-C', root, 'config', 'user.email', 'test@test'], {
+    stdio: 'ignore',
+  })
+  execFileSync('git', ['-C', root, 'config', 'user.name', 'test'], {
+    stdio: 'ignore',
+  })
   const marker = join(root, 'README.md')
   writeFileSync(marker, 'fixture\n', 'utf8')
   execFileSync('git', ['-C', root, 'add', '.'], { stdio: 'ignore' })
@@ -93,11 +118,16 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
   const previousDshHome = process.env.DSH_HOME
   const dbFile = join(home, 'forge', 'db', 'project', 'project.db')
 
-  const openOwnDb = () => openDomainDb(home, { prefix: 'project', file: dbFile })
+  const openOwnDb = () =>
+    openDomainDb(home, { prefix: 'project', file: dbFile })
 
   /** identity 服务消费面（resolveProject 归并读窄面） */
   type ResolveFace = {
-    resolveProject(cwd: string): Promise<{ projectId: string; projectRoot: string; isGit: boolean } | null>
+    resolveProject(cwd: string): Promise<{
+      projectId: string
+      projectRoot: string
+      isGit: boolean
+    } | null>
   }
 
   /** 装配（core 键在场形状）+ 注册 repo 进自有库——返回投毒桩消费记录与缝 */
@@ -110,12 +140,29 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
   }> {
     process.env.DSH_HOME = home
     const core = poisonedCoreProjects()
-    const ctx = integratedCtx({ forgeProjects: core.face, workspaceRegistry: fakeRegistry() })
+    const ctx = integratedCtx({
+      forgeProjects: core.face,
+      workspaceRegistry: fakeRegistry(),
+    })
     const dispose = projectPlugin(ctx, {})
-    const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => stubProjectsService())
-    const result = await projects.registerProject({ workspaceDir: repo, name: 'repo', forgeDir: join(repo, '.forge', 'docs') })
-    const identity = ctx.reflect?.get?.('forgeWorktreeIdentity') as ResolveFace | undefined
-    return { coreCalls: core.calls, projects, identity, dispose, projectId: result.projectId }
+    const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
+      stubProjectsService(),
+    )
+    const result = await projects.registerProject({
+      workspaceDir: repo,
+      name: 'repo',
+      forgeDir: join(repo, '.forge', 'docs'),
+    })
+    const identity = ctx.reflect?.get?.('forgeWorktreeIdentity') as
+      | ResolveFace
+      | undefined
+    return {
+      coreCalls: core.calls,
+      projects,
+      identity,
+      dispose,
+      projectId: result.projectId,
+    }
   }
 
   afterAll(() => {
@@ -141,7 +188,10 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
       } finally {
         db.db.close()
       }
-      expect(coreCalls, 'core forgeProjects 服务零消费（投毒桩未触达）').toEqual([])
+      expect(
+        coreCalls,
+        'core forgeProjects 服务零消费（投毒桩未触达）',
+      ).toEqual([])
     } finally {
       dispose()
     }
@@ -151,23 +201,35 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
     const { coreCalls, projects, dispose, projectId } = await setupRegistered()
     try {
       const list = await projects.listProjects()
-      expect(list.some((r) => r.id === projectId), '清单命中自有库注册行').toBe(true)
+      expect(
+        list.some((r) => r.id === projectId),
+        '清单命中自有库注册行',
+      ).toBe(true)
       expect(coreCalls, '清单读取零 core 消费').toEqual([])
     } finally {
       dispose()
     }
   })
 
-  it('AC1 worktree identity 项目读取落自有库：core 键在场 resolveProject 归自有库行（isGit:true）', { timeout: 30_000 }, async () => {
-    const { coreCalls, identity, dispose, projectId } = await setupRegistered()
-    try {
-      expect(identity, 'identity 服务已自注入（单源 provide）').toBeDefined()
-      const resolved = await identity!.resolveProject(repo)
-      expect(resolved).not.toBeNull()
-      expect(resolved).toMatchObject({ projectId, projectRoot: repo, isGit: true })
-      expect(coreCalls, 'identity 读取零 core 消费').toEqual([])
-    } finally {
-      dispose()
-    }
-  })
+  it(
+    'AC1 worktree identity 项目读取落自有库：core 键在场 resolveProject 归自有库行（isGit:true）',
+    { timeout: 30_000 },
+    async () => {
+      const { coreCalls, identity, dispose, projectId } =
+        await setupRegistered()
+      try {
+        expect(identity, 'identity 服务已自注入（单源 provide）').toBeDefined()
+        const resolved = await identity!.resolveProject(repo)
+        expect(resolved).not.toBeNull()
+        expect(resolved).toMatchObject({
+          projectId,
+          projectRoot: repo,
+          isGit: true,
+        })
+        expect(coreCalls, 'identity 读取零 core 消费').toEqual([])
+      } finally {
+        dispose()
+      }
+    },
+  )
 })

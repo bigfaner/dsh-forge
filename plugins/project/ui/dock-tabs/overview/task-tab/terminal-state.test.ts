@@ -51,9 +51,17 @@ function statsOf(byStatus: Partial<Record<TaskStatus, number>>): TaskStats {
 describe('终态集口径（与相位推导机同源——core TERMINAL_TASK_STATUSES 镜像）', () => {
   it('终态 = completed/skipped/rejected；未终态 = pending/in_progress/blocked/suspended/interrupted（八态穷尽两分——S3 interrupted 非终态）', () => {
     expect(TERMINAL_TASK_STATUSES).toEqual(['completed', 'skipped', 'rejected'])
-    expect(NON_TERMINAL_TASK_STATUSES).toEqual(['pending', 'in_progress', 'blocked', 'suspended', 'interrupted'])
+    expect(NON_TERMINAL_TASK_STATUSES).toEqual([
+      'pending',
+      'in_progress',
+      'blocked',
+      'suspended',
+      'interrupted',
+    ])
     for (const status of ALL_STATUSES) {
-      const expected = (TERMINAL_TASK_STATUSES as readonly TaskStatus[]).includes(status)
+      const expected = (
+        TERMINAL_TASK_STATUSES as readonly TaskStatus[]
+      ).includes(status)
       expect(isTerminalTaskStatus(status)).toBe(expected)
     }
   })
@@ -71,11 +79,23 @@ describe('nonTerminalOf（AC3 卡片集投影——容器全集喂入）', () =>
       card('1.7', 'interrupted'),
       card('1.8', 'rejected'),
     ]
-    expect(nonTerminalOf(cards).map((t) => t.localId)).toEqual(['1.2', '1.3', '1.5', '1.6', '1.7'])
+    expect(nonTerminalOf(cards).map((t) => t.localId)).toEqual([
+      '1.2',
+      '1.3',
+      '1.5',
+      '1.6',
+      '1.7',
+    ])
   })
 
   it('全终态 → 空集；全未终态 → 全集；空集 → 空集', () => {
-    expect(nonTerminalOf([card('a', 'completed'), card('b', 'skipped'), card('c', 'rejected')])).toEqual([])
+    expect(
+      nonTerminalOf([
+        card('a', 'completed'),
+        card('b', 'skipped'),
+        card('c', 'rejected'),
+      ]),
+    ).toEqual([])
     expect(nonTerminalOf([card('a', 'pending')])).toHaveLength(1)
     expect(nonTerminalOf([card('a', 'interrupted')])).toHaveLength(1) // S3：中断待恢复 = 可派发
     expect(nonTerminalOf([])).toEqual([])
@@ -102,16 +122,30 @@ describe('stats 单源计数（未过滤判据——服务端过滤集 load.card
     expect(hasNonTerminalTask(statsOf({ pending: 1 }))).toBe(true)
     expect(hasNonTerminalTask(statsOf({ blocked: 2 }))).toBe(true)
     expect(hasNonTerminalTask(statsOf({ interrupted: 1 }))).toBe(true) // S3：中断在场 → 派发按钮亮起（恢复径）
-    expect(hasNonTerminalTask(statsOf({ completed: 2, skipped: 1 }))).toBe(false)
+    expect(hasNonTerminalTask(statsOf({ completed: 2, skipped: 1 }))).toBe(
+      false,
+    )
     expect(hasNonTerminalTask(statsOf({}))).toBe(false)
   })
 })
 
 describe('runningTaskOf（AC4 双路由第一判据——最新 in_progress）', () => {
   it('在场 → 取末位 in_progress（最新）；缺席 = undefined（blocked/pending/interrupted 不算执行中——S3 中断无在场派发循环）', () => {
-    const cards = [card('2.4', 'in_progress'), card('2.5', 'blocked'), card('2.6', 'in_progress'), card('2.7', 'pending'), card('2.8', 'interrupted')]
+    const cards = [
+      card('2.4', 'in_progress'),
+      card('2.5', 'blocked'),
+      card('2.6', 'in_progress'),
+      card('2.7', 'pending'),
+      card('2.8', 'interrupted'),
+    ]
     expect(runningTaskOf(cards)?.localId).toBe('2.6')
-    expect(runningTaskOf([card('2.5', 'blocked'), card('2.7', 'pending'), card('2.8', 'interrupted')])).toBeUndefined()
+    expect(
+      runningTaskOf([
+        card('2.5', 'blocked'),
+        card('2.7', 'pending'),
+        card('2.8', 'interrupted'),
+      ]),
+    ).toBeUndefined()
     expect(runningTaskOf([])).toBeUndefined()
   })
 })

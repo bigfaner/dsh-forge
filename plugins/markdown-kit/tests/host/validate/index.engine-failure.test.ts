@@ -4,7 +4,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../host/validate/mermaid-engine.js', () => ({
-  parseMermaidSource: vi.fn(async () => ({ ok: false as const, message: 'mermaid 引擎装载失败：ERR_MODULE_NOT_FOUND' })),
+  parseMermaidSource: vi.fn(async () => ({
+    ok: false as const,
+    message: 'mermaid 引擎装载失败：ERR_MODULE_NOT_FOUND',
+  })),
 }))
 
 import { validateSource } from '../../../host/validate/index.js'

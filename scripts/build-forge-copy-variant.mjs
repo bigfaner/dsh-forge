@@ -27,8 +27,14 @@ const REPO_ROOT = join(import.meta.dirname, '..')
 export function copyVariantRootDeps(repoRoot) {
   const union = {}
   for (const pkg of discoverPackages(repoRoot)) {
-    const manifest = JSON.parse(readFileSync(join(pkg.sourceDir, 'package.json'), 'utf8'))
-    for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
+    const manifest = JSON.parse(
+      readFileSync(join(pkg.sourceDir, 'package.json'), 'utf8'),
+    )
+    for (const field of [
+      'dependencies',
+      'devDependencies',
+      'peerDependencies',
+    ]) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
         if (name.startsWith('@dsh-forge/')) continue
         if (spec.startsWith('workspace:') || spec.startsWith('file:')) continue
@@ -36,7 +42,9 @@ export function copyVariantRootDeps(repoRoot) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(union).sort(([a], [b]) => (a < b ? -1 : 1)))
+  return Object.fromEntries(
+    Object.entries(union).sort(([a], [b]) => (a < b ? -1 : 1)),
+  )
 }
 
 /**
@@ -69,11 +77,19 @@ export function stripPatchConfig(patchText) {
  * 合成 workspace 根（pnpm-workspace.yaml + union 根清单）→ pnpm install 物化解析
  * 闭包（装机可离线失败面：installOk=false 时调用侧 fail-loud）。
  */
-export function assembleCopyVariant({ repoRoot = REPO_ROOT, outDir, stripPatchConfig: strip = false, install = true } = {}) {
-  if (outDir === undefined) throw new Error('assembleCopyVariant：outDir 必填（仓外副本目标目录）')
+export function assembleCopyVariant({
+  repoRoot = REPO_ROOT,
+  outDir,
+  stripPatchConfig: strip = false,
+  install = true,
+} = {}) {
+  if (outDir === undefined)
+    throw new Error('assembleCopyVariant：outDir 必填（仓外副本目标目录）')
   const { treeDir } = assembleRelease({ repoRoot, outDir, tarball: false }) // 只取发布树，不出 tgz（npm 通道发布树/solo 语义）
   const packages = discoverPackages(repoRoot)
-  const memberIds = packages.slice(1).map((p) => p.name.slice('@dsh-forge/'.length))
+  const memberIds = packages
+    .slice(1)
+    .map((p) => p.name.slice('@dsh-forge/'.length))
   writeFileSync(
     join(treeDir, 'pnpm-workspace.yaml'),
     `packages:\n  - forge\n${memberIds.map((id) => `  - '${id}'`).join('\n')}\n`,
@@ -88,7 +104,12 @@ export function assembleCopyVariant({ repoRoot = REPO_ROOT, outDir, stripPatchCo
   }
   let installStatus
   if (install) {
-    const run = spawnSync('pnpm install', { cwd: treeDir, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' })
+    const run = spawnSync('pnpm install', {
+      cwd: treeDir,
+      encoding: 'utf8',
+      windowsHide: true,
+      shell: process.platform === 'win32',
+    })
     const stderr = `${run.stdout ?? ''}\n${run.stderr ?? ''}`
     if (run.status !== 0) {
       installStatus = { exitCode: run.status, stderr: stderr.slice(-800) }
@@ -96,7 +117,12 @@ export function assembleCopyVariant({ repoRoot = REPO_ROOT, outDir, stripPatchCo
       installStatus = { exitCode: 0, stderr: '' }
     }
   }
-  return { copyDir: treeDir, forgeDir: join(treeDir, 'forge'), manifestPath: join(treeDir, 'manifest.json'), installStatus }
+  return {
+    copyDir: treeDir,
+    forgeDir: join(treeDir, 'forge'),
+    manifestPath: join(treeDir, 'manifest.json'),
+    installStatus,
+  }
 }
 
 function main(argv) {
@@ -104,21 +130,34 @@ function main(argv) {
     const i = argv.indexOf(name)
     return i === -1 ? undefined : argv[i + 1]
   }
-  const repoRoot = flag('--root') !== undefined ? resolve(flag('--root')) : REPO_ROOT
+  const repoRoot =
+    flag('--root') !== undefined ? resolve(flag('--root')) : REPO_ROOT
   const outDir = flag('--out')
   const strip = argv.includes('--strip-config')
   const install = !argv.includes('--no-install')
-  const { copyDir, forgeDir, installStatus } = assembleCopyVariant({ repoRoot, outDir, stripPatchConfig: strip, install })
+  const { copyDir, forgeDir, installStatus } = assembleCopyVariant({
+    repoRoot,
+    outDir,
+    stripPatchConfig: strip,
+    install,
+  })
   console.log(`[forge-copy-variant] 副本出树：${copyDir}`)
-  console.log(`[forge-copy-variant] forge 条目：${forgeDir}（strip-config=${String(strip)}）`)
+  console.log(
+    `[forge-copy-variant] forge 条目：${forgeDir}（strip-config=${String(strip)}）`,
+  )
   if (installStatus !== undefined) {
     if (installStatus.exitCode !== 0) {
-      console.error(`[forge-copy-variant] pnpm install 未净收（exit ${installStatus.exitCode}）——检查 IGNORED_BUILDS 提示（prebuilds 在场即可用）stderr=${installStatus.stderr}`)
+      console.error(
+        `[forge-copy-variant] pnpm install 未净收（exit ${installStatus.exitCode}）——检查 IGNORED_BUILDS 提示（prebuilds 在场即可用）stderr=${installStatus.stderr}`,
+      )
       process.exit(1)
     }
     console.log('[forge-copy-variant] 解析闭包物化完成（pnpm install）')
   }
 }
 
-const isCli = process.argv[1] !== undefined && import.meta.url === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).href
+const isCli =
+  process.argv[1] !== undefined &&
+  import.meta.url ===
+    new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).href
 if (isCli) main(process.argv.slice(2))

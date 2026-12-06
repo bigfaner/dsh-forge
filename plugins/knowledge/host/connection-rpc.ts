@@ -18,10 +18,24 @@
 // {code,message,data:details}（apps/host rpc-envelope serializeRpcError 同口径）；
 // 非 typed 异常收敛 internal（连接 RPC 面无 Electron 拒绝通道，fail-loud 上抛只会
 // 变成传输层失败——信封带内返回保 UI 错误相位可辨）。
-import { API_PATH, clientRequestSchema } from '@deepseek-ai/dsh-client-connection'
+import {
+  API_PATH,
+  clientRequestSchema,
+} from '@deepseek-ai/dsh-client-connection'
 import { ERROR_CODES } from '@dsh-forge/lib-api/errors'
-import { type EntryActionRequest, type EntryActionRequestReject, type EntryDetailQuery, type ListEntriesQuery, type RecallFeedbackOutcome, type RecallFeedbackRequest, type SessionRecallQuery } from '@dsh-forge/lib-api/dto/knowledge'
-import { type Project, type ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import {
+  type EntryActionRequest,
+  type EntryActionRequestReject,
+  type EntryDetailQuery,
+  type ListEntriesQuery,
+  type RecallFeedbackOutcome,
+  type RecallFeedbackRequest,
+  type SessionRecallQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
+import {
+  type Project,
+  type ProjectSummary,
+} from '@dsh-forge/lib-api/dto/project'
 import { CONNECTION_ENDPOINT_BY_CHANNEL } from '../shared/connection-rpc.js'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { canonicalWsPath } from './storage/registry.js'
@@ -30,8 +44,16 @@ import type { BrowseKnowledgeService } from './service/index.js'
 /** 知识七端点注入服务面（apps/host ipc knowledge-rpc.ts KnowledgeChannelService 同形 Pick） */
 export type KnowledgeConnectionService = Pick<
   BrowseKnowledgeService,
-  | 'browse' | 'listEntries' | 'getEntryDetail' | 'heatByEntry' | 'sessionRecall'
-  | 'confirmBatch' | 'rejectBatch' | 'moveEntry' | 'updateEntry' | 'createDomain'
+  | 'browse'
+  | 'listEntries'
+  | 'getEntryDetail'
+  | 'heatByEntry'
+  | 'sessionRecall'
+  | 'confirmBatch'
+  | 'rejectBatch'
+  | 'moveEntry'
+  | 'updateEntry'
+  | 'createDomain'
   | 'recallFeedback'
 >
 
@@ -43,14 +65,32 @@ export interface ForgeProjectsSource {
 
 /** 官方 workspaceRegistry 消费窄面（registry-adapter OfficialRegistryFace 同形子集） */
 export interface WorkspaceRegistryFace {
-  list(): Promise<readonly { readonly id: string; readonly path: string; readonly title: string }[]>
-  get(id: string): Promise<{ readonly id: string; readonly path: string; readonly title: string } | undefined>
+  list(): Promise<
+    readonly {
+      readonly id: string
+      readonly path: string
+      readonly title: string
+    }[]
+  >
+  get(
+    id: string,
+  ): Promise<
+    | { readonly id: string; readonly path: string; readonly title: string }
+    | undefined
+  >
 }
 
 /** 上游 ConnectionRpcHandlerResult 结构切片（rpc.d.ts:34-42——零官方包运行期依赖） */
 export type ConnectionRpcHandlerResult =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: { readonly code: string; readonly message: string; readonly details: object } }
+  | {
+      readonly ok: false
+      readonly error: {
+        readonly code: string
+        readonly message: string
+        readonly details: object
+      }
+    }
 
 /** 上游 ConnectionFetchRoute 消费切片（rpc.d.ts:111-129 结构同型——测试替身同型） */
 export interface ConnectionFetchRouteFace {
@@ -63,7 +103,9 @@ export interface ConnectionFetchRouteFace {
 /** 官方 ctx.connection 消费切片（host 半——session-log-export ConnectionLike 同型窄面） */
 export interface HostConnectionFace {
   readonly fetch: {
-    register(route: ConnectionFetchRouteFace): (() => void) | (() => Promise<void>) | void
+    register(
+      route: ConnectionFetchRouteFace,
+    ): (() => void) | (() => Promise<void>) | void
   }
 }
 
@@ -71,7 +113,11 @@ function ok(value: unknown): ConnectionRpcHandlerResult {
   return { ok: true, value }
 }
 
-function fail(code: string, message: string, details: object = {}): ConnectionRpcHandlerResult {
+function fail(
+  code: string,
+  message: string,
+  details: object = {},
+): ConnectionRpcHandlerResult {
   return { ok: false, error: { code, message, details } }
 }
 
@@ -79,7 +125,10 @@ function fail(code: string, message: string, details: object = {}): ConnectionRp
 function errorResult(error: unknown): ConnectionRpcHandlerResult {
   if (error instanceof Error) {
     const { code, data } = error as Error & { code?: unknown; data?: unknown }
-    if (typeof code === 'string' && (ERROR_CODES as readonly string[]).includes(code)) {
+    if (
+      typeof code === 'string' &&
+      (ERROR_CODES as readonly string[]).includes(code)
+    ) {
       return fail(code, error.message, (data ?? {}) as object)
     }
     return fail('internal', error.message)
@@ -99,23 +148,39 @@ function invalidRequest(message: string): EntryActionRequestReject {
 type PayloadBody = Record<string, unknown>
 
 const isStr = (v: unknown): v is string => typeof v === 'string'
-const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
+const isInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v)
 
 const STATUS_FILTERS: readonly string[] = ['all', 'unconfirmed', 'confirmed']
 const SCOPE_FILTERS: readonly string[] = ['all', 'project', 'global']
 
-function invalidPayload(endpoint: string, field: string, message: string): ConnectionRpcHandlerResult {
+function invalidPayload(
+  endpoint: string,
+  field: string,
+  message: string,
+): ConnectionRpcHandlerResult {
   return fail('invalid-request', message, { endpoint, field })
 }
 
-function projectIdOf(endpoint: string, body: PayloadBody): string | ConnectionRpcHandlerResult {
+function projectIdOf(
+  endpoint: string,
+  body: PayloadBody,
+): string | ConnectionRpcHandlerResult {
   const v = body['projectId']
-  if (!isStr(v)) return invalidPayload(endpoint, 'projectId', `${endpoint} 需 projectId string 载荷`)
+  if (!isStr(v))
+    return invalidPayload(
+      endpoint,
+      'projectId',
+      `${endpoint} 需 projectId string 载荷`,
+    )
   return v
 }
 
 /** 透传端点载荷校验（通过 = null，劣形 = typed 拒绝信封）——case 分派前单点调用 */
-function validatePayload(endpoint: string, body: PayloadBody): ConnectionRpcHandlerResult | null {
+function validatePayload(
+  endpoint: string,
+  body: PayloadBody,
+): ConnectionRpcHandlerResult | null {
   switch (endpoint) {
     case 'knowledge.browse':
     case 'knowledge.heat': {
@@ -127,30 +192,64 @@ function validatePayload(endpoint: string, body: PayloadBody): ConnectionRpcHand
       if (typeof project !== 'string') return project
       for (const field of ['domainPrefix', 'keyword'] as const) {
         const v = body[field]
-        if (v !== undefined && !isStr(v)) return invalidPayload(endpoint, field, `listEntries.${field} 需 string 载荷`)
+        if (v !== undefined && !isStr(v))
+          return invalidPayload(
+            endpoint,
+            field,
+            `listEntries.${field} 需 string 载荷`,
+          )
       }
       const status = body['statusFilter']
       if (status !== undefined && !STATUS_FILTERS.includes(status as string)) {
-        return invalidPayload(endpoint, 'statusFilter', `listEntries.statusFilter 需 ${STATUS_FILTERS.join('|')}（得 ${JSON.stringify(status)}）`)
+        return invalidPayload(
+          endpoint,
+          'statusFilter',
+          `listEntries.statusFilter 需 ${STATUS_FILTERS.join('|')}（得 ${JSON.stringify(status)}）`,
+        )
       }
       const scope = body['scopeFilter']
       if (scope !== undefined && !SCOPE_FILTERS.includes(scope as string)) {
-        return invalidPayload(endpoint, 'scopeFilter', `listEntries.scopeFilter 需 ${SCOPE_FILTERS.join('|')}（得 ${JSON.stringify(scope)}）`)
+        return invalidPayload(
+          endpoint,
+          'scopeFilter',
+          `listEntries.scopeFilter 需 ${SCOPE_FILTERS.join('|')}（得 ${JSON.stringify(scope)}）`,
+        )
       }
       return null
     }
     case 'knowledge.entryDetail': {
-      if (!isStr(body['projectId'])) return invalidPayload(endpoint, 'projectId', 'entryDetail 需 projectId string 载荷')
-      if (!isInt(body['entryId'])) return invalidPayload(endpoint, 'entryId', 'entryDetail 需整数 entryId 载荷')
+      if (!isStr(body['projectId']))
+        return invalidPayload(
+          endpoint,
+          'projectId',
+          'entryDetail 需 projectId string 载荷',
+        )
+      if (!isInt(body['entryId']))
+        return invalidPayload(
+          endpoint,
+          'entryId',
+          'entryDetail 需整数 entryId 载荷',
+        )
       return null
     }
     case 'knowledge.sessionRecall': {
-      if (!isStr(body['projectId'])) return invalidPayload(endpoint, 'projectId', 'sessionRecall 需 projectId string 载荷')
-      if (!isStr(body['sessionId'])) return invalidPayload(endpoint, 'sessionId', 'sessionRecall 需 sessionId string 载荷')
+      if (!isStr(body['projectId']))
+        return invalidPayload(
+          endpoint,
+          'projectId',
+          'sessionRecall 需 projectId string 载荷',
+        )
+      if (!isStr(body['sessionId']))
+        return invalidPayload(
+          endpoint,
+          'sessionId',
+          'sessionRecall 需 sessionId string 载荷',
+        )
       return null
     }
     case 'projects.get': {
-      if (!isStr(body['id'])) return invalidPayload(endpoint, 'id', 'projects.get 需 id string 载荷')
+      if (!isStr(body['id']))
+        return invalidPayload(endpoint, 'id', 'projects.get 需 id string 载荷')
       return null
     }
     default:
@@ -159,37 +258,64 @@ function validatePayload(endpoint: string, body: PayloadBody): ConnectionRpcHand
 }
 
 /** entryAction 判别联合分派（apps/host ipc knowledge-rpc.ts 同语义插件域自持副本） */
-async function dispatchEntryAction(service: KnowledgeConnectionService, req: EntryActionRequest): Promise<unknown> {
+async function dispatchEntryAction(
+  service: KnowledgeConnectionService,
+  req: EntryActionRequest,
+): Promise<unknown> {
   switch (req.action) {
     case 'confirm':
     case 'reject': {
-      if (typeof req.projectId !== 'string' || !Array.isArray(req.entryIds) || req.entryIds.length === 0) {
+      if (
+        typeof req.projectId !== 'string' ||
+        !Array.isArray(req.entryIds) ||
+        req.entryIds.length === 0
+      ) {
         return invalidRequest(`批量 ${req.action} 需非空 entryIds 数组`)
       }
-      const results = req.action === 'confirm'
-        ? await service.confirmBatch({ projectId: req.projectId, entryIds: req.entryIds })
-        : await service.rejectBatch({ projectId: req.projectId, entryIds: req.entryIds })
+      const results =
+        req.action === 'confirm'
+          ? await service.confirmBatch({
+              projectId: req.projectId,
+              entryIds: req.entryIds,
+            })
+          : await service.rejectBatch({
+              projectId: req.projectId,
+              entryIds: req.entryIds,
+            })
       return { results }
     }
     case 'move': {
       if (
-        typeof req.projectId !== 'string'
-        || !Array.isArray(req.entryIds) || req.entryIds.length !== 1 || typeof req.entryIds[0] !== 'number'
-        || typeof req.targetDomain !== 'string'
+        typeof req.projectId !== 'string' ||
+        !Array.isArray(req.entryIds) ||
+        req.entryIds.length !== 1 ||
+        typeof req.entryIds[0] !== 'number' ||
+        typeof req.targetDomain !== 'string'
       ) {
         return invalidRequest('move 需恰 1 条 entryIds 与 targetDomain 载荷')
       }
-      const result = await service.moveEntry({ projectId: req.projectId, entryId: req.entryIds[0], targetDomain: req.targetDomain })
+      const result = await service.moveEntry({
+        projectId: req.projectId,
+        entryId: req.entryIds[0],
+        targetDomain: req.targetDomain,
+      })
       return { results: [result] }
     }
     case 'editMeta': {
       if (
-        typeof req.projectId !== 'string'
-        || !Array.isArray(req.entryIds) || req.entryIds.length !== 1 || typeof req.entryIds[0] !== 'number'
-        || typeof req.title !== 'string' || !Array.isArray(req.keywords) || req.keywords.some((k) => typeof k !== 'string')
-        || typeof req.summary !== 'string' || typeof req.body !== 'string'
+        typeof req.projectId !== 'string' ||
+        !Array.isArray(req.entryIds) ||
+        req.entryIds.length !== 1 ||
+        typeof req.entryIds[0] !== 'number' ||
+        typeof req.title !== 'string' ||
+        !Array.isArray(req.keywords) ||
+        req.keywords.some((k) => typeof k !== 'string') ||
+        typeof req.summary !== 'string' ||
+        typeof req.body !== 'string'
       ) {
-        return invalidRequest('editMeta 需恰 1 条 entryIds 与 title/keywords/summary/body 载荷')
+        return invalidRequest(
+          'editMeta 需恰 1 条 entryIds 与 title/keywords/summary/body 载荷',
+        )
       }
       const result = await service.updateEntry({
         projectId: req.projectId,
@@ -202,35 +328,69 @@ async function dispatchEntryAction(service: KnowledgeConnectionService, req: Ent
       return { results: [result] }
     }
     case 'createDomain': {
-      if (typeof req.projectId !== 'string' || typeof req.domain !== 'string' || req.domain === '') {
+      if (
+        typeof req.projectId !== 'string' ||
+        typeof req.domain !== 'string' ||
+        req.domain === ''
+      ) {
         return invalidRequest('createDomain 需 domain 域路径载荷')
       }
-      return service.createDomain({ projectId: req.projectId, domain: req.domain })
+      return service.createDomain({
+        projectId: req.projectId,
+        domain: req.domain,
+      })
     }
   }
 }
 
 /** recallFeedback 判别联合分派（apps/host ipc knowledge-rpc.ts 同语义插件域自持副本） */
-async function dispatchRecallFeedback(service: KnowledgeConnectionService, req: RecallFeedbackRequest): Promise<RecallFeedbackOutcome | EntryActionRequestReject> {
-  const feedbackOk = (v: unknown): v is 1 | -1 | 0 => v === 1 || v === -1 || v === 0
-  if (typeof req.projectId !== 'string') return invalidRequest('recallFeedback 需 projectId 载荷')
+async function dispatchRecallFeedback(
+  service: KnowledgeConnectionService,
+  req: RecallFeedbackRequest,
+): Promise<RecallFeedbackOutcome | EntryActionRequestReject> {
+  const feedbackOk = (v: unknown): v is 1 | -1 | 0 =>
+    v === 1 || v === -1 || v === 0
+  if (typeof req.projectId !== 'string')
+    return invalidRequest('recallFeedback 需 projectId 载荷')
   if (req.action === 'row') {
-    if (typeof req.rowId !== 'number' || !Number.isInteger(req.rowId) || !feedbackOk(req.feedback)) {
+    if (
+      typeof req.rowId !== 'number' ||
+      !Number.isInteger(req.rowId) ||
+      !feedbackOk(req.feedback)
+    ) {
       return invalidRequest('row 动作需整数 rowId 与 feedback ∈ {1,-1,0}')
     }
     if (req.note !== undefined && typeof req.note !== 'string') {
       return invalidRequest('note 需 string 载荷')
     }
-    return service.recallFeedback({ projectId: req.projectId, action: 'row', rowId: req.rowId, feedback: req.feedback, ...(req.note !== undefined ? { note: req.note } : {}) })
+    return service.recallFeedback({
+      projectId: req.projectId,
+      action: 'row',
+      rowId: req.rowId,
+      feedback: req.feedback,
+      ...(req.note !== undefined ? { note: req.note } : {}),
+    })
   }
   if (req.action === 'batch') {
-    if (typeof req.callId !== 'string' || req.callId === '' || (req.feedback !== -1 && req.feedback !== 0)) {
-      return invalidRequest('batch 动作需 callId 与 feedback ∈ {-1,0}（事件级 👍 不存在）')
+    if (
+      typeof req.callId !== 'string' ||
+      req.callId === '' ||
+      (req.feedback !== -1 && req.feedback !== 0)
+    ) {
+      return invalidRequest(
+        'batch 动作需 callId 与 feedback ∈ {-1,0}（事件级 👍 不存在）',
+      )
     }
     if (req.note !== undefined && typeof req.note !== 'string') {
       return invalidRequest('note 需 string 载荷')
     }
-    return service.recallFeedback({ projectId: req.projectId, action: 'batch', callId: req.callId, feedback: req.feedback, ...(req.note !== undefined ? { note: req.note } : {}) })
+    return service.recallFeedback({
+      projectId: req.projectId,
+      action: 'batch',
+      callId: req.callId,
+      feedback: req.feedback,
+      ...(req.note !== undefined ? { note: req.note } : {}),
+    })
   }
   return invalidRequest('recallFeedback action 需 row | batch')
 }
@@ -245,9 +405,18 @@ export interface KnowledgeRpcHandlerDeps {
  * 连接 RPC handler 工厂（endpoint 分发单点——dispatch 表与 client 映射表
  * 共享锚对账：CONNECTION_ENDPOINT_BY_CHANNEL 值集 = 本 switch case 集）。
  */
-export function knowledgeRpcHandler(deps: KnowledgeRpcHandlerDeps): (endpoint: string, payload: unknown, signal: AbortSignal, peer: unknown) => Promise<ConnectionRpcHandlerResult> {
+export function knowledgeRpcHandler(
+  deps: KnowledgeRpcHandlerDeps,
+): (
+  endpoint: string,
+  payload: unknown,
+  signal: AbortSignal,
+  peer: unknown,
+) => Promise<ConnectionRpcHandlerResult> {
   const req = (payload: unknown): Record<string, unknown> =>
-    payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+    payload !== null && typeof payload === 'object'
+      ? (payload as Record<string, unknown>)
+      : {}
   return async (endpoint, payload) => {
     try {
       const body = req(payload)
@@ -255,31 +424,66 @@ export function knowledgeRpcHandler(deps: KnowledgeRpcHandlerDeps): (endpoint: s
       if (invalid !== null) return invalid
       switch (endpoint) {
         case 'knowledge.browse':
-          return ok(await deps.service.browse({ projectId: body['projectId'] as string }))
+          return ok(
+            await deps.service.browse({
+              projectId: body['projectId'] as string,
+            }),
+          )
         case 'knowledge.listEntries':
-          return ok(await deps.service.listEntries(body as unknown as ListEntriesQuery))
+          return ok(
+            await deps.service.listEntries(body as unknown as ListEntriesQuery),
+          )
         case 'knowledge.entryDetail':
-          return ok(await deps.service.getEntryDetail(body as unknown as EntryDetailQuery))
+          return ok(
+            await deps.service.getEntryDetail(
+              body as unknown as EntryDetailQuery,
+            ),
+          )
         case 'knowledge.heat':
           return ok(await deps.service.heatByEntry(body['projectId'] as string))
         case 'knowledge.sessionRecall':
-          return ok(await deps.service.sessionRecall(body as unknown as SessionRecallQuery))
+          return ok(
+            await deps.service.sessionRecall(
+              body as unknown as SessionRecallQuery,
+            ),
+          )
         case 'knowledge.entryAction':
-          return ok(await dispatchEntryAction(deps.service, body as unknown as EntryActionRequest))
+          return ok(
+            await dispatchEntryAction(
+              deps.service,
+              body as unknown as EntryActionRequest,
+            ),
+          )
         case 'knowledge.recallFeedback':
-          return ok(await dispatchRecallFeedback(deps.service, body as unknown as RecallFeedbackRequest))
+          return ok(
+            await dispatchRecallFeedback(
+              deps.service,
+              body as unknown as RecallFeedbackRequest,
+            ),
+          )
         case 'projects.list': {
           const projects = deps.projects()
-          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（workspaceRegistry 投影缺席）')
+          if (projects === undefined)
+            return fail(
+              'ERR_WORKSPACE_NOT_REGISTERED',
+              'projects 数据源缺席（workspaceRegistry 投影缺席）',
+            )
           return ok(await projects.listProjects())
         }
         case 'projects.get': {
           const projects = deps.projects()
-          if (projects === undefined) return fail('ERR_WORKSPACE_NOT_REGISTERED', 'projects 数据源缺席（workspaceRegistry 投影缺席）')
+          if (projects === undefined)
+            return fail(
+              'ERR_WORKSPACE_NOT_REGISTERED',
+              'projects 数据源缺席（workspaceRegistry 投影缺席）',
+            )
           return ok(await projects.getProject(body['id'] as string))
         }
         default:
-          return fail('internal', `knowledge 连接通道未知 endpoint：${endpoint}（映射表 = shared/connection-rpc CONNECTION_ENDPOINT_BY_CHANNEL）`)
+          return fail(
+            'internal',
+            `knowledge 连接通道未知 endpoint：${endpoint}（映射表 = shared/connection-rpc CONNECTION_ENDPOINT_BY_CHANNEL）`,
+          )
       }
     } catch (error) {
       return errorResult(error)
@@ -292,7 +496,10 @@ export function knowledgeRpcHandler(deps: KnowledgeRpcHandlerDeps): (endpoint: s
  * ClientRequest 信封解析（官方 schema 门）→ method↔endpoint 校验 → handler 分派 →
  * ServerResponse 信封应答（浏览器 caller parseConnectionResponse 消费形状）。
  */
-function knowledgeFetchRoute(endpoint: string, deps: KnowledgeRpcHandlerDeps): ConnectionFetchRouteFace {
+function knowledgeFetchRoute(
+  endpoint: string,
+  deps: KnowledgeRpcHandlerDeps,
+): ConnectionFetchRouteFace {
   const path = `${API_PATH}/${endpoint}`
   const handler = knowledgeRpcHandler(deps)
   return {
@@ -304,16 +511,56 @@ function knowledgeFetchRoute(endpoint: string, deps: KnowledgeRpcHandlerDeps): C
       try {
         const parsed = clientRequestSchema.safeParse(await request.json())
         if (!parsed.success) {
-          return Response.json({ type: 'server-response', rpcId: 'invalid', result: { ok: false, error: { code: 'gateway/bad-request', message: 'invalid client-request message', details: {} } } }, { status: 400 })
+          return Response.json(
+            {
+              type: 'server-response',
+              rpcId: 'invalid',
+              result: {
+                ok: false,
+                error: {
+                  code: 'gateway/bad-request',
+                  message: 'invalid client-request message',
+                  details: {},
+                },
+              },
+            },
+            { status: 400 },
+          )
         }
         rpcId = parsed.data.rpcId
         if (parsed.data.method !== endpoint) {
-          return Response.json({ type: 'server-response', rpcId, result: { ok: false, error: { code: 'gateway/bad-request', message: `method ${JSON.stringify(parsed.data.method)} does not match endpoint ${JSON.stringify(endpoint)}`, details: {} } } })
+          return Response.json({
+            type: 'server-response',
+            rpcId,
+            result: {
+              ok: false,
+              error: {
+                code: 'gateway/bad-request',
+                message: `method ${JSON.stringify(parsed.data.method)} does not match endpoint ${JSON.stringify(endpoint)}`,
+                details: {},
+              },
+            },
+          })
         }
-        const result = await handler(endpoint, parsed.data.payload, request.signal, undefined)
+        const result = await handler(
+          endpoint,
+          parsed.data.payload,
+          request.signal,
+          undefined,
+        )
         return Response.json({ type: 'server-response', rpcId, result })
       } catch (cause) {
-        return Response.json({ type: 'server-response', rpcId, result: { ok: false, error: { code: 'internal', message: String(cause), details: {} } } }, { status: 200 })
+        return Response.json(
+          {
+            type: 'server-response',
+            rpcId,
+            result: {
+              ok: false,
+              error: { code: 'internal', message: String(cause), details: {} },
+            },
+          },
+          { status: 200 },
+        )
       }
     },
   }
@@ -323,12 +570,18 @@ function knowledgeFetchRoute(endpoint: string, deps: KnowledgeRpcHandlerDeps): C
  * /api 精确路由族注册（host 半 apply 期一次——返回合并注销器；fetch.register 缺席/抛
  * = 零注册零抛 fail-soft，不阻载插件）。
  */
-export function registerKnowledgeConnectionRpc(connection: HostConnectionFace, deps: KnowledgeRpcHandlerDeps): () => void {
+export function registerKnowledgeConnectionRpc(
+  connection: HostConnectionFace,
+  deps: KnowledgeRpcHandlerDeps,
+): () => void {
   const register = connection?.fetch?.register
   if (typeof register !== 'function') return () => {}
   const disposers: Array<() => void> = []
   for (const endpoint of Object.values(CONNECTION_ENDPOINT_BY_CHANNEL)) {
-    const dispose = register.call(connection.fetch, knowledgeFetchRoute(endpoint, deps))
+    const dispose = register.call(
+      connection.fetch,
+      knowledgeFetchRoute(endpoint, deps),
+    )
     disposers.push(() => {
       try {
         void Promise.resolve(dispose?.()).catch(() => {})
@@ -343,10 +596,14 @@ export function registerKnowledgeConnectionRpc(connection: HostConnectionFace, d
 }
 
 /** 官方 workspaceRegistry 形状校验（list/get 函数面） */
-export function isWorkspaceRegistryFace(value: unknown): value is WorkspaceRegistryFace {
+export function isWorkspaceRegistryFace(
+  value: unknown,
+): value is WorkspaceRegistryFace {
   if (value === null || typeof value !== 'object') return false
   const candidate = value as Partial<WorkspaceRegistryFace>
-  return typeof candidate.list === 'function' && typeof candidate.get === 'function'
+  return (
+    typeof candidate.list === 'function' && typeof candidate.get === 'function'
+  )
 }
 
 /**
@@ -355,17 +612,31 @@ export function isWorkspaceRegistryFace(value: unknown): value is WorkspaceRegis
  *（lib-path 单源——plugins/project 同款先例），workspaceId 归位官方 workspace id
  * 关联列——两字段不再同值；派生键与 knowledge_registry 注册行解析同域。
  */
-function registryRowToSummary(row: { id: string; path: string; title: string }): ProjectSummary {
-  return { id: projectKeyOf(canonicalWsPath(row.path)), workspaceId: row.id, name: row.title, wsPath: row.path, archived: false }
+function registryRowToSummary(row: {
+  id: string
+  path: string
+  title: string
+}): ProjectSummary {
+  return {
+    id: projectKeyOf(canonicalWsPath(row.path)),
+    workspaceId: row.id,
+    name: row.title,
+    wsPath: row.path,
+    archived: false,
+  }
 }
 
 /** 官方 workspaceRegistry → projects 数据源投影（官方宿主形态——添加项目向导注册行） */
-export function registryProjectsSource(registry: WorkspaceRegistryFace): ForgeProjectsSource {
+export function registryProjectsSource(
+  registry: WorkspaceRegistryFace,
+): ForgeProjectsSource {
   return {
     listProjects: async () => (await registry.list()).map(registryRowToSummary),
     getProject: async (id: string): Promise<Project | null> => {
       // 派生键域内反查（官方 get(id) 面 = workspace 域 id，不在本源 id 域——逐行现派生比对）
-      const row = (await registry.list()).find((r) => projectKeyOf(canonicalWsPath(r.path)) === id)
+      const row = (await registry.list()).find(
+        (r) => projectKeyOf(canonicalWsPath(r.path)) === id,
+      )
       if (row === undefined) return null
       return {
         id,

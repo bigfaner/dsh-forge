@@ -10,44 +10,44 @@
 // 禁硬编码 import 中央序列；PRAGMA（WAL / foreign_keys / busy_timeout）在打开时设置，
 // 不入迁移语句。schema_meta 由 lib/db openDatabase 分域机制建立（分域锚表形状 +
 // 旧形状升级），不入迁移语句——旧形状全局 schema_meta DDL 死语句已清（F1 配方清理）。
-import type { Migration } from "@dsh-forge/lib-db";
+import type { Migration } from '@dsh-forge/lib-db'
 
 /**
  * spec.db schema 版本上限（独立版本线；version 1 起新线，version 2 = plugin-spec-roadmaps
  * v2 目标域表族 + spec_specs/spec_transitions 六态/统一台账重建——语句正本 version-2.ts）。
  */
-export const SPEC_DB_SCHEMA_VERSION = 2;
+export const SPEC_DB_SCHEMA_VERSION = 2
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——共库形态下
  * 版本门只判读 spec 域版本线，knowledge/task-loop 等异域先行抬升的版本不触发拒开
  * （bug 34645ce2 处方，fix-3 task-loop 同配方）；单装缺省形态同锚（自持库单域独占，语义不变）。
  */
-export const SPEC_DB_SCHEMA_DOMAIN = "spec";
+export const SPEC_DB_SCHEMA_DOMAIN = 'spec'
 
 /** 表名常量（唯一模板面——connection/repositories 共此单源；恒 spec_ 前缀）。 */
 export interface SpecDbTables {
-  specs: string;
-  goals: string;
-  acs: string;
-  docs: string;
-  transitions: string;
-  roadmaps: string;
-  milestones: string;
-  reviews: string;
+  specs: string
+  goals: string
+  acs: string
+  docs: string
+  transitions: string
+  roadmaps: string
+  milestones: string
+  reviews: string
 }
 
 export function specTableNames(): SpecDbTables {
   return {
-    specs: "spec_specs",
-    goals: "spec_goals",
-    acs: "spec_acs",
-    docs: "spec_docs",
-    transitions: "spec_transitions",
-    roadmaps: "spec_roadmaps",
-    milestones: "spec_milestones",
-    reviews: "spec_reviews",
-  };
+    specs: 'spec_specs',
+    goals: 'spec_goals',
+    acs: 'spec_acs',
+    docs: 'spec_docs',
+    transitions: 'spec_transitions',
+    roadmaps: 'spec_roadmaps',
+    milestones: 'spec_milestones',
+    reviews: 'spec_reviews',
+  }
 }
 
 /**
@@ -124,4 +124,4 @@ BEGIN SELECT RAISE(ABORT, 'spec_transitions: append-only violation (update)'); E
 BEGIN SELECT RAISE(ABORT, 'spec_transitions: append-only violation (delete)'); END`,
     ],
   },
-];
+]

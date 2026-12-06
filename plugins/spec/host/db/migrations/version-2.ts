@@ -14,7 +14,7 @@
 // draft→draft / under-review→awaiting_approval / accepted→approved / archived→completed
 // （completed 为 human-only 终态不机械授予，accepted 保守落 approved）——v1 存量非 draft 行
 // 映射后全部通过六态 CHECK；台账 from_status/to_status 零 CHECK 直落旧值（历史留痕不改写）。
-import type { Migration } from "@dsh-forge/lib-db";
+import type { Migration } from '@dsh-forge/lib-db'
 
 /** v2 迁移（version 2——SPEC_DB_SCHEMA_VERSION = 2 见 version-1 版本上限）。 */
 export const SPEC_MIGRATIONS_V2: readonly Migration[] = [
@@ -233,4 +233,4 @@ BEGIN SELECT RAISE(ABORT, 'spec_reviews: append-only violation (update)'); END`,
 BEGIN SELECT RAISE(ABORT, 'spec_reviews: append-only violation (delete)'); END`,
     ],
   },
-];
+]

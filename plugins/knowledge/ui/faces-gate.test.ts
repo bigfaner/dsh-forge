@@ -7,7 +7,12 @@
 //     事实 + 上游正本核销），reflect 分支结构性恒 false = 缝选错，非迟到问题。
 // 判据 = 契约 testing/contracts/shared-anchors-channels.md §3（fix-3 修订版）。
 import { describe, expect, it, vi } from 'vitest'
-import { knowledgeGateOf, knowledgeClient, registerKnowledgeFaces, type KnowledgeFacesDiagnostics } from './faces.js'
+import {
+  knowledgeGateOf,
+  knowledgeClient,
+  registerKnowledgeFaces,
+  type KnowledgeFacesDiagnostics,
+} from './faces.js'
 import type { SectionSlotsFace } from './keyed-section.js'
 import type { LocaleServiceFace } from './locale.js'
 
@@ -59,7 +64,12 @@ describe('knowledgeGateOf 门控（CT-KN-GATE fix-3 修订：官方形态 bundle
   })
 
   it('reflect 现查分支已删除：ctx.reflect 读数不参与门控（官方宿主 Node 服务结构性不可见——缝已裁撤）', () => {
-    const _ctx = { reflect: { get: (key: string) => (key === 'knowledge' ? { browse: () => {} } : undefined) } }
+    const _ctx = {
+      reflect: {
+        get: (key: string) =>
+          key === 'knowledge' ? { browse: () => {} } : undefined,
+      },
+    }
     expect(knowledgeGateOf({})).toBe(true) // 官方形态不受 ctx 读数影响
     const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } } as never
     expect(knowledgeGateOf(g)).toBe(false) // 服务在场也不翻转——壳缝 false 是集成态终裁
@@ -79,7 +89,11 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
   it('门控 false（集成态壳缝 false）→ 零登记零异常（registered 恒空）', () => {
     const slots = fakeSlots()
     const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } } as never
-    const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(slots, fakeLocale(), g)
+    const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(
+      slots,
+      fakeLocale(),
+      g,
+    )
     expect(out).toEqual({ registered: [], knowledgeEnabled: false })
     expect(slots.registered).toEqual([])
   })
@@ -89,13 +103,21 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     const locale = fakeLocale()
     const out = registerKnowledgeFaces(slots, locale, {})
     expect(out.knowledgeEnabled).toBe(true)
-    expect(out.registered).toEqual(['dswf-knowledge', 'panellist:dswf-knowledge', 'dswf-recall'])
+    expect(out.registered).toEqual([
+      'dswf-knowledge',
+      'panellist:dswf-knowledge',
+      'dswf-recall',
+    ])
   })
 
   it('集成态壳缝失效（壳发布面在场、boot 缝缺席）→ 门 false 零登记零异常（bug a7f231c6 F3 反例）', () => {
     const slots = fakeSlots()
     const g = { __DSH_FORGE_VIEWS__: {} } as never
-    const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(slots, fakeLocale(), g)
+    const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(
+      slots,
+      fakeLocale(),
+      g,
+    )
     expect(out).toEqual({ registered: [], knowledgeEnabled: false })
     expect(slots.registered).toEqual([])
   })
@@ -120,7 +142,8 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     const locale = {
       ...fakeLocale(),
       register: (ns: string) => {
-        if (dicts.has(ns)) throw new Error(`locale namespace "${ns}" already has locale "zh"`)
+        if (dicts.has(ns))
+          throw new Error(`locale namespace "${ns}" already has locale "zh"`)
         dicts.add(ns)
         return () => void dicts.delete(ns)
       },
@@ -142,7 +165,11 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
       for (const dispose of disposers.splice(0)) dispose() // fiber reload：旧 fiber effect 清理
       knowledgeClient.apply(ctx)
       expect(dicts.size).toBe(1)
-      expect(warn.mock.calls.map((c) => String(c[0])).some((line) => line.includes('already has locale'))).toBe(false)
+      expect(
+        warn.mock.calls
+          .map((c) => String(c[0]))
+          .some((line) => line.includes('already has locale')),
+      ).toBe(false)
     } finally {
       warn.mockRestore()
     }
@@ -152,26 +179,36 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     const slots = fakeSlots()
     const locale = fakeLocale()
     const ctx = { slots, locale }
-    const prev = (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }).__DSH_FORGE_HOST_PLUGINS__
-    ;(globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }).__DSH_FORGE_HOST_PLUGINS__ = { knowledge: true }
+    const prev = (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown })
+      .__DSH_FORGE_HOST_PLUGINS__
+    ;(
+      globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }
+    ).__DSH_FORGE_HOST_PLUGINS__ = { knowledge: true }
     try {
       expect(knowledgeClient.apply(ctx)).toBeUndefined()
       expect(slots.registered).toHaveLength(4)
     } finally {
-      if (prev === undefined) delete (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }).__DSH_FORGE_HOST_PLUGINS__
-      else (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }).__DSH_FORGE_HOST_PLUGINS__ = prev
+      if (prev === undefined)
+        delete (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown })
+          .__DSH_FORGE_HOST_PLUGINS__
+      else
+        (
+          globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }
+        ).__DSH_FORGE_HOST_PLUGINS__ = prev
     }
   })
 })
 
 describe('knowledgeClient 组合插件对象（client-modules 装载契约）', () => {
-  it("inject 声明边 = [slots, locale, connection]（fix-9 增 connection 边——缺声明 = apply 期 cannot get property）", () => {
+  it('inject 声明边 = [slots, locale, connection]（fix-9 增 connection 边——缺声明 = apply 期 cannot get property）', () => {
     expect(knowledgeClient.inject).toEqual(['slots', 'locale', 'connection'])
   })
 
   it('apply 返回值铁律：恒 undefined（cordis 组合把返回值当 effect 消费）', () => {
     expect(knowledgeClient.apply({})).toBeUndefined()
-    expect(knowledgeClient.apply({ slots: fakeSlots(), locale: fakeLocale() })).toBeUndefined()
+    expect(
+      knowledgeClient.apply({ slots: fakeSlots(), locale: fakeLocale() }),
+    ).toBeUndefined()
   })
 
   it('官方形态 slots/locale 缺席 → fail-soft 不炸 apply（CT-M1 修订：官方形态无服务缺席分支，劣形只降级）', () => {

@@ -39,12 +39,24 @@ const VERB_TOKENS = [
 ] as const
 
 /** 族② 退役 skill（plugin-spec 1.9 迁移批退役——brainstorm 不迁、skills-blitz 随迁清理） */
-const SKILL_TOKENS = ['skills/brainstorm', 'skills-blitz', 'skills/blitz'] as const
+const SKILL_TOKENS = [
+  'skills/brainstorm',
+  'skills-blitz',
+  'skills/blitz',
+] as const
 
 /** 族③ 禁词（模式概念退役——双模板分流键；spec 包已自检，此处扫其余现役生产面） */
-const BANNED_MODE_TOKENS = ['presetModeOf', 'config.mode', 'ForgePipelineMode'] as const
+const BANNED_MODE_TOKENS = [
+  'presetModeOf',
+  'config.mode',
+  'ForgePipelineMode',
+] as const
 
-const ALL_TOKENS = [...VERB_TOKENS, ...SKILL_TOKENS, ...BANNED_MODE_TOKENS] as readonly string[]/** 扫描目标 = 现役生产面源码树/文件（钉死枚举——名单先行，范围同钉） */
+const ALL_TOKENS = [
+  ...VERB_TOKENS,
+  ...SKILL_TOKENS,
+  ...BANNED_MODE_TOKENS,
+] as readonly string[] /** 扫描目标 = 现役生产面源码树/文件（钉死枚举——名单先行，范围同钉） */
 const SCAN_TARGETS = [
   'packages/core/src',
   'plugins/project/host',
@@ -69,7 +81,8 @@ function collectFiles(target: string, includeTests = false): string[] {
     const st = statSync(p)
     if (st.isDirectory()) {
       for (const name of readdirSync(p)) {
-        if (name === 'node_modules' || name === 'dist' || name === '.git') continue
+        if (name === 'node_modules' || name === 'dist' || name === '.git')
+          continue
         walk(join(p, name))
       }
       return
@@ -95,11 +108,16 @@ describe('proposal 域下线机检（plugin-spec/1.11 三族名单钉死——�
   const pinFiles = collectFiles('tests/contract', true)
 
   it('扫描面在盘（机检自身健全性——目标树缺席即假绿，先行防呆）', () => {
-    expect(ALL_TOKENS.length).toBe(VERB_TOKENS.length + SKILL_TOKENS.length + BANNED_MODE_TOKENS.length)
+    expect(ALL_TOKENS.length).toBe(
+      VERB_TOKENS.length + SKILL_TOKENS.length + BANNED_MODE_TOKENS.length,
+    )
     expect(files.length).toBeGreaterThan(200)
     for (const target of SCAN_TARGETS) {
       if (target.endsWith('.mjs')) {
-        expect(files.some((f) => f.replaceAll('\\', '/').endsWith(target)), `扫描目标缺席：${target}`).toBe(true)
+        expect(
+          files.some((f) => f.replaceAll('\\', '/').endsWith(target)),
+          `扫描目标缺席：${target}`,
+        ).toBe(true)
       }
     }
   })
@@ -148,10 +166,14 @@ describe('proposal 域下线机检（plugin-spec/1.11 三族名单钉死——�
       for (const m of src.matchAll(positivePin)) {
         const pin = m[1] ?? ''
         for (const token of VERB_TOKENS) {
-          if (pin.includes(token)) hits.push(`${file} → toContain('${pin}')（含退役标识符 ${token}）`)
+          if (pin.includes(token))
+            hits.push(`${file} → toContain('${pin}')（含退役标识符 ${token}）`)
         }
       }
     }
-    expect(hits, `契约 pin 面正向 pin 退役标识符残留：\n${hits.join('\n')}`).toEqual([])
+    expect(
+      hits,
+      `契约 pin 面正向 pin 退役标识符残留：\n${hits.join('\n')}`,
+    ).toEqual([])
   })
 })

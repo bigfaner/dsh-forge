@@ -7,7 +7,10 @@
 import { describe, expect, it } from 'vitest'
 import { registerConversationToolFaces } from '../../ui/conversation-views-face.js'
 import { TOOL_CALL_TOOLVIEW_SLOT } from '../../ui/conversation-views-face.js'
-import { FORGE_EVENT_NODE_KIND, FORGE_EVENT_NODE_SLOT } from '../../ui/event-node/forge-event-node.js'
+import {
+  FORGE_EVENT_NODE_KIND,
+  FORGE_EVENT_NODE_SLOT,
+} from '../../ui/event-node/forge-event-node.js'
 import { DISPATCH_TASK_TOOL_KEY } from '../../ui/conversation-views-face.js'
 import type { SectionSlotsFace } from '../../ui/keyed-section.js'
 
@@ -27,8 +30,16 @@ function officialishSlots(
   dispatch(name: string, key: string): unknown
 } {
   const declared = new Set(declaredNames)
-  const occupants: Occupant[] = occupied.map((o) => ({ name: o.name, key: o.key, priority: o.priority ?? 0, component: 'project-body' }))
-  const slots: SectionSlotsFace & { occupants: Occupant[]; dispatch(name: string, key: string): unknown } = {
+  const occupants: Occupant[] = occupied.map((o) => ({
+    name: o.name,
+    key: o.key,
+    priority: o.priority ?? 0,
+    component: 'project-body',
+  }))
+  const slots: SectionSlotsFace & {
+    occupants: Occupant[]
+    dispatch(name: string, key: string): unknown
+  } = {
     occupants,
     inject: (_key, cb) => {
       cb()
@@ -39,8 +50,13 @@ function officialishSlots(
       const name = o.name ?? ''
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
       const priority = o.priority ?? 0
-      const clash = occupants.find((e) => e.name === name && e.key === o.key && e.priority === priority)
-      if (clash) throw new Error(`keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`)
+      const clash = occupants.find(
+        (e) => e.name === name && e.key === o.key && e.priority === priority,
+      )
+      if (clash)
+        throw new Error(
+          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
+        )
       occupants.push({ name, key: o.key, priority, component })
       return () => {}
     },
@@ -55,7 +71,9 @@ function officialishSlots(
 }
 
 /** 形状合法 ctx（uiConversation.events.register 同型——stream/组定义登记面） */
-function fakeCtx(): { uiConversation: { events: { register: () => () => void } } } {
+function fakeCtx(): {
+  uiConversation: { events: { register: () => () => void } }
+} {
   return {
     uiConversation: {
       events: {
@@ -74,7 +92,11 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
 
   it('project 同键占用 priority 0 在场 → 两槽以低 priority 遮蔽落座且分发胜出', () => {
     const slots = officialishSlots(DECLARED, [
-      { name: TOOL_CALL_TOOLVIEW_SLOT, key: DISPATCH_TASK_TOOL_KEY, priority: 0 },
+      {
+        name: TOOL_CALL_TOOLVIEW_SLOT,
+        key: DISPATCH_TASK_TOOL_KEY,
+        priority: 0,
+      },
       { name: FORGE_EVENT_NODE_SLOT, key: FORGE_EVENT_NODE_KIND, priority: 0 },
     ])
     const diag = registerConversationToolFaces(fakeCtx() as never, slots)
@@ -84,8 +106,12 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
     ] as const) {
       const body = slots.dispatch(slot, key)
       expect(body, `${slot}:${key} 分发落空`).toBeDefined()
-      expect(body, `${slot}:${key} 仍渲染 project 占用版`).not.toBe('project-body')
-      const shadow = slots.occupants.find((e) => e.name === slot && e.key === key && e.priority < 0)
+      expect(body, `${slot}:${key} 仍渲染 project 占用版`).not.toBe(
+        'project-body',
+      )
+      const shadow = slots.occupants.find(
+        (e) => e.name === slot && e.key === key && e.priority < 0,
+      )
       expect(shadow, `${slot}:${key} 零负 priority 遮蔽落座`).toBeDefined()
     }
     expect(diag.registered).toContain(DISPATCH_TASK_TOOL_KEY)
@@ -95,8 +121,14 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
   it('零竞争常态：两槽恒以 shadow priority 落座（单装形态零行为差异）', () => {
     const slots = officialishSlots(DECLARED)
     registerConversationToolFaces(fakeCtx() as never, slots)
-    const toolview = slots.occupants.find((e) => e.name === TOOL_CALL_TOOLVIEW_SLOT && e.key === DISPATCH_TASK_TOOL_KEY)
-    const eventNode = slots.occupants.find((e) => e.name === FORGE_EVENT_NODE_SLOT && e.key === FORGE_EVENT_NODE_KIND)
+    const toolview = slots.occupants.find(
+      (e) =>
+        e.name === TOOL_CALL_TOOLVIEW_SLOT && e.key === DISPATCH_TASK_TOOL_KEY,
+    )
+    const eventNode = slots.occupants.find(
+      (e) =>
+        e.name === FORGE_EVENT_NODE_SLOT && e.key === FORGE_EVENT_NODE_KIND,
+    )
     expect(toolview?.priority).toBeLessThan(0)
     expect(eventNode?.priority).toBeLessThan(0)
   })

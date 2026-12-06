@@ -22,9 +22,17 @@ interface GlobalWithPicker {
  * 桥探测：pick 为函数才算在场（防御畸形暴露面——缺席/非对象/缺 pick 一律回退浏览器）。
  * 入参 unknown（缺省 globalThis）——transport.ts 同款 globalThis 切片转型口径。
  */
-export function directoryPickerBridgeOf(globalLike: unknown = globalThis): DshDirectoryPickerBridge | undefined {
-  const picker = (globalLike as GlobalWithPicker | null | undefined)?.__DSH_DIRECTORY_PICKER__
-  if (typeof picker !== 'object' || picker === null || typeof picker.pick !== 'function') return undefined
+export function directoryPickerBridgeOf(
+  globalLike: unknown = globalThis,
+): DshDirectoryPickerBridge | undefined {
+  const picker = (globalLike as GlobalWithPicker | null | undefined)
+    ?.__DSH_DIRECTORY_PICKER__
+  if (
+    typeof picker !== 'object' ||
+    picker === null ||
+    typeof picker.pick !== 'function'
+  )
+    return undefined
   return picker as DshDirectoryPickerBridge
 }
 

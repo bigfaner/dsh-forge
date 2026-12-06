@@ -40,11 +40,22 @@ describe('pin ⑤-1 版本锚（存活插件锚逐包可达——1.7 改锚）',
 })
 
 describe('pin ⑤-3 ui-conversation（S2 §2.2：槽面全集 + 视图偏好语义）', () => {
-  const raw = readUpstream('profile', '@deepseek-ai/dsh-client-ui-conversation', 'lib/types/client/contract/slots.d.ts')
-  const viewTypes = readUpstream('profile', '@deepseek-ai/dsh-client-ui-conversation', 'lib/types/client/contract/views.d.ts')
+  const raw = readUpstream(
+    'profile',
+    '@deepseek-ai/dsh-client-ui-conversation',
+    'lib/types/client/contract/slots.d.ts',
+  )
+  const viewTypes = readUpstream(
+    'profile',
+    '@deepseek-ai/dsh-client-ui-conversation',
+    'lib/types/client/contract/views.d.ts',
+  )
 
   it('dsh.client：platform=web + inject 9 包（0.2.2-rc.5 实装清单，按上游声明序）', () => {
-    const decl = dshClientDecl('profile', '@deepseek-ai/dsh-client-ui-conversation')
+    const decl = dshClientDecl(
+      'profile',
+      '@deepseek-ai/dsh-client-ui-conversation',
+    )
     expect(decl['platform']).toBe('web')
     expect(decl['inject']).toEqual([
       '@deepseek-ai/dsh-api-session-controller',
@@ -84,13 +95,19 @@ describe('pin ⑤-3 ui-conversation（S2 §2.2：槽面全集 + 视图偏好语�
     }
   })
 
-  it("conversation.view = list/session（注册目标视图逐个渲染——产品 2.11/官方 chat+trajectory 的挂载位）", () => {
+  it('conversation.view = list/session（注册目标视图逐个渲染——产品 2.11/官方 chat+trajectory 的挂载位）', () => {
     const types = norm(raw)
-    expect(types).toContain("'conversation.view': { kind: 'list'; scope: 'session';")
+    expect(types).toContain(
+      "'conversation.view': { kind: 'list'; scope: 'session';",
+    )
   })
 
   it('ConversationStoreState = {draft, view, viewRequest}（draft 跨会话持久 + view=null 解析 chat + 一次性聚焦请求）', () => {
-    expect(interfaceMembers(viewTypes, 'ConversationStoreState')).toEqual(['draft', 'view', 'viewRequest'])
+    expect(interfaceMembers(viewTypes, 'ConversationStoreState')).toEqual([
+      'draft',
+      'view',
+      'viewRequest',
+    ])
     const types = norm(viewTypes)
     expect(types).toContain('survives session switches and reloads')
     expect(types).toContain('null resolves to Chat when registered')
@@ -101,7 +118,9 @@ describe('pin ⑤-3 ui-conversation（S2 §2.2：槽面全集 + 视图偏好语�
 
 /** 提取 interface 成员名集合（属性 + 方法 + 泛型方法行——interfaceMembers 的方法面本地扩展） */
 function faceMembers(rawTypes: string, interfaceName: string): string[] {
-  const block = rawTypes.match(new RegExp(`export interface ${interfaceName} \\{\\n([\\s\\S]*?)\\n\\}`))?.[1]
+  const block = rawTypes.match(
+    new RegExp(`export interface ${interfaceName} \\{\\n([\\s\\S]*?)\\n\\}`),
+  )?.[1]
   expect(block, `d.ts 未找到 export interface ${interfaceName}`).toBeTruthy()
   const members = new Set<string>()
   for (const line of (block ?? '').split('\n')) {
@@ -112,22 +131,41 @@ function faceMembers(rawTypes: string, interfaceName: string): string[] {
 }
 
 describe('pin ⑤-8 R2 收口：uiConversation 快照通道类型面（binding().target() 数据源契约）', () => {
-  const assembly = readUpstream('profile', '@deepseek-ai/dsh-client-ui-conversation', 'lib/types/client/conversation/assembly.d.ts')
-  const clientIndex = readUpstream('profile', '@deepseek-ai/dsh-client-ui-conversation', 'lib/types/client/index.d.ts')
+  const assembly = readUpstream(
+    'profile',
+    '@deepseek-ai/dsh-client-ui-conversation',
+    'lib/types/client/conversation/assembly.d.ts',
+  )
+  const clientIndex = readUpstream(
+    'profile',
+    '@deepseek-ai/dsh-client-ui-conversation',
+    'lib/types/client/index.d.ts',
+  )
 
   it('ConversationBinding 成员集 = {snapshot, openTurn, activate, target}（会话绑定快照通道）', () => {
-    expect(faceMembers(assembly, 'ConversationBinding')).toEqual(['activate', 'openTurn', 'snapshot', 'target'])
+    expect(faceMembers(assembly, 'ConversationBinding')).toEqual([
+      'activate',
+      'openTurn',
+      'snapshot',
+      'target',
+    ])
   })
 
   it('UiConversation extends Service + binding(source) 签名（root 服务官方注册径）', () => {
     const types = norm(assembly)
     expect(types).toContain('UiConversation extends Service')
-    expect(types).toContain('binding(source: SessionBinding | SessionId): ConversationBinding')
+    expect(types).toContain(
+      'binding(source: SessionBinding | SessionId): ConversationBinding',
+    )
   })
 
   it('Context 双属性行：conversation（动作面）+ uiConversation（装配面）——S2 单属性表述修正', () => {
     const types = norm(clientIndex)
-    expect(types).toContain("conversation: import('./service.ts').IConversation;")
-    expect(types).toContain("uiConversation: import('./conversation/assembly.ts').UiConversation;")
+    expect(types).toContain(
+      "conversation: import('./service.ts').IConversation;",
+    )
+    expect(types).toContain(
+      "uiConversation: import('./conversation/assembly.ts').UiConversation;",
+    )
   })
 })

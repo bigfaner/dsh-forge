@@ -7,7 +7,10 @@
 // archived 项目充锚（project detail-section 同型——零/多项目/拉取失败不猜锚 fail-soft）。
 import { useEffect, useState, type ReactNode } from 'react'
 import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
-import { currentDefaultRpcClientFactory, type RpcClientFactory } from './rpc-channels.js'
+import {
+  currentDefaultRpcClientFactory,
+  type RpcClientFactory,
+} from './rpc-channels.js'
 
 /** 节 keyed 占用键（官方 SlotCore keyed 槽判同键；e2e/排障锚） */
 export const KNOWLEDGE_DIR_SECTION_KEY = 'dswf-knowledge-dir'
@@ -25,31 +28,58 @@ export type KnowledgeDirAnchorPhase =
  * 锚解析（纯异步面，mount 期单拉）：projects.list 唯一非 archived 行充锚 → 缺省派生
  * 知识目录。absent 三形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
  */
-export async function loadKnowledgeDirAnchor(makeClient: RpcClientFactory): Promise<KnowledgeDirAnchorPhase> {
+export async function loadKnowledgeDirAnchor(
+  makeClient: RpcClientFactory,
+): Promise<KnowledgeDirAnchorPhase> {
   try {
     const projects = await makeClient().projects.list()
     const live = projects.filter((row) => !row.archived)
     if (live.length !== 1) return { state: 'absent' }
     return { state: 'ready', knowledgeDir: deriveKnowledgeDir(live[0]!.wsPath) }
   } catch (cause) {
-    console.warn('[dsh-forge/knowledge] knowledge-dir section projects.list failed——节退 null（fail-soft）', cause)
+    console.warn(
+      '[dsh-forge/knowledge] knowledge-dir section projects.list failed——节退 null（fail-soft）',
+      cause,
+    )
     return { state: 'absent' }
   }
 }
 
 /** 节呈现本体（纯组件——props 注入便于静态渲染测试） */
-export function KnowledgeDirSectionView(props: { readonly knowledgeDir: string }): ReactNode {
+export function KnowledgeDirSectionView(props: {
+  readonly knowledgeDir: string
+}): ReactNode {
   return (
     <div className="dswf-knowledge-dir" data-dswf-knowledge-dir="">
-      <h2 data-cfg-title style={{ fontSize: 14, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', margin: '0 0 6px' }}>
+      <h2
+        data-cfg-title
+        style={{
+          fontSize: 14,
+          fontWeight: 500,
+          color: 'var(--dsw-alias-label-primary)',
+          margin: '0 0 6px',
+        }}
+      >
         {KNOWLEDGE_DIR_SECTION_LABEL}
       </h2>
-      <p data-cfg-hint style={{ fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 6px' }}>
+      <p
+        data-cfg-hint
+        style={{
+          fontSize: 12,
+          color: 'var(--dsw-alias-label-secondary)',
+          margin: '0 0 6px',
+        }}
+      >
         本项目知识库的 Markdown 沉淀目录（只读）：
       </p>
       <code
         data-dswf-knowledge-dir-path
-        style={{ fontFamily: 'var(--ds-font-family-code, monospace)', fontSize: 12, color: 'var(--dsw-alias-label-primary)', wordBreak: 'break-all' }}
+        style={{
+          fontFamily: 'var(--ds-font-family-code, monospace)',
+          fontSize: 12,
+          color: 'var(--dsw-alias-label-primary)',
+          wordBreak: 'break-all',
+        }}
       >
         {props.knowledgeDir}
       </code>
@@ -58,9 +88,13 @@ export function KnowledgeDirSectionView(props: { readonly knowledgeDir: string }
 }
 
 /** 节组件本体（槽 runtime 消费——锚相位装载，absent = render null 不悬空） */
-export function KnowledgeDirSection(props: { readonly makeClient?: RpcClientFactory } = {}): ReactNode {
+export function KnowledgeDirSection(
+  props: { readonly makeClient?: RpcClientFactory } = {},
+): ReactNode {
   const makeClient = props.makeClient ?? currentDefaultRpcClientFactory()
-  const [phase, setPhase] = useState<KnowledgeDirAnchorPhase>({ state: 'loading' })
+  const [phase, setPhase] = useState<KnowledgeDirAnchorPhase>({
+    state: 'loading',
+  })
   useEffect(() => {
     let alive = true
     void loadKnowledgeDirAnchor(makeClient).then((next) => {

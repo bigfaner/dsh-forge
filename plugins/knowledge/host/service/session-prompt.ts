@@ -24,7 +24,11 @@ export interface KnowledgePromptBindDeps {
 /** 官方 AssembleContext 运行期子面（dsh-agent assembleContextFor 携带 agent；agent.session.header.cwd = 会话工作区根） */
 export interface KnowledgeAssembleContext {
   readonly agent?: {
-    readonly session?: { readonly id?: unknown; readonly header?: { readonly cwd?: unknown }; readonly cwd?: unknown }
+    readonly session?: {
+      readonly id?: unknown
+      readonly header?: { readonly cwd?: unknown }
+      readonly cwd?: unknown
+    }
   }
 }
 
@@ -39,7 +43,8 @@ export function createKnowledgeDomainsText(
       const cwd = session?.header?.cwd ?? session?.cwd
       if (typeof cwd !== 'string' || cwd === '') return ''
       const projectId = deps.resolveProjectId(cwd)
-      const wsPath = projectId === undefined ? undefined : deps.resolveWsPath(projectId)
+      const wsPath =
+        projectId === undefined ? undefined : deps.resolveWsPath(projectId)
       if (wsPath === undefined || !deps.isRegistered(wsPath)) return ''
       return renderKnowledgeDomainsSection(deps.topDomains(wsPath))
     } catch (cause) {

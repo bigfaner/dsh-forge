@@ -20,10 +20,10 @@
 // parent/signal/delivery 等 3 面（派发上下文/结算策略）由下游通道一调用方补齐，
 // 不在档案映射内。
 
-import { intersectToolNames } from "@dsh-forge/lib-api/tool-projection";
-import type { ExpertsService } from "../registry.js";
-import { ExpertToolError } from "../tools.js";
-import { EXCLUDED_EXPERT_TOOL_NAMES } from "../../shared/constants.js";
+import { intersectToolNames } from '@dsh-forge/lib-api/tool-projection'
+import type { ExpertsService } from '../registry.js'
+import { ExpertToolError } from '../tools.js'
+import { EXCLUDED_EXPERT_TOOL_NAMES } from '../../shared/constants.js'
 
 // 求交族单源 re-export（bug a5b12254 集中化——contracts tool-projection.ts；本包
 // 薄壳化：排除集/ExpertToolError 包域差异经 intersectToolNames 参数注入，行为等价）。
@@ -33,8 +33,8 @@ import { EXCLUDED_EXPERT_TOOL_NAMES } from "../../shared/constants.js";
 
 /** 官方 ContentBlock 的文本块子面（prompt 载荷）。 */
 export interface TextContentBlock {
-  readonly type: "text";
-  readonly text: string;
+  readonly type: 'text'
+  readonly text: string
 }
 
 /** 专家 preset 行 id = 档案键原样（用户裁定 2026-11-24：移除 expert- 前缀；
@@ -47,11 +47,11 @@ export interface TextContentBlock {
  */
 export interface ExpertSubagentRequest {
   /** 本插件预注册的专家 preset 行 id（persona + 工具白名单承载面）= 档案键。 */
-  readonly agentPreset: string;
+  readonly agentPreset: string
   /** 派发 provider+model 偏好（档案两字段成对在场才携带——官方语义：同给同缺，任一缺席整组省略回落继承）。 */
-  readonly agentOptions?: { readonly provider: string; readonly model: string };
+  readonly agentOptions?: { readonly provider: string; readonly model: string }
   /** 子会话首条用户消息 = 任务全文（单 text 块）。 */
-  readonly prompt: readonly [TextContentBlock];
+  readonly prompt: readonly [TextContentBlock]
 }
 
 /** knownTools 探针面：可同步可异步（bug e3b045dc——探针接全模式并集面，
@@ -60,22 +60,22 @@ export interface ExpertSubagentRequest {
 export type KnownToolsProbe = () =>
   | readonly string[]
   | undefined
-  | Promise<readonly string[] | undefined>;
+  | Promise<readonly string[] | undefined>
 
 /** 工厂：绑定取用服务的 compose(key, task)。 */
 export function createExpertComposer(
   experts: ExpertsService,
 ): (key: string, task: string) => Promise<ExpertSubagentRequest> {
   return async (key, task) => {
-    const entry = experts.get(key); // 不存在/禁用在此 fail-loud（AD1）
+    const entry = experts.get(key) // 不存在/禁用在此 fail-loud（AD1）
     return {
       agentPreset: key,
       ...(entry.provider !== undefined && entry.model !== undefined
         ? { agentOptions: { provider: entry.provider, model: entry.model } }
         : {}),
-      prompt: [{ type: "text", text: task }],
-    };
-  };
+      prompt: [{ type: 'text', text: task }],
+    }
+  }
 }
 
 /**
@@ -97,5 +97,5 @@ export function resolveToolAllow(
   return intersectToolNames(rawAllow, known, {
     excluded: EXCLUDED_EXPERT_TOOL_NAMES,
     emptyError: (message) => new ExpertToolError(message),
-  });
+  })
 }

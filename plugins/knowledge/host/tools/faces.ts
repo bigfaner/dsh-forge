@@ -30,7 +30,10 @@ export interface SessionEventFace {
  * proposals/knowledge-stage4-recall-scope/review/session-events-verification.md）。
  */
 export interface ToolSessionEventsFace {
-  snapshotEvents(fromSeq?: number, toSeqExclusive?: number): readonly SessionEventFace[]
+  snapshotEvents(
+    fromSeq?: number,
+    toSeqExclusive?: number,
+  ): readonly SessionEventFace[]
 }
 
 /** dsh 会话（官方 Session 子面：id = recall_logs 分组键） */
@@ -119,5 +122,8 @@ export interface KnowledgeContextFace {
    * Cordis 事件发射面子面（可选结构面——真 Context 结构兼容）：storage 域埋点经装配期
    * 注入的诊断发射面（DIAG_EVENT 类型化 emit——docs/conventions/diagnostic-emit-discipline.md）。
    */
-  readonly emit?: (event: 'diag/log', payload: import('@dsh-forge/lib-api/diag').DiagEventPayload) => void
+  readonly emit?: (
+    event: 'diag/log',
+    payload: import('@dsh-forge/lib-api/diag').DiagEventPayload,
+  ) => void
 }

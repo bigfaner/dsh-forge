@@ -6,8 +6,15 @@
 // 假体机械语义（同键同 priority 拒收 + 升序分发）与集成/单装两端形态。
 import { describe, expect, it } from 'vitest'
 import { registerDockTabsFace } from '../../ui/dock-tabs-face.js'
-import { PRIORITY_PROJECT_OVERVIEW_OWNER, PRIORITY_TASK_LOOP_FALLBACK } from '@dsh-forge/lib-ui'
-import { registerKeyedSection, type SectionSlotsFace, type SlotEntryProjection } from '../../ui/keyed-section.js'
+import {
+  PRIORITY_PROJECT_OVERVIEW_OWNER,
+  PRIORITY_TASK_LOOP_FALLBACK,
+} from '@dsh-forge/lib-ui'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+  type SlotEntryProjection,
+} from '../../ui/keyed-section.js'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 interface Occupant {
@@ -18,13 +25,26 @@ interface Occupant {
 }
 
 /** 官方 slots 同型假体：slot 须先声明；keyed 同 key 同 priority 拒收；entries 按 priority 升序分发 */
-function officialishSlots(occupied: readonly { name: string; key: string; priority?: number }[] = []): SectionSlotsFace & {
+function officialishSlots(
+  occupied: readonly { name: string; key: string; priority?: number }[] = [],
+): SectionSlotsFace & {
   occupants: Occupant[]
   dispatch(name: string, key: string): unknown
 } {
-  const declared = new Set(['sidebar.right.pane.tab', 'sidebar.right.pane.tab.title'])
-  const occupants: Occupant[] = occupied.map((o) => ({ name: o.name, key: o.key, priority: o.priority ?? 0, component: 'project-body' }))
-  const slots: SectionSlotsFace & { occupants: Occupant[]; dispatch(name: string, key: string): unknown } = {
+  const declared = new Set([
+    'sidebar.right.pane.tab',
+    'sidebar.right.pane.tab.title',
+  ])
+  const occupants: Occupant[] = occupied.map((o) => ({
+    name: o.name,
+    key: o.key,
+    priority: o.priority ?? 0,
+    component: 'project-body',
+  }))
+  const slots: SectionSlotsFace & {
+    occupants: Occupant[]
+    dispatch(name: string, key: string): unknown
+  } = {
     occupants,
     inject: (_key, cb) => {
       cb()
@@ -33,15 +53,22 @@ function officialishSlots(occupied: readonly { name: string; key: string; priori
     entries: (slot: string): readonly SlotEntryProjection[] =>
       occupants
         .filter((e) => e.name === slot)
-        .map((e) => ({ options: { name: e.name, key: e.key, priority: e.priority } })),
+        .map((e) => ({
+          options: { name: e.name, key: e.key, priority: e.priority },
+        })),
     subscribe: () => () => {},
     register: (options, component) => {
       const o = options as { name?: string; key?: string; priority?: number }
       const name = o.name ?? ''
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
       const priority = o.priority ?? 0
-      const clash = occupants.find((e) => e.name === name && e.key === o.key && e.priority === priority)
-      if (clash) throw new Error(`keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`)
+      const clash = occupants.find(
+        (e) => e.name === name && e.key === o.key && e.priority === priority,
+      )
+      if (clash)
+        throw new Error(
+          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
+        )
       occupants.push({ name, key: o.key, priority, component })
       return () => {}
     },
@@ -60,13 +87,18 @@ function fakeLocale(): LocaleServiceFace {
 }
 
 /** 形状合法 ctx（sidebarRightTabs.register 同型拒收重复 id——官方 registry 语义） */
-function fakeCtx(taken: readonly string[] = []): { get(name: string): unknown } {
+function fakeCtx(taken: readonly string[] = []): {
+  get(name: string): unknown
+} {
   return {
     get: (name: string) =>
       name === 'sidebarRightTabs'
         ? {
             register: (definition: { readonly id: string }) => {
-              if (taken.includes(definition.id)) throw new Error(`sidebarRight: tab type id "${definition.id}" is already registered`)
+              if (taken.includes(definition.id))
+                throw new Error(
+                  `sidebarRight: tab type id "${definition.id}" is already registered`,
+                )
               return () => {}
             },
           }
@@ -77,29 +109,66 @@ function fakeCtx(taken: readonly string[] = []): { get(name: string): unknown } 
 describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口）', () => {
   it('集成形态：project 同键 priority 0 在场 → task-loop 零自身 body entry（AC 段注入面已退役）', () => {
     const slots = officialishSlots([
-      { name: 'sidebar.right.pane.tab', key: 'dswf-overview', priority: PRIORITY_PROJECT_OVERVIEW_OWNER },
-      { name: 'sidebar.right.pane.tab', key: 'dswf-doc', priority: PRIORITY_PROJECT_OVERVIEW_OWNER },
+      {
+        name: 'sidebar.right.pane.tab',
+        key: 'dswf-overview',
+        priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
+      },
+      {
+        name: 'sidebar.right.pane.tab',
+        key: 'dswf-doc',
+        priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
+      },
     ])
-    const diag = registerDockTabsFace(fakeCtx(['dswf-overview', 'dswf-doc']) as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(
+      fakeCtx(['dswf-overview', 'dswf-doc']) as never,
+      slots,
+      fakeLocale(),
+    )
     expect(diag.mode).toBe('integrated')
-    const ownBody = slots.occupants.find((e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview' && e.priority !== PRIORITY_PROJECT_OVERVIEW_OWNER)
+    const ownBody = slots.occupants.find(
+      (e) =>
+        e.name === 'sidebar.right.pane.tab' &&
+        e.key === 'dswf-overview' &&
+        e.priority !== PRIORITY_PROJECT_OVERVIEW_OWNER,
+    )
     expect(ownBody).toBeUndefined()
-    expect(slots.dispatch('sidebar.right.pane.tab', 'dswf-overview')).toBe('project-body')
-    expect(slots.occupants.filter((e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview')).toHaveLength(1)
+    expect(slots.dispatch('sidebar.right.pane.tab', 'dswf-overview')).toBe(
+      'project-body',
+    )
+    expect(
+      slots.occupants.filter(
+        (e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview',
+      ),
+    ).toHaveLength(1)
   })
 
   it('集成形态：chip 标题段让位 project（零 task-loop 题写注册）', () => {
-    const slots = officialishSlots([{ name: 'sidebar.right.pane.tab', key: 'dswf-overview', priority: PRIORITY_PROJECT_OVERVIEW_OWNER }])
-    const diag = registerDockTabsFace(fakeCtx(['dswf-overview', 'dswf-doc']) as never, slots, fakeLocale())
+    const slots = officialishSlots([
+      {
+        name: 'sidebar.right.pane.tab',
+        key: 'dswf-overview',
+        priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
+      },
+    ])
+    const diag = registerDockTabsFace(
+      fakeCtx(['dswf-overview', 'dswf-doc']) as never,
+      slots,
+      fakeLocale(),
+    )
     expect(diag.mode).toBe('integrated')
-    expect(slots.occupants.find((e) => e.name === 'sidebar.right.pane.tab.title')).toBeUndefined()
+    expect(
+      slots.occupants.find((e) => e.name === 'sidebar.right.pane.tab.title'),
+    ).toBeUndefined()
   })
 
   it('单装形态：body/title 恒以 -10 兜底落座（零竞争零行为差异）', () => {
     const slots = officialishSlots()
     const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
     expect(diag.mode).toBe('standalone')
-    const overview = slots.occupants.find((e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview')
+    const overview = slots.occupants.find(
+      (e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview',
+    )
     expect(overview?.priority).toBe(PRIORITY_TASK_LOOP_FALLBACK)
   })
 

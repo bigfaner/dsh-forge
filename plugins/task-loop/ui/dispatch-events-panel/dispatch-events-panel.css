@@ -16,7 +16,10 @@
   width: 480px; /* DEP_WIDTH 同值单源——长 title/摘要不换行挤压的宽度保障 */
   max-width: calc(100vw - 48px);
   overflow: hidden;
-  z-index: var(--dsh-dockkit-float-layer, 60); /* 官方 dockkit 浮层层级令牌（弹窗同径） */
+  z-index: var(
+    --dsh-dockkit-float-layer,
+    60
+  ); /* 官方 dockkit 浮层层级令牌（弹窗同径） */
   pointer-events: auto; /* 壳宿主舞台零交互——面板本体恢复命中 */
   background: var(--dsw-alias-bg-base);
   border: 1px solid var(--dsw-alias-border-l2);

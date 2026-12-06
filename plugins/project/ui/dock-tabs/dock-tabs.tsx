@@ -27,25 +27,42 @@
 // 流程 7 全链路的右栏半段）。
 // 三签不动（Hard Rule）：零左栏/中区/conversation.view 改动；概览内容禁编排逻辑（纯视图
 // 组合多域读——编排归 core）。
-import { useCallback, useEffect, Fragment, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  Fragment,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
 import { EmptyState, ErrorBar } from '../components.js'
 import type { RpcClientFactory } from './rpc-channels.js'
-import { preloadDirFactsClientFactory, type DirFactsClientFactory } from './overview/dir-rows.js'
+import {
+  preloadDirFactsClientFactory,
+  type DirFactsClientFactory,
+} from './overview/dir-rows.js'
 import { anchorProjectResolver } from './anchor-resolver.js'
 import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '../keyed-section.js'
 import './docs/docs.css'
 
 // 概览锚归属解析缝（模块级单例——引用稳定，useSelfAnchor effect deps 不逐帧重挂）
 const SELF_ANCHOR_PROJECT_RESOLVER = anchorProjectResolver()
-import { OverviewTab, type OverviewTasksContext } from './overview/OverviewTab.js'
+import {
+  OverviewTab,
+  type OverviewTasksContext,
+} from './overview/OverviewTab.js'
 import type { SessionOpenRequest } from './overview/message-format.js'
 import type { OpenSessionOrchestrator } from '../open-session.js'
 import type { BugQuickAddFn } from '../session-actions.js'
 import { TasksTab } from './overview/task-tab/task-tab.js'
-import { TransitionDialog, type TransitionTaskView } from './overview/drawer/transition-dialog.js'
+import {
+  TransitionDialog,
+  type TransitionTaskView,
+} from './overview/drawer/transition-dialog.js'
 import { TaskDrawer, useTaskDetail } from './overview/drawer/index.js'
 import { useProjectDocsRoot } from './overview/overview-data.js'
 import {
@@ -98,7 +115,11 @@ export function joinForgeDocPath(forgeDir: string, docRel: string): string {
 
 /** 官方文档资源地址（sessionFileAddress 官方构造器单源——禁手拼字符串；查看器只认
  *  session 作用域地址，故 sessionId 内嵌于地址） */
-export function forgeDocFileAddress(sessionId: string, forgeDir: string, docRel: string): string {
+export function forgeDocFileAddress(
+  sessionId: string,
+  forgeDir: string,
+  docRel: string,
+): string {
   return sessionFileAddress(sessionId, joinForgeDocPath(forgeDir, docRel))
 }
 
@@ -124,14 +145,23 @@ export function dockDocOpener(
   return (docRel: string): void => {
     void (async (): Promise<void> => {
       const sessionId = sidebarRight.mounted?.getSnapshot() ?? ''
-      if (sessionId === '') throw new Error('sidebarRight.mounted 缺席——无在屏会话')
+      if (sessionId === '')
+        throw new Error('sidebarRight.mounted 缺席——无在屏会话')
       const rows = await makeDirFacts().facts(projectId)
       const forgeDir = rows.find((row) => row.dirKey === 'forgeDir')?.dir ?? ''
-      if (forgeDir === '') throw new Error(`forgeDirs facts forgeDir 行缺席（projectId=${projectId}）`)
-      sidebarRight.openResource(forgeDocFileAddress(sessionId, forgeDir, docRel))
+      if (forgeDir === '')
+        throw new Error(
+          `forgeDirs facts forgeDir 行缺席（projectId=${projectId}）`,
+        )
+      sidebarRight.openResource(
+        forgeDocFileAddress(sessionId, forgeDir, docRel),
+      )
     })().catch((error: unknown) => {
       const reason = error instanceof Error ? error.message : String(error)
-      console.warn(`[dsh-forge/project] 文档开出失败（projectId=${projectId}）`, error)
+      console.warn(
+        `[dsh-forge/project] 文档开出失败（projectId=${projectId}）`,
+        error,
+      )
       onError?.(`文档开出失败：${reason}`)
     })
   }
@@ -150,7 +180,10 @@ export interface TransitionTarget {
  * 已应用 nonce（或无聚焦）→ null（effect 仅落点——逻辑归纯面直测）。同载荷重复点击 =
  * nonce 恒新 → 恒重应用（重复聚焦重开抽屉）。
  */
-export function nextTaskFocusApply<F extends ForgeTaskFocus>(appliedNonce: number, focus: F | null): F | null {
+export function nextTaskFocusApply<F extends ForgeTaskFocus>(
+  appliedNonce: number,
+  focus: F | null,
+): F | null {
   if (focus === null || focus.nonce === appliedNonce) return null
   return focus
 }
@@ -168,9 +201,15 @@ export interface OverviewDockAssemblyProps {
   /** 打开新会话通道（行头预填/诊断发送/派发指令——openSessionWithPreset 组合子闭包；缺席 = 入口不呈现） */
   readonly onStartSession?: (request: SessionOpenRequest) => void
   /** ⟞ 打开 worker 执行子会话（S5 列表行——插件 inject face；缺席 = 按钮不呈现） */
-  readonly onOpenWorkerSession?: (childSessionId: string, parentSessionId?: string) => void
+  readonly onOpenWorkerSession?: (
+    childSessionId: string,
+    parentSessionId?: string,
+  ) => void
   /** Bug 行「添加到会话」（composer-bug-reference 1.4——插件 inject face；缺席 = 按钮不呈现） */
-  readonly onAddBugToSession?: (bug: { readonly bugId: string; readonly summary: string }) => void
+  readonly onAddBugToSession?: (bug: {
+    readonly bugId: string
+    readonly summary: string
+  }) => void
   /** 弹窗开着的任务（null = 关——三视图行高亮源；弹窗本体挂载在 ShellHost[D23 挂载独立]） */
   readonly drawerTaskId: string | null
   /** 任务行/DAG 节点/泳道卡点击 → 弹窗（桥 openTaskDrawer 写面；缺席 = 非交互） */
@@ -229,9 +268,13 @@ export function OverviewDockAssembly({
       onToggleStatus={ctx.onToggleStatus}
       onClearStatuses={ctx.onClearStatuses}
       {...(onOpenTask !== undefined ? { onOpenTask } : {})}
-      {...(onOpenTransition !== undefined ? { onTransition: onOpenTransition } : {})}
+      {...(onOpenTransition !== undefined
+        ? { onTransition: onOpenTransition }
+        : {})}
       {...(drawerTaskId !== null ? { activeTaskId: drawerTaskId } : {})}
-      {...(taskFocus !== null && taskFocus !== undefined ? { featureSlug: taskFocus.featureSlug } : {})}
+      {...(taskFocus !== null && taskFocus !== undefined
+        ? { featureSlug: taskFocus.featureSlug }
+        : {})}
       {...(onFeatureUserSwitch !== undefined ? { onFeatureUserSwitch } : {})}
       {...(ctx.docsRoot !== undefined ? { docsRoot: ctx.docsRoot } : {})}
       {...(onStartSession !== undefined ? { onStartSession } : {})}
@@ -271,7 +314,10 @@ export interface OverviewDockBodyProps {
   /** 挂接会话 pill 跳会话（插件 inject face——uiWorkspace.openSession 闭包；缺席 = 非交互） */
   readonly onOpenSession?: (sessionId: string) => void
   /** ⟞ 打开 worker 执行子会话（S5 列表行——插件 inject face；缺席 = 按钮不呈现） */
-  readonly onOpenWorkerSession?: (childSessionId: string, parentSessionId?: string) => void
+  readonly onOpenWorkerSession?: (
+    childSessionId: string,
+    parentSessionId?: string,
+  ) => void
   /** 打开新会话编排器（插件 inject face——openSessionWithPreset 组合子；缺席 = 入口不呈现） */
   readonly openSession?: OpenSessionOrchestrator
   /** Bug 行「添加到会话」（composer-bug-reference 1.4——插件 inject face；缺席 = 按钮不呈现） */
@@ -340,7 +386,11 @@ export function OverviewDockBody({
     setDocOpenError(message)
   }, [])
 
-  const onOpenDoc = dockDocOpener(sidebarRight, overview.projectId, handleDocOpenError)
+  const onOpenDoc = dockDocOpener(
+    sidebarRight,
+    overview.projectId,
+    handleDocOpenError,
+  )
 
   return (
     <>
@@ -353,19 +403,23 @@ export function OverviewDockBody({
         />
       ) : null}
       <OverviewDockAssembly
-      projectId={overview.projectId}
-      sessionCount={overview.sessionCount}
-      onOpenDoc={onOpenDoc}
-      onOpenSession={onOpenSession}
-      {...(onOpenWorkerSession !== undefined ? { onOpenWorkerSession } : {})}
-      {...(openSession !== undefined ? { onStartSession: handleStartSession } : {})}
-      {...(addBugToSession !== undefined ? { onAddBugToSession: handleAddBugToSession } : {})}
-      drawerTaskId={drawerTaskId}
-      {...(onOpenTask !== undefined ? { onOpenTask } : {})}
-      {...(onOpenTransition !== undefined ? { onOpenTransition } : {})}
-      taskFocus={appliedFocus}
-      onFeatureUserSwitch={handleFeatureUserSwitch}
-      makeClient={makeClient}
+        projectId={overview.projectId}
+        sessionCount={overview.sessionCount}
+        onOpenDoc={onOpenDoc}
+        onOpenSession={onOpenSession}
+        {...(onOpenWorkerSession !== undefined ? { onOpenWorkerSession } : {})}
+        {...(openSession !== undefined
+          ? { onStartSession: handleStartSession }
+          : {})}
+        {...(addBugToSession !== undefined
+          ? { onAddBugToSession: handleAddBugToSession }
+          : {})}
+        drawerTaskId={drawerTaskId}
+        {...(onOpenTask !== undefined ? { onOpenTask } : {})}
+        {...(onOpenTransition !== undefined ? { onOpenTransition } : {})}
+        taskFocus={appliedFocus}
+        onFeatureUserSwitch={handleFeatureUserSwitch}
+        makeClient={makeClient}
       />
     </>
   )
@@ -379,13 +433,19 @@ export function OverviewDockBody({
 export interface ForgeOverviewTabProps {
   /** 工作台桥（插件 inject face——锚定上下文订阅源 + 弹窗/对话框写面；缺席 = 无壳宿主：
    *  锚走自解析缝、弹窗/对话框由本 tab body 自挂载） */
-  readonly bridge?: Pick<WorkbenchBridge, 'subscribe' | 'getSnapshot' | 'openTaskDrawer' | 'openTaskTransition'>
+  readonly bridge?: Pick<
+    WorkbenchBridge,
+    'subscribe' | 'getSnapshot' | 'openTaskDrawer' | 'openTaskTransition'
+  >
   /** 官方右栏导航服务（插件 inject face——文档开出缝；缺席 = 文档行非交互呈现） */
   readonly sidebarRight?: DockSidebarRightMirror
   /** 挂接会话 pill 跳会话（插件 inject face；缺席 = 非交互呈现） */
   readonly onOpenSession?: (sessionId: string) => void
   /** ⟞ 打开 worker 执行子会话（S5 列表行——插件 inject face；缺席 = 按钮不呈现） */
-  readonly onOpenWorkerSession?: (childSessionId: string, parentSessionId?: string) => void
+  readonly onOpenWorkerSession?: (
+    childSessionId: string,
+    parentSessionId?: string,
+  ) => void
   /** 打开新会话编排器（4.6 插件 inject face；缺席 = 行头/诊断/派发入口不呈现） */
   readonly openSession?: OpenSessionOrchestrator
   /** Bug 行「添加到会话」（composer-bug-reference 1.4 插件 inject face；缺席 = 按钮不呈现） */
@@ -410,7 +470,10 @@ export const OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY = 'dswf-knowledge-dir'
  * 消费方 apply 期经 slots.inject(slot) 声明缝现查本声明落座（官方 SlotCore.register
  * children 协议——声明即占有，本登记卸载级联收拢子槽）。
  */
-export const OVERVIEW_SECTIONS_CHILDREN: Record<string, { readonly kind: string; readonly scope: string }> = {
+export const OVERVIEW_SECTIONS_CHILDREN: Record<
+  string,
+  { readonly kind: string; readonly scope: string }
+> = {
   [KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT]: { kind: 'keyed', scope: 'root' },
 }
 
@@ -434,22 +497,36 @@ export interface ForgeOverviewSectionHostProps extends ForgeOverviewTabProps {
  * 缺席（宿主形状漂移/SSR 面）或槽 roster 空（占用键无落座/节组件退 null）= 零节呈现，
  * 概览主体不悬空不炸。
  */
-export function ForgeOverviewSectionHost({ renderSlot, ...tabProps }: ForgeOverviewSectionHostProps): ReactNode {
+export function ForgeOverviewSectionHost({
+  renderSlot,
+  ...tabProps
+}: ForgeOverviewSectionHostProps): ReactNode {
   const sections =
     typeof renderSlot === 'function'
-      ? [renderSlot(KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT, {}, { entryKey: OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY })]
+      ? [
+          renderSlot(
+            KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
+            {},
+            { entryKey: OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY },
+          ),
+        ]
       : []
   return (
     <>
       <ForgeOverviewTab {...tabProps} />
       {sections.map((section, i) =>
-        section !== null && section !== undefined ? <Fragment key={i}>{section}</Fragment> : null,
+        section !== null && section !== undefined ? (
+          <Fragment key={i}>{section}</Fragment>
+        ) : null,
       )}
     </>
   )
 }
 /** 无壳宿主本地桥导航位（官方宿主无 layout 桥面——弹窗路径零消费，占位不动作） */
-const LOCAL_BRIDGE_NAV: ForgeCenterNav = { showKnowledge: () => {}, showSession: () => {} }
+const LOCAL_BRIDGE_NAV: ForgeCenterNav = {
+  showKnowledge: () => {},
+  showSession: () => {},
+}
 
 type OverviewBridgeSource = NonNullable<ForgeOverviewTabProps['bridge']>
 
@@ -459,7 +536,9 @@ type OverviewBridgeSource = NonNullable<ForgeOverviewTabProps['bridge']>
  *  ——插件本地桥（不发布页内全局）承载受控态；壳宿主在场维持 ShellHost 挂载，零行为差异。 */
 function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   const shellBridge = props.bridge
-  const [localBridge] = useState(() => createWorkbenchBridge(LOCAL_BRIDGE_NAV, { publish: false }))
+  const [localBridge] = useState(() =>
+    createWorkbenchBridge(LOCAL_BRIDGE_NAV, { publish: false }),
+  )
   const local = shellBridge === undefined
   const bridge: OverviewBridgeSource = shellBridge ?? localBridge
   const subscribe = useCallback(
@@ -476,7 +555,11 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   const self = useSelfAnchor(props.selfAnchor, SELF_ANCHOR_PROJECT_RESOLVER)
   const overview: ForgeOverviewContext =
     bridgeOverview.projectId === null && self !== null
-      ? { projectId: self.projectId, workspaceId: self.workspaceId, sessionCount: self.sessionCount }
+      ? {
+          projectId: self.projectId,
+          workspaceId: self.workspaceId,
+          sessionCount: self.sessionCount,
+        }
       : bridgeOverview
   // 任务行 → 弹窗 / ⋯ 转移 → 对话框（桥写面——壳宿主面挂 ShellHost[D23 挂载独立]，
   // 无壳宿主面挂本层下文）
@@ -488,7 +571,10 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   )
   const openTransition = useCallback(
     (taskId: string, toStatus?: TaskStatus): void => {
-      bridge.openTaskTransition({ taskId, ...(toStatus !== undefined ? { toStatus } : {}) })
+      bridge.openTaskTransition({
+        taskId,
+        ...(toStatus !== undefined ? { toStatus } : {}),
+      })
     },
     [bridge],
   )
@@ -512,10 +598,18 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
         <TaskDialogOverlays
           bridge={localBridge}
           overview={overview}
-          {...(props.sidebarRight !== undefined ? { sidebarRight: props.sidebarRight } : {})}
-          {...(props.onOpenSession !== undefined ? { onOpenSession: props.onOpenSession } : {})}
-          {...(props.openSession !== undefined ? { openSession: props.openSession } : {})}
-          {...(props.makeClient !== undefined ? { makeClient: props.makeClient } : {})}
+          {...(props.sidebarRight !== undefined
+            ? { sidebarRight: props.sidebarRight }
+            : {})}
+          {...(props.onOpenSession !== undefined
+            ? { onOpenSession: props.onOpenSession }
+            : {})}
+          {...(props.openSession !== undefined
+            ? { openSession: props.openSession }
+            : {})}
+          {...(props.makeClient !== undefined
+            ? { makeClient: props.makeClient }
+            : {})}
         />
       ) : null}
     </>
@@ -529,7 +623,10 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
  */
 export interface TaskDialogOverlaysProps {
   /** 受控桥（subscribe/getSnapshot + 关闭写面） */
-  readonly bridge: Pick<WorkbenchBridge, 'subscribe' | 'getSnapshot' | 'closeTaskDrawer'>
+  readonly bridge: Pick<
+    WorkbenchBridge,
+    'subscribe' | 'getSnapshot' | 'closeTaskDrawer'
+  >
   /** 锚定项目上下文（projectId null = 两窗均不挂载——不猜项目） */
   readonly overview: ForgeOverviewContext
   /** 官方右栏导航服务（文档开出缝；缺席 = 弹窗文档 chip 非交互） */
@@ -540,7 +637,14 @@ export interface TaskDialogOverlaysProps {
   readonly makeClient?: RpcClientFactory
 }
 
-export function TaskDialogOverlays({ bridge, overview, sidebarRight, onOpenSession, openSession, makeClient }: TaskDialogOverlaysProps): ReactNode {
+export function TaskDialogOverlays({
+  bridge,
+  overview,
+  sidebarRight,
+  onOpenSession,
+  openSession,
+  makeClient,
+}: TaskDialogOverlaysProps): ReactNode {
   const subscribe = useCallback(
     (onChange: () => void): (() => void) => bridge.subscribe(onChange),
     [bridge],
@@ -549,11 +653,16 @@ export function TaskDialogOverlays({ bridge, overview, sidebarRight, onOpenSessi
   const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
   const drawerTaskId = snapshot.drawerTaskId
   const [transitionTaskId, setTransitionTaskId] = useState<string | null>(null)
-  const [transitionPreset, setTransitionPreset] = useState<TaskStatus | undefined>(undefined)
+  const [transitionPreset, setTransitionPreset] = useState<
+    TaskStatus | undefined
+  >(undefined)
   const appliedTransitionNonceRef = useRef(-1)
   const transitionFocus = snapshot.transitionFocus
   useEffect(() => {
-    const apply = nextTaskFocusApply(appliedTransitionNonceRef.current, transitionFocus)
+    const apply = nextTaskFocusApply(
+      appliedTransitionNonceRef.current,
+      transitionFocus,
+    )
     if (apply === null) return
     appliedTransitionNonceRef.current = apply.nonce
     setTransitionTaskId(apply.taskId)
@@ -563,16 +672,24 @@ export function TaskDialogOverlays({ bridge, overview, sidebarRight, onOpenSessi
     setTransitionTaskId(null)
     setTransitionPreset(undefined)
   }, [])
-  const [dialogLoad] = useTaskDetail(overview.projectId ?? '', transitionTaskId, makeClient)
+  const [dialogLoad] = useTaskDetail(
+    overview.projectId ?? '',
+    transitionTaskId,
+    makeClient,
+  )
   const transitionTarget: TransitionTarget | null =
     transitionTaskId !== null && dialogLoad.detail !== undefined
       ? {
           task: dialogLoad.detail,
           allowedTransitions: dialogLoad.detail.allowedTransitions,
-          ...(transitionPreset !== undefined ? { presetToStatus: transitionPreset } : {}),
+          ...(transitionPreset !== undefined
+            ? { presetToStatus: transitionPreset }
+            : {}),
         }
       : null
-  const docsRoot = useProjectDocsRoot(drawerTaskId !== null ? overview.projectId : null)
+  const docsRoot = useProjectDocsRoot(
+    drawerTaskId !== null ? overview.projectId : null,
+  )
   const handleStartSession = useCallback(
     (request: SessionOpenRequest): void => {
       if (overview.workspaceId === null || openSession === undefined) return
@@ -597,11 +714,19 @@ export function TaskDialogOverlays({ bridge, overview, sidebarRight, onOpenSessi
           taskId={drawerTaskId}
           onClose={bridge.closeTaskDrawer}
           {...(sidebarRight !== undefined
-            ? { onOpenDoc: dockDocOpener(sidebarRight, projectId, handleDrawerDocOpenError) }
+            ? {
+                onOpenDoc: dockDocOpener(
+                  sidebarRight,
+                  projectId,
+                  handleDrawerDocOpenError,
+                ),
+              }
             : {})}
           {...(onOpenSession !== undefined ? { onOpenSession } : {})}
           {...(makeClient !== undefined ? { makeClient } : {})}
-          {...(openSession !== undefined ? { onStartSession: handleStartSession } : {})}
+          {...(openSession !== undefined
+            ? { onStartSession: handleStartSession }
+            : {})}
           {...(docsRoot !== undefined ? { docsRoot } : {})}
         />
       ) : null}
@@ -621,4 +746,3 @@ export function TaskDialogOverlays({ bridge, overview, sidebarRight, onOpenSessi
     </>
   )
 }
-

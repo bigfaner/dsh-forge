@@ -4,7 +4,10 @@
 //   ——非 git 注册项目主工作区，git 中心链恒 unattached 的补位径）；
 // ③ 双径皆未命中 = undefined（不误归组）。
 import { describe, expect, it } from 'vitest'
-import { anchorProjectResolver, type ForgeRpcClient } from './anchor-resolver.js'
+import {
+  anchorProjectResolver,
+  type ForgeRpcClient,
+} from './anchor-resolver.js'
 
 /** rpc 桩（worktree.resolve / projects.list 可注入） */
 function rpcStub(opts: {
@@ -35,8 +38,17 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
     const resolve = anchorProjectResolver(
       () =>
         ({
-          worktree: { resolve: async () => ({ resolved: [{ projectId: 'p-git', path: GIT_WS }] }) },
-          projects: { list: async () => { listed = true; return [] } },
+          worktree: {
+            resolve: async () => ({
+              resolved: [{ projectId: 'p-git', path: GIT_WS }],
+            }),
+          },
+          projects: {
+            list: async () => {
+              listed = true
+              return []
+            },
+          },
         }) as unknown as ForgeRpcClient,
     )
     await expect(resolve(GIT_WS)).resolves.toBe('p-git')
@@ -60,7 +72,13 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
     const resolve = anchorProjectResolver(() =>
       rpcStub({
         resolved: [],
-        projects: [{ id: 'p-norm', wsPath: 'c:/users/panda/.forge/fixture/plain-project/', archived: false }],
+        projects: [
+          {
+            id: 'p-norm',
+            wsPath: 'c:/users/panda/.forge/fixture/plain-project/',
+            archived: false,
+          },
+        ],
       }),
     )
     await expect(resolve(PLAIN_WS)).resolves.toBe('p-norm')
@@ -68,13 +86,18 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
 
   it('resolve 抛错 → ledger 径兜底（fail-soft 不上抛）', async () => {
     const resolve = anchorProjectResolver(() =>
-      rpcStub({ resolveThrows: new Error('boom'), projects: [{ id: 'p-fb', wsPath: PLAIN_WS, archived: false }] }),
+      rpcStub({
+        resolveThrows: new Error('boom'),
+        projects: [{ id: 'p-fb', wsPath: PLAIN_WS, archived: false }],
+      }),
     )
     await expect(resolve(PLAIN_WS)).resolves.toBe('p-fb')
   })
 
   it('双径皆未命中 = undefined（不误归组）', async () => {
-    const resolve = anchorProjectResolver(() => rpcStub({ resolved: [], projects: [] }))
+    const resolve = anchorProjectResolver(() =>
+      rpcStub({ resolved: [], projects: [] }),
+    )
     await expect(resolve(PLAIN_WS)).resolves.toBeUndefined()
   })
 })

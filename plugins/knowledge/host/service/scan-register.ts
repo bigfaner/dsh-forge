@@ -6,15 +6,27 @@
 //（符号链接/junction）拒收——scan.ts 扫描层只拒「目录内条目」的 reparse，本面拒目录
 // 本身；通过后 upsert 注册行（幂等重入同值）+ rebuild 入库，status 缺省 unconfirmed
 //（parser/rebuild 归一面：三态外一律 unconfirmed——§2.4 纯新条目口径）。
-import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  type Stats,
+} from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
-import { canonicalWsPath, createKnowledgeRegistry } from '../storage/registry.js'
+import {
+  canonicalWsPath,
+  createKnowledgeRegistry,
+} from '../storage/registry.js'
 import { scanKnowledgeDir } from '../storage/scan.js'
 import { parseKnowledgeFile } from '../storage/parser.js'
-import { rebuildKnowledgeIndex, normalizeTitleNorm } from '../storage/rebuild.js'
+import {
+  rebuildKnowledgeIndex,
+  normalizeTitleNorm,
+} from '../storage/rebuild.js'
 import {
   KNOWLEDGE_REGISTER_EVENT,
   emitStorageDiag,
@@ -63,7 +75,9 @@ export function createScanRegister(deps: {
   // 缺省派生单源（1.5 提案项 4）：config 解析缝在场走缝（显式字面量 / per-project map），
   // 缺席 = 既有缺省 join（config 引入前行为零漂移）；物化在消费点（读时 mkdir recursive）。
   const defaultDirOf = (projectDir: string): string =>
-    deps.resolveDefaultKnowledgeDir !== undefined ? deps.resolveDefaultKnowledgeDir(projectDir) : join(projectDir, '.knowledge')
+    deps.resolveDefaultKnowledgeDir !== undefined
+      ? deps.resolveDefaultKnowledgeDir(projectDir)
+      : join(projectDir, '.knowledge')
   const registry = createKnowledgeRegistry(db)
 
   /**
@@ -112,7 +126,9 @@ export function createScanRegister(deps: {
       titleGroups.set(tn, tList)
       const body = matter(content).content
       if (body.trim() !== '') {
-        const bodyDigest = createHash('sha256').update(body, 'utf8').digest('hex')
+        const bodyDigest = createHash('sha256')
+          .update(body, 'utf8')
+          .digest('hex')
         const cList = contentGroups.get(bodyDigest) ?? []
         cList.push(f.relPath)
         contentGroups.set(bodyDigest, cList)
@@ -121,20 +137,27 @@ export function createScanRegister(deps: {
 
     const duplicates: ScanDuplicateGroup[] = []
     for (const group of titleGroups.values()) {
-      if (group.length >= 2) duplicates.push({ basis: 'title', relPaths: [...group].sort() })
+      if (group.length >= 2)
+        duplicates.push({ basis: 'title', relPaths: [...group].sort() })
     }
     for (const group of contentGroups.values()) {
-      if (group.length >= 2) duplicates.push({ basis: 'content', relPaths: [...group].sort() })
+      if (group.length >= 2)
+        duplicates.push({ basis: 'content', relPaths: [...group].sort() })
     }
 
     const violationList: ScanViolation[] = [...violations.entries()]
-      .map(([relPath, reasons]) => ({ relPath, reasons: [...new Set(reasons)] }))
+      .map(([relPath, reasons]) => ({
+        relPath,
+        reasons: [...new Set(reasons)],
+      }))
       .sort((a, b) => (a.relPath < b.relPath ? -1 : 1))
     return {
       knowledgeDir,
       fileCount: files.length,
       violations: violationList,
-      duplicates: duplicates.sort((a, b) => (a.relPaths[0]! < b.relPaths[0]! ? -1 : 1)),
+      duplicates: duplicates.sort((a, b) =>
+        a.relPaths[0]! < b.relPaths[0]! ? -1 : 1,
+      ),
     }
   }
 
@@ -143,22 +166,34 @@ export function createScanRegister(deps: {
    * 注册行 upsert（幂等）→ rebuild 入库（status 缺省 unconfirmed）。拒绝逐例
    * knowledge-register 埋点（warn——与失败注册行同面）。
    */
-  async function registerKnowledge(q: RegisterKnowledgeQuery): Promise<RegisterKnowledgeOutcome> {
+  async function registerKnowledge(
+    q: RegisterKnowledgeQuery,
+  ): Promise<RegisterKnowledgeOutcome> {
     // reparse 检查在 canonical 化之前（realpath 会展开符号链接/junction——先验原拼写）
-    const rawKnowledgeDir = q.knowledgeDir !== undefined && q.knowledgeDir !== ''
-      ? q.knowledgeDir
-      : defaultDirOf(q.wsPath)
+    const rawKnowledgeDir =
+      q.knowledgeDir !== undefined && q.knowledgeDir !== ''
+        ? q.knowledgeDir
+        : defaultDirOf(q.wsPath)
     const wsPath = canonicalWsPath(q.wsPath)
-    const knowledgeDir = q.knowledgeDir !== undefined && q.knowledgeDir !== ''
-      ? canonicalWsPath(q.knowledgeDir)
-      : defaultDirOf(wsPath)
-    const reject = (reason: 'system-dir' | 'reparse-point' | 'unreachable', detail: string): RegisterKnowledgeOutcome => {
+    const knowledgeDir =
+      q.knowledgeDir !== undefined && q.knowledgeDir !== ''
+        ? canonicalWsPath(q.knowledgeDir)
+        : defaultDirOf(wsPath)
+    const reject = (
+      reason: 'system-dir' | 'reparse-point' | 'unreachable',
+      detail: string,
+    ): RegisterKnowledgeOutcome => {
       emitStorageDiag(
         emit,
-        storageDiag('warn', KNOWLEDGE_REGISTER_EVENT, `注册拒收（${reason}）：${detail}`, {
-          cwd: wsPath,
-          projectId: q.projectId,
-        }),
+        storageDiag(
+          'warn',
+          KNOWLEDGE_REGISTER_EVENT,
+          `注册拒收（${reason}）：${detail}`,
+          {
+            cwd: wsPath,
+            projectId: q.projectId,
+          },
+        ),
       )
       return { outcome: 'rejected', reason, detail }
     }
@@ -171,29 +206,43 @@ export function createScanRegister(deps: {
       try {
         rawStat = lstatSync(rawKnowledgeDir)
       } catch (cause) {
-        return reject('unreachable', `知识目录不可达：${rawKnowledgeDir}（${String(cause)}）`)
+        return reject(
+          'unreachable',
+          `知识目录不可达：${rawKnowledgeDir}（${String(cause)}）`,
+        )
       }
       if (!rawStat.isDirectory() && !rawStat.isSymbolicLink()) {
         return reject('unreachable', `路径存在但非目录：${rawKnowledgeDir}`)
       }
       if (rawStat.isSymbolicLink()) {
-        return reject('reparse-point', `知识目录为 reparse 点（符号链接/junction）拒收：${rawKnowledgeDir}`)
+        return reject(
+          'reparse-point',
+          `知识目录为 reparse 点（符号链接/junction）拒收：${rawKnowledgeDir}`,
+        )
       }
     } else {
       try {
         mkdirSync(knowledgeDir, { recursive: true })
       } catch (cause) {
-        return reject('unreachable', `知识目录不可建：${knowledgeDir}（${String(cause)}）`)
+        return reject(
+          'unreachable',
+          `知识目录不可建：${knowledgeDir}（${String(cause)}）`,
+        )
       }
     }
 
     const row = registry.upsert(wsPath, knowledgeDir, q.projectId)
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_REGISTER_EVENT, `注册收编：${row.wsPath} → ${row.knowledgeDir}`, {
-        cwd: row.wsPath,
-        projectId: row.projectId ?? q.projectId,
-      }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_REGISTER_EVENT,
+        `注册收编：${row.wsPath} → ${row.knowledgeDir}`,
+        {
+          cwd: row.wsPath,
+          projectId: row.projectId ?? q.projectId,
+        },
+      ),
     )
     let indexed = 0
     let skipped = 0
@@ -204,14 +253,25 @@ export function createScanRegister(deps: {
     } catch (cause) {
       emitStorageDiag(
         emit,
-        storageDiag('error', KNOWLEDGE_REGISTER_EVENT, `注册后入库重建失败：${row.wsPath}（${String(cause)}）`, {
-          cwd: row.wsPath,
-          stack: cause instanceof Error ? cause.stack : undefined,
-        }),
+        storageDiag(
+          'error',
+          KNOWLEDGE_REGISTER_EVENT,
+          `注册后入库重建失败：${row.wsPath}（${String(cause)}）`,
+          {
+            cwd: row.wsPath,
+            stack: cause instanceof Error ? cause.stack : undefined,
+          },
+        ),
       )
       throw cause
     }
-    return { outcome: 'registered', wsPath: row.wsPath, knowledgeDir: row.knowledgeDir, indexed, skipped }
+    return {
+      outcome: 'registered',
+      wsPath: row.wsPath,
+      knowledgeDir: row.knowledgeDir,
+      indexed,
+      skipped,
+    }
   }
 
   return { scanKnowledge, registerKnowledge }

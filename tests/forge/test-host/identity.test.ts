@@ -6,7 +6,12 @@ import { mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { downOne, realDeps, verifyIdentity, writeState } from '../../../scripts/test-host.mjs'
+import {
+  downOne,
+  realDeps,
+  verifyIdentity,
+  writeState,
+} from '../../../scripts/test-host.mjs'
 
 const tempRoots: string[] = []
 
@@ -85,29 +90,58 @@ function depsWith(opts: {
 
 describe('verifyIdentity（pid 存活且命令行含 dsh 与实例端口）', () => {
   const state = { pid: 4321, port: 51234 }
-  const shellWrapped = (port: number): string => `cmd.exe /d /s /c "dsh.CMD --profile web --no-open --port ${String(port)}"`
+  const shellWrapped = (port: number): string =>
+    `cmd.exe /d /s /c "dsh.CMD --profile web --no-open --port ${String(port)}"`
 
   it('命令行含 dsh 与端口（shell 包装壳形态 dsh.CMD --profile web --no-open --port <端口>）→ 核销通过', () => {
     const spawnSync = fakeSpawnSync(shellWrapped(51234))
-    expect(verifyIdentity(depsWith({ alive: true, commandLine: '', spawnSync }), state)).toBe(true)
+    expect(
+      verifyIdentity(
+        depsWith({ alive: true, commandLine: '', spawnSync }),
+        state,
+      ),
+    ).toBe(true)
     expect(spawnSync.calls.length).toBe(1)
   })
 
   it('命令行含 dsh 与端口（裸 node 形态）→ 核销通过', () => {
-    expect(verifyIdentity(depsWith({ alive: true, commandLine: 'node Z:\\app\\dsh.cmd --profile web --port 51234' }), state)).toBe(true)
+    expect(
+      verifyIdentity(
+        depsWith({
+          alive: true,
+          commandLine: 'node Z:\\app\\dsh.cmd --profile web --port 51234',
+        }),
+        state,
+      ),
+    ).toBe(true)
   })
 
   it('进程存活但命令行端口不符 → 核销失败', () => {
-    expect(verifyIdentity(depsWith({ alive: true, commandLine: shellWrapped(9999) }), state)).toBe(false)
+    expect(
+      verifyIdentity(
+        depsWith({ alive: true, commandLine: shellWrapped(9999) }),
+        state,
+      ),
+    ).toBe(false)
   })
 
   it('命令行不含 dsh → 核销失败', () => {
-    expect(verifyIdentity(depsWith({ alive: true, commandLine: 'node server --port 51234' }), state)).toBe(false)
+    expect(
+      verifyIdentity(
+        depsWith({ alive: true, commandLine: 'node server --port 51234' }),
+        state,
+      ),
+    ).toBe(false)
   })
 
   it('pid 已死 → 核销失败且不读命令行', () => {
     const spawnSync = fakeSpawnSync('node dsh --port 51234')
-    expect(verifyIdentity(depsWith({ alive: false, commandLine: '', spawnSync }), state)).toBe(false)
+    expect(
+      verifyIdentity(
+        depsWith({ alive: false, commandLine: '', spawnSync }),
+        state,
+      ),
+    ).toBe(false)
     expect(spawnSync.calls.length).toBe(0)
   })
 })
@@ -116,21 +150,33 @@ describe('down 收尾分支（核销通过 → 杀进程树；不通过 → 不�
   it('存活实例命令行含端口 → down 杀进程树并清状态文件', async () => {
     const root = makeWorktree({ pid: 4321, port: 51234 })
     const spawn = fakeSpawn()
-    const deps = depsWith({ alive: true, commandLine: 'node dsh --profile web --port 51234', spawn })
+    const deps = depsWith({
+      alive: true,
+      commandLine: 'node dsh --profile web --port 51234',
+      spawn,
+    })
     const result = await downOne(deps, root)
     expect(result.code).toBe(0)
     expect(spawn.calls.some((c) => c.includes('taskkill'))).toBe(true)
-    expect(existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json'))).toBe(false)
+    expect(
+      existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json')),
+    ).toBe(false)
   })
 
   it('存活实例命令行不含端口 → down 不杀任何进程，只清状态文件', async () => {
     const root = makeWorktree({ pid: 4321, port: 51234 })
     const spawn = fakeSpawn()
-    const deps = depsWith({ alive: true, commandLine: 'node other-server --port 9999', spawn })
+    const deps = depsWith({
+      alive: true,
+      commandLine: 'node other-server --port 9999',
+      spawn,
+    })
     const result = await downOne(deps, root)
     expect(result.code).toBe(0)
     expect(spawn.calls.length).toBe(0)
-    expect(existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json'))).toBe(false)
+    expect(
+      existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json')),
+    ).toBe(false)
   })
 
   it('state 在场但进程已死 → down 不杀，只清状态文件', async () => {
@@ -140,12 +186,16 @@ describe('down 收尾分支（核销通过 → 杀进程树；不通过 → 不�
     const result = await downOne(deps, root)
     expect(result.code).toBe(0)
     expect(spawn.calls.length).toBe(0)
-    expect(existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json'))).toBe(false)
+    expect(
+      existsSync(join(root, '.forge', 'tmp', 'test-host', 'state.json')),
+    ).toBe(false)
   })
 
   it('state 缺席 → down 直接输出 running:false', async () => {
     const root = makeWorktree({ pid: 1, port: 1 })
-    rmSync(join(root, '.forge', 'tmp', 'test-host', 'state.json'), { force: true })
+    rmSync(join(root, '.forge', 'tmp', 'test-host', 'state.json'), {
+      force: true,
+    })
     const spawn = fakeSpawn()
     const deps = depsWith({ alive: true, commandLine: '', spawn })
     const result = await downOne(deps, root)

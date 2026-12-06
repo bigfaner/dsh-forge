@@ -3,10 +3,21 @@
 // setState 同形内存替身直落转移语义（browser-actions.test 同形制）。
 import { describe, expect, it } from 'vitest'
 import type { BrowserSelection } from './browser-model.js'
-import { formActions, nativeBrowseAction, type FormActions } from './form-actions.js'
-import { initialFormState, type BrowseTarget, type FormState } from './form-model.js'
+import {
+  formActions,
+  nativeBrowseAction,
+  type FormActions,
+} from './form-actions.js'
+import {
+  initialFormState,
+  type BrowseTarget,
+  type FormState,
+} from './form-model.js'
 
-const SELECTION: BrowserSelection = { path: 'Z:\\project\\dsh', registered: false }
+const SELECTION: BrowserSelection = {
+  path: 'Z:\\project\\dsh',
+  registered: false,
+}
 const NEW_WS = 'D:\\work\\alpha'
 
 function harness(initial: FormState = initialFormState(SELECTION)): {
@@ -39,7 +50,11 @@ describe('直输改（edit：值更新 + touched 置位——AC4 手改判据）
     const h = harness()
     h.actions.edit('name', '我的项目')
     expect(h.form.values.name).toBe('我的项目')
-    expect(h.form.touched).toEqual({ name: true, forgeDir: false, worktreeDir: false })
+    expect(h.form.touched).toEqual({
+      name: true,
+      forgeDir: false,
+      worktreeDir: false,
+    })
   })
 
   it('直输改 forge 目录 → touched 置位（后续换选工作区保留的判据）', () => {
@@ -159,7 +174,15 @@ describe('原生浏览改选（fix-14 nativeBrowseAction：三 target 同桥直�
         events.push(`error:${message ?? 'null'}`)
       },
     })
-    return { action, events, dirCalls, pickArgs, settle: (outcome) => { release?.(outcome) } }
+    return {
+      action,
+      events,
+      dirCalls,
+      pickArgs,
+      settle: (outcome) => {
+        release?.(outcome)
+      },
+    }
   }
 
   it('bug db7af09a：startDir 形参 → pick 收到起始目录（系统对话框 defaultPath 接线）；缺省 → undefined', async () => {

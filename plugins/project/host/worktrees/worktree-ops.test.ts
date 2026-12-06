@@ -2,7 +2,15 @@
 // 外部依赖取证门：全部用例跑真实 git 子进程 + 临时仓库 fixture（无 remote / 带 bare remote 两种形态）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commonDirAnchor } from './git-anchor.js'
@@ -59,7 +67,12 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-function commitFile(cwd: string, file: string, content: string, message: string): void {
+function commitFile(
+  cwd: string,
+  file: string,
+  content: string,
+  message: string,
+): void {
   mkdirSync(cwd, { recursive: true })
   writeFileSync(join(cwd, file), content)
   git(cwd, 'add', file)
@@ -146,7 +159,9 @@ describe('listWorktrees（git worktree list --porcelain）', () => {
     expect(bareEntries[0].branch).toBeNull()
 
     const entries = await listWorktrees(repo)
-    const detached = entries.find((entry) => entry.path.endsWith('list-bare-detached'))
+    const detached = entries.find((entry) =>
+      entry.path.endsWith('list-bare-detached'),
+    )
     expect(detached?.detached).toBe(true)
     expect(detached?.branch).toBeNull()
   })
@@ -165,8 +180,20 @@ describe('listWorktrees（git worktree list --porcelain）', () => {
     ].join('\n')
     const entries = parseWorktreeListPorcelain(output)
     expect(entries).toEqual([
-      { path: 'Z:/r/main', head: '0123456789abcdef0123456789abcdef01234567', branch: 'main', detached: false, bare: false },
-      { path: 'Z:/r/wt', head: 'fedcba9876543210fedcba9876543210fedcba98', branch: null, detached: true, bare: false },
+      {
+        path: 'Z:/r/main',
+        head: '0123456789abcdef0123456789abcdef01234567',
+        branch: 'main',
+        detached: false,
+        bare: false,
+      },
+      {
+        path: 'Z:/r/wt',
+        head: 'fedcba9876543210fedcba9876543210fedcba98',
+        branch: null,
+        detached: true,
+        bare: false,
+      },
     ])
   })
 })
@@ -175,11 +202,21 @@ describe('createWorktree（前置 fetch + worktree add -b 一体创建）', () =
   it('纯本地仓：一体创建成功并返回新条目（fetch 无 remote 为 best-effort 不受阻）', async () => {
     const repo = makeLocalRepo('create-local')
     const wtPath = join(root, 'create-local-wt')
-    const entry = await createWorktree(repo, { branch: 'feat/new', path: wtPath, base: 'main' })
+    const entry = await createWorktree(repo, {
+      branch: 'feat/new',
+      path: wtPath,
+      base: 'main',
+    })
     expect(entry.branch).toBe('feat/new')
     expect(existsSync(wtPath)).toBe(true)
     const listed = await listWorktrees(repo)
-    expect(listed.some((candidate) => norm(candidate.path) === norm(wtPath) && candidate.branch === 'feat/new')).toBe(true)
+    expect(
+      listed.some(
+        (candidate) =>
+          norm(candidate.path) === norm(wtPath) &&
+          candidate.branch === 'feat/new',
+      ),
+    ).toBe(true)
   })
 
   it('带 remote 仓：前置 fetch 刷新远端引用后，基准分支可用 fetch 后才出现的远端分支', async () => {
@@ -190,7 +227,11 @@ describe('createWorktree（前置 fetch + worktree add -b 一体创建）', () =
     git(seed, 'push', origin, 'HEAD:refs/heads/feat/remote-base')
 
     const wtPath = join(root, 'create-remote-wt')
-    const entry = await createWorktree(clone, { branch: 'feat/from-remote', path: wtPath, base: 'origin/feat/remote-base' })
+    const entry = await createWorktree(clone, {
+      branch: 'feat/from-remote',
+      path: wtPath,
+      base: 'origin/feat/remote-base',
+    })
     expect(entry.branch).toBe('feat/from-remote')
     expect(existsSync(join(wtPath, 'remote.txt'))).toBe(true)
   })
@@ -198,8 +239,18 @@ describe('createWorktree（前置 fetch + worktree add -b 一体创建）', () =
   it('路径已存在 → CreateWorktreeError(path-exists) 明确报错', async () => {
     const repo = makeLocalRepo('create-dup')
     const wtPath = join(root, 'create-dup-wt')
-    await createWorktree(repo, { branch: 'feat/first', path: wtPath, base: 'main' })
-    await expect(createWorktree(repo, { branch: 'feat/second', path: wtPath, base: 'main' })).rejects.toMatchObject({
+    await createWorktree(repo, {
+      branch: 'feat/first',
+      path: wtPath,
+      base: 'main',
+    })
+    await expect(
+      createWorktree(repo, {
+        branch: 'feat/second',
+        path: wtPath,
+        base: 'main',
+      }),
+    ).rejects.toMatchObject({
       name: 'CreateWorktreeError',
       reason: 'path-exists',
     })
@@ -209,16 +260,28 @@ describe('createWorktree（前置 fetch + worktree add -b 一体创建）', () =
     const repo = makeLocalRepo('create-emptydir')
     const wtPath = join(root, 'create-emptydir-wt')
     mkdirSync(wtPath) // 空目录（host 侧预铸 + ACL 授权后移交 git）
-    const entry = await createWorktree(repo, { branch: 'feat/empty', path: wtPath, base: 'main' })
+    const entry = await createWorktree(repo, {
+      branch: 'feat/empty',
+      path: wtPath,
+      base: 'main',
+    })
     expect(entry.branch).toBe('feat/empty')
     const listed = await listWorktrees(repo)
-    expect(listed.some((candidate) => norm(candidate.path) === norm(wtPath) && candidate.branch === 'feat/empty')).toBe(true)
+    expect(
+      listed.some(
+        (candidate) =>
+          norm(candidate.path) === norm(wtPath) &&
+          candidate.branch === 'feat/empty',
+      ),
+    ).toBe(true)
   })
 
   it('分支名非法 → CreateWorktreeError(invalid-branch) 明确报错', async () => {
     const repo = makeLocalRepo('create-badbranch')
     const wtPath = join(root, 'create-badbranch-wt')
-    await expect(createWorktree(repo, { branch: 'bad..name', path: wtPath, base: 'main' })).rejects.toMatchObject({
+    await expect(
+      createWorktree(repo, { branch: 'bad..name', path: wtPath, base: 'main' }),
+    ).rejects.toMatchObject({
       name: 'CreateWorktreeError',
       reason: 'invalid-branch',
     })
@@ -239,7 +302,9 @@ describe('deleteWorktree（确认回调门 + worktree remove）', () => {
     })
     expect(result).toEqual({ removed: true })
     expect(seen).toEqual([norm(wtPath)])
-    expect((await listWorktrees(repo)).some((entry) => entry.path === wtPath)).toBe(false)
+    expect(
+      (await listWorktrees(repo)).some((entry) => entry.path === wtPath),
+    ).toBe(false)
   })
 
   it('确认回调拒绝 → 不执行 remove，条目仍在', async () => {
@@ -248,12 +313,18 @@ describe('deleteWorktree（确认回调门 + worktree remove）', () => {
     git(repo, 'worktree', 'add', wtPath, '-b', 'feat/keep')
     const result = await deleteWorktree(repo, wtPath, () => false)
     expect(result).toEqual({ removed: false })
-    expect((await listWorktrees(repo)).some((entry) => norm(entry.path) === norm(wtPath))).toBe(true)
+    expect(
+      (await listWorktrees(repo)).some(
+        (entry) => norm(entry.path) === norm(wtPath),
+      ),
+    ).toBe(true)
   })
 
   it('目标不存在 → 明确报错', async () => {
     const repo = makeLocalRepo('delete-missing')
-    await expect(deleteWorktree(repo, join(root, 'never-existed'), () => true)).rejects.toThrow(/not found/)
+    await expect(
+      deleteWorktree(repo, join(root, 'never-existed'), () => true),
+    ).rejects.toThrow(/not found/)
   })
 
   it('本域只供数据：脏 worktree 计数可见，remove 由调用方拦截后才执行（git 原生拒删脏仓为兜底）', async () => {
@@ -263,8 +334,14 @@ describe('deleteWorktree（确认回调门 + worktree remove）', () => {
     writeFileSync(join(wtPath, 'a.txt'), 'modified')
     expect((await worktreeStatus(wtPath)).dirtyCount).toBe(1)
     // 调用方未拦截（确认误放行）时：git 原生拒绝删脏 worktree——明确报错，不静默 --force
-    await expect(deleteWorktree(repo, wtPath, () => true)).rejects.toMatchObject({ name: 'GitCommandError' })
-    expect((await listWorktrees(repo)).some((entry) => norm(entry.path) === norm(wtPath))).toBe(true)
+    await expect(
+      deleteWorktree(repo, wtPath, () => true),
+    ).rejects.toMatchObject({ name: 'GitCommandError' })
+    expect(
+      (await listWorktrees(repo)).some(
+        (entry) => norm(entry.path) === norm(wtPath),
+      ),
+    ).toBe(true)
   })
 })
 
@@ -307,7 +384,9 @@ describe('listBranches（for-each-ref refs/heads）', () => {
     const repo = makeLocalRepo('branches')
     git(repo, 'branch', 'feat/three')
     const branches = await listBranches(repo)
-    expect(branches.sort()).toEqual(['feat/one', 'feat/three', 'feat/two', 'main'].sort())
+    expect(branches.sort()).toEqual(
+      ['feat/one', 'feat/three', 'feat/two', 'main'].sort(),
+    )
   })
 })
 
@@ -348,14 +427,36 @@ describe('defaultBranch（branch -r origin/HEAD → init.defaultBranch → 检�
     const emptyConfig = join(root, 'empty.gitconfig')
     writeFileSync(emptyConfig, '')
     const isolatedRunner = (args: readonly string[], cwd: string) =>
-      Promise.resolve(((): { code: number; stdout: string; stderr: string } => {
-        try {
-          return { code: 0, stdout: execFileSync('git', [...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: emptyConfig, GIT_CONFIG_NOSYSTEM: '1' } }), stderr: '' }
-        } catch (error) {
-          const e = error as { status?: number; stdout?: string; stderr?: string }
-          return { code: e.status ?? 1, stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? '') }
-        }
-      })())
+      Promise.resolve(
+        ((): { code: number; stdout: string; stderr: string } => {
+          try {
+            return {
+              code: 0,
+              stdout: execFileSync('git', [...args], {
+                cwd,
+                encoding: 'utf8',
+                env: {
+                  ...process.env,
+                  GIT_CONFIG_GLOBAL: emptyConfig,
+                  GIT_CONFIG_NOSYSTEM: '1',
+                },
+              }),
+              stderr: '',
+            }
+          } catch (error) {
+            const e = error as {
+              status?: number
+              stdout?: string
+              stderr?: string
+            }
+            return {
+              code: e.status ?? 1,
+              stdout: String(e.stdout ?? ''),
+              stderr: String(e.stderr ?? ''),
+            }
+          }
+        })(),
+      )
     expect(await defaultBranch(repo, isolatedRunner)).toBe('main')
   })
 })
@@ -383,6 +484,8 @@ describe('commonDirAnchor（rev-parse --git-common-dir + realpath）', () => {
   it('非 git 目录 → GitCommandError（能力位 false 的边界判定面）', async () => {
     const plain = join(root, 'anchor-plain')
     mkdirSync(plain, { recursive: true })
-    await expect(commonDirAnchor(plain)).rejects.toMatchObject({ name: 'GitCommandError' })
+    await expect(commonDirAnchor(plain)).rejects.toMatchObject({
+      name: 'GitCommandError',
+    })
   })
 })

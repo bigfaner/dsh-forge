@@ -12,32 +12,32 @@
 // 未作答是正常结果而非异常：ask 函数返回「next | 未作答」判别联合，由工具面决定不流转
 // 与原话回传。取消判别不落本模块（官方 ASK_CANCELLED → exec.concludeTurn() 收束回合，
 // 与 exit_spec 同码，归 transition_spec 工具面）；ask 抛错原样上抛。
-import type { InferValue } from "@deepseek-ai/dsh-tools";
-import type { SpecAskFace, SpecAskQuestion } from "../faces.js";
+import type { InferValue } from '@deepseek-ai/dsh-tools'
+import type { SpecAskFace, SpecAskQuestion } from '../faces.js'
 
 /** 题干占位（程序内 spec 查询填入——不接受工具入参）。 */
-export const SPEC_TITLE_PLACEHOLDER = "<spec 标题>";
+export const SPEC_TITLE_PLACEHOLDER = '<spec 标题>'
 
 /** 占位填入：题干模板 + 标题 → 最终题干（全量替换，单点）。 */
 export function fillSpecTitle(template: string, title: string): string {
-  return template.split(SPEC_TITLE_PLACEHOLDER).join(title);
+  return template.split(SPEC_TITLE_PLACEHOLDER).join(title)
 }
 
 // ────────────────────────── 题干常量（字符串模板，非函数） ──────────────────────────
 
 /** 送审第一问：是否派专家评审。 */
-export const REVIEW_DISPATCH_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」派专家评审？`;
+export const REVIEW_DISPATCH_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」派专家评审？`
 
 /** 送审第二问：重点评审的方面（多选，上一题选第二项才追问）。 */
-export const REVIEW_DIMENSIONS_QUESTION = "重点评审哪些方面";
+export const REVIEW_DIMENSIONS_QUESTION = '重点评审哪些方面'
 
 /** 批准问：是否做设计。 */
-export const DESIGN_PROCEED_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」做设计？`;
+export const DESIGN_PROCEED_QUESTION_TEMPLATE = `是否为「${SPEC_TITLE_PLACEHOLDER}」做设计？`
 
 /** 问询 id（answers 回读键）。 */
-export const REVIEW_DISPATCH_QUESTION_ID = "forge-spec-review-dispatch";
-export const REVIEW_DIMENSIONS_QUESTION_ID = "forge-spec-review-dimensions";
-export const DESIGN_PROCEED_QUESTION_ID = "forge-spec-design-proceed";
+export const REVIEW_DISPATCH_QUESTION_ID = 'forge-spec-review-dispatch'
+export const REVIEW_DIMENSIONS_QUESTION_ID = 'forge-spec-review-dimensions'
+export const DESIGN_PROCEED_QUESTION_ID = 'forge-spec-design-proceed'
 
 // ────────────────────────── 选项文案 ──────────────────────────
 
@@ -47,44 +47,55 @@ export const DESIGN_PROCEED_QUESTION_ID = "forge-spec-design-proceed";
  * 再列一项只会在选中而无输入时产出语义重叠的应答。自由输入按应答归属表算未作答。
  */
 export const REVIEW_DISPATCH_OPTIONS = {
-  AUTO: "派评审，评审方面按 spec 内容确定",
-  SPECIFY: "派评审，我来指定重点评审哪些方面",
-  DECLINE: "不派评审，等我自己审阅",
-} as const;
+  AUTO: '派评审，评审方面按 spec 内容确定',
+  SPECIFY: '派评审，我来指定重点评审哪些方面',
+  DECLINE: '不派评审，等我自己审阅',
+} as const
 /** 题面实际呈现的选项（顺序即题面顺序）。 */
 export const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
   REVIEW_DISPATCH_OPTIONS.AUTO,
   REVIEW_DISPATCH_OPTIONS.SPECIFY,
   REVIEW_DISPATCH_OPTIONS.DECLINE,
-];
-export type ReviewDispatchOption = (typeof REVIEW_DISPATCH_OPTIONS)[keyof typeof REVIEW_DISPATCH_OPTIONS];
+]
+export type ReviewDispatchOption =
+  (typeof REVIEW_DISPATCH_OPTIONS)[keyof typeof REVIEW_DISPATCH_OPTIONS]
 
 /** 重点评审方面的取值枚举（恰四项；next 的 schema 也从这里取值）。 */
-export const REVIEW_DIMENSION_VALUES = ["architecture-and-design", "self-consistency", "testability", "size-and-split"] as const;
-export type ReviewDimension = (typeof REVIEW_DIMENSION_VALUES)[number];
+export const REVIEW_DIMENSION_VALUES = [
+  'architecture-and-design',
+  'self-consistency',
+  'testability',
+  'size-and-split',
+] as const
+export type ReviewDimension = (typeof REVIEW_DIMENSION_VALUES)[number]
 
 /** 重点评审方面：题面文案 → next 取值枚举（多选映射的单一事实源，取值须在取值枚举内）。 */
 export const REVIEW_DIMENSIONS = [
-  { label: "架构与设计", value: "architecture-and-design" },
-  { label: "自洽性", value: "self-consistency" },
-  { label: "可测试性", value: "testability" },
-  { label: "量级与拆批", value: "size-and-split" },
-] as const satisfies readonly { readonly label: string; readonly value: ReviewDimension }[];
+  { label: '架构与设计', value: 'architecture-and-design' },
+  { label: '自洽性', value: 'self-consistency' },
+  { label: '可测试性', value: 'testability' },
+  { label: '量级与拆批', value: 'size-and-split' },
+] as const satisfies readonly {
+  readonly label: string
+  readonly value: ReviewDimension
+}[]
 
 /** 批准问的三个可选项（自由输入语义同送审第一问）。 */
 export const DESIGN_PROCEED_OPTIONS = {
-  AUTO: "做设计，范围按 spec 内容确定",
-  DOC_ONLY: "做设计，只出设计文档（只写 design.md，不做线框图、原型和接口手册）",
-  DECLINE: "不做设计",
-} as const;
-export type DesignProceedOption = (typeof DESIGN_PROCEED_OPTIONS)[keyof typeof DESIGN_PROCEED_OPTIONS];
+  AUTO: '做设计，范围按 spec 内容确定',
+  DOC_ONLY:
+    '做设计，只出设计文档（只写 design.md，不做线框图、原型和接口手册）',
+  DECLINE: '不做设计',
+} as const
+export type DesignProceedOption =
+  (typeof DESIGN_PROCEED_OPTIONS)[keyof typeof DESIGN_PROCEED_OPTIONS]
 
 /** 批准问题面实际呈现的选项（顺序即题面顺序；文案恒定，不随 spec 的 tier 变化）。 */
 export const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
   DESIGN_PROCEED_OPTIONS.AUTO,
   DESIGN_PROCEED_OPTIONS.DOC_ONLY,
   DESIGN_PROCEED_OPTIONS.DECLINE,
-];
+]
 
 // ────────────────────────── next 指令对象（schema 即类型唯一真源） ──────────────────────────
 // next 的形态只定义一次：下方作者方言 schema（官方 defineTool 的 ValueSchemaSpec）是唯一
@@ -96,86 +107,124 @@ export const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
 //   - note：用户原话，与 extra 并列，不在 extra 内。
 
 /** 设计范围的取值枚举：auto = 按 spec 内容确定，doc-only = 只出设计文档。 */
-const DESIGN_SCOPE_VALUES = ["auto", "doc-only"] as const;
+const DESIGN_SCOPE_VALUES = ['auto', 'doc-only'] as const
 
 /** 评审族 action（draft → awaiting_approval）。 */
-const REVIEW_ACTIONS = ["dispatch-review-auto", "dispatch-review-focused", "no-review"] as const;
+const REVIEW_ACTIONS = [
+  'dispatch-review-auto',
+  'dispatch-review-focused',
+  'no-review',
+] as const
 /** 设计族 action（awaiting_approval → approved）。 */
-const DESIGN_ACTIONS = ["design-auto", "design-doc-only", "no-design"] as const;
+const DESIGN_ACTIONS = ['design-auto', 'design-doc-only', 'no-design'] as const
 
 /** next 的封闭动作枚举（两族按序拼接）。 */
-export const STAGE_ACTIONS: readonly string[] = [...REVIEW_ACTIONS, ...DESIGN_ACTIONS];
-export type StageAction = (typeof REVIEW_ACTIONS)[number] | (typeof DESIGN_ACTIONS)[number];
+export const STAGE_ACTIONS: readonly string[] = [
+  ...REVIEW_ACTIONS,
+  ...DESIGN_ACTIONS,
+]
+export type StageAction =
+  | (typeof REVIEW_ACTIONS)[number]
+  | (typeof DESIGN_ACTIONS)[number]
 
 /** hint 位的 schema：固定短句，由程序生成。 */
-const STAGE_HINT_SPEC = { type: "string", required: true, description: "One fixed sentence generated by the program (never the user's words)." } as const;
+const STAGE_HINT_SPEC = {
+  type: 'string',
+  required: true,
+  description:
+    "One fixed sentence generated by the program (never the user's words).",
+} as const
 
 /** note 位的 schema：用户原话，位于 extra 之外。 */
-const STAGE_NOTE_SPEC = { type: "string", description: "The user's own words typed in the question dialog, verbatim. Sits outside extra." } as const;
+const STAGE_NOTE_SPEC = {
+  type: 'string',
+  description:
+    "The user's own words typed in the question dialog, verbatim. Sits outside extra.",
+} as const
 
 /** 评审族的 extra：用户勾选的重点评审方面。 */
 const REVIEW_EXTRA_SPEC = {
-  type: "object",
+  type: 'object',
   additionalProperties: true,
-  description: "Parameters of a review dispatch.",
+  description: 'Parameters of a review dispatch.',
   properties: {
     review: {
-      type: "object",
+      type: 'object',
       additionalProperties: true,
       required: true,
       properties: {
         dimensions: {
-          type: "array",
-          items: { type: "string", enum: REVIEW_DIMENSION_VALUES },          required: true,
-          description: "Review dimensions the user picked (empty only when the user typed instead of picking — then extra is absent).",
+          type: 'array',
+          items: { type: 'string', enum: REVIEW_DIMENSION_VALUES },
+          required: true,
+          description:
+            'Review dimensions the user picked (empty only when the user typed instead of picking — then extra is absent).',
         },
       },
     },
   },
-} as const;
+} as const
 
 /** 设计族的 extra：设计范围。 */
 const DESIGN_EXTRA_SPEC = {
-  type: "object",
+  type: 'object',
   additionalProperties: true,
-  description: "Parameters of a design dispatch.",
+  description: 'Parameters of a design dispatch.',
   properties: {
     design: {
-      type: "object",
+      type: 'object',
       additionalProperties: true,
       required: true,
       properties: {
-        scope: { type: "string", enum: DESIGN_SCOPE_VALUES, required: true, description: "auto = determined by the spec; doc-only = design.md only." },
+        scope: {
+          type: 'string',
+          enum: DESIGN_SCOPE_VALUES,
+          required: true,
+          description:
+            'auto = determined by the spec; doc-only = design.md only.',
+        },
       },
     },
   },
-} as const;
+} as const
 
 /** 评审族的 next：action 限定评审三值，extra 只能是评审参数。 */
 const REVIEW_NEXT_SPEC = {
-  type: "object",
+  type: 'object',
   additionalProperties: true,
-  description: "Stage instruction of the review-approval transition (draft → awaiting_approval).",
+  description:
+    'Stage instruction of the review-approval transition (draft → awaiting_approval).',
   properties: {
-    action: { type: "string", enum: REVIEW_ACTIONS, required: true, description: "One of the three review actions." },
+    action: {
+      type: 'string',
+      enum: REVIEW_ACTIONS,
+      required: true,
+      description: 'One of the three review actions.',
+    },
     hint: STAGE_HINT_SPEC,
     extra: REVIEW_EXTRA_SPEC,
     note: STAGE_NOTE_SPEC,
   },
-} as const;
+} as const
 
 /** 设计族的 next：action 限定设计三值，extra 只能是设计参数。 */
 const DESIGN_NEXT_SPEC = {
-  type: "object",
+  type: 'object',
   additionalProperties: true,
-  description: "Stage instruction of the approval transition (awaiting_approval → approved).",
+  description:
+    'Stage instruction of the approval transition (awaiting_approval → approved).',
   properties: {
-    action: { type: "string", enum: DESIGN_ACTIONS, required: true, description: "One of the three design actions." },
+    action: {
+      type: 'string',
+      enum: DESIGN_ACTIONS,
+      required: true,
+      description: 'One of the three design actions.',
+    },
     hint: STAGE_HINT_SPEC,
     extra: DESIGN_EXTRA_SPEC,
     note: STAGE_NOTE_SPEC,
   },
-} as const;
+} as const
 
 /**
  * next 的 schema：评审族 | 设计族（oneOf 表达按 action 分型——两族 action 互斥，
@@ -183,73 +232,87 @@ const DESIGN_NEXT_SPEC = {
  */
 export const STAGE_NEXT_SPEC = {
   oneOf: [REVIEW_NEXT_SPEC, DESIGN_NEXT_SPEC],
-  description: "Stage instruction captured via the question channel: action decides which family, extra carries that family's parameters, note carries the user's own words.",
-} as const;
+  description:
+    "Stage instruction captured via the question channel: action decides which family, extra carries that family's parameters, note carries the user's own words.",
+} as const
 
 /** 评审族的 next 指令对象。 */
-export type ReviewStageNext = InferValue<typeof REVIEW_NEXT_SPEC>;
+export type ReviewStageNext = InferValue<typeof REVIEW_NEXT_SPEC>
 /** 设计族的 next 指令对象。 */
-export type DesignStageNext = InferValue<typeof DESIGN_NEXT_SPEC>;
+export type DesignStageNext = InferValue<typeof DESIGN_NEXT_SPEC>
 /** next 的指令对象：两族的判别联合（判别键 action）。 */
-export type StageNext = ReviewStageNext | DesignStageNext;
+export type StageNext = ReviewStageNext | DesignStageNext
 
 /** 送审第一问选项 → action（题表定死；「我来指定」经第二问补 extra）。 */
-const REVIEW_ACTION_BY_OPTION: Record<ReviewDispatchOption, (typeof REVIEW_ACTIONS)[number]> = {
-  [REVIEW_DISPATCH_OPTIONS.AUTO]: "dispatch-review-auto",
-  [REVIEW_DISPATCH_OPTIONS.SPECIFY]: "dispatch-review-focused",
-  [REVIEW_DISPATCH_OPTIONS.DECLINE]: "no-review",
-};
+const REVIEW_ACTION_BY_OPTION: Record<
+  ReviewDispatchOption,
+  (typeof REVIEW_ACTIONS)[number]
+> = {
+  [REVIEW_DISPATCH_OPTIONS.AUTO]: 'dispatch-review-auto',
+  [REVIEW_DISPATCH_OPTIONS.SPECIFY]: 'dispatch-review-focused',
+  [REVIEW_DISPATCH_OPTIONS.DECLINE]: 'no-review',
+}
 
 /** 批准问选项 → action。 */
-const DESIGN_ACTION_BY_OPTION: Record<DesignProceedOption, (typeof DESIGN_ACTIONS)[number]> = {
-  [DESIGN_PROCEED_OPTIONS.AUTO]: "design-auto",
-  [DESIGN_PROCEED_OPTIONS.DOC_ONLY]: "design-doc-only",
-  [DESIGN_PROCEED_OPTIONS.DECLINE]: "no-design",
-};
+const DESIGN_ACTION_BY_OPTION: Record<
+  DesignProceedOption,
+  (typeof DESIGN_ACTIONS)[number]
+> = {
+  [DESIGN_PROCEED_OPTIONS.AUTO]: 'design-auto',
+  [DESIGN_PROCEED_OPTIONS.DOC_ONLY]: 'design-doc-only',
+  [DESIGN_PROCEED_OPTIONS.DECLINE]: 'no-design',
+}
 
 // ────────────────────────── hint 模板 ──────────────────────────
 
 /** 一动作一句的 hint 模板（固定中文短句；穷举由类型保证，新增 action 漏句即编译失败）。 */
 const STAGE_HINT_TEMPLATES: Record<StageAction, string> = {
-  "dispatch-review-auto": "派多位专家交叉评审，重点评审方面按 spec 内容确定。",
-  "dispatch-review-focused": "派专家评审，重点评审方面按用户勾选项确定。",
-  "no-review": "不派专家评审；等用户自行审阅，不自行开始评审。",
-  "design-auto": "做设计，范围按 spec 内容确定。",
-  "design-doc-only": "做设计，只出设计文档，不做线框图、原型和接口手册。",
-  "no-design": "不做设计；等用户下一步指令，不自行开始拆解任务。",
-};
+  'dispatch-review-auto': '派多位专家交叉评审，重点评审方面按 spec 内容确定。',
+  'dispatch-review-focused': '派专家评审，重点评审方面按用户勾选项确定。',
+  'no-review': '不派专家评审；等用户自行审阅，不自行开始评审。',
+  'design-auto': '做设计，范围按 spec 内容确定。',
+  'design-doc-only': '做设计，只出设计文档，不做线框图、原型和接口手册。',
+  'no-design': '不做设计；等用户下一步指令，不自行开始拆解任务。',
+}
 
 /** hint 生成（单点）：按 action 取模板，不接收任何用户输入。 */
 export function stageHintOf(action: StageAction): string {
-  return STAGE_HINT_TEMPLATES[action];
+  return STAGE_HINT_TEMPLATES[action]
 }
 
 /** 方面题面文案 → 枚举值（单点映射，未知文案 fail-loud）。 */
 export function reviewDimensionValue(label: string): ReviewDimension {
-  const hit = REVIEW_DIMENSIONS.find((entry) => entry.label === label);
-  if (hit === undefined) throw new Error(`未知的评审方面文案：${label}`);
-  return hit.value;
+  const hit = REVIEW_DIMENSIONS.find((entry) => entry.label === label)
+  if (hit === undefined) throw new Error(`未知的评审方面文案：${label}`)
+  return hit.value
 }
 
 /** 送审第一问选项 → next（「我来指定重点评审哪些方面」= dispatch-review-focused，方面经第二问进 extra）。 */
 export function reviewNextFromChoice(option: string): ReviewStageNext {
-  const action = REVIEW_ACTION_BY_OPTION[option as ReviewDispatchOption];
-  if (action === undefined) throw new Error(`未知的送审选项文案：${option}`);
-  return { action, hint: stageHintOf(action) };
+  const action = REVIEW_ACTION_BY_OPTION[option as ReviewDispatchOption]
+  if (action === undefined) throw new Error(`未知的送审选项文案：${option}`)
+  return { action, hint: stageHintOf(action) }
 }
 
 /** 「我来指定重点评审哪些方面」的第二问勾选 → next（方面枚举数组进 extra）。 */
-export function reviewNextFromDimensionLabels(labels: readonly string[]): ReviewStageNext {
-  const dimensions = labels.map(reviewDimensionValue);
-  if (dimensions.length === 0) throw new Error("重点评审方面多选零命中——方面问题应答缺少 selected。");
-  return { action: "dispatch-review-focused", hint: stageHintOf("dispatch-review-focused"), extra: { review: { dimensions } } };
+export function reviewNextFromDimensionLabels(
+  labels: readonly string[],
+): ReviewStageNext {
+  const dimensions = labels.map(reviewDimensionValue)
+  if (dimensions.length === 0)
+    throw new Error('重点评审方面多选零命中——方面问题应答缺少 selected。')
+  return {
+    action: 'dispatch-review-focused',
+    hint: stageHintOf('dispatch-review-focused'),
+    extra: { review: { dimensions } },
+  }
 }
 
 /** 批准问选项 → next。 */
 export function designNextFromChoice(option: string): DesignStageNext {
-  const action = DESIGN_ACTION_BY_OPTION[option as DesignProceedOption];
-  if (action === undefined) throw new Error(`未知的批准选项文案：${option}`);
-  return { action, hint: stageHintOf(action) };
+  const action = DESIGN_ACTION_BY_OPTION[option as DesignProceedOption]
+  if (action === undefined) throw new Error(`未知的批准选项文案：${option}`)
+  return { action, hint: stageHintOf(action) }
 }
 
 // ────────────────────────── ask 执行缝 ──────────────────────────
@@ -257,15 +320,15 @@ export function designNextFromChoice(option: string): DesignStageNext {
 /** 阶段问题依赖切片（生产装配接官方问询服务与 spec 表；测试传替身）。 */
 export interface StageQuestionDeps {
   /** 官方 userQuestions.ask 消费切片（与 exit_spec 确认同缝）。 */
-  readonly ask: SpecAskFace;
+  readonly ask: SpecAskFace
   /** 程序内 spec 标题查询缝：按锚 slug 现查标题——查不到回退锚 slug。 */
-  readonly specTitleOf: (slug: string) => string | undefined;
+  readonly specTitleOf: (slug: string) => string | undefined
 }
 
 interface StageAskContext {
-  readonly slug: string;
-  readonly agent?: unknown;
-  readonly signal?: AbortSignal;
+  readonly slug: string
+  readonly agent?: unknown
+  readonly signal?: AbortSignal
 }
 
 /**
@@ -274,16 +337,20 @@ interface StageAskContext {
  */
 export interface StageUnanswered {
   readonly unanswered: {
-    readonly id: string;
-    readonly text?: string;
-  };
+    readonly id: string
+    readonly text?: string
+  }
 }
 
 /** 阶段问询结果：next 裁决，或未作答（判别联合——工具面按 `unanswered` 键分流）。 */
-export type StageQuestionOutcome<T> = T | StageUnanswered;
+export type StageQuestionOutcome<T> = T | StageUnanswered
 
-export function isStageUnanswered<T>(outcome: StageQuestionOutcome<T> | unknown): outcome is StageUnanswered {
-  return typeof outcome === "object" && outcome !== null && "unanswered" in outcome;
+export function isStageUnanswered<T>(
+  outcome: StageQuestionOutcome<T> | unknown,
+): outcome is StageUnanswered {
+  return (
+    typeof outcome === 'object' && outcome !== null && 'unanswered' in outcome
+  )
 }
 
 // ────────────────────────── 应答形态（官方弹框提交形状的穷举） ──────────────────────────
@@ -291,72 +358,97 @@ export function isStageUnanswered<T>(outcome: StageQuestionOutcome<T> | unknown)
 // selected 只回 custom，多选题保留 selected 并附 custom。
 
 type AnswerShape =
-  | { readonly kind: "skipped" }
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "picked"; readonly labels: readonly string[] }
-  | { readonly kind: "picked-with-text"; readonly labels: readonly string[]; readonly text: string };
+  | { readonly kind: 'skipped' }
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'picked'; readonly labels: readonly string[] }
+  | {
+      readonly kind: 'picked-with-text'
+      readonly labels: readonly string[]
+      readonly text: string
+    }
 
 /** 应答回读：本问询条目 → 应答形态（selected 非字符串项与空 custom 一律视同无）。 */
 function answerShapeOf(answer: unknown, id: string): AnswerShape {
-  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown; custom?: unknown }[] } | undefined)?.answers?.find(
-    (entry) => entry?.id === id,
-  );
+  const item = (
+    answer as
+      | {
+          answers?: readonly {
+            id?: unknown
+            selected?: unknown
+            custom?: unknown
+          }[]
+        }
+      | undefined
+  )?.answers?.find((entry) => entry?.id === id)
   const labels: readonly string[] = Array.isArray(item?.selected)
-    ? item.selected.filter((s): s is string => typeof s === "string")
-    : [];
-  const text = typeof item?.custom === "string" && item.custom !== "" ? item.custom : undefined;
+    ? item.selected.filter((s): s is string => typeof s === 'string')
+    : []
+  const text =
+    typeof item?.custom === 'string' && item.custom !== ''
+      ? item.custom
+      : undefined
   if (labels.length === 0) {
-    return text === undefined ? { kind: "skipped" } : { kind: "text", text };
+    return text === undefined ? { kind: 'skipped' } : { kind: 'text', text }
   }
-  return text === undefined ? { kind: "picked", labels } : { kind: "picked-with-text", labels, text };
+  return text === undefined
+    ? { kind: 'picked', labels }
+    : { kind: 'picked-with-text', labels, text }
 }
 
 /** 多选题的勾选与原话（两者至少有其一是有效作答的前提）。 */
 interface MultiChoice {
-  readonly labels: readonly string[];
-  readonly text: string | undefined;
+  readonly labels: readonly string[]
+  readonly text: string | undefined
 }
 
 /**
  * 单选题收束（应答归属表·单选列）：点选 → 选项文案（多命中 fail-loud）；
  * 只有文字 = 未作答（带回原话）；勾选加文字官方弹框不会产出，出现即 fail-loud。
  */
-function settleSingleChoice(answer: unknown, id: string): { readonly choice: string } | StageUnanswered {
-  const shape = answerShapeOf(answer, id);
+function settleSingleChoice(
+  answer: unknown,
+  id: string,
+): { readonly choice: string } | StageUnanswered {
+  const shape = answerShapeOf(answer, id)
   switch (shape.kind) {
-    case "picked":
+    case 'picked':
       if (shape.labels.length !== 1) {
-        throw new Error(`问询 ${id} 应答非单选（selected ${shape.labels.length} 项）。`);
+        throw new Error(
+          `问询 ${id} 应答非单选（selected ${shape.labels.length} 项）。`,
+        )
       }
-      return { choice: shape.labels[0]! };
-    case "skipped":
-      return { unanswered: { id } };
-    case "text":
-      return { unanswered: { id, text: shape.text } };
-    case "picked-with-text":
-      throw new Error(`问询 ${id} 为单选题，应答不应同时带勾选与文字。`);
+      return { choice: shape.labels[0]! }
+    case 'skipped':
+      return { unanswered: { id } }
+    case 'text':
+      return { unanswered: { id, text: shape.text } }
+    case 'picked-with-text':
+      throw new Error(`问询 ${id} 为单选题，应答不应同时带勾选与文字。`)
     default: {
-      const exhaustive: never = shape;
-      return exhaustive;
+      const exhaustive: never = shape
+      return exhaustive
     }
   }
 }
 
 /** 多选题收束：跳过 = 未作答；其余按勾选 + 原话带回（归属由调用方按题型映射）。 */
-function settleMultiChoice(answer: unknown, id: string): MultiChoice | StageUnanswered {
-  const shape = answerShapeOf(answer, id);
+function settleMultiChoice(
+  answer: unknown,
+  id: string,
+): MultiChoice | StageUnanswered {
+  const shape = answerShapeOf(answer, id)
   switch (shape.kind) {
-    case "skipped":
-      return { unanswered: { id } };
-    case "text":
-      return { labels: [], text: shape.text };
-    case "picked":
-      return { labels: shape.labels, text: undefined };
-    case "picked-with-text":
-      return { labels: shape.labels, text: shape.text };
+    case 'skipped':
+      return { unanswered: { id } }
+    case 'text':
+      return { labels: [], text: shape.text }
+    case 'picked':
+      return { labels: shape.labels, text: undefined }
+    case 'picked-with-text':
+      return { labels: shape.labels, text: shape.text }
     default: {
-      const exhaustive: never = shape;
-      return exhaustive;
+      const exhaustive: never = shape
+      return exhaustive
     }
   }
 }
@@ -372,28 +464,32 @@ export async function askReviewStageQuestions(
   deps: StageQuestionDeps,
   ctx: StageAskContext,
 ): Promise<StageQuestionOutcome<StageNext>> {
-  const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
+  const title = deps.specTitleOf(ctx.slug) ?? ctx.slug
   const first = await deps.ask.ask({
     questions: [
       {
         id: REVIEW_DISPATCH_QUESTION_ID,
-        header: "专家评审",
+        header: '专家评审',
         question: fillSpecTitle(REVIEW_DISPATCH_QUESTION_TEMPLATE, title),
         options: REVIEW_DISPATCH_CHOICE_LABELS.map((label) => ({ label })),
       },
     ],
     agent: ctx.agent,
     signal: ctx.signal,
-  });
-  const firstChoice = settleSingleChoice(first, REVIEW_DISPATCH_QUESTION_ID);
-  if (isStageUnanswered(firstChoice)) return firstChoice;
+  })
+  const firstChoice = settleSingleChoice(first, REVIEW_DISPATCH_QUESTION_ID)
+  if (isStageUnanswered(firstChoice)) return firstChoice
   if (firstChoice.choice !== REVIEW_DISPATCH_OPTIONS.SPECIFY) {
-    return reviewNextFromChoice(firstChoice.choice);
+    return reviewNextFromChoice(firstChoice.choice)
   }
-  const second = await deps.ask.ask({ questions: [reviewDimensionsQuestion()], agent: ctx.agent, signal: ctx.signal });
-  const multi = settleMultiChoice(second, REVIEW_DIMENSIONS_QUESTION_ID);
-  if (isStageUnanswered(multi)) return multi;
-  return reviewNextFromDimensions(multi);
+  const second = await deps.ask.ask({
+    questions: [reviewDimensionsQuestion()],
+    agent: ctx.agent,
+    signal: ctx.signal,
+  })
+  const multi = settleMultiChoice(second, REVIEW_DIMENSIONS_QUESTION_ID)
+  if (isStageUnanswered(multi)) return multi
+  return reviewNextFromDimensions(multi)
 }
 
 /**
@@ -404,10 +500,13 @@ export async function askReviewStageQuestions(
 function reviewNextFromDimensions(choice: MultiChoice): ReviewStageNext {
   if (choice.labels.length === 0) {
     // 只打字：原话进 note（无 extra）。文案须为 string 才落 note——undefined 不进对象。
-    return { ...reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.SPECIFY), ...(choice.text === undefined ? {} : { note: choice.text }) };
+    return {
+      ...reviewNextFromChoice(REVIEW_DISPATCH_OPTIONS.SPECIFY),
+      ...(choice.text === undefined ? {} : { note: choice.text }),
+    }
   }
-  const next = reviewNextFromDimensionLabels(choice.labels);
-  return choice.text === undefined ? next : { ...next, note: choice.text };
+  const next = reviewNextFromDimensionLabels(choice.labels)
+  return choice.text === undefined ? next : { ...next, note: choice.text }
 }
 
 /**
@@ -420,30 +519,32 @@ export async function askDesignStageQuestion(
   deps: StageQuestionDeps,
   ctx: StageAskContext & { readonly tierNeedsDesignStage: boolean },
 ): Promise<StageQuestionOutcome<StageNext>> {
-  const title = deps.specTitleOf(ctx.slug) ?? ctx.slug;
+  const title = deps.specTitleOf(ctx.slug) ?? ctx.slug
   const answer = await deps.ask.ask({
     questions: [
       {
         id: DESIGN_PROCEED_QUESTION_ID,
-        header: "设计",
+        header: '设计',
         question: fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, title),
         options: DESIGN_PROCEED_CHOICE_LABELS.map((label) => ({ label })),
       },
     ],
     agent: ctx.agent,
     signal: ctx.signal,
-  });
-  const settled = settleSingleChoice(answer, DESIGN_PROCEED_QUESTION_ID);
-  return isStageUnanswered(settled) ? settled : designNextFromChoice(settled.choice);
+  })
+  const settled = settleSingleChoice(answer, DESIGN_PROCEED_QUESTION_ID)
+  return isStageUnanswered(settled)
+    ? settled
+    : designNextFromChoice(settled.choice)
 }
 
 // 重点评审方面多选问询条目构造（送审第二问单点形状；multiSelect 置真才是多选题）。
 function reviewDimensionsQuestion(): SpecAskQuestion {
   return {
     id: REVIEW_DIMENSIONS_QUESTION_ID,
-    header: "重点评审方面",
+    header: '重点评审方面',
     multiSelect: true,
     question: REVIEW_DIMENSIONS_QUESTION,
     options: REVIEW_DIMENSIONS.map((entry) => ({ label: entry.label })),
-  };
+  }
 }

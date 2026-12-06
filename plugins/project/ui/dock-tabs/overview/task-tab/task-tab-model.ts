@@ -4,8 +4,16 @@
 // chips 过滤三视图统一（AC4）的数据面：tasks.list（服务端 statusFilter+search+sort）
 // 结果 = 三视图共同 vis 集单源；DAG 的边集由 taskGraph 补充（graph 查询无过滤参——
 // 全子图拓扑 + vis 集客户端交集，原型 vis 层同语义）。视图本地零 RPC 零 effect。
-import { TASK_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
-import { type TaskCard, type TaskGraph, type TaskGraphEdge } from '@dsh-forge/lib-api/dto/forge'
+import {
+  TASK_STATUS_LABELS,
+  TASK_STATUSES,
+  type TaskStatus,
+} from '@dsh-forge/lib-api/labels'
+import {
+  type TaskCard,
+  type TaskGraph,
+  type TaskGraphEdge,
+} from '@dsh-forge/lib-api/dto/forge'
 import { formatActualDuration } from '../drawer/detail-model.js'
 import { type TaskContainerOption } from './container-pill.js'
 
@@ -26,9 +34,11 @@ export function taskSubRowParts(card: TaskCard): readonly string[] {
     const duration = formatActualDuration(card.actualDurationMs)
     if (duration !== undefined) parts.push(`实际耗时 ${duration}`)
   }
-  if (card.prerequisites.length > 0) parts.push(`←${card.prerequisites.length} 前置`)
+  if (card.prerequisites.length > 0)
+    parts.push(`←${card.prerequisites.length} 前置`)
   if (card.sessionCount > 0) parts.push(`⟞${card.sessionCount} 挂接`)
-  if (card.sourceTask !== undefined) parts.push(`fix→${card.sourceTask.localId}`)
+  if (card.sourceTask !== undefined)
+    parts.push(`fix→${card.sourceTask.localId}`)
   return parts
 }
 
@@ -38,9 +48,15 @@ export interface TaskListGroup {
   readonly tasks: readonly TaskCard[]
 }
 
-export function listGroupsOf(cards: readonly TaskCard[]): readonly TaskListGroup[] {
-  const running = cards.filter((t) => t.taskStatus === 'in_progress' || t.taskStatus === 'blocked')
-  const rest = cards.filter((t) => t.taskStatus !== 'in_progress' && t.taskStatus !== 'blocked')
+export function listGroupsOf(
+  cards: readonly TaskCard[],
+): readonly TaskListGroup[] {
+  const running = cards.filter(
+    (t) => t.taskStatus === 'in_progress' || t.taskStatus === 'blocked',
+  )
+  const rest = cards.filter(
+    (t) => t.taskStatus !== 'in_progress' && t.taskStatus !== 'blocked',
+  )
   if (running.length === 0) return [{ label: undefined, tasks: rest }]
   if (rest.length === 0) return [{ label: undefined, tasks: running }]
   return [
@@ -50,7 +66,11 @@ export function listGroupsOf(cards: readonly TaskCard[]): readonly TaskListGroup
 }
 
 /** 计数注记（m3.1 D18：收进容器 pill 悬停——正文零计数注；搜索在场 = 匹配/总数，否则 = N 条） */
-export function taskCountNote(searchActive: boolean, matched: number, total: number): string {
+export function taskCountNote(
+  searchActive: boolean,
+  matched: number,
+  total: number,
+): string {
   return searchActive ? `${matched}/${total}` : `${total} 条`
 }
 
@@ -72,7 +92,10 @@ export function taskHoverLabel(card: TaskCard, face: string): string {
 export function dagVisibleSet(
   cards: readonly TaskCard[],
   graph: TaskGraph | undefined,
-): { readonly nodes: readonly TaskCard[]; readonly edges: readonly TaskGraphEdge[] } {
+): {
+  readonly nodes: readonly TaskCard[]
+  readonly edges: readonly TaskGraphEdge[]
+} {
   if (graph === undefined) return { nodes: cards, edges: [] }
   const visible = new Set(cards.map((t) => t.taskId))
   const byId = new Map(graph.tasks.map((t) => [t.taskId, t]))
@@ -81,7 +104,9 @@ export function dagVisibleSet(
     // graph.tasks 为 feature 全集（含实际耗时等卡片字段同源）；list 卡缺省回退原卡
     return enriched === undefined ? [card] : [enriched]
   })
-  const edges = graph.edges.filter((e) => visible.has(e.taskId) && visible.has(e.prerequisiteId))
+  const edges = graph.edges.filter(
+    (e) => visible.has(e.taskId) && visible.has(e.prerequisiteId),
+  )
   return { nodes, edges }
 }
 
@@ -91,7 +116,9 @@ export interface SwimColumn {
   readonly cards: readonly TaskCard[]
 }
 
-export function swimColumnsOf(cards: readonly TaskCard[]): readonly SwimColumn[] {
+export function swimColumnsOf(
+  cards: readonly TaskCard[],
+): readonly SwimColumn[] {
   return TASK_STATUSES.map((status) => ({
     status,
     cards: cards.filter((t) => t.taskStatus === status),
@@ -99,7 +126,9 @@ export function swimColumnsOf(cards: readonly TaskCard[]): readonly SwimColumn[]
 }
 
 /** 状态 tag 官方 tone 映射（completed=success / blocked·rejected=danger / 其余 neutral） */
-export function taskStatusTagTone(status: TaskStatus): 'success' | 'danger' | 'neutral' {
+export function taskStatusTagTone(
+  status: TaskStatus,
+): 'success' | 'danger' | 'neutral' {
   if (status === 'completed') return 'success'
   if (status === 'blocked' || status === 'rejected') return 'danger'
   return 'neutral'
@@ -133,7 +162,10 @@ export function resolveContainer(
 }
 
 /** 菜单行 id → 选项（未知 id = undefined 不派发） */
-export function containerMenuSelect(options: readonly TaskContainerOption[], id: string): TaskContainerOption | undefined {
+export function containerMenuSelect(
+  options: readonly TaskContainerOption[],
+  id: string,
+): TaskContainerOption | undefined {
   return options.find((option) => containerKeyOf(option) === id)
 }
 
@@ -159,7 +191,9 @@ export interface TasksEmptyInput {
   readonly allContainers?: boolean
 }
 
-export function tasksEmptyView(input: TasksEmptyInput): { readonly title: string; readonly description?: string } | undefined {
+export function tasksEmptyView(
+  input: TasksEmptyInput,
+): { readonly title: string; readonly description?: string } | undefined {
   if (input.cards.length > 0) return undefined
   if (input.total === 0) {
     return input.allContainers === true

@@ -3,18 +3,35 @@
 // fail-soft + 超时 fail-soft）、baselineForHead（HEAD 键控缓存）、attributionTaskInput
 // （三分流归因卡载荷形状）、createE2eBaselineFace（真子进程装配面）。
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { hostOwnedPidsSnapshot } from '../../host/spawn/job-tree.js'
-import { attributionTaskInput, baselineForHead, createE2eBaselineFace, issueAttributionCard, loadPersistedBaseline, parseE2eRedCases, runE2eBaseline } from '../../host/loop/e2e-baseline.js'
+import {
+  attributionTaskInput,
+  baselineForHead,
+  createE2eBaselineFace,
+  issueAttributionCard,
+  loadPersistedBaseline,
+  parseE2eRedCases,
+  runE2eBaseline,
+} from '../../host/loop/e2e-baseline.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
 import { addTask } from '../../host/domain/tasks/add.js'
 import { claimTask } from '../../host/domain/tasks/claim.js'
 import { submitTask } from '../../host/domain/tasks/submit.js'
 import { TestEvidenceRequiredError } from '../../host/domain/tasks/errors.js'
-import { createTasksHarness, type TasksHarness } from '../domain-tasks/harness.js'
+import {
+  createTasksHarness,
+  type TasksHarness,
+} from '../domain-tasks/harness.js'
 
 describe('parseE2eRedCases（套件输出 → 红灯用例清单）', () => {
   it('FAIL 行用例级提取（路径 + 用例链）+ 去重 + 字母序', () => {
@@ -32,7 +49,9 @@ describe('parseE2eRedCases（套件输出 → 红灯用例清单）', () => {
   })
 
   it('非 spec 路径滤除 + 空输出零清单', () => {
-    expect(parseE2eRedCases('FAIL packages/core/src/x.ts\n✗ something else')).toEqual([])
+    expect(
+      parseE2eRedCases('FAIL packages/core/src/x.ts\n✗ something else'),
+    ).toEqual([])
     expect(parseE2eRedCases('')).toEqual([])
   })
 
@@ -65,7 +84,9 @@ describe('parseE2eRedCases（套件输出 → 红灯用例清单）', () => {
       '',
       ' Test Files  1 failed (1)',
     ].join('\n')
-    expect(parseE2eRedCases(output)).toEqual(['plugins/task-loop/tests/__probe__/red.test.ts'])
+    expect(parseE2eRedCases(output)).toEqual([
+      'plugins/task-loop/tests/__probe__/red.test.ts',
+    ])
   })
 })
 
@@ -86,10 +107,9 @@ describe('runE2eBaseline（基线跑批）', () => {
   })
 
   it('套件挂死超时包裹：fail-soft 空清单 + 超时 error 留痕（不拖循环入场）', async () => {
-    const r = await runE2eBaseline(
-      () => new Promise<string>(() => {}),
-      { timeoutMs: 20 },
-    )
+    const r = await runE2eBaseline(() => new Promise<string>(() => {}), {
+      timeoutMs: 20,
+    })
     expect(r.redCases).toEqual([])
     expect(r.error).toContain('超时')
   })
@@ -101,9 +121,16 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
   // 耗尽后 EPERM 残留不作为测试失败（临时目录机器级可弃），但清理失败必须留痕不静默吞掉。
   afterAll(() => {
     try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      rmSync(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      })
     } catch (error) {
-      console.warn(`[e2e-baseline] 临时目录清理失败（子进程句柄迟滞残留，可弃）：${dir} — ${String(error)}`)
+      console.warn(
+        `[e2e-baseline] 临时目录清理失败（子进程句柄迟滞残留，可弃）：${dir} — ${String(error)}`,
+      )
     }
   })
 
@@ -111,7 +138,10 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
     const face = createE2eBaselineFace({
       cwd: dir,
       command: process.execPath,
-      args: ['-e', 'process.stdout.write("  ✘  1 [chromium] › e2e/specs/probe.spec.ts:10:5 › t"); process.exitCode = 1'],
+      args: [
+        '-e',
+        'process.stdout.write("  ✘  1 [chromium] › e2e/specs/probe.spec.ts:10:5 › t"); process.exitCode = 1',
+      ],
       shell: false,
     })
     const r = await runE2eBaseline(face.runSuite, { timeoutMs: 30_000 })
@@ -156,7 +186,10 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
       const face = createE2eBaselineFace({
         cwd: d2,
         command: process.execPath,
-        args: ['-e', "process.stdout.write(String(require('fs').existsSync('marker.txt')))"],
+        args: [
+          '-e',
+          "process.stdout.write(String(require('fs').existsSync('marker.txt')))",
+        ],
         shell: false,
         timeoutMs: 30_000,
       })
@@ -182,7 +215,8 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
     const r = await runE2eBaseline(face.runSuite, { timeoutMs: 30_000 })
     expect(r.error).toContain('超时')
     // 等孙进程 pid 落盘（spawn 竞态宽限），随后断言其被整树回收
-    for (let i = 0; i < 50 && !existsSync(innerPidFile); i++) await new Promise((r2) => setTimeout(r2, 100))
+    for (let i = 0; i < 50 && !existsSync(innerPidFile); i++)
+      await new Promise((r2) => setTimeout(r2, 100))
     expect(existsSync(innerPidFile)).toBe(true)
     const innerPid = Number(readFileSync(innerPidFile, 'utf8').trim())
     const alive = (pid: number): boolean => {
@@ -204,9 +238,18 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
 
   it('readHead：真 git 仓库 → HEAD；非 git 目录 → undefined（键不可得）', async () => {
     execFileSync('git', ['init'], { cwd: dir, stdio: 'pipe' })
-    execFileSync('git', ['-C', dir, 'config', 'user.email', 'probe@example.invalid'], { stdio: 'pipe' })
-    execFileSync('git', ['-C', dir, 'config', 'user.name', 'probe'], { stdio: 'pipe' })
-    execFileSync('git', ['-C', dir, 'commit', '--allow-empty', '-m', 'base'], { cwd: dir, stdio: 'pipe' })
+    execFileSync(
+      'git',
+      ['-C', dir, 'config', 'user.email', 'probe@example.invalid'],
+      { stdio: 'pipe' },
+    )
+    execFileSync('git', ['-C', dir, 'config', 'user.name', 'probe'], {
+      stdio: 'pipe',
+    })
+    execFileSync('git', ['-C', dir, 'commit', '--allow-empty', '-m', 'base'], {
+      cwd: dir,
+      stdio: 'pipe',
+    })
     const face = createE2eBaselineFace({ cwd: dir })
     const head = await face.readHead(dir)
     expect(head).toMatch(/^[0-9a-f]{40}$/)
@@ -236,7 +279,11 @@ describe('baselineForHead（disc-2 · HEAD 键控基线缓存）', () => {
 
   it('commit 落地漂移：重算并更新缓存键（简报不再烤死于循环启动时点）', async () => {
     const cache = { commit: 'c1', redCases: ['e2e/specs/old.spec.ts'] }
-    const r = await baselineForHead('c2', cache, async () => 'FAIL e2e/specs/new.spec.ts')
+    const r = await baselineForHead(
+      'c2',
+      cache,
+      async () => 'FAIL e2e/specs/new.spec.ts',
+    )
     expect(r).toEqual({ commit: 'c2', redCases: ['e2e/specs/new.spec.ts'] })
   })
 
@@ -267,7 +314,9 @@ describe('attributionTaskInput（三分流归因卡载荷）', () => {
   const TEMPLATE_AC = `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`
 
   it('test-run 卡 + 三分流指示 + BASELINE_SPEC context', () => {
-    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, {
+      projectId: 'p-1',
+    })
     expect(input).toMatchObject({
       projectKey: 'p-1',
       slug: 'feat-x',
@@ -283,12 +332,16 @@ describe('attributionTaskInput（三分流归因卡载荷）', () => {
   })
 
   it('建卡门 AC：ac_json = 宿主模板判据（非空，<spec> 逐字内插）', () => {
-    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, {
+      projectId: 'p-1',
+    })
     expect(input.acceptanceCriteria).toEqual([TEMPLATE_AC])
   })
 
   it('brief 含结算口径：预期失败 + gate.test=true 语义 + ac_results 对齐判据原文', () => {
-    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: 'p-1' })
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, {
+      projectId: 'p-1',
+    })
     expect(input.brief).toContain('该 spec 预期失败')
     expect(input.brief).toContain('gate.test=true')
     expect(input.brief).toContain('spec 已实际运行并留取证产物')
@@ -305,9 +358,15 @@ describe('归因卡按 brief 结算口径提交 success（建卡门闭环）', (
   })
 
   async function inFlightAttributionCard() {
-    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, { projectId: h.projectKey })
+    const input = attributionTaskInput({ slug: 'feat-x' }, SPEC, {
+      projectId: h.projectKey,
+    })
     const t = await addTask(h.verbDeps, input)
-    await claimTask(h.verbDeps, { projectKey: h.projectKey, sessionId: 'sess-1', source: { slug: 'feat-x' } })
+    await claimTask(h.verbDeps, {
+      projectKey: h.projectKey,
+      sessionId: 'sess-1',
+      source: { slug: 'feat-x' },
+    })
     return t
   }
 
@@ -324,7 +383,8 @@ describe('归因卡按 brief 结算口径提交 success（建卡门闭环）', (
           {
             criterion: `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`,
             met: true,
-            evidence: 'spec 已实际运行，红灯复现 + 证据落 e2e-artifacts/red-run.log',
+            evidence:
+              'spec 已实际运行，红灯复现 + 证据落 e2e-artifacts/red-run.log',
           },
         ],
       }),
@@ -340,7 +400,10 @@ describe('归因卡按 brief 结算口径提交 success（建卡门闭环）', (
         result: 'success',
         summary: '无证据结算',
         acceptanceCriteria: [
-          { criterion: `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`, met: true },
+          {
+            criterion: `执行 ${SPEC} 并给出三类归因结论之一（环境 / 陈旧断言 / 真回归），结论与证据路径写入完成摘要`,
+            met: true,
+          },
         ],
       }),
     ).rejects.toThrow(TestEvidenceRequiredError)
@@ -351,16 +414,28 @@ describe('issueAttributionCard 生成侧标记（loop-phase-gate §2.9——CE-6
   const SOURCE = { slug: 'feat-x' } as const
 
   function tasksStub(over: { markMiss?: boolean; markFace?: boolean } = {}) {
-    const calls: { addTask: number; marks: Array<{ projectKey: string; slug: string; localId: string }> } = { addTask: 0, marks: [] }
+    const calls: {
+      addTask: number
+      marks: Array<{ projectKey: string; slug: string; localId: string }>
+    } = { addTask: 0, marks: [] }
     const tasks = {
       addTask: async () => {
         calls.addTask += 1
-        return { taskId: 't-1', slug: 'feat-x', localId: 'attr-1', reused: false }
+        return {
+          taskId: 't-1',
+          slug: 'feat-x',
+          localId: 'attr-1',
+          reused: false,
+        }
       },
       ...(over.markFace === false
         ? {}
         : {
-            markE2eAttribution: async (input: { projectKey: string; slug: string; localId: string }) => {
+            markE2eAttribution: async (input: {
+              projectKey: string
+              slug: string
+              localId: string
+            }) => {
               if (over.markMiss === true) throw new Error('ERR_TASK_NOT_FOUND')
               calls.marks.push(input)
             },
@@ -374,17 +449,23 @@ describe('issueAttributionCard 生成侧标记（loop-phase-gate §2.9——CE-6
     const { tasks, calls } = tasksStub()
     await issueAttributionCard({ tasks }, SOURCE, 'p-1', 'e2e/specs/a.spec.ts')
     expect(calls.addTask).toBe(1)
-    expect(calls.marks).toEqual([{ projectKey: 'p-1', slug: 'feat-x', localId: 'attr-1' }])
+    expect(calls.marks).toEqual([
+      { projectKey: 'p-1', slug: 'feat-x', localId: 'attr-1' },
+    ])
   })
 
   it('UPDATE 未命中 fail-loud：markE2eAttribution 抛错原样上抛（归因卡无标记等于无豁免）', async () => {
     const { tasks } = tasksStub({ markMiss: true })
-    await expect(issueAttributionCard({ tasks }, SOURCE, 'p-1', 'e2e/specs/a.spec.ts')).rejects.toThrow('ERR_TASK_NOT_FOUND')
+    await expect(
+      issueAttributionCard({ tasks }, SOURCE, 'p-1', 'e2e/specs/a.spec.ts'),
+    ).rejects.toThrow('ERR_TASK_NOT_FOUND')
   })
 
   it('markE2eAttribution 面缺席 fail-loud：直接调用抛 TypeError（tasks 服务面必选——零可选链软化，bug 834d975d）', async () => {
     const { tasks, calls } = tasksStub({ markFace: false })
-    await expect(issueAttributionCard({ tasks }, SOURCE, 'p-1', 'e2e/specs/a.spec.ts')).rejects.toThrow(TypeError)
+    await expect(
+      issueAttributionCard({ tasks }, SOURCE, 'p-1', 'e2e/specs/a.spec.ts'),
+    ).rejects.toThrow(TypeError)
     expect(calls.addTask).toBe(1)
     expect(calls.marks).toHaveLength(0)
   })
@@ -398,7 +479,9 @@ describe('loadPersistedBaseline 豁免补点 debug emit（diag-milestone-coverag
     const cachePath = join(dir, 'corrupt.json')
     writeFileSync(cachePath, '{not-json')
     const diags: Array<{ level: string; event: string; message: string }> = []
-    const result = loadPersistedBaseline(cachePath, 'head-1', (p) => diags.push(p))
+    const result = loadPersistedBaseline(cachePath, 'head-1', (p) =>
+      diags.push(p),
+    )
     expect(result).toBeUndefined()
     expect(diags).toHaveLength(1)
     expect(diags[0]).toMatchObject({ level: 'debug', event: 'e2e-baseline' })
@@ -406,14 +489,18 @@ describe('loadPersistedBaseline 豁免补点 debug emit（diag-milestone-coverag
   })
 
   it('缝缺席（onDiag 未传）→ undefined 零 emit 零抛（debug 免 console 兜底）', () => {
-    expect(loadPersistedBaseline(join(dir, 'absent.json'), 'head-1')).toBeUndefined()
+    expect(
+      loadPersistedBaseline(join(dir, 'absent.json'), 'head-1'),
+    ).toBeUndefined()
   })
 
   it('head 键不匹配（正常 miss 径，非异常）→ undefined 零 emit', () => {
     const cachePath = join(dir, 'ok.json')
     writeFileSync(cachePath, JSON.stringify({ head: 'head-9', redCases: [] }))
     const diags: unknown[] = []
-    expect(loadPersistedBaseline(cachePath, 'head-1', (p) => diags.push(p))).toBeUndefined()
+    expect(
+      loadPersistedBaseline(cachePath, 'head-1', (p) => diags.push(p)),
+    ).toBeUndefined()
     expect(diags).toHaveLength(0)
   })
 })

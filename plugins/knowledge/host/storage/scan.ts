@@ -30,7 +30,10 @@ export function isSafeRelPath(relPath: string): boolean {
 }
 
 /** 域 = 目录路径派生（单一事实源；根文件 → 空域零层） */
-export function deriveDomainPath(relPath: string): { domainPath: string; depth: number } {
+export function deriveDomainPath(relPath: string): {
+  domainPath: string
+  depth: number
+} {
   const segments = relPath.split('/')
   const dirSegments = segments.slice(0, -1)
   return { domainPath: dirSegments.join('/'), depth: dirSegments.length }
@@ -59,17 +62,26 @@ export function scanKnowledgeDir(knowledgeDir: string): ScannedKnowledgeFile[] {
     throw new InvalidKnowledgeDirError(knowledgeDir, cause)
   }
   if (!isDir) {
-    throw new InvalidKnowledgeDirError(knowledgeDir, new Error(`路径存在但非目录：${knowledgeDir}`))
+    throw new InvalidKnowledgeDirError(
+      knowledgeDir,
+      new Error(`路径存在但非目录：${knowledgeDir}`),
+    )
   }
 
   const files: ScannedKnowledgeFile[] = []
   walk(knowledgeDir, [], files)
-  files.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0))
+  files.sort((a, b) =>
+    a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0,
+  )
   return files
 }
 
 /** 深度优先收集（segments = 相对根的目录段栈） */
-function walk(dir: string, segments: readonly string[], out: ScannedKnowledgeFile[]): void {
+function walk(
+  dir: string,
+  segments: readonly string[],
+  out: ScannedKnowledgeFile[],
+): void {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
     if (ent.name.startsWith('.')) continue // dot 文件/目录：脏文件不入候选
     if (ent.isSymbolicLink()) continue // 符号链接不跟随（逃逸防线；junction 同为 reparse 点）
@@ -82,6 +94,12 @@ function walk(dir: string, segments: readonly string[], out: ScannedKnowledgeFil
     if (!isSafeRelPath(relPath)) continue // 防御纵深（walk 产出恒安全）
     const absPath = join(dir, ent.name)
     const { domainPath, depth } = deriveDomainPath(relPath)
-    out.push({ absPath, relPath, domainPath, domainDepth: depth, mtimeMs: statSync(absPath).mtimeMs })
+    out.push({
+      absPath,
+      relPath,
+      domainPath,
+      domainDepth: depth,
+      mtimeMs: statSync(absPath).mtimeMs,
+    })
   }
 }

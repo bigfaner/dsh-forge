@@ -4,12 +4,23 @@
 // createNamespace 同型），走 ui/index.ts apply 期同一解析缝安装路径，钉住 face 解析。
 import { describe, expect, it, afterEach } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { createForgeRpcClient, FORGE_REMOTE_FACE_ANCHOR_KEY, FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY, installForgeRemoteFace, type ForgeRemoteFace } from './rpc.js'
+import {
+  createForgeRpcClient,
+  FORGE_REMOTE_FACE_ANCHOR_KEY,
+  FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+  installForgeRemoteFace,
+  type ForgeRemoteFace,
+} from './rpc.js'
 import { apply } from './index.js'
 import { ForgeProjectsRemote } from '../host/assembly/typert-remotes.js'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
 
-const NAMESPACES = ['forgeProjects', 'forgeFs', 'forgeBugs', 'forgeWorktree'] as const
+const NAMESPACES = [
+  'forgeProjects',
+  'forgeFs',
+  'forgeBugs',
+  'forgeWorktree',
+] as const
 
 /** 官方 ClientRemoteService 手写同型（$mount 异步建 namespace 子 Service） */
 class FakeClientRemote extends Service {
@@ -36,7 +47,10 @@ class FakeClientRemote extends Service {
             configurable: true,
             enumerable: true,
             get() {
-              return async () => ({ ok: true, value: { path: '/', parentPath: null, entries: [] } })
+              return async () => ({
+                ok: true,
+                value: { path: '/', parentPath: null, entries: [] },
+              })
             },
           })
         },
@@ -53,7 +67,10 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
 
   it('remote 服务 + $mount 异步挂 namespace → inject 子 fiber 激活解析缝 → list 走通', async () => {
     const ctx = new Context()
-    const projectsPort = { listProjects: async () => [{ id: 'p1' }], registerProject: async () => ({}) }
+    const projectsPort = {
+      listProjects: async () => [{ id: 'p1' }],
+      registerProject: async () => ({}),
+    }
     // 宿主侧同型：namespace 控制器 Service（host 半真身——本测试只钉 client 解析缝，
     // 用 FakeClientRemote 直挂投影模拟 gateway 遥控面）
     void ForgeProjectsRemote
@@ -63,29 +80,53 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
     const rec = ctx as unknown as Record<string, unknown>
     const reflect = rec['reflect'] as { get?: (key: string) => unknown }
     const readReflect = (key: string): unknown => reflect.get(key)
-    const remote = readReflect('remote') as { $mount?: (c: unknown) => Promise<unknown> }
+    const remote = readReflect('remote') as {
+      $mount?: (c: unknown) => Promise<unknown>
+    }
     expect(typeof remote?.$mount).toBe('function')
-    const mountP = Promise.resolve((remote as { $mount: (c: unknown) => Promise<unknown> }).$mount({}))
-    const injectFn = rec['inject'] as (deps: readonly string[], mixin: (c: unknown) => unknown) => unknown
+    const mountP = Promise.resolve(
+      (remote as { $mount: (c: unknown) => Promise<unknown> }).$mount({}),
+    )
+    const injectFn = rec['inject'] as (
+      deps: readonly string[],
+      mixin: (c: unknown) => unknown,
+    ) => unknown
     // 真机时序同型：inject 先开（$mount 未完成），namespace 服务后到——钉握手时序
     let installed = false
-    injectFn.call(rec, ['remote', ...NAMESPACES.map((ns) => `remote.${ns}`)], (fiberCtx: unknown) => {
-      installForgeRemoteFace(() => {
-        try {
-          const face = (fiberCtx as { remote?: unknown })['remote']
-          if (face === undefined || face === null || typeof face !== 'object') return undefined
-          for (const ns of NAMESPACES) {
-            const value = (face as unknown as Record<string, unknown>)[ns]
-            if (value === undefined || value === null || typeof value !== 'object') return undefined
-          }
-          return face as ForgeRemoteFace
-        } catch {
-          return undefined
-        }
-      }, () => {})
-      installed = true
-      return undefined
-    })
+    injectFn.call(
+      rec,
+      ['remote', ...NAMESPACES.map((ns) => `remote.${ns}`)],
+      (fiberCtx: unknown) => {
+        installForgeRemoteFace(
+          () => {
+            try {
+              const face = (fiberCtx as { remote?: unknown })['remote']
+              if (
+                face === undefined ||
+                face === null ||
+                typeof face !== 'object'
+              )
+                return undefined
+              for (const ns of NAMESPACES) {
+                const value = (face as unknown as Record<string, unknown>)[ns]
+                if (
+                  value === undefined ||
+                  value === null ||
+                  typeof value !== 'object'
+                )
+                  return undefined
+              }
+              return face as ForgeRemoteFace
+            } catch {
+              return undefined
+            }
+          },
+          () => {},
+        )
+        installed = true
+        return undefined
+      },
+    )
     await mountP
     await new Promise((r) => setTimeout(r, 10))
     expect(installed).toBe(true)
@@ -101,7 +142,10 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
     try {
       const mixins: ((fiberCtx: unknown) => unknown)[] = []
       const rec = {
-        reflect: { get: (key: string) => (key === 'remote' ? { $mount: async () => undefined } : undefined) },
+        reflect: {
+          get: (key: string) =>
+            key === 'remote' ? { $mount: async () => undefined } : undefined,
+        },
         inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
           mixins.push(mixin)
           return undefined

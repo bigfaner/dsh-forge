@@ -36,13 +36,15 @@ export const RIGHTBAR_COL = '[data-rightbar-col]'
 /** 官方右栏展开钮（corner ExpandButton——动作 = sidebarRight.toggleExpanded） */
 export const SIDEBAR_RIGHT_EXPAND = '[data-sidebar-right-expand]'
 /** 官方右栏 dockkit 页签条页签 */
-export const DOCKKIT_STRIP_TAB = '[data-rightbar-col] [data-dockkit-strip] [role="tab"]'
+export const DOCKKIT_STRIP_TAB =
+  '[data-rightbar-col] [data-dockkit-strip] [role="tab"]'
 /** 官方右栏 dockkit surface（横条形 dropZones 形态断言锚） */
 export const DOCKKIT_SURFACE = '[data-rightbar-col] [data-dockkit-surface]'
 /** 官方右栏 dockkit 内容挂载面 */
 export const DOCKKIT_CONTENT = '[data-rightbar-col] [data-dockkit-content]'
 /** 官方 strip chrome 收展钮 */
-export const COLLAPSE_RIGHTBAR_BUTTON = '[data-rightbar-col] button[aria-label="收起右侧边栏"]'
+export const COLLAPSE_RIGHTBAR_BUTTON =
+  '[data-rightbar-col] button[aria-label="收起右侧边栏"]'
 /** 官方折叠控件（dsh-client-ui-sidebar toggle.collapse 词条——两态 aria） */
 export const SIDEBAR_COLLAPSE_BUTTON =
   'button[aria-label="收起侧边栏"], button[title="收起侧边栏"]'
@@ -81,11 +83,13 @@ export const SIDEBAR_WORKSPACE_HEADER = '[data-sidebar-workspace-header]'
 /** 官方列表 seat（恒挂载；宽态兼滚动容器 = bindScrollerRef 同节点——B1 直渲区锚） */
 export const SIDEBAR_LIST_AREA = '[data-sidebar-list-area]'
 /** 官方 workspace 树行（role=treeitem——宽态树内容，rail 态整域卸载） */
-export const WORKSPACE_TREE_ITEM = '[data-row-key^="workspace:"][role="treeitem"]'
+export const WORKSPACE_TREE_ITEM =
+  '[data-row-key^="workspace:"][role="treeitem"]'
 /** 官方会话树行（workspace 组内嵌套会话行） */
 export const SESSION_TREE_ROW = '[data-row-key^="session:"]'
 /** 官方会话树行选中态（aria-selected=true——官方选中语义；工作区行无此态） */
-export const SESSION_TREE_ROW_SELECTED = '[data-row-key^="session:"][role="treeitem"][aria-selected="true"]'
+export const SESSION_TREE_ROW_SELECTED =
+  '[data-row-key^="session:"][role="treeitem"][aria-selected="true"]'
 /** 官方 workspace 树域组合锚（role=tree 容器——wide 态树本体；rail 态整域缺席） */
 export const WORKSPACE_TREE = '[data-sidebar-list-area] [role="tree"]'
 /** 官方未分组桶行行键字面（data-row-key="workspace:"——key ''；前缀选择器会误命中，计数/择行排除） */
@@ -95,13 +99,15 @@ export const SIDEBAR_VIEW_OPTIONS_BUTTON = 'button[aria-label="视图选项"]'
 /** 官方列表空态行（零会话全集时渲染——empty.none 语境） */
 export const SIDEBAR_EMPTY_ROW = '[data-row-key="empty"]'
 /** 官方右栏 guide 入口卡（值 = tab kind——'files' = 官方工作区文件入口卡） */
-export const guideEntryOf = (kind: string): string => `[data-sidebar-right-guide-entry="${kind}"]`
+export const guideEntryOf = (kind: string): string =>
+  `[data-sidebar-right-guide-entry="${kind}"]`
 /** 官方文件树 tab body 根（值锚 data-files-root = 会话工作区根绝对路径） */
 export const FILES_BODY = '[data-files-root]'
 /** 官方文件树文件行（li；行钮 = 后代 button——点名经 hasText 文件名过滤，路径值含宿主分隔符不入选） */
 export const FILES_FILE_ROW = 'li[data-files-entry="file"]'
 /** 官方文档预览容器（值 = 选中渲染器 id；地址断言面 data-textpreview-url 同宿主） */
-export const documentPreviewOf = (rendererId: string): string => `[data-document-preview="${rendererId}"]`
+export const documentPreviewOf = (rendererId: string): string =>
+  `[data-document-preview="${rendererId}"]`
 /** 官方文档预览容器（任意渲染器——文档 tab 开出收敛门） */
 export const DOC_PREVIEW_ANY = '[data-document-preview]'
 /** 官方渲染器下拉触发钮（aria=打开方式；候选 >1 才渲染——官方 TextPreview chrome） */
@@ -113,7 +119,8 @@ export const DOC_WRAP_TOOL = '[data-textpreview-tool="wrap"]'
 /** 官方内建 Markdown 正文锚（内建渲染器选中期） */
 export const DOC_BUILTIN_MARKDOWN = '[data-document-markdown]'
 /** 官方内建 Markdown 渲染器 id（MARKDOWN_BODY_ID 镜像——下拉切换断言值） */
-export const DOC_BUILTIN_MARKDOWN_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/markdown'
+export const DOC_BUILTIN_MARKDOWN_ID =
+  '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/markdown'
 
 // ─── 产品锚（插件产品面 data-dswf-* 台账——apps/web 退役后由 plugins/* 客户端束渲染） ───
 
@@ -148,7 +155,8 @@ export const KN_BODY = '[data-dswf-kn-body]'
 export const KN_TREE = '[data-dswf-kn-tree]'
 export const KN_BROWSE = '[data-dswf-kn-browse]'
 /** 域树节点（值 = 域路径） */
-export const domainNodeOf = (domain: string): string => `[data-dswf-domain="${domain}"]`
+export const domainNodeOf = (domain: string): string =>
+  `[data-dswf-domain="${domain}"]`
 /** 知识卡片（值锚 data-dswf-entry；卡片本体类 .dswf-kn-card） */
 export const ENTRY_CARD = '[data-dswf-entry]'
 /** 无结果面清除过滤入口 */
@@ -179,7 +187,8 @@ export const AP_ANY = '.dswf-ap'
 /** 注册表单字段（值 = ws|name|forge|kn|tasks） */
 export const rfField = (field: string): string => `[data-dswf-rf-${field}]`
 /** 注册表单字段级校验提示（值 = 字段名） */
-export const rfIssue = (field: string): string => `[data-dswf-rf-issue="${field}"]`
+export const rfIssue = (field: string): string =>
+  `[data-dswf-rf-issue="${field}"]`
 /** 注册表单浏览改选面（值 = browsing + target） */
 export const rfBrowsing = (target: string): string =>
   `[data-dswf-rf="browsing"][data-dswf-rf-target="${target}"]`
@@ -194,30 +203,42 @@ export const OV_PANEL = '[data-dswf-ov-panel]'
 export const OV_TASK_PANEL = '[data-dswl-ov-panel]'
 /** 概览子 tab（1.13 接管退役面——proposals|features|tasks 三签随接管版整面摘除，恒零命中；
  *  留守仅作负向断言锚） */
-export const ovSubtabOf = (subtab: string): string => `[data-dswf-ov-subtab="${subtab}"]`
+export const ovSubtabOf = (subtab: string): string =>
+  `[data-dswf-ov-subtab="${subtab}"]`
 /** 接管版概览任务行（task-loop 单装版专属锚 dswl-ov-row——值 = taskStatus 八态；行文本 = slug/localId + title + 状态） */
-export const ovRowOf = (status: string): string => `[data-dswl-ov-row="${status}"]`
+export const ovRowOf = (status: string): string =>
+  `[data-dswl-ov-row="${status}"]`
 /** 概览文档行（值 = rel_path——提案/feature 子 tab 共用行语言） */
-export const ovDocRowOf = (docRel: string): string => `[data-dswf-ov-doc="${docRel}"]`
+export const ovDocRowOf = (docRel: string): string =>
+  `[data-dswf-ov-doc="${docRel}"]`
 /** 概览父行（提案/feature 展开钮——值 = 行键） */
 export const OV_PARENT_ANY = '[data-dswf-ov-parent]'
 /** 任务子 tab 三视图切换（值 = list|swim|dag） */
-export const ttViewOf = (view: string): string => `[data-dswf-tt-view="${view}"]`
+export const ttViewOf = (view: string): string =>
+  `[data-dswf-tt-view="${view}"]`
 /** 任务列表行（值 = taskId） */
-export const ttItemOf = (taskId: string): string => `[data-dswf-tt-item="${taskId}"]`
+export const ttItemOf = (taskId: string): string =>
+  `[data-dswf-tt-item="${taskId}"]`
 /** 泳道列（值 = 七态之一） */
-export const ttColOf = (status: string): string => `[data-dswf-tt-col="${status}"]`
+export const ttColOf = (status: string): string =>
+  `[data-dswf-tt-col="${status}"]`
 /** 泳道卡片（值 = taskId） */
-export const ttCardOf = (taskId: string): string => `[data-dswf-tt-card="${taskId}"]`
+export const ttCardOf = (taskId: string): string =>
+  `[data-dswf-tt-card="${taskId}"]`
 /** feature 绑定 pill（值 = featureSlug——任务子 tab taskbar）
  *  4.6 v22 退役：容器 pill 双轨化 → ttContpillOf（kind:slug 复合键）。 */
-export const ttFeatpillOf = (slug: string): string => `[data-dswf-tt-featpill="${slug}"]`
+export const ttFeatpillOf = (slug: string): string =>
+  `[data-dswf-tt-featpill="${slug}"]`
 /** 容器 pill（4.6 v22——值 = `<kind>:<slug>` 复合键：feature 远征点 ∪ 突击提案琥珀点） */
-export const ttContpillOf = (kind: 'feature' | 'proposal', slug: string): string =>
-  `[data-dswf-tt-contpill="${kind}:${slug}"]`
+export const ttContpillOf = (
+  kind: 'feature' | 'proposal',
+  slug: string,
+): string => `[data-dswf-tt-contpill="${kind}:${slug}"]`
 /** 容器菜单行（4.6 v22——data-dswf-tt-mcont 值同容器复合键） */
-export const ttContmenuOf = (kind: 'feature' | 'proposal', slug: string): string =>
-  `[data-dswf-tt-mcont="${kind}:${slug}"]`
+export const ttContmenuOf = (
+  kind: 'feature' | 'proposal',
+  slug: string,
+): string => `[data-dswf-tt-mcont="${kind}:${slug}"]`
 /** 任务详情弹窗（m3.1 D21/D23：可拖动弹窗——ShellHost 常驻树挂载，独立于 dock 概览 tab；role=dialog） */
 export const TD_DRAWER = '[data-dswf-td-drawer]'
 /** 文档 tab 面板（任意） */
@@ -236,11 +257,13 @@ export const MD_MERMAID_FIGURE = '[data-dswf-md-mermaid]'
 /** DOM 增强已渲染原块标记（值 = 已渲染源 hash——增强后原块隐藏态断言面） */
 export const MD_MERMAID_ENHANCED_BLOCK = '[data-dswf-md-mermaid-enhanced]'
 /** 会话头挂接槽（官方动作带——m3.1 D5：产品 pill 卸载断言面；零产品占用者） */
-export const SESSION_HEADER_ACTIONS = '[data-slot="conversation.session.header.actions"]'
+export const SESSION_HEADER_ACTIONS =
+  '[data-slot="conversation.session.header.actions"]'
 /** 派发任务悬浮面板（m3.1 D6——ShellHost 常驻树挂载，对话列内浮层；role=complementary） */
 export const DP_PANEL = '[data-dswf-dp]'
 /** 悬浮面板行（值 = taskId；行集仅 link 源） */
-export const dpRowOf = (taskId: string): string => `[data-dswf-dp-row="${taskId}"]`
+export const dpRowOf = (taskId: string): string =>
+  `[data-dswf-dp-row="${taskId}"]`
 /** 悬浮面板行（任意） */
 export const DP_ROW_ANY = '[data-dswf-dp-row]'
 /** 悬浮面板折叠钮（▁ → ⟡N 角标） */
@@ -248,7 +271,8 @@ export const DP_COLLAPSE = '[data-dswf-dp-collapse]'
 /** 悬浮面板 ⟡N 折叠角标（点击展开） */
 export const DP_BADGE = '[data-dswf-dp-badge]'
 /** 悬浮面板行尾 ⟞（打开 worker 执行子会话；值 = taskId） */
-export const dpSessionOf = (taskId: string): string => `[data-dswf-dp-session="${taskId}"]`
+export const dpSessionOf = (taskId: string): string =>
+  `[data-dswf-dp-session="${taskId}"]`
 /** 悬浮面板行尾 ⟞（任意） */
 export const DP_SESSION_ANY = '[data-dswf-dp-session]'
 /** 悬浮面板头（拖移手柄——拖后停自动锚定） */

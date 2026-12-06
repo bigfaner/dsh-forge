@@ -29,7 +29,8 @@ export const DOM_DOC_ACTIVITY_SELECTORS = {
   /** 可见 dockkit content（非 aria-hidden——官方 TabHost 以 aria-hidden 标非可见 tab） */
   visibleContent: '[data-dockkit-content]:not([aria-hidden="true"])',
   /** 文档体锚（官方 documentpreview + 产品 dockkit 文档 tab body 身份锚） */
-  docBody: '[data-textpreview-url], [data-document-preview], [data-dswf-doc-panel]',
+  docBody:
+    '[data-textpreview-url], [data-document-preview], [data-dswf-doc-panel]',
 } as const
 
 /** 兜底 DOM 窄面（真实 Document 与测试桩同型——不锁 Document 全量形状） */
@@ -42,11 +43,16 @@ export interface DocActivityDom {
  * 读数：文档活动布尔。布局面缺席 = true（降级不收窄）；布局面在场 = 可见
  * content 内文档体锚在场判定。
  */
-export function documentActivityFromDocument(doc: DocActivityDom | undefined): boolean {
+export function documentActivityFromDocument(
+  doc: DocActivityDom | undefined,
+): boolean {
   if (doc === undefined) return true
   try {
-    if (doc.querySelector(DOM_DOC_ACTIVITY_SELECTORS.surface) === null) return true
-    const visible = doc.querySelectorAll(DOM_DOC_ACTIVITY_SELECTORS.visibleContent)
+    if (doc.querySelector(DOM_DOC_ACTIVITY_SELECTORS.surface) === null)
+      return true
+    const visible = doc.querySelectorAll(
+      DOM_DOC_ACTIVITY_SELECTORS.visibleContent,
+    )
     const anchors = doc.querySelectorAll(DOM_DOC_ACTIVITY_SELECTORS.docBody)
     for (let i = 0; i < visible.length; i++) {
       const section = visible[i] as { contains?: (node: unknown) => boolean }
@@ -84,7 +90,9 @@ export interface DocumentActivityTracker {
 }
 
 /** 文档活动 tracker 装配（纯逻辑，无全局依赖）。 */
-export function createDocumentActivityTracker(options: DocumentActivityTrackerOptions): DocumentActivityTracker {
+export function createDocumentActivityTracker(
+  options: DocumentActivityTrackerOptions,
+): DocumentActivityTracker {
   const listeners = new Set<(active: boolean) => void>()
   let disposed = false
   // 首值即拉取时点读数：watch 首拍与初值相同不广播（subscribe 语义 = 仅变化通知；

@@ -12,7 +12,15 @@
 // 交付门边界：本文件的机制断言经注入桩 launcher 单测锁定；真机端到端取证（嵌套 Job
 // 语义真机验证 / --watch 整树退出 / commit charge 无孤儿）归档任务日志（AGENTS.md 2026-10-15）。
 import { spawn, execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -37,7 +45,12 @@ export function setJobTreeDiagSink(sink: ForgeDiagEmitFace | undefined): void {
 
 /** job-tree 诊断发射（event 前缀 job-tree 单点——九站点统一出口） */
 function jobTreeDiag(event: string, message: string, stack?: string): void {
-  emitForgeDiag(jobTreeDiagSink, { level: 'error', event, message, ...(stack !== undefined ? { stack } : {}) })
+  emitForgeDiag(jobTreeDiagSink, {
+    level: 'error',
+    event,
+    message,
+    ...(stack !== undefined ? { stack } : {}),
+  })
 }
 
 /** keeper 轮询周期（candidate 上报时延上界——毫秒） */
@@ -252,7 +265,10 @@ let assemblyPromise: Promise<KeeperAssembly> | undefined
 export type CompileSpawner = typeof spawn
 
 export function ensureKeeperAssembly(
-  deps: { readonly spawnCompile?: CompileSpawner; readonly forceCompile?: boolean } = {},
+  deps: {
+    readonly spawnCompile?: CompileSpawner
+    readonly forceCompile?: boolean
+  } = {},
 ): Promise<KeeperAssembly> {
   const spawnCompile = deps.spawnCompile ?? spawn
   assemblyPromise ??= (async (): Promise<KeeperAssembly> => {
@@ -260,7 +276,8 @@ export function ensureKeeperAssembly(
     mkdirSync(dir, { recursive: true })
     const assemblyPath = join(dir, `jobtree-native-v${JOB_TREE_VERSION}.dll`)
     const scriptPath = join(dir, `jobtree-keeper-v${JOB_TREE_VERSION}.ps1`)
-    if (!existsSync(scriptPath)) writeFileSync(scriptPath, '\uFEFF' + KEEPER_PS, 'utf8') // BOM——PS 5.1 无 BOM 按 ANSI 读，中文注释乱码破坏解析
+    if (!existsSync(scriptPath))
+      writeFileSync(scriptPath, '\uFEFF' + KEEPER_PS, 'utf8') // BOM——PS 5.1 无 BOM 按 ANSI 读，中文注释乱码破坏解析
     if (!existsSync(assemblyPath) || deps.forceCompile === true) {
       const csPath = join(dir, `jobtree-native-v${JOB_TREE_VERSION}.cs`)
       writeFileSync(csPath, KEEPER_CS, 'utf8')
@@ -280,7 +297,11 @@ export function ensureKeeperAssembly(
         // 当 candidate 收编（修复声称保护却未登记的出生路径缺口）
         noteHostOwnedChild(child)
         child.once('error', reject)
-        child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`keeper 原生绑定编译失败（exit ${code}）`))))
+        child.once('exit', (code) =>
+          code === 0
+            ? resolve()
+            : reject(new Error(`keeper 原生绑定编译失败（exit ${code}）`)),
+        )
       })
     }
     return { assemblyPath, scriptPath }
@@ -346,7 +367,13 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
   private readonly hostPid: number
   private enabled: boolean
 
-  constructor(deps: { readonly keeperAssembly?: Promise<KeeperAssembly> }, launcher: KeeperLauncher, hostPid: number, enabled: boolean, queueBaseDir: string) {
+  constructor(
+    deps: { readonly keeperAssembly?: Promise<KeeperAssembly> },
+    launcher: KeeperLauncher,
+    hostPid: number,
+    enabled: boolean,
+    queueBaseDir: string,
+  ) {
     this.launcher = launcher
     this.hostPid = hostPid
     this.enabled = enabled
@@ -355,7 +382,9 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
     // （会话级瞬态运行时域），缺省 env 覆写，最终缺省保留 Temp（插件便携缺省）。
     this.queueDir = join(queueBaseDir, `queue-${randomUUID()}`)
     activeGuards.add(this.record) // 仲裁登记入构造器——spawn 即在世（工厂零后置窗口）
-    this.whenReady = enabled ? this.bootstrap(deps.keeperAssembly ?? ensureKeeperAssembly()) : Promise.resolve()
+    this.whenReady = enabled
+      ? this.bootstrap(deps.keeperAssembly ?? ensureKeeperAssembly())
+      : Promise.resolve()
   }
 
   private queueDirReady = false
@@ -368,7 +397,11 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       this.queueDirReady = true
       return true
     } catch (err) {
-      jobTreeDiag('job-tree-queue', `指令队列目录创建失败——守卫禁用：${String(err)}`, err instanceof Error ? err.stack : undefined)
+      jobTreeDiag(
+        'job-tree-queue',
+        `指令队列目录创建失败——守卫禁用：${String(err)}`,
+        err instanceof Error ? err.stack : undefined,
+      )
       this.enabled = false
       return false
     }
@@ -381,13 +414,22 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       const initial = [...this.exclusions]
       for (const record of activeGuards) {
         if (record.guard === this) continue
-        if (record.guard.keeperPid !== undefined) initial.push(record.guard.keeperPid)
-        if (record.guard.keeperSpawnPid !== undefined) initial.push(record.guard.keeperSpawnPid)
+        if (record.guard.keeperPid !== undefined)
+          initial.push(record.guard.keeperPid)
+        if (record.guard.keeperSpawnPid !== undefined)
+          initial.push(record.guard.keeperSpawnPid)
       }
       const { assemblyPath, scriptPath } = await assembly
       if (this.done) return
       if (!this.ensureQueueDir()) return
-      const raw = this.launcher({ hostPid: this.hostPid, pollMs: KEEPER_POLL_MS, exclusions: initial, assemblyPath, scriptPath, queueDir: this.queueDir })
+      const raw = this.launcher({
+        hostPid: this.hostPid,
+        pollMs: KEEPER_POLL_MS,
+        exclusions: initial,
+        assemblyPath,
+        scriptPath,
+        queueDir: this.queueDir,
+      })
       this.keeper = raw
       // spawn 即仲裁登记（互认竞态窗口消解）：keeper pid 已知即先报者定为本守卫，
       // 他守卫立即获 exclude——旧 keeper 300ms 轮询先上报也只是触发 host 侧 exclude
@@ -400,7 +442,8 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       }
       // keeper 未就绪先亡（PowerShell 缺席/脚本异常）——守卫转禁用态（fail-soft，不再等 ready）
       void raw.exited.then(() => {
-        if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on') jobTreeDiag('job-tree-debug', 'keeper exited before reclaim')
+        if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on')
+          jobTreeDiag('job-tree-debug', 'keeper exited before reclaim')
         // Root cause: reclaim() 为 guard 复位先清 keeperPid——以 keeperPid===undefined 判
         // 「未就绪先亡」会把正常回收后的 keeper 退出误诊为禁用；就绪与否独立记账。
         if (!this.keeperReady) {
@@ -412,19 +455,33 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       })
       const onLine = (line: string): void => this.onKeeperLine(line)
       raw.stdout.on('data', (chunk: Buffer | string) => {
-        if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on') jobTreeDiag('job-tree-debug', `[keeper-out] ${String(chunk).trim()}`)
+        if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on')
+          jobTreeDiag('job-tree-debug', `[keeper-out] ${String(chunk).trim()}`)
         for (const line of String(chunk).split('\n')) {
           const clean = line.replace(/\r$/, '').trim() // CRLF 剥离——[Console]::Out 行尾 \r 破坏锚定匹配
           if (clean !== '') onLine(clean)
         }
       })
       if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on') {
-        jobTreeDiag('job-tree-debug', `keeper spawned pid=${raw.pid} queue=${this.queueDir}`)
-        const err = (raw as unknown as { stderr?: { on(ev: string, cb: (c: unknown) => void): void } }).stderr
-        err?.on('data', (c) => jobTreeDiag('job-tree-debug', `[keeper-err] ${String(c).trim()}`))
+        jobTreeDiag(
+          'job-tree-debug',
+          `keeper spawned pid=${raw.pid} queue=${this.queueDir}`,
+        )
+        const err = (
+          raw as unknown as {
+            stderr?: { on(ev: string, cb: (c: unknown) => void): void }
+          }
+        ).stderr
+        err?.on('data', (c) =>
+          jobTreeDiag('job-tree-debug', `[keeper-err] ${String(c).trim()}`),
+        )
       }
     } catch (err) {
-      jobTreeDiag('job-tree-keeper', `keeper 装配失败——守卫禁用：${String(err)}`, err instanceof Error ? err.stack : undefined)
+      jobTreeDiag(
+        'job-tree-keeper',
+        `keeper 装配失败——守卫禁用：${String(err)}`,
+        err instanceof Error ? err.stack : undefined,
+      )
       this.enabled = false // fail-soft 禁用态——worker 正常路径不受守卫装配故障牵连
       this.done = true
     }
@@ -481,12 +538,19 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
     try {
       writeFileSync(join(this.queueDir, `${name}.part`), line + '\n', 'utf8')
       rmSync(join(this.queueDir, `${name}.cmd`), { force: true })
-      renameSync(join(this.queueDir, `${name}.part`), join(this.queueDir, `${name}.cmd`))
+      renameSync(
+        join(this.queueDir, `${name}.part`),
+        join(this.queueDir, `${name}.cmd`),
+      )
     } catch (err) {
       // 队列写失败 = 指令不可达（禁用态化）——worker 正常路径不受牵连。
       // queueDirReady 同步失效：目录可能被外部清理（Temp 清理器），后续 terminate 兜底径
       // 经 ensureQueueDir 重建目录自愈；非 terminate 指令已被入口 enabled 门拦截。
-      jobTreeDiag('job-tree-queue', `指令队列写失败——指令不可达，守卫禁用：${String(err)}`, err instanceof Error ? err.stack : undefined)
+      jobTreeDiag(
+        'job-tree-queue',
+        `指令队列写失败——指令不可达，守卫禁用：${String(err)}`,
+        err instanceof Error ? err.stack : undefined,
+      )
       this.queueDirReady = false
       this.enabled = false
     }
@@ -513,11 +577,19 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
     const queueDir = this.queueDir
     this.send('terminate')
     this.reclaimPromise = (async () => {
-      await Promise.race([exited, new Promise<void>((resolve) => setTimeout(resolve, RECLAIM_GRACE_MS))])
+      await Promise.race([
+        exited,
+        new Promise<void>((resolve) => setTimeout(resolve, RECLAIM_GRACE_MS)),
+      ])
       if (keeperPid !== undefined) {
         // 宽限未退兜底：taskkill 整树杀 keeper（keeper 自归属 Job——其子进程一并随树清理）
         await new Promise<void>((resolve) => {
-          const taskkill = execFile('taskkill', ['/PID', String(keeperPid), '/T', '/F'], { windowsHide: true }, () => resolve())
+          const taskkill = execFile(
+            'taskkill',
+            ['/PID', String(keeperPid), '/T', '/F'],
+            { windowsHide: true },
+            () => resolve(),
+          )
           noteHostOwnedChild(taskkill) // 宿主自有子进程——在世 keeper 不得收编回收工具本身
         })
       }
@@ -535,7 +607,14 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
 // ─────────────────────────── 工厂 ───────────────────────────
 
 /** 真 keeper 启动器（PowerShell 协议进程——windowsHide 零窗口；指令通道 = 文件队列） */
-const pwshKeeperLauncher: KeeperLauncher = ({ hostPid, pollMs, exclusions, assemblyPath, scriptPath, queueDir }) => {
+const pwshKeeperLauncher: KeeperLauncher = ({
+  hostPid,
+  pollMs,
+  exclusions,
+  assemblyPath,
+  scriptPath,
+  queueDir,
+}) => {
   const child: ChildProcess = spawn(
     resolvePowerShell(),
     [
@@ -552,11 +631,18 @@ const pwshKeeperLauncher: KeeperLauncher = ({ hostPid, pollMs, exclusions, assem
       assemblyPath,
       queueDir,
     ],
-    { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] } satisfies SpawnOptions,
+    {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    } satisfies SpawnOptions,
   )
   const exited = new Promise<void>((resolve) => {
     child.once('exit', (code) => {
-      if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on') jobTreeDiag('job-tree-debug', `[keeper-exit] pid=${child.pid} code=${code}`)
+      if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on')
+        jobTreeDiag(
+          'job-tree-debug',
+          `[keeper-exit] pid=${child.pid} code=${code}`,
+        )
       resolve()
     })
     child.once('error', () => resolve())
@@ -573,7 +659,9 @@ const pwshKeeperLauncher: KeeperLauncher = ({ hostPid, pollMs, exclusions, assem
  * worker 进程树守卫工厂（per-worker 会话一把）。装配失败（非 win32 / PowerShell 缺席 /
  * 原生绑定编译失败）= 禁用态 fail-soft——全 no-op 不抛，worker 正常路径零牵连。
  */
-export function createWorkerTreeGuard(deps: WorkerTreeGuardDeps = {}): WorkerTreeGuard {
+export function createWorkerTreeGuard(
+  deps: WorkerTreeGuardDeps = {},
+): WorkerTreeGuard {
   const platform = deps.platform ?? process.platform
   const hostPid = deps.hostPid ?? process.pid
   const launcher = deps.keeperLauncher ?? pwshKeeperLauncher
@@ -581,7 +669,13 @@ export function createWorkerTreeGuard(deps: WorkerTreeGuardDeps = {}): WorkerTre
   if (platform !== 'win32' || envOff) return noopWorkerTreeGuard()
   const queueBaseDir = resolveQueueBaseDir(deps)
   sweepStaleQueueDirs(queueBaseDir) // 断电遗留清扫（迁出 Temp 后 OS 兜底消失——自补清理语义）
-  const guard = new WorkerTreeGuardImpl({ keeperAssembly: deps.keeperAssembly }, launcher, hostPid, true, queueBaseDir)
+  const guard = new WorkerTreeGuardImpl(
+    { keeperAssembly: deps.keeperAssembly },
+    launcher,
+    hostPid,
+    true,
+    queueBaseDir,
+  )
   const record: GuardRecord = { guard }
   activeGuards.add(record)
   const originalReclaim = guard.reclaim.bind(guard)
@@ -635,7 +729,8 @@ function sweepStaleQueueDirs(base: string): void {
       if (!entry.startsWith('queue-')) continue // 非队列命名空间不碰（数据集中目录内的他者）
       const dir = join(base, entry)
       try {
-        if (statSync(dir).mtimeMs < cutoff) rmSync(dir, { recursive: true, force: true })
+        if (statSync(dir).mtimeMs < cutoff)
+          rmSync(dir, { recursive: true, force: true })
       } catch {
         // 单目录判定/删除失败不影响其余与守卫装配
       }

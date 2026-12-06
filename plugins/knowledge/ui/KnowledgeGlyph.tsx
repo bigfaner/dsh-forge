@@ -15,6 +15,14 @@ export interface ForgeKnowledgeGlyphProps {
 }
 
 /** 知识库面板行字形（官方 PanelRow 内嵌——行本体零自绘） */
-export function ForgeKnowledgeGlyph({ size, active }: ForgeKnowledgeGlyphProps): ReactNode {
-  return <IconDeliverDocRegular size={size ?? 16} data-active={active ? '' : undefined} />
+export function ForgeKnowledgeGlyph({
+  size,
+  active,
+}: ForgeKnowledgeGlyphProps): ReactNode {
+  return (
+    <IconDeliverDocRegular
+      size={size ?? 16}
+      data-active={active ? '' : undefined}
+    />
+  )
 }

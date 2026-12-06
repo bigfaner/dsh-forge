@@ -16,7 +16,11 @@ export {
   type DshHomePathService,
   type KnowledgeStorageConfig,
 } from './paths.js'
-export { ensureKnowledgeDbDir, KNOWLEDGE_DB_DIR_MODE, openKnowledgeDatabase } from './open.js'
+export {
+  ensureKnowledgeDbDir,
+  KNOWLEDGE_DB_DIR_MODE,
+  openKnowledgeDatabase,
+} from './open.js'
 export {
   canonicalWsPath,
   createKnowledgeRegistry,
@@ -32,7 +36,11 @@ export {
   withImmediateTransaction,
   type SingleFlightMutex,
 } from './concurrency.js'
-export { startSelfHostedStorage, type SelfHostedStorage, type StartSelfHostedStorageOptions } from './start.js'
+export {
+  startSelfHostedStorage,
+  type SelfHostedStorage,
+  type StartSelfHostedStorageOptions,
+} from './start.js'
 export {
   runSeedMigration,
   type SeedMigrationOptions,

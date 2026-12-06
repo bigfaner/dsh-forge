@@ -8,7 +8,10 @@
 // （本件含 4.3 增态：error 兜底通用错误条）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { DerivedTaskStoreRow, type DerivedTaskStorePhase } from './derived-store-row.js'
+import {
+  DerivedTaskStoreRow,
+  type DerivedTaskStorePhase,
+} from './derived-store-row.js'
 
 /** mock 载荷（4.3 装配形——RPC DeriveTaskStoreDirResult.dir / SuspectedMoveError.data 直喂 props） */
 const DERIVED_DIR = 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4'
@@ -22,7 +25,8 @@ const MOVE_DATA = {
   guidance: MOVE_GUIDANCE,
 }
 
-const render = (phase: DerivedTaskStorePhase): string => renderToStaticMarkup(<DerivedTaskStoreRow phase={phase} />)
+const render = (phase: DerivedTaskStorePhase): string =>
+  renderToStaticMarkup(<DerivedTaskStoreRow phase={phase} />)
 
 describe('AC-2 加载中态（骨架占位——RPC 在途）', () => {
   const markup = render({ state: 'loading' })
@@ -86,13 +90,18 @@ describe('AC-2 疑似移动错误态（ERR_SUSPECTED_MOVE → 错误条 + 手工
 })
 
 describe('未映射失败兜底（4.3 接线增态：error → 通用错误条——永无裸 code 泄漏）', () => {
-  const markup = render({ state: 'error', message: 'bridge 服务缺席（forge:projects 通道未注册）' })
+  const markup = render({
+    state: 'error',
+    message: 'bridge 服务缺席（forge:projects 通道未注册）',
+  })
 
   it('通用错误条形制（ErrorBar：role=alert + 域锚 + 前缀语）', () => {
     expect(markup).toContain('data-dswf-dsr="error"')
     expect(markup).toContain('role="alert"')
     expect(markup).toContain('data-dswf-dsr-error')
-    expect(markup).toContain('运行时产物目录路径获取失败：bridge 服务缺席（forge:projects 通道未注册）')
+    expect(markup).toContain(
+      '运行时产物目录路径获取失败：bridge 服务缺席（forge:projects 通道未注册）',
+    )
   })
 
   it('兜底态不呈现路径值/骨架/指引（相位互斥）；非阻断位——无重试钮', () => {
@@ -105,14 +114,24 @@ describe('未映射失败兜底（4.3 接线增态：error → 通用错误条�
 
 describe('AC-3 props 驱动（三态全由 phase 注入——组件无本地推导）', () => {
   it('行标签三态恒在场（任务清单行上下文沿 RegisterForm 既有文案）', () => {
-    expect(render({ state: 'loading' })).toContain('项目运行时产物目录（自动派生 · 无需填写）')
-    expect(render({ state: 'ready', dir: DERIVED_DIR })).toContain('项目运行时产物目录（自动派生 · 无需填写）')
-    expect(render({ state: 'suspected-move', data: MOVE_DATA })).toContain('项目运行时产物目录（自动派生 · 无需填写）')
+    expect(render({ state: 'loading' })).toContain(
+      '项目运行时产物目录（自动派生 · 无需填写）',
+    )
+    expect(render({ state: 'ready', dir: DERIVED_DIR })).toContain(
+      '项目运行时产物目录（自动派生 · 无需填写）',
+    )
+    expect(render({ state: 'suspected-move', data: MOVE_DATA })).toContain(
+      '项目运行时产物目录（自动派生 · 无需填写）',
+    )
   })
 
   it('三态互斥呈现（容器相位锚各态独占）', () => {
     expect(render({ state: 'loading' })).not.toContain('data-dswf-dsr-dir')
-    expect(render({ state: 'ready', dir: DERIVED_DIR })).not.toContain('data-dswf-dsr-skeleton')
-    expect(render({ state: 'ready', dir: DERIVED_DIR })).not.toContain('role="alert"')
+    expect(render({ state: 'ready', dir: DERIVED_DIR })).not.toContain(
+      'data-dswf-dsr-skeleton',
+    )
+    expect(render({ state: 'ready', dir: DERIVED_DIR })).not.toContain(
+      'role="alert"',
+    )
   })
 })

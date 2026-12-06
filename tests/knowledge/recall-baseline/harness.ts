@@ -30,12 +30,16 @@ const mounts: BaselineMount[] = []
 /** 临时装配：复制仓内固定语料快照（corpus/.knowledge——活 .knowledge 会随知识系统
  * 写入漂移：确认状态/新增条目使固定题集失配——快照锚定收编时点，题集/快照同仓同批演进）→
  * 自持库 + 注册行 + rebuild + 服务面 */
-export async function mountRealCorpus(sessionId = 'recall-baseline'): Promise<BaselineMount> {
+export async function mountRealCorpus(
+  sessionId = 'recall-baseline',
+): Promise<BaselineMount> {
   const root = mkdtempSync(join(tmpdir(), 'knowledge-recall-baseline-'))
   const wsDir = join(root, 'ws')
   const knowledgeDir = join(wsDir, '.knowledge')
   mkdirSync(wsDir, { recursive: true })
-  cpSync(join(baselineDir, 'corpus', '.knowledge'), knowledgeDir, { recursive: true })
+  cpSync(join(baselineDir, 'corpus', '.knowledge'), knowledgeDir, {
+    recursive: true,
+  })
 
   const projectId = 'p-recall-baseline'
   const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
@@ -55,7 +59,12 @@ export async function mountRealCorpus(sessionId = 'recall-baseline'): Promise<Ba
     indexed: report.indexed,
     close: () => {
       db.close()
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     },
   }
   mounts.push(mount)

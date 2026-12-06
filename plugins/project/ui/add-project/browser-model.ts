@@ -19,17 +19,26 @@ export function initialBrowserState(startDir?: string): BrowserState {
 }
 
 /** 导航（双击进入 / 面包屑跳转 / 上一级共用）：cwd 即时切换 + 选中清零（新目录重选） */
-export function navigateTo(state: BrowserState, dirPath?: string): BrowserState {
+export function navigateTo(
+  state: BrowserState,
+  dirPath?: string,
+): BrowserState {
   return { cwd: dirPath ?? null, selected: null }
 }
 
 /** 列举成功落位：cwd 对账 host canonical path（listing.path，不信输入原样）+ 选中清零 */
-export function applyListing(state: BrowserState, listing: DirListing): BrowserState {
+export function applyListing(
+  state: BrowserState,
+  listing: DirListing,
+): BrowserState {
   return { cwd: listing.path, selected: null }
 }
 
 /** 单击选中（唯一——后选替换先选） */
-export function selectEntry(state: BrowserState, dirPath: string): BrowserState {
+export function selectEntry(
+  state: BrowserState,
+  dirPath: string,
+): BrowserState {
   return { ...state, selected: dirPath }
 }
 
@@ -102,7 +111,9 @@ export function crumbSegments(path: string): CrumbSegment[] {
  * 含 archived：core ① 预检 = registry.list() 按 canonical path 匹配（无 archived 维），
  * 归档项目的目录再次注册同样走挂接——标记语义与实际执行链一致。
  */
-export function registeredPathsOf(projects: readonly ProjectSummary[]): ReadonlySet<string> {
+export function registeredPathsOf(
+  projects: readonly ProjectSummary[],
+): ReadonlySet<string> {
   return new Set(projects.map((project) => project.wsPath))
 }
 
@@ -115,6 +126,9 @@ export interface BrowserSelection {
 }
 
 /** 选中目录 + 标记命中 → 确认载荷 */
-export function selectionOf(dirPath: string, registeredPaths: ReadonlySet<string>): BrowserSelection {
+export function selectionOf(
+  dirPath: string,
+  registeredPaths: ReadonlySet<string>,
+): BrowserSelection {
   return { path: dirPath, registered: registeredPaths.has(dirPath) }
 }

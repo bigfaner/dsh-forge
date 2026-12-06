@@ -15,7 +15,10 @@ export class InvalidKnowledgeDirError extends Error {
   readonly data: KnowledgeErrorData
 
   constructor(data: KnowledgeErrorData, cause?: unknown) {
-    super(`知识目录不可达或非法：${String(data.knowledgeDir ?? '')}`, cause === undefined ? undefined : { cause })
+    super(
+      `知识目录不可达或非法：${String(data.knowledgeDir ?? '')}`,
+      cause === undefined ? undefined : { cause },
+    )
     this.name = 'InvalidKnowledgeDirError'
     this.data = data
   }
@@ -26,8 +29,14 @@ export class EntryNotFoundError extends Error {
   readonly code = 'ERR_ENTRY_NOT_FOUND' as const
   readonly data: KnowledgeErrorData
 
-  constructor(data: KnowledgeErrorData & { entryId?: number | string }, cause?: unknown) {
-    super(`知识条目未命中：projectId=${String(data.projectId ?? '')} entryId=${String(data.entryId ?? '')}`, cause === undefined ? undefined : { cause })
+  constructor(
+    data: KnowledgeErrorData & { entryId?: number | string },
+    cause?: unknown,
+  ) {
+    super(
+      `知识条目未命中：projectId=${String(data.projectId ?? '')} entryId=${String(data.entryId ?? '')}`,
+      cause === undefined ? undefined : { cause },
+    )
     this.name = 'EntryNotFoundError'
     this.data = data
   }
@@ -39,7 +48,10 @@ export class IndexStaleError extends Error {
   readonly data: KnowledgeErrorData
 
   constructor(data: KnowledgeErrorData, cause?: unknown) {
-    super(`知识索引缺失或过期且重建未恢复：${String(data.reason ?? data.projectId ?? '')}`, cause === undefined ? undefined : { cause })
+    super(
+      `知识索引缺失或过期且重建未恢复：${String(data.reason ?? data.projectId ?? '')}`,
+      cause === undefined ? undefined : { cause },
+    )
     this.name = 'IndexStaleError'
     this.data = data
   }

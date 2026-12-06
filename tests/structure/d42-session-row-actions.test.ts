@@ -12,13 +12,22 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
-const PRODUCT_SRC_ROOTS = ['plugins/project/ui', 'plugins/knowledge/ui', 'plugins/task-loop/ui'] as const // src 扫描根随壳退役（host-and-packages-retirement 1.7）
+const PRODUCT_SRC_ROOTS = [
+  'plugins/project/ui',
+  'plugins/knowledge/ui',
+  'plugins/task-loop/ui',
+] as const // src 扫描根随壳退役（host-and-packages-retirement 1.7）
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
     if (statSync(p).isDirectory()) yield* walk(p)
-    else if (/\.(ts|tsx|css)$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx')) yield p
+    else if (
+      /\.(ts|tsx|css)$/.test(name) &&
+      !name.endsWith('.test.ts') &&
+      !name.endsWith('.test.tsx')
+    )
+      yield p
   }
 }
 
@@ -30,14 +39,20 @@ describe('D42/D45 会话行机械面退役 pin（官方 WorkspaceBrowser 直渲�
     const offenders: string[] = []
     for (const p of productSources()) {
       const src = readFileSync(p, 'utf8')
-      if (/\.dswf-sidebar-session/.test(src)) offenders.push(p.slice(ROOT.length + 1).replaceAll('\\', '/'))
+      if (/\.dswf-sidebar-session/.test(src))
+        offenders.push(p.slice(ROOT.length + 1).replaceAll('\\', '/'))
     }
-    expect(offenders, `会话行机械面残留（官方 ui-sidebar 直渲后零产品复刻面）: ${offenders.join(', ')}`).toEqual([])
+    expect(
+      offenders,
+      `会话行机械面残留（官方 ui-sidebar 直渲后零产品复刻面）: ${offenders.join(', ')}`,
+    ).toEqual([])
   })
 
   it('ui/sidebar/ 目录退役（面板本体 + sidebar.css 零在场——目录结构 pin = web-shell.test 同源断言面）', () => {
-    expect(statSync(join(ROOT, 'plugins/project/ui/sidebar'), { throwIfNoEntry: false })?.isDirectory() ?? false).toBe(false)
+    expect(
+      statSync(join(ROOT, 'plugins/project/ui/sidebar'), {
+        throwIfNoEntry: false,
+      })?.isDirectory() ?? false,
+    ).toBe(false)
   })
-
-
 })

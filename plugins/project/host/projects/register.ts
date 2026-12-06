@@ -5,13 +5,30 @@
 // （只回滚 registry——挂接/既有实体永不补偿）。
 // 不变量承袭：R4 双行同事务（DAO 单方法）；R1 撞键判据错误码级指 project_workspaces.ws_path
 // （SQLITE_CONSTRAINT_UNIQUE + 表名模板），撞键 → 重入步骤 1 自愈一次。
-import { canonicalizePath, classifyRegistrationCollision, projectKeyOf, type RegistrationCollision } from '@dsh-forge/lib-path'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import {
+  canonicalizePath,
+  classifyRegistrationCollision,
+  projectKeyOf,
+  type RegistrationCollision,
+} from '@dsh-forge/lib-path'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
-import { CompensationError, ProjectWriteError, SuspectedMoveError, WorkspaceCreateError, diag } from './errors.js'
-import type { ProjectRegistryPort, RegistryEntryMutable } from './registry-adapter.js'
+import {
+  CompensationError,
+  ProjectWriteError,
+  SuspectedMoveError,
+  WorkspaceCreateError,
+  diag,
+} from './errors.js'
+import type {
+  ProjectRegistryPort,
+  RegistryEntryMutable,
+} from './registry-adapter.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
@@ -23,7 +40,10 @@ export interface RegisterDeps {
   /** tasksHome（三态分类器消费目录；缺席 = 跳过碰撞复检——降级面） */
   readonly tasksHome?: string
   /** 三态分类器注入缝（缺省 = lib-path 单源；测试注入桩） */
-  readonly classifyCollision?: (tasksHome: string, wsPath: string) => RegistrationCollision
+  readonly classifyCollision?: (
+    tasksHome: string,
+    wsPath: string,
+  ) => RegistrationCollision
   /** 关系表名模板（R1 错误码级判据的表名锚——撞键 message 含 `${workspacesTable}.ws_path`） */
   readonly workspacesTable: string
   readonly newId?: () => string
@@ -44,7 +64,10 @@ interface SqliteConstraintError {
  * R1：UNIQUE 撞键判据错误码级指 project_workspaces.ws_path——
  * SQLITE_CONSTRAINT_UNIQUE 且 message 含关系表模板名（"UNIQUE constraint failed: project_workspaces.ws_path"）。
  */
-export function isWsPathUniqueCollision(cause: unknown, workspacesTable: string): boolean {
+export function isWsPathUniqueCollision(
+  cause: unknown,
+  workspacesTable: string,
+): boolean {
   const err = cause as SqliteConstraintError | null
   return (
     typeof err === 'object' &&
@@ -57,7 +80,8 @@ export function isWsPathUniqueCollision(cause: unknown, workspacesTable: string)
 
 /** forge_dir 仓外推导（路径关系自动推导——forgeDir 不在 workspaceDir 前缀链内 = external）。 */
 function deriveForgeDirExternal(forgeDir: string, wsPath: string): boolean {
-  const norm = (p: string): string => p.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
+  const norm = (p: string): string =>
+    p.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
   const f = norm(forgeDir)
   const w = norm(wsPath)
   return !(f === w || f.startsWith(`${w}\\`))
@@ -82,7 +106,8 @@ export class ProjectsRegisterService {
     // 步 2：碰撞复检（tasksHome 三态分类器）——suspected-move/present 未确认拒绝零副作用
     const tasksHome = this.#deps.tasksHome
     if (tasksHome !== undefined) {
-      const classify = this.#deps.classifyCollision ?? classifyRegistrationCollision
+      const classify =
+        this.#deps.classifyCollision ?? classifyRegistrationCollision
       const collision = classify(tasksHome, wsPath)
       if (collision.state !== 'normal') {
         diag(this.#deps.onDiag, {
@@ -101,7 +126,10 @@ export class ProjectsRegisterService {
     try {
       entry = await registry.create(wsPath, title)
     } catch (cause) {
-      throw new WorkspaceCreateError(`registry.create 失败（注册中止，dsh 侧零副作用）：${String(cause)}`, { cause: String(cause), wsPath })
+      throw new WorkspaceCreateError(
+        `registry.create 失败（注册中止，dsh 侧零副作用）：${String(cause)}`,
+        { cause: String(cause), wsPath },
+      )
     }
     const createdNow = !before.has(entry.workspaceId)
 
@@ -158,18 +186,32 @@ export class ProjectsRegisterService {
           })
         }
       }
-      throw new ProjectWriteError(`项目双表写失败（补偿${createdNow ? '已执行' : '不适用——挂接既有实体'}）：${String(cause)}`, {
-        compensated: createdNow ? { workspaceId: entry.workspaceId, reason: String(cause) } : undefined,
-      })
+      throw new ProjectWriteError(
+        `项目双表写失败（补偿${createdNow ? '已执行' : '不适用——挂接既有实体'}）：${String(cause)}`,
+        {
+          compensated: createdNow
+            ? { workspaceId: entry.workspaceId, reason: String(cause) }
+            : undefined,
+        },
+      )
     }
 
     // 标题对齐（fail-soft）+ onRegistered（fail-soft）
     await this.alignTitle(entry, title, id, wsPath)
-    const result: RegisterResult = { projectId: id, workspaceId: entry.workspaceId, attachedToExisting: false }
+    const result: RegisterResult = {
+      projectId: id,
+      workspaceId: entry.workspaceId,
+      attachedToExisting: false,
+    }
     try {
       this.#deps.onRegistered?.(result)
     } catch (cause) {
-      diag(this.#deps.onDiag, { level: 'warn', event: 'project-register-callback', message: `onRegistered 回调失败（fail-soft）：${String(cause)}`, projectId: id })
+      diag(this.#deps.onDiag, {
+        level: 'warn',
+        event: 'project-register-callback',
+        message: `onRegistered 回调失败（fail-soft）：${String(cause)}`,
+        projectId: id,
+      })
     }
     return result
   }
@@ -179,7 +221,10 @@ export class ProjectsRegisterService {
    * workspace_id 悬空 → resolveByPath 找回 relink / 找不回 recreate 幂等重建（单向修应用侧引用）。
    * 非 main 行占位（worktree 行）不构成归并 → null 继续主链（最终撞 R1 判据走补偿面）。
    */
-  private async attachExisting(wsPath: string, title: string): Promise<RegisterResult | null> {
+  private async attachExisting(
+    wsPath: string,
+    title: string,
+  ): Promise<RegisterResult | null> {
     const { workspaces, registry } = this.#deps
     const row = workspaces.findByWsPath(wsPath)
     if (row === undefined || row.memberRole !== 'main') return null
@@ -187,16 +232,30 @@ export class ProjectsRegisterService {
     if (entry === undefined || entry.wsPath !== wsPath) {
       const found = await registry.resolveByPath(wsPath)
       const target = found ?? (await registry.create(wsPath, title))
-      if (row.id !== null) workspaces.updateWorkspaceRef(row.id, target.workspaceId)
+      if (row.id !== null)
+        workspaces.updateWorkspaceRef(row.id, target.workspaceId)
       await this.alignTitle(target, title, row.projectId, wsPath)
-      return { projectId: row.projectId, workspaceId: target.workspaceId, attachedToExisting: true }
+      return {
+        projectId: row.projectId,
+        workspaceId: target.workspaceId,
+        attachedToExisting: true,
+      }
     }
     await this.alignTitle(entry, title, row.projectId, wsPath)
-    return { projectId: row.projectId, workspaceId: row.workspaceId, attachedToExisting: true }
+    return {
+      projectId: row.projectId,
+      workspaceId: row.workspaceId,
+      attachedToExisting: true,
+    }
   }
 
   /** 标题对齐（步 4 尾巴 + 归并径）：registry title 与项目名不一致 → setTitle durable 对齐，fail-soft。 */
-  private async alignTitle(entry: RegistryEntryMutable, title: string, projectId: string, wsPath: string): Promise<void> {
+  private async alignTitle(
+    entry: RegistryEntryMutable,
+    title: string,
+    projectId: string,
+    wsPath: string,
+  ): Promise<void> {
     if (entry.setTitle === undefined || entry.title === title) return
     try {
       await entry.setTitle(title)

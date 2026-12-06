@@ -8,7 +8,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
 import { runSeedMigration } from '../../host/storage/migrate.js'
 import { canonicalWsPath } from '../../host/storage/registry.js'
-import { KNOWLEDGE_MIGRATE_EVENT, type DiagEmitter } from '../../host/storage/index.js'
+import {
+  KNOWLEDGE_MIGRATE_EVENT,
+  type DiagEmitter,
+} from '../../host/storage/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 const roots: string[] = []
@@ -24,11 +27,18 @@ afterEach(() => {
 /** 旧 core state.db 夹具（v1 三表最小子集：projects + knowledge_entries + knowledge_recall_logs） */
 function buildLegacyDb(
   dir: string,
-  rows: { wsPath: string; knowledgeDir: string; entries: number; recalls: number },
+  rows: {
+    wsPath: string
+    knowledgeDir: string
+    entries: number
+    recalls: number
+  },
 ): string {
   const file = join(dir, 'state.db')
   const db = new Database(file)
-  db.exec(`CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`)
+  db.exec(
+    `CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`,
+  )
   db.exec(`CREATE TABLE projects (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL UNIQUE, ws_path TEXT NOT NULL, name TEXT NOT NULL,
     forge_dir TEXT NOT NULL, forge_dir_external INTEGER NOT NULL DEFAULT 0, knowledge_dir TEXT NOT NULL,
@@ -44,12 +54,27 @@ function buildLegacyDb(
   db.prepare(
     `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, knowledge_dir, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(`pid-${rows.wsPath.length}`, `ws-${rows.wsPath.length}`, rows.wsPath, 'p', join(dir, '.forge'), rows.knowledgeDir, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+  ).run(
+    `pid-${rows.wsPath.length}`,
+    `ws-${rows.wsPath.length}`,
+    rows.wsPath,
+    'p',
+    join(dir, '.forge'),
+    rows.knowledgeDir,
+    '2026-01-01T00:00:00Z',
+    '2026-01-01T00:00:00Z',
+  )
   for (let i = 0; i < rows.entries; i += 1) {
     db.prepare(
       `INSERT INTO knowledge_entries (project_id, rel_path, domain_path, title, summary, digest, indexed_at)
        VALUES (?, ?, '', ?, ?, '', ?)`,
-    ).run(`pid-${rows.wsPath.length}`, `e${i}.md`, `t${i}`, `s${i}`, '2026-01-01T00:00:00Z')
+    ).run(
+      `pid-${rows.wsPath.length}`,
+      `e${i}.md`,
+      `t${i}`,
+      `s${i}`,
+      '2026-01-01T00:00:00Z',
+    )
   }
   for (let i = 0; i < rows.recalls; i += 1) {
     db.prepare(
@@ -88,12 +113,33 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     expect(result.registryRows).toBe(1)
     expect(result.recallRows).toBe(237)
 
-    const rows = self.prepare<{ ws_path: string; knowledge_dir: string }[]>(
-      `SELECT ws_path, knowledge_dir FROM knowledge_registry`,
-    ).all()
-    expect(rows).toEqual([{ ws_path: canonicalWsPath(join(root, 'ws-a')), knowledge_dir: join(root, 'ws-a', '.knowledge') }])
-    expect(self.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`).get()).toEqual({ n: 237 })
-    expect(self.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_entries`).get()).toEqual({ n: 0 })
+    const rows = self
+      .prepare<
+        { ws_path: string; knowledge_dir: string }[]
+      >(`SELECT ws_path, knowledge_dir FROM knowledge_registry`)
+      .all()
+    expect(rows).toEqual([
+      {
+        ws_path: canonicalWsPath(join(root, 'ws-a')),
+        knowledge_dir: join(root, 'ws-a', '.knowledge'),
+      },
+    ])
+    expect(
+      self
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`)
+        .get(),
+    ).toEqual({ n: 237 })
+    expect(
+      self
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_entries`)
+        .get(),
+    ).toEqual({ n: 0 })
 
     const seq = events.map((e) => `${e.event}:${e.level}`)
     expect(seq[0]).toBe(`${KNOWLEDGE_MIGRATE_EVENT}:info`)
@@ -105,14 +151,26 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
 
   it('幂等：二次启动整体跳过（零事件零行变更）', () => {
     const root = tmpRoot()
-    const legacy = buildLegacyDb(root, { wsPath: join(root, 'ws-b'), knowledgeDir: join(root, 'ws-b', '.knowledge'), entries: 0, recalls: 3 })
+    const legacy = buildLegacyDb(root, {
+      wsPath: join(root, 'ws-b'),
+      knowledgeDir: join(root, 'ws-b', '.knowledge'),
+      entries: 0,
+      recalls: 3,
+    })
     const self = openSelf(root)
     runSeedMigration(self, { legacyStateDb: legacy })
     const { emit, events } = collector()
     const again = runSeedMigration(self, { legacyStateDb: legacy, emit })
     expect(again.status).toBe('skipped-done')
     expect(events).toEqual([])
-    expect(self.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_registry`).get()).toEqual({ n: 1 })
+    expect(
+      self
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
+        .get(),
+    ).toEqual({ n: 1 })
     self.close()
   })
 
@@ -121,10 +179,20 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     const self = openSelf(root)
     const { emit, events } = collector()
     expect(runSeedMigration(self, { emit }).status).toBe('skipped-absent')
-    expect(runSeedMigration(self, { legacyStateDb: join(root, 'nope.db'), emit }).status).toBe('skipped-absent')
-    const empty = buildLegacyDb(root, { wsPath: join(root, 'ws-c'), knowledgeDir: 'x', entries: 0, recalls: 0 })
+    expect(
+      runSeedMigration(self, { legacyStateDb: join(root, 'nope.db'), emit })
+        .status,
+    ).toBe('skipped-absent')
+    const empty = buildLegacyDb(root, {
+      wsPath: join(root, 'ws-c'),
+      knowledgeDir: 'x',
+      entries: 0,
+      recalls: 0,
+    })
     db_deleteAllProjects(empty)
-    expect(runSeedMigration(self, { legacyStateDb: empty, emit }).status).toBe('skipped-empty')
+    expect(runSeedMigration(self, { legacyStateDb: empty, emit }).status).toBe(
+      'skipped-empty',
+    )
     expect(events).toEqual([])
     self.close()
   })
@@ -145,7 +213,12 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
 
   it('recall 拷贝失败注入 → 注册行仍完整 + warn 指认 recall 段 + cutover 仍产生（不中断）', () => {
     const root = tmpRoot()
-    const legacy = buildLegacyDb(root, { wsPath: join(root, 'ws-d'), knowledgeDir: join(root, 'ws-d', '.knowledge'), entries: 0, recalls: 5 })
+    const legacy = buildLegacyDb(root, {
+      wsPath: join(root, 'ws-d'),
+      knowledgeDir: join(root, 'ws-d', '.knowledge'),
+      entries: 0,
+      recalls: 5,
+    })
     // 源表损坏注入：recall_logs 建为含 CHECK 违背行的坏表（读取即抛）
     const src = new Database(legacy)
     src.exec(`DROP TABLE knowledge_recall_logs`)
@@ -156,7 +229,9 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     // 让 SELECT 失败：以视图遮蔽同名表读取路径（prepared 读视图列缺失即抛）
     src.exec(`DROP TABLE knowledge_recall_logs`)
     src.exec(`CREATE TABLE knowledge_recall_logs_broken AS SELECT 1 AS nope`)
-    src.exec(`CREATE VIEW knowledge_recall_logs AS SELECT * FROM knowledge_recall_logs_broken`)
+    src.exec(
+      `CREATE VIEW knowledge_recall_logs AS SELECT * FROM knowledge_recall_logs_broken`,
+    )
     src.close()
 
     const self = openSelf(root)
@@ -164,7 +239,14 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     const result = runSeedMigration(self, { legacyStateDb: legacy, emit })
     expect(result.status).toBe('recall-degraded')
     expect(result.registryRows).toBe(1)
-    expect(self.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_registry`).get()).toEqual({ n: 1 })
+    expect(
+      self
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
+        .get(),
+    ).toEqual({ n: 1 })
     const warn = events.find((e) => e.level === 'warn')
     expect(warn).toBeDefined()
     expect(warn!.message).toContain('recall_logs')
@@ -174,7 +256,12 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
 
   it('旧库零写回：迁移后旧库内容逐字节不变（readonly 连接承载）', () => {
     const root = tmpRoot()
-    const legacy = buildLegacyDb(root, { wsPath: join(root, 'ws-e'), knowledgeDir: 'kd', entries: 2, recalls: 4 })
+    const legacy = buildLegacyDb(root, {
+      wsPath: join(root, 'ws-e'),
+      knowledgeDir: 'kd',
+      entries: 2,
+      recalls: 4,
+    })
     const before = readAllBytes(legacy)
     const self = openSelf(root)
     runSeedMigration(self, { legacyStateDb: legacy })

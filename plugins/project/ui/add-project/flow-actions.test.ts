@@ -8,20 +8,35 @@
 // setState 同形内存替身直落转移语义（form-actions.test 同形制）；register = 计数桩。
 import { describe, expect, it } from 'vitest'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import { RpcClientError } from '../rpc.js'
 import type { BrowserSelection } from './browser-model.js'
-import { flowActions, type FlowActions, type FlowActionsDeps, type RegisterSource } from './flow-actions.js'
+import {
+  flowActions,
+  type FlowActions,
+  type FlowActionsDeps,
+  type RegisterSource,
+} from './flow-actions.js'
 import type { DirSource } from './dir-source.js'
 import { initialFlowState, type FlowState } from './flow-model.js'
 
-const SELECTION: BrowserSelection = { path: 'Z:\\project\\dsh', registered: false }
+const SELECTION: BrowserSelection = {
+  path: 'Z:\\project\\dsh',
+  registered: false,
+}
 const INPUT: RegisterProjectInput = {
   workspaceDir: 'Z:\\project\\dsh',
   name: 'dsh',
   forgeDir: 'Z:\\project\\dsh\\.forge',
 }
-const RESULT: RegisterResult = { projectId: 'p1', workspaceId: 'w1', attachedToExisting: false }
+const RESULT: RegisterResult = {
+  projectId: 'p1',
+  workspaceId: 'w1',
+  attachedToExisting: false,
+}
 
 interface RegisterStub {
   readonly source: RegisterSource
@@ -33,7 +48,10 @@ interface RegisterStub {
 
 function registerStub(): RegisterStub {
   const calls: RegisterProjectInput[] = []
-  let release: { resolve(r: RegisterResult): void; reject(e: unknown): void } | null = null
+  let release: {
+    resolve(r: RegisterResult): void
+    reject(e: unknown): void
+  } | null = null
   const source: RegisterSource = (input) => {
     calls.push(input)
     return new Promise<RegisterResult>((resolve, reject) => {
@@ -57,7 +75,12 @@ function registerStub(): RegisterStub {
 function harness(
   stub: RegisterStub = registerStub(),
   initial: FlowState = initialFlowState(),
-  native?: Partial<Pick<FlowActionsDeps, 'nativePick' | 'dirSource' | 'getRegisteredPaths' | 'reveal'>>,
+  native?: Partial<
+    Pick<
+      FlowActionsDeps,
+      'nativePick' | 'dirSource' | 'getRegisteredPaths' | 'reveal'
+    >
+  >,
 ): {
   readonly state: FlowState
   readonly actions: FlowActions
@@ -285,7 +308,11 @@ function dirSourceOf(canonical: string): DirSource & { calls: string[] } {
   const calls: string[] = []
   const source: DirSource = async (dirPath) => {
     calls.push(dirPath ?? '')
-    const listing: DirListing = { path: canonical, parentPath: null, entries: [] }
+    const listing: DirListing = {
+      path: canonical,
+      parentPath: null,
+      entries: [],
+    }
     return listing
   }
   return Object.assign(source, { calls })
@@ -308,12 +335,18 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
     await Promise.resolve()
     expect(dirSource.calls).toEqual(['D:\\work\\alpha']) // 对账请求 = 桥原样路径
     expect(h.state.phase).toBe('form')
-    expect(h.state.selection).toEqual({ path: 'D:\\work\\ALPHA', registered: true }) // canonical + 预演标记
+    expect(h.state.selection).toEqual({
+      path: 'D:\\work\\ALPHA',
+      registered: true,
+    }) // canonical + 预演标记
   })
 
   it('取消（null）→ 回落起源相位零副作用：browser 起源回 browser，selection 保持 null', async () => {
     const pick = pickStub()
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.nativePick()
     pick.settle(null)
     await Promise.resolve()
@@ -325,7 +358,10 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
   it('repick 起源取消 → 回 repick（表单挂载判据 selection 保持）——未改选不扰动表单', async () => {
     const pick = pickStub()
     const h0 = atForm()
-    const h = harness(h0.stub, initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(h0.stub, initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.pick(SELECTION)
     h.actions.back() // → repick（selection = SELECTION）
     h.actions.nativePick()
@@ -342,7 +378,10 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
       invoked += 1
       return pick.source()
     }
-    const h = harness(registerStub(), initialFlowState(), { nativePick: source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.nativePick()
     h.actions.nativePick() // 双击第二击
     expect(invoked).toBe(1)
@@ -351,7 +390,10 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
 
   it('迟到结果丢弃：在途流程收场重开（相位复位）后 resolve → 不落 form（守卫半边）', async () => {
     const pick = pickStub()
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('D:\\x') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('D:\\x'),
+    })
     h.actions.nativePick()
     h.resetState(initialFlowState()) // 模拟关闭后重开（openFlow 复位段一）
     pick.settle('D:\\x')
@@ -362,7 +404,10 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
 
   it('pick 失败（reject = 错误面）→ 回落起源 + 错误文案呈现；register 零调用', async () => {
     const pick = pickStub()
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.nativePick()
     pick.settle(new Error('E:\\gone 不可达'))
     await Promise.resolve()
@@ -376,7 +421,10 @@ describe('段一原生选取（fix-14：官方桥主路径）', () => {
     const dirSource: DirSource = async () => {
       throw new Error('目录列举失败')
     }
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource,
+    })
     h.actions.nativePick()
     pick.settle('E:\\gone')
     await Promise.resolve()
@@ -400,7 +448,10 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
       invoked += 1
       return pick.source()
     }
-    const h = harness(registerStub(), initialFlowState(), { nativePick: source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.open()
     expect(invoked).toBe(1) // pick 即时触发（系统对话框直开）
     expect(h.state.phase).toBe('native-pick') // 在途态（冷启直入，不经过 browser 模态相位）
@@ -417,7 +468,10 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
       failure: null,
       nativePickError: null,
     }
-    const h = harness(registerStub(), stale, { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), stale, {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.open()
     expect(h.state.phase).toBe('native-pick')
     expect(h.state.selection).toBeNull() // 残态清零——取消将回落 browser 而非 repick
@@ -427,19 +481,28 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
   it('选中 → canonical 对账落 form + reveal 通知恰一次（模态开在表单相位）', async () => {
     const pick = pickStub()
     const dirSource = dirSourceOf('D:\\work\\ALPHA')
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource,
+    })
     h.actions.open()
     pick.settle('D:\\work\\alpha')
     await Promise.resolve()
     await Promise.resolve()
     expect(h.state.phase).toBe('form')
-    expect(h.state.selection).toEqual({ path: 'D:\\work\\ALPHA', registered: false }) // canonical 对账
+    expect(h.state.selection).toEqual({
+      path: 'D:\\work\\ALPHA',
+      registered: false,
+    }) // canonical 对账
     expect(h.reveals).toBe(1) // 落点成功才开模态（表单相位）
   })
 
   it('取消（null）→ 回落 browser 零副作用 + reveal 零通知（干净退出零模态残留）+ register 零调用', async () => {
     const pick = pickStub()
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.open()
     pick.settle(null)
     await Promise.resolve()
@@ -451,7 +514,10 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
 
   it('pick 失败（reject）→ 回落 browser 带错误面 + reveal 通知（模态开在 browser 相位呈现现行错误面）', async () => {
     const pick = pickStub()
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.open()
     pick.settle(new Error('桥握手失败'))
     await Promise.resolve()
@@ -465,7 +531,10 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
     const dirSource: DirSource = async () => {
       throw new Error('目录列举失败')
     }
-    const h = harness(registerStub(), initialFlowState(), { nativePick: pick.source, dirSource })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: pick.source,
+      dirSource,
+    })
     h.actions.open()
     pick.settle('E:\\gone')
     await Promise.resolve()
@@ -482,7 +551,10 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
       invoked += 1
       return pick.source()
     }
-    const h = harness(registerStub(), initialFlowState(), { nativePick: source, dirSource: dirSourceOf('X:') })
+    const h = harness(registerStub(), initialFlowState(), {
+      nativePick: source,
+      dirSource: dirSourceOf('X:'),
+    })
     h.actions.open()
     h.actions.open() // 在途再点入口（防御面——OS 对话框应用级模态下自然被阻）
     expect(invoked).toBe(1)

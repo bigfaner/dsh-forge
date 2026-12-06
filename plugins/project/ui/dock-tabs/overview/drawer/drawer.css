@@ -24,7 +24,10 @@
   left: 50%; /* dsw-raw 原型起始位缺省（效应注入 inline left/top 前的居中兜底） */
   top: 14vh; /* dsw-raw 原型起始位纵向刻度 */
   transform: translateX(-50%);
-  z-index: var(--dsh-dockkit-float-layer, 60); /* dsw-raw 官方 dockkit 浮层层级令牌（回退 = 缺省 60；转移对话框压上层 80） */
+  z-index: var(
+    --dsh-dockkit-float-layer,
+    60
+  ); /* dsw-raw 官方 dockkit 浮层层级令牌（回退 = 缺省 60；转移对话框压上层 80） */
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -53,7 +56,10 @@
   padding-inline: var(--dsw-font-xs-13-line-height);
   border-bottom: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-interactive-bg-hover);
-  cursor: var(--dsh-cursor-move, move); /* 全局光标系统（styles/cursors.css——OS 单色 move 光标纯白缺陷缓解） */
+  cursor: var(
+    --dsh-cursor-move,
+    move
+  ); /* 全局光标系统（styles/cursors.css——OS 单色 move 光标纯白缺陷缓解） */
   user-select: none;
   touch-action: none;
 }
@@ -65,7 +71,10 @@
   bottom: 0;
   width: 9px; /* dsw-raw 原型手柄宽刻度 */
   z-index: 3;
-  cursor: var(--dsh-cursor-col-resize, col-resize); /* 全局光标系统（styles/cursors.css——D32 同病面收口） */
+  cursor: var(
+    --dsh-cursor-col-resize,
+    col-resize
+  ); /* 全局光标系统（styles/cursors.css——D32 同病面收口） */
   touch-action: none;
 }
 
@@ -86,7 +95,9 @@
   height: 44px; /* dsw-raw 原型拖示条高 */
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-border-l4);
-  transition: background 0.15s ease, height 0.15s ease; /* dsw-raw 原型快过渡刻度 */
+  transition:
+    background 0.15s ease,
+    height 0.15s ease; /* dsw-raw 原型快过渡刻度 */
 }
 
 .dswf-td-resize[data-dswf-td-resize='left']::after {
@@ -109,7 +120,8 @@
   display: flex;
   align-items: center;
   gap: var(--dsw-font-xs-13-line-height);
-  padding: calc(var(--dsw-font-xs-13-line-height) / 2) var(--dsw-font-s-14-line-height) 0; /* D43 顶距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)；本规则位与 :44 拖移规则同落标题栏单元素——DOM 归属核对，头部区行距 gap 不动） */
+  padding: calc(var(--dsw-font-xs-13-line-height) / 2)
+    var(--dsw-font-s-14-line-height) 0; /* D43 顶距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)；本规则位与 :44 拖移规则同落标题栏单元素——DOM 归属核对，头部区行距 gap 不动） */
 }
 
 .dswf-td-key {
@@ -139,7 +151,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--dsw-font-xs-13-line-height);
-  padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height) calc(var(--dsw-font-xs-13-line-height) / 2); /* D43 底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)） */
+  padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height)
+    calc(var(--dsw-font-xs-13-line-height) / 2); /* D43 底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)） */
 }
 
 /* kv chip：`{key} : {value}`（v15）——键 tertiary / 值 secondary 500 */
@@ -179,11 +192,15 @@
 }
 
 .dswf-td-cat-doc {
-  --dswf-td-hue: var(--dsw-alias-label-primary-bluish); /* 紫 → 最近似（无紫语义令牌） */
+  --dswf-td-hue: var(
+    --dsw-alias-label-primary-bluish
+  ); /* 紫 → 最近似（无紫语义令牌） */
 }
 
 .dswf-td-cat-test {
-  --dswf-td-hue: var(--dsw-alias-state-business-primary); /* 青 → 最近似（无青语义令牌） */
+  --dswf-td-hue: var(
+    --dsw-alias-state-business-primary
+  ); /* 青 → 最近似（无青语义令牌） */
 }
 
 .dswf-td-cat-eval {
@@ -244,7 +261,9 @@
 .dswf-td-bv-sess {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--dsw-font-xs-13-line-height); /* 令牌间距刻度（沿 .dswf-td-brow 同源） */
+  gap: var(
+    --dsw-font-xs-13-line-height
+  ); /* 令牌间距刻度（沿 .dswf-td-brow 同源） */
 }
 
 .dswf-td-bv-sess .dswf-td-sess {
@@ -312,7 +331,9 @@
 .dswf-td-sect-body {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.22s ease, opacity 0.18s ease; /* dsw-raw 原型折叠时长 */
+  transition:
+    grid-template-rows 0.22s ease,
+    opacity 0.18s ease; /* dsw-raw 原型折叠时长 */
 }
 
 .dswf-td-sect-body.is-collapsed {
@@ -323,7 +344,9 @@
 .dswf-td-sect-in {
   min-height: 0;
   overflow: hidden;
-  padding-inline-start: var(--dsw-font-l-20-line-height); /* v12 块体左缩进刻度 */
+  padding-inline-start: var(
+    --dsw-font-l-20-line-height
+  ); /* v12 块体左缩进刻度 */
   padding-inline-end: var(--dsw-font-xs-13-line-height);
 }
 
@@ -642,7 +665,8 @@
 
 .dswf-td-ev {
   position: relative;
-  padding: 0 0 calc(var(--dsw-font-xs-13-line-height) / 2) var(--dsw-font-l-20-line-height); /* D43 事件行底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)） */
+  padding: 0 0 calc(var(--dsw-font-xs-13-line-height) / 2)
+    var(--dsw-font-l-20-line-height); /* D43 事件行底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)） */
 }
 
 .dswf-td-ev::before {
@@ -802,7 +826,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--dsw-font-xs-13-line-height);
-  padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height) calc(var(--dsw-font-xs-13-line-height) / 2); /* D43 脚行底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)；顶距原样 = diag toast 锚 bottom 耦合位不动） */
+  padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height)
+    calc(var(--dsw-font-xs-13-line-height) / 2); /* D43 脚行底距收一档（dsw-raw 新裁决刻度——原值整行高令牌对照：var(--dsw-font-xs-13-line-height)；顶距原样 = diag toast 锚 bottom 耦合位不动） */
   border-top: 1px solid var(--dsw-alias-border-l2);
 }
 
@@ -820,15 +845,24 @@
 
 .dswf-td-foot .dswf-tt-diagtoast {
   top: auto;
-  right: var(--dsw-font-s-14-line-height); /* 右缘贴抽屉右内缘（= 脚行右内边距同刻度） */
-  bottom: calc(100% - var(--dsw-font-xs-13-line-height)); /* 底缘落动作钮顶一线（垂直贴近） */
+  right: var(
+    --dsw-font-s-14-line-height
+  ); /* 右缘贴抽屉右内缘（= 脚行右内边距同刻度） */
+  bottom: calc(
+    100% - var(--dsw-font-xs-13-line-height)
+  ); /* 底缘落动作钮顶一线（垂直贴近） */
   width: auto;
   /* 宽度收敛：抽屉内宽为上限（窄抽屉行集换行），全局 340 限宽刻度不放宽 */
-  max-width: min(340px, calc(100% - 2 * var(--dsw-font-s-14-line-height))); /* dsw-raw 原型 toast 限宽刻度（task-tab.css 同源） */
+  max-width: min(
+    340px,
+    calc(100% - 2 * var(--dsw-font-s-14-line-height))
+  ); /* dsw-raw 原型 toast 限宽刻度（task-tab.css 同源） */
 }
 
 .dswf-td-diag {
-  border-color: var(--dsw-alias-state-error-primary); /* 失败面语义着色（诊断失败动作钮） */
+  border-color: var(
+    --dsw-alias-state-error-primary
+  ); /* 失败面语义着色（诊断失败动作钮） */
   color: var(--dsw-alias-state-error-primary);
 }
 

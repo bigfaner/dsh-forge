@@ -12,81 +12,82 @@
 // （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
 // COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2 删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
-import type { TaskPrerequisiteSummary, TaskScope, TaskType } from "../types.js";
+import type { TaskPrerequisiteSummary, TaskScope, TaskType } from '../types.js'
 
 // ─────────────────────────── CATEGORY 映射 ───────────────────────────
 
 /** 任务类别（submit-task 路由面；gate 类随 gate 任务类型退役） */
-export type TaskCategory = "coding" | "doc" | "test" | "validation" | "eval";
+export type TaskCategory = 'coding' | 'doc' | 'test' | 'validation' | 'eval'
 
 /** TaskType → 类别（编译期穷尽——加类型即编译红，逼映射裁决） */
-export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> = {
-  "coding-feature": "coding",
-  "coding-enhancement": "coding",
-  "coding-cleanup": "coding",
-  "coding-refactor": "coding",
-  "code-quality-simplify": "coding",
-  "coding-fix": "coding",
-  doc: "doc",
-  "doc-consolidate": "doc",
-  "doc-drift": "doc",
-  "doc-review": "doc",
-  "doc-summary": "doc",
-  "test-run": "test",
-  "test-gen-contracts": "test",
-  "test-gen-journeys": "test",
-  "test-gen-scripts": "test",
-  "validation-code": "validation",
-  "validation-ux": "validation",
-  "eval-contract": "eval",
-  "eval-journey": "eval",
-};
+export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> =
+  {
+    'coding-feature': 'coding',
+    'coding-enhancement': 'coding',
+    'coding-cleanup': 'coding',
+    'coding-refactor': 'coding',
+    'code-quality-simplify': 'coding',
+    'coding-fix': 'coding',
+    doc: 'doc',
+    'doc-consolidate': 'doc',
+    'doc-drift': 'doc',
+    'doc-review': 'doc',
+    'doc-summary': 'doc',
+    'test-run': 'test',
+    'test-gen-contracts': 'test',
+    'test-gen-journeys': 'test',
+    'test-gen-scripts': 'test',
+    'validation-code': 'validation',
+    'validation-ux': 'validation',
+    'eval-contract': 'eval',
+    'eval-journey': 'eval',
+  }
 
 // ─────────────────────────── 合成输入（动态块键的注入面） ───────────────────────────
 
 export interface DispatchPromptInput {
   /** 容器 slug（TASK_ID 组成部） */
-  slug: string;
+  slug: string
   /** 容器内局部键（数值顺延 / fix-N·disc-N） */
-  localId: string;
+  localId: string
   /** 任务标题（TITLE——文档首行 `# {title}`） */
-  title?: string;
+  title?: string
   /** 任务简报正文（`## 任务目标` 段——brief 列裸文本；db-only 任务 = worker 的定义正文） */
-  brief?: string;
+  brief?: string
   /** 验收清单（`## 验收条件` 段——ac_json 数组逐行逐字；空数组省段） */
-  acceptanceCriteria?: readonly string[];
+  acceptanceCriteria?: readonly string[]
   /** 受影响文件范围（`## 影响范围` 段——scope_json 分组渲染） */
-  scope?: TaskScope;
+  scope?: TaskScope
   /** 附加上下文注入（CONTEXT 表格行——KEY=VALUE；键序字母序确定性渲染） */
-  context?: Readonly<Record<string, string>>;
+  context?: Readonly<Record<string, string>>
   /** task_type 列原值（只读历史词表兼容位——类型退役后新任务恒空串，本值不再渲染进简报） */
-  taskType: string;
-  priority?: "P0" | "P1" | "P2";
+  taskType: string
+  priority?: 'P0' | 'P1' | 'P2'
   /** BLOCKERS 快照（前置依赖现状——领取瞬间取数注入；空数组省行） */
-  blockers?: readonly TaskPrerequisiteSummary[];
+  blockers?: readonly TaskPrerequisiteSummary[]
   /** fix 链源（FLAGS fix-of 标记；非 fix 任务缺席） */
-  sourceTask?: { readonly slug: string; readonly localId: string };
+  sourceTask?: { readonly slug: string; readonly localId: string }
   /** 续跑指针（领取瞬间探测证据位注入；缺席 = 首跑零段） */
-  evidencePointer?: string;
+  evidencePointer?: string
   /** 证据效度态（true = 效度戳缺失/漂移——`<resume>` stale 规则段强制重跑） */
-  evidenceStale?: boolean;
+  evidenceStale?: boolean
   /** e2e 红灯基线清单（E2E_BASELINE_RED 表格行；缺席/空数组省行） */
-  e2eBaselineRedCases?: readonly string[];
+  e2eBaselineRedCases?: readonly string[]
   /** 测试基线两形态载荷（TEST_BASELINE 表格行；缺席入参省行） */
-  testBaseline?: TestBaselineBrief;
+  testBaseline?: TestBaselineBrief
 }
 
 /** 测试基线简报载荷（驱动器 claim 时现查合成；纯渲染零 IO） */
 export interface TestBaselineBrief {
-  readonly present: boolean;
-  readonly path?: string;
-  readonly recordedAt?: string;
+  readonly present: boolean
+  readonly path?: string
+  readonly recordedAt?: string
 }
 
 // ─────────────────────────── 续跑规则段 ───────────────────────────
 
 /** 断点续跑进度文件名（单点收敛 domain/tasks/evidence-pointer.ts——此处转出口兼容既有消费面） */
-export { RESUME_POINTER_FILE } from "../evidence-pointer.js";
+export { RESUME_POINTER_FILE } from '../evidence-pointer.js'
 
 /** `<resume>` 续跑规则段（fresh 形态——路径只引用变量 `{task_loop.task_dir}`） */
 export const RESUME_SECTION = `<resume>
@@ -95,7 +96,7 @@ export const RESUME_SECTION = `<resume>
 2. 同目录下按编号命名的子文件夹（如 001-login-fail/）为此前各轮产物：先核对内容，再决定沿用或重跑；未核对不得覆盖。
 3. 遇到阻塞性问题时覆盖写入该文件，仅保留最新状态。
 4. 本段缺席 = 首次执行：从零开始，并自第一轮起按上述方式维护该文件。
-</resume>`;
+</resume>`
 
 /** `<resume>` stale 规则段（效度域漂移形态——证据降级历史记录，强制重跑） */
 export const RESUME_STALE_SECTION = `<resume>
@@ -103,56 +104,69 @@ export const RESUME_STALE_SECTION = `<resume>
 1. 该文件降级为历史记录（只叙不判）：可读以了解此前做过什么，但其「已完成」声明一律不可信，不得据此跳过任何步骤或虚报进度。
 2. 同目录编号子文件夹中的证据类产物（测试输出、截图、票据）一律重跑重取；代码结论须以当前树现读为准。
 3. 从零建立 todo_write 待办并全量执行；结算前覆盖写入该文件，仅保留最新状态。
-</resume>`;
+</resume>`
 
 // ─────────────────────────── 表格行/正文段渲染（纯函数） ───────────────────────────
 
 /** FLAGS 行值：固定序 priority → fix-of；全缺省 = undefined（整行省） */
 function renderFlags(input: DispatchPromptInput): string | undefined {
-  const flags: string[] = [];
-  if (input.priority !== undefined) flags.push(input.priority);
-  if (input.sourceTask) flags.push(`fix-of ${input.sourceTask.slug}/${input.sourceTask.localId}`);
-  return flags.length > 0 ? flags.join(", ") : undefined;
+  const flags: string[] = []
+  if (input.priority !== undefined) flags.push(input.priority)
+  if (input.sourceTask)
+    flags.push(`fix-of ${input.sourceTask.slug}/${input.sourceTask.localId}`)
+  return flags.length > 0 ? flags.join(', ') : undefined
 }
 
 /** CONTEXT 行值：`K1=V1; K2=V2`（键序字母序——同 context_json 恒同简报，digest 幂等；空对象省行） */
-function renderContext(context: Readonly<Record<string, string>> | undefined): string | undefined {
-  if (context === undefined) return undefined;
-  const keys = Object.keys(context).sort();
-  if (keys.length === 0) return undefined;
-  return keys.map((k) => `${k}=${context[k]}`).join("; ");
+function renderContext(
+  context: Readonly<Record<string, string>> | undefined,
+): string | undefined {
+  if (context === undefined) return undefined
+  const keys = Object.keys(context).sort()
+  if (keys.length === 0) return undefined
+  return keys.map((k) => `${k}=${context[k]}`).join('; ')
 }
 
 /** E2E_BASELINE_RED 行值（红灯 spec 清单 + 机械判定规则；空清单省行） */
-function renderE2eBaselineRed(red: readonly string[] | undefined): string | undefined {
+function renderE2eBaselineRed(
+  red: readonly string[] | undefined,
+): string | undefined {
   if (red === undefined || red.length === 0) return undefined
-  return `${red.slice().sort().join("; ")}（基线红灯 = e2e 套件入场前既有失败，非本任务回归——比对归因，禁止顺手修复；双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考）`
+  return `${red.slice().sort().join('; ')}（基线红灯 = e2e 套件入场前既有失败，非本任务回归——比对归因，禁止顺手修复；双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考）`
 }
 
 /** TEST_BASELINE 行值（两形态载荷纯渲染；缺席入参省行） */
-export function renderTestBaseline(brief: TestBaselineBrief | undefined): string | undefined {
-  if (brief === undefined) return undefined;
-  if (!brief.present) return "无既有失败清单，遇失败默认按新回归上报";
-  const when = brief.recordedAt !== undefined ? `（基线时点：${brief.recordedAt}）` : "";
-  return `${brief.path}${when}（既有失败清单正本——遇失败先比对区分既有失败与新回归；双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考）`;
+export function renderTestBaseline(
+  brief: TestBaselineBrief | undefined,
+): string | undefined {
+  if (brief === undefined) return undefined
+  if (!brief.present) return '无既有失败清单，遇失败默认按新回归上报'
+  const when =
+    brief.recordedAt !== undefined ? `（基线时点：${brief.recordedAt}）` : ''
+  return `${brief.path}${when}（既有失败清单正本——遇失败先比对区分既有失败与新回归；双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考）`
 }
 
 /** AC 条目单行化（换行折叠空格——机械提取无歧义，criterion 交叉校验同源） */
 function singleLine(criterion: string): string {
-  return criterion.replace(/\s*\r?\n\s*/g, " ");
+  return criterion.replace(/\s*\r?\n\s*/g, ' ')
 }
 
 /** `## 影响范围` 段（scope 分组列表——组内路径字母序、缺组整组省；未声明整段省） */
 function renderScopeSection(scope: TaskScope | undefined): string | undefined {
-  if (scope === undefined) return undefined;
-  const groups: string[] = [];
-  for (const key of ["created", "modified", "removed"] as const) {
-    const arr = scope[key];
-    if (arr === undefined || arr.length === 0) continue;
-    groups.push(...arr.slice().sort().map((p) => `- ${key}: ${p}`));
+  if (scope === undefined) return undefined
+  const groups: string[] = []
+  for (const key of ['created', 'modified', 'removed'] as const) {
+    const arr = scope[key]
+    if (arr === undefined || arr.length === 0) continue
+    groups.push(
+      ...arr
+        .slice()
+        .sort()
+        .map((p) => `- ${key}: ${p}`),
+    )
   }
-  if (groups.length === 0) return undefined;
-  return ["## 影响范围", "", ...groups].join("\n");
+  if (groups.length === 0) return undefined
+  return ['## 影响范围', '', ...groups].join('\n')
 }
 
 /**
@@ -162,46 +176,58 @@ function renderScopeSection(scope: TaskScope | undefined): string | undefined {
  * `## 影响范围` → `<resume>`（evidencePointer 在场才注入）。
  */
 export function renderTaskContext(input: DispatchPromptInput): string {
-  const flags = renderFlags(input);
-  const context = renderContext(input.context);
-  const e2eBaselineRedCases = renderE2eBaselineRed(input.e2eBaselineRedCases);
-  const testBaseline = renderTestBaseline(input.testBaseline);
+  const flags = renderFlags(input)
+  const context = renderContext(input.context)
+  const e2eBaselineRedCases = renderE2eBaselineRed(input.e2eBaselineRedCases)
+  const testBaseline = renderTestBaseline(input.testBaseline)
   const blockers =
     input.blockers !== undefined && input.blockers.length > 0
       ? input.blockers
           .slice()
-          .sort((a, b) => `${a.slug}/${a.localId}`.localeCompare(`${b.slug}/${b.localId}`))
+          .sort((a, b) =>
+            `${a.slug}/${a.localId}`.localeCompare(`${b.slug}/${b.localId}`),
+          )
           .map((b) => `${b.localId} ${b.taskStatus}`)
-          .join("; ")
-      : undefined;
+          .join('; ')
+      : undefined
 
-  const metaRows: string[] = ["| 键 | 值 |", "|---|---|"];
-  metaRows.push(`| TASK_ID | ${input.slug}/${input.localId} |`);
-  if (flags !== undefined) metaRows.push(`| FLAGS | ${flags} |`);
-  if (blockers !== undefined) metaRows.push(`| BLOCKERS | ${blockers} |`);
-  if (context !== undefined) metaRows.push(`| CONTEXT | ${context} |`);
-  if (e2eBaselineRedCases !== undefined) metaRows.push(`| E2E_BASELINE_RED | ${e2eBaselineRedCases} |`);
-  if (testBaseline !== undefined) metaRows.push(`| TEST_BASELINE | ${testBaseline} |`);
+  const metaRows: string[] = ['| 键 | 值 |', '|---|---|']
+  metaRows.push(`| TASK_ID | ${input.slug}/${input.localId} |`)
+  if (flags !== undefined) metaRows.push(`| FLAGS | ${flags} |`)
+  if (blockers !== undefined) metaRows.push(`| BLOCKERS | ${blockers} |`)
+  if (context !== undefined) metaRows.push(`| CONTEXT | ${context} |`)
+  if (e2eBaselineRedCases !== undefined)
+    metaRows.push(`| E2E_BASELINE_RED | ${e2eBaselineRedCases} |`)
+  if (testBaseline !== undefined)
+    metaRows.push(`| TEST_BASELINE | ${testBaseline} |`)
 
-  const sections: string[] = [metaRows.join("\n")];
+  const sections: string[] = [metaRows.join('\n')]
 
-  const body: string[] = [];
-  if (input.title !== undefined) body.push(`# ${input.title}`, "");
-  if (input.brief !== undefined && input.brief.trim() !== "") {
-    body.push("## 任务目标", "", input.brief, "");
+  const body: string[] = []
+  if (input.title !== undefined) body.push(`# ${input.title}`, '')
+  if (input.brief !== undefined && input.brief.trim() !== '') {
+    body.push('## 任务目标', '', input.brief, '')
   }
-  if (input.acceptanceCriteria !== undefined && input.acceptanceCriteria.length > 0) {
-    body.push("## 验收条件", "", ...input.acceptanceCriteria.map((ac) => `- ${singleLine(ac)}`), "");
+  if (
+    input.acceptanceCriteria !== undefined &&
+    input.acceptanceCriteria.length > 0
+  ) {
+    body.push(
+      '## 验收条件',
+      '',
+      ...input.acceptanceCriteria.map((ac) => `- ${singleLine(ac)}`),
+      '',
+    )
   }
-  const scopeSection = renderScopeSection(input.scope);
-  if (scopeSection !== undefined) body.push(scopeSection, "");
-  if (body.length > 0) sections.push(body.join("\n").trimEnd());
+  const scopeSection = renderScopeSection(input.scope)
+  if (scopeSection !== undefined) body.push(scopeSection, '')
+  if (body.length > 0) sections.push(body.join('\n').trimEnd())
 
-  let doc = sections.join("\n\n");
+  let doc = sections.join('\n\n')
   if (input.evidencePointer !== undefined) {
-    doc += `\n\n${input.evidenceStale === true ? RESUME_STALE_SECTION : RESUME_SECTION}`;
+    doc += `\n\n${input.evidenceStale === true ? RESUME_STALE_SECTION : RESUME_SECTION}`
   }
-  return doc;
+  return doc
 }
 
 /**
@@ -213,8 +239,10 @@ export function renderTaskContext(input: DispatchPromptInput): string {
  * 拒绝，不静默出简报；其余词汇外值不恢复词表校验。
  */
 export function composeDispatchPrompt(input: DispatchPromptInput): string {
-  if (input.taskType === "gate") {
-    throw new Error(`dispatchPrompt: task type "gate" 已退役 / unknown task type: ${String(input.taskType)}`);
+  if (input.taskType === 'gate') {
+    throw new Error(
+      `dispatchPrompt: task type "gate" 已退役 / unknown task type: ${String(input.taskType)}`,
+    )
   }
-  return renderTaskContext(input);
+  return renderTaskContext(input)
 }

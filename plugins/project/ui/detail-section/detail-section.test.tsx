@@ -9,10 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import {
-  PROJECT_PKG,
-  DETAIL_SECTION_SLOT,
-} from '../settings-section/index.js'
+import { PROJECT_PKG, DETAIL_SECTION_SLOT } from '../settings-section/index.js'
 import {
   WORKTREE_DETAIL_SECTION_ID,
   ProjectWorktreesSection,
@@ -28,9 +25,33 @@ const ROOT = 'C:/repo'
 
 function entriesFixture(): WorktreeEntryDto[] {
   return [
-    { path: ROOT, branch: 'main', worktreeName: 'repo', isMain: true, present: true, detached: false, bare: false },
-    { path: 'C:/repo/.forge/worktrees/wt-a', branch: 'feat/a', worktreeName: 'wt-a', isMain: false, present: true, detached: false, bare: false },
-    { path: 'C:/repo/.forge/worktrees/wt-sealed', branch: 'feat/old', worktreeName: 'wt-sealed', isMain: false, present: false, detached: false, bare: false },
+    {
+      path: ROOT,
+      branch: 'main',
+      worktreeName: 'repo',
+      isMain: true,
+      present: true,
+      detached: false,
+      bare: false,
+    },
+    {
+      path: 'C:/repo/.forge/worktrees/wt-a',
+      branch: 'feat/a',
+      worktreeName: 'wt-a',
+      isMain: false,
+      present: true,
+      detached: false,
+      bare: false,
+    },
+    {
+      path: 'C:/repo/.forge/worktrees/wt-sealed',
+      branch: 'feat/old',
+      worktreeName: 'wt-sealed',
+      isMain: false,
+      present: false,
+      detached: false,
+      bare: false,
+    },
   ]
 }
 
@@ -59,9 +80,12 @@ interface RpcFakeOpts {
   checks?: unknown
 }
 
-function rpcFake(opts: RpcFakeOpts = {}): { factory: () => WorktreeFacesRpc; calls: RpcCalls } {
+function rpcFake(opts: RpcFakeOpts = {}): {
+  factory: () => WorktreeFacesRpc
+  calls: RpcCalls
+} {
   const calls: RpcCalls = { create: [], delete: [], list: [] }
-  const factory = (() =>
+  const factory = () =>
     ({
       projects: {
         list: async () => {
@@ -79,7 +103,10 @@ function rpcFake(opts: RpcFakeOpts = {}): { factory: () => WorktreeFacesRpc; cal
             entries: opts.entries ?? entriesFixture(),
           }
         },
-        branches: async () => ({ branches: ['main', 'feat/a'], defaultBranch: 'main' }),
+        branches: async () => ({
+          branches: ['main', 'feat/a'],
+          defaultBranch: 'main',
+        }),
         aheadBehind: async (q: { path: string }) => ({
           counts: q.path.endsWith('wt-a') ? { ahead: 2, behind: 1 } : null,
         }),
@@ -96,7 +123,7 @@ function rpcFake(opts: RpcFakeOpts = {}): { factory: () => WorktreeFacesRpc; cal
           return { removed: true }
         },
       },
-    }) as unknown as WorktreeFacesRpc)
+    }) as unknown as WorktreeFacesRpc
   return { factory, calls }
 }
 
@@ -127,7 +154,11 @@ function slotsFake() {
 async function mountSection(props: {
   rpc?: { factory: () => WorktreeFacesRpc; calls: RpcCalls }
   subject?: { kind: string; pkg: { name: string } }
-}): Promise<{ host: HTMLElement; root: ReturnType<typeof createRoot>; calls: RpcCalls }> {
+}): Promise<{
+  host: HTMLElement
+  root: ReturnType<typeof createRoot>
+  calls: RpcCalls
+}> {
   const cfg = props ?? {}
   const rpc = cfg.rpc ?? rpcFake()
   const host = document.createElement('div')
@@ -191,7 +222,9 @@ describe('项目锚解析（Typert projects.list）', () => {
 
   it('多项目 = 无锚不猜首个（warn 留痕退无面板）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const multi = await mountSection({ rpc: rpcFake({ projects: projectRows(2) }) })
+    const multi = await mountSection({
+      rpc: rpcFake({ projects: projectRows(2) }),
+    })
     expect(multi.host.querySelector('[data-dswf-wt-panel]')).toBeNull()
     expect(warn.mock.calls.length).toBeGreaterThanOrEqual(1)
     expect(multi.calls.list).toEqual([])
@@ -205,31 +238,42 @@ describe('项目锚解析（Typert projects.list）', () => {
   })
 
   it('空态兜底入口接线：流程宿主随面板挂载——页内缝发布，点击直达流程模态（1.8 D 类）', async () => {
-    const { publishAddProjectFlow, openAddProjectFlow } = await import('../add-project/flow-open.js')
+    const { publishAddProjectFlow, openAddProjectFlow } = await import(
+      '../add-project/flow-open.js'
+    )
     publishAddProjectFlow(undefined)
     try {
       const { host } = await mountSection({ rpc: rpcFake({ projects: [] }) })
       expect(openAddProjectFlow(), '流程宿主缝在场').toBe(true)
       await act(async () => {
-        host.querySelector<HTMLButtonElement>('[data-dswf-wt-add-project]')!.click()
+        host
+          .querySelector<HTMLButtonElement>('[data-dswf-wt-add-project]')!
+          .click()
         await Promise.resolve()
         await new Promise((resolve) => setTimeout(resolve, 0))
         await Promise.resolve()
       })
-      expect(document.querySelector('[data-dswf-ap]'), '流程模态呈现（官方 Modal 门户壳——portal 出面板宿主）').not.toBeNull()
+      expect(
+        document.querySelector('[data-dswf-ap]'),
+        '流程模态呈现（官方 Modal 门户壳——portal 出面板宿主）',
+      ).not.toBeNull()
     } finally {
       publishAddProjectFlow(undefined)
     }
   })
 
   it('archived 行不充锚：唯一行 archived = 首用空态兜底（同零项目口径）', async () => {
-    const { host } = await mountSection({ rpc: rpcFake({ projects: projectRows(1, true) }) })
+    const { host } = await mountSection({
+      rpc: rpcFake({ projects: projectRows(1, true) }),
+    })
     expect(host.querySelector('[data-dswf-wt-add-project]')).not.toBeNull()
   })
 
   it('projects.list 失败 = 退无面板（warn 留痕不静默）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const { host } = await mountSection({ rpc: rpcFake({ projectsError: new Error('remote absent') }) })
+    const { host } = await mountSection({
+      rpc: rpcFake({ projectsError: new Error('remote absent') }),
+    })
     // 重试窗（250+500ms）耗尽后方落 warn 终态
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
@@ -254,10 +298,15 @@ describe('ProjectWorktreesSection（fake WorktreeFacesRpc 注入）', () => {
     expect(html).toContain('feat/a')
     expect(html).toContain('wt-a')
     expect(html).toContain('主树')
-    const inline = host.querySelector('[data-dswf-wt-ahead-behind]')?.textContent
+    const inline = host.querySelector(
+      '[data-dswf-wt-ahead-behind]',
+    )?.textContent
     expect(inline).toContain('2↑')
     expect(inline).toContain('1↓')
-    expect(host.querySelector('[data-dswf-wt-sealed]'), 'present:false 行呈封存态').not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-wt-sealed]'),
+      'present:false 行呈封存态',
+    ).not.toBeNull()
   })
 
   it('创建调用：弹窗填分支提交 → worktree.create 以 joinWorktreePath 口径路径调用并刷新清单', async () => {
@@ -269,15 +318,22 @@ describe('ProjectWorktreesSection（fake WorktreeFacesRpc 注入）', () => {
       open!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
     })
-    const branchInput = document.querySelector<HTMLInputElement>('[data-dswt-branch-input]')
+    const branchInput = document.querySelector<HTMLInputElement>(
+      '[data-dswt-branch-input]',
+    )
     expect(branchInput, '新建弹窗分支输入应呈现').not.toBeNull()
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!
     await act(async () => {
       setter.call(branchInput!, 'feat/new')
       branchInput!.dispatchEvent(new Event('input', { bubbles: true }))
       await Promise.resolve()
     })
-    const submit = document.querySelector<HTMLButtonElement>('[data-dswt-create-submit]')
+    const submit = document.querySelector<HTMLButtonElement>(
+      '[data-dswt-create-submit]',
+    )
     expect(submit, '创建提交钮应呈现').not.toBeNull()
     expect(submit!.disabled, '表单就绪后提交钮应可用').toBe(false)
     await act(async () => {
@@ -286,35 +342,49 @@ describe('ProjectWorktreesSection（fake WorktreeFacesRpc 注入）', () => {
       await Promise.resolve()
     })
     expect(calls.create).toEqual([
-      { branch: 'feat/new', base: 'main', path: 'C:\\repo\\.forge\\worktrees\\feat\\new' },
+      {
+        branch: 'feat/new',
+        base: 'main',
+        path: 'C:\\repo\\.forge\\worktrees\\feat\\new',
+      },
     ])
   })
 
   it('删除 fail-closed：checks 拉取失败 = 确认钮禁用（A11 保守拦截）', async () => {
     const { host, calls } = await mountSection()
-    const row = host.querySelector<HTMLElement>('[data-dswf-wt-row][data-path="C:/repo/.forge/worktrees/wt-a"]')
+    const row = host.querySelector<HTMLElement>(
+      '[data-dswf-wt-row][data-path="C:/repo/.forge/worktrees/wt-a"]',
+    )
     expect(row, 'wt-a 行应呈现').not.toBeNull()
     await act(async () => {
       row!.querySelector<HTMLButtonElement>('[data-dswf-wt-delete]')!.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    const confirm = document.querySelector<HTMLButtonElement>('[data-dswt-delete-confirm]')
+    const confirm = document.querySelector<HTMLButtonElement>(
+      '[data-dswt-delete-confirm]',
+    )
     expect(confirm, '删除确认钮应呈现').not.toBeNull()
     expect(confirm!.disabled, 'checks 缺席 = 保守拦截').toBe(true)
     expect(calls.delete).toEqual([])
   })
 
   it('删除放行：三清单全净 = 确认可用 → worktree.delete 调用并刷新', async () => {
-    const rpc = rpcFake({ checks: { dirtyCount: 0, aheadCount: 0, attachedSessions: 0 } })
+    const rpc = rpcFake({
+      checks: { dirtyCount: 0, aheadCount: 0, attachedSessions: 0 },
+    })
     const { host, calls } = await mountSection({ rpc })
-    const row = host.querySelector<HTMLElement>('[data-dswf-wt-row][data-path="C:/repo/.forge/worktrees/wt-a"]')
+    const row = host.querySelector<HTMLElement>(
+      '[data-dswf-wt-row][data-path="C:/repo/.forge/worktrees/wt-a"]',
+    )
     await act(async () => {
       row!.querySelector<HTMLButtonElement>('[data-dswf-wt-delete]')!.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    const confirm = document.querySelector<HTMLButtonElement>('[data-dswt-delete-confirm]')
+    const confirm = document.querySelector<HTMLButtonElement>(
+      '[data-dswt-delete-confirm]',
+    )
     expect(confirm!.disabled, '双清 = 放行').toBe(false)
     await act(async () => {
       confirm!.click()
@@ -326,21 +396,38 @@ describe('ProjectWorktreesSection（fake WorktreeFacesRpc 注入）', () => {
 
   it('劣形：worktree.list 首调抛错 = 退无面板（恒不渲染，零悬空）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const { host } = await mountSection({ rpc: rpcFake({ listError: new Error('typert degraded') }) })
-    expect(host.querySelector('[data-dswf-wt-panel]'), '劣形退无面板').toBeNull()
+    const { host } = await mountSection({
+      rpc: rpcFake({ listError: new Error('typert degraded') }),
+    })
+    expect(
+      host.querySelector('[data-dswf-wt-panel]'),
+      '劣形退无面板',
+    ).toBeNull()
     expect(warn.mock.calls.length).toBeGreaterThanOrEqual(1)
   })
 
   it('subject 门控：他包 / item / 缺席 = render null（无面板 fail-soft）', () => {
     expect(
-      renderToStaticMarkup(<ProjectWorktreesSection subject={{ kind: 'bundle', pkg: { name: '@dsh-forge/other' } }} />),
+      renderToStaticMarkup(
+        <ProjectWorktreesSection
+          subject={{ kind: 'bundle', pkg: { name: '@dsh-forge/other' } }}
+        />,
+      ),
     ).toBe('')
     expect(renderToStaticMarkup(<ProjectWorktreesSection />)).toBe('')
-    expect(renderToStaticMarkup(<ProjectWorktreesSection subject={{ kind: 'item', pkg: { name: PROJECT_PKG } }} />)).toBe('')
+    expect(
+      renderToStaticMarkup(
+        <ProjectWorktreesSection
+          subject={{ kind: 'item', pkg: { name: PROJECT_PKG } }}
+        />,
+      ),
+    ).toBe('')
   })
 
   it('非 git（isGit false）= 降级提示行，零行集零控件悬空', async () => {
-    const { host } = await mountSection({ rpc: rpcFake({ isGit: false, entries: [] }) })
+    const { host } = await mountSection({
+      rpc: rpcFake({ isGit: false, entries: [] }),
+    })
     expect(host.querySelector('[data-dswf-wt-non-git]')).not.toBeNull()
     expect(host.querySelector('[data-dswf-wt-row]')).toBeNull()
   })

@@ -15,7 +15,7 @@
 // 新表内 fix 链行全部悬空父，defer_foreign_keys 计数只增不减，COMMIT 报外键错误。故搬行时
 // fix_of_task_id 先置 NULL，前驱值经零 FK 暂存表 task_tasks_fix_v1_tmp 中转，旧表 DROP +
 // 换名（FK 回归自引用）后回填，回填行数守恒校验门同子表配方。
-import type { Migration } from "@dsh-forge/lib-db";
+import type { Migration } from '@dsh-forge/lib-db'
 
 /** v2 迁移（version 2——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 3）。 */
 export const TASK_LOOP_MIGRATIONS_V2: readonly Migration[] = [
@@ -237,4 +237,4 @@ BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (update)'); END`,
 BEGIN SELECT RAISE(ABORT, 'task_records: append-only violation (delete)'); END`,
     ],
   },
-];
+]

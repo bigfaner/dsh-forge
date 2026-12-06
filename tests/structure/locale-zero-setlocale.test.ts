@@ -27,7 +27,11 @@ function collectSourceFiles(dir: string): string[] {
       continue
     }
     if (!/\.(ts|tsx)$/.test(name)) continue
-    if (/\.(test|spec)\.(ts|tsx)$/.test(name) || name === 'fake-client-context.ts') continue
+    if (
+      /\.(test|spec)\.(ts|tsx)$/.test(name) ||
+      name === 'fake-client-context.ts'
+    )
+      continue
     out.push(full)
   }
   return out
@@ -37,8 +41,12 @@ describe('plugins/project/ 源码零 setLocale 引用（Goal 3 结构半——�
   it('全部正式源码文件零 `.setLocale(` 调用点', () => {
     const files = collectSourceFiles(PLUGIN_DIR)
     expect(files.length, '源码文件收集非空（守卫自证在守）').toBeGreaterThan(0)
-    const offenders = files.filter((f) => /\.setLocale\s*\(/.test(readFileSync(f, 'utf8')))
-    expect(offenders, `发现 setLocale 调用点：${offenders.join(', ')}`).toEqual([])
+    const offenders = files.filter((f) =>
+      /\.setLocale\s*\(/.test(readFileSync(f, 'utf8')),
+    )
+    expect(offenders, `发现 setLocale 调用点：${offenders.join(', ')}`).toEqual(
+      [],
+    )
   })
 })
 
@@ -48,7 +56,12 @@ describe('plugins/project/ 源码零 addLanguage/register zh-CN 注册引用（s
     expect(files.length, '源码文件收集非空（守卫自证在守）').toBeGreaterThan(0)
     // 断言形态用 `.addLanguage(` 调用点匹配而非裸词：源码注释中的「addLanguage 注册退役」
     // 说明文字（ui/index.ts locale 正门注、face.ts 头注）是纪律留痕，不是引用——裸词匹配会误红。
-    const offenders = files.filter((f) => /\.addLanguage\s*\(/.test(readFileSync(f, 'utf8')))
-    expect(offenders, `发现 addLanguage 调用点：${offenders.join(', ')}`).toEqual([])
+    const offenders = files.filter((f) =>
+      /\.addLanguage\s*\(/.test(readFileSync(f, 'utf8')),
+    )
+    expect(
+      offenders,
+      `发现 addLanguage 调用点：${offenders.join(', ')}`,
+    ).toEqual([])
   })
 })

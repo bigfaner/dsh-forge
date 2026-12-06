@@ -11,24 +11,31 @@
 // 越装可区分；两侧行激活序无论先后，后激活一侧必然现查到对侧在场并 loud-fail）。
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
-import { emitDiag } from "@dsh-forge/lib-diag";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { FORGE_COMBO_SERVICE_KEY, PRESENCE_SERVICE_KEYS, type ComposedKey, type ForgeConfig } from "./assembly.js";
+import { emitDiag } from '@dsh-forge/lib-diag'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import {
+  FORGE_COMBO_SERVICE_KEY,
+  PRESENCE_SERVICE_KEYS,
+  type ComposedKey,
+  type ForgeConfig,
+} from './assembly.js'
 
-export const name = "@dsh-forge/forge"; // loader ID 校验 = 包名（产物契约）
+export const name = '@dsh-forge/forge' // loader ID 校验 = 包名（产物契约）
 
 /** 本包包名（experts.registerRoot 的 pluginName 实参——专家实例 ID 前缀 `@dsh-forge/forge#键`）。 */
-export const FORGE_BUNDLE_PACKAGE_NAME = "@dsh-forge/forge" as const;
+export const FORGE_BUNDLE_PACKAGE_NAME = '@dsh-forge/forge' as const
 
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
  * 2 级——双候选取在场目录；均缺席 = undefined 由注册面 warn 留痕）。 */
-function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undefined {
-  for (const rel of ["../../experts/", "../experts/"] as const) {
-    const dir = fileURLToPath(new URL(rel, moduleUrl));
-    if (existsSync(dir)) return dir;
+function bundledExpertsRoot(
+  moduleUrl: string = import.meta.url,
+): string | undefined {
+  for (const rel of ['../../experts/', '../experts/'] as const) {
+    const dir = fileURLToPath(new URL(rel, moduleUrl))
+    if (existsSync(dir)) return dir
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -48,64 +55,67 @@ function bundledExpertsRoot(moduleUrl: string = import.meta.url): string | undef
  */
 export function registerBuiltinExpertsRoot(ctx: HostCtx): void {
   // 补偿态 = 装配事实（已注册/已终止即不再补触发）；experts 服务引用每次现查。
-  let settled = false;
-  const attempt = (phase: "在场" | "迟到补偿"): boolean => {
-    let experts: unknown;
+  let settled = false
+  const attempt = (phase: '在场' | '迟到补偿'): boolean => {
+    let experts: unknown
     try {
-      experts = ctx.reflect?.get?.("experts");
+      experts = ctx.reflect?.get?.('experts')
     } catch {
-      experts = undefined; // 反射异常视同缺席（fail-soft）
+      experts = undefined // 反射异常视同缺席（fail-soft）
     }
-    const register = (experts as { registerRoot?: unknown } | undefined)?.registerRoot;
-    if (typeof register !== "function") return false;
-    const dir = bundledExpertsRoot();
+    const register = (experts as { registerRoot?: unknown } | undefined)
+      ?.registerRoot
+    if (typeof register !== 'function') return false
+    const dir = bundledExpertsRoot()
     if (dir === undefined) {
       emitDiag(ctx, {
-        event: "forge-experts-register",
-        level: "warn",
-        process: "main",
-        message: "随包 experts/ 目录解析缺席——内置专家档案零注册（fail-soft 不阻载）",
-      });
-      return true; // 目录缺席与序无关，终止补偿
+        event: 'forge-experts-register',
+        level: 'warn',
+        process: 'main',
+        message:
+          '随包 experts/ 目录解析缺席——内置专家档案零注册（fail-soft 不阻载）',
+      })
+      return true // 目录缺席与序无关，终止补偿
     }
     try {
-      register.call(experts, ctx, dir, FORGE_BUNDLE_PACKAGE_NAME);
+      register.call(experts, ctx, dir, FORGE_BUNDLE_PACKAGE_NAME)
       emitDiag(ctx, {
-        event: "forge-experts-register",
-        level: "info",
-        process: "main",
+        event: 'forge-experts-register',
+        level: 'info',
+        process: 'main',
         message: `随包内置专家档案注册完成（${phase}）：${dir}（experts.registerRoot——换代由 expert-squad 侧承担）`,
-      });
+      })
     } catch (cause) {
       emitDiag(ctx, {
-        event: "forge-experts-register",
-        level: "warn",
-        process: "main",
+        event: 'forge-experts-register',
+        level: 'warn',
+        process: 'main',
         message: `experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${String(cause)}`,
-      });
+      })
     }
-    return true; // 已注册或已确认失败——均终止补偿（同输入重试幂等失败无意义）
-  };
-  if (attempt("在场")) {
-    settled = true;
-    return;
+    return true // 已注册或已确认失败——均终止补偿（同输入重试幂等失败无意义）
+  }
+  if (attempt('在场')) {
+    settled = true
+    return
   }
   emitDiag(ctx, {
-    event: "forge-experts-register",
-    level: "warn",
-    process: "main",
-    message: "专家池静置：experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）",
-  });
-  if (typeof ctx.on !== "function") return; // 事件总线缺席 = 补偿通道不可用（warn 已留痕）
-  let off: (() => unknown) | undefined;
-  off = ctx.on("internal/service", (name: unknown) => {
-    if (settled || name !== "experts") return;
-    if (attempt("迟到补偿")) {
-      settled = true;
-      if (typeof off === "function") off(); // 补偿完成摘除监听（一次性装配事实）
+    event: 'forge-experts-register',
+    level: 'warn',
+    process: 'main',
+    message:
+      '专家池静置：experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）',
+  })
+  if (typeof ctx.on !== 'function') return // 事件总线缺席 = 补偿通道不可用（warn 已留痕）
+  let off: (() => unknown) | undefined
+  off = ctx.on('internal/service', (name: unknown) => {
+    if (settled || name !== 'experts') return
+    if (attempt('迟到补偿')) {
+      settled = true
+      if (typeof off === 'function') off() // 补偿完成摘除监听（一次性装配事实）
     }
-  });
-  if (typeof ctx.effect === "function") ctx.effect(() => () => off?.());
+  })
+  if (typeof ctx.effect === 'function') ctx.effect(() => () => off?.())
 }
 
 /** 宿主 ctx 窄面（cordis Context 结构子集——reflect 现查/根 registry provide + diag emit） */
@@ -115,13 +125,16 @@ interface HostCtx {
    * 供服（knowledge dirKeys.knowledge 先例——ctx.provide 是插件 fiber 局部域，兄弟行
    * fiber 不可达；跨插件判据单源必须走 reflect.provide 根供服）。
    */
-  reflect?: { get?(name: string): unknown; provide?(name: string, value: unknown): unknown };
+  reflect?: {
+    get?(name: string): unknown
+    provide?(name: string, value: unknown): unknown
+  }
   /** 诊断发射面（diag/log 事件域——emitDiag 消费面） */
-  emit(event: string, payload: unknown): unknown;
+  emit(event: string, payload: unknown): unknown
   /** 宿主事件总线订阅面（internal/service 迟到补偿挂点；缺席 = 补偿通道降级跳过） */
-  on?(event: string, listener: (...args: unknown[]) => unknown): () => unknown;
+  on?(event: string, listener: (...args: unknown[]) => unknown): () => unknown
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
-  effect?(dispose: () => unknown): unknown;
+  effect?(dispose: () => unknown): unknown
 }
 
 /**
@@ -135,9 +148,9 @@ interface HostCtx {
  */
 function isMemberActive(ctx: HostCtx, key: ComposedKey): boolean {
   try {
-    return ctx.reflect?.get?.(PRESENCE_SERVICE_KEYS[key]) != null;
+    return ctx.reflect?.get?.(PRESENCE_SERVICE_KEYS[key]) != null
   } catch {
-    return false; // 反射异常视同缺席（fail-soft——检测不阻载 forge 自身激活）
+    return false // 反射异常视同缺席（fail-soft——检测不阻载 forge 自身激活）
   }
 }
 
@@ -150,36 +163,36 @@ function isMemberActive(ctx: HostCtx, key: ComposedKey): boolean {
  * 零消费，forge-workbench 期 host 逻辑在此取用）。
  */
 export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
-  const keys = Object.keys(PRESENCE_SERVICE_KEYS) as ComposedKey[];
-  const present = keys.filter((key) => isMemberActive(ctx, key));
+  const keys = Object.keys(PRESENCE_SERVICE_KEYS) as ComposedKey[]
+  const present = keys.filter((key) => isMemberActive(ctx, key))
   if (present.length > 0) {
     // INV-3 安装互斥（bug ef3e92ea）：solo 成员越装场景——loud-fail 拒载，不静默让位。
     emitDiag(ctx, {
-      event: "forge-bundle-conflict",
-      level: "error",
-      process: "main",
-      message: `INV-3 安装互斥冲突：五件已独立激活（solo 越装场景），forge 聚合 bundle 拒绝激活：${present.join(",")}`,
-    });
+      event: 'forge-bundle-conflict',
+      level: 'error',
+      process: 'main',
+      message: `INV-3 安装互斥冲突：五件已独立激活（solo 越装场景），forge 聚合 bundle 拒绝激活：${present.join(',')}`,
+    })
     throw new Error(
-      `[INV-3] 安装互斥冲突：solo 成员已独立激活（${present.join(",")}），` +
+      `[INV-3] 安装互斥冲突：solo 成员已独立激活（${present.join(',')}），` +
         `forge 聚合 bundle 不得越装——请卸载 solo 包或改用 solo 通道`,
-    );
+    )
   }
   // 组合标记根 registry 供服（成员 apply 守卫现查消费点——ctx.provide 是插件 fiber
   // 局部域、兄弟行不可达，跨插件判据必须 reflect.provide 根供服——knowledge dirKeys
   // 先例同径）。标记仅是激活事实单点，检测仍逐点现查。
   try {
-    ctx.reflect?.provide?.(FORGE_COMBO_SERVICE_KEY, { channel: "forge-bundle" });
+    ctx.reflect?.provide?.(FORGE_COMBO_SERVICE_KEY, { channel: 'forge-bundle' })
   } catch {
     // provide 失败不阻载 forge 自身激活（成员侧守卫将视缺席放行——越装防护仍由
     // forge 侧在场守卫承接，不因标记下发失败产生静默面）。
   }
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）。
-  registerBuiltinExpertsRoot(ctx);
+  registerBuiltinExpertsRoot(ctx)
   emitDiag(ctx, {
-    event: "forge-bundle-apply",
-    level: "info",
-    process: "main",
-    message: "forge host 薄形态激活（五件经 bundle 六插行官方默认路径在场）",
-  });
+    event: 'forge-bundle-apply',
+    level: 'info',
+    process: 'main',
+    message: 'forge host 薄形态激活（五件经 bundle 六插行官方默认路径在场）',
+  })
 }

@@ -15,7 +15,9 @@ export class DocPathInvalidError extends Error {
   readonly data: DocPathInvalidData
 
   constructor(data: DocPathInvalidData) {
-    super(`文档路径越界拒绝：${data.docRel} 不在 forge 目录（${data.forgeDir}）内——ERR_DOC_PATH_INVALID`)
+    super(
+      `文档路径越界拒绝：${data.docRel} 不在 forge 目录（${data.forgeDir}）内——ERR_DOC_PATH_INVALID`,
+    )
     this.name = 'DocPathInvalidError'
     this.data = data
   }

@@ -10,7 +10,11 @@ import { KnowledgeView } from './KnowledgeView.js'
 describe('KnowledgeView 知识视图装配壳（UF-5 知识视图槽 → UF-6 浏览面）', () => {
   it('无项目锚 = 引导空态（anchor=none——未注册/未就绪不拉取不炸壳）', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeView projectId={null} openEntryId={null} onOpenEntryChange={() => {}} />,
+      <KnowledgeView
+        projectId={null}
+        openEntryId={null}
+        onOpenEntryChange={() => {}}
+      />,
     )
     expect(markup).toContain('data-dswf-knowledge-view')
     expect(markup).toContain('data-dswf-kn-anchor="none"')
@@ -49,7 +53,11 @@ describe('KnowledgeView 知识视图装配壳（UF-5 知识视图槽 → UF-6 �
   })
   it('项目锚在场 = 浏览主体挂载（工具栏 + 域树轨 + 网格首帧骨架）；anchor = 项目 id', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeView projectId="p-1" openEntryId={null} onOpenEntryChange={() => {}} />,
+      <KnowledgeView
+        projectId="p-1"
+        openEntryId={null}
+        onOpenEntryChange={() => {}}
+      />,
     )
     expect(markup).toContain('data-dswf-knowledge-view')
     expect(markup).toContain('data-dswf-kn-anchor="p-1"')
@@ -60,7 +68,11 @@ describe('KnowledgeView 知识视图装配壳（UF-5 知识视图槽 → UF-6 �
   })
   it('AC-3 详情打开态：openEntryId 在场 = 可拖移弹窗壳渲染（真 dialog 自持皮静态可渲——首帧骨架）', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeView projectId="p-1" openEntryId={7} onOpenEntryChange={() => {}} />,
+      <KnowledgeView
+        projectId="p-1"
+        openEntryId={7}
+        onOpenEntryChange={() => {}}
+      />,
     )
     expect(markup).toContain('data-dswf-kn-dialog')
     expect(markup).toContain('data-dswf-kn-dialog-head')

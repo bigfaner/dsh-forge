@@ -27,11 +27,17 @@ import type {
 } from '@dsh-forge/lib-api/dto/forge'
 import { ROOT } from './pins.js'
 
-const rpcChannels = readFileSync(join(ROOT, 'plugins/knowledge/ui/rpc-channels.ts'), 'utf8')
+const rpcChannels = readFileSync(
+  join(ROOT, 'plugins/knowledge/ui/rpc-channels.ts'),
+  'utf8',
+)
 
 describe('pin ㉒-1 contracts 面（族常量 + 平铺视图 + allowlist + dto 键对账）', () => {
   it('forge:settings/* 族 = get/set 两通道（值精确）', () => {
-    expect({ ...SETTINGS_CHANNELS }).toEqual({ get: 'forge:settings/get', set: 'forge:settings/set' })
+    expect({ ...SETTINGS_CHANNELS }).toEqual({
+      get: 'forge:settings/get',
+      set: 'forge:settings/set',
+    })
   })
 
   it('forge:features/* 族含 listDocs（fix-2 读面 + M3 UF-4 消费）', () => {
@@ -46,17 +52,31 @@ describe('pin ㉒-1 contracts 面（族常量 + 平铺视图 + allowlist + dto �
 
   it('invoke allowlist 全收新三通道（未知通道拒绝面）', () => {
     const allow = new Set<string>(FORGE_CHANNEL_ALLOWLIST)
-    for (const channel of [...Object.values(SETTINGS_CHANNELS), FEATURES_CHANNELS.listDocs]) {
-      expect(allow.has(channel), `${channel} 不在 FORGE_CHANNEL_ALLOWLIST`).toBe(true)
+    for (const channel of [
+      ...Object.values(SETTINGS_CHANNELS),
+      FEATURES_CHANNELS.listDocs,
+    ]) {
+      expect(
+        allow.has(channel),
+        `${channel} 不在 FORGE_CHANNEL_ALLOWLIST`,
+      ).toBe(true)
     }
     // 平铺键唯一性沿袭（族前缀键全集 = allowlist 基数——P1/M2 键约定不回退）
-    expect(new Set(Object.values(FORGE_CHANNELS)).size).toBe(Object.values(FORGE_CHANNELS).length)
-    expect(FORGE_CHANNEL_ALLOWLIST).toHaveLength(Object.values(FORGE_CHANNELS).length)
+    expect(new Set(Object.values(FORGE_CHANNELS)).size).toBe(
+      Object.values(FORGE_CHANNELS).length,
+    )
+    expect(FORGE_CHANNEL_ALLOWLIST).toHaveLength(
+      Object.values(FORGE_CHANNELS).length,
+    )
   })
 
   it('dto 负载映射键 ↔ 族常量键全等（两处一体的类型面——增通道漏映射即编译红）', () => {
-    expectTypeOf<keyof SettingsChannelRequests>().toEqualTypeOf<keyof typeof SETTINGS_CHANNELS>()
-    expectTypeOf<keyof FeaturesChannelRequests>().toEqualTypeOf<keyof typeof FEATURES_CHANNELS>()
+    expectTypeOf<keyof SettingsChannelRequests>().toEqualTypeOf<
+      keyof typeof SETTINGS_CHANNELS
+    >()
+    expectTypeOf<keyof FeaturesChannelRequests>().toEqualTypeOf<
+      keyof typeof FEATURES_CHANNELS
+    >()
   })
 })
 
@@ -68,7 +88,11 @@ describe('pin ㉒-2 消费面对账（plugins/knowledge/ui/rpc-channels.ts 唯�
   })
 
   it('通道常量消费零字面量私改（消费面禁硬编码通道名——族常量唯一源纪律）', () => {
-    const literals = rpcChannels.match(/['"]forge:(settings|features)\/[\w/]+['"]/g) ?? []
-    expect(literals, `rpc-channels.ts 硬编码通道名：${literals.join(', ')}`).toEqual([])
+    const literals =
+      rpcChannels.match(/['"]forge:(settings|features)\/[\w/]+['"]/g) ?? []
+    expect(
+      literals,
+      `rpc-channels.ts 硬编码通道名：${literals.join(', ')}`,
+    ).toEqual([])
   })
 })

@@ -3,9 +3,21 @@
 import type { ObservableSnapshot } from '../../store.js'
 import type { LexicalEditor, NodeKey } from 'lexical'
 import {
-  $addUpdateTag, $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection,
-  BLUR_COMMAND, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_CRITICAL, createEditor, HISTORY_MERGE_TAG, PASTE_TAG,
-  RootNode, SELECTION_CHANGE_COMMAND, SKIP_DOM_SELECTION_TAG,
+  $addUpdateTag,
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  BLUR_COMMAND,
+  CLEAR_HISTORY_COMMAND,
+  COMMAND_PRIORITY_CRITICAL,
+  createEditor,
+  HISTORY_MERGE_TAG,
+  PASTE_TAG,
+  RootNode,
+  SELECTION_CHANGE_COMMAND,
+  SKIP_DOM_SELECTION_TAG,
 } from 'lexical'
 import { registerPlainText } from '@lexical/plain-text'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
@@ -15,11 +27,25 @@ import type { Occurrence } from '../../contract/draft-editor.js'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { registerReferenceActivation } from './reference-activation.js'
 import { ReferenceChipNode, $createReferenceChipNode } from './chip-node.js'
-import { refreshClaimDecoration, registerClaimDecoration } from './claim-decor.js'
-import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './text-ref.js'
+import {
+  refreshClaimDecoration,
+  registerClaimDecoration,
+} from './claim-decor.js'
+import {
+  registerTextRefDecoration,
+  rescanTextRefs,
+  TextRefNode,
+} from './text-ref.js'
 import type { EditorProjection } from './projection.js'
-import { $composerLayout, $projectComposer, detectOffsetOfClipboardOffset } from './projection.js'
-import { $replaceDetectSpanWithNodes, $replaceDetectSpanWithText } from './span-map.js'
+import {
+  $composerLayout,
+  $projectComposer,
+  detectOffsetOfClipboardOffset,
+} from './projection.js'
+import {
+  $replaceDetectSpanWithNodes,
+  $replaceDetectSpanWithText,
+} from './span-map.js'
 import type { DetectSpan } from './span-map.js'
 
 type Lexicon = ReadonlyMap<'/' | '@', readonly string[]>
@@ -27,7 +53,10 @@ type Lexicon = ReadonlyMap<'/' | '@', readonly string[]>
 /** Model callbacks read at the same editor registration and update points. */
 interface DraftEditorRuntimeDeps {
   readonly onUpdate: () => void
-  readonly openReference: (source: string | undefined, reference: Pick<ReferenceInsert, 'ref' | 'appearance'>) => boolean
+  readonly openReference: (
+    source: string | undefined,
+    reference: Pick<ReferenceInsert, 'ref' | 'appearance'>,
+  ) => boolean
   readonly activeClaimToken: () => string | null
   readonly lexicon: () => Lexicon
   readonly resolveLexicon: () => ObservableSnapshot<Lexicon> | undefined
@@ -48,7 +77,13 @@ const HISTORY_MERGE_DELAY_MS = 1000
 export class DraftEditorRuntime {
   /** The editor bound by the Composer's contenteditable host. */
   readonly editor: LexicalEditor
-  private projected: EditorProjection = { detectText: '', clipboardText: '', occurrences: [], selection: null, caret: null }
+  private projected: EditorProjection = {
+    detectText: '',
+    clipboardText: '',
+    occurrences: [],
+    selection: null,
+    caret: null,
+  }
   /** Stable occurrence ids per chip NodeKey (undo restores keys, so ids survive it too). */
   private readonly occurrenceIds = new Map<NodeKey, number>()
   private occurrenceSeq = 0
@@ -60,7 +95,9 @@ export class DraftEditorRuntime {
     this.editor = createEditor({
       namespace: 'dsh-composer',
       nodes: [ReferenceChipNode, TextRefNode],
-      onError: (error) => { throw error },
+      onError: (error) => {
+        throw error
+      },
     })
   }
 
@@ -79,20 +116,41 @@ export class DraftEditorRuntime {
     }
     const unregister = mergeRegister(
       registerPlainText(this.editor),
-      this.editor.registerCommand(BLUR_COMMAND, () => {
-        // Finish this batch before an explicit focus can restore its updated selection.
-        this.editor.update(preserveExternalSelection, { discrete: true })
-        return false
-      }, COMMAND_PRIORITY_CRITICAL),
-      this.editor.registerCommand(SELECTION_CHANGE_COMMAND, preserveExternalSelection, COMMAND_PRIORITY_CRITICAL),
+      this.editor.registerCommand(
+        BLUR_COMMAND,
+        () => {
+          // Finish this batch before an explicit focus can restore its updated selection.
+          this.editor.update(preserveExternalSelection, { discrete: true })
+          return false
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+      this.editor.registerCommand(
+        SELECTION_CHANGE_COMMAND,
+        preserveExternalSelection,
+        COMMAND_PRIORITY_CRITICAL,
+      ),
       this.editor.registerNodeTransform(RootNode, preserveExternalSelection),
       registerReferenceActivation(this.editor, (source, reference) =>
-        this.deps.openReference(source, reference)),
-      registerHistory(this.editor, createEmptyHistoryState(), HISTORY_MERGE_DELAY_MS),
-      this.editor.registerUpdateListener(() => { this.deps.onUpdate() }),
+        this.deps.openReference(source, reference),
+      ),
+      registerHistory(
+        this.editor,
+        createEmptyHistoryState(),
+        HISTORY_MERGE_DELAY_MS,
+      ),
+      this.editor.registerUpdateListener(() => {
+        this.deps.onUpdate()
+      }),
       registerClaimDecoration(this.editor, () => this.deps.activeClaimToken()),
-      registerTextRefDecoration(this.editor, () => this.deps.lexicon(), () => this.deps.activeClaimToken()),
-      () => { this.lexiconOff?.() },
+      registerTextRefDecoration(
+        this.editor,
+        () => this.deps.lexicon(),
+        () => this.deps.activeClaimToken(),
+      ),
+      () => {
+        this.lexiconOff?.()
+      },
     )
     return () => {
       unregister()
@@ -122,7 +180,10 @@ export class DraftEditorRuntime {
       fn()
       return
     }
-    this.editor.update(fn, { discrete: true, ...(tag === undefined ? {} : { tag }) })
+    this.editor.update(fn, {
+      discrete: true,
+      ...(tag === undefined ? {} : { tag }),
+    })
   }
 
   /**
@@ -135,7 +196,9 @@ export class DraftEditorRuntime {
     if (this.lexiconOff !== undefined) return
     const lexicon = this.deps.resolveLexicon()
     if (lexicon === undefined) return
-    this.lexiconOff = lexicon.subscribe(() => { rescanTextRefs(this.editor) })
+    this.lexiconOff = lexicon.subscribe(() => {
+      rescanTextRefs(this.editor)
+    })
   }
 
   /**
@@ -145,8 +208,9 @@ export class DraftEditorRuntime {
   refreshProjection(): EditorProjection {
     this.ensureLexiconSubscription()
     const prev = this.projected
-    this.projected = this.editor.getEditorState().read(() =>
-      $projectComposer(key => this.occurrenceIdOf(key)))
+    this.projected = this.editor
+      .getEditorState()
+      .read(() => $projectComposer((key) => this.occurrenceIdOf(key)))
     return prev
   }
 
@@ -167,16 +231,19 @@ export class DraftEditorRuntime {
   setDraft(text: string): void {
     const clean = text.replace(REFERENCE_PLACEHOLDER_RE, '')
     if (clean === this.projection.clipboardText) return
-    this.editor.update(() => {
-      const root = $getRoot()
-      root.clear()
-      for (const line of clean.split('\n')) {
-        const paragraph = $createParagraphNode()
-        if (line !== '') paragraph.append($createTextNode(line))
-        root.append(paragraph)
-      }
-      root.selectEnd()
-    }, { discrete: true, tag: HISTORY_MERGE_TAG })
+    this.editor.update(
+      () => {
+        const root = $getRoot()
+        root.clear()
+        for (const line of clean.split('\n')) {
+          const paragraph = $createParagraphNode()
+          if (line !== '') paragraph.append($createTextNode(line))
+          root.append(paragraph)
+        }
+        root.selectEnd()
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG },
+    )
   }
 
   /**
@@ -238,7 +305,9 @@ export class DraftEditorRuntime {
   insertAsyncText(span: DetectSpan, text: string): boolean {
     let applied = false
     const clean = text.replace(REFERENCE_PLACEHOLDER_RE, '')
-    this.applyEdit(() => { applied = $replaceDetectSpanWithText(span, clean) }, PASTE_TAG)
+    this.applyEdit(() => {
+      applied = $replaceDetectSpanWithText(span, clean)
+    }, PASTE_TAG)
     return applied
   }
 
@@ -249,12 +318,17 @@ export class DraftEditorRuntime {
    * @param tail - the character following the range before editing.
    * @returns whether the range mapped and the edit applied.
    */
-  insertReference(span: DetectSpan, ref: ReferenceInsert, tail: string): boolean {
+  insertReference(
+    span: DetectSpan,
+    ref: ReferenceInsert,
+    tail: string,
+  ): boolean {
     let applied = false
     this.applyEdit(() => {
-      const nodes = tail === ' '
-        ? [$createReferenceChipNode(ref)]
-        : [$createReferenceChipNode(ref), $createTextNode(' ')]
+      const nodes =
+        tail === ' '
+          ? [$createReferenceChipNode(ref)]
+          : [$createReferenceChipNode(ref), $createTextNode(' ')]
       applied = $replaceDetectSpanWithNodes(span, nodes)
     })
     return applied
@@ -269,11 +343,15 @@ export class DraftEditorRuntime {
     if (references.length === 0) return true
     let applied = false
     this.applyEdit(() => {
-      const projection = $projectComposer(key => this.occurrenceIdOf(key))
+      const projection = $projectComposer((key) => this.occurrenceIdOf(key))
       const at = projection.selection?.end ?? projection.detectText.length
       const before = projection.detectText.slice(0, at)
-      const nodes = references.flatMap(ref => [$createReferenceChipNode(ref), $createTextNode(' ')])
-      if (before !== '' && !/\s$/u.test(before)) nodes.unshift($createTextNode(' '))
+      const nodes = references.flatMap((ref) => [
+        $createReferenceChipNode(ref),
+        $createTextNode(' '),
+      ])
+      if (before !== '' && !/\s$/u.test(before))
+        nodes.unshift($createTextNode(' '))
       applied = $replaceDetectSpanWithNodes({ start: at, end: at }, nodes)
     }, PASTE_TAG)
     return applied
@@ -288,20 +366,26 @@ export class DraftEditorRuntime {
    * Clear committed content using the model's suffix decision inside the editor update.
    * @param prefixLength - returns the clipboard-prefix length to remove, or null to clear the root.
    */
-  clearCommittedDraft(prefixLength: (clipboardText: string) => number | null): void {
-    this.editor.update(() => {
-      const layout = $composerLayout()
-      const length = prefixLength(layout.clipboardText)
-      if (length !== null) {
-        $replaceDetectSpanWithText(
-          { start: 0, end: detectOffsetOfClipboardOffset(layout, length) }, '',
-        )
-        return
-      }
-      const root = $getRoot()
-      root.clear()
-      root.selectEnd()
-    }, { discrete: true, tag: HISTORY_MERGE_TAG })
+  clearCommittedDraft(
+    prefixLength: (clipboardText: string) => number | null,
+  ): void {
+    this.editor.update(
+      () => {
+        const layout = $composerLayout()
+        const length = prefixLength(layout.clipboardText)
+        if (length !== null) {
+          $replaceDetectSpanWithText(
+            { start: 0, end: detectOffsetOfClipboardOffset(layout, length) },
+            '',
+          )
+          return
+        }
+        const root = $getRoot()
+        root.clear()
+        root.selectEnd()
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG },
+    )
   }
 
   /**
@@ -310,37 +394,47 @@ export class DraftEditorRuntime {
    * @param occurrences - reference occurrences in clipboard order.
    */
   restoreDraft(draft: string, occurrences: readonly Occurrence[]): void {
-    this.editor.update(() => {
-      const root = $getRoot()
-      root.clear()
-      let paragraph = $createParagraphNode()
-      root.append(paragraph)
-      const appendText = (text: string): void => {
-        const lines = text.split('\n')
-        for (let i = 0; i < lines.length; i += 1) {
-          const line = lines[i]
-          if (line !== '') paragraph.append($createTextNode(line))
-          if (i < lines.length - 1) {
-            paragraph = $createParagraphNode()
-            root.append(paragraph)
+    this.editor.update(
+      () => {
+        const root = $getRoot()
+        root.clear()
+        let paragraph = $createParagraphNode()
+        root.append(paragraph)
+        const appendText = (text: string): void => {
+          const lines = text.split('\n')
+          for (let i = 0; i < lines.length; i += 1) {
+            const line = lines[i]
+            if (line !== '') paragraph.append($createTextNode(line))
+            if (i < lines.length - 1) {
+              paragraph = $createParagraphNode()
+              root.append(paragraph)
+            }
           }
         }
-      }
-      let cursor = 0
-      for (const occurrence of occurrences) {
-        appendText(draft.slice(cursor, occurrence.offset))
-        paragraph.append(new ReferenceChipNode({
-          source: occurrence.source,
-          ref: occurrence.ref,
-          label: occurrence.label,
-          ...(occurrence.appearance === undefined ? {} : { appearance: occurrence.appearance }),
-          clipboardText: occurrence.clipboardText,
-        }, occurrence.invalid === true))
-        cursor = occurrence.offset + occurrence.length
-      }
-      appendText(draft.slice(cursor))
-      root.selectEnd()
-    }, { discrete: true, tag: HISTORY_MERGE_TAG })
+        let cursor = 0
+        for (const occurrence of occurrences) {
+          appendText(draft.slice(cursor, occurrence.offset))
+          paragraph.append(
+            new ReferenceChipNode(
+              {
+                source: occurrence.source,
+                ref: occurrence.ref,
+                label: occurrence.label,
+                ...(occurrence.appearance === undefined
+                  ? {}
+                  : { appearance: occurrence.appearance }),
+                clipboardText: occurrence.clipboardText,
+              },
+              occurrence.invalid === true,
+            ),
+          )
+          cursor = occurrence.offset + occurrence.length
+        }
+        appendText(draft.slice(cursor))
+        root.selectEnd()
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG },
+    )
   }
 
   /** Cut the editor's undo history after a committed clear or restoration. */

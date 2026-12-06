@@ -31,7 +31,9 @@ const defaultDiag: WorktreeListDiag = {
 }
 
 /** 清单读面执行器（git worktree list 读取——生产缺省 = worktree-ops.listWorktrees） */
-export type WorktreeListExecutor = (projectRoot: string) => Promise<readonly WorktreeEntry[]>
+export type WorktreeListExecutor = (
+  projectRoot: string,
+) => Promise<readonly WorktreeEntry[]>
 
 /** 时钟缝（TTL 惰性比对——单测注入推进；缺省 Date.now） */
 export type WorktreeListClock = () => number
@@ -62,11 +64,18 @@ const inFlight = new Map<string, Promise<readonly WorktreeEntry[]>>()
  */
 let cacheGeneration = 0
 
-const diagOf = (deps: { readonly diag?: WorktreeListDiag | undefined }): WorktreeListDiag => deps.diag ?? defaultDiag
-const clockOf = (deps: { readonly now?: WorktreeListClock | undefined }): WorktreeListClock => deps.now ?? Date.now
+const diagOf = (deps: {
+  readonly diag?: WorktreeListDiag | undefined
+}): WorktreeListDiag => deps.diag ?? defaultDiag
+const clockOf = (deps: {
+  readonly now?: WorktreeListClock | undefined
+}): WorktreeListClock => deps.now ?? Date.now
 
 /** 在途表逐出（请求仍会完成并把结果交给已持有的等待方——补 no-op catch 防未处理 rejection） */
-function dropInFlight<T>(map: Map<string, Promise<T>>, compositeKey: string): void {
+function dropInFlight<T>(
+  map: Map<string, Promise<T>>,
+  compositeKey: string,
+): void {
   const pending = map.get(compositeKey)
   if (pending !== undefined) void pending.catch(() => {})
   map.delete(compositeKey)
@@ -77,7 +86,8 @@ function dropAheadBehindInFlight(rootKey: string): void {
   const prefix = `${rootKey}#`
   const compositeKeys = [...aheadBehindInFlight.keys()] // 先拷贝再逐出——遍历期间不改动集合
   for (const compositeKey of compositeKeys) {
-    if (compositeKey.startsWith(prefix)) dropInFlight(aheadBehindInFlight, compositeKey)
+    if (compositeKey.startsWith(prefix))
+      dropInFlight(aheadBehindInFlight, compositeKey)
   }
 }
 
@@ -85,15 +95,21 @@ function dropAheadBehindInFlight(rootKey: string): void {
  * 清单读取入口：命中未过期缓存零 git 执行（debug 诊断）；在途请求合并且失败同样共享
  * （同一 Promise——等待方得到同样的 rejection，不各自重试）；失败不写缓存，下次读取重跑。
  */
-export function readWorktreeList(projectRoot: string, deps: WorktreeListReadDeps = {}): Promise<readonly WorktreeEntry[]> {
+export function readWorktreeList(
+  projectRoot: string,
+  deps: WorktreeListReadDeps = {},
+): Promise<readonly WorktreeEntry[]> {
   const key = normalizePathForCompare(projectRoot)
   // 监听退回：该项目监听不可用——行为回到现状，每次读取都执行 git，不读不写缓存
-  if (noCacheRoots.has(key)) return (deps.executor ?? listWorktrees)(projectRoot)
+  if (noCacheRoots.has(key))
+    return (deps.executor ?? listWorktrees)(projectRoot)
   const diag = diagOf(deps)
   const now = clockOf(deps)
   const cached = listCache.get(key)
   if (cached !== undefined && now() - cached.fetchedAt < LIST_TTL_MS) {
-    diag.debug(`[git-worktree] worktree-list-cache-hit：清单缓存命中（TTL 内）：${key}`)
+    diag.debug(
+      `[git-worktree] worktree-list-cache-hit：清单缓存命中（TTL 内）：${key}`,
+    )
     return Promise.resolve(cached.entries)
   }
   if (cached !== undefined) listCache.delete(key) // 过期惰性驱逐（读时比对，无定时器）
@@ -103,7 +119,8 @@ export function readWorktreeList(projectRoot: string, deps: WorktreeListReadDeps
   const request = (deps.executor ?? listWorktrees)(projectRoot).then(
     (entries) => {
       if (inFlight.get(key) === request) inFlight.delete(key) // 身份比对——失效已逐出时不误删新请求
-      if (generation === cacheGeneration) listCache.set(key, { entries, fetchedAt: now() })
+      if (generation === cacheGeneration)
+        listCache.set(key, { entries, fetchedAt: now() })
       return entries
     },
     (cause: unknown) => {
@@ -123,14 +140,18 @@ export function readWorktreeList(projectRoot: string, deps: WorktreeListReadDeps
  * 的网络盘等场景不永久放弃缓存）。
  * info 诊断留痕（失效面可观测）。
  */
-export function invalidateWorktreeList(projectRoot?: string, deps: WorktreeListInvalidateDeps = {}): void {
+export function invalidateWorktreeList(
+  projectRoot?: string,
+  deps: WorktreeListInvalidateDeps = {},
+): void {
   cacheGeneration += 1
   if (projectRoot === undefined) {
     listCache.clear()
     aheadBehindCache.clear()
     for (const pending of inFlight.values()) void pending.catch(() => {})
     inFlight.clear()
-    for (const pending of aheadBehindInFlight.values()) void pending.catch(() => {})
+    for (const pending of aheadBehindInFlight.values())
+      void pending.catch(() => {})
     aheadBehindInFlight.clear()
     noCacheRoots.clear()
   } else {
@@ -214,7 +235,11 @@ const defaultResolveCommonDir: GitCommonDirResolver = (projectRoot) => {
 }
 
 const defaultWatch: PathWatcher = (path, recursive, onChange, onError) => {
-  const watcher = fsWatch(path, { recursive, persistent: false }, (_event, filename) => onChange(filename ?? undefined))
+  const watcher = fsWatch(
+    path,
+    { recursive, persistent: false },
+    (_event, filename) => onChange(filename ?? undefined),
+  )
   watcher.on('error', (cause) => onError(cause))
   return { close: () => watcher.close() }
 }
@@ -238,7 +263,10 @@ const acceptAnyChange = (): boolean => true
  * 挂接该项目的文件监听（幂等——同一归一化项目根只挂一个监听集；退回根不再挂）。
  * 异步装配，fire-and-forget：装配失败/运行中出错经 retireWatcher 退回不缓存 + info 诊断。
  */
-export function ensureWorktreeListWatcher(projectRoot: string, deps: WorktreeListWatchDeps = {}): void {
+export function ensureWorktreeListWatcher(
+  projectRoot: string,
+  deps: WorktreeListWatchDeps = {},
+): void {
   const key = normalizePathForCompare(projectRoot)
   if (watchRegistry.has(key) || noCacheRoots.has(key)) return
   watchRegistry.set(key, { handles: [] }) // 占位——异步装配期幂等，并发 ensure 不重复挂
@@ -262,7 +290,12 @@ function abortIfDetached(key: string, entry: WatchRegistryEntry): boolean {
   return true
 }
 
-async function setupWatcher(key: string, projectRoot: string, diag: WorktreeListDiag, deps: WorktreeListWatchDeps): Promise<void> {
+async function setupWatcher(
+  key: string,
+  projectRoot: string,
+  diag: WorktreeListDiag,
+  deps: WorktreeListWatchDeps,
+): Promise<void> {
   const entry = watchRegistry.get(key)
   if (entry === undefined) return
   try {
@@ -273,12 +306,20 @@ async function setupWatcher(key: string, projectRoot: string, diag: WorktreeList
     if (abortIfDetached(key, entry)) return // 卸载发生在等待期——不再挂接
     const targets: WatchTarget[] = [
       { path: commonDir, recursive: false, accept: acceptCommonDirRefChange },
-      { path: join(commonDir, 'refs', 'heads'), recursive: true, accept: acceptAnyChange },
+      {
+        path: join(commonDir, 'refs', 'heads'),
+        recursive: true,
+        accept: acceptAnyChange,
+      },
     ]
     const worktreesDir = join(commonDir, 'worktrees')
     if (await pathExists(worktreesDir)) {
       if (abortIfDetached(key, entry)) return
-      targets.push({ path: worktreesDir, recursive: true, accept: acceptAnyChange })
+      targets.push({
+        path: worktreesDir,
+        recursive: true,
+        accept: acceptAnyChange,
+      })
     }
     for (const target of targets) {
       if (!(await pathExists(target.path))) continue
@@ -288,7 +329,8 @@ async function setupWatcher(key: string, projectRoot: string, diag: WorktreeList
           target.path,
           target.recursive,
           (filename: string | undefined) => {
-            if (target.accept(filename)) invalidateWorktreeList(projectRoot, { diag })
+            if (target.accept(filename))
+              invalidateWorktreeList(projectRoot, { diag })
           },
           (cause: unknown) => retireWatcher(key, projectRoot, diag, cause),
         ),
@@ -304,7 +346,12 @@ async function setupWatcher(key: string, projectRoot: string, diag: WorktreeList
  * 退回只发一条 info 诊断），此后 readWorktreeList 每次读取都执行 git（行为回到现状）。
  * 退回不是终态：下一次显式失效（invalidateWorktreeList）把该根移出退回集，重新挂接。
  */
-function retireWatcher(key: string, projectRoot: string, diag: WorktreeListDiag, cause: unknown): void {
+function retireWatcher(
+  key: string,
+  projectRoot: string,
+  diag: WorktreeListDiag,
+  cause: unknown,
+): void {
   const entry = watchRegistry.get(key)
   if (entry === undefined) return // 已退回或已关闭——迟到 error 事件静默
   watchRegistry.delete(key)
@@ -317,7 +364,9 @@ function retireWatcher(key: string, projectRoot: string, diag: WorktreeListDiag,
   }
   noCacheRoots.add(key)
   listCache.delete(key)
-  diag.info(`[git-worktree] worktree-list-watch-fallback：文件监听不可用，该项目退回不缓存（每次读取执行 git）：${key}（${String(cause)}）`)
+  diag.info(
+    `[git-worktree] worktree-list-watch-fallback：文件监听不可用，该项目退回不缓存（每次读取执行 git）：${key}（${String(cause)}）`,
+  )
 }
 
 /**
@@ -345,7 +394,8 @@ export function closeAllWorktreeListWatchers(): number {
   aheadBehindCache.clear()
   for (const pending of inFlight.values()) void pending.catch(() => {})
   inFlight.clear()
-  for (const pending of aheadBehindInFlight.values()) void pending.catch(() => {})
+  for (const pending of aheadBehindInFlight.values())
+    void pending.catch(() => {})
   aheadBehindInFlight.clear()
   return closed
 }
@@ -359,7 +409,10 @@ export function closeAllWorktreeListWatchers(): number {
 // 失效与清单缓存共用唯一出口（invalidateWorktreeList——service.ts 建删树/提交检出已接）。
 
 /** aheadBehind 读面执行器（生产缺省 = worktree-ops.aheadBehind；null = 无上游，抛错 = 探测失败） */
-export type AheadBehindExecutor = (worktreePath: string, branch: string) => Promise<AheadBehind | null>
+export type AheadBehindExecutor = (
+  worktreePath: string,
+  branch: string,
+) => Promise<AheadBehind | null>
 
 export interface AheadBehindReadDeps {
   readonly executor?: AheadBehindExecutor | undefined
@@ -397,13 +450,16 @@ export function readAheadBehind(
   const ttlMs = deps.ttlMs ?? AHEAD_BEHIND_TTL_MS
   const cached = aheadBehindCache.get(rootKey)?.get(branchKey)
   if (cached !== undefined && now() - cached.fetchedAt < ttlMs) {
-    diag.debug(`[git-worktree] ahead-behind-cache-hit：领先落后缓存命中（TTL 内）：${rootKey}#${branchKey}`)
+    diag.debug(
+      `[git-worktree] ahead-behind-cache-hit：领先落后缓存命中（TTL 内）：${rootKey}#${branchKey}`,
+    )
     return Promise.resolve(cached.counts)
   }
   if (cached !== undefined) {
     const branchMap = aheadBehindCache.get(rootKey)
     branchMap?.delete(branchKey) // 过期惰性驱逐（读时比对，无定时器）
-    if (branchMap !== undefined && branchMap.size === 0) aheadBehindCache.delete(rootKey)
+    if (branchMap !== undefined && branchMap.size === 0)
+      aheadBehindCache.delete(rootKey)
   }
   const compositeKey = `${rootKey}#${branchKey}`
   const pending = aheadBehindInFlight.get(compositeKey)
@@ -411,16 +467,19 @@ export function readAheadBehind(
   const generation = cacheGeneration
   const request = (deps.executor ?? aheadBehind)(worktreePath, branch).then(
     (counts) => {
-      if (aheadBehindInFlight.get(compositeKey) === request) aheadBehindInFlight.delete(compositeKey)
+      if (aheadBehindInFlight.get(compositeKey) === request)
+        aheadBehindInFlight.delete(compositeKey)
       if (generation === cacheGeneration) {
-        const branchMap = aheadBehindCache.get(rootKey) ?? new Map<string, AheadBehindCell>()
+        const branchMap =
+          aheadBehindCache.get(rootKey) ?? new Map<string, AheadBehindCell>()
         branchMap.set(branchKey, { counts, fetchedAt: now() })
         aheadBehindCache.set(rootKey, branchMap)
       }
       return counts
     },
     (cause: unknown) => {
-      if (aheadBehindInFlight.get(compositeKey) === request) aheadBehindInFlight.delete(compositeKey) // 失败不写缓存——下次读取重新探测
+      if (aheadBehindInFlight.get(compositeKey) === request)
+        aheadBehindInFlight.delete(compositeKey) // 失败不写缓存——下次读取重新探测
       throw cause
     },
   )

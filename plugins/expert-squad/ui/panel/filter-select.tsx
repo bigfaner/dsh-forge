@@ -2,20 +2,20 @@
 // 插件 classic-script 外置表，面板内已批准的 msel 视觉词汇统一承载：box + caret + fixed
 // 视口锚定菜单 + 外点收起）。交互纯决策复用 detail-dialog 既有导出（attachMselCollapse /
 // mselMenuPlacement / mselMenuStyleEqual——单点正本零复制）。
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   attachMselCollapse,
   mselMenuPlacement,
   mselMenuStyleEqual,
-} from "./detail-dialog.js";
-import { MSEL_MENU_MAX_PX } from "./detail-logic.js";
+} from './detail-dialog.js'
+import { MSEL_MENU_MAX_PX } from './detail-logic.js'
 
 /** 菜单未测量首帧兜底样式（隐藏先测量——不落 static 位置跳位；msel 同语义）。 */
-const MENU_HIDDEN = { visibility: "hidden" } as const;
+const MENU_HIDDEN = { visibility: 'hidden' } as const
 
 export interface FilterOption {
-  readonly value: string;
-  readonly label: string;
+  readonly value: string
+  readonly label: string
 }
 
 /**
@@ -24,44 +24,57 @@ export interface FilterOption {
  * filtersOpen = SSR 测试/调试初始展开态（缺省收起——msel 语义同径）。
  */
 export function FilterSelect(props: {
-  readonly id: string;
-  readonly ariaLabel: string;
-  readonly value: string;
-  readonly options: readonly FilterOption[];
-  readonly onChange: (value: string) => void;
-  readonly filtersOpen?: boolean;
+  readonly id: string
+  readonly ariaLabel: string
+  readonly value: string
+  readonly options: readonly FilterOption[]
+  readonly onChange: (value: string) => void
+  readonly filtersOpen?: boolean
 }): ReactNode {
-  const [open, setOpen] = useState(props.filtersOpen === true);
+  const [open, setOpen] = useState(props.filtersOpen === true)
   const [menuStyle, setMenuStyle] = useState<
-    { left: number; width: number; maxHeight: number; top?: number; bottom?: number } | undefined
-  >(undefined);
-  const boxRef = useRef<HTMLButtonElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+    | {
+        left: number
+        width: number
+        maxHeight: number
+        top?: number
+        bottom?: number
+      }
+    | undefined
+  >(undefined)
+  const boxRef = useRef<HTMLButtonElement | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
-    if (!open) return;
-    return attachMselCollapse(document, () => rootRef.current, setOpen);
-  }, [open]);
+    if (!open) return
+    return attachMselCollapse(document, () => rootRef.current, setOpen)
+  }, [open])
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) return
     const place = (): void => {
-      const box = boxRef.current;
-      if (box === null) return;
-      const next = mselMenuPlacement(box.getBoundingClientRect(), window.innerHeight, MSEL_MENU_MAX_PX).style;
-      setMenuStyle((prev) => (prev !== undefined && mselMenuStyleEqual(prev, next) ? prev : next));
-    };
-    place();
-    document.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
+      const box = boxRef.current
+      if (box === null) return
+      const next = mselMenuPlacement(
+        box.getBoundingClientRect(),
+        window.innerHeight,
+        MSEL_MENU_MAX_PX,
+      ).style
+      setMenuStyle((prev) =>
+        prev !== undefined && mselMenuStyleEqual(prev, next) ? prev : next,
+      )
+    }
+    place()
+    document.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
     return () => {
-      document.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [open]);
-  const current = props.options.find((option) => option.value === props.value);
+      document.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [open])
+  const current = props.options.find((option) => option.value === props.value)
   return (
     <div
       ref={rootRef}
-      className={`dswf-select${open ? " dswf-select-open" : ""}`}
+      className={`dswf-select${open ? ' dswf-select-open' : ''}`}
       data-select={props.id}
     >
       <button
@@ -77,7 +90,9 @@ export function FilterSelect(props: {
         <span className="dswf-select-value" data-select-value={props.value}>
           {current?.label ?? props.value}
         </span>
-        <span className="dswf-select-caret" aria-hidden="true">▾</span>
+        <span className="dswf-select-caret" aria-hidden="true">
+          ▾
+        </span>
       </button>
       {open ? (
         <div
@@ -93,11 +108,11 @@ export function FilterSelect(props: {
               type="button"
               role="option"
               aria-selected={option.value === props.value}
-              className={`dswf-select-option${option.value === props.value ? " sel" : ""}`}
+              className={`dswf-select-option${option.value === props.value ? ' sel' : ''}`}
               data-select-option={option.value}
               onClick={() => {
-                props.onChange(option.value);
-                setOpen(false);
+                props.onChange(option.value)
+                setOpen(false)
               }}
             >
               {option.label}
@@ -106,5 +121,5 @@ export function FilterSelect(props: {
         </div>
       ) : null}
     </div>
-  );
+  )
 }

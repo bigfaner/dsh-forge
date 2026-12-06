@@ -18,7 +18,7 @@ export interface DirEntry {
    * 可选 + 缺席按 dir 解释——向后兼容：既有消费面（目录浏览器等）零改动不破坏；
    * host 侧 listDir 实现恒携带本字段（新消费面按 kind 分流）。
    */
-  kind?: "dir" | "file"
+  kind?: 'dir' | 'file'
 }
 
 /** forge:fs/listDir 响应（只读列举，零写入面） */

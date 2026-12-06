@@ -7,7 +7,10 @@
 // 在途态防双开对话框 + 取消零副作用 + canonical 对账（listDir 口径）+ 迟到结果守卫。
 // fix-16：入口直达编排收口动作面 open()——桥在场冷启（项目树「＋」/ hero CTA 经
 // openAddProjectFlow 缝）直入 native-pick 在途（模态不出场），收场 reveal 通知开模态。
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import { createForgeRpcClient } from '../rpc.js'
 import { selectionOf, type BrowserSelection } from './browser-model.js'
 import type { DirSource } from './dir-source.js'
@@ -27,7 +30,9 @@ import {
 } from './flow-model.js'
 
 /** 注册执行源（注入面：RPC 真身 rpcRegisterSource() / 测试计数桩） */
-export type RegisterSource = (input: RegisterProjectInput) => Promise<RegisterResult>
+export type RegisterSource = (
+  input: RegisterProjectInput,
+) => Promise<RegisterResult>
 
 /**
  * 缺省注册源真身：preload RPC 面（forge:projects/register）。client 构造延迟到调用点——
@@ -107,7 +112,9 @@ export function flowActions(deps: FlowActionsDeps): FlowActions {
         const listing = await dirSource(picked)
         if (deps.getState().phase !== 'native-pick') return // 对账在途收场同样丢弃
         const registered = deps.getRegisteredPaths?.() ?? EMPTY_REGISTERED
-        deps.setState((prev) => selectDirectory(prev, selectionOf(listing.path, registered)))
+        deps.setState((prev) =>
+          selectDirectory(prev, selectionOf(listing.path, registered)),
+        )
         deps.reveal?.() // 直达落点：模态开在表单相位（选中路径已回填/联动）
       } catch (error) {
         if (deps.getState().phase !== 'native-pick') return

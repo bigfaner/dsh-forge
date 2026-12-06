@@ -1,7 +1,14 @@
 // atomicWriteJson 单测——同目录 tmp + rename 原子写（自 settings service 原子写段单源化）。
 // 覆盖：文件形状（2 空格缩进 + 尾换行）/ 无 .tmp 残留 / 父目录自动递归建 / 失败面（rename
 // 撞目录态 → 原异常上抛 + tmp 清理零残留；JSON 序列化失败 → 原异常上抛不落文件）。
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -16,7 +23,9 @@ describe('atomicWriteJson', () => {
   it('写入内容 = JSON.stringify(value, null, 2) + 尾换行（settings 文件形状逐字承袭）', () => {
     const file = join(TMP, 'shape', 'settings.json')
     atomicWriteJson(file, { worker: { model: 'm' } })
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "worker": {\n    "model": "m"\n  }\n}\n')
+    expect(readFileSync(file, 'utf8')).toBe(
+      '{\n  "worker": {\n    "model": "m"\n  }\n}\n',
+    )
   })
 
   it('原子写：写后目录仅目标文件（同目录 tmp + rename 无 .tmp 残留）', () => {

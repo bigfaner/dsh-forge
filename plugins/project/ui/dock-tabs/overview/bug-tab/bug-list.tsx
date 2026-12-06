@@ -10,21 +10,34 @@
 // 终态色）+ chevron 展开位（零链行留白对齐）；展开区时间正序子行（定位词 + 日期 + 已修
 // commit 短哈希，点击开该条详情）。链数据自 listBugs 响应 BugCard.recurrenceOf 前驱指针
 // 查询期展开（零链行语言完全不变）。
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { BUG_STATUSES, BUG_STATUS_LABELS, type BugStatus } from '@dsh-forge/lib-api/labels'
+import {
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  BUG_STATUSES,
+  BUG_STATUS_LABELS,
+  type BugStatus,
+} from '@dsh-forge/lib-api/labels'
 import { type BugCard } from '@dsh-forge/lib-api/dto/bugs'
-import { StateDot, Tag, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  StateDot,
+  Tag,
+  type StateDotState,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { EmptyState } from '../../../components.js'
 import { diagStampOf } from '../message-format.js'
 import { hasActiveStatusFilter, isChipDisabled } from '../overview-model.js'
 
 /** BugStatus → 官方 StateDot 语义（open 待修复 = error；fixed 已修复 = done；unresolved 无法复现 = idle；closed 已关闭 = idle 终态同款） */
-export const BUG_STATUS_DOT_STATE: Readonly<Record<BugStatus, StateDotState>> = {
-  open: 'error',
-  fixed: 'done',
-  unresolved: 'idle',
-  closed: 'idle',
-}
+export const BUG_STATUS_DOT_STATE: Readonly<Record<BugStatus, StateDotState>> =
+  {
+    open: 'error',
+    fixed: 'done',
+    unresolved: 'idle',
+    closed: 'idle',
+  }
 
 /**
  * 链分组投影（listBugs 响应 → 链折叠视图模型）：沿 BugCard.recurrenceOf 前驱指针展开的
@@ -65,7 +78,9 @@ export function bugChainGroups(bugs: readonly BugCard[]): BugChainGroups {
       }
     }
     if (entries.length < 2) continue // 孤条不入组
-    entries.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)) // 时间正序（链根在前）
+    entries.sort((a, b) =>
+      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+    ) // 时间正序（链根在前）
     chains.set(root.bugId, entries)
     for (const entry of entries) memberRootOf.set(entry.bugId, root.bugId)
   }
@@ -100,15 +115,31 @@ export interface BugStatusChipsProps {
 }
 
 /** Bug 四态状态过滤 chips（表驱动 BUG_STATUSES 行序；0 计数 disabled 同任务 chips 语义） */
-export function BugStatusChips({ counts, active, onToggle, onClear }: BugStatusChipsProps): ReactNode {
+export function BugStatusChips({
+  counts,
+  active,
+  onToggle,
+  onClear,
+}: BugStatusChipsProps): ReactNode {
   const hasFilter = hasActiveStatusFilter(active)
   return (
-    <div className="dswf-ov-stchips" role="group" aria-label="状态过滤" data-dswf-ov-bschips="">
+    <div
+      className="dswf-ov-stchips"
+      role="group"
+      aria-label="状态过滤"
+      data-dswf-ov-bschips=""
+    >
       {BUG_STATUSES.map((status) => {
         const count = counts[status] ?? 0
         const disabled = isChipDisabled(count)
         const on = active.has(status)
-        const cls = ['dswf-ov-stchip', on ? 'is-on' : '', disabled ? 'is-zero' : ''].filter(Boolean).join(' ')
+        const cls = [
+          'dswf-ov-stchip',
+          on ? 'is-on' : '',
+          disabled ? 'is-zero' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
         return (
           <button
             key={status}
@@ -122,7 +153,9 @@ export function BugStatusChips({ counts, active, onToggle, onClear }: BugStatusC
             }}
           >
             <StateDot state={BUG_STATUS_DOT_STATE[status]} size={8} />
-            <span className="dswf-ov-stchip-label">{BUG_STATUS_LABELS[status].zh}</span>
+            <span className="dswf-ov-stchip-label">
+              {BUG_STATUS_LABELS[status].zh}
+            </span>
             <span className="dswf-ov-stchip-count">{count}</span>
           </button>
         )
@@ -169,7 +202,12 @@ function BugRow({
       className="dswf-ov-item"
       data-dswf-ov-bugrow={bug.bugId}
       {...(onOpenBug !== undefined
-        ? { role: 'button', tabIndex: 0, onClick: () => onOpenBug(bug.bugId), onKeyDown: handleKey }
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            onClick: () => onOpenBug(bug.bugId),
+            onKeyDown: handleKey,
+          }
         : {})}
     >
       <div className="dswf-ov-parent">
@@ -178,7 +216,9 @@ function BugRow({
         <span className="dswf-ov-parent-title">{bug.summary}</span>
         {bug.errorType !== undefined ? (
           <span data-dswf-ov-bugrow-type={bug.errorType}>
-            <Tag tone="neutral" className="dswf-ov-parent-chip">{bug.errorType}</Tag>
+            <Tag tone="neutral" className="dswf-ov-parent-chip">
+              {bug.errorType}
+            </Tag>
           </span>
         ) : null}
         {onAddBugToSession !== undefined ? (
@@ -220,7 +260,11 @@ export interface BugListProps {
 
 /** 链展开子行（时间正序位次——定位词 + summary 摘录 + 日期 + 已修 commit 短哈希；
  *  整行可点 role=button 键盘可达（既有行语言）→ 打开该条详情弹框） */
-function ChainChildRow({ entry, index, onOpenBug }: {
+function ChainChildRow({
+  entry,
+  index,
+  onOpenBug,
+}: {
   readonly entry: BugCard
   readonly index: number
   readonly onOpenBug?: (bugId: string) => void
@@ -238,12 +282,19 @@ function ChainChildRow({ entry, index, onOpenBug }: {
       className="dswf-ov-bugrow-child"
       data-dswf-ov-bugrow-child={entry.bugId}
       {...(onOpenBug !== undefined
-        ? { role: 'button', tabIndex: 0, onClick: () => onOpenBug(entry.bugId), onKeyDown: handleKey }
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            onClick: () => onOpenBug(entry.bugId),
+            onKeyDown: handleKey,
+          }
         : {})}
     >
       <StateDot state={BUG_STATUS_DOT_STATE[entry.bugStatus]} size={8} />
       <span className="dswf-ov-bugrow-child-title">
-        <span className="dswf-ov-bugrow-child-kind">{chainEntryKind(index)}</span>
+        <span className="dswf-ov-bugrow-child-kind">
+          {chainEntryKind(index)}
+        </span>
         {entry.summary}
       </span>
       <span className="dswf-ov-bugrow-child-meta">{meta}</span>
@@ -254,7 +305,12 @@ function ChainChildRow({ entry, index, onOpenBug }: {
 /** 链折叠行（mockup ①区逐位对照）：chevron + 链聚合态状态点 + 链根 summary +
  *  「复发 N 次」红徽标（N = 链条数−1，置于 errorType chip 左）；行点击 = 整链展开/收起；
  *  展开区 = 缩进左竖线子行集（时间正序，链根在上）。 */
-function BugChainRow({ entries, expanded, onToggle, onOpenBug }: {
+function BugChainRow({
+  entries,
+  expanded,
+  onToggle,
+  onOpenBug,
+}: {
   readonly entries: readonly BugCard[]
   readonly expanded: boolean
   readonly onToggle: () => void
@@ -280,7 +336,9 @@ function BugChainRow({ entries, expanded, onToggle, onOpenBug }: {
         onClick={onToggle}
         onKeyDown={handleKey}
       >
-        <span className="dswf-ov-bugrow-chev" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+        <span className="dswf-ov-bugrow-chev" aria-hidden="true">
+          {expanded ? '▾' : '▸'}
+        </span>
         <StateDot state={dotState} size={8} />
         <span className="dswf-ov-parent-title">{root.summary}</span>
         <span className="dswf-ov-bugrow-rbadge" data-dswf-ov-bugrow-rbadge="">
@@ -288,14 +346,24 @@ function BugChainRow({ entries, expanded, onToggle, onOpenBug }: {
         </span>
         {root.errorType !== undefined ? (
           <span data-dswf-ov-bugrow-type={root.errorType}>
-            <Tag tone="neutral" className="dswf-ov-parent-chip">{root.errorType}</Tag>
+            <Tag tone="neutral" className="dswf-ov-parent-chip">
+              {root.errorType}
+            </Tag>
           </span>
         ) : null}
       </div>
       {expanded ? (
-        <div className="dswf-ov-bugrow-children" data-dswf-ov-bugrow-children="">
+        <div
+          className="dswf-ov-bugrow-children"
+          data-dswf-ov-bugrow-children=""
+        >
           {entries.map((entry, index) => (
-            <ChainChildRow key={entry.bugId} entry={entry} index={index} {...(onOpenBug !== undefined ? { onOpenBug } : {})} />
+            <ChainChildRow
+              key={entry.bugId}
+              entry={entry}
+              index={index}
+              {...(onOpenBug !== undefined ? { onOpenBug } : {})}
+            />
           ))}
         </div>
       ) : null}
@@ -305,9 +373,21 @@ function BugChainRow({ entries, expanded, onToggle, onOpenBug }: {
 
 /** Bug 子 tab 列表视图（chips 行 + 行集；空态 = EmptyState——过滤在场/缺省双标题；
  *  链折叠自 listBugs 响应 recurrenceOf 展开——链根行代表整链，成员不重复出顶层行） */
-export function BugList({ bugs, counts, activeStatuses, onToggleStatus, onClearStatuses, onOpenBug, onAddBugToSession, emptyTitle, initialOpenChainIds }: BugListProps): ReactNode {
+export function BugList({
+  bugs,
+  counts,
+  activeStatuses,
+  onToggleStatus,
+  onClearStatuses,
+  onOpenBug,
+  onAddBugToSession,
+  emptyTitle,
+  initialOpenChainIds,
+}: BugListProps): ReactNode {
   const hasFilter = hasActiveStatusFilter(activeStatuses)
-  const [openChains, setOpenChains] = useState<ReadonlySet<string>>(() => new Set(initialOpenChainIds ?? []))
+  const [openChains, setOpenChains] = useState<ReadonlySet<string>>(
+    () => new Set(initialOpenChainIds ?? []),
+  )
   const { chains, memberRootOf } = bugChainGroups(bugs)
   const toggleChain = (rootBugId: string): void => {
     setOpenChains((prev) => {
@@ -319,19 +399,31 @@ export function BugList({ bugs, counts, activeStatuses, onToggleStatus, onClearS
   }
   return (
     <div className="dswf-ov-bugpage" data-dswf-ov-bugpage="">
-      <BugStatusChips counts={counts} active={activeStatuses} onToggle={onToggleStatus} {...(onClearStatuses !== undefined ? { onClear: onClearStatuses } : {})} />
+      <BugStatusChips
+        counts={counts}
+        active={activeStatuses}
+        onToggle={onToggleStatus}
+        {...(onClearStatuses !== undefined ? { onClear: onClearStatuses } : {})}
+      />
       {bugs.length === 0 ? (
         <EmptyState
           className="dswf-ov-empty"
-          title={hasFilter ? '无匹配当前状态过滤的 Bug' : (emptyTitle ?? '暂无 Bug')}
-          description={hasFilter ? '调整或清除过滤后重试' : 'Bug 由 fix-bug 流程经 recordBug 登记'}
+          title={
+            hasFilter ? '无匹配当前状态过滤的 Bug' : (emptyTitle ?? '暂无 Bug')
+          }
+          description={
+            hasFilter
+              ? '调整或清除过滤后重试'
+              : 'Bug 由 fix-bug 流程经 recordBug 登记'
+          }
         />
       ) : (
         <div className="dswf-ov-list" data-dswf-ov-bugs="">
           {bugs.map((bug) => {
             const rootBugId = memberRootOf.get(bug.bugId)
             if (rootBugId !== undefined && rootBugId !== bug.bugId) return null // 非链根成员——仅展开区呈现
-            const chain = rootBugId !== undefined ? chains.get(rootBugId) : undefined
+            const chain =
+              rootBugId !== undefined ? chains.get(rootBugId) : undefined
             if (chain !== undefined) {
               return (
                 <BugChainRow
@@ -350,7 +442,9 @@ export function BugList({ bugs, counts, activeStatuses, onToggleStatus, onClearS
                 key={bug.bugId}
                 bug={bug}
                 {...(onOpenBug !== undefined ? { onOpenBug } : {})}
-                {...(onAddBugToSession !== undefined ? { onAddBugToSession } : {})}
+                {...(onAddBugToSession !== undefined
+                  ? { onAddBugToSession }
+                  : {})}
               />
             )
           })}

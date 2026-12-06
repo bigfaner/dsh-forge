@@ -37,17 +37,29 @@ interface ListEntry {
 }
 
 /** 行集工厂（同支行——零风险确认直通） */
-function rowsOf(opts: { readonly wtPresent?: boolean; readonly wtWorkspaceId?: string }): ListEntry[] {
+function rowsOf(opts: {
+  readonly wtPresent?: boolean
+  readonly wtWorkspaceId?: string
+}): ListEntry[] {
   const wt: ListEntry = {
     path: WT,
     branch: 'main',
     worktreeName: 'wt-same',
     isMain: false,
     present: opts.wtPresent ?? true,
-    ...(opts.wtWorkspaceId !== undefined ? { workspaceId: opts.wtWorkspaceId } : {}),
+    ...(opts.wtWorkspaceId !== undefined
+      ? { workspaceId: opts.wtWorkspaceId }
+      : {}),
   }
   return [
-    { path: MAIN, branch: 'main', worktreeName: 'repo', workspaceId: 'ws-main', isMain: true, present: true },
+    {
+      path: MAIN,
+      branch: 'main',
+      worktreeName: 'repo',
+      workspaceId: 'ws-main',
+      isMain: true,
+      present: true,
+    },
     wt,
   ]
 }
@@ -71,14 +83,21 @@ function makeRpcFactory(
       projects: { list: async () => [] },
       settings: { get: async () => ({}), set: async () => undefined },
       worktree: {
-        list: async () => ({ isGit: true, worktreeDir: 'C:/repo/.forge/worktrees', entries: listEntriesRef.current }),
+        list: async () => ({
+          isGit: true,
+          worktreeDir: 'C:/repo/.forge/worktrees',
+          entries: listEntriesRef.current,
+        }),
         selected: async () => ({}),
         select: async (payload: SelectCall) => {
           opts.probe?.selectCalls.push(payload)
           return {}
         },
         branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
-        ensureWorkspace: async (payload: { projectRoot: string; path: string }) => {
+        ensureWorkspace: async (payload: {
+          projectRoot: string
+          path: string
+        }) => {
           void payload
           return { workspaceId: opts.ensureId ?? '' }
         },
@@ -89,7 +108,9 @@ function makeRpcFactory(
 
 function openFaceOf(): string[] {
   const opened: string[] = []
-  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+    workspaceId: string,
+  ): void => {
     opened.push(workspaceId)
   }
   return opened
@@ -122,7 +143,9 @@ async function mount(factory: () => WorktreeFacesRpc): Promise<Mount> {
     root,
     rerender: async (next: () => WorktreeFacesRpc): Promise<void> => {
       await act(async () => {
-        root.render(<ForgeHeroWorktreeMount projectRoot={ROOT} makeRpc={next} />)
+        root.render(
+          <ForgeHeroWorktreeMount projectRoot={ROOT} makeRpc={next} />,
+        )
       })
       await settleEffects()
     },
@@ -137,9 +160,9 @@ async function clickRow(): Promise<void> {
     trigger!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await Promise.resolve()
   })
-  const row = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
-    (el) => el.textContent?.includes('wt-same'),
-  )
+  const row = [
+    ...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]'),
+  ].find((el) => el.textContent?.includes('wt-same'))
   expect(row, 'wt-same 行应呈现').not.toBeNull()
   await act(async () => {
     row!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -166,9 +189,12 @@ describe('链① 点选切换', () => {
     const ui = await mount(makeRpcFactory(ref))
     expect(anchorOf(), '挂载回填：无选中记忆时按锚定链落主行').toBe(MAIN)
     await clickRow()
-    expect(opened, '主视图切到所选行 workspace（显示 = 实际生效状态）').toEqual(['ws-wt'])
+    expect(opened, '主视图切到所选行 workspace（显示 = 实际生效状态）').toEqual(
+      ['ws-wt'],
+    )
     expect(anchorOf(), '选中态锚回填所选行路径').toBe(WT)
-    const triggerText = ui.host.querySelector('[data-dswt-hero-trigger]')?.textContent ?? ''
+    const triggerText =
+      ui.host.querySelector('[data-dswt-hero-trigger]')?.textContent ?? ''
     expect(triggerText, 'chip 回填所选行名').toContain('wt-same')
   })
 })
@@ -185,7 +211,9 @@ describe('链② 切换闸（bug 267dcac1 composer 禁输窗口）', () => {
     const ref = { current: rowsOf({ wtWorkspaceId: 'ws-wt' }) }
     const opened: string[] = []
     let release: (() => void) | undefined
-    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): Promise<void> => {
+    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+      workspaceId: string,
+    ): Promise<void> => {
       opened.push(workspaceId)
       return new Promise<void>((resolve) => {
         release = resolve
@@ -195,13 +223,18 @@ describe('链② 切换闸（bug 267dcac1 composer 禁输窗口）', () => {
     await mount(makeRpcFactory(ref))
     await clickRow()
     expect(opened, 'openWorkspace 已发起（闸窗口内）').toEqual(['ws-wt'])
-    expect(isWorktreeSwitchPending(), 'openWorkspace 未敛棋 → 闸 pending（composer 禁输窗口）').toBe(true)
+    expect(
+      isWorktreeSwitchPending(),
+      'openWorkspace 未敛棋 → 闸 pending（composer 禁输窗口）',
+    ).toBe(true)
     await act(async () => {
       release?.()
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    expect(isWorktreeSwitchPending(), '敛棋后闸解除（composer 恢复可输）').toBe(false)
+    expect(isWorktreeSwitchPending(), '敛棋后闸解除（composer 恢复可输）').toBe(
+      false,
+    )
   })
 })
 
@@ -218,7 +251,10 @@ describe('链③ 懒物化（bug 9d2b7e6a——行 workspaceId 缺席）', () =>
     const opened = openFaceOf()
     await mount(makeRpcFactory(ref, { ensureId: 'ws-ensured' }))
     await clickRow()
-    expect(opened, 'openWorkspace 收到物化后的 workspaceId（非显示态捷径）').toEqual(['ws-ensured'])
+    expect(
+      opened,
+      'openWorkspace 收到物化后的 workspaceId（非显示态捷径）',
+    ).toEqual(['ws-ensured'])
     expect(anchorOf(), '选中态落定所选行').toBe(WT)
   })
 })
@@ -242,11 +278,19 @@ describe('链④ 陈旧自愈（bug 4a30b193 UI 面）', () => {
     // 外部删除：wt-same 盘上缺席 → 以新 factory 身份重挂触发清单重拉（refresh dep 变更）
     ref.current = rowsOf({ wtPresent: false, wtWorkspaceId: 'ws-wt' })
     await ui.rerender(makeRpcFactory(ref, { probe }))
-    expect(document.querySelector('[data-dswt-stale-selection-notice]'), '陈旧失效 notice 一次性呈现').not.toBeNull()
-    expect(opened, '选中跳回主行（openWorkspace 主行 workspace）').toEqual(['ws-wt', 'ws-main'])
+    expect(
+      document.querySelector('[data-dswt-stale-selection-notice]'),
+      '陈旧失效 notice 一次性呈现',
+    ).not.toBeNull()
+    expect(opened, '选中跳回主行（openWorkspace 主行 workspace）').toEqual([
+      'ws-wt',
+      'ws-main',
+    ])
     expect(anchorOf(), '选中态锚清回主行路径').toBe(MAIN)
     expect(
-      probe.selectCalls.some((call) => call.projectRoot === ROOT && call.path === MAIN),
+      probe.selectCalls.some(
+        (call) => call.projectRoot === ROOT && call.path === MAIN,
+      ),
       'host 选中记忆推送主行',
     ).toBe(true)
   })

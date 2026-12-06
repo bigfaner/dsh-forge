@@ -11,7 +11,12 @@ import {
 
 describe('emitDiag', () => {
   it('经结构化 emit 面以 DIAG_EVENT 事件名透传负载（引用同一对象）', () => {
-    const payload = { level: 'warn' as const, process: 'main' as const, event: 'worktree-create', message: 'm' }
+    const payload = {
+      level: 'warn' as const,
+      process: 'main' as const,
+      event: 'worktree-create',
+      message: 'm',
+    }
     const emit = vi.fn()
     emitDiag({ emit }, payload)
     expect(emit).toHaveBeenCalledTimes(1)
@@ -24,7 +29,11 @@ describe('console 兜底（按级分流——core telemetry / git-worktree 双�
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     diagConsoleFallback({ level: 'error', event: 'fail-open', message: 'boom' })
-    diagConsoleFallback({ level: 'warn', event: 'worktree-create', message: 'soft' })
+    diagConsoleFallback({
+      level: 'warn',
+      event: 'worktree-create',
+      message: 'soft',
+    })
     diagConsoleFallback({ level: 'info', event: 'session-bind', message: 'ok' })
     errSpy.mockRestore()
     warnSpy.mockRestore()
@@ -43,7 +52,11 @@ describe('console 兜底（按级分流——core telemetry / git-worktree 双�
 })
 
 describe('emitDiagOrFallback（缝三态）', () => {
-  const payload = { level: 'warn' as const, event: 'session-bind', message: 'm' }
+  const payload = {
+    level: 'warn' as const,
+    event: 'session-bind',
+    message: 'm',
+  }
 
   it('缝在场 → 透传，零 console', () => {
     const onDiag = vi.fn()
@@ -57,12 +70,9 @@ describe('emitDiagOrFallback（缝三态）', () => {
 
   it('缝发射失败 → console 兜底（诊断不静默）', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    emitDiagOrFallback(
-      () => {
-        throw new Error('emit failed')
-      },
-      payload,
-    )
+    emitDiagOrFallback(() => {
+      throw new Error('emit failed')
+    }, payload)
     warnSpy.mockRestore()
     expect(warnSpy.mock.calls).toMatchSnapshot()
   })

@@ -57,11 +57,16 @@ export function loadMermaidEngine(): Promise<MermaidEngine> {
 }
 
 /** 渲染结果（ok = SVG 在场；fail = 回退占位 + reason 归一引擎/装载错误——bug a1cf5d03 失败不再静默） */
-export type MermaidRenderOutcome = { readonly ok: true; readonly svg: string } | { readonly ok: false; readonly reason: string }
+export type MermaidRenderOutcome =
+  | { readonly ok: true; readonly svg: string }
+  | { readonly ok: false; readonly reason: string }
 
 /** 错误消息首行归一（jison/装载错误多行栈——诊断面取单行） */
 function firstLine(err: unknown): string {
-  return String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err)
+  return (
+    String((err as { message?: string })?.message ?? err).split('\n')[0] ??
+    String(err)
+  )
 }
 
 /**
@@ -103,7 +108,10 @@ export function nextMermaidId(): string {
 }
 
 /** 组件态：rendering（装载/渲染在途）→ rendered | fallback */
-type MermaidDiagramState = { readonly phase: 'rendering' } | { readonly phase: 'rendered'; readonly svg: string } | { readonly phase: 'fallback' }
+type MermaidDiagramState =
+  | { readonly phase: 'rendering' }
+  | { readonly phase: 'rendered'; readonly svg: string }
+  | { readonly phase: 'fallback' }
 
 export interface MermaidDiagramProps {
   /** mermaid 源（doc-segments 切出的 fence 体，原样入引擎） */
@@ -111,14 +119,22 @@ export interface MermaidDiagramProps {
 }
 
 /** 回退占位卡（纯呈现：源码 + 回退注记——Mitigations ⑦ 异常不外溢的 UI 面） */
-export function MermaidFallbackCard({ source }: MermaidDiagramProps): ReactNode {
+export function MermaidFallbackCard({
+  source,
+}: MermaidDiagramProps): ReactNode {
   return (
-    <figure className="dswf-doc-mermaid dswf-doc-mermaid-fallback" data-dswf-doc-mermaid="" data-dswf-doc-mermaid-fallback="">
+    <figure
+      className="dswf-doc-mermaid dswf-doc-mermaid-fallback"
+      data-dswf-doc-mermaid=""
+      data-dswf-doc-mermaid-fallback=""
+    >
       <figcaption className="dswf-doc-mermaid-head">图渲染回退</figcaption>
       <pre className="dswf-doc-mermaid-src">
         <code>{source}</code>
       </pre>
-      <p className="dswf-doc-mermaid-note">mermaid 渲染失败或源非法——已回退为源码展示（异常不外溢）</p>
+      <p className="dswf-doc-mermaid-note">
+        mermaid 渲染失败或源非法——已回退为源码展示（异常不外溢）
+      </p>
     </figure>
   )
 }
@@ -129,8 +145,15 @@ export function MermaidFallbackCard({ source }: MermaidDiagramProps): ReactNode 
  */
 export function MermaidFigure({ svg }: { readonly svg: string }): ReactNode {
   return (
-    <figure className="dswf-doc-mermaid" data-dswf-doc-mermaid="" data-dswf-doc-mermaid-svg="">
-      <div className="dswf-doc-mermaid-canvas" dangerouslySetInnerHTML={{ __html: svg }} />
+    <figure
+      className="dswf-doc-mermaid"
+      data-dswf-doc-mermaid=""
+      data-dswf-doc-mermaid-svg=""
+    >
+      <div
+        className="dswf-doc-mermaid-canvas"
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
     </figure>
   )
 }
@@ -139,15 +162,23 @@ export function MermaidFigure({ svg }: { readonly svg: string }): ReactNode {
  * mermaid 图渲染件（挂载即懒加载 + 渲染；失败回退占位卡；成功/在途均内联无头形态）。
  */
 export function MermaidDiagram({ source }: MermaidDiagramProps): ReactNode {
-  const [state, setState] = useState<MermaidDiagramState>({ phase: 'rendering' })
+  const [state, setState] = useState<MermaidDiagramState>({
+    phase: 'rendering',
+  })
 
   useEffect(() => {
     let alive = true
     setState({ phase: 'rendering' })
-    void renderMermaidDiagram(loadMermaidEngine, source, nextMermaidId()).then((outcome) => {
-      if (!alive) return
-      setState(outcome.ok ? { phase: 'rendered', svg: outcome.svg } : { phase: 'fallback' })
-    })
+    void renderMermaidDiagram(loadMermaidEngine, source, nextMermaidId()).then(
+      (outcome) => {
+        if (!alive) return
+        setState(
+          outcome.ok
+            ? { phase: 'rendered', svg: outcome.svg }
+            : { phase: 'fallback' },
+        )
+      },
+    )
     return () => {
       alive = false
     }
@@ -160,7 +191,12 @@ export function MermaidDiagram({ source }: MermaidDiagramProps): ReactNode {
     return <MermaidFallbackCard source={source} />
   }
   return (
-    <figure className="dswf-doc-mermaid" data-dswf-doc-mermaid="" data-dswf-doc-mermaid-pending="" aria-busy="true">
+    <figure
+      className="dswf-doc-mermaid"
+      data-dswf-doc-mermaid=""
+      data-dswf-doc-mermaid-pending=""
+      aria-busy="true"
+    >
       <div className="dswf-doc-mermaid-canvas">图渲染中…</div>
     </figure>
   )

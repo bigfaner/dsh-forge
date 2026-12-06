@@ -28,7 +28,9 @@ async function mount(node: React.ReactNode): Promise<HTMLElement> {
 describe('KnowledgePanel 桥缺席降级快照稳定性（bug 852c6ea7）', () => {
   it('桥缺席挂载不抛 React #185（快照引用不稳定 → 无限重渲的 React 判定信号）且视图锚在场', async () => {
     const container = await mount(<ForgeKnowledgePanel />)
-    expect(container.querySelector('[data-dswf-view="knowledge"]')).not.toBeNull()
+    expect(
+      container.querySelector('[data-dswf-view="knowledge"]'),
+    ).not.toBeNull()
     expect(container.querySelector('[data-dswf-knowledge-view]')).not.toBeNull()
   })
 
@@ -42,7 +44,10 @@ describe('KnowledgePanel 桥缺席降级快照稳定性（bug 852c6ea7）', () =
       },
       getSnapshot: () => snapshot,
       setDrawerEntry: () => {},
-    } satisfies Pick<WorkbenchBridgeMirror, 'subscribe' | 'getSnapshot' | 'setDrawerEntry'>
+    } satisfies Pick<
+      WorkbenchBridgeMirror,
+      'subscribe' | 'getSnapshot' | 'setDrawerEntry'
+    >
     const container = await mount(<ForgeKnowledgePanel bridge={bridge} />)
     expect(container.querySelector('[data-dswf-knowledge-view]')).not.toBeNull()
     expect(subscribers.size).toBe(1)

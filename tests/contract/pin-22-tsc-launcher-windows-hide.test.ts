@@ -20,23 +20,35 @@ const PATCH_REL = 'patches/typescript@7.0.2.patch'
 function installedLauncher(): string {
   // typescript 的 exports 不暴露 lib/tsc.js——自包目录直取
   const req = createRequire(join(ROOT, 'package.json'))
-  return readFileSync(join(dirname(req.resolve('typescript/package.json')), 'lib', 'tsc.js'), 'utf8')
+  return readFileSync(
+    join(dirname(req.resolve('typescript/package.json')), 'lib', 'tsc.js'),
+    'utf8',
+  )
 }
 
 describe('pin ㉒ tsc 启动器隐藏子进程窗口', () => {
   it('补丁登记在位：pnpm-workspace.yaml 指向的补丁文件存在', () => {
     const workspace = readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8')
-    const entry = workspace.split('\n').find((line) => line.trim().startsWith('typescript@') && line.includes(PATCH_REL))
-    expect(entry, 'pnpm-workspace.yaml 须有 patchedDependencies 条目指向 ' + PATCH_REL).toBeDefined()
+    const entry = workspace
+      .split('\n')
+      .find(
+        (line) =>
+          line.trim().startsWith('typescript@') && line.includes(PATCH_REL),
+      )
+    expect(
+      entry,
+      'pnpm-workspace.yaml 须有 patchedDependencies 条目指向 ' + PATCH_REL,
+    ).toBeDefined()
     expect(existsSync(join(ROOT, PATCH_REL))).toBe(true)
   })
 
   it('已安装的 lib/tsc.js 起原生编译器时带 windowsHide: true', () => {
     const src = installedLauncher()
     expect(src).toMatch(/execFileSync\(/)
-    expect(src, '已安装的 tsc 启动器未带 windowsHide——补丁未应用，先在当前检出执行安装').toMatch(
-      /windowsHide\s*:\s*true/,
-    )
+    expect(
+      src,
+      '已安装的 tsc 启动器未带 windowsHide——补丁未应用，先在当前检出执行安装',
+    ).toMatch(/windowsHide\s*:\s*true/)
   })
 
   it('启动器仍是「再起一层原生进程」形态（本 pin 的前提）', () => {

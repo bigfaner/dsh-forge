@@ -39,14 +39,25 @@ function normalizeParams(params: unknown[]): unknown[] {
 
 /** 错误扩展码回填（node:sqlite 统一 ERR_SQLITE_ERROR → better-sqlite3 语义 code）。 */
 function remapSqliteError(e: unknown): unknown {
-  if (e instanceof Error && (e as { code?: unknown }).code === 'ERR_SQLITE_ERROR') {
+  if (
+    e instanceof Error &&
+    (e as { code?: unknown }).code === 'ERR_SQLITE_ERROR'
+  ) {
     const msg = e.message
     let code = 'SQLITE_ERROR'
-    if (msg.startsWith('UNIQUE constraint failed')) code = 'SQLITE_CONSTRAINT_UNIQUE'
-    else if (msg.startsWith('FOREIGN KEY constraint failed')) code = 'SQLITE_CONSTRAINT_FOREIGNKEY'
-    else if (msg.startsWith('NOT NULL constraint failed')) code = 'SQLITE_CONSTRAINT_NOTNULL'
-    else if (msg.startsWith('CHECK constraint failed')) code = 'SQLITE_CONSTRAINT_CHECK'
-    return Object.assign(new Error(msg), { name: 'SqliteError', code, cause: e })
+    if (msg.startsWith('UNIQUE constraint failed'))
+      code = 'SQLITE_CONSTRAINT_UNIQUE'
+    else if (msg.startsWith('FOREIGN KEY constraint failed'))
+      code = 'SQLITE_CONSTRAINT_FOREIGNKEY'
+    else if (msg.startsWith('NOT NULL constraint failed'))
+      code = 'SQLITE_CONSTRAINT_NOTNULL'
+    else if (msg.startsWith('CHECK constraint failed'))
+      code = 'SQLITE_CONSTRAINT_CHECK'
+    return Object.assign(new Error(msg), {
+      name: 'SqliteError',
+      code,
+      cause: e,
+    })
   }
   return e
 }
@@ -64,7 +75,10 @@ export class Database {
   #closed = false
   #txDepth = 0
 
-  constructor(file: string, options: { readonly?: boolean; fileMustExist?: boolean } = {}) {
+  constructor(
+    file: string,
+    options: { readonly?: boolean; fileMustExist?: boolean } = {},
+  ) {
     this.#sync = new DatabaseSync(file, { readOnly: options.readonly === true })
     this.#file = file
   }
@@ -76,7 +90,10 @@ export class Database {
 
   /** 事务在场性（better-sqlite3 db.inTransaction 对齐——node:sqlite isTransaction 映射）。 */
   get inTransaction(): boolean {
-    return (this.#sync as unknown as { isTransaction?: boolean }).isTransaction === true
+    return (
+      (this.#sync as unknown as { isTransaction?: boolean }).isTransaction ===
+      true
+    )
   }
 
   /** 连接在场性（better-sqlite3 db.open 对齐——close 后 false）。 */
@@ -84,13 +101,19 @@ export class Database {
     return !this.#closed
   }
 
-  prepare<P = unknown[], R = Record<string, unknown>>(sql: string): Statement<P, R> {
+  prepare<P = unknown[], R = Record<string, unknown>>(
+    sql: string,
+  ): Statement<P, R> {
     const st = this.#sync.prepare(sql)
     // better-sqlite3 具名绑定语义：对象参数允许携带多余键（未声明键被忽略）——node:sqlite
     // 默认逐键报错（Unknown named parameter），随语句开启 unknown-named 容忍对齐。
     st.setAllowUnknownNamedParameters(true)
-    const runFn = st.run.bind(st) as unknown as (...params: unknown[]) => RunResult
-    const getFn = st.get.bind(st) as unknown as (...params: unknown[]) => R | undefined
+    const runFn = st.run.bind(st) as unknown as (
+      ...params: unknown[]
+    ) => RunResult
+    const getFn = st.get.bind(st) as unknown as (
+      ...params: unknown[]
+    ) => R | undefined
     const allFn = st.all.bind(st) as unknown as (...params: unknown[]) => R[]
     return {
       source: sql,
@@ -135,7 +158,9 @@ export class Database {
   pragma(source: string, options?: { simple?: boolean }): unknown {
     if (options?.simple === true) {
       try {
-        const row = this.#sync.prepare(`PRAGMA ${source}`).get() as Record<string, unknown> | undefined
+        const row = this.#sync.prepare(`PRAGMA ${source}`).get() as
+          | Record<string, unknown>
+          | undefined
         return row === undefined ? undefined : Object.values(row)[0]
       } catch (e) {
         throw remapSqliteError(e)
@@ -152,7 +177,9 @@ export class Database {
    * 事务（BEGIN/COMMIT/ROLLBACK + 嵌套 SAVEPOINT——better-sqlite3 transaction 兼容面，
    * 含 .deferred()/.immediate()/.exclusive() 变体）。fn 内不得 await（同步窗口铁律）。
    */
-  transaction<Args extends unknown[], R>(fn: (...args: Args) => R): ((...args: Args) => R) & {
+  transaction<Args extends unknown[], R>(
+    fn: (...args: Args) => R,
+  ): ((...args: Args) => R) & {
     deferred(...args: Args): R
     immediate(...args: Args): R
     exclusive(...args: Args): R
@@ -174,7 +201,12 @@ export class Database {
           throw e
         }
       }
-      const begin = mode === 'immediate' ? 'BEGIN IMMEDIATE' : mode === 'exclusive' ? 'BEGIN EXCLUSIVE' : 'BEGIN'
+      const begin =
+        mode === 'immediate'
+          ? 'BEGIN IMMEDIATE'
+          : mode === 'exclusive'
+            ? 'BEGIN EXCLUSIVE'
+            : 'BEGIN'
       this.exec(begin)
       try {
         const result = fn(...(args as Args))
@@ -189,7 +221,10 @@ export class Database {
         throw e
       }
     }
-    const wrapped = ((...args: Args) => run('deferred', args)) as TransactionFn<Args, R>
+    const wrapped = ((...args: Args) => run('deferred', args)) as TransactionFn<
+      Args,
+      R
+    >
     wrapped.deferred = (...args: Args) => run('deferred', args)
     wrapped.immediate = (...args: Args) => run('immediate', args)
     wrapped.exclusive = (...args: Args) => run('exclusive', args)
@@ -205,7 +240,10 @@ export class Database {
 /** 命名空间合并面（`Database.Database` 等类型锚——兼容 better-sqlite3 既有类型用法）。 */
 export namespace Database {
   export type Database = DatabaseInstance
-  export type Statement<P = unknown[], R = Record<string, unknown>> = StatementApi<P, R>
+  export type Statement<
+    P = unknown[],
+    R = Record<string, unknown>,
+  > = StatementApi<P, R>
   export type RunResult = RunResultApi
 }
 

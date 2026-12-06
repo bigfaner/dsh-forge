@@ -20,7 +20,11 @@ export function parseFm(text: string): FmView {
     if (kv === null) continue
     let v = kv[2]!.trim()
     if (v.startsWith('[') && v.endsWith(']')) {
-      v = v.slice(1, -1).split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).join(', ')
+      v = v
+        .slice(1, -1)
+        .split(',')
+        .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+        .join(', ')
     } else {
       v = v.replace(/^['"]|['"]$/g, '')
     }
@@ -33,13 +37,20 @@ export function parseFm(text: string): FmView {
 export function withFmField(text: string, key: string, value: string): string {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
   if (m === null) throw new Error('withFmField: frontmatter 块缺席')
-  const lines = m[1]!.split(/\r?\n/).filter((l) => !new RegExp(`^${key}:`).test(l))
+  const lines = m[1]!
+    .split(/\r?\n/)
+    .filter((l) => !new RegExp(`^${key}:`).test(l))
   lines.push(`${key}: ${value}`)
   return `---\n${lines.join('\n')}\n---\n${m[2]!}`
 }
 
 /** 手工落盘夹具文件（frontmatter 行 + 正文） */
-export function craftFile(dir: string, name: string, fmLines: readonly string[], body: string): string {
+export function craftFile(
+  dir: string,
+  name: string,
+  fmLines: readonly string[],
+  body: string,
+): string {
   const file = join(dir, name)
   writeFileSync(file, `---\n${fmLines.join('\n')}\n---\n\n${body}\n`, 'utf8')
   return file

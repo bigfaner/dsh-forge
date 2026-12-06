@@ -12,8 +12,16 @@ import {
   type WorkspaceStreamDiagRegistry,
 } from './workspace-stream-diag.js'
 
-const ROWS: readonly { workspaceId: string; title: string; sessionIds: readonly string[] }[] = [
-  { workspaceId: 'w-plugins', title: 'plugins', sessionIds: ['s1', 's2', 's3'] },
+const ROWS: readonly {
+  workspaceId: string
+  title: string
+  sessionIds: readonly string[]
+}[] = [
+  {
+    workspaceId: 'w-plugins',
+    title: 'plugins',
+    sessionIds: ['s1', 's2', 's3'],
+  },
   { workspaceId: 'w-harness', title: 'harness', sessionIds: [] },
 ]
 
@@ -21,7 +29,12 @@ function registryOf(rows = ROWS): WorkspaceStreamDiagRegistry {
   return { list: async () => rows }
 }
 
-function ctxOf(): { ctx: { on: (event: string, handler: (change: unknown) => unknown) => () => void }; handlers: ((change: unknown) => unknown)[] } {
+function ctxOf(): {
+  ctx: {
+    on: (event: string, handler: (change: unknown) => unknown) => () => void
+  }
+  handlers: ((change: unknown) => unknown)[]
+} {
   const handlers: ((change: unknown) => unknown)[] = []
   const ctx = {
     on: (_event: string, handler: (change: unknown) => unknown) => {
@@ -32,20 +45,29 @@ function ctxOf(): { ctx: { on: (event: string, handler: (change: unknown) => unk
   return { ctx, handlers }
 }
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0))
 
-async function emitAndCollect(handlers: ((change: unknown) => unknown)[], change: unknown, deps: WorkspaceStreamDiagDeps) {
+async function emitAndCollect(
+  handlers: ((change: unknown) => unknown)[],
+  change: unknown,
+  deps: WorkspaceStreamDiagDeps,
+) {
   await flush() // 先让挂载基线落定，再装 mock——只收集本次事件
   const diag = vi.fn()
   deps.onDiag = diag // 同一 deps 对象：挂载时捕获的闭包读到的就是这个 onDiag
   for (const handler of handlers) handler(change)
   await flush()
-  return diag.mock.calls.map(([payload]) => payload as { level: string; event: string; message: string })
+  return diag.mock.calls.map(
+    ([payload]) => payload as { level: string; event: string; message: string },
+  )
 }
 
 describe('registrySummaryOf', () => {
   it('按显示序输出 标题(会话数)，registry 行无 sessionIds 时计数为 0', async () => {
-    expect(await registrySummaryOf(registryOf())).toBe('plugins(3) > harness(0)')
+    expect(await registrySummaryOf(registryOf())).toBe(
+      'plugins(3) > harness(0)',
+    )
   })
 
   it('空注册表 → 空集标记（区别于读取失败）', async () => {
@@ -61,7 +83,11 @@ describe('describeWorkspaceEvent', () => {
         table: '',
         key: '',
         operation: 'put',
-        value: { workspaceIds: ['w-plugins', 'w-harness'], archivedSessionIds: [], pinnedSessionIds: [] },
+        value: {
+          workspaceIds: ['w-plugins', 'w-harness'],
+          archivedSessionIds: [],
+          pinnedSessionIds: [],
+        },
       }),
     ).toBe('table=<global> op=put key= order=2')
     expect(
@@ -76,9 +102,14 @@ describe('describeWorkspaceEvent', () => {
   })
 
   it('deleted 无 value → sessions=n/a', () => {
-    expect(describeWorkspaceEvent({ domain: 'workspace', table: 'workspaces', key: 'bf4f790d-x', operation: 'deleted' })).toBe(
-      'table=workspaces op=deleted key=bf4f790d sessions=n/a',
-    )
+    expect(
+      describeWorkspaceEvent({
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'bf4f790d-x',
+        operation: 'deleted',
+      }),
+    ).toBe('table=workspaces op=deleted key=bf4f790d sessions=n/a')
   })
 })
 
@@ -86,25 +117,56 @@ describe('attachWorkspaceStreamDiag', () => {
   it('挂载即记基线（info，附注册表摘要），此后 workspace 域事件按序号留痕', async () => {
     const { ctx, handlers } = ctxOf()
     const diag = vi.fn()
-    const deps: WorkspaceStreamDiagDeps = { onDiag: diag, registry: () => registryOf() }
+    const deps: WorkspaceStreamDiagDeps = {
+      onDiag: diag,
+      registry: () => registryOf(),
+    }
     const dispose = attachWorkspaceStreamDiag(ctx, deps)
     expect(typeof dispose).toBe('function')
     await flush()
     expect(diag).toHaveBeenCalledTimes(1)
-    expect(diag.mock.calls[0][0]).toMatchObject({ level: 'info', event: 'workspace-stream-diag-attached' })
+    expect(diag.mock.calls[0][0]).toMatchObject({
+      level: 'info',
+      event: 'workspace-stream-diag-attached',
+    })
     expect(diag.mock.calls[0][0].message).toContain('plugins(3) > harness(0)')
 
-    const events = await emitAndCollect(handlers, { domain: 'workspace', table: 'workspaces', key: 'w-harness', operation: 'put', value: { title: 'harness', sessionIds: ['s9'] } }, deps)
+    const events = await emitAndCollect(
+      handlers,
+      {
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'w-harness',
+        operation: 'put',
+        value: { title: 'harness', sessionIds: ['s9'] },
+      },
+      deps,
+    )
     expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({ level: 'info', event: 'workspace-domain-event' })
-    expect(events[0].message).toBe('#1 table=workspaces op=put key=w-harnes sessions=1 registry=plugins(3) > harness(0)')
+    expect(events[0]).toMatchObject({
+      level: 'info',
+      event: 'workspace-domain-event',
+    })
+    expect(events[0].message).toBe(
+      '#1 table=workspaces op=put key=w-harnes sessions=1 registry=plugins(3) > harness(0)',
+    )
   })
 
-  it('table=\'\' 全局态事件照留痕（既有 follow 过滤面之外的本面存在理由）', async () => {
+  it("table='' 全局态事件照留痕（既有 follow 过滤面之外的本面存在理由）", async () => {
     const { ctx, handlers } = ctxOf()
     const deps: WorkspaceStreamDiagDeps = { registry: () => registryOf() }
     attachWorkspaceStreamDiag(ctx, deps)
-    const events = await emitAndCollect(handlers, { domain: 'workspace', table: '', key: '', operation: 'put', value: { workspaceIds: ['w-plugins'] } }, deps)
+    const events = await emitAndCollect(
+      handlers,
+      {
+        domain: 'workspace',
+        table: '',
+        key: '',
+        operation: 'put',
+        value: { workspaceIds: ['w-plugins'] },
+      },
+      deps,
+    )
     expect(events).toHaveLength(1)
     expect(events[0].message).toContain('table=<global>')
   })
@@ -113,7 +175,11 @@ describe('attachWorkspaceStreamDiag', () => {
     const { ctx, handlers } = ctxOf()
     const deps: WorkspaceStreamDiagDeps = { registry: () => registryOf() }
     attachWorkspaceStreamDiag(ctx, deps)
-    const events = await emitAndCollect(handlers, { domain: 'session', table: 'sessions', key: 's1', operation: 'put' }, deps)
+    const events = await emitAndCollect(
+      handlers,
+      { domain: 'session', table: 'sessions', key: 's1', operation: 'put' },
+      deps,
+    )
     expect(events).toHaveLength(0)
   })
 
@@ -121,13 +187,37 @@ describe('attachWorkspaceStreamDiag', () => {
     const { ctx, handlers } = ctxOf()
     const deps: WorkspaceStreamDiagDeps = { registry: () => undefined }
     attachWorkspaceStreamDiag(ctx, deps)
-    const events = await emitAndCollect(handlers, { domain: 'workspace', table: 'workspaces', key: 'w-harness', operation: 'deleted' }, deps)
+    const events = await emitAndCollect(
+      handlers,
+      {
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'w-harness',
+        operation: 'deleted',
+      },
+      deps,
+    )
     expect(events[0].message).toContain('registry=<absent>')
 
     const { ctx: ctx2, handlers: handlers2 } = ctxOf()
-    const deps2: WorkspaceStreamDiagDeps = { registry: () => ({ list: async () => { throw new Error('boom') } }) }
+    const deps2: WorkspaceStreamDiagDeps = {
+      registry: () => ({
+        list: async () => {
+          throw new Error('boom')
+        },
+      }),
+    }
     attachWorkspaceStreamDiag(ctx2, deps2)
-    const events2 = await emitAndCollect(handlers2, { domain: 'workspace', table: 'workspaces', key: 'w-harness', operation: 'deleted' }, deps2)
+    const events2 = await emitAndCollect(
+      handlers2,
+      {
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'w-harness',
+        operation: 'deleted',
+      },
+      deps2,
+    )
     expect(events2[0].message).toContain('registry=<failed: Error: boom>')
   })
 
@@ -143,6 +233,9 @@ describe('attachWorkspaceStreamDiag', () => {
     )
     expect(dispose).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
-    expect(diag.mock.calls[0][0]).toMatchObject({ level: 'warn', event: 'workspace-stream-diag-attach-failed' })
+    expect(diag.mock.calls[0][0]).toMatchObject({
+      level: 'warn',
+      event: 'workspace-stream-diag-attach-failed',
+    })
   })
 })

@@ -25,7 +25,8 @@ export const PROJECTS_CHANNELS = {
   reconcile: 'forge:projects/reconcile',
 } as const
 
-export type ProjectsChannel = (typeof PROJECTS_CHANNELS)[keyof typeof PROJECTS_CHANNELS]
+export type ProjectsChannel =
+  (typeof PROJECTS_CHANNELS)[keyof typeof PROJECTS_CHANNELS]
 
 /** forge:projects/* M2 扩族（Interface 5：任务库派生行——注册表单预检位，纯读）。
  *  独立常量而非并入 PROJECTS_CHANNELS：P1 host 注册面（projects-rpc.ts 五通道）零波及，
@@ -34,7 +35,8 @@ export const PROJECTS_M2_CHANNELS = {
   deriveTaskStoreDir: 'forge:projects/deriveTaskStoreDir',
 } as const
 
-export type ProjectsM2Channel = (typeof PROJECTS_M2_CHANNELS)[keyof typeof PROJECTS_M2_CHANNELS]
+export type ProjectsM2Channel =
+  (typeof PROJECTS_M2_CHANNELS)[keyof typeof PROJECTS_M2_CHANNELS]
 
 /** forge:knowledge/*（七通道信封——服务面归 knowledge 插件域 provide 'knowledge' 服务；search / readAbstract 走 agent 面插件 tool，不经 web RPC——双门分工。
  *  knowledge-review-ui（1.3）增补 entryAction 第六通道：人工裁决写面（confirm/reject 批量 + move/editMeta/createDomain，
@@ -52,7 +54,8 @@ export const KNOWLEDGE_CHANNELS = {
   recallFeedback: 'forge:knowledge/recallFeedback',
 } as const
 
-export type KnowledgeChannel = (typeof KNOWLEDGE_CHANNELS)[keyof typeof KNOWLEDGE_CHANNELS]
+export type KnowledgeChannel =
+  (typeof KNOWLEDGE_CHANNELS)[keyof typeof KNOWLEDGE_CHANNELS]
 
 /** forge:fs/*（宿主文件系统浏览面——UF-3 文件浏览器数据源；只读目录列举，任务 2.8：
  *  本机目录读取经 RPC，renderer 不开 Node fs 通道） */
@@ -92,7 +95,8 @@ export const FEATURES_CHANNELS = {
   listDocs: 'forge:features/listDocs',
 } as const
 
-export type FeaturesChannel = (typeof FEATURES_CHANNELS)[keyof typeof FEATURES_CHANNELS]
+export type FeaturesChannel =
+  (typeof FEATURES_CHANNELS)[keyof typeof FEATURES_CHANNELS]
 
 /** forge:settings/*（M3 Interface 4 扩池：Forge设置 读写——forgeSettings 服务单门，UI 分区消费；
  *  host 接线归 3.8，web client 归 4.1） */
@@ -102,7 +106,8 @@ export const SETTINGS_CHANNELS = {
   set: 'forge:settings/set',
 } as const
 
-export type SettingsChannel = (typeof SETTINGS_CHANNELS)[keyof typeof SETTINGS_CHANNELS]
+export type SettingsChannel =
+  (typeof SETTINGS_CHANNELS)[keyof typeof SETTINGS_CHANNELS]
 
 /** forge:bugs/*（fix-bug：list 列表读面 + commitFiles/fileDiff 变更内容读面——fixed 证据
  *  的文件清单与单文件 diff；recordBug/resolveBug 写动词 = agent tool 专属，恒不上 RPC） */
@@ -136,7 +141,8 @@ export const REMOTE_CHANNELS = {
   disconnect: 'forge:remote/disconnect',
 } as const
 
-export type RemoteChannel = (typeof REMOTE_CHANNELS)[keyof typeof REMOTE_CHANNELS]
+export type RemoteChannel =
+  (typeof REMOTE_CHANNELS)[keyof typeof REMOTE_CHANNELS]
 
 /**
  * forge:worktree/*（worktree-branch-management fix-2：worktree/branch 管理域 + 会话绑定面）。
@@ -160,7 +166,8 @@ export const WORKTREE_CHANNELS = {
   ensureWorkspace: 'forge:worktree/ensure-workspace',
 } as const
 
-export type WorktreeChannel = (typeof WORKTREE_CHANNELS)[keyof typeof WORKTREE_CHANNELS]
+export type WorktreeChannel =
+  (typeof WORKTREE_CHANNELS)[keyof typeof WORKTREE_CHANNELS]
 
 /**
  * invoke 通道全集平铺视图（allowlist 数据单源）。
@@ -222,7 +229,8 @@ export type ForgeChannel =
   | WorktreeChannel
 
 /** main 侧 IPC allowlist 唯一源（未知通道拒绝——electron-ipc-security 约定，继承自 1.4） */
-export const FORGE_CHANNEL_ALLOWLIST: readonly ForgeChannel[] = Object.values(FORGE_CHANNELS)
+export const FORGE_CHANNEL_ALLOWLIST: readonly ForgeChannel[] =
+  Object.values(FORGE_CHANNELS)
 
 /**
  * forge:events/*（主→渲染单向推送——四域写动词闭包尾部 emitTasksChanged 同通道同载荷）。
@@ -233,7 +241,8 @@ export const FORGE_EVENT_CHANNELS = {
   tasksChanged: 'forge:events/tasks-changed',
 } as const
 
-export type ForgeEventChannel = (typeof FORGE_EVENT_CHANNELS)[keyof typeof FORGE_EVENT_CHANNELS]
+export type ForgeEventChannel =
+  (typeof FORGE_EVENT_CHANNELS)[keyof typeof FORGE_EVENT_CHANNELS]
 
 /**
  * 会话投影键（loop-event-delivery 1.19 单源——sessionProjections 注册表 fold/client 键）。
@@ -243,4 +252,5 @@ export const SESSION_PROJECTION_KEYS = {
   dispatchEvents: 'forge-dispatch-events',
 } as const
 
-export type SessionProjectionKey = (typeof SESSION_PROJECTION_KEYS)[keyof typeof SESSION_PROJECTION_KEYS]
+export type SessionProjectionKey =
+  (typeof SESSION_PROJECTION_KEYS)[keyof typeof SESSION_PROJECTION_KEYS]

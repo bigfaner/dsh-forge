@@ -201,8 +201,12 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     // knowledge_merge_ledger → knowledge_supersede_ledger（ALTER RENAME——v4 存量库
     // 行集零重建，台账数据完整迁移）。downgrade = 改回旧名（数据完整保留）。
     version: 5,
-    statements: [`ALTER TABLE knowledge_merge_ledger RENAME TO knowledge_supersede_ledger`],
-    downgradeStatements: [`ALTER TABLE knowledge_supersede_ledger RENAME TO knowledge_merge_ledger`],
+    statements: [
+      `ALTER TABLE knowledge_merge_ledger RENAME TO knowledge_supersede_ledger`,
+    ],
+    downgradeStatements: [
+      `ALTER TABLE knowledge_supersede_ledger RENAME TO knowledge_merge_ledger`,
+    ],
   },
   {
     // v6（stage③ 1.3——提案 §2.2 KNOWLEDGE_DOMAINS 详设）：域简介表（目录元数据非条目，
@@ -315,9 +319,10 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     ],
     downgradeGuard: (db) => {
       const row = db
-        .prepare<unknown[], { n: number }>(
-          `SELECT COUNT(*) AS n FROM knowledge_recall_logs WHERE feedback <> 0 OR turn_seq IS NOT NULL`,
-        )
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs WHERE feedback <> 0 OR turn_seq IS NOT NULL`)
         .get()
       if (row !== undefined && row.n > 0) {
         throw new Error(
@@ -334,18 +339,26 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
  * 注册行（projects/knowledge_registry）行集不动，缓存表恢复空表（rebuild 再生）。
  * targetVersion 超出当前库版本或本代码版本线 = 裸错（调用方 fail-loud）。
  */
-export function downgradeKnowledgeSchema(db: Database.Database, targetVersion: number): number {
+export function downgradeKnowledgeSchema(
+  db: Database.Database,
+  targetVersion: number,
+): number {
   // 版本线读删一律锚本域（分域锚表——共库形态下异域版本行零触碰，bug 34645ce2 同配方）。
   // 豁免标注（F2 配方归口）：lib/db 只有前向 openDatabase 分域配方（锚表建立/升级/版本行
   // 写），无降级语义 API——此处 schema_meta / migration_digests 域锚读删是降级路径的本地
   // 唯一补偿实现，与 lib/db applyMigration 语义对称（指纹行同事务撤销）；待 lib/db 收编
   // 降级配方后改引单源口，本标注即豁免理由。
   const current = db
-    .prepare<unknown[], { v: number | null }>(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
+    .prepare<
+      unknown[],
+      { v: number | null }
+    >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
     .get(KNOWLEDGE_DB_SCHEMA_DOMAIN)
   const from = current?.v ?? 0
   if (targetVersion >= from) {
-    throw new Error(`降级目标 ${targetVersion} 不低于库内版本 ${from}——非降级路径`)
+    throw new Error(
+      `降级目标 ${targetVersion} 不低于库内版本 ${from}——非降级路径`,
+    )
   }
   const steps = [...STORAGE_MIGRATIONS]
     .filter((m) => m.version > targetVersion && m.version <= from)
@@ -360,9 +373,13 @@ export function downgradeKnowledgeSchema(db: Database.Database, targetVersion: n
     }
     db.transaction(() => {
       for (const stmt of stmts) db.prepare(stmt).run()
-      db.prepare(`DELETE FROM schema_meta WHERE version = ? AND domain = ?`).run(migration.version, KNOWLEDGE_DB_SCHEMA_DOMAIN)
+      db.prepare(
+        `DELETE FROM schema_meta WHERE version = ? AND domain = ?`,
+      ).run(migration.version, KNOWLEDGE_DB_SCHEMA_DOMAIN)
       // 指纹行随版本行同事务撤销（lib/db applyMigration 语义对称——重开重迁移不撞 UNIQUE）。
-      db.prepare(`DELETE FROM migration_digests WHERE version = ? AND domain = ?`).run(migration.version, KNOWLEDGE_DB_SCHEMA_DOMAIN)
+      db.prepare(
+        `DELETE FROM migration_digests WHERE version = ? AND domain = ?`,
+      ).run(migration.version, KNOWLEDGE_DB_SCHEMA_DOMAIN)
     })()
   }
   return targetVersion

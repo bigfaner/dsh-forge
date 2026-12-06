@@ -32,11 +32,22 @@
 //                                 pnpm install 物化五件解析闭包的仓外副本）
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import Database from '@dsh-forge/lib-db'
-import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '@dsh-forge/lib-api/profile-template'
+import {
+  PROFILE_ALLOW_BUILDS,
+  allowBuildsYamlLine,
+} from '@dsh-forge/lib-api/profile-template'
 import {
   forgeInstallSource as forgeInstallSourceImpl,
   generationDriftViolations as generationDriftViolationsImpl,
@@ -52,7 +63,8 @@ export const ROOT = join(import.meta.dirname, '..', '..')
 /** 转出层真实依赖（fs 面——test-host.mjs 实现按最小结构面消费 existsSync / readFileSync） */
 const testHostFs = {
   existsSync,
-  readFileSync: (path: string, encoding?: string): string => readFileSync(path, (encoding ?? 'utf8') as BufferEncoding),
+  readFileSync: (path: string, encoding?: string): string =>
+    readFileSync(path, (encoding ?? 'utf8') as BufferEncoding),
 }
 
 /** 转出层真实依赖（仓内五件源包根——versionPairs / generationDriftViolations 源侧） */
@@ -86,8 +98,18 @@ export function rowIdForPkg(bare: string): string {
 export const COMBO_DB_REL = join('forge', 'db', 'forge', 'forge.db')
 
 /** 单装缺省库相对段（回落对照面——CT-NPM-05 负向锚） */
-export const DEFAULT_PROJECT_DB_REL = join('forge', 'db', 'project', 'project.db')
-export const DEFAULT_TASKLOOP_DB_REL = join('forge', 'db', 'task-loop', 'task-loop.db')
+export const DEFAULT_PROJECT_DB_REL = join(
+  'forge',
+  'db',
+  'project',
+  'project.db',
+)
+export const DEFAULT_TASKLOOP_DB_REL = join(
+  'forge',
+  'db',
+  'task-loop',
+  'task-loop.db',
+)
 
 /** 真机收口总门（缺省 skip——SMOKE-LEDGER 留痕） */
 export function comboGateOn(): boolean {
@@ -110,20 +132,30 @@ export interface ComboEnv {
 /** 隔离环境面（总门开启后必填项缺失 = 配置错误 fail-loud，不静默 skip） */
 export function comboEnv(): ComboEnv {
   // 收口期收集（--list/加载期）总门未开时不 fail-loud——整组 skip 下本返回值零消费
-  if (!comboGateOn()) return { dshHome: '', dshBin: 'dsh', forgeDir: join(ROOT, 'plugins', 'forge'), desktopDshBin: 'dsh' }
+  if (!comboGateOn())
+    return {
+      dshHome: '',
+      dshBin: 'dsh',
+      forgeDir: join(ROOT, 'plugins', 'forge'),
+      desktopDshBin: 'dsh',
+    }
   const dshHome = process.env.FORGE_COMBO_DSH_HOME
   const desktopExe = process.env.FORGE_COMBO_DESKTOP_EXE
-  if (dshHome === undefined || dshHome === '') throw new Error('FORGE_COMBO_DSH_HOME 未置位（隔离 dsh home 必填）')
+  if (dshHome === undefined || dshHome === '')
+    throw new Error('FORGE_COMBO_DSH_HOME 未置位（隔离 dsh home 必填）')
   const releaseTree = process.env.FORGE_COMBO_RELEASE_TREE
   const npmSourceDir = process.env.FORGE_COMBO_NPM_SOURCE_DIR
   return {
     dshHome,
     dshBin: process.env.FORGE_COMBO_DSH_BIN ?? 'dsh',
-    forgeDir: process.env.FORGE_COMBO_FORGE_DIR ?? join(ROOT, 'plugins', 'forge'),
+    forgeDir:
+      process.env.FORGE_COMBO_FORGE_DIR ?? join(ROOT, 'plugins', 'forge'),
     ...(desktopExe === undefined ? {} : { desktopExe }),
     desktopDshBin: process.env.FORGE_COMBO_DESKTOP_DSH ?? 'dsh',
     ...(releaseTree === undefined || releaseTree === '' ? {} : { releaseTree }),
-    ...(npmSourceDir === undefined || npmSourceDir === '' ? {} : { npmSourceDir }),
+    ...(npmSourceDir === undefined || npmSourceDir === ''
+      ? {}
+      : { npmSourceDir }),
   }
 }
 
@@ -133,8 +165,9 @@ export function comboEnv(): ComboEnv {
  * 发布树 FORGE_COMBO_RELEASE_TREE 次优 → env.forgeDir 回落；前两态源 forge 目录缺席
  * fail-loud）——本文件为原位转出层，以真实依赖包装保持既有签名。
  */
-export const forgeInstallSource = (env: Pick<ComboEnv, 'forgeDir' | 'releaseTree' | 'npmSourceDir'>): string =>
-  forgeInstallSourceImpl({ fs: testHostFs }, env)
+export const forgeInstallSource = (
+  env: Pick<ComboEnv, 'forgeDir' | 'releaseTree' | 'npmSourceDir'>,
+): string => forgeInstallSourceImpl({ fs: testHostFs }, env)
 export interface VirtualStoreStaleViolation {
   readonly pkg: string
   readonly storeDir: string
@@ -149,26 +182,43 @@ export interface VirtualStoreStaleViolation {
  * project/task-loop/expert-squad 装载闭包断裂实锚），返回违例清单供 expect 逐条断言。
  * store 根缺席（未安装/布局漂移）零贡献；无 exports 声明的副本不判（非 entry 契约面）。
  */
-export function staleVirtualStoreCopies(profileNodeModules: string): readonly VirtualStoreStaleViolation[] {
+export function staleVirtualStoreCopies(
+  profileNodeModules: string,
+): readonly VirtualStoreStaleViolation[] {
   const storeRoot = join(profileNodeModules, '.pnpm')
   if (!existsSync(storeRoot)) return []
   const violations: VirtualStoreStaleViolation[] = []
   for (const entry of readdirSync(storeRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith('@dsh-forge+') || !entry.name.includes('@fil')) continue
+    if (
+      !entry.isDirectory() ||
+      !entry.name.startsWith('@dsh-forge+') ||
+      !entry.name.includes('@fil')
+    )
+      continue
     const bare = entry.name.slice('@dsh-forge+'.length).split('@')[0]!
     const storeDir = join(storeRoot, entry.name)
     const pkgDir = join(storeDir, 'node_modules', '@dsh-forge', bare)
     const pkgFile = join(pkgDir, 'package.json')
     if (!existsSync(pkgFile)) {
-      violations.push({ pkg: `@dsh-forge/${bare}`, storeDir, detail: '虚拟 store 副本 manifest 缺席' })
+      violations.push({
+        pkg: `@dsh-forge/${bare}`,
+        storeDir,
+        detail: '虚拟 store 副本 manifest 缺席',
+      })
       continue
     }
-    const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as { exports?: Record<string, string | { import?: string; default?: string }> }
+    const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as {
+      exports?: Record<string, string | { import?: string; default?: string }>
+    }
     const e = manifest.exports?.['.']
-    const rel = typeof e === 'string' ? e : e?.import ?? e?.default
+    const rel = typeof e === 'string' ? e : (e?.import ?? e?.default)
     if (rel === undefined) continue
     if (!existsSync(join(pkgDir, rel))) {
-      violations.push({ pkg: `@dsh-forge/${bare}`, storeDir, detail: `entry 指向物缺席 ${rel}（无 dist 陈旧 CAS 副本签名——fix-24）` })
+      violations.push({
+        pkg: `@dsh-forge/${bare}`,
+        storeDir,
+        detail: `entry 指向物缺席 ${rel}（无 dist 陈旧 CAS 副本签名——fix-24）`,
+      })
     }
   }
   return violations
@@ -185,18 +235,37 @@ export interface CliResult {
  * ELECTRON_RUN_AS_NODE 后合并 extraEnv；非零退出码捕获不抛）——本文件为原位转出层，
  * 以真实依赖包装保持既有签名。
  */
-export const sanitizedCliEnv = (dshHome: string, extraEnv: Record<string, string> = {}): Record<string, string> =>
+export const sanitizedCliEnv = (
+  dshHome: string,
+  extraEnv: Record<string, string> = {},
+): Record<string, string> =>
   sanitizedCliEnvImpl({ env: process.env }, dshHome, extraEnv)
 
 /** run-once CLI 执行（DSH_HOME 定向隔离 home；非零退出码捕获不抛——失败面断言用） */
-export const runDsh = async (bin: string, args: readonly string[], dshHome: string, extraEnv: Record<string, string> = {}): Promise<CliResult> =>
-  runDshImpl({ env: process.env, execFile, platform: process.platform }, bin, args, dshHome, extraEnv)
+export const runDsh = async (
+  bin: string,
+  args: readonly string[],
+  dshHome: string,
+  extraEnv: Record<string, string> = {},
+): Promise<CliResult> =>
+  runDshImpl(
+    { env: process.env, execFile, platform: process.platform },
+    bin,
+    args,
+    dshHome,
+    extraEnv,
+  )
 
 /** profile 对账面：{DSH_HOME}/profiles/<name>/package.json → dsh.profile.bundles */
-export function installedBundles(dshHome: string, profile: string): readonly string[] {
+export function installedBundles(
+  dshHome: string,
+  profile: string,
+): readonly string[] {
   const file = join(dshHome, 'profiles', profile, 'package.json')
   if (!existsSync(file)) return []
-  const pkg = JSON.parse(readFileSync(file, 'utf8')) as { dsh?: { profile?: { bundles?: string[] } } }
+  const pkg = JSON.parse(readFileSync(file, 'utf8')) as {
+    dsh?: { profile?: { bundles?: string[] } }
+  }
   return pkg.dsh?.profile?.bundles ?? []
 }
 
@@ -214,23 +283,41 @@ export function sourcePkgDir(pkg: string): string {
   return join(ROOT, 'plugins', pkg.slice('@dsh-forge/'.length))
 }
 
-function readPkgJson(dir: string): { version?: string; dsh?: { client?: { platform?: string } } } {
-  return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: string; dsh?: { client?: { platform?: string } } }
+function readPkgJson(dir: string): {
+  version?: string
+  dsh?: { client?: { platform?: string } }
+} {
+  return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+    version?: string
+    dsh?: { client?: { platform?: string } }
+  }
 }
 
 /** 版本双校验（AGENTS 1.8 前置——安装 manifest 版本 == 仓内源版本；不符调用侧即停取证）。
  * pkgs 可选收窄（fix-39：卸载段相位只校验残留件——已卸条目物理缺席为契约预期非回归）。
  * 实现唯一站点 = scripts/test-host.mjs——本文件为原位转出层。 */
-export const versionPairs = (nodeModules: string, pkgs?: readonly string[]): readonly { pkg: string; installed: string; source: string }[] =>
-  versionPairsImpl({ fs: testHostFs, pluginsRoot: testHostPluginsRoot }, nodeModules, pkgs)
+export const versionPairs = (
+  nodeModules: string,
+  pkgs?: readonly string[],
+): readonly { pkg: string; installed: string; source: string }[] =>
+  versionPairsImpl(
+    { fs: testHostFs, pluginsRoot: testHostPluginsRoot },
+    nodeModules,
+    pkgs,
+  )
 
 /**
  * 版本双校验——单包形态（bug c26a8c2a fix-4：pnpm 11.0.9 将 link: 依赖物化进链接包自身
  * node_modules，profile 侧六包布局锚结构性失效；npm 通道（CT-NPM-*）版本双校验收窄至
  * forge 组合器条目——add 目标直挂物化，与依赖物化布局无关）。
  */
-export function comboEntryVersionPair(nodeModules: string): { pkg: string; installed: string; source: string } {
-  const installed = readPkgJson(installedPkgDir(nodeModules, FORGE_PKG)).version ?? '(缺)'
+export function comboEntryVersionPair(nodeModules: string): {
+  pkg: string
+  installed: string
+  source: string
+} {
+  const installed =
+    readPkgJson(installedPkgDir(nodeModules, FORGE_PKG)).version ?? '(缺)'
   const source = readPkgJson(sourcePkgDir(FORGE_PKG)).version ?? '(缺)'
   return { pkg: FORGE_PKG, installed, source }
 }
@@ -260,10 +347,19 @@ export interface GenerationDriftOptions {
  * 解析基由调用侧给（典型 = [副本 forge 目录, 副本根]；物化在 forge 自身
  * node_modules 或根级 hoist 均命中）。全基解析缺席逐件回报，调用侧 expect([]) fail-loud。
  */
-export function bundleResolutionGaps(resolutionRoots: readonly string[], pkgs: readonly string[] = BARE_BUNDLES): readonly string[] {
+export function bundleResolutionGaps(
+  resolutionRoots: readonly string[],
+  pkgs: readonly string[] = BARE_BUNDLES,
+): readonly string[] {
   const gaps: string[] = []
   for (const pkg of pkgs) {
-    if (resolveInstalledPkgDirImpl({ fs: testHostFs }, resolutionRoots, pkg) === undefined) gaps.push(`${pkg}: 副本解析基冷启动解析缺席（解析基 ${resolutionRoots.join(' | ')} 均不可达——解析闭包断裂）`)
+    if (
+      resolveInstalledPkgDirImpl({ fs: testHostFs }, resolutionRoots, pkg) ===
+      undefined
+    )
+      gaps.push(
+        `${pkg}: 副本解析基冷启动解析缺席（解析基 ${resolutionRoots.join(' | ')} 均不可达——解析闭包断裂）`,
+      )
   }
   return gaps
 }
@@ -273,8 +369,15 @@ export function bundleResolutionGaps(resolutionRoots: readonly string[], pkgs: r
  * （调用侧 expect 违例清单 == [] 即 fail-loud；AGENTS 1.8 廉价校验前置纪律）。
  * 实现唯一站点 = scripts/test-host.mjs——本文件为原位转出层。
  */
-export const generationDriftViolations = (nodeModules: string, opts: GenerationDriftOptions = {}): readonly GenerationViolation[] =>
-  generationDriftViolationsImpl({ fs: testHostFs, pluginsRoot: testHostPluginsRoot }, nodeModules, opts)
+export const generationDriftViolations = (
+  nodeModules: string,
+  opts: GenerationDriftOptions = {},
+): readonly GenerationViolation[] =>
+  generationDriftViolationsImpl(
+    { fs: testHostFs, pluginsRoot: testHostPluginsRoot },
+    nodeModules,
+    opts,
+  )
 
 /**
  * bug d36710e5 陈旧副本遮蔽探针——安装宿主 runtime node_modules 内五件裸包捆绑副本
@@ -301,14 +404,20 @@ export function staleRuntimeShadowCopies(
     const dir = installedPkgDir(runtimeNodeModules, pkg)
     const pkgFile = join(dir, 'package.json')
     if (!existsSync(pkgFile)) continue
-    const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as { version?: string; dsh?: unknown }
+    const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as {
+      version?: string
+      dsh?: unknown
+    }
     if (manifest.dsh !== undefined) continue
-    const sourceVersion = readPkgJson(join(sourceRoot, pkg.slice('@dsh-forge/'.length))).version ?? '(缺)'
+    const sourceVersion =
+      readPkgJson(join(sourceRoot, pkg.slice('@dsh-forge/'.length))).version ??
+      '(缺)'
     violations.push({
       pkg,
       path: dir,
       version: manifest.version ?? '(缺)',
-      detail: `安装宿主 runtime 陈旧副本遮蔽：${pkg}@${manifest.version ?? '(缺)'} 无 dsh 字段` +
+      detail:
+        `安装宿主 runtime 陈旧副本遮蔽：${pkg}@${manifest.version ?? '(缺)'} 无 dsh 字段` +
         `（仓内源 ${sourceVersion}，组装判 plain dependency 不进层）——solo add 装载前先换装现行宿主世代或卸除该副本`,
     })
   }
@@ -330,7 +439,9 @@ export interface DesktopInstallShadowLayers {
   readonly asarUnpackedNodeModules?: string
 }
 
-export function desktopInstallShadowLayers(desktopExe: string): DesktopInstallShadowLayers {
+export function desktopInstallShadowLayers(
+  desktopExe: string,
+): DesktopInstallShadowLayers {
   // 第三读路径关断（033 轮遮蔽读点核销——fix-21）：dsh-forge.exe 为 harness 本体旧打包
   // 安装树（其 resources/runtime 捆绑 @dsh-forge 0.30.6 无 dsh 字段副本——033 轮「遮蔽
   // 未消」误报实读源，真机核销：目标宿主 'DSH Desktop' 安装树两候选层零 @dsh-forge），
@@ -343,12 +454,26 @@ export function desktopInstallShadowLayers(desktopExe: string): DesktopInstallSh
     )
   }
   const installRoot = dirname(resolve(desktopExe))
-  const runtimeNodeModules = join(installRoot, 'resources', 'runtime', 'node_modules')
-  const asarUnpackedNodeModules = join(installRoot, 'resources', 'app.asar.unpacked', 'node_modules')
+  const runtimeNodeModules = join(
+    installRoot,
+    'resources',
+    'runtime',
+    'node_modules',
+  )
+  const asarUnpackedNodeModules = join(
+    installRoot,
+    'resources',
+    'app.asar.unpacked',
+    'node_modules',
+  )
   return {
     installRoot,
-    ...(existsSync(join(runtimeNodeModules, '@dsh-forge')) ? { runtimeNodeModules } : {}),
-    ...(existsSync(join(asarUnpackedNodeModules, '@dsh-forge')) ? { asarUnpackedNodeModules } : {}),
+    ...(existsSync(join(runtimeNodeModules, '@dsh-forge'))
+      ? { runtimeNodeModules }
+      : {}),
+    ...(existsSync(join(asarUnpackedNodeModules, '@dsh-forge'))
+      ? { asarUnpackedNodeModules }
+      : {}),
   }
 }
 
@@ -364,12 +489,15 @@ export function desktopInstallShadowViolations(
 ): readonly RuntimeShadowViolation[] {
   const layers = desktopInstallShadowLayers(desktopExe)
   const violations: RuntimeShadowViolation[] = []
-  for (const nodeModules of [layers.runtimeNodeModules, layers.asarUnpackedNodeModules]) {
-    if (nodeModules !== undefined) violations.push(...staleRuntimeShadowCopies(nodeModules, opts))
+  for (const nodeModules of [
+    layers.runtimeNodeModules,
+    layers.asarUnpackedNodeModules,
+  ]) {
+    if (nodeModules !== undefined)
+      violations.push(...staleRuntimeShadowCopies(nodeModules, opts))
   }
   return violations
 }
-
 
 /**
  * CT-DISK-01 通道专用：六包物化目录在场且非空（pnpm 嵌套相对 file: 依赖解析物化——
@@ -401,28 +529,53 @@ export function closureGaps(nodeModules: string): readonly string[] {
  * 解析随装载链（bug c26a8c2a fix-4：不锁单一物化布局）——先查 profile 侧
  * node_modules，缺席则回落链接包自身 node_modules。
  */
-export function clientBundleFiles(nodeModules: string): readonly { pkg: string; urlSeg: string; file: string; exists: boolean }[] {
-  const fallbackRoot = join(installedPkgDir(nodeModules, FORGE_PKG), 'node_modules')
+export function clientBundleFiles(
+  nodeModules: string,
+): readonly { pkg: string; urlSeg: string; file: string; exists: boolean }[] {
+  const fallbackRoot = join(
+    installedPkgDir(nodeModules, FORGE_PKG),
+    'node_modules',
+  )
   return BARE_BUNDLES.map((pkg) => {
     const short = pkg.slice('@dsh-forge/'.length)
     const roots = [nodeModules, fallbackRoot]
     let urlSeg = `${short}/web`
-    const face = roots.map((root) => {
-      const dir = installedPkgDir(root, pkg)
-      if (!existsSync(join(dir, 'package.json'))) return undefined
-      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
-        exports?: Record<string, string | { default?: string; import?: string }>
-        dsh?: { client?: { platform?: string } }
-      }
-      const platform = manifest.dsh?.client?.platform
-      if (typeof platform === 'string' && platform !== '') urlSeg = `${short}/${platform}`
-      const e = manifest.exports?.['./client']
-      const rel = typeof e === 'string' ? e : e?.default ?? e?.import
-      return typeof rel === 'string' && rel !== '' ? rel : undefined
-    }).find((p) => p !== undefined)
-    if (face === undefined) return { pkg, urlSeg, file: '(未声明)', exists: false }
-    const root = roots.find((r) => existsSync(join(installedPkgDir(r, pkg), ...face.replace(/^\.\//, '').split('/')))) ?? roots[0]!
-    const file = join(installedPkgDir(root, pkg), ...face.replace(/^\.\//, '').split('/'))
+    const face = roots
+      .map((root) => {
+        const dir = installedPkgDir(root, pkg)
+        if (!existsSync(join(dir, 'package.json'))) return undefined
+        const manifest = JSON.parse(
+          readFileSync(join(dir, 'package.json'), 'utf8'),
+        ) as {
+          exports?: Record<
+            string,
+            string | { default?: string; import?: string }
+          >
+          dsh?: { client?: { platform?: string } }
+        }
+        const platform = manifest.dsh?.client?.platform
+        if (typeof platform === 'string' && platform !== '')
+          urlSeg = `${short}/${platform}`
+        const e = manifest.exports?.['./client']
+        const rel = typeof e === 'string' ? e : (e?.default ?? e?.import)
+        return typeof rel === 'string' && rel !== '' ? rel : undefined
+      })
+      .find((p) => p !== undefined)
+    if (face === undefined)
+      return { pkg, urlSeg, file: '(未声明)', exists: false }
+    const root =
+      roots.find((r) =>
+        existsSync(
+          join(
+            installedPkgDir(r, pkg),
+            ...face.replace(/^\.\//, '').split('/'),
+          ),
+        ),
+      ) ?? roots[0]!
+    const file = join(
+      installedPkgDir(root, pkg),
+      ...face.replace(/^\.\//, '').split('/'),
+    )
     return { pkg, urlSeg, file, exists: existsSync(file) }
   })
 }
@@ -448,7 +601,9 @@ export function sqliteTables(file: string): readonly string[] {
   const db = openSqliteReadonly(file)
   try {
     const rows = db
-      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+      )
       .all() as unknown as readonly { name: string }[]
     return rows.map((r) => r.name)
   } finally {
@@ -464,11 +619,22 @@ export function sqliteTables(file: string): readonly string[] {
  * 形状，字面段取自正本、本文件零目录字面；形状漂移即 fail-loud。
  */
 export function taskLoopTasksHome(dshHome: string): string {
-  const yml = readFileSync(join(ROOT, 'plugins', 'forge', 'cordis.patch.yml'), 'utf8')
+  const yml = readFileSync(
+    join(ROOT, 'plugins', 'forge', 'cordis.patch.yml'),
+    'utf8',
+  )
   const expr = yml.match(/^\s*tasksHome:\s*!!js\s+(.+)$/m)?.[1]
-  if (expr === undefined) throw new Error('单一事实源断裂：cordis.patch.yml task-loop tasksHome 表达式缺席（fix-9 落点锚）')
-  const literal = expr.match(/^process\.env\.DSH_HOME && \(process\.env\.DSH_HOME \+ '(\/.+?)'\)$/)?.[1]
-  if (literal === undefined) throw new Error(`单一事实源漂移：tasksHome 表达式形状超出封闭枚举（fix-9 落点锚）：${expr}`)
+  if (expr === undefined)
+    throw new Error(
+      '单一事实源断裂：cordis.patch.yml task-loop tasksHome 表达式缺席（fix-9 落点锚）',
+    )
+  const literal = expr.match(
+    /^process\.env\.DSH_HOME && \(process\.env\.DSH_HOME \+ '(\/.+?)'\)$/,
+  )?.[1]
+  if (literal === undefined)
+    throw new Error(
+      `单一事实源漂移：tasksHome 表达式形状超出封闭枚举（fix-9 落点锚）：${expr}`,
+    )
   return join(dshHome, ...literal.split('/').filter((seg) => seg !== ''))
 }
 
@@ -486,7 +652,12 @@ export function findDispatchLogs(dshHome: string): readonly string[] {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name)
       if (entry.isDirectory()) walk(full)
-      else if (entry.isFile() && entry.name.endsWith('.jsonl') && entry.parentPath !== undefined && entry.parentPath.split(/[\\/]/).pop() === 'logs') {
+      else if (
+        entry.isFile() &&
+        entry.name.endsWith('.jsonl') &&
+        entry.parentPath !== undefined &&
+        entry.parentPath.split(/[\\/]/).pop() === 'logs'
+      ) {
         hits.push(full)
       }
     }
@@ -517,17 +688,33 @@ export function profileWorkspaceFile(dshHome: string, profile: string): string {
  * 文件缺席 / allowBuilds 块缺席 / 键缺席 / 值非 true（含 dsh init 占位值）逐条回报。
  * 调用侧 expect([]) fail-loud；ensureProfileBuildApprovals 后恒零缺口。
  */
-export function profileBuildApprovalGaps(dshHome: string, profile: string): readonly string[] {
+export function profileBuildApprovalGaps(
+  dshHome: string,
+  profile: string,
+): readonly string[] {
   const file = profileWorkspaceFile(dshHome, profile)
   if (!existsSync(file)) {
-    return Object.keys(PROFILE_ALLOW_BUILDS).map((pkg) => `${pkg}: pnpm-workspace.yaml 缺席 ${file}`)
+    return Object.keys(PROFILE_ALLOW_BUILDS).map(
+      (pkg) => `${pkg}: pnpm-workspace.yaml 缺席 ${file}`,
+    )
   }
   const text = readFileSync(file, 'utf8')
-  const block = text.match(/^allowBuilds:\r?\n((?:[ \t]+.*\r?\n?)*)/m)?.[1] ?? ''
+  const block =
+    text.match(/^allowBuilds:\r?\n((?:[ \t]+.*\r?\n?)*)/m)?.[1] ?? ''
   return Object.entries(PROFILE_ALLOW_BUILDS).flatMap(([pkg, allowed]) => {
-    const line = block.match(new RegExp(`^[ \\t]+'?${pkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'?:[ \\t]*(.+)$`, 'm'))?.[1]?.trim()
+    const line = block
+      .match(
+        new RegExp(
+          `^[ \\t]+'?${pkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'?:[ \\t]*(.+)$`,
+          'm',
+        ),
+      )?.[1]
+      ?.trim()
     if (line === undefined) return [`${pkg}: allowBuilds 键缺席`]
-    if (line !== String(allowed)) return [`${pkg}: allowBuilds 值 '${line}' ≠ '${String(allowed)}'（未批准/漂移）`]
+    if (line !== String(allowed))
+      return [
+        `${pkg}: allowBuilds 值 '${line}' ≠ '${String(allowed)}'（未批准/漂移）`,
+      ]
     return []
   })
 }
@@ -541,7 +728,9 @@ function minimalWorkspaceYaml(): string {
     'nodeLinker: hoisted',
     'autoInstallPeers: false',
     'allowBuilds:',
-    ...Object.entries(PROFILE_ALLOW_BUILDS).map(([pkg, allowed]) => allowBuildsYamlLine(pkg, allowed)),
+    ...Object.entries(PROFILE_ALLOW_BUILDS).map(([pkg, allowed]) =>
+      allowBuildsYamlLine(pkg, allowed),
+    ),
     '',
   ].join('\n')
 }
@@ -552,7 +741,10 @@ function minimalWorkspaceYaml(): string {
  * true，其余行零触碰）。dsh init 对已存在文件零触碰（001-repro Round B 实证）——
  * add 前调用即固化，registry 通道安装零临场交互。
  */
-export function ensureProfileBuildApprovals(dshHome: string, profile: string): void {
+export function ensureProfileBuildApprovals(
+  dshHome: string,
+  profile: string,
+): void {
   const file = profileWorkspaceFile(dshHome, profile)
   if (!existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true })
@@ -567,12 +759,19 @@ export function ensureProfileBuildApprovals(dshHome: string, profile: string): v
   if (/^allowBuilds:\r?$/m.test(next)) {
     for (const [pkg, allowed] of Object.entries(PROFILE_ALLOW_BUILDS)) {
       const escaped = pkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const linePattern = new RegExp(`^([ \\t]+'?${escaped}'?:)[ \\t]*(.*)$`, 'm')
+      const linePattern = new RegExp(
+        `^([ \\t]+'?${escaped}'?:)[ \\t]*(.*)$`,
+        'm',
+      )
       const hit = next.match(linePattern)
       if (hit === null || hit[2]!.trim() !== String(allowed)) {
-        next = hit === null
-          ? next.replace(/^allowBuilds:\r?$/m, `allowBuilds:\n${allowBuildsYamlLine(pkg, allowed)}`)
-          : next.replace(linePattern, `$1 ${String(allowed)}`)
+        next =
+          hit === null
+            ? next.replace(
+                /^allowBuilds:\r?$/m,
+                `allowBuilds:\n${allowBuildsYamlLine(pkg, allowed)}`,
+              )
+            : next.replace(linePattern, `$1 ${String(allowed)}`)
       }
     }
   } else {
@@ -592,14 +791,21 @@ export function ensureProfileBuildApprovals(dshHome: string, profile: string): v
  * ②pnpm-workspace.yaml 构建脚本批准面（ensureProfileBuildApprovals 单源全键 true）。
  * registry 通道 add 即零临场交互 exit 0。
  */
-export function ensureRegistryProfile(dshHome: string, profile: string, specs: readonly string[]): void {
+export function ensureRegistryProfile(
+  dshHome: string,
+  profile: string,
+  specs: readonly string[],
+): void {
   const dir = join(dshHome, 'profiles', profile)
   const pkgFile = join(dir, 'package.json')
   if (!existsSync(pkgFile)) {
     const deps: Record<string, string> = {}
     for (const spec of specs) {
       const at = spec.lastIndexOf('@')
-      if (at <= 0) throw new Error(`registry spec 形状超封闭枚举（须 name@version）：${spec}`)
+      if (at <= 0)
+        throw new Error(
+          `registry spec 形状超封闭枚举（须 name@version）：${spec}`,
+        )
       deps[spec.slice(0, at)] = spec.slice(at + 1)
     }
     const pkg = {
@@ -627,7 +833,8 @@ export function ensureRegistryProfile(dshHome: string, profile: string, specs: r
 /** desktop 真实 userData（asar 实锚单源：%APPDATA%\dsh-desktop——0.13.2 packaged 恒读此路径） */
 export function desktopRealUserData(): string {
   const appData = process.env.APPDATA
-  if (appData === undefined || appData === '') throw new Error('APPDATA 未置位（desktop 真实 userData 派生必填）')
+  if (appData === undefined || appData === '')
+    throw new Error('APPDATA 未置位（desktop 真实 userData 派生必填）')
   return join(appData, 'dsh-desktop')
 }
 
@@ -695,17 +902,33 @@ export function desktopCliChannel(desktopExe: string): DesktopCliChannel {
   const appAsar = join(resources, 'app.asar')
   const asarRoot = join(appAsar, 'node_modules')
   const unpackedRoot = join(resources, 'app.asar.unpacked', 'node_modules')
-  if (!existsSync(desktopExe)) throw new Error(`desktop 宿主 exe 缺席：${desktopExe}（desktop 通道锚必填——643a40df）`)
-  if (!existsSync(invocationModule)) throw new Error(`packaged-pnpm-invocation.mjs 缺席：${invocationModule}（官方 packaged invocation 契约面——0.14.0 实树结构锚，非 desktop 宿主安装树即错锚）`)
-  if (!existsSync(appAsar)) throw new Error(`app.asar 缺席：${appAsar}（CLI entry/pnpm runner 承载面——错锚 fail-loud）`)
+  if (!existsSync(desktopExe))
+    throw new Error(
+      `desktop 宿主 exe 缺席：${desktopExe}（desktop 通道锚必填——643a40df）`,
+    )
+  if (!existsSync(invocationModule))
+    throw new Error(
+      `packaged-pnpm-invocation.mjs 缺席：${invocationModule}（官方 packaged invocation 契约面——0.14.0 实树结构锚，非 desktop 宿主安装树即错锚）`,
+    )
+  if (!existsSync(appAsar))
+    throw new Error(
+      `app.asar 缺席：${appAsar}（CLI entry/pnpm runner 承载面——错锚 fail-loud）`,
+    )
   const pnpmEntry = join(unpackedRoot, 'pnpm', 'bin', 'pnpm.cjs')
-  if (!existsSync(pnpmEntry)) throw new Error(`打包 pnpm entry 缺席：${pnpmEntry}（app.asar.unpacked 实文件——desktop main pnpmEntryPath 同径实锚，非 desktop 宿主安装树即错锚）`)
+  if (!existsSync(pnpmEntry))
+    throw new Error(
+      `打包 pnpm entry 缺席：${pnpmEntry}（app.asar.unpacked 实文件——desktop main pnpmEntryPath 同径实锚，非 desktop 宿主安装树即错锚）`,
+    )
   return {
     electronBin: resolve(desktopExe),
     invocationModule,
     cliEntry: join(asarRoot, '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
     pnpmEntry,
-    pnpmRunner: join(asarRoot, 'dsh-desktop-market-installer', 'pnpm-runner.mjs'),
+    pnpmRunner: join(
+      asarRoot,
+      'dsh-desktop-market-installer',
+      'pnpm-runner.mjs',
+    ),
   }
 }
 
@@ -718,7 +941,9 @@ export function desktopCliChannel(desktopExe: string): DesktopCliChannel {
  * 消费面 v10 store 对齐——e65b24c8 拒装消除）。经 sanitizedCliEnv(extraEnv) 消毒后
  * 合并（显式注入对冲缺省剥离）。
  */
-export function desktopCliChannelEnv(channel: DesktopCliChannel): Record<string, string> {
+export function desktopCliChannelEnv(
+  channel: DesktopCliChannel,
+): Record<string, string> {
   return {
     ELECTRON_RUN_AS_NODE: '1',
     DSH_DESKTOP_PNPM_ENTRY: channel.pnpmEntry,
@@ -739,8 +964,17 @@ export function desktopCliChannelEnv(channel: DesktopCliChannel): Record<string,
  * desktopCliChannelEnv 注入（官方 packaged invocation 全形）。非零退出码捕获不抛
  * （runDsh 同径——失败面断言用）。
  */
-export async function runDesktopChannelCli(channel: DesktopCliChannel, args: readonly string[], dshHome: string): Promise<CliResult> {
-  return runDsh(channel.electronBin, [channel.cliEntry, ...args], dshHome, desktopCliChannelEnv(channel))
+export async function runDesktopChannelCli(
+  channel: DesktopCliChannel,
+  args: readonly string[],
+  dshHome: string,
+): Promise<CliResult> {
+  return runDsh(
+    channel.electronBin,
+    [channel.cliEntry, ...args],
+    dshHome,
+    desktopCliChannelEnv(channel),
+  )
 }
 
 /** desktop profile 落点实锚（0.13.2：{userData}/harness/profiles/web——bootstrap DesktopStorageManager + profile maintenance 实锚） */
@@ -756,13 +990,19 @@ export function desktopProfileNodeModules(userData: string): string {
 export function desktopInstalledBundles(userData: string): readonly string[] {
   const file = join(desktopProfileDir(userData), 'package.json')
   if (!existsSync(file)) return []
-  const pkg = JSON.parse(readFileSync(file, 'utf8')) as { dsh?: { profile?: { bundles?: string[] } } }
+  const pkg = JSON.parse(readFileSync(file, 'utf8')) as {
+    dsh?: { profile?: { bundles?: string[] } }
+  }
   return pkg.dsh?.profile?.bundles ?? []
 }
 
 /** desktop profile 侧包条目目录（@dsh-forge/<short> 形） */
 export function desktopPkgEntryDir(userData: string, pkg: string): string {
-  return join(desktopProfileNodeModules(userData), '@dsh-forge', pkg.slice('@dsh-forge/'.length))
+  return join(
+    desktopProfileNodeModules(userData),
+    '@dsh-forge',
+    pkg.slice('@dsh-forge/'.length),
+  )
 }
 
 /** desktop generation registry（`.generations` projection——0.13.2 asar 实锚：generation 物化目录 + desired 清单落此） */
@@ -774,7 +1014,10 @@ export function desktopGenerationsDir(userData: string): string {
 export type DesktopPkgEntryForm = 'link' | 'dir' | 'absent'
 
 /** 条目物化形态读面（asar 判据 `target.includes('.generations')`——链接指 .generations 外目标归 dir 域外，不作 link） */
-export function desktopPkgEntryForm(userData: string, pkg: string): DesktopPkgEntryForm {
+export function desktopPkgEntryForm(
+  userData: string,
+  pkg: string,
+): DesktopPkgEntryForm {
   const entry = desktopPkgEntryDir(userData, pkg)
   const st = lstatSync(entry, { throwIfNoEntry: false })
   if (st === undefined) return 'absent'
@@ -795,11 +1038,15 @@ export interface DesktopDiagEvent {
   readonly message: string
 }
 
-export function desktopDiagEvents(userData: string): readonly DesktopDiagEvent[] {
+export function desktopDiagEvents(
+  userData: string,
+): readonly DesktopDiagEvent[] {
   const logsDir = join(userData, 'logs')
   const out: DesktopDiagEvent[] = []
   if (!existsSync(logsDir)) return out
-  const files = readdirSync(logsDir).filter((n) => /^app-\d{8}\.jsonl$/u.test(n)).sort()
+  const files = readdirSync(logsDir)
+    .filter((n) => /^app-\d{8}\.jsonl$/u.test(n))
+    .sort()
   for (const name of files) {
     const file = join(logsDir, name)
     const lines = readFileSync(file, 'utf8').split(/\r?\n/)
@@ -807,9 +1054,19 @@ export function desktopDiagEvents(userData: string): readonly DesktopDiagEvent[]
       const line = lines[i] ?? ''
       if (line.trim() === '') continue
       try {
-        const o = JSON.parse(line) as { event?: unknown; message?: unknown; level?: unknown }
+        const o = JSON.parse(line) as {
+          event?: unknown
+          message?: unknown
+          level?: unknown
+        }
         if (typeof o.event === 'string') {
-          out.push({ file, line: i + 1, level: typeof o.level === 'string' ? o.level : '', event: o.event, message: typeof o.message === 'string' ? o.message : '' })
+          out.push({
+            file,
+            line: i + 1,
+            level: typeof o.level === 'string' ? o.level : '',
+            event: o.event,
+            message: typeof o.message === 'string' ? o.message : '',
+          })
         }
       } catch {
         // 非 JSON 行（截断/写中）容忍跳过——诊断读面为只读观察，不判 FAIL
@@ -820,8 +1077,12 @@ export function desktopDiagEvents(userData: string): readonly DesktopDiagEvent[]
 }
 
 /** desktop forge-bundle-absent 事件全集（CT-DISK-07 留痕正锚 / CT-DISK-11 零发射反锚） */
-export function desktopAbsenceEvents(userData: string): readonly DesktopDiagEvent[] {
-  return desktopDiagEvents(userData).filter((e) => e.event === FORGE_BUNDLE_ABSENT_EVENT)
+export function desktopAbsenceEvents(
+  userData: string,
+): readonly DesktopDiagEvent[] {
+  return desktopDiagEvents(userData).filter(
+    (e) => e.event === FORGE_BUNDLE_ABSENT_EVENT,
+  )
 }
 
 /**
@@ -852,10 +1113,14 @@ export function insertEntryPattern(bare: string): RegExp {
 export function forgePatchResidueClues(dumpStdout: string): string[] {
   const clues: string[] = []
   if (dumpStdout.includes('forge/db/forge/forge.db')) {
-    clues.push("forge/db/forge/forge.db dbFile 表达式在场（forge patch config 残留——卸 forge 后应清零）")
+    clues.push(
+      'forge/db/forge/forge.db dbFile 表达式在场（forge patch config 残留——卸 forge 后应清零）',
+    )
   }
   if (/tasksHome: !!js process\.env\.DSH_HOME/.test(dumpStdout)) {
-    clues.push('tasksHome DSH_HOME 表达式在场（forge patch config 残留——卸 forge 后应清零）')
+    clues.push(
+      'tasksHome DSH_HOME 表达式在场（forge patch config 残留——卸 forge 后应清零）',
+    )
   }
   return clues
 }
@@ -870,28 +1135,59 @@ export function forgePatchResidueClues(dumpStdout: string): string[] {
 /** boot token URL 读面（harness.log 最新 `dsh web: http...?token=` 行——载体首启即落盘） */
 export function desktopLatestBootTokenUrl(userData: string): string {
   const log = join(userData, 'logs', 'harness.log')
-  if (!existsSync(log)) throw new Error(`harness.log 缺席：${log}（desktop carrier 未曾首启——boot token 读面必填）`)
-  const line = readFileSync(log, 'utf8').split(/\r?\n/).filter((l) => l.includes('dsh web: http')).at(-1)
+  if (!existsSync(log))
+    throw new Error(
+      `harness.log 缺席：${log}（desktop carrier 未曾首启——boot token 读面必填）`,
+    )
+  const line = readFileSync(log, 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => l.includes('dsh web: http'))
+    .at(-1)
   const url = line?.match(/dsh web: (\S+)/)?.[1]
-  if (url === undefined) throw new Error(`harness.log 无 boot token 行（harness 未附着）：${log}`)
+  if (url === undefined)
+    throw new Error(`harness.log 无 boot token 行（harness 未附着）：${log}`)
   return url
 }
 
 /** Typert remote 单次调用（cookie 交换 → POST /api/<endpoint>；信封 {ok,value|error} 解包） */
-export async function desktopTypertInvoke<T>(userData: string, endpoint: string, args: Record<string, unknown>): Promise<T> {
+export async function desktopTypertInvoke<T>(
+  userData: string,
+  endpoint: string,
+  args: Record<string, unknown>,
+): Promise<T> {
   const tokenUrl = desktopLatestBootTokenUrl(userData)
   const exchange = await fetch(tokenUrl, { redirect: 'manual' })
-  if (exchange.status !== 303) throw new Error(`boot token 交换失败 HTTP ${String(exchange.status)}（${tokenUrl}）`)
+  if (exchange.status !== 303)
+    throw new Error(
+      `boot token 交换失败 HTTP ${String(exchange.status)}（${tokenUrl}）`,
+    )
   const cookie = exchange.headers.get('set-cookie')?.split(';', 1)[0]
   const origin = new URL(tokenUrl).origin
   const res = await fetch(`${origin}/api/${endpoint}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }) },
-    body: JSON.stringify({ type: 'client-request', rpcId: `e2e-${randomUUID()}`, method: endpoint, payload: { args } }),
+    headers: {
+      'content-type': 'application/json',
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+    body: JSON.stringify({
+      type: 'client-request',
+      rpcId: `e2e-${randomUUID()}`,
+      method: endpoint,
+      payload: { args },
+    }),
   })
-  const body = await res.json() as { result?: { ok?: boolean; value?: T; error?: { code?: string; message?: string } } }
+  const body = (await res.json()) as {
+    result?: {
+      ok?: boolean
+      value?: T
+      error?: { code?: string; message?: string }
+    }
+  }
   const result = body.result
-  if (result?.ok !== true) throw new Error(`typert ${endpoint} 失败：${JSON.stringify(result?.error ?? body).slice(-400)}`)
+  if (result?.ok !== true)
+    throw new Error(
+      `typert ${endpoint} 失败：${JSON.stringify(result?.error ?? body).slice(-400)}`,
+    )
   return result.value as T
 }
 
@@ -912,14 +1208,25 @@ export async function registerProjectDesktop(
   name: string,
   timeoutMs = 30_000,
 ): Promise<DesktopRegisterResult> {
-  const registered = await desktopTypertInvoke<DesktopRegisterResult>(userData, 'forgeProjects/register', {
-    input: { workspaceDir: dir, name, forgeDir: join(dir, '.forge') },
-  })
+  const registered = await desktopTypertInvoke<DesktopRegisterResult>(
+    userData,
+    'forgeProjects/register',
+    {
+      input: { workspaceDir: dir, name, forgeDir: join(dir, '.forge') },
+    },
+  )
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const projects = await desktopTypertInvoke<readonly { id: string }[]>(userData, 'forgeProjects/list', {})
+    const projects = await desktopTypertInvoke<readonly { id: string }[]>(
+      userData,
+      'forgeProjects/list',
+      {},
+    )
     if (projects.some((p) => p.id === registered.projectId)) return registered
-    if (Date.now() > deadline) throw new Error(`注册行未入列（typert 收敛超时）：${registered.projectId}`)
+    if (Date.now() > deadline)
+      throw new Error(
+        `注册行未入列（typert 收敛超时）：${registered.projectId}`,
+      )
     await new Promise((resolve) => setTimeout(resolve, 2_000))
   }
 }

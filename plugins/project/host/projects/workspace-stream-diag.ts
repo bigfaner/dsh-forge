@@ -38,7 +38,9 @@ export interface WorkspaceStreamDiagDeps {
   /** 诊断发射缝（emitDiagOrFallback 桥接——缺席按级 console 兜底，诊断不静默）。 */
   readonly onDiag?: ((payload: DiagPayload) => void) | undefined
   /** registry 惰性现查闭包（每个事件时点求值——服务可中途装卸，AGENTS 1.6 禁 memoize）。 */
-  readonly registry?: (() => WorkspaceStreamDiagRegistry | undefined) | undefined
+  readonly registry?:
+    | (() => WorkspaceStreamDiagRegistry | undefined)
+    | undefined
 }
 
 /**
@@ -47,10 +49,14 @@ export interface WorkspaceStreamDiagDeps {
  * @param registry - 注册表读缝。
  * @returns 摘要串。
  */
-export async function registrySummaryOf(registry: WorkspaceStreamDiagRegistry): Promise<string> {
+export async function registrySummaryOf(
+  registry: WorkspaceStreamDiagRegistry,
+): Promise<string> {
   const rows = await registry.list()
   if (rows.length === 0) return '<empty>'
-  return rows.map((row) => `${row.title}(${row.sessionIds?.length ?? 0})`).join(' > ')
+  return rows
+    .map((row) => `${row.title}(${row.sessionIds?.length ?? 0})`)
+    .join(' > ')
 }
 
 /**
@@ -63,10 +69,16 @@ export async function registrySummaryOf(registry: WorkspaceStreamDiagRegistry): 
 export function describeWorkspaceEvent(event: DomainChangedEvent): string {
   const key = event.key.slice(0, 8)
   if (event.table === '') {
-    const order = event.operation === 'put' ? String(putWorkspaceIdsOf(event.value).length) : 'n/a'
+    const order =
+      event.operation === 'put'
+        ? String(putWorkspaceIdsOf(event.value).length)
+        : 'n/a'
     return `table=<global> op=${event.operation} key=${key} order=${order}`
   }
-  const sessions = event.operation === 'put' ? String(putSessionIdsOf(event.value).length) : 'n/a'
+  const sessions =
+    event.operation === 'put'
+      ? String(putSessionIdsOf(event.value).length)
+      : 'n/a'
   return `table=workspaces op=${event.operation} key=${key} sessions=${sessions}`
 }
 
@@ -83,7 +95,9 @@ function putWorkspaceIdsOf(value: unknown): readonly string[] {
  * @param deps - 装配依赖。
  * @returns 摘要串。
  */
-export async function registrySummaryAtEvent(deps: WorkspaceStreamDiagDeps): Promise<string> {
+export async function registrySummaryAtEvent(
+  deps: WorkspaceStreamDiagDeps,
+): Promise<string> {
   const registry = deps.registry?.()
   if (registry === undefined || registry === null) return '<absent>'
   try {
@@ -100,7 +114,11 @@ export async function registrySummaryAtEvent(deps: WorkspaceStreamDiagDeps): Pro
  * @param change - 官方事件载荷（未知形状防御读取）。
  * @param seq - 订阅内事件序号（1 起）。
  */
-export async function handleWorkspaceStreamDiag(deps: WorkspaceStreamDiagDeps, change: unknown, seq: number): Promise<void> {
+export async function handleWorkspaceStreamDiag(
+  deps: WorkspaceStreamDiagDeps,
+  change: unknown,
+  seq: number,
+): Promise<void> {
   if (change === null || typeof change !== 'object') return
   const event = change as DomainChangedEvent
   if (event.domain !== 'workspace') return
@@ -114,7 +132,10 @@ export async function handleWorkspaceStreamDiag(deps: WorkspaceStreamDiagDeps, c
 
 /** cordis ctx 事件订阅窄面（workspace-follow.ts FollowCtxFace 同径）。 */
 interface StreamDiagCtxFace {
-  readonly on?: (event: string, handler: (change: unknown) => unknown) => unknown
+  readonly on?: (
+    event: string,
+    handler: (change: unknown) => unknown,
+  ) => unknown
 }
 
 /**

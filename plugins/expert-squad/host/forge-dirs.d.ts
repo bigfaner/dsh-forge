@@ -5,11 +5,11 @@
 // 顶层 import 使本文件为 module——declare module 即 augmentation（task-loop
 // remote-error-codes.d.ts 同款先例；isolatedModules/verbatimModuleSyntax 下声明合并
 // 文件须有顶层 import/export 才进编译）。
-import type { ForgeDirEntry } from "@dsh-forge/lib-path";
+import type { ForgeDirEntry } from '@dsh-forge/lib-path'
 
-declare module "@dsh-forge/lib-path" {
+declare module '@dsh-forge/lib-path' {
   interface ForgeDirs {
     /** 用户层专家目录（{forge.home}/experts） */
-    "expert_squad.experts": ForgeDirEntry<["forge.home"]>;
+    'expert_squad.experts': ForgeDirEntry<['forge.home']>
   }
 }

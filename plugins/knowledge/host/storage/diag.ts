@@ -56,7 +56,10 @@ export type DiagEmitter = (payload: DiagEventPayload) => void
  * storage 域埋点单点：emit 在场 → 类型化发射；缺席 → 按级分流 console 兜底
  * （零静默失败——吞没处必有诊断站点，纪律 §静默）。
  */
-export function emitStorageDiag(emit: DiagEmitter | undefined, payload: DiagEventPayload): void {
+export function emitStorageDiag(
+  emit: DiagEmitter | undefined,
+  payload: DiagEventPayload,
+): void {
   if (emit !== undefined) {
     emit(payload)
     return
@@ -71,7 +74,9 @@ export function storageDiag(
   level: DiagLevel,
   event: string,
   message: string,
-  extra?: Partial<Omit<DiagEventPayload, 'level' | 'event' | 'message' | 'process'>>,
+  extra?: Partial<
+    Omit<DiagEventPayload, 'level' | 'event' | 'message' | 'process'>
+  >,
 ): DiagEventPayload {
   return { level, event, message, process: 'main', ...extra }
 }

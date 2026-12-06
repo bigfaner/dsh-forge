@@ -93,7 +93,9 @@ function resolveFullscreen(options: FullscreenTrackerOptions): boolean {
 }
 
 /** 全屏感知 tracker 装配（纯逻辑，无全局依赖）。 */
-export function createFullscreenTracker(options: FullscreenTrackerOptions): FullscreenTracker {
+export function createFullscreenTracker(
+  options: FullscreenTrackerOptions,
+): FullscreenTracker {
   const listeners = new Set<(fullscreen: boolean) => void>()
   let disposed = false
   // 首值即拉取时点读数：watch 首拍与初值相同不广播（subscribe 语义 = 仅变化通知）

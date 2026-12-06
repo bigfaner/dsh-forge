@@ -28,15 +28,21 @@ describe('D14 状态 chips = 彩色胶囊（矩形 radius-xs 退役）', () => {
   it('七态（任务面）：胶囊 999px + bg-base 承载（radius-xs 退役）', () => {
     const block = declsOf(overviewCss, '.dswf-ov-stchip')
     expect(block, 'dswf-ov-stchip 胶囊半径').toContain('border-radius: 999px')
-    expect(block, 'dswf-ov-stchip 灰底承载面').toContain('background: var(--dsw-alias-bg-base)')
-    expect(block, 'dswf-ov-stchip 矩形半径退役').not.toContain('var(--dsw-radius-xs)')
+    expect(block, 'dswf-ov-stchip 灰底承载面').toContain(
+      'background: var(--dsw-alias-bg-base)',
+    )
+    expect(block, 'dswf-ov-stchip 矩形半径退役').not.toContain(
+      'var(--dsw-radius-xs)',
+    )
   })
 
   it('七态激活 = 单强调色蓝（原型 m31-tchip.on——状态差异由 StateDot 点承载）', () => {
     const block = declsOf(overviewCss, '.dswf-ov-stchip.is-on')
     expect(block).toContain('border-color: var(--dsw-alias-link)')
     expect(block).toContain('color: var(--dsw-alias-link)')
-    expect(block).toContain('background: var(--dsw-alias-interactive-bg-active)')
+    expect(block).toContain(
+      'background: var(--dsw-alias-interactive-bg-active)',
+    )
   })
 })
 
@@ -55,10 +61,14 @@ describe('D15 三子 tab = 下划线高亮（药丸按钮退役）', () => {
   })
 
   it('下划线 = ::after 底边 2px 主色条（按钮 relative 锚定；hover 零底色——纯文字钮）', () => {
-    expect(declsOf(overviewCss, '.dswf-ov-subtab')).toContain('position: relative')
+    expect(declsOf(overviewCss, '.dswf-ov-subtab')).toContain(
+      'position: relative',
+    )
     const after = declsOf(overviewCss, '.dswf-ov-subtab.is-active::after')
     expect(after).toContain('height: 2px')
     expect(after).toContain('background: var(--dsw-alias-link)')
-    expect(declsOf(overviewCss, '.dswf-ov-subtab:hover')).not.toContain('background')
+    expect(declsOf(overviewCss, '.dswf-ov-subtab:hover')).not.toContain(
+      'background',
+    )
   })
 })

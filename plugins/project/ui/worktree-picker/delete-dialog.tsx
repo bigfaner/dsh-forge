@@ -22,7 +22,9 @@ export interface DeleteWorktreeDialogProps {
   readonly onConfirm: () => void
 }
 
-const mono = { fontFamily: 'var(--ds-font-family-code, monospace)' } satisfies React.CSSProperties
+const mono = {
+  fontFamily: 'var(--ds-font-family-code, monospace)',
+} satisfies React.CSSProperties
 const checkBase: React.CSSProperties = {
   display: 'flex',
   gap: 8,
@@ -43,11 +45,12 @@ function CheckRow({
   title: string
   detail: ReactNode
 }): ReactNode {
-  const color = tone === 'ok'
-    ? 'var(--dsw-alias-state-success-primary)'
-    : tone === 'warn'
-      ? 'var(--dsw-alias-state-warn-label)'
-      : 'var(--dsw-alias-state-error-primary)'
+  const color =
+    tone === 'ok'
+      ? 'var(--dsw-alias-state-success-primary)'
+      : tone === 'warn'
+        ? 'var(--dsw-alias-state-warn-label)'
+        : 'var(--dsw-alias-state-error-primary)'
   return (
     <div
       data-dswt-check={tone}
@@ -65,15 +68,37 @@ function CheckRow({
         {tone === 'ok' ? '✓' : '✕'}
       </span>
       <div>
-        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--dsw-alias-label-primary)' }}>{title}</div>
-        <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' }}>{detail}</div>
+        <div
+          style={{
+            fontSize: 13,
+            fontWeight: 500,
+            color: 'var(--dsw-alias-label-primary)',
+          }}
+        >
+          {title}
+        </div>
+        <div
+          style={{
+            fontSize: 12,
+            lineHeight: '18px',
+            color: 'var(--dsw-alias-label-secondary)',
+          }}
+        >
+          {detail}
+        </div>
       </div>
     </div>
   )
 }
 
 /** 状态清单体（三检查项——弹窗 body 内容，Modal 外提单测面；A11：checks 缺席 = block 行保守拦截） */
-export function DeleteChecksList({ checks, branch }: { checks: DeleteChecks | null; branch: string | null }): ReactNode {
+export function DeleteChecksList({
+  checks,
+  branch,
+}: {
+  checks: DeleteChecks | null
+  branch: string | null
+}): ReactNode {
   const branchLabel = branch ?? '(detached)'
   if (checks === null) {
     return (
@@ -103,8 +128,9 @@ export function DeleteChecksList({ checks, branch }: { checks: DeleteChecks | nu
         detail={
           checks.aheadCount > 0 ? (
             <>
-              分支 <span style={mono}>{branchLabel}</span> 领先远端 {checks.aheadCount}
-              {' '}个提交——删除后仅存于本地 ref（git 原生保留），界面不再列出
+              分支 <span style={mono}>{branchLabel}</span> 领先远端{' '}
+              {checks.aheadCount} 个提交——删除后仅存于本地 ref（git
+              原生保留），界面不再列出
             </>
           ) : (
             '分支与远端同步'
@@ -164,10 +190,27 @@ export function DeleteWorktreeDialog({
         </>
       }
     >
-      <div style={{ fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 12 }}>
-        即将删除 <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>{worktreeName}</span>（分支{' '}
-        <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>{branchLabel}</span>，位于{' '}
-        <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>{path}</span>）。删除前请确认以下状态：
+      <div
+        style={{
+          fontSize: 13,
+          lineHeight: '20px',
+          color: 'var(--dsw-alias-label-secondary)',
+          marginBottom: 12,
+        }}
+      >
+        即将删除{' '}
+        <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>
+          {worktreeName}
+        </span>
+        （分支{' '}
+        <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>
+          {branchLabel}
+        </span>
+        ，位于{' '}
+        <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>
+          {path}
+        </span>
+        ）。删除前请确认以下状态：
       </div>
       <DeleteChecksList checks={checks} branch={branch} />
     </Modal>

@@ -8,11 +8,15 @@ import type { Page } from '@playwright/test'
 import { dismissOnboardingModals } from './modals.js'
 
 /** 在场脚本桩：isVisible 按序消费布尔队列（耗尽后停末值）；click 收起在场 */
-function stubLocator(presentScript: boolean[], onClick?: () => void): { isVisible: () => Promise<boolean>; click: () => Promise<void> } {
+function stubLocator(
+  presentScript: boolean[],
+  onClick?: () => void,
+): { isVisible: () => Promise<boolean>; click: () => Promise<void> } {
   let index = 0
   return {
     isVisible: vi.fn((): Promise<boolean> => {
-      const value = presentScript[Math.min(index, presentScript.length - 1)] ?? false
+      const value =
+        presentScript[Math.min(index, presentScript.length - 1)] ?? false
       index++
       return Promise.resolve(value)
     }),
@@ -24,7 +28,10 @@ function stubLocator(presentScript: boolean[], onClick?: () => void): { isVisibl
 }
 
 /** Page 桩：选择器分流——含 data-dswf-phase 的是就绪锚，其余视为收起按钮（or 链直通） */
-function stubPage(buttonScript: boolean[], readyScript: boolean[]): { page: Page; clicks: () => number } {
+function stubPage(
+  buttonScript: boolean[],
+  readyScript: boolean[],
+): { page: Page; clicks: () => number } {
   let clicks = 0
   const button = stubLocator(buttonScript, () => {
     clicks++
@@ -55,7 +62,10 @@ describe('dismissOnboardingModals', () => {
   })
 
   it('B1 双模：晚挂载观测窗内模态真实出现 → 收起后即退（零凭据形态）', async () => {
-    const { page, clicks } = stubPage([false, false, false, true, false], [true])
+    const { page, clicks } = stubPage(
+      [false, false, false, true, false],
+      [true],
+    )
     const start = Date.now()
     await dismissOnboardingModals(page, 30_000, 15_000, 2_000)
     expect(clicks()).toBe(1)
@@ -112,7 +122,10 @@ describe('dismissOnboardingModals', () => {
   })
 
   it('窗口期内晚挂载 → 收起一次后即退', async () => {
-    const { page, clicks } = stubPage([false, false, false, true, true, true, false], [false])
+    const { page, clicks } = stubPage(
+      [false, false, false, true, true, true, false],
+      [false],
+    )
     const start = Date.now()
     await dismissOnboardingModals(page, 30_000, 1)
     expect(clicks()).toBe(1)

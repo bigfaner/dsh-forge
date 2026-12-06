@@ -10,7 +10,12 @@
 // DOM 面收敛为结构化窄接口（EnhancerElement/EnhancerDocument/MutationObserverLike）：
 // 浏览器原生 DOM 即合法实现；测试以最小 DOM 替身驱动（仓内零 jsdom）。
 import { detectFormat } from '../host/validate/index.js'
-import { loadMermaidEngine, nextMermaidId, renderMermaidDiagram, type MermaidEngine } from './mermaid-diagram.js'
+import {
+  loadMermaidEngine,
+  nextMermaidId,
+  renderMermaidDiagram,
+  type MermaidEngine,
+} from './mermaid-diagram.js'
 
 /** 增强标记（原块上：值 = 已渲染源 hash——幂等去重锚） */
 export const MD_MERMAID_BLOCK_FLAG = 'data-dswf-md-mermaid-enhanced'
@@ -62,7 +67,10 @@ export interface MermaidEngineLike extends MermaidEngine {
   parse?(text: string): Promise<unknown>
 }
 
-type MutationObserverLike = { observe(target: unknown, options: unknown): void; disconnect(): void }
+type MutationObserverLike = {
+  observe(target: unknown, options: unknown): void
+  disconnect(): void
+}
 
 export interface MermaidEnhancerOptions {
   /** 承载文档（生产 = window.document） */
@@ -110,9 +118,17 @@ function extractBlockSource(block: EnhancerElement): string | null {
 }
 
 function defaultSchedule(): MermaidEnhancerOptions['schedule'] {
-  const g = globalThis as { setTimeout?: typeof setTimeout; clearTimeout?: typeof clearTimeout }
-  if (typeof g.setTimeout !== 'function' || typeof g.clearTimeout !== 'function') {
-    throw new Error('md-mermaid enhancer：环境缺 setTimeout/clearTimeout——请注入 schedule')
+  const g = globalThis as {
+    setTimeout?: typeof setTimeout
+    clearTimeout?: typeof clearTimeout
+  }
+  if (
+    typeof g.setTimeout !== 'function' ||
+    typeof g.clearTimeout !== 'function'
+  ) {
+    throw new Error(
+      'md-mermaid enhancer：环境缺 setTimeout/clearTimeout——请注入 schedule',
+    )
   }
   const setTimeoutFn = g.setTimeout
   const clearTimeoutFn = g.clearTimeout
@@ -123,8 +139,15 @@ function defaultSchedule(): MermaidEnhancerOptions['schedule'] {
 }
 
 function defaultCreateObserver(): MermaidEnhancerOptions['createObserver'] {
-  const MO = (globalThis as { MutationObserver?: new (cb: () => void) => MutationObserverLike }).MutationObserver
-  if (typeof MO !== 'function') throw new Error('md-mermaid enhancer：环境缺 MutationObserver——请注入 createObserver')
+  const MO = (
+    globalThis as {
+      MutationObserver?: new (cb: () => void) => MutationObserverLike
+    }
+  ).MutationObserver
+  if (typeof MO !== 'function')
+    throw new Error(
+      'md-mermaid enhancer：环境缺 MutationObserver——请注入 createObserver',
+    )
   return (cb) => new MO(cb)
 }
 
@@ -137,9 +160,13 @@ export interface MermaidEnhancer {
   stop(): void
 }
 
-export function createMermaidEnhancer(opts: Partial<MermaidEnhancerOptions> = {}): MermaidEnhancer {
-  const docOption = opts.doc ?? (globalThis as { document?: EnhancerDocument }).document
-  if (docOption === undefined) throw new Error('md-mermaid enhancer：环境缺 document——请注入 doc')
+export function createMermaidEnhancer(
+  opts: Partial<MermaidEnhancerOptions> = {},
+): MermaidEnhancer {
+  const docOption =
+    opts.doc ?? (globalThis as { document?: EnhancerDocument }).document
+  if (docOption === undefined)
+    throw new Error('md-mermaid enhancer：环境缺 document——请注入 doc')
   const doc: EnhancerDocument = docOption
   const load = opts.load ?? loadMermaidEngine
   const debounceMs = opts.debounceMs ?? 120
@@ -166,7 +193,9 @@ export function createMermaidEnhancer(opts: Partial<MermaidEnhancerOptions> = {}
     try {
       engine = await load()
     } catch (err) {
-      onRenderFail?.({ reason: `mermaid 引擎装载失败：${String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err)}` })
+      onRenderFail?.({
+        reason: `mermaid 引擎装载失败：${String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err)}`,
+      })
       return false
     }
     if (typeof engine.parse === 'function') {
@@ -184,7 +213,8 @@ export function createMermaidEnhancer(opts: Partial<MermaidEnhancerOptions> = {}
 
     // 旁插图容器（源变化复用既有 figure 更新，不叠插）
     const next = block.nextElementSibling
-    let figure = next !== null && next.hasAttribute(MD_MERMAID_FIGURE_FLAG) ? next : null
+    let figure =
+      next !== null && next.hasAttribute(MD_MERMAID_FIGURE_FLAG) ? next : null
     if (figure === null) {
       figure = doc.createElement('figure')
       figure.setAttribute(MD_MERMAID_FIGURE_FLAG, hash)

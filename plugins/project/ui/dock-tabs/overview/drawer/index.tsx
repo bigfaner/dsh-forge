@@ -17,18 +17,48 @@
 // 「转移状态…」入口 → onTransition 回调（对话框随本壳挂载）；参考文档 chip → onOpenDoc
 //（dock 开 tab，弹窗保持）；挂接会话 pill → onOpenSession + 关弹窗（原型 m31-tm-sess
 // 语义：跳对应对话面板——两动作一体）。
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
-import { type TaskDetail, type TaskDetailQuery } from '@dsh-forge/lib-api/dto/forge'
-import { Button, IconCloseFillRegular, StateDot, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  type TaskDetail,
+  type TaskDetailQuery,
+} from '@dsh-forge/lib-api/dto/forge'
+import {
+  Button,
+  IconCloseFillRegular,
+  StateDot,
+  Tag,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { EmptyState, ErrorBar, SkeletonRows } from '../../../components.js'
 import { rpcUiState, type RpcUiStateKind } from '../../rpc-channels.js'
 import { RpcClientError } from '../../rpc-channels.js'
-import { subscribeTasksChanged, typertTasksChangedSubscribe, type ForgeRpcClient, type RpcClientFactory } from '../../rpc-channels.js'
+import {
+  subscribeTasksChanged,
+  typertTasksChangedSubscribe,
+  type ForgeRpcClient,
+  type RpcClientFactory,
+} from '../../rpc-channels.js'
 import { overviewRpcClientFactory } from '../overview-client.js'
 import { STATUS_DOT_STATE } from '../status-chips.js'
-import { formatDiagMessage, type SessionOpenRequest, type TaskFailureDiagInput } from '../message-format.js'
-import { DiagToast, taskFailureDiagToast, type DiagToastResult, type DiagToastSendPayload } from '../task-tab/DiagToast.js'
+import {
+  formatDiagMessage,
+  type SessionOpenRequest,
+  type TaskFailureDiagInput,
+} from '../message-format.js'
+import {
+  DiagToast,
+  taskFailureDiagToast,
+  type DiagToastResult,
+  type DiagToastSendPayload,
+} from '../task-tab/DiagToast.js'
 import '../task-tab/task-tab.css'
 import {
   clampDrawerWidth,
@@ -45,11 +75,24 @@ import {
   type DrawerResizeEdge,
   type DrawerSectionKey,
 } from './collapse.js'
-import { prereqFullName, sessionJumpHandler, sessionTitleOfOrId, taskGoalOf, taskKvChips, taskNameLabel, taskResultOf, varsText } from './detail-model.js'
+import {
+  prereqFullName,
+  sessionJumpHandler,
+  sessionTitleOfOrId,
+  taskGoalOf,
+  taskKvChips,
+  taskNameLabel,
+  taskResultOf,
+  varsText,
+} from './detail-model.js'
 import { CollapsibleText } from './collapsible-text.js'
 import { CoverageBar, coverageViewOf } from './coverage-bar.js'
 import { TimelineEvents, TimelineNow } from './timeline.js'
-import { templateFamilyOf, typeCategoryClassOf, TypeTemplateBody } from './type-templates/index.js'
+import {
+  templateFamilyOf,
+  typeCategoryClassOf,
+  TypeTemplateBody,
+} from './type-templates/index.js'
 import './drawer.css'
 
 /** kv chip 键名（`{key} : {value}` 格式——v15） */
@@ -63,7 +106,10 @@ const KV_KEYS: Readonly<Record<string, string>> = {
 }
 
 /** 两分块声明（块序 = 渲染序：块一 任务内容 → 块二 时间线） */
-export function drawerBodySections(): readonly { readonly id: DrawerSectionKey; readonly title: string }[] {
+export function drawerBodySections(): readonly {
+  readonly id: DrawerSectionKey
+  readonly title: string
+}[] {
   return [
     { id: 'content', title: '任务内容' },
     { id: 'timeline', title: '时间线' },
@@ -74,16 +120,28 @@ export function drawerBodySections(): readonly { readonly id: DrawerSectionKey; 
 export function drawerBriefRows(
   detail: TaskDetail,
   sessionTitleOf?: (sessionId: string) => string | undefined,
-): readonly { readonly key: string; readonly value: string; readonly code?: boolean }[] {
+): readonly {
+  readonly key: string
+  readonly value: string
+  readonly code?: boolean
+}[] {
   const prerequisites = detail.prerequisites.map((p) => p.localId)
-  const sessions = detail.sessions.map((session) => sessionTitleOfOrId(sessionTitleOf, session.sessionId))
+  const sessions = detail.sessions.map((session) =>
+    sessionTitleOfOrId(sessionTitleOf, session.sessionId),
+  )
   return [
     { key: '所属', value: detail.slug, code: true },
     {
       key: '类型',
-      value: detail.priority !== undefined ? `${detail.taskType} · ${detail.priority}` : detail.taskType,
+      value:
+        detail.priority !== undefined
+          ? `${detail.taskType} · ${detail.priority}`
+          : detail.taskType,
     },
-    { key: '前置', value: prerequisites.length > 0 ? prerequisites.join('、') : '—' },
+    {
+      key: '前置',
+      value: prerequisites.length > 0 ? prerequisites.join('、') : '—',
+    },
     { key: '挂接会话', value: sessions.length > 0 ? sessions.join('、') : '—' },
   ]
 }
@@ -114,17 +172,30 @@ function DrawerBriefBody({
             // S3 前置引用编号化：只显编号，悬停 Tooltip 补 {编号} {title} 全名
             <span className="dswf-td-bv">
               {detail.prerequisites.map((p) => (
-                <Tooltip key={`${p.slug}/${p.localId}`} label={prereqFullName(taskTitleOf, p)} portal>
-                  <span className="dswf-td-prereq" data-dswf-td-prereq={p.localId}>
+                <Tooltip
+                  key={`${p.slug}/${p.localId}`}
+                  label={prereqFullName(taskTitleOf, p)}
+                  portal
+                >
+                  <span
+                    className="dswf-td-prereq"
+                    data-dswf-td-prereq={p.localId}
+                  >
                     {p.localId}
                   </span>
                 </Tooltip>
               ))}
             </span>
-          ) : row.key === '挂接会话' && detail.sessions.length > 0 && onOpenSession !== undefined ? (
+          ) : row.key === '挂接会话' &&
+            detail.sessions.length > 0 &&
+            onOpenSession !== undefined ? (
             <span className="dswf-td-bv dswf-td-bv-sess">
               {detail.sessions.map((session) => (
-                <Tooltip key={session.sessionId} label={sessionTitleOfOrId(sessionTitleOf, session.sessionId)} portal>
+                <Tooltip
+                  key={session.sessionId}
+                  label={sessionTitleOfOrId(sessionTitleOf, session.sessionId)}
+                  portal
+                >
                   <button
                     type="button"
                     className="dswf-td-sess is-link"
@@ -139,7 +210,13 @@ function DrawerBriefBody({
               ))}
             </span>
           ) : (
-            <span className={row.code === true ? 'dswf-td-bv is-code' : 'dswf-td-bv'}>{row.value}</span>
+            <span
+              className={
+                row.code === true ? 'dswf-td-bv is-code' : 'dswf-td-bv'
+              }
+            >
+              {row.value}
+            </span>
           )}
         </div>
       ))}
@@ -148,7 +225,13 @@ function DrawerBriefBody({
 }
 
 /** kv chip 渲染（类别 chip 着族色 + 值代码体类；breaking = ⚠ 红档） */
-function KvChip({ chip, categoryClass }: { readonly chip: ReturnType<typeof taskKvChips>[number]; readonly categoryClass: string }): ReactNode {
+function KvChip({
+  chip,
+  categoryClass,
+}: {
+  readonly chip: ReturnType<typeof taskKvChips>[number]
+  readonly categoryClass: string
+}): ReactNode {
   const key = KV_KEYS[chip.kind]
   if (chip.kind === 'breaking') {
     return (
@@ -159,9 +242,18 @@ function KvChip({ chip, categoryClass }: { readonly chip: ReturnType<typeof task
       </span>
     )
   }
-  const valueClass = chip.kind === 'category' ? `dswf-td-kv-v is-code ${categoryClass}` : 'dswf-td-kv-v'
+  const valueClass =
+    chip.kind === 'category'
+      ? `dswf-td-kv-v is-code ${categoryClass}`
+      : 'dswf-td-kv-v'
   return (
-    <span className={chip.kind === 'category' ? `dswf-td-kv-chip ${categoryClass}` : 'dswf-td-kv-chip'}>
+    <span
+      className={
+        chip.kind === 'category'
+          ? `dswf-td-kv-chip ${categoryClass}`
+          : 'dswf-td-kv-chip'
+      }
+    >
       <span className="dswf-td-kv-k">{key}</span>
       <span className="dswf-td-kv-sep"> : </span>
       <span className={valueClass}>{chip.value}</span>
@@ -197,13 +289,23 @@ function DrawerSection({
           onToggle(id)
         }}
       >
-        <span className={open ? 'dswf-td-caret' : 'dswf-td-caret is-closed'} aria-hidden="true">
+        <span
+          className={open ? 'dswf-td-caret' : 'dswf-td-caret is-closed'}
+          aria-hidden="true"
+        >
           ▾
         </span>
         <span className="dswf-td-sect-title">{title}</span>
-        {hint !== undefined ? <span className="dswf-td-sect-hint">{hint}</span> : null}
+        {hint !== undefined ? (
+          <span className="dswf-td-sect-hint">{hint}</span>
+        ) : null}
       </button>
-      <div className={open ? 'dswf-td-sect-body' : 'dswf-td-sect-body is-collapsed'} data-dswf-td-sect-body={id}>
+      <div
+        className={
+          open ? 'dswf-td-sect-body' : 'dswf-td-sect-body is-collapsed'
+        }
+        data-dswf-td-sect-body={id}
+      >
         <div className="dswf-td-sect-in">{children}</div>
       </div>
     </section>
@@ -211,7 +313,11 @@ function DrawerSection({
 }
 
 /** 结果呈现（综合任务记录推导——v13 目标/结果对行的「结果」侧） */
-function ResultView({ result }: { readonly result: ReturnType<typeof taskResultOf> }): ReactNode {
+function ResultView({
+  result,
+}: {
+  readonly result: ReturnType<typeof taskResultOf>
+}): ReactNode {
   switch (result.kind) {
     case 'eval':
       return (
@@ -265,7 +371,10 @@ function ResultView({ result }: { readonly result: ReturnType<typeof taskResultO
  * 优先，回退最近失败记录）+ 最近记录 ≤3（verb/at/note——DiagRecordLine 映射）。
  * docsRoot = @ 锚文档根（项目行推导注入；缺席 = 键缺席 → pathLine 回退 `docs` 缺省锚）。
  */
-export function taskFailureInputOf(detail: TaskDetail, docsRoot?: string): TaskFailureDiagInput {
+export function taskFailureInputOf(
+  detail: TaskDetail,
+  docsRoot?: string,
+): TaskFailureDiagInput {
   const recent = [...detail.records].slice(-3)
   const records = recent.map((record) => ({
     verb: record.verb,
@@ -274,15 +383,21 @@ export function taskFailureInputOf(detail: TaskDetail, docsRoot?: string): TaskF
       ? { note: record.reason ?? record.summary }
       : {}),
   }))
-  const lastNote = [...records].reverse().find((record) => record.note !== undefined)?.note
+  const lastNote = [...records]
+    .reverse()
+    .find((record) => record.note !== undefined)?.note
   return {
     kind: 'task-failure',
     container: {
       kind: detail.container.kind,
       slug: detail.container.slug,
       title: detail.container.title,
-      ...(detail.container.summary !== undefined ? { summary: detail.container.summary } : {}),
-      ...(detail.container.phase !== undefined ? { phase: detail.container.phase } : {}),
+      ...(detail.container.summary !== undefined
+        ? { summary: detail.container.summary }
+        : {}),
+      ...(detail.container.phase !== undefined
+        ? { phase: detail.container.phase }
+        : {}),
       ...(docsRoot !== undefined ? { docsRoot } : {}),
     },
     taskKey: `${detail.slug}/${detail.localId}`,
@@ -299,7 +414,10 @@ export function taskFailureInputOf(detail: TaskDetail, docsRoot?: string): TaskF
 export type TaskDrawerDragKind = 'move' | 'resize-left' | 'resize-right'
 
 /** 弹窗壳 inline 几何样式（宽恒注入；位未定[null] = CSS 居中兜底让位） */
-export function taskDrawerShellStyle(width: number, position: DrawerModalPosition | null): {
+export function taskDrawerShellStyle(
+  width: number,
+  position: DrawerModalPosition | null,
+): {
   readonly width: string
   readonly left?: string
   readonly top?: string
@@ -307,7 +425,13 @@ export function taskDrawerShellStyle(width: number, position: DrawerModalPositio
 } {
   return {
     width: `${width}px`,
-    ...(position !== null ? { left: `${position.left}px`, top: `${position.top}px`, transform: 'none' } : {}),
+    ...(position !== null
+      ? {
+          left: `${position.left}px`,
+          top: `${position.top}px`,
+          transform: 'none',
+        }
+      : {}),
   }
 }
 
@@ -316,7 +440,11 @@ export function taskDrawerShellStyle(width: number, position: DrawerModalPositio
  * 按钮（✕ 等）命中不劫持。
  */
 export function taskDrawerHeadDragProps(
-  onDragStart: (kind: TaskDrawerDragKind, clientX: number, clientY: number) => void,
+  onDragStart: (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ) => void,
   onDragMove: (clientX: number, clientY: number) => void,
   onDragEnd: () => void,
 ): {
@@ -353,7 +481,11 @@ function DrawerResizeHandle({
   onResetWidth,
 }: {
   readonly edge: DrawerResizeEdge
-  readonly onDragStart: (kind: TaskDrawerDragKind, clientX: number, clientY: number) => void
+  readonly onDragStart: (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ) => void
   readonly onDragMove: (clientX: number, clientY: number) => void
   readonly onDragEnd: () => void
   readonly onStepWidth: (delta: number) => void
@@ -377,7 +509,11 @@ function DrawerResizeHandle({
         role="separator"
         aria-orientation="vertical"
         tabIndex={0}
-        aria-label={edge === 'left' ? '拖动调整弹窗宽度（左缘）' : '拖动调整弹窗宽度（右缘）'}
+        aria-label={
+          edge === 'left'
+            ? '拖动调整弹窗宽度（左缘）'
+            : '拖动调整弹窗宽度（右缘）'
+        }
         data-dswf-td-resize={edge}
         onKeyDown={handleKeyDown}
         onDoubleClick={() => {
@@ -385,7 +521,11 @@ function DrawerResizeHandle({
         }}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          onDragStart(edge === 'left' ? 'resize-left' : 'resize-right', event.clientX, event.clientY)
+          onDragStart(
+            edge === 'left' ? 'resize-left' : 'resize-right',
+            event.clientX,
+            event.clientY,
+          )
         }}
         onPointerMove={(event) => {
           if ((event.buttons & 1) === 0) return // 仅主键按住拖拽（悬停移动不触发）
@@ -431,7 +571,11 @@ export interface TaskDrawerBodyProps {
   /** 键盘步进（方向由手柄缘侧定向——装载壳钳制内应用） */
   readonly onStepWidth: (delta: number) => void
   /** 拖移会话开（标题栏拖移 / 缘侧拖宽——起点快照归装载壳） */
-  readonly onDragStart: (kind: TaskDrawerDragKind, clientX: number, clientY: number) => void
+  readonly onDragStart: (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ) => void
   /** 拖移会话步进（指针位移 → 几何换算归装载壳） */
   readonly onDragMove: (clientX: number, clientY: number) => void
   /** 拖移会话收（指针释放） */
@@ -454,7 +598,13 @@ export { sessionJumpHandler, sessionTitleOfOrId } from './detail-model.js'
 //（描边括弧），随展开态翻转（viewBox 16 缩至 14 与 ✕ 同刻度）。
 function FullscreenGlyph(): ReactNode {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
       <path
         d="M2.33203 10.4054V13.1681C2.33229 13.444 2.55605 13.6681 2.83203 13.6681H5.49512V14.6681H2.83203C2.00376 14.6681 1.33229 13.9963 1.33203 13.1681V10.4054H2.33203ZM14.6689 13.1681C14.6687 13.996 13.9968 14.6676 13.1689 14.6681H10.4951V13.6681H13.1689C13.4445 13.6676 13.6687 13.4437 13.6689 13.1681V10.4054H14.6689V13.1681ZM13.1689 1.33118C13.9969 1.33163 14.6688 2.00315 14.6689 2.83118V5.4054H13.6689V2.83118C13.6688 2.55544 13.4446 2.33162 13.1689 2.33118H10.4951V1.33118H13.1689ZM5.49512 2.33118H2.83203C2.55598 2.33118 2.33218 2.55516 2.33203 2.83118V5.4054H1.33203V2.83118C1.33218 2.00288 2.00369 1.33118 2.83203 1.33118H5.49512V2.33118Z"
         fill="currentColor"
@@ -465,7 +615,13 @@ function FullscreenGlyph(): ReactNode {
 
 function ExitFullscreenGlyph(): ReactNode {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
       <path
         d="M9 2.5V6C9 6.26522 9.10536 6.51957 9.29289 6.70711C9.48043 6.89464 9.73478 7 10 7H13.5"
         stroke="currentColor"
@@ -507,7 +663,9 @@ export function TaskDrawerBody({
   const categoryClass = `dswf-td-cat-${typeCategoryClassOf(detail.taskType)}`
   const chips = taskKvChips(detail)
   const coverage = coverageViewOf(detail)
-  const showCoverage = templateFamilyOf(detail.taskType) === 'coding' && (coverage.actualPct !== undefined || coverage.expectedPct !== undefined)
+  const showCoverage =
+    templateFamilyOf(detail.taskType) === 'coding' &&
+    (coverage.actualPct !== undefined || coverage.expectedPct !== undefined)
   const note = varsText(detail.vars ?? {}, 'note')
   // 挂接会话 pill 跳转（原型 m31-tm-sess：跳对应对话面板 + 关弹窗——两动作一体；S2 简要
   // 形态同语义复用）。worker 子会话（record 源 ∉ link 派发集）附库侧权威父（link 派发源）
@@ -545,7 +703,11 @@ export function TaskDrawerBody({
         onStepWidth={onStepWidth}
         onResetWidth={onResetWidth}
       />
-      <div className="dswf-td-head" data-dswf-td-head="" {...taskDrawerHeadDragProps(onDragStart, onDragMove, onDragEnd)}>
+      <div
+        className="dswf-td-head"
+        data-dswf-td-head=""
+        {...taskDrawerHeadDragProps(onDragStart, onDragMove, onDragEnd)}
+      >
         <StateDot state={STATUS_DOT_STATE[detail.taskStatus]} size={8} />
         {/* D30：原生 title 退役——官方 Tooltip（portal 逃逸弹窗 transform/层叠上下文） */}
         {/* S3：弹窗头 = 编号 chip（标题行承载 title；悬停 Tooltip 补 {编号} {title} 全名） */}
@@ -588,11 +750,20 @@ export function TaskDrawerBody({
         <>
           <div className="dswf-td-kvstrip" data-dswf-td-kv="">
             {chips.map((chip, index) => (
-              <KvChip chip={chip} categoryClass={categoryClass} key={`${chip.kind}-${index}`} />
+              <KvChip
+                chip={chip}
+                categoryClass={categoryClass}
+                key={`${chip.kind}-${index}`}
+              />
             ))}
           </div>
           <div className="dswf-td-scroll">
-            <DrawerSection id="content" title="任务内容" open={collapsed.content} onToggle={onToggleSection}>
+            <DrawerSection
+              id="content"
+              title="任务内容"
+              open={collapsed.content}
+              onToggle={onToggleSection}
+            >
               <div className="dswf-td-gr">
                 <div className="dswf-td-gr-item">
                   <div className="dswf-td-tck" data-dswf-td-tck="">
@@ -629,20 +800,45 @@ export function TaskDrawerBody({
               open={collapsed.timeline}
               onToggle={onToggleSection}
             >
-              <TimelineNow detail={detail} onOpenSession={jumpToSession} sessionTitleOf={sessionTitleOf} taskTitleOf={taskTitleOf} />
-              <TimelineEvents detail={detail} onOpenSession={jumpToSession} now={at} sessionTitleOf={sessionTitleOf} taskTitleOf={taskTitleOf} />
+              <TimelineNow
+                detail={detail}
+                onOpenSession={jumpToSession}
+                sessionTitleOf={sessionTitleOf}
+                taskTitleOf={taskTitleOf}
+              />
+              <TimelineEvents
+                detail={detail}
+                onOpenSession={jumpToSession}
+                now={at}
+                sessionTitleOf={sessionTitleOf}
+                taskTitleOf={taskTitleOf}
+              />
             </DrawerSection>
           </div>
         </>
       ) : (
-        <DrawerBriefBody detail={detail} onOpenSession={jumpToSession} sessionTitleOf={sessionTitleOf} taskTitleOf={taskTitleOf} />
+        <DrawerBriefBody
+          detail={detail}
+          onOpenSession={jumpToSession}
+          sessionTitleOf={sessionTitleOf}
+          taskTitleOf={taskTitleOf}
+        />
       )}
       <div className="dswf-td-foot">
         {/* 诊断失败（4.6 UF-3 v19–v21——仅 blocked/rejected 任务；无单任务执行动作[Hard Rule]） */}
-        {(detail.taskStatus === 'blocked' || detail.taskStatus === 'rejected') && onDiagnoseFailure !== undefined ? (
+        {(detail.taskStatus === 'blocked' ||
+          detail.taskStatus === 'rejected') &&
+        onDiagnoseFailure !== undefined ? (
           <span className="dswf-td-diagwrap" data-dswf-td-diagwrap="">
-            <DiagToast result={diagResult} onDismiss={onDiagDismiss} {...(onDiagSend !== undefined ? { onSend: onDiagSend } : {})} />
-            <Tooltip label="诊断失败——失败摘要 toast + 可发送给 agent 排查修复" portal>
+            <DiagToast
+              result={diagResult}
+              onDismiss={onDiagDismiss}
+              {...(onDiagSend !== undefined ? { onSend: onDiagSend } : {})}
+            />
+            <Tooltip
+              label="诊断失败——失败摘要 toast + 可发送给 agent 排查修复"
+              portal
+            >
               <Button
                 variant="outline"
                 size="sm"
@@ -688,15 +884,31 @@ export type TaskDetailFetch =
   | { readonly ok: false; readonly error: TaskDrawerError }
 
 /** 详情拉取（纯异步面——唯一通道 = rpc tasks.detail） */
-export async function fetchTaskDetail(client: ForgeRpcClient, projectId: string, taskId: string): Promise<TaskDetailFetch> {
+export async function fetchTaskDetail(
+  client: ForgeRpcClient,
+  projectId: string,
+  taskId: string,
+): Promise<TaskDetailFetch> {
   try {
-    const detail = await client.tasks.detail({ projectId, taskId } satisfies TaskDetailQuery)
+    const detail = await client.tasks.detail({
+      projectId,
+      taskId,
+    } satisfies TaskDetailQuery)
     return { ok: true, detail }
   } catch (error) {
     if (error instanceof RpcClientError) {
-      return { ok: false, error: { message: error.message, uiState: rpcUiState(error.code) } }
+      return {
+        ok: false,
+        error: { message: error.message, uiState: rpcUiState(error.code) },
+      }
     }
-    return { ok: false, error: { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' } }
+    return {
+      ok: false,
+      error: {
+        message: error instanceof Error ? error.message : String(error),
+        uiState: 'error-bar',
+      },
+    }
   }
 }
 
@@ -719,8 +931,13 @@ export function useTaskDetail(
   projectId: string,
   taskId: string | null,
   makeClient: RpcClientFactory = overviewRpcClientFactory,
-): readonly [TaskDrawerLoadState, { readonly retry: () => void; readonly refresh: () => void }] {
-  const [state, setState] = useState<TaskDrawerLoadState>(initialTaskDrawerLoadState)
+): readonly [
+  TaskDrawerLoadState,
+  { readonly retry: () => void; readonly refresh: () => void },
+] {
+  const [state, setState] = useState<TaskDrawerLoadState>(
+    initialTaskDrawerLoadState,
+  )
   const [nonce, setNonce] = useState(0)
   const [refreshNonce, setRefreshNonce] = useState(0)
   const seqRef = useRef(0)
@@ -766,7 +983,10 @@ export function useTaskDetail(
 }
 
 /** Esc 关闭接线（capture 阶段——抽屉在场时 Esc 归抽屉；stopPropagation 防串清搜索行） */
-export function useTaskDrawerEscape(taskId: string | null, onClose: () => void): void {
+export function useTaskDrawerEscape(
+  taskId: string | null,
+  onClose: () => void,
+): void {
   useEffect(() => {
     if (taskId === null) return
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -839,15 +1059,34 @@ export interface TaskDrawerDragSession {
  * → formatDiagMessage 自动发送（发往任务容器对应模式：feature → 远征 / 突击提案 → 突击；
  * 容器 mode 缺席[未标记提案直挂] = 不切换——registry 默认）。
  */
-export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSession, onTransition, onStartSession, docsRoot, sessionTitleOf, taskTitleOf, makeClient, now }: TaskDrawerProps): ReactNode {
+export function TaskDrawer({
+  projectId,
+  taskId,
+  onClose,
+  onOpenDoc,
+  onOpenSession,
+  onTransition,
+  onStartSession,
+  docsRoot,
+  sessionTitleOf,
+  taskTitleOf,
+  makeClient,
+  now,
+}: TaskDrawerProps): ReactNode {
   useTaskDrawerEscape(taskId, onClose)
   const [session, setSession] = useState(() => drawerSessionStore.getState())
-  useEffect(() => drawerSessionStore.subscribe(() => {
-    setSession(drawerSessionStore.getState())
-  }), [])
+  useEffect(
+    () =>
+      drawerSessionStore.subscribe(() => {
+        setSession(drawerSessionStore.getState())
+      }),
+    [],
+  )
   const [state, { retry }] = useTaskDetail(projectId, taskId, makeClient)
   // 逐开几何：ref = 处理器同步读源，state = 渲染驱动（双轨同写）
-  const [geometry, setGeometryState] = useState<TaskDrawerGeometry>(initialTaskDrawerGeometry)
+  const [geometry, setGeometryState] = useState<TaskDrawerGeometry>(
+    initialTaskDrawerGeometry,
+  )
   const geometryRef = useRef<TaskDrawerGeometry>(geometry)
   const applyGeometry = useCallback((next: TaskDrawerGeometry): void => {
     geometryRef.current = next
@@ -860,70 +1099,107 @@ export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSessio
     if (current.position !== null) return
     applyGeometry({
       ...current,
-      position: defaultDrawerPosition(window.innerWidth, window.innerHeight, current.width),
+      position: defaultDrawerPosition(
+        window.innerWidth,
+        window.innerHeight,
+        current.width,
+      ),
     })
   }, [applyGeometry])
   // 任务失败诊断 toast（受控 {result, mode}——mode = 触发时任务容器模式快照，发送路由此）
-  const [diag, setDiag] = useState<{ readonly result: DiagToastResult; readonly mode: 'expedition' | 'blitz' | undefined } | undefined>(undefined)
+  const [diag, setDiag] = useState<
+    | {
+        readonly result: DiagToastResult
+        readonly mode: 'expedition' | 'blitz' | undefined
+      }
+    | undefined
+  >(undefined)
 
   const handleToggleSection = useCallback((key: DrawerSectionKey): void => {
     drawerSessionStore.toggleSection(key)
   }, [])
-  const handleStepWidth = useCallback((delta: number): void => {
-    const current = geometryRef.current
-    applyGeometry({ ...current, width: stepDrawerWidth(current.width, delta, window.innerWidth) })
-  }, [applyGeometry])
+  const handleStepWidth = useCallback(
+    (delta: number): void => {
+      const current = geometryRef.current
+      applyGeometry({
+        ...current,
+        width: stepDrawerWidth(current.width, delta, window.innerWidth),
+      })
+    },
+    [applyGeometry],
+  )
   const handleResetWidth = useCallback((): void => {
     const current = geometryRef.current
     applyGeometry({ ...current, width: DRAWER_WIDTH_DEFAULT })
   }, [applyGeometry])
-  const handleDragStart = useCallback((kind: TaskDrawerDragKind, clientX: number, clientY: number): void => {
-    const current = geometryRef.current
-    // 起始位未定即拖移（mount 效应前）——同步落定后取起点
-    const startPosition =
-      current.position ?? defaultDrawerPosition(window.innerWidth, window.innerHeight, current.width)
-    if (current.position === null) {
-      applyGeometry({ ...current, position: startPosition })
-    }
-    dragRef.current = {
-      kind,
-      startClientX: clientX,
-      startClientY: clientY,
-      startWidth: current.width,
-      startLeft: startPosition.left,
-      startTop: startPosition.top,
-    }
-  }, [applyGeometry])
-  const handleDragMove = useCallback((clientX: number, clientY: number): void => {
-    const drag = dragRef.current
-    if (drag === null) return
-    if (drag.kind === 'move') {
-      applyGeometry({
-        width: drag.startWidth,
-        position: drawerPositionFromDrag(
-          { left: drag.startLeft, top: drag.startTop },
-          drag.startClientX,
-          drag.startClientY,
-          clientX,
-          clientY,
+  const handleDragStart = useCallback(
+    (kind: TaskDrawerDragKind, clientX: number, clientY: number): void => {
+      const current = geometryRef.current
+      // 起始位未定即拖移（mount 效应前）——同步落定后取起点
+      const startPosition =
+        current.position ??
+        defaultDrawerPosition(
           window.innerWidth,
           window.innerHeight,
-          drag.startWidth,
-        ),
+          current.width,
+        )
+      if (current.position === null) {
+        applyGeometry({ ...current, position: startPosition })
+      }
+      dragRef.current = {
+        kind,
+        startClientX: clientX,
+        startClientY: clientY,
+        startWidth: current.width,
+        startLeft: startPosition.left,
+        startTop: startPosition.top,
+      }
+    },
+    [applyGeometry],
+  )
+  const handleDragMove = useCallback(
+    (clientX: number, clientY: number): void => {
+      const drag = dragRef.current
+      if (drag === null) return
+      if (drag.kind === 'move') {
+        applyGeometry({
+          width: drag.startWidth,
+          position: drawerPositionFromDrag(
+            { left: drag.startLeft, top: drag.startTop },
+            drag.startClientX,
+            drag.startClientY,
+            clientX,
+            clientY,
+            window.innerWidth,
+            window.innerHeight,
+            drag.startWidth,
+          ),
+        })
+        return
+      }
+      const edge: DrawerResizeEdge =
+        drag.kind === 'resize-left' ? 'left' : 'right'
+      const width = drawerWidthFromEdgeDrag(
+        edge,
+        drag.startWidth,
+        drag.startClientX,
+        clientX,
+        window.innerWidth,
+      )
+      applyGeometry({
+        width,
+        // 对侧锚定：左缘拖宽 = 右缘不动（左随宽补）；右缘拖宽 = 左缘不动
+        position: {
+          left:
+            drag.kind === 'resize-left'
+              ? drag.startLeft + (drag.startWidth - width)
+              : drag.startLeft,
+          top: drag.startTop,
+        },
       })
-      return
-    }
-    const edge: DrawerResizeEdge = drag.kind === 'resize-left' ? 'left' : 'right'
-    const width = drawerWidthFromEdgeDrag(edge, drag.startWidth, drag.startClientX, clientX, window.innerWidth)
-    applyGeometry({
-      width,
-      // 对侧锚定：左缘拖宽 = 右缘不动（左随宽补）；右缘拖宽 = 左缘不动
-      position: {
-        left: drag.kind === 'resize-left' ? drag.startLeft + (drag.startWidth - width) : drag.startLeft,
-        top: drag.startTop,
-      },
-    })
-  }, [applyGeometry])
+    },
+    [applyGeometry],
+  )
   const handleDragEnd = useCallback((): void => {
     dragRef.current = null
   }, [])
@@ -937,11 +1213,24 @@ export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSessio
     expandedRef.current = next
     setExpanded(next)
     const current = geometryRef.current
-    applyGeometry(drawerGeometryOnFormToggle(current.width, current.position, next, window.innerWidth))
+    applyGeometry(
+      drawerGeometryOnFormToggle(
+        current.width,
+        current.position,
+        next,
+        window.innerWidth,
+      ),
+    )
   }, [applyGeometry])
-  const handleDiagnoseFailure = useCallback((detail: TaskDetail): void => {
-    setDiag({ result: taskFailureDiagToast(taskFailureInputOf(detail, docsRoot)), mode: detail.container.mode })
-  }, [docsRoot])
+  const handleDiagnoseFailure = useCallback(
+    (detail: TaskDetail): void => {
+      setDiag({
+        result: taskFailureDiagToast(taskFailureInputOf(detail, docsRoot)),
+        mode: detail.container.mode,
+      })
+    },
+    [docsRoot],
+  )
   const handleDiagDismiss = useCallback((): void => {
     setDiag(undefined)
   }, [])
@@ -973,19 +1262,51 @@ export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSessio
         style={taskDrawerShellStyle(geometry.width, geometry.position)}
         data-dswf-td-drawer=""
       >
-        <DrawerResizeHandle edge="left" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={handleStepWidth} onResetWidth={handleResetWidth} />
-        <DrawerResizeHandle edge="right" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={handleStepWidth} onResetWidth={handleResetWidth} />
-        <div className="dswf-td-head" data-dswf-td-head="" {...taskDrawerHeadDragProps(handleDragStart, handleDragMove, handleDragEnd)}>
+        <DrawerResizeHandle
+          edge="left"
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onStepWidth={handleStepWidth}
+          onResetWidth={handleResetWidth}
+        />
+        <DrawerResizeHandle
+          edge="right"
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onStepWidth={handleStepWidth}
+          onResetWidth={handleResetWidth}
+        />
+        <div
+          className="dswf-td-head"
+          data-dswf-td-head=""
+          {...taskDrawerHeadDragProps(
+            handleDragStart,
+            handleDragMove,
+            handleDragEnd,
+          )}
+        >
           <span className="dswf-td-title">任务详情</span>
           <span className="dswf-td-spacer" />
           {/* D37：✕ 关闭钮控件自释零 Tooltip（错误态头部——通用关闭惯例自释） */}
-          <Button variant="ghost" size="sm" className="dswf-td-close" data-dswf-td-close="" aria-label="关闭弹窗" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="dswf-td-close"
+            data-dswf-td-close=""
+            aria-label="关闭弹窗"
+            onClick={onClose}
+          >
             <IconCloseFillRegular size={14} />
           </Button>
         </div>
         <div className="dswf-td-face">
           {state.error.uiState === 'empty-state' ? (
-            <EmptyState title="任务详情不可用" description={state.error.message} />
+            <EmptyState
+              title="任务详情不可用"
+              description={state.error.message}
+            />
           ) : (
             <ErrorBar
               className="dswf-td-error"
@@ -1010,17 +1331,51 @@ export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSessio
         style={taskDrawerShellStyle(geometry.width, geometry.position)}
         data-dswf-td-drawer=""
       >
-        <DrawerResizeHandle edge="left" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={handleStepWidth} onResetWidth={handleResetWidth} />
-        <DrawerResizeHandle edge="right" onDragStart={handleDragStart} onDragMove={handleDragMove} onDragEnd={handleDragEnd} onStepWidth={handleStepWidth} onResetWidth={handleResetWidth} />
-        <div className="dswf-td-head" data-dswf-td-head="" {...taskDrawerHeadDragProps(handleDragStart, handleDragMove, handleDragEnd)}>
+        <DrawerResizeHandle
+          edge="left"
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onStepWidth={handleStepWidth}
+          onResetWidth={handleResetWidth}
+        />
+        <DrawerResizeHandle
+          edge="right"
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onStepWidth={handleStepWidth}
+          onResetWidth={handleResetWidth}
+        />
+        <div
+          className="dswf-td-head"
+          data-dswf-td-head=""
+          {...taskDrawerHeadDragProps(
+            handleDragStart,
+            handleDragMove,
+            handleDragEnd,
+          )}
+        >
           <span className="dswf-td-title">任务详情</span>
           <span className="dswf-td-spacer" />
           {/* D37：✕ 关闭钮控件自释零 Tooltip（装载态头部——通用关闭惯例自释） */}
-          <Button variant="ghost" size="sm" className="dswf-td-close" data-dswf-td-close="" aria-label="关闭弹窗" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="dswf-td-close"
+            data-dswf-td-close=""
+            aria-label="关闭弹窗"
+            onClick={onClose}
+          >
             <IconCloseFillRegular size={14} />
           </Button>
         </div>
-        <SkeletonRows className="dswf-td-skeleton" rowClassName="dswf-td-skeleton-row" rows={8} anchor="data-dswf-td-skeleton" />
+        <SkeletonRows
+          className="dswf-td-skeleton"
+          rowClassName="dswf-td-skeleton-row"
+          rows={8}
+          anchor="data-dswf-td-skeleton"
+        />
       </aside>
     )
   }
@@ -1037,7 +1392,9 @@ export function TaskDrawer({ projectId, taskId, onClose, onOpenDoc, onOpenSessio
       onOpenDoc={openDoc}
       onOpenSession={onOpenSession}
       onTransition={onTransition}
-      {...(onStartSession !== undefined ? { onDiagnoseFailure: handleDiagnoseFailure } : {})}
+      {...(onStartSession !== undefined
+        ? { onDiagnoseFailure: handleDiagnoseFailure }
+        : {})}
       diagResult={diag?.result}
       onDiagDismiss={handleDiagDismiss}
       {...(onStartSession !== undefined ? { onDiagSend: handleDiagSend } : {})}

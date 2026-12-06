@@ -10,20 +10,30 @@ import { listWorktrees } from './worktree-ops.js'
 /** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null）。
  *  callback 形态 execFile（bug 779422b0）：desktop windows-hide-console shim 破坏
  *  promisify(execFile) 契约（promise resolve 裸 stdout 字符串）——callback 形态透传正常。 */
-export const defaultSymbolicRefOf = async (worktreePath: string, onDebug?: (message: string) => void): Promise<string | null> => {
+export const defaultSymbolicRefOf = async (
+  worktreePath: string,
+  onDebug?: (message: string) => void,
+): Promise<string | null> => {
   try {
     const stdout = await new Promise<string>((resolveRef, rejectRef) => {
-      execFile('git', ['-C', worktreePath, 'symbolic-ref', '--short', 'HEAD'], { windowsHide: true }, (error, out) => {
-        if (error !== null && error !== undefined) rejectRef(error)
-        else resolveRef(String(out ?? ''))
-      })
+      execFile(
+        'git',
+        ['-C', worktreePath, 'symbolic-ref', '--short', 'HEAD'],
+        { windowsHide: true },
+        (error, out) => {
+          if (error !== null && error !== undefined) rejectRef(error)
+          else resolveRef(String(out ?? ''))
+        },
+      )
     })
     const branch = stdout.trim()
     return branch === '' ? null : branch
   } catch (cause) {
     // 豁免补点（diag-milestone-coverage）：探测失败 = null 落空显式拒原语义（调用方归 ''
     // 显式拒），行为零影响——debug 级留痕不静默（缝缺席零 emit 不兜底）。
-    onDebug?.(`[git-worktree] symbolic-ref 探测失败（null 落空显式拒原语义）：${worktreePath}：${String(cause)}`)
+    onDebug?.(
+      `[git-worktree] symbolic-ref 探测失败（null 落空显式拒原语义）：${worktreePath}：${String(cause)}`,
+    )
     return null
   }
 }
@@ -44,7 +54,11 @@ const ACL_GRANT_TIMEOUT_MS = 10_000
 
 /** ACL 子进程执行器（测试注入缝；缺省 = callback 形态 execFile——bug 779422b0：
  *  desktop shim 破坏 promisify(execFile) 契约，callback 形态透传正常） */
-export type AclRunner = (file: string, args: string[], opts?: { timeout?: number }) => Promise<string>
+export type AclRunner = (
+  file: string,
+  args: string[],
+  opts?: { timeout?: number },
+) => Promise<string>
 const defaultAclRunner: AclRunner = (file, args, opts) =>
   new Promise<string>((resolveRun, rejectRun) => {
     execFile(file, args, { windowsHide: true, ...opts }, (error, stdout) => {
@@ -70,15 +84,24 @@ const defaultEnsureDirAcl = async (
     const prefix = `${user}:`.toUpperCase()
     const granted = current.split('\n').some((line) => {
       const l = line.trim().toUpperCase()
-      return !l.includes('(DENY)') && l.startsWith(prefix) && l.includes('(OI)(CI)') && l.includes('(F)')
+      return (
+        !l.includes('(DENY)') &&
+        l.startsWith(prefix) &&
+        l.includes('(OI)(CI)') &&
+        l.includes('(F)')
+      )
     })
     if (granted) return
   } catch (cause) {
     // 豁免补点（diag-milestone-coverage）：只读失败走 grant 兜底（超时上界保护）——现行
     // fail-soft 语义不变，行为零影响——debug 级留痕不静默（缝缺席零 emit 不兜底）。
-    onDebug?.(`[git-worktree] DACL 只读探测失败（走 grant 兜底，fail-soft 语义不变）：${path}：${String(cause)}`)
+    onDebug?.(
+      `[git-worktree] DACL 只读探测失败（走 grant 兜底，fail-soft 语义不变）：${path}：${String(cause)}`,
+    )
   }
-  await run('icacls', [path, '/grant', `${user}:(OI)(CI)F`], { timeout: ACL_GRANT_TIMEOUT_MS })
+  await run('icacls', [path, '/grant', `${user}:(OI)(CI)F`], {
+    timeout: ACL_GRANT_TIMEOUT_MS,
+  })
 }
 export { defaultEnsureDirAcl }
 
@@ -90,8 +113,13 @@ export const defaultPathPresent = (path: string): boolean => existsSync(path)
  * 清单缓存读面收归 service 单点（readList）：leaf 不落缓存决策，present 现查语义由消费方
  * （service 的 listPresent / listPresentFresh 读面）决定。
  */
-export const defaultListPresent = (projectRoot: string): Promise<readonly string[]> =>
-  listWorktrees(projectRoot).then((entries) => entries.map((entry) => entry.path))
+export const defaultListPresent = (
+  projectRoot: string,
+): Promise<readonly string[]> =>
+  listWorktrees(projectRoot).then((entries) =>
+    entries.map((entry) => entry.path),
+  )
 
 /** worktree 展示名（路径尾段——bind/seal/healing 三域共源） */
-export const worktreeNameOf = (path: string): string => path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? path
+export const worktreeNameOf = (path: string): string =>
+  path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? path

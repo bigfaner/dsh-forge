@@ -133,24 +133,34 @@ export const TASK_STATUSES = [
 export type TaskStatus = (typeof TASK_STATUSES)[number]
 
 /** TaskStatus 中英标签（exhaustive；泳道列名/状态 tag/双语搜索共用） */
-export const TASK_STATUS_LABELS: Readonly<Record<TaskStatus, BilingualLabel>> = {
-  pending: { zh: '待处理', en: 'Pending' },
-  in_progress: { zh: '进行中', en: 'In Progress' },
-  completed: { zh: '已完成', en: 'Completed' },
-  blocked: { zh: '已阻塞', en: 'Blocked' },
-  suspended: { zh: '已挂起', en: 'Suspended' },
-  interrupted: { zh: '已中断', en: 'Interrupted' },
-  skipped: { zh: '已跳过', en: 'Skipped' },
-  rejected: { zh: '已拒绝', en: 'Rejected' },
-}
+export const TASK_STATUS_LABELS: Readonly<Record<TaskStatus, BilingualLabel>> =
+  {
+    pending: { zh: '待处理', en: 'Pending' },
+    in_progress: { zh: '进行中', en: 'In Progress' },
+    completed: { zh: '已完成', en: 'Completed' },
+    blocked: { zh: '已阻塞', en: 'Blocked' },
+    suspended: { zh: '已挂起', en: 'Suspended' },
+    interrupted: { zh: '已中断', en: 'Interrupted' },
+    skipped: { zh: '已跳过', en: 'Skipped' },
+    rejected: { zh: '已拒绝', en: 'Rejected' },
+  }
 
 /** FeatureStatus 六态（schema.sql ck_features_status 行序；相位推导机快照值域） */
-export const FEATURE_STATUSES = ['prd', 'design', 'tasks', 'in-progress', 'completed', 'archived'] as const
+export const FEATURE_STATUSES = [
+  'prd',
+  'design',
+  'tasks',
+  'in-progress',
+  'completed',
+  'archived',
+] as const
 
 export type FeatureStatus = (typeof FEATURE_STATUSES)[number]
 
 /** FeatureStatus 中英标签（exhaustive；feature 父行状态/双语搜索共用） */
-export const FEATURE_STATUS_LABELS: Readonly<Record<FeatureStatus, BilingualLabel>> = {
+export const FEATURE_STATUS_LABELS: Readonly<
+  Record<FeatureStatus, BilingualLabel>
+> = {
   prd: { zh: 'PRD 阶段', en: 'PRD' },
   design: { zh: '设计阶段', en: 'Design' },
   tasks: { zh: '任务分解', en: 'Tasks' },
@@ -160,12 +170,20 @@ export const FEATURE_STATUS_LABELS: Readonly<Record<FeatureStatus, BilingualLabe
 }
 
 /** ProposalStatus 五态（schema.sql ck_proposals_status 行序；裁决写 decided_at） */
-export const PROPOSAL_STATUSES = ['draft', 'under-review', 'accepted', 'rejected', 'superseded'] as const
+export const PROPOSAL_STATUSES = [
+  'draft',
+  'under-review',
+  'accepted',
+  'rejected',
+  'superseded',
+] as const
 
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number]
 
 /** ProposalStatus 中英标签（exhaustive；提案子 tab 状态/双语搜索共用） */
-export const PROPOSAL_STATUS_LABELS: Readonly<Record<ProposalStatus, BilingualLabel>> = {
+export const PROPOSAL_STATUS_LABELS: Readonly<
+  Record<ProposalStatus, BilingualLabel>
+> = {
   draft: { zh: '草稿', en: 'Draft' },
   'under-review': { zh: '评审中', en: 'Under Review' },
   accepted: { zh: '已接受', en: 'Accepted' },

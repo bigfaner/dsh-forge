@@ -90,8 +90,13 @@ async function reconcileRow(
   // workspace_id 悬空：ws_path 找回 → relink（UPDATE workspace_id，单向修应用侧）
   const found = await registry.resolveByPath(row.wsPath)
   if (found !== undefined) {
-    if (row.id !== null) workspaces.updateWorkspaceRef(row.id, found.workspaceId)
-    report.repaired.push({ projectId: row.projectId, workspaceId: found.workspaceId, action: 'relinked' })
+    if (row.id !== null)
+      workspaces.updateWorkspaceRef(row.id, found.workspaceId)
+    report.repaired.push({
+      projectId: row.projectId,
+      workspaceId: found.workspaceId,
+      action: 'relinked',
+    })
     return
   }
   // 找不回 → 删行（对账反转 B9——与事件侧同终态，不再 registry.create 重建）：删 main 关系行
@@ -111,7 +116,9 @@ async function reconcileRow(
  * 启动对账：两表全量（含归档）逐行 + registry 孤儿扫描；三层防御永不抛断启动。
  * 孤儿（registry 有实体而两表无行）只提示不删。
  */
-export async function reconcileAtStartup(deps: ReconcileDeps): Promise<ReconcileReport> {
+export async function reconcileAtStartup(
+  deps: ReconcileDeps,
+): Promise<ReconcileReport> {
   const report: ReconcileReport = { repaired: [], orphans: [] }
   try {
     const known = new Set<string>()
@@ -134,7 +141,10 @@ export async function reconcileAtStartup(deps: ReconcileDeps): Promise<Reconcile
     // registry 有实体而两表无行 → 孤儿工作区只提示不删
     for (const entry of await deps.registry.list()) {
       if (!known.has(normKey(entry.wsPath))) {
-        report.orphans.push({ workspaceId: entry.workspaceId, wsPath: entry.wsPath })
+        report.orphans.push({
+          workspaceId: entry.workspaceId,
+          wsPath: entry.wsPath,
+        })
       }
     }
   } catch (cause) {

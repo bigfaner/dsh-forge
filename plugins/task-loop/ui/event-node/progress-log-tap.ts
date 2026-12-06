@@ -9,7 +9,7 @@
 export interface DispatchEventEntry {
   readonly sourceSlug: string
   readonly verb: string
-  readonly status: "running" | "completed" | "blocked" | "interrupted"
+  readonly status: 'running' | 'completed' | 'blocked' | 'interrupted'
   readonly taskKey?: string
   readonly taskTitle?: string
   readonly workerSessionId?: string
@@ -31,7 +31,12 @@ const FORGE_PROGRESS_LOG_TAP: {
   lastSeq: number
   snapshot: DispatchProgressLogSnapshot
   listeners: Set<() => void>
-} = { entries: [], lastSeq: -1, snapshot: { entries: [] }, listeners: new Set() };
+} = {
+  entries: [],
+  lastSeq: -1,
+  snapshot: { entries: [] },
+  listeners: new Set(),
+}
 
 /** 快照源消费切片（useSyncExternalStore 直连契约） */
 export interface SnapshotSource<T> {
@@ -40,41 +45,58 @@ export interface SnapshotSource<T> {
 }
 
 /** 回放源快照（ShellHost inject 递达面板——SnapshotSource 窄面） */
-export const forgeProgressLogSource: SnapshotSource<DispatchProgressLogSnapshot> = {
-  getSnapshot: () => FORGE_PROGRESS_LOG_TAP.snapshot,
-  subscribe: (fn: () => void): (() => void) => {
-    FORGE_PROGRESS_LOG_TAP.listeners.add(fn)
-    return () => {
-      FORGE_PROGRESS_LOG_TAP.listeners.delete(fn)
-    }
-  },
-};
+export const forgeProgressLogSource: SnapshotSource<DispatchProgressLogSnapshot> =
+  {
+    getSnapshot: () => FORGE_PROGRESS_LOG_TAP.snapshot,
+    subscribe: (fn: () => void): (() => void) => {
+      FORGE_PROGRESS_LOG_TAP.listeners.add(fn)
+      return () => {
+        FORGE_PROGRESS_LOG_TAP.listeners.delete(fn)
+      }
+    },
+  }
 
 /** 状态四值守卫（DispatchEventEntry 必填面收紧——畸形弃事件不猜） */
-function progressLogStatusOf(value: unknown): DispatchEventEntry["status"] | undefined {
-  return value === "running" || value === "completed" || value === "blocked" || value === "interrupted" ? value : undefined
+function progressLogStatusOf(
+  value: unknown,
+): DispatchEventEntry['status'] | undefined {
+  return value === 'running' ||
+    value === 'completed' ||
+    value === 'blocked' ||
+    value === 'interrupted'
+    ? value
+    : undefined
 }
 
 /** 可选字符串位窄收（非空串才收——载荷缺位/畸形 = undefined 不猜） */
 function progressLogOptionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined
+  return typeof value === 'string' && value !== '' ? value : undefined
 }
 
 /** 单枚进度事件录取（逐条守卫 → 追加快照 + 通知订阅面；畸形 = 静默跳过） */
-export function tapForgeProgressEvent(event: { readonly type?: unknown; readonly seq?: unknown; readonly data?: unknown }): void {
-  if (event?.type !== "forge/progress" || typeof event.seq !== "number" || !Number.isFinite(event.seq)) return
-  const raw = event.data
-  if (typeof raw !== "object" || raw === null) return
-  const shape = raw as Record<string, unknown>
-  const status = progressLogStatusOf(shape["status"])
+export function tapForgeProgressEvent(event: {
+  readonly type?: unknown
+  readonly seq?: unknown
+  readonly data?: unknown
+}): void {
   if (
-    typeof shape["sourceSlug"] !== "string" ||
-    shape["sourceSlug"] === "" ||
-    typeof shape["verb"] !== "string" ||
-    shape["verb"] === "" ||
+    event?.type !== 'forge/progress' ||
+    typeof event.seq !== 'number' ||
+    !Number.isFinite(event.seq)
+  )
+    return
+  const raw = event.data
+  if (typeof raw !== 'object' || raw === null) return
+  const shape = raw as Record<string, unknown>
+  const status = progressLogStatusOf(shape['status'])
+  if (
+    typeof shape['sourceSlug'] !== 'string' ||
+    shape['sourceSlug'] === '' ||
+    typeof shape['verb'] !== 'string' ||
+    shape['verb'] === '' ||
     status === undefined ||
-    typeof shape["at"] !== "number" ||
-    !Number.isFinite(shape["at"])
+    typeof shape['at'] !== 'number' ||
+    !Number.isFinite(shape['at'])
   ) {
     return
   }
@@ -84,15 +106,15 @@ export function tapForgeProgressEvent(event: { readonly type?: unknown; readonly
   }
   FORGE_PROGRESS_LOG_TAP.lastSeq = event.seq
   const entry: DispatchEventEntry = {
-    sourceSlug: shape["sourceSlug"],
-    verb: shape["verb"],
+    sourceSlug: shape['sourceSlug'],
+    verb: shape['verb'],
     status,
-    taskKey: progressLogOptionalString(shape["taskKey"]),
-    taskTitle: progressLogOptionalString(shape["taskTitle"]),
-    workerSessionId: progressLogOptionalString(shape["workerSessionId"]),
-    scenario: progressLogOptionalString(shape["scenario"]),
-    note: progressLogOptionalString(shape["note"]),
-    at: shape["at"],
+    taskKey: progressLogOptionalString(shape['taskKey']),
+    taskTitle: progressLogOptionalString(shape['taskTitle']),
+    workerSessionId: progressLogOptionalString(shape['workerSessionId']),
+    scenario: progressLogOptionalString(shape['scenario']),
+    note: progressLogOptionalString(shape['note']),
+    at: shape['at'],
   }
   FORGE_PROGRESS_LOG_TAP.entries = [...FORGE_PROGRESS_LOG_TAP.entries, entry]
   FORGE_PROGRESS_LOG_TAP.snapshot = { entries: FORGE_PROGRESS_LOG_TAP.entries }

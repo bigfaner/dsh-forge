@@ -10,7 +10,11 @@
  */
 import type { JSX } from 'react'
 import type {
-  EditorConfig, LexicalNode, NodeKey, SerializedLexicalNode, Spread,
+  EditorConfig,
+  LexicalNode,
+  NodeKey,
+  SerializedLexicalNode,
+  Spread,
 } from 'lexical'
 import { DecoratorNode } from 'lexical'
 // 有官方公开承载位 → 直连（任务 1.5 镜像退役）。
@@ -18,14 +22,17 @@ import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/cl
 import { ReferenceChip } from './ReferenceChip.js'
 
 /** JSON form of one chip (Lexical node serialization contract). */
-export type SerializedReferenceChipNode = Spread<{
-  source: string
-  ref: string
-  label: string
-  appearance?: ReferenceInsert['appearance']
-  clipboardText: string
-  invalid: boolean
-}, SerializedLexicalNode>
+export type SerializedReferenceChipNode = Spread<
+  {
+    source: string
+    ref: string
+    label: string
+    appearance?: ReferenceInsert['appearance']
+    clipboardText: string
+    invalid: boolean
+  },
+  SerializedLexicalNode
+>
 
 /** One inline reference occurrence as an atomic decorator node. */
 export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
@@ -71,7 +78,9 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
    * @param json - serialized chip.
    * @returns a fresh node (new key).
    */
-  static override importJSON(json: SerializedReferenceChipNode): ReferenceChipNode {
+  static override importJSON(
+    json: SerializedReferenceChipNode,
+  ): ReferenceChipNode {
     return new ReferenceChipNode(
       {
         source: json.source,
@@ -89,7 +98,13 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
    * @param invalid - owner-resolution failure bit (defaults valid).
    * @param key - Lexical clone-path key; absent for fresh nodes.
    */
-  constructor(insert: Omit<ReferenceInsert, 'appearance'> & { appearance?: ReferenceInsert['appearance'] }, invalid = false, key?: NodeKey) {
+  constructor(
+    insert: Omit<ReferenceInsert, 'appearance'> & {
+      appearance?: ReferenceInsert['appearance']
+    },
+    invalid = false,
+    key?: NodeKey,
+  ) {
     super(key)
     this.__source = insert.source
     this.__ref = insert.ref
@@ -108,7 +123,9 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
       source: this.__source,
       ref: this.__ref,
       label: this.__label,
-      ...(this.__appearance === undefined ? {} : { appearance: this.__appearance }),
+      ...(this.__appearance === undefined
+        ? {}
+        : { appearance: this.__appearance }),
       clipboardText: this.__clipboardText,
       invalid: this.__invalid,
     }
@@ -202,7 +219,9 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
  * @param insert - the owner's reference insertion.
  * @returns the fresh node.
  */
-export function $createReferenceChipNode(insert: ReferenceInsert): ReferenceChipNode {
+export function $createReferenceChipNode(
+  insert: ReferenceInsert,
+): ReferenceChipNode {
   return new ReferenceChipNode(insert)
 }
 
@@ -211,6 +230,8 @@ export function $createReferenceChipNode(insert: ReferenceInsert): ReferenceChip
  * @param node - any node or nullish.
  * @returns whether the node is a ReferenceChipNode.
  */
-export function $isReferenceChipNode(node: LexicalNode | null | undefined): node is ReferenceChipNode {
+export function $isReferenceChipNode(
+  node: LexicalNode | null | undefined,
+): node is ReferenceChipNode {
   return node instanceof ReferenceChipNode
 }

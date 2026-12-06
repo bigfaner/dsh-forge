@@ -20,7 +20,10 @@ describe('产物自含守卫（独立安装形态——零 dsh-forge 依赖声�
     const distDir = join(pkgDir, 'dist')
     if (!existsSync(distDir)) return // 纯 src 测试树跳过
     const files = walkJs(distDir)
-    expect(files.length, 'dist 存在但零运行期 .js——bundle 产物缺席').toBeGreaterThan(0)
+    expect(
+      files.length,
+      'dist 存在但零运行期 .js——bundle 产物缺席',
+    ).toBeGreaterThan(0)
     const violations = auditDist(pkgDir)
     expect(
       violations,
@@ -29,12 +32,18 @@ describe('产物自含守卫（独立安装形态——零 dsh-forge 依赖声�
   })
 
   it('dependencies 零 @dsh-forge/* 声明（workspace 包不可 registry 解析——运行期声明面必须为空）', () => {
-    const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
+    const pkg = JSON.parse(
+      readFileSync(join(pkgDir, 'package.json'), 'utf8'),
+    ) as {
       dependencies?: Record<string, string>
     }
     // @dsh-forge/* 仅允许存在 devDependencies（构建期类型/内联解析面，独立安装被
     // pnpm runner 丢弃不产生运行期断链）；dependencies（运行期声明面）必须零
     // @dsh-forge/*，registry 可解析依赖（better-sqlite3 判例 0.10.1）不受限。
-    expect(Object.keys(pkg.dependencies ?? {}).filter((n) => n.startsWith('@dsh-forge/'))).toEqual([])
+    expect(
+      Object.keys(pkg.dependencies ?? {}).filter((n) =>
+        n.startsWith('@dsh-forge/'),
+      ),
+    ).toEqual([])
   })
 })

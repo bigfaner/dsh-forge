@@ -37,7 +37,15 @@ const WHITELIST_MARKERS = [
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === 'dist' || name === 'release' || name.startsWith('.') || name === '.git' || name === '.forge') continue
+    if (
+      name === 'node_modules' ||
+      name === 'dist' ||
+      name === 'release' ||
+      name.startsWith('.') ||
+      name === '.git' ||
+      name === '.forge'
+    )
+      continue
     const p = join(dir, name)
     if (statSync(p).isDirectory()) yield* walk(p)
     else yield p
@@ -50,11 +58,15 @@ describe('markdown-kit 包居所拓扑守卫（md-mermaid 迁居批 1.2 + 改名
     for (const file of walk(ROOT)) {
       if (!/\.(ts|tsx|mjs|cjs|js|json|ya?ml|md)$/.test(file)) continue
       const rel = file.slice(ROOT.length + 1).replaceAll('\\', '/')
-      if (WHITELIST_MARKERS.some((m) => rel === m || rel.startsWith(m))) continue
+      if (WHITELIST_MARKERS.some((m) => rel === m || rel.startsWith(m)))
+        continue
       const text = readFileSync(file, 'utf8')
       if (LEGACY_PATHS.some((p) => text.includes(p))) offenders.push(rel)
     }
-    expect(offenders, `旧包居所残留（改名全链应零命中）: ${offenders.join(', ')}`).toEqual([])
+    expect(
+      offenders,
+      `旧包居所残留（改名全链应零命中）: ${offenders.join(', ')}`,
+    ).toEqual([])
   })
 
   it('新居所在场：solution/web tsconfig reference + vitest include + profile.dev link 指新路径', () => {
@@ -63,6 +75,8 @@ describe('markdown-kit 包居所拓扑守卫（md-mermaid 迁居批 1.2 + 改名
     const vitest = readFileSync(join(ROOT, 'vitest.config.ts'), 'utf8')
     expect(vitest).toContain(`'${NEW_PATH}/tests/**/*.test.{ts,tsx}'`)
     expect(vitest).toContain(`'${NEW_PATH}/ui/**/*.test.{ts,tsx}'`)
-    expect(readFileSync(join(ROOT, NEW_PATH, 'package.json'), 'utf8')).toBeDefined()
+    expect(
+      readFileSync(join(ROOT, NEW_PATH, 'package.json'), 'utf8'),
+    ).toBeDefined()
   })
 })

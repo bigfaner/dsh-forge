@@ -18,11 +18,17 @@ export type ListingPhase =
  * @param source - 目录数据源
  * @param dirPath - 目标目录（缺省 = 用户主目录——浏览器起始态）
  */
-export async function fetchDirListing(source: DirSource, dirPath?: string): Promise<ListingPhase> {
+export async function fetchDirListing(
+  source: DirSource,
+  dirPath?: string,
+): Promise<ListingPhase> {
   try {
     return { phase: 'ready', listing: await source(dirPath) }
   } catch (error) {
-    return { phase: 'error', message: error instanceof Error ? error.message : String(error) }
+    return {
+      phase: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
 }
 

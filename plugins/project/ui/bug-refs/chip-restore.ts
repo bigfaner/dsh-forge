@@ -30,7 +30,10 @@ const MAX_REBUILDS_PER_PASS = 8
 /**
  * 解析会话输入面（binding 缺席 / for 抛错 / state 窄面缺席 = undefined）。
  */
-function faceOf(services: ReferenceInsertServices, sessionId: string): ComposerInputFace | undefined {
+function faceOf(
+  services: ReferenceInsertServices,
+  sessionId: string,
+): ComposerInputFace | undefined {
   const binding = services.sessions.binding(sessionId)
   if (binding === undefined) return undefined
   try {
@@ -51,7 +54,8 @@ function restoreApplied(
   after: { readonly occurrences?: readonly unknown[] } | undefined,
 ): boolean {
   if (after === undefined) return false
-  if (before.occurrences === undefined || after.occurrences === undefined) return false
+  if (before.occurrences === undefined || after.occurrences === undefined)
+    return false
   return after.occurrences.length > before.occurrences.length
 }
 
@@ -60,12 +64,17 @@ function restoreApplied(
  * 应用判据 = restoreApplied（occurrences 增长），未落即停（同帧不重试）。
  * 返回是否应用过至少一段。
  */
-function rebuildPass(services: ReferenceInsertServices, sessionId: string): boolean {
+function rebuildPass(
+  services: ReferenceInsertServices,
+  sessionId: string,
+): boolean {
   const face = faceOf(services, sessionId)
   if (face === undefined) return false
   let appliedAny = false
   for (let i = 0; i < MAX_REBUILDS_PER_PASS; i += 1) {
-    let before: ReturnType<NonNullable<ComposerInputFace['state']>['getSnapshot']> | undefined
+    let before:
+      | ReturnType<NonNullable<ComposerInputFace['state']>['getSnapshot']>
+      | undefined
     try {
       before = face.state?.getSnapshot()
     } catch {
@@ -81,7 +90,11 @@ function rebuildPass(services: ReferenceInsertServices, sessionId: string): bool
       label: first.label,
       clipboardText: first.clipboardText,
     }
-    const span: TokenSpanMirror = { start: first.start, end: first.end, draftRev: before.draftRev }
+    const span: TokenSpanMirror = {
+      start: first.start,
+      end: first.end,
+      draftRev: before.draftRev,
+    }
     let applied: unknown
     try {
       applied = services.bail(
@@ -115,7 +128,10 @@ function rebuildPass(services: ReferenceInsertServices, sessionId: string): bool
  * 内同步 publish → 监听若就地重建，插入落进中途态、随种子的 clear() 一起被提交吞掉
  * （刷新后草稿整条蒸发）。故通知驱动的重建恒推离当前栈（microtask）+ 合并突发。
  */
-export function watchBugChipRestore(services: ReferenceInsertServices, sessionId: string): () => void {
+export function watchBugChipRestore(
+  services: ReferenceInsertServices,
+  sessionId: string,
+): () => void {
   const face = faceOf(services, sessionId)
   if (face === undefined) return () => undefined
   rebuildPass(services, sessionId)

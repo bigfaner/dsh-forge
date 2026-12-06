@@ -13,7 +13,10 @@ vi.mock('@deepseek-ai/dsh-subagent-in-process-driver', () => ({
   startInProcessRun: (...args: unknown[]) => startInProcessRun(...(args as [])),
 }))
 
-import { appendCatalogChild, createInProcessDriverSpawn } from '../../host/spawn/in-process-driver.js'
+import {
+  appendCatalogChild,
+  createInProcessDriverSpawn,
+} from '../../host/spawn/in-process-driver.js'
 import type { WorkerTreeGuard } from '../../host/spawn/job-tree.js'
 
 /** 守卫桩工厂（reclaim 调用计数——改进 4 终态可达断言） */
@@ -31,19 +34,28 @@ function guardSpy() {
   return { guard, reclaims, factory: () => guard }
 }
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0))
 
 /** 官方 SubagentRun 桩（真形状子集——id/localAgent（子 session header）/result/dispose）；
  *  events 在场 = session.snapshotEvents 桩（d5c4a1fa——适配层从子会话事件取末条 turn/end reason） */
 function runStub(
-  over: Partial<{ id: string; stopReason: string; output: { type: 'text'; text: string }[]; events: unknown[] }> = {},
+  over: Partial<{
+    id: string
+    stopReason: string
+    output: { type: 'text'; text: string }[]
+    events: unknown[]
+  }> = {},
 ) {
   const events = over.events
   return {
     id: over.id ?? 'worker-session-7',
     localAgent: {
       session: {
-        header: { id: over.id ?? 'worker-session-7', createdAt: 1_760_000_000_000 },
+        header: {
+          id: over.id ?? 'worker-session-7',
+          createdAt: 1_760_000_000_000,
+        },
         ...(events !== undefined ? { snapshotEvents: () => events } : {}),
       },
     },
@@ -71,20 +83,33 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       parent,
       signal,
       toolFilter: { deny: ['ask-user', 'queryTask'] },
-      agentOptions: { provider: 'deepseek', model: 'reasoner', reasoningEffort: 'high' },
+      agentOptions: {
+        provider: 'deepseek',
+        model: 'reasoner',
+        reasoningEffort: 'high',
+      },
       label: 'feat-x/2.5',
     })
     expect(handle.workerSessionId).toBe('worker-session-7')
     expect(startInProcessRun).toHaveBeenCalledTimes(1)
-    const [request, options] = startInProcessRun.mock.calls[0] as [Record<string, unknown>, unknown]
+    const [request, options] = startInProcessRun.mock.calls[0] as [
+      Record<string, unknown>,
+      unknown,
+    ]
     expect(options).toEqual({})
-    expect(request.prompt).toEqual([{ type: 'text', text: 'BRIEFING FULL TEXT' }])
+    expect(request.prompt).toEqual([
+      { type: 'text', text: 'BRIEFING FULL TEXT' },
+    ])
     expect(request.parent).toBe(parent)
     expect(request.signal).not.toBe(signal) // 中继解耦（bug 修复）——驱动器不直挂调用方 signal
     expect((request.signal as AbortSignal).aborted).toBe(false)
     expect(request.label).toBe('feat-x/2.5')
     expect(request.toolFilter).toEqual({ deny: ['ask-user', 'queryTask'] })
-    expect(request.agentOptions).toEqual({ provider: 'deepseek', model: 'reasoner', reasoningEffort: 'high' })
+    expect(request.agentOptions).toEqual({
+      provider: 'deepseek',
+      model: 'reasoner',
+      reasoningEffort: 'high',
+    })
     expect(request.descriptor).toEqual({
       version: 3,
       mode: 'one-shot',
@@ -100,14 +125,29 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       prompt: 'P',
       parent: parentStub(),
       signal: new AbortController().signal,
-      toolFilter: { allow: ['read', 'grep', 'ghost-unknown-tool'], deny: ['queryTask'] },
+      toolFilter: {
+        allow: ['read', 'grep', 'ghost-unknown-tool'],
+        deny: ['queryTask'],
+      },
     })
-    const [request] = startInProcessRun.mock.calls[0] as [Record<string, unknown>]
-    expect(request.toolFilter).toEqual({ allow: ['read', 'grep', 'ghost-unknown-tool'], deny: ['queryTask'] })
+    const [request] = startInProcessRun.mock.calls[0] as [
+      Record<string, unknown>,
+    ]
+    expect(request.toolFilter).toEqual({
+      allow: ['read', 'grep', 'ghost-unknown-tool'],
+      deny: ['queryTask'],
+    })
     startInProcessRun.mockResolvedValueOnce(runStub())
-    await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: {} })
+    await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: {},
+    })
     const [bare] = startInProcessRun.mock.calls[1] as [Record<string, unknown>]
-    expect('toolFilter' in bare ? Object.keys(bare.toolFilter as object) : []).toEqual([])
+    expect(
+      'toolFilter' in bare ? Object.keys(bare.toolFilter as object) : [],
+    ).toEqual([])
   })
 
   it('agentOptions 缺席 = 请求不携带键（回退父会话继承——直传 undefined 会被上游视为显式覆盖）', async () => {
@@ -120,7 +160,9 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       toolFilter: { deny: [] },
       label: 'a/1',
     })
-    const [request] = startInProcessRun.mock.calls[0] as [Record<string, unknown>]
+    const [request] = startInProcessRun.mock.calls[0] as [
+      Record<string, unknown>,
+    ]
     expect('agentOptions' in request).toBe(false)
   })
 
@@ -134,11 +176,20 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       toolFilter: { deny: [] },
       persona: '你是质量门守卫：只认全绿证据。',
     })
-    const [request] = startInProcessRun.mock.calls[0] as [Record<string, unknown>]
+    const [request] = startInProcessRun.mock.calls[0] as [
+      Record<string, unknown>,
+    ]
     expect(request.persona).toBe('你是质量门守卫：只认全绿证据。')
     startInProcessRun.mockResolvedValueOnce(runStub())
-    await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
-    const [request2] = startInProcessRun.mock.calls[1] as [Record<string, unknown>]
+    await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
+    const [request2] = startInProcessRun.mock.calls[1] as [
+      Record<string, unknown>,
+    ]
     expect('persona' in request2).toBe(false)
   })
 
@@ -148,14 +199,25 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       stopReason: 'max-tokens',
       output: [
         { type: 'text', text: 'part one' },
-        { type: 'image', url: 'x' } as unknown as { type: 'text'; text: string },
+        { type: 'image', url: 'x' } as unknown as {
+          type: 'text'
+          text: string
+        },
         { type: 'text', text: 'part two' },
       ],
     })
     startInProcessRun.mockResolvedValueOnce(run)
-    const handle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    const handle = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
     const result = await handle.result
-    expect(result).toEqual({ stopReason: 'max-tokens', output: 'part one\npart two' })
+    expect(result).toEqual({
+      stopReason: 'max-tokens',
+      output: 'part one\npart two',
+    })
     await handle.dispose()
     expect(run.dispose).toHaveBeenCalledTimes(1)
   })
@@ -167,13 +229,22 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     // 同款报错原文）：abort 后转发直调 localAgent.cancel，抛错必须被缝内就地吞掉
     const run = runStub()
     ;(run as { localAgent?: unknown }).localAgent = {
-      session: { header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 } },
+      session: {
+        header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 },
+      },
       cancel: () => {
-        throw new Error(`agent "182ae054" cannot read inbox state: its projection registration is not active`)
+        throw new Error(
+          `agent "182ae054" cannot read inbox state: its projection registration is not active`,
+        )
       },
     }
     startInProcessRun.mockResolvedValueOnce(run)
-    await spawn({ prompt: 'P', parent: parentStub(), signal: upstream.signal, toolFilter: { deny: [] } })
+    await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: upstream.signal,
+      toolFilter: { deny: [] },
+    })
     expect(() => upstream.abort('refresh')).not.toThrow()
     // abort 已送达（cancel 被调用过且抛错被吞）——再 abort 幂等无操作
     expect(() => upstream.abort('refresh-again')).not.toThrow()
@@ -184,28 +255,49 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     const upstream = new AbortController()
     let driverSignal: AbortSignal | undefined
     const cancel = vi.fn()
-    let settle!: (r: { output: { type: 'text'; text: string }[]; stopReason: string }) => void
-    startInProcessRun.mockImplementationOnce(async (request: { signal: AbortSignal }) => {
-      driverSignal = request.signal
-      // 受控结算：result 挂起，测试在 abort 之后才 settle——映射在结算时读 cancelled（真时序）
-      const run = {
-        id: 'worker-session-7',
-        result: new Promise<{ output: { type: 'text'; text: string }[]; stopReason: string }>((resolve) => {
-          settle = resolve
-        }),
-        dispose: async () => {},
-        localAgent: { session: { header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 } }, cancel },
-      }
-      return run
+    let settle!: (r: {
+      output: { type: 'text'; text: string }[]
+      stopReason: string
+    }) => void
+    startInProcessRun.mockImplementationOnce(
+      async (request: { signal: AbortSignal }) => {
+        driverSignal = request.signal
+        // 受控结算：result 挂起，测试在 abort 之后才 settle——映射在结算时读 cancelled（真时序）
+        const run = {
+          id: 'worker-session-7',
+          result: new Promise<{
+            output: { type: 'text'; text: string }[]
+            stopReason: string
+          }>((resolve) => {
+            settle = resolve
+          }),
+          dispose: async () => {},
+          localAgent: {
+            session: {
+              header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 },
+            },
+            cancel,
+          },
+        }
+        return run
+      },
+    )
+    const handle = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: upstream.signal,
+      toolFilter: { deny: [] },
     })
-    const handle = await spawn({ prompt: 'P', parent: parentStub(), signal: upstream.signal, toolFilter: { deny: [] } })
     expect(driverSignal).toBeDefined()
     expect(driverSignal!.aborted).toBe(false)
     upstream.abort()
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(cancel).toHaveBeenCalledWith({ kind: 'parent' })
     expect(driverSignal!.aborted).toBe(false) // 中继信号永不 abort（驱动器监听器不再有炸点）
-    settle({ output: [{ type: 'text', text: 'worker final answer' }], stopReason: 'max-tokens' })
+    settle({
+      output: [{ type: 'text', text: 'worker final answer' }],
+      stopReason: 'max-tokens',
+    })
     expect((await handle.result).stopReason).toBe('aborted') // cancelled → 'aborted' 缝内投影
   })
 
@@ -222,12 +314,26 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
           type: 'turn/end',
           seq: 4,
           time: 4,
-          data: { turn: 1, reason: { kind: 'error', error: { code: 'RATE_LIMIT', message: 'provider 429 rate limit exceeded' } } },
+          data: {
+            turn: 1,
+            reason: {
+              kind: 'error',
+              error: {
+                code: 'RATE_LIMIT',
+                message: 'provider 429 rate limit exceeded',
+              },
+            },
+          },
         },
       ],
     })
     startInProcessRun.mockResolvedValueOnce(run)
-    const handle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    const handle = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
     const result = await handle.result
     expect(result.stopReason).toBe('error')
     expect(result.turnEndReason).toEqual({
@@ -239,12 +345,27 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
 
   it('bug d5c4a1fa（fail-soft）：会话事件面缺席 / 无 turn/end = 结果不携带 turnEndReason 键（行为零变化）', async () => {
     const spawn = createInProcessDriverSpawn()
-    startInProcessRun.mockResolvedValueOnce(runStub({ stopReason: 'completed' })) // session 无 snapshotEvents
-    const bare = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    startInProcessRun.mockResolvedValueOnce(
+      runStub({ stopReason: 'completed' }),
+    ) // session 无 snapshotEvents
+    const bare = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
     expect('turnEndReason' in (await bare.result)).toBe(false)
-    const noEnd = runStub({ stopReason: 'error', events: [{ type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } }] })
+    const noEnd = runStub({
+      stopReason: 'error',
+      events: [{ type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } }],
+    })
     startInProcessRun.mockResolvedValueOnce(noEnd)
-    const noEndHandle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    const noEndHandle = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
     expect('turnEndReason' in (await noEndHandle.result)).toBe(false)
   })
 
@@ -252,7 +373,12 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     const spawn = createInProcessDriverSpawn()
     startInProcessRun.mockRejectedValueOnce(new Error('agent factory rejected'))
     await expect(
-      spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } }),
+      spawn({
+        prompt: 'P',
+        parent: parentStub(),
+        signal: new AbortController().signal,
+        toolFilter: { deny: [] },
+      }),
     ).rejects.toThrow(/agent factory rejected/)
   })
 })
@@ -271,7 +397,9 @@ describe('cwd 钉定核销（1.14 判例修复——worker 会话未钉定 workt
       workspaceCwd: PIN.replaceAll('\\', '/'),
     })
     expect(handle.workerSessionId).toBe('worker-session-7')
-    const [request] = startInProcessRun.mock.calls.at(-1) as [Record<string, unknown>]
+    const [request] = startInProcessRun.mock.calls.at(-1) as [
+      Record<string, unknown>,
+    ]
     expect('workspaceCwd' in request).toBe(false) // 官方 SubagentStartRequest 无 cwd 覆盖位——不外泄
   })
 
@@ -292,7 +420,13 @@ describe('cwd 钉定核销（1.14 判例修复——worker 会话未钉定 workt
   it('parent 会话 cwd 不可读 → spawn 拒绝（不依赖 spawn 时点环境 cwd 的判据面）', async () => {
     const spawn = createInProcessDriverSpawn()
     await expect(
-      spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] }, workspaceCwd: PIN }),
+      spawn({
+        prompt: 'P',
+        parent: parentStub(),
+        signal: new AbortController().signal,
+        toolFilter: { deny: [] },
+        workspaceCwd: PIN,
+      }),
     ).rejects.toThrow(/\[spawn-cwd-pin\].*不可读/)
     expect(startInProcessRun).not.toHaveBeenCalled()
   })
@@ -300,13 +434,23 @@ describe('cwd 钉定核销（1.14 判例修复——worker 会话未钉定 workt
   it('workspaceCwd 缺席（工具壳径）= 不核销，行为零变化', async () => {
     const spawn = createInProcessDriverSpawn()
     startInProcessRun.mockResolvedValueOnce(runStub())
-    const handle = await spawn({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+    const handle = await spawn({
+      prompt: 'P',
+      parent: parentStub(),
+      signal: new AbortController().signal,
+      toolFilter: { deny: [] },
+    })
     expect(handle.workerSessionId).toBe('worker-session-7')
   })
 })
 
 describe('进程树守卫接线（改进 4——清理路径全部终态可达）', () => {
-  const requestOf = () => ({ prompt: 'P', parent: parentStub(), signal: new AbortController().signal, toolFilter: { deny: [] } })
+  const requestOf = () => ({
+    prompt: 'P',
+    parent: parentStub(),
+    signal: new AbortController().signal,
+    toolFilter: { deny: [] },
+  })
 
   it('result 终态（completed）→ reclaim 可达', async () => {
     const { reclaims, factory } = guardSpy()
@@ -321,7 +465,10 @@ describe('进程树守卫接线（改进 4——清理路径全部终态可达�
   it('result 异常拒绝（异常终止）→ reclaim 可达', async () => {
     const { reclaims, factory } = guardSpy()
     const spawn = createInProcessDriverSpawn({ treeGuard: factory })
-    startInProcessRun.mockResolvedValueOnce({ ...runStub(), result: Promise.reject(new Error('worker crashed')) })
+    startInProcessRun.mockResolvedValueOnce({
+      ...runStub(),
+      result: Promise.reject(new Error('worker crashed')),
+    })
     const handle = await spawn(requestOf())
     await expect(handle.result).rejects.toThrow(/worker crashed/)
     await flush()
@@ -351,7 +498,12 @@ describe('进程树守卫接线（改进 4——清理路径全部终态可达�
 })
 
 describe('subagent/catalog 目录事实（官方 establishCatalogChild 同式——父会话日志落点）', () => {
-  const requestOf = (parent: unknown) => ({ prompt: 'P', parent, signal: new AbortController().signal, toolFilter: { deny: [] } })
+  const requestOf = (parent: unknown) => ({
+    prompt: 'P',
+    parent,
+    signal: new AbortController().signal,
+    toolFilter: { deny: [] },
+  })
 
   it('spawn 发布后向父会话追加 one-shot catalog 事件（version 0 / childId / childCreatedAt / label）', async () => {
     const spawn = createInProcessDriverSpawn()
@@ -401,16 +553,23 @@ describe('subagent/catalog 目录事实（官方 establishCatalogChild 同式—
     const spawn = createInProcessDriverSpawn()
     const parent = parentStub()
     const run = runStub()
-    ;(run.localAgent as { session: { header: unknown } }).session = { header: {} }
+    ;(run.localAgent as { session: { header: unknown } }).session = {
+      header: {},
+    }
     startInProcessRun.mockResolvedValueOnce(run)
-    await expect(spawn(requestOf(parent))).rejects.toThrow(/\[spawn-catalog\].*childCreatedAt/)
+    await expect(spawn(requestOf(parent))).rejects.toThrow(
+      /\[spawn-catalog\].*childCreatedAt/,
+    )
     expect(parent.session.append).not.toHaveBeenCalled()
     expect(run.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('mode 不写死：catalog mode 取自 descriptor（与上游请求同源）——continuable + label 照追加', async () => {
     const parent = parentStub()
-    appendCatalogChild(parent, runStub({ id: 'worker-c' }), { mode: 'continuable', label: '可续聊任务' })
+    appendCatalogChild(parent, runStub({ id: 'worker-c' }), {
+      mode: 'continuable',
+      label: '可续聊任务',
+    })
     expect(parent.session.append).toHaveBeenCalledWith('subagent/catalog', {
       version: 0,
       childId: 'worker-c',
@@ -422,9 +581,9 @@ describe('subagent/catalog 目录事实（官方 establishCatalogChild 同式—
 
   it('continuable 缺 label = 拒绝追加（官方 KnownCatalogMode 不变式——该形状会拒还原）', () => {
     const parent = parentStub()
-    expect(() => appendCatalogChild(parent, runStub(), { mode: 'continuable' })).toThrow(
-      /\[spawn-catalog\].*continuable.*label/,
-    )
+    expect(() =>
+      appendCatalogChild(parent, runStub(), { mode: 'continuable' }),
+    ).toThrow(/\[spawn-catalog\].*continuable.*label/)
     expect(parent.session.append).not.toHaveBeenCalled()
   })
 })

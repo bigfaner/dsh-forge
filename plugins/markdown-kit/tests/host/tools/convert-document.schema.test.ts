@@ -5,8 +5,14 @@
 //      顶层 additionalProperties:false——输出全标量属性，无嵌套 object 节点）；
 //   ② parameters 过 assertObjectJsonSchema（format/images 不声明 enum——词表校验留在 execute 内）。
 import { describe, expect, it } from 'vitest'
-import { assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
-import { CONVERT_TOOL_NAME, createConvertDocumentTool } from '../../../host/tools/convert-document.js'
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from '@deepseek-ai/dsh-tools'
+import {
+  CONVERT_TOOL_NAME,
+  createConvertDocumentTool,
+} from '../../../host/tools/convert-document.js'
 
 function tool() {
   return createConvertDocumentTool()
@@ -26,18 +32,36 @@ describe('官方注册面契约：convert_document 的定义可被 ctx.tools.reg
       properties: Record<string, Record<string, unknown>>
       required: string[]
     }
-    expect(Object.keys(schema)).toEqual(['type', 'additionalProperties', 'properties', 'required'])
+    expect(Object.keys(schema)).toEqual([
+      'type',
+      'additionalProperties',
+      'properties',
+      'required',
+    ])
     expect(schema.type).toBe('object')
     expect(schema.additionalProperties).toBe(false)
-    expect(Object.keys(schema.properties).sort()).toEqual(['discardedImages', 'engine', 'extractedImages', 'ok', 'outRel', 'pages'])
-    expect(Object.values(schema.properties).every((p) => p.type !== 'object')).toBe(true)
+    expect(Object.keys(schema.properties).sort()).toEqual([
+      'discardedImages',
+      'engine',
+      'extractedImages',
+      'ok',
+      'outRel',
+      'pages',
+    ])
+    expect(
+      Object.values(schema.properties).every((p) => p.type !== 'object'),
+    ).toBe(true)
     expect(schema.required).toEqual(['ok', 'outRel', 'engine'])
   })
 
   it('parameters：四属性（docRel / outRel / images / format）均不声明 enum——词表校验留在 execute 内', () => {
     const params: unknown = tool().parameters
     assertObjectJsonSchema(params)
-    expect(Object.keys((params as { properties: Record<string, unknown> }).properties).sort()).toEqual(['docRel', 'format', 'images', 'outRel'])
+    expect(
+      Object.keys(
+        (params as { properties: Record<string, unknown> }).properties,
+      ).sort(),
+    ).toEqual(['docRel', 'format', 'images', 'outRel'])
     expect(JSON.stringify(params)).not.toContain('enum')
     expect(CONVERT_TOOL_NAME).toBe(tool().name)
   })

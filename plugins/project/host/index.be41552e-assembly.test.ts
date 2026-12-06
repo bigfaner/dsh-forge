@@ -9,11 +9,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { injectProjectSeam, PROJECT_SEAM_KEYS, type SeamCtxFace } from './assembly/seams.js'
+import {
+  injectProjectSeam,
+  PROJECT_SEAM_KEYS,
+  type SeamCtxFace,
+} from './assembly/seams.js'
 import projectPlugin from './index.js'
 
 /** cordis inject 门守卫代理 ctx（index.fix8-assembly.test.ts 同构——reflect 面直通） */
-function gateCtx(services: Record<string, unknown>): SeamCtxFace & Record<string, unknown> {
+function gateCtx(
+  services: Record<string, unknown>,
+): SeamCtxFace & Record<string, unknown> {
   const provided = new Map<string, unknown>()
   const target: Record<string, unknown> = { ...services, reflect: undefined }
   return new Proxy(target, {
@@ -31,7 +37,10 @@ function gateCtx(services: Record<string, unknown>): SeamCtxFace & Record<string
           get: (name: string) => provided.get(name),
         }
       }
-      if (typeof prop === 'string' && !(projectPlugin.inject as readonly string[]).includes(prop)) {
+      if (
+        typeof prop === 'string' &&
+        !(projectPlugin.inject as readonly string[]).includes(prop)
+      ) {
         return undefined
       }
       return Reflect.get(t, prop, receiver)
@@ -42,9 +51,15 @@ function gateCtx(services: Record<string, unknown>): SeamCtxFace & Record<string
 /** 真 git 仓 fixture（unborn HEAD 不可用——首提交） */
 function realGitRepo(parent: string, name: string): string {
   const root = join(parent, name)
-  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', root], { stdio: 'ignore' })
-  execFileSync('git', ['-C', root, 'config', 'user.email', 'test@test'], { stdio: 'ignore' })
-  execFileSync('git', ['-C', root, 'config', 'user.name', 'test'], { stdio: 'ignore' })
+  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', root], {
+    stdio: 'ignore',
+  })
+  execFileSync('git', ['-C', root, 'config', 'user.email', 'test@test'], {
+    stdio: 'ignore',
+  })
+  execFileSync('git', ['-C', root, 'config', 'user.name', 'test'], {
+    stdio: 'ignore',
+  })
   writeFileSync(join(root, 'README.md'), 'fixture\n', 'utf8')
   execFileSync('git', ['-C', root, 'add', '.'], { stdio: 'ignore' })
   execFileSync('git', ['-C', root, 'commit', '-m', 'init'], { stdio: 'ignore' })
@@ -61,34 +76,62 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
     }
   })
 
-  it('worktree cwd 与主检出 cwd 经缝归拢到主项目行，isGit=true', { timeout: 60_000 }, async () => {
-    process.env.DSH_HOME = home
-    const repo = realGitRepo(home, 'repo-main')
-    const wt = join(home, 'repo-wt')
-    execFileSync('git', ['-C', repo, 'worktree', 'add', '-b', 'wt-branch', wt, 'main'], { stdio: 'ignore' })
-    const ctx = gateCtx({
-      workspaceRegistry: {
-        list: async () => [],
-        get: async () => undefined,
-        create: async (path: string) => ({ id: 'ws-1', path, title: path }),
-        delete: async () => {},
-        resolveByPath: async () => undefined,
-      },
-    })
-    const dispose = projectPlugin(ctx, {})
-    try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => {
-        throw new Error('forge.projects seam missing')
+  it(
+    'worktree cwd 与主检出 cwd 经缝归拢到主项目行，isGit=true',
+    { timeout: 60_000 },
+    async () => {
+      process.env.DSH_HOME = home
+      const repo = realGitRepo(home, 'repo-main')
+      const wt = join(home, 'repo-wt')
+      execFileSync(
+        'git',
+        ['-C', repo, 'worktree', 'add', '-b', 'wt-branch', wt, 'main'],
+        { stdio: 'ignore' },
+      )
+      const ctx = gateCtx({
+        workspaceRegistry: {
+          list: async () => [],
+          get: async () => undefined,
+          create: async (path: string) => ({ id: 'ws-1', path, title: path }),
+          delete: async () => {},
+          resolveByPath: async () => undefined,
+        },
       })
-      const registered = await projects.registerProject({ workspaceDir: repo, name: 'repo-main', forgeDir: join(repo, '.forge', 'docs') })
-      const resolution = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projectResolution, () => {
-        throw new Error('forge.projectResolution seam missing')
-      })
-      await expect(resolution.resolveProject(wt)).resolves.toMatchObject({ projectId: registered.projectId, isGit: true })
-      await expect(resolution.resolveProject(repo)).resolves.toMatchObject({ projectId: registered.projectId, isGit: true })
-    } finally {
-      dispose()
-      execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' })
-    }
-  })
+      const dispose = projectPlugin(ctx, {})
+      try {
+        const projects = injectProjectSeam(
+          ctx,
+          PROJECT_SEAM_KEYS.projects,
+          () => {
+            throw new Error('forge.projects seam missing')
+          },
+        )
+        const registered = await projects.registerProject({
+          workspaceDir: repo,
+          name: 'repo-main',
+          forgeDir: join(repo, '.forge', 'docs'),
+        })
+        const resolution = injectProjectSeam(
+          ctx,
+          PROJECT_SEAM_KEYS.projectResolution,
+          () => {
+            throw new Error('forge.projectResolution seam missing')
+          },
+        )
+        await expect(resolution.resolveProject(wt)).resolves.toMatchObject({
+          projectId: registered.projectId,
+          isGit: true,
+        })
+        await expect(resolution.resolveProject(repo)).resolves.toMatchObject({
+          projectId: registered.projectId,
+          isGit: true,
+        })
+      } finally {
+        dispose()
+        execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], {
+          stdio: 'ignore',
+        })
+      }
+    },
+  )
 })

@@ -38,13 +38,17 @@ export function attachmentErrorText(
   limits?: ImageAttachmentLimits,
 ): string {
   switch (reason) {
-    case 'MODEL_DOES_NOT_SUPPORT_IMAGES': return t('image.modelUnsupported')
+    case 'MODEL_DOES_NOT_SUPPORT_IMAGES':
+      return t('image.modelUnsupported')
     // A prompt cited a file the Host has no staged upload for (expired
     // process, foreign id): solvable by re-adding the file.
-    case 'FILE_NOT_STAGED': return t('file.notStaged')
-    case 'IMAGE_TOO_MANY_PIXELS': return t('image.tooManyPixels')
+    case 'FILE_NOT_STAGED':
+      return t('file.notStaged')
+    case 'IMAGE_TOO_MANY_PIXELS':
+      return t('image.tooManyPixels')
     case 'IMAGE_DIMENSION_TOO_LARGE':
-      if (limits !== undefined) return t('image.dimensionTooLarge', { size: limits.maxImageDimension })
+      if (limits !== undefined)
+        return t('image.dimensionTooLarge', { size: limits.maxImageDimension })
       break
     // Undecodable bytes or a declared type its bytes contradict: solvable by
     // replacing or re-exporting the file, so it reads as a format problem.
@@ -52,15 +56,23 @@ export function attachmentErrorText(
     case 'IMAGE_TYPE_MISMATCH':
       return t('image.unsupportedType')
     case 'TOO_MANY_IMAGES':
-      if (limits !== undefined) return t('image.tooMany', { count: limits.maxImagesPerMessage })
+      if (limits !== undefined)
+        return t('image.tooMany', { count: limits.maxImagesPerMessage })
       break
     case 'IMAGE_TOO_LARGE':
-      if (limits !== undefined) return t('image.fileTooLarge', { size: imageSizeText(limits.maxImageBytes) })
+      if (limits !== undefined)
+        return t('image.fileTooLarge', {
+          size: imageSizeText(limits.maxImageBytes),
+        })
       break
     case 'IMAGES_TOO_LARGE':
-      if (limits !== undefined) return t('image.totalTooLarge', { size: imageSizeText(limits.maxMessageImageBytes) })
+      if (limits !== undefined)
+        return t('image.totalTooLarge', {
+          size: imageSizeText(limits.maxMessageImageBytes),
+        })
       break
-    default: break
+    default:
+      break
   }
   return t('image.sendFailed', { reason })
 }

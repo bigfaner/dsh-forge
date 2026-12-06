@@ -9,7 +9,10 @@ import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
 import { createForgeRpcClient } from '../../rpc.js'
 
 /** 隐藏集（界面层展示规则——forge_dirs 工具照常返回这些键，界面不列示） */
-const HIDDEN_DIR_KEYS: ReadonlySet<string> = new Set(['forge.home', 'project.tmp_dir'])
+const HIDDEN_DIR_KEYS: ReadonlySet<string> = new Set([
+  'forge.home',
+  'project.tmp_dir',
+])
 
 /** 行标签表（显示键白名单 + 标签——表外键 = 隐藏；zh——ov-head 展开路径详情呈现面） */
 const DIR_FACTS_ROW_LABELS: Record<string, string> = {
@@ -46,7 +49,9 @@ export function preloadDirFactsClientFactory(): DirFactsRpcFace {
  * 保 host 下发序）→ {label, value}；行缺席/解析失败（dir null）= 「—」。值恒为 host
  * 下发原样字符串——本函数零路径拼接；rows undefined = 零行（键清单来自服务，无键可占位）。
  */
-export function dirHeadRows(rows: readonly DirFactRow[] | undefined): readonly { readonly label: string; readonly value: string }[] {
+export function dirHeadRows(
+  rows: readonly DirFactRow[] | undefined,
+): readonly { readonly label: string; readonly value: string }[] {
   return (rows ?? [])
     .filter((row) => isDisplayedDirKey(row.dirKey))
     .map((row) => ({
@@ -61,7 +66,10 @@ export function dirHeadRows(rows: readonly DirFactRow[] | undefined): readonly {
  * @param projectId - 当前项目（'' = 无锚不装载）
  * @param makeClient - forge:dirs client 构造器（缺省 Typert 真身；注入 = 测试面）
  */
-export function useDirFactRows(projectId: string, makeClient: DirFactsClientFactory = preloadDirFactsClientFactory): readonly DirFactRow[] | undefined {
+export function useDirFactRows(
+  projectId: string,
+  makeClient: DirFactsClientFactory = preloadDirFactsClientFactory,
+): readonly DirFactRow[] | undefined {
   const [rows, setRows] = useState<readonly DirFactRow[] | undefined>(undefined)
   const seqRef = useRef(0)
   useEffect(() => {

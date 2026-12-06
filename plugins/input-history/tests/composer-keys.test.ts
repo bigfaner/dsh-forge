@@ -16,7 +16,10 @@ import {
 
 /** 可编辑 target（官方 ComposerContentEditable 消费切片——contenteditable + lexical 标记） */
 function editableTarget(): unknown {
-  return { closest: (s: string) => (s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined) }
+  return {
+    closest: (s: string) =>
+      s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined,
+  }
 }
 
 function plainTarget(): unknown {
@@ -39,9 +42,15 @@ describe('officialMenuOpenOf（官方服务面菜单开合判定）', () => {
   it('解析器/inputTriggers/launcher 任一缺席或形状漂移 = undefined（调用方降级 DOM）', () => {
     expect(officialMenuOpenOf(undefined, 's1')).toBeUndefined()
     expect(officialMenuOpenOf({}, 's1')).toBeUndefined()
-    expect(officialMenuOpenOf({ inputTriggers: 'not-a-function' }, 's1')).toBeUndefined()
-    expect(officialMenuOpenOf({ inputTriggers: () => ({}) }, 's1')).toBeUndefined()
-    expect(officialMenuOpenOf({ inputTriggers: () => ({ launcher: {} }) }, 's1')).toBeUndefined()
+    expect(
+      officialMenuOpenOf({ inputTriggers: 'not-a-function' }, 's1'),
+    ).toBeUndefined()
+    expect(
+      officialMenuOpenOf({ inputTriggers: () => ({}) }, 's1'),
+    ).toBeUndefined()
+    expect(
+      officialMenuOpenOf({ inputTriggers: () => ({ launcher: {} }) }, 's1'),
+    ).toBeUndefined()
   })
 
   it('调用异常 = undefined（fail-soft）', () => {
@@ -60,7 +69,10 @@ describe('officialMenuOpenOf（官方服务面菜单开合判定）', () => {
 
 describe('domMenuPopupOpen（DOM 弹层降级判定）', () => {
   function docWithOptions(count: number): ForgeComposerMenuDocument {
-    return { querySelectorAll: (selectors: string) => (selectors.includes('[role="option"]') ? { length: count } : undefined) }
+    return {
+      querySelectorAll: (selectors: string) =>
+        selectors.includes('[role="option"]') ? { length: count } : undefined,
+    }
   }
 
   it('listbox 容器内有 option 行 = 菜单弹层开', () => {
@@ -87,7 +99,13 @@ describe('composerMenuGuardOf（守卫组装：官方优先 → DOM 降级）', 
       reflect: {
         get: (name: string) =>
           name === 'conversation'
-            ? { input: { inputTriggers: () => ({ launcher: { getSnapshot: () => null } }) } }
+            ? {
+                input: {
+                  inputTriggers: () => ({
+                    launcher: { getSnapshot: () => null },
+                  }),
+                },
+              }
             : undefined,
       },
     }
@@ -95,14 +113,18 @@ describe('composerMenuGuardOf（守卫组装：官方优先 → DOM 降级）', 
   })
 
   it('官方面缺席 = DOM 弹层降级；两径皆不可得 = false', () => {
-    const doc: ForgeComposerMenuDocument = { querySelectorAll: () => ({ length: 2 }) }
+    const doc: ForgeComposerMenuDocument = {
+      querySelectorAll: () => ({ length: 2 }),
+    }
     expect(composerMenuGuardOf({}, doc)('s1')).toBe(true)
     expect(composerMenuGuardOf({}, undefined)('s1')).toBe(false)
   })
 })
 
 describe('createComposerDomKeySource（DOM 方向键源）', () => {
-  function fakeDoc(): ForgeComposerEventTarget & { dispatch(key: string, target: unknown): { prevented: boolean } } {
+  function fakeDoc(): ForgeComposerEventTarget & {
+    dispatch(key: string, target: unknown): { prevented: boolean }
+  } {
     let listener: ((event: ForgeComposerDomKeyEvent) => void) | undefined
     const target: ForgeComposerEventTarget = {
       addEventListener: (_type, l) => {
@@ -161,8 +183,16 @@ describe('createComposerDomKeySource（DOM 方向键源）', () => {
   })
 
   it('文档缺席/订阅面漂移 = undefined（调用方 fail-soft 跳过）', () => {
-    expect(createComposerDomKeySource(undefined, () => false, vi.fn())).toBeUndefined()
-    expect(createComposerDomKeySource({} as ForgeComposerEventTarget, () => false, vi.fn())).toBeUndefined()
+    expect(
+      createComposerDomKeySource(undefined, () => false, vi.fn()),
+    ).toBeUndefined()
+    expect(
+      createComposerDomKeySource(
+        {} as ForgeComposerEventTarget,
+        () => false,
+        vi.fn(),
+      ),
+    ).toBeUndefined()
   })
 })
 
@@ -186,14 +216,26 @@ describe('isComposerEditableTarget / caretOffsetInEditor', () => {
   it('bug: 草稿首部空行后首个非空行行首 ≠ 文档起点（段落间隙计 \\n，偏移非 0 不触发翻阅）', () => {
     // 草稿 "\n\nfoo"：root > [空p, 空p, p("foo")]，光标在 "foo" 文本节点开头
     const foo = { nodeType: 3, textContent: 'foo' }
-    const root = { childNodes: [{ childNodes: [] }, { childNodes: [] }, { childNodes: [foo] }] }
+    const root = {
+      childNodes: [
+        { childNodes: [] },
+        { childNodes: [] },
+        { childNodes: [foo] },
+      ],
+    }
     expect(caretOffsetInEditor(root, foo, 0)).toBe(2) // 两处段落间隙各计 1
   })
 
   it('bug: 光标在首部之后的空行段内 ≠ 文档起点（首行行首仍 = 起点，翻阅门保留）', () => {
     // 草稿 "\n\nb"：root > [空p, 空p, p("b")]，光标锚在第二个空段（元素锚，行首）
     const secondEmpty = { childNodes: [] }
-    const root = { childNodes: [{ childNodes: [] }, secondEmpty, { childNodes: [{ nodeType: 3, textContent: 'b' }] }] }
+    const root = {
+      childNodes: [
+        { childNodes: [] },
+        secondEmpty,
+        { childNodes: [{ nodeType: 3, textContent: 'b' }] },
+      ],
+    }
     expect(caretOffsetInEditor(root, secondEmpty, 0)).toBe(1)
     // 对照：首个空段行首 = 文档起点 0（readline 语义：首行行首 ↑ 触发翻阅）
     expect(caretOffsetInEditor(root, root.childNodes![0], 0)).toBe(0)

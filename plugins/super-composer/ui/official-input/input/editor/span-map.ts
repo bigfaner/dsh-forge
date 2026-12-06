@@ -35,16 +35,27 @@ interface ResolvedPoint {
  * @param offset - detect offset in [0, detectLength].
  * @returns the point, or null when the offset is out of bounds.
  */
-function resolvePoint(layout: ComposerLayout, offset: number): ResolvedPoint | null {
+function resolvePoint(
+  layout: ComposerLayout,
+  offset: number,
+): ResolvedPoint | null {
   if (offset < 0 || offset > layout.detectLength) return null
   for (const segment of layout.segments) {
     if (offset >= segment.detectStart + segment.detectLength) continue
     if (segment.kind === 'text' && segment.node !== null) {
-      return { key: segment.node.getKey(), offset: offset - segment.detectStart, type: 'text' }
+      return {
+        key: segment.node.getKey(),
+        offset: offset - segment.detectStart,
+        type: 'text',
+      }
     }
     if (segment.kind === 'gap' && segment.gapBetween !== undefined) {
       const before = segment.gapBetween.before
-      return { key: before, offset: layout.children.get(before)?.length ?? 0, type: 'element' }
+      return {
+        key: before,
+        offset: layout.children.get(before)?.length ?? 0,
+        type: 'element',
+      }
     }
     // Atomic leaf (chip / linebreak): the element point on its leading side.
     /* v8 ignore next -- non-gap segments always carry their node. */
@@ -52,13 +63,22 @@ function resolvePoint(layout: ComposerLayout, offset: number): ResolvedPoint | n
     const element = segment.node.getParent()
     /* v8 ignore next -- a walked leaf always has a parent element. */
     if (element === null) return null
-    return { key: element.getKey(), offset: segment.node.getIndexWithinParent(), type: 'element' }
+    return {
+      key: element.getKey(),
+      offset: segment.node.getIndexWithinParent(),
+      type: 'element',
+    }
   }
   // offset === detectLength: the end of the last block (or the empty root).
   const blocks = $getRoot().getChildren()
   const last = blocks[blocks.length - 1]
-  if (last === undefined) return { key: $getRoot().getKey(), offset: 0, type: 'element' }
-  return { key: last.getKey(), offset: layout.children.get(last.getKey())?.length ?? 0, type: 'element' }
+  if (last === undefined)
+    return { key: $getRoot().getKey(), offset: 0, type: 'element' }
+  return {
+    key: last.getKey(),
+    offset: layout.children.get(last.getKey())?.length ?? 0,
+    type: 'element',
+  }
 }
 
 /**
@@ -67,8 +87,12 @@ function resolvePoint(layout: ComposerLayout, offset: number): ResolvedPoint | n
  * @param span - detect span.
  * @returns the applied selection, or null when either endpoint fails to map.
  */
-function selectSpan(layout: ComposerLayout, span: DetectSpan): RangeSelection | null {
-  if (span.start < 0 || span.start > span.end || span.end > layout.detectLength) return null
+function selectSpan(
+  layout: ComposerLayout,
+  span: DetectSpan,
+): RangeSelection | null {
+  if (span.start < 0 || span.start > span.end || span.end > layout.detectLength)
+    return null
   const anchor = resolvePoint(layout, span.start)
   const focus = resolvePoint(layout, span.end)
   /* v8 ignore next -- bounds were checked above; resolvePoint only fails out of bounds. */
@@ -97,7 +121,10 @@ export function $selectDetectSpan(span: DetectSpan): boolean {
  * @param text - replacement text.
  * @returns whether the span mapped and the edit applied.
  */
-export function $replaceDetectSpanWithText(span: DetectSpan, text: string): boolean {
+export function $replaceDetectSpanWithText(
+  span: DetectSpan,
+  text: string,
+): boolean {
   const selection = selectSpan($composerLayout(), span)
   if (selection === null) return false
   if (text === '' && !selection.isCollapsed()) selection.removeText()
@@ -112,7 +139,10 @@ export function $replaceDetectSpanWithText(span: DetectSpan, text: string): bool
  * @param nodes - replacement nodes in order.
  * @returns whether the span mapped and the edit applied.
  */
-export function $replaceDetectSpanWithNodes(span: DetectSpan, nodes: readonly LexicalNode[]): boolean {
+export function $replaceDetectSpanWithNodes(
+  span: DetectSpan,
+  nodes: readonly LexicalNode[],
+): boolean {
   const selection = selectSpan($composerLayout(), span)
   if (selection === null) return false
   selection.insertNodes([...nodes])

@@ -10,18 +10,38 @@
 //   = 逐行 `sha256:<rel>:<file-hash>`（按相对路径字典序）后整体 sha256。
 // 外部依赖经 deps 参数对象注入（fs / createHash），积木函数体内零 process.* 直取；
 // up/down/status 状态机与其它积木函数按 architecture.md 后续块逐步落位于本文件。
-import { execFile as nodeExecFile, spawn as nodeSpawn, spawnSync as nodeSpawnSync } from 'node:child_process'
+import {
+  execFile as nodeExecFile,
+  spawn as nodeSpawn,
+  spawnSync as nodeSpawnSync,
+} from 'node:child_process'
 import { createHash as nodeCreateHash } from 'node:crypto'
 import * as nodeFs from 'node:fs'
 import { homedir as nodeHomedir } from 'node:os'
 import * as nodeNet from 'node:net'
 import { createRequire } from 'node:module'
-import { basename, delimiter, dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
+import {
+  basename,
+  delimiter,
+  dirname,
+  join,
+  relative,
+  resolve as resolvePath,
+  sep,
+} from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assembleRelease as assembleReleaseReal, discoverPackages } from './package-release.mjs'
+import {
+  assembleRelease as assembleReleaseReal,
+  discoverPackages,
+} from './package-release.mjs'
 
 /** 壳进程可执行名集合（fix-7——启动链中的包装壳只穿透不匹配，其子代继续探查） */
-const SHELL_PROC_TOKENS = new Set(['cmd.exe', 'conhost.exe', 'powershell.exe', 'pwsh.exe'])
+const SHELL_PROC_TOKENS = new Set([
+  'cmd.exe',
+  'conhost.exe',
+  'powershell.exe',
+  'pwsh.exe',
+])
 
 /** 进程行壳判定键：优先枚举名，缺席时自命令行首 token 取 basename
  * @param {{ name: string, commandLine: string }} proc 进程快照行
@@ -29,7 +49,9 @@ const SHELL_PROC_TOKENS = new Set(['cmd.exe', 'conhost.exe', 'powershell.exe', '
  */
 function shellTokenOf(proc) {
   if (proc.name !== '') return basename(proc.name).toLowerCase()
-  const m = proc.commandLine.startsWith('"') ? /^"([^"]+)"/.exec(proc.commandLine) : /^(\S+)/.exec(proc.commandLine)
+  const m = proc.commandLine.startsWith('"')
+    ? /^"([^"]+)"/.exec(proc.commandLine)
+    : /^(\S+)/.exec(proc.commandLine)
   return basename(m?.[1] ?? '').toLowerCase()
 }
 
@@ -44,7 +66,12 @@ function shellTokenOf(proc) {
 function childProcessesWin32(spawnSync, pid) {
   const res = spawnSync(
     'powershell',
-    ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)}" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`],
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)}" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`,
+    ],
     { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
   )
   if (res.status !== 0) return []
@@ -52,8 +79,17 @@ function childProcessesWin32(spawnSync, pid) {
     const parsed = /** @type {any} */ (JSON.parse(String(res.stdout ?? '[]')))
     const rows = Array.isArray(parsed) ? parsed : [parsed]
     return rows
-      .filter((r) => r !== null && typeof r === 'object' && Number.isFinite(Number(r.ProcessId)))
-      .map((r) => ({ pid: Number(r.ProcessId), name: String(r.Name ?? ''), commandLine: String(r.CommandLine ?? '') }))
+      .filter(
+        (r) =>
+          r !== null &&
+          typeof r === 'object' &&
+          Number.isFinite(Number(r.ProcessId)),
+      )
+      .map((r) => ({
+        pid: Number(r.ProcessId),
+        name: String(r.Name ?? ''),
+        commandLine: String(r.CommandLine ?? ''),
+      }))
   } catch {
     return []
   }
@@ -68,15 +104,27 @@ function childProcessesWin32(spawnSync, pid) {
  * @returns {{ pid: number, name: string, commandLine: string }[]}
  */
 function childProcessesPosix(spawnSync, pid) {
-  const res = spawnSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+  const res = spawnSync('ps', ['-o', 'pid=', '--ppid', String(pid)], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 30_000,
+  })
   if (res.status !== 0) return []
   const pids = String(res.stdout ?? '')
     .split(/\s+/)
     .map(Number)
     .filter((n) => Number.isFinite(n) && n > 0)
   return pids.map((childPid) => {
-    const cmd = spawnSync('ps', ['-p', String(childPid), '-o', 'command='], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
-    return { pid: childPid, name: '', commandLine: cmd.status === 0 ? String(cmd.stdout ?? '').trim() : '' }
+    const cmd = spawnSync('ps', ['-p', String(childPid), '-o', 'command='], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30_000,
+    })
+    return {
+      pid: childPid,
+      name: '',
+      commandLine: cmd.status === 0 ? String(cmd.stdout ?? '').trim() : '',
+    }
   })
 }
 
@@ -109,7 +157,9 @@ function childProcessesPosix(spawnSync, pid) {
  */
 function listFilesRelPosix(fs, baseDir, rel = '') {
   const out = []
-  for (const name of fs.readdirSync(join(baseDir, rel), { withFileTypes: true })) {
+  for (const name of fs.readdirSync(join(baseDir, rel), {
+    withFileTypes: true,
+  })) {
     const child = rel === '' ? name.name : `${rel}/${name.name}`
     if (name.isDirectory()) out.push(...listFilesRelPosix(fs, baseDir, child))
     else out.push(child)
@@ -135,7 +185,9 @@ function posixRel(baseDir, absPath) {
  */
 function collectPackageFileHashes(deps, pkgDir) {
   const { fs, createHash } = deps
-  const manifest = JSON.parse(fs.readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+  const manifest = JSON.parse(
+    fs.readFileSync(join(pkgDir, 'package.json'), 'utf8'),
+  )
   const entries = []
   const distDir = join(pkgDir, 'dist')
   for (const rel of listFilesRelPosix(fs, distDir)) {
@@ -148,7 +200,10 @@ function collectPackageFileHashes(deps, pkgDir) {
     entries.push({ rel, abs: join(pkgDir, patchRel) })
   }
   return entries
-    .map(({ rel, abs }) => ({ rel, hash: createHash('sha256').update(fs.readFileSync(abs)).digest('hex') }))
+    .map(({ rel, abs }) => ({
+      rel,
+      hash: createHash('sha256').update(fs.readFileSync(abs)).digest('hex'),
+    }))
     .sort((a, b) => (a.rel < b.rel ? -1 : 1))
 }
 
@@ -162,7 +217,9 @@ function collectPackageFileHashes(deps, pkgDir) {
  */
 export function packageContentHash(deps, pkgDir) {
   const { createHash } = deps
-  const lines = collectPackageFileHashes(deps, pkgDir).map(({ rel, hash }) => `sha256:${rel}:${hash}`)
+  const lines = collectPackageFileHashes(deps, pkgDir).map(
+    ({ rel, hash }) => `sha256:${rel}:${hash}`,
+  )
   return createHash('sha256').update(lines.join('\n')).digest('hex')
 }
 
@@ -179,13 +236,22 @@ export function computeContentHash(deps, repoRoot) {
   const packages = []
   const lines = []
   for (const pkg of discoverPackages(repoRoot)) {
-    packages.push({ name: pkg.name, dir: pkg.sourceDir, hash: packageContentHash(deps, pkg.sourceDir) })
+    packages.push({
+      name: pkg.name,
+      dir: pkg.sourceDir,
+      hash: packageContentHash(deps, pkg.sourceDir),
+    })
     for (const { rel, hash } of collectPackageFileHashes(deps, pkg.sourceDir)) {
-      lines.push(`sha256:${posixRel(repoRoot, join(pkg.sourceDir, rel))}:${hash}`)
+      lines.push(
+        `sha256:${posixRel(repoRoot, join(pkg.sourceDir, rel))}:${hash}`,
+      )
     }
   }
   lines.sort()
-  return { hash: createHash('sha256').update(lines.join('\n')).digest('hex'), packages }
+  return {
+    hash: createHash('sha256').update(lines.join('\n')).digest('hex'),
+    packages,
+  }
 }
 
 /**
@@ -231,7 +297,9 @@ export function resolveSourceHome(deps) {
  */
 function pathDirs(env, platform) {
   return typeof env.PATH === 'string'
-    ? env.PATH.split(platform === 'win32' ? ';' : delimiter).filter((dir) => dir !== '')
+    ? env.PATH.split(platform === 'win32' ? ';' : delimiter).filter(
+        (dir) => dir !== '',
+      )
     : []
 }
 
@@ -244,7 +312,10 @@ function findOnPath(deps, name) {
   const { fs, env, platform } = deps
   const exts =
     platform === 'win32'
-      ? (typeof env.PATHEXT === 'string' && env.PATHEXT !== '' ? env.PATHEXT : '.COM;.EXE;.BAT;.CMD').split(';')
+      ? (typeof env.PATHEXT === 'string' && env.PATHEXT !== ''
+          ? env.PATHEXT
+          : '.COM;.EXE;.BAT;.CMD'
+        ).split(';')
       : ['']
   for (const dir of pathDirs(env, platform)) {
     for (const ext of exts) {
@@ -267,7 +338,9 @@ export function resolveDshBin(deps) {
   if (typeof override === 'string' && override !== '') return override
   const hit = findOnPath(deps, 'dsh')
   if (hit === null) {
-    throw new Error(`PATH 上未找到 dsh 可执行（platform=${deps.platform}）——可用 TEST_HOST_DSH_BIN 显式指定`)
+    throw new Error(
+      `PATH 上未找到 dsh 可执行（platform=${deps.platform}）——可用 TEST_HOST_DSH_BIN 显式指定`,
+    )
   }
   return hit
 }
@@ -289,7 +362,10 @@ const realDeps = {
       return false
     }
   },
-  childProcesses: (pid) => (process.platform === 'win32' ? childProcessesWin32(nodeSpawnSync, pid) : childProcessesPosix(nodeSpawnSync, pid)),
+  childProcesses: (pid) =>
+    process.platform === 'win32'
+      ? childProcessesWin32(nodeSpawnSync, pid)
+      : childProcessesPosix(nodeSpawnSync, pid),
   pid: process.pid,
   platform: process.platform,
   homedir: nodeHomedir,
@@ -320,7 +396,8 @@ const SIX_PKGS = [
 const BARE_BUNDLES = SIX_PKGS.slice(1)
 
 /** boot stdout 中宿主上线行（dsh web URL + token）匹配形状 */
-export const BOOT_URL_LINE = /dsh web: (https?:\/\/127\.0\.0\.1:(\d+)\/\?token=([A-Za-z0-9._~-]+))/gu
+export const BOOT_URL_LINE =
+  /dsh web: (https?:\/\/127\.0\.0\.1:(\d+)\/\?token=([A-Za-z0-9._~-]+))/gu
 
 /**
  * CLI 子进程环境消毒：剥离宿主会话可能携带的 dsh profile 定向覆盖与解析面泄漏变量
@@ -363,19 +440,40 @@ async function runCliProc(deps, bin, args, dshHome, extraEnv = {}, cwd) {
   // windows-hide-console 预载（本仓与官方 desktop 同形）替换 execFile 后不透传
   // util.promisify.custom，promisify 结果退化为裸 stdout 字符串，{ stdout, stderr } 解构得 undefined。
   return new Promise((resolveRun) => {
-    deps.execFile(bin, [...args], { env, cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, shell: deps.platform === 'win32' }, (err, stdout, stderr) => { // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
-      const text = /** @type {(value: unknown) => string} */ (value) => (typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value))
-      if (err === null || err === undefined) {
-        resolveRun({ code: 0, stdout: text(stdout), stderr: text(stderr) })
-        return
-      }
-      const e = /** @type {{ code?: unknown, stdout?: unknown, stderr?: unknown, message?: unknown }} */ (err)
-      resolveRun({
-        code: typeof e?.code === 'number' ? e.code : 1,
-        stdout: text(e?.stdout ?? stdout),
-        stderr: text(e?.stderr ?? stderr) || text(e?.message) || String(err),
-      })
-    })
+    deps.execFile(
+      bin,
+      [...args],
+      {
+        env,
+        cwd,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 16 * 1024 * 1024,
+        shell: deps.platform === 'win32',
+      },
+      (err, stdout, stderr) => {
+        // shell-spawn-exempt: Windows 上 dsh/pnpm 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
+        const text = /** @type {(value: unknown) => string} */ (value) =>
+          typeof value === 'string'
+            ? value
+            : value === undefined || value === null
+              ? ''
+              : String(value)
+        if (err === null || err === undefined) {
+          resolveRun({ code: 0, stdout: text(stdout), stderr: text(stderr) })
+          return
+        }
+        const e =
+          /** @type {{ code?: unknown, stdout?: unknown, stderr?: unknown, message?: unknown }} */ (
+            err
+          )
+        resolveRun({
+          code: typeof e?.code === 'number' ? e.code : 1,
+          stdout: text(e?.stdout ?? stdout),
+          stderr: text(e?.stderr ?? stderr) || text(e?.message) || String(err),
+        })
+      },
+    )
   })
 }
 
@@ -406,14 +504,18 @@ export async function runDsh(deps, bin, args, dshHome, extraEnv = {}) {
 export function forgeInstallSource(deps, env) {
   if (env.npmSourceDir !== undefined && env.npmSourceDir !== '') {
     if (!deps.fs.existsSync(join(env.npmSourceDir, 'package.json'))) {
-      throw new Error(`npm 通道闭包物化安装源 forge 目录缺席（${env.npmSourceDir}）——FORGE_COMBO_NPM_SOURCE_DIR 形漂移 fail-loud（bug 8c4b8e35）`)
+      throw new Error(
+        `npm 通道闭包物化安装源 forge 目录缺席（${env.npmSourceDir}）——FORGE_COMBO_NPM_SOURCE_DIR 形漂移 fail-loud（bug 8c4b8e35）`,
+      )
     }
     return env.npmSourceDir
   }
   if (env.releaseTree !== undefined && env.releaseTree !== '') {
     const releaseForge = join(env.releaseTree, 'forge')
     if (!deps.fs.existsSync(join(releaseForge, 'package.json'))) {
-      throw new Error(`发布树 forge 目录缺席（${releaseForge}）——FORGE_COMBO_RELEASE_TREE 形漂移 fail-loud（fix-24）`)
+      throw new Error(
+        `发布树 forge 目录缺席（${releaseForge}）——FORGE_COMBO_RELEASE_TREE 形漂移 fail-loud（fix-24）`,
+      )
     }
     return releaseForge
   }
@@ -433,7 +535,10 @@ function installedPkgDirOf(nodeModules, pkg) {
  * @param {string} dir 包目录
  */
 function readVersionOf(fs, dir) {
-  return JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).version ?? '(缺)'
+  return (
+    JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).version ??
+    '(缺)'
+  )
 }
 
 /**
@@ -449,7 +554,10 @@ export function versionPairs(deps, nodeModules, pkgs) {
   return (pkgs ?? SIX_PKGS).map((pkg) => ({
     pkg,
     installed: readVersionOf(deps.fs, installedPkgDirOf(nodeModules, pkg)),
-    source: readVersionOf(deps.fs, join(deps.pluginsRoot, pkg.slice('@dsh-forge/'.length))),
+    source: readVersionOf(
+      deps.fs,
+      join(deps.pluginsRoot, pkg.slice('@dsh-forge/'.length)),
+    ),
   }))
 }
 
@@ -499,7 +607,9 @@ function pkgDirFromEntry(fs, entry) {
  */
 function pkgDirCandidates(root, pkg) {
   const segments = pkg.split('/')
-  return basename(root) === 'node_modules' ? [join(root, ...segments)] : [join(root, 'node_modules', ...segments)]
+  return basename(root) === 'node_modules'
+    ? [join(root, ...segments)]
+    : [join(root, 'node_modules', ...segments)]
 }
 
 /** ESM-only 解析回落：exports["."] 声明物（import/default 条件）存在性探针
@@ -530,7 +640,9 @@ function esmEntryPkgDir(fs, root, pkg) {
 }
 
 /** 仓根 package.json 锚定的 require（CJS require.resolve 冷启动解析面） */
-const anchorRequire = createRequire(join(import.meta.dirname, '..', 'package.json'))
+const anchorRequire = createRequire(
+  join(import.meta.dirname, '..', 'package.json'),
+)
 
 /**
  * 冷启动解析读面：从解析基 roots 逐个以 Node 解析 <pkg> 入口，命中后上溯定位包目录
@@ -594,26 +706,46 @@ export function generationDriftViolations(deps, nodeModules, opts = {}) {
     const sourceVersion = readVersionOf(fs, join(sourceRoot, short))
     const installedDir = resolveInstalledPkgDir(deps, resolutionRoots, pkg)
     if (installedDir === undefined) {
-      violations.push({ pkg, kind: 'manifest', detail: `冷启动解析缺席（解析基均无法解析 ${pkg} 入口——装载闭包断裂）` })
+      violations.push({
+        pkg,
+        kind: 'manifest',
+        detail: `冷启动解析缺席（解析基均无法解析 ${pkg} 入口——装载闭包断裂）`,
+      })
       continue
     }
     const installedVersion = readVersionOf(fs, installedDir)
     if (installedVersion !== sourceVersion) {
-      violations.push({ pkg, kind: 'manifest', detail: `安装 manifest ${installedVersion} ≠ 仓内源 ${sourceVersion}（代际陈旧）` })
+      violations.push({
+        pkg,
+        kind: 'manifest',
+        detail: `安装 manifest ${installedVersion} ≠ 仓内源 ${sourceVersion}（代际陈旧）`,
+      })
     }
     const rel = clientFaceRel(fs, installedDir)
     if (rel === undefined) {
-      violations.push({ pkg, kind: 'service-face', detail: 'exports["./client"] 服务面入口未声明' })
+      violations.push({
+        pkg,
+        kind: 'service-face',
+        detail: 'exports["./client"] 服务面入口未声明',
+      })
       continue
     }
     const faceFile = join(installedDir, ...rel.replace(/^\.\//, '').split('/'))
     if (!fs.existsSync(faceFile)) {
-      violations.push({ pkg, kind: 'service-face', detail: `服务面 bundle 缺席 ${faceFile}` })
+      violations.push({
+        pkg,
+        kind: 'service-face',
+        detail: `服务面 bundle 缺席 ${faceFile}`,
+      })
       continue
     }
     const marker = generationMarker(pkg, sourceVersion)
     if (!fs.readFileSync(faceFile, 'utf8').includes(marker)) {
-      violations.push({ pkg, kind: 'service-face', detail: `服务面缺现行代际标记 ${marker}（陈旧 bundle）` })
+      violations.push({
+        pkg,
+        kind: 'service-face',
+        detail: `服务面缺现行代际标记 ${marker}（陈旧 bundle）`,
+      })
     }
   }
   return violations
@@ -692,8 +824,14 @@ function testHostPaths(worktreeRoot) {
  */
 export function readState(deps, stateFile) {
   try {
-    const state = /** @type {any} */ (JSON.parse(deps.fs.readFileSync(stateFile, 'utf8')))
-    if (typeof state?.pid === 'number' && typeof state?.port === 'number' && typeof state?.token === 'string') {
+    const state = /** @type {any} */ (
+      JSON.parse(deps.fs.readFileSync(stateFile, 'utf8'))
+    )
+    if (
+      typeof state?.pid === 'number' &&
+      typeof state?.port === 'number' &&
+      typeof state?.token === 'string'
+    ) {
       return /** @type {InstanceState} */ (state)
     }
     return null
@@ -712,7 +850,11 @@ export function readState(deps, stateFile) {
  */
 export function writeState(deps, stateFile, state) {
   deps.fs.mkdirSync(dirname(stateFile), { recursive: true })
-  deps.fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+  deps.fs.writeFileSync(
+    stateFile,
+    `${JSON.stringify(state, null, 2)}\n`,
+    'utf8',
+  )
 }
 
 /** 锁文件 token 读面（不可解析 = null）
@@ -722,7 +864,9 @@ export function writeState(deps, stateFile, state) {
  */
 function readLockToken(deps, lockFile) {
   try {
-    const row = /** @type {any} */ (JSON.parse(deps.fs.readFileSync(lockFile, 'utf8')))
+    const row = /** @type {any} */ (
+      JSON.parse(deps.fs.readFileSync(lockFile, 'utf8'))
+    )
     return typeof row?.token === 'string' && row.token !== '' ? row.token : null
   } catch {
     return null
@@ -754,12 +898,18 @@ export async function acquireLock(deps, lockFile, holderId, timeoutMs) {
     const holder = readLockToken(deps, lockFile)
     const holderAlive = holder !== null && deps.pidAlive(tokenPid(holder))
     if (holder === null || !holderAlive) {
-      deps.fs.writeFileSync(lockFile, JSON.stringify({ token: holderId }), 'utf8')
+      deps.fs.writeFileSync(
+        lockFile,
+        JSON.stringify({ token: holderId }),
+        'utf8',
+      )
       if (readLockToken(deps, lockFile) === holderId) return
     }
     await deps.sleep(1000)
   }
-  throw new Error(`锁等待超时（${String(timeoutMs)}ms）——当前持有者 ${String(readLockToken(deps, lockFile))}，锁文件 ${lockFile}`)
+  throw new Error(
+    `锁等待超时（${String(timeoutMs)}ms）——当前持有者 ${String(readLockToken(deps, lockFile))}，锁文件 ${lockFile}`,
+  )
 }
 
 /**
@@ -796,17 +946,28 @@ export function verifyIdentity(deps, state) {
   if (deps.platform === 'win32') {
     const res = deps.spawnSync(
       'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${String(state.pid)}").CommandLine`],
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `(Get-CimInstance Win32_Process -Filter "ProcessId=${String(state.pid)}").CommandLine`,
+      ],
       { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
     )
     if (res.status !== 0) return false
     commandLine = String(res.stdout ?? '')
   } else {
-    const res = deps.spawnSync('ps', ['-p', String(state.pid), '-o', 'command='], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+    const res = deps.spawnSync(
+      'ps',
+      ['-p', String(state.pid), '-o', 'command='],
+      { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
+    )
     if (res.status !== 0) return false
     commandLine = String(res.stdout ?? '')
   }
-  return commandLine.toLowerCase().includes('dsh') && commandLine.includes(portText)
+  return (
+    commandLine.toLowerCase().includes('dsh') && commandLine.includes(portText)
+  )
 }
 
 /**
@@ -819,9 +980,15 @@ export function verifyIdentity(deps, state) {
  */
 export async function killProcessTree(deps, pid) {
   if (deps.platform === 'win32') {
-    deps.spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    deps.spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
   } else {
-    deps.spawn('kill', ['-9', String(pid)], { stdio: 'ignore', windowsHide: true })
+    deps.spawn('kill', ['-9', String(pid)], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
   }
   const deadline = deps.now() + 10_000
   while (deps.now() < deadline && deps.pidAlive(pid)) await deps.sleep(100)
@@ -848,7 +1015,12 @@ export function resolveHostPid(deps, launcherPid, port) {
       for (const proc of deps.childProcesses(parentPid)) {
         if (!deps.pidAlive(proc.pid)) continue
         const isShell = SHELL_PROC_TOKENS.has(shellTokenOf(proc))
-        if (!isShell && proc.commandLine.includes('--profile web') && proc.commandLine.includes(portText)) return proc.pid
+        if (
+          !isShell &&
+          proc.commandLine.includes('--profile web') &&
+          proc.commandLine.includes(portText)
+        )
+          return proc.pid
         next.push(proc.pid)
       }
     }
@@ -898,11 +1070,15 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
   const tmp = `${targetDir}.cloning`
   deps.fs.rmSync(tmp, { recursive: true, force: true })
   deps.fs.mkdirSync(join(tmp, 'profiles'), { recursive: true })
-  deps.fs.cpSync(join(sourceHome, 'profiles', 'web'), join(tmp, 'profiles', 'web'), {
-    recursive: true,
-    dereference: true,
-    force: true,
-  })
+  deps.fs.cpSync(
+    join(sourceHome, 'profiles', 'web'),
+    join(tmp, 'profiles', 'web'),
+    {
+      recursive: true,
+      dereference: true,
+      force: true,
+    },
+  )
   deps.fs.rmSync(targetDir, { recursive: true, force: true })
   deps.fs.renameSync(tmp, targetDir)
 }
@@ -912,7 +1088,7 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
  * @param {string} dir 当前目录
  * @param {string} homeRoot 隔离 home 根（联接目标的合法域）
  * @param {string[]} out 命中外指联接清单（就地累积）
- */function walkForeignLinks(deps, dir, homeRoot, out) {
+ */ function walkForeignLinks(deps, dir, homeRoot, out) {
   for (const entry of deps.fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = join(dir, entry.name)
     // 联接判定走 lstat（junction / 符号链接对 lstat 呈 symlink）；命中即解析目标判越界，
@@ -939,7 +1115,8 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
 export function scanForeignJunctions(deps, profileDir, homeRoot) {
   /** @type {string[]} */
   const out = []
-  if (deps.fs.existsSync(profileDir)) walkForeignLinks(deps, profileDir, homeRoot, out)
+  if (deps.fs.existsSync(profileDir))
+    walkForeignLinks(deps, profileDir, homeRoot, out)
   return out
 }
 
@@ -948,7 +1125,9 @@ export function scanForeignJunctions(deps, profileDir, homeRoot) {
  * @param {string} pkg 包名
  */
 function bundlePkgDir(bundleDir, pkg) {
-  return pkg === '@dsh-forge/forge' ? bundleDir : join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length))
+  return pkg === '@dsh-forge/forge'
+    ? bundleDir
+    : join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length))
 }
 
 /** 出包 bundle 内逐包目录清单
@@ -986,7 +1165,9 @@ export function resolvePnpmBin(deps) {
   if (typeof override === 'string' && override !== '') return override
   const hit = findOnPath(deps, 'pnpm')
   if (hit === null) {
-    throw new Error(`PATH 上未找到 pnpm 可执行（platform=${deps.platform}）——可用 TEST_HOST_PNPM_BIN 显式指定`)
+    throw new Error(
+      `PATH 上未找到 pnpm 可执行（platform=${deps.platform}）——可用 TEST_HOST_PNPM_BIN 显式指定`,
+    )
   }
   return hit
 }
@@ -1002,11 +1183,26 @@ export function resolvePnpmBin(deps) {
  * @param {{ pnpmBin: string, dshHome: string, profileDir: string }} input 重建输入
  * @returns {Promise<void>}
  */
-export async function rebuildProfileNodeModules(deps, { pnpmBin, dshHome, profileDir }) {
-  deps.fs.rmSync(join(profileDir, 'node_modules'), { recursive: true, force: true })
-  const res = await runCliProc(deps, pnpmBin, ['install'], dshHome, {}, profileDir)
+export async function rebuildProfileNodeModules(
+  deps,
+  { pnpmBin, dshHome, profileDir },
+) {
+  deps.fs.rmSync(join(profileDir, 'node_modules'), {
+    recursive: true,
+    force: true,
+  })
+  const res = await runCliProc(
+    deps,
+    pnpmBin,
+    ['install'],
+    dshHome,
+    {},
+    profileDir,
+  )
   if (res.code !== 0) {
-    throw new Error(`隔离 profile node_modules 重建失败（pnpm install exit ${String(res.code)}，cwd ${profileDir}）\n${res.stderr}`)
+    throw new Error(
+      `隔离 profile node_modules 重建失败（pnpm install exit ${String(res.code)}，cwd ${profileDir}）\n${res.stderr}`,
+    )
   }
 }
 
@@ -1019,14 +1215,19 @@ export async function rebuildProfileNodeModules(deps, { pnpmBin, dshHome, profil
  * @param {{ dshHome: string, bin: string, pnpmBin: string, bundleDir: string }} input 就绪输入
  * @returns {Promise<{ installed: boolean }>}
  */
-export async function provisionIsolatedProfile(deps, { dshHome, bin, pnpmBin, bundleDir }) {
+export async function provisionIsolatedProfile(
+  deps,
+  { dshHome, bin, pnpmBin, bundleDir },
+) {
   const profileDir = join(dshHome, 'profiles', 'web')
   if (!deps.fs.existsSync(dshHome)) {
     const sourceHome = resolveSourceHome(deps)
     cloneIsolatedHome(deps, sourceHome, dshHome)
     const foreign = scanForeignJunctions(deps, profileDir, dshHome)
     if (foreign.length > 0) {
-      throw new Error(`克隆后隔离 profile 全树存在指向隔离 home 之外的联接，中止：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
+      throw new Error(
+        `克隆后隔离 profile 全树存在指向隔离 home 之外的联接，中止：\n${foreign.map((f) => `  - ${f}`).join('\n')}`,
+      )
     }
     await rebuildProfileNodeModules(deps, { pnpmBin, dshHome, profileDir })
   }
@@ -1045,27 +1246,49 @@ export async function provisionIsolatedProfile(deps, { dshHome, bin, pnpmBin, bu
  * @param {{ bin: string, dshHome: string, bundleDir: string, profileDir: string }} input 安装输入
  * @returns {Promise<{ installed: boolean }>}
  */
-export async function installPackages(deps, { bin, dshHome, bundleDir, profileDir }) {
+export async function installPackages(
+  deps,
+  { bin, dshHome, bundleDir, profileDir },
+) {
   const foreign = scanForeignJunctions(deps, profileDir, dshHome)
   if (foreign.length > 0) {
-    throw new Error(`隔离 profile 全树存在指向隔离 home 之外的联接，中止（未执行移除）：\n${foreign.map((f) => `  - ${f}`).join('\n')}`)
+    throw new Error(
+      `隔离 profile 全树存在指向隔离 home 之外的联接，中止（未执行移除）：\n${foreign.map((f) => `  - ${f}`).join('\n')}`,
+    )
   }
   const allMatch = bundlePkgDirs(bundleDir).every(({ pkg, dir }) => {
     const installed = resolveInstalledPkgDir(deps, [profileDir], pkg)
-    return installed !== undefined && packageContentHash(deps, installed) === packageContentHash(deps, dir)
+    return (
+      installed !== undefined &&
+      packageContentHash(deps, installed) === packageContentHash(deps, dir)
+    )
   })
   if (allMatch) return { installed: false }
   const depKeys = profileDepKeys(deps, profileDir)
   for (const pkg of SIX_PKGS) {
     if (!depKeys.has(pkg)) continue // 不在 dependencies 键集内——条目本就缺席，跳过 remove
-    const rem = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'remove', pkg], dshHome)
+    const rem = await runDsh(
+      deps,
+      bin,
+      ['plugin', '--profile', 'web', 'remove', pkg],
+      dshHome,
+    )
     if (rem.code !== 0) {
-      throw new Error(`插件移除失败（dsh plugin remove ${pkg} exit ${String(rem.code)}）\n${rem.stderr}`)
+      throw new Error(
+        `插件移除失败（dsh plugin remove ${pkg} exit ${String(rem.code)}）\n${rem.stderr}`,
+      )
     }
   }
-  const add = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'add', `file:${bundleDir}`], dshHome)
+  const add = await runDsh(
+    deps,
+    bin,
+    ['plugin', '--profile', 'web', 'add', `file:${bundleDir}`],
+    dshHome,
+  )
   if (add.code !== 0) {
-    throw new Error(`插件安装失败（dsh plugin add exit ${String(add.code)}）\n${add.stderr}`)
+    throw new Error(
+      `插件安装失败（dsh plugin add exit ${String(add.code)}）\n${add.stderr}`,
+    )
   }
   return { installed: true }
 }
@@ -1087,7 +1310,9 @@ export async function pickFreePort(deps) {
     })
     const address = server.address()
     if (address === null || typeof address === 'string') {
-      throw new Error(`空闲端口取号失败（server.address() = ${String(address)}）`)
+      throw new Error(
+        `空闲端口取号失败（server.address() = ${String(address)}）`,
+      )
     }
     return address.port
   } finally {
@@ -1141,21 +1366,37 @@ export function staticVerify(deps, { manifest, profileDir, outDir }) {
   for (const pkg of SIX_PKGS) {
     const dir = resolveInstalledPkgDir(deps, [profileDir], pkg)
     if (dir === undefined) {
-      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 冷启动解析缺席（解析基 ${profileDir}）` })
+      violations.push({
+        pkg,
+        kind: 'resolve',
+        detail: `${pkg}: 冷启动解析缺席（解析基 ${profileDir}）`,
+      })
       continue
     }
     if (!insideDir(nodeModules, dir)) {
-      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 解析路径 ${dir} 落在隔离 profile 的 node_modules ${nodeModules} 之外` })
+      violations.push({
+        pkg,
+        kind: 'resolve',
+        detail: `${pkg}: 解析路径 ${dir} 落在隔离 profile 的 node_modules ${nodeModules} 之外`,
+      })
     }
     const installedHash = packageContentHash(deps, dir)
     const packedHash = packageContentHash(deps, bundlePkgDir(bundleDir, pkg))
     if (installedHash !== packedHash) {
-      violations.push({ pkg, kind: 'content', detail: `${pkg}: 已装 ${installedHash.slice(0, 12)} ≠ 出包 ${packedHash.slice(0, 12)}` })
+      violations.push({
+        pkg,
+        kind: 'content',
+        detail: `${pkg}: 已装 ${installedHash.slice(0, 12)} ≠ 出包 ${packedHash.slice(0, 12)}`,
+      })
     }
     const loaded = readVersionOf(deps.fs, dir)
     const packed = manifest.packages?.[pkg]?.version
     if (typeof packed === 'string' && loaded !== packed) {
-      violations.push({ pkg, kind: 'version', detail: `${pkg}: 装载 ${loaded} ≠ 出包 ${packed}` })
+      violations.push({
+        pkg,
+        kind: 'version',
+        detail: `${pkg}: 装载 ${loaded} ≠ 出包 ${packed}`,
+      })
     }
   }
   return violations
@@ -1170,17 +1411,28 @@ export function staticVerify(deps, { manifest, profileDir, outDir }) {
  * @param {{ manifest: { packages?: Record<string, { version?: string }> }, logFile: string, profileDir: string, outDir: string, bootDeadlineMs?: number }} input
  * @returns {Promise<{ ok: boolean, violations: StartupViolation[], output: string }>}
  */
-export async function verifyStartup(deps, { manifest, logFile, profileDir, outDir, bootDeadlineMs = 120_000 }) {
+export async function verifyStartup(
+  deps,
+  { manifest, logFile, profileDir, outDir, bootDeadlineMs = 120_000 },
+) {
   const deadline = deps.now() + bootDeadlineMs
   let bootAt = null
   let lastLen = 0
   let lastChangeAt = deps.now()
   while (deps.now() < deadline) {
     // 校验窗读面 = 日志文件全文（宿主 stdout/stderr 直写该文件，无内存累积面可依赖）
-    const output = deps.fs.existsSync(logFile) ? deps.fs.readFileSync(logFile, 'utf8') : ''
-    const unloaded = output.split(/\r?\n/).find((line) => line.includes('未装载'))
+    const output = deps.fs.existsSync(logFile)
+      ? deps.fs.readFileSync(logFile, 'utf8')
+      : ''
+    const unloaded = output
+      .split(/\r?\n/)
+      .find((line) => line.includes('未装载'))
     if (unloaded !== undefined) {
-      return { ok: false, violations: [{ kind: 'unloaded', detail: unloaded }], output }
+      return {
+        ok: false,
+        violations: [{ kind: 'unloaded', detail: unloaded }],
+        output,
+      }
     }
     if (bootAt === null) {
       for (const _ of output.matchAll(BOOT_URL_LINE)) {
@@ -1193,7 +1445,10 @@ export async function verifyStartup(deps, { manifest, logFile, profileDir, outDi
         lastLen = output.length
         lastChangeAt = deps.now()
       }
-      if (deps.now() - lastChangeAt >= 10_000 && deps.now() - bootAt >= 30_000) {
+      if (
+        deps.now() - lastChangeAt >= 10_000 &&
+        deps.now() - bootAt >= 30_000
+      ) {
         const violations = staticVerify(deps, { manifest, profileDir, outDir })
         return { ok: violations.length === 0, violations, output }
       }
@@ -1202,8 +1457,15 @@ export async function verifyStartup(deps, { manifest, logFile, profileDir, outDi
   }
   return {
     ok: false,
-    violations: [{ kind: 'boot', detail: `${String(bootDeadlineMs)}ms 内未出现上线行（dsh web: http://127.0.0.1:<port>/?token=…）` }],
-    output: deps.fs.existsSync(logFile) ? deps.fs.readFileSync(logFile, 'utf8') : '',
+    violations: [
+      {
+        kind: 'boot',
+        detail: `${String(bootDeadlineMs)}ms 内未出现上线行（dsh web: http://127.0.0.1:<port>/?token=…）`,
+      },
+    ],
+    output: deps.fs.existsSync(logFile)
+      ? deps.fs.readFileSync(logFile, 'utf8')
+      : '',
   }
 }
 
@@ -1262,8 +1524,15 @@ function failureOf(err) {
  * @returns {{ hash: string, outDir: string, bundleDir: string, manifestPath: string }}
  */
 export function packReleaseHashed(deps, { worktreeRoot, outRoot }) {
-  const stagingDir = join(outRoot, `.staging-${String(deps.pid)}-${String(deps.now())}`)
-  deps.assembleRelease({ repoRoot: worktreeRoot, outDir: stagingDir, tarball: false })
+  const stagingDir = join(
+    outRoot,
+    `.staging-${String(deps.pid)}-${String(deps.now())}`,
+  )
+  deps.assembleRelease({
+    repoRoot: worktreeRoot,
+    outDir: stagingDir,
+    tarball: false,
+  })
   const { hash } = computeContentHash(deps, worktreeRoot)
   const outDir = join(outRoot, hash.slice(0, 12))
   if (deps.fs.existsSync(outDir)) {
@@ -1272,7 +1541,12 @@ export function packReleaseHashed(deps, { worktreeRoot, outRoot }) {
     deps.fs.renameSync(stagingDir, outDir)
   }
   // bundleDir / manifestPath 相对布局在暂存改名后不变（暂存与正式目录同构）
-  return { hash, outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json') }
+  return {
+    hash,
+    outDir,
+    bundleDir: join(outDir, 'bundle'),
+    manifestPath: join(outDir, 'manifest.json'),
+  }
 }
 
 /**
@@ -1288,7 +1562,8 @@ export function packReleaseHashed(deps, { worktreeRoot, outRoot }) {
 export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
   const paths = testHostPaths(worktreeRoot)
   const token = `up@${String(deps.pid)}@${String(deps.now())}`
-  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  const timeoutMs =
+    Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
   try {
     await acquireLock(deps, paths.lockFile, token, timeoutMs)
   } catch (err) {
@@ -1297,10 +1572,14 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
   let logFile = ''
   try {
     // S1：出包（显式 outRoot——release/ 全程零触碰）+ 构建后内容哈希命名子目录
-    const { hash, outDir, bundleDir, manifestPath } = packReleaseHashed(deps, { worktreeRoot, outRoot: paths.outRoot })
-    const manifest = /** @type {{ packages?: Record<string, { version?: string }> }} */ (
-      JSON.parse(deps.fs.readFileSync(manifestPath, 'utf8'))
-    )
+    const { hash, outDir, bundleDir, manifestPath } = packReleaseHashed(deps, {
+      worktreeRoot,
+      outRoot: paths.outRoot,
+    })
+    const manifest =
+      /** @type {{ packages?: Record<string, { version?: string }> }} */ (
+        JSON.parse(deps.fs.readFileSync(manifestPath, 'utf8'))
+      )
     // S2/S3：单实例判定——核销失败只清状态文件，不杀进程
     let state = readState(deps, paths.stateFile)
     if (state !== null && !verifyIdentity(deps, state)) {
@@ -1317,10 +1596,14 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     }
     if (state !== null) {
       if (!deps.fs.existsSync(paths.home)) {
-        throw new Error(`state.json 在场而隔离 home 缺席（${paths.home}）——fail-loud，请先 down 清状态`)
+        throw new Error(
+          `state.json 在场而隔离 home 缺席（${paths.home}）——fail-loud，请先 down 清状态`,
+        )
       }
       if (state.contentHash !== hash) {
-        throw new Error(`存活实例内容哈希 ${state.contentHash} ≠ 当前 ${hash}——跨任务共享实例不自动重启，请先执行 node scripts/test-host.mjs down`)
+        throw new Error(
+          `存活实例内容哈希 ${state.contentHash} ≠ 当前 ${hash}——跨任务共享实例不自动重启，请先执行 node scripts/test-host.mjs down`,
+        )
       }
       return { code: 0, payload: instanceInfo(state) } // 复用分支——从不杀任何进程
     }
@@ -1329,20 +1612,37 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     const profileDir = join(paths.home, 'profiles', 'web')
     const bin = resolveDshBin(deps)
     const pnpmBin = resolvePnpmBin(deps)
-    await provisionIsolatedProfile(deps, { dshHome: paths.home, bin, pnpmBin, bundleDir })
+    await provisionIsolatedProfile(deps, {
+      dshHome: paths.home,
+      bin,
+      pnpmBin,
+      bundleDir,
+    })
     // S9：启动 + 120s 校验窗（fix-6——启动前自选空闲端口，--port 写真实值，state 同值）
     deps.fs.mkdirSync(paths.logsDir, { recursive: true })
     logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
     const port = await pickFreePort(deps)
-    const launched = launchDshWeb(deps, { bin, port, dshHome: paths.home, logFile })
-    const verified = await verifyStartup(deps, { manifest, logFile, profileDir, outDir })
+    const launched = launchDshWeb(deps, {
+      bin,
+      port,
+      dshHome: paths.home,
+      logFile,
+    })
+    const verified = await verifyStartup(deps, {
+      manifest,
+      logFile,
+      profileDir,
+      outDir,
+    })
     /**
      * 本次启动的回收目标：优先长命宿主后代（启动器壳数秒内自退，杀已亡启动器 pid 停不掉
      * 真宿主），定位缺席回退启动器 pid。
      * @returns {number | undefined}
      */
     const victimPidOfLaunch = () =>
-      (launched.child.pid !== undefined ? resolveHostPid(deps, launched.child.pid, port) : null) ?? launched.child.pid
+      (launched.child.pid !== undefined
+        ? resolveHostPid(deps, launched.child.pid, port)
+        : null) ?? launched.child.pid
     /**
      * 启动之后任何失败出口的统一收尾（评审阻塞项——S10 段三处 throw 曾直接抛出，不回收已
      * 成功启动的宿主：留下占着端口、state 又无记录的孤儿）：先停本次启动的进程树，再携带
@@ -1356,7 +1656,9 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       throw new Error(`${message}\n日志已落盘: ${logFile}`)
     }
     if (!verified.ok) {
-      await failAfterLaunch(`校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}`)
+      await failAfterLaunch(
+        `校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}`,
+      )
     }
     // S10：提取上线行 → 定位长命宿主 pid（fix-7 缺陷 A——state 不记短命启动器壳）→
     // 写 state → 末行 JSON。任何失败都先回收本次启动的进程树，不写指向已亡进程的状态。
@@ -1367,9 +1669,15 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     }
     const launcherPid = launched.child.pid
     if (launcherPid === undefined) {
-      await failAfterLaunch('启动子进程无 pid（spawn 替身/异常形态）——无法定位长命宿主，不写状态')
+      await failAfterLaunch(
+        '启动子进程无 pid（spawn 替身/异常形态）——无法定位长命宿主，不写状态',
+      )
     }
-    const locatedPid = resolveHostPid(deps, /** @type {number} */ (launcherPid), port)
+    const locatedPid = resolveHostPid(
+      deps,
+      /** @type {number} */ (launcherPid),
+      port,
+    )
     if (locatedPid === null) {
       await failAfterLaunch(
         `长命宿主进程定位失败：启动器 pid ${String(launcherPid)} 三代内无「存活且命令行含 --profile web 与端口 ${String(port)}」的后代——` +
@@ -1378,7 +1686,9 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     }
     // await 后 TypeScript 不沿「必抛」路径收窄——显式落定类型再写状态
     const hostPid = /** @type {number} */ (locatedPid)
-    const bootToken = /** @type {string} */ (/** @type {RegExpMatchArray} */ (bootMatch)[3])
+    const bootToken = /** @type {string} */ (
+      /** @type {RegExpMatchArray} */ (bootMatch)[3]
+    )
     /** @type {Record<string, { packed: string, loaded: string }>} */
     const versions = {}
     for (const pkg of SIX_PKGS) {
@@ -1421,7 +1731,8 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
 export async function downOne(deps, worktreeRoot) {
   const paths = testHostPaths(worktreeRoot)
   const token = `down@${String(deps.pid)}@${String(deps.now())}`
-  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  const timeoutMs =
+    Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
   try {
     await acquireLock(deps, paths.lockFile, token, timeoutMs)
   } catch (err) {
@@ -1452,7 +1763,8 @@ export async function downOne(deps, worktreeRoot) {
 export async function statusOne(deps, worktreeRoot) {
   const paths = testHostPaths(worktreeRoot)
   const token = `status@${String(deps.pid)}@${String(deps.now())}`
-  const timeoutMs = Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
+  const timeoutMs =
+    Number.parseInt(deps.env.TEST_HOST_LOCK_TIMEOUT_MS ?? '', 10) || 120_000
   try {
     await acquireLock(deps, paths.lockFile, token, timeoutMs)
   } catch (err) {
@@ -1461,7 +1773,8 @@ export async function statusOne(deps, worktreeRoot) {
   try {
     const state = readState(deps, paths.stateFile)
     if (state === null) return { code: 0, payload: { running: false } }
-    if (verifyIdentity(deps, state)) return { code: 0, payload: instanceInfo(state) }
+    if (verifyIdentity(deps, state))
+      return { code: 0, payload: instanceInfo(state) }
     deps.fs.rmSync(paths.stateFile, { force: true })
     return { code: 0, payload: { running: false } }
   } catch (err) {
@@ -1485,7 +1798,9 @@ const USAGE = `用法：node scripts/test-host.mjs <子命令> [旗标]
  */
 function finish(result) {
   if (result.error !== undefined) {
-    console.error(`test-host: ${result.error.message}\n${result.error.stack ?? ''}`)
+    console.error(
+      `test-host: ${result.error.message}\n${result.error.stack ?? ''}`,
+    )
   }
   if (result.payload !== undefined) console.log(JSON.stringify(result.payload))
   return result.code
@@ -1499,16 +1814,32 @@ function finish(result) {
  */
 export async function main(argv) {
   const [cmd, ...flags] = argv
-  const worktreeRoot = resolvePath(dirname(fileURLToPath(import.meta.url)), '..')
+  const worktreeRoot = resolvePath(
+    dirname(fileURLToPath(import.meta.url)),
+    '..',
+  )
   if (cmd === 'up' && flags.every((f) => f === '--reclone')) {
-    return finish(await upOne(realDeps, worktreeRoot, { reclone: flags.includes('--reclone') }))
+    return finish(
+      await upOne(realDeps, worktreeRoot, {
+        reclone: flags.includes('--reclone'),
+      }),
+    )
   }
   if ((cmd === 'down' || cmd === 'status') && flags.length === 0) {
-    return finish(await (cmd === 'down' ? downOne(realDeps, worktreeRoot) : statusOne(realDeps, worktreeRoot)))
+    return finish(
+      await (cmd === 'down'
+        ? downOne(realDeps, worktreeRoot)
+        : statusOne(realDeps, worktreeRoot)),
+    )
   }
   console.error(USAGE)
   return 2
 }
 
-const isCli = process.argv[1] !== undefined && resolvePath(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isCli) main(process.argv.slice(2)).then((code) => { process.exitCode = code })
+const isCli =
+  process.argv[1] !== undefined &&
+  resolvePath(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isCli)
+  main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code
+  })

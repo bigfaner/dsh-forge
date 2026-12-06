@@ -13,7 +13,12 @@ import {
   selectedProjectRootStrictOf,
 } from './hero-picker-model.js'
 
-const project = (o: { id: string; workspaceId: string; name: string; archived?: boolean }): ProjectSummary => ({
+const project = (o: {
+  id: string
+  workspaceId: string
+  name: string
+  archived?: boolean
+}): ProjectSummary => ({
   id: o.id,
   workspaceId: o.workspaceId,
   name: o.name,
@@ -56,7 +61,10 @@ describe('heroPickerPlan（行集 + 入口形态）', () => {
   })
 
   it('全归档项目集 = 空行集同口径（archived 排除后直达判据生效）', () => {
-    const plan = heroPickerPlan([project({ id: 'px', workspaceId: 'w-x', name: 'x', archived: true })], true)
+    const plan = heroPickerPlan(
+      [project({ id: 'px', workspaceId: 'w-x', name: 'x', archived: true })],
+      true,
+    )
     expect(plan.rows).toEqual([])
     expect(plan.addIsTheOnlyEntry).toBe(true)
   })
@@ -65,7 +73,11 @@ describe('heroPickerPlan（行集 + 入口形态）', () => {
 describe('selectedProjectOf（workspaceId ↔ 项目映射——owner selectedId 契约）', () => {
   it('selectedId 命中项目行 → 返回该行（onPick/selectedId 以 workspaceId 为键零翻译）', () => {
     const rows = heroPickerPlan(PROJECTS, true).rows
-    expect(selectedProjectOf(rows, 'w-2')).toEqual({ id: 'w-2', name: 'beta', wsPath: 'C:\\ws\\p2' })
+    expect(selectedProjectOf(rows, 'w-2')).toEqual({
+      id: 'w-2',
+      name: 'beta',
+      wsPath: 'C:\\ws\\p2',
+    })
   })
 
   it('selectedId 指向未绑定工作区（账本原生行）→ 无命中（零高亮——未绑定工作区不在弹层）', () => {
@@ -79,7 +91,9 @@ describe('selectedProjectOf（workspaceId ↔ 项目映射——owner selectedId
   })
 
   it('selectedId 缺席（无 pending 无会话归属）→ undefined', () => {
-    expect(selectedProjectOf(heroPickerPlan(PROJECTS, true).rows, undefined)).toBeUndefined()
+    expect(
+      selectedProjectOf(heroPickerPlan(PROJECTS, true).rows, undefined),
+    ).toBeUndefined()
   })
 })
 
@@ -102,35 +116,72 @@ describe('selectedProjectRootOf（worktree 第二 chip 数据根——bug 108338
 
   it('未选中/未命中 → 活跃首个有 ws_path 行兜底；归档行不参与（created_at 最早的归档项目不得成为数据根）', () => {
     const archivedFirst = [
-      project({ id: 'p-learn', workspaceId: 'w-learn', name: 'learn', archived: true }),
+      project({
+        id: 'p-learn',
+        workspaceId: 'w-learn',
+        name: 'learn',
+        archived: true,
+      }),
       project({ id: 'p-main', workspaceId: 'w-main', name: 'main' }),
     ]
-    expect(selectedProjectRootOf(archivedFirst, undefined)).toBe('C:\\ws\\p-main')
-    expect(selectedProjectRootOf(archivedFirst, 'w-unknown')).toBe('C:\\ws\\p-main')
+    expect(selectedProjectRootOf(archivedFirst, undefined)).toBe(
+      'C:\\ws\\p-main',
+    )
+    expect(selectedProjectRootOf(archivedFirst, 'w-unknown')).toBe(
+      'C:\\ws\\p-main',
+    )
   })
 
   it('bug: selectedId 指向排序靠后项目的树 workspace（官方快照 path 落在该项目根下）→ 数据根 = 该树所属项目 ws_path（不回落首个活跃项目）', () => {
     const WSR = (workspaceId: string, path: string) => ({ workspaceId, path })
     // 活跃根 = C:/ws/p1（A）、C:/ws/p2（B，排序靠后）
     const wsRows = [WSR('w-tree-b', 'C:/ws/p2/.forge/worktrees/wt-feat')]
-    expect(selectedProjectRootOf(PROJECTS, 'w-tree-b', wsRows)).toBe('C:\\ws\\p2')
+    expect(selectedProjectRootOf(PROJECTS, 'w-tree-b', wsRows)).toBe(
+      'C:\\ws\\p2',
+    )
   })
 
   it('bug: 树 ws 判据数据缺席（官方快照未到）或 path 不在任何活跃项目根下 → 维持首活跃项目兜底现状', () => {
     const WSR = (workspaceId: string, path: string) => ({ workspaceId, path })
     expect(selectedProjectRootOf(PROJECTS, 'w-tree-b')).toBe('C:\\ws\\p1')
-    expect(selectedProjectRootOf(PROJECTS, 'w-external', [WSR('w-external', 'D:/other-repo')])).toBe('C:\\ws\\p1')
+    expect(
+      selectedProjectRootOf(PROJECTS, 'w-external', [
+        WSR('w-external', 'D:/other-repo'),
+      ]),
+    ).toBe('C:\\ws\\p1')
   })
 
   it('bug: 树 ws 行在场但 path 非法（漂移/未到位）→ 归属不可证：不拾取、数据根 null（不回落首活跃项目——6fe1675f）', () => {
     const rows = heroPickerPlan(PROJECTS, true).rows
-    expect(heroDefaultPickId(rows, 'w-tree-b', [{ workspaceId: 'w-tree-b' }])).toBeUndefined()
-    expect(selectedProjectRootOf(PROJECTS, 'w-tree-b', [{ workspaceId: 'w-tree-b' }])).toBeNull()
-    expect(selectedProjectRootOf(PROJECTS, 'w-tree-b', [{ workspaceId: 'w-tree-b', path: 42 }])).toBeNull()
+    expect(
+      heroDefaultPickId(rows, 'w-tree-b', [{ workspaceId: 'w-tree-b' }]),
+    ).toBeUndefined()
+    expect(
+      selectedProjectRootOf(PROJECTS, 'w-tree-b', [
+        { workspaceId: 'w-tree-b' },
+      ]),
+    ).toBeNull()
+    expect(
+      selectedProjectRootOf(PROJECTS, 'w-tree-b', [
+        { workspaceId: 'w-tree-b', path: 42 },
+      ]),
+    ).toBeNull()
   })
 
   it('全归档/空集 → null（chip 零注入退回现状）', () => {
-    expect(selectedProjectRootOf([project({ id: 'p3', workspaceId: 'w-3', name: 'gamma', archived: true })], undefined)).toBeNull()
+    expect(
+      selectedProjectRootOf(
+        [
+          project({
+            id: 'p3',
+            workspaceId: 'w-3',
+            name: 'gamma',
+            archived: true,
+          }),
+        ],
+        undefined,
+      ),
+    ).toBeNull()
     expect(selectedProjectRootOf([], 'w-1')).toBeNull()
   })
 })
@@ -167,7 +218,11 @@ describe('heroDefaultPickId（bug 2ba146d8 默认拾取——归档会话回 her
 
   it('bug: 树 ws 判据只认活跃项目根下路径——外部 workspace（他 repo 根）维持现状拾取', () => {
     const rows = heroPickerPlan(PROJECTS, true).rows
-    expect(heroDefaultPickId(rows, 'w-external', [WSR('w-external', 'D:/other-repo')])).toBe('w-1')
+    expect(
+      heroDefaultPickId(rows, 'w-external', [
+        WSR('w-external', 'D:/other-repo'),
+      ]),
+    ).toBe('w-1')
   })
 
   it('bug: 判据数据缺席（官方快照未到）→ 现状行为（d353536f 在场门兜住不盲拾取）', () => {
@@ -186,7 +241,9 @@ describe('heroDefaultPickReady（bug d353536f 在场门——官方 workspaces �
   })
 
   it('bug: 目标未入官方快照（基线未达/流未开）→ undefined 不盲拾取（盲拾取 = connectWorkspace 必抛 unknown workspace）', () => {
-    expect(heroDefaultPickReady([{ workspaceId: 'w-other' }], 'w-1')).toBeUndefined()
+    expect(
+      heroDefaultPickReady([{ workspaceId: 'w-other' }], 'w-1'),
+    ).toBeUndefined()
     expect(heroDefaultPickReady([], 'w-1')).toBeUndefined()
   })
 

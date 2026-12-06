@@ -21,15 +21,21 @@
 // 光标 = 应用风格 chevron
 // 自定义光标（styles.ts 注入的 svg data-uri cursor，随主题暗色锚切换），tooltip =
 // 应用风格浮层（跟随光标，非原生 title）。样式令牌化（--dsw-alias-*）随主题。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { StateDot } from "@deepseek-ai/dsh-client-ui-primitives";
-import { SurrogateComposer } from "./official-input/surrogate-composer.js";
-import { FactoryChatView, GROW_RESERVE_PX } from "./factory-bridge.js";
-import type { SuperComposerDataFace } from "./data-face.js";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SurrogateComposer } from './official-input/surrogate-composer.js'
+import { FactoryChatView, GROW_RESERVE_PX } from './factory-bridge.js'
+import type { SuperComposerDataFace } from './data-face.js'
 
-export type MiniComposerPhase = "s0" | "s1" | "s2" | "ball";
+export type MiniComposerPhase = 's0' | 's1' | 's2' | 'ball'
 
-declare const __DSH_FORGE_BUILD_REV__: string | undefined;
+declare const __DSH_FORGE_BUILD_REV__: string | undefined
 
 /**
  * 构建版本戳解析（data-dscf-rev，供用户/排查者肉眼对账当前构建）：
@@ -38,19 +44,25 @@ declare const __DSH_FORGE_BUILD_REV__: string | undefined;
  * ③ 兜底 "unknown"（单测等无装载链环境——属性仍在场非空）。
  */
 function resolveBuildRev(): string {
-  const src = document.querySelector<HTMLScriptElement>('script[src*="super-composer-client.js"]')?.src;
-  const fromUrl = src?.match(/[?&]rev=([^&]+)/)?.[1];
-  if (fromUrl !== undefined && fromUrl !== "") return decodeURIComponent(fromUrl);
-  if (typeof __DSH_FORGE_BUILD_REV__ === "string" && __DSH_FORGE_BUILD_REV__ !== "") {
-    return __DSH_FORGE_BUILD_REV__;
+  const src = document.querySelector<HTMLScriptElement>(
+    'script[src*="super-composer-client.js"]',
+  )?.src
+  const fromUrl = src?.match(/[?&]rev=([^&]+)/)?.[1]
+  if (fromUrl !== undefined && fromUrl !== '')
+    return decodeURIComponent(fromUrl)
+  if (
+    typeof __DSH_FORGE_BUILD_REV__ === 'string' &&
+    __DSH_FORGE_BUILD_REV__ !== ''
+  ) {
+    return __DSH_FORGE_BUILD_REV__
   }
-  return "unknown";
+  return 'unknown'
 }
 
 /** 会话消息投影（同 binding eventSource 快照切片——宿主任务注入数据渠道）。 */
 export interface MiniComposerMessage {
   readonly id: string
-  readonly role: "user" | "assistant"
+  readonly role: 'user' | 'assistant'
   readonly content: string
 }
 
@@ -122,10 +134,16 @@ export interface MiniMentionMenu {
   readonly open: boolean
   readonly groups: readonly {
     readonly source: string
-    readonly items: readonly { readonly name: string; readonly label?: string; readonly description?: string }[]
+    readonly items: readonly {
+      readonly name: string
+      readonly label?: string
+      readonly description?: string
+    }[]
   }[]
   readonly highlight: { readonly source: string; readonly index: number } | null
-  onArbitrate(key: "up" | "down" | "enter" | "escape"): "consumed" | "pick-highlighted" | "pass"
+  onArbitrate(
+    key: 'up' | 'down' | 'enter' | 'escape',
+  ): 'consumed' | 'pick-highlighted' | 'pass'
   onPick(source: string, index: number): void
 }
 
@@ -138,8 +156,8 @@ export interface MiniMentionMenu {
  * 形状不含 `@`，形状集零交集）。
  */
 export type QuoteSegment =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "quote"; readonly raw: string; readonly label: string }
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'quote'; readonly raw: string; readonly label: string }
 
 const QUOTE_TOKEN_RE = /〔引用：([^〕\n]*)〕/g
 
@@ -148,42 +166,52 @@ export function splitQuoteSegments(draft: string): readonly QuoteSegment[] {
   let cursor = 0
   for (const match of draft.matchAll(QUOTE_TOKEN_RE)) {
     const start = match.index
-    if (start > cursor) segments.push({ kind: "text", text: draft.slice(cursor, start) })
-    segments.push({ kind: "quote", raw: match[0], label: match[1] ?? "" })
+    if (start > cursor)
+      segments.push({ kind: 'text', text: draft.slice(cursor, start) })
+    segments.push({ kind: 'quote', raw: match[0], label: match[1] ?? '' })
     cursor = start + match[0].length
   }
-  if (cursor < draft.length) segments.push({ kind: "text", text: draft.slice(cursor) })
+  if (cursor < draft.length)
+    segments.push({ kind: 'text', text: draft.slice(cursor) })
   return segments
 }
 
 /** active 判据：加 chip ∨ 草稿非空 ∨ 有消息（proposal 状态机表 S1 进入条件）。 */
-export function isCardActive(props: Pick<MiniComposerProps, "draft" | "chipCount" | "messages">): boolean {
-  return props.chipCount > 0 || props.draft.trim() !== "" || props.messages.length > 0
+export function isCardActive(
+  props: Pick<MiniComposerProps, 'draft' | 'chipCount' | 'messages'>,
+): boolean {
+  return (
+    props.chipCount > 0 ||
+    props.draft.trim() !== '' ||
+    props.messages.length > 0
+  )
 }
 
 /** 可展开判定：标题栏开合热区仅在替身消息流非空（发过消息）时激活。 */
-export function isExpandable(props: Pick<MiniComposerProps, "messages">): boolean {
+export function isExpandable(
+  props: Pick<MiniComposerProps, 'messages'>,
+): boolean {
   return props.messages.length > 0
 }
 
 /** 四条件空闲判据：无流式 ∧ 无草稿 ∧ 无焦点 ∧ 无 hover（proposal 转换表空闲行）。 */
 export function isIdleEligible(
-  props: Pick<MiniComposerProps, "draft" | "streaming">,
+  props: Pick<MiniComposerProps, 'draft' | 'streaming'>,
   focus: boolean,
   hover: boolean,
 ): boolean {
-  return !props.streaming && props.draft.trim() === "" && !focus && !hover
+  return !props.streaming && props.draft.trim() === '' && !focus && !hover
 }
 
 /** 四态派生（纯函数——状态机表逐条映射）。 */
 export function derivePhase(
-  props: Pick<MiniComposerProps, "draft" | "chipCount" | "messages">,
+  props: Pick<MiniComposerProps, 'draft' | 'chipCount' | 'messages'>,
   view: MiniComposerView,
 ): MiniComposerPhase {
-  if (view.collapsed) return "ball"
-  if (isExpandable(props) && view.expanded) return "s2"
-  if (isCardActive(props)) return "s1"
-  return "s0"
+  if (view.collapsed) return 'ball'
+  if (isExpandable(props) && view.expanded) return 's2'
+  if (isCardActive(props)) return 's1'
+  return 's0'
 }
 
 /** 30s 空闲 / 3s 预告默认时序（proposal 转换表）。 */
@@ -193,7 +221,13 @@ export const DEFAULT_PREVIEW_MS = 3_000
 /** 悬浮球 glyph（官方图标清单无独立 chat-bubble 语义件——按 DESIGN.md 自绘刻度：16px、1px 描边、currentColor）。 */
 function BallGlyph(): React.JSX.Element {
   return (
-    <svg width="20" height="20" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
       <path
         d="M2.5 3.5h11v7h-6l-3 2.8v-2.8h-2z"
         stroke="currentColor"
@@ -208,19 +242,27 @@ function BallGlyph(): React.JSX.Element {
 export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
   const idleMs = props.idleMs ?? DEFAULT_IDLE_MS
   const previewMs = props.previewMs ?? DEFAULT_PREVIEW_MS
-  const [view, setView] = useState<MiniComposerView>({ collapsed: false, expanded: false, preview: false })
+  const [view, setView] = useState<MiniComposerView>({
+    collapsed: false,
+    expanded: false,
+    preview: false,
+  })
   // 输入面 = 官方 InputBar/DraftEditor 复制件（SurrogateComposer 宿主）——草稿真值
   // 在复制件 Lexical editor（本地机器快照店），官方机器草稿经数据面双向同步
   //（surrogate-composer.tsx 同步协议）；卡片只消费投影判据（draft/chipCount/messages）。
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string } | null>(null)
+  const [tooltip, setTooltip] = useState<{
+    x: number
+    y: number
+    label: string
+  } | null>(null)
   const [unread, setUnread] = useState(false)
   const seenCountRef = useRef(0)
 
   const phase = derivePhase(props, view)
   const expandable = isExpandable(props)
-  const expanded = phase === "s2"
+  const expanded = phase === 's2'
 
   // ── 1.34 S2 布局融合 + 1.38 渐进展开 ──
   // 尺寸锚 = 标题栏底部分隔线（dscf-header 底缘，DOM 锚核销后定值——headerH 实测，
@@ -230,20 +272,20 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
   const headerRef = useRef<HTMLDivElement | null>(null)
   const [headerH, setHeaderH] = useState(40)
   useLayoutEffect(() => {
-    if (phase === "s0") return
+    if (phase === 's0') return
     const measure = (): void => {
       const measured = headerRef.current?.offsetHeight ?? 0
       if (measured > 0) setHeaderH(measured)
     }
     measure()
-    window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
   }, [phase])
   const grownMaxHeight = `calc(100dvh - var(--dsw-space-6, 24px) - ${headerH}px)`
   // fix-22（bug f959ab05）：上限数值锚（与 grownMaxHeight 同源的数值面）——实测内容
   // 高 ≥ 上限（历史消息多）时展开高度一次钳到上限，不经 .25s 渐进中间值。
   const maxHeightPx =
-    typeof window !== "undefined" && Number.isFinite(window.innerHeight)
+    typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
       ? Math.max(0, window.innerHeight - 24 - headerH - GROW_RESERVE_PX)
       : undefined
 
@@ -291,7 +333,8 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (expandSeq > 0) setViewSafe({ collapsed: false, expanded: false, preview: false })
+    if (expandSeq > 0)
+      setViewSafe({ collapsed: false, expanded: false, preview: false })
   }, [expandSeq, setViewSafe])
 
   // 空闲时序：四条件连续满足 idleMs → 预告；预告期间任一条件恢复即取消；
@@ -310,7 +353,10 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
       setViewSafe({ preview: false })
       return
     }
-    const timer = setTimeout(() => setViewSafe({ preview: false, collapsed: true }), previewMs)
+    const timer = setTimeout(
+      () => setViewSafe({ preview: false, collapsed: true }),
+      previewMs,
+    )
     return () => clearTimeout(timer)
   }, [view.preview, idle, previewMs, setViewSafe])
 
@@ -318,14 +364,14 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
   // mention 菜单开 = 菜单 Esc 优先（复制件 keymap 内官方 arbitrate 消费）——状态机不动作。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || view.collapsed) return
+      if (event.key !== 'Escape' || view.collapsed) return
       if (props.mention?.open === true) return
       event.preventDefault()
       if (view.expanded) setViewSafe({ expanded: false, preview: false })
       else setViewSafe({ collapsed: true, preview: false })
     }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [view.collapsed, view.expanded, props.mention, setViewSafe])
 
   // 消息流滚动吸底由 SurrogateChatView 承接（官方 ConversationContent 复制件的
@@ -342,8 +388,13 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
   }, [expandable, view.expanded, setViewSafe])
 
   const hotzoneClass =
-    "dscf-hotzone" + (expandable ? (view.expanded ? " dscf-hotzone-collapse" : " dscf-hotzone-expand") : "")
-  const tooltipLabel = view.expanded ? "收起对话" : "展开对话"
+    'dscf-hotzone' +
+    (expandable
+      ? view.expanded
+        ? ' dscf-hotzone-collapse'
+        : ' dscf-hotzone-expand'
+      : '')
+  const tooltipLabel = view.expanded ? '收起对话' : '展开对话'
 
   if (collapsedNow) {
     // C 悬浮球（1.35 用户裁决）：流式中 = 官方 StateDot ongoing spinner 动效
@@ -352,61 +403,74 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
     // 指示词汇，琥珀 user-attention 语义色）；点球——未读直达 S2，否则回 S1/S0。
     const showUnreadDot = unread && !props.streaming
     return (
-      <div data-testid="dscf-root" data-phase="ball" data-dscf-rev={resolveBuildRev()}>
-        <button
-        type="button"
-        data-testid="dscf-ball"
-        data-streaming={props.streaming ? "true" : undefined}
-        data-unread={showUnreadDot ? "true" : undefined}
-        aria-label={
-          props.streaming
-            ? "回复生成中，展开对话"
-            : unread
-              ? "有新回复，展开对话"
-              : "展开对话"
-        }
-        onClick={(): void => {
-          setViewSafe({ collapsed: false, expanded: expandable && unread, preview: false })
-        }}
-        style={{
-          position: "fixed",
-          right: "var(--dsw-space-6, 24px)",
-          bottom: "var(--dsw-space-6, 24px)",
-          // 层叠修正（bug ba885f7d ③ + fix-8）：fixed 球/卡须浮出 dock pane 层叠上下文
-          //——常规 doc pane 族之上，且全屏呈现态 dock layer 升至 40（官方 sidebar-right
-          // panel [data-sidebar-right-panel=fullscreen] --dsh-dockkit-dock-layer:40），
-          // 取 50 盖过全屏内容（float 层 60 仍在其上，官方弹层不被压）。
-          zIndex: 50,
-          width: 44,
-          height: 44,
-          borderRadius: "var(--dsw-radius-panel, 28px)",
-          border: "0.5px solid var(--dsw-alias-border-l2)",
-          background: "var(--dsw-alias-bg-layer-1)",
-          color: "var(--dsw-alias-label-primary)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: "pointer",
-          boxShadow: "var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))",
-        }}
+      <div
+        data-testid="dscf-root"
+        data-phase="ball"
+        data-dscf-rev={resolveBuildRev()}
       >
-        {props.streaming ? <StateDot state="ongoing" size={20} /> : <BallGlyph />}
-        {showUnreadDot ? (
-          <span
-            data-testid="dscf-ball-unread"
-            style={{
-              position: "absolute",
-              top: 3,
-              right: 3,
-              display: "flex",
-              padding: 1.5,
-              borderRadius: "50%",
-              background: "var(--dsw-alias-bg-layer-1)",
-            }}
-          >
-            <StateDot state="warning" size={9} />
-          </span>
-        ) : null}
+        <button
+          type="button"
+          data-testid="dscf-ball"
+          data-streaming={props.streaming ? 'true' : undefined}
+          data-unread={showUnreadDot ? 'true' : undefined}
+          aria-label={
+            props.streaming
+              ? '回复生成中，展开对话'
+              : unread
+                ? '有新回复，展开对话'
+                : '展开对话'
+          }
+          onClick={(): void => {
+            setViewSafe({
+              collapsed: false,
+              expanded: expandable && unread,
+              preview: false,
+            })
+          }}
+          style={{
+            position: 'fixed',
+            right: 'var(--dsw-space-6, 24px)',
+            bottom: 'var(--dsw-space-6, 24px)',
+            // 层叠修正（bug ba885f7d ③ + fix-8）：fixed 球/卡须浮出 dock pane 层叠上下文
+            //——常规 doc pane 族之上，且全屏呈现态 dock layer 升至 40（官方 sidebar-right
+            // panel [data-sidebar-right-panel=fullscreen] --dsh-dockkit-dock-layer:40），
+            // 取 50 盖过全屏内容（float 层 60 仍在其上，官方弹层不被压）。
+            zIndex: 50,
+            width: 44,
+            height: 44,
+            borderRadius: 'var(--dsw-radius-panel, 28px)',
+            border: '0.5px solid var(--dsw-alias-border-l2)',
+            background: 'var(--dsw-alias-bg-layer-1)',
+            color: 'var(--dsw-alias-label-primary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow:
+              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
+          }}
+        >
+          {props.streaming ? (
+            <StateDot state="ongoing" size={20} />
+          ) : (
+            <BallGlyph />
+          )}
+          {showUnreadDot ? (
+            <span
+              data-testid="dscf-ball-unread"
+              style={{
+                position: 'absolute',
+                top: 3,
+                right: 3,
+                display: 'flex',
+                padding: 1.5,
+                borderRadius: '50%',
+                background: 'var(--dsw-alias-bg-layer-1)',
+              }}
+            >
+              <StateDot state="warning" size={9} />
+            </span>
+          ) : null}
         </button>
       </div>
     )
@@ -417,43 +481,51 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
       data-testid="dscf-root"
       data-phase={phase}
       data-dscf-rev={resolveBuildRev()}
-      data-previewing={view.preview ? "true" : "false"}
+      data-previewing={view.preview ? 'true' : 'false'}
       onMouseOver={(): void => setHovered(true)}
       onMouseOut={(event): void => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        if (event.currentTarget.contains(event.relatedTarget as Node | null))
+          return
         setHovered(false)
       }}
       style={{
-        position: "fixed",
-        left: "50%",
-        bottom: "var(--dsw-space-6, 24px)",
-        transform: "translateX(-50%)",
+        position: 'fixed',
+        left: '50%',
+        bottom: 'var(--dsw-space-6, 24px)',
+        transform: 'translateX(-50%)',
         zIndex: 50,
-        width: "min(860px, 94vw)",
-        borderRadius: "var(--dsw-radius-lg, 16px)",
-        border: "0.5px solid var(--dsw-alias-border-l2)",
-        background: "var(--dsw-alias-bg-layer-1)",
-        color: "var(--dsw-alias-label-primary)",
+        width: 'min(860px, 94vw)',
+        borderRadius: 'var(--dsw-radius-lg, 16px)',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        color: 'var(--dsw-alias-label-primary)',
         boxShadow:
-          "var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08)), 0 12px 32px rgba(0,0,0,.08)",
+          'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08)), 0 12px 32px rgba(0,0,0,.08)',
         opacity: view.preview ? 0.3 : 1,
-        transition: "opacity .2s var(--ds-ease-in-out, ease)",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
+        transition: 'opacity .2s var(--ds-ease-in-out, ease)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
       }}
     >
-      {phase !== "s0" ? (
+      {phase !== 's0' ? (
         <div
           ref={headerRef}
           data-testid="dscf-header"
-          style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px" }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '4px 8px',
+          }}
         >
           <button
             type="button"
             data-testid="dscf-minimize"
             aria-label="收成悬浮球"
-            onClick={(): void => setViewSafe({ collapsed: true, preview: false })}
+            onClick={(): void =>
+              setViewSafe({ collapsed: true, preview: false })
+            }
             style={headerBtnStyle}
           >
             —
@@ -461,17 +533,17 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
           <span
             data-testid="dscf-title"
             style={{
-              flex: "0 1 auto",
+              flex: '0 1 auto',
               minWidth: 0,
-              maxWidth: "40%",
+              maxWidth: '40%',
               fontSize: 13,
-              lineHeight: "20px",
+              lineHeight: '20px',
               fontWeight: 500,
-              color: "var(--dsw-alias-label-primary)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              userSelect: "none",
+              color: 'var(--dsw-alias-label-primary)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              userSelect: 'none',
             }}
           >
             {props.title}
@@ -482,15 +554,19 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
             onClick={onHotzoneClick}
             onMouseMove={(event): void => {
               if (!expandable) return
-              setTooltip({ x: event.clientX, y: event.clientY, label: tooltipLabel })
+              setTooltip({
+                x: event.clientX,
+                y: event.clientY,
+                label: tooltipLabel,
+              })
             }}
             onMouseLeave={(): void => setTooltip(null)}
             style={{
               flex: 1,
-              display: "flex",
-              justifyContent: "center",
-              padding: "6px 0",
-              userSelect: "none",
+              display: 'flex',
+              justifyContent: 'center',
+              padding: '6px 0',
+              userSelect: 'none',
             }}
           />
           <button
@@ -509,18 +585,19 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
         <div
           data-testid="dscf-tooltip"
           style={{
-            position: "fixed",
+            position: 'fixed',
             left: tooltip.x + 12,
             top: tooltip.y + 14,
-            padding: "3px 8px",
+            padding: '3px 8px',
             fontSize: 12,
-            lineHeight: "18px",
-            borderRadius: "var(--dsw-radius-sm, 8px)",
-            border: "0.5px solid var(--dsw-alias-border-l2)",
-            background: "var(--dsw-alias-bg-layer-1)",
-            color: "var(--dsw-alias-label-primary)",
-            boxShadow: "var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))",
-            pointerEvents: "none",
+            lineHeight: '18px',
+            borderRadius: 'var(--dsw-radius-sm, 8px)',
+            border: '0.5px solid var(--dsw-alias-border-l2)',
+            background: 'var(--dsw-alias-bg-layer-1)',
+            color: 'var(--dsw-alias-label-primary)',
+            boxShadow:
+              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
+            pointerEvents: 'none',
             zIndex: 10,
           }}
         >
@@ -532,11 +609,11 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
         <div
           data-testid="dscf-preview"
           style={{
-            textAlign: "center",
+            textAlign: 'center',
             fontSize: 12,
-            lineHeight: "18px",
-            color: "var(--dsw-alias-label-tertiary)",
-            padding: "2px 0",
+            lineHeight: '18px',
+            color: 'var(--dsw-alias-label-tertiary)',
+            padding: '2px 0',
           }}
         >
           即将收起 · 移入即保留
@@ -567,13 +644,14 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
           data-testid="dscf-mention"
           role="listbox"
           style={{
-            margin: "0 16px",
-            maxHeight: "30vh",
-            overflowY: "auto",
-            borderRadius: "var(--dsw-radius-md, 12px)",
-            border: "0.5px solid var(--dsw-alias-border-l2)",
-            background: "var(--dsw-alias-bg-layer-1)",
-            boxShadow: "var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))",
+            margin: '0 16px',
+            maxHeight: '30vh',
+            overflowY: 'auto',
+            borderRadius: 'var(--dsw-radius-md, 12px)',
+            border: '0.5px solid var(--dsw-alias-border-l2)',
+            background: 'var(--dsw-alias-bg-layer-1)',
+            boxShadow:
+              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
           }}
         >
           {props.mention.groups.map((group) => (
@@ -589,17 +667,21 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
                     role="option"
                     aria-selected={highlighted}
                     data-testid={`dscf-mention-item-${group.source}-${index}`}
-                    onClick={(): void => props.mention?.onPick(group.source, index)}
+                    onClick={(): void =>
+                      props.mention?.onPick(group.source, index)
+                    }
                     style={{
-                      padding: "4px 10px",
+                      padding: '4px 10px',
                       fontSize: 13,
-                      lineHeight: "20px",
-                      cursor: "pointer",
-                      background: highlighted ? "var(--dsw-alias-bg-layer-2, rgba(0,0,0,.04))" : "transparent",
-                      color: "var(--dsw-alias-label-primary)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
+                      lineHeight: '20px',
+                      cursor: 'pointer',
+                      background: highlighted
+                        ? 'var(--dsw-alias-bg-layer-2, rgba(0,0,0,.04))'
+                        : 'transparent',
+                      color: 'var(--dsw-alias-label-primary)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
                     {item.label ?? item.name}
@@ -612,7 +694,7 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
       ) : null}
 
       {!expanded ? (
-        <div style={{ padding: "0 16px 12px" }}>
+        <div style={{ padding: '0 16px 12px' }}>
           {/* 官方 InputBar/DraftEditor 复制件宿主（fix-12 用户裁决源码复制径）：
               quote chip 原生原子渲染（Lexical ReferenceChipNode 装饰器 portal），发送钮/
               输入形态与官方同源；S0/S1 简易态保留复制件径（官方工厂无裁剪缝——
@@ -623,7 +705,9 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
               face={props.composer}
               subscribeSync={props.subscribeSync}
               streaming={props.streaming}
-              onSubmitted={(): void => setViewSafe({ expanded: true, preview: false })}
+              onSubmitted={(): void =>
+                setViewSafe({ expanded: true, preview: false })
+              }
               onFocusChange={setFocused}
             />
           ) : null}
@@ -634,14 +718,14 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
 }
 
 const headerBtnStyle: React.CSSProperties = {
-  flex: "none",
+  flex: 'none',
   width: 26,
   height: 26,
-  border: "none",
-  background: "transparent",
-  color: "var(--dsw-alias-label-tertiary)",
-  borderRadius: "var(--dsw-radius-xs, 4px)",
-  cursor: "pointer",
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--dsw-alias-label-tertiary)',
+  borderRadius: 'var(--dsw-radius-xs, 4px)',
+  cursor: 'pointer',
   fontSize: 13,
-  lineHeight: "20px",
+  lineHeight: '20px',
 }

@@ -18,7 +18,7 @@
 
 /** 值内冒号净化（ASCII 与全角冒号 → 全角逗号） */
 export function sanitizeValue(value: string): string {
-  return value.replaceAll(":", "，").replaceAll("：", "，")
+  return value.replaceAll(':', '，').replaceAll('：', '，')
 }
 
 /** key: val 单行（值经净化——值内零冒号的机械保证点） */
@@ -34,7 +34,7 @@ export function typeLine(badge: string, key: string, value: string): string {
 /** 本地日期时间格式（2026-10-12 用户裁决「时间使用 LocalDateTime」——`YYYY-MM-DD HH:mm:ss`
  *  本地时区；注入消息「时间」行与进度详情行同源） */
 export function formatLocalDateTime(at: Date = new Date()): string {
-  const pad = (n: number): string => String(n).padStart(2, "0")
+  const pad = (n: number): string => String(n).padStart(2, '0')
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
 }
 
@@ -45,40 +45,57 @@ export function localDateTimeLine(at: Date = new Date()): string {
 }
 
 /** 下一步动作禁止值（停止终局 ⑰ 专属——用户主动停止后 agent 禁止任何后续行动） */
-export const NEXT_ACTION_FORBID_ALL = "禁止任何行动——不得派发任务、重开循环或执行其它操作";
+export const NEXT_ACTION_FORBID_ALL =
+  '禁止任何行动——不得派发任务、重开循环或执行其它操作'
 
 /** 下一步动作转指引值（挂起/等待处理族专属——指引全文随本消息送达（尾部状态指引块），
  *  处置按本消息下方的状态指引处理） */
-export const NEXT_ACTION_BY_INJECTION_TEXT = "按本消息下方的状态指引处理";
+export const NEXT_ACTION_BY_INJECTION_TEXT = '按本消息下方的状态指引处理'
 
 /** 下一步动作值（封闭值形状——非封闭值不可构造，decisions #27④） */
 export type NextAction =
-  | { readonly kind: "none" }
-  | { readonly kind: "forbid-all" }
-  | { readonly kind: "by-injection" }
-  | { readonly kind: "prompt"; readonly instruction: string; readonly alsoInquiry?: boolean }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'forbid-all' }
+  | { readonly kind: 'by-injection' }
+  | {
+      readonly kind: 'prompt'
+      readonly instruction: string
+      readonly alsoInquiry?: boolean
+    }
 
 /** 无需任何处理（封闭值一） */
-export const NEXT_ACTION_NONE: NextAction = { kind: "none" }
+export const NEXT_ACTION_NONE: NextAction = { kind: 'none' }
 
 /** 禁止任何行动（封闭值——⑰ 停止终局专属） */
-export const NEXT_ACTION_FORBIDDEN: NextAction = { kind: "forbid-all" }
+export const NEXT_ACTION_FORBIDDEN: NextAction = { kind: 'forbid-all' }
 
 /** 按本消息下方的状态指引处理（封闭值——挂起/等待处理族专属：指引全文在消息尾部指引块） */
-export const NEXT_ACTION_BY_INJECTION: NextAction = { kind: "by-injection" }
+export const NEXT_ACTION_BY_INJECTION: NextAction = { kind: 'by-injection' }
 
 /** 提示用户"<指令文本>"（封闭值三——宾语定向用户侧；alsoInquiry = 样例 ⑬ 的问询终结后缀） */
-export function nextActionPromptUser(instruction: string, options: { alsoInquiry?: boolean } = {}): NextAction {
-  return { kind: "prompt", instruction, ...(options.alsoInquiry === true ? { alsoInquiry: true } : {}) }
+export function nextActionPromptUser(
+  instruction: string,
+  options: { alsoInquiry?: boolean } = {},
+): NextAction {
+  return {
+    kind: 'prompt',
+    instruction,
+    ...(options.alsoInquiry === true ? { alsoInquiry: true } : {}),
+  }
 }
 
 /** 下一步动作行渲染 */
 export function nextActionLine(action: NextAction): string {
-  if (action.kind === "none") return line("下一步动作", "无")
-  if (action.kind === "forbid-all") return line("下一步动作", NEXT_ACTION_FORBID_ALL)
-  if (action.kind === "by-injection") return line("下一步动作", NEXT_ACTION_BY_INJECTION_TEXT)
-  const suffix = action.alsoInquiry === true ? "，并在问询中决定" : "";
-  return line("下一步动作", `提示用户"${sanitizeValue(action.instruction)}"${suffix}`)
+  if (action.kind === 'none') return line('下一步动作', '无')
+  if (action.kind === 'forbid-all')
+    return line('下一步动作', NEXT_ACTION_FORBID_ALL)
+  if (action.kind === 'by-injection')
+    return line('下一步动作', NEXT_ACTION_BY_INJECTION_TEXT)
+  const suffix = action.alsoInquiry === true ? '，并在问询中决定' : ''
+  return line(
+    '下一步动作',
+    `提示用户"${sanitizeValue(action.instruction)}"${suffix}`,
+  )
 }
 
 /** 下一步动作封闭值校验模式（枚举测试锚；运行期 validateNarrative 复用） */
@@ -88,14 +105,14 @@ export const NEXT_ACTION_PATTERN = new RegExp(
 
 /** 机制词黑名单（decisions #25/#27——ASCII 词大小写不敏感） */
 export const MECHANISM_WORDS: readonly string[] = [
-  "处置代理",
-  "宿主循环",
-  "adopt",
-  "退避",
-  "follow-up",
-  "followup",
-  "收口",
-];
+  '处置代理',
+  '宿主循环',
+  'adopt',
+  '退避',
+  'follow-up',
+  'followup',
+  '收口',
+]
 
 /** 机制词扫描（返回命中的词清单——空数组 = 消息面干净） */
 export function findMechanismWords(text: string): readonly string[] {
@@ -103,26 +120,34 @@ export function findMechanismWords(text: string): readonly string[] {
   return MECHANISM_WORDS.filter((word) => folded.includes(word.toLowerCase()))
 }
 
-const KEY_LINE_RE = /^([^:：]+): (.*)$/;
+const KEY_LINE_RE = /^([^:：]+): (.*)$/
 
 /** 冒号豁免行（结构化值行——值内冒号为语义必需，与「时间」行同款豁免，decisions #27
  *  值内零冒号只约束自由文本值）：详情 = 事件子文件夹绝对路径（Windows 盘符冒号）；
  *  时间 = narrator 发射面统一追加的本地日期时间（时间分隔冒号）。 */
-const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = ["详情: ", "复盘材料: ", "时间: "];
+const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = [
+  '详情: ',
+  '复盘材料: ',
+  '时间: ',
+]
 
 /** 指引块起始标记行（task-loop-status-off-system-prompt 2.5/2.6——挂起族与结算族六模板
  *  末尾占位，narrator 发送前在此行之后填充指引全文；validateNarrative 以该行为整块豁免的
  *  起始标记，豁免范围 = 该行起至消息末尾。逐字节固定。）
  *  （正本定义在 skeleton——纯文本面模块，templates.ts 转出复用既有导出面。） */
-export const GUIDANCE_BLOCK_HEADER = "──── 状态指引 ────"
+export const GUIDANCE_BLOCK_HEADER = '──── 状态指引 ────'
 
 /** reason 摘要截断（decisions #24——reason 全文只进裁决问询，叙述面仅摘要） */
-export const REASON_SUMMARY_MAX_CHARS = 80;
+export const REASON_SUMMARY_MAX_CHARS = 80
 
-export function summarizeReason(reason: string, maxLength = REASON_SUMMARY_MAX_CHARS): string {
-  const firstLine = (reason.split("\n")[0] ?? "").trim()
-  const flat = firstLine !== "" ? firstLine : reason.trim().replaceAll("\n", " ")
-  return flat.length > maxLength ? `${flat.slice(0, maxLength)}……` : flat;
+export function summarizeReason(
+  reason: string,
+  maxLength = REASON_SUMMARY_MAX_CHARS,
+): string {
+  const firstLine = (reason.split('\n')[0] ?? '').trim()
+  const flat =
+    firstLine !== '' ? firstLine : reason.trim().replaceAll('\n', ' ')
+  return flat.length > maxLength ? `${flat.slice(0, maxLength)}……` : flat
 }
 
 /**
@@ -134,42 +159,48 @@ export function summarizeReason(reason: string, maxLength = REASON_SUMMARY_MAX_C
  * 时间行（narrator 追加、块外）为冒号豁免行。块外一律照旧。
  */
 export function validateNarrative(text: string): readonly string[] {
-  const problems: string[] = [];
-  if (!text.startsWith("[forge·")) problems.push("首行缺 [forge·X] 类型行前缀")
-  const lines = text.split("\n")
+  const problems: string[] = []
+  if (!text.startsWith('[forge·')) problems.push('首行缺 [forge·X] 类型行前缀')
+  const lines = text.split('\n')
   // 指引块起始标记行起整块豁免；时间行（narrator 发射面追加、位于下一步动作与指引块之间）
   // 起为发射面尾——两者取先出现者为摘要正文终点，均不参与骨架检查
   const blockStart = lines.indexOf(GUIDANCE_BLOCK_HEADER)
-  const timeStart = lines.findIndex((raw) => raw.startsWith("时间: "))
+  const timeStart = lines.findIndex((raw) => raw.startsWith('时间: '))
   const starts = [blockStart, timeStart].filter((index) => index !== -1)
   const trailerStart = starts.length === 0 ? -1 : Math.min(...starts)
   const bodyEnd = trailerStart === -1 ? lines.length : trailerStart
   // 摘要正文收尾的空行（时间行与指引块之间的分隔空行）不属于骨架面——剔除后再检查
-  let summaryEnd = bodyEnd;
-  while (summaryEnd > 0 && (lines[summaryEnd - 1] ?? "").trim() === "") summaryEnd--;
+  let summaryEnd = bodyEnd
+  while (summaryEnd > 0 && (lines[summaryEnd - 1] ?? '').trim() === '')
+    summaryEnd--
   const body = lines.slice(0, summaryEnd)
-  const nextActionIndexes: number[] = [];
+  const nextActionIndexes: number[] = []
   body.forEach((raw, index) => {
-    if (raw.trim() === "") return
+    if (raw.trim() === '') return
     const match = KEY_LINE_RE.exec(raw)
     if (match === null) {
       problems.push(`L${index + 1}: 非 key: val 单冒号行`)
-      return;
+      return
     }
-    const value = match[2] ?? "";
-    const colonExempt = COLON_EXEMPT_LINE_PREFIXES.some((prefix) => raw.startsWith(prefix))
-    if (!colonExempt && (value.includes(":") || value.includes("："))) problems.push(`L${index + 1}: 值内出现冒号`)
-    if (raw.startsWith("下一步动作:")) nextActionIndexes.push(index)
+    const value = match[2] ?? ''
+    const colonExempt = COLON_EXEMPT_LINE_PREFIXES.some((prefix) =>
+      raw.startsWith(prefix),
+    )
+    if (!colonExempt && (value.includes(':') || value.includes('：')))
+      problems.push(`L${index + 1}: 值内出现冒号`)
+    if (raw.startsWith('下一步动作:')) nextActionIndexes.push(index)
   })
-  const last = body.length - 1;
+  const last = body.length - 1
   if (nextActionIndexes.length !== 1) {
-    problems.push("「下一步动作:」行必须恰一行")
+    problems.push('「下一步动作:」行必须恰一行')
   } else if (nextActionIndexes[0] !== last) {
-    problems.push("「下一步动作:」行必须为末行")
+    problems.push('「下一步动作:」行必须为末行')
   } else {
-    const value = KEY_LINE_RE.exec(body[last] ?? "")?.[2] ?? "";
-    if (!NEXT_ACTION_PATTERN.test(value)) problems.push(`「下一步动作」值越出封闭族: ${value}`)
+    const value = KEY_LINE_RE.exec(body[last] ?? '')?.[2] ?? ''
+    if (!NEXT_ACTION_PATTERN.test(value))
+      problems.push(`「下一步动作」值越出封闭族: ${value}`)
   }
-  for (const word of findMechanismWords(body.join("\n"))) problems.push(`机制词出现: ${word}`)
-  return problems;
+  for (const word of findMechanismWords(body.join('\n')))
+    problems.push(`机制词出现: ${word}`)
+  return problems
 }

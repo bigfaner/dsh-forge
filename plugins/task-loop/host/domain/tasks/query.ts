@@ -5,19 +5,21 @@
 // include 四节（prerequisites/waitingOnMe/records/sessions）按门控呈现。
 // 容器语义 slug 化退役面：hydrateTaskContainer 双轨水化退役（无容器主表——容器摘要 =
 // slug 本身）；resolvePhaseGuardFeature 随相位域一并退役（新线零 features 表）。
-import type Database from "@dsh-forge/lib-db";
-import {
-  taskFilesUnion,
-} from "./files.js";
-import {
-  TaskNotFoundError,
-} from "./errors.js";
+import type Database from '@dsh-forge/lib-db'
+import { taskFilesUnion } from './files.js'
+import { TaskNotFoundError } from './errors.js'
 import {
   createSettlementRepo,
   parseAcResults,
-} from "../../db/repositories/settlement-repo.js";
-import { alignAcResultsToDefinition, alignSettledCriterion, hasProperPrefixPair, parseAcCriteriaJson, type AcPrefixHit } from "./ac-match.js";
-import { emitDiagOrFallback } from "./errors.js";
+} from '../../db/repositories/settlement-repo.js'
+import {
+  alignAcResultsToDefinition,
+  alignSettledCriterion,
+  hasProperPrefixPair,
+  parseAcCriteriaJson,
+  type AcPrefixHit,
+} from './ac-match.js'
+import { emitDiagOrFallback } from './errors.js'
 import type {
   SessionTaskLinkCard,
   TaskAcResult,
@@ -28,56 +30,59 @@ import type {
   TaskSnapshot,
   TaskStatus,
   TasksVerbDeps,
-} from "./types.js";
+} from './types.js'
 
 /** task_tasks 行存储形状（v2 17 列 snake_case → TaskSnapshot 映射唯一落点；写动词同域复用） */
 export interface TaskStorageRow {
-  id: string;
-  slug: string;
-  local_id: string;
-  title: string;
+  id: string
+  slug: string
+  local_id: string
+  title: string
   /** task_type 列原值（只读历史词表——新任务恒空串占位，列保留 NOT NULL） */
-  task_type: string;
+  task_type: string
   /** 专家指派键（v3 加性列；NULL = 旧任务） */
-  expert: string | null;
-  task_status: TaskStatus;
-  brief: string | null;
-  ac_json: string | null;
-  priority: string | null;
-  scope_json: string | null;
-  context_json: string | null;
-  tiers: string | null;
-  fix_of_task_id: string | null;
-  complexity: string;
-  project_key: string;
-  created_at: string;
-  updated_at: string;
+  expert: string | null
+  task_status: TaskStatus
+  brief: string | null
+  ac_json: string | null
+  priority: string | null
+  scope_json: string | null
+  context_json: string | null
+  tiers: string | null
+  fix_of_task_id: string | null
+  complexity: string
+  project_key: string
+  created_at: string
+  updated_at: string
 }
 
 /** task_records 行存储形状（v1 列面——note/payload_json 融合形） */
 export interface TaskRecordStorageRow {
-  verb: string;
-  from_status: TaskStatus | null;
-  to_status: TaskStatus | null;
-  note: string | null;
-  payload_json: string | null;
-  dispatch_digest: string | null;
-  loop_sourced: number;
-  actor: TaskActor;
-  session_id: string | null;
-  created_at: string;
+  verb: string
+  from_status: TaskStatus | null
+  to_status: TaskStatus | null
+  note: string | null
+  payload_json: string | null
+  dispatch_digest: string | null
+  loop_sourced: number
+  actor: TaskActor
+  session_id: string | null
+  created_at: string
 }
 
 export const TASK_COLUMNS = `id, slug, local_id, title, task_type, expert, task_status, brief, ac_json, priority,
   scope_json, context_json, tiers, fix_of_task_id, complexity,
-  project_key, created_at, updated_at`;
+  project_key, created_at, updated_at`
 
 /**
  * 类型标签位口径单源（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，
  * 无 expert 的旧任务取原 task_type 词表值。一切读面 DTO/进度卡/结算消息同此口径。
  */
-export function taskTypeLabelOf(row: { task_type: string; expert: string | null }): string {
-  return row.expert !== null && row.expert !== "" ? row.expert : row.task_type;
+export function taskTypeLabelOf(row: {
+  task_type: string
+  expert: string | null
+}): string {
+  return row.expert !== null && row.expert !== '' ? row.expert : row.task_type
 }
 
 /**
@@ -92,72 +97,86 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
     localId: row.local_id,
     title: row.title,
     taskType: taskTypeLabelOf(row),
-    ...(row.expert !== null && row.expert !== "" ? { expert: row.expert } : {}),
+    ...(row.expert !== null && row.expert !== '' ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
     ...(row.brief !== null ? { brief: row.brief } : {}),
-    ...(row.priority !== null ? { priority: row.priority as TaskSnapshot["priority"] } : {}),
-    ...(row.scope_json !== null ? { scope: parseScopeJson(row.scope_json) } : {}),
+    ...(row.priority !== null
+      ? { priority: row.priority as TaskSnapshot['priority'] }
+      : {}),
+    ...(row.scope_json !== null
+      ? { scope: parseScopeJson(row.scope_json) }
+      : {}),
     ...(row.context_json !== null
       ? { context: JSON.parse(row.context_json) as Record<string, string> }
       : {}),
-    ...(row.ac_json !== null ? { acceptanceCriteria: JSON.parse(row.ac_json) as string[] } : {}),
+    ...(row.ac_json !== null
+      ? { acceptanceCriteria: JSON.parse(row.ac_json) as string[] }
+      : {}),
     ...(row.fix_of_task_id !== null ? { fixOfTaskId: row.fix_of_task_id } : {}),
     ...(row.tiers !== null ? { tiers: parseTiersJson(row.tiers) } : {}),
     breaking: false, // v2 列退役——三列删除后读取面恒 false（spec 取值表）
-    complexity: row.complexity as TaskSnapshot["complexity"],
+    complexity: row.complexity as TaskSnapshot['complexity'],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
+  }
 }
 
 /** scope_json 解码（畸形负载 → 键缺席——降级不炸读面，decodeRecordFiles 同口径） */
-function parseScopeJson(raw: string): TaskSnapshot["scope"] | undefined {
+function parseScopeJson(raw: string): TaskSnapshot['scope'] | undefined {
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed === "object" && parsed !== null) return parsed as TaskSnapshot["scope"];
+    const parsed = JSON.parse(raw) as unknown
+    if (typeof parsed === 'object' && parsed !== null)
+      return parsed as TaskSnapshot['scope']
   } catch {
     // 畸形 scope_json 不拖垮读面
   }
-  return undefined;
+  return undefined
 }
 
 /** tiers 解码（JSON 字符串数组；畸形/非数组 → 键缺席——降级不炸读面） */
 function parseTiersJson(raw: string): readonly string[] | undefined {
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed) && parsed.every((v) => typeof v === "string")) return parsed as string[];
+    const parsed = JSON.parse(raw) as unknown
+    if (Array.isArray(parsed) && parsed.every((v) => typeof v === 'string'))
+      return parsed as string[]
   } catch {
     // 畸形 tiers 不拖垮读面
   }
-  return undefined;
+  return undefined
 }
 
 /**
  * evidence_json → 运行期取证的 evidence.tiers 声明投影（fields.runtimeEvidence.tiers——
  * 缺省组归空；结算未申报 runtimeEvidence / 畸形负载 = 键缺席，读面单点不炸）。
  */
-function evidenceTiersDeclarationOf(raw: string | null): {
-  readonly integration: readonly string[]
-  readonly unit: readonly string[]
-} | undefined {
-  if (raw === null) return undefined;
+function evidenceTiersDeclarationOf(raw: string | null):
+  | {
+      readonly integration: readonly string[]
+      readonly unit: readonly string[]
+    }
+  | undefined {
+  if (raw === null) return undefined
   try {
     const parsed = JSON.parse(raw) as {
-      fields?: { runtimeEvidence?: { tiers?: { integration?: unknown; unit?: unknown } } };
-    };
-    const tiers = parsed.fields?.runtimeEvidence?.tiers;
-    if (tiers === undefined || typeof tiers !== "object") return undefined;
+      fields?: {
+        runtimeEvidence?: { tiers?: { integration?: unknown; unit?: unknown } }
+      }
+    }
+    const tiers = parsed.fields?.runtimeEvidence?.tiers
+    if (tiers === undefined || typeof tiers !== 'object') return undefined
     const arr = (v: unknown): readonly string[] =>
-      Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-    return { integration: arr(tiers.integration), unit: arr(tiers.unit) };
+      Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === 'string')
+        : []
+    return { integration: arr(tiers.integration), unit: arr(tiers.unit) }
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
 /** 容器摘要（slug 化终态——无容器主表，容器 = slug 本身；zero 水化查询）。 */
 export function taskContainerSummary(row: TaskStorageRow): { slug: string } {
-  return { slug: row.slug };
+  return { slug: row.slug }
 }
 
 /**
@@ -165,7 +184,8 @@ export function taskContainerSummary(row: TaskStorageRow): { slug: string } {
  * toTaskSnapshot 口径）。append-only 读面排序锚 = created_at（id 仅 tiebreaker——机检门）。
  */
 export function toTaskRecordEntry(row: TaskRecordStorageRow): TaskRecordEntry {
-  const payload = row.payload_json !== null ? safeJsonObject(row.payload_json) : undefined;
+  const payload =
+    row.payload_json !== null ? safeJsonObject(row.payload_json) : undefined
   return {
     verb: row.verb,
     ...(row.from_status !== null ? { fromStatus: row.from_status } : {}),
@@ -177,24 +197,26 @@ export function toTaskRecordEntry(row: TaskRecordStorageRow): TaskRecordEntry {
     actor: row.actor,
     ...(row.session_id !== null ? { sessionId: row.session_id } : {}),
     createdAt: row.created_at,
-  };
+  }
 }
 
 function safeJsonParse(raw: string): unknown {
   try {
-    return JSON.parse(raw) as unknown;
+    return JSON.parse(raw) as unknown
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
 /** payload_json → 对象形解码（畸形/非对象负载 = undefined——键缺席，lossless 口径同上）；
  *  JSON.parse 产物按构造即 JSON 值域（TaskRecordJsonValue 封闭——cast 为诚实断言非越界） */
-function safeJsonObject(raw: string): Record<string, import("./types.js").TaskRecordJsonValue> | undefined {
-  const parsed = safeJsonParse(raw);
-  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-    ? (parsed as Record<string, import("./types.js").TaskRecordJsonValue>)
-    : undefined;
+function safeJsonObject(
+  raw: string,
+): Record<string, import('./types.js').TaskRecordJsonValue> | undefined {
+  const parsed = safeJsonParse(raw)
+  return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+    ? (parsed as Record<string, import('./types.js').TaskRecordJsonValue>)
+    : undefined
 }
 
 /**
@@ -203,32 +225,33 @@ function safeJsonObject(raw: string): Record<string, import("./types.js").TaskRe
  * 畸形负载 → {}（键全缺席——降级不炸读面）。
  */
 export function decodeRecordFiles(raw: string): {
-  files?: string[];
-  filesCreated?: string[];
-  filesModified?: string[];
+  files?: string[]
+  filesCreated?: string[]
+  filesModified?: string[]
 } {
-  let parsed: unknown;
+  let parsed: unknown
   try {
-    parsed = JSON.parse(raw) as unknown;
+    parsed = JSON.parse(raw) as unknown
   } catch {
-    return {};
+    return {}
   }
-  if (Array.isArray(parsed) && parsed.every((f) => typeof f === "string")) {
-    return { files: parsed as string[] };
+  if (Array.isArray(parsed) && parsed.every((f) => typeof f === 'string')) {
+    return { files: parsed as string[] }
   }
-  if (typeof parsed === "object" && parsed !== null) {
-    const p = parsed as { created?: unknown; modified?: unknown };
-    const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((f) => typeof f === "string");
-    const created = isStrArr(p.created) ? p.created : undefined;
-    const modified = isStrArr(p.modified) ? p.modified : undefined;
-    if (created === undefined && modified === undefined) return {};
+  if (typeof parsed === 'object' && parsed !== null) {
+    const p = parsed as { created?: unknown; modified?: unknown }
+    const isStrArr = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.every((f) => typeof f === 'string')
+    const created = isStrArr(p.created) ? p.created : undefined
+    const modified = isStrArr(p.modified) ? p.modified : undefined
+    if (created === undefined && modified === undefined) return {}
     return {
       files: taskFilesUnion({ created, modified }),
       ...(created !== undefined ? { filesCreated: created } : {}),
       ...(modified !== undefined ? { filesModified: modified } : {}),
-    };
+    }
   }
-  return {};
+  return {}
 }
 
 /** 身份解析（TaskRef → 行）：project_key + slug + local_id 三键查捞，未命中 ERR_TASK_NOT_FOUND */
@@ -238,80 +261,104 @@ export function resolveTaskRef(
   taskRef: TaskRef,
 ): TaskStorageRow {
   const row = db
-    .prepare<unknown[], TaskStorageRow>(
-      `SELECT ${TASK_COLUMNS} FROM task_tasks WHERE project_key = ? AND slug = ? AND local_id = ?`,
-    )
-    .get(projectKey, taskRef.slug, taskRef.localId);
+    .prepare<
+      unknown[],
+      TaskStorageRow
+    >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE project_key = ? AND slug = ? AND local_id = ?`)
+    .get(projectKey, taskRef.slug, taskRef.localId)
   if (row === undefined) {
-    throw new TaskNotFoundError({ projectKey, taskRef });
+    throw new TaskNotFoundError({ projectKey, taskRef })
   }
-  return row;
+  return row
 }
 
 /** 身份解析（taskId → 行）：id 代理主键直查，未命中 ERR_TASK_NOT_FOUND（data.taskId 附载） */
-export function resolveTaskById(db: Database.Database, projectKey: string, taskId: string): TaskStorageRow {
+export function resolveTaskById(
+  db: Database.Database,
+  projectKey: string,
+  taskId: string,
+): TaskStorageRow {
   const row = db
-    .prepare<unknown[], TaskStorageRow>(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ? AND project_key = ?`)
-    .get(taskId, projectKey);
+    .prepare<
+      unknown[],
+      TaskStorageRow
+    >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ? AND project_key = ?`)
+    .get(taskId, projectKey)
   if (row === undefined) {
-    throw new TaskNotFoundError({ projectKey, taskId });
+    throw new TaskNotFoundError({ projectKey, taskId })
   }
-  return row;
+  return row
 }
 
 /** isFixTask——fix 判别单源谓词（圆桌处方 5）；实现单点在 fix-predicate.ts（db 层运行时消费不形成 domain⇄db 环），此处 re-export 保持四消费点 import 面不变 */
-export { isFixTask } from "./fix-predicate.js";
+export { isFixTask } from './fix-predicate.js'
 
 /** 启动对账全域键枚举（task_tasks 去重 project_key，升序稳定——读面 DAO 单点，调用方零裸 SQL） */
 export function listDistinctProjectKeys(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { k: string }>(`SELECT DISTINCT project_key AS k FROM task_tasks ORDER BY project_key`)
+    .prepare<unknown[], { k: string }>(
+      `SELECT DISTINCT project_key AS k FROM task_tasks ORDER BY project_key`,
+    )
     .all()
-    .map((row) => row.k);
+    .map((row) => row.k)
 }
 
 /** Interface 1 queryTask 出参（include 四节门控——缺席键缺席） */
 export interface QueryTaskResult {
-  task: TaskSnapshot;
-  container: { slug: string };
-  prerequisites?: TaskPrerequisiteSummary[];
-  waitingOnMe?: TaskPrerequisiteSummary[];
-  records?: TaskRecordEntry[];
-  sessions?: SessionTaskLinkCard[];
+  task: TaskSnapshot
+  container: { slug: string }
+  prerequisites?: TaskPrerequisiteSummary[]
+  waitingOnMe?: TaskPrerequisiteSummary[]
+  records?: TaskRecordEntry[]
+  sessions?: SessionTaskLinkCard[]
   /**
    * 最新结算的逐条 AC 状态（plugin-task-loop/1.18-b 判例——读面缺口补齐）：有结算史即带出
    * （seq/result/acResults/createdAt），主会话核验 AC 逐条完成状态不再需要直查库。
    */
   latestSettlement?: {
-    seq: number;
-    result: "success" | "blocked";
-    acResults: TaskAcResult[];
-    createdAt: string;
+    seq: number
+    result: 'success' | 'blocked'
+    acResults: TaskAcResult[]
+    createdAt: string
     /**
      * 最新结算中不可对齐结算项原文（ac-match 对齐函数判定——ac-criteria-drift 告警与
      * 收口「AC 对账」节同源；全对齐或无定义判据 = 键缺席）。
      */
-    unmatchedSettled?: string[];
+    unmatchedSettled?: string[]
     /** 卡的交付档位（task_tasks.tiers——未声明 NULL = 键缺席，lossless 同快照口径） */
-    tiers?: readonly string[];
+    tiers?: readonly string[]
     /**
      * 最新结算 evidence.tiers 声明（fields.runtimeEvidence.tiers——缺省组归空；结算未申报
      * 运行期取证或畸形负载 = 键缺席）。
      */
-    evidenceTiers?: { readonly integration: readonly string[]; readonly unit: readonly string[] };
-  };
+    evidenceTiers?: {
+      readonly integration: readonly string[]
+      readonly unit: readonly string[]
+    }
+  }
 }
 
 /** Interface 1 queryTask：身份解析 + 容器摘要 + include 四节门控读 */
-export async function queryTask(deps: TasksVerbDeps, input: {
-  projectKey: string;
-  taskRef: TaskRef;
-  include?: { prerequisites?: boolean; waitingOnMe?: boolean; records?: boolean; sessions?: boolean };
-}): Promise<QueryTaskResult> {
-  const db = deps.db;
-  const row = resolveTaskRef(db, input.projectKey, input.taskRef);
-  const result: QueryTaskResult = { task: toTaskSnapshot(row), container: taskContainerSummary(row) };
-  const include = input.include ?? {};
+export async function queryTask(
+  deps: TasksVerbDeps,
+  input: {
+    projectKey: string
+    taskRef: TaskRef
+    include?: {
+      prerequisites?: boolean
+      waitingOnMe?: boolean
+      records?: boolean
+      sessions?: boolean
+    }
+  },
+): Promise<QueryTaskResult> {
+  const db = deps.db
+  const row = resolveTaskRef(db, input.projectKey, input.taskRef)
+  const result: QueryTaskResult = {
+    task: toTaskSnapshot(row),
+    container: taskContainerSummary(row),
+  }
+  const include = input.include ?? {}
 
   if (include.prerequisites === true) {
     result.prerequisites = db
@@ -320,7 +367,7 @@ export async function queryTask(deps: TasksVerbDeps, input: {
          FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
          WHERE e.task_id = ? ORDER BY t.slug, t.local_id`,
       )
-      .all(row.id);
+      .all(row.id)
   }
 
   if (include.waitingOnMe === true) {
@@ -330,40 +377,41 @@ export async function queryTask(deps: TasksVerbDeps, input: {
          FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
          WHERE e.prerequisite_id = ? ORDER BY t.slug, t.local_id`,
       )
-      .all(row.id);
+      .all(row.id)
   }
 
   if (include.records === true) {
-    result.records = readTaskRecords(db, row.id);
+    result.records = readTaskRecords(db, row.id)
   }
 
   if (include.sessions === true) {
-    result.sessions = readTaskSessions(db, row);
+    result.sessions = readTaskSessions(db, row)
   }
 
   // 最新结算逐条 AC 状态（1.18-b 判例——恒带出，无结算史键缺席）：输出 = 结算项对任务
   // 定义判据（ac_json）的对齐投影（与 spec 投影同一 ac-match 对齐函数——读面无平行实现）；
   // 前缀命中发 aligned-by-prefix 诊断事件（onDiag 注入缝，投影照常）。
-  const settlements = createSettlementRepo(db).listByTask(row.id);
-  const latest = settlements[settlements.length - 1];
+  const settlements = createSettlementRepo(db).listByTask(row.id)
+  const latest = settlements[settlements.length - 1]
   if (latest !== undefined) {
     const onPrefixAlign =
       deps.onDiag === undefined
         ? undefined
         : (hit: AcPrefixHit) =>
             emitDiagOrFallback(deps.onDiag, {
-              level: "info",
-              event: "aligned-by-prefix",
-              message: "AC 前缀对齐命中（非相等）：结算项按前缀对齐任务定义判据——投影照常",
+              level: 'info',
+              event: 'aligned-by-prefix',
+              message:
+                'AC 前缀对齐命中（非相等）：结算项按前缀对齐任务定义判据——投影照常',
               slug: row.slug,
               localId: row.local_id,
               criterion: hit.criterion,
               settledCriterion: hit.settledCriterion,
-            });
+            })
     // 不可对齐结算项原文（spec §2.2「AC 对账」节读面——与投影同一 ac-match 对齐函数单源；
     // 无定义判据 = 无对齐目标，键缺席）
-    const definition = parseAcCriteriaJson(row.ac_json);
-    const settledItems = parseAcResults(latest.ac_results_json ?? "[]");
+    const definition = parseAcCriteriaJson(row.ac_json)
+    const settledItems = parseAcResults(latest.ac_results_json ?? '[]')
     const unmatchedSettled =
       definition.length === 0
         ? []
@@ -374,10 +422,10 @@ export async function queryTask(deps: TasksVerbDeps, input: {
                   allowPrefix: !hasProperPrefixPair(definition),
                 }) === null,
             )
-            .map((item) => item.criterion);
+            .map((item) => item.criterion)
     // 档位回显（delivery-tiers-unification——卡的档位与 evidence.tiers 声明；键缺席 lossless）
-    const cardTiers = row.tiers !== null ? parseTiersJson(row.tiers) : undefined;
-    const evidenceTiers = evidenceTiersDeclarationOf(latest.evidence_json);
+    const cardTiers = row.tiers !== null ? parseTiersJson(row.tiers) : undefined
+    const evidenceTiers = evidenceTiersDeclarationOf(latest.evidence_json)
     result.latestSettlement = {
       seq: latest.seq,
       result: latest.result,
@@ -390,10 +438,10 @@ export async function queryTask(deps: TasksVerbDeps, input: {
       ...(unmatchedSettled.length > 0 ? { unmatchedSettled } : {}),
       ...(cardTiers !== undefined ? { tiers: cardTiers } : {}),
       ...(evidenceTiers !== undefined ? { evidenceTiers } : {}),
-    };
+    }
   }
 
-  return result;
+  return result
 }
 
 /**
@@ -402,24 +450,30 @@ export async function queryTask(deps: TasksVerbDeps, input: {
  */
 export const RECORDS_BY_TASK_SQL = `SELECT verb, from_status, to_status, note, payload_json,
   dispatch_digest, loop_sourced, actor, session_id, created_at
-FROM task_records WHERE task_id = ? ORDER BY created_at, id`;
+FROM task_records WHERE task_id = ? ORDER BY created_at, id`
 
 /** 记录时间线读（行 → TaskRecordEntry 映射含 JSON 解码） */
-export function readTaskRecords(db: Database.Database, taskId: string): TaskRecordEntry[] {
+export function readTaskRecords(
+  db: Database.Database,
+  taskId: string,
+): TaskRecordEntry[] {
   return db
     .prepare<unknown[], TaskRecordStorageRow>(RECORDS_BY_TASK_SQL)
     .all(taskId)
-    .map(toTaskRecordEntry);
+    .map(toTaskRecordEntry)
 }
 
 /**
  * 挂接会话双源分型读（单任务面）：links（派发会话——claim upsert-ignore 写）∪
  * records.session_id（执行会话——submit/transition 记录），同会话双侧参与两卡并存。
  */
-export function readTaskSessions(db: Database.Database, row: TaskStorageRow): SessionTaskLinkCard[] {
+export function readTaskSessions(
+  db: Database.Database,
+  row: TaskStorageRow,
+): SessionTaskLinkCard[] {
   const base = db.prepare<unknown[], { session_id: string }>(
     `SELECT session_id FROM task_session_links WHERE task_id = ? ORDER BY created_at, id`,
-  );
+  )
   const cards: SessionTaskLinkCard[] = base.all(row.id).map((l) => ({
     taskId: row.id,
     slug: row.slug,
@@ -427,12 +481,12 @@ export function readTaskSessions(db: Database.Database, row: TaskStorageRow): Se
     title: row.title,
     taskStatus: row.task_status,
     sessionId: l.session_id,
-    source: "link" as const,
-  }));
+    source: 'link' as const,
+  }))
   const recordSessions = db.prepare<unknown[], { session_id: string }>(
     `SELECT session_id FROM task_records
      WHERE task_id = ? AND session_id IS NOT NULL GROUP BY session_id ORDER BY MIN(created_at), MIN(id)`,
-  );
+  )
   for (const r of recordSessions.all(row.id)) {
     cards.push({
       taskId: row.id,
@@ -441,8 +495,8 @@ export function readTaskSessions(db: Database.Database, row: TaskStorageRow): Se
       title: row.title,
       taskStatus: row.task_status,
       sessionId: r.session_id,
-      source: "record" as const,
-    });
+      source: 'record' as const,
+    })
   }
-  return cards;
+  return cards
 }

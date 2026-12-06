@@ -8,14 +8,18 @@ function statementsOf(prefix: string, version: 1 | 2): string[] {
   const migrations = makeProjectMigrations(prefix)
   const byVersion = migrations.filter((m) => m.version === version)
   expect(byVersion).toHaveLength(1) // 具体断言：该 version 恰一条迁移
-  return byVersion[0]!.statements.map((s) => (typeof s === 'string' ? s : s.sql))
+  return byVersion[0]!.statements.map((s) =>
+    typeof s === 'string' ? s : s.sql,
+  )
 }
 
 function allStatementsOf(prefix: string): string[] {
   const migrations = makeProjectMigrations(prefix)
   expect(migrations).toHaveLength(2)
   expect(migrations.map((m) => m.version)).toEqual([1, 2])
-  return migrations.flatMap((m) => m.statements.map((s) => (typeof s === 'string' ? s : s.sql)))
+  return migrations.flatMap((m) =>
+    m.statements.map((s) => (typeof s === 'string' ? s : s.sql)),
+  )
 }
 
 describe('DDL 快照锚（前缀参数 + 表名模板）', () => {
@@ -35,7 +39,12 @@ describe('DDL 快照锚（前缀参数 + 表名模板）', () => {
 
   it('模板完备性：四表 + 索引全部模板化（无游离硬编码表名）', () => {
     const all = allStatementsOf('project').join('\n')
-    for (const table of ['project_projects', 'project_workspaces', 'project_bugs', 'project_bug_revisions']) {
+    for (const table of [
+      'project_projects',
+      'project_workspaces',
+      'project_bugs',
+      'project_bug_revisions',
+    ]) {
       expect(all).toContain(`CREATE TABLE ${table} `)
     }
     for (const index of [
@@ -47,6 +56,8 @@ describe('DDL 快照锚（前缀参数 + 表名模板）', () => {
     }
     // 列名锚（title / member_role——不占关键字）
     expect(all).toContain('title                TEXT NOT NULL')
-    expect(all).toContain('member_role          TEXT NOT NULL CHECK (member_role IN')
+    expect(all).toContain(
+      'member_role          TEXT NOT NULL CHECK (member_role IN',
+    )
   })
 })

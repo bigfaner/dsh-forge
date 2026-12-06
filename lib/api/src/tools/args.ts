@@ -14,31 +14,50 @@ export class ToolArgsError extends Error {
 }
 
 /** 对象根检查（一切 parseXxxArgs 第一步） */
-export function requireArgsObject(args: unknown, tool: string): Record<string, unknown> {
-  if (typeof args !== 'object' || args === null) throw new ToolArgsError(`${tool}: arguments must be an object`)
+export function requireArgsObject(
+  args: unknown,
+  tool: string,
+): Record<string, unknown> {
+  if (typeof args !== 'object' || args === null)
+    throw new ToolArgsError(`${tool}: arguments must be an object`)
   return args as Record<string, unknown>
 }
 
 /** 可选字符串参数（在场即须为 string；空串视为缺省——agent 常见空串噪声） */
-export function optionalString(a: Record<string, unknown>, key: string, tool: string): string | undefined {
+export function optionalString(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): string | undefined {
   const v = a[key]
   if (v === undefined) return undefined
-  if (typeof v !== 'string') throw new ToolArgsError(`${tool}: ${key} must be a string`)
+  if (typeof v !== 'string')
+    throw new ToolArgsError(`${tool}: ${key} must be a string`)
   return v === '' ? undefined : v
 }
 
 /** 必填非空字符串参数 */
-export function requiredString(a: Record<string, unknown>, key: string, tool: string): string {
+export function requiredString(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): string {
   const v = optionalString(a, key, tool)
-  if (v === undefined) throw new ToolArgsError(`${tool}: ${key} must be a non-empty string`)
+  if (v === undefined)
+    throw new ToolArgsError(`${tool}: ${key} must be a non-empty string`)
   return v
 }
 
 /** 可选布尔参数 */
-export function optionalBoolean(a: Record<string, unknown>, key: string, tool: string): boolean | undefined {
+export function optionalBoolean(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): boolean | undefined {
   const v = a[key]
   if (v === undefined) return undefined
-  if (typeof v !== 'boolean') throw new ToolArgsError(`${tool}: ${key} must be a boolean`)
+  if (typeof v !== 'boolean')
+    throw new ToolArgsError(`${tool}: ${key} must be a boolean`)
   return v
 }
 
@@ -52,7 +71,9 @@ export function optionalEnum<T extends string>(
   const v = a[key]
   if (v === undefined) return undefined
   if (typeof v !== 'string' || !vocabulary.includes(v as T)) {
-    throw new ToolArgsError(`${tool}: ${key} must be one of [${vocabulary.join(', ')}]`)
+    throw new ToolArgsError(
+      `${tool}: ${key} must be one of [${vocabulary.join(', ')}]`,
+    )
   }
   return v as T
 }
@@ -65,22 +86,35 @@ export function requiredEnum<T extends string>(
   tool: string,
 ): T {
   const v = optionalEnum(a, key, vocabulary, tool)
-  if (v === undefined) throw new ToolArgsError(`${tool}: ${key} must be one of [${vocabulary.join(', ')}]`)
+  if (v === undefined)
+    throw new ToolArgsError(
+      `${tool}: ${key} must be one of [${vocabulary.join(', ')}]`,
+    )
   return v
 }
 
 /** 可选字符串数组参数（元素非空） */
-export function optionalStringArray(a: Record<string, unknown>, key: string, tool: string): string[] | undefined {
+export function optionalStringArray(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): string[] | undefined {
   const v = a[key]
   if (v === undefined) return undefined
   if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e === '')) {
-    throw new ToolArgsError(`${tool}: ${key} must be an array of non-empty strings`)
+    throw new ToolArgsError(
+      `${tool}: ${key} must be an array of non-empty strings`,
+    )
   }
   return v as string[]
 }
 
 /** 可选 0–1 小数参数（覆盖率口径——contracts coverage 小数） */
-export function optionalFraction(a: Record<string, unknown>, key: string, tool: string): number | undefined {
+export function optionalFraction(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): number | undefined {
   const v = a[key]
   if (v === undefined) return undefined
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) {
@@ -90,7 +124,11 @@ export function optionalFraction(a: Record<string, unknown>, key: string, tool: 
 }
 
 /** 可选非负整数参数（分页 offset 形——负数/非整数/非 number 拒） */
-export function optionalNonNegativeInteger(a: Record<string, unknown>, key: string, tool: string): number | undefined {
+export function optionalNonNegativeInteger(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): number | undefined {
   const v = a[key]
   if (v === undefined) return undefined
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
@@ -100,9 +138,14 @@ export function optionalNonNegativeInteger(a: Record<string, unknown>, key: stri
 }
 
 /** 可选正整数参数（分页 limit 形——0/负数/非整数/非 number 拒） */
-export function optionalPositiveInteger(a: Record<string, unknown>, key: string, tool: string): number | undefined {
+export function optionalPositiveInteger(
+  a: Record<string, unknown>,
+  key: string,
+  tool: string,
+): number | undefined {
   const v = optionalNonNegativeInteger(a, key, tool)
-  if (v !== undefined && v === 0) throw new ToolArgsError(`${tool}: ${key} must be a positive integer (>= 1)`)
+  if (v !== undefined && v === 0)
+    throw new ToolArgsError(`${tool}: ${key} must be a positive integer (>= 1)`)
   return v
 }
 
@@ -120,7 +163,9 @@ export function optionalPair(
   const second = optionalString(a, bKey, tool)
   if (first === undefined && second === undefined) return undefined
   if (first === undefined || second === undefined) {
-    throw new ToolArgsError(`${tool}: ${aKey} and ${bKey} must be given together (both or neither)`)
+    throw new ToolArgsError(
+      `${tool}: ${aKey} and ${bKey} must be given together (both or neither)`,
+    )
   }
   return { first, second }
 }

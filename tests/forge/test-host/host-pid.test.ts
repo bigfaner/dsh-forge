@@ -8,7 +8,10 @@ import { realDeps, resolveHostPid } from '../../../scripts/test-host.mjs'
 type Proc = { pid: number; name: string; commandLine: string }
 
 /** 快照替身 deps：tree = pid → 直系子进程清单；alive = 存活 pid 集合（测试侧组合根注入） */
-function depsWith(tree: ReadonlyMap<number, Proc[]>, alive: ReadonlySet<number>): typeof realDeps {
+function depsWith(
+  tree: ReadonlyMap<number, Proc[]>,
+  alive: ReadonlySet<number>,
+): typeof realDeps {
   return {
     ...realDeps,
     childProcesses: (pid: number): Proc[] => tree.get(pid) ?? [],
@@ -27,24 +30,51 @@ describe('resolveHostPid（fix-7——从启动器向下找长命宿主）', () 
   it('启动器已亡、其子进程存活且命令行含 --profile web 与端口 → 记子进程 pid', () => {
     const tree = new Map<number, Proc[]>([[42192, [hostProc(32292, 3660)]]])
     const alive = new Set([32292])
-    expect(resolveHostPid(depsWith(tree, alive), 42192, 3660), '记录的是宿主子进程 pid').toBe(32292)
+    expect(
+      resolveHostPid(depsWith(tree, alive), 42192, 3660),
+      '记录的是宿主子进程 pid',
+    ).toBe(32292)
   })
 
   it('壳进程（cmd / powershell）不匹配且穿透——孙代宿主命中', () => {
     const tree = new Map<number, Proc[]>([
-      [100, [{ pid: 101, name: 'cmd.exe', commandLine: 'cmd.exe /d /s /c "node dsh.CMD --profile web --no-open --port 3660"' }]],
+      [
+        100,
+        [
+          {
+            pid: 101,
+            name: 'cmd.exe',
+            commandLine:
+              'cmd.exe /d /s /c "node dsh.CMD --profile web --no-open --port 3660"',
+          },
+        ],
+      ],
       [101, [hostProc(102, 3660)]],
     ])
     const alive = new Set([101, 102])
-    expect(resolveHostPid(depsWith(tree, alive), 100, 3660), '跳过壳、记孙代宿主 pid').toBe(102)
+    expect(
+      resolveHostPid(depsWith(tree, alive), 100, 3660),
+      '跳过壳、记孙代宿主 pid',
+    ).toBe(102)
   })
 
   it('端口不符或命令行缺 --profile web 的后代不命中', () => {
     const tree = new Map<number, Proc[]>([
-      [100, [
-        { pid: 101, name: 'node.exe', commandLine: 'node server --port 9999' },
-        { pid: 102, name: 'node.exe', commandLine: 'node other --profile web' },
-      ]],
+      [
+        100,
+        [
+          {
+            pid: 101,
+            name: 'node.exe',
+            commandLine: 'node server --port 9999',
+          },
+          {
+            pid: 102,
+            name: 'node.exe',
+            commandLine: 'node other --profile web',
+          },
+        ],
+      ],
     ])
     const alive = new Set([101, 102])
     expect(resolveHostPid(depsWith(tree, alive), 100, 3660)).toBeNull()
@@ -67,6 +97,8 @@ describe('resolveHostPid（fix-7——从启动器向下找长命宿主）', () 
   })
 
   it('启动器无任何子进程 → null', () => {
-    expect(resolveHostPid(depsWith(new Map(), new Set()), 42192, 3660)).toBeNull()
+    expect(
+      resolveHostPid(depsWith(new Map(), new Set()), 42192, 3660),
+    ).toBeNull()
   })
 })

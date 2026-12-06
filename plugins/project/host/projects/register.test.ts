@@ -5,12 +5,25 @@ import { describe, expect, it } from 'vitest'
 import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from '../db/connection.js'
+import {
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+  type DomainDb,
+} from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
-import { classifyRegistrationCollision, projectKeyOf, resolveProjectKey } from '@dsh-forge/lib-path'
+import {
+  classifyRegistrationCollision,
+  projectKeyOf,
+  resolveProjectKey,
+} from '@dsh-forge/lib-path'
 import { ProjectsRegisterService, isWsPathUniqueCollision } from './register.js'
 import type { ProjectRegistryPort } from './registry-adapter.js'
-import { SuspectedMoveError, WorkspaceCreateError, ProjectWriteError, CompensationError } from './errors.js'
+import {
+  SuspectedMoveError,
+  WorkspaceCreateError,
+  ProjectWriteError,
+  CompensationError,
+} from './errors.js'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 let idSeq = 0
@@ -20,7 +33,9 @@ function mem(): DomainDb {
 }
 
 /** fake registry（find-or-create by path + delete/get/list/resolveByPath 捕获——补偿链两态测试面）。 */
-function fakeRegistry(initial: { workspaceId: string; wsPath: string; title: string }[] = []) {
+function fakeRegistry(
+  initial: { workspaceId: string; wsPath: string; title: string }[] = [],
+) {
   const entries = new Map(initial.map((e) => [e.wsPath, { ...e }]))
   const byId = new Map(initial.map((e) => [e.workspaceId, { ...e }]))
   const state = {
@@ -28,7 +43,11 @@ function fakeRegistry(initial: { workspaceId: string; wsPath: string; title: str
     createCalls: 0,
     setTitleCalls: [] as { workspaceId: string; title: string }[],
   }
-  const withSetter = (e: { workspaceId: string; wsPath: string; title: string }): RegistryEntryMutable => ({
+  const withSetter = (e: {
+    workspaceId: string
+    wsPath: string
+    title: string
+  }): RegistryEntryMutable => ({
     ...e,
     setTitle: async (t) => {
       state.setTitleCalls.push({ workspaceId: e.workspaceId, title: t })
@@ -54,7 +73,11 @@ function fakeRegistry(initial: { workspaceId: string; wsPath: string; title: str
       const hit = entries.get(wsPath)
       if (hit !== undefined) return withSetter(hit)
       idSeq += 1
-      const entry = { workspaceId: `ws-fake-${idSeq}`, wsPath, title: title ?? `ws-${idSeq}` }
+      const entry = {
+        workspaceId: `ws-fake-${idSeq}`,
+        wsPath,
+        title: title ?? `ws-${idSeq}`,
+      }
       entries.set(wsPath, entry)
       byId.set(entry.workspaceId, entry)
       return withSetter(entry)
@@ -75,16 +98,23 @@ function fakeRegistry(initial: { workspaceId: string; wsPath: string; title: str
 }
 
 /** repo 方法桩：真 repo 方法绑真实例（私有字段安全）+ 指定方法覆写（竞态/故障注入面）。 */
-function stubRepo<T extends object>(base: T, overrides: Record<string, unknown>): T {
+function stubRepo<T extends object>(
+  base: T,
+  overrides: Record<string, unknown>,
+): T {
   const out: Record<string, unknown> = {}
   for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(base))) {
     const value = (base as unknown as Record<string, unknown>)[name]
-    if (typeof value === 'function') out[name] = (value as (this: T, ...a: unknown[]) => unknown).bind(base)
+    if (typeof value === 'function')
+      out[name] = (value as (this: T, ...a: unknown[]) => unknown).bind(base)
   }
   return Object.assign(out, overrides) as T
 }
 
-function seedProject(domain: DomainDb, patch: Partial<ProjectRow> = {}): ProjectRow {
+function seedProject(
+  domain: DomainDb,
+  patch: Partial<ProjectRow> = {},
+): ProjectRow {
   idSeq += 1
   const row: ProjectRow = {
     id: `p-${idSeq}`,
@@ -103,7 +133,12 @@ function seedProject(domain: DomainDb, patch: Partial<ProjectRow> = {}): Project
   return row
 }
 
-function seedMain(domain: DomainDb, projectId: string, wsPath: string, workspaceId: string): WorkspaceRow {
+function seedMain(
+  domain: DomainDb,
+  projectId: string,
+  wsPath: string,
+  workspaceId: string,
+): WorkspaceRow {
   const row: WorkspaceRow = {
     id: null,
     projectId,
@@ -117,7 +152,11 @@ function seedMain(domain: DomainDb, projectId: string, wsPath: string, workspace
   return row
 }
 
-function service(domain: DomainDb, registry: ProjectRegistryPort, extra: Record<string, unknown> = {}) {
+function service(
+  domain: DomainDb,
+  registry: ProjectRegistryPort,
+  extra: Record<string, unknown> = {},
+) {
   return new ProjectsRegisterService({
     projects: domain.repos.projects,
     workspaces: domain.repos.workspaces,
@@ -186,7 +225,11 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         newId: () => 'p-new',
         now: () => NOW,
       })
-      const result = await racySvc.register({ workspaceDir: 'Z:\\ws\\race', name: 'race', forgeDir: 'Z:\\f' })
+      const result = await racySvc.register({
+        workspaceDir: 'Z:\\ws\\race',
+        name: 'race',
+        forgeDir: 'Z:\\f',
+      })
       // R1：撞键 → 重入步骤 1 自愈归并——挂接既有健康 main 行
       expect(result.attachedToExisting).toBe(true)
       expect(result.projectId).toBe('p-race')
@@ -229,11 +272,17 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         now: () => NOW,
       })
       await expect(
-        racySvc.register({ workspaceDir: 'Z:\\ws\\taken', name: 'taken', forgeDir: 'Z:\\f' }),
+        racySvc.register({
+          workspaceDir: 'Z:\\ws\\taken',
+          name: 'taken',
+          forgeDir: 'Z:\\f',
+        }),
       ).rejects.toBeInstanceOf(ProjectWriteError)
       // 零残留 + createdNow 补偿（只回滚 registry——我们的新建实体）
       expect(domain.repos.projects.get('p-new')).toBeUndefined()
-      expect(domain.repos.workspaces.findByWsPath('Z:\\ws\\taken')!.projectId).toBe('p-other')
+      expect(
+        domain.repos.workspaces.findByWsPath('Z:\\ws\\taken')!.projectId,
+      ).toBe('p-other')
       expect(registry.deleted.length).toBe(1)
     } finally {
       domain.db.close()
@@ -241,14 +290,22 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
   })
 
   it('R1 判据单源：SQLITE_CONSTRAINT_UNIQUE + 关系表名命中；其余错误不命中', () => {
-    const hit = Object.assign(new Error('UNIQUE constraint failed: project_workspaces.ws_path'), {
-      code: 'SQLITE_CONSTRAINT_UNIQUE',
-    })
+    const hit = Object.assign(
+      new Error('UNIQUE constraint failed: project_workspaces.ws_path'),
+      {
+        code: 'SQLITE_CONSTRAINT_UNIQUE',
+      },
+    )
     expect(isWsPathUniqueCollision(hit, 'project_workspaces')).toBe(true)
-    const otherTable = Object.assign(new Error('UNIQUE constraint failed: other_table.ws_path'), {
-      code: 'SQLITE_CONSTRAINT_UNIQUE',
-    })
-    expect(isWsPathUniqueCollision(otherTable, 'project_workspaces')).toBe(false)
+    const otherTable = Object.assign(
+      new Error('UNIQUE constraint failed: other_table.ws_path'),
+      {
+        code: 'SQLITE_CONSTRAINT_UNIQUE',
+      },
+    )
+    expect(isWsPathUniqueCollision(otherTable, 'project_workspaces')).toBe(
+      false,
+    )
     const generic = new Error('boom')
     expect(isWsPathUniqueCollision(generic, 'project_workspaces')).toBe(false)
   })
@@ -261,9 +318,13 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         throw new Error('registry down')
       }
       const svc = service(domain, registry)
-      await expect(svc.register({ workspaceDir: 'Z:\\ws\\x', name: 'x', forgeDir: 'Z:\\f' })).rejects.toBeInstanceOf(
-        WorkspaceCreateError,
-      )
+      await expect(
+        svc.register({
+          workspaceDir: 'Z:\\ws\\x',
+          name: 'x',
+          forgeDir: 'Z:\\f',
+        }),
+      ).rejects.toBeInstanceOf(WorkspaceCreateError)
       expect(registry.deleted).toEqual([])
       expect(domain.repos.projects.list({ includeArchived: true })).toEqual([])
     } finally {
@@ -293,7 +354,10 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         .catch((e: unknown) => e as ProjectWriteError)
       expect(err).toBeInstanceOf(ProjectWriteError)
       expect((err as ProjectWriteError).data).toMatchObject({
-        compensated: { workspaceId: registry.deleted[0], reason: expect.stringContaining('disk on fire') },
+        compensated: {
+          workspaceId: registry.deleted[0],
+          reason: expect.stringContaining('disk on fire'),
+        },
       })
       expect(registry.deleted.length).toBe(1)
     } finally {
@@ -325,9 +389,15 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         onDiag: (p) => diagPayloads.push(p),
       })
       await expect(
-        svc.register({ workspaceDir: 'Z:\\ws\\z', name: 'z', forgeDir: 'Z:\\f' }),
+        svc.register({
+          workspaceDir: 'Z:\\ws\\z',
+          name: 'z',
+          forgeDir: 'Z:\\f',
+        }),
       ).rejects.toBeInstanceOf(CompensationError)
-      expect(diagPayloads).toMatchObject([{ level: 'error', event: 'project-register-compensation' }])
+      expect(diagPayloads).toMatchObject([
+        { level: 'error', event: 'project-register-compensation' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -343,17 +413,29 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
           classifyCollision: () => ({
             state,
             dir: 'Z:\\tasks\\x@aaaaaaaa',
-            data: { existingDir: 'Z:\\tasks\\x@bbbbbbbb', derivedDir: 'Z:\\tasks\\x@aaaaaaaa', guidance: '指引' },
+            data: {
+              existingDir: 'Z:\\tasks\\x@bbbbbbbb',
+              derivedDir: 'Z:\\tasks\\x@aaaaaaaa',
+              guidance: '指引',
+            },
           }),
         })
         const err = await svc
-          .register({ workspaceDir: 'Z:\\ws\\moved', name: 'moved', forgeDir: 'Z:\\f' })
+          .register({
+            workspaceDir: 'Z:\\ws\\moved',
+            name: 'moved',
+            forgeDir: 'Z:\\f',
+          })
           .catch((e: unknown) => e)
         expect(err).toBeInstanceOf(SuspectedMoveError)
-        expect(((err as SuspectedMoveError).data as { guidance: string }).guidance).toBe('指引')
+        expect(
+          ((err as SuspectedMoveError).data as { guidance: string }).guidance,
+        ).toBe('指引')
         expect(registry.createCalls).toBe(0)
         expect(registry.deleted).toEqual([])
-        expect(domain.repos.projects.list({ includeArchived: true })).toEqual([])
+        expect(domain.repos.projects.list({ includeArchived: true })).toEqual(
+          [],
+        )
       }
     } finally {
       domain.db.close()
@@ -363,16 +445,28 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
   it('步骤 0/1 幂等归并：main 行健康 → attachedToExisting，零新建零补偿 + 标题对齐', async () => {
     const domain = mem()
     try {
-      const registry = fakeRegistry([{ workspaceId: 'ws-1', wsPath: 'Z:\\ws\\alpha', title: '旧标题' }])
+      const registry = fakeRegistry([
+        { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\alpha', title: '旧标题' },
+      ])
       seedProject(domain, { id: 'p-1', projectKey: 'key-1' })
       seedMain(domain, 'p-1', 'Z:\\ws\\alpha', 'ws-1')
       const svc = service(domain, registry)
-      const result = await svc.register({ workspaceDir: 'Z:\\ws\\alpha', name: 'alpha', forgeDir: 'Z:\\f' })
-      expect(result).toEqual({ projectId: 'p-1', workspaceId: 'ws-1', attachedToExisting: true })
+      const result = await svc.register({
+        workspaceDir: 'Z:\\ws\\alpha',
+        name: 'alpha',
+        forgeDir: 'Z:\\f',
+      })
+      expect(result).toEqual({
+        projectId: 'p-1',
+        workspaceId: 'ws-1',
+        attachedToExisting: true,
+      })
       expect(registry.createCalls).toBe(0)
       expect(registry.deleted).toEqual([])
       // 标题对齐：registry title 落后于项目名 → setTitle 对齐
-      expect(registry.setTitleCalls).toEqual([{ workspaceId: 'ws-1', title: 'alpha' }])
+      expect(registry.setTitleCalls).toEqual([
+        { workspaceId: 'ws-1', title: 'alpha' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -382,13 +476,25 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
     const domain = mem()
     try {
       // relink 径：registry.get(ws-stale) 缺席，resolveByPath 命中 ws-fresh
-      const registry = fakeRegistry([{ workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\beta', title: 'beta' }])
+      const registry = fakeRegistry([
+        { workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\beta', title: 'beta' },
+      ])
       seedProject(domain, { id: 'p-2', projectKey: 'key-2' })
       seedMain(domain, 'p-2', 'Z:\\ws\\beta', 'ws-stale')
       const svc = service(domain, registry)
-      const result = await svc.register({ workspaceDir: 'Z:\\ws\\beta', name: 'beta', forgeDir: 'Z:\\f' })
-      expect(result).toEqual({ projectId: 'p-2', workspaceId: 'ws-fresh', attachedToExisting: true })
-      expect(domain.repos.workspaces.getMain('p-2')!.workspaceId).toBe('ws-fresh')
+      const result = await svc.register({
+        workspaceDir: 'Z:\\ws\\beta',
+        name: 'beta',
+        forgeDir: 'Z:\\f',
+      })
+      expect(result).toEqual({
+        projectId: 'p-2',
+        workspaceId: 'ws-fresh',
+        attachedToExisting: true,
+      })
+      expect(domain.repos.workspaces.getMain('p-2')!.workspaceId).toBe(
+        'ws-fresh',
+      )
       expect(registry.createCalls).toBe(0)
 
       // recreate 径：resolveByPath 也不命中 → registry.create 幂等重建再修引用
@@ -396,9 +502,19 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
       seedProject(domain, { id: 'p-3', projectKey: 'key-3' })
       seedMain(domain, 'p-3', 'Z:\\ws\\gamma', 'ws-gone')
       const svc2 = service(domain, registry2)
-      const result2 = await svc2.register({ workspaceDir: 'Z:\\ws\\gamma', name: 'gamma', forgeDir: 'Z:\\f' })
-      expect(result2).toEqual({ projectId: 'p-3', workspaceId: expect.any(String), attachedToExisting: true })
-      expect(domain.repos.workspaces.getMain('p-3')!.workspaceId).toBe(result2.workspaceId)
+      const result2 = await svc2.register({
+        workspaceDir: 'Z:\\ws\\gamma',
+        name: 'gamma',
+        forgeDir: 'Z:\\f',
+      })
+      expect(result2).toEqual({
+        projectId: 'p-3',
+        workspaceId: expect.any(String),
+        attachedToExisting: true,
+      })
+      expect(domain.repos.workspaces.getMain('p-3')!.workspaceId).toBe(
+        result2.workspaceId,
+      )
       expect(registry2.createCalls).toBe(1)
     } finally {
       domain.db.close()
@@ -419,7 +535,11 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
         newId: () => 'p-d',
         now: () => NOW,
       })
-      const result = await svcDefault.register({ workspaceDir: 'Z:\\ws\\delta', name: 'delta', forgeDir: 'Z:\\f' })
+      const result = await svcDefault.register({
+        workspaceDir: 'Z:\\ws\\delta',
+        name: 'delta',
+        forgeDir: 'Z:\\f',
+      })
       expect(result.attachedToExisting).toBe(false)
     } finally {
       domain.db.close()
@@ -429,7 +549,10 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
   it('真实 sqlite 撞键经真实 repo 命中 R1 判据（classifyRegistrationCollision 同源冒烟）', async () => {
     const domain = mem()
     try {
-      expect(classifyRegistrationCollision('Z:\\nonexistent-tasks', 'Z:\\ws\\x').state).toBe('normal')
+      expect(
+        classifyRegistrationCollision('Z:\\nonexistent-tasks', 'Z:\\ws\\x')
+          .state,
+      ).toBe('normal')
     } finally {
       domain.db.close()
     }
@@ -440,15 +563,22 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
     try {
       // 造与磁盘大小写不同的拼写段（realpathSync.native 收敛真实大小写）
       const base = basename(real)
-      const flipped = base === base.toLowerCase() ? base.toUpperCase() : base.toLowerCase()
+      const flipped =
+        base === base.toLowerCase() ? base.toUpperCase() : base.toLowerCase()
       const spelled = join(dirname(real), flipped)
       expect(realpathSync.native(spelled)).not.toBe(spelled) // 前置：拼写确与真实路径不同
       const domain = mem()
       try {
         const svc = service(domain, fakeRegistry())
-        const result = await svc.register({ workspaceDir: spelled, name: 'case', forgeDir: join(spelled, '.forge') })
+        const result = await svc.register({
+          workspaceDir: spelled,
+          name: 'case',
+          forgeDir: join(spelled, '.forge'),
+        })
         const row = domain.repos.projects.get(result.projectId)!
-        const consumed = resolveProjectKey(spelled, { registryQuery: () => spelled }).key
+        const consumed = resolveProjectKey(spelled, {
+          registryQuery: () => spelled,
+        }).key
         expect(row.projectKey).toBe(consumed)
       } finally {
         domain.db.close()

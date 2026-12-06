@@ -6,23 +6,27 @@
 // 必过。语境注记：open-session.ts:377 先例 = face 内经成员访问调用保 receiver；
 // 本处经 platform 字面量，故 .call 显式保 receiver——同一机制两处落地。
 
-import { describe, expect, it } from "vitest";
-import { summonOpenerOf } from "../ui/index.js";
-import type { SummonWorkspaceRow } from "../ui/panel/summon-session.js";
+import { describe, expect, it } from 'vitest'
+import { summonOpenerOf } from '../ui/index.js'
+import type { SummonWorkspaceRow } from '../ui/panel/summon-session.js'
 
-const ROW: SummonWorkspaceRow = { workspaceId: "ws-1", path: "Z:/proj/demo" };
+const ROW: SummonWorkspaceRow = { workspaceId: 'ws-1', path: 'Z:/proj/demo' }
 
 /** 官方服务镜像：方法体真实消费 this（与官方 openWorkspace 首行 this.ctx.layout 同形）。 */
 function officialUiWorkspaceLike() {
   return {
     ctx: { layout: { beginNavigation: () => new AbortController().signal } },
-    openWorkspace(this: { ctx: { layout: { beginNavigation(): AbortSignal } } }, workspaceId: string, beforeOpen?: (id: string) => void): Promise<void> {
+    openWorkspace(
+      this: { ctx: { layout: { beginNavigation(): AbortSignal } } },
+      workspaceId: string,
+      beforeOpen?: (id: string) => void,
+    ): Promise<void> {
       // 官方同形首行：this 脱绑即抛 TypeError: Cannot read properties of undefined (reading 'layout')
-      void this.ctx.layout.beginNavigation();
-      beforeOpen?.(`sess-${workspaceId}`);
-      return Promise.resolve();
+      void this.ctx.layout.beginNavigation()
+      beforeOpen?.(`sess-${workspaceId}`)
+      return Promise.resolve()
     },
-  };
+  }
 }
 
 function officialAgentPresetsLike() {
@@ -31,44 +35,52 @@ function officialAgentPresetsLike() {
     agentPresets: {
       select(this: unknown, _sessionId: string, presetId: string) {
         // this 依赖形态在场（官方 select 消费 this 面同险）；本断言聚焦 receiver 保持
-        if (this === undefined) throw new TypeError("select unbound");
-        return Promise.resolve({ ok: true, value: presetId } as const);
+        if (this === undefined) throw new TypeError('select unbound')
+        return Promise.resolve({ ok: true, value: presetId } as const)
       },
     },
-  };
+  }
 }
 
 function fakeCtx(uiWorkspace: unknown, remoteNamespace: unknown) {
   return {
     reflect: {
       get(name: string): unknown {
-        if (name === "uiWorkspace") return uiWorkspace;
-        if (name === "remote") return remoteNamespace;
-        return undefined;
+        if (name === 'uiWorkspace') return uiWorkspace
+        if (name === 'remote') return remoteNamespace
+        return undefined
       },
     },
-  };
+  }
 }
 
-describe("summonOpenerOf 装配保 receiver（bug 9d9d1bd3——this 脱绑寻访必败）", () => {
-  it("官方服务方法以 this 依赖形态在场时，寻访成功而非降级条", async () => {
-    const uiWorkspace = officialUiWorkspaceLike();
-    const remote = officialAgentPresetsLike();
-    const outcome = await summonOpenerOf(fakeCtx(uiWorkspace, remote))(ROW);
-    expect(outcome).toEqual({ ok: true, sessionId: "sess-ws-1", presetApplied: true });
-  });
+describe('summonOpenerOf 装配保 receiver（bug 9d9d1bd3——this 脱绑寻访必败）', () => {
+  it('官方服务方法以 this 依赖形态在场时，寻访成功而非降级条', async () => {
+    const uiWorkspace = officialUiWorkspaceLike()
+    const remote = officialAgentPresetsLike()
+    const outcome = await summonOpenerOf(fakeCtx(uiWorkspace, remote))(ROW)
+    expect(outcome).toEqual({
+      ok: true,
+      sessionId: 'sess-ws-1',
+      presetApplied: true,
+    })
+  })
 
-  it("selectPreset 同险：select 以方法形态被调（this 保持官方服务对象）", async () => {
-    const uiWorkspace = officialUiWorkspaceLike();
-    const remote = officialAgentPresetsLike();
-    const presetNs = remote.agentPresets;
-    let receivedThisIsNamespace = false;
-    presetNs.select = function (this: unknown, _sessionId: string, presetId: string) {
-      receivedThisIsNamespace = this === presetNs;
-      return Promise.resolve({ ok: true, value: presetId } as const);
-    };
-    const outcome = await summonOpenerOf(fakeCtx(uiWorkspace, remote))(ROW);
-    expect(outcome.ok).toBe(true);
-    expect(receivedThisIsNamespace).toBe(true);
-  });
-});
+  it('selectPreset 同险：select 以方法形态被调（this 保持官方服务对象）', async () => {
+    const uiWorkspace = officialUiWorkspaceLike()
+    const remote = officialAgentPresetsLike()
+    const presetNs = remote.agentPresets
+    let receivedThisIsNamespace = false
+    presetNs.select = function (
+      this: unknown,
+      _sessionId: string,
+      presetId: string,
+    ) {
+      receivedThisIsNamespace = this === presetNs
+      return Promise.resolve({ ok: true, value: presetId } as const)
+    }
+    const outcome = await summonOpenerOf(fakeCtx(uiWorkspace, remote))(ROW)
+    expect(outcome.ok).toBe(true)
+    expect(receivedThisIsNamespace).toBe(true)
+  })
+})

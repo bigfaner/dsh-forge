@@ -9,7 +9,10 @@
 // 即向官方导出的 KNOWN_SESSION_EVENT_TYPES 运行期注册（公开 Set 追加，幂等，零 dsh 源码
 // 修改）：本构建确实理解该类型（host append、读侧漂移校验双侧在场），注册即把事实告知
 // 词汇表。非模型面边界不因注册改变（MESSAGE_PROJECTION_EVENT_TYPES 不含本类型）。
-import { KNOWN_SESSION_EVENT_TYPES, type SessionEvent } from '@deepseek-ai/dsh-session'
+import {
+  KNOWN_SESSION_EVENT_TYPES,
+  type SessionEvent,
+} from '@deepseek-ai/dsh-session'
 
 /** 留痕事件类型词表键（SessionEventMap 合并键 = 读侧判别字面量，双侧同源） */
 export const WORKTREE_BIND_EVENT_TYPE = 'forge/worktree-bind' as const
@@ -42,7 +45,10 @@ export interface WorktreeBindAppendTarget {
 
 /** 会话读句柄工厂（host 装配层注入：`sessionPersistence.open(id, 'read')`） */
 export interface SessionReadHandleFactory {
-  openRead(sessionId: string): Promise<{ read(): Promise<{ events: readonly SessionEvent[] }>; close(): Promise<void> }>
+  openRead(sessionId: string): Promise<{
+    read(): Promise<{ events: readonly SessionEvent[] }>
+    close(): Promise<void>
+  }>
 }
 
 /**
@@ -59,7 +65,10 @@ export function registerWorktreeBindVocabulary(): void {
  * 失败原样上抛——fail-soft 与诊断 emit 由调用方承担（AC：append 失败 fail-soft +
  * emitDiag('session-bind', warn)）。data 为创建时刻快照，事件不承载归属语义。
  */
-export function appendWorktreeBind(target: WorktreeBindAppendTarget, data: WorktreeBindData): void {
+export function appendWorktreeBind(
+  target: WorktreeBindAppendTarget,
+  data: WorktreeBindData,
+): void {
   registerWorktreeBindVocabulary()
   const worktreeName = requireNonEmpty(data?.worktreeName, 'worktreeName')
   const branch = requireNonEmpty(data?.branch, 'branch')
@@ -72,20 +81,37 @@ export function appendWorktreeBind(target: WorktreeBindAppendTarget, data: Workt
  * 按字面读即漂移警示失效。双形态等价识别。
  */
 export function isWorktreeBindEventType(type: string): boolean {
-  return type === WORKTREE_BIND_EVENT_TYPE || type === `plugin:${WORKTREE_BIND_EVENT_TYPE}`
+  return (
+    type === WORKTREE_BIND_EVENT_TYPE ||
+    type === `plugin:${WORKTREE_BIND_EVENT_TYPE}`
+  )
 }
 
 /**
  * 读尾部留痕事件（branch 漂移警示数据源）：从全会话事件中取最近一条 forge/worktree-bind。
  * 会话恢复路径对未知 + ignorable 事件安全跳过（不入 surface），事件随日志保留，重读即得。
  */
-export function latestWorktreeBindEvent(events: readonly SessionEvent[]): WorktreeBindEvent | null {
+export function latestWorktreeBindEvent(
+  events: readonly SessionEvent[],
+): WorktreeBindEvent | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]
-    if (event === undefined || typeof event.type !== 'string' || !isWorktreeBindEventType(event.type)) continue
+    if (
+      event === undefined ||
+      typeof event.type !== 'string' ||
+      !isWorktreeBindEventType(event.type)
+    )
+      continue
     const data = event.data as Partial<WorktreeBindData> | null
-    if (typeof data?.worktreeName === 'string' && typeof data?.branch === 'string') {
-      return { seq: event.seq, worktreeName: data.worktreeName, branch: data.branch }
+    if (
+      typeof data?.worktreeName === 'string' &&
+      typeof data?.branch === 'string'
+    ) {
+      return {
+        seq: event.seq,
+        worktreeName: data.worktreeName,
+        branch: data.branch,
+      }
     }
   }
   return null
@@ -100,7 +126,9 @@ export async function readLatestWorktreeBind(
   const handle = await handles.openRead(sessionId)
   try {
     const found = latestWorktreeBindEvent((await handle.read()).events)
-    return found ? { worktreeName: found.worktreeName, branch: found.branch } : null
+    return found
+      ? { worktreeName: found.worktreeName, branch: found.branch }
+      : null
   } finally {
     await handle.close()
   }

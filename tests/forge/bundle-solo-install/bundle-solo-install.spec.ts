@@ -32,11 +32,15 @@ import {
 } from '../bundle/support.js'
 import { join } from 'node:path'
 
-test.skip(!comboGateOn(), 'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过')
+test.skip(
+  !comboGateOn(),
+  'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过',
+)
 
 const PROFILE = 'web'
 const env = comboEnv()
-const memberTarball = (member: string): string => packTarball(join(requireBundleSource(env), '..', member))
+const memberTarball = (member: string): string =>
+  packTarball(join(requireBundleSource(env), '..', member))
 
 test.beforeAll(async () => {
   test.setTimeout(SUITE_HOOK_TIMEOUT_MS)
@@ -53,17 +57,31 @@ async function soloCase(member: (typeof MEMBERS)[number]): Promise<void> {
   await purgeBaseline(env, PROFILE)
   const pkg = `@dsh-forge/${member}`
   const add = await pluginAdd(env, memberTarball(member), PROFILE)
-  expect(add.code, `单件安装成功 ${pkg}（exit=${String(add.code)}）stderr=${add.stderr.slice(-300)}`).toBe(0)
+  expect(
+    add.code,
+    `单件安装成功 ${pkg}（exit=${String(add.code)}）stderr=${add.stderr.slice(-300)}`,
+  ).toBe(0)
   // 双校验前置（AGENTS §1.8——版本不符即停，零取证）
   cheapGenerationGate(nodeModulesOf(env, PROFILE), [pkg])
   // G1：管理页恰该件一条目（其余四件与 forge 逐一缺席——负断言）
-  const h = await import('../bundle/support.js').then((m) => m.launchWebHost(env, 19_670))
+  const h = await import('../bundle/support.js').then((m) =>
+    m.launchWebHost(env, 19_670),
+  )
   try {
     await openPluginManager(h.page)
-    await expect(h.page.locator(pluginCard(pkg)), `管理页恰该件一条目 ${pkg}`).toBeVisible()
-    await expect(h.page.locator(pluginCard(FORGE_PKG)), '零 forge 条目（INV-2）').toHaveCount(0)
+    await expect(
+      h.page.locator(pluginCard(pkg)),
+      `管理页恰该件一条目 ${pkg}`,
+    ).toBeVisible()
+    await expect(
+      h.page.locator(pluginCard(FORGE_PKG)),
+      '零 forge 条目（INV-2）',
+    ).toHaveCount(0)
     for (const other of BARE_BUNDLES.filter((b) => b !== pkg)) {
-      await expect(h.page.locator(pluginCard(other)), `余件条目缺席 ${other}`).toHaveCount(0)
+      await expect(
+        h.page.locator(pluginCard(other)),
+        `余件条目缺席 ${other}`,
+      ).toHaveCount(0)
     }
   } finally {
     await h.close()
@@ -72,19 +90,39 @@ async function soloCase(member: (typeof MEMBERS)[number]): Promise<void> {
   const dump = await dumpConfig(env, PROFILE)
   const rows = skillRows(dump)
   const hit = rows.find((r) => r.id === memberSkillId(member))
-  expect(hit, `skills 行在场 ${memberSkillId(member)}（solo 空档消除直接证据）`).toBeDefined()
-  expect(hit!.providerName, `实例标识 = 双改后互异 providerName ${memberProvider(member)}`).toBe(memberProvider(member))
+  expect(
+    hit,
+    `skills 行在场 ${memberSkillId(member)}（solo 空档消除直接证据）`,
+  ).toBeDefined()
+  expect(
+    hit!.providerName,
+    `实例标识 = 双改后互异 providerName ${memberProvider(member)}`,
+  ).toBe(memberProvider(member))
   // 原锚 `forge/db/forge/forge.db` 物化路径子串 → 现锚 sharedDbDispatchCount（dshHomePath 调用
   // 含 forge.db 参数计数——bug 7a8e2eab D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0）；
   // 语义判据不变（solo 零 forge 下发面）。
-  expect(sharedDbDispatchCount(dump), '零 forge 依赖（零 forge 下发面——B4）').toBe(0)
+  expect(
+    sharedDbDispatchCount(dump),
+    '零 forge 依赖（零 forge 下发面——B4）',
+  ).toBe(0)
   // 成例终态回落干净
   const rm = await pluginRemove(env, pkg, PROFILE)
   expect(rm.code, `单件卸载回落（exit=${String(rm.code)}）`).toBe(0)
-  await expect.poll(() => {
-    const dirs = [FORGE_PKG, ...BARE_BUNDLES].map((p) => join(nodeModulesOf(env, PROFILE), '@dsh-forge', p.slice('@dsh-forge/'.length)))
-    return dirs.every((d) => !existsSync(d))
-  }, { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(
+      () => {
+        const dirs = [FORGE_PKG, ...BARE_BUNDLES].map((p) =>
+          join(
+            nodeModulesOf(env, PROFILE),
+            '@dsh-forge',
+            p.slice('@dsh-forge/'.length),
+          ),
+        )
+        return dirs.every((d) => !existsSync(d))
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true)
 }
 
 for (const member of MEMBERS) {
@@ -99,9 +137,14 @@ test('CT-BSo-B3 #O-B3-1：单装后 bundle 安装互斥（与 CT-BIF-B1 对称�
   expect(add.code, `单装 spec（exit=${String(add.code)}）`).toBe(0)
   const bundleAdd = await pluginAdd(env, requireBundleSource(env), PROFILE)
   expect(bundleAdd.code, 'bundle add 互斥 loud-fail（exit ≠ 0）').not.toBe(0)
-  expect(`${bundleAdd.stderr}\n${bundleAdd.stdout}`, '互斥报错语义在场').toMatch(/互斥|冲突|conflict|already|已装|exist/u)
+  expect(
+    `${bundleAdd.stderr}\n${bundleAdd.stdout}`,
+    '互斥报错语义在场',
+  ).toMatch(/互斥|冲突|conflict|already|已装|exist/u)
   const dump = await dumpConfig(env, PROFILE)
-  expect(dump, '单装件原样在场（spec 插行原样）').toContain(`- id: ${memberSkillId('spec')}`)
+  expect(dump, '单装件原样在场（spec 插行原样）').toContain(
+    `- id: ${memberSkillId('spec')}`,
+  )
   // bug 7a8e2eab F3（套件内状态残留来源之一）：B3 原实现卸载收尾缺席——spec solo 安装残留
   // （顶层 skills 行 skill-filesystem-spec）泄入后续套件 dump-config；purgeBaseline（现带
   // 残留核验 fail-loud）收尾归零。

@@ -30,8 +30,6 @@ describe('wrapXmlBlock（XML 标签包裹纯函数）', () => {
       '',
       '<b>粗体</b>  双空格',
     ].join('\n')
-    expect(wrapXmlBlock('doc', body)).toBe(
-      `<doc>\n\n${body}\n\n</doc>`,
-    )
+    expect(wrapXmlBlock('doc', body)).toBe(`<doc>\n\n${body}\n\n</doc>`)
   })
 })

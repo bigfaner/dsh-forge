@@ -170,7 +170,10 @@ export interface WorktreeSealResult {
   readonly isGit: boolean
   readonly sealed: boolean
   /** 挂靠绑定（无挂靠事件 = null——chip 零注入） */
-  readonly binding: { readonly worktreePath: string; readonly branch: string } | null
+  readonly binding: {
+    readonly worktreePath: string
+    readonly branch: string
+  } | null
   /** 归并项目根（ahead/behind 懒加载 cwd；无绑定 = 缺席） */
   readonly projectRoot?: string
   readonly worktreeName?: string
@@ -181,7 +184,10 @@ export interface WorktreeSealResult {
    * branch 漂移（binding-derivation §2.2——实时 branch ≠ forge/worktree-bind 留痕 branch）：
    * chat-view warning banner 数据源（判定随渲染现算；留痕缺席/惰性补写刚落 = null 不警示）。
    */
-  readonly branchDrift?: { readonly bindBranch: string; readonly branch: string } | null
+  readonly branchDrift?: {
+    readonly bindBranch: string
+    readonly branch: string
+  } | null
   /** 已退役（binding-derivation §2.1）：seal 改 header.cwd 推导后不再产出 blank 事件判读
    *  ——消费面回落账本 isBlank；字段保留 = 旧 web bundle 兼容读面 */
   readonly blank?: boolean

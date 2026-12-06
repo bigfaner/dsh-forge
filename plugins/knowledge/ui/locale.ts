@@ -10,7 +10,10 @@ export const FORGE_KNOWLEDGE_LOCALE_NS = 'dsh-forge.knowledge'
 /** 官方 locale 服务消费切片（dsh-client-locale LocaleFace 结构同型镜像——bundle 自含纪律） */
 export interface LocaleServiceFace {
   /** 登记命名空间词典（同 ns+locale 重复登记抛错——一次登记面）；返回撤销器 */
-  register(ns: string, dicts: Readonly<Record<string, Readonly<Record<string, string>>>>): () => void
+  register(
+    ns: string,
+    dicts: Readonly<Record<string, Readonly<Record<string, string>>>>,
+  ): () => void
   /** 绑定命名空间翻译器（label thunk 消费——active locale 切换逐读生效） */
   bind(ns: string): (key: string) => string
 }

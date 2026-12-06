@@ -8,11 +8,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LOOP_STATIC_MD, LOOP_STATIC_SUBAGENT_MD } from '../../host/prompt/prompts.js'
+import {
+  LOOP_STATIC_MD,
+  LOOP_STATIC_SUBAGENT_MD,
+} from '../../host/prompt/prompts.js'
 
 const HERE = join(import.meta.dirname, '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径） */
-const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
+const readLf = (rel: string): string =>
+  readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
 const STATIC_MD = readLf(join('prompts', 'loop-static.md'))
 const STATIC_SUBAGENT_MD = readLf(join('prompts', 'loop-static-subagent.md'))
@@ -22,7 +26,8 @@ const SENTENCE_OLD = '循环结束不等于收口，后续指引在状态段'
 const SENTENCE_NEW = '循环结束不等于收口，后续指引在循环结束的通知里'
 
 /** 协作规则块（自【协作规则】标记起至文本末——两份常量的对照区间） */
-const collaborationBlockOf = (text: string): string => text.slice(text.indexOf('【协作规则】'))
+const collaborationBlockOf = (text: string): string =>
+  text.slice(text.indexOf('【协作规则】'))
 
 /** 获知渠道块（标题行起、【协作规则】标记前——子会话常量的同文区间） */
 const awarenessBlockOf = (text: string): string => {
@@ -32,7 +37,10 @@ const awarenessBlockOf = (text: string): string => {
 
 /** 变化值正则清单：读数形 / 反引号路径形 / 会话标识 / 日期 / 场景头 */
 const VARYING_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
-  { name: '读数（数字+已完成/待处理/已阻塞 类计数形）', re: /\d+\s*(?:·|个)?\s*(?:已完成|待处理|已阻塞)|(?:已完成|待处理|已阻塞)\s*\d+/ },
+  {
+    name: '读数（数字+已完成/待处理/已阻塞 类计数形）',
+    re: /\d+\s*(?:·|个)?\s*(?:已完成|待处理|已阻塞)|(?:已完成|待处理|已阻塞)\s*\d+/,
+  },
   { name: '反引号包裹的路径形', re: /`[^`\n]*[/\\][^`\n]*`/ },
   { name: 'session- 前缀会话标识', re: /session-/ },
   { name: '日期 \\d{4}-\\d{2}-\\d{2}', re: /\d{4}-\d{2}-\d{2}/ },
@@ -74,7 +82,9 @@ describe('两份静态常量不变量与获知渠道（task-loop-status-off-syst
   })
 
   it('子会话常量 = 主会话常量的获知渠道部分（同文），且不含协作规则', () => {
-    expect(STATIC_SUBAGENT_MD.trimEnd()).toBe(awarenessBlockOf(STATIC_MD).trimEnd())
+    expect(STATIC_SUBAGENT_MD.trimEnd()).toBe(
+      awarenessBlockOf(STATIC_MD).trimEnd(),
+    )
     expect(STATIC_SUBAGENT_MD).not.toContain('【协作规则】')
   })
 })

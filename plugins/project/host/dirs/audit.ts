@@ -13,7 +13,12 @@ import { join } from 'node:path'
 import { FORGE_DIR_SEGMENT } from '@dsh-forge/lib-api/forge-dir-segments'
 import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
 import { workspacePartitionsOf, type DirKeysPullDiagFace } from './anchors.js'
-import { declaredDeclarationsOf, type DirCommandInvocation, type DirCommandResult, type ForgeDirsCommandDeps } from './init.js'
+import {
+  declaredDeclarationsOf,
+  type DirCommandInvocation,
+  type DirCommandResult,
+  type ForgeDirsCommandDeps,
+} from './init.js'
 
 /** 指令名（无 input 描述符——无参指令，composer 不展示占位） */
 export const FORGE_DIR_AUDIT_NAME = 'forge-dir-audit'
@@ -38,18 +43,27 @@ const SKIP_DIR_NAMES: ReadonlySet<string> = new Set([
 ])
 
 /** 游离散件的临时文件后缀判据（次职责「临时文件是否散落」机械面——根目录散落即命中） */
-const TEMP_FILE_EXTENSIONS: ReadonlySet<string> = new Set(['.log', '.tmp', '.bak', '.dump', '.swp'])
+const TEMP_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.log',
+  '.tmp',
+  '.bak',
+  '.dump',
+  '.swp',
+])
 
 /** .forge 前缀相对路径（段名单源 contracts——地图比对/差异格式化统一口径） */
 const FORGE_REL = `${FORGE_DIR_SEGMENT}/`
 
 /** 键表分区允许集（.forge 本身 + 分区 + 分区中间前缀——全部由键表机械派生，无清单常量） */
-export function allowedDirsOf(partitions: readonly string[]): ReadonlySet<string> {
+export function allowedDirsOf(
+  partitions: readonly string[],
+): ReadonlySet<string> {
   const allowed = new Set<string>([FORGE_DIR_SEGMENT])
   for (const partition of partitions) {
     allowed.add(partition)
     const segments = partition.split('/')
-    for (let i = 1; i < segments.length; i += 1) allowed.add(segments.slice(0, i).join('/'))
+    for (let i = 1; i < segments.length; i += 1)
+      allowed.add(segments.slice(0, i).join('/'))
   }
   return allowed
 }
@@ -81,12 +95,17 @@ export function scanDirTree(root: string): readonly ScanEntry[] {
       let kind: ScanEntry['kind']
       try {
         const stat = lstatSync(join(absDir, name))
-        kind = stat.isSymbolicLink() ? 'symlink' : stat.isDirectory() ? 'dir' : 'file'
+        kind = stat.isSymbolicLink()
+          ? 'symlink'
+          : stat.isDirectory()
+            ? 'dir'
+            : 'file'
       } catch {
         continue // 竞态消失——跳过
       }
       entries.push({ rel, kind })
-      if (kind === 'dir' && !SKIP_DIR_NAMES.has(name)) walk(join(absDir, name), rel)
+      if (kind === 'dir' && !SKIP_DIR_NAMES.has(name))
+        walk(join(absDir, name), rel)
     }
   }
   walk(root, '')
@@ -109,31 +128,57 @@ export interface DirAuditDiff {
  * 不在允许集者（过程文档归位核对——docs 下非分区子目录即越位）；
  * ③游离散件 = '.forge' 直下 file 条目 + 根级临时后缀 file 条目。
  */
-export function auditFromScan(entries: readonly ScanEntry[], partitions: readonly string[]): DirAuditDiff {
-  const dirSet = new Set(entries.filter((entry) => entry.kind === 'dir').map((entry) => entry.rel))
+export function auditFromScan(
+  entries: readonly ScanEntry[],
+  partitions: readonly string[],
+): DirAuditDiff {
+  const dirSet = new Set(
+    entries.filter((entry) => entry.kind === 'dir').map((entry) => entry.rel),
+  )
   const allowed = allowedDirsOf(partitions)
-  const missingPartitions = partitions.filter((partition) => !dirSet.has(partition))
+  const missingPartitions = partitions.filter(
+    (partition) => !dirSet.has(partition),
+  )
   const misplacedDirs = entries
-    .filter((entry) => entry.kind === 'dir' && entry.rel.startsWith(FORGE_REL) && !allowed.has(entry.rel))
+    .filter(
+      (entry) =>
+        entry.kind === 'dir' &&
+        entry.rel.startsWith(FORGE_REL) &&
+        !allowed.has(entry.rel),
+    )
     .map((entry) => entry.rel)
   const strayFiles = entries
     .filter((entry) => {
       if (entry.kind !== 'file' && entry.kind !== 'symlink') return false
-      if (entry.rel.startsWith(FORGE_REL) && !entry.rel.slice(FORGE_REL.length).includes('/')) return true
-      return !entry.rel.includes('/') && TEMP_FILE_EXTENSIONS.has(entry.rel.slice(entry.rel.lastIndexOf('.')))
+      if (
+        entry.rel.startsWith(FORGE_REL) &&
+        !entry.rel.slice(FORGE_REL.length).includes('/')
+      )
+        return true
+      return (
+        !entry.rel.includes('/') &&
+        TEMP_FILE_EXTENSIONS.has(entry.rel.slice(entry.rel.lastIndexOf('.')))
+      )
     })
     .map((entry) => entry.rel)
   return { missingPartitions, misplacedDirs, strayFiles }
 }
 
 /** 便捷组合：扫描 + 比对（handler / DirFactsPort.audit 消费） */
-export function auditDirTree(root: string, partitions: readonly string[]): DirAuditDiff {
+export function auditDirTree(
+  root: string,
+  partitions: readonly string[],
+): DirAuditDiff {
   return auditFromScan(scanDirTree(root), partitions)
 }
 
 /** 差异是否为空（零差异 = 不提交 agent 分析回合——无内容可分析） */
 export function isDiffEmpty(diff: DirAuditDiff): boolean {
-  return diff.missingPartitions.length === 0 && diff.misplacedDirs.length === 0 && diff.strayFiles.length === 0
+  return (
+    diff.missingPartitions.length === 0 &&
+    diff.misplacedDirs.length === 0 &&
+    diff.strayFiles.length === 0
+  )
 }
 
 /** 差异载荷文本（agent 分析回合输入——三类差异逐行列出 + 只建议不执行约束内嵌） */
@@ -143,13 +188,19 @@ export function formatAuditPayload(diff: DirAuditDiff): string {
     '请按产物存储地图公约分析，只输出目录处理建议清单（纯文本消息呈报用户）——只建议不执行：不删除、不创建、不移动任何文件，不创建任何任务或派发。',
   ]
   if (diff.missingPartitions.length > 0) {
-    lines.push(`缺失分区（应在 .forge 下而缺席）：${diff.missingPartitions.join('、')}`)
+    lines.push(
+      `缺失分区（应在 .forge 下而缺席）：${diff.missingPartitions.join('、')}`,
+    )
   }
   if (diff.misplacedDirs.length > 0) {
-    lines.push(`越位目录（.forge 域内不在分区允许集）：${diff.misplacedDirs.join('、')}`)
+    lines.push(
+      `越位目录（.forge 域内不在分区允许集）：${diff.misplacedDirs.join('、')}`,
+    )
   }
   if (diff.strayFiles.length > 0) {
-    lines.push(`游离散件（.forge 直下散落文件 / 根目录临时文件）：${diff.strayFiles.join('、')}`)
+    lines.push(
+      `游离散件（.forge 直下散落文件 / 根目录临时文件）：${diff.strayFiles.join('、')}`,
+    )
   }
   return lines.join('\n')
 }
@@ -180,26 +231,36 @@ function defaultCommandMessage(text: string): unknown {
 export function createForgeDirAuditHandler(
   deps: ForgeDirAuditDeps = {},
 ): (invocation: DirCommandInvocation) => Promise<DirCommandResult> {
-  const declarationsOf = (): readonly ForgeDirDeclaration[] => declaredDeclarationsOf(deps)
+  const declarationsOf = (): readonly ForgeDirDeclaration[] =>
+    declaredDeclarationsOf(deps)
   const onDiag: DirKeysPullDiagFace | undefined = deps.onDiag
   return async ({ agent }: DirCommandInvocation): Promise<DirCommandResult> => {
     const root = agent.session.header?.cwd ?? agent.session.cwd
     if (root === undefined || root.trim() === '') {
-      return { kind: 'error', text: '无法解析会话工作区根（header.cwd 缺席），目录审计未执行' }
+      return {
+        kind: 'error',
+        text: '无法解析会话工作区根（header.cwd 缺席），目录审计未执行',
+      }
     }
 
     // ① 机械扫描 + 键表分区比对（纯读——零写入面；分区与 init 同一声明拉取派生）
     const partitions = workspacePartitionsOf(root, declarationsOf(), onDiag)
     const diff = auditDirTree(root, partitions)
     if (isDiffEmpty(diff)) {
-      return { kind: 'success', text: '目录结构审计完成：与产物存储地图零差异，无需分析回合' }
+      return {
+        kind: 'success',
+        text: '目录结构审计完成：与产物存储地图零差异，无需分析回合',
+      }
     }
 
     // ② 差异载荷提交会话 agent 恰一个分析回合（followup 同径——先激活再提交，绑定调用）
     const sessionId = agent.session.id
     let target: unknown = agent
     try {
-      const activated = deps.enterAgent !== undefined ? await deps.enterAgent(sessionId) : undefined
+      const activated =
+        deps.enterAgent !== undefined
+          ? await deps.enterAgent(sessionId)
+          : undefined
       if (activated !== undefined) target = activated
       else {
         const registryAgent = deps.resolveAgent?.(sessionId)
@@ -213,7 +274,9 @@ export function createForgeDirAuditHandler(
         sessionId,
       })
     }
-    const followup = (target as { followup?: (message: unknown) => void } | undefined)?.followup
+    const followup = (
+      target as { followup?: (message: unknown) => void } | undefined
+    )?.followup
     if (typeof followup !== 'function') {
       return {
         kind: 'error',
@@ -225,7 +288,9 @@ export function createForgeDirAuditHandler(
       // 方法从接收者上剥离，内件 `this` = undefined 即抛 `undefined.send`）——恒以
       // `target.followup(message)` 形态提交，与 commitDispatchLine 同形。
       ;(target as { followup: (message: unknown) => void }).followup(
-        (deps.commandMessage ?? defaultCommandMessage)(formatAuditPayload(diff)),
+        (deps.commandMessage ?? defaultCommandMessage)(
+          formatAuditPayload(diff),
+        ),
       )
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
@@ -235,7 +300,10 @@ export function createForgeDirAuditHandler(
         message: `audit 分析回合提交失败（${sessionId}）：${message}`,
         sessionId,
       })
-      return { kind: 'error', text: `目录审计差异载荷提交失败（${message}）——扫描只读零变更，可重试 /${FORGE_DIR_AUDIT_NAME}` }
+      return {
+        kind: 'error',
+        text: `目录审计差异载荷提交失败（${message}）——扫描只读零变更，可重试 /${FORGE_DIR_AUDIT_NAME}`,
+      }
     }
 
     // ③ 回执（摘要计数——载荷全文走分析回合消息）

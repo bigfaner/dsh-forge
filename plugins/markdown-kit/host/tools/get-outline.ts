@@ -9,12 +9,27 @@
 // ERR_INVALID_ARGS 保留给参数形状）。可选键 undefined 剔除后整值返回
 // （lossless JSON 整值边界——判例 223ba5b3 径）。
 import { resolve } from 'node:path'
-import { defineTool, type InferArgs, type InferValue, type ParameterSchemaSpec, type ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+  type ParameterSchemaSpec,
+  type ValueSchemaSpec,
+} from '@deepseek-ai/dsh-tools'
 import type { MermaidToolDefinition, TextContentBlock } from '../faces.js'
-import { parseMarkdownOutline, renderOutlineTree, type OutlineNode, type OutlineResult } from '../outline/index.js'
+import {
+  parseMarkdownOutline,
+  renderOutlineTree,
+  type OutlineNode,
+  type OutlineResult,
+} from '../outline/index.js'
 import { defaultConvertFs, type ConvertFsSeam } from '../convert/index.js'
 import { emitConvertDiag, type DiagEmitter } from '../convert/diag.js'
-import { assertRelUnderRoot, isRelPathError, sessionCwdOf } from './workspace.js'
+import {
+  assertRelUnderRoot,
+  isRelPathError,
+  sessionCwdOf,
+} from './workspace.js'
 
 /** 工具名（字面量单源导出——MERMAID_TOOL_NAME 同法） */
 export const GET_MD_OUTLINE = 'get_outline' as const
@@ -49,33 +64,54 @@ export function isGetOutlineError(e: unknown): e is GetOutlineError {
  * 范围方言表达不了，留在执行点 parseGetOutlineArgs）。
  */
 const GET_OUTLINE_PARAMETERS = {
-  docRel: { type: 'string', required: true, description: 'Markdown document path relative to the workspace root (required).' },
-  depth: { type: 'integer', description: 'Truncate the tree to this many heading levels (1-6); omit for full depth.' },
+  docRel: {
+    type: 'string',
+    required: true,
+    description:
+      'Markdown document path relative to the workspace root (required).',
+  },
+  depth: {
+    type: 'integer',
+    description:
+      'Truncate the tree to this many heading levels (1-6); omit for full depth.',
+  },
 } as const satisfies ParameterSchemaSpec
 
 /** agent 面参数（parameters 推导——手写接口退役为推导别名） */
 export type GetOutlineToolArgs = InferArgs<typeof GET_OUTLINE_PARAMETERS>
 
 /** 方言外约束收窄（docRel 去空白非空 + depth ∈ [1, 6]——整数性归官方前置校验） */
-export function parseGetOutlineArgs(args: GetOutlineToolArgs): GetOutlineToolArgs {
+export function parseGetOutlineArgs(
+  args: GetOutlineToolArgs,
+): GetOutlineToolArgs {
   if (args.docRel.trim() === '') {
-    throw new GetOutlineError('ERR_INVALID_ARGS', `${GET_MD_OUTLINE}: docRel must be a non-empty string (path relative to the workspace root)`)
+    throw new GetOutlineError(
+      'ERR_INVALID_ARGS',
+      `${GET_MD_OUTLINE}: docRel must be a non-empty string (path relative to the workspace root)`,
+    )
   }
   const depth = args.depth
   if (depth !== undefined && (depth < 1 || depth > 6)) {
-    throw new GetOutlineError('ERR_INVALID_ARGS', `${GET_MD_OUTLINE}: depth must be an integer in [1, 6]`)
+    throw new GetOutlineError(
+      'ERR_INVALID_ARGS',
+      `${GET_MD_OUTLINE}: depth must be an integer in [1, 6]`,
+    )
   }
   return args
 }
 
 /** 结果 → 模型可见文本（纯投影——树形缩进 + setext 显式标注按在场呈现） */
-export function renderOutline(value: OutlineResult): readonly TextContentBlock[] {
+export function renderOutline(
+  value: OutlineResult,
+): readonly TextContentBlock[] {
   const lines: string[] = []
   const tree = renderOutlineTree(value.nodes)
   if (tree !== '') lines.push(tree)
   else lines.push('(empty document — no headings)')
   if (value.setextUnsupportedLines !== undefined) {
-    lines.push(`! setext-style headings are not supported — underline lines: ${value.setextUnsupportedLines.join(', ')}`)
+    lines.push(
+      `! setext-style headings are not supported — underline lines: ${value.setextUnsupportedLines.join(', ')}`,
+    )
   }
   return [{ type: 'text', text: lines.join('\n') }]
 }
@@ -100,8 +136,16 @@ const GET_OUTLINE_OUTPUT_SPEC = {
         additionalProperties: true,
         properties: {
           title: { type: 'string', required: true },
-          level: { type: 'integer', required: true, description: '1-6 (ATX # level).' },
-          line: { type: 'integer', required: true, description: '1-based line anchor in the source document.' },
+          level: {
+            type: 'integer',
+            required: true,
+            description: '1-6 (ATX # level).',
+          },
+          line: {
+            type: 'integer',
+            required: true,
+            description: '1-based line anchor in the source document.',
+          },
           children: {
             type: 'array',
             required: true,
@@ -111,9 +155,22 @@ const GET_OUTLINE_OUTPUT_SPEC = {
               additionalProperties: true,
               properties: {
                 title: { type: 'string', required: true },
-                level: { type: 'integer', required: true, description: '1-6 (ATX # level).' },
-                line: { type: 'integer', required: true, description: '1-based line anchor in the source document.' },
-                children: { type: 'json', required: true, description: 'Deeper heading levels (same node shape, fixed one-level expansion).' },
+                level: {
+                  type: 'integer',
+                  required: true,
+                  description: '1-6 (ATX # level).',
+                },
+                line: {
+                  type: 'integer',
+                  required: true,
+                  description: '1-based line anchor in the source document.',
+                },
+                children: {
+                  type: 'json',
+                  required: true,
+                  description:
+                    'Deeper heading levels (same node shape, fixed one-level expansion).',
+                },
               },
             },
           },
@@ -122,7 +179,8 @@ const GET_OUTLINE_OUTPUT_SPEC = {
     },
     setextUnsupportedLines: {
       type: 'array',
-      description: 'Present only when setext-style (===/--- underline) headings were detected: their 1-based underline line numbers. Setext is explicitly unsupported — not silently skipped.',
+      description:
+        'Present only when setext-style (===/--- underline) headings were detected: their 1-based underline line numbers. Setext is explicitly unsupported — not silently skipped.',
       items: { type: 'integer' },
     },
   },
@@ -139,13 +197,18 @@ export interface GetOutlineToolDeps {
 
 /** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径；泛型单断言，零强转） */
 function stripUndefined<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== undefined),
+  ) as T
 }
 
 /** 路径穿越守卫（workspace.ts 单源——RelPathError → GetOutlineError(ERR_IO) 转译） */
 function assertRelUnderRootOf(rootAbs: string, rel: string): string {
   try {
-    return assertRelUnderRoot(rootAbs, rel, { tool: GET_MD_OUTLINE, field: 'docRel' })
+    return assertRelUnderRoot(rootAbs, rel, {
+      tool: GET_MD_OUTLINE,
+      field: 'docRel',
+    })
   } catch (e) {
     if (isRelPathError(e)) throw new GetOutlineError('ERR_IO', e.message)
     throw e
@@ -153,23 +216,40 @@ function assertRelUnderRootOf(rootAbs: string, rel: string): string {
 }
 
 /** tool 定义工厂 */
-export function createGetOutlineTool(deps: GetOutlineToolDeps = {}): MermaidToolDefinition {
+export function createGetOutlineTool(
+  deps: GetOutlineToolDeps = {},
+): MermaidToolDefinition {
   const emit = deps.emit
-  const failDiag = (message: string, extra: { docRel?: string; stack?: string }): void => {
-    emitConvertDiag(emit, { level: 'error', event: MD_OUTLINE_FAIL_EVENT, message, process: 'main', ...extra })
+  const failDiag = (
+    message: string,
+    extra: { docRel?: string; stack?: string },
+  ): void => {
+    emitConvertDiag(emit, {
+      level: 'error',
+      event: MD_OUTLINE_FAIL_EVENT,
+      message,
+      process: 'main',
+      ...extra,
+    })
   }
   return defineTool({
     name: GET_MD_OUTLINE,
     description:
       'Extract the heading outline (nested tree) of a markdown document in the workspace. ATX headings (# to ######) become a tree of { title, level, line, children } with 1-based line anchors; # lines inside ``` fenced code blocks are never mistaken for headings; setext-style (===/--- underline) headings are unsupported and explicitly reported, not silently skipped. Optional depth truncates the tree to that many levels.',
     parameters: GET_OUTLINE_PARAMETERS,
-    output: { schema: GET_OUTLINE_OUTPUT_SPEC, render: (_args, value) => [...renderOutline(value as OutlineResult)] },
+    output: {
+      schema: GET_OUTLINE_OUTPUT_SPEC,
+      render: (_args, value) => [...renderOutline(value as OutlineResult)],
+    },
     // 官方 defineTool 先 validate(args)：形状不合法抛 ToolArgsError；以下只承载方言外约束
     async execute(args: GetOutlineToolArgs, exec?): Promise<GetOutlineValue> {
       const parsed = parseGetOutlineArgs(args)
       const cwd = sessionCwdOf(exec)
       if (cwd === undefined || cwd.trim() === '') {
-        failDiag(`${GET_MD_OUTLINE}: no session workspace in this call context — the document path cannot be anchored`, { docRel: parsed.docRel })
+        failDiag(
+          `${GET_MD_OUTLINE}: no session workspace in this call context — the document path cannot be anchored`,
+          { docRel: parsed.docRel },
+        )
         throw new GetOutlineError(
           'ERR_IO',
           `${GET_MD_OUTLINE}: no session workspace in this call context — the document path cannot be anchored to a workspace root`,
@@ -190,7 +270,10 @@ export function createGetOutlineTool(deps: GetOutlineToolDeps = {}): MermaidTool
             `${GET_MD_OUTLINE}: cannot read document: ${parsed.docRel} — not found or not readable (check the path relative to the workspace root${errno !== undefined ? `; errno ${errno}` : ''})`,
           )
         }
-        const result = parseMarkdownOutline(doc, parsed.depth !== undefined ? { depth: parsed.depth } : {})
+        const result = parseMarkdownOutline(
+          doc,
+          parsed.depth !== undefined ? { depth: parsed.depth } : {},
+        )
         emitConvertDiag(emit, {
           level: 'info',
           event: MD_OUTLINE_EVENT,
@@ -211,7 +294,10 @@ export function createGetOutlineTool(deps: GetOutlineToolDeps = {}): MermaidTool
           throw e
         }
         // typed error 归一：解析层意外错误不裸抛（tool-error 语义单点承载）
-        throw new GetOutlineError('ERR_IO', `${GET_MD_OUTLINE}: ${e instanceof Error ? e.message : String(e)}`)
+        throw new GetOutlineError(
+          'ERR_IO',
+          `${GET_MD_OUTLINE}: ${e instanceof Error ? e.message : String(e)}`,
+        )
       }
     },
   })

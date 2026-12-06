@@ -42,7 +42,9 @@ const ROW_LABEL = '项目运行时产物目录（自动派生 · 无需填写）
  * 疑似移动手工指引留场（AC2）均为呈现面，无交互无重试（拒绝零副作用）；error 兜底 =
  * 通用错误条（前缀语本件拼好——ErrorBar 形制约定）。
  */
-export function DerivedTaskStoreRow({ phase }: DerivedTaskStoreRowProps): ReactNode {
+export function DerivedTaskStoreRow({
+  phase,
+}: DerivedTaskStoreRowProps): ReactNode {
   return (
     <div className="dswf-dsr" data-dswf-dsr={phase.state}>
       <div className="dswf-dsr-label">{ROW_LABEL}</div>

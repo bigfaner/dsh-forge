@@ -17,14 +17,20 @@ export interface TransitionMeta {
  * 会取首条边的形状而拒绝其余边；不推断则 M 要么显式给出，要么回落缺省——带自定义字段却不
  * 声明 M 的配置按多余属性在编译期被拒。
  */
-export interface StateDef<S extends string, M extends TransitionMeta = TransitionMeta> {
+export interface StateDef<
+  S extends string,
+  M extends TransitionMeta = TransitionMeta,
+> {
   /** 可转变目标状态集合（声明式边表）。 */
   targets: readonly S[]
   /** 逐边元数据（按 target 声明）。 */
   edges?: Partial<Record<S, NoInfer<M>>>
 }
 
-export interface StateMachineConfig<S extends string, M extends TransitionMeta = TransitionMeta> {
+export interface StateMachineConfig<
+  S extends string,
+  M extends TransitionMeta = TransitionMeta,
+> {
   initial: S
   /** 判别键即属性键——编译期键封闭。 */
   states: { readonly [K in S]: StateDef<S, M> }
@@ -52,7 +58,10 @@ export type TransitionCheck<M extends TransitionMeta = TransitionMeta> =
   | { ok: false; reason: 'UNKNOWN_TARGET' | 'ILLEGAL_EDGE' | 'TERMINAL_SOURCE' }
 
 /** 机函数（查询面，三 API 直译需求）。 */
-export interface StateMachine<S extends string, M extends TransitionMeta = TransitionMeta> {
+export interface StateMachine<
+  S extends string,
+  M extends TransitionMeta = TransitionMeta,
+> {
   readonly initial: S
   /** 状态对象获取面（goalBoard 徽标消费）。 */
   status(name: S): Status<S>
@@ -67,9 +76,10 @@ export interface StateMachine<S extends string, M extends TransitionMeta = Trans
 }
 
 /** 工厂：一次定义，构建期 fail-fast 校验，运行时 `Record + includes` 直查。 */
-export function defineStateMachine<S extends string, M extends TransitionMeta = TransitionMeta>(
-  config: StateMachineConfig<S, M>,
-): StateMachine<S, M> {
+export function defineStateMachine<
+  S extends string,
+  M extends TransitionMeta = TransitionMeta,
+>(config: StateMachineConfig<S, M>): StateMachine<S, M> {
   const { initial, states } = config
 
   // 构建期一次性校验：states 键集 ⊇ 所有 targets 引用（悬空引用 → 工厂抛错，fail-fast）。
@@ -83,7 +93,9 @@ export function defineStateMachine<S extends string, M extends TransitionMeta = 
     }
   }
   if (!(initial in states)) {
-    throw new Error(`status-machine: initial "${String(initial)}" is not a defined state`)
+    throw new Error(
+      `status-machine: initial "${String(initial)}" is not a defined state`,
+    )
   }
 
   // 每个 Status 实例为纯数据闭包（无状态、可安全共享/冻结）。
@@ -97,22 +109,26 @@ export function defineStateMachine<S extends string, M extends TransitionMeta = 
       availableTransitions: (): readonly S[] => targets,
       isTerminal: (): boolean => targets.length === 0,
       isHumanOnlyExit: (): boolean =>
-        targets.length > 0 && targets.every((t) => edges?.[t]?.humanOnly === true),
+        targets.length > 0 &&
+        targets.every((t) => edges?.[t]?.humanOnly === true),
     })
   }
 
   const checkEdge = (current: S, target: S): TransitionCheck<M> => {
     const source = statuses[current]
-    if (source.targets.length === 0) return { ok: false, reason: 'TERMINAL_SOURCE' }
+    if (source.targets.length === 0)
+      return { ok: false, reason: 'TERMINAL_SOURCE' }
     if (!(target in states)) return { ok: false, reason: 'UNKNOWN_TARGET' }
-    if (!source.targets.includes(target)) return { ok: false, reason: 'ILLEGAL_EDGE' }
+    if (!source.targets.includes(target))
+      return { ok: false, reason: 'ILLEGAL_EDGE' }
     return { ok: true, meta: states[current].edges?.[target] }
   }
 
   return Object.freeze({
     initial,
     status: (name: S): Status<S> => statuses[name],
-    availableTransitions: (current: S): readonly S[] => statuses[current].targets,
+    availableTransitions: (current: S): readonly S[] =>
+      statuses[current].targets,
     canTransition: checkEdge,
     edgeMeta: (current: S, target: S): M | undefined =>
       states[current].edges?.[target],

@@ -21,12 +21,19 @@
 // 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
 // ctx.contextMenus 缺席（get 现查 undefined）= 不注册不抛错（diag 经 emitDiag 发射）；slots 缺席只降图标面；
 // 本文件零 console 直落（诊断一律 emitDiagOrFallback 面）。
-import type { MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {
+  MenuAction,
+  MenuContribution,
+} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
-import { initialOverviewContext, type DshForgeWorkbenchGlobal, type ForgeOverviewContext } from './dock-tabs/bridge-mirror.js'
+import {
+  initialOverviewContext,
+  type DshForgeWorkbenchGlobal,
+  type ForgeOverviewContext,
+} from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
 
@@ -51,10 +58,15 @@ export interface WorkspaceMenuTarget {
  * mounted :148「on-screen Session 快照」）。
  */
 export interface WorkspaceSidebarRightFace {
-  readonly openTab: (kind: string, options?: { readonly params?: unknown }) => void
+  readonly openTab: (
+    kind: string,
+    options?: { readonly params?: unknown },
+  ) => void
   readonly isExpanded?: () => boolean
   readonly toggleExpanded?: () => void
-  readonly mounted?: { readonly subscribe: (listener: () => void) => () => void }
+  readonly mounted?: {
+    readonly subscribe: (listener: () => void) => () => void
+  }
 }
 
 /** 工作台桥概览锚写面（菜单面消费切片——setOverviewContext 单方法） */
@@ -72,22 +84,33 @@ export interface WorkspaceMenuFaceCtx {
   }
   readonly sidebarRight?: WorkspaceSidebarRightFace
   readonly slots?: {
-    readonly inject: (name: string, factory: () => Generator<unknown>) => unknown
-    readonly register: (options: { readonly name: string; readonly key: string }, component: unknown) => unknown
+    readonly inject: (
+      name: string,
+      factory: () => Generator<unknown>,
+    ) => unknown
+    readonly register: (
+      options: { readonly name: string; readonly key: string },
+      component: unknown,
+    ) => unknown
   }
   readonly locale?: { readonly bind: (ns: string) => (key: string) => string }
   readonly emit?: (event: string, payload: unknown) => unknown
 }
 
 /** 主项目行判别解析缝：目标行 path → 命中的 forge 主项目行（未命中 = undefined） */
-export type ProjectRowResolver = (path: string) => Promise<{ readonly id: string } | undefined>
+export type ProjectRowResolver = (
+  path: string,
+) => Promise<{ readonly id: string } | undefined>
 
 /** 注册面可注入依赖（2.1 只留缝——点击动作本体归 2.2） */
 export interface WorkspaceMenuFaceDeps {
   /** 缺省 = anchorProjectResolver + projects.list 主路径判别（projectRowResolverOf） */
   readonly resolveProjectRow?: ProjectRowResolver
   /** 点击动作缝：2.2 经此注入「打开概览 + 锚定」编排；缺席 = run 空操作 */
-  readonly onOpenProjectOverview?: (payload: { readonly projectId: string; readonly path: string }) => void | Promise<void>
+  readonly onOpenProjectOverview?: (payload: {
+    readonly projectId: string
+    readonly path: string
+  }) => void | Promise<void>
 }
 
 export interface WorkspaceMenuFaceResult {
@@ -106,7 +129,9 @@ function canonicalPathOf(path: string): string {
  * ② projects.list 取该行，目标行 path 与行 wsPath canonical 相等才算主项目行——
  *   worktree 成员行（git 径可命中归属）与非 forge 行在此被排除。archived 行不参与。
  */
-export function projectRowResolverOf(makeRpc: () => ForgeRpcClient = createForgeRpcClient): ProjectRowResolver {
+export function projectRowResolverOf(
+  makeRpc: () => ForgeRpcClient = createForgeRpcClient,
+): ProjectRowResolver {
   const anchorResolve = anchorProjectResolver(makeRpc)
   return async (path: string) => {
     const projectId = await anchorResolve(path)
@@ -115,7 +140,9 @@ export function projectRowResolverOf(makeRpc: () => ForgeRpcClient = createForge
     const rows = await client.projects.list()
     const row = rows.find((r) => r.id === projectId)
     if (row === undefined || row.archived) return undefined
-    return canonicalPathOf(row.wsPath) === canonicalPathOf(path) ? { id: row.id } : undefined
+    return canonicalPathOf(row.wsPath) === canonicalPathOf(path)
+      ? { id: row.id }
+      : undefined
   }
 }
 
@@ -133,12 +160,20 @@ export function registerWorkspaceMenuFace(
   const contextMenus = (
     typeof ctx?.get === 'function' ? ctx.get('contextMenus') : undefined
   ) as WorkspaceMenuFaceCtx['contextMenus'] | undefined
-  if (contextMenus === undefined || typeof contextMenus.register !== 'function') {
+  if (
+    contextMenus === undefined ||
+    typeof contextMenus.register !== 'function'
+  ) {
     emitDiagOrFallback(
       typeof ctx?.emit === 'function'
-        ? (payload) => ctx.emit!('diag/log', { ...payload, process: 'renderer' })
+        ? (payload) =>
+            ctx.emit!('diag/log', { ...payload, process: 'renderer' })
         : undefined,
-      { event: 'workspace-menu-face', level: 'warn', message: 'ctx.contextMenus absent——workspace 菜单不注册（诚实降级）' },
+      {
+        event: 'workspace-menu-face',
+        level: 'warn',
+        message: 'ctx.contextMenus absent——workspace 菜单不注册（诚实降级）',
+      },
     )
     return { registered: [] }
   }
@@ -152,47 +187,69 @@ export function registerWorkspaceMenuFace(
   const onDiag = (message: string): void => {
     emitDiagOrFallback(
       emit !== undefined
-        ? (payload) => emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
+        ? (payload) =>
+            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
         : undefined,
       { event: 'workspace-menu-face', level: 'warn', message },
     )
   }
   if (slots === undefined || !slotsValid) {
-    onDiag('ctx.slots 劣形——contextMenu.icon 图标槽不注册（诚实降级，菜单文字面保持）')
+    onDiag(
+      'ctx.slots 劣形——contextMenu.icon 图标槽不注册（诚实降级，菜单文字面保持）',
+    )
   }
   const registerIconSlot = (): void => {
     if (!slotsValid) return
     // 官方同型（workspace src/client/index.ts:317-324）：keyed 图标槽 generator 逐项 yield
     ctx.slots!.inject('contextMenu.icon', function* () {
-      yield ctx.slots!.register({ name: 'contextMenu.icon', key: WORKSPACE_OVERVIEW_ICON_KEY }, IconGaugeOutlineRegular)
+      yield ctx.slots!.register(
+        { name: 'contextMenu.icon', key: WORKSPACE_OVERVIEW_ICON_KEY },
+        IconGaugeOutlineRegular,
+      )
     })
   }
   // 工作台桥锚写面（现查不缓存——AGENTS 1.6 检测永不缓存；桥由 overview-dock-face
   // 装配期发布到页内全局，壳宿主 = 壳真桥复用）。缺席 = 锚定降级留诊断（面板自解析退路）。
   const overviewBridgeWrite = (): OverviewBridgeWriteFace | undefined => {
-    const bridge = (globalThis as DshForgeWorkbenchGlobal).__DSH_FORGE_WORKBENCH__
-    return bridge !== undefined && typeof bridge.setOverviewContext === 'function' ? bridge : undefined
+    const bridge = (globalThis as DshForgeWorkbenchGlobal)
+      .__DSH_FORGE_WORKBENCH__
+    return bridge !== undefined &&
+      typeof bridge.setOverviewContext === 'function'
+      ? bridge
+      : undefined
   }
   // 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（展开面缺席/
   // 抛错不阻断打开，已打开成功）→ setOverviewContext 锚定被点项目（workspaceId 未知
   // 置 null——面板侧按锚定项目归属解析）。逐段 fail-soft，诊断经 emitDiag 发射。
-  const openOverviewDefault = (payload: { readonly projectId: string; readonly path: string }): void => {
+  const openOverviewDefault = (payload: {
+    readonly projectId: string
+    readonly path: string
+  }): void => {
     const sidebarRight = ctx.sidebarRight
-    if (sidebarRight === undefined || typeof sidebarRight.openTab !== 'function') {
+    if (
+      sidebarRight === undefined ||
+      typeof sidebarRight.openTab !== 'function'
+    ) {
       onDiag('ctx.sidebarRight.openTab 缺席——概览 tab 打开降级（诊断留痕）')
       return
     }
     try {
-      sidebarRight.openTab(DSWF_OVERVIEW_TAB_KIND, { params: { projectId: payload.projectId } })
+      sidebarRight.openTab(DSWF_OVERVIEW_TAB_KIND, {
+        params: { projectId: payload.projectId },
+      })
     } catch (error) {
       onDiag(`概览 tab 打开失败——fail-soft：${String(error)}`)
       return
     }
     if (typeof sidebarRight.isExpanded !== 'function') {
-      onDiag('ctx.sidebarRight.isExpanded 缺席——右栏展开补判跳过（概览 tab 已打开）')
+      onDiag(
+        'ctx.sidebarRight.isExpanded 缺席——右栏展开补判跳过（概览 tab 已打开）',
+      )
     } else if (!sidebarRight.isExpanded()) {
       if (typeof sidebarRight.toggleExpanded !== 'function') {
-        onDiag('ctx.sidebarRight.toggleExpanded 缺席——右栏保持当前收展态（概览 tab 已打开）')
+        onDiag(
+          'ctx.sidebarRight.toggleExpanded 缺席——右栏保持当前收展态（概览 tab 已打开）',
+        )
       } else {
         try {
           sidebarRight.toggleExpanded()
@@ -206,17 +263,26 @@ export function registerWorkspaceMenuFace(
       onDiag('工作台桥缺席——概览锚定降级（面板自解析退路保持）')
       return
     }
-    bridge.setOverviewContext({ projectId: payload.projectId, workspaceId: null })
+    bridge.setOverviewContext({
+      projectId: payload.projectId,
+      workspaceId: null,
+    })
   }
   const onOpenOverview = deps.onOpenProjectOverview ?? openOverviewDefault
-  const resolveRow: ProjectRowResolver = deps.resolveProjectRow ?? projectRowResolverOf()
+  const resolveRow: ProjectRowResolver =
+    deps.resolveProjectRow ?? projectRowResolverOf()
   // resolve 缝：纯路径判别（不用 observe——spec §3.2 官方核销结论末条）；缝抛错 = 空数组
   // fail-soft（菜单链不炸——anchor-resolver 链 catch 收敛同口径）。
-  const resolve = async (target: WorkspaceMenuTarget): Promise<readonly MenuAction[]> => {
+  const resolve = async (
+    target: WorkspaceMenuTarget,
+  ): Promise<readonly MenuAction[]> => {
     try {
       const row = await resolveRow(target.path)
       if (row === undefined) return []
-      const label = ctx.locale !== undefined ? ctx.locale.bind('workspace')(WORKSPACE_OVERVIEW_LABEL) : WORKSPACE_OVERVIEW_LABEL
+      const label =
+        ctx.locale !== undefined
+          ? ctx.locale.bind('workspace')(WORKSPACE_OVERVIEW_LABEL)
+          : WORKSPACE_OVERVIEW_LABEL
       return [
         {
           id: 'open-project-overview',
@@ -261,7 +327,10 @@ export function registerWorkspaceMenuFace(
       }
     })
     if (effect !== undefined) {
-      effect(() => unsubscribe, 'project: workspace menu overview anchor restore')
+      effect(
+        () => unsubscribe,
+        'project: workspace menu overview anchor restore',
+      )
     }
   }
   return { registered: ['workspace-overview-menu'] }

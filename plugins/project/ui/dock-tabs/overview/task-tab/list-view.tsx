@@ -5,8 +5,16 @@
 // 缺席 = 静态呈现）。⋯ 菜单 = 官方 Menu 门户面（查看详情 + 转移预设——3.8 对话框接线位）；
 // 行集/选中映射经 rowMenuItems/rowMenuSelect 纯函数直测（开面归 4.1/5.2 e2e——
 // SessionTaskPills 同口径）。身份双轨：taskId = 锚/key，slug/localId = 展示。
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
+import {
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  TASK_STATUSES,
+  TASK_STATUS_LABELS,
+  type TaskStatus,
+} from '@dsh-forge/lib-api/labels'
 import { type TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import {
   Button,
@@ -17,7 +25,12 @@ import {
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { taskKeyLabel } from '../drawer/detail-model.js'
-import { listGroupsOf, taskHoverLabel, taskStatusTagTone, taskSubRowParts } from './task-tab-model.js'
+import {
+  listGroupsOf,
+  taskHoverLabel,
+  taskStatusTagTone,
+  taskSubRowParts,
+} from './task-tab-model.js'
 import './task-tab.css'
 
 /** ⋯ 菜单行 id 派发（open:{taskId} → 抽屉 / trans:{taskId}:{toStatus} → 转移入口；
@@ -26,7 +39,9 @@ export function rowMenuSelect(
   id: string,
   handlers: {
     readonly onOpenTask: ((taskId: string) => void) | undefined
-    readonly onTransition: ((taskId: string, toStatus: TaskStatus) => void) | undefined
+    readonly onTransition:
+      | ((taskId: string, toStatus: TaskStatus) => void)
+      | undefined
   },
 ): void {
   if (id.startsWith('open:')) {
@@ -58,7 +73,10 @@ export function rowMenuItems(
       items.push({
         id: `trans:${card.taskId}:${status}`,
         label: (
-          <span className="dswf-tt-mrow" data-dswf-tt-mtrans={`${card.taskId}:${status}`}>
+          <span
+            className="dswf-tt-mrow"
+            data-dswf-tt-mtrans={`${card.taskId}:${status}`}
+          >
             {`转 ${TASK_STATUS_LABELS[status].zh}`}
           </span>
         ),
@@ -82,7 +100,9 @@ function TaskItem({
   readonly card: TaskCard
   readonly active: boolean
   readonly onOpenTask: ((taskId: string) => void) | undefined
-  readonly onTransition: ((taskId: string, toStatus: TaskStatus) => void) | undefined
+  readonly onTransition:
+    | ((taskId: string, toStatus: TaskStatus) => void)
+    | undefined
   readonly menuOpen: boolean
   readonly onMenuOpenChange: (taskId: string | null) => void
   /** 执行会话在场（S5——无执行会话不呈现 ⟞；装载壳探测注入） */
@@ -104,7 +124,12 @@ function TaskItem({
       className={active ? 'dswf-tt-item is-open' : 'dswf-tt-item'}
       data-dswf-tt-item={card.taskId}
       {...(onOpenTask !== undefined
-        ? { role: 'button', tabIndex: 0, onClick: () => onOpenTask(card.taskId), onKeyDown: handleKey }
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            onClick: () => onOpenTask(card.taskId),
+            onKeyDown: handleKey,
+          }
         : {})}
     >
       <div className="dswf-tt-row">
@@ -144,7 +169,9 @@ function TaskItem({
             open={menuOpen}
             portal
             side="bottom"
-            items={rowMenuItems(card, { onTransition: onTransition !== undefined })}
+            items={rowMenuItems(card, {
+              onTransition: onTransition !== undefined,
+            })}
             selectedId={undefined}
             selection="fill"
             listClassName="dswf-tt-menu"
@@ -225,7 +252,9 @@ export function ListViewBody({
     <div className="dswf-tt-list" data-dswf-tt-list="">
       {groups.map((group, index) => (
         <div className="dswf-tt-group" key={group.label ?? `group-${index}`}>
-          {group.label !== undefined ? <div className="dswf-tt-group-label">{group.label}</div> : null}
+          {group.label !== undefined ? (
+            <div className="dswf-tt-group-label">{group.label}</div>
+          ) : null}
           {group.tasks.map((card) => (
             <TaskItem
               key={card.taskId}

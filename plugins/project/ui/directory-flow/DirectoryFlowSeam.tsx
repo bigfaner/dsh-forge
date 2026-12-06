@@ -32,7 +32,14 @@
 //     browse 回退（Modal 浏览径，native pick 面不出场）。
 //   · 关闭 ≡ 取消（B6a）：非 busy 关闭（取消/Esc/遮罩/✕/失败 dismiss）= 放弃等待 +
 //     onCancel()，零 register 零第二次 onPicked。
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import type { RegisterProjectInput } from '@dsh-forge/lib-api/dto/project'
@@ -152,7 +159,8 @@ export function DirectoryFlowSeam({
   // 纯渲染态 ref 会恒读到旧相位、选取收场被迟到守卫误判丢弃（B6c 失败静默的直接漏点）。
   const flowRef = useRef<FlowState>(initialFlow ?? initialFlowState())
   const [flow, setFlow] = useState<FlowState>(flowRef.current)
-  const [registeredPaths, setRegisteredPaths] = useState<ReadonlySet<string>>(EMPTY_REGISTERED)
+  const [registeredPaths, setRegisteredPaths] =
+    useState<ReadonlySet<string>>(EMPTY_REGISTERED)
   const registeredPathsRef = useRef(registeredPaths)
   registeredPathsRef.current = registeredPaths
   // 等待期放弃守卫（关闭 ≡ 取消——B6a 零半注册）；abandonCb = attach 注册的下降沿
@@ -168,17 +176,24 @@ export function DirectoryFlowSeam({
   const pickFailureReportedRef = useRef(false)
 
   // 镜像推进写（ref 即时 + setState 投影——flowActions 与本组件全部流程态写走此唯一入口）
-  const setFlowTracked = useCallback((update: FlowState | ((prev: FlowState) => FlowState)): void => {
-    const next = typeof update === 'function' ? update(flowRef.current) : update
-    flowRef.current = next
-    setFlow(next)
-  }, [])
+  const setFlowTracked = useCallback(
+    (update: FlowState | ((prev: FlowState) => FlowState)): void => {
+      const next =
+        typeof update === 'function' ? update(flowRef.current) : update
+      flowRef.current = next
+      setFlow(next)
+    },
+    [],
+  )
 
   const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
     () => registeredPathsSource ?? rpcRegisteredPathsSource(),
     [registeredPathsSource],
   )
-  const effectiveDirSource = useMemo<DirSource>(() => dirSource ?? rpcDirSource(), [dirSource])
+  const effectiveDirSource = useMemo<DirSource>(
+    () => dirSource ?? rpcDirSource(),
+    [dirSource],
+  )
   const effectiveNativePick = useMemo<NativePickSource | null>(
     () => resolveNativePickSource(nativePicker),
     [nativePicker],
@@ -211,7 +226,9 @@ export function DirectoryFlowSeam({
     () =>
       flowActions({
         register: async () => {
-          throw new Error('unreachable: directoryFlow seam executes registration via attachAfterOfficialLand')
+          throw new Error(
+            'unreachable: directoryFlow seam executes registration via attachAfterOfficialLand',
+          )
         },
         setState: (updater) => setFlowTracked(updater),
         getState: () => flowRef.current,
@@ -226,7 +243,10 @@ export function DirectoryFlowSeam({
         // 原生选取转发缝（调用期现查——每次 pick 重读通道组合；null = 不可达，防御性拒绝）。
         nativePick: ((startDir?: string): Promise<string | null> => {
           const current = pickRef.current()
-          if (current === null) return Promise.reject(new Error('native directory picker unavailable'))
+          if (current === null)
+            return Promise.reject(
+              new Error('native directory picker unavailable'),
+            )
           return current(startDir)
         }) as NativePickSource,
         dirSource: effectiveDirSource,
@@ -262,7 +282,15 @@ export function DirectoryFlowSeam({
       return
     }
     setSession(true) // browse 回退：Modal 浏览径起步
-  }, [open, effectiveRegisteredSource, initialFlow, setFlowTracked, abandonWait, actions, pickSourceOf])
+  }, [
+    open,
+    effectiveRegisteredSource,
+    initialFlow,
+    setFlowTracked,
+    abandonWait,
+    actions,
+    pickSourceOf,
+  ])
 
   // 直达取消收场：native-pick 在途被用户取消（回落 browser 相位零副作用）且 Modal 从未
   // 出场 → ≡ onCancel()（干净退出零写入，spec Goal 2「取消 ≡ onCancel」）；owner 撤回 open
@@ -291,7 +319,9 @@ export function DirectoryFlowSeam({
     }
     if (flow.nativePickError === null || pickFailureReportedRef.current) return
     pickFailureReportedRef.current = true
-    forgeDiagEmit(`[directory-flow] 选取失败——onError 转交 owner 并自关 Modal：${flow.nativePickError}`)
+    forgeDiagEmit(
+      `[directory-flow] 选取失败——onError 转交 owner 并自关 Modal：${flow.nativePickError}`,
+    )
     setSession(false)
     latest.current.onError(flow.nativePickError)
   }, [flow])
@@ -327,12 +357,16 @@ export function DirectoryFlowSeam({
       // 落地 → executing 相位（ExecutingPanel）→ register → 成功/失败反馈相位；
       // 放弃（关闭/撤回）→ 零相位转移零注册（B6a 零半注册）。
       try {
-        const result = await attachAfterOfficialLand(latest.current.deps, input, {
-          abandoned: () => abandonedRef.current,
-          onAbandon: (abandon) => {
-            abandonCbRef.current = abandon
+        const result = await attachAfterOfficialLand(
+          latest.current.deps,
+          input,
+          {
+            abandoned: () => abandonedRef.current,
+            onAbandon: (abandon) => {
+              abandonCbRef.current = abandon
+            },
           },
-        })
+        )
         if (abandonedRef.current || result === null) return
         const next = beginExecute(flowRef.current, input)
         if (next === null) return // 一次性守卫（会话已被取消/复位）

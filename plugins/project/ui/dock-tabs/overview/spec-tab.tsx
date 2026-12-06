@@ -26,9 +26,20 @@
 // .forge 归属）归 f5-task-key-family 聚合修口，本任务只做联动声明不重复修。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
-import { Tag, Tooltip, StateDot, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Tag,
+  Tooltip,
+  StateDot,
+  type TagTone,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { EmptyState, ErrorBar, isoTimeLabelZh } from '../../components.js'
-import { createForgeRpcClient, forgeDiagEmit, type ForgeRpcClient, type SpecCardDto, type SpecDetailDto } from '../../rpc.js'
+import {
+  createForgeRpcClient,
+  forgeDiagEmit,
+  type ForgeRpcClient,
+  type SpecCardDto,
+  type SpecDetailDto,
+} from '../../rpc.js'
 import { overviewSpecsRpcFactory } from './overview-client.js'
 import {
   absSpecDirOf,
@@ -40,7 +51,10 @@ import {
   specForgeDocRelOf,
 } from './overview-model.js'
 import type { SessionOpenRequest } from './message-format.js'
-import { SPEC_TRANSITION_MATRIX, SpecTransitionDialog } from './spec-transition-dialog.js'
+import {
+  SPEC_TRANSITION_MATRIX,
+  SpecTransitionDialog,
+} from './spec-transition-dialog.js'
 import './overview.css'
 
 /** 行头状态流转钮文案（单点——改名只动此行） */
@@ -69,7 +83,9 @@ export const SPEC_STATUS_LABELS: Readonly<Record<SpecStatus, string>> = {
 }
 
 /** 状态 → 官方 StateDot 语义（官方无蓝/紫令牌——中性三档映射，提案子 tab 同款取舍） */
-export const SPEC_STATUS_DOT: Readonly<Record<SpecStatus, 'idle' | 'warning' | 'ongoing' | 'done'>> = {
+export const SPEC_STATUS_DOT: Readonly<
+  Record<SpecStatus, 'idle' | 'warning' | 'ongoing' | 'done'>
+> = {
   draft: 'idle',
   awaiting_approval: 'warning',
   approved: 'done',
@@ -89,8 +105,17 @@ export const SPEC_STATUS_TAG_TONE: Readonly<Record<SpecStatus, TagTone>> = {
 }
 
 /** 六态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
-export function specStatusCounts(cards: readonly SpecCardDto[]): Record<SpecStatus, number> {
-  const counts: Record<SpecStatus, number> = { draft: 0, awaiting_approval: 0, approved: 0, in_progress: 0, awaiting_acceptance: 0, completed: 0 }
+export function specStatusCounts(
+  cards: readonly SpecCardDto[],
+): Record<SpecStatus, number> {
+  const counts: Record<SpecStatus, number> = {
+    draft: 0,
+    awaiting_approval: 0,
+    approved: 0,
+    in_progress: 0,
+    awaiting_acceptance: 0,
+    completed: 0,
+  }
   for (const card of cards) {
     const status = card.specStatus as SpecStatus
     if (status in counts) counts[status] += 1
@@ -99,19 +124,33 @@ export function specStatusCounts(cards: readonly SpecCardDto[]): Record<SpecStat
 }
 
 /** 多选并集过滤（激活集空 = 全部；forgeSpecs/list statusFilter 单值参 → 客户端承载——见头注） */
-export function filterSpecsByStatuses(cards: readonly SpecCardDto[], active: ReadonlySet<SpecStatus>): readonly SpecCardDto[] {
+export function filterSpecsByStatuses(
+  cards: readonly SpecCardDto[],
+  active: ReadonlySet<SpecStatus>,
+): readonly SpecCardDto[] {
   if (active.size === 0) return cards
   return cards.filter((card) => active.has(card.specStatus as SpecStatus))
 }
 
 /** 展开元数据行集（纯投影——静态可测；两列网格行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新；
  *  未挂链的独立 Spec = Roadmap/Milestone 两行呈 —） */
-export function specMetaRows(card: SpecCardDto, now: number): readonly { readonly label: string; readonly value: string }[] {
+export function specMetaRows(
+  card: SpecCardDto,
+  now: number,
+): readonly { readonly label: string; readonly value: string }[] {
   return [
     { label: '标识', value: card.slug },
-    { label: '档位', value: card.tiers.length > 0 ? card.tiers.join('/') : '—' },
+    {
+      label: '档位',
+      value: card.tiers.length > 0 ? card.tiers.join('/') : '—',
+    },
     { label: 'Roadmap', value: card.milestone?.roadmapTitle ?? '—' },
-    { label: 'Milestone', value: card.milestone ? `${card.milestone.seq}. ${card.milestone.title}` : '—' },
+    {
+      label: 'Milestone',
+      value: card.milestone
+        ? `${card.milestone.seq}. ${card.milestone.title}`
+        : '—',
+    },
     { label: 'Goal·AC', value: `${card.goalCount} · ${card.acCount}` },
     { label: '更新', value: isoTimeLabelZh(card.updatedAt, now) },
   ]
@@ -132,12 +171,16 @@ export function specSessionRequest(
   if (doc !== undefined) lines.push(`@${specDocDirOf(doc.relPath)}/`)
   lines.push(`名称：${card.title || card.slug}`)
   lines.push(`标识：${card.slug}`)
-  lines.push(`状态：${SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ?? card.specStatus}`)
+  lines.push(
+    `状态：${SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ?? card.specStatus}`,
+  )
   lines.push(`档位：${card.tiers.length > 0 ? card.tiers.join('/') : '—'}`)
   lines.push(`Goal·AC：${card.goalCount} · ${card.acCount}`)
   if (doc !== undefined) {
     lines.push('已生成文档：')
-    lines.push(`· ${docBaseNameOf(doc.relPath)}${doc.dangling ? '（悬空）' : ''}`)
+    lines.push(
+      `· ${docBaseNameOf(doc.relPath)}${doc.dangling ? '（悬空）' : ''}`,
+    )
     for (const name of extraNames) lines.push(`· ${name}`)
   }
   lines.push('', '我的意图：')
@@ -152,7 +195,13 @@ async function loadSpecDirEntries(
   client: Pick<ForgeRpcClient, 'fs' | 'dirs'>,
   projectId: string,
   doc: { readonly relPath: string },
-): Promise<readonly { readonly name: string; readonly rel: string; readonly kind?: 'dir' | 'file' }[]> {
+): Promise<
+  readonly {
+    readonly name: string
+    readonly rel: string
+    readonly kind?: 'dir' | 'file'
+  }[]
+> {
   const dirRel = specDocDirOf(doc.relPath)
   const facts = await client.dirs.facts(projectId)
   const root = facts.find((row) => row.dirKey === 'workspaceRoot')?.dir ?? null
@@ -167,7 +216,8 @@ async function loadSpecDirEntries(
     const listing: DirListing = await client.fs.listDir(abs)
     for (const entry of listing.entries) {
       const name = joinSpecFileRel(subRel, entry.name)
-      if (subRel === '' && (entry.name === docBase || entry.name === 'spec.md')) continue
+      if (subRel === '' && (entry.name === docBase || entry.name === 'spec.md'))
+        continue
       if (entry.kind === 'dir') {
         await walk(name)
         continue
@@ -191,15 +241,33 @@ export interface SpecStatusChipsProps {
 }
 
 /** 六态 chips 行（复用任务 chips dswf-ov-stchips 同族 CSS——锚独立 data-dswf-ov-spchip） */
-export function SpecStatusChips({ counts, active, onToggle, onClear, onRefresh, busy }: SpecStatusChipsProps): ReactNode {
+export function SpecStatusChips({
+  counts,
+  active,
+  onToggle,
+  onClear,
+  onRefresh,
+  busy,
+}: SpecStatusChipsProps): ReactNode {
   const hasFilter = hasActiveStatusFilter(active)
   return (
-    <div className="dswf-ov-stchips" role="group" aria-label="spec 状态过滤" data-dswf-ov-spchips="">
+    <div
+      className="dswf-ov-stchips"
+      role="group"
+      aria-label="spec 状态过滤"
+      data-dswf-ov-spchips=""
+    >
       {SPEC_STATUSES.map((status) => {
         const count = counts[status] ?? 0
         const disabled = isChipDisabled(count)
         const on = active.has(status)
-        const cls = ['dswf-ov-stchip', on ? 'is-on' : '', disabled ? 'is-zero' : ''].filter(Boolean).join(' ')
+        const cls = [
+          'dswf-ov-stchip',
+          on ? 'is-on' : '',
+          disabled ? 'is-zero' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
         return (
           <button
             key={status}
@@ -213,7 +281,9 @@ export function SpecStatusChips({ counts, active, onToggle, onClear, onRefresh, 
             }}
           >
             <StateDot state={SPEC_STATUS_DOT[status]} size={8} />
-            <span className="dswf-ov-stchip-label">{SPEC_STATUS_LABELS[status]}</span>
+            <span className="dswf-ov-stchip-label">
+              {SPEC_STATUS_LABELS[status]}
+            </span>
             <span className="dswf-ov-stchip-count">{count}</span>
           </button>
         )
@@ -264,21 +334,46 @@ export interface SpecTabProps {
 type SpecDirListState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly message: string }
-  | { readonly kind: 'ok'; readonly entries: readonly { readonly name: string; readonly rel: string; readonly kind?: 'dir' | 'file' }[] }
+  | {
+      readonly kind: 'ok'
+      readonly entries: readonly {
+        readonly name: string
+        readonly rel: string
+        readonly kind?: 'dir' | 'file'
+      }[]
+    }
 
 /**
  * spec 子 tab（进入 tab 拉取——本组件仅 spec 子 tab 激活期挂载，子 tab 切换卸载即清态；
  * 搜索/手动刷新 = nonce 重取；详情按行展开按需装载并按 slug 缓存）。
  */
-export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpecsClient = overviewSpecsRpcFactory, makeRpc = () => createForgeRpcClient(), now }: SpecTabProps): ReactNode {
+export function SpecTab({
+  projectId,
+  search,
+  onOpenDoc,
+  onStartSession,
+  makeSpecsClient = overviewSpecsRpcFactory,
+  makeRpc = () => createForgeRpcClient(),
+  now,
+}: SpecTabProps): ReactNode {
   const at = now ?? Date.now()
-  const [load, setLoad] = useState<{ kind: 'loading' } | { kind: 'ready'; cards: readonly SpecCardDto[] } | { kind: 'error'; message: string }>({ kind: 'loading' })
+  const [load, setLoad] = useState<
+    | { kind: 'loading' }
+    | { kind: 'ready'; cards: readonly SpecCardDto[] }
+    | { kind: 'error'; message: string }
+  >({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   const [nonce, setNonce] = useState(0)
-  const [activeStatuses, setActiveStatuses] = useState<ReadonlySet<SpecStatus>>(new Set())
+  const [activeStatuses, setActiveStatuses] = useState<ReadonlySet<SpecStatus>>(
+    new Set(),
+  )
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
-  const [details, setDetails] = useState<ReadonlyMap<string, SpecDetailDto>>(new Map())
-  const [dirLists, setDirLists] = useState<ReadonlyMap<string, SpecDirListState>>(new Map())
+  const [details, setDetails] = useState<ReadonlyMap<string, SpecDetailDto>>(
+    new Map(),
+  )
+  const [dirLists, setDirLists] = useState<
+    ReadonlyMap<string, SpecDirListState>
+  >(new Map())
   // 流转对话框目标行（null = 关闭）
   const [advanceTarget, setAdvanceTarget] = useState<SpecCardDto | null>(null)
   const seqRef = useRef(0)
@@ -289,13 +384,20 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
     const client = makeSpecsClient()
     setBusy(true)
     void client
-      .list({ projectId, ...(searchQueryOf(search ?? '') !== undefined ? { search: searchQueryOf(search ?? '') } : {}) })
+      .list({
+        projectId,
+        ...(searchQueryOf(search ?? '') !== undefined
+          ? { search: searchQueryOf(search ?? '') }
+          : {}),
+      })
       .then((cards) => {
         if (seq !== seqRef.current) return
         setBusy(false)
         if (cards.length === 0) {
           // 静默空态（含 host 半身份未解析 ws null = ok([]) 径——诊断 info 留痕，UI 零错误面）
-          forgeDiagEmit(`[spec-tab] forgeSpecs/list ok([])——空态呈现（projectId=${projectId}${searchQueryOf(search ?? '') !== undefined ? ` search=${search}` : ''}）`)
+          forgeDiagEmit(
+            `[spec-tab] forgeSpecs/list ok([])——空态呈现（projectId=${projectId}${searchQueryOf(search ?? '') !== undefined ? ` search=${search}` : ''}）`,
+          )
         }
         setLoad({ kind: 'ready', cards })
       })
@@ -304,7 +406,9 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
         setBusy(false)
         // typed 拒绝（spec 插件缺席/通道不可达）→ 错误条 + emitDiag 面 error 留痕
         const message = cause instanceof Error ? cause.message : String(cause)
-        forgeDiagEmit(`[spec-tab] forgeSpecs/list typed 拒绝——错误条呈现（projectId=${projectId}）：${message}`)
+        forgeDiagEmit(
+          `[spec-tab] forgeSpecs/list typed 拒绝——错误条呈现（projectId=${projectId}）：${message}`,
+        )
         setLoad({ kind: 'error', message })
       })
   }, [projectId, search, nonce, makeSpecsClient])
@@ -344,7 +448,9 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
           setDetails((prev) => new Map(prev).set(slug, detail))
         })
         .catch((cause: unknown) => {
-          forgeDiagEmit(`[spec-tab] forgeSpecs/detail 失败（slug=${slug}）：${cause instanceof Error ? cause.message : String(cause)}`)
+          forgeDiagEmit(
+            `[spec-tab] forgeSpecs/detail 失败（slug=${slug}）：${cause instanceof Error ? cause.message : String(cause)}`,
+          )
         })
     }
   }, [load, openRows, details, projectId, makeSpecsClient])
@@ -363,15 +469,23 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
     for (const slug of openRows) {
       const doc = details.get(slug)?.doc
       if (doc === undefined || doc.dangling || dirLists.has(slug)) continue
-      setDirLists((prev) => new Map(prev).set(slug, { kind: 'loading' as const }))
+      setDirLists((prev) =>
+        new Map(prev).set(slug, { kind: 'loading' as const }),
+      )
       void loadSpecDirEntries(client, projectId, doc)
         .then((entries) => {
-          setDirLists((prev) => new Map(prev).set(slug, { kind: 'ok' as const, entries }))
+          setDirLists((prev) =>
+            new Map(prev).set(slug, { kind: 'ok' as const, entries }),
+          )
         })
         .catch((cause: unknown) => {
           const message = cause instanceof Error ? cause.message : String(cause)
-          forgeDiagEmit(`[spec-tab] spec 目录列举失败（slug=${slug}）——单行降级：${message}`)
-          setDirLists((prev) => new Map(prev).set(slug, { kind: 'error' as const, message }))
+          forgeDiagEmit(
+            `[spec-tab] spec 目录列举失败（slug=${slug}）——单行降级：${message}`,
+          )
+          setDirLists((prev) =>
+            new Map(prev).set(slug, { kind: 'error' as const, message }),
+          )
         })
     }
   }, [load, openRows, details, dirLists, projectId, makeRpc])
@@ -390,16 +504,22 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
             detail = await client.detail({ projectId, slug: card.slug })
             setDetails((prev) => new Map(prev).set(card.slug, detail!))
           } catch (cause) {
-            forgeDiagEmit(`[spec-tab] 打开新会话：detail 拉取失败（slug=${card.slug}）——降级无 @ 锚：${cause instanceof Error ? cause.message : String(cause)}`)
+            forgeDiagEmit(
+              `[spec-tab] 打开新会话：detail 拉取失败（slug=${card.slug}）——降级无 @ 锚：${cause instanceof Error ? cause.message : String(cause)}`,
+            )
           }
         }
         const doc = detail?.doc
         let names: readonly string[] = []
         if (doc !== undefined && !doc.dangling) {
           try {
-            names = (await loadSpecDirEntries(makeRpc(), projectId, doc)).map((entry) => entry.name)
+            names = (await loadSpecDirEntries(makeRpc(), projectId, doc)).map(
+              (entry) => entry.name,
+            )
           } catch (cause) {
-            forgeDiagEmit(`[spec-tab] 打开新会话：目录列举失败（slug=${card.slug}）——降级仅本体行：${cause instanceof Error ? cause.message : String(cause)}`)
+            forgeDiagEmit(
+              `[spec-tab] 打开新会话：目录列举失败（slug=${card.slug}）——降级仅本体行：${cause instanceof Error ? cause.message : String(cause)}`,
+            )
           }
         }
         onStartSession(specSessionRequest(card, doc, names))
@@ -409,23 +529,20 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
   )
 
   // 流转成功：该行详情/文档缓存失效（重展开即重取）+ 清单重拉（状态 tag/chips 计数即时反映）
-  const handleAdvanced = useCallback(
-    (slug: string): void => {
-      setAdvanceTarget(null)
-      setDetails((prev) => {
-        const next = new Map(prev)
-        next.delete(slug)
-        return next
-      })
-      setDirLists((prev) => {
-        const next = new Map(prev)
-        next.delete(slug)
-        return next
-      })
-      setNonce((n) => n + 1)
-    },
-    [],
-  )
+  const handleAdvanced = useCallback((slug: string): void => {
+    setAdvanceTarget(null)
+    setDetails((prev) => {
+      const next = new Map(prev)
+      next.delete(slug)
+      return next
+    })
+    setDirLists((prev) => {
+      const next = new Map(prev)
+      next.delete(slug)
+      return next
+    })
+    setNonce((n) => n + 1)
+  }, [])
 
   if (load.kind === 'error') {
     return (
@@ -444,7 +561,11 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
 
   if (load.kind !== 'ready') {
     return (
-      <div className="dswf-ov-proposalpage" data-dswf-ov-specpage="" aria-busy="true">
+      <div
+        className="dswf-ov-proposalpage"
+        data-dswf-ov-specpage=""
+        aria-busy="true"
+      >
         <div className="dswf-ov-empty">装载中…</div>
       </div>
     )
@@ -467,7 +588,11 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
         <EmptyState
           className="dswf-ov-empty"
           title={hasFilter ? '无匹配当前状态过滤的 spec' : '暂无 spec'}
-          description={hasFilter ? '调整或清除过滤后重试' : 'spec 由 agent 会话经 spec 管线产生'}
+          description={
+            hasFilter
+              ? '调整或清除过滤后重试'
+              : 'spec 由 agent 会话经 spec 管线产生'
+          }
         />
       ) : (
         <div className="dswf-ov-list" data-dswf-ov-specs="">
@@ -476,7 +601,10 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
             const detail = details.get(card.slug)
             return (
               <div className="dswf-ov-item" key={card.slug}>
-                <div className={open ? 'dswf-ov-parent is-open' : 'dswf-ov-parent'} data-dswf-ov-spec-parent={card.slug}>
+                <div
+                  className={open ? 'dswf-ov-parent is-open' : 'dswf-ov-parent'}
+                  data-dswf-ov-spec-parent={card.slug}
+                >
                   <Tooltip label={card.title} portal>
                     <button
                       type="button"
@@ -490,14 +618,26 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                       <span className="dswf-ov-caret" aria-hidden="true">
                         {open ? '▾' : '▸'}
                       </span>
-                      <span className="dswf-ov-parent-title">{card.title || card.slug}</span>
+                      <span className="dswf-ov-parent-title">
+                        {card.title || card.slug}
+                      </span>
                     </button>
                   </Tooltip>
-                  <Tag tone={SPEC_STATUS_TAG_TONE[card.specStatus as SpecStatus] ?? 'neutral'} className="dswf-ov-parent-chip">
-                    {SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ?? card.specStatus}
+                  <Tag
+                    tone={
+                      SPEC_STATUS_TAG_TONE[card.specStatus as SpecStatus] ??
+                      'neutral'
+                    }
+                    className="dswf-ov-parent-chip"
+                  >
+                    {SPEC_STATUS_LABELS[card.specStatus as SpecStatus] ??
+                      card.specStatus}
                   </Tag>
                   {onStartSession !== undefined ? (
-                    <Tooltip label="打开新会话（spec 现状上下文预填·不发送）" portal>
+                    <Tooltip
+                      label="打开新会话（spec 现状上下文预填·不发送）"
+                      portal
+                    >
                       <button
                         type="button"
                         className="dswf-ov-act"
@@ -510,8 +650,12 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                       </button>
                     </Tooltip>
                   ) : null}
-                  {SPEC_TRANSITION_MATRIX[card.specStatus as SpecStatus]?.length > 0 ? (
-                    <Tooltip label="状态流转（更改 spec 状态·目标态按状态机允许集）" portal>
+                  {SPEC_TRANSITION_MATRIX[card.specStatus as SpecStatus]
+                    ?.length > 0 ? (
+                    <Tooltip
+                      label="状态流转（更改 spec 状态·目标态按状态机允许集）"
+                      portal
+                    >
                       <button
                         type="button"
                         className="dswf-ov-act"
@@ -526,7 +670,10 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                   ) : null}
                 </div>
                 {open ? (
-                  <div className="dswf-ov-meta" data-dswf-ov-spec-meta={card.slug}>
+                  <div
+                    className="dswf-ov-meta"
+                    data-dswf-ov-spec-meta={card.slug}
+                  >
                     {/* 两列网格（行主序：标识|档位 / Roadmap|Milestone / Goal·AC|更新） */}
                     <div className="dswf-ov-fmeta-grid">
                       {specMetaRows(card, at).map((row) => (
@@ -541,10 +688,16 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                         本体行 = SpecDetailDto doc（悬空态括注）；其余条目 = 目录列举（文件行整行
                         可点走 onOpenDoc——官方渠道按后缀选渲染器；子目录行静态）。
                         列举失败 = fail-soft 单行降级，本体行照常 */}
-                    <div className="dswf-ov-docs" data-dswf-ov-spec-docs={card.slug}>
+                    <div
+                      className="dswf-ov-docs"
+                      data-dswf-ov-spec-docs={card.slug}
+                    >
                       {(() => {
                         const doc = detail?.doc
-                        const files = doc === undefined || doc.dangling ? undefined : dirLists.get(card.slug)
+                        const files =
+                          doc === undefined || doc.dangling
+                            ? undefined
+                            : dirLists.get(card.slug)
                         const extra = files?.kind === 'ok' ? files.entries : []
                         const count = (doc !== undefined ? 1 : 0) + extra.length
                         return (
@@ -563,21 +716,38 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                                   onOpenDoc?.(specForgeDocRelOf(doc.relPath))
                                 }}
                               >
-                                <span className="dswf-ov-doc-icon" aria-hidden="true">
+                                <span
+                                  className="dswf-ov-doc-icon"
+                                  aria-hidden="true"
+                                >
                                   📄
                                 </span>
                                 <Tooltip label={doc.relPath} portal>
-                                  <span className="dswf-ov-doc-name">{docBaseNameOf(doc.relPath)}</span>
+                                  <span className="dswf-ov-doc-name">
+                                    {docBaseNameOf(doc.relPath)}
+                                  </span>
                                 </Tooltip>
-                                {doc.dangling ? <span className="dswf-ov-doc-state">（悬空）</span> : null}
-                                <span className="dswf-ov-doc-arrow" aria-hidden="true">
+                                {doc.dangling ? (
+                                  <span className="dswf-ov-doc-state">
+                                    （悬空）
+                                  </span>
+                                ) : null}
+                                <span
+                                  className="dswf-ov-doc-arrow"
+                                  aria-hidden="true"
+                                >
                                   ›
                                 </span>
                               </button>
                             )}
-                            {files?.kind === 'loading' ? <div className="dswf-ov-doc is-static">…</div> : null}
+                            {files?.kind === 'loading' ? (
+                              <div className="dswf-ov-doc is-static">…</div>
+                            ) : null}
                             {files?.kind === 'error' ? (
-                              <div className="dswf-ov-doc is-static" data-dswf-ov-spec-files-error="">
+                              <div
+                                className="dswf-ov-doc is-static"
+                                data-dswf-ov-spec-files-error=""
+                              >
                                 目录列举失败（降级呈现）
                               </div>
                             ) : null}
@@ -592,11 +762,19 @@ export function SpecTab({ projectId, search, onOpenDoc, onStartSession, makeSpec
                                   onOpenDoc?.(specForgeDocRelOf(entry.rel))
                                 }}
                               >
-                                <span className="dswf-ov-doc-icon" aria-hidden="true">
+                                <span
+                                  className="dswf-ov-doc-icon"
+                                  aria-hidden="true"
+                                >
                                   📄
                                 </span>
-                                <span className="dswf-ov-doc-name">{entry.name}</span>
-                                <span className="dswf-ov-doc-arrow" aria-hidden="true">
+                                <span className="dswf-ov-doc-name">
+                                  {entry.name}
+                                </span>
+                                <span
+                                  className="dswf-ov-doc-arrow"
+                                  aria-hidden="true"
+                                >
                                   ›
                                 </span>
                               </button>

@@ -7,8 +7,15 @@
 // 判据——客户端零拼接）；并发行拉取 Promise.allSettled——单失败不拖垮整树。
 import { useCallback, useEffect, useState } from 'react'
 import type { WorktreeListResult } from '@dsh-forge/lib-api/dto/worktree'
-import { createForgeRpcClient, type ForgeRpcClient, type RpcClientFactory } from '../rpc.js'
-import { projectWorktreeTreeOf, type ProjectWorktreeNode } from './projection.js'
+import {
+  createForgeRpcClient,
+  type ForgeRpcClient,
+  type RpcClientFactory,
+} from '../rpc.js'
+import {
+  projectWorktreeTreeOf,
+  type ProjectWorktreeNode,
+} from './projection.js'
 
 export type { ProjectWorktreeNode } from './projection.js'
 
@@ -29,7 +36,8 @@ async function worktreesByProjectOf(
   const byProject = new Map<string, WorktreeListResult>()
   roots.forEach((projectRoot, i) => {
     const outcome = settled[i]
-    if (outcome?.status === 'fulfilled') byProject.set(projectRoot, outcome.value)
+    if (outcome?.status === 'fulfilled')
+      byProject.set(projectRoot, outcome.value)
   })
   return byProject
 }
@@ -38,15 +46,23 @@ async function worktreesByProjectOf(
  * 单次拉取 + 层级投影（纯异步面——错误归一为 error 相位，永不 reject）。
  * @param makeClient - RPC client 构造器（Typert 真身缺省；注入 = 测试面）
  */
-export async function fetchProjectTreePhase(makeClient: RpcClientFactory): Promise<ProjectTreePhase> {
+export async function fetchProjectTreePhase(
+  makeClient: RpcClientFactory,
+): Promise<ProjectTreePhase> {
   try {
     const client = makeClient()
     const projects = await client.projects.list()
     const live = projects.filter((project) => !project.archived)
-    const byProject = await worktreesByProjectOf(client, live.map((project) => project.wsPath))
+    const byProject = await worktreesByProjectOf(
+      client,
+      live.map((project) => project.wsPath),
+    )
     return { phase: 'ready', tree: projectWorktreeTreeOf(live, byProject) }
   } catch (error) {
-    return { phase: 'error', message: error instanceof Error ? error.message : String(error) }
+    return {
+      phase: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
 }
 

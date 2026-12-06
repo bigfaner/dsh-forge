@@ -80,7 +80,10 @@ class StubEl {
     return child
   }
 
-  insertBefore(child: StubEl | StubTextNode, ref: StubEl | StubTextNode | null): StubEl | StubTextNode {
+  insertBefore(
+    child: StubEl | StubTextNode,
+    ref: StubEl | StubTextNode | null,
+  ): StubEl | StubTextNode {
     child.parent = this
     const i = ref === null ? -1 : this.children.indexOf(ref)
     if (i < 0) this.children.push(child)
@@ -201,11 +204,13 @@ function makeEngine(opts: { parseFail?: boolean; renderFail?: boolean } = {}): {
     parse: vi.fn(async () => {
       if (opts.parseFail) throw new Error('Expecting ...')
     }),
-    render: vi.fn(async (_id: string, source: string): Promise<{ svg: string }> => {
-      renders++
-      if (opts.renderFail) throw new Error('render boom')
-      return { svg: `<svg data-src="${source.split('\n')[0]}" />` }
-    }),
+    render: vi.fn(
+      async (_id: string, source: string): Promise<{ svg: string }> => {
+        renders++
+        if (opts.renderFail) throw new Error('render boom')
+        return { svg: `<svg data-src="${source.split('\n')[0]}" />` }
+      },
+    ),
   }
   return {
     engine,
@@ -218,7 +223,11 @@ function makeEngine(opts: { parseFail?: boolean; renderFail?: boolean } = {}): {
   }
 }
 
-function makeEnhancer(doc: StubDoc, harness: ReturnType<typeof makeEngine>, scheduler: ReturnType<typeof makeScheduler>) {
+function makeEnhancer(
+  doc: StubDoc,
+  harness: ReturnType<typeof makeEngine>,
+  scheduler: ReturnType<typeof makeScheduler>,
+) {
   const observerCbs: Array<() => void> = []
   const enhancer = createMermaidEnhancer({
     doc,
@@ -253,7 +262,9 @@ describe('bug f4e197a0：figure 旁插锚 = nextSibling（不得跳过文本节�
 
     await enhancer.scan()
     const sibs = doc.documentElement.children
-    const figureIndex = sibs.findIndex((s) => s instanceof StubEl && s.hasAttribute(MD_MERMAID_FIGURE_FLAG))
+    const figureIndex = sibs.findIndex(
+      (s) => s instanceof StubEl && s.hasAttribute(MD_MERMAID_FIGURE_FLAG),
+    )
     const blockIndex = sibs.indexOf(block)
     expect(figureIndex).toBe(blockIndex + 1) // 紧跟本块——先于 raw-HTML 文本节点，不跨插到 h2 前
     expect(sibs[figureIndex + 1]).toBe(tagsText)
@@ -270,7 +281,9 @@ describe('门控 + 懒加载纪律（无关键字块零引擎装载）', () => {
 
     await enhancer.scan()
     expect(harness.loadCount()).toBe(0)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
   })
 
   it('关键字门控过 + parse 确认过：旁插图容器 + 隐藏原块（不删官方节点）+ data 标记源 hash', async () => {
@@ -282,13 +295,19 @@ describe('门控 + 懒加载纪律（无关键字块零引擎装载）', () => {
 
     await enhancer.scan()
     expect(harness.loadCount()).toBeGreaterThan(0)
-    const figures = doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)
+    const figures = doc.documentElement.querySelectorAll(
+      `[${MD_MERMAID_FIGURE_FLAG}]`,
+    )
     expect(figures).toHaveLength(1)
-    expect(figures[0]?.querySelector('.dswf-doc-mermaid-canvas')?.innerHTML).toContain('<svg')
+    expect(
+      figures[0]?.querySelector('.dswf-doc-mermaid-canvas')?.innerHTML,
+    ).toContain('<svg')
     expect(block.style.display).toBe('none')
     expect(block.hasAttribute(MD_MERMAID_BLOCK_FLAG)).toBe(true)
     // 不删官方节点
-    expect(doc.documentElement.querySelectorAll('.md-code-block')).toContain(block)
+    expect(doc.documentElement.querySelectorAll('.md-code-block')).toContain(
+      block,
+    )
   })
 
   it('YAML frontmatter 首行块门控过（--- 界定后取图型关键字）', async () => {
@@ -300,7 +319,9 @@ describe('门控 + 懒加载纪律（无关键字块零引擎装载）', () => {
 
     await enhancer.scan()
     expect(harness.loadCount()).toBeGreaterThan(0)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
   })
 
   it('非图型关键字（graph 之外的普通词）不门控', async () => {
@@ -327,7 +348,9 @@ describe('幂等重增强（data 标记 + 源 hash）', () => {
     await enhancer.scan()
     await enhancer.scan()
     expect(harness.renderCount()).toBe(1)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
     expect(block.getAttribute(MD_MERMAID_BLOCK_FLAG)).not.toBeNull()
   })
 
@@ -355,7 +378,9 @@ describe('幂等重增强（data 标记 + 源 hash）', () => {
     await enhancer.scan()
 
     expect(harness.renderCount()).toBe(2)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
   })
 
   it('同节点源变化（hash 不同）：重渲染并更新既有 figure，不叠插', async () => {
@@ -367,14 +392,20 @@ describe('幂等重增强（data 标记 + 源 hash）', () => {
 
     await enhancer.scan()
     const hashBefore = block.getAttribute(MD_MERMAID_BLOCK_FLAG)
-    const pre = block.querySelector('[data-code-block-content]')?.querySelector('pre')
+    const pre = block
+      .querySelector('[data-code-block-content]')
+      ?.querySelector('pre')
     if (pre) pre.textContent = 'sequenceDiagram\n    A->>B: hi'
     await enhancer.scan()
 
     expect(harness.renderCount()).toBe(2)
-    const figures = doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)
+    const figures = doc.documentElement.querySelectorAll(
+      `[${MD_MERMAID_FIGURE_FLAG}]`,
+    )
     expect(figures).toHaveLength(1)
-    expect(figures[0]?.querySelector('.dswf-doc-mermaid-canvas')?.innerHTML).toContain('sequenceDiagram')
+    expect(
+      figures[0]?.querySelector('.dswf-doc-mermaid-canvas')?.innerHTML,
+    ).toContain('sequenceDiagram')
     expect(block.getAttribute(MD_MERMAID_BLOCK_FLAG)).not.toBe(hashBefore)
   })
 })
@@ -388,7 +419,9 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     const { enhancer } = makeEnhancer(doc, harness, scheduler)
 
     await expect(enhancer.scan()).resolves.toBeUndefined()
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
     expect(block.style.display).toBeUndefined()
     expect(block.hasAttribute(MD_MERMAID_BLOCK_FLAG)).toBe(false)
   })
@@ -401,7 +434,9 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     const { enhancer } = makeEnhancer(doc, harness, scheduler)
 
     await expect(enhancer.scan()).resolves.toBeUndefined()
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
     expect(block.style.display).toBeUndefined()
   })
 
@@ -428,9 +463,14 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     await expect(enhancer.scan()).resolves.toBeUndefined()
     expect(fails, 'render 失败恰好一条诊断').toHaveLength(1)
     expect(fails[0]?.reason).toContain('render boom')
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
     expect(block.style.display).toBeUndefined()
-    expect(gateRejectBlock.hasAttribute(MD_MERMAID_BLOCK_FLAG), '门控拒不走渲染失败诊断面').toBe(false)
+    expect(
+      gateRejectBlock.hasAttribute(MD_MERMAID_BLOCK_FLAG),
+      '门控拒不走渲染失败诊断面',
+    ).toBe(false)
   })
 
   it('缺省（无钩子）：render 失败照旧安全降级不外溢', async () => {
@@ -441,7 +481,9 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     const { enhancer } = makeEnhancer(doc, harness, scheduler)
 
     await expect(enhancer.scan()).resolves.toBeUndefined()
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
   })
 
   it('探测锚缺席（DOM 形变，无 [data-code-block-content]）= 跳过该块', async () => {
@@ -456,7 +498,9 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
 
     await expect(enhancer.scan()).resolves.toBeUndefined()
     expect(harness.loadCount()).toBe(0)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
   })
 
   it('流式闭合后 mutation 重扫出图（先残源回退 → 同块补全后增强）', async () => {
@@ -481,15 +525,21 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
 
     enhancer.start()
     await enhancer.scan()
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(0)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(0)
 
     parseFail = false
-    const pre = block.querySelector('[data-code-block-content]')?.querySelector('pre')
+    const pre = block
+      .querySelector('[data-code-block-content]')
+      ?.querySelector('pre')
     if (pre) pre.textContent = VALID
     fireMutation()
     scheduler.flushDebounce()
     await vi.waitFor(() => {
-      expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+      expect(
+        doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+      ).toHaveLength(1)
     })
     enhancer.stop()
   })
@@ -519,7 +569,11 @@ describe('MutationObserver 防抖 + 启停', () => {
     const harness = makeEngine()
     const scheduler = makeScheduler()
     makeCodeBlock(doc, VALID)
-    const observers: Array<{ observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; cb: () => void }> = []
+    const observers: Array<{
+      observe: ReturnType<typeof vi.fn>
+      disconnect: ReturnType<typeof vi.fn>
+      cb: () => void
+    }> = []
     const enhancer = createMermaidEnhancer({
       doc,
       load: harness.load,
@@ -552,9 +606,21 @@ describe('MutationObserver 防抖 + 启停', () => {
 
 describe('双挂载互斥哨兵（document 侧单例键）', () => {
   /** 同 doc 造两个独立增强器（模拟壳挂载面与安装 bundle 装载面） */
-  function makePair(doc: StubDoc, harness: ReturnType<typeof makeEngine>, scheduler: ReturnType<typeof makeScheduler>) {
-    const observersA: Array<{ observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; cb: () => void }> = []
-    const observersB: Array<{ observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; cb: () => void }> = []
+  function makePair(
+    doc: StubDoc,
+    harness: ReturnType<typeof makeEngine>,
+    scheduler: ReturnType<typeof makeScheduler>,
+  ) {
+    const observersA: Array<{
+      observe: ReturnType<typeof vi.fn>
+      disconnect: ReturnType<typeof vi.fn>
+      cb: () => void
+    }> = []
+    const observersB: Array<{
+      observe: ReturnType<typeof vi.fn>
+      disconnect: ReturnType<typeof vi.fn>
+      cb: () => void
+    }> = []
     const mk = (bag: typeof observersA) =>
       createMermaidEnhancer({
         doc,
@@ -579,13 +645,19 @@ describe('双挂载互斥哨兵（document 侧单例键）', () => {
 
     a.start()
     await a.scan()
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
-    expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).not.toBeNull()
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
+    expect(
+      doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+    ).not.toBeNull()
 
     b.start() // 后到 fail-soft
     expect(observersB).toHaveLength(0)
     await b.scan() // 跳过态零扫描效果
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
     expect(harness.renderCount()).toBe(1)
 
     a.stop()
@@ -602,7 +674,9 @@ describe('双挂载互斥哨兵（document 侧单例键）', () => {
     await b.scan()
     a.start() // 后到 fail-soft
     expect(observersA).toHaveLength(0)
-    expect(doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`)).toHaveLength(1)
+    expect(
+      doc.documentElement.querySelectorAll(`[${MD_MERMAID_FIGURE_FLAG}]`),
+    ).toHaveLength(1)
     expect(harness.renderCount()).toBe(1)
 
     b.stop()
@@ -616,14 +690,19 @@ describe('双挂载互斥哨兵（document 侧单例键）', () => {
     const { a, b, observersB } = makePair(doc, harness, scheduler)
 
     a.start()
-    expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).not.toBeNull()
+    expect(
+      doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+    ).not.toBeNull()
     a.stop()
-    expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).toBeNull()
+    expect(
+      doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+    ).toBeNull()
 
     b.start() // 释放后可接管
     expect(observersB).toHaveLength(1)
     b.stop()
-    expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).toBeNull()
+    expect(
+      doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+    ).toBeNull()
   })
 })
-

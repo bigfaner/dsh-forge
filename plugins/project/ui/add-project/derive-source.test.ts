@@ -6,10 +6,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
 import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
-import { installForgeRemoteFace, RpcClientError, type ForgeRemoteFace } from '../rpc.js'
+import {
+  installForgeRemoteFace,
+  RpcClientError,
+  type ForgeRemoteFace,
+} from '../rpc.js'
 import { fetchDerivePhase, rpcDeriveSource } from './derive-source.js'
 
-const DERIVED: DeriveTaskStoreDirResult = { dir: 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4' }
+const DERIVED: DeriveTaskStoreDirResult = {
+  dir: 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4',
+}
 
 const MOVE_DATA: SuspectedMoveData = {
   existingDir: 'Z:\\forge-workspaces\\Z-project-dsh@e5f6a7b8',
@@ -22,10 +28,12 @@ const MOVE_DATA: SuspectedMoveData = {
 describe('fetchDerivePhase 相位映射（纯异步面——永不 reject）', () => {
   it('成功 → ready 相位（dir 逐字透传——SC2 断言锚：与实际建库位置逐字一致）', async () => {
     const source = vi.fn(() => Promise.resolve(DERIVED))
-    await expect(fetchDerivePhase(source, 'Z:\\project\\dsh')).resolves.toEqual({
-      state: 'ready',
-      dir: DERIVED.dir,
-    })
+    await expect(fetchDerivePhase(source, 'Z:\\project\\dsh')).resolves.toEqual(
+      {
+        state: 'ready',
+        dir: DERIVED.dir,
+      },
+    )
     expect(source).toHaveBeenCalledWith('Z:\\project\\dsh')
   })
 
@@ -35,7 +43,9 @@ describe('fetchDerivePhase 相位映射（纯异步面——永不 reject）', (
       message: '注册碰撞：同扁平化主体异 hash8',
       data: MOVE_DATA,
     })
-    await expect(fetchDerivePhase(() => Promise.reject(move), 'Z:\\moved\\dsh')).resolves.toEqual({
+    await expect(
+      fetchDerivePhase(() => Promise.reject(move), 'Z:\\moved\\dsh'),
+    ).resolves.toEqual({
       state: 'suspected-move',
       data: MOVE_DATA,
     })
@@ -47,24 +57,38 @@ describe('fetchDerivePhase 相位映射（纯异步面——永不 reject）', (
       message: '注册碰撞：同扁平化主体异 hash8',
       data: { existingDir: 'Z:\\x@0' },
     })
-    const phase = await fetchDerivePhase(() => Promise.reject(malformed), 'Z:\\moved\\dsh')
+    const phase = await fetchDerivePhase(
+      () => Promise.reject(malformed),
+      'Z:\\moved\\dsh',
+    )
     expect(phase.state).toBe('error')
     if (phase.state === 'error') expect(phase.message).toContain('注册碰撞')
   })
 
   it('其余 RpcClientError（未映射码）→ error 兜底（message 归一，永无裸 code 泄漏）', async () => {
-    const unmapped = new RpcClientError({ code: 'ERR_TASK_NOT_FOUND', message: '任务未命中', data: null })
-    await expect(fetchDerivePhase(() => Promise.reject(unmapped), 'Z:\\x')).resolves.toEqual({
+    const unmapped = new RpcClientError({
+      code: 'ERR_TASK_NOT_FOUND',
+      message: '任务未命中',
+      data: null,
+    })
+    await expect(
+      fetchDerivePhase(() => Promise.reject(unmapped), 'Z:\\x'),
+    ).resolves.toEqual({
       state: 'error',
       message: '任务未命中',
     })
   })
 
   it('普通异常 → error 相位（Error.message 归一；非 Error 字符串化）', async () => {
-    await expect(fetchDerivePhase(() => Promise.reject(new Error('bridge 服务缺席')), 'Z:\\x')).resolves.toEqual(
-      { state: 'error', message: 'bridge 服务缺席' },
-    )
-    await expect(fetchDerivePhase(() => Promise.reject('boom'), 'Z:\\x')).resolves.toEqual({
+    await expect(
+      fetchDerivePhase(
+        () => Promise.reject(new Error('bridge 服务缺席')),
+        'Z:\\x',
+      ),
+    ).resolves.toEqual({ state: 'error', message: 'bridge 服务缺席' })
+    await expect(
+      fetchDerivePhase(() => Promise.reject('boom'), 'Z:\\x'),
+    ).resolves.toEqual({
       state: 'error',
       message: 'boom',
     })
@@ -78,17 +102,23 @@ describe('rpcDeriveSource 缺省真身（官方 forgeProjects.deriveTaskStoreDir
 
   it('经 forgeProjects.deriveTaskStoreDir 发 workspaceDir 位置参；RemoteResult → typed 返回', async () => {
     const derive = vi.fn(() => Promise.resolve({ ok: true, value: DERIVED }))
-    const ns = new Proxy({}, {
-      get(_t, method: string) {
-        if (method !== 'deriveTaskStoreDir') return undefined
-        return (...args: unknown[]) => derive(...(args as []))
+    const ns = new Proxy(
+      {},
+      {
+        get(_t, method: string) {
+          if (method !== 'deriveTaskStoreDir') return undefined
+          return (...args: unknown[]) => derive(...(args as []))
+        },
       },
-    })
-    installForgeRemoteFace(() =>
-      ({
-        forgeFs: {}, forgeBugs: {}, forgeWorktree: {},
-        forgeProjects: ns,
-      }) as unknown as ForgeRemoteFace,
+    )
+    installForgeRemoteFace(
+      () =>
+        ({
+          forgeFs: {},
+          forgeBugs: {},
+          forgeWorktree: {},
+          forgeProjects: ns,
+        }) as unknown as ForgeRemoteFace,
     )
     const result = await rpcDeriveSource()('Z:\\project\\dsh')
     expect(result).toBe(DERIVED)
@@ -99,6 +129,7 @@ describe('rpcDeriveSource 缺省真身（官方 forgeProjects.deriveTaskStoreDir
     installForgeRemoteFace(() => undefined)
     const phase = await fetchDerivePhase(rpcDeriveSource(), 'Z:\\project\\dsh')
     expect(phase.state).toBe('error')
-    if (phase.state === 'error') expect(phase.message).toContain('官方 forge remote 面缺席')
+    if (phase.state === 'error')
+      expect(phase.message).toContain('官方 forge remote 面缺席')
   })
 })

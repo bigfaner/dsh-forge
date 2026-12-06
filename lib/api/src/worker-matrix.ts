@@ -4,7 +4,14 @@
 // 定位铁律：纯常量与类型，零逻辑零依赖。
 
 /** worker 工具族六值（名表收窄语义族——fs 读写/搜索、shell、jobs、read_image、web、forge） */
-export const WORKER_TOOL_FAMILIES = ['fs', 'shell', 'jobs', 'read-image', 'web', 'forge'] as const
+export const WORKER_TOOL_FAMILIES = [
+  'fs',
+  'shell',
+  'jobs',
+  'read-image',
+  'web',
+  'forge',
+] as const
 
 export type WorkerToolFamily = (typeof WORKER_TOOL_FAMILIES)[number]
 
@@ -70,7 +77,9 @@ export const WORKER_FORGE_TOOLS = [
  * ask-user/present（= WORKER_GLOBAL_DENY_TOOLS 承载）/ subagent（惰性
  * 注册面——provider 缺席即不在场，刻意不 deny 亦不入族）。
  */
-export const WORKER_TOOL_NAME_FAMILY: Readonly<Record<string, WorkerToolFamily>> = {
+export const WORKER_TOOL_NAME_FAMILY: Readonly<
+  Record<string, WorkerToolFamily>
+> = {
   // forge 面（我方——WORKER_FORGE_TOOLS 单源子集；recordBug/resolveBug = fix-bug bug 写径两动词，
   // getBug = bug 单条全卡/链上下文读径；forge_dirs/forge_resolve_path = 目录查询双只读径
   // （forge-dirs-query-tool）；addTask 不入表——仅主 agent，worker 面结构缺席）

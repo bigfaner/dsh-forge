@@ -57,7 +57,8 @@ export function resolveKnowledgeDbFile(
   config: KnowledgeStorageConfig = {},
   forgeRoot: string,
 ): string {
-  if (nonEmpty(config.dbFile)) return canonicalizePath(resolve(config.dbFile as string))
+  if (nonEmpty(config.dbFile))
+    return canonicalizePath(resolve(config.dbFile as string))
   return join(forgeRoot, 'db', KNOWLEDGE_DB_DIR_SEGMENT, KNOWLEDGE_DB_FILE_NAME)
 }
 
@@ -73,6 +74,7 @@ export function autoStartDbFile(
 ): string | undefined {
   if (nonEmpty(config.dbFile)) return resolveKnowledgeDbFile(config, '')
   const forgeRoot = probe?.()
-  if (nonEmpty(forgeRoot)) return resolveKnowledgeDbFile(config, canonicalizePath(forgeRoot as string))
+  if (nonEmpty(forgeRoot))
+    return resolveKnowledgeDbFile(config, canonicalizePath(forgeRoot as string))
   return undefined
 }

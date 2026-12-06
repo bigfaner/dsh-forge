@@ -13,8 +13,11 @@
 // 不声明 settings 域激活边，settings-unification 圆桌处方：configForms.get/whileServed
 // 命名空间绑定不构成跨包消费；插件缺席降级由消费点现查 + whileServed 撤注承担，AGENTS 1.6）。
 // bundle 自含纪律：零上游 import（configForms 面结构同型镜像，见 ./worktree-prefs.js）。
-import { useSyncExternalStore, type ReactNode } from "react";
-import { registerKeyedSection, type SectionSlotsFace } from "../keyed-section.js";
+import { useSyncExternalStore, type ReactNode } from 'react'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '../keyed-section.js'
 import {
   DISMISSED_KEY,
   dismissedOf,
@@ -22,7 +25,7 @@ import {
   localFormMirror,
   type ConfigFormMirror,
   type ConfigFormsFace,
-} from "./worktree-prefs.js";
+} from './worktree-prefs.js'
 
 export {
   DISMISSED_KEY,
@@ -33,16 +36,18 @@ export {
   worktreePatchOf,
   type ConfigFormMirror,
   type ConfigFormsFace,
-} from "./worktree-prefs.js";
+} from './worktree-prefs.js'
 
 // ── 偏好面解析缝（1.38 AC③——worktree-picker「不再提示」改 configForms 消费的取法门）：
 // apply 期安装 ctx.configForms 解析缝（逐调用现查不缓存——AGENTS 1.6），picker 经
 // worktreePrefsFaceOf 现查本插件 ConfigForm（namespace 候选序同双缝读写源）。
-let prefsResolver: (() => ConfigFormsFace | undefined) | undefined;
+let prefsResolver: (() => ConfigFormsFace | undefined) | undefined
 
 /** 安装 configForms 解析缝（apply 期一次——resolver 逐调用现查） */
-export function installWorktreePrefsFace(resolver: () => ConfigFormsFace | undefined): void {
-  prefsResolver = resolver;
+export function installWorktreePrefsFace(
+  resolver: () => ConfigFormsFace | undefined,
+): void {
+  prefsResolver = resolver
 }
 
 /**
@@ -51,38 +56,43 @@ export function installWorktreePrefsFace(resolver: () => ConfigFormsFace | undef
  * 现取——renderer 与测试环境各自成立）。
  */
 function localPrefsForm(): ConfigFormMirror {
-  return localFormMirror();
+  return localFormMirror()
 }
 
 /** 本插件 ConfigForm 现查（namespace 候选序 resolveForm 同源；缺席 = 插件自有承载面兜底）。 */
 export function worktreePrefsFaceOf(): ConfigFormMirror | undefined {
-  const forms = prefsResolver?.();
-  const served = forms === undefined ? undefined : resolveForm(forms);
-  return served ?? localPrefsForm();
+  const forms = prefsResolver?.()
+  const served = forms === undefined ? undefined : resolveForm(forms)
+  return served ?? localPrefsForm()
 }
 
 /** 本插件包名（bundle.config keyed 占用键 = detail.section subject 判等键——双缝同源）。 */
-export const PROJECT_PKG = "@dsh-forge/project";
+export const PROJECT_PKG = '@dsh-forge/project'
 /** 官方插件页 bundle 配置区 keyed 槽（client.js:3733 声明 kind: keyed/scope: root）。 */
-export const BUNDLE_CONFIG_SLOT = "plugins.bundle.config";
+export const BUNDLE_CONFIG_SLOT = 'plugins.bundle.config'
 /** bundle.config 占用键（= 本包名——官方消费点 entryKey: pkg.name 同源）。 */
-export const BUNDLE_CONFIG_KEY = PROJECT_PKG;
+export const BUNDLE_CONFIG_KEY = PROJECT_PKG
 /** 官方插件详情页 section list 槽（client.js:3749 声明 kind: list/scope: root）。 */
-export const DETAIL_SECTION_SLOT = "plugins.detail.section";
+export const DETAIL_SECTION_SLOT = 'plugins.detail.section'
 /** 本插件配置节 list 登记 id（list slot 判同键；e2e/排障锚）。 */
-export const DETAIL_SECTION_ID = "project-worktree-preferences";
+export const DETAIL_SECTION_ID = 'project-worktree-preferences'
 /** settings namespace 短名（dev bundle 组合行 id——cordis.patch.yml insert id）。 */
-export const SETTINGS_NAMESPACE = "project";
+export const SETTINGS_NAMESPACE = 'project'
 /**
  * namespace 候选集（expert-squad bug 9577a867 同族先判）：官方 Host settings describe 的
  * ns = profile 行 id（产品模板生成行 id = `dsh-forge-project`）而 dev bundle 组合行 id =
  * 短名 `project`——候选双覆盖，实际 namespace 在取 form 时点从候选序现查（读写同源）。
  */
-const NAMESPACE_CANDIDATES: readonly string[] = [SETTINGS_NAMESPACE, `dsh-forge-${SETTINGS_NAMESPACE}`];
+const NAMESPACE_CANDIDATES: readonly string[] = [
+  SETTINGS_NAMESPACE,
+  `dsh-forge-${SETTINGS_NAMESPACE}`,
+]
 
 /** unknown → 对象窄化（缺席/非对象 = undefined）。 */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 }
 
 /**
@@ -93,27 +103,27 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * 检测结果不 memoize——AGENTS 1.6 消费点现查）。
  */
 function configFormsFaceOf(ctx: unknown): ConfigFormsFace | undefined {
-  const rec = asRecord(ctx);
-  let probe: unknown;
+  const rec = asRecord(ctx)
+  let probe: unknown
   try {
-    probe = rec?.["configForms"];
+    probe = rec?.['configForms']
   } catch {
-    probe = undefined;
+    probe = undefined
   }
-  if (asRecord(probe)?.["get"] === undefined) {
-    const reflect = asRecord(rec?.["reflect"]);
-    const get = reflect?.["get"];
-    if (typeof get === "function") {
+  if (asRecord(probe)?.['get'] === undefined) {
+    const reflect = asRecord(rec?.['reflect'])
+    const get = reflect?.['get']
+    if (typeof get === 'function') {
       try {
-        probe = get.call(reflect, "configForms");
+        probe = get.call(reflect, 'configForms')
       } catch {
-        probe = undefined;
+        probe = undefined
       }
     }
   }
-  const face = asRecord(probe);
-  if (face === undefined || typeof face.get !== "function") return undefined;
-  return face as unknown as ConfigFormsFace;
+  const face = asRecord(probe)
+  if (face === undefined || typeof face.get !== 'function') return undefined
+  return face as unknown as ConfigFormsFace
 }
 
 /**
@@ -125,25 +135,29 @@ function configFormsFaceOf(ctx: unknown): ConfigFormsFace | undefined {
  */
 function usableSnapshotOf(form: ConfigFormMirror): boolean {
   try {
-    const snapshot = asRecord(form.getSnapshot());
-    return snapshot !== undefined && snapshot["status"] === "ready" && snapshot["writable"] === true;
+    const snapshot = asRecord(form.getSnapshot())
+    return (
+      snapshot !== undefined &&
+      snapshot['status'] === 'ready' &&
+      snapshot['writable'] === true
+    )
   } catch {
-    return false;
+    return false
   }
 }
 
 /** 候选序现查首个可用 ConfigForm（namespace 未被服务/stub = undefined——节降级不悬空）。 */
 function resolveForm(forms: ConfigFormsFace): ConfigFormMirror | undefined {
   for (const ns of NAMESPACE_CANDIDATES) {
-    let form: ConfigFormMirror | undefined;
+    let form: ConfigFormMirror | undefined
     try {
-      form = forms.get(ns);
+      form = forms.get(ns)
     } catch {
-      form = undefined;
+      form = undefined
     }
-    if (form !== undefined && usableSnapshotOf(form)) return form;
+    if (form !== undefined && usableSnapshotOf(form)) return form
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -157,56 +171,74 @@ function resolveForm(forms: ConfigFormsFace): ConfigFormMirror | undefined {
  */
 export function registerSettingsSection(
   ctx: {
-    configForms?: unknown;
-    effect?(factory: () => (() => void) | undefined, name?: string): (() => void) | undefined;
+    configForms?: unknown
+    effect?(
+      factory: () => (() => void) | undefined,
+      name?: string,
+    ): (() => void) | undefined
   },
   slots: SectionSlotsFace,
 ): (() => void) | undefined {
-  const forms = configFormsFaceOf(ctx);
+  const forms = configFormsFaceOf(ctx)
   if (forms === undefined) {
     // fix-1 降级形态：configForms serve 缺席 = 插件自有配置承载面挂载（行为与在场形态对齐）。
-    console.warn("[dsh-forge/project] ctx.configForms absent; settings section mounted on plugin-owned config face");
-    return mountSections(() => ({ form: localPrefsForm() }), slots);
+    console.warn(
+      '[dsh-forge/project] ctx.configForms absent; settings section mounted on plugin-owned config face',
+    )
+    return mountSections(() => ({ form: localPrefsForm() }), slots)
   }
-  const sectionFace = () => ({ form: resolveForm(forms) });
-  const fallbackFace = () => ({ form: localPrefsForm() });
+  const sectionFace = () => ({ form: resolveForm(forms) })
+  const fallbackFace = () => ({ form: localPrefsForm() })
   /** serve 未命中/stub 降级（warn 留痕不静默——AGENTS §7）：configForms 在场但 namespace
    *  unserved 或 serve 表为不可用 stub（fix-11 缺陷 B——可用性现查不过）。 */
   const mountFallback = (): (() => void) | undefined => {
-    console.warn("[dsh-forge/project] configForms namespace unserved/stub; settings section mounted on plugin-owned config face");
-    return mountSections(fallbackFace, slots);
-  };
-  if (typeof forms.whileServed === "function") {
+    console.warn(
+      '[dsh-forge/project] configForms namespace unserved/stub; settings section mounted on plugin-owned config face',
+    )
+    return mountSections(fallbackFace, slots)
+  }
+  if (typeof forms.whileServed === 'function') {
     // 官方 settings-* 族同型：whileServed 经 ctx.effect 挂调用者 fiber（卸载级联）。
     // 四态门（bug 55c24319 + fix-11 缺陷 B）：serve 命中且可用 = 官方正门；unserved/
     // stub（可用性现查不过，含中间态）= 降级。
     const watch = (): (() => void) | undefined => {
-      let mounted: (() => void) | undefined;
-      let gated = false; // whileServed 回调已触发旗标（触发后挂载机会由回调独占）
+      let mounted: (() => void) | undefined
+      let gated = false // whileServed 回调已触发旗标（触发后挂载机会由回调独占）
       const disposer = forms.whileServed!(NAMESPACE_CANDIDATES, (_served) => {
-        gated = true;
-        mounted?.();
-        mounted = undefined;
-        mounted = resolveForm(forms) !== undefined ? mountSections(sectionFace, slots) : mountFallback();
+        gated = true
+        mounted?.()
+        mounted = undefined
+        mounted =
+          resolveForm(forms) !== undefined
+            ? mountSections(sectionFace, slots)
+            : mountFallback()
         return () => {
-          mounted?.();
-          mounted = undefined;
-        };
-      });
+          mounted?.()
+          mounted = undefined
+        }
+      })
       // unserved 挂起态现查兜底（bug 55c24319 官方宿主实测形态）：whileServed 回调不即时
       // 触发 = 挂载机会零——消费点现查（AGENTS 1.6）择门：get 命中 = 官方正门直挂；
       // namespace 未被服务 = localFormMirror 降级挂载。serve 态变化时回调先撤现挂再换门
       // （零双挂）。
-      if (!gated) mounted = resolveForm(forms) !== undefined ? mountSections(sectionFace, slots) : mountFallback();
+      if (!gated)
+        mounted =
+          resolveForm(forms) !== undefined
+            ? mountSections(sectionFace, slots)
+            : mountFallback()
       return () => {
-        disposer();
-        mounted?.();
-        mounted = undefined;
-      };
-    };
-    return typeof ctx.effect === "function" ? ctx.effect(watch, "project: settings section watch") : watch();
+        disposer()
+        mounted?.()
+        mounted = undefined
+      }
+    }
+    return typeof ctx.effect === 'function'
+      ? ctx.effect(watch, 'project: settings section watch')
+      : watch()
   }
-  return resolveForm(forms) !== undefined ? mountSections(sectionFace, slots) : mountFallback();
+  return resolveForm(forms) !== undefined
+    ? mountSections(sectionFace, slots)
+    : mountFallback()
 }
 
 /** 双缝挂载单源（form 注入缝——在场/降级两形态共消费）。 */
@@ -219,18 +251,18 @@ function mountSections(
     key: BUNDLE_CONFIG_KEY,
     inject: sectionFace,
     component: ProjectBundleConfigSection,
-  });
+  })
   const listed = registerKeyedSection(slots, {
     slot: DETAIL_SECTION_SLOT,
     id: DETAIL_SECTION_ID,
     inject: sectionFace,
     component: ProjectDetailSection,
-  });
-  if (keyed === undefined && listed === undefined) return undefined;
+  })
+  if (keyed === undefined && listed === undefined) return undefined
   return () => {
-    keyed?.();
-    listed?.();
-  };
+    keyed?.()
+    listed?.()
+  }
 }
 
 /**
@@ -240,37 +272,58 @@ function mountSections(
  * 快照 loading/unavailable = 降级一行提示。
  */
 export function WorktreePrefsSection(props: {
-  readonly form?: ConfigFormMirror;
+  readonly form?: ConfigFormMirror
 }): ReactNode {
-  const form = props.form;
-  const getSnapshot = form?.getSnapshot.bind(form);
-  const subscribe = form === undefined ? undefined : (listener: () => void) => form.subscribe(listener);
+  const form = props.form
+  const getSnapshot = form?.getSnapshot.bind(form)
+  const subscribe =
+    form === undefined
+      ? undefined
+      : (listener: () => void) => form.subscribe(listener)
   const snapshot = useSyncExternalStore(
     subscribe ?? (() => () => undefined),
     getSnapshot ?? (() => undefined),
     getSnapshot ?? (() => undefined),
-  );
-  if (form === undefined || snapshot === undefined) return null;
-  if (snapshot.status !== "ready") {
+  )
+  if (form === undefined || snapshot === undefined) return null
+  if (snapshot.status !== 'ready') {
     return (
-      <div className="dswf-wt-prefs" data-dswf-settings="project-worktree" data-cfg-state={snapshot.status}>
+      <div
+        className="dswf-wt-prefs"
+        data-dswf-settings="project-worktree"
+        data-cfg-state={snapshot.status}
+      >
         <p data-cfg-hint>
-          {snapshot.status === "loading" ? "正在读取配置…" : "配置服务不可用——当前部署不支持在页面编辑插件配置。"}
+          {snapshot.status === 'loading'
+            ? '正在读取配置…'
+            : '配置服务不可用——当前部署不支持在页面编辑插件配置。'}
         </p>
       </div>
-    );
+    )
   }
-  const dismissed = dismissedOf(snapshot.value);
-  const write = dismissedWriteOf(form);
+  const dismissed = dismissedOf(snapshot.value)
+  const write = dismissedWriteOf(form)
   const onChange = (next: boolean): void => {
-    write?.(next).then((accepted) => {
-      if (!accepted) console.warn(`[dsh-forge/project] ${DISMISSED_KEY} write not accepted——等待下一次修订重写`);
-    }).catch((error: unknown) => {
-      console.error(`[dsh-forge/project] ${DISMISSED_KEY} write rejected——等待下一次修订`, error);
-    });
-  };
+    write?.(next)
+      .then((accepted) => {
+        if (!accepted)
+          console.warn(
+            `[dsh-forge/project] ${DISMISSED_KEY} write not accepted——等待下一次修订重写`,
+          )
+      })
+      .catch((error: unknown) => {
+        console.error(
+          `[dsh-forge/project] ${DISMISSED_KEY} write rejected——等待下一次修订`,
+          error,
+        )
+      })
+  }
   return (
-    <div className="dswf-wt-prefs" data-dswf-settings="project-worktree" data-cfg-state="ready">
+    <div
+      className="dswf-wt-prefs"
+      data-dswf-settings="project-worktree"
+      data-cfg-state="ready"
+    >
       <h2 data-cfg-title>Worktree</h2>
       <label data-cfg-field="cross-branch-risk-dismissed">
         <input
@@ -280,17 +333,19 @@ export function WorktreePrefsSection(props: {
         />
         跨分支切换不再提示
       </label>
-      <p data-cfg-hint>勾选后同会话跨分支切换确认不再弹出（worktree.{DISMISSED_KEY}）</p>
+      <p data-cfg-hint>
+        勾选后同会话跨分支切换确认不再弹出（worktree.{DISMISSED_KEY}）
+      </p>
     </div>
-  );
+  )
 }
 
 /** bundle.config keyed 缝消费组件（keyed 键已限定本包——owner share 直透传渲染）。 */
 export function ProjectBundleConfigSection(props: {
-  readonly view?: unknown;
-  readonly form?: ConfigFormMirror;
+  readonly view?: unknown
+  readonly form?: ConfigFormMirror
 }): ReactNode {
-  return <WorktreePrefsSection form={props.form} />;
+  return <WorktreePrefsSection form={props.form} />
 }
 
 /**
@@ -299,12 +354,16 @@ export function ProjectBundleConfigSection(props: {
  * 缝单源，双缝同页不重复）。
  */
 export function ProjectDetailSection(props: {
-  readonly subject?: { kind?: unknown; pkg?: { name?: unknown } };
-  readonly form?: ConfigFormMirror;
+  readonly subject?: { kind?: unknown; pkg?: { name?: unknown } }
+  readonly form?: ConfigFormMirror
 }): ReactNode {
-  const subject = props.subject;
-  if (subject === undefined || subject.kind !== "bundle" || subject.pkg?.name !== PROJECT_PKG) {
-    return null;
+  const subject = props.subject
+  if (
+    subject === undefined ||
+    subject.kind !== 'bundle' ||
+    subject.pkg?.name !== PROJECT_PKG
+  ) {
+    return null
   }
-  return <WorktreePrefsSection form={props.form} />;
+  return <WorktreePrefsSection form={props.form} />
 }

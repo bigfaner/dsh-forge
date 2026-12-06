@@ -15,8 +15,14 @@ const JsonlSessionPersistence = {
   name: jsonlPersistenceModule.name,
   apply: jsonlPersistenceModule.apply,
 }
-import { KNOWN_SESSION_EVENT_TYPES, SessionStore } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SessionHandle } from '@deepseek-ai/dsh-session-persistence'
+import {
+  KNOWN_SESSION_EVENT_TYPES,
+  SessionStore,
+} from '@deepseek-ai/dsh-session'
+import type {
+  SessionEvent,
+  SessionHandle,
+} from '@deepseek-ai/dsh-session-persistence'
 import {
   WORKTREE_BIND_EVENT_TYPE,
   appendWorktreeBind,
@@ -42,8 +48,12 @@ let store: SessionStore
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'git-worktree-bind-'))
   ctx = new Context()
-  await ctx.plugin(JsonlSessionPersistence as never, { root, compression: 'none' })
-  persistence = (ctx as unknown as { sessionPersistence: typeof persistence }).sessionPersistence
+  await ctx.plugin(JsonlSessionPersistence as never, {
+    root,
+    compression: 'none',
+  })
+  persistence = (ctx as unknown as { sessionPersistence: typeof persistence })
+    .sessionPersistence
   store = new SessionStore(ctx)
   registerWorktreeBindVocabulary()
 })
@@ -59,17 +69,27 @@ const BINDING = { worktreeName: 'wt-a', branch: 'feat/a' } as const
 /** 建立一个已落盘（空日志）的会话，返回其 id */
 async function seedSession(prefix: string): Promise<string> {
   const id = `${prefix}-${Math.random().toString(36).slice(2, 8)}`
-  const h = await persistence.create({ id, createdAt: Date.now(), isSeeded: false, version: 4 })
+  const h = await persistence.create({
+    id,
+    createdAt: Date.now(),
+    isSeeded: false,
+    version: 4,
+  })
   await h.flush()
   await h.close()
   return id
 }
 
 /** 测试造数：在已持有的写句柄上落一条留痕事件（生产同信封——词表已注册，无 ignorable 标记） */
-async function appendBind(handle: Pick<SessionHandle, 'read' | 'append' | 'flush'>, data: { worktreeName: string; branch: string }): Promise<void> {
+async function appendBind(
+  handle: Pick<SessionHandle, 'read' | 'append' | 'flush'>,
+  data: { worktreeName: string; branch: string },
+): Promise<void> {
   const events = (await handle.read()).events
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 0
-  await handle.append([{ type: WORKTREE_BIND_EVENT_TYPE, seq: nextSeq, time: Date.now(), data }])
+  await handle.append([
+    { type: WORKTREE_BIND_EVENT_TYPE, seq: nextSeq, time: Date.now(), data },
+  ])
   await handle.flush()
 }
 
@@ -79,7 +99,12 @@ async function seedWithBind(
   data: { worktreeName: string; branch: string },
 ): Promise<string> {
   const id = `${prefix}-${Math.random().toString(36).slice(2, 8)}`
-  const h = await persistence.create({ id, createdAt: Date.now(), isSeeded: false, version: 4 })
+  const h = await persistence.create({
+    id,
+    createdAt: Date.now(),
+    isSeeded: false,
+    version: 4,
+  })
   try {
     await appendBind(h, data)
   } finally {
@@ -112,13 +137,20 @@ describe('词表运行期注册（ignorable 分类的官方机制——#35 先�
       { worktreeName: 'wt-vocab', branch: 'feat/v' },
     )
     expect(KNOWN_SESSION_EVENT_TYPES.has(WORKTREE_BIND_EVENT_TYPE)).toBe(true)
-    expect(calls).toEqual([{ type: WORKTREE_BIND_EVENT_TYPE, data: { worktreeName: 'wt-vocab', branch: 'feat/v' } }])
+    expect(calls).toEqual([
+      {
+        type: WORKTREE_BIND_EVENT_TYPE,
+        data: { worktreeName: 'wt-vocab', branch: 'feat/v' },
+      },
+    ])
   })
 })
 
 describe('appendWorktreeBind（Session.append 进程内直调——官方活会话面）', () => {
   it('真实官方 Session 上 append 成功：事件入日志、数据快照保真、非模型面', () => {
-    const session = store.create(`bind-live-${Math.random().toString(36).slice(2, 8)}`)
+    const session = store.create(
+      `bind-live-${Math.random().toString(36).slice(2, 8)}`,
+    )
     appendWorktreeBind(session, BINDING)
     const events = session.snapshotEvents()
     const bind = events.find((e) => e.type === WORKTREE_BIND_EVENT_TYPE)
@@ -131,18 +163,26 @@ describe('appendWorktreeBind（Session.append 进程内直调——官方活会�
     const boom = new Error('session closed')
     expect(() =>
       appendWorktreeBind(
-        { append: () => {
-          throw boom
-        } },
+        {
+          append: () => {
+            throw boom
+          },
+        },
         BINDING,
       ),
     ).toThrow(boom)
-    expect(() => appendWorktreeBind({ append: () => {} }, { worktreeName: '  ', branch: 'feat/a' })).toThrow(
-      /worktreeName 必须为非空字符串/,
-    )
-    expect(() => appendWorktreeBind({ append: () => {} }, { worktreeName: 'wt', branch: '' })).toThrow(
-      /branch 必须为非空字符串/,
-    )
+    expect(() =>
+      appendWorktreeBind(
+        { append: () => {} },
+        { worktreeName: '  ', branch: 'feat/a' },
+      ),
+    ).toThrow(/worktreeName 必须为非空字符串/)
+    expect(() =>
+      appendWorktreeBind(
+        { append: () => {} },
+        { worktreeName: 'wt', branch: '' },
+      ),
+    ).toThrow(/branch 必须为非空字符串/)
   })
 })
 
@@ -158,7 +198,9 @@ describe('留痕事件落盘格式（真实 JSONL——词表注册后读路径�
   it('会话恢复路径安全跳过：SessionStore seed 含留痕事件可恢复且事件保留', async () => {
     const id = await seedWithBind('restore', BINDING)
     const stored = await readAll(id)
-    const restored = store.create(`${id}-child`, { seed: structuredClone([...stored]) })
+    const restored = store.create(`${id}-child`, {
+      seed: structuredClone([...stored]),
+    })
     const snapshot = restored.snapshotEvents()
     const bind = snapshot.find((e) => e.type === WORKTREE_BIND_EVENT_TYPE)
     expect(bind?.data).toEqual(BINDING)
@@ -167,7 +209,10 @@ describe('留痕事件落盘格式（真实 JSONL——词表注册后读路径�
 
 describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
   it('latestWorktreeBindEvent / readLatestWorktreeBind 反查最近一次留痕快照', async () => {
-    const id = await seedWithBind('tail', { worktreeName: 'wt-old', branch: 'feat/old' })
+    const id = await seedWithBind('tail', {
+      worktreeName: 'wt-old',
+      branch: 'feat/old',
+    })
     const h = await persistence.open(id, 'write')
     try {
       await appendBind(h, BINDING)
@@ -176,7 +221,11 @@ describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
     }
     const events = await readAll(id)
     expect(latestWorktreeBindEvent(events)).toEqual({ seq: 1, ...BINDING })
-    await expect(readLatestWorktreeBind(id, { openRead: (sid) => persistence.open(sid, 'read') })).resolves.toEqual(BINDING)
+    await expect(
+      readLatestWorktreeBind(id, {
+        openRead: (sid) => persistence.open(sid, 'read'),
+      }),
+    ).resolves.toEqual(BINDING)
   })
 
   it('v3→v4 迁移兼容：plugin: 前缀形态的留痕事件读回可识别（迁移把未知事件 type 加 plugin: 前缀）', () => {
@@ -189,8 +238,14 @@ describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
         ignorable: true,
       },
     ] as unknown as readonly SessionEvent[]
-    expect(latestWorktreeBindEvent(migrated)).toEqual({ seq: 0, worktreeName: 'wt-m', branch: 'feat/m' })
-    expect(isWorktreeBindEventType(`plugin:${WORKTREE_BIND_EVENT_TYPE}`)).toBe(true)
+    expect(latestWorktreeBindEvent(migrated)).toEqual({
+      seq: 0,
+      worktreeName: 'wt-m',
+      branch: 'feat/m',
+    })
+    expect(isWorktreeBindEventType(`plugin:${WORKTREE_BIND_EVENT_TYPE}`)).toBe(
+      true,
+    )
     expect(isWorktreeBindEventType(WORKTREE_BIND_EVENT_TYPE)).toBe(true)
     expect(isWorktreeBindEventType('forge/other')).toBe(false)
   })
@@ -198,12 +253,21 @@ describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
   it('无留痕事件的会话返回 null（惰性补写的判定源）', async () => {
     const id = await seedSession('empty')
     expect(latestWorktreeBindEvent(await readAll(id))).toBeNull()
-    await expect(readLatestWorktreeBind(id, { openRead: (sid) => persistence.open(sid, 'read') })).resolves.toBeNull()
+    await expect(
+      readLatestWorktreeBind(id, {
+        openRead: (sid) => persistence.open(sid, 'read'),
+      }),
+    ).resolves.toBeNull()
   })
 
   it('载荷形状残缺（非字符串字段）不识别——他形不猜', () => {
     const malformed = [
-      { type: WORKTREE_BIND_EVENT_TYPE, seq: 0, time: Date.now(), data: { worktreeName: 1, branch: 'b' } },
+      {
+        type: WORKTREE_BIND_EVENT_TYPE,
+        seq: 0,
+        time: Date.now(),
+        data: { worktreeName: 1, branch: 'b' },
+      },
     ] as unknown as readonly SessionEvent[]
     expect(latestWorktreeBindEvent(malformed)).toBeNull()
   })

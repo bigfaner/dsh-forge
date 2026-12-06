@@ -5,36 +5,40 @@
 
 /** task-loop matchAcSettlements 聚合行窄面（task-loop ac-match DTO 同形——契约单源） */
 export interface AcMatchRow {
-  readonly criterion: string;
-  readonly met: boolean;
-  readonly evidence?: string;
-  readonly taskRefs?: readonly string[];
+  readonly criterion: string
+  readonly met: boolean
+  readonly evidence?: string
+  readonly taskRefs?: readonly string[]
   /** 判据 unmatched（漂移/未执行——M4 Goal 自动复核触发信号） */
-  readonly unmatched?: boolean;
+  readonly unmatched?: boolean
 }
 
 /** task-loop forgeTasks.matchAcSettlements 聚合动词窄面（聚合 DTO——matches 与 criteria 等长同序） */
 export interface AcSettlementsAggregate {
-  readonly matches: readonly AcMatchRow[];
-  readonly unmatched: readonly string[];
+  readonly matches: readonly AcMatchRow[]
+  readonly unmatched: readonly string[]
 }
 
 /** task-loop forgeTasks.matchAcSettlements 聚合动词窄面（containerSlugs = 容器限域——bug 4bbe41e3） */
 export interface AcSettlementsFace {
-  matchAcSettlements(projectKey: string, criteria: readonly string[], containerSlugs?: readonly string[]): Promise<AcSettlementsAggregate>;
+  matchAcSettlements(
+    projectKey: string,
+    criteria: readonly string[],
+    containerSlugs?: readonly string[],
+  ): Promise<AcSettlementsAggregate>
 }
 
 /** AC 投影态（entities §3——不落库，查询期惰性现算直出） */
-export type AcProjectionState = "met" | "unmet" | "unmatched" | "no-task-data";
+export type AcProjectionState = 'met' | 'unmet' | 'unmatched' | 'no-task-data'
 
 /** 单 AC 投影行（判据逐字 + 投影态 + 在场证据/任务引用 + unmatched 聚合标记） */
 export interface AcProjectionRow {
-  readonly criterion: string;
-  readonly state: AcProjectionState;
-  readonly evidence?: string;
-  readonly taskRefs?: readonly string[];
+  readonly criterion: string
+  readonly state: AcProjectionState
+  readonly evidence?: string
+  readonly taskRefs?: readonly string[]
   /** 未达成判据并入 task-loop 聚合 unmatched 清单（漂移/未执行——M4 复核触发信号） */
-  readonly unmatched?: true;
+  readonly unmatched?: true
 }
 
 /**
@@ -48,20 +52,25 @@ export function projectAcsStates(
   aggregate: AcSettlementsAggregate | undefined,
 ): AcProjectionRow[] {
   if (aggregate === undefined) {
-    return criteria.map((criterion) => ({ criterion, state: "no-task-data" as const }));
+    return criteria.map((criterion) => ({
+      criterion,
+      state: 'no-task-data' as const,
+    }))
   }
-  const unmatched = new Set(aggregate.unmatched);
-  const byCriterion = new Map(aggregate.matches.map((row) => [row.criterion, row]));
+  const unmatched = new Set(aggregate.unmatched)
+  const byCriterion = new Map(
+    aggregate.matches.map((row) => [row.criterion, row]),
+  )
   return criteria.map((criterion) => {
-    const row = byCriterion.get(criterion);
-    if (row === undefined) return { criterion, state: "no-task-data" as const };
-    const state: AcProjectionState = row.met ? "met" : "unmet";
+    const row = byCriterion.get(criterion)
+    if (row === undefined) return { criterion, state: 'no-task-data' as const }
+    const state: AcProjectionState = row.met ? 'met' : 'unmet'
     return {
       criterion,
       state,
       ...(row.evidence !== undefined ? { evidence: row.evidence } : {}),
       ...(row.taskRefs !== undefined ? { taskRefs: row.taskRefs } : {}),
       ...(!row.met && unmatched.has(row.criterion) ? { unmatched: true } : {}),
-    };
-  });
+    }
+  })
 }

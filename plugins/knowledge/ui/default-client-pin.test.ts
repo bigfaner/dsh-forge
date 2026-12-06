@@ -23,13 +23,17 @@ const CONSUMERS = [
 describe('knowledge 缺省工厂守护钉（2.21 preload 同病收口）', () => {
   it('消费面 5 文件零 preloadRpcClientFactory 字面量（缺省 = 页内缺省缝工厂）', () => {
     for (const name of CONSUMERS) {
-      expect(read(name), `${name} 退回 preload 缺省`).not.toMatch(/preloadRpcClientFactory/)
+      expect(read(name), `${name} 退回 preload 缺省`).not.toMatch(
+        /preloadRpcClientFactory/,
+      )
     }
   })
 
   it('消费面缺省工厂 = currentDefaultRpcClientFactory（逐文件钉）', () => {
     for (const name of CONSUMERS) {
-      expect(read(name), `${name} 缺省工厂须为页内缺省缝`).toMatch(/currentDefaultRpcClientFactory/)
+      expect(read(name), `${name} 缺省工厂须为页内缺省缝`).toMatch(
+        /currentDefaultRpcClientFactory/,
+      )
     }
   })
 
@@ -40,6 +44,8 @@ describe('knowledge 缺省工厂守护钉（2.21 preload 同病收口）', () =>
   })
 
   it('页内缺省缝缺省基线 = preload 真身（装配前不炸——单源定义在场钉）', () => {
-    expect(read('rpc-channels.ts')).toMatch(/let installedDefaultFactory: RpcClientFactory = preloadRpcClientFactory/)
+    expect(read('rpc-channels.ts')).toMatch(
+      /let installedDefaultFactory: RpcClientFactory = preloadRpcClientFactory/,
+    )
   })
 })

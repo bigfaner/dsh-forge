@@ -9,11 +9,39 @@
 // 生成化：$mount 贡献 = generator 产出 ./remote TYPERT_REMOTE，手写表退役）。
 import { type BugCard, type ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
 import { type DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
-import { type DirFactRow, type Project, type ProjectPatch, type ProjectSummary, type RegisterProjectInput, type RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import {
+  type DirFactRow,
+  type Project,
+  type ProjectPatch,
+  type ProjectSummary,
+  type RegisterProjectInput,
+  type RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import { type DirListing } from '@dsh-forge/lib-api/dto/fs'
 import { type RpcErrorPayload } from '@dsh-forge/lib-api/errors'
 import { type RpcResult } from '@dsh-forge/lib-api/dto/rpc'
-import { type WorktreeAheadBehindRequest, type WorktreeAheadBehindResult, type WorktreeBranchesRequest, type WorktreeBranchesResult, type WorktreeChecksRequest, type WorktreeChecksResult, type WorktreeCreateRequest, type WorktreeCreateResult, type WorktreeDeleteRequest, type WorktreeDeleteResult, type WorktreeEnsureWorkspaceRequest, type WorktreeEnsureWorkspaceResult, type WorktreeListRequest, type WorktreeListResult, type WorktreeResolveRequest, type WorktreeResolveResult, type WorktreeSelectRequest, type WorktreeSelectResult, type WorktreeSealRequest, type WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
+import {
+  type WorktreeAheadBehindRequest,
+  type WorktreeAheadBehindResult,
+  type WorktreeBranchesRequest,
+  type WorktreeBranchesResult,
+  type WorktreeChecksRequest,
+  type WorktreeChecksResult,
+  type WorktreeCreateRequest,
+  type WorktreeCreateResult,
+  type WorktreeDeleteRequest,
+  type WorktreeDeleteResult,
+  type WorktreeEnsureWorkspaceRequest,
+  type WorktreeEnsureWorkspaceResult,
+  type WorktreeListRequest,
+  type WorktreeListResult,
+  type WorktreeResolveRequest,
+  type WorktreeResolveResult,
+  type WorktreeSelectRequest,
+  type WorktreeSelectResult,
+  type WorktreeSealRequest,
+  type WorktreeSealResult,
+} from '@dsh-forge/lib-api/dto/worktree'
 
 /** typed error 的客户端形态（code ∈ contracts 六码域；data = 结构化附载原样保存） */
 export class RpcClientError extends Error {
@@ -70,7 +98,8 @@ export const FORGE_REMOTE_FACE_ANCHOR_KEY = '__dshForgeRemoteFace'
  * 竞速窗口（键缺席 = contribution mount 未落座）的面缺席/404 属装配时序竞速——降级
  * 静默（typed Error 照抛，仅 console warn 门控）；mount 终态后的面缺席保持诚实 warn。
  */
-export const FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY = '__dshForgeRemoteMountSettled'
+export const FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY =
+  '__dshForgeRemoteMountSettled'
 
 /** mount 终态发布（projectClient.apply 的 $mount settle 三分支各调用一次——页内全局单点；
  *  发布同时逐份唤醒 waitForRemoteMountSettled 等待者并清空——订阅页内 mount 终态锚，零轮询） */
@@ -144,7 +173,8 @@ export function waitForNextRemoteMountSettled(): Promise<void> {
 /** mount 终态现查（纯锚读——零模块级缓存，页内全部副本同源判定；face 解析缝锚在场 =
  * installForgeRemoteFace 已装配（mount 后 inject fiber 激活）→ 同视为 mount 终态） */
 function remoteMountSettled(): boolean {
-  if (globalScopeOf()[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] === true) return true
+  if (globalScopeOf()[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] === true)
+    return true
   return faceAnchorOf() !== undefined
 }
 
@@ -161,15 +191,19 @@ function globalScopeOf(): Record<string, unknown> {
 
 /** 锚读取（缺副本本地缝时回退；缺席 = undefined 继续本地诚实降级） */
 function faceAnchorOf(): ForgeRemoteFaceAnchor | undefined {
-  const anchor = globalScopeOf()[FORGE_REMOTE_FACE_ANCHOR_KEY] as ForgeRemoteFaceAnchor | undefined
-  if (anchor === undefined || anchor === null || typeof anchor !== 'object') return undefined
+  const anchor = globalScopeOf()[FORGE_REMOTE_FACE_ANCHOR_KEY] as
+    | ForgeRemoteFaceAnchor
+    | undefined
+  if (anchor === undefined || anchor === null || typeof anchor !== 'object')
+    return undefined
   if (typeof anchor.resolver !== 'function') return undefined
   return anchor
 }
 
 /** 生效缝（本地 install 优先——bundle 内行为不变；缺席回退页内锚） */
 function faceSeamOf(): ForgeRemoteFaceAnchor {
-  if (forgeRemoteResolver !== undefined) return { resolver: forgeRemoteResolver, diag: rpcDiag }
+  if (forgeRemoteResolver !== undefined)
+    return { resolver: forgeRemoteResolver, diag: rpcDiag }
   return faceAnchorOf() ?? { resolver: () => undefined }
 }
 
@@ -202,23 +236,40 @@ export function forgeRemoteFaceOf(): ForgeRemoteFace | undefined {
  * namespace face 归一取法（导出面——fix-15 dock tab 族 Typert 传输适配同用此取法，
  * 零形状漂移副本；归一规则与 namespaceOf 同：Map → namespaces 对象 → 顶层三形态回退）。
  */
-export function namespaceFaceOf(face: ForgeRemoteFace, namespace: keyof ForgeRemoteFace): ForgeRemoteNamespaceFace | undefined {
-  const rawNamespaces = (face as unknown as Record<string, unknown>)['namespaces']
+export function namespaceFaceOf(
+  face: ForgeRemoteFace,
+  namespace: keyof ForgeRemoteFace,
+): ForgeRemoteNamespaceFace | undefined {
+  const rawNamespaces = (face as unknown as Record<string, unknown>)[
+    'namespaces'
+  ]
   if (
-    rawNamespaces !== undefined && rawNamespaces !== null && typeof rawNamespaces === 'object' &&
+    rawNamespaces !== undefined &&
+    rawNamespaces !== null &&
+    typeof rawNamespaces === 'object' &&
     typeof (rawNamespaces as { get?: unknown })['get'] === 'function'
   ) {
-    const entry = (rawNamespaces as Map<string, { service?: unknown }>).get(namespace as string) as { service?: unknown } | undefined
+    const entry = (rawNamespaces as Map<string, { service?: unknown }>).get(
+      namespace as string,
+    ) as { service?: unknown } | undefined
     const service = entry?.service
-    if (service === undefined || service === null || typeof service !== 'object') return undefined
+    if (
+      service === undefined ||
+      service === null ||
+      typeof service !== 'object'
+    )
+      return undefined
     return service as ForgeRemoteNamespaceFace
   }
   const holder =
-    rawNamespaces !== undefined && rawNamespaces !== null && typeof rawNamespaces === 'object'
+    rawNamespaces !== undefined &&
+    rawNamespaces !== null &&
+    typeof rawNamespaces === 'object'
       ? (rawNamespaces as Record<string, unknown>)
       : (face as unknown as Record<string, unknown>)
   const ns = holder[namespace] as unknown
-  if (ns === undefined || ns === null || typeof ns !== 'object') return undefined
+  if (ns === undefined || ns === null || typeof ns !== 'object')
+    return undefined
   return ns as ForgeRemoteNamespaceFace
 }
 
@@ -238,7 +289,11 @@ export const FORGE_REMOTE_NAMESPACES = [
  * 在场即并入 forgeFaceOf 归一面、缺席不参与硬族门控不阻断硬族解析（可选边降级语义）。
  * 注意 forgeSpecs 不得入 ui/index.ts apply 期 inject 边声明（外插件缺席 = 子 fiber 挂死红线）。
  */
-export const FORGE_REMOTE_OPTIONAL_NAMESPACES = ['forgeDirs', 'forgeSpecs', 'forgeTasks'] as const
+export const FORGE_REMOTE_OPTIONAL_NAMESPACES = [
+  'forgeDirs',
+  'forgeSpecs',
+  'forgeTasks',
+] as const
 
 /**
  * 硬族 forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b
@@ -253,7 +308,8 @@ export const FORGE_REMOTE_OPTIONAL_NAMESPACES = ['forgeDirs', 'forgeSpecs', 'for
 export function forgeFaceOf(fiberCtx: unknown): ForgeRemoteFace | undefined {
   try {
     const face = (fiberCtx as { remote?: unknown })['remote']
-    if (face === undefined || face === null || typeof face !== 'object') return undefined
+    if (face === undefined || face === null || typeof face !== 'object')
+      return undefined
     const normalized: Record<string, unknown> = {}
     for (const ns of FORGE_REMOTE_NAMESPACES) {
       const nsFace = namespaceFaceOf(face as ForgeRemoteFace, ns)
@@ -271,9 +327,14 @@ export function forgeFaceOf(fiberCtx: unknown): ForgeRemoteFace | undefined {
 }
 
 /** 方法取法（缺席/非函数 = undefined——typed unavailable 信封投影） */
-function methodOf(ns: ForgeRemoteNamespaceFace | undefined, method: string): ((...args: never[]) => unknown) | undefined {
+function methodOf(
+  ns: ForgeRemoteNamespaceFace | undefined,
+  method: string,
+): ((...args: never[]) => unknown) | undefined {
   const fn = ns?.[method] as unknown
-  return typeof fn === 'function' ? (fn as (...args: never[]) => unknown) : undefined
+  return typeof fn === 'function'
+    ? (fn as (...args: never[]) => unknown)
+    : undefined
 }
 
 /** RemoteResult 信封投影（ok → data；failure {code,message,details} → RpcErrorPayload 形） */
@@ -283,13 +344,21 @@ function remoteResultOf(raw: unknown, channel: string): unknown {
       `dsh-forge project client: forge remote 响应形状非法（channel=${channel}）——期望 RemoteResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
     )
   }
-  const result = raw as { ok: boolean; value?: unknown; error?: { code?: unknown; message?: unknown; details?: unknown } }
+  const result = raw as {
+    ok: boolean
+    value?: unknown
+    error?: { code?: unknown; message?: unknown; details?: unknown }
+  }
   if (result.ok) return { ok: true, data: result.value }
   return {
     ok: false,
     error: {
-      code: typeof result.error?.code === 'string' ? result.error.code : 'internal',
-      message: typeof result.error?.message === 'string' ? result.error.message : 'forge remote failure',
+      code:
+        typeof result.error?.code === 'string' ? result.error.code : 'internal',
+      message:
+        typeof result.error?.message === 'string'
+          ? result.error.message
+          : 'forge remote failure',
       data: result.error?.details,
     },
   }
@@ -342,7 +411,10 @@ async function invokeRemote<T>(
   args: readonly unknown[],
 ): Promise<T> {
   const fn = remoteFaceMethodOf(namespace, method)
-  return invokeEnvelope(await (fn as (...args: unknown[]) => unknown)(...args), `${String(namespace)}/${method}`)
+  return invokeEnvelope(
+    await (fn as (...args: unknown[]) => unknown)(...args),
+    `${String(namespace)}/${method}`,
+  )
 }
 
 async function invokeEnvelope<T>(raw: unknown, channel: string): Promise<T> {
@@ -359,7 +431,9 @@ function streamRemote<T>(
   args: readonly unknown[],
 ): AsyncIterable<T> {
   const fn = remoteFaceMethodOf(namespace, method)
-  const handle = (fn as (...args: unknown[]) => unknown)(...args) as AsyncIterable<T>
+  const handle = (fn as (...args: unknown[]) => unknown)(
+    ...args,
+  ) as AsyncIterable<T>
   return (async function* () {
     for await (const frame of handle) yield frame
   })()
@@ -398,8 +472,12 @@ export interface ForgeWorktreeRpc {
   /** 封存态 follow 流（mode:'stream'——baseline + 增量快照帧，AC② 推流化） */
   followSeal(q: WorktreeSealRequest): AsyncIterable<WorktreeSealResult>
   select(q: WorktreeSelectRequest): Promise<WorktreeSelectResult>
-  selected(q: { readonly projectRoot: string }): Promise<{ readonly path?: string }>
-  ensureWorkspace(q: WorktreeEnsureWorkspaceRequest): Promise<WorktreeEnsureWorkspaceResult>
+  selected(q: {
+    readonly projectRoot: string
+  }): Promise<{ readonly path?: string }>
+  ensureWorkspace(
+    q: WorktreeEnsureWorkspaceRequest,
+  ): Promise<WorktreeEnsureWorkspaceResult>
   /** 批量归属解析（sidebar 树分组/概览锚定——身份归并单点；1.6 Typert 正典通路） */
   resolve(q: WorktreeResolveRequest): Promise<WorktreeResolveResult>
 }
@@ -426,7 +504,11 @@ export interface SpecCardDto {
   readonly acCount: number
   readonly updatedAt: string
   /** 所属 milestone + 所属 roadmap 标题（host 半水化；键缺席 = 未挂链的独立 Spec） */
-  readonly milestone?: { readonly title: string; readonly seq: number; readonly roadmapTitle: string }
+  readonly milestone?: {
+    readonly title: string
+    readonly seq: number
+    readonly roadmapTitle: string
+  }
 }
 
 /** Spec 详情（展开元数据消费切片——goals + 文档登记悬空态；transitions 台账不在消费面） */
@@ -442,14 +524,28 @@ export interface SpecDetailDto extends SpecCardDto {
 /** forgeSpecs/* 面方法集（spec 子 tab 读面 + 2.18 worktree-picker slug 候选拉取——
  *  list/detail 清单与展开、roadmaps/roadmapDetail 目标域、transition 状态流转） */
 export interface ForgeSpecsRpc {
-  list(q: { readonly projectId: string; readonly search?: string }): Promise<readonly SpecCardDto[]>
-  detail(q: { readonly projectId: string; readonly slug: string }): Promise<SpecDetailDto>
+  list(q: {
+    readonly projectId: string
+    readonly search?: string
+  }): Promise<readonly SpecCardDto[]>
+  detail(q: {
+    readonly projectId: string
+    readonly slug: string
+  }): Promise<SpecDetailDto>
   /** roadmap 清单（M4a 端点族——slug 候选 roadmap 组源 + 逐行 roadmapDetail 寻址键） */
   roadmaps(q: { readonly projectId: string }): Promise<readonly RoadmapRowDto[]>
   /** roadmap 详情（milestone 内嵌——milestone 无独立列表端点，逐 roadmap 拉取聚合） */
-  roadmapDetail(q: { readonly projectId: string; readonly slug: string }): Promise<RoadmapDetailDto>
+  roadmapDetail(q: {
+    readonly projectId: string
+    readonly slug: string
+  }): Promise<RoadmapDetailDto>
   /** 状态流转写面（spec 子 tab 行头入口；actor 缺省 'ui'——human-only 边由 UI 径承载） */
-  transition(q: { readonly projectId: string; readonly slug: string; readonly to: string; readonly note?: string }): Promise<{ readonly slug: string; readonly specStatus: string }>
+  transition(q: {
+    readonly projectId: string
+    readonly slug: string
+    readonly to: string
+    readonly note?: string
+  }): Promise<{ readonly slug: string; readonly specStatus: string }>
 }
 
 // ── Roadmap DTO 窄镜像（2.18——形状权威 = plugins/spec host/assembly/typert-remotes.ts
@@ -487,7 +583,8 @@ export interface RoadmapDetailDto {
  */
 export type WorktreeFacesRpc = {
   projects: ForgeRpcClient['projects']
-  worktree: Omit<ForgeRpcClient['worktree'], 'followSeal'> & Partial<Pick<ForgeRpcClient['worktree'], 'followSeal'>>
+  worktree: Omit<ForgeRpcClient['worktree'], 'followSeal'> &
+    Partial<Pick<ForgeRpcClient['worktree'], 'followSeal'>>
   /** spec 族（2.18 slug 候选三组拉取——spec 插件缺席 = 调用期 typed 拒绝，消费面 fail-soft） */
   specs: ForgeRpcClient['specs']
 }
@@ -506,41 +603,80 @@ export function createForgeRpcClient(): ForgeRpcClient {
   return {
     projects: {
       list: () => invokeRemote<ProjectSummary[]>('forgeProjects', 'list', []),
-      register: (input) => invokeRemote<RegisterResult>('forgeProjects', 'register', [input]),
+      register: (input) =>
+        invokeRemote<RegisterResult>('forgeProjects', 'register', [input]),
       deriveTaskStoreDir: (workspaceDir) =>
-        invokeRemote<DeriveTaskStoreDirResult>('forgeProjects', 'deriveTaskStoreDir', [workspaceDir]),
-      update: (id, patch) => invokeRemote<Project>('forgeProjects', 'update', [id, patch]),
+        invokeRemote<DeriveTaskStoreDirResult>(
+          'forgeProjects',
+          'deriveTaskStoreDir',
+          [workspaceDir],
+        ),
+      update: (id, patch) =>
+        invokeRemote<Project>('forgeProjects', 'update', [id, patch]),
     },
     fs: {
-      listDir: (dirPath) => invokeRemote<DirListing>('forgeFs', 'listDir', [dirPath]),
-      canonicalize: (dirPath) => invokeRemote<string>('forgeFs', 'canonicalize', [dirPath]),
+      listDir: (dirPath) =>
+        invokeRemote<DirListing>('forgeFs', 'listDir', [dirPath]),
+      canonicalize: (dirPath) =>
+        invokeRemote<string>('forgeFs', 'canonicalize', [dirPath]),
     },
     bugs: {
       list: (q) => invokeRemote<BugCard[]>('forgeBugs', 'list', [q]),
     },
     worktree: {
-      list: (q) => invokeRemote<WorktreeListResult>('forgeWorktree', 'list', [q]),
-      create: (q) => invokeRemote<WorktreeCreateResult>('forgeWorktree', 'create', [q]),
-      delete: (q) => invokeRemote<WorktreeDeleteResult>('forgeWorktree', 'delete', [q]),
-      aheadBehind: (q) => invokeRemote<WorktreeAheadBehindResult>('forgeWorktree', 'aheadBehind', [q]),
-      branches: (q) => invokeRemote<WorktreeBranchesResult>('forgeWorktree', 'branches', [q]),
-      checks: (q) => invokeRemote<WorktreeChecksResult>('forgeWorktree', 'checks', [q]),
-      seal: (q) => invokeRemote<WorktreeSealResult>('forgeWorktree', 'seal', [q]),
-      followSeal: (q) => streamRemote<WorktreeSealResult>('forgeWorktree', 'followSeal', [q]),
-      select: (q) => invokeRemote<WorktreeSelectResult>('forgeWorktree', 'select', [q]),
-      selected: (q) => invokeRemote<{ readonly path?: string }>('forgeWorktree', 'selected', [q]),
-      ensureWorkspace: (q) => invokeRemote<WorktreeEnsureWorkspaceResult>('forgeWorktree', 'ensureWorkspace', [q]),
-      resolve: (q) => invokeRemote<WorktreeResolveResult>('forgeWorktree', 'resolve', [q]),
+      list: (q) =>
+        invokeRemote<WorktreeListResult>('forgeWorktree', 'list', [q]),
+      create: (q) =>
+        invokeRemote<WorktreeCreateResult>('forgeWorktree', 'create', [q]),
+      delete: (q) =>
+        invokeRemote<WorktreeDeleteResult>('forgeWorktree', 'delete', [q]),
+      aheadBehind: (q) =>
+        invokeRemote<WorktreeAheadBehindResult>(
+          'forgeWorktree',
+          'aheadBehind',
+          [q],
+        ),
+      branches: (q) =>
+        invokeRemote<WorktreeBranchesResult>('forgeWorktree', 'branches', [q]),
+      checks: (q) =>
+        invokeRemote<WorktreeChecksResult>('forgeWorktree', 'checks', [q]),
+      seal: (q) =>
+        invokeRemote<WorktreeSealResult>('forgeWorktree', 'seal', [q]),
+      followSeal: (q) =>
+        streamRemote<WorktreeSealResult>('forgeWorktree', 'followSeal', [q]),
+      select: (q) =>
+        invokeRemote<WorktreeSelectResult>('forgeWorktree', 'select', [q]),
+      selected: (q) =>
+        invokeRemote<{ readonly path?: string }>('forgeWorktree', 'selected', [
+          q,
+        ]),
+      ensureWorkspace: (q) =>
+        invokeRemote<WorktreeEnsureWorkspaceResult>(
+          'forgeWorktree',
+          'ensureWorkspace',
+          [q],
+        ),
+      resolve: (q) =>
+        invokeRemote<WorktreeResolveResult>('forgeWorktree', 'resolve', [q]),
     },
     dirs: {
-      facts: (projectId) => invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [{ projectId }]),
+      facts: (projectId) =>
+        invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [{ projectId }]),
     },
     specs: {
-      list: (q) => invokeRemote<readonly SpecCardDto[]>('forgeSpecs', 'list', [q]),
+      list: (q) =>
+        invokeRemote<readonly SpecCardDto[]>('forgeSpecs', 'list', [q]),
       detail: (q) => invokeRemote<SpecDetailDto>('forgeSpecs', 'detail', [q]),
-      roadmaps: (q) => invokeRemote<readonly RoadmapRowDto[]>('forgeSpecs', 'roadmaps', [q]),
-      roadmapDetail: (q) => invokeRemote<RoadmapDetailDto>('forgeSpecs', 'roadmapDetail', [q]),
-      transition: (q) => invokeRemote<{ readonly slug: string; readonly specStatus: string }>('forgeSpecs', 'transition', [q]),
+      roadmaps: (q) =>
+        invokeRemote<readonly RoadmapRowDto[]>('forgeSpecs', 'roadmaps', [q]),
+      roadmapDetail: (q) =>
+        invokeRemote<RoadmapDetailDto>('forgeSpecs', 'roadmapDetail', [q]),
+      transition: (q) =>
+        invokeRemote<{ readonly slug: string; readonly specStatus: string }>(
+          'forgeSpecs',
+          'transition',
+          [q],
+        ),
     },
   }
 }

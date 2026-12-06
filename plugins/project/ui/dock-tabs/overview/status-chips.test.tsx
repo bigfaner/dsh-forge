@@ -23,7 +23,9 @@ const NONE = new Set<TaskStatus>()
 
 describe('StatusChips（AC5 状态过滤 chips——S3 八态）', () => {
   it('八态全呈现（contracts TASK_STATUSES 行序）+ 中文标签 + 计数', () => {
-    const markup = renderToStaticMarkup(<StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />,
+    )
     const order = [
       'pending',
       'in_progress',
@@ -46,21 +48,33 @@ describe('StatusChips（AC5 状态过滤 chips——S3 八态）', () => {
 
   it('S3 interrupted chip：非零计数可点 + StateDot warning 语义（与 suspended 同族——暂停等待恢复）', () => {
     const markup = renderToStaticMarkup(
-      <StatusChips counts={{ ...COUNTS, interrupted: 2 }} active={NONE} onToggle={() => {}} />,
+      <StatusChips
+        counts={{ ...COUNTS, interrupted: 2 }}
+        active={NONE}
+        onToggle={() => {}}
+      />,
     )
     const at = markup.indexOf('data-dswf-ov-stchip="interrupted"')
-    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const chip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(chip).not.toContain('disabled')
     expect(chip).toContain('data-state="warning"')
   })
 
   it('0 计数 chip disabled（不可点出空态）+ 淡化类', () => {
-    const markup = renderToStaticMarkup(<StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />,
+    )
     // chip 切片（button 开标签起点——属性序无关断言）
     const chipOf = (status: string): string => {
       const at = markup.indexOf(`data-dswf-ov-stchip="${status}"`)
       expect(at).toBeGreaterThanOrEqual(0)
-      return markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+      return markup.slice(
+        markup.lastIndexOf('<button', at),
+        markup.indexOf('</button>', at),
+      )
     }
     expect(chipOf('suspended')).toContain('disabled')
     expect(chipOf('suspended')).toContain('is-zero')
@@ -73,10 +87,18 @@ describe('StatusChips（AC5 状态过滤 chips——S3 八态）', () => {
   it('激活态：aria-pressed + is-on 类；清过滤入口在场（任一激活时）', () => {
     const active = new Set<TaskStatus>(['blocked'])
     const markup = renderToStaticMarkup(
-      <StatusChips counts={COUNTS} active={active} onToggle={() => {}} onClear={() => {}} />,
+      <StatusChips
+        counts={COUNTS}
+        active={active}
+        onToggle={() => {}}
+        onClear={() => {}}
+      />,
     )
     const at = markup.indexOf('data-dswf-ov-stchip="blocked"')
-    const blockedChip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const blockedChip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(blockedChip).toContain('aria-pressed="true"')
     expect(blockedChip).toContain('is-on')
     expect(blockedChip).toContain('已阻塞')
@@ -86,13 +108,17 @@ describe('StatusChips（AC5 状态过滤 chips——S3 八态）', () => {
   })
 
   it('零激活：全部 aria-pressed=false + 清过滤入口缺席', () => {
-    const markup = renderToStaticMarkup(<StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />,
+    )
     expect(markup).not.toContain('aria-pressed="true"')
     expect(markup).not.toContain('data-dswf-ov-stchip-clear')
   })
 
   it('S6：每 chip label/count span 在场（-label / -count 类 = nowrap + flex-shrink:0 CSS 钩子——内部文字零折行锚）', () => {
-    const markup = renderToStaticMarkup(<StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />,
+    )
     const chipOf = (status: string): string => {
       const at = markup.indexOf(`data-dswf-ov-stchip="${status}"`)
       return markup.slice(at, markup.indexOf('</button>', at))
@@ -105,7 +131,9 @@ describe('StatusChips（AC5 状态过滤 chips——S3 八态）', () => {
   })
 
   it('状态点官方语义映射在场（八态封闭——每 chip 一枚官方 StateDot[data-state]）', () => {
-    const markup = renderToStaticMarkup(<StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <StatusChips counts={COUNTS} active={NONE} onToggle={() => {}} />,
+    )
     expect(markup.match(/data-state="/g)?.length).toBeGreaterThanOrEqual(8)
     // 语义映射抽点：completed→done / blocked→error / in_progress→ongoing / interrupted→warning（S3）
     expect(markup).toContain('data-state="done"')

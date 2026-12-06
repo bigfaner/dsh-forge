@@ -25,16 +25,37 @@ interface ListEntry {
 
 function entriesWith(withNew: boolean): ListEntry[] {
   const base: ListEntry[] = [
-    { path: MAIN, branch: 'main', worktreeName: 'repo', isMain: true, present: true },
-    { path: 'C:/repo/.forge/worktrees/wt-a', branch: 'feat/a', worktreeName: 'wt-a', isMain: false, present: true },
+    {
+      path: MAIN,
+      branch: 'main',
+      worktreeName: 'repo',
+      isMain: true,
+      present: true,
+    },
+    {
+      path: 'C:/repo/.forge/worktrees/wt-a',
+      branch: 'feat/a',
+      worktreeName: 'wt-a',
+      isMain: false,
+      present: true,
+    },
   ]
   return withNew
-    ? [...base, { path: NEW_PATH, branch: 'feat/new', worktreeName: 'wt-new', isMain: false, present: true }]
+    ? [
+        ...base,
+        {
+          path: NEW_PATH,
+          branch: 'feat/new',
+          worktreeName: 'wt-new',
+          isMain: false,
+          present: true,
+        },
+      ]
     : base
 }
 
 function mountRpc(): () => WorktreeFacesRpc {
-  return (() =>
+  return () =>
     ({
       projects: {
         list: async () => [],
@@ -44,32 +65,48 @@ function mountRpc(): () => WorktreeFacesRpc {
         set: async () => undefined,
       },
       worktree: {
-        list: async () => ({ isGit: true, worktreeDir: 'C:/repo/.forge/worktrees', entries: entriesWith(created) }),
+        list: async () => ({
+          isGit: true,
+          worktreeDir: 'C:/repo/.forge/worktrees',
+          entries: entriesWith(created),
+        }),
         selected: async () => ({}),
         select: async () => ({}),
         branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
         create: async () => {
           created = true
-          return { entry: { path: NEW_PATH, branch: 'feat/new', worktreeName: 'wt-new', isMain: false, present: true } }
+          return {
+            entry: {
+              path: NEW_PATH,
+              branch: 'feat/new',
+              worktreeName: 'wt-new',
+              isMain: false,
+              present: true,
+            },
+          }
         },
         ensureWorkspace: async () => ({ workspaceId: 'ws-new' }),
         aheadBehind: async () => ({}),
       },
-    }) as unknown as WorktreeFacesRpc)
+    }) as unknown as WorktreeFacesRpc
 }
 
 let created = false
 
 async function mountAndCreateNewWorktree(): Promise<string[]> {
   const opened: string[] = []
-  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+    workspaceId: string,
+  ): void => {
     opened.push(workspaceId)
   }
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   await act(async () => {
-    root.render(<ForgeHeroWorktreeMount projectRoot={MAIN} makeRpc={mountRpc()} />)
+    root.render(
+      <ForgeHeroWorktreeMount projectRoot={MAIN} makeRpc={mountRpc()} />,
+    )
   })
   await act(async () => {
     await Promise.resolve()
@@ -82,25 +119,32 @@ async function mountAndCreateNewWorktree(): Promise<string[]> {
     await Promise.resolve()
   })
   // ② 点 footer「新建 worktree…」开弹窗
-  const footerItem = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
-    (el) => el.textContent?.includes('新建 worktree'),
-  )
+  const footerItem = [
+    ...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]'),
+  ].find((el) => el.textContent?.includes('新建 worktree'))
   expect(footerItem, 'footer 新建入口应呈现').not.toBeNull()
   await act(async () => {
     footerItem!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await Promise.resolve()
   })
   // ③ 弹窗填分支名（受控 input——原生 setter + input 事件）
-  const branchInput = document.querySelector<HTMLInputElement>('[data-dswt-branch-input]')
+  const branchInput = document.querySelector<HTMLInputElement>(
+    '[data-dswt-branch-input]',
+  )
   expect(branchInput, '分支输入应呈现').not.toBeNull()
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!
   await act(async () => {
     setter.call(branchInput!, 'feat/new')
     branchInput!.dispatchEvent(new Event('input', { bubbles: true }))
     await Promise.resolve()
   })
   // ④ 提交创建
-  const submit = document.querySelector<HTMLButtonElement>('[data-dswt-create-submit]')
+  const submit = document.querySelector<HTMLButtonElement>(
+    '[data-dswt-create-submit]',
+  )
   expect(submit, '创建提交钮应呈现').not.toBeNull()
   expect(submit!.disabled, '表单就绪后提交钮应可用').toBe(false)
   await act(async () => {
@@ -150,27 +194,60 @@ describe('bug 70188b91：projectRoot 变更清退本地选中投影', () => {
     const rowsOf = (root: string): ListEntry[] =>
       root === rootA
         ? [
-            { path: mainA, branch: 'main', worktreeName: 'proj-a', workspaceId: 'ws-a-main', isMain: true, present: true },
-            { path: 'C:/proj-a/.forge/worktrees/wt-a', branch: 'feat/a', worktreeName: 'wt-a', isMain: false, present: true },
+            {
+              path: mainA,
+              branch: 'main',
+              worktreeName: 'proj-a',
+              workspaceId: 'ws-a-main',
+              isMain: true,
+              present: true,
+            },
+            {
+              path: 'C:/proj-a/.forge/worktrees/wt-a',
+              branch: 'feat/a',
+              worktreeName: 'wt-a',
+              isMain: false,
+              present: true,
+            },
           ]
         : [
-            { path: rootB, branch: 'main', worktreeName: 'proj-b', workspaceId: 'ws-b-main', isMain: true, present: true },
-            { path: wtB, branch: 'main', worktreeName: 'wt-b', workspaceId: 'ws-b-wt', isMain: false, present: true },
+            {
+              path: rootB,
+              branch: 'main',
+              worktreeName: 'proj-b',
+              workspaceId: 'ws-b-main',
+              isMain: true,
+              present: true,
+            },
+            {
+              path: wtB,
+              branch: 'main',
+              worktreeName: 'wt-b',
+              workspaceId: 'ws-b-wt',
+              isMain: false,
+              present: true,
+            },
           ]
-    const rpc = (() =>
+    const rpc = () =>
       ({
         projects: { list: async () => [] },
         settings: { get: async () => ({}), set: async () => undefined },
         worktree: {
-          list: async (q: { projectRoot: string }) => ({ isGit: true, worktreeDir: `${q.projectRoot}/.forge/worktrees`, entries: rowsOf(q.projectRoot) }),
+          list: async (q: { projectRoot: string }) => ({
+            isGit: true,
+            worktreeDir: `${q.projectRoot}/.forge/worktrees`,
+            entries: rowsOf(q.projectRoot),
+          }),
           selected: async () => ({}),
           select: async () => ({}),
           branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
           aheadBehind: async () => ({}),
         },
-      }) as unknown as WorktreeFacesRpc)
+      }) as unknown as WorktreeFacesRpc
     const opened: string[] = []
-    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+      workspaceId: string,
+    ): void => {
       opened.push(workspaceId)
     }
     const host = document.createElement('div')
@@ -189,16 +266,18 @@ describe('bug 70188b91：projectRoot 变更清退本地选中投影', () => {
       trigger!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
     })
-    const row = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
-      (el) => el.textContent?.includes('wt-b'),
-    )
+    const row = [
+      ...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]'),
+    ].find((el) => el.textContent?.includes('wt-b'))
     expect(row, 'wt-b 行应呈现').not.toBeNull()
     await act(async () => {
       row!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    expect(opened, '前置：点选 wt-b 应 openWorkspace 其 workspace').toEqual(['ws-b-wt'])
+    expect(opened, '前置：点选 wt-b 应 openWorkspace 其 workspace').toEqual([
+      'ws-b-wt',
+    ])
     // 切到项目 A（hero 弹层 onPick——不经 applySelection）
     await act(async () => {
       root.render(<ForgeHeroWorktreeMount projectRoot={rootA} makeRpc={rpc} />)
@@ -207,12 +286,21 @@ describe('bug 70188b91：projectRoot 变更清退本地选中投影', () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    expect(document.querySelector('[data-dswt-stale-selection-notice]'), '零伪失效 notice').toBeNull()
+    expect(
+      document.querySelector('[data-dswt-stale-selection-notice]'),
+      '零伪失效 notice',
+    ).toBeNull()
     // bug c6e124c2：回填落定 = 完整选中（显示 = 生效）——A 项目回填解析为主行，主行回填
     // 零编排（主视图缺省即主树）；非主树回填才 openWorkspace（见下方 c6e124c2 组）
-    expect(opened, '回填主行零 openWorkspace（非主树回填才切主视图）').toEqual(['ws-b-wt'])
-    const anchor = (globalThis as unknown as Record<string, unknown>)[ANCHOR_KEY]
-    expect(anchor, 'window 锚不残留 B 树路径（按 A 锚定链重新落定）').toBe(mainA)
+    expect(opened, '回填主行零 openWorkspace（非主树回填才切主视图）').toEqual([
+      'ws-b-wt',
+    ])
+    const anchor = (globalThis as unknown as Record<string, unknown>)[
+      ANCHOR_KEY
+    ]
+    expect(anchor, 'window 锚不残留 B 树路径（按 A 锚定链重新落定）').toBe(
+      mainA,
+    )
   })
 })
 
@@ -226,7 +314,7 @@ describe('bug c6e124c2：默认回填显示树 = 主视图树（所见即所得�
   it('host 选中记忆回填非主树 → chip 显示该树且 openWorkspace 切主视图到该树', async () => {
     const root = 'Z:/proj'
     const wt = 'Z:/proj/.forge/worktrees/plugins'
-    const rpc = (() =>
+    const rpc = () =>
       ({
         projects: { list: async () => [] },
         settings: { get: async () => ({}), set: async () => undefined },
@@ -235,8 +323,22 @@ describe('bug c6e124c2：默认回填显示树 = 主视图树（所见即所得�
             isGit: true,
             worktreeDir: 'Z:/proj/.forge/worktrees',
             entries: [
-              { path: root, branch: 'main', worktreeName: 'proj', workspaceId: 'ws-main', isMain: true, present: true },
-              { path: wt, branch: 'plugins', worktreeName: 'plugins', workspaceId: 'ws-plugins', isMain: false, present: true },
+              {
+                path: root,
+                branch: 'main',
+                worktreeName: 'proj',
+                workspaceId: 'ws-main',
+                isMain: true,
+                present: true,
+              },
+              {
+                path: wt,
+                branch: 'plugins',
+                worktreeName: 'plugins',
+                workspaceId: 'ws-plugins',
+                isMain: false,
+                present: true,
+              },
             ],
           }),
           selected: async () => ({ path: wt }),
@@ -244,9 +346,11 @@ describe('bug c6e124c2：默认回填显示树 = 主视图树（所见即所得�
           branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
           aheadBehind: async () => ({}),
         },
-      }) as unknown as WorktreeFacesRpc)
+      }) as unknown as WorktreeFacesRpc
     const opened: string[] = []
-    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+      workspaceId: string,
+    ): void => {
       opened.push(workspaceId)
     }
     const host = document.createElement('div')
@@ -259,30 +363,44 @@ describe('bug c6e124c2：默认回填显示树 = 主视图树（所见即所得�
       await new Promise((resolve) => setTimeout(resolve, 0))
       await Promise.resolve()
     })
-    expect((globalThis as unknown as Record<string, unknown>)[ANCHOR_KEY], 'chip 显示记忆树').toBe(wt)
+    expect(
+      (globalThis as unknown as Record<string, unknown>)[ANCHOR_KEY],
+      'chip 显示记忆树',
+    ).toBe(wt)
     expect(opened, '主视图随显示切到记忆树 workspace').toEqual(['ws-plugins'])
     expect(host.textContent, 'chip 文案显示记忆树').toContain('plugins')
   })
 
   it('记忆树 = 主树 → 回填落定不重开主视图（无冗余 openWorkspace）', async () => {
     const root = 'Z:/proj'
-    const rpc = (() =>
+    const rpc = () =>
       ({
         projects: { list: async () => [] },
         settings: { get: async () => ({}), set: async () => undefined },
         worktree: {
           list: async () => ({
             isGit: true,
-            entries: [{ path: root, branch: 'main', worktreeName: 'proj', workspaceId: 'ws-main', isMain: true, present: true }],
+            entries: [
+              {
+                path: root,
+                branch: 'main',
+                worktreeName: 'proj',
+                workspaceId: 'ws-main',
+                isMain: true,
+                present: true,
+              },
+            ],
           }),
           selected: async () => ({}),
           select: async () => ({}),
           branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
           aheadBehind: async () => ({}),
         },
-      }) as unknown as WorktreeFacesRpc)
+      }) as unknown as WorktreeFacesRpc
     const opened: string[] = []
-    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+      workspaceId: string,
+    ): void => {
       opened.push(workspaceId)
     }
     const host = document.createElement('div')

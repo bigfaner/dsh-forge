@@ -27,7 +27,10 @@ import {
 
 /** marker 端点表投影（namespace/method/exportName/mode 四面快照） */
 function endpointsOf(service: object): string[] {
-  return remoteMethods(service).map((m) => `${m.method}${m.exportName !== undefined ? `>${m.exportName}` : ''}${m.mode !== undefined ? `:${m.mode}` : ''}`)
+  return remoteMethods(service).map(
+    (m) =>
+      `${m.method}${m.exportName !== undefined ? `>${m.exportName}` : ''}${m.mode !== undefined ? `:${m.mode}` : ''}`,
+  )
 }
 
 /** 根 ctx plugin 捕获替身（真实 cordis 子 ctx——控制器构造走 reflect.provide） */
@@ -57,7 +60,12 @@ function fakeCtx(): Context {
 describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁定，手写 descriptor 表已退役）', () => {
   it('forgeProjects：list/register/deriveTaskStoreDir/update 四端点（deriveTaskStoreDir = lib-path 真派生端点，占位已退役）', () => {
     const svc = new ForgeProjectsRemote(fakeCtx(), {})
-    expect(endpointsOf(svc)).toEqual(['list', 'register', 'deriveTaskStoreDir', 'update'])
+    expect(endpointsOf(svc)).toEqual([
+      'list',
+      'register',
+      'deriveTaskStoreDir',
+      'update',
+    ])
   })
 
   it('forgeBugs：list 单端点', () => {
@@ -71,7 +79,9 @@ describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁�
   })
 
   it('forgeWorktree：十二端点——remove 以 exportName delete 投影 + followSeal mode:stream + resolve（1.6 归属解析）', () => {
-    const svc = new ForgeWorktreeRemote(fakeCtx(), { worktrees: () => ({}) as never })
+    const svc = new ForgeWorktreeRemote(fakeCtx(), {
+      worktrees: () => ({}) as never,
+    })
     expect(endpointsOf(svc)).toEqual([
       'list',
       'create',
@@ -103,16 +113,41 @@ describe('ForgeDirsRemote.facts（fix-1——core 缺席插件自装配：worksp
       dirFacts: () =>
         ({
           listAnchors: async () => [
-            { dirKey: 'project.docs_dir', dir: 'dir:project.docs_dir', description: 'd' },
-            { dirKey: 'project.worktrees_dir', dir: 'dir:project.worktrees_dir', description: 'd' },
+            {
+              dirKey: 'project.docs_dir',
+              dir: 'dir:project.docs_dir',
+              description: 'd',
+            },
+            {
+              dirKey: 'project.worktrees_dir',
+              dir: 'dir:project.worktrees_dir',
+              description: 'd',
+            },
           ],
         }) as never,
     })
     const rows = await svc.facts({ projectId: 'p-1' })
-    expect(rows.map((r) => r.dirKey)).toEqual(['workspaceRoot', 'forgeDir', 'project.docs_dir', 'project.worktrees_dir'])
-    expect(rows[0]).toEqual({ dirKey: 'workspaceRoot', dir: WS, description: '项目工作区根' })
-    expect(rows[1]).toEqual({ dirKey: 'forgeDir', dir: `${WS}\\.forge`, description: '本工作区 .forge 目录' })
-    expect(rows[2]).toEqual({ dirKey: 'project.docs_dir', dir: 'dir:project.docs_dir', description: 'd' })
+    expect(rows.map((r) => r.dirKey)).toEqual([
+      'workspaceRoot',
+      'forgeDir',
+      'project.docs_dir',
+      'project.worktrees_dir',
+    ])
+    expect(rows[0]).toEqual({
+      dirKey: 'workspaceRoot',
+      dir: WS,
+      description: '项目工作区根',
+    })
+    expect(rows[1]).toEqual({
+      dirKey: 'forgeDir',
+      dir: `${WS}\\.forge`,
+      description: '本工作区 .forge 目录',
+    })
+    expect(rows[2]).toEqual({
+      dirKey: 'project.docs_dir',
+      dir: 'dir:project.docs_dir',
+      description: 'd',
+    })
   })
 
   it('键表行 = dirFacts 全量下发（零写死键清单）；键表解析抛 = 键表段 fail-soft 留空不阻断项目行', async () => {
@@ -128,7 +163,9 @@ describe('ForgeDirsRemote.facts（fix-1——core 缺席插件自装配：worksp
     const rows = await svc.facts({ projectId: 'p-x' })
     expect(rows.every((r) => r.dir === null)).toBe(true)
     expect(rows.map((r) => r.dirKey)).toEqual(['workspaceRoot', 'forgeDir'])
-    const noFacts = new ForgeDirsRemote(fakeCtx(), { dirsWorkspaceRoot: wsRootOf(WS) })
+    const noFacts = new ForgeDirsRemote(fakeCtx(), {
+      dirsWorkspaceRoot: wsRootOf(WS),
+    })
     const bare = await noFacts.facts({ projectId: 'p-1' })
     expect(bare.map((r) => r.dirKey)).toEqual(['workspaceRoot', 'forgeDir'])
     expect(bare[0]?.dir).toBe(WS)
@@ -151,30 +188,72 @@ describe('ForgeDirsRemote.facts（fix-1——core 缺席插件自装配：worksp
 
   it('双面全缺 → typed unavailable（诚实拒绝）', async () => {
     const svc = new ForgeDirsRemote(fakeCtx(), {})
-    await expect(svc.facts({ projectId: 'p-1' })).rejects.toThrow(unavailableMessage('facts', 'dirs'))
+    await expect(svc.facts({ projectId: 'p-1' })).rejects.toThrow(
+      unavailableMessage('facts', 'dirs'),
+    )
   })
 })
 
 describe('SRC 形参名单源 pin（wire 名 = JS 形参名——client descriptor 表 wire 成对锁定）', () => {
   it('worktree 各方法首形参名 = query；followSeal 尾参 = signal（cancellation 注入位）', () => {
-    const svc = Object.create(ForgeWorktreeRemote.prototype) as Record<string, (...args: unknown[]) => unknown>
-    for (const method of ['list', 'create', 'aheadBehind', 'branches', 'checks', 'seal', 'followSeal', 'select', 'selected', 'ensureWorkspace', 'resolve']) {
-      expect(methodParameterNames(svc[method]), method).toEqual(['query', 'signal'])
+    const svc = Object.create(ForgeWorktreeRemote.prototype) as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >
+    for (const method of [
+      'list',
+      'create',
+      'aheadBehind',
+      'branches',
+      'checks',
+      'seal',
+      'followSeal',
+      'select',
+      'selected',
+      'ensureWorkspace',
+      'resolve',
+    ]) {
+      expect(methodParameterNames(svc[method]), method).toEqual([
+        'query',
+        'signal',
+      ])
     }
-    expect(methodParameterNames(svc['remove'] as never), 'remove').toEqual(['query', 'signal'])
+    expect(methodParameterNames(svc['remove'] as never), 'remove').toEqual([
+      'query',
+      'signal',
+    ])
   })
 
   it('forgeProjects 形参名：list(signal)/register(input)/deriveTaskStoreDir(workspaceDir)/update(id,patch)', () => {
-    const svc = Object.create(ForgeProjectsRemote.prototype) as Record<string, (...args: unknown[]) => unknown>
+    const svc = Object.create(ForgeProjectsRemote.prototype) as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >
     expect(methodParameterNames(svc['list'] as never)).toEqual(['signal'])
-    expect(methodParameterNames(svc['register'] as never)).toEqual(['input', 'signal'])
-    expect(methodParameterNames(svc['deriveTaskStoreDir'] as never)).toEqual(['workspaceDir', 'signal'])
-    expect(methodParameterNames(svc['update'] as never)).toEqual(['id', 'patch', 'signal'])
+    expect(methodParameterNames(svc['register'] as never)).toEqual([
+      'input',
+      'signal',
+    ])
+    expect(methodParameterNames(svc['deriveTaskStoreDir'] as never)).toEqual([
+      'workspaceDir',
+      'signal',
+    ])
+    expect(methodParameterNames(svc['update'] as never)).toEqual([
+      'id',
+      'patch',
+      'signal',
+    ])
   })
 
   it('forgeFs.listDir 形参名 = (dirPath, signal)', () => {
-    const svc = Object.create(ForgeFsRemote.prototype) as Record<string, (...args: unknown[]) => unknown>
-    expect(methodParameterNames(svc['listDir'] as never)).toEqual(['dirPath', 'signal'])
+    const svc = Object.create(ForgeFsRemote.prototype) as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >
+    expect(methodParameterNames(svc['listDir'] as never)).toEqual([
+      'dirPath',
+      'signal',
+    ])
   })
 
   /** 函数形参名抽取（gateway methodParameterNames 同径——纯标识符源码解析） */
@@ -190,16 +269,26 @@ describe('SRC 形参名单源 pin（wire 名 = JS 形参名——client descript
 
 describe('followSeal 快照钩（baseline + 变化才 yield + abort 出循环）', () => {
   it('首帧 = baseline 原样；快照不变不重发；变化才逐帧增量', async () => {
-    const baseline = { isGit: true, sealed: false, binding: { worktreePath: '/w', branch: 'main' } }
+    const baseline = {
+      isGit: true,
+      sealed: false,
+      binding: { worktreePath: '/w', branch: 'main' },
+    }
     const queue = [baseline, baseline, { ...baseline, sealed: true }]
     let cursor = 0
     const svc = new ForgeWorktreeRemote(fakeCtx(), {
-      worktrees: () => ({ seal: async () => queue[Math.min(cursor++, queue.length - 1)] }) as never,
+      worktrees: () =>
+        ({
+          seal: async () => queue[Math.min(cursor++, queue.length - 1)],
+        }) as never,
       followIntervalMs: 0,
     })
     const frames: unknown[] = []
     const controller = new AbortController()
-    for await (const frame of svc.followSeal({ sessionId: 's-1' }, controller.signal)) {
+    for await (const frame of svc.followSeal(
+      { sessionId: 's-1' },
+      controller.signal,
+    )) {
       frames.push(frame)
       // baseline 重复帧零重发（快照钩 JSON 比对）；sealed 翻转帧到达即 abort 出循环
       if ((frame as { sealed: boolean }).sealed) controller.abort()
@@ -224,7 +313,13 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
       dirFacts: () => ({}) as never,
     }
     const result = registerForgeTypertRemotes(face, deps)
-    expect(result.registered).toEqual(['forgeProjects', 'forgeBugs', 'forgeFs', 'forgeWorktree', 'forgeDirs'])
+    expect(result.registered).toEqual([
+      'forgeProjects',
+      'forgeBugs',
+      'forgeFs',
+      'forgeWorktree',
+      'forgeDirs',
+    ])
     expect(result.degraded).toEqual([])
     expect(mounted.map((m) => m.name)).toEqual([
       'project-typert-forgeProjects',
@@ -234,7 +329,10 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
       'project-typert-forgeDirs',
     ])
     // 根 ctx 取法：符号键（Symbol.for("cordis.root")——cordis 1.1.0 inject 门控正规取法，bug bf4f3851）
-    const rootFace: TypertAssemblyCtxFace = { [Symbol.for("cordis.root")]: face, plugin: face.plugin } as unknown as TypertAssemblyCtxFace
+    const rootFace: TypertAssemblyCtxFace = {
+      [Symbol.for('cordis.root')]: face,
+      plugin: face.plugin,
+    } as unknown as TypertAssemblyCtxFace
     const nested = registerForgeTypertRemotes(rootFace, deps)
     expect(nested.registered).toHaveLength(5)
   })
@@ -243,7 +341,12 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
     const { face, mounted } = captureRoot()
     const result = registerForgeTypertRemotes(face, {})
     expect(result.registered).toEqual(['forgeFs'])
-    expect(result.degraded).toEqual(['forgeProjects', 'forgeBugs', 'forgeWorktree', 'forgeDirs'])
+    expect(result.degraded).toEqual([
+      'forgeProjects',
+      'forgeBugs',
+      'forgeWorktree',
+      'forgeDirs',
+    ])
     expect(mounted.map((m) => m.name)).toEqual(['project-typert-forgeFs'])
   })
 
@@ -252,7 +355,9 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
     const result = registerForgeTypertRemotes({}, { diag })
     expect(result.registered).toEqual([])
     expect(result.degraded).toEqual(['assembly'])
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining('ctx.plugin 缺席'))
+    expect(diag).toHaveBeenCalledWith(
+      expect.stringContaining('ctx.plugin 缺席'),
+    )
   })
 
   it('注册后自探针（boot 竞速根治 R2 host 半）：forgeProjects 注册在场 → selfProbe(forgeProjects, list) 直探一次，ok/失败各落诊断', async () => {
@@ -269,7 +374,9 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
     registerForgeTypertRemotes(face, fullDeps)
     await vi.waitFor(() => {
       expect(selfProbe).toHaveBeenCalledWith('forgeProjects', 'list')
-      expect(diag).toHaveBeenCalledWith(expect.stringContaining('注册后自探针 ok'))
+      expect(diag).toHaveBeenCalledWith(
+        expect.stringContaining('注册后自探针 ok'),
+      )
     })
     const lines = diag.mock.calls.map((call) => String(call[0]))
     expect(lines.findIndex((l) => l.includes('注册完成'))).toBeLessThan(
@@ -283,15 +390,21 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
       diag: diag2,
     })
     await vi.waitFor(() => {
-      expect(diag2).toHaveBeenCalledWith(expect.stringContaining('注册后自探针失败'))
-      expect(diag2).toHaveBeenCalledWith(expect.stringContaining('typertGateway 服务缺席'))
+      expect(diag2).toHaveBeenCalledWith(
+        expect.stringContaining('注册后自探针失败'),
+      )
+      expect(diag2).toHaveBeenCalledWith(
+        expect.stringContaining('typertGateway 服务缺席'),
+      )
     })
   })
 
   it('自探针缺席缝 / forgeProjects 降级 → 不触发直探（零调用）', async () => {
     const selfProbe = vi.fn<(ns: string, method: string) => Promise<unknown>>()
     // 缝缺席（deps 无 selfProbe）→ 无从调用
-    registerForgeTypertRemotes(captureRoot().face, { projects: () => ({}) as never })
+    registerForgeTypertRemotes(captureRoot().face, {
+      projects: () => ({}) as never,
+    })
     // forgeProjects 降级（projects 缺）→ 不探
     registerForgeTypertRemotes(captureRoot().face, { selfProbe })
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -301,20 +414,29 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
 
 describe('selfProbeOf（bug a99a7293——官方 gateway 2.x invoke 必携 owner Peer）', () => {
   it('invoke 请求携 owner Peer（principal.kind = owner + AbortSignal）；结算后 Peer dispose（signal aborted）', async () => {
-    const requests: unknown[] = [];
+    const requests: unknown[] = []
     // 类形态桩（invoke 走原型链——receiver 解绑即红：bare extraction 调用丢 this）
     class GatewayStub {
       async invoke(request: unknown) {
-        requests.push(request);
-        return { ok: true };
+        requests.push(request)
+        return { ok: true }
       }
     }
     const ctx = new Context()
     ctx.provide('typertGateway', new GatewayStub() as never)
-    const probe = selfProbeOf({ [Symbol.for("cordis.root")]: ctx })
+    const probe = selfProbeOf({ [Symbol.for('cordis.root')]: ctx })
     await expect(probe('forgeProjects', 'list')).resolves.toEqual({ ok: true })
     expect(requests).toHaveLength(1)
-    const req = requests[0] as { namespace: string; method: string; args: Record<string, never>; peer: { principal: { kind: string }; signal: AbortSignal; dispose(): Promise<void> } }
+    const req = requests[0] as {
+      namespace: string
+      method: string
+      args: Record<string, never>
+      peer: {
+        principal: { kind: string }
+        signal: AbortSignal
+        dispose(): Promise<void>
+      }
+    }
     expect(req.namespace).toBe('forgeProjects')
     expect(req.method).toBe('list')
     expect(req.args).toEqual({})
@@ -325,87 +447,108 @@ describe('selfProbeOf（bug a99a7293——官方 gateway 2.x invoke 必携 owner
   })
 
   it('gateway 缺席 → 缺席错误（fail-soft 语义由注册面诊断承担，本缝只如实抛错）', async () => {
-    const probe = selfProbeOf({ [Symbol.for("cordis.root")]: new Context() })
-    await expect(probe('forgeProjects', 'list')).rejects.toThrow('typertGateway 服务缺席')
+    const probe = selfProbeOf({ [Symbol.for('cordis.root')]: new Context() })
+    await expect(probe('forgeProjects', 'list')).rejects.toThrow(
+      'typertGateway 服务缺席',
+    )
   })
 })
-
 
 describe('ForgeProjectsRemote.deriveTaskStoreDir（去 core 委托——self-derive 单源实现）', () => {
   it('selfDerive 在场：端点唯一实现 = self-derive 缝，结果直返（AC10）', async () => {
     const svc = new ForgeProjectsRemote(fakeCtx(), {
-      selfDerive: () => async (workspaceDir: string) => ({ dir: `T:\\tasks\\self@${workspaceDir.length}` }),
+      selfDerive: () => async (workspaceDir: string) => ({
+        dir: `T:\\tasks\\self@${workspaceDir.length}`,
+      }),
     })
-    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\self@10' })
+    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({
+      dir: 'T:\\tasks\\self@10',
+    })
   })
 
   it('selfDerive 缺席：typed unavailable 诚实拒绝（语义不变）', async () => {
-    await expect(new ForgeProjectsRemote(fakeCtx(), {}).deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
-      unavailableMessage('deriveTaskStoreDir', 'projects'),
-    )
+    await expect(
+      new ForgeProjectsRemote(fakeCtx(), {}).deriveTaskStoreDir('Z:\\x'),
+    ).rejects.toThrow(unavailableMessage('deriveTaskStoreDir', 'projects'))
   })
 
   it('AC10：core forgeProjects 服务键在场（ctx 提供 carry deriveTaskStoreDir 的 core face）→ 端点不委托 core', async () => {
     const ctx = new Context()
     const coreCalls: string[] = []
-    ctx.provide(
-      'forgeProjects',
-      {
-        deriveTaskStoreDir: async () => {
-          coreCalls.push('deriveTaskStoreDir')
-          return { dir: 'core-dir' }
-        },
-      } as never,
-    )
+    ctx.provide('forgeProjects', {
+      deriveTaskStoreDir: async () => {
+        coreCalls.push('deriveTaskStoreDir')
+        return { dir: 'core-dir' }
+      },
+    } as never)
     const svc = new ForgeProjectsRemote(ctx as unknown as Context, {
       selfDerive: () => async () => ({ dir: 'self-dir' }),
     })
-    await expect(svc.deriveTaskStoreDir('Z:\\x')).resolves.toEqual({ dir: 'self-dir' })
+    await expect(svc.deriveTaskStoreDir('Z:\\x')).resolves.toEqual({
+      dir: 'self-dir',
+    })
     expect(coreCalls, 'core 服务零消费（委托缝已退役）').toEqual([])
   })
 
   it('派生失败 fail-soft diag emit（host-integration-fixes/1.3）：typed 错误面上抛 + diagEmit event=project-derive-store-dir 断言在座', async () => {
-    const diagEmit = vi.fn<(p: { level: string; event: string; message: string }) => void>()
+    const diagEmit =
+      vi.fn<(p: { level: string; event: string; message: string }) => void>()
     const svc = new ForgeProjectsRemote(fakeCtx(), { diagEmit })
     await expect(svc.deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
       unavailableMessage('deriveTaskStoreDir', 'projects'),
     )
     expect(diagEmit).toHaveBeenCalledWith(
-      expect.objectContaining({ level: 'warn', event: 'project-derive-store-dir' }),
+      expect.objectContaining({
+        level: 'warn',
+        event: 'project-derive-store-dir',
+      }),
     )
     expect(diagEmit.mock.calls[0]?.[0]?.message).toContain('projects')
   })
 
   it('selfDerive 失败：typed 错误原样上抛（真失败不遮蔽）+ diagEmit 留痕（携带失败因）', async () => {
-    const diagEmit = vi.fn<(p: { level: string; event: string; message: string }) => void>()
+    const diagEmit =
+      vi.fn<(p: { level: string; event: string; message: string }) => void>()
     const svc = new ForgeProjectsRemote(fakeCtx(), {
       selfDerive: () => async () => {
         throw new Error('tasksHome 未注入')
       },
       diagEmit,
     })
-    await expect(svc.deriveTaskStoreDir('Z:\\x')).rejects.toThrow('tasksHome 未注入')
+    await expect(svc.deriveTaskStoreDir('Z:\\x')).rejects.toThrow(
+      'tasksHome 未注入',
+    )
     expect(diagEmit).toHaveBeenCalledWith(
-      expect.objectContaining({ level: 'warn', event: 'project-derive-store-dir' }),
+      expect.objectContaining({
+        level: 'warn',
+        event: 'project-derive-store-dir',
+      }),
     )
     expect(diagEmit.mock.calls[0]?.[0]?.message).toContain('tasksHome 未注入')
   })
 
   it('派生成功路径零 diagEmit warn 发射（只留常规 diag 行，不噪声化）', async () => {
-    const diagEmit = vi.fn<(p: { level: string; event: string; message: string }) => void>()
+    const diagEmit =
+      vi.fn<(p: { level: string; event: string; message: string }) => void>()
     const svc = new ForgeProjectsRemote(fakeCtx(), {
       selfDerive: () => async () => ({ dir: 'T:\\tasks\\demo@1a2b3c4d' }),
       diagEmit,
     })
-    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({ dir: 'T:\\tasks\\demo@1a2b3c4d' })
+    await expect(svc.deriveTaskStoreDir('Z:\\ws\\demo')).resolves.toEqual({
+      dir: 'T:\\tasks\\demo@1a2b3c4d',
+    })
     expect(diagEmit).not.toHaveBeenCalled()
   })
 })
 
 describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
   it('族服务缺席 → 调用期 typed unavailable（projects.list / worktree.*）', async () => {
-    await expect(new ForgeProjectsRemote(fakeCtx(), {}).list()).rejects.toThrow(unavailableMessage('list', 'projects'))
-    await expect(new ForgeWorktreeRemote(fakeCtx(), {}).list({} as never)).rejects.toThrow(unavailableMessage('*', 'worktree'))
+    await expect(new ForgeProjectsRemote(fakeCtx(), {}).list()).rejects.toThrow(
+      unavailableMessage('list', 'projects'),
+    )
+    await expect(
+      new ForgeWorktreeRemote(fakeCtx(), {}).list({} as never),
+    ).rejects.toThrow(unavailableMessage('*', 'worktree'))
   })
 
   it('listDir：真实目录只读列举（子目录+文件混合入列 kind 区分 + 名称序 + canonical path）', async () => {
@@ -413,7 +556,9 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
     try {
       await mkdir(join(root, 'b-dir'))
       await mkdir(join(root, 'a-dir'))
-      await import('node:fs/promises').then((fs) => fs.writeFile(join(root, 'file.txt'), 'x'))
+      await import('node:fs/promises').then((fs) =>
+        fs.writeFile(join(root, 'file.txt'), 'x'),
+      )
       const listing = await listDir(root)
       expect(listing.path).toBe(root)
       expect(listing.parentPath).not.toBeNull()
@@ -431,7 +576,9 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
   })
 
   it('listDir：不可达路径 = 预期运行条件（Error 包装 canonical 路径，非 typed 码位）', async () => {
-    const err = await listDir(join(rootAbsent(), 'gone')).catch((e: unknown) => e)
+    const err = await listDir(join(rootAbsent(), 'gone')).catch(
+      (e: unknown) => e,
+    )
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).toContain('目录不可达')
   })
@@ -463,7 +610,11 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
   // 非 typed 抛错原样透传（gateway 折叠 gateway/internal 语义不变）。
   describe('typed error 过网关保真（bug 7bf81ee2——Remote 边界翻译）', () => {
     /** core 域 typed error 形（packages/core/src/forge/errors.ts 投影——code + data 附载） */
-    function coreStyleTypedError(code: string, message: string, data: object): Error {
+    function coreStyleTypedError(
+      code: string,
+      message: string,
+      data: object,
+    ): Error {
       const err = new Error(message)
       Object.assign(err, { name: 'ProjectWriteError', code, data })
       return err
@@ -474,17 +625,23 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
         projects: () =>
           ({
             registerProject: async () => {
-              throw coreStyleTypedError('ERR_PROJECT_WRITE', '应用库写入失败（补偿已执行）', {
-                wsPath: 'Z:\\w',
-                compensated: { workspaceId: 'ws-9', reason: 'r' },
-              })
+              throw coreStyleTypedError(
+                'ERR_PROJECT_WRITE',
+                '应用库写入失败（补偿已执行）',
+                {
+                  wsPath: 'Z:\\w',
+                  compensated: { workspaceId: 'ws-9', reason: 'r' },
+                },
+              )
             },
           }) as never,
       })
       const err: unknown = await svc
         .register({ workspaceDir: 'Z:\\w', name: 'w' } as never)
         .catch((e: unknown) => e)
-      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(true)
+      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(
+        true,
+      )
       expect((err as { code?: unknown }).code).toBe('ERR_PROJECT_WRITE')
       expect((err as { details?: unknown }).details).toEqual({
         wsPath: 'Z:\\w',
@@ -498,14 +655,22 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
         projects: () =>
           ({
             updateProject: async () => {
-              throw coreStyleTypedError('ERR_PROJECT_SORT_INVALID', 'sortOrders 校验拒绝', {
-                missingProjectIds: ['p-x'],
-              })
+              throw coreStyleTypedError(
+                'ERR_PROJECT_SORT_INVALID',
+                'sortOrders 校验拒绝',
+                {
+                  missingProjectIds: ['p-x'],
+                },
+              )
             },
           }) as never,
       })
-      const err: unknown = await svc.update('p-1', { sortOrders: { 'p-x': 1 } } as never).catch((e: unknown) => e)
-      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(true)
+      const err: unknown = await svc
+        .update('p-1', { sortOrders: { 'p-x': 1 } } as never)
+        .catch((e: unknown) => e)
+      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBe(
+        true,
+      )
       expect((err as { code?: unknown }).code).toBe('ERR_PROJECT_SORT_INVALID')
     })
 
@@ -521,7 +686,9 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
       const err: unknown = await svc
         .register({ workspaceDir: 'Z:\\w', name: 'w' } as never)
         .catch((e: unknown) => e)
-      expect((err as { isDSHRemoteError?: unknown }).isDSHRemoteError).toBeUndefined()
+      expect(
+        (err as { isDSHRemoteError?: unknown }).isDSHRemoteError,
+      ).toBeUndefined()
       expect((err as Error).message).toBe('普通失败')
     })
 
@@ -531,7 +698,11 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
           ({
             registerProject: async () => {
               const e = new Error(' SuspectedMoveError')
-              Object.assign(e, { isDSHRemoteError: true as const, code: 'ERR_SUSPECTED_MOVE', details: { guidance: 'g' } })
+              Object.assign(e, {
+                isDSHRemoteError: true as const,
+                code: 'ERR_SUSPECTED_MOVE',
+                details: { guidance: 'g' },
+              })
               throw e
             },
           }) as never,
@@ -544,8 +715,10 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
     })
   })
 
-
   function rootAbsent(): string {
-    return join(tmpdir(), `forge-typert-absent-${Math.random().toString(36).slice(2)}`)
+    return join(
+      tmpdir(),
+      `forge-typert-absent-${Math.random().toString(36).slice(2)}`,
+    )
   }
 })

@@ -10,31 +10,49 @@ import type { LiveSessionFace, WorktreeServiceContext } from './service.js'
 
 export interface BindEvents {
   /** 留痕 append（seal 惰性补写共源）：无活根 / 非 git 域 / 分支落空 = 跳过（零介入面） */
-  appendBindMarker(sessionId: string, cwd: string, target?: LiveSessionFace): Promise<void>
+  appendBindMarker(
+    sessionId: string,
+    cwd: string,
+    target?: LiveSessionFace,
+  ): Promise<void>
 }
 
 /** 留痕域装配：session/created 监听接线（装配方注入，缺席 = 留痕只靠惰性补写兜底）。 */
 export function createBindEvents(ctx: WorktreeServiceContext): BindEvents {
   const { deps } = ctx
-  const liveOf = (): { get(id: string): LiveSessionFace | undefined } | undefined => {
+  const liveOf = ():
+    | { get(id: string): LiveSessionFace | undefined }
+    | undefined => {
     try {
-      return typeof deps.liveSessions === 'function' ? deps.liveSessions() : deps.liveSessions
+      return typeof deps.liveSessions === 'function'
+        ? deps.liveSessions()
+        : deps.liveSessions
     } catch (cause) {
       // 豁免补点（diag-milestone-coverage）：活根解析缺席 = 留痕降级跳过（fail-soft，主链
       // 零影响）——debug 级留痕不静默（缝缺席零 emit 不兜底）。
-      deps.debugDiag?.(`[git-worktree] 活会话解析失败（留痕降级跳过，fail-soft）：${String(cause)}`)
+      deps.debugDiag?.(
+        `[git-worktree] 活会话解析失败（留痕降级跳过，fail-soft）：${String(cause)}`,
+      )
       return undefined
     }
   }
-  const appendBindMarker = async (sessionId: string, cwd: string, target?: LiveSessionFace): Promise<void> => {
+  const appendBindMarker = async (
+    sessionId: string,
+    cwd: string,
+    target?: LiveSessionFace,
+  ): Promise<void> => {
     const appendTarget = target ?? liveOf()?.get(sessionId)
-    if (appendTarget === undefined || typeof appendTarget.append !== 'function') return // 无活根——留痕降级跳过
+    if (appendTarget === undefined || typeof appendTarget.append !== 'function')
+      return // 无活根——留痕降级跳过
     if ((await ctx.cachedResolve(cwd).catch(() => null)) === null) return // 非 git 域零介入
     const branch = await ctx.resolveBranch(cwd)
     if (branch === '') return // 分支落空（detached/unborn）——快照无 branch 语义，跳过
     const worktreeName = worktreeNameOf(cwd)
     try {
-      appendWorktreeBind(appendTarget, { worktreeName, branch } satisfies WorktreeBindData)
+      appendWorktreeBind(appendTarget, {
+        worktreeName,
+        branch,
+      } satisfies WorktreeBindData)
       deps.bindDiag?.(
         `[git-worktree] session-bind 留痕 append：sessionId=${sessionId} worktree=${worktreeName} branch=${branch}`,
       )
@@ -56,4 +74,3 @@ export function createBindEvents(ctx: WorktreeServiceContext): BindEvents {
   })
   return { appendBindMarker }
 }
-

@@ -29,7 +29,13 @@ afterAll(() => {
 
 const tempRoots: string[] = []
 afterAll(() => {
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const root of tempRoots)
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 50,
+    })
 })
 
 interface DiagEvent {
@@ -57,7 +63,11 @@ describe('SC-2 零依赖红线：knowledge 只注册档案不消费 experts 服�
       // 若被误调即留证
       __registerRootCall: (arg: unknown) => registrations.push(arg),
     } as never
-    expect(() => registerBuiltinExpertsRoot(ctx, (payload) => events.push(payload as DiagEvent))).not.toThrow()
+    expect(() =>
+      registerBuiltinExpertsRoot(ctx, (payload) =>
+        events.push(payload as DiagEvent),
+      ),
+    ).not.toThrow()
     expect(registrations).toHaveLength(0)
     expect(events).toHaveLength(1)
     expect(events[0]!.event).toBe('knowledge-experts-register')
@@ -68,7 +78,9 @@ describe('SC-2 零依赖红线：knowledge 只注册档案不消费 experts 服�
 
   it('emit 缝缺席（undefined）：静默跳过零抛、零副作用', () => {
     expect(() =>
-      registerBuiltinExpertsRoot({ reflect: { get: () => undefined } } as never),
+      registerBuiltinExpertsRoot({
+        reflect: { get: () => undefined },
+      } as never),
     ).not.toThrow()
   })
 
@@ -76,7 +88,13 @@ describe('SC-2 零依赖红线：knowledge 只注册档案不消费 experts 服�
     const events: DiagEvent[] = []
     expect(() =>
       registerBuiltinExpertsRoot(
-        { reflect: { get: () => { throw new Error('boom') } } } as never,
+        {
+          reflect: {
+            get: () => {
+              throw new Error('boom')
+            },
+          },
+        } as never,
         (payload) => events.push(payload as DiagEvent),
       ),
     ).not.toThrow()
@@ -120,10 +138,13 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
         diag.push(payload)
       },
     } as never
-    const dispose = knowledgePlugin(ctx, { dbFile: join(tempRoot, 'knowledge.db') })
+    const dispose = knowledgePlugin(ctx, {
+      dbFile: join(tempRoot, 'knowledge.db'),
+    })
     // 恰一条 experts 缺席 warn（唯一行为面差异 = 诊断留痕）
     const expertWarns = diag.filter(
-      (p) => p['event'] === 'knowledge-experts-register' && p['level'] === 'warn',
+      (p) =>
+        p['event'] === 'knowledge-experts-register' && p['level'] === 'warn',
     )
     expect(expertWarns).toHaveLength(1)
     expect(String(expertWarns[0]!['message'])).toContain('experts 服务缺席')
@@ -141,11 +162,19 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
       reflect: {
         get: (name: string): unknown =>
           name === 'experts'
-            ? { registerRoot: (_ctx: unknown, dir: string, pluginName?: string) => registrations.push({ dir, pluginName }) }
+            ? {
+                registerRoot: (
+                  _ctx: unknown,
+                  dir: string,
+                  pluginName?: string,
+                ) => registrations.push({ dir, pluginName }),
+              }
             : undefined,
       },
     } as never
-    registerBuiltinExpertsRoot(ctx, (payload) => events.push(payload as DiagEvent))
+    registerBuiltinExpertsRoot(ctx, (payload) =>
+      events.push(payload as DiagEvent),
+    )
     expect(registrations).toHaveLength(1)
     expect(registrations[0]!.pluginName).toBe(KNOWLEDGE_PACKAGE_NAME)
     expect(events.filter((e) => e.level === 'warn')).toHaveLength(0)

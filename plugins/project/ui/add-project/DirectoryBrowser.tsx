@@ -26,7 +26,11 @@ import {
   type BrowserState,
 } from './browser-model.js'
 import { EMPTY_REGISTERED } from './dir-picker.js'
-import { rpcDirSource, type DirSource, type ListingPhase } from './dir-source.js'
+import {
+  rpcDirSource,
+  type DirSource,
+  type ListingPhase,
+} from './dir-source.js'
 import './browser.css'
 
 const SKELETON_ROWS = 4
@@ -56,8 +60,20 @@ function DirRow({
       data-registered={registered || undefined}
       data-dswf-path={path}
       tabIndex={0}
-      onClick={onSelect === undefined ? undefined : () => { onSelect(path) }}
-      onDoubleClick={onEnter === undefined ? undefined : () => { onEnter(path) }}
+      onClick={
+        onSelect === undefined
+          ? undefined
+          : () => {
+              onSelect(path)
+            }
+      }
+      onDoubleClick={
+        onEnter === undefined
+          ? undefined
+          : () => {
+              onEnter(path)
+            }
+      }
       onKeyDown={(event) => {
         if (event.key === 'Enter') onEnter?.(path)
         else if (event.key === ' ') {
@@ -71,10 +87,7 @@ function DirRow({
       </span>
       <span className="dswf-fb-item-name">{name}</span>
       {registered ? (
-        <StateChip
-          status="已注册"
-          className="dswf-fb-reg"
-        />
+        <StateChip status="已注册" className="dswf-fb-reg" />
       ) : null}
     </div>
   )
@@ -124,7 +137,8 @@ export function DirectoryBrowserView({
   const confirmable = canConfirm(nav)
 
   const confirm = (): void => {
-    if (nav.selected !== null) onConfirm?.(selectionOf(nav.selected, registeredPaths))
+    if (nav.selected !== null)
+      onConfirm?.(selectionOf(nav.selected, registeredPaths))
   }
 
   return (
@@ -157,7 +171,10 @@ export function DirectoryBrowserView({
                     </span>
                   ) : null}
                   {current ? (
-                    <span className="dswf-fb-crumb-seg dswf-fb-crumb-current" aria-current="page">
+                    <span
+                      className="dswf-fb-crumb-seg dswf-fb-crumb-current"
+                      aria-current="page"
+                    >
                       {segment.name}
                     </span>
                   ) : (
@@ -165,7 +182,13 @@ export function DirectoryBrowserView({
                       type="button"
                       className="dswf-fb-crumb-seg"
                       data-dswf-jump={segment.path}
-                      onClick={onJump === undefined ? undefined : () => { onJump(segment.path) }}
+                      onClick={
+                        onJump === undefined
+                          ? undefined
+                          : () => {
+                              onJump(segment.path)
+                            }
+                      }
                     >
                       {segment.name}
                     </button>
@@ -196,7 +219,8 @@ export function DirectoryBrowserView({
             rows={SKELETON_ROWS}
             anchor="data-dswf-fb-skeleton"
           />
-        ) : phase.phase === 'ready' && phase.listing.entries.every((entry) => entry.kind === 'file') ? (
+        ) : phase.phase === 'ready' &&
+          phase.listing.entries.every((entry) => entry.kind === 'file') ? (
           <div className="dswf-fb-empty">空文件夹</div>
         ) : phase.phase === 'ready' ? (
           // listDir 契约扩展（子目录+文件混合入列）——目录浏览器只导航目录，文件条目过滤
@@ -204,16 +228,16 @@ export function DirectoryBrowserView({
           phase.listing.entries
             .filter((entry) => entry.kind !== 'file')
             .map((entry) => (
-            <DirRow
-              key={entry.path}
-              name={entry.name}
-              path={entry.path}
-              selected={entry.path === nav.selected}
-              registered={registeredPaths.has(entry.path)}
-              onSelect={onSelect}
-              onEnter={onEnter}
-            />
-          ))
+              <DirRow
+                key={entry.path}
+                name={entry.name}
+                path={entry.path}
+                selected={entry.path === nav.selected}
+                registered={registeredPaths.has(entry.path)}
+                onSelect={onSelect}
+                onEnter={onEnter}
+              />
+            ))
         ) : null}
       </div>
 
@@ -268,10 +292,15 @@ export function DirectoryBrowser({
   hint = DEFAULT_HINT,
   onConfirm,
 }: DirectoryBrowserProps): ReactNode {
-  const [nav, setNav] = useState<BrowserState>(() => initialBrowserState(startDir))
+  const [nav, setNav] = useState<BrowserState>(() =>
+    initialBrowserState(startDir),
+  )
   const [phase, setPhase] = useState<ListingPhase>({ phase: 'loading' })
   const startedRef = useRef(false)
-  const effectiveSource = useMemo<DirSource>(() => source ?? rpcDirSource(), [source])
+  const effectiveSource = useMemo<DirSource>(
+    () => source ?? rpcDirSource(),
+    [source],
+  )
   // 最新态 ref 桥（actions 读到 render 后最新值，不随每渲染重建）
   const navRef = useRef(nav)
   navRef.current = nav

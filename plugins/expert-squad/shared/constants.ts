@@ -5,4 +5,4 @@ export {
   EXPERT_BUILTIN_QUERY_TOOLS,
   EXPERTS_SERVICE_KEY,
   type ExpertBuiltinQueryTool,
-} from "@dsh-forge/lib-api/expert-squad";
+} from '@dsh-forge/lib-api/expert-squad'

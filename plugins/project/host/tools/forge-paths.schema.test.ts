@@ -7,67 +7,116 @@
 //   ① output.schema 过 assertSupportedJsonSchema（type 单类型字符串 / object 显式布尔
 //      additionalProperties / 可空用 oneOf）；
 //   ② parameters 过 assertObjectJsonSchema（含 dest.enum 在场形态——有/无带参声明两态）。
-import { describe, expect, it } from "vitest";
-import { assertObjectJsonSchema, assertSupportedJsonSchema } from "@deepseek-ai/dsh-tools";
-import { join } from "node:path";
-import { createForgeDirsTool, createForgePathsToolFace, createForgeResolvePathTool, type ForgePathsToolFace } from "./forge-paths.js";
-import { mergeDeclarations, type ReflectDeclarePullFace } from "../dirs/anchors.js";
+import { describe, expect, it } from 'vitest'
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from '@deepseek-ai/dsh-tools'
+import { join } from 'node:path'
+import {
+  createForgeDirsTool,
+  createForgePathsToolFace,
+  createForgeResolvePathTool,
+  type ForgePathsToolFace,
+} from './forge-paths.js'
+import {
+  mergeDeclarations,
+  type ReflectDeclarePullFace,
+} from '../dirs/anchors.js'
 
-const SOURCES = { dshHome: "X:\\home", projectRoot: "Z:\\ws\\main", workspaceRoot: "Z:\\ws" };
-const RESOLVER = async () => "p-1";
+const SOURCES = {
+  dshHome: 'X:\\home',
+  projectRoot: 'Z:\\ws\\main',
+  workspaceRoot: 'Z:\\ws',
+}
+const RESOLVER = async () => 'p-1'
 
 /** 带参声明替身（任一插件声明两个带参键——令 dest.enum 在场） */
 const PARAMED_DECLARATION = {
-  source: "dirKeys.sample",
+  source: 'dirKeys.sample',
   entries: {
-    "sample.dir": { description: "x", deps: ["workspaceRoot"], params: ["slug"], resolve: () => "x" },
-    "sample.task_dir": { description: "y", deps: ["workspaceRoot"], params: ["slug", "localId"], resolve: () => "y" },
+    'sample.dir': {
+      description: 'x',
+      deps: ['workspaceRoot'],
+      params: ['slug'],
+      resolve: () => 'x',
+    },
+    'sample.task_dir': {
+      description: 'y',
+      deps: ['workspaceRoot'],
+      params: ['slug', 'localId'],
+      resolve: () => 'y',
+    },
   },
-};
+}
 
 function faces(): readonly { label: string; face: ForgePathsToolFace }[] {
   const reflect: ReflectDeclarePullFace = {
-    props: { "dirKeys.sample": PARAMED_DECLARATION.entries },
+    props: { 'dirKeys.sample': PARAMED_DECLARATION.entries },
     get: () => PARAMED_DECLARATION.entries,
-  };
+  }
   return [
-    { label: "无带参声明", face: { anchorsOf: async () => SOURCES, declarations: () => mergeDeclarations([]) } },
     {
-      label: "有带参声明（dest.enum 在场）",
-      face: createForgePathsToolFace({ anchorsOf: async () => SOURCES, reflectOf: () => reflect }),
+      label: '无带参声明',
+      face: {
+        anchorsOf: async () => SOURCES,
+        declarations: () => mergeDeclarations([]),
+      },
     },
-  ];
+    {
+      label: '有带参声明（dest.enum 在场）',
+      face: createForgePathsToolFace({
+        anchorsOf: async () => SOURCES,
+        reflectOf: () => reflect,
+      }),
+    },
+  ]
 }
 
-describe("官方注册面契约：两个目录工具的定义可被 ctx.tools.register 接受", () => {
+describe('官方注册面契约：两个目录工具的定义可被 ctx.tools.register 接受', () => {
   for (const { label, face } of faces()) {
     it(`forge_dirs · ${label}：output.schema 过官方方言校验，parameters 过对象 schema 校验`, () => {
-      const tool = createForgeDirsTool(face, RESOLVER);
-      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
-      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
-    });
+      const tool = createForgeDirsTool(face, RESOLVER)
+      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
+      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
+    })
 
     it(`forge_resolve_path · ${label}：output.schema 过官方方言校验，parameters 过对象 schema 校验`, () => {
-      const tool = createForgeResolvePathTool(face, RESOLVER);
-      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow();
-      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow();
-    });
+      const tool = createForgeResolvePathTool(face, RESOLVER)
+      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
+      expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
+    })
   }
 
-  it("方言判例钉：type 数组与 schema 值 additionalProperties 确为官方校验器所拒（防判例失效后测试空转）", () => {
-    expect(() => assertSupportedJsonSchema({ type: "object", additionalProperties: false, properties: { dir: { type: ["string", "null"] } } })).toThrow(
-      /single type string/,
-    );
+  it('方言判例钉：type 数组与 schema 值 additionalProperties 确为官方校验器所拒（防判例失效后测试空转）', () => {
     expect(() =>
-      assertSupportedJsonSchema({ type: "object", additionalProperties: false, properties: { params: { type: "object", additionalProperties: { type: "string" } } } }),
-    ).toThrow(/additionalProperties must be a boolean/);
-  });
+      assertSupportedJsonSchema({
+        type: 'object',
+        additionalProperties: false,
+        properties: { dir: { type: ['string', 'null'] } },
+      }),
+    ).toThrow(/single type string/)
+    expect(() =>
+      assertSupportedJsonSchema({
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          params: { type: 'object', additionalProperties: { type: 'string' } },
+        },
+      }),
+    ).toThrow(/additionalProperties must be a boolean/)
+  })
 
-  it("校验器来源 = 本包 devDependency 精确 pin（非传递依赖的偶然可达）", () => {
+  it('校验器来源 = 本包 devDependency 精确 pin（非传递依赖的偶然可达）', () => {
     const pkg = JSON.parse(
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      (require("node:fs") as typeof import("node:fs")).readFileSync(join(import.meta.dirname, "..", "..", "package.json"), "utf8"),
-    ) as { devDependencies?: Record<string, string> };
-    expect(pkg.devDependencies?.["@deepseek-ai/dsh-tools"]).toMatch(/^\d+\.\d+\.\d+(-rc\.\d+)?$/);
-  });
-});
+      (require('node:fs') as typeof import('node:fs')).readFileSync(
+        join(import.meta.dirname, '..', '..', 'package.json'),
+        'utf8',
+      ),
+    ) as { devDependencies?: Record<string, string> }
+    expect(pkg.devDependencies?.['@deepseek-ai/dsh-tools']).toMatch(
+      /^\d+\.\d+\.\d+(-rc\.\d+)?$/,
+    )
+  })
+})

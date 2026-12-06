@@ -215,7 +215,8 @@
   padding: 0 var(--dsw-font-xs-13-line-height);
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-2);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 官方主题无等宽族令牌（代码块族面，docs.css 同款） */
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 官方主题无等宽族令牌（代码块族面，docs.css 同款） */
   font-size: 12px; /* dsw-raw 代码族 12px 刻度（DESIGN.md Typography 代码族） */
   line-height: 18px; /* dsw-raw 代码族 12/18 行高刻度 */
   color: var(--dsw-alias-label-primary);
@@ -244,7 +245,8 @@
 }
 
 .dswf-recall-hintkey {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 代码族前缀 */
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 代码族前缀 */
 }
 
 /* search 命中行（≈30px 主行——对齐现役会话行量级；行尾行级反馈钮右缘对齐） */
@@ -307,7 +309,8 @@
 /* score 元组（两位小数——代码字体 xxs-12 + label-tertiary） */
 .dswf-recall-score {
   flex: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 代码族元组 */
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 代码族元组 */
   font-size: 12px; /* dsw-raw 代码族 12px 刻度 */
   line-height: 18px; /* dsw-raw 代码族 12/18 行高刻度 */
   color: var(--dsw-alias-label-tertiary);
@@ -491,5 +494,9 @@
  * 书本与鲸鱼。范围化覆盖共享 EmptyState 居中（知识库/会话列表空态不受波及）。 */
 .dswf-recall-face[data-dswf-recall-face='empty'] .dswf-empty {
   justify-content: flex-start;
-  padding-top: clamp(48px, 14vh, 132px); /* dsw-raw 上带刻度——恒落遮罩透明带内 */
+  padding-top: clamp(
+    48px,
+    14vh,
+    132px
+  ); /* dsw-raw 上带刻度——恒落遮罩透明带内 */
 }

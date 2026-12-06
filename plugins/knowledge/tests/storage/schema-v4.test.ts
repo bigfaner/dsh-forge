@@ -7,7 +7,11 @@ import { join } from 'node:path'
 import Database from '@dsh-forge/lib-db'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
-import { STORAGE_MIGRATIONS, STORAGE_SCHEMA_VERSION, downgradeKnowledgeSchema } from '../../host/storage/schema.js'
+import {
+  STORAGE_MIGRATIONS,
+  STORAGE_SCHEMA_VERSION,
+  downgradeKnowledgeSchema,
+} from '../../host/storage/schema.js'
 
 const roots: string[] = []
 function tmpRoot(): string {
@@ -25,14 +29,24 @@ function buildV3Db(file: string): void {
   try {
     // 存量库铸形：schema_meta 版本线锚表由 lib/db openDatabase 机制建立（迁移序列零携带）——
     // 手工铸库自建旧形状锚表（机制开库时升级认领）
-    db.exec(`CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`)
+    db.exec(
+      `CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`,
+    )
     for (const m of STORAGE_MIGRATIONS.filter((m) => m.version <= 3)) {
       for (const stmt of m.statements) db.prepare(stmt).run()
-      db.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (?, ?)`).run(m.version, '2026-01-01T00:00:00Z')
+      db.prepare(
+        `INSERT INTO schema_meta (version, applied_at) VALUES (?, ?)`,
+      ).run(m.version, '2026-01-01T00:00:00Z')
     }
     db.prepare(
       `INSERT INTO projects (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-    ).run('C:\\ws-a', 'C:\\ws-a\\.knowledge', 'pid-1', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')
+    ).run(
+      'C:\\ws-a',
+      'C:\\ws-a\\.knowledge',
+      'pid-1',
+      '2026-01-01T00:00:00Z',
+      '2026-01-02T00:00:00Z',
+    )
     db.close()
   } catch (e) {
     db.close()
@@ -42,7 +56,9 @@ function buildV3Db(file: string): void {
 
 function tableNames(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`)
+    .prepare<unknown[], { name: string }>(
+      `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
+    )
     .all()
     .map((r) => r.name)
 }
@@ -66,23 +82,44 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(tables).toContain('knowledge_fts') // FTS5 虚表
       // 新形列核销：slug 主键 + 三态 CHECK + 四档 rank CHECK + procedure_tag + merged_into + domain
       const cols = db
-        .prepare<unknown[], { name: string }>(`PRAGMA table_info(knowledge_entries)`)
+        .prepare<unknown[], { name: string }>(
+          `PRAGMA table_info(knowledge_entries)`,
+        )
         .all()
         .map((r) => r.name)
       for (const c of [
-        'id', 'title', 'title_norm', 'type', 'procedure_tag', 'status',
-        'effective_rank', 'confirmed_version_id', 'merged_into', 'domain', 'updated_at',
+        'id',
+        'title',
+        'title_norm',
+        'type',
+        'procedure_tag',
+        'status',
+        'effective_rank',
+        'confirmed_version_id',
+        'merged_into',
+        'domain',
+        'updated_at',
       ]) {
         expect(cols).toContain(c)
       }
       // 注册行数据完整迁移（ALTER RENAME 零重建）
       const row = db
-        .prepare<unknown[], { ws_path: string; knowledge_dir: string; project_id: string | null }>(
-          `SELECT ws_path, knowledge_dir, project_id FROM knowledge_registry`,
-        )
+        .prepare<
+          unknown[],
+          { ws_path: string; knowledge_dir: string; project_id: string | null }
+        >(`SELECT ws_path, knowledge_dir, project_id FROM knowledge_registry`)
         .get()
-      expect(row).toEqual({ ws_path: 'C:\\ws-a', knowledge_dir: 'C:\\ws-a\\.knowledge', project_id: 'pid-1' })
-      const version = db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()
+      expect(row).toEqual({
+        ws_path: 'C:\\ws-a',
+        knowledge_dir: 'C:\\ws-a\\.knowledge',
+        project_id: 'pid-1',
+      })
+      const version = db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()
       expect(version).toEqual({ v: STORAGE_SCHEMA_VERSION })
     } finally {
       db.close()
@@ -96,8 +133,16 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
     // 落业务数据：注册行 + 词表 + 归并账（downgrade 数据保全面）
     db.prepare(
       `INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-    ).run('C:\\ws-b', 'kd-b', 'pid-2', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
-    db.prepare(`INSERT INTO knowledge_synonyms (term_norm, canonical_term) VALUES ('k8s', 'kubernetes')`).run()
+    ).run(
+      'C:\\ws-b',
+      'kd-b',
+      'pid-2',
+      '2026-01-01T00:00:00Z',
+      '2026-01-01T00:00:00Z',
+    )
+    db.prepare(
+      `INSERT INTO knowledge_synonyms (term_norm, canonical_term) VALUES ('k8s', 'kubernetes')`,
+    ).run()
     db.prepare(
       `INSERT INTO knowledge_supersede_ledger (winner_id, loser_id, reason, actor, merged_at) VALUES (?, ?, ?, ?, ?)`,
     ).run('winner', 'loser', 'dup', 'agent', '2026-01-03T00:00:00Z')
@@ -112,28 +157,58 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(tables).not.toContain('knowledge_fts')
       // 旧 knowledge_entries 缓存空表恢复（v2 形态列核销）
       const cols = db
-        .prepare<unknown[], { name: string }>(`PRAGMA table_info(knowledge_entries)`)
+        .prepare<unknown[], { name: string }>(
+          `PRAGMA table_info(knowledge_entries)`,
+        )
         .all()
         .map((r) => r.name)
-      for (const c of ['ws_path', 'rel_path', 'domain_path', 'frontmatter_id', 'digest']) {
+      for (const c of [
+        'ws_path',
+        'rel_path',
+        'domain_path',
+        'frontmatter_id',
+        'digest',
+      ]) {
         expect(cols).toContain(c)
       }
       // 注册行数据保全
-      const row = db.prepare<unknown[], { ws_path: string; project_id: string | null }>(
-        `SELECT ws_path, project_id FROM projects`,
-      ).get()
+      const row = db
+        .prepare<
+          unknown[],
+          { ws_path: string; project_id: string | null }
+        >(`SELECT ws_path, project_id FROM projects`)
+        .get()
       expect(row).toEqual({ ws_path: 'C:\\ws-b', project_id: 'pid-2' })
-      expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: 3 })
+      expect(
+        db
+          .prepare<
+            unknown[],
+            { v: number }
+          >(`SELECT MAX(version) AS v FROM schema_meta`)
+          .get(),
+      ).toEqual({ v: 3 })
     } finally {
       db.close()
     }
     // 再开库 → 回 v5（up/down 往返）
     const again = openKnowledgeDatabase(file)
     try {
-      expect(again.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()).toEqual({ v: STORAGE_SCHEMA_VERSION })
+      expect(
+        again
+          .prepare<
+            unknown[],
+            { v: number }
+          >(`SELECT MAX(version) AS v FROM schema_meta`)
+          .get(),
+      ).toEqual({ v: STORAGE_SCHEMA_VERSION })
       expect(tableNames(again)).toContain('knowledge_fts')
       expect(
-        again.prepare<unknown[], { ws_path: string }>(`SELECT ws_path FROM knowledge_registry`).get(),
+        again
+          .prepare<
+            unknown[],
+            { ws_path: string }
+          >(`SELECT ws_path FROM knowledge_registry`)
+          .get(),
       ).toEqual({ ws_path: 'C:\\ws-b' })
     } finally {
       again.close()
@@ -144,7 +219,9 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
     const root = tmpRoot()
     const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
     try {
-      expect(() => downgradeKnowledgeSchema(db, STORAGE_SCHEMA_VERSION)).toThrow(/非降级路径/)
+      expect(() =>
+        downgradeKnowledgeSchema(db, STORAGE_SCHEMA_VERSION),
+      ).toThrow(/非降级路径/)
       expect(() => downgradeKnowledgeSchema(db, 2)).toThrow(/无降级语句集/)
     } finally {
       db.close()

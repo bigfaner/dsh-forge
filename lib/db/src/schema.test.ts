@@ -2,17 +2,28 @@
 // 权威来源：.forge/docs/legacy/features/dsh-forge-p1-mvp/design/schema.sql（五表 + 七索引唯一蓝本）。
 // project-manual-order 1.1 增补：v3 sort_order 列 pin + 迁移行为单测（存量首启一次迁移 /
 // 二次启动零迁移 / 失败回滚无半迁移 / 全新空库链路走完）。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
 import { openDatabase } from './index.js'
-import { MIGRATIONS, SCHEMA_VERSION, WORKTREE_DIR_BACKFILL_SQL } from './schema.js'
+import {
+  MIGRATIONS,
+  SCHEMA_VERSION,
+  WORKTREE_DIR_BACKFILL_SQL,
+} from './schema.js'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../../')
-const BLUEPRINT = '.forge/docs/legacy/features/dsh-forge-p1-mvp/design/schema.sql'
+const BLUEPRINT =
+  '.forge/docs/legacy/features/dsh-forge-p1-mvp/design/schema.sql'
 
 /** 语句归一化（空白折叠）后比对——蓝本与代码的排版差异不应导致语义漂移。 */
 const norm = (s: string) =>
@@ -49,7 +60,9 @@ describe('AC4 迁移 DDL 与 design/schema.sql 单一来源对齐', () => {
 
   it('蓝本语句集 = v1 迁移语句集（逐条精确匹配，防漂移；v2 收敛段另行 pin）', () => {
     const expected = blueprintStatements()
-    const actual = MIGRATIONS.find((m) => m.version === 1)!.statements.map(stmtText)
+    const actual = MIGRATIONS.find((m) => m.version === 1)!.statements.map(
+      stmtText,
+    )
     expect(actual).toEqual(expected)
   })
 
@@ -71,7 +84,9 @@ describe('AC4 迁移 DDL 与 design/schema.sql 单一来源对齐', () => {
       m.statements.filter((s) => /^CREATE TABLE/i.test(stmtText(s))),
     )
     const indexes = MIGRATIONS.flatMap((m) =>
-      m.statements.filter((s) => /^CREATE (?:UNIQUE )?INDEX/i.test(stmtText(s))),
+      m.statements.filter((s) =>
+        /^CREATE (?:UNIQUE )?INDEX/i.test(stmtText(s)),
+      ),
     )
     expect(tables).toHaveLength(5)
     expect(indexes).toHaveLength(7)
@@ -128,7 +143,10 @@ const behaviorFile = (name: string): string => {
 function buildLegacyV2(file: string): void {
   const raw = new Database(file)
   try {
-    for (const stmt of [...MIGRATIONS[0]!.statements, ...MIGRATIONS[1]!.statements]) {
+    for (const stmt of [
+      ...MIGRATIONS[0]!.statements,
+      ...MIGRATIONS[1]!.statements,
+    ]) {
       raw.prepare(typeof stmt === 'string' ? stmt : stmt.sql).run()
     }
     raw
@@ -137,7 +155,11 @@ function buildLegacyV2(file: string): void {
          VALUES ('p1', 'w1', 'Z:\\proj', 'proj', 'Z:\\proj\\.forge', 'Z:\\proj\\.knowledge', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
       )
       .run()
-    raw.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (2, '2026-01-01T00:00:00.000Z')`).run()
+    raw
+      .prepare(
+        `INSERT INTO schema_meta (version, applied_at) VALUES (2, '2026-01-01T00:00:00.000Z')`,
+      )
+      .run()
   } finally {
     raw.close()
   }
@@ -148,17 +170,48 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     const file = behaviorFile('legacy-v2.db')
     buildLegacyV2(file)
     const db = openDatabase(file)
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(5)
-    const digest3 = db.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = 3`).get()
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(5)
+    const digest3 = db
+      .prepare<
+        unknown[],
+        { digest: string }
+      >(`SELECT digest FROM migration_digests WHERE version = 3`)
+      .get()
     expect(digest3?.digest).toBeTruthy()
-    const digest4 = db.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = 4`).get()
+    const digest4 = db
+      .prepare<
+        unknown[],
+        { digest: string }
+      >(`SELECT digest FROM migration_digests WHERE version = 4`)
+      .get()
     expect(digest4?.digest).toBeTruthy()
-    const digest5 = db.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = 5`).get()
+    const digest5 = db
+      .prepare<
+        unknown[],
+        { digest: string }
+      >(`SELECT digest FROM migration_digests WHERE version = 5`)
+      .get()
     expect(digest5?.digest).toBeTruthy()
-    const cols = (db.pragma(`table_info('projects')`) as Array<{ name: string }>).map((c) => c.name)
+    const cols = (
+      db.pragma(`table_info('projects')`) as Array<{ name: string }>
+    ).map((c) => c.name)
     expect(cols).toContain('sort_order')
     expect(cols).not.toContain('knowledge_dir') // v5 DROP 生效——存量行随列退役（真值已迁插件注册表）
-    expect(db.prepare<unknown[], { sort_order: number | null }>(`SELECT sort_order FROM projects WHERE id = 'p1'`).get()).toEqual({
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { sort_order: number | null }
+        >(`SELECT sort_order FROM projects WHERE id = 'p1'`)
+        .get(),
+    ).toEqual({
       sort_order: null,
     })
     db.close()
@@ -168,33 +221,67 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     const file = behaviorFile('legacy-v2-reopen.db')
     buildLegacyV2(file)
     const first = openDatabase(file)
-    const digestBefore = first.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = 3`).get()
+    const digestBefore = first
+      .prepare<
+        unknown[],
+        { digest: string }
+      >(`SELECT digest FROM migration_digests WHERE version = 3`)
+      .get()
     const appliedBefore = first
-      .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`)
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`)
       .get()?.n
     first.close()
     const second = openDatabase(file)
     expect(
-      second.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`).get()?.n,
+      second
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`)
+        .get()?.n,
     ).toBe(appliedBefore)
-    expect(second.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = 3`).get()).toEqual(
-      digestBefore,
-    )
+    expect(
+      second
+        .prepare<
+          unknown[],
+          { digest: string }
+        >(`SELECT digest FROM migration_digests WHERE version = 3`)
+        .get(),
+    ).toEqual(digestBefore)
     second.close()
   })
 
   it('全新空库首启：迁移链一次走完，projects 表含 sort_order 列且新行默认 NULL', () => {
     const file = behaviorFile('fresh.db')
     const db = openDatabase(file)
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(5)
-    const cols = (db.pragma(`table_info('projects')`) as Array<{ name: string }>).map((c) => c.name)
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(5)
+    const cols = (
+      db.pragma(`table_info('projects')`) as Array<{ name: string }>
+    ).map((c) => c.name)
     expect(cols).toContain('sort_order')
     expect(cols).not.toContain('knowledge_dir')
     db.prepare(
       `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, created_at, updated_at)
        VALUES ('p1', 'w1', 'Z:\\proj', 'proj', 'Z:\\proj\\.forge', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
     ).run()
-    expect(db.prepare<unknown[], { sort_order: number | null }>(`SELECT sort_order FROM projects`).get()).toEqual({
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { sort_order: number | null }
+        >(`SELECT sort_order FROM projects`)
+        .get(),
+    ).toEqual({
       sort_order: null,
     })
     db.close()
@@ -214,14 +301,33 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
       ],
     } as const
     expect(() =>
-      openDatabase(file, { migrations: [...MIGRATIONS.slice(0, 2), broken], schemaVersion: 3 }),
+      openDatabase(file, {
+        migrations: [...MIGRATIONS.slice(0, 2), broken],
+        schemaVersion: 3,
+      }),
     ).toThrowError(/no such column/)
     const raw = new Database(file)
     try {
-      expect(raw.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(2)
-      const cols = (raw.pragma(`table_info('projects')`) as Array<{ name: string }>).map((c) => c.name)
+      expect(
+        raw
+          .prepare<
+            unknown[],
+            { v: number }
+          >(`SELECT MAX(version) AS v FROM schema_meta`)
+          .get()?.v,
+      ).toBe(2)
+      const cols = (
+        raw.pragma(`table_info('projects')`) as Array<{ name: string }>
+      ).map((c) => c.name)
       expect(cols).not.toContain('sort_order')
-      expect(raw.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`).get()).toEqual({ n: 1 })
+      expect(
+        raw
+          .prepare<
+            unknown[],
+            { n: number }
+          >(`SELECT COUNT(*) AS n FROM projects`)
+          .get(),
+      ).toEqual({ n: 1 })
     } finally {
       raw.close()
     }

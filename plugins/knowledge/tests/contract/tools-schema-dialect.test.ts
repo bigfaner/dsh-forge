@@ -11,7 +11,10 @@
 //     传入时 tsc 不查多余键，宿主按 false 会拒）。
 // 只做定义面校验（deps 为测试桩，schema 是各工具文件内的静态字面量，创建期不消费 deps）。
 import { describe, expect, it } from 'vitest'
-import { assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeToolDeps } from '../../host/tools/index.js'
 import { createProjectResolver } from '../../host/tools/session.js'
 import type { KnowledgeService } from '../../host/service/types.js'
@@ -36,7 +39,10 @@ const factories: readonly {
 }[] = [
   { name: 'knowledge_browse', make: () => createBrowseTool(stubDeps) },
   { name: 'knowledge_read', make: () => createReadTool(stubDeps) },
-  { name: 'knowledge_read_abstract', make: () => createReadAbstractTool(stubDeps) },
+  {
+    name: 'knowledge_read_abstract',
+    make: () => createReadAbstractTool(stubDeps),
+  },
   { name: 'knowledge_write', make: () => createWriteTool(stubDeps) },
   { name: 'knowledge_search', make: () => createSearchTool(stubDeps) },
   { name: 'knowledge_supersede', make: () => createSupersedeTool(stubDeps) },
@@ -57,7 +63,9 @@ function pinDialect(schema: unknown, path: string, topLevel = true): void {
     oneOf?: unknown[]
   }
   if (node.oneOf !== undefined) {
-    node.oneOf.forEach((branch, i) => pinDialect(branch, `${path}.oneOf[${i}]`, topLevel))
+    node.oneOf.forEach((branch, i) =>
+      pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),
+    )
     return
   }
   if (node.type === 'array') {
@@ -65,10 +73,12 @@ function pinDialect(schema: unknown, path: string, topLevel = true): void {
     return
   }
   if (node.type !== 'object') return
-  expect(node.additionalProperties, `${path} ${topLevel ? '顶层' : '嵌套'}必须 additionalProperties:${topLevel ? 'false' : 'true'}`).toBe(
-    topLevel ? false : true,
-  )
-  for (const [key, child] of Object.entries(node.properties ?? {})) pinDialect(child, `${path}.properties.${key}`, false)
+  expect(
+    node.additionalProperties,
+    `${path} ${topLevel ? '顶层' : '嵌套'}必须 additionalProperties:${topLevel ? 'false' : 'true'}`,
+  ).toBe(topLevel ? false : true)
+  for (const [key, child] of Object.entries(node.properties ?? {}))
+    pinDialect(child, `${path}.properties.${key}`, false)
   if (node.items !== undefined) pinDialect(node.items, `${path}.items`, false)
 }
 
@@ -82,11 +92,15 @@ describe('官方注册面契约：knowledge 7 员工具定义可被 ctx.tools.re
       })
 
       it('parameters 过官方 assertObjectJsonSchema', () => {
-        expect(() => assertObjectJsonSchema(tool.parameters as never)).not.toThrow()
+        expect(() =>
+          assertObjectJsonSchema(tool.parameters as never),
+        ).not.toThrow()
       })
 
       it('output.schema 过官方 assertSupportedJsonSchema', () => {
-        expect(() => assertSupportedJsonSchema(tool.output.schema as never)).not.toThrow()
+        expect(() =>
+          assertSupportedJsonSchema(tool.output.schema as never),
+        ).not.toThrow()
       })
 
       it('方言钉：顶层 additionalProperties:false、嵌套 object additionalProperties:true', () => {
@@ -108,7 +122,9 @@ describe('官方注册面契约：knowledge 7 员工具定义可被 ctx.tools.re
       assertSupportedJsonSchema({
         type: 'object',
         additionalProperties: false,
-        properties: { a: { type: 'object', additionalProperties: { type: 'string' } } },
+        properties: {
+          a: { type: 'object', additionalProperties: { type: 'string' } },
+        },
       }),
     ).toThrow(/additionalProperties must be a boolean/)
   })

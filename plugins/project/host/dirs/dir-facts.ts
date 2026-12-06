@@ -7,7 +7,11 @@
 // 输出完全由注册表条目派生（resolveForgeDirs——lib/path 单源）：listAnchors = 声明集逐键
 // resolve + description；resolveDestination = 带参条目（dest 即键名）派生枚举与参数校验。
 // 本模块只做契约实现与结构适配，零 cordis 依赖。
-import type { DirAnchorFact, DirAuditDiff, DirFactsPort } from '@dsh-forge/lib-api/ports'
+import type {
+  DirAnchorFact,
+  DirAuditDiff,
+  DirFactsPort,
+} from '@dsh-forge/lib-api/ports'
 import {
   FORGE_DIRS_BASE_DECLARATION,
   collectDeclaredDirKeys,
@@ -35,37 +39,65 @@ export interface DirFactsProviderDeps {
 /** provider 共用实现（声明源注入——行为逐项同构） */
 function createDirFactsProvider(deps: DirFactsProviderDeps): DirFactsPort {
   return {
-    async listAnchors(projectId: string, dirKey?: string): Promise<readonly DirAnchorFact[]> {
+    async listAnchors(
+      projectId: string,
+      dirKey?: string,
+    ): Promise<readonly DirAnchorFact[]> {
       const declarations = deps.declarations()
       // 输出 = 无参条目（带参条目参数缺席被解析器跳过——forge_dirs 同口径）
-      const resolved = resolveDeclaredDirs(declarations, await deps.sourcesOf(projectId))
-      const keys = declaredDirKeys(declarations).filter((key) => key in resolved)
+      const resolved = resolveDeclaredDirs(
+        declarations,
+        await deps.sourcesOf(projectId),
+      )
+      const keys = declaredDirKeys(declarations).filter(
+        (key) => key in resolved,
+      )
       if (dirKey !== undefined) {
         const entry = declaredEntryOf(declarations, dirKey)
         if (entry === undefined) {
-          throw new Error(`unknown dirKey '${dirKey}' — legal keys: ${declaredDirKeys(declarations).join(', ')}`)
+          throw new Error(
+            `unknown dirKey '${dirKey}' — legal keys: ${declaredDirKeys(declarations).join(', ')}`,
+          )
         }
-        return [{ dirKey, dir: resolved[dirKey]!, description: entry.description }]
+        return [
+          { dirKey, dir: resolved[dirKey]!, description: entry.description },
+        ]
       }
-      return keys.map((key) => ({ dirKey: key, dir: resolved[key]!, description: declaredEntryOf(declarations, key)!.description }))
+      return keys.map((key) => ({
+        dirKey: key,
+        dir: resolved[key]!,
+        description: declaredEntryOf(declarations, key)!.description,
+      }))
     },
     async resolveDestination(projectId, dest, params) {
       const declarations = deps.declarations()
-      const paramed = declaredDirKeys(declarations).filter((key) => (declaredEntryOf(declarations, key)!.params?.length ?? 0) > 0)
+      const paramed = declaredDirKeys(declarations).filter(
+        (key) => (declaredEntryOf(declarations, key)!.params?.length ?? 0) > 0,
+      )
       const entry = declaredEntryOf(declarations, dest)
       if (entry === undefined || paramed.indexOf(dest) === -1) {
         throw new Error(
           `unknown dest '${dest}' — legal destinations: ${paramed
-            .map((key) => `${key} (requires: ${declaredEntryOf(declarations, key)!.params!.join(', ')})`)
+            .map(
+              (key) =>
+                `${key} (requires: ${declaredEntryOf(declarations, key)!.params!.join(', ')})`,
+            )
             .join('; ')}`,
         )
       }
-      const resolved = resolveDeclaredDirs(declarations, await deps.sourcesOf(projectId), params)
+      const resolved = resolveDeclaredDirs(
+        declarations,
+        await deps.sourcesOf(projectId),
+        params,
+      )
       return resolved[dest]!
     },
     audit(root: string): DirAuditDiff {
       // 分区 = 同一声明集按 root 为 workspaceRoot 键表派生（与 init/forge_dirs 同源）
-      return auditDirTree(root, workspacePartitionsOf(root, deps.declarations(), deps.onDiag))
+      return auditDirTree(
+        root,
+        workspacePartitionsOf(root, deps.declarations(), deps.onDiag),
+      )
     },
   }
 }
@@ -90,7 +122,10 @@ export function minimalDirFactsPort(deps: {
 }): DirFactsPort {
   return createDirFactsProvider({
     sourcesOf: deps.sourcesOf,
-    declarations: () => mergeDeclarations(collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDeclareDiag)),
+    declarations: () =>
+      mergeDeclarations(
+        collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDeclareDiag),
+      ),
     onDiag: deps.onDeclareDiag,
   })
 }

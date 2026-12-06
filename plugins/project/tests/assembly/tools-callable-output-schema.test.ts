@@ -6,83 +6,95 @@
 //    （服务缝替身捕获侧证）；丢弃包装单源 withUnknownKeyDrop（register.ts）为两处注册
 //    入口共用——spy 直证丢弃语义与非对象根透传。
 // 写法照 plugins/task-loop/tests/assembly/unknown-key-drop.test.ts（M3 判例同构）。
-import { describe, expect, it } from "vitest";
-import { validateJsonSchemaValue, type ToolDefinition } from "@deepseek-ai/dsh-tools";
-import type { BugsServicePort } from "@dsh-forge/lib-api/ports";
-import type { ForgeDirDeclaration, ForgeDirSources } from "@dsh-forge/lib-path";
-import { projectKeyOf } from "@dsh-forge/lib-path";
-import { registerBugTools, withUnknownKeyDrop } from "../../host/tools/register.js";
-import { registerForgePathsTools } from "../../host/tools/forge-paths.js";
-import { mergeDeclarations } from "../../host/dirs/anchors.js";
-import type { DomainDb } from "../../host/db/connection.js";
+import { describe, expect, it } from 'vitest'
+import {
+  validateJsonSchemaValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
+import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
+import type { ForgeDirDeclaration, ForgeDirSources } from '@dsh-forge/lib-path'
+import { projectKeyOf } from '@dsh-forge/lib-path'
+import {
+  registerBugTools,
+  withUnknownKeyDrop,
+} from '../../host/tools/register.js'
+import { registerForgePathsTools } from '../../host/tools/forge-paths.js'
+import { mergeDeclarations } from '../../host/dirs/anchors.js'
+import type { DomainDb } from '../../host/db/connection.js'
 
-const ROGUE = "__rogue_unknown_key__";
+const ROGUE = '__rogue_unknown_key__'
 
-const EXEC = { agent: { session: { id: "s-1", header: { cwd: "X:\\ws" } } } };
+const EXEC = { agent: { session: { id: 's-1', header: { cwd: 'X:\\ws' } } } }
 
-const SOURCES: ForgeDirSources = { dshHome: "X:\\home", projectRoot: "X:\\ws\\proj-main", workspaceRoot: "X:\\ws" };
+const SOURCES: ForgeDirSources = {
+  dshHome: 'X:\\home',
+  projectRoot: 'X:\\ws\\proj-main',
+  workspaceRoot: 'X:\\ws',
+}
 
 /** 带参声明替身（spec 插件同形——令 forge_resolve_path 的 dest 枚举在场且可解析） */
 const SPEC_DECLARATION: ForgeDirDeclaration = {
-  source: "dirKeys.spec",
+  source: 'dirKeys.spec',
   entries: {
-    "spec.dir": {
-      description: "规格目录",
-      deps: ["workspaceRoot"],
-      params: ["slug"],
-      resolve: (deps, params) => `${deps.workspaceRoot}\\.forge\\specs\\${params.slug}`,
+    'spec.dir': {
+      description: '规格目录',
+      deps: ['workspaceRoot'],
+      params: ['slug'],
+      resolve: (deps, params) =>
+        `${deps.workspaceRoot}\\.forge\\specs\\${params.slug}`,
     },
-    "spec.dossier_dir": {
-      description: "任务卷宗目录",
-      deps: ["spec.dir"],
-      params: ["slug", "localId"],
-      resolve: (deps, params) => `${deps["spec.dir"]}\\issues\\${params.localId}`,
+    'spec.dossier_dir': {
+      description: '任务卷宗目录',
+      deps: ['spec.dir'],
+      params: ['slug', 'localId'],
+      resolve: (deps, params) =>
+        `${deps['spec.dir']}\\issues\\${params.localId}`,
     },
   },
-};
+}
 
 /** 全键 BugCard 替身（output.schema required 键全量在场——校验零违规的前置） */
 function fullCard(): Record<string, unknown> {
   return {
-    bugId: "b-1",
-    summary: "s",
-    bugDesc: "d",
-    triggerDesc: "t",
-    expected: "e",
-    actual: "a",
-    bugStatus: "open",
-    reporter: "reporter-1",
-    reportSessionId: "s-1",
-    createdAt: "2026-12-02T00:00:00.000Z",
-    updatedAt: "2026-12-02T00:00:00.000Z",
-  };
+    bugId: 'b-1',
+    summary: 's',
+    bugDesc: 'd',
+    triggerDesc: 't',
+    expected: 'e',
+    actual: 'a',
+    bugStatus: 'open',
+    reporter: 'reporter-1',
+    reportSessionId: 's-1',
+    createdAt: '2026-12-02T00:00:00.000Z',
+    updatedAt: '2026-12-02T00:00:00.000Z',
+  }
 }
 
 /** bug 服务替身（全 card 面 + 调用捕获——执行体收到的入参经捕获侧证无未知键） */
 function fakeBugService(seen: unknown[]): BugsServicePort {
-  const card = () => fullCard();
+  const card = () => fullCard()
   return {
     registerBug: async (args) => {
-      seen.push(args);
-      return { card: card(), errorTypeSuggestions: ["label-a"] };
+      seen.push(args)
+      return { card: card(), errorTypeSuggestions: ['label-a'] }
     },
     resolveBug: async (args) => {
-      seen.push(args);
-      return card();
+      seen.push(args)
+      return card()
     },
     updateBug: async (...rest: unknown[]) => {
-      seen.push(rest);
-      return card();
+      seen.push(rest)
+      return card()
     },
     getBug: async (args) => {
-      seen.push(args);
-      return { card: card() };
+      seen.push(args)
+      return { card: card() }
     },
     listBugs: async (args) => {
-      seen.push(args);
-      return [card()];
+      seen.push(args)
+      return [card()]
     },
-  } as unknown as BugsServicePort;
+  } as unknown as BugsServicePort
 }
 
 /** 最小 DomainDb 替身（cwd → projectId 解析腿①——getByKey 命中） */
@@ -90,95 +102,151 @@ function fakeDb(): DomainDb {
   return {
     repos: {
       projects: {
-        getByKey: (key: string) => (key === projectKeyOf("X:\\ws") ? { id: "p-1" } : undefined),
-        list: () => [{ id: "p-1" }],
+        getByKey: (key: string) =>
+          key === projectKeyOf('X:\\ws') ? { id: 'p-1' } : undefined,
+        list: () => [{ id: 'p-1' }],
       },
       workspaces: { getMain: () => undefined },
     },
-  } as unknown as DomainDb;
+  } as unknown as DomainDb
 }
 
 /** 捕获式注册 ctx（register + get 双子面——get 供 forge-paths 同名守卫现查） */
 function captureCtx(): { ctx: unknown; registered: ToolDefinition[] } {
-  const registered: ToolDefinition[] = [];
+  const registered: ToolDefinition[] = []
   const ctx = {
     tools: {
       register: (d: unknown) => {
-        registered.push(d as ToolDefinition);
-        return () => {};
+        registered.push(d as ToolDefinition)
+        return () => {}
       },
       get: () => undefined,
     },
-  };
-  return { ctx, registered };
+  }
+  return { ctx, registered }
 }
 
 /** 每员最小入参（前置校验必填键 + 执行点必填非空键；域级失败走 typed error 不落这里） */
 const MIN_ARGS: Record<string, Record<string, unknown>> = {
-  record_bug: { summary: "s", bug_desc: "d", trigger_desc: "t", expected: "e", actual: "a" },
-  resolve_bug: { bug_id: "b-1", outcome: "closed", close_kind: "not-a-bug", close_reason: "r" },
-  update_bug: { bug_id: "b-1", note: "n" },
-  get_bug: { bug_id: "b-1" },
+  record_bug: {
+    summary: 's',
+    bug_desc: 'd',
+    trigger_desc: 't',
+    expected: 'e',
+    actual: 'a',
+  },
+  resolve_bug: {
+    bug_id: 'b-1',
+    outcome: 'closed',
+    close_kind: 'not-a-bug',
+    close_reason: 'r',
+  },
+  update_bug: { bug_id: 'b-1', note: 'n' },
+  get_bug: { bug_id: 'b-1' },
   list_bugs: {},
   forge_dirs: {},
-  forge_resolve_path: { dest: "spec.dossier_dir", slug: "alpha", localId: "7" },
-};
+  forge_resolve_path: { dest: 'spec.dossier_dir', slug: 'alpha', localId: '7' },
+}
 
-describe("装配 7 员逐员可调用 + 返回值过各自 output.schema 官方校验（两处注册入口）", () => {
-  it("bug 五员（register.ts 入口）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规；服务收到的入参无未知键", async () => {
-    const seen: unknown[] = [];
-    const { ctx, registered } = captureCtx();
-    const handle = registerBugTools(ctx, { db: fakeDb(), bugs: () => fakeBugService(seen) }, () => {});
+describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方校验（两处注册入口）', () => {
+  it('bug 五员（register.ts 入口）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规；服务收到的入参无未知键', async () => {
+    const seen: unknown[] = []
+    const { ctx, registered } = captureCtx()
+    const handle = registerBugTools(
+      ctx,
+      { db: fakeDb(), bugs: () => fakeBugService(seen) },
+      () => {},
+    )
     try {
-      expect(registered.map((t) => t.name)).toEqual(["record_bug", "resolve_bug", "update_bug", "get_bug", "list_bugs"]);
+      expect(registered.map((t) => t.name)).toEqual([
+        'record_bug',
+        'resolve_bug',
+        'update_bug',
+        'get_bug',
+        'list_bugs',
+      ])
       for (const tool of registered) {
-        const value = await tool.execute({ ...MIN_ARGS[tool.name]!, [ROGUE]: true }, EXEC); // 不抛 = 含未知键的调用不被拒绝
-        const violations = validateJsonSchemaValue(tool.output.schema as never, value);
-        expect({ tool: tool.name, violations }).toEqual({ tool: tool.name, violations: [] });
+        const value = await tool.execute(
+          { ...MIN_ARGS[tool.name]!, [ROGUE]: true },
+          EXEC,
+        ) // 不抛 = 含未知键的调用不被拒绝
+        const violations = validateJsonSchemaValue(
+          tool.output.schema as never,
+          value,
+        )
+        expect({ tool: tool.name, violations }).toEqual({
+          tool: tool.name,
+          violations: [],
+        })
       }
       // 执行体收到的入参无未知键：服务缝捕获侧证（payload 序列化不含 rogue 键名）
-      expect(seen.length).toBeGreaterThan(0);
-      expect(JSON.stringify(seen)).not.toContain(ROGUE);
+      expect(seen.length).toBeGreaterThan(0)
+      expect(JSON.stringify(seen)).not.toContain(ROGUE)
     } finally {
-      handle.dispose();
+      handle.dispose()
     }
-  });
+  })
 
-  it("forge-paths 双员（forge-paths.ts 注册函数）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规", async () => {
-    const { ctx, registered } = captureCtx();
-    const face = { anchorsOf: async () => SOURCES, declarations: () => mergeDeclarations([SPEC_DECLARATION]) };
-    const handle = registerForgePathsTools(ctx, { face, resolveProjectId: async () => "p-1" }, () => {});
+  it('forge-paths 双员（forge-paths.ts 注册函数）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规', async () => {
+    const { ctx, registered } = captureCtx()
+    const face = {
+      anchorsOf: async () => SOURCES,
+      declarations: () => mergeDeclarations([SPEC_DECLARATION]),
+    }
+    const handle = registerForgePathsTools(
+      ctx,
+      { face, resolveProjectId: async () => 'p-1' },
+      () => {},
+    )
     try {
-      expect(registered.map((t) => t.name)).toEqual(["forge_dirs", "forge_resolve_path"]);
+      expect(registered.map((t) => t.name)).toEqual([
+        'forge_dirs',
+        'forge_resolve_path',
+      ])
       for (const tool of registered) {
-        const value = await tool.execute({ ...MIN_ARGS[tool.name]!, [ROGUE]: true }, EXEC); // 不抛 = 含未知键的调用不被拒绝
-        const violations = validateJsonSchemaValue(tool.output.schema as never, value);
-        expect({ tool: tool.name, violations }).toEqual({ tool: tool.name, violations: [] });
+        const value = await tool.execute(
+          { ...MIN_ARGS[tool.name]!, [ROGUE]: true },
+          EXEC,
+        ) // 不抛 = 含未知键的调用不被拒绝
+        const violations = validateJsonSchemaValue(
+          tool.output.schema as never,
+          value,
+        )
+        expect({ tool: tool.name, violations }).toEqual({
+          tool: tool.name,
+          violations: [],
+        })
       }
     } finally {
-      handle.dispose();
+      handle.dispose()
     }
-  });
-});
+  })
+})
 
-describe("withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单源包装——register.ts）", () => {
-  it("对象根剥未声明键后传内层；含未知键的调用不拒绝；非对象根原样透传", async () => {
-    const seen: unknown[] = [];
+describe('withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单源包装——register.ts）', () => {
+  it('对象根剥未声明键后传内层；含未知键的调用不拒绝；非对象根原样透传', async () => {
+    const seen: unknown[] = []
     const inner: ToolDefinition = {
-      name: "spy_tool",
-      description: "spy",
-      parameters: { type: "object", properties: { bug_id: { type: "string", description: "b" } }, required: ["bug_id"] },
+      name: 'spy_tool',
+      description: 'spy',
+      parameters: {
+        type: 'object',
+        properties: { bug_id: { type: 'string', description: 'b' } },
+        required: ['bug_id'],
+      },
       output: { schema: {}, render: () => [] },
       execute: async (args) => {
-        seen.push(args);
-        return {};
+        seen.push(args)
+        return {}
       },
-    };
-    const wrapped = withUnknownKeyDrop(inner);
-    await expect(wrapped.execute({ bug_id: "b-1", [ROGUE]: true }, {})).resolves.toEqual({});
-    expect(seen).toEqual([{ bug_id: "b-1" }]); // 执行体收到的入参不含 parameters 未声明的键
-    await wrapped.execute("nope", {});
-    await wrapped.execute(["x"], {});
-    expect(seen).toEqual([{ bug_id: "b-1" }, "nope", ["x"]]); // 非对象根透传——ToolArgsError 仍由工具层前置校验抛
-  });
-});
+    }
+    const wrapped = withUnknownKeyDrop(inner)
+    await expect(
+      wrapped.execute({ bug_id: 'b-1', [ROGUE]: true }, {}),
+    ).resolves.toEqual({})
+    expect(seen).toEqual([{ bug_id: 'b-1' }]) // 执行体收到的入参不含 parameters 未声明的键
+    await wrapped.execute('nope', {})
+    await wrapped.execute(['x'], {})
+    expect(seen).toEqual([{ bug_id: 'b-1' }, 'nope', ['x']]) // 非对象根透传——ToolArgsError 仍由工具层前置校验抛
+  })
+})

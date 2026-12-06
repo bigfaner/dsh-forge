@@ -52,14 +52,20 @@ describe('pin ㉑-1 判别联合 ↔ 运行期枚举全等（两层抽象）', (
       'loop-injection-fallback': 'loop-injection-fallback',
       'loop-injection-sanitize': 'loop-injection-sanitize',
     }
-    expectTypeOf<keyof typeof exhaustive>().toEqualTypeOf<ForgePluginEventType>()
-    expect(Object.keys(exhaustive).sort()).toEqual([...FORGE_PLUGIN_EVENT_TYPES].sort())
+    expectTypeOf<
+      keyof typeof exhaustive
+    >().toEqualTypeOf<ForgePluginEventType>()
+    expect(Object.keys(exhaustive).sort()).toEqual(
+      [...FORGE_PLUGIN_EVENT_TYPES].sort(),
+    )
   })
 
   it('信封 = 恒 { ts, sessionId, slug }（事件必从某会话发出——两层抽象的外层）', () => {
     expectTypeOf<ForgePluginEventEnvelope>().toHaveProperty('ts')
     expectTypeOf<ForgePluginEventEnvelope>().toHaveProperty('sessionId')
     expectTypeOf<ForgePluginEventEnvelope>().toHaveProperty('slug')
-    expectTypeOf<ForgePluginEvent['type']>().toEqualTypeOf<ForgePluginEventType>()
+    expectTypeOf<
+      ForgePluginEvent['type']
+    >().toEqualTypeOf<ForgePluginEventType>()
   })
 })

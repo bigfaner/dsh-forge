@@ -58,7 +58,11 @@
   object-position: center bottom;
   opacity: 0.88;
   pointer-events: none;
-  mask-image: linear-gradient(180deg, transparent 0%, black 26%); /* black 仅 alpha 参与 */
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    black 26%
+  ); /* black 仅 alpha 参与 */
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 26%);
 }
 

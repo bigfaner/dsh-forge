@@ -3,7 +3,11 @@
 // + 真 mem 库 projects/workspaces 仓储）+ fake 官方面（registry list()/setTitle 面 +
 // cordis on 缝总线，接口级 fake——集成层合法）。替身只落测试树。
 import { describe, expect, it, vi } from 'vitest'
-import { PROJECT_DB_PREFIX, openDomainDb, type DomainDb } from '../db/connection.js'
+import {
+  PROJECT_DB_PREFIX,
+  openDomainDb,
+  type DomainDb,
+} from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import {
   attachWorkspaceFollow,
@@ -32,7 +36,11 @@ function projectRow(patch: Partial<ProjectRow> = {}): ProjectRow {
   }
 }
 
-function workspaceRow(projectId: string, workspaceId: string, patch: Partial<WorkspaceRow> = {}): WorkspaceRow {
+function workspaceRow(
+  projectId: string,
+  workspaceId: string,
+  patch: Partial<WorkspaceRow> = {},
+): WorkspaceRow {
   seq += 1
   return {
     id: null,
@@ -57,7 +65,13 @@ function putEvent(workspaceId: string, title: string): DomainChangedEvent {
     table: 'workspaces',
     key: workspaceId,
     operation: 'put',
-    value: { path: 'Z:\\ws\\x', title, sessionIds: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+    value: {
+      path: 'Z:\\ws\\x',
+      title,
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
   }
 }
 
@@ -73,8 +87,11 @@ function officialFakes(entries: Map<string, string>) {
     },
     feed: (change: unknown): void => handler?.(change),
   }
-  const registry: FollowRegistryFace & { setTitle(workspaceId: string, title: string): void } = {
-    list: async () => [...entries].map(([workspaceId, title]) => ({ workspaceId, title })),
+  const registry: FollowRegistryFace & {
+    setTitle(workspaceId: string, title: string): void
+  } = {
+    list: async () =>
+      [...entries].map(([workspaceId, title]) => ({ workspaceId, title })),
     setTitle: (workspaceId, title) => {
       entries.set(workspaceId, title)
     },
@@ -92,10 +109,16 @@ interface Rig {
 }
 
 /** 集成组合根：真 mem 库 + fake 官方面 + 显式快照状态（订阅建立时点 prime）。 */
-async function rigOf(entries: Map<string, string>, projectTitle: string): Promise<Rig> {
+async function rigOf(
+  entries: Map<string, string>,
+  projectTitle: string,
+): Promise<Rig> {
   const db = mem()
   const project = projectRow({ title: projectTitle })
-  db.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-rn'))
+  db.repos.workspaces.insertProjectWithMain(
+    project,
+    workspaceRow(project.id, 'ws-rn'),
+  )
   const { bus, registry } = officialFakes(entries)
   const diag = vi.fn()
   const deps: WorkspaceFollowDeps = {
@@ -131,7 +154,9 @@ describe('官方改名双向同步（快照基线 + 回声双门）集成', () =
     const rig = await rigOf(new Map([['ws-rn', 'A']]), 'A')
     rig.feed(putEvent('ws-rn', 'A'))
     expect(rig.updateTitleCalls).toBe(0)
-    expect(rig.db.repos.projects.list({ includeArchived: true })[0]!.title).toBe('A')
+    expect(
+      rig.db.repos.projects.list({ includeArchived: true })[0]!.title,
+    ).toBe('A')
     expect(rig.diag).not.toHaveBeenCalled()
   })
 
@@ -141,12 +166,18 @@ describe('官方改名双向同步（快照基线 + 回声双门）集成', () =
     // forge 侧经既有单向链改 title B（alignWorkspaceTitle 同径——registry.setTitle 落 B，
     // projects.name 门 2 前已同步为 B；事件侧快照仍持陈旧基线 A）
     rig.registry.setTitle('ws-rn', 'B')
-    rig.deps.projects.updateTitle(rig.db.repos.projects.list({ includeArchived: true })[0]!.id, 'B', '2026-01-02T00:00:00.000Z')
+    rig.deps.projects.updateTitle(
+      rig.db.repos.projects.list({ includeArchived: true })[0]!.id,
+      'B',
+      '2026-01-02T00:00:00.000Z',
+    )
     rig.updateTitleCalls = 0
     // 官方 put 回声（title=B = projects.name）→ 双门第二门拦截，零回写
     rig.feed(putEvent('ws-rn', 'B'))
     expect(rig.updateTitleCalls).toBe(0)
-    expect(rig.db.repos.projects.list({ includeArchived: true })[0]!.title).toBe('B')
+    expect(
+      rig.db.repos.projects.list({ includeArchived: true })[0]!.title,
+    ).toBe('B')
     // 零回写诊断（回声不是善后动作）
     expect(rig.diag).not.toHaveBeenCalled()
     // 快照自愈为 B（陈旧基线被回声纠正——后续同值 put 不再过门 1）
@@ -158,7 +189,8 @@ describe('官方改名双向同步（快照基线 + 回声双门）集成', () =
   it('真实官方改名回写一次：title=C ≠快照 ≠name → 直写 SQL 恰一次 + 快照同步 C', async () => {
     const entries = new Map([['ws-rn', 'A']])
     const rig = await rigOf(entries, 'A')
-    const projectId = rig.db.repos.projects.list({ includeArchived: true })[0]!.id
+    const projectId = rig.db.repos.projects.list({ includeArchived: true })[0]!
+      .id
     // 真实官方改名：registry.setTitle（只改显示名不动目录）→ put 事件 title=C
     rig.registry.setTitle('ws-rn', 'C')
     rig.feed(putEvent('ws-rn', 'C'))

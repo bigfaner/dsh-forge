@@ -7,7 +7,9 @@
 
 /** unknown → 对象窄化（缺席/非对象 = undefined）。 */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 }
 
 /**
@@ -15,6 +17,8 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * 裸值透传不承担（调用方传错形状 = undefined——fail-soft 归调用方兜底语义）。
  */
 export function remoteValueOf(envelope: unknown): unknown {
-  const record = asRecord(envelope);
-  return record !== undefined && record["ok"] === true ? record["value"] : undefined;
+  const record = asRecord(envelope)
+  return record !== undefined && record['ok'] === true
+    ? record['value']
+    : undefined
 }

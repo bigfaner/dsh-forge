@@ -17,7 +17,10 @@ afterEach(() => {
 })
 
 /** 起夹具：<root>/ws/.forge 为 forge_dir——specs 主锚 / docs 兼容锚按需建目录 */
-function fixture(): ReturnType<typeof svc> & { forgeDir: string; wsDir: string } {
+function fixture(): ReturnType<typeof svc> & {
+  forgeDir: string
+  wsDir: string
+} {
   root ??= mkdtempSync(join(tmpdir(), 'dsh-spec-docs-'))
   const wsDir = join(root, 'ws')
   const forgeDir = join(wsDir, '.forge')
@@ -49,19 +52,33 @@ describe('双锚路径守卫', () => {
 
   it('旧树兼容锚命中：.forge/docs/ 下在产文档只读可读（roundtables 等归档面）', async () => {
     const f = fixture()
-    writeDoc(f.forgeDir, 'docs/proposals/legacy/proposal.md', '# 旧树提案\n\n正文。\n')
+    writeDoc(
+      f.forgeDir,
+      'docs/proposals/legacy/proposal.md',
+      '# 旧树提案\n\n正文。\n',
+    )
     writeDoc(f.forgeDir, 'docs/roundtables/x/minutes.md', '纪要正文\n')
-    const proposal = await f.read({ projectId: 'p-1', docRel: 'docs/proposals/legacy/proposal.md' })
+    const proposal = await f.read({
+      projectId: 'p-1',
+      docRel: 'docs/proposals/legacy/proposal.md',
+    })
     expect(proposal).toMatchObject({ dangling: false, title: '旧树提案' })
-    const minutes = await f.read({ projectId: 'p-1', docRel: 'docs/roundtables/x/minutes.md' })
+    const minutes = await f.read({
+      projectId: 'p-1',
+      docRel: 'docs/roundtables/x/minutes.md',
+    })
     expect(minutes).toMatchObject({ dangling: false, content: '纪要正文\n' })
-    expect(minutes.canonicalPath).toBe(resolve(f.forgeDir, 'docs/roundtables/x/minutes.md'))
+    expect(minutes.canonicalPath).toBe(
+      resolve(f.forgeDir, 'docs/roundtables/x/minutes.md'),
+    )
   })
 
   it('越界拒绝：锚外路径（forge_dir 顶层文件不落任一锚）→ ERR_DOC_PATH_INVALID', async () => {
     const f = fixture()
     writeFileSync(join(f.forgeDir, 'loose.md'), 'x', 'utf-8')
-    const err = await f.read({ projectId: 'p-1', docRel: 'loose.md' }).catch((e: unknown) => e)
+    const err = await f
+      .read({ projectId: 'p-1', docRel: 'loose.md' })
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DocPathInvalidError)
     expect((err as DocPathInvalidError).code).toBe('ERR_DOC_PATH_INVALID')
     expect((err as DocPathInvalidError).data.docRel).toBe('loose.md')
@@ -70,7 +87,9 @@ describe('双锚路径守卫', () => {
   it('越界拒绝：`..` 逃逸 forge_dir（data 带 docRel/forgeDir）', async () => {
     const f = fixture()
     writeFileSync(join(f.wsDir, 'outside.md'), '仓外文件', 'utf-8')
-    const err = await f.read({ projectId: 'p-1', docRel: '../outside.md' }).catch((e: unknown) => e)
+    const err = await f
+      .read({ projectId: 'p-1', docRel: '../outside.md' })
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DocPathInvalidError)
     expect((err as DocPathInvalidError).data.docRel).toBe('../outside.md')
     expect((err as DocPathInvalidError).data.forgeDir).toBe(f.forgeDir)
@@ -80,7 +99,9 @@ describe('双锚路径守卫', () => {
     const f = fixture()
     const abs = join(f.wsDir, 'outside.md')
     writeFileSync(abs, 'x', 'utf-8')
-    const err = await f.read({ projectId: 'p-1', docRel: abs }).catch((e: unknown) => e)
+    const err = await f
+      .read({ projectId: 'p-1', docRel: abs })
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DocPathInvalidError)
   })
 
@@ -90,9 +111,13 @@ describe('双锚路径守卫', () => {
     mkdirSync(sibling, { recursive: true })
     writeFileSync(join(sibling, 'evil.md'), 'x', 'utf-8')
     const rel = `../${join('.forge-x', 'evil.md').replaceAll('\\', '/')}`
-    const err = await f.read({ projectId: 'p-1', docRel: rel }).catch((e: unknown) => e)
+    const err = await f
+      .read({ projectId: 'p-1', docRel: rel })
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DocPathInvalidError)
-    const self = await f.read({ projectId: 'p-1', docRel: '.' }).catch((e: unknown) => e)
+    const self = await f
+      .read({ projectId: 'p-1', docRel: '.' })
+      .catch((e: unknown) => e)
     expect(self).toBeInstanceOf(DocPathInvalidError)
   })
 
@@ -107,7 +132,9 @@ describe('双锚路径守卫', () => {
   it('守卫先行：越界 docRel 即便文件在场也不读（先拒后读——零信息泄漏）', async () => {
     const f = fixture()
     writeFileSync(join(f.wsDir, 'secret.md'), '机密', 'utf-8')
-    await expect(f.read({ projectId: 'p-1', docRel: '../secret.md' })).rejects.toBeInstanceOf(DocPathInvalidError)
+    await expect(
+      f.read({ projectId: 'p-1', docRel: '../secret.md' }),
+    ).rejects.toBeInstanceOf(DocPathInvalidError)
   })
 })
 
@@ -115,7 +142,10 @@ describe('title 水化 + 摘要耦合解除（等价基准）', () => {
   it('无 H1 → title 缺省；summary 恒缺省（feature_documents 摘要耦合解除）', async () => {
     const f = fixture()
     writeDoc(f.forgeDir, 'specs/plain/spec.md', '只有正文。\n')
-    const doc = await f.read({ projectId: 'p-1', docRel: 'specs/plain/spec.md' })
+    const doc = await f.read({
+      projectId: 'p-1',
+      docRel: 'specs/plain/spec.md',
+    })
     expect(doc.title).toBeUndefined()
     expect(doc.summary).toBeUndefined()
   })
@@ -123,7 +153,10 @@ describe('title 水化 + 摘要耦合解除（等价基准）', () => {
   it('旧树命中同样零 summary 水化（注册面依赖退役——等价基准改写点）', async () => {
     const f = fixture()
     writeDoc(f.forgeDir, 'docs/proposals/p/proposal.md', '# 旧提案\n')
-    const doc = await f.read({ projectId: 'p-1', docRel: 'docs/proposals/p/proposal.md' })
+    const doc = await f.read({
+      projectId: 'p-1',
+      docRel: 'docs/proposals/p/proposal.md',
+    })
     expect(doc.summary).toBeUndefined()
   })
 })
@@ -133,14 +166,21 @@ describe('悬空态（spec_docs「db 行在、文件缺失」只读降级）', (
     const f = fixture()
     const rel = 'specs/gone/spec.md'
     const doc = await f.read({ projectId: 'p-1', docRel: rel })
-    expect(doc).toMatchObject({ dangling: true, content: '', canonicalPath: rel })
+    expect(doc).toMatchObject({
+      dangling: true,
+      content: '',
+      canonicalPath: rel,
+    })
     expect(doc.title).toBeUndefined()
     expect(doc.summary).toBeUndefined()
   })
 
   it('旧树悬空同语义：docs 锚内缺席路径同样只读降级', async () => {
     const f = fixture()
-    const doc = await f.read({ projectId: 'p-1', docRel: 'docs/roundtables/gone/minutes.md' })
+    const doc = await f.read({
+      projectId: 'p-1',
+      docRel: 'docs/roundtables/gone/minutes.md',
+    })
     expect(doc.dangling).toBe(true)
     expect(doc.canonicalPath).toBe('docs/roundtables/gone/minutes.md')
   })

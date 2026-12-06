@@ -9,12 +9,23 @@ import { ToolArgsError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 /** render 返回面（ContentBlock 联合收敛 text 块——同 browse.test 口径） */
 type TextBlock = { type: 'text'; text: string }
-import type { KnowledgeMergeOutcome, KnowledgeService } from '../../host/service/types.js'
+import type {
+  KnowledgeMergeOutcome,
+  KnowledgeService,
+} from '../../host/service/types.js'
 import { createSupersedeTool } from '../../host/tools/supersede.js'
 import { createProjectResolver } from '../../host/tools/session.js'
 
-function mergedOutcome(over: Record<string, unknown> = {}): KnowledgeMergeOutcome {
-  return { outcome: 'merged', winnerId: 'kb-w', loserId: 'kb-l', demotedFromConfirmed: false, ...over } as KnowledgeMergeOutcome
+function mergedOutcome(
+  over: Record<string, unknown> = {},
+): KnowledgeMergeOutcome {
+  return {
+    outcome: 'merged',
+    winnerId: 'kb-w',
+    loserId: 'kb-l',
+    demotedFromConfirmed: false,
+    ...over,
+  } as KnowledgeMergeOutcome
 }
 
 function stubService(outcome: KnowledgeMergeOutcome = mergedOutcome()) {
@@ -28,23 +39,40 @@ function stubService(outcome: KnowledgeMergeOutcome = mergedOutcome()) {
 
 const deps = (service: KnowledgeService) => ({
   knowledge: service,
-  resolveProjectId: createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }]),
+  resolveProjectId: createProjectResolver([
+    { wsPath: 'C:\\ws\\demo', projectId: 'p-1' },
+  ]),
 })
 
 /** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */
 const asExec = (e: unknown): ToolRunContext => e as ToolRunContext
-const exec = asExec({ agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } } })
+const exec = asExec({
+  agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } },
+})
 
-const validArgs = { winner_id: 'kb-w', loser_id: 'kb-l', reason: '同义异名', expected_loser_hash: 'a'.repeat(64) }
+const validArgs = {
+  winner_id: 'kb-w',
+  loser_id: 'kb-l',
+  reason: '同义异名',
+  expected_loser_hash: 'a'.repeat(64),
+}
 
 describe('描述面：tool 定义与参数 schema 契约锚', () => {
   const tool = createSupersedeTool(deps(stubService().service))
 
   it('tool 名 = knowledge_supersede；必填 = winner_id/loser_id', () => {
     expect(tool.name).toBe('knowledge_supersede')
-    const params = tool.parameters as unknown as { properties: Record<string, { type?: string }>; required?: string[] }
+    const params = tool.parameters as unknown as {
+      properties: Record<string, { type?: string }>
+      required?: string[]
+    }
     expect(params.required).toEqual(['winner_id', 'loser_id'])
-    expect(Object.keys(params.properties).sort()).toEqual(['expected_loser_hash', 'loser_id', 'reason', 'winner_id'])
+    expect(Object.keys(params.properties).sort()).toEqual([
+      'expected_loser_hash',
+      'loser_id',
+      'reason',
+      'winner_id',
+    ])
     expect(params.properties.winner_id?.type).toBe('string')
     expect(params.properties.expected_loser_hash?.type).toBe('string')
   })
@@ -65,11 +93,21 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
   it('非对象根 / winner_id 空白 / loser_id 非串 / 可选键类型不符均 ToolArgsError 拒，服务零调用', async () => {
     const { service, calls } = stubService()
     const tool = createSupersedeTool(deps(service))
-    await expect(tool.execute('x' as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ ...validArgs, winner_id: 3 } as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ ...validArgs, loser_id: 3 } as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ ...validArgs, reason: 7 } as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ ...validArgs, expected_loser_hash: 1 } as never, exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute('x' as never, exec)).rejects.toThrow(
+      ToolArgsError,
+    )
+    await expect(
+      tool.execute({ ...validArgs, winner_id: 3 } as never, exec),
+    ).rejects.toThrow(ToolArgsError)
+    await expect(
+      tool.execute({ ...validArgs, loser_id: 3 } as never, exec),
+    ).rejects.toThrow(ToolArgsError)
+    await expect(
+      tool.execute({ ...validArgs, reason: 7 } as never, exec),
+    ).rejects.toThrow(ToolArgsError)
+    await expect(
+      tool.execute({ ...validArgs, expected_loser_hash: 1 } as never, exec),
+    ).rejects.toThrow(ToolArgsError)
     expect(calls).toEqual([])
   })
 })
@@ -78,8 +116,12 @@ describe('执行点方言外约束：winner_id/loser_id 空白串拒绝（服务
   it('winner_id 纯空白 / loser_id 空串均拒', async () => {
     const { service, calls } = stubService()
     const tool = createSupersedeTool(deps(service))
-    await expect(tool.execute({ ...validArgs, winner_id: ' ' }, exec)).rejects.toThrow(/winner_id must be a non-empty string/)
-    await expect(tool.execute({ ...validArgs, loser_id: '' }, exec)).rejects.toThrow(/loser_id must be a non-empty string/)
+    await expect(
+      tool.execute({ ...validArgs, winner_id: ' ' }, exec),
+    ).rejects.toThrow(/winner_id must be a non-empty string/)
+    await expect(
+      tool.execute({ ...validArgs, loser_id: '' }, exec),
+    ).rejects.toThrow(/loser_id must be a non-empty string/)
     expect(calls).toEqual([])
   })
 })
@@ -106,22 +148,32 @@ describe('execute 错误路径：unbound session / projectId 未绑定（followu
   it('无 agent 会话上下文（cwd undefined）→ no session workspace，服务零调用', async () => {
     const { service, calls } = stubService()
     const tool = createSupersedeTool(deps(service))
-    await expect(tool.execute(validArgs, asExec({}))).rejects.toThrow(/no session workspace/)
+    await expect(tool.execute(validArgs, asExec({}))).rejects.toThrow(
+      /no session workspace/,
+    )
     expect(calls).toHaveLength(0)
   })
 
   it('有会话但 cwd 不在绑定表（projectId 未绑定）→ not bound，服务零调用', async () => {
     const { service, calls } = stubService()
     const tool = createSupersedeTool(deps(service))
-    const unboundExec = asExec({ agent: { session: { id: 'sess-2', header: { cwd: 'C:\\ws\\elsewhere' } } } })
-    await expect(tool.execute(validArgs, unboundExec)).rejects.toThrow(/C:\\ws\\elsewhere[\s\S]*not bound to a registered project/)
+    const unboundExec = asExec({
+      agent: {
+        session: { id: 'sess-2', header: { cwd: 'C:\\ws\\elsewhere' } },
+      },
+    })
+    await expect(tool.execute(validArgs, unboundExec)).rejects.toThrow(
+      /C:\\ws\\elsewhere[\s\S]*not bound to a registered project/,
+    )
     expect(calls).toHaveLength(0)
   })
 
   it('header.cwd 缺席回落顶层 cwd 同口径（sessionCwd 兼容位）', async () => {
     const { service, calls } = stubService()
     const tool = createSupersedeTool(deps(service))
-    const bareSession = asExec({ agent: { session: { id: 'sess-3', cwd: 'C:\\ws\\demo' } } })
+    const bareSession = asExec({
+      agent: { session: { id: 'sess-3', cwd: 'C:\\ws\\demo' } },
+    })
     const out = await tool.execute(validArgs, bareSession)
     expect(out).toEqual(mergedOutcome())
     expect(calls).toHaveLength(1)
@@ -132,11 +184,30 @@ describe('render：回执 → 模型可见文本（三分支）', () => {
   it('merged / aborted / cas-failed 各自呈现 outcome 与拒因', () => {
     const tool = createSupersedeTool(deps(stubService().service))
     const r = tool.output
-    const merged = r.render({} as never, mergedOutcome() as never) as TextBlock[]
+    const merged = r.render(
+      {} as never,
+      mergedOutcome() as never,
+    ) as TextBlock[]
     expect(merged[0]?.text).toContain('merged: kb-l -> kb-w')
-    const aborted = r.render({} as never, { outcome: 'aborted', loserId: 'kb-l', reason: 'hash-mismatch', detail: '失配' } as never) as TextBlock[]
+    const aborted = r.render(
+      {} as never,
+      {
+        outcome: 'aborted',
+        loserId: 'kb-l',
+        reason: 'hash-mismatch',
+        detail: '失配',
+      } as never,
+    ) as TextBlock[]
     expect(aborted[0]?.text).toContain('aborted (hash-mismatch): 失配')
-    const cas = r.render({} as never, { outcome: 'cas-failed', loserId: 'kb-l', reason: 'cross-project', detail: '跨项目' } as never) as TextBlock[]
+    const cas = r.render(
+      {} as never,
+      {
+        outcome: 'cas-failed',
+        loserId: 'kb-l',
+        reason: 'cross-project',
+        detail: '跨项目',
+      } as never,
+    ) as TextBlock[]
     expect(cas[0]?.text).toContain('cas-failed (cross-project): 跨项目')
   })
 })

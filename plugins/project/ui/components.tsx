@@ -6,7 +6,11 @@
 // 的 timeLabelZh/isoTimeLabelZh）——概览/提案子 tab 随 dock tab 族迁入的消费面。
 // 本件零样式持有——令牌与刻度归各域 CSS（className 注入）；壳全局样式表
 // （components.css 等）由壳侧装载，插件渲染 DOM 共享同一全局层。
-import { Tag, Tooltip, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Tag,
+  Tooltip,
+  relativeTime,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode } from 'react'
 
 export interface ErrorBarProps {
@@ -73,7 +77,12 @@ export interface SkeletonRowsProps {
 }
 
 /** 骨架行容器（装载在途占位——aria-hidden 装饰面，无可读内容） */
-export function SkeletonRows({ className, rowClassName, rows, anchor }: SkeletonRowsProps): ReactNode {
+export function SkeletonRows({
+  className,
+  rowClassName,
+  rows,
+  anchor,
+}: SkeletonRowsProps): ReactNode {
   return (
     <div className={className} {...{ [anchor]: '' }} aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
@@ -92,7 +101,8 @@ export interface StateChipProps {
 
 /** 状态徽章（官方 Tag 包装——中性 tone 承载） */
 export function StateChip({ status, className }: StateChipProps): ReactNode {
-  const cls = className === undefined ? 'dswf-state-chip' : `dswf-state-chip ${className}`
+  const cls =
+    className === undefined ? 'dswf-state-chip' : `dswf-state-chip ${className}`
   return (
     <Tag tone="neutral" className={cls}>
       {status}
@@ -112,13 +122,22 @@ export interface EmptyStateProps {
 }
 
 /** 统一空态（标题 + 可选描述 + 可选引导插槽；容器自居中占满） */
-export function EmptyState({ title, description, action, className }: EmptyStateProps): ReactNode {
+export function EmptyState({
+  title,
+  description,
+  action,
+  className,
+}: EmptyStateProps): ReactNode {
   const cls = className === undefined ? 'dswf-empty' : `dswf-empty ${className}`
   return (
     <div className={cls} data-dswf-empty="">
       <p className="dswf-empty-title">{title}</p>
-      {description !== undefined ? <p className="dswf-empty-description">{description}</p> : null}
-      {action !== undefined ? <div className="dswf-empty-action">{action}</div> : null}
+      {description !== undefined ? (
+        <p className="dswf-empty-description">{description}</p>
+      ) : null}
+      {action !== undefined ? (
+        <div className="dswf-empty-action">{action}</div>
+      ) : null}
     </div>
   )
 }
@@ -153,7 +172,11 @@ export interface ModeChipProps {
 }
 
 /** 模式溯源 chip（三态：远征蓝点 / 突击琥珀点 / 未标记中性不可点） */
-export function ModeChip({ mode, onOpenChangeMode, className }: ModeChipProps): ReactNode {
+export function ModeChip({
+  mode,
+  onOpenChangeMode,
+  className,
+}: ModeChipProps): ReactNode {
   const unmarked = mode === undefined
   const clickable = !unmarked && onOpenChangeMode !== undefined
   const cls = ['dswf-mode-chip', unmarked ? 'is-unset' : '', className ?? '']
@@ -179,7 +202,13 @@ export function ModeChip({ mode, onOpenChangeMode, className }: ModeChipProps): 
           disabled={!clickable}
           onClick={clickable ? onOpenChangeMode : undefined}
         >
-          {unmarked ? null : <span className="dswf-mode-chip-dot" data-mode={mode} aria-hidden="true" />}
+          {unmarked ? null : (
+            <span
+              className="dswf-mode-chip-dot"
+              data-mode={mode}
+              aria-hidden="true"
+            />
+          )}
           <span className="dswf-mode-chip-label">
             {unmarked ? MODE_CHIP_UNMARKED_LABEL : MODE_CHIP_LABELS[mode]}
           </span>

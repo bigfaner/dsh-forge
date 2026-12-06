@@ -21,13 +21,17 @@ export interface WorktreeRow {
 /** 来源标记（所配目录内 = 'dsh'；自定义路径/git 外建 = null 无标记） */
 export type WorktreeSource = 'dsh' | null
 
-const normalize = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+const normalize = (path: string): string =>
+  path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
 
 /**
  * 来源标记推断：路径落在所配 worktree 目录内 → 'dsh'（DSH 创建推断——git 无创建者
  * 元数据，按提案「关键裁决」以路径推断）；自定义路径 → null。
  */
-export function inferSource(path: string, worktreeDir: string | undefined): WorktreeSource {
+export function inferSource(
+  path: string,
+  worktreeDir: string | undefined,
+): WorktreeSource {
   if (!worktreeDir) return null
   return normalize(path).startsWith(`${normalize(worktreeDir)}/`) ? 'dsh' : null
 }
@@ -43,7 +47,11 @@ export function deriveWorktreeName(branch: string): string {
  * 未手动编辑过 worktree 名 → 跟随分支（默认值 = 分支名同名）；手动编辑过 → 脱离跟随、
  * 以用户值为准；但用户值清回与分支名同名（trim 口径）→ 恢复跟随判定。
  */
-export function isWorktreeNameFollowing(branch: string, worktreeName: string, touched: boolean): boolean {
+export function isWorktreeNameFollowing(
+  branch: string,
+  worktreeName: string,
+  touched: boolean,
+): boolean {
   return !touched || worktreeName.trim() === branch.trim()
 }
 
@@ -57,7 +65,9 @@ export function worktreeLabelSegments(
   worktreeName: string,
 ): { readonly branch: string; readonly worktreeName: string | null } {
   const name = branch ?? ''
-  const same = name !== '' && name.trim().toLowerCase() === worktreeName.trim().toLowerCase()
+  const same =
+    name !== '' &&
+    name.trim().toLowerCase() === worktreeName.trim().toLowerCase()
   return { branch: name, worktreeName: same ? null : worktreeName }
 }
 
@@ -97,10 +107,15 @@ export interface DeleteChecks {
 }
 
 /** 拦截项 id（命中任一 → 确认钮禁用即拦截） */
-export type DeleteBlocker = 'uncommitted-changes' | 'attached-sessions' | 'checks-unavailable'
+export type DeleteBlocker =
+  | 'uncommitted-changes'
+  | 'attached-sessions'
+  | 'checks-unavailable'
 
 /** 命中的拦截项（双清 = 空数组；A11：checks 缺席 = 保守拦截——破坏性操作 fail-closed） */
-export function deleteBlockers(checks: DeleteChecks | null): readonly DeleteBlocker[] {
+export function deleteBlockers(
+  checks: DeleteChecks | null,
+): readonly DeleteBlocker[] {
   if (checks === null) return ['checks-unavailable']
   const blockers: DeleteBlocker[] = []
   if (checks.dirtyCount > 0) blockers.push('uncommitted-changes')
@@ -140,9 +155,14 @@ export function joinWorktreePath(dir: string, name: string): string {
  * 目标分支 ≠ 主树当前检出分支 → 需要风险确认（worktree 业务上下文跨分支，主树上下文
  * 不随行）。trim + 大小写不敏感（refs 保守口径）；任一侧未知（null）= 保守判风险。
  */
-export function isCrossBranchRisk(targetBranch: string | null, currentBranch: string | null): boolean {
+export function isCrossBranchRisk(
+  targetBranch: string | null,
+  currentBranch: string | null,
+): boolean {
   if (targetBranch === null || currentBranch === null) return true
-  return targetBranch.trim().toLowerCase() !== currentBranch.trim().toLowerCase()
+  return (
+    targetBranch.trim().toLowerCase() !== currentBranch.trim().toLowerCase()
+  )
 }
 
 /**
@@ -177,7 +197,9 @@ export interface GroupedSlugCandidateSource {
  * slug → 全部 roadmap slug；组内保持各自来源返回序（milestone 按逐 roadmap detail
  * 返回序、roadmap 间按 roadmaps 返回序）；同 slug 先见者留（跨组去重）；空 slug 跳过。
  */
-export function collectGroupedSlugCandidates(source: GroupedSlugCandidateSource): readonly SlugCandidate[] {
+export function collectGroupedSlugCandidates(
+  source: GroupedSlugCandidateSource,
+): readonly SlugCandidate[] {
   const out: SlugCandidate[] = []
   const seen = new Set<string>()
   const push = (slug: string, group: SlugCandidateGroup): void => {
@@ -188,7 +210,8 @@ export function collectGroupedSlugCandidates(source: GroupedSlugCandidateSource)
   }
   for (const spec of source.specs) push(spec.slug, 'spec')
   for (const roadmap of source.roadmaps) {
-    for (const milestone of roadmap.milestones) push(milestone.title, 'milestone')
+    for (const milestone of roadmap.milestones)
+      push(milestone.title, 'milestone')
   }
   for (const roadmap of source.roadmaps) push(roadmap.slug, 'roadmap')
   return out
@@ -203,7 +226,8 @@ export function projectIdByWsPath(
   summaries: readonly { readonly id: string; readonly wsPath: string }[],
   projectRoot: string,
 ): string | undefined {
-  const normalize = (value: string): string => value.trim().replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+  const normalize = (value: string): string =>
+    value.trim().replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
   const needle = normalize(projectRoot)
   return summaries.find((row) => normalize(row.wsPath) === needle)?.id
 }
@@ -216,7 +240,10 @@ export function collectSlugCandidates(
     bySlug.set(candidate.slug, candidate)
   }
   const all = [...bySlug.values()]
-  return [...all.filter((candidate) => !candidate.done), ...all.filter((candidate) => candidate.done)]
+  return [
+    ...all.filter((candidate) => !candidate.done),
+    ...all.filter((candidate) => candidate.done),
+  ]
 }
 
 /** 输入过滤（大小写不敏感子串匹配；空查询 = 全量候选） */
@@ -226,7 +253,9 @@ export function filterSlugCandidates(
 ): readonly SlugCandidate[] {
   const needle = query.trim().toLowerCase()
   if (needle === '') return candidates
-  return candidates.filter((candidate) => candidate.slug.toLowerCase().includes(needle))
+  return candidates.filter((candidate) =>
+    candidate.slug.toLowerCase().includes(needle),
+  )
 }
 
 /** 同名冲突项（命中任一 → 表单告警 + 创建禁用，进 git 前拦截） */
@@ -245,10 +274,16 @@ export function createConflicts(
   const conflicts: CreateConflict[] = []
   const branchName = branch.trim().toLowerCase()
   const wtName = worktreeName.trim().toLowerCase()
-  if (branchName !== '' && existingBranches.some((name) => name.trim().toLowerCase() === branchName)) {
+  if (
+    branchName !== '' &&
+    existingBranches.some((name) => name.trim().toLowerCase() === branchName)
+  ) {
     conflicts.push('branch-exists')
   }
-  if (wtName !== '' && existingWorktreeNames.some((name) => name.trim().toLowerCase() === wtName)) {
+  if (
+    wtName !== '' &&
+    existingWorktreeNames.some((name) => name.trim().toLowerCase() === wtName)
+  ) {
     conflicts.push('worktree-exists')
   }
   return conflicts
@@ -272,8 +307,16 @@ export function sortBaseBranchOptions(
   const identities = [
     'main',
     'master',
-    ...(defaultBranch !== null && defaultBranch !== undefined && defaultBranch.trim() !== '' ? [key(defaultBranch)] : []),
-    ...(currentBranch !== null && currentBranch !== undefined && currentBranch.trim() !== '' ? [key(currentBranch)] : []),
+    ...(defaultBranch !== null &&
+    defaultBranch !== undefined &&
+    defaultBranch.trim() !== ''
+      ? [key(defaultBranch)]
+      : []),
+    ...(currentBranch !== null &&
+    currentBranch !== undefined &&
+    currentBranch.trim() !== ''
+      ? [key(currentBranch)]
+      : []),
   ]
   const rankOf = (name: string): number => {
     const index = identities.indexOf(key(name))
@@ -297,7 +340,9 @@ export function pendingAheadBehindPaths(
   cache: ReadonlyMap<string, unknown>,
 ): readonly string[] {
   if (!open) return []
-  return rows.filter((row) => row.present && row.branch !== null && !cache.has(row.path)).map((row) => row.path)
+  return rows
+    .filter((row) => row.present && row.branch !== null && !cache.has(row.path))
+    .map((row) => row.path)
 }
 
 // ───────────── 挂载面纯模型归位（apps/web hero-picker-model worktree 域段——1.15）─────────────
@@ -311,17 +356,26 @@ export function pendingAheadBehindPaths(
 export type RiskConfirmLatch = string | null
 
 /** 置位（确认回调消费——幂等；换确认目标覆盖） */
-export function riskLatchConfirm(prev: RiskConfirmLatch, path: string): RiskConfirmLatch {
+export function riskLatchConfirm(
+  prev: RiskConfirmLatch,
+  path: string,
+): RiskConfirmLatch {
   return path
 }
 
 /** 换目标重选清退（点选回调消费——同行重选保留闩锁：确认后点 chip 不重弹） */
-export function riskLatchReselect(prev: RiskConfirmLatch, path: string): RiskConfirmLatch {
+export function riskLatchReselect(
+  prev: RiskConfirmLatch,
+  path: string,
+): RiskConfirmLatch {
   return prev !== null && prev !== path ? null : prev
 }
 
 /** 弹框判定消费闩锁（闩锁只旁路弹框分支——选中态回填照常）：true = 需弹框 */
-export function riskDialogNeeded(path: string, latch: RiskConfirmLatch): boolean {
+export function riskDialogNeeded(
+  path: string,
+  latch: RiskConfirmLatch,
+): boolean {
   return latch !== path
 }
 
@@ -396,9 +450,13 @@ export function staleSelectionResetOf(
 ): StaleSelectionReset {
   if (selectedPath === undefined) return { stale: false }
   const row = rows.find((candidate) => candidate.path === selectedPath)
-  if (row !== undefined && row.present && row.branch !== null) return { stale: false }
+  if (row !== undefined && row.present && row.branch !== null)
+    return { stale: false }
   const main = rows.find((candidate) => candidate.isMain)
   // 行整段消失（清单无行）→ 树名取路径尾段（与 host worktreeNameOf 同判）
-  const name = row?.worktreeName ?? selectedPath.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ?? selectedPath
+  const name =
+    row?.worktreeName ??
+    selectedPath.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) ??
+    selectedPath
   return { stale: true, worktreeName: name, mainPath: main?.path }
 }

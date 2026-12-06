@@ -14,7 +14,11 @@
 // 路由纯派生（dispatchRouteOf——AC6 双路由分支测试锚）。
 // Hard Rule（v22 ㊳）：无单任务直接执行入口——本族组件零任务行/详情动作。
 import type { ReactNode } from 'react'
-import type { Mode, SessionTaskLinkCard, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  Mode,
+  SessionTaskLinkCard,
+  TaskStats,
+} from '@dsh-forge/lib-api/dto/forge'
 import { DISPATCH_COMMAND_PREFIX } from '../message-format.js'
 import { hasNonTerminalTask } from './terminal-state.js'
 import './task-tab.css'
@@ -29,7 +33,9 @@ export function dispatchCommandOf(containerSlug: string): string {
  * records 双源分型）中 source='link'（claim upsert 派发会话）末位 = 最新；零 link = undefined
  *（执行记录会话不是派发挂接——不可跳）。
  */
-export function latestDispatchSessionOf(sessions: readonly SessionTaskLinkCard[]): SessionTaskLinkCard | undefined {
+export function latestDispatchSessionOf(
+  sessions: readonly SessionTaskLinkCard[],
+): SessionTaskLinkCard | undefined {
   const links = sessions.filter((session) => session.source === 'link')
   return links[links.length - 1]
 }
@@ -37,7 +43,11 @@ export function latestDispatchSessionOf(sessions: readonly SessionTaskLinkCard[]
 /** 双路由派生输入（执行中判据与挂接目标 = 4.6 装配侧数据；容器两参 = 当前容器单源） */
 export interface DispatchRouteInput {
   /** 执行中任务（runningTaskOf 容器全集产出；缺席 = 无在场派发循环） */
-  readonly runningTask?: { readonly taskId: string; readonly slug: string; readonly localId: string }
+  readonly runningTask?: {
+    readonly taskId: string
+    readonly slug: string
+    readonly localId: string
+  }
   /** 执行中任务的最新派发挂接（latestDispatchSessionOf(taskDetail.sessions) 产出） */
   readonly latestDispatchSession?: { readonly sessionId: string }
   /** 容器对应模式（feature → expedition / 突击提案 → blitz） */
@@ -48,7 +58,11 @@ export interface DispatchRouteInput {
 
 /** 双路由（图 13）：jump = 按会话 id 打开既有派发会话（三不：不新建/不重发/不切模式）；new = 新开（容器对应模式）+ autosend 指令单行 */
 export type DispatchRoute =
-  | { readonly kind: 'jump'; readonly sessionId: string; readonly taskKey: string }
+  | {
+      readonly kind: 'jump'
+      readonly sessionId: string
+      readonly taskKey: string
+    }
   | { readonly kind: 'new'; readonly mode: Mode; readonly command: string }
 
 /**
@@ -57,14 +71,21 @@ export type DispatchRoute =
  * in_progress 等）→ new：无在场派发循环即无「不重发」约束可违——空跳无意义。
  */
 export function dispatchRouteOf(input: DispatchRouteInput): DispatchRoute {
-  if (input.runningTask !== undefined && input.latestDispatchSession !== undefined) {
+  if (
+    input.runningTask !== undefined &&
+    input.latestDispatchSession !== undefined
+  ) {
     return {
       kind: 'jump',
       sessionId: input.latestDispatchSession.sessionId,
       taskKey: `${input.runningTask.slug}/${input.runningTask.localId}`,
     }
   }
-  return { kind: 'new', mode: input.containerMode, command: dispatchCommandOf(input.containerSlug) }
+  return {
+    kind: 'new',
+    mode: input.containerMode,
+    command: dispatchCommandOf(input.containerSlug),
+  }
 }
 
 export interface DispatchButtonProps {
@@ -80,12 +101,17 @@ export interface DispatchButtonProps {
  * D37：控件自释零气泡——「派发」label 自明；置灰态 = 深灰实底自释（D30 机械化
  * 包裹的三态载注随裁决退役——全终态说明由 is-off 深灰实底自释，零死代码残留）。
  */
-export function DispatchButton({ stats, onDispatch }: DispatchButtonProps): ReactNode {
+export function DispatchButton({
+  stats,
+  onDispatch,
+}: DispatchButtonProps): ReactNode {
   const dispatchable = stats !== undefined && hasNonTerminalTask(stats)
   return (
     <button
       type="button"
-      className={dispatchable ? 'dswf-tt-dispatch is-on' : 'dswf-tt-dispatch is-off'}
+      className={
+        dispatchable ? 'dswf-tt-dispatch is-on' : 'dswf-tt-dispatch is-off'
+      }
       data-dswf-tt-dispatch={dispatchable ? 'on' : 'off'}
       disabled={!dispatchable}
       onClick={dispatchable ? onDispatch : undefined}

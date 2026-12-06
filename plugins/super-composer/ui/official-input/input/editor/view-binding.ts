@@ -3,7 +3,10 @@
 import type { MouseEvent, MutableRefObject, RefObject } from 'react'
 import type { LexicalEditor } from 'lexical'
 import { $getRoot } from 'lexical'
-import { focusWithoutRing, isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  focusWithoutRing,
+  isMobileDevice,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerKeyboard } from '../../contract/draft-editor.js'
 import type { BusyEnterBehavior } from '../../contract/composer-submission.js'
 import { resolveSubmitMode } from '../submission-policy.js'
@@ -21,12 +24,18 @@ const DRAFT_SUBMITTED_TAG = 'dsh-draft-submitted'
  * @param destination - stable, focusable non-text element that retains the composer's keyboard position.
  * @returns the update-listener cleanup.
  */
-export function installDraftKeyboardDismissal(editor: LexicalEditor, destination: RefObject<HTMLElement>): () => void {
+export function installDraftKeyboardDismissal(
+  editor: LexicalEditor,
+  destination: RefObject<HTMLElement>,
+): () => void {
   return editor.registerUpdateListener(({ editorState, tags }) => {
     if (!tags.has(DRAFT_SUBMITTED_TAG) || !isMobileDevice()) return
     const input = editor.getRootElement()
     if (input === null || input.ownerDocument.activeElement !== input) return
-    if (editorState.read(() => $getRoot().getTextContentSize() === 0) && destination.current !== null) {
+    if (
+      editorState.read(() => $getRoot().getTextContentSize() === 0) &&
+      destination.current !== null
+    ) {
       focusWithoutRing(destination.current, { preventScroll: true })
     }
   })
@@ -51,9 +60,12 @@ interface DraftViewGate {
  * Reveal the DOM selection within the draft's own scrollport.
  * @param scrollRef - the InputBar-owned scrollport reference.
  */
-export function revealDraftSelection(scrollRef: RefObject<HTMLDivElement>): void {
+export function revealDraftSelection(
+  scrollRef: RefObject<HTMLDivElement>,
+): void {
   const scrollEl = scrollRef.current
-  if (scrollEl === null || scrollEl.scrollHeight <= scrollEl.clientHeight) return
+  if (scrollEl === null || scrollEl.scrollHeight <= scrollEl.clientHeight)
+    return
   const selection = window.getSelection()
   if (selection === null || selection.rangeCount === 0) return
   const range = selection.getRangeAt(0)
@@ -76,11 +88,16 @@ export function revealDraftSelection(scrollRef: RefObject<HTMLDivElement>): void
  * @param editor - the Session-owned editor.
  * @param revealSelection - reveal the selection after Lexical restores it.
  */
-export function focusDraftEditor(editor: LexicalEditor, revealSelection: () => void): void {
+export function focusDraftEditor(
+  editor: LexicalEditor,
+  revealSelection: () => void,
+): void {
   // Lexical's focus() restores the editor selection but never calls the DOM
   // focus itself; preventScroll keeps the conversation scrollport still.
   editor.getRootElement()?.focus({ preventScroll: true })
-  editor.focus(() => { revealSelection() })
+  editor.focus(() => {
+    revealSelection()
+  })
 }
 
 /**
@@ -88,7 +105,9 @@ export function focusDraftEditor(editor: LexicalEditor, revealSelection: () => v
  * @param scrollRef - the InputBar-owned scrollport reference.
  * @returns the listener cleanup, or undefined when the element is absent.
  */
-export function installDraftWheel(scrollRef: RefObject<HTMLDivElement>): (() => void) | undefined {
+export function installDraftWheel(
+  scrollRef: RefObject<HTMLDivElement>,
+): (() => void) | undefined {
   const el = scrollRef.current
   if (el === null) return
   const onWheel = (e: WheelEvent): void => {
@@ -101,7 +120,9 @@ export function installDraftWheel(scrollRef: RefObject<HTMLDivElement>): (() => 
     host.scrollTop += e.deltaY
   }
   el.addEventListener('wheel', onWheel, { passive: false })
-  return () => { el.removeEventListener('wheel', onWheel) }
+  return () => {
+    el.removeEventListener('wheel', onWheel)
+  }
 }
 
 /**
@@ -117,8 +138,13 @@ export function installDraftFilePicker(
   fileInputRef: RefObject<HTMLInputElement>,
 ): () => void {
   return keyboard.bindFilePicker({
-    available: () => gate.current.canAcceptDrop && fileInputRef.current !== null && !fileInputRef.current.disabled,
-    open: () => { fileInputRef.current?.click() },
+    available: () =>
+      gate.current.canAcceptDrop &&
+      fileInputRef.current !== null &&
+      !fileInputRef.current.disabled,
+    open: () => {
+      fileInputRef.current?.click()
+    },
   })
 }
 
@@ -140,7 +166,9 @@ export function installDraftKeymap(
       if (gate.current.machineBusy || gate.current.locked) return false
       return keyboard.space()
     },
-    dismissPopup: () => { keyboard.dismissPopup() },
+    dismissPopup: () => {
+      keyboard.dismissPopup()
+    },
     canSubmit: () => !gate.current.locked && !gate.current.machineBusy,
     submit: (accelerated) => {
       const g = gate.current
@@ -155,14 +183,19 @@ export function installDraftKeymap(
         g.showToast(g.uploadsHeldText)
         return
       }
-      keyboard.submit(resolveSubmitMode(
-        g.busyEnter,
-        g.running,
-        accelerated ? 'accelerated' : 'enter',
-        g.steeringAvailable,
-      ), 'enter')
+      keyboard.submit(
+        resolveSubmitMode(
+          g.busyEnter,
+          g.running,
+          accelerated ? 'accelerated' : 'enter',
+          g.steeringAvailable,
+        ),
+        'enter',
+      )
     },
-    intakeFiles: (files, directories) => { gate.current.intakeFiles(files, directories) },
+    intakeFiles: (files, directories) => {
+      gate.current.intakeFiles(files, directories)
+    },
     pasteText: (text) => {
       if (gate.current.machineBusy || gate.current.locked) return
       keyboard.paste(text)
@@ -175,7 +208,10 @@ export function installDraftKeymap(
  * @param event - the toolbar button's mouse event.
  * @param editor - the borrowed editor, absent in the inert view.
  */
-export function keepDraftFocus(event: MouseEvent<HTMLButtonElement>, editor: LexicalEditor | null): void {
+export function keepDraftFocus(
+  event: MouseEvent<HTMLButtonElement>,
+  editor: LexicalEditor | null,
+): void {
   event.preventDefault()
   editor?.getRootElement()?.focus({ preventScroll: true })
 }

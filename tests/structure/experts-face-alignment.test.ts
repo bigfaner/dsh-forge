@@ -10,11 +10,15 @@
 //      lint:types / lint:test-types 门红）。
 // 机械断言（type-only 直引两包源码，零依赖边、零运行时装配——两包互不依赖，不加依赖边）。
 import type { ExpertsServiceFace } from '../../plugins/task-loop/host/faces.js'
-import type { ExpertEntry, ExpertsService } from '../../plugins/expert-squad/host/registry.js'
+import type {
+  ExpertEntry,
+  ExpertsService,
+} from '../../plugins/expert-squad/host/registry.js'
 import { describe, expect, it } from 'vitest'
 
 /** ① 实现面可赋给消费面（漂移即编译错）——表达式位 satisfies（type-alias RHS 位 oxc 不解析） */
-const expertsServiceSatisfiesFace = null as unknown as ExpertsService satisfies ExpertsServiceFace
+const expertsServiceSatisfiesFace =
+  null as unknown as ExpertsService satisfies ExpertsServiceFace
 export type ExpertsServiceSatisfiesFace = typeof expertsServiceSatisfiesFace
 
 /** face get 返回投影形状（消费面窄化面——由 lib/api ExpertProfile 契约派生：
@@ -22,7 +26,8 @@ export type ExpertsServiceSatisfiesFace = typeof expertsServiceSatisfiesFace
 export type FaceProjection = ReturnType<ExpertsServiceFace['get']>
 
 /** ② face 投影键都在实现面条目上在场（漂移即编译错） */
-export type FaceProjectionKeysOnEntry = keyof FaceProjection extends keyof ExpertEntry ? true : false
+export type FaceProjectionKeysOnEntry =
+  keyof FaceProjection extends keyof ExpertEntry ? true : false
 
 /** face 投影键面机械枚举（字面量受 satisfies 约束——face 删键即编译错；内容由 it 断言给红面。
  *  改后 get 返回面经 lib/api ExpertProfile 派生，键集仍为七员：name/title/personaMd/tools/

@@ -6,9 +6,18 @@
 // 埋点归一单面：所有诊断埋点 = 一次 cordis `ctx.emit`（复用优先纪律：不自造事件总线）；
 // emit 侧零对 appender 的静态依赖——appender 为 `diag/log` 事件域的唯一订阅者。
 // cordis Events 接口的类型化扩充（declare module）留在 host 侧（唯一 augmentation 点）。
-import { DIAG_EVENT, type DiagEventPayload, type DiagLevel } from '@dsh-forge/lib-api/diag'
+import {
+  DIAG_EVENT,
+  type DiagEventPayload,
+  type DiagLevel,
+} from '@dsh-forge/lib-api/diag'
 
-export { DIAG_EVENT, type DiagLevel, type DiagProcess, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
+export {
+  DIAG_EVENT,
+  type DiagLevel,
+  type DiagProcess,
+  type DiagEventPayload,
+} from '@dsh-forge/lib-api/diag'
 
 /** 结构化 emit 最小面（cordis Context.emit 的结构子集——消费方免 cordis 编译期依赖） */
 export interface DiagEmitFace {
@@ -30,7 +39,9 @@ function emitConsoleLine(line: string, level: DiagLevel): void {
 }
 
 /** console 兜底行格式（装配期诊断缝注释文案单源——前缀事件类别，后接原消息） */
-function diagConsoleLine(payload: Pick<DiagEventPayload, 'event' | 'message'>): string {
+function diagConsoleLine(
+  payload: Pick<DiagEventPayload, 'event' | 'message'>,
+): string {
   return `[${payload.event}] ${payload.message}`
 }
 
@@ -38,7 +49,9 @@ function diagConsoleLine(payload: Pick<DiagEventPayload, 'event' | 'message'>): 
  * console 兜底（payload 形态——core telemetry 原入口）：按级分流，取代旧「缝缺席 =
  * 零 emit」语义——诊断不静默吞掉。
  */
-export function diagConsoleFallback(payload: Omit<DiagEventPayload, 'process'>): void {
+export function diagConsoleFallback(
+  payload: Omit<DiagEventPayload, 'process'>,
+): void {
   emitConsoleLine(diagConsoleLine(payload), payload.level)
 }
 
@@ -46,7 +59,10 @@ export function diagConsoleFallback(payload: Omit<DiagEventPayload, 'process'>):
  * console 兜底（行形态——git-worktree diag-fallback 原入口）：站点自拼行的同分流出口，
  * 默认 warn 级。禁新增直落 console 诊断站点——一律经本包兜底面。
  */
-export function consoleDiagFallback(line: string, level: DiagLevel = 'warn'): void {
+export function consoleDiagFallback(
+  line: string,
+  level: DiagLevel = 'warn',
+): void {
   emitConsoleLine(line, level)
 }
 

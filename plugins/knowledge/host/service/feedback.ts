@@ -10,8 +10,17 @@
 // · 全动作 diag（含撤销；note 原文不入 diag——只记 notePresent）。
 import type Database from '@dsh-forge/lib-db'
 import { withImmediateTransaction } from '../storage/concurrency.js'
-import { KNOWLEDGE_FEEDBACK_EVENT, emitStorageDiag, storageDiag, type DiagEmitter } from '../storage/diag.js'
-import type { RecallFeedbackOutcome, RecallFeedbackRequest, RecallFeedbackResult } from './types.js'
+import {
+  KNOWLEDGE_FEEDBACK_EVENT,
+  emitStorageDiag,
+  storageDiag,
+  type DiagEmitter,
+} from '../storage/diag.js'
+import type {
+  RecallFeedbackOutcome,
+  RecallFeedbackRequest,
+  RecallFeedbackResult,
+} from './types.js'
 
 /** 反馈网关依赖（service 工厂注入） */
 export interface RecallFeedbackDeps {
@@ -44,7 +53,9 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
   const selectEntryStatus = db.prepare<[number], { status: string }>(
     `SELECT status FROM knowledge_entries WHERE rowid = ?`,
   )
-  const updateFeedback = db.prepare<[number, string | null, string | null, number]>(
+  const updateFeedback = db.prepare<
+    [number, string | null, string | null, number]
+  >(
     `UPDATE knowledge_recall_logs SET feedback = ?, feedback_note = ?, feedback_at = ? WHERE id = ?`,
   )
 
@@ -53,21 +64,39 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
     return selectEntryStatus.get(row.entry_id)?.status === 'confirmed'
   }
 
-  function noteOf(q: { feedback: 1 | -1 | 0; note?: string }): { ok: true; note: string | null } | { ok: false } {
+  function noteOf(q: {
+    feedback: 1 | -1 | 0
+    note?: string
+  }): { ok: true; note: string | null } | { ok: false } {
     const note = typeof q.note === 'string' ? q.note : ''
-    if (q.feedback === -1) return note.trim() === '' ? { ok: false } : { ok: true, note }
+    if (q.feedback === -1)
+      return note.trim() === '' ? { ok: false } : { ok: true, note }
     // 👍/撤销：note 必须缺席或空（应用层保证 feedback=0 双 NULL / 👍 零 note）
     return note.trim() === '' ? { ok: true, note: null } : { ok: false }
   }
 
   /** 单行应用（校验 + UPDATE；在调用方事务内或独立短事务——row 径独立事务） */
-  function applyRow(rowId: number, feedback: 1 | -1 | 0, note?: string): RecallFeedbackResult {
+  function applyRow(
+    rowId: number,
+    feedback: 1 | -1 | 0,
+    note?: string,
+  ): RecallFeedbackResult {
     const row = selectRow.get(rowId)
     if (row === undefined) {
-      return { rowId, outcome: 'failure', code: 'not-found', message: `recall 行未命中：${rowId}` }
+      return {
+        rowId,
+        outcome: 'failure',
+        code: 'not-found',
+        message: `recall 行未命中：${rowId}`,
+      }
     }
     if (!confirmedOf(row)) {
-      return { rowId, outcome: 'failure', code: 'unconfirmed', message: `反馈入口仅 confirmed（行 ${rowId} 非 confirmed 条目）` }
+      return {
+        rowId,
+        outcome: 'failure',
+        code: 'unconfirmed',
+        message: `反馈入口仅 confirmed（行 ${rowId} 非 confirmed 条目）`,
+      }
     }
     const n = noteOf({ feedback, note })
     if (!n.ok) {
@@ -75,7 +104,10 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
         rowId,
         outcome: 'failure',
         code: 'note-required',
-        message: feedback === -1 ? '负反馈必附说明（说明为空 = note-required）' : 'feedback ∈ {1,0} 时 note 必须缺席或空',
+        message:
+          feedback === -1
+            ? '负反馈必附说明（说明为空 = note-required）'
+            : 'feedback ∈ {1,0} 时 note 必须缺席或空',
       }
     }
     // feedback=0（撤销）→ 置回未反馈态：feedback 0 + note/at 双 NULL；±1 → 落当前时点
@@ -89,14 +121,32 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
    * notePresent 计数）。
    */
   function apply(q: RecallFeedbackRequest): RecallFeedbackOutcome {
-    if (typeof q !== 'object' || q === null || typeof (q as { projectId?: unknown }).projectId !== 'string') {
-      return { outcome: 'rejected-request', code: 'invalid-request', message: 'projectId 缺失或类型不符' }
+    if (
+      typeof q !== 'object' ||
+      q === null ||
+      typeof (q as { projectId?: unknown }).projectId !== 'string'
+    ) {
+      return {
+        outcome: 'rejected-request',
+        code: 'invalid-request',
+        message: 'projectId 缺失或类型不符',
+      }
     }
     if (q.action === 'row') {
-      if (!isValidFeedback(q.feedback) || typeof q.rowId !== 'number' || !Number.isInteger(q.rowId)) {
-        return { outcome: 'rejected-request', code: 'invalid-request', message: 'row 径要求 rowId 整数 + feedback 三值 {1,-1,0}' }
+      if (
+        !isValidFeedback(q.feedback) ||
+        typeof q.rowId !== 'number' ||
+        !Number.isInteger(q.rowId)
+      ) {
+        return {
+          outcome: 'rejected-request',
+          code: 'invalid-request',
+          message: 'row 径要求 rowId 整数 + feedback 三值 {1,-1,0}',
+        }
       }
-      const result = withImmediateTransaction(db, () => applyRow(q.rowId, q.feedback, q.note))
+      const result = withImmediateTransaction(db, () =>
+        applyRow(q.rowId, q.feedback, q.note),
+      )
       emitStorageDiag(
         emit,
         storageDiag(
@@ -110,35 +160,70 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
     }
     if (q.action === 'batch') {
       // 事件级 👍 不存在（S2 封闭联合——正反馈无批动作语义）
-      if ((q.feedback !== -1 && q.feedback !== 0) || typeof q.callId !== 'string' || q.callId === '') {
-        return { outcome: 'rejected-request', code: 'invalid-request', message: 'batch 径要求 callId 非空 + feedback ∈ {-1,0}（事件级 👍 不存在）' }
+      if (
+        (q.feedback !== -1 && q.feedback !== 0) ||
+        typeof q.callId !== 'string' ||
+        q.callId === ''
+      ) {
+        return {
+          outcome: 'rejected-request',
+          code: 'invalid-request',
+          message:
+            'batch 径要求 callId 非空 + feedback ∈ {-1,0}（事件级 👍 不存在）',
+        }
       }
       const rows = selectCallRows.all(q.projectId, q.callId)
       const notePresent = typeof q.note === 'string' && q.note.trim() !== ''
       if (q.feedback === -1 && !notePresent) {
-        emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_FEEDBACK_EVENT, `召回反馈批更拒收：note-required（call ${q.callId}）`, { projectId: q.projectId }))
+        emitStorageDiag(
+          emit,
+          storageDiag(
+            'warn',
+            KNOWLEDGE_FEEDBACK_EVENT,
+            `召回反馈批更拒收：note-required（call ${q.callId}）`,
+            { projectId: q.projectId },
+          ),
+        )
         return {
-          results: rows.map((r): RecallFeedbackResult => ({ rowId: r.id, outcome: 'failure', code: 'note-required', message: '负反馈必附说明' })),
+          results: rows.map(
+            (r): RecallFeedbackResult => ({
+              rowId: r.id,
+              outcome: 'failure',
+              code: 'note-required',
+              message: '负反馈必附说明',
+            }),
+          ),
         }
       }
       const note = notePresent ? (q.note as string) : undefined
       const results = withImmediateTransaction(db, () =>
         rows.map((r): RecallFeedbackResult => {
           // 批 👎：已显式 👍 的行不被覆盖；批撤销：只清批内已 👎 行（行级 👍 不受牵连）
-          if (q.feedback === -1 && r.feedback === 1) return { rowId: r.id, outcome: 'success' }
-          if (q.feedback === 0 && r.feedback !== -1) return { rowId: r.id, outcome: 'success' }
+          if (q.feedback === -1 && r.feedback === 1)
+            return { rowId: r.id, outcome: 'success' }
+          if (q.feedback === 0 && r.feedback !== -1)
+            return { rowId: r.id, outcome: 'success' }
           return applyRow(r.id, q.feedback, note)
         }),
       )
       emitStorageDiag(
         emit,
-        storageDiag('info', KNOWLEDGE_FEEDBACK_EVENT, `召回反馈（事件级批）：call ${q.callId} → ${q.feedback}（${rows.length} 行${notePresent ? '，notePresent' : ''}）`, {
-          projectId: q.projectId,
-        }),
+        storageDiag(
+          'info',
+          KNOWLEDGE_FEEDBACK_EVENT,
+          `召回反馈（事件级批）：call ${q.callId} → ${q.feedback}（${rows.length} 行${notePresent ? '，notePresent' : ''}）`,
+          {
+            projectId: q.projectId,
+          },
+        ),
       )
       return { results }
     }
-    return { outcome: 'rejected-request', code: 'invalid-request', message: 'action 非法（row | batch）' }
+    return {
+      outcome: 'rejected-request',
+      code: 'invalid-request',
+      message: 'action 非法（row | batch）',
+    }
   }
 
   return { apply }

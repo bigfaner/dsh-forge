@@ -7,7 +7,13 @@
 // 三签不动（Hard Rule）：本目录零左栏/中区/conversation.view 改动——纯右栏 tab 体。
 // 排序/过滤为视图本地态（任务子 tab 三视图 = renderTasksTab 槽——3.6 注入；缺省呈现
 // chips 过滤接口）；文档行点击经 props 回调上抛（dock 开 tab——4.1 接线）。
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus, TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
@@ -140,7 +146,10 @@ export function OverviewFrame({
   const searchActive = searchQueryOf(filter.search) !== undefined
   // @ 锚文档根（数据驱动）：head 在场 = 项目行（workspaceDir/forgeDir）推导；缺席 = 不注入
   //（四通道消费方回退 `docs` 缺省锚——首装在途不误锚）
-  const docsRoot = head === undefined ? undefined : docsRootOf(head.workspaceDir, head.forgeDir)
+  const docsRoot =
+    head === undefined
+      ? undefined
+      : docsRootOf(head.workspaceDir, head.forgeDir)
   const tasksCtx: OverviewTasksContext = {
     projectId,
     search: filter.search,
@@ -161,7 +170,12 @@ export function OverviewFrame({
       renderTasksTab !== undefined ? (
         renderTasksTab(tasksCtx)
       ) : (
-        <StatusChips counts={head?.stats.byStatus ?? emptyCounts()} active={filter.activeStatuses} onToggle={onToggleStatus} onClear={onClearStatuses} />
+        <StatusChips
+          counts={head?.stats.byStatus ?? emptyCounts()}
+          active={filter.activeStatuses}
+          onToggle={onToggleStatus}
+          onClear={onClearStatuses}
+        />
       )
   } else if (filter.subtab === 'spec') {
     // spec 子 tab 本体（G3——chips 行 + 列表行 + 展开元数据）：自装载数据路
@@ -178,10 +192,24 @@ export function OverviewFrame({
       />
     )
   } else if (list === undefined && phase !== 'error') {
-    content = <SkeletonRows className="dswf-ov-skeleton" rowClassName="dswf-ov-skeleton-row" rows={6} anchor="data-dswf-ov-skeleton" />
+    content = (
+      <SkeletonRows
+        className="dswf-ov-skeleton"
+        rowClassName="dswf-ov-skeleton-row"
+        rows={6}
+        anchor="data-dswf-ov-skeleton"
+      />
+    )
   } else if (list === undefined) {
     content = (
-      <ErrorBar className="dswf-ov-error" message={`概览装载失败：${error?.message ?? ''}`} retryClassName="dswf-ov-retry" onRetry={onRetry} anchor="data-dswf-ov-error" retryAnchor="data-dswf-ov-retry" />
+      <ErrorBar
+        className="dswf-ov-error"
+        message={`概览装载失败：${error?.message ?? ''}`}
+        retryClassName="dswf-ov-retry"
+        onRetry={onRetry}
+        anchor="data-dswf-ov-error"
+        retryAnchor="data-dswf-ov-retry"
+      />
     )
   } else if (filter.subtab === 'bugs' && list.kind === 'bugs') {
     content = (
@@ -195,7 +223,9 @@ export function OverviewFrame({
           onClearStatuses={onClearBugStatuses}
           {...(onOpenBug !== undefined ? { onOpenBug } : {})}
           {...(onAddBugToSession !== undefined ? { onAddBugToSession } : {})}
-          emptyTitle={searchActive ? `无匹配「${filter.search.trim()}」的 Bug` : undefined}
+          emptyTitle={
+            searchActive ? `无匹配「${filter.search.trim()}」的 Bug` : undefined
+          }
         />
       </>
     )
@@ -204,7 +234,11 @@ export function OverviewFrame({
   return (
     <div className="dswf-ov-wrap" data-dswf-ov-wrap="">
       {/* 项目标识 data 锚（spec project-officialization-closing §2.2——e2e 断言锚定到哪个项目） */}
-      <div className="dswf-ov-panel" data-dswf-ov-panel="" data-dswf-ov-project={projectId}>
+      <div
+        className="dswf-ov-panel"
+        data-dswf-ov-panel=""
+        data-dswf-ov-project={projectId}
+      >
         {error !== undefined && error.uiState === 'banner' ? (
           <ErrorBar
             className="dswf-ov-banner"
@@ -231,7 +265,11 @@ export function OverviewFrame({
           sort={filter.sort}
           onSortToggle={onSortToggle}
         />
-        <div className="dswf-ov-content" data-dswf-ov-content="" aria-busy={busy}>
+        <div
+          className="dswf-ov-content"
+          data-dswf-ov-content=""
+          aria-busy={busy}
+        >
           {content}
         </div>
       </div>
@@ -240,7 +278,10 @@ export function OverviewFrame({
 }
 
 /** 列路错误条（非横幅错误且旧行在场——失败可重试，内容保持） */
-function listErrorBar(error: OverviewErrorInfo | undefined, onRetry: () => void): ReactNode {
+function listErrorBar(
+  error: OverviewErrorInfo | undefined,
+  onRetry: () => void,
+): ReactNode {
   if (error === undefined || error.uiState === 'banner') return null
   return (
     <ErrorBar
@@ -270,8 +311,12 @@ function emptyCounts(): Record<TaskStatus, number> {
 
 /** Bug 弹框开合投影（纯函数）：选中 bugId 在 bugs 列表命中 → 卡片；无选中/列表缺席/
  *  非 bugs 列表/未命中 → undefined（onClose 复位 = 无选中不渲染）。 */
-export function openBugCardOf(list: OverviewListData | undefined, openBugId: string | null): BugCard | undefined {
-  if (openBugId === null || list === undefined || list.kind !== 'bugs') return undefined
+export function openBugCardOf(
+  list: OverviewListData | undefined,
+  openBugId: string | null,
+): BugCard | undefined {
+  if (openBugId === null || list === undefined || list.kind !== 'bugs')
+    return undefined
   return list.bugs.find((bug) => bug.bugId === openBugId)
 }
 
@@ -289,11 +334,21 @@ export interface OverviewBugDialogMountProps {
   readonly makeClient?: RpcClientFactory
 }
 
-export function OverviewBugDialogMount({ list, openBugId, onClose, onOpenSession, sessionTitleOf, projectId, makeClient }: OverviewBugDialogMountProps): ReactNode {
+export function OverviewBugDialogMount({
+  list,
+  openBugId,
+  onClose,
+  onOpenSession,
+  sessionTitleOf,
+  projectId,
+  makeClient,
+}: OverviewBugDialogMountProps): ReactNode {
   const bug = openBugCardOf(list, openBugId)
   if (bug === undefined) return null
   // 链注入（bug-recurrence-chain——bugs 行集链投影递达弹框；孤条 = chain 缺席零链区）
-  const { chains, memberRootOf } = bugChainGroups(list !== undefined && list.kind === 'bugs' ? list.bugs : [])
+  const { chains, memberRootOf } = bugChainGroups(
+    list !== undefined && list.kind === 'bugs' ? list.bugs : [],
+  )
   const rootBugId = memberRootOf.get(bug.bugId)
   const chain = rootBugId !== undefined ? chains.get(rootBugId) : undefined
   return (
@@ -351,7 +406,9 @@ export function OverviewTab({
   // 初始态（4.2）：挂载即带任务聚焦（pill 点击 → dock 首开概览 tab）= 任务子 tab 起步；
   // 否则缺省子 tab = Spec（initialOverviewFilter 单源）
   const [filter, setFilter] = useState<OverviewFilterState>(() =>
-    focusTasksNonce === undefined ? initialOverviewFilter() : switchSubtab(initialOverviewFilter(), 'tasks'),
+    focusTasksNonce === undefined
+      ? initialOverviewFilter()
+      : switchSubtab(initialOverviewFilter(), 'tasks'),
   )
   const [nonce, setNonce] = useState(0)
   // Bug 弹框开合态（fix-bug 收尾）：行点击选中即开，onClose 复位（无选中 = 不渲染）
@@ -363,8 +420,19 @@ export function OverviewTab({
     setOpenBugId(null)
   }, [])
   // Bug chips 白名单参（受控集合引用稳定——仅 toggle 时换参；列表键含投影键 → 服务端重拉）
-  const bugStatusParam = useMemo(() => bugStatusFilterParam(filter.activeBugStatuses), [filter.activeBugStatuses])
-  const load = useOverviewLoad(projectId, filter.subtab, filter.search, filter.sort, nonce, makeClient, bugStatusParam)
+  const bugStatusParam = useMemo(
+    () => bugStatusFilterParam(filter.activeBugStatuses),
+    [filter.activeBugStatuses],
+  )
+  const load = useOverviewLoad(
+    projectId,
+    filter.subtab,
+    filter.search,
+    filter.sort,
+    nonce,
+    makeClient,
+    bugStatusParam,
+  )
   // 基本信息区五行目录事实（独立路 forgeDirs Typert——失败 fail-soft 全「—」，不阻断头路）
   const dirRows = useDirFactRows(projectId)
 

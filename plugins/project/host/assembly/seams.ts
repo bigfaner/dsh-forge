@@ -10,7 +10,13 @@
 // 消费面统一 injectProjectSeam（ctx.inject 路径）：注入缺席/劣形三形态（注册值非函数 /
 //   实例化抛错 / 首调抛错）fail-soft 退兜底——劣形清单程序化可识别（code-design §6 S1）。
 import type { DiagLevel } from '@dsh-forge/lib-diag'
-import type { BugsServicePort, DirFactsPort, ProjectResolutionPort, ProjectsServicePort, WorktreeServicePort } from '@dsh-forge/lib-api/ports'
+import type {
+  BugsServicePort,
+  DirFactsPort,
+  ProjectResolutionPort,
+  ProjectsServicePort,
+  WorktreeServicePort,
+} from '@dsh-forge/lib-api/ports'
 import type { WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
 import { createDefaultExtensionPoints } from '../worktrees/extension-points.js'
 import { WORKTREE_DIR_RELATIVE } from '../worktrees/service.js'
@@ -24,7 +30,8 @@ export const PROJECT_SEAM_KEYS = {
   dirFacts: 'forge.dirFacts',
 } as const
 
-export type ProjectSeamKey = (typeof PROJECT_SEAM_KEYS)[keyof typeof PROJECT_SEAM_KEYS]
+export type ProjectSeamKey =
+  (typeof PROJECT_SEAM_KEYS)[keyof typeof PROJECT_SEAM_KEYS]
 
 /** 缝契约 → 端口类型映射（injectProjectSeam 泛型锚） */
 export interface ProjectSeamPorts {
@@ -58,14 +65,18 @@ export type OverrideProvider<T> = T
 export interface ProjectSeamDeps {
   readonly projects?: ResidentFactory<ProjectsServicePort> | undefined
   readonly worktrees?: ResidentFactory<WorktreeServicePort> | undefined
-  readonly projectResolution?: ResidentFactory<ProjectResolutionPort> | undefined
+  readonly projectResolution?:
+    | ResidentFactory<ProjectResolutionPort>
+    | undefined
   readonly bugs?: ResidentFactory<BugsServicePort> | undefined
   readonly dirFacts?: ResidentFactory<DirFactsPort> | undefined
   /** 覆写位（宿主注入——形状劣形 = 整缝退常驻/兜底） */
   readonly overrides?: {
     readonly projects?: OverrideProvider<ProjectsServicePort> | undefined
     readonly worktrees?: OverrideProvider<WorktreeServicePort> | undefined
-    readonly projectResolution?: OverrideProvider<ProjectResolutionPort> | undefined
+    readonly projectResolution?:
+      | OverrideProvider<ProjectResolutionPort>
+      | undefined
     readonly bugs?: OverrideProvider<BugsServicePort> | undefined
     readonly dirFacts?: OverrideProvider<DirFactsPort> | undefined
   }
@@ -85,7 +96,9 @@ export interface ProjectSeamRegistration {
 /** projects 兜底：零库恒空清单（register/get/update 拒不可用——typed 错误上抛消费面） */
 export function stubProjectsService(onDiag?: SeamDiag): ProjectsServicePort {
   const unavailable = async (): Promise<never> => {
-    throw new Error('forge.projects seam unavailable（独立模式兜底——project.db 未装配）')
+    throw new Error(
+      'forge.projects seam unavailable（独立模式兜底——project.db 未装配）',
+    )
   }
   onDiag?.('[project-seams] forge.projects 兜底 provider 激活（零库恒空清单）')
   const stub: ProjectsServicePort = {
@@ -104,11 +117,17 @@ export function stubProjectsService(onDiag?: SeamDiag): ProjectsServicePort {
 
 /** worktrees 兜底：独立模式（list 恒零 / create/delete 拒不可用——封闭写集未装配 /
  *  resolve 恒空集 / seal 恒未封存——rpc-service 独立模式同语义） */
-export function standaloneWorktreeService(onDiag?: SeamDiag): WorktreeServicePort {
+export function standaloneWorktreeService(
+  onDiag?: SeamDiag,
+): WorktreeServicePort {
   const writeUnavailable = async (): Promise<never> => {
-    throw new Error('forge.worktrees create/delete unavailable（独立模式兜底——worktree 封闭写集未装配）')
+    throw new Error(
+      'forge.worktrees create/delete unavailable（独立模式兜底——worktree 封闭写集未装配）',
+    )
   }
-  onDiag?.('[project-seams] forge.worktrees 兜底 provider 激活（独立 worktree 模式）')
+  onDiag?.(
+    '[project-seams] forge.worktrees 兜底 provider 激活（独立 worktree 模式）',
+  )
   return {
     list: async () => ({ isGit: false, entries: [] }),
     create: writeUnavailable,
@@ -124,7 +143,8 @@ export function standaloneWorktreeService(onDiag?: SeamDiag): WorktreeServicePor
       return sealed
     },
     resolve: async () => ({ resolved: [] }),
-    getWorktreeDir: (projectRoot: string) => `${projectRoot}/${WORKTREE_DIR_RELATIVE}`,
+    getWorktreeDir: (projectRoot: string) =>
+      `${projectRoot}/${WORKTREE_DIR_RELATIVE}`,
     resolveProject: async () => null,
   }
 }
@@ -137,7 +157,9 @@ export function defaultResolutionService(): ProjectResolutionPort {
 /** bugs 兜底：空实现（register 拒 ErrUnavailable 语义——code-design §6） */
 export function stubBugsService(onDiag?: SeamDiag): BugsServicePort {
   const unavailable = async (): Promise<never> => {
-    throw new Error('forge.bugs seam unavailable（独立模式兜底——project.db 未装配）')
+    throw new Error(
+      'forge.bugs seam unavailable（独立模式兜底——project.db 未装配）',
+    )
   }
   onDiag?.('[project-seams] forge.bugs 兜底 provider 激活（register 拒不可用）')
   const stub: BugsServicePort = {
@@ -164,7 +186,8 @@ function missingDirFacts(): DirFactsPort {
 
 /** 覆写形状校验（劣形①前置：注册值非对象/缺法 → 整缝覆写位作废） */
 function usableOverride<T extends object>(raw: unknown): T | undefined {
-  if (raw === undefined || raw === null || typeof raw !== 'object') return undefined
+  if (raw === undefined || raw === null || typeof raw !== 'object')
+    return undefined
   const keys = Object.keys(raw as object)
   return keys.length > 0 ? (raw as T) : undefined
 }
@@ -186,13 +209,19 @@ function resolveProvider<T extends object>(
   return () => {
     try {
       const instance = resident()
-      if (instance === undefined || instance === null || typeof instance !== 'object') {
+      if (
+        instance === undefined ||
+        instance === null ||
+        typeof instance !== 'object'
+      ) {
         onDiag?.(`[project-seams] ${key} 常驻工厂产出非对象（劣形②）——退兜底`)
         return fallback()
       }
       return instance
     } catch (cause) {
-      onDiag?.(`[project-seams] ${key} 常驻工厂实例化抛错（劣形②）——退兜底：${String(cause)}`)
+      onDiag?.(
+        `[project-seams] ${key} 常驻工厂实例化抛错（劣形②）——退兜底：${String(cause)}`,
+      )
       return fallback()
     }
   }
@@ -202,7 +231,10 @@ function resolveProvider<T extends object>(
  * 五缝注册（装配期一次）：逐缝 reflect.provide(key, factory)。反射面缺席/单缝抛错 =
  * 该缝降级（degraded 明示），不阻其余缝、不抛断宿主（fail-soft 同 forgeDirs 配方）。
  */
-export function registerProjectSeams(ctx: SeamCtxFace, deps: ProjectSeamDeps): ProjectSeamRegistration {
+export function registerProjectSeams(
+  ctx: SeamCtxFace,
+  deps: ProjectSeamDeps,
+): ProjectSeamRegistration {
   const provide = ctx.reflect?.provide
   const registered: ProjectSeamKey[] = []
   const degraded: ProjectSeamKey[] = []
@@ -264,7 +296,9 @@ export function registerProjectSeams(ctx: SeamCtxFace, deps: ProjectSeamDeps): P
   ]
   for (const { key, factory } of plan) {
     if (typeof provide !== 'function') {
-      deps.onDiag?.(`[project-seams] ${key} reflect.provide 面缺席——缝降级（消费面退兜底）`)
+      deps.onDiag?.(
+        `[project-seams] ${key} reflect.provide 面缺席——缝降级（消费面退兜底）`,
+      )
       degraded.push(key)
       continue
     }
@@ -274,7 +308,9 @@ export function registerProjectSeams(ctx: SeamCtxFace, deps: ProjectSeamDeps): P
       provide.call(ctx.reflect, key, factory)
       registered.push(key)
     } catch (cause) {
-      deps.onDiag?.(`[project-seams] ${key} provide 抛错——缝降级（fail-soft 不阻载）：${String(cause)}`)
+      deps.onDiag?.(
+        `[project-seams] ${key} provide 抛错——缝降级（fail-soft 不阻载）：${String(cause)}`,
+      )
       degraded.push(key)
     }
   }
@@ -308,7 +344,9 @@ export function injectProjectSeam<K extends ProjectSeamKey>(
       raw = ctx.reflect?.get?.(key)
     } catch (cause) {
       // 读取异常（scope 缺席）视同缺席——劣形①（P1-1 补点：warn 留痕不再静默）
-      onDiag?.(`[project-seams] ${key} reflect.get 抛错——视同缺席退兜底（劣形①）：${String(cause)}`)
+      onDiag?.(
+        `[project-seams] ${key} reflect.get 抛错——视同缺席退兜底（劣形①）：${String(cause)}`,
+      )
       raw = undefined
     }
     if (typeof raw !== 'function') {
@@ -317,17 +355,29 @@ export function injectProjectSeam<K extends ProjectSeamKey>(
     }
     try {
       const instance = (raw as () => unknown)()
-      if (instance === undefined || instance === null || typeof instance !== 'object') {
+      if (
+        instance === undefined ||
+        instance === null ||
+        typeof instance !== 'object'
+      ) {
         degraded = true
         onDiag?.(`[project-seams] ${key} 工厂产出非对象——退兜底（劣形②）`)
         return fallback() // 劣形②产出非对象
       }
-      return guardFirstCall(instance as ProjectSeamPorts[K], fallback, () => {
-        degraded = true
-      }, onDiag, key)
+      return guardFirstCall(
+        instance as ProjectSeamPorts[K],
+        fallback,
+        () => {
+          degraded = true
+        },
+        onDiag,
+        key,
+      )
     } catch (cause) {
       degraded = true
-      onDiag?.(`[project-seams] ${key} 工厂实例化抛错——退兜底（劣形②）：${String(cause)}`)
+      onDiag?.(
+        `[project-seams] ${key} 工厂实例化抛错——退兜底（劣形②）：${String(cause)}`,
+      )
       return fallback() // 劣形②实例化抛错
     }
   }
@@ -355,7 +405,9 @@ function guardFirstCall<T extends object>(
     guarded[key] = (...args: unknown[]) => {
       const degradeToFallback = (cause: unknown): unknown => {
         degrade()
-        onDiag?.(`[project-seams] ${seamKey ?? '?'} 首调抛错（劣形③）——本缝降级记忆恒兜底：${key}：${String(cause)}`)
+        onDiag?.(
+          `[project-seams] ${seamKey ?? '?'} 首调抛错（劣形③）——本缝降级记忆恒兜底：${key}：${String(cause)}`,
+        )
         const fb = fallback() as Record<string, unknown>
         const fbFn = fb[key]
         if (typeof fbFn !== 'function') throw cause

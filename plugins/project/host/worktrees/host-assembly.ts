@@ -34,13 +34,19 @@ export interface WorktreeRpcHostInjection {
   /** 官方 workspaceRegistry 惰性取法（缺席 = 旧环境零归属面降级） */
   readonly getWorkspaceRegistry: () => WorkspaceRegistryFace | undefined
   /** 绑定表失效锚（host 单源——knowledge-bindings.json 刷新编排留宿主） */
-  readonly onWorktreeSetChanged?: ((worktreePath?: string) => Promise<void> | void) | undefined
+  readonly onWorktreeSetChanged?:
+    | ((worktreePath?: string) => Promise<void> | void)
+    | undefined
   /** 留痕 append 失败诊断 emit 缝（host emitDiag('session-bind', warn)） */
   readonly bindWarnDiag?: ((message: string) => void) | undefined
   /** session/created 监听装配缝（宿主 ctx.on 接线——提案裁决监听装配留 host） */
-  readonly onSessionCreated?: ((handler: (sessionId: string) => void) => (() => void) | undefined) | undefined
+  readonly onSessionCreated?:
+    | ((handler: (sessionId: string) => void) => (() => void) | undefined)
+    | undefined
   /** 活会话解析缝（官方 sessions store——留痕 append 的会话解析面） */
-  readonly liveSessions?: (() => { get(id: string): LiveSessionFace | undefined } | undefined) | undefined
+  readonly liveSessions?:
+    | (() => { get(id: string): LiveSessionFace | undefined } | undefined)
+    | undefined
   /** 诊断缝（宿主 diag——harness.log 链） */
   readonly warn: (message: string) => void
   /** 拦截层 fail-open 降级诊断缝（host emitDiag('fail-open', warn)） */
@@ -57,7 +63,9 @@ export interface WorktreeRpcHostInjection {
   /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8——宿主侧装配路径经能力服务携带） */
   readonly infoDiag?: ((message: string) => void) | undefined
   /** forge/binding-mismatch 漂移推送缝（host ctx.emit → forge-stream 镜像） */
-  readonly bindingMismatchEmit?: ((payload: ForgeBindingMismatchEvent) => void) | undefined
+  readonly bindingMismatchEmit?:
+    | ((payload: ForgeBindingMismatchEvent) => void)
+    | undefined
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
 }
@@ -74,7 +82,9 @@ export interface WorktreeRpcHostAssembly {
  * wrap 只在 gitWorktree 能力解析成功后装配，git 缺席宿主零 wrap、零每消息
  * 开销。能力 provide 异步晚于工厂调用可达：轮询探测，60s 仍未解析 = 放弃（diag 留痕）。
  */
-export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): WorktreeRpcHostAssembly {
+export function createHostWorktreeRpc(
+  injection: WorktreeRpcHostInjection,
+): WorktreeRpcHostAssembly {
   const {
     getGitWorktree,
     sessionController,
@@ -94,35 +104,45 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
     infoDiag,
     aheadBehindTtlMs,
   } = injection
-  const service: WorktreeRpcServiceWithSendGuardSeal = createWorktreeRpcService({
-    gitWorktree: getGitWorktree,
-    sessionPersistence,
-    workspaceRegistry: getWorkspaceRegistry,
-    onWorktreeSetChanged,
-    bindWarnDiag,
-    onSessionCreated,
-    liveSessions,
-    warn,
-    createDiag,
-    bindDiag,
-    bindDriftDiag,
-    bindingMismatchEmit,
-    debugDiag,
-    infoDiag,
-    aheadBehindTtlMs,
-  })
+  const service: WorktreeRpcServiceWithSendGuardSeal = createWorktreeRpcService(
+    {
+      gitWorktree: getGitWorktree,
+      sessionPersistence,
+      workspaceRegistry: getWorkspaceRegistry,
+      onWorktreeSetChanged,
+      bindWarnDiag,
+      onSessionCreated,
+      liveSessions,
+      warn,
+      createDiag,
+      bindDiag,
+      bindDriftDiag,
+      bindingMismatchEmit,
+      debugDiag,
+      infoDiag,
+      aheadBehindTtlMs,
+    },
+  )
   let revoke: (() => void) | undefined
   let sendGuardInstalled = false
   const installSendGuard = (): void => {
     if (sendGuardInstalled) return
     sendGuardInstalled = true
     if (sessionController === undefined) {
-      warn('[git-worktree] sessionController 缺席——发送拦截未接线（封存硬保证降级）')
+      warn(
+        '[git-worktree] sessionController 缺席——发送拦截未接线（封存硬保证降级）',
+      )
       return
     }
     const disposers: Array<() => void> = []
     // 拦截走 sealForSendGuard——在场清单绕缓存实时现查（followSeal 路径的 service.seal 走缓存不变）。
-    disposers.push(interceptSessionSends(sessionController, (sessionId) => service.sealForSendGuard({ sessionId }), failOpenWarn))
+    disposers.push(
+      interceptSessionSends(
+        sessionController,
+        (sessionId) => service.sealForSendGuard({ sessionId }),
+        failOpenWarn,
+      ),
+    )
     revoke = () => {
       for (const dispose of disposers) {
         try {
@@ -143,7 +163,9 @@ export function createHostWorktreeRpc(injection: WorktreeRpcHostInjection): Work
   setTimeout(() => {
     clearInterval(wrapGate)
     if (!sendGuardInstalled) {
-      warn('[git-worktree] gitWorktree 能力未解析（60s 放弃）——发送拦截保持零装配（零 wrap 零固定税）')
+      warn(
+        '[git-worktree] gitWorktree 能力未解析（60s 放弃）——发送拦截保持零装配（零 wrap 零固定税）',
+      )
     }
   }, 60_000).unref?.()
   return {

@@ -19,11 +19,23 @@ import {
 } from './create-dialog.js'
 import { DeleteChecksList, DeleteWorktreeDialog } from './delete-dialog.js'
 import { WorktreeRiskConfirmationBody } from './risk-confirm.js'
-import { createConflicts, isCreateReady, isDeleteBlocked, isWorktreeNameFollowing, sortBaseBranchOptions } from './model.js'
+import {
+  createConflicts,
+  isCreateReady,
+  isDeleteBlocked,
+  isWorktreeNameFollowing,
+  sortBaseBranchOptions,
+} from './model.js'
 
-const FORM: CreateWorktreeFormValue = initialCreateForm('main', ['main', 'feat/a'])
+const FORM: CreateWorktreeFormValue = initialCreateForm('main', [
+  'main',
+  'feat/a',
+])
 
-const renderFields = (over: Partial<CreateWorktreeFormValue> = {}, conflicts: readonly string[] = []): string =>
+const renderFields = (
+  over: Partial<CreateWorktreeFormValue> = {},
+  conflicts: readonly string[] = [],
+): string =>
   renderToStaticMarkup(
     <CreateWorktreeFields
       value={{ ...FORM, ...over }}
@@ -36,24 +48,34 @@ const renderFields = (over: Partial<CreateWorktreeFormValue> = {}, conflicts: re
 
 describe('initialCreateForm（默认基准分支 = sortBaseBranchOptions 排序首项——1.23 默认与排序同源）', () => {
   it('defaultBranch 位序低于 main → 取排序首项 main（1.23 截图场景：不再单独取 defaultBranch/current）', () => {
-    expect(initialCreateForm('trunk', ['main', 'trunk']).baseBranch).toBe('main')
+    expect(initialCreateForm('trunk', ['main', 'trunk']).baseBranch).toBe(
+      'main',
+    )
   })
 
   it('current branch 非排序首项 → 默认不落到 current（同源断言：与排序产出首项逐位一致）', () => {
     const branches = ['dsh-forge-m1', 'main']
-    expect(initialCreateForm(undefined, branches, 'dsh-forge-m1').baseBranch).toBe(
-      sortBaseBranchOptions(branches, undefined, 'dsh-forge-m1')[0],
-    )
-    expect(initialCreateForm(undefined, branches, 'dsh-forge-m1').baseBranch).toBe('main')
+    expect(
+      initialCreateForm(undefined, branches, 'dsh-forge-m1').baseBranch,
+    ).toBe(sortBaseBranchOptions(branches, undefined, 'dsh-forge-m1')[0])
+    expect(
+      initialCreateForm(undefined, branches, 'dsh-forge-m1').baseBranch,
+    ).toBe('main')
   })
 
   it('main/master 缺席 → default 身份位生效：defaultBranch 在集内即排序首项', () => {
-    expect(initialCreateForm('trunk', ['develop', 'trunk']).baseBranch).toBe('trunk')
-    expect(initialCreateForm('feat/a', ['feat/a', 'feat/b']).baseBranch).toBe('feat/a')
+    expect(initialCreateForm('trunk', ['develop', 'trunk']).baseBranch).toBe(
+      'trunk',
+    )
+    expect(initialCreateForm('feat/a', ['feat/a', 'feat/b']).baseBranch).toBe(
+      'feat/a',
+    )
   })
 
   it('defaultBranch 缺席 → 排序首项（main 优先于其余）；空清单 → main 占位', () => {
-    expect(initialCreateForm(undefined, ['feat/a', 'main']).baseBranch).toBe('main')
+    expect(initialCreateForm(undefined, ['feat/a', 'main']).baseBranch).toBe(
+      'main',
+    )
     expect(initialCreateForm(undefined, []).baseBranch).toBe('main')
   })
 })
@@ -90,18 +112,29 @@ describe('CreateWorktreeFields（原型「新建 worktree」卡三字段）', ()
       root.render(<Harness />)
     })
     try {
-      const input = host.querySelector<HTMLInputElement>('input[data-dswt-base-input]')
+      const input = host.querySelector<HTMLInputElement>(
+        'input[data-dswt-base-input]',
+      )
       expect(input?.value).toBe('main')
       act(() => input?.focus())
-      expect(document.querySelectorAll('.dswt-base-branch-menu [role="menuitem"]')).toHaveLength(3)
+      expect(
+        document.querySelectorAll('.dswt-base-branch-menu [role="menuitem"]'),
+      ).toHaveLength(3)
       // 键入（React 受控 input：原生 setter + input 事件）——大小写不敏感子串过滤
       act(() => {
         input?.focus()
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'FE')
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set?.call(input, 'FE')
         input?.dispatchEvent(new Event('input', { bubbles: true }))
       })
-      const rows = document.querySelectorAll('.dswt-base-branch-menu [role="menuitem"]')
-      expect(Array.from(rows).map((row) => row.textContent?.trim())).toEqual(['feat/a'])
+      const rows = document.querySelectorAll(
+        '.dswt-base-branch-menu [role="menuitem"]',
+      )
+      expect(Array.from(rows).map((row) => row.textContent?.trim())).toEqual([
+        'feat/a',
+      ])
     } finally {
       act(() => root.unmount())
       host.remove()
@@ -120,18 +153,34 @@ describe('CreateWorktreeFields（原型「新建 worktree」卡三字段）', ()
   })
 
   it('自定义路径展开：路径预览切自定义输入（预览跟随 customPath）', () => {
-    const markup = renderFields({ customPathOpen: true, customPath: 'D:/scratch/lab' })
+    const markup = renderFields({
+      customPathOpen: true,
+      customPath: 'D:/scratch/lab',
+    })
     expect(markup).toContain('data-dswt-custom-path-input')
     expect(markup).toContain('D:/scratch/lab')
-    expect(createFormPathPreview({ ...FORM, customPathOpen: true, customPath: 'D:/scratch/lab' }, 'Z:/proj/.forge/worktrees')).toBe('D:/scratch/lab')
+    expect(
+      createFormPathPreview(
+        { ...FORM, customPathOpen: true, customPath: 'D:/scratch/lab' },
+        'Z:/proj/.forge/worktrees',
+      ),
+    ).toBe('D:/scratch/lab')
   })
 
   it('默认预览路径 = joinWorktreePath 归一（正斜杠目录输入 → 全串反斜杠——1.21 分隔符归一）', () => {
-    expect(createFormPathPreview({ ...FORM, branch: 'feat/a', worktreeName: 'feat/a' }, 'Z:/proj/.forge/worktrees')).toBe('Z:\\proj\\.forge\\worktrees\\feat\\a')
+    expect(
+      createFormPathPreview(
+        { ...FORM, branch: 'feat/a', worktreeName: 'feat/a' },
+        'Z:/proj/.forge/worktrees',
+      ),
+    ).toBe('Z:\\proj\\.forge\\worktrees\\feat\\a')
   })
 
   it('说明行悬浮全文 = 官方 Tooltip（portal）+ PathLabel 退役（源面结构锚——读文件法，静态标记零气泡）', () => {
-    const src = readFileSync(join(import.meta.dirname, 'create-dialog.tsx'), 'utf8')
+    const src = readFileSync(
+      join(import.meta.dirname, 'create-dialog.tsx'),
+      'utf8',
+    )
     expect(src).toContain('<Tooltip')
     expect(src).toContain('portal')
     expect(src).not.toContain('<PathLabel')
@@ -164,14 +213,29 @@ describe('分支 slug 下拉 + 同名冲突告警（提案裁决 2026-10-16）',
   })
 
   it('创建钮门：齐备 ∧ 零冲突（isCreateReady × createConflicts 组合）', () => {
-    expect(isCreateReady('feat/a', 'wt-a') && createConflicts('feat/a', 'wt-a', ['feat/a'], []).length === 0).toBe(false)
-    expect(isCreateReady('feat/b', 'wt-a') && createConflicts('feat/b', 'wt-a', ['feat/a'], ['wt-a']).length === 0).toBe(false)
-    expect(isCreateReady('feat/b', 'wt-b') && createConflicts('feat/b', 'wt-b', ['feat/a'], ['wt-a']).length === 0).toBe(true)
+    expect(
+      isCreateReady('feat/a', 'wt-a') &&
+        createConflicts('feat/a', 'wt-a', ['feat/a'], []).length === 0,
+    ).toBe(false)
+    expect(
+      isCreateReady('feat/b', 'wt-a') &&
+        createConflicts('feat/b', 'wt-a', ['feat/a'], ['wt-a']).length === 0,
+    ).toBe(false)
+    expect(
+      isCreateReady('feat/b', 'wt-b') &&
+        createConflicts('feat/b', 'wt-b', ['feat/a'], ['wt-a']).length === 0,
+    ).toBe(true)
   })
 })
 
 describe('候选行分组标签（2.18 spec/milestone/roadmap 三组——右侧小一号弱化色）', () => {
-  const renderWithCandidates = (candidates: readonly { slug: string; done: boolean; group?: 'spec' | 'milestone' | 'roadmap' }[]): string =>
+  const renderWithCandidates = (
+    candidates: readonly {
+      slug: string
+      done: boolean
+      group?: 'spec' | 'milestone' | 'roadmap'
+    }[],
+  ): string =>
     renderToStaticMarkup(
       <CreateWorktreeFields
         value={FORM}
@@ -182,8 +246,14 @@ describe('候选行分组标签（2.18 spec/milestone/roadmap 三组——右侧
         BranchCombobox={FakeCombobox2}
       />,
     )
-  const FakeCombobox2 = (props: { options: readonly { label: React.ReactNode }[] }): ReactNode => (
-    <div>{props.options.map((option, index) => <span key={index}>{option.label}</span>)}</div>
+  const FakeCombobox2 = (props: {
+    options: readonly { label: React.ReactNode }[]
+  }): ReactNode => (
+    <div>
+      {props.options.map((option, index) => (
+        <span key={index}>{option.label}</span>
+      ))}
+    </div>
   )
 
   it('候选行右侧分组标签：data-dswt-slug-group 锚 + fontSize 12 + label-tertiary 令牌（零 opacity 裸值）', () => {
@@ -213,8 +283,15 @@ describe('候选行分组标签（2.18 spec/milestone/roadmap 三组——右侧
 })
 
 describe('分支组合框插槽（合并形态——slot 注入通用组合框，apps/web EditableCombobox 同形）', () => {
-  const FakeCombobox = (props: { value: string; options: readonly { id: string }[] }): string =>
-    renderToStaticMarkup(<div data-fake-combobox={props.value}>{props.options.map((option) => option.id).join(',')}</div>)
+  const FakeCombobox = (props: {
+    value: string
+    options: readonly { id: string }[]
+  }): string =>
+    renderToStaticMarkup(
+      <div data-fake-combobox={props.value}>
+        {props.options.map((option) => option.id).join(',')}
+      </div>,
+    )
 
   it('注入 slot：分支行走组合框（全量候选 + placeholder 透传），无分离触发器', () => {
     const markup = renderToStaticMarkup(
@@ -238,8 +315,12 @@ describe('分支组合框插槽（合并形态——slot 注入通用组合框�
 
   it('过滤经 onFilter 注入（slot 收过滤回调而非预过滤清单）', () => {
     let filtered: string | null = null
-    const ProbeCombobox = (props: { onFilter?: (query: string) => readonly { id: string }[] }): string => {
-      filtered = (props.onFilter?.('wt') ?? []).map((option) => option.id).join(',')
+    const ProbeCombobox = (props: {
+      onFilter?: (query: string) => readonly { id: string }[]
+    }): string => {
+      filtered = (props.onFilter?.('wt') ?? [])
+        .map((option) => option.id)
+        .join(',')
       return ''
     }
     renderToStaticMarkup(
@@ -262,22 +343,62 @@ describe('分支组合框插槽（合并形态——slot 注入通用组合框�
 describe('同名默认跟随/脱离判定（1.20 纯函数单源 isWorktreeNameFollowing）', () => {
   it('未手改：worktree 名 = 分支名同名跟随（分支变化即同步）', () => {
     const form = { ...FORM, branch: 'feat/remote-approval' }
-    expect(isWorktreeNameFollowing(form.branch, form.worktreeName, form.worktreeTouched)).toBe(true)
+    expect(
+      isWorktreeNameFollowing(
+        form.branch,
+        form.worktreeName,
+        form.worktreeTouched,
+      ),
+    ).toBe(true)
     expect(deriveFormWorktreeName(form)).toBe('feat/remote-approval')
-    expect(deriveFormWorktreeName({ ...form, branch: 'feat/other' })).toBe('feat/other')
+    expect(deriveFormWorktreeName({ ...form, branch: 'feat/other' })).toBe(
+      'feat/other',
+    )
   })
   it('手改 worktree 名 → 脱离跟随（以用户值为准）', () => {
-    const form = { ...FORM, branch: 'feat/remote-approval', worktreeName: 'my-lab', worktreeTouched: true }
-    expect(isWorktreeNameFollowing(form.branch, form.worktreeName, form.worktreeTouched)).toBe(false)
+    const form = {
+      ...FORM,
+      branch: 'feat/remote-approval',
+      worktreeName: 'my-lab',
+      worktreeTouched: true,
+    }
+    expect(
+      isWorktreeNameFollowing(
+        form.branch,
+        form.worktreeName,
+        form.worktreeTouched,
+      ),
+    ).toBe(false)
     expect(deriveFormWorktreeName(form)).toBe('my-lab')
   })
   it('手改后清回分支同名值 → 恢复跟随判定（值 = 分支名）', () => {
-    const form = { ...FORM, branch: 'feat/remote-approval', worktreeName: 'feat/remote-approval', worktreeTouched: true }
-    expect(isWorktreeNameFollowing(form.branch, form.worktreeName, form.worktreeTouched)).toBe(true)
+    const form = {
+      ...FORM,
+      branch: 'feat/remote-approval',
+      worktreeName: 'feat/remote-approval',
+      worktreeTouched: true,
+    }
+    expect(
+      isWorktreeNameFollowing(
+        form.branch,
+        form.worktreeName,
+        form.worktreeTouched,
+      ),
+    ).toBe(true)
     expect(deriveFormWorktreeName(form)).toBe('feat/remote-approval')
     // 分支变化经 changeBranch（跟随态复位手改标记）→ worktree 名继续同名跟随
-    const afterBranchChange = { ...form, branch: 'feat/next', worktreeTouched: false }
-    expect(isWorktreeNameFollowing(afterBranchChange.branch, afterBranchChange.worktreeName, afterBranchChange.worktreeTouched)).toBe(true)
+    const afterBranchChange = {
+      ...form,
+      branch: 'feat/next',
+      worktreeTouched: false,
+    }
+    expect(
+      isWorktreeNameFollowing(
+        afterBranchChange.branch,
+        afterBranchChange.worktreeName,
+        afterBranchChange.worktreeTouched,
+      ),
+    ).toBe(true)
     expect(deriveFormWorktreeName(afterBranchChange)).toBe('feat/next')
   })
   it('创建钮门：分支名 + worktree 名齐备才 ready', () => {
@@ -291,14 +412,22 @@ describe('CreateWorktreeDialog（弹窗壳）', () => {
   it('闭态不渲染（官方 Modal 返回 null 语义）', () => {
     expect(
       renderToStaticMarkup(
-        <CreateWorktreeDialog open={false} branches={['main']} worktreeDir="Z:/p/.forge/worktrees" onClose={() => {}} onCreate={() => {}} />,
+        <CreateWorktreeDialog
+          open={false}
+          branches={['main']}
+          worktreeDir="Z:/p/.forge/worktrees"
+          onClose={() => {}}
+          onCreate={() => {}}
+        />,
       ),
     ).toBe('')
   })
 })
 
 describe('DeleteChecksList（原型「删除二次确认」状态清单）', () => {
-  const render = (checks: Parameters<typeof DeleteChecksList>[0]['checks']): string =>
+  const render = (
+    checks: Parameters<typeof DeleteChecksList>[0]['checks'],
+  ): string =>
     renderToStaticMarkup(<DeleteChecksList checks={checks} branch="feat/api" />)
 
   it('三检查项齐备', () => {
@@ -309,26 +438,36 @@ describe('DeleteChecksList（原型「删除二次确认」状态清单）', () 
   })
 
   it('双清：三检查项全 ok（✓）', () => {
-    expect((render({ dirtyCount: 0, aheadCount: 0, attachedSessions: 0 }).match(/data-dswt-check="ok"/g) ?? [])).toHaveLength(3)
+    expect(
+      render({ dirtyCount: 0, aheadCount: 0, attachedSessions: 0 }).match(
+        /data-dswt-check="ok"/g,
+      ) ?? [],
+    ).toHaveLength(3)
   })
 
   it('仅未 push 提交：警示行（warn ✓改 ✕ 语义）+ 引述 ahead 数——警示展示但放行', () => {
     const markup = render({ dirtyCount: 0, aheadCount: 2, attachedSessions: 0 })
     expect(markup).toContain('data-dswt-check="warn"')
     expect(markup).toContain('领先远端 2 个提交')
-    expect(isDeleteBlocked({ dirtyCount: 0, aheadCount: 2, attachedSessions: 0 })).toBe(false)
+    expect(
+      isDeleteBlocked({ dirtyCount: 0, aheadCount: 2, attachedSessions: 0 }),
+    ).toBe(false)
   })
 
   it('未提交变更命中：block 行（拦截语义）', () => {
     const markup = render({ dirtyCount: 3, aheadCount: 0, attachedSessions: 0 })
     expect(markup).toContain('data-dswt-check="block"')
-    expect(isDeleteBlocked({ dirtyCount: 3, aheadCount: 0, attachedSessions: 0 })).toBe(true)
+    expect(
+      isDeleteBlocked({ dirtyCount: 3, aheadCount: 0, attachedSessions: 0 }),
+    ).toBe(true)
   })
 
   it('挂靠会话命中（含 in-progress 任务语义）：block 行（拦截语义）', () => {
     const markup = render({ dirtyCount: 0, aheadCount: 0, attachedSessions: 1 })
     expect(markup).toContain('data-dswt-check="block"')
-    expect(isDeleteBlocked({ dirtyCount: 0, aheadCount: 0, attachedSessions: 1 })).toBe(true)
+    expect(
+      isDeleteBlocked({ dirtyCount: 0, aheadCount: 0, attachedSessions: 1 }),
+    ).toBe(true)
   })
 
   it('A11：checks 缺席（拉取失败/进行中）→ block 行保守拦截（确认钮禁用）', () => {
@@ -340,7 +479,10 @@ describe('DeleteChecksList（原型「删除二次确认」状态清单）', () 
 
   it('detached 分支引述（branch=null → (detached)）', () => {
     const markup = renderToStaticMarkup(
-      <DeleteChecksList branch={null} checks={{ dirtyCount: 0, aheadCount: 1, attachedSessions: 0 }} />,
+      <DeleteChecksList
+        branch={null}
+        checks={{ dirtyCount: 0, aheadCount: 1, attachedSessions: 0 }}
+      />,
     )
     expect(markup).toContain('(detached)')
   })
@@ -367,7 +509,9 @@ describe('DeleteWorktreeDialog（弹窗壳）', () => {
 // ── 1.35 WorktreeRiskConfirmationBody（官方 Modal 外提纯渲染体——组合复刻官方 RiskConfirmation 形制） ──
 
 describe('WorktreeRiskConfirmationBody', () => {
-  const renderBody = (over: Partial<Parameters<typeof WorktreeRiskConfirmationBody>[0]> = {}): string =>
+  const renderBody = (
+    over: Partial<Parameters<typeof WorktreeRiskConfirmationBody>[0]> = {},
+  ): string =>
     renderToStaticMarkup(
       <WorktreeRiskConfirmationBody
         text="目标分支 test-02 与主树当前检出分支 main 不同：会话上下文与文件视图将切换。"
@@ -386,12 +530,17 @@ describe('WorktreeRiskConfirmationBody', () => {
   })
 
   it('可选装第二勾选行：「我了解相关风险，不再提示」（无官方自动聚焦标记——首勾选行独占）', () => {
-    const markup = renderBody({ dismissChecked: false, onDismissChange: () => {} })
+    const markup = renderBody({
+      dismissChecked: false,
+      onDismissChange: () => {},
+    })
     expect(markup).toContain('我了解相关风险，不再提示')
     expect(markup.match(/data-modal-autofocus/g)?.length).toBe(1)
   })
 
   it('dismissChecked=true → 第二勾选行选中态回写（受控）', () => {
-    expect(renderBody({ dismissChecked: true, onDismissChange: () => {} })).toContain('checked')
+    expect(
+      renderBody({ dismissChecked: true, onDismissChange: () => {} }),
+    ).toContain('checked')
   })
 })

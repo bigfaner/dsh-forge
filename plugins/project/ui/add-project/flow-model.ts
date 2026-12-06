@@ -6,7 +6,10 @@
 // Hard Rules（取消 = 安全边界）：本模型的取消路径只产「关闭通知」，不触达 register/补偿——
 // 调用侧唯一入口 = flow-actions.confirm（form 相位守卫）。
 import type { ErrorCode } from '@dsh-forge/lib-api/errors'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import { RpcClientError } from '../rpc.js'
 import type { BrowserSelection } from './browser-model.js'
 
@@ -14,7 +17,14 @@ import type { BrowserSelection } from './browser-model.js'
  * 流程相位（两段浏览器 ⇄ 表单 + 三个流程终局相位；repick = 表单态返回上一步重选；
  * native-pick = fix-14 段一原生选取在途态——系统对话框打开中，防双击双开 + 迟到结果守卫基准）。
  */
-export type FlowPhase = 'browser' | 'native-pick' | 'form' | 'repick' | 'executing' | 'success' | 'failure'
+export type FlowPhase =
+  | 'browser'
+  | 'native-pick'
+  | 'form'
+  | 'repick'
+  | 'executing'
+  | 'success'
+  | 'failure'
 
 /** 失败信息（typed error 归一——code null = 非 typed 错误；compensated = ④ 补偿已执行） */
 export interface FlowFailure {
@@ -39,11 +49,21 @@ export interface FlowState {
 
 /** 初始态（流程打开 = 段一浏览器起步） */
 export function initialFlowState(): FlowState {
-  return { phase: 'browser', selection: null, input: null, result: null, failure: null, nativePickError: null }
+  return {
+    phase: 'browser',
+    selection: null,
+    input: null,
+    result: null,
+    failure: null,
+    nativePickError: null,
+  }
 }
 
 /** 段一确认 → 表单态（初始进入/返回上一步重选/原生选取三径同归：selection 替换 → 联动判据） */
-export function selectDirectory(state: FlowState, selection: BrowserSelection): FlowState {
+export function selectDirectory(
+  state: FlowState,
+  selection: BrowserSelection,
+): FlowState {
   return { ...state, phase: 'form', selection, nativePickError: null }
 }
 
@@ -62,9 +82,16 @@ export function beginNativePick(state: FlowState): FlowState | null {
  * repick 起源的表单挂载不丢）；返回相位推导 = selection 非空 ⇔ repick 起源（form 曾挂载）。
  * error 非空 = pick/对账失败文案（呈现面）；非 native-pick 相位 null（迟到结果守卫的转移半边）。
  */
-export function endNativePick(state: FlowState, error?: string): FlowState | null {
+export function endNativePick(
+  state: FlowState,
+  error?: string,
+): FlowState | null {
   if (state.phase !== 'native-pick') return null
-  return { ...state, phase: state.selection !== null ? 'repick' : 'browser', nativePickError: error ?? null }
+  return {
+    ...state,
+    phase: state.selection !== null ? 'repick' : 'browser',
+    nativePickError: error ?? null,
+  }
 }
 
 /** 返回上一步（form → repick：selection 保留——表单保持挂载 + 段一起始目录锚）；非 form no-op */
@@ -76,13 +103,19 @@ export function backToBrowser(state: FlowState): FlowState {
  * 确认执行（form → executing）：非 form 相位返回 null——一次性执行的机制守卫
  * （双发第二击 / 取消点误触 / 终态重入都不再放行 register 调用）。
  */
-export function beginExecute(state: FlowState, input: RegisterProjectInput): FlowState | null {
+export function beginExecute(
+  state: FlowState,
+  input: RegisterProjectInput,
+): FlowState | null {
   if (state.phase !== 'form') return null
   return { ...state, phase: 'executing', input }
 }
 
 /** 执行成功落位（executing → success） */
-export function finishExecute(state: FlowState, result: RegisterResult): FlowState {
+export function finishExecute(
+  state: FlowState,
+  result: RegisterResult,
+): FlowState {
   return { ...state, phase: 'success', result }
 }
 
@@ -94,7 +127,12 @@ export function failExecute(state: FlowState, failure: FlowFailure): FlowState {
 /** 取消点判据：两段对话框任一（browser/form/repick/native-pick，均在 dsh create 之前；
  * native-pick 在途关闭 = 干净取消——在途结果由动作面迟到守卫丢弃） */
 export function isCancelPoint(phase: FlowPhase): boolean {
-  return phase === 'browser' || phase === 'native-pick' || phase === 'form' || phase === 'repick'
+  return (
+    phase === 'browser' ||
+    phase === 'native-pick' ||
+    phase === 'form' ||
+    phase === 'repick'
+  )
 }
 
 /**
@@ -104,8 +142,14 @@ export function isCancelPoint(phase: FlowPhase): boolean {
  * 真 = 选定非空（JSX 分支内 selection 窄化为非空——原内联别名的窄化能力随抽出不灭）。
  * 选定缺席的 native-pick = 段一起源冷启直选（表单从未挂载）——不挂。
  */
-export function formMountedOf(phase: FlowPhase, selection: BrowserSelection | null): selection is BrowserSelection {
-  return (phase === 'form' || phase === 'repick' || phase === 'native-pick') && selection !== null
+export function formMountedOf(
+  phase: FlowPhase,
+  selection: BrowserSelection | null,
+): selection is BrowserSelection {
+  return (
+    (phase === 'form' || phase === 'repick' || phase === 'native-pick') &&
+    selection !== null
+  )
 }
 
 /** 关闭意图（Esc/✕/遮罩统一入口的三分映射） */
@@ -141,10 +185,15 @@ export function toFlowFailure(error: unknown): FlowFailure {
     return {
       code: error.code,
       message: error.message,
-      compensated: typeof data?.compensated === 'object' && data.compensated !== null,
+      compensated:
+        typeof data?.compensated === 'object' && data.compensated !== null,
     }
   }
-  return { code: null, message: error instanceof Error ? error.message : String(error), compensated: false }
+  return {
+    code: null,
+    message: error instanceof Error ? error.message : String(error),
+    compensated: false,
+  }
 }
 
 /** 失败反馈文案（title = 归类；detail = 处置与补偿结果说明——AC4） */
@@ -163,22 +212,26 @@ export function registerFailureCopy(failure: FlowFailure): FlowFailureCopy {
     case 'ERR_WORKSPACE_CREATE':
       return {
         title: 'dsh 工作区创建失败（注册中止）',
-        detail: '注册在创建工作区阶段中止，未产生任何写入，无需补偿——请检查目录可用性后重新确认。',
+        detail:
+          '注册在创建工作区阶段中止，未产生任何写入，无需补偿——请检查目录可用性后重新确认。',
       }
     case 'ERR_PROJECT_WRITE':
       return failure.compensated
         ? {
             title: '应用库写入失败（补偿已执行）',
-            detail: '本次创建的 dsh 工作区已自动补偿删除（保目录保会话日志），dsh 侧无残留——可重新确认注册。',
+            detail:
+              '本次创建的 dsh 工作区已自动补偿删除（保目录保会话日志），dsh 侧无残留——可重新确认注册。',
           }
         : {
             title: '应用库写入失败（挂接既有，未补偿）',
-            detail: '挂接既有工作区受 ownership 保护，未执行补偿——既有工作区不受影响，可重新确认。',
+            detail:
+              '挂接既有工作区受 ownership 保护，未执行补偿——既有工作区不受影响，可重新确认。',
           }
     case 'ERR_COMPENSATION':
       return {
         title: '补偿执行失败（已记账）',
-        detail: '补偿删除失败已记录记账日志，启动对账时将提示孤儿工作区（仅提示不自动删除）。',
+        detail:
+          '补偿删除失败已记录记账日志，启动对账时将提示孤儿工作区（仅提示不自动删除）。',
       }
     default:
       return {
@@ -194,7 +247,11 @@ export function registerFailureCopy(failure: FlowFailure): FlowFailureCopy {
  * 绑定缝（attachSession durable 挂账）；workspaceId 缺席/空串 = undefined（不开户，
  * 官方宿主面漂移防御）。缺席结果（无 result）同判 undefined。
  */
-export function registeredWorkspaceIdOf(result: RegisterResult | null | undefined): string | undefined {
+export function registeredWorkspaceIdOf(
+  result: RegisterResult | null | undefined,
+): string | undefined {
   const workspaceId = result?.workspaceId
-  return typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : undefined
+  return typeof workspaceId === 'string' && workspaceId !== ''
+    ? workspaceId
+    : undefined
 }

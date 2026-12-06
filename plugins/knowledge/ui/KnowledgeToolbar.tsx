@@ -89,13 +89,21 @@ export function isScopeSwitchable(
   scopeProjects: readonly ScopeProjectOption[] | undefined,
   onScopePick: ((projectId: string) => void) | undefined,
 ): boolean {
-  return scopeProjects !== undefined && scopeProjects.length > 0 && onScopePick !== undefined
+  return (
+    scopeProjects !== undefined &&
+    scopeProjects.length > 0 &&
+    onScopePick !== undefined
+  )
 }
 
 /** 切换菜单行集（纯函数）：项目行且仅项目行（文件夹图标行——无添加/分隔行） */
 export function scopeMenuEntries(
   scopeProjects: readonly ScopeProjectOption[],
-): readonly { readonly id: string; readonly label: string; readonly icon: ReactNode }[] {
+): readonly {
+  readonly id: string
+  readonly label: string
+  readonly icon: ReactNode
+}[] {
   return scopeProjects.map((project) => ({
     id: project.id,
     label: project.name,
@@ -113,12 +121,18 @@ export function statusFilterChips(): readonly StatusChipOption[] {
 }
 
 /** 状态 chip 激活判据（纯函数）：当前片 = active（undefined 过滤态 = 仅「全部」零态判 false——装配面传 'all'） */
-export function statusChipIsActive(value: EntryStatusFilter, statusFilter: EntryStatusFilter | undefined): boolean {
+export function statusChipIsActive(
+  value: EntryStatusFilter,
+  statusFilter: EntryStatusFilter | undefined,
+): boolean {
   return statusFilter !== undefined && statusFilter === value
 }
 
 /** 多选计数文案（纯函数——SC-F4：N = 勾选集计数，M = 过滤结果集计数） */
-export function selectCountLabel(selectedCount: number, totalCount: number): string {
+export function selectCountLabel(
+  selectedCount: number,
+  totalCount: number,
+): string {
   return `已选 ${String(selectedCount)} / 共 ${String(totalCount)}`
 }
 
@@ -154,7 +168,8 @@ export function KnowledgeToolbar({
     },
     [onScopePick],
   )
-  const actable = onConfirmSelected !== undefined && onRejectSelected !== undefined
+  const actable =
+    onConfirmSelected !== undefined && onRejectSelected !== undefined
   const actableDisabled = selectedCount === 0 || actionBusy
 
   // 范围面：非切换面 = 纯文本 Pill（原 P1 形态）；切换面 = Menu anchor（官方锚包裹 +
@@ -174,8 +189,13 @@ export function KnowledgeToolbar({
             aria-expanded={scopeOpen}
             data-dswf-kn-scope-trigger=""
           >
-            <span className="dswf-kn-scope-label">{scopeLabel(projectName)}</span>
-            <IconChevronDownOutlineRegular size={12} className="dswf-kn-scope-chevron" />
+            <span className="dswf-kn-scope-label">
+              {scopeLabel(projectName)}
+            </span>
+            <IconChevronDownOutlineRegular
+              size={12}
+              className="dswf-kn-scope-chevron"
+            />
           </Pill>
         </Tooltip>
       }
@@ -298,9 +318,7 @@ export function KnowledgeToolbar({
           </Tooltip>
         )}
       </div>
-      <div className="dswf-kn-toolbar-tail">
-        {multiSelectFace}
-      </div>
+      <div className="dswf-kn-toolbar-tail">{multiSelectFace}</div>
       <Modal
         open={rejectConfirming}
         onClose={() => {
@@ -333,7 +351,9 @@ export function KnowledgeToolbar({
           </>
         }
       >
-        <span>将驳回当前勾选的 {String(selectedCount)} 条条目并删除其文件。</span>
+        <span>
+          将驳回当前勾选的 {String(selectedCount)} 条条目并删除其文件。
+        </span>
       </Modal>
     </div>
   )

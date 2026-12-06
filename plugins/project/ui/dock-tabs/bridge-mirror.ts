@@ -57,7 +57,9 @@ export interface ForgeWorkbenchSnapshot {
    * nonce 单调自增 = 重复开窗判据，消费侧对照已应用 nonce——同任务重复点击也重开）。
    * toStatus = ⋯ 菜单所点预设态（对话框初选透传——抽屉径缺席 = 允许集首项）。
    */
-  readonly transitionFocus: (ForgeTaskFocus & { readonly toStatus?: TaskStatus }) | null
+  readonly transitionFocus:
+    | (ForgeTaskFocus & { readonly toStatus?: TaskStatus })
+    | null
 }
 
 /** 概览上下文缺省（ShellHost 锚定生效前/桥刚创建——无锚不猜首个） */
@@ -69,7 +71,7 @@ export function initialOverviewContext(): ForgeOverviewContext {
 export interface WorkbenchBridge extends ForgeCenterNav {
   /** 快照订阅（知识面板/概览 tab 消费——抽屉目标与概览上下文/任务聚焦变更驱动） */
   subscribe(listener: () => void): () => void
-    /** 当前快照（身份稳定——未变更恒同引用） */
+  /** 当前快照（身份稳定——未变更恒同引用） */
   getSnapshot(): ForgeWorkbenchSnapshot
   /** 抽屉态写回（知识面板卡片点击/✕ 关闭——装配单向回流） */
   setDrawerEntry(entryId: number | null): void
@@ -79,7 +81,10 @@ export interface WorkbenchBridge extends ForgeCenterNav {
    * 任务聚焦写回（4.2 会话头 pill 点击——插件 inject face 闭包）：dock 开概览 tab 后发布
    * 聚焦目标（任务子 tab + feature 选中——消费侧 OverviewDockBody nonce 对照应用）。
    */
-  openTaskFocus(payload: { readonly taskId: string; readonly featureSlug: string }): void
+  openTaskFocus(payload: {
+    readonly taskId: string
+    readonly featureSlug: string
+  }): void
   /**
    * 任务详情弹窗打开（m3.1 D21/D23：挂载独立于 dock——写方 = 三视图任务行 / 会话头 pill /
    * 悬浮面板；消费方 = ShellHost 常驻树条件挂载。切换任务原位换内容，单例语义归快照单值）。
@@ -91,7 +96,10 @@ export interface WorkbenchBridge extends ForgeCenterNav {
    * 转移对话框开（m3.1 D23：任务 ⋯ 菜单 → 对话框[随弹窗挂 ShellHost]——nonce 自增重开；
    * featureSlug 载荷缺席面 = 转移通道不消费，置空占位；toStatus = 预设态透传）。
    */
-  openTaskTransition(payload: { readonly taskId: string; readonly toStatus?: TaskStatus }): void
+  openTaskTransition(payload: {
+    readonly taskId: string
+    readonly toStatus?: TaskStatus
+  }): void
 }
 
 /** 桥的全局挂点（与 __DSH_FORGE_VIEWS__ 同族：装配 ↔ 插件两单元的页内缝） */
@@ -147,7 +155,10 @@ export function createWorkbenchBridge(
       snapshot = { ...snapshot, overview: context }
       notify()
     },
-    openTaskFocus: (payload: { readonly taskId: string; readonly featureSlug: string }): void => {
+    openTaskFocus: (payload: {
+      readonly taskId: string
+      readonly featureSlug: string
+    }): void => {
       focusNonce += 1
       snapshot = { ...snapshot, taskFocus: { ...payload, nonce: focusNonce } }
       notify()
@@ -162,9 +173,19 @@ export function createWorkbenchBridge(
       snapshot = { ...snapshot, drawerTaskId: null }
       notify()
     },
-    openTaskTransition: (payload: { readonly taskId: string; readonly toStatus?: TaskStatus }): void => {
+    openTaskTransition: (payload: {
+      readonly taskId: string
+      readonly toStatus?: TaskStatus
+    }): void => {
       transitionNonce += 1
-      snapshot = { ...snapshot, transitionFocus: { ...payload, featureSlug: '', nonce: transitionNonce } }
+      snapshot = {
+        ...snapshot,
+        transitionFocus: {
+          ...payload,
+          featureSlug: '',
+          nonce: transitionNonce,
+        },
+      }
       notify()
     },
   }
@@ -179,6 +200,8 @@ export function createWorkbenchBridge(
 /**
  * 撤销/发布工作台桥（undefined = 撤销；幂等）。消费面 = 测试隔离（逐例清全局）。
  */
-export function publishWorkbenchBridge(bridge: WorkbenchBridge | undefined): void {
+export function publishWorkbenchBridge(
+  bridge: WorkbenchBridge | undefined,
+): void {
   ;(globalThis as DshForgeWorkbenchGlobal).__DSH_FORGE_WORKBENCH__ = bridge
 }

@@ -51,12 +51,16 @@ describe('forgeBundleAbsenceClues（CT-NPM-03 fix-8 收窄判据）', () => {
   })
 
   it('反向：真缺席（bundle 未解析——块外模块解析失败线索）判 FAIL', () => {
-    const clues = forgeBundleAbsenceClues("Error: Cannot find module '@dsh-forge/knowledge/client'\n")
+    const clues = forgeBundleAbsenceClues(
+      "Error: Cannot find module '@dsh-forge/knowledge/client'\n",
+    )
     expect(clues.length).toBe(1)
   })
 
   it('反向：failed to import 独立线索（无 did not activate 块头）判 FAIL', () => {
-    const clues = forgeBundleAbsenceClues('task-loop (@dsh-forge/task-loop): failed to import bundle entry\n')
+    const clues = forgeBundleAbsenceClues(
+      'task-loop (@dsh-forge/task-loop): failed to import bundle entry\n',
+    )
     expect(clues.length).toBe(1)
   })
 

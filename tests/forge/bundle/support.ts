@@ -20,7 +20,15 @@
 //   `providerName: filesystem-<…>`（1.34 技能预设独占收敛——顶层零成员 skills 行）；
 // - order pin = dump-config 中 forge 预设行 `order: 2` 定值（CT-BPf-B3 反例注入载体）。
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, type Locator, type Page } from '@playwright/test'
@@ -42,14 +50,25 @@ import {
   versionPairs,
   type ComboEnv,
 } from '../../../e2e/support/forge-combo.js'
-import { establishWebAuthSession, extractBootToken, sessionReady } from '../../../e2e/support/web-boot-auth.js'
+import {
+  establishWebAuthSession,
+  extractBootToken,
+  sessionReady,
+} from '../../../e2e/support/web-boot-auth.js'
 
 // ── 常量（cordis.patch.yml 直写正本同值——漂移即红） ──────
 /** 五件成员裸名（cordis.patch.yml 六插行同序） */
-export const MEMBERS = ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge'] as const
+export const MEMBERS = [
+  'project',
+  'spec',
+  'task-loop',
+  'expert-squad',
+  'knowledge',
+] as const
 export type Member = (typeof MEMBERS)[number]
 /** 五件 skills 行 id（异 id——≠ 官方 base id `skill-filesystem`） */
-export const memberSkillId = (member: Member): string => `skill-filesystem-${member}`
+export const memberSkillId = (member: Member): string =>
+  `skill-filesystem-${member}`
 /** 五件 providerName（互异——≠ 默认名 `filesystem`） */
 export const memberProvider = (member: Member): string => `filesystem-${member}`
 /** 预设序位定值 pin（官方仓 preset 底稿核销 standard=1/forge=2） */
@@ -61,7 +80,16 @@ export const FORGE_ROW_ID = 'forge-bundle'
 /** 六插行裸 id（forge 壳（id = FORGE_ROW_ID）+ 五件——dump-config insert 条目与详情页 RowsSection 同清单） */
 export const SIX_ROW_IDS = [FORGE_ROW_ID, ...MEMBERS] as const
 
-export { BARE_BUNDLES, COMBO_DB_REL, FORGE_PKG, SIX_PKGS, comboDbPath, comboEnv, comboGateOn, forgeInstallSource }
+export {
+  BARE_BUNDLES,
+  COMBO_DB_REL,
+  FORGE_PKG,
+  SIX_PKGS,
+  comboDbPath,
+  comboEnv,
+  comboGateOn,
+  forgeInstallSource,
+}
 export type { ComboEnv }
 
 /** 真机总门（FORGE_COMBO_E2E=1——缺省整组 skip，SMOKE-LEDGER 留痕口径同 minchain 套件） */
@@ -73,7 +101,10 @@ export const requireGate = (): ComboEnv => {
 /** bundle 变体安装源（<发布树>/forge——forgeInstallSource 单源；缺席 fail-loud） */
 export function requireBundleSource(env: ComboEnv): string {
   const dir = forgeInstallSource(env)
-  expect(existsSync(join(dir, 'cordis.patch.yml')), `bundle 变体安装源 patch 在场 ${dir}`).toBe(true)
+  expect(
+    existsSync(join(dir, 'cordis.patch.yml')),
+    `bundle 变体安装源 patch 在场 ${dir}`,
+  ).toBe(true)
   return dir
 }
 
@@ -87,8 +118,16 @@ export const memberSource = (env: ComboEnv, member: Member): string => {
 export function packTarball(dir: string): string {
   const dest = mkdtempSync(join(tmpdir(), 'dsh-forge-bundle-pack-'))
   // shell:true 承载 PATH 解析（Node ≥22 spawnSync 对 .cmd 无 shell 直接 EINVAL）
-  const res = spawnSync('npm', ['pack', '--pack-destination', dest], { cwd: dir, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' })
-  if (res.status !== 0) throw new Error(`npm pack 失败（${dir}）：${String(res.error ?? res.stderr).slice(-400)}`)
+  const res = spawnSync('npm', ['pack', '--pack-destination', dest], {
+    cwd: dir,
+    encoding: 'utf8',
+    windowsHide: true,
+    shell: process.platform === 'win32',
+  })
+  if (res.status !== 0)
+    throw new Error(
+      `npm pack 失败（${dir}）：${String(res.error ?? res.stderr).slice(-400)}`,
+    )
   const line = (res.stdout ?? '').split(/\r?\n/).filter(Boolean).at(-1) ?? ''
   const tgz = join(dest, line.trim())
   expect(existsSync(tgz), `打包产物在盘 ${tgz}`).toBe(true)
@@ -96,23 +135,48 @@ export function packTarball(dir: string): string {
 }
 
 // ── CLI 面（plugin add/remove / dump-config——官方公开接口） ─────────────────────────
-export function pluginAdd(env: ComboEnv, source: string, profile = 'web'): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return runDsh(env.dshBin, ['plugin', '--profile', profile, 'add', `file:${source}`], env.dshHome)
+export function pluginAdd(
+  env: ComboEnv,
+  source: string,
+  profile = 'web',
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return runDsh(
+    env.dshBin,
+    ['plugin', '--profile', profile, 'add', `file:${source}`],
+    env.dshHome,
+  )
 }
-export function pluginRemove(env: ComboEnv, pkg: string, profile = 'web'): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return runDsh(env.dshBin, ['plugin', '--profile', profile, 'remove', pkg], env.dshHome)
+export function pluginRemove(
+  env: ComboEnv,
+  pkg: string,
+  profile = 'web',
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return runDsh(
+    env.dshBin,
+    ['plugin', '--profile', profile, 'remove', pkg],
+    env.dshHome,
+  )
 }
 /** dump-config = 组合实况（官方 CLI 公开面——bundle 层 + user 层 patch 合并后的黑盒事实） */
 export function dumpConfig(env: ComboEnv, profile = 'web'): Promise<string> {
-  return runDsh(env.dshBin, ['--profile', profile, '--dump-config'], env.dshHome).then((r) => {
-    expect(r.code, `dump-config 成功（exit=${String(r.code)}）stderr=${r.stderr.slice(-400)}`).toBe(0)
+  return runDsh(
+    env.dshBin,
+    ['--profile', profile, '--dump-config'],
+    env.dshHome,
+  ).then((r) => {
+    expect(
+      r.code,
+      `dump-config 成功（exit=${String(r.code)}）stderr=${r.stderr.slice(-400)}`,
+    ).toBe(0)
     return r.stdout
   })
 }
 /** profile 侧 node_modules */
-export const nodeModulesOf = (env: ComboEnv, profile = 'web'): string => profileNodeModules(env.dshHome, profile)
+export const nodeModulesOf = (env: ComboEnv, profile = 'web'): string =>
+  profileNodeModules(env.dshHome, profile)
 /** profile user 层 patch 文件（行/条目启停 override 落点——宿主持久化事实） */
-export const profilePatchFile = (env: ComboEnv, profile = 'web'): string => join(env.dshHome, 'profiles', profile, 'cordis.patch.yml')
+export const profilePatchFile = (env: ComboEnv, profile = 'web'): string =>
+  join(env.dshHome, 'profiles', profile, 'cordis.patch.yml')
 export function readProfilePatch(env: ComboEnv, profile = 'web'): string {
   const file = profilePatchFile(env, profile)
   return existsSync(file) ? readFileSync(file, 'utf8') : ''
@@ -122,15 +186,25 @@ export function readProfilePatch(env: ComboEnv, profile = 'web'): string {
  * AGENTS §1.8 取证顺序纪律前置门：manifest 版本双校验 + 五件服务面代际戳探针。
  * 失败即抛（立即停——CT-BIF-B7/O-G3-2 语义：不符即停，零后续取证），调用侧无需再判。
  */
-export function cheapGenerationGate(nodeModules: string, pkgs?: readonly string[]): void {
+export function cheapGenerationGate(
+  nodeModules: string,
+  pkgs?: readonly string[],
+): void {
   for (const { pkg, installed, source } of versionPairs(nodeModules, pkgs)) {
-    expect(installed, `版本双校验 ${pkg}（安装 manifest == 仓内源）`).toBe(source)
+    expect(installed, `版本双校验 ${pkg}（安装 manifest == 仓内源）`).toBe(
+      source,
+    )
   }
   // bug 7a8e2eab F1（B 簇）收窄透传：底层 generationDriftViolations（scripts/test-host.mjs——
   // 本任务 scripts/ 零改动）恒查全五件、无 pkgs 收窄参数；单装一件时未装四件物理缺席，
   // 不过滤必报「冷启动解析缺席」假红——违例清单按调用侧 pkgs 过滤（五件全集时零行为变化）。
-  const violations = generationDriftViolations(nodeModules).filter((v) => pkgs === undefined || pkgs.includes(v.pkg))
-  expect(violations, `服务面代际戳探针（manifest + bundle-client banner 双校验${pkgs === undefined ? '，五件全集' : `，收窄 ${pkgs.length} 件`}）`).toEqual([])
+  const violations = generationDriftViolations(nodeModules).filter(
+    (v) => pkgs === undefined || pkgs.includes(v.pkg),
+  )
+  expect(
+    violations,
+    `服务面代际戳探针（manifest + bundle-client banner 双校验${pkgs === undefined ? '，五件全集' : `，收窄 ${pkgs.length} 件`}）`,
+  ).toEqual([])
 }
 
 /** 共库 dbFile 派发表达式计数（dshHomePath 调用含 forge.db 参数——expectSharedDbDispatch 与零下发面负断言共用） */
@@ -142,13 +216,21 @@ export function sharedDbDispatchCount(dump: string): number {
 export function expectSixPkgsPresent(nodeModules: string): void {
   for (const pkg of SIX_PKGS) {
     const dir = join(nodeModules, '@dsh-forge', pkg.slice('@dsh-forge/'.length))
-    expect(existsSync(dir) && readdirSync(dir).length > 0, `六包目录在场且非空 ${pkg}`).toBe(true)
+    expect(
+      existsSync(dir) && readdirSync(dir).length > 0,
+      `六包目录在场且非空 ${pkg}`,
+    ).toBe(true)
   }
 }
 /** 六包目录逐一缺席（卸载回落负断言——CT-BUn-G2） */
 export function expectSixPkgsAbsent(nodeModules: string): void {
   for (const pkg of SIX_PKGS) {
-    expect(existsSync(join(nodeModules, '@dsh-forge', pkg.slice('@dsh-forge/'.length))), `六包目录缺席 ${pkg}`).toBe(false)
+    expect(
+      existsSync(
+        join(nodeModules, '@dsh-forge', pkg.slice('@dsh-forge/'.length)),
+      ),
+      `六包目录缺席 ${pkg}`,
+    ).toBe(false)
   }
 }
 
@@ -172,7 +254,8 @@ export function skillRows(dump: string): readonly SkillRowFace[] {
     const m = lines[i]!.match(/^(\s*)- id: (skill-filesystem\S*)\s*$/)
     if (m === null) continue
     const blockLines: string[] = []
-    for (let j = i + 1; j < lines.length && !/^\s*- id: /.test(lines[j]!); j++) blockLines.push(lines[j]!)
+    for (let j = i + 1; j < lines.length && !/^\s*- id: /.test(lines[j]!); j++)
+      blockLines.push(lines[j]!)
     const block = blockLines.join('\n')
     const pm = block.match(/^[ \t]+providerName: (\S+)\s*$/m)
     rows.push({
@@ -198,14 +281,28 @@ export function expectPresetSkillInstances(dump: string): void {
     const hit = rows.find((r) => r.id === id)
     expect(hit, `preset 子树 skills 实例在场 ${id}`).toBeDefined()
     expect(hit!.providerName, `providerName ${provider}`).toBe(provider)
-    expect(hit!.customSkillDirsAnchored, `customSkillDirs 混合锚在场 ${id}`).toBe(true)
-    expect(hit!.indent, `实例随 preset 子树嵌套（非顶层承带）${id}`).toBeGreaterThanOrEqual(6)
+    expect(
+      hit!.customSkillDirsAnchored,
+      `customSkillDirs 混合锚在场 ${id}`,
+    ).toBe(true)
+    expect(
+      hit!.indent,
+      `实例随 preset 子树嵌套（非顶层承带）${id}`,
+    ).toBeGreaterThanOrEqual(6)
   }
   const globals = rows.filter((r) => r.indent <= 4)
-  expect(globals.map((r) => r.id), '标准模式零顶层成员 skills 行（技能预设独占收敛）').toEqual([])
-  expect(rows.map((r) => r.id), '零官方 base id 行（fefd5149 双改负断言）').not.toContain('skill-filesystem')
+  expect(
+    globals.map((r) => r.id),
+    '标准模式零顶层成员 skills 行（技能预设独占收敛）',
+  ).toEqual([])
+  expect(
+    rows.map((r) => r.id),
+    '零官方 base id 行（fefd5149 双改负断言）',
+  ).not.toContain('skill-filesystem')
   const providers = rows.map((r) => r.providerName)
-  expect(new Set(providers).size, 'providerName 互异（INV-4）').toBe(providers.length)
+  expect(new Set(providers).size, 'providerName 互异（INV-4）').toBe(
+    providers.length,
+  )
   expect(providers, '零默认名 providerName').not.toContain('filesystem')
 }
 
@@ -223,14 +320,20 @@ export function expectSixInsertEntries(dump: string): void {
  * 调用含 forge.db 参数 ≥4 处」；语义判据不变（四持库件共库 dbFile 单源）。 */
 export function expectSharedDbDispatch(dump: string): void {
   const hits = sharedDbDispatchCount(dump)
-  expect(hits, `共库 dbFile 派发表达式 ≥4 处（project/spec/task-loop/knowledge）实际 ${hits}`).toBeGreaterThanOrEqual(4)
+  expect(
+    hits,
+    `共库 dbFile 派发表达式 ≥4 处（project/spec/task-loop/knowledge）实际 ${hits}`,
+  ).toBeGreaterThanOrEqual(4)
 }
 
 /** order pin 判定（CT-BPf-G1/G9 pin 载体；CT-BPf-B3 反例注入的断言函数本体）。
  * 形态适配（真机收口轮实锚）：现行 dsh 世代 dump-config 预设行 id = `preset-<id>`
  * （preset-standard/preset-forge），order 落在行块 config: 下——按预设行 id 定位行块
  * （至下一个顶层 `- id: `），不锁 persona 行字面。 */
-export function presetOrderOf(dump: string, presetId = 'preset-forge'): number | undefined {
+export function presetOrderOf(
+  dump: string,
+  presetId = 'preset-forge',
+): number | undefined {
   const start = dump.indexOf(`- id: ${presetId}`)
   if (start < 0) return undefined
   let end = dump.indexOf('\n- id: ', start + 1)
@@ -240,12 +343,18 @@ export function presetOrderOf(dump: string, presetId = 'preset-forge'): number |
 }
 export function expectPresetForgeOrderPin(dump: string): void {
   const order = presetOrderOf(dump)
-  expect(order, 'preset-forge order pin（定值 2——漂移即红，官方升级随真机批次复校）').toBe(PRESET_FORGE_ORDER)
+  expect(
+    order,
+    'preset-forge order pin（定值 2——漂移即红，官方升级随真机批次复校）',
+  ).toBe(PRESET_FORGE_ORDER)
 }
 
 /** user 层 disabled override face（probe-uninstall 定谳：override 仅 id+disabled 形态） */
 export function overrideDisabled(patchText: string, bareId: string): boolean {
-  return new RegExp(`^- id: ${bareId}$\\r?\\n(?:(?!^- id:)[^\\r\\n]*$\\r?\\n)*?^[ \\t]+disabled: true$`, 'm').test(patchText)
+  return new RegExp(
+    `^- id: ${bareId}$\\r?\\n(?:(?!^- id:)[^\\r\\n]*$\\r?\\n)*?^[ \\t]+disabled: true$`,
+    'm',
+  ).test(patchText)
 }
 
 /** host diag 事件读面（{DSH_HOME} logs app-*.jsonl 候选层扫描——forge-bundle-apply 标记） */
@@ -253,11 +362,17 @@ export function readForgeDiagEvents(dshHome: string): readonly string[] {
   const events: string[] = []
   for (const dir of [join(dshHome, 'logs'), join(dshHome, 'data', 'logs')]) {
     if (!existsSync(dir)) continue
-    for (const name of readdirSync(dir).filter((n: string) => n.startsWith('app-') && n.endsWith('.jsonl'))) {
+    for (const name of readdirSync(dir).filter(
+      (n: string) => n.startsWith('app-') && n.endsWith('.jsonl'),
+    )) {
       for (const line of readFileSync(join(dir, name), 'utf8').split('\n')) {
         try {
           const row = JSON.parse(line) as { event?: string }
-          if (typeof row.event === 'string' && row.event.startsWith('forge-bundle')) events.push(row.event)
+          if (
+            typeof row.event === 'string' &&
+            row.event.startsWith('forge-bundle')
+          )
+            events.push(row.event)
         } catch {
           // 非对象行跳过（多行/半行容错）
         }
@@ -281,7 +396,9 @@ export interface WebHost {
 
 function killTree(child: ChildProcess): void {
   if (child.pid !== undefined && process.platform === 'win32') {
-    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+    })
   } else {
     child.kill('SIGKILL')
   }
@@ -296,16 +413,29 @@ export const COMMIT_CHARGE_LIMIT_RATIO = 0.9
  * 随机落进程（判例 2026-10-16），先拒跑防把环境卡顿误判为测试回归。诊断指引就地输出
  * （正本 docs/conventions/windows-commit-exhaustion.md）。非 Windows 零操作。
  */
-export function preflightCommitCharge(limitRatio: number = COMMIT_CHARGE_LIMIT_RATIO): void {
+export function preflightCommitCharge(
+  limitRatio: number = COMMIT_CHARGE_LIMIT_RATIO,
+): void {
   if (process.platform !== 'win32') return
   const res = spawnSync(
     'powershell',
-    ['-NoProfile', '-NonInteractive', '-Command', '$os = Get-CimInstance Win32_OperatingSystem; "$($os.TotalVirtualMemorySize) $($os.FreeVirtualMemory)"'],
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '$os = Get-CimInstance Win32_OperatingSystem; "$($os.TotalVirtualMemorySize) $($os.FreeVirtualMemory)"',
+    ],
     { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
   )
-  const nums = (res.stdout ?? '').trim().split(/\s+/).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+  const nums = (res.stdout ?? '')
+    .trim()
+    .split(/\s+/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
   if (res.status !== 0 || nums.length < 2) {
-    throw new Error(`commit charge 预检失败（无法读取，exit=${String(res.status)} stderr=${String(res.stderr).slice(-300)}）——按 docs/conventions/windows-commit-exhaustion.md 手工核查后再跑批`)
+    throw new Error(
+      `commit charge 预检失败（无法读取，exit=${String(res.status)} stderr=${String(res.stderr).slice(-300)}）——按 docs/conventions/windows-commit-exhaustion.md 手工核查后再跑批`,
+    )
   }
   const [totalKb, freeKb] = [nums[0]!, nums[1]!]
   const usedMb = Math.round((totalKb - freeKb) / 1024)
@@ -314,9 +444,9 @@ export function preflightCommitCharge(limitRatio: number = COMMIT_CHARGE_LIMIT_R
   if (ratio >= limitRatio) {
     throw new Error(
       `commit charge ${usedMb} MB / ${limitMb} MB（${Math.round(ratio * 100)}% ≥ ${Math.round(limitRatio * 100)}%）——环境级资源耗尽风险，拒跑。` +
-      `诊断指引（windows-commit-exhaustion 判例）：先清理孤儿 --watch 子进程 ` +
-      `(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match '--watch' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force })，` +
-      `症状族（exit 3221226505 / heap OOM / 0x800705AF）在此状态下落进程纯看运气，非测试回归`,
+        `诊断指引（windows-commit-exhaustion 判例）：先清理孤儿 --watch 子进程 ` +
+        `(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match '--watch' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force })，` +
+        `症状族（exit 3221226505 / heap OOM / 0x800705AF）在此状态下落进程纯看运气，非测试回归`,
     )
   }
 }
@@ -324,13 +454,21 @@ export function preflightCommitCharge(limitRatio: number = COMMIT_CHARGE_LIMIT_R
 // ── 宿主失败取证指针（fail-fast 失败信号携带 boot stdout/stderr 落盘路径） ─────────────
 /** 取证落盘根（可用 FORGE_BUNDLE_E2E_FORENSICS_DIR 定向到任务日志目录） */
 const forensicsDir = (): string =>
-  process.env.FORGE_BUNDLE_E2E_FORENSICS_DIR ?? join(tmpdir(), 'dsh-forge-bundle-host-forensics')
+  process.env.FORGE_BUNDLE_E2E_FORENSICS_DIR ??
+  join(tmpdir(), 'dsh-forge-bundle-host-forensics')
 
 /** boot stdout/stderr 落盘取证，返回指针路径（启动失败/中途死亡时供失败信号携带） */
-export function writeBootForensics(port: number, stdout: string, stderr: string): string {
+export function writeBootForensics(
+  port: number,
+  stdout: string,
+  stderr: string,
+): string {
   const dir = forensicsDir()
   mkdirSync(dir, { recursive: true })
-  const file = join(dir, `boot-${port}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
+  const file = join(
+    dir,
+    `boot-${port}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`,
+  )
   writeFileSync(file, `# stdout\n${stdout}\n# stderr\n${stderr}\n`, 'utf8')
   return file
 }
@@ -341,16 +479,20 @@ export function writeBootForensics(port: number, stdout: string, stderr: string)
 const SUITE_LOCK_POLL_MS = 1_000
 /** 锁等待上界（FORGE_BUNDLE_E2E_LOCK_TIMEOUT_MS 可覆盖；缺省 45min——四套件串行全长余量） */
 export const SUITE_LOCK_TIMEOUT_MS =
-  Number.parseInt(process.env.FORGE_BUNDLE_E2E_LOCK_TIMEOUT_MS ?? '', 10) || 45 * 60_000
+  Number.parseInt(process.env.FORGE_BUNDLE_E2E_LOCK_TIMEOUT_MS ?? '', 10) ||
+  45 * 60_000
 
 /** beforeAll 钩子上界（套件互斥锁等待 + 正装建成余量——锁等待可长达整套件时长） */
 export const SUITE_HOOK_TIMEOUT_MS = SUITE_LOCK_TIMEOUT_MS + 120_000
 
-const suiteLockFile = (env: ComboEnv): string => join(env.dshHome, '.forge-bundle-e2e-suite.lock')
+const suiteLockFile = (env: ComboEnv): string =>
+  join(env.dshHome, '.forge-bundle-e2e-suite.lock')
 
 function readSuiteLock(env: ComboEnv): string | null {
   try {
-    const row = JSON.parse(readFileSync(suiteLockFile(env), 'utf8')) as { token?: string }
+    const row = JSON.parse(readFileSync(suiteLockFile(env), 'utf8')) as {
+      token?: string
+    }
     return typeof row.token === 'string' && row.token !== '' ? row.token : null
   } catch {
     return null
@@ -362,20 +504,27 @@ function readSuiteLock(env: ComboEnv): string | null {
  * 已死（crash 泄漏）→ 陈旧锁强夺自愈；获取 = 写后复验自身 token（锁文件非原子读写——
  * 双写竞态时后写者复验失配退避重试）；超时 fail-loud。
  */
-export async function acquireSuiteLock(env: ComboEnv, suiteId: string, timeoutMs: number = SUITE_LOCK_TIMEOUT_MS): Promise<void> {
+export async function acquireSuiteLock(
+  env: ComboEnv,
+  suiteId: string,
+  timeoutMs: number = SUITE_LOCK_TIMEOUT_MS,
+): Promise<void> {
   mkdirSync(env.dshHome, { recursive: true })
   const token = `${suiteId}@${process.pid}@${Date.now()}`
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const holder = readSuiteLock(env)
-    const holderAlive = holder !== null && pidAlive(Number(holder.split('@')[1] ?? Number.NaN))
+    const holderAlive =
+      holder !== null && pidAlive(Number(holder.split('@')[1] ?? Number.NaN))
     if (holder === null || !holderAlive) {
       writeFileSync(suiteLockFile(env), JSON.stringify({ token }), 'utf8')
       if (readSuiteLock(env) === token) return
     }
     await new Promise((r) => setTimeout(r, SUITE_LOCK_POLL_MS))
   }
-  throw new Error(`套件互斥锁获取超时（${String(timeoutMs)}ms）——当前持有者 ${String(readSuiteLock(env))}，锁文件 ${suiteLockFile(env)}`)
+  throw new Error(
+    `套件互斥锁获取超时（${String(timeoutMs)}ms）——当前持有者 ${String(readSuiteLock(env))}，锁文件 ${suiteLockFile(env)}`,
+  )
 }
 
 /** 套件互斥锁释放（afterAll 调用——仅持有者本人 suiteId 命中才删，防误删后继持有者） */
@@ -414,7 +563,8 @@ interface SharedFixtureFile {
   host: SharedHostRecord | null
 }
 
-const sharedStateFile = (env: ComboEnv): string => join(env.dshHome, '.forge-bundle-e2e-shared.json')
+const sharedStateFile = (env: ComboEnv): string =>
+  join(env.dshHome, '.forge-bundle-e2e-shared.json')
 
 function readSharedState(env: ComboEnv): SharedFixtureFile {
   const file = sharedStateFile(env)
@@ -425,7 +575,10 @@ function readSharedState(env: ComboEnv): SharedFixtureFile {
   }
 }
 
-function writeSharedState(env: ComboEnv, patch: Partial<SharedFixtureFile>): void {
+function writeSharedState(
+  env: ComboEnv,
+  patch: Partial<SharedFixtureFile>,
+): void {
   const next = { ...readSharedState(env), ...patch }
   writeFileSync(sharedStateFile(env), JSON.stringify(next), 'utf8')
 }
@@ -467,13 +620,15 @@ export function sharedHostBootForensics(env: ComboEnv): string {
   return readFileSync(record.stdoutFile, 'utf8')
 }
 
-
 /**
  * bundle 正装共享建成（幂等单次：purge → plugin add → 廉价代际门；已建成且状态复验
  * 通过即跳过——套件间状态隔离边界不破坏：卸载方 afterAll 须 invalidateInstalledShared；
  * 共享正装重建 = 新跑批基线，顺带清除 fail-fast 闩）。
  */
-export async function ensureInstalledShared(env: ComboEnv, profile = 'web'): Promise<void> {
+export async function ensureInstalledShared(
+  env: ComboEnv,
+  profile = 'web',
+): Promise<void> {
   const state = readSharedState(env)
   if (state.installed) {
     const nm = nodeModulesOf(env, profile)
@@ -488,7 +643,10 @@ export async function ensureInstalledShared(env: ComboEnv, profile = 'web'): Pro
   }
   await purgeBaseline(env, profile)
   const add = await pluginAdd(env, requireBundleSource(env), profile)
-  expect(add.code, `bundle 正装（共享夹具单次建成，exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`).toBe(0)
+  expect(
+    add.code,
+    `bundle 正装（共享夹具单次建成，exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`,
+  ).toBe(0)
   cheapGenerationGate(nodeModulesOf(env, profile))
   writeSharedState(env, { installed: true, fatal: null })
 }
@@ -499,14 +657,20 @@ export function invalidateInstalledShared(env: ComboEnv): void {
 }
 
 /** 共享宿主取用（存活即免 boot 附着复用；fail-fast 闩置位即秒级抛出；拉起成功清闩） */
-export async function ensureHostShared(env: ComboEnv, port: number): Promise<WebHost> {
+export async function ensureHostShared(
+  env: ComboEnv,
+  port: number,
+): Promise<WebHost> {
   const state = readSharedState(env)
   if (state.fatal !== null) throw new Error(state.fatal)
   if (state.host !== null) {
     const record = state.host
     if (!pidAlive(record.pid)) {
       // 非主动 stop 的中途死亡 = 宿主环境级失败 → fail-fast 整套中止（取证指针就地落盘）
-      writeSharedState(env, { host: null, fatal: `共享宿主进程中途退出（pid=${String(record.pid)}）——fail-fast 整套中止，boot stdout 见 ${record.stdoutFile}` })
+      writeSharedState(env, {
+        host: null,
+        fatal: `共享宿主进程中途退出（pid=${String(record.pid)}）——fail-fast 整套中止，boot stdout 见 ${record.stdoutFile}`,
+      })
       throw new Error(readSharedState(env).fatal!)
     }
     try {
@@ -533,7 +697,9 @@ export async function ensureHostShared(env: ComboEnv, port: number): Promise<Web
 // attachWebHost 各一棵）逐用例泄漏——14 用例连跑后整机 commit charge 91% 触发
 // preflightCommitCharge 拒跑（整套件环境级拒绝）+ WS 稳定性劣化。宿主 face 在创建时
 // 登记于此，stopHostShared 统一回收（幂等：close 后 dispose 再关一次零危害）。
-interface WebFaceHandle { dispose(): Promise<void> }
+interface WebFaceHandle {
+  dispose(): Promise<void>
+}
 const liveWebFaces = new Set<WebFaceHandle>()
 
 function registerWebFace(dispose: () => Promise<void>): void {
@@ -572,9 +738,12 @@ const SLOT_READY_TIMEOUT_MS = 30_000
  * 页面交互面整体被遮挡）。缺席（非首轮附着）短窗探测即返回；在场则逐个经
  * 关闭/继续/跳过 按钮关闭（bounded，不无限等待）。 */
 async function dismissFirstRunDialog(page: Page): Promise<void> {
-  const dialogCount = async (): Promise<number> => await page.locator('[role="dialog"], dialog').count()
+  const dialogCount = async (): Promise<number> =>
+    await page.locator('[role="dialog"], dialog').count()
   if ((await dialogCount()) === 0) {
-    await page.waitForSelector('[role="dialog"], dialog', { timeout: 5_000 }).catch(() => undefined)
+    await page
+      .waitForSelector('[role="dialog"], dialog', { timeout: 5_000 })
+      .catch(() => undefined)
   }
   const deadline = Date.now() + 20_000
   while ((await dialogCount()) > 0 && Date.now() < deadline) {
@@ -585,17 +754,28 @@ async function dismissFirstRunDialog(page: Page): Promise<void> {
     await new Promise((r) => setTimeout(r, 400))
   }
 }
-async function gotoSlotReady(page: Page, baseUrl: string, token: string): Promise<void> {
+async function gotoSlotReady(
+  page: Page,
+  baseUrl: string,
+  token: string,
+): Promise<void> {
   let lastError = ''
   for (let attempt = 1; attempt <= SLOT_READY_ATTEMPTS; attempt++) {
     try {
-      await page.goto(`${baseUrl}/?token=${encodeURIComponent(token)}`, { waitUntil: 'domcontentloaded', timeout: 45_000 })
-      await expect(page.locator('[data-slot]').first()).toBeVisible({ timeout: SLOT_READY_TIMEOUT_MS })
+      await page.goto(`${baseUrl}/?token=${encodeURIComponent(token)}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 45_000,
+      })
+      await expect(page.locator('[data-slot]').first()).toBeVisible({
+        timeout: SLOT_READY_TIMEOUT_MS,
+      })
       await dismissFirstRunDialog(page)
       return
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e)
-      await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => undefined)
+      await page
+        .reload({ waitUntil: 'domcontentloaded' })
+        .catch(() => undefined)
     }
   }
   throw new Error(
@@ -610,46 +790,71 @@ async function gotoSlotReady(page: Page, baseUrl: string, token: string): Promis
  * bounded 重载重试恢复）。成功即写共享宿主档案（pid/port/token/boot stdout 取证落盘）——
  * 后续 ensureHostShared 免 boot 附着复用。
  */
-export async function launchWebHost(env: ComboEnv, port: number): Promise<WebHost> {
-  const child = spawn(env.dshBin, ['--profile', 'web', '--no-open', '--port', String(port)], {
-    env: { ...sanitizedCliEnv(env.dshHome), FORCE_COLOR: '1' },
-    cwd: mkdtempSync(join(tmpdir(), 'dsh-forge-bundle-host-')),
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-    // shell:true 承载 PATH 解析（Node ≥22 spawn 对 .cmd shim 无 shell 直接 EINVAL——packTarball 同径判例）
-    shell: process.platform === 'win32',
-  })
+export async function launchWebHost(
+  env: ComboEnv,
+  port: number,
+): Promise<WebHost> {
+  const child = spawn(
+    env.dshBin,
+    ['--profile', 'web', '--no-open', '--port', String(port)],
+    {
+      env: { ...sanitizedCliEnv(env.dshHome), FORCE_COLOR: '1' },
+      cwd: mkdtempSync(join(tmpdir(), 'dsh-forge-bundle-host-')),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      // shell:true 承载 PATH 解析（Node ≥22 spawn 对 .cmd shim 无 shell 直接 EINVAL——packTarball 同径判例）
+      shell: process.platform === 'win32',
+    },
+  )
   let stdout = ''
   let stderr = ''
-  child.stdout?.on('data', (c: Buffer) => { stdout += String(c) })
-  child.stderr?.on('data', (c: Buffer) => { stderr += String(c) })
+  child.stdout?.on('data', (c: Buffer) => {
+    stdout += String(c)
+  })
+  child.stderr?.on('data', (c: Buffer) => {
+    stderr += String(c)
+  })
   const deadline = Date.now() + 120_000
   let token: string | undefined
   while (token === undefined && Date.now() < deadline) {
     token = extractBootToken(stdout, port)
     if (child.exitCode !== null) {
       const pointer = writeBootForensics(port, stdout, stderr)
-      throw new Error(`web 宿主提前退出（exit=${String(child.exitCode)}）stderr 尾部=${stderr.slice(-600)}——fail-fast 取证指针=${pointer}`)
+      throw new Error(
+        `web 宿主提前退出（exit=${String(child.exitCode)}）stderr 尾部=${stderr.slice(-600)}——fail-fast 取证指针=${pointer}`,
+      )
     }
     await new Promise((r) => setTimeout(r, 1_000))
   }
   if (token === undefined) {
     const pointer = writeBootForensics(port, stdout, stderr)
-    throw new Error(`boot token 未出现（120s）stdout 尾部=${stdout.slice(-600)}——fail-fast 取证指针=${pointer}`)
+    throw new Error(
+      `boot token 未出现（120s）stdout 尾部=${stdout.slice(-600)}——fail-fast 取证指针=${pointer}`,
+    )
   }
   const baseUrl = `http://127.0.0.1:${port}`
   const session = await establishWebAuthSession(baseUrl, token)
-  expect(session, 'boot token → cookie 会话建立（零 Set-Cookie 即 fail-loud）').toBeDefined()
-  expect(await sessionReady(baseUrl, session!.cookie), 'cookie 会话 GET / ok = web 宿主上线').toBe(true)
+  expect(
+    session,
+    'boot token → cookie 会话建立（零 Set-Cookie 即 fail-loud）',
+  ).toBeDefined()
+  expect(
+    await sessionReady(baseUrl, session!.cookie),
+    'cookie 会话 GET / ok = web 宿主上线',
+  ).toBe(true)
 
   const browser = await chromium.launch()
-  const page = await browser.newContext({ locale: 'zh-CN' }).then((ctx) => ctx.newPage())
+  const page = await browser
+    .newContext({ locale: 'zh-CN' })
+    .then((ctx) => ctx.newPage())
   const clientUrls: string[] = []
   page.on('response', (res) => {
     const url = res.url()
     if (url.includes('/node_modules/@dsh-forge/')) clientUrls.push(url)
   })
-  registerWebFace(async () => { await browser.close().catch(() => undefined) })
+  registerWebFace(async () => {
+    await browser.close().catch(() => undefined)
+  })
   await gotoSlotReady(page, baseUrl, token)
   // 共享宿主档案（pid/port/token + boot stdout 取证落盘——附着侧免 boot 复用）
   const stdoutFile = writeBootForensics(port, stdout, stderr)
@@ -661,7 +866,9 @@ export async function launchWebHost(env: ComboEnv, port: number): Promise<WebHos
     page,
     baseUrl,
     clientUrls,
-    get stdout() { return stdout },
+    get stdout() {
+      return stdout
+    },
     close: async () => {
       await browser.close().catch(() => undefined)
       killTree(child)
@@ -678,19 +885,29 @@ export async function launchWebHost(env: ComboEnv, port: number): Promise<WebHos
  * 与 launchWebHost 同构（同一 slot 就绪锚 + WS 卡滞 bounded 重载重试）；child 以 pid
  * 存活探测的轻量替身承载（exitCode 惰性求值——G5/G8 宿主存活断言语义不变）。
  */
-async function attachWebHost(env: ComboEnv, record: SharedHostRecord): Promise<WebHost> {
+async function attachWebHost(
+  env: ComboEnv,
+  record: SharedHostRecord,
+): Promise<WebHost> {
   const baseUrl = `http://127.0.0.1:${record.port}`
   const session = await establishWebAuthSession(baseUrl, record.token)
   expect(session, '共享宿主附着：boot token → cookie 会话建立').toBeDefined()
-  expect(await sessionReady(baseUrl, session!.cookie), '共享宿主附着：cookie 会话 GET / ok = 宿主上线').toBe(true)
+  expect(
+    await sessionReady(baseUrl, session!.cookie),
+    '共享宿主附着：cookie 会话 GET / ok = 宿主上线',
+  ).toBe(true)
   const browser = await chromium.launch()
-  const page = await browser.newContext({ locale: 'zh-CN' }).then((ctx) => ctx.newPage())
+  const page = await browser
+    .newContext({ locale: 'zh-CN' })
+    .then((ctx) => ctx.newPage())
   const clientUrls: string[] = []
   page.on('response', (res) => {
     const url = res.url()
     if (url.includes('/node_modules/@dsh-forge/')) clientUrls.push(url)
   })
-  registerWebFace(async () => { await browser.close().catch(() => undefined) })
+  registerWebFace(async () => {
+    await browser.close().catch(() => undefined)
+  })
   await gotoSlotReady(page, baseUrl, record.token)
   const child = {
     pid: record.pid,
@@ -703,7 +920,9 @@ async function attachWebHost(env: ComboEnv, record: SharedHostRecord): Promise<W
     page,
     baseUrl,
     clientUrls,
-    get stdout() { return sharedHostStdout(env) },
+    get stdout() {
+      return sharedHostStdout(env)
+    },
     close: async () => {
       await browser.close().catch(() => undefined)
       writeSharedState(env, { host: null })
@@ -713,13 +932,16 @@ async function attachWebHost(env: ComboEnv, record: SharedHostRecord): Promise<W
 }
 
 // ── 官方 plugin-manager UI 面（probe-① 定谳机械锚） ─────────────────────────────────
-export const pluginCard = (pkg: string): string => `[data-plugin-package="${pkg}"]`
+export const pluginCard = (pkg: string): string =>
+  `[data-plugin-package="${pkg}"]`
 export const PLUGIN_DETAIL = '[data-plugin-detail]'
 
 /** 打开插件管理页（左栏「插件」面板——官方 plugin-manager main keyed 入口） */
 export async function openPluginManager(page: Page): Promise<void> {
   await page.locator('[aria-label="插件"]').first().click()
-  await expect(page.locator(pluginCard(FORGE_PKG)).first()).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator(pluginCard(FORGE_PKG)).first()).toBeVisible({
+    timeout: 60_000,
+  })
 }
 
 /** 打开 forge 详情页（卡片 → data-plugin-detail 面板区） */
@@ -731,8 +953,14 @@ export async function openForgeDetail(page: Page): Promise<Locator> {
 }
 
 /** 行/条目启停（官方 dockkit Switch——role=switch；锚不唯一即红，test-run 校准点） */
-export async function toggleRowSwitch(detail: Locator, bareId: string, enabled: boolean): Promise<void> {
-  const row = detail.locator(`[data-row-id="${bareId}"], [data-plugin-row="${bareId}"]`).first()
+export async function toggleRowSwitch(
+  detail: Locator,
+  bareId: string,
+  enabled: boolean,
+): Promise<void> {
+  const row = detail
+    .locator(`[data-row-id="${bareId}"], [data-plugin-row="${bareId}"]`)
+    .first()
   const fallback = detail.getByRole('switch').first()
   const target = (await row.count()) > 0 ? row : fallback
   const sw = target.getByRole('switch').first()
@@ -749,11 +977,24 @@ export async function toggleRowSwitch(detail: Locator, bareId: string, enabled: 
  * profile 侧 forge patch 与正源 patch 同版本不同内容 = 上游 dsh-app-boot 对同名换装包
  * 首装世代冻结（desktop minchain CT-DISK-08 判例同源判据）。 */
 export function generationFrozen(env: ComboEnv, profile = 'web'): boolean {
-  const installedPatch = join(nodeModulesOf(env, profile), '@dsh-forge', 'forge', 'cordis.patch.yml')
+  const installedPatch = join(
+    nodeModulesOf(env, profile),
+    '@dsh-forge',
+    'forge',
+    'cordis.patch.yml',
+  )
   if (!existsSync(installedPatch)) return false
   const installed = readFileSync(installedPatch, 'utf8')
-  const source = readFileSync(join(requireBundleSource(env), 'cordis.patch.yml'), 'utf8')
-  return installed !== source && versionPairs(nodeModulesOf(env, profile), [FORGE_PKG]).every((p) => p.installed === p.source)
+  const source = readFileSync(
+    join(requireBundleSource(env), 'cordis.patch.yml'),
+    'utf8',
+  )
+  return (
+    installed !== source &&
+    versionPairs(nodeModulesOf(env, profile), [FORGE_PKG]).every(
+      (p) => p.installed === p.source,
+    )
+  )
 }
 
 /** 基线净化（幂等——隔离 home 内零真机污染）。
@@ -761,7 +1002,10 @@ export function generationFrozen(env: ComboEnv, profile = 'web'): boolean {
  * 自带 cordis.patch.yml 顶层 skills 行（`- id: skill-filesystem-<member>`，缩进 2）泄入后续
  * 套件 dump-config，「标准模式零顶层成员 skills 行」假红（干净 home 对照该行为 0）。现补
  * 六包目录尽出核验（60s 收敛窗），残留 fail-loud 带逐件清单。 */
-export async function purgeBaseline(env: ComboEnv, profile = 'web'): Promise<void> {
+export async function purgeBaseline(
+  env: ComboEnv,
+  profile = 'web',
+): Promise<void> {
   await pluginRemove(env, FORGE_PKG, profile)
   for (const bare of BARE_BUNDLES) await pluginRemove(env, bare, profile)
   ensureProfileBuildApprovals(env.dshHome, profile)
@@ -769,11 +1013,15 @@ export async function purgeBaseline(env: ComboEnv, profile = 'web'): Promise<voi
   let residual: readonly string[] = []
   while (Date.now() < deadline) {
     const nm = nodeModulesOf(env, profile)
-    residual = [FORGE_PKG, ...BARE_BUNDLES].filter((p) => existsSync(join(nm, '@dsh-forge', p.slice('@dsh-forge/'.length))))
+    residual = [FORGE_PKG, ...BARE_BUNDLES].filter((p) =>
+      existsSync(join(nm, '@dsh-forge', p.slice('@dsh-forge/'.length))),
+    )
     if (residual.length === 0) return
     await new Promise((r) => setTimeout(r, 1_000))
   }
-  throw new Error(`purgeBaseline 残留：六包目录 ${residual.join(', ')} 未尽出（remove 失败/半卸——卸载链残留会以顶层 skills 行污染后续套件 dump-config）`)
+  throw new Error(
+    `purgeBaseline 残留：六包目录 ${residual.join(', ')} 未尽出（remove 失败/半卸——卸载链残留会以顶层 skills 行污染后续套件 dump-config）`,
+  )
 }
 
 // ── client apply 面（1.31 apply 化新形态锚——G10 装载往返判定面） ─────────────────────
@@ -783,11 +1031,16 @@ export async function purgeBaseline(env: ComboEnv, profile = 'web'): Promise<voi
  */
 export function clientFaceFile(nodeModules: string, pkg: string): string {
   const dir = join(nodeModules, '@dsh-forge', pkg.slice('@dsh-forge/'.length))
-  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(dir, 'package.json'), 'utf8'),
+  ) as {
     exports?: Record<string, { default?: string }>
   }
   const rel = manifest.exports?.['./client']?.default
-  expect(rel, `client face 入口声明在场（exports["./client"].default）${pkg}`).toBeTruthy()
+  expect(
+    rel,
+    `client face 入口声明在场（exports["./client"].default）${pkg}`,
+  ).toBeTruthy()
   const file = join(dir, ...rel!.replace(/^\.\//, '').split('/'))
   expect(existsSync(file), `client face bundle 在盘 ${file}`).toBe(true)
   return file

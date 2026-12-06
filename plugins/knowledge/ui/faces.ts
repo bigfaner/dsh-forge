@@ -25,17 +25,35 @@
 // （缺席 = undefined 递达，面板联动面 fail-soft；桥本体 = 壳 C 类域不随迁；类型切片 =
 // shared/workbench-bridge.ts 下沉件）。bundle 自含纪律：keyed-section / locale / 小件均本包
 // 自含副本或镜像（mirrors-pin 对账）。
-import { registerKeyedSection, KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT, type SectionSlotsFace } from './keyed-section.js'
-import { FORGE_KNOWLEDGE_LOCALE_DICTS, FORGE_KNOWLEDGE_LOCALE_NS, type LocaleServiceFace } from './locale.js'
+import {
+  registerKeyedSection,
+  KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
+  type SectionSlotsFace,
+} from './keyed-section.js'
+import {
+  FORGE_KNOWLEDGE_LOCALE_DICTS,
+  FORGE_KNOWLEDGE_LOCALE_NS,
+  type LocaleServiceFace,
+} from './locale.js'
 import { ForgeKnowledgeGlyph } from './KnowledgeGlyph.js'
 import { ForgeKnowledgePanel } from './KnowledgePanel.js'
 import { ForgeRecallView } from './RecallTab.js'
-import { KnowledgeDirSection, KNOWLEDGE_DIR_SECTION_KEY, KNOWLEDGE_DIR_SECTION_LABEL } from './knowledge-dir-section.js'
+import {
+  KnowledgeDirSection,
+  KNOWLEDGE_DIR_SECTION_KEY,
+  KNOWLEDGE_DIR_SECTION_LABEL,
+} from './knowledge-dir-section.js'
 import type { WorkbenchBridgeMirror } from '../shared/workbench-bridge.js'
-import { currentDefaultRpcClientFactory, installDefaultRpcClientFactory, resolveRpcClientFactory, type RpcClientFactory } from './rpc-channels.js'
+import {
+  currentDefaultRpcClientFactory,
+  installDefaultRpcClientFactory,
+  resolveRpcClientFactory,
+  type RpcClientFactory,
+} from './rpc-channels.js'
 
 /** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定） */
-const defaultClientFactory: RpcClientFactory = () => currentDefaultRpcClientFactory()()
+const defaultClientFactory: RpcClientFactory = () =>
+  currentDefaultRpcClientFactory()()
 
 /** 官方 main 面板 keyed 槽名（ui-layout AppFrame root——官方全局面板径） */
 export const MAIN_SLOT = 'main'
@@ -80,10 +98,12 @@ export function knowledgeGateOf(
 
 /** 页内桥缝读取（inject 期现查不缓存——缺席/劣形 = undefined fail-soft） */
 function workbenchBridgeOf(): WorkbenchBridgeMirror | undefined {
-  const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__
+  const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
+    .__DSH_FORGE_WORKBENCH__
   if (typeof bridge !== 'object' || bridge === null) return undefined
   const record = bridge as Record<string, unknown>
-  return typeof record['subscribe'] === 'function' && typeof record['getSnapshot'] === 'function'
+  return typeof record['subscribe'] === 'function' &&
+    typeof record['getSnapshot'] === 'function'
     ? (bridge as WorkbenchBridgeMirror)
     : undefined
 }
@@ -115,7 +135,10 @@ export function registerKnowledgeFaces(
       registerFace()
       registered.push(name)
     } catch (error) {
-      console.warn(`[dsh-forge/knowledge] knowledge face '${name}' registration failed——降级不注册`, error)
+      console.warn(
+        `[dsh-forge/knowledge] knowledge face '${name}' registration failed——降级不注册`,
+        error,
+      )
     }
   }
 
@@ -123,37 +146,46 @@ export function registerKnowledgeFaces(
   // makeClient = fix-9 装配期分流选定面——connection 在场走官方 connection.rpc，缺席回落
   // preload，消费面签名不动）
   face(KNOWLEDGE_PANEL_KEY, () => {
-    if (registerKeyedSection(slots, {
-      slot: MAIN_SLOT,
-      key: KNOWLEDGE_PANEL_KEY,
-      inject: () => ({ bridge: workbenchBridgeOf(), makeClient }),
-      component: ForgeKnowledgePanel,
-    }) === undefined) throw new Error('slots face unavailable')
+    if (
+      registerKeyedSection(slots, {
+        slot: MAIN_SLOT,
+        key: KNOWLEDGE_PANEL_KEY,
+        inject: () => ({ bridge: workbenchBridgeOf(), makeClient }),
+        component: ForgeKnowledgePanel,
+      }) === undefined
+    )
+      throw new Error('slots face unavailable')
   })
 
   // ② 左栏知识入口行（官方 PanelRow 行语言——label locale thunk）
   face(`panellist:${KNOWLEDGE_PANEL_KEY}`, () => {
-    if (registerKeyedSection(slots, {
-      slot: SIDEBAR_PANELLIST_SLOT,
-      id: KNOWLEDGE_PANEL_KEY,
-      order: KNOWLEDGE_PANEL_ROW_ORDER,
-      locale: FORGE_KNOWLEDGE_LOCALE_NS,
-      label: (): string => t('panel.knowledge'),
-      component: ForgeKnowledgeGlyph,
-    }) === undefined) throw new Error('slots face unavailable')
+    if (
+      registerKeyedSection(slots, {
+        slot: SIDEBAR_PANELLIST_SLOT,
+        id: KNOWLEDGE_PANEL_KEY,
+        order: KNOWLEDGE_PANEL_ROW_ORDER,
+        locale: FORGE_KNOWLEDGE_LOCALE_NS,
+        label: (): string => t('panel.knowledge'),
+        component: ForgeKnowledgeGlyph,
+      }) === undefined
+    )
+      throw new Error('slots face unavailable')
   })
 
   // ③ 知识召回页签（conversation.view list 行——ui-trajectory 同型先例；inject 携运输面 factory）
   face(RECALL_VIEW_ID, () => {
-    if (registerKeyedSection(slots, {
-      slot: CONVERSATION_VIEW_SLOT,
-      id: RECALL_VIEW_ID,
-      order: RECALL_VIEW_ORDER,
-      locale: FORGE_KNOWLEDGE_LOCALE_NS,
-      label: (): string => t('view.recall'),
-      inject: () => ({ makeClient }),
-      component: ForgeRecallView,
-    }) === undefined) throw new Error('slots face unavailable')
+    if (
+      registerKeyedSection(slots, {
+        slot: CONVERSATION_VIEW_SLOT,
+        id: RECALL_VIEW_ID,
+        order: RECALL_VIEW_ORDER,
+        locale: FORGE_KNOWLEDGE_LOCALE_NS,
+        label: (): string => t('view.recall'),
+        inject: () => ({ makeClient }),
+        component: ForgeRecallView,
+      }) === undefined
+    )
+      throw new Error('slots face unavailable')
   })
 
   return { registered, knowledgeEnabled }
@@ -175,7 +207,9 @@ export function registerKnowledgeDirSection(
 ): { registered: boolean; knowledgeEnabled: boolean } {
   const knowledgeEnabled = knowledgeGateOf(globalObject)
   if (!knowledgeEnabled) {
-    console.info('[dsh-forge/knowledge] knowledge-dir section gate=false——零登记（缺席路径 diag 可观测）')
+    console.info(
+      '[dsh-forge/knowledge] knowledge-dir section gate=false——零登记（缺席路径 diag 可观测）',
+    )
     return { registered: false, knowledgeEnabled }
   }
   const dispose = registerKeyedSection(slots, {
@@ -187,7 +221,9 @@ export function registerKnowledgeDirSection(
     component: KnowledgeDirSection,
   })
   if (dispose === undefined) {
-    console.warn('[dsh-forge/knowledge] knowledge-dir section not mounted——slots face unavailable / register 降级（fail-soft 只降本节）')
+    console.warn(
+      '[dsh-forge/knowledge] knowledge-dir section not mounted——slots face unavailable / register 降级（fail-soft 只降本节）',
+    )
     return { registered: false, knowledgeEnabled }
   }
   return { registered: true, knowledgeEnabled }
@@ -198,54 +234,76 @@ export function registerKnowledgeDirSection(
  * ctx.effect 承接（官方 dsh-client-locale 自用同型 `ctx.effect(() => locale.register(...))`）
  * ——裸调丢弃 disposer = fiber reload 重跑 apply 时旧登记残留，恒抛 already has locale。
  */
-function registerKnowledgeLocale(locale: LocaleServiceFace, ctx: Record<string, unknown>): void {
+function registerKnowledgeLocale(
+  locale: LocaleServiceFace,
+  ctx: Record<string, unknown>,
+): void {
   if (typeof locale.register !== 'function') return
   try {
     const register = (): void => {
       locale.register(FORGE_KNOWLEDGE_LOCALE_NS, FORGE_KNOWLEDGE_LOCALE_DICTS)
     }
-    const effect = ctx['effect'] as ((setup: () => unknown) => unknown) | undefined
+    const effect = ctx['effect'] as
+      | ((setup: () => unknown) => unknown)
+      | undefined
     if (typeof effect === 'function') effect.call(ctx, register)
     else register()
   } catch (error) {
-    console.warn('[dsh-forge/knowledge] locale dict register failed——label 回退 ns 键名呈现', error)
+    console.warn(
+      '[dsh-forge/knowledge] locale dict register failed——label 回退 ns 键名呈现',
+      error,
+    )
   }
 }
 
 /** faces 注册本体（gate=true 路径：词典登记 + 三面 + 项目台知识目录节） */
 function applyKnowledgeFaces(ctx: unknown): void {
-    const rec = ctx as Record<string, unknown> | undefined
-    const slots = rec?.['slots'] as SectionSlotsFace | undefined
-    const locale = rec?.['locale'] as LocaleServiceFace | undefined
-    if (slots === undefined || typeof slots.inject !== 'function') {
-      console.warn('[dsh-forge/knowledge] ctx.slots.inject absent; knowledge faces not mounted')
-      return
-    }
-    if (locale === undefined || typeof locale.bind !== 'function') {
-      console.warn('[dsh-forge/knowledge] ctx.locale absent; knowledge faces not mounted')
-      return
-    }
-    registerKnowledgeLocale(locale, rec ?? {})
-    // fix-9 装配期运输面分流（一次求值——ctx.connection.rpc 在场走 connection 面，
-    // 缺席回落 preload 面）：选定 factory ① 安装页内缺省缝（anchored-projects 镜像
-    // pin 逐字面签名不动——useForgeProjects 缺省参经缝换面）；② inject 递达各数据
-    // 消费面（面板/召回/目录节——bridge 注入同型先例，消费面签名不动）。
-    const makeClient = resolveRpcClientFactory(ctx)
-    installDefaultRpcClientFactory(makeClient)
-    try {
-      const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
-      console.info(`[dsh-forge/knowledge] knowledge faces registered=[${kn.registered.join(', ')}] enabled=${kn.knowledgeEnabled}`)
-    } catch (error) {
-      console.warn('[dsh-forge/knowledge] knowledge faces registration interrupted', error)
-    }
-    // ④ 项目台知识目录只读节（1.5 提案项 4——project.section.knowledge-dir 官方缝；
-    // 注册异常 = fail-soft 降级只降本节，缺席 diag 留痕不静默）
-    try {
-      const kd = registerKnowledgeDirSection(slots, undefined, makeClient)
-      console.info(`[dsh-forge/knowledge] knowledge-dir section registered=${kd.registered} enabled=${kd.knowledgeEnabled}`)
-    } catch (error) {
-      console.warn('[dsh-forge/knowledge] knowledge-dir section registration interrupted', error)
-    }
+  const rec = ctx as Record<string, unknown> | undefined
+  const slots = rec?.['slots'] as SectionSlotsFace | undefined
+  const locale = rec?.['locale'] as LocaleServiceFace | undefined
+  if (slots === undefined || typeof slots.inject !== 'function') {
+    console.warn(
+      '[dsh-forge/knowledge] ctx.slots.inject absent; knowledge faces not mounted',
+    )
+    return
+  }
+  if (locale === undefined || typeof locale.bind !== 'function') {
+    console.warn(
+      '[dsh-forge/knowledge] ctx.locale absent; knowledge faces not mounted',
+    )
+    return
+  }
+  registerKnowledgeLocale(locale, rec ?? {})
+  // fix-9 装配期运输面分流（一次求值——ctx.connection.rpc 在场走 connection 面，
+  // 缺席回落 preload 面）：选定 factory ① 安装页内缺省缝（anchored-projects 镜像
+  // pin 逐字面签名不动——useForgeProjects 缺省参经缝换面）；② inject 递达各数据
+  // 消费面（面板/召回/目录节——bridge 注入同型先例，消费面签名不动）。
+  const makeClient = resolveRpcClientFactory(ctx)
+  installDefaultRpcClientFactory(makeClient)
+  try {
+    const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
+    console.info(
+      `[dsh-forge/knowledge] knowledge faces registered=[${kn.registered.join(', ')}] enabled=${kn.knowledgeEnabled}`,
+    )
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/knowledge] knowledge faces registration interrupted',
+      error,
+    )
+  }
+  // ④ 项目台知识目录只读节（1.5 提案项 4——project.section.knowledge-dir 官方缝；
+  // 注册异常 = fail-soft 降级只降本节，缺席 diag 留痕不静默）
+  try {
+    const kd = registerKnowledgeDirSection(slots, undefined, makeClient)
+    console.info(
+      `[dsh-forge/knowledge] knowledge-dir section registered=${kd.registered} enabled=${kd.knowledgeEnabled}`,
+    )
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/knowledge] knowledge-dir section registration interrupted',
+      error,
+    )
+  }
 }
 
 /**
@@ -266,7 +324,9 @@ export const knowledgeClient = {
     // 门控 fail-closed 在前（集成态壳缝 false → 零登记零异常，diag info 留痕；
     // 官方形态壳缝缺席 → 无条件注册——bundle 在场即挂载态本体）
     if (!knowledgeGateOf()) {
-      console.info('[dsh-forge/knowledge] gate=false（集成态壳缝 knowledge:false）——faces 零登记（壳掌舵让位同源 fail-closed）')
+      console.info(
+        '[dsh-forge/knowledge] gate=false（集成态壳缝 knowledge:false）——faces 零登记（壳掌舵让位同源 fail-closed）',
+      )
       return
     }
     applyKnowledgeFaces(ctx)

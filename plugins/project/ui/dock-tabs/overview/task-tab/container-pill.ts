@@ -8,7 +8,11 @@
 // kind 双轨沿 contracts CONTAINER_KINDS 仅为 wire 契约回传保留（tasks.list/stats/graph 的
 // source.kind 必填）——取任务卡自身 kind 原样回传，缺席卡回退 'feature'；kind 不参与分组、
 // 排序与呈现（容器统一为 spec，slug 即容器）。
-import { type ContainerKind, type Mode, type TaskCard } from '@dsh-forge/lib-api/dto/forge'
+import {
+  type ContainerKind,
+  type Mode,
+  type TaskCard,
+} from '@dsh-forge/lib-api/dto/forge'
 import { type TaskStatus } from '@dsh-forge/lib-api/labels'
 
 /** 任务容器选项（pill 选中 + 菜单行 + 派发/诊断语境的单源投影） */
@@ -38,25 +42,38 @@ function containerMode(kind: ContainerKind): Mode {
 export function taskContainerOptionsFromCards(
   cards: readonly TaskCard[],
 ): readonly TaskContainerOption[] {
-  const groups = new Map<string, {
-    kind: ContainerKind
-    slug: string
-    taskCount: number
-    statusCounts: Partial<Record<TaskStatus, number>>
-  }>()
+  const groups = new Map<
+    string,
+    {
+      kind: ContainerKind
+      slug: string
+      taskCount: number
+      statusCounts: Partial<Record<TaskStatus, number>>
+    }
+  >()
   for (const card of cards) {
     const slug = card.slug
     let group = groups.get(slug)
     if (group === undefined) {
-      group = { kind: card.source?.kind ?? 'feature', slug, taskCount: 0, statusCounts: {} }
+      group = {
+        kind: card.source?.kind ?? 'feature',
+        slug,
+        taskCount: 0,
+        statusCounts: {},
+      }
       groups.set(slug, group)
     }
     group.taskCount += 1
-    group.statusCounts[card.taskStatus] = (group.statusCounts[card.taskStatus] ?? 0) + 1
+    group.statusCounts[card.taskStatus] =
+      (group.statusCounts[card.taskStatus] ?? 0) + 1
   }
   return [...groups.values()]
     .sort((a, b) => a.slug.localeCompare(b.slug))
-    .map((group) => ({ ...group, title: group.slug, mode: containerMode(group.kind) }))
+    .map((group) => ({
+      ...group,
+      title: group.slug,
+      mode: containerMode(group.kind),
+    }))
 }
 
 /** 「全部任务」作用域菜单行 id（pill 菜单首项——项目全域，不限定容器） */

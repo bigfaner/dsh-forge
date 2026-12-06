@@ -9,7 +9,11 @@ function stubDefinition() {
   const definition = {
     name: 'stub_tool',
     description: 'stub',
-    parameters: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] },
+    parameters: {
+      type: 'object',
+      properties: { domain: { type: 'string' } },
+      required: ['domain'],
+    },
     output: { schema: {}, render: () => [] },
     execute: inner as (args: unknown, exec: never) => Promise<unknown>,
   }
@@ -20,7 +24,10 @@ describe('withUnknownKeyDrop', () => {
   it('未知键被丢弃：内层只收到已声明键，调用不拒绝', async () => {
     const { definition, inner } = stubDefinition()
     const wrapped = withUnknownKeyDrop(definition)
-    await wrapped.execute({ domain: 'lessons', rogue: 'x', another: 1 } as never, undefined as never)
+    await wrapped.execute(
+      { domain: 'lessons', rogue: 'x', another: 1 } as never,
+      undefined as never,
+    )
     expect(inner).toHaveBeenCalledWith({ domain: 'lessons' }, undefined)
   })
 

@@ -18,10 +18,24 @@ const pkg = JSON.parse(readFileSync(`${pkgRoot}package.json`, 'utf8')) as {
 
 describe('forge remote 生成物完整性钉（client 半 = ./remote 生成投影）', () => {
   it('导出契约钉：./typert + ./remote 精确映射官方三件套命名工件（勿自造）', () => {
-    expect(pkg.exports['./typert']).toEqual({ types: './dist/typert.host.d.ts', default: './dist/typert.host.js' })
-    expect(pkg.exports['./remote']).toEqual({ types: './dist/typert.remote-client.d.ts', default: './dist/typert.remote-client.js' })
-    for (const rel of ['dist/typert.host.js', 'dist/typert.host.d.ts', 'dist/typert.remote-client.js', 'dist/typert.remote-client.d.ts']) {
-      expect(() => readFileSync(`${pkgRoot}${rel}`, 'utf8'), `${rel} 在场`).not.toThrow()
+    expect(pkg.exports['./typert']).toEqual({
+      types: './dist/typert.host.d.ts',
+      default: './dist/typert.host.js',
+    })
+    expect(pkg.exports['./remote']).toEqual({
+      types: './dist/typert.remote-client.d.ts',
+      default: './dist/typert.remote-client.js',
+    })
+    for (const rel of [
+      'dist/typert.host.js',
+      'dist/typert.host.d.ts',
+      'dist/typert.remote-client.js',
+      'dist/typert.remote-client.d.ts',
+    ]) {
+      expect(
+        () => readFileSync(`${pkgRoot}${rel}`, 'utf8'),
+        `${rel} 在场`,
+      ).not.toThrow()
       expect(pkg.files, `${rel} 入 files 清单`).toContain(rel)
     }
   })
@@ -36,41 +50,68 @@ describe('forge remote 生成物完整性钉（client 半 = ./remote 生成投�
 
   it('贡献本体：package = 本包名 + descriptors 非空 + 端点 id 全局唯一', () => {
     expect(FORGE_REMOTE_CONTRIBUTION.package).toBe('@dsh-forge/project')
-    const descriptors = FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
+    const descriptors =
+      FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
     expect(descriptors.length).toBeGreaterThan(0)
     const ids = descriptors.map((d) => d.id)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const id of ids) expect(id.startsWith('@dsh-forge/project#'), id).toBe(true)
+    for (const id of ids)
+      expect(id.startsWith('@dsh-forge/project#'), id).toBe(true)
   })
 
   it('descriptor 形状：cancellation=signal 全量 + codec strict + zod 工厂在座（生成物锁定）', () => {
-    const descriptors = FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
+    const descriptors =
+      FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
     for (const d of descriptors) {
-      expect(d.cancellation, `${d.namespace}/${d.method}`).toEqual({ parameter: 'signal' })
+      expect(d.cancellation, `${d.namespace}/${d.method}`).toEqual({
+        parameter: 'signal',
+      })
       expect(d.invocation).toEqual({ kind: 'direct' })
-      expect(d.service.endsWith('Controller'), `${d.namespace}/${d.method} service 键`).toBe(true)
+      expect(
+        d.service.endsWith('Controller'),
+        `${d.namespace}/${d.method} service 键`,
+      ).toBe(true)
       for (const p of d.parameters) {
         expect(p.source).toBe('json')
-        expect(p.codec.mode, `${d.namespace}/${d.method}.${p.wire}`).toBe('strict')
-        expect(typeof p.codec.create, `${d.namespace}/${d.method}.${p.wire} codec 工厂`).toBe('function')
+        expect(p.codec.mode, `${d.namespace}/${d.method}.${p.wire}`).toBe(
+          'strict',
+        )
+        expect(
+          typeof p.codec.create,
+          `${d.namespace}/${d.method}.${p.wire} codec 工厂`,
+        ).toBe('function')
       }
-      expect(d.result.mode, `${d.namespace}/${d.method} result codec`).toBe('strict')
-      expect(typeof d.result.create, `${d.namespace}/${d.method} result 工厂`).toBe('function')
+      expect(d.result.mode, `${d.namespace}/${d.method} result codec`).toBe(
+        'strict',
+      )
+      expect(
+        typeof d.result.create,
+        `${d.namespace}/${d.method} result 工厂`,
+      ).toBe('function')
     }
   })
 
   it('端点边 pin（生成物 ↔ 六族消费切片锚点）：stream 别名与 query wire 名由生成物锁定', () => {
-    const descriptors = FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
+    const descriptors =
+      FORGE_REMOTE_CONTRIBUTION.descriptors as readonly InvocationDescriptor[]
     const endpoint = (ns: string, method: string): InvocationDescriptor => {
-      const hit = descriptors.find((d) => d.namespace === ns && d.method === method)
+      const hit = descriptors.find(
+        (d) => d.namespace === ns && d.method === method,
+      )
       expect(hit, `${ns}/${method} 在生成物中`).toBeTruthy()
       return hit!
     }
     expect(endpoint('forgeWorktree', 'followSeal').mode).toBe('stream')
     expect(endpoint('forgeWorktree', 'delete').implementation).toBe('remove')
-    expect(endpoint('forgeWorktree', 'list').parameters.map((p) => p.wire)).toEqual(['query'])
-    expect(endpoint('forgeBugs', 'list').parameters.map((p) => p.wire)).toEqual(['query'])
+    expect(
+      endpoint('forgeWorktree', 'list').parameters.map((p) => p.wire),
+    ).toEqual(['query'])
+    expect(endpoint('forgeBugs', 'list').parameters.map((p) => p.wire)).toEqual(
+      ['query'],
+    )
     expect(endpoint('forgeProjects', 'list').parameters).toEqual([])
-    expect(endpoint('forgeDirs', 'facts').parameters.map((p) => p.wire)).toEqual(['query'])
+    expect(
+      endpoint('forgeDirs', 'facts').parameters.map((p) => p.wire),
+    ).toEqual(['query'])
   })
 })

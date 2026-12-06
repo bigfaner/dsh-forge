@@ -6,13 +6,29 @@
 // 组装分工沿抽屉形制：TransitionDialogBody = 纯渲染体（renderToStaticMarkup 全相位可测）；
 // TransitionDialog = 装载壳（受控状态 + Esc 层序 + rpc 提交）；打开/关闭由 props 受控
 // （入口 = 抽屉「转移状态…」与 ⋯ 菜单回调；接线在 4.1）。
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
-import { type TaskSnapshot, type TransitionTaskInput } from '@dsh-forge/lib-api/dto/forge'
-import { Button, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  type TaskSnapshot,
+  type TransitionTaskInput,
+} from '@dsh-forge/lib-api/dto/forge'
+import {
+  Button,
+  StateDot,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { rpcUiState, type RpcUiStateKind } from '../../rpc-channels.js'
 import { RpcClientError } from '../../rpc-channels.js'
-import { type ForgeRpcClient, type RpcClientFactory } from '../../rpc-channels.js'
+import {
+  type ForgeRpcClient,
+  type RpcClientFactory,
+} from '../../rpc-channels.js'
 import { overviewRpcClientFactory } from '../overview-client.js'
 import { STATUS_DOT_STATE } from '../status-chips.js'
 import { isTerminalStatus, taskKeyLabel } from './detail-model.js'
@@ -49,11 +65,22 @@ export function checkTransitionSubmit(input: {
   readonly task: TransitionTaskView
   readonly toStatus: TaskStatus | undefined
   readonly reason: string
-}): { readonly ok: true; readonly payload: TransitionTaskInput } | { readonly ok: false; readonly error: TransitionSubmitError } {
-  if (input.toStatus === undefined) return { ok: false, error: 'target-required' }
+}):
+  | { readonly ok: true; readonly payload: TransitionTaskInput }
+  | { readonly ok: false; readonly error: TransitionSubmitError } {
+  if (input.toStatus === undefined)
+    return { ok: false, error: 'target-required' }
   const reason = input.reason.trim()
   if (reason === '') return { ok: false, error: 'reason-required' }
-  return { ok: true, payload: { projectId: input.projectId, taskId: input.task.taskId, toStatus: input.toStatus, reason } }
+  return {
+    ok: true,
+    payload: {
+      projectId: input.projectId,
+      taskId: input.task.taskId,
+      toStatus: input.toStatus,
+      reason,
+    },
+  }
 }
 
 /** 对话框错误形（客户端校验两形 + rpc 失败一形——留场错误条；字面量判别成员展开窄化） */
@@ -64,15 +91,23 @@ export type TransitionDialogError =
 
 /** 错误提示文案（AC2：错误提示在场——已选与内容保留口径） */
 export function transitionErrorMessage(error: TransitionDialogError): string {
-  if (error.kind === 'reason-required') return '原因必填——填写后重试（已选目标与内容保留）'
-  if (error.kind === 'target-required') return '未选择目标状态——先选定目标再确认'
+  if (error.kind === 'reason-required')
+    return '原因必填——填写后重试（已选目标与内容保留）'
+  if (error.kind === 'target-required')
+    return '未选择目标状态——先选定目标再确认'
   return `转移失败：${error.message}`
 }
 
 /** 提交结果（归一——永不 reject） */
 export type TransitionSubmitOutcome =
   | { readonly ok: true; readonly snapshot: TaskSnapshot }
-  | { readonly ok: false; readonly error: { readonly message: string; readonly uiState: RpcUiStateKind } }
+  | {
+      readonly ok: false
+      readonly error: {
+        readonly message: string
+        readonly uiState: RpcUiStateKind
+      }
+    }
 
 // ─────────────────────────── 确认动作（装载壳消费的纯异步面） ───────────────────────────
 
@@ -94,12 +129,16 @@ export function initialTransitionDialogState(
   presetToStatus?: TaskStatus,
 ): TransitionDialogState {
   const toStatus =
-    presetToStatus !== undefined && options.includes(presetToStatus) ? presetToStatus : options[0]
+    presetToStatus !== undefined && options.includes(presetToStatus)
+      ? presetToStatus
+      : options[0]
   return { toStatus, reason: '', error: undefined, submitting: false }
 }
 
 /** 确认动作补丁——恒不含 toStatus/reason（AC2「不清空已选」结构性成立：补丁无此二键） */
-export type TransitionDialogPatch = Partial<Omit<TransitionDialogState, 'toStatus' | 'reason'>>
+export type TransitionDialogPatch = Partial<
+  Omit<TransitionDialogState, 'toStatus' | 'reason'>
+>
 
 /** 确认动作依赖（装载壳注入） */
 export interface TransitionConfirmDeps {
@@ -121,7 +160,12 @@ export async function confirmTransitionDialog(
   deps: TransitionConfirmDeps,
 ): Promise<void> {
   if (state.submitting) return
-  const check = checkTransitionSubmit({ projectId: deps.projectId, task: deps.task, toStatus: state.toStatus, reason: state.reason })
+  const check = checkTransitionSubmit({
+    projectId: deps.projectId,
+    task: deps.task,
+    toStatus: state.toStatus,
+    reason: state.reason,
+  })
   if (!check.ok) {
     deps.onPatch({ error: { kind: check.error } }) // 拒绝留场——选择与内容原样（补丁不含此二键）
     return
@@ -133,7 +177,10 @@ export async function confirmTransitionDialog(
     deps.onPatch({ error: undefined, submitting: false })
     return
   }
-  deps.onPatch({ error: { kind: 'rpc', message: out.error.message }, submitting: false })
+  deps.onPatch({
+    error: { kind: 'rpc', message: out.error.message },
+    submitting: false,
+  })
 }
 
 /** transitionTask 提交（AC3——rpc tasks.transition 唯一通道；typed error → message + rpcUiState 映射） */
@@ -146,9 +193,18 @@ export async function submitTaskTransition(
     return { ok: true, snapshot }
   } catch (error) {
     if (error instanceof RpcClientError) {
-      return { ok: false, error: { message: error.message, uiState: rpcUiState(error.code) } }
+      return {
+        ok: false,
+        error: { message: error.message, uiState: rpcUiState(error.code) },
+      }
     }
-    return { ok: false, error: { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' } }
+    return {
+      ok: false,
+      error: {
+        message: error instanceof Error ? error.message : String(error),
+        uiState: 'error-bar',
+      },
+    }
   }
 }
 
@@ -219,12 +275,20 @@ export function TransitionDialogBody({
   const terminalHint = toStatus !== undefined && isTerminalStatus(toStatus)
   return (
     <div className="dswf-td-tr-mask" data-dswf-td-tr-mask="">
-      <div className="dswf-td-tr" role="dialog" aria-modal="true" aria-label="转移状态" data-dswf-td-tr-dialog="">
+      <div
+        className="dswf-td-tr"
+        role="dialog"
+        aria-modal="true"
+        aria-label="转移状态"
+        data-dswf-td-tr-dialog=""
+      >
         <div className="dswf-td-tr-head">
           <span className="dswf-td-tr-title">转移状态</span>
           {/* D30：原生 title 退役——官方 Tooltip（portal 逃逸模态遮罩层叠上下文） */}
           <Tooltip label={taskKeyLabel(task.slug, task.localId)} portal>
-            <span className="dswf-td-tr-key">{taskKeyLabel(task.slug, task.localId)}</span>
+            <span className="dswf-td-tr-key">
+              {taskKeyLabel(task.slug, task.localId)}
+            </span>
           </Tooltip>
         </div>
         <p className="dswf-td-tr-sub">from ≠ to 任意 · 原因必填 · 留审计记录</p>
@@ -253,7 +317,8 @@ export function TransitionDialogBody({
           >
             {options.map((status) => (
               <option key={status} value={status}>
-                {TASK_STATUS_LABELS[status].zh}（{TASK_STATUS_LABELS[status].en}）
+                {TASK_STATUS_LABELS[status].zh}（{TASK_STATUS_LABELS[status].en}
+                ）
               </option>
             ))}
           </select>
@@ -279,16 +344,33 @@ export function TransitionDialogBody({
           />
         </div>
         {error !== undefined ? (
-          <p className="dswf-td-tr-err" role="alert" data-dswf-td-tr-error={error.kind}>
+          <p
+            className="dswf-td-tr-err"
+            role="alert"
+            data-dswf-td-tr-error={error.kind}
+          >
             {transitionErrorMessage(error)}
           </p>
         ) : null}
         <div className="dswf-td-tr-actions">
           {/* D37：取消钮控件自释零 Tooltip——「取消」文案自明（「关闭（Esc）」载注退役） */}
-          <Button variant="ghost" size="sm" className="dswf-td-tr-cancel" data-dswf-td-tr-cancel="" onClick={onCancel}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="dswf-td-tr-cancel"
+            data-dswf-td-tr-cancel=""
+            onClick={onCancel}
+          >
             取消
           </Button>
-          <Button variant="primary" size="sm" className="dswf-td-tr-confirm" data-dswf-td-tr-confirm="" disabled={submitting} onClick={onConfirm}>
+          <Button
+            variant="primary"
+            size="sm"
+            className="dswf-td-tr-confirm"
+            data-dswf-td-tr-confirm=""
+            disabled={submitting}
+            onClick={onConfirm}
+          >
             确认转移
           </Button>
         </div>

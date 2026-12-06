@@ -5,7 +5,19 @@
 // 的 ctx 入参自 ForgeClientCtx 收窄为本地最小 ctx 镜像 SessionActionsCtx（reflect.get 一面）。
 import { bugReferenceInsertOf } from './bug-refs/bug-source.js'
 import { FORGE_BUG_SOURCE_NAME } from './official-seams.js'
-import { createOpenSessionOrchestrator, openSessionPlatformFrom, insertReferenceAtTail, type ComposerInputFace, type OpenSessionBinding, type OpenSessionConversation, type OpenSessionOrchestrator, type OpenSessionServices, type PresetSelectResult, type ReferenceInsertMirror, type ReferenceInsertServices } from './open-session.js'
+import {
+  createOpenSessionOrchestrator,
+  openSessionPlatformFrom,
+  insertReferenceAtTail,
+  type ComposerInputFace,
+  type OpenSessionBinding,
+  type OpenSessionConversation,
+  type OpenSessionOrchestrator,
+  type OpenSessionServices,
+  type PresetSelectResult,
+  type ReferenceInsertMirror,
+  type ReferenceInsertServices,
+} from './open-session.js'
 
 /** dsh 会话服务窄面（ISessions 消费切片：账本快照源——Session Controller client 无 open 面） */
 export interface ForgeSessionsService {
@@ -84,7 +96,10 @@ export interface ForgeSubagentOpenAddress {
  * （形状漂移/缺席/异常 = undefined 走平开）。子会话在场 = 地址形态打开（官方 openChild
  * 同径），顶层会话 = 平开（e2e 合成执行会话等非子会话径）。
  */
-export function sessionParentIdOf(list: unknown, sessionId: string): string | undefined {
+export function sessionParentIdOf(
+  list: unknown,
+  sessionId: string,
+): string | undefined {
   if (typeof list !== 'object' || list === null) return undefined
   const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
   if (typeof getSnapshot !== 'function') return undefined
@@ -95,7 +110,8 @@ export function sessionParentIdOf(list: unknown, sessionId: string): string | un
     return undefined
   }
   if (typeof snapshot !== 'object' || snapshot === null) return undefined
-  const row = (snapshot as { byId?: Record<string, { parentId?: unknown }> }).byId?.[sessionId]
+  const row = (snapshot as { byId?: Record<string, { parentId?: unknown }> })
+    .byId?.[sessionId]
   return typeof row?.parentId === 'string' ? row.parentId : undefined
 }
 
@@ -127,7 +143,10 @@ export function sessionRowInLedger(list: unknown, sessionId: string): boolean {
     return false
   }
   if (typeof snapshot !== 'object' || snapshot === null) return false
-  return (snapshot as { byId?: Record<string, unknown> }).byId?.[sessionId] !== undefined
+  return (
+    (snapshot as { byId?: Record<string, unknown> }).byId?.[sessionId] !==
+    undefined
+  )
 }
 
 /**
@@ -142,7 +161,11 @@ export function sessionRowInLedger(list: unknown, sessionId: string): boolean {
  * Root cause（bug 661bce2b）：原实现任务键无关、恒取同父最新子行——一父多 worker 时
  * 进行中任务的 ⟞ 打开的是别的任务的子会话。
  */
-export function workerChildSessionOf(list: unknown, parentSessionId: string, taskKey?: string): string | undefined {
+export function workerChildSessionOf(
+  list: unknown,
+  parentSessionId: string,
+  taskKey?: string,
+): string | undefined {
   if (typeof list !== 'object' || list === null) return undefined
   const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
   if (typeof getSnapshot !== 'function') return undefined
@@ -153,24 +176,47 @@ export function workerChildSessionOf(list: unknown, parentSessionId: string, tas
     return undefined
   }
   if (typeof snapshot !== 'object' || snapshot === null) return undefined
-  const byId = (snapshot as { byId?: Record<string, { readonly parentId?: unknown; readonly updatedAt?: unknown; readonly displayTitle?: unknown }> }).byId
+  const byId = (
+    snapshot as {
+      byId?: Record<
+        string,
+        {
+          readonly parentId?: unknown
+          readonly updatedAt?: unknown
+          readonly displayTitle?: unknown
+        }
+      >
+    }
+  ).byId
   if (typeof byId !== 'object' || byId === null) return undefined
   const keyPrefix = taskKey === undefined ? undefined : `${taskKey} · `
   let bestId: string | undefined
   let bestUpdatedAt: string | undefined
   let keyedId: string | undefined
   for (const [sessionId, row] of Object.entries(byId)) {
-    if (typeof row !== 'object' || row === null || row.parentId !== parentSessionId) continue
-    const updatedAt = typeof row.updatedAt === 'string' ? row.updatedAt : undefined
+    if (
+      typeof row !== 'object' ||
+      row === null ||
+      row.parentId !== parentSessionId
+    )
+      continue
+    const updatedAt =
+      typeof row.updatedAt === 'string' ? row.updatedAt : undefined
     const newer =
-      updatedAt !== undefined && (bestUpdatedAt === undefined || updatedAt > bestUpdatedAt)
-    if (bestId === undefined || newer || (updatedAt === undefined && bestUpdatedAt === undefined)) {
+      updatedAt !== undefined &&
+      (bestUpdatedAt === undefined || updatedAt > bestUpdatedAt)
+    if (
+      bestId === undefined ||
+      newer ||
+      (updatedAt === undefined && bestUpdatedAt === undefined)
+    ) {
       bestId = sessionId
       bestUpdatedAt = updatedAt
     }
     if (keyPrefix !== undefined && keyedId === undefined) {
       const title = row.displayTitle
-      if (typeof title === 'string' && title.startsWith(keyPrefix)) keyedId = sessionId
+      if (typeof title === 'string' && title.startsWith(keyPrefix))
+        keyedId = sessionId
     }
   }
   return taskKey === undefined ? bestId : keyedId // 带键无命中 = undefined（不冒充兄弟——bug b87a6869）
@@ -205,7 +251,10 @@ export async function resolveWorkerChildSession(
  * 缺行）/形状漂移/快照异常/非串/空串 = undefined（调用方回退显示 sessionId——fail-soft
  * 口径与 sessionParentIdOf 同源）。
  */
-export function sessionTitleOf(list: unknown, sessionId: string): string | undefined {
+export function sessionTitleOf(
+  list: unknown,
+  sessionId: string,
+): string | undefined {
   if (typeof list !== 'object' || list === null) return undefined
   const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
   if (typeof getSnapshot !== 'function') return undefined
@@ -216,8 +265,9 @@ export function sessionTitleOf(list: unknown, sessionId: string): string | undef
     return undefined
   }
   if (typeof snapshot !== 'object' || snapshot === null) return undefined
-  const title = (snapshot as { byId?: Record<string, { displayTitle?: unknown }> }).byId?.[sessionId]
-    ?.displayTitle
+  const title = (
+    snapshot as { byId?: Record<string, { displayTitle?: unknown }> }
+  ).byId?.[sessionId]?.displayTitle
   return typeof title === 'string' && title !== '' ? title : undefined
 }
 
@@ -228,7 +278,8 @@ export function sessionTitleOf(list: unknown, sessionId: string): string | undef
 export function makeSessionTitleResolver(
   sessions: ForgeSessionsService,
 ): (sessionId: string) => string | undefined {
-  return (sessionId: string): string | undefined => sessionTitleOf(sessions.list, sessionId)
+  return (sessionId: string): string | undefined =>
+    sessionTitleOf(sessions.list, sessionId)
 }
 
 /**
@@ -253,8 +304,15 @@ export function activeSessionIdOf(list: unknown): string | undefined {
   if (typeof byId !== 'object' || byId === null) return undefined
   for (const row of Object.values(byId as Record<string, unknown>)) {
     const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)?.retainedBy?.mainView
-    if (typeof id === 'string' && id !== '' && typeof mainView === 'number' && mainView > 0) return id
+    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
+      ?.retainedBy?.mainView
+    if (
+      typeof id === 'string' &&
+      id !== '' &&
+      typeof mainView === 'number' &&
+      mainView > 0
+    )
+      return id
   }
   return undefined
 }
@@ -286,12 +344,18 @@ export function openSessionWithLedgerAddress(
       // fail-soft：无会话面（会话卸载瞬态）——点击不外溢
     }
   }
-  if (parentSessionId !== undefined && !sessionRowInLedger(services.sessions.list, sessionId)) {
+  if (
+    parentSessionId !== undefined &&
+    !sessionRowInLedger(services.sessions.list, sessionId)
+  ) {
     openWith(parentSessionId)
     return
   }
   const parentId = sessionParentIdOf(services.sessions.list, sessionId)
-  if (parentId !== undefined || sessionRowInLedger(services.sessions.list, sessionId)) {
+  if (
+    parentId !== undefined ||
+    sessionRowInLedger(services.sessions.list, sessionId)
+  ) {
     openWith(parentId)
     return
   }
@@ -327,25 +391,33 @@ export function makeSessionRenameFace(
 ): ((sessionId: string, title: string) => Promise<void>) | undefined {
   if (typeof sessions.using !== 'function') return undefined
   return async (sessionId: string, title: string): Promise<void> => {
-    const result = (await sessions
-      .using!(sessionId, { source: 'workspaceOperation' }, (reference: unknown) =>
-        sessionRenameViaBinding(reference, title),
-      )
-      .catch((cause: unknown) => {
-        throw cause instanceof Error ? cause : new Error(String(cause))
-      })) as { ok: boolean; error?: { message?: string } }
+    const result = (await sessions.using!(
+      sessionId,
+      { source: 'workspaceOperation' },
+      (reference: unknown) => sessionRenameViaBinding(reference, title),
+    ).catch((cause: unknown) => {
+      throw cause instanceof Error ? cause : new Error(String(cause))
+    })) as { ok: boolean; error?: { message?: string } }
     if (result === null || typeof result !== 'object' || result.ok !== true) {
       const message =
-        (typeof result === 'object' && result !== null && result.error?.message) || '会话改名被拒绝'
+        (typeof result === 'object' &&
+          result !== null &&
+          result.error?.message) ||
+        '会话改名被拒绝'
       throw new Error(message)
     }
   }
 }
 
 /** 借用引用 → session.rename 调用（纯适配——形状漂移 = 拒绝，不静默捏造结果） */
-function sessionRenameViaBinding(reference: unknown, title: string): Promise<unknown> {
+function sessionRenameViaBinding(
+  reference: unknown,
+  title: string,
+): Promise<unknown> {
   const session = (
-    reference as { binding?: { session?: { rename?: (title: string) => Promise<unknown> } } } | null
+    reference as {
+      binding?: { session?: { rename?: (title: string) => Promise<unknown> } }
+    } | null
   )?.binding?.session
   if (session === undefined || typeof session.rename !== 'function') {
     return Promise.reject(new Error('session.rename 缺席（上游面漂移）'))
@@ -362,7 +434,10 @@ export function sessionActionFaceOf(services: {
   readonly uiWorkspace: ForgeUiWorkspaceService
   readonly sessions: ForgeSessionsService
 }): {
-  archiveSession?: (sessionId: string, options?: { readonly stopActivity?: boolean }) => Promise<void>
+  archiveSession?: (
+    sessionId: string,
+    options?: { readonly stopActivity?: boolean },
+  ) => Promise<void>
   unarchiveSession?: (sessionId: string) => Promise<void>
   pinSession?: (sessionId: string) => Promise<void>
   unpinSession?: (sessionId: string) => Promise<void>
@@ -370,7 +445,10 @@ export function sessionActionFaceOf(services: {
   renameSession?: (sessionId: string, title: string) => Promise<void>
 } {
   const face: {
-    archiveSession?: (sessionId: string, options?: { readonly stopActivity?: boolean }) => Promise<void>
+    archiveSession?: (
+      sessionId: string,
+      options?: { readonly stopActivity?: boolean },
+    ) => Promise<void>
     unarchiveSession?: (sessionId: string) => Promise<void>
     pinSession?: (sessionId: string) => Promise<void>
     unpinSession?: (sessionId: string) => Promise<void>
@@ -383,7 +461,8 @@ export function sessionActionFaceOf(services: {
       uiWorkspace.archiveSession!(sessionId, options)
   }
   if (typeof uiWorkspace.unarchiveSession === 'function') {
-    face.unarchiveSession = (sessionId) => uiWorkspace.unarchiveSession!(sessionId)
+    face.unarchiveSession = (sessionId) =>
+      uiWorkspace.unarchiveSession!(sessionId)
   }
   if (typeof uiWorkspace.pinSession === 'function') {
     face.pinSession = (sessionId) => uiWorkspace.pinSession!(sessionId)
@@ -401,7 +480,9 @@ export function sessionActionFaceOf(services: {
 
 /** unknown → 对象窄化（缺席/非对象 = undefined） */
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 
 /** 本地最小 ctx 镜像（reflect.get 一面——平移自 ForgeClientCtx 消费切片；导出 = 壳侧
  * 消费面窄化入参的显式转换锚——ForgeClientCtx 与本镜像零公共属性，弱型检查需显式断言） */
@@ -412,7 +493,11 @@ export interface SessionActionsCtx {
 /** 惰性服务读取（reflect.get——未 inject 服务的官方面；缺席/异常 = undefined fail-soft；
  * 5.2 e2e 勘误配方同 buildOpenSessionOrchestrator）。strict = 官方缺省（仅活性 fiber 可见）；
  * false = 非严格读（提供方 fiber apply 期 state=1 亦可见——register 的值已同步构造完整） */
-function reflectServiceGet(ctx: SessionActionsCtx, name: string, strict = true): unknown {
+function reflectServiceGet(
+  ctx: SessionActionsCtx,
+  name: string,
+  strict = true,
+): unknown {
   try {
     return ctx.reflect?.get(name, strict)
   } catch {
@@ -428,7 +513,9 @@ function reflectServiceGet(ctx: SessionActionsCtx, name: string, strict = true):
  */
 export function docTabTitle(address: string): string {
   const lastSlash = address.lastIndexOf('/')
-  return lastSlash === -1 || lastSlash === address.length - 1 ? address : address.slice(lastSlash + 1)
+  return lastSlash === -1 || lastSlash === address.length - 1
+    ? address
+    : address.slice(lastSlash + 1)
 }
 
 /**
@@ -452,27 +539,37 @@ export function buildOpenSessionOrchestrator(
   workspaces?: ForgeWorkspacesService,
 ): OpenSessionOrchestrator {
   const asObject = (value: unknown): Record<string, unknown> | undefined =>
-    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined
   /** 惰性服务读取（reflect.get——未 inject 服务的官方面；缺席/异常 = undefined fail-soft） */
   const reflectGet = (name: string): unknown => {
     try {
-      const reflect = (clientCtx as { reflect?: { get(n: string): unknown } }).reflect
+      const reflect = (clientCtx as { reflect?: { get(n: string): unknown } })
+        .reflect
       return reflect?.get(name)
     } catch {
       return undefined
     }
   }
-  const conversationSvc = (): Record<string, unknown> | undefined => asObject(reflectGet('conversation'))
+  const conversationSvc = (): Record<string, unknown> | undefined =>
+    asObject(reflectGet('conversation'))
   const agentPresetsSvc = (): Record<string, unknown> | undefined =>
-    asObject(reflectGet('remote.agentPresets')) ?? asObject(asObject(reflectGet('remote'))?.['agentPresets'])
+    asObject(reflectGet('remote.agentPresets')) ??
+    asObject(asObject(reflectGet('remote'))?.['agentPresets'])
   const services: OpenSessionServices = {
     uiWorkspace: {
       openWorkspace: (workspaceId, beforeOpen) => {
         const svc = uiWorkspace as unknown as {
-          openWorkspace?: (workspaceId: string, beforeOpen?: (sessionId: string) => void) => Promise<void>
+          openWorkspace?: (
+            workspaceId: string,
+            beforeOpen?: (sessionId: string) => void,
+          ) => Promise<void>
         }
         if (svc.openWorkspace === undefined) {
-          return Promise.reject(new Error('uiWorkspace.openWorkspace 缺席（上游面漂移）'))
+          return Promise.reject(
+            new Error('uiWorkspace.openWorkspace 缺席（上游面漂移）'),
+          )
         }
         return svc.openWorkspace(workspaceId, beforeOpen)
       },
@@ -486,23 +583,28 @@ export function buildOpenSessionOrchestrator(
           | ((sessionId: string, presetId: string) => Promise<unknown>)
           | undefined
         if (select === undefined) {
-          return Promise.resolve({ ok: false as const, error: { message: 'ctx.remote.agentPresets.select 缺席' } })
+          return Promise.resolve({
+            ok: false as const,
+            error: { message: 'ctx.remote.agentPresets.select 缺席' },
+          })
         }
         return select(sessionId, presetId) as Promise<PresetSelectResult>
       },
     },
     sessions: {
       binding: (sessionId) =>
-        (sessions as unknown as { binding?: (sessionId: string) => unknown }).binding?.(sessionId) as
-          | OpenSessionBinding
-          | undefined,
+        (
+          sessions as unknown as { binding?: (sessionId: string) => unknown }
+        ).binding?.(sessionId) as OpenSessionBinding | undefined,
     },
     conversation: {
       input: {
         for: (actx: unknown): ComposerInputFace => {
-          const resolved = (conversationSvc()?.['input'] as { for?: (actx: unknown) => unknown } | undefined)?.[
-            'for'
-          ]?.(actx)
+          const resolved = (
+            conversationSvc()?.['input'] as
+              | { for?: (actx: unknown) => unknown }
+              | undefined
+          )?.['for']?.(actx)
           if (resolved === undefined || resolved === null) {
             throw new Error('conversation.input.for 缺席（会话输入缝未就绪）')
           }
@@ -511,7 +613,9 @@ export function buildOpenSessionOrchestrator(
       },
     } satisfies OpenSessionConversation,
     // bug d353536f 同因面：openWorkspace 先过官方基线在场门（open-session.ts waitForWorkspacePresent）
-    ...(workspaces !== undefined ? { workspaces: { list: workspaces.list } } : {}),
+    ...(workspaces !== undefined
+      ? { workspaces: { list: workspaces.list } }
+      : {}),
   }
   return createOpenSessionOrchestrator(openSessionPlatformFrom(services))
 }
@@ -523,28 +627,34 @@ export interface BugQuickAddInput {
 }
 
 /** Bug 快速路径动作面（概览 dock tab 注入面——Bug 子 tab 行按钮消费） */
-export type BugQuickAddFn = (bug: BugQuickAddInput, workspaceId: string | null) => Promise<void>
+export type BugQuickAddFn = (
+  bug: BugQuickAddInput,
+  workspaceId: string | null,
+) => Promise<void>
 
 /**
  * Bug 引用插入服务切片组装（scoped 事件发射三件套——sessions.binding / conversation.input.for /
  * actx.bail；1.4 快速路径与 bug 4b34e5d8 chip 重建缝共用：conversation 服务调用期惰性解析，
  * bail 面缺席 = undefined 返回 → 判未应用走各自兜底）。
  */
-function bugReferenceServicesOf(clientCtx: SessionActionsCtx, sessions: ForgeSessionsService): ReferenceInsertServices {
+function bugReferenceServicesOf(
+  clientCtx: SessionActionsCtx,
+  sessions: ForgeSessionsService,
+): ReferenceInsertServices {
   return {
     sessions: {
       binding: (sessionId) =>
-        (sessions as unknown as { binding?: (sessionId: string) => unknown }).binding?.(sessionId) as
-          | OpenSessionBinding
-          | undefined,
+        (
+          sessions as unknown as { binding?: (sessionId: string) => unknown }
+        ).binding?.(sessionId) as OpenSessionBinding | undefined,
     },
     conversation: {
       input: {
         for: (actx: unknown): ComposerInputFace => {
           const resolved = (
-            asRecord(reflectServiceGet(clientCtx, 'conversation'))?.['input'] as
-              | { for?: (actx: unknown) => unknown }
-              | undefined
+            asRecord(reflectServiceGet(clientCtx, 'conversation'))?.[
+              'input'
+            ] as { for?: (actx: unknown) => unknown } | undefined
           )?.['for']?.(actx)
           if (resolved === undefined || resolved === null) {
             throw new Error('conversation.input.for 缺席（会话输入缝未就绪）')
@@ -556,11 +666,11 @@ function bugReferenceServicesOf(clientCtx: SessionActionsCtx, sessions: ForgeSes
     // scoped 事件发射（cordis bail——actx 作主语；官方 input-trigger execute 同径；
     // bail 面缺席 = undefined 返回 → 判未应用走兜底）
     bail: (actx, name, payload) =>
-      (actx as { bail?: (subject: unknown, name: string, payload: unknown) => unknown }).bail?.(
-        actx,
-        name,
-        payload,
-      ),
+      (
+        actx as {
+          bail?: (subject: unknown, name: string, payload: unknown) => unknown
+        }
+      ).bail?.(actx, name, payload),
   }
 }
 
@@ -587,10 +697,20 @@ export function buildBugQuickAdder(
     // 结构超集——运行期全字段原样透传），不经 onPick 也能让 serialize 命中全卡
     noteInserted?.(bug)
     // chip 构造单一事实源（T1 bugReferenceInsertOf——@ 菜单 pick 产物同构）
-    const reference: ReferenceInsertMirror = bugReferenceInsertOf(bug, FORGE_BUG_SOURCE_NAME)
+    const reference: ReferenceInsertMirror = bugReferenceInsertOf(
+      bug,
+      FORGE_BUG_SOURCE_NAME,
+    )
     const active = activeSessionIdOf(sessions.list)
-    if (active !== undefined && insertReferenceAtTail(services, active, reference)) return
+    if (
+      active !== undefined &&
+      insertReferenceAtTail(services, active, reference)
+    )
+      return
     if (workspaceId === null) return
-    await orchestrator.openSessionWithPreset({ workspaceId, prefill: reference.clipboardText })
+    await orchestrator.openSessionWithPreset({
+      workspaceId,
+      prefill: reference.clipboardText,
+    })
   }
 }

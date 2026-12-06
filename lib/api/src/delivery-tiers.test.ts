@@ -51,13 +51,17 @@ describe('DELIVERY_TIERS 六值词表', () => {
 
 describe('DELIVERY_TIER_MEANINGS 含义表', () => {
   it('键集与词表一致（漏配档位由 Record<DeliveryTier, …> 在 tsc 编译期拦截）', () => {
-    expect(new Set(Object.keys(DELIVERY_TIER_MEANINGS))).toEqual(new Set(DELIVERY_TIERS))
+    expect(new Set(Object.keys(DELIVERY_TIER_MEANINGS))).toEqual(
+      new Set(DELIVERY_TIERS),
+    )
   })
 
   it('每档三要素（交付物/交付做法/验证方式）齐备且非空', () => {
     for (const tier of DELIVERY_TIERS) {
-      const m: Record<DeliveryTier, { deliverable: string; practice: string; verification: string }> =
-        DELIVERY_TIER_MEANINGS
+      const m: Record<
+        DeliveryTier,
+        { deliverable: string; practice: string; verification: string }
+      > = DELIVERY_TIER_MEANINGS
       expect(m[tier].deliverable.trim()).not.toBe('')
       expect(m[tier].practice.trim()).not.toBe('')
       expect(m[tier].verification.trim()).not.toBe('')
@@ -111,7 +115,10 @@ describe('DELIVERY_TIER_MEANINGS 含义表', () => {
 })
 
 describe('legacyTierToDeliveryTier 存量映射', () => {
-  const EXPECTED: Record<(typeof LEGACY_TASK_LOOP_FACETS)[number], DeliveryTier> = {
+  const EXPECTED: Record<
+    (typeof LEGACY_TASK_LOOP_FACETS)[number],
+    DeliveryTier
+  > = {
     ui: 'ui',
     desktop: 'ui',
     'mobile-app': 'ui',
@@ -136,7 +143,10 @@ describe('legacyTierToDeliveryTier 存量映射', () => {
   })
 
   it('spec 现行 tiers 4 值全部可换算', () => {
-    const EXPECTED_SPEC: Record<(typeof LEGACY_SPEC_TIERS)[number], DeliveryTier> = {
+    const EXPECTED_SPEC: Record<
+      (typeof LEGACY_SPEC_TIERS)[number],
+      DeliveryTier
+    > = {
       ui: 'ui',
       api: 'internal-api',
       'pure-logic': 'function',
@@ -149,7 +159,9 @@ describe('legacyTierToDeliveryTier 存量映射', () => {
 
   it('全部映射目标都在 DELIVERY_TIERS 内', () => {
     for (const legacy of LEGACY_TASK_LOOP_FACETS) {
-      expect([...DELIVERY_TIERS], `${legacy} 映射目标不在词表内`).toContain(legacyTierToDeliveryTier(legacy))
+      expect([...DELIVERY_TIERS], `${legacy} 映射目标不在词表内`).toContain(
+        legacyTierToDeliveryTier(legacy),
+      )
     }
   })
 
@@ -168,9 +180,14 @@ describe('normalizeTiers 换算与归一', () => {
   })
 
   it('保序去重（换算后再去重）', () => {
-    expect(normalizeTiers(['pure-logic', 'library', 'pure-logic', 'sdk'])).toEqual(['function'])
+    expect(
+      normalizeTiers(['pure-logic', 'library', 'pure-logic', 'sdk']),
+    ).toEqual(['function'])
     expect(normalizeTiers(['ui', 'desktop', 'ui'])).toEqual(['ui'])
-    expect(normalizeTiers(['api', 'pure-logic'])).toEqual(['internal-api', 'function'])
+    expect(normalizeTiers(['api', 'pure-logic'])).toEqual([
+      'internal-api',
+      'function',
+    ])
   })
 
   it('[] 归空', () => {
@@ -178,7 +195,10 @@ describe('normalizeTiers 换算与归一', () => {
   })
 
   it('词表外值有明确行为：丢弃不入结果', () => {
-    expect(normalizeTiers(['ui', 'no-such-tier', 'docs'])).toEqual(['ui', 'docs'])
+    expect(normalizeTiers(['ui', 'no-such-tier', 'docs'])).toEqual([
+      'ui',
+      'docs',
+    ])
   })
 })
 

@@ -11,10 +11,18 @@
 //   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
 // 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'
-import { FORGE_SPEC_EVENT_TYPE, PendingSpecIntents, type ForgeSpecEventSink, type SpecIntentDeps } from '../../host/collab/pending.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  PendingSpecIntents,
+  type ForgeSpecEventSink,
+  type SpecIntentDeps,
+} from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import type { SpecAskFace } from '../../host/faces.js'
-import { createForgeSpecHandler, FORGE_SPEC_COMMAND_NAME } from '../../host/commands/forge-spec.js'
+import {
+  createForgeSpecHandler,
+  FORGE_SPEC_COMMAND_NAME,
+} from '../../host/commands/forge-spec.js'
 
 /** 共用时间线条目：记下进入（事件写入或挂起）与消息排入按发生顺序逐条推入同一数组。 */
 type TimelineEntry =
@@ -25,14 +33,20 @@ type TimelineEntry =
 /** 替身日志：append 时把事件打上时间线。 */
 class TimelineSink implements ForgeSpecEventSink {
   constructor(private readonly calls: TimelineEntry[]) {}
-  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(
+    _session: object,
+    type: typeof FORGE_SPEC_EVENT_TYPE,
+    data: ForgeSpecState,
+  ): void {
     expect(type).toBe('forge/spec')
     this.calls.push({ kind: 'event', data })
   }
 }
 
 /** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
-const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) })
+const fakeAgents = (openTurnStartSeq: number | null) => ({
+  turnBoundaryOf: () => ({ openTurnStartSeq }),
+})
 
 /** 替身 agent：session + steer（steer 时把消息打上时间线）。 */
 const fakeAgent = (calls: TimelineEntry[]) => ({
@@ -65,19 +79,33 @@ const assemble = (openTurnStartSeq: number | null) => {
     agentsOf: () => fakeAgents(openTurnStartSeq),
     pending,
   }
-  const handler = createForgeSpecHandler({ intent: deps, askOf: () => fakeAsk(askCalls) })
+  const handler = createForgeSpecHandler({
+    intent: deps,
+    askOf: () => fakeAsk(askCalls),
+  })
   return { calls, deps, handler, askCalls }
 }
 
 type Handler = ReturnType<typeof createForgeSpecHandler>
 type Agent = ReturnType<typeof fakeAgent>
 
-const invoke = (handler: Handler, agent: Agent, rawInput: string, attachments: readonly unknown[] = []) =>
-  handler({ agent, rawInput, attachments })
+const invoke = (
+  handler: Handler,
+  agent: Agent,
+  rawInput: string,
+  attachments: readonly unknown[] = [],
+) => handler({ agent, rawInput, attachments })
 
 const steerMessages = (calls: TimelineEntry[]) =>
   calls
-    .filter((c): c is { kind: 'steer'; message: { role: string; content: unknown[]; source: { kind: string } } } => c.kind === 'steer')
+    .filter(
+      (
+        c,
+      ): c is {
+        kind: 'steer'
+        message: { role: string; content: unknown[]; source: { kind: string } }
+      } => c.kind === 'steer',
+    )
     .map((c) => c.message)
 
 describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
@@ -85,7 +113,9 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
     const { calls, handler } = assemble(null)
     const result = invoke(handler, fakeAgent(calls), '')
     expect(result.kind).toBe('success')
-    expect(calls).toEqual([{ kind: 'event', data: { active: true, slug: null } }])
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: true, slug: null } },
+    ])
   })
 
   it('无开启回合：事件已立即写入（回执为 now 措辞）', () => {
@@ -102,26 +132,37 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
     expect(result.text).toContain('下一步')
     expect(calls.filter((c) => c.kind === 'event')).toEqual([])
     expect(calls).toEqual([{ kind: 'intent' }])
-    expect(deps.pending.get(agent.session)).toEqual({ active: true, slug: null })
+    expect(deps.pending.get(agent.session)).toEqual({
+      active: true,
+      slug: null,
+    })
   })
 
   it('纯空白尾随文本视同无尾随：进入不带锚、不排消息', () => {
     const { calls, handler } = assemble(null)
     invoke(handler, fakeAgent(calls), '   ')
-    expect(calls).toEqual([{ kind: 'event', data: { active: true, slug: null } }])
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: true, slug: null } },
+    ])
   })
 })
 
 describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
   it('尾随文本作为用户消息排入会话（source.kind = user）', () => {
     const { calls, handler } = assemble(null)
-    const result = invoke(handler, fakeAgent(calls), '帮我评审 roadmap-prompt-and-review-hint')
+    const result = invoke(
+      handler,
+      fakeAgent(calls),
+      '帮我评审 roadmap-prompt-and-review-hint',
+    )
     expect(result.kind).toBe('success')
     const messages = steerMessages(calls)
     expect(messages).toHaveLength(1)
     expect(messages[0]!.role).toBe('user')
     expect(messages[0]!.source).toEqual({ kind: 'user' })
-    expect(messages[0]!.content).toEqual([{ type: 'text', text: '帮我评审 roadmap-prompt-and-review-hint' }])
+    expect(messages[0]!.content).toEqual([
+      { type: 'text', text: '帮我评审 roadmap-prompt-and-review-hint' },
+    ])
   })
 
   it('附件排入消息内容且位于文本块之前（官方 /plan 同序）', () => {
@@ -130,7 +171,10 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
     invoke(handler, fakeAgent(calls), '看这份', [attachment])
     const messages = steerMessages(calls)
     expect(messages).toHaveLength(1)
-    expect(messages[0]!.content).toEqual([attachment, { type: 'text', text: '看这份' }])
+    expect(messages[0]!.content).toEqual([
+      attachment,
+      { type: 'text', text: '看这份' },
+    ])
   })
 
   it('无尾随文本但有附件：仍排入消息（附件单独送入）', () => {
@@ -147,14 +191,18 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
     const { calls, handler, askCalls } = assemble(null)
     const result = invoke(handler, fakeAgent(calls), 'exit')
     expect(result.kind).toBe('success')
-    expect(calls).toEqual([{ kind: 'event', data: { active: false, slug: null } }])
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: false, slug: null } },
+    ])
     expect(askCalls[0]!.count).toBe(0)
   })
 
   it('exit 前后空白视同 exit：写入退出事件、零提问、零排入', () => {
     const { calls, handler, askCalls } = assemble(null)
     invoke(handler, fakeAgent(calls), '  exit  ')
-    expect(calls).toEqual([{ kind: 'event', data: { active: false, slug: null } }])
+    expect(calls).toEqual([
+      { kind: 'event', data: { active: false, slug: null } },
+    ])
     expect(askCalls[0]!.count).toBe(0)
   })
 
@@ -165,7 +213,10 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
     expect(result.kind).toBe('success')
     expect(result.text).toContain('下一步')
     expect(calls).toEqual([{ kind: 'intent' }])
-    expect(deps.pending.get(agent.session)).toEqual({ active: false, slug: null })
+    expect(deps.pending.get(agent.session)).toEqual({
+      active: false,
+      slug: null,
+    })
     expect(askCalls[0]!.count).toBe(0)
   })
 
@@ -245,7 +296,9 @@ describe('跨包契约：预填格式剥去首行后作为尾随文本原样排�
     expect(messages[0]!.source).toEqual({ kind: 'user' })
     // 单一文本块、全文逐字相等：@ 行不被展开为引用块，空行与清单行序保持原样
     expect(messages[0]!.content).toEqual([{ type: 'text', text: rawInput }])
-    expect((messages[0]!.content[0] as { text: string }).text.split('\n')).toEqual([
+    expect(
+      (messages[0]!.content[0] as { text: string }).text.split('\n'),
+    ).toEqual([
       '@.forge/specs/spec-a/',
       '名称：标题 spec-a',
       '标识：spec-a',
@@ -269,6 +322,8 @@ describe('跨包契约：预填格式剥去首行后作为尾随文本原样排�
       { kind: 'intent' },
       { kind: 'steer', message: expect.anything() },
     ])
-    expect(steerMessages(calls)[0]!.content).toEqual([{ type: 'text', text: rawInput }])
+    expect(steerMessages(calls)[0]!.content).toEqual([
+      { type: 'text', text: rawInput },
+    ])
   })
 })

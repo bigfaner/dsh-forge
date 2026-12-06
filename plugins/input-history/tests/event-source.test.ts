@@ -29,7 +29,13 @@ function fakeEventSource(entries: unknown[]) {
 
 describe('historyFeedOf（binding.eventSource 解包适配）', () => {
   it('解包 {type:event,event} 条目为裸事件流；transient 条目丢弃', () => {
-    const feed = historyFeedOf({ eventSource: fakeEventSource([wrappedEvent('user/message', 1), { type: 'transient' }, wrappedEvent('turn/start', 2)]) })
+    const feed = historyFeedOf({
+      eventSource: fakeEventSource([
+        wrappedEvent('user/message', 1),
+        { type: 'transient' },
+        wrappedEvent('turn/start', 2),
+      ]),
+    })
     expect(feed).toBeDefined()
     expect(feed!.snapshot()).toEqual([
       { type: 'user/message', seq: 1, data: {} },
@@ -52,13 +58,24 @@ describe('historyFeedOf（binding.eventSource 解包适配）', () => {
     expect(historyFeedOf(undefined)).toBeUndefined()
     expect(historyFeedOf({})).toBeUndefined()
     expect(historyFeedOf({ eventSource: {} })).toBeUndefined()
-    expect(historyFeedOf({ eventSource: { getSnapshot: 'x', subscribe: () => undefined } })).toBeUndefined()
-    expect(historyFeedOf({ eventSource: { getSnapshot: () => ({}), subscribe: 'x' } })).toBeUndefined()
+    expect(
+      historyFeedOf({
+        eventSource: { getSnapshot: 'x', subscribe: () => undefined },
+      }),
+    ).toBeUndefined()
+    expect(
+      historyFeedOf({
+        eventSource: { getSnapshot: () => ({}), subscribe: 'x' },
+      }),
+    ).toBeUndefined()
   })
 
   it('subscribe 返回非函数真值 = 降级 no-op 退订（不外溢）', () => {
     const feed = historyFeedOf({
-      eventSource: { getSnapshot: () => ({ entries: [] }), subscribe: () => 42 },
+      eventSource: {
+        getSnapshot: () => ({ entries: [] }),
+        subscribe: () => 42,
+      },
     })
     expect(() => feed!.subscribe(() => {})()).not.toThrow()
   })

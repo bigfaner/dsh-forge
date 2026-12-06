@@ -7,7 +7,11 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TaskDocRef } from '@dsh-forge/lib-api/dto/forge'
 
 /** 子标题（目标/结果/参考文档/改动范围/验收标准/症状/命令…——12/600 次色阶梯的类位） */
-export function SubTitle({ children }: { readonly children: ReactNode }): ReactNode {
+export function SubTitle({
+  children,
+}: {
+  readonly children: ReactNode
+}): ReactNode {
   return (
     <div className="dswf-td-tck" data-dswf-td-tck="">
       {children}
@@ -16,7 +20,13 @@ export function SubTitle({ children }: { readonly children: ReactNode }): ReactN
 }
 
 /** 键值行（键标签加粗——症状/验证/交付物/读者/命令/基线/评估对象/结论） */
-export function KvRow({ k, children }: { readonly k: string; readonly children: ReactNode }): ReactNode {
+export function KvRow({
+  k,
+  children,
+}: {
+  readonly k: string
+  readonly children: ReactNode
+}): ReactNode {
   return (
     <div className="dswf-td-kvrow">
       <span className="dswf-td-kv-k">{k}</span>
@@ -26,12 +36,20 @@ export function KvRow({ k, children }: { readonly k: string; readonly children: 
 }
 
 /** 代码体片段（命令/交付物路径——着 link 色） */
-export function CodeSpan({ children }: { readonly children: ReactNode }): ReactNode {
+export function CodeSpan({
+  children,
+}: {
+  readonly children: ReactNode
+}): ReactNode {
   return <span className="dswf-td-code">{children}</span>
 }
 
 /** 编号步骤列表（修复步骤/大纲/走查步骤） */
-export function StepsList({ items }: { readonly items: readonly string[] }): ReactNode {
+export function StepsList({
+  items,
+}: {
+  readonly items: readonly string[]
+}): ReactNode {
   return (
     <div className="dswf-td-steps">
       {items.map((item, index) => (
@@ -47,7 +65,13 @@ export function StepsList({ items }: { readonly items: readonly string[] }): Rea
 }
 
 /** checklist（验收标准/检查项——终态全勾 + 划线类位 is-done） */
-export function Checklist({ items, allDone }: { readonly items: readonly string[]; readonly allDone: boolean }): ReactNode {
+export function Checklist({
+  items,
+  allDone,
+}: {
+  readonly items: readonly string[]
+  readonly allDone: boolean
+}): ReactNode {
   return (
     <div className={allDone ? 'dswf-td-acc is-done' : 'dswf-td-acc'}>
       {items.map((item, index) => (
@@ -63,7 +87,11 @@ export function Checklist({ items, allDone }: { readonly items: readonly string[
 }
 
 /** 无序列表（采集指标/通用数组负载） */
-export function PlainList({ items }: { readonly items: readonly string[] }): ReactNode {
+export function PlainList({
+  items,
+}: {
+  readonly items: readonly string[]
+}): ReactNode {
   return (
     <div className="dswf-td-plainlist">
       {items.map((item, index) => (
@@ -107,7 +135,11 @@ export function RefChips({
               </button>
             </Tooltip>
           ) : (
-            <span className="dswf-td-ref is-muted" key={ref.docRel} data-dswf-td-ref-unresolved={ref.docRel}>
+            <span
+              className="dswf-td-ref is-muted"
+              key={ref.docRel}
+              data-dswf-td-ref-unresolved={ref.docRel}
+            >
               {ref.docRel}
             </span>
           ),

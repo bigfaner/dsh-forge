@@ -3,7 +3,20 @@
 // contracts 为单一来源（web/host 通道面消费不变）；本文件只持服务方法签名与其专有
 // 入出参（IndexReport/SearchQuery/SearchHit/ReadAbstractQuery/EntryAbstract）。
 // 定位铁律：纯类型，零逻辑（类型依赖仅 contracts 信封）。
-import type { DomainNode, EntryActionFailureCode, EntryActionResult, EntryDetail, EntryDetailQuery, HeatByEntry, KnowledgeCard, ListEntriesQuery, RecallFeedbackOutcome, RecallFeedbackRequest, RecallGroup, SessionRecallQuery } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  DomainNode,
+  EntryActionFailureCode,
+  EntryActionResult,
+  EntryDetail,
+  EntryDetailQuery,
+  HeatByEntry,
+  KnowledgeCard,
+  ListEntriesQuery,
+  RecallFeedbackOutcome,
+  RecallFeedbackRequest,
+  RecallGroup,
+  SessionRecallQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
 
 // contracts 信封码集/回执类型再导出（service.ts 消费单源——类型仍以 contracts 为单一来源）
 export type { EntryActionFailureCode, EntryActionResult }
@@ -102,13 +115,15 @@ export interface KnowledgeService {
   /** scan 只读体检：违规 + 重复清单逐文件指名（零写入） */
   scanKnowledge(q: { projectId: string }): Promise<KnowledgeScanReport>
   /** register 幂等注册：realpath canonical / deny 系统目录 / reparse 拒收 + 入库默认 unconfirmed */
-  registerKnowledge(q: RegisterKnowledgeQuery): Promise<RegisterKnowledgeOutcome>
+  registerKnowledge(
+    q: RegisterKnowledgeQuery,
+  ): Promise<RegisterKnowledgeOutcome>
   // ── stage② distill 归并执行面（§2.6 裁决 #8——裁决 #1 修订 2026-11-05：随开 agent tool） ──
   /** 归并执行四件套：loser 正本回写 merged_into + 台账 actor=agent + hash 校验中止 + CAS 前置
    *  + 跨项目校验（winner/loser 须同属 q.projectId——spec P3） */
   supersedeEntry(q: KnowledgeMergeQuery): Promise<KnowledgeMergeOutcome>
   /** 驳回逆向（actor=human）：loser 解除 redirect 恢复检索地位，winner 融合正文不回退；
-    *  followups #1 重命名 2026-11-05：revertMerge → reinstateEntry */
+   *  followups #1 重命名 2026-11-05：revertMerge → reinstateEntry */
   reinstateEntry(q: KnowledgeRevertQuery): Promise<KnowledgeRevertOutcome>
   // ── stage③ §2.2 C2：域简介写径（服务方法非 tool——内部链/UI 提案消费） ──
   /** 域简介 upsert（domain 校验与 write 严契约共用同一校验函数；成败两径 knowledge-domain-update 埋点） */
@@ -125,7 +140,9 @@ export interface KnowledgeService {
   /** 编辑元数据（单条）：标题/关键词/摘要/正文重写、版本链前进+指针前移、status 不变、DB 派生列从重写后文件重解析 */
   updateEntry(q: KnowledgeUpdateEntryQuery): Promise<EntryActionResult>
   /** 新建域（树级）：mkdir + 域行 upsert（description NULL；≤3 层校验与 write 严契约同函数） */
-  createDomain(q: KnowledgeCreateDomainQuery): Promise<KnowledgeCreateDomainOutcome>
+  createDomain(
+    q: KnowledgeCreateDomainQuery,
+  ): Promise<KnowledgeCreateDomainOutcome>
   // ── stage④ 1.5 召回反馈（recall_logs 行级落账——三值应用层校验入口 service/feedback.ts） ──
   /** 召回反馈：行级 👍/👎/撤销 + 事件级批（同 call 全行批更不覆盖已👍行）；应用层三值校验 */
   recallFeedback(q: RecallFeedbackRequest): Promise<RecallFeedbackOutcome>
@@ -182,7 +199,9 @@ export interface DomainBrowseRow {
 }
 
 /** Interface 2 + 第八法聚合面：KnowledgeService 七法 + browse 域树聚合（forge:knowledge/browse 通道 handler 本体）+ 注册行写入（第九法） */
-export interface BrowseKnowledgeService extends KnowledgeService, KnowledgeRegistryWriter {
+export interface BrowseKnowledgeService
+  extends KnowledgeService,
+    KnowledgeRegistryWriter {
   /** 域树聚合（Interface 2 之外；listEntries 兼作底表 → aggregateDomainTree） */
   browse(q: { projectId: string }): Promise<DomainNode[]>
 }
@@ -211,7 +230,13 @@ export interface KnowledgeRegistryWriter {
 // ── stage② 写入门（§2.3/§2.4）──
 
 /** 五类 type 枚举（§2.1：conventions/pitfalls/decisions/lessons/facts） */
-export const KNOWLEDGE_TYPES = ['conventions', 'pitfalls', 'decisions', 'lessons', 'facts'] as const
+export const KNOWLEDGE_TYPES = [
+  'conventions',
+  'pitfalls',
+  'decisions',
+  'lessons',
+  'facts',
+] as const
 export type KnowledgeType = (typeof KNOWLEDGE_TYPES)[number]
 
 /** 必要性三问结论（agent 自判必答——§2.3 落库闸：不过不写） */
@@ -304,11 +329,19 @@ export interface KnowledgeWritten {
 /** write 回执联合：written / not-written（三问不过）/ rejected（严契约三拒收） */
 export type KnowledgeWriteOutcome =
   | KnowledgeWritten
-  | { readonly outcome: 'not-written'; readonly reason: 'necessity-failed'; readonly detail: string }
+  | {
+      readonly outcome: 'not-written'
+      readonly reason: 'necessity-failed'
+      readonly detail: string
+    }
   | {
       readonly outcome: 'rejected'
       /** 四拒收：illegal-path / roundtrip / missing-field / illegal-description（域简介同现/非空校验） */
-      readonly reason: 'illegal-path' | 'roundtrip' | 'missing-field' | 'illegal-description'
+      readonly reason:
+        | 'illegal-path'
+        | 'roundtrip'
+        | 'missing-field'
+        | 'illegal-description'
       readonly field?: string
       readonly detail: string
     }
@@ -348,8 +381,18 @@ export interface KnowledgeConfirmQuery {
 
 /** confirm 回执联合：confirmed / cas-failed（已归并） */
 export type KnowledgeConfirmOutcome =
-  | { readonly outcome: 'confirmed'; readonly id: string; readonly versionTs: string; readonly demoted: readonly string[] }
-  | { readonly outcome: 'cas-failed'; readonly id: string; readonly reason: 'merged'; readonly detail: string }
+  | {
+      readonly outcome: 'confirmed'
+      readonly id: string
+      readonly versionTs: string
+      readonly demoted: readonly string[]
+    }
+  | {
+      readonly outcome: 'cas-failed'
+      readonly id: string
+      readonly reason: 'merged'
+      readonly detail: string
+    }
 
 // ── stage② distill 归并执行面（§2.6 裁决 #8——服务方法非 tool） ──
 
@@ -374,7 +417,12 @@ export type KnowledgeMergeOutcome =
       /** loser 权威版曾 confirmed——同笔降 superseded（保 confirmed_at；终态无 confirmed+redirect 并存） */
       readonly demotedFromConfirmed: boolean
     }
-  | { readonly outcome: 'aborted'; readonly loserId: string; readonly reason: 'hash-mismatch'; readonly detail: string }
+  | {
+      readonly outcome: 'aborted'
+      readonly loserId: string
+      readonly reason: 'hash-mismatch'
+      readonly detail: string
+    }
   | {
       readonly outcome: 'cas-failed'
       readonly loserId: string
@@ -403,7 +451,12 @@ export type KnowledgeRevertOutcome =
       /** 恢复后的自身 status 档（rank 按此重算——confirmed 曾审标记在场则恢复 confirmed） */
       readonly restoredStatus: string
     }
-  | { readonly outcome: 'aborted'; readonly loserId: string; readonly reason: 'hash-mismatch'; readonly detail: string }
+  | {
+      readonly outcome: 'aborted'
+      readonly loserId: string
+      readonly reason: 'hash-mismatch'
+      readonly detail: string
+    }
   | {
       readonly outcome: 'rejected'
       readonly loserId: string
@@ -452,7 +505,11 @@ export interface KnowledgeCreateDomainQuery {
 /** createDomain 回执（无 entryId 维度——树级；>3 层 = domain-depth 拒收） */
 export type KnowledgeCreateDomainOutcome =
   | { readonly outcome: 'success' }
-  | { readonly outcome: 'failure'; readonly code: EntryActionFailureCode; readonly message: string }
+  | {
+      readonly outcome: 'failure'
+      readonly code: EntryActionFailureCode
+      readonly message: string
+    }
 
 // ── stage④ 1.5 召回反馈（recall_logs 行级——契约正本 recall-feedback-loop/contracts/feedback-channel.md §1 S2/S3） ──
 
@@ -461,7 +518,12 @@ export type KnowledgeCreateDomainOutcome =
  * 本文件再导出维持服务面签名引用零漂移）。通道层只承担 IPC 载荷形状防线；
  * 越界/缺 note/unconfirmed 业务校验归本服务域（service/feedback.ts）。
  */
-export type { RecallFeedbackFailureCode, RecallFeedbackOutcome, RecallFeedbackRequest, RecallFeedbackResult } from '@dsh-forge/lib-api/dto/knowledge'
+export type {
+  RecallFeedbackFailureCode,
+  RecallFeedbackOutcome,
+  RecallFeedbackRequest,
+  RecallFeedbackResult,
+} from '@dsh-forge/lib-api/dto/knowledge'
 
 /** 回流配置面（§2.4：阈值归插件 config，非代码常量）。
  *  分阈迁移提示（stage③ C1 跨内核校准）：两档阈值缺省已由旧词面核 1 校准为 0.25

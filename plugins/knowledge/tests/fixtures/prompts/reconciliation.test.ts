@@ -10,7 +10,9 @@ import * as promptsModule from '../../../host/prompt/prompts.js'
 const PKG_ROOT = join(import.meta.dirname, '..', '..', '..')
 /** LF 归一读文件（md-inline 构建期内联同构口径；去 BOM） */
 const readLf = (rel: string): string =>
-  readFileSync(join(PKG_ROOT, rel), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  readFileSync(join(PKG_ROOT, rel), 'utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
 
 // design.md 第二节 knowledge 清单（1 个；forge:knowledge-domains 域树纯动态、无固定正文不设 md）
 const EXPECTED_MD = ['knowledge.md']
@@ -23,13 +25,15 @@ const RENDER_SOURCES: Record<string, string[]> = {
 
 /** 字面量扫描（结构 pin 核心）：提取源码字符串字面量，段正文残留即红 */
 function scanLiterals(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
   const literals: string[] = []
   const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g
   let m: RegExpExecArray | null
   while ((m = re.exec(code))) {
-    const content = m[2];
-    if (content === undefined) continue;
+    const content = m[2]
+    if (content === undefined) continue
     if (content.length < 8) continue
     literals.push(content.replace(/\\n/g, '\n').replace(/\\(['"`\\])/g, '$1'))
   }
@@ -38,7 +42,9 @@ function scanLiterals(source: string): string[] {
 
 describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 / 渲染函数边界', () => {
   it('对账1：prompts/ 目录 md 清单与 design.md 第二节逐个一致（无缺失、无占位残留）', () => {
-    const actual = readdirSync(join(PKG_ROOT, 'prompts')).filter((f) => f.endsWith('.md')).sort()
+    const actual = readdirSync(join(PKG_ROOT, 'prompts'))
+      .filter((f) => f.endsWith('.md'))
+      .sort()
     expect(actual).toEqual([...EXPECTED_MD].sort())
   })
 
@@ -46,10 +52,13 @@ describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 /
     const constants = promptsModule as unknown as Record<string, unknown>
     const covered = new Set<string>()
     for (const file of EXPECTED_MD) {
-      const name = file.replace(/\.md$/, '').replace(/-/g, '_').toUpperCase() + '_MD'
+      const name =
+        file.replace(/\.md$/, '').replace(/-/g, '_').toUpperCase() + '_MD'
       const value = constants[name]
       expect(value, `${name} 常量缺失`).toBeTypeOf('string')
-      expect(value, `${name} !== prompts/${file}`).toBe(readLf(join('prompts', file)))
+      expect(value, `${name} !== prompts/${file}`).toBe(
+        readLf(join('prompts', file)),
+      )
       covered.add(name)
     }
     const exported = Object.keys(promptsModule).filter((k) => k.endsWith('_MD'))

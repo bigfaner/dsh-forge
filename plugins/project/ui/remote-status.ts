@@ -70,7 +70,10 @@ export function remotePhaseOf(input: {
  */
 export type RemoteDotState = 'none' | 'warning' | 'success' | 'error'
 
-export function remoteDotStateOf(snapshot: RemoteStatusSnapshot, now: number): RemoteDotState {
+export function remoteDotStateOf(
+  snapshot: RemoteStatusSnapshot,
+  now: number,
+): RemoteDotState {
   if (snapshot.phase === 'off') return 'none'
   if (snapshot.phase === 'connected') return 'success'
   const tunnel = snapshot.tunnel
@@ -133,7 +136,9 @@ export function remoteSnapshotOf(
   const tunnelUrl = manifest?.tunnelUrl
   const tunnelProvider = manifest?.tunnelProvider
   const tunnel =
-    typeof tunnelUrl === 'string' && tunnelUrl !== '' && (tunnelProvider === 'cloudflared' || tunnelProvider === 'pinggy')
+    typeof tunnelUrl === 'string' &&
+    tunnelUrl !== '' &&
+    (tunnelProvider === 'cloudflared' || tunnelProvider === 'pinggy')
       ? ({
           url: tunnelUrl,
           provider: tunnelProvider,
@@ -143,25 +148,35 @@ export function remoteSnapshotOf(
             ? { expiresAt: manifest.tunnelExpiresAt }
             : {}),
           // fix-19 ⑦：意外死亡位透传（官方 :1188——UI 一次性守卫自动重开单源）
-          ...(manifest?.tunnelUnexpectedlyClosed === true ? { unexpectedlyClosed: true } : {}),
+          ...(manifest?.tunnelUnexpectedlyClosed === true
+            ? { unexpectedlyClosed: true }
+            : {}),
         } satisfies TunnelFace)
       : undefined
   if (phase !== 'listening') {
     return { phase, ...(tunnel !== undefined ? { tunnel } : {}) }
   }
   const pairUrl = manifest?.remotePairUrl
-  const lanAddress = typeof pairUrl === 'string' && pairUrl !== '' ? pairUrl : undefined
+  const lanAddress =
+    typeof pairUrl === 'string' && pairUrl !== '' ? pairUrl : undefined
   const expiresAt = manifest?.remotePairExpiresAt
   const pairExpiresAt =
-    typeof expiresAt === 'number' && Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt : undefined
+    typeof expiresAt === 'number' && Number.isFinite(expiresAt) && expiresAt > 0
+      ? expiresAt
+      : undefined
   // fix-17 ③ + fix-26：PIN 读数收拢（6 位数字 ×（TTL 或长效位齐备）才携带——畸形 = 字段不出现；
   // 长效面零 TTL——UI hint 双态单源）
   const pin =
-    typeof manifest?.remotePin === 'string' && /^\d{6}$/.test(manifest.remotePin) ? manifest.remotePin : undefined
+    typeof manifest?.remotePin === 'string' &&
+    /^\d{6}$/.test(manifest.remotePin)
+      ? manifest.remotePin
+      : undefined
   const pinDurable = manifest?.remotePinDurable === true
   const pinExpiresAtRaw = manifest?.remotePinExpiresAt
   const pinExpiresAt =
-    typeof pinExpiresAtRaw === 'number' && Number.isFinite(pinExpiresAtRaw) && pinExpiresAtRaw > 0
+    typeof pinExpiresAtRaw === 'number' &&
+    Number.isFinite(pinExpiresAtRaw) &&
+    pinExpiresAtRaw > 0
       ? pinExpiresAtRaw
       : undefined
   return {

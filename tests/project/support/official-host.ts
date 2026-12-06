@@ -26,7 +26,15 @@ import { readInstanceState } from '../../../scripts/test-host.mjs'
 
 /** 仓库根（tests/<module>/<journey>/ 四级上溯——tests/project/support/official-host.ts） */
 const HERE = fileURLToPath(import.meta.url)
-export const PROJECT_PKG_DIR = join(HERE, '..', '..', '..', '..', 'plugins', 'project')
+export const PROJECT_PKG_DIR = join(
+  HERE,
+  '..',
+  '..',
+  '..',
+  '..',
+  'plugins',
+  'project',
+)
 
 export interface OfficialHostStage {
   /** 官方宿主 web 地址（E2E_OFFICIAL_WEB_URL 或测试宿主实例入口地址） */
@@ -42,7 +50,9 @@ export interface OfficialHostStageDeps {
   /** 环境读取面（process.env 或测试注入） */
   readonly env: Record<string, string | undefined>
   /** 实例状态读面（scripts/test-host.mjs readInstanceState 同形；缺席 = null） */
-  readonly readInstanceState: (worktreeRoot: string) => { port: number; token: string; isolatedHome: string } | null
+  readonly readInstanceState: (
+    worktreeRoot: string,
+  ) => { port: number; token: string; isolatedHome: string } | null
   /** worktree 根（缺席 = 本仓库检出根） */
   readonly worktreeRoot?: string
   /** up 哨兵：只允许测试注入以断言零调用 */
@@ -55,11 +65,17 @@ export interface OfficialHostStageDeps {
  *   ② env 缺席且测试宿主实例状态在场 → 实例地址 + 隔离 home（source 'test-host'）；
  *   ③ 双缺席 → null；全程不自动 up。
  */
-export function resolveOfficialHostStage(deps: OfficialHostStageDeps): OfficialHostStage | null {
+export function resolveOfficialHostStage(
+  deps: OfficialHostStageDeps,
+): OfficialHostStage | null {
   const webUrl = deps.env.E2E_OFFICIAL_WEB_URL
   if (webUrl !== undefined && webUrl !== '') {
     const dshHome = deps.env.E2E_OFFICIAL_DSH_HOME
-    return { webUrl, ...(dshHome !== undefined && dshHome !== '' ? { dshHome } : {}), source: 'env' }
+    return {
+      webUrl,
+      ...(dshHome !== undefined && dshHome !== '' ? { dshHome } : {}),
+      source: 'env',
+    }
   }
   const worktreeRoot = deps.worktreeRoot ?? join(HERE, '..', '..', '..', '..')
   const state = deps.readInstanceState(worktreeRoot)
@@ -80,19 +96,31 @@ export function officialHostStage(): OfficialHostStage | null {
 }
 
 /** ① 打包最新版本：`pnpm pack`（run-once，禁 --watch 形态）→ tarball 绝对路径 */
-export function buildProjectTarball(log: string[]): { tarball: string; version: string } {
-  const manifest = JSON.parse(readFileSync(join(PROJECT_PKG_DIR, 'package.json'), 'utf8')) as { version: string }
+export function buildProjectTarball(log: string[]): {
+  tarball: string
+  version: string
+} {
+  const manifest = JSON.parse(
+    readFileSync(join(PROJECT_PKG_DIR, 'package.json'), 'utf8'),
+  ) as { version: string }
   // shell:true——Windows 下 execFileSync('pnpm') 仅解析 .exe（pnpm 实体 = pnpm.cmd，无 shell
   // 即 ENOENT，runner 侧六度踩坑）；包路径与目的地均无空白字符，shell 拼接安全。
-  const out = execFileSync('pnpm', ['pack', '--pack-destination', PROJECT_PKG_DIR], {
-    cwd: PROJECT_PKG_DIR,
-    encoding: 'utf8',
-    timeout: 300_000,
-    shell: true, windowsHide: true,
-  })
+  const out = execFileSync(
+    'pnpm',
+    ['pack', '--pack-destination', PROJECT_PKG_DIR],
+    {
+      cwd: PROJECT_PKG_DIR,
+      encoding: 'utf8',
+      timeout: 300_000,
+      shell: true,
+      windowsHide: true,
+    },
+  )
   const filename = out.trim().split(/\r?\n/).at(-1) ?? ''
   const tarball = join(PROJECT_PKG_DIR, filename)
-  expect(existsSync(tarball), `① 打包产物在盘（pnpm pack → ${filename}）`).toBe(true)
+  expect(existsSync(tarball), `① 打包产物在盘（pnpm pack → ${filename}）`).toBe(
+    true,
+  )
   log.push(`pack: ${filename} (manifest ${manifest.version})`)
   return { tarball, version: manifest.version }
 }
@@ -102,7 +130,15 @@ async function clearDialogs(page: Page): Promise<void> {
   for (let i = 0; i < 6; i++) {
     if ((await page.locator('[role="dialog"]').count()) === 0) return
     let clicked = false
-    for (const name of ['稍后配置', '继续', '知道了', '开始使用', '确定', '完成', '关闭']) {
+    for (const name of [
+      '稍后配置',
+      '继续',
+      '知道了',
+      '开始使用',
+      '确定',
+      '完成',
+      '关闭',
+    ]) {
       const button = page.getByRole('button', { name, exact: true }).first()
       if ((await button.count()) > 0) {
         await button.click({ force: true }).catch(() => {})
@@ -128,12 +164,22 @@ export interface InstallResult {
  * 版本双校验：UI 详情页版本文本含 manifest version；实体包 =
  * {E2E_OFFICIAL_DSH_HOME} 下有界深搜 node_modules/@dsh-forge/project/package.json（任意层级）。
  */
-export async function installViaPluginManager(page: Page, stage: OfficialHostStage, log: string[]): Promise<InstallResult> {
+export async function installViaPluginManager(
+  page: Page,
+  stage: OfficialHostStage,
+  log: string[],
+): Promise<InstallResult> {
   const { tarball, version } = buildProjectTarball(log)
-  await page.goto(stage.webUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await page.goto(stage.webUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  })
   await page.waitForTimeout(12_000)
   await clearDialogs(page)
-  await page.getByRole('button', { name: '插件', exact: true }).first().click({ force: true })
+  await page
+    .getByRole('button', { name: '插件', exact: true })
+    .first()
+    .click({ force: true })
   await page.waitForTimeout(5_000)
   // ② tarball 正式安装（禁 junction/dist 直载——通道本体即 plugin-manager 安装面）
   // 「添加插件」点击有界重试（force 坐标点击可被吞——fix-8 同族判例 r5：input 永不出）
@@ -141,16 +187,25 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
   for (let i = 0; i < 3 && (await input.count()) === 0; i++) {
     const addEntry = page.getByText('添加插件', { exact: true }).first()
     if ((await addEntry.count()) > 0) {
-      await addEntry.evaluate((el) => (el as HTMLElement).click()).catch(() => {})
+      await addEntry
+        .evaluate((el) => (el as HTMLElement).click())
+        .catch(() => {})
       await page.waitForTimeout(3_000)
     } else {
-      await page.getByRole('button', { name: '插件', exact: true }).first().click({ force: true }).catch(() => {})
+      await page
+        .getByRole('button', { name: '插件', exact: true })
+        .first()
+        .click({ force: true })
+        .catch(() => {})
       await page.waitForTimeout(5_000)
     }
   }
   await input.waitFor({ state: 'visible', timeout: 30_000 })
   await input.fill(tarball)
-  await page.getByRole('button', { name: '安装', exact: true }).first().click({ force: true })
+  await page
+    .getByRole('button', { name: '安装', exact: true })
+    .first()
+    .click({ force: true })
   // 安装轮询（有界 6 分钟；build-auth 允许/信任 → 重试分支显式处置；已装同版本 = 收敛）
   let resultText = ''
   let alreadyInstalled = false
@@ -159,26 +214,35 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
   for (let i = 0; i < 90; i++) {
     await page.waitForTimeout(4_000)
     const dialog = page.locator('[role="dialog"]')
-    resultText = (await dialog.count()) > 0 ? await dialog.first().innerText() : '(no dialog)'
+    resultText =
+      (await dialog.count()) > 0
+        ? await dialog.first().innerText()
+        : '(no dialog)'
     const allow = page.getByRole('button', { name: /允许|信任/ }).first()
     if ((await allow.count()) > 0) {
       log.push('build-auth dialog -> allow')
       await allow.click({ force: true }).catch(() => {})
       await page.waitForTimeout(2_000)
       const retry = page.getByRole('button', { name: /^重试$/ }).first()
-      if ((await retry.count()) > 0) await retry.click({ force: true }).catch(() => {})
+      if ((await retry.count()) > 0)
+        await retry.click({ force: true }).catch(() => {})
       continue
     }
     // 安装收敛弹窗主操作「立即启用」（官方宿主 0.2.2-rc.2 启用控件词汇——
     // ui-plugin-manager locales installEnableNow；行内 ^启用$ 钮在 rc.2 不再出现，
     // 不处置该主操作 = 插件停留「已关闭」、dsh.profile.bundles 零 bundle 条目）。
-    const enableNow = page.getByRole('button', { name: '立即启用', exact: true }).first()
+    const enableNow = page
+      .getByRole('button', { name: '立即启用', exact: true })
+      .first()
     if ((await enableNow.count()) > 0) {
       log.push('install dialog -> 立即启用（0.2.2-rc.2 安装弹窗主操作）')
       await enableNow.click({ force: true }).catch(() => {})
       enabledViaDialog = true
       await page.waitForTimeout(3_000)
-      resultText = (await dialog.count()) > 0 ? await dialog.first().innerText() : '(dialog closed)'
+      resultText =
+        (await dialog.count()) > 0
+          ? await dialog.first().innerText()
+          : '(dialog closed)'
       break
     }
     if (/这个包已经安装/.test(resultText)) {
@@ -188,42 +252,75 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
     }
     // 失败态重试（「没有写入权限，无法安装」等瞬态失败弹窗自带「重试」主操作——
     // 有界 6 次 × 20s 退避；hif-stage.installPkgViaPluginManager 同修口）
-    const failRetry = page.locator('[role="dialog"]').getByRole('button', { name: '重试', exact: true }).first()
-    if (/失败/.test(resultText) && (await failRetry.count()) > 0 && installRetries < 6) {
+    const failRetry = page
+      .locator('[role="dialog"]')
+      .getByRole('button', { name: '重试', exact: true })
+      .first()
+    if (
+      /失败/.test(resultText) &&
+      (await failRetry.count()) > 0 &&
+      installRetries < 6
+    ) {
       installRetries++
       log.push(`install: 失败弹窗重试 (round ${String(installRetries)})`)
-      await failRetry.evaluate((el) => (el as HTMLElement).click()).catch(() => {})
+      await failRetry
+        .evaluate((el) => (el as HTMLElement).click())
+        .catch(() => {})
       await page.waitForTimeout(20_000) // 退避重试（EPERM 类文件锁瞬态——立即重试同锁复现）
       continue
     }
-    if (/失败|成功|完成|已安装/.test(resultText) || resultText === '(no dialog)') break
+    if (
+      /失败|成功|完成|已安装/.test(resultText) ||
+      resultText === '(no dialog)'
+    )
+      break
   }
   if (!alreadyInstalled) {
-    expect(resultText, `② plugin-manager 正式安装收敛（末态：${resultText.slice(0, 120)}）`).not.toMatch(/失败/)
+    expect(
+      resultText,
+      `② plugin-manager 正式安装收敛（末态：${resultText.slice(0, 120)}）`,
+    ).not.toMatch(/失败/)
   }
   log.push(`install: ${resultText.replace(/\n/g, ' | ').slice(0, 160)}`)
-  const close = page.getByRole('button', { name: /关闭|知道了|确定|完成/ }).first()
-  if ((await close.count()) > 0) await close.click({ force: true }).catch(() => {})
+  const close = page
+    .getByRole('button', { name: /关闭|知道了|确定|完成/ })
+    .first()
+  if ((await close.count()) > 0)
+    await close.click({ force: true }).catch(() => {})
   await page.waitForTimeout(2_000)
 
   // ③-a UI 详情 manifest 版本断言（列表行卡无版本文本；点开行卡 → 详情面板 v{version} 在席。
   // 行卡短窗未现即重开插件页语义——hif-stage.installPkgViaPluginManager 同款移植：
   // 重新 goto → 收模态 → 进插件页，再定位行卡）
-  const row = page.locator('[data-dockkit-row], [role="listitem"], li').filter({ hasText: '@dsh-forge/project' }).first()
+  const row = page
+    .locator('[data-dockkit-row], [role="listitem"], li')
+    .filter({ hasText: '@dsh-forge/project' })
+    .first()
   try {
     await row.waitFor({ state: 'visible', timeout: 8_000 })
   } catch {
     log.push('③-a 行卡未现——重开插件页归位重试')
-    await page.goto(stage.webUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto(stage.webUrl, {
+      waitUntil: 'domcontentloaded',
+      timeout: 60_000,
+    })
     await page.waitForTimeout(12_000)
     await clearDialogs(page)
-    await page.getByRole('button', { name: '插件', exact: true }).first().click({ force: true })
+    await page
+      .getByRole('button', { name: '插件', exact: true })
+      .first()
+      .click({ force: true })
     await page.waitForTimeout(5_000)
   }
-  await expect(row, '③-a 已安装插件行在场（@dsh-forge/project）').toBeVisible({ timeout: 30_000 })
+  await expect(row, '③-a 已安装插件行在场（@dsh-forge/project）').toBeVisible({
+    timeout: 30_000,
+  })
   await row.click({ force: true })
   await page.waitForTimeout(2_000)
-  await expect(page.locator('body'), `③-a UI manifest 版本一致（详情面 v${version}）`).toContainText(`v${version}`)
+  await expect(
+    page.locator('body'),
+    `③-a UI manifest 版本一致（详情面 v${version}）`,
+  ).toContainText(`v${version}`)
 
   // ③-b 实体包版本断言（dsh-home profile 树 @dsh-forge/project/package.json——env 缺席如实降级；
   //  web profile 优先，陈旧遗留实体不采纳）
@@ -236,22 +333,48 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
       await page.waitForTimeout(3_000)
       entities = findInstalledPackageJsons(stage.dshHome, 0)
     }
-    const webProfileEntity = entities.find((p) => p.replace(/\\/g, '/').includes('/profiles/web/'))
-    const entityPkg = webProfileEntity ?? entities.find((p) => (JSON.parse(readFileSync(p, 'utf8')) as { version: string }).version === version) ?? null
-    expect(entityPkg, `③-b profile 实体包 @dsh-forge/project/package.json 在盘（候选 ${entities.length} 份：${entities.map((p) => p.replace(/\\/g, '/')).join(' , ') || 'none'}）`).toBeTruthy()
-    const entityVersion = (JSON.parse(readFileSync(entityPkg as string, 'utf8')) as { version: string }).version
-    expect(entityVersion, `③-b 实体包版本一致（${entityVersion} = ${version}）`).toBe(version)
+    const webProfileEntity = entities.find((p) =>
+      p.replace(/\\/g, '/').includes('/profiles/web/'),
+    )
+    const entityPkg =
+      webProfileEntity ??
+      entities.find(
+        (p) =>
+          (JSON.parse(readFileSync(p, 'utf8')) as { version: string })
+            .version === version,
+      ) ??
+      null
+    expect(
+      entityPkg,
+      `③-b profile 实体包 @dsh-forge/project/package.json 在盘（候选 ${entities.length} 份：${entities.map((p) => p.replace(/\\/g, '/')).join(' , ') || 'none'}）`,
+    ).toBeTruthy()
+    const entityVersion = (
+      JSON.parse(readFileSync(entityPkg as string, 'utf8')) as {
+        version: string
+      }
+    ).version
+    expect(
+      entityVersion,
+      `③-b 实体包版本一致（${entityVersion} = ${version}）`,
+    ).toBe(version)
     entityVerified = true
-    log.push(`entity: ${entityPkg} (${entityVersion})${webProfileEntity ? '' : ' [web-profile 缺席，全树兜底]'}`)
+    log.push(
+      `entity: ${entityPkg} (${entityVersion})${webProfileEntity ? '' : ' [web-profile 缺席，全树兜底]'}`,
+    )
   } else {
-    log.push('entity check skipped: E2E_OFFICIAL_DSH_HOME 缺席（UI 单校形态，如实标注）')
+    log.push(
+      'entity check skipped: E2E_OFFICIAL_DSH_HOME 缺席（UI 单校形态，如实标注）',
+    )
   }
 
   // 启用（核验制——不信任点击路径：弹窗「立即启用」/行内钮 force 坐标点击可被弹窗层
   // 叠面吞事件——fix-8 同族判例 r4「已关闭」残留）：详情页 Switch aria-checked=false
   // → DOM click 直发 → aria-checked=true 断言；Switch 缺席（旧词汇）→ 行内「启用」钮兜底。
   const enableSwitch = page.getByRole('switch', { name: /^启用/ }).first()
-  if ((await enableSwitch.count()) > 0 && (await enableSwitch.getAttribute('aria-checked')) !== 'true') {
+  if (
+    (await enableSwitch.count()) > 0 &&
+    (await enableSwitch.getAttribute('aria-checked')) !== 'true'
+  ) {
     await enableSwitch.evaluate((el) => (el as HTMLElement).click())
     log.push('enable: 详情页 Switch DOM click（aria-checked 未落定→补击）')
     await page.waitForTimeout(3_000)
@@ -271,7 +394,9 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
       await page.waitForTimeout(3_000)
       log.push('enable clicked')
     } else {
-      log.push(`enable: 启用控件缺席（详情词汇：${(await page.locator('body').innerText()).includes('已关闭') ? '已关闭——启用通道未收敛' : '非已关闭'})`)
+      log.push(
+        `enable: 启用控件缺席（详情词汇：${(await page.locator('body').innerText()).includes('已关闭') ? '已关闭——启用通道未收敛' : '非已关闭'})`,
+      )
     }
   }
   await returnToMainView(page, log)
@@ -288,15 +413,23 @@ export async function installViaPluginManager(page: Page, stage: OfficialHostSta
  */
 async function returnToMainView(page: Page, log: string[]): Promise<void> {
   const back = async (): Promise<boolean> =>
-    (await page.locator('button').evaluateAll((els) =>
-      els.some((b) => /默认工作区|选择工作区/.test((b.getAttribute('aria-label') || b.textContent || '').trim())),
-    )) || (await page.locator('[data-dswf-hero]').count()) > 0
+    (await page
+      .locator('button')
+      .evaluateAll((els) =>
+        els.some((b) =>
+          /默认工作区|选择工作区/.test(
+            (b.getAttribute('aria-label') || b.textContent || '').trim(),
+          ),
+        ),
+      )) || (await page.locator('[data-dswf-hero]').count()) > 0
   // 插件重装载收敛等待（新版本实装后顶替面板重挂载窗口——行集稳定后再交还 spec）
-  await page.waitForFunction(
-    (min) => document.querySelectorAll("[data-dswf-project]").length >= min,
-    1,
-    { timeout: 30_000 },
-  ).catch(() => {})
+  await page
+    .waitForFunction(
+      (min) => document.querySelectorAll('[data-dswf-project]').length >= min,
+      1,
+      { timeout: 30_000 },
+    )
+    .catch(() => {})
   for (let i = 0; i < 3 && !(await back()); i++) {
     const newSession = page.getByRole('button', { name: /新会话/ }).first()
     if ((await newSession.count()) > 0) {
@@ -304,7 +437,9 @@ async function returnToMainView(page: Page, log: string[]): Promise<void> {
       log.push(`return-to-main: 新会话 clicked (round ${String(i + 1)})`)
     } else {
       await page.keyboard.press('Escape')
-      log.push(`return-to-main: 新会话钮缺席——Escape 兜底 (round ${String(i + 1)})`)
+      log.push(
+        `return-to-main: 新会话钮缺席——Escape 兜底 (round ${String(i + 1)})`,
+      )
     }
     await page.waitForTimeout(3_000)
   }
@@ -321,10 +456,15 @@ async function returnToMainView(page: Page, log: string[]): Promise<void> {
  * 事件——fix-8 失败判例：钮在座 30s 而展开态零变化）→ 展开锚核验 → 快捷键兜底 →
  * 展开锚最终断言（不弱化：断言对象是展开态实锚，不是钮的存在性）。
  */
-export async function expandRightSidebar(page: Page, log: string[]): Promise<void> {
+export async function expandRightSidebar(
+  page: Page,
+  log: string[],
+): Promise<void> {
   const panel = page.locator('[data-sidebar-right-open]').first()
   if ((await panel.count()) > 0) {
-    log.push('expand-rightbar: already expanded（[data-sidebar-right-open] 在座）')
+    log.push(
+      'expand-rightbar: already expanded（[data-sidebar-right-open] 在座）',
+    )
     return
   }
   const expandBtn = page.locator('[data-sidebar-right-expand]').first()
@@ -342,7 +482,9 @@ export async function expandRightSidebar(page: Page, log: string[]): Promise<voi
   }
   if ((await panel.count()) === 0) {
     await page.keyboard.press('Control+Shift+b')
-    log.push('expand-rightbar: Ctrl+Shift+B 快捷键兜底（sidebar.right.toggle web:windows 绑定）')
+    log.push(
+      'expand-rightbar: Ctrl+Shift+B 快捷键兜底（sidebar.right.toggle web:windows 绑定）',
+    )
     await page.waitForTimeout(2_000)
   }
   await expect(
@@ -353,7 +495,11 @@ export async function expandRightSidebar(page: Page, log: string[]): Promise<voi
 }
 
 /** 有界深搜实体包 package.json 全候选（深度 6 封顶——定位 node_modules/@dsh-forge/project/package.json） */
-function findInstalledPackageJsons(root: string, depth: number, acc: string[] = []): string[] {
+function findInstalledPackageJsons(
+  root: string,
+  depth: number,
+  acc: string[] = [],
+): string[] {
   if (depth > 6) return acc
   let names: string[]
   try {
@@ -381,16 +527,24 @@ export interface OfficialPage {
 
 /** 打开官方宿主 web 舞台页（headless——官方宿主进程本体在 harness 域外，先经 env 注入；
  *  locale 固定 zh-CN：runner 上下文默认 en-US 会把官方宿主 UI 渲染成英文面，中文锚点全失配） */
-export async function openOfficialPage(stage: OfficialHostStage): Promise<OfficialPage> {
+export async function openOfficialPage(
+  stage: OfficialHostStage,
+): Promise<OfficialPage> {
   const { chromium } = await import('@playwright/test')
   const browser = await chromium.launch({ headless: true })
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, locale: 'zh-CN' })
+  const page = await browser.newPage({
+    viewport: { width: 1600, height: 900 },
+    locale: 'zh-CN',
+  })
   const consoleErrors: string[] = []
   page.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300))
   })
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message))
-  await page.goto(stage.webUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await page.goto(stage.webUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  })
   await page.waitForTimeout(12_000)
   return {
     page,
@@ -405,19 +559,31 @@ export async function openOfficialPage(stage: OfficialHostStage): Promise<Offici
  * host 真值软通道：renderer dshForge preload 桥直读（forge:* 读面——host 登记对照真值）。
  * 桥缺席（官方宿主形态差异）返回 null——调用侧留痕记账，不伪造对照断言。
  */
-export async function tryForgeInvoke<T>(page: Page, channel: string, payload?: unknown): Promise<T | null> {
+export async function tryForgeInvoke<T>(
+  page: Page,
+  channel: string,
+  payload?: unknown,
+): Promise<T | null> {
   try {
-    return await page.evaluate(async ({ ch, args }) => {
-      const forge = (globalThis as { dshForge?: { invoke(c: string, p?: unknown): Promise<{ ok: boolean; data?: unknown }> } }).dshForge
-      if (forge === undefined) return null
-      const envelope = await forge.invoke(ch, args)
-      return envelope.ok ? (envelope.data as T) : null
-    }, { ch: channel, args: payload })
+    return await page.evaluate(
+      async ({ ch, args }) => {
+        const forge = (
+          globalThis as {
+            dshForge?: {
+              invoke(
+                c: string,
+                p?: unknown,
+              ): Promise<{ ok: boolean; data?: unknown }>
+            }
+          }
+        ).dshForge
+        if (forge === undefined) return null
+        const envelope = await forge.invoke(ch, args)
+        return envelope.ok ? (envelope.data as T) : null
+      },
+      { ch: channel, args: payload },
+    )
   } catch {
     return null
   }
 }
-
-
-
-

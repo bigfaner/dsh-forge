@@ -4,14 +4,17 @@
  * resolves submission gestures into queue/steer delivery modes; Host and
  * Agent keep the actual delivery-window authority.
  */
-import {
-  createSnapshotStore, type SnapshotStore,
-} from '../store.js'
+import { createSnapshotStore, type SnapshotStore } from '../store.js'
 import type { ConfigForm } from '../submission-settings.js'
 import type {
-  BusyEnterBehavior, ComposerSubmitGesture, InputSubmitMode,
+  BusyEnterBehavior,
+  ComposerSubmitGesture,
+  InputSubmitMode,
 } from '../contract/composer-submission.js'
-import { BUSY_ENTER_FIELD, DEFAULT_BUSY_ENTER_BEHAVIOR } from '../submission-settings.js'
+import {
+  BUSY_ENTER_FIELD,
+  DEFAULT_BUSY_ENTER_BEHAVIOR,
+} from '../submission-settings.js'
 import type { ConversationSettings } from '../submission-settings.js'
 
 export { DEFAULT_BUSY_ENTER_BEHAVIOR } from '../submission-settings.js'
@@ -46,7 +49,9 @@ export function resolveSubmitMode(
  */
 export class ComposerSubmissionPolicy {
   /** Reactive preference source for the composer bar and the Settings row. */
-  readonly busyEnter: SnapshotStore<BusyEnterBehavior> = createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR)
+  readonly busyEnter: SnapshotStore<BusyEnterBehavior> = createSnapshotStore(
+    DEFAULT_BUSY_ENTER_BEHAVIOR,
+  )
   private readonly unsubscribe: (() => void) | undefined
   private readonly host: ConfigForm<ConversationSettings> | undefined
 
@@ -56,13 +61,17 @@ export class ComposerSubmissionPolicy {
   constructor(host?: ConfigForm<ConversationSettings>) {
     this.host = host
     if (host !== undefined) {
-      this.unsubscribe = host.subscribe(() => { this.adopt(host) })
+      this.unsubscribe = host.subscribe(() => {
+        this.adopt(host)
+      })
       this.adopt(host)
     }
   }
 
   /** Release the preference subscription. */
-  dispose(): void { this.unsubscribe?.() }
+  dispose(): void {
+    this.unsubscribe?.()
+  }
 
   /**
    * Change the busy-state submission behavior; the live value publishes
@@ -81,7 +90,11 @@ export class ComposerSubmissionPolicy {
    */
   private adopt(host: ConfigForm<ConversationSettings>): void {
     const section = host.getSnapshot().value
-    if (section === undefined || this.busyEnter.getSnapshot() === section.busyEnter) return
+    if (
+      section === undefined ||
+      this.busyEnter.getSnapshot() === section.busyEnter
+    )
+      return
     this.busyEnter.set(section.busyEnter)
   }
 }

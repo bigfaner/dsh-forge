@@ -9,4 +9,4 @@
 // 本包 ui 半为零 @typert surface 的纯消费半 → generator 不产 typert.client.* 工件（官方
 // 生态实证：全部在装官方包均无 typert.client.js），照官方先例不挂悬空导出——client 消费件
 // = ./remote 投影，与官方三件套命名一致（勿自造）。
-export { TYPERT_REMOTE as FORGE_REMOTE_CONTRIBUTION } from "../dist/typert.remote-client.js";
+export { TYPERT_REMOTE as FORGE_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'

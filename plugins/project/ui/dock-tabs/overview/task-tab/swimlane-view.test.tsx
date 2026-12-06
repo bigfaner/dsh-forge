@@ -10,11 +10,23 @@ import { SwimlaneView } from './swimlane-view.js'
 const NOOP = (): void => {}
 
 describe('SwimlaneView（AC3 七态横向列）', () => {
-  const pending = cardFixture({ taskId: 'a', localId: '2.1', taskStatus: 'pending', actualDurationMs: undefined, sessionCount: 1 })
-  const done = cardFixture({ taskId: 'b', localId: '2.4', taskStatus: 'completed' })
+  const pending = cardFixture({
+    taskId: 'a',
+    localId: '2.1',
+    taskStatus: 'pending',
+    actualDurationMs: undefined,
+    sessionCount: 1,
+  })
+  const done = cardFixture({
+    taskId: 'b',
+    localId: '2.4',
+    taskStatus: 'completed',
+  })
 
   it('八列按 TASK_STATUSES 行序；列头 = 状态点 + 中文标签 + 计数（S3 interrupted 列「已中断」）', () => {
-    const html = renderToStaticMarkup(<SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />)
+    const html = renderToStaticMarkup(
+      <SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />,
+    )
     expect(html).toContain('data-dswf-tt-swim=""')
     expect(html).toContain('data-dswf-tt-col="pending"')
     expect(html).toContain('data-dswf-tt-col="interrupted"') // S3 新态列（表驱动）
@@ -32,7 +44,9 @@ describe('SwimlaneView（AC3 七态横向列）', () => {
   })
 
   it('0 计数列 = 等高窄列头（D36 ③：is-empty 类位仅承载列宽 auto 收窄——列头形态归 CSS 同款 26px 横向头；无卡片区）', () => {
-    const html = renderToStaticMarkup(<SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />)
+    const html = renderToStaticMarkup(
+      <SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />,
+    )
     expect(html).toContain('data-dswf-tt-col="suspended"')
     const suspendedAt = html.indexOf('data-dswf-tt-col="suspended"')
     const nextAt = html.indexOf('data-dswf-tt-col="skipped"')
@@ -41,7 +55,9 @@ describe('SwimlaneView（AC3 七态横向列）', () => {
   })
 
   it('卡片 = key + 标题 + foot（类型 + ⏱实际耗时[completed] + ⟞挂接计数）', () => {
-    const html = renderToStaticMarkup(<SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />)
+    const html = renderToStaticMarkup(
+      <SwimlaneView cards={[pending, done]} onOpenTask={NOOP} />,
+    )
     expect(html).toContain('data-dswf-tt-card="b"')
     expect(html).toContain('dswf-tt-card-key')
     expect(html).toContain('2.4')
@@ -55,15 +71,24 @@ describe('SwimlaneView（AC3 七态横向列）', () => {
   })
 
   it('卡片双载体：onOpenTask 在场 = 可点 role=button；缺席 = 静态', () => {
-    const interactive = renderToStaticMarkup(<SwimlaneView cards={[done]} onOpenTask={NOOP} />)
+    const interactive = renderToStaticMarkup(
+      <SwimlaneView cards={[done]} onOpenTask={NOOP} />,
+    )
     expect(interactive).toContain('role="button"')
     const calm = renderToStaticMarkup(<SwimlaneView cards={[done]} />)
     expect(calm).not.toContain('role="button"')
   })
 
   it('fix 源标 chip（fix 卡）', () => {
-    const fixCard = cardFixture({ taskId: 'c', localId: 'fix-1', taskStatus: 'blocked', sourceTask: { slug: 'm2-pipeline', localId: '2.4' } })
-    const html = renderToStaticMarkup(<SwimlaneView cards={[fixCard]} onOpenTask={NOOP} />)
+    const fixCard = cardFixture({
+      taskId: 'c',
+      localId: 'fix-1',
+      taskStatus: 'blocked',
+      sourceTask: { slug: 'm2-pipeline', localId: '2.4' },
+    })
+    const html = renderToStaticMarkup(
+      <SwimlaneView cards={[fixCard]} onOpenTask={NOOP} />,
+    )
     expect(html).toContain('data-dswf-tt-card="c"')
     expect(html).toContain('fix')
   })

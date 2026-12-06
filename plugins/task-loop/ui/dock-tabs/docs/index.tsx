@@ -15,16 +15,29 @@
 // 正文渲染唯一经 MarkdownDoc（官方渲染唯一包装入口——结构 pin）；mermaid 渲染零产品引用
 // （唯一引用方 = @dsh-forge/markdown-kit）；openExternal 触发即忘（失败吞——不炸 tab）；
 // 官方件零改写（PathLabel/图标消费原样）。
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { DocContent } from "@dsh-forge/lib-api/dto/forge";
-import { EmptyState, ErrorBar, SkeletonRows, StateChip } from "../../components.js";
-import { MD_PREVIEW_MARKDOWN_LABELS, MarkdownDoc } from "../../components-mirror.js";
-import { type ForgeRpcClient, type RpcClientFactory } from "../rpc-channels.js";
-import { typertRpcClientFactory } from "../typert-transport.js";
-import { RpcClientError } from "../rpc-channels.js";
-import { rpcUiState, type RpcUiStateKind } from "../rpc-channels.js";
-import { IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, PathLabel, Tooltip } from "@deepseek-ai/dsh-client-ui-primitives";
-import "./docs.css";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { DocContent } from '@dsh-forge/lib-api/dto/forge'
+import {
+  EmptyState,
+  ErrorBar,
+  SkeletonRows,
+  StateChip,
+} from '../../components.js'
+import {
+  MD_PREVIEW_MARKDOWN_LABELS,
+  MarkdownDoc,
+} from '../../components-mirror.js'
+import { type ForgeRpcClient, type RpcClientFactory } from '../rpc-channels.js'
+import { typertRpcClientFactory } from '../typert-transport.js'
+import { RpcClientError } from '../rpc-channels.js'
+import { rpcUiState, type RpcUiStateKind } from '../rpc-channels.js'
+import {
+  IconFolderOpenOutlineRegular,
+  IconRefreshOutlineRegular,
+  PathLabel,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import './docs.css'
 
 /** 错误附载（message = 信封 message 原样；uiState = rpcUiState(code) 三态映射） */
 export interface DocsErrorInfo {
@@ -33,14 +46,19 @@ export interface DocsErrorInfo {
 }
 
 /** 读取结果（ok/error 归一——永不 reject） */
-export type DocsFetch = { readonly ok: true; readonly data: DocContent } | { readonly ok: false; readonly error: DocsErrorInfo };
+export type DocsFetch =
+  | { readonly ok: true; readonly data: DocContent }
+  | { readonly ok: false; readonly error: DocsErrorInfo }
 
 /** 错误归一（纯函数）：RpcClientError → code 三态映射；其余（传输/构造期）→ 错误条 */
 export function mapDocsError(error: unknown): DocsErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
-  return { message: error instanceof Error ? error.message : String(error), uiState: "error-bar" }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    uiState: 'error-bar',
+  }
 }
 
 /** 文档读取（纯异步面——docs.read 唯一消费径；悬空 = ok 态数据非错误） */
@@ -56,7 +74,10 @@ export async function fetchDocContent(
 }
 
 /** 在编辑器中打开（纯动作——触发即忘：失败吞不炸 tab，悬空/路径失效同路静默） */
-export async function openDocExternal(client: ForgeRpcClient, q: { readonly projectId: string; readonly docRel: string }): Promise<void> {
+export async function openDocExternal(
+  client: ForgeRpcClient,
+  q: { readonly projectId: string; readonly docRel: string },
+): Promise<void> {
   try {
     await client.docs.openExternal(q)
   } catch {
@@ -66,7 +87,7 @@ export async function openDocExternal(client: ForgeRpcClient, q: { readonly proj
 
 /** tab 装载态（hook 输出——DocsTab 消费形状） */
 export interface DocViewState {
-  readonly phase: "loading" | "ready" | "error"
+  readonly phase: 'loading' | 'ready' | 'error'
   readonly doc: DocContent | undefined
   /** 重读在途（旧内容保持可见的不阻塞标注） */
   readonly busy: boolean
@@ -75,26 +96,37 @@ export interface DocViewState {
 
 /** 初始态（首读前：骨架相位） */
 export function initialDocViewState(): DocViewState {
-  return { phase: "loading", doc: undefined, busy: true, error: undefined }
+  return { phase: 'loading', doc: undefined, busy: true, error: undefined }
 }
 
 /** 读取在途落点（纯函数）：切换（projectId/docRel 变）= 清场骨架；重读 = 旧内容 + busy */
-export function pendingDocView(prev: DocViewState, mustClear: boolean): DocViewState {
+export function pendingDocView(
+  prev: DocViewState,
+  mustClear: boolean,
+): DocViewState {
   return mustClear ? initialDocViewState() : { ...prev, busy: true }
 }
 
 /** 读取落点（纯函数）：成功 = ready 覆盖；失败保留旧内容（有旧内容 = 错误条同现，无 = 错误相位） */
-export function applyDocFetch(prev: DocViewState, out: DocsFetch): DocViewState {
+export function applyDocFetch(
+  prev: DocViewState,
+  out: DocsFetch,
+): DocViewState {
   if (!out.ok) {
-    return { ...prev, busy: false, error: out.error, phase: prev.doc === undefined ? "error" : prev.phase }
+    return {
+      ...prev,
+      busy: false,
+      error: out.error,
+      phase: prev.doc === undefined ? 'error' : prev.phase,
+    }
   }
-  return { phase: "ready", doc: out.data, busy: false, error: undefined }
+  return { phase: 'ready', doc: out.data, busy: false, error: undefined }
 }
 
 export interface DocsFrameProps {
   readonly projectId: string
   readonly docRel: string
-  readonly phase: "loading" | "ready" | "error"
+  readonly phase: 'loading' | 'ready' | 'error'
   readonly doc: DocContent | undefined
   readonly busy: boolean
   readonly error: DocsErrorInfo | undefined
@@ -110,28 +142,50 @@ export interface DocsFrameProps {
 export function DocBody({ content }: { readonly content: string }): ReactNode {
   return (
     <div className="dswf-doc-body" data-dswf-doc-body="">
-      <MarkdownDoc text={content} variant="body" labels={MD_PREVIEW_MARKDOWN_LABELS} />
+      <MarkdownDoc
+        text={content}
+        variant="body"
+        labels={MD_PREVIEW_MARKDOWN_LABELS}
+      />
     </div>
   )
 }
 
 /** 文档 tab 纯呈现帧（结构静态可测——单行头/正文/悬空面/骨架/错误条分派） */
-export function DocsFrame({ projectId, docRel, phase, doc, busy, error, onReread, onOpenExternal }: DocsFrameProps): ReactNode {
+export function DocsFrame({
+  projectId,
+  docRel,
+  phase,
+  doc,
+  busy,
+  error,
+  onReread,
+  onOpenExternal,
+}: DocsFrameProps): ReactNode {
   if (doc === undefined) {
     // 首读在途 = 骨架；首读失败 = 错误条 + 重试（重读同径）
     return (
-      <div className="dswf-doc-panel" data-dswf-doc-panel="" data-dswf-doc-key={`${projectId}#${docRel}`}>
-        {phase === "error" ? (
+      <div
+        className="dswf-doc-panel"
+        data-dswf-doc-panel=""
+        data-dswf-doc-key={`${projectId}#${docRel}`}
+      >
+        {phase === 'error' ? (
           <ErrorBar
             className="dswf-doc-error"
-            message={`文档装载失败：${error?.message ?? ""}`}
+            message={`文档装载失败：${error?.message ?? ''}`}
             retryClassName="dswf-doc-retry"
             onRetry={onReread}
             anchor="data-dswf-doc-error"
             retryAnchor="data-dswf-doc-retry"
           />
         ) : (
-          <SkeletonRows className="dswf-doc-skeleton" rowClassName="dswf-doc-skeleton-row" rows={6} anchor="data-dswf-doc-skeleton" />
+          <SkeletonRows
+            className="dswf-doc-skeleton"
+            rowClassName="dswf-doc-skeleton-row"
+            rows={6}
+            anchor="data-dswf-doc-skeleton"
+          />
         )}
       </div>
     )
@@ -144,14 +198,26 @@ export function DocsFrame({ projectId, docRel, phase, doc, busy, error, onReread
     <div className="dswf-doc-pathbar" data-dswf-doc-pathbar="">
       <PathLabel path={doc.canonicalPath} />
       {/* 悬空态可见性：单行内小 warn chip——非 dangling 零冗余标注 */}
-      {doc.dangling ? <StateChip status="悬空" className="dswf-doc-chip-dangling" /> : null}
+      {doc.dangling ? (
+        <StateChip status="悬空" className="dswf-doc-chip-dangling" />
+      ) : null}
       <Tooltip label="在编辑器中打开（系统关联 · 应用零写入）" portal>
-        <button type="button" className="dswf-doc-iconbtn" aria-label="在编辑器中打开" onClick={onOpenExternal}>
+        <button
+          type="button"
+          className="dswf-doc-iconbtn"
+          aria-label="在编辑器中打开"
+          onClick={onOpenExternal}
+        >
           <IconFolderOpenOutlineRegular />
         </button>
       </Tooltip>
       <Tooltip label="重新读取（只读）" portal>
-        <button type="button" className="dswf-doc-iconbtn" aria-label="重新读取" onClick={onReread}>
+        <button
+          type="button"
+          className="dswf-doc-iconbtn"
+          aria-label="重新读取"
+          onClick={onReread}
+        >
           <IconRefreshOutlineRegular />
         </button>
       </Tooltip>
@@ -161,9 +227,21 @@ export function DocsFrame({ projectId, docRel, phase, doc, busy, error, onReread
   if (doc.dangling) {
     // 悬空 = 只读占位面（单行头保留；不崩溃、不写入、不删行——SC-branch 容错）
     return (
-      <div className="dswf-doc-panel" data-dswf-doc-panel="" data-dswf-doc-key={`${projectId}#${docRel}`} data-dswf-doc-dangling="">
+      <div
+        className="dswf-doc-panel"
+        data-dswf-doc-panel=""
+        data-dswf-doc-key={`${projectId}#${docRel}`}
+        data-dswf-doc-dangling=""
+      >
         {error !== undefined ? (
-          <ErrorBar className="dswf-doc-error" message={`重读失败：${error.message}`} retryClassName="dswf-doc-retry" onRetry={onReread} anchor="data-dswf-doc-error" retryAnchor="data-dswf-doc-retry" />
+          <ErrorBar
+            className="dswf-doc-error"
+            message={`重读失败：${error.message}`}
+            retryClassName="dswf-doc-retry"
+            onRetry={onReread}
+            anchor="data-dswf-doc-error"
+            retryAnchor="data-dswf-doc-retry"
+          />
         ) : null}
         {pathbar}
         <EmptyState
@@ -176,9 +254,21 @@ export function DocsFrame({ projectId, docRel, phase, doc, busy, error, onReread
   }
 
   return (
-    <div className="dswf-doc-panel" data-dswf-doc-panel="" data-dswf-doc-key={`${projectId}#${docRel}`} aria-busy={busy}>
+    <div
+      className="dswf-doc-panel"
+      data-dswf-doc-panel=""
+      data-dswf-doc-key={`${projectId}#${docRel}`}
+      aria-busy={busy}
+    >
       {error !== undefined ? (
-        <ErrorBar className="dswf-doc-error" message={`重读失败：${error.message}`} retryClassName="dswf-doc-retry" onRetry={onReread} anchor="data-dswf-doc-error" retryAnchor="data-dswf-doc-retry" />
+        <ErrorBar
+          className="dswf-doc-error"
+          message={`重读失败：${error.message}`}
+          retryClassName="dswf-doc-retry"
+          onRetry={onReread}
+          anchor="data-dswf-doc-error"
+          retryAnchor="data-dswf-doc-retry"
+        />
       ) : null}
       {pathbar}
       <DocBody content={doc.content} />
@@ -196,11 +286,15 @@ export interface DocsTabProps {
 }
 
 /** 文档 tab body（状态 + 装载胶水——docs.read 单发 + 重读 nonce + seq 竞态守卫） */
-export function DocsTab({ projectId, docRel, makeClient = typertRpcClientFactory }: DocsTabProps): ReactNode {
+export function DocsTab({
+  projectId,
+  docRel,
+  makeClient = typertRpcClientFactory,
+}: DocsTabProps): ReactNode {
   const [nonce, setNonce] = useState(0)
   const [state, setState] = useState<DocViewState>(initialDocViewState)
   const seqRef = useRef(0)
-  const lastKeyRef = useRef("")
+  const lastKeyRef = useRef('')
 
   useEffect(() => {
     const key = `${projectId}#${docRel}`

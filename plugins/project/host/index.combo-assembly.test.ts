@@ -10,12 +10,20 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
 import { openDomainDb } from './db/connection.js'
-import { injectProjectSeam, PROJECT_SEAM_KEYS, stubProjectsService, type SeamCtxFace } from './assembly/seams.js'
+import {
+  injectProjectSeam,
+  PROJECT_SEAM_KEYS,
+  stubProjectsService,
+  type SeamCtxFace,
+} from './assembly/seams.js'
 import projectPlugin from './index.js'
 
 /** 独立装配态 ctx（同 index.default-assembly.test.ts 形制——reflect 面 + workspaceRegistry 具名服务）。 */
 function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
-  const registry = new Map<string, { id: string; path: string; title: string }>()
+  const registry = new Map<
+    string,
+    { id: string; path: string; title: string }
+  >()
   let seq = 0
   const provided = new Map<string, () => unknown>()
   return {
@@ -64,12 +72,24 @@ function comboDbFile(): string {
 function seedForeignDomainRows(file: string): void {
   const raw = new Database(file)
   try {
-    raw.exec(`CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`)
-    raw.exec(`CREATE TABLE migration_digests (version INTEGER PRIMARY KEY, digest TEXT NOT NULL)`)
-    raw.prepare(`INSERT INTO schema_meta VALUES (?, ?)`).run(1, '2026-01-01T00:00:00.000Z')
-    raw.prepare(`INSERT INTO schema_meta VALUES (?, ?)`).run(2, '2026-01-02T00:00:00.000Z')
-    raw.prepare(`INSERT INTO migration_digests VALUES (?, ?)`).run(1, 'foreign-spec-digest-v1')
-    raw.prepare(`INSERT INTO migration_digests VALUES (?, ?)`).run(2, 'foreign-knowledge-digest-v2')
+    raw.exec(
+      `CREATE TABLE schema_meta (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`,
+    )
+    raw.exec(
+      `CREATE TABLE migration_digests (version INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
+    )
+    raw
+      .prepare(`INSERT INTO schema_meta VALUES (?, ?)`)
+      .run(1, '2026-01-01T00:00:00.000Z')
+    raw
+      .prepare(`INSERT INTO schema_meta VALUES (?, ?)`)
+      .run(2, '2026-01-02T00:00:00.000Z')
+    raw
+      .prepare(`INSERT INTO migration_digests VALUES (?, ?)`)
+      .run(1, 'foreign-spec-digest-v1')
+    raw
+      .prepare(`INSERT INTO migration_digests VALUES (?, ?)`)
+      .run(2, 'foreign-knowledge-digest-v2')
   } finally {
     raw.close()
   }
@@ -83,7 +103,9 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
     const ctx = standaloneCtx()
     const dispose = projectPlugin(ctx, { home, dbFile: sharedDb })
     try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => stubProjectsService())
+      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
+        stubProjectsService(),
+      )
       const result = await projects.registerProject({
         workspaceDir: 'Z:\\tmp\\combo-ws',
         name: 'combo-ws',
@@ -94,7 +116,10 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
       const db = openDomainDb(home, { prefix: 'project', file: sharedDb })
       expect(db.repos.projects.get(result.projectId)?.title).toBe('combo-ws')
       const domainRows = db.db
-        .prepare<unknown[], { domain: string; version: number }>(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY domain`)
+        .prepare<
+          unknown[],
+          { domain: string; version: number }
+        >(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY domain`)
         .all()
       // project 域迁移版本线 v2（host/db/migrations.ts）——域行重名应用，版本线 = [{1},{2}]
       expect(domainRows).toEqual([
@@ -103,7 +128,9 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
       ])
       db.db.close()
       // 自派生分库不存在（patch 下发即生效单一路径）
-      expect(existsSync(join(home, 'forge', 'db', 'project', 'project.db'))).toBe(false)
+      expect(
+        existsSync(join(home, 'forge', 'db', 'project', 'project.db')),
+      ).toBe(false)
     } finally {
       dispose()
     }

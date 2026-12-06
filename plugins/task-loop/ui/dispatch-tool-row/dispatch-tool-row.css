@@ -16,7 +16,9 @@
   align-items: center;
   position: relative;
   min-width: 0;
-  height: calc(24px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上游 ui-tool 行高刻度同值 */
+  height: calc(
+    24px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上游 ui-tool 行高刻度同值 */
   color: var(--dsw-alias-label-tertiary);
   transition: color 0.1s; /* dsw-raw 上游行悬停过渡刻度 */
   overflow: hidden;
@@ -38,15 +40,23 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: calc(16px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上游图标位刻度 */
-  height: calc(16px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上游图标位刻度 */
+  width: calc(
+    16px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上游图标位刻度 */
+  height: calc(
+    16px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上游图标位刻度 */
   margin-right: 6px; /* dsw-raw 上游图标位右距刻度 */
   color: inherit;
 }
 
 .dswf-dtr-leading svg {
-  width: calc(14px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上游内嵌图标刻度 */
-  height: calc(14px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上游内嵌图标刻度 */
+  width: calc(
+    14px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上游内嵌图标刻度 */
+  height: calc(
+    14px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上游内嵌图标刻度 */
 }
 
 .dswf-dtr-iconidle {
@@ -79,7 +89,9 @@
 .dswf-dtr-title {
   flex: none;
   font-size: var(--dsw-font-xs-13);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上航行高刻度 */
+  line-height: calc(
+    24px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上航行高刻度 */
 }
 
 /* 点隔符（2px 圆点——扫光装饰标记同上游） */
@@ -98,7 +110,9 @@
   min-width: 0;
   overflow: hidden;
   font-size: var(--dsw-font-xs-13);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上航行高刻度 */
+  line-height: calc(
+    24px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上航行高刻度 */
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -116,7 +130,9 @@
   flex: none;
   margin-left: 4px; /* dsw-raw 上游后缀段左距刻度 */
   font-size: var(--dsw-font-xs-13);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px)); /* dsw-raw 上航行高刻度 */
+  line-height: calc(
+    24px + var(--dsh-content-font-delta, 0px)
+  ); /* dsw-raw 上航行高刻度 */
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
 }

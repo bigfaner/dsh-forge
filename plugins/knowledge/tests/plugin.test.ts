@@ -3,7 +3,13 @@
 // 与注册/provide/disposer 全生命周期。
 // 假宿主语义锚定 Cordis：inject 声明的服务全部可提供才加载（service-availability）；
 // register/section 各返回注销器（effect disposer 同型）。
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -13,7 +19,8 @@ import { canonicalWsPath } from '../host/storage/registry.js'
 import { openKnowledgeDatabase } from '../host/storage/open.js'
 
 // 被测口径 = knowledge 派生键（lib projectKeyOf · canonical 基准 ws_path）
-const projectKeyOf = (wsPath: string): string => libProjectKeyOf(canonicalWsPath(wsPath))
+const projectKeyOf = (wsPath: string): string =>
+  libProjectKeyOf(canonicalWsPath(wsPath))
 import type { KnowledgeAssembleContext } from '../host/index.js'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -92,13 +99,25 @@ class TempRuntime {
   /** 连接 RPC 面捕获（fix-9——fetch.register(route) 注册行 + route 表记账） */
   readonly connectionRpc = {
     paths: new Set<string>(),
-    routes: new Map<string, (request: { json(): Promise<unknown>; signal: AbortSignal }) => Promise<Response>>(),
+    routes: new Map<
+      string,
+      (request: {
+        json(): Promise<unknown>
+        signal: AbortSignal
+      }) => Promise<Response>
+    >(),
     disposed: 0,
   }
 
   private readonly connection = {
     fetch: {
-      register: (route: { path: string; fetch: (request: { json(): Promise<unknown>; signal: AbortSignal }) => Promise<Response> }) => {
+      register: (route: {
+        path: string
+        fetch: (request: {
+          json(): Promise<unknown>
+          signal: AbortSignal
+        }) => Promise<Response>
+      }) => {
         this.connectionRpc.paths.add(route.path)
         this.connectionRpc.routes.set(route.path, route.fetch)
         return () => {
@@ -113,7 +132,9 @@ class TempRuntime {
   /** 官方 workspaceRegistry 替身（list/get 窄面——workspaceRows 可预置注册行；投影源形状校验消费） */
   readonly workspaceRows: { id: string; path: string; title: string }[] = []
   private readonly workspaceRegistry = {
-    list: async (): Promise<readonly { id: string; path: string; title: string }[]> => this.workspaceRows,
+    list: async (): Promise<
+      readonly { id: string; path: string; title: string }[]
+    > => this.workspaceRows,
     get: async (id: string) => this.workspaceRows.find((r) => r.id === id),
   }
 
@@ -125,7 +146,13 @@ class TempRuntime {
   }
 
   cleanup() {
-    if (this.dir !== undefined) rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    if (this.dir !== undefined)
+      rmSync(this.dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
   }
 }
 
@@ -141,13 +168,24 @@ function freshRt(): TempRuntime {
 }
 
 /** Cordis inject 语义模拟：inject 声明的每个服务名都在 ctx 上才可加载 */
-function injectSatisfied(plugin: { inject: readonly string[] }, ctx: object): boolean {
-  return plugin.inject.every((name) => name in ctx && (ctx as Record<string, unknown>)[name] !== undefined)
+function injectSatisfied(
+  plugin: { inject: readonly string[] },
+  ctx: object,
+): boolean {
+  return plugin.inject.every(
+    (name) =>
+      name in ctx && (ctx as Record<string, unknown>)[name] !== undefined,
+  )
 }
 
 describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方面）', () => {
   it("inject 声明 = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry']——core 面已退役；connection/workspaceRegistry = fix-9 边", () => {
-    expect([...knowledgePlugin.inject].sort()).toEqual(['connection', 'systemPrompt', 'tools', 'workspaceRegistry'])
+    expect([...knowledgePlugin.inject].sort()).toEqual([
+      'connection',
+      'systemPrompt',
+      'tools',
+      'workspaceRegistry',
+    ])
   })
 
   it('缺任一声明服务即不加载（Cordis service-availability 语义）；两服务齐备才装配', () => {
@@ -166,26 +204,59 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
     expect(rt.connectionRpc.paths.size).toBe(9)
     expect(rt.connectionRpc.paths.has('/api/projects.list')).toBe(true)
-    const call = async (endpoint: string, payload: unknown): Promise<Record<string, unknown>> => {
+    const call = async (
+      endpoint: string,
+      payload: unknown,
+    ): Promise<Record<string, unknown>> => {
       const route = rt.connectionRpc.routes.get(`/api/${endpoint}`)
       expect(route, endpoint).toBeDefined()
-      const response = await route!({ json: async () => ({ type: 'client-request', rpcId: 't1', method: endpoint, payload }), signal: AbortSignal.abort() })
-      return await response.json() as Record<string, unknown>
+      const response = await route!({
+        json: async () => ({
+          type: 'client-request',
+          rpcId: 't1',
+          method: endpoint,
+          payload,
+        }),
+        signal: AbortSignal.abort(),
+      })
+      return (await response.json()) as Record<string, unknown>
     }
     // projects 数据源 = workspaceRegistry 替身（core forgeProjects 缺席回落投影）→ 空集合法应答
     const listed = await call('projects.list', {})
-    expect(listed).toMatchObject({ type: 'server-response', rpcId: 't1', result: { ok: true, value: [] } })
+    expect(listed).toMatchObject({
+      type: 'server-response',
+      rpcId: 't1',
+      result: { ok: true, value: [] },
+    })
     // registry 缺席宿主（hole ctx）：projects 数据源双缺 → typed 拒绝信封
     const bareRt = freshRt()
     const bareCtx = bareRt.ctx() as Record<string, unknown>
     delete bareCtx['workspaceRegistry']
-    const bareDispose = knowledgePlugin(bareCtx as unknown as Parameters<typeof knowledgePlugin>[0], { dbFile: bareRt.dbFile() })
-    const bareCall = async (endpoint: string): Promise<Record<string, unknown>> => {
+    const bareDispose = knowledgePlugin(
+      bareCtx as unknown as Parameters<typeof knowledgePlugin>[0],
+      { dbFile: bareRt.dbFile() },
+    )
+    const bareCall = async (
+      endpoint: string,
+    ): Promise<Record<string, unknown>> => {
       const route = bareRt.connectionRpc.routes.get(`/api/${endpoint}`)!
-      return await (await route({ json: async () => ({ type: 'client-request', rpcId: 't2', method: endpoint, payload: {} }), signal: AbortSignal.abort() })).json() as Record<string, unknown>
+      return (await (
+        await route({
+          json: async () => ({
+            type: 'client-request',
+            rpcId: 't2',
+            method: endpoint,
+            payload: {},
+          }),
+          signal: AbortSignal.abort(),
+        })
+      ).json()) as Record<string, unknown>
     }
     const rejected = await bareCall('projects.list')
-    expect(rejected.result).toMatchObject({ ok: false, error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' } })
+    expect(rejected.result).toMatchObject({
+      ok: false,
+      error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' },
+    })
     bareDispose()
     expect(bareRt.connectionRpc.paths.has('/api/projects.list')).toBe(false)
     // knowledge 端点不在场拒绝（未注册项目 → typed 码带内返回）
@@ -193,7 +264,17 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
     expect(browse.result).toMatchObject({ ok: false })
     // method↔endpoint 失配 = gateway/bad-request 信封
     const route = rt.connectionRpc.routes.get('/api/projects.list')!
-    const mismatch = await (await route({ json: async () => ({ type: 'client-request', rpcId: 't3', method: 'other', payload: {} }), signal: AbortSignal.abort() })).json() as { result?: { error?: { code?: string } } }
+    const mismatch = (await (
+      await route({
+        json: async () => ({
+          type: 'client-request',
+          rpcId: 't3',
+          method: 'other',
+          payload: {},
+        }),
+        signal: AbortSignal.abort(),
+      })
+    ).json()) as { result?: { error?: { code?: string } } }
     expect(mismatch.result?.error?.code).toBe('gateway/bad-request')
     // 注销器并组：路由表撤销
     dispose()
@@ -205,10 +286,28 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
   it('默认装配（自持库 dbFile）：provide knowledge 服务（八法 + 写门三法）+ 六 tool + 静态段与动态段各全局注册一次', () => {
     const rt = freshRt()
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
-    const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as BrowseKnowledgeService
+    const service = rt.provided.get(
+      KNOWLEDGE_SERVICE_NAME,
+    ) as BrowseKnowledgeService
     expect(service).toBeDefined()
-    for (const method of ['rebuildIndex', 'search', 'readAbstract', 'listEntries', 'getEntryDetail', 'heatByEntry', 'sessionRecall', 'browse', 'browseDomains', 'write', 'read', 'confirm']) {
-      expect(typeof (service as unknown as Record<string, unknown>)[method], `knowledge.${method}`).toBe('function')
+    for (const method of [
+      'rebuildIndex',
+      'search',
+      'readAbstract',
+      'listEntries',
+      'getEntryDetail',
+      'heatByEntry',
+      'sessionRecall',
+      'browse',
+      'browseDomains',
+      'write',
+      'read',
+      'confirm',
+    ]) {
+      expect(
+        typeof (service as unknown as Record<string, unknown>)[method],
+        `knowledge.${method}`,
+      ).toBe('function')
     }
     expect(rt.registeredTools.map((t) => t.name).sort()).toEqual([
       'knowledge_browse',
@@ -221,7 +320,10 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     ])
     // 静态段全局注册（fix-11 裁决 B 侧 Interface 3 静态回归——plugin load 时点先于一切
     // 会话装配，首轮请求即在场；bug be4bac44 判例：scoped 注册晚于首轮装配）
-    expect(rt.sections.map((s) => s.name)).toEqual(['forge:knowledge', 'forge:knowledge-domains'])
+    expect(rt.sections.map((s) => s.name)).toEqual([
+      'forge:knowledge',
+      'forge:knowledge-domains',
+    ])
     expect(rt.sections[0]?.order).toBe(560)
     expect(typeof rt.sections[0]?.text).toBe('string')
     expect(rt.sections[0]!.text as string).toContain('<knowledge-base>')
@@ -245,12 +347,20 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       })
       // 注册行落自持注册表（服务面写径——插件装配库同文件同连接）
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
-        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+        registerProject(q: {
+          wsPath: string
+          projectId: string
+        }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-5' })
-      const text = rt.sections.find((s) => s.name === 'forge:knowledge-domains')!.text as (context: KnowledgeAssembleContext) => string
+      const text = rt.sections.find(
+        (s) => s.name === 'forge:knowledge-domains',
+      )!.text as (context: KnowledgeAssembleContext) => string
       const assemble = (cwd: string | undefined): string => {
-        const session = { id: 's', ...(cwd === undefined ? {} : { header: { cwd } }) }
+        const session = {
+          id: 's',
+          ...(cwd === undefined ? {} : { header: { cwd } }),
+        }
         return text({ agent: { session } })
       }
       // 绑定 + 注册库在场 → 域树段（空知识库零域 → 空串；求值不抛即链路通）
@@ -262,7 +372,12 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       expect(text({})).toBe('')
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -277,23 +392,37 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       })
       // 注册行落自持注册表（服务面写径——绑定解析后项目须在场，未注册 = fail-loud）
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
-        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+        registerProject(q: {
+          wsPath: string
+          projectId: string
+        }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-unk' })
       // 绑定会话 + 未知键：browse 正常走通（零命中诚实空回——未知键未致拒绝）
-      const browse = rt.registeredTools.find((t) => t.name === 'knowledge_browse')
+      const browse = rt.registeredTools.find(
+        (t) => t.name === 'knowledge_browse',
+      )
       const result = (await browse?.execute(
         { domain: 'lessons', rogue: 'x', extra: 1 },
-        { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1],
+        {
+          agent: { session: { id: 's', header: { cwd: wsDir } } },
+        } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1],
       )) as { entries?: unknown[] }
       expect(result).toMatchObject({ entries: [] })
       // 形状违规仍由官方前置校验拒（domain 缺席——ToolArgsError），丢弃层不吞前置校验
       await expect(
-        browse?.execute({ rogue: 'x' }, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1]),
+        browse?.execute({ rogue: 'x' }, {
+          agent: { session: { id: 's', header: { cwd: wsDir } } },
+        } as unknown as Parameters<NonNullable<typeof browse>['execute']>[1]),
       ).rejects.toThrow()
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -302,7 +431,11 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
     dispose()
     expect(rt.provided.size).toBe(0)
-    expect(rt.disposedCounts()).toEqual({ tools: 7, sections: 2, services: [KNOWLEDGE_SERVICE_NAME, 'dirKeys.knowledge'] })
+    expect(rt.disposedCounts()).toEqual({
+      tools: 7,
+      sections: 2,
+      services: [KNOWLEDGE_SERVICE_NAME, 'dirKeys.knowledge'],
+    })
   })
 
   it('config.projects 绑定表进入解析链（装配缝消费验证——工具面 cwd→projectId）', async () => {
@@ -314,18 +447,29 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
         dbFile: rt.dbFile(),
         projects: [{ wsPath: wsDir, projectId: 'p-9' }],
       })
-      const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
+      const search = rt.registeredTools.find(
+        (t) => t.name === 'knowledge_search',
+      )
       // 绑定命中：解析出 p-9 注入服务 query（未注册项目 → 服务面 fail-loud，零命中面以桩路径验证）
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
+        search?.execute({}, {
+          agent: { session: { id: 's', header: { cwd: wsDir } } },
+        } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/项目不存在/)
       // 绑定缺席：同表下其它 cwd 拒绝
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
+        search?.execute({}, {
+          agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
+        } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -337,23 +481,39 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       mkdirSync(wsDir, { recursive: true })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() }) // 零 config.projects
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
-        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+        registerProject(q: {
+          wsPath: string
+          projectId: string
+        }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-reg' }) // 注册行唯一写径（host 回填径同型）
-      const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
+      const search = rt.registeredTools.find(
+        (t) => t.name === 'knowledge_search',
+      )
       // cwd 命中注册行 → 解析出 p-reg 注入服务（空知识库零命中、不抛 not bound）
-      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: wsDir } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1])) as {
+      const result = (await search?.execute({}, {
+        agent: { session: { id: 's', header: { cwd: wsDir } } },
+      } as unknown as Parameters<
+        NonNullable<typeof search>['execute']
+      >[1])) as {
         content?: string
       }
       expect(result).toBeDefined()
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 注册行缺席的 cwd 仍 not bound（失败口径不变）
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
+        search?.execute({}, {
+          agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
+        } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -366,21 +526,40 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       mkdirSync(worktree, { recursive: true })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() }) // 零 config.projects
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
-        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+        registerProject(q: {
+          wsPath: string
+          projectId: string
+        }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-wt' }) // 只落主检出注册行
-      const search = rt.registeredTools.find((t) => t.name === 'knowledge_search')
+      const search = rt.registeredTools.find(
+        (t) => t.name === 'knowledge_search',
+      )
       // worktree cwd → 解析出 p-wt 注入服务（空知识库零命中，不抛 not bound）
-      const result = (await search?.execute({}, { agent: { session: { id: 's', header: { cwd: worktree } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1])) as unknown
-      expect(result).toMatchObject({ hint: expect.any(String), hits: expect.any(Array) })
+      const result = (await search?.execute({}, {
+        agent: { session: { id: 's', header: { cwd: worktree } } },
+      } as unknown as Parameters<
+        NonNullable<typeof search>['execute']
+      >[1])) as unknown
+      expect(result).toMatchObject({
+        hint: expect.any(String),
+        hits: expect.any(Array),
+      })
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 主检出外非 worktree 路径失败口径不变
       await expect(
-        search?.execute({}, { agent: { session: { id: 's', header: { cwd: join(root, 'other') } } } } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
+        search?.execute({}, {
+          agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
+        } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/not bound/)
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -392,15 +571,25 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       mkdirSync(join(wsDir, '.knowledge'), { recursive: true })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
-        registerProject(q: { wsPath: string; projectId: string }): Promise<unknown>
+        registerProject(q: {
+          wsPath: string
+          projectId: string
+        }): Promise<unknown>
         sessionRecall(q: { projectId: string }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-reg2' })
       // projectId → wsPath 解析命中注册行（回退前恒 undefined → 项目不存在）
-      await expect(service.sessionRecall({ projectId: 'p-reg2' })).resolves.toBeDefined()
+      await expect(
+        service.sessionRecall({ projectId: 'p-reg2' }),
+      ).resolves.toBeDefined()
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -417,7 +606,8 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
 describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方宿主 registerProject 零调用方致 registry 零项目行）', () => {
   /** fire-and-forget 回填结算等待（异步枚举 + 逐行落行全微任务排空） */
   const settle = async (): Promise<void> => {
-    for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    for (let i = 0; i < 20; i++)
+      await new Promise((resolve) => setTimeout(resolve, 10))
   }
 
   it('workspaceRegistry 在座：apply 段回填落在册项目行 + 知识页条目加载过（listEntries 投影 id 不报项目不存在）+ .knowledge 不物化', async () => {
@@ -432,17 +622,29 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       // 知识页条目加载断言：/api knowledge.listEntries 以投影行 id（projectKeyOf 同域）查询合法应答
       const route = rt.connectionRpc.routes.get('/api/knowledge.listEntries')!
       const response = await route({
-        json: async () => ({ type: 'client-request', rpcId: 'bf1', method: 'knowledge.listEntries', payload: { projectId: projectKeyOf(wsDir) } }),
+        json: async () => ({
+          type: 'client-request',
+          rpcId: 'bf1',
+          method: 'knowledge.listEntries',
+          payload: { projectId: projectKeyOf(wsDir) },
+        }),
         signal: AbortSignal.abort(),
       })
-      const body = await response.json() as { result?: { ok?: boolean; error?: { message?: string } } }
+      const body = (await response.json()) as {
+        result?: { ok?: boolean; error?: { message?: string } }
+      }
       expect(body.result?.ok).toBe(true)
       expect(JSON.stringify(body)).not.toContain('项目不存在')
       // 回填落行跳过物化：.knowledge 目录不存在（物化延迟至首次条目写入）
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(false)
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -456,14 +658,24 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       const dispose1 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
       dispose1()
-      const landings = () => rt.diag.filter((d) => d['event'] === 'knowledge-register' && String(d['message']).startsWith('注册行落表')).length
+      const landings = () =>
+        rt.diag.filter(
+          (d) =>
+            d['event'] === 'knowledge-register' &&
+            String(d['message']).startsWith('注册行落表'),
+        ).length
       expect(landings()).toBe(1)
       const dispose2 = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
       expect(landings()).toBe(1) // 第二次 boot 回填幂等跳过
       dispose2()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -471,18 +683,28 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     const rt = freshRt()
     const ctx = rt.ctx() as Record<string, unknown>
     delete ctx['workspaceRegistry']
-    const dispose = knowledgePlugin(ctx as unknown as Parameters<typeof knowledgePlugin>[0], { dbFile: rt.dbFile() })
+    const dispose = knowledgePlugin(
+      ctx as unknown as Parameters<typeof knowledgePlugin>[0],
+      { dbFile: rt.dbFile() },
+    )
     expect(rt.registeredTools).toHaveLength(7) // 不阻载
     expect(rt.provided.has(KNOWLEDGE_SERVICE_NAME)).toBe(true)
     await settle()
-    expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn')).toBe(true)
+    expect(
+      rt.diag.some(
+        (d) => d['event'] === 'knowledge-register' && d['level'] === 'warn',
+      ),
+    ).toBe(true)
     dispose()
   })
 
   // ── 装载期注销孤儿注册行（spec §2.1——同次枚举反面；internal-api 档集成判据） ──
 
   /** 直开自持库（第二连接）做种子/断言（库 schema 由首次 boot 迁移落定） */
-  const withDb = <T>(dbFile: string, fn: (db: ReturnType<typeof openKnowledgeDatabase>) => T): T => {
+  const withDb = <T>(
+    dbFile: string,
+    fn: (db: ReturnType<typeof openKnowledgeDatabase>) => T,
+  ): T => {
     const db = openKnowledgeDatabase(dbFile)
     try {
       return fn(db)
@@ -491,20 +713,47 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     }
   }
   /** 种注册行 + 同路径 knowledge_domains 域行（canonical 键直插——模拟既有注册态；projectId null = 全局库行） */
-  const seedRow = (dbFile: string, wsPath: string, projectId: string | null): void =>
+  const seedRow = (
+    dbFile: string,
+    wsPath: string,
+    projectId: string | null,
+  ): void =>
     withDb(dbFile, (db) => {
       const key = canonicalWsPath(wsPath)
       const now = new Date().toISOString()
-      db.prepare(`INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`).run(key, join(key, '.knowledge'), projectId, now, now)
-      db.prepare(`INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, 'alpha', NULL, ?)`).run(key, now)
+      db.prepare(
+        `INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      ).run(key, join(key, '.knowledge'), projectId, now, now)
+      db.prepare(
+        `INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, 'alpha', NULL, ?)`,
+      ).run(key, now)
     })
   /** 注销留痕 diag 计数（装载期孤儿注销 info 行——幂等断言用） */
   const unregisterDiags = (rt: TempRuntime): Record<string, unknown>[] =>
-    rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'info' && String(d['message']).includes('注销孤儿注册行'))
+    rt.diag.filter(
+      (d) =>
+        d['event'] === 'knowledge-register' &&
+        d['level'] === 'info' &&
+        String(d['message']).includes('注销孤儿注册行'),
+    )
   const registryKeys = (dbFile: string): string[] =>
-    withDb(dbFile, (db) => db.prepare<unknown[], { ws_path: string }>(`SELECT ws_path FROM knowledge_registry`).all().map((r) => r.ws_path)) as unknown as string[]
+    withDb(dbFile, (db) =>
+      db
+        .prepare<unknown[], { ws_path: string }>(
+          `SELECT ws_path FROM knowledge_registry`,
+        )
+        .all()
+        .map((r) => r.ws_path),
+    ) as unknown as string[]
   const domainKeys = (dbFile: string): string[] =>
-    withDb(dbFile, (db) => db.prepare<unknown[], { ws_path: string }>(`SELECT DISTINCT ws_path FROM knowledge_domains`).all().map((r) => r.ws_path)) as unknown as string[]
+    withDb(dbFile, (db) =>
+      db
+        .prepare<unknown[], { ws_path: string }>(
+          `SELECT DISTINCT ws_path FROM knowledge_domains`,
+        )
+        .all()
+        .map((r) => r.ws_path),
+    ) as unknown as string[]
 
   it('单次装载同时完成补注册与注销：官方在册行回填落行，官方无同路径行的孤儿注册行被注销（registry/domains 两表删、磁盘知识文件不动）', async () => {
     const rt = freshRt()
@@ -531,10 +780,21 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(keys).not.toContain(canonicalWsPath(gone)) // 孤儿注册行注销（AC：findByWsPath 语义 = 该键不在表）
       expect(domainKeys(rt.dbFile())).not.toContain(canonicalWsPath(gone)) // knowledge_domains 行删
       expect(existsSync(entryFile)).toBe(true) // 磁盘知识文件不动
-      expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && String(d['message']).includes('注销孤儿注册行'))).toBe(true)
+      expect(
+        rt.diag.some(
+          (d) =>
+            d['event'] === 'knowledge-register' &&
+            String(d['message']).includes('注销孤儿注册行'),
+        ),
+      ).toBe(true)
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -557,7 +817,12 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(wsDir)) // 归一命中同键——不注销
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -579,7 +844,12 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(wsDir)) // 主项目行保留
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -595,7 +865,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       dispose0()
       seedRow(rt.dbFile(), wsDir, 'p-main')
       seedRow(rt.dbFile(), member, 'p-wt')
-      rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' }, { id: 'w2', path: member, title: 'WT' })
+      rt.workspaceRows.push(
+        { id: 'w1', path: wsDir, title: 'WS' },
+        { id: 'w2', path: member, title: 'WT' },
+      )
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
       const keys = registryKeys(rt.dbFile())
@@ -603,7 +876,12 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(keys).toContain(canonicalWsPath(member))
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -628,12 +906,22 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       const keys = registryKeys(rt.dbFile())
       expect(keys).not.toContain(canonicalWsPath(gone)) // 可达孤儿照常注销
       expect(keys).toContain(canonicalWsPath(lost)) // 不可达行跳过注销保留
-      const warns = rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn' && String(d['message']).includes('目录不可达'))
+      const warns = rt.diag.filter(
+        (d) =>
+          d['event'] === 'knowledge-register' &&
+          d['level'] === 'warn' &&
+          String(d['message']).includes('目录不可达'),
+      )
       expect(warns).toHaveLength(1)
       expect(String(warns[0]!['message'])).toContain(canonicalWsPath(lost)) // 载荷含路径
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -660,14 +948,21 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(keys).not.toContain(canonicalWsPath(gone)) // 项目孤儿行照常注销
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
   it('官方 workspaceRegistry 面缺席或劣形（list 非函数）：跳过注销——既有孤儿注册行零删除 + warn 留痕', async () => {
     for (const malform of ['absent', 'deformed'] as const) {
       const rt = freshRt()
-      const root = mkdtempSync(join(tmpdir(), `dsh-forge-kn-recon-face-${malform}-`))
+      const root = mkdtempSync(
+        join(tmpdir(), `dsh-forge-kn-recon-face-${malform}-`),
+      )
       try {
         const wsDir = join(root, 'ws')
         mkdirSync(wsDir, { recursive: true })
@@ -680,14 +975,26 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
         const ctx = rt.ctx() as Record<string, unknown>
         if (malform === 'absent') delete ctx['workspaceRegistry']
         else ctx['workspaceRegistry'] = { get: async () => undefined } // 劣形：list 缺席
-        const dispose = knowledgePlugin(ctx as unknown as Parameters<typeof knowledgePlugin>[0], { dbFile: rt.dbFile() })
+        const dispose = knowledgePlugin(
+          ctx as unknown as Parameters<typeof knowledgePlugin>[0],
+          { dbFile: rt.dbFile() },
+        )
         await settle()
         expect(registryKeys(rt.dbFile())).toContain(canonicalWsPath(gone)) // 零删除
         expect(unregisterDiags(rt)).toHaveLength(0)
-        expect(rt.diag.some((d) => d['event'] === 'knowledge-register' && d['level'] === 'warn')).toBe(true)
+        expect(
+          rt.diag.some(
+            (d) => d['event'] === 'knowledge-register' && d['level'] === 'warn',
+          ),
+        ).toBe(true)
         dispose()
       } finally {
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+        rmSync(root, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 50,
+        })
       }
     }
   })
@@ -710,7 +1017,9 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       // 单行失败注入：b 行 DELETE 触发 ABORT（独立连接建触发器——插件侧 remove 命中即抛）
       withDb(rt.dbFile(), (db) => {
         const key = canonicalWsPath(b).replace(/'/g, "''") // 触发器体内不能绑参——字面量插值（单引号倍增转义）
-        db.prepare(`CREATE TRIGGER recon_throw BEFORE DELETE ON knowledge_registry WHEN OLD.ws_path = '${key}' BEGIN SELECT RAISE(ABORT, 'injected'); END`).run()
+        db.prepare(
+          `CREATE TRIGGER recon_throw BEFORE DELETE ON knowledge_registry WHEN OLD.ws_path = '${key}' BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+        ).run()
       })
       rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
@@ -718,13 +1027,25 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       const keys = registryKeys(rt.dbFile())
       expect(keys).not.toContain(canonicalWsPath(a)) // 其余行不阻断，照常注销
       expect(keys).toContain(canonicalWsPath(b)) // 抛错行保留（事务回滚）
-      const errors = rt.diag.filter((d) => d['event'] === 'knowledge-register' && d['level'] === 'error' && String(d['message']).includes('注销失败'))
+      const errors = rt.diag.filter(
+        (d) =>
+          d['event'] === 'knowledge-register' &&
+          d['level'] === 'error' &&
+          String(d['message']).includes('注销失败'),
+      )
       expect(errors).toHaveLength(1)
       expect(String(errors[0]!['message'])).toContain(canonicalWsPath(b)) // 载荷含路径
-      expect(unregisterDiags(rt).map((d) => String(d['message']))).toHaveLength(1) // 仅 a 成功留痕
+      expect(unregisterDiags(rt).map((d) => String(d['message']))).toHaveLength(
+        1,
+      ) // 仅 a 成功留痕
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -751,7 +1072,12 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(unregisterDiags(rt)).toHaveLength(1) // 第二次：零注销（幂等）
       expect(registryKeys(rt.dbFile())).not.toContain(canonicalWsPath(gone))
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -775,7 +1101,12 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       expect(String(diags[0]!['message'])).toContain(canonicalWsPath(gone))
       dispose()
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 
@@ -804,7 +1135,10 @@ describe('名形 pin（fix-19）：注册 tool 名全集匹配供应商工具名
     name: 'read_file',
     description: 'official fixture placeholder',
     parameters: {},
-    output: { schema: { type: 'object', additionalProperties: true }, render: () => [] },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: () => [],
+    },
     execute: async () => ({}),
   })
 
@@ -813,10 +1147,15 @@ describe('名形 pin（fix-19）：注册 tool 名全集匹配供应商工具名
     // 官方件占位先行注册（dsh ToolRuntime 同场注册面——全集迭代断言不区分来源）
     rt.ctx().tools.register(placeholderTool)
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
-    expect(rt.registeredTools.length, '官方占位 + 产品双 tool 同场').toBeGreaterThanOrEqual(3)
+    expect(
+      rt.registeredTools.length,
+      '官方占位 + 产品双 tool 同场',
+    ).toBeGreaterThanOrEqual(3)
     for (const tool of rt.registeredTools) {
       // 点号等违例名形 = 严格校验端点（DeepSeek）逐请求 400、会话不可用——fix-19 回归锚
-      expect(tool.name, `tool 名形违规（端点 400 面）：${tool.name}`).toMatch(/^[a-zA-Z0-9_-]+$/)
+      expect(tool.name, `tool 名形违规（端点 400 面）：${tool.name}`).toMatch(
+        /^[a-zA-Z0-9_-]+$/,
+      )
     }
     dispose()
   })

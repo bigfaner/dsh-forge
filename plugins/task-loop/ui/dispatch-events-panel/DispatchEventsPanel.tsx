@@ -33,14 +33,14 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-} from "react";
+} from 'react'
 import {
   Button,
   IconChevronUpOutlineRegular,
   IconRightUpOutlineRegular,
   IconSparkleRegular,
   Tooltip,
-} from "@deepseek-ai/dsh-client-ui-primitives";
+} from '@deepseek-ai/dsh-client-ui-primitives'
 // 1.13 迁包注记（self-containment 纪律——dist/client 零 @dsh-forge/* 运行期引用 + 零
 // window.dshForge）：投影键字面量镜像（原 = @dsh-forge/lib-api/channels SESSION_PROJECTION_KEYS
 // 单源；字面量漂移由 tests/ui 机检 pin 两侧同值）；账本快照窄类型改本地结构镜像
@@ -62,8 +62,8 @@ export interface SnapshotSource<S> {
   subscribe(listener: () => void): () => void
 }
 /** 投影键字面量（contracts SESSION_PROJECTION_KEYS.dispatchEvents 同值镜像） */
-const SESSION_PROJECTION_KEYS_DISPATCH_EVENTS = "forge-dispatch-events";
-import "./dispatch-events-panel.css";
+const SESSION_PROJECTION_KEYS_DISPATCH_EVENTS = 'forge-dispatch-events'
+import './dispatch-events-panel.css'
 
 // ─────────────────── 投影窄读（模型层） ───────────────────
 
@@ -71,7 +71,7 @@ import "./dispatch-events-panel.css";
 export interface DispatchEventEntry {
   readonly sourceSlug: string
   readonly verb: string
-  readonly status: "running" | "completed" | "blocked" | "interrupted"
+  readonly status: 'running' | 'completed' | 'blocked' | 'interrupted'
   readonly taskKey?: string
   readonly taskTitle?: string
   /** 执行专家键（loop-card-task-context 字段口径——triage 处置事件携 triage-analyst；缺席 = 未用类型） */
@@ -93,90 +93,127 @@ export interface DispatchEventsView {
 }
 
 /** 条目守卫（渲染面防御——必填面收紧校验，可选面类型错即弃行；不猜不炸） */
-export function isDispatchEventEntry(value: unknown): value is DispatchEventEntry {
-  if (typeof value !== "object" || value === null) return false
+export function isDispatchEventEntry(
+  value: unknown,
+): value is DispatchEventEntry {
+  if (typeof value !== 'object' || value === null) return false
   const raw = value as Record<string, unknown>
-  if (typeof raw["sourceSlug"] !== "string" || raw["sourceSlug"] === "") return false
-  if (typeof raw["verb"] !== "string" || raw["verb"] === "") return false
-  if (raw["status"] !== "running" && raw["status"] !== "completed" && raw["status"] !== "blocked" && raw["status"] !== "interrupted") {
+  if (typeof raw['sourceSlug'] !== 'string' || raw['sourceSlug'] === '')
+    return false
+  if (typeof raw['verb'] !== 'string' || raw['verb'] === '') return false
+  if (
+    raw['status'] !== 'running' &&
+    raw['status'] !== 'completed' &&
+    raw['status'] !== 'blocked' &&
+    raw['status'] !== 'interrupted'
+  ) {
     return false
   }
-  if (typeof raw["at"] !== "number" || !Number.isFinite(raw["at"])) return false
-  if (raw["attempt"] !== undefined && (typeof raw["attempt"] !== "number" || !Number.isInteger(raw["attempt"]) || raw["attempt"] < 1)) return false
-  for (const key of ["taskKey", "taskTitle", "expertKey", "workerSessionId", "scenario", "note"] as const) {
-    if (raw[key] !== undefined && typeof raw[key] !== "string") return false
+  if (typeof raw['at'] !== 'number' || !Number.isFinite(raw['at'])) return false
+  if (
+    raw['attempt'] !== undefined &&
+    (typeof raw['attempt'] !== 'number' ||
+      !Number.isInteger(raw['attempt']) ||
+      raw['attempt'] < 1)
+  )
+    return false
+  for (const key of [
+    'taskKey',
+    'taskTitle',
+    'expertKey',
+    'workerSessionId',
+    'scenario',
+    'note',
+  ] as const) {
+    if (raw[key] !== undefined && typeof raw[key] !== 'string') return false
   }
   return true
 }
 
 /** 投影键（contracts SESSION_PROJECTION_KEYS 单源——mobile progress.ts 同源消费） */
-export const DISPATCH_EVENTS_PROJECTION_KEY = SESSION_PROJECTION_KEYS_DISPATCH_EVENTS;
+export const DISPATCH_EVENTS_PROJECTION_KEY =
+  SESSION_PROJECTION_KEYS_DISPATCH_EVENTS
 
 /** 账本行 projectionValues 按键窄读 forge-dispatch-events 视图（键缺席/形状漂移 = undefined；bug e56d8351——调用点传映射本体，函数内按键取值） */
-export function dispatchEventsOf(values: unknown): DispatchEventsView | undefined {
-  if (typeof values !== "object" || values === null) return undefined
+export function dispatchEventsOf(
+  values: unknown,
+): DispatchEventsView | undefined {
+  if (typeof values !== 'object' || values === null) return undefined
   const raw = values as Record<string, unknown>
   const view = raw[DISPATCH_EVENTS_PROJECTION_KEY]
-  if (typeof view !== "object" || view === null) return undefined
+  if (typeof view !== 'object' || view === null) return undefined
   const shape = view as Record<string, unknown>
-  if (!Array.isArray(shape["entries"]) || typeof shape["total"] !== "number") return undefined
-  if (shape["pending"] !== undefined && (typeof shape["pending"] !== "number" || !Number.isFinite(shape["pending"]))) return undefined
-  const entries = shape["entries"].filter(isDispatchEventEntry)
+  if (!Array.isArray(shape['entries']) || typeof shape['total'] !== 'number')
+    return undefined
+  if (
+    shape['pending'] !== undefined &&
+    (typeof shape['pending'] !== 'number' || !Number.isFinite(shape['pending']))
+  )
+    return undefined
+  const entries = shape['entries'].filter(isDispatchEventEntry)
   return {
     entries,
-    total: shape["total"],
-    ...(shape["pending"] !== undefined ? { pending: shape["pending"] as number } : {}),
+    total: shape['total'],
+    ...(shape['pending'] !== undefined
+      ? { pending: shape['pending'] as number }
+      : {}),
   }
 }
 
 /** 池级快照场景码（pool/pending 事件只承载统计条 pending 计数——不进任务时间线） */
-export const DISPATCH_POOL_PENDING_SCENARIO = "pool/pending";
+export const DISPATCH_POOL_PENDING_SCENARIO = 'pool/pending'
 
 /** 处置分析场景码（triage-progress-row §2.1——两发事件在列；独立聚合键空间的前缀） */
-export const DISPATCH_TRIAGE_SCENARIO = "loop/triage";
+export const DISPATCH_TRIAGE_SCENARIO = 'loop/triage'
 
 /** triage 条目判读（verb 单源——'triage' 词仅处置族事件使用；scenario 缺席旧载荷同判） */
 export function isDispatchTriageEntry(entry: DispatchEventEntry): boolean {
-  return entry.verb === "triage"
+  return entry.verb === 'triage'
 }
 
 /** triage 行 tooltip 两态文案（可跳/失败——spawn 失败行照渲去交互，提案 §2.2） */
 export function dispatchTriageTooltipOf(hasSession: boolean): string {
-  return hasSession ? "打开处置子会话" : "处置会话启动失败"
+  return hasSession ? '打开处置子会话' : '处置会话启动失败'
 }
 
 /** triage attempt 取值（bug df44fcfa：结构化载荷字段单源——禁从 note 人类文案反解；缺席/畸形 = undefined 聚合面兜底 1） */
-export function dispatchTriageAttemptOf(entry: DispatchEventEntry): number | undefined {
-  return entry.attempt !== undefined && Number.isInteger(entry.attempt) && entry.attempt >= 1 ? entry.attempt : undefined
+export function dispatchTriageAttemptOf(
+  entry: DispatchEventEntry,
+): number | undefined {
+  return entry.attempt !== undefined &&
+    Number.isInteger(entry.attempt) &&
+    entry.attempt >= 1
+    ? entry.attempt
+    : undefined
 }
 
 /** 场景 minor 中文章（分组/章语义并入备注行文案——1.16 行聚合口径；键 = minor 段） */
 export const DISPATCH_EVENT_MINOR_LABELS: Readonly<Record<string, string>> = {
-  "from-scratch": "从头执行",
-  "resume-stopped": "接续执行",
-  "resume-inflight": "接续在飞",
-  new: "领取",
-  spawned: "已启动执行",
-  interrupted: "恢复中断",
-  complete: "完成",
-  "out-of-band": "直接结算",
-  "with-fix": "已带修复",
-  "auto-fixed": "已自动处理",
-  split: "已分割",
-  "wait-external": "等待外部",
-  "ask-user": "待你裁决",
-  "spawn-failed": "启动失败",
-  "worker-aborted": "执行中断",
-  halt: "连续失败",
-  "blocked-pool": "循环受阻",
-  timeout: "超时",
-  "finish-all": "全部完成",
-  stopped: "循环已停止",
-  "spawn-rate-limited": "启动限流",
-  "worker-rate-limited": "执行限流",
-  "abort-over-limit": "中止超限",
-  "landing-rejected": "结算被拒",
-};
+  'from-scratch': '从头执行',
+  'resume-stopped': '接续执行',
+  'resume-inflight': '接续在飞',
+  new: '领取',
+  spawned: '已启动执行',
+  interrupted: '恢复中断',
+  complete: '完成',
+  'out-of-band': '直接结算',
+  'with-fix': '已带修复',
+  'auto-fixed': '已自动处理',
+  split: '已分割',
+  'wait-external': '等待外部',
+  'ask-user': '待你裁决',
+  'spawn-failed': '启动失败',
+  'worker-aborted': '执行中断',
+  halt: '连续失败',
+  'blocked-pool': '循环受阻',
+  timeout: '超时',
+  'finish-all': '全部完成',
+  stopped: '循环已停止',
+  'spawn-rate-limited': '启动限流',
+  'worker-rate-limited': '执行限流',
+  'abort-over-limit': '中止超限',
+  'landing-rejected': '结算被拒',
+}
 
 /** 行标题（taskTitle 优先 → taskKey → sourceSlug 三级兜底） */
 export function dispatchEventTitleOf(entry: DispatchEventEntry): string {
@@ -184,41 +221,48 @@ export function dispatchEventTitleOf(entry: DispatchEventEntry): string {
 }
 
 /** 备注行文案（「状态 · 摘要」——状态词（循环级行带「循环」标记）+ 场景章语义 + 叙述注记；全缺 = undefined 不渲染） */
-export function dispatchEventNoteOf(entry: DispatchEventEntry): string | undefined {
+export function dispatchEventNoteOf(
+  entry: DispatchEventEntry,
+): string | undefined {
   const parts: string[] = [dispatchEventStatusWordOf(entry)]
-  if (entry.scenario !== undefined && entry.scenario.includes("/")) {
-    const minor = entry.scenario.slice(entry.scenario.indexOf("/") + 1)
+  if (entry.scenario !== undefined && entry.scenario.includes('/')) {
+    const minor = entry.scenario.slice(entry.scenario.indexOf('/') + 1)
     const label = DISPATCH_EVENT_MINOR_LABELS[minor]
     if (label !== undefined && label !== parts[0]) parts.push(label)
   }
   if (entry.note !== undefined) parts.push(entry.note)
-  return parts.length > 1 ? parts.join(" · ") : undefined
+  return parts.length > 1 ? parts.join(' · ') : undefined
 }
 
 /**
  * 标题次行的补充语义（场景章语义 + 叙述注记——状态词由状态徽标承载，不再并入本行；
  * 全缺 = undefined 不渲染）。
  */
-export function dispatchEventDetailOf(entry: DispatchEventEntry): string | undefined {
+export function dispatchEventDetailOf(
+  entry: DispatchEventEntry,
+): string | undefined {
   const parts: string[] = []
-  if (entry.scenario !== undefined && entry.scenario.includes("/")) {
-    const minor = entry.scenario.slice(entry.scenario.indexOf("/") + 1)
+  if (entry.scenario !== undefined && entry.scenario.includes('/')) {
+    const minor = entry.scenario.slice(entry.scenario.indexOf('/') + 1)
     const label = DISPATCH_EVENT_MINOR_LABELS[minor]
     if (label !== undefined) parts.push(label)
   }
   if (entry.note !== undefined) parts.push(entry.note)
-  return parts.length > 0 ? parts.join(" · ") : undefined
+  return parts.length > 0 ? parts.join(' · ') : undefined
 }
 
 /** 绝对启动时间标签（LocalDatetime——本地时区 YYYY-MM-DD HH:mm；tabular 对齐由 CSS 承担） */
 export function dispatchEventClockLabel(ts: number): string {
   const d = new Date(ts)
-  const p = (n: number): string => String(n).padStart(2, "0")
+  const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 /** 耗时标签（start→end 毫秒段——zh 紧凑两段档：秒/分/时/天） */
-export function dispatchEventDurationLabel(startMs: number, endMs: number): string {
+export function dispatchEventDurationLabel(
+  startMs: number,
+  endMs: number,
+): string {
   const total = Math.max(0, Math.floor((endMs - startMs) / 1000))
   const days = Math.floor(total / 86400)
   const hours = Math.floor((total % 86400) / 3600)
@@ -248,9 +292,22 @@ export interface DispatchAggregatedRow {
  * 任务行「每任务键最新态」模型；同任务键多 attempt 折叠一行（最新 attempt 次数、终态
  * 折入 note、最近一枚 workerSessionId 上浮）；历史 attempt 不做行内展开（回溯走台账）。
  */
-export function aggregateDispatchRowItems(entries: readonly DispatchEventEntry[]): readonly DispatchAggregatedRow[] {
-  const latest = new Map<string, { entry: DispatchEventEntry; startAt: number }>()
-  const triage = new Map<string, { entry: DispatchEventEntry; startAt: number; attempt: number; workerSessionId?: string }>()
+export function aggregateDispatchRowItems(
+  entries: readonly DispatchEventEntry[],
+): readonly DispatchAggregatedRow[] {
+  const latest = new Map<
+    string,
+    { entry: DispatchEventEntry; startAt: number }
+  >()
+  const triage = new Map<
+    string,
+    {
+      entry: DispatchEventEntry
+      startAt: number
+      attempt: number
+      workerSessionId?: string
+    }
+  >()
   let loop: DispatchAggregatedRow | undefined
   for (const entry of entries) {
     if (entry.scenario === DISPATCH_POOL_PENDING_SCENARIO) continue
@@ -258,9 +315,14 @@ export function aggregateDispatchRowItems(entries: readonly DispatchEventEntry[]
       const held = triage.get(`triage:${entry.taskKey}`)
       triage.set(`triage:${entry.taskKey}`, {
         entry, // 后写覆盖 = 最新事件（终态折入 note）
-        startAt: held === undefined ? entry.at : Math.min(held.startAt, entry.at),
-        attempt: Math.max(held?.attempt ?? 1, dispatchTriageAttemptOf(entry) ?? 1),
-        ...(entry.workerSessionId !== undefined || held?.workerSessionId !== undefined
+        startAt:
+          held === undefined ? entry.at : Math.min(held.startAt, entry.at),
+        attempt: Math.max(
+          held?.attempt ?? 1,
+          dispatchTriageAttemptOf(entry) ?? 1,
+        ),
+        ...(entry.workerSessionId !== undefined ||
+        held?.workerSessionId !== undefined
           ? { workerSessionId: entry.workerSessionId ?? held?.workerSessionId }
           : {}),
       })
@@ -271,43 +333,60 @@ export function aggregateDispatchRowItems(entries: readonly DispatchEventEntry[]
       continue
     }
     const held = latest.get(entry.taskKey)
-    latest.set(entry.taskKey, { entry, startAt: held === undefined ? entry.at : Math.min(held.startAt, entry.at) })
+    latest.set(entry.taskKey, {
+      entry,
+      startAt: held === undefined ? entry.at : Math.min(held.startAt, entry.at),
+    })
   }
   // triage 行规格化：status 固定 running 语义（轨点/耗时沿用执行中行结构）；taskTitle
   // 让位——次行呈现终态 note（detail 面）。
-  const triageRows: DispatchAggregatedRow[] = [...triage.values()].map((held) => ({
-    entry: {
-      ...held.entry,
-      status: "running",
-      taskTitle: undefined,
-      ...(held.workerSessionId !== undefined ? { workerSessionId: held.workerSessionId } : { workerSessionId: undefined }),
-    },
-    startAt: held.startAt,
-    attempt: held.attempt,
-  }))
-  return [...latest.values(), ...triageRows, ...(loop !== undefined ? [loop] : [])].sort((a, b) => a.entry.at - b.entry.at)
+  const triageRows: DispatchAggregatedRow[] = [...triage.values()].map(
+    (held) => ({
+      entry: {
+        ...held.entry,
+        status: 'running',
+        taskTitle: undefined,
+        ...(held.workerSessionId !== undefined
+          ? { workerSessionId: held.workerSessionId }
+          : { workerSessionId: undefined }),
+      },
+      startAt: held.startAt,
+      attempt: held.attempt,
+    }),
+  )
+  return [
+    ...latest.values(),
+    ...triageRows,
+    ...(loop !== undefined ? [loop] : []),
+  ].sort((a, b) => a.entry.at - b.entry.at)
 }
 
 /** 行聚合（条目视图——detail 渲染面走 aggregateDispatchRowItems 携启动时间） */
-export function aggregateDispatchRows(entries: readonly DispatchEventEntry[]): readonly DispatchEventEntry[] {
+export function aggregateDispatchRows(
+  entries: readonly DispatchEventEntry[],
+): readonly DispatchEventEntry[] {
   return aggregateDispatchRowItems(entries).map((row) => row.entry)
 }
 
 /** 状态词（备注行首段 + 统计条口径——prototype「状态 · 摘要」同语；仅任务级行消费） */
-export const DISPATCH_EVENT_STATUS_WORD: Readonly<Record<DispatchEventEntry["status"], string>> = {
-  running: "执行中",
-  completed: "完成",
-  blocked: "阻塞",
-  interrupted: "已中断",
-};
+export const DISPATCH_EVENT_STATUS_WORD: Readonly<
+  Record<DispatchEventEntry['status'], string>
+> = {
+  running: '执行中',
+  completed: '完成',
+  blocked: '阻塞',
+  interrupted: '已中断',
+}
 
 /** 循环级状态词（taskKey 缺席的循环级行——与任务级词表分层，一律带「循环」标记） */
-export const DISPATCH_LOOP_STATUS_WORD: Readonly<Record<DispatchEventEntry["status"], string>> = {
-  running: "循环进行中",
-  completed: "循环已结束",
-  blocked: "循环受阻",
-  interrupted: "循环已结束",
-};
+export const DISPATCH_LOOP_STATUS_WORD: Readonly<
+  Record<DispatchEventEntry['status'], string>
+> = {
+  running: '循环进行中',
+  completed: '循环已结束',
+  blocked: '循环受阻',
+  interrupted: '循环已结束',
+}
 
 /** 行状态词（任务级 = 裸状态词；循环级（taskKey 缺席）= 带「循环」标记词） */
 export function dispatchEventStatusWordOf(entry: DispatchEventEntry): string {
@@ -317,18 +396,20 @@ export function dispatchEventStatusWordOf(entry: DispatchEventEntry): string {
 }
 
 /** 轨状态点色档（prototype .frow 同款：执行中 accent 带光晕 / 完成 success / 阻塞 warn / 中断与待定 caption） */
-export type DispatchEventDotTone = "run" | "done" | "blk" | "stop";
+export type DispatchEventDotTone = 'run' | 'done' | 'blk' | 'stop'
 
-export function dispatchEventDotToneOf(status: DispatchEventEntry["status"]): DispatchEventDotTone {
+export function dispatchEventDotToneOf(
+  status: DispatchEventEntry['status'],
+): DispatchEventDotTone {
   switch (status) {
-    case "running":
-      return "run"
-    case "completed":
-      return "done"
-    case "blocked":
-      return "blk"
-    case "interrupted":
-      return "stop"
+    case 'running':
+      return 'run'
+    case 'completed':
+      return 'done'
+    case 'blocked':
+      return 'blk'
+    case 'interrupted':
+      return 'stop'
   }
 }
 
@@ -340,8 +421,10 @@ export interface DispatchEventStats {
   interrupted: number
 }
 
-export function dispatchEventStats(entries: readonly DispatchEventEntry[]): DispatchEventStats {
-  const latest = new Map<string, DispatchEventEntry["status"]>()
+export function dispatchEventStats(
+  entries: readonly DispatchEventEntry[],
+): DispatchEventStats {
+  const latest = new Map<string, DispatchEventEntry['status']>()
   for (const entry of entries) {
     if (entry.taskKey === undefined) continue
     if (isDispatchTriageEntry(entry)) continue // triage 条目不入统计（triage-progress-row §2.2）
@@ -356,14 +439,17 @@ export function dispatchEventStats(entries: readonly DispatchEventEntry[]): Disp
 
 /** 循环实例启动标记（循环级 startup 事件——回放配对圈定起点；用户裁决 2026-10-28） */
 export function isLoopInstanceStartEntry(entry: DispatchEventEntry): boolean {
-  return entry.taskKey === undefined && entry.verb === "startup"
+  return entry.taskKey === undefined && entry.verb === 'startup'
 }
 
 /** 循环实例终局标记（循环级结算/停止事件——settle/stop/halt/timeout 动词族） */
 export function isLoopInstanceEndEntry(entry: DispatchEventEntry): boolean {
   return (
     entry.taskKey === undefined &&
-    (entry.verb === "settle" || entry.verb === "stop" || entry.verb === "halt" || entry.verb === "timeout")
+    (entry.verb === 'settle' ||
+      entry.verb === 'stop' ||
+      entry.verb === 'halt' ||
+      entry.verb === 'timeout')
   )
 }
 
@@ -378,7 +464,9 @@ export function dispatchWindowLost(view: DispatchEventsView): boolean {
  * sourceSlug 容器筛选——跨多循环实例的会话各实例事件正确归属（前轮实例不混入）。
  * 无启动标记（旧会话/无循环）= 空数组不回放。
  */
-export function dispatchLoopInstanceEntries(logEntries: readonly DispatchEventEntry[]): readonly DispatchEventEntry[] {
+export function dispatchLoopInstanceEntries(
+  logEntries: readonly DispatchEventEntry[],
+): readonly DispatchEventEntry[] {
   let start = -1
   for (let i = logEntries.length - 1; i >= 0; i -= 1) {
     if (isLoopInstanceStartEntry(logEntries[i] as DispatchEventEntry)) {
@@ -395,7 +483,9 @@ export function dispatchLoopInstanceEntries(logEntries: readonly DispatchEventEn
       break
     }
   }
-  return logEntries.slice(start, end + 1).filter((entry) => entry.sourceSlug === slug)
+  return logEntries
+    .slice(start, end + 1)
+    .filter((entry) => entry.sourceSlug === slug)
 }
 
 /**
@@ -414,7 +504,9 @@ export function dispatchPanelEntriesOf(
   // 采用判据（bug 50a5b8dc——总长度比较多实例会话失真：新实例早期条目少于窗口即被误弃）：
   // 回放含最新循环实例启动事件（首条即 startup）且完整覆盖其区间——会话日志只追加，
   // 启动事件在场即区间完整；容器交集防御（跨会话串扰）保留。
-  const coversLatestInstance = replayed.length > 0 && isLoopInstanceStartEntry(replayed[0] as DispatchEventEntry)
+  const coversLatestInstance =
+    replayed.length > 0 &&
+    isLoopInstanceStartEntry(replayed[0] as DispatchEventEntry)
   const covered = replayed.some((entry) => windowSlugs.has(entry.sourceSlug))
   return covered && coversLatestInstance ? replayed : view.entries
 }
@@ -425,35 +517,44 @@ export interface DispatchProgressLogSnapshot {
 }
 
 /** 空回放快照（progressLog 缺席的稳定参照——useSyncExternalStore 快照稳定性纪律） */
-export const EMPTY_PROGRESS_LOG: DispatchProgressLogSnapshot = { entries: [] };
+export const EMPTY_PROGRESS_LOG: DispatchProgressLogSnapshot = { entries: [] }
 
 /**
  * 面板小球口径（R-Q3 投影汇总——与展开面板统计同源）：任务行聚合数（每任务键最新态）
  * + pending 池级快照计数（尚未领取成行的任务）。不再是事件条数 entries.length。
  */
-export function dispatchPanelTaskCountOf(entries: readonly DispatchEventEntry[], pending: number | undefined): number {
+export function dispatchPanelTaskCountOf(
+  entries: readonly DispatchEventEntry[],
+  pending: number | undefined,
+): number {
   const stats = dispatchEventStats(entries)
-  return stats.completed + stats.running + stats.blocked + stats.interrupted + (pending ?? 0)
+  return (
+    stats.completed +
+    stats.running +
+    stats.blocked +
+    stats.interrupted +
+    (pending ?? 0)
+  )
 }
 
 // ─────────────────── 几何（锚定/拖移/两态——DispatchPanel 判例同径） ───────────────────
 
 /** 面板宽（fix bug 570fa4e2 刻度 480 承袭——长 title/摘要不换行挤压的宽度保障） */
-export const DEP_WIDTH = 480;
+export const DEP_WIDTH = 480
 /** 折叠悬浮球定宽（CSS 同值单源——{completed}/{total} 双数字加宽刻度；右上锚右对齐不随计数漂移） */
-export const DEP_BADGE_WIDTH = 68;
+export const DEP_BADGE_WIDTH = 68
 /** 默认折叠（悬浮球态不遮挡对话内容——fix bug 570fa4e2 判例承袭） */
-export const DEP_DEFAULT_COLLAPSED = true;
+export const DEP_DEFAULT_COLLAPSED = true
 /** 对话列右缘间距 */
-export const DEP_RIGHT_GAP = 16;
+export const DEP_RIGHT_GAP = 16
 /** 页签行下间距 */
-export const DEP_TOP_GAP = 8;
+export const DEP_TOP_GAP = 8
 /** 拖移视口边距 */
-export const DEP_DRAG_MARGIN = 4;
+export const DEP_DRAG_MARGIN = 4
 /** 拖移纵向钳制预留高（顶出视口后头仍可再拖回） */
-export const DEP_DRAG_KEEP_HEIGHT = 34;
+export const DEP_DRAG_KEEP_HEIGHT = 34
 /** 悬浮球点击斜差（按下→抬起位移 ≤ 3px 判点击，超出判拖移） */
-export const DEP_BADGE_CLICK_SLOP = 3;
+export const DEP_BADGE_CLICK_SLOP = 3
 
 /** 面板几何（fixed 定位 left/top——锚定与拖移同一坐标系） */
 export interface DispatchPanelGeometry {
@@ -470,18 +571,26 @@ export interface DispatchAnchorRects {
 }
 
 /** 对话区真盒锚（官方 chat 台账滚动面——DispatchPanel 同锚） */
-export const DEP_CONV_SELECTOR = "[data-conversation-scroll]";
+export const DEP_CONV_SELECTOR = '[data-conversation-scroll]'
 /** 官方页签行选择器（blank 会话不渲染） */
-export const DEP_TABS_SELECTOR = "[data-conversation-tabs]";
+export const DEP_TABS_SELECTOR = '[data-conversation-tabs]'
 
 /** 锚定 DOM 窄面（生产 = document + window 适配；测试 = 假 dom 直喂） */
 export interface DispatchAnchorDom {
-  querySelector(selector: string): { getBoundingClientRect(): { readonly right: number; readonly top: number; readonly bottom: number } } | null
+  querySelector(selector: string): {
+    getBoundingClientRect(): {
+      readonly right: number
+      readonly top: number
+      readonly bottom: number
+    }
+  } | null
   readonly innerWidth: number
 }
 
 /** 锚定几何读取（DOM → 窄形状；真盒锚缺席 = null——面板不出场） */
-export function dispatchAnchorRectsOf(dom: DispatchAnchorDom): DispatchAnchorRects | null {
+export function dispatchAnchorRectsOf(
+  dom: DispatchAnchorDom,
+): DispatchAnchorRects | null {
   const conv = dom.querySelector(DEP_CONV_SELECTOR)
   if (conv === null) return null
   const convRect = conv.getBoundingClientRect()
@@ -496,10 +605,21 @@ export function dispatchAnchorRectsOf(dom: DispatchAnchorDom): DispatchAnchorRec
 }
 
 /** 默认锚定（纯几何）：top = 页签行下沿 + 8（缺席回退对话列顶 + 8）；右缘内收 16 */
-export function dispatchEventsAnchor(input: DispatchAnchorRects): DispatchPanelGeometry {
-  const top = Math.max(DEP_TOP_GAP, Math.round((input.tabsBottom ?? input.convTop) + DEP_TOP_GAP))
-  const rightGap = Math.max(DEP_RIGHT_GAP, Math.round(input.viewportWidth - input.convRight + DEP_RIGHT_GAP))
-  const left = Math.max(DEP_DRAG_MARGIN, Math.round(input.viewportWidth - rightGap - DEP_WIDTH))
+export function dispatchEventsAnchor(
+  input: DispatchAnchorRects,
+): DispatchPanelGeometry {
+  const top = Math.max(
+    DEP_TOP_GAP,
+    Math.round((input.tabsBottom ?? input.convTop) + DEP_TOP_GAP),
+  )
+  const rightGap = Math.max(
+    DEP_RIGHT_GAP,
+    Math.round(input.viewportWidth - input.convRight + DEP_RIGHT_GAP),
+  )
+  const left = Math.max(
+    DEP_DRAG_MARGIN,
+    Math.round(input.viewportWidth - rightGap - DEP_WIDTH),
+  )
   return { left, top }
 }
 
@@ -510,18 +630,34 @@ export function dispatchEventsDragPosition(
   point: { readonly x: number; readonly y: number },
   viewport: { readonly width: number; readonly height: number },
 ): DispatchPanelGeometry {
-  const maxLeft = Math.max(DEP_DRAG_MARGIN, viewport.width - DEP_DRAG_MARGIN - DEP_WIDTH)
-  const maxTop = Math.max(DEP_DRAG_MARGIN, viewport.height - DEP_DRAG_MARGIN - DEP_DRAG_KEEP_HEIGHT)
-  const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+  const maxLeft = Math.max(
+    DEP_DRAG_MARGIN,
+    viewport.width - DEP_DRAG_MARGIN - DEP_WIDTH,
+  )
+  const maxTop = Math.max(
+    DEP_DRAG_MARGIN,
+    viewport.height - DEP_DRAG_MARGIN - DEP_DRAG_KEEP_HEIGHT,
+  )
+  const clamp = (value: number, min: number, max: number): number =>
+    Math.min(max, Math.max(min, value))
   return {
-    left: clamp(start.left + (point.x - startPoint.x), DEP_DRAG_MARGIN, maxLeft),
+    left: clamp(
+      start.left + (point.x - startPoint.x),
+      DEP_DRAG_MARGIN,
+      maxLeft,
+    ),
     top: clamp(start.top + (point.y - startPoint.y), DEP_DRAG_MARGIN, maxTop),
   }
 }
 
 /** 悬浮球默认锚（纯函数）：面板右上角——初始位不遮挡消息内容 */
-export function dispatchPanelBadgeAnchor(panelAnchor: DispatchPanelGeometry): DispatchPanelGeometry {
-  return { left: panelAnchor.left + DEP_WIDTH - DEP_BADGE_WIDTH, top: panelAnchor.top }
+export function dispatchPanelBadgeAnchor(
+  panelAnchor: DispatchPanelGeometry,
+): DispatchPanelGeometry {
+  return {
+    left: panelAnchor.left + DEP_WIDTH - DEP_BADGE_WIDTH,
+    top: panelAnchor.top,
+  }
 }
 
 /** 悬浮球几何（拖移位优先；未拖过 = 默认锚定位） */
@@ -549,7 +685,8 @@ export function dispatchBadgePointerIsClick(
   point: { readonly x: number; readonly y: number },
 ): boolean {
   return (
-    Math.abs(point.x - start.x) <= DEP_BADGE_CLICK_SLOP && Math.abs(point.y - start.y) <= DEP_BADGE_CLICK_SLOP
+    Math.abs(point.x - start.x) <= DEP_BADGE_CLICK_SLOP &&
+    Math.abs(point.y - start.y) <= DEP_BADGE_CLICK_SLOP
   )
 }
 
@@ -588,7 +725,7 @@ export function dispatchRowSessionOf(
   if (entry.workerSessionId !== undefined) return entry.workerSessionId
   if (entry.taskKey === undefined) return undefined
   const resolved = resolvedWorker?.get(entry.taskKey)
-  return resolved === "" || resolved === undefined ? undefined : resolved
+  return resolved === '' || resolved === undefined ? undefined : resolved
 }
 
 /**
@@ -619,7 +756,7 @@ function DispatchEventRowView({
   const duration =
     entry.taskKey === undefined
       ? undefined
-      : entry.status === "running"
+      : entry.status === 'running'
         ? dispatchEventDurationLabel(row.startAt, now)
         : entry.at - row.startAt >= 1000
           ? dispatchEventDurationLabel(row.startAt, entry.at)
@@ -646,13 +783,15 @@ function DispatchEventRowView({
         className={`dswf-dep-row dswf-dep-${tone}`}
         data-dswf-dep-row={session}
         data-dswf-dep-status={entry.status}
-        {...(entry.status === "running" ? { "data-dswf-dep-running": "" } : {})}
-        {...(open !== undefined ? { role: "button", tabIndex: 0, onClick: open } : {})}
+        {...(entry.status === 'running' ? { 'data-dswf-dep-running': '' } : {})}
+        {...(open !== undefined
+          ? { role: 'button', tabIndex: 0, onClick: open }
+          : {})}
         onKeyDown={
           open === undefined
             ? undefined
             : (event) => {
-                if (event.key === "Enter" || event.key === " ") {
+                if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
                   open()
                 }
@@ -677,20 +816,33 @@ function DispatchEventRowView({
               // 状态语义由轨点色承担，不再呈现「执行中」等任务态词避免误读）
               <span className="dswf-dep-status dswf-dep-status-loop">循环</span>
             ) : (
-              <span className={`dswf-dep-status dswf-dep-status-${tone}`}>{DISPATCH_EVENT_STATUS_WORD[entry.status]}</span>
+              <span className={`dswf-dep-status dswf-dep-status-${tone}`}>
+                {DISPATCH_EVENT_STATUS_WORD[entry.status]}
+              </span>
             )}
             <span className="dswf-dep-row-side">
-              <span className="dswf-dep-row-time">{dispatchEventClockLabel(row.startAt)}</span>
-              {duration !== undefined ? <span className="dswf-dep-row-dur">{duration}</span> : null}
+              <span className="dswf-dep-row-time">
+                {dispatchEventClockLabel(row.startAt)}
+              </span>
+              {duration !== undefined ? (
+                <span className="dswf-dep-row-dur">{duration}</span>
+              ) : null}
               {open !== undefined ? (
-                <span className="dswf-dep-row-jump" data-dswf-dep-jump="" aria-hidden="true">
+                <span
+                  className="dswf-dep-row-jump"
+                  data-dswf-dep-jump=""
+                  aria-hidden="true"
+                >
                   <IconRightUpOutlineRegular size={11} />
                 </span>
               ) : null}
             </span>
           </span>
-          {(triage ? detail : entry.taskKey === undefined ? detail : title) !== undefined ? (
-            <span className="dswf-dep-row-title">{triage ? detail : entry.taskKey === undefined ? detail : title}</span>
+          {(triage ? detail : entry.taskKey === undefined ? detail : title) !==
+          undefined ? (
+            <span className="dswf-dep-row-title">
+              {triage ? detail : entry.taskKey === undefined ? detail : title}
+            </span>
           ) : null}
         </span>
       </div>
@@ -699,9 +851,13 @@ function DispatchEventRowView({
 }
 
 /** 跟随键（纯函数——当前执行中任务身份；无执行中行 = undefined 不触发滚动跟随） */
-export function dispatchFollowKeyOf(rows: readonly DispatchAggregatedRow[]): string | undefined {
-  const running = rows.find((row) => row.entry.status === "running")
-  return running === undefined ? undefined : (running.entry.taskKey ?? running.entry.verb)
+export function dispatchFollowKeyOf(
+  rows: readonly DispatchAggregatedRow[],
+): string | undefined {
+  const running = rows.find((row) => row.entry.status === 'running')
+  return running === undefined
+    ? undefined
+    : (running.entry.taskKey ?? running.entry.verb)
 }
 
 /**
@@ -725,11 +881,12 @@ function DispatchEventList({
   useEffect(() => {
     const list = listRef.current
     if (list === null) return
-    const target = list.querySelector<HTMLElement>("[data-dswf-dep-running]")
+    const target = list.querySelector<HTMLElement>('[data-dswf-dep-running]')
     if (target === null) return // 无执行中行 = 不滚动
     // 执行中行滚入视口中部（getBoundingClientRect 差值换算列表内坐标——不依赖 offsetParent）
     const listRect = list.getBoundingClientRect()
-    const rowTop = target.getBoundingClientRect().top - listRect.top + list.scrollTop
+    const rowTop =
+      target.getBoundingClientRect().top - listRect.top + list.scrollTop
     list.scrollTo({ top: Math.max(0, rowTop - list.clientHeight / 2) })
   }, [followKey])
   return (
@@ -788,7 +945,7 @@ export function DispatchEventsPanelBody({
     <div
       className="dswf-dep"
       data-dswf-dep=""
-      {...(dragged ? { "data-dswf-dep-dragged": "" } : {})}
+      {...(dragged ? { 'data-dswf-dep-dragged': '' } : {})}
       style={{ left: geometry.left, top: geometry.top }}
       role="complementary"
       aria-label="任务进度"
@@ -810,15 +967,31 @@ export function DispatchEventsPanelBody({
           </Button>
         </Tooltip>
       </div>
-      <DispatchEventList rows={rows} followKey={dispatchFollowKeyOf(rows)} resolvedWorker={resolvedWorker} now={now} onOpenWorker={onOpenWorker} />
+      <DispatchEventList
+        rows={rows}
+        followKey={dispatchFollowKeyOf(rows)}
+        resolvedWorker={resolvedWorker}
+        now={now}
+        onOpenWorker={onOpenWorker}
+      />
       <div className="dswf-dep-stat" data-dswf-dep-stat="">
-        <span>完成 <b>{stats.completed}</b></span>
-        <span>执行中 <b>{stats.running}</b></span>
-        <span>阻塞 <b>{stats.blocked}</b></span>
+        <span>
+          完成 <b>{stats.completed}</b>
+        </span>
+        <span>
+          执行中 <b>{stats.running}</b>
+        </span>
+        <span>
+          阻塞 <b>{stats.blocked}</b>
+        </span>
         {pending !== undefined ? (
-          <span>待执行 <b>{pending}</b></span>
+          <span>
+            待执行 <b>{pending}</b>
+          </span>
         ) : null}
-        <span>已中断 <b>{stats.interrupted}</b></span>
+        <span>
+          已中断 <b>{stats.interrupted}</b>
+        </span>
       </div>
     </div>
   )
@@ -833,12 +1006,18 @@ export interface DispatchEventsPanelProps {
   /** dsh 会话账本快照源（ctx.sessions.list——projectionValues 窄读 + subscribe 实时刷新；缺席 = 不出场） */
   readonly sessions?: SnapshotSource<LedgerSessionsSnapshot>
   /** 行点击 = 打开 worker 执行子会话（插件 inject face；缺席 = 非交互） */
-  readonly onOpenWorkerSession?: (childSessionId: string, parentSessionId?: string) => void
+  readonly onOpenWorkerSession?: (
+    childSessionId: string,
+    parentSessionId?: string,
+  ) => void
   /**
    * worker 父反查兜底（1.16 用户裁决①——载荷 workerSessionId 缺席行：账本子行 parentId +
    * taskKey 反查定位子会话；resolve 落空 = 行保持非交互不空跳；缺席 = 仅直跳径）
    */
-  readonly resolveWorkerSession?: (parentSessionId: string, taskKey?: string) => Promise<string | undefined>
+  readonly resolveWorkerSession?: (
+    parentSessionId: string,
+    taskKey?: string,
+  ) => Promise<string | undefined>
   /**
    * 会话日志进度回放源（loop-message-consolidation 1.3——消费侧兜底数据通道；投影窗口
    * 截断时按本循环实例配对回放重建，评审 R-Q1/R-Q2。快照条目已由录取面逐条守卫；缺席 =
@@ -848,14 +1027,18 @@ export interface DispatchEventsPanelProps {
 }
 
 /** 账本缺席快照（undefined 源的稳定 SSR 参照——useSyncExternalStore 快照稳定性纪律） */
-const EMPTY_SNAPSHOT: LedgerSessionsSnapshot = { ids: [], byId: {}, phase: "pending" };
+const EMPTY_SNAPSHOT: LedgerSessionsSnapshot = {
+  ids: [],
+  byId: {},
+  phase: 'pending',
+}
 
 /** 拖移会话快照（起点指针 + 起点几何 + 拖移对象） */
 interface DragSession {
   readonly x: number
   readonly y: number
   readonly start: DispatchPanelGeometry
-  readonly kind: "head" | "badge"
+  readonly kind: 'head' | 'badge'
 }
 
 /**
@@ -882,7 +1065,9 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
       if (rects === null) return
       setAnchor((prev) => {
         const next = dispatchEventsAnchor(rects)
-        return prev !== null && prev.left === next.left && prev.top === next.top ? prev : next
+        return prev !== null && prev.left === next.left && prev.top === next.top
+          ? prev
+          : next
       })
       const conv = document.querySelector(DEP_CONV_SELECTOR)
       if (conv !== null) {
@@ -907,11 +1092,11 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
       }
     }
     retry()
-    window.addEventListener("resize", recompute)
+    window.addEventListener('resize', recompute)
     return () => {
       disposed = true
       window.cancelAnimationFrame(raf)
-      window.removeEventListener("resize", recompute)
+      window.removeEventListener('resize', recompute)
       mo?.disconnect()
       observer?.disconnect()
     }
@@ -925,34 +1110,47 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
  * 体；几何/拖移/两态 = DispatchPanel 判例同径（默认折叠 = 半透明悬浮球；折叠/拖移为会话内
  * 本地态——装载点 key=sessionId 切会话整体重置）。
  */
-export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode {
+export function DispatchEventsPanel(
+  props: DispatchEventsPanelProps,
+): ReactNode {
   const sessions = props.sessions
   // 账本窄读缝（useSyncExternalStore 直连——SC2 零缓存零副本）：subscribe = onChanged 实时
   // 刷新（官方投影变更驱动快照更新）；源缺席（单测/SSR 面）= 稳定空快照（不出场）。
   const subscribe = useCallback(
-    (onChange: () => void): (() => void) => (sessions === undefined ? () => {} : sessions.subscribe(onChange)),
+    (onChange: () => void): (() => void) =>
+      sessions === undefined ? () => {} : sessions.subscribe(onChange),
     [sessions],
   )
   const read = useCallback(
-    (): LedgerSessionsSnapshot => (sessions === undefined ? EMPTY_SNAPSHOT : sessions.getSnapshot()),
+    (): LedgerSessionsSnapshot =>
+      sessions === undefined ? EMPTY_SNAPSHOT : sessions.getSnapshot(),
     [sessions],
   )
   const snap = useSyncExternalStore(subscribe, read, read)
   const row: LedgerSessionRow | undefined = snap.byId[props.sessionId]
   // 窄读记忆化（projectionValues 引用恒定 = view/entries 身份稳定——反查效应依赖不抖动）
-  const view = useMemo(() => dispatchEventsOf(row?.projectionValues), [row?.projectionValues])
+  const view = useMemo(
+    () => dispatchEventsOf(row?.projectionValues),
+    [row?.projectionValues],
+  )
   // 会话日志回放源窄读（progressLog 注入——快照条目已由录取面守卫；缺席 = 稳定空快照）
   const logSubscribe = useCallback(
-    (onChange: () => void): (() => void) => props.progressLog?.subscribe(onChange) ?? (() => {}),
+    (onChange: () => void): (() => void) =>
+      props.progressLog?.subscribe(onChange) ?? (() => {}),
     [props.progressLog],
   )
   const logRead = useCallback(
-    (): DispatchProgressLogSnapshot => props.progressLog?.getSnapshot() ?? EMPTY_PROGRESS_LOG,
+    (): DispatchProgressLogSnapshot =>
+      props.progressLog?.getSnapshot() ?? EMPTY_PROGRESS_LOG,
     [props.progressLog],
   )
   const logSnap = useSyncExternalStore(logSubscribe, logRead, logRead)
   // 条目合成（消费侧兜底装配点——窗口丢失时本循环实例回放重建，AC 口径单源）
-  const entries = useMemo(() => (view === undefined ? [] : dispatchPanelEntriesOf(view, logSnap.entries)), [view, logSnap])
+  const entries = useMemo(
+    () =>
+      view === undefined ? [] : dispatchPanelEntriesOf(view, logSnap.entries),
+    [view, logSnap],
+  )
   const active = entries.length > 0
   const anchor = useDepAnchor(active)
   const [collapsed, setCollapsed] = useState(DEP_DEFAULT_COLLAPSED)
@@ -960,7 +1158,9 @@ export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode 
   const [dragPos, setDragPos] = useState<DispatchPanelGeometry | null>(null)
   const [badgePos, setBadgePos] = useState<DispatchPanelGeometry | null>(null)
   // 父反查兜底已解析表（taskKey → 子会话 id；'' = 已反查落空——不再重查，行保持非交互）
-  const [resolvedWorker, setResolvedWorker] = useState<ReadonlyMap<string, string>>(new Map())
+  const [resolvedWorker, setResolvedWorker] = useState<
+    ReadonlyMap<string, string>
+  >(new Map())
   const dragRef = useRef<DragSession | null>(null)
   const badgeMovedRef = useRef(false)
   // 反查效应（1.16 用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；
@@ -970,17 +1170,26 @@ export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode 
     if (resolver === undefined) return
     let cancelled = false
     for (const entry of entries) {
-      if (entry.workerSessionId !== undefined || entry.taskKey === undefined) continue
+      if (entry.workerSessionId !== undefined || entry.taskKey === undefined)
+        continue
       if (isDispatchTriageEntry(entry)) continue // 处置行只认载荷 workerSessionId——零反查兜底
       if (resolvedWorker.has(entry.taskKey)) continue
       void resolver(props.sessionId, entry.taskKey)
         .then((childId) => {
           if (cancelled) return
-          setResolvedWorker((prev) => (prev.has(entry.taskKey as string) ? prev : new Map(prev).set(entry.taskKey as string, childId ?? "")))
+          setResolvedWorker((prev) =>
+            prev.has(entry.taskKey as string)
+              ? prev
+              : new Map(prev).set(entry.taskKey as string, childId ?? ''),
+          )
         })
         .catch(() => {
           if (cancelled) return
-          setResolvedWorker((prev) => (prev.has(entry.taskKey as string) ? prev : new Map(prev).set(entry.taskKey as string, "")))
+          setResolvedWorker((prev) =>
+            prev.has(entry.taskKey as string)
+              ? prev
+              : new Map(prev).set(entry.taskKey as string, ''),
+          )
         })
     }
     return () => {
@@ -1001,29 +1210,40 @@ export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode 
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const target = event.target as HTMLElement
-    const badgeHit = target.closest("[data-dswf-dep-badge]")
+    const badgeHit = target.closest('[data-dswf-dep-badge]')
     if (badgeHit !== null) {
       ;(badgeHit as HTMLElement).setPointerCapture(event.pointerId)
       badgeMovedRef.current = false
       dragRef.current = {
         x: event.clientX,
         y: event.clientY,
-        start: dispatchPanelBadgeGeometry(badgePos, dispatchPanelBadgeAnchor(anchor)),
-        kind: "badge",
+        start: dispatchPanelBadgeGeometry(
+          badgePos,
+          dispatchPanelBadgeAnchor(anchor),
+        ),
+        kind: 'badge',
       }
       return
     }
-    if (target.closest("button") !== null) return // 折叠钮命中不劫持
-    if (target.closest("[data-dswf-dep-head]") === null) return // 仅头可拖（行点击归行）
+    if (target.closest('button') !== null) return // 折叠钮命中不劫持
+    if (target.closest('[data-dswf-dep-head]') === null) return // 仅头可拖（行点击归行）
     event.currentTarget.setPointerCapture(event.pointerId)
-    dragRef.current = { x: event.clientX, y: event.clientY, start: geometry, kind: "head" }
+    dragRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      start: geometry,
+      kind: 'head',
+    }
   }
   const handlePointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
     const drag = dragRef.current
     if (drag === null || (event.buttons & 1) === 0) return
     const point = { x: event.clientX, y: event.clientY }
-    const next = dispatchEventsDragPosition(drag.start, drag, point, { width: window.innerWidth, height: window.innerHeight })
-    if (drag.kind === "badge") {
+    const next = dispatchEventsDragPosition(drag.start, drag, point, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    })
+    if (drag.kind === 'badge') {
       if (!dispatchBadgePointerIsClick(drag, point)) {
         badgeMovedRef.current = true
         setBadgePos(next)
@@ -1041,7 +1261,11 @@ export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode 
       badgeMovedRef.current = false
       return
     }
-    const expand = dispatchPanelExpandGeometry(badgePos, dragged && dragPos !== null ? dragPos : null, anchor)
+    const expand = dispatchPanelExpandGeometry(
+      badgePos,
+      dragged && dragPos !== null ? dragPos : null,
+      anchor,
+    )
     setDragged(expand.dragged)
     setDragPos(expand.dragged ? expand.geometry : null)
     setCollapsed(false)
@@ -1059,7 +1283,14 @@ export function DispatchEventsPanel(props: DispatchEventsPanelProps): ReactNode 
         entries={entries}
         total={view?.total ?? entries.length}
         pending={view?.pending}
-        geometry={collapsed ? dispatchPanelBadgeGeometry(badgePos, dispatchPanelBadgeAnchor(anchor)) : geometry}
+        geometry={
+          collapsed
+            ? dispatchPanelBadgeGeometry(
+                badgePos,
+                dispatchPanelBadgeAnchor(anchor),
+              )
+            : geometry
+        }
         collapsed={collapsed}
         dragged={dragged}
         now={Date.now()}

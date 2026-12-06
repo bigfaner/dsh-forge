@@ -8,7 +8,11 @@
 //   承载位，本片保留（与官方 0.2.2-rc.5 同型，2c990f0b14fbe870cd6a083c1708b35fd22a7172）。
 /** Editor-facing ranges, reference projections, and the composer keyboard interface. */
 import type { LexicalEditor } from 'lexical'
-import type { ArbitrateKey, ArbitrateOutcome, ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ArbitrateKey,
+  ArbitrateOutcome,
+  ReferenceInsert,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputState } from './input.js'
 import type { InputSubmitMode } from './composer-submission.js'
 

@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import { HeroWorktreePicker, heroWorktreeRows, pickerRowDisabled } from './hero-worktree-picker.js'
+import {
+  HeroWorktreePicker,
+  heroWorktreeRows,
+  pickerRowDisabled,
+} from './hero-worktree-picker.js'
 import { ForgeHeroWorkspacePicker } from './hero-workspace-picker.js'
 import { pendingAheadBehindPaths, type WorktreeRow } from './model.js'
 import {
@@ -23,14 +27,40 @@ import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 vi.mock('../add-project/flow-open.js', () => ({ openAddProjectFlow: vi.fn() }))
 
 const ROWS: WorktreeRow[] = [
-  { path: 'Z:/proj', branch: 'main', worktreeName: 'dsh-forge（主 worktree）', isMain: true, present: true },
-  { path: 'Z:/proj/.forge/worktrees/wt-api', branch: 'feat/api', worktreeName: 'wt-api', isMain: false, present: true },
-  { path: 'D:/scratch/ui-lab', branch: 'experiment/ui', worktreeName: 'ui-lab', isMain: false, present: true },
-  { path: 'Z:/proj/.forge/worktrees/wt-old', branch: 'spike/old', worktreeName: 'wt-old', isMain: false, present: false },
+  {
+    path: 'Z:/proj',
+    branch: 'main',
+    worktreeName: 'dsh-forge（主 worktree）',
+    isMain: true,
+    present: true,
+  },
+  {
+    path: 'Z:/proj/.forge/worktrees/wt-api',
+    branch: 'feat/api',
+    worktreeName: 'wt-api',
+    isMain: false,
+    present: true,
+  },
+  {
+    path: 'D:/scratch/ui-lab',
+    branch: 'experiment/ui',
+    worktreeName: 'ui-lab',
+    isMain: false,
+    present: true,
+  },
+  {
+    path: 'Z:/proj/.forge/worktrees/wt-old',
+    branch: 'spike/old',
+    worktreeName: 'wt-old',
+    isMain: false,
+    present: false,
+  },
 ]
 const WORKTREE_DIR = 'Z:/proj/.forge/worktrees'
 
-function renderPicker(props: Partial<Parameters<typeof HeroWorktreePicker>[0]> = {}): string {
+function renderPicker(
+  props: Partial<Parameters<typeof HeroWorktreePicker>[0]> = {},
+): string {
   return renderToStaticMarkup(
     <HeroWorktreePicker
       isGit
@@ -49,7 +79,11 @@ describe('heroWorktreeRows（菜单行面纯函数——一行一 worktree 逐�
   it('三行在场：分支名 + worktree 名 + 主行标记逐位透传（失配行已被源头过滤）', () => {
     const rows = heroWorktreeRows(ROWS, WORKTREE_DIR, new Map())
     expect(rows).toHaveLength(3)
-    expect(rows.map((row) => row.branch)).toEqual(['main', 'feat/api', 'experiment/ui'])
+    expect(rows.map((row) => row.branch)).toEqual([
+      'main',
+      'feat/api',
+      'experiment/ui',
+    ])
     expect(rows.map((row) => row.worktreeName)).toEqual([
       'dsh-forge（主 worktree）',
       'wt-api',
@@ -65,7 +99,9 @@ describe('heroWorktreeRows（菜单行面纯函数——一行一 worktree 逐�
 
   it('bug e62a448c：盘上失配行（present=false）隐藏不展示——菜单只留在场可用的树', () => {
     const rows = heroWorktreeRows(ROWS, WORKTREE_DIR, new Map())
-    expect(rows.map((row) => row.path)).not.toContain('Z:/proj/.forge/worktrees/wt-old')
+    expect(rows.map((row) => row.path)).not.toContain(
+      'Z:/proj/.forge/worktrees/wt-old',
+    )
     expect(rows).toHaveLength(3)
   })
 
@@ -94,9 +130,27 @@ describe('HeroWorktreePicker（组件闭态渲染面）', () => {
 
   it('bug 488e860d（桌面同族）：detached 行（branch null）禁选——预铸挂靠契约一 worktree 一分支，选中必被 session-create typed 拒绝', () => {
     const rows: WorktreeRow[] = [
-      { path: 'Z:/proj', branch: 'main', worktreeName: 'main', isMain: true, present: true },
-      { path: 'Z:\\tmp', branch: null, worktreeName: 'tmp', isMain: false, present: true },
-      { path: 'Z:/gone', branch: 'feat/gone', worktreeName: 'gone', isMain: false, present: false },
+      {
+        path: 'Z:/proj',
+        branch: 'main',
+        worktreeName: 'main',
+        isMain: true,
+        present: true,
+      },
+      {
+        path: 'Z:\\tmp',
+        branch: null,
+        worktreeName: 'tmp',
+        isMain: false,
+        present: true,
+      },
+      {
+        path: 'Z:/gone',
+        branch: 'feat/gone',
+        worktreeName: 'gone',
+        isMain: false,
+        present: false,
+      },
     ]
     expect(pickerRowDisabled(rows[0]!)).toBe(false) // 健康行可选
     expect(pickerRowDisabled(rows[1]!)).toBe(true) // detached 行禁选（present 但无分支）
@@ -107,7 +161,10 @@ describe('HeroWorktreePicker（组件闭态渲染面）', () => {
 describe('ahead/behind 懒加载待拉判定（懒加载纪律同源——model 单测深测）', () => {
   it('展开才拉、缓存免重拉；失配/detached 行不拉；收起恒空', () => {
     const cache = new Map([[ROWS[1]!.path, { ahead: 2, behind: 1 }]])
-    expect(pendingAheadBehindPaths(true, ROWS, cache)).toEqual(['Z:/proj', 'D:/scratch/ui-lab'])
+    expect(pendingAheadBehindPaths(true, ROWS, cache)).toEqual([
+      'Z:/proj',
+      'D:/scratch/ui-lab',
+    ])
     expect(pendingAheadBehindPaths(false, ROWS, new Map())).toEqual([])
   })
 })
@@ -124,16 +181,20 @@ const project: ProjectSummary = {
 /** 时序替身：forgeProjects/list 首次 = 面缺席 throw（mount 前竞速窗口）；其后 = 单行 */
 function listAbsentThenOkRpc(): () => ForgeRpcClient {
   let calls = 0
-  return () => ({
-    projects: {
-      list: async () => {
-        calls++
-        if (calls === 1) throw new Error('官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）')
-        return [project]
+  return () =>
+    ({
+      projects: {
+        list: async () => {
+          calls++
+          if (calls === 1)
+            throw new Error(
+              '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
+            )
+          return [project]
+        },
       },
-    },
-    worktree: { list: async () => ({ worktrees: [] }) },
-  }) as unknown as ForgeRpcClient
+      worktree: { list: async () => ({ worktrees: [] }) },
+    }) as unknown as ForgeRpcClient
 }
 
 /** 页内 mount 锚清理（用例隔离——锚/waiters 是 globalThis 页内单例） */
@@ -155,13 +216,20 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
     vi.restoreAllMocks()
   })
 
-  async function renderPicker(makeRpc: () => ForgeRpcClient): Promise<HTMLElement> {
+  async function renderPicker(
+    makeRpc: () => ForgeRpcClient,
+  ): Promise<HTMLElement> {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     await act(async () => {
       root.render(
-        <ForgeHeroWorkspacePicker open onPick={() => {}} onClose={() => {}} makeRpc={makeRpc} />,
+        <ForgeHeroWorkspacePicker
+          open
+          onPick={() => {}}
+          onClose={() => {}}
+          makeRpc={makeRpc}
+        />,
       )
     })
     await act(async () => {
@@ -174,7 +242,10 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
 
   it('首拉面缺席（mount 未落座）→ 点开零行不得直弹「添加项目」；mark 落座后重取一次 → 行集就位', async () => {
     await renderPicker(listAbsentThenOkRpc())
-    expect(openAddProjectFlow, 'mount 未落座零行不得直弹添加项目').not.toHaveBeenCalled()
+    expect(
+      openAddProjectFlow,
+      'mount 未落座零行不得直弹添加项目',
+    ).not.toHaveBeenCalled()
     await act(async () => {
       markForgeRemoteMountSettled()
       await Promise.resolve()
@@ -182,8 +253,14 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(openAddProjectFlow, '落座重取后行集就位仍不弹添加项目').not.toHaveBeenCalled()
-    expect(document.querySelector('.dswf-hero-picker-list'), '落座重取后弹层行集应呈现（Menu portal 面在 document）').not.toBeNull()
+    expect(
+      openAddProjectFlow,
+      '落座重取后行集就位仍不弹添加项目',
+    ).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('.dswf-hero-picker-list'),
+      '落座重取后弹层行集应呈现（Menu portal 面在 document）',
+    ).not.toBeNull()
   })
 
   it('变异 D 缺口钉死：closed 态首拉面缺席 → mark 落座即 silentRefresh（独立于开弹层重拉路径）', async () => {
@@ -194,7 +271,10 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
       projects: {
         list: async () => {
           calls++
-          if (calls === 1) throw new Error('官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）')
+          if (calls === 1)
+            throw new Error(
+              '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
+            )
           return [project]
         },
       },
@@ -216,7 +296,12 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
 
     await act(async () => {
       root.render(
-        <ForgeHeroWorkspacePicker open={false} onPick={() => {}} onClose={() => {}} makeRpc={makeRpc} />,
+        <ForgeHeroWorkspacePicker
+          open={false}
+          onPick={() => {}}
+          onClose={() => {}}
+          makeRpc={makeRpc}
+        />,
       )
     })
     await flush()
@@ -229,16 +314,27 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(calls, '落座重取 effect 必须独立触发 silentRefresh（list 二调）——整段删除该 effect 时此断言红').toBe(2)
+    expect(
+      calls,
+      '落座重取 effect 必须独立触发 silentRefresh（list 二调）——整段删除该 effect 时此断言红',
+    ).toBe(2)
 
     // 落座行集就位后才打开弹层——开弹层静默重拉（list 三调）归 :134-136 路径，二者不混
     await act(async () => {
       root.render(
-        <ForgeHeroWorkspacePicker open onPick={() => {}} onClose={() => {}} makeRpc={makeRpc} />,
+        <ForgeHeroWorkspacePicker
+          open
+          onPick={() => {}}
+          onClose={() => {}}
+          makeRpc={makeRpc}
+        />,
       )
     })
     await flush()
     expect(calls, '开弹层静默重拉路径仍在（:134-136 覆盖面保持）').toBe(3)
-    expect(document.querySelector('.dswf-hero-picker-list'), '落座后开弹层行集呈现').not.toBeNull()
+    expect(
+      document.querySelector('.dswf-hero-picker-list'),
+      '落座后开弹层行集呈现',
+    ).not.toBeNull()
   })
 })

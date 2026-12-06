@@ -24,15 +24,34 @@ import type { ForgeDiagBase } from '../../host/faces.js'
 /** 本域事件构造（载荷契约取自 lib-api——按 action 判别联合）。 */
 const scheduleEvent = (
   payload:
-    | { action: 'created'; chainId: string; slugs: readonly [string, ...string[]] }
+    | {
+        action: 'created'
+        chainId: string
+        slugs: readonly [string, ...string[]]
+      }
     | { action: 'node-done'; chainId: string; slug: string }
-    | { action: 'updated'; chainId: string; slugs: readonly [string, ...string[]] }
-    | { action: 'stopped'; chainId: string; slugs?: readonly string[]; reason?: string },
-): ForgeScheduleEventSlice => ({ type: FORGE_SCHEDULE_EVENT_TYPE, data: payload })
+    | {
+        action: 'updated'
+        chainId: string
+        slugs: readonly [string, ...string[]]
+      }
+    | {
+        action: 'stopped'
+        chainId: string
+        slugs?: readonly string[]
+        reason?: string
+      },
+): ForgeScheduleEventSlice => ({
+  type: FORGE_SCHEDULE_EVENT_TYPE,
+  data: payload,
+})
 
-const created = (chainId = 'c-1', slugs: readonly [string, ...string[]] = ['a', 'b', 'c']) =>
-  scheduleEvent({ action: 'created', chainId, slugs })
-const nodeDone = (slug: string, chainId = 'c-1') => scheduleEvent({ action: 'node-done', chainId, slug })
+const created = (
+  chainId = 'c-1',
+  slugs: readonly [string, ...string[]] = ['a', 'b', 'c'],
+) => scheduleEvent({ action: 'created', chainId, slugs })
+const nodeDone = (slug: string, chainId = 'c-1') =>
+  scheduleEvent({ action: 'node-done', chainId, slug })
 const updated = (slugs: readonly [string, ...string[]], chainId = 'c-1') =>
   scheduleEvent({ action: 'updated', chainId, slugs })
 const stopped = (reason = 'timeout', chainId = 'c-1') =>
@@ -51,18 +70,40 @@ describe('投影定义形状 pin（形态循 spec 插件 projection 先例）', 
     // state 加 done、折叠语义改版 → 升 2（升版弃用持久缓存全量重折——官方判据）
     expect(FORGE_SCHEDULE_STATE_VERSION).toBe(2)
     expect(definition.wire.summary).toBe(false)
-    expect(definition.init()).toEqual({ chainId: null, slugs: [], done: [], open: false })
+    expect(definition.init()).toEqual({
+      chainId: null,
+      slugs: [],
+      done: [],
+      open: false,
+    })
     expect(definition.apply).toBe(applyForgeScheduleEvent)
   })
 
   it('状态 schema：strict——多带任何字段即拒绝；done 在场', () => {
     expect(
-      forgeScheduleStateSchema.safeParse({ chainId: 'c-1', slugs: ['a'], done: ['a'], open: true }).success,
+      forgeScheduleStateSchema.safeParse({
+        chainId: 'c-1',
+        slugs: ['a'],
+        done: ['a'],
+        open: true,
+      }).success,
     ).toBe(true)
     expect(
-      forgeScheduleStateSchema.safeParse({ chainId: 'c-1', slugs: ['a'], done: ['a'], open: true, extra: 1 }).success,
+      forgeScheduleStateSchema.safeParse({
+        chainId: 'c-1',
+        slugs: ['a'],
+        done: ['a'],
+        open: true,
+        extra: 1,
+      }).success,
     ).toBe(false)
-    expect(forgeScheduleStateSchema.safeParse({ chainId: 'c-1', slugs: ['a'], open: true }).success).toBe(false)
+    expect(
+      forgeScheduleStateSchema.safeParse({
+        chainId: 'c-1',
+        slugs: ['a'],
+        open: true,
+      }).success,
+    ).toBe(false)
   })
 
   it('停止原因值域六值（+chain-completed——末节点收口由钩子补写）', () => {
@@ -79,7 +120,12 @@ describe('投影定义形状 pin（形态循 spec 插件 projection 先例）', 
 
 describe('折叠语义：created / node-done / updated / stopped', () => {
   it('created 覆盖整状态：open=true、done 清空、chainId 与 slugs 为载荷值', () => {
-    expect(applyForgeScheduleEvent(initForgeScheduleState(), created('c-9', ['x', 'y']))).toEqual({
+    expect(
+      applyForgeScheduleEvent(
+        initForgeScheduleState(),
+        created('c-9', ['x', 'y']),
+      ),
+    ).toEqual({
       chainId: 'c-9',
       slugs: ['x', 'y'],
       done: [],
@@ -103,51 +149,103 @@ describe('折叠语义：created / node-done / updated / stopped', () => {
 
   it('重复 node-done：done 不重复（幂等，AC 三.9）', () => {
     const once = replay([created('c-1', ['a', 'b']), nodeDone('a')])
-    const twice = replay([created('c-1', ['a', 'b']), nodeDone('a'), nodeDone('a')])
+    const twice = replay([
+      created('c-1', ['a', 'b']),
+      nodeDone('a'),
+      nodeDone('a'),
+    ])
     expect(twice).toEqual(once)
     expect(twice.done).toEqual(['a'])
   })
 
   it('updated：slugs 整体替换、done 收敛为链内子集（移除待执行节点后 done 原样保留、越界 done 项丢弃，AC 三.11）', () => {
     // 'a' 已收口且仍在链内 → done 保留；'c' 已收口但被移出链 → done 丢弃
-    const state = replay([created('c-1', ['a', 'b', 'c']), nodeDone('a'), nodeDone('c'), updated(['a', 'b', 'd'])])
-    expect(state).toEqual({ chainId: 'c-1', slugs: ['a', 'b', 'd'], done: ['a'], open: true })
+    const state = replay([
+      created('c-1', ['a', 'b', 'c']),
+      nodeDone('a'),
+      nodeDone('c'),
+      updated(['a', 'b', 'd']),
+    ])
+    expect(state).toEqual({
+      chainId: 'c-1',
+      slugs: ['a', 'b', 'd'],
+      done: ['a'],
+      open: true,
+    })
   })
 
   it('updated 后链尾追加、新增节点收口时链头落到新增节点（AC 三.4；§3b 序列 11）', () => {
-    const appended = replay([created('c-1', ['a', 'b']), nodeDone('a'), updated(['a', 'b', 'e']), nodeDone('e')])
+    const appended = replay([
+      created('c-1', ['a', 'b']),
+      nodeDone('a'),
+      updated(['a', 'b', 'e']),
+      nodeDone('e'),
+    ])
     expect(appended.done).toEqual(['a', 'e'])
     expect(chainHeadOf(appended)).toEqual({ head: 'b', open: true })
   })
 
   it('stopped：置 open=false，chainId/slugs/done 原样保留', () => {
-    const state = replay([created('c-1', ['a', 'b', 'c']), nodeDone('a'), stopped('halted')])
-    expect(state).toEqual({ chainId: 'c-1', slugs: ['a', 'b', 'c'], done: ['a'], open: false })
+    const state = replay([
+      created('c-1', ['a', 'b', 'c']),
+      nodeDone('a'),
+      stopped('halted'),
+    ])
+    expect(state).toEqual({
+      chainId: 'c-1',
+      slugs: ['a', 'b', 'c'],
+      done: ['a'],
+      open: false,
+    })
     expect(chainHeadOf(state)).toEqual({ head: null, open: false })
   })
 
   it('新链 created 压掉旧链（含已停止的旧链）：done 随覆盖清空', () => {
-    const state = replay([created('c-old', ['old']), stopped('timeout', 'c-old'), created('c-new', ['n1', 'n2'])])
-    expect(state).toEqual({ chainId: 'c-new', slugs: ['n1', 'n2'], done: [], open: true })
+    const state = replay([
+      created('c-old', ['old']),
+      stopped('timeout', 'c-old'),
+      created('c-new', ['n1', 'n2']),
+    ])
+    expect(state).toEqual({
+      chainId: 'c-new',
+      slugs: ['n1', 'n2'],
+      done: [],
+      open: true,
+    })
   })
 })
 
 describe('折叠语义：链已结束与 chainId 不一致均忽略（公共守卫）', () => {
-  const closedState = replay([created('c-1', ['a', 'b']), stopped('timeout', 'c-1')])
+  const closedState = replay([
+    created('c-1', ['a', 'b']),
+    stopped('timeout', 'c-1'),
+  ])
 
   it('链已结束后再写 node-done / updated / stopped：投影状态不变（AC 三.6；stopped 同样校验）', () => {
-    expect(applyForgeScheduleEvent(closedState, nodeDone('b'))).toBe(closedState)
-    expect(applyForgeScheduleEvent(closedState, updated(['b', 'x']))).toBe(closedState)
-    expect(applyForgeScheduleEvent(closedState, stopped('chain-completed'))).toBe(closedState)
+    expect(applyForgeScheduleEvent(closedState, nodeDone('b'))).toBe(
+      closedState,
+    )
+    expect(applyForgeScheduleEvent(closedState, updated(['b', 'x']))).toBe(
+      closedState,
+    )
+    expect(
+      applyForgeScheduleEvent(closedState, stopped('chain-completed')),
+    ).toBe(closedState)
   })
 
   it('chainId 与当前链不一致的四种事件：投影状态均不变（AC 三.7——含 created 之外的异链事件）', () => {
     const state = replay([created('c-1', ['a', 'b'])])
-    expect(applyForgeScheduleEvent(state, created('c-other', ['x']))).not.toBe(state)
+    expect(applyForgeScheduleEvent(state, created('c-other', ['x']))).not.toBe(
+      state,
+    )
     // 异链的 node-done / updated / stopped 忽略
     expect(applyForgeScheduleEvent(state, nodeDone('a', 'c-other'))).toBe(state)
-    expect(applyForgeScheduleEvent(state, updated(['a', 'x'], 'c-other'))).toBe(state)
-    expect(applyForgeScheduleEvent(state, stopped('halted', 'c-other'))).toBe(state)
+    expect(applyForgeScheduleEvent(state, updated(['a', 'x'], 'c-other'))).toBe(
+      state,
+    )
+    expect(applyForgeScheduleEvent(state, stopped('halted', 'c-other'))).toBe(
+      state,
+    )
     // 初始态 chainId === null：一切非 created 事件忽略
     const init = initForgeScheduleState()
     expect(applyForgeScheduleEvent(init, nodeDone('a'))).toBe(init)
@@ -159,15 +257,24 @@ describe('折叠语义：空 slugs 的 created / updated 视同非本域事件',
   it('空 slugs 忽略——状态原样返回（AC 三.10；strict schema min(1) 拒绝）', () => {
     const state = replay([created('c-1', ['a'])])
     expect(
-      applyForgeScheduleEvent(state, { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'created', chainId: 'c-2', slugs: [] } }),
+      applyForgeScheduleEvent(state, {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action: 'created', chainId: 'c-2', slugs: [] },
+      }),
     ).toBe(state)
     expect(
-      applyForgeScheduleEvent(state, { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'updated', chainId: 'c-1', slugs: [] } }),
+      applyForgeScheduleEvent(state, {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action: 'updated', chainId: 'c-1', slugs: [] },
+      }),
     ).toBe(state)
     // 空日志起同样忽略
     const init = initForgeScheduleState()
     expect(
-      applyForgeScheduleEvent(init, { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'created', chainId: 'c-1', slugs: [] } }),
+      applyForgeScheduleEvent(init, {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action: 'created', chainId: 'c-1', slugs: [] },
+      }),
     ).toBe(init)
   })
 })
@@ -191,7 +298,12 @@ describe('折叠语义：非本域事件与畸形载荷防御', () => {
       'not-an-object',
       null,
     ]) {
-      expect(applyForgeScheduleEvent(state, { type: FORGE_SCHEDULE_EVENT_TYPE, data })).toBe(state)
+      expect(
+        applyForgeScheduleEvent(state, {
+          type: FORGE_SCHEDULE_EVENT_TYPE,
+          data,
+        }),
+      ).toBe(state)
     }
   })
 })
@@ -201,7 +313,12 @@ describe('折叠语义：幂等与重放等价（官方 apply 契约）', () => 
     const once = replay([created(), stopped('timeout')])
     const twice = replay([created(), stopped('timeout'), stopped('halted')])
     expect(twice).toEqual(once)
-    expect(twice).toEqual({ chainId: 'c-1', slugs: ['a', 'b', 'c'], done: [], open: false })
+    expect(twice).toEqual({
+      chainId: 'c-1',
+      slugs: ['a', 'b', 'c'],
+      done: [],
+      open: false,
+    })
   })
 
   it('空日志起直接 stopped：状态原样返回（无链可停）', () => {
@@ -220,9 +337,15 @@ describe('折叠语义：幂等与重放等价（官方 apply 契约）', () => 
       stopped('schedule-stopped-by-command', 'c-2'),
     ]
     let stepwise = initForgeScheduleState()
-    for (const event of events) stepwise = applyForgeScheduleEvent(stepwise, event)
+    for (const event of events)
+      stepwise = applyForgeScheduleEvent(stepwise, event)
     expect(replay(events)).toEqual(stepwise)
-    expect(stepwise).toEqual({ chainId: 'c-2', slugs: ['z', 'w'], done: ['z'], open: false })
+    expect(stepwise).toEqual({
+      chainId: 'c-2',
+      slugs: ['z', 'w'],
+      done: ['z'],
+      open: false,
+    })
   })
 })
 
@@ -234,20 +357,38 @@ describe('读回：链头与未结束推导（链头由 done 推导——第二�
   })
 
   it('done 覆盖 slugs：head = null（编排结束推导，含残态 open=true；§3b 序列 3）', () => {
-    const state = replay([created('c-1', ['a', 'b']), nodeDone('a'), nodeDone('b')])
+    const state = replay([
+      created('c-1', ['a', 'b']),
+      nodeDone('a'),
+      nodeDone('b'),
+    ])
     expect(state.open).toBe(true)
     expect(chainHeadOf(state)).toEqual({ head: null, open: true })
   })
 
   it('updated 移除全部待执行节点：残态 open=true 且 head=null（§3b 序列 5——残态视同已结束口径的投影面形状）', () => {
     // done = [a, c] 覆盖 slugs = [a, c]，链仍 open 但无链头可派发
-    const state = replay([created('c-1', ['a', 'b', 'c']), nodeDone('a'), nodeDone('c'), updated(['a', 'c'])])
-    expect(state).toEqual({ chainId: 'c-1', slugs: ['a', 'c'], done: ['a', 'c'], open: true })
+    const state = replay([
+      created('c-1', ['a', 'b', 'c']),
+      nodeDone('a'),
+      nodeDone('c'),
+      updated(['a', 'c']),
+    ])
+    expect(state).toEqual({
+      chainId: 'c-1',
+      slugs: ['a', 'c'],
+      done: ['a', 'c'],
+      open: true,
+    })
     expect(chainHeadOf(state)).toEqual({ head: null, open: true })
   })
 
   it('节点先于链头收口、链头随后收口：全收口正常结束（§3b 序列 10——done 记收口不含顺序）', () => {
-    const state = replay([created('c-1', ['a', 'b']), nodeDone('b'), nodeDone('a')])
+    const state = replay([
+      created('c-1', ['a', 'b']),
+      nodeDone('b'),
+      nodeDone('a'),
+    ])
     expect(state.done).toEqual(['b', 'a'])
     expect(chainHeadOf(state)).toEqual({ head: null, open: true })
   })
@@ -259,25 +400,39 @@ describe('读回：链头与未结束推导（链头由 done 推导——第二�
   })
 
   it('空日志初始态：无链（head null、open false）', () => {
-    expect(chainHeadOf(initForgeScheduleState())).toEqual({ head: null, open: false })
+    expect(chainHeadOf(initForgeScheduleState())).toEqual({
+      head: null,
+      open: false,
+    })
     expect(chainOpenOf(initForgeScheduleState())).toBe(false)
   })
 })
 
 describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例逐条同构）', () => {
   /** 会话 face 替身（append spy）。 */
-  const sessionOf = (append?: (type: string, data: unknown) => unknown, origin?: string) => ({
+  const sessionOf = (
+    append?: (type: string, data: unknown) => unknown,
+    origin?: string,
+  ) => ({
     id: 'owner-1',
     header: origin === undefined ? {} : { origin },
     ...(append === undefined ? {} : { append }),
   })
   const diagCalls: ForgeDiagBase[] = []
   const diag = (payload: ForgeDiagBase) => diagCalls.push(payload)
-  const payload = { action: 'created' as const, chainId: 'c-1', slugs: ['a'] as const }
+  const payload = {
+    action: 'created' as const,
+    chainId: 'c-1',
+    slugs: ['a'] as const,
+  }
 
   it('会话在场：append 以 forge/schedule 类型写入载荷', () => {
     const calls: Array<{ type: string; data: unknown }> = []
-    appendForgeScheduleEvent(sessionOf((type, data) => calls.push({ type, data })), payload, diag)
+    appendForgeScheduleEvent(
+      sessionOf((type, data) => calls.push({ type, data })),
+      payload,
+      diag,
+    )
     expect(calls).toEqual([{ type: 'forge/schedule', data: payload }])
     expect(diagCalls).toHaveLength(0)
   })
@@ -285,7 +440,11 @@ describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例�
   it('会话缺席 / append 面缺席 / 子会话：不写、不抛', () => {
     appendForgeScheduleEvent(undefined, payload, diag)
     appendForgeScheduleEvent(sessionOf(undefined), payload, diag)
-    appendForgeScheduleEvent(sessionOf(() => undefined, 'subagent'), payload, diag)
+    appendForgeScheduleEvent(
+      sessionOf(() => undefined, 'subagent'),
+      payload,
+      diag,
+    )
     expect(diagCalls).toHaveLength(0)
   })
 
@@ -317,7 +476,10 @@ describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例�
 interface MiniProjectionDefinition {
   readonly stateVersion: number
   init(): ForgeScheduleState
-  apply(state: ForgeScheduleState, event: ForgeScheduleEventSlice): ForgeScheduleState
+  apply(
+    state: ForgeScheduleState,
+    event: ForgeScheduleEventSlice,
+  ): ForgeScheduleState
 }
 
 /** 官方 sessionProjections 契约镜像：register(definition) → 句柄 stateOf；版本门控缓存。 */
@@ -333,7 +495,8 @@ function createMiniRegistry() {
     register(definition: MiniProjectionDefinition) {
       return {
         stateOf(_session: unknown): ForgeScheduleState {
-          if (cache !== null && cache.stateVersion === definition.stateVersion) return cache.state
+          if (cache !== null && cache.stateVersion === definition.stateVersion)
+            return cache.state
           let state = definition.init()
           for (const event of log) {
             foldCount += 1
@@ -372,7 +535,8 @@ function createLcg(seed: number): Rand {
   }
 }
 
-const pickOf = <T>(rand: Rand, values: readonly T[]): T => values[Math.floor(rand() * values.length)]!
+const pickOf = <T>(rand: Rand, values: readonly T[]): T =>
+  values[Math.floor(rand() * values.length)]!
 
 /** chainId 两值（覆盖一致/不一致两态）；slug 字母表 a–d 四字母。 */
 const CHAIN_IDS = ['c1', 'c2'] as const
@@ -380,7 +544,9 @@ const SLUG_ALPHABET = ['a', 'b', 'c', 'd'] as const
 
 /** created/updated 的 slugs：字母表取 1–4 个、可重复（触发去重路径）。 */
 const randomSlugsOf = (rand: Rand): string[] =>
-  Array.from({ length: 1 + Math.floor(rand() * 4) }, () => pickOf(rand, SLUG_ALPHABET))
+  Array.from({ length: 1 + Math.floor(rand() * 4) }, () =>
+    pickOf(rand, SLUG_ALPHABET),
+  )
 
 /** 畸形载荷候选：缺字段 / 空 slugs / 多字段（strict）/ 非法 action / 缺 action / 非对象。 */
 const malformedPayloadsOf = (rand: Rand): readonly unknown[] => {
@@ -401,36 +567,61 @@ const malformedPayloadsOf = (rand: Rand): readonly unknown[] => {
 function generateScheduleEvent(rand: Rand): ForgeScheduleEventSlice {
   const roll = rand()
   if (roll < 0.08) {
-    return { type: FORGE_SCHEDULE_EVENT_TYPE, data: pickOf(rand, malformedPayloadsOf(rand)) }
+    return {
+      type: FORGE_SCHEDULE_EVENT_TYPE,
+      data: pickOf(rand, malformedPayloadsOf(rand)),
+    }
   }
   if (roll < 0.13) {
     return { type: 'forge/progress', data: { scenario: 'x' } } // 非本域事件——原样返回
   }
   const chainId = pickOf(rand, CHAIN_IDS)
-  const action = pickOf(rand, ['created', 'updated', 'node-done', 'stopped'] as const)
+  const action = pickOf(rand, [
+    'created',
+    'updated',
+    'node-done',
+    'stopped',
+  ] as const)
   switch (action) {
     case 'created':
     case 'updated':
-      return { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action, chainId, slugs: randomSlugsOf(rand) } }
+      return {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action, chainId, slugs: randomSlugsOf(rand) },
+      }
     case 'node-done':
-      return { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action, chainId, slug: pickOf(rand, SLUG_ALPHABET) } }
+      return {
+        type: FORGE_SCHEDULE_EVENT_TYPE,
+        data: { action, chainId, slug: pickOf(rand, SLUG_ALPHABET) },
+      }
     case 'stopped':
       return {
         type: FORGE_SCHEDULE_EVENT_TYPE,
-        data: { action, chainId, slugs: randomSlugsOf(rand), reason: pickOf(rand, FORGE_SCHEDULE_STOP_REASONS) },
+        data: {
+          action,
+          chainId,
+          slugs: randomSlugsOf(rand),
+          reason: pickOf(rand, FORGE_SCHEDULE_STOP_REASONS),
+        },
       }
   }
 }
 
 /** A 侧折叠参照：空状态起直接折叠整个序列（不经注册机械）。 */
-const foldReferenceOf = (events: readonly ForgeScheduleEventSlice[]): ForgeScheduleState =>
+const foldReferenceOf = (
+  events: readonly ForgeScheduleEventSlice[],
+): ForgeScheduleState =>
   events.reduce(applyForgeScheduleEvent, initForgeScheduleState())
 
 /** B 侧重放：事件经 JSON 往返入日志，registry 消费注册定义全量重折。 */
-const registryReplayOf = (events: readonly ForgeScheduleEventSlice[]): ForgeScheduleState => {
+const registryReplayOf = (
+  events: readonly ForgeScheduleEventSlice[],
+): ForgeScheduleState => {
   const registry = createMiniRegistry()
   for (const event of events) registry.appendToLog(event)
-  return registry.register(createForgeScheduleProjectionDefinition()).stateOf({})
+  return registry
+    .register(createForgeScheduleProjectionDefinition())
+    .stateOf({})
 }
 
 describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件折叠）', () => {
@@ -444,23 +635,43 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
   })
 
   // §3b 手工枚举边界序列清单（生成器之外的必跑用例）
-  const boundarySequences: Array<{ name: string; events: ForgeScheduleEventSlice[] }> = [
+  const boundarySequences: Array<{
+    name: string
+    events: ForgeScheduleEventSlice[]
+  }> = [
     { name: '1 空日志', events: [] },
     {
       name: '2 created→stopped→created（换链）',
-      events: [created('c1', ['a']), stopped('timeout', 'c1'), created('c2', ['b', 'c'])],
+      events: [
+        created('c1', ['a']),
+        stopped('timeout', 'c1'),
+        created('c2', ['b', 'c']),
+      ],
     },
     {
       name: '3 全部 node-done（done 满、head=null）',
-      events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), nodeDone('b', 'c1')],
+      events: [
+        created('c1', ['a', 'b']),
+        nodeDone('a', 'c1'),
+        nodeDone('b', 'c1'),
+      ],
     },
     {
       name: '4 node-done 后 updated 移除 done 内 slug（done 收敛丢弃越界项）',
-      events: [created('c1', ['a', 'b', 'c']), nodeDone('a', 'c1'), updated(['b', 'c'], 'c1')],
+      events: [
+        created('c1', ['a', 'b', 'c']),
+        nodeDone('a', 'c1'),
+        updated(['b', 'c'], 'c1'),
+      ],
     },
     {
       name: '5 updated 移除全部待执行（残态 open∧head=null）',
-      events: [created('c1', ['a', 'b', 'c']), nodeDone('a', 'c1'), nodeDone('c', 'c1'), updated(['a', 'c'], 'c1')],
+      events: [
+        created('c1', ['a', 'b', 'c']),
+        nodeDone('a', 'c1'),
+        nodeDone('c', 'c1'),
+        updated(['a', 'c'], 'c1'),
+      ],
     },
     {
       name: '6 异链事件逐种混入（四种各一）',
@@ -483,22 +694,44 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
         created('c2', ['z']),
       ],
     },
-    { name: '8 同 slug 重复 node-done', events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), nodeDone('a', 'c1')] },
+    {
+      name: '8 同 slug 重复 node-done',
+      events: [
+        created('c1', ['a', 'b']),
+        nodeDone('a', 'c1'),
+        nodeDone('a', 'c1'),
+      ],
+    },
     {
       name: '9 created/updated 空 slugs（忽略）',
       events: [
         created('c1', ['a']),
-        { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'created', chainId: 'c2', slugs: [] } },
-        { type: FORGE_SCHEDULE_EVENT_TYPE, data: { action: 'updated', chainId: 'c1', slugs: [] } },
+        {
+          type: FORGE_SCHEDULE_EVENT_TYPE,
+          data: { action: 'created', chainId: 'c2', slugs: [] },
+        },
+        {
+          type: FORGE_SCHEDULE_EVENT_TYPE,
+          data: { action: 'updated', chainId: 'c1', slugs: [] },
+        },
       ],
     },
     {
       name: '10 节点先于链头收口再链头收口',
-      events: [created('c1', ['a', 'b']), nodeDone('b', 'c1'), nodeDone('a', 'c1')],
+      events: [
+        created('c1', ['a', 'b']),
+        nodeDone('b', 'c1'),
+        nodeDone('a', 'c1'),
+      ],
     },
     {
       name: '11 updated 后追加链尾再收口',
-      events: [created('c1', ['a', 'b']), nodeDone('a', 'c1'), updated(['a', 'b', 'e'], 'c1'), nodeDone('e', 'c1')],
+      events: [
+        created('c1', ['a', 'b']),
+        nodeDone('a', 'c1'),
+        updated(['a', 'b', 'e'], 'c1'),
+        nodeDone('e', 'c1'),
+      ],
     },
   ]
   for (const { name, events } of boundarySequences) {
@@ -511,7 +744,12 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
     const events = [created('c1', ['a', 'b']), nodeDone('a', 'c1')]
     const registry = createMiniRegistry()
     for (const event of events) registry.appendToLog(event)
-    registry.seedStaleCache({ chainId: 'stale-chain', slugs: ['x'], done: ['x'], open: true })
+    registry.seedStaleCache({
+      chainId: 'stale-chain',
+      slugs: ['x'],
+      done: ['x'],
+      open: true,
+    })
     const handle = registry.register(createForgeScheduleProjectionDefinition())
     expect(handle.stateOf({})).toEqual(foldReferenceOf(events))
   })
@@ -531,7 +769,12 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
   it('seedFreshCache 注入同版本缓存：registry 原样返回注入值、零重折', () => {
     const registry = createMiniRegistry()
     registry.appendToLog(created('c1', ['a', 'b']))
-    const seeded: ForgeScheduleState = { chainId: 'seeded', slugs: ['s'], done: [], open: true }
+    const seeded: ForgeScheduleState = {
+      chainId: 'seeded',
+      slugs: ['s'],
+      done: [],
+      open: true,
+    }
     registry.seedFreshCache(seeded)
     const handle = registry.register(createForgeScheduleProjectionDefinition())
     expect(handle.stateOf({})).toBe(seeded)
@@ -541,6 +784,8 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
 
 describe('类型面：SessionEventMap 合并与键身份锚', () => {
   it('forge/schedule 键已合并进官方 SessionEventMap（合并失败 = never 显形即编译错）', () => {
-    expectTypeOf<'forge/schedule'>().toMatchTypeOf<keyof import('@deepseek-ai/dsh-session/types').SessionEventMap>()
+    expectTypeOf<'forge/schedule'>().toMatchTypeOf<
+      keyof import('@deepseek-ai/dsh-session/types').SessionEventMap
+    >()
   })
 })

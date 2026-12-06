@@ -6,7 +6,13 @@
 import type { TaskType } from '@dsh-forge/lib-api/labels'
 
 /** 模板族（五族 + generic 回退） */
-export type TemplateFamily = 'coding' | 'fix' | 'doc' | 'test' | 'eval' | 'generic'
+export type TemplateFamily =
+  | 'coding'
+  | 'fix'
+  | 'doc'
+  | 'test'
+  | 'eval'
+  | 'generic'
 
 /** 词汇表 19 值 → 族穷尽映射（Record 全键 = 编译期穷举——TASK_TYPES 增值即红） */
 export const TASK_TYPE_FAMILY: Readonly<Record<TaskType, TemplateFamily>> = {
@@ -38,12 +44,19 @@ const EXTRA_FAMILY: Readonly<Record<string, TemplateFamily>> = {
 
 /** 族路由（词汇表直查 → 防御表 → generic 回退） */
 export function templateFamilyOf(taskType: string): TemplateFamily {
-  if (taskType in TASK_TYPE_FAMILY) return TASK_TYPE_FAMILY[taskType as TaskType]
+  if (taskType in TASK_TYPE_FAMILY)
+    return TASK_TYPE_FAMILY[taskType as TaskType]
   return EXTRA_FAMILY[taskType] ?? 'generic'
 }
 
 /** 类别色族（Design System 六色——类别 chip 与抽屉族类 class 的着色键） */
-export type TypeCategoryClass = 'coding' | 'doc' | 'test' | 'eval' | 'validation' | 'generic'
+export type TypeCategoryClass =
+  | 'coding'
+  | 'doc'
+  | 'test'
+  | 'eval'
+  | 'validation'
+  | 'generic'
 
 /** 类别色族映射（类型前缀口径：coding/code-quality → 编码；validation 独立琥珀；词表外旧值与未注册 → 中性） */
 export function typeCategoryClassOf(taskType: string): TypeCategoryClass {
@@ -51,6 +64,7 @@ export function typeCategoryClassOf(taskType: string): TypeCategoryClass {
   if (taskType.startsWith('eval')) return 'eval'
   if (taskType.startsWith('test')) return 'test'
   if (taskType.startsWith('doc')) return 'doc'
-  if (taskType.startsWith('coding') || taskType.startsWith('code-quality')) return 'coding'
+  if (taskType.startsWith('coding') || taskType.startsWith('code-quality'))
+    return 'coding'
   return 'generic'
 }

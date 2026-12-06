@@ -12,7 +12,11 @@
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——limit 为正整数（作者方言无 minimum）。
 import { randomUUID } from 'node:crypto'
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { SearchHit, SearchQuery } from '../service/types.js'
 import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
@@ -52,12 +56,14 @@ const SEARCH_OUTPUT_SCHEMA = {
     hint: {
       oneOf: [{ type: 'string' }, { type: 'null' }],
       required: true,
-      description: 'single search note: orchestration facts and zero-hit action guidance — read before the hits',
+      description:
+        'single search note: orchestration facts and zero-hit action guidance — read before the hits',
     },
     hits: {
       type: 'array',
       required: true,
-      description: 'Reranked hits (score descending, at most limit rows) — every row already carries the summary.',
+      description:
+        'Reranked hits (score descending, at most limit rows) — every row already carries the summary.',
       items: {
         type: 'object',
         additionalProperties: true,
@@ -65,12 +71,14 @@ const SEARCH_OUTPUT_SCHEMA = {
           entryId: {
             type: 'integer',
             required: true,
-            description: 'index rowid (diagnostic only — not the knowledge_read key)',
+            description:
+              'index rowid (diagnostic only — not the knowledge_read key)',
           },
           frontmatterId: {
             type: 'string',
             required: true,
-            description: 'stable slug id — the unified identity key across knowledge tools (knowledge_read / knowledge_read_abstract)',
+            description:
+              'stable slug id — the unified identity key across knowledge tools (knowledge_read / knowledge_read_abstract)',
           },
           title: { type: 'string', required: true },
           summary: { type: 'string', required: true },
@@ -79,7 +87,8 @@ const SEARCH_OUTPUT_SCHEMA = {
           effectiveRank: {
             type: 'number',
             required: true,
-            description: 'admission rank: 1.0 confirmed / 0.6 unconfirmed / 0.4 conflict-isolated / 0.2 superseded-redirect',
+            description:
+              'admission rank: 1.0 confirmed / 0.6 unconfirmed / 0.4 conflict-isolated / 0.2 superseded-redirect',
           },
         },
       },
@@ -95,7 +104,10 @@ type HitRow = SearchToolValue['hits'][number]
 
 /** 方言外约束（执行点）：limit 为正整数（作者方言无 minimum） */
 function checkPositiveLimit(args: SearchToolArgs): void {
-  if (args.limit !== undefined && (!Number.isInteger(args.limit) || args.limit <= 0)) {
+  if (
+    args.limit !== undefined &&
+    (!Number.isInteger(args.limit) || args.limit <= 0)
+  ) {
     throw new Error('knowledge_search: limit must be a positive integer')
   }
 }
@@ -108,7 +120,8 @@ function renderHit(hit: HitRow): string {
 /** 查询回显行（诚实回执——回显查询词与过滤条件，零兜底：不注入建议） */
 function searchEcho(args: SearchToolArgs): string {
   const parts: string[] = []
-  if (args.domain_prefix !== undefined) parts.push(`domain_prefix="${args.domain_prefix}"`)
+  if (args.domain_prefix !== undefined)
+    parts.push(`domain_prefix="${args.domain_prefix}"`)
   if (args.text !== undefined) parts.push(`text="${args.text}"`)
   if (args.limit !== undefined) parts.push(`limit=${String(args.limit)}`)
   if (args.retry !== undefined) parts.push(`retry=${String(args.retry)}`)
@@ -159,7 +172,10 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
         return renderOutcome(args, value)
       },
     },
-    async execute(args: SearchToolArgs, exec: ToolExecFace): Promise<SearchToolValue> {
+    async execute(
+      args: SearchToolArgs,
+      exec: ToolExecFace,
+    ): Promise<SearchToolValue> {
       checkPositiveLimit(args)
       // 会话归因派生（roundtable2 B2——sessionContextOf 唯一派生点，每调用期现派生零缓存；
       // fail-soft 双 NULL + warn diag）
@@ -178,15 +194,25 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
         limit,
         ...(args.text !== undefined ? { text: args.text } : {}),
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
-        ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
+        ...(session.triggerText !== undefined
+          ? { triggerText: session.triggerText }
+          : {}),
       }
       const isRetry = args.retry === true
       const parts: string[] = []
 
-      const first = await searchAttempt(deps.knowledge.search.bind(deps.knowledge), base, args.domain_prefix)
+      const first = await searchAttempt(
+        deps.knowledge.search.bind(deps.knowledge),
+        base,
+        args.domain_prefix,
+      )
       let merged = unionRerank(first, limit)
       if (merged.length === 0 && args.domain_prefix !== undefined) {
-        const second = await searchAttempt(deps.knowledge.search.bind(deps.knowledge), base, undefined)
+        const second = await searchAttempt(
+          deps.knowledge.search.bind(deps.knowledge),
+          base,
+          undefined,
+        )
         const retried = unionRerank(second, limit)
         if (retried.length > 0) {
           parts.push(
@@ -194,7 +220,9 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
           )
           merged = retried
         } else {
-          parts.push(`domain "${args.domain_prefix}" was dropped after zero hits; the retry across all domains found nothing.`)
+          parts.push(
+            `domain "${args.domain_prefix}" was dropped after zero hits; the retry across all domains found nothing.`,
+          )
         }
       }
       if (merged.length === 0) parts.push(zeroHitHint(isRetry))
@@ -209,7 +237,10 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
 }
 
 /** 检索结果 → 模型可见文本（hint 行在前；零命中且无 hint = 诚实空回执，零兜底） */
-function renderOutcome(args: SearchToolArgs, value: SearchToolValue): { type: 'text'; text: string }[] {
+function renderOutcome(
+  args: SearchToolArgs,
+  value: SearchToolValue,
+): { type: 'text'; text: string }[] {
   const { hint, hits } = value
   const lines = hint !== null ? [`hint: ${hint}`] : []
   if (hits.length === 0) {

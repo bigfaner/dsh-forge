@@ -17,11 +17,25 @@
 // 的枚举/参数/校验全部由带参条目派生（§2.3）。
 import { FORGE_DIR_SEGMENT } from '@dsh-forge/lib-api/forge-dir-segments'
 import { join } from 'node:path'
-import type { ForgeDirDeclaration, ForgeDirEntry, ForgeDirSources } from '@dsh-forge/lib-path'
-import { dirKeyEntryShapeError, FORGE_BASE_DIR_ENTRIES, FORGE_DIR_KEYS, isValidDirParam, resolveForgeDirs } from '@dsh-forge/lib-path'
+import type {
+  ForgeDirDeclaration,
+  ForgeDirEntry,
+  ForgeDirSources,
+} from '@dsh-forge/lib-path'
+import {
+  dirKeyEntryShapeError,
+  FORGE_BASE_DIR_ENTRIES,
+  FORGE_DIR_KEYS,
+  isValidDirParam,
+  resolveForgeDirs,
+} from '@dsh-forge/lib-path'
 import { PROJECT_DIRS_DECLARATION } from './project-entries.js'
 
-export { forgeDirOfWorkspace, docsRootOfForgeDir, workspaceDocsRoot } from '@dsh-forge/lib-path'
+export {
+  forgeDirOfWorkspace,
+  docsRootOfForgeDir,
+  workspaceDocsRoot,
+} from '@dsh-forge/lib-path'
 
 /** 基座键清单再导出（测试/界面派生单源——lib/path FORGE_DIR_KEYS） */
 export { FORGE_DIR_KEYS }
@@ -53,7 +67,11 @@ export interface ReflectDeclarePullFace {
  * 拉取缝诊断发射面（注入闭包——本模块纯函数零依赖，不 import faces；形状兼容 ForgeDiagBase
  * 子集，装配点以 emit 桥接接线）。降级不静默：缺席 = 零发射，业务行为不变。
  */
-export type DirKeysPullDiagFace = (payload: { readonly level: 'warn'; readonly event: string; readonly message: string }) => void
+export type DirKeysPullDiagFace = (payload: {
+  readonly level: 'warn'
+  readonly event: string
+  readonly message: string
+}) => void
 
 /** 条目形状校验单源 = lib/path dirKeyEntryShapeError（两条拉取缝共用——再导出供域内测试/工具引用） */
 export { dirKeyEntryShapeError }
@@ -74,7 +92,12 @@ export function collectDeclaredDirKeys(
   const props = reflect?.props
   if (props === undefined) {
     if (reflect !== undefined) {
-      onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: '声明拉取缝降级：reflect 在场但 props 名表缺席，第三方 dirKeys.* 声明不可枚举' })
+      onDiag?.({
+        level: 'warn',
+        event: 'forge-dirs-declare',
+        message:
+          '声明拉取缝降级：reflect 在场但 props 名表缺席，第三方 dirKeys.* 声明不可枚举',
+      })
     }
     return collected
   }
@@ -86,25 +109,47 @@ export function collectDeclaredDirKeys(
     try {
       value = reflect?.get(name)
     } catch (error) {
-      onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: `声明拉取缝降级：约定名 ${name} 取值抛（${error instanceof Error ? error.message : String(error)}），该名零贡献` })
+      onDiag?.({
+        level: 'warn',
+        event: 'forge-dirs-declare',
+        message: `声明拉取缝降级：约定名 ${name} 取值抛（${error instanceof Error ? error.message : String(error)}），该名零贡献`,
+      })
       continue
     }
     if (value === null || typeof value !== 'object') {
-      onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: `声明拉取缝降级：约定名 ${name} 取值非对象（条目集形态 = Record<目录键, ForgeDirEntry>），该名零贡献` })
+      onDiag?.({
+        level: 'warn',
+        event: 'forge-dirs-declare',
+        message: `声明拉取缝降级：约定名 ${name} 取值非对象（条目集形态 = Record<目录键, ForgeDirEntry>），该名零贡献`,
+      })
       continue
     }
-    const entries: Record<string, ForgeDirEntry<readonly never[], readonly never[]>> = {}
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const entries: Record<
+      string,
+      ForgeDirEntry<readonly never[], readonly never[]>
+    > = {}
+    for (const [key, entry] of Object.entries(
+      value as Record<string, unknown>,
+    )) {
       const shapeError = dirKeyEntryShapeError(key, entry)
       if (shapeError !== undefined) {
-        onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: `声明拉取缝降级：约定名 ${name} 条目 malformed 跳过（${shapeError}）` })
+        onDiag?.({
+          level: 'warn',
+          event: 'forge-dirs-declare',
+          message: `声明拉取缝降级：约定名 ${name} 条目 malformed 跳过（${shapeError}）`,
+        })
         continue
       }
       entries[key] = entry as ForgeDirEntry<readonly never[], readonly never[]>
     }
-    if (Object.keys(entries).length > 0) collected.push({ source: name, entries })
+    if (Object.keys(entries).length > 0)
+      collected.push({ source: name, entries })
     else {
-      onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: `声明拉取缝零产出：约定名 ${name} 无一条可用条目（取值非对象/malformed/保留名）` })
+      onDiag?.({
+        level: 'warn',
+        event: 'forge-dirs-declare',
+        message: `声明拉取缝零产出：约定名 ${name} 无一条可用条目（取值非对象/malformed/保留名）`,
+      })
     }
   }
   return collected
@@ -112,14 +157,19 @@ export function collectDeclaredDirKeys(
 
 /** 合并声明视图（基座 + project 条目 + 拉取声明追加——逐查询现算，不落注册表；project 即
  *  汇总工具所在插件，自身条目直接并入，不走 dirKeys.* 反射拉取） */
-export function mergeDeclarations(pulled: readonly ForgeDirDeclaration[]): readonly ForgeDirDeclaration[] {
+export function mergeDeclarations(
+  pulled: readonly ForgeDirDeclaration[],
+): readonly ForgeDirDeclaration[] {
   return [FORGE_DIRS_BASE_DECLARATION, PROJECT_DIRS_DECLARATION, ...pulled]
 }
 
 /** 已声明键清单（声明序——基座键、project 键在前、第三方按拉取序追加） */
-export function declaredDirKeys(declarations: readonly ForgeDirDeclaration[]): readonly string[] {
+export function declaredDirKeys(
+  declarations: readonly ForgeDirDeclaration[],
+): readonly string[] {
   const keys: string[] = []
-  for (const declaration of declarations) keys.push(...Object.keys(declaration.entries))
+  for (const declaration of declarations)
+    keys.push(...Object.keys(declaration.entries))
   return keys
 }
 
@@ -130,7 +180,8 @@ export function declaredEntryOf(
 ): ForgeDirEntry<readonly never[], readonly never[]> | undefined {
   for (const declaration of declarations) {
     const entry = (declaration.entries as Record<string, unknown>)[key]
-    if (entry !== undefined) return entry as ForgeDirEntry<readonly never[], readonly never[]>
+    if (entry !== undefined)
+      return entry as ForgeDirEntry<readonly never[], readonly never[]>
   }
   return undefined
 }
@@ -163,13 +214,21 @@ export function workspacePartitionsOf(
   declarations: readonly ForgeDirDeclaration[],
   onDiag?: DirKeysPullDiagFace,
 ): readonly string[] {
-  const sources: ForgeDirSources = { dshHome: '', projectRoot: '', workspaceRoot }
+  const sources: ForgeDirSources = {
+    dshHome: '',
+    projectRoot: '',
+    workspaceRoot,
+  }
   let resolved: Record<string, string>
   try {
     resolved = resolveForgeDirs(declarations, sources)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    onDiag?.({ level: 'warn', event: 'forge-dirs-declare', message: `目录键解析降级（${message}）——回退内置声明集（基座 + project）派生分区` })
+    onDiag?.({
+      level: 'warn',
+      event: 'forge-dirs-declare',
+      message: `目录键解析降级（${message}）——回退内置声明集（基座 + project）派生分区`,
+    })
     resolved = resolveForgeDirs(mergeDeclarations([]), sources)
   }
   const prefix = toPosix(join(workspaceRoot, FORGE_DIR_SEGMENT)) + '/'

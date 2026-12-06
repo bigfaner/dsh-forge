@@ -51,7 +51,9 @@ describe('OverviewHead（M3.1 D20 同位翻转钮）', () => {
 
   it('头无会话统计（T1-head 裁决 2026-11-23）：状态摘要行退役——dswf-ov-summary 零残留', () => {
     for (const open of [false, true]) {
-      const markup = renderToStaticMarkup(<OverviewHead {...base} open={open} />)
+      const markup = renderToStaticMarkup(
+        <OverviewHead {...base} open={open} />,
+      )
       expect(markup).not.toContain('dswf-ov-summary')
       expect(markup).not.toContain('会话')
       expect(markup).not.toContain('完成')
@@ -59,36 +61,52 @@ describe('OverviewHead（M3.1 D20 同位翻转钮）', () => {
   })
 
   it('折叠/展开共享行集（受控组件——open 只翻转 chevron 旋转标记与钮文案，行子树恒在场）', () => {
-    const collapsed = renderToStaticMarkup(<OverviewHead {...base} open={false} />)
-    const expanded = renderToStaticMarkup(<OverviewHead {...base} open={true} />)
+    const collapsed = renderToStaticMarkup(
+      <OverviewHead {...base} open={false} />,
+    )
+    const expanded = renderToStaticMarkup(
+      <OverviewHead {...base} open={true} />,
+    )
     expect(collapsed).toContain('展开位置详情')
     expect(expanded).toContain('收起位置详情')
     // 项目名恒在场（折叠行 = 常驻子树——同位钮所在行不重建）；名称行内序列恒定：name → toggle
     for (const markup of [collapsed, expanded]) {
       expect(markup).toContain('dswf-ov-head-line')
       expect(markup).toContain('demo')
-      expect(markup.indexOf('dswf-ov-name')).toBeLessThan(markup.indexOf('data-dswf-ov-head-toggle'))
+      expect(markup.indexOf('dswf-ov-name')).toBeLessThan(
+        markup.indexOf('data-dswf-ov-head-toggle'),
+      )
     }
   })
 
   it('钮右对齐（apps/web ov-head 同形——名称行内项目名左、钮右）：toggle 携 is-tail 右对齐锚类', () => {
     for (const open of [false, true]) {
-      const markup = renderToStaticMarkup(<OverviewHead {...base} open={open} />)
+      const markup = renderToStaticMarkup(
+        <OverviewHead {...base} open={open} />,
+      )
       expect(markup).toContain('dswf-ov-head-toggle is-tail')
     }
   })
 
   it('目录行块 = 名称行正下方左对齐（用户红注 2026-11-24——DOM 序：名称行在前、信息块随后；信息块零右贴锚 is-tail）', () => {
     const markup = renderToStaticMarkup(<OverviewHead {...base} open={true} />)
-    expect(markup.indexOf('dswf-ov-head-line')).toBeLessThan(markup.indexOf('dswf-ov-info'))
-    expect(markup.indexOf('dswf-ov-name')).toBeLessThan(markup.indexOf('dswf-ov-info'))
+    expect(markup.indexOf('dswf-ov-head-line')).toBeLessThan(
+      markup.indexOf('dswf-ov-info'),
+    )
+    expect(markup.indexOf('dswf-ov-name')).toBeLessThan(
+      markup.indexOf('dswf-ov-info'),
+    )
     const infoChunk = markup.slice(markup.indexOf('dswf-ov-info'))
     expect(infoChunk).not.toContain('is-tail') // is-tail 右贴锚只归名称行 toggle（1.3 不回归）
   })
 
   it('行内 ghost ▾/▴ 字符形态退役（否定断言——M3.1 D20 裁决）', () => {
-    const collapsed = renderToStaticMarkup(<OverviewHead {...base} open={false} />)
-    const expanded = renderToStaticMarkup(<OverviewHead {...base} open={true} />)
+    const collapsed = renderToStaticMarkup(
+      <OverviewHead {...base} open={false} />,
+    )
+    const expanded = renderToStaticMarkup(
+      <OverviewHead {...base} open={true} />,
+    )
     for (const markup of [collapsed, expanded]) {
       expect(markup).not.toContain('▾')
       expect(markup).not.toContain('▴')

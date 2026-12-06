@@ -7,7 +7,12 @@
 // 归 core，见 small-domains list-utils sortByActiveThenCreated）。
 // 切换语义（AC3）：子 tab 切换 = 清空搜索 + 清空 chips + 收起全部展开态
 // （ov-head 展开态跨子 tab 保持——路径详情与内容区正交）。
-import { BUG_STATUSES, TASK_STATUSES, type BugStatus, type TaskStatus } from '@dsh-forge/lib-api/labels'
+import {
+  BUG_STATUSES,
+  TASK_STATUSES,
+  type BugStatus,
+  type TaskStatus,
+} from '@dsh-forge/lib-api/labels'
 import { type BugCard } from '@dsh-forge/lib-api/dto/bugs'
 
 /** 三子 tab（对齐 apps/web：spec | 任务 | Bug 有序三枚；feature 子 tab 已退役，
@@ -59,7 +64,10 @@ export function initialOverviewFilter(): OverviewFilterState {
 }
 
 /** 子 tab 切换（AC3）：清空搜索 + 清空 chips 三族 + 收起全部展开态；同值原样返回（零重渲） */
-export function switchSubtab(state: OverviewFilterState, subtab: OverviewSubtab): OverviewFilterState {
+export function switchSubtab(
+  state: OverviewFilterState,
+  subtab: OverviewSubtab,
+): OverviewFilterState {
   if (state.subtab === subtab) return state
   return {
     ...state,
@@ -95,7 +103,10 @@ export function isChipDisabled(count: number): boolean {
 }
 
 /** chips toggle（纯集合翻转；0 计数禁用归组件按钮层——模型不携带计数） */
-export function toggleStatusFilter(state: OverviewFilterState, status: TaskStatus): OverviewFilterState {
+export function toggleStatusFilter(
+  state: OverviewFilterState,
+  status: TaskStatus,
+): OverviewFilterState {
   const next = new Set(state.activeStatuses)
   if (next.has(status)) next.delete(status)
   else next.add(status)
@@ -103,12 +114,16 @@ export function toggleStatusFilter(state: OverviewFilterState, status: TaskStatu
 }
 
 /** chips 全清（st-clear 交互） */
-export function clearStatusFilter(state: OverviewFilterState): OverviewFilterState {
+export function clearStatusFilter(
+  state: OverviewFilterState,
+): OverviewFilterState {
   return { ...state, activeStatuses: new Set() }
 }
 
 /** chips → 服务端 statusFilter 参（白名单序 = contracts TASK_STATUSES 行序；空集 = 全部） */
-export function statusFilterParam(active: ReadonlySet<TaskStatus>): TaskStatus[] {
+export function statusFilterParam(
+  active: ReadonlySet<TaskStatus>,
+): TaskStatus[] {
   return TASK_STATUSES.filter((status) => active.has(status))
 }
 
@@ -118,7 +133,10 @@ export function hasActiveStatusFilter(active: ReadonlySet<unknown>): boolean {
 }
 
 /** Bug 四态 chips toggle（纯集合翻转——白名单参服务端过滤，fix-bug） */
-export function toggleBugStatusFilter(state: OverviewFilterState, status: BugStatus): OverviewFilterState {
+export function toggleBugStatusFilter(
+  state: OverviewFilterState,
+  status: BugStatus,
+): OverviewFilterState {
   const next = new Set(state.activeBugStatuses)
   if (next.has(status)) next.delete(status)
   else next.add(status)
@@ -126,18 +144,29 @@ export function toggleBugStatusFilter(state: OverviewFilterState, status: BugSta
 }
 
 /** Bug 四态 chips 全清 */
-export function clearBugStatusFilter(state: OverviewFilterState): OverviewFilterState {
+export function clearBugStatusFilter(
+  state: OverviewFilterState,
+): OverviewFilterState {
   return { ...state, activeBugStatuses: new Set() }
 }
 
 /** Bug chips → 服务端 status 参（白名单序 = contracts BUG_STATUSES 行序；空集 = 空参 = 全部） */
-export function bugStatusFilterParam(active: ReadonlySet<BugStatus>): BugStatus[] {
+export function bugStatusFilterParam(
+  active: ReadonlySet<BugStatus>,
+): BugStatus[] {
   return BUG_STATUSES.filter((status) => active.has(status))
 }
 
 /** Bug 四态计数（无参全量行投影——chips 计数单源；行集来自头路/列路无参调用） */
-export function bugStatusCounts(bugs: readonly BugCard[]): Record<BugStatus, number> {
-  const counts: Record<BugStatus, number> = { open: 0, fixed: 0, unresolved: 0, closed: 0 }
+export function bugStatusCounts(
+  bugs: readonly BugCard[],
+): Record<BugStatus, number> {
+  const counts: Record<BugStatus, number> = {
+    open: 0,
+    fixed: 0,
+    unresolved: 0,
+    closed: 0,
+  }
   for (const bug of bugs) counts[bug.bugStatus] += 1
   return counts
 }
@@ -148,7 +177,10 @@ export function bugStatusCounts(bugs: readonly BugCard[]): Record<BugStatus, num
 // 归右栏官方拖柄（用户调宽），本模型零宽度态。
 
 /** 父行展开键（多开并存——行键由消费面自行拼装） */
-export function toggleOpenRow(state: OverviewFilterState, key: string): OverviewFilterState {
+export function toggleOpenRow(
+  state: OverviewFilterState,
+  key: string,
+): OverviewFilterState {
   const next = new Set(state.openRows)
   if (next.has(key)) next.delete(key)
   else next.add(key)
@@ -170,15 +202,48 @@ export function toggleHead(state: OverviewFilterState): OverviewFilterState {
 // 图片/PDF/Office，无专属渲染器落纯文本兜底）；格式 tag 仅呈现。
 
 /** spec 目录文件格式（纯呈现值域——查看通道不依赖它） */
-export type SpecFileFormat = 'markdown' | 'html' | 'text' | 'image' | 'pdf' | 'other'
+export type SpecFileFormat =
+  | 'markdown'
+  | 'html'
+  | 'text'
+  | 'image'
+  | 'pdf'
+  | 'other'
 
 /** 文本格式扩展名白名单（小写、无点；白名单外含扩展名 = other） */
 const SPEC_TEXT_EXTS = new Set([
-  'txt', 'json', 'yaml', 'yml', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'sh', 'py', 'toml', 'xml', 'csv', 'log', 'ini', 'conf',
+  'txt',
+  'json',
+  'yaml',
+  'yml',
+  'css',
+  'js',
+  'mjs',
+  'cjs',
+  'ts',
+  'tsx',
+  'jsx',
+  'sh',
+  'py',
+  'toml',
+  'xml',
+  'csv',
+  'log',
+  'ini',
+  'conf',
 ])
 
 /** 图片扩展名（官方 documentpreview 内置图片渲染器 IMAGE_EXTENSIONS 同集） */
-const SPEC_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg'])
+const SPEC_IMAGE_EXTS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'ico',
+  'svg',
+])
 
 /** 扩展名 → 格式（纯投影；无扩展名/白名单外 = other） */
 export function specFileFormatOf(name: string): SpecFileFormat {
@@ -194,14 +259,15 @@ export function specFileFormatOf(name: string): SpecFileFormat {
 }
 
 /** 格式中文名（格式 tag 显示单源） */
-export const SPEC_FILE_FORMAT_LABELS: Readonly<Record<SpecFileFormat, string>> = {
-  markdown: 'Markdown',
-  html: 'HTML',
-  text: '文本',
-  image: '图片',
-  pdf: 'PDF',
-  other: '文件',
-}
+export const SPEC_FILE_FORMAT_LABELS: Readonly<Record<SpecFileFormat, string>> =
+  {
+    markdown: 'Markdown',
+    html: 'HTML',
+    text: '文本',
+    image: '图片',
+    pdf: 'PDF',
+    other: '文件',
+  }
 
 /** doc.relPath → 所在目录 rel（posix 归一；无目录段 = ''） */
 export function specDocDirOf(relPath: string): string {

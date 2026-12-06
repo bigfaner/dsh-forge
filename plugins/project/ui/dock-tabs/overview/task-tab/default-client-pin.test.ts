@@ -25,18 +25,39 @@ const src = (f: string): string => readFileSync(join(DIR, f), 'utf8')
 /** import 来源断言（2.19）：createForgeRpcClient 必须来自 ui/rpc.js（Typert 切片），
  *  禁来自 dock-tabs/rpc-channels.js（通道式同名导出——import 行或注释不再能满足断言）。 */
 const assertTypertRpcImport = (s: string, label: string): void => {
-  const imports = [...s.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)]
-  const fromTypertRpc = imports.find((m) => /(^|[\s,])createForgeRpcClient[\s,]/.test(` ${m[1]} `) && m[2].endsWith('rpc.js'))
-  expect(fromTypertRpc?.[2], `${label} createForgeRpcClient 须 import 自 ui/rpc.js（Typert 切片）`).toMatch(/(?:^|\/)rpc\.js$/)
-  const fromChannels = imports.find((m) => /(^|[\s,])createForgeRpcClient[\s,]/.test(` ${m[1]} `) && m[2].endsWith('rpc-channels.js'))
-  expect(fromChannels, `${label} 不得 import 通道式 rpc-channels.js 同名导出`).toBeUndefined()
+  const imports = [
+    ...s.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g),
+  ]
+  const fromTypertRpc = imports.find(
+    (m) =>
+      /(^|[\s,])createForgeRpcClient[\s,]/.test(` ${m[1]} `) &&
+      m[2].endsWith('rpc.js'),
+  )
+  expect(
+    fromTypertRpc?.[2],
+    `${label} createForgeRpcClient 须 import 自 ui/rpc.js（Typert 切片）`,
+  ).toMatch(/(?:^|\/)rpc\.js$/)
+  const fromChannels = imports.find(
+    (m) =>
+      /(^|[\s,])createForgeRpcClient[\s,]/.test(` ${m[1]} `) &&
+      m[2].endsWith('rpc-channels.js'),
+  )
+  expect(
+    fromChannels,
+    `${label} 不得 import 通道式 rpc-channels.js 同名导出`,
+  ).toBeUndefined()
 }
 
 describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——零替身注入面）', () => {
   it('task-tab-data.ts：useTasksTabLoad / useTaskContainerCards 缺省 = overviewRpcClientFactory（Typert 可达）', () => {
     const s = src('task-tab-data.ts')
-    const defaults = [...s.matchAll(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/g)].map((m) => m[1])
-    expect(defaults.length, '两个装载 hook 的缺省参数均应显式声明').toBeGreaterThanOrEqual(2)
+    const defaults = [
+      ...s.matchAll(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/g),
+    ].map((m) => m[1])
+    expect(
+      defaults.length,
+      '两个装载 hook 的缺省参数均应显式声明',
+    ).toBeGreaterThanOrEqual(2)
     for (const d of defaults) expect(d).toBe('overviewRpcClientFactory')
     expect(s).not.toMatch(/\bpreloadRpcClientFactory\b/)
   })
@@ -56,7 +77,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
     // 头路/任务路 = Typert 单通路：仅 BUGS_CHANNELS.list 一条例外走 preload，且带 Typert 回落
     const preloadUses = [...s.matchAll(/preloadOf\(\)/g)].length
     expect(preloadUses, 'preload 仅 bugs.list 一处消费且带回落').toBe(1)
-    expect(s).toMatch(/if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/)
+    expect(s).toMatch(
+      /if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/,
+    )
   })
 
   // ── 2.14 侧栏/树/抽屉组扩面（用户裁决 2026-11-25：preload 通道消费点全量换官方宿主可达
@@ -65,39 +88,63 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
   describe('侧栏/树/抽屉组缺省 client 工厂扩面（生产默认值——零替身注入面）', () => {
     const typertPin = (rel: string, label: string): string => {
       const s = src(rel)
-      expect(s, `${label} 零 preload 工厂引用`).not.toMatch(/\bpreloadRpcClientFactory\b/)
+      expect(s, `${label} 零 preload 工厂引用`).not.toMatch(
+        /\bpreloadRpcClientFactory\b/,
+      )
       if (/\bcreateForgeRpcClient\b/.test(s)) assertTypertRpcImport(s, label)
       return s
     }
 
     it('anchored-projects.tsx：useWorkspaceProjectMap 缺省 = createForgeRpcClient（ui/rpc Typert 切片）', () => {
       const s = typertPin('../../../anchored-projects.tsx', 'anchored-projects')
-      const m = s.match(/makeClient:\s*WorktreeResolveClientFactory\s*=\s*(\w+)/)
-      expect(m?.[1], 'worktree.resolve 消费点缺省 = Typert 切片工厂').toBe('createForgeRpcClient')
+      const m = s.match(
+        /makeClient:\s*WorktreeResolveClientFactory\s*=\s*(\w+)/,
+      )
+      expect(m?.[1], 'worktree.resolve 消费点缺省 = Typert 切片工厂').toBe(
+        'createForgeRpcClient',
+      )
     })
 
     it('drawer/index.tsx：useTaskDetail 缺省 = overviewRpcClientFactory（tasks.detail/graph Typert）', () => {
       const s = typertPin('../drawer/index.tsx', 'task drawer')
       const m = s.match(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/)
-      expect(m?.[1], 'tasks.detail 消费点缺省 = 概览 Typert 工厂').toBe('overviewRpcClientFactory')
+      expect(m?.[1], 'tasks.detail 消费点缺省 = 概览 Typert 工厂').toBe(
+        'overviewRpcClientFactory',
+      )
     })
 
     it('drawer/transition-dialog.tsx：TransitionDialog 缺省 = overviewRpcClientFactory（tasks.transition Typert）', () => {
-      const s = typertPin('../drawer/transition-dialog.tsx', 'transition dialog')
+      const s = typertPin(
+        '../drawer/transition-dialog.tsx',
+        'transition dialog',
+      )
       const m = s.match(/makeClient\s*=\s*(\w+),\s*\}:\s*TransitionDialogProps/)
-      expect(m?.[1], 'tasks.transition 消费点缺省 = 概览 Typert 工厂').toBe('overviewRpcClientFactory')
+      expect(m?.[1], 'tasks.transition 消费点缺省 = 概览 Typert 工厂').toBe(
+        'overviewRpcClientFactory',
+      )
     })
 
     it('project-tree/use-project-tree.ts：useProjectWorktreeTree 缺省 = createForgeRpcClient（worktree.list+projects.list Typert）', () => {
-      const s = typertPin('../../../project-tree/use-project-tree.ts', 'project tree')
+      const s = typertPin(
+        '../../../project-tree/use-project-tree.ts',
+        'project tree',
+      )
       const m = s.match(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/)
-      expect(m?.[1], 'projects.list+worktree.list 消费点缺省 = Typert 切片工厂').toBe('createForgeRpcClient')
+      expect(
+        m?.[1],
+        'projects.list+worktree.list 消费点缺省 = Typert 切片工厂',
+      ).toBe('createForgeRpcClient')
     })
 
     it('workspaces-snapshot/use-forge-projects.ts：useForgeProjects 缺省 = createForgeRpcClient（projects.list Typert）', () => {
-      const s = typertPin('../../../workspaces-snapshot/use-forge-projects.ts', 'sidebar projects')
+      const s = typertPin(
+        '../../../workspaces-snapshot/use-forge-projects.ts',
+        'sidebar projects',
+      )
       const m = s.match(/makeClient:\s*RpcClientFactory\s*=\s*(\w+)/)
-      expect(m?.[1], 'projects.list 消费点缺省 = Typert 切片工厂').toBe('createForgeRpcClient')
+      expect(m?.[1], 'projects.list 消费点缺省 = Typert 切片工厂').toBe(
+        'createForgeRpcClient',
+      )
     })
   })
 
@@ -116,7 +163,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
     it('本组 5 文件零 preloadRpcClientFactory 字面量，createForgeRpcClient import 自 ui/rpc.js（Typert 切片）', () => {
       for (const rel of files) {
         const s = src(rel)
-        expect(s, `${rel} 零 preload 工厂引用`).not.toMatch(/\bpreloadRpcClientFactory\b/)
+        expect(s, `${rel} 零 preload 工厂引用`).not.toMatch(
+          /\bpreloadRpcClientFactory\b/,
+        )
         assertTypertRpcImport(s, rel)
       }
     })
@@ -136,7 +185,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
     it('本组 4 文件零 preloadRpcClientFactory 字面量，createForgeRpcClient import 自 ui/rpc.js（Typert 切片）', () => {
       for (const rel of files) {
         const s = src(rel)
-        expect(s, `${rel} 零 preload 工厂引用`).not.toMatch(/\bpreloadRpcClientFactory\b/)
+        expect(s, `${rel} 零 preload 工厂引用`).not.toMatch(
+          /\bpreloadRpcClientFactory\b/,
+        )
         assertTypertRpcImport(s, rel)
       }
     })
@@ -144,7 +195,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
     it('picker.tsx：features.list 死通道零残留（feature 域已随 G2 退役——2.16 遗留处置钉）', () => {
       const s = src('../../../worktree-picker/picker.tsx')
       expect(s, 'features.list 消费零残留').not.toMatch(/\bfeatures\.list\b/)
-      expect(s, 'slug 候选拉取死分支已拔除').not.toContain('collectSlugCandidates')
+      expect(s, 'slug 候选拉取死分支已拔除').not.toContain(
+        'collectSlugCandidates',
+      )
     })
 
     it('overview-data.ts：features.list 死通道零残留（bug 05c726ae 死族核销——头路零 features 增强）', () => {
@@ -160,12 +213,22 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
           .split('\n')
           .filter((l) => {
             const t = l.trim()
-            return !(t.startsWith('//') || t.startsWith('/*') || t.startsWith('*'))
+            return !(
+              t.startsWith('//') ||
+              t.startsWith('/*') ||
+              t.startsWith('*')
+            )
           })
           .join('\n')
-      for (const rel of ['../../../rpc.ts', '../../rpc-channels.ts', '../../typert-transport.ts']) {
+      for (const rel of [
+        '../../../rpc.ts',
+        '../../rpc-channels.ts',
+        '../../typert-transport.ts',
+      ]) {
         const s = codeOf(src(rel))
-        expect(s, `${rel} forgeFeatures 零残留`).not.toMatch(/\bforgeFeatures\b/)
+        expect(s, `${rel} forgeFeatures 零残留`).not.toMatch(
+          /\bforgeFeatures\b/,
+        )
         expect(s, `${rel} ForgeFeatures 零残留`).not.toMatch(/\bForgeFeatures/)
       }
     })
@@ -203,7 +266,11 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
         .split('\n')
         .filter((l) => {
           const t = l.trim()
-          return !(t.startsWith('//') || t.startsWith('/*') || t.startsWith('*'))
+          return !(
+            t.startsWith('//') ||
+            t.startsWith('/*') ||
+            t.startsWith('*')
+          )
         })
         .join('\n')
 
@@ -220,7 +287,8 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
             const allow = LEGIT[rel]
             if (allow === undefined) {
               for (const [word, re] of Object.entries(FORBIDDEN)) {
-                if (re.test(code)) hits.push(`${rel}: ${word}（非白名单文件命中禁用词）`)
+                if (re.test(code))
+                  hits.push(`${rel}: ${word}（非白名单文件命中禁用词）`)
               }
             } else {
               for (const [word, re] of Object.entries(FORBIDDEN)) {
@@ -235,23 +303,37 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
         }
       }
       walk(UI_ROOT)
-      expect(hits, `preload 路径残留（定义豁免 = ${[...DEFINITION_FILES].join(', ')}；合法保留 = ${Object.keys(LEGIT).join(', ')}）`).toEqual([])
+      expect(
+        hits,
+        `preload 路径残留（定义豁免 = ${[...DEFINITION_FILES].join(', ')}；合法保留 = ${Object.keys(LEGIT).join(', ')}）`,
+      ).toEqual([])
     })
 
     it('overview-client.ts：preloadTransport 恰 1 处消费（import+调用）且带 Typert 回落', () => {
       const s = src('../overview-client.ts')
       const n = [...s.matchAll(/\bpreloadTransport\b/g)].length
       expect(n, 'bugs 回落恰 1 处消费（词面 2：import + 调用）').toBe(2)
-      expect(s).toMatch(/if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/)
+      expect(s).toMatch(
+        /if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/,
+      )
     })
 
     it('收口后 3 消费点零 preload 字面量且缺省 = Typert 工厂（bug-dialog/detail-section/BugPreview）', () => {
       const s = src('../bug-tab/bug-dialog.tsx')
-      expect(s, 'bug-dialog 零 preload 工厂引用').not.toMatch(/\bpreloadRpcClientFactory\b/)
-      expect(s, 'bug-dialog 缺省 = 概览 Typert 工厂').toContain('overviewRpcClientFactory')
-      for (const rel of ['../../../detail-section/index.tsx', '../../../bug-refs/BugPreview.tsx']) {
+      expect(s, 'bug-dialog 零 preload 工厂引用').not.toMatch(
+        /\bpreloadRpcClientFactory\b/,
+      )
+      expect(s, 'bug-dialog 缺省 = 概览 Typert 工厂').toContain(
+        'overviewRpcClientFactory',
+      )
+      for (const rel of [
+        '../../../detail-section/index.tsx',
+        '../../../bug-refs/BugPreview.tsx',
+      ]) {
         const s2 = src(rel)
-        expect(s2, `${rel} 零 preload 工厂引用`).not.toMatch(/\bpreloadRpcClientFactory\b/)
+        expect(s2, `${rel} 零 preload 工厂引用`).not.toMatch(
+          /\bpreloadRpcClientFactory\b/,
+        )
         assertTypertRpcImport(s2, rel)
       }
     })
@@ -270,8 +352,12 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
 
     it('dock-tabs/rpc-channels.ts：typertTasksChangedSubscribe 在场且经 forgeTasks namespace follow 方法解析', () => {
       const s = src('../../rpc-channels.ts')
-      expect(s, 'Typert follow 底层订阅须定义').toMatch(/export function typertTasksChangedSubscribe\(projectId: string\)/)
-      expect(s, 'face 解析须走 forgeTasks namespace follow').toMatch(/namespaceFaceOf\(face, 'forgeTasks'\)/)
+      expect(s, 'Typert follow 底层订阅须定义').toMatch(
+        /export function typertTasksChangedSubscribe\(projectId: string\)/,
+      )
+      expect(s, 'face 解析须走 forgeTasks namespace follow').toMatch(
+        /namespaceFaceOf\(face, 'forgeTasks'\)/,
+      )
     })
   })
 })

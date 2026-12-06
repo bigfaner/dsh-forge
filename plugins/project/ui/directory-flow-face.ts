@@ -19,7 +19,10 @@ import {
   DirectoryFlowSeam,
   type NativeChannelsSource,
 } from './directory-flow/DirectoryFlowSeam.js'
-import type { AttachDeps, WorkspaceSourceLike } from './directory-flow/attach.js'
+import type {
+  AttachDeps,
+  WorkspaceSourceLike,
+} from './directory-flow/attach.js'
 
 /** 洞名：官方 sidebar 工作区浏览区 directoryFlow single 缝（官方 SlotMap 单源字面量） */
 export const DIRECTORY_FLOW_SLOT = 'sidebar.workspaces.directoryFlow'
@@ -53,11 +56,15 @@ export function registerDirectoryFlowFace(
 ): DirectoryFlowFaceDiagnostics {
   const registered: string[] = []
   if (typeof slots.inject !== 'function') {
-    throw new Error('ctx.slots.inject absent——directoryFlow 缝不注册（官方 picker 保持）')
+    throw new Error(
+      'ctx.slots.inject absent——directoryFlow 缝不注册（官方 picker 保持）',
+    )
   }
   slots.inject(DIRECTORY_FLOW_SLOT, () => {
     // 声明缝 cb（官方 ui-workspace children 声明落地时点）：现查不缓存（AGENTS 1.6）。
-    const workspaces = ctx.get('workspaces') as { list?: WorkspaceSourceLike } | undefined
+    const workspaces = ctx.get('workspaces') as
+      | { list?: WorkspaceSourceLike }
+      | undefined
     const locale = ctx.get('locale') as LocaleBindFace | undefined
     const list = workspaces?.list
     if (
@@ -66,7 +73,9 @@ export function registerDirectoryFlowFace(
       typeof list.subscribe !== 'function' ||
       typeof locale?.bind !== 'function'
     ) {
-      console.warn('[dsh-forge/project] workspaces/locale absent at slot seating——directoryFlow 缝不注册（官方 picker 保持）')
+      console.warn(
+        '[dsh-forge/project] workspaces/locale absent at slot seating——directoryFlow 缝不注册（官方 picker 保持）',
+      )
       return undefined
     }
     const t = locale.bind('workspace') as Translate
@@ -85,7 +94,9 @@ export function registerDirectoryFlowFace(
     // true；remote 按 grant），channels 现查器每次读取该位——不缓存检测、不自造判据。
     // 订阅 effect 归调用方 ctx 的 fiber（插件卸载级联撤销）；缺席/劣形/抛错 = 未授权。
     let accessAllowed = false
-    const remoteAccess = ctx.get('remoteAccess') as { whenAccess?: unknown } | undefined
+    const remoteAccess = ctx.get('remoteAccess') as
+      | { whenAccess?: unknown }
+      | undefined
     const whenAccess = remoteAccess?.whenAccess
     if (typeof whenAccess === 'function') {
       try {
@@ -101,12 +112,16 @@ export function registerDirectoryFlowFace(
     }
     const channels: NativeChannelsSource = () => {
       try {
-        const uiWorkspace = ctx.get('uiWorkspace') as { pickDirectory?: unknown } | undefined
+        const uiWorkspace = ctx.get('uiWorkspace') as
+          | { pickDirectory?: unknown }
+          | undefined
         const pickDirectory = uiWorkspace?.pickDirectory
         const workspacePicker =
           typeof pickDirectory === 'function'
             ? (startDir?: string) =>
-                pickDirectory.call(uiWorkspace, startDir) as Promise<string | null>
+                pickDirectory.call(uiWorkspace, startDir) as Promise<
+                  string | null
+                >
             : undefined
         return { authorized: accessAllowed, workspacePicker }
       } catch {

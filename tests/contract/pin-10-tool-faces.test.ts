@@ -21,9 +21,16 @@ describe('pin：project 包 tool 面（forge_dirs / forge_resolve_path 双只读
   })
 
   it('缺席面（旧包退役名）：tool 常量与注册面均不含旧名', () => {
-    const absent = ['claimTask', 'spawnWorker', 'transitionTask', 'setProposalMode'] as const
+    const absent = [
+      'claimTask',
+      'spawnWorker',
+      'transitionTask',
+      'setProposalMode',
+    ] as const
     for (const name of absent) {
-      expect(forgePaths, `forge-paths.ts 不应含旧名 ${name}`).not.toContain(`'${name}'`)
+      expect(forgePaths, `forge-paths.ts 不应含旧名 ${name}`).not.toContain(
+        `'${name}'`,
+      )
     }
   })
 

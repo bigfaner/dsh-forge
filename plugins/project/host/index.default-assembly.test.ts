@@ -7,13 +7,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { openDomainDb } from './db/connection.js'
-import { injectProjectSeam, PROJECT_SEAM_KEYS, type SeamCtxFace } from './assembly/seams.js'
+import {
+  injectProjectSeam,
+  PROJECT_SEAM_KEYS,
+  type SeamCtxFace,
+} from './assembly/seams.js'
 import { stubProjectsService } from './assembly/seams.js'
 import projectPlugin from './index.js'
 
 /** 独立装配态 ctx：reflect 面在（provide/get——五缝注册与消费缝），workspaceRegistry 具名服务在场。 */
 function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
-  const registry = new Map<string, { id: string; path: string; title: string }>()
+  const registry = new Map<
+    string,
+    { id: string; path: string; title: string }
+  >()
   let seq = 0
   const provided = new Map<string, () => unknown>()
   return {
@@ -140,13 +147,20 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
       const dispose = projectPlugin(standaloneCtx(), {})
       dispose()
     } finally {
-      const errorHit = error.mock.calls.some((c) => String(c[0]).includes("project.db 打开失败"));
-      const warnHit = warn.mock.calls.some((c) => String(c[0]).includes("project.db 打开失败"));
+      const errorHit = error.mock.calls.some((c) =>
+        String(c[0]).includes('project.db 打开失败'),
+      )
+      const warnHit = warn.mock.calls.some((c) =>
+        String(c[0]).includes('project.db 打开失败'),
+      )
       if (previous === undefined) delete process.env.DSH_HOME
       else process.env.DSH_HOME = previous
       warn.mockRestore()
       error.mockRestore()
-      expect(errorHit, 'error 级经 consoleDiagFallback 分流到 console.error').toBe(true)
+      expect(
+        errorHit,
+        'error 级经 consoleDiagFallback 分流到 console.error',
+      ).toBe(true)
       expect(warnHit, 'error 级不再落 console.warn（按级分流）').toBe(false)
     }
   })

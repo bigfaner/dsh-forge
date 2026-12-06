@@ -6,7 +6,13 @@
 // 库体积取舍：zeroblob 灌 ~60MB（252 × 250KB）让 VACUUM INTO 备份耗时 ~0.3-0.5s
 // 可见（探针实测 400MB ≈ 2-3s），足以覆盖 100ms 启动差又不拖慢测试（探针配方）。
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -20,7 +26,10 @@ let dir: string
 
 beforeAll(() => {
   // 子进程直跑编译产物：先重建 lib/db dist，保证子进程测到当前源码
-  const build = spawnSync(process.execPath, [TSC, '-b'], { cwd: join(REPO_ROOT, 'lib', 'db'), windowsHide: true })
+  const build = spawnSync(process.execPath, [TSC, '-b'], {
+    cwd: join(REPO_ROOT, 'lib', 'db'),
+    windowsHide: true,
+  })
   expect(build.status).toBe(0)
   dir = mkdtempSync(join(tmpdir(), 'dsh-forge-db-open-concurrency-'))
 })
@@ -84,9 +93,15 @@ interface ChildResult {
   rows?: Array<{ id: string; tiers: string | null }>
 }
 
-function runChild(script: string, dbFile: string, mode: string): Promise<ChildResult> {
+function runChild(
+  script: string,
+  dbFile: string,
+  mode: string,
+): Promise<ChildResult> {
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(process.execPath, [script, dbFile, mode], { windowsHide: true })
+    const child = spawn(process.execPath, [script, dbFile, mode], {
+      windowsHide: true,
+    })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (d: Buffer) => {
@@ -99,7 +114,11 @@ function runChild(script: string, dbFile: string, mode: string): Promise<ChildRe
     child.on('close', (code) => {
       const line = stdout.split('\n').find((l) => l.startsWith('__RESULT__'))
       if (!line) {
-        rejectPromise(new Error(`子进程无结果输出: stdout=${stdout} stderr=${stderr} code=${code}`))
+        rejectPromise(
+          new Error(
+            `子进程无结果输出: stdout=${stdout} stderr=${stderr} code=${code}`,
+          ),
+        )
         return
       }
       resolvePromise(JSON.parse(line.slice('__RESULT__'.length)) as ChildResult)
@@ -140,12 +159,16 @@ describe('多进程并发首开（迁移互斥 + 备份先落位者赢）', () =
     const check = new Database(dbFile, { readonly: true })
     try {
       const versions = check
-        .prepare<unknown[], { version: number }>(`SELECT version FROM schema_meta WHERE domain = ? ORDER BY version`)
+        .prepare<unknown[], { version: number }>(
+          `SELECT version FROM schema_meta WHERE domain = ? ORDER BY version`,
+        )
         .all(DOMAIN)
         .map((r) => r.version)
       expect(versions).toEqual([1, 2, 3, 4])
       const digestVersions = check
-        .prepare<unknown[], { version: number }>(`SELECT version FROM migration_digests WHERE domain = ? ORDER BY version`)
+        .prepare<unknown[], { version: number }>(
+          `SELECT version FROM migration_digests WHERE domain = ? ORDER BY version`,
+        )
         .all(DOMAIN)
         .map((r) => r.version)
       expect(digestVersions).toEqual([1, 2, 3, 4])
@@ -154,13 +177,29 @@ describe('多进程并发首开（迁移互斥 + 备份先落位者赢）', () =
     }
 
     // 备份恰一份、为迁移前状态（含 facets 列、无 tiers 列、数据 4 行）
-    const backups = readdirSync(dir).filter((f) => f.includes('.bak-') && f.includes('-pre-v4'))
-    expect(backups).toEqual([`${dbFile.split(/[\\/]/).pop()}.bak-${new Date().toISOString().slice(0, 10)}-pre-v4`])
+    const backups = readdirSync(dir).filter(
+      (f) => f.includes('.bak-') && f.includes('-pre-v4'),
+    )
+    expect(backups).toEqual([
+      `${dbFile.split(/[\\/]/).pop()}.bak-${new Date().toISOString().slice(0, 10)}-pre-v4`,
+    ])
     const bak = new Database(join(dir, backups[0]), { readonly: true })
     try {
-      const cols = bak.prepare<unknown[], { name: string }>(`SELECT name FROM pragma_table_info('task_tasks')`).all().map((r) => r.name)
+      const cols = bak
+        .prepare<unknown[], { name: string }>(
+          `SELECT name FROM pragma_table_info('task_tasks')`,
+        )
+        .all()
+        .map((r) => r.name)
       expect(cols).toEqual(['id', 'title', 'facets'])
-      expect(bak.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM task_tasks`).get()?.n).toBe(4)
+      expect(
+        bak
+          .prepare<
+            unknown[],
+            { n: number }
+          >(`SELECT COUNT(*) AS n FROM task_tasks`)
+          .get()?.n,
+      ).toBe(4)
     } finally {
       bak.close()
     }

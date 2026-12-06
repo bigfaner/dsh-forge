@@ -4,8 +4,15 @@
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
 import { describe, expect, it } from 'vitest'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
-import { askMultiOptions, createUserQuestionsEscalation, renderEscalationAsk } from '../../host/loop/escalation-ask.js'
-import type { EscalationAskFace, EscalationAskQuestion } from '../../host/loop/escalation-ask.js'
+import {
+  askMultiOptions,
+  createUserQuestionsEscalation,
+  renderEscalationAsk,
+} from '../../host/loop/escalation-ask.js'
+import type {
+  EscalationAskFace,
+  EscalationAskQuestion,
+} from '../../host/loop/escalation-ask.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { LoopSourceRef } from '../../host/loop/registry.js'
 
@@ -38,7 +45,10 @@ interface Built {
   failWith(cause: unknown): void
 }
 
-function build(escalation: LoopEscalation, resolveAgent?: (sessionId: string) => unknown): Built {
+function build(
+  escalation: LoopEscalation,
+  resolveAgent?: (sessionId: string) => unknown,
+): Built {
   const questions: EscalationAskQuestion[] = []
   const agents: unknown[] = []
   let cause: unknown
@@ -103,9 +113,13 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
 
   it('应答回传全量选中标签（非首个）', async () => {
     const ask: EscalationAskFace = {
-      ask: async () => ({ answers: [{ id: MULTI_QUESTION.id, selected: ['spec-c', 'spec-a'] }] }),
+      ask: async () => ({
+        answers: [{ id: MULTI_QUESTION.id, selected: ['spec-c', 'spec-a'] }],
+      }),
     }
-    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({
+    await expect(
+      askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }),
+    ).resolves.toEqual({
       kind: 'selected',
       labels: ['spec-c', 'spec-a'],
     })
@@ -115,16 +129,22 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
     const ask: EscalationAskFace = {
       ask: async () => ({ answers: [{ id: MULTI_QUESTION.id, selected: [] }] }),
     }
-    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({ kind: 'cancelled' })
+    await expect(
+      askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }),
+    ).resolves.toEqual({ kind: 'cancelled' })
   })
 
   it('取消径与 askOption 同判别：ASK_ABORTED → cancelled', async () => {
     const ask: EscalationAskFace = {
       ask: async () => {
-        throw Object.assign(new Error('ASK_ABORTED'), { name: 'AskAbortedError' })
+        throw Object.assign(new Error('ASK_ABORTED'), {
+          name: 'AskAbortedError',
+        })
       },
     }
-    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({ kind: 'cancelled' })
+    await expect(
+      askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }),
+    ).resolves.toEqual({ kind: 'cancelled' })
   })
 
   it('故障径与 askOption 同构：NO_PROVIDER → failed + reason', async () => {
@@ -133,7 +153,9 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
         throw new Error('NO_PROVIDER')
       },
     }
-    await expect(askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true })).resolves.toEqual({
+    await expect(
+      askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }),
+    ).resolves.toEqual({
       kind: 'failed',
       reason: 'NO_PROVIDER',
     })
@@ -149,7 +171,12 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
         return { answers: [{ id: MULTI_QUESTION.id, selected: ['spec-a'] }] }
       },
     }
-    await askMultiOptions(ask, { ...MULTI_QUESTION, multiSelect: true }, controller.signal, agent)
+    await askMultiOptions(
+      ask,
+      { ...MULTI_QUESTION, multiSelect: true },
+      controller.signal,
+      agent,
+    )
     expect(seen[0]?.agent).toBe(agent)
     expect(seen[0]?.signal).toBe(controller.signal)
   })
@@ -165,7 +192,11 @@ describe('问询材料（renderEscalationAsk——纯函数，reason 原文 + �
       source: SOURCE,
       task: task(),
       reason: FULL_REASON,
-      history: ['第1次处置——决定创建修复任务（修 X）', '第2次处置——分析未得出结论', '第3次处置——请求人工裁决'],
+      history: [
+        '第1次处置——决定创建修复任务（修 X）',
+        '第2次处置——分析未得出结论',
+        '第3次处置——请求人工裁决',
+      ],
     })
     expect(material.detail).toContain(FULL_REASON)
     expect(material.detail).toContain('- 第1次处置——决定创建修复任务（修 X）')
@@ -192,9 +223,15 @@ describe('问询材料（renderEscalationAsk——纯函数，reason 原文 + �
       },
     })
     expect(withAdvice.detail).toContain('处置分析建议（triage 升级载荷）：')
-    expect(withAdvice.detail).toContain('- 问题归类: 可形式化形态——状态机无不变式')
-    expect(withAdvice.detail).toContain('- 建议处置: 建议建模排查（判别实验清单逐条排除后再开修）')
-    expect(withAdvice.detail).toContain('- 建议委派目标: 具备形式化建模能力的专家')
+    expect(withAdvice.detail).toContain(
+      '- 问题归类: 可形式化形态——状态机无不变式',
+    )
+    expect(withAdvice.detail).toContain(
+      '- 建议处置: 建议建模排查（判别实验清单逐条排除后再开修）',
+    )
+    expect(withAdvice.detail).toContain(
+      '- 建议委派目标: 具备形式化建模能力的专家',
+    )
     expect(withAdvice.detail).toContain('- 证据指针: bug-root；bug-r1')
     // 旧无载荷形态（advice 缺席）零回归：无建议块
     const withoutAdvice = renderEscalationAsk({
@@ -287,9 +324,10 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
       },
       (sessionId) => ({ agentTag: sessionId }),
     )
-    await createUserQuestionsEscalation({ ask: built.ask, resolveAgent: built.resolveAgent }).escalate(
-      built.escalations[0] as LoopEscalation,
-    )
+    await createUserQuestionsEscalation({
+      ask: built.ask,
+      resolveAgent: built.resolveAgent,
+    }).escalate(built.escalations[0] as LoopEscalation)
     expect(built.questions).toHaveLength(1)
     const q = built.questions[0] as EscalationAskQuestion
     expect(q.id).toBe('forge-dispatch-adjudication')
@@ -307,7 +345,9 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
       attempts: 3,
       reason: 'r',
     })
-    await createUserQuestionsEscalation({ ask: built.ask }).escalate(built.escalations[0] as LoopEscalation)
+    await createUserQuestionsEscalation({ ask: built.ask }).escalate(
+      built.escalations[0] as LoopEscalation,
+    )
     expect(built.agents[0]).toBeUndefined()
 
     const throwing = build(
@@ -323,19 +363,28 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
       },
     )
     await expect(
-      createUserQuestionsEscalation({ ask: throwing.ask, resolveAgent: throwing.resolveAgent }).escalate(
-        throwing.escalations[0] as LoopEscalation,
-      ),
+      createUserQuestionsEscalation({
+        ask: throwing.ask,
+        resolveAgent: throwing.resolveAgent,
+      }).escalate(throwing.escalations[0] as LoopEscalation),
     ).resolves.toBeUndefined()
     expect(throwing.questions).toHaveLength(1)
     expect(throwing.agents[0]).toBeUndefined()
   })
 
   it('ask 拒绝 fail-soft（NO_PROVIDER 级）——escalate 不抛，循环终态不被拖垮', async () => {
-    const built = build({ kind: 'halted', ownerSessionId: OWNER, source: SOURCE, attempts: 3, reason: 'r' })
+    const built = build({
+      kind: 'halted',
+      ownerSessionId: OWNER,
+      source: SOURCE,
+      attempts: 3,
+      reason: 'r',
+    })
     built.failWith(new Error('NO_PROVIDER'))
     await expect(
-      createUserQuestionsEscalation({ ask: built.ask }).escalate(built.escalations[0] as LoopEscalation),
+      createUserQuestionsEscalation({ ask: built.ask }).escalate(
+        built.escalations[0] as LoopEscalation,
+      ),
     ).resolves.toBeUndefined()
     expect(built.questions).toHaveLength(0)
   })
@@ -343,14 +392,27 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
 
 describe('裁决回执（闭环断环修复——人已答必须有回响）', () => {
   interface ReceiptBuilt {
-    readonly receipts: { sessionId: string; text: string; wakeup?: boolean; headline?: string }[]
+    readonly receipts: {
+      sessionId: string
+      text: string
+      wakeup?: boolean
+      headline?: string
+    }[]
     failWith(cause: unknown): void
     escalate(): Promise<void>
   }
 
   /** 回执形态桩：ask 脚本化应答/故障 + notifyReceipt 捕获 */
-  function receiptOf(escalation: LoopEscalation, answer: unknown): ReceiptBuilt {
-    const receipts: { sessionId: string; text: string; wakeup?: boolean; headline?: string }[] = []
+  function receiptOf(
+    escalation: LoopEscalation,
+    answer: unknown,
+  ): ReceiptBuilt {
+    const receipts: {
+      sessionId: string
+      text: string
+      wakeup?: boolean
+      headline?: string
+    }[] = []
     let cause: unknown
     const ask: EscalationAskFace = {
       ask: async () => {
@@ -367,7 +429,12 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
         createUserQuestionsEscalation({
           ask,
           notifyReceipt: async (sessionId, text, options) => {
-            receipts.push({ sessionId, text, wakeup: options?.wakeup, headline: options?.headline })
+            receipts.push({
+              sessionId,
+              text,
+              wakeup: options?.wakeup,
+              headline: options?.headline,
+            })
           },
         }).escalate(escalation),
     }
@@ -383,7 +450,9 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
   }
 
   it('选中「保持现状」→ 回执到达主会话（ownerSessionId 定向，含源行与任务键行）', async () => {
-    const r = receiptOf(BLOCKED, { answers: [{ id: 'forge-dispatch-adjudication', selected: ['保持现状'] }] })
+    const r = receiptOf(BLOCKED, {
+      answers: [{ id: 'forge-dispatch-adjudication', selected: ['保持现状'] }],
+    })
     await r.escalate()
     expect(r.receipts).toHaveLength(1)
     expect(r.receipts[0]?.sessionId).toBe(OWNER)
@@ -397,7 +466,9 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
   })
 
   it('选中「重新派发」→ 回执带 /run-dag-tasks <slug> 指引并明示不自动重启', async () => {
-    const r = receiptOf(BLOCKED, { answers: [{ id: 'forge-dispatch-adjudication', selected: ['重新派发'] }] })
+    const r = receiptOf(BLOCKED, {
+      answers: [{ id: 'forge-dispatch-adjudication', selected: ['重新派发'] }],
+    })
     await r.escalate()
     expect(r.receipts[0]?.text).toContain('/run-dag-tasks feat-x')
     expect(r.receipts[0]?.text).toContain('不自动重启')
@@ -410,7 +481,9 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
     expect(empty.receipts[0]?.text).toContain('问询已关闭（未选择）')
 
     const aborted = receiptOf(BLOCKED, undefined)
-    aborted.failWith(Object.assign(new Error('ask closed by user'), { name: 'AbortError' }))
+    aborted.failWith(
+      Object.assign(new Error('ask closed by user'), { name: 'AbortError' }),
+    )
     await aborted.escalate()
     expect(aborted.receipts[0]?.text).toContain('问询已关闭（未选择）')
   })
@@ -427,7 +500,11 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
   it('回执面抛错 = warn 降级不拖垮终态（选中形态也必须 resolves）', async () => {
     let calls = 0
     const ask: EscalationAskFace = {
-      ask: async () => ({ answers: [{ id: 'forge-dispatch-adjudication', selected: ['保持现状'] }] }),
+      ask: async () => ({
+        answers: [
+          { id: 'forge-dispatch-adjudication', selected: ['保持现状'] },
+        ],
+      }),
     }
     await expect(
       createUserQuestionsEscalation({
@@ -443,8 +520,18 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
 
   it('halted 形（无 task/taskKey）→ 回执无任务行、源行在场', async () => {
     const r = receiptOf(
-      { kind: 'halted', ownerSessionId: OWNER, source: SOURCE, attempts: 3, reason: 'r' },
-      { answers: [{ id: 'forge-dispatch-adjudication', selected: ['保持现状'] }] },
+      {
+        kind: 'halted',
+        ownerSessionId: OWNER,
+        source: SOURCE,
+        attempts: 3,
+        reason: 'r',
+      },
+      {
+        answers: [
+          { id: 'forge-dispatch-adjudication', selected: ['保持现状'] },
+        ],
+      },
     )
     await r.escalate()
     expect(r.receipts[0]?.text).toContain('任务源: feat-x')

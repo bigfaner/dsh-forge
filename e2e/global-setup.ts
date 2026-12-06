@@ -20,7 +20,10 @@ export function applyE2eTmpRedirect(): void {
   const override = process.env.E2E_TMP_ROOT
   const derived = process.env.DSH_SHELL === '1'
   if (override === undefined && !derived) return
-  const root = override !== undefined && override !== '' ? override : join(ROOT, '.e2e-tmp')
+  const root =
+    override !== undefined && override !== ''
+      ? override
+      : join(ROOT, '.e2e-tmp')
   const marker = process.env.__E2E_TMP_REDIRECTED__
   if (marker === root) return // 幂等：config 顶层与模块顶层双入口只落一次
   mkdirSync(root, { recursive: true })

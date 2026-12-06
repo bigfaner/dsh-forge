@@ -6,8 +6,8 @@
 // 保留两读面（口径去类型维度）：
 //   · readUnsettledChain——容器非 fix 链未终态卡清单（suspend 载荷读面）；
 //   · countGatedPending——恒 0（门退役；TaskStats.gatedPending 字段为 UI/RPC 面兼容保留）。
-import type Database from "@dsh-forge/lib-db";
-import type { TaskStorageRow } from "./query.js";
+import type Database from '@dsh-forge/lib-db'
+import type { TaskStorageRow } from './query.js'
 
 /**
  * 容器非 fix 链未终态卡清单（readUnsettledChain 服务动词执行体）。slug 化退役面：② proposal
@@ -17,9 +17,20 @@ import type { TaskStorageRow } from "./query.js";
 export function readUnsettledChain(
   db: Database.Database,
   scope: { readonly projectKey: string; readonly slug: string },
-): { slug: string; localId: string; taskStatus: TaskStorageRow["task_status"] }[] {
+): {
+  slug: string
+  localId: string
+  taskStatus: TaskStorageRow['task_status']
+}[] {
   return db
-    .prepare<unknown[], { slug: string; localId: string; taskStatus: TaskStorageRow["task_status"] }>(
+    .prepare<
+      unknown[],
+      {
+        slug: string
+        localId: string
+        taskStatus: TaskStorageRow['task_status']
+      }
+    >(
       `SELECT slug AS slug, local_id AS localId, task_status AS taskStatus
        FROM task_tasks
        WHERE project_key = ? AND slug = ?
@@ -27,7 +38,7 @@ export function readUnsettledChain(
          AND task_status NOT IN ('completed', 'skipped')
        ORDER BY slug, local_id`,
     )
-    .all(scope.projectKey, scope.slug);
+    .all(scope.projectKey, scope.slug)
 }
 
 /**
@@ -38,5 +49,5 @@ export function countGatedPending(
   _projectKey: string,
   _scope: { readonly slug: string } | undefined,
 ): number {
-  return 0;
+  return 0
 }

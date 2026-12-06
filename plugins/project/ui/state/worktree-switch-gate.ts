@@ -52,7 +52,9 @@ export function beginWorktreeSwitch(): () => void {
 
 // 入口侧 window 锚（双注：读取器 = apps/web client-plugin/worktree-switch-gate-install.ts，
 // KEY 契约随注释维护——入口与共享组件禁共 import 模块）
-;(globalThis as unknown as Record<string, unknown>)['__dshForgeWorktreeSwitchGate'] = {
+;(globalThis as unknown as Record<string, unknown>)[
+  '__dshForgeWorktreeSwitchGate'
+] = {
   isPending: isWorktreeSwitchPending,
   subscribe: subscribeWorktreeSwitch,
 }

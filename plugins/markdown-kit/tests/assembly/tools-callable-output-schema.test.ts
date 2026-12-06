@@ -13,14 +13,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import mdMermaidPlugin from '../../host/index.js'
-import { validateJsonSchemaValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type { MermaidPluginContextFace, ToolRegisterFace } from '../../host/faces.js'
+import {
+  validateJsonSchemaValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
+import type {
+  MermaidPluginContextFace,
+  ToolRegisterFace,
+} from '../../host/faces.js'
 import { buildDocx } from '../host/convert/fixtures.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
 /** 轻量捕获式假宿主（knowledge 装配测试同款窄面——本插件只消费 tools 注册 + 可选 emit） */
-function makeRuntime(): { registeredTools: ToolDefinition[]; ctx(): MermaidPluginContextFace } {
+function makeRuntime(): {
+  registeredTools: ToolDefinition[]
+  ctx(): MermaidPluginContextFace
+} {
   const registeredTools: ToolDefinition[] = []
   return {
     registeredTools,
@@ -44,20 +53,30 @@ describe('装配三员逐员可调用 + 返回值过各自 output.schema 官方�
     try {
       // 真文件系统供数（缺省 node:fs 装配——零替身注入）：markdown 文档 + 最小合法 docx
       mkdirSync(join(wsDir, 'samples'), { recursive: true })
-      writeFileSync(join(wsDir, 'doc.md'), '# Alpha heading\n\nbody\n\n## Beta subheading\n\nmore\n', 'utf8')
+      writeFileSync(
+        join(wsDir, 'doc.md'),
+        '# Alpha heading\n\nbody\n\n## Beta subheading\n\nmore\n',
+        'utf8',
+      )
       writeFileSync(join(wsDir, 'samples', 'report.docx'), buildDocx())
 
       const dispose = mdMermaidPlugin(rt.ctx(), {})
       try {
         // 注册缝形态锚：三员齐注册
-        expect(rt.registeredTools.map((t) => t.name).sort()).toEqual(['convert_document', 'get_outline', 'validate_mermaid'])
+        expect(rt.registeredTools.map((t) => t.name).sort()).toEqual([
+          'convert_document',
+          'get_outline',
+          'validate_mermaid',
+        ])
         const toolOf = (name: string): ToolDefinition => {
           const t = rt.registeredTools.find((x) => x.name === name)
           expect(t, name).toBeDefined()
           return t!
         }
         // exec 桩：一次断言转到官方 execute 的第二参类型（零 as any）
-        const EXEC = { agent: { session: { id: 's-1', header: { cwd: wsDir } } } } as unknown as Parameters<ToolDefinition['execute']>[1]
+        const EXEC = {
+          agent: { session: { id: 's-1', header: { cwd: wsDir } } },
+        } as unknown as Parameters<ToolDefinition['execute']>[1]
 
         // 三员逐员最小入参（每员都注入未知键——不抛 = 含未知键的调用不被拒绝）
         const calls: { name: string; args: Record<string, unknown> }[] = [
@@ -67,28 +86,63 @@ describe('装配三员逐员可调用 + 返回值过各自 output.schema 官方�
         ]
         const values: Record<string, unknown> = {}
         for (const { name, args } of calls) {
-          const value = await toolOf(name).execute({ ...args, [ROGUE]: true }, EXEC) // 不抛 = 含未知键的调用不被拒绝
+          const value = await toolOf(name).execute(
+            { ...args, [ROGUE]: true },
+            EXEC,
+          ) // 不抛 = 含未知键的调用不被拒绝
           expect(value, name).toBeDefined()
           values[name] = value
           // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
-          const violations = validateJsonSchemaValue(toolOf(name).output.schema as never, value)
-          expect({ tool: name, violations }).toEqual({ tool: name, violations: [] })
+          const violations = validateJsonSchemaValue(
+            toolOf(name).output.schema as never,
+            value,
+          )
+          expect({ tool: name, violations }).toEqual({
+            tool: name,
+            violations: [],
+          })
         }
 
         // 返回值语义抽查（官方校验之外的值面锚——非弱断言）：
-        const mermaid = values.validate_mermaid as { ok: boolean; format: string }
+        const mermaid = values.validate_mermaid as {
+          ok: boolean
+          format: string
+        }
         expect(mermaid.ok).toBe(true)
-        const outline = values.get_outline as { nodes: { title: string; level: number; children: { title: string }[] }[] }
+        const outline = values.get_outline as {
+          nodes: {
+            title: string
+            level: number
+            children: { title: string }[]
+          }[]
+        }
         expect(outline.nodes).toHaveLength(1)
         expect(outline.nodes[0]!.title).toBe('Alpha heading')
-        expect(outline.nodes[0]!.children.map((c) => c.title)).toEqual(['Beta subheading'])
-        const convert = values.convert_document as { ok: boolean; outRel: string; engine: string; extractedImages: number }
-        expect(convert).toMatchObject({ ok: true, outRel: 'samples/report.md', engine: 'docx', extractedImages: 1 })
+        expect(outline.nodes[0]!.children.map((c) => c.title)).toEqual([
+          'Beta subheading',
+        ])
+        const convert = values.convert_document as {
+          ok: boolean
+          outRel: string
+          engine: string
+          extractedImages: number
+        }
+        expect(convert).toMatchObject({
+          ok: true,
+          outRel: 'samples/report.md',
+          engine: 'docx',
+          extractedImages: 1,
+        })
       } finally {
         dispose()
       }
     } finally {
-      rmSync(wsDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(wsDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 })

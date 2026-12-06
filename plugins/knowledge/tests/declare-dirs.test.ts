@@ -8,12 +8,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import knowledgePlugin, { KNOWLEDGE_DIR_ENTRIES } from '../host/index.js'
-import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs, type ForgeDirSources, type ForgeDirs } from '@dsh-forge/lib-path'
+import {
+  FORGE_BASE_DIR_ENTRIES,
+  resolveForgeDirs,
+  type ForgeDirSources,
+  type ForgeDirs,
+} from '@dsh-forge/lib-path'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 // 自持存储锚摘除（hermetic——plugin.test.ts 同口径）：装配走显式 dbFile。
-const prevEnv = { DSH_HOME: process.env.DSH_HOME, DSH_FORGE_TASKS_HOME: process.env.DSH_FORGE_TASKS_HOME }
+const prevEnv = {
+  DSH_HOME: process.env.DSH_HOME,
+  DSH_FORGE_TASKS_HOME: process.env.DSH_FORGE_TASKS_HOME,
+}
 delete process.env.DSH_HOME
 delete process.env.DSH_FORGE_TASKS_HOME
 const tempDirs: string[] = []
@@ -22,7 +30,8 @@ afterAll(() => {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
   }
-  for (const d of tempDirs) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const d of tempDirs)
+    rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 function tempDbFile(): string {
@@ -40,7 +49,11 @@ interface CtxOverrides {
 function makeCtx(overrides: CtxOverrides = {}): Record<string, unknown> {
   const reflect =
     overrides.reflectProvideThrows === true
-      ? { provide: () => { throw new Error('already registered') } }
+      ? {
+          provide: () => {
+            throw new Error('already registered')
+          },
+        }
       : overrides.reflectProvide !== undefined
         ? { provide: overrides.reflectProvide }
         : undefined
@@ -74,10 +87,15 @@ const SOURCES: ForgeDirSources = {
 }
 
 /** 注册表解析（lib/path resolveForgeDirs 单源——本体基座声明 + dirKeys.knowledge 声明合并） */
-function resolveDeclaredEntries(sources: ForgeDirSources = SOURCES): Record<string, string> {
+function resolveDeclaredEntries(
+  sources: ForgeDirSources = SOURCES,
+): Record<string, string> {
   return resolveForgeDirs(
     [
-      { source: 'forge 本体（@dsh-forge/lib-path）', entries: FORGE_BASE_DIR_ENTRIES },
+      {
+        source: 'forge 本体（@dsh-forge/lib-path）',
+        entries: FORGE_BASE_DIR_ENTRIES,
+      },
       { source: 'dirKeys.knowledge', entries: KNOWLEDGE_DIR_ENTRIES },
     ],
     sources,
@@ -85,10 +103,16 @@ function resolveDeclaredEntries(sources: ForgeDirSources = SOURCES): Record<stri
 }
 
 /** 经插件装配现拉 pulled 声明（reflect.get 产物）注册表解析——装配声明对象为唯一被测输入 */
-function resolvePulledEntries(pulled: unknown, sources: ForgeDirSources = SOURCES): Record<string, string> {
+function resolvePulledEntries(
+  pulled: unknown,
+  sources: ForgeDirSources = SOURCES,
+): Record<string, string> {
   return resolveForgeDirs(
     [
-      { source: 'forge 本体（@dsh-forge/lib-path）', entries: FORGE_BASE_DIR_ENTRIES },
+      {
+        source: 'forge 本体（@dsh-forge/lib-path）',
+        entries: FORGE_BASE_DIR_ENTRIES,
+      },
       { source: 'dirKeys.knowledge', entries: pulled as Partial<ForgeDirs> },
     ],
     sources,
@@ -108,23 +132,34 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
   })
 
   it('deps：root 依赖 workspaceRoot；global 依赖 forge.home（与声明合并文件逐一相同）', () => {
-    expect(KNOWLEDGE_DIR_ENTRIES['knowledge.root'].deps).toEqual(['workspaceRoot'])
-    expect(KNOWLEDGE_DIR_ENTRIES['knowledge.global'].deps).toEqual(['forge.home'])
+    expect(KNOWLEDGE_DIR_ENTRIES['knowledge.root'].deps).toEqual([
+      'workspaceRoot',
+    ])
+    expect(KNOWLEDGE_DIR_ENTRIES['knowledge.global'].deps).toEqual([
+      'forge.home',
+    ])
   })
 
   it('注册表解析（注入事实断言）：root = {workspaceRoot}/.knowledge；global 只随 forge 根 = {forge.home}/knowledge/global', () => {
     const resolved = resolveDeclaredEntries()
     expect(resolved['knowledge.root']).toBe(join('Z:\\ws\\proj', '.knowledge'))
-    expect(resolved['knowledge.global']).toBe(join('X:\\dsh-home', 'forge', 'knowledge', 'global'))
+    expect(resolved['knowledge.global']).toBe(
+      join('X:\\dsh-home', 'forge', 'knowledge', 'global'),
+    )
   })
 
   it('全局目录只随 forge 根，不随库文件路径（换 dbFile 装配两实例，pulled 声明解析的 global 不变）', () => {
     const globalOf = (dbFile: string): Record<string, string> => {
       const reflect = makeFakeReflect()
-      const dispose = knowledgePlugin(makeCtx({ reflectProvide: reflect.provide }) as never, { dbFile })
+      const dispose = knowledgePlugin(
+        makeCtx({ reflectProvide: reflect.provide }) as never,
+        { dbFile },
+      )
       const pulled = reflect.get('dirKeys.knowledge')
       // global 的依赖面 pin：只依赖 forge.home——改回从库文件路径上推（deps 变化）即红
-      expect((pulled as Partial<ForgeDirs>)['knowledge.global']?.deps).toEqual(['forge.home'])
+      expect((pulled as Partial<ForgeDirs>)['knowledge.global']?.deps).toEqual([
+        'forge.home',
+      ])
       const resolved = resolvePulledEntries(pulled)
       dispose()
       return resolved
@@ -146,7 +181,10 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
 describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝）', () => {
   it('reflect.provide 在场：dirKeys.knowledge 收到条目对象 KNOWLEDGE_DIR_ENTRIES', () => {
     const reflect = makeFakeReflect()
-    const dispose = knowledgePlugin(makeCtx({ reflectProvide: reflect.provide }) as never, { dbFile: tempDbFile() })
+    const dispose = knowledgePlugin(
+      makeCtx({ reflectProvide: reflect.provide }) as never,
+      { dbFile: tempDbFile() },
+    )
     expect(reflect.get('dirKeys.knowledge')).toEqual(KNOWLEDGE_DIR_ENTRIES)
     dispose()
     expect(reflect.size()).toBe(0) // provide 注销随插件 dispose
@@ -154,9 +192,19 @@ describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝�
 
   it('集成断言：装配现拉的声明对象（pulled）经注册表解析后三键全可见（resolved 消费 pulled——非静态常量）', () => {
     const reflect = makeFakeReflect()
-    const dispose = knowledgePlugin(makeCtx({ reflectProvide: reflect.provide }) as never, { dbFile: tempDbFile() })
-    const pulled = reflect.get('dirKeys.knowledge') as Record<string, { description: string }>
-    const resolved = resolvePulledEntries(pulled, { ...SOURCES, dshHome: '', projectRoot: '' })
+    const dispose = knowledgePlugin(
+      makeCtx({ reflectProvide: reflect.provide }) as never,
+      { dbFile: tempDbFile() },
+    )
+    const pulled = reflect.get('dirKeys.knowledge') as Record<
+      string,
+      { description: string }
+    >
+    const resolved = resolvePulledEntries(pulled, {
+      ...SOURCES,
+      dshHome: '',
+      projectRoot: '',
+    })
     for (const key of Object.keys(KNOWLEDGE_DIR_ENTRIES)) {
       expect(Object.keys(resolved)).toContain(key)
       expect(typeof pulled[key]!.description).toBe('string')
@@ -194,6 +242,11 @@ describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝�
   })
 
   it('声明为一次性装配动作，不进 inject 数组（cordis 无可选 inject——缺席不阻载）', () => {
-    expect(knowledgePlugin.inject).toEqual(['tools', 'systemPrompt', 'connection', 'workspaceRegistry'])
+    expect(knowledgePlugin.inject).toEqual([
+      'tools',
+      'systemPrompt',
+      'connection',
+      'workspaceRegistry',
+    ])
   })
 })

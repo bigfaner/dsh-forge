@@ -7,7 +7,11 @@
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——id 不得为空/空白串（作者方言无 minLength）。
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { ReadAbstractQuery } from '../service/types.js'
 import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
@@ -18,7 +22,8 @@ const READ_ABSTRACT_PARAMETERS = {
   id: {
     type: 'string',
     required: true,
-    description: 'The entry id (slug) from a knowledge_search hit (frontmatterId).',
+    description:
+      'The entry id (slug) from a knowledge_search hit (frontmatterId).',
   },
 } as const
 
@@ -29,8 +34,17 @@ const READ_ABSTRACT_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    entryId: { type: 'integer', required: true, description: 'index rowid (diagnostic only)' },
-    frontmatterId: { type: 'string', required: true, description: 'stable slug id — the unified identity key across knowledge tools' },
+    entryId: {
+      type: 'integer',
+      required: true,
+      description: 'index rowid (diagnostic only)',
+    },
+    frontmatterId: {
+      type: 'string',
+      required: true,
+      description:
+        'stable slug id — the unified identity key across knowledge tools',
+    },
     title: { type: 'string', required: true },
     summary: { type: 'string', required: true },
     keywords: { type: 'array', required: true, items: { type: 'string' } },
@@ -42,7 +56,10 @@ const READ_ABSTRACT_OUTPUT_SCHEMA = {
 type ReadAbstractToolValue = InferValue<typeof READ_ABSTRACT_OUTPUT_SCHEMA>
 
 /** EntryAbstract → 模型可见文本（摘要块 + 元数据；正文永不出现） */
-function renderAbstract(_args: ReadAbstractToolArgs, value: ReadAbstractToolValue): { type: 'text'; text: string }[] {
+function renderAbstract(
+  _args: ReadAbstractToolArgs,
+  value: ReadAbstractToolValue,
+): { type: 'text'; text: string }[] {
   const lines = [
     `# ${value.title} (${value.frontmatterId})`,
     '',
@@ -58,7 +75,9 @@ function renderAbstract(_args: ReadAbstractToolArgs, value: ReadAbstractToolValu
 /** 空串拒绝（方言外约束——作者方言无 minLength；同迁前 parse 口径） */
 function checkIdNonEmpty(args: ReadAbstractToolArgs): void {
   if (args.id.trim() === '') {
-    throw new Error('knowledge_read_abstract: id must be a non-empty string (the slug id from knowledge_search hits)')
+    throw new Error(
+      'knowledge_read_abstract: id must be a non-empty string (the slug id from knowledge_search hits)',
+    )
   }
 }
 
@@ -75,7 +94,10 @@ export function createReadAbstractTool(deps: KnowledgeToolDeps) {
         return renderAbstract(args, value)
       },
     },
-    async execute(args: ReadAbstractToolArgs, exec: ToolExecFace): Promise<ReadAbstractToolValue> {
+    async execute(
+      args: ReadAbstractToolArgs,
+      exec: ToolExecFace,
+    ): Promise<ReadAbstractToolValue> {
       checkIdNonEmpty(args)
       // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点）
       const session = sessionContextOf(exec, deps.emit)
@@ -87,7 +109,9 @@ export function createReadAbstractTool(deps: KnowledgeToolDeps) {
         sessionId: session.sessionId,
         id: args.id,
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
-        ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
+        ...(session.triggerText !== undefined
+          ? { triggerText: session.triggerText }
+          : {}),
       }
       return deps.knowledge.readAbstract(q)
     },

@@ -6,7 +6,7 @@
 // 文案语言裁决（2026-10-12）：除术语外一律中文；行文统一祈使句分点风格。
 
 /** 复杂度分级（保底门第二维；low 裁剪只触及保底门分级，不触及核心段与 AC 核查） */
-export type PersonaComplexity = "low" | "medium" | "high";
+export type PersonaComplexity = 'low' | 'medium' | 'high'
 
 // ─────────────────────── 恒定核心段 ───────────────────────
 
@@ -19,7 +19,7 @@ export const ANTI_CHURN_ANCHORS: readonly string[] = [
   '环境问题走标准解：优先采用工作区约定文档（如 AGENTS.md）中已有的规范与配置，不临时发明变通做法。',
   'git 收敛：status/diff 只在提交前与诊断必要时执行。',
   '改动范围红线：不创建、不编辑、不删除任务规格（spec.md / 任务 scope）载明改动范围之外的文件——公共基础代码尤甚；实现或测试受阻于范围外代码时，以 result=blocked 上报裁决，不为通过测试越界改码。',
-];
+]
 
 /** 恒定核心段（①-⑦ + AC 逐项核查不变量）——段序即执行动线。 */
 export const PERSONA_CORE_SECTION = `## 核心纪律
@@ -32,7 +32,7 @@ export const PERSONA_CORE_SECTION = `## 核心纪律
 - 流程深度随任务复杂度与风险伸缩；拿不准的事项按第 7 节歧义处置，不原地等待。
 
 ### 2. 高效执行（避免无效动作）
-${ANTI_CHURN_ANCHORS.map((a, i) => `${i + 1}. ${a}`).join("\n")}
+${ANTI_CHURN_ANCHORS.map((a, i) => `${i + 1}. ${a}`).join('\n')}
 
 ### 3. 失败处理
 - 遇到失败先分类。简单失败（网络超时、缺依赖、单条命令报错、格式问题）：当场修复或重试，同一问题累计最多 3 次（换方案也计入）。
@@ -60,62 +60,78 @@ ${ANTI_CHURN_ANCHORS.map((a, i) => `${i + 1}. ${a}`).join("\n")}
 - 低风险假设：声明假设并继续，记入 summary。
 - 重大歧义：以 result=blocked 结算，把问题写进 reason。
 
-**AC 逐项核查不变量**：结算前逐条输出 [AC-N] PASS/FAIL 与证据；任何裁剪都不得省略此项。`;
+**AC 逐项核查不变量**：结算前逐条输出 [AC-N] PASS/FAIL 与证据；任何裁剪都不得省略此项。`
 
 // ─────────────────────── 复杂度保底门 ───────────────────────
 
 /** 保底门（类型检查/构建 + 改动文件 lint + 定向单测；命令 agent 自选） */
 export function baselineGate(complexity: PersonaComplexity): string {
   const items =
-    complexity === "low"
+    complexity === 'low'
       ? `1. 改动包的类型检查——本次收窄为仅改动包，不含依赖它的包
 2. 改动文件 lint
 3. 改动包/模块的定向单元测试——本项必须完整执行`
       : `1. 受影响包的类型检查/构建，含直接依赖它的包
 2. 改动文件 lint
-3. 改动包/模块的定向单元测试（用该测试框架的原生命令）`;
+3. 改动包/模块的定向单元测试（用该测试框架的原生命令）`
   return `根据本次任务的改动范围，自行构造最合适的验证命令：选对目标包与命令形态——不得机械套用固定的命令配方。
-${items}`;
+${items}`
 }
 
 // ─────────────────────── 档案人格段 ───────────────────────
 
-import type { ExpertPersonaProfile } from "../types.js";
+import type { ExpertPersonaProfile } from '../types.js'
 
 /** 档案人格段（身份头 + personaMd 正文） */
-export function renderExpertProfileSection(profile: ExpertPersonaProfile): string {
-  const title = profile.title ?? profile.name;
-  const gap = /^[A-Za-z]/.test(title) ? " " : "";
-  return `你是${gap}${title}。\n\n${profile.personaMd}`;
+export function renderExpertProfileSection(
+  profile: ExpertPersonaProfile,
+): string {
+  const title = profile.title ?? profile.name
+  const gap = /^[A-Za-z]/.test(title) ? ' ' : ''
+  return `你是${gap}${title}。\n\n${profile.personaMd}`
 }
 
 // ─────────────────────── persona 合成（纯函数零 IO） ───────────────────────
 
 /** 出口插值防护（persona 文本禁裸 `{{`，违者抛错而非放行） */
-export function assertNoBareInterpolation(persona: string, origin: string): void {
-  if (persona.includes("{{")) {
-    throw new Error(`${origin}: persona text must not contain bare '{{' (strict upstream interpolation)`);
+export function assertNoBareInterpolation(
+  persona: string,
+  origin: string,
+): void {
+  if (persona.includes('{{')) {
+    throw new Error(
+      `${origin}: persona text must not contain bare '{{' (strict upstream interpolation)`,
+    )
   }
 }
 
 function assertKnownComplexity(complexity: PersonaComplexity): void {
-  if (!(["low", "medium", "high"] as readonly string[]).includes(complexity)) {
-    throw new Error(`composePersona: unknown complexity: ${String(complexity)}`);
+  if (!(['low', 'medium', 'high'] as readonly string[]).includes(complexity)) {
+    throw new Error(`composePersona: unknown complexity: ${String(complexity)}`)
   }
 }
 
 /** forge 程序段渲染（纯函数零 IO；产出文本禁裸 `{{`；complexity 运行期校验） */
 export function composePersona(complexity: PersonaComplexity): string {
-  assertKnownComplexity(complexity);
-  const persona = [PERSONA_CORE_SECTION, `## 质量门禁\n${baselineGate(complexity)}`].join("\n\n");
-  assertNoBareInterpolation(persona, "composePersona");
-  return persona;
+  assertKnownComplexity(complexity)
+  const persona = [
+    PERSONA_CORE_SECTION,
+    `## 质量门禁\n${baselineGate(complexity)}`,
+  ].join('\n\n')
+  assertNoBareInterpolation(persona, 'composePersona')
+  return persona
 }
 
 /** 完整 worker persona 合成：档案人格段 + forge 程序段（产出文本禁裸 `{{`） */
-export function composePersonaWithProfile(profile: ExpertPersonaProfile, complexity: PersonaComplexity): string {
-  assertKnownComplexity(complexity);
-  const persona = [renderExpertProfileSection(profile), composePersona(complexity)].join("\n\n");
-  assertNoBareInterpolation(persona, "composePersonaWithProfile");
-  return persona;
+export function composePersonaWithProfile(
+  profile: ExpertPersonaProfile,
+  complexity: PersonaComplexity,
+): string {
+  assertKnownComplexity(complexity)
+  const persona = [
+    renderExpertProfileSection(profile),
+    composePersona(complexity),
+  ].join('\n\n')
+  assertNoBareInterpolation(persona, 'composePersonaWithProfile')
+  return persona
 }

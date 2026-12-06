@@ -58,7 +58,13 @@ export interface QuoteReferenceSource {
     session: { readonly sessionId: string },
     req: QuoteCandidateRequest,
   ): Promise<readonly QuoteTriggerCandidate[]>
-  onPick(pick: QuoteTriggerPick): { readonly insert: QuoteReferenceInsert } | { readonly text: string } | 'handled' | undefined
+  onPick(
+    pick: QuoteTriggerPick,
+  ):
+    | { readonly insert: QuoteReferenceInsert }
+    | { readonly text: string }
+    | 'handled'
+    | undefined
   /**
    * 划选快照入候选池（选区浮出菜单「添加到对话」外的直供缝——监听面在 mouseup
    * 落快照后 offer，@ 菜单据此投影候选）。
@@ -83,7 +89,8 @@ export function quoteRefOf(id: string): string {
 
 /** ref → uuid（非 quote 引用 = undefined） */
 export function quoteIdOfRef(ref: string): string | undefined {
-  return ref.startsWith(QUOTE_REF_PREFIX) && ref.length > QUOTE_REF_PREFIX.length
+  return ref.startsWith(QUOTE_REF_PREFIX) &&
+    ref.length > QUOTE_REF_PREFIX.length
     ? ref.slice(QUOTE_REF_PREFIX.length)
     : undefined
 }
@@ -126,13 +133,23 @@ export interface QuoteSnapshot {
  * `currentSessionMsg/{seq}`；结构化字段缺席回退 legacy source；全缺 = undefined。
  */
 export function quoteSourceAttrOf(snapshot: QuoteSnapshot): string | undefined {
-  if (snapshot.sourceType === 'doc' && snapshot.sourcePath !== undefined && snapshot.sourcePath !== '') {
+  if (
+    snapshot.sourceType === 'doc' &&
+    snapshot.sourcePath !== undefined &&
+    snapshot.sourcePath !== ''
+  ) {
     return snapshot.sourcePath
   }
-  if (snapshot.sourceType === 'sessionMsg' && typeof snapshot.sourceSeq === 'number' && Number.isSafeInteger(snapshot.sourceSeq)) {
+  if (
+    snapshot.sourceType === 'sessionMsg' &&
+    typeof snapshot.sourceSeq === 'number' &&
+    Number.isSafeInteger(snapshot.sourceSeq)
+  ) {
     return `currentSessionMsg/${snapshot.sourceSeq}`
   }
-  return snapshot.source !== undefined && snapshot.source !== '' ? snapshot.source : undefined
+  return snapshot.source !== undefined && snapshot.source !== ''
+    ? snapshot.source
+    : undefined
 }
 
 /** 快照缓存（pick/offer 时落 Map——serialize/clipboardText 快照优先） */
@@ -168,7 +185,9 @@ export function normalizeQuoteMessageText(text: string): string {
 }
 
 /** 快照 → 候选行投影（name=id / label=摘要 / description=来源 / hint=原文前缀预览） */
-export function quoteCandidateFrom(snapshot: QuoteSnapshot): QuoteTriggerCandidate {
+export function quoteCandidateFrom(
+  snapshot: QuoteSnapshot,
+): QuoteTriggerCandidate {
   return {
     name: snapshot.id,
     label: snapshot.summary,
@@ -179,7 +198,10 @@ export function quoteCandidateFrom(snapshot: QuoteSnapshot): QuoteTriggerCandida
 }
 
 /** 候选集投影：query 关键词过滤（摘要/原文命中保留；空 query 全列） */
-export function quoteCandidates(snapshots: readonly QuoteSnapshot[], query: string): QuoteTriggerCandidate[] {
+export function quoteCandidates(
+  snapshots: readonly QuoteSnapshot[],
+  query: string,
+): QuoteTriggerCandidate[] {
   const q = query.trim()
   if (q === '') return snapshots.map(quoteCandidateFrom)
   const lowered = q.toLowerCase()
@@ -213,7 +235,9 @@ export function quoteReferenceInsertOf(
  * lexicon）。candidates：quoted=true 空候选、query 关键词过滤；onPick 落快照并产出
  * 原子引用插入；serialize 快照优先、缺失回退最小块——永不抛错。
  */
-export function createQuoteReferenceSource(deps?: { readonly name?: string }): QuoteReferenceSource {
+export function createQuoteReferenceSource(deps?: {
+  readonly name?: string
+}): QuoteReferenceSource {
   const name = deps?.name ?? 'quote'
   const snapshots: QuoteSnapshotCache = new Map()
   /** 候选池（offerSelection 供给——最新在前的投影序） */
@@ -249,21 +273,25 @@ export function createQuoteReferenceSource(deps?: { readonly name?: string }): Q
           const id = quoteIdOfRef(ref)
           if (id === undefined) return ''
           const summary = snapshots.get(id)?.summary
-          return mentionTextOf(summary !== undefined && summary !== '' ? summary : '摘要不可用', id)
+          return mentionTextOf(
+            summary !== undefined && summary !== '' ? summary : '摘要不可用',
+            id,
+          )
         } catch {
           return ''
         }
       },
       async serialize(ref, _signal) {
         try {
-            const id = quoteIdOfRef(ref)
+          const id = quoteIdOfRef(ref)
           if (id === undefined) return ''
           // 快照优先（全文真值在即出 <quote> 块——1.32 格式改判：无 mention 行）
           const snapshotted = snapshots.get(id)
           // Root cause: 官方 sinkSerialized 把 codec 输出与草稿切片零分隔拼接——块体
           // 与相邻用户文本粘连。分隔只能由本 codec 输出承担：\n\n 前后包裹，官方
           // defaultSink 末端 trim() 削去消息首尾残留（块在端部 = 不多空行）。
-          if (snapshotted !== undefined && snapshotted.text) return `\n\n${serializeQuoteSnapshot(snapshotted)}\n\n`
+          if (snapshotted !== undefined && snapshotted.text)
+            return `\n\n${serializeQuoteSnapshot(snapshotted)}\n\n`
           // 末级回退：最小 quote 块（快照缺失——会话重启回放等；永不抛错阻断发送）
           return `\n\n${minimalQuoteBlock(id, snapshotted?.summary)}\n\n`
         } catch {

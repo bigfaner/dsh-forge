@@ -4,15 +4,32 @@
 // 是否以 `..` 开头，root 与目标分属不同盘符时 relative 原样返回目标绝对路径——跨盘的外指联接恒漏检
 // （真机 home 在 Z 盘、变异目标在 D 盘）。本文件的同盘夹具拦不住它，故另有跨盘纯函数用例。
 // 外部依赖：扫描走 realDeps（真实 fs 临时目录夹具）；upOne 的子进程依赖经 deps 注入替身。
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { isInsideDir, realDeps, scanForeignJunctions, upOne } from '../../../scripts/test-host.mjs'
+import {
+  isInsideDir,
+  realDeps,
+  scanForeignJunctions,
+  upOne,
+} from '../../../scripts/test-host.mjs'
 
 /** 检出根（tests/forge/test-host/ 上溯三级）——跨盘夹具的 home 建在仓库所在盘 */
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const REPO_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+)
 
 const tempRoots: string[] = []
 
@@ -23,7 +40,12 @@ afterAll(() => {
 const IS_WIN32 = process.platform === 'win32'
 
 /** 造夹具：隔离 home + profile；返回 home 内合法目标目录与 home 外目标目录 */
-function makeFixture(): { dshHome: string; profileDir: string; insideTarget: string; outsideTarget: string } {
+function makeFixture(): {
+  dshHome: string
+  profileDir: string
+  insideTarget: string
+  outsideTarget: string
+} {
   const root = mkdtempSync(join(tmpdir(), 'test-host-junction-scan-'))
   tempRoots.push(root)
   const dshHome = join(root, 'home')
@@ -37,14 +59,22 @@ function makeFixture(): { dshHome: string; profileDir: string; insideTarget: str
 }
 
 /** 建联接：win32 用真 junction（symlinkSync 'junction'）；其它平台目录符号链接 */
-function makeLink(target: string, linkPath: string, type: 'junction' | 'dir' = IS_WIN32 ? 'junction' : 'dir'): void {
+function makeLink(
+  target: string,
+  linkPath: string,
+  type: 'junction' | 'dir' = IS_WIN32 ? 'junction' : 'dir',
+): void {
   symlinkSync(target, linkPath, type)
 }
 
 describe('isInsideDir（越界判定单源——跨盘符与同形前缀）', () => {
   it('win32：跨盘符的目标不在 root 内（relative 形态判在此失效的判例）', () => {
-    expect(isInsideDir('Z:\\home', 'D:\\dev-temp\\outside', 'win32')).toBe(false)
-    expect(isInsideDir('Z:\\home', 'Z:\\home\\profiles\\web', 'win32')).toBe(true)
+    expect(isInsideDir('Z:\\home', 'D:\\dev-temp\\outside', 'win32')).toBe(
+      false,
+    )
+    expect(isInsideDir('Z:\\home', 'Z:\\home\\profiles\\web', 'win32')).toBe(
+      true,
+    )
     expect(isInsideDir('Z:\\home', 'Z:\\home', 'win32')).toBe(true)
   })
 
@@ -62,11 +92,17 @@ describe('isInsideDir（越界判定单源——跨盘符与同形前缀）', ()
 })
 
 describe('scanForeignJunctions（spec 一.17）', () => {
-  it.skipIf(!IS_WIN32 || !existsSync('D:\\') || REPO_ROOT.toUpperCase().startsWith('D:'))('跨盘符：junction 指向另一盘符的目录仍被列出（真机判例形态）', () => {
+  it.skipIf(
+    !IS_WIN32 ||
+      !existsSync('D:\\') ||
+      REPO_ROOT.toUpperCase().startsWith('D:'),
+  )('跨盘符：junction 指向另一盘符的目录仍被列出（真机判例形态）', () => {
     // home 建在仓库所在盘（工作区临时区），目标建在 D 盘——与真机（Z 盘 home / D 盘 %TEMP%）同形。
     // 注意不能把 home 建在 %TEMP%：本机 %TEMP% 就在 D 盘，那样又同盘了。仓库本身在 D 盘的环境跳过。
     mkdirSync(join(REPO_ROOT, '.forge', 'tmp'), { recursive: true })
-    const sysRoot = mkdtempSync(join(REPO_ROOT, '.forge', 'tmp', 'test-host-junction-home-'))
+    const sysRoot = mkdtempSync(
+      join(REPO_ROOT, '.forge', 'tmp', 'test-host-junction-home-'),
+    )
     tempRoots.push(sysRoot)
     const dshHome = join(sysRoot, 'home')
     const profileDir = join(dshHome, 'profiles', 'web')
@@ -122,7 +158,13 @@ describe('scanForeignJunctions（spec 一.17）', () => {
 
 // ── upOne 级：外指联接在场 → 非零、安装账零 plugin 调用 ──────────────────────────────
 
-const MEMBER_SHORTS = ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge']
+const MEMBER_SHORTS = [
+  'project',
+  'spec',
+  'task-loop',
+  'expert-squad',
+  'knowledge',
+]
 
 /** 最小源仓夹具（六包 dist + package.json——computeContentHash 读面） */
 function makeWorktree(worktreeRoot: string): void {
@@ -131,18 +173,27 @@ function makeWorktree(worktreeRoot: string): void {
   writeFileSync(join(forgeDir, 'dist', 'index.js'), 'export const forge = 1\n')
   writeFileSync(
     join(forgeDir, 'package.json'),
-    `${JSON.stringify({
-      name: '@dsh-forge/forge',
-      version: '0.1.0',
-      main: './dist/index.js',
-      dependencies: Object.fromEntries(MEMBER_SHORTS.map((s) => [`@dsh-forge/${s}`, `file:../${s}`])),
-    }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        name: '@dsh-forge/forge',
+        version: '0.1.0',
+        main: './dist/index.js',
+        dependencies: Object.fromEntries(
+          MEMBER_SHORTS.map((s) => [`@dsh-forge/${s}`, `file:../${s}`]),
+        ),
+      },
+      null,
+      2,
+    )}\n`,
   )
   for (const short of MEMBER_SHORTS) {
     const dir = join(worktreeRoot, 'plugins', short)
     mkdirSync(join(dir, 'dist'), { recursive: true })
     writeFileSync(join(dir, 'dist', 'index.js'), `export const ${short} = 1\n`)
-    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `@dsh-forge/${short}`, version: '0.1.0', main: './dist/index.js' }, null, 2)}\n`)
+    writeFileSync(
+      join(dir, 'package.json'),
+      `${JSON.stringify({ name: `@dsh-forge/${short}`, version: '0.1.0', main: './dist/index.js' }, null, 2)}\n`,
+    )
   }
 }
 
@@ -161,18 +212,33 @@ describe('upOne 联接中止（spec 一.17——中止并报告，不执行任�
     makeLink(outsideTarget, join(profileDir, 'mutant-junction'))
     // execFile 替身：只记账——若联接判失效，remove/add 会出现在账上
     const calls: string[][] = []
-    const fakeExecFile = (bin: string, args: readonly string[], _opts: unknown, cb: (err: null, value: { stdout: string; stderr: string }) => void): void => {
+    const fakeExecFile = (
+      bin: string,
+      args: readonly string[],
+      _opts: unknown,
+      cb: (err: null, value: { stdout: string; stderr: string }) => void,
+    ): void => {
       calls.push([bin, ...args])
       cb(null, { stdout: '', stderr: '' })
     }
     const fakeAssemble = ({ outDir }: { outDir: string }): unknown => {
       mkdirSync(outDir, { recursive: true })
       writeFileSync(join(outDir, 'manifest.json'), '{"packages":{}}\n')
-      return { treeDir: outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json'), tarballPath: undefined, warnings: [] }
+      return {
+        treeDir: outDir,
+        bundleDir: join(outDir, 'bundle'),
+        manifestPath: join(outDir, 'manifest.json'),
+        tarballPath: undefined,
+        warnings: [],
+      }
     }
     const deps = {
       ...realDeps,
-      env: { ...realDeps.env, TEST_HOST_DSH_BIN: 'dsh-fake', TEST_HOST_PNPM_BIN: 'pnpm-fake' },
+      env: {
+        ...realDeps.env,
+        TEST_HOST_DSH_BIN: 'dsh-fake',
+        TEST_HOST_PNPM_BIN: 'pnpm-fake',
+      },
       execFile: fakeExecFile as unknown as typeof realDeps.execFile,
       assembleRelease: fakeAssemble,
       platform: 'win32' as NodeJS.Platform,
@@ -182,7 +248,12 @@ describe('upOne 联接中止（spec 一.17——中止并报告，不执行任�
 
     expect(res.code, '外指联接在场 → 非零退出').toBe(1)
     expect(res.error?.message ?? '', '报文含联接中止').toMatch(/联接/)
-    expect(res.error?.message ?? '', '报文含联接路径').toContain('mutant-junction')
-    expect(calls.filter((a) => a[0] === 'plugin'), '安装账零 plugin 命令（未执行任何移除/安装）').toHaveLength(0)
+    expect(res.error?.message ?? '', '报文含联接路径').toContain(
+      'mutant-junction',
+    )
+    expect(
+      calls.filter((a) => a[0] === 'plugin'),
+      '安装账零 plugin 命令（未执行任何移除/安装）',
+    ).toHaveLength(0)
   })
 })

@@ -42,7 +42,10 @@ import {
 import { KNOWLEDGE_ENTRY } from '../../../e2e/support/anchors.js'
 
 const stage: OfficialHostStage | null = officialHostStage()
-test.skip(stage === null, '官方宿主舞台缺席（E2E_OFFICIAL_WEB_URL 未注入）——统一口径 setup 不可伪造，留痕 skip（e2e/SMOKE-LEDGER.md §9）')
+test.skip(
+  stage === null,
+  '官方宿主舞台缺席（E2E_OFFICIAL_WEB_URL 未注入）——统一口径 setup 不可伪造，留痕 skip（e2e/SMOKE-LEDGER.md §9）',
+)
 
 test.describe.configure({ mode: 'serial' })
 
@@ -50,16 +53,32 @@ test.describe.configure({ mode: 'serial' })
 // 60s——desktop-journeys project 预算 300s 见 e2e/playwright.config.ts，去 CLI --timeout 依赖）
 
 const HERE = fileURLToPath(import.meta.url)
-const KNOWLEDGE_PKG_DIR = join(HERE, '..', '..', '..', '..', 'plugins', 'knowledge')
+const KNOWLEDGE_PKG_DIR = join(
+  HERE,
+  '..',
+  '..',
+  '..',
+  '..',
+  'plugins',
+  'knowledge',
+)
 // lib-db exports "." 仅 import 条件（ESM-only）——静态 ESM import，禁 CJS require。
-const KnowledgeDbCtor = DatabaseDefault as unknown as new (path: string) => KnowledgeDb
+const KnowledgeDbCtor = DatabaseDefault as unknown as new (
+  path: string,
+) => KnowledgeDb
 
 let harness: Awaited<ReturnType<typeof openOfficialPage>>
 const setupLog: string[] = []
 
 test.beforeAll(async () => {
   harness = await openOfficialPage(stage as OfficialHostStage)
-  await installPkgViaPluginManager(harness.page, stage as OfficialHostStage, KNOWLEDGE_PKG_DIR, '@dsh-forge/knowledge', setupLog)
+  await installPkgViaPluginManager(
+    harness.page,
+    stage as OfficialHostStage,
+    KNOWLEDGE_PKG_DIR,
+    '@dsh-forge/knowledge',
+    setupLog,
+  )
 })
 
 test.afterAll(async () => {
@@ -81,7 +100,8 @@ function findKnowledgeDb(root: string, depth: number): string | undefined {
     return undefined
   }
   for (const name of names) {
-    if (name === 'knowledge.db' && root.includes('knowledge')) return join(root, name)
+    if (name === 'knowledge.db' && root.includes('knowledge'))
+      return join(root, name)
   }
   for (const name of names) {
     const hit = findKnowledgeDb(join(root, name), depth + 1)
@@ -90,12 +110,16 @@ function findKnowledgeDb(root: string, depth: number): string | undefined {
   return undefined
 }
 
-function registryRows(dshHome: string): readonly { ws_path: string; scope: string }[] | undefined {
+function registryRows(
+  dshHome: string,
+): readonly { ws_path: string; scope: string }[] | undefined {
   const dbFile = findKnowledgeDb(dshHome, 0)
   if (dbFile === undefined) return undefined
   const db = new KnowledgeDbCtor(dbFile)
   try {
-    return db.prepare('SELECT ws_path, scope FROM knowledge_registry').all() as readonly {
+    return db
+      .prepare('SELECT ws_path, scope FROM knowledge_registry')
+      .all() as readonly {
       ws_path: string
       scope: string
     }[]
@@ -109,7 +133,10 @@ test('@hif-e2e @knowledge-backfill CT-KBACKFILL-5 dsh-forge 宿主零差异回�
   const page = harness.page
   // Input：装载含裁决 6 改动的 knowledge 插件（beforeAll 已装）→ 打开知识页
   const entry = page.locator(KNOWLEDGE_ENTRY).first()
-  await expect(entry, 'CT-KBACKFILL-5/INV-C1：装载成功（knowledge 插件面正常——O4 反向）').toBeVisible({ timeout: 30_000 })
+  await expect(
+    entry,
+    'CT-KBACKFILL-5/INV-C1：装载成功（knowledge 插件面正常——O4 反向）',
+  ).toBeVisible({ timeout: 30_000 })
   await entry.click({ force: true })
   await page.waitForTimeout(3_000)
   // Output（CT-KBACKFILL-5-O1）：知识视图在座、条目面正常加载（AN-9 实锚——INV-C4 正常态）
@@ -120,7 +147,10 @@ test('@hif-e2e @knowledge-backfill CT-KBACKFILL-5 dsh-forge 宿主零差异回�
   // AN-8 落盘面对账（env 缺席 = 如实降级单校，不伪造 db 断言）：
   if (stage?.dshHome !== undefined) {
     const rows = registryRows(stage.dshHome)
-    test.skip(rows === undefined, 'CT-KBACKFILL-5 前置：knowledge.db 探针缺席（实体库定位零候选）——留痕 skip')
+    test.skip(
+      rows === undefined,
+      'CT-KBACKFILL-5 前置：knowledge.db 探针缺席（实体库定位零候选）——留痕 skip',
+    )
     const all = rows as readonly { ws_path: string; scope: string }[]
     const projectRows = all.filter((r) => r.scope !== 'global')
     expect(
@@ -132,19 +162,32 @@ test('@hif-e2e @knowledge-backfill CT-KBACKFILL-5 dsh-forge 宿主零差异回�
       'CT-KBACKFILL-5：global 行不受回填污染（CT-KBACKFILL-2-O4 同语义负向锚）',
     ).toBe(true)
     const paths = projectRows.map((r) => r.ws_path)
-    expect(new Set(paths).size, 'CT-KBACKFILL-5-O2 反向：行键零重复（幂等）').toBe(paths.length)
+    expect(
+      new Set(paths).size,
+      'CT-KBACKFILL-5-O2 反向：行键零重复（幂等）',
+    ).toBe(paths.length)
   } else {
-    setupLog.push('CT-KBACKFILL-5 db 对账降级：E2E_OFFICIAL_DSH_HOME 缺席（UI 单校形态，如实标注）')
+    setupLog.push(
+      'CT-KBACKFILL-5 db 对账降级：E2E_OFFICIAL_DSH_HOME 缺席（UI 单校形态，如实标注）',
+    )
   }
   // INV-C4 正常加载 + 零未捕获异常（装载异常 = O4 反向）
-  expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), 'CT-KBACKFILL-5-O4 反向/INV-C1：零未捕获异常').toEqual([])
+  expect(
+    harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+    'CT-KBACKFILL-5-O4 反向/INV-C1：零未捕获异常',
+  ).toEqual([])
 })
 
 test('@hif-e2e @knowledge-backfill CT-KBACKFILL-1/2/4 全新 registry 回填/幂等重启/face 缺席 fail-soft', async () => {
-  test.skip(true, '全新 registry（零项目行）隔离环境构造通道缺席（共享舞台 registry 不可清空重置）——真机收口轮专用，留痕 skip（SMOKE-LEDGER §9）')
+  test.skip(
+    true,
+    '全新 registry（零项目行）隔离环境构造通道缺席（共享舞台 registry 不可清空重置）——真机收口轮专用，留痕 skip（SMOKE-LEDGER §9）',
+  )
 })
 
 test('@hif-e2e @knowledge-backfill CT-KBACKFILL-3 会话中期新注册项目双态（中期诚实缺行 + 次装载期补齐）', async () => {
-  test.skip(true, '②次装载期（重启宿主/重载插件）归舞台管理（官方宿主 = harness 域外进程）——真机收口轮承载，留痕 skip（SMOKE-LEDGER §9）')
+  test.skip(
+    true,
+    '②次装载期（重启宿主/重载插件）归舞台管理（官方宿主 = harness 域外进程）——真机收口轮承载，留痕 skip（SMOKE-LEDGER §9）',
+  )
 })
-

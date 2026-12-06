@@ -35,7 +35,10 @@ export interface PluginEventOn {
 function isSpecTiersQueryResult(value: unknown): value is SpecTiersQueryResult {
   if (typeof value !== 'object' || value === null) return false
   const tiers = (value as { tiers?: unknown }).tiers
-  return Array.isArray(tiers) && tiers.every((tier) => typeof tier === 'string' && isDeliveryTier(tier))
+  return (
+    Array.isArray(tiers) &&
+    tiers.every((tier) => typeof tier === 'string' && isDeliveryTier(tier))
+  )
 }
 
 /**
@@ -44,7 +47,10 @@ function isSpecTiersQueryResult(value: unknown): value is SpecTiersQueryResult {
  * absent / error / malformed 在返回值上不可分辨，需分辨时调用方自己包 emit 计数）。
  * 异步 serial 面：await 发射结果（含 Promise 兑现/拒绝）后再做良构判定。
  */
-export async function emitSpecTiersQuery(emit: PluginEventEmit, payload: SpecTiersQueryPayload): Promise<SpecTiersQueryResult | undefined> {
+export async function emitSpecTiersQuery(
+  emit: PluginEventEmit,
+  payload: SpecTiersQueryPayload,
+): Promise<SpecTiersQueryResult | undefined> {
   try {
     const response: unknown = await emit(SPEC_TIERS_QUERY_EVENT, payload)
     return isSpecTiersQueryResult(response) ? response : undefined
@@ -54,6 +60,11 @@ export async function emitSpecTiersQuery(emit: PluginEventEmit, payload: SpecTie
 }
 
 /** 提供方：类型化挂接，返回注销器（转发 cordis on 的 disposer） */
-export function onSpecTiersQuery(on: PluginEventOn, handler: (payload: SpecTiersQueryPayload) => SpecTiersQueryResult): () => void {
-  return on(SPEC_TIERS_QUERY_EVENT, (payload) => handler(payload as SpecTiersQueryPayload))
+export function onSpecTiersQuery(
+  on: PluginEventOn,
+  handler: (payload: SpecTiersQueryPayload) => SpecTiersQueryResult,
+): () => void {
+  return on(SPEC_TIERS_QUERY_EVENT, (payload) =>
+    handler(payload as SpecTiersQueryPayload),
+  )
 }

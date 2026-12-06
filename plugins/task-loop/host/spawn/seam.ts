@@ -69,7 +69,10 @@ export interface PlanGitCommitAction {
   readonly paths: readonly string[]
 }
 
-export type PlanAction = PlanToolAction | PlanFsWriteAction | PlanGitCommitAction
+export type PlanAction =
+  | PlanToolAction
+  | PlanFsWriteAction
+  | PlanGitCommitAction
 
 /** 单条回放条目：abort（无结算死亡）或 script（动作序列 → 成功终态） */
 export interface PlanEntry {
@@ -98,20 +101,43 @@ export interface ReplayPlan {
 }
 
 /** 计划载入（缺席 = undefined；在场但不可读/形状违例 = fail-loud——回放源不可带伤） */
-export function loadReplayPlanFromEnv(env: { readonly DSH_FORGE_REPLAY_PLAN?: string } = process.env): ReplayPlan | undefined {
+export function loadReplayPlanFromEnv(
+  env: { readonly DSH_FORGE_REPLAY_PLAN?: string } = process.env,
+): ReplayPlan | undefined {
   const path = env[REPLAY_PLAN_ENV]
   if (path === undefined || path === '') return undefined
-  if (!existsSync(path)) throw new Error(`[replay-plan] DSH_FORGE_REPLAY_PLAN 指向的计划文件不存在：${path}`)
+  if (!existsSync(path))
+    throw new Error(
+      `[replay-plan] DSH_FORGE_REPLAY_PLAN 指向的计划文件不存在：${path}`,
+    )
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as ReplayPlan
-  if (parsed.version !== 1 || typeof parsed.workspaceDir !== 'string' || !Array.isArray(parsed.entries)) {
-    throw new Error(`[replay-plan] 计划形状违例：{version:1, workspaceDir, entries[]} 必填（${path}）`)
+  if (
+    parsed.version !== 1 ||
+    typeof parsed.workspaceDir !== 'string' ||
+    !Array.isArray(parsed.entries)
+  ) {
+    throw new Error(
+      `[replay-plan] 计划形状违例：{version:1, workspaceDir, entries[]} 必填（${path}）`,
+    )
   }
   for (const e of parsed.entries) {
-    if (typeof e.taskKey !== 'string' || typeof e.occurrence !== 'number' || (e.behavior !== 'abort' && e.behavior !== 'script')) {
-      throw new Error(`[replay-plan] 条目形状违例：taskKey/occurrence/behavior 必填且 behavior ∈ abort|script（${JSON.stringify(e).slice(0, 80)}）`)
+    if (
+      typeof e.taskKey !== 'string' ||
+      typeof e.occurrence !== 'number' ||
+      (e.behavior !== 'abort' && e.behavior !== 'script')
+    ) {
+      throw new Error(
+        `[replay-plan] 条目形状违例：taskKey/occurrence/behavior 必填且 behavior ∈ abort|script（${JSON.stringify(e).slice(0, 80)}）`,
+      )
     }
-    if (e.behavior === 'script' && (!Array.isArray(e.actions) || e.actions.length === 0) && !(typeof e.output === 'string' && e.output.length > 0)) {
-      throw new Error(`[replay-plan] script 条目动作列不可为空（taskKey=${e.taskKey}#${e.occurrence}——录制源不可带伤）`)
+    if (
+      e.behavior === 'script' &&
+      (!Array.isArray(e.actions) || e.actions.length === 0) &&
+      !(typeof e.output === 'string' && e.output.length > 0)
+    ) {
+      throw new Error(
+        `[replay-plan] script 条目动作列不可为空（taskKey=${e.taskKey}#${e.occurrence}——录制源不可带伤）`,
+      )
     }
   }
   return parsed
@@ -120,7 +146,11 @@ export function loadReplayPlanFromEnv(env: { readonly DSH_FORGE_REPLAY_PLAN?: st
 // ─────────────────────────── 回放计划驱动器 ───────────────────────────
 
 /** forge 工具执行缝（装配注入——闭包持六 tool 定义组，按名执行；sessionId = 回放 worker 会话） */
-export type PlanToolRunner = (name: string, args: Record<string, unknown>, sessionId: string) => Promise<unknown>
+export type PlanToolRunner = (
+  name: string,
+  args: Record<string, unknown>,
+  sessionId: string,
+) => Promise<unknown>
 
 /** label → taskKey（dispatch-core spawnClaimed label 形 = `${taskKey} · ${title}`） */
 function taskKeyOfLabel(label: string | undefined): string | undefined {
@@ -150,7 +180,8 @@ export function createPlanReplaySpawn(
     // 不一致 = 回放面拒绝（fail-loud，无重定向形态）
     if (
       request.workspaceCwd !== undefined &&
-      normalizeFsPath(request.workspaceCwd) !== normalizeFsPath(plan.workspaceDir)
+      normalizeFsPath(request.workspaceCwd) !==
+        normalizeFsPath(plan.workspaceDir)
     ) {
       throw new Error(
         `[replay-plan] cwd 钉定冲突：请求钉定检出 = ${request.workspaceCwd}，计划工作区 = ${plan.workspaceDir}（回放面拒绝错位派发——worker 会话 cwd 必须落钉定检出）`,
@@ -158,15 +189,21 @@ export function createPlanReplaySpawn(
     }
     const taskKey = taskKeyOfLabel(request.label)
     if (taskKey === undefined) {
-      throw new Error(`[replay-plan] spawn 请求无 label（taskKey 不可判——回放面拒绝）：${JSON.stringify(request.label)}`)
+      throw new Error(
+        `[replay-plan] spawn 请求无 label（taskKey 不可判——回放面拒绝）：${JSON.stringify(request.label)}`,
+      )
     }
     // triage 处置代理 spawn（fix-13——fix-7 起真实 spawn 经同一缝）：label 后缀「 · 处置分析」
     // 即独立计划键 `${taskKey} · 处置分析`——与 worker 派发序列 occurrence 计数互不污染
     // （否则 triage spawn 会吃掉同任务 worker 二轮条目，行为面错位）。
-    const planKey = request.label!.endsWith(TRIAGE_LABEL_SUFFIX) ? `${taskKey}${TRIAGE_LABEL_SUFFIX}` : taskKey
+    const planKey = request.label!.endsWith(TRIAGE_LABEL_SUFFIX)
+      ? `${taskKey}${TRIAGE_LABEL_SUFFIX}`
+      : taskKey
     const occurrence = (counts.get(planKey) ?? 0) + 1
     counts.set(planKey, occurrence)
-    const entry = plan.entries.find((e) => e.taskKey === planKey && e.occurrence === occurrence)
+    const entry = plan.entries.find(
+      (e) => e.taskKey === planKey && e.occurrence === occurrence,
+    )
     if (entry === undefined) {
       throw new Error(
         `[replay-plan] 回放键漂移：taskKey=${taskKey} 第 ${occurrence} 次派发无计划条目（回放面只认计划过的 dispatch——绝不回落真实模型）`,
@@ -186,29 +223,62 @@ export function createPlanReplaySpawn(
     }
     let disposed = false
     const guard = treeGuard() // 进程树守卫（改进 4）——script 的 git 子进程纳入整树回收
-    const result = (async (): Promise<{ readonly stopReason: string; readonly output: string }> => {
+    const result = (async (): Promise<{
+      readonly stopReason: string
+      readonly output: string
+    }> => {
       let lastCommit = ''
       const texts: string[] = []
       for (const action of entry.actions ?? []) {
-        if (disposed) throw new Error(`[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`)
-        if (request.signal.aborted) throw new Error(`[replay-plan] 回放中止：taskKey=${taskKey}#${entry.occurrence}（signal 已中止）`)
+        if (disposed)
+          throw new Error(
+            `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
+          )
+        if (request.signal.aborted)
+          throw new Error(
+            `[replay-plan] 回放中止：taskKey=${taskKey}#${entry.occurrence}（signal 已中止）`,
+          )
         if (action.kind === 'tool') {
-          await runTool(action.name, substituteCommit(action.args, lastCommit), workerSessionId)
-          if (disposed) throw new Error(`[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`)
+          await runTool(
+            action.name,
+            substituteCommit(action.args, lastCommit),
+            workerSessionId,
+          )
+          if (disposed)
+            throw new Error(
+              `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
+            )
         } else if (action.kind === 'fs-write') {
           const full = resolve(plan.workspaceDir, action.relPath)
           if (!full.startsWith(resolve(plan.workspaceDir) + sep)) {
-            throw new Error(`[replay-plan] fs-write 路径逃逸工作区：${action.relPath}（taskKey=${taskKey}#${entry.occurrence}）`)
+            throw new Error(
+              `[replay-plan] fs-write 路径逃逸工作区：${action.relPath}（taskKey=${taskKey}#${entry.occurrence}）`,
+            )
           }
           mkdirSync(dirname(full), { recursive: true })
           writeFileSync(full, action.content, 'utf8')
         } else {
-          execFileSync('git', ['add', ...action.paths], { cwd: plan.workspaceDir, stdio: 'pipe', windowsHide: true })
-          execFileSync('git', ['commit', '-m', action.message], { cwd: plan.workspaceDir, stdio: 'pipe', windowsHide: true })
-          lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: plan.workspaceDir, encoding: 'utf8', windowsHide: true }).trim()
+          execFileSync('git', ['add', ...action.paths], {
+            cwd: plan.workspaceDir,
+            stdio: 'pipe',
+            windowsHide: true,
+          })
+          execFileSync('git', ['commit', '-m', action.message], {
+            cwd: plan.workspaceDir,
+            stdio: 'pipe',
+            windowsHide: true,
+          })
+          lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: plan.workspaceDir,
+            encoding: 'utf8',
+            windowsHide: true,
+          }).trim()
         }
       }
-      return { stopReason: 'completed', output: entry.output ?? texts.join('\n') }
+      return {
+        stopReason: 'completed',
+        output: entry.output ?? texts.join('\n'),
+      }
     })()
     void result.then(
       () => void guard.reclaim(), // 终态径整树回收
@@ -227,7 +297,10 @@ export function createPlanReplaySpawn(
 }
 
 /** '$commit' 哨兵替换（深遍历——git-commit 产出的哈希代位进 tool args 的字符串位） */
-function substituteCommit(args: Record<string, unknown>, commit: string): Record<string, unknown> {
+function substituteCommit(
+  args: Record<string, unknown>,
+  commit: string,
+): Record<string, unknown> {
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') return value === '$commit' ? commit : value
     if (Array.isArray(value)) return value.map(walk)

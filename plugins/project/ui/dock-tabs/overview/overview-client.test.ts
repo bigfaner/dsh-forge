@@ -15,7 +15,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUGS_CHANNELS } from '@dsh-forge/lib-api/channels'
 import { type ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
-import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from '../../../host/db/connection.js'
+import {
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+  type DomainDb,
+} from '../../../host/db/connection.js'
 import { createBugsService } from '../../../host/bugs/service.js'
 import { installForgeRemoteFace } from '../../rpc.js'
 import { type ForgeRpcClient } from '../rpc-channels.js'
@@ -24,7 +28,10 @@ import { overviewRpcClientFactory } from './overview-client.js'
 
 /** 写缝夹具：project.db :memory: + 种项目行 + createBugsService（同 service.test.ts 口径） */
 function writeSeamOf() {
-  const domain: DomainDb = openDomainDb('.', { prefix: PROJECT_DB_PREFIX, file: ':memory:' })
+  const domain: DomainDb = openDomainDb('.', {
+    prefix: PROJECT_DB_PREFIX,
+    file: ':memory:',
+  })
   domain.repos.projects.insert({
     id: 'p-1',
     projectKey: 'key-1',
@@ -39,10 +46,13 @@ function writeSeamOf() {
   })
   const service = createBugsService({
     bugs: domain.repos.bugs,
-    resolveProjectKey: (projectId) => domain.repos.projects.get(projectId)?.projectKey ?? null,
+    resolveProjectKey: (projectId) =>
+      domain.repos.projects.get(projectId)?.projectKey ?? null,
     resolveMainPath: () => 'Z:/repo/main',
     execFile: (_cmd, args, _opts, cb) => {
-      const err = Object.assign(new Error(`git ${args.join(' ')} failed`), { code: 1 })
+      const err = Object.assign(new Error(`git ${args.join(' ')} failed`), {
+        code: 1,
+      })
       cb(err, '', '')
     },
   })
@@ -56,14 +66,20 @@ function withoutForgeRemoteFace(): void {
 }
 
 /** 本地 preload 通道替身：forge:bugs/list 由插件本地 forgeBugs 服务供数（宿主 wiring 同径） */
-function withLocalBugsChannel(listBugs: (q: ListBugsQuery) => Promise<unknown>, channels?: string[]): void {
+function withLocalBugsChannel(
+  listBugs: (q: ListBugsQuery) => Promise<unknown>,
+  channels?: string[],
+): void {
   ;(globalThis as Record<string, unknown>).dshForge = {
     invoke: async (channel: string, payload?: unknown) => {
       channels?.push(channel)
       if (channel === BUGS_CHANNELS.list) {
         return { ok: true, data: await listBugs(payload as ListBugsQuery) }
       }
-      return { ok: false, error: { code: 'internal', message: `unexpected channel: ${channel}` } }
+      return {
+        ok: false,
+        error: { code: 'internal', message: `unexpected channel: ${channel}` },
+      }
     },
   }
 }
@@ -86,10 +102,17 @@ describe('概览行集读缝自洽化（fix-20 bug 145b3d3b——本地 forgeBug
     })
     withLocalBugsChannel((q) => service.listBugs(q))
     const client = overviewRpcClientFactory()
-    const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'bugs', search: '', sort: 'active' })
+    const out = await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'bugs',
+      search: '',
+      sort: 'active',
+    })
     expect(out?.ok).toBe(true)
     if (out?.ok && out.data.kind === 'bugs') {
-      expect(out.data.bugs.map((b) => b.summary)).toContain('概览行集本地读缝投影复现')
+      expect(out.data.bugs.map((b) => b.summary)).toContain(
+        '概览行集本地读缝投影复现',
+      )
       expect(out.data.counts.open).toBe(1)
     }
   })
@@ -111,9 +134,12 @@ describe('概览行集读缝自洽化（fix-20 bug 145b3d3b——本地 forgeBug
         throw new Error('forge:bugs/list 通道未注册（本地缝不可达）')
       },
     }
-    installForgeRemoteFace(() => ({
-      forgeBugs: { list: async () => ({ ok: true, value: [] }) },
-    }) as never)
+    installForgeRemoteFace(
+      () =>
+        ({
+          forgeBugs: { list: async () => ({ ok: true, value: [] }) },
+        }) as never,
+    )
     const client = overviewRpcClientFactory()
     await expect(client.bugs.list({ projectId: 'p-1' })).resolves.toEqual([])
   })
@@ -122,14 +148,17 @@ describe('概览行集读缝自洽化（fix-20 bug 145b3d3b——本地 forgeBug
     // window.dshForge 缺席（官方宿主形态）——preload transport 构造期即抛
     delete (globalThis as { dshForge?: unknown }).dshForge
     const calls: string[] = []
-    installForgeRemoteFace(() => ({
-      forgeProjects: {
-        list: async () => {
-          calls.push('forgeProjects.list')
-          return { ok: true, value: [{ id: 'p-1', name: 'demo' }] }
-        },
-      },
-    }) as never)
+    installForgeRemoteFace(
+      () =>
+        ({
+          forgeProjects: {
+            list: async () => {
+              calls.push('forgeProjects.list')
+              return { ok: true, value: [{ id: 'p-1', name: 'demo' }] }
+            },
+          },
+        }) as never,
+    )
     const client: ForgeRpcClient = overviewRpcClientFactory()
     await expect(client.projects.list()).resolves.not.toThrow()
     expect(calls).toEqual(['forgeProjects.list'])

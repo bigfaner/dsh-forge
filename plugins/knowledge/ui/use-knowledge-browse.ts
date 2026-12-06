@@ -14,12 +14,32 @@
 // 交互与转移逻辑抽纯函数面（browseLoadPlan / pendingBrowseState / applyBrowseLoad /
 // browseActions——browser-actions 同形制）；effect 仅剩编排胶水（Node 测面外的部分沿
 // use-forge-projects 先例，归 3.8 装配 + e2e）。
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { DomainNode, EntryActionReceipt, EntryActionRequest, KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
-import { currentDefaultRpcClientFactory, rpcUiState, RpcClientError, type ForgeRpcClient, type RpcClientFactory, type RpcUiStateKind } from './rpc-channels.js'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
+import type {
+  DomainNode,
+  EntryActionReceipt,
+  EntryActionRequest,
+  KnowledgeCard,
+} from '@dsh-forge/lib-api/dto/knowledge'
+import {
+  currentDefaultRpcClientFactory,
+  rpcUiState,
+  RpcClientError,
+  type ForgeRpcClient,
+  type RpcClientFactory,
+  type RpcUiStateKind,
+} from './rpc-channels.js'
 
 /** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () => currentDefaultRpcClientFactory()()
+const defaultClientFactory: RpcClientFactory = () =>
+  currentDefaultRpcClientFactory()()
 import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
 import {
   EMPTY_FILTER,
@@ -66,7 +86,9 @@ export interface BrowseBundle {
 }
 
 /** 拉取结果（ok/error 归一——永不 reject） */
-export type BrowseFetch<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: BrowseErrorInfo }
+export type BrowseFetch<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly error: BrowseErrorInfo }
 
 /** 浏览状态（hook 输出——KnowledgeBrowseBody 消费形状） */
 export interface KnowledgeBrowseState {
@@ -144,7 +166,10 @@ export function mapBrowseError(error: unknown): BrowseErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
-  return { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    uiState: 'error-bar',
+  }
 }
 
 /** 项目元数据窄切片（projects.get 的浏览消费面） */
@@ -156,10 +181,17 @@ interface ProjectMeta {
 /** 项目元数据拉取（fail-soft：get null / 失败 = 名称空 + 目录 null——浏览主数据不因此失败）。
  *  知识目录 = wsPath 缺省派生 `<工作区>/.knowledge`（knowledge_dir 列退役后产品口径恒缺省——
  *  派生单源 = @dsh-forge/lib-path path-key deriveKnowledgeDir（1.4 下沉共享单源））。 */
-async function fetchProjectMeta(client: ForgeRpcClient, projectId: string): Promise<ProjectMeta> {
+async function fetchProjectMeta(
+  client: ForgeRpcClient,
+  projectId: string,
+): Promise<ProjectMeta> {
   try {
     const project = await client.projects.get(projectId)
-    return { projectName: project?.name ?? '', knowledgeDir: project === null ? null : deriveKnowledgeDir(project.wsPath) }
+    return {
+      projectName: project?.name ?? '',
+      knowledgeDir:
+        project === null ? null : deriveKnowledgeDir(project.wsPath),
+    }
   } catch {
     return { projectName: '', knowledgeDir: null }
   }
@@ -170,9 +202,15 @@ async function fetchProjectMeta(client: ForgeRpcClient, projectId: string): Prom
  * fail-soft：no-global 空集是合法 Outcome（service 面 []），通道失败也回空——全局源缺席不拖垮
  * 项目主数据。
  */
-async function fetchGlobalCards(client: ForgeRpcClient, projectId: string): Promise<readonly KnowledgeCard[]> {
+async function fetchGlobalCards(
+  client: ForgeRpcClient,
+  projectId: string,
+): Promise<readonly KnowledgeCard[]> {
   try {
-    return await client.knowledge.listEntries({ projectId, scopeFilter: 'global' })
+    return await client.knowledge.listEntries({
+      projectId,
+      scopeFilter: 'global',
+    })
   } catch {
     return []
   }
@@ -194,7 +232,10 @@ export function mergeScopedCards(
  * ∥ browse（域树）∥ 项目元数据 四路并发；任一项目主数据失败 = 整体 error（typed error
  * 保 code 映射），全局源 fail-soft 回空。
  */
-export async function loadBrowseBundle(client: ForgeRpcClient, projectId: string): Promise<BrowseFetch<BrowseBundle>> {
+export async function loadBrowseBundle(
+  client: ForgeRpcClient,
+  projectId: string,
+): Promise<BrowseFetch<BrowseBundle>> {
   try {
     const [cards, globalCards, nodes, meta] = await Promise.all([
       client.knowledge.listEntries({ projectId }),
@@ -203,7 +244,10 @@ export async function loadBrowseBundle(client: ForgeRpcClient, projectId: string
       fetchProjectMeta(client, projectId),
     ])
     const merged = mergeScopedCards(cards, globalCards)
-    return { ok: true, data: { cards: merged, nodes, total: merged.length, ...meta } }
+    return {
+      ok: true,
+      data: { cards: merged, nodes, total: merged.length, ...meta },
+    }
   } catch (error) {
     return { ok: false, error: mapBrowseError(error) }
   }
@@ -234,7 +278,9 @@ async function fetchFilteredGlobalCards(
   filter: BrowseFilter,
 ): Promise<readonly KnowledgeCard[]> {
   try {
-    return await client.knowledge.listEntries(entriesQueryOf(projectId, filter, 'global'))
+    return await client.knowledge.listEntries(
+      entriesQueryOf(projectId, filter, 'global'),
+    )
   } catch {
     return []
   }
@@ -242,8 +288,16 @@ async function fetchFilteredGlobalCards(
 
 /** 装载落点（effect 任务产物——全量装载可携过滤补拉后的卡片视图；过滤重拉携带重建后的域树） */
 export type LoadApply =
-  | { readonly kind: 'bundle'; readonly bundle: BrowseBundle; readonly cards: readonly KnowledgeCard[] }
-  | { readonly kind: 'cards'; readonly cards: readonly KnowledgeCard[]; readonly nodes?: readonly DomainNode[] }
+  | {
+      readonly kind: 'bundle'
+      readonly bundle: BrowseBundle
+      readonly cards: readonly KnowledgeCard[]
+    }
+  | {
+      readonly kind: 'cards'
+      readonly cards: readonly KnowledgeCard[]
+      readonly nodes?: readonly DomainNode[]
+    }
   | { readonly kind: 'error'; readonly error: BrowseErrorInfo }
 
 /**
@@ -257,7 +311,8 @@ export async function runFullLoad(
 ): Promise<LoadApply> {
   const bundle = await loadBrowseBundle(client, projectId)
   if (!bundle.ok) return { kind: 'error', error: bundle.error }
-  if (!hasActiveFilter(filter)) return { kind: 'bundle', bundle: bundle.data, cards: bundle.data.cards }
+  if (!hasActiveFilter(filter))
+    return { kind: 'bundle', bundle: bundle.data, cards: bundle.data.cards }
   const filtered = await fetchFilteredCards(client, projectId, filter)
   return filtered.ok
     ? { kind: 'bundle', bundle: bundle.data, cards: filtered.data }
@@ -313,7 +368,10 @@ export interface BrowseLoadPlanInput {
 }
 
 /** 装载判定（纯函数）：全量 ⇄ 过滤重拉，以及清场判据（缓存先行 ⇄ 骨架清场） */
-export function browseLoadPlan(input: BrowseLoadPlanInput): { readonly isFull: boolean; readonly mustClear: boolean } {
+export function browseLoadPlan(input: BrowseLoadPlanInput): {
+  readonly isFull: boolean
+  readonly mustClear: boolean
+} {
   const projectChanged = input.lastProjectId !== input.projectId
   const isFull = input.lastFullKey !== input.fullKey
   // 全量装载且无本项目管理数据（首装），或跨项目切换（旧项目卡片不得残留）→ 清场骨架；
@@ -322,12 +380,20 @@ export function browseLoadPlan(input: BrowseLoadPlanInput): { readonly isFull: b
 }
 
 /** 在途态推导（纯函数）：清场 = 初始骨架（过滤态保留）；否则 = 旧内容 + busy 标注 */
-export function pendingBrowseState(prev: KnowledgeBrowseState, mustClear: boolean): KnowledgeBrowseState {
-  return mustClear ? { ...initialBrowseState(), filter: prev.filter } : { ...prev, busy: true }
+export function pendingBrowseState(
+  prev: KnowledgeBrowseState,
+  mustClear: boolean,
+): KnowledgeBrowseState {
+  return mustClear
+    ? { ...initialBrowseState(), filter: prev.filter }
+    : { ...prev, busy: true }
 }
 
 /** 落点应用（纯函数）：LoadApply → 下一状态（bundle 落全量元数据；cards 换卡片/树；error 带旧域树） */
-export function applyBrowseLoad(prev: KnowledgeBrowseState, out: LoadApply): KnowledgeBrowseState {
+export function applyBrowseLoad(
+  prev: KnowledgeBrowseState,
+  out: LoadApply,
+): KnowledgeBrowseState {
   if (out.kind === 'error') {
     return { ...prev, phase: 'error', busy: false, error: out.error }
   }
@@ -344,7 +410,14 @@ export function applyBrowseLoad(prev: KnowledgeBrowseState, out: LoadApply): Kno
       knowledgeDir: out.bundle.knowledgeDir,
     }
   }
-  return { ...prev, phase: 'ready', busy: false, error: undefined, cards: out.cards, ...(out.nodes !== undefined ? { nodes: out.nodes } : {}) }
+  return {
+    ...prev,
+    phase: 'ready',
+    busy: false,
+    error: undefined,
+    cards: out.cards,
+    ...(out.nodes !== undefined ? { nodes: out.nodes } : {}),
+  }
 }
 
 /**
@@ -354,7 +427,10 @@ export function applyBrowseLoad(prev: KnowledgeBrowseState, out: LoadApply): Kno
  * 消费面（工具栏受控值、域树高亮、无结果 ⇄ 空库分流）若读滞后快照，键入即被弹回、
  * 零命中误落空库引导面。本函数把实时过滤态盖写进消费态（同引用 = 原样返回，零合成）。
  */
-export function consumedBrowseState(state: KnowledgeBrowseState, filter: BrowseFilter): KnowledgeBrowseState {
+export function consumedBrowseState(
+  state: KnowledgeBrowseState,
+  filter: BrowseFilter,
+): KnowledgeBrowseState {
   return state.filter === filter ? state : { ...state, filter }
 }
 
@@ -408,11 +484,18 @@ export async function runEntryAction(
   action: EntryActionVerb,
   entryIds: readonly number[],
 ): Promise<BrowseFetch<EntryActionReceipt>> {
-  return runEntryActionRequest(client, { projectId, action, entryIds: [...entryIds] })
+  return runEntryActionRequest(client, {
+    projectId,
+    action,
+    entryIds: [...entryIds],
+  })
 }
 
 /** 重拉落点勾选残影修剪（纯函数）：不在重拉结果集的 entryId 剪除（动作后删除零残留） */
-export function pruneSelection(selected: readonly number[], aliveIds: readonly number[]): readonly number[] {
+export function pruneSelection(
+  selected: readonly number[],
+  aliveIds: readonly number[],
+): readonly number[] {
   return selected.filter((id) => aliveIds.includes(id))
 }
 
@@ -427,9 +510,15 @@ export function multiSelectActions(
   refetch: () => void,
   selectedIds: readonly number[],
   filteredIds: readonly number[],
-  runAction?: (action: EntryActionVerb, entryIds: readonly number[]) => Promise<boolean>,
+  runAction?: (
+    action: EntryActionVerb,
+    entryIds: readonly number[],
+  ) => Promise<boolean>,
 ): KnowledgeMultiSelectActions {
-  const act = async (action: EntryActionVerb, entryIds: readonly number[]): Promise<void> => {
+  const act = async (
+    action: EntryActionVerb,
+    entryIds: readonly number[],
+  ): Promise<void> => {
     if (entryIds.length === 0) return
     const ok = runAction === undefined || (await runAction(action, entryIds))
     if (!ok) return
@@ -474,16 +563,26 @@ export function useKnowledgeBrowse(
   projectId: string,
   makeClient: RpcClientFactory = defaultClientFactory,
   active = true,
-): readonly [KnowledgeBrowseState, KnowledgeBrowseActions, KnowledgeMultiSelectActions, KnowledgeTreeActions] {
+): readonly [
+  KnowledgeBrowseState,
+  KnowledgeBrowseActions,
+  KnowledgeMultiSelectActions,
+  KnowledgeTreeActions,
+] {
   const [filter, dispatchFilter] = useReducer(browseFilterReducer, EMPTY_FILTER)
-  const [multiSelect, dispatchMulti] = useReducer(multiSelectReducer, EMPTY_MULTI_SELECT)
+  const [multiSelect, dispatchMulti] = useReducer(
+    multiSelectReducer,
+    EMPTY_MULTI_SELECT,
+  )
   const [state, setState] = useState<KnowledgeBrowseState>(initialBrowseState)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [nonce, setNonce] = useState(0)
   const [activation, setActivation] = useState(0)
   // 动作成功回执 toast（SC-J J3/J4）：官方 Toast 承载——text 模板含标题/域名实读；
   // seq 单调递增 = 出场次序（同文本重放即新 key 新计时）
-  const [receipt, setReceipt] = useState<KnowledgeReceiptToast | undefined>(undefined)
+  const [receipt, setReceipt] = useState<KnowledgeReceiptToast | undefined>(
+    undefined,
+  )
   const receiptSeqRef = useRef(0)
   const wasActiveRef = useRef(active)
   const fullKeyRef = useRef('')
@@ -553,23 +652,43 @@ export function useKnowledgeBrowse(
 
   // 裁决执行面：entryAction → 回执文案分派 → 成功后按当前过滤重拉（nonce 递增走既有 seq 守卫）
   const multiActions = useMemo(() => {
-    const runAction = async (action: EntryActionVerb, entryIds: readonly number[]): Promise<boolean> => {
-      const out = await runEntryAction(makeClient(), projectId, action, entryIds)
+    const runAction = async (
+      action: EntryActionVerb,
+      entryIds: readonly number[],
+    ): Promise<boolean> => {
+      const out = await runEntryAction(
+        makeClient(),
+        projectId,
+        action,
+        entryIds,
+      )
       if (!out.ok) {
         setNotice(out.error.message)
         return false
       }
       setNotice(entryActionNotice(out.data))
       // J3 单条通过成功回执（标题实读——全部成功才出场；部分失败走 actionNotice 错误面）
-      if (action === 'confirm' && entryIds.length === 1 && entryActionNotice(out.data) === undefined) {
+      if (
+        action === 'confirm' &&
+        entryIds.length === 1 &&
+        entryActionNotice(out.data) === undefined
+      ) {
         const card = findCard(state.cards, entryIds[0] ?? -1)
-        showReceipt(confirmReceiptText(card?.title ?? `#${String(entryIds[0])}`))
+        showReceipt(
+          confirmReceiptText(card?.title ?? `#${String(entryIds[0])}`),
+        )
       }
       return true
     }
-    return multiSelectActions(dispatchMulti, () => {
-      setNonce((n) => n + 1)
-    }, multiSelect.selected, state.cards.map((card) => card.entryId), runAction)
+    return multiSelectActions(
+      dispatchMulti,
+      () => {
+        setNonce((n) => n + 1)
+      },
+      multiSelect.selected,
+      state.cards.map((card) => card.entryId),
+      runAction,
+    )
   }, [makeClient, projectId, multiSelect.selected, state.cards, showReceipt])
 
   // 域树动作（SC-H）：entryAction 树级径 move/createDomain——回执文案分派同 multiActions，
@@ -583,7 +702,10 @@ export function useKnowledgeBrowse(
       }
       setNotice(entryActionNotice(out.data))
       // J4 拖拽落位成功回执（标题与来源/目标域实读；全部成功才出场）
-      if (request.action === 'move' && entryActionNotice(out.data) === undefined) {
+      if (
+        request.action === 'move' &&
+        entryActionNotice(out.data) === undefined
+      ) {
         const card = findCard(state.cards, request.entryIds[0] ?? -1)
         showReceipt(
           moveReceiptText(
@@ -597,10 +719,19 @@ export function useKnowledgeBrowse(
     }
     return {
       moveEntry: (entryId, targetDomain) => {
-        return runTree({ projectId, action: 'move', entryIds: [entryId], targetDomain })
+        return runTree({
+          projectId,
+          action: 'move',
+          entryIds: [entryId],
+          targetDomain,
+        })
       },
       createDomain: (domainPath) => {
-        return runTree({ projectId, action: 'createDomain', domain: domainPath })
+        return runTree({
+          projectId,
+          action: 'createDomain',
+          domain: domainPath,
+        })
       },
     }
   }, [makeClient, projectId, state.cards, showReceipt])
@@ -609,6 +740,16 @@ export function useKnowledgeBrowse(
   // 消费态合成（fix-5）：装载态字段 + 实时过滤态（reducer 单一来源）——防滞后快照弹回键入值；
   // 多选态/裁决提示/回执 toast 同面合并注入（态机单一来源 = reducer/执行面）
   const consumed = consumedBrowseState(state, filter)
-  const merged: KnowledgeBrowseState = { ...consumed, multiSelect, actionNotice: notice, receipt }
-  return [merged, { ...actions, dismissReceipt }, multiActions, treeActions] as const
+  const merged: KnowledgeBrowseState = {
+    ...consumed,
+    multiSelect,
+    actionNotice: notice,
+    receipt,
+  }
+  return [
+    merged,
+    { ...actions, dismissReceipt },
+    multiActions,
+    treeActions,
+  ] as const
 }

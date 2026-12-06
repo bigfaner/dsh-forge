@@ -10,9 +10,16 @@
 // 在场现查（调用期求值，检测结果不缓存——AGENTS 1.6）在场才并入 essentials；缺席 = warn
 // 留痕 + 剔除 + emitDiag。deny = 全局拒绝集 + forge 闭环（类型 → 族矩阵随类型职责迁移退役
 // ——task-loop-expert-carried-tasks Goal #2，工具名族表与全局拒绝集保留）。
-import { globalToolNamesOfToolsFace as readToolNamesOfToolsFace, intersectToolNames, probeIsSubdomain } from "@dsh-forge/lib-api/tool-projection";
-import { WORKER_GLOBAL_DENY_TOOLS, WORKER_TOOL_NAME_FAMILY } from "@dsh-forge/lib-api/worker-matrix";
-import type { ForgeDiagEmitFace, WorkerRouteProfile } from "../faces.js";
+import {
+  globalToolNamesOfToolsFace as readToolNamesOfToolsFace,
+  intersectToolNames,
+  probeIsSubdomain,
+} from '@dsh-forge/lib-api/tool-projection'
+import {
+  WORKER_GLOBAL_DENY_TOOLS,
+  WORKER_TOOL_NAME_FAMILY,
+} from '@dsh-forge/lib-api/worker-matrix'
+import type { ForgeDiagEmitFace, WorkerRouteProfile } from '../faces.js'
 
 /**
  * 全局工具注册名读取（bug 92d642c2 根因层）：装配期 `ctx.tools` 官方面直读——`schemas()`
@@ -20,17 +27,25 @@ import type { ForgeDiagEmitFace, WorkerRouteProfile } from "../faces.js";
  * 无 parent 会话的作用域收窄。形状漂移/调用抛错 = undefined（调用方回落 parent 探针）。
  * （bug a5b12254 集中化：unknown 面校验实现单源 = contracts tool-projection.ts，本壳直连。）
  */
-export const globalToolNamesOfToolsFace = readToolNamesOfToolsFace;
+export const globalToolNamesOfToolsFace = readToolNamesOfToolsFace
 
 // 工具注册面投影/求交族单源 re-export（bug a5b12254 集中化——contracts tool-projection.ts；
 // 既有消费面 import 路径零变化）：金丝雀守卫 / shell 同族候选 / 探针可信判定。
-export { PROBE_CANARY_TOOL, probeIsSubdomain, SHELL_TOOL_CANDIDATES } from "@dsh-forge/lib-api/tool-projection";
+export {
+  PROBE_CANARY_TOOL,
+  probeIsSubdomain,
+  SHELL_TOOL_CANDIDATES,
+} from '@dsh-forge/lib-api/tool-projection'
 
 // agentOptions 折叠族单源 re-export（架构裁决 verification-report §5.1 ⑤ 最小增量——
 // contracts subagent-assemble.ts；既有消费面 import 路径零变化，行为逐字等价）：
 // workerAgentOptionsOf（三级 first-def 折叠公式）/ reconcileWorkerReasoning（异步纯折叠，
 // resolveModelReasoning 注入依赖）/ WorkerRouteLevel（路由级形状）。
-export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel } from "@dsh-forge/lib-api/subagent-assemble";
+export {
+  reconcileWorkerReasoning,
+  workerAgentOptionsOf,
+  type WorkerRouteLevel,
+} from '@dsh-forge/lib-api/subagent-assemble'
 
 /**
  * worker 面禁入的 forge 动词（矩阵 forge 族 = WORKER_FORGE_TOOLS 动词——submitTask +
@@ -58,15 +73,15 @@ export { reconcileWorkerReasoning, workerAgentOptionsOf, type WorkerRouteLevel }
  * tools 白名单 WORKER_EXPERT_RELEASABLE_DENY 或主会话）。
  */
 const FORGE_DENY_IN_WORKER: readonly string[] = [
-  "add_tasks", // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
-  "review_task_ac", // AC 复核裁决权归主会话（ac-projection-alignment-and-review §2.3——worker 面不注入；execute 面 workerSourceTasks 在册即拒双保险）
-  "dispatch_task",
-  "stop_task_loop",
-  "update_task",
-  "record_impl_checkpoint", // 实现检查点写径——仅主 agent 面（查询径 query_impl_checkpoints 属专家内置查询集）
-  "transition_task", // 在飞任务暂停/中断入口仅经循环面（task-tools-transition Goal #2——worker 拒）
-  "knowledge_supersede",
-  "knowledge_reinstate",
+  'add_tasks', // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
+  'review_task_ac', // AC 复核裁决权归主会话（ac-projection-alignment-and-review §2.3——worker 面不注入；execute 面 workerSourceTasks 在册即拒双保险）
+  'dispatch_task',
+  'stop_task_loop',
+  'update_task',
+  'record_impl_checkpoint', // 实现检查点写径——仅主 agent 面（查询径 query_impl_checkpoints 属专家内置查询集）
+  'transition_task', // 在飞任务暂停/中断入口仅经循环面（task-tools-transition Goal #2——worker 拒）
+  'knowledge_supersede',
+  'knowledge_reinstate',
 ]
 
 /**
@@ -76,7 +91,10 @@ const FORGE_DENY_IN_WORKER: readonly string[] = [
  * 名单而非通用「档案在即解锁」：addTask/validateMermaid 等其余 deny 名不随档案放行
  * （结构测试钉死），防止任何档案白名单变相扩权。
  */
-export const WORKER_EXPERT_RELEASABLE_DENY: readonly string[] = ["knowledge_supersede", "knowledge_reinstate"]
+export const WORKER_EXPERT_RELEASABLE_DENY: readonly string[] = [
+  'knowledge_supersede',
+  'knowledge_reinstate',
+]
 
 /**
  * worker 会话 → 来源任务 id 注册表（fix-bug：recordBug 的 source_task_id 派发上下文注入径）。
@@ -87,12 +105,17 @@ export const WORKER_EXPERT_RELEASABLE_DENY: readonly string[] = ["knowledge_supe
 const workerSourceTasks = new Map<string, string>()
 
 /** spawn 成功即登记 worker 会话的来源任务 id（recordBug 工具面注入源） */
-export function rememberWorkerSourceTask(workerSessionId: string, taskId: string): void {
+export function rememberWorkerSourceTask(
+  workerSessionId: string,
+  taskId: string,
+): void {
   workerSourceTasks.set(workerSessionId, taskId)
 }
 
 /** worker 会话 → 来源任务 id（未登记/standalone = undefined） */
-export function workerSourceTaskOf(workerSessionId: string): string | undefined {
+export function workerSourceTaskOf(
+  workerSessionId: string,
+): string | undefined {
   return workerSourceTasks.get(workerSessionId)
 }
 
@@ -109,7 +132,10 @@ export function forgetWorkerSourceTask(workerSessionId: string): void {
  * 在场现查，见 deriveWorkerToolFilter）。派发链组装公式见 deriveWorkerToolFilter；穷举
  * 20 任务类型的保底单测锚定本集。
  */
-export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = ["submit_task", "todo_write"]
+export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = [
+  'submit_task',
+  'todo_write',
+]
 
 /**
  * generic 档执行基础集（真机判例 expert-builtin-redistribution t-ac2 四轮阻塞定谳）：
@@ -123,7 +149,13 @@ export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = ["submit_task"
  * 档案 tools 自带执行面，宽度差 = 档案白名单在场的意义。
  */
 export const WORKER_GENERIC_EXECUTION_TOOLS: readonly string[] = [
-  "read", "write", "edit", "glob", "grep", "pwsh", "bash",
+  'read',
+  'write',
+  'edit',
+  'glob',
+  'grep',
+  'pwsh',
+  'bash',
 ]
 
 /**
@@ -133,7 +165,12 @@ export const WORKER_GENERIC_EXECUTION_TOOLS: readonly string[] = [
  * host/bugs——本插件不依赖该包，四动词是否入 allow = project bugs 服务在场现查
  *（调用期求值，检测结果不缓存）裁定。
  */
-export const WORKER_BUG_ESSENTIAL_TOOLS: readonly string[] = ["record_bug", "resolve_bug", "get_bug", "list_bugs"]
+export const WORKER_BUG_ESSENTIAL_TOOLS: readonly string[] = [
+  'record_bug',
+  'resolve_bug',
+  'get_bug',
+  'list_bugs',
+]
 
 /**
  * deriveWorkerToolFilter 现查/留痕选项（模块④——跨域条件段的取数与诊断缝）：
@@ -185,38 +222,49 @@ export function deriveWorkerToolFilter(
   for (const name of FORGE_DENY_IN_WORKER) deny.add(name)
   // 档案工具白名单（expert 档位——generic 档零档案面）。档案可放行面（followups #2）：专家
   // 档案 tools 白名单显式携带 knowledge 双 tool 时从 deny 剔除——普通 worker 默认 deny。
-  const routeTools = route.kind === "expert" ? route.toolFilter?.allow : undefined
+  const routeTools =
+    route.kind === 'expert' ? route.toolFilter?.allow : undefined
   if (routeTools !== undefined) {
     for (const name of WORKER_EXPERT_RELEASABLE_DENY) {
       if (routeTools.includes(name)) deny.delete(name)
     }
   }
   const intersectedDeny = [...deny].filter(
-    (name) => registeredTools === undefined || registeredTools.length === 0 || registeredTools.includes(name),
+    (name) =>
+      registeredTools === undefined ||
+      registeredTools.length === 0 ||
+      registeredTools.includes(name),
   )
   // bug 三动词跨域条件段（模块④）：project bugs 服务在场现查——调用期求值，检测结果
   // 不缓存（AGENTS 1.6）；缺席 = 三动词剔除 + warn 留痕（emitDiag——诊断不静默）。
   const bugsPresent = options?.bugsPresent?.() === true
   if (!bugsPresent) {
     options?.diag?.({
-      level: "warn",
-      event: "worker-route",
+      level: 'warn',
+      event: 'worker-route',
       message: `bug 四动词（record_bug/resolve_bug/get_bug/list_bugs）从 worker allow 剔除：project bugs 服务缺席现查未命中——fix 链写径对本次派发不可用（核销装配面接线）`,
-      ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
+      ...(options.projectId !== undefined
+        ? { projectId: options.projectId }
+        : {}),
     })
   }
-  const essentials = [...WORKER_PIPELINE_ESSENTIAL_TOOLS, ...(bugsPresent ? WORKER_BUG_ESSENTIAL_TOOLS : [])]
+  const essentials = [
+    ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
+    ...(bugsPresent ? WORKER_BUG_ESSENTIAL_TOOLS : []),
+  ]
   // essentials 在场断言（bug e6669a50-G2）：注册面探针在场但管线必备未注册时，求交会把
   // 管线必备静默剔除——keep-only allow 缺 submitTask = worker 结算链静默瘫（比 loud 拆
   // spawn 更劣）。探针在即断言，缺一即 fail-loud。
   if (registeredTools !== undefined && registeredTools.length > 0) {
-    const missingEssentials = essentials.filter((name) => !registeredTools.includes(name))
+    const missingEssentials = essentials.filter(
+      (name) => !registeredTools.includes(name),
+    )
     if (missingEssentials.length > 0) {
       // 诊断面（bug 92d642c2 排查衍生）：报文携带探针实测注册名表——真机「投影里到底有
       // 什么」一次运行即可定谳（缺席名表 = 探针命中子域投影，不再是考古题）。
       throw new Error(
-        `pipeline essential tools not registered on this machine: [${missingEssentials.join(", ")}] — ` +
-          `registered probe: [${(registeredTools ?? []).join(", ")}]`,
+        `pipeline essential tools not registered on this machine: [${missingEssentials.join(', ')}] — ` +
+          `registered probe: [${(registeredTools ?? []).join(', ')}]`,
       )
     }
   }
@@ -227,7 +275,7 @@ export function deriveWorkerToolFilter(
       ...new Set<string>([
         ...(routeTools ?? []),
         ...essentials,
-        ...(route.kind === "generic" ? WORKER_GENERIC_EXECUTION_TOOLS : []),
+        ...(route.kind === 'generic' ? WORKER_GENERIC_EXECUTION_TOOLS : []),
       ]),
     ],
     registeredTools,
@@ -243,12 +291,14 @@ export function deriveWorkerToolFilter(
  * 形状不符/调用抛错 = undefined（取数失败回落不裁剪——与修复前 loud 行为一致，不静默
  * 收窄成空表）。unknown 面校验单源 = contracts globalToolNamesOfToolsFace（bug a5b12254）。
  */
-export function registeredToolNamesOf(parent: unknown): readonly string[] | undefined {
-  if (typeof parent !== "object" || parent === null) return undefined
+export function registeredToolNamesOf(
+  parent: unknown,
+): readonly string[] | undefined {
+  if (typeof parent !== 'object' || parent === null) return undefined
   const ctx = (parent as { ctx?: unknown }).ctx
-  if (typeof ctx !== "object" || ctx === null) return undefined
+  if (typeof ctx !== 'object' || ctx === null) return undefined
   const tools = (ctx as { tools?: unknown }).tools
-  if (typeof tools !== "object" || tools === null) return undefined
+  if (typeof tools !== 'object' || tools === null) return undefined
   return readToolNamesOfToolsFace(tools)
 }
 
@@ -259,7 +309,10 @@ export function registeredToolNamesOf(parent: unknown): readonly string[] | unde
  * 不裁剪（无探针不收紧）。抛错面：入表非空而解析全空 → Error fail-loud（keep-only 空表
  * = 全拒，必瘫 worker）。
  */
-export function intersectAllowNames(names: readonly string[], registeredTools?: readonly string[]): string[] {
+export function intersectAllowNames(
+  names: readonly string[],
+  registeredTools?: readonly string[],
+): string[] {
   return intersectToolNames(names, registeredTools)
 }
 
@@ -272,7 +325,7 @@ export function intersectAllowNames(names: readonly string[], registeredTools?: 
  * submit_task）与任务域动词恒 deny。
  */
 const TRIAGE_FORGE_DENY: readonly string[] = FORGE_DENY_IN_WORKER.filter(
-  (name) => name !== "add_tasks",
+  (name) => name !== 'add_tasks',
 )
 
 /**
@@ -281,14 +334,23 @@ const TRIAGE_FORGE_DENY: readonly string[] = FORGE_DENY_IN_WORKER.filter(
  * 分类器只做决策与台账深挖，任务域动词恒拒不变，故从 worker 名单移出后在此显式承载。
  * 与 lib-api EXPERT_BUILTIN_QUERY_TOOLS 的任务查询段逐字同源（单测守护）。
  */
-const TRIAGE_TASK_QUERY_DENY: readonly string[] = ["query_task", "list_tasks", "task_stats", "query_impl_checkpoints"];
+const TRIAGE_TASK_QUERY_DENY: readonly string[] = [
+  'query_task',
+  'list_tasks',
+  'task_stats',
+  'query_impl_checkpoints',
+]
 
 /**
  * triage 额外写面 deny（plugin-task-loop/1.18-a 判例）：contracts 名表 forge 族键仍为旧宿主
  * camelCase 名（plugin-forge legacy 在册——不可单方随迁），triage deny 不再全量收编名表键，
  * forge 写面（结算/缺陷写径）改在此显式列名（本宿主注册名）。
  */
-const TRIAGE_EXTRA_DENY: readonly string[] = ["submit_task", "record_bug", "resolve_bug"]
+const TRIAGE_EXTRA_DENY: readonly string[] = [
+  'submit_task',
+  'record_bug',
+  'resolve_bug',
+]
 
 /**
  * 处置代理 toolFilter（S1c 第二层——「收窄工具面」的只读放开形，loop-recurrence-hardening
@@ -300,12 +362,14 @@ const TRIAGE_EXTRA_DENY: readonly string[] = ["submit_task", "record_bug", "reso
  * registeredTools 参数（bug 989997bd）：真机已注册全局工具名在场 = deny 与其求交；缺席
  * （取数缝失败/极简 profile）= 全表（与既有 loud 行为逐字节等价）。
  */
-export function deriveTriageToolFilter(registeredTools?: readonly string[]): { deny: string[] } {
+export function deriveTriageToolFilter(registeredTools?: readonly string[]): {
+  deny: string[]
+} {
   const deny = new Set<string>(WORKER_GLOBAL_DENY_TOOLS)
   // 名表按族收编、forge 族除外（键为旧宿主 camelCase 名——未注册名入 deny 会被 restrict
   // loud 校验拆 spawn；forge 面写径由 TRIAGE_EXTRA_DENY 显式承载，判例 plugin-task-loop/1.18-a）
   for (const [name, fam] of Object.entries(WORKER_TOOL_NAME_FAMILY)) {
-    if (fam !== "forge") deny.add(name)
+    if (fam !== 'forge') deny.add(name)
   }
   for (const name of TRIAGE_FORGE_DENY) deny.add(name)
   for (const name of TRIAGE_TASK_QUERY_DENY) deny.add(name)
@@ -314,9 +378,13 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): { d
   // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_tasks = 处置分类后建 fix 卡
   // 派生径（task-tools-card-query 合并更名，原 add_task 判例随迁）。其余写面不可达断言不变
   // （record_bug/resolve_bug/submit_task 仍在 deny）。
-  deny.delete("get_bug")
-  deny.delete("add_tasks")
-  return { deny: [...deny].filter((name) => registeredTools === undefined || registeredTools.includes(name)) }
+  deny.delete('get_bug')
+  deny.delete('add_tasks')
+  return {
+    deny: [...deny].filter(
+      (name) => registeredTools === undefined || registeredTools.includes(name),
+    ),
+  }
 }
 
 /**

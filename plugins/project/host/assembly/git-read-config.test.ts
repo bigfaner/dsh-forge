@@ -8,20 +8,31 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { aheadBehind } from '../worktrees/worktree-ops.js'
-import { closeAllWorktreeListWatchers, invalidateWorktreeList } from '../worktrees/git-read-cache.js'
+import {
+  closeAllWorktreeListWatchers,
+  invalidateWorktreeList,
+} from '../worktrees/git-read-cache.js'
 import { createWorktreesResident } from './worktrees-port.js'
 import { assembleProjectHostSide } from './host-side.js'
 
 vi.mock('../worktrees/worktree-ops.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../worktrees/worktree-ops.js')>()
-  return { ...actual, aheadBehind: vi.fn(async () => ({ ahead: 1, behind: 2 })) }
+  const actual =
+    await importOriginal<typeof import('../worktrees/worktree-ops.js')>()
+  return {
+    ...actual,
+    aheadBehind: vi.fn(async () => ({ ahead: 1, behind: 2 })),
+  }
 })
 
 const root = mkdtempSync(join(tmpdir(), 'git-read-config-'))
 const wt = join(root, 'wt-a')
 
 const git = (args: string[]): void => {
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test', ...args], { cwd: root, windowsHide: true })
+  execFileSync(
+    'git',
+    ['-c', 'user.name=t', '-c', 'user.email=t@test', ...args],
+    { cwd: root, windowsHide: true },
+  )
 }
 
 beforeAll(() => {
@@ -34,7 +45,12 @@ afterAll(() => {
   closeAllWorktreeListWatchers()
   invalidateWorktreeList()
   try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    })
   } catch {
     // 清理 EPERM 为本机环境慢性问题（同其它 git fixture 口径），不反噬用例结论
   }
@@ -49,7 +65,9 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
       gitWorktree: () => ({
         getExtensionPoints: () => ({
           resolveProject: async (cwd: string) =>
-            cwd === root || cwd.startsWith(root) ? { projectId: 'p1', projectRoot: root, isGit: true } : null,
+            cwd === root || cwd.startsWith(root)
+              ? { projectId: 'p1', projectRoot: root, isGit: true }
+              : null,
           getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
         }),
       }),
@@ -76,7 +94,9 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
       gitWorktree: {
         getExtensionPoints: () => ({
           resolveProject: async (cwd: string) =>
-            cwd === root || cwd.startsWith(root) ? { projectId: 'p1', projectRoot: root, isGit: true } : null,
+            cwd === root || cwd.startsWith(root)
+              ? { projectId: 'p1', projectRoot: root, isGit: true }
+              : null,
           getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
         }),
       },
@@ -90,9 +110,15 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
       bindDriftDiag: () => {},
       aheadBehindTtlMs: 0,
     })
-    expect(typeof assembled.service?.aheadBehind).toBe("function") // 具体断言：装配产出服务携带 aheadBehind 读口
-    const first = await assembled.service!.aheadBehind({ projectRoot: root, path: wt })
-    const second = await assembled.service!.aheadBehind({ projectRoot: root, path: wt })
+    expect(typeof assembled.service?.aheadBehind).toBe('function') // 具体断言：装配产出服务携带 aheadBehind 读口
+    const first = await assembled.service!.aheadBehind({
+      projectRoot: root,
+      path: wt,
+    })
+    const second = await assembled.service!.aheadBehind({
+      projectRoot: root,
+      path: wt,
+    })
     expect(first.counts).toEqual({ ahead: 1, behind: 2 })
     expect(second.counts).toEqual({ ahead: 1, behind: 2 })
     expect(abCalls()).toBe(2) // ttl=0 读取即过期——逐请求重探（配置已透传到位）

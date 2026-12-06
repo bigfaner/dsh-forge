@@ -2,7 +2,12 @@
 // overview-model 单测 —— AC3（子 tab 切换清空三态）+ AC5（chips 过滤接口）+ AC1（默认折叠）
 // + 排序/搜索参归一（Hard Rule 服务端承载的模型侧锚：关键词只转查询参，不做本地过滤）。
 import { describe, expect, it } from 'vitest'
-import { BUG_STATUSES, TASK_STATUSES, type BugStatus, type TaskStatus } from '@dsh-forge/lib-api/labels'
+import {
+  BUG_STATUSES,
+  TASK_STATUSES,
+  type BugStatus,
+  type TaskStatus,
+} from '@dsh-forge/lib-api/labels'
 import { type BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import {
   OVERVIEW_SORT_LABELS,
@@ -35,8 +40,16 @@ const ALL_STATUS = new Set<TaskStatus>(TASK_STATUSES)
 
 describe('OVERVIEW_SUBTABS（spec | 任务 | Bug 有序三枚——对齐 apps/web）', () => {
   it('恰为 spec | 任务 | Bug 有序三枚；feature/提案子 tab 退役零在场', () => {
-    expect(OVERVIEW_SUBTABS.map((t) => t.value)).toEqual(['spec', 'tasks', 'bugs'])
-    expect(OVERVIEW_SUBTABS.map((t) => t.label)).toEqual(['Spec', '任务', 'Bug'])
+    expect(OVERVIEW_SUBTABS.map((t) => t.value)).toEqual([
+      'spec',
+      'tasks',
+      'bugs',
+    ])
+    expect(OVERVIEW_SUBTABS.map((t) => t.label)).toEqual([
+      'Spec',
+      '任务',
+      'Bug',
+    ])
   })
 })
 
@@ -58,25 +71,44 @@ describe('spec 文档区目录列举纯投影（1.2——格式分流 + rel 拼�
   })
 
   it('SPEC_FILE_FORMAT_LABELS：六键封闭 + 中文词汇', () => {
-    expect(Object.keys(SPEC_FILE_FORMAT_LABELS)).toEqual(['markdown', 'html', 'text', 'image', 'pdf', 'other'])
+    expect(Object.keys(SPEC_FILE_FORMAT_LABELS)).toEqual([
+      'markdown',
+      'html',
+      'text',
+      'image',
+      'pdf',
+      'other',
+    ])
     expect(SPEC_FILE_FORMAT_LABELS.text).toBe('文本')
     expect(SPEC_FILE_FORMAT_LABELS.image).toBe('图片')
     expect(SPEC_FILE_FORMAT_LABELS.other).toBe('文件')
   })
 
   it('specDocDirOf / joinSpecFileRel / absSpecDirOf：rel 与绝对入参拼装（posix 归一）', () => {
-    expect(specDocDirOf('.forge/specs/spec-a/spec.md')).toBe('.forge/specs/spec-a')
+    expect(specDocDirOf('.forge/specs/spec-a/spec.md')).toBe(
+      '.forge/specs/spec-a',
+    )
     expect(specDocDirOf('spec.md')).toBe('')
-    expect(specDocDirOf('.forge\\specs\\spec-a\\spec.md')).toBe('.forge/specs/spec-a')
-    expect(joinSpecFileRel('.forge/specs/spec-a', 'proto.html')).toBe('.forge/specs/spec-a/proto.html')
+    expect(specDocDirOf('.forge\\specs\\spec-a\\spec.md')).toBe(
+      '.forge/specs/spec-a',
+    )
+    expect(joinSpecFileRel('.forge/specs/spec-a', 'proto.html')).toBe(
+      '.forge/specs/spec-a/proto.html',
+    )
     expect(joinSpecFileRel('', 'x.txt')).toBe('x.txt')
-    expect(absSpecDirOf('Z:\\ws\\demo', '.forge/specs/spec-a')).toBe('Z:/ws/demo/.forge/specs/spec-a')
+    expect(absSpecDirOf('Z:\\ws\\demo', '.forge/specs/spec-a')).toBe(
+      'Z:/ws/demo/.forge/specs/spec-a',
+    )
     expect(absSpecDirOf('Z:/ws/', '')).toBe('Z:/ws')
   })
 
   it('bug 8196003a：specForgeDocRelOf 剥 `.forge/` 前缀（项目根基准 → forgeDir 基准），其余原样', () => {
-    expect(specForgeDocRelOf('.forge/specs/spec-a/spec.md')).toBe('specs/spec-a/spec.md')
-    expect(specForgeDocRelOf('.forge\\specs\\spec-a\\spec.md')).toBe('specs/spec-a/spec.md')
+    expect(specForgeDocRelOf('.forge/specs/spec-a/spec.md')).toBe(
+      'specs/spec-a/spec.md',
+    )
+    expect(specForgeDocRelOf('.forge\\specs\\spec-a\\spec.md')).toBe(
+      'specs/spec-a/spec.md',
+    )
     expect(specForgeDocRelOf('docs/custom/spec.md')).toBe('docs/custom/spec.md')
     expect(specForgeDocRelOf('spec.md')).toBe('spec.md')
     // 段前缀敏感：`.forge-x/` 非同段，不改写
@@ -155,7 +187,11 @@ describe('chips 过滤接口（AC5——三视图统一，3.6 消费）', () => 
 
   it('statusFilterParam = contracts 七态行序白名单；空集 = 空参（= 全部）', () => {
     const active = new Set<TaskStatus>(['rejected', 'blocked', 'pending'])
-    expect(statusFilterParam(active)).toEqual(['pending', 'blocked', 'rejected'])
+    expect(statusFilterParam(active)).toEqual([
+      'pending',
+      'blocked',
+      'rejected',
+    ])
     expect(statusFilterParam(new Set())).toEqual([])
   })
 
@@ -228,13 +264,24 @@ describe('Bug 四态 chips（fix-bug——toggle/清空/白名单参/计数）',
   })
 
   it('bugStatusCounts：四态计数投影（缺态 = 0）', () => {
-    expect(bugStatusCounts([bug('b1', 'open'), bug('b2', 'open'), bug('b3', 'fixed')])).toEqual({
+    expect(
+      bugStatusCounts([
+        bug('b1', 'open'),
+        bug('b2', 'open'),
+        bug('b3', 'fixed'),
+      ]),
+    ).toEqual({
       open: 2,
       fixed: 1,
       unresolved: 0,
       closed: 0,
     })
-    expect(bugStatusCounts([])).toEqual({ open: 0, fixed: 0, unresolved: 0, closed: 0 })
+    expect(bugStatusCounts([])).toEqual({
+      open: 0,
+      fixed: 0,
+      unresolved: 0,
+      closed: 0,
+    })
   })
 
   it('子 tab 切换清空 Bug chips（切换语义沿袭——四族全清）', () => {

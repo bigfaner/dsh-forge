@@ -21,7 +21,11 @@ export const QUOTE_REFERENCE_CSS = [
 
 /** 最小文档窄面（真实 DOM 与测试注入同型——不锁 Document 全量形状） */
 export interface StyleDocument {
-  createElement(tagName: string): { setAttribute(name: string, value: string): void; appendChild(node: unknown): unknown; textContent: string }
+  createElement(tagName: string): {
+    setAttribute(name: string, value: string): void
+    appendChild(node: unknown): unknown
+    textContent: string
+  }
   querySelectorAll(selectors: string): ArrayLike<unknown>
   head: { appendChild(node: unknown): unknown }
 }
@@ -31,7 +35,9 @@ export interface StyleDocument {
  * document 缺席（Node/无 DOM 环境，如 bundle 守卫测试的求值环境）= 静默跳过——
  * classic script 求值环境无 head 可挂，注入面只在真浏览器生效。
  */
-export function installQuoteReferenceStyles(doc: StyleDocument | undefined): unknown | undefined {
+export function installQuoteReferenceStyles(
+  doc: StyleDocument | undefined,
+): unknown | undefined {
   if (doc === undefined) return undefined
   const existing = doc.querySelectorAll(`[${QUOTE_REFERENCE_STYLE_MARKER}]`)
   if (existing.length > 0) return existing[0]

@@ -20,26 +20,33 @@ const PKG_DIR: Record<string, string> = {
 }
 
 describe('t-ac7 五件 host 源零 @dsh-forge/expert-squad import（机械自证，配方照 knowledge SC-2）', () => {
-  it.each(Object.keys(PKG_DIR))('%s：host 非测试源零 expert-squad import', (name) => {
-    const files: string[] = []
-    const walk = (dir: string): void => {
-      for (const ent of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, ent.name)
-        if (ent.isDirectory()) walk(p)
-        else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.test.ts')) files.push(p)
+  it.each(Object.keys(PKG_DIR))(
+    '%s：host 非测试源零 expert-squad import',
+    (name) => {
+      const files: string[] = []
+      const walk = (dir: string): void => {
+        for (const ent of readdirSync(dir, { withFileTypes: true })) {
+          const p = join(dir, ent.name)
+          if (ent.isDirectory()) walk(p)
+          else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.test.ts'))
+            files.push(p)
+        }
       }
-    }
-    walk(join(PKG_DIR[name]!, 'host'))
-    expect(files.length, `${name} host 源非空`).toBeGreaterThan(0)
-    // import 语句面（静态 import / export-from / 动态 import / require——完整包说明符匹配）
-    const importRe = /^\s*(?:import|export)[^;\n]*from\s*['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/m
-    const sideEffectRe = /^\s*import\s*['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/m
-    const dynamicRe = /(?:import\s*\(\s*|require\s*\(\s*)['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/
-    for (const f of files) {
-      const src = readFileSync(f, 'utf8')
-      expect(src, f).not.toMatch(importRe)
-      expect(src, f).not.toMatch(sideEffectRe)
-      expect(src, f).not.toMatch(dynamicRe)
-    }
-  })
+      walk(join(PKG_DIR[name]!, 'host'))
+      expect(files.length, `${name} host 源非空`).toBeGreaterThan(0)
+      // import 语句面（静态 import / export-from / 动态 import / require——完整包说明符匹配）
+      const importRe =
+        /^\s*(?:import|export)[^;\n]*from\s*['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/m
+      const sideEffectRe =
+        /^\s*import\s*['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/m
+      const dynamicRe =
+        /(?:import\s*\(\s*|require\s*\(\s*)['"]@dsh-forge\/expert-squad(?:\/[^'"]*)?['"]/
+      for (const f of files) {
+        const src = readFileSync(f, 'utf8')
+        expect(src, f).not.toMatch(importRe)
+        expect(src, f).not.toMatch(sideEffectRe)
+        expect(src, f).not.toMatch(dynamicRe)
+      }
+    },
+  )
 })

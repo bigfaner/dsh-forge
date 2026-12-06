@@ -8,15 +8,18 @@
 // （project 条目 + task-loop 条目合并解析 ≡ 落盘派生）。
 // 顶层 import 使本文件为 module——declare module 即 augmentation（isolatedModules/
 // verbatimModuleSyntax 下声明合并文件须有顶层 import/export 才进编译）。
-import type { ForgeDirEntry } from "@dsh-forge/lib-path";
+import type { ForgeDirEntry } from '@dsh-forge/lib-path'
 
-declare module "@dsh-forge/lib-path" {
+declare module '@dsh-forge/lib-path' {
   interface ForgeDirs {
     /** 【镜像】项目运行时产物根目录（正本 = plugins/project）——task_loop.* 的基目录 */
-    "project.runtime_dir": ForgeDirEntry<["forge.home", "projectRoot"]>;
+    'project.runtime_dir': ForgeDirEntry<['forge.home', 'projectRoot']>
     /** 任务循环运行时目录：{project.runtime_dir}/{slug}（dispatch.jsonl 派发日志与各任务目录所在） */
-    "task_loop.runtime_dir": ForgeDirEntry<["project.runtime_dir"], ["slug"]>;
+    'task_loop.runtime_dir': ForgeDirEntry<['project.runtime_dir'], ['slug']>
     /** 任务目录：{task_loop.runtime_dir}/{localId}（证据子文件夹与 resume.md 所在） */
-    "task_loop.task_dir": ForgeDirEntry<["task_loop.runtime_dir"], ["slug", "localId"]>;
+    'task_loop.task_dir': ForgeDirEntry<
+      ['task_loop.runtime_dir'],
+      ['slug', 'localId']
+    >
   }
 }

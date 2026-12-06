@@ -2,10 +2,17 @@
 // 真 repo :memory: + fake registry / pathPresent 构造注入：relink / recreate / 孤儿降级保留
 // 不自动清理 / 三层防御永不抛断启动。
 import { describe, expect, it } from 'vitest'
-import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from '../db/connection.js'
+import {
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+  type DomainDb,
+} from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import { reconcileAtStartup } from './reconcile.js'
-import type { ProjectRegistryPort, RegistryEntryMutable } from './registry-adapter.js'
+import type {
+  ProjectRegistryPort,
+  RegistryEntryMutable,
+} from './registry-adapter.js'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -18,8 +25,12 @@ function fakeRegistry(
   entries: { workspaceId: string; wsPath: string; title: string }[] = [],
   opts: { failGetFor?: string; failList?: boolean } = {},
 ): ProjectRegistryPort {
-  const byId = new Map(entries.map((e) => [e.workspaceId, { ...e } as RegistryEntryMutable]))
-  const byPath = new Map(entries.map((e) => [e.wsPath, { ...e } as RegistryEntryMutable]))
+  const byId = new Map(
+    entries.map((e) => [e.workspaceId, { ...e } as RegistryEntryMutable]),
+  )
+  const byPath = new Map(
+    entries.map((e) => [e.wsPath, { ...e } as RegistryEntryMutable]),
+  )
   return {
     list: async () => {
       if (opts.failList) throw new Error('registry list boom')
@@ -32,7 +43,11 @@ function fakeRegistry(
     create: async (wsPath, title) => {
       const hit = byPath.get(wsPath)
       if (hit !== undefined) return hit
-      const entry = { workspaceId: `ws-new-${Math.random().toString(36).slice(2)}`, wsPath, title: title ?? 'ws' }
+      const entry = {
+        workspaceId: `ws-new-${Math.random().toString(36).slice(2)}`,
+        wsPath,
+        title: title ?? 'ws',
+      }
       byId.set(entry.workspaceId, entry)
       byPath.set(wsPath, entry)
       return entry
@@ -42,7 +57,10 @@ function fakeRegistry(
   }
 }
 
-function seedProject(domain: DomainDb, patch: Partial<ProjectRow> = {}): ProjectRow {
+function seedProject(
+  domain: DomainDb,
+  patch: Partial<ProjectRow> = {},
+): ProjectRow {
   const id = patch.id ?? `p-${Math.random().toString(36).slice(2)}`
   const row: ProjectRow = {
     id,
@@ -61,7 +79,10 @@ function seedProject(domain: DomainDb, patch: Partial<ProjectRow> = {}): Project
   return row
 }
 
-function seedRow(domain: DomainDb, patch: Partial<WorkspaceRow> & { projectId: string }): WorkspaceRow {
+function seedRow(
+  domain: DomainDb,
+  patch: Partial<WorkspaceRow> & { projectId: string },
+): WorkspaceRow {
   const row: WorkspaceRow = {
     id: null,
     workspaceId: `ws-${Math.random().toString(36).slice(2)}`,
@@ -83,11 +104,17 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\ok', workspaceId: 'ws-1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\ok',
+        workspaceId: 'ws-1',
+      })
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' }]),
+        registry: fakeRegistry([
+          { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' },
+        ]),
         pathPresent: present(),
       })
       expect(report).toEqual({ repaired: [], orphans: [] })
@@ -100,14 +127,22 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      const row = seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\beta', workspaceId: 'ws-stale' })
+      const row = seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\beta',
+        workspaceId: 'ws-stale',
+      })
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\beta', title: 't' }]),
+        registry: fakeRegistry([
+          { workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\beta', title: 't' },
+        ]),
         pathPresent: present(),
       })
-      expect(report.repaired).toEqual([{ projectId: 'p1', workspaceId: 'ws-fresh', action: 'relinked' }])
+      expect(report.repaired).toEqual([
+        { projectId: 'p1', workspaceId: 'ws-fresh', action: 'relinked' },
+      ])
       expect(domain.repos.workspaces.get(row.id!)!.workspaceId).toBe('ws-fresh')
     } finally {
       domain.db.close()
@@ -118,7 +153,11 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      const row = seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\lost', workspaceId: 'ws-gone' })
+      const row = seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\lost',
+        workspaceId: 'ws-gone',
+      })
       const diags: unknown[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
@@ -130,7 +169,9 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       expect(report.repaired).toEqual([]) // 删行不入修复清单
       expect(domain.repos.projects.get('p1')).toBeUndefined() // projects 实体行已删
       expect(domain.repos.workspaces.get(row.id!)).toBeUndefined() // main 关系行已删
-      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-deleted', projectId: 'p1' }])
+      expect(diags).toMatchObject([
+        { level: 'warn', event: 'project-reconcile-deleted', projectId: 'p1' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -140,17 +181,25 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\missing-dir', workspaceId: 'ws-1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\missing-dir',
+        workspaceId: 'ws-1',
+      })
       const diags: unknown[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-1', wsPath: 'Z:\\ws\\missing-dir', title: 't' }]),
+        registry: fakeRegistry([
+          { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\missing-dir', title: 't' },
+        ]),
         pathPresent: present(),
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([])
-      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+      expect(diags).toMatchObject([
+        { level: 'warn', event: 'project-reconcile-degraded' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -170,13 +219,21 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-present', wsPath: 'Z:\\ws\\missing-dir', title: 't' }]),
+        registry: fakeRegistry([
+          {
+            workspaceId: 'ws-present',
+            wsPath: 'Z:\\ws\\missing-dir',
+            title: 't',
+          },
+        ]),
         pathPresent: present(),
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([])
       expect(domain.repos.workspaces.get(vanished.id!)).toBeDefined()
-      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+      expect(diags).toMatchObject([
+        { level: 'warn', event: 'project-reconcile-degraded' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -205,7 +262,9 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       expect(report.repaired).toEqual([])
       expect(domain.repos.workspaces.get(row.id!)).toBeUndefined()
       expect(domain.repos.projects.get('p1')).toBeDefined()
-      expect(diags).toMatchObject([{ level: 'info', event: 'project-reconcile-worktree-cleaned' }])
+      expect(diags).toMatchObject([
+        { level: 'info', event: 'project-reconcile-worktree-cleaned' },
+      ])
       // 幂等：重入零动作（行已删，无诊断、无修复）
       diags.length = 0
       const report2 = await reconcileAtStartup(deps)
@@ -238,13 +297,19 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       expect(report.repaired).toEqual([])
       expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
       expect(diags).toMatchObject([
-        { level: 'warn', event: 'project-reconcile-degraded', message: expect.stringContaining('目录残留') },
+        {
+          level: 'warn',
+          event: 'project-reconcile-degraded',
+          message: expect.stringContaining('目录残留'),
+        },
       ])
       // 幂等：重入同终态（行保留 + 同一 warn，零修复）
       diags.length = 0
       await reconcileAtStartup(deps)
       expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
-      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+      expect(diags).toMatchObject([
+        { level: 'warn', event: 'project-reconcile-degraded' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -256,10 +321,14 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan', title: 't' }]),
+        registry: fakeRegistry([
+          { workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan', title: 't' },
+        ]),
         pathPresent: present(),
       })
-      expect(report.orphans).toEqual([{ workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan' }])
+      expect(report.orphans).toEqual([
+        { workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -269,23 +338,40 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\bad', workspaceId: 'ws-poison' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\bad',
+        workspaceId: 'ws-poison',
+      })
       seedProject(domain, { id: 'p2' })
-      const good = seedRow(domain, { projectId: 'p2', wsPath: 'Z:\\ws\\good', workspaceId: 'ws-stale' })
+      const good = seedRow(domain, {
+        projectId: 'p2',
+        wsPath: 'Z:\\ws\\good',
+        workspaceId: 'ws-stale',
+      })
       const diags: unknown[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\good', title: 't' }], {
-          failGetFor: 'ws-poison',
-        }),
+        registry: fakeRegistry(
+          [{ workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\good', title: 't' }],
+          {
+            failGetFor: 'ws-poison',
+          },
+        ),
         pathPresent: present(),
         onDiag: (p) => diags.push(p),
       })
       // 毒行单项降级留原引用；好行照常 relink
-      expect(domain.repos.workspaces.get(good.id!)!.workspaceId).toBe('ws-fresh')
-      expect(report.repaired).toEqual([{ projectId: 'p2', workspaceId: 'ws-fresh', action: 'relinked' }])
-      expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-item-degraded' }])
+      expect(domain.repos.workspaces.get(good.id!)!.workspaceId).toBe(
+        'ws-fresh',
+      )
+      expect(report.repaired).toEqual([
+        { projectId: 'p2', workspaceId: 'ws-fresh', action: 'relinked' },
+      ])
+      expect(diags).toMatchObject([
+        { level: 'warn', event: 'project-reconcile-item-degraded' },
+      ])
     } finally {
       domain.db.close()
     }
@@ -295,17 +381,26 @@ describe('reconcileAtStartup（对账矩阵）', () => {
     const domain = mem()
     try {
       seedProject(domain, { id: 'p1' })
-      seedRow(domain, { projectId: 'p1', wsPath: 'Z:\\ws\\ok', workspaceId: 'ws-1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\ok',
+        workspaceId: 'ws-1',
+      })
       const diags: unknown[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
-        registry: fakeRegistry([{ workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' }], { failList: true }),
+        registry: fakeRegistry(
+          [{ workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' }],
+          { failList: true },
+        ),
         pathPresent: present(),
         onDiag: (p) => diags.push(p),
       })
       expect(report).toEqual({ repaired: [], orphans: [] })
-      expect(diags).toMatchObject([{ level: 'error', event: 'project-reconcile-degraded' }])
+      expect(diags).toMatchObject([
+        { level: 'error', event: 'project-reconcile-degraded' },
+      ])
     } finally {
       domain.db.close()
     }

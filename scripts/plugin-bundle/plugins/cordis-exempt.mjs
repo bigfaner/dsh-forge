@@ -11,55 +11,71 @@
 //   落宿主日志观察者同一实例——内联第二副本使 forge/* 注册落插件私有 Set，宿主拒读整本日志）
 // importer 侧解析：内联件的传递依赖（connection→schemastery/dsh-credentials 等）不在
 // 本包声明链内，以 importer 所在包解析才命中。
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 
-export const CORDIS_EXEMPT = /^@deepseek-ai\/cordis(?:\/|$)/;
-export const CORDIS_TYPERT_EXEMPT = /^@deepseek-ai\/(?:cordis|dsh-typert-protocol)(?:\/|$)/;
+export const CORDIS_EXEMPT = /^@deepseek-ai\/cordis(?:\/|$)/
+export const CORDIS_TYPERT_EXEMPT =
+  /^@deepseek-ai\/(?:cordis|dsh-typert-protocol)(?:\/|$)/
 
 export function cordisExempt({ pkgDir, exempt = CORDIS_EXEMPT }) {
   if (!pkgDir) {
-    throw new Error("cordis-exempt: 必须传入 pkgDir（importer 侧 createRequire 兜底解析位）");
+    throw new Error(
+      'cordis-exempt: 必须传入 pkgDir（importer 侧 createRequire 兜底解析位）',
+    )
   }
   const inlineOfficial = {
-    name: "inline-dsh-official",
+    name: 'inline-dsh-official',
     setup(build) {
       build.onResolve({ filter: /^@deepseek-ai\// }, (args) => {
-        if (exempt.test(args.path)) return undefined; // 豁免面外置，落回默认解析
-        return { path: createRequire(args.importer || join(pkgDir, "package.json")).resolve(args.path) };
-      });
+        if (exempt.test(args.path)) return undefined // 豁免面外置，落回默认解析
+        return {
+          path: createRequire(
+            args.importer || join(pkgDir, 'package.json'),
+          ).resolve(args.path),
+        }
+      })
     },
-  };
+  }
 
   // 内联官方件的 package.json 版本自读改写（desktop enable "Cannot find module
   // '../package.json'" 实证：desktop 重定位钩子改写解析路径，运行期相对自读落空）——
   // 构建期读源包真实版本注入字面量（{ version: "x.y.z" }），运行时零路径解析。
   const officialSelfReadVersion = {
-    name: "official-self-read-version",
+    name: 'official-self-read-version',
     setup(build) {
       build.onLoad({ filter: /node_modules[\\/].*\.js$/ }, (args) => {
-        let s;
-        try { s = readFileSync(args.path, "utf8"); } catch { return undefined; }
-        if (!s.includes("package.json")) return undefined;
-        let dir = dirname(args.path);
-        let version = "";
-        for (;;) {
-          const pj = join(dir, "package.json");
-          if (existsSync(pj)) {
-            try { version = JSON.parse(readFileSync(pj, "utf8")).version ?? ""; } catch {}
-            break;
-          }
-          const parent = dirname(dir);
-          if (parent === dir) break;
-          dir = parent;
+        let s
+        try {
+          s = readFileSync(args.path, 'utf8')
+        } catch {
+          return undefined
         }
-        const next = s.replace(/createRequire\([^)]{0,80}\)\("\.{1,2}\/package\.json"\)/g, `{ version: ${JSON.stringify(version)} }`);
-        if (next === s) return undefined;
-        return { contents: next, loader: "js" };
-      });
+        if (!s.includes('package.json')) return undefined
+        let dir = dirname(args.path)
+        let version = ''
+        for (;;) {
+          const pj = join(dir, 'package.json')
+          if (existsSync(pj)) {
+            try {
+              version = JSON.parse(readFileSync(pj, 'utf8')).version ?? ''
+            } catch {}
+            break
+          }
+          const parent = dirname(dir)
+          if (parent === dir) break
+          dir = parent
+        }
+        const next = s.replace(
+          /createRequire\([^)]{0,80}\)\("\.{1,2}\/package\.json"\)/g,
+          `{ version: ${JSON.stringify(version)} }`,
+        )
+        if (next === s) return undefined
+        return { contents: next, loader: 'js' }
+      })
     },
-  };
+  }
 
-  return [inlineOfficial, officialSelfReadVersion];
+  return [inlineOfficial, officialSelfReadVersion]
 }

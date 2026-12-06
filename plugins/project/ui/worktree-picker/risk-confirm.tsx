@@ -6,7 +6,12 @@
 // （dsw 令牌同源）。不走官方 RiskConfirmation 整件的原因：其 description 类型缝是 string
 // 且无第二勾选槽——「不再提示」行装不进去；复刻口径见官方 lib/RiskConfirmation.module.css。
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconWarningOutlineRegular, Modal, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  IconWarningOutlineRegular,
+  Modal,
+  focusWithoutRing,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 
 export interface WorktreeRiskConfirmationProps {
   readonly open: boolean
@@ -85,7 +90,8 @@ export function WorktreeRiskConfirmationBody({
   dismissChecked,
   onDismissChange,
 }: WorktreeRiskConfirmationBodyProps): ReactNode {
-  const withDismiss = dismissChecked !== undefined && onDismissChange !== undefined
+  const withDismiss =
+    dismissChecked !== undefined && onDismissChange !== undefined
   return (
     <>
       <div
@@ -117,7 +123,11 @@ export function WorktreeRiskConfirmationBody({
         autoFocusTarget
       />
       {withDismiss && (
-        <AcknowledgementRow label="我了解相关风险，不再提示" checked={dismissChecked} onChange={onDismissChange} />
+        <AcknowledgementRow
+          label="我了解相关风险，不再提示"
+          checked={dismissChecked}
+          onChange={onDismissChange}
+        />
       )}
     </>
   )
@@ -151,8 +161,12 @@ export function WorktreeRiskConfirmation({
     let raf2 = 0
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        const dialogs = document.body.querySelectorAll<HTMLElement>('[role="dialog"]')
-        const box = dialogs[dialogs.length - 1]?.querySelector<HTMLElement>('[data-modal-autofocus]') ?? null
+        const dialogs =
+          document.body.querySelectorAll<HTMLElement>('[role="dialog"]')
+        const box =
+          dialogs[dialogs.length - 1]?.querySelector<HTMLElement>(
+            '[data-modal-autofocus]',
+          ) ?? null
         if (box !== null) focusWithoutRing(box)
       })
     })

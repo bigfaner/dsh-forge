@@ -16,13 +16,22 @@ import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus } from '@dsh-forge/lib-api/labels'
 import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
 import type { TaskStats } from '@dsh-forge/lib-api/dto/forge'
-import { subscribeTasksChanged, type ForgeRpcClient, type RpcClientFactory } from '../rpc-channels.js'
+import {
+  subscribeTasksChanged,
+  type ForgeRpcClient,
+  type RpcClientFactory,
+} from '../rpc-channels.js'
 import { typertRpcClientFactory } from '../typert-transport.js'
 import { overviewRpcClientFactory } from './overview-client.js'
 import { RpcClientError } from '../rpc-channels.js'
 import { rpcUiState, type RpcUiStateKind } from '../rpc-channels.js'
 import { dirHeadRows } from './dir-rows.js'
-import { bugStatusCounts, searchQueryOf, type OverviewSort, type OverviewSubtab } from './overview-model.js'
+import {
+  bugStatusCounts,
+  searchQueryOf,
+  type OverviewSort,
+  type OverviewSubtab,
+} from './overview-model.js'
 import { docsRootOf } from './message-format.js'
 
 /** 错误附载（message = 信封 message 原样；uiState = rpcUiState(code) 三态映射） */
@@ -41,7 +50,10 @@ export function mapOverviewError(error: unknown): OverviewErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
-  return { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    uiState: 'error-bar',
+  }
 }
 
 /** ov-head 信息束（projects.get + 七态计数 + 基本信息区五行目录事实） */
@@ -87,15 +99,16 @@ const ZERO_TASK_STATS = {
 /** 头路装载（纯异步面）：projects 单点权威（get 优先，typed 失败回退 list 现查——官方宿主
  * 网关无 get 路由，fix-15）∥ stats 增强并发——增强路 typed 失败（官方宿主 degraded 族）
  * = 空增强值落 head，ov-head/五行目录真值不被缺席族阻断；集成态两路全通行为不变。 */
-export async function loadOverviewHead(client: ForgeRpcClient, projectId: string): Promise<OverviewFetch<OverviewHeadBundle>> {
+export async function loadOverviewHead(
+  client: ForgeRpcClient,
+  projectId: string,
+): Promise<OverviewFetch<OverviewHeadBundle>> {
   try {
     const [project, stats] = await Promise.all([
-      client.projects
-        .get(projectId)
-        .catch(async () => {
-          const rows = await client.projects.list()
-          return rows.find((row) => row.id === projectId) ?? null
-        }),
+      client.projects.get(projectId).catch(async () => {
+        const rows = await client.projects.list()
+        return rows.find((row) => row.id === projectId) ?? null
+      }),
       client.tasks.stats({ projectId }).catch(() => ZERO_TASK_STATS),
     ])
     if (project === null) throw new Error('项目不存在或已移除')
@@ -116,14 +129,13 @@ export async function loadOverviewHead(client: ForgeRpcClient, projectId: string
 }
 
 /** 子 tab 列数据（tagged——Bug 子 tab 行集 + 四态计数） */
-export type OverviewListData =
-  | {
-      /** Bug 子 tab（fix-bug）：listBugs 服务端搜索/状态过滤/排序后行集 + 无参全量计数 */
-      readonly kind: 'bugs'
-      readonly bugs: readonly BugCard[]
-      /** Bug 四态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
-      readonly counts: Record<BugStatus, number>
-    }
+export type OverviewListData = {
+  /** Bug 子 tab（fix-bug）：listBugs 服务端搜索/状态过滤/排序后行集 + 无参全量计数 */
+  readonly kind: 'bugs'
+  readonly bugs: readonly BugCard[]
+  /** Bug 四态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
+  readonly counts: Record<BugStatus, number>
+}
 
 /**
  * 列路装载（纯异步面——Hard Rule 锚）：search/sort 原样入查询参（服务端过滤与排序）。
@@ -155,7 +167,10 @@ export async function fetchOverviewList(
       }),
       client.bugs.list({ projectId: q.projectId }),
     ])
-    return { ok: true, data: { kind: 'bugs', bugs, counts: bugStatusCounts(all) } }
+    return {
+      ok: true,
+      data: { kind: 'bugs', bugs, counts: bugStatusCounts(all) },
+    }
   } catch (error) {
     return { ok: false, error: mapOverviewError(error) }
   }
@@ -184,7 +199,11 @@ export function useProjectDocsRoot(
       try {
         const project = await makeClient().projects.get(projectId)
         if (!alive) return
-        setDocsRoot(project === null ? undefined : docsRootOf(project.wsPath, project.forgeDir))
+        setDocsRoot(
+          project === null
+            ? undefined
+            : docsRootOf(project.wsPath, project.forgeDir),
+        )
       } catch {
         if (alive) setDocsRoot(undefined)
       }
@@ -208,22 +227,39 @@ export interface OverviewLoadState {
 
 /** 初始态（首装前：骨架相位） */
 export function initialOverviewLoadState(): OverviewLoadState {
-  return { phase: 'loading', head: undefined, list: undefined, busy: true, error: undefined }
+  return {
+    phase: 'loading',
+    head: undefined,
+    list: undefined,
+    busy: true,
+    error: undefined,
+  }
 }
 
 /** 头路落点（纯函数）：bundle 落头部；error 保持旧列内容（头错不掏空内容区） */
-export function applyOverviewHead(prev: OverviewLoadState, out: OverviewFetch<OverviewHeadBundle>): OverviewLoadState {
+export function applyOverviewHead(
+  prev: OverviewLoadState,
+  out: OverviewFetch<OverviewHeadBundle>,
+): OverviewLoadState {
   if (!out.ok) return { ...prev, phase: 'error', error: out.error }
   return { ...prev, phase: 'ready', error: undefined, head: out.data }
 }
 
 /** 列路在途态（纯函数）：清场（子 tab/项目切换）= 骨架；否则旧内容 + busy */
-export function pendingOverviewList(prev: OverviewLoadState, mustClear: boolean): OverviewLoadState {
-  return mustClear ? { ...prev, list: undefined, busy: true } : { ...prev, busy: true }
+export function pendingOverviewList(
+  prev: OverviewLoadState,
+  mustClear: boolean,
+): OverviewLoadState {
+  return mustClear
+    ? { ...prev, list: undefined, busy: true }
+    : { ...prev, busy: true }
 }
 
 /** 列路落点（纯函数）：null（tasks 子 tab 无装载）= 解除 busy；error 保留旧行 + 错误条 */
-export function applyOverviewList(prev: OverviewLoadState, out: OverviewFetch<OverviewListData> | null): OverviewLoadState {
+export function applyOverviewList(
+  prev: OverviewLoadState,
+  out: OverviewFetch<OverviewListData> | null,
+): OverviewLoadState {
   if (out === null) return { ...prev, busy: false }
   if (!out.ok) return { ...prev, busy: false, error: out.error }
   return { ...prev, busy: false, error: undefined, list: out.data }
@@ -242,9 +278,13 @@ export interface OverviewListPlanInput {
 }
 
 /** 列路装载判定（纯函数——knowledge browseLoadPlan 同形制）：键变 = 重拉；子 tab/项目切换 = 清场 */
-export function overviewListPlan(input: OverviewListPlanInput): { readonly isFetch: boolean; readonly mustClear: boolean } {
+export function overviewListPlan(input: OverviewListPlanInput): {
+  readonly isFetch: boolean
+  readonly mustClear: boolean
+} {
   const isFetch = input.lastListKey !== input.listKey
-  const mustClear = input.lastSubtab !== input.subtab || input.lastProjectId !== input.projectId
+  const mustClear =
+    input.lastSubtab !== input.subtab || input.lastProjectId !== input.projectId
   return { isFetch, mustClear }
 }
 
@@ -270,7 +310,9 @@ export function useOverviewLoad(
   /** Bug chips 白名单参（Bug 子 tab 透传 fetchOverviewList；他子 tab 缺省 = 空） */
   status?: readonly BugStatus[],
 ): OverviewLoadState {
-  const [state, setState] = useState<OverviewLoadState>(initialOverviewLoadState)
+  const [state, setState] = useState<OverviewLoadState>(
+    initialOverviewLoadState,
+  )
   const [eventNonce, setEventNonce] = useState(0)
   const headSeqRef = useRef(0)
   const listSeqRef = useRef(0)
@@ -308,7 +350,13 @@ export function useOverviewLoad(
     const seq = ++listSeqRef.current
     setState((prev) => pendingOverviewList(prev, plan.mustClear))
     const client = makeClient()
-    void fetchOverviewList(client, { projectId, subtab, search, sort, ...(status !== undefined && status.length > 0 ? { status } : {}) }).then((out) => {
+    void fetchOverviewList(client, {
+      projectId,
+      subtab,
+      search,
+      sort,
+      ...(status !== undefined && status.length > 0 ? { status } : {}),
+    }).then((out) => {
       if (seq !== listSeqRef.current) return
       setState((prev) => applyOverviewList(prev, out))
     })

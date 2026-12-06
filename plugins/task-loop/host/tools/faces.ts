@@ -3,26 +3,26 @@
 // 同构先例）。类型面（AGENTS §1.10 迁 defineTool 路线）：入参/返回类型由 defineTool 的
 // schema 推导，本地 parameters/definition 手写类型退役——本面只留执行上下文子面与
 // 注册面定义子面（官方 ToolDefinition 消费字段子集）。
-import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
  *  不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
  *  任务合法（经循环面执行——task-tools-transition Goal #2；其余状态转 interrupted 被拒） */
 export const TASK_TRANSITION_TARGET_ENUM = [
-  "pending",
-  "suspended",
-  "blocked",
-  "skipped",
-  "rejected",
-  "interrupted",
-] as const;
+  'pending',
+  'suspended',
+  'blocked',
+  'skipped',
+  'rejected',
+  'interrupted',
+] as const
 
 /** tool 执行上下文（官方 ToolRunContext 子面——结构兼容；sessionId = 会话身份子面，
  *  官方 ToolRunContext 自带，循环工具（dispatch_task/stop_task_loop）以它做 owner 归属） */
 export interface TaskToolExecFace {
-  readonly agent?: unknown;
+  readonly agent?: unknown
   /** 官方 ToolRunContext 子面——敲工具会话 id（循环 owner 锚；缺席 = 自解释拒绝） */
-  readonly sessionId?: string;
+  readonly sessionId?: string
 }
 
 /**
@@ -30,9 +30,12 @@ export interface TaskToolExecFace {
  * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
  * TaskToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
  */
-export type TaskToolDefinitionFace = Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> & {
-  execute(args: unknown, exec: TaskToolExecFace): Promise<unknown>;
-};
+export type TaskToolDefinitionFace = Pick<
+  ToolDefinition,
+  'name' | 'description' | 'parameters' | 'output'
+> & {
+  execute(args: unknown, exec: TaskToolExecFace): Promise<unknown>
+}
 
 /**
  * 会话身份注入（bug e7e6a3bc——a033636f 家族共性：官方 ToolRunContext 面字段映射不完整）：
@@ -41,16 +44,25 @@ export type TaskToolDefinitionFace = Pick<ToolDefinition, "name" | "description"
  * agent.session.id 在场且显式 sessionId 缺席时注入顶层子面；显式身份原值优先，无会话身份
  * 零注入（缺席自解释拒绝语义不回归）。定义其余字段原样透传（name/render 契约不漂移）。
  */
-export function withSessionIdentity(definition: TaskToolDefinitionFace): TaskToolDefinitionFace {
+export function withSessionIdentity(
+  definition: TaskToolDefinitionFace,
+): TaskToolDefinitionFace {
   return {
     ...definition,
-    execute: async (args: unknown, exec: TaskToolExecFace): Promise<unknown> => {
-      const sessionId = (exec.agent as { session?: { id?: unknown } } | undefined)?.session?.id;
+    execute: async (
+      args: unknown,
+      exec: TaskToolExecFace,
+    ): Promise<unknown> => {
+      const sessionId = (
+        exec.agent as { session?: { id?: unknown } } | undefined
+      )?.session?.id
       const face =
-        typeof sessionId === "string" && sessionId !== "" && (exec.sessionId === undefined || exec.sessionId === "")
+        typeof sessionId === 'string' &&
+        sessionId !== '' &&
+        (exec.sessionId === undefined || exec.sessionId === '')
           ? { ...exec, sessionId }
-          : exec;
-      return definition.execute(args, face);
+          : exec
+      return definition.execute(args, face)
     },
-  };
+  }
 }

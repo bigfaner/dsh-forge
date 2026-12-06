@@ -58,9 +58,19 @@ export interface InputState {
   readonly draftRev: number
   // rc.5 新增 'sending'：消息等待 Host 接受的冻结相（InputBar machineBusy 含 sending——
   // 替身官方 phase 透传经 data-face，形态随官方）。
-  readonly phase: 'plain' | 'adjudicating' | 'claimed' | 'submitting' | 'sending'
+  readonly phase:
+    | 'plain'
+    | 'adjudicating'
+    | 'claimed'
+    | 'submitting'
+    | 'sending'
   /** Present exactly while claimed/submitting (claim snapshot during flight; submit closure withheld). */
-  readonly claim?: { readonly name: string; readonly token: string; readonly hint?: string; readonly attachments?: boolean }
+  readonly claim?: {
+    readonly name: string
+    readonly token: string
+    readonly hint?: string
+    readonly attachments?: boolean
+  }
   /** Reference occurrence view of the editor's chips, sorted by offset. */
   readonly occurrences: readonly Occurrence[]
   /** Messages still waiting for their own turn（镜像面放宽——官方绑 dsh-agent InboxState，替身结构读取）。 */

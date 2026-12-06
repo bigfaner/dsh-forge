@@ -10,22 +10,26 @@
 // 唤醒与否只以 wakeup 参数区分（场景表路由：⑩⑬⑭⑮⑯⑰ true，其余 false）；消息形态
 // （source.kind 铸造：forge-dispatch / forge-loop / dispatch-loop-settled）由 form 载体
 // 声明，faces.ts 适配层单点兑现。
-import type { ForgeLoopNarrationMeta } from "../forge-loop-source.js";
-import { emitForgeDiag, type ForgeDiagEmitFace, type ForgeDiagPayload } from "../faces.js";
+import type { ForgeLoopNarrationMeta } from '../forge-loop-source.js'
+import {
+  emitForgeDiag,
+  type ForgeDiagEmitFace,
+  type ForgeDiagPayload,
+} from '../faces.js'
 
 /** 消息形态（source.kind 铸造判别——GUI 折叠消息面条目按 kind 分流） */
-export type NarrationForm = "notice" | "followup" | "settle";
+export type NarrationForm = 'notice' | 'followup' | 'settle'
 
 /** send 调用选项（缺席 = form notice + wakeup false——写入不唤醒） */
 export interface NarrationSendOptions {
   /** 唤醒径（场景表路由单源——narrator 按 SCENARIOS 通道列换算：followup → true） */
-  readonly wakeup?: boolean;
+  readonly wakeup?: boolean
   /** 消息形态（source.kind 铸造判别；缺省 notice） */
-  readonly form?: NarrationForm;
+  readonly form?: NarrationForm
   /** 预构建场景单行摘要（折叠位；缺席 = 折叠位回退整段截断） */
-  readonly headline?: string;
+  readonly headline?: string
   /** 循环叙述上下文（1.18 AD-4——forge-loop source 结构化字段） */
-  readonly loop?: ForgeLoopNarrationMeta;
+  readonly loop?: ForgeLoopNarrationMeta
 }
 
 /**
@@ -35,7 +39,11 @@ export interface NarrationSendOptions {
  */
 export interface NarrationChannel {
   /** 统一投递出口（wakeup=false 持久留痕不唤醒；wakeup=true 即时唤醒主 agent） */
-  send(sessionId: string, text: string, options?: NarrationSendOptions): Promise<void>;
+  send(
+    sessionId: string,
+    text: string,
+    options?: NarrationSendOptions,
+  ): Promise<void>
 }
 
 /**
@@ -44,17 +52,24 @@ export interface NarrationChannel {
  * 的同一拍经注入的诊断发射缝发 forge-narration warn 告警；diag 缺席 = 零告警面兜底
  * （既有静默行为）。空 sessionId 直接跳过（零调用零告警）。
  */
-export function failSoftNarrationChannel(inner: NarrationChannel, diag?: ForgeDiagEmitFace): NarrationChannel {
+export function failSoftNarrationChannel(
+  inner: NarrationChannel,
+  diag?: ForgeDiagEmitFace,
+): NarrationChannel {
   return {
-    async send(sessionId: string, text: string, options?: NarrationSendOptions): Promise<void> {
-      if (sessionId === "") return;
+    async send(
+      sessionId: string,
+      text: string,
+      options?: NarrationSendOptions,
+    ): Promise<void> {
+      if (sessionId === '') return
       try {
         await inner.send(sessionId, text, options)
       } catch (error) {
         const errorText = error instanceof Error ? error.message : String(error)
         const payload: ForgeDiagPayload = {
-          level: "warn",
-          event: "forge-narration",
+          level: 'warn',
+          event: 'forge-narration',
           message: `通知投递失败，静默降级（会话 ${sessionId}）：${errorText}`,
           sessionId,
         }

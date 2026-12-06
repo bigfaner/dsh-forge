@@ -4,7 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { KNOWLEDGE_PACKAGE_NAME, registerBuiltinExpertsRoot } from '../host/index.js'
+import {
+  KNOWLEDGE_PACKAGE_NAME,
+  registerBuiltinExpertsRoot,
+} from '../host/index.js'
 
 const expertsDir = fileURLToPath(new URL('../experts/', import.meta.url))
 
@@ -41,7 +44,9 @@ describe('registerBuiltinExpertsRoot（experts.registerRoot 装配行）', () =>
 
   it('experts 服务缺席（reflect.get 返回 undefined）：fail-soft 不抛', () => {
     expect(() =>
-      registerBuiltinExpertsRoot({ reflect: { get: () => undefined } } as never),
+      registerBuiltinExpertsRoot({
+        reflect: { get: () => undefined },
+      } as never),
     ).not.toThrow()
   })
 
@@ -83,20 +88,39 @@ describe('registerBuiltinExpertsRoot（experts.registerRoot 装配行）', () =>
     expect(calls).toHaveLength(1)
     expect(listener).toBeUndefined() // 补偿完成监听已摘除
     // 诊断面：缺席 warn 留痕 + 补偿注册 info 里程碑（AGENTS §7）
-    expect(events.some((e) => e.level === 'warn' && e.message.includes('experts 服务缺席'))).toBe(true)
-    expect(events.some((e) => e.level === 'info' && e.message.includes('迟到补偿'))).toBe(true)
+    expect(
+      events.some(
+        (e) => e.level === 'warn' && e.message.includes('experts 服务缺席'),
+      ),
+    ).toBe(true)
+    expect(
+      events.some((e) => e.level === 'info' && e.message.includes('迟到补偿')),
+    ).toBe(true)
   })
 
   it('reflect.get 抛错：fail-soft 不抛、零注册', () => {
     const calls: Registration[] = []
-    expect(() => registerBuiltinExpertsRoot(makeCtx(calls, { brokenReflect: true }), () => {})).not.toThrow()
+    expect(() =>
+      registerBuiltinExpertsRoot(
+        makeCtx(calls, { brokenReflect: true }),
+        () => {},
+      ),
+    ).not.toThrow()
     expect(calls).toHaveLength(0)
   })
 
   it('registerRoot 调用抛错：fail-soft 不抛', () => {
     expect(() =>
       registerBuiltinExpertsRoot(
-        { reflect: { get: () => ({ registerRoot: () => { throw new Error('boom') } }) } } as never,
+        {
+          reflect: {
+            get: () => ({
+              registerRoot: () => {
+                throw new Error('boom')
+              },
+            }),
+          },
+        } as never,
         () => {},
       ),
     ).not.toThrow()
@@ -107,7 +131,10 @@ describe('registerBuiltinExpertsRoot（experts.registerRoot 装配行）', () =>
   })
 
   it('迟到补偿机械 pin（裁决①）：官方 cordis internal/service 事件核销落款在注册面注释', () => {
-    const source = readFileSync(fileURLToPath(new URL('../host/index.ts', import.meta.url)), 'utf8')
+    const source = readFileSync(
+      fileURLToPath(new URL('../host/index.ts', import.meta.url)),
+      'utf8',
+    )
     expect(source).toContain('internal/service')
     expect(source).toContain('补偿态（已注册/已终止布尔）是装配事实可缓存')
   })

@@ -9,7 +9,10 @@
 //     穿越守卫（绝对路径 / `..` 段 / 解析后越界一律 ERR_IO，拒绝先于任何 IO）。
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
-import { assertRelUnderRoot as assertWorkspaceRelPath, isRelPathError } from '../tools/workspace.js'
+import {
+  assertRelUnderRoot as assertWorkspaceRelPath,
+  isRelPathError,
+} from '../tools/workspace.js'
 import { ConvertDocumentError, isConvertDocumentError } from './errors.js'
 import { convertDocxToMarkdown, type ConvertImageStrategy } from './docx.js'
 import { convertPdfToMarkdown } from './pdf.js'
@@ -59,9 +62,16 @@ export interface ConvertDocumentSummary {
  * RelPathError → ConvertDocumentError(ERR_IO) 转译；合法相对路径返回 workspace
  * 根下解析绝对路径。
  */
-export function assertRelUnderRoot(rootAbs: string, rel: string, field: string): string {
+export function assertRelUnderRoot(
+  rootAbs: string,
+  rel: string,
+  field: string,
+): string {
   try {
-    return assertWorkspaceRelPath(rootAbs, rel, { tool: 'convert_document', field })
+    return assertWorkspaceRelPath(rootAbs, rel, {
+      tool: 'convert_document',
+      field,
+    })
   } catch (e) {
     if (isRelPathError(e)) throw new ConvertDocumentError('ERR_IO', e.message)
     throw e
@@ -79,14 +89,19 @@ function engineForExtension(docRel: string): 'docx' | 'pdf' | undefined {
 /** 缺省输出路径：同目录同名 .md（无扩展名时追加） */
 export function defaultOutRelOf(docRel: string): string {
   const ext = extname(docRel)
-  return ext === '' ? `${docRel}.md` : `${docRel.slice(0, docRel.length - ext.length)}.md`
+  return ext === ''
+    ? `${docRel}.md`
+    : `${docRel.slice(0, docRel.length - ext.length)}.md`
 }
 
 /**
  * convert_document 业务单源执行体：分派 → 引擎转换（图片策略）→ 落盘 → 成功摘要。
  * 全部失败路径 typed error（拒绝先于 IO——失败零落盘）。
  */
-export async function convertDocumentWorkspaceFile(input: ConvertDocumentInput, deps: ConvertDocumentDeps): Promise<ConvertDocumentSummary> {
+export async function convertDocumentWorkspaceFile(
+  input: ConvertDocumentInput,
+  deps: ConvertDocumentDeps,
+): Promise<ConvertDocumentSummary> {
   const fs = deps.fs ?? defaultConvertFs
   const tool = 'convert_document'
   const rootAbs = resolve(deps.cwd)
@@ -144,13 +159,18 @@ export async function convertDocumentWorkspaceFile(input: ConvertDocumentInput, 
         fs.mkdir(outDirAbs, { recursive: true })
         fs.writeFile(outAbs, outcome.markdown)
       } catch (e) {
-        throw new ConvertDocumentError('ERR_IO', `${tool}: cannot write output: ${outRel} — ${e instanceof Error ? e.message : String(e)}`)
+        throw new ConvertDocumentError(
+          'ERR_IO',
+          `${tool}: cannot write output: ${outRel} — ${e instanceof Error ? e.message : String(e)}`,
+        )
       }
       return {
         ok: true,
         outRel,
         engine,
-        ...(strategy === 'assets' ? { extractedImages: outcome.imagesHandled } : { discardedImages: outcome.imagesHandled }),
+        ...(strategy === 'assets'
+          ? { extractedImages: outcome.imagesHandled }
+          : { discardedImages: outcome.imagesHandled }),
       }
     }
 
@@ -159,12 +179,18 @@ export async function convertDocumentWorkspaceFile(input: ConvertDocumentInput, 
       fs.mkdir(outDirAbs, { recursive: true })
       fs.writeFile(outAbs, outcome.markdown)
     } catch (e) {
-      throw new ConvertDocumentError('ERR_IO', `${tool}: cannot write output: ${outRel} — ${e instanceof Error ? e.message : String(e)}`)
+      throw new ConvertDocumentError(
+        'ERR_IO',
+        `${tool}: cannot write output: ${outRel} — ${e instanceof Error ? e.message : String(e)}`,
+      )
     }
     return { ok: true, outRel, engine, pages: outcome.pages }
   } catch (e) {
     // 引擎层已 typed；此处兜底归一剩余意外（引擎崩溃不裸抛——tool-error 单点承载）
     if (isConvertDocumentError(e)) throw e
-    throw new ConvertDocumentError('ERR_CONVERT_ENGINE', `${tool}: ${e instanceof Error ? e.message : String(e)}`)
+    throw new ConvertDocumentError(
+      'ERR_CONVERT_ENGINE',
+      `${tool}: ${e instanceof Error ? e.message : String(e)}`,
+    )
   }
 }

@@ -26,7 +26,11 @@ export type ComboboxKeyAction = 'close' | 'up' | 'down' | 'commit' | null
  * 键盘语义：↑↓ 选择（收起态也响应——先展开再走）、Enter 确认回填（展开且有候选才
  * 截获——收起或零候选时不拦，自由手写直落）、Esc 关闭；其余按键零动作。
  */
-export function comboboxKey(key: string, open: boolean, count: number): ComboboxKeyAction {
+export function comboboxKey(
+  key: string,
+  open: boolean,
+  count: number,
+): ComboboxKeyAction {
   switch (key) {
     case 'ArrowDown':
       return 'down'
@@ -42,13 +46,20 @@ export function comboboxKey(key: string, open: boolean, count: number): Combobox
 }
 
 /** 活动行环绕移动（向下到尾回首、向上到首回尾；零候选恒 0 不越界） */
-export function moveActive(index: number, delta: number, count: number): number {
+export function moveActive(
+  index: number,
+  delta: number,
+  count: number,
+): number {
   if (count === 0) return 0
   return (index + delta + count) % count
 }
 
 /** 选择回填：活动行 id；越界/空候选 = null（不回填） */
-export function commitOption(options: readonly ComboboxOption[], index: number): string | null {
+export function commitOption(
+  options: readonly ComboboxOption[],
+  index: number,
+): string | null {
   return options[index]?.id ?? null
 }
 
@@ -60,5 +71,8 @@ export function commitOption(options: readonly ComboboxOption[], index: number):
 export function isMenuFocusTarget(target: unknown): boolean {
   if (target === null || typeof target !== 'object') return false
   const candidate = target as { closest?: (selector: string) => unknown }
-  return typeof candidate.closest === 'function' && candidate.closest('[role="menu"]') !== null
+  return (
+    typeof candidate.closest === 'function' &&
+    candidate.closest('[role="menu"]') !== null
+  )
 }

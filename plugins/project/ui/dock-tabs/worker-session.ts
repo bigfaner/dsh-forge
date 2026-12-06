@@ -4,7 +4,10 @@
 // 已由 DispatchEventsPanel（进度流面板）接替退役；本模块仅保留概览任务 tab 仍在消费的
 // worker 解析纯函数：taskDetail 挂接双源卡 → 执行会话 + 库侧权威父）。
 // 数据纪律（4.2 Integration #2 承袭）：唯一通道 = forge:tasks/detail；错误 fail-soft。
-import type { SessionTaskLinkCard, TaskDetailQuery } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  SessionTaskLinkCard,
+  TaskDetailQuery,
+} from '@dsh-forge/lib-api/dto/forge'
 import type { ForgeRpcClient } from './rpc-channels.js'
 
 /**
@@ -14,13 +17,18 @@ import type { ForgeRpcClient } from './rpc-channels.js'
  * 会话；spawn 行诞生即落库，进行中任务库侧即精确）。无执行会话（未派发执行/纯派发）=
  * null。
  */
-export function workerSessionOf(sessions: readonly SessionTaskLinkCard[]): string | null {
+export function workerSessionOf(
+  sessions: readonly SessionTaskLinkCard[],
+): string | null {
   const dispatchSessions = new Set(
-    sessions.filter((session) => session.source === 'link').map((session) => session.sessionId),
+    sessions
+      .filter((session) => session.source === 'link')
+      .map((session) => session.sessionId),
   )
   let worker: string | null = null
   for (const session of sessions) {
-    if (session.source === 'record' && !dispatchSessions.has(session.sessionId)) worker = session.sessionId
+    if (session.source === 'record' && !dispatchSessions.has(session.sessionId))
+      worker = session.sessionId
   }
   return worker
 }
@@ -31,7 +39,9 @@ export function workerSessionOf(sessions: readonly SessionTaskLinkCard[]): strin
  * 账本行/盘上日志均未落的场景也恒可得（打开链显式父优先径的输入）。无 link 源 =
  * undefined（调用面走账本判读径）。
  */
-export function parentSessionOf(sessions: readonly SessionTaskLinkCard[]): string | undefined {
+export function parentSessionOf(
+  sessions: readonly SessionTaskLinkCard[],
+): string | undefined {
   return sessions.find((session) => session.source === 'link')?.sessionId
 }
 
@@ -49,7 +59,10 @@ export async function fetchWorkerSession(
 ): Promise<WorkerSessionRef> {
   try {
     const detail = await client.tasks.detail(q)
-    return { worker: workerSessionOf(detail.sessions), parent: parentSessionOf(detail.sessions) }
+    return {
+      worker: workerSessionOf(detail.sessions),
+      parent: parentSessionOf(detail.sessions),
+    }
   } catch {
     return { worker: null, parent: undefined }
   }

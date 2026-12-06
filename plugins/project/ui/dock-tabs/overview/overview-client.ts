@@ -6,8 +6,16 @@
 //   bugs 列路保留 fix-20 本地读缝（dsh-forge host 本地 forgeBugs 供数缝单源；本地缝不可达
 //   时 Typert fail-soft 回落——原语义不动）。
 import { BUGS_CHANNELS } from '@dsh-forge/lib-api/channels'
-import { createForgeRpcClient, preloadTransport, type ForgeRpcClient, type ForgeTransport } from '../rpc-channels.js'
-import { createForgeRpcClient as createTypertForgeRpcClient, type ForgeSpecsRpc } from '../../rpc.js'
+import {
+  createForgeRpcClient,
+  preloadTransport,
+  type ForgeRpcClient,
+  type ForgeTransport,
+} from '../rpc-channels.js'
+import {
+  createForgeRpcClient as createTypertForgeRpcClient,
+  type ForgeSpecsRpc,
+} from '../../rpc.js'
 import { typertTransport } from '../typert-transport.js'
 
 /** 概览 transport（头路 = Typert 单通路；bugs 列路 = 本地 forgeBugs 缝 + Typert fail-soft 回落） */

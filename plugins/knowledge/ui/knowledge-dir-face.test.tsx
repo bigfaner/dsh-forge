@@ -5,7 +5,11 @@
 //     + safeRegister 降级只降本节 + 缺席路径 diag 留痕不静默（AC5）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { KnowledgeDirSectionView, KNOWLEDGE_DIR_SECTION_KEY, loadKnowledgeDirAnchor } from './knowledge-dir-section.js'
+import {
+  KnowledgeDirSectionView,
+  KNOWLEDGE_DIR_SECTION_KEY,
+  loadKnowledgeDirAnchor,
+} from './knowledge-dir-section.js'
 import { registerKnowledgeDirSection } from './faces.js'
 import type { SectionSlotsFace } from './keyed-section.js'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
@@ -26,7 +30,10 @@ function clientOf(projects: ProjectSummary[] | Error): RpcClientFactory {
   // 只读节单测仅消费 projects.list——其余 RPC 族以 never 桩填形（ForgeRpcClient 形状完备性）
   const client = {
     projects: {
-      list: () => (projects instanceof Error ? Promise.reject(projects) : Promise.resolve(projects)),
+      list: () =>
+        projects instanceof Error
+          ? Promise.reject(projects)
+          : Promise.resolve(projects),
       get: () => Promise.resolve(null),
       register: () => Promise.reject(new Error('unused in test')),
       update: () => Promise.reject(new Error('unused in test')),
@@ -40,26 +47,41 @@ function clientOf(projects: ProjectSummary[] | Error): RpcClientFactory {
 
 describe('loadKnowledgeDirAnchor 锚解析（纯异步面）', () => {
   it('唯一非 archived 项目 → ready + 缺省派生知识目录（deriveKnowledgeDir 单源）', async () => {
-    const out = await loadKnowledgeDirAnchor(clientOf([project({ wsPath: 'Z:\\ws\\demo' })]))
-    expect(out).toEqual({ state: 'ready', knowledgeDir: 'Z:\\ws\\demo\\.knowledge' })
+    const out = await loadKnowledgeDirAnchor(
+      clientOf([project({ wsPath: 'Z:\\ws\\demo' })]),
+    )
+    expect(out).toEqual({
+      state: 'ready',
+      knowledgeDir: 'Z:\\ws\\demo\\.knowledge',
+    })
   })
 
   it('archived 行不充锚；零项目 = absent（不猜锚）', async () => {
-    expect(await loadKnowledgeDirAnchor(clientOf([project({ archived: true })]))).toEqual({ state: 'absent' })
-    expect(await loadKnowledgeDirAnchor(clientOf([]))).toEqual({ state: 'absent' })
+    expect(
+      await loadKnowledgeDirAnchor(clientOf([project({ archived: true })])),
+    ).toEqual({ state: 'absent' })
+    expect(await loadKnowledgeDirAnchor(clientOf([]))).toEqual({
+      state: 'absent',
+    })
   })
 
   it('多项目 = absent（锚歧义不猜首个——detail-section 同判据）；拉取失败 = absent（fail-soft）', async () => {
     expect(
-      await loadKnowledgeDirAnchor(clientOf([project({ id: 'a' }), project({ id: 'b' })])),
+      await loadKnowledgeDirAnchor(
+        clientOf([project({ id: 'a' }), project({ id: 'b' })]),
+      ),
     ).toEqual({ state: 'absent' })
-    expect(await loadKnowledgeDirAnchor(clientOf(new Error('rpc down')))).toEqual({ state: 'absent' })
+    expect(
+      await loadKnowledgeDirAnchor(clientOf(new Error('rpc down'))),
+    ).toEqual({ state: 'absent' })
   })
 })
 
 describe('KnowledgeDirSectionView 只读呈现（单向零写面）', () => {
   it('ready：节标题 + 目录路径呈现（机械锚 data-dswf-knowledge-dir / data-dswf-knowledge-dir-path）', () => {
-    const markup = renderToStaticMarkup(<KnowledgeDirSectionView knowledgeDir={'Z:\\ws\\demo\\.knowledge'} />)
+    const markup = renderToStaticMarkup(
+      <KnowledgeDirSectionView knowledgeDir={'Z:\\ws\\demo\\.knowledge'} />,
+    )
     expect(markup).toContain('data-dswf-knowledge-dir')
     expect(markup).toContain('data-dswf-knowledge-dir-path')
     expect(markup).toContain('Z:\\ws\\demo\\.knowledge')
@@ -69,7 +91,9 @@ describe('KnowledgeDirSectionView 只读呈现（单向零写面）', () => {
 
 describe('registerKnowledgeDirSection 注册面（gate 复用 + 官方缝 + diag 可观测）', () => {
   /** 形状合法假 slots（inject 声明缝 + register 落座均计数） */
-  function fakeSlots(registerThrows = false): SectionSlotsFace & { registered: string[] } {
+  function fakeSlots(
+    registerThrows = false,
+  ): SectionSlotsFace & { registered: string[] } {
     const registered: string[] = []
     return {
       registered,
@@ -92,7 +116,9 @@ describe('registerKnowledgeDirSection 注册面（gate 复用 + 官方缝 + diag
     const slots = fakeSlots()
     const out = registerKnowledgeDirSection(slots, {})
     expect(out).toEqual({ registered: true, knowledgeEnabled: true })
-    expect(slots.registered).toEqual([`project.section.knowledge-dir:${KNOWLEDGE_DIR_SECTION_KEY}`])
+    expect(slots.registered).toEqual([
+      `project.section.knowledge-dir:${KNOWLEDGE_DIR_SECTION_KEY}`,
+    ])
     expect(KNOWLEDGE_DIR_SECTION_KEY).toBe('dswf-knowledge-dir')
   })
 

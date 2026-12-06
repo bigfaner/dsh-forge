@@ -11,7 +11,7 @@
 // esbuild CJS namespace 丢 `inject` 声明（cordis 只在 unwrapExports 后的插件对象上读
 // plugin.inject），default 导出经 unwrapExports 还原插件对象本体；`apply` 具名导出
 // 为宿主判定面兜底。产物形状守卫归根 scripts/plugin-bundle.mjs 构建期 vm 复放门。
-export const FORGE_VIEW_ID = "@dsh-forge/forge";
+export const FORGE_VIEW_ID = '@dsh-forge/forge'
 
 const forgeClient = {
   /** cordis 装载契约：消费服务注入边声明（当前零消费 = 空集）。 */
@@ -20,7 +20,7 @@ const forgeClient = {
   apply(_ctx: unknown): void {
     // 阶段一零装配：本面仅在位保形；视图面落位时在此注册 slots 消费切片并同步扩 inject。
   },
-};
+}
 
-export default forgeClient;
-export const apply = forgeClient.apply.bind(forgeClient);
+export default forgeClient
+export const apply = forgeClient.apply.bind(forgeClient)

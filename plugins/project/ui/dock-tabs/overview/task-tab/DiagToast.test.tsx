@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { ViolationKind } from '@dsh-forge/lib-api/dto/forge'
-import type { DiagRecordLine, MessageContainer, TaskFailureDiagInput } from '../message-format.js'
+import type {
+  DiagRecordLine,
+  MessageContainer,
+  TaskFailureDiagInput,
+} from '../message-format.js'
 import {
   DIAG_TOAST_FAIL_MS,
   DIAG_TOAST_OK_MS,
@@ -36,7 +40,10 @@ const BLITZ_CONTAINER: MessageContainer = {
   summary: '完整 eval 体系不迁移',
 }
 
-function violation(kind: ViolationKind, message: string): { readonly kind: ViolationKind; readonly message: string } {
+function violation(
+  kind: ViolationKind,
+  message: string,
+): { readonly kind: ViolationKind; readonly message: string } {
   return { kind, message }
 }
 
@@ -44,7 +51,10 @@ function record(verb: string, at: string, note?: string): DiagRecordLine {
   return { verb, at, ...(note !== undefined ? { note } : {}) }
 }
 
-function taskFailureInput(records: readonly DiagRecordLine[], taskStatus: TaskStatus = 'blocked'): TaskFailureDiagInput {
+function taskFailureInput(
+  records: readonly DiagRecordLine[],
+  taskStatus: TaskStatus = 'blocked',
+): TaskFailureDiagInput {
   return {
     kind: 'task-failure',
     container: FEATURE_CONTAINER,
@@ -61,8 +71,16 @@ describe('双档计时（AC2——纯时长映射）', () => {
     expect(DIAG_TOAST_OK_MS).toBe(1000)
     expect(DIAG_TOAST_FAIL_MS).toBe(5000)
     expect(diagToastDurationMs(subgraphDiagOk())).toBe(1000)
-    expect(diagToastDurationMs(subgraphDiagFail(FEATURE_CONTAINER, [violation('cycle', '2.5 → 2.4 → 2.5')]))).toBe(5000)
-    expect(diagToastDurationMs(taskFailureDiagToast(taskFailureInput([])))).toBe(5000)
+    expect(
+      diagToastDurationMs(
+        subgraphDiagFail(FEATURE_CONTAINER, [
+          violation('cycle', '2.5 → 2.4 → 2.5'),
+        ]),
+      ),
+    ).toBe(5000)
+    expect(
+      diagToastDurationMs(taskFailureDiagToast(taskFailureInput([]))),
+    ).toBe(5000)
     expect(diagToastDurationMs(diagServiceError('RPC 超时'))).toBe(5000)
   })
 })
@@ -73,7 +91,9 @@ describe('子图诊断档构造器', () => {
     expect(result).toMatchObject({ tier: 'ok' })
     if (result.tier !== 'ok') return
     expect(result.title).toBe('子图健康 ✓')
-    expect(result.subtitle).toBe('五类检查全部通过（派生不变量 / 依赖无环 / Liveness / 记录链完整性 / 拓扑可分层）')
+    expect(result.subtitle).toBe(
+      '五类检查全部通过（派生不变量 / 依赖无环 / Liveness / 记录链完整性 / 拓扑可分层）',
+    )
   })
 
   it('失败：标题 = 诊断失败 · 容器标题；五类检查固定读序逐项（✗ 含违规描述 / ✓ 通过）', () => {
@@ -93,9 +113,18 @@ describe('子图诊断档构造器', () => {
       '✓ 拓扑可分层',
     ])
     // tone：违规行 bad / 通过行 ok
-    expect(result.lines.map((line) => line.tone)).toEqual(['ok', 'bad', 'bad', 'ok', 'ok'])
+    expect(result.lines.map((line) => line.tone)).toEqual([
+      'ok',
+      'bad',
+      'bad',
+      'ok',
+      'ok',
+    ])
     // 发送负载直喂 formatDiagMessage（SubgraphDiagInput 形状）
-    expect(result.send).toMatchObject({ kind: 'subgraph', container: FEATURE_CONTAINER })
+    expect(result.send).toMatchObject({
+      kind: 'subgraph',
+      container: FEATURE_CONTAINER,
+    })
   })
 
   it('失败档零违规不可达防御（violations 空 → 五项全 ✓——调用面以 length 判成功档）', () => {
@@ -129,7 +158,15 @@ describe('任务失败档构造器（v19–v21：所属背景 + 状态/原因 + 
       '· transition 09-30 08:00 人工挂起',
       '任务键：m2-pipeline/2.5',
     ])
-    expect(result.lines.map((line) => line.tone)).toEqual(['plain', 'plain', 'bad', 'plain', 'plain', 'plain', 'plain'])
+    expect(result.lines.map((line) => line.tone)).toEqual([
+      'plain',
+      'plain',
+      'bad',
+      'plain',
+      'plain',
+      'plain',
+      'plain',
+    ])
     // 发送负载原样回传（formatDiagMessage 直喂）
     expect(result.send).toEqual(taskFailureInput(records))
   })
@@ -138,7 +175,9 @@ describe('任务失败档构造器（v19–v21：所属背景 + 状态/原因 + 
     const result = taskFailureDiagToast(taskFailureInput(records))
     expect(result.tier).toBe('fail')
     if (result.tier !== 'fail') return
-    expect(result.lines.some((line) => line.text.includes('auto-block'))).toBe(false)
+    expect(result.lines.some((line) => line.text.includes('auto-block'))).toBe(
+      false,
+    )
     const empty = taskFailureDiagToast(taskFailureInput([]))
     if (empty.tier !== 'fail') return
     expect(empty.lines.map((l) => l.text)).toEqual([
@@ -172,17 +211,24 @@ describe('服务异常档（States 服务异常行——错误 toast + 重试语
     expect(result.tier).toBe('error')
     if (result.tier !== 'error') return
     expect(result.title).toBe('诊断服务异常')
-    expect(result.lines.map((l) => l.text)).toEqual(['RPC 超时', '再点「诊断」重试（留场不吞错）'])
+    expect(result.lines.map((l) => l.text)).toEqual([
+      'RPC 超时',
+      '再点「诊断」重试（留场不吞错）',
+    ])
   })
 })
 
 describe('DiagToast 渲染面（静态全相位——受控 result）', () => {
   it('result = undefined → 不呈现（零陈旧滞留：切换 feature/重跑由装载侧整体替换）', () => {
-    expect(renderToStaticMarkup(<DiagToast result={undefined} onDismiss={NOOP} />)).toBe('')
+    expect(
+      renderToStaticMarkup(<DiagToast result={undefined} onDismiss={NOOP} />),
+    ).toBe('')
   })
 
   it('成功档：role=status + 档位锚 + 标题/副行；无「发送给 agent」', () => {
-    const markup = renderToStaticMarkup(<DiagToast result={subgraphDiagOk()} onDismiss={NOOP} />)
+    const markup = renderToStaticMarkup(
+      <DiagToast result={subgraphDiagOk()} onDismiss={NOOP} />,
+    )
     expect(markup).toContain('data-dswf-tt-diagtoast="ok"')
     expect(markup).toContain('role="status"')
     expect(markup).toContain('子图健康 ✓')
@@ -191,7 +237,9 @@ describe('DiagToast 渲染面（静态全相位——受控 result）', () => {
   })
 
   it('失败档：标题 + 行集 tone 类（is-ok/is-bad）+「发送给 agent」动作钮', () => {
-    const result = subgraphDiagFail(FEATURE_CONTAINER, [violation('cycle', 'm2-pipeline/2.5 存在环依赖')])
+    const result = subgraphDiagFail(FEATURE_CONTAINER, [
+      violation('cycle', 'm2-pipeline/2.5 存在环依赖'),
+    ])
     const markup = renderToStaticMarkup(
       <DiagToast result={result} onDismiss={NOOP} onSend={() => {}} />,
     )
@@ -204,7 +252,9 @@ describe('DiagToast 渲染面（静态全相位——受控 result）', () => {
   })
 
   it('服务异常档：错误呈现 + 无发送钮（无消息可发）', () => {
-    const markup = renderToStaticMarkup(<DiagToast result={diagServiceError('RPC 超时')} onDismiss={NOOP} />)
+    const markup = renderToStaticMarkup(
+      <DiagToast result={diagServiceError('RPC 超时')} onDismiss={NOOP} />,
+    )
     expect(markup).toContain('data-dswf-tt-diagtoast="error"')
     expect(markup).toContain('诊断服务异常')
     expect(markup).not.toContain('发送给 agent')

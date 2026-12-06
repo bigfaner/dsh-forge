@@ -14,25 +14,33 @@
 // in_progress，agent 面矩阵先验）或幂等重入 → claim 记录（dispatch_digest）→ links
 // upsert-ignore；闭包尾部（提交后）emitTasksChanged。就绪选择仅扫 pending 池（Hard Rule）；
 // 无就绪任务 → { task: null } Z1 出口信号（纯读零写入，不发射事件）。
-import type Database from "@dsh-forge/lib-db";
-import type { TaskStatus } from "@dsh-forge/lib-api/labels";
-import { withTransaction } from "@dsh-forge/lib-db";
-import { DependenciesUnmetError, InvalidTransitionError, TaskNotFoundError } from "./errors.js";
-import { composeDispatchPrompt } from "./prompt/compose.js";
-import { assertNoBareInterpolation, composePersona, composePersonaWithProfile } from "./prompt/persona.js";
-import { dispatchDigest } from "./prompt/digest.js";
+import type Database from '@dsh-forge/lib-db'
+import type { TaskStatus } from '@dsh-forge/lib-api/labels'
+import { withTransaction } from '@dsh-forge/lib-db'
+import {
+  DependenciesUnmetError,
+  InvalidTransitionError,
+  TaskNotFoundError,
+} from './errors.js'
+import { composeDispatchPrompt } from './prompt/compose.js'
+import {
+  assertNoBareInterpolation,
+  composePersona,
+  composePersonaWithProfile,
+} from './prompt/persona.js'
+import { dispatchDigest } from './prompt/digest.js'
 import {
   TASK_COLUMNS,
   resolveTaskById,
   resolveTaskRef,
   toTaskSnapshot,
   type TaskStorageRow,
-} from "./query.js";
+} from './query.js'
 import {
   SATISFYING_TASK_STATUSES,
   actionTargets,
   assertActionAllowed,
-} from "./state-machine.js";
+} from './state-machine.js'
 import type {
   ContainerRef,
   TaskPrerequisiteSummary,
@@ -40,65 +48,79 @@ import type {
   TaskRef,
   TasksVerbDeps,
   TestBaselineBrief,
-} from "./types.js";
+} from './types.js'
 
-export type { TasksVerbDeps };
+export type { TasksVerbDeps }
 
 /** id 直查（内部水化面——命中已由查询构造保证，未命中 = 漂移不可达） */
-function taskById(db: Database.Database, taskId: string): TaskStorageRow | undefined {
-  return db.prepare<unknown[], TaskStorageRow>(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ?`).get(taskId);
+function taskById(
+  db: Database.Database,
+  taskId: string,
+): TaskStorageRow | undefined {
+  return db
+    .prepare<
+      unknown[],
+      TaskStorageRow
+    >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ?`)
+    .get(taskId)
 }
 
 /** 就绪判定谓词（守卫与就绪集共用同判定）——阶段门已退役（task-loop-expert-carried-tasks
  *  Goal #3）：就绪只判依赖边，验证类任务先后由拆解时生成的依赖边表达 */
 const READY_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM task_edges e JOIN task_tasks p ON p.id = e.prerequisite_id
-  WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))`;
+  WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))`
 
 /** priority 线性序（P0 > P1 > P2 > 缺省——NULL 排末位） */
-const PRIORITY_RANK = `CASE t.priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 ELSE 3 END`;
+const PRIORITY_RANK = `CASE t.priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 ELSE 3 END`
 
 /** fix 优先键（block_source 挂接的 fix 任务——isFixTask 单源谓词 SQL 面 = fix_of_task_id IS NOT NULL） */
-const FIX_FIRST = `(CASE WHEN t.fix_of_task_id IS NOT NULL THEN 0 ELSE 1 END)`;
+const FIX_FIRST = `(CASE WHEN t.fix_of_task_id IS NOT NULL THEN 0 ELSE 1 END)`
 
 /** Z1 出口（无就绪任务——纯读零变更；dispatchPrompt/persona 空串、reclaimed=false） */
 function noReadyExit(): ClaimTaskResult {
-  return { task: null, dispatchPrompt: "", persona: "", digest: "", reclaimed: false };
+  return {
+    task: null,
+    dispatchPrompt: '',
+    persona: '',
+    digest: '',
+    reclaimed: false,
+  }
 }
 
 /** claim 入参（slug 化终态——source 容器限定单键 slug） */
 export interface ClaimTaskInput {
-  readonly projectKey: string;
-  readonly sessionId: string;
+  readonly projectKey: string
+  readonly sessionId: string
   /** 盲选容器限定（缺席 = 全库就绪池；在场 = 仅该容器——slug 单键） */
-  readonly source?: ContainerRef;
+  readonly source?: ContainerRef
   /** 显式自然键领取 */
-  readonly taskRef?: TaskRef;
+  readonly taskRef?: TaskRef
   /** adopt 定向领取（循环恢复径——接管既有 in_progress/interrupted，忽略 links） */
-  readonly adopt?: TaskRef;
+  readonly adopt?: TaskRef
   /** 循环来源标记（claim 记录持久痕迹） */
-  readonly loopSourced?: boolean;
+  readonly loopSourced?: boolean
   /** 效度比对检出根（缺席 = 机制惰性不判） */
-  readonly checkoutRoot?: string;
+  readonly checkoutRoot?: string
   /** 循环独占守卫（S1c——registry LoopSourceRef slug 化键面：{ slug, localId, taskStatus }） */
   readonly exclusivityGuard?: (target: {
-    readonly slug: string;
-    readonly localId: string;
-    readonly taskStatus: TaskStatus;
-  }) => void;
+    readonly slug: string
+    readonly localId: string
+    readonly taskStatus: TaskStatus
+  }) => void
   /** e2e 红灯基线清单（循环入场基线门——领取瞬间传入） */
-  readonly e2eBaselineRedCases?: readonly string[];
+  readonly e2eBaselineRedCases?: readonly string[]
   /** 测试基线两形态载荷（驱动器 claim 时现查合成） */
-  readonly testBaseline?: TestBaselineBrief;
+  readonly testBaseline?: TestBaselineBrief
 }
 
 export interface ClaimTaskResult {
-  readonly task: ReturnType<typeof toTaskSnapshot> | null;
-  readonly dispatchPrompt: string;
-  readonly persona: string;
-  readonly digest: string;
-  readonly reclaimed: boolean;
-  readonly expertKey?: string;
+  readonly task: ReturnType<typeof toTaskSnapshot> | null
+  readonly dispatchPrompt: string
+  readonly persona: string
+  readonly digest: string
+  readonly reclaimed: boolean
+  readonly expertKey?: string
 }
 
 /**
@@ -113,18 +135,19 @@ function latestInProgressBySession(
   source: ContainerRef | undefined,
 ): TaskStorageRow | undefined {
   const linked = db
-    .prepare<unknown[], { task_id: string }>(
-      `SELECT task_id FROM task_session_links WHERE session_id = ? ORDER BY created_at DESC, id DESC`,
-    )
-    .all(sessionId);
+    .prepare<
+      unknown[],
+      { task_id: string }
+    >(`SELECT task_id FROM task_session_links WHERE session_id = ? ORDER BY created_at DESC, id DESC`)
+    .all(sessionId)
   for (const { task_id } of linked) {
-    const row = taskById(db, task_id);
-    if (row?.task_status !== "in_progress") continue;
-    if (row.project_key !== projectKey) continue;
-    if (source !== undefined && row.slug !== source.slug) continue;
-    return row;
+    const row = taskById(db, task_id)
+    if (row?.task_status !== 'in_progress') continue
+    if (row.project_key !== projectKey) continue
+    if (source !== undefined && row.slug !== source.slug) continue
+    return row
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -133,9 +156,13 @@ function latestInProgressBySession(
  * ②无延续 → 就绪 pending 池按 fix 优先 → priority → 创建序。
  * 仅扫 pending 池（Hard Rule）；scope = project_key + slug 容器限定；缺席 = 全库。
  */
-function selectReadyTask(db: Database.Database, projectKey: string, source: ContainerRef | undefined): TaskStorageRow | undefined {
-  const scope = source === undefined ? "" : ` AND t.slug = ?`;
-  const scopeArgs = source === undefined ? [] : [source.slug];
+function selectReadyTask(
+  db: Database.Database,
+  projectKey: string,
+  source: ContainerRef | undefined,
+): TaskStorageRow | undefined {
+  const scope = source === undefined ? '' : ` AND t.slug = ?`
+  const scopeArgs = source === undefined ? [] : [source.slug]
 
   // ① 分支延续锚点：最近满足任务（同 scope）
   const anchor = db
@@ -143,7 +170,7 @@ function selectReadyTask(db: Database.Database, projectKey: string, source: Cont
       `SELECT id FROM task_tasks t WHERE t.project_key = ? AND t.task_status IN ('completed', 'skipped')${scope}
        ORDER BY t.updated_at DESC, t.id DESC LIMIT 1`,
     )
-    .get(projectKey, ...scopeArgs);
+    .get(projectKey, ...scopeArgs)
   if (anchor !== undefined) {
     const successor = db
       .prepare<unknown[], { id: string }>(
@@ -152,8 +179,8 @@ function selectReadyTask(db: Database.Database, projectKey: string, source: Cont
            AND ${READY_PREDICATE}
          ORDER BY ${FIX_FIRST}, ${PRIORITY_RANK}, t.created_at, t.id LIMIT 1`,
       )
-      .get(anchor.id);
-    if (successor !== undefined) return taskById(db, successor.id);
+      .get(anchor.id)
+    if (successor !== undefined) return taskById(db, successor.id)
   }
 
   // ② 就绪池：fix 优先 → priority → 创建序
@@ -162,60 +189,79 @@ function selectReadyTask(db: Database.Database, projectKey: string, source: Cont
       `SELECT t.id FROM task_tasks t WHERE t.project_key = ? AND t.task_status = 'pending'${scope} AND ${READY_PREDICATE}
        ORDER BY ${FIX_FIRST}, ${PRIORITY_RANK}, t.created_at, t.id LIMIT 1`,
     )
-    .get(projectKey, ...scopeArgs);
-  if (ready !== undefined) return taskById(db, ready.id);
+    .get(projectKey, ...scopeArgs)
+  if (ready !== undefined) return taskById(db, ready.id)
 
-  return undefined;
+  return undefined
 }
 
 /** 前置快照（守卫判定 + BLOCKERS 注入同源——领取瞬间取数） */
-function readPrerequisiteSnapshot(db: Database.Database, taskId: string): TaskPrerequisiteSummary[] {
+function readPrerequisiteSnapshot(
+  db: Database.Database,
+  taskId: string,
+): TaskPrerequisiteSummary[] {
   return db
     .prepare<unknown[], TaskPrerequisiteSummary>(
       `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus
        FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
        WHERE e.task_id = ? ORDER BY t.slug, t.local_id`,
     )
-    .all(taskId);
+    .all(taskId)
 }
 
 /** 源 → 本任务 origin='fix-chain' 等待边在场判定（同缝拦截判据第二支——claim 径快照附载） */
 function hasFixChainEdge(db: Database.Database, taskId: string): boolean {
   return (
     db
-      .prepare(`SELECT 1 FROM task_edges WHERE task_id = ? AND origin = 'fix-chain' LIMIT 1`)
+      .prepare(
+        `SELECT 1 FROM task_edges WHERE task_id = ? AND origin = 'fix-chain' LIMIT 1`,
+      )
       .get(taskId) !== undefined
-  );
+  )
 }
 
 /**
  * claim 守卫（依赖终态守卫）：前置全 ∈ {completed, skipped} 才放行；未满足 →
  * ERR_DEPENDENCIES_UNMET。适用一切 claim 路径（含幂等重入）。
  */
-function assertDependenciesMet(prereqs: readonly TaskPrerequisiteSummary[]): void {
-  const unmet = prereqs.filter((p) => !(SATISFYING_TASK_STATUSES as readonly string[]).includes(p.taskStatus));
-  if (unmet.length > 0) throw new DependenciesUnmetError({ unmet });
+function assertDependenciesMet(
+  prereqs: readonly TaskPrerequisiteSummary[],
+): void {
+  const unmet = prereqs.filter(
+    (p) =>
+      !(SATISFYING_TASK_STATUSES as readonly string[]).includes(p.taskStatus),
+  )
+  if (unmet.length > 0) throw new DependenciesUnmetError({ unmet })
 }
 
 /** Interface 1 claimTask：守卫 + 就绪选择 + dispatchPrompt 合成 + links + 幂等重入 */
-export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Promise<ClaimTaskResult> {
-  const db = deps.db;
-  const now = new Date().toISOString();
+export async function claimTask(
+  deps: TasksVerbDeps,
+  input: ClaimTaskInput,
+): Promise<ClaimTaskResult> {
+  const db = deps.db
+  const now = new Date().toISOString()
 
   // 事务外纯读段（档案取用纯读不落事务窗口：单连接 BEGIN IMMEDIATE 之前完成——bug 46f106c5）。
   // ① 目标解析：adopt 定向领取 / 显式 taskRef / 盲选 = 本会话 in_progress 重入 → 就绪选择
   //    （阶段门已退役——fresh-claim 容器门守卫与 gate 弹性兜底领取随门退役，
   //    task-loop-expert-carried-tasks Goal #3）
-  let row: TaskStorageRow | undefined;
+  let row: TaskStorageRow | undefined
   if (input.adopt !== undefined) {
-    row = resolveTaskRef(db, input.projectKey, input.adopt);
+    row = resolveTaskRef(db, input.projectKey, input.adopt)
   } else if (input.taskRef !== undefined) {
-    row = resolveTaskRef(db, input.projectKey, input.taskRef);
+    row = resolveTaskRef(db, input.projectKey, input.taskRef)
   } else {
-    row = latestInProgressBySession(db, input.projectKey, input.sessionId, input.source) ?? selectReadyTask(db, input.projectKey, input.source);
+    row =
+      latestInProgressBySession(
+        db,
+        input.projectKey,
+        input.sessionId,
+        input.source,
+      ) ?? selectReadyTask(db, input.projectKey, input.source)
   }
-  if (row === undefined) return noReadyExit(); // Z1 出口（纯读零变更，不发射事件）
-  const target: TaskStorageRow = row;
+  if (row === undefined) return noReadyExit() // Z1 出口（纯读零变更，不发射事件）
+  const target: TaskStorageRow = row
 
   // ①½ 循环独占守卫（S1c——slug 化键面；宿主循环自身的 loopSourced claim 不携带）：
   //    目标解析命中即判，位于一切写入之前。守卫抛错 = 整体拒绝零状态残留。
@@ -223,99 +269,152 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     slug: target.slug,
     localId: target.local_id,
     taskStatus: target.task_status,
-  });
+  })
 
   // ② 守卫（一切路径——含重入：前置回归即拒）
-  const prereqs = readPrerequisiteSnapshot(db, target.id);
-  assertDependenciesMet(prereqs);
+  const prereqs = readPrerequisiteSnapshot(db, target.id)
+  assertDependenciesMet(prereqs)
 
   // ③ dispatchPrompt 合成（领取瞬间取数——BLOCKERS 快照 + 任务规格内嵌 + CONTEXT 行；
   //    PHASE_SUMMARY 行随相位机退役摘除）
-  const sourceRow = target.fix_of_task_id === null ? undefined : taskById(db, target.fix_of_task_id);
-  const sourceRef = sourceRow === undefined ? undefined : { slug: sourceRow.slug, localId: sourceRow.local_id };
-  const evidenceState = deps.resolveEvidencePointer?.(input.projectKey, target.slug, target.local_id, input.checkoutRoot);
+  const sourceRow =
+    target.fix_of_task_id === null
+      ? undefined
+      : taskById(db, target.fix_of_task_id)
+  const sourceRef =
+    sourceRow === undefined
+      ? undefined
+      : { slug: sourceRow.slug, localId: sourceRow.local_id }
+  const evidenceState = deps.resolveEvidencePointer?.(
+    input.projectKey,
+    target.slug,
+    target.local_id,
+    input.checkoutRoot,
+  )
   const dispatchPrompt = composeDispatchPrompt({
     slug: target.slug,
     localId: target.local_id,
     title: target.title,
     ...(target.brief !== null ? { brief: target.brief } : {}),
-    ...(target.ac_json !== null ? { acceptanceCriteria: JSON.parse(target.ac_json) as readonly string[] } : {}),
-    ...(target.scope_json !== null ? { scope: safeParseScope(target.scope_json) } : {}),
-    ...(target.context_json !== null ? { context: JSON.parse(target.context_json) as Record<string, string> } : {}),
+    ...(target.ac_json !== null
+      ? { acceptanceCriteria: JSON.parse(target.ac_json) as readonly string[] }
+      : {}),
+    ...(target.scope_json !== null
+      ? { scope: safeParseScope(target.scope_json) }
+      : {}),
+    ...(target.context_json !== null
+      ? { context: JSON.parse(target.context_json) as Record<string, string> }
+      : {}),
     taskType: target.task_type,
     priority: (target.priority as TaskPriority | null) ?? undefined,
     blockers: prereqs.length > 0 ? prereqs : undefined,
     sourceTask: sourceRef,
     ...(evidenceState !== undefined
-      ? { evidencePointer: evidenceState.pointer, evidenceStale: evidenceState.stale }
+      ? {
+          evidencePointer: evidenceState.pointer,
+          evidenceStale: evidenceState.stale,
+        }
       : {}),
-    ...(input.e2eBaselineRedCases !== undefined ? { e2eBaselineRedCases: input.e2eBaselineRedCases } : {}),
-    ...(input.testBaseline !== undefined ? { testBaseline: input.testBaseline } : {}),
-  });
-  const digest = dispatchDigest(dispatchPrompt);
+    ...(input.e2eBaselineRedCases !== undefined
+      ? { e2eBaselineRedCases: input.e2eBaselineRedCases }
+      : {}),
+    ...(input.testBaseline !== undefined
+      ? { testBaseline: input.testBaseline }
+      : {}),
+  })
+  const digest = dispatchDigest(dispatchPrompt)
 
   // ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
   //    专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——context.expert 路由
   //    与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
   //    专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。
-  const complexity = (target.complexity ?? "medium") as Parameters<typeof composePersona>[0];
-  let personaWithAnchors: string;
-  let resolvedExpertKey: string | undefined;
+  const complexity = (target.complexity ?? 'medium') as Parameters<
+    typeof composePersona
+  >[0]
+  let personaWithAnchors: string
+  let resolvedExpertKey: string | undefined
   try {
-    const expertKey = target.expert !== null && target.expert !== "" ? target.expert : undefined;
-    let profile: Awaited<ReturnType<NonNullable<TasksVerbDeps["resolveExpertProfile"]>>> | undefined;
+    const expertKey =
+      target.expert !== null && target.expert !== '' ? target.expert : undefined
+    let profile:
+      | Awaited<ReturnType<NonNullable<TasksVerbDeps['resolveExpertProfile']>>>
+      | undefined
     try {
-      profile = expertKey === undefined ? undefined : await deps.resolveExpertProfile?.(expertKey);
+      profile =
+        expertKey === undefined
+          ? undefined
+          : await deps.resolveExpertProfile?.(expertKey)
     } catch {
       // 专家键指向缺席/禁用档案 = 派发面降级语义，claim 不阻断：
       // 程序段 persona 兜底（派发路由按通用 worker 档裁定）
-      profile = undefined;
+      profile = undefined
     }
-    resolvedExpertKey = profile?.expertKey ?? expertKey;
+    resolvedExpertKey = profile?.expertKey ?? expertKey
     const persona =
-      profile === undefined ? composePersona(complexity) : composePersonaWithProfile(profile, complexity);
-    const workerContext = await deps.resolveWorkerContext?.(input.projectKey, { slug: target.slug }, target.local_id);
-    personaWithAnchors = workerContext !== undefined && workerContext !== "" ? `${persona}\n\n${workerContext}` : persona;
-    assertNoBareInterpolation(personaWithAnchors, "claim:personaWithAnchors");
+      profile === undefined
+        ? composePersona(complexity)
+        : composePersonaWithProfile(profile, complexity)
+    const workerContext = await deps.resolveWorkerContext?.(
+      input.projectKey,
+      { slug: target.slug },
+      target.local_id,
+    )
+    personaWithAnchors =
+      workerContext !== undefined && workerContext !== ''
+        ? `${persona}\n\n${workerContext}`
+        : persona
+    assertNoBareInterpolation(personaWithAnchors, 'claim:personaWithAnchors')
   } catch (cause) {
-    throw Object.assign(cause instanceof Error ? cause : new Error(String(cause)), {
-      data: { phase: "claim-persona", taskRef: { slug: target.slug, localId: target.local_id }, taskTitle: target.title },
-    });
+    throw Object.assign(
+      cause instanceof Error ? cause : new Error(String(cause)),
+      {
+        data: {
+          phase: 'claim-persona',
+          taskRef: { slug: target.slug, localId: target.local_id },
+          taskTitle: target.title,
+        },
+      },
+    )
   }
 
   // ── 事务段（纯同步写窗口：转移 + claim 记录 + links + 快照；窗口内零 await）
   const result = withTransaction(db, (): ClaimTaskResult => {
     // ④ 转移或幂等重入（判定与 UPDATE 基于事务体内重读的当前态——TOCTOU 防线）
-    const current = taskById(db, target.id);
+    const current = taskById(db, target.id)
     if (current === undefined) {
-      throw new TaskNotFoundError({ projectKey: input.projectKey, taskId: target.id });
+      throw new TaskNotFoundError({
+        projectKey: input.projectKey,
+        taskId: target.id,
+      })
     }
-    const drifted = current.task_status !== target.task_status;
-    const reclaimed = current.task_status === "in_progress";
+    const drifted = current.task_status !== target.task_status
+    const reclaimed = current.task_status === 'in_progress'
     if (!reclaimed) {
       // 双键校验（动作 claimTask 登记在 pending / blocked / interrupted → in_progress）
-      assertActionAllowed(current.task_status, "in_progress", "claimTask");
+      assertActionAllowed(current.task_status, 'in_progress', 'claimTask')
       const changed = db
-        .prepare(`UPDATE task_tasks SET task_status = 'in_progress', updated_at = ? WHERE id = ? AND task_status = ?`)
-        .run(now, current.id, current.task_status);
+        .prepare(
+          `UPDATE task_tasks SET task_status = 'in_progress', updated_at = ? WHERE id = ? AND task_status = ?`,
+        )
+        .run(now, current.id, current.task_status)
       if (changed.changes === 0) {
         throw new InvalidTransitionError({
           current: current.task_status,
-          to: "in_progress",
-          face: "agent",
-          allowed: actionTargets(current.task_status, "claimTask"),
-          action: "claimTask",
-        });
+          to: 'in_progress',
+          face: 'agent',
+          allowed: actionTargets(current.task_status, 'claimTask'),
+          action: 'claimTask',
+        })
       }
     } else if (drifted && input.adopt === undefined) {
       // 快照漂移入 in_progress：他会话并发领走（TOCTOU）——非 adopt 径拒绝
       throw new InvalidTransitionError({
-        current: "in_progress",
-        to: "in_progress",
-        face: "agent",
-        allowed: actionTargets("in_progress", "claimTask"),
-        action: "claimTask",
-      });
+        current: 'in_progress',
+        to: 'in_progress',
+        face: 'agent',
+        allowed: actionTargets('in_progress', 'claimTask'),
+        action: 'claimTask',
+      })
     }
 
     // ⑤ claim 记录（digest 落库——全文不入库；loop_sourced 循环来源标记）
@@ -326,45 +425,49 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     ).run(
       target.id,
       reclaimed ? null : current.task_status,
-      reclaimed ? null : "in_progress",
+      reclaimed ? null : 'in_progress',
       digest,
       input.loopSourced === true ? 1 : 0,
       input.sessionId,
       now,
       now,
-    );
+    )
 
     // ⑥ links upsert-ignore（claim = 唯一写源）
     db.prepare(
       `INSERT OR IGNORE INTO task_session_links (task_id, session_id, created_at, updated_at)
        VALUES (?, ?, ?, ?)`,
-    ).run(target.id, input.sessionId, now, now);
+    ).run(target.id, input.sessionId, now, now)
 
     // ⑦ 快照（fresh claim 写后重读；重入行原样）；fix-chain 等待边标志随 claim 径附载
     //    （同缝拦截判据第二支——task-loop-expert-carried-tasks Goal #2）
-    const snapshot = toTaskSnapshot(reclaimed ? current : resolveTaskById(db, input.projectKey, target.id));
-    const fixChainEdge = hasFixChainEdge(db, target.id);
+    const snapshot = toTaskSnapshot(
+      reclaimed ? current : resolveTaskById(db, input.projectKey, target.id),
+    )
+    const fixChainEdge = hasFixChainEdge(db, target.id)
     return {
       task: fixChainEdge ? { ...snapshot, hasFixChainEdge: true } : snapshot,
       dispatchPrompt,
       persona: personaWithAnchors,
       digest,
       reclaimed,
-      ...(resolvedExpertKey !== undefined ? { expertKey: resolvedExpertKey } : {}),
-    };
-  });
+      ...(resolvedExpertKey !== undefined
+        ? { expertKey: resolvedExpertKey }
+        : {}),
+    }
+  })
 
-  if (result.task !== null) deps.events.emitTasksChanged(input.projectKey);
-  return result;
+  if (result.task !== null) deps.events.emitTasksChanged(input.projectKey)
+  return result
 }
 
 /** spawn 未启动释放入参（bug 479e3ec9——认领退回） */
 export interface ReleaseClaimInput {
-  readonly projectKey: string;
-  readonly sessionId: string;
-  readonly taskRef: TaskRef;
+  readonly projectKey: string
+  readonly sessionId: string
+  readonly taskRef: TaskRef
   /** 释放原因（transition 记录 note——指向性留痕） */
-  readonly reason: string;
+  readonly reason: string
 }
 
 /**
@@ -375,33 +478,41 @@ export interface ReleaseClaimInput {
  * 「worker 已启动后异常退出」的既有处理径不受影响）。转移 + transition 记录（note = reason）
  * 单事务；释放后 emitTasksChanged。
  */
-export async function releaseClaimedTask(deps: TasksVerbDeps, input: ReleaseClaimInput): Promise<boolean> {
-  const db = deps.db;
-  const now = new Date().toISOString();
+export async function releaseClaimedTask(
+  deps: TasksVerbDeps,
+  input: ReleaseClaimInput,
+): Promise<boolean> {
+  const db = deps.db
+  const now = new Date().toISOString()
   const released = withTransaction(db, (): boolean => {
-    const row = resolveTaskRef(db, input.projectKey, input.taskRef);
-    if (row.task_status !== "in_progress") return false;
-    assertActionAllowed(row.task_status, "pending", "releaseClaimedTask");
+    const row = resolveTaskRef(db, input.projectKey, input.taskRef)
+    if (row.task_status !== 'in_progress') return false
+    assertActionAllowed(row.task_status, 'pending', 'releaseClaimedTask')
     const changed = db
-      .prepare(`UPDATE task_tasks SET task_status = 'pending', updated_at = ? WHERE id = ? AND task_status = 'in_progress'`)
-      .run(now, row.id);
-    if (changed.changes === 0) return false;
+      .prepare(
+        `UPDATE task_tasks SET task_status = 'pending', updated_at = ? WHERE id = ? AND task_status = 'in_progress'`,
+      )
+      .run(now, row.id)
+    if (changed.changes === 0) return false
     db.prepare(
       `INSERT INTO task_records (task_id, verb, from_status, to_status, note, actor, session_id, created_at, updated_at)
        VALUES (?, 'transition', 'in_progress', 'pending', ?, 'core', ?, ?, ?)`,
-    ).run(row.id, input.reason, input.sessionId, now, now);
-    return true;
-  });
-  if (released) deps.events.emitTasksChanged(input.projectKey);
-  return released;
+    ).run(row.id, input.reason, input.sessionId, now, now)
+    return true
+  })
+  if (released) deps.events.emitTasksChanged(input.projectKey)
+  return released
 }
 
-function safeParseScope(raw: string): Record<string, readonly string[]> | undefined {
+function safeParseScope(
+  raw: string,
+): Record<string, readonly string[]> | undefined {
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed === "object" && parsed !== null) return parsed as Record<string, readonly string[]>;
+    const parsed = JSON.parse(raw) as unknown
+    if (typeof parsed === 'object' && parsed !== null)
+      return parsed as Record<string, readonly string[]>
   } catch {
     // 畸形 scope_json → 键缺席
   }
-  return undefined;
+  return undefined
 }

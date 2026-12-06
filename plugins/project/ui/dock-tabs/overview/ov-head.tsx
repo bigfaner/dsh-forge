@@ -7,7 +7,11 @@
 // + 官方 IconChevronDownOutlineRegular；信息行自绘（官方无对应件）全令牌。
 // 受控件（open/onToggle 上抛——展开态归 OverviewTab 本地态，AC3 切子 tab 不清头部）。
 import type { ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  IconChevronDownOutlineRegular,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import './overview.css'
 
 /** ov-head 信息行（4 行数据形状——值与标签由装配面合成） */
@@ -28,7 +32,12 @@ export interface OverviewHeadProps {
 }
 
 /** 概览折叠头（M3.1 D20：同一枚按钮同位翻转——ChevronDown 旋转 + 展开↔收起文案） */
-export function OverviewHead({ projectName, rows, open, onToggle }: OverviewHeadProps): ReactNode {
+export function OverviewHead({
+  projectName,
+  rows,
+  open,
+  onToggle,
+}: OverviewHeadProps): ReactNode {
   return (
     <div className="dswf-ov-head" data-dswf-ov-head="">
       <div className="dswf-ov-head-line">
@@ -49,7 +58,9 @@ export function OverviewHead({ projectName, rows, open, onToggle }: OverviewHead
         >
           <IconChevronDownOutlineRegular
             size={11}
-            className={open ? 'dswf-ov-head-caret is-open' : 'dswf-ov-head-caret'}
+            className={
+              open ? 'dswf-ov-head-caret is-open' : 'dswf-ov-head-caret'
+            }
           />
           {open ? '收起' : '展开'}
         </Button>

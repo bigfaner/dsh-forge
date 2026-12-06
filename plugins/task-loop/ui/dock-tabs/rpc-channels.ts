@@ -7,15 +7,17 @@
 // ───────────────── transport 面（Typert 形态） ─────────────────
 
 /** forge:* 通道调用形状（client 注入消费——测试替身与 Typert 适配真身同型） */
-export type ForgeTransport = (channel: string, payload?: unknown) => Promise<unknown>;
-
+export type ForgeTransport = (
+  channel: string,
+  payload?: unknown,
+) => Promise<unknown>
 
 // ───────────────── errors.ts 镜像 ─────────────────
 // RPC 客户端错误（信封 RpcErr 的反序列化面，AC2 边界保真的 renderer 侧半边）：
 // main 侧 serializeRpcError 序列化 { code, message, data } → 本类还原为可捕获 typed error：
 // UI 消费约定 = catch RpcClientError → rpcUiState(code) 选状态组件（见 ui-state 与 README）。
-import type { ErrorCode, RpcErrorPayload } from "@dsh-forge/lib-api/errors";
-import type { TasksChangedEvent } from "@dsh-forge/lib-api/dto/forge";
+import type { ErrorCode, RpcErrorPayload } from '@dsh-forge/lib-api/errors'
+import type { TasksChangedEvent } from '@dsh-forge/lib-api/dto/forge'
 
 /** typed error 的 renderer 侧形态（code ∈ contracts 六码；data = 结构化附载原样保真） */
 export class RpcClientError extends Error {
@@ -24,7 +26,7 @@ export class RpcClientError extends Error {
 
   constructor(payload: RpcErrorPayload) {
     super(payload.message)
-    this.name = "RpcClientError"
+    this.name = 'RpcClientError'
     this.code = payload.code
     this.data = payload.data
   }
@@ -33,141 +35,142 @@ export class RpcClientError extends Error {
 // ───────────────── ui-state.ts 镜像（自 knowledge rpc-channels 逐字） ─────────────────
 
 /** UI 状态三态（组件选型：EmptyState / 表单/面板错误条 / 应用级横幅） */
-export type RpcUiStateKind = "error-bar" | "banner" | "empty-state";
+export type RpcUiStateKind = 'error-bar' | 'banner' | 'empty-state'
 
 /** code → 状态（约定本体；理由逐行见壳侧 src/rpc/README.md 消费约定表） */
-export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> = {
-  // 注册流程内失败（create 中止 / ③ 写失败，含补偿已执行口径）——表单错误条，用户原地重试
-  ERR_WORKSPACE_CREATE: "error-bar",
-  ERR_PROJECT_WRITE: "error-bar",
-  // 补偿失败留孤儿（已 app_key_logs 记账 + 启动对账提示）——应用级横幅，超出单表单语境
-  ERR_COMPENSATION: "banner",
-  // 条目漂移 / 索引静默重建中——详情与浏览面退空态
-  ERR_ENTRY_NOT_FOUND: "empty-state",
-  ERR_INDEX_STALE: "empty-state",
-  // 知识目录不可达——浏览面空态 + 提示（无内容可列）
-  ERR_INVALID_KNOWLEDGE_DIR: "empty-state",
-  // ── M2 15 新码（1.1 扩池承接；3.1 按码精化——tech-design Propagation Strategy）──
-  // 读未命中 → 空态（详情/列表面目标缺席 = 无内容可列，与知识域三码同口径）
-  ERR_TASK_NOT_FOUND: "empty-state",
-  ERR_FEATURE_NOT_FOUND: "empty-state",
-  ERR_PROPOSAL_NOT_FOUND: "empty-state",
-  // 动词校验失败 → 错误条（表单/动作原地反馈，用户改参重试）
-  ERR_INVALID_TRANSITION: "error-bar",
-  ERR_DEPENDENCIES_UNMET: "error-bar",
-  ERR_CYCLE_DETECTED: "error-bar",
-  ERR_CHAIN_DEPTH_EXCEEDED: "error-bar",
-  ERR_REASON_REQUIRED: "error-bar",
-  ERR_SUMMARY_REQUIRED: "error-bar",
-  ERR_TASK_EXISTS: "error-bar",
-  ERR_FEATURE_EXISTS: "error-bar",
-  ERR_WORKSPACE_NOT_REGISTERED: "error-bar",
-  ERR_DOC_PATH_INVALID: "error-bar",
-  // 疑似移动 → 错误条 + 手工指引留场（表单语境，data.guidance 喂点——注册表单单点重试）
-  ERR_SUSPECTED_MOVE: "error-bar",
-  // 库不可用 → 工作区隔离态（概览域级横幅——单库腐化不瘫痪全局，其余工作区照常）
-  ERR_WORKSPACE_DB_UNAVAILABLE: "banner",
-  // ── M3 3 新码（1.1 扩池承接；按码精化归 4.x）──
-  // 提交证据/摘要缺席 → 错误条（结算语境原地反馈；ERR_TEST_EVIDENCE_REQUIRED data 含 AC 清单）
-  ERR_TEST_EVIDENCE_REQUIRED: "error-bar",
-  // spawn 失败 → 错误条（派发语境——任务留 in_progress 幂等重入，指引重试）
-  ERR_SPAWN_FAILED: "error-bar",
-  // ── worker-lean-execution S3（结构化提交机械门）──
-  // AC 逐项未达 / 交叉校验失配 / files 分组失配 → 错误条（结算语境原地反馈，改参重试）
-  ERR_AC_NOT_MET: "error-bar",
-  ERR_AC_CRITERIA_MISMATCH: "error-bar",
-  ERR_FILES_UNION_MISMATCH: "error-bar",
-  // ── forge-verification-hardening 机械⑤（强制域取证声明校验兜底）──
-  // 强制域缺取证声明 / 证据与债务并存 → 错误条（结算语境原地反馈，二选一改参重试）
-  ERR_RUNTIME_EVIDENCE_REQUIRED: "error-bar",
-  ERR_RUNTIME_EVIDENCE_CONFLICT: "error-bar",
-  // ── main-agent-task-tools（updateTask 锁定面）──
-  // 锁定态改写 / 派生边改写 → 错误条（修改语境原地反馈，改参重试）
-  ERR_TASK_LOCKED: "error-bar",
-  ERR_TASK_EDGE_ORIGIN_LOCKED: "error-bar",
-  // ── fix-bug（bug 域两写径）──
-  // bug 未命中 → 空态（详情引用锚缺席）；其余写径校验 → 错误条（表单/回填语境原地反馈）
-  ERR_BUG_NOT_FOUND: "empty-state",
-  ERR_BUG_SUMMARY_TOO_LONG: "error-bar",
-  ERR_BUG_ALREADY_RESOLVED: "error-bar",
-  ERR_COMMIT_HASH_REQUIRED: "error-bar",
-  // ── bug-recurrence-chain（复发链挂链写径）──
-  // 挂链引用悬空/弱引用格式非法 → 错误条（recordBug 语境原地反馈——前驱 bug_id 不存在或形制非法改参重试）
-  ERR_BUG_RECURRENCE_DANGLING: "error-bar",
-  ERR_BUG_RECURRENCE_INVALID: "error-bar",
-  // ── bug 0880892f（bug 台账登记后修订写径三码）──
-  // closed 结算缺 close_kind / duplicate_of 约束违约 / recurrence_of 改向成环 → 错误条
-  // （resolveBug/updateBug 语境原地反馈——data 带原值与违约类，改参重提交）
-  ERR_BUG_CLOSE_KIND_REQUIRED: "error-bar",
-  ERR_BUG_DUPLICATE_OF_INVALID: "error-bar",
-  ERR_BUG_RECURRENCE_CYCLE: "error-bar",
-  // ── plugin-project 1.11 归拢（host/bugs 行级归属键闸门）──
-  // project_key 派生失败 → 错误条（登记语境原地反馈——项目归属未解析，重试同因）
-  ERR_BUG_PROJECT_KEY_REQUIRED: "error-bar",
-  // ── dispatch-loop-hardening 改进 5（addTask caller 身份分流）──
-  // worker 会话 addTask 拒收 → 错误条（自解释文案带正确动作——submitTask result=blocked 如实结算）
-  ERR_WORKER_ADDTASK_DENIED: "error-bar",
-  // ── session-binding-guarantee W2 / bug 4a30b193（host 能力/目标树缺席显式拒绝）──
-  // 会话创建入口 fail-closed 拒绝 → 错误条（创建语境原地反馈）
-  ERR_WORKTREE_CAPABILITY_ABSENT: "error-bar",
-  ERR_WORKTREE_TARGET_ABSENT: "error-bar",
-  // ── task-pause-primitive §2.1（addTask before 后继状态守卫）──
-  // before 后继处不可挂边状态 → 错误条（插入语境原地反馈——指路 transition_task / human 通道 / 改选后继）
-  ERR_BEFORE_SUCCESSOR_INVALID: "error-bar",
-  // ── project-manual-order（patch.sortOrders 批量排序写面校验）──
-  // sortOrders 校验拒绝 → 错误条（拖拽写回语境原地反馈——序回弹拖拽前渲染，改序重试）
-  ERR_PROJECT_SORT_INVALID: "error-bar",
-  // ── bug 0a25720c 方案 A（addTask 建链守卫）──
-  // blocked 源缺省 block_source → 错误条（建链语境原地反馈——文案带指引补 block_source=true）
-  ERR_BLOCK_SOURCE_REQUIRED: "error-bar",
-  // ── loop-recurrence-hardening T2（blocked 归类闸门）──
-  // blocked 结算缺根因归类 → 错误条（结算语境原地反馈——文案带归类字段形状指引重提交）
-  ERR_BLOCK_CLASSIFICATION_REQUIRED: "error-bar",
-  // ── loop-recurrence-hardening T3（同缝拦截 + 待建模软拒绝）──
-  // 同缝 ≥2 盲试 fix 派发软拒绝 → 错误条（派发语境原地反馈——文案带升级排查与报告落卷放行指引）
-  ERR_RECURRENCE_ESCALATION_REQUIRED: "error-bar",
-  // ── loop-recurrence-hardening T4（覆盖声明闸门）──
-  // 覆盖声明段/报告锚行缺席 / 锚指向卷宗不在场 → 错误条（fixed 回填语境原地反馈——文案带协议补证指引）
-  ERR_BUG_COVERAGE_DECLARATION_REQUIRED: "error-bar",
-  ERR_BUG_COVERAGE_ANCHOR_INVALID: "error-bar",
-  // ── forge-dirs-query-tool（双查询工具受控面拒绝）──
-  // 未知 dirKey/dest / requires 缺参 → 错误条（查询语境原地反馈——文案带法集改参重试）
-  ERR_DIR_PATH_INVALID: "error-bar",
-  // loop-phase-gate B1 三码（main 并入）：阶段门未收口 = 应用级横幅；block_source 状态守卫 = 动作反馈错误条
-  ERR_PHASE_GATE_UNSETTLED: "banner",
-  ERR_BLOCK_SOURCE_IN_PROGRESS: "error-bar",
-  ERR_BLOCK_SOURCE_TERMINAL: "error-bar",
-  // ── plugin-spec 1.4（spec 域 typed 码池 + tool 入参收窄）──
-  ERR_SPEC_NOT_FOUND: 'empty-state',
-  ERR_SPEC_GOALS_EMPTY: 'error-bar',
-  ERR_SPEC_CRITERION_EMPTY: 'error-bar',
-  ERR_SPEC_TIERS_INVALID: 'error-bar',
-  ERR_SPEC_DUPLICATE_SLUG: 'error-bar',
-  ERR_SPEC_DUPLICATE_DOC_PATH: 'error-bar',
-  ERR_PROJECT_KEY_DERIVATION: 'error-bar',
-  ERR_SPEC_ARCHIVED_FROZEN: 'error-bar',
-  ERR_SPEC_ILLEGAL_TRANSITION: 'error-bar',
-  ERR_SPEC_REJECT_NOTE_REQUIRED: 'error-bar',
-  ERR_SPEC_ACTOR_INVALID: 'error-bar',
-  ERR_SPEC_DOC_WRITE: 'error-bar',
-  ERR_TOOL_ARGS_INVALID: 'error-bar',
-  // ── plugin-spec-roadmaps 1.5–1.8（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域）──
-  ERR_SPEC_GOAL_ILLEGAL_TRANSITION: 'error-bar',
-  ERR_SPEC_GOAL_REJECT_NOTE_REQUIRED: 'error-bar',
-  ERR_SPEC_GOAL_NOT_FOUND: 'empty-state',
-  ERR_SPEC_REVIEW_GAP_NOTE_REQUIRED: 'error-bar',
-  ERR_SPEC_REVIEW_GOAL_NOT_REVIEWING: 'error-bar',
-  ERR_SPEC_REVIEW_KIND_INVALID: 'error-bar',
-  ERR_SPEC_ROADMAP_UNKNOWN: 'empty-state',
-  ERR_SPEC_ROADMAP_TERMINAL: 'error-bar',
-  ERR_SPEC_MILESTONE_UNKNOWN: 'empty-state',
-  ERR_SPEC_MILESTONE_PROJECT_MISMATCH: 'error-bar',
-  ERR_SPEC_MOVE_ANCHOR_INVALID: 'error-bar',
-  ERR_SPEC_AC_INVALID: 'error-bar',
-  ERR_SPEC_AC_ADDRESS_UNKNOWN: 'error-bar',
-  ERR_SPEC_CONFIRM_NOT_ACHIEVED: 'error-bar',
-  ERR_SPEC_INCLUDE_UNKNOWN: 'error-bar',
-};
+export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
+  {
+    // 注册流程内失败（create 中止 / ③ 写失败，含补偿已执行口径）——表单错误条，用户原地重试
+    ERR_WORKSPACE_CREATE: 'error-bar',
+    ERR_PROJECT_WRITE: 'error-bar',
+    // 补偿失败留孤儿（已 app_key_logs 记账 + 启动对账提示）——应用级横幅，超出单表单语境
+    ERR_COMPENSATION: 'banner',
+    // 条目漂移 / 索引静默重建中——详情与浏览面退空态
+    ERR_ENTRY_NOT_FOUND: 'empty-state',
+    ERR_INDEX_STALE: 'empty-state',
+    // 知识目录不可达——浏览面空态 + 提示（无内容可列）
+    ERR_INVALID_KNOWLEDGE_DIR: 'empty-state',
+    // ── M2 15 新码（1.1 扩池承接；3.1 按码精化——tech-design Propagation Strategy）──
+    // 读未命中 → 空态（详情/列表面目标缺席 = 无内容可列，与知识域三码同口径）
+    ERR_TASK_NOT_FOUND: 'empty-state',
+    ERR_FEATURE_NOT_FOUND: 'empty-state',
+    ERR_PROPOSAL_NOT_FOUND: 'empty-state',
+    // 动词校验失败 → 错误条（表单/动作原地反馈，用户改参重试）
+    ERR_INVALID_TRANSITION: 'error-bar',
+    ERR_DEPENDENCIES_UNMET: 'error-bar',
+    ERR_CYCLE_DETECTED: 'error-bar',
+    ERR_CHAIN_DEPTH_EXCEEDED: 'error-bar',
+    ERR_REASON_REQUIRED: 'error-bar',
+    ERR_SUMMARY_REQUIRED: 'error-bar',
+    ERR_TASK_EXISTS: 'error-bar',
+    ERR_FEATURE_EXISTS: 'error-bar',
+    ERR_WORKSPACE_NOT_REGISTERED: 'error-bar',
+    ERR_DOC_PATH_INVALID: 'error-bar',
+    // 疑似移动 → 错误条 + 手工指引留场（表单语境，data.guidance 喂点——注册表单单点重试）
+    ERR_SUSPECTED_MOVE: 'error-bar',
+    // 库不可用 → 工作区隔离态（概览域级横幅——单库腐化不瘫痪全局，其余工作区照常）
+    ERR_WORKSPACE_DB_UNAVAILABLE: 'banner',
+    // ── M3 3 新码（1.1 扩池承接；按码精化归 4.x）──
+    // 提交证据/摘要缺席 → 错误条（结算语境原地反馈；ERR_TEST_EVIDENCE_REQUIRED data 含 AC 清单）
+    ERR_TEST_EVIDENCE_REQUIRED: 'error-bar',
+    // spawn 失败 → 错误条（派发语境——任务留 in_progress 幂等重入，指引重试）
+    ERR_SPAWN_FAILED: 'error-bar',
+    // ── worker-lean-execution S3（结构化提交机械门）──
+    // AC 逐项未达 / 交叉校验失配 / files 分组失配 → 错误条（结算语境原地反馈，改参重试）
+    ERR_AC_NOT_MET: 'error-bar',
+    ERR_AC_CRITERIA_MISMATCH: 'error-bar',
+    ERR_FILES_UNION_MISMATCH: 'error-bar',
+    // ── forge-verification-hardening 机械⑤（强制域取证声明校验兜底）──
+    // 强制域缺取证声明 / 证据与债务并存 → 错误条（结算语境原地反馈，二选一改参重试）
+    ERR_RUNTIME_EVIDENCE_REQUIRED: 'error-bar',
+    ERR_RUNTIME_EVIDENCE_CONFLICT: 'error-bar',
+    // ── main-agent-task-tools（updateTask 锁定面）──
+    // 锁定态改写 / 派生边改写 → 错误条（修改语境原地反馈，改参重试）
+    ERR_TASK_LOCKED: 'error-bar',
+    ERR_TASK_EDGE_ORIGIN_LOCKED: 'error-bar',
+    // ── fix-bug（bug 域两写径）──
+    // bug 未命中 → 空态（详情引用锚缺席）；其余写径校验 → 错误条（表单/回填语境原地反馈）
+    ERR_BUG_NOT_FOUND: 'empty-state',
+    ERR_BUG_SUMMARY_TOO_LONG: 'error-bar',
+    ERR_BUG_ALREADY_RESOLVED: 'error-bar',
+    ERR_COMMIT_HASH_REQUIRED: 'error-bar',
+    // ── bug-recurrence-chain（复发链挂链写径）──
+    // 挂链引用悬空/弱引用格式非法 → 错误条（recordBug 语境原地反馈——前驱 bug_id 不存在或形制非法改参重试）
+    ERR_BUG_RECURRENCE_DANGLING: 'error-bar',
+    ERR_BUG_RECURRENCE_INVALID: 'error-bar',
+    // ── bug 0880892f（bug 台账登记后修订写径三码）──
+    // closed 结算缺 close_kind / duplicate_of 约束违约 / recurrence_of 改向成环 → 错误条
+    // （resolveBug/updateBug 语境原地反馈——data 带原值与违约类，改参重提交）
+    ERR_BUG_CLOSE_KIND_REQUIRED: 'error-bar',
+    ERR_BUG_DUPLICATE_OF_INVALID: 'error-bar',
+    ERR_BUG_RECURRENCE_CYCLE: 'error-bar',
+    // ── plugin-project 1.11 归拢（host/bugs 行级归属键闸门）──
+    // project_key 派生失败 → 错误条（登记语境原地反馈——项目归属未解析，重试同因）
+    ERR_BUG_PROJECT_KEY_REQUIRED: 'error-bar',
+    // ── dispatch-loop-hardening 改进 5（addTask caller 身份分流）──
+    // worker 会话 addTask 拒收 → 错误条（自解释文案带正确动作——submitTask result=blocked 如实结算）
+    ERR_WORKER_ADDTASK_DENIED: 'error-bar',
+    // ── session-binding-guarantee W2 / bug 4a30b193（host 能力/目标树缺席显式拒绝）──
+    // 会话创建入口 fail-closed 拒绝 → 错误条（创建语境原地反馈）
+    ERR_WORKTREE_CAPABILITY_ABSENT: 'error-bar',
+    ERR_WORKTREE_TARGET_ABSENT: 'error-bar',
+    // ── task-pause-primitive §2.1（addTask before 后继状态守卫）──
+    // before 后继处不可挂边状态 → 错误条（插入语境原地反馈——指路 transition_task / human 通道 / 改选后继）
+    ERR_BEFORE_SUCCESSOR_INVALID: 'error-bar',
+    // ── project-manual-order（patch.sortOrders 批量排序写面校验）──
+    // sortOrders 校验拒绝 → 错误条（拖拽写回语境原地反馈——序回弹拖拽前渲染，改序重试）
+    ERR_PROJECT_SORT_INVALID: 'error-bar',
+    // ── bug 0a25720c 方案 A（addTask 建链守卫）──
+    // blocked 源缺省 block_source → 错误条（建链语境原地反馈——文案带指引补 block_source=true）
+    ERR_BLOCK_SOURCE_REQUIRED: 'error-bar',
+    // ── loop-recurrence-hardening T2（blocked 归类闸门）──
+    // blocked 结算缺根因归类 → 错误条（结算语境原地反馈——文案带归类字段形状指引重提交）
+    ERR_BLOCK_CLASSIFICATION_REQUIRED: 'error-bar',
+    // ── loop-recurrence-hardening T3（同缝拦截 + 待建模软拒绝）──
+    // 同缝 ≥2 盲试 fix 派发软拒绝 → 错误条（派发语境原地反馈——文案带升级排查与报告落卷放行指引）
+    ERR_RECURRENCE_ESCALATION_REQUIRED: 'error-bar',
+    // ── loop-recurrence-hardening T4（覆盖声明闸门）──
+    // 覆盖声明段/报告锚行缺席 / 锚指向卷宗不在场 → 错误条（fixed 回填语境原地反馈——文案带协议补证指引）
+    ERR_BUG_COVERAGE_DECLARATION_REQUIRED: 'error-bar',
+    ERR_BUG_COVERAGE_ANCHOR_INVALID: 'error-bar',
+    // ── forge-dirs-query-tool（双查询工具受控面拒绝）──
+    // 未知 dirKey/dest / requires 缺参 → 错误条（查询语境原地反馈——文案带法集改参重试）
+    ERR_DIR_PATH_INVALID: 'error-bar',
+    // loop-phase-gate B1 三码（main 并入）：阶段门未收口 = 应用级横幅；block_source 状态守卫 = 动作反馈错误条
+    ERR_PHASE_GATE_UNSETTLED: 'banner',
+    ERR_BLOCK_SOURCE_IN_PROGRESS: 'error-bar',
+    ERR_BLOCK_SOURCE_TERMINAL: 'error-bar',
+    // ── plugin-spec 1.4（spec 域 typed 码池 + tool 入参收窄）──
+    ERR_SPEC_NOT_FOUND: 'empty-state',
+    ERR_SPEC_GOALS_EMPTY: 'error-bar',
+    ERR_SPEC_CRITERION_EMPTY: 'error-bar',
+    ERR_SPEC_TIERS_INVALID: 'error-bar',
+    ERR_SPEC_DUPLICATE_SLUG: 'error-bar',
+    ERR_SPEC_DUPLICATE_DOC_PATH: 'error-bar',
+    ERR_PROJECT_KEY_DERIVATION: 'error-bar',
+    ERR_SPEC_ARCHIVED_FROZEN: 'error-bar',
+    ERR_SPEC_ILLEGAL_TRANSITION: 'error-bar',
+    ERR_SPEC_REJECT_NOTE_REQUIRED: 'error-bar',
+    ERR_SPEC_ACTOR_INVALID: 'error-bar',
+    ERR_SPEC_DOC_WRITE: 'error-bar',
+    ERR_TOOL_ARGS_INVALID: 'error-bar',
+    // ── plugin-spec-roadmaps 1.5–1.8（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域）──
+    ERR_SPEC_GOAL_ILLEGAL_TRANSITION: 'error-bar',
+    ERR_SPEC_GOAL_REJECT_NOTE_REQUIRED: 'error-bar',
+    ERR_SPEC_GOAL_NOT_FOUND: 'empty-state',
+    ERR_SPEC_REVIEW_GAP_NOTE_REQUIRED: 'error-bar',
+    ERR_SPEC_REVIEW_GOAL_NOT_REVIEWING: 'error-bar',
+    ERR_SPEC_REVIEW_KIND_INVALID: 'error-bar',
+    ERR_SPEC_ROADMAP_UNKNOWN: 'empty-state',
+    ERR_SPEC_ROADMAP_TERMINAL: 'error-bar',
+    ERR_SPEC_MILESTONE_UNKNOWN: 'empty-state',
+    ERR_SPEC_MILESTONE_PROJECT_MISMATCH: 'error-bar',
+    ERR_SPEC_MOVE_ANCHOR_INVALID: 'error-bar',
+    ERR_SPEC_AC_INVALID: 'error-bar',
+    ERR_SPEC_AC_ADDRESS_UNKNOWN: 'error-bar',
+    ERR_SPEC_CONFIRM_NOT_ACHIEVED: 'error-bar',
+    ERR_SPEC_INCLUDE_UNKNOWN: 'error-bar',
+  }
 
 /**
  * UI 消费入口：catch RpcClientError → rpcUiState(error.code) → 选状态组件。
@@ -175,7 +178,7 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
  * 版本错配面（主进程新版码 × 旧 renderer 映射表）亦收敛为 error-bar，不 undefined 外溢）。
  */
 export function rpcUiState(code: ErrorCode): RpcUiStateKind {
-  return RPC_UI_STATE_BY_CODE[code] ?? "error-bar"
+  return RPC_UI_STATE_BY_CODE[code] ?? 'error-bar'
 }
 
 // ───────────────── events 面（Typert follow 形态——B2 处方） ─────────────────
@@ -186,13 +189,13 @@ export function rpcUiState(code: ErrorCode): RpcUiStateKind {
 // 合并语义保留：50ms 窗内多事件合并为一次通知（latest-wins）。
 
 /** 事件订阅回调（载荷只读 { projectId }——Hard Rule） */
-export type TasksChangedListener = (payload: TasksChangedEvent) => void;
+export type TasksChangedListener = (payload: TasksChangedEvent) => void
 
 /** 事件底层订阅形状（Typert follow 适配面 / 测试替身同型） */
-export type TasksChangedSubscribe = (cb: TasksChangedListener) => () => void;
+export type TasksChangedSubscribe = (cb: TasksChangedListener) => () => void
 
 /** 合并窗（ms）——重取合并（tech-design §交互二裁决，语义随迁不变） */
-export const TASKS_CHANGED_COALESCE_MS = 50;
+export const TASKS_CHANGED_COALESCE_MS = 50
 
 /** 订阅中枢面（subscribe = 入层退订器；flush = 测试面——立即结算合并窗） */
 export interface TasksChangedHub {
@@ -205,7 +208,9 @@ export interface TasksChangedHub {
  * 末退订拆订阅（无监听零占用）；监听方异常隔离（不阻断其余监听与底层）。
  * @param underlying - preload 订阅真身（或测试替身）
  */
-export function createTasksChangedHub(underlying: TasksChangedSubscribe): TasksChangedHub {
+export function createTasksChangedHub(
+  underlying: TasksChangedSubscribe,
+): TasksChangedHub {
   const listeners = new Set<TasksChangedListener>()
   let pending: TasksChangedEvent | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -256,7 +261,7 @@ export function createTasksChangedHub(underlying: TasksChangedSubscribe): TasksC
 }
 
 /** 共享单例（进程内唯一底层订阅——多视图共用） */
-let sharedHub: TasksChangedHub | undefined;
+let sharedHub: TasksChangedHub | undefined
 
 /**
  * 订阅入口（视图消费面）：概览/文档 tab 重取活跃查询。
@@ -266,9 +271,9 @@ export function subscribeTasksChanged(
   listener: TasksChangedListener,
   underlying?: TasksChangedSubscribe,
 ): () => void {
-  if (underlying === undefined) return () => {};
-  sharedHub ??= createTasksChangedHub(underlying);
-  return sharedHub.subscribe(listener);
+  if (underlying === undefined) return () => {}
+  sharedHub ??= createTasksChangedHub(underlying)
+  return sharedHub.subscribe(listener)
 }
 
 // ───────────────── client.ts 镜像 ─────────────────
@@ -283,17 +288,81 @@ export function subscribeTasksChanged(
 // M3 4.1 扩池（Interface 4 三处一体的 web 侧落点；contracts/host 已先行）：forge:settings/{get,set}
 // 新族（Forge设置 读写——forgeSettings 服务单门）；恒不在面的写动词收窄为 addTask/submitTask
 // （claimTask 退役并入 dispatchTask——仅存 core 服务 API）。
-import { DOCS_CHANNELS, KNOWLEDGE_CHANNELS, SETTINGS_CHANNELS, TASKS_CHANNELS, WORKTREE_CHANNELS } from "@dsh-forge/lib-api/channels";
-import { type WorktreeAheadBehindRequest, type WorktreeAheadBehindResult, type WorktreeBranchesRequest, type WorktreeBranchesResult, type WorktreeChecksRequest, type WorktreeChecksResult, type WorktreeCreateRequest, type WorktreeCreateResult, type WorktreeDeleteRequest, type WorktreeDeleteResult, type WorktreeListRequest, type WorktreeListResult, type WorktreeSealRequest, type WorktreeSelectRequest, type WorktreeSelectResult, type WorktreeEnsureWorkspaceRequest, type WorktreeEnsureWorkspaceResult, type WorktreeResolveRequest, type WorktreeResolveResult, type WorktreeSealResult } from "@dsh-forge/lib-api/dto/worktree";
-import { type DomainNode, type EntryDetail, type EntryActionReceipt, type EntryActionRequest, type EntryDetailQuery, type KnowledgeCard, type ListEntriesQuery, type RecallFeedbackOutcome, type RecallFeedbackRequest, type RecallGroup, type SessionRecallQuery } from "@dsh-forge/lib-api/dto/knowledge";
-import { type ForgeSettings, type ListTasksQuery, type QueryTaskInput, type QueryTaskResult, type ReadDocRequest, type SessionLinksQuery, type SessionTaskLinkCard, type SetForgeSettingsInput, type TaskCard, type TaskDetail, type TaskDetailQuery, type TaskGraph, type TaskGraphQuery, type TaskSnapshot, type TaskStats, type TaskStatsQuery, type TransitionTaskInput, type ValidateFeatureTasksInput, type ValidateReport, type DocContent } from "@dsh-forge/lib-api/dto/forge";
-import { type RpcResult } from "@dsh-forge/lib-api/dto/rpc";
+import {
+  DOCS_CHANNELS,
+  KNOWLEDGE_CHANNELS,
+  SETTINGS_CHANNELS,
+  TASKS_CHANNELS,
+  WORKTREE_CHANNELS,
+} from '@dsh-forge/lib-api/channels'
+import {
+  type WorktreeAheadBehindRequest,
+  type WorktreeAheadBehindResult,
+  type WorktreeBranchesRequest,
+  type WorktreeBranchesResult,
+  type WorktreeChecksRequest,
+  type WorktreeChecksResult,
+  type WorktreeCreateRequest,
+  type WorktreeCreateResult,
+  type WorktreeDeleteRequest,
+  type WorktreeDeleteResult,
+  type WorktreeListRequest,
+  type WorktreeListResult,
+  type WorktreeSealRequest,
+  type WorktreeSelectRequest,
+  type WorktreeSelectResult,
+  type WorktreeEnsureWorkspaceRequest,
+  type WorktreeEnsureWorkspaceResult,
+  type WorktreeResolveRequest,
+  type WorktreeResolveResult,
+  type WorktreeSealResult,
+} from '@dsh-forge/lib-api/dto/worktree'
+import {
+  type DomainNode,
+  type EntryDetail,
+  type EntryActionReceipt,
+  type EntryActionRequest,
+  type EntryDetailQuery,
+  type KnowledgeCard,
+  type ListEntriesQuery,
+  type RecallFeedbackOutcome,
+  type RecallFeedbackRequest,
+  type RecallGroup,
+  type SessionRecallQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
+import {
+  type ForgeSettings,
+  type ListTasksQuery,
+  type QueryTaskInput,
+  type QueryTaskResult,
+  type ReadDocRequest,
+  type SessionLinksQuery,
+  type SessionTaskLinkCard,
+  type SetForgeSettingsInput,
+  type TaskCard,
+  type TaskDetail,
+  type TaskDetailQuery,
+  type TaskGraph,
+  type TaskGraphQuery,
+  type TaskSnapshot,
+  type TaskStats,
+  type TaskStatsQuery,
+  type TransitionTaskInput,
+  type ValidateFeatureTasksInput,
+  type ValidateReport,
+  type DocContent,
+} from '@dsh-forge/lib-api/dto/forge'
+import { type RpcResult } from '@dsh-forge/lib-api/dto/rpc'
 
-async function invokeRpc<T>(transport: ForgeTransport, channel: string, payload?: unknown): Promise<T> {
+async function invokeRpc<T>(
+  transport: ForgeTransport,
+  channel: string,
+  payload?: unknown,
+): Promise<T> {
   const raw = await transport(channel, payload)
-  if (raw === null || typeof raw !== "object" || !("ok" in raw)) {
+  if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
     throw new Error(
-      `RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? "null" : typeof raw}`,
+      `RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
     )
   }
   const result = raw as RpcResult<T>
@@ -333,7 +402,9 @@ export interface ForgeTasksRpc {
   /** 查询（四节按 include 门控；agent 面同法的 RPC 读面复用） */
   query(input: QueryTaskInput): Promise<QueryTaskResult>
   /** 只读校验（单 feature 子图五类检查） */
-  validateFeatureTasks(input: ValidateFeatureTasksInput): Promise<ValidateReport>
+  validateFeatureTasks(
+    input: ValidateFeatureTasksInput,
+  ): Promise<ValidateReport>
   /** 列表（search 中英双语标签匹配；副行承重字段水化） */
   list(q: ListTasksQuery): Promise<TaskCard[]>
   /** 七态计数 */
@@ -381,9 +452,13 @@ export interface ForgeWorktreeRpc {
   checks(q: WorktreeChecksRequest): Promise<WorktreeChecksResult>
   seal(q: WorktreeSealRequest): Promise<WorktreeSealResult>
   select(q: WorktreeSelectRequest): Promise<WorktreeSelectResult>
-  selected(q: { readonly projectRoot: string }): Promise<{ readonly path?: string }>
+  selected(q: {
+    readonly projectRoot: string
+  }): Promise<{ readonly path?: string }>
   resolve(q: WorktreeResolveRequest): Promise<WorktreeResolveResult>
-  ensureWorkspace(q: WorktreeEnsureWorkspaceRequest): Promise<WorktreeEnsureWorkspaceResult>
+  ensureWorkspace(
+    q: WorktreeEnsureWorkspaceRequest,
+  ): Promise<WorktreeEnsureWorkspaceResult>
 }
 
 /** forge RPC client（transport 注入：preloadTransport() 真身 / 测试替身） */
@@ -395,51 +470,120 @@ export interface ForgeRpcClient {
   readonly worktree: ForgeWorktreeRpc
 }
 
-export function createForgeRpcClient(transport: ForgeTransport): ForgeRpcClient {
+export function createForgeRpcClient(
+  transport: ForgeTransport,
+): ForgeRpcClient {
   return {
     knowledge: {
       browse: (projectId) =>
-        invokeRpc<DomainNode[]>(transport, KNOWLEDGE_CHANNELS.browse, { projectId }),
-      listEntries: (q) => invokeRpc<KnowledgeCard[]>(transport, KNOWLEDGE_CHANNELS.listEntries, q),
-      entryDetail: (q) => invokeRpc<EntryDetail>(transport, KNOWLEDGE_CHANNELS.entryDetail, q),
-      heat: (projectId) => invokeRpc<Map<number, number>>(transport, KNOWLEDGE_CHANNELS.heat, { projectId }),
-      sessionRecall: (q) => invokeRpc<RecallGroup[]>(transport, KNOWLEDGE_CHANNELS.sessionRecall, q),
-      entryAction: (req) => invokeRpc<EntryActionReceipt>(transport, KNOWLEDGE_CHANNELS.entryAction, req),
+        invokeRpc<DomainNode[]>(transport, KNOWLEDGE_CHANNELS.browse, {
+          projectId,
+        }),
+      listEntries: (q) =>
+        invokeRpc<KnowledgeCard[]>(
+          transport,
+          KNOWLEDGE_CHANNELS.listEntries,
+          q,
+        ),
+      entryDetail: (q) =>
+        invokeRpc<EntryDetail>(transport, KNOWLEDGE_CHANNELS.entryDetail, q),
+      heat: (projectId) =>
+        invokeRpc<Map<number, number>>(transport, KNOWLEDGE_CHANNELS.heat, {
+          projectId,
+        }),
+      sessionRecall: (q) =>
+        invokeRpc<RecallGroup[]>(
+          transport,
+          KNOWLEDGE_CHANNELS.sessionRecall,
+          q,
+        ),
+      entryAction: (req) =>
+        invokeRpc<EntryActionReceipt>(
+          transport,
+          KNOWLEDGE_CHANNELS.entryAction,
+          req,
+        ),
       recallFeedback: (req) =>
-        invokeRpc<RecallFeedbackOutcome>(transport, KNOWLEDGE_CHANNELS.recallFeedback, req),
+        invokeRpc<RecallFeedbackOutcome>(
+          transport,
+          KNOWLEDGE_CHANNELS.recallFeedback,
+          req,
+        ),
     },
     tasks: {
-      transition: (input) => invokeRpc<TaskSnapshot>(transport, TASKS_CHANNELS.transition, input),
-      query: (input) => invokeRpc<QueryTaskResult>(transport, TASKS_CHANNELS.query, input),
+      transition: (input) =>
+        invokeRpc<TaskSnapshot>(transport, TASKS_CHANNELS.transition, input),
+      query: (input) =>
+        invokeRpc<QueryTaskResult>(transport, TASKS_CHANNELS.query, input),
       validateFeatureTasks: (input) =>
-        invokeRpc<ValidateReport>(transport, TASKS_CHANNELS.validateFeatureTasks, input),
+        invokeRpc<ValidateReport>(
+          transport,
+          TASKS_CHANNELS.validateFeatureTasks,
+          input,
+        ),
       list: (q) => invokeRpc<TaskCard[]>(transport, TASKS_CHANNELS.list, q),
       stats: (q) => invokeRpc<TaskStats>(transport, TASKS_CHANNELS.stats, q),
       graph: (q) => invokeRpc<TaskGraph>(transport, TASKS_CHANNELS.graph, q),
       detail: (q) => invokeRpc<TaskDetail>(transport, TASKS_CHANNELS.detail, q),
-      sessionLinks: (q) => invokeRpc<SessionTaskLinkCard[]>(transport, TASKS_CHANNELS.sessionLinks, q),
+      sessionLinks: (q) =>
+        invokeRpc<SessionTaskLinkCard[]>(
+          transport,
+          TASKS_CHANNELS.sessionLinks,
+          q,
+        ),
     },
     docs: {
       read: (q) => invokeRpc<DocContent>(transport, DOCS_CHANNELS.read, q),
-      openExternal: (q) => invokeRpc<void>(transport, DOCS_CHANNELS.openExternal, q),
+      openExternal: (q) =>
+        invokeRpc<void>(transport, DOCS_CHANNELS.openExternal, q),
     },
     settings: {
       get: () => invokeRpc<ForgeSettings>(transport, SETTINGS_CHANNELS.get),
       set: (input) => invokeRpc<void>(transport, SETTINGS_CHANNELS.set, input),
     },
     worktree: {
-      list: (q) => invokeRpc<WorktreeListResult>(transport, WORKTREE_CHANNELS.list, q),
-      create: (q) => invokeRpc<WorktreeCreateResult>(transport, WORKTREE_CHANNELS.create, q),
-      delete: (q) => invokeRpc<WorktreeDeleteResult>(transport, WORKTREE_CHANNELS.delete, q),
-      aheadBehind: (q) => invokeRpc<WorktreeAheadBehindResult>(transport, WORKTREE_CHANNELS.aheadBehind, q),
-      branches: (q) => invokeRpc<WorktreeBranchesResult>(transport, WORKTREE_CHANNELS.branches, q),
-      checks: (q) => invokeRpc<WorktreeChecksResult>(transport, WORKTREE_CHANNELS.checks, q),
-      seal: (q) => invokeRpc<WorktreeSealResult>(transport, WORKTREE_CHANNELS.seal, q),
-      select: (q) => invokeRpc<WorktreeSelectResult>(transport, WORKTREE_CHANNELS.select, q),
-      selected: (q) => invokeRpc<{ readonly path?: string }>(transport, WORKTREE_CHANNELS.selected, q),
-      resolve: (q) => invokeRpc<WorktreeResolveResult>(transport, WORKTREE_CHANNELS.resolve, q),
+      list: (q) =>
+        invokeRpc<WorktreeListResult>(transport, WORKTREE_CHANNELS.list, q),
+      create: (q) =>
+        invokeRpc<WorktreeCreateResult>(transport, WORKTREE_CHANNELS.create, q),
+      delete: (q) =>
+        invokeRpc<WorktreeDeleteResult>(transport, WORKTREE_CHANNELS.delete, q),
+      aheadBehind: (q) =>
+        invokeRpc<WorktreeAheadBehindResult>(
+          transport,
+          WORKTREE_CHANNELS.aheadBehind,
+          q,
+        ),
+      branches: (q) =>
+        invokeRpc<WorktreeBranchesResult>(
+          transport,
+          WORKTREE_CHANNELS.branches,
+          q,
+        ),
+      checks: (q) =>
+        invokeRpc<WorktreeChecksResult>(transport, WORKTREE_CHANNELS.checks, q),
+      seal: (q) =>
+        invokeRpc<WorktreeSealResult>(transport, WORKTREE_CHANNELS.seal, q),
+      select: (q) =>
+        invokeRpc<WorktreeSelectResult>(transport, WORKTREE_CHANNELS.select, q),
+      selected: (q) =>
+        invokeRpc<{ readonly path?: string }>(
+          transport,
+          WORKTREE_CHANNELS.selected,
+          q,
+        ),
+      resolve: (q) =>
+        invokeRpc<WorktreeResolveResult>(
+          transport,
+          WORKTREE_CHANNELS.resolve,
+          q,
+        ),
       ensureWorkspace: (q) =>
-        invokeRpc<WorktreeEnsureWorkspaceResult>(transport, WORKTREE_CHANNELS.ensureWorkspace, q),
+        invokeRpc<WorktreeEnsureWorkspaceResult>(
+          transport,
+          WORKTREE_CHANNELS.ensureWorkspace,
+          q,
+        ),
     },
   }
 }
@@ -448,4 +592,4 @@ export function createForgeRpcClient(transport: ForgeTransport): ForgeRpcClient 
  * RPC client 构造器（1.13 迁批改型：缺省构造 = typertRpcClientFactory（typert-transport
  * ——Typert 传输适配，零 dshForge）；本文件只持注入型构造器契约（注入 = 测试面）。
  */
-export type RpcClientFactory = () => ForgeRpcClient;
+export type RpcClientFactory = () => ForgeRpcClient

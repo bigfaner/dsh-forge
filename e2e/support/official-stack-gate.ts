@@ -30,10 +30,15 @@ let cached: boolean | undefined
 export function officialStackConverged(): boolean {
   if (cached !== undefined) return cached
   try {
-    const pkg = JSON.parse(readFileSync(INSTALLED_PRIMITIVES_PKG, 'utf8')) as { version?: string }
+    const pkg = JSON.parse(readFileSync(INSTALLED_PRIMITIVES_PKG, 'utf8')) as {
+      version?: string
+    }
     const m = /^(\d+)\.(\d+)\.(\d+)/.exec(pkg.version ?? '')
     // 数值化对位比较（major,minor,patch）≥ (0,2,2)
-    cached = m !== null && (Number(m[1]) > 0 || (Number(m[2]) === 2 ? Number(m[3]) >= 2 : Number(m[2]) > 2))
+    cached =
+      m !== null &&
+      (Number(m[1]) > 0 ||
+        (Number(m[2]) === 2 ? Number(m[3]) >= 2 : Number(m[2]) > 2))
   } catch {
     cached = false
   }

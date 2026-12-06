@@ -13,7 +13,11 @@ const ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..')
 const rel = (...p: string[]): string => join(ROOT, ...p)
 
 /** 源码树文本扫描（跳过 node_modules/dist/.git——旧位路径引用实扫判据） */
-function scanSources(dir: string, probe: (file: string) => void, exts = ['.ts', '.tsx', '.mjs', '.json', '.md', '.yml']): void {
+function scanSources(
+  dir: string,
+  probe: (file: string) => void,
+  exts = ['.ts', '.tsx', '.mjs', '.json', '.md', '.yml'],
+): void {
   const base = rel(dir)
   if (!existsSync(base)) return
   for (const e of readdirSync(base, { withFileTypes: true })) {
@@ -22,7 +26,11 @@ function scanSources(dir: string, probe: (file: string) => void, exts = ['.ts', 
       if (['node_modules', 'dist', '.git', '.pnpm'].includes(e.name)) continue
       scanSources(join(dir, e.name), probe, exts)
     } else if (exts.some((ext) => e.name.endsWith(ext))) {
-      if (readFileSync(p, 'utf8').includes('packages/plugins/knowledge') || readFileSync(p, 'utf8').includes('plugins/project/ui/knowledge')) probe(p)
+      if (
+        readFileSync(p, 'utf8').includes('packages/plugins/knowledge') ||
+        readFileSync(p, 'utf8').includes('plugins/project/ui/knowledge')
+      )
+        probe(p)
     }
   }
 }
@@ -30,12 +38,17 @@ function scanSources(dir: string, probe: (file: string) => void, exts = ['.ts', 
 describe('验收1 结构门——plugins/knowledge 三目录制齐备', () => {
   it('三目录 + skills 随包在场（host/ui/shared/skills）', () => {
     for (const d of ['host', 'ui', 'shared', 'skills', 'tests']) {
-      expect(existsSync(rel('plugins', 'knowledge', d)), `plugins/knowledge/${d} 在场`).toBe(true)
+      expect(
+        existsSync(rel('plugins', 'knowledge', d)),
+        `plugins/knowledge/${d} 在场`,
+      ).toBe(true)
     }
   })
 
   it('包根配置件：exports 双键（. / ./client）+ 双 bundle 脚本 + cordis peerDep + contracts/path-key devDeps', () => {
-    const pkg = JSON.parse(readFileSync(rel('plugins', 'knowledge', 'package.json'), 'utf8')) as {
+    const pkg = JSON.parse(
+      readFileSync(rel('plugins', 'knowledge', 'package.json'), 'utf8'),
+    ) as {
       name: string
       exports: Record<string, unknown>
       scripts: Record<string, string>
@@ -51,35 +64,62 @@ describe('验收1 结构门——plugins/knowledge 三目录制齐备', () => {
     expect(pkg.scripts.build).toContain('plugin-bundle.mjs host')
     expect(pkg.scripts.build).toContain('plugin-bundle.mjs client')
     expect(pkg.scripts.prepack).toContain('self-check')
-    expect(pkg.peerDependencies?.['@deepseek-ai/cordis'], 'cordis peerDep 补齐').toBeDefined()
-    expect(pkg.devDependencies?.['@dsh-forge/lib-api'], 'lib-api devDeps（构建期内联）').toBeDefined()
-    expect(pkg.devDependencies?.['@dsh-forge/lib-path'], 'lib-path devDeps（构建期内联）').toBeDefined()
-    expect(pkg.dependencies?.['better-sqlite3'], 'better-sqlite3 依赖零残留（1.40 node:sqlite 迁移）').toBeUndefined()
-    expect(pkg.devDependencies?.['@dsh-forge/lib-db'], 'lib-db 持久层保持 devDependencies（bundle 内联闭包）').toBeDefined()
+    expect(
+      pkg.peerDependencies?.['@deepseek-ai/cordis'],
+      'cordis peerDep 补齐',
+    ).toBeDefined()
+    expect(
+      pkg.devDependencies?.['@dsh-forge/lib-api'],
+      'lib-api devDeps（构建期内联）',
+    ).toBeDefined()
+    expect(
+      pkg.devDependencies?.['@dsh-forge/lib-path'],
+      'lib-path devDeps（构建期内联）',
+    ).toBeDefined()
+    expect(
+      pkg.dependencies?.['better-sqlite3'],
+      'better-sqlite3 依赖零残留（1.40 node:sqlite 迁移）',
+    ).toBeUndefined()
+    expect(
+      pkg.devDependencies?.['@dsh-forge/lib-db'],
+      'lib-db 持久层保持 devDependencies（bundle 内联闭包）',
+    ).toBeDefined()
   })
 
   it('双 tsconfig 在场（tsconfig.json + tsconfig.client.json）', () => {
     expect(existsSync(rel('plugins', 'knowledge', 'tsconfig.json'))).toBe(true)
-    expect(existsSync(rel('plugins', 'knowledge', 'tsconfig.client.json'))).toBe(true)
+    expect(
+      existsSync(rel('plugins', 'knowledge', 'tsconfig.client.json')),
+    ).toBe(true)
   })
 })
 
 describe('验收1/2 旧位零残留 + project 白名单口径', () => {
   it('旧位 packages/plugins/knowledge 零存在', () => {
-    expect(existsSync(rel('packages', 'plugins', 'knowledge')), '旧位单包已退役删除').toBe(false)
+    expect(
+      existsSync(rel('packages', 'plugins', 'knowledge')),
+      '旧位单包已退役删除',
+    ).toBe(false)
   })
 
   it('全仓源码树旧位路径引用零命中（红-first——失败回显命中文件）', () => {
     const hits: string[] = []
     // apps 扫描根随壳退役（host-and-packages-retirement 1.7）
     for (const dir of ['plugins', 'packages', 'lib', 'tests', 'e2e']) {
-      scanSources(dir, (file) => { if (file !== fileURLToPath(import.meta.url)) hits.push(file) }) // 自身探针字面豁免
+      scanSources(dir, (file) => {
+        if (file !== fileURLToPath(import.meta.url)) hits.push(file)
+      }) // 自身探针字面豁免
     }
     expect(hits, `旧位路径引用残留：${hits.join(', ')}`).toEqual([])
   })
 
   it('project 白名单口径 pin 在场（验收2 grep 判据承载——具名常量 + 逐条理由注释）', () => {
-    const pin = rel('plugins', 'project', 'ui', 'knowledge-retirement.pin.test.ts')
+    const pin = rel(
+      'plugins',
+      'project',
+      'ui',
+      'knowledge-retirement.pin.test.ts',
+    )
     expect(existsSync(pin), 'knowledge-retirement.pin.test.ts 在场').toBe(true)
     const text = readFileSync(pin, 'utf8')
     expect(text).toContain('showKnowledge')
@@ -92,7 +132,9 @@ describe('CT-KN-CH 通道键结构 pin（knowledge 侧切片 = contracts 本尊�
   const client = createForgeRpcClient(noopTransport)
 
   it('knowledge 切片键集合逐字 = KNOWLEDGE_CHANNELS 七键（任一键漂移即红）', () => {
-    expect(Object.keys(client.knowledge).sort()).toEqual(Object.keys(KNOWLEDGE_CHANNELS).sort())
+    expect(Object.keys(client.knowledge).sort()).toEqual(
+      Object.keys(KNOWLEDGE_CHANNELS).sort(),
+    )
     expect(Object.values(KNOWLEDGE_CHANNELS)).toEqual([
       'forge:knowledge/browse',
       'forge:knowledge/listEntries',
@@ -109,7 +151,9 @@ describe('契约锚实锚核查（shared-anchors-channels.md A-KN-*——源码�
   const read = (...p: string[]): string => readFileSync(rel(...p), 'utf8')
 
   it('A-KN-1/2/3 面板锚：data-dswf-view=knowledge / data-dswf-knowledge-view / data-dswf-kn-anchor', () => {
-    expect(read('plugins', 'knowledge', 'ui', 'KnowledgePanel.tsx')).toContain('data-dswf-view="knowledge"')
+    expect(read('plugins', 'knowledge', 'ui', 'KnowledgePanel.tsx')).toContain(
+      'data-dswf-view="knowledge"',
+    )
     const view = read('plugins', 'knowledge', 'ui', 'KnowledgeView.tsx')
     expect(view).toContain('data-dswf-knowledge-view')
     expect(view).toContain('data-dswf-kn-anchor')
@@ -125,18 +169,29 @@ describe('契约锚实锚核查（shared-anchors-channels.md A-KN-*——源码�
   })
 
   it('A-KN-8 门控诊断读数：faces registered console.info 里程碑（registered 面清单）', () => {
-    expect(read('plugins', 'knowledge', 'ui', 'faces.ts')).toContain('knowledge faces registered=')
+    expect(read('plugins', 'knowledge', 'ui', 'faces.ts')).toContain(
+      'knowledge faces registered=',
+    )
   })
 })
 
 describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）', () => {
   it('tests/knowledge 旅程池 ≥12 旅程（执行入口 tests/knowledge 不变锚）', () => {
-    const entries = readdirSync(rel('tests', 'knowledge'), { withFileTypes: true }).filter((e) => e.isDirectory())
-    expect(entries.length, `旅程池目录数=${entries.length}`).toBeGreaterThanOrEqual(12)
+    const entries = readdirSync(rel('tests', 'knowledge'), {
+      withFileTypes: true,
+    }).filter((e) => e.isDirectory())
+    expect(
+      entries.length,
+      `旅程池目录数=${entries.length}`,
+    ).toBeGreaterThanOrEqual(12)
   })
 
   it('随迁 pin 在场（pin-06-system-prompt-section / pin-07 随不可达上游退役出表——1.7；pin-21 通道层正本已改锚插件域）', () => {
-    expect(existsSync(rel('tests', 'contract', 'pin-21-knowledge-entryaction-golden.test.ts'))).toBe(true)
+    expect(
+      existsSync(
+        rel('tests', 'contract', 'pin-21-knowledge-entryaction-golden.test.ts'),
+      ),
+    ).toBe(true)
   })
 
   it('scaffold 依赖闭包/导出面锚在场（installer-pipeline 随 apps 安装链退役出表——1.7）', () => {
@@ -149,15 +204,31 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
   })
 
   it('通道层正本在场（apps/host ipc knowledge-rpc 随壳退役——插件域自持副本 = host/connection-rpc.ts，1.7 改锚）', () => {
-    expect(existsSync(rel('plugins', 'knowledge', 'host', 'connection-rpc.ts'))).toBe(true)
+    expect(
+      existsSync(rel('plugins', 'knowledge', 'host', 'connection-rpc.ts')),
+    ).toBe(true)
   })
 
   it('通道键随迁 pin 双侧在场（knowledge 侧 channels-pin + project 侧 dock-tabs mirror pin）', () => {
-    expect(existsSync(rel('plugins', 'knowledge', 'ui', 'channels-pin.test.ts'))).toBe(true)
-    expect(existsSync(rel('plugins', 'project', 'ui', 'dock-tabs', 'rpc-channels-mirror-pin.test.ts'))).toBe(true)
+    expect(
+      existsSync(rel('plugins', 'knowledge', 'ui', 'channels-pin.test.ts')),
+    ).toBe(true)
+    expect(
+      existsSync(
+        rel(
+          'plugins',
+          'project',
+          'ui',
+          'dock-tabs',
+          'rpc-channels-mirror-pin.test.ts',
+        ),
+      ),
+    ).toBe(true)
   })
 
   it('locale 词条随迁（ui/locale.ts）——profile.dev link 断言随壳退役（1.7）', () => {
-    expect(existsSync(rel('plugins', 'knowledge', 'ui', 'locale.ts'))).toBe(true)
+    expect(existsSync(rel('plugins', 'knowledge', 'ui', 'locale.ts'))).toBe(
+      true,
+    )
   })
 })

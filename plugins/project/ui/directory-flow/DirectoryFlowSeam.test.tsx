@@ -13,17 +13,27 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
-import { attachAfterOfficialLand, type AttachDeps, type WorkspaceSourceLike } from './attach.js'
+import {
+  attachAfterOfficialLand,
+  type AttachDeps,
+  type WorkspaceSourceLike,
+} from './attach.js'
 import {
   DIRECTORY_FLOW_SHADOW_PRIORITY,
   DIRECTORY_FLOW_SLOT,
   registerDirectoryFlowFace,
   type DirectoryFlowFaceCtx,
 } from '../directory-flow-face.js'
-import { DirectoryFlowSeam, type DirectoryFlowSeamProps } from './DirectoryFlowSeam.js'
+import {
+  DirectoryFlowSeam,
+  type DirectoryFlowSeamProps,
+} from './DirectoryFlowSeam.js'
 import { initialFlowState, selectDirectory } from '../add-project/flow-model.js'
 import { selectionOf } from '../add-project/browser-model.js'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 
 // ── fakes ────────────────────────────────────────────────────────
 
@@ -35,9 +45,15 @@ const COPY: Record<string, string> = {
 const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 
 /** 内存快照源（官方 workspaces.list observable 同形——subscribe 等待不轮询） */
-function sourceFake(items: readonly { path?: unknown }[] = [], phase: unknown = 'pending') {
+function sourceFake(
+  items: readonly { path?: unknown }[] = [],
+  phase: unknown = 'pending',
+) {
   const listeners = new Set<() => void>()
-  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = { phase, items }
+  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = {
+    phase,
+    items,
+  }
   const source: WorkspaceSourceLike & {
     land(items: readonly { path?: unknown }[]): void
     listenerCount(): number
@@ -61,18 +77,29 @@ function sourceFake(items: readonly { path?: unknown }[] = [], phase: unknown = 
 interface RpcCalls {
   register: RegisterProjectInput[]
 }
-function rpcFake(calls: RpcCalls, result?: Partial<RegisterResult>): AttachDeps['makeClient'] {
+function rpcFake(
+  calls: RpcCalls,
+  result?: Partial<RegisterResult>,
+): AttachDeps['makeClient'] {
   return (() => ({
     projects: {
       register: async (input: RegisterProjectInput) => {
         calls.register.push(input)
-        return { projectId: 'p1', workspaceId: 'ws1', attachedToExisting: false, ...result }
+        return {
+          projectId: 'p1',
+          workspaceId: 'ws1',
+          attachedToExisting: false,
+          ...result,
+        }
       },
     },
   })) as unknown as AttachDeps['makeClient']
 }
 
-function depsFake(source: WorkspaceSourceLike | undefined, calls: RpcCalls): AttachDeps {
+function depsFake(
+  source: WorkspaceSourceLike | undefined,
+  calls: RpcCalls,
+): AttachDeps {
   return {
     workspacesSource: () => source,
     makeClient: rpcFake(calls),
@@ -87,7 +114,9 @@ const INPUT: RegisterProjectInput = {
 }
 
 /** 缝组件 props（owner 对话 fake + 内存桩——替身只落测试树） */
-function seamProps(overrides: Partial<DirectoryFlowSeamProps> = {}): DirectoryFlowSeamProps {
+function seamProps(
+  overrides: Partial<DirectoryFlowSeamProps> = {},
+): DirectoryFlowSeamProps {
   const source = sourceFake([], 'pending')
   return {
     open: false,
@@ -103,7 +132,11 @@ function seamProps(overrides: Partial<DirectoryFlowSeamProps> = {}): DirectoryFl
 }
 
 /** createRoot 挂载壳（use-forge-projects-mount-race 模板同形） */
-async function mount(node: ReactNode): Promise<{ host: HTMLElement; root: Root; render(next: ReactNode): Promise<void> }> {
+async function mount(node: ReactNode): Promise<{
+  host: HTMLElement
+  root: Root
+  render(next: ReactNode): Promise<void>
+}> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -122,7 +155,8 @@ async function mount(node: ReactNode): Promise<{ host: HTMLElement; root: Root; 
 }
 
 const bodyText = (): string => document.body.textContent ?? ''
-const submitButton = (): HTMLButtonElement | null => document.body.querySelector('button.dswf-rf-confirm')
+const submitButton = (): HTMLButtonElement | null =>
+  document.body.querySelector('button.dswf-rf-confirm')
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -133,19 +167,25 @@ afterEach(() => {
 
 describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占用）', () => {
   function captureSlots() {
-    const store: Array<{ options: Record<string, unknown>; component: unknown }> = []
+    const store: Array<{
+      options: Record<string, unknown>
+      component: unknown
+    }> = []
     const slots = {
       inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
       register: (options: Record<string, unknown>, component: unknown) => {
         store.push({ options, component })
         return () => {}
       },
-      entries: (hole: string) => store.filter((e) => e.options['name'] === hole),
+      entries: (hole: string) =>
+        store.filter((e) => e.options['name'] === hole),
     }
     return { slots, store }
   }
 
-  function ctxFake(source: WorkspaceSourceLike | undefined): DirectoryFlowFaceCtx {
+  function ctxFake(
+    source: WorkspaceSourceLike | undefined,
+  ): DirectoryFlowFaceCtx {
     return {
       get: (name) =>
         name === 'workspaces'
@@ -164,17 +204,24 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
     expect(store[0]!.options['priority']).toBe(DIRECTORY_FLOW_SHADOW_PRIORITY)
     expect(store[0]!.options['priority']).toBe(-100)
     expect(store[0]!.component).toBe(DirectoryFlowSeam)
-    const entries = (slots as typeof slots & { entries(hole: string): typeof store }).entries(DIRECTORY_FLOW_SLOT)
+    const entries = (
+      slots as typeof slots & { entries(hole: string): typeof store }
+    ).entries(DIRECTORY_FLOW_SLOT)
     expect(entries).toHaveLength(1)
     expect(entries[0]!.component).toBe(DirectoryFlowSeam)
   })
 
   it('官方 picker 条目留注册表落选——影子共存零抛错（-100 < 0 恒选胜）', () => {
     const { slots, store } = captureSlots()
-    slots.register({ name: DIRECTORY_FLOW_SLOT, priority: 0 }, function OfficialPicker() {
-      return null
-    })
-    expect(() => registerDirectoryFlowFace(ctxFake(sourceFake()), slots)).not.toThrow()
+    slots.register(
+      { name: DIRECTORY_FLOW_SLOT, priority: 0 },
+      function OfficialPicker() {
+        return null
+      },
+    )
+    expect(() =>
+      registerDirectoryFlowFace(ctxFake(sourceFake()), slots),
+    ).not.toThrow()
     expect(store).toHaveLength(2)
     const priorities = store.map((e) => e.options['priority'])
     expect(priorities).toContain(-100)
@@ -185,10 +232,18 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
     const { slots, store } = captureSlots()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const noWorkspaces = registerDirectoryFlowFace({ get: () => undefined }, slots)
+      const noWorkspaces = registerDirectoryFlowFace(
+        { get: () => undefined },
+        slots,
+      )
       expect(noWorkspaces.registered).toEqual([])
       const malformed = registerDirectoryFlowFace(
-        { get: (name) => (name === 'workspaces' ? { list: { getSnapshot: 1 } } : { bind: () => tFake }) },
+        {
+          get: (name) =>
+            name === 'workspaces'
+              ? { list: { getSnapshot: 1 } }
+              : { bind: () => tFake },
+        },
         slots,
       )
       expect(malformed.registered).toEqual([])
@@ -256,9 +311,18 @@ describe('registerDirectoryFlowFace 授权门控（官方 whenAccess 订阅形�
 
   it('remoteAccess 缺席 / whenAccess 劣形 / 订阅抛错 → authorized=false（fail-soft 不炸装配）', () => {
     expect(captureInject({}).channels().authorized).toBe(false)
-    expect(captureInject({ remoteAccess: { whenAccess: 'nope' } }).channels().authorized).toBe(false)
     expect(
-      captureInject({ remoteAccess: { whenAccess: () => { throw new Error('boom') } } }).channels().authorized,
+      captureInject({ remoteAccess: { whenAccess: 'nope' } }).channels()
+        .authorized,
+    ).toBe(false)
+    expect(
+      captureInject({
+        remoteAccess: {
+          whenAccess: () => {
+            throw new Error('boom')
+          },
+        },
+      }).channels().authorized,
     ).toBe(false)
   })
 })
@@ -270,9 +334,14 @@ describe('DirectoryFlowSeam（headless 占缝——Modal 承载 AddProjectFlow�
     const mounted = await mount(createElement(DirectoryFlowSeam, seamProps()))
     expect(mounted.host.childNodes).toHaveLength(0)
     expect(bodyText()).not.toContain('添加项目')
-    await mounted.render(createElement(DirectoryFlowSeam, seamProps({ open: true })))
+    await mounted.render(
+      createElement(DirectoryFlowSeam, seamProps({ open: true })),
+    )
     expect(bodyText()).toContain('添加项目')
-    expect(document.body.querySelectorAll('[role="dialog"], .dswf-rf, .dswf-ap').length).toBeGreaterThan(0)
+    expect(
+      document.body.querySelectorAll('[role="dialog"], .dswf-rf, .dswf-ap')
+        .length,
+    ).toBeGreaterThan(0)
   })
 
   it('连续 open=true 只触发一次（armed ref 不重入）；open=false 收会话 → 回落 return null', async () => {
@@ -286,17 +355,24 @@ describe('DirectoryFlowSeam（headless 占缝——Modal 承载 AddProjectFlow�
     expect(document.body.querySelectorAll('.dswf-ap')).toHaveLength(1)
     expect(onCancel).not.toHaveBeenCalled()
     // 下降沿收会话：Modal 撤下、零 onCancel（撤回是 owner 自主决策——不误报取消）
-    await mounted.render(createElement(DirectoryFlowSeam, seamProps({ open: false, onCancel })))
+    await mounted.render(
+      createElement(DirectoryFlowSeam, seamProps({ open: false, onCancel })),
+    )
     expect(bodyText()).not.toContain('添加项目')
     expect(onCancel).not.toHaveBeenCalled()
     // 重武装：二次上升沿开新会话
-    await mounted.render(createElement(DirectoryFlowSeam, seamProps({ open: true, onCancel })))
+    await mounted.render(
+      createElement(DirectoryFlowSeam, seamProps({ open: true, onCancel })),
+    )
     expect(bodyText()).toContain('添加项目')
   })
 
   it('busy=true 期间提交禁用（B7——可定位 disabled 面）+ 等待指示 + close ignore（busy pin）', async () => {
     const onCancel = vi.fn()
-    const formPhase = selectDirectory(initialFlowState(), selectionOf('C:/proj', new Set()))
+    const formPhase = selectDirectory(
+      initialFlowState(),
+      selectionOf('C:/proj', new Set()),
+    )
     const mounted = await mount(
       createElement(
         DirectoryFlowSeam,
@@ -311,28 +387,37 @@ describe('DirectoryFlowSeam（headless 占缝——Modal 承载 AddProjectFlow�
     await act(async () => {
       button!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    const closeButton = document.body.querySelector('button[aria-label="关闭"], button[title="关闭"]')
+    const closeButton = document.body.querySelector(
+      'button[aria-label="关闭"], button[title="关闭"]',
+    )
     if (closeButton !== null) {
       await act(async () => {
-        ;(closeButton as HTMLButtonElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        ;(closeButton as HTMLButtonElement).dispatchEvent(
+          new MouseEvent('click', { bubbles: true }),
+        )
       })
     }
     expect(bodyText()).toContain('添加项目')
     expect(onCancel).not.toHaveBeenCalled()
     // busy 解除（createWorkspace 落地）→ 提交钮恢复可用
     await mounted.render(
-      createElement(DirectoryFlowSeam, seamProps({ open: true, busy: false, initialFlow: formPhase })),
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({ open: true, busy: false, initialFlow: formPhase }),
+      ),
     )
     expect(submitButton()!.disabled).toBe(false)
   })
 
   it('非 busy 关闭 ≡ 取消（B6a——Modal onClose → onCancel 恰一次）', async () => {
     const onCancel = vi.fn()
-    await mount(createElement(DirectoryFlowSeam, seamProps({ open: true, onCancel })))
+    await mount(
+      createElement(DirectoryFlowSeam, seamProps({ open: true, onCancel })),
+    )
     expect(bodyText()).toContain('添加项目')
-    const closeButton = document.body.querySelector('button[aria-label="关闭"], button[title="关闭"]') as
-      | HTMLButtonElement
-      | null
+    const closeButton = document.body.querySelector(
+      'button[aria-label="关闭"], button[title="关闭"]',
+    ) as HTMLButtonElement | null
     expect(closeButton).not.toBeNull()
     await act(async () => {
       closeButton!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -347,7 +432,10 @@ describe('DirectoryFlowSeam（headless 占缝——Modal 承载 AddProjectFlow�
 describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical path 在场才 register）', () => {
   it('已落地（phase=ready 且 items 含 canonical path）→ 即刻 register（输入原样透传）', async () => {
     const calls: RpcCalls = { register: [] }
-    const source = sourceFake([{ path: 'C:/other' }, { path: 'C:/proj' }], 'ready')
+    const source = sourceFake(
+      [{ path: 'C:/other' }, { path: 'C:/proj' }],
+      'ready',
+    )
     const result = await attachAfterOfficialLand(depsFake(source, calls), INPUT)
     expect(result).not.toBeNull()
     expect(calls.register).toEqual([INPUT])
@@ -373,7 +461,11 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
     const calls: RpcCalls = { register: [] }
     const source = sourceFake([], 'pending')
     const guard = { abandoned: vi.fn(() => false) }
-    const pending = attachAfterOfficialLand(depsFake(source, calls), INPUT, guard)
+    const pending = attachAfterOfficialLand(
+      depsFake(source, calls),
+      INPUT,
+      guard,
+    )
     await act(async () => {
       source.land([{ path: 'C:/elsewhere' }])
     })
@@ -426,7 +518,10 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
 
   it('快照源缺席 = 返回 null 零注册（fail-soft）', async () => {
     const calls: RpcCalls = { register: [] }
-    const result = await attachAfterOfficialLand(depsFake(undefined, calls), INPUT)
+    const result = await attachAfterOfficialLand(
+      depsFake(undefined, calls),
+      INPUT,
+    )
     expect(result).toBeNull()
     expect(calls.register).toHaveLength(0)
   })
@@ -447,7 +542,10 @@ describe('attachAfterOfficialLand（注册时序——快照 ready 且 canonical
         return p === SPELLED ? CANONICAL : p // host realpath canonical fake 投影
       },
     }
-    const result = await attachAfterOfficialLand(deps, { ...INPUT, workspaceDir: SPELLED })
+    const result = await attachAfterOfficialLand(deps, {
+      ...INPUT,
+      workspaceDir: SPELLED,
+    })
     expect(canonicalCalls).toEqual([SPELLED]) // 判据经注入 canonicalize 对账（非原样比对）
     expect(result).not.toBeNull()
     expect(calls.register).toEqual([{ ...INPUT, workspaceDir: SPELLED }]) // 注册输入原样透传

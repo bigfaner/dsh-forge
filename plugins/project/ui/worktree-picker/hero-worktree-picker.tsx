@@ -10,7 +10,12 @@
 // apps/web HeroWorkspacePicker.test 同口径惯例），开弹层交互归 e2e。
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular } from '../icons.js'
+import {
+  IconBranchOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconPlusOutlineRegular,
+  IconTrashOutlineRegular,
+} from '../icons.js'
 import {
   aheadBehindSegments,
   inferSource,
@@ -45,21 +50,25 @@ export function heroWorktreeRows(
   aheadBehind: ReadonlyMap<string, AheadBehind>,
 ): readonly WorktreeMenuRow[] {
   // bug e62a448c：盘上失配（present=false）的 worktree 直接隐藏——菜单只留在场可用的树
-  return rows.filter((row) => row.present).map((row) => {
-    const counts =
-      row.branch !== null
-        ? aheadBehindSegments(aheadBehind.get(row.path) ?? { ahead: 0, behind: 0 })
-        : { ahead: null, behind: null }
-    return {
-      path: row.path,
-      branch: row.branch,
-      worktreeName: row.worktreeName,
-      isMain: row.isMain,
-      source: inferSource(row.path, worktreeDir),
-      ahead: counts.ahead,
-      behind: counts.behind,
-    }
-  })
+  return rows
+    .filter((row) => row.present)
+    .map((row) => {
+      const counts =
+        row.branch !== null
+          ? aheadBehindSegments(
+              aheadBehind.get(row.path) ?? { ahead: 0, behind: 0 },
+            )
+          : { ahead: null, behind: null }
+      return {
+        path: row.path,
+        branch: row.branch,
+        worktreeName: row.worktreeName,
+        isMain: row.isMain,
+        source: inferSource(row.path, worktreeDir),
+        ahead: counts.ahead,
+        behind: counts.behind,
+      }
+    })
 }
 
 export interface HeroWorktreePickerProps {
@@ -78,7 +87,9 @@ export interface HeroWorktreePickerProps {
   /** 行内删除动作（危险操作——二次确认弹窗由装配层挂） */
   readonly onDelete: (path: string) => void
   /** ahead/behind 懒加载器（展开才拉；缺省 = 不拉、无徽标） */
-  readonly loadAheadBehind?: ((path: string) => Promise<AheadBehind>) | undefined
+  readonly loadAheadBehind?:
+    | ((path: string) => Promise<AheadBehind>)
+    | undefined
   /** 外部 ahead/behind 缓存（会话头/菜单共享，可选） */
   readonly aheadBehind?: ReadonlyMap<string, AheadBehind> | undefined
 }
@@ -125,7 +136,10 @@ function TriggerChip({
         padding: '0 8px',
         borderRadius: 'var(--dsw-radius-sm)',
         border: 'none',
-        background: hover || open ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent',
+        background:
+          hover || open
+            ? 'var(--dsw-alias-interactive-bg-hover)'
+            : 'transparent',
         fontSize: 13,
         fontWeight: 500,
         lineHeight: '20px',
@@ -134,21 +148,43 @@ function TriggerChip({
         fontFamily: 'inherit',
       }}
     >
-      <span style={{ display: 'inline-flex', flex: 'none', color: 'var(--dsw-alias-label-primary)' }}>
+      <span
+        style={{
+          display: 'inline-flex',
+          flex: 'none',
+          color: 'var(--dsw-alias-label-primary)',
+        }}
+      >
         <IconBranchOutlineRegular size={16} />
       </span>
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <span
+        style={{
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
         {/* 1.24 同名去重：branch 与 worktreeName 同名 → 单一名称（worktreeLabelSegments 单源） */}
         {row
           ? (() => {
-              const segments = worktreeLabelSegments(row.branch, row.worktreeName)
+              const segments = worktreeLabelSegments(
+                row.branch,
+                row.worktreeName,
+              )
               return segments.worktreeName === null
                 ? segments.branch
                 : `${segments.branch} · ${segments.worktreeName}`
             })()
           : '选择 worktree…'}
       </span>
-      <span style={{ display: 'inline-flex', flex: 'none', color: 'var(--dsw-alias-label-caption)' }}>
+      <span
+        style={{
+          display: 'inline-flex',
+          flex: 'none',
+          color: 'var(--dsw-alias-label-caption)',
+        }}
+      >
         <IconChevronDownOutlineRegular size={12} />
       </span>
     </button>
@@ -156,25 +192,56 @@ function TriggerChip({
 }
 
 /** 行标签：分支名（行属性）+ worktree 名 + 徽标区（ahead/behind + 来源标记）+ 删除图标 */
-function rowLabel(
-  row: WorktreeMenuRow,
-  onDelete: () => void,
-): ReactNode {
+function rowLabel(row: WorktreeMenuRow, onDelete: () => void): ReactNode {
   const segments = worktreeLabelSegments(row.branch, row.worktreeName)
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0 }}>
-      <span style={{ ...mono, fontSize: 12, color: 'var(--dsw-alias-label-primary)' }}>{segments.branch}</span>
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        minWidth: 0,
+      }}
+    >
+      <span
+        style={{
+          ...mono,
+          fontSize: 12,
+          color: 'var(--dsw-alias-label-primary)',
+        }}
+      >
+        {segments.branch}
+      </span>
       {segments.worktreeName !== null && (
-        <span style={{ fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }}>{segments.worktreeName}</span>
+        <span
+          style={{ fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }}
+        >
+          {segments.worktreeName}
+        </span>
       )}
       <span style={{ flex: 1 }} />
       {row.ahead !== null && (
-        <span data-dswt-ab-ahead="" style={{ ...mono, fontSize: 11, color: 'var(--dsw-alias-state-success-primary)' }}>
+        <span
+          data-dswt-ab-ahead=""
+          style={{
+            ...mono,
+            fontSize: 11,
+            color: 'var(--dsw-alias-state-success-primary)',
+          }}
+        >
           {row.ahead}
         </span>
       )}
       {row.behind !== null && (
-        <span data-dswt-ab-behind="" style={{ ...mono, fontSize: 11, color: 'var(--dsw-alias-state-warn-primary)' }}>
+        <span
+          data-dswt-ab-behind=""
+          style={{
+            ...mono,
+            fontSize: 11,
+            color: 'var(--dsw-alias-state-warn-primary)',
+          }}
+        >
           {row.behind}
         </span>
       )}
@@ -211,7 +278,8 @@ function rowLabel(
             cursor: 'pointer',
           }}
           onMouseEnter={(event: React.MouseEvent<HTMLSpanElement>) => {
-            event.currentTarget.style.color = 'var(--dsw-alias-state-error-primary)'
+            event.currentTarget.style.color =
+              'var(--dsw-alias-state-error-primary)'
           }}
           onMouseLeave={(event: React.MouseEvent<HTMLSpanElement>) => {
             event.currentTarget.style.color = 'var(--dsw-alias-label-tertiary)'
@@ -227,7 +295,9 @@ function rowLabel(
 /** 行禁选判定（bug 488e860d 桌面同族：detached 检出行 branch=null——预铸挂靠契约
  *  「一 worktree 一分支」必被 session-create typed 拒绝。失配行已在行源头隐藏，
  *  present 探测保留为 fail-safe）。 */
-export function pickerRowDisabled(row: Pick<WorktreeRow, 'branch'> & { readonly present?: boolean }): boolean {
+export function pickerRowDisabled(
+  row: Pick<WorktreeRow, 'branch'> & { readonly present?: boolean },
+): boolean {
   return row.present === false || row.branch === null
 }
 
@@ -248,7 +318,9 @@ export function HeroWorktreePicker({
   aheadBehind: externalCache,
 }: HeroWorktreePickerProps): ReactNode {
   const [open, setOpen] = useState(false)
-  const [lazyCache, setLazyCache] = useState<ReadonlyMap<string, AheadBehind>>(new Map())
+  const [lazyCache, setLazyCache] = useState<ReadonlyMap<string, AheadBehind>>(
+    new Map(),
+  )
 
   // ahead/behind 懒加载：菜单展开才拉（收起恒不拉）；外部缓存优先，内部缓存兜重拉。
   const cache = useMemo(
@@ -282,11 +354,23 @@ export function HeroWorktreePicker({
   return (
     <Menu
       open={open}
-      anchor={<TriggerChip row={selected} open={open} onToggle={() => {
-        setOpen((value) => !value)
-      }} />}
+      anchor={
+        <TriggerChip
+          row={selected}
+          open={open}
+          onToggle={() => {
+            setOpen((value) => !value)
+          }}
+        />
+      }
       items={items}
-      footer={[{ id: CREATE_ITEM_ID, label: '新建 worktree…', icon: <IconPlusOutlineRegular size={14} /> }]}
+      footer={[
+        {
+          id: CREATE_ITEM_ID,
+          label: '新建 worktree…',
+          icon: <IconPlusOutlineRegular size={14} />,
+        },
+      ]}
       selectedId={selectedPath}
       selection="fill"
       onClose={() => {

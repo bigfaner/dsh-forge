@@ -22,16 +22,28 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createFullscreenTracker, type FullscreenTracker } from './fullscreen.js'
+import {
+  createFullscreenTracker,
+  type FullscreenTracker,
+} from './fullscreen.js'
 import {
   createDocumentActivityTracker,
   type DocumentActivityTracker,
   type DocActivityDom,
 } from './document-activity.js'
 import { MiniComposerCard } from './mini-composer.js'
-import { createSuperComposerDataFace, mentionMenuOf, miniComposerPropsOf, type SessionInputFaceMirror } from './data-face.js'
+import {
+  createSuperComposerDataFace,
+  mentionMenuOf,
+  miniComposerPropsOf,
+  type SessionInputFaceMirror,
+} from './data-face.js'
 import { installFactoryBridge } from './factory-bridge.js'
-import { installSuperComposerStyles, installOfficialInputStyles, type StyleDocument } from './styles.js'
+import {
+  installSuperComposerStyles,
+  installOfficialInputStyles,
+  type StyleDocument,
+} from './styles.js'
 
 /** client face 激活产物（组合 apply 接线面）。 */
 export interface SuperComposerClientFace {
@@ -49,7 +61,8 @@ export interface SuperComposerClientFace {
  * （非 cordis ctx，测试/直驱）= 只接线不挂卸载。
  */
 function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
-  const effect = (ctx as { effect?: (execute: () => unknown) => unknown }).effect
+  const effect = (ctx as { effect?: (execute: () => unknown) => unknown })
+    .effect
   if (typeof effect !== 'function') {
     mount()
     return
@@ -75,7 +88,9 @@ function readServiceOf(source: unknown, name: string): unknown {
     // fail-soft
   }
   try {
-    const reflect = (source as { reflect?: { get?: (name: string) => unknown } }).reflect
+    const reflect = (
+      source as { reflect?: { get?: (name: string) => unknown } }
+    ).reflect
     if (typeof reflect?.get === 'function') return reflect.get(name)
   } catch {
     // fail-soft
@@ -89,18 +104,30 @@ function readConversationOf(ctx: Context): unknown {
 }
 
 /** ctx.bail 窄面读取（缺席 = undefined）。 */
-function readBailOf(ctx: Context): ((actx: unknown, name: string, payload: unknown) => unknown) | undefined {
-  const bail = (ctx as { bail?: (actx: unknown, name: string, payload: unknown) => unknown }).bail
+function readBailOf(
+  ctx: Context,
+): ((actx: unknown, name: string, payload: unknown) => unknown) | undefined {
+  const bail = (
+    ctx as { bail?: (actx: unknown, name: string, payload: unknown) => unknown }
+  ).bail
   if (typeof bail !== 'function') return undefined
   return bail.bind(ctx)
 }
 
 /** 官方 InputTriggerService 窄面（sessionOf 在场判读——漂移 = undefined；方法须
  * 绑定 service 调用——裸提取丢 this，官方 sessionOf 内部读 this.ctx 即炸）。 */
-function readInputTriggersOf(source: unknown): { sessionOf: (actx: unknown) => unknown } | undefined {
-  const service = readServiceOf(source, 'inputTriggers') as { sessionOf?: unknown } | undefined
-  if (service === undefined || typeof service.sessionOf !== 'function') return undefined
-  const sessionOf = service.sessionOf as (this: unknown, actx: unknown) => unknown
+function readInputTriggersOf(
+  source: unknown,
+): { sessionOf: (actx: unknown) => unknown } | undefined {
+  const service = readServiceOf(source, 'inputTriggers') as
+    | { sessionOf?: unknown }
+    | undefined
+  if (service === undefined || typeof service.sessionOf !== 'function')
+    return undefined
+  const sessionOf = service.sessionOf as (
+    this: unknown,
+    actx: unknown,
+  ) => unknown
   return { sessionOf: (actx) => sessionOf.call(service, actx) }
 }
 
@@ -110,14 +137,28 @@ function readInputTriggersOf(source: unknown): { sessionOf: (actx: unknown) => u
  * 无真实全屏 pane = no-op（bug d976ed15：文档首个 [data-dockkit-pane] 可为注入式
  * 假标记/常规 pane——把常规视图翻进全屏即语义反转）。服务缺席 = no-op（fail-soft）。
  */
-function exitFullscreenOf(source: unknown, doc: Document, fallback?: unknown): () => void {
+function exitFullscreenOf(
+  source: unknown,
+  doc: Document,
+  fallback?: unknown,
+): () => void {
   return () => {
     try {
-      const sidebarRight = (readServiceOf(source, 'sidebarRight') ?? readServiceOf(fallback, 'sidebarRight')) as
-        | { commandTarget?: (el?: Element | null) => unknown; toggleFullscreen?: (t: unknown) => void }
+      const sidebarRight = (readServiceOf(source, 'sidebarRight') ??
+        readServiceOf(fallback, 'sidebarRight')) as
+        | {
+            commandTarget?: (el?: Element | null) => unknown
+            toggleFullscreen?: (t: unknown) => void
+          }
         | undefined
-      if (typeof sidebarRight?.commandTarget !== 'function' || typeof sidebarRight.toggleFullscreen !== 'function') return
-      const pane = doc.querySelector('[data-sidebar-right-panel="fullscreen"] [data-dockkit-pane]')
+      if (
+        typeof sidebarRight?.commandTarget !== 'function' ||
+        typeof sidebarRight.toggleFullscreen !== 'function'
+      )
+        return
+      const pane = doc.querySelector(
+        '[data-sidebar-right-panel="fullscreen"] [data-dockkit-pane]',
+      )
       if (pane === null) return
       // 官方公开命令径（sidebar-right client.js:9122 同型）：commandTarget() 无参捕获
       //（activeElement 在会话外 = 回落 active dock pane，布局自洽目标）。DOM pane 元素
@@ -140,10 +181,15 @@ export function surfaceGateOk(
   tracker: { isFullscreen(): boolean } | undefined,
   activity: { isActive(): boolean } | undefined,
 ): boolean {
-  return tracker !== undefined && tracker.isFullscreen() && activity !== undefined && activity.isActive()
+  return (
+    tracker !== undefined &&
+    tracker.isFullscreen() &&
+    activity !== undefined &&
+    activity.isActive()
+  )
 }
 
-/** mini-composer 替身挂载选项（服务切片源 + 全屏门控 + 退全屏动作可注入）。 */export interface MountMiniComposerOptions {
+/** mini-composer 替身挂载选项（服务切片源 + 全屏门控 + 退全屏动作可注入）。 */ export interface MountMiniComposerOptions {
   /** 服务切片源（inject 兜底回调传入注入后 scope——scope 优先、ctx 兜底） */
   readonly source?: unknown
   /** 全屏感知 tracker（在场 = 替身按全屏呈现门控挂载可见） */
@@ -156,9 +202,15 @@ export function surfaceGateOk(
 
 /** 服务注册官方面（ctx.reflect.provide 窄面——host core forgeServices 判例同缝；
  * reflect 缝缺席/漂移 = 静默跳过，不炸组合）。 */
-function provideServiceOnContext(ctx: Context, name: string, value: unknown): void {
+function provideServiceOnContext(
+  ctx: Context,
+  name: string,
+  value: unknown,
+): void {
   try {
-    const reflect = (ctx as { reflect?: { provide?: (n: string, v?: unknown) => unknown } }).reflect
+    const reflect = (
+      ctx as { reflect?: { provide?: (n: string, v?: unknown) => unknown } }
+    ).reflect
     if (typeof reflect?.provide !== 'function') return
     reflect.provide(name, value)
   } catch {
@@ -175,7 +227,9 @@ function focusFullscreenInputOf(container: HTMLElement): () => boolean {
   return () => {
     // 复制件输入面（fix-12）：官方 DraftEditor 的 Lexical contenteditable（textarea
     // 旧径已退役）
-    const input = container.querySelector('[data-dscf-official-input] [data-composer-input]') as HTMLElement | null
+    const input = container.querySelector(
+      '[data-dscf-official-input] [data-composer-input]',
+    ) as HTMLElement | null
     if (input === null) return false
     try {
       input.focus()
@@ -206,9 +260,16 @@ export interface EditorRootFace {
  * 重绑（语义同官方绑定 effect）；绑定健康（root 在场）零干预；替身复制件 editable
  *（data-dscf-official-input 子树）不作目标。全缝 fail-soft。
  */
-export function rebindMainComposerRoot(doc: Document, editor: EditorRootFace | undefined): boolean {
+export function rebindMainComposerRoot(
+  doc: Document,
+  editor: EditorRootFace | undefined,
+): boolean {
   if (editor === undefined || typeof editor !== 'object') return false
-  if (typeof editor.getRootElement !== 'function' || typeof editor.setRootElement !== 'function') return false
+  if (
+    typeof editor.getRootElement !== 'function' ||
+    typeof editor.setRootElement !== 'function'
+  )
+    return false
   let root: unknown
   try {
     root = editor.getRootElement()
@@ -238,7 +299,11 @@ export function rebindMainComposerRoot(doc: Document, editor: EditorRootFace | u
  * face.subscribe（input state + eventSource + mention menu store）扇出重渲染。
  * 返回全量撤销（摘订阅 + root.unmount + 容器摘除 + face.dispose）。
  */
-export function mountMiniComposer(doc: Document, ctx: Context, options: MountMiniComposerOptions = {}): () => void {
+export function mountMiniComposer(
+  doc: Document,
+  ctx: Context,
+  options: MountMiniComposerOptions = {},
+): () => void {
   const origin = (options.source ?? ctx) as Context
   const container = doc.createElement('div')
   doc.body.appendChild(container)
@@ -246,24 +311,36 @@ export function mountMiniComposer(doc: Document, ctx: Context, options: MountMin
   // sessions——conversation/inputTriggers 等仍在主 ctx 上且 provide 晚于 apply，
   // 一律每操作时点惰性解析，挂载期捕获 = 恒 undefined）
   // conversation.input.for 切片（quote-reference composerFaceOf 判例同构——形状漂移 = undefined）
-  const composerFaceOf = (actx: unknown): SessionInputFaceMirror | undefined => {
-    const conversation = readServiceOf(ctx, 'conversation') ?? readConversationOf(origin)
-    if (typeof conversation !== 'object' || conversation === null) return undefined
+  const composerFaceOf = (
+    actx: unknown,
+  ): SessionInputFaceMirror | undefined => {
+    const conversation =
+      readServiceOf(ctx, 'conversation') ?? readConversationOf(origin)
+    if (typeof conversation !== 'object' || conversation === null)
+      return undefined
     try {
-      return (conversation as { input?: { for?: (a: unknown) => SessionInputFaceMirror | undefined } }).input?.for?.(actx) ?? undefined
+      return (
+        (
+          conversation as {
+            input?: { for?: (a: unknown) => SessionInputFaceMirror | undefined }
+          }
+        ).input?.for?.(actx) ?? undefined
+      )
     } catch {
       return undefined
     }
   }
   const face = createSuperComposerDataFace({
-    sessions: readSessionsOf(origin) as never ?? readSessionsOf(ctx) as never,
+    sessions:
+      (readSessionsOf(origin) as never) ?? (readSessionsOf(ctx) as never),
     conversation: { input: { for: composerFaceOf } },
     bail: readBailOf(ctx) ?? readBailOf(origin),
     // inputTriggers 惰性切片（bug 80421b57：服务 provide 晚序可达分钟级——挂载期一次性
     // 捕获会把 undefined 永久焊死在数据面上；getter 每次调用时点重读）
     inputTriggers: {
       get sessionOf(): ((actx: unknown) => never) | undefined {
-        return (readInputTriggersOf(ctx) ?? readInputTriggersOf(origin))?.sessionOf as never
+        return (readInputTriggersOf(ctx) ?? readInputTriggersOf(origin))
+          ?.sessionOf as never
       },
     } as never,
   })
@@ -301,7 +378,8 @@ export function mountMiniComposer(doc: Document, ctx: Context, options: MountMin
     const binding = face.activeBinding()
     if (binding === undefined) return undefined
     const officialFace = composerFaceOf(binding.ctx)
-    const editor = (officialFace as { editor?: unknown } | null | undefined)?.editor
+    const editor = (officialFace as { editor?: unknown } | null | undefined)
+      ?.editor
     return editor as EditorRootFace | undefined
   }
   const scheduleRootRepair = (): void => {
@@ -362,7 +440,8 @@ export function mountMiniComposer(doc: Document, ctx: Context, options: MountMin
       root.render(null)
       return
     }
-    const fullscreenOk = options.tracker === undefined || options.tracker.isFullscreen()
+    const fullscreenOk =
+      options.tracker === undefined || options.tracker.isFullscreen()
     // fix-17：全屏门不豁免现身态（Root cause: 1.45 现身豁免语义只扩球态现身；1.47 球态
     // 中间步退役后直接 card 态，豁免面被扩到 card 常驻——退出全屏卡片驻留）。退出全屏
     // 一律隐藏；重进全屏门控放行恢复可见。
@@ -435,8 +514,12 @@ export function mountMiniComposer(doc: Document, ctx: Context, options: MountMin
     face.dispose()
   }
 }
-function mutationWatch(doc: Document): ((notify: () => void) => () => void) | undefined {
-  const observerCtor = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver
+function mutationWatch(
+  doc: Document,
+): ((notify: () => void) => () => void) | undefined {
+  const observerCtor = (
+    globalThis as { MutationObserver?: typeof MutationObserver }
+  ).MutationObserver
   if (typeof observerCtor !== 'function') return undefined
   return (notify) => {
     const observer = new observerCtor(() => notify())
@@ -461,8 +544,13 @@ export function mountFullscreenTracker(doc: Document): FullscreenTracker {
  * 文档活动感知装配（document 在场前提）：官方文档体锚读数 + MutationObserver watch。
  * 判据与降级语义见 document-activity.ts 文件头（官方源码核销注记）。
  */
-export function mountDocumentActivityTracker(doc: Document): DocumentActivityTracker {
-  return createDocumentActivityTracker({ doc: doc as unknown as DocActivityDom, watch: mutationWatch(doc) })
+export function mountDocumentActivityTracker(
+  doc: Document,
+): DocumentActivityTracker {
+  return createDocumentActivityTracker({
+    doc: doc as unknown as DocActivityDom,
+    watch: mutationWatch(doc),
+  })
 }
 
 /**
@@ -499,9 +587,14 @@ export const superComposerClient = {
         } else {
           // 装配序兜底（官方 inject face——AGENTS.md §1.1 合法缝）：服务 provide 晚于本
           // apply 时运行期注入，provide 时以注入后 scope 接线；已提供则前分支已走。
-          const inject = (ctx as {
-            inject?: (names: readonly string[], cb: (scope: unknown) => void) => unknown
-          }).inject
+          const inject = (
+            ctx as {
+              inject?: (
+                names: readonly string[],
+                cb: (scope: unknown) => void,
+              ) => unknown
+            }
+          ).inject
           // 评审 C4：inject 缝缺席 = 装配断裂（sessions 晚 provide 时替身永不挂载）
           //——不再零日志静默，console 留痕供真机判读。
           if (typeof inject === 'function') {
@@ -510,15 +603,23 @@ export const superComposerClient = {
               try {
                 wire(scope)
               } catch (error) {
-                console.error('[dsh-forge/super-composer] late wiring failed——降级空态', error)
+                console.error(
+                  '[dsh-forge/super-composer] late wiring failed——降级空态',
+                  error,
+                )
               }
             })
           } else {
-            console.error('[dsh-forge/super-composer] ctx.inject 缝缺席且 sessions 未就绪——装配断裂，替身不挂载')
+            console.error(
+              '[dsh-forge/super-composer] ctx.inject 缝缺席且 sessions 未就绪——装配断裂，替身不挂载',
+            )
           }
         }
       } catch (error) {
-        console.error('[dsh-forge/super-composer] mini-composer mount failed——降级空态', error)
+        console.error(
+          '[dsh-forge/super-composer] mini-composer mount failed——降级空态',
+          error,
+        )
       }
       mountDisposeOnContext(ctx, () => () => {
         tracker.dispose()
@@ -526,7 +627,10 @@ export const superComposerClient = {
         disposeCard()
       })
     } catch (error) {
-      console.error('[dsh-forge/super-composer] client apply failed——降级空态', error)
+      console.error(
+        '[dsh-forge/super-composer] client apply failed——降级空态',
+        error,
+      )
     }
   },
 }
@@ -535,7 +639,8 @@ export const superComposerClient = {
 export function wireSuperComposerClient(ctx: Context): SuperComposerClientFace {
   const doc = (globalThis as { document?: Document }).document
   const tracker = doc !== undefined ? mountFullscreenTracker(doc) : undefined
-  const activity = doc !== undefined ? mountDocumentActivityTracker(doc) : undefined
+  const activity =
+    doc !== undefined ? mountDocumentActivityTracker(doc) : undefined
   let disposed = false
   const dispose = (): void => {
     if (disposed) return
@@ -559,5 +664,9 @@ export const apply = superComposerClient.apply.bind(superComposerClient)
 // factory 物化同步返回后清点未打标 <style>（claimStyles）打 data-plugin 标，停用时
 // 随卸载移除；Node/无 DOM 求值环境由 styles.ts 静默跳过）。复制件官方 CSS 同段注入
 //（bundle 期 css-module 插件已把作用域化样式推入全局收集器——import 先于模块体求值）。
-installSuperComposerStyles((globalThis as { document?: StyleDocument }).document)
-installOfficialInputStyles((globalThis as { document?: StyleDocument }).document)
+installSuperComposerStyles(
+  (globalThis as { document?: StyleDocument }).document,
+)
+installOfficialInputStyles(
+  (globalThis as { document?: StyleDocument }).document,
+)

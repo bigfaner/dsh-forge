@@ -20,5 +20,7 @@ export const PROFILE_ALLOW_BUILDS: Readonly<Record<string, boolean>> = {
 
 /** allowBuilds yaml 行形制：简单键裸写、含 / @ 等特殊字符的 scope 键加引号（历史字节形状保持） */
 export function allowBuildsYamlLine(pkg: string, allowed: boolean): string {
-  return /^[\w-]+$/.test(pkg) ? `  ${pkg}: ${String(allowed)}` : `  '${pkg}': ${String(allowed)}`
+  return /^[\w-]+$/.test(pkg)
+    ? `  ${pkg}: ${String(allowed)}`
+    : `  '${pkg}': ${String(allowed)}`
 }

@@ -38,7 +38,10 @@ export interface ReplayScript {
 }
 
 /** 回放工具执行缝（e2e 装配注入——绑定测试钩子/工具 handler 真执行面） */
-export type ReplayToolRunner = (name: string, args: Record<string, unknown>) => Promise<unknown>
+export type ReplayToolRunner = (
+  name: string,
+  args: Record<string, unknown>,
+) => Promise<unknown>
 
 /**
  * 回放驱动器工厂（SpawnWorker 同型——可整替 deps.spawn 装配位）。
@@ -46,7 +49,10 @@ export type ReplayToolRunner = (name: string, args: Record<string, unknown>) => 
  * result：按录制步序依序执行工具调用（失配 fail-loud 点名 diverge 步），文本回合聚合为
  * 终态 output（in-process-driver outputTextOf 同式 \n join）；dispose 幂等中止剩余回放。
  */
-export function createReplayDriverSpawn(scripts: ReadonlyMap<string, ReplayScript>, runTool: ReplayToolRunner): SpawnWorker {
+export function createReplayDriverSpawn(
+  scripts: ReadonlyMap<string, ReplayScript>,
+  runTool: ReplayToolRunner,
+): SpawnWorker {
   return async (request) => {
     const digest = digestOfPrompt(request.prompt)
     const script = scripts.get(digest)
@@ -56,7 +62,9 @@ export function createReplayDriverSpawn(scripts: ReadonlyMap<string, ReplayScrip
       )
     }
     if (script.actions.length === 0) {
-      throw new Error(`[replay-driver] 空录制脚本：digest=${digest}（录制源不可带伤——拒绝回放）`)
+      throw new Error(
+        `[replay-driver] 空录制脚本：digest=${digest}（录制源不可带伤——拒绝回放）`,
+      )
     }
     let disposed = false
     let bail: ((err: Error) => void) | undefined
@@ -65,13 +73,26 @@ export function createReplayDriverSpawn(scripts: ReadonlyMap<string, ReplayScrip
     })
     guard.catch(() => {}) // bail 晚于 race 挂接触发时防 unhandled rejection
     request.signal.addEventListener('abort', () =>
-      bail?.(new Error(`[replay-driver] 回放中止：digest=${digest}（signal 已中止）`)),
+      bail?.(
+        new Error(
+          `[replay-driver] 回放中止：digest=${digest}（signal 已中止）`,
+        ),
+      ),
     )
-    const result = (async (): Promise<{ readonly stopReason: string; readonly output: string }> => {
-      if (request.signal.aborted) throw new Error(`[replay-driver] 回放中止：digest=${digest}（signal 已中止）`)
+    const result = (async (): Promise<{
+      readonly stopReason: string
+      readonly output: string
+    }> => {
+      if (request.signal.aborted)
+        throw new Error(
+          `[replay-driver] 回放中止：digest=${digest}（signal 已中止）`,
+        )
       const texts: string[] = []
       for (const action of script.actions) {
-        if (disposed) throw new Error(`[replay-driver] disposed：digest=${digest}（第 ${action.seq} 步前回放被收尾中止）`)
+        if (disposed)
+          throw new Error(
+            `[replay-driver] disposed：digest=${digest}（第 ${action.seq} 步前回放被收尾中止）`,
+          )
         if (action.kind === 'tool') {
           try {
             await Promise.race([runTool(action.name, action.args), guard])
@@ -92,7 +113,11 @@ export function createReplayDriverSpawn(scripts: ReadonlyMap<string, ReplayScrip
       result,
       dispose: async () => {
         disposed = true
-        bail?.(new Error(`[replay-driver] disposed：digest=${digest}（回放被收尾中止）`))
+        bail?.(
+          new Error(
+            `[replay-driver] disposed：digest=${digest}（回放被收尾中止）`,
+          ),
+        )
       },
     }
     return handle

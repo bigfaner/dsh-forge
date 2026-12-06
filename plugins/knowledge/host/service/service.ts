@@ -15,10 +15,24 @@ import { join } from 'node:path'
 import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
 import { joinDirSegment } from '@dsh-forge/lib-path'
-import type { DomainNode, EntryDetail, EntryScope, HeatByEntry, KnowledgeCard, ListEntriesQuery, RecallGroup, RecallQuerySnapshot, RecallVerb, SessionRecallQuery } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  DomainNode,
+  EntryDetail,
+  EntryScope,
+  HeatByEntry,
+  KnowledgeCard,
+  ListEntriesQuery,
+  RecallGroup,
+  RecallQuerySnapshot,
+  RecallVerb,
+  SessionRecallQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { withImmediateTransaction } from '../storage/concurrency.js'
-import { canonicalWsPath, createKnowledgeRegistry } from '../storage/registry.js'
+import {
+  canonicalWsPath,
+  createKnowledgeRegistry,
+} from '../storage/registry.js'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { rebuildKnowledgeIndex } from '../storage/rebuild.js'
 import { InvalidKnowledgeDirError as StorageInvalidKnowledgeDirError } from '../storage/scan.js'
@@ -34,7 +48,11 @@ import {
   storageDiag,
   type DiagEmitter,
 } from '../storage/diag.js'
-import { EntryNotFoundError, IndexStaleError, InvalidKnowledgeDirError } from './errors.js'
+import {
+  EntryNotFoundError,
+  IndexStaleError,
+  InvalidKnowledgeDirError,
+} from './errors.js'
 import {
   aggregateDomainTree,
   applyStatusFilter,
@@ -101,7 +119,9 @@ export interface KnowledgeServiceDeps {
    * project_id 域——host/index.ts 经 ctx.workspaceRegistry 逐调用现查注入（async 面，
    * AGENTS 1.6 检测永不缓存）；缺席 = 零参与（dsh-forge 集成宿主零变化）。
    */
-  readonly resolveWorkspacePath?: (workspaceId: string) => string | undefined | Promise<string | undefined>
+  readonly resolveWorkspacePath?: (
+    workspaceId: string,
+  ) => string | undefined | Promise<string | undefined>
   /** 装配期注入诊断发射面（rebuild 事件域——SC-10；缺席走 diag.ts 兜底） */
   readonly emit?: DiagEmitter
   /** 回流配置面（§2.4：阈值归插件 config，非代码常量——滞回限次/冷却窗/两档分阈） */
@@ -109,7 +129,10 @@ export interface KnowledgeServiceDeps {
   /**
    * 索引重建缝（缺省 = storage rebuildKnowledgeIndex；注入缝供测试替身）。
    */
-  readonly rebuild?: (wsPath: string, opts: { emit?: DiagEmitter; silent?: boolean }) => { indexed: number; skipped: number }
+  readonly rebuild?: (
+    wsPath: string,
+    opts: { emit?: DiagEmitter; silent?: boolean },
+  ) => { indexed: number; skipped: number }
   /**
    * 项目知识目录缺省解析缝（1.5 提案项 4 config.knowledgeDir——host/index 装配注入，
    * 非法值已在注入侧回退缺省 + warn 埋点；缺席 = 恒缺省 {wsPath}/.knowledge——
@@ -178,7 +201,10 @@ const TRIGGER_SNAP_MARKER = '…[trigger truncated]'
 /** trigger_snap 单点截断（writeRecallLog 内唯一施用点——调用方传派生原文） */
 export function truncateTriggerSnap(text: string): string {
   if (text.length <= TRIGGER_SNAP_MAX_CHARS) return text
-  return text.slice(0, TRIGGER_SNAP_MAX_CHARS - TRIGGER_SNAP_MARKER.length) + TRIGGER_SNAP_MARKER
+  return (
+    text.slice(0, TRIGGER_SNAP_MAX_CHARS - TRIGGER_SNAP_MARKER.length) +
+    TRIGGER_SNAP_MARKER
+  )
 }
 
 /** 调用参数快照（query_json 形状 = RecallQuerySnapshot；仅记在位的过滤维度） */
@@ -218,20 +244,32 @@ const DEFAULT_BACKFLOW = {
  * 服务面工厂。projectId 未命中绑定表/注册行 fail-loud 裸错（非六码——core 先例
  * 同语义）。rebuildIndex 经 storage rebuild 单源（含埋点与事务纪律）。
  */
-export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowledgeService {
+export function createKnowledgeService(
+  deps: KnowledgeServiceDeps,
+): BrowseKnowledgeService {
   const { db } = deps
   const emit = deps.emit
-  const rebuild = deps.rebuild ?? ((wsPath: string, opts: { emit?: DiagEmitter; silent?: boolean }) =>
-    rebuildKnowledgeIndex(db, opts))
+  const rebuild =
+    deps.rebuild ??
+    ((wsPath: string, opts: { emit?: DiagEmitter; silent?: boolean }) =>
+      rebuildKnowledgeIndex(db, opts))
 
   /** 重建包装：storage 内部 InvalidKnowledgeDirError（无 code/data）→ 服务边界六码面（core 行为等价） */
-  function runRebuild(wsPath: string, opts: { emit?: DiagEmitter; silent?: boolean }): { indexed: number; skipped: number } {
+  function runRebuild(
+    wsPath: string,
+    opts: { emit?: DiagEmitter; silent?: boolean },
+  ): { indexed: number; skipped: number } {
     try {
       return rebuild(wsPath, opts)
     } catch (cause) {
       if (cause instanceof StorageInvalidKnowledgeDirError) {
-        const row = selectRegistryRow.get(canonicalWsPath(wsPath)) as { knowledge_dir: string } | undefined
-        throw new InvalidKnowledgeDirError({ knowledgeDir: cause.knowledgeDir ?? row?.knowledge_dir }, cause)
+        const row = selectRegistryRow.get(canonicalWsPath(wsPath)) as
+          | { knowledge_dir: string }
+          | undefined
+        throw new InvalidKnowledgeDirError(
+          { knowledgeDir: cause.knowledgeDir ?? row?.knowledge_dir },
+          cause,
+        )
       }
       throw cause
     }
@@ -239,9 +277,10 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowle
 
   // ── 两级解析：projectId → wsPath（config 静态表，未命中回查注册行 project_id 列——fix-2
   //    动态化：运行期 registerProject 落列，无需重启/无绑定表文件）→ 注册行（canonical 键存在性） ──
-  const selectRegistryRow = db.prepare<unknown[], { ws_path: string; knowledge_dir: string }>(
-    `SELECT ws_path, knowledge_dir FROM knowledge_registry WHERE ws_path = ?`,
-  )
+  const selectRegistryRow = db.prepare<
+    unknown[],
+    { ws_path: string; knowledge_dir: string }
+  >(`SELECT ws_path, knowledge_dir FROM knowledge_registry WHERE ws_path = ?`)
   const selectWsPathByProjectId = db.prepare<[string], { ws_path: string }>(
     `SELECT ws_path FROM knowledge_registry WHERE project_id = ?`,
   )
@@ -253,22 +292,33 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowle
   // SC-1 全域检索改判：registry 全行枚举语句（现役只有单行查询——search 覆盖全部
   // 注册域的行集来源，每调用期现查禁缓存——判例 d24a4464 同口径）。
   // stage④ 1.7：scope 列同捞（entryScopeIndex 来源归属派生——global 行识别）。
-  const selectRegistryDirs = db.prepare<unknown[], { knowledge_dir: string; scope: string }>(
-    `SELECT knowledge_dir, scope FROM knowledge_registry`,
-  )
+  const selectRegistryDirs = db.prepare<
+    unknown[],
+    { knowledge_dir: string; scope: string }
+  >(`SELECT knowledge_dir, scope FROM knowledge_registry`)
 
   /**
    * 条目 slug → scope 归属派生（stage④ 1.7——registry 全行枚举 + 版本文件前缀归属，
    * 归属判定单一事实源 = collectEntryIdsUnderDir 与 projectEntryIds 同口径；global 行入表、
    * 调用方项目行 'project' 覆盖优先；每调用期现查禁缓存——判例 d24a4464 同口径）。
    */
-  function entryScopeIndex(callerKnowledgeDir: string): Map<string, EntryScope> {
+  function entryScopeIndex(
+    callerKnowledgeDir: string,
+  ): Map<string, EntryScope> {
     const map = new Map<string, EntryScope>()
     for (const row of selectRegistryDirs.all()) {
       if (row.scope !== 'global') continue
-      for (const id of collectEntryIdsUnderDir(selectVersionPaths.all(), row.knowledge_dir)) map.set(id, 'global')
+      for (const id of collectEntryIdsUnderDir(
+        selectVersionPaths.all(),
+        row.knowledge_dir,
+      ))
+        map.set(id, 'global')
     }
-    for (const id of collectEntryIdsUnderDir(selectVersionPaths.all(), callerKnowledgeDir)) map.set(id, 'project')
+    for (const id of collectEntryIdsUnderDir(
+      selectVersionPaths.all(),
+      callerKnowledgeDir,
+    ))
+      map.set(id, 'project')
     return map
   }
 
@@ -277,8 +327,12 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowle
    * fail-loud）。文案收敛（fix-10）：裸错保留「项目不存在」语义面，不暴露内部操作词
    * （动词/解析链细节不出现在 UI 可见消息——真错 id 仍报错不静默）。
    */
-  async function requireProject(projectId: string): Promise<{ wsPath: string; knowledgeDir: string }> {
-    const direct = deps.resolveWsPath(projectId) ?? selectWsPathByProjectId.get(projectId)?.ws_path
+  async function requireProject(
+    projectId: string,
+  ): Promise<{ wsPath: string; knowledgeDir: string }> {
+    const direct =
+      deps.resolveWsPath(projectId) ??
+      selectWsPathByProjectId.get(projectId)?.ws_path
     let bound = direct
     // 派生 key 域（fix-11 B 方案）：投影行 id = projectKeyOf(wsPath)——静态表/project_id 列
     // 双 miss 时逐注册行反派生比对命中
@@ -298,7 +352,10 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowle
         bound = undefined // 归一步异常 = 未命中（fail-loud 在注册行缺席统一收口）
       }
     }
-    const row = bound === undefined ? undefined : selectRegistryRow.get(canonicalWsPath(bound))
+    const row =
+      bound === undefined
+        ? undefined
+        : selectRegistryRow.get(canonicalWsPath(bound))
     if (row === undefined) {
       throw new Error(`项目不存在：${projectId}（未注册或已移除）`)
     }
@@ -331,30 +388,33 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): BrowseKnowle
      WHERE (e.domain = ? OR e.domain LIKE ? ESCAPE '\\') ORDER BY e.domain, e.id`,
   )
   // 域简介联查（knowledge-browse-tool 1.1——KNOWLEDGE_DOMAINS 按域全路径，ws_path 键）
-  const domainDescStmt = db.prepare<[string], { domain: string; description: string | null }>(
-    `SELECT domain, description FROM knowledge_domains WHERE ws_path = ?`,
-  )
-/** 目录即域（≤3 层）——knowledgeDir 现盘目录枚举（隐藏目录跳过；每调用期实时对账） */
-function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
-  const out: string[] = []
-  const walk = (rel: string[], depth: number): void => {
-    if (depth > maxDepth) return
-    let entries: import('node:fs').Dirent[]
-    try {
-      entries = readdirSync(join(knowledgeDir, ...rel), { withFileTypes: true })
-    } catch {
-      return
+  const domainDescStmt = db.prepare<
+    [string],
+    { domain: string; description: string | null }
+  >(`SELECT domain, description FROM knowledge_domains WHERE ws_path = ?`)
+  /** 目录即域（≤3 层）——knowledgeDir 现盘目录枚举（隐藏目录跳过；每调用期实时对账） */
+  function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
+    const out: string[] = []
+    const walk = (rel: string[], depth: number): void => {
+      if (depth > maxDepth) return
+      let entries: import('node:fs').Dirent[]
+      try {
+        entries = readdirSync(join(knowledgeDir, ...rel), {
+          withFileTypes: true,
+        })
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+        const child = [...rel, entry.name]
+        out.push(child.join('/'))
+        walk(child, depth + 1)
+      }
     }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-      const child = [...rel, entry.name]
-      out.push(child.join('/'))
-      walk(child, depth + 1)
-    }
+    walk([], 1)
+    return out
   }
-  walk([], 1)
-  return out
-}
   const selectEntryByRowid = db.prepare<[number], BrowseEntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM knowledge_entries e JOIN knowledge_fts f ON f.id = e.id WHERE e.rowid = ?`,
   )
@@ -362,7 +422,8 @@ function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
     `SELECT ${ENTRY_COLUMNS} FROM knowledge_entries e JOIN knowledge_fts f ON f.id = e.id WHERE e.id = ?`,
   )
   /** 项目条目数（域归属 id 集大小对账 entries 行——版本在而 entries 缺 = 0 面子） */
-  const countProjectEntries = (knowledgeDir: string): number => projectEntryIds(knowledgeDir).size
+  const countProjectEntries = (knowledgeDir: string): number =>
+    projectEntryIds(knowledgeDir).size
 
   /** 项目域行读取（全域/域前缀——JS 侧按 id 集过滤） */
   function selectRows<R extends { id: string }>(
@@ -372,19 +433,29 @@ function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
     ...args: unknown[]
   ): R[] {
     const ids = projectEntryIds(knowledgeDir)
-    const rows = args.length === 0 ? stmt.all() : (stmt as { all(...a: unknown[]): R[] }).all(...args)
+    const rows =
+      args.length === 0
+        ? stmt.all()
+        : (stmt as { all(...a: unknown[]): R[] }).all(...args)
     return rows.filter((r) => ids.has(r.id))
   }
 
-  const selectVersionPaths = db.prepare<unknown[], { id: string; file_path: string }>(
-    `SELECT id, file_path FROM knowledge_entry_versions`,
-  )
-  const selectAuthorityFile = db.prepare<[string], { version_ts: string; file_path: string }>(
+  const selectVersionPaths = db.prepare<
+    unknown[],
+    { id: string; file_path: string }
+  >(`SELECT id, file_path FROM knowledge_entry_versions`)
+  const selectAuthorityFile = db.prepare<
+    [string],
+    { version_ts: string; file_path: string }
+  >(
     `SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts DESC`,
   )
 
   const selectHeatByEntry = prepareHeatByEntry(db)
-  const selectHeatByFrontmatterId = db.prepare<unknown[], { frontmatter_id: string; heat: number }>(
+  const selectHeatByFrontmatterId = db.prepare<
+    unknown[],
+    { frontmatter_id: string; heat: number }
+  >(
     `SELECT frontmatter_id, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
      WHERE frontmatter_id IS NOT NULL GROUP BY frontmatter_id`,
   )
@@ -440,24 +511,52 @@ function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
   }): void {
     const createdAt = new Date().toISOString()
     const queryJson = JSON.stringify(write.query)
-    const triggerSnap = write.triggerText !== undefined ? truncateTriggerSnap(write.triggerText) : null
+    const triggerSnap =
+      write.triggerText !== undefined
+        ? truncateTriggerSnap(write.triggerText)
+        : null
     const turnSeq = write.turnSeq ?? null
     withImmediateTransaction(db, () => {
       if (write.hits.length === 0) {
         const row: RecallLogParams = [
-          write.projectId, write.callId, write.sessionId, write.verb,
-          null, null, null, null, queryJson, 0, write.durationMs, createdAt,
-          turnSeq, triggerSnap, null, null,
+          write.projectId,
+          write.callId,
+          write.sessionId,
+          write.verb,
+          null,
+          null,
+          null,
+          null,
+          queryJson,
+          0,
+          write.durationMs,
+          createdAt,
+          turnSeq,
+          triggerSnap,
+          null,
+          null,
         ]
         insertRecallLog.run(...row)
         return
       }
       for (const hit of write.hits) {
         const row: RecallLogParams = [
-          write.projectId, write.callId, write.sessionId, write.verb,
-          hit.entryId, hit.frontmatterId, hit.titleSnap, hit.domainSnap,
-          queryJson, write.hitCount, write.durationMs, createdAt,
-          turnSeq, triggerSnap, hit.score ?? null, hit.contentSnap ?? null,
+          write.projectId,
+          write.callId,
+          write.sessionId,
+          write.verb,
+          hit.entryId,
+          hit.frontmatterId,
+          hit.titleSnap,
+          hit.domainSnap,
+          queryJson,
+          write.hitCount,
+          write.durationMs,
+          createdAt,
+          turnSeq,
+          triggerSnap,
+          hit.score ?? null,
+          hit.contentSnap ?? null,
         ]
         insertRecallLog.run(...row)
       }
@@ -465,8 +564,17 @@ function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
   }
 
   /** 打分产物 → SearchHit（摘要先行 + 四档 effective_rank——CT-WG-12） */
-  type HitSource = { rid: number; id: string; title: string; summary: string; domain_path: string; effective_rank: number }
-function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): SearchHit[] {
+  type HitSource = {
+    rid: number
+    id: string
+    title: string
+    summary: string
+    domain_path: string
+    effective_rank: number
+  }
+  function rankedToHits(
+    ranked: readonly { entry: HitSource; score: number }[],
+  ): SearchHit[] {
     return ranked.map(({ entry, score }) => ({
       entryId: entry.rid,
       frontmatterId: entry.id,
@@ -479,19 +587,27 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
   }
 
   /** 索引缺失（项目级零行）静默重建联动：失败按因降级（core rebuildMissingIndex 同语义） */
-  async function rebuildMissingIndex(projectId: string, wsPath: string): Promise<void> {
+  async function rebuildMissingIndex(
+    projectId: string,
+    wsPath: string,
+  ): Promise<void> {
     try {
       runRebuild(wsPath, { emit, silent: true })
     } catch (cause) {
       if (cause instanceof InvalidKnowledgeDirError) throw cause
-      throw new IndexStaleError({ projectId, reason: String((cause as Error)?.message ?? cause) }, cause)
+      throw new IndexStaleError(
+        { projectId, reason: String((cause as Error)?.message ?? cause) },
+        cause,
+      )
     }
   }
 
   /** 卡片 updated 展示位：权威版本文件 frontmatter.updated（缺省 mtime）；不可读回退当前时间 */
   function readCardUpdated(row: BrowseEntryRow): string {
     const versions = selectAuthorityFile.all(row.id)
-    const authority = versions.find((v) => v.version_ts === row.confirmed_version_id) ?? versions[0]
+    const authority =
+      versions.find((v) => v.version_ts === row.confirmed_version_id) ??
+      versions[0]
     if (authority === undefined) return new Date().toISOString()
     try {
       const mtimeMs = statSync(authority.file_path).mtimeMs
@@ -507,14 +623,16 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
 
   /** 注册行写入（第九法）：目录缺则递归建 → upsert 注册行（幂等，projectId 落 project_id 列）；
    *  成败均发 knowledge-register 事件（SC-10）。建目录失败 = 抛（host wiring 侧 fail-soft 记账）。 */
-  async function registerProjectRow(input: RegisterProjectWrite): Promise<void> {
+  async function registerProjectRow(
+    input: RegisterProjectWrite,
+  ): Promise<void> {
     // 缺省派生单源（1.5 提案项 4）：config.knowledgeDir 解析缝（host/index 注入——显式
     // 字面量 / per-project map / 缺省 {wsPath}/.knowledge）；物化在此消费点（读时 mkdir
     // recursive——不在 apply 期预建）。
     const dir =
-      input.knowledgeDir
-      ?? deps.resolveDefaultKnowledgeDir?.(input.wsPath)
-      ?? joinDirSegment(input.wsPath, '.knowledge')
+      input.knowledgeDir ??
+      deps.resolveDefaultKnowledgeDir?.(input.wsPath) ??
+      joinDirSegment(input.wsPath, '.knowledge')
     // 跳过物化（装载期回填径）：零 mkdir、注册后零 rebuild——目录延迟至首次条目写入。
     if (input.skipMaterialize !== true) {
       try {
@@ -522,11 +640,16 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       } catch (cause) {
         emitStorageDiag(
           emit,
-          storageDiag('error', KNOWLEDGE_REGISTER_EVENT, `知识目录建失败，注册行未落：${dir}：${String(cause)}`, {
-            cwd: input.wsPath,
-            projectId: input.projectId,
-            stack: cause instanceof Error ? cause.stack : undefined,
-          }),
+          storageDiag(
+            'error',
+            KNOWLEDGE_REGISTER_EVENT,
+            `知识目录建失败，注册行未落：${dir}：${String(cause)}`,
+            {
+              cwd: input.wsPath,
+              projectId: input.projectId,
+              stack: cause instanceof Error ? cause.stack : undefined,
+            },
+          ),
         )
         throw cause
       }
@@ -534,10 +657,15 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     const row = registry.upsert(input.wsPath, dir, input.projectId)
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_REGISTER_EVENT, `注册行落表：${row.wsPath} → ${row.knowledgeDir}`, {
-        cwd: input.wsPath,
-        projectId: row.projectId ?? input.projectId,
-      }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_REGISTER_EVENT,
+        `注册行落表：${row.wsPath} → ${row.knowledgeDir}`,
+        {
+          cwd: input.wsPath,
+          projectId: row.projectId ?? input.projectId,
+        },
+      ),
     )
     // F1（1.7 真机发现）：注册径触发入库 rebuild——绑定会话首 turn 动态段供数就位，
     // 不依赖 listEntries 静默重建。失败 best-effort（注册行已落、留 error 埋点；
@@ -549,11 +677,16 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       } catch (cause) {
         emitStorageDiag(
           emit,
-          storageDiag('error', KNOWLEDGE_REGISTER_EVENT, `注册后入库重建失败（首 turn 兜底转 listEntries 静默重建）：${row.wsPath}（${String(cause)}）`, {
-            cwd: row.wsPath,
-            projectId: input.projectId,
-            stack: cause instanceof Error ? cause.stack : undefined,
-          }),
+          storageDiag(
+            'error',
+            KNOWLEDGE_REGISTER_EVENT,
+            `注册后入库重建失败（首 turn 兜底转 listEntries 静默重建）：${row.wsPath}（${String(cause)}）`,
+            {
+              cwd: row.wsPath,
+              projectId: input.projectId,
+              stack: cause instanceof Error ? cause.stack : undefined,
+            },
+          ),
         )
       }
     }
@@ -569,16 +702,27 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
    * 放行记 info（误判回流——回流命中即观测点）。
    */
   function backflowGate(id: string, rank: number, score: number): boolean {
-    const threshold = rank <= 0.2 ? backflowCfg.supersededThreshold : backflowCfg.conflictThreshold
+    const threshold =
+      rank <= 0.2
+        ? backflowCfg.supersededThreshold
+        : backflowCfg.conflictThreshold
     if (score < threshold) return false
     const pairKey = `${id}@${rank}`
     const now = Date.now()
     const state = backflowLedger.get(pairKey)
-    if (state !== undefined && now - state.windowStart < backflowCfg.cooldownMs) {
+    if (
+      state !== undefined &&
+      now - state.windowStart < backflowCfg.cooldownMs
+    ) {
       if (state.count >= backflowCfg.maxPerPair) {
         emitStorageDiag(
           emit,
-          storageDiag('warn', KNOWLEDGE_BACKFLOW_EVENT, `震荡回流拦截：${id}（rank ${rank}）冷却窗内已回流 ${state.count} 次——supersedes 判定建议人工复核`, { cwd: id }),
+          storageDiag(
+            'warn',
+            KNOWLEDGE_BACKFLOW_EVENT,
+            `震荡回流拦截：${id}（rank ${rank}）冷却窗内已回流 ${state.count} 次——supersedes 判定建议人工复核`,
+            { cwd: id },
+          ),
         )
         return false
       }
@@ -588,7 +732,12 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     }
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_BACKFLOW_EVENT, `回流命中：${id}（rank ${rank}，score ${score}）——疑似 supersedes 误判回流`, { cwd: id }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_BACKFLOW_EVENT,
+        `回流命中：${id}（rank ${rank}，score ${score}）——疑似 supersedes 误判回流`,
+        { cwd: id },
+      ),
     )
     return true
   }
@@ -600,7 +749,11 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
   const supersedes = createSupersedeGateway({ db, emit })
 
   // ── 存量收编面（scan-register.ts——scan 只读体检 + register 幂等注册） ──
-  const scanRegister = createScanRegister({ db, emit, resolveDefaultKnowledgeDir: deps.resolveDefaultKnowledgeDir })
+  const scanRegister = createScanRegister({
+    db,
+    emit,
+    resolveDefaultKnowledgeDir: deps.resolveDefaultKnowledgeDir,
+  })
 
   // ── 人工裁决写面（review.ts——confirmBatch/rejectBatch/moveEntry/updateEntry/createDomain；
   //    entryId→slug 映射在本门面（selectEntryByRowid 惯例），通道层/host 零解析） ──
@@ -610,12 +763,18 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
   const feedback = createRecallFeedbackGateway({ db, emit })
 
   /** 全局注册行（write scope='global' 目标解析——v7 registry.scope 应用层二值） */
-  const selectGlobalRow = db.prepare<unknown[], { ws_path: string; knowledge_dir: string }>(
+  const selectGlobalRow = db.prepare<
+    unknown[],
+    { ws_path: string; knowledge_dir: string }
+  >(
     `SELECT ws_path, knowledge_dir FROM knowledge_registry WHERE scope = 'global' ORDER BY ws_path LIMIT 1`,
   )
 
   /** entryId 批量 → slug id 解析（selectEntryByRowid 惯例；未命中不入 gateway 批） */
-  function resolveEntrySlugs(entryIds: readonly number[]): { slugs: string[]; slugByEntry: Map<number, string> } {
+  function resolveEntrySlugs(entryIds: readonly number[]): {
+    slugs: string[]
+    slugByEntry: Map<number, string>
+  } {
     const slugByEntry = new Map<number, string>()
     const slugs: string[] = []
     for (const eid of entryIds) {
@@ -639,10 +798,25 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     return entryIds.map((eid): EntryActionResult => {
       const slug = slugByEntry.get(eid)
       if (slug === undefined) {
-        emitStorageDiag(emit, storageDiag('warn', event, `entryId 未命中：${eid}（actor=human）`))
-        return { entryId: eid, outcome: 'failure', code: 'not-found', message: `entryId 未命中：${eid}` }
+        emitStorageDiag(
+          emit,
+          storageDiag('warn', event, `entryId 未命中：${eid}（actor=human）`),
+        )
+        return {
+          entryId: eid,
+          outcome: 'failure',
+          code: 'not-found',
+          message: `entryId 未命中：${eid}`,
+        }
       }
-      return gatewayResults.get(slug) ?? { entryId: eid, outcome: 'failure', code: 'not-found', message: `条目未回执：${slug}` }
+      return (
+        gatewayResults.get(slug) ?? {
+          entryId: eid,
+          outcome: 'failure',
+          code: 'not-found',
+          message: `条目未回执：${slug}`,
+        }
+      )
     })
   }
 
@@ -650,17 +824,32 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
   const listEntries = async (q: ListEntriesQuery): Promise<KnowledgeCard[]> => {
     const { wsPath, knowledgeDir } = await requireProject(q.projectId)
 
-    const prefix = q.domainPrefix === undefined ? undefined : q.domainPrefix.replace(/\/+$/, '')
+    const prefix =
+      q.domainPrefix === undefined
+        ? undefined
+        : q.domainPrefix.replace(/\/+$/, '')
     let rows: BrowseEntryRow[] =
       prefix === undefined
         ? selectRows(browseAllStmt, knowledgeDir, prefix)
-        : selectRows(browseByDomainStmt, knowledgeDir, prefix, prefix, `${escapeLike(prefix)}/%`)
+        : selectRows(
+            browseByDomainStmt,
+            knowledgeDir,
+            prefix,
+            prefix,
+            `${escapeLike(prefix)}/%`,
+          )
     if (rows.length === 0 && countProjectEntries(knowledgeDir) === 0) {
       await rebuildMissingIndex(q.projectId, wsPath)
       rows =
         prefix === undefined
           ? selectRows(browseAllStmt, knowledgeDir, prefix)
-          : selectRows(browseByDomainStmt, knowledgeDir, prefix, prefix, `${escapeLike(prefix)}/%`)
+          : selectRows(
+              browseByDomainStmt,
+              knowledgeDir,
+              prefix,
+              prefix,
+              `${escapeLike(prefix)}/%`,
+            )
     }
     // stage④ 1.7 scopeFilter（审核入口承载——服务端执行，零客户端过滤语义铁律维持）：
     // 'global' = 仅全局库条目（registry scope='global' 行 id 集过滤；待审核视图经此可见
@@ -668,16 +857,22 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     let scopeBySlug: ReadonlyMap<string, EntryScope> = new Map()
     if (q.scopeFilter === 'global') {
       scopeBySlug = entryScopeIndex(knowledgeDir)
-      const globalIds = new Set([...scopeBySlug].filter(([, s]) => s === 'global').map(([id]) => id))
+      const globalIds = new Set(
+        [...scopeBySlug].filter(([, s]) => s === 'global').map(([id]) => id),
+      )
       const base =
-        prefix === undefined ? browseAllStmt.all() : browseByDomainStmt.all(prefix, `${escapeLike(prefix)}/%`)
+        prefix === undefined
+          ? browseAllStmt.all()
+          : browseByDomainStmt.all(prefix, `${escapeLike(prefix)}/%`)
       rows = base.filter((r) => globalIds.has(r.id))
     }
     // statusFilter 服务端执行（1.4——零客户端过滤语义铁律维持）
     rows = applyStatusFilter(rows, q.statusFilter)
 
     const keyword = q.keyword?.trim().toLowerCase() ?? ''
-    const heatByEntry = new Map(selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const))
+    const heatByEntry = new Map(
+      selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const),
+    )
 
     return rows
       .filter((row) => {
@@ -706,7 +901,10 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     // 目录即域并集（H2 新目录即时在场）：knowledgeDir 现盘目录树（≤3 层，目录即域）
     // 含零条目域/带外 mkdir 目录——条目聚合不含即补入（计数 0）
     const byPath = new Map(nodes.map((node) => [node.domainPath, node]))
-    for (const domain of listDomainDirs(knowledgeDir, FRONTMATTER_DOMAIN_MAX_DEPTH)) {
+    for (const domain of listDomainDirs(
+      knowledgeDir,
+      FRONTMATTER_DOMAIN_MAX_DEPTH,
+    )) {
       const segments = domain.split('/')
       for (let i = 1; i <= segments.length; i++) {
         const path = segments.slice(0, i).join('/')
@@ -722,7 +920,9 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         nodes.push(node)
       }
     }
-    return nodes.sort((a, b) => a.depth - b.depth || (a.domainPath < b.domainPath ? -1 : 1))
+    return nodes.sort(
+      (a, b) => a.depth - b.depth || (a.domainPath < b.domainPath ? -1 : 1),
+    )
   }
 
   return {
@@ -735,15 +935,24 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       const startMs = Date.now()
       const { wsPath, knowledgeDir } = await requireProject(q.projectId)
 
-      const prefix = q.domainPrefix === undefined ? undefined : q.domainPrefix.replace(/\/+$/, '')
+      const prefix =
+        q.domainPrefix === undefined
+          ? undefined
+          : q.domainPrefix.replace(/\/+$/, '')
       // SC-1 全域检索改判（用户裁决 2026-11-20）：search 不按调用方库收窄——行集 =
       // 全注册域 id 集并集（unionEntryIds 独立助手；版本行单次捞取逐行前缀划分，
       // registry 全行枚举每调用期现查禁缓存——判例 d24a4464 同口径）。
       // 零命中静默重建判定保持逐注册行计数（roundtable2 B1）：对调用方项目行单独
       // countProjectEntries——全局库有条目不掩蔽项目库空索引信号。
       const queryRows = (): EntryRow[] => {
-        const ids = unionEntryIds(selectVersionPaths.all(), selectRegistryDirs.all())
-        const base = prefix === undefined ? selectAll.all() : selectByDomain.all(prefix, `${escapeLike(prefix)}/%`)
+        const ids = unionEntryIds(
+          selectVersionPaths.all(),
+          selectRegistryDirs.all(),
+        )
+        const base =
+          prefix === undefined
+            ? selectAll.all()
+            : selectByDomain.all(prefix, `${escapeLike(prefix)}/%`)
         return base.filter((r) => ids.has(r.id))
       }
       let rows: EntryRow[] = queryRows()
@@ -759,15 +968,25 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       const text = q.text?.trim() ?? ''
       const ftsIdsOf = (match: string): ReadonlyMap<string, number> => {
         try {
-          return new Map(selectFtsBm25.all(match).map((r) => [r.id, r.bm25] as const))
+          return new Map(
+            selectFtsBm25.all(match).map((r) => [r.id, r.bm25] as const),
+          )
         } catch {
           return new Map() // MATCH 语法异常（空词面等）= 词面通道零候选，不硬拒
         }
       }
-      const combined = buildSearchFtsMatch({ keywords: q.keywords, text: q.text })
-      const combinedBm25 = combined === undefined ? new Map<string, number>() : ftsIdsOf(combined)
-      const textMatch = text === '' ? undefined : buildSearchFtsMatch({ text: q.text })
-      const textBm25 = textMatch === undefined ? new Map<string, number>() : ftsIdsOf(textMatch)
+      const combined = buildSearchFtsMatch({
+        keywords: q.keywords,
+        text: q.text,
+      })
+      const combinedBm25 =
+        combined === undefined ? new Map<string, number>() : ftsIdsOf(combined)
+      const textMatch =
+        text === '' ? undefined : buildSearchFtsMatch({ text: q.text })
+      const textBm25 =
+        textMatch === undefined
+          ? new Map<string, number>()
+          : ftsIdsOf(textMatch)
       // OR 容错准入后的中性层细分（bug db58e1c4 修复配对）：子串通道 OR 并集把单词元
       // 弱命中行也放进无词面证据的中性分层——按词元覆盖度微升序（覆盖多者居前，1e-3
       // 步进远小于 bm25Norm 区分度），免单 bigram 弱命中淹没整 run 强覆盖行。
@@ -781,19 +1000,31 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       //   仅当强候选在场时生效；全候选皆弱时保留（OR 兜底 ≥1 命中不退化）。
       const substringTerms = text === '' ? [] : tokenizeSearchTerms(text)
       const keywordsOf = (r: EntryRow): string[] => splitKeywords(r.keywords)
-      const coverageOf = (r: EntryRow): number => termCoverageOf(substringTerms, r.title, r.summary, keywordsOf(r))
+      const coverageOf = (r: EntryRow): number =>
+        termCoverageOf(substringTerms, r.title, r.summary, keywordsOf(r))
       const KEYWORD_DIRECT_BONUS = 1
       const weakFragmentOf = (r: EntryRow, bm25: number | undefined): boolean =>
-        substringTerms.length > 1
-        && keywordDirectHitCount(keywordsOf(r), substringTerms) === 0
-        && bm25 === undefined
-        && coverageOf(r) * 2 < substringTerms.length
+        substringTerms.length > 1 &&
+        keywordDirectHitCount(keywordsOf(r), substringTerms) === 0 &&
+        bm25 === undefined &&
+        coverageOf(r) * 2 < substringTerms.length
 
-      const heatByEntry = new Map(selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const))
-      const scored: { entry: EntryRow; score: number; weakFragment: boolean }[] = []
+      const heatByEntry = new Map(
+        selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const),
+      )
+      const scored: {
+        entry: EntryRow
+        score: number
+        weakFragment: boolean
+      }[] = []
       for (const r of rows) {
         // 准入通道（缺省通道维度恒过；keywords AND 准入分支随参数退役移除）
-        if (text !== '' && !textBm25.has(r.id) && !textSubstringHit(r.title, r.summary, text)) continue
+        if (
+          text !== '' &&
+          !textBm25.has(r.id) &&
+          !textSubstringHit(r.title, r.summary, text)
+        )
+          continue
         // 三因子：bm25 取整查询（keywords∧text）命中面；仅子串通道命中行缺位 → 中性分
         const bm25 = combinedBm25.get(r.id)
         const base = composeSearchScore({
@@ -801,8 +1032,11 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
           effectiveRank: r.effective_rank,
           heat: heatByEntry.get(r.rid) ?? 0,
         })
-        const kwBonus = keywordDirectHitCount(keywordsOf(r), substringTerms) * KEYWORD_DIRECT_BONUS
-        const score = base + kwBonus + (bm25 === undefined ? coverageOf(r) * 1e-3 : 0)
+        const kwBonus =
+          keywordDirectHitCount(keywordsOf(r), substringTerms) *
+          KEYWORD_DIRECT_BONUS
+        const score =
+          base + kwBonus + (bm25 === undefined ? coverageOf(r) * 1e-3 : 0)
         scored.push({ entry: r, score, weakFragment: weakFragmentOf(r, bm25) })
       }
       scored.sort((a, b) => b.score - a.score || a.entry.rid - b.entry.rid)
@@ -813,14 +1047,21 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         // 1.17 碎片收敛：强候选在场时单碎片弱命中不进召回（兜底语义 = 全弱则保留）
         if (weakFragment && hasStrong) continue
         // 条件式召回排除（裁决 #10）：同 id 有 confirmed 版时 unconfirmed 权威投影不进召回
-        if (entry.status === 'unconfirmed' && entry.confirmed_version_id !== null) continue
+        if (
+          entry.status === 'unconfirmed' &&
+          entry.confirmed_version_id !== null
+        )
+          continue
         // 0.4/0.2 两档 = 回流对象（滞回闸放行才进召回；分阈跨内核校准见 DEFAULT_BACKFLOW 注）
         if (entry.effective_rank <= 0.4) {
           if (!backflowGate(entry.id, entry.effective_rank, score)) continue
         }
         admitted.push({ entry, score })
       }
-      const limited = q.limit !== undefined && q.limit > 0 ? admitted.slice(0, q.limit) : admitted
+      const limited =
+        q.limit !== undefined && q.limit > 0
+          ? admitted.slice(0, q.limit)
+          : admitted
       const hits = rankedToHits(limited)
 
       writeRecallLog({
@@ -829,7 +1070,10 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         sessionId: q.sessionId ?? '',
         verb: 'search',
         hits: hits.map((h) => ({
-          entryId: h.entryId, frontmatterId: h.frontmatterId, titleSnap: h.title, domainSnap: h.domainPath,
+          entryId: h.entryId,
+          frontmatterId: h.frontmatterId,
+          titleSnap: h.title,
+          domainSnap: h.domainPath,
           score: h.score,
         })),
         query: searchSnapshot(q),
@@ -860,7 +1104,14 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         callId: randomUUID(),
         sessionId: q.sessionId ?? '',
         verb: 'read-abstract',
-        hits: [{ entryId: row.rid, frontmatterId: row.id, titleSnap: row.title, domainSnap: row.domain_path }],
+        hits: [
+          {
+            entryId: row.rid,
+            frontmatterId: row.id,
+            titleSnap: row.title,
+            domainSnap: row.domain_path,
+          },
+        ],
         query: { entryId: row.rid },
         hitCount: 1,
         durationMs: Date.now() - startMs,
@@ -885,26 +1136,49 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
 
       const row = selectEntryByRowid.get(q.entryId)
       if (row === undefined) {
-        throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.entryId })
+        throw new EntryNotFoundError({
+          projectId: q.projectId,
+          entryId: q.entryId,
+        })
       }
       // 项目域归属 + 权威版本文件（confirmed 指针优先，缺省最新版本）
       const versions = selectAuthorityFile.all(row.id)
-      const authority = versions.find((v) => v.version_ts === row.confirmed_version_id) ?? versions[0]
+      const authority =
+        versions.find((v) => v.version_ts === row.confirmed_version_id) ??
+        versions[0]
       if (authority === undefined) {
-        throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.entryId })
+        throw new EntryNotFoundError({
+          projectId: q.projectId,
+          entryId: q.entryId,
+        })
       }
-      if (!authority.file_path.startsWith(`${knowledgeDir}/`) && !authority.file_path.startsWith(`${knowledgeDir}\\`)) {
-        throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.entryId })
+      if (
+        !authority.file_path.startsWith(`${knowledgeDir}/`) &&
+        !authority.file_path.startsWith(`${knowledgeDir}\\`)
+      ) {
+        throw new EntryNotFoundError({
+          projectId: q.projectId,
+          entryId: q.entryId,
+        })
       }
 
       let parsed: { data: Record<string, unknown>; body: string }
       let mtimeMs: number
       try {
         mtimeMs = statSync(authority.file_path).mtimeMs
-        const { data, content } = matter(readFileSync(authority.file_path, 'utf8'))
+        const { data, content } = matter(
+          readFileSync(authority.file_path, 'utf8'),
+        )
         parsed = { data: data as Record<string, unknown>, body: content.trim() }
       } catch (cause) {
-        throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.entryId, reason: `源文件不可读：${authority.file_path}` }, cause)
+        throw new EntryNotFoundError(
+          {
+            projectId: q.projectId,
+            entryId: q.entryId,
+            reason: `源文件不可读：${authority.file_path}`,
+          },
+          cause,
+        )
       }
 
       return {
@@ -914,7 +1188,9 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         keywords: splitKeywords(row.keywords),
         status: row.status,
         domainPath: row.domain_path,
-        authors: isNonEmptyString(parsed.data.authors) ? parsed.data.authors : null,
+        authors: isNonEmptyString(parsed.data.authors)
+          ? parsed.data.authors
+          : null,
         updated: normalizeUpdated(parsed.data.updated, mtimeMs),
         body: parsed.body,
       }
@@ -931,12 +1207,21 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       const rows = selectSessionRows.all(q.projectId, q.sessionId)
       if (rows.length === 0) return []
 
-      const heatByEntry = new Map(selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const))
+      const heatByEntry = new Map(
+        selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const),
+      )
       const heatByFrontmatterId = new Map(
-        selectHeatByFrontmatterId.all().map((r) => [r.frontmatter_id, r.heat] as const),
+        selectHeatByFrontmatterId
+          .all()
+          .map((r) => [r.frontmatter_id, r.heat] as const),
       )
       // stage④ 1.7：hit scope 派生（registry 归属——每调用期现查禁缓存）
-      return groupRecallRows(rows, heatByEntry, heatByFrontmatterId, entryScopeIndex(knowledgeDir))
+      return groupRecallRows(
+        rows,
+        heatByEntry,
+        heatByFrontmatterId,
+        entryScopeIndex(knowledgeDir),
+      )
     },
 
     async browse(q: { projectId: string }): Promise<DomainNode[]> {
@@ -947,7 +1232,11 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
     // 聚合 + KNOWLEDGE_DOMAINS 简介全路径联查；输出序 = 域路径字典序（tool 渲染同序）
     async browseDomains(q: { projectId: string }): Promise<DomainBrowseRow[]> {
       const { wsPath } = await requireProject(q.projectId)
-      const descriptions = new Map(domainDescStmt.all(wsPath).map((r) => [r.domain, r.description] as const))
+      const descriptions = new Map(
+        domainDescStmt
+          .all(wsPath)
+          .map((r) => [r.domain, r.description] as const),
+      )
       return (await browseNodes(q.projectId))
         .map((node) => ({
           domainPath: node.domainPath,
@@ -963,11 +1252,16 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       // 域语义与 search.domainPrefix 同构：精确域或子树前缀；项目域归属过滤（id 集对账）
       const prefix = q.domain.replace(/\/+$/, '')
       const ids = projectEntryIds(knowledgeDir)
-      const rows = selectByDomain.all(prefix, `${escapeLike(prefix)}/%`).filter((r) => ids.has(r.id))
+      const rows = selectByDomain
+        .all(prefix, `${escapeLike(prefix)}/%`)
+        .filter((r) => ids.has(r.id))
       // 排序：status = confirmed 优先、同状态按创建序（rid 即插入序）；created = 纯创建序
-      const statusRank = (s: string): number => (s === 'confirmed' ? 0 : s === 'unconfirmed' ? 1 : 2)
+      const statusRank = (s: string): number =>
+        s === 'confirmed' ? 0 : s === 'unconfirmed' ? 1 : 2
       const sorted = rows.toSorted((a, b) =>
-        q.order === 'created' ? a.rid - b.rid : statusRank(a.status) - statusRank(b.status) || a.rid - b.rid,
+        q.order === 'created'
+          ? a.rid - b.rid
+          : statusRank(a.status) - statusRank(b.status) || a.rid - b.rid,
       )
       const offset = Math.max(0, q.offset ?? 0)
       const limit = Math.min(Math.max(1, q.limit ?? 5), 50)
@@ -981,7 +1275,10 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         sessionId: q.sessionId ?? '',
         verb: 'browse',
         hits: page.map((r) => ({
-          entryId: r.rid, frontmatterId: r.id, titleSnap: r.title, domainSnap: r.domain_path,
+          entryId: r.rid,
+          frontmatterId: r.id,
+          titleSnap: r.title,
+          domainSnap: r.domain_path,
         })),
         query: {
           domain: q.domain,
@@ -1012,7 +1309,9 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       if (q.scope === 'global') {
         const global = selectGlobalRow.get()
         if (global === undefined) {
-          throw new Error(`write(global)：全局知识库未注册（scope='global' 注册行缺席）`)
+          throw new Error(
+            `write(global)：全局知识库未注册（scope='global' 注册行缺席）`,
+          )
         }
         return gateway.write(q, global.knowledge_dir, global.ws_path)
       }
@@ -1033,21 +1332,30 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
           callId: randomUUID(),
           sessionId: q.sessionId ?? '',
           verb: 'read',
-          hits: [{
-            entryId: entry.rid, frontmatterId: entry.id, titleSnap: entry.title, domainSnap: entry.domain_path,
-            contentSnap: outcome.body,
-          }],
+          hits: [
+            {
+              entryId: entry.rid,
+              frontmatterId: entry.id,
+              titleSnap: entry.title,
+              domainSnap: entry.domain_path,
+              contentSnap: outcome.body,
+            },
+          ],
           query: { entryId: entry.rid },
           hitCount: 1,
           durationMs: Date.now() - startMs,
           ...(q.turnSeq !== undefined ? { turnSeq: q.turnSeq } : {}),
-          ...(q.triggerText !== undefined ? { triggerText: q.triggerText } : {}),
+          ...(q.triggerText !== undefined
+            ? { triggerText: q.triggerText }
+            : {}),
         })
       }
       return outcome
     },
 
-    confirm: async (q: KnowledgeConfirmQuery): Promise<KnowledgeConfirmOutcome> => {
+    confirm: async (
+      q: KnowledgeConfirmQuery,
+    ): Promise<KnowledgeConfirmOutcome> => {
       await requireProject(q.projectId)
       return gateway.confirm(q)
     },
@@ -1064,7 +1372,12 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       const rejectMsg = (detail: string): never => {
         emitStorageDiag(
           emit,
-          storageDiag('warn', KNOWLEDGE_DOMAIN_UPDATE_EVENT, `域简介写入拒收：${detail}`, { cwd: q.wsPath }),
+          storageDiag(
+            'warn',
+            KNOWLEDGE_DOMAIN_UPDATE_EVENT,
+            `域简介写入拒收：${detail}`,
+            { cwd: q.wsPath },
+          ),
         )
         throw new Error(`setDomainDescription 拒收：${detail}`)
       }
@@ -1082,7 +1395,12 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       })
       emitStorageDiag(
         emit,
-        storageDiag('info', KNOWLEDGE_DOMAIN_UPDATE_EVENT, `域简介落表：${ws} / ${q.domain}`, { cwd: ws }),
+        storageDiag(
+          'info',
+          KNOWLEDGE_DOMAIN_UPDATE_EVENT,
+          `域简介落表：${ws} / ${q.domain}`,
+          { cwd: ws },
+        ),
       )
     },
 
@@ -1098,30 +1416,43 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
 
     // ── knowledge-review-ui 1.4：人工裁决写面（entryAction 通道服务面——entryId→slug 门面解析） ──
 
-    confirmBatch: async (q: KnowledgeConfirmBatchQuery): Promise<EntryActionResult[]> => {
+    confirmBatch: async (
+      q: KnowledgeConfirmBatchQuery,
+    ): Promise<EntryActionResult[]> => {
       await requireProject(q.projectId)
-      return runEntryBatch(q.entryIds, KNOWLEDGE_CONFIRM_EVENT, (ids) => review.confirmBatch(ids))
+      return runEntryBatch(q.entryIds, KNOWLEDGE_CONFIRM_EVENT, (ids) =>
+        review.confirmBatch(ids),
+      )
     },
 
-    rejectBatch: async (q: KnowledgeRejectBatchQuery): Promise<EntryActionResult[]> => {
+    rejectBatch: async (
+      q: KnowledgeRejectBatchQuery,
+    ): Promise<EntryActionResult[]> => {
       await requireProject(q.projectId)
-      return runEntryBatch(q.entryIds, KNOWLEDGE_REJECT_EVENT, (ids) => review.rejectBatch(ids))
+      return runEntryBatch(q.entryIds, KNOWLEDGE_REJECT_EVENT, (ids) =>
+        review.rejectBatch(ids),
+      )
     },
 
     // ── stage④ 1.5 召回反馈 + search hint 回填 ──
 
-    recallFeedback: async (q: RecallFeedbackRequest): Promise<RecallFeedbackOutcome> => feedback.apply(q),
+    recallFeedback: async (
+      q: RecallFeedbackRequest,
+    ): Promise<RecallFeedbackOutcome> => feedback.apply(q),
 
     annotateSearchHint(q: { callId: string; hint: string | null }): void {
       // 写时点结果事实（hint 为 tool 编排在检索收口后的产物——同 call 行 query_json
       // 快照键回填，零新列；有值才落键）
       withImmediateTransaction(db, () => {
         const rows = db
-          .prepare<[string], { id: number; query_json: string | null }>(
-            `SELECT id, query_json FROM knowledge_recall_logs WHERE call_id = ?`,
-          )
+          .prepare<
+            [string],
+            { id: number; query_json: string | null }
+          >(`SELECT id, query_json FROM knowledge_recall_logs WHERE call_id = ?`)
           .all(q.callId)
-        const update = db.prepare<[string, number]>(`UPDATE knowledge_recall_logs SET query_json = ? WHERE id = ?`)
+        const update = db.prepare<[string, number]>(
+          `UPDATE knowledge_recall_logs SET query_json = ? WHERE id = ?`,
+        )
         for (const row of rows) {
           if (row.query_json === null) continue
           let obj: Record<string, unknown>
@@ -1137,23 +1468,60 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
       })
     },
 
-    moveEntry: async (q: KnowledgeMoveEntryQuery): Promise<EntryActionResult> => {
+    moveEntry: async (
+      q: KnowledgeMoveEntryQuery,
+    ): Promise<EntryActionResult> => {
       const { wsPath, knowledgeDir } = await requireProject(q.projectId)
       const row = selectEntryByRowid.get(q.entryId)
       if (row === undefined) {
-        emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_ENTRY_MOVE_EVENT, `改域拒收：entryId 未命中 ${q.entryId}（actor=human）`, { projectId: q.projectId }))
-        return { entryId: q.entryId, outcome: 'failure', code: 'not-found', message: `entryId 未命中：${q.entryId}` }
+        emitStorageDiag(
+          emit,
+          storageDiag(
+            'warn',
+            KNOWLEDGE_ENTRY_MOVE_EVENT,
+            `改域拒收：entryId 未命中 ${q.entryId}（actor=human）`,
+            { projectId: q.projectId },
+          ),
+        )
+        return {
+          entryId: q.entryId,
+          outcome: 'failure',
+          code: 'not-found',
+          message: `entryId 未命中：${q.entryId}`,
+        }
       }
-      const result = await review.moveEntry({ id: row.id, targetDomain: q.targetDomain, wsPath, knowledgeDir })
-      return result.outcome === 'success' ? result : { ...result, entryId: q.entryId }
+      const result = await review.moveEntry({
+        id: row.id,
+        targetDomain: q.targetDomain,
+        wsPath,
+        knowledgeDir,
+      })
+      return result.outcome === 'success'
+        ? result
+        : { ...result, entryId: q.entryId }
     },
 
-    updateEntry: async (q: KnowledgeUpdateEntryQuery): Promise<EntryActionResult> => {
+    updateEntry: async (
+      q: KnowledgeUpdateEntryQuery,
+    ): Promise<EntryActionResult> => {
       const { knowledgeDir } = await requireProject(q.projectId)
       const row = selectEntryByRowid.get(q.entryId)
       if (row === undefined) {
-        emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_META_EDIT_EVENT, `元数据编辑拒收：entryId 未命中 ${q.entryId}（actor=human）`, { projectId: q.projectId }))
-        return { entryId: q.entryId, outcome: 'failure', code: 'not-found', message: `entryId 未命中：${q.entryId}` }
+        emitStorageDiag(
+          emit,
+          storageDiag(
+            'warn',
+            KNOWLEDGE_META_EDIT_EVENT,
+            `元数据编辑拒收：entryId 未命中 ${q.entryId}（actor=human）`,
+            { projectId: q.projectId },
+          ),
+        )
+        return {
+          entryId: q.entryId,
+          outcome: 'failure',
+          code: 'not-found',
+          message: `entryId 未命中：${q.entryId}`,
+        }
       }
       const result = await review.updateEntry({
         id: row.id,
@@ -1163,10 +1531,14 @@ function rankedToHits(ranked: readonly { entry: HitSource; score: number }[]): S
         body: q.body,
         knowledgeDir,
       })
-      return result.outcome === 'success' ? result : { ...result, entryId: q.entryId }
+      return result.outcome === 'success'
+        ? result
+        : { ...result, entryId: q.entryId }
     },
 
-    createDomain: async (q: KnowledgeCreateDomainQuery): Promise<KnowledgeCreateDomainOutcome> => {
+    createDomain: async (
+      q: KnowledgeCreateDomainQuery,
+    ): Promise<KnowledgeCreateDomainOutcome> => {
       const { wsPath, knowledgeDir } = await requireProject(q.projectId)
       return review.createDomain({ domain: q.domain, wsPath, knowledgeDir })
     },

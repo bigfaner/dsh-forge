@@ -8,13 +8,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { auditSkillReferencesResolved, runAllSourceAuditAnchors } from './anchors.js'
+import {
+  auditSkillReferencesResolved,
+  runAllSourceAuditAnchors,
+} from './anchors.js'
 import { stripSourceComments } from './source-scan.js'
 
 const tempRoots: string[] = []
 
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of tempRoots.splice(0))
+    rmSync(root, { recursive: true, force: true })
 })
 
 describe('5.3 审计锚①：当前仓零残留（技能引用零悬空）', () => {
@@ -22,7 +26,10 @@ describe('5.3 审计锚①：当前仓零残留（技能引用零悬空）', () 
   // 提时到 30s（findings 断言本身不受影响——零残留语义不变）
   it('技能引用锚全量跑批 → 零 findings', () => {
     const findings = runAllSourceAuditAnchors()
-    expect(findings, findings.map((f) => `${f.anchor}: ${f.detail}`).join('\n')).toEqual([])
+    expect(
+      findings,
+      findings.map((f) => `${f.anchor}: ${f.detail}`).join('\n'),
+    ).toEqual([])
   }, 30_000)
 })
 
@@ -40,33 +47,105 @@ describe('5.3 审计锚②：规则自证（负样例种植 → 拦截断言—�
       writeFileSync(join(root, rel), content, 'utf8')
     }
     mkdirSync(join(root, 'plugins/spec/skills/fix-bug'), { recursive: true })
-    writeFileSync(join(root, 'plugins/spec/skills/fix-bug/SKILL.md'), '# fix-bug\n', 'utf8')
+    writeFileSync(
+      join(root, 'plugins/spec/skills/fix-bug/SKILL.md'),
+      '# fix-bug\n',
+      'utf8',
+    )
     write('docs/conventions/testing/core.md', '# testing core\n')
     write(
       'plugins/task-loop/experts/ok-ref.md',
-      ['---', 'name: ok-ref', 'title: 合格样例', 'description: x', 'tools: [read]', 'skills: [fix-bug, docs/conventions/testing/core.md]', '---', '', '正文委托 fix-bug 技能走 TDD 流程。'].join('\n'),
+      [
+        '---',
+        'name: ok-ref',
+        'title: 合格样例',
+        'description: x',
+        'tools: [read]',
+        'skills: [fix-bug, docs/conventions/testing/core.md]',
+        '---',
+        '',
+        '正文委托 fix-bug 技能走 TDD 流程。',
+      ].join('\n'),
     )
     write(
       'plugins/task-loop/experts/ghost-tag.md',
-      ['---', 'name: ghost-tag', 'title: 标签悬空', 'description: x', 'tools: [read]', 'skills: [ghost-skill]', '---', '', '正文。'].join('\n'),
+      [
+        '---',
+        'name: ghost-tag',
+        'title: 标签悬空',
+        'description: x',
+        'tools: [read]',
+        'skills: [ghost-skill]',
+        '---',
+        '',
+        '正文。',
+      ].join('\n'),
     )
     write(
       'plugins/task-loop/experts/ghost-body.md',
-      ['---', 'name: ghost-body', 'title: 正文悬空', 'description: x', 'tools: [read]', 'skills: []', '---', '', '委托 ghost-skill 技能执行。'].join('\n'),
+      [
+        '---',
+        'name: ghost-body',
+        'title: 正文悬空',
+        'description: x',
+        'tools: [read]',
+        'skills: []',
+        '---',
+        '',
+        '委托 ghost-skill 技能执行。',
+      ].join('\n'),
     )
     write(
       'plugins/task-loop/experts/ghost-doc.md',
-      ['---', 'name: ghost-doc', 'title: 文档悬空', 'description: x', 'tools: [read]', 'skills: [docs/conventions/no-such-doc.md]', '---', '', '正文。'].join('\n'),
+      [
+        '---',
+        'name: ghost-doc',
+        'title: 文档悬空',
+        'description: x',
+        'tools: [read]',
+        'skills: [docs/conventions/no-such-doc.md]',
+        '---',
+        '',
+        '正文。',
+      ].join('\n'),
     )
     const findings = auditSkillReferencesResolved(root)
     expect(findings).toHaveLength(3)
-    expect(findings.some((f) => f.detail.includes('ghost-tag.md') && f.detail.includes('ghost-skill') && f.detail.includes('悬空'))).toBe(true)
-    expect(findings.some((f) => f.detail.includes('ghost-body.md') && f.detail.includes('ghost-skill') && f.detail.includes('悬空'))).toBe(true)
-    expect(findings.some((f) => f.detail.includes('ghost-doc.md') && f.detail.includes('docs/conventions/no-such-doc.md') && f.detail.includes('悬空'))).toBe(true)
+    expect(
+      findings.some(
+        (f) =>
+          f.detail.includes('ghost-tag.md') &&
+          f.detail.includes('ghost-skill') &&
+          f.detail.includes('悬空'),
+      ),
+    ).toBe(true)
+    expect(
+      findings.some(
+        (f) =>
+          f.detail.includes('ghost-body.md') &&
+          f.detail.includes('ghost-skill') &&
+          f.detail.includes('悬空'),
+      ),
+    ).toBe(true)
+    expect(
+      findings.some(
+        (f) =>
+          f.detail.includes('ghost-doc.md') &&
+          f.detail.includes('docs/conventions/no-such-doc.md') &&
+          f.detail.includes('悬空'),
+      ),
+    ).toBe(true)
   })
 
   it('注释剥离保行号（引擎基元——块注释空格替身）', () => {
-    const stripped = stripSourceComments(['// 注释 fs.watch(x) 不计', 'const a = 1', '/* 块', ' 注释 */ const b = 2'].join('\n'))
+    const stripped = stripSourceComments(
+      [
+        '// 注释 fs.watch(x) 不计',
+        'const a = 1',
+        '/* 块',
+        ' 注释 */ const b = 2',
+      ].join('\n'),
+    )
     expect(stripped.split('\n')).toHaveLength(4) // 块注释空格替身——行号保真
     expect(stripped.split('\n')[0]!.trim()).toBe('')
     expect(stripped.split('\n')[2]!.trim()).toBe('')

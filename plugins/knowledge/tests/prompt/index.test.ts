@@ -19,7 +19,8 @@ import type { DomainIndexRow } from '../../host/service/internal.js'
 
 // LF 归一读文件（md-inline 构建期内联同构口径）；去尾换行（文件惯例 vs 渲染产物）
 const HERE = join(import.meta.dirname, '..', '..')
-const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
+const readLf = (rel: string): string =>
+  readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
 describe('段常量（prompt-consolidation 段序表）', () => {
   it('两段名 forge:knowledge / forge:knowledge-domains，order 560/570', () => {
@@ -33,10 +34,14 @@ describe('段常量（prompt-consolidation 段序表）', () => {
 })
 
 describe('renderKnowledgeStaticSection（md 正本 + 占位符替换 + wrapXmlBlock 包裹）', () => {
-  const text = renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
+  const text = renderKnowledgeStaticSection({
+    maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH,
+  })
 
   it('渲染结果逐字等于期望文件（fixtures/prompts/knowledge.expect.md，LF）', () => {
-    expect(text).toBe(readLf('tests/fixtures/prompts/knowledge.expect.md').trimEnd())
+    expect(text).toBe(
+      readLf('tests/fixtures/prompts/knowledge.expect.md').trimEnd(),
+    )
     // md 正本在场：prompts/knowledge.md 非空
     expect(readLf('prompts/knowledge.md').trimEnd()).not.toBe('')
   })
@@ -50,11 +55,17 @@ describe('renderKnowledgeStaticSection（md 正本 + 占位符替换 + wrapXmlBl
     expect(text).toContain('## 知识库')
     expect(text).toContain('动手前先检索，不凭记忆重推')
     expect(text).toContain('检索无结果时同样回到原始文件')
-    expect(text).toContain('1. 定域：从下方 <knowledge-domains> 块选最匹配的域，传 domain_prefix')
+    expect(text).toContain(
+      '1. 定域：从下方 <knowledge-domains> 块选最匹配的域，传 domain_prefix',
+    )
     expect(text).toContain('2. 检索：调 knowledge_search')
-    expect(text).toContain('3. 精读：按摘要与 score 选文档，用 knowledge_read 读正文')
+    expect(text).toContain(
+      '3. 精读：按摘要与 score 选文档，用 knowledge_read 读正文',
+    )
     expect(text).toContain('归档规则（每次写入都遵循）：')
-    expect(text).toContain('- 归入与主题匹配的最深一级既有子域；没有合适的父域才新建子域')
+    expect(text).toContain(
+      '- 归入与主题匹配的最深一级既有子域；没有合适的父域才新建子域',
+    )
     expect(text).toContain('- 子域名要能自解释：没有简介时，只能凭域名选域')
     expect(text).toContain('- 用 knowledge_browse 查看子域条目数')
     expect(text).toContain('- 两个候选域拿不准时归父域，靠关键词区分')
@@ -63,9 +74,15 @@ describe('renderKnowledgeStaticSection（md 正本 + 占位符替换 + wrapXmlBl
   })
 
   it('最大层级占位符 = lib/api 常量（单一来源）；写入面零工具说明；零裸 {{ 与残留占位符', () => {
-    expect(text).toContain(`子域最多 ${String(FRONTMATTER_DOMAIN_MAX_DEPTH)} 级`)
+    expect(text).toContain(
+      `子域最多 ${String(FRONTMATTER_DOMAIN_MAX_DEPTH)} 级`,
+    )
     expect(text).not.toContain('<最大层级>')
-    for (const name of ['knowledge_write', 'knowledge_supersede', 'knowledge_reinstate']) {
+    for (const name of [
+      'knowledge_write',
+      'knowledge_supersede',
+      'knowledge_reinstate',
+    ]) {
       expect(text).not.toContain(name)
     }
     expect(text.match(/\{\{/g)).toBeNull()
@@ -75,17 +92,24 @@ describe('renderKnowledgeStaticSection（md 正本 + 占位符替换 + wrapXmlBl
 })
 
 describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截断）', () => {
-  const row = (domainPath: string, entryCount: number, description: string | null = null): DomainIndexRow => ({
+  const row = (
+    domainPath: string,
+    entryCount: number,
+    description: string | null = null,
+  ): DomainIndexRow => ({
     domainPath,
     entryCount,
     depth: domainPath.split('/').length,
     description,
   })
 
-  it('空行集空返 \'\'（段退场）；count ≤ 0 域隐去', () => {
+  it("空行集空返 ''（段退场）；count ≤ 0 域隐去", () => {
     expect(renderKnowledgeDomainsSection([])).toBe('')
     expect(renderKnowledgeDomainsSection([row('zero', 0)])).toBe('')
-    const text = renderKnowledgeDomainsSection([row('kept', 3, 'x'), row('kept/sub', 0)])
+    const text = renderKnowledgeDomainsSection([
+      row('kept', 3, 'x'),
+      row('kept/sub', 0),
+    ])
     expect(text).toContain('kept — x')
     expect(text).not.toContain('sub')
   })
@@ -96,7 +120,9 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     expect(text).toContain('examples — <无简介>')
     expect(text).not.toContain('篇')
     expect(text).toContain('</knowledge-domains>')
-    const described = renderKnowledgeDomainsSection([row('conventions', 44, '声明性约束与惯例')])
+    const described = renderKnowledgeDomainsSection([
+      row('conventions', 44, '声明性约束与惯例'),
+    ])
     expect(described).toContain('conventions — 声明性约束与惯例')
   })
 
@@ -117,13 +143,17 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
 
   it('段尾指认行固定：归档规则指认 + 子域 prefix 构成规则；树体包 fenced code block + 标签内侧空行（断 HTML block 吞行）', () => {
     const text = renderKnowledgeDomainsSection([row('a', 1)])
-    expect(text).toContain('归档规则：见上文 knowledge-base 块。子域 domain_prefix = 父路径/名称。')
+    expect(text).toContain(
+      '归档规则：见上文 knowledge-base 块。子域 domain_prefix = 父路径/名称。',
+    )
     expect(text).toContain('<knowledge-domains>\n\n```text\n')
     expect(text.endsWith('```\n\n</knowledge-domains>')).toBe(true)
   })
 
   it('单顶域超配额：保留子域按域路径字典序截至 5 + `… 还有 N 个子域` 行', () => {
-    const children = Array.from({ length: 8 }, (_, i) => row(`t/c${String(i)}`, 10 - i))
+    const children = Array.from({ length: 8 }, (_, i) =>
+      row(`t/c${String(i)}`, 10 - i),
+    )
     const text = renderKnowledgeDomainsSection([row('t', 100), ...children])
     expect(text).toContain('t — <无简介>')
     // 本夹具条目数序与路径序一致，保留 c0 不可区分两种序；错位时见下一用例
@@ -157,7 +187,9 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
 
   it('条目数并列：保留集按域路径字典序选取，不依赖输入行序', () => {
     // 6 个子域条目数全等——并列时字典序最后的 fff 被裁；输入逆序给出以证明不依赖上游行序
-    const children = ['fff', 'eee', 'ddd', 'ccc', 'bbb', 'aaa'].map((leaf) => row(`t/${leaf}`, 5))
+    const children = ['fff', 'eee', 'ddd', 'ccc', 'bbb', 'aaa'].map((leaf) =>
+      row(`t/${leaf}`, 5),
+    )
     const text = renderKnowledgeDomainsSection([row('t', 30), ...children])
     expect(text).toContain('├─ eee')
     expect(text).not.toContain('fff')
@@ -187,10 +219,20 @@ describe('renderKnowledgeDomainsSection（目录树形态/简介省略/双限截
     const rows: DomainIndexRow[] = []
     for (let t = 0; t < 10; t += 1) {
       rows.push(row(`t${String(t)}`, 50 - t))
-      for (let c = 0; c < 5; c += 1) rows.push(row(`t${String(t)}/c${String(c)}`, 5 - c))
+      for (let c = 0; c < 5; c += 1)
+        rows.push(row(`t${String(t)}/c${String(c)}`, 5 - c))
     }
     const text = renderKnowledgeDomainsSection(rows)
-    const bodyLines = text.split('\n').filter((l) => l !== '<knowledge-domains>' && l !== '</knowledge-domains>' && l !== '```text' && l !== '```' && l !== '')
+    const bodyLines = text
+      .split('\n')
+      .filter(
+        (l) =>
+          l !== '<knowledge-domains>' &&
+          l !== '</knowledge-domains>' &&
+          l !== '```text' &&
+          l !== '```' &&
+          l !== '',
+      )
     // 4 块 × 6 行 + 截断行 + 指认行 = 26（另加 fence 首尾两行不计内容行）
     expect(bodyLines).toHaveLength(26)
     expect(text).toContain('… 还有 6 个域（用 domain_prefix 检索）')

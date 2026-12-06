@@ -14,10 +14,18 @@
 // - Workers=2 并行互扰修复：bundle 四套件共享隔离 home/profile 独占态——beforeAll 取套件
 //   互斥锁跨文件串行化（acquireSuiteLock/releaseSuiteLock）。
 //
-// 环境前置（真机收口轮置位）：FORGE_COMBO_E2E=1 + FORGE_COMBO_DSH_HOME + 
+// 环境前置（真机收口轮置位）：FORGE_COMBO_E2E=1 + FORGE_COMBO_DSH_HOME +
 // FORGE_COMBO_RELEASE_TREE（bundle 变体发布树；闭包物化副本经 FORGE_COMBO_NPM_SOURCE_DIR
 // 优先）。缺省整组 skip（SMOKE-LEDGER 留痕）。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -62,7 +70,10 @@ import {
   type WebHost,
 } from '../bundle/support.js'
 
-test.skip(!comboGateOn(), 'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过')
+test.skip(
+  !comboGateOn(),
+  'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过',
+)
 
 const PROFILE = 'web'
 const env = comboEnv()
@@ -92,7 +103,10 @@ test.beforeAll(async () => {
   preflightCommitCharge()
   // Workers=2 并行互扰修复：bundle 四套件对宿主/profile 独占敏感——跨套件互斥锁串行化
   await acquireSuiteLock(env, 'bundle-install-fullchain')
-  test.skip(generationFrozen(env, PROFILE), '世代冻结判据命中（0b5230e1 判据族）——整旅程条件 skip，SMOKE-LEDGER 留痕')
+  test.skip(
+    generationFrozen(env, PROFILE),
+    '世代冻结判据命中（0b5230e1 判据族）——整旅程条件 skip，SMOKE-LEDGER 留痕',
+  )
   // bundle 正装共享建成（purge → add → 廉价代际门，已建成且复验通过即跳过——G1 复装幂等，断言面零变更）
   await ensureInstalledShared(env, PROFILE)
 })
@@ -100,7 +114,10 @@ test.beforeAll(async () => {
 test('CT-BIF-G1 #O-G1-1：一条命令六包全装（exit 0 + profile node_modules 六包齐备）', async () => {
   const source = requireBundleSource(env)
   const add = await pluginAdd(env, source, PROFILE)
-  expect(add.code, `bundle add 成功（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`).toBe(0)
+  expect(
+    add.code,
+    `bundle add 成功（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`,
+  ).toBe(0)
   expectSixPkgsPresent(nodeModulesOf(env, PROFILE))
 })
 
@@ -109,7 +126,10 @@ test('CT-BIF-G2 #O-G2-1/#O-G2-2：插件管理页一包一卡（forge 卡在场 
   await openPluginManager(h.page)
   await expect(h.page.locator(pluginCard(FORGE_PKG))).toBeVisible()
   for (const bare of BARE_BUNDLES) {
-    await expect(h.page.locator(pluginCard(bare)), `五件条目缺席（负断言逐包判定）${bare}`).toHaveCount(0)
+    await expect(
+      h.page.locator(pluginCard(bare)),
+      `五件条目缺席（负断言逐包判定）${bare}`,
+    ).toHaveCount(0)
   }
 })
 
@@ -131,12 +151,16 @@ test('CT-BIF-G4 #O-G4-1：行级启停语义往返（project 行关→开；状�
   // 关：开关 → user 层 patch override（宿主持久化事实——probe-uninstall patch.ts:17 语义）
   await toggleRowSwitch(detail, 'project', false)
   await expect
-    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 })
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
     .toBe(true)
   // 开：override 被吸收（合并语义——复记删除，残留不污染）
   await toggleRowSwitch(detail, 'project', true)
   await expect
-    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 })
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
     .toBe(false)
 })
 
@@ -144,9 +168,19 @@ test('CT-BIF-G5 #O-G5-1：bundle 级整包启停往返（forge 条目关→开�
   const h = await ensureHost()
   const detail = await openForgeDetail(h.page)
   await toggleRowSwitch(detail, FORGE_ROW_ID, false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
   await toggleRowSwitch(detail, FORGE_ROW_ID, true)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(false)
 })
 
 test('CT-BIF-G6 #O-G6-1：五件服务与 UI 全量在场（服务面代际戳 + forge-bundle-apply 标记 + client 注入通道取件）', async () => {
@@ -156,12 +190,16 @@ test('CT-BIF-G6 #O-G6-1：五件服务与 UI 全量在场（服务面代际戳 +
   // 服务面 bundle 特有标记②：forge-bundle-apply diag 事件（diag jsonl 或 boot stdout）
   const diag = readForgeDiagEvents(env.dshHome)
   expect(
-    diag.includes('forge-bundle-apply') || hostStdout().includes('forge-bundle-apply'),
+    diag.includes('forge-bundle-apply') ||
+      hostStdout().includes('forge-bundle-apply'),
     `forge-bundle-apply 标记在场（diag=${JSON.stringify(diag.slice(-4))}）`,
   ).toBe(true)
   // 五件 UI 全量在场：client 注入通道实际取件（行为锚——同代文件被宿主实际装载）
   for (const bare of BARE_BUNDLES) {
-    expect(h.clientUrls.some((u) => u.includes(bare)), `client 注入通道实际取件 ${bare}`).toBe(true)
+    expect(
+      h.clientUrls.some((u) => u.includes(bare)),
+      `client 注入通道实际取件 ${bare}`,
+    ).toBe(true)
   }
 })
 
@@ -173,7 +211,10 @@ test('CT-BIF-G7 #O-G7-1：共库 db 落点单源（四持库件 dbFile = {home}/
   const db = comboDbPath(env.dshHome)
   if (!existsSync(db)) return
   // O-G7-1：单文件共享落点 + 非各包私有库（单装缺省库缺席）
-  expect(existsSync(join(env.dshHome, 'forge', 'db', 'project', 'project.db')), '零 project 单装私有库（负断言）').toBe(false)
+  expect(
+    existsSync(join(env.dshHome, 'forge', 'db', 'project', 'project.db')),
+    '零 project 单装私有库（负断言）',
+  ).toBe(false)
 })
 
 test('CT-BIF-G8 #O-G8-1：标准模式零成员技能 + preset 子树技能实例在场（dump-config 合并实况——1.34 技能预设独占收敛：顶层零五件 skills 行，双 preset 子树实例齐备 + 零装载 throw）', async () => {
@@ -181,8 +222,15 @@ test('CT-BIF-G8 #O-G8-1：标准模式零成员技能 + preset 子树技能实�
   const dump = await dumpConfig(env, PROFILE)
   expectPresetSkillInstances(dump)
   // INV-4 零 throw：宿主存活 + boot/运行日志零装载异常（模块解析失败/未处理拒绝）
-  expect(h.child.exitCode, '宿主进程存活（零装载 throw 的进程面证据）').toBeNull()
-  for (const clue of ['ERR_MODULE_NOT_FOUND', 'UnhandledPromiseRejection', 'providerName 同层重名']) {
+  expect(
+    h.child.exitCode,
+    '宿主进程存活（零装载 throw 的进程面证据）',
+  ).toBeNull()
+  for (const clue of [
+    'ERR_MODULE_NOT_FOUND',
+    'UnhandledPromiseRejection',
+    'providerName 同层重名',
+  ]) {
     expect(hostStdout(), `零装载异常标记 ${clue}`).not.toContain(clue)
   }
 })
@@ -193,9 +241,18 @@ test('CT-BIF-G9 #O-G9-1：Forge模式预设可见性（order=2 定值 pin + pres
   const forgeStart = dump.indexOf('- id: preset-forge')
   expect(forgeStart, 'preset-forge 段在场').toBeGreaterThanOrEqual(0)
   const forgeEnd = dump.indexOf('\n- id: ', forgeStart + 1)
-  const forgePresetBlock = dump.slice(forgeStart, forgeEnd < 0 ? dump.length : forgeEnd)
-  expect(forgePresetBlock, 'preset 子树 skills 实例在场（filesystem-forge）').toContain('providerName: filesystem-forge')
-  expect(forgePresetBlock, 'preset 子树 skills 混合锚（customSkillDirs）').toContain('customSkillDirs')
+  const forgePresetBlock = dump.slice(
+    forgeStart,
+    forgeEnd < 0 ? dump.length : forgeEnd,
+  )
+  expect(
+    forgePresetBlock,
+    'preset 子树 skills 实例在场（filesystem-forge）',
+  ).toContain('providerName: filesystem-forge')
+  expect(
+    forgePresetBlock,
+    'preset 子树 skills 混合锚（customSkillDirs）',
+  ).toContain('customSkillDirs')
   expectPresetSkillInstances(dump)
 })
 
@@ -212,7 +269,9 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
   // react-dom/manifest dsh.client.external——宿主页面运行时提供），复放以自返 stub
   // 供缝（原型链挂载——esbuild __toESM 克隆原型，stub 缺席即红）。
   const stubNs = new Proxy({}, { get: () => stubFn })
-  const stubFn = function stubRequireResult () { return stubFn }
+  const stubFn = function stubRequireResult() {
+    return stubFn
+  }
   Object.setPrototypeOf(stubFn, stubNs)
   for (const bare of BARE_BUNDLES) {
     const face = clientFaceFile(nm, bare)
@@ -223,7 +282,11 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
       {
         window: {
           __ModuleLoader__: {
-            load: ({ factory }: { factory: (req: (id: string) => unknown) => unknown }) => {
+            load: ({
+              factory,
+            }: {
+              factory: (req: (id: string) => unknown) => unknown
+            }) => {
               materialized = factory(() => stubFn)
             },
           },
@@ -231,11 +294,22 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
       },
       { timeout: 2000 },
     )
-    const faceObj = (materialized as { default?: unknown } | undefined)?.default ?? materialized
-    expect(typeof (faceObj as { apply?: unknown } | undefined)?.apply, `client apply 面装载往返（vm 复放 + apply 导出在场）${bare}`).toBe('function')
-    expect(face.startsWith(nm), `解析自 profile 副本（源目录零参与）${bare}`).toBe(true)
+    const faceObj =
+      (materialized as { default?: unknown } | undefined)?.default ??
+      materialized
+    expect(
+      typeof (faceObj as { apply?: unknown } | undefined)?.apply,
+      `client apply 面装载往返（vm 复放 + apply 导出在场）${bare}`,
+    ).toBe('function')
+    expect(
+      face.startsWith(nm),
+      `解析自 profile 副本（源目录零参与）${bare}`,
+    ).toBe(true)
   }
-  expect(statSync(join(source, 'package.json')).mtimeMs, '源目录零触碰（mtime 不变——非破坏性验证）').toBe(srcBefore)
+  expect(
+    statSync(join(source, 'package.json')).mtimeMs,
+    '源目录零触碰（mtime 不变——非破坏性验证）',
+  ).toBe(srcBefore)
 })
 
 test('CT-BIF-B1 #O-B1-1/#O-B1-2：安装互斥 loud-fail（单装 project 后 bundle add → 非零退出 + 既有安装零变化）', async () => {
@@ -244,13 +318,22 @@ test('CT-BIF-B1 #O-B1-1/#O-B1-2：安装互斥 loud-fail（单装 project 后 bu
   const tgz = packTarball(join(requireBundleSource(env), '..', 'project'))
   const add = await pluginAdd(env, tgz, PROFILE)
   expect(add.code, '互斥 loud-fail（exit ≠ 0）').not.toBe(0)
-  expect(`${add.stderr}\n${add.stdout}`, '互斥报错语义在场（非裸失败）').toMatch(/互斥|冲突|conflict|already|已装|exist/u)
-  expect(readdirSync(join(nm, '@dsh-forge')).sort().join(','), '既有安装逐件原样（零静默半装）').toBe(before)
+  expect(
+    `${add.stderr}\n${add.stdout}`,
+    '互斥报错语义在场（非裸失败）',
+  ).toMatch(/互斥|冲突|conflict|already|已装|exist/u)
+  expect(
+    readdirSync(join(nm, '@dsh-forge')).sort().join(','),
+    '既有安装逐件原样（零静默半装）',
+  ).toBe(before)
 })
 
 test('CT-BIF-B2 #O-B2-1：重复安装幂等（重装成功 + 从正源刷新 + 呈现与首装一致）', async () => {
   const add = await pluginAdd(env, requireBundleSource(env), PROFILE)
-  expect(add.code, `重装成功（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`).toBe(0)
+  expect(
+    add.code,
+    `重装成功（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`,
+  ).toBe(0)
   expectSixPkgsPresent(nodeModulesOf(env, PROFILE))
   cheapGenerationGate(nodeModulesOf(env, PROFILE))
   expectSixInsertEntries(await dumpConfig(env, PROFILE))
@@ -260,28 +343,54 @@ test('CT-BIF-B3 #O-B3-1：forge 壳行自身启停跨重启不漂（停用 → �
   const h = await ensureHost()
   const detail = await openForgeDetail(h.page)
   await toggleRowSwitch(detail, FORGE_ROW_ID, false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
   // 宿主重启（自拉实例——close 后复启，单实例语义下冷启动复锚）
   await stopHost()
   await ensureHost()
-  expect(overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), '停用态跨重启持久（零态漂）').toBe(true)
+  expect(
+    overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+    '停用态跨重启持久（零态漂）',
+  ).toBe(true)
   // 复原：开启态回收（后续用例基线）
   const detail2 = await openForgeDetail((await ensureHost()).page)
   await toggleRowSwitch(detail2, FORGE_ROW_ID, true)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(false)
 })
 
 test('CT-BIF-B4 #O-B4-1：行级启停后组合实况一致性（被关闭件 disabled、其余在件原样——INV-1 config face）', async () => {
   const h = await ensureHost()
   const detail = await openForgeDetail(h.page)
   await toggleRowSwitch(detail, 'project', false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
+    .toBe(true)
   const dump = await dumpConfig(env, PROFILE)
   // 新状态面：被关闭件呈停用语义、其余四件 skills 行不受牵连
-  expect(overrideDisabled(readProfilePatch(env, PROFILE), 'project'), '被关闭件停用态在案').toBe(true)
-  expect(dump, '其余件插行不受牵连（task-loop 行原样）').toMatch(/- id: task-loop/)
+  expect(
+    overrideDisabled(readProfilePatch(env, PROFILE), 'project'),
+    '被关闭件停用态在案',
+  ).toBe(true)
+  expect(dump, '其余件插行不受牵连（task-loop 行原样）').toMatch(
+    /- id: task-loop/,
+  )
   await toggleRowSwitch(detail, 'project', true)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
+    .toBe(false)
 })
 
 test('CT-BIF-B5 #O-B5-1：preset 子树技能实例共存零 throw + 单件停用不牵连（INV-4——实例锚独立于成员插行启停）', async () => {
@@ -290,12 +399,25 @@ test('CT-BIF-B5 #O-B5-1：preset 子树技能实例共存零 throw + 单件停�
   expect(h.child.exitCode, '全量装载零 throw（进程面）').toBeNull()
   const detail = await openForgeDetail(h.page)
   await toggleRowSwitch(detail, 'knowledge', false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'knowledge'), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'knowledge'), {
+      timeout: 60_000,
+    })
+    .toBe(true)
   const dump = await dumpConfig(env, PROFILE)
-  expect(dump, '停用 knowledge 后 preset-forge skills 实例原样（子树实例锚独立）').toContain('- id: skill-filesystem-forge')
-  expect(dump, '停用 knowledge 后 preset-headhunter skills 实例原样').toContain('- id: skill-filesystem-expert-squad')
+  expect(
+    dump,
+    '停用 knowledge 后 preset-forge skills 实例原样（子树实例锚独立）',
+  ).toContain('- id: skill-filesystem-forge')
+  expect(dump, '停用 knowledge 后 preset-headhunter skills 实例原样').toContain(
+    '- id: skill-filesystem-expert-squad',
+  )
   await toggleRowSwitch(detail, 'knowledge', true)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'knowledge'), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'knowledge'), {
+      timeout: 60_000,
+    })
+    .toBe(false)
 })
 
 test('CT-BIF-B6 #O-B6-1：整包停用态下行级操作零半激活（停用面一致——五件全量停用、无任一件单独激活）', async () => {
@@ -303,16 +425,29 @@ test('CT-BIF-B6 #O-B6-1：整包停用态下行级操作零半激活（停用面
   const detail = await openForgeDetail(h.page)
   // 整包停用
   await toggleRowSwitch(detail, FORGE_ROW_ID, false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
   // 停用态下行级操作尝试 → 停用面一致（零半激活：任一件单独 disabled override 不得新增激活语义）
   const patch = readProfilePatch(env, PROFILE)
   for (const bare of SIX_ROW_IDS) {
     if (bare === FORGE_ROW_ID) continue
-    expect(overrideDisabled(patch, bare) ? 'disabled' : 'inherited', `整包停用态下 ${bare} 停用面一致（禁半激活）`).not.toBe('enabled-only')
+    expect(
+      overrideDisabled(patch, bare) ? 'disabled' : 'inherited',
+      `整包停用态下 ${bare} 停用面一致（禁半激活）`,
+    ).not.toBe('enabled-only')
   }
   // 整包恢复（基线回收）
   await toggleRowSwitch(detail, FORGE_ROW_ID, true)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(
+      () => overrideDisabled(readProfilePatch(env, PROFILE), FORGE_ROW_ID),
+      { timeout: 60_000 },
+    )
+    .toBe(false)
 })
 
 test('CT-BIF-B7 #O-B7-1：版本双校验失败立即停（守卫反例注入——doctored manifest → 抛出 → 复原 → 绿）', async () => {
@@ -323,16 +458,24 @@ test('CT-BIF-B7 #O-B7-1：版本双校验失败立即停（守卫反例注入—
   mkdirSync(join(fake, '@dsh-forge'), { recursive: true })
   for (const pkg of [FORGE_PKG, ...BARE_BUNDLES]) {
     const src = join(nm, '@dsh-forge', pkg.slice('@dsh-forge/'.length))
-    rmSync(join(fake, '@dsh-forge', pkg.slice('@dsh-forge/'.length)), { recursive: true, force: true })
+    rmSync(join(fake, '@dsh-forge', pkg.slice('@dsh-forge/'.length)), {
+      recursive: true,
+      force: true,
+    })
     const { cpSync } = await import('node:fs')
-    cpSync(src, join(fake, '@dsh-forge', pkg.slice('@dsh-forge/'.length)), { recursive: true })
+    cpSync(src, join(fake, '@dsh-forge', pkg.slice('@dsh-forge/'.length)), {
+      recursive: true,
+    })
   }
   const pkgFile = join(fake, '@dsh-forge', 'forge', 'package.json')
   const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { version: string }
   pkg.version = '0.0.0-doctored'
   const { writeFileSync } = await import('node:fs')
   writeFileSync(pkgFile, JSON.stringify(pkg), 'utf8')
-  expect(() => cheapGenerationGate(fake), '反例注入：doctored manifest → 双校验门抛出（红）').toThrow()
+  expect(
+    () => cheapGenerationGate(fake),
+    '反例注入：doctored manifest → 双校验门抛出（红）',
+  ).toThrow()
   cheapGenerationGate(nm)
   rmSync(fake, { recursive: true, force: true })
 })

@@ -23,7 +23,10 @@ describe('startSelfHostedStorage（自启判定 + fail-soft）', () => {
     expect(storage).toBeDefined()
     const s = storage!
     try {
-      const row = s.registry.upsert(join(tmpRoot(), 'ws'), join(tmpRoot(), 'ws', '.knowledge'))
+      const row = s.registry.upsert(
+        join(tmpRoot(), 'ws'),
+        join(tmpRoot(), 'ws', '.knowledge'),
+      )
       expect(s.registry.findByWsPath(row.wsPath)).toBeDefined()
     } finally {
       s.close()
@@ -33,7 +36,9 @@ describe('startSelfHostedStorage（自启判定 + fail-soft）', () => {
 
   it('dshHomePath 服务在场 → 缺省路径自启（{forgeRoot}/db/knowledge/knowledge.db）', () => {
     const home = tmpRoot()
-    const storage = startSelfHostedStorage({ dshHomePathOf: () => join(home, 'forge') })
+    const storage = startSelfHostedStorage({
+      dshHomePathOf: () => join(home, 'forge'),
+    })
     expect(storage).toBeDefined()
     storage!.close()
   })
@@ -46,6 +51,8 @@ describe('startSelfHostedStorage（自启判定 + fail-soft）', () => {
     const root = tmpRoot()
     const blocker = join(root, 'blocker')
     writeFileSync(blocker, 'not a dir')
-    expect(startSelfHostedStorage({ dbFile: join(blocker, 'knowledge.db') })).toBeUndefined()
+    expect(
+      startSelfHostedStorage({ dbFile: join(blocker, 'knowledge.db') }),
+    ).toBeUndefined()
   })
 })

@@ -68,12 +68,22 @@ export class CompensationError extends ProjectDomainError {
  */
 export function asRemoteErrorShape(cause: unknown): unknown {
   if (typeof cause !== 'object' || cause === null) return cause
-  const err = cause as { isDSHRemoteError?: unknown; code?: unknown; message?: unknown; data?: unknown }
+  const err = cause as {
+    isDSHRemoteError?: unknown
+    code?: unknown
+    message?: unknown
+    data?: unknown
+  }
   if (err.isDSHRemoteError === true) return cause
   if (typeof err.code !== 'string') return cause
-  const shaped = new Error(typeof err.message === 'string' ? err.message : String(cause))
+  const shaped = new Error(
+    typeof err.message === 'string' ? err.message : String(cause),
+  )
   const sourceName = (cause as { name?: unknown }).name
-  shaped.name = typeof sourceName === 'string' && sourceName !== 'Error' ? sourceName : err.code
+  shaped.name =
+    typeof sourceName === 'string' && sourceName !== 'Error'
+      ? sourceName
+      : err.code
   return Object.assign(shaped, {
     isDSHRemoteError: true as const,
     code: err.code,
@@ -86,7 +96,10 @@ export function asRemoteErrorShape(cause: unknown): unknown {
  * 诊断缝发射（fire-and-forget）——onDiag 缺席走 console 兜底（诊断不静默，lib-diag 单源）。
  * DiagEmitFace 形状的 ctx 直接透传 emitDiag；测试注入收集闭包。
  */
-export function diag(ctx: DiagEmitFace | ((payload: DiagPayload) => void) | undefined, payload: DiagPayload): void {
+export function diag(
+  ctx: DiagEmitFace | ((payload: DiagPayload) => void) | undefined,
+  payload: DiagPayload,
+): void {
   if (ctx === undefined) {
     emitDiagOrFallback(undefined, payload)
     return
@@ -96,7 +109,11 @@ export function diag(ctx: DiagEmitFace | ((payload: DiagPayload) => void) | unde
     return
   }
   emitDiagOrFallback(
-    (p) => ctx.emit(DIAG_EVENT, { ...p, process: 'main' }) /* 进程位由装配侧单面补齐——插件域恒 main 进程 */,
+    (p) =>
+      ctx.emit(DIAG_EVENT, {
+        ...p,
+        process: 'main',
+      }) /* 进程位由装配侧单面补齐——插件域恒 main 进程 */,
     payload,
   )
 }

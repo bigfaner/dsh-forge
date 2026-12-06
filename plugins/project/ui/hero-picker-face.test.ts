@@ -17,7 +17,10 @@ function fakeSlots(): {
   slots: SectionSlotsFace
   registers: Array<{ options: Record<string, unknown>; component: unknown }>
 } {
-  const registers: Array<{ options: Record<string, unknown>; component: unknown }> = []
+  const registers: Array<{
+    options: Record<string, unknown>
+    component: unknown
+  }> = []
   const slots: SectionSlotsFace = {
     inject: (key: string, callback: () => (() => void) | undefined) => {
       const dispose = callback()
@@ -31,15 +34,21 @@ function fakeSlots(): {
   return { slots, registers }
 }
 
-const snapshotSource = (items: readonly unknown[]): SnapshotSource<{ items: readonly unknown[] }> => ({
+const snapshotSource = (
+  items: readonly unknown[],
+): SnapshotSource<{ items: readonly unknown[] }> => ({
   getSnapshot: () => ({ items }),
   subscribe: () => () => {},
 })
 
-const baseCtx = (overrides?: Partial<Record<string, unknown>>): HeroPickerFaceCtx => {
+const baseCtx = (
+  overrides?: Partial<Record<string, unknown>>,
+): HeroPickerFaceCtx => {
   const services: Record<string, unknown> = {
     sessions: { binding: () => undefined },
-    workspaces: { list: snapshotSource([{ workspaceId: 'w-1', path: 'C:/ws/p1' }]) },
+    workspaces: {
+      list: snapshotSource([{ workspaceId: 'w-1', path: 'C:/ws/p1' }]),
+    },
     uiWorkspace: {
       openWorkspace: vi.fn(() => Promise.resolve()),
       mainReference: { sessionId: undefined },
@@ -69,28 +78,39 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
     expect(row.options.key).toBeUndefined()
     const inject = row.options.inject as () => Record<string, unknown>
     const face = inject()
-    expect(typeof (face.workspaces as SnapshotSource<unknown>).getSnapshot).toBe('function')
+    expect(
+      typeof (face.workspaces as SnapshotSource<unknown>).getSnapshot,
+    ).toBe('function')
     expect(typeof face.openWorkspace).toBe('function')
     expect(row.component).toBeDefined()
   })
 
   it('workspaces 缺席 → 不注册（官方 WorkspacePicker 保持）', () => {
     const { slots, registers } = fakeSlots()
-    const diag = registerHeroPickerFace(baseCtx({ workspaces: undefined }), slots)
+    const diag = registerHeroPickerFace(
+      baseCtx({ workspaces: undefined }),
+      slots,
+    )
     expect(diag.registered).toEqual([])
     expect(registers).toHaveLength(0)
   })
 
   it('workspaces.list 形状漂移（getSnapshot 缺席）→ 不注册', () => {
     const { slots, registers } = fakeSlots()
-    const diag = registerHeroPickerFace(baseCtx({ workspaces: { list: {} } }), slots)
+    const diag = registerHeroPickerFace(
+      baseCtx({ workspaces: { list: {} } }),
+      slots,
+    )
     expect(diag.registered).toEqual([])
     expect(registers).toHaveLength(0)
   })
 
   it('uiWorkspace.openWorkspace 缺席 → 不注册（worktree 点选链无承载面，整面退官方）', () => {
     const { slots, registers } = fakeSlots()
-    const diag = registerHeroPickerFace(baseCtx({ uiWorkspace: { openSession: () => {} } }), slots)
+    const diag = registerHeroPickerFace(
+      baseCtx({ uiWorkspace: { openSession: () => {} } }),
+      slots,
+    )
     expect(diag.registered).toEqual([])
     expect(registers).toHaveLength(0)
   })
@@ -116,11 +136,14 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
       }),
       slots,
     )
-    const open = (registers[0]!.options.inject as () => Record<string, unknown>)().openWorkspace as (
-      id: string,
-    ) => Promise<void>
+    const open = (
+      registers[0]!.options.inject as () => Record<string, unknown>
+    )().openWorkspace as (id: string) => Promise<void>
     await open('w-1')
-    expect(openSpy, '委派到官方 uiWorkspace.openWorkspace').toHaveBeenCalledWith('w-1', undefined)
+    expect(
+      openSpy,
+      '委派到官方 uiWorkspace.openWorkspace',
+    ).toHaveBeenCalledWith('w-1', undefined)
   })
 
   it('openWorkspace 注入面：目标不在官方基线（waiting 上限到点）→ 放行委派（fail-open 官方错误面保真——d353536f 同口径）', async () => {
@@ -137,17 +160,19 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
       }),
       slots,
     )
-    const open = (registers[0]!.options.inject as () => Record<string, unknown>)().openWorkspace as (
-      id: string,
-    ) => Promise<void>
+    const open = (
+      registers[0]!.options.inject as () => Record<string, unknown>
+    )().openWorkspace as (id: string) => Promise<void>
     await open('w-absent')
-    expect(openSpy, '上限到点仍缺席 = 放行委派（真不在场由官方 createFailed 呈现）').toHaveBeenCalledWith(
-      'w-absent',
-      undefined,
-    )
+    expect(
+      openSpy,
+      '上限到点仍缺席 = 放行委派（真不在场由官方 createFailed 呈现）',
+    ).toHaveBeenCalledWith('w-absent', undefined)
   })
 
   it('slots.inject 缺席 → throw（装配断裂 fail-loud——sidebar-face 同口径）', () => {
-    expect(() => registerHeroPickerFace(baseCtx(), {} as SectionSlotsFace)).toThrow()
+    expect(() =>
+      registerHeroPickerFace(baseCtx(), {} as SectionSlotsFace),
+    ).toThrow()
   })
 })

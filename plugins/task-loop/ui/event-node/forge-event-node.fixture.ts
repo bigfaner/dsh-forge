@@ -14,7 +14,7 @@
 // 后续偶发样本入库扩充路径：再现回归（组卡消失/锚漂移类）时从 durable session store 按
 //   session id 检索 events，裁剪后在本文件追加导出（命名 incident-<bug 短 id>），并在矩阵
 //   测试（forge-event-node.replay.test.ts）引用。
-import type { ForgeMessageEventLike } from "./forge-event-node.js";
+import type { ForgeMessageEventLike } from './forge-event-node.js'
 
 /**
  * 案发样本事件序列（seq 5–39 骨架，按日志原序）。
@@ -22,100 +22,155 @@ import type { ForgeMessageEventLike } from "./forge-event-node.js";
  * （agent-instructions / runtime-context / skill-catalog——非 forge 源不分不染）。
  */
 export const INCIDENT_SESSION_637FAB65: readonly ForgeMessageEventLike[] = [
-  { type: "turn/start", seq: 5, time: 1793685407289, data: { turn: 1 } },
+  { type: 'turn/start', seq: 5, time: 1793685407289, data: { turn: 1 } },
   {
-    type: "user/message",
+    type: 'user/message',
     seq: 9,
     time: 1793685407311,
     data: {
-      id: "951319fd-6e04-48ec-ae4e-bd0be9d02e12",
-      role: "user",
-      content: [{ type: "text", text: "执行 forge-dirs-query-tool 提案的任务" }],
-      source: { kind: "user", rpcId: "c3af12df-2a64-4705-97db-7c49de650b9a", clientTimeZone: "Asia/Shanghai" },
+      id: '951319fd-6e04-48ec-ae4e-bd0be9d02e12',
+      role: 'user',
+      content: [
+        { type: 'text', text: '执行 forge-dirs-query-tool 提案的任务' },
+      ],
+      source: {
+        kind: 'user',
+        rpcId: 'c3af12df-2a64-4705-97db-7c49de650b9a',
+        clientTimeZone: 'Asia/Shanghai',
+      },
     },
   },
   {
-    type: "user/message",
+    type: 'user/message',
     seq: 10,
     time: 1793685407312,
     data: {
-      id: "6949a933-af45-40bd-9a76-007efc99e5fd",
-      role: "user",
-      content: [{ type: "text", text: "<system-reminder>（AGENTS.md 注入——正文裁剪，非 fold 消费字段）" }],
-      source: { kind: "agent-instructions", form: "instructions", baseline: true },
+      id: '6949a933-af45-40bd-9a76-007efc99e5fd',
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: '<system-reminder>（AGENTS.md 注入——正文裁剪，非 fold 消费字段）',
+        },
+      ],
+      source: {
+        kind: 'agent-instructions',
+        form: 'instructions',
+        baseline: true,
+      },
     },
   },
   {
-    type: "user/message",
+    type: 'user/message',
     seq: 11,
     time: 1793685407312,
     data: {
-      id: "d092f94a-a78f-4682-9505-6d4cfb3632b7",
-      role: "user",
-      content: [{ type: "text", text: "Current runtime context. This snapshot supersedes earlier runtime-context snapshots.（正文裁剪，非 fold 消费字段）" }],
-      source: { kind: "runtime-context", form: "snapshot" },
+      id: 'd092f94a-a78f-4682-9505-6d4cfb3632b7',
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: 'Current runtime context. This snapshot supersedes earlier runtime-context snapshots.（正文裁剪，非 fold 消费字段）',
+        },
+      ],
+      source: { kind: 'runtime-context', form: 'snapshot' },
     },
   },
   {
-    type: "user/message",
+    type: 'user/message',
     seq: 12,
     time: 1793685407312,
     data: {
-      id: "162f917c-9fce-4742-88c4-fc4929f6688f",
-      role: "user",
-      content: [{ type: "text", text: "<system-reminder>（skill catalog 注入——正文裁剪，非 fold 消费字段）" }],
-      source: { kind: "skill-catalog", form: "catalog" },
+      id: '162f917c-9fce-4742-88c4-fc4929f6688f',
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: '<system-reminder>（skill catalog 注入——正文裁剪，非 fold 消费字段）',
+        },
+      ],
+      source: { kind: 'skill-catalog', form: 'catalog' },
     },
   },
   {
-    type: "forge/progress",
+    type: 'forge/progress',
     seq: 27,
     time: 1793685413059,
-    data: { sourceSlug: "forge-dirs-query-tool", verb: "startup", status: "running", scenario: "startup/from-scratch", at: 1793685413059 },
+    data: {
+      sourceSlug: 'forge-dirs-query-tool',
+      verb: 'startup',
+      status: 'running',
+      scenario: 'startup/from-scratch',
+      at: 1793685413059,
+    },
   },
   {
-    type: "forge/progress",
+    type: 'forge/progress',
     seq: 29,
     time: 1793685413137,
     data: {
-      sourceSlug: "forge-dirs-query-tool",
-      verb: "claim",
-      status: "running",
-      taskKey: "forge-dirs-query-tool/1.1",
-      expertKey: "feature-builder",
-      taskTitle: "T1 dirKey 数据源 + forgeDirs/forgeResolvePath 双工具 + declare merge 注册面",
-      scenario: "claim/new",
+      sourceSlug: 'forge-dirs-query-tool',
+      verb: 'claim',
+      status: 'running',
+      taskKey: 'forge-dirs-query-tool/1.1',
+      expertKey: 'feature-builder',
+      taskTitle:
+        'T1 dirKey 数据源 + forgeDirs/forgeResolvePath 双工具 + declare merge 注册面',
+      scenario: 'claim/new',
       counts: { pending: 5, running: 1, done: 0 },
       at: 1793685413137,
     },
   },
   {
-    type: "forge/progress",
+    type: 'forge/progress',
     seq: 30,
     time: 1793685413137,
-    data: { sourceSlug: "forge-dirs-query-tool", verb: "loop", status: "running", scenario: "pool/pending", counts: { pending: 5, running: 1, done: 0 }, at: 1793685413137 },
+    data: {
+      sourceSlug: 'forge-dirs-query-tool',
+      verb: 'loop',
+      status: 'running',
+      scenario: 'pool/pending',
+      counts: { pending: 5, running: 1, done: 0 },
+      at: 1793685413137,
+    },
   },
   {
-    type: "forge/progress",
+    type: 'forge/progress',
     seq: 36,
     time: 1793685413287,
     data: {
-      sourceSlug: "forge-dirs-query-tool",
-      verb: "claim",
-      status: "running",
-      taskKey: "forge-dirs-query-tool/1.1",
-      expertKey: "feature-builder",
-      taskTitle: "T1 dirKey 数据源 + forgeDirs/forgeResolvePath 双工具 + declare merge 注册面",
-      workerSessionId: "a19be28e-675e-4d03-ad32-27330e038e6c",
-      scenario: "claim/spawned",
+      sourceSlug: 'forge-dirs-query-tool',
+      verb: 'claim',
+      status: 'running',
+      taskKey: 'forge-dirs-query-tool/1.1',
+      expertKey: 'feature-builder',
+      taskTitle:
+        'T1 dirKey 数据源 + forgeDirs/forgeResolvePath 双工具 + declare merge 注册面',
+      workerSessionId: 'a19be28e-675e-4d03-ad32-27330e038e6c',
+      scenario: 'claim/spawned',
       at: 1793685413287,
     },
   },
   {
-    type: "assistant/message",
+    type: 'assistant/message',
     seq: 37,
     time: 1793685416957,
-    data: { message: { role: "assistant", content: [{ type: "text", text: "派发循环已启动（loop 0b920f46）……（正文裁剪）" }] } },
+    data: {
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'text',
+            text: '派发循环已启动（loop 0b920f46）……（正文裁剪）',
+          },
+        ],
+      },
+    },
   },
-  { type: "turn/end", seq: 39, time: 1793685417580, data: { turn: 1, reason: { kind: "completed" } } },
+  {
+    type: 'turn/end',
+    seq: 39,
+    time: 1793685417580,
+    data: { turn: 1, reason: { kind: 'completed' } },
+  },
 ]

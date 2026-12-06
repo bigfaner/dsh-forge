@@ -19,7 +19,13 @@
 //     契约（S1–S12）内——卡片按宁缺不假降级呈现（字段补齐须先修订契约再进实现）。
 //   - 展开态归因区时间 = 该轮末次调用时点 LocaleDatetime（YYYY/MM/DD HH:mm:ss 本地时刻）。
 // 边界：时间标签不依赖相对时刻（卡片为历史台账——绝对时刻自含，不随刷新漂移）。
-import type { EntryScope, RecallGroup, RecallGroupHit, RecallQuerySnapshot, RecallVerb } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  EntryScope,
+  RecallGroup,
+  RecallGroupHit,
+  RecallQuerySnapshot,
+  RecallVerb,
+} from '@dsh-forge/lib-api/dto/knowledge'
 
 /** 单个动词计数（卡片 L2 工具统计 chip 数据） */
 export interface RecallVerbCount {
@@ -41,7 +47,10 @@ export function recallHitIdentity(hit: RecallGroupHit): string {
  * 召回统计头（纯函数）：次数 = 分组数（零命中调用计次）；覆盖 = 去重命中条目数
  * （身份键去重——重建清引用后按 frontmatterId 归并同一知识条目）。
  */
-export function recallStatsOf(groups: readonly RecallGroup[]): { calls: number; covered: number } {
+export function recallStatsOf(groups: readonly RecallGroup[]): {
+  calls: number
+  covered: number
+} {
   const covered = new Set<string>()
   for (const group of groups) {
     for (const hit of group.hits) covered.add(recallHitIdentity(hit))
@@ -56,16 +65,28 @@ function callOrder(a: RecallGroup, b: RecallGroup): number {
 }
 
 /** verb 工具统计（纯函数）：四动词 canonical 序（search/read/read-abstract/browse）× 计数，零计缺席 */
-export function recallVerbCountsOf(groups: readonly RecallGroup[]): readonly RecallVerbCount[] {
-  const order: readonly RecallVerb[] = ['search', 'read', 'read-abstract', 'browse']
+export function recallVerbCountsOf(
+  groups: readonly RecallGroup[],
+): readonly RecallVerbCount[] {
+  const order: readonly RecallVerb[] = [
+    'search',
+    'read',
+    'read-abstract',
+    'browse',
+  ]
   return order
-    .map((verb) => ({ verb, count: groups.filter((group) => group.verb === verb).length }))
+    .map((verb) => ({
+      verb,
+      count: groups.filter((group) => group.verb === verb).length,
+    }))
     .filter((entry) => entry.count > 0)
 }
 
 /** top（纯函数）：轮内首个 verb='read' 调用的首个命中条目名；无 read 调用/零命中 = null（缺席） */
 export function recallTopOf(groups: readonly RecallGroup[]): string | null {
-  const read = groups.filter((group) => group.verb === 'read').sort(callOrder)[0]
+  const read = groups
+    .filter((group) => group.verb === 'read')
+    .sort(callOrder)[0]
   return read?.hits[0]?.title ?? null
 }
 
@@ -86,7 +107,9 @@ export function recallTriggerOf(groups: readonly RecallGroup[]): string | null {
 }
 
 /** scope 徽集（纯函数）：全轮命中行 scope 去重——project 在前、global 在后（确定性） */
-export function recallScopesOf(groups: readonly RecallGroup[]): readonly EntryScope[] {
+export function recallScopesOf(
+  groups: readonly RecallGroup[],
+): readonly EntryScope[] {
   const scopes = new Set<EntryScope>()
   for (const group of groups) {
     for (const hit of group.hits) scopes.add(hit.scope)
@@ -120,27 +143,34 @@ export interface RecallTurnCard {
  * 轮卡列表投影（纯函数）：分组键 turn_seq——NULL 行归「轮次未锚」单卡兜底；卡序 =
  * turn_seq 降序（未锚卡殿后）；轮内节序 = 调用时序升序。零事件 = 空列表。
  */
-export function recallTurnsOf(groups: readonly RecallGroup[]): readonly RecallTurnCard[] {
+export function recallTurnsOf(
+  groups: readonly RecallGroup[],
+): readonly RecallTurnCard[] {
   const turns = new Map<number | null, RecallGroup[]>()
   for (const group of groups) {
     const bucket = turns.get(group.turnSeq)
     if (bucket === undefined) turns.set(group.turnSeq, [group])
     else bucket.push(group)
   }
-  const cards: RecallTurnCard[] = [...turns.entries()].map(([turnSeq, calls]) => {
-    const ordered = [...calls].sort(callOrder)
-    return {
-      key: turnSeq === null ? 'turn:null' : `turn:${String(turnSeq)}`,
-      turnSeq,
-      trigger: recallTriggerOf(ordered),
-      hitTotal: ordered.reduce((sum, call) => sum + call.hitCount, 0),
-      scopes: recallScopesOf(ordered),
-      verbs: recallVerbCountsOf(ordered),
-      top: recallTopOf(ordered),
-      lastAt: ordered.reduce((last, call) => (call.createdAt > last ? call.createdAt : last), ordered[0]?.createdAt ?? ''),
-      calls: ordered,
-    }
-  })
+  const cards: RecallTurnCard[] = [...turns.entries()].map(
+    ([turnSeq, calls]) => {
+      const ordered = [...calls].sort(callOrder)
+      return {
+        key: turnSeq === null ? 'turn:null' : `turn:${String(turnSeq)}`,
+        turnSeq,
+        trigger: recallTriggerOf(ordered),
+        hitTotal: ordered.reduce((sum, call) => sum + call.hitCount, 0),
+        scopes: recallScopesOf(ordered),
+        verbs: recallVerbCountsOf(ordered),
+        top: recallTopOf(ordered),
+        lastAt: ordered.reduce(
+          (last, call) => (call.createdAt > last ? call.createdAt : last),
+          ordered[0]?.createdAt ?? '',
+        ),
+        calls: ordered,
+      }
+    },
+  )
   cards.sort((a, b) => {
     if (a.turnSeq === null) return 1
     if (b.turnSeq === null) return -1
@@ -161,7 +191,10 @@ function argNumPart(key: string, value: number): string {
 
 /** search text 展示层拼接（纯函数）：空格分词 → 「|」连接（query_json 快照仍是原文本） */
 export function recallSearchTextJoin(text: string): string {
-  return text.split(/\s+/).filter((token) => token !== '').join('|')
+  return text
+    .split(/\s+/)
+    .filter((token) => token !== '')
+    .join('|')
 }
 
 /**
@@ -174,25 +207,35 @@ export function recallCallHead(group: RecallGroup): string {
   switch (group.verb) {
     case 'search': {
       const parts: string[] = []
-      if (query.text !== undefined) parts.push(`"${recallSearchTextJoin(query.text)}"`)
-      if (query.domainPrefix !== undefined) parts.push(argPart('domain_prefix', query.domainPrefix))
-      if (query.keywords !== undefined) parts.push(argPart('keywords', query.keywords.join('｜')))
-      if (query.limit !== undefined) parts.push(argNumPart('limit', query.limit))
+      if (query.text !== undefined)
+        parts.push(`"${recallSearchTextJoin(query.text)}"`)
+      if (query.domainPrefix !== undefined)
+        parts.push(argPart('domain_prefix', query.domainPrefix))
+      if (query.keywords !== undefined)
+        parts.push(argPart('keywords', query.keywords.join('｜')))
+      if (query.limit !== undefined)
+        parts.push(argNumPart('limit', query.limit))
       return parts.length === 0 ? group.verb : `search(${parts.join(', ')})`
     }
     case 'read': {
-      const id = query.frontmatterId ?? (query.entryId !== undefined ? String(query.entryId) : undefined)
+      const id =
+        query.frontmatterId ??
+        (query.entryId !== undefined ? String(query.entryId) : undefined)
       return id === undefined ? group.verb : `read("${id}")`
     }
     case 'read-abstract': {
-      const id = query.frontmatterId ?? (query.entryId !== undefined ? String(query.entryId) : undefined)
+      const id =
+        query.frontmatterId ??
+        (query.entryId !== undefined ? String(query.entryId) : undefined)
       return id === undefined ? group.verb : `read_abstract("${id}")`
     }
     case 'browse': {
       const parts: string[] = []
       if (query.domain !== undefined) parts.push(`"${query.domain}"`)
-      if (query.offset !== undefined) parts.push(argNumPart('offset', query.offset))
-      if (query.limit !== undefined) parts.push(argNumPart('limit', query.limit))
+      if (query.offset !== undefined)
+        parts.push(argNumPart('offset', query.offset))
+      if (query.limit !== undefined)
+        parts.push(argNumPart('limit', query.limit))
       if (query.order !== undefined) parts.push(argPart('order', query.order))
       return parts.length === 0 ? group.verb : `browse(${parts.join(', ')})`
     }
@@ -233,7 +276,9 @@ const FM_KEY = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/
 /** 去成对引号包裹 */
 function fmValue(raw: string): string {
   const s = raw.trim()
-  return s.length >= 2 && ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))
+  return s.length >= 2 &&
+    ((s.startsWith('"') && s.endsWith('"')) ||
+      (s.startsWith("'") && s.endsWith("'")))
     ? s.slice(1, -1)
     : s
 }
@@ -243,12 +288,24 @@ function fmValue(raw: string): string {
  * 未闭合 fence 视为无 frontmatter，全文归正文——不吞正文）。
  */
 export function recallSnapshotMeta(contentSnap: string): RecallSnapshotMeta {
-  const none = { title: null, summary: null, keywords: [], status: null, authors: null }
+  const none = {
+    title: null,
+    summary: null,
+    keywords: [],
+    status: null,
+    authors: null,
+  }
   if (!FM_OPEN.test(contentSnap)) return { ...none, body: contentSnap }
   const lines = contentSnap.split('\n')
   const close = lines.findIndex((line, i) => i > 0 && FM_CLOSE.test(line))
   if (close === -1) return { ...none, body: contentSnap }
-  const meta: { title: string | null; summary: string | null; keywords: string[]; status: string | null; authors: string | null } = {
+  const meta: {
+    title: string | null
+    summary: string | null
+    keywords: string[]
+    status: string | null
+    authors: string | null
+  } = {
     title: null,
     summary: null,
     keywords: [],
@@ -268,12 +325,21 @@ export function recallSnapshotMeta(contentSnap: string): RecallSnapshotMeta {
     const value = kv?.[2] ?? ''
     if (key === 'keywords' && value === '') inKeywords = true
     else if (key === 'keywords') {
-      meta.keywords = value.replace(/^\[|\]$/g, '').split(/[,，]/).map((k) => fmValue(k)).filter((k) => k !== '')
-    }
-    else if (key === 'title') meta.title = fmValue(value) || null
+      meta.keywords = value
+        .replace(/^\[|\]$/g, '')
+        .split(/[,，]/)
+        .map((k) => fmValue(k))
+        .filter((k) => k !== '')
+    } else if (key === 'title') meta.title = fmValue(value) || null
     else if (key === 'summary') meta.summary = fmValue(value) || null
     else if (key === 'status') meta.status = fmValue(value) || null
     else if (key === 'authors') meta.authors = fmValue(value) || null
   }
-  return { ...meta, body: lines.slice(close + 1).join('\n').replace(/^\r?\n/, '') }
+  return {
+    ...meta,
+    body: lines
+      .slice(close + 1)
+      .join('\n')
+      .replace(/^\r?\n/, ''),
+  }
 }

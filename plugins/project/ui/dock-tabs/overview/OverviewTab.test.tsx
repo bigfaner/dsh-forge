@@ -7,9 +7,17 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
-import { initialOverviewFilter, type OverviewFilterState } from './overview-model.js'
+import {
+  initialOverviewFilter,
+  type OverviewFilterState,
+} from './overview-model.js'
 import type { OverviewHeadBundle, OverviewListData } from './overview-data.js'
-import { OverviewBugDialogMount, OverviewFrame, OverviewTab, openBugCardOf } from './OverviewTab.js'
+import {
+  OverviewBugDialogMount,
+  OverviewFrame,
+  OverviewTab,
+  openBugCardOf,
+} from './OverviewTab.js'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 
 const NOW = Date.parse('2026-10-06T12:00:00.000Z')
@@ -21,8 +29,18 @@ const HEAD: OverviewHeadBundle = {
   forgeDir: 'Z:/ws/demo/.forge',
   stats: {
     total: 5,
-    byStatus: { pending: 2, in_progress: 0, completed: 3, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 },
-    unmetPending: 0, gatedPending: 0,
+    byStatus: {
+      pending: 2,
+      in_progress: 0,
+      completed: 3,
+      blocked: 0,
+      suspended: 0,
+      interrupted: 0,
+      skipped: 0,
+      rejected: 0,
+    },
+    unmetPending: 0,
+    gatedPending: 0,
   },
 }
 
@@ -60,7 +78,10 @@ const handlers = {
 }
 
 // 帧渲染分派路径测试缺省腿 = spec 子 tab（G3 前列路短路 null → 占位骨架）
-const DEFAULT_FRAME_FILTER: OverviewFilterState = { ...initialOverviewFilter(), subtab: 'spec' }
+const DEFAULT_FRAME_FILTER: OverviewFilterState = {
+  ...initialOverviewFilter(),
+  subtab: 'spec',
+}
 
 const frame = (over: {
   filter?: OverviewFilterState
@@ -83,7 +104,9 @@ const frame = (over: {
       onOpenDoc={() => {}}
       now={NOW}
       {...handlers}
-      {...(over.renderTasksTab === undefined ? {} : { renderTasksTab: over.renderTasksTab as never })}
+      {...(over.renderTasksTab === undefined
+        ? {}
+        : { renderTasksTab: over.renderTasksTab as never })}
       {...(over.onOpenBug === undefined ? {} : { onOpenBug: over.onOpenBug })}
     />,
   )
@@ -113,7 +136,11 @@ describe('OverviewFrame 面板骨架（AC1/AC2）', () => {
 
   it('头路在途（head 缺席）= ov-head 不渲染，sticky 与内容区保持', () => {
     // 列路骨架腿 = bugs 子 tab（spec 子 tab G3 起自承载装载面——骨架归列路分派）
-    const markup = frame({ head: undefined, phase: 'loading', filter: { ...initialOverviewFilter(), subtab: 'bugs' as const } })
+    const markup = frame({
+      head: undefined,
+      phase: 'loading',
+      filter: { ...initialOverviewFilter(), subtab: 'bugs' as const },
+    })
     expect(markup).not.toContain('data-dswf-ov-head')
     expect(markup).toContain('data-dswf-ov-sticky')
     expect(markup).toContain('data-dswf-ov-skeleton') // 首装骨架
@@ -123,7 +150,9 @@ describe('OverviewFrame 面板骨架（AC1/AC2）', () => {
 describe('OverviewFrame 子 tab 结构（spec | 任务 | Bug 有序三枚）', () => {
   it('sticky 行 = spec → 任务 → Bug 有序三枚（data-dswf-ov-subtab 锚升序）', () => {
     const markup = frame({})
-    const positions = ['spec', 'tasks', 'bugs'].map((v) => markup.indexOf(`data-dswf-ov-subtab="${v}"`))
+    const positions = ['spec', 'tasks', 'bugs'].map((v) =>
+      markup.indexOf(`data-dswf-ov-subtab="${v}"`),
+    )
     expect(positions.every((p) => p >= 0)).toBe(true)
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
     expect(markup).not.toContain('data-dswf-ov-subtab="proposals"')
@@ -166,7 +195,10 @@ describe('OverviewFrame 任务子 tab（AC5——chips 过滤接口）', () => {
     expect(markup).toContain('>2</span>')
     // 0 计数禁用（属性序无关切片断言）
     const at = markup.indexOf('data-dswf-ov-stchip="suspended"')
-    const suspendedChip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))
+    const suspendedChip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
     expect(suspendedChip).toContain('disabled')
   })
 
@@ -232,8 +264,19 @@ describe('OverviewFrame Bug 子 tab（fix-bug——列表视图）', () => {
   })
 
   it('搜索在场 + 空结果 = 无匹配空态（帧侧注入空标题）', () => {
-    const filter = { ...initialOverviewFilter(), subtab: 'bugs' as const, search: 'zzz' }
-    const markup = frame({ filter, list: { kind: 'bugs', bugs: [], counts: { open: 0, fixed: 0, unresolved: 0 } } })
+    const filter = {
+      ...initialOverviewFilter(),
+      subtab: 'bugs' as const,
+      search: 'zzz',
+    }
+    const markup = frame({
+      filter,
+      list: {
+        kind: 'bugs',
+        bugs: [],
+        counts: { open: 0, fixed: 0, unresolved: 0 },
+      },
+    })
     expect(markup).toContain('无匹配「zzz」的 Bug')
   })
 })
@@ -255,14 +298,19 @@ describe('OverviewFrame 宽度填充（M3.1 D12——旧定宽管线显式否定
     expect(wrapAt).toBeGreaterThan(-1)
     expect(panelAt).toBeGreaterThan(wrapAt)
     const wrapTagEnd = markup.indexOf('>', wrapAt)
-    const firstChild = markup.slice(markup.indexOf('<div', wrapTagEnd), markup.indexOf('>', wrapTagEnd) + 200)
+    const firstChild = markup.slice(
+      markup.indexOf('<div', wrapTagEnd),
+      markup.indexOf('>', wrapTagEnd) + 200,
+    )
     expect(firstChild.startsWith('<div class="dswf-ov-panel"')).toBe(true) // 手柄位空缺（panel 即首子）
   })
 })
 
 describe('OverviewFrame 错误三态', () => {
   it('banner（库不可用）= 面板顶部错误条 + 重试', () => {
-    const markup = frame({ error: { message: '工作区库打开失败', uiState: 'banner' } })
+    const markup = frame({
+      error: { message: '工作区库打开失败', uiState: 'banner' },
+    })
     expect(markup).toContain('data-dswf-ov-banner')
     expect(markup).toContain('工作区不可用')
     expect(markup).toContain('data-dswf-ov-retry')
@@ -270,13 +318,22 @@ describe('OverviewFrame 错误三态', () => {
 
   it('error-bar（首装失败无旧内容）= 内容区错误条 + 重试', () => {
     // 列路错误条腿 = bugs 子 tab（spec 子 tab G3 起自承载错误相位——错误条归 SpecTab）
-    const markup = frame({ filter: { ...initialOverviewFilter(), subtab: 'bugs' as const }, list: undefined, phase: 'error', error: { message: '传输失败', uiState: 'error-bar' } })
+    const markup = frame({
+      filter: { ...initialOverviewFilter(), subtab: 'bugs' as const },
+      list: undefined,
+      phase: 'error',
+      error: { message: '传输失败', uiState: 'error-bar' },
+    })
     expect(markup).toContain('data-dswf-ov-error')
     expect(markup).toContain('概览装载失败')
   })
 
   it('error-bar（列路失败旧行在场）= 错误条 + 旧列表同现', () => {
-    const markup = frame({ filter: { ...initialOverviewFilter(), subtab: 'bugs' as const }, list: BUGS_LIST, error: { message: '列表失败', uiState: 'error-bar' } })
+    const markup = frame({
+      filter: { ...initialOverviewFilter(), subtab: 'bugs' as const },
+      list: BUGS_LIST,
+      error: { message: '列表失败', uiState: 'error-bar' },
+    })
     expect(markup).toContain('列表装载失败')
     expect(markup).toContain('data-dswf-ov-bugpage')
   })
@@ -285,7 +342,11 @@ describe('OverviewFrame 错误三态', () => {
 describe('OverviewTab（状态 + 装载胶水——静态首装面）', () => {
   it('首装 = 面板骨架 + Spec 子 tab（缺省默认——effect 不跑；数据装载归 overview-data 单测与 e2e）', () => {
     const markup = renderToStaticMarkup(
-      <OverviewTab projectId="p-1" makeClient={(() => ({})) as never} now={NOW} />,
+      <OverviewTab
+        projectId="p-1"
+        makeClient={(() => ({})) as never}
+        now={NOW}
+      />,
     )
     expect(markup).toContain('data-dswf-ov-panel')
     expect(markup).toContain('data-dswf-ov-sticky')
@@ -314,7 +375,11 @@ describe('BugDialog 挂载接线（fix-bug 收尾——onOpenBug → 开合 → 
     createdAt: CREATED,
     updatedAt: CREATED,
   }
-  const BUGS_LIST_B1: OverviewListData = { kind: 'bugs', bugs: [BUG_B1], counts: { open: 1, fixed: 0, unresolved: 0 } }
+  const BUGS_LIST_B1: OverviewListData = {
+    kind: 'bugs',
+    bugs: [BUG_B1],
+    counts: { open: 1, fixed: 0, unresolved: 0 },
+  }
 
   it('openBugCardOf 开合投影：bugs 列表命中 bugId → 卡片；无选中/列表缺席/非 bugs 列表 → undefined（onClose 复位 = 无选中不渲染）', () => {
     expect(openBugCardOf(BUGS_LIST_B1, 'b1')?.bugId).toBe('b1')
@@ -326,7 +391,11 @@ describe('BugDialog 挂载接线（fix-bug 收尾——onOpenBug → 开合 → 
 
   it('选中即开：OverviewBugDialogMount 渲染 BugDialog（bdialog 锚 + bugId 标注）', () => {
     const markup = renderToStaticMarkup(
-      <OverviewBugDialogMount list={BUGS_LIST_B1} openBugId="b1" onClose={() => {}} />,
+      <OverviewBugDialogMount
+        list={BUGS_LIST_B1}
+        openBugId="b1"
+        onClose={() => {}}
+      />,
     )
     expect(markup).toContain('data-dswf-ov-bdialog=""')
     expect(markup).toContain('data-dswf-ov-bdialog-id="b1"')
@@ -348,17 +417,39 @@ describe('BugDialog 挂载接线（fix-bug 收尾——onOpenBug → 开合 → 
 
   it('注入面缺席 = 键缺席不递达（fail-soft——BugDialog 侧回退非交互）', () => {
     const markup = renderToStaticMarkup(
-      <OverviewBugDialogMount list={BUGS_LIST_B1} openBugId="b1" onClose={() => {}} />,
+      <OverviewBugDialogMount
+        list={BUGS_LIST_B1}
+        openBugId="b1"
+        onClose={() => {}}
+      />,
     )
     expect(markup).toContain('sess-r') // pill 仍呈现（文本形态）
     expect(markup).not.toContain('data-dswf-ov-bsess="') // 非 pill 呈现——sessionTitleOf/onOpenSession 键缺席
   })
 
   it('行点击缝递达：帧 onOpenBug 在场 = Bug 行整行可点（role=button）；缺席 = 静态行（回归钉）', () => {
-    const at = (markup: string): number => markup.indexOf('data-dswf-ov-bugrow="b1"')
-    const withSeam = frame({ filter: { ...initialOverviewFilter(), subtab: 'bugs' as const }, list: BUGS_LIST, onOpenBug: () => {} })
-    expect(withSeam.slice(withSeam.lastIndexOf('<div', at(withSeam)), withSeam.indexOf('>', at(withSeam)))).toContain('role="button"')
-    const withoutSeam = frame({ filter: { ...initialOverviewFilter(), subtab: 'bugs' as const }, list: BUGS_LIST })
-    expect(withoutSeam.slice(withoutSeam.lastIndexOf('<div', at(withoutSeam)), withoutSeam.indexOf('>', at(withoutSeam)))).not.toContain('role="button"')
+    const at = (markup: string): number =>
+      markup.indexOf('data-dswf-ov-bugrow="b1"')
+    const withSeam = frame({
+      filter: { ...initialOverviewFilter(), subtab: 'bugs' as const },
+      list: BUGS_LIST,
+      onOpenBug: () => {},
+    })
+    expect(
+      withSeam.slice(
+        withSeam.lastIndexOf('<div', at(withSeam)),
+        withSeam.indexOf('>', at(withSeam)),
+      ),
+    ).toContain('role="button"')
+    const withoutSeam = frame({
+      filter: { ...initialOverviewFilter(), subtab: 'bugs' as const },
+      list: BUGS_LIST,
+    })
+    expect(
+      withoutSeam.slice(
+        withoutSeam.lastIndexOf('<div', at(withoutSeam)),
+        withoutSeam.indexOf('>', at(withoutSeam)),
+      ),
+    ).not.toContain('role="button"')
   })
 })

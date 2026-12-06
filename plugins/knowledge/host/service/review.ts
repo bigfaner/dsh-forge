@@ -18,11 +18,21 @@
 // 经装配期注入发射面——零直落 console。回执 code 封闭字面量联合（contracts
 // EntryActionFailureCode 单源；'stale' 码载荷无版本锚，CAS 锚待通道层扩展，暂不触发）。
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
-import type { EntryActionFailureCode, EntryActionResult } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  EntryActionFailureCode,
+  EntryActionResult,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import { withImmediateTransaction } from '../storage/concurrency.js'
 import { normalizeTitleNorm } from '../storage/rebuild.js'
 import {
@@ -68,13 +78,23 @@ function placeholders(n: number): string {
 }
 
 /** 失败回执构造 */
-function failure(entryId: number, code: EntryActionFailureCode, message: string): EntryActionResult {
+function failure(
+  entryId: number,
+  code: EntryActionFailureCode,
+  message: string,
+): EntryActionResult {
   return { entryId, outcome: 'failure', code, message }
 }
 
 /** 权威版本选择（confirmed 指针优先，缺省最新 version_ts——supersede.ts pickAuthority 同口径） */
-function pickAuthority(versions: readonly ReviewVersionRow[], confirmedVersionId: string | null): ReviewVersionRow {
-  const pool = confirmedVersionId !== null ? versions.filter((v) => v.version_ts === confirmedVersionId) : []
+function pickAuthority(
+  versions: readonly ReviewVersionRow[],
+  confirmedVersionId: string | null,
+): ReviewVersionRow {
+  const pool =
+    confirmedVersionId !== null
+      ? versions.filter((v) => v.version_ts === confirmedVersionId)
+      : []
   const candidates = pool.length > 0 ? pool : versions
   return candidates.reduce((a, b) => (a.version_ts >= b.version_ts ? a : b))
 }
@@ -82,11 +102,22 @@ function pickAuthority(versions: readonly ReviewVersionRow[], confirmedVersionId
 /** round-trip 等值判定（键序不敏感深比较——write.ts 同口径局部副本） */
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null
+  )
+    return false
   const ka = Object.keys(a as object)
   const kb = Object.keys(b as object)
   if (ka.length !== kb.length) return false
-  return ka.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  return ka.every((k) =>
+    deepEqual(
+      (a as Record<string, unknown>)[k],
+      (b as Record<string, unknown>)[k],
+    ),
+  )
 }
 
 /** 人工裁决面工厂（service.ts 注入 db/emit；wsPath/knowledgeDir 每调用期传入——无缓存快照） */
@@ -103,9 +134,10 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
   )
   const selectStatusByIds = (ids: readonly string[]): Map<string, string> => {
     const rows = db
-      .prepare<unknown[], { id: string; status: string }>(
-        `SELECT id, status FROM knowledge_entries WHERE id IN (${placeholders(ids.length)})`,
-      )
+      .prepare<
+        unknown[],
+        { id: string; status: string }
+      >(`SELECT id, status FROM knowledge_entries WHERE id IN (${placeholders(ids.length)})`)
       .all(...ids)
     return new Map(rows.map((r) => [r.id, r.status]))
   }
@@ -116,13 +148,25 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     const out: SlugResults = new Map()
     const deduped = [...new Set(ids)]
     const now = new Date().toISOString()
-    const eligible: { id: string; rid: number; target: ReviewVersionRow; versions: ReviewVersionRow[] }[] = []
+    const eligible: {
+      id: string
+      rid: number
+      target: ReviewVersionRow
+      versions: ReviewVersionRow[]
+    }[] = []
     const succeeded: number[] = []
     for (const id of deduped) {
       const row = selectEntry.get(id)
       if (row === undefined) continue // 门面按 entryId 序兜底 not-found 回执
       if (row.merged_into !== null && row.merged_into !== '') {
-        out.set(id, failure(row.rid, 'cas-failed', `条目已归并至 ${row.merged_into}——confirm 拒绝（CAS 前置）`))
+        out.set(
+          id,
+          failure(
+            row.rid,
+            'cas-failed',
+            `条目已归并至 ${row.merged_into}——confirm 拒绝（CAS 前置）`,
+          ),
+        )
         continue
       }
       if (row.status === 'confirmed') {
@@ -132,7 +176,14 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         continue
       }
       if (row.status !== 'unconfirmed') {
-        out.set(id, failure(row.rid, 'cas-failed', `条目状态为 ${row.status}——仅 unconfirmed 可升格`))
+        out.set(
+          id,
+          failure(
+            row.rid,
+            'cas-failed',
+            `条目状态为 ${row.status}——仅 unconfirmed 可升格`,
+          ),
+        )
         continue
       }
       const versions = selectVersions.all(id)
@@ -140,7 +191,12 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         out.set(id, failure(row.rid, 'not-found', `条目无版本行：${id}`))
         continue
       }
-      eligible.push({ id, rid: row.rid, target: versions[versions.length - 1]!, versions })
+      eligible.push({
+        id,
+        rid: row.rid,
+        target: versions[versions.length - 1]!,
+        versions,
+      })
     }
     // 文件面先行（正本权威——write.ts confirm 同口径）：target 升 confirmed + confirmed_at；
     // 其余 confirmed 版降 superseded（保 confirmed_at 曾审标记）。文件不可读 = 该条 cas-failed 出批。
@@ -152,7 +208,10 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         try {
           raw = readFileSync(v.file_path, 'utf8')
         } catch {
-          out.set(item.id, failure(item.rid, 'cas-failed', `版本文件不可读：${v.file_path}`))
+          out.set(
+            item.id,
+            failure(item.rid, 'cas-failed', `版本文件不可读：${v.file_path}`),
+          )
           ok = false
           break
         }
@@ -166,7 +225,11 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         } else {
           continue
         }
-        writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
+        writeFileSync(
+          v.file_path,
+          matter.stringify(parsed.content, data),
+          'utf8',
+        )
       }
       if (ok) batched.push(item)
     }
@@ -181,17 +244,21 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         ).run(now, ...batchIds)
         for (const item of batched) {
           // 权威指针前移（逐行值不同，不能并入集合语句）
-          db.prepare(`UPDATE knowledge_entries SET confirmed_version_id = ? WHERE id = ?`).run(
-            item.target.version_ts,
-            item.id,
-          )
+          db.prepare(
+            `UPDATE knowledge_entries SET confirmed_version_id = ? WHERE id = ?`,
+          ).run(item.target.version_ts, item.id)
           // FTS 权威面刷新（从 target 文件重解析）
-          const tf = matter(readFileSync(item.target.file_path, 'utf8')).data as Record<string, unknown>
+          const tf = matter(readFileSync(item.target.file_path, 'utf8'))
+            .data as Record<string, unknown>
           db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(item.id)
-          db.prepare(`INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`).run(
+          db.prepare(
+            `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
+          ).run(
             item.id,
             typeof tf.title === 'string' ? tf.title : item.id,
-            Array.isArray(tf.keywords) ? (tf.keywords as string[]).join(' ') : '',
+            Array.isArray(tf.keywords)
+              ? (tf.keywords as string[]).join(' ')
+              : '',
             typeof tf.summary === 'string' ? tf.summary : '',
           )
         }
@@ -205,21 +272,38 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
           out.set(item.id, { entryId: item.rid, outcome: 'success' })
           succeeded.push(item.rid)
         } else {
-          out.set(item.id, failure(item.rid, 'cas-failed', `升格未生效（勾选与执行间状态漂移——TOCTOU 条件式更新未命中）：${item.id}`))
+          out.set(
+            item.id,
+            failure(
+              item.rid,
+              'cas-failed',
+              `升格未生效（勾选与执行间状态漂移——TOCTOU 条件式更新未命中）：${item.id}`,
+            ),
+          )
         }
       }
     }
     if (succeeded.length > 0) {
       emitStorageDiag(
         emit,
-        storageDiag('info', KNOWLEDGE_CONFIRM_EVENT, `批量确认升格：${succeeded.length} 条（actor=human，单事务集合）`),
+        storageDiag(
+          'info',
+          KNOWLEDGE_CONFIRM_EVENT,
+          `批量确认升格：${succeeded.length} 条（actor=human，单事务集合）`,
+        ),
       )
     }
-    const failedIds = [...out.entries()].filter(([, r]) => r.outcome === 'failure')
+    const failedIds = [...out.entries()].filter(
+      ([, r]) => r.outcome === 'failure',
+    )
     if (failedIds.length > 0) {
       emitStorageDiag(
         emit,
-        storageDiag('warn', KNOWLEDGE_CONFIRM_EVENT, `批量确认失败：${failedIds.map(([id]) => id).join(', ')}（actor=human）`),
+        storageDiag(
+          'warn',
+          KNOWLEDGE_CONFIRM_EVENT,
+          `批量确认失败：${failedIds.map(([id]) => id).join(', ')}（actor=human）`,
+        ),
       )
     }
     return out
@@ -236,7 +320,14 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
       if (row === undefined) continue // 门面按 entryId 序兜底 not-found 回执
       if (row.status !== 'unconfirmed') {
         // 仅 unconfirmed 可驳回（confirmed 处置走既有 supersede/归档径；redirect/superseded 同拒）
-        out.set(id, failure(row.rid, 'rejected-confirmed', `条目状态为 ${row.status}——仅 unconfirmed 可驳回`))
+        out.set(
+          id,
+          failure(
+            row.rid,
+            'rejected-confirmed',
+            `条目状态为 ${row.status}——仅 unconfirmed 可驳回`,
+          ),
+        )
         continue
       }
       const versions = selectVersions.all(id)
@@ -249,14 +340,24 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
       let precheckOk = true
       for (const v of versions) {
         if (!existsSync(v.file_path)) {
-          out.set(id, failure(row.rid, 'precheck-failed', `版本文件缺失：${v.file_path}`))
+          out.set(
+            id,
+            failure(row.rid, 'precheck-failed', `版本文件缺失：${v.file_path}`),
+          )
           precheckOk = false
           break
         }
         try {
           readFileSync(v.file_path, 'utf8')
         } catch {
-          out.set(id, failure(row.rid, 'precheck-failed', `版本文件不可读：${v.file_path}`))
+          out.set(
+            id,
+            failure(
+              row.rid,
+              'precheck-failed',
+              `版本文件不可读：${v.file_path}`,
+            ),
+          )
           precheckOk = false
           break
         }
@@ -273,8 +374,12 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     if (deletable.length > 0) {
       const batchIds = deletable.map((d) => d.id)
       withImmediateTransaction(db, () => {
-        db.prepare(`DELETE FROM knowledge_fts WHERE id IN (${placeholders(batchIds.length)})`).run(...batchIds)
-        db.prepare(`DELETE FROM knowledge_entry_versions WHERE id IN (${placeholders(batchIds.length)})`).run(...batchIds)
+        db.prepare(
+          `DELETE FROM knowledge_fts WHERE id IN (${placeholders(batchIds.length)})`,
+        ).run(...batchIds)
+        db.prepare(
+          `DELETE FROM knowledge_entry_versions WHERE id IN (${placeholders(batchIds.length)})`,
+        ).run(...batchIds)
         db.prepare(
           `DELETE FROM knowledge_entries WHERE id IN (${placeholders(batchIds.length)}) AND status = 'unconfirmed'`,
         ).run(...batchIds)
@@ -288,18 +393,35 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
           out.set(item.id, { entryId: item.rid, outcome: 'success' })
           emitStorageDiag(
             emit,
-            storageDiag('warn', KNOWLEDGE_REJECT_EVENT, `驳回删除：${item.id}（文件+版本行+FTS 三处清，热度史保留；actor=human）`),
+            storageDiag(
+              'warn',
+              KNOWLEDGE_REJECT_EVENT,
+              `驳回删除：${item.id}（文件+版本行+FTS 三处清，热度史保留；actor=human）`,
+            ),
           )
         } else {
-          out.set(item.id, failure(item.rid, 'cas-failed', `驳回未生效（勾选与执行间状态漂移——TOCTOU 条件式删除未命中）：${item.id}`))
+          out.set(
+            item.id,
+            failure(
+              item.rid,
+              'cas-failed',
+              `驳回未生效（勾选与执行间状态漂移——TOCTOU 条件式删除未命中）：${item.id}`,
+            ),
+          )
         }
       }
     }
-    const failedIds = [...out.entries()].filter(([, r]) => r.outcome === 'failure')
+    const failedIds = [...out.entries()].filter(
+      ([, r]) => r.outcome === 'failure',
+    )
     if (failedIds.length > 0) {
       emitStorageDiag(
         emit,
-        storageDiag('warn', KNOWLEDGE_REJECT_EVENT, `批量驳回失败：${failedIds.map(([id]) => id).join(', ')}（actor=human）`),
+        storageDiag(
+          'warn',
+          KNOWLEDGE_REJECT_EVENT,
+          `批量驳回失败：${failedIds.map(([id]) => id).join(', ')}（actor=human）`,
+        ),
       )
     }
     return out
@@ -313,15 +435,28 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     wsPath: string
     knowledgeDir: string
   }): Promise<EntryActionResult> {
-    const failResult = (code: EntryActionFailureCode, message: string): EntryActionResult => {
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_ENTRY_MOVE_EVENT, `改域拒收：${message}`, { cwd: q.id }))
+    const failResult = (
+      code: EntryActionFailureCode,
+      message: string,
+    ): EntryActionResult => {
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_ENTRY_MOVE_EVENT,
+          `改域拒收：${message}`,
+          { cwd: q.id },
+        ),
+      )
       return failure(0, code, message)
     }
     const domain = q.targetDomain.replace(/\/+$/, '')
     if (domain !== '') {
       const invalid = validateDomainPath(domain)
       if (invalid !== undefined) {
-        const code: EntryActionFailureCode = invalid.includes('层级超限') ? 'domain-depth' : 'not-found'
+        const code: EntryActionFailureCode = invalid.includes('层级超限')
+          ? 'domain-depth'
+          : 'not-found'
         return failResult(code, `目标域非法（${invalid}）：${domain}`)
       }
       if (selectDomainRow.get(q.wsPath, domain) === undefined) {
@@ -331,13 +466,18 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     const row = selectEntry.get(q.id)
     if (row === undefined) return failResult('not-found', `条目未命中：${q.id}`)
     const versions = selectVersions.all(q.id)
-    if (versions.length === 0) return failResult('not-found', `条目无版本行：${q.id}`)
+    if (versions.length === 0)
+      return failResult('not-found', `条目无版本行：${q.id}`)
     const authority = pickAuthority(versions, row.confirmed_version_id)
-    const targetDir = join(q.knowledgeDir, ...domain.split('/').filter((s) => s !== ''))
+    const targetDir = join(
+      q.knowledgeDir,
+      ...domain.split('/').filter((s) => s !== ''),
+    )
     // 文件 rename 先行（domain 唯一事实源 = 文件落点）
     try {
       mkdirSync(targetDir, { recursive: true })
-      for (const v of versions) renameSync(v.file_path, join(targetDir, basename(v.file_path)))
+      for (const v of versions)
+        renameSync(v.file_path, join(targetDir, basename(v.file_path)))
     } catch (cause) {
       return failResult('precheck-failed', `文件移动失败：${String(cause)}`)
     }
@@ -348,17 +488,22 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     const movedAt = new Date().toISOString()
     withImmediateTransaction(db, () => {
       for (const v of versions) {
-        db.prepare(`UPDATE knowledge_entry_versions SET file_path = ? WHERE id = ? AND version_ts = ?`).run(
-          join(targetDir, basename(v.file_path)),
-          q.id,
-          v.version_ts,
-        )
+        db.prepare(
+          `UPDATE knowledge_entry_versions SET file_path = ? WHERE id = ? AND version_ts = ?`,
+        ).run(join(targetDir, basename(v.file_path)), q.id, v.version_ts)
       }
-      db.prepare(`UPDATE knowledge_entries SET domain = ?, updated_at = ? WHERE id = ?`).run(derivedDomain, movedAt, q.id)
+      db.prepare(
+        `UPDATE knowledge_entries SET domain = ?, updated_at = ? WHERE id = ?`,
+      ).run(derivedDomain, movedAt, q.id)
     })
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_ENTRY_MOVE_EVENT, `条目改域：${q.id} ${row.domain || '(根)'} → ${derivedDomain || '(根)'}（文件落点推导；status 不变；actor=human）`, { cwd: authorityNew }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_ENTRY_MOVE_EVENT,
+        `条目改域：${q.id} ${row.domain || '(根)'} → ${derivedDomain || '(根)'}（文件落点推导；status 不变；actor=human）`,
+        { cwd: authorityNew },
+      ),
     )
     return { entryId: row.rid, outcome: 'success' }
   }
@@ -373,14 +518,26 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     body: string
     knowledgeDir: string
   }): Promise<EntryActionResult> {
-    const failResult = (code: EntryActionFailureCode, message: string): EntryActionResult => {
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_META_EDIT_EVENT, `元数据编辑拒收：${message}`, { cwd: q.id }))
+    const failResult = (
+      code: EntryActionFailureCode,
+      message: string,
+    ): EntryActionResult => {
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_META_EDIT_EVENT,
+          `元数据编辑拒收：${message}`,
+          { cwd: q.id },
+        ),
+      )
       return failure(0, code, message)
     }
     const row = selectEntry.get(q.id)
     if (row === undefined) return failResult('not-found', `条目未命中：${q.id}`)
     const versions = selectVersions.all(q.id)
-    if (versions.length === 0) return failResult('not-found', `条目无版本行：${q.id}`)
+    if (versions.length === 0)
+      return failResult('not-found', `条目无版本行：${q.id}`)
     const authority = pickAuthority(versions, row.confirmed_version_id)
     let raw: string
     try {
@@ -405,11 +562,17 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     let roundtripOk = false
     try {
       const reparsed = matter(serialized)
-      roundtripOk = deepEqual(reparsed.data, fm) && reparsed.content.trim() === q.body.trim()
+      roundtripOk =
+        deepEqual(reparsed.data, fm) &&
+        reparsed.content.trim() === q.body.trim()
     } catch {
       roundtripOk = false
     }
-    if (!roundtripOk) return failResult('yaml-invalid', `YAML round-trip 不等值（注入拒收）：${q.id}`)
+    if (!roundtripOk)
+      return failResult(
+        'yaml-invalid',
+        `YAML round-trip 不等值（注入拒收）：${q.id}`,
+      )
     // 新版本文件落盘（同域目录）+ 旧权威降 superseded（保 confirmed_at 曾审标记）
     const fileTs = versionTs.replace(/[-:]/g, '').replace(/\./g, '')
     const newPath = join(dirname(authority.file_path), `${fileTs}.md`)
@@ -418,12 +581,21 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     const oldFm = { ...oldParsed.data } as Record<string, unknown>
     oldFm.status = 'superseded'
     // 同缝对象形态（旧正文可能以 --- 开头——string 形态误解析，见上注）
-    writeFileSync(authority.file_path, matter.stringify({ content: oldParsed.content }, oldFm), 'utf8')
+    writeFileSync(
+      authority.file_path,
+      matter.stringify({ content: oldParsed.content }, oldFm),
+      'utf8',
+    )
     const digest = createHash('sha256').update(serialized, 'utf8').digest('hex')
     // DB 派生列从重写后文件重新解析（不信任入参副本）
-    const nf = matter(readFileSync(newPath, 'utf8')).data as Record<string, unknown>
+    const nf = matter(readFileSync(newPath, 'utf8')).data as Record<
+      string,
+      unknown
+    >
     const newTitle = typeof nf.title === 'string' ? nf.title : q.id
-    const newKeywords = Array.isArray(nf.keywords) ? (nf.keywords as string[]).join(' ') : ''
+    const newKeywords = Array.isArray(nf.keywords)
+      ? (nf.keywords as string[]).join(' ')
+      : ''
     const newSummary = typeof nf.summary === 'string' ? nf.summary : ''
     const editedAt = new Date().toISOString()
     withImmediateTransaction(db, () => {
@@ -435,29 +607,45 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         `UPDATE knowledge_entries SET title = ?, title_norm = ?, confirmed_version_id = ?, updated_at = ? WHERE id = ?`,
       ).run(newTitle, normalizeTitleNorm(newTitle), versionTs, editedAt, q.id)
       db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(q.id)
-      db.prepare(`INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`).run(
-        q.id,
-        newTitle,
-        newKeywords,
-        newSummary,
-      )
+      db.prepare(
+        `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
+      ).run(q.id, newTitle, newKeywords, newSummary)
     })
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_META_EDIT_EVENT, `元数据编辑：${q.id}@${versionTs}（版本链前进 supersedes ${authority.version_ts}，status 保持 ${row.status}；actor=human）`, { cwd: newPath }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_META_EDIT_EVENT,
+        `元数据编辑：${q.id}@${versionTs}（版本链前进 supersedes ${authority.version_ts}，status 保持 ${row.status}；actor=human）`,
+        { cwd: newPath },
+      ),
     )
     return { entryId: row.rid, outcome: 'success' }
   }
 
   // ── createDomain（mkdir + 域行 upsert；description NULL；≤3 层校验与 write 严契约同函数） ──
 
-  async function createDomain(q: { domain: string; wsPath: string; knowledgeDir: string }): Promise<{
-    outcome: 'success'
-  } | { outcome: 'failure'; code: EntryActionFailureCode; message: string }> {
+  async function createDomain(q: {
+    domain: string
+    wsPath: string
+    knowledgeDir: string
+  }): Promise<
+    | {
+        outcome: 'success'
+      }
+    | { outcome: 'failure'; code: EntryActionFailureCode; message: string }
+  > {
     const invalid = validateDomainPath(q.domain)
     if (invalid !== undefined) {
       const message = `域路径拒收（${invalid}）：${q.domain}`
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_DOMAIN_UPDATE_EVENT, `新建域拒收：${message}`))
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_DOMAIN_UPDATE_EVENT,
+          `新建域拒收：${message}`,
+        ),
+      )
       return { outcome: 'failure', code: 'domain-depth', message }
     }
     const domain = q.domain.replace(/\/+$/, '')
@@ -465,7 +653,14 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
       mkdirSync(join(q.knowledgeDir, ...domain.split('/')), { recursive: true })
     } catch (cause) {
       const message = `目录创建失败：${q.domain}（${String(cause)}）`
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_DOMAIN_UPDATE_EVENT, `新建域失败：${message}`))
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_DOMAIN_UPDATE_EVENT,
+          `新建域失败：${message}`,
+        ),
+      )
       return { outcome: 'failure', code: 'domain-depth', message }
     }
     const updatedAt = new Date().toISOString()
@@ -476,7 +671,15 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
          ON CONFLICT(ws_path, domain) DO UPDATE SET updated_at = excluded.updated_at`,
       ).run(q.wsPath, domain, updatedAt)
     })
-    emitStorageDiag(emit, storageDiag('info', KNOWLEDGE_DOMAIN_UPDATE_EVENT, `新建域落位：${q.wsPath} / ${domain}（description NULL）`, { cwd: q.wsPath }))
+    emitStorageDiag(
+      emit,
+      storageDiag(
+        'info',
+        KNOWLEDGE_DOMAIN_UPDATE_EVENT,
+        `新建域落位：${q.wsPath} / ${domain}（description NULL）`,
+        { cwd: q.wsPath },
+      ),
+    )
     return { outcome: 'success' }
   }
 

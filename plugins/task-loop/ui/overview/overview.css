@@ -24,7 +24,10 @@
   font-weight: 600;
 }
 .dswl-ov-ac {
-  color: var(--dsw-alias-text-secondary, var(--dsw-alias-text-primary, inherit));
+  color: var(
+    --dsw-alias-text-secondary,
+    var(--dsw-alias-text-primary, inherit)
+  );
   font-variant-numeric: tabular-nums;
 }
 .dswl-ov-skeleton {
@@ -52,7 +55,10 @@
 }
 .dswl-ov-empty {
   padding: 24px 0;
-  color: var(--dsw-alias-text-secondary, var(--dsw-alias-text-primary, inherit));
+  color: var(
+    --dsw-alias-text-secondary,
+    var(--dsw-alias-text-primary, inherit)
+  );
   text-align: center;
 }
 .dswl-ov-chips {

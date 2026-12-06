@@ -4,7 +4,11 @@
 // WorkspaceSourceLike 同形；夹具持 emit 控制器按 WorkspaceSnapshot 消费形状
 // （{items, state, phase}，行含 path/title）发快照。注入缝 = AttachDeps.workspacesSource
 // 工厂 prop（makeClient 同型先例——use-forge-projects-mount-race:48-55）。
-import type { DirectoryFlowWorkspaceRow, DirectoryFlowWorkspaceSnapshot, WorkspaceSourceLike } from './attach.js'
+import type {
+  DirectoryFlowWorkspaceRow,
+  DirectoryFlowWorkspaceSnapshot,
+  WorkspaceSourceLike,
+} from './attach.js'
 
 /** 官方 WorkspaceSnapshot 消费形状 fake 快照（attach 判据消费 phase + items.path 全字段在场）。 */
 export interface FakeWorkspaceSnapshot extends DirectoryFlowWorkspaceSnapshot {
@@ -16,7 +20,10 @@ export interface WorkspacesObservableFake {
   /** WorkspaceSourceLike 同形源（deps.workspacesSource 工厂返回值）。 */
   readonly source: WorkspaceSourceLike
   /** 发一帧快照并通知订阅者（不轮询——attach subscribe 链被 emit 唤醒）。 */
-  emit(phase: 'pending' | 'ready' | string, items: readonly DirectoryFlowWorkspaceRow[]): void
+  emit(
+    phase: 'pending' | 'ready' | string,
+    items: readonly DirectoryFlowWorkspaceRow[],
+  ): void
   /** 当前快照（断言中间态用）。 */
   snapshot(): FakeWorkspaceSnapshot
   /** 订阅者计数（退订断言用）。 */
@@ -24,9 +31,10 @@ export interface WorkspacesObservableFake {
 }
 
 /** 内存快照 observable fake（初始帧缺省 phase='pending' 空列表）。 */
-export function createWorkspacesObservableFake(
-  initial?: { readonly phase?: string; readonly items?: readonly DirectoryFlowWorkspaceRow[] },
-): WorkspacesObservableFake {
+export function createWorkspacesObservableFake(initial?: {
+  readonly phase?: string
+  readonly items?: readonly DirectoryFlowWorkspaceRow[]
+}): WorkspacesObservableFake {
   const listeners = new Set<() => void>()
   let current: FakeWorkspaceSnapshot = {
     phase: initial?.phase ?? 'pending',

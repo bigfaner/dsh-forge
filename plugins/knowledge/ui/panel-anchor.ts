@@ -23,9 +23,17 @@ import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
 export function projectAnchorOf(input: {
   readonly sessionId: string | null
   readonly workspaces: {
-    readonly items: readonly { readonly workspaceId: string; readonly sessionIds: readonly string[]; readonly path?: string }[]
+    readonly items: readonly {
+      readonly workspaceId: string
+      readonly sessionIds: readonly string[]
+      readonly path?: string
+    }[]
   } | null
-  readonly projects: readonly { readonly id: string; readonly workspaceId: string; readonly archived?: boolean }[]
+  readonly projects: readonly {
+    readonly id: string
+    readonly workspaceId: string
+    readonly archived?: boolean
+  }[]
   /** 工作区路径（归一键）→ 归属项目 id——host 身份裁决映射（forge:worktree/resolve 批量
    *  通道产物，bug 52fc94db：worktree 工作区会话概览锚定接 host 裁决——e9330692 同族，
    *  概览锚定径补同款两段键）。缺席 = 既有行为零变化。 */
@@ -33,14 +41,18 @@ export function projectAnchorOf(input: {
 }): string | null {
   const active = input.projects.filter((p) => p.archived !== true)
   if (input.sessionId !== null && input.workspaces !== null) {
-    const home = input.workspaces.items.find((ws) => ws.sessionIds.includes(input.sessionId as string))
+    const home = input.workspaces.items.find((ws) =>
+      ws.sessionIds.includes(input.sessionId as string),
+    )
     if (home !== undefined) {
       const byWorkspace = active.find((p) => p.workspaceId === home.workspaceId)
       if (byWorkspace !== undefined) return byWorkspace.id
       // miss 段（orchestrateRootOf 同形制——e9330692 修订）：worktree 工作区不在注册表，
       // 经 host 身份裁决映射归并回属主项目；裁决行须核销活跃（归档/未解析 → 落兜底，不锚定）。
       if (home.path !== undefined && input.workspaceProject !== undefined) {
-        const resolvedId = input.workspaceProject.get(normalizeFsPath(home.path))
+        const resolvedId = input.workspaceProject.get(
+          normalizeFsPath(home.path),
+        )
         if (resolvedId !== undefined) {
           const resolvedRow = active.find((p) => p.id === resolvedId)
           if (resolvedRow !== undefined) return resolvedRow.id

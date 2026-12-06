@@ -6,16 +6,40 @@
 // 写路径（recruit/update）经 store/frontmatter 校验（parseExpertFile /
 // validateExpertUpdate）：必填字段、禁裸 {{、name 建档后不可改、撞名 fail-loud。
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import matter from "gray-matter";
-import { defineTool, type InferValue, type ToolDefinition } from "@deepseek-ai/dsh-tools";
-import { createUnionToolNamesProbe, unionAcrossPresets, type AgentPresetsFace, type CatalogEntry, type ToolsSchemasReader } from "@dsh-forge/lib-api/tool-projection";
-import type { ExpertsRegistry } from "./registry.js";
-import { parseExpertFile, validateExpertUpdate, type ExpertReasoning } from "./store/frontmatter.js";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import matter from 'gray-matter'
+import {
+  defineTool,
+  type InferValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
+import {
+  createUnionToolNamesProbe,
+  unionAcrossPresets,
+  type AgentPresetsFace,
+  type CatalogEntry,
+  type ToolsSchemasReader,
+} from '@dsh-forge/lib-api/tool-projection'
+import type { ExpertsRegistry } from './registry.js'
+import {
+  parseExpertFile,
+  validateExpertUpdate,
+  type ExpertReasoning,
+} from './store/frontmatter.js'
 
 // 工具注册面投影/求交族单源（bug a5b12254 集中化——contracts tool-projection.ts）。
-export type { AgentPresetsFace, CatalogEntry, ToolsSchemasReader } from "@dsh-forge/lib-api/tool-projection";
+export type {
+  AgentPresetsFace,
+  CatalogEntry,
+  ToolsSchemasReader,
+} from '@dsh-forge/lib-api/tool-projection'
 
 // ---------------------------------------------------------------------------
 // faces（官方 dsh-tools ToolDefinition 消费字段子面——md-mermaid faces.ts 同法）
@@ -23,21 +47,24 @@ export type { AgentPresetsFace, CatalogEntry, ToolsSchemasReader } from "@dsh-fo
 
 /** 官方 ContentBlock 的文本块子面（output.render 产物——本地 render 实现统一产 text 块）。 */
 export interface TextContentBlock {
-  readonly type: "text";
-  readonly text: string;
+  readonly type: 'text'
+  readonly text: string
 }
 
 /** 官方 register 门消费的 tool 定义子面（九员 defineTool 产物——官方 ToolDefinition
  *  消费字段子面：name/description/parameters/output 收窄为官方类型，schema 不擦
  *  unknown；execute 的 exec 参数保持可选——测试面单参直调兼容）。 */
 export interface ExpertToolDefinition
-  extends Pick<ToolDefinition, "name" | "description" | "parameters" | "output"> {
-  execute(args: unknown, exec?: unknown): Promise<unknown>;
+  extends Pick<
+    ToolDefinition,
+    'name' | 'description' | 'parameters' | 'output'
+  > {
+  execute(args: unknown, exec?: unknown): Promise<unknown>
 }
 
 /** dsh tools 服务子面（官方 ToolRuntime.register——全局注册即用，D1）。 */
 export interface ToolRegisterFace {
-  register(definition: ExpertToolDefinition): unknown;
+  register(definition: ExpertToolDefinition): unknown
 }
 
 // ---------------------------------------------------------------------------
@@ -46,8 +73,8 @@ export interface ToolRegisterFace {
 
 export class ExpertToolError extends Error {
   constructor(message: string) {
-    super(message);
-    this.name = "ExpertToolError";
+    super(message)
+    this.name = 'ExpertToolError'
   }
 }
 
@@ -57,7 +84,7 @@ export class ExpertToolError extends Error {
 
 /** 英文键正则（专家档案键的唯一正本——建档后不可改，文件名同键）。
  *  作者方言字符串无 pattern，方言外校验在执行点用 .test() 前置（写盘前）。 */
-const EXPERT_KEY = /^[a-z][a-z0-9-]*$/;
+const EXPERT_KEY = /^[a-z][a-z0-9-]*$/
 
 // ---------------------------------------------------------------------------
 // recruit_expert（defineTool 迁移样板批——AGENTS §1.10）：入参作者方言、入参类型
@@ -68,161 +95,190 @@ const EXPERT_KEY = /^[a-z][a-z0-9-]*$/;
 /** recruit 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导）。 */
 const RECRUIT_PARAMETERS = {
   name: {
-    type: "string",
-    required: true,
-    description: "Expert key (lowercase english, unique, immutable after creation)",
-  },
-  title: { type: "string", required: true, description: "Short title shown in selection UI" },
-  description: {
-    type: "string",
+    type: 'string',
     required: true,
     description:
-      "What this expert does + what it does NOT do (two-sentence selection basis; each typical scenario routes to exactly one expert, <=120 chars advised)",
+      'Expert key (lowercase english, unique, immutable after creation)',
+  },
+  title: {
+    type: 'string',
+    required: true,
+    description: 'Short title shown in selection UI',
+  },
+  description: {
+    type: 'string',
+    required: true,
+    description:
+      'What this expert does + what it does NOT do (two-sentence selection basis; each typical scenario routes to exactly one expert, <=120 chars advised)',
   },
   tools: {
-    type: "array",
+    type: 'array',
     required: true,
-    items: { type: "string" },
-    description: "Tool whitelist keys mapped to toolFilter at dispatch (at least 1 key)",
+    items: { type: 'string' },
+    description:
+      'Tool whitelist keys mapped to toolFilter at dispatch (at least 1 key)',
   },
-  skills: { type: "array", items: { type: "string" }, description: "Optional skill tags" },
-  model: { type: "string", description: "Optional dispatch model preference" },
+  skills: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Optional skill tags',
+  },
+  model: { type: 'string', description: 'Optional dispatch model preference' },
   provider: {
-    type: "string",
-    description: "Optional dispatch provider preference (paired with model at dispatch)",
+    type: 'string',
+    description:
+      'Optional dispatch provider preference (paired with model at dispatch)',
   },
   // 归属层必填（用户裁决：召唤建档须先询问用户放哪层）——缺席即参数错误，
   // 逼迫调用方（HR 会话）先经 ask-user 确认再建档。
   target: {
-    type: "string",
-    enum: ["user", "project"],
+    type: 'string',
+    enum: ['user', 'project'],
     required: true,
     description:
-      "Archive layer. ASK THE USER which layer before calling: " +
+      'Archive layer. ASK THE USER which layer before calling: ' +
       '"user" = 跨项目共享（{DSH_HOME}/forge/experts，角标「用户」）；' +
       '"project" = 本项目共享（项目根 .dsh/experts，角标「项目」）',
   },
   personaMd: {
-    type: "string",
+    type: 'string',
     required: true,
     description:
-      "Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. " +
-      "System integrity: duties must be mutually exclusive with other experts (no overlapping territory); " +
-      "the archive must be self-contained (no reliance on repo paths or other archives); " +
-      "criteria shared across archives must stay consistent",
+      'Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. ' +
+      'System integrity: duties must be mutually exclusive with other experts (no overlapping territory); ' +
+      'the archive must be self-contained (no reliance on repo paths or other archives); ' +
+      'criteria shared across archives must stay consistent',
   },
-} as const;
+} as const
 
 /** recruit 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
 const RECRUIT_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: "string", required: true },
-    path: { type: "string", required: true },
+    name: { type: 'string', required: true },
+    path: { type: 'string', required: true },
   },
-} as const;
+} as const
 
 /** update 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导）。
  *  update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层。 */
 const UPDATE_PARAMETERS = {
   name: {
-    type: "string",
+    type: 'string',
     required: true,
-    description: "Expert key (immutable after creation)",
+    description: 'Expert key (immutable after creation)',
   },
-  title: { type: "string", required: true, description: "Short title shown in selection UI" },
-  description: {
-    type: "string",
+  title: {
+    type: 'string',
     required: true,
-    description: "What this expert does + what it does NOT do",
+    description: 'Short title shown in selection UI',
+  },
+  description: {
+    type: 'string',
+    required: true,
+    description: 'What this expert does + what it does NOT do',
   },
   tools: {
-    type: "array",
+    type: 'array',
     required: true,
-    items: { type: "string" },
-    description: "Tool whitelist keys mapped to toolFilter at dispatch",
+    items: { type: 'string' },
+    description: 'Tool whitelist keys mapped to toolFilter at dispatch',
   },
-  skills: { type: "array", items: { type: "string" }, description: "Optional skill tags" },
-  model: { type: "string", description: "Optional dispatch model preference" },
+  skills: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Optional skill tags',
+  },
+  model: { type: 'string', description: 'Optional dispatch model preference' },
   provider: {
-    type: "string",
-    description: "Optional dispatch provider preference (paired with model at dispatch)",
+    type: 'string',
+    description:
+      'Optional dispatch provider preference (paired with model at dispatch)',
   },
   personaMd: {
-    type: "string",
+    type: 'string',
     required: true,
     description:
-      "Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. " +
-      "System integrity: duties must be mutually exclusive with other experts (no overlapping territory); " +
-      "the archive must be self-contained (no reliance on repo paths or other archives); " +
-      "criteria shared across archives must stay consistent",
+      'Persona markdown body (sections like 职责/边界/信条); bare {{ is not allowed. ' +
+      'System integrity: duties must be mutually exclusive with other experts (no overlapping territory); ' +
+      'the archive must be self-contained (no reliance on repo paths or other archives); ' +
+      'criteria shared across archives must stay consistent',
   },
-} as const;
+} as const
 
 /** update 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
 const UPDATE_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: "string", required: true },
-    path: { type: "string", required: true },
+    name: { type: 'string', required: true },
+    path: { type: 'string', required: true },
   },
-} as const;
+} as const
 
 /** rename 入参 schema（作者方言）。
  *  rename_expert（同层原子迁移）：from/to 的 EXPERT_KEY 正则闸在执行点前置（写盘前）；
  *  撞名/旧键缺席在处理器内 fail-loud。 */
 const RENAME_PARAMETERS = {
   from: {
-    type: "string",
+    type: 'string',
     required: true,
-    description: "Existing expert key to rename",
+    description: 'Existing expert key to rename',
   },
   to: {
-    type: "string",
+    type: 'string',
     required: true,
-    description: "New expert key (lowercase english, must not collide with an existing key)",
+    description:
+      'New expert key (lowercase english, must not collide with an existing key)',
   },
-} as const;
+} as const
 
 /** rename 输出 schema（ValueSchemaSpec 方言——成功支唯一支，顶层严格）。 */
 const RENAME_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: "string", required: true },
-    path: { type: "string", required: true },
+    name: { type: 'string', required: true },
+    path: { type: 'string', required: true },
   },
-} as const;
+} as const
 
 /** enable/disable 入参 schema（作者方言——name 非空串约束在执行点）。 */
 const ENABLE_PARAMETERS = {
-  name: { type: "string", required: true, description: "Existing expert key to enable" },
-} as const;
+  name: {
+    type: 'string',
+    required: true,
+    description: 'Existing expert key to enable',
+  },
+} as const
 
 const DISABLE_PARAMETERS = {
-  name: { type: "string", required: true, description: "Existing expert key to disable" },
-} as const;
+  name: {
+    type: 'string',
+    required: true,
+    description: 'Existing expert key to disable',
+  },
+} as const
 
 /** enable/disable 输出 schema（ValueSchemaSpec 方言——enabled 用 const 单值）。 */
 const ENABLE_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: "string", required: true },
-    enabled: { type: "boolean", const: true, required: true },
+    name: { type: 'string', required: true },
+    enabled: { type: 'boolean', const: true, required: true },
   },
-} as const;
+} as const
 
 const DISABLE_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: "string", required: true },
-    enabled: { type: "boolean", const: false, required: true },
+    name: { type: 'string', required: true },
+    enabled: { type: 'boolean', const: false, required: true },
   },
-} as const;
+} as const
 
 // ---------------------------------------------------------------------------
 // list 三员（取数面）——defineTool 迁移（AGENTS §1.10）：无入参（parameters 空
@@ -234,81 +290,84 @@ const DISABLE_OUTPUT_SCHEMA = {
 
 /** list_experts 输出 schema（行对象嵌套开放）。 */
 const LIST_EXPERTS_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
     experts: {
-      type: "array",
+      type: 'array',
       required: true,
       items: {
-        type: "object",
+        type: 'object',
         additionalProperties: true,
         properties: {
-          name: { type: "string", required: true },
-          title: { type: "string", required: true },
-          description: { type: "string", required: true },
-          tools: { type: "array", required: true, items: { type: "string" } },
-          skills: { type: "array", required: true, items: { type: "string" } },
-          origin: { type: "string", required: true },
+          name: { type: 'string', required: true },
+          title: { type: 'string', required: true },
+          description: { type: 'string', required: true },
+          tools: { type: 'array', required: true, items: { type: 'string' } },
+          skills: { type: 'array', required: true, items: { type: 'string' } },
+          origin: { type: 'string', required: true },
         },
       },
     },
   },
-} as const;
+} as const
 
-type ListExpertsValue = InferValue<typeof LIST_EXPERTS_OUTPUT_SCHEMA>;
+type ListExpertsValue = InferValue<typeof LIST_EXPERTS_OUTPUT_SCHEMA>
 
 /** list_tools 输出 schema（行对象嵌套开放；source = 条目级来源，bug c19eb719 增量字段）。 */
 const LIST_TOOLS_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
     tools: {
-      type: "array",
+      type: 'array',
       required: true,
       items: {
-        type: "object",
+        type: 'object',
         additionalProperties: true,
         properties: {
-          name: { type: "string", required: true },
-          description: { type: "string", required: true },
-          source: { type: "string" },
+          name: { type: 'string', required: true },
+          description: { type: 'string', required: true },
+          source: { type: 'string' },
         },
       },
     },
-    note: { type: "string" },
+    note: { type: 'string' },
   },
-} as const;
+} as const
 
-type ListToolsValue = InferValue<typeof LIST_TOOLS_OUTPUT_SCHEMA>;
+type ListToolsValue = InferValue<typeof LIST_TOOLS_OUTPUT_SCHEMA>
 
 /** list_skills 输出 schema（行对象嵌套开放；source 同 list_tools）。 */
 const LIST_SKILLS_OUTPUT_SCHEMA = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
     skills: {
-      type: "array",
+      type: 'array',
       required: true,
       items: {
-        type: "object",
+        type: 'object',
         additionalProperties: true,
         properties: {
-          name: { type: "string", required: true },
-          description: { type: "string", required: true },
-          source: { type: "string" },
+          name: { type: 'string', required: true },
+          description: { type: 'string', required: true },
+          source: { type: 'string' },
         },
       },
     },
-    note: { type: "string" },
+    note: { type: 'string' },
   },
-} as const;
+} as const
 
-type ListSkillsValue = InferValue<typeof LIST_SKILLS_OUTPUT_SCHEMA>;
+type ListSkillsValue = InferValue<typeof LIST_SKILLS_OUTPUT_SCHEMA>
 
 /** 技能目录读取函数子面（ctx.skills.list({cwd, scope?})——AGENTS 1.6 调用点现查不 memoize）。 */
 export interface SkillsListFace {
-  list(opts: { cwd: string; scope?: object }): Promise<readonly { name: string; description?: string }[]>;
+  list(opts: {
+    cwd: string
+    scope?: object
+  }): Promise<readonly { name: string; description?: string }[]>
 }
 
 // ToolsSchemasReader / AgentPresetsFace / CatalogEntry / unionAcrossPresets：
@@ -325,8 +384,8 @@ export function createKnownToolsProbe(
   toolsSchemas: ToolsSchemasReader,
   agentPresets: () => AgentPresetsFace | undefined,
 ): () => Promise<readonly string[]> {
-  const probe = createUnionToolNamesProbe(toolsSchemas, agentPresets);
-  return async () => (await probe()) ?? [];
+  const probe = createUnionToolNamesProbe(toolsSchemas, agentPresets)
+  return async () => (await probe()) ?? []
 }
 
 /**
@@ -334,7 +393,7 @@ export function createKnownToolsProbe(
  * expert-squad.ts（语义注释随迁），本包经 shared/constants.ts 转发，此处 re-export
  * 保持既有 import ../tools.js 消费面零改动。
  */
-export { EXCLUDED_EXPERT_TOOL_NAMES } from "../shared/constants.js";
+export { EXCLUDED_EXPERT_TOOL_NAMES } from '../shared/constants.js'
 
 /** 工具目录全模式并集（bug c19eb719 共用取数面）：list_tools 工具与 candidates 读口
  *  同源同形；全局视图缺席（tools 面缺席）= undefined（调用方按目录缺席降级）。 */
@@ -342,9 +401,13 @@ export async function unionToolsCatalog(
   read: ToolsSchemasReader,
   agentPresets: AgentPresetsFace | undefined,
 ): Promise<{ entries: CatalogEntry[]; note?: string } | undefined> {
-  const global = read();
-  if (global === undefined) return undefined;
-  return unionAcrossPresets(() => global, (scope) => read(scope), agentPresets);
+  const global = read()
+  if (global === undefined) return undefined
+  return unionAcrossPresets(
+    () => global,
+    (scope) => read(scope),
+    agentPresets,
+  )
 }
 
 /** 技能目录全模式并集（同 unionToolsCatalog——SkillRegistry 同为 global+preset 分层，
@@ -354,13 +417,15 @@ export async function unionSkillsCatalog(
   face: SkillsListFace,
   agentPresets: AgentPresetsFace | undefined,
 ): Promise<{ entries: CatalogEntry[]; note?: string } | undefined> {
-  const globalRows = await face.list({ cwd: process.cwd() }).catch(() => undefined);
-  if (globalRows === undefined) return undefined;
+  const globalRows = await face
+    .list({ cwd: process.cwd() })
+    .catch(() => undefined)
+  if (globalRows === undefined) return undefined
   return unionAcrossPresets(
     () => globalRows,
     async (scope) => await face.list({ cwd: process.cwd(), scope }),
     agentPresets,
-  );
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -368,28 +433,31 @@ export async function unionSkillsCatalog(
 // ---------------------------------------------------------------------------
 
 export interface ArchiveFields {
-  name: string;
-  title: string;
-  description: string;
-  tools: string[];
-  skills?: string[];
-  model?: string;
-  provider?: string;
-  reasoning?: ExpertReasoning;
+  name: string
+  title: string
+  description: string
+  tools: string[]
+  skills?: string[]
+  model?: string
+  provider?: string
+  reasoning?: ExpertReasoning
 }
 
-export function serializeExpertMd(fields: ArchiveFields, personaMd: string): string {
+export function serializeExpertMd(
+  fields: ArchiveFields,
+  personaMd: string,
+): string {
   const data: Record<string, unknown> = {
     name: fields.name,
     title: fields.title,
     description: fields.description,
     tools: fields.tools,
-  };
-  if (fields.skills !== undefined) data.skills = fields.skills;
-  if (fields.model !== undefined) data.model = fields.model;
-  if (fields.provider !== undefined) data.provider = fields.provider;
-  if (fields.reasoning !== undefined) data.reasoning = fields.reasoning;
-  return matter.stringify(personaMd, data);
+  }
+  if (fields.skills !== undefined) data.skills = fields.skills
+  if (fields.model !== undefined) data.model = fields.model
+  if (fields.provider !== undefined) data.provider = fields.provider
+  if (fields.reasoning !== undefined) data.reasoning = fields.reasoning
+  return matter.stringify(personaMd, data)
 }
 
 // ---------------------------------------------------------------------------
@@ -397,183 +465,210 @@ export function serializeExpertMd(fields: ArchiveFields, personaMd: string): str
 // ---------------------------------------------------------------------------
 
 export const EXPERT_TOOLS = [
-  "recruit_expert",
-  "update_expert",
-  "rename_expert",
-  "enable_expert",
-  "disable_expert",
-  "list_experts",
-  "list_tools",
-  "list_skills",
-] as const;
+  'recruit_expert',
+  'update_expert',
+  'rename_expert',
+  'enable_expert',
+  'disable_expert',
+  'list_experts',
+  'list_tools',
+  'list_skills',
+] as const
 
 export interface ExpertToolsDeps {
   /** 取用 API（服务键 experts 的 registry 实例）。 */
-  readonly registry: ExpertsRegistry;
+  readonly registry: ExpertsRegistry
   /** 可写 user 层专家目录（recruit/update 落盘点；返回绝对路径）。 */
-  readonly userRoot: () => string;
+  readonly userRoot: () => string
   /** 可写 project 层 experts 目录（recruit target="project" 落盘点；
    *  返回 null = 宿主 cwd 非项目根（打包形态）——project 目标不可用。 */
-  readonly projectRoot?: () => string | null;
+  readonly projectRoot?: () => string | null
   /** 工具目录读取函数（ToolRuntime.schemas() 全局视图；缺席 fail-soft）。 */
-  readonly toolsSchemas?: ToolsSchemasReader;
+  readonly toolsSchemas?: ToolsSchemasReader
   /** 技能目录读取函数（每次 execute 现查返回 skills face——跨插件服务不 memoize）。 */
-  readonly skills?: () => SkillsListFace | undefined;
+  readonly skills?: () => SkillsListFace | undefined
   /** 官方 agentPresets 服务取数面（每次 execute 现查——全模式并集枚举缝；缺席降级仅全局视图）。 */
-  readonly agentPresets?: () => AgentPresetsFace | undefined;
+  readonly agentPresets?: () => AgentPresetsFace | undefined
 }
 
-const text = (t: string): TextContentBlock => ({ type: "text", text: t });
+const text = (t: string): TextContentBlock => ({ type: 'text', text: t })
 
 /** 工厂：8 枚管理/取数 tool 定义（不注册——注册走 registerExpertTools）。 */
-export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[] {
-  const { registry, userRoot } = deps;
+export function createExpertTools(
+  deps: ExpertToolsDeps,
+): ExpertToolDefinition[] {
+  const { registry, userRoot } = deps
 
   /** 建档落点解析（target 必填——调用方须先询问用户归属层）。 */
-  const recruitRootOf = (target: "user" | "project"): string => {
-    if (target === "user") return userRoot();
-    const projectDir = deps.projectRoot?.() ?? null;
+  const recruitRootOf = (target: 'user' | 'project'): string => {
+    if (target === 'user') return userRoot()
+    const projectDir = deps.projectRoot?.() ?? null
     if (projectDir === null) {
       throw new ExpertToolError(
         'recruit_expert: project layer unavailable (host cwd is not a project root) — ask the user and use target "user"',
-      );
+      )
     }
-    return projectDir;
-  };
+    return projectDir
+  }
 
   const recruitTool = defineTool({
-    name: "recruit_expert",
+    name: 'recruit_expert',
     description:
-      "Recruit (create) a new expert profile: writes a validated expert .md archive into the layer chosen by target (user or project). The key must be a lowercase english key and is immutable after creation; rename_expert offers a separate migration path. The persona body must not contain bare {{.",
+      'Recruit (create) a new expert profile: writes a validated expert .md archive into the layer chosen by target (user or project). The key must be a lowercase english key and is immutable after creation; rename_expert offers a separate migration path. The persona body must not contain bare {{.',
     parameters: RECRUIT_PARAMETERS,
     output: {
       schema: RECRUIT_OUTPUT_SCHEMA,
       render: (_args, value) => [
-        text(`expert recruited: ${value.name} (${value.path}) — usable now via list_experts / delegate_expert`),
+        text(
+          `expert recruited: ${value.name} (${value.path}) — usable now via list_experts / delegate_expert`,
+        ),
       ],
     },
     async execute(args) {
-      const p = args;
+      const p = args
       // 方言外约束（作者方言字符串无 minLength/pattern、数组无 minItems）——执行点 fail-loud：
       if (!EXPERT_KEY.test(p.name)) {
         throw new ExpertToolError(
           `recruit_expert: name must be a lowercase english key (a-z, 0-9, -): ${p.name}`,
-        );
+        )
       }
       if (p.personaMd.length === 0) {
-        throw new ExpertToolError("recruit_expert: personaMd must be a non-empty string");
+        throw new ExpertToolError(
+          'recruit_expert: personaMd must be a non-empty string',
+        )
       }
       if (p.tools.length < 1) {
-        throw new ExpertToolError("recruit_expert: tools must contain at least 1 key");
+        throw new ExpertToolError(
+          'recruit_expert: tools must contain at least 1 key',
+        )
       }
-      const rootDir = recruitRootOf(p.target);
-      const file = join(rootDir, `${p.name}.md`);
+      const rootDir = recruitRootOf(p.target)
+      const file = join(rootDir, `${p.name}.md`)
       if (existsSync(file)) {
         throw new ExpertToolError(
           `recruit_expert: expert already exists: ${p.name} (${file}) — use update_expert to modify`,
-        );
+        )
       }
       // 写路径前置校验：序列化产物经 frontmatter 全量校验（必填/裸 {{ /字段形状），
       // 不过即 fail-loud 且不落盘。
-      const content = serializeExpertMd(p, p.personaMd);
-      const verdict = parseExpertFile(file, content);
-      if (!verdict.ok) throw new ExpertToolError(`recruit_expert: ${verdict.reason}`);
+      const content = serializeExpertMd(p, p.personaMd)
+      const verdict = parseExpertFile(file, content)
+      if (!verdict.ok)
+        throw new ExpertToolError(`recruit_expert: ${verdict.reason}`)
       // 首次使用时创建：目标 experts 目录（user/project 两分支同写点）不在盘时 recursive 建满父链。
-      mkdirSync(rootDir, { recursive: true });
-      writeFileSync(file, content, "utf8");
-      await registry.refresh(); // 所见即所得：返回时点快照已含新档案（不等 watch 异步失效）
-      return { name: p.name, path: file };
+      mkdirSync(rootDir, { recursive: true })
+      writeFileSync(file, content, 'utf8')
+      await registry.refresh() // 所见即所得：返回时点快照已含新档案（不等 watch 异步失效）
+      return { name: p.name, path: file }
     },
-  });
+  })
 
   const updateTool = defineTool({
-    name: "update_expert",
+    name: 'update_expert',
     description:
-      "Update an existing expert profile in the user experts root. The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).",
+      'Update an existing expert profile in the user experts root. The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).',
     parameters: UPDATE_PARAMETERS,
     output: {
       schema: UPDATE_OUTPUT_SCHEMA,
-      render: (_args, value) => [text(`expert updated: ${value.name} (${value.path})`)],
+      render: (_args, value) => [
+        text(`expert updated: ${value.name} (${value.path})`),
+      ],
     },
     async execute(args) {
-      const p = args;
+      const p = args
       // 方言外约束（作者方言字符串无 minLength）——执行点 fail-loud：
       if (p.name.length === 0) {
-        throw new ExpertToolError("update_expert: name must be a non-empty string");
+        throw new ExpertToolError(
+          'update_expert: name must be a non-empty string',
+        )
       }
-      const file = join(userRoot(), `${p.name}.md`);
+      const file = join(userRoot(), `${p.name}.md`)
       if (!existsSync(file)) {
         throw new ExpertToolError(
           `update_expert: expert not found: ${p.name} (${file}) — only user-layer experts are writable; use recruit_expert to create`,
-        );
+        )
       }
-      const existing = readExistingName(file);
-      const content = serializeExpertMd(p, p.personaMd);
+      const existing = readExistingName(file)
+      const content = serializeExpertMd(p, p.personaMd)
       // 注册期 update 校验：内容照常校验 + name 不可改约束（错误含旧键/新键/路径）。
-      const verdict = validateExpertUpdate(existing, file, content);
-      if (!verdict.ok) throw new ExpertToolError(`update_expert: ${verdict.reason}`);
-      writeFileSync(file, content, "utf8");
-      await registry.refresh(); // 所见即所得：返回时点快照已含新内容（不等 watch 异步失效）
-      return { name: p.name, path: file };
+      const verdict = validateExpertUpdate(existing, file, content)
+      if (!verdict.ok)
+        throw new ExpertToolError(`update_expert: ${verdict.reason}`)
+      writeFileSync(file, content, 'utf8')
+      await registry.refresh() // 所见即所得：返回时点快照已含新内容（不等 watch 异步失效）
+      return { name: p.name, path: file }
     },
-  });
+  })
 
   const renameTool = defineTool({
-    name: "rename_expert",
+    name: 'rename_expert',
     description:
-      "Rename an expert key by atomic migration within its layer (project/user layers: the old key file is removed and a new key file is born; plugin layer: shadowing migration — the new key file is written to the user layer while the read-only built-in file is left untouched). The immutable-after-creation rule is NOT relaxed — this is a separate migration path. All fields and the persona body are carried over unchanged except name.",
+      'Rename an expert key by atomic migration within its layer (project/user layers: the old key file is removed and a new key file is born; plugin layer: shadowing migration — the new key file is written to the user layer while the read-only built-in file is left untouched). The immutable-after-creation rule is NOT relaxed — this is a separate migration path. All fields and the persona body are carried over unchanged except name.',
     parameters: RENAME_PARAMETERS,
     output: {
       schema: RENAME_OUTPUT_SCHEMA,
-      render: (_args, value) => [text(`expert renamed: ${value.name} (${value.path})`)],
+      render: (_args, value) => [
+        text(`expert renamed: ${value.name} (${value.path})`),
+      ],
     },
     async execute(args) {
-      const p = args;
+      const p = args
       // 方言外约束（作者方言字符串无 pattern）——执行点正则闸前置（写盘前）：
       // 空串 to 尤其不能漏——existsSync(join(dir, ".md")) 会误判走撞名分支。
       if (!EXPERT_KEY.test(p.from)) {
         throw new ExpertToolError(
           `rename_expert: from must be a lowercase english key (a-z, 0-9, -): ${p.from}`,
-        );
+        )
       }
       if (!EXPERT_KEY.test(p.to)) {
         throw new ExpertToolError(
           `rename_expert: to must be a lowercase english key (a-z, 0-9, -): ${p.to}`,
-        );
+        )
       }
       // 迁移语义按 origin 分层（与面板 update 来源保持裁决同则）：
       // - project → projectRoot 落点（缺席报错），user → userRoot：删旧迁新（同层原子迁移）；
       // - plugin → 真遮蔽迁移：以 plugin 层原档案（registry 定位的 sourcePath，非 userRoot
       //   拼接）为内容源，新键写 user 层——内置只读文件零触碰、无删除动作，刷新后新键
       //   遮蔽 plugin 旧键（bug 0a295590）。
-      const entry = registry.list({ includeDisabled: true }).find((e) => e.name === p.from);
+      const entry = registry
+        .list({ includeDisabled: true })
+        .find((e) => e.name === p.from)
       const projectDirOf = (): string => {
-        const projectDir = deps.projectRoot?.() ?? null;
+        const projectDir = deps.projectRoot?.() ?? null
         if (projectDir === null) {
           throw new ExpertToolError(
             `rename_expert: expert ${p.from} lives in the project layer but the project root is unavailable (host cwd is not a project root) — cannot migrate; consider recreating via recruit_expert`,
-          );
+          )
         }
-        return projectDir;
-      };
-      const rootDir = entry === undefined ? userRoot() : entry.origin === "project" ? projectDirOf() : userRoot();
-      const oldFile = entry?.origin === "plugin" ? entry.sourcePath : join(rootDir, `${p.from}.md`);
-      const newFile = join(rootDir, `${p.to}.md`);
+        return projectDir
+      }
+      const rootDir =
+        entry === undefined
+          ? userRoot()
+          : entry.origin === 'project'
+            ? projectDirOf()
+            : userRoot()
+      const oldFile =
+        entry?.origin === 'plugin'
+          ? entry.sourcePath
+          : join(rootDir, `${p.from}.md`)
+      const newFile = join(rootDir, `${p.to}.md`)
       if (!existsSync(oldFile)) {
         throw new ExpertToolError(
           `rename_expert: expert not found: ${p.from} (${oldFile}) — use list_experts to inspect available keys`,
-        );
+        )
       }
       if (existsSync(newFile)) {
         throw new ExpertToolError(
           `rename_expert: target key already exists: ${p.to} (${newFile}) — pick another key`,
-        );
+        )
       }
       // 读旧文件原内容 → 仅 name 换新键，其余字段与 personaMd 原样。
-      const oldContent = readExisting(oldFile);
-      const parsed = parseExpertFile(oldFile, oldContent);
-      if (!parsed.ok) throw new ExpertToolError(`rename_expert: ${parsed.reason}`);
-      const rec = parsed.record;
+      const oldContent = readExisting(oldFile)
+      const parsed = parseExpertFile(oldFile, oldContent)
+      if (!parsed.ok)
+        throw new ExpertToolError(`rename_expert: ${parsed.reason}`)
+      const rec = parsed.record
       const content = serializeExpertMd(
         {
           name: p.to,
@@ -586,68 +681,75 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
           reasoning: rec.reasoning,
         },
         rec.personaMd,
-      );
+      )
       // 写新文件前经 parseExpertFile 全量校验门（必填/裸 {{），不过不落盘。
-      const verdict = parseExpertFile(newFile, content);
-      if (!verdict.ok) throw new ExpertToolError(`rename_expert: ${verdict.reason}`);
-      writeFileSync(newFile, content, "utf8");
-      if (entry?.origin !== "plugin") rmSync(oldFile); // plugin 层只读不动（遮蔽迁移无删除）
-      await registry.refresh(); // 所见即所得：list 面新键可见、旧键被遮蔽或消失
-      return { name: p.to, path: newFile };
+      const verdict = parseExpertFile(newFile, content)
+      if (!verdict.ok)
+        throw new ExpertToolError(`rename_expert: ${verdict.reason}`)
+      writeFileSync(newFile, content, 'utf8')
+      if (entry?.origin !== 'plugin') rmSync(oldFile) // plugin 层只读不动（遮蔽迁移无删除）
+      await registry.refresh() // 所见即所得：list 面新键可见、旧键被遮蔽或消失
+      return { name: p.to, path: newFile }
     },
-  });
+  })
 
   const enableTool = defineTool({
-    name: "enable_expert",
+    name: 'enable_expert',
     description:
-      "Enable a previously disabled expert (workspace-scoped). Fails loudly if the key does not exist.",
+      'Enable a previously disabled expert (workspace-scoped). Fails loudly if the key does not exist.',
     parameters: ENABLE_PARAMETERS,
     output: {
       schema: ENABLE_OUTPUT_SCHEMA,
       render: (_args, value) => [text(`expert enabled: ${value.name}`)],
     },
     async execute(args) {
-      const p = args;
+      const p = args
       // 方言外约束（作者方言字符串无 minLength）——执行点 fail-loud：
       if (p.name.length === 0) {
-        throw new ExpertToolError("enable_expert: name must be a non-empty string");
+        throw new ExpertToolError(
+          'enable_expert: name must be a non-empty string',
+        )
       }
-      await registry.setEnabled(p.name, true);
-      return { name: p.name, enabled: true };
+      await registry.setEnabled(p.name, true)
+      return { name: p.name, enabled: true }
     },
-  });
+  })
 
   const disableTool = defineTool({
-    name: "disable_expert",
+    name: 'disable_expert',
     description:
-      "Disable an expert (workspace-scoped): hidden from default list and rejected at dispatch. Fails loudly if the key does not exist.",
+      'Disable an expert (workspace-scoped): hidden from default list and rejected at dispatch. Fails loudly if the key does not exist.',
     parameters: DISABLE_PARAMETERS,
     output: {
       schema: DISABLE_OUTPUT_SCHEMA,
       render: (_args, value) => [text(`expert disabled: ${value.name}`)],
     },
     async execute(args) {
-      const p = args;
+      const p = args
       if (p.name.length === 0) {
-        throw new ExpertToolError("disable_expert: name must be a non-empty string");
+        throw new ExpertToolError(
+          'disable_expert: name must be a non-empty string',
+        )
       }
-      await registry.setEnabled(p.name, false);
-      return { name: p.name, enabled: false };
+      await registry.setEnabled(p.name, false)
+      return { name: p.name, enabled: false }
     },
-  });
+  })
 
   const listTool = defineTool({
-    name: "list_experts",
+    name: 'list_experts',
     description:
-      "List available experts with selection fields (title/description/tools) and origin; disabled experts are not included.",
+      'List available experts with selection fields (title/description/tools) and origin; disabled experts are not included.',
     parameters: {},
     output: {
       schema: LIST_EXPERTS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const experts = value.experts;
-        if (experts.length === 0) return [text("experts: (none)")];
-        const lines = experts.map((e) => `- ${e.name} — ${e.title}：${e.description}`);
-        return [text(`experts (${experts.length}):\n${lines.join("\n")}`)];
+        const experts = value.experts
+        if (experts.length === 0) return [text('experts: (none)')]
+        const lines = experts.map(
+          (e) => `- ${e.name} — ${e.title}：${e.description}`,
+        )
+        return [text(`experts (${experts.length}):\n${lines.join('\n')}`)]
       },
     },
     async execute(): Promise<ListExpertsValue> {
@@ -658,87 +760,120 @@ export function createExpertTools(deps: ExpertToolsDeps): ExpertToolDefinition[]
         tools: e.tools,
         skills: e.skills,
         origin: e.origin,
-      }));
-      return { experts };
+      }))
+      return { experts }
     },
-  });
+  })
 
   const listToolsTool = defineTool({
-    name: "list_tools",
+    name: 'list_tools',
     description:
-      "List globally registered tools (name + description) usable as recruit/update tool whitelist keys.",
+      'List globally registered tools (name + description) usable as recruit/update tool whitelist keys.',
     parameters: {},
     output: {
       schema: LIST_TOOLS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const lines = value.tools.map((t) => `- ${t.name}${t.description ? ` — ${t.description}` : ""}`);
-        const head = value.note !== undefined ? `tools: ${value.note}` : `tools (${value.tools.length}):`;
-        return [text(value.tools.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
+        const lines = value.tools.map(
+          (t) => `- ${t.name}${t.description ? ` — ${t.description}` : ''}`,
+        )
+        const head =
+          value.note !== undefined
+            ? `tools: ${value.note}`
+            : `tools (${value.tools.length}):`
+        return [
+          text(
+            value.tools.length === 0 ? head : `${head}\n${lines.join('\n')}`,
+          ),
+        ]
       },
     },
     async execute(): Promise<ListToolsValue> {
-      const read = deps.toolsSchemas;
+      const read = deps.toolsSchemas
       if (read === undefined) {
-        return { tools: [], note: "tools catalog absent" };
+        return { tools: [], note: 'tools catalog absent' }
       }
       // 全模式并集（bug 6337a936；共用取数面 unionToolsCatalog——candidates 读口同源，bug c19eb719）
-      const union = await unionToolsCatalog(read, deps.agentPresets?.());
+      const union = await unionToolsCatalog(read, deps.agentPresets?.())
       if (union === undefined) {
-        return { tools: [], note: "tools catalog absent" };
+        return { tools: [], note: 'tools catalog absent' }
       }
-      const { entries, note } = union;
+      const { entries, note } = union
       // CatalogEntry 与 output.schema 推导行形状同构（服务类型面缺宽记录索引签名——
       // 单断言收口，browse.ts 同法，不允许 as unknown as 双重强转）
-      return { tools: entries as ListToolsValue["tools"], ...(note !== undefined ? { note } : {}) };
+      return {
+        tools: entries as ListToolsValue['tools'],
+        ...(note !== undefined ? { note } : {}),
+      }
     },
-  });
+  })
 
   const listSkillsTool = defineTool({
-    name: "list_skills",
+    name: 'list_skills',
     description:
-      "List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills service is absent.",
+      'List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills service is absent.',
     parameters: {},
     output: {
       schema: LIST_SKILLS_OUTPUT_SCHEMA,
       render: (_args, value) => {
-        const lines = value.skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`);
-        const head = value.note !== undefined ? `skills: ${value.note}` : `skills (${value.skills.length}):`;
-        return [text(value.skills.length === 0 ? head : `${head}\n${lines.join("\n")}`)];
+        const lines = value.skills.map(
+          (s) => `- ${s.name}${s.description ? ` — ${s.description}` : ''}`,
+        )
+        const head =
+          value.note !== undefined
+            ? `skills: ${value.note}`
+            : `skills (${value.skills.length}):`
+        return [
+          text(
+            value.skills.length === 0 ? head : `${head}\n${lines.join('\n')}`,
+          ),
+        ]
       },
     },
     async execute(): Promise<ListSkillsValue> {
-      const face = deps.skills?.(); // 调用点现查（AGENTS 1.6——检测结果不 memoize）
-      if (face === undefined || typeof face.list !== "function") {
-        return { skills: [], note: "skills service absent" };
+      const face = deps.skills?.() // 调用点现查（AGENTS 1.6——检测结果不 memoize）
+      if (face === undefined || typeof face.list !== 'function') {
+        return { skills: [], note: 'skills service absent' }
       }
       // 全模式并集（bug 6337a936；共用取数面 unionSkillsCatalog——candidates 读口同源，bug c19eb719）
-      const union = await unionSkillsCatalog(face, deps.agentPresets?.());
+      const union = await unionSkillsCatalog(face, deps.agentPresets?.())
       if (union === undefined) {
-        return { skills: [], note: "skills service unavailable" };
+        return { skills: [], note: 'skills service unavailable' }
       }
-      const { entries, note } = union;
-      return { skills: entries as ListSkillsValue["skills"], ...(note !== undefined ? { note } : {}) };
+      const { entries, note } = union
+      return {
+        skills: entries as ListSkillsValue['skills'],
+        ...(note !== undefined ? { note } : {}),
+      }
     },
-  });
+  })
 
-  return [recruitTool, updateTool, renameTool, enableTool, disableTool, listTool, listToolsTool, listSkillsTool];
+  return [
+    recruitTool,
+    updateTool,
+    renameTool,
+    enableTool,
+    disableTool,
+    listTool,
+    listToolsTool,
+    listSkillsTool,
+  ]
 }
 
 /** 读既有档案键（update/rename 的旧键锚点——解析失败如实上抛原始原因）。 */
 function readExistingName(file: string): string {
-  const content = readExisting(file);
-  const parsed = parseExpertFile(file, content);
-  if (!parsed.ok) throw new ExpertToolError(`update_expert: ${parsed.reason}`);
-  return parsed.record.name;
+  const content = readExisting(file)
+  const parsed = parseExpertFile(file, content)
+  if (!parsed.ok) throw new ExpertToolError(`update_expert: ${parsed.reason}`)
+  return parsed.record.name
 }
 
 function readExisting(file: string): string {
   try {
-    return readFileSync(file, "utf8");
+    return readFileSync(file, 'utf8')
   } catch (cause) {
     throw new ExpertToolError(
       `expert archive not readable: ${file} — ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
+    )
   }
 }
 
@@ -751,31 +886,40 @@ function readExisting(file: string): string {
 // 类型，防御读取）。包装定义在插件内（仿 knowledge host/tools/register.ts 同名先例）；
 // expert-squad 无其他 execute 包装，丢弃层即注册链最外层。
 // ---------------------------------------------------------------------------
-export function withUnknownKeyDrop<D extends {
-  readonly name: string;
-  readonly parameters: object;
-  execute(args: unknown, exec?: unknown): Promise<unknown>;
-}>(definition: D): D {
-  const properties = (definition.parameters as { properties?: Record<string, unknown> }).properties ?? {};
-  const declared = new Set(Object.keys(properties));
+export function withUnknownKeyDrop<
+  D extends {
+    readonly name: string
+    readonly parameters: object
+    execute(args: unknown, exec?: unknown): Promise<unknown>
+  },
+>(definition: D): D {
+  const properties =
+    (definition.parameters as { properties?: Record<string, unknown> })
+      .properties ?? {}
+  const declared = new Set(Object.keys(properties))
   return {
     ...definition,
     execute: async (args: unknown, exec?: unknown): Promise<unknown> => {
       const filtered =
-        args !== null && typeof args === "object" && !Array.isArray(args)
+        args !== null && typeof args === 'object' && !Array.isArray(args)
           ? Object.fromEntries(
-              Object.entries(args as Record<string, unknown>).filter(([key]) => declared.has(key)),
+              Object.entries(args as Record<string, unknown>).filter(([key]) =>
+                declared.has(key),
+              ),
             )
-          : args;
-      return definition.execute(filtered, exec);
+          : args
+      return definition.execute(filtered, exec)
     },
-  } as D;
+  } as D
 }
 
 /** 注册 8 枚管理/取数 tool（官方 register 正门——插件宿主半 apply 内全局调用，D1）。
  *  注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
-export function registerExpertTools(registryFace: ToolRegisterFace, deps: ExpertToolsDeps): void {
+export function registerExpertTools(
+  registryFace: ToolRegisterFace,
+  deps: ExpertToolsDeps,
+): void {
   for (const tool of createExpertTools(deps)) {
-    registryFace.register(withUnknownKeyDrop(tool));
+    registryFace.register(withUnknownKeyDrop(tool))
   }
 }

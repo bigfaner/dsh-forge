@@ -17,7 +17,11 @@ export type KitSelectorHook = (selector: (state: never) => unknown) => unknown
  * 集（最近置顶在前——上游官方口径）。
  */
 export interface LedgerWorkspacesSnapshot {
-  readonly items: readonly { readonly workspaceId: string; readonly sessionIds: readonly string[]; readonly path?: string }[]
+  readonly items: readonly {
+    readonly workspaceId: string
+    readonly sessionIds: readonly string[]
+    readonly path?: string
+  }[]
   /** 归档会话 id 集（registry 级——上游 archivedSessionIds 镜像；缺席 = 空集语义） */
   readonly archivedSessionIds?: readonly string[]
   /** 置顶会话 id 集（最近置顶在前——上游 pinnedSessionIds 镜像；缺席 = 空集语义） */

@@ -15,13 +15,16 @@
 // 不锁宿主背板形态（headless/web 背板差异、pending 服务清单随宿主 profile 变化不触发断言翻转）。
 
 /** 合法 pending entry 行（等待宿主服务——装载本体存活，非缺席） */
-const PENDING_ENTRY_RE = /^.*\(@dsh-forge\/[\w.-]+\): pending \(waiting for services?[:.][^)]*\)\s*$/u
+const PENDING_ENTRY_RE =
+  /^.*\(@dsh-forge\/[\w.-]+\): pending \(waiting for services?[:.][^)]*\)\s*$/u
 
 /** 激活缺席块头（官方宿主 stderr 直落形态：`dsh: warning: N entries did not activate`） */
-const ACTIVATE_HEADER_RE = /^\s*dsh: warning: \d+ entr(?:y|ies) did not activate\s*$/u
+const ACTIVATE_HEADER_RE =
+  /^\s*dsh: warning: \d+ entr(?:y|ies) did not activate\s*$/u
 
 /** 真缺席线索行（模块解析/导入失败——与 did not activate 块无关也独立判缺席） */
-const FAILURE_CLUE_RE = /failed to import|Cannot find module|ERR_MODULE_NOT_FOUND|ERR_MODULE_RESOLVE/u
+const FAILURE_CLUE_RE =
+  /failed to import|Cannot find module|ERR_MODULE_NOT_FOUND|ERR_MODULE_RESOLVE/u
 
 /**
  * 从宿主 stderr 提取真缺席线索行（空数组 = 零缺席装配）。

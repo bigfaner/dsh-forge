@@ -50,7 +50,8 @@ export function loadMermaidEngine(): Promise<MermaidEngine> {
   if (!enginePromise) {
     enginePromise = (async () => {
       ensureNodeDomShim()
-      const engine = (await import('mermaid')).default as unknown as MermaidEngine
+      const engine = (await import('mermaid'))
+        .default as unknown as MermaidEngine
       engine.initialize({ startOnLoad: false, securityLevel: 'loose' })
       return engine
     })()
@@ -61,13 +62,18 @@ export function loadMermaidEngine(): Promise<MermaidEngine> {
 // 错误行号提取：jison 解析器错误携带 hash.loc.first_line；退化到 message 内文本。
 function extractLine(err: unknown): number | undefined {
   const loc = (err as { hash?: { loc?: { first_line?: number } } })?.hash?.loc
-  if (typeof loc?.first_line === 'number' && loc.first_line > 0) return loc.first_line
-  const m = /line (\d+)/i.exec(String((err as { message?: string })?.message ?? ''))
+  if (typeof loc?.first_line === 'number' && loc.first_line > 0)
+    return loc.first_line
+  const m = /line (\d+)/i.exec(
+    String((err as { message?: string })?.message ?? ''),
+  )
   return m ? Number(m[1]) : undefined
 }
 
 /** parse 归一：合法 → {ok:true}；非法 → {ok:false, line?, message}（永不抛出） */
-export async function parseMermaidSource(source: string): Promise<EngineParseResult> {
+export async function parseMermaidSource(
+  source: string,
+): Promise<EngineParseResult> {
   let engine: MermaidEngine
   try {
     engine = await loadMermaidEngine()
@@ -81,7 +87,9 @@ export async function parseMermaidSource(source: string): Promise<EngineParseRes
     return {
       ok: false,
       line: extractLine(err),
-      message: String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err),
+      message:
+        String((err as { message?: string })?.message ?? err).split('\n')[0] ??
+        String(err),
     }
   }
 }

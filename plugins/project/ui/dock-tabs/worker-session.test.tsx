@@ -11,7 +11,9 @@ import {
 } from './worker-session.js'
 
 /** 双源分型卡工厂（SessionTaskLinkCard 消费切片——links=派发 / records=执行） */
-const card = (over: Partial<SessionTaskLinkCard> = {}): SessionTaskLinkCard => ({
+const card = (
+  over: Partial<SessionTaskLinkCard> = {},
+): SessionTaskLinkCard => ({
   taskId: 't-1',
   slug: 'feat-x',
   localId: '1.1',
@@ -24,7 +26,10 @@ const card = (over: Partial<SessionTaskLinkCard> = {}): SessionTaskLinkCard => (
 
 describe('workerSessionOf 执行会话解析（record 源 ∉ link 派发集）', () => {
   it('record 源（非派发会话）= 执行会话', () => {
-    const sessions = [card({ sessionId: 'd-1' }), card({ source: 'record', sessionId: 'worker-9' })]
+    const sessions = [
+      card({ sessionId: 'd-1' }),
+      card({ source: 'record', sessionId: 'worker-9' }),
+    ]
     expect(workerSessionOf(sessions)).toBe('worker-9')
   })
   it('claim 审计行（record 源 = 派发会话本身）排除；多行取最后命中', () => {
@@ -43,18 +48,28 @@ describe('workerSessionOf 执行会话解析（record 源 ∉ link 派发集）'
       card({ source: 'record', sessionId: 'worker-new' }),
     ]
     expect(workerSessionOf(sessions)).toBe('worker-new')
-    expect(workerSessionOf([card({ source: 'link', sessionId: 'd' }), card({ source: 'record', sessionId: 'd' })])).toBeNull()
+    expect(
+      workerSessionOf([
+        card({ source: 'link', sessionId: 'd' }),
+        card({ source: 'record', sessionId: 'd' }),
+      ]),
+    ).toBeNull()
     expect(workerSessionOf([])).toBeNull()
   })
 })
 
 describe('parentSessionOf 库侧权威父解析（D6 修复面——进行中 worker 的显式地址径输入）', () => {
   it('link 派发源 = worker 的 durable 父', () => {
-    const sessions = [card({ sessionId: 'dispatch-1' }), card({ source: 'record', sessionId: 'w' })]
+    const sessions = [
+      card({ sessionId: 'dispatch-1' }),
+      card({ source: 'record', sessionId: 'w' }),
+    ]
     expect(parentSessionOf(sessions)).toBe('dispatch-1')
   })
   it('无 link 源 = undefined', () => {
-    expect(parentSessionOf([card({ source: 'record', sessionId: 'w' })])).toBeUndefined()
+    expect(
+      parentSessionOf([card({ source: 'record', sessionId: 'w' })]),
+    ).toBeUndefined()
     expect(parentSessionOf([])).toBeUndefined()
   })
 })
@@ -64,20 +79,31 @@ describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + �
     const client = {
       tasks: {
         detail: vi.fn(async () => ({
-          sessions: [card({ sessionId: 'd-1' }), card({ source: 'record', sessionId: 'w-1' })],
+          sessions: [
+            card({ sessionId: 'd-1' }),
+            card({ source: 'record', sessionId: 'w-1' }),
+          ],
         })),
       },
     }
-    await expect(fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-1' })).resolves.toEqual({
+    await expect(
+      fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-1' }),
+    ).resolves.toEqual({
       worker: 'w-1',
       parent: 'd-1',
     })
   })
   it('RPC 抛错 → fail-soft（worker=null/parent=undefined，永不 reject）', async () => {
-    const client = { tasks: { detail: vi.fn(async () => {
-      throw new Error('boom')
-    }) } }
-    await expect(fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-x' })).resolves.toEqual({
+    const client = {
+      tasks: {
+        detail: vi.fn(async () => {
+          throw new Error('boom')
+        }),
+      },
+    }
+    await expect(
+      fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-x' }),
+    ).resolves.toEqual({
       worker: null,
       parent: undefined,
     })

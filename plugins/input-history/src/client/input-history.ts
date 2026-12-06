@@ -26,7 +26,10 @@ export interface HistoryEventFeed {
 /** 人工来源切片（官方 UserMessage.source.kind === 'user'） */
 interface UserMessageDataSlice {
   readonly source?: { readonly kind?: string }
-  readonly content?: readonly { readonly type?: string; readonly text?: string }[]
+  readonly content?: readonly {
+    readonly type?: string
+    readonly text?: string
+  }[]
 }
 
 /** 收件箱拼入事件切片（rc.5 世代 durable 事件窗——data.inserted: UserMessage[]） */
@@ -36,7 +39,9 @@ interface InboxSplicedDataSlice {
 }
 
 /** 官方人工消息文本提取（多段 text 拼接；无文本段 = undefined） */
-function messageTextOf(data: UserMessageDataSlice | undefined): string | undefined {
+function messageTextOf(
+  data: UserMessageDataSlice | undefined,
+): string | undefined {
   const parts = (data?.content ?? [])
     .filter((part) => part.type === 'text' && typeof part.text === 'string')
     .map((part) => part.text as string)
@@ -47,11 +52,15 @@ function messageTextOf(data: UserMessageDataSlice | undefined): string | undefin
 /** 人工发送的 user/message 判定（append-origin 人工消息） */
 export function isSentUserMessageEvent(event: HistorySessionEvent): boolean {
   if (event.type !== 'user/message') return false
-  return (event.data as UserMessageDataSlice | undefined)?.source?.kind === 'user'
+  return (
+    (event.data as UserMessageDataSlice | undefined)?.source?.kind === 'user'
+  )
 }
 
 /** user/message 事件文本提取（多段 text 拼接；无文本段 = undefined） */
-export function userMessageTextOf(event: HistorySessionEvent): string | undefined {
+export function userMessageTextOf(
+  event: HistorySessionEvent,
+): string | undefined {
   return messageTextOf(event.data as UserMessageDataSlice | undefined)
 }
 
@@ -80,7 +89,9 @@ export interface HistoryEntry {
 }
 
 /** 事件流 → 历史条目（按 seq 发送序；无文本的人工消息跳过） */
-export function historyEntriesOf(events: readonly HistorySessionEvent[]): HistoryEntry[] {
+export function historyEntriesOf(
+  events: readonly HistorySessionEvent[],
+): HistoryEntry[] {
   const entries: HistoryEntry[] = []
   for (const event of events) {
     if (isSentUserMessageEvent(event)) {
@@ -88,7 +99,8 @@ export function historyEntriesOf(events: readonly HistorySessionEvent[]): Histor
       if (text !== undefined) entries.push({ seq: event.seq, text })
       continue
     }
-    for (const text of inboxSplicedUserTextsOf(event)) entries.push({ seq: event.seq, text })
+    for (const text of inboxSplicedUserTextsOf(event))
+      entries.push({ seq: event.seq, text })
   }
   return entries
 }
@@ -106,7 +118,10 @@ export interface InputHistorySource {
 }
 
 /** 单会话历史源：条目惰性取 feed 快照重算（feed = 事实源），订阅负责失效通知 */
-export function createHistorySource(sessionId: string, feed: HistoryEventFeed): InputHistorySource {
+export function createHistorySource(
+  sessionId: string,
+  feed: HistoryEventFeed,
+): InputHistorySource {
   const listeners = new Set<() => void>()
   let feedDisposed = false
   let feedActive = true
@@ -157,7 +172,9 @@ export interface BrowseState {
 export const initialBrowseState: BrowseState = { index: null, stash: '' }
 
 /** 单步判定结果：handled = 拦截（草稿置为 text 并吞键）；未拦截 = 原生光标移动 */
-export type BrowseStep = { readonly handled: false } | { readonly handled: true; readonly text: string }
+export type BrowseStep =
+  | { readonly handled: false }
+  | { readonly handled: true; readonly text: string }
 
 export interface BrowseOutcome {
   readonly state: BrowseState
@@ -196,26 +213,42 @@ export function browseUp(
     }
   }
   const next = Math.max(0, state.index - 1)
-  return { state: { ...state, index: next }, step: { handled: true, text: entries[next]!.text } }
+  return {
+    state: { ...state, index: next },
+    step: { handled: true, text: entries[next]!.text },
+  }
 }
 
 /**
  * ArrowDown：仅翻阅中拦截——未翻到最旧回翻一位；翻过最新一条恢复翻阅前暂存草稿
  * （翻阅态解除）。未翻阅 = 不拦截（原生光标移动）。
  */
-export function browseDown(state: BrowseState, entries: readonly HistoryEntry[], draft: string): BrowseOutcome {
+export function browseDown(
+  state: BrowseState,
+  entries: readonly HistoryEntry[],
+  draft: string,
+): BrowseOutcome {
   if (state.index === null) return { state, step: { handled: false } }
   const current = entries[state.index]
   if (current === undefined || draft !== current.text) {
     // 回忆文本被编辑（readline 同径）：恢复翻阅前暂存草稿，翻阅态解除
-    return { state: initialBrowseState, step: { handled: true, text: state.stash } }
+    return {
+      state: initialBrowseState,
+      step: { handled: true, text: state.stash },
+    }
   }
   if (state.index < entries.length - 1) {
     const next = state.index + 1
-    return { state: { ...state, index: next }, step: { handled: true, text: entries[next]!.text } }
+    return {
+      state: { ...state, index: next },
+      step: { handled: true, text: entries[next]!.text },
+    }
   }
   // 翻过最新一条：恢复暂存的未提交草稿
-  return { state: initialBrowseState, step: { handled: true, text: state.stash } }
+  return {
+    state: initialBrowseState,
+    step: { handled: true, text: state.stash },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -259,10 +292,18 @@ export function createInputHistory(): InputHistoryHandle {
   let bound = false
   let disposeKeys: (() => void) | undefined
 
-  const handleKey = (gesture: HistoryKeyGesture, draft: HistoryDraftSeam): void => {
+  const handleKey = (
+    gesture: HistoryKeyGesture,
+    draft: HistoryDraftSeam,
+  ): void => {
     if (source === undefined) return
     if (gesture.key === 'ArrowUp') {
-      const outcome = browseUp(currentState(), source.entries(), draft.getDraft(), draft.getCaret())
+      const outcome = browseUp(
+        currentState(),
+        source.entries(),
+        draft.getDraft(),
+        draft.getCaret(),
+      )
       if (outcome.step.handled) {
         draft.setDraft(outcome.step.text)
         gesture.preventDefault()
@@ -271,7 +312,11 @@ export function createInputHistory(): InputHistoryHandle {
       return
     }
     if (gesture.key === 'ArrowDown') {
-      const outcome = browseDown(currentState(), source.entries(), draft.getDraft())
+      const outcome = browseDown(
+        currentState(),
+        source.entries(),
+        draft.getDraft(),
+      )
       if (outcome.step.handled) {
         draft.setDraft(outcome.step.text)
         gesture.preventDefault()

@@ -7,7 +7,11 @@
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——loser_id 不得为空/空白串（作者方言无 minLength）。
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeRevertQuery } from '../service/types.js'
 import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
@@ -15,15 +19,26 @@ import { sessionContextOf, unboundSessionError } from './session.js'
 
 /** 入参 schema（作者方言——snake_case；类型由此推导） */
 const REINSTATE_PARAMETERS = {
-  loser_id: { type: 'string', required: true, description: 'The merged entry id (slug) whose redirect should be released.' },
+  loser_id: {
+    type: 'string',
+    required: true,
+    description:
+      'The merged entry id (slug) whose redirect should be released.',
+  },
   winner_id: {
     type: 'string',
-    description: 'Expected merge target (defaults to the current merged_into value; a mismatch rejects).',
+    description:
+      'Expected merge target (defaults to the current merged_into value; a mismatch rejects).',
   },
-  reason: { type: 'string', description: 'Rationale for the human-side rejection, recorded in the supersede ledger.' },
+  reason: {
+    type: 'string',
+    description:
+      'Rationale for the human-side rejection, recorded in the supersede ledger.',
+  },
   expected_loser_hash: {
     type: 'string',
-    description: 'sha256 hex snapshot of the loser authority file; re-checked before writing — a mismatch aborts.',
+    description:
+      'sha256 hex snapshot of the loser authority file; re-checked before writing — a mismatch aborts.',
   },
 } as const
 
@@ -34,7 +49,11 @@ const REINSTATE_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    outcome: { type: 'string', required: true, description: 'reverted | aborted | rejected' },
+    outcome: {
+      type: 'string',
+      required: true,
+      description: 'reverted | aborted | rejected',
+    },
     loserId: { type: 'string' },
     winnerId: { type: 'string' },
     restoredStatus: { type: 'string' },
@@ -46,7 +65,10 @@ const REINSTATE_OUTPUT_SCHEMA = {
 type ReinstateToolValue = InferValue<typeof REINSTATE_OUTPUT_SCHEMA>
 
 /** 回执 → 模型可见文本（reverted：恢复档位；aborted/rejected：中止/拒因） */
-function renderReinstate(_args: ReinstateToolArgs, value: ReinstateToolValue): { type: 'text'; text: string }[] {
+function renderReinstate(
+  _args: ReinstateToolArgs,
+  value: ReinstateToolValue,
+): { type: 'text'; text: string }[] {
   if (value.outcome === 'reverted') {
     return [
       {
@@ -56,14 +78,17 @@ function renderReinstate(_args: ReinstateToolArgs, value: ReinstateToolValue): {
     ]
   }
   if (value.outcome === 'aborted') {
-    return [{ type: 'text', text: `aborted (${value.reason}): ${value.detail}` }]
+    return [
+      { type: 'text', text: `aborted (${value.reason}): ${value.detail}` },
+    ]
   }
   return [{ type: 'text', text: `rejected (${value.reason}): ${value.detail}` }]
 }
 
 /** 空串拒绝（方言外约束——作者方言无 minLength；同迁前 parse 口径） */
 function checkIdNonEmpty(args: ReinstateToolArgs): void {
-  if (args.loser_id.trim() === '') throw new Error('knowledge_reinstate: loser_id must be a non-empty string')
+  if (args.loser_id.trim() === '')
+    throw new Error('knowledge_reinstate: loser_id must be a non-empty string')
 }
 
 /** tool 定义工厂（deps 注入服务与解析器——纯函数体） */
@@ -79,7 +104,10 @@ export function createReinstateTool(deps: KnowledgeToolDeps) {
         return renderReinstate(args, value)
       },
     },
-    async execute(args: ReinstateToolArgs, exec: ToolExecFace): Promise<ReinstateToolValue> {
+    async execute(
+      args: ReinstateToolArgs,
+      exec: ToolExecFace,
+    ): Promise<ReinstateToolValue> {
       checkIdNonEmpty(args)
       const session = sessionContextOf(exec)
       if (session.cwd === undefined) throw unboundSessionError(session)
@@ -90,7 +118,9 @@ export function createReinstateTool(deps: KnowledgeToolDeps) {
         loserId: args.loser_id,
         ...(args.winner_id !== undefined ? { winnerId: args.winner_id } : {}),
         ...(args.reason !== undefined ? { reason: args.reason } : {}),
-        ...(args.expected_loser_hash !== undefined ? { expectedLoserHash: args.expected_loser_hash } : {}),
+        ...(args.expected_loser_hash !== undefined
+          ? { expectedLoserHash: args.expected_loser_hash }
+          : {}),
       }
       return deps.knowledge.reinstateEntry(q)
     },

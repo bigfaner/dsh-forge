@@ -4,29 +4,74 @@
 // typed DTO（纯类型单源，两侧各自引包防 schema 漂移——TECH-rpc-002）。
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import type { ProjectSummary, RegisterResult } from '@dsh-forge/lib-api/dto/project'
-import { COMPOSER_INPUT, HERO_WORKSPACE_CHIP_NAME, TAB_ITEM, workbenchOfView } from './anchors.js'
+import type {
+  ProjectSummary,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
+import {
+  COMPOSER_INPUT,
+  HERO_WORKSPACE_CHIP_NAME,
+  TAB_ITEM,
+  workbenchOfView,
+} from './anchors.js'
 import { ensureNoBlockingDialog } from './modals.js'
 
 /** renderer forge RPC 面（preload dshForge.invoke——信封 {ok,data} 由本面解包） */
-export async function forgeInvoke<T>(page: Page, channel: string, payload?: unknown): Promise<T> {
-  const data = await page.evaluate(async ({ ch, args }) => {
-    const forge = (globalThis as { dshForge?: { invoke(c: string, p?: unknown): Promise<{ ok: boolean; data?: unknown; message?: string }> } }).dshForge
-    if (forge === undefined) throw new Error('dshForge preload 面缺席')
-    const envelope = await forge.invoke(ch, args)
-    if (!envelope.ok) throw new Error(`forge RPC ${ch} 失败：${JSON.stringify(envelope)}`)
-    return envelope.data
-  }, { ch: channel, args: payload })
+export async function forgeInvoke<T>(
+  page: Page,
+  channel: string,
+  payload?: unknown,
+): Promise<T> {
+  const data = await page.evaluate(
+    async ({ ch, args }) => {
+      const forge = (
+        globalThis as {
+          dshForge?: {
+            invoke(
+              c: string,
+              p?: unknown,
+            ): Promise<{ ok: boolean; data?: unknown; message?: string }>
+          }
+        }
+      ).dshForge
+      if (forge === undefined) throw new Error('dshForge preload 面缺席')
+      const envelope = await forge.invoke(ch, args)
+      if (!envelope.ok)
+        throw new Error(`forge RPC ${ch} 失败：${JSON.stringify(envelope)}`)
+      return envelope.data
+    },
+    { ch: channel, args: payload },
+  )
   return data as T
 }
 
 /** heat 通道专用（Map 经 Playwright 通道退化为普通对象——页内先转 entries，Node 侧重建） */
-export async function invokeHeat(page: Page, projectId: string): Promise<Map<number, number>> {  const entries = await page.evaluate(async (id) => {
-    const forge = (globalThis as { dshForge?: { invoke(c: string, p?: unknown): Promise<{ ok: boolean; data?: unknown; message?: string }> } }).dshForge
-    const envelope = await forge!.invoke('forge:knowledge/heat', { projectId: id })
-    if (!envelope.ok) throw new Error(`forge RPC heat 失败：${JSON.stringify(envelope)}`)
+export async function invokeHeat(
+  page: Page,
+  projectId: string,
+): Promise<Map<number, number>> {
+  const entries = await page.evaluate(async (id) => {
+    const forge = (
+      globalThis as {
+        dshForge?: {
+          invoke(
+            c: string,
+            p?: unknown,
+          ): Promise<{ ok: boolean; data?: unknown; message?: string }>
+        }
+      }
+    ).dshForge
+    const envelope = await forge!.invoke('forge:knowledge/heat', {
+      projectId: id,
+    })
+    if (!envelope.ok)
+      throw new Error(`forge RPC heat 失败：${JSON.stringify(envelope)}`)
     const heat = envelope.data as Map<number, number>
-    return heat instanceof Map ? [...heat.entries()] : Object.entries(heat as Record<string, number>).map(([k, v]) => [Number(k), v] as [number, number])
+    return heat instanceof Map
+      ? [...heat.entries()]
+      : Object.entries(heat as Record<string, number>).map(
+          ([k, v]) => [Number(k), v] as [number, number],
+        )
   }, projectId)
   return new Map(entries as readonly [number, number][])
 }
@@ -38,11 +83,29 @@ export async function invokeHeat(page: Page, projectId: string): Promise<Map<num
 export async function deriveTypedCode(
   page: Page,
   workspaceDir: string,
-): Promise<{ state: 'resolved'; dir: string } | { state: 'rejected'; code: string | null }> {
+): Promise<
+  | { state: 'resolved'; dir: string }
+  | { state: 'rejected'; code: string | null }
+> {
   return page.evaluate(async (ws) => {
-    const forge = (globalThis as { dshForge?: { invoke(c: string, p?: unknown): Promise<{ ok: boolean; data?: { dir: string }; error?: { code?: string } }> } }).dshForge
+    const forge = (
+      globalThis as {
+        dshForge?: {
+          invoke(
+            c: string,
+            p?: unknown,
+          ): Promise<{
+            ok: boolean
+            data?: { dir: string }
+            error?: { code?: string }
+          }>
+        }
+      }
+    ).dshForge
     if (forge === undefined) return { state: 'rejected' as const, code: null }
-    const envelope = await forge.invoke('forge:projects/deriveTaskStoreDir', { workspaceDir: ws })
+    const envelope = await forge.invoke('forge:projects/deriveTaskStoreDir', {
+      workspaceDir: ws,
+    })
     return envelope.ok
       ? { state: 'resolved' as const, dir: envelope.data!.dir }
       : { state: 'rejected' as const, code: envelope.error?.code ?? null }
@@ -59,17 +122,36 @@ function registerPayload(dir: string, name: string): Record<string, string> {
 }
 
 /** RPC 直注注册——返回 RegisterResult（挂接/补偿语义断言面） */
-export async function registerProjectRaw(page: Page, dir: string, name: string): Promise<RegisterResult> {
-  return forgeInvoke<RegisterResult>(page, 'forge:projects/register', registerPayload(dir, name))
+export async function registerProjectRaw(
+  page: Page,
+  dir: string,
+  name: string,
+): Promise<RegisterResult> {
+  return forgeInvoke<RegisterResult>(
+    page,
+    'forge:projects/register',
+    registerPayload(dir, name),
+  )
 }
 
 /**
  * RPC 直注注册 + 等待收敛——返回应用库行（ProjectSummary）。
  * 显式 expect toBeDefined（fix-37 ⑦：`projects.find(...)!` 非空断言 → 显式断言后收窄）。
  */
-export async function registerProject(page: Page, dir: string, name: string): Promise<ProjectSummary> {
-  const result = await forgeInvoke<{ projectId: string }>(page, 'forge:projects/register', registerPayload(dir, name))
-  const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list')
+export async function registerProject(
+  page: Page,
+  dir: string,
+  name: string,
+): Promise<ProjectSummary> {
+  const result = await forgeInvoke<{ projectId: string }>(
+    page,
+    'forge:projects/register',
+    registerPayload(dir, name),
+  )
+  const projects = await forgeInvoke<readonly ProjectSummary[]>(
+    page,
+    'forge:projects/list',
+  )
   const row = projects.find((p) => p.id === result.projectId)
   expect(row, `注册行入列（RPC 收敛——${name}）`).toBeDefined()
   return row as ProjectSummary
@@ -84,9 +166,14 @@ export async function registerProject(page: Page, dir: string, name: string): Pr
  * chip 点击（bug 09f5b987 族）。移除前置收口 = 破坏本函数在本 e2e 环境下的可用性。
  * hero chip 锚 = anchors.ts HERO_WORKSPACE_CHIP_NAME 单源（fixtures 复位判读同锚）。
  */
-export async function selectWorkspaceViaChip(page: Page, workspaceName: string): Promise<void> {
+export async function selectWorkspaceViaChip(
+  page: Page,
+  workspaceName: string,
+): Promise<void> {
   const composer = page.locator(COMPOSER_INPUT).last()
-  await expect(composer, '官方会话面 composer 在场').toBeVisible({ timeout: 60_000 })
+  await expect(composer, '官方会话面 composer 在场').toBeVisible({
+    timeout: 60_000,
+  })
   // 晚到模态防拦截（bug 09f5b987 族拦截面）：共享 launch 用例间零凭据模型失败面可晚
   // 数十秒挂载 API Key onboarding——mask 恒拦 chip 点击（30s click 超时实证）；chip 面
   // 单源前置收口（无模态零操作）。
@@ -94,7 +181,9 @@ export async function selectWorkspaceViaChip(page: Page, workspaceName: string):
   // Root cause: 项目绑定后芯片 innerText 是项目名、「选择工作区/默认工作区」在 aria-label
   // 可访问名（error-context.md:51 证 button "选择工作区": telem-obs-ws）——hasText 不匹配
   // aria-label，须走 getByRole name（可访问名，非 ^…$ 精确锚，带后缀仍命中）。
-  const chip = page.getByRole('button', { name: HERO_WORKSPACE_CHIP_NAME }).first()
+  const chip = page
+    .getByRole('button', { name: HERO_WORKSPACE_CHIP_NAME })
+    .first()
   await expect(chip).toBeVisible({ timeout: 30_000 })
   await chip.click()
   // Root cause（bug 5ea038be）: 开请求可被瞬时吞没（owner pickerOpen 翻转后 Menu 外点/
@@ -105,23 +194,39 @@ export async function selectWorkspaceViaChip(page: Page, workspaceName: string):
   // 仅在弹层缺席时补点，已开时零打扰）。
   const menu = page.locator('[role="menu"], .dswf-hero-picker-list').first()
   const menuVisible = (timeout: number) =>
-    menu.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false)
+    menu
+      .waitFor({ state: 'visible', timeout })
+      .then(() => true)
+      .catch(() => false)
   if (!(await menuVisible(2_000))) {
-    for (let attempt = 0; attempt < 4 && !(await menuVisible(2_000)); attempt++) {
+    for (
+      let attempt = 0;
+      attempt < 4 && !(await menuVisible(2_000));
+      attempt++
+    ) {
       await chip.click()
     }
   }
-  await expect(menu, `工作区弹层在场（${workspaceName}）`).toBeVisible({ timeout: 5_000 })
+  await expect(menu, `工作区弹层在场（${workspaceName}）`).toBeVisible({
+    timeout: 5_000,
+  })
   const item = menu
-    .locator('button, [role="menuitem"], [role="menuitemradio"], [role="option"]')
+    .locator(
+      'button, [role="menuitem"], [role="menuitemradio"], [role="option"]',
+    )
     .filter({ hasText: workspaceName })
     .first()
-  await expect(item, `夹具工作区在列（${workspaceName}）`).toBeVisible({ timeout: 15_000 })
+  await expect(item, `夹具工作区在列（${workspaceName}）`).toBeVisible({
+    timeout: 15_000,
+  })
   await item.click()
   await expect(page.locator(workbenchOfView('session')).first()).toBeAttached()
 }
 
 /** 会话页签点击厂（TAB_ITEM + 文案过滤——对话/轨迹/知识召回三签） */
-export function conversationTab(page: Page, text: string): ReturnType<Page['locator']> {
+export function conversationTab(
+  page: Page,
+  text: string,
+): ReturnType<Page['locator']> {
   return page.locator(TAB_ITEM, { hasText: text })
 }

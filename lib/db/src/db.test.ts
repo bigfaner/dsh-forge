@@ -1,11 +1,23 @@
 // 任务 2.1 测试 —— openDatabase 行为面（AC1 DDL 零错+索引 / AC2 FK+CHECK 负样例 /
 // AC3 schema_meta 前向门 / 事务助手 / WAL）。临时库执行（vitest，Node 直跑 better-sqlite3）。
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
-import { isMigrationTamperedError, MigrationTamperedError, UnsupportedSchemaVersionError, isUnsupportedSchemaVersionError } from './errors.js'
+import {
+  isMigrationTamperedError,
+  MigrationTamperedError,
+  UnsupportedSchemaVersionError,
+  isUnsupportedSchemaVersionError,
+} from './errors.js'
 import { openDatabase } from './open.js'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.js'
 
@@ -16,7 +28,10 @@ let dir: string
 let seq = 0
 // 每个用例独占一个库文件（版本门负样例会给库种入超限版本行，共享路径会毒化后续用例）。
 const dbPath = () =>
-  join((dir ??= mkdtempSync(join(tmpdir(), 'dsh-forge-db-'))), `state-${String(++seq).padStart(3, '0')}.db`)
+  join(
+    (dir ??= mkdtempSync(join(tmpdir(), 'dsh-forge-db-'))),
+    `state-${String(++seq).padStart(3, '0')}.db`,
+  )
 
 afterAll(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
@@ -26,7 +41,16 @@ function insertProject(db: Database.Database, id: string, wsPath: string) {
   db.prepare(
     `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, knowledge_dir, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, `ws-${id}`, wsPath, id, `C:\\ws\\${id}\\.forge`, `C:\\ws\\${id}\\.knowledge`, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z')
+  ).run(
+    id,
+    `ws-${id}`,
+    wsPath,
+    id,
+    `C:\\ws\\${id}\\.forge`,
+    `C:\\ws\\${id}\\.knowledge`,
+    '2026-10-02T00:00:00.000Z',
+    '2026-10-02T00:00:00.000Z',
+  )
 }
 
 describe('I4 foreign_keys 逐连接断言（生效路径——拒开路径在 foreign-keys.test.ts）', () => {
@@ -44,7 +68,9 @@ describe('AC1 全 DDL 在临时库执行零错（v4 后四表 + 索引 + FK prag
   it('打开全新库：四表全部存在（知识域两表已随 v4 退役）', () => {
     const db = openDatabase(dbPath())
     const tables = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+      )
       .all()
       .map((r) => r.name)
     expect(tables).toEqual([
@@ -59,13 +85,12 @@ describe('AC1 全 DDL 在临时库执行零错（v4 后四表 + 索引 + FK prag
   it('索引全部创建（知识域索引随表退役）', () => {
     const db = openDatabase(dbPath())
     const indexes = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name`,
+      )
       .all()
       .map((r) => r.name)
-    expect(indexes).toEqual([
-      'idx_akl_scope_time',
-      'idx_projects_ws_path',
-    ])
+    expect(indexes).toEqual(['idx_akl_scope_time', 'idx_projects_ws_path'])
     db.close()
   })
 
@@ -86,7 +111,9 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
   it('全新库：knowledge_entries / knowledge_recall_logs 不存在', () => {
     const db = openDatabase(dbPath())
     const tables = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`,
+      )
       .all()
       .map((r) => r.name)
     expect(tables).toEqual([])
@@ -96,11 +123,17 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
   it('存量 v3 库（含两表与数据）前向迁移：两表退役、projects 行原状', () => {
     const path = dbPath()
     // v3 形态库：v1 建表 + v2/v3 补列（版本行直注 3）
-    const v1 = openDatabase(path, { migrations: [MIGRATIONS[0]!], schemaVersion: 1 })
+    const v1 = openDatabase(path, {
+      migrations: [MIGRATIONS[0]!],
+      schemaVersion: 1,
+    })
     for (const m of MIGRATIONS.slice(1, 3)) {
-      for (const stmt of m.statements) v1.prepare(typeof stmt === 'string' ? stmt : stmt.sql).run()
+      for (const stmt of m.statements)
+        v1.prepare(typeof stmt === 'string' ? stmt : stmt.sql).run()
     }
-    v1.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (2, '2026-11-01T00:00:00.000Z'), (3, '2026-11-01T00:00:00.000Z')`).run()
+    v1.prepare(
+      `INSERT INTO schema_meta (version, applied_at) VALUES (2, '2026-11-01T00:00:00.000Z'), (3, '2026-11-01T00:00:00.000Z')`,
+    ).run()
     insertProject(v1, 'p1', 'C:\\ws\\p1')
     v1.prepare(
       `INSERT INTO knowledge_entries (project_id, rel_path, domain_path, title, summary, digest, indexed_at)
@@ -109,13 +142,26 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
     v1.close()
 
     const db = openDatabase(path)
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(5)
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(5)
     const tables = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`,
+      )
       .all()
       .map((r) => r.name)
     expect(tables).toEqual([])
-    expect(db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`).get()?.n).toBe(1)
+    expect(
+      db
+        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`)
+        .get()?.n,
+    ).toBe(1)
     db.close()
   })
 })
@@ -128,13 +174,40 @@ describe('AC2 CHECK 约束负样例（level / scope / forge_dir_external）', ()
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     expect(() =>
-      insert.run('px', 'ws-px', 'C:\\ws\\px', 'px', 'C:\\ws\\px\\.forge', 2, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z'),
+      insert.run(
+        'px',
+        'ws-px',
+        'C:\\ws\\px',
+        'px',
+        'C:\\ws\\px\\.forge',
+        2,
+        '2026-10-02T00:00:00.000Z',
+        '2026-10-02T00:00:00.000Z',
+      ),
     ).toThrowError(/CHECK/)
     expect(() =>
-      insert.run('p0', 'ws-p0', 'C:\\ws\\p0', 'p0', 'C:\\ws\\p0\\.forge', 0, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z'),
+      insert.run(
+        'p0',
+        'ws-p0',
+        'C:\\ws\\p0',
+        'p0',
+        'C:\\ws\\p0\\.forge',
+        0,
+        '2026-10-02T00:00:00.000Z',
+        '2026-10-02T00:00:00.000Z',
+      ),
     ).not.toThrow()
     expect(() =>
-      insert.run('p1x', 'ws-p1x', 'C:\\ws\\p1x', 'p1x', 'C:\\ws\\p1x\\.forge', 1, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z'),
+      insert.run(
+        'p1x',
+        'ws-p1x',
+        'C:\\ws\\p1x',
+        'p1x',
+        'C:\\ws\\p1x\\.forge',
+        1,
+        '2026-10-02T00:00:00.000Z',
+        '2026-10-02T00:00:00.000Z',
+      ),
     ).not.toThrow()
     db.close()
   })
@@ -167,15 +240,22 @@ describe('AC3 schema_meta 前向门', () => {
   it('v1–v4 写入 applied_at（ISO-8601）；重开幂等不重复插入', () => {
     const path = dbPath()
     const db = openDatabase(path)
-    const rows = db.prepare<unknown[], { version: number; applied_at: string }>(
-      `SELECT version, applied_at FROM schema_meta`,
-    ).all()
-    expect(rows.map((r) => r.version)).toEqual(Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1))
+    const rows = db
+      .prepare<
+        unknown[],
+        { version: number; applied_at: string }
+      >(`SELECT version, applied_at FROM schema_meta`)
+      .all()
+    expect(rows.map((r) => r.version)).toEqual(
+      Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1),
+    )
     for (const r of rows) expect(isParseableDateStyle(r.applied_at)).toBe(true)
     db.close()
 
     const db2 = openDatabase(path)
-    expect(db2.prepare(`SELECT COUNT(*) AS n FROM schema_meta`).get()).toEqual({ n: SCHEMA_VERSION })
+    expect(db2.prepare(`SELECT COUNT(*) AS n FROM schema_meta`).get()).toEqual({
+      n: SCHEMA_VERSION,
+    })
     db2.close()
   })
 
@@ -183,7 +263,9 @@ describe('AC3 schema_meta 前向门', () => {
     const path = dbPath()
     const db = openDatabase(path)
     const beyond = SCHEMA_VERSION + 1
-    db.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (?, '2099-01-01T00:00:00.000Z')`).run(beyond)
+    db.prepare(
+      `INSERT INTO schema_meta (version, applied_at) VALUES (?, '2099-01-01T00:00:00.000Z')`,
+    ).run(beyond)
     db.close()
 
     expect(() => openDatabase(path)).toThrowError(UnsupportedSchemaVersionError)
@@ -207,9 +289,13 @@ describe('AC3 schema_meta 前向门', () => {
     raw.close()
 
     const db = openDatabase(path)
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM schema_meta`).get()).toEqual({ n: SCHEMA_VERSION })
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM schema_meta`).get()).toEqual({
+      n: SCHEMA_VERSION,
+    })
     const tables = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+      )
       .all()
       .map((r) => r.name)
     expect(tables).toEqual([
@@ -243,31 +329,54 @@ describe('openDatabase 参数化迁移序列（M2 1.2：工作区库独立版本
   ] as const
 
   it('传入自定义序列：空库按参数序列迁移到参数版本上限', () => {
-    const db = openDatabase(dbPath(), { migrations: altMigrations, schemaVersion: 1 })
+    const db = openDatabase(dbPath(), {
+      migrations: altMigrations,
+      schemaVersion: 1,
+    })
     const tables = db
-      .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .prepare<unknown[], { name: string }>(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+      )
       .all()
       .map((r) => r.name)
     expect(tables).toEqual(['alt_widgets', 'migration_digests', 'schema_meta'])
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(1)
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(1)
     db.close()
   })
 
   it('参数序列的版本门独立于中央版本：库内 version 超出参数上限即拒绝', () => {
     const path = dbPath()
-    const db = openDatabase(path, { migrations: altMigrations, schemaVersion: 1 })
+    const db = openDatabase(path, {
+      migrations: altMigrations,
+      schemaVersion: 1,
+    })
     const beyond = SCHEMA_VERSION + 1
-    db.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (?, '2099-01-01T00:00:00.000Z')`).run(beyond)
+    db.prepare(
+      `INSERT INTO schema_meta (version, applied_at) VALUES (?, '2099-01-01T00:00:00.000Z')`,
+    ).run(beyond)
     db.close()
 
     // 同一库：中央默认与参数序列各自按自身上限拒绝（typed error 版本门独立）
-    expect(() => openDatabase(path, { migrations: altMigrations, schemaVersion: 1 })).toThrowError(UnsupportedSchemaVersionError)
+    expect(() =>
+      openDatabase(path, { migrations: altMigrations, schemaVersion: 1 }),
+    ).toThrowError(UnsupportedSchemaVersionError)
     expect(() => openDatabase(path)).toThrowError(UnsupportedSchemaVersionError)
   })
 
   it('缺省参数 = 中央 state.db 序列（既有调用面零变化）', () => {
     const db = openDatabase(dbPath())
-    expect(db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`).get()?.n).toBe(0)
+    expect(
+      db
+        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`)
+        .get()?.n,
+    ).toBe(0)
     db.close()
   })
 })
@@ -280,7 +389,9 @@ describe('事务助手 withTransaction', () => {
         `INSERT INTO app_key_logs (level, scope, message, created_at) VALUES ('warn', 'index', 'ok', '2026-10-02T00:00:00.000Z')`,
       ).run()
     })
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_key_logs`).get()).toEqual({ n: 1 })
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_key_logs`).get()).toEqual({
+      n: 1,
+    })
     db.close()
   })
 
@@ -294,7 +405,9 @@ describe('事务助手 withTransaction', () => {
         throw new Error('rollback-me')
       }),
     ).toThrowError('rollback-me')
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_key_logs`).get()).toEqual({ n: 0 })
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_key_logs`).get()).toEqual({
+      n: 0,
+    })
     db.close()
   })
 })
@@ -324,15 +437,23 @@ const guardMigrations = [
   {
     version: 2,
     statements: [
-      { sql: `ALTER TABLE alt_widgets ADD COLUMN extra TEXT`, columnGuard: { table: 'alt_widgets', column: 'extra' } },
+      {
+        sql: `ALTER TABLE alt_widgets ADD COLUMN extra TEXT`,
+        columnGuard: { table: 'alt_widgets', column: 'extra' },
+      },
     ],
   },
 ] as const
 
 describe('守卫语句：columnGuard 命中跳过 / 未命中执行', () => {
   it('未命中（列缺席）：守卫语句执行，列被补上', () => {
-    const db = openDatabase(dbPath(), { migrations: guardMigrations, schemaVersion: 2 })
-    const columns = db.pragma(`table_info('alt_widgets')`) as Array<{ name: string }>
+    const db = openDatabase(dbPath(), {
+      migrations: guardMigrations,
+      schemaVersion: 2,
+    })
+    const columns = db.pragma(`table_info('alt_widgets')`) as Array<{
+      name: string
+    }>
     expect(columns.map((c) => c.name)).toContain('extra')
     db.close()
   })
@@ -348,9 +469,21 @@ describe('守卫语句：columnGuard 命中跳过 / 未命中执行', () => {
     `)
     raw.close()
 
-    const db = openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })
-    expect(db.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(2)
-    const columns = db.pragma(`table_info('alt_widgets')`) as Array<{ name: string }>
+    const db = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 2,
+    })
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(2)
+    const columns = db.pragma(`table_info('alt_widgets')`) as Array<{
+      name: string
+    }>
     expect(columns.filter((c) => c.name === 'extra')).toHaveLength(1)
     db.close()
   })
@@ -363,7 +496,11 @@ describe('守卫语句：columnGuard 命中跳过 / 未命中执行', () => {
 describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对路径）', () => {
   it('全新库：v2 补列（NOT NULL 在场，零行回填 no-op），INSERT 未供列 → DEFAULT 落值', () => {
     const db = openDatabase(dbPath())
-    const columns = db.pragma(`table_info('projects')`) as Array<{ name: string; notnull: number; dflt_value: string | null }>
+    const columns = db.pragma(`table_info('projects')`) as Array<{
+      name: string
+      notnull: number
+      dflt_value: string | null
+    }>
     const col = columns.find((c) => c.name === 'worktree_dir')
     expect(col?.notnull).toBe(1)
     expect(col?.dflt_value).toBe(`''`)
@@ -371,22 +508,33 @@ describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对
       `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, created_at, updated_at)
        VALUES ('pn', 'ws-pn', 'C:\\ws\\pn', 'pn', 'C:\\ws\\pn\\.forge', '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z')`,
     ).run()
-    const row = db.prepare<unknown[], { worktree_dir: string }>(`SELECT worktree_dir FROM projects WHERE id='pn'`).get()
+    const row = db
+      .prepare<
+        unknown[],
+        { worktree_dir: string }
+      >(`SELECT worktree_dir FROM projects WHERE id='pn'`)
+      .get()
     expect(row?.worktree_dir).toBe('')
     db.close()
   })
 
   it('v1 存量库前向迁移：存量行回填 = ws_path 解析的 .forge/worktrees 绝对路径（Windows 反斜杠口径）', () => {
     const path = dbPath()
-    const v1 = openDatabase(path, { migrations: [MIGRATIONS[0]!], schemaVersion: 1 })
+    const v1 = openDatabase(path, {
+      migrations: [MIGRATIONS[0]!],
+      schemaVersion: 1,
+    })
     insertProject(v1, 'p1', 'C:\\ws\\p1')
     insertProject(v1, 'p2', 'Z:/repo/demo')
     v1.close()
 
     const db = openDatabase(path)
-    const rows = db.prepare<unknown[], { id: string; worktree_dir: string }>(
-      `SELECT id, worktree_dir FROM projects ORDER BY id`,
-    ).all()
+    const rows = db
+      .prepare<
+        unknown[],
+        { id: string; worktree_dir: string }
+      >(`SELECT id, worktree_dir FROM projects ORDER BY id`)
+      .all()
     expect(rows).toEqual([
       { id: 'p1', worktree_dir: 'C:\\ws\\p1\\.forge\\worktrees' },
       { id: 'p2', worktree_dir: 'Z:/repo/demo/.forge/worktrees' },
@@ -409,7 +557,9 @@ describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对
     `)
     raw.close()
     const db = openDatabase(path)
-    const columns = db.pragma(`table_info('projects')`) as Array<{ name: string }>
+    const columns = db.pragma(`table_info('projects')`) as Array<{
+      name: string
+    }>
     expect(columns.filter((c) => c.name === 'worktree_dir')).toHaveLength(1)
     db.close()
   })
@@ -418,25 +568,41 @@ describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对
 describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', () => {
   it('迁移应用成功 → 同事务记录语句集 sha-256 指纹', () => {
     const db = openDatabase(dbPath())
-    const rows = db.prepare<unknown[], { version: number; digest: string }>(
-      `SELECT version, digest FROM migration_digests`,
-    ).all()
-    expect(rows.map((r) => r.version)).toEqual(Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1))
+    const rows = db
+      .prepare<
+        unknown[],
+        { version: number; digest: string }
+      >(`SELECT version, digest FROM migration_digests`)
+      .all()
+    expect(rows.map((r) => r.version)).toEqual(
+      Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1),
+    )
     for (const r of rows) expect(r.digest).toMatch(/^[0-9a-f]{64}$/)
     db.close()
   })
 
   it('已录指纹与代码哈希不一致 → MigrationTamperedError（含版本号 + 处置指引），不做任何半套迁移', () => {
     const path = dbPath()
-    const db = openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 })
+    const db = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    })
     db.close()
 
     // 同版本直改语句（v1 的建表语句被篡改）+ 携带待应用 v2 → 开库必须在版本门处明确拒开
     const tampered = [
-      { ...guardMigrations[0], statements: [...guardMigrations[0].statements.slice(0, 1), `CREATE TABLE alt_widgets (id TEXT PRIMARY KEY, label TEXT NOT NULL, renamed TEXT)`] },
+      {
+        ...guardMigrations[0],
+        statements: [
+          ...guardMigrations[0].statements.slice(0, 1),
+          `CREATE TABLE alt_widgets (id TEXT PRIMARY KEY, label TEXT NOT NULL, renamed TEXT)`,
+        ],
+      },
       guardMigrations[1],
     ]
-    expect(() => openDatabase(path, { migrations: tampered, schemaVersion: 2 })).toThrowError(MigrationTamperedError)
+    expect(() =>
+      openDatabase(path, { migrations: tampered, schemaVersion: 2 }),
+    ).toThrowError(MigrationTamperedError)
     try {
       openDatabase(path, { migrations: tampered, schemaVersion: 2 })
     } catch (e) {
@@ -448,11 +614,23 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
 
     // 半套校验：v2 未被应用（守卫先于迁移执行），库仍为 v1 原状；原序列可正常打开
     const check = new Database(path)
-    expect(check.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(1)
-    const columns = check.pragma(`table_info('alt_widgets')`) as Array<{ name: string }>
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(1)
+    const columns = check.pragma(`table_info('alt_widgets')`) as Array<{
+      name: string
+    }>
     expect(columns.map((c) => c.name)).not.toContain('extra')
     check.close()
-    const ok = openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })
+    const ok = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 2,
+    })
     ok.close()
   })
 
@@ -467,13 +645,31 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
     `)
     raw.close()
 
-    const db1 = openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 })
-    const rows = db1.prepare<unknown[], { version: number }>(`SELECT version FROM migration_digests`).all()
+    const db1 = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    })
+    const rows = db1
+      .prepare<
+        unknown[],
+        { version: number }
+      >(`SELECT version FROM migration_digests`)
+      .all()
     expect(rows).toEqual([{ version: 1 }])
     db1.close()
 
-    const db2 = openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 })
-    expect(db2.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM migration_digests`).get()).toEqual({ n: 1 })
+    const db2 = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    })
+    expect(
+      db2
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM migration_digests`)
+        .get(),
+    ).toEqual({ n: 1 })
     db2.close()
   })
 })
@@ -481,32 +677,65 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
 describe('迁移前自动备份（VACUUM INTO，按目标版本覆盖，失败 fail-closed）', () => {
   it('存在待应用迁移的既有库：先落 {file}.bak-{日期}-pre-v{目标版本}', () => {
     const path = dbPath()
-    openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 }).close()
-    const db = openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })
+    openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    }).close()
+    const db = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 2,
+    })
     db.close()
     expect(existsSync(`${path}.bak-${today()}-pre-v2`)).toBe(true)
   })
 
   it('目标备份已存在 → 先落位者赢：保留现有那份不覆盖，迁移照常应用', () => {
     const path = dbPath()
-    openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 }).close()
+    openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    }).close()
     writeFileSync(`${path}.bak-${today()}-pre-v2`, 'first-mover-marker')
-    const db = openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })
+    const db = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 2,
+    })
     db.close()
     // 先落位者赢：现有备份内容原样保留（不覆盖、不重写）
-    expect(readFileSync(`${path}.bak-${today()}-pre-v2`, 'utf8')).toBe('first-mover-marker')
+    expect(readFileSync(`${path}.bak-${today()}-pre-v2`, 'utf8')).toBe(
+      'first-mover-marker',
+    )
   })
 
   it('备份失败 → fail-closed：不应用任何迁移，库文件原状', () => {
     const path = dbPath()
-    openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 }).close()
+    openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    }).close()
     // 占据备份目标路径：VACUUM INTO 必失败 → 整体拒开
     mkdirSync(`${path}.bak-${today()}-pre-v2`)
-    expect(() => openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 })).toThrowError()
+    expect(() =>
+      openDatabase(path, { migrations: guardMigrations, schemaVersion: 2 }),
+    ).toThrowError()
 
     const check = new Database(path)
-    expect(check.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(1)
-    expect(check.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM pragma_table_info('alt_widgets') WHERE name='extra'`).get()?.n).toBe(0)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(1)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM pragma_table_info('alt_widgets') WHERE name='extra'`)
+        .get()?.n,
+    ).toBe(0)
     check.close()
   })
 })
@@ -514,8 +743,13 @@ describe('迁移前自动备份（VACUUM INTO，按目标版本覆盖，失败 f
 describe('迁移原子性 + defer_foreign_keys', () => {
   it('语句中途失败 → 整体回滚：无半套结构与版本行，业务数据原状', () => {
     const path = dbPath()
-    const seed = openDatabase(path, { migrations: guardMigrations, schemaVersion: 1 })
-    seed.prepare(`INSERT INTO alt_widgets (id, label) VALUES ('w1', 'keep-me')`).run()
+    const seed = openDatabase(path, {
+      migrations: guardMigrations,
+      schemaVersion: 1,
+    })
+    seed
+      .prepare(`INSERT INTO alt_widgets (id, label) VALUES ('w1', 'keep-me')`)
+      .run()
     seed.close()
 
     const broken = [
@@ -528,13 +762,43 @@ describe('迁移原子性 + defer_foreign_keys', () => {
         ],
       },
     ]
-    expect(() => openDatabase(path, { migrations: broken, schemaVersion: 2 })).toThrowError()
+    expect(() =>
+      openDatabase(path, { migrations: broken, schemaVersion: 2 }),
+    ).toThrowError()
 
     const check = new Database(path)
-    expect(check.prepare<unknown[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`).get()?.v).toBe(1)
-    expect(check.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name='alt_gadgets'`).get()?.n).toBe(0)
-    expect(check.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM alt_widgets WHERE id='w1'`).get()?.n).toBe(1)
-    expect(check.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM migration_digests WHERE version=2`).get()?.n).toBe(0)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { v: number }
+        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .get()?.v,
+    ).toBe(1)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name='alt_gadgets'`)
+        .get()?.n,
+    ).toBe(0)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM alt_widgets WHERE id='w1'`)
+        .get()?.n,
+    ).toBe(1)
+    expect(
+      check
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM migration_digests WHERE version=2`)
+        .get()?.n,
+    ).toBe(0)
     check.close()
   })
 
@@ -552,8 +816,18 @@ describe('迁移原子性 + defer_foreign_keys', () => {
         ],
       },
     ]
-    const db = openDatabase(dbPath(), { migrations: deferred, schemaVersion: 2 })
-    expect(db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM pragma_foreign_key_check`).get()?.n).toBe(0)
+    const db = openDatabase(dbPath(), {
+      migrations: deferred,
+      schemaVersion: 2,
+    })
+    expect(
+      db
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM pragma_foreign_key_check`)
+        .get()?.n,
+    ).toBe(0)
     db.close()
   })
 })

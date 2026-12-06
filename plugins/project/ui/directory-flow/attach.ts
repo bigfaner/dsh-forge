@@ -9,7 +9,10 @@
 // 测试缝（替身只落测试树）。官方快照形状 = WorkspaceSnapshot 消费切片窄结构类型
 // （@deepseek-ai/dsh-client-ui-workspace src/client/contract/slots.ts 邻接模型镜像纪律
 // ——禁 import dsh 运行期包，workspaces-snapshot/types.ts 同款）。
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import type { RpcClientFactory } from '../rpc.js'
 
 /** 官方 workspace 行消费切片（canonical path 归并键——LedgerWorkspaceRow.path 同源）。 */

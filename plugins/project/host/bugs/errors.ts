@@ -50,7 +50,9 @@ export class BugSummaryTooLongError extends Error {
   readonly data: BugSummaryTooLongData
 
   constructor(data: BugSummaryTooLongData) {
-    super(`summary 超长拒绝：${data.max} 字上限，实际 ${Array.from(data.summary).length} 字`)
+    super(
+      `summary 超长拒绝：${data.max} 字上限，实际 ${Array.from(data.summary).length} 字`,
+    )
     this.name = 'BugSummaryTooLongError'
     this.data = data
   }
@@ -69,7 +71,9 @@ export class BugAlreadyResolvedError extends Error {
   readonly data: BugAlreadyResolvedData
 
   constructor(data: BugAlreadyResolvedData) {
-    super(`bug 已终态（${data.current}），拒绝再迁移：${data.bugId}（project ${data.projectId}）`)
+    super(
+      `bug 已终态（${data.current}），拒绝再迁移：${data.bugId}（project ${data.projectId}）`,
+    )
     this.name = 'BugAlreadyResolvedError'
     this.data = data
   }
@@ -86,7 +90,9 @@ export class CommitHashRequiredError extends Error {
   readonly data: CommitHashRequiredData
 
   constructor(data: CommitHashRequiredData) {
-    super(`resolveBug(fixed) 需要 commit_hash（agent 原子提交后捕获）：${data.bugId}`)
+    super(
+      `resolveBug(fixed) 需要 commit_hash（agent 原子提交后捕获）：${data.bugId}`,
+    )
     this.name = 'CommitHashRequiredError'
     this.data = data
   }
@@ -103,7 +109,9 @@ export class BugRecurrenceInvalidError extends Error {
   readonly data: BugRecurrenceInvalidData
 
   constructor(data: BugRecurrenceInvalidData) {
-    super(`recurrenceOf 弱引用格式非法拒绝：${data.recurrenceOf}（须为 bug_id 形制）`)
+    super(
+      `recurrenceOf 弱引用格式非法拒绝：${data.recurrenceOf}（须为 bug_id 形制）`,
+    )
     this.name = 'BugRecurrenceInvalidError'
     this.data = data
   }
@@ -115,7 +123,9 @@ export class BugRecurrenceDanglingError extends Error {
   readonly data: { readonly recurrenceOf: string }
 
   constructor(data: { readonly recurrenceOf: string }) {
-    super(`recurrenceOf 悬空引用拒绝：${data.recurrenceOf} 不存在（挂链零副作用）`)
+    super(
+      `recurrenceOf 悬空引用拒绝：${data.recurrenceOf} 不存在（挂链零副作用）`,
+    )
     this.name = 'BugRecurrenceDanglingError'
     this.data = data
   }
@@ -133,7 +143,9 @@ export class BugRecurrenceCycleError extends Error {
   readonly data: BugRecurrenceCycleData
 
   constructor(data: BugRecurrenceCycleData) {
-    super(`recurrenceOf 改向成环拒绝：${data.bugId} → ${data.recurrenceOf}（复发链不得成环）`)
+    super(
+      `recurrenceOf 改向成环拒绝：${data.bugId} → ${data.recurrenceOf}（复发链不得成环）`,
+    )
     this.name = 'BugRecurrenceCycleError'
     this.data = data
   }
@@ -150,7 +162,9 @@ export class BugCloseKindRequiredError extends Error {
   readonly data: BugCloseKindRequiredData
 
   constructor(data: BugCloseKindRequiredData) {
-    super(`resolveBug(closed) 需要 close_kind ∈ {not-a-bug, duplicate, wont-fix}（${data.closeKind === undefined ? '缺席' : `词表外值 ${data.closeKind}`}）`)
+    super(
+      `resolveBug(closed) 需要 close_kind ∈ {not-a-bug, duplicate, wont-fix}（${data.closeKind === undefined ? '缺席' : `词表外值 ${data.closeKind}`}）`,
+    )
     this.name = 'BugCloseKindRequiredError'
     this.data = data
   }
@@ -191,7 +205,9 @@ export class BugProjectKeyRequiredError extends Error {
   readonly data: BugProjectKeyRequiredData
 
   constructor(data: BugProjectKeyRequiredData) {
-    super(`project_key 派生失败拒绝登记：project ${data.projectId}（I5——行级归属键 NOT NULL）`)
+    super(
+      `project_key 派生失败拒绝登记：project ${data.projectId}（I5——行级归属键 NOT NULL）`,
+    )
     this.name = 'BugProjectKeyRequiredError'
     this.data = data
   }

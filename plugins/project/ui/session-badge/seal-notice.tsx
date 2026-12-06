@@ -35,9 +35,13 @@ const noticeBannerBase: CSSProperties = {
   fontSize: 13,
   lineHeight: '20px',
   color: 'var(--dsw-alias-label-primary)',
-  background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent)',
+  background:
+    'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent)',
 }
-const noticeIconStyle: CSSProperties = { display: 'inline-flex', color: 'var(--dsw-alias-state-warn-primary)' }
+const noticeIconStyle: CSSProperties = {
+  display: 'inline-flex',
+  color: 'var(--dsw-alias-state-warn-primary)',
+}
 const noticeCloseStyle: CSSProperties = {
   marginLeft: 'auto',
   color: 'var(--dsw-alias-label-tertiary)',
@@ -50,19 +54,28 @@ const noticeCloseStyle: CSSProperties = {
  * 封存 notice banner（警告色描边 + 8% 警告底 + 上边线免除——紧贴会话头分界线置顶）。
  * data 锚：data-dswt-seal-notice。
  */
-export function SealNotice({ worktreeName, onClose }: SealNoticeProps): ReactNode {
+export function SealNotice({
+  worktreeName,
+  onClose,
+}: SealNoticeProps): ReactNode {
   return (
     <div
       data-dswt-seal-notice=""
       role="status"
-      style={{ ...noticeBannerBase, borderTop: 'none', borderRadius: '0 0 12px 12px' }}
+      style={{
+        ...noticeBannerBase,
+        borderTop: 'none',
+        borderRadius: '0 0 12px 12px',
+      }}
     >
       <span style={noticeIconStyle} aria-hidden="true">
         <IconWarningTriangleOutlineRegular size={15} />
       </span>
       <span>
         该会话挂靠的 worktree{' '}
-        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>{worktreeName}</b>{' '}
+        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>
+          {worktreeName}
+        </b>{' '}
         已被删除，会话已封存——可查看历史，不可发送消息。
       </span>
       <span
@@ -113,7 +126,10 @@ export interface BranchDriftNoticeProps {
  * seal 渲染现算，无关闭态无状态残留；SealNotice 同款警告形态但保留圆角）。data 锚：
  * data-dswt-bind-drift-notice。
  */
-export function BranchDriftNotice({ bindBranch, branch }: BranchDriftNoticeProps): ReactNode {
+export function BranchDriftNotice({
+  bindBranch,
+  branch,
+}: BranchDriftNoticeProps): ReactNode {
   return (
     <div
       data-dswt-bind-drift-notice=""
@@ -125,9 +141,13 @@ export function BranchDriftNotice({ bindBranch, branch }: BranchDriftNoticeProps
       </span>
       <span>
         该会话创建于分支{' '}
-        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>{bindBranch}</b>
+        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>
+          {bindBranch}
+        </b>
         ，当前工作区已切换至{' '}
-        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>{branch}</b>
+        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>
+          {branch}
+        </b>
         ——如非预期请切回（仅提示，不影响使用）。
       </span>
     </div>
@@ -146,7 +166,10 @@ export interface StaleSelectionNoticeProps {
  * 选中自愈的呈现通道：选中态已被装配层切回主树，本 banner 只负责告知）。data 锚：
  * data-dswt-stale-selection-notice。
  */
-export function StaleSelectionNotice({ worktreeName, onClose }: StaleSelectionNoticeProps): ReactNode {
+export function StaleSelectionNotice({
+  worktreeName,
+  onClose,
+}: StaleSelectionNoticeProps): ReactNode {
   return (
     <div
       data-dswt-stale-selection-notice=""
@@ -158,7 +181,9 @@ export function StaleSelectionNotice({ worktreeName, onClose }: StaleSelectionNo
       </span>
       <span>
         选中的 worktree{' '}
-        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>{worktreeName}</b>{' '}
+        <b style={{ fontFamily: 'var(--ds-font-family-code, monospace)' }}>
+          {worktreeName}
+        </b>{' '}
         已不存在（可能已被删除），已切回主树。
       </span>
       <span
@@ -184,7 +209,10 @@ export interface WorktreeSealPhase {
   readonly branch: string | null
   readonly worktreeName: string | null
   /** branch 漂移（binding-derivation §2.2——实时 ≠ 留痕；null = 无漂移/不警示） */
-  readonly branchDrift: { readonly bindBranch: string; readonly branch: string } | null
+  readonly branchDrift: {
+    readonly bindBranch: string
+    readonly branch: string
+  } | null
   /** follow 流活性（1.38——false = 流中断保投影；首帧前 loading 不区分） */
   readonly live: boolean
 }
@@ -241,7 +269,10 @@ function phaseOf(result: WorktreeSealResult): WorktreeSealPhase {
  * loading——官方 RemoteSnapshotStream 断线保投影同刻度）。chip 失效态与 notice/占位两
  * 提示通道共读本单源。
  */
-export function useWorktreeSeal(sessionId: string | undefined, makeRpc: () => WorktreeFacesRpc): WorktreeSealPhase {
+export function useWorktreeSeal(
+  sessionId: string | undefined,
+  makeRpc: () => WorktreeFacesRpc,
+): WorktreeSealPhase {
   const [phase, setPhase] = useState<WorktreeSealPhase>(sealEmpty)
   useEffect(() => {
     if (sessionId === undefined || sessionId === '') return
@@ -272,26 +303,37 @@ export function useWorktreeSeal(sessionId: string | undefined, makeRpc: () => Wo
           }
         }
         try {
-          for await (const frame of follow.call(client.worktree, { sessionId })) {
+          for await (const frame of follow.call(client.worktree, {
+            sessionId,
+          })) {
             if (!alive) return true
             seen = true
             setPhase(phaseOf(frame))
           }
           // 流自然终止（host 侧撤销/停机）——保投影标 live:false，不静默
-          if (alive && seen) setPhase((prev) => (prev.state === 'ready' ? { ...prev, live: false } : prev))
+          if (alive && seen)
+            setPhase((prev) =>
+              prev.state === 'ready' ? { ...prev, live: false } : prev,
+            )
           return true
         } catch (cause) {
           // 贡献卸载 abort 分类（isContributionUnloadAbort——非通道故障）：静默终态不告警。
           // 已投影 = 保投影标 live:false（同流自然终止刻度）；首帧前 = 挂起不消（卸载竞速
           // 不落 error 相位不落 warn/error）。
           if (isContributionUnloadAbort(cause)) {
-            if (alive && seen) setPhase((prev) => (prev.state === 'ready' ? { ...prev, live: false } : prev))
+            if (alive && seen)
+              setPhase((prev) =>
+                prev.state === 'ready' ? { ...prev, live: false } : prev,
+              )
             return true
           }
           // 首帧前失败 = 通道不可用（error 相位）；已投影 = 保投影（fail-soft 不丢态）
           console.warn('[dsh-forge/project] followSeal stream failed', cause)
           if (alive && !seen) setPhase(sealError)
-          if (alive && seen) setPhase((prev) => (prev.state === 'ready' ? { ...prev, live: false } : prev))
+          if (alive && seen)
+            setPhase((prev) =>
+              prev.state === 'ready' ? { ...prev, live: false } : prev,
+            )
           return seen
         }
       }
@@ -324,10 +366,15 @@ const CHAT_FLOW_ANCHOR = '[data-chat-flow]'
  * 锚 + order:-1 置顶）。锚在场 = portal 呈现于消息列表之上（worktree chip 之下）；
  * 锚缺席（官方改版/非 chat 相位）= 回落调用方原位渲染（fail-soft 不丢失）。
  */
-function ChatFlowTop({ children }: { readonly children: ReactNode }): ReactNode {
+function ChatFlowTop({
+  children,
+}: {
+  readonly children: ReactNode
+}): ReactNode {
   const [target, setTarget] = useState<HTMLElement | null>(null)
   useEffect(() => {
-    const find = (): void => setTarget(document.querySelector<HTMLElement>(CHAT_FLOW_ANCHOR))
+    const find = (): void =>
+      setTarget(document.querySelector<HTMLElement>(CHAT_FLOW_ANCHOR))
     find()
     const observer = new MutationObserver(find)
     observer.observe(document.body, { childList: true, subtree: true })
@@ -364,12 +411,21 @@ export function ForgeWorktreeSealOverlay({
   if (sessionId === undefined || !phase.isGit) return null
   const worktreeName = phase.worktreeName ?? ''
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', rowGap: 'var(--dsw-radius-sm)' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        rowGap: 'var(--dsw-radius-sm)',
+      }}
+    >
       {/* branch 漂移 warning banner（binding-derivation §2.2——非阻断，切回即消失：判定随
           seal 渲染现算；与封存通道并列但语义独立；挂载位 = chat-view 顶部 portal） */}
       {phase.branchDrift !== null && (
         <ChatFlowTop>
-          <BranchDriftNotice bindBranch={phase.branchDrift.bindBranch} branch={phase.branchDrift.branch} />
+          <BranchDriftNotice
+            bindBranch={phase.branchDrift.bindBranch}
+            branch={phase.branchDrift.branch}
+          />
         </ChatFlowTop>
       )}
       {phase.sealed && (

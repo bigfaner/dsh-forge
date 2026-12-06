@@ -20,7 +20,11 @@ interface StubNode {
   textContent: string
 }
 
-function el(tag: string, attrs: Record<string, string> = {}, text = ''): StubNode {
+function el(
+  tag: string,
+  attrs: Record<string, string> = {},
+  text = '',
+): StubNode {
   const children: StubNode[] = []
   const map = new Map(Object.entries(attrs))
   return {
@@ -32,14 +36,23 @@ function el(tag: string, attrs: Record<string, string> = {}, text = ''): StubNod
     removeAttribute: (n) => void map.delete(n),
     hasAttribute: (n) => map.has(n),
     querySelector: (sel) => {
-      if (sel === 'pre') return children.find((c) => c.getAttribute('data-pre') === '1') ?? null
-      if (sel === '[data-code-block-content]') return children.find((c) => c.hasAttribute('data-code-block-content')) ?? null
+      if (sel === 'pre')
+        return children.find((c) => c.getAttribute('data-pre') === '1') ?? null
+      if (sel === '[data-code-block-content]')
+        return (
+          children.find((c) => c.hasAttribute('data-code-block-content')) ??
+          null
+        )
       return null
     },
   }
 }
 
-function makeDocWithMermaidBlock(): { documentElement: StubNode; createElement: (t: string) => StubNode; querySelectorAll: (s: string) => StubNode[] } {
+function makeDocWithMermaidBlock(): {
+  documentElement: StubNode
+  createElement: (t: string) => StubNode
+  querySelectorAll: (s: string) => StubNode[]
+} {
   const root = el('html')
   const content = el('div', { 'data-code-block-content': '' })
   const pre = el('pre', { 'data-pre': '1' }, 'flowchart TD\n    A-->B')
@@ -55,9 +68,13 @@ function makeDocWithMermaidBlock(): { documentElement: StubNode; createElement: 
 }
 
 // 防抖与 observer 替身（start 装配面；扫描经 face.scan 显式触发）
-const schedule = (fn: () => void): (() => void) => () => void fn
+const schedule =
+  (fn: () => void): (() => void) =>
+  () =>
+    void fn
 const createObserver = () => ({ observe: vi.fn(), disconnect: vi.fn() })
-const failingLoad = (): Promise<never> => Promise.reject(new Error('engine boom'))
+const failingLoad = (): Promise<never> =>
+  Promise.reject(new Error('engine boom'))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -76,7 +93,10 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
     await face.scan()
 
     expect(consoleError).toHaveBeenCalledTimes(1)
-    const [first, second] = consoleError.mock.calls[0] as unknown as [string, unknown]
+    const [first, second] = consoleError.mock.calls[0] as unknown as [
+      string,
+      unknown,
+    ]
     expect(first).toContain('[dsh-forge/md-mermaid]')
     expect(first).toContain('render fail')
     expect(String(second)).toContain('engine boom')
@@ -96,7 +116,9 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
     await face.scan()
 
     expect(onRenderFail).toHaveBeenCalledTimes(1)
-    expect(onRenderFail.mock.calls[0]?.[0]).toMatchObject({ reason: expect.stringContaining('engine boom') })
+    expect(onRenderFail.mock.calls[0]?.[0]).toMatchObject({
+      reason: expect.stringContaining('engine boom'),
+    })
     expect(consoleError).not.toHaveBeenCalled()
   })
 
@@ -114,10 +136,14 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
       })
 
       expect(effectCb).toHaveBeenCalledTimes(1)
-      expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).not.toBeNull()
+      expect(
+        doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+      ).not.toBeNull()
 
       face.dispose()
-      expect(doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL)).toBeNull()
+      expect(
+        doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
+      ).toBeNull()
     } finally {
       ;(globalThis as { document?: unknown }).document = previousDocument
     }

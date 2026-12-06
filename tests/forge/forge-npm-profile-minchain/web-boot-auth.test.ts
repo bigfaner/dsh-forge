@@ -7,7 +7,11 @@
 // 认证形态实锚 = 031-webloop curl 精查（task_logs/plugin-forge-combo/1.16/）：
 // 无 token '/' → 401；带 token → 303 + Set-Cookie；静态面 cookie 会话（token query 直取 404）。
 import { describe, expect, it } from 'vitest'
-import { establishWebAuthSession, extractBootToken, sessionReady } from '../../../e2e/support/web-boot-auth.js'
+import {
+  establishWebAuthSession,
+  extractBootToken,
+  sessionReady,
+} from '../../../e2e/support/web-boot-auth.js'
 
 interface FakeRes {
   ok: boolean
@@ -22,7 +26,8 @@ const fakeReject = async (): Promise<FakeRes> => {
 
 describe('extractBootToken（boot stdout token 提取）', () => {
   it('正向：`dsh web: …?token=…` 行 → 端口定向提取 token', () => {
-    const stdout = 'some boot log\ndsh web: http://127.0.0.1:19831/?token=abc.123-def\n'
+    const stdout =
+      'some boot log\ndsh web: http://127.0.0.1:19831/?token=abc.123-def\n'
     expect(extractBootToken(stdout, 19831)).toBe('abc.123-def')
   })
 
@@ -38,38 +43,70 @@ describe('extractBootToken（boot stdout token 提取）', () => {
 
 describe('establishWebAuthSession（token → cookie 会话）', () => {
   it('正向：token query 303 + Set-Cookie → 会话凭证（收首段 cookie 属性剥离）', async () => {
-    const session = await establishWebAuthSession('http://127.0.0.1:19831', 'tok', fakeFetch({
-      ok: false,
-      status: 303,
-      headers: { getSetCookie: () => ['dsh_session=xyz; Path=/; HttpOnly'] },
-    }))
+    const session = await establishWebAuthSession(
+      'http://127.0.0.1:19831',
+      'tok',
+      fakeFetch({
+        ok: false,
+        status: 303,
+        headers: { getSetCookie: () => ['dsh_session=xyz; Path=/; HttpOnly'] },
+      }),
+    )
     expect(session).toEqual({ cookie: 'dsh_session=xyz', tokenStatus: 303 })
   })
 
   it('反例（认证门前形态——无 token fetch / 恒 401）：401 零 Set-Cookie → undefined（不假绿）', async () => {
-    const session = await establishWebAuthSession('http://127.0.0.1:19831', 'tok', fakeFetch({
-      ok: false,
-      status: 401,
-      headers: {},
-    }))
+    const session = await establishWebAuthSession(
+      'http://127.0.0.1:19831',
+      'tok',
+      fakeFetch({
+        ok: false,
+        status: 401,
+        headers: {},
+      }),
+    )
     expect(session).toBeUndefined()
   })
 
   it('反例：请求失败（连接拒绝）→ undefined', async () => {
-    expect(await establishWebAuthSession('http://127.0.0.1:19831', 'tok', fakeReject)).toBeUndefined()
+    expect(
+      await establishWebAuthSession(
+        'http://127.0.0.1:19831',
+        'tok',
+        fakeReject,
+      ),
+    ).toBeUndefined()
   })
 })
 
 describe('sessionReady（认证形态上线判据）', () => {
   it('正向：会话 GET / ok → 上线', async () => {
-    expect(await sessionReady('http://127.0.0.1:19831', 'dsh_session=xyz', fakeFetch({ ok: true, status: 200, headers: {} }))).toBe(true)
+    expect(
+      await sessionReady(
+        'http://127.0.0.1:19831',
+        'dsh_session=xyz',
+        fakeFetch({ ok: true, status: 200, headers: {} }),
+      ),
+    ).toBe(true)
   })
 
   it('反例：会话 GET / 401 → 不上线', async () => {
-    expect(await sessionReady('http://127.0.0.1:19831', 'dsh_session=xyz', fakeFetch({ ok: false, status: 401, headers: {} }))).toBe(false)
+    expect(
+      await sessionReady(
+        'http://127.0.0.1:19831',
+        'dsh_session=xyz',
+        fakeFetch({ ok: false, status: 401, headers: {} }),
+      ),
+    ).toBe(false)
   })
 
   it('反例：请求失败 → 不上线', async () => {
-    expect(await sessionReady('http://127.0.0.1:19831', 'dsh_session=xyz', fakeReject)).toBe(false)
+    expect(
+      await sessionReady(
+        'http://127.0.0.1:19831',
+        'dsh_session=xyz',
+        fakeReject,
+      ),
+    ).toBe(false)
   })
 })

@@ -150,7 +150,9 @@ describe('AC2 allowlist 数据单源（invoke 面全集）', () => {
   })
 
   it('平铺视图值域 = allowlist 本尊（host 消费锚 .list/.heat 保持 P1 值）', () => {
-    expect(Object.values(FORGE_CHANNELS).sort()).toEqual([...FORGE_CHANNEL_ALLOWLIST].sort())
+    expect(Object.values(FORGE_CHANNELS).sort()).toEqual(
+      [...FORGE_CHANNEL_ALLOWLIST].sort(),
+    )
     expect(FORGE_CHANNELS.list).toBe(PROJECTS_CHANNELS.list)
     expect(FORGE_CHANNELS.heat).toBe(KNOWLEDGE_CHANNELS.heat)
   })
@@ -200,7 +202,9 @@ describe('AC2 面分治 pin（写动词不上 RPC + 推送面不入 invoke）', 
   })
 
   it('events 推送通道不进 invoke allowlist（主→渲染单向 ≠ renderer→main invoke）', () => {
-    expect(FORGE_CHANNEL_ALLOWLIST).not.toContain(FORGE_EVENT_CHANNELS.tasksChanged)
+    expect(FORGE_CHANNEL_ALLOWLIST).not.toContain(
+      FORGE_EVENT_CHANNELS.tasksChanged,
+    )
   })
 
   it('search/readAbstract 不在 web RPC 通道面（agent 面唯一门 = 插件 tool，双门分工）', () => {

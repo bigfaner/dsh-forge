@@ -66,14 +66,20 @@ const TASK_TOOLS_ERROR_TABLE = [
 
 describe('AC1 六错误码与 Error Handling 表一致（P1 面不动）', () => {
   it('ERROR_CODES 前六码齐备且行序与表一致', () => {
-    expect([...ERROR_CODES].slice(0, 6)).toEqual(ERROR_TABLE.map(([code]) => code))
+    expect([...ERROR_CODES].slice(0, 6)).toEqual(
+      ERROR_TABLE.map(([code]) => code),
+    )
   })
 })
 
 describe('AC3 errors.ts 扩池 15 新码（M2 表逐条一致）', () => {
   it('M2 段十五码：P1 六码前缀不动 + 行序一致（M3 三码随 AC5 段续后）', () => {
-    expect([...ERROR_CODES].slice(6, 21)).toEqual(M2_ERROR_TABLE.map(([code]) => code))
-    expect([...ERROR_CODES].slice(0, 6)).toEqual(ERROR_TABLE.map(([code]) => code))
+    expect([...ERROR_CODES].slice(6, 21)).toEqual(
+      M2_ERROR_TABLE.map(([code]) => code),
+    )
+    expect([...ERROR_CODES].slice(0, 6)).toEqual(
+      ERROR_TABLE.map(([code]) => code),
+    )
   })
 
   it('新码命名一律 ERR_ 前缀（与 P1 面同构）', () => {
@@ -86,9 +92,15 @@ describe('AC3 errors.ts 扩池 15 新码（M2 表逐条一致）', () => {
 describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', () => {
   it('ERROR_CODES = 82 码：… + bug 0880892f 三码（updateBug/close 写径回锚） + loop-phase-gate 三码 + plugin-spec 1.4 十二码/tool 入参码 + plugin-spec-roadmaps 1.5–1.8 十五码（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域 + include 封闭枚举）', () => {
     expect([...ERROR_CODES]).toHaveLength(82)
-    expect([...ERROR_CODES].slice(21, 23)).toEqual(M3_ERROR_TABLE.map(([code]) => code))
-    expect([...ERROR_CODES].slice(23, 26)).toEqual(S3_ERROR_TABLE.map(([code]) => code))
-    expect([...ERROR_CODES].slice(26, 28)).toEqual(TASK_TOOLS_ERROR_TABLE.map(([code]) => code))
+    expect([...ERROR_CODES].slice(21, 23)).toEqual(
+      M3_ERROR_TABLE.map(([code]) => code),
+    )
+    expect([...ERROR_CODES].slice(23, 26)).toEqual(
+      S3_ERROR_TABLE.map(([code]) => code),
+    )
+    expect([...ERROR_CODES].slice(26, 28)).toEqual(
+      TASK_TOOLS_ERROR_TABLE.map(([code]) => code),
+    )
     expect([...ERROR_CODES].slice(28, 32)).toEqual([
       'ERR_BUG_NOT_FOUND',
       'ERR_BUG_SUMMARY_TOO_LONG',
@@ -110,8 +122,14 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_WORKTREE_CAPABILITY_ABSENT',
       'ERR_WORKTREE_TARGET_ABSENT',
     ])
-    expect([...ERROR_CODES].slice(41, 43)).toEqual(['ERR_RUNTIME_EVIDENCE_REQUIRED', 'ERR_RUNTIME_EVIDENCE_CONFLICT'])
-    expect([...ERROR_CODES].slice(43, 45)).toEqual(['ERR_BEFORE_SUCCESSOR_INVALID', 'ERR_PROJECT_SORT_INVALID'])
+    expect([...ERROR_CODES].slice(41, 43)).toEqual([
+      'ERR_RUNTIME_EVIDENCE_REQUIRED',
+      'ERR_RUNTIME_EVIDENCE_CONFLICT',
+    ])
+    expect([...ERROR_CODES].slice(43, 45)).toEqual([
+      'ERR_BEFORE_SUCCESSOR_INVALID',
+      'ERR_PROJECT_SORT_INVALID',
+    ])
     expect([...ERROR_CODES].slice(45, 50)).toEqual([
       'ERR_BLOCK_SOURCE_REQUIRED',
       'ERR_BLOCK_CLASSIFICATION_REQUIRED',
@@ -120,7 +138,11 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_BUG_COVERAGE_ANCHOR_INVALID',
     ])
     expect([...ERROR_CODES].slice(50, 51)).toEqual(['ERR_DIR_PATH_INVALID'])
-    expect([...ERROR_CODES].slice(51, 54)).toEqual(['ERR_PHASE_GATE_UNSETTLED', 'ERR_BLOCK_SOURCE_IN_PROGRESS', 'ERR_BLOCK_SOURCE_TERMINAL'])
+    expect([...ERROR_CODES].slice(51, 54)).toEqual([
+      'ERR_PHASE_GATE_UNSETTLED',
+      'ERR_BLOCK_SOURCE_IN_PROGRESS',
+      'ERR_BLOCK_SOURCE_TERMINAL',
+    ])
     expect([...ERROR_CODES].slice(54, 66)).toEqual([
       'ERR_SPEC_GOALS_EMPTY',
       'ERR_SPEC_CRITERION_EMPTY',
@@ -163,9 +185,13 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
   })
 
   it('ERR_TEST_EVIDENCE_REQUIRED data = AC 清单（submitTask 证据门判据原样带回）', () => {
-    const sample: TestEvidenceRequiredData = { acceptanceCriteria: ['[AC-1] 通道常量齐备', '[AC-2] allowlist 一致'] }
+    const sample: TestEvidenceRequiredData = {
+      acceptanceCriteria: ['[AC-1] 通道常量齐备', '[AC-2] allowlist 一致'],
+    }
     expect(sample.acceptanceCriteria).toHaveLength(2)
-    expectTypeOf<TestEvidenceRequiredData['acceptanceCriteria']>().toMatchTypeOf<readonly string[]>()
+    expectTypeOf<
+      TestEvidenceRequiredData['acceptanceCriteria']
+    >().toMatchTypeOf<readonly string[]>()
   })
 })
 
@@ -178,7 +204,9 @@ describe('loop-phase-gate B1 三码 data 载荷形状（T12——阶段门 + blo
       unsettled: [{ slug: 'f1', localId: '1.3', taskStatus: 'in_progress' }],
     }
     expect(sample.unsettled).toHaveLength(1)
-    expectTypeOf<PhaseGateUnsettledData['unsettled']>().toMatchTypeOf<readonly UnmetDependency[]>()
+    expectTypeOf<PhaseGateUnsettledData['unsettled']>().toMatchTypeOf<
+      readonly UnmetDependency[]
+    >()
   })
 
   it('ERR_BLOCK_SOURCE_IN_PROGRESS data = taskRef + taskStatus 恒 in_progress', () => {
@@ -187,7 +215,9 @@ describe('loop-phase-gate B1 三码 data 载荷形状（T12——阶段门 + blo
       taskRef: { slug: 'f1', localId: '1.2' },
       taskStatus: 'in_progress',
     }
-    expectTypeOf<BlockSourceInProgressData['taskStatus']>().toEqualTypeOf<'in_progress'>()
+    expectTypeOf<
+      BlockSourceInProgressData['taskStatus']
+    >().toEqualTypeOf<'in_progress'>()
     expect(sample.taskStatus).toBe('in_progress')
   })
 
@@ -205,8 +235,16 @@ describe('AC3 三码 data 载荷形状（Implementation Notes：未满足清单 
   it('ERR_DEPENDENCIES_UNMET data = 未满足清单（自然键 + 当前状态）', () => {
     const sample: DependenciesUnmetData = {
       unmet: [
-        { slug: 'dsh-forge-m2-pipeline', localId: '1.1', taskStatus: 'pending' },
-        { slug: 'dsh-forge-m2-pipeline', localId: '1.2', taskStatus: 'blocked' },
+        {
+          slug: 'dsh-forge-m2-pipeline',
+          localId: '1.1',
+          taskStatus: 'pending',
+        },
+        {
+          slug: 'dsh-forge-m2-pipeline',
+          localId: '1.2',
+          taskStatus: 'blocked',
+        },
       ],
     }
     expect(sample.unmet).toHaveLength(2)
@@ -216,9 +254,13 @@ describe('AC3 三码 data 载荷形状（Implementation Notes：未满足清单 
   })
 
   it('ERR_CYCLE_DETECTED data = 完整环路径（有序节点列，首尾相接）', () => {
-    const sample: CycleDetectedData = { cycle: ['m2/2.2', 'm2/T', 'm2/2.4', 'm2/2.2'] }
+    const sample: CycleDetectedData = {
+      cycle: ['m2/2.2', 'm2/T', 'm2/2.4', 'm2/2.2'],
+    }
     expect(sample.cycle.at(0)).toBe(sample.cycle.at(-1))
-    expectTypeOf<CycleDetectedData['cycle']>().toMatchTypeOf<readonly string[]>()
+    expectTypeOf<CycleDetectedData['cycle']>().toMatchTypeOf<
+      readonly string[]
+    >()
   })
 
   it('ERR_SUSPECTED_MOVE data = 手工指引 + 同主体异 hash8 目录对', () => {
@@ -242,12 +284,22 @@ describe('RpcErrorPayload.causeStack（app-observability fix-1 dev 生境字段�
       causeStack: 'Error: boom\n    at Object.<anonymous> (app.ts:1:1)',
     }
     expect(payload.causeStack).toContain('app.ts:1:1')
-    expectTypeOf<RpcErrorPayload['causeStack']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<RpcErrorPayload['causeStack']>().toEqualTypeOf<
+      string | undefined
+    >()
   })
 
   it('causeStack 缺席 = 生产零税形态（JSON 序列化恒省略）', () => {
-    const payload: RpcErrorPayload = { code: 'ERR_COMPENSATION', message: 'm', data: { a: 1 } }
+    const payload: RpcErrorPayload = {
+      code: 'ERR_COMPENSATION',
+      message: 'm',
+      data: { a: 1 },
+    }
     expect('causeStack' in payload).toBe(false)
-    expect(JSON.parse(JSON.stringify(payload))).toEqual({ code: 'ERR_COMPENSATION', message: 'm', data: { a: 1 } })
+    expect(JSON.parse(JSON.stringify(payload))).toEqual({
+      code: 'ERR_COMPENSATION',
+      message: 'm',
+      data: { a: 1 },
+    })
   })
 })

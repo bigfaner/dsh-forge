@@ -23,7 +23,11 @@ function storeOf(snapshot: unknown, listeners: (() => void)[] = []): unknown {
   }
 }
 
-function servicesOf(sessions: unknown, workspaces: unknown, resolved: string[] = ['proj-1']): SelfAnchorServices & { resolvedPaths: string[] } {
+function servicesOf(
+  sessions: unknown,
+  workspaces: unknown,
+  resolved: string[] = ['proj-1'],
+): SelfAnchorServices & { resolvedPaths: string[] } {
   const resolvedPaths: string[] = []
   return {
     resolvedPaths,
@@ -53,7 +57,11 @@ const WORKSPACES = {
 describe('概览锚自解析（fix-10）', () => {
   it('activeSessionIdOf：retainedBy.mainView > 0 行判读；无在留行 = undefined', () => {
     expect(activeSessionIdOf(SESSIONS)).toBe('s-1')
-    expect(activeSessionIdOf({ byId: { 's-2': { id: 's-2', retainedBy: { mainView: 0 } } } })).toBeUndefined()
+    expect(
+      activeSessionIdOf({
+        byId: { 's-2': { id: 's-2', retainedBy: { mainView: 0 } } },
+      }),
+    ).toBeUndefined()
     expect(activeSessionIdOf(null)).toBeUndefined()
     expect(activeSessionIdOf(undefined)).toBeUndefined()
   })
@@ -72,9 +80,19 @@ describe('概览锚自解析（fix-10）', () => {
   })
 
   it('resolveSelfAnchor：任一环缺席（无活跃会话/无归属行/解析 undefined）= undefined', async () => {
-    await expect(resolveSelfAnchor(servicesOf(storeOf({ byId: {} }), storeOf(WORKSPACES)))).resolves.toBeUndefined()
-    await expect(resolveSelfAnchor(servicesOf(storeOf(SESSIONS), storeOf({ items: [] })))).resolves.toBeUndefined()
-    await expect(resolveSelfAnchor(servicesOf(storeOf(SESSIONS), storeOf(WORKSPACES), [undefined as unknown as string]))).resolves.toBeUndefined()
+    await expect(
+      resolveSelfAnchor(servicesOf(storeOf({ byId: {} }), storeOf(WORKSPACES))),
+    ).resolves.toBeUndefined()
+    await expect(
+      resolveSelfAnchor(servicesOf(storeOf(SESSIONS), storeOf({ items: [] }))),
+    ).resolves.toBeUndefined()
+    await expect(
+      resolveSelfAnchor(
+        servicesOf(storeOf(SESSIONS), storeOf(WORKSPACES), [
+          undefined as unknown as string,
+        ]),
+      ),
+    ).resolves.toBeUndefined()
     await expect(
       resolveSelfAnchor({
         sessionsList: () => storeOf(SESSIONS),

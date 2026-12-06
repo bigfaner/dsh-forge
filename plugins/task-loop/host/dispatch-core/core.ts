@@ -19,27 +19,65 @@
 // 依赖方向硬约束：工具壳 → 核心面单向；核心面零 import 工具壳（tools/**）——文件边界即
 // 工具壳下线边界。核心面对插件内共享基础设施的合法依赖：contracts / events/sink（事件发射
 // 面——非工具壳）/ faces（结构化最小面类型——非工具壳）/ domain/tasks（任务域服务类型）。
-import type { ForgePluginEvent, TaskProgressPhase, TriageDecidedPayload, TriageOutcomePayload } from "@dsh-forge/lib-api/dto/forge";
-import { emitToolError } from "../events/sink.js";
-import type { ForgeEventSink } from "../events/sink.js";
-import type { DispatchJobOutcome, DispatchJobsFace, ForgeDiagEmitFace, WorkerRouteProfile } from "../faces.js";
-import type { ContainerRef, TaskCard, TaskRef, TaskSnapshot, TestBaselineBrief } from "../domain/tasks/types.js";
-import type { TasksService } from "../domain/tasks/service.js";
-import { deriveWorkerToolFilter, reconcileWorkerReasoning, registeredToolNamesOf, rememberWorkerSourceTask } from "./assemble.js";
-import { bumpSpawnFailures, clearSpawnFailures, HALTED_REASON, spawnFailureStuck } from "./guard.js";
-import { recurrenceEscalationGuard } from "./claim.js";
-import type { ModelingReportPresentFace, SameSeamRecurrenceFace } from "./claim.js";
+import type {
+  ForgePluginEvent,
+  TaskProgressPhase,
+  TriageDecidedPayload,
+  TriageOutcomePayload,
+} from '@dsh-forge/lib-api/dto/forge'
+import { emitToolError } from '../events/sink.js'
+import type { ForgeEventSink } from '../events/sink.js'
+import type {
+  DispatchJobOutcome,
+  DispatchJobsFace,
+  ForgeDiagEmitFace,
+  WorkerRouteProfile,
+} from '../faces.js'
+import type {
+  ContainerRef,
+  TaskCard,
+  TaskRef,
+  TaskSnapshot,
+  TestBaselineBrief,
+} from '../domain/tasks/types.js'
+import type { TasksService } from '../domain/tasks/service.js'
+import {
+  deriveWorkerToolFilter,
+  reconcileWorkerReasoning,
+  registeredToolNamesOf,
+  rememberWorkerSourceTask,
+} from './assemble.js'
+import {
+  bumpSpawnFailures,
+  clearSpawnFailures,
+  HALTED_REASON,
+  spawnFailureStuck,
+} from './guard.js'
+import { recurrenceEscalationGuard } from './claim.js'
+import type {
+  ModelingReportPresentFace,
+  SameSeamRecurrenceFace,
+} from './claim.js'
 import {
   exclusiveScopedRejection,
   externalExclusivityGuard,
   hasExclusiveLoopSources,
-} from "./exclusivity.js";
-import { poolOf, type PoolSnapshot } from "./pool.js";
-import type { DispatchCoreFailure, DispatchTaskResult } from "./result.js";
-import { disposeQuietly, settleWorkerRun } from "./settle.js";
-import type { HeadCommitResolver, SettleCheckpointsFace, SettleReportRecoveryDeps, SettleSettlementsFace } from "./settle.js";
-import type { CommitLandingVerifier } from "./settle.js";
-import type { SpawnWorker, SpawnWorkerHandle, WorkerTurnEndReason } from "./spawn.js";
+} from './exclusivity.js'
+import { poolOf, type PoolSnapshot } from './pool.js'
+import type { DispatchCoreFailure, DispatchTaskResult } from './result.js'
+import { disposeQuietly, settleWorkerRun } from './settle.js'
+import type {
+  HeadCommitResolver,
+  SettleCheckpointsFace,
+  SettleReportRecoveryDeps,
+  SettleSettlementsFace,
+} from './settle.js'
+import type { CommitLandingVerifier } from './settle.js'
+import type {
+  SpawnWorker,
+  SpawnWorkerHandle,
+  WorkerTurnEndReason,
+} from './spawn.js'
 
 // ─────────────────────────── 核心面入参/依赖（参数化点） ───────────────────────────
 
@@ -51,7 +89,10 @@ import type { SpawnWorker, SpawnWorkerHandle, WorkerTurnEndReason } from "./spaw
 export interface DispatchCoreArgs {
   /** 身份（两消费者均传真实会话 id；loopSourced = 循环来源标记——claim 记录 loop_sourced 持久
    *  痕迹的 S3 落地面：工具壳不携带（缺省无标记），循环驱动器恒 true） */
-  readonly identity: { readonly sessionId: string; readonly loopSourced: boolean }
+  readonly identity: {
+    readonly sessionId: string
+    readonly loopSourced: boolean
+  }
   /** guard 键（工具壳 = 会话 id；循环 = LoopInstanceId——decisions #18 参数槽） */
   readonly guardKey: string
   /** 项目 id（claim/taskStats/queryTask/listTasks 路由键——壳侧 cwd 绑定解析产物 = projectKey） */
@@ -79,7 +120,7 @@ export interface DispatchCoreArgs {
    */
   readonly checkoutRoot?: string
   /** 后台派发（工具壳 run_in_background 参数直映射——jobs 包装结算后置；循环不携带） */
-  readonly runInBackground?: boolean;
+  readonly runInBackground?: boolean
 }
 
 /** 派发核心 deps（任务域服务 + spawn 真绑定——结构兼容，装配零适配直传） */
@@ -89,7 +130,10 @@ export interface DispatchCoreDeps {
   /** 事件发射面（可选——缺席 = 零事件降级；单测桩免配） */
   readonly events?: ForgeEventSink
   /** 模型推理档位目录解析（可选——目录不可知 = 不判；组装面兼容收口消费） */
-  readonly resolveModelReasoning?: (provider: string, model: string) => Promise<readonly string[] | undefined>
+  readonly resolveModelReasoning?: (
+    provider: string,
+    model: string,
+  ) => Promise<readonly string[] | undefined>
   /** dsh jobs 注册表收窄面（可选——缺席 = runInBackground 拒绝并提示，前台路径零变化） */
   readonly jobs?: DispatchJobsFace
   /** in-process driver spawn 真绑定（缺席 = 装配 bug：执行 fail-loud 拒） */
@@ -111,7 +155,9 @@ export interface DispatchCoreDeps {
    * 同径 fail-loud）。消费点现查——检测结果永不缓存（AGENTS 1.6，faces.resolveWorkerProfile
    * 单源配方）。
    */
-  readonly resolveWorkerProfile?: (expertKey?: string) => Promise<WorkerRouteProfile | undefined>
+  readonly resolveWorkerProfile?: (
+    expertKey?: string,
+  ) => Promise<WorkerRouteProfile | undefined>
   /**
    * project bugs 服务在场现查缝（模块④ bug 三动词跨域条件段——调用期求值，检测结果禁止
    * 缓存；true = recordBug/resolveBug/getBug 并入 worker allow 管线必备）。缺席 = 三动词
@@ -132,7 +178,10 @@ export interface DispatchCoreDeps {
    * 缺席 = 回落 parent 探针（含金丝雀子域判定——单测/旧装配形态兼容）；global 读取失败
    * （undefined）同回落。
    */
-  readonly globalToolNames?: () => readonly string[] | undefined | Promise<readonly string[] | undefined>
+  readonly globalToolNames?: () =>
+    | readonly string[]
+    | undefined
+    | Promise<readonly string[] | undefined>
   /**
    * 台账 recurrence 候选只读检索面（loop-recurrence-hardening T3 同缝拦截——可选，跨容器
    * 口径归域层；缺席/异常 = 守卫降级放行，行为零变化）。结构兼容域层 T2 注入形。
@@ -162,27 +211,37 @@ export interface DispatchCoreExec {
   /** 取消信号（exec.signal 透传；undefined = 核心新建兜底——驱动面要求必填） */
   readonly signal: AbortSignal | undefined
   /** tool-error 留档动词名（工具壳 = 'dispatch_task'；循环 = 'run-dag-tasks'） */
-  readonly verb: string;
+  readonly verb: string
 }
 
 /** dispatchTask 事件载荷面（emit 局部闭包的类型索引——contracts ForgePluginEvent 判别联合的本动词子集；
  *  triage-progress-row：triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
 interface DispatchEventPayloads {
-  "task-claimed": { taskKey: string; taskType: string; dispatchDigest: string };
-  "task-spawned": { taskKey: string; workerSessionId: string; toolFilter: readonly string[]; model: string };
-  "task-progress": { taskKey: string; phase: TaskProgressPhase; ts: number };
-  "task-worker-done": { taskKey: string; workerSessionId: string; outcome: "success" | "blocked"; durationMs: number };
-  "no-ready-task": { contextSlug?: string };
-  "triage-decided": TriageDecidedPayload;
-  "triage-outcome": TriageOutcomePayload;
+  'task-claimed': { taskKey: string; taskType: string; dispatchDigest: string }
+  'task-spawned': {
+    taskKey: string
+    workerSessionId: string
+    toolFilter: readonly string[]
+    model: string
+  }
+  'task-progress': { taskKey: string; phase: TaskProgressPhase; ts: number }
+  'task-worker-done': {
+    taskKey: string
+    workerSessionId: string
+    outcome: 'success' | 'blocked'
+    durationMs: number
+  }
+  'no-ready-task': { contextSlug?: string }
+  'triage-decided': TriageDecidedPayload
+  'triage-outcome': TriageOutcomePayload
 }
 
 // ─────────────────────────── 阶段面共享（作用域 + 闭包——三段与主链单一实现） ───────────────────────────
 
 /** halted 结果形状（guard 粘住——DispatchTaskResult 同名分支的结构子集） */
 export interface HaltedOutcome {
-  readonly kind: "halted";
-  readonly reason: string;
+  readonly kind: 'halted'
+  readonly reason: string
 }
 
 /**
@@ -194,7 +253,7 @@ export interface DispatchChainScope {
   readonly sessionId: string
   readonly projectId: string
   readonly guardKey: string
-  readonly source?: ContainerRef;
+  readonly source?: ContainerRef
 }
 
 /** DispatchCoreArgs → 阶段作用域（主链组合的投影点） */
@@ -204,7 +263,7 @@ function scopeOfArgs(args: DispatchCoreArgs): DispatchChainScope {
     projectId: args.projectId,
     guardKey: args.guardKey,
     ...(args.source !== undefined ? { source: args.source } : {}),
-  };
+  }
 }
 
 /** 阶段共享闭包（emit/poolRead/spawnFailed——主链与三段阶段面同源，零漂移） */
@@ -226,83 +285,122 @@ interface ChainClosures {
     taskKey: string,
     cause: unknown,
     options?: {
-      readonly guard?: boolean;
-      readonly noSettlement?: boolean;
+      readonly guard?: boolean
+      readonly noSettlement?: boolean
       /** worker 回合终止事实（bug d5c4a1fa——无结算失败径透传；缺席 = 键不携带） */
-      readonly stopReason?: string;
-      readonly turnEndReason?: WorkerTurnEndReason;
+      readonly stopReason?: string
+      readonly turnEndReason?: WorkerTurnEndReason
     },
-  ) => DispatchCoreFailure | HaltedOutcome;
+  ) => DispatchCoreFailure | HaltedOutcome
 }
 
 /** 池快照现读闭包（口径分流——run-tasks-host-command/1.10：scoped 调用 = slug 容器四计数，
  *  no-task 判词与快照消费同口径；非 scoped = 全池，缺省行为零变化） */
-function poolReadOf(deps: DispatchCoreDeps, scope: DispatchChainScope): () => Promise<PoolSnapshot> {
+function poolReadOf(
+  deps: DispatchCoreDeps,
+  scope: DispatchChainScope,
+): () => Promise<PoolSnapshot> {
   return async () =>
     poolOf(
       await deps.tasks.taskStats({
         projectKey: scope.projectId,
         ...(scope.source !== undefined ? { slug: scope.source.slug } : {}),
       }),
-    );
+    )
 }
 
 /** 归属槽初始化（claim 前 = source 对/_pool——幂等重复写无害） */
 function initAttribution(exec: DispatchCoreExec, source?: ContainerRef): void {
-  exec.attribution.slug = source?.slug ?? "_pool";
+  exec.attribution.slug = source?.slug ?? '_pool'
 }
 
 /** 阶段共享闭包组装（sessionId = scope.sessionId——事件信封与 tool-error 归属键） */
-function chainClosuresOf(deps: DispatchCoreDeps, exec: DispatchCoreExec, scope: DispatchChainScope): ChainClosures {
+function chainClosuresOf(
+  deps: DispatchCoreDeps,
+  exec: DispatchCoreExec,
+  scope: DispatchChainScope,
+): ChainClosures {
   const emit = <K extends keyof DispatchEventPayloads>(
     type: K,
     slug: string,
     payload: DispatchEventPayloads[K],
   ): void => {
-    if (deps.events === undefined) return;
-    deps.events.emit({ ts: Date.now(), sessionId: scope.sessionId, slug, type, payload } as ForgePluginEvent);
-  };
+    if (deps.events === undefined) return
+    deps.events.emit({
+      ts: Date.now(),
+      sessionId: scope.sessionId,
+      slug,
+      type,
+      payload,
+    } as ForgePluginEvent)
+  }
   const failureDto = (
     taskKey: string,
     message: string,
-    category?: "ended-without-settlement",
-    facts?: { readonly stopReason?: string; readonly turnEndReason?: WorkerTurnEndReason },
+    category?: 'ended-without-settlement',
+    facts?: {
+      readonly stopReason?: string
+      readonly turnEndReason?: WorkerTurnEndReason
+    },
   ): DispatchCoreFailure => ({
     ok: false,
-    code: "ERR_SPAWN_FAILED",
+    code: 'ERR_SPAWN_FAILED',
     ...(category !== undefined ? { category } : {}),
-    ...(facts?.stopReason !== undefined ? { stopReason: facts.stopReason } : {}),
-    ...(facts?.turnEndReason !== undefined ? { turnEndReason: facts.turnEndReason } : {}),
+    ...(facts?.stopReason !== undefined
+      ? { stopReason: facts.stopReason }
+      : {}),
+    ...(facts?.turnEndReason !== undefined
+      ? { turnEndReason: facts.turnEndReason }
+      : {}),
     message,
     violations: [
       `retry: call dispatch_task again to re-enter ${taskKey} (in_progress idempotent re-claim, briefing re-synthesized)`,
-      "or move the task manually via the human transition channel if the environment is broken",
+      'or move the task manually via the human transition channel if the environment is broken',
     ],
-  });
+  })
   return {
     emit,
     poolRead: poolReadOf(deps, scope),
     spawnFailed: (slug, taskKey, cause, options) => {
-      const detail = cause instanceof Error ? cause.message : String(cause);
+      const detail = cause instanceof Error ? cause.message : String(cause)
       // 分桶（spawn-false-alarm）：跑完未结算（协议违约）不得冠 spawn-failed 类别词——判例
       // e2e-known-reds-triage/1.12（014 误报复盘）：正常收官被读成 spawn 阶段崩溃。
-      const noSettlement = options?.noSettlement === true;
+      const noSettlement = options?.noSettlement === true
       const facts = {
-        ...(options?.stopReason !== undefined ? { stopReason: options.stopReason } : {}),
-        ...(options?.turnEndReason !== undefined ? { turnEndReason: options.turnEndReason } : {}),
-      };
+        ...(options?.stopReason !== undefined
+          ? { stopReason: options.stopReason }
+          : {}),
+        ...(options?.turnEndReason !== undefined
+          ? { turnEndReason: options.turnEndReason }
+          : {}),
+      }
       const message = noSettlement
         ? `worker finished without submitTask for ${taskKey} (ended-without-settlement — protocol violation, not a spawn failure): ${detail}`
-        : `worker spawn failed for ${taskKey}: ${detail}`;
+        : `worker spawn failed for ${taskKey}: ${detail}`
       if (options?.guard === false) {
-        return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined, facts);
+        return failureDto(
+          taskKey,
+          message,
+          noSettlement ? 'ended-without-settlement' : undefined,
+          facts,
+        )
       }
-      const { stuck } = bumpSpawnFailures(scope.guardKey, taskKey, cause);
-      emitToolError(deps.events, scope.sessionId, slug, exec.verb, { ok: false, code: "ERR_SPAWN_FAILED", message, violations: [] });
-      if (stuck) return { kind: "halted", reason: HALTED_REASON };
-      return failureDto(taskKey, message, noSettlement ? "ended-without-settlement" : undefined, facts);
+      const { stuck } = bumpSpawnFailures(scope.guardKey, taskKey, cause)
+      emitToolError(deps.events, scope.sessionId, slug, exec.verb, {
+        ok: false,
+        code: 'ERR_SPAWN_FAILED',
+        message,
+        violations: [],
+      })
+      if (stuck) return { kind: 'halted', reason: HALTED_REASON }
+      return failureDto(
+        taskKey,
+        message,
+        noSettlement ? 'ended-without-settlement' : undefined,
+        facts,
+      )
     },
-  };
+  }
 }
 
 // ─────────────────────────── 后继任务活性判定（dispatch-loop-hardening 改进 1） ───────────────────────────
@@ -322,54 +420,68 @@ export async function findLiveSuccessor(
   source: ContainerRef,
   task: TaskRef,
 ): Promise<TaskCard | undefined> {
-  const cards = await tasks.listTasks({ projectKey: projectId, slug: source.slug });
+  const cards = await tasks.listTasks({
+    projectKey: projectId,
+    slug: source.slug,
+  })
   const successorsOf = (ref: TaskRef): TaskCard[] =>
-    cards.filter((card) => card.sourceTask !== undefined && card.sourceTask.slug === ref.slug && card.sourceTask.localId === ref.localId);
-  const seen = new Set([`${task.slug}/${task.localId}`]);
-  const stack = [...successorsOf(task)];
+    cards.filter(
+      (card) =>
+        card.sourceTask !== undefined &&
+        card.sourceTask.slug === ref.slug &&
+        card.sourceTask.localId === ref.localId,
+    )
+  const seen = new Set([`${task.slug}/${task.localId}`])
+  const stack = [...successorsOf(task)]
   while (stack.length > 0) {
-    const card = stack.pop() as TaskCard;
-    const key = `${card.slug}/${card.localId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (card.taskStatus === "pending" || card.taskStatus === "in_progress" || card.taskStatus === "interrupted") return card;
-    if (card.taskStatus === "blocked") stack.push(...successorsOf({ slug: card.slug, localId: card.localId }));
+    const card = stack.pop() as TaskCard
+    const key = `${card.slug}/${card.localId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (
+      card.taskStatus === 'pending' ||
+      card.taskStatus === 'in_progress' ||
+      card.taskStatus === 'interrupted'
+    )
+      return card
+    if (card.taskStatus === 'blocked')
+      stack.push(...successorsOf({ slug: card.slug, localId: card.localId }))
   }
-  return undefined;
+  return undefined
 }
 
 // ─────────────────────────── 阶段一：claim（守卫 + 领取 + 事件） ───────────────────────────
 
 /** claim 阶段产出（claimed——组装/spawn/结算所需全量：任务行 + 简报指纹 + 重入标识 + 全文） */
 export interface ClaimedDispatch {
-  readonly kind: "claimed";
-  readonly task: TaskSnapshot;
+  readonly kind: 'claimed'
+  readonly task: TaskSnapshot
   /** claim 简报指纹（task_records.claim 行双记同值） */
-  readonly digest: string;
+  readonly digest: string
   /** in_progress 幂等重入 = true */
-  readonly reclaimed: boolean;
+  readonly reclaimed: boolean
   /** 派发简报全文（人格段 + 三标签块——worker 首条用户消息，零进调用方上下文） */
-  readonly dispatchPrompt: string;
+  readonly dispatchPrompt: string
   /** worker agent 级 persona（claim 合成——S2a 组成矩阵；spawn 链透传落子会话 system 面） */
-  readonly persona: string;
+  readonly persona: string
   /** claim 链解析出的执行专家键（loop-card-task-context——驱动器 forge/progress 发射点填充；缺席 = 未用类型） */
-  readonly expertKey?: string;
+  readonly expertKey?: string
 }
 
 /** claim 阶段返回（claimed / no-task 附池快照 / halted 入口粘住 / escalation-required 同缝拦截） */
 export type ClaimStageResult =
   | ClaimedDispatch
-  | { readonly kind: "no-task"; readonly pool: PoolSnapshot }
+  | { readonly kind: 'no-task'; readonly pool: PoolSnapshot }
   | HaltedOutcome
   | {
       /** T3 同缝拦截软拒绝（任务已领置 in_progress——消费方转 escalation 处置不留孤儿） */
-      readonly kind: "escalation-required"
+      readonly kind: 'escalation-required'
       readonly task: TaskSnapshot
       readonly failure: DispatchCoreFailure
       /** 命中家族链（bug_id 时间序）与同缝计数（escalation 载荷证据指针） */
       readonly chain: readonly string[]
       readonly count: number
-    };
+    }
 
 /**
  * 阶段一·claim（主链第 1 步的共享面）：归属槽初始化 → halted 入口粘住检查（粘住键不再
@@ -377,25 +489,32 @@ export type ClaimStageResult =
  * 合成 + S3 adopt/loopSourced 透传）→ no-task 出口（池快照 + no-ready-task 事件）→
  * task-claimed 事件。组装/spawn 属阶段二（spawnClaimed）——循环在两段之间插入领取通知。
  */
-export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCoreExec, args: DispatchCoreArgs): Promise<ClaimStageResult> {
-  const scope = scopeOfArgs(args);
-  initAttribution(exec, args.source);
-  const { emit, poolRead } = chainClosuresOf(deps, exec, scope);
+export async function claimForDispatch(
+  deps: DispatchCoreDeps,
+  exec: DispatchCoreExec,
+  args: DispatchCoreArgs,
+): Promise<ClaimStageResult> {
+  const scope = scopeOfArgs(args)
+  initAttribution(exec, args.source)
+  const { emit, poolRead } = chainClosuresOf(deps, exec, scope)
 
   // S1c 循环独占守卫（外部消费者专用——循环自身 loopSourced claim 豁免，decisions #18 身份
   // 参数化的豁免键）：① 显式 slug 径 = claim 前即拒（源本身独占，与池态无关——不触池不领
   // 任务）；② 盲选径 = 守卫回调随 claimTask 进核（目标解析命中活循环任务源行即抛，单事务
   // 回滚零状态残留）。抛错跨面传导：本面零捕获 → 工具壳 callToolFace 按 code 转失败 DTO。
-  const external = args.identity.loopSourced !== true;
+  const external = args.identity.loopSourced !== true
   if (external && args.source !== undefined) {
-    const rejection = exclusiveScopedRejection(args.source);
-    if (rejection !== undefined) throw rejection;
+    const rejection = exclusiveScopedRejection(args.source)
+    if (rejection !== undefined) throw rejection
   }
-  const exclusivityGuard = external && hasExclusiveLoopSources() ? externalExclusivityGuard() : undefined;
+  const exclusivityGuard =
+    external && hasExclusiveLoopSources()
+      ? externalExclusivityGuard()
+      : undefined
 
   // halted 粘住（入口检查——粘住键不再 claim：防再领任务弃置 in_progress）
   if (spawnFailureStuck(args.guardKey)) {
-    return { kind: "halted", reason: HALTED_REASON };
+    return { kind: 'halted', reason: HALTED_REASON }
   }
 
   // claimTask（域层 API）：守卫 + 就绪选择 + 幂等重入 + dispatchPrompt 合成
@@ -409,22 +528,28 @@ export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCor
     ...(args.source !== undefined ? { source: args.source } : {}),
     ...(args.adopt !== undefined ? { adopt: args.adopt } : {}),
     ...(args.identity.loopSourced ? { loopSourced: true } : {}),
-    ...(args.e2eBaselineRedCases !== undefined ? { e2eBaselineRedCases: args.e2eBaselineRedCases } : {}),
-    ...(args.testBaseline !== undefined ? { testBaseline: args.testBaseline } : {}),
-    ...(args.checkoutRoot !== undefined ? { checkoutRoot: args.checkoutRoot } : {}),
+    ...(args.e2eBaselineRedCases !== undefined
+      ? { e2eBaselineRedCases: args.e2eBaselineRedCases }
+      : {}),
+    ...(args.testBaseline !== undefined
+      ? { testBaseline: args.testBaseline }
+      : {}),
+    ...(args.checkoutRoot !== undefined
+      ? { checkoutRoot: args.checkoutRoot }
+      : {}),
     ...(exclusivityGuard !== undefined ? { exclusivityGuard } : {}),
-  });
-  const task = claimed.task;
+  })
+  const task = claimed.task
   if (task === null) {
     // Z1 出口：no-ready-task 事件（slug 任务源归属——载荷 contextSlug = 容器 slug；
     // 缺席回落 _pool 兜底）+ 池快照现读（scoped = 容器口径）
-    const pool = await poolRead();
+    const pool = await poolRead()
     emit(
-      "no-ready-task",
-      scope.source?.slug ?? "_pool",
+      'no-ready-task',
+      scope.source?.slug ?? '_pool',
       scope.source !== undefined ? { contextSlug: scope.source.slug } : {},
-    );
-    return { kind: "no-task", pool };
+    )
+    return { kind: 'no-task', pool }
   }
   // T3 同缝拦截守卫（loop-recurrence-hardening——claim/dispatch 守卫软拒绝：claim 后 spawn
   // 前的派发前置现算。拒绝 = 派发不发生，claim 事件不发射；任务留 in_progress 交消费方
@@ -435,26 +560,34 @@ export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCor
     findRecurrenceCandidates: deps.findRecurrenceCandidates,
     modelingReportPresent: deps.modelingReportPresent,
     diag: deps.diag, // 降级径留痕（AGENTS §7——face 缺席/台账读故障 emit）
-  });
+  })
   if (escalation !== undefined) {
-    return { kind: "escalation-required", task, failure: escalation.failure, chain: escalation.chain, count: escalation.count };
+    return {
+      kind: 'escalation-required',
+      task,
+      failure: escalation.failure,
+      chain: escalation.chain,
+      count: escalation.count,
+    }
   }
-  const taskKey = `${task.slug}/${task.localId}`;
-  exec.attribution.slug = task.slug;
-  emit("task-claimed", task.slug, {
+  const taskKey = `${task.slug}/${task.localId}`
+  exec.attribution.slug = task.slug
+  emit('task-claimed', task.slug, {
     taskKey,
     taskType: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
     dispatchDigest: claimed.digest, // 双记：task_records.claim 行同值
-  });
+  })
   return {
-    kind: "claimed",
+    kind: 'claimed',
     task,
     digest: claimed.digest,
     reclaimed: claimed.reclaimed,
     dispatchPrompt: claimed.dispatchPrompt,
     persona: claimed.persona,
-    ...(claimed.expertKey !== undefined ? { expertKey: claimed.expertKey } : {}),
-  };
+    ...(claimed.expertKey !== undefined
+      ? { expertKey: claimed.expertKey }
+      : {}),
+  }
 }
 
 /**
@@ -463,11 +596,17 @@ export async function claimForDispatch(deps: DispatchCoreDeps, exec: DispatchCor
  * global tools: ...`（dsh-tools lib/index.js restrict 拆一切窗口）。命中即摘出引号名表
  * （= allow 里不在子会话可限制集内的名字）；非 restrict 报错 / 无名可摘 = undefined。
  */
-function unknownToolNamesFromRestrictError(message: string): readonly string[] | undefined {
-  if (!message.includes("tools.restrict()") || !message.includes("unknown global tool")) return undefined;
-  const listed = message.slice(0, message.indexOf("; known global tools"));
-  const names = [...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
-  return names.length > 0 ? names : undefined;
+function unknownToolNamesFromRestrictError(
+  message: string,
+): readonly string[] | undefined {
+  if (
+    !message.includes('tools.restrict()') ||
+    !message.includes('unknown global tool')
+  )
+    return undefined
+  const listed = message.slice(0, message.indexOf('; known global tools'))
+  const names = [...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]!)
+  return names.length > 0 ? names : undefined
 }
 
 /**
@@ -475,17 +614,22 @@ function unknownToolNamesFromRestrictError(message: string): readonly string[] |
  * 原始报错后追加——当前会话子会话工具作用域缺哪些工具名（restrict 报文可解析 = 精确
  * 名表；否则回落 allow 全表）+ 一句可行动提示。非 restrict 类错误原样返回零变化。
  */
-function enrichRestrictScopeFailure(cause: unknown, allow: readonly string[] | undefined): unknown {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  const missing = unknownToolNamesFromRestrictError(message) ?? (message.includes("tools.restrict()") ? allow : undefined);
-  if (missing === undefined || missing.length === 0) return cause;
+function enrichRestrictScopeFailure(
+  cause: unknown,
+  allow: readonly string[] | undefined,
+): unknown {
+  const message = cause instanceof Error ? cause.message : String(cause)
+  const missing =
+    unknownToolNamesFromRestrictError(message) ??
+    (message.includes('tools.restrict()') ? allow : undefined)
+  if (missing === undefined || missing.length === 0) return cause
   const hint =
     `worker tool filter allow contains ${missing.length} tool name(s) not available in this session's ` +
-    `subagent tool scope: [${missing.join(", ")}] — these tools are not restrictable in the current session's ` +
+    `subagent tool scope: [${missing.join(', ')}] — these tools are not restrictable in the current session's ` +
     `subagent scope (the session's tool scope lacks them). Action: re-dispatch from a session whose tool ` +
     `scope includes them (e.g. the main session), or narrow the worker tool filter to the session's ` +
-    `restrictable tool set.`;
-  return new Error(`${message} ${hint}`);
+    `restrictable tool set.`
+  return new Error(`${message} ${hint}`)
 }
 
 /**
@@ -499,14 +643,14 @@ async function releaseClaimQuietly(
   task: { readonly slug: string; readonly localId: string },
   cause: unknown,
 ): Promise<void> {
-  const detail = cause instanceof Error ? cause.message : String(cause);
+  const detail = cause instanceof Error ? cause.message : String(cause)
   try {
     await deps.tasks.releaseClaim({
       projectKey: scope.projectId,
       sessionId: scope.sessionId,
       taskRef: { slug: task.slug, localId: task.localId },
       reason: `worker spawn failed (worker never started): ${detail.slice(0, 200)}`,
-    });
+    })
   } catch {
     // 退回失败 fail-soft（旧 stub / 域写故障——不遮蔽 spawn 失败主因）
   }
@@ -516,8 +660,15 @@ async function releaseClaimQuietly(
 
 /** spawn 阶段返回（ok = 句柄直持——发布即回，result 阻塞至终态；失败 = 防线 DTO 或 halted） */
 export type SpawnStageResult =
-  | { readonly ok: true; readonly handle: SpawnWorkerHandle; readonly spawnStartedAt: number }
-  | { readonly ok: false; readonly failure: DispatchCoreFailure | HaltedOutcome };
+  | {
+      readonly ok: true
+      readonly handle: SpawnWorkerHandle
+      readonly spawnStartedAt: number
+    }
+  | {
+      readonly ok: false
+      readonly failure: DispatchCoreFailure | HaltedOutcome
+    }
 
 /**
  * 阶段二·spawn（主链第 2~3 步的共享面）：组装（taskType + 路由档位 → 收窄矩阵 → toolFilter；
@@ -531,11 +682,15 @@ export async function spawnClaimed(
   deps: DispatchCoreDeps,
   exec: DispatchCoreExec,
   claimed: ClaimedDispatch,
-  options: { readonly scope: DispatchChainScope; readonly signal?: AbortSignal; readonly workspaceCwd?: string },
+  options: {
+    readonly scope: DispatchChainScope
+    readonly signal?: AbortSignal
+    readonly workspaceCwd?: string
+  },
 ): Promise<SpawnStageResult> {
-  const task = claimed.task;
-  const taskKey = `${task.slug}/${task.localId}`;
-  const { emit, spawnFailed } = chainClosuresOf(deps, exec, options.scope);
+  const task = claimed.task
+  const taskKey = `${task.slug}/${task.localId}`
+  const { emit, spawnFailed } = chainClosuresOf(deps, exec, options.scope)
 
   // 组装：taskType + 路由档位 → 收窄矩阵 → toolFilter；路由 agentOptions → 兼容收口；
   // taskType+complexity → worker persona（S2 分层承载——经 SubagentStartRequest.persona
@@ -546,32 +701,40 @@ export async function spawnClaimed(
   // bug 92d642c2：组装段与 spawn 同折一线——守卫（essentials 断言 fail-loud）与投影缝
   // 抛错折入 spawnFailed 防线 DTO（退避 ×3 → halt 问询 owner），不再穿透 spawnClaimed
   // 调用方裸炸循环孤儿化 claim。
-  let toolFilter: ReturnType<typeof deriveWorkerToolFilter>;
-  let agentOptions: Awaited<ReturnType<typeof reconcileWorkerReasoning>>;
+  let toolFilter: ReturnType<typeof deriveWorkerToolFilter>
+  let agentOptions: Awaited<ReturnType<typeof reconcileWorkerReasoning>>
   try {
-    const route = (await deps.resolveWorkerProfile?.(claimed.expertKey)) ?? { kind: "generic" as const };
+    const route = (await deps.resolveWorkerProfile?.(claimed.expertKey)) ?? {
+      kind: 'generic' as const,
+    }
     // toolFilter 与真机注册面求交（bug 3cb118cf）：求交基准 = 跨 preset 并集探针优先
     // （bug 92d642c2 根因层 → bug a5b12254 改接并集面——deps.globalToolNames 异步取数，
     // acquireScope 租约）；缺席/读取失败回落 parent 探针（含金丝雀子域判定）。档案 allow
     // 携带平台禁用 shell 名（Mac 无 pwsh）时同族解析——探针不可信/缺席时按平台确定性
     // 兜底（platform 参数注入，win32 → pwsh 其余 → bash），keep-only allow 含未知名不再
     // 在 child 创建窗口 loud 拆 spawn。bug 三动词跨域条件段：deps.bugsPresent 在场现查。
-    const registered = (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent);
+    const registered =
+      (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent)
     toolFilter = deriveWorkerToolFilter(route, registered, process.platform, {
-      ...(deps.bugsPresent !== undefined ? { bugsPresent: deps.bugsPresent } : {}),
+      ...(deps.bugsPresent !== undefined
+        ? { bugsPresent: deps.bugsPresent }
+        : {}),
       ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
       projectId: options.scope.projectId,
-    });
+    })
     // persona 由 claim 阶段合成（S2a 组成矩阵）——此处仅透传
-    agentOptions = await reconcileWorkerReasoning(route.agentOptions, deps.resolveModelReasoning);
+    agentOptions = await reconcileWorkerReasoning(
+      route.agentOptions,
+      deps.resolveModelReasoning,
+    )
   } catch (cause) {
-    await releaseClaimQuietly(deps, options.scope, task, cause);
-    return { ok: false, failure: spawnFailed(task.slug, taskKey, cause) };
+    await releaseClaimQuietly(deps, options.scope, task, cause)
+    return { ok: false, failure: spawnFailed(task.slug, taskKey, cause) }
   }
 
   // driver in-process spawn（阻塞）——start 拒绝 = 基建故障（防线计数）
-  const spawnStartedAt = Date.now();
-  let handle: SpawnWorkerHandle;
+  const spawnStartedAt = Date.now()
+  let handle: SpawnWorkerHandle
   try {
     handle = await deps.spawn({
       prompt: claimed.dispatchPrompt, // 全文直达 worker——零进本会话上下文
@@ -582,33 +745,39 @@ export async function spawnClaimed(
       persona: claimed.persona, // 人格面（agent 级，claim 合成）——与 prompt 任务面分层承载（S2）
       label: `${taskKey} · ${task.title}`,
       // cwd 钉定（1.14 判例修复）：loopSourced 径携带发起循环检出——spawn 实现侧机械核销
-      ...(options.workspaceCwd !== undefined ? { workspaceCwd: options.workspaceCwd } : {}),
-    });
+      ...(options.workspaceCwd !== undefined
+        ? { workspaceCwd: options.workspaceCwd }
+        : {}),
+    })
   } catch (cause) {
     // bug 479e3ec9 两半：restrict unknown → 指向性报错（缺名清单 + 行动提示）；
     // worker 未真正启动 → 认领退回可重领（既有幂等重入径的 halt 后悬死修正——
     // worker 已启动后的失败归阶段三 settle 径，不经此处）。
-    const enriched = enrichRestrictScopeFailure(cause, toolFilter.allow);
-    await releaseClaimQuietly(deps, options.scope, task, enriched);
-    return { ok: false, failure: spawnFailed(task.slug, taskKey, enriched) };
+    const enriched = enrichRestrictScopeFailure(cause, toolFilter.allow)
+    await releaseClaimQuietly(deps, options.scope, task, enriched)
+    return { ok: false, failure: spawnFailed(task.slug, taskKey, enriched) }
   }
   // 来源任务登记（fix-bug——recordBug 的 source_task_id 派发上下文注入源；结算核注销）
-  rememberWorkerSourceTask(handle.workerSessionId, task.taskId);
+  rememberWorkerSourceTask(handle.workerSessionId, task.taskId)
   // spawn 审计（执行会话事实诞生即入库——verb='spawn'，session_id = worker 子会话；
   // UI ⟞ 打开链的库侧单源，进行中任务不再依赖账本父反查启发式）。fail-soft：审计行
   // 缺席仅损失库侧精确解析（UI 兜底径仍在），不阻派发主链。
   try {
-    await deps.tasks.recordSpawn({ projectKey: options.scope.projectId, taskId: task.taskId, sessionId: handle.workerSessionId });
+    await deps.tasks.recordSpawn({
+      projectKey: options.scope.projectId,
+      taskId: task.taskId,
+      sessionId: handle.workerSessionId,
+    })
   } catch {
     // fail-soft（同上——库写失败不外溢）
   }
-  emit("task-spawned", task.slug, {
+  emit('task-spawned', task.slug, {
     taskKey,
     workerSessionId: handle.workerSessionId,
     toolFilter: toolFilter.deny,
-    model: agentOptions?.model ?? "inherit", // 未配置 = 父会话继承（无显式值可记）
-  });
-  return { ok: true, handle, spawnStartedAt };
+    model: agentOptions?.model ?? 'inherit', // 未配置 = 父会话继承（无显式值可记）
+  })
+  return { ok: true, handle, spawnStartedAt }
 }
 
 // ─────────────────────────── 阶段三：settle（结算 + 防线清零 + 事件） ───────────────────────────
@@ -655,8 +824,8 @@ export interface SettleStageInput {
  *  1.18 显式处置判词交循环挂起升级，零防线计数） */
 export type SettleStageResult =
   | DispatchTaskResult
-  | { readonly kind: "killed" }
-  | { readonly kind: "landing-rejected"; readonly reason: string };
+  | { readonly kind: 'killed' }
+  | { readonly kind: 'landing-rejected'; readonly reason: string }
 
 /**
  * 阶段三·settle（主链前台第 4~5 步的共享面）：结算核（await handle.result → dispose →
@@ -665,11 +834,15 @@ export type SettleStageResult =
  * 同形 DTO 零 bump（循环自有阶梯）；否则防线计数 + tool-error 留档（≥3 粘住由下一次
  * claim 入口检查兑现）。
  */
-export async function settleClaimed(deps: DispatchCoreDeps, exec: DispatchCoreExec, input: SettleStageInput): Promise<SettleStageResult> {
-  const { scope, claimed, handle, spawnStartedAt } = input;
-  const task = claimed.task;
-  const taskKey = `${task.slug}/${task.localId}`;
-  const { emit, spawnFailed } = chainClosuresOf(deps, exec, scope);
+export async function settleClaimed(
+  deps: DispatchCoreDeps,
+  exec: DispatchCoreExec,
+  input: SettleStageInput,
+): Promise<SettleStageResult> {
+  const { scope, claimed, handle, spawnStartedAt } = input
+  const task = claimed.task
+  const taskKey = `${task.slug}/${task.localId}`
+  const { emit, spawnFailed } = chainClosuresOf(deps, exec, scope)
 
   const settlement = await settleWorkerRun(deps, {
     projectId: scope.projectId,
@@ -678,38 +851,50 @@ export async function settleClaimed(deps: DispatchCoreDeps, exec: DispatchCoreEx
     handle,
     spawnStartedAt,
     ...(scope.source !== undefined ? { poolSource: scope.source } : {}),
-    ...(input.worktreeCwd !== undefined ? { worktreeCwd: input.worktreeCwd } : {}),
+    ...(input.worktreeCwd !== undefined
+      ? { worktreeCwd: input.worktreeCwd }
+      : {}),
     ...(input.docsRoot !== undefined ? { docsRoot: input.docsRoot } : {}),
-    ...(input.e2eBaselineRedCases !== undefined ? { e2eBaselineRedCases: input.e2eBaselineRedCases } : {}),
-    ...(deps.reportRecovery !== undefined ? { reportRecovery: deps.reportRecovery } : {}),
-  });
-  if (settlement.case === "settled") {
+    ...(input.e2eBaselineRedCases !== undefined
+      ? { e2eBaselineRedCases: input.e2eBaselineRedCases }
+      : {}),
+    ...(deps.reportRecovery !== undefined
+      ? { reportRecovery: deps.reportRecovery }
+      : {}),
+  })
+  if (settlement.case === 'settled') {
     // 成功即清零 + worker-done 事件 + spawned 分支（池快照附载）
-    clearSpawnFailures(scope.guardKey);
-    emit("task-worker-done", task.slug, {
+    clearSpawnFailures(scope.guardKey)
+    emit('task-worker-done', task.slug, {
       taskKey,
       workerSessionId: handle.workerSessionId,
       outcome: settlement.result.outcome,
       durationMs: settlement.durationMs,
-    });
-    return { kind: "spawned", ...settlement.result };
+    })
+    return { kind: 'spawned', ...settlement.result }
   }
   // 循环停止径（abort 中止——kill taxonomy：不进防线计数不发射 tool-error）
   if (input.killSignal?.aborted === true) {
-    return { kind: "killed" };
+    return { kind: 'killed' }
   }
   // 落点核验失败径（1.18——显式处置判词：任务已在结算核真化 interrupted，循环挂起升级）
-  if (settlement.case === "landing-rejected") {
-    return { kind: "landing-rejected", reason: settlement.cause.message };
+  if (settlement.case === 'landing-rejected') {
+    return { kind: 'landing-rejected', reason: settlement.cause.message }
   }
   const failure = spawnFailed(task.slug, taskKey, settlement.cause, {
     ...(input.guardOnFailure === false ? { guard: false } : {}),
-    ...(settlement.case === "failed" && settlement.noSettlement === true ? { noSettlement: true } : {}),
+    ...(settlement.case === 'failed' && settlement.noSettlement === true
+      ? { noSettlement: true }
+      : {}),
     // 回合终止事实透传（bug d5c4a1fa——无结算失败径；run 拒绝径字段缺席 = 键不携带）
-    ...(settlement.case === "failed" && settlement.stopReason !== undefined ? { stopReason: settlement.stopReason } : {}),
-    ...(settlement.case === "failed" && settlement.turnEndReason !== undefined ? { turnEndReason: settlement.turnEndReason } : {}),
-  });
-  return failure;
+    ...(settlement.case === 'failed' && settlement.stopReason !== undefined
+      ? { stopReason: settlement.stopReason }
+      : {}),
+    ...(settlement.case === 'failed' && settlement.turnEndReason !== undefined
+      ? { turnEndReason: settlement.turnEndReason }
+      : {}),
+  })
+  return failure
 }
 
 // ─────────────────────────── 主链（claim → 组装 → spawn → 事件发射 → 结算） ───────────────────────────
@@ -722,18 +907,22 @@ export async function settleClaimed(deps: DispatchCoreDeps, exec: DispatchCoreEx
  * 1.10 增补：池快照口径分流（scoped 调用 = slug 容器四计数，非 scoped = 全池）+
  * dispatched 回执幂等重入标识（claim reclaimed → reEntered——防 scoped 循环重复 spawn）。
  */
-export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExec, args: DispatchCoreArgs): Promise<DispatchTaskResult> {
-  const scope = scopeOfArgs(args);
-  const { emit, poolRead, spawnFailed } = chainClosuresOf(deps, exec, scope);
-  const sessionId = scope.sessionId;
+export async function dispatchCore(
+  deps: DispatchCoreDeps,
+  exec: DispatchCoreExec,
+  args: DispatchCoreArgs,
+): Promise<DispatchTaskResult> {
+  const scope = scopeOfArgs(args)
+  const { emit, poolRead, spawnFailed } = chainClosuresOf(deps, exec, scope)
+  const sessionId = scope.sessionId
 
   // 归属随流程推进（claim 前 = source 对容器语境/_pool 兜底；claim 后 = 任务容器）——
   // 共享槽写入，工具壳失败回调（emitToolError）消费
-  initAttribution(exec, args.source);
+  initAttribution(exec, args.source)
 
   // halted 粘住（入口检查——粘住键不再 claim：防再领任务弃置 in_progress）
   if (spawnFailureStuck(args.guardKey)) {
-    return { kind: "halted", reason: HALTED_REASON };
+    return { kind: 'halted', reason: HALTED_REASON }
   }
 
   // run_in_background 降级守卫（async-dispatch §7——jobs 面可选，缺席 = 后台调用
@@ -744,32 +933,44 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
   if (args.runInBackground === true && deps.jobs === undefined) {
     const failure: DispatchCoreFailure = {
       ok: false,
-      code: "ERR_SPAWN_FAILED",
+      code: 'ERR_SPAWN_FAILED',
       message:
-        "run_in_background is unavailable: the dsh jobs service is not part of this host assembly (background dispatch degraded off)",
+        'run_in_background is unavailable: the dsh jobs service is not part of this host assembly (background dispatch degraded off)',
       violations: [
-        "retry: call dispatch_task without run_in_background — foreground dispatch blocks until the worker settles and returns the settlement inline",
-        "or enable the jobs service in the host assembly to unlock background dispatch",
+        'retry: call dispatch_task without run_in_background — foreground dispatch blocks until the worker settles and returns the settlement inline',
+        'or enable the jobs service in the host assembly to unlock background dispatch',
       ],
-    };
-    emitToolError(deps.events, sessionId, scope.source?.slug ?? "_pool", exec.verb, failure);
-    return failure;
+    }
+    emitToolError(
+      deps.events,
+      sessionId,
+      scope.source?.slug ?? '_pool',
+      exec.verb,
+      failure,
+    )
+    return failure
   }
 
   // 1. 阶段一：claimTask（域层 API）——守卫 + 就绪选择 + 幂等重入 + dispatchPrompt 合成
   //    （S3 落地：identity.loopSourced → claim 记录循环来源标记；adopt → 定向领取）
-  const claim = await claimForDispatch(deps, exec, args);
-  if (claim.kind === "escalation-required") {
+  const claim = await claimForDispatch(deps, exec, args)
+  if (claim.kind === 'escalation-required') {
     // T3 同缝拦截（工具壳径——失败 DTO 留档 + tool-error 归属；任务留 in_progress 幂等
     // 重入：报告落卷后重派即放行，与 spawnFailed 同形零防线计数）
-    emitToolError(deps.events, sessionId, claim.task.slug, exec.verb, claim.failure);
-    return claim.failure;
+    emitToolError(
+      deps.events,
+      sessionId,
+      claim.task.slug,
+      exec.verb,
+      claim.failure,
+    )
+    return claim.failure
   }
-  if (claim.kind !== "claimed") {
-    return claim; // no-task（池快照附载）| halted（入口粘住）
+  if (claim.kind !== 'claimed') {
+    return claim // no-task（池快照附载）| halted（入口粘住）
   }
-  const task = claim.task;
-  const taskKey = `${task.slug}/${task.localId}`;
+  const task = claim.task
+  const taskKey = `${task.slug}/${task.localId}`
 
   // 2~3. 阶段二：组装 + spawn——后台径 spawn 即绑定 job 专属 AbortController（§4.1 F6 适配
   //    ——工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
@@ -778,27 +979,29 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
   const background =
     args.runInBackground === true && deps.jobs !== undefined
       ? { jobs: deps.jobs, controller: new AbortController() }
-      : undefined;
+      : undefined
   const spawned = await spawnClaimed(deps, exec, claim, {
     scope,
-    ...(background !== undefined ? { signal: background.controller.signal } : {}),
-  });
+    ...(background !== undefined
+      ? { signal: background.controller.signal }
+      : {}),
+  })
   if (!spawned.ok) {
-    return spawned.failure;
+    return spawned.failure
   }
-  const { handle, spawnStartedAt } = spawned;
+  const { handle, spawnStartedAt } = spawned
 
   // ── 后台径（async-dispatch §4.1/4.2/4.4）：同步段到此为止，立即返回
   // dispatched 四键回执；job 异步段 = done continuation（结算核 settleWorkerRun 原样
   // 搬迁）——结算块经 JobOutcome.result 交付（job_output 终读，字段面 = spawned 分支
   // 原样投影），无结算径 failed + 诊断进 detail，kill = killed 不进防线计数。
   if (background !== undefined) {
-    const { jobs, controller } = background;
-    const pool = await poolRead();
-    let jobId: string;
+    const { jobs, controller } = background
+    const pool = await poolRead()
+    let jobId: string
     try {
       ;({ jobId } = jobs.start({
-        kind: "forge-dispatch",
+        kind: 'forge-dispatch',
         label: `${taskKey} · ${task.title}`,
         owner: sessionId, // 派发会话 id——owner Agent 销毁自动取消其 job（F7 生命周期耦合）
         run: (job) => {
@@ -806,16 +1009,24 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
           // task-progress 事件经总线落 <slug>/dispatch.jsonl；模型消费读结构性滤除 log 块）。
           // claimed/spawned 为 job 启动前已过里程碑（后台径进度窗口自 job 启动始）。
           const progress = (phase: TaskProgressPhase, line: string): void => {
-            job.appendLog(line);
-            emit("task-progress", task.slug, { taskKey, phase, ts: Date.now() });
-          };
-          progress("claimed", `claimed ${taskKey} (${task.expert ?? task.taskType})`);
-          progress("spawned", `spawned worker ${handle.workerSessionId}`);
-          progress("running", "worker executing — settlement deferred to job_output");
+            job.appendLog(line)
+            emit('task-progress', task.slug, { taskKey, phase, ts: Date.now() })
+          }
+          progress(
+            'claimed',
+            `claimed ${taskKey} (${task.expert ?? task.taskType})`,
+          )
+          progress('spawned', `spawned worker ${handle.workerSessionId}`)
+          progress(
+            'running',
+            'worker executing — settlement deferred to job_output',
+          )
           return {
             // kill → abort → 驱动器取消 worker 剩余回合工作（§4.1——spawn 即绑定本 controller）
             cancel: (reason?: string) => {
-              controller.abort(reason ?? `background dispatch ${taskKey} killed`);
+              controller.abort(
+                reason ?? `background dispatch ${taskKey} killed`,
+              )
             },
             done: (async (): Promise<DispatchJobOutcome> => {
               const settlement = await settleWorkerRun(deps, {
@@ -824,54 +1035,75 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
                 digest: claim.digest,
                 handle,
                 spawnStartedAt,
-                ...(scope.source !== undefined ? { poolSource: scope.source } : {}),
-                onReading: () => progress("settled:reading", "worker ended — reading settlement"),
-              });
-              if (settlement.case === "settled") {
-                clearSpawnFailures(args.guardKey); // 成功结算即清零（结算序 streak）
+                ...(scope.source !== undefined
+                  ? { poolSource: scope.source }
+                  : {}),
+                onReading: () =>
+                  progress(
+                    'settled:reading',
+                    'worker ended — reading settlement',
+                  ),
+              })
+              if (settlement.case === 'settled') {
+                clearSpawnFailures(args.guardKey) // 成功结算即清零（结算序 streak）
                 progress(
-                  settlement.result.outcome === "success" ? "done:success" : "done:blocked",
+                  settlement.result.outcome === 'success'
+                    ? 'done:success'
+                    : 'done:blocked',
                   `settlement ready — collect via job_output (${taskKey})`,
-                );
-                emit("task-worker-done", task.slug, {
+                )
+                emit('task-worker-done', task.slug, {
                   taskKey,
                   workerSessionId: handle.workerSessionId,
                   outcome: settlement.result.outcome,
                   durationMs: settlement.durationMs,
-                });
+                })
                 return {
-                  status: "completed",
-                  result: JSON.stringify({ kind: "spawned", ...settlement.result }),
-                };
+                  status: 'completed',
+                  result: JSON.stringify({
+                    kind: 'spawned',
+                    ...settlement.result,
+                  }),
+                }
               }
               // kill taxonomy（F6——§4.2 ⑤）：abort 中止 → killed（不进 halt 计数；
               // AggregateError 即使 aborted 也归 failed）。kill 时结算读不发生——任务留
               // in_progress 走幂等重入径（§5 结算读可能不发生窗口）
-              if (controller.signal.aborted && !(settlement.cause instanceof AggregateError)) {
-                return { status: "killed" };
+              if (
+                controller.signal.aborted &&
+                !(settlement.cause instanceof AggregateError)
+              ) {
+                return { status: 'killed' }
               }
               // 失败回灌（§4.2 ④）：guard 计数自 job 内按结算序回灌（guardKey 键——
               // 「连续」= 结算序 streak）+ tool-error 留档；≥3 粘住由下一次派发的同步入口检查兑现
-              const { message, stuck } = bumpSpawnFailures(args.guardKey, taskKey, settlement.cause);
+              const { message, stuck } = bumpSpawnFailures(
+                args.guardKey,
+                taskKey,
+                settlement.cause,
+              )
               emitToolError(deps.events, sessionId, task.slug, exec.verb, {
                 ok: false,
-                code: "ERR_SPAWN_FAILED",
+                code: 'ERR_SPAWN_FAILED',
                 message,
                 violations: [],
-              });
-              return { status: "failed", detail: stuck ? `${message} — ${HALTED_REASON}` : message };
+              })
+              return {
+                status: 'failed',
+                detail: stuck ? `${message} — ${HALTED_REASON}` : message,
+              }
             })(),
-          };
+          }
         },
-      }));
+      }))
     } catch (cause) {
       // jobs.start 同步段故障 = 基建故障（同防线）：句柄收尾（worker 无 job 观测面——
       // 取消剩余工作）+ 计数 + DTO——job 未注册，无回执可交付（任务留 in_progress 幂等重入）
-      await disposeQuietly(handle);
-      return spawnFailed(task.slug, taskKey, cause);
+      await disposeQuietly(handle)
+      return spawnFailed(task.slug, taskKey, cause)
     }
     return {
-      kind: "dispatched",
+      kind: 'dispatched',
       taskRef: { slug: task.slug, localId: task.localId },
       title: task.title,
       type: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
@@ -879,14 +1111,21 @@ export async function dispatchCore(deps: DispatchCoreDeps, exec: DispatchCoreExe
       jobId,
       ...(claim.reclaimed ? { reEntered: true } : {}), // 幂等重入标识（1.10——渲染面附等待指引防重复 spawn）
       pool,
-    };
+    }
   }
 
   // 4~5. 前台径（SC-C 逐字节等价）：阶段三结算核（worker 执行阻塞至终态 → 结算读）。
   // 工具壳无 killSignal——killed 分支结构性不可达，防御性归 halted。
-  const settled = await settleClaimed(deps, exec, { scope, claimed: claim, handle, spawnStartedAt });
-  if ("ok" in settled) return settled; // 失败 DTO（防线计数 + tool-error 留档已在阶段三落面）
-  if (settled.kind === "killed") return { kind: "halted", reason: HALTED_REASON }; // 不可达防御
-  if (settled.kind === "landing-rejected") return { kind: "halted", reason: settled.reason }; // 不可达防御（工具壳零 worktreeCwd——核验不触发）
-  return settled; // spawned | halted
+  const settled = await settleClaimed(deps, exec, {
+    scope,
+    claimed: claim,
+    handle,
+    spawnStartedAt,
+  })
+  if ('ok' in settled) return settled // 失败 DTO（防线计数 + tool-error 留档已在阶段三落面）
+  if (settled.kind === 'killed')
+    return { kind: 'halted', reason: HALTED_REASON } // 不可达防御
+  if (settled.kind === 'landing-rejected')
+    return { kind: 'halted', reason: settled.reason } // 不可达防御（工具壳零 worktreeCwd——核验不触发）
+  return settled // spawned | halted
 }

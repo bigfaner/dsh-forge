@@ -9,7 +9,7 @@
 
 /** 回合边界查询的原始结果（官方 agents 服务 turnBoundaryOf 的最小切片）。 */
 export interface TurnBoundary {
-  readonly openTurnStartSeq: number | null;
+  readonly openTurnStartSeq: number | null
 }
 
 /**
@@ -17,5 +17,5 @@ export interface TurnBoundary {
  * openTurnStartSeq 非空 ⇔ 有开启的回合（官方 plan 模式 hasOpenTurn 同口径）。
  */
 export function hasOpenTurn(turnBoundary: TurnBoundary): boolean {
-  return turnBoundary.openTurnStartSeq !== null;
+  return turnBoundary.openTurnStartSeq !== null
 }

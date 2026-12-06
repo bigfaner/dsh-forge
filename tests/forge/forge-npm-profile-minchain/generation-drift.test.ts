@@ -20,7 +20,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BARE_BUNDLES, generationDriftViolations, generationMarker } from '../../../e2e/support/forge-combo.js'
+import {
+  BARE_BUNDLES,
+  generationDriftViolations,
+  generationMarker,
+} from '../../../e2e/support/forge-combo.js'
 
 const SOURCE_VERSION = '9.9.0'
 
@@ -46,7 +50,10 @@ function makeSourceRoot(): string {
       }),
     )
     writeFileSync(join(dir, 'dist', 'host.js'), 'host body\n')
-    writeFileSync(join(dir, 'dist', 'client.js'), `/* ${generationMarker(pkg, SOURCE_VERSION)} */\nbundle body\n`)
+    writeFileSync(
+      join(dir, 'dist', 'client.js'),
+      `/* ${generationMarker(pkg, SOURCE_VERSION)} */\nbundle body\n`,
+    )
   }
   return root
 }
@@ -61,7 +68,11 @@ interface InstallOpts {
 }
 
 /** 安装侧夹具：node_modules/@dsh-forge/<short>/{package.json, dist/*}——写半侧 host 件保证 "." 入口可解析 */
-function installPkg(nodeModules: string, pkg: string, opts: InstallOpts = {}): void {
+function installPkg(
+  nodeModules: string,
+  pkg: string,
+  opts: InstallOpts = {},
+): void {
   const short = pkg.slice('@dsh-forge/'.length)
   const dir = join(nodeModules, '@dsh-forge', short)
   mkdirSync(dir, { recursive: true })
@@ -79,11 +90,18 @@ function installPkg(nodeModules: string, pkg: string, opts: InstallOpts = {}): v
   mkdirSync(join(dir, 'dist'), { recursive: true })
   writeFileSync(join(dir, 'dist', 'host.js'), 'host body\n')
   if (opts.faceFile !== false) {
-    writeFileSync(join(dir, 'dist', 'client.js'), opts.face ?? `/* ${generationMarker(pkg, SOURCE_VERSION)} */\nbundle body\n`)
+    writeFileSync(
+      join(dir, 'dist', 'client.js'),
+      opts.face ??
+        `/* ${generationMarker(pkg, SOURCE_VERSION)} */\nbundle body\n`,
+    )
   }
 }
 
-function makeInstalled(opts: InstallOpts = {}): { nodeModules: string; sourceRoot: string } {
+function makeInstalled(opts: InstallOpts = {}): {
+  nodeModules: string
+  sourceRoot: string
+} {
   const profileDir = mkdtempSync(join(tmpdir(), 'gen-drift-prof-'))
   const nodeModules = join(profileDir, 'node_modules')
   for (const pkg of BARE_BUNDLES) {
@@ -94,7 +112,10 @@ function makeInstalled(opts: InstallOpts = {}): { nodeModules: string; sourceRoo
 }
 
 /** pnpm v11 嵌套物化夹具：forge 组合器直挂 + 五件物化于 forge 条目自身 node_modules（profile 侧零五件直挂） */
-function makeNestedInstalled(opts: InstallOpts = {}): { nodeModules: string; sourceRoot: string } {
+function makeNestedInstalled(opts: InstallOpts = {}): {
+  nodeModules: string
+  sourceRoot: string
+} {
   const profileDir = mkdtempSync(join(tmpdir(), 'gen-drift-nest-'))
   const nodeModules = join(profileDir, 'node_modules')
   const nested = join(nodeModules, '@dsh-forge', 'forge', 'node_modules')
@@ -106,12 +127,16 @@ function makeNestedInstalled(opts: InstallOpts = {}): { nodeModules: string; sou
 describe('generationDriftViolations（M-3 代际漂移探针）', () => {
   it('正向：manifest == 仓内源 + 服务面含现行代际标记 → 五件零违例', () => {
     const { nodeModules, sourceRoot } = makeInstalled()
-    expect(generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })).toEqual([])
+    expect(
+      generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot }),
+    ).toEqual([])
   })
 
   it('反向①：安装 manifest 陈旧（≠ 仓内源）→ manifest 违例（stale generation 判红）', () => {
     const { nodeModules, sourceRoot } = makeInstalled({ version: '0.0.1' })
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations.length).toBe(BARE_BUNDLES.length)
     for (const v of violations) {
       expect(v.kind).toBe('manifest')
@@ -120,8 +145,12 @@ describe('generationDriftViolations（M-3 代际漂移探针）', () => {
   })
 
   it('反向②（1.8 事故反例路径）：manifest 新而服务面为陈旧世代快照（缺现行标记）→ service-face 违例', () => {
-    const { nodeModules, sourceRoot } = makeInstalled({ face: '/* @dsh-forge-generation:@dsh-forge/project@0.0.1 */\nstale bundle\n' })
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const { nodeModules, sourceRoot } = makeInstalled({
+      face: '/* @dsh-forge-generation:@dsh-forge/project@0.0.1 */\nstale bundle\n',
+    })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations.length).toBe(BARE_BUNDLES.length)
     for (const v of violations) {
       expect(v.kind).toBe('service-face')
@@ -131,14 +160,20 @@ describe('generationDriftViolations（M-3 代际漂移探针）', () => {
 
   it('反向③：服务面 bundle 文件缺席 → service-face 违例（fail-loud，不静默放行）', () => {
     const { nodeModules, sourceRoot } = makeInstalled({ faceFile: false })
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations.length).toBe(BARE_BUNDLES.length)
     for (const v of violations) expect(v.kind).toBe('service-face')
   })
 
   it('反向④（a9404b5d 再锚新增）：装载闭包断裂（一件零物化，冷启动解析缺席）→ manifest 违例', () => {
-    const { nodeModules, sourceRoot } = makeInstalled({ absent: '@dsh-forge/knowledge' })
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const { nodeModules, sourceRoot } = makeInstalled({
+      absent: '@dsh-forge/knowledge',
+    })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations.length).toBe(1)
     expect(violations[0]?.pkg).toBe('@dsh-forge/knowledge')
     expect(violations[0]?.kind).toBe('manifest')
@@ -147,13 +182,19 @@ describe('generationDriftViolations（M-3 代际漂移探针）', () => {
 
   it('正向⑤（a9404b5d 再锚判例）：pnpm v11 嵌套物化形态（profile 侧零五件直挂）→ 冷启动解析命中 → 零违例', () => {
     const { nodeModules, sourceRoot } = makeNestedInstalled()
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations, JSON.stringify(violations)).toEqual([])
   })
 
   it('反向⑥（a9404b5d 再锚反例）：嵌套物化副本代际陈旧 → 探针红（不静默放行）', () => {
-    const { nodeModules, sourceRoot } = makeNestedInstalled({ version: '0.0.1' })
-    const violations = generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot })
+    const { nodeModules, sourceRoot } = makeNestedInstalled({
+      version: '0.0.1',
+    })
+    const violations = generationDriftViolations(nodeModules, {
+      sourcePluginsRoot: sourceRoot,
+    })
     expect(violations.length).toBe(BARE_BUNDLES.length)
     for (const v of violations) {
       expect(v.kind).toBe('manifest')
@@ -163,7 +204,11 @@ describe('generationDriftViolations（M-3 代际漂移探针）', () => {
 
   it('逐件覆盖：探针遍历五件裸包全集（不收窄、不遗漏）', () => {
     const { nodeModules, sourceRoot } = makeInstalled({ version: '0.0.1' })
-    const flagged = new Set(generationDriftViolations(nodeModules, { sourcePluginsRoot: sourceRoot }).map((v) => v.pkg))
+    const flagged = new Set(
+      generationDriftViolations(nodeModules, {
+        sourcePluginsRoot: sourceRoot,
+      }).map((v) => v.pkg),
+    )
     expect([...flagged].sort()).toEqual([...BARE_BUNDLES].sort())
   })
 })

@@ -8,7 +8,15 @@
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
 // 令牌 lint（lint-tokens）已随 apps/web 退役（1.8 整件删除），令牌面样例随之移除。
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -145,7 +153,8 @@ function sweep() {
       for (const name of readdirSync(dir)) {
         const p = join(dir, name)
         if (statSync(p).isDirectory()) stack.push(p)
-        else if (name.startsWith('_lintneg_') || name.startsWith('_lintpos_')) rmSync(p, { force: true })
+        else if (name.startsWith('_lintneg_') || name.startsWith('_lintpos_'))
+          rmSync(p, { force: true })
       }
     }
   }
@@ -163,12 +172,16 @@ function runNode(script, args = []) {
 function runOxlint(paths) {
   // 经 oxlint 包 JS bin 直启（免 shell 拼接，Windows 下亦稳）
   const oxlintBin = join(ROOT, 'node_modules/oxlint/bin/oxlint')
-  return spawnSync(process.execPath, [oxlintBin, '-c', 'oxlint.config.ts', ...paths], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-    windowsHide: true,
-  })
+  return spawnSync(
+    process.execPath,
+    [oxlintBin, '-c', 'oxlint.config.ts', ...paths],
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    },
+  )
 }
 
 let verified = 0
@@ -190,7 +203,9 @@ try {
     for (const msg of f.ox) {
       if (res.status === 0 || !out.includes(msg)) {
         failed = true
-        console.error(`[selftest] FAIL ${f.path} 未被 oxlint 拦截（期望「${msg}」，exit=${res.status}）`)
+        console.error(
+          `[selftest] FAIL ${f.path} 未被 oxlint 拦截（期望「${msg}」，exit=${res.status}）`,
+        )
         console.error(out.split('\n').slice(0, 12).join('\n'))
       } else {
         verified++
@@ -212,7 +227,9 @@ try {
           .filter((l) => l.includes(rel2) && l.includes(msg))
         if (res.status === 0 || lineHit.length === 0) {
           failed = true
-          console.error(`[selftest] FAIL ${f.path} 未被 import-lint 拦截（期望「${msg}」，exit=${res.status}）`)
+          console.error(
+            `[selftest] FAIL ${f.path} 未被 import-lint 拦截（期望「${msg}」，exit=${res.status}）`,
+          )
         } else {
           verified++
           console.log(`[selftest] ok ${f.path} → import-lint 拦截「${msg}」`)
@@ -230,13 +247,19 @@ try {
     for (const f of shellFixtures) {
       const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
       for (const msg of f.shell) {
-        const lineHit = shOut.split('\n').filter((l) => l.includes(rel2) && l.includes(msg))
+        const lineHit = shOut
+          .split('\n')
+          .filter((l) => l.includes(rel2) && l.includes(msg))
         if (sh.status === 0 || lineHit.length === 0) {
           failed = true
-          console.error(`[selftest] FAIL ${f.path} 未被 shell-spawn-lint 拦截（期望「${msg}」，exit=${sh.status}）`)
+          console.error(
+            `[selftest] FAIL ${f.path} 未被 shell-spawn-lint 拦截（期望「${msg}」，exit=${sh.status}）`,
+          )
         } else {
           verified++
-          console.log(`[selftest] ok ${f.path} → shell-spawn-lint 拦截「${msg}」`)
+          console.log(
+            `[selftest] ok ${f.path} → shell-spawn-lint 拦截「${msg}」`,
+          )
         }
       }
     }
@@ -244,7 +267,9 @@ try {
       const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
       if (shOut.includes(rel2)) {
         failed = true
-        console.error(`[selftest] FAIL ${rel2} 行尾 shell-spawn-exempt 豁免未生效（被 shell-spawn-lint 误拦）`)
+        console.error(
+          `[selftest] FAIL ${rel2} 行尾 shell-spawn-exempt 豁免未生效（被 shell-spawn-lint 误拦）`,
+        )
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → shell-spawn-exempt 豁免放行`)
@@ -254,7 +279,9 @@ try {
       const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
       if (shOut.includes(rel2)) {
         failed = true
-        console.error(`[selftest] FAIL ${rel2} 带 windowsHide: true 的 child_process 调用被 shell-spawn-lint 误拦`)
+        console.error(
+          `[selftest] FAIL ${rel2} 带 windowsHide: true 的 child_process 调用被 shell-spawn-lint 误拦`,
+        )
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → 子进程启动带 windowsHide 放行`)
@@ -269,13 +296,19 @@ try {
     for (const f of toolSchemaFixtures) {
       const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
       for (const msg of f.toolSchema) {
-        const lineHit = schOut.split('\n').filter((l) => l.includes(rel2) && l.includes(msg))
+        const lineHit = schOut
+          .split('\n')
+          .filter((l) => l.includes(rel2) && l.includes(msg))
         if (sch.status === 0 || lineHit.length === 0) {
           failed = true
-          console.error(`[selftest] FAIL ${f.path} 未被 tool-schema-lint 拦截（期望「${msg}」，exit=${sch.status}）`)
+          console.error(
+            `[selftest] FAIL ${f.path} 未被 tool-schema-lint 拦截（期望「${msg}」，exit=${sch.status}）`,
+          )
         } else {
           verified++
-          console.log(`[selftest] ok ${f.path} → tool-schema-lint 拦截「${msg}」`)
+          console.log(
+            `[selftest] ok ${f.path} → tool-schema-lint 拦截「${msg}」`,
+          )
         }
       }
     }
@@ -283,7 +316,9 @@ try {
       const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
       if (schOut.includes(rel2)) {
         failed = true
-        console.error(`[selftest] FAIL ${rel2} 顶层 additionalProperties: false 被 tool-schema-lint 误拦`)
+        console.error(
+          `[selftest] FAIL ${rel2} 顶层 additionalProperties: false 被 tool-schema-lint 误拦`,
+        )
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → 顶层豁免放行`)
@@ -291,15 +326,21 @@ try {
     }
   }
   // —— 基线路径面（bug fcc6e0ed）：缺席容忍只留给缺省路径；显式传不存在的路径须报错非零退出 ——
-  const missBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_missing_baseline.json'])
+  const missBase = runNode('lints/lint-tool-schema.mjs', [
+    'lints/_lintneg_missing_baseline.json',
+  ])
   const missOut = `${missBase.stdout ?? ''}${missBase.stderr ?? ''}`
   if (missBase.status === 0 || !missOut.includes('基线路径不存在')) {
     failed = true
-    console.error(`[selftest] FAIL 显式传入不存在的基线路径未被 tool-schema-lint 报错拦截（期望「基线路径不存在」，exit=${missBase.status}）`)
+    console.error(
+      `[selftest] FAIL 显式传入不存在的基线路径未被 tool-schema-lint 报错拦截（期望「基线路径不存在」，exit=${missBase.status}）`,
+    )
     console.error(missOut.split('\n').slice(0, 12).join('\n'))
   } else {
     verified++
-    console.log('[selftest] ok 显式传入不存在的基线路径 → tool-schema-lint 报错非零退出')
+    console.log(
+      '[selftest] ok 显式传入不存在的基线路径 → tool-schema-lint 报错非零退出',
+    )
   }
   // 缺省路径缺席 → 容忍（缩空即删终态）：临时挪走真实基线，lint 不得报「基线路径不存在」而须正常跑完
   const baselineAbs = join(ROOT, 'lints', 'lint-tool-schema.baseline.json')
@@ -310,11 +351,15 @@ try {
     const defOut = `${defBase.stdout ?? ''}${defBase.stderr ?? ''}`
     if (defOut.includes('基线路径不存在') || !defOut.includes('个 host 文件')) {
       failed = true
-      console.error(`[selftest] FAIL 缺省基线路径缺席未获容忍（exit=${defBase.status}）`)
+      console.error(
+        `[selftest] FAIL 缺省基线路径缺席未获容忍（exit=${defBase.status}）`,
+      )
       console.error(defOut.split('\n').slice(0, 12).join('\n'))
     } else {
       verified++
-      console.log('[selftest] ok 缺省基线路径缺席 → tool-schema-lint 容忍并正常运行')
+      console.log(
+        '[selftest] ok 缺省基线路径缺席 → tool-schema-lint 容忍并正常运行',
+      )
     }
   } finally {
     renameSync(stashAbs, baselineAbs)
@@ -322,31 +367,61 @@ try {
   // —— 计数级基线面（bug d295721c）：基线为「文件 → 违规条数」，基线内文件新增违规须逐条报出 ——
   // 负样例：基线内文件记录条数低于实际（少记 1 处）→ 多出的违规须报出并指明该条，非零退出
   const negBaseAbs = join(ROOT, 'lints', '_lintneg_count_baseline.json')
-  writeFileSync(negBaseAbs, JSON.stringify({ comment: 'selftest', files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 0 } }), 'utf8')
+  writeFileSync(
+    negBaseAbs,
+    JSON.stringify({
+      comment: 'selftest',
+      files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 0 },
+    }),
+    'utf8',
+  )
   try {
-    const negBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_count_baseline.json'])
+    const negBase = runNode('lints/lint-tool-schema.mjs', [
+      'lints/_lintneg_count_baseline.json',
+    ])
     const negOut = `${negBase.stdout ?? ''}${negBase.stderr ?? ''}`
-    const negHit = negOut.split('\n').filter((l) => l.includes('_lintneg_tool_schema_r1.ts') && l.includes('rule1:'))
+    const negHit = negOut
+      .split('\n')
+      .filter(
+        (l) => l.includes('_lintneg_tool_schema_r1.ts') && l.includes('rule1:'),
+      )
     if (negBase.status === 0 || negHit.length === 0) {
       failed = true
-      console.error(`[selftest] FAIL 基线内文件新增违规未被计数级基线拦截（期望报出该条，exit=${negBase.status}）`)
+      console.error(
+        `[selftest] FAIL 基线内文件新增违规未被计数级基线拦截（期望报出该条，exit=${negBase.status}）`,
+      )
       console.error(negOut.split('\n').slice(0, 12).join('\n'))
     } else {
       verified++
-      console.log('[selftest] ok 基线内文件新增违规 → 计数级基线报出该条并非零退出')
+      console.log(
+        '[selftest] ok 基线内文件新增违规 → 计数级基线报出该条并非零退出',
+      )
     }
     // 下调面：基线记录条数高于实际 → 提示下调该条（只减不增），非零退出
     const downBase = (() => {
-      writeFileSync(negBaseAbs, JSON.stringify({ comment: 'selftest', files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 2 } }), 'utf8')
-      return runNode('lints/lint-tool-schema.mjs', ['lints/_lintneg_count_baseline.json'])
+      writeFileSync(
+        negBaseAbs,
+        JSON.stringify({
+          comment: 'selftest',
+          files: { 'plugins/forge/host/_lintneg_tool_schema_r1.ts': 2 },
+        }),
+        'utf8',
+      )
+      return runNode('lints/lint-tool-schema.mjs', [
+        'lints/_lintneg_count_baseline.json',
+      ])
     })()
     const downOut = `${downBase.stdout ?? ''}${downBase.stderr ?? ''}`
     if (downBase.status === 0 || !downOut.includes('下调该条')) {
       failed = true
-      console.error(`[selftest] FAIL 基线记录条数高于实际未提示下调（期望「下调该条」，exit=${downBase.status}）`)
+      console.error(
+        `[selftest] FAIL 基线记录条数高于实际未提示下调（期望「下调该条」，exit=${downBase.status}）`,
+      )
     } else {
       verified++
-      console.log('[selftest] ok 基线记录条数高于实际 → 提示下调该条（只减不增）')
+      console.log(
+        '[selftest] ok 基线记录条数高于实际 → 提示下调该条（只减不增）',
+      )
     }
     // 正样例：基线内文件违规条数等于记录值 → 放行（干净文件记 0，整体零违规退出）
     // 正样例：基线内文件违规条数等于记录值 → 放行。基线从负样例轮的输出动态构建
@@ -357,13 +432,21 @@ try {
       if (m) posCounts[m[1]] = (posCounts[m[1]] ?? 0) + 1
     }
     const posBaseAbs = join(ROOT, 'lints', '_lintpos_count_baseline.json')
-    writeFileSync(posBaseAbs, JSON.stringify({ comment: 'selftest', files: posCounts }), 'utf8')
+    writeFileSync(
+      posBaseAbs,
+      JSON.stringify({ comment: 'selftest', files: posCounts }),
+      'utf8',
+    )
     try {
-      const posBase = runNode('lints/lint-tool-schema.mjs', ['lints/_lintpos_count_baseline.json'])
+      const posBase = runNode('lints/lint-tool-schema.mjs', [
+        'lints/_lintpos_count_baseline.json',
+      ])
       const posOut = `${posBase.stdout ?? ''}${posBase.stderr ?? ''}`
       if (posBase.status !== 0 || posOut.includes('基线缩空')) {
         failed = true
-        console.error(`[selftest] FAIL 基线内文件违规条数等于记录值未获放行（exit=${posBase.status}）`)
+        console.error(
+          `[selftest] FAIL 基线内文件违规条数等于记录值未获放行（exit=${posBase.status}）`,
+        )
         console.error(posOut.split('\n').slice(0, 12).join('\n'))
       } else {
         verified++
@@ -383,4 +466,6 @@ if (failed) {
   console.error('[selftest] 负样例自证失败——G0 规则面存在漏洞')
   process.exit(1)
 }
-console.log(`[selftest] 负样例自证通过：${verified} 条规则拦截全部命中，样例已清理`)
+console.log(
+  `[selftest] 负样例自证通过：${verified} 条规则拦截全部命中，样例已清理`,
+)

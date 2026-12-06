@@ -12,9 +12,20 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import mdMermaidPlugin, { MD_MERMAID_PLUGIN_NAME } from '../../host/index.js'
-import { MERMAID_TOOL_NAME, createValidateMermaidTool, isValidateMermaidError } from '../../host/tools/validate-mermaid.js'
-import { CONVERT_TOOL_NAME, createConvertDocumentTool, isConvertDocumentError } from '../../host/tools/convert-document.js'
-import { GET_MD_OUTLINE, createGetOutlineTool } from '../../host/tools/get-outline.js'
+import {
+  MERMAID_TOOL_NAME,
+  createValidateMermaidTool,
+  isValidateMermaidError,
+} from '../../host/tools/validate-mermaid.js'
+import {
+  CONVERT_TOOL_NAME,
+  createConvertDocumentTool,
+  isConvertDocumentError,
+} from '../../host/tools/convert-document.js'
+import {
+  GET_MD_OUTLINE,
+  createGetOutlineTool,
+} from '../../host/tools/get-outline.js'
 import { withUnknownKeyDrop } from '../../host/tools/register.js'
 import type { MermaidToolDefinition } from '../../host/faces.js'
 
@@ -42,12 +53,17 @@ class TempRuntime {
 }
 
 describe('AC2 faces 结构化窄类型（零 dsh 运行时依赖）', () => {
-  it('inject 声明 = [\'tools\']——唯一消费面为 dsh tool 注册面', () => {
+  it("inject 声明 = ['tools']——唯一消费面为 dsh tool 注册面", () => {
     expect([...mdMermaidPlugin.inject]).toEqual(['tools'])
   })
 
   it('package.json 运行期依赖零 @deepseek-ai 行（dsh-tools 仅为 devDependency，运行期官方单例外置）', () => {
-    const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')) as {
+    const pkg = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL('../../package.json', import.meta.url)),
+        'utf8',
+      ),
+    ) as {
       dependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
     }
@@ -63,7 +79,11 @@ describe('AC1/AC3 注册面 pin：恰三 tool（validate_mermaid + convert_docum
   it('apply 内恰三注册且名 = 字面量单源（validate_mermaid + convert_document + get_outline 各一）', () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
-    expect(rt.registeredTools.map((t) => t.name)).toEqual([MERMAID_TOOL_NAME, CONVERT_TOOL_NAME, GET_MD_OUTLINE])
+    expect(rt.registeredTools.map((t) => t.name)).toEqual([
+      MERMAID_TOOL_NAME,
+      CONVERT_TOOL_NAME,
+      GET_MD_OUTLINE,
+    ])
     expect(MERMAID_TOOL_NAME).toBe('validate_mermaid')
     expect(CONVERT_TOOL_NAME).toBe('convert_document')
     expect(GET_MD_OUTLINE).toBe('get_outline')
@@ -77,8 +97,15 @@ describe('AC1/AC3 注册面 pin：恰三 tool（validate_mermaid + convert_docum
     const tool = rt.registeredTools.find((t) => t.name === MERMAID_TOOL_NAME)
     expect(tool?.description.length).toBeGreaterThan(20)
     expect(tool?.parameters.type).toBe('object')
-    expect(Object.keys(tool?.parameters.properties ?? {}).sort()).toEqual(['docRel', 'format', 'source'])
-    expect(Object.keys(tool?.output.schema ?? {}), 'validate_mermaid output schema').toEqual(['oneOf'])
+    expect(Object.keys(tool?.parameters.properties ?? {}).sort()).toEqual([
+      'docRel',
+      'format',
+      'source',
+    ])
+    expect(
+      Object.keys(tool?.output.schema ?? {}),
+      'validate_mermaid output schema',
+    ).toEqual(['oneOf'])
     expect(typeof tool?.output.render).toBe('function')
     expect(typeof tool?.execute).toBe('function')
     dispose()
@@ -89,20 +116,24 @@ describe('AC1/AC3 注册面 pin：恰三 tool（validate_mermaid + convert_docum
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools.find((t) => t.name === CONVERT_TOOL_NAME)
     expect(tool?.parameters.required).toEqual(['docRel'])
-    expect(Object.keys(tool?.parameters.properties ?? {}).sort()).toEqual(['docRel', 'format', 'images', 'outRel'])
-    expect(Object.keys(tool?.output.schema ?? {}), 'convert_document output schema').toEqual([
-      'type',
-      'additionalProperties',
-      'properties',
-      'required',
+    expect(Object.keys(tool?.parameters.properties ?? {}).sort()).toEqual([
+      'docRel',
+      'format',
+      'images',
+      'outRel',
     ])
+    expect(
+      Object.keys(tool?.output.schema ?? {}),
+      'convert_document output schema',
+    ).toEqual(['type', 'additionalProperties', 'properties', 'required'])
     dispose()
   })
 
   it('tool 名形 pin（OpenAI 兼容端点强校验名形）', () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
-    for (const tool of rt.registeredTools) expect(tool.name).toMatch(/^[a-zA-Z0-9_-]+$/)
+    for (const tool of rt.registeredTools)
+      expect(tool.name).toMatch(/^[a-zA-Z0-9_-]+$/)
     dispose()
   })
 
@@ -120,8 +151,11 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
-    await expect(tool?.execute({ source: 'flowchart TD\n A-->B', docRel: 'a.md' })).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
+    await expect(
+      tool?.execute({ source: 'flowchart TD\n A-->B', docRel: 'a.md' }),
+    ).rejects.toSatisfy(
+      (e: unknown) =>
+        isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
     )
     dispose()
   })
@@ -131,7 +165,8 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
     await expect(tool?.execute({})).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
+      (e: unknown) =>
+        isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
     )
     dispose()
   })
@@ -140,8 +175,12 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
-    await expect(tool?.execute('not-an-object')).rejects.toBeInstanceOf(ToolArgsError)
-    await expect(tool?.execute({ source: 42 })).rejects.toBeInstanceOf(ToolArgsError)
+    await expect(tool?.execute('not-an-object')).rejects.toBeInstanceOf(
+      ToolArgsError,
+    )
+    await expect(tool?.execute({ source: 42 })).rejects.toBeInstanceOf(
+      ToolArgsError,
+    )
     dispose()
   })
 
@@ -149,8 +188,11 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
-    await expect(tool?.execute({ source: 'flowchart TD\n A-->B', format: 'plantuml' })).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
+    await expect(
+      tool?.execute({ source: 'flowchart TD\n A-->B', format: 'plantuml' }),
+    ).rejects.toSatisfy(
+      (e: unknown) =>
+        isValidateMermaidError(e) && e.code === 'ERR_INVALID_ARGS',
     )
     dispose()
   })
@@ -159,7 +201,9 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
-    const verdict = (await tool?.execute({ source: 'flowchart TD\n  A --> B' })) as { ok: boolean; format: string }
+    const verdict = (await tool?.execute({
+      source: 'flowchart TD\n  A --> B',
+    })) as { ok: boolean; format: string }
     expect(verdict).toMatchObject({ ok: true, format: 'mermaid' })
     dispose()
   })
@@ -175,7 +219,9 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
       },
     })
     const tool = rt.registeredTools[0]
-    const verdict = (await tool?.execute({ docRel: 'docs/a.md' }, EXEC_WS)) as { fences: { line: number; ok: boolean }[] }
+    const verdict = (await tool?.execute({ docRel: 'docs/a.md' }, EXEC_WS)) as {
+      fences: { line: number; ok: boolean }[]
+    }
     expect(readPath).toBe(resolve('Z:\\ws', 'docs/a.md'))
     expect(verdict.fences).toEqual([{ line: 3, format: 'mermaid', ok: true }])
     dispose()
@@ -187,12 +233,17 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const tool = rt.registeredTools[0]
     // 真实 node:fs：文件确实不存在（ENOENT）——文案不得断言「不存在」（权限拒绝同冒 ENOENT，macOS 700 目录现场）
     await expect(
-      tool?.execute({ docRel: '.forge/docs/probes/__nonexistent-dir__/probe.md' }, EXEC_WS),
+      tool?.execute(
+        { docRel: '.forge/docs/probes/__nonexistent-dir__/probe.md' },
+        EXEC_WS,
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         isValidateMermaidError(e) &&
         e.code === 'ERR_IO' &&
-        /cannot read document: \.forge\/docs\/probes\/__nonexistent-dir__\/probe\.md/.test(e.message) &&
+        /cannot read document: \.forge\/docs\/probes\/__nonexistent-dir__\/probe\.md/.test(
+          e.message,
+        ) &&
         /errno ENOENT/.test(e.message),
     )
     dispose()
@@ -202,15 +253,24 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx(), {
       readDocFile: () => {
-        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }) as NodeJS.ErrnoException
+        throw Object.assign(new Error('EACCES: permission denied'), {
+          code: 'EACCES',
+        }) as NodeJS.ErrnoException
       },
     })
     const tool = rt.registeredTools[0]
-    await expect(tool?.execute({ docRel: '.forge/docs/probes/param-edit-direct-command/probe.md' }, EXEC_WS)).rejects.toSatisfy(
+    await expect(
+      tool?.execute(
+        { docRel: '.forge/docs/probes/param-edit-direct-command/probe.md' },
+        EXEC_WS,
+      ),
+    ).rejects.toSatisfy(
       (e: unknown) =>
         isValidateMermaidError(e) &&
         e.code === 'ERR_IO' &&
-        /cannot read document: \.forge\/docs\/probes\/param-edit-direct-command\/probe\.md/.test(e.message) &&
+        /cannot read document: \.forge\/docs\/probes\/param-edit-direct-command\/probe\.md/.test(
+          e.message,
+        ) &&
         /errno EACCES/.test(e.message),
     )
     dispose()
@@ -226,7 +286,12 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
       },
     })
     const tool = rt.registeredTools[0]
-    for (const bad of ['../escape.md', 'C:\\abs.md', '\\\\server\\share\\x.md', '/etc/passwd']) {
+    for (const bad of [
+      '../escape.md',
+      'C:\\abs.md',
+      '\\\\server\\share\\x.md',
+      '/etc/passwd',
+    ]) {
       await expect(tool?.execute({ docRel: bad }, EXEC_WS)).rejects.toSatisfy(
         (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_IO',
       )
@@ -241,7 +306,10 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
     await expect(tool?.execute({ docRel: 'a.md' })).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_IO' && /no session workspace/.test(e.message),
+      (e: unknown) =>
+        isValidateMermaidError(e) &&
+        e.code === 'ERR_IO' &&
+        /no session workspace/.test(e.message),
     )
     dispose()
   })
@@ -255,7 +323,10 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     })
     const tool = rt.registeredTools[0]
     await expect(tool?.execute({ docRel: 'x.md' }, EXEC_WS)).rejects.toSatisfy(
-      (e: unknown) => isValidateMermaidError(e) && e.code === 'ERR_MERMAID_ENGINE' && /disk exploded/.test(e.message),
+      (e: unknown) =>
+        isValidateMermaidError(e) &&
+        e.code === 'ERR_MERMAID_ENGINE' &&
+        /disk exploded/.test(e.message),
     )
     dispose()
   })
@@ -274,9 +345,24 @@ describe('AC5 未知键丢弃包装（注册链最外层——三员行为一致
 
   /** 素材表：三员的（工厂, 最小合法入参, exec）——键集断言与不拒绝断言共用 */
   const FIXTURES = [
-    { name: MERMAID_TOOL_NAME, factory: () => createValidateMermaidTool(), args: { source: 'flowchart TD\n  A --> B', bogus: 'x' }, exec: undefined },
-    { name: CONVERT_TOOL_NAME, factory: () => createConvertDocumentTool({ fs: fakeFs }), args: { docRel: 'a.docx', bogus: 'x' }, exec: EXEC_WS },
-    { name: GET_MD_OUTLINE, factory: () => createGetOutlineTool({ fs: fakeFs }), args: { docRel: 'a.md', bogus: 'x' }, exec: EXEC_WS },
+    {
+      name: MERMAID_TOOL_NAME,
+      factory: () => createValidateMermaidTool(),
+      args: { source: 'flowchart TD\n  A --> B', bogus: 'x' },
+      exec: undefined,
+    },
+    {
+      name: CONVERT_TOOL_NAME,
+      factory: () => createConvertDocumentTool({ fs: fakeFs }),
+      args: { docRel: 'a.docx', bogus: 'x' },
+      exec: EXEC_WS,
+    },
+    {
+      name: GET_MD_OUTLINE,
+      factory: () => createGetOutlineTool({ fs: fakeFs }),
+      args: { docRel: 'a.md', bogus: 'x' },
+      exec: EXEC_WS,
+    },
   ] as const
 
   it('执行体收到的键集只含 parameters 已声明的键（未知键在丢弃层剔除，factory+withUnknownKeyDrop 与 index.ts 注册同缝）', async () => {
@@ -292,7 +378,9 @@ describe('AC5 未知键丢弃包装（注册链最外层——三员行为一致
         },
       })
       await wrapped.execute({ ...args }, exec as never)
-      expect(Object.keys(seen ?? {}), `${name} 执行体键集`).toEqual(Object.keys(args).filter((k) => k !== 'bogus'))
+      expect(Object.keys(seen ?? {}), `${name} 执行体键集`).toEqual(
+        Object.keys(args).filter((k) => k !== 'bogus'),
+      )
     }
   })
 
@@ -301,19 +389,27 @@ describe('AC5 未知键丢弃包装（注册链最外层——三员行为一致
     const dispose = mdMermaidPlugin(rt.ctx(), { fs: fakeFs })
     const byName = new Map(rt.registeredTools.map((t) => [t.name, t]))
 
-    const verdict = (await byName.get(MERMAID_TOOL_NAME)?.execute(
-      { source: 'flowchart TD\n  A --> B', bogus: 'x' },
-    )) as { ok: boolean }
+    const verdict = (await byName
+      .get(MERMAID_TOOL_NAME)
+      ?.execute({ source: 'flowchart TD\n  A --> B', bogus: 'x' })) as {
+      ok: boolean
+    }
     expect(verdict.ok).toBe(true)
 
-    const outline = (await byName.get(GET_MD_OUTLINE)?.execute({ docRel: 'a.md', bogus: 'x' }, EXEC_WS)) as { nodes: unknown[] }
+    const outline = (await byName
+      .get(GET_MD_OUTLINE)
+      ?.execute({ docRel: 'a.md', bogus: 'x' }, EXEC_WS)) as {
+      nodes: unknown[]
+    }
     expect(Array.isArray(outline.nodes)).toBe(true)
 
     // convert_document：fake docx 字节进不了引擎——但拒绝必为引擎/IO 域 typed error，
     // 不得是官方前置校验 ToolArgsError（未知键若被拒即在丢弃层之前爆 ToolArgsError）
-    await expect(byName.get(CONVERT_TOOL_NAME)?.execute({ docRel: 'a.docx', bogus: 'x' }, EXEC_WS)).rejects.toSatisfy(
-      (e: unknown) => isConvertDocumentError(e),
-    )
+    await expect(
+      byName
+        .get(CONVERT_TOOL_NAME)
+        ?.execute({ docRel: 'a.docx', bogus: 'x' }, EXEC_WS),
+    ).rejects.toSatisfy((e: unknown) => isConvertDocumentError(e))
     dispose()
   })
 })

@@ -3,9 +3,23 @@
 // onFilter（输入过滤回调）/placeholder/disabled；键盘语义：↑↓ 选择、Enter 确认回填、
 // Esc 关闭；失焦与点击外部关闭（失焦守卫放行浮层行取焦，外部关闭由 Menu onClose 承接）。
 // 交互语义权威源 = combobox-model.ts 纯函数面；零业务语义（options/value/filter 受控）。
-import { useMemo, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { Input, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
-import { commitOption, comboboxKey, defaultFilterOptions, isMenuFocusTarget, moveActive, type ComboboxOption } from './combobox-model.js'
+import {
+  commitOption,
+  comboboxKey,
+  defaultFilterOptions,
+  isMenuFocusTarget,
+  moveActive,
+  type ComboboxOption,
+} from './combobox-model.js'
 
 export type { ComboboxOption } from './combobox-model.js'
 
@@ -73,7 +87,13 @@ export function EditableCombobox({
     } else {
       const delta = action === 'down' ? 1 : -1
       setOpen(true)
-      setActiveIndex((index) => moveActive(Math.min(index, Math.max(filtered.length - 1, 0)), delta, filtered.length))
+      setActiveIndex((index) =>
+        moveActive(
+          Math.min(index, Math.max(filtered.length - 1, 0)),
+          delta,
+          filtered.length,
+        ),
+      )
     }
   }
   return (

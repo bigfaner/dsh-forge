@@ -7,7 +7,12 @@
 // 序号守卫 + 缓存先行（搜索键入不清场——IME 安全配套）；feature/项目切换 = 清场骨架。
 // 事件刷新 = subscribeTasksChanged（drawer 同口径——projectId 匹配才重取）。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ContainerRef, TaskCard, TaskGraph, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  ContainerRef,
+  TaskCard,
+  TaskGraph,
+  TaskStats,
+} from '@dsh-forge/lib-api/dto/forge'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import {
   subscribeTasksChanged,
@@ -34,7 +39,12 @@ export interface TaskContainersState {
 
 /** 拉取结果（ok/error 归一——永不 reject） */
 export type TasksTabFetch =
-  | { readonly ok: true; readonly cards: TaskCard[]; readonly stats: TaskStats; readonly graph?: TaskGraph }
+  | {
+      readonly ok: true
+      readonly cards: TaskCard[]
+      readonly stats: TaskStats
+      readonly graph?: TaskGraph
+    }
   | { readonly ok: false; readonly error: TasksTabError }
 
 /** 装载查询输入（view 决定是否增拉 graph——DAG 视图专属） */
@@ -73,7 +83,10 @@ function mapTasksTabError(error: unknown): TasksTabError {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
-  return { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    uiState: 'error-bar',
+  }
 }
 
 /**
@@ -81,31 +94,44 @@ function mapTasksTabError(error: unknown): TasksTabError {
  * chips 计数单源）∥（DAG 视图）tasks.graph（容器全子图拓扑）。source 容器参数路由
  * （AC5）——feature/proposal 双轨同参（Interface 1 容器化改写）。
  */
-export async function fetchTasksTabData(client: ForgeRpcClient, input: TasksTabFetchInput): Promise<TasksTabFetch> {
+export async function fetchTasksTabData(
+  client: ForgeRpcClient,
+  input: TasksTabFetchInput,
+): Promise<TasksTabFetch> {
   const search = searchQueryOf(input.search)
   const source = input.source
   const scope = source === undefined ? {} : { source }
   const listQuery = {
     projectId: input.projectId,
     ...scope,
-    ...(input.statusFilter.length > 0 ? { statusFilter: [...input.statusFilter] } : {}),
+    ...(input.statusFilter.length > 0
+      ? { statusFilter: [...input.statusFilter] }
+      : {}),
     ...(search !== undefined ? { search } : {}),
     sort: input.sort,
   }
   const statsQuery = { projectId: input.projectId, ...scope }
   try {
     if (input.view === 'dag') {
-      const graphSources = source === undefined ? (input.containerRefs ?? []) : [source]
+      const graphSources =
+        source === undefined ? (input.containerRefs ?? []) : [source]
       const [cards, stats, ...graphs] = await Promise.all([
         client.tasks.list(listQuery),
         client.tasks.stats(statsQuery),
-        ...graphSources.map((ref) => client.tasks.graph({ projectId: input.projectId, source: ref })),
+        ...graphSources.map((ref) =>
+          client.tasks.graph({ projectId: input.projectId, source: ref }),
+        ),
       ])
       const graph =
-        graphs.length === 0 ? { tasks: [...cards], edges: [] } : mergeTaskGraphs(graphs)
+        graphs.length === 0
+          ? { tasks: [...cards], edges: [] }
+          : mergeTaskGraphs(graphs)
       return { ok: true, cards, stats, graph }
     }
-    const [cards, stats] = await Promise.all([client.tasks.list(listQuery), client.tasks.stats(statsQuery)])
+    const [cards, stats] = await Promise.all([
+      client.tasks.list(listQuery),
+      client.tasks.stats(statsQuery),
+    ])
     return { ok: true, cards, stats }
   } catch (error) {
     return { ok: false, error: mapTasksTabError(error) }
@@ -125,7 +151,14 @@ export interface TasksTabLoadState {
 
 /** 初始态（首装前：骨架相位） */
 export function initialTasksTabLoadState(): TasksTabLoadState {
-  return { phase: 'loading', cards: undefined, graph: undefined, stats: undefined, busy: true, error: undefined }
+  return {
+    phase: 'loading',
+    cards: undefined,
+    graph: undefined,
+    stats: undefined,
+    busy: true,
+    error: undefined,
+  }
 }
 
 /** 装载键（作用域[容器/全部]/视图/过滤/搜索/排序/nonce 全入键——statusFilter 序列化稳化数组恒等） */
@@ -142,19 +175,37 @@ export function tasksTabLoadKey(input: {
 }
 
 /** 在途态（纯函数）：清场（feature/项目切换）= 归零骨架；否则旧内容 + busy */
-export function pendingTasksTab(prev: TasksTabLoadState, mustClear: boolean): TasksTabLoadState {
+export function pendingTasksTab(
+  prev: TasksTabLoadState,
+  mustClear: boolean,
+): TasksTabLoadState {
   return mustClear ? { ...initialTasksTabLoadState() } : { ...prev, busy: true }
 }
 
 /** 落点（纯函数）：error 保留旧内容（重取失败不掏空——错误条 + 旧行保持）；无旧内容 = 错误相位 */
-export function applyTasksTabFetch(prev: TasksTabLoadState, out: TasksTabFetch): TasksTabLoadState {
+export function applyTasksTabFetch(
+  prev: TasksTabLoadState,
+  out: TasksTabFetch,
+): TasksTabLoadState {
   if (!out.ok) {
     if (prev.cards !== undefined) {
       return { ...prev, busy: false, error: out.error }
     }
-    return { ...initialTasksTabLoadState(), phase: 'error', busy: false, error: out.error }
+    return {
+      ...initialTasksTabLoadState(),
+      phase: 'error',
+      busy: false,
+      error: out.error,
+    }
   }
-  return { phase: 'ready', cards: out.cards, graph: out.graph, stats: out.stats, busy: false, error: undefined }
+  return {
+    phase: 'ready',
+    cards: out.cards,
+    graph: out.graph,
+    stats: out.stats,
+    busy: false,
+    error: undefined,
+  }
 }
 
 /**
@@ -181,18 +232,30 @@ export function useTasksTabLoad(
   makeClient: RpcClientFactory = overviewRpcClientFactory,
   scopeEnabled = true,
 ): readonly [TasksTabLoadState, { readonly retry: () => void }] {
-  const [state, setState] = useState<TasksTabLoadState>(initialTasksTabLoadState)
+  const [state, setState] = useState<TasksTabLoadState>(
+    initialTasksTabLoadState,
+  )
   const [nonce, setNonce] = useState(0)
   const seqRef = useRef(0)
   const lastKeyRef = useRef('')
   const scopeKey = source === undefined ? 'all' : containerKeyOf(source)
   const graphRefs = source === undefined ? (containerRefs ?? []) : []
-  const graphRefsKey = graphRefs.map((ref) => `${ref.kind}:${ref.slug}`).join(',')
+  const graphRefsKey = graphRefs
+    .map((ref) => `${ref.kind}:${ref.slug}`)
+    .join(',')
   const lastScopeRef = useRef(`${projectId}#${scopeKey}`)
 
   useEffect(() => {
     if (!scopeEnabled) return
-    const key = tasksTabLoadKey({ projectId, source, view, statusFilter, search, sort, nonce })
+    const key = tasksTabLoadKey({
+      projectId,
+      source,
+      view,
+      statusFilter,
+      search,
+      sort,
+      nonce,
+    })
     const scope = `${projectId}#${scopeKey}`
     const mustClear = lastScopeRef.current !== scope
     const isFetch = lastKeyRef.current !== key
@@ -201,11 +264,31 @@ export function useTasksTabLoad(
     if (!isFetch) return
     const seq = ++seqRef.current
     setState((prev) => pendingTasksTab(prev, mustClear))
-    void fetchTasksTabData(makeClient(), { projectId, source, statusFilter, search, sort, view, containerRefs: graphRefs }).then((out) => {
+    void fetchTasksTabData(makeClient(), {
+      projectId,
+      source,
+      statusFilter,
+      search,
+      sort,
+      view,
+      containerRefs: graphRefs,
+    }).then((out) => {
       if (seq !== seqRef.current) return
       setState((prev) => applyTasksTabFetch(prev, out))
     })
-  }, [projectId, source, view, statusFilter, search, sort, nonce, makeClient, scopeEnabled, scopeKey, graphRefsKey])
+  }, [
+    projectId,
+    source,
+    view,
+    statusFilter,
+    search,
+    sort,
+    nonce,
+    makeClient,
+    scopeEnabled,
+    scopeKey,
+    graphRefsKey,
+  ])
 
   // 写推送事件（forge:events/tasks-changed）→ 同项目静默重取（50ms 合并归订阅层）
   useEffect(() => {
@@ -233,7 +316,10 @@ export function useTaskContainerCards(
   projectId: string,
   makeClient: RpcClientFactory = overviewRpcClientFactory,
 ): readonly [TaskContainersState, { readonly retry: () => void }] {
-  const [state, setState] = useState<TaskContainersState>({ cards: undefined, error: undefined })
+  const [state, setState] = useState<TaskContainersState>({
+    cards: undefined,
+    error: undefined,
+  })
   const [nonce, setNonce] = useState(0)
   const seqRef = useRef(0)
   useEffect(() => {

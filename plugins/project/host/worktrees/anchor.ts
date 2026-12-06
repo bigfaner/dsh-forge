@@ -23,7 +23,11 @@ export interface GitProbe {
 
 /** 归属解析四态 Resolution（attached 才携带注入面，其余恒零注入） */
 export type WorktreeResolution =
-  | { readonly kind: 'attached'; readonly projectKey: string; readonly projectRoot: string }
+  | {
+      readonly kind: 'attached'
+      readonly projectKey: string
+      readonly projectRoot: string
+    }
   | { readonly kind: 'degraded' }
   | { readonly kind: 'unattached' }
   | { readonly kind: 'unreadable' }
@@ -44,7 +48,10 @@ export interface AnchorDeps {
  * 归属解析链（identity-anchor 三探针唯一 git 触点面；非 git = unattached 不误归组）。
  * tasksHome 清单匹配键 = dirNameOf(cwd)（deriveDirName 单源派生，注册闭包同基准）。
  */
-export async function resolveProjectKey(cwd: string, deps: AnchorDeps): Promise<WorktreeResolution> {
+export async function resolveProjectKey(
+  cwd: string,
+  deps: AnchorDeps,
+): Promise<WorktreeResolution> {
   const anchor = await deps.probe.revParse(cwd).catch(() => null)
   if (anchor === null) return { kind: 'unattached' } // 非 git = unattached，不误归组
   let dirs: readonly string[]

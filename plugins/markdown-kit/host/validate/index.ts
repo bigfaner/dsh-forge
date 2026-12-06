@@ -45,7 +45,11 @@ export interface DocVerdict {
 
 const EMPTY_MESSAGE = '空源（零内容/纯空白）'
 
-function verdictToVerdictShape(format: string, r: EngineParseResult, unsupported = false): SourceVerdict {
+function verdictToVerdictShape(
+  format: string,
+  r: EngineParseResult,
+  unsupported = false,
+): SourceVerdict {
   if (r.ok) return { ok: true, format }
   // 可选字段缺席 = 键缺席（lossless JSON——显式 undefined 属性会被 harness 输出边界整值拒绝，
   // bug 62211111：引擎失败报错曾被「value is not lossless JSON」吞掉）。
@@ -67,20 +71,33 @@ export async function validateSource(
   source: string,
   opts: { format?: string } = {},
 ): Promise<SourceVerdict> {
-  if (source.trim() === '') return { ok: false, format: opts.format ?? 'auto', message: EMPTY_MESSAGE }
+  if (source.trim() === '')
+    return { ok: false, format: opts.format ?? 'auto', message: EMPTY_MESSAGE }
 
   let format = opts.format ?? 'auto'
   if (format === 'auto') {
     const detected = detectFormat(source)
     if (detected === null) {
       const { word: head, line } = headWordInfo(source)
-      return { ok: false, format: head, line, unsupported: true, message: `unsupported diagram head: "${head}"` }
+      return {
+        ok: false,
+        format: head,
+        line,
+        unsupported: true,
+        message: `unsupported diagram head: "${head}"`,
+      }
     }
     format = detected
   }
 
   const adapter = ENGINE_REGISTRY[format]
-  if (!adapter) return { ok: false, format, unsupported: true, message: `unsupported format: "${format}"` }
+  if (!adapter)
+    return {
+      ok: false,
+      format,
+      unsupported: true,
+      message: `unsupported format: "${format}"`,
+    }
 
   return verdictToVerdictShape(format, await adapter.parse(source))
 }
@@ -90,25 +107,45 @@ export async function validateSource(
  * {fences: [{line, format, ok, message?}]}；空源/纯空白 fence 快速失败。
  */
 export async function validateDocFences(doc: string): Promise<DocVerdict> {
-  const re = new RegExp(MD_MERMAID_VALIDATE_FENCE_RE.source, MD_MERMAID_VALIDATE_FENCE_RE.flags)
+  const re = new RegExp(
+    MD_MERMAID_VALIDATE_FENCE_RE.source,
+    MD_MERMAID_VALIDATE_FENCE_RE.flags,
+  )
   const fences: FenceVerdict[] = []
   let m: RegExpExecArray | null
   while ((m = re.exec(doc)) !== null) {
     const line = doc.slice(0, m.index).split('\n').length
     const body = m[1] ?? ''
     if (body.trim() === '') {
-      fences.push({ line, format: 'mermaid', ok: false, message: EMPTY_MESSAGE })
+      fences.push({
+        line,
+        format: 'mermaid',
+        ok: false,
+        message: EMPTY_MESSAGE,
+      })
       continue
     }
     const detected = detectFormat(body)
     if (detected === null) {
       const { word: head } = headWordInfo(body)
-      fences.push({ line, format: head, ok: false, unsupported: true, message: `unsupported diagram head: "${head}"` })
+      fences.push({
+        line,
+        format: head,
+        ok: false,
+        unsupported: true,
+        message: `unsupported diagram head: "${head}"`,
+      })
       continue
     }
     const adapter = ENGINE_REGISTRY[detected]
     if (!adapter) {
-      fences.push({ line, format: detected, ok: false, unsupported: true, message: `unsupported format: "${detected}"` })
+      fences.push({
+        line,
+        format: detected,
+        ok: false,
+        unsupported: true,
+        message: `unsupported format: "${detected}"`,
+      })
       continue
     }
     const r = await adapter.parse(body)
@@ -122,7 +159,10 @@ export async function validateDocFences(doc: string): Promise<DocVerdict> {
   // 成对正则零命中会静默返回空集假绿，此处补显式 invalid 裁决）。
   const openRe = /```mermaid(?=\r?\n)/g
   const pairStarts = new Set<number>()
-  const pairRe = new RegExp(MD_MERMAID_VALIDATE_FENCE_RE.source, MD_MERMAID_VALIDATE_FENCE_RE.flags)
+  const pairRe = new RegExp(
+    MD_MERMAID_VALIDATE_FENCE_RE.source,
+    MD_MERMAID_VALIDATE_FENCE_RE.flags,
+  )
   let pm: RegExpExecArray | null
   while ((pm = pairRe.exec(doc)) !== null) pairStarts.add(pm.index)
   let om: RegExpExecArray | null

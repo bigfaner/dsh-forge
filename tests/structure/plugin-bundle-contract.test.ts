@@ -5,7 +5,14 @@
 //   d. self-check CLI 对人造违规 dist exit 非 0 且 stderr 含违规信息。
 // 所有夹具在测试内用 tmp 目录构造，用完清理；不触碰正式装配。
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,13 +22,16 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../../..')
 const CLI = resolve(ROOT, 'scripts/plugin-bundle.mjs')
 
 const pb = (await import(CLI)) as {
-  auditDist(pkgDir: string, options?: {
-    requireDist?: boolean
-    exportsPrefixes?: string[]
-    allowMissing?: string[]
-    allowPrivate?: string[]
-    buildTimeExternals?: { specifiers: string[]; prefixes: string[] } | null
-  }): string[]
+  auditDist(
+    pkgDir: string,
+    options?: {
+      requireDist?: boolean
+      exportsPrefixes?: string[]
+      allowMissing?: string[]
+      allowPrivate?: string[]
+      buildTimeExternals?: { specifiers: string[]; prefixes: string[] } | null
+    },
+  ): string[]
   auditTarballManifest(manifest: Record<string, unknown>): string[]
   auditTarballTree(rootDir: string): string[]
   BUILD_TIME_EXTERNALS: { specifiers: string[]; prefixes: string[] }
@@ -38,18 +48,30 @@ afterEach(() => {
 const FIXTURE_ID = '@dsh-forge/fixture'
 
 /** tmp 插件目录：package.json + scripts/bundle.config.mjs（configSource 省略 = 不写配置）。 */
-function tmpPlugin(name: string, configSource?: string, pkgExtra: Record<string, unknown> = {}): string {
+function tmpPlugin(
+  name: string,
+  configSource?: string,
+  pkgExtra: Record<string, unknown> = {},
+): string {
   const dir = mkdtempSync(join(tmpdir(), `dshf-bundle-contract-${name}-`))
   scratch.push(dir)
   mkdirSync(join(dir, 'scripts'), { recursive: true })
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: FIXTURE_ID, version: '0.0.0', ...pkgExtra }))
-  if (configSource !== undefined) writeFileSync(join(dir, 'scripts', 'bundle.config.mjs'), configSource)
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: FIXTURE_ID, version: '0.0.0', ...pkgExtra }),
+  )
+  if (configSource !== undefined)
+    writeFileSync(join(dir, 'scripts', 'bundle.config.mjs'), configSource)
   return dir
 }
 
 /** node 直呼 CLI（零 cmd 壳，windowsHide）。 */
 function runCli(args: string[]): { status: number | null; stderr: string } {
-  const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
+  const r = spawnSync(process.execPath, [CLI, ...args], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60000,
+  })
   return { status: r.status, stderr: r.stderr ?? '' }
 }
 
@@ -93,9 +115,15 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
   it.each([
     ['entries 非数组', 'client: { entries: 42, external: [] }'],
     ['entries 空数组', 'client: { entries: [], external: [] }'],
-    ['entries 含非 string 元素', `client: { entries: ['src/x.ts', 42], external: [] }`],
+    [
+      'entries 含非 string 元素',
+      `client: { entries: ['src/x.ts', 42], external: [] }`,
+    ],
   ])('%s → exit 非 0 且 stderr 含 configPath 与字段名', (_label, body) => {
-    const dir = tmpPlugin('bad-entries', configOf(`id: '${FIXTURE_ID}', ${body}`))
+    const dir = tmpPlugin(
+      'bad-entries',
+      configOf(`id: '${FIXTURE_ID}', ${body}`),
+    )
     const r = runCli(['clean', dir])
     expect(r.status, `stderr: ${r.stderr}`).not.toBe(0)
     expect(r.stderr).toContain('entries')
@@ -103,7 +131,12 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
   })
 
   it('host.entries 非法同样受控失败', () => {
-    const dir = tmpPlugin('bad-host-entries', configOf(`id: '${FIXTURE_ID}', host: { entries: 'src/index.ts', external: [] }`))
+    const dir = tmpPlugin(
+      'bad-host-entries',
+      configOf(
+        `id: '${FIXTURE_ID}', host: { entries: 'src/index.ts', external: [] }`,
+      ),
+    )
     const r = runCli(['clean', dir])
     expect(r.status, `stderr: ${r.stderr}`).not.toBe(0)
     expect(r.stderr).toContain('host.entries')
@@ -111,7 +144,10 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
   })
 
   it('未知顶层字段 → exit 非 0 且指名字段名', () => {
-    const dir = tmpPlugin('unknown-field', configOf(`id: '${FIXTURE_ID}', bogus: {}`))
+    const dir = tmpPlugin(
+      'unknown-field',
+      configOf(`id: '${FIXTURE_ID}', bogus: {}`),
+    )
     const r = runCli(['clean', dir])
     expect(r.status, `stderr: ${r.stderr}`).not.toBe(0)
     expect(r.stderr).toContain('bogus')
@@ -120,7 +156,9 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
   it('--tarball 缺值 → 受控失败而非 TypeError', () => {
     const dir = tmpPlugin(
       'tarball-no-value',
-      configOf(`id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true }, tarball: true }`),
+      configOf(
+        `id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true }, tarball: true }`,
+      ),
     )
     const r = runCli(['self-check', dir, '--tarball'])
     expect(r.status, `stderr: ${r.stderr}`).not.toBe(0)
@@ -138,7 +176,11 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
 // ── b. auditDist 直接 import 审计（tmp 人造违规 dist）─────────────────────────
 
 /** tmp dist 夹具：写 package.json（含 exports 可选）+ dist 内 .js 文件。 */
-function tmpDist(name: string, files: Record<string, string>, pkg: Record<string, unknown> = {}): string {
+function tmpDist(
+  name: string,
+  files: Record<string, string>,
+  pkg: Record<string, unknown> = {},
+): string {
   const dir = tmpPlugin(name, undefined, pkg)
   for (const [rel, content] of Object.entries(files)) {
     const p = join(dir, rel)
@@ -150,13 +192,19 @@ function tmpDist(name: string, files: Record<string, string>, pkg: Record<string
 
 describe('auditDist 人造违规 dist 逐类命中（直接 import 共享脚本）', () => {
   it('悬空相对引用 → 违规', () => {
-    const dir = tmpDist('dangling', { 'dist/host/x.js': `import './missing'\n` })
+    const dir = tmpDist('dangling', {
+      'dist/host/x.js': `import './missing'\n`,
+    })
     const v = pb.auditDist(dir, { requireDist: true })
-    expect(v.some((s) => s.includes('悬空') && s.includes('./missing'))).toBe(true)
+    expect(v.some((s) => s.includes('悬空') && s.includes('./missing'))).toBe(
+      true,
+    )
   })
 
   it('@dsh-forge/* 裸名 → 违规', () => {
-    const dir = tmpDist('private-bare', { 'dist/host/x.js': `import '@dsh-forge/project'\n` })
+    const dir = tmpDist('private-bare', {
+      'dist/host/x.js': `import '@dsh-forge/project'\n`,
+    })
     const v = pb.auditDist(dir, { requireDist: true })
     expect(v.some((s) => s.includes('@dsh-forge/project'))).toBe(true)
   })
@@ -164,7 +212,9 @@ describe('auditDist 人造违规 dist 逐类命中（直接 import 共享脚本�
   it('裸模块不在 dependencies → 违规', () => {
     const dir = tmpDist('bare-dep', { 'dist/host/x.js': `import 'left-pad'\n` })
     const v = pb.auditDist(dir, { requireDist: true })
-    expect(v.some((s) => s.includes('left-pad') && s.includes('dependencies'))).toBe(true)
+    expect(
+      v.some((s) => s.includes('left-pad') && s.includes('dependencies')),
+    ).toBe(true)
   })
 
   it('exports 声明路径缺席 → 违规', () => {
@@ -179,27 +229,72 @@ describe('auditDist 人造违规 dist 逐类命中（直接 import 共享脚本�
 
   it('allowMissing 正例（豁免清单内 → 零违规）/ 反例（清单外 → 仍违规）', () => {
     const pkg = { exports: { '.': { import: './dist/host/index.js' } } }
-    const withFile = tmpDist('allow-missing-hit', { 'dist/host/x.js': `import 'node:path'\n` }, pkg)
-    expect(pb.auditDist(withFile, { requireDist: true, allowMissing: ['./dist/host/index.js'] })).toEqual([])
-    expect(pb.auditDist(withFile, { requireDist: true, allowMissing: ['./dist/host/other.js'] }).length).toBeGreaterThan(0)
+    const withFile = tmpDist(
+      'allow-missing-hit',
+      { 'dist/host/x.js': `import 'node:path'\n` },
+      pkg,
+    )
+    expect(
+      pb.auditDist(withFile, {
+        requireDist: true,
+        allowMissing: ['./dist/host/index.js'],
+      }),
+    ).toEqual([])
+    expect(
+      pb.auditDist(withFile, {
+        requireDist: true,
+        allowMissing: ['./dist/host/other.js'],
+      }).length,
+    ).toBeGreaterThan(0)
   })
 
   it('allowPrivate 正例（白名单 ∧ file: 双条件成立 → 零违规）/ 反例（任一条件缺失 → 违规）', () => {
     const src = { 'dist/host/x.js': `import '@dsh-forge/project'\n` }
-    const ok = tmpDist('allow-private-ok', src, { dependencies: { '@dsh-forge/project': 'file:../project' } })
-    expect(pb.auditDist(ok, { requireDist: true, allowPrivate: ['@dsh-forge/project'] })).toEqual([])
-    const noFileDep = tmpDist('allow-private-no-file', src, { dependencies: { '@dsh-forge/project': '^1.0.0' } })
-    expect(pb.auditDist(noFileDep, { requireDist: true, allowPrivate: ['@dsh-forge/project'] }).length).toBeGreaterThan(0)
-    const notWhitelisted = tmpDist('allow-private-no-name', src, { dependencies: { '@dsh-forge/project': 'file:../project' } })
-    expect(pb.auditDist(notWhitelisted, { requireDist: true, allowPrivate: ['@dsh-forge/spec'] }).length).toBeGreaterThan(0)
-    expect(pb.auditDist(notWhitelisted, { requireDist: true, allowPrivate: [] }).length).toBeGreaterThan(0)
+    const ok = tmpDist('allow-private-ok', src, {
+      dependencies: { '@dsh-forge/project': 'file:../project' },
+    })
+    expect(
+      pb.auditDist(ok, {
+        requireDist: true,
+        allowPrivate: ['@dsh-forge/project'],
+      }),
+    ).toEqual([])
+    const noFileDep = tmpDist('allow-private-no-file', src, {
+      dependencies: { '@dsh-forge/project': '^1.0.0' },
+    })
+    expect(
+      pb.auditDist(noFileDep, {
+        requireDist: true,
+        allowPrivate: ['@dsh-forge/project'],
+      }).length,
+    ).toBeGreaterThan(0)
+    const notWhitelisted = tmpDist('allow-private-no-name', src, {
+      dependencies: { '@dsh-forge/project': 'file:../project' },
+    })
+    expect(
+      pb.auditDist(notWhitelisted, {
+        requireDist: true,
+        allowPrivate: ['@dsh-forge/spec'],
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      pb.auditDist(notWhitelisted, { requireDist: true, allowPrivate: [] })
+        .length,
+    ).toBeGreaterThan(0)
   })
 
   it('buildTimeExternals 正例（声明面内 → 零违规）/ 反例（null → 违规）', () => {
     const files = { 'dist/ui/index.js': `import 'mermaid'\n` }
     const dir = tmpDist('build-time-ext', files)
-    expect(pb.auditDist(dir, { requireDist: true, buildTimeExternals: pb.BUILD_TIME_EXTERNALS })).toEqual([])
-    expect(pb.auditDist(dir, { requireDist: true, buildTimeExternals: null }).length).toBeGreaterThan(0)
+    expect(
+      pb.auditDist(dir, {
+        requireDist: true,
+        buildTimeExternals: pb.BUILD_TIME_EXTERNALS,
+      }),
+    ).toEqual([])
+    expect(
+      pb.auditDist(dir, { requireDist: true, buildTimeExternals: null }).length,
+    ).toBeGreaterThan(0)
   })
 })
 
@@ -207,9 +302,17 @@ describe('auditDist 人造违规 dist 逐类命中（直接 import 共享脚本�
 
 describe('auditTarballManifest / auditTarballTree 人造违规', () => {
   it('workspace 协议依赖 → 违规；实体版本 → 零违规', () => {
-    expect(pb.auditTarballManifest({ dependencies: { x: 'workspace:*' } }).length).toBeGreaterThan(0)
-    expect(pb.auditTarballManifest({ dependencies: { '@dsh-forge/fixture': 'file:../fixture' } }).length).toBeGreaterThan(0)
-    expect(pb.auditTarballManifest({ dependencies: { x: '^1.0.0' } })).toEqual([])
+    expect(
+      pb.auditTarballManifest({ dependencies: { x: 'workspace:*' } }).length,
+    ).toBeGreaterThan(0)
+    expect(
+      pb.auditTarballManifest({
+        dependencies: { '@dsh-forge/fixture': 'file:../fixture' },
+      }).length,
+    ).toBeGreaterThan(0)
+    expect(pb.auditTarballManifest({ dependencies: { x: '^1.0.0' } })).toEqual(
+      [],
+    )
   })
 
   it('临时树 symlink → 违规；无链接树 → 零违规', () => {
@@ -235,7 +338,12 @@ describe('self-check CLI 人造违规 dist 受控失败', () => {
       {},
     )
     // 覆写 config：tmpPlugin 已写 package.json；补配置文件
-    writeFileSync(join(dir, 'scripts', 'bundle.config.mjs'), configOf(`id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true } }`))
+    writeFileSync(
+      join(dir, 'scripts', 'bundle.config.mjs'),
+      configOf(
+        `id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true } }`,
+      ),
+    )
     const r = runCli(['self-check', dir])
     expect(r.status, `stderr: ${r.stderr}`).not.toBe(0)
     expect(r.stderr).toContain('违规')
@@ -247,7 +355,12 @@ describe('self-check CLI 人造违规 dist 受控失败', () => {
       { 'dist/host/index.js': `import 'node:path'\n` },
       { exports: { '.': { import: './dist/host/index.js' } } },
     )
-    writeFileSync(join(dir, 'scripts', 'bundle.config.mjs'), configOf(`id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true } }`))
+    writeFileSync(
+      join(dir, 'scripts', 'bundle.config.mjs'),
+      configOf(
+        `id: '${FIXTURE_ID}', selfCheck: { audit: { requireDist: true } }`,
+      ),
+    )
     const r = runCli(['self-check', dir])
     expect(r.status, `stderr: ${r.stderr}`).toBe(0)
   })

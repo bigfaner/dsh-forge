@@ -19,19 +19,30 @@ const WT_CWD = 'Z:\\project\\demo\\.forge\\worktrees\\wt-a'
 /** 临时目录登记（afterAll 统一清理——不留盘污染临时区） */
 const tempDirs: string[] = []
 afterAll(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const dir of tempDirs)
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 50,
+    })
 })
 
 describe('projectKeyOf', () => {
   it('任意工作区路径 → projectKey = deriveDirName 同键', () => {
     expect(projectKeyOf(WT_CWD)).toBe(deriveDirName(WT_CWD))
-    expect(projectKeyOf('Z:/project/demo/.forge/worktrees/wt-a/')).toBe(deriveDirName('Z:/project/demo/.forge/worktrees/wt-a/'))
+    expect(projectKeyOf('Z:/project/demo/.forge/worktrees/wt-a/')).toBe(
+      deriveDirName('Z:/project/demo/.forge/worktrees/wt-a/'),
+    )
   })
 
-  it.each(['', '   ', '\t\n'])('空/空白路径 %j → ProjectKeyDerivationError（ERR_PROJECT_KEY_DERIVATION）', (p) => {
-    expect(() => projectKeyOf(p)).toThrowError(ProjectKeyDerivationError)
-    expect(() => projectKeyOf(p)).toThrowError(/ERR_PROJECT_KEY_DERIVATION/)
-  })
+  it.each(['', '   ', '\t\n'])(
+    '空/空白路径 %j → ProjectKeyDerivationError（ERR_PROJECT_KEY_DERIVATION）',
+    (p) => {
+      expect(() => projectKeyOf(p)).toThrowError(ProjectKeyDerivationError)
+      expect(() => projectKeyOf(p)).toThrowError(/ERR_PROJECT_KEY_DERIVATION/)
+    },
+  )
 })
 
 describe('resolveProjectKey', () => {
@@ -72,22 +83,35 @@ describe('resolveProjectKey', () => {
 
   it('标记不命中 → 零 git 调用，原样 cwd 键，无回退原因', () => {
     const spy = vi.fn<GitPorcelainRunner>()
-    const r = resolveProjectKey('Z:\\project\\demo', { registryQuery: () => undefined, gitRunner: spy })
-    expect(r).toEqual({ key: projectKeyOf('Z:\\project\\demo'), rolledUp: false })
+    const r = resolveProjectKey('Z:\\project\\demo', {
+      registryQuery: () => undefined,
+      gitRunner: spy,
+    })
+    expect(r).toEqual({
+      key: projectKeyOf('Z:\\project\\demo'),
+      rolledUp: false,
+    })
     expect(spy).not.toHaveBeenCalled()
     expect(MARKER_PATTERN.test('Z:\\project\\demo\\.forge\\tmp')).toBe(false)
     expect(MARKER_PATTERN.test('Z:/project/demo/.forge/worktrees/x')).toBe(true)
   })
 
   it('git 清单不含 cwd（非本仓 worktree）→ 回退 cwd 键 + 回退原因', () => {
-    const r = resolveProjectKey(WT_CWD, { registryQuery: () => undefined, gitRunner: () => 'worktree Z:/other/repo\n' })
+    const r = resolveProjectKey(WT_CWD, {
+      registryQuery: () => undefined,
+      gitRunner: () => 'worktree Z:/other/repo\n',
+    })
     expect(r.rolledUp).toBe(false)
     expect(r.key).toBe(projectKeyOf(WT_CWD))
-    expect(r.fallbackReason).toBe('porcelain 清单不含 cwd（非本仓 worktree）——回退 cwd 键')
+    expect(r.fallbackReason).toBe(
+      'porcelain 清单不含 cwd（非本仓 worktree）——回退 cwd 键',
+    )
   })
 
   it('空 cwd → 派生拒绝原样上抛（标记不命中径）', () => {
-    expect(() => resolveProjectKey('', { registryQuery: () => undefined })).toThrowError(ProjectKeyDerivationError)
+    expect(() =>
+      resolveProjectKey('', { registryQuery: () => undefined }),
+    ).toThrowError(ProjectKeyDerivationError)
   })
 
   it('注册表缺席 + git fail-soft → 回退 cwd 键，rolledUp = false + fallbackReason', () => {

@@ -7,7 +7,14 @@
 //     执行，本模块零客户端过滤语义，不引入其它过滤维度）；
 //   - 关键词 = keywords 维度细分（同样服务端执行——工具栏输入原样传递）。
 import { isoTimeLabelZh } from './components-mirror.js'
-import type { DomainNode, EntryActionFailureCode, EntryActionReceipt, EntryScopeFilter, EntryStatusFilter, ListEntriesQuery } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  DomainNode,
+  EntryActionFailureCode,
+  EntryActionReceipt,
+  EntryScopeFilter,
+  EntryStatusFilter,
+  ListEntriesQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
 
 /** 浏览过滤态（域 = 目录路径前缀；关键词 = 工具栏输入原样；状态片 = statusFilter 服务端执行） */
 export interface BrowseFilter {
@@ -26,7 +33,10 @@ export const EMPTY_FILTER: BrowseFilter = { keyword: '' }
 export type BrowseFilterEvent =
   | { readonly type: 'select-domain'; readonly domain: string | undefined }
   | { readonly type: 'set-keyword'; readonly keyword: string }
-  | { readonly type: 'set-status-filter'; readonly statusFilter: EntryStatusFilter }
+  | {
+      readonly type: 'set-status-filter'
+      readonly statusFilter: EntryStatusFilter
+    }
   | { readonly type: 'clear-filters' }
 
 /**
@@ -35,7 +45,10 @@ export type BrowseFilterEvent =
  * - set-status-filter：幂等；'all' = 清片（键剥离——查询不出键防服务端口径漂移）；
  * - clear-filters：组合过滤无结果的「清除过滤入口」——域 + 关键词 + 状态片一并复位。
  */
-export function browseFilterReducer(filter: BrowseFilter, event: BrowseFilterEvent): BrowseFilter {
+export function browseFilterReducer(
+  filter: BrowseFilter,
+  event: BrowseFilterEvent,
+): BrowseFilter {
   switch (event.type) {
     case 'select-domain': {
       if (event.domain === filter.domain) return filter
@@ -49,10 +62,14 @@ export function browseFilterReducer(filter: BrowseFilter, event: BrowseFilterEve
     }
     case 'set-status-filter': {
       if (event.statusFilter === (filter.statusFilter ?? 'all')) return filter
-      return event.statusFilter === 'all' ? { domain: filter.domain, keyword: filter.keyword } : { ...filter, statusFilter: event.statusFilter }
+      return event.statusFilter === 'all'
+        ? { domain: filter.domain, keyword: filter.keyword }
+        : { ...filter, statusFilter: event.statusFilter }
     }
     case 'clear-filters': {
-      return filter.domain === undefined && filter.keyword === '' && (filter.statusFilter ?? 'all') === 'all'
+      return filter.domain === undefined &&
+        filter.keyword === '' &&
+        (filter.statusFilter ?? 'all') === 'all'
         ? filter
         : EMPTY_FILTER
     }
@@ -61,7 +78,11 @@ export function browseFilterReducer(filter: BrowseFilter, event: BrowseFilterEve
 
 /** 过滤激活判据（无结果空态 ⇄ 空库引导的分流依据；空白关键词 = 未过滤，与服务端 trim 同口径） */
 export function hasActiveFilter(filter: BrowseFilter): boolean {
-  return filter.domain !== undefined || filter.keyword.trim() !== '' || (filter.statusFilter ?? 'all') !== 'all'
+  return (
+    filter.domain !== undefined ||
+    filter.keyword.trim() !== '' ||
+    (filter.statusFilter ?? 'all') !== 'all'
+  )
 }
 
 /**
@@ -70,12 +91,18 @@ export function hasActiveFilter(filter: BrowseFilter): boolean {
  * 第三参 scopeFilter（stage④ G-1）：'global' 出键（全局源独立查询——web browse 双源分组合流）；
  * 'all'/缺省不出键（现役项目库行为零变化）。
  */
-export function entriesQueryOf(projectId: string, filter: BrowseFilter, scopeFilter?: EntryScopeFilter): ListEntriesQuery {
+export function entriesQueryOf(
+  projectId: string,
+  filter: BrowseFilter,
+  scopeFilter?: EntryScopeFilter,
+): ListEntriesQuery {
   const query: ListEntriesQuery = { projectId }
   if (filter.domain !== undefined) query.domainPrefix = filter.domain
   if (filter.keyword.trim() !== '') query.keyword = filter.keyword
-  if (filter.statusFilter !== undefined && filter.statusFilter !== 'all') query.statusFilter = filter.statusFilter
-  if (scopeFilter !== undefined && scopeFilter !== 'all') query.scopeFilter = scopeFilter
+  if (filter.statusFilter !== undefined && filter.statusFilter !== 'all')
+    query.statusFilter = filter.statusFilter
+  if (scopeFilter !== undefined && scopeFilter !== 'all')
+    query.scopeFilter = scopeFilter
   return query
 }
 
@@ -88,7 +115,10 @@ export interface MultiSelectState {
 }
 
 /** 多选零态（结构常量——退出多选 = 回此形态，勾选零残留） */
-export const EMPTY_MULTI_SELECT: MultiSelectState = { active: false, selected: [] }
+export const EMPTY_MULTI_SELECT: MultiSelectState = {
+  active: false,
+  selected: [],
+}
 
 /** 多选态事件（select-all = 当前过滤结果集全量替换——SC-F4 全选口径） */
 export type MultiSelectEvent =
@@ -104,13 +134,18 @@ export type MultiSelectEvent =
  * - toggle / select-all / prune：仅多选模式在场生效（非多选模式零效果原引用返回）；
  * - prune：重拉落点后剪除已不在结果集的勾选残影（动作后删除的条目不残留）。
  */
-export function multiSelectReducer(state: MultiSelectState, event: MultiSelectEvent): MultiSelectState {
+export function multiSelectReducer(
+  state: MultiSelectState,
+  event: MultiSelectEvent,
+): MultiSelectState {
   switch (event.type) {
     case 'enter': {
       return state.active ? state : { ...state, active: true }
     }
     case 'exit': {
-      return state.active || state.selected.length > 0 ? EMPTY_MULTI_SELECT : state
+      return state.active || state.selected.length > 0
+        ? EMPTY_MULTI_SELECT
+        : state
     }
     case 'toggle': {
       if (!state.active) return state
@@ -125,7 +160,9 @@ export function multiSelectReducer(state: MultiSelectState, event: MultiSelectEv
       return { ...state, selected: [...event.entryIds] }
     }
     case 'prune': {
-      const selected = state.selected.filter((id) => event.aliveIds.includes(id))
+      const selected = state.selected.filter((id) =>
+        event.aliveIds.includes(id),
+      )
       if (selected.length === state.selected.length) return state
       return { ...state, selected }
     }
@@ -164,21 +201,32 @@ export function entryActionFailureText(code: EntryActionFailureCode): string {
  * - 全成功 = undefined（静默成功——视图重拉即反馈）；
  * - 部分失败 = 成功/失败计数 + 逐条 `#id 失败文案`（部分失败不回滚已成功条目——如实呈现）。
  */
-export function entryActionNotice(receipt: EntryActionReceipt): string | undefined {
+export function entryActionNotice(
+  receipt: EntryActionReceipt,
+): string | undefined {
   // 树级 outcome（createDomain——无逐条回执维度）视同全成功静默；逐条回执面照常分派
   const results = receipt.results ?? []
   const failures = results.filter((result) => result.outcome === 'failure')
   if (failures.length === 0) return undefined
   const successCount = results.length - failures.length
   const detail = failures
-    .map((result) => (result.outcome === 'failure' ? `#${String(result.entryId)} ${entryActionFailureText(result.code)}` : ''))
+    .map((result) =>
+      result.outcome === 'failure'
+        ? `#${String(result.entryId)} ${entryActionFailureText(result.code)}`
+        : '',
+    )
     .filter((text) => text !== '')
     .join('；')
   return `成功 ${String(successCount)} 条，失败 ${String(failures.length)} 条：${detail}`
 }
 
 /** 浏览主体网格相位（UF-6 States 四态 + 错误态；推导见 browseFaceState） */
-export type BrowseFaceState = 'skeleton' | 'cards' | 'no-results' | 'empty-library' | 'error'
+export type BrowseFaceState =
+  | 'skeleton'
+  | 'cards'
+  | 'no-results'
+  | 'empty-library'
+  | 'error'
 
 /**
  * 网格相位推导（纯函数——UF-6 States 表的可执行化）：
@@ -217,12 +265,21 @@ export interface DomainRow {
  * unconfirmedCount = 一级域求和——徽记口径「哪里有待审核」，与节点计数同底表聚合）
  * + 聚合节点原序（core 契约：depth 升序再路径升序，父先于子）。
  */
-export function domainRows(nodes: readonly DomainNode[], total: number): readonly DomainRow[] {
+export function domainRows(
+  nodes: readonly DomainNode[],
+  total: number,
+): readonly DomainRow[] {
   const rootUnconfirmed = nodes
     .filter((node) => node.depth === 1)
     .reduce((sum, node) => sum + node.unconfirmedCount, 0)
   return [
-    { domainPath: '', label: '全部域', depth: 0, entryCount: total, unconfirmedCount: rootUnconfirmed },
+    {
+      domainPath: '',
+      label: '全部域',
+      depth: 0,
+      entryCount: total,
+      unconfirmedCount: rootUnconfirmed,
+    },
     ...nodes.map((node) => ({
       domainPath: node.domainPath,
       label: node.label,
@@ -244,7 +301,10 @@ export function domainDepthOf(domainPath: string): number {
 }
 
 /** 拼接子域路径（parent 缺席/根 = 顶层新目录——单段路径） */
-export function joinDomainPath(parent: string | undefined, name: string): string {
+export function joinDomainPath(
+  parent: string | undefined,
+  name: string,
+): string {
   return parent === undefined || parent === '' ? name : `${parent}/${name}`
 }
 
@@ -254,20 +314,32 @@ export function isDomainDepthLegal(domainPath: string): boolean {
 }
 
 /** 收合态（collapsed = 已收合域路径集合——缺省空集即全展开，「缺省常展开 ≤3 层」口径） */
-export function toggleDomainCollapsed(collapsed: readonly string[], domainPath: string): readonly string[] {
-  return collapsed.includes(domainPath) ? collapsed.filter((path) => path !== domainPath) : [...collapsed, domainPath]
+export function toggleDomainCollapsed(
+  collapsed: readonly string[],
+  domainPath: string,
+): readonly string[] {
+  return collapsed.includes(domainPath)
+    ? collapsed.filter((path) => path !== domainPath)
+    : [...collapsed, domainPath]
 }
 
 /**
  * 收合可见行投影（纯函数）：某祖先域已收合 → 其子孙行隐去，收合行本身保留
  * （collapsed 行仍在场——caret 反向即展开入口）。
  */
-export function visibleDomainRows(rows: readonly DomainRow[], collapsed: readonly string[]): readonly DomainRow[] {
-  return rows.filter((row) => !collapsed.some((path) => row.domainPath.startsWith(`${path}/`)))
+export function visibleDomainRows(
+  rows: readonly DomainRow[],
+  collapsed: readonly string[],
+): readonly DomainRow[] {
+  return rows.filter(
+    (row) => !collapsed.some((path) => row.domainPath.startsWith(`${path}/`)),
+  )
 }
 
 /** 有子域的域路径集合（纯函数——caret 渲染判据：仅父行出 caret，叶行空占位对齐） */
-export function parentDomainPaths(rows: readonly DomainRow[]): ReadonlySet<string> {
+export function parentDomainPaths(
+  rows: readonly DomainRow[],
+): ReadonlySet<string> {
   const parents = new Set<string>()
   for (const row of rows) {
     if (row.domainPath === '') continue
@@ -290,7 +362,9 @@ export function cardStatusLabel(status: string): string {
 }
 
 /** 卡片状态点语义（官方 StateDot state：confirmed 绿点 / unconfirmed 琥珀点 / 未知 idle） */
-export function cardStatusDotState(status: string): 'done' | 'warning' | 'idle' {
+export function cardStatusDotState(
+  status: string,
+): 'done' | 'warning' | 'idle' {
   if (status === 'unconfirmed') return 'warning'
   if (status === 'confirmed') return 'done'
   return 'idle'
@@ -322,15 +396,31 @@ function localDateTimeStamp(iso: string): string {
  * 悬浮完整时间点（创建于 YYYY-MM-DD HH:mm）。数据源 = card.updated（frontmatter.updated，
  * 缺省文件 mtime——创建时点代理，卡片 DTO 无独立 created 字段的现状口径）。
  */
-export function cardCreatedLabel(updated: string, now: number): CardCreatedLabel {
-  return { short: `${isoTimeLabelZh(updated, now)}创建`, full: `创建于 ${localDateTimeStamp(updated)}` }
+export function cardCreatedLabel(
+  updated: string,
+  now: number,
+): CardCreatedLabel {
+  return {
+    short: `${isoTimeLabelZh(updated, now)}创建`,
+    full: `创建于 ${localDateTimeStamp(updated)}`,
+  }
 }
 
 /** 条目查找（回执文案的标题/域实读数据源——纯函数） */
 export function findCard(
-  cards: readonly { readonly entryId: number; readonly title: string; readonly domainPath: string }[],
+  cards: readonly {
+    readonly entryId: number
+    readonly title: string
+    readonly domainPath: string
+  }[],
   entryId: number,
-): { readonly entryId: number; readonly title: string; readonly domainPath: string } | undefined {
+):
+  | {
+      readonly entryId: number
+      readonly title: string
+      readonly domainPath: string
+    }
+  | undefined {
   return cards.find((card) => card.entryId === entryId)
 }
 
@@ -340,7 +430,11 @@ export function confirmReceiptText(title: string): string {
 }
 
 /** J4 回执文案（标题与域名实读——`{标题} 从{来源域} 移动到 {目标域}`） */
-export function moveReceiptText(title: string, fromDomain: string, toDomain: string): string {
+export function moveReceiptText(
+  title: string,
+  fromDomain: string,
+  toDomain: string,
+): string {
   return `${title} 从${fromDomain} 移动到 ${toDomain}`
 }
 

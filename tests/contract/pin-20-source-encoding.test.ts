@@ -10,7 +10,11 @@
 // 校验器/枚举器单源 = scripts/lib/check-source-encoding.mjs。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ROOT, enumerateRepoSources, expectValidUtf8Source } from '../../scripts/lib/check-source-encoding.mjs'
+import {
+  ROOT,
+  enumerateRepoSources,
+  expectValidUtf8Source,
+} from '../../scripts/lib/check-source-encoding.mjs'
 
 const SAMPLE_DIR = `${ROOT}/.tmp-pin-20-samples`
 const SAMPLE_PATH = `${SAMPLE_DIR}/sample.ts`
@@ -40,7 +44,9 @@ describe('pin ⑳-1 在场树：全仓源码文件编码合法', () => {
         bad.push((err as Error).message)
       }
     }
-    expect(bad, `源码编码损坏（${bad.length} 个）:\n${bad.join('\n')}`).toEqual([])
+    expect(bad, `源码编码损坏（${bad.length} 个）:\n${bad.join('\n')}`).toEqual(
+      [],
+    )
   })
 })
 
@@ -52,14 +58,23 @@ describe('pin ⑳-2 校验器自测：构造损坏样本可使其红（自测径
       'const x = 1; // failed\u{9225}\u{65ba}\u{20ac}\u{951b}\u{6ab7}\u{7efe}\u{442}\u{7b09}\u{5a09}\u{951f}\u{553d}\n' +
         '// \u{93bb}\u{6393}\u{42b}\u{93b5}\u{2541}\u{774d}\u{9410}\u{6052}\u{20ac}\u{509c}\u{6d30}\u{93cd}\u{56e8}\u{3002}',
     )
-    expect(() => expectValidUtf8Source(SAMPLE_PATH)).toThrow(/GBK-mojibake.*pin-20-samples.*@ byte \d+/)
+    expect(() => expectValidUtf8Source(SAMPLE_PATH)).toThrow(
+      /GBK-mojibake.*pin-20-samples.*@ byte \d+/,
+    )
   })
 
   it('非法字节序列坏样本 → 红（含 byte 偏移与路径）', () => {
     writeSample('const ok = 1;\n')
     // 截断的多字节序列（E6 8F 后缺续字节）= 非 UTF-8 可解码
-    writeSample(Buffer.concat([Buffer.from('const ok = 1;\n'), Buffer.from([0xe6, 0x8f])]))
-    expect(() => expectValidUtf8Source(SAMPLE_PATH)).toThrow(/非 UTF-8 可解码.*@ byte/)
+    writeSample(
+      Buffer.concat([
+        Buffer.from('const ok = 1;\n'),
+        Buffer.from([0xe6, 0x8f]),
+      ]),
+    )
+    expect(() => expectValidUtf8Source(SAMPLE_PATH)).toThrow(
+      /非 UTF-8 可解码.*@ byte/,
+    )
   })
 
   it('BOM 坏样本 → 红', () => {
@@ -68,7 +83,9 @@ describe('pin ⑳-2 校验器自测：构造损坏样本可使其红（自测径
   })
 
   it('合法样本（含中文注释）→ 绿（校验器不误伤）', () => {
-    writeSample('// keyed section 插槽扩展点——声明缝与落座同名（含全角标点：（））\nexport const x = 1;\n')
+    writeSample(
+      '// keyed section 插槽扩展点——声明缝与落座同名（含全角标点：（））\nexport const x = 1;\n',
+    )
     expect(() => expectValidUtf8Source(SAMPLE_PATH)).not.toThrow()
   })
 })

@@ -38,7 +38,10 @@ import {
   type WebHost,
 } from '../bundle/support.js'
 
-test.skip(!comboGateOn(), 'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过')
+test.skip(
+  !comboGateOn(),
+  'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过',
+)
 
 const PROFILE = 'web'
 const env = comboEnv()
@@ -56,10 +59,21 @@ const stopHost = async (): Promise<void> => {
 }
 /** 卸载前置静默门（pnpm remove 后 lockfile/manifest 落盘异步收敛——cheap poll） */
 async function expectUninstallSettled(): Promise<void> {
-  await expect.poll(() => {
-    const dirs = [FORGE_PKG, ...BARE_BUNDLES].map((p) => join(nodeModulesOf(env, PROFILE), '@dsh-forge', p.slice('@dsh-forge/'.length)))
-    return dirs.every((d) => !existsSync(d))
-  }, { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(
+      () => {
+        const dirs = [FORGE_PKG, ...BARE_BUNDLES].map((p) =>
+          join(
+            nodeModulesOf(env, PROFILE),
+            '@dsh-forge',
+            p.slice('@dsh-forge/'.length),
+          ),
+        )
+        return dirs.every((d) => !existsSync(d))
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true)
 }
 
 test.beforeAll(async () => {
@@ -83,33 +97,52 @@ test('CT-BUn-G1 #O-G1-1：user 层启停残留制造（project 行关闭生效�
   const h = await ensureHost()
   const detail = await openForgeDetail(h.page)
   await toggleRowSwitch(detail, 'project', false)
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 }).toBe(true)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
+    .toBe(true)
 })
 
 test('CT-BUn-G2 #O-G2-1：卸载六包尽出（exit 0 + 六包目录逐一不存在——pnpm 孤儿 prune 磁盘事实）', async () => {
   await stopHost()
   const remove = await pluginRemove(env, FORGE_PKG, PROFILE)
-  expect(remove.code, `卸载成功（exit=${String(remove.code)}）stderr=${remove.stderr.slice(-400)}`).toBe(0)
+  expect(
+    remove.code,
+    `卸载成功（exit=${String(remove.code)}）stderr=${remove.stderr.slice(-400)}`,
+  ).toBe(0)
   await expectUninstallSettled()
 })
 
 test('CT-BUn-G3 #O-G3-1：呈现面回落干净（管理页零条目 + dump-config 零 forge 下发面）', async () => {
   const h = await ensureHost()
   await openPluginManager(h.page)
-  await expect(h.page.locator(pluginCard(FORGE_PKG)), '管理页零 forge 条目').toHaveCount(0)
+  await expect(
+    h.page.locator(pluginCard(FORGE_PKG)),
+    '管理页零 forge 条目',
+  ).toHaveCount(0)
   for (const bare of BARE_BUNDLES) {
-    await expect(h.page.locator(pluginCard(bare)), `管理页零五件条目 ${bare}`).toHaveCount(0)
+    await expect(
+      h.page.locator(pluginCard(bare)),
+      `管理页零五件条目 ${bare}`,
+    ).toHaveCount(0)
   }
   const dump = await dumpConfig(env, PROFILE)
   // 原锚 `forge/db/forge/forge.db` 物化路径子串 → 现锚 sharedDbDispatchCount（dshHomePath 调用
   // 含 forge.db 参数计数——bug 7a8e2eab D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0，
   // 原断言对装态恒绿失锚）；语义判据不变（forge 下发面清零）。
-  expect(sharedDbDispatchCount(dump), 'forge 下发面清零（共库 dbFile 表达式缺席）').toBe(0)
+  expect(
+    sharedDbDispatchCount(dump),
+    'forge 下发面清零（共库 dbFile 表达式缺席）',
+  ).toBe(0)
 })
 
 test('CT-BUn-B1 #O-B1-1：磁盘残层核验（lockfile 零六包悬空引用）', async () => {
   const lock = join(env.dshHome, 'profiles', PROFILE, 'pnpm-lock.yaml')
-  expect(readFileSync(lock, 'utf8'), 'lockfile 可读（卸载后原地重写）').toBeTruthy()
+  expect(
+    readFileSync(lock, 'utf8'),
+    'lockfile 可读（卸载后原地重写）',
+  ).toBeTruthy()
   const text = readFileSync(lock, 'utf8')
   for (const pkg of [FORGE_PKG, ...BARE_BUNDLES]) {
     expect(text, `lockfile 零悬空引用 ${pkg}`).not.toContain(`'${pkg}'`)
@@ -121,7 +154,11 @@ test('CT-BUn-G4 #O-G4-1：重装默认激活态（无残留污染——project �
   expect(add.code, `重装成功（exit=${String(add.code)}）`).toBe(0)
   cheapGenerationGate(nodeModulesOf(env, PROFILE))
   // user 层残留被吸收（patch.ts:17 合并语义——bundle 层 enabled ⇒ 孤立 override 删除）
-  await expect.poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), { timeout: 60_000 }).toBe(false)
+  await expect
+    .poll(() => overrideDisabled(readProfilePatch(env, PROFILE), 'project'), {
+      timeout: 60_000,
+    })
+    .toBe(false)
   expectPresetSkillInstances(await dumpConfig(env, PROFILE))
 })
 
@@ -134,6 +171,9 @@ test('CT-BUn-B4 #O-B4-1：卸后重装 skills 端到端零 throw（宿主存活 
 test('CT-BUn-B2 #O-B2-1：重复卸载幂等（六包尽出后再次卸载零破坏性错误）', async () => {
   await stopHost()
   const again = await pluginRemove(env, FORGE_PKG, PROFILE)
-  expect(again.code, `重复卸载零破坏性错误（exit=${String(again.code)}；MISSING_DEPS 非零合规）`).toBeGreaterThanOrEqual(0)
+  expect(
+    again.code,
+    `重复卸载零破坏性错误（exit=${String(again.code)}；MISSING_DEPS 非零合规）`,
+  ).toBeGreaterThanOrEqual(0)
   await expectUninstallSettled()
 })

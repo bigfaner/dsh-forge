@@ -38,7 +38,10 @@ export interface KnowledgeViewProps {
 }
 
 /** 无锚空态文案（纯函数——fix-bug 分流：多项目 ≥2 = 说实话 + 会话锚定路径；其余 = 引导） */
-export function anchorlessCopy(projectCount: number | undefined): { title: string; description: string } {
+export function anchorlessCopy(projectCount: number | undefined): {
+  title: string
+  description: string
+} {
   if ((projectCount ?? 0) >= 2) {
     return {
       title: '未锚定到具体项目',
@@ -78,13 +81,21 @@ export function KnowledgeView({
   if (projectId === null) {
     const copy = anchorlessCopy(unanchoredProjectCount)
     return (
-      <div className="dswf-kn-view" data-dswf-knowledge-view="" data-dswf-kn-anchor="none">
+      <div
+        className="dswf-kn-view"
+        data-dswf-knowledge-view=""
+        data-dswf-kn-anchor="none"
+      >
         <EmptyState title={copy.title} description={copy.description} />
       </div>
     )
   }
   return (
-    <div className="dswf-kn-view" data-dswf-knowledge-view="" data-dswf-kn-anchor={projectId}>
+    <div
+      className="dswf-kn-view"
+      data-dswf-knowledge-view=""
+      data-dswf-kn-anchor={projectId}
+    >
       <KnowledgeBrowse
         projectId={projectId}
         scopeProjects={scopeProjects}

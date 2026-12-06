@@ -10,7 +10,12 @@
  */
 import type { ElementNode, LexicalNode, NodeKey, Point } from 'lexical'
 import {
-  $getRoot, $getSelection, $isElementNode, $isLineBreakNode, $isRangeSelection, $isTextNode,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isLineBreakNode,
+  $isRangeSelection,
+  $isTextNode,
 } from 'lexical'
 import type { Occurrence } from '../../contract/draft-editor.js'
 import { $isReferenceChipNode } from './chip-node.js'
@@ -43,7 +48,10 @@ export interface ComposerLayout {
   /** Element key → ordered child keys (root and every block element). */
   readonly children: ReadonlyMap<NodeKey, readonly NodeKey[]>
   /** Element key → detect bounds of its content (gaps excluded). */
-  readonly bounds: ReadonlyMap<NodeKey, { readonly start: number; readonly end: number }>
+  readonly bounds: ReadonlyMap<
+    NodeKey,
+    { readonly start: number; readonly end: number }
+  >
 }
 
 /**
@@ -60,7 +68,12 @@ export function $composerLayout(): ComposerLayout {
   let detect = ''
   let clipboard = ''
 
-  const pushLeaf = (kind: 'text' | 'chip' | 'linebreak', node: LexicalNode, detectPiece: string, clipboardPiece: string): void => {
+  const pushLeaf = (
+    kind: 'text' | 'chip' | 'linebreak',
+    node: LexicalNode,
+    detectPiece: string,
+    clipboardPiece: string,
+  ): void => {
     const segment: ComposerSegment = {
       kind,
       node,
@@ -78,7 +91,10 @@ export function $composerLayout(): ComposerLayout {
   const walkElement = (element: ElementNode): void => {
     const start = detect.length
     const kids = element.getChildren()
-    children.set(element.getKey(), kids.map(kid => kid.getKey()))
+    children.set(
+      element.getKey(),
+      kids.map((kid) => kid.getKey()),
+    )
     for (const kid of kids) {
       if ($isReferenceChipNode(kid)) {
         pushLeaf('chip', kid, ATOMIC_CHAR, kid.getTextContent())
@@ -99,7 +115,10 @@ export function $composerLayout(): ComposerLayout {
 
   const root = $getRoot()
   const blocks = root.getChildren()
-  children.set(root.getKey(), blocks.map(block => block.getKey()))
+  children.set(
+    root.getKey(),
+    blocks.map((block) => block.getKey()),
+  )
   const rootStart = detect.length
   blocks.forEach((block, index) => {
     const previous = blocks[index - 1]
@@ -140,12 +159,17 @@ export function $composerLayout(): ComposerLayout {
  * @param clipboardOffset - offset into the clipboard projection.
  * @returns the detect offset covering the same document position.
  */
-export function detectOffsetOfClipboardOffset(layout: ComposerLayout, clipboardOffset: number): number {
+export function detectOffsetOfClipboardOffset(
+  layout: ComposerLayout,
+  clipboardOffset: number,
+): number {
   for (const segment of layout.segments) {
     const end = segment.clipboardStart + segment.clipboardLength
     if (clipboardOffset > end) continue
-    if (clipboardOffset === end) return segment.detectStart + segment.detectLength
-    if (segment.kind === 'chip') return segment.detectStart + segment.detectLength
+    if (clipboardOffset === end)
+      return segment.detectStart + segment.detectLength
+    if (segment.kind === 'chip')
+      return segment.detectStart + segment.detectLength
     return segment.detectStart + (clipboardOffset - segment.clipboardStart)
   }
   return layout.detectLength
@@ -171,10 +195,15 @@ export interface EditorProjection {
  * @param point - selection anchor/focus point.
  * @returns detect offset, or null when the point references an unknown node.
  */
-export function $detectOffsetOfPoint(layout: ComposerLayout, point: Point): number | null {
+export function $detectOffsetOfPoint(
+  layout: ComposerLayout,
+  point: Point,
+): number | null {
   if (point.type === 'text') {
     const segment = layout.byKey.get(point.key)
-    return segment === undefined ? null : segment.detectStart + Math.min(point.offset, segment.detectLength)
+    return segment === undefined
+      ? null
+      : segment.detectStart + Math.min(point.offset, segment.detectLength)
   }
   const kids = layout.children.get(point.key)
   const elementBounds = layout.bounds.get(point.key)
@@ -194,7 +223,9 @@ export function $detectOffsetOfPoint(layout: ComposerLayout, point: Point): numb
  * owns the map so ids survive across projections of the same node).
  * @returns the three-view projection product.
  */
-export function $projectComposer(idOf: (key: NodeKey) => number): EditorProjection {
+export function $projectComposer(
+  idOf: (key: NodeKey) => number,
+): EditorProjection {
   const layout = $composerLayout()
   const occurrences: Occurrence[] = []
   for (const segment of layout.segments) {
@@ -207,7 +238,9 @@ export function $projectComposer(idOf: (key: NodeKey) => number): EditorProjecti
       offset: segment.clipboardStart,
       length: segment.clipboardLength,
       label: chip.getLabel(),
-      ...(chip.getAppearance() === undefined ? {} : { appearance: chip.getAppearance() }),
+      ...(chip.getAppearance() === undefined
+        ? {}
+        : { appearance: chip.getAppearance() }),
       clipboardText: chip.getTextContent(),
       ...(chip.isInvalid() ? { invalid: true } : {}),
     })

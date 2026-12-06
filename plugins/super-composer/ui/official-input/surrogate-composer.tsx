@@ -21,9 +21,18 @@
 // 官方同源降级路径（按钮 disabled）。
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { DEFAULT_BUSY_ENTER_BEHAVIOR } from './submission-settings.js'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from './store.js'
+import {
+  createSnapshotStore,
+  type ObservableSnapshot,
+  type SnapshotStore,
+} from './store.js'
 import { InputBar } from './skeleton/InputBar.js'
-import type { ComposerBarProps, SessionFacts, SnapshotHook, UseProjection } from './contract/composer-bar.js'
+import type {
+  ComposerBarProps,
+  SessionFacts,
+  SnapshotHook,
+  UseProjection,
+} from './contract/composer-bar.js'
 import type { ComposerKeyboard, Occurrence } from './contract/draft-editor.js'
 import type { InputActions, InputState } from './contract/input.js'
 import type { InputSubmitMode } from './contract/composer-submission.js'
@@ -44,7 +53,10 @@ const EMPTY_INPUT: InputState = {
  * 官方机器草稿中的 quote 引用 token（`〔引用：label〕`）→ 原生 chip Occurrence 投影
  *（clipboard 坐标一一对应——restoreDraft 按 offset/length 重建 ReferenceChipNode）。
  */
-export function quoteOccurrencesOf(draft: string, startSeq = 0): readonly Occurrence[] {
+export function quoteOccurrencesOf(
+  draft: string,
+  startSeq = 0,
+): readonly Occurrence[] {
   const out: Occurrence[] = []
   const re = /〔引用：([^〕\n]*)〕/g
   let seq = startSeq
@@ -83,7 +95,10 @@ export function chipEdgeNormalized(draft: string): string {
  * 回写差量（fix-19 纯插入识别）：公共前缀 + 公共后缀收敛——中间段即插入差量。
  * 非纯插入（删除/替换/无差量语义不明）= undefined（调用方走兜底径）。
  */
-export function insertDeltaOf(prev: string, next: string): { readonly at: number; readonly text: string } | undefined {
+export function insertDeltaOf(
+  prev: string,
+  next: string,
+): { readonly at: number; readonly text: string } | undefined {
   if (next.length <= prev.length) return undefined
   let prefix = 0
   const maxPrefix = Math.min(prev.length, next.length)
@@ -105,7 +120,10 @@ export function insertDeltaOf(prev: string, next: string): { readonly at: number
  */
 export function detectOffsetAtClipboardOffset(
   draft: string,
-  occurrences: readonly { readonly offset?: unknown; readonly length?: unknown }[],
+  occurrences: readonly {
+    readonly offset?: unknown
+    readonly length?: unknown
+  }[],
   clipboardAt: number,
 ): number {
   const at = Math.max(0, Math.min(clipboardAt, draft.length))
@@ -126,20 +144,39 @@ export function detectOffsetAtClipboardOffset(
  */
 export type DraftSyncFace = Pick<
   SuperComposerDataFace,
-  'subscribe' | 'inputState' | 'setDraft' | 'trackMention' | 'mention' | 'submit'
+  | 'subscribe'
+  | 'inputState'
+  | 'setDraft'
+  | 'trackMention'
+  | 'mention'
+  | 'submit'
 > & {
   /** chip 保持文本插入（span-CAS 正门；漂移/缺席 = undefined 走 setDraft 兜底） */
-  insertText?(text: string, span: { readonly start: number; readonly end: number; readonly draftRev: number }): boolean
+  insertText?(
+    text: string,
+    span: {
+      readonly start: number
+      readonly end: number
+      readonly draftRev: number
+    },
+  ): boolean
   /**
    * 引用 chip 插入（官方 insertReference span 覆盖域替换语义——fix-18 setDraft 兜底后
    * quote token 重物化动词；漂移/缺席 = 跳过重物化，保持症状级兜底）。
    */
-  insertReference?(reference: {
-    readonly source: string
-    readonly ref: string
-    readonly label: string
-    readonly clipboardText: string
-  }, span: { readonly start: number; readonly end: number; readonly draftRev: number }): boolean
+  insertReference?(
+    reference: {
+      readonly source: string
+      readonly ref: string
+      readonly label: string
+      readonly clipboardText: string
+    },
+    span: {
+      readonly start: number
+      readonly end: number
+      readonly draftRev: number
+    },
+  ): boolean
 }
 
 /** 替身 composer 模型（editor + 本地机器快照 + 键盘面；一个替身卡一个实例）。 */
@@ -161,7 +198,10 @@ export class SurrogateComposerModel {
    * 摧毁 chip 后据此把幸存 token 重物化回官方 chip，发送链才走 serializeReference
    * 出裸 <quote> 块。官方 occurrences 缺 ref 的 legacy 面 = 无备忘不重物化）。
    */
-  private readonly quoteMemo = new Map<string, { source: string; ref: string; label: string; clipboardText: string }>()
+  private readonly quoteMemo = new Map<
+    string,
+    { source: string; ref: string; label: string; clipboardText: string }
+  >()
   private unregisterEditor: (() => void) | undefined
   private unsubscribeFace: (() => void) | undefined
   /**
@@ -192,7 +232,10 @@ export class SurrogateComposerModel {
     })
     this.store = createSnapshotStore<InputState>(EMPTY_INPUT)
     const store = this.store
-    const submitOf = (mode?: InputSubmitMode, source?: 'click' | 'enter'): void => {
+    const submitOf = (
+      mode?: InputSubmitMode,
+      source?: 'click' | 'enter',
+    ): void => {
       try {
         this.face.submit(mode, source)
       } catch {
@@ -229,7 +272,11 @@ export class SurrogateComposerModel {
     this.inputActions = {
       captureInsertion: () => {
         const span = this.runtime.caretSpan()
-        return { start: span.start, end: span.end, draftRev: store.getSnapshot().draftRev }
+        return {
+          start: span.start,
+          end: span.end,
+          draftRev: store.getSnapshot().draftRev,
+        }
       },
       insertText: (text, span) => this.runtime.insertAsyncText(span, text),
       setDraft: (text) => {
@@ -250,7 +297,9 @@ export class SurrogateComposerModel {
     if (this.started) return () => undefined
     this.started = true
     this.unregisterEditor = this.runtime.register()
-    this.unsubscribeFace = (subscribeSync ?? ((listener) => this.face.subscribe(listener)))(() => {
+    this.unsubscribeFace = (
+      subscribeSync ?? ((listener) => this.face.subscribe(listener))
+    )(() => {
       this.onOfficialSync()
     })
     this.onOfficialSync()
@@ -264,12 +313,20 @@ export class SurrogateComposerModel {
   }
 
   /** React 绑定面（useSyncExternalStore 消费）。 */
-  readonly subscribeStore = (listener: () => void): (() => void) => this.store.subscribe(listener)
+  readonly subscribeStore = (listener: () => void): (() => void) =>
+    this.store.subscribe(listener)
   readonly getInputState = (): InputState => this.store.getSnapshot()
 
   /** 会话事实投影（streaming → running；promptError/subagent/removed/openState/pendingSubmissions 替身不可达 = 零值）。 */
   sessionFacts(): SessionFacts {
-    return { promptError: null, running: this.running, openState: null, pendingSubmissions: [], subagent: null, removed: false }
+    return {
+      promptError: null,
+      running: this.running,
+      openState: null,
+      pendingSubmissions: [],
+      subagent: null,
+      removed: false,
+    }
   }
 
   setRunning(running: boolean): void {
@@ -279,7 +336,10 @@ export class SurrogateComposerModel {
     this.publish()
   }
 
-  private arbitrate(key: Parameters<ComposerKeyboard['arbitrate']>[0], composing: boolean): 'consumed' | 'pick-highlighted' | 'pass' {
+  private arbitrate(
+    key: Parameters<ComposerKeyboard['arbitrate']>[0],
+    composing: boolean,
+  ): 'consumed' | 'pick-highlighted' | 'pass' {
     try {
       return this.face.mention()?.arbitrate(key, composing) ?? 'pass'
     } catch {
@@ -317,9 +377,13 @@ export class SurrogateComposerModel {
     const text = projection.clipboardText
     // fix-31：回声门按 chip 边缘归一比较（官方重物化尾规则使 chip 邻接空白在官方机
     // 侧恒为归一形态；字面不等会驱动 setDraft+重物化逐键空转回写环）。
-    if (chipEdgeNormalized(text) !== chipEdgeNormalized(this.syncedDraft)) this.writeBack(text)
+    if (chipEdgeNormalized(text) !== chipEdgeNormalized(this.syncedDraft))
+      this.writeBack(text)
     try {
-      this.face.trackMention(text, projection.selection?.end ?? projection.detectText.length)
+      this.face.trackMention(
+        text,
+        projection.selection?.end ?? projection.detectText.length,
+      )
     } catch {
       // fail-soft
     }
@@ -337,9 +401,14 @@ export class SurrogateComposerModel {
     this.harvestQuoteMemo(state?.occurrences ?? [])
     this.writingBack = true
     try {
-      const occurrences = (state?.occurrences ?? []) as readonly { readonly offset?: unknown; readonly length?: unknown }[]
+      const occurrences = (state?.occurrences ?? []) as readonly {
+        readonly offset?: unknown
+        readonly length?: unknown
+      }[]
       const chipsInvolved =
-        occurrences.length > 0 || QUOTE_DRAFT_TOKEN_RE.test(text) || QUOTE_DRAFT_TOKEN_RE.test(this.syncedDraft)
+        occurrences.length > 0 ||
+        QUOTE_DRAFT_TOKEN_RE.test(text) ||
+        QUOTE_DRAFT_TOKEN_RE.test(this.syncedDraft)
       QUOTE_DRAFT_TOKEN_RE.lastIndex = 0
       if (!chipsInvolved) {
         try {
@@ -350,10 +419,25 @@ export class SurrogateComposerModel {
         return
       }
       const delta = insertDeltaOf(this.syncedDraft, text)
-      if (delta !== undefined && state !== undefined && this.face.insertText !== undefined) {
-        const start = detectOffsetAtClipboardOffset(this.syncedDraft, occurrences, delta.at)
+      if (
+        delta !== undefined &&
+        state !== undefined &&
+        this.face.insertText !== undefined
+      ) {
+        const start = detectOffsetAtClipboardOffset(
+          this.syncedDraft,
+          occurrences,
+          delta.at,
+        )
         try {
-          if (this.face.insertText(delta.text, { start, end: start, draftRev: state.draftRev }) === true) return
+          if (
+            this.face.insertText(delta.text, {
+              start,
+              end: start,
+              draftRev: state.draftRev,
+            }) === true
+          )
+            return
         } catch {
           // fail-soft（回落症状级）
         }
@@ -388,12 +472,21 @@ export class SurrogateComposerModel {
   /** 官方 occurrences → token 备忘采集（clipboardText 全文为键；缺 ref 的行跳过）。 */
   private harvestQuoteMemo(occurrences: readonly unknown[]): void {
     for (const occ of occurrences) {
-      const row = occ as { source?: unknown; ref?: unknown; label?: unknown; clipboardText?: unknown }
+      const row = occ as {
+        source?: unknown
+        ref?: unknown
+        label?: unknown
+        clipboardText?: unknown
+      }
       if (typeof row.ref !== 'string' || row.ref === '') continue
-      const clipboardText = typeof row.clipboardText === 'string' ? row.clipboardText : undefined
+      const clipboardText =
+        typeof row.clipboardText === 'string' ? row.clipboardText : undefined
       if (clipboardText === undefined || clipboardText === '') continue
       this.quoteMemo.set(clipboardText, {
-        source: typeof row.source === 'string' && row.source !== '' ? row.source : 'quote',
+        source:
+          typeof row.source === 'string' && row.source !== ''
+            ? row.source
+            : 'quote',
         ref: row.ref,
         label: typeof row.label === 'string' ? row.label : clipboardText,
         clipboardText,
@@ -403,11 +496,14 @@ export class SurrogateComposerModel {
 
   /** 幸存 quote token 逆序重物化为官方 chip（备忘未命中跳过；全缝 fail-soft）。 */
   private rematerializeQuotes(text: string): void {
-    const tokens = [...text.matchAll(new RegExp(QUOTE_DRAFT_TOKEN_RE.source, 'g'))]
+    const tokens = [
+      ...text.matchAll(new RegExp(QUOTE_DRAFT_TOKEN_RE.source, 'g')),
+    ]
     for (let i = tokens.length - 1; i >= 0; i--) {
       const match = tokens[i]!
       const reference = this.quoteMemo.get(match[0])
-      if (reference === undefined || this.face.insertReference === undefined) continue
+      if (reference === undefined || this.face.insertReference === undefined)
+        continue
       let state: ReturnType<SuperComposerDataFace['inputState']>
       try {
         state = this.face.inputState()
@@ -420,7 +516,11 @@ export class SurrogateComposerModel {
       // 场景幸存 token 明文原位保留 + 尾插复制 chip，回灌令 chip 越删越多）。
       const start = match.index ?? 0
       try {
-        this.face.insertReference(reference, { start, end: start + match[0].length, draftRev: state.draftRev })
+        this.face.insertReference(reference, {
+          start,
+          end: start + match[0].length,
+          draftRev: state.draftRev,
+        })
       } catch {
         // fail-soft（单 token 重物化失败不阻断余量）
       }
@@ -448,9 +548,11 @@ export class SurrogateComposerModel {
       // insertReference 尾规则使 chip 邻接空白在官方机侧恒为归一形态，字面比较会把
       // 用户对 chip 邻接空白的合法删除逐键回灌回滚（吞键根因之一）。
       if (
-        (chipEdgeNormalized(state.draft) !== chipEdgeNormalized(this.runtime.projection.clipboardText)
-          || (state.occurrences?.length ?? 0) !== this.runtime.projection.occurrences.length)
-        && !this.writingBack
+        (chipEdgeNormalized(state.draft) !==
+          chipEdgeNormalized(this.runtime.projection.clipboardText) ||
+          (state.occurrences?.length ?? 0) !==
+            this.runtime.projection.occurrences.length) &&
+        !this.writingBack
       ) {
         this.runtime.restoreDraft(state.draft, quoteOccurrencesOf(state.draft))
         this.runtime.refreshProjection()
@@ -474,7 +576,8 @@ export class SurrogateComposerModel {
 
 /** 快照店 → 官方 useStore 同形 hook（InputBar 内每 read 一次 useSyncExternalStore）。 */
 function bindSnapshot<T>(store: ObservableSnapshot<T>): SnapshotHook<T> {
-  return (selector) => selector(useSyncExternalStore(store.subscribe, store.getSnapshot))
+  return (selector) =>
+    selector(useSyncExternalStore(store.subscribe, store.getSnapshot))
 }
 
 /** 替身输入区组件：复制件 InputBar 的完整宿主（composer 胶水——唯一自建 React 面）。 */
@@ -504,20 +607,46 @@ export function SurrogateComposer(props: {
   useEffect(() => {
     model.setRunning(streaming)
   }, [model, streaming])
-  const sessionStore = useMemo(() => createSnapshotStore<SessionFacts>(model.sessionFacts()), [model])
+  const sessionStore = useMemo(
+    () => createSnapshotStore<SessionFacts>(model.sessionFacts()),
+    [model],
+  )
   useEffect(() => {
     sessionStore.set(model.sessionFacts())
   }, [model, sessionStore, streaming])
   const stubNotices = useMemo(() => createSnapshotStore<null>(null), [])
-  const stubMenuLauncher = useMemo(() => createSnapshotStore<string | null>(null), [])
-  const stubStopShortcut = useMemo(() => createSnapshotStore<readonly string[]>([]), [])
-  const stubFileUploads = useMemo(() => createSnapshotStore<Readonly<Record<string, { readonly status?: string }>>>({}), [])
-  const stubLexicon = useMemo(() => createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map()), [])
-  const busyEnter = useMemo(() => createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR), [])
-  const useProjection = useMemo(() => ((_key: string) => undefined) as UseProjection, [])
+  const stubMenuLauncher = useMemo(
+    () => createSnapshotStore<string | null>(null),
+    [],
+  )
+  const stubStopShortcut = useMemo(
+    () => createSnapshotStore<readonly string[]>([]),
+    [],
+  )
+  const stubFileUploads = useMemo(
+    () =>
+      createSnapshotStore<
+        Readonly<Record<string, { readonly status?: string }>>
+      >({}),
+    [],
+  )
+  const stubLexicon = useMemo(
+    () =>
+      createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map()),
+    [],
+  )
+  const busyEnter = useMemo(
+    () => createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR),
+    [],
+  )
+  const useProjection = useMemo(
+    () => ((_key: string) => undefined) as UseProjection,
+    [],
+  )
   const barProps: ComposerBarProps = {
     useSession: bindSnapshot(sessionStore),
-    useInput: (selector) => selector(useSyncExternalStore(model.subscribeStore, model.getInputState)),
+    useInput: (selector) =>
+      selector(useSyncExternalStore(model.subscribeStore, model.getInputState)),
     inputActions: model.inputActions,
     keyboard: model.keyboard,
     addFiles: undefined,
@@ -569,7 +698,8 @@ export function SurrogateComposer(props: {
       data-dscf-official-input=""
       onFocus={(): void => onFocusChange?.(true)}
       onBlur={(event): void => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        if (event.currentTarget.contains(event.relatedTarget as Node | null))
+          return
         onFocusChange?.(false)
       }}
     >

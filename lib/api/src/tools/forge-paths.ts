@@ -13,8 +13,16 @@ export const SPEC_DOC_FILE_NAME = 'spec.md' as const
  * slug 须非空且不含 `/` 与 `\`（路径段安全性守卫——越界即拒绝，零静默纠正）。
  */
 export function specDocRelPath(slug: string): string {
-  if (typeof slug !== 'string' || slug === '' || slug.includes('/') || slug.includes('\\') || slug.includes('..')) {
-    throw new Error(`specDocRelPath: illegal slug '${String(slug)}' — must be a non-empty path segment`)
+  if (
+    typeof slug !== 'string' ||
+    slug === '' ||
+    slug.includes('/') ||
+    slug.includes('\\') ||
+    slug.includes('..')
+  ) {
+    throw new Error(
+      `specDocRelPath: illegal slug '${String(slug)}' — must be a non-empty path segment`,
+    )
   }
   return `${SPEC_DOC_ROOT}/${slug}/${SPEC_DOC_FILE_NAME}`
 }

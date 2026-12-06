@@ -23,8 +23,16 @@ import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { createGitIdentityPort } from '@dsh-forge/lib-git'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
-import { resolveMainCheckoutRoot, spawnGitWorktreePorcelain, type GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
-import type { Project, ProjectService, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import {
+  resolveMainCheckoutRoot,
+  spawnGitWorktreePorcelain,
+  type GitPorcelainRunner,
+} from '@dsh-forge/lib-path/project-root'
+import type {
+  Project,
+  ProjectService,
+  ProjectSummary,
+} from '@dsh-forge/lib-api/dto/project'
 
 /** GitIdentityPort 归并键窄面（结构化本地声明——锚查询，零包类型依赖） */
 interface GitAnchorFace {
@@ -41,31 +49,40 @@ interface GitAnchorFace {
  * realpath 失败退解析结果；探针失败 fail-loud 留痕一次（进程级去重）。非 desktop 宿主
  * 行为与 lib-git 默认实现逐位一致。
  */
-export function createDiagGitIdentityPort(log: (message: string) => void): GitAnchorFace {
+export function createDiagGitIdentityPort(
+  log: (message: string) => void,
+): GitAnchorFace {
   const seen = new Set<string>()
   return {
     commonDirAnchor(dir) {
       return new Promise<string | null>((resolveProbe) => {
-        execFile('git', ['rev-parse', '--git-common-dir'], { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
-          if (error !== null && error !== undefined) {
-            if (!seen.has(dir)) {
-              seen.add(dir)
-              const code = (error as NodeJS.ErrnoException).code
-              log(`[git-worktree] anchor 探针失败（fail-soft null）：cwd=${dir} code=${String(code)} stderr=${JSON.stringify(stderr)}`)
+        execFile(
+          'git',
+          ['rev-parse', '--git-common-dir'],
+          { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+          (error, stdout, stderr) => {
+            if (error !== null && error !== undefined) {
+              if (!seen.has(dir)) {
+                seen.add(dir)
+                const code = (error as NodeJS.ErrnoException).code
+                log(
+                  `[git-worktree] anchor 探针失败（fail-soft null）：cwd=${dir} code=${String(code)} stderr=${JSON.stringify(stderr)}`,
+                )
+              }
+              resolveProbe(null)
+              return
             }
-            resolveProbe(null)
-            return
-          }
-          const out = String(stdout ?? '').trim()
-          if (out.length === 0) {
-            resolveProbe(null)
-            return
-          }
-          const abs = isAbsolute(out) ? out : resolve(dir, out)
-          realpath(abs)
-            .then((real) => resolveProbe(real))
-            .catch(() => resolveProbe(abs))
-        })
+            const out = String(stdout ?? '').trim()
+            if (out.length === 0) {
+              resolveProbe(null)
+              return
+            }
+            const abs = isAbsolute(out) ? out : resolve(dir, out)
+            realpath(abs)
+              .then((real) => resolveProbe(real))
+              .catch(() => resolveProbe(abs))
+          },
+        )
       })
     },
   }
@@ -92,7 +109,10 @@ export interface WorktreeIdentityAssembly extends WorktreeIdentityOverrides {
 }
 
 /** forgeProjects 消费窄面（bridge 代理 / 真服务结构兼容） */
-export type ForgeProjectsIdentityFace = Pick<ProjectService, 'listProjects' | 'getProject'>
+export type ForgeProjectsIdentityFace = Pick<
+  ProjectService,
+  'listProjects' | 'getProject'
+>
 
 /**
  * 集成层扩展点实现（归并 resolveProject + worktree_dir 提供者）。
@@ -113,7 +133,9 @@ export function createWorktreeIdentity(
       const next = new Map<string, string>()
       for (const row of rows) {
         // worktree_dir 列在 Project（getProject 读面）——Summary 不携带，逐行补读（行数 = 项目数，量级小）
-        const full: Project | null = await projects.getProject(row.id).catch(() => null)
+        const full: Project | null = await projects
+          .getProject(row.id)
+          .catch(() => null)
         if (full?.worktreeDir !== undefined && full.worktreeDir !== '') {
           next.set(normalizeFsPath(full.wsPath), full.worktreeDir)
         }
@@ -121,7 +143,9 @@ export function createWorktreeIdentity(
       dirSnapshot = next
       return true
     } catch (cause) {
-      log(`[git-worktree] worktree_dir 快照刷新失败（提供者退默认目录）：${String(cause)}`)
+      log(
+        `[git-worktree] worktree_dir 快照刷新失败（提供者退默认目录）：${String(cause)}`,
+      )
       return false
     }
   }
@@ -137,22 +161,29 @@ export function createWorktreeIdentity(
    * 两者皆不成立（祖先仓清单不含该行）= 非 git 目录误判 → 拒绝归属（能力位 false）。
    * git 缺席/探针失败/空清单 = fail-soft false（lib reason 错误面——不静默，log 留痕）。
    */
-  const isGenuineGitRoot = async (rowPath: string, anchorKey: string): Promise<boolean> => {
+  const isGenuineGitRoot = async (
+    rowPath: string,
+    anchorKey: string,
+  ): Promise<boolean> => {
     if (anchorKey.startsWith(`${normalizeFsPath(rowPath)}/`)) return true
     const probe = resolveMainCheckoutRoot(rowPath, porcelainRun)
     if (probe.entries === undefined) {
-      log(`[git-worktree] worktree 清单探针 fail-soft（判非本仓成员）：${rowPath}：${probe.reason ?? 'unknown'}`)
+      log(
+        `[git-worktree] worktree 清单探针 fail-soft（判非本仓成员）：${rowPath}：${probe.reason ?? 'unknown'}`,
+      )
       return false
     }
     const rowKey = normalizeFsPath(rowPath)
     return probe.entries.some((entry) => normalizeFsPath(entry.path) === rowKey)
   }
 
-/** 诊断去重锚（进程级一次——bug 779422b0 第二轮诊断面） */
-const anchorNullWarned = new Set<string>()
-const missWarned = new Set<string>()
+  /** 诊断去重锚（进程级一次——bug 779422b0 第二轮诊断面） */
+  const anchorNullWarned = new Set<string>()
+  const missWarned = new Set<string>()
 
-const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | null> => {
+  const resolveProject = async (
+    cwd: string,
+  ): Promise<WorktreeProjectResolution | null> => {
     try {
       const anchor = await git.commonDirAnchor(cwd)
       if (anchor === null) {
@@ -160,12 +191,16 @@ const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | 
         // 出口之一——fail-loud 留痕一次（进程级去重不刷屏）。
         if (!anchorNullWarned.has(cwd)) {
           anchorNullWarned.add(cwd)
-          log(`[git-worktree] identity：git 锚探针 null——归属恒 null：cwd=${cwd}`)
+          log(
+            `[git-worktree] identity：git 锚探针 null——归属恒 null：cwd=${cwd}`,
+          )
         }
         return null // 非 git / git 缺席 / 探测失败 → 能力位 false（fail-soft）
       }
       const anchorKey = normalizeFsPath(anchor)
-      const rows: readonly ProjectSummary[] = await projects.listProjects().catch(() => [])
+      const rows: readonly ProjectSummary[] = await projects
+        .listProjects()
+        .catch(() => [])
       let hit: ProjectSummary | undefined
       const cwdKey = normalizeFsPath(cwd)
       for (const row of rows) {
@@ -174,7 +209,10 @@ const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | 
         // 非 git 注册根独占其子树（bug bc81f4b8/57b494f5）：cwd 落在非 git 注册根内（含精确
         // 命中）→ 归属即 null——祖先仓锚不越权把该子树判回 git 项目（防 seal 误封存拒发 /
         // list 误注入祖先仓清单）。核验只对包含 cwd 的行做（其余行与本 cwd 归属无关）。
-        if ((cwdKey === rowKey || cwdKey.startsWith(`${rowKey}/`)) && !(await isGenuineGitRoot(row.wsPath, anchorKey))) {
+        if (
+          (cwdKey === rowKey || cwdKey.startsWith(`${rowKey}/`)) &&
+          !(await isGenuineGitRoot(row.wsPath, anchorKey))
+        ) {
           return null
         }
         // 精确命中（cwd 即注册根）短路——退路 = 同锚首行（存量双行归 core 注册链仲裁归档，
@@ -210,21 +248,36 @@ const resolveProject = async (cwd: string): Promise<WorktreeProjectResolution | 
         // 另一静默出口——fail-loud 留痕一次（含行集概要，进程级去重不刷屏）。
         if (!missWarned.has(cwd)) {
           missWarned.add(cwd)
-          const rowsBrief = rows.map((r) => `${normalizeFsPath(r.wsPath)}${r.archived ? '(archived)' : ''}`).join(' | ')
-          log(`[git-worktree] identity：无同锚活跃行——归属恒 null：cwd=${cwd} anchor=${anchorKey} rows(${rows.length})=${rowsBrief || '<空集>'}`)
+          const rowsBrief = rows
+            .map(
+              (r) =>
+                `${normalizeFsPath(r.wsPath)}${r.archived ? '(archived)' : ''}`,
+            )
+            .join(' | ')
+          log(
+            `[git-worktree] identity：无同锚活跃行——归属恒 null：cwd=${cwd} anchor=${anchorKey} rows(${rows.length})=${rowsBrief || '<空集>'}`,
+          )
         }
         return null // 无同锚活跃行 → 归并失效（未注册仓库）
       }
       await refresh().catch(() => false) // 顺带刷新目录快照（同步提供者取数缓存——随归并自愈）
-      return { projectId: hit.id, projectRoot: hit.wsPath, isGit: true, projectName: hit.name }
+      return {
+        projectId: hit.id,
+        projectRoot: hit.wsPath,
+        isGit: true,
+        projectName: hit.name,
+      }
     } catch (cause) {
-      log(`[git-worktree] resolveProject 归并失败（fail-soft null）：${String(cause)}`)
+      log(
+        `[git-worktree] resolveProject 归并失败（fail-soft null）：${String(cause)}`,
+      )
       return null
     }
   }
 
   const getWorktreeDir = (projectRoot: string): string =>
-    dirSnapshot.get(normalizeFsPath(projectRoot)) ?? join(projectRoot, '.forge', 'worktrees')
+    dirSnapshot.get(normalizeFsPath(projectRoot)) ??
+    join(projectRoot, '.forge', 'worktrees')
 
   return { resolveProject, getWorktreeDir, refresh }
 }

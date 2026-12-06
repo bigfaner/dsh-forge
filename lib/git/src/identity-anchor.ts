@@ -20,7 +20,11 @@ import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
-import { parseWorktreePorcelain, spawnGitWorktreePorcelain, type GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
+import {
+  parseWorktreePorcelain,
+  spawnGitWorktreePorcelain,
+  type GitPorcelainRunner,
+} from '@dsh-forge/lib-path/project-root'
 
 const execFileP = promisify(execFile)
 
@@ -67,8 +71,12 @@ export function selectMainWorktree(
   const first = candidates[0]
   if (first === undefined) return null
   if (candidates.length === 1) return first.id
-  const byBranch = (branch: string | null): MainWorktreeCandidate | undefined =>
-    branch === null ? undefined : candidates.find((c) => c.branch !== null && c.branch === branch)
+  const byBranch = (
+    branch: string | null,
+  ): MainWorktreeCandidate | undefined =>
+    branch === null
+      ? undefined
+      : candidates.find((c) => c.branch !== null && c.branch === branch)
   const originHit = byBranch(opts.originDefaultBranch)
   if (originHit !== undefined) return originHit.id
   const mainHit = byBranch('main')
@@ -83,9 +91,16 @@ export function selectMainWorktree(
 }
 
 /** git 命令只读封装（fail-soft：任何失败 → null） */
-async function gitOut(dir: string, args: readonly string[]): Promise<string | null> {
+async function gitOut(
+  dir: string,
+  args: readonly string[],
+): Promise<string | null> {
   try {
-    const r = await execFileP('git', [...args], { cwd: dir, windowsHide: true, maxBuffer: 4 * 1024 * 1024 })
+    const r = await execFileP('git', [...args], {
+      cwd: dir,
+      windowsHide: true,
+      maxBuffer: 4 * 1024 * 1024,
+    })
     return r.stdout.trim()
   } catch {
     return null
@@ -93,7 +108,10 @@ async function gitOut(dir: string, args: readonly string[]): Promise<string | nu
 }
 
 /** common dir 输出 → realpath 锚（相对输出按 dir 解析；realpath 失败退解析结果） */
-async function anchorFromCommonDir(dir: string, out: string): Promise<string | null> {
+async function anchorFromCommonDir(
+  dir: string,
+  out: string,
+): Promise<string | null> {
   if (out.length === 0) return null
   const abs = isAbsolute(out) ? out : resolve(dir, out)
   try {
@@ -110,7 +128,9 @@ async function anchorFromCommonDir(dir: string, out: string): Promise<string | n
  * 默认分支 = git branch -r 解析 'origin/HEAD -> origin/<分支>' 行。git 缺席/非 git
  * 目录 → 全 null（能力位 false）。run 探针缝供测试注入桩（默认 = lib-path 生产探针）。
  */
-export function createGitIdentityPort(run: GitPorcelainRunner = spawnGitWorktreePorcelain): GitIdentityPort {
+export function createGitIdentityPort(
+  run: GitPorcelainRunner = spawnGitWorktreePorcelain,
+): GitIdentityPort {
   return {
     async commonDirAnchor(dir) {
       const out = await gitOut(dir, ['rev-parse', '--git-common-dir'])
@@ -127,7 +147,10 @@ export function createGitIdentityPort(run: GitPorcelainRunner = spawnGitWorktree
       if (porcelain.length === 0) return []
       return porcelain.map((entry) => ({
         path: entry.path,
-        branch: entry.branch === undefined ? null : entry.branch.replace(/^refs\/heads\//, ''),
+        branch:
+          entry.branch === undefined
+            ? null
+            : entry.branch.replace(/^refs\/heads\//, ''),
       }))
     },
     async originDefaultBranch(dir) {

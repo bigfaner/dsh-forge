@@ -5,7 +5,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../host/storage/index.js'
 import { createKnowledgeService } from '../../host/service/service.js'
 import type { BrowseKnowledgeService } from '../../host/service/types.js'
 
@@ -37,25 +40,48 @@ afterAll(() => {
 })
 
 const hitRowsOf = (callId: string): Record<string, unknown>[] =>
-  (db.prepare(`SELECT entry_id FROM knowledge_recall_logs WHERE call_id = ? AND entry_id IS NOT NULL`).all(callId) as Record<string, unknown>[])
+  db
+    .prepare(
+      `SELECT entry_id FROM knowledge_recall_logs WHERE call_id = ? AND entry_id IS NOT NULL`,
+    )
+    .all(callId) as Record<string, unknown>[]
 
 describe('search 服务面 limit 截断与召回落账同源（1.18）', () => {
   it('q.limit=3：admitted 19 条只返回 3 条、只落 3 行（落账 hits ≤ limit）', async () => {
-    const hits = await service.search({ projectId, sessionId: 's-pin', text: 'limitpin', callId: 'call-limit-pin-1', limit: 3 })
+    const hits = await service.search({
+      projectId,
+      sessionId: 's-pin',
+      text: 'limitpin',
+      callId: 'call-limit-pin-1',
+      limit: 3,
+    })
     expect(hits).toHaveLength(3)
     const rows = hitRowsOf('call-limit-pin-1')
     expect(rows).toHaveLength(3)
-    expect(rows.map((r) => r['entry_id']).sort()).toEqual(hits.map((h) => h.entryId).sort())
+    expect(rows.map((r) => r['entry_id']).sort()).toEqual(
+      hits.map((h) => h.entryId).sort(),
+    )
   })
 
   it('q.limit=5：显式 limit 透传生效（返回与落账同步放大）', async () => {
-    const hits = await service.search({ projectId, sessionId: 's-pin', text: 'limitpin', callId: 'call-limit-pin-2', limit: 5 })
+    const hits = await service.search({
+      projectId,
+      sessionId: 's-pin',
+      text: 'limitpin',
+      callId: 'call-limit-pin-2',
+      limit: 5,
+    })
     expect(hits).toHaveLength(5)
     expect(hitRowsOf('call-limit-pin-2')).toHaveLength(5)
   })
 
   it('q.limit 缺省：服务面不截断——admitted 全量落账（legacy 可选语义保留）', async () => {
-    const hits = await service.search({ projectId, sessionId: 's-pin', text: 'limitpin', callId: 'call-limit-pin-3' })
+    const hits = await service.search({
+      projectId,
+      sessionId: 's-pin',
+      text: 'limitpin',
+      callId: 'call-limit-pin-3',
+    })
     expect(hits).toHaveLength(ADMITTED)
     expect(hitRowsOf('call-limit-pin-3')).toHaveLength(ADMITTED)
   })

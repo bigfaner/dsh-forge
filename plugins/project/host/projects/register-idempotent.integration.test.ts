@@ -6,8 +6,16 @@
 // ——pin-04 S4 语义桩同规格），断言：对已注册路径再添加 → 官方 registry 幂等不新建、
 // projects 行按 ws_path 归并（同 projectId/workspaceId 稳定、零重复行）。
 import { describe, expect, it, vi } from 'vitest'
-import { PROJECT_DB_PREFIX, openDomainDb, type DomainDb } from '../db/connection.js'
-import { createRegistryAdapter, type OfficialRegistryFace, type OfficialWorkspaceFace } from './registry-adapter.js'
+import {
+  PROJECT_DB_PREFIX,
+  openDomainDb,
+  type DomainDb,
+} from '../db/connection.js'
+import {
+  createRegistryAdapter,
+  type OfficialRegistryFace,
+  type OfficialWorkspaceFace,
+} from './registry-adapter.js'
 import { ProjectsRegisterService } from './register.js'
 
 /** 官方 registry face fake（createCanonical 幂等语义——canonical 键归一后 find-or-create）。 */
@@ -15,7 +23,10 @@ function officialRegistryFake(): OfficialRegistryFace & {
   /** face.create 调用次数（幂等断言面） */
   createCalls(): number
 } {
-  const byId = new Map<string, OfficialWorkspaceFace & { setTitle(t: string): Promise<void> }>()
+  const byId = new Map<
+    string,
+    OfficialWorkspaceFace & { setTitle(t: string): Promise<void> }
+  >()
   const byCanonical = new Map<string, string>()
   let seq = 0
   let calls = 0
@@ -31,14 +42,15 @@ function officialRegistryFake(): OfficialRegistryFace & {
       const existingId = byCanonical.get(canonical)
       if (existingId !== undefined) return byId.get(existingId)! // 同 canonical → 既有实体（标题不变）
       seq += 1
-      const ws: OfficialWorkspaceFace & { setTitle(t: string): Promise<void> } = {
-        id: `ws-official-${seq}`,
-        path: canonical,
-        title: title ?? `ws-${seq}`,
-        setTitle: async (t) => {
-          ws.title = t
-        },
-      }
+      const ws: OfficialWorkspaceFace & { setTitle(t: string): Promise<void> } =
+        {
+          id: `ws-official-${seq}`,
+          path: canonical,
+          title: title ?? `ws-${seq}`,
+          setTitle: async (t) => {
+            ws.title = t
+          },
+        }
       byId.set(ws.id, ws)
       byCanonical.set(canonical, ws.id)
       return ws
@@ -76,7 +88,11 @@ function rigOf(face: ReturnType<typeof officialRegistryFake>) {
 }
 
 const WS = 'Z:\\ws\\proj'
-const INPUT = { workspaceDir: WS, name: 'proj', forgeDir: 'Z:\\ws\\proj\\.forge' }
+const INPUT = {
+  workspaceDir: WS,
+  name: 'proj',
+  forgeDir: 'Z:\\ws\\proj\\.forge',
+}
 
 describe('注册幂等归并集成（真实注册链 × 官方 createCanonical 幂等面）', () => {
   it('对已注册路径再添加：registry 幂等不新建 + projects 行按 ws_path 归并（零重复行）', async () => {
@@ -120,7 +136,9 @@ describe('注册幂等归并集成（真实注册链 × 官方 createCanonical �
     // 行按 canonical ws_path 落库归并
     const rows = rig.db.repos.projects.list({ includeArchived: true })
     expect(rows).toHaveLength(1)
-    expect(rig.db.repos.workspaces.findByWsPath(WS)!.workspaceId).toBe(seeded.id)
+    expect(rig.db.repos.workspaces.findByWsPath(WS)!.workspaceId).toBe(
+      seeded.id,
+    )
   })
 
   it('createCanonical 幂等自证（dsh-workspace lib/index.js:647-648 同规格）：同 canonical 两次 create 同实体', async () => {

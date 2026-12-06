@@ -10,9 +10,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../host/storage/index.js'
 import { createKnowledgeService } from '../../host/service/service.js'
-import { KNOWLEDGE_HEAT_TERM, prepareHeatByEntry } from '../../host/service/internal.js'
+import {
+  KNOWLEDGE_HEAT_TERM,
+  prepareHeatByEntry,
+} from '../../host/service/internal.js'
 
 let home: string
 let db: Database.Database
@@ -21,7 +27,11 @@ beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-heat-'))
   db = openKnowledgeDatabase(join(home, 'knowledge.db'))
   // sessionRecall 两级解析第一级注册行锚（projectId 'p1' 供 heat.test 主项目使用）
-  createKnowledgeRegistry(db).upsert(join(home, 'ws'), join(home, 'ws', '.knowledge'), 'p1')
+  createKnowledgeRegistry(db).upsert(
+    join(home, 'ws'),
+    join(home, 'ws', '.knowledge'),
+    'p1',
+  )
 })
 
 afterAll(() => {
@@ -41,7 +51,14 @@ function insertRecall(o: {
     `INSERT INTO knowledge_recall_logs (
        project_id, call_id, session_id, verb, entry_id, frontmatter_id, hit_count, feedback, created_at
      ) VALUES (?, ?, 'heat-test', ?, ?, ?, 1, ?, '2026-01-01T00:00:00Z')`,
-  ).run(o.projectId, `c-${Math.random()}`, o.verb, o.entryId ?? null, o.frontmatterId ?? null, o.feedback ?? 0)
+  ).run(
+    o.projectId,
+    `c-${Math.random()}`,
+    o.verb,
+    o.entryId ?? null,
+    o.frontmatterId ?? null,
+    o.feedback ?? 0,
+  )
 }
 
 describe('热度终式（SC-5——prepareHeatByEntry 单表聚合面）', () => {
@@ -50,7 +67,11 @@ describe('热度终式（SC-5——prepareHeatByEntry 单表聚合面）', () =>
     insertRecall({ projectId: 'p1', entryId: 102, verb: 'search' })
     insertRecall({ projectId: 'p1', entryId: 102, verb: 'read-abstract' })
     insertRecall({ projectId: 'p1', entryId: 102, verb: 'browse' })
-    const heat = new Map(prepareHeatByEntry(db).all().map((r) => [r.entry_id, r.heat]))
+    const heat = new Map(
+      prepareHeatByEntry(db)
+        .all()
+        .map((r) => [r.entry_id, r.heat]),
+    )
     expect(heat.get(101)).toBe(1)
     expect(heat.get(102)).toBe(0)
   })
@@ -58,8 +79,17 @@ describe('热度终式（SC-5——prepareHeatByEntry 单表聚合面）', () =>
   it('② feedback = -1 行计 0（负反馈剔除计数贡献——含 read 行同剔）', () => {
     insertRecall({ projectId: 'p1', entryId: 103, verb: 'read', feedback: -1 })
     insertRecall({ projectId: 'p1', entryId: 104, verb: 'read', feedback: 1 })
-    insertRecall({ projectId: 'p1', entryId: 104, verb: 'search', feedback: -1 })
-    const heat = new Map(prepareHeatByEntry(db).all().map((r) => [r.entry_id, r.heat]))
+    insertRecall({
+      projectId: 'p1',
+      entryId: 104,
+      verb: 'search',
+      feedback: -1,
+    })
+    const heat = new Map(
+      prepareHeatByEntry(db)
+        .all()
+        .map((r) => [r.entry_id, r.heat]),
+    )
     expect(heat.get(103)).toBe(0) // 负反馈的 read 行 → 0
     expect(heat.get(104)).toBe(1) // 正反馈 = 保持计数 + 无增益；负反馈 search 行计 0
   })
@@ -68,7 +98,9 @@ describe('热度终式（SC-5——prepareHeatByEntry 单表聚合面）', () =>
     insertRecall({ projectId: 'p-a', entryId: 105, verb: 'read' })
     insertRecall({ projectId: 'p-b', entryId: 105, verb: 'read' })
     const rows = prepareHeatByEntry(db).all()
-    expect(rows.filter((r) => r.entry_id === 105)).toEqual([{ entry_id: 105, heat: 2 }])
+    expect(rows.filter((r) => r.entry_id === 105)).toEqual([
+      { entry_id: 105, heat: 2 },
+    ])
   })
 })
 
@@ -78,13 +110,26 @@ describe('双语句字面量同源（SC-5 pin——internal.ts 单源常量）',
   })
 
   it('service selectHeatByFrontmatterId 消费同一常量：frontmatter 维度 heat = read 行 1.0 / 负反馈 0', async () => {
-    const service = createKnowledgeService({ db, resolveWsPath: () => undefined })
+    const service = createKnowledgeService({
+      db,
+      resolveWsPath: () => undefined,
+    })
     insertRecall({ projectId: 'p1', frontmatterId: 'kb-fm-1', verb: 'read' })
-    insertRecall({ projectId: 'p1', frontmatterId: 'kb-fm-2', verb: 'read', feedback: -1 })
+    insertRecall({
+      projectId: 'p1',
+      frontmatterId: 'kb-fm-2',
+      verb: 'read',
+      feedback: -1,
+    })
     insertRecall({ projectId: 'p1', frontmatterId: 'kb-fm-2', verb: 'search' })
     // 经 sessionRecall 命中行 heat 读回（frontmatter 维度兜底路径 = selectHeatByFrontmatterId 供数）
-    const groups = await service.sessionRecall({ projectId: 'p1', sessionId: 'heat-test' })
-    const heatById = new Map(groups.flatMap((g) => g.hits).map((h) => [h.frontmatterId, h.heat]))
+    const groups = await service.sessionRecall({
+      projectId: 'p1',
+      sessionId: 'heat-test',
+    })
+    const heatById = new Map(
+      groups.flatMap((g) => g.hits).map((h) => [h.frontmatterId, h.heat]),
+    )
     expect(heatById.get('kb-fm-1')).toBe(1)
     expect(heatById.get('kb-fm-2')).toBe(0)
     expect(service.heatByEntry('p1')).toBeDefined()
@@ -99,9 +144,17 @@ describe('selectSessionRows project 过滤豁免回归钉（roundtable2 M2）', 
     createKnowledgeRegistry(db).upsert(wsB, join(wsB, '.knowledge'), 'p-b')
     insertRecall({ projectId: 'p-a', frontmatterId: 'kb-a-1', verb: 'search' })
     insertRecall({ projectId: 'p-b', frontmatterId: 'kb-b-1', verb: 'search' })
-    const service = createKnowledgeService({ db, resolveWsPath: () => undefined })
-    const groupsA = await service.sessionRecall({ projectId: 'p-a', sessionId: 'heat-test' })
-    const frontmatterIds = groupsA.flatMap((g) => g.hits).map((h) => h.frontmatterId)
+    const service = createKnowledgeService({
+      db,
+      resolveWsPath: () => undefined,
+    })
+    const groupsA = await service.sessionRecall({
+      projectId: 'p-a',
+      sessionId: 'heat-test',
+    })
+    const frontmatterIds = groupsA
+      .flatMap((g) => g.hits)
+      .map((h) => h.frontmatterId)
     expect(frontmatterIds).toContain('kb-a-1')
     expect(frontmatterIds).not.toContain('kb-b-1')
   })

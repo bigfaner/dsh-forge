@@ -9,7 +9,11 @@
 // 补写反而引入双真源漂移；`member_role` 词表保留 'worktree' 仅为 DAO toRole 防御口径。
 import type Database from '@dsh-forge/lib-db'
 import type { ProjectDbTables } from '../migrations.js'
-import type { ProjectRow, WorkspaceRow, WorkspaceMemberRole } from '../row-types.js'
+import type {
+  ProjectRow,
+  WorkspaceRow,
+  WorkspaceMemberRole,
+} from '../row-types.js'
 
 interface WorkspaceDbRow {
   id: number
@@ -22,7 +26,8 @@ interface WorkspaceDbRow {
 }
 
 function toRole(r: string): WorkspaceMemberRole {
-  if (r !== 'main' && r !== 'worktree') throw new Error(`member_role 越界: ${r}`)
+  if (r !== 'main' && r !== 'worktree')
+    throw new Error(`member_role 越界: ${r}`)
   return r
 }
 
@@ -86,7 +91,10 @@ export class WorkspacesRepo {
 
   get(id: number): WorkspaceRow | undefined {
     const r = this.#db
-      .prepare<[number], WorkspaceDbRow>(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE id = ?`)
+      .prepare<
+        [number],
+        WorkspaceDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE id = ?`)
       .get(id)
     return r ? toRow(r) : undefined
   }
@@ -94,14 +102,19 @@ export class WorkspacesRepo {
   /** 对账修引用 DAO 单点（relink/recreate 单向修应用侧——workspace_id 弱引用重锚）。 */
   updateWorkspaceRef(id: number, workspaceId: string): void {
     this.#db
-      .prepare(`UPDATE ${this.#tables.workspaces} SET workspace_id = ? WHERE id = ?`)
+      .prepare(
+        `UPDATE ${this.#tables.workspaces} SET workspace_id = ? WHERE id = ?`,
+      )
       .run(workspaceId, id)
   }
 
   /** 归属键谓词 DAO 单点：ws_path → 关系行（anchor 链 / 防重挂判据消费）。 */
   findByWsPath(wsPath: string): WorkspaceRow | undefined {
     const r = this.#db
-      .prepare<[string], WorkspaceDbRow>(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE ws_path = ?`)
+      .prepare<
+        [string],
+        WorkspaceDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE ws_path = ?`)
       .get(wsPath)
     return r ? toRow(r) : undefined
   }
@@ -121,9 +134,10 @@ export class WorkspacesRepo {
 
   getMain(projectId: string): WorkspaceRow | undefined {
     const r = this.#db
-      .prepare<[string], WorkspaceDbRow>(
-        `SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE project_id = ? AND member_role = 'main'`,
-      )
+      .prepare<
+        [string],
+        WorkspaceDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE project_id = ? AND member_role = 'main'`)
       .get(projectId)
     return r ? toRow(r) : undefined
   }
@@ -131,9 +145,10 @@ export class WorkspacesRepo {
   /** 身份别名 DAO 单点（bug a99a7293 读面）：workspace_id（官方语境 projectId 形态）→ main 行。 */
   getMainByWorkspaceId(workspaceId: string): WorkspaceRow | undefined {
     const r = this.#db
-      .prepare<[string], WorkspaceDbRow>(
-        `SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE workspace_id = ? AND member_role = 'main'`,
-      )
+      .prepare<
+        [string],
+        WorkspaceDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.workspaces} WHERE workspace_id = ? AND member_role = 'main'`)
       .get(workspaceId)
     return r ? toRow(r) : undefined
   }
@@ -150,14 +165,20 @@ export class WorkspacesRepo {
   }
 
   deleteById(id: number): void {
-    this.#db.prepare(`DELETE FROM ${this.#tables.workspaces} WHERE id = ?`).run(id)
+    this.#db
+      .prepare(`DELETE FROM ${this.#tables.workspaces} WHERE id = ?`)
+      .run(id)
   }
 
   deleteByWsPath(wsPath: string): void {
-    this.#db.prepare(`DELETE FROM ${this.#tables.workspaces} WHERE ws_path = ?`).run(wsPath)
+    this.#db
+      .prepare(`DELETE FROM ${this.#tables.workspaces} WHERE ws_path = ?`)
+      .run(wsPath)
   }
 
   deleteByProject(projectId: string): void {
-    this.#db.prepare(`DELETE FROM ${this.#tables.workspaces} WHERE project_id = ?`).run(projectId)
+    this.#db
+      .prepare(`DELETE FROM ${this.#tables.workspaces} WHERE project_id = ?`)
+      .run(projectId)
   }
 }

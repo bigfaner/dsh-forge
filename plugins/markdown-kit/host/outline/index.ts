@@ -40,9 +40,16 @@ function setextUnderlineLevel(trimmed: string): 1 | 2 | undefined {
  * 纯文本扫描：逐行收集真实标题（跳过 ``` 围栏内一切行），同步记录 setext
  * 下划线标题文本行——单趟扫描，行号即锚。
  */
-function scanHeadings(doc: string): { headings: Array<{ title: string; level: 1 | 2 | 3 | 4 | 5 | 6; line: number }>; setextLines: number[] } {
+function scanHeadings(doc: string): {
+  headings: Array<{ title: string; level: 1 | 2 | 3 | 4 | 5 | 6; line: number }>
+  setextLines: number[]
+} {
   const lines = doc.split(/\r\n|\n/)
-  const headings: Array<{ title: string; level: 1 | 2 | 3 | 4 | 5 | 6; line: number }> = []
+  const headings: Array<{
+    title: string
+    level: 1 | 2 | 3 | 4 | 5 | 6
+    line: number
+  }> = []
   const setextLines: number[] = []
   let inFence = false
   for (let i = 0; i < lines.length; i++) {
@@ -56,13 +63,24 @@ function scanHeadings(doc: string): { headings: Array<{ title: string; level: 1 
     if (inFence) continue
     const atx = ATX_PATTERN.exec(trimmed)
     if (atx !== null) {
-      headings.push({ title: atx[2]!.trim(), level: atx[1]!.length as 1 | 2 | 3 | 4 | 5 | 6, line: i + 1 })
+      headings.push({
+        title: atx[2]!.trim(),
+        level: atx[1]!.length as 1 | 2 | 3 | 4 | 5 | 6,
+        line: i + 1,
+      })
       continue
     }
     const prev = i > 0 ? lines[i - 1] : undefined
     if (prev === undefined) continue
     const prevTrimmed = prev.trim()
-    if (trimmed !== '' && !trimmed.startsWith('#') && prevTrimmed !== '' && !prevTrimmed.startsWith('#') && setextUnderlineLevel(prevTrimmed) === undefined && setextUnderlineLevel(trimmed) !== undefined) {
+    if (
+      trimmed !== '' &&
+      !trimmed.startsWith('#') &&
+      prevTrimmed !== '' &&
+      !prevTrimmed.startsWith('#') &&
+      setextUnderlineLevel(prevTrimmed) === undefined &&
+      setextUnderlineLevel(trimmed) !== undefined
+    ) {
       setextLines.push(i + 1) // 下划线行号（1-based）——不支持语义的显式标注锚
     }
   }
@@ -73,12 +91,24 @@ function scanHeadings(doc: string): { headings: Array<{ title: string; level: 1 
  * 平铺标题序列 → 嵌套树：栈式回挂——新节点挂到栈中最近一个 level 更小的节点；
  * 跳级（h1 直接跟 h3）不报错，h3 挂到 h1（宽松嵌套，不丢节点）。
  */
-function buildTree(headings: Array<{ title: string; level: 1 | 2 | 3 | 4 | 5 | 6; line: number }>): OutlineNode[] {
+function buildTree(
+  headings: Array<{
+    title: string
+    level: 1 | 2 | 3 | 4 | 5 | 6
+    line: number
+  }>,
+): OutlineNode[] {
   const roots: OutlineNode[] = []
   const stack: OutlineNode[] = []
   for (const h of headings) {
-    const node: OutlineNode = { title: h.title, level: h.level, line: h.line, children: [] }
-    while (stack.length > 0 && (stack[stack.length - 1]?.level ?? 0) >= h.level) stack.pop()
+    const node: OutlineNode = {
+      title: h.title,
+      level: h.level,
+      line: h.line,
+      children: [],
+    }
+    while (stack.length > 0 && (stack[stack.length - 1]?.level ?? 0) >= h.level)
+      stack.pop()
     const parent = stack[stack.length - 1]
     if (parent === undefined) roots.push(node)
     else parent.children.push(node)
@@ -91,9 +121,15 @@ function buildTree(headings: Array<{ title: string; level: 1 | 2 | 3 | 4 | 5 | 6
  * 提取 md 文档标题层级树（单源执行体——壳层只传纯文本与可选项）。
  * depth 在场 = 只保留 level <= depth 的节点后按原序重嵌套（双向截断判决锚）。
  */
-export function parseMarkdownOutline(doc: string, options: OutlineParseOptions = {}): OutlineResult {
+export function parseMarkdownOutline(
+  doc: string,
+  options: OutlineParseOptions = {},
+): OutlineResult {
   const { headings, setextLines } = scanHeadings(doc)
-  const kept = options.depth === undefined ? headings : headings.filter((h) => h.level <= options.depth!)
+  const kept =
+    options.depth === undefined
+      ? headings
+      : headings.filter((h) => h.level <= options.depth!)
   return {
     nodes: buildTree(kept),
     ...(setextLines.length > 0 ? { setextUnsupportedLines: setextLines } : {}),
@@ -105,7 +141,9 @@ export function renderOutlineTree(nodes: readonly OutlineNode[]): string {
   const lines: string[] = []
   const walk = (list: readonly OutlineNode[], depth: number): void => {
     for (const n of list) {
-      lines.push(`${'  '.repeat(depth)}${'#'.repeat(n.level)} ${n.title} (line ${n.line})`)
+      lines.push(
+        `${'  '.repeat(depth)}${'#'.repeat(n.level)} ${n.title} (line ${n.line})`,
+      )
       walk(n.children, depth + 1)
     }
   }

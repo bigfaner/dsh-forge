@@ -11,11 +11,15 @@
 // Hard Rule：UI 菜单（taskDetail.allowedTransitions → 转移对话框选项集）与服务端校验
 // （transitionTask 先验 toStatus ∈ transitionTargets(current, face)）共用本纯函数，
 // 禁复制第二实现（零漂移）。定位铁律：纯函数禁 IO。
-import { defineStateMachine, type StateMachineConfig, type TransitionMeta } from "@dsh-forge/lib-status-machine";
-import { TASK_STATUSES, type TaskStatus } from "@dsh-forge/lib-api/labels";
-import { InvalidTransitionError, type TransitionFace } from "./errors.js";
+import {
+  defineStateMachine,
+  type StateMachineConfig,
+  type TransitionMeta,
+} from '@dsh-forge/lib-status-machine'
+import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
+import { InvalidTransitionError, type TransitionFace } from './errors.js'
 
-export type { TransitionFace };
+export type { TransitionFace }
 
 /**
  * 动作标识 = 入口标识（谁发起这次状态写入），闭集：域动词取函数名；工具取工具名；钩子取
@@ -23,26 +27,26 @@ export type { TransitionFace };
  * 名——写入点在 host/loop/driver.ts 的 pause 方法体（方法体内留有含标识的注释锚）。
  */
 export type TaskAction =
-  | "claimTask"
-  | "submitTask"
-  | "reconcileInterrupted"
-  | "unblockTask"
-  | "releaseClaimedTask"
-  | "reviseAndRequeue"
-  | "auto-block"
-  | "auto-restore"
-  | "driver.pause"
-  | "onRecurrenceEscalation"
-  | "restorePausedCards"
-  | "interruptedize"
-  | "rejectLanding"
-  | "reviewTaskAc"
-  | "transition_task";
+  | 'claimTask'
+  | 'submitTask'
+  | 'reconcileInterrupted'
+  | 'unblockTask'
+  | 'releaseClaimedTask'
+  | 'reviseAndRequeue'
+  | 'auto-block'
+  | 'auto-restore'
+  | 'driver.pause'
+  | 'onRecurrenceEscalation'
+  | 'restorePausedCards'
+  | 'interruptedize'
+  | 'rejectLanding'
+  | 'reviewTaskAc'
+  | 'transition_task'
 
 /** 任务域边元数据（lib-status-machine 类型参数 M 的本域扩展——actions 挂在边上） */
 export interface TaskEdgeMeta extends TransitionMeta {
   /** 走这条边的动作；无 actions 的边只表达可达性 */
-  actions?: readonly TaskAction[];
+  actions?: readonly TaskAction[]
 }
 
 /**
@@ -64,60 +68,82 @@ export interface TaskEdgeMeta extends TransitionMeta {
  * - rejectLanding：completed → interrupted；reviewTaskAc：completed / skipped / rejected → interrupted
  */
 const AGENT_STATES = {
-  initial: "pending",
+  initial: 'pending',
   states: {
     pending: {
-      targets: ["in_progress", "blocked"],
-      edges: { in_progress: { actions: ["claimTask"] }, blocked: { actions: ["auto-block"] } },
+      targets: ['in_progress', 'blocked'],
+      edges: {
+        in_progress: { actions: ['claimTask'] },
+        blocked: { actions: ['auto-block'] },
+      },
     },
     in_progress: {
-      targets: ["completed", "blocked", "interrupted", "pending", "suspended"],
+      targets: ['completed', 'blocked', 'interrupted', 'pending', 'suspended'],
       edges: {
-        completed: { actions: ["submitTask"] },
-        blocked: { actions: ["submitTask"] },
-        interrupted: { actions: ["reconcileInterrupted", "interruptedize"] },
-        pending: { actions: ["releaseClaimedTask", "reviseAndRequeue"] },
-        suspended: { actions: ["driver.pause", "onRecurrenceEscalation"] },
+        completed: { actions: ['submitTask'] },
+        blocked: { actions: ['submitTask'] },
+        interrupted: { actions: ['reconcileInterrupted', 'interruptedize'] },
+        pending: { actions: ['releaseClaimedTask', 'reviseAndRequeue'] },
+        suspended: { actions: ['driver.pause', 'onRecurrenceEscalation'] },
       },
     },
     blocked: {
-      targets: ["completed", "in_progress", "pending"],
+      targets: ['completed', 'in_progress', 'pending'],
       edges: {
-        completed: { actions: ["submitTask"] },
-        in_progress: { actions: ["claimTask"] },
-        pending: { actions: ["unblockTask", "auto-restore"] },
+        completed: { actions: ['submitTask'] },
+        in_progress: { actions: ['claimTask'] },
+        pending: { actions: ['unblockTask', 'auto-restore'] },
       },
     },
     interrupted: {
-      targets: ["in_progress", "pending", "blocked"],
+      targets: ['in_progress', 'pending', 'blocked'],
       edges: {
-        in_progress: { actions: ["claimTask"] },
-        pending: { actions: ["reviseAndRequeue"] },
-        blocked: { actions: ["auto-block"] },
+        in_progress: { actions: ['claimTask'] },
+        pending: { actions: ['reviseAndRequeue'] },
+        blocked: { actions: ['auto-block'] },
       },
     },
     suspended: {
-      targets: ["pending", "blocked"],
-      edges: { pending: { actions: ["restorePausedCards"] }, blocked: { actions: ["auto-block"] } },
+      targets: ['pending', 'blocked'],
+      edges: {
+        pending: { actions: ['restorePausedCards'] },
+        blocked: { actions: ['auto-block'] },
+      },
     },
-    completed: { targets: ["interrupted"], edges: { interrupted: { actions: ["rejectLanding", "reviewTaskAc"] } } },
-    skipped: { targets: ["interrupted"], edges: { interrupted: { actions: ["reviewTaskAc"] } } },
-    rejected: { targets: ["interrupted"], edges: { interrupted: { actions: ["reviewTaskAc"] } } },
+    completed: {
+      targets: ['interrupted'],
+      edges: { interrupted: { actions: ['rejectLanding', 'reviewTaskAc'] } },
+    },
+    skipped: {
+      targets: ['interrupted'],
+      edges: { interrupted: { actions: ['reviewTaskAc'] } },
+    },
+    rejected: {
+      targets: ['interrupted'],
+      edges: { interrupted: { actions: ['reviewTaskAc'] } },
+    },
   },
-} as const satisfies StateMachineConfig<TaskStatus, TaskEdgeMeta>;
+} as const satisfies StateMachineConfig<TaskStatus, TaskEdgeMeta>
 
-const agentMachine = defineStateMachine<TaskStatus, TaskEdgeMeta>(AGENT_STATES);
+const agentMachine = defineStateMachine<TaskStatus, TaskEdgeMeta>(AGENT_STATES)
 
 /** agent 面边表只读投影（逐态 targets——由 agentMachine 派生，契约测试对读锚；禁第二实现） */
-export const AGENT_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = Object.freeze(
-  Object.fromEntries(TASK_STATUSES.map((s) => [s, agentMachine.availableTransitions(s)])) as Record<TaskStatus, readonly TaskStatus[]>,
-);
+export const AGENT_TRANSITION_MATRIX: Readonly<
+  Record<TaskStatus, readonly TaskStatus[]>
+> = Object.freeze(
+  Object.fromEntries(
+    TASK_STATUSES.map((s) => [s, agentMachine.availableTransitions(s)]),
+  ) as Record<TaskStatus, readonly TaskStatus[]>,
+)
 
 /**
  * 前置满足集（prerequisite ∈ {completed, skipped} ⟺ 满足；rejected 不满足——依赖路径死锁信号）。
  * 消费侧：恢复钩子全满足判据（transitionTask C3 + submitTask 同族）/ validate liveness / claim 守卫。
  */
-export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = ["completed", "skipped"];
+export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = [
+  'completed',
+  'skipped',
+]
 
 /**
  * tool 面边表（task-tools-transition Goal #1——transition_task 的人工纠偏边集，按 spec 状态机图
@@ -133,53 +159,74 @@ export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = ["completed", "sk
  * 每条边的动作恒 transition_task（host 内传 face:"tool" 的调用点只有该工具）。
  */
 const TOOL_STATES = {
-  initial: "pending",
+  initial: 'pending',
   states: {
     pending: {
-      targets: ["suspended", "blocked", "skipped", "rejected"],
+      targets: ['suspended', 'blocked', 'skipped', 'rejected'],
       edges: {
-        suspended: { actions: ["transition_task"] },
-        blocked: { actions: ["transition_task"] },
-        skipped: { actions: ["transition_task"] },
-        rejected: { actions: ["transition_task"] },
+        suspended: { actions: ['transition_task'] },
+        blocked: { actions: ['transition_task'] },
+        skipped: { actions: ['transition_task'] },
+        rejected: { actions: ['transition_task'] },
       },
     },
     in_progress: {
-      targets: ["suspended", "interrupted"],
-      edges: { suspended: { actions: ["transition_task"] }, interrupted: { actions: ["transition_task"] } },
+      targets: ['suspended', 'interrupted'],
+      edges: {
+        suspended: { actions: ['transition_task'] },
+        interrupted: { actions: ['transition_task'] },
+      },
     },
     blocked: {
-      targets: ["pending", "skipped", "rejected"],
-      edges: { pending: { actions: ["transition_task"] }, skipped: { actions: ["transition_task"] }, rejected: { actions: ["transition_task"] } },
+      targets: ['pending', 'skipped', 'rejected'],
+      edges: {
+        pending: { actions: ['transition_task'] },
+        skipped: { actions: ['transition_task'] },
+        rejected: { actions: ['transition_task'] },
+      },
     },
     interrupted: {
-      targets: ["pending", "suspended", "skipped", "rejected"],
+      targets: ['pending', 'suspended', 'skipped', 'rejected'],
       edges: {
-        pending: { actions: ["transition_task"] },
-        suspended: { actions: ["transition_task"] },
-        skipped: { actions: ["transition_task"] },
-        rejected: { actions: ["transition_task"] },
+        pending: { actions: ['transition_task'] },
+        suspended: { actions: ['transition_task'] },
+        skipped: { actions: ['transition_task'] },
+        rejected: { actions: ['transition_task'] },
       },
     },
     suspended: {
-      targets: ["pending", "skipped", "rejected"],
-      edges: { pending: { actions: ["transition_task"] }, skipped: { actions: ["transition_task"] }, rejected: { actions: ["transition_task"] } },
+      targets: ['pending', 'skipped', 'rejected'],
+      edges: {
+        pending: { actions: ['transition_task'] },
+        skipped: { actions: ['transition_task'] },
+        rejected: { actions: ['transition_task'] },
+      },
     },
     completed: { targets: [] },
     skipped: {
-      targets: ["pending", "rejected"],
-      edges: { pending: { actions: ["transition_task"] }, rejected: { actions: ["transition_task"] } },
+      targets: ['pending', 'rejected'],
+      edges: {
+        pending: { actions: ['transition_task'] },
+        rejected: { actions: ['transition_task'] },
+      },
     },
-    rejected: { targets: ["pending"], edges: { pending: { actions: ["transition_task"] } } },
+    rejected: {
+      targets: ['pending'],
+      edges: { pending: { actions: ['transition_task'] } },
+    },
   },
-} as const satisfies StateMachineConfig<TaskStatus, TaskEdgeMeta>;
+} as const satisfies StateMachineConfig<TaskStatus, TaskEdgeMeta>
 
-const toolMachine = defineStateMachine<TaskStatus, TaskEdgeMeta>(TOOL_STATES);
+const toolMachine = defineStateMachine<TaskStatus, TaskEdgeMeta>(TOOL_STATES)
 
 /** tool 面边表只读投影（逐态 targets——由 toolMachine 派生，契约测试对读锚；禁第二实现） */
-export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = Object.freeze(
-  Object.fromEntries(TASK_STATUSES.map((s) => [s, toolMachine.availableTransitions(s)])) as Record<TaskStatus, readonly TaskStatus[]>,
-);
+export const TOOL_TRANSITION_MATRIX: Readonly<
+  Record<TaskStatus, readonly TaskStatus[]>
+> = Object.freeze(
+  Object.fromEntries(
+    TASK_STATUSES.map((s) => [s, toolMachine.availableTransitions(s)]),
+  ) as Record<TaskStatus, readonly TaskStatus[]>,
+)
 
 /**
  * 目标态计算：
@@ -187,11 +234,14 @@ export const TOOL_TRANSITION_MATRIX: Readonly<Record<TaskStatus, readonly TaskSt
  * - agent / tool = 各面边表推导
  * 返回全新数组（纯函数——调用方改写不污染边表与后续计算）。
  */
-export function transitionTargets(current: TaskStatus, face: TransitionFace): TaskStatus[] {
+export function transitionTargets(
+  current: TaskStatus,
+  face: TransitionFace,
+): TaskStatus[] {
   // 展开复制：机器 targets 为冻结共享实例——沿用「返回全新数组，调用方改写不污染」契约
-  if (face === "agent") return [...agentMachine.availableTransitions(current)];
-  if (face === "tool") return [...toolMachine.availableTransitions(current)];
-  return TASK_STATUSES.filter((s) => s !== current);
+  if (face === 'agent') return [...agentMachine.availableTransitions(current)]
+  if (face === 'tool') return [...toolMachine.availableTransitions(current)]
+  return TASK_STATUSES.filter((s) => s !== current)
 }
 
 /**
@@ -199,18 +249,27 @@ export function transitionTargets(current: TaskStatus, face: TransitionFace): Ta
  * 消费侧：transitionTask 先验（human 面 = UI/RPC 与程序写入通道；tool 面 = transition_task
  * 非在飞径）。按「动作 + 目标」双键校验的写入点走 assertActionAllowed。
  */
-export function assertTransitionAllowed(current: TaskStatus, to: TaskStatus, face: TransitionFace): void {
-  const allowed = transitionTargets(current, face);
+export function assertTransitionAllowed(
+  current: TaskStatus,
+  to: TaskStatus,
+  face: TransitionFace,
+): void {
+  const allowed = transitionTargets(current, face)
   if (!allowed.includes(to)) {
-    throw new InvalidTransitionError({ current, to, face, allowed });
+    throw new InvalidTransitionError({ current, to, face, allowed })
   }
 }
 
 /** 动作目标集：从 current 出发、actions 含该动作的 agent 面边的目标（全新数组） */
-export function actionTargets(current: TaskStatus, action: TaskAction): TaskStatus[] {
+export function actionTargets(
+  current: TaskStatus,
+  action: TaskAction,
+): TaskStatus[] {
   return agentMachine
     .availableTransitions(current)
-    .filter((to) => (agentMachine.edgeMeta(current, to)?.actions ?? []).includes(action));
+    .filter((to) =>
+      (agentMachine.edgeMeta(current, to)?.actions ?? []).includes(action),
+    )
 }
 
 /**
@@ -218,10 +277,20 @@ export function actionTargets(current: TaskStatus, action: TaskAction): TaskStat
  * 否则 ERR_INVALID_TRANSITION，data.allowed = 携带该动作的边的目标集。每条边只对声明了它的
  * 动作生效——并入新边不会放宽任何动词的来源态。
  */
-export function assertActionAllowed(current: TaskStatus, to: TaskStatus, action: TaskAction): void {
-  const allowed = actionTargets(current, action);
+export function assertActionAllowed(
+  current: TaskStatus,
+  to: TaskStatus,
+  action: TaskAction,
+): void {
+  const allowed = actionTargets(current, action)
   if (!allowed.includes(to)) {
-    throw new InvalidTransitionError({ current, to, face: "agent", allowed, action });
+    throw new InvalidTransitionError({
+      current,
+      to,
+      face: 'agent',
+      allowed,
+      action,
+    })
   }
 }
 
@@ -230,23 +299,28 @@ export function assertActionAllowed(current: TaskStatus, to: TaskStatus, action:
  * 人工可达目标不在其列——由 transitionTargets(status, "human") 回答。
  */
 export function operationsFor(status: TaskStatus): TaskAction[] {
-  const out: TaskAction[] = [];
+  const out: TaskAction[] = []
   const push = (action: TaskAction): void => {
-    if (!out.includes(action)) out.push(action);
-  };
+    if (!out.includes(action)) out.push(action)
+  }
   for (const machine of [agentMachine, toolMachine]) {
     for (const to of machine.availableTransitions(status)) {
-      for (const action of machine.edgeMeta(status, to)?.actions ?? []) push(action);
+      for (const action of machine.edgeMeta(status, to)?.actions ?? [])
+        push(action)
     }
   }
-  return out;
+  return out
 }
 
 /**
  * 读边动作（agent / tool 面）：边不存在或未声明动作返回空数组。
  * 消费侧：契约测试逐边对读、报错提示按动作生成。
  */
-export function edgeActions(face: "agent" | "tool", current: TaskStatus, to: TaskStatus): readonly TaskAction[] {
-  const machine = face === "agent" ? agentMachine : toolMachine;
-  return machine.edgeMeta(current, to)?.actions ?? [];
+export function edgeActions(
+  face: 'agent' | 'tool',
+  current: TaskStatus,
+  to: TaskStatus,
+): readonly TaskAction[] {
+  const machine = face === 'agent' ? agentMachine : toolMachine
+  return machine.edgeMeta(current, to)?.actions ?? []
 }

@@ -10,7 +10,11 @@
 // 推导（InferValue）；成功支顶层 additionalProperties:false，嵌套条目对象开放。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——offset 不小于 0、limit 取 1 到 50（作者方言无 minimum/maximum）。
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeToolDeps } from './index.js'
 import { sessionContextOf, unboundSessionError } from './session.js'
 import type { ToolExecFace } from './faces.js'
@@ -31,7 +35,8 @@ const BROWSE_PARAMETERS = {
   order: {
     type: 'string',
     enum: ['status', 'created'],
-    description: '"status" (default — confirmed first, same status by creation order) or "created" (pure creation order).',
+    description:
+      '"status" (default — confirmed first, same status by creation order) or "created" (pure creation order).',
   },
 } as const
 
@@ -45,7 +50,8 @@ const ENTRIES_OUTPUT_SCHEMA = {
     entries: {
       type: 'array',
       required: true,
-      description: 'Page of entries with title, keywords, summary and status (identity key = frontmatterId).',
+      description:
+        'Page of entries with title, keywords, summary and status (identity key = frontmatterId).',
       items: {
         type: 'object',
         additionalProperties: true,
@@ -53,12 +59,21 @@ const ENTRIES_OUTPUT_SCHEMA = {
           frontmatterId: {
             type: 'string',
             required: true,
-            description: 'stable slug id — the unified identity key (knowledge_read / knowledge_read_abstract)',
+            description:
+              'stable slug id — the unified identity key (knowledge_read / knowledge_read_abstract)',
           },
           title: { type: 'string', required: true },
           summary: { type: 'string', required: true },
-          keywords: { type: 'array', required: true, items: { type: 'string' } },
-          status: { type: 'string', required: true, description: 'confirmed | unconfirmed | superseded' },
+          keywords: {
+            type: 'array',
+            required: true,
+            items: { type: 'string' },
+          },
+          status: {
+            type: 'string',
+            required: true,
+            description: 'confirmed | unconfirmed | superseded',
+          },
           domainPath: { type: 'string', required: true },
         },
       },
@@ -74,7 +89,9 @@ function checkPaginationBounds(args: BrowseToolArgs): void {
     throw new Error('knowledge_browse: offset must be a non-negative integer')
   }
   if (args.limit !== undefined && (args.limit < 1 || args.limit > MAX_LIMIT)) {
-    throw new Error(`knowledge_browse: limit must be an integer in 1..${MAX_LIMIT}`)
+    throw new Error(
+      `knowledge_browse: limit must be an integer in 1..${MAX_LIMIT}`,
+    )
   }
 }
 
@@ -83,7 +100,8 @@ type BrowseEntryRow = BrowseToolValue['entries'][number]
 
 /** 条目清单单行渲染（「(slug) 标题 [状态] — 摘要｜keywords: …」；身份键 = slug） */
 function renderEntryRow(row: BrowseEntryRow): string {
-  const kw = row.keywords.length > 0 ? `｜keywords: ${row.keywords.join(', ')}` : ''
+  const kw =
+    row.keywords.length > 0 ? `｜keywords: ${row.keywords.join(', ')}` : ''
   return `- (${row.frontmatterId}) ${row.title} [${row.status}] — ${row.summary}${kw}`
 }
 
@@ -97,7 +115,10 @@ function browseEcho(args: BrowseToolArgs): string {
 }
 
 /** 条目批 → 模型可见文本（零命中诚实回执：空结果 + 查询回显，零兜底） */
-function renderEntries(args: BrowseToolArgs, rows: readonly BrowseEntryRow[]): { type: 'text'; text: string }[] {
+function renderEntries(
+  args: BrowseToolArgs,
+  rows: readonly BrowseEntryRow[],
+): { type: 'text'; text: string }[] {
   const body =
     rows.length === 0
       ? `No entries matched (zero hits). Query: ${browseEcho(args)}. Zero hits means zero hits — no fallback was performed.`
@@ -118,7 +139,10 @@ export function createBrowseTool(deps: KnowledgeToolDeps) {
         return renderEntries(args, value.entries)
       },
     },
-    async execute(args: BrowseToolArgs, exec: ToolExecFace): Promise<BrowseToolValue> {
+    async execute(
+      args: BrowseToolArgs,
+      exec: ToolExecFace,
+    ): Promise<BrowseToolValue> {
       checkPaginationBounds(args)
       // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点；browse 召回行落账归因）
       const session = sessionContextOf(exec, deps.emit)
@@ -133,7 +157,9 @@ export function createBrowseTool(deps: KnowledgeToolDeps) {
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
         ...(args.order !== undefined ? { order: args.order } : {}),
         ...(session.turnSeq !== undefined ? { turnSeq: session.turnSeq } : {}),
-        ...(session.triggerText !== undefined ? { triggerText: session.triggerText } : {}),
+        ...(session.triggerText !== undefined
+          ? { triggerText: session.triggerText }
+          : {}),
       })
       // BrowseEntryItem 与 output.schema 推导元素形状同构（服务类型面缺宽记录索引签名——
       // 单断言收口，不允许 as unknown as 双重强转）

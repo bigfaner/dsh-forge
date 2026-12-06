@@ -20,7 +20,10 @@ export function dirReachable(path: string): boolean {
  * （官方 workspaceRegistry 行 path）两侧 canonicalWsPath 归一后，registry 侧不在
  * official 侧的平键集合（去重保序）。
  */
-export function orphanWsPaths(registryKeys: readonly string[], officialPaths: readonly string[]): string[] {
+export function orphanWsPaths(
+  registryKeys: readonly string[],
+  officialPaths: readonly string[],
+): string[] {
   const official = new Set(officialPaths.map(canonicalWsPath))
   const orphans: string[] = []
   for (const key of new Set(registryKeys.map(canonicalWsPath))) {

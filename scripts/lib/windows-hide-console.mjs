@@ -20,9 +20,11 @@ export const PRELOAD_URL = new URL(import.meta.url).href
 /** 选项对象缺 windowsHide 时补 true；显式值（含 false）原样保留 */
 export function withWindowsHide(options) {
   if (options !== null && typeof options === 'object') {
-    return options.windowsHide === undefined ? { ...options, windowsHide: true } : options;
+    return options.windowsHide === undefined
+      ? { ...options, windowsHide: true }
+      : options
   }
-  return { windowsHide: true };
+  return { windowsHide: true }
 }
 
 /**
@@ -30,40 +32,52 @@ export function withWindowsHide(options) {
  * 在场则补 windowsHide（显式值保留）。
  */
 function wrapWithOptionObject(cp, name) {
-  const original = cp[name];
+  const original = cp[name]
   cp[name] = function patched(command, ...rest) {
-    const hasArgs = Array.isArray(rest[0]);
-    const at = hasArgs ? 1 : 0; // rest 内 options 的下标
-    const slot = rest[at];
+    const hasArgs = Array.isArray(rest[0])
+    const at = hasArgs ? 1 : 0 // rest 内 options 的下标
+    const slot = rest[at]
     if (slot === undefined || slot === null) {
       // options 缺席一律补入占位（其后若有回调，占位保证回调不被挤到 options 位置）
-      rest[at] = {};
+      rest[at] = {}
     } else if (typeof slot === 'function') {
-      rest.splice(at, 0, {});
+      rest.splice(at, 0, {})
     }
-    if (rest[at] !== undefined) rest[at] = withWindowsHide(rest[at]);
-    return original.call(this, command, ...rest);
-  };
+    if (rest[at] !== undefined) rest[at] = withWindowsHide(rest[at])
+    return original.call(this, command, ...rest)
+  }
 }
 
 /** 给 child_process 的启动函数打补丁（幂等） */
 export function patchChildProcessHide(cp = childProcess) {
-  if (process.platform !== 'win32' || cp.__consoleHidePatched === true) return cp;
-  for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) {
-    wrapWithOptionObject(cp, name);
+  if (process.platform !== 'win32' || cp.__consoleHidePatched === true)
+    return cp
+  for (const name of [
+    'spawn',
+    'spawnSync',
+    'execFile',
+    'execFileSync',
+    'exec',
+    'execSync',
+    'fork',
+  ]) {
+    wrapWithOptionObject(cp, name)
   }
-  cp.__consoleHidePatched = true;
-  syncBuiltinESMExports();
-  return cp;
+  cp.__consoleHidePatched = true
+  syncBuiltinESMExports()
+  return cp
 }
 
 /** 返回带预载标志的环境副本（已有同标志则原样；其它 NODE_OPTIONS 内容保留） */
 export function hideConsoleOfDescendants(env = process.env) {
-  const flag = `--import=${PRELOAD_URL}`;
-  const current = typeof env.NODE_OPTIONS === 'string' ? env.NODE_OPTIONS : '';
-  if (current.includes(flag)) return { ...env };
-  return { ...env, NODE_OPTIONS: [current, flag].filter((part) => part !== '').join(' ') };
+  const flag = `--import=${PRELOAD_URL}`
+  const current = typeof env.NODE_OPTIONS === 'string' ? env.NODE_OPTIONS : ''
+  if (current.includes(flag)) return { ...env }
+  return {
+    ...env,
+    NODE_OPTIONS: [current, flag].filter((part) => part !== '').join(' '),
+  }
 }
 
 // 作为 --import 预载被加载时即生效；被当作工具模块导入时同样生效（对本进程无害）
-patchChildProcessHide();
+patchChildProcessHide()

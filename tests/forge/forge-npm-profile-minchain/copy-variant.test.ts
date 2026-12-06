@@ -8,11 +8,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { bundleResolutionGaps } from '../../../e2e/support/forge-combo.js'
-import { copyVariantRootDeps, stripPatchConfig } from '../../../scripts/build-forge-copy-variant.mjs'
+import {
+  copyVariantRootDeps,
+  stripPatchConfig,
+} from '../../../scripts/build-forge-copy-variant.mjs'
 
 const cleanups: string[] = []
 afterEach(() => {
-  for (const dir of cleanups.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of cleanups.splice(0))
+    rmSync(dir, { recursive: true, force: true })
 })
 
 function tmpRoot(): string {
@@ -22,7 +26,10 @@ function tmpRoot(): string {
 }
 
 /** 最小六包 fixture 仓（manifests only——copyVariantRootDeps 只读 union 面） */
-function seedMiniRepo(root: string, memberManifests: Record<string, Record<string, unknown>>): string {
+function seedMiniRepo(
+  root: string,
+  memberManifests: Record<string, Record<string, unknown>>,
+): string {
   const pluginsDir = join(root, 'plugins')
   const forge = memberManifests.forge ?? {}
   mkdirSync(join(pluginsDir, 'forge'), { recursive: true })
@@ -32,14 +39,29 @@ function seedMiniRepo(root: string, memberManifests: Record<string, Record<strin
       name: '@dsh-forge/forge',
       version: '0.0.1',
       dependencies: Object.fromEntries(
-        ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge'].map((id) => [`@dsh-forge/${id}`, `file:../${id}`]),
+        ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge'].map(
+          (id) => [`@dsh-forge/${id}`, `file:../${id}`],
+        ),
       ),
       ...forge,
     }),
   )
-  for (const id of ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge']) {
+  for (const id of [
+    'project',
+    'spec',
+    'task-loop',
+    'expert-squad',
+    'knowledge',
+  ]) {
     mkdirSync(join(pluginsDir, id), { recursive: true })
-    writeFileSync(join(pluginsDir, id, 'package.json'), JSON.stringify({ name: `@dsh-forge/${id}`, version: '0.0.1', ...memberManifests[id] }))
+    writeFileSync(
+      join(pluginsDir, id, 'package.json'),
+      JSON.stringify({
+        name: `@dsh-forge/${id}`,
+        version: '0.0.1',
+        ...memberManifests[id],
+      }),
+    )
   }
   return pluginsDir
 }
@@ -48,8 +70,15 @@ describe('build-forge-copy-variant: copyVariantRootDeps（union 闭包物化清�
   it('六包 dependencies/devDependencies/peerDependencies 全量 union', () => {
     const root = tmpRoot()
     seedMiniRepo(root, {
-      project: { dependencies: { 'gray-matter': '4.0.3', zod: '4.6.6' }, devDependencies: { '@deepseek-ai/dsh-session': '0.2.2-rc.1' }, peerDependencies: { '@deepseek-ai/cordis': '4.0.4' } },
-      'expert-squad': { dependencies: { chokidar: '5.0.0' }, devDependencies: { '@deepseek-ai/dsh-storage-domain': '0.2.2-rc.1' } },
+      project: {
+        dependencies: { 'gray-matter': '4.0.3', zod: '4.6.6' },
+        devDependencies: { '@deepseek-ai/dsh-session': '0.2.2-rc.1' },
+        peerDependencies: { '@deepseek-ai/cordis': '4.0.4' },
+      },
+      'expert-squad': {
+        dependencies: { chokidar: '5.0.0' },
+        devDependencies: { '@deepseek-ai/dsh-storage-domain': '0.2.2-rc.1' },
+      },
     })
     const deps = copyVariantRootDeps(root)
     expect(deps['gray-matter']).toBe('4.0.3')
@@ -63,13 +92,23 @@ describe('build-forge-copy-variant: copyVariantRootDeps（union 闭包物化清�
     const root = tmpRoot()
     seedMiniRepo(root, {
       project: {
-        dependencies: { '@dsh-forge/project': 'file:../project', '@dsh-forge/lib-db': 'workspace:*', 'zod': '4.6.6' },
+        dependencies: {
+          '@dsh-forge/project': 'file:../project',
+          '@dsh-forge/lib-db': 'workspace:*',
+          zod: '4.6.6',
+        },
         devDependencies: { '@dsh-forge/lib-api': 'workspace:*' },
       },
     })
     const deps = copyVariantRootDeps(root)
-    expect(Object.keys(deps).filter((k) => k.startsWith('@dsh-forge/'))).toEqual([])
-    expect(Object.values(deps).filter((v) => v.startsWith('workspace:') || v.startsWith('file:'))).toEqual([])
+    expect(
+      Object.keys(deps).filter((k) => k.startsWith('@dsh-forge/')),
+    ).toEqual([])
+    expect(
+      Object.values(deps).filter(
+        (v) => v.startsWith('workspace:') || v.startsWith('file:'),
+      ),
+    ).toEqual([])
     expect(deps.zod).toBe('4.6.6')
   })
 })
@@ -82,7 +121,7 @@ describe('build-forge-copy-variant: stripPatchConfig（CT-NPM-05 config 缺失�
     "      name: '@dsh-forge/project'",
     '      config:',
     '        home: !!js process.env.DSH_HOME',
-    '        dbFile: !!js process.env.DSH_HOME && (process.env.DSH_HOME + \'/forge/db/forge/forge.db\')',
+    "        dbFile: !!js process.env.DSH_HOME && (process.env.DSH_HOME + '/forge/db/forge/forge.db')",
     '    - id: expert-squad',
     "      name: '@dsh-forge/expert-squad'",
     '    - id: knowledge',
@@ -107,7 +146,8 @@ describe('build-forge-copy-variant: stripPatchConfig（CT-NPM-05 config 缺失�
   })
 
   it('无 config 段文本幂等（裸行 patch 原样通过）', () => {
-    const bare = '- insert:\n    - id: expert-squad\n      name: \'@dsh-forge/expert-squad\'\n'
+    const bare =
+      "- insert:\n    - id: expert-squad\n      name: '@dsh-forge/expert-squad'\n"
     expect(stripPatchConfig(bare)).toBe(bare)
   })
 })
@@ -117,14 +157,28 @@ describe('forge-combo: bundleResolutionGaps（五件 entry 冷启动解析行为
   function seedResolvableRoot(root: string, id: string): string {
     const pkgDir = join(root, 'node_modules', '@dsh-forge', id)
     mkdirSync(pkgDir, { recursive: true })
-    writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({ name: `@dsh-forge/${id}`, version: '0.0.1', exports: { '.': { import: './index.js' } } }))
+    writeFileSync(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({
+        name: `@dsh-forge/${id}`,
+        version: '0.0.1',
+        exports: { '.': { import: './index.js' } },
+      }),
+    )
     writeFileSync(join(pkgDir, 'index.js'), 'export {}\n')
     return root
   }
 
   it('正向绿：解析基闭包在场 → 零缺口', () => {
     const root = tmpRoot()
-    for (const id of ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge']) seedResolvableRoot(root, id)
+    for (const id of [
+      'project',
+      'spec',
+      'task-loop',
+      'expert-squad',
+      'knowledge',
+    ])
+      seedResolvableRoot(root, id)
     expect(bundleResolutionGaps([root])).toEqual([])
   })
 
@@ -141,7 +195,8 @@ describe('forge-combo: bundleResolutionGaps（五件 entry 冷启动解析行为
     const forgeBase = tmpRoot()
     seedResolvableRoot(forgeBase, 'project')
     const rootBase = tmpRoot()
-    for (const id of ['spec', 'task-loop', 'expert-squad', 'knowledge']) seedResolvableRoot(rootBase, id)
+    for (const id of ['spec', 'task-loop', 'expert-squad', 'knowledge'])
+      seedResolvableRoot(rootBase, id)
     expect(bundleResolutionGaps([forgeBase, rootBase])).toEqual([])
   })
 })

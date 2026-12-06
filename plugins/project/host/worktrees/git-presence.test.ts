@@ -4,18 +4,29 @@
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { checkGitPresence, type GitCommandRunner } from './git-presence.js'
-import { createDefaultExtensionPoints, type ProjectResolution } from './extension-points.js'
+import {
+  createDefaultExtensionPoints,
+  type ProjectResolution,
+} from './extension-points.js'
 import gitWorktreePlugin from './index.js'
 import type { GitWorktreePluginConfig } from './index.js'
 
 describe('checkGitPresence', () => {
   it('git 命令成功（git --version 退出 0）→ 在场 true', async () => {
-    const runner: GitCommandRunner = async () => ({ code: 0, stdout: 'git version 2.47.0', stderr: '' })
+    const runner: GitCommandRunner = async () => ({
+      code: 0,
+      stdout: 'git version 2.47.0',
+      stderr: '',
+    })
     await expect(checkGitPresence(runner)).resolves.toBe(true)
   })
 
   it('git 命令非零退出（PATH 无 git 的模拟）→ false，不抛', async () => {
-    const runner: GitCommandRunner = async () => ({ code: 1, stdout: '', stderr: 'command not found' })
+    const runner: GitCommandRunner = async () => ({
+      code: 1,
+      stdout: '',
+      stderr: 'command not found',
+    })
     await expect(checkGitPresence(runner)).resolves.toBe(false)
   })
 
@@ -39,7 +50,9 @@ describe('扩展点默认实现（createDefaultExtensionPoints）', () => {
 
   it('worktree 目录提供者默认返回 ‹projectRoot›/.forge/worktrees/', () => {
     const xp = createDefaultExtensionPoints()
-    expect(xp.getWorktreeDir('Z:/proj')).toBe(join('Z:/proj', '.forge', 'worktrees'))
+    expect(xp.getWorktreeDir('Z:/proj')).toBe(
+      join('Z:/proj', '.forge', 'worktrees'),
+    )
   })
 
   it('调用方可注入覆写：resolveProject 与 getWorktreeDir 均可设定', async () => {
@@ -52,7 +65,9 @@ describe('扩展点默认实现（createDefaultExtensionPoints）', () => {
       resolveProject: async () => customResolution,
       getWorktreeDir: (projectRoot) => join(projectRoot, 'custom', 'wt'),
     })
-    await expect(xp.resolveProject('Z:/main/.forge/worktrees/a')).resolves.toEqual(customResolution)
+    await expect(
+      xp.resolveProject('Z:/main/.forge/worktrees/a'),
+    ).resolves.toEqual(customResolution)
     expect(xp.getWorktreeDir('Z:/main')).toBe(join('Z:/main', 'custom', 'wt'))
   })
 })

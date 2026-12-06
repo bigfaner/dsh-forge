@@ -27,11 +27,17 @@ export const DRAWER_DRAG_TOP_FLOOR = 44
 /** 宽度上限（视口在场 = min(760, round(视口×0.92))；缺席 = 全幅 760） */
 export function drawerWidthCeiling(viewportWidth?: number): number {
   if (viewportWidth === undefined) return DRAWER_WIDTH_MAX
-  return Math.min(DRAWER_WIDTH_MAX, Math.round(viewportWidth * DRAWER_VIEWPORT_FACTOR))
+  return Math.min(
+    DRAWER_WIDTH_MAX,
+    Math.round(viewportWidth * DRAWER_VIEWPORT_FACTOR),
+  )
 }
 
 /** 宽度钳制 [320, 上限]（NaN 防御 → 默认 420） */
-export function clampDrawerWidth(width: number, viewportWidth?: number): number {
+export function clampDrawerWidth(
+  width: number,
+  viewportWidth?: number,
+): number {
   if (!Number.isFinite(width)) return DRAWER_WIDTH_DEFAULT
   const ceiling = drawerWidthCeiling(viewportWidth)
   const floor = Math.min(DRAWER_WIDTH_MIN, ceiling)
@@ -52,7 +58,8 @@ export function drawerWidthFromEdgeDrag(
   clientX: number,
   viewportWidth?: number,
 ): number {
-  const delta = edge === 'left' ? startClientX - clientX : clientX - startClientX
+  const delta =
+    edge === 'left' ? startClientX - clientX : clientX - startClientX
   return clampDrawerWidth(startWidth + delta, viewportWidth)
 }
 
@@ -63,10 +70,20 @@ export interface DrawerModalPosition {
 }
 
 /** 默认起始位（D21：水平居中 + 视口高 14%——原型 openTaskModal；8px 最小偏移） */
-export function defaultDrawerPosition(viewportWidth: number, viewportHeight: number, width: number): DrawerModalPosition {
+export function defaultDrawerPosition(
+  viewportWidth: number,
+  viewportHeight: number,
+  width: number,
+): DrawerModalPosition {
   return {
-    left: Math.max(DRAWER_DEFAULT_MIN_OFFSET, Math.round((viewportWidth - width) / 2)),
-    top: Math.max(DRAWER_DEFAULT_MIN_OFFSET, Math.round(viewportHeight * DRAWER_DEFAULT_TOP_RATIO)),
+    left: Math.max(
+      DRAWER_DEFAULT_MIN_OFFSET,
+      Math.round((viewportWidth - width) / 2),
+    ),
+    top: Math.max(
+      DRAWER_DEFAULT_MIN_OFFSET,
+      Math.round(viewportHeight * DRAWER_DEFAULT_TOP_RATIO),
+    ),
   }
 }
 
@@ -80,8 +97,14 @@ export function clampDrawerPosition(
   const margin = DRAWER_DRAG_MARGIN
   const widthClamped = Math.min(width, viewportWidth - 2 * margin)
   return {
-    left: Math.min(Math.max(margin, Math.round(position.left)), Math.max(margin, viewportWidth - widthClamped - margin)),
-    top: Math.min(Math.max(margin, Math.round(position.top)), Math.max(margin, viewportHeight - DRAWER_DRAG_TOP_FLOOR - margin)),
+    left: Math.min(
+      Math.max(margin, Math.round(position.left)),
+      Math.max(margin, viewportWidth - widthClamped - margin),
+    ),
+    top: Math.min(
+      Math.max(margin, Math.round(position.top)),
+      Math.max(margin, viewportHeight - DRAWER_DRAG_TOP_FLOOR - margin),
+    ),
   }
 }
 
@@ -97,7 +120,10 @@ export function drawerPositionFromDrag(
   width: number,
 ): DrawerModalPosition {
   return clampDrawerPosition(
-    { left: start.left + (clientX - startClientX), top: start.top + (clientY - startClientY) },
+    {
+      left: start.left + (clientX - startClientX),
+      top: start.top + (clientY - startClientY),
+    },
     viewportWidth,
     viewportHeight,
     width,
@@ -114,7 +140,11 @@ export type TaskDrawerDragKind = 'move' | 'resize-left' | 'resize-right'
  * 按钮（✕ 等）命中不劫持。
  */
 export function taskDrawerHeadDragProps(
-  onDragStart: (kind: TaskDrawerDragKind, clientX: number, clientY: number) => void,
+  onDragStart: (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ) => void,
   onDragMove: (clientX: number, clientY: number) => void,
   onDragEnd: () => void,
 ): {

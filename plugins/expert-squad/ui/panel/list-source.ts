@@ -3,27 +3,27 @@
 //（不闪错误、不闪空）；仅首拉失败落 error 态。框架无关（subscribe/getSnapshot 形状
 // 与 React useSyncExternalStore 对接），轮询代际失效防在途响应回写。
 
-import type { ExpertView } from "./filter.js";
+import type { ExpertView } from './filter.js'
 
 /** 相位（四态之三：骨架 loading / 错误 error / 数据 ready；空与无匹配由视图按 entries 分流）。 */
 export type ListPhase =
-  | { readonly kind: "loading" }
-  | { readonly kind: "error"; readonly message: string }
-  | { readonly kind: "ready" };
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'error'; readonly message: string }
+  | { readonly kind: 'ready' }
 
 /** 数据源快照（useSyncExternalStore 的不可变快照面）。 */
 export interface ListState {
-  readonly phase: ListPhase;
-  readonly entries: readonly ExpertView[];
+  readonly phase: ListPhase
+  readonly entries: readonly ExpertView[]
 }
 
 /** 列表取数缝（fetch 路由装配面；测试注入替身）。 */
 export interface ListFetcher {
-  fetchList(): Promise<ExpertView[]>;
+  fetchList(): Promise<ExpertView[]>
 }
 
 /** 轻轮询周期（§6 D2 钉死 5s）。 */
-export const PANEL_POLL_MS = 5000;
+export const PANEL_POLL_MS = 5000
 
 /**
  * 面板列表控制器：start（即时拉取 + 周期轮询）/ stop（停轮询 + 代际失效）/ retry
@@ -33,11 +33,11 @@ export const PANEL_POLL_MS = 5000;
  * - stop 后在途响应不回写（generation 计数失效）。
  */
 export class ExpertListController {
-  private state: ListState = { phase: { kind: "loading" }, entries: [] };
-  private readonly listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | undefined;
-  private running = false;
-  private generation = 0;
+  private state: ListState = { phase: { kind: 'loading' }, entries: [] }
+  private readonly listeners = new Set<() => void>()
+  private timer: ReturnType<typeof setInterval> | undefined
+  private running = false
+  private generation = 0
 
   constructor(
     private readonly fetcher: ListFetcher,
@@ -45,39 +45,39 @@ export class ExpertListController {
   ) {}
 
   getSnapshot(): ListState {
-    return this.state;
+    return this.state
   }
 
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
+    this.listeners.add(listener)
     return () => {
-      this.listeners.delete(listener);
-    };
+      this.listeners.delete(listener)
+    }
   }
 
   /** 即时拉取一次 + 启动轻轮询（幂等——重复 start 不叠加定时器）。 */
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    void this.load(true);
+    if (this.running) return
+    this.running = true
+    void this.load(true)
     this.timer = setInterval(() => {
-      void this.load(false);
-    }, this.pollMs);
+      void this.load(false)
+    }, this.pollMs)
   }
 
   /** 停轮询并失效在途响应（幂等）。 */
   stop(): void {
-    this.running = false;
-    this.generation += 1;
+    this.running = false
+    this.generation += 1
     if (this.timer !== undefined) {
-      clearInterval(this.timer);
-      this.timer = undefined;
+      clearInterval(this.timer)
+      this.timer = undefined
     }
   }
 
   /** 错误态重试（复位 loading 重拉——错误条「重试」入口）。 */
   retry(): void {
-    void this.load(true);
+    void this.load(true)
   }
 
   /**
@@ -85,38 +85,41 @@ export class ExpertListController {
    * 未在列的键不落（新建档走轮询拉取），换新后通知订阅者。
    */
   patchEntry(entry: ExpertView): void {
-    const index = this.state.entries.findIndex((row) => row.name === entry.name);
-    if (index === -1) return;
-    const entries = this.state.entries.slice();
-    entries[index] = entry;
-    this.state = { ...this.state, entries };
-    this.emit();
+    const index = this.state.entries.findIndex((row) => row.name === entry.name)
+    if (index === -1) return
+    const entries = this.state.entries.slice()
+    entries[index] = entry
+    this.state = { ...this.state, entries }
+    this.emit()
   }
 
   private emit(): void {
     // 快照迭代（订阅者在回调内退订不扰动遍历序）
-    for (const listener of Array.from(this.listeners)) listener();
+    for (const listener of Array.from(this.listeners)) listener()
   }
 
   private async load(initial: boolean): Promise<void> {
-    const generation = ++this.generation;
+    const generation = ++this.generation
     if (initial && this.state.entries.length === 0) {
-      this.state = { phase: { kind: "loading" }, entries: [] };
-      this.emit();
+      this.state = { phase: { kind: 'loading' }, entries: [] }
+      this.emit()
     }
     try {
-      const entries = await this.fetcher.fetchList();
-      if (generation !== this.generation) return;
-      this.state = { phase: { kind: "ready" }, entries };
-      this.emit();
+      const entries = await this.fetcher.fetchList()
+      if (generation !== this.generation) return
+      this.state = { phase: { kind: 'ready' }, entries }
+      this.emit()
     } catch (error) {
-      if (generation !== this.generation) return;
+      if (generation !== this.generation) return
       if (this.state.entries.length === 0) {
         this.state = {
-          phase: { kind: "error", message: error instanceof Error ? error.message : String(error) },
+          phase: {
+            kind: 'error',
+            message: error instanceof Error ? error.message : String(error),
+          },
           entries: [],
-        };
-        this.emit();
+        }
+        this.emit()
       }
     }
   }

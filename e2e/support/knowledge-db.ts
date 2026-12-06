@@ -56,12 +56,18 @@ export function openKnowledgeDb(userData: string): SeedDb {
  */
 export function seedUsageEventsByTitle(
   db: SeedDb,
-  o: { readonly projectId: string; readonly entryTitle: string; readonly count: number; readonly domainSnap?: string },
+  o: {
+    readonly projectId: string
+    readonly entryTitle: string
+    readonly count: number
+    readonly domainSnap?: string
+  },
 ): void {
   const entry = db
     .prepare('SELECT rowid AS id FROM knowledge_entries WHERE title = ?')
     .get(o.entryTitle) as { id: number } | undefined
-  if (entry === undefined) throw new Error(`seedUsageEventsByTitle：条目不在索引（${o.entryTitle}）`)
+  if (entry === undefined)
+    throw new Error(`seedUsageEventsByTitle：条目不在索引（${o.entryTitle}）`)
   const insert = db.prepare(
     `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, title_snap, domain_snap, hit_count, score, created_at)
      VALUES (?, ?, 'e2e-seed-session', 'read', ?, ?, ?, 1, 1.0, ?)`,
@@ -88,13 +94,18 @@ export function clearKnowledgeIndexByWsPath(db: SeedDb, wsPath: string): void {
   const row = db
     .prepare('SELECT knowledge_dir FROM knowledge_registry WHERE ws_path = ?')
     .get(key) as { knowledge_dir: string } | undefined
-  if (row === undefined) throw new Error(`clearKnowledgeIndexByWsPath：注册行不在表（${key}）`)
+  if (row === undefined)
+    throw new Error(`clearKnowledgeIndexByWsPath：注册行不在表（${key}）`)
   const dir = row.knowledge_dir.replace(/[\\/]+$/, '')
   const versions = db
     .prepare('SELECT id, file_path FROM knowledge_entry_versions')
     .all() as { id: string; file_path: string }[]
   for (const v of versions) {
-    if (!v.file_path.startsWith(`${dir}/`) && !v.file_path.startsWith(`${dir}\\`)) continue
+    if (
+      !v.file_path.startsWith(`${dir}/`) &&
+      !v.file_path.startsWith(`${dir}\\`)
+    )
+      continue
     db.prepare('DELETE FROM knowledge_fts WHERE id = ?').run(v.id)
     db.prepare('DELETE FROM knowledge_entry_versions WHERE id = ?').run(v.id)
     db.prepare('DELETE FROM knowledge_entries WHERE id = ?').run(v.id)
@@ -106,7 +117,11 @@ export function clearKnowledgeIndexByWsPath(db: SeedDb, wsPath: string): void {
  * + project_id 可空列；SQL/键口径镜像 plugins/knowledge/host/storage/registry.ts upsert）。
  * 运行期注册径由服务面承接——e2e 预置通道用于 boot 停机窗落行。
  */
-export function seedKnowledgeRegistryRow(db: SeedDb, wsPath: string, knowledgeDir: string): void {
+export function seedKnowledgeRegistryRow(
+  db: SeedDb,
+  wsPath: string,
+  knowledgeDir: string,
+): void {
   const key = realpathSync(wsPath)
   const now = new Date().toISOString()
   db.prepare(
@@ -129,7 +144,10 @@ function yamlQuote(value: string): string {
 export function writeKnowledgeBindingsOverlay(
   bindings: readonly { readonly wsPath: string; readonly projectId: string }[],
 ): string {
-  const target = join(tmpdir(), `dsh-forge-e2e-kn-bindings-${process.pid}-${Math.random().toString(36).slice(2, 8)}.yml`)
+  const target = join(
+    tmpdir(),
+    `dsh-forge-e2e-kn-bindings-${process.pid}-${Math.random().toString(36).slice(2, 8)}.yml`,
+  )
   const lines = [
     '# e2e knowledge 绑定叠层：config.projects 静态注入（Q19 口径——运行期注册 uuid 经叠层携带）',
     '- id: dsh-forge-knowledge',
@@ -137,7 +155,10 @@ export function writeKnowledgeBindingsOverlay(
     '    projects:',
   ]
   for (const b of bindings) {
-    lines.push(`      - wsPath: ${yamlQuote(b.wsPath)}`, `        projectId: ${yamlQuote(b.projectId)}`)
+    lines.push(
+      `      - wsPath: ${yamlQuote(b.wsPath)}`,
+      `        projectId: ${yamlQuote(b.projectId)}`,
+    )
   }
   writeFileSync(target, `${lines.join('\n')}\n`, 'utf8')
   return target

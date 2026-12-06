@@ -70,13 +70,18 @@ describe('宽度钳制（D21：320–760px）', () => {
     expect(drawerWidthFromEdgeDrag('left', 440, 500, -500)).toBe(760)
     expect(drawerWidthFromEdgeDrag('right', 440, 500, 1500)).toBe(760)
     // 窄屏上限（430 视口 → 396）
-    expect(drawerWidthFromEdgeDrag('right', 420, 0, 430, 430)).toBe(Math.round(430 * 0.92))
+    expect(drawerWidthFromEdgeDrag('right', 420, 0, 430, 430)).toBe(
+      Math.round(430 * 0.92),
+    )
   })
 })
 
 describe('位置数学（D21：默认起始位 + 标题栏拖移钳制）', () => {
   it('默认起始位 = 水平居中 + 视口高 14%（8px 最小偏移——原型 openTaskModal 刻度）', () => {
-    expect(defaultDrawerPosition(1920, 1000, 440)).toEqual({ left: Math.round((1920 - 440) / 2), top: 140 })
+    expect(defaultDrawerPosition(1920, 1000, 440)).toEqual({
+      left: Math.round((1920 - 440) / 2),
+      top: 140,
+    })
     // 窄视口（居中为负/零）→ 左缘 8px 兜底
     expect(defaultDrawerPosition(400, 800, 440)).toEqual({ left: 8, top: 112 })
     // 矮视口 → 顶缘 8px 兜底
@@ -86,60 +91,94 @@ describe('位置数学（D21：默认起始位 + 标题栏拖移钳制）', () =
   it('拖移钳制：左/上 ≥ 4px、右不越视口、标题栏恒可见（top ≤ 视口 − 44 − 4）', () => {
     const clamped = clampDrawerPosition({ left: -50, top: -50 }, 1000, 800, 440)
     expect(clamped).toEqual({ left: 4, top: 4 })
-    expect(clampDrawerPosition({ left: 900, top: 900 }, 1000, 800, 440)).toEqual({ left: 556, top: 752 })
+    expect(
+      clampDrawerPosition({ left: 900, top: 900 }, 1000, 800, 440),
+    ).toEqual({ left: 556, top: 752 })
     // 区间内原样（取整）
-    expect(clampDrawerPosition({ left: 200.6, top: 100.4 }, 1000, 800, 440)).toEqual({ left: 201, top: 100 })
+    expect(
+      clampDrawerPosition({ left: 200.6, top: 100.4 }, 1000, 800, 440),
+    ).toEqual({ left: 201, top: 100 })
     // 弹宽近视口宽：左缘钳至边距（右不越）
-    expect(clampDrawerPosition({ left: 500, top: 100 }, 500, 800, 760)).toEqual({ left: 4, top: 100 })
+    expect(clampDrawerPosition({ left: 500, top: 100 }, 500, 800, 760)).toEqual(
+      { left: 4, top: 100 },
+    )
   })
 
   it('标题栏拖移 = 起位 + 指针位移（视口钳制——越界吸附边界）', () => {
     const start = { left: 200, top: 100 }
-    expect(drawerPositionFromDrag(start, 500, 300, 620, 350, 1920, 1000, 440)).toEqual({ left: 320, top: 150 })
+    expect(
+      drawerPositionFromDrag(start, 500, 300, 620, 350, 1920, 1000, 440),
+    ).toEqual({ left: 320, top: 150 })
     // 越界拖移 → 钳在边距
-    expect(drawerPositionFromDrag(start, 500, 300, -400, -900, 1920, 1000, 440)).toEqual({ left: 4, top: 4 })
+    expect(
+      drawerPositionFromDrag(start, 500, 300, -400, -900, 1920, 1000, 440),
+    ).toEqual({ left: 4, top: 4 })
   })
 })
 
 describe('双形态翻转几何（D22：⤢/⤡——原型 m31-tm-expand 宽度交换 + 水平再居中）', () => {
   it('展开：宽 <700 → 720 + 水平再居中（top 保持）；宽 ≥700 → 几何不动（用户自宽尊重）', () => {
-    expect(drawerGeometryOnFormToggle(440, { left: 300, top: 140 }, true, 1920)).toEqual({
+    expect(
+      drawerGeometryOnFormToggle(440, { left: 300, top: 140 }, true, 1920),
+    ).toEqual({
       width: 720,
       position: { left: Math.round((1920 - 720) / 2), top: 140 },
     })
     // 已 760（用户缘侧拖宽）→ 展开不动
-    expect(drawerGeometryOnFormToggle(760, { left: 40, top: 200 }, true, 1920)).toEqual({
+    expect(
+      drawerGeometryOnFormToggle(760, { left: 40, top: 200 }, true, 1920),
+    ).toEqual({
       width: 760,
       position: { left: 40, top: 200 },
     })
     // 恰 700 = 带内不动（原型 < 700 严格判定）
-    expect(drawerGeometryOnFormToggle(700, { left: 60, top: 160 }, true, 1920)).toEqual({
+    expect(
+      drawerGeometryOnFormToggle(700, { left: 60, top: 160 }, true, 1920),
+    ).toEqual({
       width: 700,
       position: { left: 60, top: 160 },
     })
   })
 
   it('收起：宽 >500 → 440 + 水平再居中（top 保持）；宽 ≤500 → 几何不动', () => {
-    expect(drawerGeometryOnFormToggle(720, { left: 600, top: 140 }, false, 1920)).toEqual({
+    expect(
+      drawerGeometryOnFormToggle(720, { left: 600, top: 140 }, false, 1920),
+    ).toEqual({
       width: 440,
       position: { left: Math.round((1920 - 440) / 2), top: 140 },
     })
     // 用户已收窄至 500 内 → 收起不动
-    expect(drawerGeometryOnFormToggle(480, { left: 90, top: 180 }, false, 1920)).toEqual({
+    expect(
+      drawerGeometryOnFormToggle(480, { left: 90, top: 180 }, false, 1920),
+    ).toEqual({
       width: 480,
       position: { left: 90, top: 180 },
     })
   })
 
   it('窄屏钳制：720 → min(760, round(视口 × 0.92))；再居中左缘 8px 兜底', () => {
-    const out = drawerGeometryOnFormToggle(440, { left: 30, top: 120 }, true, 700)
+    const out = drawerGeometryOnFormToggle(
+      440,
+      { left: 30, top: 120 },
+      true,
+      700,
+    )
     expect(out.width).toBe(Math.round(700 * 0.92))
-    expect(out.position).toEqual({ left: Math.max(8, Math.round((700 - Math.round(700 * 0.92)) / 2)), top: 120 })
+    expect(out.position).toEqual({
+      left: Math.max(8, Math.round((700 - Math.round(700 * 0.92)) / 2)),
+      top: 120,
+    })
   })
 
   it('位未定（null = mount 效应前）：仅换宽——CSS 居中兜底自适应（left 零注入保持）', () => {
-    expect(drawerGeometryOnFormToggle(440, null, true, 1920)).toEqual({ width: 720, position: null })
-    expect(drawerGeometryOnFormToggle(720, null, false, 1920)).toEqual({ width: 440, position: null })
+    expect(drawerGeometryOnFormToggle(440, null, true, 1920)).toEqual({
+      width: 720,
+      position: null,
+    })
+    expect(drawerGeometryOnFormToggle(720, null, false, 1920)).toEqual({
+      width: 440,
+      position: null,
+    })
   })
 })
 
@@ -164,7 +203,9 @@ describe('会话级保持存储（D21：折叠跨任务/关开保持——宽度
     const store = createDrawerSessionStore()
     expect(store.getState()).toEqual({ collapsed: initialDrawerCollapse() })
     store.toggleSection('timeline')
-    expect(store.getState()).toEqual({ collapsed: { content: true, timeline: false } })
+    expect(store.getState()).toEqual({
+      collapsed: { content: true, timeline: false },
+    })
     store.reset()
     expect(store.getState()).toEqual({ collapsed: initialDrawerCollapse() })
   })
@@ -189,6 +230,8 @@ describe('会话级保持存储（D21：折叠跨任务/关开保持——宽度
   })
 
   it('进程内单例在场（折叠态会话级保持的载体——关开弹窗共享）', () => {
-    expect(drawerSessionStore.getState().collapsed).toEqual(initialDrawerCollapse())
+    expect(drawerSessionStore.getState().collapsed).toEqual(
+      initialDrawerCollapse(),
+    )
   })
 })

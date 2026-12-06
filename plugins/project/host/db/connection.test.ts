@@ -5,11 +5,18 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { domainDbFileName, openDomainDb, PROJECT_DB_PREFIX } from './connection.js'
+import {
+  domainDbFileName,
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+} from './connection.js'
 
 describe('I4 foreign_keys（RED 锚① 转正式测试）', () => {
   it('openDomainDb 打开的连接：PRAGMA foreign_keys 回读 = 1', () => {
-    const domain = openDomainDb('.', { prefix: PROJECT_DB_PREFIX, file: ':memory:' })
+    const domain = openDomainDb('.', {
+      prefix: PROJECT_DB_PREFIX,
+      file: ':memory:',
+    })
     try {
       expect(domain.db.pragma('foreign_keys', { simple: true })).toBe(1)
     } finally {
@@ -18,7 +25,10 @@ describe('I4 foreign_keys（RED 锚① 转正式测试）', () => {
   })
 
   it('FK 实际生效：workspace 行悬空 project_id 拒写（非静默）', () => {
-    const domain = openDomainDb('.', { prefix: PROJECT_DB_PREFIX, file: ':memory:' })
+    const domain = openDomainDb('.', {
+      prefix: PROJECT_DB_PREFIX,
+      file: ':memory:',
+    })
     try {
       expect(() =>
         domain.db
@@ -36,16 +46,33 @@ describe('I4 foreign_keys（RED 锚① 转正式测试）', () => {
 
 describe('域前缀表名（前缀参数化，恒 project）', () => {
   it('默认前缀 project → 四表 project_projects / project_workspaces / project_bugs / project_bug_revisions', () => {
-    const domain = openDomainDb('.', { prefix: PROJECT_DB_PREFIX, file: ':memory:' })
+    const domain = openDomainDb('.', {
+      prefix: PROJECT_DB_PREFIX,
+      file: ':memory:',
+    })
     try {
       const names = (
-        domain.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`).all() as Array<{
+        domain.db
+          .prepare(
+            `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
+          )
+          .all() as Array<{
           name: string
         }>
       )
         .map((r) => r.name)
-        .filter((n) => !n.startsWith('schema_') && n !== 'migration_digests' && n !== 'sqlite_sequence')
-      expect(names).toEqual(['project_bug_revisions', 'project_bugs', 'project_projects', 'project_workspaces'])
+        .filter(
+          (n) =>
+            !n.startsWith('schema_') &&
+            n !== 'migration_digests' &&
+            n !== 'sqlite_sequence',
+        )
+      expect(names).toEqual([
+        'project_bug_revisions',
+        'project_bugs',
+        'project_projects',
+        'project_workspaces',
+      ])
       expect(domain.tables).toEqual({
         projects: 'project_projects',
         workspaces: 'project_workspaces',
@@ -61,13 +88,27 @@ describe('域前缀表名（前缀参数化，恒 project）', () => {
     const domain = openDomainDb('.', { prefix: 'demo', file: ':memory:' })
     try {
       const names = (
-        domain.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`).all() as Array<{
+        domain.db
+          .prepare(
+            `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
+          )
+          .all() as Array<{
           name: string
         }>
       )
         .map((r) => r.name)
-        .filter((n) => !n.startsWith('schema_') && n !== 'migration_digests' && n !== 'sqlite_sequence')
-      expect(names).toEqual(['demo_bug_revisions', 'demo_bugs', 'demo_projects', 'demo_workspaces'])
+        .filter(
+          (n) =>
+            !n.startsWith('schema_') &&
+            n !== 'migration_digests' &&
+            n !== 'sqlite_sequence',
+        )
+      expect(names).toEqual([
+        'demo_bug_revisions',
+        'demo_bugs',
+        'demo_projects',
+        'demo_workspaces',
+      ])
     } finally {
       domain.db.close()
     }

@@ -16,7 +16,11 @@ export interface ForgeDirSources {
 }
 
 /** 三个运行时事实的键名（依赖闭包计算的「非目录键」判据单源） */
-export const FORGE_DIR_SOURCE_KEYS: readonly (keyof ForgeDirSources)[] = ['dshHome', 'projectRoot', 'workspaceRoot']
+export const FORGE_DIR_SOURCE_KEYS: readonly (keyof ForgeDirSources)[] = [
+  'dshHome',
+  'projectRoot',
+  'workspaceRoot',
+]
 
 /** 调用方传入的参数名 */
 export type DirParam = 'slug' | 'localId'
@@ -29,7 +33,10 @@ export type ForgeDirDep = keyof ForgeDirs | keyof ForgeDirSources
  * @typeParam Deps - 依赖清单（目录键或注入事实）
  * @typeParam Params - 参数清单；省略即无参目录
  */
-export interface ForgeDirEntry<Deps extends readonly ForgeDirDep[], Params extends readonly DirParam[] = []> {
+export interface ForgeDirEntry<
+  Deps extends readonly ForgeDirDep[],
+  Params extends readonly DirParam[] = [],
+> {
   /** 一句话语义；forge_dirs 输出与界面标签同源 */
   description: string
   /** 依赖：目录键由注册表先解析，事实由装配层注入；泛型参数 Deps 记录这份清单 */
@@ -37,7 +44,10 @@ export interface ForgeDirEntry<Deps extends readonly ForgeDirDep[], Params exten
   /** 参数：由调用方传入；省略即无参目录 */
   params?: Params
   /** deps 只有 deps 列出的依赖；params 只有 params 列出的参数 */
-  resolve(deps: { [K in Deps[number]]: string }, params: { [K in Params[number]]: string }): string
+  resolve(
+    deps: { [K in Deps[number]]: string },
+    params: { [K in Params[number]]: string },
+  ): string
 }
 
 /** ForgeDirs：基座键 + 各插件经声明合并追加的键（带插件前缀） */
@@ -47,7 +57,9 @@ export interface ForgeDirs {
 }
 
 /** 基座键清单（运行期供枚举/审计用，不含插件键） */
-export const FORGE_DIR_KEYS = ['forge.home'] as const satisfies readonly (keyof ForgeDirs)[]
+export const FORGE_DIR_KEYS = [
+  'forge.home',
+] as const satisfies readonly (keyof ForgeDirs)[]
 
 const pathJoin = (...segments: readonly string[]): string => join(...segments)
 
@@ -76,7 +88,9 @@ export function isValidDirParam(value: string): boolean {
 /** 校验单个目录参数，不合法时抛错并点名参数名（forge_resolve_path 与 task-loop 落盘前同源调用） */
 export function assertValidDirParam(name: DirParam, value: string): string {
   if (!isValidDirParam(value)) {
-    throw new Error(`forge 目录参数不合法：${name}=${JSON.stringify(value)}（须匹配 ${DIR_PARAM_PATTERN.source}）`)
+    throw new Error(
+      `forge 目录参数不合法：${name}=${JSON.stringify(value)}（须匹配 ${DIR_PARAM_PATTERN.source}）`,
+    )
   }
   return value
 }
@@ -101,7 +115,8 @@ interface ForgeDirEntryLoose {
   resolve(deps: Record<string, string>, params: Record<string, string>): string
 }
 
-const asLoose = (entry: unknown): ForgeDirEntryLoose => entry as ForgeDirEntryLoose
+const asLoose = (entry: unknown): ForgeDirEntryLoose =>
+  entry as ForgeDirEntryLoose
 
 /**
  * 第三方 dirKey 条目形状校验（forge-dirs-unification §2.2/§2.3 拉取缝单源——plugins/project
@@ -109,16 +124,36 @@ const asLoose = (entry: unknown): ForgeDirEntryLoose => entry as ForgeDirEntryLo
  * 键须带声明方前缀命名空间且不得占用 forge.* 保留名；条目须为对象且 description/deps/resolve
  * 完整（params 可选，仅 slug/localId 子集）。
  */
-export function dirKeyEntryShapeError(key: string, entry: unknown): string | undefined {
-  if (key === '' || !key.includes('.')) return `目录键 '${key}' 须带声明方前缀命名空间（如 'knowledge.root'）`
-  if (key.startsWith('forge.')) return `目录键 '${key}' 占用 forge.* 保留命名空间（本体权威 = @dsh-forge/lib-path）`
-  const e = entry as { description?: unknown; deps?: unknown; params?: unknown; resolve?: unknown } | null
-  if (e === null || typeof e !== 'object') return '条目须为对象（description/deps/resolve）'
-  if (typeof e.description !== 'string' || e.description.trim() === '') return `条目 '${key}' description 须为非空字符串`
-  if (!Array.isArray(e.deps) || e.deps.length === 0 || !e.deps.every((d) => typeof d === 'string')) {
+export function dirKeyEntryShapeError(
+  key: string,
+  entry: unknown,
+): string | undefined {
+  if (key === '' || !key.includes('.'))
+    return `目录键 '${key}' 须带声明方前缀命名空间（如 'knowledge.root'）`
+  if (key.startsWith('forge.'))
+    return `目录键 '${key}' 占用 forge.* 保留命名空间（本体权威 = @dsh-forge/lib-path）`
+  const e = entry as {
+    description?: unknown
+    deps?: unknown
+    params?: unknown
+    resolve?: unknown
+  } | null
+  if (e === null || typeof e !== 'object')
+    return '条目须为对象（description/deps/resolve）'
+  if (typeof e.description !== 'string' || e.description.trim() === '')
+    return `条目 '${key}' description 须为非空字符串`
+  if (
+    !Array.isArray(e.deps) ||
+    e.deps.length === 0 ||
+    !e.deps.every((d) => typeof d === 'string')
+  ) {
     return `条目 '${key}' deps 须为非空字符串数组`
   }
-  if (e.params !== undefined && (!Array.isArray(e.params) || !e.params.every((p) => p === 'slug' || p === 'localId'))) {
+  if (
+    e.params !== undefined &&
+    (!Array.isArray(e.params) ||
+      !e.params.every((p) => p === 'slug' || p === 'localId'))
+  ) {
     return `条目 '${key}' params 须为 'slug'/'localId' 子集`
   }
   if (typeof e.resolve !== 'function') return `条目 '${key}' resolve 须为函数`
@@ -157,12 +192,17 @@ export function resolveForgeDirs(
   /** 带参条目参数缺席的跳过标记（依赖它的条目连带跳过） */
   const SKIPPED = Symbol('skipped')
 
-  const resolveKey = (key: string, stack: readonly string[]): string | typeof SKIPPED => {
+  const resolveKey = (
+    key: string,
+    stack: readonly string[],
+  ): string | typeof SKIPPED => {
     const cached = resolved.get(key)
     if (cached !== undefined) return cached
     const entry = entries.get(key)
     if (entry === undefined) {
-      throw new Error(`forge 目录键依赖缺席：${key} 没有被任何声明方提供（需求链：${[...stack, key].join(' -> ')}）`)
+      throw new Error(
+        `forge 目录键依赖缺席：${key} 没有被任何声明方提供（需求链：${[...stack, key].join(' -> ')}）`,
+      )
     }
     if (stack.includes(key)) {
       const cycle = [...stack.slice(stack.indexOf(key)), key]
@@ -180,7 +220,9 @@ export function resolveForgeDirs(
     const deps: Record<string, string> = {}
     for (const dep of entry.deps) {
       const value =
-        dep in sources ? sources[dep as keyof ForgeDirSources] : resolveKey(dep, [...stack, key])
+        dep in sources
+          ? sources[dep as keyof ForgeDirSources]
+          : resolveKey(dep, [...stack, key])
       if (value === SKIPPED) return SKIPPED
       deps[dep] = value as string
     }

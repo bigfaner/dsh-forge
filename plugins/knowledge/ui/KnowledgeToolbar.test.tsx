@@ -17,7 +17,11 @@ import {
 describe('KnowledgeToolbar 工具栏', () => {
   it('检索输入在场：官方 Input 受控件（value 原样）+ 检索语义 aria-label + 占位文案', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeToolbar keyword="安全" onKeywordChange={() => {}} projectName="demo" />,
+      <KnowledgeToolbar
+        keyword="安全"
+        onKeywordChange={() => {}}
+        projectName="demo"
+      />,
     )
     expect(markup).toContain('data-dswf-kn-toolbar')
     expect(markup).toContain('value="安全"')
@@ -26,12 +30,24 @@ describe('KnowledgeToolbar 工具栏', () => {
   })
 
   it('范围显示 P1 项目级：Pill 呈现项目名；空名回退「当前项目」', () => {
-    expect(renderToStaticMarkup(<KnowledgeToolbar keyword="" onKeywordChange={() => {}} projectName="网关" />)).toContain(
-      '项目 · 网关',
-    )
-    expect(renderToStaticMarkup(<KnowledgeToolbar keyword="" onKeywordChange={() => {}} projectName="" />)).toContain(
-      '项目 · 当前项目',
-    )
+    expect(
+      renderToStaticMarkup(
+        <KnowledgeToolbar
+          keyword=""
+          onKeywordChange={() => {}}
+          projectName="网关"
+        />,
+      ),
+    ).toContain('项目 · 网关')
+    expect(
+      renderToStaticMarkup(
+        <KnowledgeToolbar
+          keyword=""
+          onKeywordChange={() => {}}
+          projectName=""
+        />,
+      ),
+    ).toContain('项目 · 当前项目')
   })
 
   it('bug: 范围 Pill 在项目集 + 拾取回调在场 = 项目切换控件（对话面板 composer 同款）：button 化 + aria-haspopup/menu + 展开态 + 下拉指示', () => {
@@ -71,7 +87,11 @@ describe('KnowledgeToolbar 工具栏', () => {
     expect(noCb).not.toContain('data-dswf-kn-scope-trigger')
     expect(noCb).not.toContain('aria-haspopup')
     const noRows = renderToStaticMarkup(
-      <KnowledgeToolbar keyword="" onKeywordChange={() => {}} onScopePick={() => {}} />,
+      <KnowledgeToolbar
+        keyword=""
+        onKeywordChange={() => {}}
+        onScopePick={() => {}}
+      />,
     )
     expect(noRows).not.toContain('data-dswf-kn-scope-trigger')
   })
@@ -92,14 +112,20 @@ describe('KnowledgeToolbar 工具栏', () => {
     expect(entries.map((entry) => entry.id)).toEqual(['p-1', 'p-2'])
     expect(entries.map((entry) => entry.label)).toEqual(['alpha', 'beta'])
     // 无添加行/保留字行——纯项目行集
-    expect(entries.some((entry) => String(entry.label).includes('添加项目'))).toBe(false)
+    expect(
+      entries.some((entry) => String(entry.label).includes('添加项目')),
+    ).toBe(false)
     expect(entries.some((entry) => entry.id.includes('dswf-'))).toBe(false)
   })
 
   it('清除钮条件呈现：空关键词缺席；非空在场（aria-label 清除搜索）', () => {
-    const empty = renderToStaticMarkup(<KnowledgeToolbar keyword="" onKeywordChange={() => {}} />)
+    const empty = renderToStaticMarkup(
+      <KnowledgeToolbar keyword="" onKeywordChange={() => {}} />,
+    )
     expect(empty).not.toContain('aria-label="清除搜索"')
-    const filled = renderToStaticMarkup(<KnowledgeToolbar keyword="css" onKeywordChange={() => {}} />)
+    const filled = renderToStaticMarkup(
+      <KnowledgeToolbar keyword="css" onKeywordChange={() => {}} />,
+    )
     expect(filled).toContain('aria-label="清除搜索"')
   })
 
@@ -115,12 +141,24 @@ describe('KnowledgeToolbar 工具栏', () => {
   })
 })
 
-import { statusFilterChips, statusChipIsActive, selectCountLabel } from './KnowledgeToolbar.js'
+import {
+  statusFilterChips,
+  statusChipIsActive,
+  selectCountLabel,
+} from './KnowledgeToolbar.js'
 
 describe('SC-E 状态 chips（官方 Pill——服务端 statusFilter）', () => {
   it('chip 行集：全部/待审核/已确认（EntryStatusFilter 封闭值域）', () => {
-    expect(statusFilterChips().map((chip) => chip.value)).toEqual(['all', 'unconfirmed', 'confirmed'])
-    expect(statusFilterChips().map((chip) => chip.label)).toEqual(['全部', '待审核', '已确认'])
+    expect(statusFilterChips().map((chip) => chip.value)).toEqual([
+      'all',
+      'unconfirmed',
+      'confirmed',
+    ])
+    expect(statusFilterChips().map((chip) => chip.label)).toEqual([
+      '全部',
+      '待审核',
+      '已确认',
+    ])
   })
 
   it('激活判据：当前片激活（Pill active）；all 零态 = 「全部」激活', () => {
@@ -132,7 +170,12 @@ describe('SC-E 状态 chips（官方 Pill——服务端 statusFilter）', () =>
 
   it('状态 chips 在场：三枚 chip 锚（data-dswf-kn-statuschip）+ 当前片激活态', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeToolbar keyword="" onKeywordChange={() => {}} statusFilter="unconfirmed" onStatusFilterChange={() => {}} />,
+      <KnowledgeToolbar
+        keyword=""
+        onKeywordChange={() => {}}
+        statusFilter="unconfirmed"
+        onStatusFilterChange={() => {}}
+      />,
     )
     expect(markup.match(/data-dswf-kn-statuschip/g)?.length).toBe(3)
     expect(markup).toContain('data-dswf-kn-statuschip="unconfirmed"')
@@ -140,7 +183,9 @@ describe('SC-E 状态 chips（官方 Pill——服务端 statusFilter）', () =>
   })
 
   it('回调缺席 = 状态 chips 不在场（装配缝合前的纯读形态）', () => {
-    const markup = renderToStaticMarkup(<KnowledgeToolbar keyword="" onKeywordChange={() => {}} />)
+    const markup = renderToStaticMarkup(
+      <KnowledgeToolbar keyword="" onKeywordChange={() => {}} />,
+    )
     expect(markup).not.toContain('data-dswf-kn-statuschip')
   })
 })

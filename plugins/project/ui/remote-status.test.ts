@@ -2,7 +2,11 @@
 // 双源，pending = 待重启生效缝）+ 局域网地址派生 + 快照映射（状态单源纪律：模型只做
 // 「产品配置 + boot manifest 读数 → 相位」纯映射）。
 import { describe, expect, it } from 'vitest'
-import { remoteDotStateOf, remotePhaseOf, remoteSnapshotOf } from './remote-status.js'
+import {
+  remoteDotStateOf,
+  remotePhaseOf,
+  remoteSnapshotOf,
+} from './remote-status.js'
 import type { RemoteStatusSnapshot } from './remote-status.js'
 
 describe('remoteDotStateOf 图标圆点四态（fix-12 用户纠正：本体恒 currentColor，右上角圆点承载状态）', () => {
@@ -25,7 +29,11 @@ describe('remoteDotStateOf 图标圆点四态（fix-12 用户纠正：本体恒 
     const snapshot: RemoteStatusSnapshot = {
       phase: 'listening',
       lanAddress: 'http://192.168.1.7:8787',
-      tunnel: { url: 'https://t.example/', provider: 'pinggy', expiresAt: NOW - 1 },
+      tunnel: {
+        url: 'https://t.example/',
+        provider: 'pinggy',
+        expiresAt: NOW - 1,
+      },
     }
     expect(remoteDotStateOf(snapshot, NOW)).toBe('error')
   })
@@ -37,7 +45,11 @@ describe('remoteDotStateOf 图标圆点四态（fix-12 用户纠正：本体恒 
     }
     const alive: RemoteStatusSnapshot = {
       phase: 'listening',
-      tunnel: { url: 'https://t.example/', provider: 'pinggy', expiresAt: NOW + 60_000 },
+      tunnel: {
+        url: 'https://t.example/',
+        provider: 'pinggy',
+        expiresAt: NOW + 60_000,
+      },
     }
     expect(remoteDotStateOf(live, NOW)).toBe('warning')
     expect(remoteDotStateOf(alive, NOW)).toBe('warning')
@@ -47,21 +59,45 @@ describe('remoteDotStateOf 图标圆点四态（fix-12 用户纠正：本体恒 
 describe('remotePhaseOf 相位派生（fix-3 重启生效形态）', () => {
   it('配置关 × 未暴露 = off（默认形制；历史残留 devices 读数不抬相位）', () => {
     expect(remotePhaseOf({ enabled: false })).toBe('off')
-    expect(remotePhaseOf({ enabled: false, exposureActive: false, devicesConnected: true })).toBe('off')
+    expect(
+      remotePhaseOf({
+        enabled: false,
+        exposureActive: false,
+        devicesConnected: true,
+      }),
+    ).toBe('off')
   })
 
   it('配置开 × 全卡绑定实况 = listening（重启后真监听态）', () => {
-    expect(remotePhaseOf({ enabled: true, exposureActive: true })).toBe('listening')
-    expect(remotePhaseOf({ enabled: true, exposureActive: true, devicesConnected: false })).toBe('listening')
+    expect(remotePhaseOf({ enabled: true, exposureActive: true })).toBe(
+      'listening',
+    )
+    expect(
+      remotePhaseOf({
+        enabled: true,
+        exposureActive: true,
+        devicesConnected: false,
+      }),
+    ).toBe('listening')
   })
 
   it('有设备已连接 = connected（读数在场且真）', () => {
-    expect(remotePhaseOf({ enabled: true, exposureActive: true, devicesConnected: true })).toBe('connected')
+    expect(
+      remotePhaseOf({
+        enabled: true,
+        exposureActive: true,
+        devicesConnected: true,
+      }),
+    ).toBe('connected')
   })
 
   it('配置 ↔ 实况不一致 = pending（待重启生效提示态——开启未生效/关闭未收回两向同语义；不伪装 listening）', () => {
-    expect(remotePhaseOf({ enabled: true, exposureActive: false })).toBe('pending')
-    expect(remotePhaseOf({ enabled: false, exposureActive: true })).toBe('pending')
+    expect(remotePhaseOf({ enabled: true, exposureActive: false })).toBe(
+      'pending',
+    )
+    expect(remotePhaseOf({ enabled: false, exposureActive: true })).toBe(
+      'pending',
+    )
   })
 
   it('exposure 读数缺席（undefined）= 与 false 同判（回环默认形制——不误报 pending）', () => {
@@ -72,7 +108,12 @@ describe('remotePhaseOf 相位派生（fix-3 重启生效形态）', () => {
 
 describe('remoteSnapshotOf 快照映射（配置 + manifest → 快照）', () => {
   it('配置缺席（undefined）= fail-soft off 快照（读面失败/畸形不虚报不炸装配）', () => {
-    expect(remoteSnapshotOf(undefined, { url: 'http://127.0.0.1:1/', remoteHost: '0.0.0.0' })).toEqual({ phase: 'off' })
+    expect(
+      remoteSnapshotOf(undefined, {
+        url: 'http://127.0.0.1:1/',
+        remoteHost: '0.0.0.0',
+      }),
+    ).toEqual({ phase: 'off' })
     expect(remoteSnapshotOf(undefined, undefined)).toEqual({ phase: 'off' })
   })
 
@@ -87,23 +128,44 @@ describe('remoteSnapshotOf 快照映射（配置 + manifest → 快照）', () =
   })
 
   it('fix-5：remotePairUrl 缺席（旧 child/无局域网 IPv4 降级）= listening 但地址缺席（面板回退提示——不自造地址）', () => {
-    const snapshot = remoteSnapshotOf(true, { url: 'http://127.0.0.1:19400/', remoteHost: '0.0.0.0' })
+    const snapshot = remoteSnapshotOf(true, {
+      url: 'http://127.0.0.1:19400/',
+      remoteHost: '0.0.0.0',
+    })
     expect(snapshot.phase).toBe('listening')
     expect(snapshot.lanAddress).toBeUndefined()
   })
 
   it('配置开 × 回环实况 = pending（待重启生效——开关后未重启的实机态）', () => {
-    expect(remoteSnapshotOf(true, { url: 'http://127.0.0.1:1/', remoteHost: '127.0.0.1' })).toEqual({ phase: 'pending' })
+    expect(
+      remoteSnapshotOf(true, {
+        url: 'http://127.0.0.1:1/',
+        remoteHost: '127.0.0.1',
+      }),
+    ).toEqual({ phase: 'pending' })
     expect(remoteSnapshotOf(true, undefined)).toEqual({ phase: 'pending' })
   })
 
   it('配置关 × 全卡实况 = pending（关闭待重启收回）；配置关 × 回环 = off', () => {
-    expect(remoteSnapshotOf(false, { url: 'http://127.0.0.1:1/', remoteHost: '0.0.0.0' })).toEqual({ phase: 'pending' })
-    expect(remoteSnapshotOf(false, { url: 'http://127.0.0.1:1/', remoteHost: '127.0.0.1' })).toEqual({ phase: 'off' })
+    expect(
+      remoteSnapshotOf(false, {
+        url: 'http://127.0.0.1:1/',
+        remoteHost: '0.0.0.0',
+      }),
+    ).toEqual({ phase: 'pending' })
+    expect(
+      remoteSnapshotOf(false, {
+        url: 'http://127.0.0.1:1/',
+        remoteHost: '127.0.0.1',
+      }),
+    ).toEqual({ phase: 'off' })
   })
 
   it('manifest.url 畸形 = 相位判读不受阻（remoteHost 单源；地址只认 remotePairUrl）', () => {
-    const snapshot = remoteSnapshotOf(true, { url: 'not a url', remoteHost: '0.0.0.0' })
+    const snapshot = remoteSnapshotOf(true, {
+      url: 'not a url',
+      remoteHost: '0.0.0.0',
+    })
     expect(snapshot.phase).toBe('listening')
     expect(snapshot.lanAddress).toBeUndefined()
   })
@@ -121,10 +183,18 @@ describe('remoteSnapshotOf 快照映射（配置 + manifest → 快照）', () =
 
   it('fix-7：remoteDeviceConnected 缺席/false = listening（不虚报连接）', () => {
     expect(
-      remoteSnapshotOf(true, { url: 'http://127.0.0.1:19400/', remoteHost: '0.0.0.0', remotePairUrl: 'http://x/pair?token=t' }).phase,
+      remoteSnapshotOf(true, {
+        url: 'http://127.0.0.1:19400/',
+        remoteHost: '0.0.0.0',
+        remotePairUrl: 'http://x/pair?token=t',
+      }).phase,
     ).toBe('listening')
     expect(
-      remoteSnapshotOf(true, { url: 'http://127.0.0.1:1/', remoteHost: '0.0.0.0', remoteDeviceConnected: false }).phase,
+      remoteSnapshotOf(true, {
+        url: 'http://127.0.0.1:1/',
+        remoteHost: '0.0.0.0',
+        remoteDeviceConnected: false,
+      }).phase,
     ).toBe('listening')
   })
 

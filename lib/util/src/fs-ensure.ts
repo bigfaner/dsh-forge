@@ -18,8 +18,12 @@ export interface EnsureDirReadableDeps {
  * 遍历权，即 700 现场挡住 validator 的那一位）。幂等：在场 no-op mkdir，chmod 仍施加
  * （对既有受限目录同样补正）。
  */
-export function ensureDirReadable(dir: string, deps: EnsureDirReadableDeps = {}): void {
-  const chmod = deps.chmodSync ?? ((d: string, mode: number) => chmodSync(d, mode))
+export function ensureDirReadable(
+  dir: string,
+  deps: EnsureDirReadableDeps = {},
+): void {
+  const chmod =
+    deps.chmodSync ?? ((d: string, mode: number) => chmodSync(d, mode))
   mkdirSync(dir, { recursive: true })
   try {
     chmod(dir, 0o755)

@@ -10,9 +10,20 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TaskCard, TaskGraph, TaskStats } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  TaskCard,
+  TaskGraph,
+  TaskStats,
+} from '@dsh-forge/lib-api/dto/forge'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
-import { TasksTabBody, TasksTab, containerMenuItems, containerMenuPick, runDispatchRoute, subgraphDiagContainer } from './task-tab.js'
+import {
+  TasksTabBody,
+  TasksTab,
+  containerMenuItems,
+  containerMenuPick,
+  runDispatchRoute,
+  subgraphDiagContainer,
+} from './task-tab.js'
 import { formatDiagMessage } from '../message-format.js'
 import { docsRootOf } from '../message-format.js'
 import type { TaskContainerOption } from './container-pill.js'
@@ -34,23 +45,57 @@ function menuRowLabel(items: readonly MenuEntry[], index: number): ReactNode {
 
 /** 容器聚合卡夹具：feature 容器两卡 + blitz 提案容器两卡（source 恒填——服务不变量） */
 const AGG_CARDS: readonly TaskCard[] = [
-  cardFixture({ taskId: 't-1', slug: 'm2-pipeline', taskStatus: 'completed', source: { kind: 'feature', slug: 'm2-pipeline' } }),
-  cardFixture({ taskId: 't-2', slug: 'm2-pipeline', taskStatus: 'pending', source: { kind: 'feature', slug: 'm2-pipeline' } }),
-  cardFixture({ taskId: 't-3', slug: 'legacy-eval-retire', taskStatus: 'pending', source: { kind: 'proposal', slug: 'legacy-eval-retire' } }),
-  cardFixture({ taskId: 't-4', slug: 'legacy-eval-retire', taskStatus: 'completed', source: { kind: 'proposal', slug: 'legacy-eval-retire' } }),
+  cardFixture({
+    taskId: 't-1',
+    slug: 'm2-pipeline',
+    taskStatus: 'completed',
+    source: { kind: 'feature', slug: 'm2-pipeline' },
+  }),
+  cardFixture({
+    taskId: 't-2',
+    slug: 'm2-pipeline',
+    taskStatus: 'pending',
+    source: { kind: 'feature', slug: 'm2-pipeline' },
+  }),
+  cardFixture({
+    taskId: 't-3',
+    slug: 'legacy-eval-retire',
+    taskStatus: 'pending',
+    source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+  }),
+  cardFixture({
+    taskId: 't-4',
+    slug: 'legacy-eval-retire',
+    taskStatus: 'completed',
+    source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+  }),
 ]
 
 const STATS: TaskStats = {
   total: 2,
-  byStatus: { pending: 1, in_progress: 0, completed: 1, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 },
-  unmetPending: 0, gatedPending: 0,
+  byStatus: {
+    pending: 1,
+    in_progress: 0,
+    completed: 1,
+    blocked: 0,
+    suspended: 0,
+    interrupted: 0,
+    skipped: 0,
+    rejected: 0,
+  },
+  unmetPending: 0,
+  gatedPending: 0,
 }
 
 const GRAPH: TaskGraph = { tasks: [cardFixture()], edges: [] }
 
 const OPTIONS = taskContainerOptionsFromCards(AGG_CARDS)
-const FEATURE_CONTAINER = OPTIONS.find((o) => o.slug === 'm2-pipeline') as TaskContainerOption
-const BLITZ_CONTAINER = OPTIONS.find((o) => o.slug === 'legacy-eval-retire') as TaskContainerOption
+const FEATURE_CONTAINER = OPTIONS.find(
+  (o) => o.slug === 'm2-pipeline',
+) as TaskContainerOption
+const BLITZ_CONTAINER = OPTIONS.find(
+  (o) => o.slug === 'legacy-eval-retire',
+) as TaskContainerOption
 
 function load(over: Partial<TasksTabLoadState> = {}): TasksTabLoadState {
   return {
@@ -89,18 +134,26 @@ const base = {
   onDispatch: NOOP,
 }
 
-const render = (over: Partial<Parameters<typeof TasksTabBody>[0]> = {}): string =>
-  renderToStaticMarkup(<TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />)
+const render = (
+  over: Partial<Parameters<typeof TasksTabBody>[0]> = {},
+): string =>
+  renderToStaticMarkup(
+    <TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />,
+  )
 
 /** 开态渲染（闭态静态渲染的 portal 例外面）：官方 Menu portal 弹层 SSR 渲染器不支持
  * （hero-workspace-picker.test 头注同口径），开态走 client 挂载——html 含 body 全量
  * （host 内正文 + portal 弹层），断言语义与闭态静态渲染一致。 */
-async function renderOpen(over: Partial<Parameters<typeof TasksTabBody>[0]> = {}): Promise<string> {
+async function renderOpen(
+  over: Partial<Parameters<typeof TasksTabBody>[0]> = {},
+): Promise<string> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   await act(async () => {
-    root.render(<TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />)
+    root.render(
+      <TasksTabBody {...base} load={load()} onOpenTask={NOOP} {...over} />,
+    )
   })
   const html = document.body.innerHTML
   await act(async () => {
@@ -142,7 +195,11 @@ describe('TasksTabBody · ov-taskbar 布局（插入点断言）', () => {
   })
 
   it('「全部任务」作用域（受控注入）：pill = 全部任务（零计数），诊断/派发不呈现，任务卡跨容器渲染', () => {
-    const html = render({ container: undefined, allContainers: true, load: load({ cards: [...AGG_CARDS] }) })
+    const html = render({
+      container: undefined,
+      allContainers: true,
+      load: load({ cards: [...AGG_CARDS] }),
+    })
     expect(html).toContain('data-dswf-tt-contpill="all"')
     expect(html).toContain('data-dswf-tt-item="t-1"')
     expect(html).toContain('data-dswf-tt-item="t-3"')
@@ -151,7 +208,12 @@ describe('TasksTabBody · ov-taskbar 布局（插入点断言）', () => {
   })
 
   it('「全部任务」作用域搜索无匹配 = 无匹配空态（跨容器搜索）', () => {
-    const html = render({ container: undefined, allContainers: true, search: '不存在', load: load({ cards: [...AGG_CARDS].slice(0, 0), stats: STATS }) })
+    const html = render({
+      container: undefined,
+      allContainers: true,
+      search: '不存在',
+      load: load({ cards: [...AGG_CARDS].slice(0, 0), stats: STATS }),
+    })
     expect(html).toContain('无匹配「不存在」的任务')
   })
 
@@ -164,7 +226,9 @@ describe('TasksTabBody · ov-taskbar 布局（插入点断言）', () => {
 
   it('视图下拉锚钮 = 当前视图直出 + ▾（三视图语义不变·控件形态为下拉）', () => {
     expect(render()).toContain('视图：列表')
-    expect(render({ view: 'dag', load: load({ graph: GRAPH }) })).toContain('视图：DAG')
+    expect(render({ view: 'dag', load: load({ graph: GRAPH }) })).toContain(
+      '视图：DAG',
+    )
     expect(render({ view: 'swim' })).toContain('视图：泳道')
   })
 
@@ -181,9 +245,17 @@ describe('TasksTabBody · ov-taskbar 布局（插入点断言）', () => {
   })
 
   it('S5 列表行 ⟞ 门控仅列表视图：workerSessionTaskId 在场 = 列表行呈现；泳道/DAG 视图不动', () => {
-    const list = render({ view: 'list', workerSessionTaskId: 't-1', onOpenWorkerSession: NOOP })
+    const list = render({
+      view: 'list',
+      workerSessionTaskId: 't-1',
+      onOpenWorkerSession: NOOP,
+    })
     expect(list).toContain('data-dswf-tt-worker="t-1"')
-    const swim = render({ view: 'swim', workerSessionTaskId: 't-1', onOpenWorkerSession: NOOP })
+    const swim = render({
+      view: 'swim',
+      workerSessionTaskId: 't-1',
+      onOpenWorkerSession: NOOP,
+    })
     expect(swim).not.toContain('data-dswf-tt-worker')
   })
 })
@@ -194,7 +266,9 @@ describe('TasksTabBody · chips 统一过滤（沿袭）', () => {
     expect(html).toContain('data-dswf-ov-stchips=""')
     expect(html).toContain('data-dswf-ov-stchip="completed"')
     expect(html).toContain('data-dswf-ov-stchip="pending"')
-    expect(html.indexOf('data-dswf-ov-stchips')).toBeGreaterThan(html.indexOf('data-dswf-tt-taskbar'))
+    expect(html.indexOf('data-dswf-ov-stchips')).toBeGreaterThan(
+      html.indexOf('data-dswf-tt-taskbar'),
+    )
   })
 
   it('stats 在途 = 全 0 计数（chips 全禁用——不可点出空态）', () => {
@@ -230,28 +304,69 @@ describe('TasksTabBody · 三视图分派（沿袭）', () => {
 
 describe('TasksTabBody · 三态面与空态', () => {
   it('首装在途 = 骨架行（taskbar 保持）', () => {
-    const html = render({ load: load({ phase: 'loading', cards: undefined, stats: undefined, busy: true }) })
+    const html = render({
+      load: load({
+        phase: 'loading',
+        cards: undefined,
+        stats: undefined,
+        busy: true,
+      }),
+    })
     expect(html).toContain('data-dswf-tt-taskbar')
     expect(html).toContain('data-dswf-tt-skeleton')
   })
 
   it('错误无旧内容 = 错误条 + 重试', () => {
-    const html = render({ load: load({ phase: 'error', cards: undefined, error: { message: '装载失败', uiState: 'error-bar' } }) })
+    const html = render({
+      load: load({
+        phase: 'error',
+        cards: undefined,
+        error: { message: '装载失败', uiState: 'error-bar' },
+      }),
+    })
     expect(html).toContain('data-dswf-tt-error')
     expect(html).toContain('装载失败')
   })
 
   it('错误有旧内容 = 错误条置顶 + 列表保持（重取失败不掏空）', () => {
-    const html = render({ load: load({ error: { message: '重取失败', uiState: 'error-bar' }, busy: true }) })
+    const html = render({
+      load: load({
+        error: { message: '重取失败', uiState: 'error-bar' },
+        busy: true,
+      }),
+    })
     expect(html).toContain('data-dswf-tt-error')
     expect(html).toContain('data-dswf-tt-item="t-1"')
   })
 
   it('空态分派：容器总数 0 / 搜索无匹配 / 过滤组合空', () => {
-    const zero: TaskStats = { total: 0, byStatus: { pending: 0, in_progress: 0, completed: 0, blocked: 0, suspended: 0, interrupted: 0, skipped: 0, rejected: 0 }, unmetPending: 0, gatedPending: 0 }
-    expect(render({ load: load({ cards: [], stats: zero }) })).toContain('本容器暂无任务')
-    expect(render({ search: '不存在', load: load({ cards: [] }) })).toContain('无匹配「不存在」的任务')
-    expect(render({ activeStatuses: new Set<TaskStatus>(['blocked']), load: load({ cards: [] }) })).toContain('当前过滤组合无任务')
+    const zero: TaskStats = {
+      total: 0,
+      byStatus: {
+        pending: 0,
+        in_progress: 0,
+        completed: 0,
+        blocked: 0,
+        suspended: 0,
+        interrupted: 0,
+        skipped: 0,
+        rejected: 0,
+      },
+      unmetPending: 0,
+      gatedPending: 0,
+    }
+    expect(render({ load: load({ cards: [], stats: zero }) })).toContain(
+      '本容器暂无任务',
+    )
+    expect(render({ search: '不存在', load: load({ cards: [] }) })).toContain(
+      '无匹配「不存在」的任务',
+    )
+    expect(
+      render({
+        activeStatuses: new Set<TaskStatus>(['blocked']),
+        load: load({ cards: [] }),
+      }),
+    ).toContain('当前过滤组合无任务')
   })
 
   it('容器真空（任务列表空·装载完成）= 容器空态（无 taskbar）', () => {
@@ -262,7 +377,11 @@ describe('TasksTabBody · 三态面与空态', () => {
   })
 
   it('容器装载中 = 骨架而非容器空态（AC③——有任务数据前不谎报真空）', () => {
-    const html = render({ options: [], container: undefined, containersLoading: true })
+    const html = render({
+      options: [],
+      container: undefined,
+      containersLoading: true,
+    })
     expect(html).toContain('data-dswf-tt-skeleton')
     expect(html).not.toContain('暂无任务容器')
   })
@@ -271,7 +390,10 @@ describe('TasksTabBody · 三态面与空态', () => {
 describe('容器菜单与解析纯函数', () => {
   it('containerMenuItems：各行 slug + N 任务（计数即选项自身聚合；kind 标记不入行；无「全部任务」行）', () => {
     const items = containerMenuItems(OPTIONS)
-    expect(items.map((entry) => entry.id)).toEqual(['legacy-eval-retire', 'm2-pipeline'])
+    expect(items.map((entry) => entry.id)).toEqual([
+      'legacy-eval-retire',
+      'm2-pipeline',
+    ])
     const row = renderToStaticMarkup(menuRowLabel(items, 0))
     expect(row).toContain('legacy-eval-retire')
     expect(row).not.toContain('突击提案')
@@ -282,10 +404,13 @@ describe('容器菜单与解析纯函数', () => {
   })
 
   it('容器菜单过滤：过滤框恒在（面板顶）+ 关键词仅留 slug 命中行；零命中 = 标签行', async () => {
-    const many: readonly TaskContainerOption[] = Array.from({ length: 8 }, (_, i) => ({
-      ...(i % 2 === 0 ? FEATURE_CONTAINER : BLITZ_CONTAINER),
-      slug: i % 2 === 0 ? `bug-fix-${i}` : `container-${i}`,
-    }))
+    const many: readonly TaskContainerOption[] = Array.from(
+      { length: 8 },
+      (_, i) => ({
+        ...(i % 2 === 0 ? FEATURE_CONTAINER : BLITZ_CONTAINER),
+        slug: i % 2 === 0 ? `bug-fix-${i}` : `container-${i}`,
+      }),
+    )
     const open = { containerMenuOpen: true, options: many }
     const html = await renderOpen({ ...open, containerFilter: 'BUG' })
     expect(html).toContain('data-dswf-tt-contfilter=""')
@@ -296,26 +421,44 @@ describe('容器菜单与解析纯函数', () => {
     const unfiltered = await renderOpen({ ...open })
     expect(unfiltered).toContain('data-dswf-tt-mcont="container-1"')
     expect(unfiltered).toContain('dswf-tt-pick') // 面板限高滚动 + 独立定宽
-    expect(unfiltered.indexOf('data-dswf-tt-contfilter')).toBeGreaterThan(unfiltered.indexOf('data-dswf-tt-mcont="bug-fix-0"')) // DOM 序：行在前、过滤框在后（CSS order 提前）
+    expect(unfiltered.indexOf('data-dswf-tt-contfilter')).toBeGreaterThan(
+      unfiltered.indexOf('data-dswf-tt-mcont="bug-fix-0"'),
+    ) // DOM 序：行在前、过滤框在后（CSS order 提前）
     const items = containerMenuItems(many, 'zzz-none')
-    expect(items).toEqual([{ type: 'label', id: 'dswf-tt-cont-nomatch', text: '无匹配容器' }])
+    expect(items).toEqual([
+      { type: 'label', id: 'dswf-tt-cont-nomatch', text: '无匹配容器' },
+    ])
   })
 
   it('containerMenuSelect：id → 选项；未知 id = undefined', () => {
-    expect(containerMenuSelect(OPTIONS, 'legacy-eval-retire')?.slug).toBe('legacy-eval-retire')
+    expect(containerMenuSelect(OPTIONS, 'legacy-eval-retire')?.slug).toBe(
+      'legacy-eval-retire',
+    )
     expect(containerMenuSelect(OPTIONS, 'ghost')).toBeUndefined()
   })
 
   it('containerMenuPick：all → 全部作用域；slug → 单容器；未知 = undefined', () => {
     expect(containerMenuPick(OPTIONS, 'all')).toEqual({ all: true })
-    expect(containerMenuPick(OPTIONS, 'legacy-eval-retire')).toEqual({ all: false, option: BLITZ_CONTAINER })
+    expect(containerMenuPick(OPTIONS, 'legacy-eval-retire')).toEqual({
+      all: false,
+      option: BLITZ_CONTAINER,
+    })
     expect(containerMenuPick(OPTIONS, 'ghost')).toBeUndefined()
   })
 
   it('resolveContainer：显式命中优先；未命中回退首项（稳定序）；零选项 = undefined', () => {
-    expect(resolveContainer(OPTIONS, { kind: 'proposal', slug: 'legacy-eval-retire' })?.slug).toBe('legacy-eval-retire')
-    expect(resolveContainer(OPTIONS, { kind: 'proposal', slug: 'ghost' })?.slug).toBe('legacy-eval-retire') // 首项
-    expect(resolveContainer(OPTIONS, undefined)?.slug).toBe('legacy-eval-retire')
+    expect(
+      resolveContainer(OPTIONS, {
+        kind: 'proposal',
+        slug: 'legacy-eval-retire',
+      })?.slug,
+    ).toBe('legacy-eval-retire')
+    expect(
+      resolveContainer(OPTIONS, { kind: 'proposal', slug: 'ghost' })?.slug,
+    ).toBe('legacy-eval-retire') // 首项
+    expect(resolveContainer(OPTIONS, undefined)?.slug).toBe(
+      'legacy-eval-retire',
+    )
     expect(resolveContainer([], undefined)).toBeUndefined()
   })
 })
@@ -326,33 +469,72 @@ type TaskCard_lazy = ReturnType<typeof cardFixture>
 
 function dispatchClient(impl: {
   readonly list: TaskCard_lazy[]
-  readonly detailSessions?: { readonly sessionId: string; readonly source: 'link' | 'record' }[]
+  readonly detailSessions?: {
+    readonly sessionId: string
+    readonly source: 'link' | 'record'
+  }[]
   readonly fail?: boolean
 }): ForgeRpcClient {
   const fail = (): Promise<never> => Promise.reject(new Error('不应调用'))
   return {
     tasks: {
-      list: () => (impl.fail === true ? Promise.reject(new Error('rpc 断')) : Promise.resolve(impl.list as never)),
+      list: () =>
+        impl.fail === true
+          ? Promise.reject(new Error('rpc 断'))
+          : Promise.resolve(impl.list as never),
       detail: () =>
         Promise.resolve({
-          sessions: (impl.detailSessions ?? []).map((session) => ({ ...session, taskId: 't-run', slug: 'm2-pipeline', localId: '1.1', title: '任务', taskStatus: 'in_progress' })),
+          sessions: (impl.detailSessions ?? []).map((session) => ({
+            ...session,
+            taskId: 't-run',
+            slug: 'm2-pipeline',
+            localId: '1.1',
+            title: '任务',
+            taskStatus: 'in_progress',
+          })),
         } as never),
     },
-    projects: { register: fail, list: fail, get: fail, update: fail, reconcile: fail },
+    projects: {
+      register: fail,
+      list: fail,
+      get: fail,
+      update: fail,
+      reconcile: fail,
+    },
     fs: { listDir: fail },
-    knowledge: { browse: fail, listEntries: fail, entryDetail: fail, heat: fail, sessionRecall: fail },
+    knowledge: {
+      browse: fail,
+      listEntries: fail,
+      entryDetail: fail,
+      heat: fail,
+      sessionRecall: fail,
+    },
     docs: { read: fail, openExternal: fail },
     settings: { get: fail, set: fail },
   } as unknown as ForgeRpcClient
 }
 
-const RUNNING = { ...cardFixture(), taskId: 't-run', taskStatus: 'in_progress' as const }
+const RUNNING = {
+  ...cardFixture(),
+  taskId: 't-run',
+  taskStatus: 'in_progress' as const,
+}
 
 describe('runDispatchRoute（双路由执行）', () => {
   it('执行中在场 + link 源挂接 → jump（sessionId + 任务自然键；不新建不重发）', async () => {
     const seen: string[] = []
     await runDispatchRoute(
-      { projectId: 'p-1', container: FEATURE_CONTAINER, client: dispatchClient({ list: [RUNNING], detailSessions: [{ sessionId: 's-record', source: 'record' }, { sessionId: 's-dispatch', source: 'link' }] }) },
+      {
+        projectId: 'p-1',
+        container: FEATURE_CONTAINER,
+        client: dispatchClient({
+          list: [RUNNING],
+          detailSessions: [
+            { sessionId: 's-record', source: 'record' },
+            { sessionId: 's-dispatch', source: 'link' },
+          ],
+        }),
+      },
       {
         onJump: (sessionId, taskKey) => {
           seen.push(`jump:${sessionId}:${taskKey}`)
@@ -368,7 +550,11 @@ describe('runDispatchRoute（双路由执行）', () => {
   it('无执行中任务 → new（容器对应模式 + /run-dag-tasks 指令单行）', async () => {
     const seen: string[] = []
     await runDispatchRoute(
-      { projectId: 'p-1', container: BLITZ_CONTAINER, client: dispatchClient({ list: [cardFixture()] }) },
+      {
+        projectId: 'p-1',
+        container: BLITZ_CONTAINER,
+        client: dispatchClient({ list: [cardFixture()] }),
+      },
       {
         onJump: () => seen.push('jump'),
         onNew: (mode, command) => seen.push(`new:${mode}:${command}`),
@@ -380,7 +566,14 @@ describe('runDispatchRoute（双路由执行）', () => {
   it('执行中在场但零 link 挂接（人工置 in_progress）→ new（空跳无意义）', async () => {
     const seen: string[] = []
     await runDispatchRoute(
-      { projectId: 'p-1', container: FEATURE_CONTAINER, client: dispatchClient({ list: [RUNNING], detailSessions: [{ sessionId: 's-record', source: 'record' }] }) },
+      {
+        projectId: 'p-1',
+        container: FEATURE_CONTAINER,
+        client: dispatchClient({
+          list: [RUNNING],
+          detailSessions: [{ sessionId: 's-record', source: 'record' }],
+        }),
+      },
       {
         onJump: () => seen.push('jump'),
         onNew: (mode, command) => seen.push(`new:${mode}:${command}`),
@@ -392,7 +585,11 @@ describe('runDispatchRoute（双路由执行）', () => {
   it('RPC 失败 → fail-soft 回退 new（claim 原子性兜底）', async () => {
     const seen: string[] = []
     await runDispatchRoute(
-      { projectId: 'p-1', container: FEATURE_CONTAINER, client: dispatchClient({ list: [], fail: true }) },
+      {
+        projectId: 'p-1',
+        container: FEATURE_CONTAINER,
+        client: dispatchClient({ list: [], fail: true }),
+      },
       {
         onJump: () => seen.push('jump'),
         onNew: (mode, command) => seen.push(`new:${mode}:${command}`),
@@ -413,18 +610,22 @@ describe('subgraphDiagContainer（子图诊断容器水化——@ 锚数据驱�
     const docsRoot = docsRootOf('Z:\\project\\dsh', 'Z:\\project\\dsh\\.forge')
     const container = subgraphDiagContainer(CONTAINER, docsRoot)
     expect(container.docsRoot).toBe('.forge/docs')
-    expect(formatDiagMessage({ kind: 'subgraph', container, violations: [] }).split('\n')[0]).toBe(
-      '@.forge/docs/features/m2-pipeline/',
-    )
+    expect(
+      formatDiagMessage({ kind: 'subgraph', container, violations: [] }).split(
+        '\n',
+      )[0],
+    ).toBe('@.forge/docs/features/m2-pipeline/')
   })
 
   it('docsRoot 缺席 = 键缺席（回退 @docs 缺省锚）；标题 = resolved 标题', () => {
     const container = subgraphDiagContainer(CONTAINER, undefined)
     expect('docsRoot' in container).toBe(false)
     expect(container.title).toBe('m2-pipeline')
-    expect(formatDiagMessage({ kind: 'subgraph', container, violations: [] }).split('\n')[0]).toBe(
-      '@docs/features/m2-pipeline/',
-    )
+    expect(
+      formatDiagMessage({ kind: 'subgraph', container, violations: [] }).split(
+        '\n',
+      )[0],
+    ).toBe('@docs/features/m2-pipeline/')
   })
 })
 
@@ -433,16 +634,29 @@ describe('subgraphDiagContainer（子图诊断容器水化——@ 锚数据驱�
 /** 装载壳 client 桩：tasks.list 按有无 source 路由（池全域 / 容器过滤——仅按 slug，kind 不参与）+ stats/graph */
 function shellClient(): {
   readonly client: ForgeRpcClient
-  readonly listCalls: { source: { kind: string; slug: string } | undefined; search?: string }[]
+  readonly listCalls: {
+    source: { kind: string; slug: string } | undefined
+    search?: string
+  }[]
 } {
-  const listCalls: { source: { kind: string; slug: string } | undefined; search?: string }[] = []
+  const listCalls: {
+    source: { kind: string; slug: string } | undefined
+    search?: string
+  }[] = []
   const fail = (): Promise<never> => Promise.reject(new Error('不应调用'))
   const client = {
     tasks: {
-      list: async (q: { projectId: string; source?: { kind: string; slug: string }; search?: string }) => {
-        listCalls.push({ source: q.source, ...(q.search !== undefined ? { search: q.search } : {}) })
+      list: async (q: {
+        projectId: string
+        source?: { kind: string; slug: string }
+        search?: string
+      }) => {
+        listCalls.push({
+          source: q.source,
+          ...(q.search !== undefined ? { search: q.search } : {}),
+        })
         if (q.source === undefined) return [...AGG_CARDS] as never
-        return (AGG_CARDS.filter((c) => c.slug === q.source?.slug) as never)
+        return AGG_CARDS.filter((c) => c.slug === q.source?.slug) as never
       },
       stats: async () => STATS,
       graph: async () => GRAPH,
@@ -452,16 +666,31 @@ function shellClient(): {
       validateFeatureTasks: fail,
       sessionLinks: fail,
     },
-    projects: { register: fail, list: fail, get: fail, update: fail, reconcile: fail },
+    projects: {
+      register: fail,
+      list: fail,
+      get: fail,
+      update: fail,
+      reconcile: fail,
+    },
     fs: { listDir: fail },
-    knowledge: { browse: fail, listEntries: fail, entryDetail: fail, heat: fail, sessionRecall: fail },
+    knowledge: {
+      browse: fail,
+      listEntries: fail,
+      entryDetail: fail,
+      heat: fail,
+      sessionRecall: fail,
+    },
     docs: { read: fail, openExternal: fail },
     settings: { get: fail, set: fail },
   } as unknown as ForgeRpcClient
   return { client, listCalls }
 }
 
-async function mountTasksTab(client: ForgeRpcClient, props: Record<string, unknown> = {}): Promise<{
+async function mountTasksTab(
+  client: ForgeRpcClient,
+  props: Record<string, unknown> = {},
+): Promise<{
   html: () => string
   cleanup: () => Promise<void>
 }> {
@@ -504,7 +733,10 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
     // 缺省容器 = 首项（稳定排序）；容器装载 = 池全域 list（无 source 参）
     expect(listCalls[0]).toEqual({ source: undefined })
     const containerCall = listCalls.find((c) => c.source !== undefined)
-    expect(containerCall?.source).toEqual({ kind: 'proposal', slug: 'legacy-eval-retire' })
+    expect(containerCall?.source).toEqual({
+      kind: 'proposal',
+      slug: 'legacy-eval-retire',
+    })
     await view.cleanup()
   })
 
@@ -536,12 +768,17 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
 
   it('AC④ 多容器显式路由：taskFocus slug 命中 blitz 容器 → 按所选 slug 拉取（source 语义保留）', async () => {
     const { client, listCalls } = shellClient()
-    const view = await mountTasksTab(client, { featureSlug: 'legacy-eval-retire' })
+    const view = await mountTasksTab(client, {
+      featureSlug: 'legacy-eval-retire',
+    })
     const html = view.html()
     expect(html).toContain('data-dswf-tt-contpill="legacy-eval-retire"')
     expect(html).toContain('data-dswf-tt-item="t-3"') // 该 spec 容器任务卡
     const containerCall = listCalls.find((c) => c.source !== undefined)
-    expect(containerCall?.source).toEqual({ kind: 'proposal', slug: 'legacy-eval-retire' })
+    expect(containerCall?.source).toEqual({
+      kind: 'proposal',
+      slug: 'legacy-eval-retire',
+    })
     await view.cleanup()
   })
 
@@ -549,7 +786,10 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
     const { client, listCalls } = shellClient()
     const view = await mountTasksTab(client, { search: ' 网关 ' })
     const containerCall = listCalls.find((c) => c.source !== undefined)
-    expect(containerCall).toEqual({ source: { kind: 'proposal', slug: 'legacy-eval-retire' }, search: '网关' })
+    expect(containerCall).toEqual({
+      source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+      search: '网关',
+    })
     await view.cleanup()
   })
 
@@ -565,22 +805,45 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
     document.body.appendChild(host)
     const root = createRoot(host)
     await act(async () => {
-      root.render(<TasksTab projectId="p-1" search="网关" sort="active" activeStatuses={new Set<TaskStatus>()} statusFilter={[]} onToggleStatus={NOOP} onClearStatuses={NOOP} makeClient={() => client} />)
+      root.render(
+        <TasksTab
+          projectId="p-1"
+          search="网关"
+          sort="active"
+          activeStatuses={new Set<TaskStatus>()}
+          statusFilter={[]}
+          onToggleStatus={NOOP}
+          onClearStatuses={NOOP}
+          makeClient={() => client}
+        />,
+      )
     })
     const pill = host.querySelector('[data-dswf-tt-contpill]') as HTMLElement
     await act(async () => {
       pill.click()
     })
-    const row = document.querySelector('[data-dswf-tt-mcont="m2-pipeline"]') as HTMLElement | null
+    const row = document.querySelector(
+      '[data-dswf-tt-mcont="m2-pipeline"]',
+    ) as HTMLElement | null
     expect(row, '菜单须渲染目标容器行').not.toBeNull()
-    const item = (row as HTMLElement).closest('[role="menuitem"], li, button') ?? (row as HTMLElement)
+    const item =
+      (row as HTMLElement).closest('[role="menuitem"], li, button') ??
+      (row as HTMLElement)
     await act(async () => {
       item.click()
     })
-    expect(host.querySelector('[data-dswf-tt-contpill="m2-pipeline"]')).not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-tt-contpill="m2-pipeline"]'),
+    ).not.toBeNull()
     const scoped = listCalls.filter((c) => c.search !== undefined)
-    expect(scoped.at(-1)).toEqual({ source: { kind: 'feature', slug: 'm2-pipeline' }, search: '网关' })
-    expect(statsCalls.at(-1)).toEqual({ projectId: 'p-1', source: { kind: 'feature', slug: 'm2-pipeline' } })
+    expect(scoped.at(-1)).toEqual({
+      source: { kind: 'feature', slug: 'm2-pipeline' },
+      search: '网关',
+    })
+    expect(statsCalls.at(-1)).toEqual({
+      projectId: 'p-1',
+      source: { kind: 'feature', slug: 'm2-pipeline' },
+    })
     expect(host.innerHTML).toContain('data-dswf-tt-item="t-1"') // 另一容器任务卡可见
     expect(host.innerHTML).not.toContain('data-dswf-tt-item="t-3"') // 旧容器卡不残留（切换即换内容——修前误沿 all 作用域断言）
     await act(async () => {

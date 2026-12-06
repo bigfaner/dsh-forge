@@ -21,7 +21,11 @@ import {
 } from './diag.js'
 
 /** 条目三态（提案 §2.2：unconfirmed | confirmed | superseded） */
-export const ENTRY_STATUS_VALUES = ['unconfirmed', 'confirmed', 'superseded'] as const
+export const ENTRY_STATUS_VALUES = [
+  'unconfirmed',
+  'confirmed',
+  'superseded',
+] as const
 export type EntryStatus = (typeof ENTRY_STATUS_VALUES)[number]
 
 /** effective_rank 四档（派生列值域 = schema v4 CHECK 约束同源） */
@@ -45,7 +49,9 @@ export interface RebuildOptions {
  * 纯新条目口径；存量收编任务回写正本 status）。
  */
 export function normalizeEntryStatus(raw: string): EntryStatus {
-  return (ENTRY_STATUS_VALUES as readonly string[]).includes(raw) ? (raw as EntryStatus) : 'unconfirmed'
+  return (ENTRY_STATUS_VALUES as readonly string[]).includes(raw)
+    ? (raw as EntryStatus)
+    : 'unconfirmed'
 }
 
 /** title_norm 归一：小写 + 空白折叠（查重检索索引口径） */
@@ -109,7 +115,8 @@ function pickAuthority(versions: readonly RebuiltVersion[]): RebuiltVersion {
 /** supersedes 语义冲突判定：权威版本 supersedes 锚不在本条目版本链内（悬空锚） */
 function isConflicting(auth: RebuiltVersion, entry: RebuiltEntry): boolean {
   return (
-    auth.supersedes !== undefined && !entry.versions.some((v) => v.versionTs === auth.supersedes)
+    auth.supersedes !== undefined &&
+    !entry.versions.some((v) => v.versionTs === auth.supersedes)
   )
 }
 
@@ -118,12 +125,16 @@ function isConflicting(auth: RebuiltVersion, entry: RebuiltEntry): boolean {
  * 单事务 DELETE 两缓存表 + FTS 后全量重建。对账前置：库内版本行 file_path 缺失于盘上
  * 文件集 → purge 埋点（分级）后随重建消失。知识目录不可达 fail-loud 上抛。
  */
-export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOptions = {}): RebuildReport {
+export function rebuildKnowledgeIndex(
+  db: Database.Database,
+  opts: RebuildOptions = {},
+): RebuildReport {
   try {
     const registryRows = db
-      .prepare<unknown[], { ws_path: string; knowledge_dir: string }>(
-        `SELECT ws_path, knowledge_dir FROM knowledge_registry ORDER BY ws_path`,
-      )
+      .prepare<
+        unknown[],
+        { ws_path: string; knowledge_dir: string }
+      >(`SELECT ws_path, knowledge_dir FROM knowledge_registry ORDER BY ws_path`)
       .all()
     const recordedAt = new Date().toISOString()
 
@@ -168,8 +179,7 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
             skipped += 1 // id 字符集非法（英文+数字+连字符——§2.2）：不入实体表
             continue
           }
-          const versionTs =
-            meta.versionTs ?? new Date(f.mtimeMs).toISOString() // version_ts 缺席回退 mtime
+          const versionTs = meta.versionTs ?? new Date(f.mtimeMs).toISOString() // version_ts 缺席回退 mtime
           const key = `${id}\u0000${versionTs}`
           if (seenVersionKeys.has(key)) {
             skipped += 1 // 同 (id, version_ts) 撞版本键：后到者跳过
@@ -179,7 +189,8 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
           liveFilePaths.add(f.absPath)
           if (f.domainPath !== '') {
             const set = liveDomains.get(row.ws_path)
-            if (set === undefined) liveDomains.set(row.ws_path, new Set([f.domainPath]))
+            if (set === undefined)
+              liveDomains.set(row.ws_path, new Set([f.domainPath]))
             else set.add(f.domainPath)
           }
           const version: RebuiltVersion = {
@@ -218,7 +229,12 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
     const priorVersions = db
       .prepare<
         unknown[],
-        { id: string; version_ts: string; file_path: string; status: string | null }
+        {
+          id: string
+          version_ts: string
+          file_path: string
+          status: string | null
+        }
       >(
         `SELECT v.id, v.version_ts, v.file_path, e.status
            FROM knowledge_entry_versions v LEFT JOIN knowledge_entries e ON e.id = v.id`,
@@ -268,7 +284,11 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
         type: auth.type ?? null,
         procedureTag: auth.procedureTag ? 1 : 0,
         status: auth.status,
-        effectiveRank: deriveEffectiveRank(auth.status, auth.mergedInto, isConflicting(auth, { id, versions })),
+        effectiveRank: deriveEffectiveRank(
+          auth.status,
+          auth.mergedInto,
+          isConflicting(auth, { id, versions }),
+        ),
         confirmedVersionId: confirmed?.versionTs ?? null,
         mergedInto: auth.mergedInto ?? null,
         domain: auth.domain,
@@ -314,7 +334,13 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
       }
       for (const e of entries.values()) {
         for (const v of e) {
-          insertVersion.run(v.id, v.versionTs, v.filePath, v.contentHash, v.recordedAt)
+          insertVersion.run(
+            v.id,
+            v.versionTs,
+            v.filePath,
+            v.contentHash,
+            v.recordedAt,
+          )
         }
       }
       // v6 域对账（与 entries 重建同事务——提案 §2.2 生命周期三径）：
@@ -322,9 +348,10 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
       // 不清人工简介，含「有简介无条目」行保留）；③ 超集清除（无条目且无简介的行删）。
       // 对账面 = 注册行全集 ∪ 域表现存 ws_path（注册行已删的悬空 ws_path 同径清算：
       // 无简介空行清除、有简介行保留为人工资产；正门注销径由 registry.remove 级联手删）。
-      const selectDomains = db.prepare<[string], { domain: string; description: string | null }>(
-        `SELECT domain, description FROM knowledge_domains WHERE ws_path = ?`,
-      )
+      const selectDomains = db.prepare<
+        [string],
+        { domain: string; description: string | null }
+      >(`SELECT domain, description FROM knowledge_domains WHERE ws_path = ?`)
       const insertDomain = db.prepare<[string, string, string]>(
         `INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, ?, NULL, ?)`,
       )
@@ -334,7 +361,9 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
       const wsPaths = new Set<string>([
         ...registryRows.map((r) => r.ws_path),
         ...db
-          .prepare<unknown[], { ws_path: string }>(`SELECT DISTINCT ws_path FROM knowledge_domains`)
+          .prepare<unknown[], { ws_path: string }>(
+            `SELECT DISTINCT ws_path FROM knowledge_domains`,
+          )
           .all()
           .map((r) => r.ws_path),
       ])
@@ -369,9 +398,14 @@ export function rebuildKnowledgeIndex(db: Database.Database, opts: RebuildOption
   } catch (cause) {
     emitStorageDiag(
       opts.emit,
-      storageDiag('error', KNOWLEDGE_REBUILD_EVENT, `索引重建失败：${String(cause)}`, {
-        stack: cause instanceof Error ? cause.stack : undefined,
-      }),
+      storageDiag(
+        'error',
+        KNOWLEDGE_REBUILD_EVENT,
+        `索引重建失败：${String(cause)}`,
+        {
+          stack: cause instanceof Error ? cause.stack : undefined,
+        },
+      ),
     )
     throw cause
   }

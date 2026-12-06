@@ -172,4 +172,5 @@ export function makeProjectMigrations(prefix: string): Migration[] {
 }
 
 /** 默认迁移序列（恒前缀 'project'）。 */
-export const PROJECT_MIGRATIONS: readonly Migration[] = makeProjectMigrations('project')
+export const PROJECT_MIGRATIONS: readonly Migration[] =
+  makeProjectMigrations('project')

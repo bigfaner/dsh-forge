@@ -32,31 +32,57 @@ const CLEAR_MARGIN_PX = 8 // D38 新裁决刻度（行 gap 6 + 钮前 8 = 视距
 
 /** 七态 chips（行容器 + 清过滤钮——阶段族随 feature 子 tab 退役出本 pin 面） */
 const families = [
-  { face: '七态（任务/概览面）', css: overviewCss, row: 'dswf-ov-stchips', clear: 'dswf-ov-stchip-clear' },
+  {
+    face: '七态（任务/概览面）',
+    css: overviewCss,
+    row: 'dswf-ov-stchips',
+    clear: 'dswf-ov-stchip-clear',
+  },
 ] as const
 
 describe('D38 清过滤钮：钮前间距与 chips 行内拉开（行 gap 6px 不动 + 钮前 margin）', () => {
-  it.each(families)('$face：行内 gap 保持 6px（原型刻度原值——不随本裁决联动）', ({ css, row }) => {
-    expect(declsOf(css, `.${row}`)).toContain(`gap: ${ROW_GAP_PX}px`)
-  })
+  it.each(families)(
+    '$face：行内 gap 保持 6px（原型刻度原值——不随本裁决联动）',
+    ({ css, row }) => {
+      expect(declsOf(css, `.${row}`)).toContain(`gap: ${ROW_GAP_PX}px`)
+    },
+  )
 
-  it.each(families)('$face：清过滤钮 margin-inline-start = 8px（dsw-raw 新裁决刻度原始行记账）', ({ css, clear }) => {
-    expect(declsOf(css, `.${clear}`)).toContain(`margin-inline-start: ${CLEAR_MARGIN_PX}px`)
-    // 豁免判据取原始行（注释剥离面不判豁免——lint-tokens 同口径）
-    expect(
-      css
-        .split('\n')
-        .some((l) => l.includes(`margin-inline-start: ${CLEAR_MARGIN_PX}px`) && /dsw-raw/.test(l)),
-      `${clear} dsw-raw 豁免注记`,
-    ).toBe(true)
-  })
+  it.each(families)(
+    '$face：清过滤钮 margin-inline-start = 8px（dsw-raw 新裁决刻度原始行记账）',
+    ({ css, clear }) => {
+      expect(declsOf(css, `.${clear}`)).toContain(
+        `margin-inline-start: ${CLEAR_MARGIN_PX}px`,
+      )
+      // 豁免判据取原始行（注释剥离面不判豁免——lint-tokens 同口径）
+      expect(
+        css
+          .split('\n')
+          .some(
+            (l) =>
+              l.includes(`margin-inline-start: ${CLEAR_MARGIN_PX}px`) &&
+              /dsw-raw/.test(l),
+          ),
+        `${clear} dsw-raw 豁免注记`,
+      ).toBe(true)
+    },
+  )
 
-  it.each(families)('$face：钮前视距 14px > 行内 chip 间距 6px（D38 裁决口径——执行期定值）', ({ css, row, clear }) => {
-    const gap = Number(declsOf(css, `.${row}`).match(new RegExp(`gap: (\\d+(?:\\.\\d+)?)px`))?.[1])
-    const margin = Number(
-      declsOf(css, `.${clear}`).match(new RegExp(`margin-inline-start: (\\d+(?:\\.\\d+)?)px`))?.[1],
-    )
-    expect(gap + margin).toBeGreaterThan(gap)
-    expect(gap + margin).toBe(ROW_GAP_PX + CLEAR_MARGIN_PX)
-  })
+  it.each(families)(
+    '$face：钮前视距 14px > 行内 chip 间距 6px（D38 裁决口径——执行期定值）',
+    ({ css, row, clear }) => {
+      const gap = Number(
+        declsOf(css, `.${row}`).match(
+          new RegExp(`gap: (\\d+(?:\\.\\d+)?)px`),
+        )?.[1],
+      )
+      const margin = Number(
+        declsOf(css, `.${clear}`).match(
+          new RegExp(`margin-inline-start: (\\d+(?:\\.\\d+)?)px`),
+        )?.[1],
+      )
+      expect(gap + margin).toBeGreaterThan(gap)
+      expect(gap + margin).toBe(ROW_GAP_PX + CLEAR_MARGIN_PX)
+    },
+  )
 })

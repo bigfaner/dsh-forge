@@ -76,7 +76,12 @@ describe('AC4 定位铁律：清单外零逻辑零依赖', () => {
   it('逻辑模块清单恰好命中当前事实（清单外新增携带函数体的文件即红）', () => {
     expect(SOURCE_FILES.length).toBeGreaterThan(LOGIC_MODULES.length)
     for (const rel of LOGIC_MODULES) {
-      expect(SOURCE_FILES.map((f) => f.slice(SRC_ROOT.length + 1).replaceAll('\\', '/')), `逻辑模块 ${rel} 缺席`).toContain(rel)
+      expect(
+        SOURCE_FILES.map((f) =>
+          f.slice(SRC_ROOT.length + 1).replaceAll('\\', '/'),
+        ),
+        `逻辑模块 ${rel} 缺席`,
+      ).toContain(rel)
     }
   })
 
@@ -98,7 +103,8 @@ describe('AC4 定位铁律：清单外零逻辑零依赖', () => {
       const rel = file.slice(SRC_ROOT.length + 1).replaceAll('\\', '/')
       for (const match of content.matchAll(importRe)) {
         const specifier = match[1]
-        if (isLogicModule(rel) && specifier!.startsWith('@deepseek-ai/')) continue
+        if (isLogicModule(rel) && specifier!.startsWith('@deepseek-ai/'))
+          continue
         expect(specifier, `${rel} 导入非相对路径 ${specifier}`).toMatch(/^\./)
       }
     }
@@ -107,8 +113,13 @@ describe('AC4 定位铁律：清单外零逻辑零依赖', () => {
   it('逻辑模块官方包导入恒 type-only（运行期零依赖——值导入即违规）', () => {
     for (const name of LOGIC_MODULES) {
       const content = readFileSync(join(SRC_ROOT, name), 'utf8')
-      for (const match of content.matchAll(/^\s*import\s+(type\s+)?[^;]*?from\s+['"](@deepseek-ai\/[^'"]+)['"]/gm)) {
-        expect((match[1] ?? '').trim(), `${match[2]} 必须 type-only import`).toBe('type')
+      for (const match of content.matchAll(
+        /^\s*import\s+(type\s+)?[^;]*?from\s+['"](@deepseek-ai\/[^'"]+)['"]/gm,
+      )) {
+        expect(
+          (match[1] ?? '').trim(),
+          `${match[2]} 必须 type-only import`,
+        ).toBe('type')
       }
     }
   })

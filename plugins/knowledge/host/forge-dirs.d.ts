@@ -5,13 +5,13 @@
 // 顶层 import 使本文件为 module——declare module 即 augmentation（task-loop
 // remote-error-codes.d.ts 同款先例；isolatedModules/verbatimModuleSyntax 下声明合并
 // 文件须有顶层 import/export 才进编译）。
-import type { ForgeDirEntry } from "@dsh-forge/lib-path";
+import type { ForgeDirEntry } from '@dsh-forge/lib-path'
 
-declare module "@dsh-forge/lib-path" {
+declare module '@dsh-forge/lib-path' {
   interface ForgeDirs {
     /** 项目知识库（{workspaceRoot}/.knowledge——conventions/lessons/examples 三类沉淀所在） */
-    "knowledge.root": ForgeDirEntry<["workspaceRoot"]>;
+    'knowledge.root': ForgeDirEntry<['workspaceRoot']>
     /** 全局知识库目录（{forge.home}/knowledge/global——只随 forge 根，不随库文件路径） */
-    "knowledge.global": ForgeDirEntry<["forge.home"]>;
+    'knowledge.global': ForgeDirEntry<['forge.home']>
   }
 }

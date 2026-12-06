@@ -7,7 +7,9 @@ import { isAbsolute, resolve, sep } from 'node:path'
 import type { ToolExecFace } from '../faces.js'
 
 /** session.cwd 锚解析（knowledge sessionContextOf 同构裁剪——cwd 兼容位双读） */
-export function sessionCwdOf(exec: ToolExecFace | undefined): string | undefined {
+export function sessionCwdOf(
+  exec: ToolExecFace | undefined,
+): string | undefined {
   const session = exec?.agent?.session
   if (session === undefined) return undefined
   return session.header?.cwd ?? session.cwd
@@ -28,7 +30,10 @@ export class RelPathError extends Error {
 export function isRelPathError(e: unknown): e is RelPathError {
   return (
     e instanceof RelPathError ||
-    (typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'RelPathError' && (e as { code?: unknown }).code === 'ERR_IO')
+    (typeof e === 'object' &&
+      e !== null &&
+      (e as { name?: unknown }).name === 'RelPathError' &&
+      (e as { code?: unknown }).code === 'ERR_IO')
   )
 }
 
@@ -46,21 +51,33 @@ export interface RelPathGuardOptions {
  * 越出根一律 RelPathError(ERR_IO)；合法相对路径返回 workspace 根下解析绝对路径
  * （= 读取锚，调用方直接喂 fs 缝）。
  */
-export function assertRelUnderRoot(rootAbs: string, rel: string, opts: RelPathGuardOptions): string {
+export function assertRelUnderRoot(
+  rootAbs: string,
+  rel: string,
+  opts: RelPathGuardOptions,
+): string {
   const { tool, field } = opts
   if (typeof rel !== 'string' || rel.trim() === '') {
-    throw new RelPathError(`${tool}: ${field} must be a non-empty relative path (workspace-root anchored)`)
+    throw new RelPathError(
+      `${tool}: ${field} must be a non-empty relative path (workspace-root anchored)`,
+    )
   }
   if (isAbsolute(rel) || ABSOLUTE_PATH_PATTERN.test(rel)) {
-    throw new RelPathError(`${tool}: ${field} must be relative to the workspace root — absolute paths are rejected: ${rel}`)
+    throw new RelPathError(
+      `${tool}: ${field} must be relative to the workspace root — absolute paths are rejected: ${rel}`,
+    )
   }
   if (rel.split(/[\\/]+/).includes('..')) {
-    throw new RelPathError(`${tool}: ${field} must stay inside the workspace root — ".." path traversal is rejected: ${rel}`)
+    throw new RelPathError(
+      `${tool}: ${field} must stay inside the workspace root — ".." path traversal is rejected: ${rel}`,
+    )
   }
   const abs = resolve(rootAbs, rel)
   const normRoot = rootAbs.endsWith(sep) ? rootAbs.slice(0, -1) : rootAbs
   if (abs !== normRoot && !abs.startsWith(normRoot + sep)) {
-    throw new RelPathError(`${tool}: ${field} resolves outside the workspace root: ${rel}`)
+    throw new RelPathError(
+      `${tool}: ${field} resolves outside the workspace root: ${rel}`,
+    )
   }
   return abs
 }

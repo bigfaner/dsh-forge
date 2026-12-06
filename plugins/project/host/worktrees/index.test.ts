@@ -14,7 +14,13 @@ import gitWorktreePlugin, {
 } from './index.js'
 
 /** ctx 桩：官方 provide 面（ctx.mixin——fix-4 具名服务正道）记录 + reflect.get 可编程 */
-function ctxStub(opts: { injected?: unknown; provideFail?: boolean; omitProvide?: boolean } = {}) {
+function ctxStub(
+  opts: {
+    injected?: unknown
+    provideFail?: boolean
+    omitProvide?: boolean
+  } = {},
+) {
   const provided: { name: string; value: unknown }[] = []
   const diagLines: string[] = []
   const ctx: Record<string, unknown> = {
@@ -36,7 +42,11 @@ function ctxStub(opts: { injected?: unknown; provideFail?: boolean; omitProvide?
   return { ctx: ctx as never, provided, diagLines }
 }
 
-const mergeImpl = async (cwd: string) => ({ projectId: 'p-main', projectRoot: cwd, isGit: true })
+const mergeImpl = async (cwd: string) => ({
+  projectId: 'p-main',
+  projectRoot: cwd,
+  isGit: true,
+})
 
 describe('resolveExtensionPoints（注入缝解析）', () => {
   it('无注入 → 默认实现 = 独立 worktree 模式（resolveProject 恒 null；目录 <root>/.forge/worktrees）', () => {
@@ -45,25 +55,49 @@ describe('resolveExtensionPoints（注入缝解析）', () => {
     expect(xp.resolveProject).toBe(defaultResolveProject)
     expect(xp.getWorktreeDir).toBe(defaultGetWorktreeDir)
     void xp.resolveProject('Z:/any').then((r) => expect(r).toBeNull())
-    expect(xp.getWorktreeDir('Z:/repo')).toBe(join('Z:/repo', '.forge', 'worktrees'))
+    expect(xp.getWorktreeDir('Z:/repo')).toBe(
+      join('Z:/repo', '.forge', 'worktrees'),
+    )
   })
 
   it('ctx 注入缝服务在场 → 集成层实现生效（归并 resolveProject + worktree_dir 列值）', async () => {
-    const { ctx } = ctxStub({ injected: { resolveProject: mergeImpl, getWorktreeDir: () => 'Z:/wt-custom' } })
+    const { ctx } = ctxStub({
+      injected: {
+        resolveProject: mergeImpl,
+        getWorktreeDir: () => 'Z:/wt-custom',
+      },
+    })
     const xp = resolveExtensionPoints(ctx, {})
-    await expect(xp.resolveProject('Z:/repo')).resolves.toEqual({ projectId: 'p-main', projectRoot: 'Z:/repo', isGit: true })
+    await expect(xp.resolveProject('Z:/repo')).resolves.toEqual({
+      projectId: 'p-main',
+      projectRoot: 'Z:/repo',
+      isGit: true,
+    })
     expect(xp.getWorktreeDir('Z:/repo')).toBe('Z:/wt-custom')
   })
 
   it('config 覆写优先于注入缝服务（嵌入方直配面）', async () => {
     const { ctx } = ctxStub({ injected: { resolveProject: mergeImpl } })
-    const xp = resolveExtensionPoints(ctx, { getWorktreeDir: () => 'Z:/from-config' })
-    await expect(xp.resolveProject('Z:/any')).resolves.toEqual({ projectId: 'p-main', projectRoot: 'Z:/any', isGit: true })
+    const xp = resolveExtensionPoints(ctx, {
+      getWorktreeDir: () => 'Z:/from-config',
+    })
+    await expect(xp.resolveProject('Z:/any')).resolves.toEqual({
+      projectId: 'p-main',
+      projectRoot: 'Z:/any',
+      isGit: true,
+    })
     expect(xp.getWorktreeDir('Z:/repo')).toBe('Z:/from-config')
   })
 
   it('注入面形状残缺（null/非对象/缺法）/get 抛异常 → 逐面降级默认（不抛）', () => {
-    for (const injected of [undefined, null, 42, {}, { resolveProject: 42 }, 'throw']) {
+    for (const injected of [
+      undefined,
+      null,
+      42,
+      {},
+      { resolveProject: 42 },
+      'throw',
+    ]) {
       const { ctx } = ctxStub({ injected })
       const xp = resolveExtensionPoints(ctx, {})
       expect(xp.resolveProject).toBe(defaultResolveProject)
@@ -72,7 +106,9 @@ describe('resolveExtensionPoints（注入缝解析）', () => {
   })
 
   it('注入单面（仅 getWorktreeDir）→ 该面注入、另一面退默认', () => {
-    const { ctx } = ctxStub({ injected: { getWorktreeDir: () => 'Z:/only-dir' } })
+    const { ctx } = ctxStub({
+      injected: { getWorktreeDir: () => 'Z:/only-dir' },
+    })
     const xp = resolveExtensionPoints(ctx, {})
     expect(xp.getWorktreeDir('Z:/r')).toBe('Z:/only-dir')
     expect(xp.resolveProject).toBe(defaultResolveProject)
@@ -86,10 +122,17 @@ describe('插件激活（git 在场性门 + 能力服务 provide）', () => {
     await vi.waitFor(() => expect(provided).toHaveLength(1))
     expect(provided[0]!.name).toBe(GIT_WORKTREE_SERVICE)
     // 激活时注入缝还空（host 装配方晚于 runProfile provide）——调用期先取先得
-    const svc = provided[0]!.value as { getExtensionPoints: () => ReturnType<typeof createDefaultExtensionPoints> }
-    await expect(svc.getExtensionPoints().resolveProject('Z:/any')).resolves.toBeNull()
-    ;(ctx as { reflect: { get: (n: string) => unknown } }).reflect.get = () => ({ resolveProject: mergeImpl })
-    await expect(svc.getExtensionPoints().resolveProject('Z:/repo')).resolves.toEqual({
+    const svc = provided[0]!.value as {
+      getExtensionPoints: () => ReturnType<typeof createDefaultExtensionPoints>
+    }
+    await expect(
+      svc.getExtensionPoints().resolveProject('Z:/any'),
+    ).resolves.toBeNull()
+    ;(ctx as { reflect: { get: (n: string) => unknown } }).reflect.get =
+      () => ({ resolveProject: mergeImpl })
+    await expect(
+      svc.getExtensionPoints().resolveProject('Z:/repo'),
+    ).resolves.toEqual({
       projectId: 'p-main',
       projectRoot: 'Z:/repo',
       isGit: true,
@@ -99,7 +142,9 @@ describe('插件激活（git 在场性门 + 能力服务 provide）', () => {
   })
 
   it('激活即注册 forge/worktree-bind 词汇（bug 80a923ec）：会话恢复 observe 整本日志早于任何 append/read 消费——惰性注册缺席即拒解读历史日志', async () => {
-    const { KNOWN_SESSION_EVENT_TYPES } = await import('@deepseek-ai/dsh-session')
+    const { KNOWN_SESSION_EVENT_TYPES } = await import(
+      '@deepseek-ai/dsh-session'
+    )
     const { WORKTREE_BIND_EVENT_TYPE } = await import('./session-attach.js')
     ;(KNOWN_SESSION_EVENT_TYPES as Set<string>).delete(WORKTREE_BIND_EVENT_TYPE) // 模拟未注册进程
     expect(KNOWN_SESSION_EVENT_TYPES.has(WORKTREE_BIND_EVENT_TYPE)).toBe(false)
@@ -117,25 +162,43 @@ describe('插件激活（git 在场性门 + 能力服务 provide）', () => {
 
   it('git 检测异常（注入缝实现带异常上浮）→ 兜底零注入不抛', async () => {
     const { ctx, provided } = ctxStub()
-    gitWorktreePlugin(ctx, { checkGit: async () => { throw new Error('runner boom') } })
+    gitWorktreePlugin(ctx, {
+      checkGit: async () => {
+        throw new Error('runner boom')
+      },
+    })
     await new Promise((r) => setTimeout(r, 20))
     expect(provided).toHaveLength(0)
   })
 
   it('provide 抛异常 → 能力面降级 + diag 留痕（fix-4 不静默），激活不抛、disposer 安全', async () => {
     const { ctx, diagLines } = ctxStub({ provideFail: true })
-    const dispose = gitWorktreePlugin(ctx, { checkGit: async () => true, diag: (l) => diagLines.push(l) })
+    const dispose = gitWorktreePlugin(ctx, {
+      checkGit: async () => true,
+      diag: (l) => diagLines.push(l),
+    })
     await new Promise((r) => setTimeout(r, 20))
     expect(() => dispose()).not.toThrow()
-    expect(diagLines.some((l) => l.includes('[git-worktree]') && l.includes('provide 失败'))).toBe(true)
+    expect(
+      diagLines.some(
+        (l) => l.includes('[git-worktree]') && l.includes('provide 失败'),
+      ),
+    ).toBe(true)
   })
 
   it('ctx 无官方 provide 面（非 cordis 嵌入）→ diag 留痕、激活/disposer 均不抛', async () => {
     const { ctx, diagLines } = ctxStub({ omitProvide: true })
-    const dispose = gitWorktreePlugin(ctx, { checkGit: async () => true, diag: (l) => diagLines.push(l) })
+    const dispose = gitWorktreePlugin(ctx, {
+      checkGit: async () => true,
+      diag: (l) => diagLines.push(l),
+    })
     await new Promise((r) => setTimeout(r, 20))
     expect(() => dispose()).not.toThrow()
-    expect(diagLines.some((l) => l.includes('[git-worktree]') && l.includes('官方面缺席'))).toBe(true)
+    expect(
+      diagLines.some(
+        (l) => l.includes('[git-worktree]') && l.includes('官方面缺席'),
+      ),
+    ).toBe(true)
   })
 })
 
@@ -143,7 +206,9 @@ describe('真机在场性（外部依赖装配面——默认 runner 打真 PATH
   it('真机 git --version 探测：本机在场 → true（缺席环境 skip）', async () => {
     const present = await checkGitPresence()
     if (!present) {
-      console.warn('[git-worktree] 本机无 git——真机在场用例按缺席环境降级通过（缺席分支由 stub 用例覆盖）')
+      console.warn(
+        '[git-worktree] 本机无 git——真机在场用例按缺席环境降级通过（缺席分支由 stub 用例覆盖）',
+      )
       return
     }
     expect(present).toBe(true)

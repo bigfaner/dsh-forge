@@ -49,13 +49,16 @@ export const DEFAULT_FULLSCREEN_SURFACE = 'rightbar-fullscreen'
  * 组合配置解析纯函数：宿主声明 → 监听域/排除域 + 全屏源。
  * 未声明 = 默认全量覆盖；roots 声明为空清单 = 静默不挂监听（listening=false）。
  */
-export function resolveSelectionScope(config?: QuoteScopeConfig): ResolvedQuoteScope {
+export function resolveSelectionScope(
+  config?: QuoteScopeConfig,
+): ResolvedQuoteScope {
   const declaredRoots = config?.selection?.roots
   const selectionRoots = declaredRoots ?? DEFAULT_SELECTION_ROOTS
   return {
     selectionRoots,
     listening: selectionRoots.length > 0,
-    fullscreenSurface: config?.fullscreen?.surface ?? DEFAULT_FULLSCREEN_SURFACE,
+    fullscreenSurface:
+      config?.fullscreen?.surface ?? DEFAULT_FULLSCREEN_SURFACE,
   }
 }
 

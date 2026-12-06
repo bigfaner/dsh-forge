@@ -33,7 +33,9 @@ describe('workspaceRowSelector（行选择器构造——纯半）', () => {
   it('未分组桶行不由 name 择行命中：谓词层面排除（data-row-key === "workspace:" 字面键）', () => {
     // 桶行文本 =「未分组」；hasText 过滤后仍须过桶行判读（防 name 恰为「未分组」误配）
     expect(isUngroupedBucketRow('workspace:')).toBe(true)
-    expect(isUngroupedBucketRow('workspace:d3608617-972e-4370-8637-97b87038ea71')).toBe(false)
+    expect(
+      isUngroupedBucketRow('workspace:d3608617-972e-4370-8637-97b87038ea71'),
+    ).toBe(false)
     expect(isUngroupedBucketRow(null)).toBe(false)
     expect(isUngroupedBucketRow('session:session-f49c0be6')).toBe(false)
   })
@@ -65,14 +67,17 @@ describe('normalizeWorkspacePathKey（realpath 归一——bug 9d2905a4 防回�
   })
 
   it('junction 形态字符串：双侧经 fake canonical 等价', () => {
-    realpathImpl.fn = (p: string) => (p.includes('link') ? 'Z:\\real\\target' : p)
+    realpathImpl.fn = (p: string) =>
+      p.includes('link') ? 'Z:\\real\\target' : p
     const r = normalizeWorkspacePathKey('Z:\\link\\alias', 'Z:\\real\\target')
     expect(r.equal).toBe(true)
   })
 
   it('fake 抛 ENOENT：退原始 resolve 比较并标 unverified（语义明确，不吞错）', () => {
     realpathImpl.fn = () => {
-      const err = new Error('ENOENT: no such file or directory') as NodeJS.ErrnoException
+      const err = new Error(
+        'ENOENT: no such file or directory',
+      ) as NodeJS.ErrnoException
       err.code = 'ENOENT'
       throw err
     }
@@ -88,7 +93,10 @@ describe('normalizeWorkspacePathKey（realpath 归一——bug 9d2905a4 防回�
 describe('findNewSessionKey（会话行键差集——bug 1bbdb592 防回归：null 是合法结果）', () => {
   it('有新键：返回首个不在 prev 的键', () => {
     expect(
-      findNewSessionKey(['session:a', 'session:b'], ['session:a', 'session:c', 'session:b']),
+      findNewSessionKey(
+        ['session:a', 'session:b'],
+        ['session:a', 'session:c', 'session:b'],
+      ),
     ).toBe('session:c')
   })
 
@@ -114,12 +122,21 @@ describe('groupSessionKeyOf（组作用域会话行键——bug 1bbdb592 复用�
   })
 
   it('组内无会话行：null（下一工作区行即止，不越组）', () => {
-    expect(groupSessionKeyOf(['workspace:ws-a', 'workspace:ws-b'], 'workspace:ws-a')).toBeNull()
+    expect(
+      groupSessionKeyOf(['workspace:ws-a', 'workspace:ws-b'], 'workspace:ws-a'),
+    ).toBeNull()
   })
 
   it('末组（后无工作区行）：取至序列尾的 session: 行；未分组桶行（workspace:）不充当组员', () => {
-    expect(groupSessionKeyOf(['workspace:ws-b', 'session:sb-1', 'workspace:'], 'workspace:ws-b')).toBe('session:sb-1')
-    expect(groupSessionKeyOf(['workspace:ws-b', 'workspace:'], 'workspace:ws-b')).toBeNull()
+    expect(
+      groupSessionKeyOf(
+        ['workspace:ws-b', 'session:sb-1', 'workspace:'],
+        'workspace:ws-b',
+      ),
+    ).toBe('session:sb-1')
+    expect(
+      groupSessionKeyOf(['workspace:ws-b', 'workspace:'], 'workspace:ws-b'),
+    ).toBeNull()
   })
 
   it('工作区行键不在序列中（水化窗）：null——调用方走全树兜底', () => {

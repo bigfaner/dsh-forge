@@ -11,39 +11,49 @@
 //      warn 留痕（AGENTS §7——fail-soft 必留痕，不静默 duck-call）。
 // 官方形状以结构替身复刻（字面量锚定官方源码行），不引官方运行时包——插件零官方
 // 运行时依赖边界（AGENTS 1.3）不受测试影响。
-import { describe, expect, it } from "vitest";
-import { createExitSpecTool, type ExitSpecDeps } from "../../host/tools/exit-spec.js";
-import type { SpecToolExecFace } from "../../host/tools/faces.js";
-import type { ForgeSpecState } from "../../host/collab/projection.js";
-import { isAskCancelled, PendingSpecIntents } from "../../host/collab/pending.js";
-import type { SpecAskFace } from "../../host/faces.js";
+import { describe, expect, it } from 'vitest'
+import {
+  createExitSpecTool,
+  type ExitSpecDeps,
+} from '../../host/tools/exit-spec.js'
+import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ForgeSpecState } from '../../host/collab/projection.js'
+import {
+  isAskCancelled,
+  PendingSpecIntents,
+} from '../../host/collab/pending.js'
+import type { SpecAskFace } from '../../host/faces.js'
 
-const ACTIVE: ForgeSpecState = { active: true, slug: "demo-spec" };
+const ACTIVE: ForgeSpecState = { active: true, slug: 'demo-spec' }
 
 /**
  * 官方 UserQuestionError 结构替身（锚定 @deepseek-ai/dsh-user-questions lib/index.js:430-437：
  * extends Error、name = "UserQuestionError"、code 属性承载官方码）。
  */
 class UserQuestionErrorStub extends Error {
-  readonly code: string;
+  readonly code: string
   constructor(message: string, code: string) {
-    super(message);
-    this.name = "UserQuestionError";
-    this.code = code;
+    super(message)
+    this.name = 'UserQuestionError'
+    this.code = code
   }
 }
 
 /** 官方取消码字面量（锚定 @deepseek-ai/dsh-plan-mode src/index.ts:339 判别值） */
-const OFFICIAL_CANCEL_CODE = "ASK_CANCELLED";
+const OFFICIAL_CANCEL_CODE = 'ASK_CANCELLED'
 /** 官方中止码字面量（锚定 @deepseek-ai/dsh-user-questions lib/index.js:437） */
-const OFFICIAL_ABORT_CODE = "ASK_ABORTED";
+const OFFICIAL_ABORT_CODE = 'ASK_ABORTED'
 
 /** 组合根：协作态投影 + ask 按 opts.rejects 拒绝 + diag 收集缝 + 可去 concludeTurn 的 exec */
-function assemble(opts: { rejects: unknown; withConcludeTurn?: boolean } = { rejects: undefined }) {
-  const session: object = {};
-  const appended: { type: string; data: ForgeSpecState }[] = [];
-  const concludeTurnCalls: number[] = [];
-  const diagCalls: { line: string; level?: string }[] = [];
+function assemble(
+  opts: { rejects: unknown; withConcludeTurn?: boolean } = {
+    rejects: undefined,
+  },
+) {
+  const session: object = {}
+  const appended: { type: string; data: ForgeSpecState }[] = []
+  const concludeTurnCalls: number[] = []
+  const diagCalls: { line: string; level?: string }[] = []
   const deps: ExitSpecDeps = {
     loggedOf: () => ACTIVE,
     intent: {
@@ -56,52 +66,96 @@ function assemble(opts: { rejects: unknown; withConcludeTurn?: boolean } = { rej
         ask: () => Promise.reject(opts.rejects),
       }) satisfies SpecAskFace,
     diag: (line, level) => diagCalls.push({ line, level }),
-  };
-  const tool = createExitSpecTool(deps);
+  }
+  const tool = createExitSpecTool(deps)
   const exec = {
     agent: { session: session as never },
-    ...(opts.withConcludeTurn === false ? {} : { concludeTurn: () => concludeTurnCalls.push(1) }),
-  } as unknown as SpecToolExecFace;
-  return { tool, exec, appended, concludeTurnCalls, diagCalls, run: () => tool.execute({}, exec) as Promise<unknown> };
+    ...(opts.withConcludeTurn === false
+      ? {}
+      : { concludeTurn: () => concludeTurnCalls.push(1) }),
+  } as unknown as SpecToolExecFace
+  return {
+    tool,
+    exec,
+    appended,
+    concludeTurnCalls,
+    diagCalls,
+    run: () => tool.execute({}, exec) as Promise<unknown>,
+  }
 }
 
-describe("官方取消错误形态契约（dsh-plan-mode exit_plan_mode 同径）", () => {
-  it("单点判别 isAskCancelled（collab/pending 导出）对官方形态的判定：取消码 true、中止码 false", () => {
-    expect(isAskCancelled(new UserQuestionErrorStub("ask cancelled by user", OFFICIAL_CANCEL_CODE))).toBe(true);
-    expect(isAskCancelled(new UserQuestionErrorStub("aborted", OFFICIAL_ABORT_CODE))).toBe(false);
-  });
+describe('官方取消错误形态契约（dsh-plan-mode exit_plan_mode 同径）', () => {
+  it('单点判别 isAskCancelled（collab/pending 导出）对官方形态的判定：取消码 true、中止码 false', () => {
+    expect(
+      isAskCancelled(
+        new UserQuestionErrorStub(
+          'ask cancelled by user',
+          OFFICIAL_CANCEL_CODE,
+        ),
+      ),
+    ).toBe(true)
+    expect(
+      isAskCancelled(new UserQuestionErrorStub('aborted', OFFICIAL_ABORT_CODE)),
+    ).toBe(false)
+  })
 
-  it("官方 UserQuestionError 形状（name + code=ASK_CANCELLED）判别为取消：concludeTurn 收束回合、零事件写入、exited:false", async () => {
-    const t = assemble({ rejects: new UserQuestionErrorStub("ask cancelled by user", OFFICIAL_CANCEL_CODE) });
-    const result = (await t.run()) as { ok: boolean; active: boolean; exited: boolean };
-    expect(result).toEqual({ ok: true, active: true, exited: false });
-    expect(t.concludeTurnCalls).toHaveLength(1);
-    expect(t.appended).toEqual([]);
-    expect(t.diagCalls).toEqual([]);
-  });
+  it('官方 UserQuestionError 形状（name + code=ASK_CANCELLED）判别为取消：concludeTurn 收束回合、零事件写入、exited:false', async () => {
+    const t = assemble({
+      rejects: new UserQuestionErrorStub(
+        'ask cancelled by user',
+        OFFICIAL_CANCEL_CODE,
+      ),
+    })
+    const result = (await t.run()) as {
+      ok: boolean
+      active: boolean
+      exited: boolean
+    }
+    expect(result).toEqual({ ok: true, active: true, exited: false })
+    expect(t.concludeTurnCalls).toHaveLength(1)
+    expect(t.appended).toEqual([])
+    expect(t.diagCalls).toEqual([])
+  })
 
-  it("官方 abort 码（code=ASK_ABORTED，回合中止）不按取消吞：错误上抛（官方 keep its own failure 同径）", async () => {
-    const t = assemble({ rejects: new UserQuestionErrorStub("ask_user_question was aborted before the user answered", OFFICIAL_ABORT_CODE) });
-    await expect(t.run()).rejects.toThrow(/ERR_SPEC_CONFIRM_UNAVAILABLE|aborted/);
-    expect(t.concludeTurnCalls).toHaveLength(0);
-    expect(t.appended).toEqual([]);
-  });
+  it('官方 abort 码（code=ASK_ABORTED，回合中止）不按取消吞：错误上抛（官方 keep its own failure 同径）', async () => {
+    const t = assemble({
+      rejects: new UserQuestionErrorStub(
+        'ask_user_question was aborted before the user answered',
+        OFFICIAL_ABORT_CODE,
+      ),
+    })
+    await expect(t.run()).rejects.toThrow(
+      /ERR_SPEC_CONFIRM_UNAVAILABLE|aborted/,
+    )
+    expect(t.concludeTurnCalls).toHaveLength(0)
+    expect(t.appended).toEqual([])
+  })
 
-  it("普通消息文本命中 ASK_CANCELLED（既有容错面）仍判别为取消", async () => {
-    const t = assemble({ rejects: Object.assign(new Error("ASK_CANCELLED"), { name: "AbortError" }) });
-    const result = (await t.run()) as { exited: boolean };
-    expect(result.exited).toBe(false);
-    expect(t.concludeTurnCalls).toHaveLength(1);
-    expect(t.appended).toEqual([]);
-  });
+  it('普通消息文本命中 ASK_CANCELLED（既有容错面）仍判别为取消', async () => {
+    const t = assemble({
+      rejects: Object.assign(new Error('ASK_CANCELLED'), {
+        name: 'AbortError',
+      }),
+    })
+    const result = (await t.run()) as { exited: boolean }
+    expect(result.exited).toBe(false)
+    expect(t.concludeTurnCalls).toHaveLength(1)
+    expect(t.appended).toEqual([])
+  })
 
-  it("concludeTurn 缺席：取消判别仍命中（零事件、exited:false），但经诊断缝 warn 留痕", async () => {
-    const t = assemble({ rejects: new UserQuestionErrorStub("ask cancelled by user", OFFICIAL_CANCEL_CODE), withConcludeTurn: false });
-    const result = (await t.run()) as { ok: boolean; exited: boolean };
-    expect(result).toEqual({ ok: true, active: true, exited: false });
-    expect(t.appended).toEqual([]);
-    expect(t.diagCalls).toHaveLength(1);
-    expect(t.diagCalls[0]?.level).toBe("warn");
-    expect(t.diagCalls[0]?.line).toContain("concludeTurn");
-  });
-});
+  it('concludeTurn 缺席：取消判别仍命中（零事件、exited:false），但经诊断缝 warn 留痕', async () => {
+    const t = assemble({
+      rejects: new UserQuestionErrorStub(
+        'ask cancelled by user',
+        OFFICIAL_CANCEL_CODE,
+      ),
+      withConcludeTurn: false,
+    })
+    const result = (await t.run()) as { ok: boolean; exited: boolean }
+    expect(result).toEqual({ ok: true, active: true, exited: false })
+    expect(t.appended).toEqual([])
+    expect(t.diagCalls).toHaveLength(1)
+    expect(t.diagCalls[0]?.level).toBe('warn')
+    expect(t.diagCalls[0]?.line).toContain('concludeTurn')
+  })
+})

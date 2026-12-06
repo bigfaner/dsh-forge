@@ -5,7 +5,10 @@
 // packages/core/src/forge/workspace/dir-segments.ts git mv 迁入，零语义改动）。
 // 对平台原生拼写输入，派生结果与收编前 node:path join 拼接逐字节等价
 //（等价断言 = dir-segments.test.ts）。
-import { FORGE_DIR_SEGMENT, FORGE_DOCS_SEGMENT } from '@dsh-forge/lib-api/forge-dir-segments'
+import {
+  FORGE_DIR_SEGMENT,
+  FORGE_DOCS_SEGMENT,
+} from '@dsh-forge/lib-api/forge-dir-segments'
 import { joinDirSegment } from './path-key.js'
 
 /** forgeDir → 文档根（forgeDir/docs——平台独立连接） */

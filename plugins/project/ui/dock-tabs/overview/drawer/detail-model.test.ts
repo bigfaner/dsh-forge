@@ -2,7 +2,11 @@
 // detail-model 单测 —— TaskDetail → 抽屉投影纯函数（AC1 kv chips / AC4 目标·结果与改动范围 /
 // AC6 实际耗时格式）。数据形状 = contracts TaskDetail（2.6 core taskDetail 水化口径）。
 import { describe, expect, it } from 'vitest'
-import type { TaskDetail, TaskDocRef, TaskRecordEntry } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  TaskDetail,
+  TaskDocRef,
+  TaskRecordEntry,
+} from '@dsh-forge/lib-api/dto/forge'
 import type { TaskType } from '@dsh-forge/lib-api/labels'
 import {
   actualScopeOf,
@@ -21,20 +25,30 @@ import {
 } from './detail-model.js'
 
 /** 夹具覆写面（taskType 放宽 string——未注册类型的 generic 回退测试面；refs/records 收 readonly） */
-export type DetailFixtureOverrides = Partial<Omit<TaskDetail, 'taskType' | 'refs' | 'records'>> & {
+export type DetailFixtureOverrides = Partial<
+  Omit<TaskDetail, 'taskType' | 'refs' | 'records'>
+> & {
   taskType?: string
   refs?: readonly TaskDocRef[]
   records?: readonly TaskRecordEntry[]
 }
 
 /** 基准 TaskDetail 夹具（coding-feature · completed——全承重字段在场） */
-export function detailFixture(overrides: DetailFixtureOverrides = {}): TaskDetail {
+export function detailFixture(
+  overrides: DetailFixtureOverrides = {},
+): TaskDetail {
   const { taskType, refs, records, ...rest } = overrides
   return {
     taskId: 't-1',
     slug: 'm2-pipeline',
     localId: '2.4',
-    container: { kind: 'feature', slug: 'm2-pipeline', title: 'M2 管线', mode: 'expedition', phase: 'in-progress' },
+    container: {
+      kind: 'feature',
+      slug: 'm2-pipeline',
+      title: 'M2 管线',
+      mode: 'expedition',
+      phase: 'in-progress',
+    },
     title: 'plugin-forge tool 半身对接',
     taskType: 'coding-feature',
     taskStatus: 'completed',
@@ -67,8 +81,16 @@ export function detailFixture(overrides: DetailFixtureOverrides = {}): TaskDetai
   }
 }
 
-function record(verb: TaskRecordEntry['verb'], extra: Partial<TaskRecordEntry> = {}): TaskRecordEntry {
-  return { verb, actor: 'plugin-tool', createdAt: '2026-10-02T10:00:00.000Z', ...extra }
+function record(
+  verb: TaskRecordEntry['verb'],
+  extra: Partial<TaskRecordEntry> = {},
+): TaskRecordEntry {
+  return {
+    verb,
+    actor: 'plugin-tool',
+    createdAt: '2026-10-02T10:00:00.000Z',
+    ...extra,
+  }
 }
 
 describe('taskKeyLabel / formatActualDuration（AC1 通用区）', () => {
@@ -78,14 +100,20 @@ describe('taskKeyLabel / formatActualDuration（AC1 通用区）', () => {
   })
 
   it('taskNameLabel（S3 名称位）：{编号} {title}——无 slug 前缀', () => {
-    expect(taskNameLabel('2.4', 'plugin-forge tool 半身对接')).toBe('2.4 plugin-forge tool 半身对接')
+    expect(taskNameLabel('2.4', 'plugin-forge tool 半身对接')).toBe(
+      '2.4 plugin-forge tool 半身对接',
+    )
   })
 
   it('prereqFullName（S3 前置编号化全名）：解析器命中 = {编号} {title}；缺席/未命中 = fail-soft 回退编号', () => {
     const p = { slug: 'm2-pipeline', localId: '2.3' }
-    expect(prereqFullName((slug, localId) => (slug === 'm2-pipeline' && localId === '2.3' ? '前置任务' : undefined), p)).toBe(
-      '2.3 前置任务',
-    )
+    expect(
+      prereqFullName(
+        (slug, localId) =>
+          slug === 'm2-pipeline' && localId === '2.3' ? '前置任务' : undefined,
+        p,
+      ),
+    ).toBe('2.3 前置任务')
     expect(prereqFullName(undefined, p)).toBe('2.3')
     expect(prereqFullName(() => undefined, p)).toBe('2.3')
   })
@@ -133,18 +161,33 @@ describe('taskKvChips（AC1 标签行：类别只显类型 + 条件 chips）', (
   })
 
   it('实际耗时仅 completed 展示（v15）——非 completed 一律不显', () => {
-    const inProgress = taskKvChips(detailFixture({ taskStatus: 'in_progress', actualDurationMs: 99 * 60_000 }))
+    const inProgress = taskKvChips(
+      detailFixture({
+        taskStatus: 'in_progress',
+        actualDurationMs: 99 * 60_000,
+      }),
+    )
     expect(inProgress.map((c) => c.kind)).not.toContain('actualDuration')
-    const completedNoDuration = taskKvChips(detailFixture({ actualDurationMs: undefined }))
-    expect(completedNoDuration.map((c) => c.kind)).not.toContain('actualDuration')
+    const completedNoDuration = taskKvChips(
+      detailFixture({ actualDurationMs: undefined }),
+    )
+    expect(completedNoDuration.map((c) => c.kind)).not.toContain(
+      'actualDuration',
+    )
   })
 })
 
 describe('taskGoalOf / taskResultOf（AC4 目标·结果上下展示的数据面）', () => {
   it('目标取值序：vars.goal → vars.scenario → taskDesc → title', () => {
     expect(taskGoalOf(detailFixture({ title: 'T', taskDesc: 'D' }))).toBe('D')
-    expect(taskGoalOf(detailFixture({ title: 'T', vars: { scenario: 'S' } }))).toBe('S')
-    expect(taskGoalOf(detailFixture({ title: 'T', vars: { goal: 'G', scenario: 'S' } }))).toBe('G')
+    expect(
+      taskGoalOf(detailFixture({ title: 'T', vars: { scenario: 'S' } })),
+    ).toBe('S')
+    expect(
+      taskGoalOf(
+        detailFixture({ title: 'T', vars: { goal: 'G', scenario: 'S' } }),
+      ),
+    ).toBe('G')
     expect(taskGoalOf(detailFixture({ title: 'T' }))).toBe('T')
   })
 
@@ -182,7 +225,10 @@ describe('taskGoalOf / taskResultOf（AC4 目标·结果上下展示的数据面
       blockedReason: '依赖 fix-1 未完成',
       records: [record('add')],
     })
-    expect(taskResultOf(detail)).toEqual({ kind: 'blocked', reason: '依赖 fix-1 未完成' })
+    expect(taskResultOf(detail)).toEqual({
+      kind: 'blocked',
+      reason: '依赖 fix-1 未完成',
+    })
   })
 
   it('结果——执行中：最近记录语；pending：未开始；其余状态：中文标签兜底', () => {
@@ -191,8 +237,13 @@ describe('taskGoalOf / taskResultOf（AC4 目标·结果上下展示的数据面
       records: [record('add'), record('claim', { digest: 'abc' })],
     })
     expect(taskResultOf(running)).toEqual({ kind: 'running', text: '已领取' })
-    expect(taskResultOf(detailFixture({ taskStatus: 'pending' }))).toEqual({ kind: 'pending' })
-    const suspended = detailFixture({ taskStatus: 'suspended', records: [record('transition', { reason: '等定案' })] })
+    expect(taskResultOf(detailFixture({ taskStatus: 'pending' }))).toEqual({
+      kind: 'pending',
+    })
+    const suspended = detailFixture({
+      taskStatus: 'suspended',
+      records: [record('transition', { reason: '等定案' })],
+    })
     expect(taskResultOf(suspended)).toEqual({ kind: 'note', text: '等定案' })
   })
 
@@ -212,7 +263,10 @@ describe('vars 负载解析（vars_json 具体化——模板字段源）', () =
   })
 
   it('varsList：JSON 数组串与换行列表两形态等价', () => {
-    expect(varsList({ scope: '["a.ts","b.ts"]' }, 'scope')).toEqual(['a.ts', 'b.ts'])
+    expect(varsList({ scope: '["a.ts","b.ts"]' }, 'scope')).toEqual([
+      'a.ts',
+      'b.ts',
+    ])
     expect(varsList({ scope: 'a.ts\nb.ts' }, 'scope')).toEqual(['a.ts', 'b.ts'])
     expect(varsList({ scope: 'a.ts' }, 'scope')).toEqual(['a.ts'])
     expect(varsList({}, 'scope')).toEqual([])
@@ -224,7 +278,10 @@ describe('改动范围投影（AC4：预期声明 ↔ 实际 + 差异摘要）',
   it('实际 = actualFiles + 提交来源 hashes；预期集命中判据供徽标', () => {
     const detail = detailFixture({
       actualFiles: ['a.ts', 'b.ts', 'c.ts'],
-      records: [record('submit', { commitHash: 'a1b2c3d4' }), record('submit', { commitHash: '8c2f1e0a' })],
+      records: [
+        record('submit', { commitHash: 'a1b2c3d4' }),
+        record('submit', { commitHash: '8c2f1e0a' }),
+      ],
     })
     const scope = actualScopeOf(detail)
     expect(scope).toEqual({
@@ -235,33 +292,53 @@ describe('改动范围投影（AC4：预期声明 ↔ 实际 + 差异摘要）',
   })
 
   it('无提交回退记录语（AC4）：暂无提交 + 状态 + 最近记录语；零记录 pending = 未开始', () => {
-    const pending = actualScopeOf(detailFixture({ taskStatus: 'pending', records: [] }))
+    const pending = actualScopeOf(
+      detailFixture({ taskStatus: 'pending', records: [] }),
+    )
     expect(pending).toEqual({ kind: 'fallback', text: '暂无提交 · 未开始' })
     const blocked = actualScopeOf(
       detailFixture({
         taskStatus: 'blocked',
         blockedReason: 'x',
-        records: [record('add'), record('auto-block', { reason: '源置 blocked' })],
+        records: [
+          record('add'),
+          record('auto-block', { reason: '源置 blocked' }),
+        ],
       }),
     )
-    expect(blocked).toEqual({ kind: 'fallback', text: '暂无提交 · 已阻塞 · 源置 blocked' })
+    expect(blocked).toEqual({
+      kind: 'fallback',
+      text: '暂无提交 · 已阻塞 · 源置 blocked',
+    })
   })
 
   it('差异摘要计数：预期/实际/预期内/计划外/未涉及', () => {
-    expect(scopeDiff(['a.ts', 'b.ts', 'd.ts'], ['a.ts', 'b.ts', 'c.ts'])).toEqual({
+    expect(
+      scopeDiff(['a.ts', 'b.ts', 'd.ts'], ['a.ts', 'b.ts', 'c.ts']),
+    ).toEqual({
       expected: 3,
       actual: 3,
       hit: 2,
       extra: 1,
       miss: 1,
     })
-    expect(scopeDiff([], ['x.ts'])).toEqual({ expected: 0, actual: 1, hit: 0, extra: 1, miss: 0 })
+    expect(scopeDiff([], ['x.ts'])).toEqual({
+      expected: 0,
+      actual: 1,
+      hit: 0,
+      extra: 1,
+      miss: 0,
+    })
   })
 })
 
 describe('gate 载荷投影（submit 记录行 gate M/N 呈现）', () => {
   it('gateSummary：四项布尔计数 M/N（compile/fmt/lint/test）', () => {
-    expect(gateSummary({ compile: true, fmt: true, lint: true, test: true })).toEqual({ passed: 4, total: 4 })
-    expect(gateSummary({ compile: true, fmt: false, lint: false, test: true })).toEqual({ passed: 2, total: 4 })
+    expect(
+      gateSummary({ compile: true, fmt: true, lint: true, test: true }),
+    ).toEqual({ passed: 4, total: 4 })
+    expect(
+      gateSummary({ compile: true, fmt: false, lint: false, test: true }),
+    ).toEqual({ passed: 2, total: 4 })
   })
 })

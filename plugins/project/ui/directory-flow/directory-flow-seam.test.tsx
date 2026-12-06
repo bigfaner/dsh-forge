@@ -10,13 +10,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
-import { DirectoryFlowSeam, type DirectoryFlowSeamProps } from './DirectoryFlowSeam.js'
+import {
+  DirectoryFlowSeam,
+  type DirectoryFlowSeamProps,
+} from './DirectoryFlowSeam.js'
 import type { AttachDeps } from './attach.js'
 import { createWorkspacesObservableFake } from './observable-fake.js'
 import { initialFlowState, selectDirectory } from '../add-project/flow-model.js'
 import { selectionOf } from '../add-project/browser-model.js'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 
 // ── fakes ────────────────────────────────────────────────────────
 
@@ -30,7 +36,9 @@ const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 const CANONICAL = 'C:/proj'
 
 /** register spy RPC 工厂 fake（调用时序/入参全程可断言）。 */
-function makeClientFake(register: ReturnType<typeof vi.fn>): AttachDeps['makeClient'] {
+function makeClientFake(
+  register: ReturnType<typeof vi.fn>,
+): AttachDeps['makeClient'] {
   return (() => ({
     projects: {
       register: register,
@@ -49,15 +57,20 @@ function seamProps(
     readonly workspaces?: ReturnType<typeof createWorkspacesObservableFake>
     readonly register?: ReturnType<typeof vi.fn>
   } = {},
-): DirectoryFlowSeamProps & { readonly workspaces: ReturnType<typeof createWorkspacesObservableFake>; readonly register: ReturnType<typeof vi.fn> } {
+): DirectoryFlowSeamProps & {
+  readonly workspaces: ReturnType<typeof createWorkspacesObservableFake>
+  readonly register: ReturnType<typeof vi.fn>
+} {
   const workspaces = overrides.workspaces ?? createWorkspacesObservableFake()
   const register =
     overrides.register ??
-    vi.fn(async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
-      projectId: 'p1',
-      workspaceId: 'ws1',
-      attachedToExisting: false,
-    }))
+    vi.fn(
+      async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
+        projectId: 'p1',
+        workspaceId: 'ws1',
+        attachedToExisting: false,
+      }),
+    )
   const deps: AttachDeps = {
     workspacesSource: () => workspaces.source, // 工厂 prop 注入缝
     makeClient: makeClientFake(register),
@@ -84,7 +97,9 @@ function seamProps(
 }
 
 /** createRoot 挂载壳（use-forge-projects-mount-race 模板同形） */
-async function mount(node: ReactNode): Promise<{ root: Root; render(next: ReactNode): Promise<void> }> {
+async function mount(
+  node: ReactNode,
+): Promise<{ root: Root; render(next: ReactNode): Promise<void> }> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -101,11 +116,15 @@ async function mount(node: ReactNode): Promise<{ root: Root; render(next: ReactN
   }
 }
 
-const submitButton = (): HTMLButtonElement | null => document.body.querySelector('button.dswf-rf-confirm')
+const submitButton = (): HTMLButtonElement | null =>
+  document.body.querySelector('button.dswf-rf-confirm')
 
 /** React 受控 input 值注入（native setter + input 事件——happy-dom 同 React 18/19 兼容口径） */
 function setInputValue(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!
   setter.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
@@ -135,13 +154,22 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
   it('三段时序：onPicked 时 register 未调用；ready 但 canonical 不在场仍零；落地后恰一次且 ws_path = canonical', async () => {
     const onPicked = vi.fn()
     const workspaces = createWorkspacesObservableFake() // 初始 pending 空列表
-    const register = vi.fn(async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
-      projectId: 'p1',
-      workspaceId: 'ws1',
-      attachedToExisting: false,
-    }))
-    await mount(createElement(DirectoryFlowSeam, seamProps({ onPicked, workspaces, register })))
-    const nameInput = document.body.querySelector('input[data-dswf-rf-name]') as HTMLInputElement
+    const register = vi.fn(
+      async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
+        projectId: 'p1',
+        workspaceId: 'ws1',
+        attachedToExisting: false,
+      }),
+    )
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({ onPicked, workspaces, register }),
+      ),
+    )
+    const nameInput = document.body.querySelector(
+      'input[data-dswf-rf-name]',
+    ) as HTMLInputElement
     expect(nameInput).not.toBeNull()
     await act(async () => {
       setInputValue(nameInput, 'proj')
@@ -167,7 +195,10 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
 
     // ③ 快照 ready 且 items 含 canonical path → register 恰一次且 ws_path = canonical（B5）
     await act(async () => {
-      workspaces.emit('ready', [{ path: 'C:/other' }, { path: CANONICAL, title: 'proj' }])
+      workspaces.emit('ready', [
+        { path: 'C:/other' },
+        { path: CANONICAL, title: 'proj' },
+      ])
     })
     await flush()
     expect(register).toHaveBeenCalledTimes(1)
@@ -179,14 +210,26 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
 
   it('幂等命中（初始快照即含 canonical）→ 无等待直注册恰一次', async () => {
     const onPicked = vi.fn()
-    const workspaces = createWorkspacesObservableFake({ phase: 'ready', items: [{ path: CANONICAL }] })
-    const register = vi.fn(async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
-      projectId: 'p2',
-      workspaceId: 'ws2',
-      attachedToExisting: true,
-    }))
-    await mount(createElement(DirectoryFlowSeam, seamProps({ onPicked, workspaces, register })))
-    const nameInput = document.body.querySelector('input[data-dswf-rf-name]') as HTMLInputElement
+    const workspaces = createWorkspacesObservableFake({
+      phase: 'ready',
+      items: [{ path: CANONICAL }],
+    })
+    const register = vi.fn(
+      async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
+        projectId: 'p2',
+        workspaceId: 'ws2',
+        attachedToExisting: true,
+      }),
+    )
+    await mount(
+      createElement(
+        DirectoryFlowSeam,
+        seamProps({ onPicked, workspaces, register }),
+      ),
+    )
+    const nameInput = document.body.querySelector(
+      'input[data-dswf-rf-name]',
+    ) as HTMLInputElement
     await act(async () => {
       setInputValue(nameInput, 'proj')
     })
@@ -206,7 +249,11 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
 const LISTING: DirListing = { path: CANONICAL, entries: [] }
 
 /** 手动收场选取桩（在途断言窗口——mount 后 resolve 前可断言 Modal 未挂载） */
-function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve(value: T): void
+  reject(error: unknown): void
+} {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
   const promise = new Promise<T>((res, rej) => {
@@ -241,17 +288,21 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
     await flush()
     expect(onPicked).not.toHaveBeenCalled() // 选中落 form——表单确认前零 onPicked
     expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull() // form 相位 Modal 开
-    expect(document.body.querySelector('input[data-dswf-rf-name]')).not.toBeNull()
+    expect(
+      document.body.querySelector('input[data-dswf-rf-name]'),
+    ).not.toBeNull()
   })
 
   it('AC1 全链：pick 选中 → form 相位确认 → onPicked 后按 B5 时序注册（官方先建、forge 后挂）', async () => {
     const onPicked = vi.fn()
     const workspaces = createWorkspacesObservableFake() // 初始 pending 空列表（B5 三段时序同夹具）
-    const register = vi.fn(async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
-      projectId: 'p1',
-      workspaceId: 'ws1',
-      attachedToExisting: false,
-    }))
+    const register = vi.fn(
+      async (_input: RegisterProjectInput): Promise<RegisterResult> => ({
+        projectId: 'p1',
+        workspaceId: 'ws1',
+        attachedToExisting: false,
+      }),
+    )
     const pick = deferred<string | null>()
     await mount(
       createElement(
@@ -274,7 +325,9 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
     expect(document.body.querySelector('.dswf-ap-dialog')).not.toBeNull()
     expect(onPicked).not.toHaveBeenCalled() // 确认前零 onPicked
 
-    const nameInput = document.body.querySelector('input[data-dswf-rf-name]') as HTMLInputElement
+    const nameInput = document.body.querySelector(
+      'input[data-dswf-rf-name]',
+    ) as HTMLInputElement
     await act(async () => {
       setInputValue(nameInput, 'proj')
     })
@@ -298,7 +351,10 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
 
     // ③ 快照 ready 且含 canonical → register 恰一次且 ws_path = canonical（B5）
     await act(async () => {
-      workspaces.emit('ready', [{ path: 'C:/other' }, { path: CANONICAL, title: 'proj' }])
+      workspaces.emit('ready', [
+        { path: 'C:/other' },
+        { path: CANONICAL, title: 'proj' },
+      ])
     })
     await flush()
     expect(register).toHaveBeenCalledTimes(1)
@@ -316,7 +372,10 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
         seamProps({
           initialFlow: undefined,
           nativePicker: null, // 桥缺席
-          channels: () => ({ authorized: true, workspacePicker: workspacePick }),
+          channels: () => ({
+            authorized: true,
+            workspacePicker: workspacePick,
+          }),
           dirSource: async () => LISTING,
         }),
       ),
@@ -354,7 +413,10 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
         seamProps({
           initialFlow: undefined,
           nativePicker: bridgePick,
-          channels: () => ({ authorized: false, workspacePicker: workspacePick }),
+          channels: () => ({
+            authorized: false,
+            workspacePicker: workspacePick,
+          }),
         }),
       ),
     )

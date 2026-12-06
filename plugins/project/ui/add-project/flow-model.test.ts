@@ -32,14 +32,21 @@ import {
   type FlowState,
 } from './flow-model.js'
 
-const SELECTION: BrowserSelection = { path: 'Z:\\project\\dsh', registered: false }
+const SELECTION: BrowserSelection = {
+  path: 'Z:\\project\\dsh',
+  registered: false,
+}
 const REPICK: BrowserSelection = { path: 'D:\\work\\alpha', registered: true }
 const INPUT: RegisterProjectInput = {
   workspaceDir: 'Z:\\project\\dsh',
   name: 'dsh',
   forgeDir: 'Z:\\project\\dsh\\.forge',
 }
-const RESULT: RegisterResult = { projectId: 'p1', workspaceId: 'w1', attachedToExisting: false }
+const RESULT: RegisterResult = {
+  projectId: 'p1',
+  workspaceId: 'w1',
+  attachedToExisting: false,
+}
 
 /** 到达指定相位的捷径（走真实转移链——测守卫不测捷径本身） */
 function atForm(): FlowState {
@@ -102,28 +109,41 @@ describe('段一原生选取（fix-14：beginNativePick / endNativePick 在途�
   })
 
   it('起步清零错误：上次失败文案不携带进新一次尝试', () => {
-    const failed = endNativePick(beginNativePick(initialFlowState()) as FlowState, 'boom') as FlowState
+    const failed = endNativePick(
+      beginNativePick(initialFlowState()) as FlowState,
+      'boom',
+    ) as FlowState
     expect(failed.nativePickError).toBe('boom')
     expect(beginNativePick(failed)?.nativePickError).toBeNull()
   })
 
   it('收场回落：browser 起源（selection 空）→ browser；repick 起源（selection 保持）→ repick（表单挂载不丢）', () => {
-    const fromBrowser = endNativePick(beginNativePick(initialFlowState()) as FlowState)
+    const fromBrowser = endNativePick(
+      beginNativePick(initialFlowState()) as FlowState,
+    )
     expect(fromBrowser?.phase).toBe('browser')
-    const fromRepick = endNativePick(beginNativePick(backToBrowser(atForm())) as FlowState)
+    const fromRepick = endNativePick(
+      beginNativePick(backToBrowser(atForm())) as FlowState,
+    )
     expect(fromRepick?.phase).toBe('repick')
     expect(fromRepick?.selection).toEqual(SELECTION) // 零副作用：选定保持
   })
 
   it('收场错误面：error 文案随回落携带（起源相位呈现）；非 native-pick 相位 null（迟到守卫转移半边）', () => {
-    const landed = endNativePick(beginNativePick(initialFlowState()) as FlowState, 'E:\\gone 不可达')
+    const landed = endNativePick(
+      beginNativePick(initialFlowState()) as FlowState,
+      'E:\\gone 不可达',
+    )
     expect(landed?.phase).toBe('browser')
     expect(landed?.nativePickError).toBe('E:\\gone 不可达')
     expect(endNativePick(initialFlowState())).toBeNull()
   })
 
   it('选中收场：selectDirectory 从 native-pick 同径落 form（三径同归 + 错误清零）', () => {
-    const landed = selectDirectory(beginNativePick(backToBrowser(atForm())) as FlowState, REPICK)
+    const landed = selectDirectory(
+      beginNativePick(backToBrowser(atForm())) as FlowState,
+      REPICK,
+    )
     expect(landed.phase).toBe('form')
     expect(landed.selection).toEqual(REPICK)
     expect(landed.nativePickError).toBeNull()
@@ -154,7 +174,11 @@ describe('执行落位（finish/fail：AC3/AC4 状态面）', () => {
   })
 
   it('失败 → failure 相位 + failure 携带', () => {
-    const failure = { code: 'ERR_PROJECT_WRITE' as ErrorCode, message: 'x', compensated: true }
+    const failure = {
+      code: 'ERR_PROJECT_WRITE' as ErrorCode,
+      message: 'x',
+      compensated: true,
+    }
     const state = failExecute(atExecuting(), failure)
     expect(state.phase).toBe('failure')
     expect(state.failure).toEqual(failure)
@@ -174,12 +198,22 @@ describe('取消点窗口（isCancelPoint / closeIntentOf：AC1 + AC5）', () =>
 
   it('关闭意图三分：取消点 → cancel；失败反馈 → dismiss（事后关闭≠取消）；执行中/成功 → ignore', () => {
     expect(closeIntentOf(initialFlowState())).toBe('cancel')
-    expect(closeIntentOf(beginNativePick(initialFlowState()) as FlowState)).toBe('cancel') // fix-14：对话框在途 = 取消点
+    expect(
+      closeIntentOf(beginNativePick(initialFlowState()) as FlowState),
+    ).toBe('cancel') // fix-14：对话框在途 = 取消点
     expect(closeIntentOf(atForm())).toBe('cancel')
     expect(closeIntentOf(backToBrowser(atForm()))).toBe('cancel')
     expect(closeIntentOf(atExecuting())).toBe('ignore')
     expect(closeIntentOf(finishExecute(atExecuting(), RESULT))).toBe('ignore')
-    expect(closeIntentOf(failExecute(atExecuting(), { code: null, message: 'x', compensated: false }))).toBe('dismiss')
+    expect(
+      closeIntentOf(
+        failExecute(atExecuting(), {
+          code: null,
+          message: 'x',
+          compensated: false,
+        }),
+      ),
+    ).toBe('dismiss')
   })
 })
 
@@ -229,44 +263,72 @@ describe('typed error 归一（toFlowFailure：AC4 附载半边）', () => {
   })
 
   it('RpcClientError 无补偿附载 → compensated=false；非 typed 错误 → code=null 原样文案', () => {
-    expect(toFlowFailure(new RpcClientError({ code: 'ERR_WORKSPACE_CREATE', message: '中止' }))).toEqual({
+    expect(
+      toFlowFailure(
+        new RpcClientError({ code: 'ERR_WORKSPACE_CREATE', message: '中止' }),
+      ),
+    ).toEqual({
       code: 'ERR_WORKSPACE_CREATE',
       message: '中止',
       compensated: false,
     })
-    expect(toFlowFailure(new Error('通道缺席'))).toEqual({ code: null, message: '通道缺席', compensated: false })
+    expect(toFlowFailure(new Error('通道缺席'))).toEqual({
+      code: null,
+      message: '通道缺席',
+      compensated: false,
+    })
   })
 })
 
 describe('失败文案映射（registerFailureCopy：AC4 typed error code → 文案）', () => {
   it('ERR_WORKSPACE_CREATE：创建中止、无补偿需要', () => {
-    const copy = registerFailureCopy({ code: 'ERR_WORKSPACE_CREATE', message: 'm', compensated: false })
+    const copy = registerFailureCopy({
+      code: 'ERR_WORKSPACE_CREATE',
+      message: 'm',
+      compensated: false,
+    })
     expect(copy.title).toContain('工作区创建失败')
     expect(copy.detail).toContain('无需补偿')
   })
 
   it('ERR_PROJECT_WRITE + 补偿已执行：补偿说明在场（dsh 侧零孤儿口径）', () => {
-    const copy = registerFailureCopy({ code: 'ERR_PROJECT_WRITE', message: 'm', compensated: true })
+    const copy = registerFailureCopy({
+      code: 'ERR_PROJECT_WRITE',
+      message: 'm',
+      compensated: true,
+    })
     expect(copy.title).toContain('补偿已执行')
     expect(copy.detail).toContain('补偿')
     expect(copy.detail).toContain('无残留')
   })
 
   it('ERR_PROJECT_WRITE 无补偿（挂接既有受保护）：既有工作区不受影响口径', () => {
-    const copy = registerFailureCopy({ code: 'ERR_PROJECT_WRITE', message: 'm', compensated: false })
+    const copy = registerFailureCopy({
+      code: 'ERR_PROJECT_WRITE',
+      message: 'm',
+      compensated: false,
+    })
     expect(copy.title).not.toContain('补偿已执行')
     expect(copy.detail).toContain('挂接')
   })
 
   it('ERR_COMPENSATION：记账 + 启动对账提示（孤儿不自动删）口径', () => {
-    const copy = registerFailureCopy({ code: 'ERR_COMPENSATION', message: 'm', compensated: false })
+    const copy = registerFailureCopy({
+      code: 'ERR_COMPENSATION',
+      message: 'm',
+      compensated: false,
+    })
     expect(copy.title).toContain('补偿')
     expect(copy.detail).toContain('对账')
     expect(copy.detail).toContain('不自动删')
   })
 
   it('未知错误（code=null / 知识域码不属注册面）→ 兜底文案', () => {
-    const copy = registerFailureCopy({ code: null, message: 'm', compensated: false })
+    const copy = registerFailureCopy({
+      code: null,
+      message: 'm',
+      compensated: false,
+    })
     expect(copy.title).toContain('注册失败')
     expect(copy.detail).not.toBe('')
   })
@@ -274,12 +336,30 @@ describe('失败文案映射（registerFailureCopy：AC4 typed error code → �
 
 describe('registeredWorkspaceIdOf（bug 84acf85c——注册成功会话开户寻址面）', () => {
   it('成功结果 → 携 workspaceId（官方 startSession 显式传参寻址面）', () => {
-    expect(registeredWorkspaceIdOf({ projectId: 'p1', workspaceId: 'w1', attachedToExisting: false })).toBe('w1')
-    expect(registeredWorkspaceIdOf({ projectId: 'p1', workspaceId: 'w2', attachedToExisting: true })).toBe('w2')
+    expect(
+      registeredWorkspaceIdOf({
+        projectId: 'p1',
+        workspaceId: 'w1',
+        attachedToExisting: false,
+      }),
+    ).toBe('w1')
+    expect(
+      registeredWorkspaceIdOf({
+        projectId: 'p1',
+        workspaceId: 'w2',
+        attachedToExisting: true,
+      }),
+    ).toBe('w2')
   })
 
   it('空串/缺席结果 → undefined（不开户——面漂移防御）', () => {
     expect(registeredWorkspaceIdOf(undefined)).toBeUndefined()
-    expect(registeredWorkspaceIdOf({ projectId: 'p1', workspaceId: '', attachedToExisting: false })).toBeUndefined()
+    expect(
+      registeredWorkspaceIdOf({
+        projectId: 'p1',
+        workspaceId: '',
+        attachedToExisting: false,
+      }),
+    ).toBeUndefined()
   })
 })

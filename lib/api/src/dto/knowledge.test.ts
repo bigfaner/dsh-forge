@@ -31,8 +31,12 @@ import type {
 
 describe('knowledge-review-ui AC1 ListEntriesQuery 扩 statusFilter', () => {
   it('statusFilter 可选封闭字面量（all/unconfirmed/confirmed——服务端执行过滤）', () => {
-    expectTypeOf<EntryStatusFilter>().toEqualTypeOf<'all' | 'unconfirmed' | 'confirmed'>()
-    expectTypeOf<ListEntriesQuery['statusFilter']>().toEqualTypeOf<EntryStatusFilter | undefined>()
+    expectTypeOf<EntryStatusFilter>().toEqualTypeOf<
+      'all' | 'unconfirmed' | 'confirmed'
+    >()
+    expectTypeOf<ListEntriesQuery['statusFilter']>().toEqualTypeOf<
+      EntryStatusFilter | undefined
+    >()
   })
 })
 
@@ -44,9 +48,22 @@ describe('knowledge-review-ui AC1 DomainNode 扩 unconfirmedCount', () => {
 
 describe('knowledge-review-ui AC1 EntryActionRequest 判别联合（action 判别键）', () => {
   it('五动词判别：confirm/reject 批量 / move·editMeta 恰 1 条 / createDomain 无 entryIds', () => {
-    const confirm: EntryActionRequest = { projectId: 'p-1', action: 'confirm', entryIds: [1, 2] }
-    const reject: EntryActionRequest = { projectId: 'p-1', action: 'reject', entryIds: [] }
-    const move: EntryActionRequest = { projectId: 'p-1', action: 'move', entryIds: [1], targetDomain: '编程/java' }
+    const confirm: EntryActionRequest = {
+      projectId: 'p-1',
+      action: 'confirm',
+      entryIds: [1, 2],
+    }
+    const reject: EntryActionRequest = {
+      projectId: 'p-1',
+      action: 'reject',
+      entryIds: [],
+    }
+    const move: EntryActionRequest = {
+      projectId: 'p-1',
+      action: 'move',
+      entryIds: [1],
+      targetDomain: '编程/java',
+    }
     const editMeta: EntryActionRequest = {
       projectId: 'p-1',
       action: 'editMeta',
@@ -56,7 +73,11 @@ describe('knowledge-review-ui AC1 EntryActionRequest 判别联合（action 判�
       summary: 's',
       body: 'b',
     }
-    const createDomain: EntryActionRequest = { projectId: 'p-1', action: 'createDomain', domain: '编程/java' }
+    const createDomain: EntryActionRequest = {
+      projectId: 'p-1',
+      action: 'createDomain',
+      domain: '编程/java',
+    }
     expect(confirm.entryIds).toHaveLength(2)
     expect(reject.entryIds).toEqual([])
     expect(move.targetDomain).toBe('编程/java')
@@ -68,29 +89,52 @@ describe('knowledge-review-ui AC1 EntryActionRequest 判别联合（action 判�
   })
 
   it('批量/单条/空校验语义入注释锚：move/editMeta entryIds 元组 [number]（恰 1 条编译期形状）', () => {
-    expectTypeOf<Extract<EntryActionRequest, { action: 'move' }>['entryIds']>().toEqualTypeOf<[number]>()
-    expectTypeOf<Extract<EntryActionRequest, { action: 'editMeta' }>['entryIds']>().toEqualTypeOf<[number]>()
+    expectTypeOf<
+      Extract<EntryActionRequest, { action: 'move' }>['entryIds']
+    >().toEqualTypeOf<[number]>()
+    expectTypeOf<
+      Extract<EntryActionRequest, { action: 'editMeta' }>['entryIds']
+    >().toEqualTypeOf<[number]>()
     // confirm/reject 共享同一联合成员（action: 'confirm' | 'reject'）——单键 Extract 得
     // never（bug c8a50d50 TS2344），按成员判别键全集断言
-    expectTypeOf<Extract<EntryActionRequest, { action: 'confirm' | 'reject' }>['entryIds']>().toEqualTypeOf<number[]>()
-    expectTypeOf<Extract<EntryActionRequest, { action: 'createDomain' }>>().not.toHaveProperty('entryIds')
+    expectTypeOf<
+      Extract<EntryActionRequest, { action: 'confirm' | 'reject' }>['entryIds']
+    >().toEqualTypeOf<number[]>()
+    expectTypeOf<
+      Extract<EntryActionRequest, { action: 'createDomain' }>
+    >().not.toHaveProperty('entryIds')
   })
 })
 
 describe('knowledge-review-ui AC1 EntryActionReceipt 逐条回执（per-item outcome）', () => {
   it('逐条结果判别：success / failure{code,message}', () => {
     const ok: EntryActionResult = { entryId: 1, outcome: 'success' }
-    const fail: EntryActionResult = { entryId: 2, outcome: 'failure', code: 'stale', message: '条目已前进' }
+    const fail: EntryActionResult = {
+      entryId: 2,
+      outcome: 'failure',
+      code: 'stale',
+      message: '条目已前进',
+    }
     expect(ok.outcome).toBe('success')
     expect(fail.code).toBe('stale')
-    expectTypeOf<EntryActionResult['outcome']>().toEqualTypeOf<'success' | 'failure'>()
-    expectTypeOf<EntryActionReceipt['results']>().toEqualTypeOf<EntryActionResult[]>()
+    expectTypeOf<EntryActionResult['outcome']>().toEqualTypeOf<
+      'success' | 'failure'
+    >()
+    expectTypeOf<EntryActionReceipt['results']>().toEqualTypeOf<
+      EntryActionResult[]
+    >()
   })
 
   it('请求级拒收形状：rejected-request + code invalid-request（不进逐条数组）', () => {
-    const rejected: EntryActionRequestReject = { outcome: 'rejected-request', code: 'invalid-request', message: 'x' }
+    const rejected: EntryActionRequestReject = {
+      outcome: 'rejected-request',
+      code: 'invalid-request',
+      message: 'x',
+    }
     expect(rejected.outcome).toBe('rejected-request')
-    expectTypeOf<EntryActionRequestReject['outcome']>().toEqualTypeOf<'rejected-request'>()
+    expectTypeOf<
+      EntryActionRequestReject['outcome']
+    >().toEqualTypeOf<'rejected-request'>()
     expectTypeOf<EntryActionRequestRejectCode>().toEqualTypeOf<'invalid-request'>()
   })
 })
@@ -98,7 +142,13 @@ describe('knowledge-review-ui AC1 EntryActionReceipt 逐条回执（per-item out
 describe('knowledge-review-ui AC1 failure code 封闭字面量联合（契约 §2 码集锚）', () => {
   it('码集七成员逐位 pin（already-confirmed 不是 failure 码——幂等成功等价）', () => {
     expectTypeOf<EntryActionFailureCode>().toEqualTypeOf<
-      'rejected-confirmed' | 'stale' | 'cas-failed' | 'not-found' | 'domain-depth' | 'yaml-invalid' | 'precheck-failed'
+      | 'rejected-confirmed'
+      | 'stale'
+      | 'cas-failed'
+      | 'not-found'
+      | 'domain-depth'
+      | 'yaml-invalid'
+      | 'precheck-failed'
     >()
     expectTypeOf<'already-confirmed'>().not.toMatchTypeOf<EntryActionFailureCode>()
   })
@@ -108,7 +158,9 @@ describe('knowledge-review-ui AC1 failure code 封闭字面量联合（契约 §
 
 describe('stage④ 1.7 RecallVerb 四值封闭枚举（S1——DB v7 ck_krl_verb 同步承载）', () => {
   it('search/read-abstract/read/browse 四值；联合外成员拒收', () => {
-    expectTypeOf<RecallVerb>().toEqualTypeOf<'search' | 'read-abstract' | 'read' | 'browse'>()
+    expectTypeOf<RecallVerb>().toEqualTypeOf<
+      'search' | 'read-abstract' | 'read' | 'browse'
+    >()
     expectTypeOf<'grep'>().not.toMatchTypeOf<RecallVerb>()
   })
 })
@@ -135,7 +187,10 @@ describe('stage④ 1.7 RecallGroup 扩 call 级三字段（S2/S3/S4）', () => {
     }
     for (const key of Object.keys(group)) {
       // 接口无字符串索引签名——经 unknown 二段转（bug c8a50d50 TS2352）
-      expect((group as unknown as Record<string, unknown>)[key], `键 ${key} 不得为 undefined`).not.toBeUndefined()
+      expect(
+        (group as unknown as Record<string, unknown>)[key],
+        `键 ${key} 不得为 undefined`,
+      ).not.toBeUndefined()
     }
     expect(JSON.parse(JSON.stringify(group))).toEqual(group)
   })
@@ -147,43 +202,89 @@ describe('stage④ 1.7 RecallGroupHit 扩 rowId/score/scope（S5/S6/S7）', () =
     expectTypeOf<RecallGroupHit['score']>().toEqualTypeOf<number | null>()
     expectTypeOf<RecallGroupHit['scope']>().toEqualTypeOf<EntryScope>()
     expectTypeOf<EntryScope>().toEqualTypeOf<'project' | 'global'>()
-    const hit: RecallGroupHit = { rowId: 41, entryId: 1, frontmatterId: 'kb-fe-001', title: 't', domainPath: 'd', heat: 1, score: 0.91, scope: 'project' }
+    const hit: RecallGroupHit = {
+      rowId: 41,
+      entryId: 1,
+      frontmatterId: 'kb-fe-001',
+      title: 't',
+      domainPath: 'd',
+      heat: 1,
+      score: 0.91,
+      scope: 'project',
+    }
     expect(hit.scope).toBe('project')
   })
 })
 
 describe('stage④ 1.7 RecallQuerySnapshot 快照键（S8/S9/S10）', () => {
   it('keywords 保留可选键标 legacy（JSON.parse 直转静默丢存量过滤事实防线）；hint/frontmatterId 有值才落键', () => {
-    expectTypeOf<RecallQuerySnapshot['keywords']>().toEqualTypeOf<string[] | undefined>()
-    expectTypeOf<RecallQuerySnapshot['hint']>().toEqualTypeOf<string | undefined>()
-    expectTypeOf<RecallQuerySnapshot['frontmatterId']>().toEqualTypeOf<string | undefined>()
-    expectTypeOf<RecallQuerySnapshot['domain']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<RecallQuerySnapshot['keywords']>().toEqualTypeOf<
+      string[] | undefined
+    >()
+    expectTypeOf<RecallQuerySnapshot['hint']>().toEqualTypeOf<
+      string | undefined
+    >()
+    expectTypeOf<RecallQuerySnapshot['frontmatterId']>().toEqualTypeOf<
+      string | undefined
+    >()
+    expectTypeOf<RecallQuerySnapshot['domain']>().toEqualTypeOf<
+      string | undefined
+    >()
   })
 })
 
 describe('stage④ 1.7 列表查询面 scope 过滤（scope-source.md §1 S1/S2）', () => {
   it('scopeFilter 可选封闭三值（审核入口承载；缺省 all = 现役行为零变化）；KnowledgeCard.scope 恒在场', () => {
-    expectTypeOf<EntryScopeFilter>().toEqualTypeOf<'all' | 'project' | 'global'>()
-    expectTypeOf<ListEntriesQuery['scopeFilter']>().toEqualTypeOf<EntryScopeFilter | undefined>()
+    expectTypeOf<EntryScopeFilter>().toEqualTypeOf<
+      'all' | 'project' | 'global'
+    >()
+    expectTypeOf<ListEntriesQuery['scopeFilter']>().toEqualTypeOf<
+      EntryScopeFilter | undefined
+    >()
     expectTypeOf<KnowledgeCard['scope']>().toEqualTypeOf<EntryScope>()
   })
 })
 
 describe('stage④ 1.7 recallFeedback 第七通道信封（feedback-channel.md §1 S2/S3）', () => {
   it('请求判别联合：row 行级三值 / batch 事件级二值（事件级 👍 不存在——联合形状排除）', () => {
-    const row: RecallFeedbackRequest = { projectId: 'p-1', action: 'row', rowId: 41, feedback: 1 }
-    const batch: RecallFeedbackRequest = { projectId: 'p-1', action: 'batch', callId: 'call-1', feedback: -1, note: '误召回' }
+    const row: RecallFeedbackRequest = {
+      projectId: 'p-1',
+      action: 'row',
+      rowId: 41,
+      feedback: 1,
+    }
+    const batch: RecallFeedbackRequest = {
+      projectId: 'p-1',
+      action: 'batch',
+      callId: 'call-1',
+      feedback: -1,
+      note: '误召回',
+    }
     expect(row.action).toBe('row')
     expect(batch.feedback).toBe(-1)
-    expectTypeOf<Extract<RecallFeedbackRequest, { action: 'row' }>['feedback']>().toEqualTypeOf<1 | -1 | 0>()
-    expectTypeOf<Extract<RecallFeedbackRequest, { action: 'batch' }>['feedback']>().toEqualTypeOf<-1 | 0>()
-    expectTypeOf<Extract<RecallFeedbackRequest, { action: 'batch' }>>().not.toHaveProperty('rowId')
+    expectTypeOf<
+      Extract<RecallFeedbackRequest, { action: 'row' }>['feedback']
+    >().toEqualTypeOf<1 | -1 | 0>()
+    expectTypeOf<
+      Extract<RecallFeedbackRequest, { action: 'batch' }>['feedback']
+    >().toEqualTypeOf<-1 | 0>()
+    expectTypeOf<
+      Extract<RecallFeedbackRequest, { action: 'batch' }>
+    >().not.toHaveProperty('rowId')
   })
 
   it('回执码集封闭三值 + 请求级拒收（沿 entryAction 先例）', () => {
-    expectTypeOf<RecallFeedbackFailureCode>().toEqualTypeOf<'not-found' | 'note-required' | 'unconfirmed'>()
-    expectTypeOf<RecallFeedbackResult['outcome']>().toEqualTypeOf<'success' | 'failure'>()
-    const rejected: RecallFeedbackOutcome = { outcome: 'rejected-request', code: 'invalid-request', message: 'x' }
+    expectTypeOf<RecallFeedbackFailureCode>().toEqualTypeOf<
+      'not-found' | 'note-required' | 'unconfirmed'
+    >()
+    expectTypeOf<RecallFeedbackResult['outcome']>().toEqualTypeOf<
+      'success' | 'failure'
+    >()
+    const rejected: RecallFeedbackOutcome = {
+      outcome: 'rejected-request',
+      code: 'invalid-request',
+      message: 'x',
+    }
     expect(rejected.outcome).toBe('rejected-request')
   })
 })

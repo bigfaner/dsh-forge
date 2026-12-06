@@ -21,7 +21,8 @@
 import type { Page } from '@playwright/test'
 
 /** 就绪锚（B1 就绪信号单源；F8 相位就绪锚知识单源——launch.ts stablePhase 同消费）：主界面 phase 收敛二态任一在场 = 相位收敛起点 */
-export const READY_ANCHOR = '[data-dswf-workbench][data-dswf-phase="hero"], [data-dswf-workbench][data-dswf-phase="session"]'
+export const READY_ANCHOR =
+  '[data-dswf-workbench][data-dswf-phase="hero"], [data-dswf-workbench][data-dswf-phase="session"]'
 
 /**
  * 模态收起按钮并集（单源——dismissOnboardingModals / ensureNoBlockingDialog 同消费）：
@@ -30,7 +31,11 @@ export const READY_ANCHOR = '[data-dswf-workbench][data-dswf-phase="hero"], [dat
 function dismissButtonOf(page: Page) {
   return page
     .locator('[role="dialog"] button', { hasText: /^稍后配置$|^继续$/ })
-    .or(page.locator('[role="dialog"][aria-label="开始使用"] button[aria-label="关闭"]'))
+    .or(
+      page.locator(
+        '[role="dialog"][aria-label="开始使用"] button[aria-label="关闭"]',
+      ),
+    )
     .first()
 }
 
@@ -61,7 +66,11 @@ export async function dismissOnboardingModals(
       continue
     }
     if (dismissed > 0) return // 收起后不再复挂——即退（省全窗盲等；1.7 墙钟治理）
-    if (readySeenAt === null && (await readyAnchor.isVisible().catch(() => false))) readySeenAt = Date.now()
+    if (
+      readySeenAt === null &&
+      (await readyAnchor.isVisible().catch(() => false))
+    )
+      readySeenAt = Date.now()
     if (readySeenAt !== null) {
       if (Date.now() - readySeenAt >= readyGraceMs) {
         // 晚挂载观测窗净空——叠层预免/凭据在场的确定形态，即返留痕
@@ -74,9 +83,14 @@ export async function dismissOnboardingModals(
     await page.waitForTimeout(500)
   }
   // 就绪信号超时（异常形态）——回退既有盲等窗
-  console.log(`[dismiss-onboarding] 就绪信号超时（${String(readyTimeoutMs)}ms，异常形态）——回退 ${String(windowMs)}ms 盲等窗`)
+  console.log(
+    `[dismiss-onboarding] 就绪信号超时（${String(readyTimeoutMs)}ms，异常形态）——回退 ${String(windowMs)}ms 盲等窗`,
+  )
   const deadline = Date.now() + windowMs
-  while (Date.now() < deadline && !(await dismissButton.isVisible().catch(() => false))) {
+  while (
+    Date.now() < deadline &&
+    !(await dismissButton.isVisible().catch(() => false))
+  ) {
     await page.waitForTimeout(500)
   }
   if (await dismissButton.isVisible().catch(() => false)) {
@@ -85,7 +99,9 @@ export async function dismissOnboardingModals(
     return
   }
   // 留痕（不失败）：窗口期内无模态 = provider 叠层预免/凭据在场的确定形态
-  console.log(`[dismiss-onboarding] ${String(windowMs)}ms 窗口期内无 API Key onboarding——预免/在场凭据形态（留痕）`)
+  console.log(
+    `[dismiss-onboarding] ${String(windowMs)}ms 窗口期内无 API Key onboarding——预免/在场凭据形态（留痕）`,
+  )
 }
 
 /** UI 走查前置防复发：模态若在收起后再度挂载（晚到），点掉再走（点击面防拦截） */

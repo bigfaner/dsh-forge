@@ -2,8 +2,14 @@
 // sessions 注入缝 + binding.eventSource 历史源 + DOM 键源 + mention 守卫 + 活跃会话跟随
 // 全在包内 apply 装配（fake ctx/fake document 驱动）。
 import { afterEach, describe, expect, it } from 'vitest'
-import { inputHistoryClient, wireInputHistoryClient } from '../src/client/index.js'
-import type { ForgeComposerDomKeyEvent, ForgeComposerEventTarget } from '../src/client/composer-keys.js'
+import {
+  inputHistoryClient,
+  wireInputHistoryClient,
+} from '../src/client/index.js'
+import type {
+  ForgeComposerDomKeyEvent,
+  ForgeComposerEventTarget,
+} from '../src/client/composer-keys.js'
 
 // globalThis.document 手工注入的还原缝：断言失败不向后续用例泄漏污染。
 afterEach(() => {
@@ -13,7 +19,10 @@ afterEach(() => {
 // --- fake 官方面 ---------------------------------------------------------------
 
 function editableTarget(): unknown {
-  return { closest: (s: string) => (s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined) }
+  return {
+    closest: (s: string) =>
+      s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined,
+  }
 }
 
 interface FakeDoc extends ForgeComposerEventTarget {
@@ -43,10 +52,23 @@ function fakeDoc(): FakeDoc {
 }
 
 /** 官方窗口源假件（binding.eventSource——快照 + 订阅；subscribe 可追踪退订） */
-function fakeEventSource(userTexts: { seq: number; text: string }[], disposes?: { count: number }[]) {
+function fakeEventSource(
+  userTexts: { seq: number; text: string }[],
+  disposes?: { count: number }[],
+) {
   return {
     getSnapshot: () => ({
-      entries: userTexts.map((m) => ({ type: 'event', event: { type: 'user/message', seq: m.seq, data: { source: { kind: 'user' }, content: [{ type: 'text', text: m.text }] } } })),
+      entries: userTexts.map((m) => ({
+        type: 'event',
+        event: {
+          type: 'user/message',
+          seq: m.seq,
+          data: {
+            source: { kind: 'user' },
+            content: [{ type: 'text', text: m.text }],
+          },
+        },
+      })),
     }),
     subscribe: (_cb: () => void) => {
       const tracked = { count: 0 }
@@ -98,14 +120,21 @@ function fakeWorld(byId: Record<string, unknown> = {}): World {
         setDraft: (text: string) => {
           drafts.set(actx.sessionId ?? '', text)
         },
-        state: { getSnapshot: () => ({ draft: drafts.get(actx.sessionId ?? '') ?? '' }) },
+        state: {
+          getSnapshot: () => ({
+            draft: drafts.get(actx.sessionId ?? '') ?? '',
+          }),
+        },
       }),
     },
   }
   const ctx = {
     sessions,
     conversation,
-    reflect: { get: (name: string) => (name === 'conversation' ? conversation : undefined) },
+    reflect: {
+      get: (name: string) =>
+        name === 'conversation' ? conversation : undefined,
+    },
     // 活跃会话绑定上下文（conversation.input.for 消费切片寻址键）
   }
   ;(globalThis as { document?: unknown }).document = doc
@@ -116,15 +145,26 @@ function setDoc(doc: unknown): void {
   ;(globalThis as { document?: unknown }).document = doc
 }
 
-function worldWithSession(world: World, id: string, texts: { seq: number; text: string }[], disposes?: { count: number }[]): void {
-  world.bindings.set(id, { sessionId: id, ctx: { sessionId: id }, eventSource: fakeEventSource(texts, disposes) })
+function worldWithSession(
+  world: World,
+  id: string,
+  texts: { seq: number; text: string }[],
+  disposes?: { count: number }[],
+): void {
+  world.bindings.set(id, {
+    sessionId: id,
+    ctx: { sessionId: id },
+    eventSource: fakeEventSource(texts, disposes),
+  })
   world.listSnapshot.byId[id] = { id, retainedBy: { mainView: 1 } }
 }
 
 /** 官方生命周期缝假件（cordis ctx.effect——记录 effect 产物，unload() 模拟 fiber 卸载） */
 function mountEffectRecorder(world: World): { unload(): void } {
   const disposers: (() => void)[] = []
-  ;(world.ctx as { effect?: (execute: () => () => void) => unknown }).effect = (execute) => {
+  ;(world.ctx as { effect?: (execute: () => () => void) => unknown }).effect = (
+    execute,
+  ) => {
     const disposer = execute()
     disposers.push(disposer)
     return disposer
@@ -191,10 +231,16 @@ describe('wireInputHistoryClient（组合接线面）', () => {
     const face = wireInputHistoryClient(world.ctx as never)
     expect(face.history?.attachedSession()).toBe('s1')
     // 消息发送 + UI 装载历史发生在换绑后的新世代 binding 上（同 session id，新对象）
-    world.bindings.set('s1', { sessionId: 's1', ctx: { sessionId: 's1' }, eventSource: fakeEventSource([{ seq: 1, text: '新世代消息' }], disposes) })
+    world.bindings.set('s1', {
+      sessionId: 's1',
+      ctx: { sessionId: 's1' },
+      eventSource: fakeEventSource([{ seq: 1, text: '新世代消息' }], disposes),
+    })
     for (const cb of world.listListeners) cb()
     world.doc.dispatch('ArrowUp', editableTarget())
-    expect(world.drafts.get('s1'), 'ArrowUp 翻出新世代 feed 的已发送消息').toBe('新世代消息')
+    expect(world.drafts.get('s1'), 'ArrowUp 翻出新世代 feed 的已发送消息').toBe(
+      '新世代消息',
+    )
     face.dispose()
   })
 
@@ -231,7 +277,10 @@ describe('wireInputHistoryClient（组合接线面）', () => {
     delete (world.ctx as { sessions?: unknown }).sessions
     const fiber = mountEffectRecorder(world)
     const injectListeners: ((scope: unknown) => void)[] = []
-    ;(world.ctx as { inject?: unknown }).inject = (_names: readonly string[], cb: (scope: unknown) => void) => {
+    ;(world.ctx as { inject?: unknown }).inject = (
+      _names: readonly string[],
+      cb: (scope: unknown) => void,
+    ) => {
       injectListeners.push(cb)
     }
     inputHistoryClient.apply(world.ctx as never)

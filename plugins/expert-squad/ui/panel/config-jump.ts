@@ -10,25 +10,25 @@
 // （判定键只有本包名——装进任何聚合 bundle 自动生效）。探针缺席/失败 = 兜底仍开
 // openBundle(本包名)（与旧行为一致，不比现状差）。
 
-import { remoteValueOf } from "./remote-envelope.js";
+import { remoteValueOf } from './remote-envelope.js'
 
 /** 本插件包名（插件详情页定位键——detail.section subject.pkg.name 门控同源）。 */
-export const EXPERT_SQUAD_PKG = "@dsh-forge/expert-squad";
+export const EXPERT_SQUAD_PKG = '@dsh-forge/expert-squad'
 
 /** cordis ctx 窄面（ui/index.ts LazyCtx 同型——reflect.get 缺席返 undefined）。 */
 export interface NavLazyCtx {
-  reflect?: { get(name: string): unknown };
+  reflect?: { get(name: string): unknown }
 }
 
 /** remote.pluginManager 官方面消费切片（listBundles 结构同型镜像——只取跳转判定面）。 */
 interface PluginManagerNs {
-  listBundles?: () => Promise<unknown>;
+  listBundles?: () => Promise<unknown>
 }
 
 /** listBundles 应答窄面（BundleInfo 结构同型镜像——name + rows[].moduleName）。 */
 interface BundleEntry {
-  readonly name?: unknown;
-  readonly rows?: unknown;
+  readonly name?: unknown
+  readonly rows?: unknown
 }
 
 /**
@@ -36,20 +36,24 @@ interface BundleEntry {
  * 缺席/形状漂移/异常 = undefined（调用方降级既有 DOM 导航先例，不炸）；在场 = 跳转
  * 闭包（async——先自锚探测承载 bundle 再 openBundle，见文件头注记）。
  */
-export function pluginConfigJumpOf(ctx: NavLazyCtx): () => (() => Promise<void>) | undefined {
+export function pluginConfigJumpOf(
+  ctx: NavLazyCtx,
+): () => (() => Promise<void>) | undefined {
   return () => {
     try {
-      const nav = ctx.reflect?.get("pluginNavigation") as { openBundle?: (pkg: string) => void } | undefined;
-      const openBundle = nav?.openBundle;
-      if (typeof openBundle !== "function") return undefined;
-      const open = (pkg: string): void => openBundle.call(nav, pkg);
+      const nav = ctx.reflect?.get('pluginNavigation') as
+        | { openBundle?: (pkg: string) => void }
+        | undefined
+      const openBundle = nav?.openBundle
+      if (typeof openBundle !== 'function') return undefined
+      const open = (pkg: string): void => openBundle.call(nav, pkg)
       return async () => {
-        open(await hostBundlePkgOf(ctx) ?? EXPERT_SQUAD_PKG);
-      };
+        open((await hostBundlePkgOf(ctx)) ?? EXPERT_SQUAD_PKG)
+      }
     } catch {
-      return undefined;
+      return undefined
     }
-  };
+  }
 }
 
 /**
@@ -59,31 +63,38 @@ export function pluginConfigJumpOf(ctx: NavLazyCtx): () => (() => Promise<void>)
  */
 async function hostBundlePkgOf(ctx: NavLazyCtx): Promise<string | undefined> {
   try {
-    const reflect = ctx.reflect;
-    if (reflect === undefined) return undefined;
+    const reflect = ctx.reflect
+    if (reflect === undefined) return undefined
     // 'remote' 嵌套双径（ui/index.ts agentPresetsOf 同径——direct 优先、remote 命名空间次之）
-    const direct = reflect.get("remote.pluginManager") as PluginManagerNs | undefined;
-    const ns = (direct ?? (reflect.get("remote") as { pluginManager?: PluginManagerNs } | undefined)?.pluginManager) as
+    const direct = reflect.get('remote.pluginManager') as
       | PluginManagerNs
-      | undefined;
-    if (ns === undefined || typeof ns.listBundles !== "function") return undefined;
+      | undefined
+    const ns = (direct ??
+      (reflect.get('remote') as { pluginManager?: PluginManagerNs } | undefined)
+        ?.pluginManager) as PluginManagerNs | undefined
+    if (ns === undefined || typeof ns.listBundles !== 'function')
+      return undefined
     // RemoteResult 信封解包（客户端本地纯函数副本 remote-envelope——语义同 lib-util
     // 单源正本：listBundles 应答 = {ok, value}；!ok/非信封 = undefined → 空清单兜底开本包）。
-    const raw = remoteValueOf(await ns.listBundles());
-    const bundles = Array.isArray(raw) ? (raw as readonly BundleEntry[]) : [];
+    const raw = remoteValueOf(await ns.listBundles())
+    const bundles = Array.isArray(raw) ? (raw as readonly BundleEntry[]) : []
     const carrier = bundles.find(
       (bundle) =>
         bundle.name === EXPERT_SQUAD_PKG ||
         (Array.isArray(bundle.rows) &&
-          bundle.rows.some((row) => asRecord(row)?.["moduleName"] === EXPERT_SQUAD_PKG)),
-    );
-    return typeof carrier?.name === "string" ? carrier.name : undefined;
+          bundle.rows.some(
+            (row) => asRecord(row)?.['moduleName'] === EXPERT_SQUAD_PKG,
+          )),
+    )
+    return typeof carrier?.name === 'string' ? carrier.name : undefined
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
 /** unknown → 对象窄化（缺席/非对象 = undefined）。 */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 }

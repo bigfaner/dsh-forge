@@ -14,7 +14,14 @@
 //（composer 同款官方 Menu）拾取后不随会话/派生锚漂移；拾取行离场（删除/归档）回落派生。
 // workbench 桥类型：壳侧 workbench-bridge.ts 不迁——本件仅消费切片（Pick 三方法），
 // 类型切片 = ../shared/workbench-bridge.js 下沉件（1.4），桥本体 = 壳 C 类域。
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { KnowledgeView } from './KnowledgeView.js'
 import type { KitSelectorHook } from '../shared/kit-types.js'
 import { MainSessionAnchor, useAnchoredProjects } from './anchored-projects.js'
@@ -24,7 +31,10 @@ import type { RpcClientFactory } from './rpc-channels.js'
 import './knowledge.css'
 
 /** 工作台桥消费切片（壳 createWorkbenchBridge 产物结构同型镜像的窄 Pick——抽屉目标缝） */
-type WorkbenchBridge = Pick<WorkbenchBridgeMirror, 'subscribe' | 'getSnapshot' | 'setDrawerEntry'>
+type WorkbenchBridge = Pick<
+  WorkbenchBridgeMirror,
+  'subscribe' | 'getSnapshot' | 'setDrawerEntry'
+>
 
 // 4.1 锚定复用迁移注记：readMainSessionId/MainSessionAnchor 本体已迁 anchored-projects.tsx
 //（ShellHost 概览上下文锚定同源消费）；此处再导出保持既有消费面（KnowledgePanel.test）
@@ -38,7 +48,10 @@ export interface ForgeKnowledgePanelProps {
   /** 会话账本观察钩子（主视图会话读取——多项目锚定输入；root 标准props 自动递达） */
   readonly useSessions?: KitSelectorHook
   /** 工作台桥（插件 inject face 注入——抽屉目标缝；缺席 = 抽屉态本地自持降级） */
-  readonly bridge?: Pick<WorkbenchBridge, 'subscribe' | 'getSnapshot' | 'setDrawerEntry'>
+  readonly bridge?: Pick<
+    WorkbenchBridge,
+    'subscribe' | 'getSnapshot' | 'setDrawerEntry'
+  >
   /** RPC client 构造器（fix-9 faces inject 注入——装配期分流选定面；缺席 = 页内缺省缝现读） */
   readonly makeClient?: RpcClientFactory
 }
@@ -49,39 +62,58 @@ export interface ForgeKnowledgePanelProps {
  * 面板激活即浏览面 active（挂载 = 激活——官方 keyed 面板非选中不挂载，keep-alive
  * 语义由官方面板机制承载）。
  */
-export function ForgeKnowledgePanel(props: ForgeKnowledgePanelProps): ReactNode {
+export function ForgeKnowledgePanel(
+  props: ForgeKnowledgePanelProps,
+): ReactNode {
   // 项目锚推导输入：workspace 归属快照 + 项目台账（useAnchoredProjects 共享 hook——与
   // ShellHost/召回视图/hero 弹层同锚口径，fix-36 收敛）
-  const { projects: projectsState, workspaces, anchor: workspacesAnchor } = useAnchoredProjects(
-    props.useWorkspaces,
-  )
+  const {
+    projects: projectsState,
+    workspaces,
+    anchor: workspacesAnchor,
+  } = useAnchoredProjects(props.useWorkspaces)
   const projects = projectsState.phase === 'ready' ? projectsState.projects : []
   // 主视图会话（fix-bug 多项目锚定）：锚子件效应上抛——首帧 null（SSR/非壳载体降级同径）
   const [mainSessionId, setMainSessionId] = useState<string | null>(null)
-  const derivedProjectId = projectAnchorOf({ sessionId: mainSessionId, workspaces, projects })
+  const derivedProjectId = projectAnchorOf({
+    sessionId: mainSessionId,
+    workspaces,
+    projects,
+  })
   // 范围切换行集（archived 排除——hero 弹层同口径）+ 显式拾取（粘性优先，fix-bug 切换控件）
   const scopeProjects = projects
     .filter((project) => !project.archived)
     .map((project) => ({ id: project.id, name: project.name }))
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null)
-  const projectId = pickedProjectAnchor(pickedProjectId, scopeProjects) ?? derivedProjectId
+  const projectId =
+    pickedProjectAnchor(pickedProjectId, scopeProjects) ?? derivedProjectId
   // 无锚空态分流输入：多项目（≥2）= 说实话文案；缺省/零/一 = 引导空态原文案
-  const unanchoredProjectCount = projectId === null && projectsState.phase === 'ready' ? projects.length : undefined
+  const unanchoredProjectCount =
+    projectId === null && projectsState.phase === 'ready'
+      ? projects.length
+      : undefined
 
   // 抽屉目标（桥订阅——召回视图跳转驱动；桥缺席 = 本地自持面）
   const bridge = props.bridge
   const [localDrawer, setLocalDrawer] = useState<number | null>(null)
   const subscribeDrawer = useCallback(
-    (onChange: () => void) => (bridge === undefined ? () => {} : bridge.subscribe(onChange)),
+    (onChange: () => void) =>
+      bridge === undefined ? () => {} : bridge.subscribe(onChange),
     [bridge],
   )
   // bug 852c6ea7：降级路径快照必须引用稳定——getSnapshot 数据未变时返回同一对象
   // （原字面量每调用新建 → React 每帧判变 → 无限重渲 #185）。useMemo 按 localDrawer
   // 值键控，值不变即同一引用；桥在场走镜像面（引用稳定，本修复不触及）。
-  const fallbackDrawerSnapshot = useMemo(() => ({ drawerEntryId: localDrawer }), [localDrawer])
+  const fallbackDrawerSnapshot = useMemo(
+    () => ({ drawerEntryId: localDrawer }),
+    [localDrawer],
+  )
   const readDrawer = useCallback(
     // 桥快照窄读（镜像面 getSnapshot 为 Record<string,unknown>——抽屉目标字段窄取同壳侧口径）
-    () => (bridge === undefined ? fallbackDrawerSnapshot : bridge.getSnapshot() as { drawerEntryId: number | null }),
+    () =>
+      bridge === undefined
+        ? fallbackDrawerSnapshot
+        : (bridge.getSnapshot() as { drawerEntryId: number | null }),
     [bridge, fallbackDrawerSnapshot],
   )
   const drawerEntryId = useSyncExternalStore(
@@ -115,7 +147,10 @@ export function ForgeKnowledgePanel(props: ForgeKnowledgePanelProps): ReactNode 
       />
       {workspacesAnchor}
       {props.useSessions === undefined ? null : (
-        <MainSessionAnchor hook={props.useSessions} onChange={setMainSessionId} />
+        <MainSessionAnchor
+          hook={props.useSessions}
+          onChange={setMainSessionId}
+        />
       )}
     </div>
   )

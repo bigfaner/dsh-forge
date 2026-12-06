@@ -31,7 +31,8 @@ function tmpRoot(): string {
   return root
 }
 afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const r of roots.splice(0))
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 /** 注册 tool 收集面（注册缝 union 形状——name/object 根 schema/描述/输出渲染/执行体） */
@@ -60,7 +61,10 @@ function fakeCtx(): {
     systemPrompt: { section: (s) => (sections.push(s), () => {}) },
     reflect: {
       get: () => undefined,
-      provide: (name: string, service: unknown) => (provides.set(name, service), () => {}),
+      provide: (name: string, service: unknown) => (
+        provides.set(name, service),
+        () => {}
+      ),
     },
     emit: (event: 'diag/log', payload: DiagEventPayload) => {
       if (event === DIAG_EVENT) diag.push(payload)
@@ -72,7 +76,12 @@ function fakeCtx(): {
 function registryRowCount(dbFile: string): number {
   const db = openKnowledgeDatabase(dbFile)
   // stage② v4：projects → knowledge_registry（ALTER RENAME——行集不变）
-  const row = db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_registry`).get()
+  const row = db
+    .prepare<
+      unknown[],
+      { n: number }
+    >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
+    .get()
   db.close()
   return row?.n ?? 0
 }
@@ -89,7 +98,15 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     expect(typeof dispose).toBe('function')
 
     // 面②：knowledge tool schema 在场（结构可判定——name/object 根 schema/描述/输出渲染）
-    expect(tools.map((t) => t.name).sort()).toEqual(['knowledge_browse', 'knowledge_read', 'knowledge_read_abstract', 'knowledge_reinstate', 'knowledge_search', 'knowledge_supersede', 'knowledge_write'])
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'knowledge_browse',
+      'knowledge_read',
+      'knowledge_read_abstract',
+      'knowledge_reinstate',
+      'knowledge_search',
+      'knowledge_supersede',
+      'knowledge_write',
+    ])
     for (const tool of tools) {
       expect(tool.parameters.type).toBe('object') // JSON Schema object 根（注册面消费形状）
       expect(tool.description.length).toBeGreaterThan(0)
@@ -100,7 +117,10 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     // forge:knowledge-domains(911) 均装配期全局注册，text 每步按装配上下文现取会话 cwd
     // 求值——会话 scope 零闭包，插件卸载后旧会话不再持有已关库的求值函数。装配面锚
     // = 全局段恰两段一份）
-    expect(sections.map((s) => s.name)).toEqual(['forge:knowledge', 'forge:knowledge-domains'])
+    expect(sections.map((s) => s.name)).toEqual([
+      'forge:knowledge',
+      'forge:knowledge-domains',
+    ])
     // 'knowledge' 服务 provide（host 五通道句柄来源——在场判定键）
     expect(provides.has(KNOWLEDGE_SERVICE_KEY)).toBe(true)
     // knowledge.root 目录键声明（dirKeys.knowledge 反向拉取缝）
@@ -116,19 +136,34 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     const { ctx, provides, diag } = fakeCtx()
     const dispose = knowledgePlugin(ctx, { dbFile })
     const service = provides.get(KNOWLEDGE_SERVICE_KEY) as KnowledgeService & {
-      registerProject: (input: { wsPath: string; knowledgeDir?: string; projectId?: string }) => Promise<void>
+      registerProject: (input: {
+        wsPath: string
+        knowledgeDir?: string
+        projectId?: string
+      }) => Promise<void>
     }
 
     const ws = join(root, 'ws-reg')
-    await expect(service.registerProject({ wsPath: ws, projectId: 'p-reg' })).resolves.toBeUndefined()
+    await expect(
+      service.registerProject({ wsPath: ws, projectId: 'p-reg' }),
+    ).resolves.toBeUndefined()
     // 注册行落表（forge-dirs-unification 3.4：全局行只在 dshHomePath 服务在场时注册——
     // 裸测试环境服务缺席降级零全局注册，本项目行一份）
     expect(registryRowCount(dbFile)).toBe(1)
     // 降级留痕：dshHomePath 缺席 warn（SC-10 观测面）
-    expect(diag.some((d) => d.level === 'warn' && d.message.includes('dshHomePath 缺席'))).toBe(true)
+    expect(
+      diag.some(
+        (d) => d.level === 'warn' && d.message.includes('dshHomePath 缺席'),
+      ),
+    ).toBe(true)
     // info 级 knowledge-register 事件（SC-10 埋点，携 projectId）
     // stage④ 1.4：装配期全局库自启注册也发 knowledge-register——本项目事件按 projectId 定位
-    const info = diag.find((d) => d.level === 'info' && d.event === 'knowledge-register' && d.projectId === 'p-reg')
+    const info = diag.find(
+      (d) =>
+        d.level === 'info' &&
+        d.event === 'knowledge-register' &&
+        d.projectId === 'p-reg',
+    )
     expect(info).toBeDefined()
     expect(info!.cwd).toBe(ws)
     expect(info!.projectId).toBe('p-reg')
@@ -141,7 +176,11 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     const { ctx, provides, diag } = fakeCtx()
     const dispose = knowledgePlugin(ctx, { dbFile })
     const service = provides.get(KNOWLEDGE_SERVICE_KEY) as KnowledgeService & {
-      registerProject: (input: { wsPath: string; knowledgeDir?: string; projectId?: string }) => Promise<void>
+      registerProject: (input: {
+        wsPath: string
+        knowledgeDir?: string
+        projectId?: string
+      }) => Promise<void>
     }
 
     // 父级为普通文件 → mkdir 失败：抛、零注册行、error 级事件留痕（fail-loud 不静默）
@@ -149,10 +188,15 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     writeFileSync(parentFile, '占位', 'utf8')
     const ws = join(root, 'ws-fail')
     await expect(
-      service.registerProject({ wsPath: ws, knowledgeDir: join(parentFile, 'sub', '.knowledge') }),
+      service.registerProject({
+        wsPath: ws,
+        knowledgeDir: join(parentFile, 'sub', '.knowledge'),
+      }),
     ).rejects.toThrow()
     expect(registryRowCount(dbFile)).toBe(0) // 装配期全局注册零落行（dshHomePath 服务缺席降级），项目行零落——失败径
-    expect(diag.some((d) => d.level === 'error' && d.event === 'knowledge-register')).toBe(true)
+    expect(
+      diag.some((d) => d.level === 'error' && d.event === 'knowledge-register'),
+    ).toBe(true)
     dispose()
   })
 })
@@ -168,8 +212,13 @@ describe('CT-isolated-profile-2（J3-2：重复装配幂等）', () => {
     // 二次装配（同 profile 重复启动等价面）：装配产物等价、无重复堆积
     const second = fakeCtx()
     const d2 = knowledgePlugin(second.ctx, { dbFile })
-    expect(second.tools.map((t) => t.name).sort()).toEqual(first.tools.map((t) => t.name).sort())
-    expect(second.sections.map((s) => s.name)).toEqual(['forge:knowledge', 'forge:knowledge-domains']) // 装配期全局段恰两段一份（幂等零堆积锚）
+    expect(second.tools.map((t) => t.name).sort()).toEqual(
+      first.tools.map((t) => t.name).sort(),
+    )
+    expect(second.sections.map((s) => s.name)).toEqual([
+      'forge:knowledge',
+      'forge:knowledge-domains',
+    ]) // 装配期全局段恰两段一份（幂等零堆积锚）
     d2()
 
     // 注册表行数不变（零重复注册行——幂等；全局行零注册——dshHomePath 服务缺席降级）
@@ -197,7 +246,7 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
         '  - token',
         'status: unconfirmed',
         'id: ui-token-anchor',
-        'version_ts: \'2026-11-05T00:00:00.000Z\'',
+        "version_ts: '2026-11-05T00:00:00.000Z'",
         '---',
         '',
       ].join('\n'),
@@ -208,13 +257,21 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
       dbFile,
       projects: [{ wsPath: ws, projectId: 'p-iso-chain' }],
     })
-    expect(sections.map((s) => s.name)).toEqual(['forge:knowledge', 'forge:knowledge-domains'])
+    expect(sections.map((s) => s.name)).toEqual([
+      'forge:knowledge',
+      'forge:knowledge-domains',
+    ])
 
     // 注册径（F1：触发入库 rebuild——求值动态段供数就位）
     const service = provides.get(KNOWLEDGE_SERVICE_KEY) as KnowledgeService & {
-      registerProject: (input: { wsPath: string; projectId?: string }) => Promise<void>
+      registerProject: (input: {
+        wsPath: string
+        projectId?: string
+      }) => Promise<void>
     }
-    await expect(service.registerProject({ wsPath: ws, projectId: 'p-iso-chain' })).resolves.toBeUndefined()
+    await expect(
+      service.registerProject({ wsPath: ws, projectId: 'p-iso-chain' }),
+    ).resolves.toBeUndefined()
 
     // 两段全局落位锚 + 动态段按装配上下文现取会话 cwd 求值
     expect(sections[0]?.order).toBe(910)
@@ -222,7 +279,9 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
     expect(sections[1]?.order).toBe(911)
     const domainsText = sections[1]!.text as (context: unknown) => string
     // 首 turn 动态段非空（F1：注册径 rebuild 已入库，零 listEntries 调用）
-    expect(domainsText({ agent: { session: { id: 's-iso', header: { cwd: ws } } } })).toContain('frontend(1 篇) — <无简介>')
+    expect(
+      domainsText({ agent: { session: { id: 's-iso', header: { cwd: ws } } } }),
+    ).toContain('frontend(1 篇) — <无简介>')
     dispose()
   })
 
@@ -234,8 +293,16 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
       dbFile: join(root, 'knowledge', 'knowledge.db'),
       projects: [{ wsPath: ws, projectId: 'p-iso-unbound' }],
     })
-    const domainsText = sections.find((s) => s.name === 'forge:knowledge-domains')!.text as (context: unknown) => string
-    expect(domainsText({ agent: { session: { id: 's-x', header: { cwd: join(root, 'elsewhere') } } } })).toBe('')
+    const domainsText = sections.find(
+      (s) => s.name === 'forge:knowledge-domains',
+    )!.text as (context: unknown) => string
+    expect(
+      domainsText({
+        agent: {
+          session: { id: 's-x', header: { cwd: join(root, 'elsewhere') } },
+        },
+      }),
+    ).toBe('')
     dispose()
   })
 })
@@ -251,7 +318,14 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
     // 未绑定会话 → 可判定缺席语义（unboundSessionError 同语义：不挂、非静默）
     const search = tools.find((t) => t.name === 'knowledge_search')!
     await expect(
-      search.execute({}, { agent: { session: { id: 's1', header: { cwd: join(root, 'ws-unbound') } } } }),
+      search.execute(
+        {},
+        {
+          agent: {
+            session: { id: 's1', header: { cwd: join(root, 'ws-unbound') } },
+          },
+        },
+      ),
     ).rejects.toThrow(/not bound to a registered project|no session workspace/)
     dispose()
 

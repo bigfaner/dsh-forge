@@ -63,7 +63,9 @@ export function formActions(deps: FormActionsDeps): FormActions {
     },
     relinkExternal: (workspaceDir) => {
       deps.setForm((prev) =>
-        prev.values.workspaceDir === workspaceDir ? prev : relinkWorkspace(prev, workspaceDir),
+        prev.values.workspaceDir === workspaceDir
+          ? prev
+          : relinkWorkspace(prev, workspaceDir),
       )
     },
   }
@@ -90,7 +92,9 @@ export interface NativeBrowseDeps {
  * bug db7af09a：startDir 形参 → pick 透传（系统对话框 defaultPath = 值父目录口径，
  * 与 BrowsePanel 回退面 browseStartDirOf 同源——装配壳调用点计算）。
  */
-export function nativeBrowseAction(deps: NativeBrowseDeps): (target: BrowseTarget, startDir?: string) => void {
+export function nativeBrowseAction(
+  deps: NativeBrowseDeps,
+): (target: BrowseTarget, startDir?: string) => void {
   let inFlight = false // 同步守卫（setState 异步批处理不可靠——双击竞态在 ref 语义前拦截）
   return (target, startDir) => {
     if (inFlight) return

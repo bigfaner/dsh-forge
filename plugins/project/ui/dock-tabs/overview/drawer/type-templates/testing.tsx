@@ -5,7 +5,11 @@ import { varsList, varsText } from '../detail-model.js'
 import { CodeSpan, KvRow, PlainList, SubTitle } from './parts.js'
 
 /** test 族模板（vars: command / metrics / baseline） */
-export function TestTemplate({ vars }: { readonly vars: Readonly<Record<string, string>> }): ReactNode {
+export function TestTemplate({
+  vars,
+}: {
+  readonly vars: Readonly<Record<string, string>>
+}): ReactNode {
   const command = varsText(vars, 'command')
   const metrics = varsList(vars, 'metrics')
   const baseline = varsText(vars, 'baseline')

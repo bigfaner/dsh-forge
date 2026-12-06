@@ -37,7 +37,9 @@ function depsWith(env: Record<string, string | undefined>, home?: string) {
 describe('resolveSourceHome（TEST_HOST_SOURCE_HOME > DSH_HOME > ~/.dsh 逐级验 profiles/web）', () => {
   it('TEST_HOST_SOURCE_HOME 置位且有 web profile → 返回该级（最高优先）', () => {
     const home = makeHome('tsh', { withWebProfile: true })
-    expect(resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: home }))).toBe(home)
+    expect(resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: home }))).toBe(
+      home,
+    )
   })
 
   it('TEST_HOST_SOURCE_HOME 缺席、DSH_HOME 有 web profile → 返回 DSH_HOME', () => {
@@ -49,29 +51,44 @@ describe('resolveSourceHome（TEST_HOST_SOURCE_HOME > DSH_HOME > ~/.dsh 逐级�
     const parent = mkdtempSync(join(tmpdir(), 'test-host-src-userhome-'))
     tempRoots.push(parent)
     mkdirSync(join(parent, '.dsh', 'profiles', 'web'), { recursive: true })
-    writeFileSync(join(parent, '.dsh', 'profiles', 'web', 'marker.txt'), 'web-profile')
+    writeFileSync(
+      join(parent, '.dsh', 'profiles', 'web', 'marker.txt'),
+      'web-profile',
+    )
     expect(resolveSourceHome(depsWith({}, parent))).toBe(join(parent, '.dsh'))
   })
 
   it('高级有 web profile → 优先于低级可用级（序不变）', () => {
     const tsh = makeHome('tsh', { withWebProfile: true })
     const dshHome = makeHome('dshhome', { withWebProfile: true })
-    expect(resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: tsh, DSH_HOME: dshHome }, dshHome))).toBe(tsh)
+    expect(
+      resolveSourceHome(
+        depsWith({ TEST_HOST_SOURCE_HOME: tsh, DSH_HOME: dshHome }, dshHome),
+      ),
+    ).toBe(tsh)
   })
 
   it('显式置位级无 web profile → 跳级到下一可用级（逐级验在场，不提前失败）', () => {
     const bare = makeHome('bare', { withWebProfile: false })
     const dshHome = makeHome('dshhome', { withWebProfile: true })
-    expect(resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: bare, DSH_HOME: dshHome }))).toBe(dshHome)
+    expect(
+      resolveSourceHome(
+        depsWith({ TEST_HOST_SOURCE_HOME: bare, DSH_HOME: dshHome }),
+      ),
+    ).toBe(dshHome)
   })
 
   it('三级皆未置位/缺席 → 抛错且逐级说明原因', () => {
-    expect(() => resolveSourceHome(depsWith({}))).toThrow(/TEST_HOST_SOURCE_HOME[\s\S]*DSH_HOME[\s\S]*\.dsh/)
+    expect(() => resolveSourceHome(depsWith({}))).toThrow(
+      /TEST_HOST_SOURCE_HOME[\s\S]*DSH_HOME[\s\S]*\.dsh/,
+    )
   })
 
   it('置位但 web profile 全缺 → 抛错且说明 profiles/web 缺席', () => {
     const bare = makeHome('bare', { withWebProfile: false })
     const userHome = makeHome('userhome', { withWebProfile: false })
-    expect(() => resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: bare }, userHome))).toThrow(/profiles\/web 缺席/)
+    expect(() =>
+      resolveSourceHome(depsWith({ TEST_HOST_SOURCE_HOME: bare }, userHome)),
+    ).toThrow(/profiles\/web 缺席/)
   })
 })

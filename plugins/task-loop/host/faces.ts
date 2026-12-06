@@ -35,7 +35,9 @@ export interface ToolParametersSchema {
 export interface ToolParameterProperty {
   readonly type: 'string' | 'integer' | 'number' | 'boolean' | 'array'
   /** 数组参数的元素类型（type: 'array' 时）；标量参数无此字段 */
-  readonly items?: { readonly type: 'string' | 'integer' | 'number' | 'boolean' }
+  readonly items?: {
+    readonly type: 'string' | 'integer' | 'number' | 'boolean'
+  }
   readonly description: string
 }
 
@@ -84,7 +86,10 @@ export interface ToolAgentFace {
    * queued/steering 输入——官方 CancelOptions 同名语义）。官方对空闲 agent 为 no-op；
    * 缺席 = 零打断（fail-soft）。
    */
-  cancel?(cause: { readonly kind: 'user' }, options?: { readonly keepInbox?: boolean }): void
+  cancel?(
+    cause: { readonly kind: 'user' },
+    options?: { readonly keepInbox?: boolean },
+  ): void
 }
 
 /** tool 执行上下文（官方 ToolRunContext 子面——会话身份 + 取消信号（3.4 dispatchTask
@@ -131,7 +136,10 @@ export interface SystemPromptSectionFace {
    * 段文本以 {{name}} 严格引用；缺席（结构漂移/测试窄面）= 变量零注册，引用它的段
    * 会在渲染期抛 unknown variable——装配缺口 fail-loud 不静默）。
    */
-  variable?(name: string, provider: (context: ForgeAssembleContext) => string | undefined): () => void
+  variable?(
+    name: string,
+    provider: (context: ForgeAssembleContext) => string | undefined,
+  ): () => void
 }
 
 /**
@@ -216,7 +224,9 @@ export interface DispatchJobsRegistryFace {
     readonly label: string
     readonly owner?: string
     /** 上游 JobHandle 全量面（适配收窄前可见——含默认通道 append/updateProgress） */
-    run(job: { append(text: string, options?: { readonly channel?: string }): void }): DispatchJobHooks
+    run(job: {
+      append(text: string, options?: { readonly channel?: string }): void
+    }): DispatchJobHooks
   }): string
 }
 
@@ -266,7 +276,9 @@ export interface ForgeCommandDefinition {
   /** 可选自由输入提示（hint 展示于 composer——`[<slug>]`） */
   readonly input?: { readonly hint: string }
   /** 对接收 agent 执行、零模型回合（UI command plane 语义） */
-  handler(invocation: ForgeCommandInvocation): ForgeCommandResult | Promise<ForgeCommandResult>
+  handler(
+    invocation: ForgeCommandInvocation,
+  ): ForgeCommandResult | Promise<ForgeCommandResult>
 }
 
 /** dsh agents 注册表收窄面（官方 AgentRegistry.get——活根解析：叙述通道 + 裁决问询 agent 随载） */
@@ -287,8 +299,15 @@ function clampSummary(text: string): string {
  * followup 径（1.18 AD-4 循环哨兵）source.kind='forge-loop'——机器发出的 user-role 消息带类型化
  * source，消费端按 kind 分派为循环叙述卡而非人工输入蓝气泡；loop 上下文挂结构化字段
  * {loopKind,runId,task,state}（runId 铸发唯一）。notice 径保持 forge-dispatch 生产者归因不变。 */
-function forgeUserMessage(text: string, form: 'notice' | 'followup', headline?: string, loop?: ForgeLoopNarrationMeta): unknown {
-  const summary = clampSummary(headline !== undefined && headline !== '' ? headline : text)
+function forgeUserMessage(
+  text: string,
+  form: 'notice' | 'followup',
+  headline?: string,
+  loop?: ForgeLoopNarrationMeta,
+): unknown {
+  const summary = clampSummary(
+    headline !== undefined && headline !== '' ? headline : text,
+  )
   return {
     id: crypto.randomUUID(),
     role: 'user',
@@ -307,7 +326,10 @@ function forgeUserMessage(text: string, form: 'notice' | 'followup', headline?: 
  * kind 'forge-loop'：机器发出的指令单行非人工输入，消费端按循环叙述面分派；经
  * agent.followup 收件开新回合——会话非 blank 化）。
  */
-export function forgeCommandLineMessage(text: string, loop?: ForgeLoopNarrationMeta): unknown {
+export function forgeCommandLineMessage(
+  text: string,
+  loop?: ForgeLoopNarrationMeta,
+): unknown {
   return {
     id: crypto.randomUUID(),
     role: 'user',
@@ -321,7 +343,10 @@ export function forgeCommandLineMessage(text: string, loop?: ForgeLoopNarrationM
  * kind 改为与唤醒消息同形——source {kind:'forge-loop', task, state, summary≤120}；
  * loop 元数据缺席 = 空串/'followup' 兜底，钳制由 forgeLoopSource 铸发单点兜底）。
  */
-function forgeSettleMessage(text: string, loop?: ForgeLoopNarrationMeta): unknown {
+function forgeSettleMessage(
+  text: string,
+  loop?: ForgeLoopNarrationMeta,
+): unknown {
   return {
     id: crypto.randomUUID(),
     role: 'user',
@@ -331,7 +356,12 @@ function forgeSettleMessage(text: string, loop?: ForgeLoopNarrationMeta): unknow
 }
 
 /** 结算必达告警（会话失活/投递面缺席时落盘——不投死信，降级为任意会话凭 slug 认领处置） */
-function warnSettleUndelivered(diag: ForgeDiagEmitFace | undefined, sessionId: string, text: string, reason: string): void {
+function warnSettleUndelivered(
+  diag: ForgeDiagEmitFace | undefined,
+  sessionId: string,
+  text: string,
+  reason: string,
+): void {
   emitForgeDiag(diag, {
     level: 'warn',
     event: 'forge-narration',
@@ -354,7 +384,9 @@ const INBOX_TARGET_NEXT_STEP = 'next-step' as const
  * host sessionController.resolveAgent 活根解析闭包（装配期经 index.ts enterAgent 惰性
  * reflect.get 注入）。可选：缺席 = 单参形态向后兼容（registry 把手直用）。
  */
-export type NarrationActivationFace = (ownerSessionId: string) => Promise<unknown>
+export type NarrationActivationFace = (
+  ownerSessionId: string,
+) => Promise<unknown>
 
 /**
  * 适配层：agents 注册表 → 叙述 send 单出口通道（loop-event-delivery §接口收窄——旧
@@ -369,15 +401,25 @@ export type NarrationActivationFace = (ownerSessionId: string) => Promise<unknow
  * send 面缺席 = 静默跳过（settle 形态加必达告警——降级为任意会话凭 slug 认领处置）；
  * narrator fail-soft 包装之外的第二道防线。
  */
-export function adaptAgentNarrationChannel(agents: AgentLookupFace, activate?: NarrationActivationFace, diag?: ForgeDiagEmitFace): NarrationChannel {
+export function adaptAgentNarrationChannel(
+  agents: AgentLookupFace,
+  activate?: NarrationActivationFace,
+  diag?: ForgeDiagEmitFace,
+): NarrationChannel {
   return {
-    async send(sessionId: string, text: string, options: NarrationSendOptions = {}): Promise<void> {
+    async send(
+      sessionId: string,
+      text: string,
+      options: NarrationSendOptions = {},
+    ): Promise<void> {
       const form = options.form ?? 'notice'
       let target: SendAgentFace | undefined
       let activationFailed = false
       if (activate !== undefined) {
         try {
-          const activated = (await activate(sessionId)) as SendAgentFace | undefined
+          const activated = (await activate(sessionId)) as
+            | SendAgentFace
+            | undefined
           if (typeof activated?.send === 'function') target = activated
           else activationFailed = true
         } catch (cause) {
@@ -404,7 +446,13 @@ export function adaptAgentNarrationChannel(agents: AgentLookupFace, activate?: N
         }
       }
       if (typeof target?.send !== 'function') {
-        if (form === 'settle') warnSettleUndelivered(diag, sessionId, text, '已失活/无活根或 send 面缺席')
+        if (form === 'settle')
+          warnSettleUndelivered(
+            diag,
+            sessionId,
+            text,
+            '已失活/无活根或 send 面缺席',
+          )
         return
       }
       const message =
@@ -446,7 +494,10 @@ export type ForgeDiagEmitFace = (payload: ForgeDiagBase) => void
  * 兜底（error→console.error、其余→console.warn——core emitDiagOrFallback 同径，
  * 诊断不静默）。fire-and-forget：兜底自身永不抛（诊断面零反压业务）。
  */
-export function emitForgeDiag(diag: ForgeDiagEmitFace | undefined, payload: ForgeDiagBase): void {
+export function emitForgeDiag(
+  diag: ForgeDiagEmitFace | undefined,
+  payload: ForgeDiagBase,
+): void {
   if (diag !== undefined) {
     try {
       diag(payload)
@@ -464,7 +515,9 @@ export function emitForgeDiag(diag: ForgeDiagEmitFace | undefined, payload: Forg
  * 建装配期诊断发射缝（ctx.emit 可选面收窄；缺席 = undefined——消费侧 emitForgeDiag
  * 兜底径承担，诊断不静默）。
  */
-export function createDiagEmitter(emit?: (event: string, payload: Record<string, unknown>) => void): ForgeDiagEmitFace | undefined {
+export function createDiagEmitter(
+  emit?: (event: string, payload: Record<string, unknown>) => void,
+): ForgeDiagEmitFace | undefined {
   if (emit === undefined) return undefined
   return (payload) => {
     emit(DIAG_EVENT, { ...payload, process: 'child' })
@@ -476,8 +529,12 @@ export function createDiagEmitter(emit?: (event: string, payload: Record<string,
 /** 项目域服务收窄面（反向解析缝消费两法：getProject 反查 ws_path + deriveTaskStoreDir 单源派生；
  *  project 目录事实能力归 project 插件（提案 §一裁决）——结构化子面消费，零类型级依赖） */
 export interface ForgeProjectDirServiceFace {
-  getProject(projectId: string): Promise<{ readonly wsPath: string; readonly forgeDir?: string } | null>
-  deriveTaskStoreDir(input: { readonly workspaceDir: string }): Promise<{ readonly dir: string }>
+  getProject(
+    projectId: string,
+  ): Promise<{ readonly wsPath: string; readonly forgeDir?: string } | null>
+  deriveTaskStoreDir(input: {
+    readonly workspaceDir: string
+  }): Promise<{ readonly dir: string }>
 }
 
 /** 项目域服务收窄面（incident-log 反向解析缝消费——与 ForgeProjectDirServiceFace 同面单源） */
@@ -504,7 +561,10 @@ export interface ProjectContainerDirs {
 // ─────────────────── 项目工作区根记忆缝（bug 8b041612——T3 卷宗探测 dir 语义修正） ───────────────────
 
 /** 项目域服务收窄面（工作区根缝消费单法：getProject 反查 ws_path——单法面收窄） */
-export type ProjectWsRootServiceFace = Pick<ForgeProjectDirServiceFace, 'getProject'>
+export type ProjectWsRootServiceFace = Pick<
+  ForgeProjectDirServiceFace,
+  'getProject'
+>
 
 /**
  * projectId → 项目工作区根（ws_path canonical）记忆（bug 8b041612 修正缝：
@@ -543,10 +603,20 @@ export interface ExpertsServiceFace {
    *  返回面由 lib/api ExpertProfile 派生（expert-profile-contract-to-lib——档案形状单源，
    *  与改前手写字段清单逐字段一致：name/personaMd 必填，title/tools/model/provider/reasoning
    *  可选；不带 expertKey 注解）。 */
-  get(key: string): Pick<ExpertProfile, 'name' | 'personaMd'> & Partial<Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>>
+  get(
+    key: string,
+  ): Pick<ExpertProfile, 'name' | 'personaMd'> &
+    Partial<
+      Pick<
+        ExpertProfile,
+        'title' | 'tools' | 'model' | 'provider' | 'reasoning'
+      >
+    >
   /** 可用专家键枚举（默认只含启用项——includeDisabled 显式开启才含禁用；缺席 = 实现面
    *  未供枚举，消费方回落 fail 提示经 list_experts 自查）。 */
-  list?(opts?: { includeDisabled?: boolean }): readonly { readonly name: string }[]
+  list?(opts?: {
+    includeDisabled?: boolean
+  }): readonly { readonly name: string }[]
   /** 追加 plugin 内置层 root（只登记不重扫——生效须显式 refresh 一次；pluginName = 实例
    *  ID 前缀，FORGE_PACKAGE_NAME 单源）。 */
   registerRoot(ctx: unknown, dir: string, pluginName?: string): void
@@ -557,10 +627,10 @@ export interface ExpertsServiceFace {
 /** claim 链消费的专家档案投影（ExpertEntry 收窄——persona 组装所需最小字段集；
  *  由 lib/api ExpertProfile 契约派生（expert-profile-contract-to-lib——档案形状单源），
  *  不再手写档案字段。 */
-export type ForgeExpertProfile =
-  & Pick<ExpertProfile, 'name' | 'personaMd'>
-  & Partial<Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>>
-  & {
+export type ForgeExpertProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
+  Partial<
+    Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>
+  > & {
     /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（任务 expert 列取用）；
      *  仅 claim 结果带回消费，persona/spawn 组装面不读。 */
     readonly expertKey?: string
@@ -585,7 +655,9 @@ export interface WorkerDispatchProfile {
  *  派发走通用 worker 档）；键在场而档案缺失/禁用 = experts.get 错误原样外抛
  *  （claim 期 fail-loud——键拼错同样阻断派发且消息含键名，任务留 pending）。
  *  命中档案时生效键以 expertKey 注解随档案带回（bug 17734753——claim 两径合一取回）。 */
-export type ExpertProfileResolver = (expertKey?: string) => Promise<ForgeExpertProfile | undefined>
+export type ExpertProfileResolver = (
+  expertKey?: string,
+) => Promise<ForgeExpertProfile | undefined>
 
 /** 建档案取用面（装配单例——core claim 链经依赖注入消费；experts 缺席 = undefined 不注入） */
 export function createExpertProfileResolver(deps: {
@@ -597,7 +669,9 @@ export function createExpertProfileResolver(deps: {
   /** 诊断发射缝（保留注入位——现无降级径消费；缺席 = 零 emit） */
   readonly diag?: ForgeDiagEmitFace
 }): ExpertProfileResolver {
-  return async (expertKey?: string): Promise<ForgeExpertProfile | undefined> => {
+  return async (
+    expertKey?: string,
+  ): Promise<ForgeExpertProfile | undefined> => {
     await deps.ready
     // 专家键只取调用方传入的任务 expert 列（task-loop-expert-carried-tasks Goal #2——类型
     // 映射与 settings 类型键路由退役；缺席 = undefined，persona 仅程序段、派发走通用档）。
@@ -609,7 +683,10 @@ export function createExpertProfileResolver(deps: {
     } catch (cause) {
       // fail-loud 原样外抛 + 附人格键提示一行（帮助用户把旧类型名误写为映射值的场景自查）
       const message = cause instanceof Error ? cause.message : String(cause)
-      throw new Error(`${message}\n提示：映射值应为人格键（如 tech-writer）；可用专家经 list_experts 工具列出后自查`, { cause })
+      throw new Error(
+        `${message}\n提示：映射值应为人格键（如 tech-writer）；可用专家经 list_experts 工具列出后自查`,
+        { cause },
+      )
     }
     return {
       name: entry.name,
@@ -631,17 +708,20 @@ export function createExpertProfileResolver(deps: {
 export type WorkerAgentOptions = {
   readonly provider: string
   readonly model: string
-  readonly reasoningEffort?: "low" | "medium" | "high"
+  readonly reasoningEffort?: 'low' | 'medium' | 'high'
 }
 
 /** 派发路由档位（模块④）：expert = experts 在场且档案命中；generic = 缺席/未命中兜底档。
  *  同结算门异路由：settle 核不感知本档位（结构性不变量）。 */
 export interface WorkerRouteProfile {
-  readonly kind: "expert" | "generic"
+  readonly kind: 'expert' | 'generic'
   /** generic = 父会话 agentOptions 原样继承（provider/model 同源） */
   readonly agentOptions?: WorkerAgentOptions
   /** 工具宽度骨架（allow/deny 矩阵求值在 dispatch-core/assemble deriveWorkerToolFilter） */
-  readonly toolFilter?: { readonly allow?: readonly string[]; readonly deny: readonly string[] }
+  readonly toolFilter?: {
+    readonly allow?: readonly string[]
+    readonly deny: readonly string[]
+  }
   /** 人格（generic = 程序段缺省档——triage 侧 GENERIC_TRIAGE_PERSONA 单源；expert 侧 persona 由既有链组装） */
   readonly persona?: string
 }
@@ -671,11 +751,11 @@ export async function resolveWorkerProfile(
   const experts = deps.expertsOf()
   if (experts === undefined) {
     emitForgeDiag(deps.diag, {
-      level: "info",
-      event: "worker-route",
+      level: 'info',
+      event: 'worker-route',
       message: `experts 服务缺席——任务走通用 worker 兜底档（agentOptions 父会话继承）`,
     })
-    return { kind: "generic", agentOptions: deps.parentAgentOptions() }
+    return { kind: 'generic', agentOptions: deps.parentAgentOptions() }
   }
   let profile: Awaited<ReturnType<ExpertProfileResolver>>
   try {
@@ -687,34 +767,45 @@ export async function resolveWorkerProfile(
     const message = cause instanceof Error ? cause.message : String(cause)
     if (/^expert (?:not found|disabled):/m.test(message)) {
       emitForgeDiag(deps.diag, {
-        level: "info",
-        event: "worker-route",
-        message: `专家档案${message.startsWith("expert disabled") ? "被禁用" : "缺席"}（${message.split("\n")[0]}）——走通用 worker 兜底档（fail-soft 不停环）`,
+        level: 'info',
+        event: 'worker-route',
+        message: `专家档案${message.startsWith('expert disabled') ? '被禁用' : '缺席'}（${message.split('\n')[0]}）——走通用 worker 兜底档（fail-soft 不停环）`,
       })
-      return { kind: "generic", agentOptions: deps.parentAgentOptions() }
+      return { kind: 'generic', agentOptions: deps.parentAgentOptions() }
     }
     throw cause
   }
   if (profile === undefined) {
     emitForgeDiag(deps.diag, {
-      level: "info",
-      event: "worker-route",
+      level: 'info',
+      event: 'worker-route',
       message: `experts 在场但任务无命中档案（专家键缺席或未命中）——走通用 worker 兜底档`,
     })
-    return { kind: "generic", agentOptions: deps.parentAgentOptions() }
+    return { kind: 'generic', agentOptions: deps.parentAgentOptions() }
   }
   return {
-    kind: "expert",
+    kind: 'expert',
     // agentOptions 折叠（workerAgentOptionsOf 四级链——档案级成对整组 a599db30；不成对回落
     // 父会话继承）：bug 14984d4f 语义保留——档案 provider+model 成对在场时路由对抵达 spawn
     agentOptions:
       workerAgentOptionsOf({
         profile: {
-          ...(profile.provider !== undefined ? { provider: profile.provider } : {}),
+          ...(profile.provider !== undefined
+            ? { provider: profile.provider }
+            : {}),
           ...(profile.model !== undefined ? { model: profile.model } : {}),
-          ...(profile.reasoning !== undefined ? { reasoning: profile.reasoning } : {}),
+          ...(profile.reasoning !== undefined
+            ? { reasoning: profile.reasoning }
+            : {}),
         },
       }) ?? deps.parentAgentOptions(),
-    ...(profile.tools !== undefined ? { toolFilter: { allow: [...profile.tools], deny: [] } satisfies WorkerRouteProfile["toolFilter"] } : {}),
+    ...(profile.tools !== undefined
+      ? {
+          toolFilter: {
+            allow: [...profile.tools],
+            deny: [],
+          } satisfies WorkerRouteProfile['toolFilter'],
+        }
+      : {}),
   }
 }

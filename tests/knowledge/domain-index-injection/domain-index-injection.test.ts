@@ -16,7 +16,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { canonicalWsPath, createKnowledgeRegistry, openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
+import {
+  canonicalWsPath,
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
 import { domainTreeIndexOf } from '../../../plugins/knowledge/host/service/internal.js'
 import { createKnowledgeDomainsText } from '../../../plugins/knowledge/host/service/session-prompt.js'
@@ -37,7 +41,12 @@ function ts(i: number): string {
   return new Date(Date.parse(BASE_TS) + i).toISOString()
 }
 
-function entryFile(o: { id: string; title?: string; status?: string; extra?: string }): string {
+function entryFile(o: {
+  id: string
+  title?: string
+  status?: string
+  extra?: string
+}): string {
   return [
     '---',
     `id: ${o.id}`,
@@ -54,10 +63,20 @@ function entryFile(o: { id: string; title?: string; status?: string; extra?: str
   ].join('\n')
 }
 
-function put(knowledgeDir: string, domain: string, file: string, id: string, o: { status?: string; extra?: string } = {}): void {
+function put(
+  knowledgeDir: string,
+  domain: string,
+  file: string,
+  id: string,
+  o: { status?: string; extra?: string } = {},
+): void {
   const dir = join(knowledgeDir, ...domain.split('/'))
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, file), entryFile({ id, status: o.status, extra: o.extra }), 'utf8')
+  writeFileSync(
+    join(dir, file),
+    entryFile({ id, status: o.status, extra: o.extra }),
+    'utf8',
+  )
 }
 
 interface World {
@@ -84,8 +103,14 @@ beforeAll(() => {
   put(dirP, 'alpha', 'a1.md', 'di-a1', { status: 'confirmed' })
   put(dirP, 'alpha', 'a2.md', 'di-a2')
   put(dirP, 'alpha', 'a3.md', 'di-a3', { status: 'confirmed' })
-  put(dirP, 'alpha', 'a4.md', 'di-a4', { status: 'superseded', extra: 'confirmed_at: 2026-01-01T00:00:00.000Z' })
-  put(dirP, 'alpha', 'a5.md', 'di-a5', { status: 'confirmed', extra: 'merged_into: di-a1' })
+  put(dirP, 'alpha', 'a4.md', 'di-a4', {
+    status: 'superseded',
+    extra: 'confirmed_at: 2026-01-01T00:00:00.000Z',
+  })
+  put(dirP, 'alpha', 'a5.md', 'di-a5', {
+    status: 'confirmed',
+    extra: 'merged_into: di-a1',
+  })
   put(dirP, 'alpha/sub', 'a6.md', 'di-a6', { status: 'confirmed' })
   // P：beta 纯净域（confirmed×2）
   put(dirP, 'beta', 'b1.md', 'di-b1', { status: 'confirmed' })
@@ -104,14 +129,20 @@ beforeAll(() => {
   registry.upsert(wsR, dirR, projectIdR)
   const service = createKnowledgeService({
     db,
-    resolveWsPath: (id) => (id === projectIdP ? wsP : id === projectIdR ? wsR : undefined),
+    resolveWsPath: (id) =>
+      id === projectIdP ? wsP : id === projectIdR ? wsR : undefined,
   })
   W = { root, wsP, wsR, db, service, projectIdP, projectIdR }
 })
 
 afterAll(() => {
   W.db.close()
-  rmSync(W.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  rmSync(W.root, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 50,
+  })
 })
 
 /**
@@ -121,27 +152,42 @@ afterAll(() => {
  */
 function mountScoped() {
   const text = createKnowledgeDomainsText({
-    resolveProjectId: (cwd) => createKnowledgeRegistry(W.db).findByWsPath(cwd)?.projectId ?? undefined,
-    resolveWsPath: (projectId) => createKnowledgeRegistry(W.db).findByProjectId(projectId)?.wsPath,
-    isRegistered: (wsPath) => createKnowledgeRegistry(W.db).findByWsPath(wsPath) !== undefined,
+    resolveProjectId: (cwd) =>
+      createKnowledgeRegistry(W.db).findByWsPath(cwd)?.projectId ?? undefined,
+    resolveWsPath: (projectId) =>
+      createKnowledgeRegistry(W.db).findByProjectId(projectId)?.wsPath,
+    isRegistered: (wsPath) =>
+      createKnowledgeRegistry(W.db).findByWsPath(wsPath) !== undefined,
     topDomains: (wsPath) => domainTreeIndexOf(W.db, wsPath),
   })
   /** 一步装配求值：按该会话 cwd 构造 context.agent */
   const fire = (cwd: string | undefined): string =>
-    text({ agent: { session: { id: 's-1', ...(cwd === undefined ? {} : { header: { cwd } }) } } })
+    text({
+      agent: {
+        session: {
+          id: 's-1',
+          ...(cwd === undefined ? {} : { header: { cwd } }),
+        },
+      },
+    })
   return { text, fire }
 }
 
 const dynamicOf = (dynamic: string): string => dynamic
 /** 静态段锚（全局注册的固定文本——fix-11 裁决 B 侧 Interface 3，注册面由 plugin.test/pin-06 钉） */
-const staticTextOf = (): string => renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
+const staticTextOf = (): string =>
+  renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
 
 // ── CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/DI-E5） ──
 
 describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () => {
   beforeAll(async () => {
     await W.service.rebuildIndex(W.projectIdP)
-    await W.service.setDomainDescription({ wsPath: W.wsP, domain: 'alpha', description: '声明性约束与惯例' })
+    await W.service.setDomainDescription({
+      wsPath: W.wsP,
+      domain: 'alpha',
+      description: '声明性约束与惯例',
+    })
   })
 
   it('O1 绑定注入：cwd 命中绑定行且注册库在场 → 动态段求值得域树（顶域简介行在场）；静态段全局注册（fix-11 裁决）', () => {
@@ -180,7 +226,11 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
   it('O4 空标签拒例：任何求值结果不产生空 <knowledge-domains></knowledge-domains> 标签', () => {
     // 空清单 → 空串（段整体退场）；零计数域被过滤——两路均无空标签形态
     expect(renderKnowledgeDomainsSection([])).toBe('')
-    expect(renderKnowledgeDomainsSection([{ domainPath: 'ghost', entryCount: 0, depth: 1, description: null }])).toBe('')
+    expect(
+      renderKnowledgeDomainsSection([
+        { domainPath: 'ghost', entryCount: 0, depth: 1, description: null },
+      ]),
+    ).toBe('')
   })
 
   // 真机限定面留痕（归 test-run）：真实 Electron 宿主 session-bind 事件 → systemPrompt
@@ -197,7 +247,9 @@ describe('CT-domain-index-injection-02 顶域计数与行格式（DI-G2/E6）', 
     // O1：alpha = a1+a2+a3（confirmed×2 + unconfirmed×1）+ a6（alpha/sub 计入父域）= 4；
     // a4 superseded 不计、a5 redirect（merged_into）不计——行面零计数（DI-E6 收敛），
     // 计数语义在供数面（domainTreeIndexOf entryCount）可判
-    const counts = new Map(domainTreeIndexOf(W.db, W.wsP).map((s) => [s.domainPath, s.entryCount]))
+    const counts = new Map(
+      domainTreeIndexOf(W.db, W.wsP).map((s) => [s.domainPath, s.entryCount]),
+    )
     expect(counts.get('alpha')).toBe(4)
     // O2：beta = 全量 confirmed（2 条）
     expect(counts.get('beta')).toBe(2)
@@ -235,7 +287,10 @@ describe('CT-domain-index-injection-04 截断与枚举（DI-E2）', () => {
   it('O1 超 28 行截断；O2 N 字面与被截域集合对账（= 全集 − 已列集）', async () => {
     // 构造至 32 顶域（现有 4 顶域 + 追加 28 个 t 域）→ 内容行 32 > 28 → 截
     const dirP = join(W.wsP, '.knowledge')
-    for (let i = 1; i <= 28; i += 1) put(dirP, `tzone${String(i).padStart(2, '0')}`, `t${i}.md`, `di-t${i}`, { status: 'confirmed' })
+    for (let i = 1; i <= 28; i += 1)
+      put(dirP, `tzone${String(i).padStart(2, '0')}`, `t${i}.md`, `di-t${i}`, {
+        status: 'confirmed',
+      })
     await W.service.rebuildIndex(W.projectIdP)
     const rows = domainTreeIndexOf(W.db, W.wsP)
     expect(rows).toHaveLength(33)
@@ -269,13 +324,17 @@ describe('CT-domain-index-injection-05 域变化下一 turn 生效（DI-G4/E3）
     // O1：新域降级行在场
     expect(v2).toContain('freshzone — <无简介>')
     // O2：rzone 条目数 1 → 2（实时聚合——供数面可判）
-    const rCounts = new Map(domainTreeIndexOf(W.db, W.wsR).map((s) => [s.domainPath, s.entryCount]))
+    const rCounts = new Map(
+      domainTreeIndexOf(W.db, W.wsR).map((s) => [s.domainPath, s.entryCount]),
+    )
     expect(rCounts.get('rzone')).toBe(2)
     expect(v1).toContain('rzone — <无简介>')
     expect(v2).toContain('rzone — <无简介>')
     // O3：未涉域行零漂移（v2 去掉 freshzone 行与 rzone 行后 = v1 去掉 rzone 行后）
-    const strip = (lines: readonly string[], drop: readonly string[]): string[] =>
-      lines.filter((l) => !drop.some((d) => l.startsWith(`${d} `)))
+    const strip = (
+      lines: readonly string[],
+      drop: readonly string[],
+    ): string[] => lines.filter((l) => !drop.some((d) => l.startsWith(`${d} `)))
     expect(strip(v2, ['freshzone', 'rzone'])).toEqual(strip(v1, ['rzone']))
   })
 })
@@ -285,21 +344,35 @@ describe('CT-domain-index-injection-05 域变化下一 turn 生效（DI-G4/E3）
 describe('CT-domain-index-injection-06 重绑切换与域隔离（DI-G5/E4）', () => {
   it('O1 另一注册库会话动态段 = R 顶域集；O2 P 独有域名零残留；O3 空域隐去（表行保留与段隐去并存）', async () => {
     // 空域：简介在、条目归零（正径 = setDomainDescription 先域后条目）
-    await W.service.setDomainDescription({ wsPath: W.wsP, domain: 'ghostzone', description: '有简介零条目域' })
+    await W.service.setDomainDescription({
+      wsPath: W.wsP,
+      domain: 'ghostzone',
+      description: '有简介零条目域',
+    })
     const r = mountScoped()
     // P 会话（对照组）：ghostzone 不出现在动态段（count=0 过滤）
     const pDynamic = dynamicOf(r.fire(W.wsP))
     expect(pDynamic).not.toContain('ghostzone')
     // 表行保留（与段隐去并存——契约③ E1 互证）
     const ghostRow = W.db
-      .prepare(`SELECT description FROM knowledge_domains WHERE ws_path = ? AND domain = 'ghostzone'`)
+      .prepare(
+        `SELECT description FROM knowledge_domains WHERE ws_path = ? AND domain = 'ghostzone'`,
+      )
       .get(canonicalWsPath(W.wsP)) as { description: string } | undefined
     expect(ghostRow?.description).toBe('有简介零条目域')
     // R 会话（重绑语义：新 agent 新 scope 捕获 R 的 ws_path 闭包）
     const rDynamic = dynamicOf(r.fire(W.wsR))
     // O1：段内域集 = R 顶域集（集合相等判定——顶域行顶格无树形前缀）
-    const rListed = new Set([...rDynamic.matchAll(/^(\S+) — /gm)].map((m) => m[1]))
-    expect(rListed).toEqual(new Set(domainTreeIndexOf(W.db, W.wsR).filter((s) => s.depth === 1).map((s) => s.domainPath)))
+    const rListed = new Set(
+      [...rDynamic.matchAll(/^(\S+) — /gm)].map((m) => m[1]),
+    )
+    expect(rListed).toEqual(
+      new Set(
+        domainTreeIndexOf(W.db, W.wsR)
+          .filter((s) => s.depth === 1)
+          .map((s) => s.domainPath),
+      ),
+    )
     // O2：P 独有域名在 R 段出现即 FAIL（跨库零泄漏）
     expect(rDynamic).not.toContain('alpha')
     expect(rDynamic).not.toContain('beta')
@@ -315,7 +388,9 @@ describe('CT-domain-index-injection-07 位次与互指（DI-E7）', () => {
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
     expect(KNOWLEDGE_SECTION_ORDER).toBe(560)
     expect(KNOWLEDGE_DOMAINS_SECTION_ORDER).toBe(570)
-    expect(KNOWLEDGE_SECTION_ORDER).toBeLessThan(KNOWLEDGE_DOMAINS_SECTION_ORDER)
+    expect(KNOWLEDGE_SECTION_ORDER).toBeLessThan(
+      KNOWLEDGE_DOMAINS_SECTION_ORDER,
+    )
     // O2：静态段指认串（全局固定文本）+ 动态段同名标签（同一 turn 求值产物）
     const staticText = staticTextOf()
     expect(staticText).toContain('<knowledge-domains> 块')
@@ -325,7 +400,9 @@ describe('CT-domain-index-injection-07 位次与互指（DI-E7）', () => {
     const registry = createKnowledgeRegistry(W.db)
     const wsY = join(W.root, 'wsY')
     mkdirSync(join(wsY, '.knowledge'), { recursive: true })
-    put(join(wsY, '.knowledge'), 'yzone', 'y1.md', 'di-y1', { status: 'confirmed' })
+    put(join(wsY, '.knowledge'), 'yzone', 'y1.md', 'di-y1', {
+      status: 'confirmed',
+    })
     registry.upsert(wsY, join(wsY, '.knowledge'), 'p-di-Y')
     // Y 库索引入位（注册径 rebuild 等价面——registry 反向解析供 rebuild）
     const serviceY = createKnowledgeService({

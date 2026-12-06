@@ -26,7 +26,11 @@ export const GIT_WORKTREE_IDENTITY_SERVICE = 'forgeWorktreeIdentity' as const
 /** 插件能力服务名（git 在场时 provide——后续任务 UI/RPC/管理域装配门 + 生效可观测面） */
 export const GIT_WORKTREE_SERVICE = 'gitWorktree' as const
 
-export { checkGitPresence, type GitCommandRunner, type GitCommandResult } from './git-presence.js'
+export {
+  checkGitPresence,
+  type GitCommandRunner,
+  type GitCommandResult,
+} from './git-presence.js'
 // fix-2 装配透传面（host ipc/worktree-rpc 消费——ops/绑定/封存三域出口收口包根）
 export {
   createWorktree,
@@ -144,7 +148,8 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /** 插件配置（扩展点覆写 + 检测注入缝 + 诊断缝） */
-export interface GitWorktreePluginConfig extends GitWorktreeExtensionPointOverrides {
+export interface GitWorktreePluginConfig
+  extends GitWorktreeExtensionPointOverrides {
   /** git 在场性检测注入缝（默认真机 `git --version`；单测/嵌入方可覆写） */
   checkGit?: () => Promise<boolean>
   /** 诊断缝（fix-4：provide 失败不再静默——host 可注 diag 落 harness.log；缺省 console
@@ -163,11 +168,16 @@ export interface GitWorktreePluginConfig extends GitWorktreeExtensionPointOverri
  * 扩展点解析（惰性——每次消费重求值）：config 覆写 → ctx 注入缝服务 → 默认实现。
  * 注入服务形状残缺（缺法/非函数面）→ 该面退默认，另一面仍可注入（结构化逐面收窄）。
  */
-export function resolveExtensionPoints(ctx: PluginCtxFace, config: GitWorktreePluginConfig): GitWorktreeExtensionPoints {
+export function resolveExtensionPoints(
+  ctx: PluginCtxFace,
+  config: GitWorktreePluginConfig,
+): GitWorktreeExtensionPoints {
   let injected: GitWorktreeExtensionPointOverrides | undefined
   try {
     // 注入 provider 形状校验 + 首调守卫（劣形①③ fail-soft——extension-points adoptInjectedPort）
-    injected = adoptInjectedPort(ctx.reflect?.get?.(GIT_WORKTREE_IDENTITY_SERVICE))
+    injected = adoptInjectedPort(
+      ctx.reflect?.get?.(GIT_WORKTREE_IDENTITY_SERVICE),
+    )
   } catch {
     // 注入缝缺席/读取异常（劣形②）→ injected 保持 undefined（独立 worktree 模式）——不抛断宿主
   }
@@ -212,29 +222,41 @@ const gitWorktreePlugin: GitWorktreePlugin = Object.assign(
     registerWorktreeBindVocabulary()
     const face = ctx as PluginCtxFace
     const diag = config.diag ?? consoleDiagFallback
-    const getExtensionPoints = (): GitWorktreeExtensionPoints => resolveExtensionPoints(face, config)
-    const presence: Promise<boolean> = (config.checkGit ?? (() => checkGitPresence()))()
+    const getExtensionPoints = (): GitWorktreeExtensionPoints =>
+      resolveExtensionPoints(face, config)
+    const presence: Promise<boolean> = (
+      config.checkGit ?? (() => checkGitPresence())
+    )()
     let provided: unknown
     // 检测本身 fail-soft（checkGitPresence 不抛）；此处兜底防注入缝实现带异常上浮宿主。
-    presence.then((present) => {
-      if (!present) return // fail-soft：不生效、零注入退出
-      try {
-        const provide = face.provide
-        if (typeof provide === 'function') {
-          provided = provide.call(face, GIT_WORKTREE_SERVICE, {
-            getExtensionPoints,
-            aheadBehindTtlMs: config.aheadBehindTtlMs,
-            debugDiag: config.debugDiag,
-            infoDiag: config.infoDiag,
-          } satisfies GitWorktreeCapability)
-          return
+    presence.then(
+      (present) => {
+        if (!present) return // fail-soft：不生效、零注入退出
+        try {
+          const provide = face.provide
+          if (typeof provide === 'function') {
+            provided = provide.call(face, GIT_WORKTREE_SERVICE, {
+              getExtensionPoints,
+              aheadBehindTtlMs: config.aheadBehindTtlMs,
+              debugDiag: config.debugDiag,
+              infoDiag: config.infoDiag,
+            } satisfies GitWorktreeCapability)
+            return
+          }
+          diag(
+            '[git-worktree] ctx.provide 官方面缺席——gitWorktree 能力服务未 provide（宿主侧取法恒独立模式）',
+            'error',
+          )
+        } catch (cause) {
+          provided = undefined // provide 失败 → 能力面降级（宿主不受影响）
+          diag(
+            `[git-worktree] gitWorktree 能力服务 provide 失败（能力面降级）：${String(cause)}`,
+            'error',
+          )
         }
-        diag('[git-worktree] ctx.provide 官方面缺席——gitWorktree 能力服务未 provide（宿主侧取法恒独立模式）', 'error')
-      } catch (cause) {
-        provided = undefined // provide 失败 → 能力面降级（宿主不受影响）
-        diag(`[git-worktree] gitWorktree 能力服务 provide 失败（能力面降级）：${String(cause)}`, 'error')
-      }
-    }, () => {})
+      },
+      () => {},
+    )
     return () => {
       if (typeof provided === 'function') {
         try {

@@ -3,7 +3,7 @@
 // import——task-loop 服务键经登记制现查缝消费，字面漂移由装配集成态互证兜底）。
 
 /** forgeSpecs 具名服务键（cordis reflect.provide/get——域逻辑唯一事实源消费面） */
-export const FORGE_SPECS_SERVICE_KEY = "forgeSpecs";
+export const FORGE_SPECS_SERVICE_KEY = 'forgeSpecs'
 
 /** task-loop forgeTasks 具名服务键（AC 投影 matchAcSettlements 现查缝消费——AGENTS 1.6） */
-export const FORGE_TASKS_SERVICE_KEY = "forgeTasks";
+export const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'

@@ -36,7 +36,8 @@ interface BugDbRow {
 }
 
 function toStatus(s: string): BugStatus {
-  if (s !== 'open' && s !== 'fixed' && s !== 'unresolved' && s !== 'closed') throw new Error(`bug_status 越界: ${s}`)
+  if (s !== 'open' && s !== 'fixed' && s !== 'unresolved' && s !== 'closed')
+    throw new Error(`bug_status 越界: ${s}`)
   return s
 }
 
@@ -188,7 +189,10 @@ export class BugsRepo {
 
   get(id: string): BugRow | undefined {
     const r = this.#db
-      .prepare<[string], BugDbRow>(`SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE id = ?`)
+      .prepare<
+        [string],
+        BugDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE id = ?`)
       .get(id)
     return r ? toRow(r) : undefined
   }
@@ -201,9 +205,10 @@ export class BugsRepo {
   listByStatus(status: BugStatus): BugRow[] {
     return (
       this.#db
-        .prepare<[string], BugDbRow>(
-          `SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE bug_status = ? ORDER BY created_at ASC, id ASC`,
-        )
+        .prepare<
+          [string],
+          BugDbRow
+        >(`SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE bug_status = ? ORDER BY created_at ASC, id ASC`)
         .all(status) ?? []
     ).map(toRow)
   }
@@ -211,9 +216,10 @@ export class BugsRepo {
   listByProject(projectKey: string): BugRow[] {
     return (
       this.#db
-        .prepare<[string], BugDbRow>(
-          `SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE project_key = ? ORDER BY created_at ASC, id ASC`,
-        )
+        .prepare<
+          [string],
+          BugDbRow
+        >(`SELECT ${COLUMNS} FROM ${this.#tables.bugs} WHERE project_key = ? ORDER BY created_at ASC, id ASC`)
         .all(projectKey) ?? []
     ).map(toRow)
   }
@@ -323,20 +329,26 @@ export class BugsRepo {
 
   /** 聚合：四态计数（project_key 可选圈定）。 */
   countsByStatus(projectKey?: string): Record<BugStatus, number> {
-    const rows = (
-      projectKey
+    const rows =
+      (projectKey
         ? this.#db
-            .prepare<[string], { s: string; n: number }>(
-              `SELECT bug_status AS s, COUNT(*) AS n FROM ${this.#tables.bugs} WHERE project_key = ? GROUP BY bug_status`,
-            )
+            .prepare<
+              [string],
+              { s: string; n: number }
+            >(`SELECT bug_status AS s, COUNT(*) AS n FROM ${this.#tables.bugs} WHERE project_key = ? GROUP BY bug_status`)
             .all(projectKey)
         : this.#db
-            .prepare<[], { s: string; n: number }>(
-              `SELECT bug_status AS s, COUNT(*) AS n FROM ${this.#tables.bugs} GROUP BY bug_status`,
-            )
-            .all()
-    ) ?? []
-    const out: Record<BugStatus, number> = { open: 0, fixed: 0, unresolved: 0, closed: 0 }
+            .prepare<
+              [],
+              { s: string; n: number }
+            >(`SELECT bug_status AS s, COUNT(*) AS n FROM ${this.#tables.bugs} GROUP BY bug_status`)
+            .all()) ?? []
+    const out: Record<BugStatus, number> = {
+      open: 0,
+      fixed: 0,
+      unresolved: 0,
+      closed: 0,
+    }
     for (const r of rows) out[toStatus(r.s)] = r.n
     return out
   }

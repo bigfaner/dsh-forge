@@ -43,10 +43,14 @@ export interface PdfConvertOutcome {
 }
 
 /** pdf buffer → 文本 markdown（typed error：引擎异常 ERR_CONVERT_ENGINE / 扫描件 ERR_UNSUPPORTED_VARIANT） */
-export async function convertPdfToMarkdown(buffer: Buffer): Promise<PdfConvertOutcome> {
+export async function convertPdfToMarkdown(
+  buffer: Buffer,
+): Promise<PdfConvertOutcome> {
   let doc: PdfDocument
   try {
-    const pdfjs = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfjsModule
+    const pdfjs = (await import(
+      'pdfjs-dist/legacy/build/pdf.mjs'
+    )) as unknown as PdfjsModule
     doc = await pdfjs.getDocument({
       data: new Uint8Array(buffer),
       useWorkerFetch: false,
@@ -68,7 +72,9 @@ export async function convertPdfToMarkdown(buffer: Buffer): Promise<PdfConvertOu
       const content = await page.getTextContent()
       let pageText = ''
       for (const item of content.items) {
-        pageText += (typeof item.str === 'string' ? item.str : '') + (item.hasEOL === true ? '\n' : '')
+        pageText +=
+          (typeof item.str === 'string' ? item.str : '') +
+          (item.hasEOL === true ? '\n' : '')
       }
       const trimmed = pageText.trim()
       if (trimmed !== '') pageTexts.push(trimmed)

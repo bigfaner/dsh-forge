@@ -19,7 +19,9 @@ describe('bug: mkdir 后显式 chmod 0o755（umask 免疫）', () => {
   it('新建目录 → chmod(dir, 0o755) 恰一调用（mkdir mode 位会被 umask 再削，chmod 确定性）', () => {
     const calls: Array<{ dir: string; mode: number }> = []
     const dir = join(TMP, 'ws', '.forge') // 递归多层（ws 不在场）——中间层同径
-    ensureDirReadable(dir, { chmodSync: (d, m) => void calls.push({ dir: d, mode: m }) })
+    ensureDirReadable(dir, {
+      chmodSync: (d, m) => void calls.push({ dir: d, mode: m }),
+    })
     expect(calls).toEqual([{ dir, mode: 0o755 }])
   })
 

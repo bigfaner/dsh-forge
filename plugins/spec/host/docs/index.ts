@@ -50,9 +50,15 @@ export function createDocsService(deps: DocsServiceDeps): ForgeDocsService {
       const forgeDir = canonicalForgeDir(deps.resolveForgeDir(q.projectId))
       // 路径守卫：resolve 后必须严格位于任一锚之下（前缀 + 分隔符双条件）
       const candidate = resolvePath(forgeDir, q.docRel)
-      const anchored = GUARD_ANCHOR_SEGMENTS.some((segment) => candidate.startsWith(join(forgeDir, segment) + sep))
+      const anchored = GUARD_ANCHOR_SEGMENTS.some((segment) =>
+        candidate.startsWith(join(forgeDir, segment) + sep),
+      )
       if (!anchored) {
-        throw new DocPathInvalidError({ projectId: q.projectId, docRel: q.docRel, forgeDir })
+        throw new DocPathInvalidError({
+          projectId: q.projectId,
+          docRel: q.docRel,
+          forgeDir,
+        })
       }
       // 悬空态判定：不可达 / 非常规文件 = 文档不在场（占位面，非错误）
       let isFile = false
@@ -65,7 +71,12 @@ export function createDocsService(deps: DocsServiceDeps): ForgeDocsService {
         return { content: '', canonicalPath: q.docRel, dangling: true }
       }
       const content = readFileSync(candidate, 'utf-8')
-      return { title: firstHeading(content), content, canonicalPath: candidate, dangling: false }
+      return {
+        title: firstHeading(content),
+        content,
+        canonicalPath: candidate,
+        dangling: false,
+      }
     },
   }
 }

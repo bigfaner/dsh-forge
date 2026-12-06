@@ -50,7 +50,9 @@ export interface BugListQuerySource {
 }
 
 /** RPC 取数缝（注入函数递达——不直连 client.ts） */
-export type BugListFn = (query: BugListQuerySource) => Promise<readonly BugCardSource[]>
+export type BugListFn = (
+  query: BugListQuerySource,
+) => Promise<readonly BugCardSource[]>
 
 /** 慢取数诊断载荷（bug 2a284e9d——候选取数超阈值落诊断面，时长/查询在场） */
 export interface BugSlowRpcDiag {
@@ -66,7 +68,13 @@ export const BUG_SLOW_RPC_MS = 1000
 export type BugStatusScope = 'all' | BugStatusMirror
 
 /** 状态口径全集（面包屑顺序 = all/open/fixed/unresolved/closed） */
-export const BUG_STATUS_SCOPES: readonly BugStatusScope[] = ['all', 'open', 'fixed', 'unresolved', 'closed']
+export const BUG_STATUS_SCOPES: readonly BugStatusScope[] = [
+  'all',
+  'open',
+  'fixed',
+  'unresolved',
+  'closed',
+]
 
 /** 面包屑口径 → 显示名 */
 export const BUG_SCOPE_LABELS: Readonly<Record<BugStatusScope, string>> = {
@@ -128,8 +136,17 @@ export interface BugReferenceSource {
     session: { readonly sessionId: string },
     req: BugCandidateRequest,
   ): Promise<readonly BugTriggerCandidate[]>
-  header?(session: { readonly sessionId: string }, req: { readonly query: string; readonly drilled: boolean }): readonly BugTriggerCrumb[] | undefined
-  onPick(pick: BugTriggerPick): { readonly insert: BugReferenceInsert } | { readonly text: string } | 'handled' | undefined
+  header?(
+    session: { readonly sessionId: string },
+    req: { readonly query: string; readonly drilled: boolean },
+  ): readonly BugTriggerCrumb[] | undefined
+  onPick(
+    pick: BugTriggerPick,
+  ):
+    | { readonly insert: BugReferenceInsert }
+    | { readonly text: string }
+    | 'handled'
+    | undefined
   /** 当前状态口径（受控读口——测试与调用面） */
   bugStatusScope(): BugStatusScope
   /** 切换状态口径（crumb pick / 调用面） */
@@ -167,7 +184,9 @@ export function bugRefOf(bugId: string): string {
 
 /** ref → bugId（非 bug 引用 = undefined） */
 export function bugIdOfRef(ref: string): string | undefined {
-  return ref.startsWith(BUG_REF_PREFIX) ? ref.slice(BUG_REF_PREFIX.length) : undefined
+  return ref.startsWith(BUG_REF_PREFIX)
+    ? ref.slice(BUG_REF_PREFIX.length)
+    : undefined
 }
 
 /** 剪贴板投影：@[摘要](bug:<bugId>) */
@@ -193,7 +212,10 @@ export function bugReferenceInsertOf(
 }
 
 /** 状态口径纯过滤（all = 原样全列） */
-export function filterBugsByScope(bugs: readonly BugCardSource[], scope: BugStatusScope): readonly BugCardSource[] {
+export function filterBugsByScope(
+  bugs: readonly BugCardSource[],
+  scope: BugStatusScope,
+): readonly BugCardSource[] {
   if (scope === 'all') return bugs
   return bugs.filter((bug) => bug.bugStatus === scope)
 }
@@ -221,7 +243,8 @@ export function serializeBugCard(bug: BugCardSource): string {
 
 /** 末级回退最小块（id + 摘要——快照有真摘要用真值，无快照占位；永不抛错口径的兜底形态） */
 export function minimalBugBlock(bugId: string, summary?: string): string {
-  const label = summary !== undefined && summary !== '' ? summary : '（bug 详情不可用）'
+  const label =
+    summary !== undefined && summary !== '' ? summary : '（bug 详情不可用）'
   return `<bug bugId="${bugId}">\n  summary: ${label}\n</bug>`
 }
 
@@ -243,8 +266,14 @@ export function relativeTime(iso: string, nowMs: number): string {
 }
 
 /** BugCard → 候选行投影（name=bugId / label=summary / description=状态·错误类型 / hint=相对时间） */
-export function bugCandidateFrom(bug: BugCardSource, nowMs: number): BugTriggerCandidate {
-  const description = bug.errorType !== undefined && bug.errorType !== '' ? `${bug.bugStatus} · ${bug.errorType}` : bug.bugStatus
+export function bugCandidateFrom(
+  bug: BugCardSource,
+  nowMs: number,
+): BugTriggerCandidate {
+  const description =
+    bug.errorType !== undefined && bug.errorType !== ''
+      ? `${bug.bugStatus} · ${bug.errorType}`
+      : bug.bugStatus
   return {
     name: bug.bugId,
     label: bug.summary,
@@ -269,19 +298,33 @@ export function bugCandidates(
 }
 
 /** 本地搜索文本面（服务端 search 六文本字段同口径——漏字段即漏候选） */
-const BUG_SEARCH_FIELDS: readonly (keyof BugCardSource)[] = ['summary', 'bugDesc', 'triggerDesc', 'expected', 'actual', 'errorType']
+const BUG_SEARCH_FIELDS: readonly (keyof BugCardSource)[] = [
+  'summary',
+  'bugDesc',
+  'triggerDesc',
+  'expected',
+  'actual',
+  'errorType',
+]
 
 /**
  * 本地关键词过滤（bug 2a284e9d——缓存面筛选）：六文本字段大小写不敏感子串，
  * 与服务端 listBugs search 判定同面（结果差仅时延窗口内的数据新鲜度）。
  */
-export function searchBugs(bugs: readonly BugCardSource[], query: string): readonly BugCardSource[] {
+export function searchBugs(
+  bugs: readonly BugCardSource[],
+  query: string,
+): readonly BugCardSource[] {
   if (query === '') return bugs
   const q = query.toLowerCase()
   return bugs.filter((bug) =>
     BUG_SEARCH_FIELDS.some((field) => {
       const value = bug[field]
-      return typeof value === 'string' && value !== '' && value.toLowerCase().includes(q)
+      return (
+        typeof value === 'string' &&
+        value !== '' &&
+        value.toLowerCase().includes(q)
+      )
     }),
   )
 }
@@ -290,7 +333,8 @@ export function searchBugs(bugs: readonly BugCardSource[], query: string): reado
 export type BugSnapshotCache = Map<string, BugCardSource>
 
 /** 外部插入径快照入参（全卡或最小切片——全卡判据 = bugDesc 非空，serialize 门同据） */
-export type BugSnapshotInput = Pick<BugCardSource, 'bugId' | 'summary'> & Partial<Omit<BugCardSource, 'bugId' | 'summary'>>
+export type BugSnapshotInput = Pick<BugCardSource, 'bugId' | 'summary'> &
+  Partial<Omit<BugCardSource, 'bugId' | 'summary'>>
 
 /** 工厂依赖（projectId 解析 + RPC 注入缝 + 时钟注入——纯函数可测） */
 export interface BugSourceDeps {
@@ -316,17 +360,24 @@ export interface BugSourceDeps {
  * candidates：quoted=true 空候选；projectId 缺席/listBugs 失败空候选 fail-soft；
  * query 透传 search、状态口径映射 status 入参。
  */
-export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSource {
+export function createBugReferenceSource(
+  deps: BugSourceDeps,
+): BugReferenceSource {
   const now = deps.now ?? (() => Date.now())
   const name = deps.name ?? 'bug'
   const slowMs = deps.slowRpcMs ?? BUG_SLOW_RPC_MS
-  const onDiag = deps.onDiag ?? ((payload: BugSlowRpcDiag): void => {
-    try {
-      console.warn(`[dswf-bug] ${payload.event}`, { message: payload.message, durationMs: payload.durationMs })
-    } catch {
-      // 诊断面零风险
-    }
-  })
+  const onDiag =
+    deps.onDiag ??
+    ((payload: BugSlowRpcDiag): void => {
+      try {
+        console.warn(`[dswf-bug] ${payload.event}`, {
+          message: payload.message,
+          durationMs: payload.durationMs,
+        })
+      } catch {
+        // 诊断面零风险
+      }
+    })
   const snapshots: BugSnapshotCache = new Map()
   let scope: BugStatusScope = 'all'
   /** 最近一次 candidates 取数全卡（pick 时据此落全量快照） */
@@ -343,7 +394,11 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
   }
 
   /** 慢取数诊断（超阈值落 onDiag——正常取数零噪音） */
-  function diagSlow(startMs: number, query: BugListQuerySource, projectId: string): void {
+  function diagSlow(
+    startMs: number,
+    query: BugListQuerySource,
+    projectId: string,
+  ): void {
     const durationMs = now() - startMs
     if (durationMs < slowMs) return
     onDiag({
@@ -358,7 +413,11 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
    * 结果可整表替换缓存）；按键风暴按项目合流。台账整表更新恒安全（项目级完备数据）；
    * lastFetched（pick 快照底）仍守竞态——仅当前代且官方 signal 未弃置时更新。
    */
-  function refreshLedger(projectId: string, seq: number, signal: AbortSignal): Promise<void> {
+  function refreshLedger(
+    projectId: string,
+    seq: number,
+    signal: AbortSignal,
+  ): Promise<void> {
     const inflight = refreshInflight.get(projectId)
     if (inflight !== undefined) return inflight
     const run = (async (): Promise<void> => {
@@ -392,7 +451,10 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
         // 本地优先（bug 2a284e9d）：缓存底即时过滤返回，RPC 降级后台刷新——主进程拥塞时筛选零等待
         lastFetched = cached
         void refreshLedger(projectId, seq, req.signal)
-        return bugCandidates(searchBugs(cached, req.query), { statusScope: scope, nowMs: now() })
+        return bugCandidates(searchBugs(cached, req.query), {
+          statusScope: scope,
+          nowMs: now(),
+        })
       }
       // 零缓存回退（原语义）：现查等待 + 竞态守卫；带查询口径取数不整表入缓存（防漏行），
       // 触发一次后台全量刷新把缓存填上——此后按键全部走本地优先
@@ -425,25 +487,29 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
         const scopeValue = pick.candidate.value
         if (scopeValue !== undefined && scopeValue.startsWith('scope:')) {
           const next = scopeValue.slice('scope:'.length)
-          if ((BUG_STATUS_SCOPES as readonly string[]).includes(next)) scope = next as BugStatusScope
+          if ((BUG_STATUS_SCOPES as readonly string[]).includes(next))
+            scope = next as BugStatusScope
         }
         return 'handled'
       }
       const bugId = pick.candidate.name
       const summary = pick.candidate.label ?? bugId
       // pick 时落快照：候选来自最近取数全卡优先，缺席落最小卡（现查回退可补全）
-      snapshots.set(bugId, lastFetched.find((bug) => bug.bugId === bugId) ?? {
+      snapshots.set(
         bugId,
-        summary,
-        bugDesc: '',
-        triggerDesc: '',
-        expected: '',
-        actual: '',
-        bugStatus: 'open',
-        reporter: '',
-        createdAt: '',
-        updatedAt: '',
-      })
+        lastFetched.find((bug) => bug.bugId === bugId) ?? {
+          bugId,
+          summary,
+          bugDesc: '',
+          triggerDesc: '',
+          expected: '',
+          actual: '',
+          bugStatus: 'open',
+          reporter: '',
+          createdAt: '',
+          updatedAt: '',
+        },
+      )
       // chip 构造单一事实源（1.4——快速路径按钮与 @ pick 同径产出）
       return { insert: bugReferenceInsertOf({ bugId, summary }, name) }
     },
@@ -461,7 +527,8 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
       // Root cause: 持久化还原 chip 无插入事件（bug 476b2d3d）——warm 全量预取种底，
       // 会话项目内任意 bug 的 serialize 恒命中全卡；只补缺席，pick 径快照优先。
       for (const card of cards) {
-        if (card.bugDesc && !snapshots.has(card.bugId)) snapshots.set(card.bugId, card)
+        if (card.bugDesc && !snapshots.has(card.bugId))
+          snapshots.set(card.bugId, card)
       }
     },
     seedLedger(projectId, cards) {
@@ -473,7 +540,10 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
         const bugId = bugIdOfRef(ref)
         if (bugId === undefined) return ''
         const summary = snapshots.get(bugId)?.summary
-        return clipboardTextOf(summary !== undefined && summary !== '' ? summary : bugId, bugId)
+        return clipboardTextOf(
+          summary !== undefined && summary !== '' ? summary : bugId,
+          bugId,
+        )
       },
       async serialize(ref, _signal) {
         const bugId = bugIdOfRef(ref)
@@ -481,7 +551,8 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
         try {
           // 快照优先（全量卡——bugDesc 真值在即视为全卡；undefined/空串均不冒充，bug 27ab222b）
           const snapshotted = snapshots.get(bugId)
-          if (snapshotted !== undefined && snapshotted.bugDesc) return serializeBugCard(snapshotted)
+          if (snapshotted !== undefined && snapshotted.bugDesc)
+            return serializeBugCard(snapshotted)
           // 现查回退一：锚定径（serialize 无会话位，锚定走 '' 的唯一项目兜底）
           const tried = new Set<string>()
           const projectId = deps.projectId('')
@@ -522,7 +593,10 @@ export function createBugReferenceSource(deps: BugSourceDeps): BugReferenceSourc
         } catch (error) {
           // 诊断：现查链中途抛错（传输/信封）同样取证
           try {
-            console.warn('[dswf-bug] serialize error fallback', { bugId, error: String(error) })
+            console.warn('[dswf-bug] serialize error fallback', {
+              bugId,
+              error: String(error),
+            })
           } catch {
             // 诊断面零风险
           }
@@ -555,13 +629,19 @@ interface OccurrenceSpan {
   readonly length: number
 }
 
-function occurrenceSpansOf(occurrences: readonly unknown[] | undefined): readonly OccurrenceSpan[] {
+function occurrenceSpansOf(
+  occurrences: readonly unknown[] | undefined,
+): readonly OccurrenceSpan[] {
   if (occurrences === undefined) return []
   const spans: OccurrenceSpan[] = []
   for (const item of occurrences) {
     if (typeof item !== 'object' || item === null) continue
     const record = item as Record<string, unknown>
-    if (typeof record['offset'] !== 'number' || typeof record['length'] !== 'number') continue
+    if (
+      typeof record['offset'] !== 'number' ||
+      typeof record['length'] !== 'number'
+    )
+      continue
     spans.push({ offset: record['offset'], length: record['length'] })
   }
   return spans
@@ -586,8 +666,15 @@ export function pendingBugChipRestores(state: {
     const end = start + match[0].length
     const bugId = match[2] ?? ''
     if (bugId === '') continue
-    if (covered.some((o) => start < o.offset + o.length && o.offset < end)) continue
-    spans.push({ start, end, bugId, label: match[1] ?? bugId, clipboardText: match[0] })
+    if (covered.some((o) => start < o.offset + o.length && o.offset < end))
+      continue
+    spans.push({
+      start,
+      end,
+      bugId,
+      label: match[1] ?? bugId,
+      clipboardText: match[0],
+    })
   }
   return spans
 }

@@ -78,8 +78,14 @@ export function assembleProjectHostSide(
     let capabilitySeen = false
     const getGitWorktree = (): unknown => {
       try {
-        const capability: unknown = (ctx as unknown as { gitWorktree?: unknown }).gitWorktree
-        if (capability !== undefined && capability !== null && !capabilitySeen) {
+        const capability: unknown = (
+          ctx as unknown as { gitWorktree?: unknown }
+        ).gitWorktree
+        if (
+          capability !== undefined &&
+          capability !== null &&
+          !capabilitySeen
+        ) {
           capabilitySeen = true
           diag('[git-worktree] gitWorktree 能力服务已解析（具名消费）')
         }
@@ -92,7 +98,9 @@ export function assembleProjectHostSide(
     // git 缺席/provide 失败三态共因收口，不再静默恒独立模式）
     setTimeout(() => {
       if (!capabilitySeen) {
-        diag('[git-worktree] gitWorktree 能力服务未解析（插件未装载/git 缺席/provide 失败）——worktree RPC 恒独立模式')
+        diag(
+          '[git-worktree] gitWorktree 能力服务未解析（插件未装载/git 缺席/provide 失败）——worktree RPC 恒独立模式',
+        )
       }
     }, 8_000).unref?.()
     // worktree-domain-migration 1.2 注入点重构：宿主只做官方服务对象取法（惰性取法闭包
@@ -101,7 +109,7 @@ export function assembleProjectHostSide(
     // 官方服务取法 root 锚定优先（sessionPersistence/sessionController provide 于根 ctx；
     // 插件 ctx 属性访问在无 inject 声明宿主可能拒绝/缺席——root ?? ctx 双探针惰性取法，
     // AGENTS 1.6 检测永不缓存同径）。
-    const rootFace = (rootCtxOf(rawCtx) as unknown) as ServiceGetFace
+    const rootFace = rootCtxOf(rawCtx) as unknown as ServiceGetFace
     const safeGet = (face: ServiceGetFace, name: string): unknown => {
       try {
         const value = face.get(name)
@@ -110,15 +118,27 @@ export function assembleProjectHostSide(
         return undefined
       }
     }
-    const sessionController = (safeGet(rootFace, 'sessionController') ?? safeGet(servicesFace, 'sessionController')) as SessionControllerFace | undefined
-    const sessionPersistence = (safeGet(rootFace, 'sessionPersistence') ?? safeGet(servicesFace, 'sessionPersistence')) as SessionPersistenceFace | undefined
-    if (sessionPersistence !== undefined) diag('[git-worktree] sessionPersistence 已解析（root 锚定取法）')
-    else diag('[git-worktree] sessionPersistence 缺席（root/插件 ctx 双探针落空）——seal 判定退独立模式')
+    const sessionController = (safeGet(rootFace, 'sessionController') ??
+      safeGet(servicesFace, 'sessionController')) as
+      | SessionControllerFace
+      | undefined
+    const sessionPersistence = (safeGet(rootFace, 'sessionPersistence') ??
+      safeGet(servicesFace, 'sessionPersistence')) as
+      | SessionPersistenceFace
+      | undefined
+    if (sessionPersistence !== undefined)
+      diag('[git-worktree] sessionPersistence 已解析（root 锚定取法）')
+    else
+      diag(
+        '[git-worktree] sessionPersistence 缺席（root/插件 ctx 双探针落空）——seal 判定退独立模式',
+      )
     // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性 + 运行期存在性检查
     // ——AGENTS.md Cordis 可选具名服务取法裁决同径）；缺席 = 零归属面降级（宿主不受影响）。
     const getWorkspaceRegistry = (): unknown => {
       try {
-        const registry: unknown = (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
+        const registry: unknown = (
+          ctx as unknown as { workspaceRegistry?: unknown }
+        ).workspaceRegistry
         return registry ?? undefined
       } catch {
         return undefined // 服务未装载（旧环境/插件行缺席）——零归属面
@@ -132,7 +152,11 @@ export function assembleProjectHostSide(
       readonly infoDiag?: ((message: string) => void) | undefined
     }
     const capabilityCacheDiagOf =
-      (pick: (cap: CacheDiagCapabilityFace) => ((message: string) => void) | undefined) =>
+      (
+        pick: (
+          cap: CacheDiagCapabilityFace,
+        ) => ((message: string) => void) | undefined,
+      ) =>
       (message: string): void => {
         try {
           const cap = getGitWorktree() as CacheDiagCapabilityFace | undefined
@@ -153,9 +177,9 @@ export function assembleProjectHostSide(
       // 事件直写合法缝）。注册失败 fail-soft（留痕由 seal 漂移校验惰性补写兜底）。
       onSessionCreated: (handler) => {
         try {
-          return ctx.on('session/created', (session) => handler((session as { id: string }).id)) as
-            | (() => void)
-            | undefined
+          return ctx.on('session/created', (session) =>
+            handler((session as { id: string }).id),
+          ) as (() => void) | undefined
         } catch {
           return undefined
         }
@@ -163,7 +187,9 @@ export function assembleProjectHostSide(
       // binding-derivation §2.2：活会话解析缝（官方 sessions store——留痕 append 面解析）
       liveSessions: () => {
         try {
-          return servicesFace.get('sessions') as { get(id: string): LiveSessionFace | undefined } | undefined
+          return servicesFace.get('sessions') as
+            | { get(id: string): LiveSessionFace | undefined }
+            | undefined
         } catch {
           return undefined
         }
@@ -193,9 +219,14 @@ export function assembleProjectHostSide(
       infoDiag: capabilityCacheDiagOf((cap) => cap.infoDiag),
     })
     // G7① 发送拦截撤销缝（装配门在工厂内——能力解析后 install，关停链 revoke）
-    return { service: assembled.service, revokeSendGuard: assembled.revokeSendGuard }
+    return {
+      service: assembled.service,
+      revokeSendGuard: assembled.revokeSendGuard,
+    }
   } catch (cause) {
-    diag(`[git-worktree] forgeWorktree 服务装配失败（RPC/拦截零装配，宿主不受影响）：${String(cause)}`)
+    diag(
+      `[git-worktree] forgeWorktree 服务装配失败（RPC/拦截零装配，宿主不受影响）：${String(cause)}`,
+    )
     return { service: undefined, revokeSendGuard: undefined }
   }
 }

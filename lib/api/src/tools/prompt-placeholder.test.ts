@@ -2,13 +2,19 @@
 // 值表注入即全路径可测）。路径分隔符断言口径：函数对值表值原样透传、零改写——
 // 输出中的路径分隔符必须与值表样本路径逐字符一致。
 import { describe, expect, it } from 'vitest'
-import { detectResidualPlaceholder, replacePromptPlaceholders } from './prompt-placeholder.js'
+import {
+  detectResidualPlaceholder,
+  replacePromptPlaceholders,
+} from './prompt-placeholder.js'
 import { XML_TAG_SET } from '../xml-tags.js'
 
 describe('replacePromptPlaceholders', () => {
   it('值表已知的 <名称> 占位符全部替换', () => {
     const text = '文档根 <文档根>；ADR 目录 <ADR 目录>。'
-    const values = { '文档根': 'Z:\\project\\dsh-forge\\docs\\', 'ADR 目录': 'Z:\\project\\dsh-forge\\docs\\adr\\' }
+    const values = {
+      文档根: 'Z:\\project\\dsh-forge\\docs\\',
+      'ADR 目录': 'Z:\\project\\dsh-forge\\docs\\adr\\',
+    }
     expect(replacePromptPlaceholders(text, values)).toBe(
       '文档根 Z:\\project\\dsh-forge\\docs\\；ADR 目录 Z:\\project\\dsh-forge\\docs\\adr\\。',
     )
@@ -16,20 +22,22 @@ describe('replacePromptPlaceholders', () => {
 
   it('输出路径分隔符与值表样本路径一致（原样透传、零改写）', () => {
     const sample = 'Z:\\project\\dsh-forge\\.forge\\specs\\'
-    const output = replacePromptPlaceholders('<Spec 文档基目录>', { 'Spec 文档基目录': sample })
+    const output = replacePromptPlaceholders('<Spec 文档基目录>', {
+      'Spec 文档基目录': sample,
+    })
     expect(output).toBe(sample)
     expect(output.split('\\').length).toBe(sample.split('\\').length)
   })
 
   it('值表缺名的占位符原样保留（退路由调用方先行落到值表）', () => {
     const text = '<已知> 与 <未知>'
-    const values = { '已知': 'X' }
+    const values = { 已知: 'X' }
     expect(replacePromptPlaceholders(text, values)).toBe('X 与 <未知>')
   })
 
   it('同文名多处出现全部替换；无占位符正文原样返回', () => {
     expect(replacePromptPlaceholders('<d>-<d>', { d: '/a' })).toBe('/a-/a')
-    expect(replacePromptPlaceholders('无占位符', { })).toBe('无占位符')
+    expect(replacePromptPlaceholders('无占位符', {})).toBe('无占位符')
   })
 })
 
@@ -44,7 +52,9 @@ describe('detectResidualPlaceholder', () => {
   })
 
   it('自定义豁免集覆盖默认', () => {
-    expect(detectResidualPlaceholder('<slug> 与 <n>', new Set(['slug']))).toBe('n')
+    expect(detectResidualPlaceholder('<slug> 与 <n>', new Set(['slug']))).toBe(
+      'n',
+    )
   })
 
   it('无残留 = undefined', () => {

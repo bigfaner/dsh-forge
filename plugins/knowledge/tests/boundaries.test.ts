@@ -12,14 +12,20 @@ const PKG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 describe('SC-2 插件零 core / 零 expert-squad 依赖（构建图机械自证）', () => {
   it('package.json dependencies 不含 @dsh-forge/core 与 expert-squad（发版运行期零边——可独立发版前提）', () => {
-    const pkg = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8')) as Record<
-      string,
-      Record<string, string> | undefined
-    >
-    for (const key of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+    const pkg = JSON.parse(
+      readFileSync(join(PKG_DIR, 'package.json'), 'utf8'),
+    ) as Record<string, Record<string, string> | undefined>
+    for (const key of [
+      'dependencies',
+      'peerDependencies',
+      'optionalDependencies',
+    ]) {
       const names = Object.keys(pkg[key] ?? {})
       expect(names, key).not.toContain('@dsh-forge/core')
-      expect(names.filter((n) => n.includes('expert-squad')), key).toEqual([])
+      expect(
+        names.filter((n) => n.includes('expert-squad')),
+        key,
+      ).toEqual([])
     }
   })
 
@@ -29,14 +35,17 @@ describe('SC-2 插件零 core / 零 expert-squad 依赖（构建图机械自证�
       for (const ent of readdirSync(dir, { withFileTypes: true })) {
         const p = join(dir, ent.name)
         if (ent.isDirectory()) walk(p)
-        else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.test.ts')) files.push(p)
+        else if (ent.name.endsWith('.ts') && !ent.name.endsWith('.test.ts'))
+          files.push(p)
       }
     }
     walk(join(PKG_DIR, 'host'))
     expect(files.length).toBeGreaterThan(0)
     // import 语句面（静态 import / export-from / 动态 import / require——注释与字符串文案不计）
-    const importRe = /^\s*(?:import|export)[^;\n]*['"][^'"]*(?:@dsh-forge\/core|expert-squad)['"]/m
-    const dynamicRe = /(?:import\s*\(\s*|require\s*\(\s*)['"][^'"]*(?:@dsh-forge\/core|expert-squad)['"]/
+    const importRe =
+      /^\s*(?:import|export)[^;\n]*['"][^'"]*(?:@dsh-forge\/core|expert-squad)['"]/m
+    const dynamicRe =
+      /(?:import\s*\(\s*|require\s*\(\s*)['"][^'"]*(?:@dsh-forge\/core|expert-squad)['"]/
     for (const f of files) {
       const src = readFileSync(f, 'utf8')
       expect(src, f).not.toMatch(importRe)
@@ -45,7 +54,9 @@ describe('SC-2 插件零 core / 零 expert-squad 依赖（构建图机械自证�
   })
 
   it('tsconfig references = lib-api（零 core / 零 expert-squad 边——build 面零外业务 import）', () => {
-    const ts = JSON.parse(readFileSync(join(PKG_DIR, 'tsconfig.json'), 'utf8')) as {
+    const ts = JSON.parse(
+      readFileSync(join(PKG_DIR, 'tsconfig.json'), 'utf8'),
+    ) as {
       references?: { path: string }[]
     }
     const refs = (ts.references ?? []).map((r) => r.path)

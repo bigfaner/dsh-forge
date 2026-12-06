@@ -6,10 +6,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../host/storage/index.js'
-import { createKnowledgeService, truncateTriggerSnap } from '../../host/service/service.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../host/storage/index.js'
+import {
+  createKnowledgeService,
+  truncateTriggerSnap,
+} from '../../host/service/service.js'
 import type { BrowseKnowledgeService } from '../../host/service/types.js'
-import type { RecallFeedbackOutcome, RecallFeedbackResult } from '../../host/service/types.js'
+import type {
+  RecallFeedbackOutcome,
+  RecallFeedbackResult,
+} from '../../host/service/types.js'
 
 let home: string
 let service: BrowseKnowledgeService
@@ -20,11 +29,17 @@ let db: import('@dsh-forge/lib-db').Database
 let apiEntryId: number
 
 const rowsOf = (where = ''): Record<string, unknown>[] =>
-  db.prepare(`SELECT * FROM knowledge_recall_logs ${where}`).all() as Record<string, unknown>[]
+  db.prepare(`SELECT * FROM knowledge_recall_logs ${where}`).all() as Record<
+    string,
+    unknown
+  >[]
 
 /** RecallFeedbackOutcome 判别联合收窄（results 变体提取——rejected-request 变体即非预期） */
-const resultsOf = (o: RecallFeedbackOutcome): readonly RecallFeedbackResult[] => {
-  if (!('results' in o)) throw new Error(`请求级拒收（非预期）：${o.code} ${o.message}`)
+const resultsOf = (
+  o: RecallFeedbackOutcome,
+): readonly RecallFeedbackResult[] => {
+  if (!('results' in o))
+    throw new Error(`请求级拒收（非预期）：${o.code} ${o.message}`)
   return o.results
 }
 
@@ -43,7 +58,9 @@ beforeAll(async () => {
   createKnowledgeRegistry(db).upsert(wsDir, knowledgeDir, projectId)
   service = createKnowledgeService({ db, resolveWsPath: () => undefined })
   await service.rebuildIndex(projectId)
-  apiEntryId = (await service.search({ projectId, sessionId: 'seed' })).find((h) => h.frontmatterId === 'kb-api')!.entryId
+  apiEntryId = (await service.search({ projectId, sessionId: 'seed' })).find(
+    (h) => h.frontmatterId === 'kb-api',
+  )!.entryId
 })
 
 afterAll(() => {
@@ -73,14 +90,26 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
     }
     // 无派生键调用 = 双 NULL（web/RPC 径 legacy 同形）
     await service.search({ projectId, sessionId: 's-attr', text: 'api' })
-    const legacyRows = rowsOf(`WHERE session_id = 's-attr' AND call_id != 'call-attr-1'`)
+    const legacyRows = rowsOf(
+      `WHERE session_id = 's-attr' AND call_id != 'call-attr-1'`,
+    )
     expect(legacyRows.length).toBeGreaterThan(0)
-    expect(legacyRows.every((r) => r['turn_seq'] === null && r['trigger_snap'] === null)).toBe(true)
+    expect(
+      legacyRows.every(
+        (r) => r['turn_seq'] === null && r['trigger_snap'] === null,
+      ),
+    ).toBe(true)
     expect(rowsOf().length).toBe(before + rows.length + legacyRows.length)
   })
 
   it('trigger_snap 2000 字符单点截断（含尾部标记——总长 ≤2000）', async () => {
-    await service.search({ projectId, sessionId: 's-trunc', text: 'api', triggerText: 'x'.repeat(5000), turnSeq: 1 })
+    await service.search({
+      projectId,
+      sessionId: 's-trunc',
+      text: 'api',
+      triggerText: 'x'.repeat(5000),
+      turnSeq: 1,
+    })
     const row = rowsOf(`WHERE session_id = 's-trunc'`)[0]!
     expect(String(row['trigger_snap']).length).toBe(2000)
     expect(String(row['trigger_snap'])).toContain('[trigger truncated]')
@@ -95,17 +124,31 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
   })
 
   it('annotateSearchHint：hint 落同 call 行 query_json 快照键（零新列）；null 撤键', async () => {
-    await service.search({ projectId, sessionId: 's-hint', text: 'nope-nothing', callId: 'call-hint-1' })
-    service.annotateSearchHint({ callId: 'call-hint-1', hint: 'zero hits. You may reword once and retry with retry=true.' })
+    await service.search({
+      projectId,
+      sessionId: 's-hint',
+      text: 'nope-nothing',
+      callId: 'call-hint-1',
+    })
+    service.annotateSearchHint({
+      callId: 'call-hint-1',
+      hint: 'zero hits. You may reword once and retry with retry=true.',
+    })
     const rows = rowsOf(`WHERE call_id = 'call-hint-1'`)
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
-      const snap = JSON.parse(String(row['query_json'])) as Record<string, unknown>
+      const snap = JSON.parse(String(row['query_json'])) as Record<
+        string,
+        unknown
+      >
       expect(snap['hint']).toContain('zero hits')
     }
     service.annotateSearchHint({ callId: 'call-hint-1', hint: null })
     for (const row of rowsOf(`WHERE call_id = 'call-hint-1'`)) {
-      expect('hint' in (JSON.parse(String(row['query_json'])) as Record<string, unknown>)).toBe(false)
+      expect(
+        'hint' in
+          (JSON.parse(String(row['query_json'])) as Record<string, unknown>),
+      ).toBe(false)
     }
   })
 })
@@ -113,25 +156,61 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
 describe('read / read-abstract / browse 召回写入点（verb 四值）', () => {
   it('read：verb=read 行落账 + content_snap 全文快照不截断；denied 径零落账', async () => {
     const before = rowsOf().length
-    const outcome = await service.read({ projectId, sessionId: 's-read', id: 'kb-api', turnSeq: 5, triggerText: '读一下 API 规范' })
+    const outcome = await service.read({
+      projectId,
+      sessionId: 's-read',
+      id: 'kb-api',
+      turnSeq: 5,
+      triggerText: '读一下 API 规范',
+    })
     expect(outcome.outcome).toBe('read')
     const rows = rowsOf(`WHERE session_id = 's-read'`)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ verb: 'read', entry_id: apiEntryId, frontmatter_id: 'kb-api', turn_seq: 5, trigger_snap: '读一下 API 规范', score: null })
-    expect(rows[0]!['content_snap']).toBe('---\ntitle: API\nid: kb-api\nstatus: confirmed\nsummary: 接口规范\nkeywords: [api]\n---\nAPI 正文全文内容')
+    expect(rows[0]).toMatchObject({
+      verb: 'read',
+      entry_id: apiEntryId,
+      frontmatter_id: 'kb-api',
+      turn_seq: 5,
+      trigger_snap: '读一下 API 规范',
+      score: null,
+    })
+    expect(rows[0]!['content_snap']).toBe(
+      '---\ntitle: API\nid: kb-api\nstatus: confirmed\nsummary: 接口规范\nkeywords: [api]\n---\nAPI 正文全文内容',
+    )
     // denied（unconfirmed 条目）零落账
     await service.read({ projectId, sessionId: 's-read', id: 'no-such-entry' })
     expect(rowsOf().length).toBe(before + 1)
   })
 
   it('browseEntries：verb=browse 页内条目锚落账 + domain/offset/limit/order 落 query_json 快照键', async () => {
-    await service.browseEntries({ projectId, sessionId: 's-browse', domain: 'backend', offset: 0, limit: 1, order: 'created', turnSeq: 3, triggerText: '浏览 backend' })
+    await service.browseEntries({
+      projectId,
+      sessionId: 's-browse',
+      domain: 'backend',
+      offset: 0,
+      limit: 1,
+      order: 'created',
+      turnSeq: 3,
+      triggerText: '浏览 backend',
+    })
     const rows = rowsOf(`WHERE session_id = 's-browse'`)
     expect(rows).toHaveLength(1)
     const row = rows[0]!
-    expect(row).toMatchObject({ verb: 'browse', turn_seq: 3, trigger_snap: '浏览 backend' })
-    const snap = JSON.parse(String(row['query_json'])) as Record<string, unknown>
-    expect(snap).toMatchObject({ domain: 'backend', offset: 0, limit: 1, order: 'created' })
+    expect(row).toMatchObject({
+      verb: 'browse',
+      turn_seq: 3,
+      trigger_snap: '浏览 backend',
+    })
+    const snap = JSON.parse(String(row['query_json'])) as Record<
+      string,
+      unknown
+    >
+    expect(snap).toMatchObject({
+      domain: 'backend',
+      offset: 0,
+      limit: 1,
+      order: 'created',
+    })
     // 页内条目锚：limit=1 → 恰 1 命中行（browse 不计热——heat 终式 read=1.0 其余 0）
     expect(row['hit_count']).toBe(1)
     expect(row['entry_id']).toBeTypeOf('number')
@@ -148,84 +227,236 @@ describe('recallFeedback（feedback.ts 三值应用层）', () => {
     )
     const ids: number[] = []
     for (let i = 0; i < 3; i += 1) {
-      ids.push(Number(insert.run(projectId, callId, apiEntryId, new Date().toISOString()).lastInsertRowid))
+      ids.push(
+        Number(
+          insert.run(projectId, callId, apiEntryId, new Date().toISOString())
+            .lastInsertRowid,
+        ),
+      )
     }
     return ids
   }
 
   it('行级 👍 落账 → toggle 撤销（feedback=0 + note/at 双 NULL）', async () => {
     const [rowId] = seedCallRows('fb-call-1')
-    const r1 = await service.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: 1 })
+    const r1 = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: 1,
+    })
     expect(r1).toEqual({ results: [{ rowId, outcome: 'success' }] })
-    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({ feedback: 1, feedback_note: null })
-    const r2 = await service.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: 0 })
+    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({
+      feedback: 1,
+      feedback_note: null,
+    })
+    const r2 = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: 0,
+    })
     expect(r2).toEqual({ results: [{ rowId, outcome: 'success' }] })
-    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({ feedback: 0, feedback_note: null, feedback_at: null })
+    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({
+      feedback: 0,
+      feedback_note: null,
+      feedback_at: null,
+    })
   })
 
   it('行级 👎 必附说明：空 note = note-required 不落账；带 note 落账（note 原文入行）', async () => {
     const [rowId] = seedCallRows('fb-call-2')
-    const bad = await service.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: -1 })
-    expect(bad).toEqual({ results: [{ rowId, outcome: 'failure', code: 'note-required', message: expect.any(String) }] })
-    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({ feedback: 0, feedback_note: null })
-    const ok = await service.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: -1, note: '检索词偏离主题' })
+    const bad = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: -1,
+    })
+    expect(bad).toEqual({
+      results: [
+        {
+          rowId,
+          outcome: 'failure',
+          code: 'note-required',
+          message: expect.any(String),
+        },
+      ],
+    })
+    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({
+      feedback: 0,
+      feedback_note: null,
+    })
+    const ok = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: -1,
+      note: '检索词偏离主题',
+    })
     expect(resultsOf(ok)[0]).toEqual({ rowId, outcome: 'success' })
-    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({ feedback: -1, feedback_note: '检索词偏离主题' })
-    expect(rowsOf(`WHERE id = ${rowId}`)[0]!['feedback_at']).toBeTypeOf('string')
+    expect(rowsOf(`WHERE id = ${rowId}`)[0]).toMatchObject({
+      feedback: -1,
+      feedback_note: '检索词偏离主题',
+    })
+    expect(rowsOf(`WHERE id = ${rowId}`)[0]!['feedback_at']).toBeTypeOf(
+      'string',
+    )
   })
 
   it('👍/撤销携 note = note-required（应用层保证 feedback∈{1,0} 零 note）', async () => {
     const [rowId] = seedCallRows('fb-call-3')
-    const bad = await service.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: 1, note: '不该有' })
-    expect(resultsOf(bad)[0]).toMatchObject({ outcome: 'failure', code: 'note-required' })
+    const bad = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: 1,
+      note: '不该有',
+    })
+    expect(resultsOf(bad)[0]).toMatchObject({
+      outcome: 'failure',
+      code: 'note-required',
+    })
   })
 
   it('rowId 未命中 = not-found；unconfirmed 条目行 = unconfirmed（入口仅 confirmed）', async () => {
-    const nf = await service.recallFeedback({ projectId, action: 'row', rowId: 999999, feedback: 1 })
-    expect(resultsOf(nf)[0]).toMatchObject({ outcome: 'failure', code: 'not-found' })
+    const nf = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: 999999,
+      feedback: 1,
+    })
+    expect(resultsOf(nf)[0]).toMatchObject({
+      outcome: 'failure',
+      code: 'not-found',
+    })
     const insert = db.prepare(
       `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap, domain_snap, query_json, hit_count, created_at)
        VALUES (?, 'fb-call-4', 'fb', 'search', NULL, NULL, NULL, NULL, '{}', 0, ?)`,
     )
-    const sentinel = Number(insert.run(projectId, new Date().toISOString()).lastInsertRowid)
-    const uc = await service.recallFeedback({ projectId, action: 'row', rowId: sentinel, feedback: 1 })
-    expect(resultsOf(uc)[0]).toMatchObject({ outcome: 'failure', code: 'unconfirmed' })
+    const sentinel = Number(
+      insert.run(projectId, new Date().toISOString()).lastInsertRowid,
+    )
+    const uc = await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: sentinel,
+      feedback: 1,
+    })
+    expect(resultsOf(uc)[0]).toMatchObject({
+      outcome: 'failure',
+      code: 'unconfirmed',
+    })
   })
 
   it('事件级批 👎：同 call 全行批更；已显式 👍 的行不被覆盖；批撤销只清已👎行（行级 👍 不受牵连）', async () => {
     const ids = seedCallRows('fb-call-5')
-    await service.recallFeedback({ projectId, action: 'row', rowId: ids[0]!, feedback: 1 }) // 首行显式 👍
-    const batch = await service.recallFeedback({ projectId, action: 'batch', callId: 'fb-call-5', feedback: -1, note: '整批误召回' })
-    expect(resultsOf(batch).map((r) => r.outcome)).toEqual(['success', 'success', 'success'])
-    expect(rowsOf(`WHERE id = ${ids[0]}`)[0]).toMatchObject({ feedback: 1, feedback_note: null }) // 👍 行不被覆盖
-    expect(rowsOf(`WHERE id = ${ids[1]}`)[0]).toMatchObject({ feedback: -1, feedback_note: '整批误召回' })
+    await service.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: ids[0]!,
+      feedback: 1,
+    }) // 首行显式 👍
+    const batch = await service.recallFeedback({
+      projectId,
+      action: 'batch',
+      callId: 'fb-call-5',
+      feedback: -1,
+      note: '整批误召回',
+    })
+    expect(resultsOf(batch).map((r) => r.outcome)).toEqual([
+      'success',
+      'success',
+      'success',
+    ])
+    expect(rowsOf(`WHERE id = ${ids[0]}`)[0]).toMatchObject({
+      feedback: 1,
+      feedback_note: null,
+    }) // 👍 行不被覆盖
+    expect(rowsOf(`WHERE id = ${ids[1]}`)[0]).toMatchObject({
+      feedback: -1,
+      feedback_note: '整批误召回',
+    })
     expect(rowsOf(`WHERE id = ${ids[2]}`)[0]).toMatchObject({ feedback: -1 })
     // 批撤销：行级 👍 不受牵连
-    const revoke = await service.recallFeedback({ projectId, action: 'batch', callId: 'fb-call-5', feedback: 0 })
+    const revoke = await service.recallFeedback({
+      projectId,
+      action: 'batch',
+      callId: 'fb-call-5',
+      feedback: 0,
+    })
     expect(resultsOf(revoke).every((r) => r.outcome === 'success')).toBe(true)
     expect(rowsOf(`WHERE id = ${ids[0]}`)[0]).toMatchObject({ feedback: 1 })
-    expect(rowsOf(`WHERE id = ${ids[1]}`)[0]).toMatchObject({ feedback: 0, feedback_note: null, feedback_at: null })
+    expect(rowsOf(`WHERE id = ${ids[1]}`)[0]).toMatchObject({
+      feedback: 0,
+      feedback_note: null,
+      feedback_at: null,
+    })
   })
 
   it('请求级拒收：batch 携 👍 / feedback 越界 / action 非法（零写入）', async () => {
     const before = rowsOf().length
-    expect(await service.recallFeedback({ projectId, action: 'batch', callId: 'x', feedback: 1 as never })).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
-    expect(await service.recallFeedback({ projectId, action: 'row', rowId: 1, feedback: 2 as never })).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
-    expect(await service.recallFeedback({ projectId, action: 'nope' as never, rowId: 1, feedback: 1 })).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
+    expect(
+      await service.recallFeedback({
+        projectId,
+        action: 'batch',
+        callId: 'x',
+        feedback: 1 as never,
+      }),
+    ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
+    expect(
+      await service.recallFeedback({
+        projectId,
+        action: 'row',
+        rowId: 1,
+        feedback: 2 as never,
+      }),
+    ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
+    expect(
+      await service.recallFeedback({
+        projectId,
+        action: 'nope' as never,
+        rowId: 1,
+        feedback: 1,
+      }),
+    ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(rowsOf().length).toBe(before)
   })
 
   it('callId 未命中 = results 空数组回执（无行可更，非错误）；全动作 diag（含撤销）', async () => {
     const collect: DiagEventPayload[] = []
-    const svc = createKnowledgeService({ db, resolveWsPath: () => undefined, emit: (p) => collect.push(p) })
-    const empty = await svc.recallFeedback({ projectId, action: 'batch', callId: 'no-such-call', feedback: -1, note: 'n' })
+    const svc = createKnowledgeService({
+      db,
+      resolveWsPath: () => undefined,
+      emit: (p) => collect.push(p),
+    })
+    const empty = await svc.recallFeedback({
+      projectId,
+      action: 'batch',
+      callId: 'no-such-call',
+      feedback: -1,
+      note: 'n',
+    })
     expect(empty).toEqual({ results: [] })
     const [rowId] = seedCallRows('fb-call-6')
-    await svc.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: 1 })
-    await svc.recallFeedback({ projectId, action: 'row', rowId: rowId!, feedback: 0 })
-    const fbDiags = collect.filter((d) => d.event === 'knowledge-recall-feedback')
+    await svc.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: 1,
+    })
+    await svc.recallFeedback({
+      projectId,
+      action: 'row',
+      rowId: rowId!,
+      feedback: 0,
+    })
+    const fbDiags = collect.filter(
+      (d) => d.event === 'knowledge-recall-feedback',
+    )
     expect(fbDiags.length).toBeGreaterThanOrEqual(3) // 批 + 👍 + 撤销
-    expect(fbDiags.every((d) => !JSON.stringify(d.message).includes('不该有'))).toBe(true)
+    expect(
+      fbDiags.every((d) => !JSON.stringify(d.message).includes('不该有')),
+    ).toBe(true)
   })
 })
 
@@ -245,16 +476,26 @@ describe('write scope=global（全局库写入——网关签名零改）', () =
       necessity: { stable: true, nonTrivial: true, value: true },
     })
     expect(out.outcome).toBe('written')
-    expect((out as { filePath: string }).filePath.startsWith(globalDir)).toBe(true)
+    expect((out as { filePath: string }).filePath.startsWith(globalDir)).toBe(
+      true,
+    )
     // 未注册环境 fail-loud（裸错——与 requireProject 同语义）
     const bare = openKnowledgeDatabase(join(home, 'bare.db'))
-    const bareSvc = createKnowledgeService({ db: bare, resolveWsPath: () => undefined })
-    await expect(bareSvc.write({
-      projectId,
-      title: 'x', summary: 'x', keywords: ['x'], body: 'x',
-      scope: 'global',
-      necessity: { stable: true, nonTrivial: true, value: true },
-    })).rejects.toThrow(/全局知识库未注册/)
+    const bareSvc = createKnowledgeService({
+      db: bare,
+      resolveWsPath: () => undefined,
+    })
+    await expect(
+      bareSvc.write({
+        projectId,
+        title: 'x',
+        summary: 'x',
+        keywords: ['x'],
+        body: 'x',
+        scope: 'global',
+        necessity: { stable: true, nonTrivial: true, value: true },
+      }),
+    ).rejects.toThrow(/全局知识库未注册/)
     bare.close()
     db.prepare(`DELETE FROM knowledge_registry WHERE scope = 'global'`).run()
   })

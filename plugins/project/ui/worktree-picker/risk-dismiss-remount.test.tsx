@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import type { WorktreeFacesRpc } from '../rpc.js'
-import { installWorktreePrefsFace, type ConfigFormMirror } from '../settings-section/index.js'
+import {
+  installWorktreePrefsFace,
+  type ConfigFormMirror,
+} from '../settings-section/index.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
 import { riskDismissedMemoryOf, riskDismissedMemorySync } from './model.js'
 
@@ -19,17 +22,46 @@ const WT_A = 'C:/repo/.forge/worktrees/wt-a'
 const WT_B = 'C:/repo/.forge/worktrees/wt-b'
 
 const ROWS = [
-  { path: MAIN, branch: 'main', worktreeName: 'repo', workspaceId: 'ws-main', isMain: true, present: true },
-  { path: WT_A, branch: 'feat/a', worktreeName: 'wt-a', workspaceId: 'ws-a', isMain: false, present: true },
-  { path: WT_B, branch: 'feat/b', worktreeName: 'wt-b', workspaceId: 'ws-b', isMain: false, present: true },
+  {
+    path: MAIN,
+    branch: 'main',
+    worktreeName: 'repo',
+    workspaceId: 'ws-main',
+    isMain: true,
+    present: true,
+  },
+  {
+    path: WT_A,
+    branch: 'feat/a',
+    worktreeName: 'wt-a',
+    workspaceId: 'ws-a',
+    isMain: false,
+    present: true,
+  },
+  {
+    path: WT_B,
+    branch: 'feat/b',
+    worktreeName: 'wt-b',
+    workspaceId: 'ws-b',
+    isMain: false,
+    present: true,
+  },
 ]
 
 /** configForms mirror 替身（官方 ConfigFormMirror 同型——worktree.crossBranchRiskDismissed 位） */
-function configFormsMirror(setCalls: unknown[], readValue: unknown): ConfigFormMirror {
+function configFormsMirror(
+  setCalls: unknown[],
+  readValue: unknown,
+): ConfigFormMirror {
   let value = readValue
   const listeners = new Set<() => void>()
   return {
-    getSnapshot: () => ({ status: 'ready', value, revision: 1, writable: true }),
+    getSnapshot: () => ({
+      status: 'ready',
+      value,
+      revision: 1,
+      writable: true,
+    }),
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -45,14 +77,23 @@ function configFormsMirror(setCalls: unknown[], readValue: unknown): ConfigFormM
 }
 
 /** rpc 替身：configForms face 恒 ready（写透 = mirror.set——竞态窗语义由重挂时点读承担） */
-function dismissRpc(setCalls: unknown[], readValue: unknown = {}): () => WorktreeFacesRpc {
+function dismissRpc(
+  setCalls: unknown[],
+  readValue: unknown = {},
+): () => WorktreeFacesRpc {
   const mirror = configFormsMirror(setCalls, readValue)
-  installWorktreePrefsFace(() => ({ get: (ns: string) => (ns === 'project' ? mirror : undefined) }))
+  installWorktreePrefsFace(() => ({
+    get: (ns: string) => (ns === 'project' ? mirror : undefined),
+  }))
   return () =>
     ({
       projects: { list: async () => [] },
       worktree: {
-        list: async () => ({ isGit: true, worktreeDir: 'C:/repo/.forge/worktrees', entries: ROWS }),
+        list: async () => ({
+          isGit: true,
+          worktreeDir: 'C:/repo/.forge/worktrees',
+          entries: ROWS,
+        }),
         selected: async () => ({}),
         select: async () => ({}),
         branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
@@ -62,8 +103,13 @@ function dismissRpc(setCalls: unknown[], readValue: unknown = {}): () => Worktre
     }) as unknown as WorktreeFacesRpc
 }
 
-async function mountHero(rpc: () => WorktreeFacesRpc, opened: string[]): Promise<{ host: HTMLElement; root: ReturnType<typeof createRoot> }> {
-  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (workspaceId: string): void => {
+async function mountHero(
+  rpc: () => WorktreeFacesRpc,
+  opened: string[],
+): Promise<{ host: HTMLElement; root: ReturnType<typeof createRoot> }> {
+  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
+    workspaceId: string,
+  ): void => {
     opened.push(workspaceId)
   }
   const host = document.createElement('div')
@@ -86,9 +132,9 @@ async function clickRow(host: HTMLElement, name: string): Promise<void> {
     trigger!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await Promise.resolve()
   })
-  const row = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
-    (el) => el.textContent?.includes(name),
-  )
+  const row = [
+    ...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]'),
+  ].find((el) => el.textContent?.includes(name))
   expect(row, `${name} 行应呈现`).not.toBeNull()
   await act(async () => {
     row!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -98,20 +144,28 @@ async function clickRow(host: HTMLElement, name: string): Promise<void> {
 }
 
 function riskDialog(): Element | null {
-  return [...document.querySelectorAll('[role="dialog"]')].find((el) => el.textContent?.includes('跨分支风险确认')) ?? null
+  return (
+    [...document.querySelectorAll('[role="dialog"]')].find((el) =>
+      el.textContent?.includes('跨分支风险确认'),
+    ) ?? null
+  )
 }
 
 async function checkDismissAndConfirm(): Promise<void> {
   const dialog = riskDialog()
   expect(dialog, '跨分支确认框应呈现').not.toBeNull()
-  const boxes = dialog!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+  const boxes = dialog!.querySelectorAll<HTMLInputElement>(
+    'input[type="checkbox"]',
+  )
   expect(boxes.length, '知悉勾选 + 不再提示勾选应齐备').toBe(2)
   await act(async () => {
     boxes[0]!.click()
     boxes[1]!.click()
     await Promise.resolve()
   })
-  const confirm = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find((el) => el.textContent?.includes('确认继续'))
+  const confirm = [
+    ...dialog!.querySelectorAll<HTMLButtonElement>('button'),
+  ].find((el) => el.textContent?.includes('确认继续'))
   expect(confirm, '确认钮应呈现').not.toBeNull()
   await act(async () => {
     confirm!.click()
@@ -136,9 +190,10 @@ describe('bug e2a10cd4：「不再提示」跨重挂保持（重挂后换跨分�
     await clickRow(first.host, 'wt-a')
     await checkDismissAndConfirm()
     expect(openedFirst, '确认后应直通 openWorkspace').toEqual(['ws-a'])
-    expect(setCalls, '「不再提示」应写透 configForms（worktree 组整字段）').toEqual([
-      { field: 'worktree', next: { crossBranchRiskDismissed: true } },
-    ])
+    expect(
+      setCalls,
+      '「不再提示」应写透 configForms（worktree 组整字段）',
+    ).toEqual([{ field: 'worktree', next: { crossBranchRiskDismissed: true } }])
     // ② 重挂（openWorkspace 切主视图同构）：mirror 快照仍是写前值（竞态窗同构）——组件态应自模块级记忆水合
     first.root.unmount()
     const openedSecond: string[] = []

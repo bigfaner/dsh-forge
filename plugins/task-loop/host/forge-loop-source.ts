@@ -26,7 +26,10 @@ export const FORGE_LOOP_SOURCE_KIND = 'forge-loop'
 export const FORGE_LOOP_KIND_DISPATCH = 'dispatch'
 
 /** ContextForm notice 形态（官方 ContextFormed 单成员窄取——form='notice' 必带 summary） */
-export type ForgeLoopContextForm = Extract<ContextFormed, { readonly form: 'notice' }>
+export type ForgeLoopContextForm = Extract<
+  ContextFormed,
+  { readonly form: 'notice' }
+>
 
 /** forge 循环注入消息的 source 形状（MessageSourceMap['forge-loop'] 正本） */
 export type ForgeLoopMessageSource = {
@@ -54,11 +57,15 @@ export const FORGE_LOOP_SUMMARY_MAX_CHARS = 120
 
 /** 折叠摘要钳制（≤120 字符——超界省略号截断；forgeLoopSource 铸发单点强制兜底） */
 export function clampLoopSummary(text: string): string {
-  return text.length <= FORGE_LOOP_SUMMARY_MAX_CHARS ? text : `${text.slice(0, FORGE_LOOP_SUMMARY_MAX_CHARS - 1)}…`
+  return text.length <= FORGE_LOOP_SUMMARY_MAX_CHARS
+    ? text
+    : `${text.slice(0, FORGE_LOOP_SUMMARY_MAX_CHARS - 1)}…`
 }
 
 /** 铸发 forge-loop source（runId 铸发唯一；form='notice' + summary≤120——ContextFormed notice 形态） */
-export function forgeLoopSource(meta: ForgeLoopNarrationMeta & { summary: string }): ForgeLoopMessageSource {
+export function forgeLoopSource(
+  meta: ForgeLoopNarrationMeta & { summary: string },
+): ForgeLoopMessageSource {
   return {
     kind: FORGE_LOOP_SOURCE_KIND,
     loopKind: FORGE_LOOP_KIND_DISPATCH,

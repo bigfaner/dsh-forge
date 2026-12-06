@@ -18,14 +18,15 @@ export const KNOWLEDGE_RPC_CHANNEL = '/api'
  * 留出的插件自有 endpoint 缝；endpoint 段官方校验 ^[A-Za-z0-9_$.-]+$，点分族前缀
  * knowledge.* / projects.* 防跨插件 endpoint 撞名且在官方校验集内）。
  */
-export const CONNECTION_ENDPOINT_BY_CHANNEL: Readonly<Record<string, string>> = {
-  'forge:knowledge/browse': 'knowledge.browse',
-  'forge:knowledge/listEntries': 'knowledge.listEntries',
-  'forge:knowledge/entryDetail': 'knowledge.entryDetail',
-  'forge:knowledge/heat': 'knowledge.heat',
-  'forge:knowledge/sessionRecall': 'knowledge.sessionRecall',
-  'forge:knowledge/entryAction': 'knowledge.entryAction',
-  'forge:knowledge/recallFeedback': 'knowledge.recallFeedback',
-  'forge:projects/list': 'projects.list',
-  'forge:projects/get': 'projects.get',
-} as const
+export const CONNECTION_ENDPOINT_BY_CHANNEL: Readonly<Record<string, string>> =
+  {
+    'forge:knowledge/browse': 'knowledge.browse',
+    'forge:knowledge/listEntries': 'knowledge.listEntries',
+    'forge:knowledge/entryDetail': 'knowledge.entryDetail',
+    'forge:knowledge/heat': 'knowledge.heat',
+    'forge:knowledge/sessionRecall': 'knowledge.sessionRecall',
+    'forge:knowledge/entryAction': 'knowledge.entryAction',
+    'forge:knowledge/recallFeedback': 'knowledge.recallFeedback',
+    'forge:projects/list': 'projects.list',
+    'forge:projects/get': 'projects.get',
+  } as const

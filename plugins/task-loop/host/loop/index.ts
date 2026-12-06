@@ -29,7 +29,7 @@ export {
   loopStateForClaim,
   testBaselineBriefOf,
   triageFailureSummary,
-} from "./driver.js";
+} from './driver.js'
 export type {
   FlywheelMetrics,
   FlywheelRunInputs,
@@ -45,7 +45,7 @@ export type {
   LoopTriageFixChain,
   LoopTriageHook,
   LoopTriageInput,
-} from "./driver.js";
+} from './driver.js'
 // 生命周期 seam 类型（工具壳/指令壳消费单源——driver-face.ts）
 export type {
   LoopDriver,
@@ -59,7 +59,7 @@ export type {
   LoopStopResult,
   LoopToolDeps,
   TriageEscalationPayload,
-} from "./driver-face.js";
+} from './driver-face.js'
 // 第三层人工裁决挂钩（userQuestions 面实装——问询材料纯函数 + fail-soft 投递 + 裁决回执；
 // 问询收束协议单源 = escalation-ask.ts，既有 askOption/EscalationAskFace seam 全保留）
 export {
@@ -67,7 +67,7 @@ export {
   createUserQuestionsEscalation,
   renderEscalationAsk,
   renderEscalationReceipt,
-} from "./escalation-ask.js";
+} from './escalation-ask.js'
 export type {
   AskOutcome,
   EscalationAskFace,
@@ -75,10 +75,20 @@ export type {
   EscalationAskOption,
   EscalationAskQuestion,
   UserQuestionsEscalationDeps,
-} from "./escalation-ask.js";
-export { createLoopRegistry } from "./registry.js";
-export type { LoopAwaitingRegistry, LoopBlockedTaskInfo, LoopFlywheelRecord, LoopInFlight, LoopInstanceId, LoopRecord, LoopRegistry, LoopSourceRef, SuspendedPayload } from "./registry.js";
-export type { LoopTerminalEnd } from "./driver.js";
+} from './escalation-ask.js'
+export { createLoopRegistry } from './registry.js'
+export type {
+  LoopAwaitingRegistry,
+  LoopBlockedTaskInfo,
+  LoopFlywheelRecord,
+  LoopInFlight,
+  LoopInstanceId,
+  LoopRecord,
+  LoopRegistry,
+  LoopSourceRef,
+  SuspendedPayload,
+} from './registry.js'
+export type { LoopTerminalEnd } from './driver.js'
 // 动态注入（模板正本 + section 纯投影——装配方 systemPrompt 注册消费）
 export {
   FORGE_TASK_LOOP_SECTION_NAME,
@@ -87,8 +97,8 @@ export {
   detectResidualPlaceholder,
   renderInjection,
   renderLoopGuidance,
-} from "./injection.js";
-export type { LoopGuidancePhase } from "./injection.js";
+} from './injection.js'
+export type { LoopGuidancePhase } from './injection.js'
 // 改进7 · e2e 红灯基线门（宿主装配面真接线——bug ca061ef6）
 export {
   createE2eBaselineFace,
@@ -98,6 +108,9 @@ export {
   issueAttributionCard,
   parseE2eRedCases,
   runE2eBaseline,
-} from "./e2e-baseline.js";
-export type { E2eBaselineFaceDeps, E2eBaselineCache, E2eBaselineRedList } from "./e2e-baseline.js";
-
+} from './e2e-baseline.js'
+export type {
+  E2eBaselineFaceDeps,
+  E2eBaselineCache,
+  E2eBaselineRedList,
+} from './e2e-baseline.js'

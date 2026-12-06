@@ -15,18 +15,34 @@ import {
 } from './browser-model.js'
 
 function summary(overrides: Partial<ProjectSummary> = {}): ProjectSummary {
-  return { id: 'p1', workspaceId: 'w1', name: 'demo', wsPath: 'Z:\\project\\demo', archived: false, ...overrides }
+  return {
+    id: 'p1',
+    workspaceId: 'w1',
+    name: 'demo',
+    wsPath: 'Z:\\project\\demo',
+    archived: false,
+    ...overrides,
+  }
 }
 
 describe('导航态（AC1：双击进入 / 面包屑跳转路径正确）', () => {
   it('初始态：startDir 即 cwd（缺省 null = 首拉主目录）；无选中', () => {
-    expect(initialBrowserState('Z:\\project')).toEqual({ cwd: 'Z:\\project', selected: null })
+    expect(initialBrowserState('Z:\\project')).toEqual({
+      cwd: 'Z:\\project',
+      selected: null,
+    })
     expect(initialBrowserState()).toEqual({ cwd: null, selected: null })
   })
 
   it('导航（双击进入 / 面包屑 / 上一级同径）：cwd 即时切换 + 选中清零', () => {
-    const state = selectEntry(initialBrowserState('Z:\\project'), 'Z:\\project\\dsh')
-    expect(navigateTo(state, 'Z:\\project\\ai')).toEqual({ cwd: 'Z:\\project\\ai', selected: null })
+    const state = selectEntry(
+      initialBrowserState('Z:\\project'),
+      'Z:\\project\\dsh',
+    )
+    expect(navigateTo(state, 'Z:\\project\\ai')).toEqual({
+      cwd: 'Z:\\project\\ai',
+      selected: null,
+    })
     // 缺省目标 = 主目录（cwd 置空由 source 缺省请求承载）
     expect(navigateTo(state)).toEqual({ cwd: null, selected: null })
   })
@@ -37,7 +53,12 @@ describe('导航态（AC1：双击进入 / 面包屑跳转路径正确）', () =
       parentPath: 'Z:\\project',
       entries: [{ name: 'apps', path: 'Z:\\project\\dsh\\apps' }],
     }
-    expect(applyListing(selectEntry({ cwd: 'z:\\PROJECT\\dsh', selected: 'x' }, 'x'), listing)).toEqual({
+    expect(
+      applyListing(
+        selectEntry({ cwd: 'z:\\PROJECT\\dsh', selected: 'x' }, 'x'),
+        listing,
+      ),
+    ).toEqual({
       cwd: 'Z:\\project\\dsh',
       selected: null,
     })
@@ -114,7 +135,13 @@ describe('已注册标记（AC2：ws_path 集合匹配 + 挂接语义预演）',
 
   it('确认载荷：命中项 registered=true（挂接语义——后续不登记补偿）；未命中 false', () => {
     const set = registeredPathsOf([summary()])
-    expect(selectionOf('Z:\\project\\demo', set)).toEqual({ path: 'Z:\\project\\demo', registered: true })
-    expect(selectionOf('Z:\\project\\fresh', set)).toEqual({ path: 'Z:\\project\\fresh', registered: false })
+    expect(selectionOf('Z:\\project\\demo', set)).toEqual({
+      path: 'Z:\\project\\demo',
+      registered: true,
+    })
+    expect(selectionOf('Z:\\project\\fresh', set)).toEqual({
+      path: 'Z:\\project\\fresh',
+      registered: false,
+    })
   })
 })

@@ -15,8 +15,14 @@ describe('诊断缝缺席 console 兜底按级分流（bug 7ba48c55）', () => {
   it('index.ts：config.diag 缺席 + provide 失败（error 级）→ console.error，不落 console.warn', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const ctx = { provide: () => { throw new Error('boom') } }
-    const dispose = gitWorktreePlugin(ctx as never, { checkGit: async () => true })
+    const ctx = {
+      provide: () => {
+        throw new Error('boom')
+      },
+    }
+    const dispose = gitWorktreePlugin(ctx as never, {
+      checkGit: async () => true,
+    })
     await new Promise((resolve) => setTimeout(resolve, 0))
     dispose()
     expect(err).toHaveBeenCalledTimes(1)
@@ -27,7 +33,9 @@ describe('诊断缝缺席 console 兜底按级分流（bug 7ba48c55）', () => {
   it('index.ts：config.diag 缺席 + 官方 provide 面缺席（error 级）→ console.error', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const dispose = gitWorktreePlugin({} as never, { checkGit: async () => true })
+    const dispose = gitWorktreePlugin({} as never, {
+      checkGit: async () => true,
+    })
     await new Promise((resolve) => setTimeout(resolve, 0))
     dispose()
     expect(err).toHaveBeenCalledTimes(1)
@@ -38,9 +46,17 @@ describe('诊断缝缺席 console 兜底按级分流（bug 7ba48c55）', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const service = createWorktreeRpcService({
-      workspaceRegistry: () => ({ create: async () => { throw new Error('registry boom') } }) as never,
+      workspaceRegistry: () =>
+        ({
+          create: async () => {
+            throw new Error('registry boom')
+          },
+        }) as never,
     })
-    await service.ensureWorkspace({ path: process.cwd(), projectRoot: process.cwd() } as never)
+    await service.ensureWorkspace({
+      path: process.cwd(),
+      projectRoot: process.cwd(),
+    } as never)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('workspace 懒物化失败')
     expect(err).not.toHaveBeenCalled()
@@ -50,11 +66,14 @@ describe('诊断缝缺席 console 兜底按级分流（bug 7ba48c55）', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const controller = { prompt: async () => 'ok' } as never
-    const restore = interceptSessionSends(
-      controller,
-      async () => { throw new Error('seal boom') },
-    )
-    await expect((controller as { prompt: () => Promise<string> }).prompt({ sessionId: 's1' })).resolves.toBe('ok')
+    const restore = interceptSessionSends(controller, async () => {
+      throw new Error('seal boom')
+    })
+    await expect(
+      (controller as { prompt: () => Promise<string> }).prompt({
+        sessionId: 's1',
+      }),
+    ).resolves.toBe('ok')
     restore()
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('发送拦截判读失败')

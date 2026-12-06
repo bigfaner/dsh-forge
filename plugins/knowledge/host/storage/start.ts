@@ -4,7 +4,11 @@
 // （diag.ts——AGENTS §7 禁直落 console）。
 import type Database from '@dsh-forge/lib-db'
 import { openKnowledgeDatabase } from './open.js'
-import { autoStartDbFile, type DshHomePathProbe, type KnowledgeStorageConfig } from './paths.js'
+import {
+  autoStartDbFile,
+  type DshHomePathProbe,
+  type KnowledgeStorageConfig,
+} from './paths.js'
 import { createKnowledgeRegistry, type KnowledgeRegistry } from './registry.js'
 import { runSeedMigration, type SeedMigrationResult } from './migrate.js'
 import { emitStorageDiag, storageDiag, type DiagEmitter } from './diag.js'
@@ -38,14 +42,22 @@ export function startSelfHostedStorage(
     const db = openKnowledgeDatabase(file)
     let migration: SeedMigrationResult | undefined
     try {
-      migration = runSeedMigration(db, { legacyStateDb: config.legacyStateDb, emit: config.emit })
+      migration = runSeedMigration(db, {
+        legacyStateDb: config.legacyStateDb,
+        emit: config.emit,
+      })
     } catch (cause) {
       // 迁移面意外异常兜底记账（不静默）；不阻载——自持库照常交出
       emitStorageDiag(
         config.emit,
-        storageDiag('error', 'knowledge-migrate', `种子迁移意外异常：${String(cause)}`, {
-          stack: cause instanceof Error ? cause.stack : undefined,
-        }),
+        storageDiag(
+          'error',
+          'knowledge-migrate',
+          `种子迁移意外异常：${String(cause)}`,
+          {
+            stack: cause instanceof Error ? cause.stack : undefined,
+          },
+        ),
       )
       migration = undefined
     }
@@ -59,9 +71,14 @@ export function startSelfHostedStorage(
     // fail-soft：自持库缺席不阻载（双态供数兜底）；开库失败不静默——error 级记账
     emitStorageDiag(
       config.emit,
-      storageDiag('error', 'knowledge-migrate', `自持库开库失败：${String(cause)}`, {
-        stack: cause instanceof Error ? cause.stack : undefined,
-      }),
+      storageDiag(
+        'error',
+        'knowledge-migrate',
+        `自持库开库失败：${String(cause)}`,
+        {
+          stack: cause instanceof Error ? cause.stack : undefined,
+        },
+      ),
     )
     return undefined
   }

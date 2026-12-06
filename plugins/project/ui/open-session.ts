@@ -28,7 +28,13 @@ export type OpenSessionMode = 'expedition' | 'blitz'
 /** agentPresets/select 远端结果（镜像上游 RemoteResult<string> 判别联合消费面） */
 export type PresetSelectResult =
   | { readonly ok: true; readonly value: string }
-  | { readonly ok: false; readonly error: { readonly message: string; readonly details?: { readonly reason?: string } } }
+  | {
+      readonly ok: false
+      readonly error: {
+        readonly message: string
+        readonly details?: { readonly reason?: string }
+      }
+    }
 
 /** composer 输入 facade 窄面（镜像上游 SessionInput——draft 缝 + 提交 + 聚焦） */
 export interface ComposerInputFace {
@@ -45,7 +51,11 @@ export interface ComposerInputFace {
    * 窄面缺席（上游面漂移/旧面）= undefined——引用插入判不可用。
    */
   readonly state?: {
-    getSnapshot(): { readonly draft: string; readonly draftRev: number; readonly occurrences?: readonly unknown[] }
+    getSnapshot(): {
+      readonly draft: string
+      readonly draftRev: number
+      readonly occurrences?: readonly unknown[]
+    }
     subscribe?(listener: () => void): () => void
   }
 }
@@ -68,7 +78,11 @@ export interface ReferenceInsertMirror {
 }
 
 /** scoped 事件 bail 窄面（cordis ctx.bail——actx 作主语；官方 input-trigger execute 同径） */
-export type ScopedEventBail = (actx: unknown, name: string, payload: unknown) => unknown
+export type ScopedEventBail = (
+  actx: unknown,
+  name: string,
+  payload: unknown,
+) => unknown
 
 /** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面） */
 export interface ReferenceInsertServices {
@@ -83,8 +97,15 @@ export const INPUT_INSERT_REFERENCE_EVENT = 'slash/input-insert-reference'
 /**
  * span-CAS 构造（纯函数——1.4 缝口径）：草稿末尾 + 当前 InputState.draftRev。
  */
-export function tailSpanOf(state: { readonly draft: string; readonly draftRev: number }): TokenSpanMirror {
-  return { start: state.draft.length, end: state.draft.length, draftRev: state.draftRev }
+export function tailSpanOf(state: {
+  readonly draft: string
+  readonly draftRev: number
+}): TokenSpanMirror {
+  return {
+    start: state.draft.length,
+    end: state.draft.length,
+    draftRev: state.draftRev,
+  }
 }
 
 /**
@@ -101,8 +122,12 @@ export function referenceApplied(
   after: { readonly draft: string; readonly occurrences?: readonly unknown[] },
   clipboardText: string,
 ): boolean {
-  if (after.occurrences !== undefined && before.occurrences !== undefined
-    && after.occurrences.length > before.occurrences.length) return true
+  if (
+    after.occurrences !== undefined &&
+    before.occurrences !== undefined &&
+    after.occurrences.length > before.occurrences.length
+  )
+    return true
   return clipboardText.length > 0 && after.draft.endsWith(clipboardText)
 }
 
@@ -132,13 +157,23 @@ export function insertReferenceAtTail(
   }
   if (applied !== true) {
     // 症状级复核（bug 2d5434d1）：bail 返回值漂移但插入事实已落——再取一帧快照比对。
-    let after: { readonly draft: string; readonly draftRev: number; readonly occurrences?: readonly unknown[] } | undefined
+    let after:
+      | {
+          readonly draft: string
+          readonly draftRev: number
+          readonly occurrences?: readonly unknown[]
+        }
+      | undefined
     try {
       after = face.state?.getSnapshot()
     } catch {
       return false
     }
-    if (after === undefined || !referenceApplied(state, after, reference.clipboardText)) return false
+    if (
+      after === undefined ||
+      !referenceApplied(state, after, reference.clipboardText)
+    )
+      return false
   }
   try {
     face.focus()
@@ -162,8 +197,17 @@ export interface OpenSessionWithPresetInput {
 
 /** 编排结果（阶段化失败——调用面 toast 呈现；失败不含半途撤销，会话/预设已落者保持） */
 export type OpenSessionOutcome =
-  | { readonly ok: true; readonly sessionId: string; readonly presetApplied: boolean; readonly sent: boolean }
-  | { readonly ok: false; readonly stage: 'create' | 'preset' | 'draft' | 'send'; readonly message: string }
+  | {
+      readonly ok: true
+      readonly sessionId: string
+      readonly presetApplied: boolean
+      readonly sent: boolean
+    }
+  | {
+      readonly ok: false
+      readonly stage: 'create' | 'preset' | 'draft' | 'send'
+      readonly message: string
+    }
 
 /**
  * 平台动作窄面（上游 0.2.0-rc.2 核实——plugin.ts 侧经 openSessionPlatformFrom 组装）。
@@ -172,7 +216,10 @@ export type OpenSessionOutcome =
  */
 export interface OpenSessionPlatform {
   /** 连接工作区并打开其 blank 会话（reuse-or-create；beforeOpen 同步回传会话 id） */
-  openWorkspace(workspaceId: string, beforeOpen?: (sessionId: string) => void): Promise<void>
+  openWorkspace(
+    workspaceId: string,
+    beforeOpen?: (sessionId: string) => void,
+  ): Promise<void>
   /** 按会话 id 打开既有会话（跳转缝——4.4 派发跳转消费） */
   openSession(sessionId: string): void
   /** 预设选择（blank 会话首回合前重绑——失败带原因文本） */
@@ -187,7 +234,9 @@ export interface OpenSessionPlatform {
 
 /** 编排器（openSessionWithPreset + 跳转姊妹出口） */
 export interface OpenSessionOrchestrator {
-  openSessionWithPreset(input: OpenSessionWithPresetInput): Promise<OpenSessionOutcome>
+  openSessionWithPreset(
+    input: OpenSessionWithPresetInput,
+  ): Promise<OpenSessionOutcome>
   openExistingSession(sessionId: string): void
 }
 
@@ -206,7 +255,9 @@ function refusalOf(result: PresetSelectResult & { ok: false }): string {
  * （setDraft；失败 = 聚焦兜底 + 阶段化错误）→（autosend）submit。select 失败不预填（避免
  * 半编排态：模式未对齐的会话携预填易误导——调用面 toast 后可重入）。
  */
-export function createOpenSessionOrchestrator(platform: OpenSessionPlatform): OpenSessionOrchestrator {
+export function createOpenSessionOrchestrator(
+  platform: OpenSessionPlatform,
+): OpenSessionOrchestrator {
   return {
     async openSessionWithPreset(input) {
       let sessionId: string | undefined
@@ -219,26 +270,42 @@ export function createOpenSessionOrchestrator(platform: OpenSessionPlatform): Op
       }
       if (sessionId === undefined) {
         // beforeOpen 被跳过 = 导航被后续动作取代（上游语义）——按创建失败口径上报
-        return { ok: false, stage: 'create', message: '会话编排被后续导航取代（beforeOpen 未回传）' }
+        return {
+          ok: false,
+          stage: 'create',
+          message: '会话编排被后续导航取代（beforeOpen 未回传）',
+        }
       }
       const id: string = sessionId
       let presetApplied = false
       if (input.mode !== undefined) {
         const result = await platform.selectPreset(id, input.mode)
         if (!result.ok) {
-          return { ok: false, stage: 'preset', message: `预设切换被拒（${input.mode}）：${refusalOf(result)}` }
+          return {
+            ok: false,
+            stage: 'preset',
+            message: `预设切换被拒（${input.mode}）：${refusalOf(result)}`,
+          }
         }
         presetApplied = true
       }
       const drafted = await platform.setDraft(id, input.prefill)
       if (!drafted) {
         platform.focusComposer(id)
-        return { ok: false, stage: 'draft', message: 'composer 预填失败（会话输入缝未就绪）' }
+        return {
+          ok: false,
+          stage: 'draft',
+          message: 'composer 预填失败（会话输入缝未就绪）',
+        }
       }
       let sent = false
       if (input.autosend === true) {
         if (!platform.submitDraft(id)) {
-          return { ok: false, stage: 'send', message: '自动发送失败（提交面拒绝）' }
+          return {
+            ok: false,
+            stage: 'send',
+            message: '自动发送失败（提交面拒绝）',
+          }
         }
         sent = true
       }
@@ -255,7 +322,10 @@ export function createOpenSessionOrchestrator(platform: OpenSessionPlatform): Op
 
 /** uiWorkspace 窄面（镜像上游 UiWorkspace 两法） */
 export interface OpenSessionUiWorkspace {
-  openWorkspace(workspaceId: string, beforeOpen?: (sessionId: string) => void): Promise<void>
+  openWorkspace(
+    workspaceId: string,
+    beforeOpen?: (sessionId: string) => void,
+  ): Promise<void>
   openSession(sessionId: string): void
 }
 
@@ -309,10 +379,16 @@ function workspaceSnapshotItemsOf(
   list: unknown,
 ): readonly { readonly workspaceId?: unknown }[] | undefined {
   const store = list as { getSnapshot?: () => unknown } | null | undefined
-  if (store === null || store === undefined || typeof store.getSnapshot !== 'function') return undefined
+  if (
+    store === null ||
+    store === undefined ||
+    typeof store.getSnapshot !== 'function'
+  )
+    return undefined
   try {
     const snap = store.getSnapshot() as { items?: unknown } | null | undefined
-    if (snap === null || snap === undefined || !Array.isArray(snap.items)) return undefined
+    if (snap === null || snap === undefined || !Array.isArray(snap.items))
+      return undefined
     return snap.items as readonly { readonly workspaceId?: unknown }[]
   } catch {
     return undefined
@@ -336,7 +412,13 @@ export async function waitForWorkspacePresent(
   for (;;) {
     const items = workspaceSnapshotItemsOf(list)
     if (items === undefined) return true
-    if (items.some((row) => typeof row?.workspaceId === 'string' && row.workspaceId === workspaceId)) {
+    if (
+      items.some(
+        (row) =>
+          typeof row?.workspaceId === 'string' &&
+          row.workspaceId === workspaceId,
+      )
+    ) {
       return true
     }
     if (Date.now() >= deadline) return false
@@ -356,7 +438,9 @@ export function openSessionPlatformFrom(
 ): OpenSessionPlatform {
   const pollMs = options?.pollMs ?? 50
   const timeoutMs = options?.timeoutMs ?? 2000
-  async function bindingWithin(sessionId: string): Promise<OpenSessionBinding | undefined> {
+  async function bindingWithin(
+    sessionId: string,
+  ): Promise<OpenSessionBinding | undefined> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
       const binding = services.sessions.binding(sessionId)
@@ -365,7 +449,9 @@ export function openSessionPlatformFrom(
       await wait(pollMs)
     }
   }
-  async function faceOf(sessionId: string): Promise<ComposerInputFace | undefined> {
+  async function faceOf(
+    sessionId: string,
+  ): Promise<ComposerInputFace | undefined> {
     const binding = await bindingWithin(sessionId)
     if (binding === undefined) return undefined
     try {
@@ -377,13 +463,15 @@ export function openSessionPlatformFrom(
   return {
     openWorkspace: async (workspaceId, beforeOpen) => {
       const list = services.workspaces?.list
-      if (list !== undefined) await waitForWorkspacePresent(list, workspaceId, { pollMs, timeoutMs })
+      if (list !== undefined)
+        await waitForWorkspacePresent(list, workspaceId, { pollMs, timeoutMs })
       return services.uiWorkspace.openWorkspace(workspaceId, beforeOpen)
     },
     openSession: (sessionId) => {
       services.uiWorkspace.openSession(sessionId)
     },
-    selectPreset: (sessionId, presetId) => services.agentPresets.select(sessionId, presetId),
+    selectPreset: (sessionId, presetId) =>
+      services.agentPresets.select(sessionId, presetId),
     setDraft: async (sessionId, text) => {
       const face = await faceOf(sessionId)
       if (face === undefined) return false

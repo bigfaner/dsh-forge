@@ -55,8 +55,16 @@ function rig(rows: Record<string, string>): {
   return { healing, titleCalls }
 }
 
-function entry(partial: Partial<WorktreeEntryDto> & { path: string; worktreeName: string }): WorktreeEntryDto {
-  return { isMain: false, present: true, branch: null, workspaceId: null, ...partial } as WorktreeEntryDto
+function entry(
+  partial: Partial<WorktreeEntryDto> & { path: string; worktreeName: string },
+): WorktreeEntryDto {
+  return {
+    isMain: false,
+    present: true,
+    branch: null,
+    workspaceId: null,
+    ...partial,
+  } as WorktreeEntryDto
 }
 
 const PROJECT_ROOT = 'Z:\\proj\\demo'
@@ -66,7 +74,9 @@ describe('healWorkspaceTitles（bug bd4e8974）', () => {
   it('成员 title === 项目名（历史污染）→ 修正为 worktreeName', async () => {
     const wtPath = join(PROJECT_ROOT, '.forge', 'worktrees', 'plugins')
     const { healing, titleCalls } = rig({ [wtPath]: 'demo' })
-    healing.healWorkspaceTitles(RESOLUTION, [entry({ path: wtPath, worktreeName: 'plugins' })])
+    healing.healWorkspaceTitles(RESOLUTION, [
+      entry({ path: wtPath, worktreeName: 'plugins' }),
+    ])
     await vi.waitFor(() => {
       expect(titleCalls).toEqual([{ id: `ws-${wtPath}`, title: 'plugins' }])
     })
@@ -88,7 +98,9 @@ describe('healWorkspaceTitles（bug bd4e8974）', () => {
   it('用户手动改名的其它标题 → 零触碰', async () => {
     const wtPath = join(PROJECT_ROOT, '.forge', 'worktrees', 'hotfix')
     const { healing, titleCalls } = rig({ [wtPath]: '我的自定义名' })
-    healing.healWorkspaceTitles(RESOLUTION, [entry({ path: wtPath, worktreeName: 'hotfix' })])
+    healing.healWorkspaceTitles(RESOLUTION, [
+      entry({ path: wtPath, worktreeName: 'hotfix' }),
+    ])
     await new Promise((r) => setTimeout(r, 10))
     expect(titleCalls).toEqual([])
   })
@@ -96,7 +108,10 @@ describe('healWorkspaceTitles（bug bd4e8974）', () => {
   it('主行与盘上缺席行 → 零交互', async () => {
     const mainPath = PROJECT_ROOT
     const gonePath = join(PROJECT_ROOT, '.forge', 'worktrees', 'gone')
-    const { healing, titleCalls } = rig({ [mainPath]: 'demo', [gonePath]: 'demo' })
+    const { healing, titleCalls } = rig({
+      [mainPath]: 'demo',
+      [gonePath]: 'demo',
+    })
     healing.healWorkspaceTitles(RESOLUTION, [
       entry({ path: mainPath, worktreeName: 'demo', isMain: true }),
       entry({ path: gonePath, worktreeName: 'gone', present: false }),
@@ -116,7 +131,10 @@ describe('零新增写者（结构断言）', () => {
   it('对账 reconcile.ts 与事件跟随 workspace-follow.ts 零 setTitle 调用', () => {
     for (const file of ['reconcile.ts', 'workspace-follow.ts']) {
       const text = readFileSync(join(here, '..', 'projects', file), 'utf8')
-      expect(text.match(/\.setTitle\s*\(/), `${file} 出现 setTitle 调用`).toBeNull()
+      expect(
+        text.match(/\.setTitle\s*\(/),
+        `${file} 出现 setTitle 调用`,
+      ).toBeNull()
     }
   })
 })

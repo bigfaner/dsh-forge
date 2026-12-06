@@ -10,7 +10,10 @@
 // pointer-events:none 不截 CTA 命中）；文本靠顶 + 顶部遮罩渐隐刻度见 hero.css
 // .dswf-hero-bg（原型零遮挡验证构图）。
 import type { ReactNode } from 'react'
-import { Button, IconProjectAddOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  IconProjectAddOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import './hero.css'
 
 export interface HeroEmptyProps {
@@ -40,7 +43,12 @@ export function HeroEmpty({ onAddProject }: HeroEmptyProps): ReactNode {
           添加项目
         </Button>
       </div>
-      <img className="dswf-hero-bg" src="/brand/whale-hero-bg.svg" alt="" aria-hidden="true" />
+      <img
+        className="dswf-hero-bg"
+        src="/brand/whale-hero-bg.svg"
+        alt=""
+        aria-hidden="true"
+      />
     </div>
   )
 }

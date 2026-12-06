@@ -15,7 +15,13 @@ describe('coverageViewOf（数据投影）', () => {
           verb: 'submit',
           actor: 'plugin-tool',
           createdAt: '2026-10-02T10:00:00.000Z',
-          gate: { compile: true, fmt: true, lint: true, test: true, coverage: 0.614 },
+          gate: {
+            compile: true,
+            fmt: true,
+            lint: true,
+            test: true,
+            coverage: 0.614,
+          },
         },
       ],
     })
@@ -30,22 +36,52 @@ describe('coverageViewOf（数据投影）', () => {
     const pass = detailFixture({
       coverage: 0.8,
       records: [
-        { verb: 'submit', actor: 'plugin-tool', createdAt: '2026-10-02T10:00:00.000Z', gate: { compile: true, fmt: true, lint: true, test: true, coverage: 0.92 } },
+        {
+          verb: 'submit',
+          actor: 'plugin-tool',
+          createdAt: '2026-10-02T10:00:00.000Z',
+          gate: {
+            compile: true,
+            fmt: true,
+            lint: true,
+            test: true,
+            coverage: 0.92,
+          },
+        },
       ],
     })
     expect(coverageViewOf(pass).verdict).toBe('pass')
     const none = detailFixture({ coverage: 0.8, records: [] })
-    expect(coverageViewOf(none)).toEqual({ actualPct: undefined, expectedPct: 80, verdict: 'none' })
+    expect(coverageViewOf(none)).toEqual({
+      actualPct: undefined,
+      expectedPct: 80,
+      verdict: 'none',
+    })
   })
 
   it('无预期阈值 + 有实际 → 未达标档（v9 原型口径：act ≥ exp 缺判据即不达标）', () => {
     const detail = detailFixture({
       coverage: undefined,
       records: [
-        { verb: 'submit', actor: 'plugin-tool', createdAt: '2026-10-02T10:00:00.000Z', gate: { compile: true, fmt: true, lint: true, test: true, coverage: 0.61 } },
+        {
+          verb: 'submit',
+          actor: 'plugin-tool',
+          createdAt: '2026-10-02T10:00:00.000Z',
+          gate: {
+            compile: true,
+            fmt: true,
+            lint: true,
+            test: true,
+            coverage: 0.61,
+          },
+        },
       ],
     })
-    expect(coverageViewOf(detail)).toEqual({ actualPct: 61, expectedPct: undefined, verdict: 'fail' })
+    expect(coverageViewOf(detail)).toEqual({
+      actualPct: 61,
+      expectedPct: undefined,
+      verdict: 'fail',
+    })
   })
 
   it('coveragePct：小数四舍五入百分比', () => {
@@ -59,7 +95,9 @@ describe('coverageViewOf（数据投影）', () => {
 describe('CoverageBar（AC4 渲染面）', () => {
   it('进度条填充宽度 = 实际百分比；阈值刻度线 left = 预期百分比；数值行 + 判定徽标', () => {
     const html = renderToStaticMarkup(
-      CoverageBar({ view: { actualPct: 61, expectedPct: 80, verdict: 'fail' } }),
+      CoverageBar({
+        view: { actualPct: 61, expectedPct: 80, verdict: 'fail' },
+      }),
     )
     expect(html).toContain('data-dswf-td-cov=""')
     expect(html).toContain('width:61%')
@@ -74,18 +112,24 @@ describe('CoverageBar（AC4 渲染面）', () => {
 
   it('达标徽标 ✓；未执行（无实际）= 填充 0 + 未执行徽标 + 预期仍呈现', () => {
     const pass = renderToStaticMarkup(
-      CoverageBar({ view: { actualPct: 92, expectedPct: 80, verdict: 'pass' } }),
+      CoverageBar({
+        view: { actualPct: 92, expectedPct: 80, verdict: 'pass' },
+      }),
     )
     expect(pass).toContain('✓ 达标')
     const none = renderToStaticMarkup(
-      CoverageBar({ view: { actualPct: undefined, expectedPct: 75, verdict: 'none' } }),
+      CoverageBar({
+        view: { actualPct: undefined, expectedPct: 75, verdict: 'none' },
+      }),
     )
     expect(none).toContain('width:0%')
     expect(none).toContain('未执行')
     expect(none).toContain('≥75%')
     expect(none).toContain('left:75%') // 有阈值 → 刻度线在场
     const noThreshold = renderToStaticMarkup(
-      CoverageBar({ view: { actualPct: 61, expectedPct: undefined, verdict: 'fail' } }),
+      CoverageBar({
+        view: { actualPct: 61, expectedPct: undefined, verdict: 'fail' },
+      }),
     )
     expect(noThreshold).not.toContain('left:') // 无阈值 → 无刻度线
   })

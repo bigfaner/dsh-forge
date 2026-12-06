@@ -18,21 +18,32 @@ export type GitCommandRunner = () => Promise<GitCommandResult>
 
 const defaultRunner: GitCommandRunner = () =>
   new Promise((resolve) => {
-    execFile('git', ['--version'], { windowsHide: true }, (error, stdout, stderr) => {
-      if (error) {
-        // ENOENT（PATH 无 git）/ 其它执行失败统一折叠为非零结果——不抛，判定面见 code
-        resolve({ code: error.code != null ? Number(error.code) || 1 : 1, stdout: '', stderr: String(stderr ?? error.message) })
-        return
-      }
-      resolve({ code: 0, stdout: String(stdout), stderr: String(stderr) })
-    })
+    execFile(
+      'git',
+      ['--version'],
+      { windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) {
+          // ENOENT（PATH 无 git）/ 其它执行失败统一折叠为非零结果——不抛，判定面见 code
+          resolve({
+            code: error.code != null ? Number(error.code) || 1 : 1,
+            stdout: '',
+            stderr: String(stderr ?? error.message),
+          })
+          return
+        }
+        resolve({ code: 0, stdout: String(stdout), stderr: String(stderr) })
+      },
+    )
   })
 
 /**
  * git 在场性检测：`git --version` 退出 0 即在场。
  * 失败（ENOENT / 非零退出 / runner 抛错）一律返回 false——检测本身 fail-soft，不抛断宿主。
  */
-export async function checkGitPresence(runner: GitCommandRunner = defaultRunner): Promise<boolean> {
+export async function checkGitPresence(
+  runner: GitCommandRunner = defaultRunner,
+): Promise<boolean> {
   try {
     const result = await runner()
     return result.code === 0

@@ -50,7 +50,11 @@ export interface FormState {
  * 单源（与 core derive-dir normalizeDirSpelling 同则一份）——本位 re-export 保持既有消费面
  * 与单测 import 路径不变。
  */
-export { isWindowsStylePath, normalizeDirPath, dirSeparatorOf } from '@dsh-forge/lib-path/path-key'
+export {
+  isWindowsStylePath,
+  normalizeDirPath,
+  dirSeparatorOf,
+} from '@dsh-forge/lib-path/path-key'
 
 /**
  * 工作区目录 → 知识库目录缺省值（白名单条目·已处置——knowledge-plugin-migration 1.4：
@@ -68,7 +72,10 @@ export { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
  * Root cause: 旧实现把输入框当前值原样作 startDir——起始落在目标目录内部，
  * 改选需逐级向上导航；父目录推导缺席是根因诞生地（startDir 语义未显式决定）。
  */
-export function browseStartDirOf(target: BrowseTarget, values: FormValues): string | undefined {
+export function browseStartDirOf(
+  target: BrowseTarget,
+  values: FormValues,
+): string | undefined {
   if (target === 'workspace') return values.workspaceDir
   const raw = values[target].trim()
   if (raw === '') return undefined
@@ -84,7 +91,9 @@ export function browseStartDirOf(target: BrowseTarget, values: FormValues): stri
 /** 工作区目录 → 文件夹名（末段；盘符根 → `Z:`，UNC → 末 share 段，POSIX → 末段） */
 export function folderNameOf(workspaceDir: string): string {
   const norm = normalizeDirPath(workspaceDir)
-  const segments = norm.split(dirSeparatorOf(workspaceDir)).filter((part) => part !== '')
+  const segments = norm
+    .split(dirSeparatorOf(workspaceDir))
+    .filter((part) => part !== '')
   return segments.at(-1) ?? ''
 }
 
@@ -99,7 +108,10 @@ export function deriveForgeDir(workspaceDir: string): string {
  * slice 口径）+ 大小写不敏感（Windows）+ 尾分隔符不干扰；forge 目录 = 工作区根 → 仓内。
  * 分隔符随工作区风格（Windows `\` / POSIX `/`）——平台独立。
  */
-export function isForgeDirExternal(workspaceDir: string, forgeDir: string): boolean {
+export function isForgeDirExternal(
+  workspaceDir: string,
+  forgeDir: string,
+): boolean {
   const ws = normalizeDirPath(workspaceDir).toLowerCase()
   const forge = normalizeDirPath(forgeDir).toLowerCase()
   if (ws === '' || forge === '') return true
@@ -123,7 +135,11 @@ export function initialFormState(selection: BrowserSelection): FormState {
 }
 
 /** 手改/浏览选定落值（同型转移：值更新 + 该字段 touched 置位——浏览改选同径） */
-export function editFieldValue(state: FormState, field: EditableField, value: string): FormState {
+export function editFieldValue(
+  state: FormState,
+  field: EditableField,
+  value: string,
+): FormState {
   return {
     values: { ...state.values, [field]: value },
     touched: { ...state.touched, [field]: true },
@@ -135,13 +151,18 @@ export function editFieldValue(state: FormState, field: EditableField, value: st
  * touched 标记跨换选保持。运行时产物目录不在状态内（4.3 起 = RPC 派生行，装配壳
  * 按 workspaceDir 预检驱动——本模型零涉及）。
  */
-export function relinkWorkspace(state: FormState, workspaceDir: string): FormState {
+export function relinkWorkspace(
+  state: FormState,
+  workspaceDir: string,
+): FormState {
   const { values, touched } = state
   return {
     values: {
       workspaceDir,
       name: touched.name ? values.name : folderNameOf(workspaceDir),
-      forgeDir: touched.forgeDir ? values.forgeDir : deriveForgeDir(workspaceDir),
+      forgeDir: touched.forgeDir
+        ? values.forgeDir
+        : deriveForgeDir(workspaceDir),
       // worktree 目录缺省语义 = 空（不随工作区派生——默认绝对路径由 core 注册链落），手改/浏览选定保留
       worktreeDir: touched.worktreeDir ? values.worktreeDir : '',
     },
@@ -160,7 +181,11 @@ export interface FormIssue {
 
 /** 绝对路径判据：盘符（双分隔符）/ UNC / POSIX 根 */
 export function isAbsolutePath(path: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\') || path.startsWith('/')
+  return (
+    /^[A-Za-z]:[\\/]/.test(path) ||
+    path.startsWith('\\\\') ||
+    path.startsWith('/')
+  )
 }
 
 /** 表单态校验（纯函数——问题随当前值即时重算，默认值口径恒合法不闪错） */
@@ -174,14 +199,23 @@ export function validateFormValues(values: FormValues): FormIssue[] {
   }
   const forgeDir = values.forgeDir.trim()
   if (forgeDir === '') {
-    issues.push({ field: 'forgeDir', message: '文档位置（forge 目录）不能为空' })
+    issues.push({
+      field: 'forgeDir',
+      message: '文档位置（forge 目录）不能为空',
+    })
   } else if (!isAbsolutePath(forgeDir)) {
-    issues.push({ field: 'forgeDir', message: '文档位置（forge 目录）需为绝对路径' })
+    issues.push({
+      field: 'forgeDir',
+      message: '文档位置（forge 目录）需为绝对路径',
+    })
   }
   // worktree 目录（1.6 AC3）：空 = 缺省（合法——默认绝对路径由 core 注册链落）；非空须绝对路径
   const worktreeDir = values.worktreeDir.trim()
   if (worktreeDir !== '' && !isAbsolutePath(worktreeDir)) {
-    issues.push({ field: 'worktreeDir', message: 'worktree 目录需为绝对路径（留空使用默认 .forge/worktrees/）' })
+    issues.push({
+      field: 'worktreeDir',
+      message: 'worktree 目录需为绝对路径（留空使用默认 .forge/worktrees/）',
+    })
   }
   return issues
 }
@@ -193,6 +227,7 @@ export function toRegisterInput(values: FormValues): RegisterProjectInput {
     name: values.name.trim(),
     forgeDir: values.forgeDir.trim(),
     // 空 = 缺省（字段省略——core 注册链落默认 `<工作区>/.forge/worktrees/` 绝对路径）
-    worktreeDir: values.worktreeDir.trim() === '' ? undefined : values.worktreeDir.trim(),
+    worktreeDir:
+      values.worktreeDir.trim() === '' ? undefined : values.worktreeDir.trim(),
   }
 }

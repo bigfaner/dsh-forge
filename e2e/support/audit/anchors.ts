@@ -12,7 +12,13 @@ import { fileURLToPath } from 'node:url'
 import { listSourceFiles, pathExists, readSourceOrNull } from './source-scan.js'
 
 /** 仓库根（audit/anchors.ts → audit → support → e2e → 根：四级上溯） */
-export const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..', '..')
+export const REPO_ROOT = join(
+  fileURLToPath(import.meta.url),
+  '..',
+  '..',
+  '..',
+  '..',
+)
 
 /** 审计 finding（anchor = 锚名；detail = 人类可读定位） */
 export interface AuditFinding {
@@ -49,7 +55,9 @@ const isSkillName = (s: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(s)
  *   ② 正文裸名「X 技能」指引 → 挂载技能目录。
  * 皆不命中 = 悬空残留（executor/委托方将调用不存在的技能）。档案域零引用 = 断言面失效。
  */
-export function auditSkillReferencesResolved(root: string = REPO_ROOT): AuditFinding[] {
+export function auditSkillReferencesResolved(
+  root: string = REPO_ROOT,
+): AuditFinding[] {
   const anchor = 'skill-refs-resolved'
   const findings: AuditFinding[] = []
   // 挂载技能集（fix-8 断言面随迁）：技能挂载面随 1.9/1.10 迁移分域——fix-bug/investigate-bug/
@@ -67,7 +75,12 @@ export function auditSkillReferencesResolved(root: string = REPO_ROOT): AuditFin
   }
   const mountedList = [...mounted].sort().join('/') || '空'
   let refCount = 0
-  const checkSkillName = (rel: string, line: number, kind: string, name: string): void => {
+  const checkSkillName = (
+    rel: string,
+    line: number,
+    kind: string,
+    name: string,
+  ): void => {
     refCount++
     if (mounted.has(name)) return
     findings.push({
@@ -94,7 +107,10 @@ export function auditSkillReferencesResolved(root: string = REPO_ROOT): AuditFin
               checkSkillName(rel, idx + 1, 'skills 标签', entry)
             } else if (!pathExists(join(root, entry))) {
               refCount++
-              findings.push({ anchor, detail: `${rel}:${idx + 1} skills 标签引用 ${entry} 不在仓内（文档路径悬空）——技能悬空引用残留` })
+              findings.push({
+                anchor,
+                detail: `${rel}:${idx + 1} skills 标签引用 ${entry} 不在仓内（文档路径悬空）——技能悬空引用残留`,
+              })
             } else {
               refCount++
             }
@@ -108,12 +124,18 @@ export function auditSkillReferencesResolved(root: string = REPO_ROOT): AuditFin
     }
   }
   if (refCount === 0) {
-    findings.push({ anchor, detail: '档案域零技能引用——扫描面异常（bug-hunter fix-bug 等既有接线缺席即断言面失效）' })
+    findings.push({
+      anchor,
+      detail:
+        '档案域零技能引用——扫描面异常（bug-hunter fix-bug 等既有接线缺席即断言面失效）',
+    })
   }
   return findings
 }
 
 /** 审计锚全集（源码面）——spec/单测单入口消费；任一 finding = 对应产码任务缺陷回流 */
-export function runAllSourceAuditAnchors(root: string = REPO_ROOT): AuditFinding[] {
+export function runAllSourceAuditAnchors(
+  root: string = REPO_ROOT,
+): AuditFinding[] {
   return [...auditSkillReferencesResolved(root)]
 }

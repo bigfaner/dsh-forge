@@ -29,8 +29,24 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SELF = 'lint-shell-spawn.mjs'
 const BASELINE = join(ROOT, 'lints', 'lint-shell-spawn.baseline.json')
 
-const SCAN_DIRS = ['scripts', 'plugins', 'apps', 'lib', 'packages', 'e2e', 'tests', 'lints']
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'release', 'coverage', '.git', '.vite'])
+const SCAN_DIRS = [
+  'scripts',
+  'plugins',
+  'apps',
+  'lib',
+  'packages',
+  'e2e',
+  'tests',
+  'lints',
+]
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'release',
+  'coverage',
+  '.git',
+  '.vite',
+])
 const EXTS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js'])
 
 const MSG_CMD =
@@ -42,10 +58,13 @@ const MSG_CHILD_HIDE =
 const MSG_DETACHED =
   '[shell-spawn-lint] 禁 detached 子进程：detached 让子进程脱离父控制台，它此后每启一个控制台程序都各自新开窗口并可能残留 OpenConsole（确需独立进程组时行尾注 // shell-spawn-exempt: <理由>）'
 /** 从 node:child_process 导入的本地名：`import { a, b as c } from 'child_process'` 与 `const { a } = require(...)` */
-const RE_CP_IMPORT = /import\s*\{([^}]*)\}\s*from\s*(['"])(?:node:)?child_process\2/g
-const RE_CP_REQUIRE = /\{([^}]*)\}\s*=\s*require\(\s*(['"])(?:node:)?child_process\2\s*\)/g
+const RE_CP_IMPORT =
+  /import\s*\{([^}]*)\}\s*from\s*(['"])(?:node:)?child_process\2/g
+const RE_CP_REQUIRE =
+  /\{([^}]*)\}\s*=\s*require\(\s*(['"])(?:node:)?child_process\2\s*\)/g
 /** child_process 的默认/命名空间导入本地名：`import childProcess from 'node:child_process'`、`import * as cp from 'node:child_process'` */
-const RE_CP_NAMESPACE = /import\s+(?:(?<!\*\s)([A-Za-z_$][\w$]*)\s+|\*\s+as\s+([A-Za-z_$][\w$]*)\s+)from\s*(['"])(?:node:)?child_process\3/g
+const RE_CP_NAMESPACE =
+  /import\s+(?:(?<!\*\s)([A-Za-z_$][\w$]*)\s+|\*\s+as\s+([A-Za-z_$][\w$]*)\s+)from\s*(['"])(?:node:)?child_process\3/g
 /** child_process 导出的启动函数（含 Sync 变体） */
 const CP_FUNCS = 'spawn|exec|execFile|fork|spawnSync|execSync|execFileSync'
 /** 成员调用形态：`cp.spawn(`、`childProcess.execFileSync(` */
@@ -57,7 +76,8 @@ const RE_TEST_PATH = /(?:^|\/)(?:tests?|e2e|__tests__)\//
 const RE_CMD_SPAWN =
   /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*(['"])(?:cmd(?:\.exe)?|%ComSpec%|ComSpec)\1/g
 /** spawn/exec 族调用，首实参表达式含 ComSpec（process.env.ComSpec 及其字面量回落） */
-const RE_CMD_COMSPEC = /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*[^,()]*?\bComSpec\b/g
+const RE_CMD_COMSPEC =
+  /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*[^,()]*?\bComSpec\b/g
 /** 执行字符串内含 cmd /c | cmd /k（含引号与 .exe 变体） */
 const RE_CMD_STRING = /\bcmd(?:\.exe)?['"]?\s+\/[ck]\b/g
 /** spawn/exec 族调用起点（标识符含 spawn/exec/fork——含 promisify 包装名；regex.exec 等命中无害） */
@@ -146,7 +166,10 @@ export function callArgRegions(code) {
   while ((m = RE_CALL.exec(code)) !== null) {
     const open = m.index + m[0].length - 1
     const end = matchBracket(code, open, '(', ')')
-    out.push({ start: open + 1, end: end < 0 ? Math.min(code.length, open + 2000) : end })
+    out.push({
+      start: open + 1,
+      end: end < 0 ? Math.min(code.length, open + 2000) : end,
+    })
   }
   return out
 }
@@ -175,7 +198,11 @@ export function namedCallRegions(code, names, member = false) {
   while ((m = re.exec(code)) !== null) {
     const open = m.index + m[0].length - 1
     const end = matchBracket(code, open, '(', ')')
-    out.push({ start: open + 1, end: end < 0 ? Math.min(code.length, open + 2000) : end, callee: m[0].replace(/\s*\($/, '') })
+    out.push({
+      start: open + 1,
+      end: end < 0 ? Math.min(code.length, open + 2000) : end,
+      callee: m[0].replace(/\s*\($/, ''),
+    })
   }
   return out
 }
@@ -188,7 +215,11 @@ export function childProcessLocals(raw) {
     let m
     while ((m = re.exec(raw)) !== null) {
       for (const part of m[1].split(',')) {
-        const local = part.trim().split(/\s+as\s+/).pop().trim()
+        const local = part
+          .trim()
+          .split(/\s+as\s+/)
+          .pop()
+          .trim()
         if (local !== '' && !/^\btype\s/.test(part.trim())) names.add(local)
       }
     }
@@ -211,7 +242,8 @@ export function shellSpawnViolations(rel, raw) {
       out.push(`${rel}:${lineOf(m.index)}: ${MSG_CMD}`)
     }
   }
-  const isTest = RE_TEST_PATH.test(rel) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel)
+  const isTest =
+    RE_TEST_PATH.test(rel) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel)
   for (const { start, end } of callArgRegions(noStrings)) {
     const region = noStrings.slice(start, end)
     const hit = RE_SHELL.exec(region)
@@ -231,8 +263,13 @@ export function shellSpawnViolations(rel, raw) {
     if (exempt(start)) continue
     if (!RE_HIDE.test(region)) {
       out.push(`${rel}:${lineOf(start)}: ${MSG_CHILD_HIDE}`)
-    } else if (RE_DETACHED.test(region) && !exempt(start + region.search(/\bdetached\b/))) {
-      out.push(`${rel}:${lineOf(start + region.search(/\bdetached\b/))}: ${MSG_DETACHED}`)
+    } else if (
+      RE_DETACHED.test(region) &&
+      !exempt(start + region.search(/\bdetached\b/))
+    ) {
+      out.push(
+        `${rel}:${lineOf(start + region.search(/\bdetached\b/))}: ${MSG_DETACHED}`,
+      )
     }
   }
   return out
@@ -289,15 +326,22 @@ function main() {
     }
   }
   for (const rel of baseline) {
-    if (!stillViolating.has(rel)) errors.push(`${rel}: [shell-spawn-lint] 基线缩空——该文件已无「子进程启动须隐藏窗口」违规，删去基线条目`)
+    if (!stillViolating.has(rel))
+      errors.push(
+        `${rel}: [shell-spawn-lint] 基线缩空——该文件已无「子进程启动须隐藏窗口」违规，删去基线条目`,
+      )
   }
   if (errors.length > 0) {
     console.error(`[shell-spawn-lint] ${errors.length} 处违规：`)
     for (const e of errors) console.error('  ' + e)
     process.exit(1)
   }
-  console.log(`[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口 + 禁 detached 子进程）`)
+  console.log(
+    `[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口 + 禁 detached 子进程）`,
+  )
 }
 
-const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isCli =
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isCli) main()

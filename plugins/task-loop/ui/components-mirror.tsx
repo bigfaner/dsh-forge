@@ -7,19 +7,24 @@
 // SkeletonRows / StateChip / EmptyState 四件（消费面改引 '../components.js'），本件只
 // 补四件之外 knowledge 族消费的三面：MarkdownDoc 渲染唯一包装入口 + 自绘火焰图标 +
 // 相对时间标签。
-import { MarkdownText, type MarkdownLabels, type MarkdownPathImages, relativeTime } from "@deepseek-ai/dsh-client-ui-primitives";
-import type { ReactNode } from "react";
+import {
+  MarkdownText,
+  type MarkdownLabels,
+  type MarkdownPathImages,
+  relativeTime,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ReactNode } from 'react'
 
 // ───────────────── MarkdownDoc.tsx 复制 ─────────────────
 
 /** 包装形态（官方 MarkdownText 原生 variant 面，不扩形态） */
-export type MarkdownDocVariant = "body" | "compact";
+export type MarkdownDocVariant = 'body' | 'compact'
 
 /** 默认 labels（模块级冻结常量——引用稳定；文案随产品中文面） */
 export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = Object.freeze({
-  code: Object.freeze({ copyLabel: "复制", copiedLabel: "已复制" }),
-  footnotes: "脚注",
-}) as MarkdownLabels;
+  code: Object.freeze({ copyLabel: '复制', copiedLabel: '已复制' }),
+  footnotes: '脚注',
+}) as MarkdownLabels
 
 /**
  * 文档正文 labels（模块级冻结常量——引用稳定纪律同 DEFAULT_MARKDOWN_LABELS，新身份会废弃
@@ -30,13 +35,17 @@ export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = Object.freeze({
 export const MD_PREVIEW_MARKDOWN_LABELS: MarkdownLabels = Object.freeze({
   code: Object.freeze({
     ...DEFAULT_MARKDOWN_LABELS.code,
-    toolbarLabels: Object.freeze({ codeLabel: "代码", wrapLabel: "换行", unwrapLabel: "不换行" }),
+    toolbarLabels: Object.freeze({
+      codeLabel: '代码',
+      wrapLabel: '换行',
+      unwrapLabel: '不换行',
+    }),
   }),
   footnotes: DEFAULT_MARKDOWN_LABELS.footnotes,
-}) as MarkdownLabels;
+}) as MarkdownLabels
 
-const FRONTMATTER_OPEN = /^---\r?\n/;
-const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)\r?$/;
+const FRONTMATTER_OPEN = /^---\r?\n/
+const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)\r?$/
 
 /**
  * 剥离开头的 YAML frontmatter 块（`---` 开 + `---`/`...` 闭，gray-matter 同型），返回余下正文。
@@ -47,9 +56,12 @@ export function stripMarkdownFrontmatter(text: string): string {
   const lines = text.split('\n')
   // lines[0] = 开 fence；找收尾 fence（跳过首行，允许空 frontmatter 块）
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i] ?? ""
+    const line = lines[i] ?? ''
     if (FRONTMATTER_CLOSE.test(line)) {
-      return lines.slice(i + 1).join('\n').replace(/^\r?\n/, "")
+      return lines
+        .slice(i + 1)
+        .join('\n')
+        .replace(/^\r?\n/, '')
     }
   }
   return text
@@ -80,8 +92,16 @@ export interface MarkdownDocProps {
 }
 
 /** Markdown 渲染唯一包装入口（产品内一切 Markdown 经本件，禁直用 MarkdownText）。 */
-export function MarkdownDoc({ text, variant = "body", className, pathImages, labels, streaming }: MarkdownDocProps): ReactNode {
-  const cls = className === undefined ? "dswf-markdown" : `dswf-markdown ${className}`
+export function MarkdownDoc({
+  text,
+  variant = 'body',
+  className,
+  pathImages,
+  labels,
+  streaming,
+}: MarkdownDocProps): ReactNode {
+  const cls =
+    className === undefined ? 'dswf-markdown' : `dswf-markdown ${className}`
   return (
     <div className={cls} data-dswf-markdown={variant}>
       <MarkdownText
@@ -108,7 +128,10 @@ export interface DswfIconProps {
  * 16px viewBox / currentColor / 单色填充）。知识卡片热度徽章专用（SC-J J1：
  * 火焰图标 + 数字——零 emoji 占位）。
  */
-export function IconFlameFillRegular({ size = 13, className }: DswfIconProps): ReactNode {
+export function IconFlameFillRegular({
+  size = 13,
+  className,
+}: DswfIconProps): ReactNode {
   return (
     <svg
       width={size}
@@ -135,17 +158,17 @@ export function IconFlameFillRegular({ size = 13, className }: DswfIconProps): R
 export function timeLabelZh(ts: number, now: number): string {
   const bucket = relativeTime(ts, now)
   switch (bucket.unit) {
-    case "now":
-      return "刚刚"
-    case "minutes":
+    case 'now':
+      return '刚刚'
+    case 'minutes':
       return `${bucket.n} 分钟前`
-    case "hours":
+    case 'hours':
       return `${bucket.n} 小时前`
-    case "days":
+    case 'days':
       return `${bucket.n} 天前`
-    case "months":
+    case 'months':
       return `${bucket.n} 个月前`
-    case "years":
+    case 'years':
       return `${bucket.n} 年前`
     default: {
       const exhaustive: never = bucket.unit

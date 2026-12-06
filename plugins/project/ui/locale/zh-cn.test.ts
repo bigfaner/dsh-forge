@@ -8,15 +8,26 @@
 // 「中文（中国）」）；zh 系激活走内建 zh。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerLocaleFace } from './face.js'
-import { COMMON_NS, WORKSPACE_NS, ZH_CN_COMMON_DICT, ZH_CN_WORKSPACE_DICT } from './zh-cn.js'
-import { createFakeClientContext, installOfficialZhDicts, type FakeClientContext } from './fake-client-context.js'
+import {
+  COMMON_NS,
+  WORKSPACE_NS,
+  ZH_CN_COMMON_DICT,
+  ZH_CN_WORKSPACE_DICT,
+} from './zh-cn.js'
+import {
+  createFakeClientContext,
+  installOfficialZhDicts,
+  type FakeClientContext,
+} from './fake-client-context.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
 /** 覆盖表（spec §5 覆盖表逐键）：[ns, key, 覆盖值]——17 workspace 键 + common 1 键。 */
-const COVERAGE_TABLE: ReadonlyArray<readonly ['workspace' | 'common', string, string]> = [
+const COVERAGE_TABLE: ReadonlyArray<
+  readonly ['workspace' | 'common', string, string]
+> = [
   ['workspace', 'section.workspaces', '项目'],
   ['workspace', 'groupBy.workspace', '按 Worktree'],
   ['workspace', 'groupBy.workspaceTree', '按目录树'],
@@ -26,10 +37,18 @@ const COVERAGE_TABLE: ReadonlyArray<readonly ['workspace' | 'common', string, st
   ['workspace', 'field.workspaceName', 'Worktree 名称'],
   ['workspace', 'conflict.named', '已存在名为“{name}”的 Worktree。'],
   ['workspace', 'delete.workspace', '删除 Worktree'],
-  ['workspace', 'delete.desc', '将把“{name}”从项目列表移除（worktree 目录将一并删除，分支保留；目录有未提交改动或会话运行中则保留）。'],
+  [
+    'workspace',
+    'delete.desc',
+    '将把“{name}”从项目列表移除（worktree 目录将一并删除，分支保留；目录有未提交改动或会话运行中则保留）。',
+  ],
   ['workspace', 'delete.pending', '正在删除 Worktree…'],
   ['workspace', 'picker.loading', '正在加载项目…'],
-  ['workspace', 'defaultWorkspace.failed', '无法创建默认项目，请通过“选择项目”选择文件夹'],
+  [
+    'workspace',
+    'defaultWorkspace.failed',
+    '无法创建默认项目，请通过“选择项目”选择文件夹',
+  ],
   ['workspace', 'shortcut.directoryBusy', '正在选择或添加项目'],
   ['workspace', 'actions.workspace.aria', 'Worktree“{name}”的操作'],
   ['workspace', 'draft.workspaceRequired', '请先选择项目'],
@@ -44,7 +63,9 @@ interface LocaleFixture {
 }
 
 /** 构造：stub window/navigator（中文浏览器 zh-CN 语义）→ fake ctx + 官方 LocaleRuntime → wrap 面。 */
-function setupLocaleFixture(options: { preference?: string } = {}): LocaleFixture {
+function setupLocaleFixture(
+  options: { preference?: string } = {},
+): LocaleFixture {
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { languages: ['zh-CN'] })
   const fake = createFakeClientContext(options)
@@ -55,7 +76,9 @@ function setupLocaleFixture(options: { preference?: string } = {}): LocaleFixtur
 }
 
 /** 官方 en workspace 锚（透传判定用——官方 en 无 workspace NS 字典，测试侧补锚）。 */
-const EN_WORKSPACE_ANCHOR: Record<string, string> = { 'section.workspaces': 'Workspaces' }
+const EN_WORKSPACE_ANCHOR: Record<string, string> = {
+  'section.workspaces': 'Workspaces',
+}
 
 describe('registerLocaleFace（wrap 注册面——zh-CN 语言注册已退役）', () => {
   it('只装 translate wrap（registered == [translate-wrap]），catalog 不含 zh-CN（语言菜单无「中文（中国）」）', () => {
@@ -93,7 +116,9 @@ describe('registerLocaleFace（wrap 注册面——zh-CN 语言注册已退役�
     fake.locale.register(WORKSPACE_NS, 'en', EN_WORKSPACE_ANCHOR)
     registerLocaleFace(fake.ctx as never)
     expect(fake.locale.getLocale().active).toBe('en')
-    expect(fake.locale.bind(WORKSPACE_NS)('section.workspaces')).toBe('Workspaces')
+    expect(fake.locale.bind(WORKSPACE_NS)('section.workspaces')).toBe(
+      'Workspaces',
+    )
   })
 
   it('注册流程零 setLocale、零偏好写入（零代写——语言切换由用户手动完成）', () => {
@@ -120,9 +145,13 @@ describe('translate wrap（zh 激活改写覆盖表键）', () => {
   it('插值按官方模板规则：参数命中替换、缺参保留占位符（actions.workspace.aria {name}）', () => {
     const { fake } = setupLocaleFixture({ preference: 'zh' })
     const t = fake.locale.bind(WORKSPACE_NS)
-    expect(t('actions.workspace.aria', { name: 'wt-a' })).toBe('Worktree“wt-a”的操作')
+    expect(t('actions.workspace.aria', { name: 'wt-a' })).toBe(
+      'Worktree“wt-a”的操作',
+    )
     expect(t('actions.workspace.aria')).toBe('Worktree“{name}”的操作')
-    expect(t('actions.workspace.aria', { other: 1 })).toBe('Worktree“{name}”的操作')
+    expect(t('actions.workspace.aria', { other: 1 })).toBe(
+      'Worktree“{name}”的操作',
+    )
   })
 
   it('已绑定的 t 闭包同样生效：先 bind 取闭包、再 wrap，闭包调用得覆盖值', () => {
@@ -143,7 +172,9 @@ describe('translate wrap（zh 激活改写覆盖表键）', () => {
     // 登记序：wrap 面唯一注册 → 末位 disposer 即 translate wrap 还原器
     fake.disposers[fake.disposers.length - 1]!()
     expect(fake.locale.bind(WORKSPACE_NS)('section.workspaces')).toBe('工作区')
-    expect(fake.locale.bind(COMMON_NS)('workspace.defaultName')).toBe('默认工作区')
+    expect(fake.locale.bind(COMMON_NS)('workspace.defaultName')).toBe(
+      '默认工作区',
+    )
   })
 })
 
@@ -159,11 +190,18 @@ describe('fail 语义', () => {
     const localeStub = {
       getLocale: (): unknown => ({ active: 'zh' }),
     }
-    const result = registerLocaleFace({ locale: localeStub, effect, emit } as never)
+    const result = registerLocaleFace({
+      locale: localeStub,
+      effect,
+      emit,
+    } as never)
     expect(result.registered).toEqual([])
     expect(emit).toHaveBeenCalledWith(
       'diag/log',
-      expect.objectContaining({ event: 'locale-translate-wrap', level: 'warn' }),
+      expect.objectContaining({
+        event: 'locale-translate-wrap',
+        level: 'warn',
+      }),
     )
   })
 
@@ -178,7 +216,10 @@ describe('fail 语义', () => {
     expect(t('section.workspaces')).toBe('工作区')
     expect(fake.emitSpy).toHaveBeenCalledWith(
       'diag/log',
-      expect.objectContaining({ event: 'locale-translate-wrap', level: 'warn' }),
+      expect.objectContaining({
+        event: 'locale-translate-wrap',
+        level: 'warn',
+      }),
     )
   })
 })

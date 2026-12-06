@@ -28,11 +28,18 @@ export function normalizePathForCompare(path: string): string {
  * 封存判定：会话打开/切换时调用——比对挂靠 worktree 在场性。
  * 无绑定的会话（null）恒不封存。
  */
-export function evaluateSeal(binding: SessionBinding | null, presentWorktreePaths: readonly string[]): SealDecision {
+export function evaluateSeal(
+  binding: SessionBinding | null,
+  presentWorktreePaths: readonly string[],
+): SealDecision {
   if (!binding) return { sealed: false }
   const target = normalizePathForCompare(binding.worktreePath)
-  const present = presentWorktreePaths.some((path) => normalizePathForCompare(path) === target)
-  return present ? { sealed: false } : { sealed: true, reason: 'worktree-missing' }
+  const present = presentWorktreePaths.some(
+    (path) => normalizePathForCompare(path) === target,
+  )
+  return present
+    ? { sealed: false }
+    : { sealed: true, reason: 'worktree-missing' }
 }
 
 /** 封存会话发送拒绝错误（host 拦截面抛出，携带用户可读的明确提示） */
@@ -71,9 +78,14 @@ export class SessionCwdMismatchError extends Error {
  * header cwd 非空且不一致 → SessionCwdMismatchError；缺席（非预铸配方的历史会话，
  * 无漂移证据可判）→ 放行——守护只对可判定面生效，误杀历史会话不属于本纪律。
  */
-export function assertSessionCwdMatches(headerCwd: string | undefined, worktreePath: string): void {
+export function assertSessionCwdMatches(
+  headerCwd: string | undefined,
+  worktreePath: string,
+): void {
   if (headerCwd === undefined || headerCwd.trim() === '') return
-  if (normalizePathForCompare(headerCwd) !== normalizePathForCompare(worktreePath)) {
+  if (
+    normalizePathForCompare(headerCwd) !== normalizePathForCompare(worktreePath)
+  ) {
     throw new SessionCwdMismatchError(headerCwd, worktreePath)
   }
 }

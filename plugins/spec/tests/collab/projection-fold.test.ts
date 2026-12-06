@@ -13,22 +13,32 @@ import {
 } from '../../host/collab/projection.js'
 
 /** 本域事件构造（载荷 = 完整变更后状态）。 */
-const forgeSpecEvent = (payload: { active: boolean; slug: string | null }): ForgeSpecEventSlice => ({
+const forgeSpecEvent = (payload: {
+  active: boolean
+  slug: string | null
+}): ForgeSpecEventSlice => ({
   type: FORGE_SPEC_EVENT_TYPE,
   data: payload,
 })
 
 /** 事件序列重放：空状态起折叠整个序列（官方 apply 逐事件契约的序列形态）。 */
-const replay = (events: ForgeSpecEventSlice[]) => events.reduce(applyForgeSpecEvent, initForgeSpecState())
+const replay = (events: ForgeSpecEventSlice[]) =>
+  events.reduce(applyForgeSpecEvent, initForgeSpecState())
 
 describe('折叠语义：进入与退出', () => {
   it('进入事件写入后 active=true 且 slug 为入参值', () => {
-    const state = applyForgeSpecEvent(initForgeSpecState(), forgeSpecEvent({ active: true, slug: 'spec-review-and-design' }))
+    const state = applyForgeSpecEvent(
+      initForgeSpecState(),
+      forgeSpecEvent({ active: true, slug: 'spec-review-and-design' }),
+    )
     expect(state).toEqual({ active: true, slug: 'spec-review-and-design' })
   })
 
   it('无锚进入：slug 为 null 仍 active=true', () => {
-    const state = applyForgeSpecEvent(initForgeSpecState(), forgeSpecEvent({ active: true, slug: null }))
+    const state = applyForgeSpecEvent(
+      initForgeSpecState(),
+      forgeSpecEvent({ active: true, slug: null }),
+    )
     expect(state).toEqual({ active: true, slug: null })
   })
 
@@ -70,23 +80,37 @@ describe('折叠语义：多条事件取尾', () => {
   })
 
   it('中间事件不影响终态：仅尾部不同即终态不同', () => {
-    const prefix = [forgeSpecEvent({ active: true, slug: 'spec-a' }), forgeSpecEvent({ active: false, slug: null })]
-    expect(replay([...prefix, forgeSpecEvent({ active: true, slug: 'x' })])).toEqual({ active: true, slug: 'x' })
-    expect(replay([...prefix, forgeSpecEvent({ active: true, slug: 'y' })])).toEqual({ active: true, slug: 'y' })
+    const prefix = [
+      forgeSpecEvent({ active: true, slug: 'spec-a' }),
+      forgeSpecEvent({ active: false, slug: null }),
+    ]
+    expect(
+      replay([...prefix, forgeSpecEvent({ active: true, slug: 'x' })]),
+    ).toEqual({ active: true, slug: 'x' })
+    expect(
+      replay([...prefix, forgeSpecEvent({ active: true, slug: 'y' })]),
+    ).toEqual({ active: true, slug: 'y' })
   })
 })
 
 describe('折叠语义：幂等与重放一致性', () => {
   it('重复相同载荷：终态不变（幂等）', () => {
     const once = replay([forgeSpecEvent({ active: true, slug: 'spec-a' })])
-    const twice = replay([forgeSpecEvent({ active: true, slug: 'spec-a' }), forgeSpecEvent({ active: true, slug: 'spec-a' })])
+    const twice = replay([
+      forgeSpecEvent({ active: true, slug: 'spec-a' }),
+      forgeSpecEvent({ active: true, slug: 'spec-a' }),
+    ])
     expect(twice).toEqual(once)
     expect(twice).toEqual({ active: true, slug: 'spec-a' })
   })
 
   it('重复退出载荷：终态不变（幂等）', () => {
     const once = replay([forgeSpecEvent({ active: false, slug: null })])
-    const thrice = replay([forgeSpecEvent({ active: false, slug: null }), forgeSpecEvent({ active: false, slug: null }), forgeSpecEvent({ active: false, slug: null })])
+    const thrice = replay([
+      forgeSpecEvent({ active: false, slug: null }),
+      forgeSpecEvent({ active: false, slug: null }),
+      forgeSpecEvent({ active: false, slug: null }),
+    ])
     expect(thrice).toEqual(once)
     expect(thrice).toEqual({ active: false, slug: null })
   })
@@ -102,7 +126,8 @@ describe('折叠语义：幂等与重放一致性', () => {
 
     // 逐事件写入：每步接收官方折叠单事件
     let stepwise = initForgeSpecState()
-    for (const event of events) stepwise = forgeSpecProjectionDefinition.apply(stepwise, event)
+    for (const event of events)
+      stepwise = forgeSpecProjectionDefinition.apply(stepwise, event)
 
     // 序列重放：reduce 同一折叠函数
     expect(replay(events)).toEqual(stepwise)

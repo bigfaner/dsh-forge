@@ -10,10 +10,17 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 import type { BrowserSelection } from './browser-model.js'
-import { initialFormState, type FormIssue, type FormValues } from './form-model.js'
+import {
+  initialFormState,
+  type FormIssue,
+  type FormValues,
+} from './form-model.js'
 import { BrowsePanel, RegisterForm, RegisterFormView } from './RegisterForm.js'
 
-const SELECTION: BrowserSelection = { path: 'Z:\\project\\dsh', registered: false }
+const SELECTION: BrowserSelection = {
+  path: 'Z:\\project\\dsh',
+  registered: false,
+}
 const VALUES: FormValues = initialFormState(SELECTION).values
 // RPC 下发形态（{tasksHome}/{flatten}@{hash8} 单源——AC4 SC2 断言锚口径）
 const DERIVED_DIR = 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4'
@@ -25,7 +32,9 @@ const MOVE_DATA: SuspectedMoveData = {
     'Z:\\forge-workspaces\\Z-project-dsh@e5f6a7b8 已在场。请手工处置：删除孤儿目录，或将工作区改回原路径后重试。',
 }
 
-function view(overrides: Partial<Parameters<typeof RegisterFormView>[0]> = {}): string {
+function view(
+  overrides: Partial<Parameters<typeof RegisterFormView>[0]> = {},
+): string {
   const props: Parameters<typeof RegisterFormView>[0] = {
     values: VALUES,
     issues: [],
@@ -77,14 +86,18 @@ describe('AC1 回填与默认值（View 静态结构）', () => {
 
 describe('AC2/AC4 派生行 RPC 化（相位驱动——单源下发逐字呈现）', () => {
   it('ready：RPC dir 逐字呈现（与实际建库位置逐字一致——SC2 断言锚：@ 连接符 + hash8 尾段）', () => {
-    const markup = view({ taskStorePhase: { state: 'ready', dir: DERIVED_DIR } })
+    const markup = view({
+      taskStorePhase: { state: 'ready', dir: DERIVED_DIR },
+    })
     expect(markup).toContain('data-dswf-dsr="ready"')
     expect(markup).toContain(`>${DERIVED_DIR}</`)
     expect(markup).toContain('Z-project-dsh@a1b2c3d4')
   })
 
   it('疑似移动：错误条 + 手工指引留场 + 「确认」禁用（拒绝零副作用——非可用确认面）', () => {
-    const markup = view({ taskStorePhase: { state: 'suspected-move', data: MOVE_DATA } })
+    const markup = view({
+      taskStorePhase: { state: 'suspected-move', data: MOVE_DATA },
+    })
     expect(markup).toContain('data-dswf-dsr="suspected-move"')
     expect(markup).toContain('data-dswf-dsr-error')
     expect(markup).toContain(MOVE_DATA.guidance) // 指引留场（重选目录前不消退）
@@ -93,9 +106,13 @@ describe('AC2/AC4 派生行 RPC 化（相位驱动——单源下发逐字呈现
   })
 
   it('AC3 复检通过恢复：疑似移动 → ready 相位切换即恢复「确认」可点（零 issues 面）', () => {
-    const rejected = view({ taskStorePhase: { state: 'suspected-move', data: MOVE_DATA } })
+    const rejected = view({
+      taskStorePhase: { state: 'suspected-move', data: MOVE_DATA },
+    })
     expect(confirmBtn(rejected)).toContain('disabled')
-    const recovered = view({ taskStorePhase: { state: 'ready', dir: DERIVED_DIR } })
+    const recovered = view({
+      taskStorePhase: { state: 'ready', dir: DERIVED_DIR },
+    })
     expect(confirmBtn(recovered)).not.toContain('disabled')
     expect(recovered).toContain('data-dswf-dsr="ready"')
   })
@@ -108,7 +125,9 @@ describe('AC2/AC4 派生行 RPC 化（相位驱动——单源下发逐字呈现
   })
 
   it('error 兜底（未映射失败）：通用错误条——非阻断位，确认不受阻', () => {
-    const markup = view({ taskStorePhase: { state: 'error', message: 'bridge 服务缺席' } })
+    const markup = view({
+      taskStorePhase: { state: 'error', message: 'bridge 服务缺席' },
+    })
     expect(markup).toContain('data-dswf-dsr="error"')
     expect(markup).toContain('运行时产物目录路径获取失败：bridge 服务缺席')
     expect(confirmBtn(markup)).not.toContain('disabled')
@@ -117,8 +136,12 @@ describe('AC2/AC4 派生行 RPC 化（相位驱动——单源下发逐字呈现
 
 describe('AC3 仓内/仓外推导呈现（无 radio）', () => {
   it('仓内 chip（forgeDirExternal=false）；仓外 chip（true）——随推导即时呈现', () => {
-    expect(view({ forgeDirExternal: false })).toMatch(/dswf-rf-relation[^>]*>仓内</)
-    expect(view({ forgeDirExternal: true })).toMatch(/dswf-rf-relation[^>]*>仓外</)
+    expect(view({ forgeDirExternal: false })).toMatch(
+      /dswf-rf-relation[^>]*>仓内</,
+    )
+    expect(view({ forgeDirExternal: true })).toMatch(
+      /dswf-rf-relation[^>]*>仓外</,
+    )
   })
 
   it('forge 目录为空（非法输入相位）不呈现仓内外 chip；表单无 radio 控件', () => {
@@ -132,11 +155,17 @@ describe('AC3 仓内/仓外推导呈现（无 radio）', () => {
 describe('AC5 非法路径拦截于表单态（错误行 + 确认禁用）', () => {
   const ISSUES: FormIssue[] = [
     { field: 'forgeDir', message: '文档位置（forge 目录）需为绝对路径' },
-    { field: 'worktreeDir', message: 'worktree 目录需为绝对路径（留空使用默认 .forge/worktrees/）' },
+    {
+      field: 'worktreeDir',
+      message: 'worktree 目录需为绝对路径（留空使用默认 .forge/worktrees/）',
+    },
   ]
 
   it('字段级错误行 role=alert + 归属锚；「确认」禁用', () => {
-    const markup = view({ values: { ...VALUES, forgeDir: 'rel\\path', worktreeDir: 'wt' }, issues: ISSUES })
+    const markup = view({
+      values: { ...VALUES, forgeDir: 'rel\\path', worktreeDir: 'wt' },
+      issues: ISSUES,
+    })
     expect(markup.match(/role="alert"/g)?.length).toBe(2)
     expect(markup).toContain('data-dswf-rf-issue="forgeDir"')
     expect(markup).toContain('文档位置（forge 目录）需为绝对路径')
@@ -178,7 +207,9 @@ describe('工作区已注册挂接提示（fix-14：pick 时标记的表单相�
 
   it('装配壳口径：registeredPaths 命中 workspaceDir → 提示呈现（canonical 对账路径直配）', () => {
     const registered = new Set(['Z:\\project\\dsh'])
-    const hit = renderToStaticMarkup(<RegisterForm selection={SELECTION} registeredPaths={registered} />)
+    const hit = renderToStaticMarkup(
+      <RegisterForm selection={SELECTION} registeredPaths={registered} />,
+    )
     expect(hit).toContain('data-dswf-rf-registered')
     const miss = renderToStaticMarkup(<RegisterForm selection={SELECTION} />)
     expect(miss).not.toContain('data-dswf-rf-registered')

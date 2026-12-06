@@ -8,9 +8,17 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { RpcClientFactory } from './rpc-channels.js'
 import { detailFixture } from './overview/drawer/detail-model.test.js'
 import { TaskDialogOverlays } from './dock-tabs.js'
-import { createWorkbenchBridge, initialOverviewContext, type ForgeCenterNav, type WorkbenchBridge } from './bridge-mirror.js'
+import {
+  createWorkbenchBridge,
+  initialOverviewContext,
+  type ForgeCenterNav,
+  type WorkbenchBridge,
+} from './bridge-mirror.js'
 
-const noopNav: ForgeCenterNav = { showKnowledge: () => {}, showSession: () => {} }
+const noopNav: ForgeCenterNav = {
+  showKnowledge: () => {},
+  showSession: () => {},
+}
 
 let root: Root | undefined
 let host: HTMLElement | undefined
@@ -31,17 +39,29 @@ function detailClient(): RpcClientFactory {
   return () =>
     ({
       tasks: {
-        detail: () => Promise.resolve(detailFixture({ allowedTransitions: ['blocked', 'skipped'] })),
+        detail: () =>
+          Promise.resolve(
+            detailFixture({ allowedTransitions: ['blocked', 'skipped'] }),
+          ),
       },
     }) as never
 }
 
-async function mount(bridge: WorkbenchBridge, overview = initialOverviewContext()): Promise<HTMLElement> {
+async function mount(
+  bridge: WorkbenchBridge,
+  overview = initialOverviewContext(),
+): Promise<HTMLElement> {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => {
-    root!.render(<TaskDialogOverlays bridge={bridge} overview={overview} makeClient={detailClient()} />)
+    root!.render(
+      <TaskDialogOverlays
+        bridge={bridge}
+        overview={overview}
+        makeClient={detailClient()}
+      />,
+    )
   })
   return host
 }
@@ -99,15 +119,27 @@ describe('TaskDialogOverlays（桥 drawerTaskId / transitionFocus 受控挂载�
 
 describe('createWorkbenchBridge publish 位', () => {
   it('缺省发布页内全局（壳侧真桥语义不变）', () => {
-    ;(globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__ = undefined
+    ;(
+      globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+    ).__DSH_FORGE_WORKBENCH__ = undefined
     const bridge = createWorkbenchBridge(noopNav)
-    expect((globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__).toBe(bridge)
-    ;(globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__ = undefined
+    expect(
+      (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
+        .__DSH_FORGE_WORKBENCH__,
+    ).toBe(bridge)
+    ;(
+      globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+    ).__DSH_FORGE_WORKBENCH__ = undefined
   })
 
   it('publish=false = 本地桥不落页内全局（无壳宿主弹窗桥零冒充锚源）', () => {
-    ;(globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__ = undefined
+    ;(
+      globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+    ).__DSH_FORGE_WORKBENCH__ = undefined
     createWorkbenchBridge(noopNav, { publish: false })
-    expect((globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }).__DSH_FORGE_WORKBENCH__).toBeUndefined()
+    expect(
+      (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
+        .__DSH_FORGE_WORKBENCH__,
+    ).toBeUndefined()
   })
 })

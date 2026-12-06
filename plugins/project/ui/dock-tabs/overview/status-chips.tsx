@@ -6,8 +6,15 @@
 // S3（run-tasks-host-command）：词汇七态 → 八态（+interrupted——表驱动，chips/泳道/
 // 转移菜单自动覆盖新态；仅语义映射表需显式补行）。
 import type { ReactNode } from 'react'
-import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
-import { StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  TASK_STATUSES,
+  TASK_STATUS_LABELS,
+  type TaskStatus,
+} from '@dsh-forge/lib-api/labels'
+import {
+  StateDot,
+  type StateDotState,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { hasActiveStatusFilter, isChipDisabled } from './overview-model.js'
 import './overview.css'
 
@@ -37,10 +44,20 @@ export interface StatusChipsProps {
 
 /** 状态过滤 chips（AC5：toggle + 0 计数 disabled——过滤接口三视图统一；表驱动 TASK_STATUSES
  *  行序——S3 interrupted 自动呈现「已中断」chip） */
-export function StatusChips({ counts, active, onToggle, onClear }: StatusChipsProps): ReactNode {
+export function StatusChips({
+  counts,
+  active,
+  onToggle,
+  onClear,
+}: StatusChipsProps): ReactNode {
   const hasFilter = hasActiveStatusFilter(active)
   return (
-    <div className="dswf-ov-stchips" role="group" aria-label="状态过滤" data-dswf-ov-stchips="">
+    <div
+      className="dswf-ov-stchips"
+      role="group"
+      aria-label="状态过滤"
+      data-dswf-ov-stchips=""
+    >
       {TASK_STATUSES.map((status) => {
         const count = counts[status] ?? 0
         const disabled = isChipDisabled(count)
@@ -67,7 +84,9 @@ export function StatusChips({ counts, active, onToggle, onClear }: StatusChipsPr
             }}
           >
             <StateDot state={STATUS_DOT_STATE[status]} size={8} />
-            <span className="dswf-ov-stchip-label">{TASK_STATUS_LABELS[status].zh}</span>
+            <span className="dswf-ov-stchip-label">
+              {TASK_STATUS_LABELS[status].zh}
+            </span>
             <span className="dswf-ov-stchip-count">{count}</span>
           </button>
         )

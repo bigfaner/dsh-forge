@@ -10,7 +10,11 @@ import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 
 describe('M3 5.2 SC2 worker 路由组装（experts 折叠路由——workerAgentOptionsOf）', () => {
   it('折叠应答在场：显式携带（provider/model/reasoning 直映射——优先于父会话继承）', () => {
-    expect(workerAgentOptionsOf({ entry: { provider: 'deepseek', model: 'reasoner', reasoning: 'high' } })).toEqual({
+    expect(
+      workerAgentOptionsOf({
+        entry: { provider: 'deepseek', model: 'reasoner', reasoning: 'high' },
+      }),
+    ).toEqual({
       provider: 'deepseek',
       model: 'reasoner',
       reasoningEffort: 'high',
@@ -18,7 +22,11 @@ describe('M3 5.2 SC2 worker 路由组装（experts 折叠路由——workerAgent
   })
 
   it('reasoning 三级缺省：携带 provider/model、不下发 effort', () => {
-    expect(workerAgentOptionsOf({ entry: { provider: 'zai', model: 'glm-5.3-flash' } })).toEqual({
+    expect(
+      workerAgentOptionsOf({
+        entry: { provider: 'zai', model: 'glm-5.3-flash' },
+      }),
+    ).toEqual({
       provider: 'zai',
       model: 'glm-5.3-flash',
     })

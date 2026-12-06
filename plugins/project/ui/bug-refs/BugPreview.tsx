@@ -61,7 +61,17 @@ function kvValueOf(bug: BugCard, key: string): string {
 }
 
 /** 双列表单行（bug-dialog FormRow 同构——dswf-br-* 命名域） */
-function Row({ label, kv, data, children }: { readonly label: string; readonly kv?: string; readonly data?: string; readonly children: ReactNode }): ReactNode {
+function Row({
+  label,
+  kv,
+  data,
+  children,
+}: {
+  readonly label: string
+  readonly kv?: string
+  readonly data?: string
+  readonly children: ReactNode
+}): ReactNode {
   return (
     <div
       className="dswf-br-row"
@@ -88,7 +98,9 @@ export function BugPreviewReady({ bug }: { readonly bug: BugCard }): ReactNode {
   return (
     <aside className="dswf-br" data-dswf-br="" data-dswf-br-id={bug.bugId}>
       <div className="dswf-br-summaryline">
-        <span className="dswf-br-summarytext" data-dswf-br-summary="">{bug.summary}</span>
+        <span className="dswf-br-summarytext" data-dswf-br-summary="">
+          {bug.summary}
+        </span>
         <span className="dswf-br-chips">
           <span data-dswf-br-status={bug.bugStatus}>
             <Tag tone="neutral">{BUG_STATUS_LABELS[bug.bugStatus].zh}</Tag>
@@ -108,7 +120,9 @@ export function BugPreviewReady({ bug }: { readonly bug: BugCard }): ReactNode {
       {bug.bugStatus === 'fixed' ? (
         <Row label="修复证据" data="evidence">
           {[
-            ...(bug.commitHash !== undefined ? [`commit ${bug.commitHash}`] : []),
+            ...(bug.commitHash !== undefined
+              ? [`commit ${bug.commitHash}`]
+              : []),
             ...(bug.worktree !== undefined ? [`worktree ${bug.worktree}`] : []),
             ...(bug.branch !== undefined ? [`branch ${bug.branch}`] : []),
           ].join(' · ') || '—'}
@@ -124,20 +138,34 @@ export function BugPreviewReady({ bug }: { readonly bug: BugCard }): ReactNode {
 }
 
 /** 缺省态（查询失败 / 未命中——pane 不崩溃，导出面 = 静态直测同上） */
-export function BugPreviewUnavailable({ missing }: { readonly missing: boolean }): ReactNode {
+export function BugPreviewUnavailable({
+  missing,
+}: {
+  readonly missing: boolean
+}): ReactNode {
   return (
     <div className="dswf-br" data-dswf-br-error="">
       <EmptyState
         className="dswf-ov-dock-empty"
         title="台账暂不可用"
-        description={missing ? '该 bug 不在当前台账中——可能已被清理。' : '查询失败——稍后从消息中的 bug 引用重新打开。'}
+        description={
+          missing
+            ? '该 bug 不在当前台账中——可能已被清理。'
+            : '查询失败——稍后从消息中的 bug 引用重新打开。'
+        }
       />
     </div>
   )
 }
 
 /** 预览体：地址解析 → bugs.list 现查（时点 = openReference 开出时刻）→ 三分支投影 */
-function BugPreviewBody({ contentId, makeClient }: { readonly contentId: string; readonly makeClient?: RpcClientFactory }): ReactNode {
+function BugPreviewBody({
+  contentId,
+  makeClient,
+}: {
+  readonly contentId: string
+  readonly makeClient?: RpcClientFactory
+}): ReactNode {
   const parsed = parseForgeBugAddress(contentId)
   const clientFactory = makeClient ?? createForgeRpcClient
   const [load, setLoad] = useState<BugLoad>({ phase: 'loading' })
@@ -156,12 +184,16 @@ function BugPreviewBody({ contentId, makeClient }: { readonly contentId: string;
       if (alive && seq === seqRef.current) setLoad({ phase: 'error' })
       return
     }
-    void client
-      .bugs.list({ projectId: parsed.projectId })
+    void client.bugs
+      .list({ projectId: parsed.projectId })
       .then((bugs) => {
         if (!alive || seq !== seqRef.current) return
         const found = bugs.find((bug) => bug.bugId === parsed.bugId)
-        setLoad(found === undefined ? { phase: 'missing' } : { phase: 'ready', bug: found })
+        setLoad(
+          found === undefined
+            ? { phase: 'missing' }
+            : { phase: 'ready', bug: found },
+        )
       })
       .catch(() => {
         if (alive && seq === seqRef.current) setLoad({ phase: 'error' })
@@ -188,7 +220,8 @@ function BugPreviewBody({ contentId, makeClient }: { readonly contentId: string;
       </div>
     )
   }
-  if (load.phase !== 'ready' || load.bug === undefined) return <BugPreviewUnavailable missing={load.phase === 'missing'} />
+  if (load.phase !== 'ready' || load.bug === undefined)
+    return <BugPreviewUnavailable missing={load.phase === 'missing'} />
   return <BugPreviewReady bug={load.bug} />
 }
 
@@ -204,11 +237,19 @@ export interface ForgeBugPreviewProps {
   readonly makeClient?: RpcClientFactory
 }
 
-export function ForgeBugPreview({ useTabInfo, makeClient }: ForgeBugPreviewProps): ReactNode {
+export function ForgeBugPreview({
+  useTabInfo,
+  makeClient,
+}: ForgeBugPreviewProps): ReactNode {
   if (useTabInfo === undefined) return null
   return (
     <TabInfoReader hook={useTabInfo}>
-      {(info) => <BugPreviewBody contentId={info.tab.contentId} makeClient={makeClient} />}
+      {(info) => (
+        <BugPreviewBody
+          contentId={info.tab.contentId}
+          makeClient={makeClient}
+        />
+      )}
     </TabInfoReader>
   )
 }

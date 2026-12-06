@@ -6,7 +6,11 @@ import { varsList, varsText } from '../detail-model.js'
 import { CodeSpan, KvRow, StepsList, SubTitle } from './parts.js'
 
 /** doc 族模板 */
-export function DocTemplate({ vars }: { readonly vars: Readonly<Record<string, string>> }): ReactNode {
+export function DocTemplate({
+  vars,
+}: {
+  readonly vars: Readonly<Record<string, string>>
+}): ReactNode {
   const outline = varsList(vars, 'outline')
   const deliverable = varsText(vars, 'deliverable')
   const readers = varsText(vars, 'readers')

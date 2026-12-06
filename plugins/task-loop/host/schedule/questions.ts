@@ -6,89 +6,109 @@
 // forgeSpecs / checkpoints 缺席 = 取数路降级（unavailable/failed，不静默）。
 // 依赖方向：本模块只收注入面（forgeSpecsOf / checkpoints / resolveProjectKey / ask），
 // 不触 ctx、不 import spec 插件。
-import type { ForgeDiagEmitFace } from "../faces.js";
-import { emitForgeDiag } from "../faces.js";
+import type { ForgeDiagEmitFace } from '../faces.js'
+import { emitForgeDiag } from '../faces.js'
 
 /** 问询选项（分组排列后的 spec 候选——slug 即选项 label） */
 export interface ForgeSpecOption {
-  readonly slug: string;
+  readonly slug: string
   /** roadmap 标题（spec 锚点快照；null = 无 roadmap 归属——排列排后） */
-  readonly roadmapTitle: string | null;
+  readonly roadmapTitle: string | null
   /** milestone 序号（spec 锚点快照；null = 无归属——排列排后） */
-  readonly milestoneSeq: number | null;
+  readonly milestoneSeq: number | null
 }
 
 /** spec 插件 forgeSpecs 服务窄面（真实域签名镜像——零上游 import） */
 export interface ForgeSpecsQuestionFace {
-  listSpecs(input: { readonly cwd: string; readonly statusFilter?: string }): readonly { readonly slug: string }[];
+  listSpecs(input: {
+    readonly cwd: string
+    readonly statusFilter?: string
+  }): readonly { readonly slug: string }[]
   getSpecAnchor(input: { readonly cwd: string; readonly slug: string }):
-    | { readonly milestone: { readonly seq: number; readonly roadmapTitle: string } | null }
-    | undefined;
+    | {
+        readonly milestone: {
+          readonly seq: number
+          readonly roadmapTitle: string
+        } | null
+      }
+    | undefined
 }
 
 /** 检查点读面窄面（真实域服务签名镜像——listCheckpoints 标记过滤） */
 export interface ScheduleCheckpointsFace {
-  listCheckpoints(q: { readonly projectKey: string; readonly slug: string; readonly marks?: readonly string[] }): Promise<readonly unknown[]>;
+  listCheckpoints(q: {
+    readonly projectKey: string
+    readonly slug: string
+    readonly marks?: readonly string[]
+  }): Promise<readonly unknown[]>
 }
 
 /** 多选问询收束面（EscalationAskFace 同构——问询项支持 multiSelect 标记） */
 export interface MultiSelectAskFace {
   ask(request: {
     readonly questions: readonly {
-      readonly id: string;
-      readonly header: string;
-      readonly question: string;
-      readonly detail?: string;
-      readonly multiSelect?: boolean;
-      readonly options?: readonly { readonly label: string; readonly description?: string }[];
-    }[];
-    readonly agent?: unknown;
-    readonly signal?: AbortSignal;
-  }): Promise<unknown>;
+      readonly id: string
+      readonly header: string
+      readonly question: string
+      readonly detail?: string
+      readonly multiSelect?: boolean
+      readonly options?: readonly {
+        readonly label: string
+        readonly description?: string
+      }[]
+    }[]
+    readonly agent?: unknown
+    readonly signal?: AbortSignal
+  }): Promise<unknown>
 }
 
 /** questions 依赖（装配方注入；forgeSpecs 缺席 = 取数路降级） */
 export interface ScheduleQuestionsDeps {
   /** forgeSpecs 服务键现查闭包（每消费点调用期求值——AGENTS 1.6 检测永不缓存） */
-  readonly forgeSpecsOf: () => ForgeSpecsQuestionFace | undefined;
+  readonly forgeSpecsOf: () => ForgeSpecsQuestionFace | undefined
   /** 检查点域服务（retro-done 行现查；缺席 = 取数路降级） */
-  readonly checkpoints: ScheduleCheckpointsFace | undefined;
+  readonly checkpoints: ScheduleCheckpointsFace | undefined
   /** 归属键派生单点（lib-path resolveProjectKey——检查点查询键） */
-  readonly resolveProjectKey: (cwd: string) => string;
+  readonly resolveProjectKey: (cwd: string) => string
   /** 诊断发射缝（降级 warn 留痕——缺席 = emitForgeDiag 兜底） */
-  readonly diag?: ForgeDiagEmitFace;
+  readonly diag?: ForgeDiagEmitFace
 }
 
 /** 多选问询 id（answers 回读键） */
-export const SPEC_SELECTION_QUESTION_ID = "forge-schedule-spec-selection";
+export const SPEC_SELECTION_QUESTION_ID = 'forge-schedule-spec-selection'
 
 /** remove 问询 id（独立问询 id——answers 回读键） */
-export const REMOVE_SELECTION_QUESTION_ID = "forge-schedule-remove-selection";
+export const REMOVE_SELECTION_QUESTION_ID = 'forge-schedule-remove-selection'
 
 /** add 问询 id（独立问询 id——answers 回读键） */
-export const APPEND_SELECTION_QUESTION_ID = "forge-schedule-append-selection";
+export const APPEND_SELECTION_QUESTION_ID = 'forge-schedule-append-selection'
 
 /**
  * 排列纯函数（单测锚）：roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后；
  * 组内按列表既有序稳定（index 决胜显式稳定，不依赖排序实现稳定性）。
  * 零副作用：不改动入参数组。
  */
-export function orderSpecOptions(options: readonly ForgeSpecOption[]): ForgeSpecOption[] {
-  const decorated = options.map((option, index) => ({ option, index }));
+export function orderSpecOptions(
+  options: readonly ForgeSpecOption[],
+): ForgeSpecOption[] {
+  const decorated = options.map((option, index) => ({ option, index }))
   decorated.sort((a, b) => {
     // 无 roadmap 归属排后（roadmapTitle 缺失或 milestone 缺失均计无归属）
-    const unlinkedOf = (o: ForgeSpecOption): boolean => o.roadmapTitle === null || o.milestoneSeq === null;
-    if (unlinkedOf(a.option) !== unlinkedOf(b.option)) return unlinkedOf(a.option) ? 1 : -1;
-    if (unlinkedOf(a.option)) return a.index - b.index; // 无归属组内保持既有序
-    const titleA = a.option.roadmapTitle as string;
-    const titleB = b.option.roadmapTitle as string;
-    const byRoadmap = titleA < titleB ? -1 : titleA > titleB ? 1 : 0;
-    if (byRoadmap !== 0) return byRoadmap;
-    const bySeq = (a.option.milestoneSeq as number) - (b.option.milestoneSeq as number);
-    if (bySeq !== 0) return bySeq;
-    return a.index - b.index;
-  });
-  return decorated.map((entry) => entry.option);
+    const unlinkedOf = (o: ForgeSpecOption): boolean =>
+      o.roadmapTitle === null || o.milestoneSeq === null
+    if (unlinkedOf(a.option) !== unlinkedOf(b.option))
+      return unlinkedOf(a.option) ? 1 : -1
+    if (unlinkedOf(a.option)) return a.index - b.index // 无归属组内保持既有序
+    const titleA = a.option.roadmapTitle as string
+    const titleB = b.option.roadmapTitle as string
+    const byRoadmap = titleA < titleB ? -1 : titleA > titleB ? 1 : 0
+    if (byRoadmap !== 0) return byRoadmap
+    const bySeq =
+      (a.option.milestoneSeq as number) - (b.option.milestoneSeq as number)
+    if (bySeq !== 0) return bySeq
+    return a.index - b.index
+  })
+  return decorated.map((entry) => entry.option)
 }
 
 /**
@@ -99,44 +119,75 @@ export function orderSpecOptions(options: readonly ForgeSpecOption[]): ForgeSpec
 export async function candidateSpecOptions(
   deps: ScheduleQuestionsDeps,
   cwd: string,
-): Promise<{ readonly kind: "candidates"; readonly options: readonly ForgeSpecOption[] } | { readonly kind: "unavailable"; readonly reason: string }> {
-  const forgeSpecs = deps.forgeSpecsOf();
-  if (forgeSpecs === undefined || typeof forgeSpecs.listSpecs !== "function" || typeof forgeSpecs.getSpecAnchor !== "function") {
-    emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message: "问询候选取数降级：forgeSpecs 服务键缺席（cwd=" + cwd + "）" });
-    return { kind: "unavailable", reason: "forgeSpecs 服务缺席——spec 清单不可查" };
+): Promise<
+  | {
+      readonly kind: 'candidates'
+      readonly options: readonly ForgeSpecOption[]
+    }
+  | { readonly kind: 'unavailable'; readonly reason: string }
+> {
+  const forgeSpecs = deps.forgeSpecsOf()
+  if (
+    forgeSpecs === undefined ||
+    typeof forgeSpecs.listSpecs !== 'function' ||
+    typeof forgeSpecs.getSpecAnchor !== 'function'
+  ) {
+    emitForgeDiag(deps.diag, {
+      level: 'warn',
+      event: 'forge-schedule',
+      message: '问询候选取数降级：forgeSpecs 服务键缺席（cwd=' + cwd + '）',
+    })
+    return {
+      kind: 'unavailable',
+      reason: 'forgeSpecs 服务缺席——spec 清单不可查',
+    }
   }
-  const checkpoints = deps.checkpoints;
-  if (checkpoints === undefined || typeof checkpoints.listCheckpoints !== "function") {
-    emitForgeDiag(deps.diag, { level: "warn", event: "forge-schedule", message: "问询候选取数降级：检查点服务缺席（cwd=" + cwd + "）" });
-    return { kind: "unavailable", reason: "检查点服务缺席——retro-done 不可查" };
+  const checkpoints = deps.checkpoints
+  if (
+    checkpoints === undefined ||
+    typeof checkpoints.listCheckpoints !== 'function'
+  ) {
+    emitForgeDiag(deps.diag, {
+      level: 'warn',
+      event: 'forge-schedule',
+      message: '问询候选取数降级：检查点服务缺席（cwd=' + cwd + '）',
+    })
+    return { kind: 'unavailable', reason: '检查点服务缺席——retro-done 不可查' }
   }
-  const projectKey = deps.resolveProjectKey(cwd);
-  const specs = forgeSpecs.listSpecs({ cwd, statusFilter: "approved" });
-  const options: ForgeSpecOption[] = [];
+  const projectKey = deps.resolveProjectKey(cwd)
+  const specs = forgeSpecs.listSpecs({ cwd, statusFilter: 'approved' })
+  const options: ForgeSpecOption[] = []
   for (const spec of specs) {
-    const slug = spec?.slug;
-    if (typeof slug !== "string" || slug === "") continue;
-    let rows: readonly unknown[] = [];
+    const slug = spec?.slug
+    if (typeof slug !== 'string' || slug === '') continue
+    let rows: readonly unknown[] = []
     try {
-      rows = await checkpoints.listCheckpoints({ projectKey, slug, marks: ["retro-done"] });
+      rows = await checkpoints.listCheckpoints({
+        projectKey,
+        slug,
+        marks: ['retro-done'],
+      })
     } catch (cause) {
       emitForgeDiag(deps.diag, {
-        level: "warn",
-        event: "forge-schedule",
+        level: 'warn',
+        event: 'forge-schedule',
         message: `问询候选取数降级：retro-done 现查失败（slug=${slug}）${cause instanceof Error ? cause.message : String(cause)}`,
-      });
-      return { kind: "unavailable", reason: `retro-done 现查失败（slug=${slug}）` };
+      })
+      return {
+        kind: 'unavailable',
+        reason: `retro-done 现查失败（slug=${slug}）`,
+      }
     }
-    if (rows.length > 0) continue; // 已记 retro-done 的 spec 不进选项
-    const anchor = forgeSpecs.getSpecAnchor({ cwd, slug });
-    const milestone = anchor?.milestone ?? null;
+    if (rows.length > 0) continue // 已记 retro-done 的 spec 不进选项
+    const anchor = forgeSpecs.getSpecAnchor({ cwd, slug })
+    const milestone = anchor?.milestone ?? null
     options.push({
       slug,
       roadmapTitle: milestone === null ? null : milestone.roadmapTitle,
       milestoneSeq: milestone === null ? null : milestone.seq,
-    });
+    })
   }
-  return { kind: "candidates", options: orderSpecOptions(options) };
+  return { kind: 'candidates', options: orderSpecOptions(options) }
 }
 
 /**
@@ -145,11 +196,13 @@ export async function candidateSpecOptions(
  * orderSpecOptions（AC 二.3/4）。零副作用：不改动入参。
  */
 export function removableSlugsOf(state: {
-  readonly slugs: readonly string[];
-  readonly done: readonly string[];
+  readonly slugs: readonly string[]
+  readonly done: readonly string[]
 }): string[] {
-  const head = state.slugs.find((slug) => !state.done.includes(slug)) ?? null;
-  return state.slugs.filter((slug) => slug !== head && !state.done.includes(slug));
+  const head = state.slugs.find((slug) => !state.done.includes(slug)) ?? null
+  return state.slugs.filter(
+    (slug) => slug !== head && !state.done.includes(slug),
+  )
 }
 
 /**
@@ -163,63 +216,95 @@ export async function appendSpecOptions(
   cwd: string,
   state: { readonly slugs: readonly string[] },
 ): Promise<
-  | { readonly kind: "candidates"; readonly options: readonly ForgeSpecOption[] }
-  | { readonly kind: "unavailable"; readonly reason: string }
+  | {
+      readonly kind: 'candidates'
+      readonly options: readonly ForgeSpecOption[]
+    }
+  | { readonly kind: 'unavailable'; readonly reason: string }
 > {
-  const base = await candidateSpecOptions(deps, cwd);
-  if (base.kind === "unavailable") return base;
-  return { kind: "candidates", options: base.options.filter((o) => !state.slugs.includes(o.slug)) };
+  const base = await candidateSpecOptions(deps, cwd)
+  if (base.kind === 'unavailable') return base
+  return {
+    kind: 'candidates',
+    options: base.options.filter((o) => !state.slugs.includes(o.slug)),
+  }
 }
 
 /** 选项描述文案（roadmap · milestone 归属标注——建链与 add 问询共用） */
 function linkedLabelOf(o: ForgeSpecOption): string {
   return o.roadmapTitle !== null && o.milestoneSeq !== null
     ? `${o.roadmapTitle} · milestone ${String(o.milestoneSeq)}`
-    : "未挂链";
+    : '未挂链'
 }
 
 /** 用户取消判别（escalation-ask isAskAborted 同判据——防双实现漂移的镜像口径） */
 function isAskAborted(cause: unknown): boolean {
-  const text = cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause);
-  return /ASK_ABORTED|AbortError/i.test(text);
+  const text =
+    cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause)
+  return /ASK_ABORTED|AbortError/i.test(text)
 }
 
 /** askSpecSelection 收束结果（全量 selected → 分组排列序 slugs；none-selected = 应答零选中，与候选空分值） */
 export type SpecSelectionOutcome =
-  | { readonly kind: "selected"; readonly slugs: readonly string[] }
-  | { readonly kind: "empty" }
-  | { readonly kind: "none-selected" }
-  | { readonly kind: "cancelled" }
-  | { readonly kind: "failed"; readonly reason: string };
+  | { readonly kind: 'selected'; readonly slugs: readonly string[] }
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'none-selected' }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'failed'; readonly reason: string }
 
 /** 问询应答的选中 label 读回（answers 按 id 定位 + string 过滤——两问询收束共用） */
-function selectedLabelsOf(answer: unknown, questionId: string): readonly string[] {
-  const item = (answer as { answers?: readonly { id?: unknown; selected?: unknown }[] } | undefined)?.answers?.find(
-    (entry) => entry?.id === questionId,
-  );
+function selectedLabelsOf(
+  answer: unknown,
+  questionId: string,
+): readonly string[] {
+  const item = (
+    answer as
+      | { answers?: readonly { id?: unknown; selected?: unknown }[] }
+      | undefined
+  )?.answers?.find((entry) => entry?.id === questionId)
   return Array.isArray(item?.selected)
-    ? (item.selected as unknown[]).filter((s): s is string => typeof s === "string")
-    : [];
+    ? (item.selected as unknown[]).filter(
+        (s): s is string => typeof s === 'string',
+      )
+    : []
 }
 
 /** 问询投递 + 应答读回（取消/通道故障收束——两问询共用） */
 async function askAndReadSelected(
-  question: { readonly id: string; readonly header: string; readonly question: string; readonly detail?: string; readonly multiSelect?: boolean; readonly options?: readonly { readonly label: string; readonly description?: string }[] },
-  input: { readonly ask: MultiSelectAskFace["ask"]; readonly agent?: unknown; readonly signal?: AbortSignal },
-): Promise<{ readonly kind: "selected"; readonly selected: readonly string[] } | { readonly kind: "cancelled" } | { readonly kind: "failed"; readonly reason: string }> {
-  let answer: unknown;
+  question: {
+    readonly id: string
+    readonly header: string
+    readonly question: string
+    readonly detail?: string
+    readonly multiSelect?: boolean
+    readonly options?: readonly {
+      readonly label: string
+      readonly description?: string
+    }[]
+  },
+  input: {
+    readonly ask: MultiSelectAskFace['ask']
+    readonly agent?: unknown
+    readonly signal?: AbortSignal
+  },
+): Promise<
+  | { readonly kind: 'selected'; readonly selected: readonly string[] }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'failed'; readonly reason: string }
+> {
+  let answer: unknown
   try {
     answer = await input.ask({
       questions: [question],
       ...(input.agent !== undefined ? { agent: input.agent } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
-    });
+    })
   } catch (cause) {
-    if (isAskAborted(cause)) return { kind: "cancelled" };
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    return { kind: "failed", reason: reason === "" ? "问询通道异常" : reason };
+    if (isAskAborted(cause)) return { kind: 'cancelled' }
+    const reason = cause instanceof Error ? cause.message : String(cause)
+    return { kind: 'failed', reason: reason === '' ? '问询通道异常' : reason }
   }
-  return { kind: "selected", selected: selectedLabelsOf(answer, question.id) };
+  return { kind: 'selected', selected: selectedLabelsOf(answer, question.id) }
 }
 
 /**
@@ -229,26 +314,40 @@ async function askAndReadSelected(
  */
 export async function askSpecSelection(
   deps: ScheduleQuestionsDeps,
-  input: { readonly cwd: string; readonly ask: MultiSelectAskFace["ask"]; readonly agent?: unknown; readonly signal?: AbortSignal },
+  input: {
+    readonly cwd: string
+    readonly ask: MultiSelectAskFace['ask']
+    readonly agent?: unknown
+    readonly signal?: AbortSignal
+  },
 ): Promise<SpecSelectionOutcome> {
-  const candidates = await candidateSpecOptions(deps, input.cwd);
-  if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
-  if (candidates.options.length === 0) return { kind: "empty" };
-  const linkedOf = linkedLabelOf;
+  const candidates = await candidateSpecOptions(deps, input.cwd)
+  if (candidates.kind === 'unavailable')
+    return { kind: 'failed', reason: candidates.reason }
+  if (candidates.options.length === 0) return { kind: 'empty' }
+  const linkedOf = linkedLabelOf
   const question = {
     id: SPEC_SELECTION_QUESTION_ID,
-    header: "编排建链",
-    question: "选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）",
-    detail: candidates.options.map((o) => `- ${o.slug}（${linkedOf(o)}）`).join("\n"),
+    header: '编排建链',
+    question:
+      '选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）',
+    detail: candidates.options
+      .map((o) => `- ${o.slug}（${linkedOf(o)}）`)
+      .join('\n'),
     multiSelect: true,
-    options: candidates.options.map((o) => ({ label: o.slug, description: linkedOf(o) })),
-  };
-  const outcome = await askAndReadSelected(question, input);
-  if (outcome.kind !== "selected") return outcome;
-  if (outcome.selected.length === 0) return { kind: "none-selected" };
+    options: candidates.options.map((o) => ({
+      label: o.slug,
+      description: linkedOf(o),
+    })),
+  }
+  const outcome = await askAndReadSelected(question, input)
+  if (outcome.kind !== 'selected') return outcome
+  if (outcome.selected.length === 0) return { kind: 'none-selected' }
   // slugs 跟随分组排列：按排列序过滤出被选中的候选（点选序不参与执行顺序）
-  const chosen = candidates.options.filter((o) => outcome.selected.includes(o.slug)).map((o) => o.slug);
-  return { kind: "selected", slugs: chosen };
+  const chosen = candidates.options
+    .filter((o) => outcome.selected.includes(o.slug))
+    .map((o) => o.slug)
+  return { kind: 'selected', slugs: chosen }
 }
 
 /**
@@ -257,29 +356,30 @@ export async function askSpecSelection(
  * 应答零选中 = none-selected；取消 = cancelled；通道故障 = failed；slugs 跟随编排顺序
  * （点选序不参与移除序——整体拒绝语义无需顺序，回执按编排序展示）。
  */
-export async function askNodeRemovalSelection(
-  input: {
-    readonly state: { readonly slugs: readonly string[]; readonly done: readonly string[] };
-    readonly ask: MultiSelectAskFace["ask"];
-    readonly agent?: unknown;
-    readonly signal?: AbortSignal;
-  },
-): Promise<SpecSelectionOutcome> {
-  const candidates = removableSlugsOf(input.state);
-  if (candidates.length === 0) return { kind: "empty" };
+export async function askNodeRemovalSelection(input: {
+  readonly state: {
+    readonly slugs: readonly string[]
+    readonly done: readonly string[]
+  }
+  readonly ask: MultiSelectAskFace['ask']
+  readonly agent?: unknown
+  readonly signal?: AbortSignal
+}): Promise<SpecSelectionOutcome> {
+  const candidates = removableSlugsOf(input.state)
+  if (candidates.length === 0) return { kind: 'empty' }
   const question = {
     id: REMOVE_SELECTION_QUESTION_ID,
-    header: "编排移除",
-    question: "选择要从编排链移除的节点（可多选；链头与已收口节点不可移除）",
-    detail: candidates.map((slug) => `- ${slug}`).join("\n"),
+    header: '编排移除',
+    question: '选择要从编排链移除的节点（可多选；链头与已收口节点不可移除）',
+    detail: candidates.map((slug) => `- ${slug}`).join('\n'),
     multiSelect: true,
     options: candidates.map((slug) => ({ label: slug })),
-  };
-  const outcome = await askAndReadSelected(question, input);
-  if (outcome.kind !== "selected") return outcome;
-  if (outcome.selected.length === 0) return { kind: "none-selected" };
-  const chosen = candidates.filter((slug) => outcome.selected.includes(slug));
-  return { kind: "selected", slugs: chosen };
+  }
+  const outcome = await askAndReadSelected(question, input)
+  if (outcome.kind !== 'selected') return outcome
+  if (outcome.selected.length === 0) return { kind: 'none-selected' }
+  const chosen = candidates.filter((slug) => outcome.selected.includes(slug))
+  return { kind: 'selected', slugs: chosen }
 }
 
 /**
@@ -288,30 +388,37 @@ export async function askNodeRemovalSelection(
  * AC 一.4）。候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；
  * 通道故障 = failed。
  */
-export async function askNodeAppendSelection(
-  input: {
-    readonly deps: ScheduleQuestionsDeps;
-    readonly cwd: string;
-    readonly state: { readonly slugs: readonly string[] };
-    readonly ask: MultiSelectAskFace["ask"];
-    readonly agent?: unknown;
-    readonly signal?: AbortSignal;
-  },
-): Promise<SpecSelectionOutcome> {
-  const candidates = await appendSpecOptions(input.deps, input.cwd, input.state);
-  if (candidates.kind === "unavailable") return { kind: "failed", reason: candidates.reason };
-  if (candidates.options.length === 0) return { kind: "empty" };
+export async function askNodeAppendSelection(input: {
+  readonly deps: ScheduleQuestionsDeps
+  readonly cwd: string
+  readonly state: { readonly slugs: readonly string[] }
+  readonly ask: MultiSelectAskFace['ask']
+  readonly agent?: unknown
+  readonly signal?: AbortSignal
+}): Promise<SpecSelectionOutcome> {
+  const candidates = await appendSpecOptions(input.deps, input.cwd, input.state)
+  if (candidates.kind === 'unavailable')
+    return { kind: 'failed', reason: candidates.reason }
+  if (candidates.options.length === 0) return { kind: 'empty' }
   const question = {
     id: APPEND_SELECTION_QUESTION_ID,
-    header: "编排追加",
-    question: "选择要追加到编排链的 spec（可多选，追加顺序按 roadmap/milestone 分组排列）",
-    detail: candidates.options.map((o) => `- ${o.slug}（${linkedLabelOf(o)}）`).join("\n"),
+    header: '编排追加',
+    question:
+      '选择要追加到编排链的 spec（可多选，追加顺序按 roadmap/milestone 分组排列）',
+    detail: candidates.options
+      .map((o) => `- ${o.slug}（${linkedLabelOf(o)}）`)
+      .join('\n'),
     multiSelect: true,
-    options: candidates.options.map((o) => ({ label: o.slug, description: linkedLabelOf(o) })),
-  };
-  const outcome = await askAndReadSelected(question, input);
-  if (outcome.kind !== "selected") return outcome;
-  if (outcome.selected.length === 0) return { kind: "none-selected" };
-  const chosen = candidates.options.filter((o) => outcome.selected.includes(o.slug)).map((o) => o.slug);
-  return { kind: "selected", slugs: chosen };
+    options: candidates.options.map((o) => ({
+      label: o.slug,
+      description: linkedLabelOf(o),
+    })),
+  }
+  const outcome = await askAndReadSelected(question, input)
+  if (outcome.kind !== 'selected') return outcome
+  if (outcome.selected.length === 0) return { kind: 'none-selected' }
+  const chosen = candidates.options
+    .filter((o) => outcome.selected.includes(o.slug))
+    .map((o) => o.slug)
+  return { kind: 'selected', slugs: chosen }
 }

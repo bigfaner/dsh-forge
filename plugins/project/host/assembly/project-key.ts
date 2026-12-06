@@ -26,7 +26,10 @@ export interface ProjectKeyResolverDeps {
 
 /** wsPath 末段标题派生（回写归属行 title 兜底——registry title 缺席时） */
 function basenameOf(wsPath: string): string {
-  const segs = wsPath.replaceAll('\\', '/').split('/').filter((s) => s !== '')
+  const segs = wsPath
+    .replaceAll('\\', '/')
+    .split('/')
+    .filter((s) => s !== '')
   return segs[segs.length - 1] ?? wsPath
 }
 
@@ -38,8 +41,16 @@ async function resolveWsPath(
   // ② registry 官方锚（projectId 即 workspaceId 形态）
   try {
     const entry = await deps.registry?.get(projectId)
-    if (entry !== undefined && typeof entry.path === 'string' && entry.path !== '') {
-      return { wsPath: entry.path, title: entry.title || undefined, workspaceId: entry.id }
+    if (
+      entry !== undefined &&
+      typeof entry.path === 'string' &&
+      entry.path !== ''
+    ) {
+      return {
+        wsPath: entry.path,
+        title: entry.title || undefined,
+        workspaceId: entry.id,
+      }
     }
   } catch (cause) {
     // fail-soft——registry 缺席/抛错同路 null（warn 留痕，不静默吞错）

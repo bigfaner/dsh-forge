@@ -8,33 +8,35 @@
 // 宿主半 = project.db 归属行 + workspaceRegistry 进程内直查（fix-11 已建身份裁决单点）。
 // face 缺席/调用抛错原样上抛或降级下径——解析链 catch 收敛为 null fail-soft（self-anchor
 // 既有语义），不在本缝静默。
-import type { AnchorProjectResolver } from "./self-anchor.js";
-import { createForgeRpcClient, type ForgeRpcClient } from "../rpc.js";
+import type { AnchorProjectResolver } from './self-anchor.js'
+import { createForgeRpcClient, type ForgeRpcClient } from '../rpc.js'
 
 /** Windows 路径 canonical 投影（客户端窄读——宿主半归一前的对账键；lib-path f 单源同判据） */
 function canonicalPathOf(path: string): string {
-  return path.replaceAll("/", "\\").replace(/\\+$/, "").toLowerCase();
+  return path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
 }
 
 /**
  * 缺省归属解析缝：工作区原路径 → ① worktree resolve（git 径，命中短路）→ ② project.db
  * 归属行（wsPath canonical 匹配，archived 行排除）→ 归属项目 id；双径皆未命中 = undefined。
  */
-export function anchorProjectResolver(makeRpc: () => ForgeRpcClient = createForgeRpcClient): AnchorProjectResolver {
+export function anchorProjectResolver(
+  makeRpc: () => ForgeRpcClient = createForgeRpcClient,
+): AnchorProjectResolver {
   return async (path: string) => {
-    const client = makeRpc();
+    const client = makeRpc()
     try {
-      const result = await client.worktree.resolve({ paths: [path] });
-      const projectId = result.resolved[0]?.projectId;
-      if (projectId !== undefined && projectId !== "") return projectId;
+      const result = await client.worktree.resolve({ paths: [path] })
+      const projectId = result.resolved[0]?.projectId
+      if (projectId !== undefined && projectId !== '') return projectId
     } catch {
       // git 径失败 → ledger 径兜底（self-anchor 链 catch 收敛 fail-soft 语义）
     }
-    const rows = await client.projects.list();
-    const key = canonicalPathOf(path);
+    const rows = await client.projects.list()
+    const key = canonicalPathOf(path)
     const hit = rows.find(
       (row) => !row.archived && canonicalPathOf(row.wsPath) === key,
-    );
-    return hit?.id;
-  };
+    )
+    return hit?.id
+  }
 }

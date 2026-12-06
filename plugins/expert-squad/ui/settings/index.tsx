@@ -16,16 +16,22 @@
 // project settings-section 同款四态门）= 降级挂载 unavailable 快照（面板渲染「配置服务
 // 不可用」提示行，warn 留痕——不造假持久化，见 unavailableFormMirror 注记）；
 // serve 表命中 = 官方正门（快照 unavailable = 面板降级提示）。
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { FilterSelect } from "../panel/filter-select.js";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { FilterSelect } from '../panel/filter-select.js'
 import {
   modelCatalogLoaderOf,
   modelOptionsOf,
   providerOptionsOf,
   type ModelCatalogEntry,
   type ModelCatalogLoader,
-} from "../panel/model-catalog.js";
-import { ensurePanelStyles } from "../panel/styles.js";
+} from '../panel/model-catalog.js'
+import { ensurePanelStyles } from '../panel/styles.js'
 import {
   EMPTY_DRAFT,
   REASONING_OPTIONS,
@@ -33,9 +39,9 @@ import {
   defaultOptionsPatchOf,
   draftFoldOnRevision,
   type DefaultOptionsDraft,
-} from "./default-options-logic.js";
-import type { ExpertsEntryPatch } from "../panel/detail-logic.js";
-import type { DetailMutations } from "../panel/detail-source.js";
+} from './default-options-logic.js'
+import type { ExpertsEntryPatch } from '../panel/detail-logic.js'
+import type { DetailMutations } from '../panel/detail-source.js'
 
 export {
   EMPTY_DRAFT,
@@ -44,62 +50,69 @@ export {
   defaultOptionsPatchOf,
   draftFoldOnRevision,
   type DefaultOptionsDraft,
-} from "./default-options-logic.js";
+} from './default-options-logic.js'
 
 /** 官方插件详情页 section list 槽键（dsh-client-ui-plugin-manager client.js:3749 声明；
  * 消费点 client.js:2534 = 「包含的组件」RowsSection 之后——面板落位正解）。 */
-export const DETAIL_SECTION_SLOT = "plugins.detail.section";
+export const DETAIL_SECTION_SLOT = 'plugins.detail.section'
 /** 本插件 section 登记 id（list slot 判同键；e2e/排障锚）。 */
-export const DETAIL_SECTION_ID = "expert-squad-default-agent-options";
+export const DETAIL_SECTION_ID = 'expert-squad-default-agent-options'
 /** 本插件包名（subject.pkg.name 门控判等键——detail.section 消费面 subject 契约）。 */
-export const EXPERT_SQUAD_PKG = "@dsh-forge/expert-squad";
+export const EXPERT_SQUAD_PKG = '@dsh-forge/expert-squad'
 /** 本插件 settings namespace 短名（候选一——dev bundle 组合行 id 恰为短名）。 */
-export const SETTINGS_NAMESPACE = "expert-squad";
+export const SETTINGS_NAMESPACE = 'expert-squad'
 /**
  * namespace 候选集（bug 9577a867）：官方 Host settings describe 的 ns = profile 行 id
  * （dsh-settings describe `ns: entry.options.id`），聚合模板生成行 id = `dsh-forge-expert-squad`
  *，而本包 cordis.patch.yml insert id = `expert-squad`——候选双覆盖，实际 namespace 在注册时点从 served 集
  * 解析（读写同源）。
  */
-const NAMESPACE_CANDIDATES: readonly string[] = [SETTINGS_NAMESPACE, `dsh-forge-${SETTINGS_NAMESPACE}`];
+const NAMESPACE_CANDIDATES: readonly string[] = [
+  SETTINGS_NAMESPACE,
+  `dsh-forge-${SETTINGS_NAMESPACE}`,
+]
 /** 配置字段（cordis Config volatile 字段一）。 */
-const FIELD = "defaultAgentOptions";
+const FIELD = 'defaultAgentOptions'
 
 /** 官方 ConfigForm 消费切片（dsh-client-ui-settings config-form-types 结构同型镜像——
  *  只承载本面板用到的面：快照/订阅/定向字段写。revisioned 写径官方承担）。 */
 export interface ConfigFormMirror {
   getSnapshot(): {
-    status: "loading" | "ready" | "unavailable";
-    value: unknown;
-    revision: number | undefined;
-    writable: boolean;
-  };
-  subscribe(listener: () => void): () => void;
-  set(field: string, value: unknown): Promise<boolean>;
-  unset(field: string): Promise<boolean>;
+    status: 'loading' | 'ready' | 'unavailable'
+    value: unknown
+    revision: number | undefined
+    writable: boolean
+  }
+  subscribe(listener: () => void): () => void
+  set(field: string, value: unknown): Promise<boolean>
+  unset(field: string): Promise<boolean>
 }
 
 /** 官方 configForms 服务消费切片（get(name) → ConfigForm 镜像；whileServed 在场门可选）。 */
 interface ConfigFormsFace {
-  get(entryId: string): ConfigFormMirror | undefined;
+  get(entryId: string): ConfigFormMirror | undefined
   whileServed?(
     namespaces: readonly string[],
     register: (served: ReadonlySet<string>) => () => void,
-  ): () => void;
+  ): () => void
 }
 
 /** unknown → 对象窄化（缺席/非对象 = undefined）。 */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
 }
 
 /** configForms 官方面取法（inject 正门——ctx.configForms；apply 前由 cordis 注入边保证
  * 实例化。bug 9577a867：reflect.get 在 apply 期取到的是未实例化的缺席——官方 settings-*
  * 族全数声明 inject: ["configForms"] 后用类型化 ctx.configForms 消费，同缝收口）。 */
-function configFormsFaceOf(ctx: { configForms?: unknown }): ConfigFormsFace | undefined {
-  const face = asRecord(ctx.configForms);
-  if (face === undefined || typeof face.get !== "function") return undefined;
-  return face as unknown as ConfigFormsFace;
+function configFormsFaceOf(ctx: {
+  configForms?: unknown
+}): ConfigFormsFace | undefined {
+  const face = asRecord(ctx.configForms)
+  if (face === undefined || typeof face.get !== 'function') return undefined
+  return face as unknown as ConfigFormsFace
 }
 
 /**
@@ -108,16 +121,22 @@ function configFormsFaceOf(ctx: { configForms?: unknown }): ConfigFormsFace | un
  */
 function safeRegister(
   slots: {
-    register?(options: Record<string, unknown>, component: unknown): (() => void) | undefined;
+    register?(
+      options: Record<string, unknown>,
+      component: unknown,
+    ): (() => void) | undefined
   },
   options: Record<string, unknown>,
   component: unknown,
 ): (() => void) | undefined {
   try {
-    return slots.register?.(options, component);
+    return slots.register?.(options, component)
   } catch (error) {
-    console.error("[dsh-forge/expert-squad] default agent options section registration failed——降级不注册", error);
-    return undefined;
+    console.error(
+      '[dsh-forge/expert-squad] default agent options section registration failed——降级不注册',
+      error,
+    )
+    return undefined
   }
 }
 
@@ -128,11 +147,16 @@ function safeRegister(
  */
 function unavailableFormMirror(): ConfigFormMirror {
   return {
-    getSnapshot: () => ({ status: "unavailable" as const, value: undefined, revision: undefined, writable: false }),
+    getSnapshot: () => ({
+      status: 'unavailable' as const,
+      value: undefined,
+      revision: undefined,
+      writable: false,
+    }),
     subscribe: () => () => undefined,
     set: async () => false,
     unset: async () => false,
-  };
+  }
 }
 
 /**
@@ -141,23 +165,25 @@ function unavailableFormMirror(): ConfigFormMirror {
  * 现查，AGENTS 1.6 不缓存）。loading = 服务中（面板自身快照换代热刷新收敛）——仅
  * unavailable/stub/抛错/缺席判 unserved。
  */
-function servedFormOf(forms: ConfigFormsFace): { namespace: string } | undefined {
+function servedFormOf(
+  forms: ConfigFormsFace,
+): { namespace: string } | undefined {
   for (const ns of NAMESPACE_CANDIDATES) {
-    let form: ConfigFormMirror | undefined;
+    let form: ConfigFormMirror | undefined
     try {
-      form = forms.get(ns);
+      form = forms.get(ns)
     } catch {
-      form = undefined;
+      form = undefined
     }
-    let status: unknown;
+    let status: unknown
     try {
-      status = asRecord(form?.getSnapshot())?.["status"];
+      status = asRecord(form?.getSnapshot())?.['status']
     } catch {
-      status = undefined;
+      status = undefined
     }
-    if (form !== undefined && status !== "unavailable") return { namespace: ns };
+    if (form !== undefined && status !== 'unavailable') return { namespace: ns }
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -175,25 +201,36 @@ function servedFormOf(forms: ConfigFormsFace): { namespace: string } | undefined
  */
 export function registerDefaultAgentOptionsSection(
   ctx: {
-    configForms?: unknown;
-    reflect?: { get(name: string): unknown };
-    effect?(factory: () => (() => void) | undefined, name?: string): (() => void) | undefined;
+    configForms?: unknown
+    reflect?: { get(name: string): unknown }
+    effect?(
+      factory: () => (() => void) | undefined,
+      name?: string,
+    ): (() => void) | undefined
   },
   slots: {
-    inject?(key: string, callback: () => (() => void) | undefined): (() => void) | undefined;
-    register?(options: Record<string, unknown>, component: unknown): (() => void) | undefined;
+    inject?(
+      key: string,
+      callback: () => (() => void) | undefined,
+    ): (() => void) | undefined
+    register?(
+      options: Record<string, unknown>,
+      component: unknown,
+    ): (() => void) | undefined
   },
 ): (() => void) | undefined {
-  const forms = configFormsFaceOf(ctx);
-  const inject = slots.inject;
-  if (forms === undefined || typeof inject !== "function") {
-    console.warn("[dsh-forge/expert-squad] ctx.configForms/slots absent; bundle config panel not mounted");
-    return undefined;
+  const forms = configFormsFaceOf(ctx)
+  const inject = slots.inject
+  if (forms === undefined || typeof inject !== 'function') {
+    console.warn(
+      '[dsh-forge/expert-squad] ctx.configForms/slots absent; bundle config panel not mounted',
+    )
+    return undefined
   }
   // 实际 namespace（serve 表命中时点解析——候选命中序即优先序；读写同源单点）
-  let namespace: string = SETTINGS_NAMESPACE;
+  let namespace: string = SETTINGS_NAMESPACE
   // 降级旗标（inject 面渲染时点现读——降级 = 注入 unavailable 镜像，官方 = 注入真 form）
-  let degraded = false;
+  let degraded = false
   // bug 9577a867 伴生面：slots 面是 cordis 代理原型方法（this.ctx 绑调用接收者）——
   // 禁解构裸调，必须 slots.inject(...) 方法调用（解构 = this.ctx undefined 实测崩溃）。
   const mount = (): (() => void) | undefined =>
@@ -212,48 +249,52 @@ export function registerDefaultAgentOptionsSection(
         },
         DefaultAgentOptionsSection,
       ),
-    );
+    )
   // 择门单源：serve 表命中 = 官方正门（degraded 复位 + namespace 解析）；unserved/stub
   // = 降级挂载（warn 留痕不静默——AGENTS §7）。
   const choose = (): (() => void) | undefined => {
-    const served = servedFormOf(forms);
+    const served = servedFormOf(forms)
     if (served !== undefined) {
-      degraded = false;
-      namespace = served.namespace;
-      return mount();
+      degraded = false
+      namespace = served.namespace
+      return mount()
     }
-    degraded = true;
-    console.warn("[dsh-forge/expert-squad] configForms namespace unserved/stub; default agent options panel mounted degraded (unavailable hint)");
-    return mount();
-  };
-  if (typeof forms.whileServed === "function") {
+    degraded = true
+    console.warn(
+      '[dsh-forge/expert-squad] configForms namespace unserved/stub; default agent options panel mounted degraded (unavailable hint)',
+    )
+    return mount()
+  }
+  if (typeof forms.whileServed === 'function') {
     // 官方 settings-* 族同型：whileServed 经 ctx.effect 挂调用者 fiber（卸载级联）。
     // serve 态变化时回调先撤现挂再换门（project 同款零双挂形）。
     const watch = (): (() => void) | undefined => {
-      let mounted: (() => void) | undefined;
-      let gated = false; // whileServed 回调已触发旗标（触发后挂载机会由回调独占）
+      let mounted: (() => void) | undefined
+      let gated = false // whileServed 回调已触发旗标（触发后挂载机会由回调独占）
       const disposer = forms.whileServed!(NAMESPACE_CANDIDATES, (_served) => {
-        gated = true;
-        mounted?.();
-        mounted = undefined;
-        mounted = choose();
+        gated = true
+        mounted?.()
+        mounted = undefined
+        mounted = choose()
         return () => {
-          mounted?.();
-          mounted = undefined;
-        };
-      });
+          mounted?.()
+          mounted = undefined
+        }
+      })
       // bug 55c24319 同族（bundle 聚合形态真机实锚——project settings-section 同款兜底）：
       // whileServed 回调不即时触发 = unserved 挂起态，挂载机会零——消费点现查择门。
-      if (!gated) mounted = choose();
+      if (!gated) mounted = choose()
       return () => {
-        disposer();
-        mounted?.();
-        mounted = undefined;
-      };
-    };
-    return typeof ctx.effect === "function" ? ctx.effect(watch, "expert-squad: settings tab watch") : watch();
+        disposer()
+        mounted?.()
+        mounted = undefined
+      }
+    }
+    return typeof ctx.effect === 'function'
+      ? ctx.effect(watch, 'expert-squad: settings tab watch')
+      : watch()
   }
-  return choose();
+  return choose()
 }
 
 /**
@@ -265,54 +306,74 @@ export function registerDefaultAgentOptionsSection(
  * 不可达 = fail-loud 抛错（保存面 Toast 透出，不静默丢路由覆写）。
  * 返回 undefined = configForms 缺席（宿主未组 settings 域——旧装配降级，保存走档案径）。
  */
-export function expertsConfigWriteOf(
-  ctx: { configForms?: unknown },
-): DetailMutations["writeExpertsConfig"] | undefined {
-  const forms = configFormsFaceOf(ctx);
-  if (forms === undefined) return undefined;
-  return async (instanceId: string, entry: ExpertsEntryPatch): Promise<void> => {
+export function expertsConfigWriteOf(ctx: {
+  configForms?: unknown
+}): DetailMutations['writeExpertsConfig'] | undefined {
+  const forms = configFormsFaceOf(ctx)
+  if (forms === undefined) return undefined
+  return async (
+    instanceId: string,
+    entry: ExpertsEntryPatch,
+  ): Promise<void> => {
     // bug 3711d0e3：候选 ns 耗尽重试 = fall-through 下一候选（不即抛）——候选序
     // 指向的 ns 可能「describe 在场但写恒不可落盘」（真机 preset 组合残留：ns 行仅存
     // 于 preset 组合块、不落 top-level 组成行，官方组合机械对无 target 的 patch 行
     // 直接丢弃 → configEditor.edit 核销恒拒，dsh-config-editor index.js:122）。只有
     // 全部候选耗尽才 fail-loud（保存面 Toast 透出，不静默丢路由覆写）。
-    let lastError: Error | undefined;
+    let lastError: Error | undefined
     for (const ns of NAMESPACE_CANDIDATES) {
-      const form = forms.get(ns);
-      const snapshot = form?.getSnapshot();
-      if (form === undefined || snapshot === undefined || snapshot.status !== "ready" || !snapshot.writable) {
-        continue;
+      const form = forms.get(ns)
+      const snapshot = form?.getSnapshot()
+      if (
+        form === undefined ||
+        snapshot === undefined ||
+        snapshot.status !== 'ready' ||
+        !snapshot.writable
+      ) {
+        continue
       }
       // 官方拒写背压重试（bug 908dc82e 同族——DefaultAgentOptionsTab writeDraft 先例）：
       // 连续写经 Host configEditor reconcile/entry fiber 热重载窗口会被拒（"no longer
       // active" 族——启停连点/保存连写即命中），固定 2s 间隔 × 5 次重试，每次携 fresh
       // revision 快照重合成条目再写（重试只是收写完成的体验面，正确性仍归 Host 单点）。
       for (let left = 5; ; left -= 1) {
-        const experts = asRecord(asRecord(form.getSnapshot().value)?.experts) ?? {};
-        const prior = asRecord(experts[instanceId]) ?? {};
+        const experts =
+          asRecord(asRecord(form.getSnapshot().value)?.experts) ?? {}
+        const prior = asRecord(experts[instanceId]) ?? {}
         // 条目合成：补丁位整组替换（缺键 = 摘除）；disabled 位——补丁 true = 禁用落位，
         // 补丁 false = 启用且位摘除（键归缺）；补丁未触碰（undefined）= 保留 prior。
         // skills：save 补丁缺键 = prior 保留（补丁未触碰位，如启停 {disabled} 补丁）；
         // 补丁在场（字段归属矩阵配置半）= 整组替换，清空 = 键归缺 = 回退档案值。
-        const merged: Record<string, unknown> = {};
-        if (entry.disabled === true) merged.disabled = true;
-        else if (entry.disabled === false) { /* 启用 = 位摘除 */ }
-        else if (typeof prior.disabled === "boolean") merged.disabled = prior.disabled;
-        if (Array.isArray(prior.skills)) merged.skills = prior.skills;
-        if (entry.agentOptions !== undefined) merged.agentOptions = entry.agentOptions;
-        if (entry.tools !== undefined) merged.tools = [...entry.tools];
-        if (entry.skills !== undefined) merged.skills = [...entry.skills];
-        const accepted = await form.set("experts", { ...experts, [instanceId]: merged });
-        if (accepted) return;
+        const merged: Record<string, unknown> = {}
+        if (entry.disabled === true) merged.disabled = true
+        else if (entry.disabled === false) {
+          /* 启用 = 位摘除 */
+        } else if (typeof prior.disabled === 'boolean')
+          merged.disabled = prior.disabled
+        if (Array.isArray(prior.skills)) merged.skills = prior.skills
+        if (entry.agentOptions !== undefined)
+          merged.agentOptions = entry.agentOptions
+        if (entry.tools !== undefined) merged.tools = [...entry.tools]
+        if (entry.skills !== undefined) merged.skills = [...entry.skills]
+        const accepted = await form.set('experts', {
+          ...experts,
+          [instanceId]: merged,
+        })
+        if (accepted) return
         if (left <= 1) {
-          lastError = new Error(`experts 配置写未被接受（namespace=${ns}）`);
-          break;
+          lastError = new Error(`experts 配置写未被接受（namespace=${ns}）`)
+          break
         }
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        await new Promise((resolve) => setTimeout(resolve, 2_000))
       }
     }
-    throw lastError ?? new Error("experts 配置写缝不可用（configForms 快照不可写）——无法保存 Agent 选项/工具覆写");
-  };
+    throw (
+      lastError ??
+      new Error(
+        'experts 配置写缝不可用（configForms 快照不可写）——无法保存 Agent 选项/工具覆写',
+      )
+    )
+  }
 }
 
 /**
@@ -325,21 +386,31 @@ export function expertsConfigWriteOf(
  * 读写径原样复用 DefaultAgentOptionsTab。
  */
 export function DefaultAgentOptionsSection(props: {
-  readonly subject?: { kind?: unknown; id?: unknown; pkg?: { name?: unknown; rows?: unknown } };
-  readonly form?: ConfigFormMirror;
-  readonly modelCatalogLoader?: ModelCatalogLoader;
+  readonly subject?: {
+    kind?: unknown
+    id?: unknown
+    pkg?: { name?: unknown; rows?: unknown }
+  }
+  readonly form?: ConfigFormMirror
+  readonly modelCatalogLoader?: ModelCatalogLoader
 }): ReactNode {
-  const subject = props.subject;
-  if (subject === undefined || subject.kind !== "bundle") return null;
-  const pkg = subject.pkg;
-  if (pkg === undefined) return null;
+  const subject = props.subject
+  if (subject === undefined || subject.kind !== 'bundle') return null
+  const pkg = subject.pkg
+  if (pkg === undefined) return null
   // 门控（自锚双腿）：① 本包自己的 bundle 详情页（solo 安装形态）；
   // ② 承载 bundle 详情页——pkg.rows（官方 PluginPackageRef 契约：该 bundle 声明的行集）
   //    含 moduleName = 本包名的行（bundle 聚合安装形态；rowId = 行 id、moduleName = 行名模块）。
   const declaresSelf =
-    Array.isArray(pkg.rows) && pkg.rows.some((row) => asRecord(row)?.["moduleName"] === EXPERT_SQUAD_PKG);
-  if (pkg.name !== EXPERT_SQUAD_PKG && !declaresSelf) return null;
-  return <DefaultAgentOptionsTab form={props.form} modelCatalogLoader={props.modelCatalogLoader} />;
+    Array.isArray(pkg.rows) &&
+    pkg.rows.some((row) => asRecord(row)?.['moduleName'] === EXPERT_SQUAD_PKG)
+  if (pkg.name !== EXPERT_SQUAD_PKG && !declaresSelf) return null
+  return (
+    <DefaultAgentOptionsTab
+      form={props.form}
+      modelCatalogLoader={props.modelCatalogLoader}
+    />
+  )
 }
 
 /**
@@ -348,71 +419,81 @@ export function DefaultAgentOptionsSection(props: {
  * 四选下拉（FilterSelect 复用——面板 msel 视觉词汇单点）。快照换代即热刷新。
  */
 export function DefaultAgentOptionsTab(props: {
-  readonly form?: ConfigFormMirror;
-  readonly modelCatalogLoader?: ModelCatalogLoader;
+  readonly form?: ConfigFormMirror
+  readonly modelCatalogLoader?: ModelCatalogLoader
 }): ReactNode {
-  ensurePanelStyles();
-  const form = props.form;
-  const getSnapshot = useRef(form?.getSnapshot.bind(form)).current;
+  ensurePanelStyles()
+  const form = props.form
+  const getSnapshot = useRef(form?.getSnapshot.bind(form)).current
   const subscribe = useRef(
     form === undefined
       ? undefined
       : (listener: () => void) => form.subscribe(listener),
-  ).current;
+  ).current
   const snapshot = useSyncExternalStore(
     subscribe ?? (() => () => undefined),
     getSnapshot ?? (() => undefined),
     getSnapshot,
-  );
+  )
   // 「设置>模型」目录（provider/model 下拉候选源——detail-dialog 编辑模式同径：挂载期
   // 一次性装载，目录缺席/调用拒绝 = undefined 容缺，仅回落继承空选项）
-  const [modelCatalog, setModelCatalog] = useState<readonly ModelCatalogEntry[] | undefined>(undefined);
+  const [modelCatalog, setModelCatalog] = useState<
+    readonly ModelCatalogEntry[] | undefined
+  >(undefined)
   useEffect(() => {
-    const loader = props.modelCatalogLoader;
-    if (loader === undefined) return;
-    let alive = true;
+    const loader = props.modelCatalogLoader
+    if (loader === undefined) return
+    let alive = true
     loader()
       .then((entries) => {
-        if (alive) setModelCatalog(entries);
+        if (alive) setModelCatalog(entries)
       })
-      .catch(() => {});
+      .catch(() => {})
     return () => {
-      alive = false;
-    };
-  }, [props.modelCatalogLoader]);
+      alive = false
+    }
+  }, [props.modelCatalogLoader])
 
   const [draft, setDraft] = useState<DefaultOptionsDraft>(() =>
-    snapshot === undefined ? EMPTY_DRAFT : defaultOptionsDraftOf(snapshot.value),
-  );
+    snapshot === undefined
+      ? EMPTY_DRAFT
+      : defaultOptionsDraftOf(snapshot.value),
+  )
   // 在输脏标（ref 镜像——事件闭包与 render 期收敛裁决共读单源）
-  const dirtyRef = useRef(false);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const dirtyRef = useRef(false)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   // 快照换代（volatile 通知 / 写后折返）→ 草稿收敛（draftFoldOnRevision 裁决——
   // 自身旧写折叠回读不清在输值，React render 期调整态认可式样）
-  const [syncedRevision, setSyncedRevision] = useState(snapshot?.revision);
+  const [syncedRevision, setSyncedRevision] = useState(snapshot?.revision)
   if (snapshot !== undefined && syncedRevision !== snapshot.revision) {
-    setSyncedRevision(snapshot.revision);
-    const folded = draftFoldOnRevision(draft, defaultOptionsDraftOf(snapshot.value), dirtyRef.current);
-    setDraft(folded.draft);
-    dirtyRef.current = folded.dirty;
+    setSyncedRevision(snapshot.revision)
+    const folded = draftFoldOnRevision(
+      draft,
+      defaultOptionsDraftOf(snapshot.value),
+      dirtyRef.current,
+    )
+    setDraft(folded.draft)
+    dirtyRef.current = folded.dirty
   }
 
   const edit = (next: DefaultOptionsDraft): void => {
-    dirtyRef.current = true;
-    setDraft(next);
-  };
+    dirtyRef.current = true
+    setDraft(next)
+  }
 
-  if (form === undefined || snapshot === undefined) return null;
-  if (snapshot.status !== "ready") {
+  if (form === undefined || snapshot === undefined) return null
+  if (snapshot.status !== 'ready') {
     // loading / unavailable（namespace 未被服务 / memory 模式）——降级一行提示，不悬空警示块
     return (
       <div className="dswf-cfg-card" data-cfg-state={snapshot.status}>
         <p className="dswf-cfg-hint">
-          {snapshot.status === "loading" ? "正在读取配置…" : "配置服务不可用——当前部署不支持在页面编辑插件配置。"}
+          {snapshot.status === 'loading'
+            ? '正在读取配置…'
+            : '配置服务不可用——当前部署不支持在页面编辑插件配置。'}
         </p>
       </div>
-    );
+    )
   }
 
   // 写径（bug 9577a867 伴生面）：blur 即时提交整组草稿（写 commit 传入的 next 本体——
@@ -422,27 +503,40 @@ export function DefaultAgentOptionsTab(props: {
   //（"Configuration plugin is no longer active" 族）——固定 2s 间隔 × 8 次（~16s）背压
   // 重试携 fresh revision 再写最新草稿；官方语义 = 客户端 re-read + re-apply（正确性
   // 仍归 Host 单点，重试只是收写完成的体验面）。
-  const writeDraft = (patch: Record<string, string> | undefined, left: number): void => {
-    const write = patch === undefined ? form.unset(FIELD) : form.set(FIELD, patch);
+  const writeDraft = (
+    patch: Record<string, string> | undefined,
+    left: number,
+  ): void => {
+    const write =
+      patch === undefined ? form.unset(FIELD) : form.set(FIELD, patch)
     write
       .then((accepted) => {
-        if (accepted) return;
+        if (accepted) return
         if (left <= 0) {
-          console.warn("[dsh-forge/expert-squad] defaultAgentOptions write not accepted——放弃本轮（等待下一次编辑重写）");
-          return;
+          console.warn(
+            '[dsh-forge/expert-squad] defaultAgentOptions write not accepted——放弃本轮（等待下一次编辑重写）',
+          )
+          return
         }
-        setTimeout(() => writeDraft(defaultOptionsPatchOf(draftRef.current), left - 1), 2_000);
+        setTimeout(
+          () => writeDraft(defaultOptionsPatchOf(draftRef.current), left - 1),
+          2_000,
+        )
       })
       .catch((error: unknown) => {
-        console.error("[dsh-forge/expert-squad] defaultAgentOptions write rejected——等待下一次修订", error);
-      });
-  };
+        console.error(
+          '[dsh-forge/expert-squad] defaultAgentOptions write rejected——等待下一次修订',
+          error,
+        )
+      })
+  }
   const commit = (next: DefaultOptionsDraft): void => {
-    edit(next);
-    writeDraft(defaultOptionsPatchOf(next), 8);
-  };
+    edit(next)
+    writeDraft(defaultOptionsPatchOf(next), 8)
+  }
 
-  const reasoningOptions: readonly { value: string; label: string }[] = REASONING_OPTIONS;
+  const reasoningOptions: readonly { value: string; label: string }[] =
+    REASONING_OPTIONS
 
   return (
     <div className="dswf-cfg-card" data-cfg-state="ready">
@@ -486,8 +580,9 @@ export function DefaultAgentOptionsTab(props: {
         </div>
       </div>
       <div className="dswf-cfg-hint">
-        默认路由对所有未覆写路由的专家生效；Reasoning「默认」= 不下发 effort，落模型缺省档
+        默认路由对所有未覆写路由的专家生效；Reasoning「默认」= 不下发
+        effort，落模型缺省档
       </div>
     </div>
-  );
+  )
 }

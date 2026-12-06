@@ -8,7 +8,13 @@
 // 全程日志落盘（事后回溯不必重跑）：`.forge/tmp/lint-all/lint-all-<时间戳>.log`，每步先写步骤头再写
 // 合并输出，控制台照常同步显示；结束行（通过与否）打印日志绝对路径。只保留最近 20 份。
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -20,16 +26,25 @@ const LOG_KEEP = 20
 
 function createLogFile() {
   mkdirSync(LOG_DIR, { recursive: true })
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-')
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, '')
+    .replace('T', '-')
   const file = join(LOG_DIR, `lint-all-${stamp}-${process.pid}.log`)
-  writeFileSync(file, `# node scripts/lint-all.mjs${process.argv.slice(2).join(' ') ? ` ${process.argv.slice(2).join(' ')}` : ''}\n# cwd: ${process.cwd()}\n# started: ${new Date().toISOString()}\n`)
+  writeFileSync(
+    file,
+    `# node scripts/lint-all.mjs${process.argv.slice(2).join(' ') ? ` ${process.argv.slice(2).join(' ')}` : ''}\n# cwd: ${process.cwd()}\n# started: ${new Date().toISOString()}\n`,
+  )
   return file
 }
 
 function pruneOldLogs(current) {
   let names
   try {
-    names = readdirSync(LOG_DIR).filter((name) => name.startsWith('lint-all-')).sort()
+    names = readdirSync(LOG_DIR)
+      .filter((name) => name.startsWith('lint-all-'))
+      .sort()
   } catch {
     return
   }
@@ -59,13 +74,40 @@ const TEST_TYPE_PROJECTS = [
 ]
 
 const STEPS_ALL = [
-  { name: 'lint:ox', args: [join(ROOT, 'node_modules/oxlint/bin/oxlint'), '-c', 'oxlint.config.ts', '.'] },
-  { name: 'lint:fmt', args: [join(ROOT, 'node_modules/prettier/bin/prettier.cjs'), '--check', '**/*.ts', '**/*.tsx', '**/*.mjs', '**/*.css'] },
+  {
+    name: 'lint:ox',
+    args: [
+      join(ROOT, 'node_modules/oxlint/bin/oxlint'),
+      '-c',
+      'oxlint.config.ts',
+      '.',
+    ],
+  },
+  {
+    name: 'lint:fmt',
+    args: [
+      join(ROOT, 'node_modules/prettier/bin/prettier.cjs'),
+      '--check',
+      '**/*.ts',
+      '**/*.tsx',
+      '**/*.mjs',
+      '**/*.css',
+    ],
+  },
   { name: 'lint:imports', args: [join(ROOT, 'lints/lint-imports.mjs')] },
-  { name: 'lint:shell-spawn', args: [join(ROOT, 'lints/lint-shell-spawn.mjs')] },
-  { name: 'lint:tool-schema', args: [join(ROOT, 'lints/lint-tool-schema.mjs')] },
+  {
+    name: 'lint:shell-spawn',
+    args: [join(ROOT, 'lints/lint-shell-spawn.mjs')],
+  },
+  {
+    name: 'lint:tool-schema',
+    args: [join(ROOT, 'lints/lint-tool-schema.mjs')],
+  },
   { name: 'lint:selftest', args: [join(ROOT, 'lints/lint-selftest.mjs')] },
-  { name: 'lint:types', args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'] },
+  {
+    name: 'lint:types',
+    args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'],
+  },
   ...TEST_TYPE_PROJECTS.map((project) => ({
     name: `lint:test-types ${project}`,
     args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', project],
@@ -85,11 +127,19 @@ for (const step of STEPS) {
   const header = `\n[lint-all] ${step.name}`
   if (process.env.LINT_ALL_QUIET !== '1') console.log(header)
   // 输出经管道捕获：先落盘再原样转给控制台（顺序 = 先 stdout 后 stderr；合并口径与落盘一致）
-  const result = spawnSync(node, step.args, { cwd: ROOT, stdio: ['inherit', 'pipe', 'pipe'], windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+  const result = spawnSync(node, step.args, {
+    cwd: ROOT,
+    stdio: ['inherit', 'pipe', 'pipe'],
+    windowsHide: true,
+    maxBuffer: 256 * 1024 * 1024,
+  })
   const out = result.stdout ?? Buffer.alloc(0)
   const err = result.stderr ?? Buffer.alloc(0)
   const failedStep = result.error !== undefined || result.status !== 0
-  appendFileSync(LOG_FILE, `${header}${failedStep ? '  ← 失败' : ''}\n${out.toString('utf8')}${err.toString('utf8')}\n`)
+  appendFileSync(
+    LOG_FILE,
+    `${header}${failedStep ? '  ← 失败' : ''}\n${out.toString('utf8')}${err.toString('utf8')}\n`,
+  )
   if (out.length > 0) process.stdout.write(out)
   if (err.length > 0) process.stderr.write(err)
   if (result.error !== undefined) {

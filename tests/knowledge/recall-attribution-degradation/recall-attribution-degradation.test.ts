@@ -12,7 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { TRIGGER_SNAP_MAX_CHARS } from '../../../plugins/knowledge/host/service/service.js'
-import { createKnowledgeRegistry, openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
+import {
+  createKnowledgeRegistry,
+  openKnowledgeDatabase,
+} from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
 
@@ -29,14 +32,35 @@ let db: ReturnType<typeof openKnowledgeDatabase>
 beforeAll(async () => {
   const dir = join(knowledgeDir, 'attr')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'a.md'), `---\nid: j4-attr-a\ntitle: 归因条目甲\nstatus: confirmed\nsummary: 归因条目甲摘要\nkeywords: [attrkey]\nversion_ts: '2026-01-01T00:00:00.000Z'\n---\n\n正文。`, 'utf8')
+  writeFileSync(
+    join(dir, 'a.md'),
+    `---\nid: j4-attr-a\ntitle: 归因条目甲\nstatus: confirmed\nsummary: 归因条目甲摘要\nkeywords: [attrkey]\nversion_ts: '2026-01-01T00:00:00.000Z'\n---\n\n正文。`,
+    'utf8',
+  )
   db = openKnowledgeDatabase(dbFile)
   createKnowledgeRegistry(db).upsert(ws, knowledgeDir, PROJECT)
-  service = createKnowledgeService({ db, resolveWsPath: (id) => (id === PROJECT ? ws : undefined) })
+  service = createKnowledgeService({
+    db,
+    resolveWsPath: (id) => (id === PROJECT ? ws : undefined),
+  })
   await service.rebuildIndex(PROJECT)
   // 正常会话相邻两轮（D5 O-现派生不串轮的供数面）：各自锚定本轮 turn_seq
-  await service.search({ projectId: PROJECT, text: 'attrkey', sessionId: SESSION, callId: 'j4-call-t5', turnSeq: 5, triggerText: '第五轮的触发输入原文' })
-  await service.search({ projectId: PROJECT, text: 'attrkey', sessionId: SESSION, callId: 'j4-call-t6', turnSeq: 6, triggerText: '超长触发输入' + '长'.repeat(TRIGGER_SNAP_MAX_CHARS + 500) })
+  await service.search({
+    projectId: PROJECT,
+    text: 'attrkey',
+    sessionId: SESSION,
+    callId: 'j4-call-t5',
+    turnSeq: 5,
+    triggerText: '第五轮的触发输入原文',
+  })
+  await service.search({
+    projectId: PROJECT,
+    text: 'attrkey',
+    sessionId: SESSION,
+    callId: 'j4-call-t6',
+    turnSeq: 6,
+    triggerText: '超长触发输入' + '长'.repeat(TRIGGER_SNAP_MAX_CHARS + 500),
+  })
 })
 
 afterAll(() => {
@@ -44,7 +68,8 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
-const groupsOf = (): ReturnType<BrowseKnowledgeService['sessionRecall']> => service.sessionRecall({ projectId: PROJECT, sessionId: SESSION })
+const groupsOf = (): ReturnType<BrowseKnowledgeService['sessionRecall']> =>
+  service.sessionRecall({ projectId: PROJECT, sessionId: SESSION })
 
 // ── J4-CT-03（D5）派生落账与现派生不串轮 ──
 
@@ -87,7 +112,12 @@ describe('J4-CT-04 trigger_snap 截断标记（O-截断快照/O-不截断原文�
 describe('J4-CT-02 RPC 径 NULL 行（O-双缺/O-召回流不受损）', () => {
   it('O-双缺：无会话上下文调用（sessionId 缺省空串径）→ turn_seq/trigger_snap NULL 落账且行在 sessionRecall 可查（召回流不受损）', async () => {
     // RPC/web 径 = 无 turn 派生上下文（服务法直呼未传 turnSeq/triggerText——同 RPC 形态供数）
-    await service.search({ projectId: PROJECT, text: 'attrkey', sessionId: SESSION, callId: 'j4-call-rpc' })
+    await service.search({
+      projectId: PROJECT,
+      text: 'attrkey',
+      sessionId: SESSION,
+      callId: 'j4-call-rpc',
+    })
     const groups = await groupsOf()
     const rpc = groups.find((g) => g.callId === 'j4-call-rpc')!
     expect(rpc.turnSeq).toBeNull() // 归「轮次未锚」兜底卡（D1——未锚不做警示色）

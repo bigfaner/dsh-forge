@@ -15,14 +15,17 @@ import { createForgeRpcClient, RpcClientError } from '../rpc.js'
 import type { DerivedTaskStorePhase } from './derived-store-row.js'
 
 /** 派生数据源（注入面：RPC 真身 rpcDeriveSource() / 测试桩） */
-export type DeriveSource = (workspaceDir: string) => Promise<DeriveTaskStoreDirResult>
+export type DeriveSource = (
+  workspaceDir: string,
+) => Promise<DeriveTaskStoreDirResult>
 
 /**
  * 缺省数据源真身：preload RPC 面（forge:projects/deriveTaskStoreDir）。transport 构造
  * 延迟到调用点——preload 缺席（非 Electron 载体）由 fetchDerivePhase 收敛为 error 相位。
  */
 export function rpcDeriveSource(): DeriveSource {
-  return (workspaceDir) => createForgeRpcClient().projects.deriveTaskStoreDir(workspaceDir)
+  return (workspaceDir) =>
+    createForgeRpcClient().projects.deriveTaskStoreDir(workspaceDir)
 }
 
 /**
@@ -33,7 +36,11 @@ function suspectedMoveDataOf(error: RpcClientError): SuspectedMoveData | null {
   const data: unknown = error.data
   if (data === null || typeof data !== 'object') return null
   const { existingDir, derivedDir, guidance } = data as Record<string, unknown>
-  if (typeof existingDir !== 'string' || typeof derivedDir !== 'string' || typeof guidance !== 'string') {
+  if (
+    typeof existingDir !== 'string' ||
+    typeof derivedDir !== 'string' ||
+    typeof guidance !== 'string'
+  ) {
     return null
   }
   return { existingDir, derivedDir, guidance }
@@ -51,10 +58,16 @@ export async function fetchDerivePhase(
     const { dir } = await source(workspaceDir)
     return { state: 'ready', dir }
   } catch (error) {
-    if (error instanceof RpcClientError && error.code === 'ERR_SUSPECTED_MOVE') {
+    if (
+      error instanceof RpcClientError &&
+      error.code === 'ERR_SUSPECTED_MOVE'
+    ) {
       const data = suspectedMoveDataOf(error)
       if (data !== null) return { state: 'suspected-move', data }
     }
-    return { state: 'error', message: error instanceof Error ? error.message : String(error) }
+    return {
+      state: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
 }

@@ -8,7 +8,12 @@ import { mkdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { withImmediateTransaction } from './concurrency.js'
-import { KNOWLEDGE_REGISTER_EVENT, emitStorageDiag, storageDiag, type DiagEmitter } from './diag.js'
+import {
+  KNOWLEDGE_REGISTER_EVENT,
+  emitStorageDiag,
+  storageDiag,
+  type DiagEmitter,
+} from './diag.js'
 
 /** 注册行（knowledge_registry 表行投影——v4 由 projects 改名；projectId 可空——v3 前行/种子迁移行无值） */
 export interface RegistryRow {
@@ -44,7 +49,11 @@ export function globalKnowledgeDir(forgeRoot: string): string {
 }
 
 /** 全局行注册终态 */
-export type GlobalRegisterOutcome = 'registered' | 'exists' | 'nested-conflict' | 'unwritable'
+export type GlobalRegisterOutcome =
+  | 'registered'
+  | 'exists'
+  | 'nested-conflict'
+  | 'unwritable'
 
 /** 注册表读写面（工厂内一次性构造 prepared 语句，方法零再准备） */
 export interface KnowledgeRegistry {
@@ -76,18 +85,50 @@ export interface KnowledgeRegistry {
    *   knowledge_dir 不一致时 warn 埋点）；
    * · 否则 INSERT … ON CONFLICT(ws_path) DO NOTHING 落行 → 'registered' + info 埋点。
    */
-  registerGlobalIfAbsent(knowledgeDir: string, emit?: DiagEmitter): GlobalRegisterOutcome
+  registerGlobalIfAbsent(
+    knowledgeDir: string,
+    emit?: DiagEmitter,
+  ): GlobalRegisterOutcome
 }
 
 /** 建注册表（句柄由 open.ts 唯一产出） */
-export function createKnowledgeRegistry(db: Database.Database): KnowledgeRegistry {
-  const select = db.prepare<[string], { ws_path: string; knowledge_dir: string; project_id: string | null; created_at: string; updated_at: string }>(
+export function createKnowledgeRegistry(
+  db: Database.Database,
+): KnowledgeRegistry {
+  const select = db.prepare<
+    [string],
+    {
+      ws_path: string
+      knowledge_dir: string
+      project_id: string | null
+      created_at: string
+      updated_at: string
+    }
+  >(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry WHERE ws_path = ?`,
   )
-  const selectByProjectId = db.prepare<[string], { ws_path: string; knowledge_dir: string; project_id: string | null; created_at: string; updated_at: string }>(
+  const selectByProjectId = db.prepare<
+    [string],
+    {
+      ws_path: string
+      knowledge_dir: string
+      project_id: string | null
+      created_at: string
+      updated_at: string
+    }
+  >(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry WHERE project_id = ?`,
   )
-  const listAll = db.prepare<unknown[], { ws_path: string; knowledge_dir: string; project_id: string | null; created_at: string; updated_at: string }>(
+  const listAll = db.prepare<
+    unknown[],
+    {
+      ws_path: string
+      knowledge_dir: string
+      project_id: string | null
+      created_at: string
+      updated_at: string
+    }
+  >(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry ORDER BY ws_path`,
   )
   const upsertStmt = db.prepare(
@@ -121,7 +162,13 @@ export function createKnowledgeRegistry(db: Database.Database): KnowledgeRegistr
     }
   }
 
-  const toRow = (r: { ws_path: string; knowledge_dir: string; project_id: string | null; created_at: string; updated_at: string }): RegistryRow => ({
+  const toRow = (r: {
+    ws_path: string
+    knowledge_dir: string
+    project_id: string | null
+    created_at: string
+    updated_at: string
+  }): RegistryRow => ({
     wsPath: r.ws_path,
     knowledgeDir: r.knowledge_dir,
     projectId: r.project_id,
@@ -148,7 +195,8 @@ export function createKnowledgeRegistry(db: Database.Database): KnowledgeRegistr
     },
     findByWorktreePath(cwd) {
       // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
-      const norm = (p: string): string => p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
+      const norm = (p: string): string =>
+        p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
       const key = norm(canonicalWsPath(cwd))
       // 嵌套注册时最长 wsPath 胜出（深行更特异）
       let best: RegistryRow | undefined
@@ -169,7 +217,11 @@ export function createKnowledgeRegistry(db: Database.Database): KnowledgeRegistr
       const key = canonicalWsPath(wsPath)
       return withImmediateTransaction(db, () => {
         db.prepare(`DELETE FROM knowledge_domains WHERE ws_path = ?`).run(key)
-        return db.prepare(`DELETE FROM knowledge_registry WHERE ws_path = ?`).run(key).changes > 0
+        return (
+          db
+            .prepare(`DELETE FROM knowledge_registry WHERE ws_path = ?`)
+            .run(key).changes > 0
+        )
       })
     },
     list() {
@@ -179,37 +231,60 @@ export function createKnowledgeRegistry(db: Database.Database): KnowledgeRegistr
       if (!writableProbe(knowledgeDir)) {
         emitStorageDiag(
           emit,
-          storageDiag('warn', KNOWLEDGE_REGISTER_EVENT, `全局库目录不可写，注册跳过（fail-soft 不阻载）：${knowledgeDir}`),
+          storageDiag(
+            'warn',
+            KNOWLEDGE_REGISTER_EVENT,
+            `全局库目录不可写，注册跳过（fail-soft 不阻载）：${knowledgeDir}`,
+          ),
         )
         return 'unwritable'
       }
       const key = canonicalWsPath(knowledgeDir)
       // 互不嵌套校验：与任一既有注册行 knowledge_dir 前缀嵌套 → 跳过（warn 埋点可观测）
       const existing = listAll.all()
-      if (existing.some((r) => nestedIn(key, r.knowledge_dir) || nestedIn(r.knowledge_dir, key))) {
+      if (
+        existing.some(
+          (r) =>
+            nestedIn(key, r.knowledge_dir) || nestedIn(r.knowledge_dir, key),
+        )
+      ) {
         emitStorageDiag(
           emit,
-          storageDiag('warn', KNOWLEDGE_REGISTER_EVENT, `全局库目录与既有注册行互嵌套，注册跳过：${knowledgeDir}`),
+          storageDiag(
+            'warn',
+            KNOWLEDGE_REGISTER_EVENT,
+            `全局库目录与既有注册行互嵌套，注册跳过：${knowledgeDir}`,
+          ),
         )
         return 'nested-conflict'
       }
       const now = new Date().toISOString()
-      const changes = withImmediateTransaction(db, () =>
-        insertGlobalStmt.run(key, knowledgeDir, null, now, now).changes,
+      const changes = withImmediateTransaction(
+        db,
+        () => insertGlobalStmt.run(key, knowledgeDir, null, now, now).changes,
       )
       if (changes === 0) {
         const row = select.get(key)
         if (row !== undefined && row.knowledge_dir !== knowledgeDir) {
           emitStorageDiag(
             emit,
-            storageDiag('warn', KNOWLEDGE_REGISTER_EVENT, `全局库注册行已存在且 knowledge_dir 不一致，保留既有行：${row.knowledge_dir}`),
+            storageDiag(
+              'warn',
+              KNOWLEDGE_REGISTER_EVENT,
+              `全局库注册行已存在且 knowledge_dir 不一致，保留既有行：${row.knowledge_dir}`,
+            ),
           )
         }
         return 'exists'
       }
       emitStorageDiag(
         emit,
-        storageDiag('info', KNOWLEDGE_REGISTER_EVENT, `全局库注册行落表：${key}`, { cwd: key }),
+        storageDiag(
+          'info',
+          KNOWLEDGE_REGISTER_EVENT,
+          `全局库注册行落表：${key}`,
+          { cwd: key },
+        ),
       )
       return 'registered'
     },

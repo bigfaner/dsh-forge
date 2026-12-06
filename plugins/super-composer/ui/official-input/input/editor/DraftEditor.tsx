@@ -1,6 +1,11 @@
 // PROVENANCE: 复制自官方 dsh 源码 ui-conversation/src/client/input/editor/DraftEditor.tsx @ deepseek-harness f059f01ce367748392d8f665c0705fb4302a626b（0.2.0-rc.2，2026-10-22）；升级需人工 re-copy，漂移自担。
 /** Stateless text-area presentation over the InputBar's borrowed editor. */
-import type { CSSProperties, KeyboardEventHandler, ReactNode, RefObject } from 'react'
+import type {
+  CSSProperties,
+  KeyboardEventHandler,
+  ReactNode,
+  RefObject,
+} from 'react'
 import type { LexicalEditor } from 'lexical'
 import clsx from 'clsx'
 import type { InputState } from '../../contract/input.js'
@@ -30,8 +35,19 @@ export interface DraftEditorProps {
  * @returns the existing text-area DOM without an additional wrapper.
  */
 export function DraftEditor({
-  classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel,
-  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder,
+  classNames: css,
+  editor,
+  scrollRef,
+  editable,
+  editorDisabled,
+  phase,
+  placeholderText,
+  ariaLabel,
+  workspaceTrigger,
+  workspacePickerOpen,
+  onWorkspaceKeyDown,
+  hint,
+  showPlaceholder,
 }: DraftEditorProps): ReactNode {
   return (
     <div ref={scrollRef} className={css.scroll} data-input-scroll>
@@ -50,10 +66,20 @@ export function DraftEditor({
           aria-expanded={workspaceTrigger ? workspacePickerOpen : undefined}
           tabIndex={workspaceTrigger ? 0 : undefined}
           onKeyDown={workspaceTrigger ? onWorkspaceKeyDown : undefined}
-          style={hint === null ? undefined : { '--dsh-composer-hint': JSON.stringify(hint) } as CSSProperties}
+          style={
+            hint === null
+              ? undefined
+              : ({
+                  '--dsh-composer-hint': JSON.stringify(hint),
+                } as CSSProperties)
+          }
         />
         {showPlaceholder && (
-          <div aria-hidden className={css.placeholder} data-composer-placeholder>
+          <div
+            aria-hidden
+            className={css.placeholder}
+            data-composer-placeholder
+          >
             {placeholderText}
           </div>
         )}

@@ -9,11 +9,13 @@
  */
 export function acceptanceCriteriaIssue(ac: unknown): string | undefined {
   if (!Array.isArray(ac) || ac.length === 0) {
-    return "缺席或为空数组";
+    return '缺席或为空数组'
   }
-  const blankIndex = ac.findIndex((c) => typeof c !== "string" || c.trim() === "");
+  const blankIndex = ac.findIndex(
+    (c) => typeof c !== 'string' || c.trim() === '',
+  )
   if (blankIndex >= 0) {
-    return `第 ${blankIndex + 1} 条为空白`;
+    return `第 ${blankIndex + 1} 条为空白`
   }
-  return undefined;
+  return undefined
 }

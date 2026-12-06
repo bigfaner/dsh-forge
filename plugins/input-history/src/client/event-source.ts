@@ -12,10 +12,15 @@ import type { HistoryEventFeed, HistorySessionEvent } from './input-history.js'
 /** 官方 SessionBinding 消费切片（只读 eventSource；缺席/漂移 = undefined） */
 export function historyFeedOf(binding: unknown): HistoryEventFeed | undefined {
   try {
-    const source = (binding as { eventSource?: unknown } | undefined)?.eventSource as
+    const source = (binding as { eventSource?: unknown } | undefined)
+      ?.eventSource as
       | { getSnapshot?: unknown; subscribe?: unknown }
       | undefined
-    if (source === undefined || typeof source.getSnapshot !== 'function' || typeof source.subscribe !== 'function') {
+    if (
+      source === undefined ||
+      typeof source.getSnapshot !== 'function' ||
+      typeof source.subscribe !== 'function'
+    ) {
       return undefined
     }
     return {
@@ -24,22 +29,29 @@ export function historyFeedOf(binding: unknown): HistoryEventFeed | undefined {
       snapshot: () => {
         let entries: readonly unknown[]
         try {
-          entries = ((source.getSnapshot as () => { entries?: readonly unknown[] })().entries ??
-            []) as readonly unknown[]
+          entries = ((
+            source.getSnapshot as () => { entries?: readonly unknown[] }
+          )().entries ?? []) as readonly unknown[]
         } catch {
           return []
         }
         return entries.flatMap((entry) => {
           const wrapped = entry as { type?: string; event?: unknown }
-          return wrapped?.type === 'event' && wrapped.event !== undefined ? [wrapped.event as HistorySessionEvent] : []
+          return wrapped?.type === 'event' && wrapped.event !== undefined
+            ? [wrapped.event as HistorySessionEvent]
+            : []
         })
       },
       subscribe: (listener: () => void) => {
         // 退订器形状与 getSnapshot 同口径严格校验：非函数真值/缺席/上游抛错 = 按缺席
         // fail-soft 降级为 no-op 退订（下游 dispose 语义恒安全）。
         try {
-          const dispose = (source.subscribe as (cb: () => void) => unknown)(listener)
-          return typeof dispose === 'function' ? (dispose as () => void) : (() => undefined)
+          const dispose = (source.subscribe as (cb: () => void) => unknown)(
+            listener,
+          )
+          return typeof dispose === 'function'
+            ? (dispose as () => void)
+            : () => undefined
         } catch {
           return () => undefined
         }
@@ -68,8 +80,15 @@ export function activeSessionIdOf(list: unknown): string | undefined {
   if (typeof byId !== 'object' || byId === null) return undefined
   for (const row of Object.values(byId as Record<string, unknown>)) {
     const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)?.retainedBy?.mainView
-    if (typeof id === 'string' && id !== '' && typeof mainView === 'number' && mainView > 0) return id
+    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
+      ?.retainedBy?.mainView
+    if (
+      typeof id === 'string' &&
+      id !== '' &&
+      typeof mainView === 'number' &&
+      mainView > 0
+    )
+      return id
   }
   return undefined
 }

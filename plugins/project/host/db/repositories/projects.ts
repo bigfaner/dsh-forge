@@ -59,7 +59,10 @@ export class ProjectsRepo {
 
   get(id: string): ProjectRow | undefined {
     const r = this.#db
-      .prepare<[string], ProjectDbRow>(`SELECT ${COLUMNS} FROM ${this.#tables.projects} WHERE id = ?`)
+      .prepare<
+        [string],
+        ProjectDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.projects} WHERE id = ?`)
       .get(id)
     return r ? toRow(r) : undefined
   }
@@ -67,7 +70,10 @@ export class ProjectsRepo {
   /** 归属键谓词 DAO 单点：project_key → 行（查归属行 / suspected-move 自证）。 */
   getByKey(projectKey: string): ProjectRow | undefined {
     const r = this.#db
-      .prepare<[string], ProjectDbRow>(`SELECT ${COLUMNS} FROM ${this.#tables.projects} WHERE project_key = ?`)
+      .prepare<
+        [string],
+        ProjectDbRow
+      >(`SELECT ${COLUMNS} FROM ${this.#tables.projects} WHERE project_key = ?`)
       .get(projectKey)
     return r ? toRow(r) : undefined
   }
@@ -86,31 +92,44 @@ export class ProjectsRepo {
 
   updateTitle(id: string, title: string, updatedAt: string): void {
     this.#db
-      .prepare(`UPDATE ${this.#tables.projects} SET title = ?, updated_at = ? WHERE id = ?`)
+      .prepare(
+        `UPDATE ${this.#tables.projects} SET title = ?, updated_at = ? WHERE id = ?`,
+      )
       .run(title, updatedAt, id)
   }
 
   updateWorktreeDir(id: string, worktreeDir: string, updatedAt: string): void {
     this.#db
-      .prepare(`UPDATE ${this.#tables.projects} SET worktree_dir = ?, updated_at = ? WHERE id = ?`)
+      .prepare(
+        `UPDATE ${this.#tables.projects} SET worktree_dir = ?, updated_at = ? WHERE id = ?`,
+      )
       .run(worktreeDir, updatedAt, id)
   }
 
   setArchived(id: string, archived: boolean, updatedAt: string): void {
     this.#db
-      .prepare(`UPDATE ${this.#tables.projects} SET archived = ?, updated_at = ? WHERE id = ?`)
+      .prepare(
+        `UPDATE ${this.#tables.projects} SET archived = ?, updated_at = ? WHERE id = ?`,
+      )
       .run(archived ? 1 : 0, updatedAt, id)
   }
 
   delete(id: string): void {
-    this.#db.prepare(`DELETE FROM ${this.#tables.projects} WHERE id = ?`).run(id)
+    this.#db
+      .prepare(`DELETE FROM ${this.#tables.projects} WHERE id = ?`)
+      .run(id)
   }
 
   /**
    * R2（RED 锚⑥）：main 路径变更同事务随动——main 行 ws_path 与 project_key（= f(新路径)）
    * 同事务更新；任一步失败（含新路径撞 UNIQUE(ws_path)）整体回滚，key 与路径双双不变。
    */
-  updateMainPath(projectId: string, oldWsPath: string, newWsPath: string, updatedAt: string): void {
+  updateMainPath(
+    projectId: string,
+    oldWsPath: string,
+    newWsPath: string,
+    updatedAt: string,
+  ): void {
     const apply = this.#db.transaction(() => {
       const changes = this.#db
         .prepare(
@@ -120,10 +139,14 @@ export class ProjectsRepo {
         )
         .run(newWsPath, projectId, oldWsPath).changes
       if (changes !== 1) {
-        throw new Error(`updateMainPath: main 行缺席或路径不符 (project=${projectId})`)
+        throw new Error(
+          `updateMainPath: main 行缺席或路径不符 (project=${projectId})`,
+        )
       }
       this.#db
-        .prepare(`UPDATE ${this.#tables.projects} SET project_key = ?, updated_at = ? WHERE id = ?`)
+        .prepare(
+          `UPDATE ${this.#tables.projects} SET project_key = ?, updated_at = ? WHERE id = ?`,
+        )
         .run(deriveDirName(newWsPath), updatedAt, projectId)
     })
     apply()

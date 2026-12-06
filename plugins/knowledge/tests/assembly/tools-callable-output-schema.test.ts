@@ -12,7 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import knowledgePlugin, { KNOWLEDGE_SERVICE_NAME } from '../../host/index.js'
-import { validateJsonSchemaValue, type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  validateJsonSchemaValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 import type { BrowseKnowledgeService } from '../../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { KnowledgeContextFace } from '../../host/tools/index.js'
@@ -76,7 +79,13 @@ function makeRuntime(): {
       return join(dir, 'knowledge.db')
     },
     cleanup() {
-      if (dir !== undefined) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      if (dir !== undefined)
+        rmSync(dir, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 50,
+        })
     },
   }
 }
@@ -109,11 +118,24 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           return t!
         }
         // 服务缝捕获：执行体收到的入参沿服务方法入参侧证（rogue 键不得出现在任何服务入参）
-        const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as BrowseKnowledgeService
+        const service = rt.provided.get(
+          KNOWLEDGE_SERVICE_NAME,
+        ) as BrowseKnowledgeService
         expect(service).toBeDefined()
         const seen: unknown[] = []
-        const methodTable = service as unknown as Record<string, (q: unknown) => Promise<unknown>>
-        for (const method of ['write', 'read', 'readAbstract', 'browseEntries', 'search', 'supersedeEntry', 'reinstateEntry']) {
+        const methodTable = service as unknown as Record<
+          string,
+          (q: unknown) => Promise<unknown>
+        >
+        for (const method of [
+          'write',
+          'read',
+          'readAbstract',
+          'browseEntries',
+          'search',
+          'supersedeEntry',
+          'reinstateEntry',
+        ]) {
           const original = methodTable[method]!
           methodTable[method] = async (q: unknown) => {
             seen.push(q)
@@ -123,7 +145,9 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         // 注册行落自持注册表（服务面写径——绑定解析后项目须在场，未注册 = fail-loud）
         await service.registerProject({ wsPath: wsDir, projectId: 'p-asm' })
 
-        const EXEC = { agent: { session: { id: 's-1', header: { cwd: wsDir } } } } as unknown as Parameters<ToolDefinition['execute']>[1]
+        const EXEC = {
+          agent: { session: { id: 's-1', header: { cwd: wsDir } } },
+        } as unknown as Parameters<ToolDefinition['execute']>[1]
 
         // 写两员真实条目（读/摘要/浏览/检索/归并/逆向全部以真实条目供数——零命中假阳被排除）。
         // knowledge_write 先行：必要性三问全 true 过门，written 回执携带 slug id 供后续员消费。
@@ -136,13 +160,19 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           'necessity.non_trivial': true,
           'necessity.value': true,
         }
-        const w1 = (await toolOf('knowledge_write').execute({ ...writeArgs, title: 'Assembly fixture entry', [ROGUE]: true }, EXEC)) as {
+        const w1 = (await toolOf('knowledge_write').execute(
+          { ...writeArgs, title: 'Assembly fixture entry', [ROGUE]: true },
+          EXEC,
+        )) as {
           outcome: string
           id: string
         }
         expect(w1.outcome).toBe('written')
         expect(w1.id).not.toBe('')
-        const w2 = (await toolOf('knowledge_write').execute({ ...writeArgs, title: 'Assembly fixture duplicate', [ROGUE]: true }, EXEC)) as {
+        const w2 = (await toolOf('knowledge_write').execute(
+          { ...writeArgs, title: 'Assembly fixture duplicate', [ROGUE]: true },
+          EXEC,
+        )) as {
           outcome: string
           id: string
         }
@@ -151,25 +181,50 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         const entryB = w2.id
         // read_abstract 准入：unconfirmed 拒摘要（EntryNotFound 语义面）——entryA 先经服务面
         // confirm 升 confirmed（服务方法非 tool——§2.3 裁决 1），摘要员才有合法成功支可校验。
-        const confirmed = await service.confirm({ projectId: 'p-asm', id: entryA })
+        const confirmed = await service.confirm({
+          projectId: 'p-asm',
+          id: entryA,
+        })
         expect(confirmed.outcome).toBe('confirmed')
 
         // 七员逐员最小入参（每员都注入未知键——不抛 = 含未知键的调用不被拒绝）
         const calls: { name: string; args: Record<string, unknown> }[] = [
-          { name: 'knowledge_write', args: { ...writeArgs, title: 'Assembly fixture third' } },
+          {
+            name: 'knowledge_write',
+            args: { ...writeArgs, title: 'Assembly fixture third' },
+          },
           { name: 'knowledge_read', args: { id: entryA } },
           { name: 'knowledge_read_abstract', args: { id: entryA } },
           { name: 'knowledge_browse', args: { domain: 'lessons' } },
           { name: 'knowledge_search', args: { text: 'fixture' } },
-          { name: 'knowledge_supersede', args: { winner_id: entryA, loser_id: entryB, reason: 'assembly fixture merge' } },
-          { name: 'knowledge_reinstate', args: { loser_id: entryB, reason: 'assembly fixture reinstate' } },
+          {
+            name: 'knowledge_supersede',
+            args: {
+              winner_id: entryA,
+              loser_id: entryB,
+              reason: 'assembly fixture merge',
+            },
+          },
+          {
+            name: 'knowledge_reinstate',
+            args: { loser_id: entryB, reason: 'assembly fixture reinstate' },
+          },
         ]
         for (const { name, args } of calls) {
-          const value = await toolOf(name).execute({ ...args, [ROGUE]: true }, EXEC) // 不抛 = 含未知键的调用不被拒绝
+          const value = await toolOf(name).execute(
+            { ...args, [ROGUE]: true },
+            EXEC,
+          ) // 不抛 = 含未知键的调用不被拒绝
           expect(value, name).toBeDefined()
           // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
-          const violations = validateJsonSchemaValue(toolOf(name).output.schema as never, value)
-          expect({ tool: name, violations }).toEqual({ tool: name, violations: [] })
+          const violations = validateJsonSchemaValue(
+            toolOf(name).output.schema as never,
+            value,
+          )
+          expect({ tool: name, violations }).toEqual({
+            tool: name,
+            violations: [],
+          })
         }
 
         // 执行体收到的入参无未知键：服务缝捕获侧证（任何服务方法入参序列化不含 rogue 键名）
@@ -180,7 +235,12 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
       }
     } finally {
       rt.cleanup()
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     }
   })
 })

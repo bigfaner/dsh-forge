@@ -6,53 +6,62 @@
 //   2. 无 BOM（EF BB BF——TextDecoder 默认剥头部 BOM，须按原始字节断言）
 //   3. 原始文本无 U+FFFD 替换字符（编码损坏痕迹：U+FFFD 吞中文截断引号）
 //   4. JSON.parse 合法
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-const _BOM = '\uFEFF';
-const REPLACEMENT = '\uFFFD';
+const _BOM = '\uFEFF'
+const REPLACEMENT = '\uFFFD'
 
 /** 单文件校验：非法即抛错（消息含绝对路径 + 首损坏字节偏移）。 */
 export function expectValidPackageJson(absPath) {
-	const buf = readFileSync(absPath);
-	// 1) UTF-8 可解码 + 首损坏字节偏移
-	let text;
-	try {
-		text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
-	} catch {
-		let offset = 0;
-		while (offset < buf.length) {
-			try {
-				new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(offset, offset + 4));
-				offset += 1;
-			} catch {
-				break;
-			}
-		}
-		throw new Error(`package.json 非 UTF-8 可解码: ${absPath} @ byte ${offset}`);
-	}
-	// 2) BOM（原始字节断言 EF BB BF）
-	if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
-		throw new Error(`package.json 带 UTF-8 BOM: ${absPath} @ byte 0`);
-	}
-	// 3) U+FFFD 替换字符（字符索引 → UTF-8 字节偏移折算定位）
-	const fffd = text.indexOf(REPLACEMENT);
-	if (fffd >= 0) {
-		const before = Buffer.from(text.slice(0, fffd), 'utf8');
-		throw new Error(`package.json 含 U+FFFD 替换字符（编码损坏痕迹）: ${absPath} @ byte ${before.length}`);
-	}
-	// 4) JSON.parse
-	try {
-		JSON.parse(text);
-	} catch (err) {
-		throw new Error(`package.json 非法 JSON: ${absPath} @ ${(err).message}`);
-	}
+  const buf = readFileSync(absPath)
+  // 1) UTF-8 可解码 + 首损坏字节偏移
+  let text
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buf)
+  } catch {
+    let offset = 0
+    while (offset < buf.length) {
+      try {
+        new TextDecoder('utf-8', { fatal: true }).decode(
+          buf.subarray(offset, offset + 4),
+        )
+        offset += 1
+      } catch {
+        break
+      }
+    }
+    throw new Error(`package.json 非 UTF-8 可解码: ${absPath} @ byte ${offset}`)
+  }
+  // 2) BOM（原始字节断言 EF BB BF）
+  if (
+    buf.length >= 3 &&
+    buf[0] === 0xef &&
+    buf[1] === 0xbb &&
+    buf[2] === 0xbf
+  ) {
+    throw new Error(`package.json 带 UTF-8 BOM: ${absPath} @ byte 0`)
+  }
+  // 3) U+FFFD 替换字符（字符索引 → UTF-8 字节偏移折算定位）
+  const fffd = text.indexOf(REPLACEMENT)
+  if (fffd >= 0) {
+    const before = Buffer.from(text.slice(0, fffd), 'utf8')
+    throw new Error(
+      `package.json 含 U+FFFD 替换字符（编码损坏痕迹）: ${absPath} @ byte ${before.length}`,
+    )
+  }
+  // 4) JSON.parse
+  try {
+    JSON.parse(text)
+  } catch (err) {
+    throw new Error(`package.json 非法 JSON: ${absPath} @ ${err.message}`)
+  }
 }
 
 /** 仓库在场包清单枚举：根 package.json（apps/packages 退役——枚举面只余根清单）。 */
 export function enumerateRepoPackageJsons() {
-	return ['package.json'];
+  return ['package.json']
 }

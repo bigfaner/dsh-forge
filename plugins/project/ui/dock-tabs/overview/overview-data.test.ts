@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus, TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { Project } from '@dsh-forge/lib-api/dto/project'
-import { BUGS_CHANNELS, PROJECTS_CHANNELS, TASKS_CHANNELS } from '@dsh-forge/lib-api/channels'
+import {
+  BUGS_CHANNELS,
+  PROJECTS_CHANNELS,
+  TASKS_CHANNELS,
+} from '@dsh-forge/lib-api/channels'
 import { createForgeRpcClient, type ForgeRpcClient } from '../rpc-channels.js'
 import { RpcClientError } from '../rpc-channels.js'
 import {
@@ -90,7 +94,10 @@ describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）
       },
     })
     expect(out.ok && !('features' in out.data)).toBe(true)
-    expect(calls.some((c) => c.channel.startsWith('forge:features/')), 'features 通道零调用').toBe(false)
+    expect(
+      calls.some((c) => c.channel.startsWith('forge:features/')),
+      'features 通道零调用',
+    ).toBe(false)
   })
 
   it('基本信息区：dirRows 缺席 = 零行（键集来自目录事实服务，无写死清单可占位）', async () => {
@@ -104,7 +111,14 @@ describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）
     const client = createForgeRpcClient(async (channel) => {
       if (channel === PROJECTS_CHANNELS.get) return { ok: true, data: PROJECT }
       // 官方宿主 degraded 族（forgeTasks namespace 未挂载）→ typert 适配 typed 拒绝信封
-      return { ok: false, error: { code: 'internal', message: '通道在官方宿主不可达（Typert 未提供该 namespace 方法）——typed 降级' } }
+      return {
+        ok: false,
+        error: {
+          code: 'internal',
+          message:
+            '通道在官方宿主不可达（Typert 未提供该 namespace 方法）——typed 降级',
+        },
+      }
     })
     const out = await loadOverviewHead(client, 'p-1')
     expect(out.ok).toBe(true)
@@ -117,8 +131,16 @@ describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）
 
   it('fix-15 get 路由缺席（官方宿主网关 404）→ list 现查回退归一项目行', async () => {
     const client = createForgeRpcClient(async (channel) => {
-      if (channel === PROJECTS_CHANNELS.list) return { ok: true, data: [PROJECT] }
-      return { ok: false, error: { code: 'internal', message: '通道在官方宿主不可达（Typert 未提供该 namespace 方法）——typed 降级' } }
+      if (channel === PROJECTS_CHANNELS.list)
+        return { ok: true, data: [PROJECT] }
+      return {
+        ok: false,
+        error: {
+          code: 'internal',
+          message:
+            '通道在官方宿主不可达（Typert 未提供该 namespace 方法）——typed 降级',
+        },
+      }
     })
     const out = await loadOverviewHead(client, 'p-1')
     expect(out.ok).toBe(true)
@@ -133,11 +155,31 @@ describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）
       const rows = overviewHeadRows(out.data, [
         { dirKey: 'workspaceRoot', dir: 'HOST/ws', description: '' },
         { dirKey: 'forge.home', dir: 'HOST/dsh/forge', description: '' },
-        { dirKey: 'project.tmp_dir', dir: 'HOST/ws/.forge/tmp', description: '' },
-        { dirKey: 'knowledge.global', dir: 'HOST/dsh/forge/knowledge/global', description: '' },
-        { dirKey: 'project.runtime_dir', dir: 'HOST/dsh/forge/projects/demo', description: '' },
-        { dirKey: 'project.docs_dir', dir: 'HOST/ws/.forge/docs', description: '' },
-        { dirKey: 'project.worktrees_dir', dir: 'HOST/ws/.forge/worktrees', description: '' },
+        {
+          dirKey: 'project.tmp_dir',
+          dir: 'HOST/ws/.forge/tmp',
+          description: '',
+        },
+        {
+          dirKey: 'knowledge.global',
+          dir: 'HOST/dsh/forge/knowledge/global',
+          description: '',
+        },
+        {
+          dirKey: 'project.runtime_dir',
+          dir: 'HOST/dsh/forge/projects/demo',
+          description: '',
+        },
+        {
+          dirKey: 'project.docs_dir',
+          dir: 'HOST/ws/.forge/docs',
+          description: '',
+        },
+        {
+          dirKey: 'project.worktrees_dir',
+          dir: 'HOST/ws/.forge/worktrees',
+          description: '',
+        },
       ])
       expect(rows.map((r) => r.value)).toEqual([
         'HOST/dsh/forge/projects/demo',
@@ -161,26 +203,46 @@ describe('loadOverviewHead（头路并发——projects 单点 + stats 增强）
 describe('fetchOverviewList（AC6 搜索传参——服务端过滤调用断言）', () => {
   it('spec 子 tab 短路 null（列装载归 G3）——bugs 通道零调用', async () => {
     const { client, calls } = headOkClient()
-    const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'spec', search: 'pipeline', sort: 'active' })
+    const out = await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'spec',
+      search: 'pipeline',
+      sort: 'active',
+    })
     expect(out).toBeNull()
     expect(calls.find((c) => c.channel === BUGS_CHANNELS.list)).toBeUndefined()
   })
 
   it('tasks 子 tab = null（3.5 无列装载——三视图归 3.6，chips 消费头路 stats）', async () => {
     const { client, calls } = headOkClient()
-    const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'tasks', search: 'x', sort: 'active' })
+    const out = await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'tasks',
+      search: 'x',
+      sort: 'active',
+    })
     expect(out).toBeNull()
-    expect(calls.filter((c) => c.channel === TASKS_CHANNELS.list)).toHaveLength(0)
+    expect(calls.filter((c) => c.channel === TASKS_CHANNELS.list)).toHaveLength(
+      0,
+    )
   })
 
   it('列路失败 = typed error 归一（库不可用 → 域级横幅 uiState）', async () => {
     const { client } = clientResponding((channel) => {
       if (channel === BUGS_CHANNELS.list) {
-        throw new RpcClientError({ code: 'ERR_WORKSPACE_DB_UNAVAILABLE' as const, message: '工作区库不可用' })
+        throw new RpcClientError({
+          code: 'ERR_WORKSPACE_DB_UNAVAILABLE' as const,
+          message: '工作区库不可用',
+        })
       }
       throw new Error(`unexpected channel: ${channel}`)
     })
-    const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'bugs', search: 'q', sort: 'active' })
+    const out = await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'bugs',
+      search: 'q',
+      sort: 'active',
+    })
     expect(out?.ok).toBe(false)
     if (out && !out.ok) expect(out.error.uiState).toBe('banner')
   })
@@ -204,19 +266,34 @@ describe('fetchOverviewList · bugs 子 tab（fix-bug——bugs.list 通道与�
 
   it('search/sort 服务端参透传 bugs.list（BUGS_CHANNELS.list 通道本尊；前端零本地过滤）', async () => {
     const { client, calls } = headOkClient()
-    const out = await fetchOverviewList(client, { projectId: 'p-1', subtab: 'bugs', search: ' 游标 ', sort: 'created' })
+    const out = await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'bugs',
+      search: ' 游标 ',
+      sort: 'created',
+    })
     expect(out?.ok).toBe(true)
     const list = calls.filter((c) => c.channel === BUGS_CHANNELS.list)
     expect(list).toHaveLength(2) // 过滤行调用 + 无参计数调用
-    expect(list[0]?.payload).toEqual({ projectId: 'p-1', search: '游标', sort: 'created' })
+    expect(list[0]?.payload).toEqual({
+      projectId: 'p-1',
+      search: '游标',
+      sort: 'created',
+    })
   })
 
   it('chips 白名单 status 参透传；无参调用归一四态计数（counts 不随过滤漂移）', async () => {
     const { client, calls } = clientResponding((channel, payload) => {
-      if (channel !== BUGS_CHANNELS.list) throw new Error(`unexpected channel: ${channel}`)
+      if (channel !== BUGS_CHANNELS.list)
+        throw new Error(`unexpected channel: ${channel}`)
       const q = payload as { status?: BugStatus[] }
       if (q.status !== undefined) return [bugCard('b1', 'open')]
-      return [bugCard('b1', 'open'), bugCard('b2', 'fixed'), bugCard('b3', 'fixed'), bugCard('b4', 'unresolved')]
+      return [
+        bugCard('b1', 'open'),
+        bugCard('b2', 'fixed'),
+        bugCard('b3', 'fixed'),
+        bugCard('b4', 'unresolved'),
+      ]
     })
     const out = await fetchOverviewList(client, {
       projectId: 'p-1',
@@ -227,34 +304,70 @@ describe('fetchOverviewList · bugs 子 tab（fix-bug——bugs.list 通道与�
     })
     expect(out?.ok).toBe(true)
     const list = calls.filter((c) => c.channel === BUGS_CHANNELS.list)
-    expect(list[0]?.payload).toEqual({ projectId: 'p-1', search: undefined, sort: 'active', status: ['open', 'unresolved'] })
+    expect(list[0]?.payload).toEqual({
+      projectId: 'p-1',
+      search: undefined,
+      sort: 'active',
+      status: ['open', 'unresolved'],
+    })
     expect(list[1]?.payload).toEqual({ projectId: 'p-1' }) // 无参计数调用
     if (out?.ok && out.data.kind === 'bugs') {
       expect(out.data.bugs.map((b) => b.bugId)).toEqual(['b1'])
-      expect(out.data.counts).toEqual({ open: 1, fixed: 2, unresolved: 1, closed: 0 })
+      expect(out.data.counts).toEqual({
+        open: 1,
+        fixed: 2,
+        unresolved: 1,
+        closed: 0,
+      })
     }
   })
 
   it('空搜索 = 不带 search 参；空 chips = 不带 status 参（空参即全量）', async () => {
     const { client, calls } = headOkClient()
-    await fetchOverviewList(client, { projectId: 'p-1', subtab: 'bugs', search: '  ', sort: 'active' })
+    await fetchOverviewList(client, {
+      projectId: 'p-1',
+      subtab: 'bugs',
+      search: '  ',
+      sort: 'active',
+    })
     const call = calls.find((c) => c.channel === BUGS_CHANNELS.list)
-    expect(call?.payload).toEqual({ projectId: 'p-1', search: undefined, sort: 'active' })
+    expect(call?.payload).toEqual({
+      projectId: 'p-1',
+      search: undefined,
+      sort: 'active',
+    })
   })
 })
 
 describe('落点纯函数', () => {
   it('applyOverviewHead：ok 落 bundle（ready）；error 置相位但保留旧列内容', () => {
     const base = initialOverviewLoadState()
-    const withList = { ...base, list: { kind: 'bugs' as const, bugs: [], counts: { open: 0, fixed: 0, unresolved: 0 } } }
-    const errored = applyOverviewHead(withList, { ok: false, error: { message: 'x', uiState: 'error-bar' as const } })
+    const withList = {
+      ...base,
+      list: {
+        kind: 'bugs' as const,
+        bugs: [],
+        counts: { open: 0, fixed: 0, unresolved: 0 },
+      },
+    }
+    const errored = applyOverviewHead(withList, {
+      ok: false,
+      error: { message: 'x', uiState: 'error-bar' as const },
+    })
     expect(errored.phase).toBe('error')
     expect(errored.list).toBe(withList.list)
   })
 
   it('pendingOverviewList：清场 = 掏空列 + busy；非清场 = 旧行保持 + busy（缓存先行）', () => {
     const base = initialOverviewLoadState()
-    const withList = { ...base, list: { kind: 'bugs' as const, bugs: [], counts: { open: 0, fixed: 0, unresolved: 0 } } }
+    const withList = {
+      ...base,
+      list: {
+        kind: 'bugs' as const,
+        bugs: [],
+        counts: { open: 0, fixed: 0, unresolved: 0 },
+      },
+    }
     expect(pendingOverviewList(withList, true).list).toBeUndefined()
     expect(pendingOverviewList(withList, true).busy).toBe(true)
     expect(pendingOverviewList(withList, false).list).toBe(withList.list)
@@ -262,14 +375,28 @@ describe('落点纯函数', () => {
   })
 
   it('applyOverviewList：null（tasks）= 解除 busy；ok 换列清错；error 保留旧行', () => {
-    const withList = { ...initialOverviewLoadState(), list: { kind: 'bugs' as const, bugs: [], counts: { open: 0, fixed: 0, unresolved: 0 } } }
+    const withList = {
+      ...initialOverviewLoadState(),
+      list: {
+        kind: 'bugs' as const,
+        bugs: [],
+        counts: { open: 0, fixed: 0, unresolved: 0 },
+      },
+    }
     expect(applyOverviewList(withList, null).busy).toBe(false)
     const ok = applyOverviewList(withList, {
       ok: true,
-      data: { kind: 'bugs', bugs: [], counts: { open: 0, fixed: 0, unresolved: 0 } },
+      data: {
+        kind: 'bugs',
+        bugs: [],
+        counts: { open: 0, fixed: 0, unresolved: 0 },
+      },
     })
     expect(ok.error).toBeUndefined()
-    const err = applyOverviewList(withList, { ok: false, error: { message: 'y', uiState: 'error-bar' as const } })
+    const err = applyOverviewList(withList, {
+      ok: false,
+      error: { message: 'y', uiState: 'error-bar' as const },
+    })
     expect(err.error).toEqual({ message: 'y', uiState: 'error-bar' })
     expect(err.list).toBe(withList.list)
   })
@@ -277,19 +404,47 @@ describe('落点纯函数', () => {
   it('overviewListPlan：键变 = 重拉；子 tab/项目切换 = 清场（同键 = 零装载）', () => {
     // 同键 = 不重拉（重渲染零装载）
     expect(
-      overviewListPlan({ listKey: 'k', lastListKey: 'k', subtab: 'bugs', lastSubtab: 'bugs', projectId: 'p', lastProjectId: 'p' }),
+      overviewListPlan({
+        listKey: 'k',
+        lastListKey: 'k',
+        subtab: 'bugs',
+        lastSubtab: 'bugs',
+        projectId: 'p',
+        lastProjectId: 'p',
+      }),
     ).toEqual({ isFetch: false, mustClear: false })
     // 搜索键入 = 重拉不清场（旧行保持——IME 安全配套：内容区在途更新非重建）
     expect(
-      overviewListPlan({ listKey: 'k2', lastListKey: 'k', subtab: 'bugs', lastSubtab: 'bugs', projectId: 'p', lastProjectId: 'p' }),
+      overviewListPlan({
+        listKey: 'k2',
+        lastListKey: 'k',
+        subtab: 'bugs',
+        lastSubtab: 'bugs',
+        projectId: 'p',
+        lastProjectId: 'p',
+      }),
     ).toEqual({ isFetch: true, mustClear: false })
     // 子 tab 切换 = 重拉 + 清场（旧子 tab 内容不残留）
     expect(
-      overviewListPlan({ listKey: 'k2', lastListKey: 'k', subtab: 'tasks', lastSubtab: 'bugs', projectId: 'p', lastProjectId: 'p' }),
+      overviewListPlan({
+        listKey: 'k2',
+        lastListKey: 'k',
+        subtab: 'tasks',
+        lastSubtab: 'bugs',
+        projectId: 'p',
+        lastProjectId: 'p',
+      }),
     ).toEqual({ isFetch: true, mustClear: true })
     // 项目切换 = 重拉 + 清场（跨项目旧内容不残留）
     expect(
-      overviewListPlan({ listKey: 'k2', lastListKey: 'k', subtab: 'bugs', lastSubtab: 'bugs', projectId: 'p2', lastProjectId: 'p' }),
+      overviewListPlan({
+        listKey: 'k2',
+        lastListKey: 'k',
+        subtab: 'bugs',
+        lastSubtab: 'bugs',
+        projectId: 'p2',
+        lastProjectId: 'p',
+      }),
     ).toEqual({ isFetch: true, mustClear: true })
   })
 })
@@ -297,7 +452,12 @@ describe('落点纯函数', () => {
 describe('mapOverviewError', () => {
   it('RpcClientError → code 三态映射；其余 → 通用错误条', () => {
     expect(
-      mapOverviewError(new RpcClientError({ code: 'ERR_WORKSPACE_DB_UNAVAILABLE' as const, message: '库不可用' })).uiState,
+      mapOverviewError(
+        new RpcClientError({
+          code: 'ERR_WORKSPACE_DB_UNAVAILABLE' as const,
+          message: '库不可用',
+        }),
+      ).uiState,
     ).toBe('banner')
     expect(mapOverviewError(new Error('传输失败')).uiState).toBe('error-bar')
     expect(mapOverviewError('裸串').message).toBe('裸串')

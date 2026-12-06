@@ -35,21 +35,30 @@ export function parseWorktreeListPorcelain(output: string): WorktreeEntry[] {
   return parseWorktreePorcelain(output).map((entry) => ({
     path: entry.path,
     head: entry.head,
-    branch: entry.branch !== undefined ? entry.branch.replace(/^refs\/heads\//, '') : null,
+    branch:
+      entry.branch !== undefined
+        ? entry.branch.replace(/^refs\/heads\//, '')
+        : null,
     detached: entry.detached,
     bare: entry.bare,
   }))
 }
 
 /** worktree 全量清单（含手工建；path/branch/detached/bare） */
-export async function listWorktrees(cwd: string, runner?: GitRunner): Promise<WorktreeEntry[]> {
+export async function listWorktrees(
+  cwd: string,
+  runner?: GitRunner,
+): Promise<WorktreeEntry[]> {
   const output = await runGit(['worktree', 'list', '--porcelain'], cwd, runner)
   return parseWorktreeListPorcelain(output)
 }
 
 /** create 前置校验失败（路径已存在 / 分支名非法） */
 export class CreateWorktreeError extends Error {
-  constructor(readonly reason: 'path-exists' | 'invalid-branch', message: string) {
+  constructor(
+    readonly reason: 'path-exists' | 'invalid-branch',
+    message: string,
+  ) {
     super(message)
     this.name = 'CreateWorktreeError'
   }
@@ -70,23 +79,40 @@ export interface CreateWorktreeOptions {
  * 无 remote 的纯本地仓 fetch 失败为无害跳过），再 `git worktree add -b <新分支> <路径> <基准分支>` 一体创建。
  * 路径已存在 / 分支名非法 → CreateWorktreeError 明确报错。返回创建后的新清单条目。
  */
-export async function createWorktree(cwd: string, options: CreateWorktreeOptions, runner?: GitRunner): Promise<WorktreeEntry> {
+export async function createWorktree(
+  cwd: string,
+  options: CreateWorktreeOptions,
+  runner?: GitRunner,
+): Promise<WorktreeEntry> {
   const { branch, path, base } = options
   // Root cause (bug f9a23367)：仅非空目录视为冲突拒绝；已存在的空目录放行——host 侧
   // 预铸授权缝（空目录先获可继承 ACE 再交检出，文件出生即继承，免检出后全子树回溯传播）。
   if (existsSync(path) && readdirSync(path).length > 0) {
-    throw new CreateWorktreeError('path-exists', `worktree path already exists: ${path}`)
+    throw new CreateWorktreeError(
+      'path-exists',
+      `worktree path already exists: ${path}`,
+    )
   }
   // 分支名合法性预检（git 官方判据，含 Windows 保留名/魔法名）
-  const check = await runGitLoose(['check-ref-format', '--branch', branch], cwd, runner)
+  const check = await runGitLoose(
+    ['check-ref-format', '--branch', branch],
+    cwd,
+    runner,
+  )
   if (check.code !== 0) {
-    throw new CreateWorktreeError('invalid-branch', `invalid branch name: ${branch}`)
+    throw new CreateWorktreeError(
+      'invalid-branch',
+      `invalid branch name: ${branch}`,
+    )
   }
   // 前置 fetch：刷新远端引用；无 remote 等失败为 best-effort（本地创建不受阻）
   await runGitLoose(['fetch', '--prune'], cwd, runner)
   await runGit(['worktree', 'add', '-b', branch, path, base], cwd, runner)
-  const created = (await listWorktrees(cwd, runner)).find((entry) => entry.path === toGitPath(path))
-  if (!created) throw new Error(`worktree add succeeded but entry missing: ${path}`)
+  const created = (await listWorktrees(cwd, runner)).find(
+    (entry) => entry.path === toGitPath(path),
+  )
+  if (!created)
+    throw new Error(`worktree add succeeded but entry missing: ${path}`)
   return created
 }
 
@@ -129,28 +155,60 @@ export async function deleteWorktree(
  * 无 upstream（`@{upstream}` 解析失败）返回 null（懒加载语义由调用方持）。
  * left = upstream 侧独有提交 = behind；right = 本地独有 = ahead。
  */
-export async function aheadBehind(cwd: string, branch: string, runner?: GitRunner): Promise<AheadBehind | null> {
-  const upstreamProbe = await runGitLoose(['rev-parse', '--abbrev-ref', `${branch}@{upstream}`], cwd, runner)
+export async function aheadBehind(
+  cwd: string,
+  branch: string,
+  runner?: GitRunner,
+): Promise<AheadBehind | null> {
+  const upstreamProbe = await runGitLoose(
+    ['rev-parse', '--abbrev-ref', `${branch}@{upstream}`],
+    cwd,
+    runner,
+  )
   if (upstreamProbe.code !== 0) return null
   const upstream = upstreamProbe.stdout.trim()
-  const output = (await runGit(['rev-list', '--left-right', '--count', `${upstream}...${branch}`], cwd, runner)).trim()
+  const output = (
+    await runGit(
+      ['rev-list', '--left-right', '--count', `${upstream}...${branch}`],
+      cwd,
+      runner,
+    )
+  ).trim()
   const parts = output.split(/\s+/).map((part) => Number.parseInt(part, 10))
   const left = parts[0] ?? 0
   const right = parts[1] ?? 0
-  return { ahead: Number.isFinite(right) ? right : 0, behind: Number.isFinite(left) ? left : 0 }
+  return {
+    ahead: Number.isFinite(right) ? right : 0,
+    behind: Number.isFinite(left) ? left : 0,
+  }
 }
 
 /** 未提交变更计数：`git status --porcelain` 行数 */
-export async function worktreeStatus(cwd: string, runner?: GitRunner): Promise<WorktreeStatus> {
+export async function worktreeStatus(
+  cwd: string,
+  runner?: GitRunner,
+): Promise<WorktreeStatus> {
   const output = await runGit(['status', '--porcelain'], cwd, runner)
-  const dirtyCount = output.split('\n').filter((line) => line.trim() !== '').length
+  const dirtyCount = output
+    .split('\n')
+    .filter((line) => line.trim() !== '').length
   return { dirtyCount }
 }
 
 /** 本地分支清单：`git for-each-ref refs/heads --format='%(refname:short)'` */
-export async function listBranches(cwd: string, runner?: GitRunner): Promise<string[]> {
-  const output = await runGit(['for-each-ref', 'refs/heads', '--format=%(refname:short)'], cwd, runner)
-  return output.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+export async function listBranches(
+  cwd: string,
+  runner?: GitRunner,
+): Promise<string[]> {
+  const output = await runGit(
+    ['for-each-ref', 'refs/heads', '--format=%(refname:short)'],
+    cwd,
+    runner,
+  )
+  return output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
 }
 
 /**
@@ -160,7 +218,10 @@ export async function listBranches(cwd: string, runner?: GitRunner): Promise<str
  * 存在性校验，本地无该分支时 `git worktree add ... <分支>` 直接 fatal）；检出分支
  * 即其所属线（非 main worktree 下语义正确），detached（HEAD）/解析失败再落本地首分支。
  */
-export async function defaultBranch(cwd: string, runner?: GitRunner): Promise<string> {
+export async function defaultBranch(
+  cwd: string,
+  runner?: GitRunner,
+): Promise<string> {
   const locals = new Set(await listBranches(cwd, runner))
   const remote = await runGitLoose(['branch', '-r'], cwd, runner)
   if (remote.code === 0) {
@@ -170,12 +231,20 @@ export async function defaultBranch(cwd: string, runner?: GitRunner): Promise<st
       if (name && locals.has(name)) return name
     }
   }
-  const configured = await runGitLoose(['config', '--get', 'init.defaultBranch'], cwd, runner)
+  const configured = await runGitLoose(
+    ['config', '--get', 'init.defaultBranch'],
+    cwd,
+    runner,
+  )
   if (configured.code === 0) {
     const value = configured.stdout.trim()
     if (value !== '' && locals.has(value)) return value
   }
-  const head = await runGitLoose(['rev-parse', '--abbrev-ref', 'HEAD'], cwd, runner)
+  const head = await runGitLoose(
+    ['rev-parse', '--abbrev-ref', 'HEAD'],
+    cwd,
+    runner,
+  )
   if (head.code === 0) {
     const value = head.stdout.trim()
     if (value !== '' && value !== 'HEAD' && locals.has(value)) return value
@@ -184,12 +253,17 @@ export async function defaultBranch(cwd: string, runner?: GitRunner): Promise<st
 }
 
 /** 低层执行：非零退出返回结果对象不抛（预检/best-effort 面） */
-async function runGitLoose(args: readonly string[], cwd: string, runner?: GitRunner) {
+async function runGitLoose(
+  args: readonly string[],
+  cwd: string,
+  runner?: GitRunner,
+) {
   try {
     const stdout = await runGit(args, cwd, runner)
     return { code: 0, stdout, stderr: '' }
   } catch (error) {
-    if (error instanceof GitCommandError) return { code: error.code, stdout: '', stderr: error.stderr }
+    if (error instanceof GitCommandError)
+      return { code: error.code, stdout: '', stderr: error.stderr }
     throw error
   }
 }

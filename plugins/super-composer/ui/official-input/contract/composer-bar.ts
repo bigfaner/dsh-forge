@@ -18,16 +18,24 @@ import type { ObservableSnapshot } from '../store.js'
 
 /** 会话事实切片（官方 useSession store 消费面——rc.5 InputBar 的 promptError/running/openState/pendingSubmissions/subagent/removed） */
 export interface SessionFacts {
-  readonly promptError: { readonly error: { readonly code: string; readonly message: string; readonly details: { readonly reason: string } } } | null
+  readonly promptError: {
+    readonly error: {
+      readonly code: string
+      readonly message: string
+      readonly details: { readonly reason: string }
+    }
+  } | null
   readonly running: boolean | null
   /** 会话面板开合态（rc.5 retry 主钮前置条件——替身不可达 = null） */
   readonly openState: 'open' | 'closed' | null
   /** 尚未落 turn 的提交（rc.5 retry 主钮前置条件——替身零值） */
   readonly pendingSubmissions: readonly unknown[]
-  readonly subagent: { readonly address: { readonly mode: string }; readonly parentAvailable?: boolean } | null
+  readonly subagent: {
+    readonly address: { readonly mode: string }
+    readonly parentAvailable?: boolean
+  } | null
   readonly removed: boolean | null
 }
-
 
 /** 附件消费切片（官方 ComposerAttachment 结构同型——InputBar intake 预检与上传门消费） */
 export interface ComposerAttachment {
@@ -38,7 +46,10 @@ export interface ComposerAttachment {
 
 /** 投影读取面（官方 UseProjection 结构同型——替身装配层给空投影源；select 管线放宽以承载官方泛型投影键消费） */
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-export type UseProjection = <K extends string>(key: K, select?: (value: any) => any) => any
+export type UseProjection = <K extends string>(
+  key: K,
+  select?: (value: any) => any,
+) => any
 
 /** 快照 hook 面（官方 useStore 适配形——getSnapshot + subscribe 的 React 绑定） */
 export type SnapshotHook<T> = <S>(selector: (snapshot: T) => S) => S
@@ -49,7 +60,10 @@ export interface ComposerFileIntakeTarget {
   /** 渲染该 composer 的会话内容 occurrence（'main' | 'embedded'） */
   readonly occurrence: 'main' | 'embedded'
   readonly accepts: () => boolean
-  readonly add: (files: readonly File[], directories?: ReadonlySet<File>) => void
+  readonly add: (
+    files: readonly File[],
+    directories?: ReadonlySet<File>,
+  ) => void
 }
 
 /** 权限快照读取面（官方 useAccess 结构同型——替身无权限域，恒 undefined = 不拒绝） */
@@ -61,21 +75,38 @@ export interface ComposerBarProps {
   useInput: SnapshotHook<InputState | undefined>
   inputActions: InputActions | undefined
   keyboard: ComposerKeyboard | undefined
-  addFiles: ((files: readonly File[], directories?: ReadonlySet<File>) => string | null) | undefined
+  addFiles:
+    | ((
+        files: readonly File[],
+        directories?: ReadonlySet<File>,
+      ) => string | null)
+    | undefined
   removeAttachment: ((id: string) => void) | undefined
-  resolveDraftAttachments: ((ids: readonly string[]) => readonly ComposerAttachment[]) | undefined
+  resolveDraftAttachments:
+    | ((ids: readonly string[]) => readonly ComposerAttachment[])
+    | undefined
   retryFileUpload: ((id: string) => void) | undefined
   /** 文档级 paste 路由注册（rc.5 新增——替身无附件域，给空路由桩） */
   registerFileIntake: (target: ComposerFileIntakeTarget) => () => void
-  toggleCommandMenu: ((selection: { readonly start: number; readonly end: number }) => void) | undefined
+  toggleCommandMenu:
+    | ((selection: { readonly start: number; readonly end: number }) => void)
+    | undefined
   stop: (() => void) | undefined
   /** 对展示的失败 turn 重发空输入（rc.5 新增——替身无 retry 域 = undefined） */
   retry: ((failureSeq: number) => void) | undefined
   hooks: {
     stopShortcut: ObservableSnapshot<readonly string[]>
     busyEnter: ObservableSnapshot<BusyEnterBehavior>
-    fileUploads: ObservableSnapshot<Readonly<Record<string, { readonly status?: string; readonly reason?: string }>>>
-    notices: ObservableSnapshot<{ readonly level: 'info' | 'error'; readonly text: string; readonly seq: number } | null>
+    fileUploads: ObservableSnapshot<
+      Readonly<
+        Record<string, { readonly status?: string; readonly reason?: string }>
+      >
+    >
+    notices: ObservableSnapshot<{
+      readonly level: 'info' | 'error'
+      readonly text: string
+      readonly seq: number
+    } | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
   }
@@ -84,8 +115,16 @@ export interface ComposerBarProps {
   useAccess: UseAccess
   useProjection: UseProjection
   useBusyEnter: SnapshotHook<BusyEnterBehavior>
-  useFileUploads: SnapshotHook<Readonly<Record<string, { readonly status?: string; readonly reason?: string }>>>
-  useNotices: SnapshotHook<{ readonly level: 'info' | 'error'; readonly text: string; readonly seq: number } | null>
+  useFileUploads: SnapshotHook<
+    Readonly<
+      Record<string, { readonly status?: string; readonly reason?: string }>
+    >
+  >
+  useNotices: SnapshotHook<{
+    readonly level: 'info' | 'error'
+    readonly text: string
+    readonly seq: number
+  } | null>
   useLexicon: SnapshotHook<ReadonlyMap<'/' | '@', readonly string[]>>
   useMenuLauncher: SnapshotHook<string | null>
   useStopShortcut: SnapshotHook<readonly string[]>

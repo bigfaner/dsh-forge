@@ -12,7 +12,9 @@ describe('CT-KN-CH 通道键结构 pin（knowledge 切片 = contracts 本尊导�
   const client = createForgeRpcClient(noopTransport)
 
   it('键集合逐字相等：client.knowledge 方法键 = KNOWLEDGE_CHANNELS 键（七键）', () => {
-    expect(Object.keys(client.knowledge).sort()).toEqual(Object.keys(KNOWLEDGE_CHANNELS).sort())
+    expect(Object.keys(client.knowledge).sort()).toEqual(
+      Object.keys(KNOWLEDGE_CHANNELS).sort(),
+    )
   })
 
   it('键字面无漂移：七键逐字 = contracts 本尊字面', () => {

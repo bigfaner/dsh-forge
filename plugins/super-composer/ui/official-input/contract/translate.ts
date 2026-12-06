@@ -5,4 +5,7 @@
  * 动态键查找用该 key 签名承载）。官方版本锚 0.2.0-rc.2
  *（repo f059f01ce367748392d8f665c0705fb4302a626b，2026-10-22）。
  */
-export type Translate<K extends string = string> = (key: K, params?: Record<string, unknown>) => string
+export type Translate<K extends string = string> = (
+  key: K,
+  params?: Record<string, unknown>,
+) => string

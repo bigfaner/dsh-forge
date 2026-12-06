@@ -7,22 +7,22 @@
 // （happy-dom、createRoot + act 点击夹具、renderToStaticMarkup 静态断言）。
 // @vitest-environment happy-dom
 // act 环境旗标（react act 警告消音——渲染基座同径声明）。
-(globalThis as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] = true;
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
-import { specClient } from "../../ui/index.js";
+;(globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { specClient } from '../../ui/index.js'
 import {
   SPEC_CHIP_FAILURE_FEEDBACK_MS,
   SpecChip,
   specChipExitFailureText,
   specChipTooltipText,
   type ForgeSpecView,
-} from "../../ui/spec-chip.js";
+} from '../../ui/spec-chip.js'
 
 // ---------------------------------------------------------------------------
 // 替身装配面：slots stub（记录 inject 键与 register 调用）+ reflect stub
@@ -30,282 +30,370 @@ import {
 // ---------------------------------------------------------------------------
 
 interface SlotRegistration {
-  readonly options: Record<string, unknown>;
-  readonly component: unknown;
+  readonly options: Record<string, unknown>
+  readonly component: unknown
 }
 
 function ctxStub(opts: {
-  execute?: (sessionId: string, line: string, attachments: readonly never[]) => Promise<unknown>;
+  execute?: (
+    sessionId: string,
+    line: string,
+    attachments: readonly never[],
+  ) => Promise<unknown>
 }): {
-  ctx: Record<string, unknown>;
-  slotsInjectKeys: string[];
-  registrations: SlotRegistration[];
-  executeCalls: Array<{ sessionId: string; line: string; attachments: readonly unknown[] }>;
-  reflectKeys: string[];
+  ctx: Record<string, unknown>
+  slotsInjectKeys: string[]
+  registrations: SlotRegistration[]
+  executeCalls: Array<{
+    sessionId: string
+    line: string
+    attachments: readonly unknown[]
+  }>
+  reflectKeys: string[]
 } {
-  const slotsInjectKeys: string[] = [];
-  const registrations: SlotRegistration[] = [];
-  const executeCalls: Array<{ sessionId: string; line: string; attachments: readonly unknown[] }> = [];
-  const reflectKeys: string[] = [];
+  const slotsInjectKeys: string[] = []
+  const registrations: SlotRegistration[] = []
+  const executeCalls: Array<{
+    sessionId: string
+    line: string
+    attachments: readonly unknown[]
+  }> = []
+  const reflectKeys: string[] = []
   const slots = {
     inject: (key: string, register: () => unknown) => {
-      slotsInjectKeys.push(key);
-      return register();
+      slotsInjectKeys.push(key)
+      return register()
     },
     register: (options: Record<string, unknown>, component: unknown) => {
-      registrations.push({ options, component });
-      return () => undefined;
+      registrations.push({ options, component })
+      return () => undefined
     },
-  };
+  }
   const remoteCommands = {
-    execute: (sessionId: string, line: string, attachments: readonly never[]) => {
-      executeCalls.push({ sessionId, line, attachments });
-      return (opts.execute ?? (() => Promise.resolve({ ok: true, value: {} })))(sessionId, line, attachments);
+    execute: (
+      sessionId: string,
+      line: string,
+      attachments: readonly never[],
+    ) => {
+      executeCalls.push({ sessionId, line, attachments })
+      return (opts.execute ?? (() => Promise.resolve({ ok: true, value: {} })))(
+        sessionId,
+        line,
+        attachments,
+      )
     },
-  };
-  const remote = { $mount: () => Promise.resolve() };
+  }
+  const remote = { $mount: () => Promise.resolve() }
   const ctx: Record<string, unknown> = {
     slots,
     remote,
-    "remote.commands": remoteCommands,
+    'remote.commands': remoteCommands,
     reflect: {
       get: (key: string) => {
-        reflectKeys.push(key);
-        if (key === "remote") return remote;
-        if (key === "remote.commands") return remoteCommands;
-        return undefined;
+        reflectKeys.push(key)
+        if (key === 'remote') return remote
+        if (key === 'remote.commands') return remoteCommands
+        return undefined
       },
     },
-  };
-  return { ctx, slotsInjectKeys, registrations, executeCalls, reflectKeys };
+  }
+  return { ctx, slotsInjectKeys, registrations, executeCalls, reflectKeys }
 }
 
 // ---------------------------------------------------------------------------
 // 装配面：注入名单 + 插槽注册（red-when-unwired）
 // ---------------------------------------------------------------------------
 
-describe("specClient 装配（conversation.input.left 注册）", () => {
+describe('specClient 装配（conversation.input.left 注册）', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
-  });
+    vi.restoreAllMocks()
+  })
 
-  it("注入名单 = slots + remote + remote.commands（官方 plan 客户端双注入形态）", () => {
-    expect(specClient.inject).toEqual(["slots", "remote", "remote.commands"]);
-  });
+  it('注入名单 = slots + remote + remote.commands（官方 plan 客户端双注入形态）', () => {
+    expect(specClient.inject).toEqual(['slots', 'remote', 'remote.commands'])
+  })
 
-  it("apply：向 conversation.input.left 注册带 id 的条目，组件 = 导出的 SpecChip 本体（bug 2fcb19b7 red-when-unwired）", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ctx, slotsInjectKeys, registrations } = ctxStub({});
-    specClient.apply(ctx);
-    expect(slotsInjectKeys).toEqual(["conversation.input.left"]);
-    expect(registrations.length).toBe(1);
-    expect(registrations[0]!.options["name"]).toBe("conversation.input.left");
+  it('apply：向 conversation.input.left 注册带 id 的条目，组件 = 导出的 SpecChip 本体（bug 2fcb19b7 red-when-unwired）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { ctx, slotsInjectKeys, registrations } = ctxStub({})
+    specClient.apply(ctx)
+    expect(slotsInjectKeys).toEqual(['conversation.input.left'])
+    expect(registrations.length).toBe(1)
+    expect(registrations[0]!.options['name']).toBe('conversation.input.left')
     // list 槽注册项必须带 id（SlotCore.register list 分支：缺 id 即抛）。
-    expect(typeof registrations[0]!.options["id"]).toBe("string");
-    expect((registrations[0]!.options["id"] as string).length).toBeGreaterThan(0);
+    expect(typeof registrations[0]!.options['id']).toBe('string')
+    expect((registrations[0]!.options['id'] as string).length).toBeGreaterThan(
+      0,
+    )
     // 注册进插槽的就是导出的 SpecChip 本体（同一引用）。
-    expect(registrations[0]!.component).toBe(SpecChip);
-    expect(warn).not.toHaveBeenCalled();
-  });
+    expect(registrations[0]!.component).toBe(SpecChip)
+    expect(warn).not.toHaveBeenCalled()
+  })
 
   it("注册项 inject 闭包：onExit → remote.commands.execute(sessionId, '/forge-spec exit', [])", async () => {
-    const { ctx, registrations, executeCalls } = ctxStub({});
-    specClient.apply(ctx);
-    const inject = registrations[0]!.options["inject"] as (sessionId: string) => { onExit: () => Promise<unknown> };
-    expect(typeof inject).toBe("function");
-    await inject("session-1").onExit();
-    expect(executeCalls).toEqual([{ sessionId: "session-1", line: "/forge-spec exit", attachments: [] }]);
-  });
+    const { ctx, registrations, executeCalls } = ctxStub({})
+    specClient.apply(ctx)
+    const inject = registrations[0]!.options['inject'] as (
+      sessionId: string,
+    ) => { onExit: () => Promise<unknown> }
+    expect(typeof inject).toBe('function')
+    await inject('session-1').onExit()
+    expect(executeCalls).toEqual([
+      { sessionId: 'session-1', line: '/forge-spec exit', attachments: [] },
+    ])
+  })
 
-  it("slots 面缺席宿主 → 装配不中断（fail-soft 降级留痕）", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ctx } = ctxStub({});
-    delete ctx["slots"];
-    expect(() => specClient.apply(ctx)).not.toThrow();
-    expect(warn).toHaveBeenCalled();
-  });
-});
+  it('slots 面缺席宿主 → 装配不中断（fail-soft 降级留痕）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { ctx } = ctxStub({})
+    delete ctx['slots']
+    expect(() => specClient.apply(ctx)).not.toThrow()
+    expect(warn).toHaveBeenCalled()
+  })
+})
 
 // ---------------------------------------------------------------------------
 // 组件面：渲染结构（标签 + 删除图标）与状态语义
 // ---------------------------------------------------------------------------
 
-const viewOf = (active: boolean, slug: string | null = "spec-a", stage: string | null = "草稿"): ForgeSpecView => ({ active, slug, stage });
+const viewOf = (
+  active: boolean,
+  slug: string | null = 'spec-a',
+  stage: string | null = '草稿',
+): ForgeSpecView => ({ active, slug, stage })
 
 function renderToStatic(node: ReactNode): string {
-  return renderToStaticMarkup(node);
+  return renderToStaticMarkup(node)
 }
 
-async function renderChip(props: Partial<Parameters<typeof SpecChip>[0]> = {}): Promise<HTMLElement> {
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
+async function renderChip(
+  props: Partial<Parameters<typeof SpecChip>[0]> = {},
+): Promise<HTMLElement> {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
   await act(async () => {
-    root.render(<SpecChip useProjection={() => viewOf(true)} {...props} />);
-  });
+    root.render(<SpecChip useProjection={() => viewOf(true)} {...props} />)
+  })
   await act(async () => {
-    await Promise.resolve();
-  });
-  return host;
+    await Promise.resolve()
+  })
+  return host
 }
 
-describe("SpecChip 渲染结构", () => {
-  it("active：渲染为标签 Spec + 删除图标按钮（aria-label「退出 Spec 状态」）两部分", async () => {
-    const host = await renderChip();
-    expect(host.querySelector(".dswf-spchip")).not.toBeNull();
-    const label = host.querySelector(".dswf-spchip-label");
-    expect(label?.textContent).toBe("Spec");
-    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]");
-    expect(exit).not.toBeNull();
-    expect(exit!.getAttribute("aria-label")).toBe("退出 Spec 状态");
+describe('SpecChip 渲染结构', () => {
+  it('active：渲染为标签 Spec + 删除图标按钮（aria-label「退出 Spec 状态」）两部分', async () => {
+    const host = await renderChip()
+    expect(host.querySelector('.dswf-spchip')).not.toBeNull()
+    const label = host.querySelector('.dswf-spchip-label')
+    expect(label?.textContent).toBe('Spec')
+    const exit = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-spchip-exit]',
+    )
+    expect(exit).not.toBeNull()
+    expect(exit!.getAttribute('aria-label')).toBe('退出 Spec 状态')
     // 删除图标 = 官方基础件 IconCloseOutlineRegular（官方图标件渲染为 svg glyph）。
-    expect(exit!.querySelector("svg")).not.toBeNull();
+    expect(exit!.querySelector('svg')).not.toBeNull()
     // 图标画在胶囊内部、标签右侧（同一胶囊面内，DOM 序标签在前）。
-    const pill = host.querySelector(".dswf-spchip")!;
-    expect(pill.contains(exit)).toBe(true);
-    expect(label!.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pill.firstElementChild).toBe(label);
-    expect(pill.lastElementChild).toBe(exit);
-  });
+    const pill = host.querySelector('.dswf-spchip')!
+    expect(pill.contains(exit)).toBe(true)
+    expect(
+      label!.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(pill.firstElementChild).toBe(label)
+    expect(pill.lastElementChild).toBe(exit)
+  })
 
-  it("状态钮只随协作状态 active 渲染：待验收交接标记在场而 active=false → 不渲染", () => {
+  it('状态钮只随协作状态 active 渲染：待验收交接标记在场而 active=false → 不渲染', () => {
     // 交接标记不在视图内、组件不读——渲染规则仅看 active。
-    expect(renderToStatic(<SpecChip useProjection={() => viewOf(false)} />)).toBe("");
-    expect(renderToStatic(<SpecChip useProjection={() => ({ ...viewOf(false), pendingAcceptance: true })} />)).toBe("");
-    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
-    expect(src).not.toMatch(/pending|acceptance|handoff/i);
-  });
+    expect(
+      renderToStatic(<SpecChip useProjection={() => viewOf(false)} />),
+    ).toBe('')
+    expect(
+      renderToStatic(
+        <SpecChip
+          useProjection={() => ({ ...viewOf(false), pendingAcceptance: true })}
+        />,
+      ),
+    ).toBe('')
+    const src = readFileSync(
+      join(import.meta.dirname, '../../ui/spec-chip.tsx'),
+      'utf8',
+    )
+    expect(src).not.toMatch(/pending|acceptance|handoff/i)
+  })
 
-  it("非 active（active=false / 投影缺席 undefined）→ 不渲染", async () => {
-    expect(renderToStatic(<SpecChip useProjection={() => viewOf(false)} />)).toBe("");
-    expect(renderToStatic(<SpecChip useProjection={() => undefined} />)).toBe("");
-    expect(renderToStatic(<SpecChip />)).toBe("");
-  });
+  it('非 active（active=false / 投影缺席 undefined）→ 不渲染', async () => {
+    expect(
+      renderToStatic(<SpecChip useProjection={() => viewOf(false)} />),
+    ).toBe('')
+    expect(renderToStatic(<SpecChip useProjection={() => undefined} />)).toBe(
+      '',
+    )
+    expect(renderToStatic(<SpecChip />)).toBe('')
+  })
 
-  it("点击标签 Spec 不触发任何指令执行（纯展示——onExit 零调用）", async () => {
-    const onExit = vi.fn();
-    const host = await renderChip({ onExit });
+  it('点击标签 Spec 不触发任何指令执行（纯展示——onExit 零调用）', async () => {
+    const onExit = vi.fn()
+    const host = await renderChip({ onExit })
     await act(async () => {
-      (host.querySelector(".dswf-spchip-label") as HTMLElement).click();
-    });
-    expect(onExit).not.toHaveBeenCalled();
-  });
+      ;(host.querySelector('.dswf-spchip-label') as HTMLElement).click()
+    })
+    expect(onExit).not.toHaveBeenCalled()
+  })
 
-  it("点击删除图标 → onExit（注册面接 remote.commands.execute /forge-spec exit）", async () => {
-    const onExit = vi.fn();
-    const host = await renderChip({ onExit });
-    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]")!;
+  it('点击删除图标 → onExit（注册面接 remote.commands.execute /forge-spec exit）', async () => {
+    const onExit = vi.fn()
+    const host = await renderChip({ onExit })
+    const exit = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-spchip-exit]',
+    )!
     await act(async () => {
-      exit.click();
-    });
-    expect(onExit).toHaveBeenCalledTimes(1);
-  });
+      exit.click()
+    })
+    expect(onExit).toHaveBeenCalledTimes(1)
+  })
 
-  it("删除图标照官方移除钮先例：指针按下与按键事件阻止冒泡（不外溢 composer 行）", async () => {
-    const host = await renderChip();
-    const exit = host.querySelector("[data-dswf-spchip-exit]")!;
-    let bubbled = 0;
+  it('删除图标照官方移除钮先例：指针按下与按键事件阻止冒泡（不外溢 composer 行）', async () => {
+    const host = await renderChip()
+    const exit = host.querySelector('[data-dswf-spchip-exit]')!
+    let bubbled = 0
     // React 根委托在容器（host）上——冒泡断言面取容器外的 composer 行替身（document.body）。
-    document.body.addEventListener("pointerdown", () => {
-      bubbled += 1;
-    });
-    document.body.addEventListener("keydown", () => {
-      bubbled += 1;
-    });
+    document.body.addEventListener('pointerdown', () => {
+      bubbled += 1
+    })
+    document.body.addEventListener('keydown', () => {
+      bubbled += 1
+    })
     await act(async () => {
-      exit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", button: 0 }));
-    });
+      exit.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerType: 'mouse',
+          button: 0,
+        }),
+      )
+    })
     await act(async () => {
-      exit.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-    });
-    expect(bubbled).toBe(0);
-  });
+      exit.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }),
+      )
+    })
+    expect(bubbled).toBe(0)
+  })
 
-  it("删除图标复用官方基础件：源码 import 官方 IconCloseOutlineRegular（零自绘/内联 SVG）", () => {
-    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
-    expect(src).toContain("IconCloseOutlineRegular");
-    expect(src).toMatch(/from "@deepseek-ai\/dsh-client-ui-primitives"/);
-    expect(src).not.toMatch(/<svg/);
-  });
-});
+  it('删除图标复用官方基础件：源码 import 官方 IconCloseOutlineRegular（零自绘/内联 SVG）', () => {
+    const src = readFileSync(
+      join(import.meta.dirname, '../../ui/spec-chip.tsx'),
+      'utf8',
+    )
+    expect(src).toContain('IconCloseOutlineRegular')
+    expect(src).toMatch(/from "@deepseek-ai\/dsh-client-ui-primitives"/)
+    expect(src).not.toMatch(/<svg/)
+  })
+})
 
 // ---------------------------------------------------------------------------
 // 悬停提示与失败反馈（forge-spec-command-ui 4）
 // ---------------------------------------------------------------------------
 
-describe("SpecChip 悬停提示（官方 Tooltip label——纯函数）", () => {
-  it("specChipTooltipText：有锚携 slug 与阶段中文名，无锚「正在探索中」", () => {
-    expect(specChipTooltipText({ slug: "spec-a", stage: "草稿" })).toBe("Spec · spec-a · 草稿");
-    expect(specChipTooltipText({ slug: null, stage: null })).toBe("Spec · 正在探索中");
+describe('SpecChip 悬停提示（官方 Tooltip label——纯函数）', () => {
+  it('specChipTooltipText：有锚携 slug 与阶段中文名，无锚「正在探索中」', () => {
+    expect(specChipTooltipText({ slug: 'spec-a', stage: '草稿' })).toBe(
+      'Spec · spec-a · 草稿',
+    )
+    expect(specChipTooltipText({ slug: null, stage: null })).toBe(
+      'Spec · 正在探索中',
+    )
     // 有锚但 spec 表查不到阶段 → 阶段位省略（不留空分隔符）。
-    expect(specChipTooltipText({ slug: "spec-a", stage: null })).toBe("Spec · spec-a");
-  });
+    expect(specChipTooltipText({ slug: 'spec-a', stage: null })).toBe(
+      'Spec · spec-a',
+    )
+  })
 
-  it("悬停提示 = 官方 Tooltip 包裹整钮（label 走纯函数，零原生 title）", async () => {
-    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
-    expect(src).toContain("<Tooltip");
-    expect(src).toContain("specChipTooltipText(view)");
-    expect(src).toContain("portal");
-    const host = await renderChip();
-    expect(host.querySelector(".dswf-spchip")).not.toBeNull();
-    expect(host.textContent).not.toContain("Spec ·"); // label 悬停携带，不作为正文渲染
-  });
+  it('悬停提示 = 官方 Tooltip 包裹整钮（label 走纯函数，零原生 title）', async () => {
+    const src = readFileSync(
+      join(import.meta.dirname, '../../ui/spec-chip.tsx'),
+      'utf8',
+    )
+    expect(src).toContain('<Tooltip')
+    expect(src).toContain('specChipTooltipText(view)')
+    expect(src).toContain('portal')
+    const host = await renderChip()
+    expect(host.querySelector('.dswf-spchip')).not.toBeNull()
+    expect(host.textContent).not.toContain('Spec ·') // label 悬停携带，不作为正文渲染
+  })
 
-  it("失败反馈文案（纯函数）＝ 退出失败说明", () => {
-    expect(specChipExitFailureText()).toBe("退出失败——请重试");
-  });
-});
+  it('失败反馈文案（纯函数）＝ 退出失败说明', () => {
+    expect(specChipExitFailureText()).toBe('退出失败——请重试')
+  })
+})
 
-describe("SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切换失败说明）", () => {
+describe('SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切换失败说明）', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-  });
+    vi.useFakeTimers()
+  })
   afterEach(() => {
-    vi.useRealTimers();
-    document.body.innerHTML = "";
-  });
+    vi.useRealTimers()
+    document.body.innerHTML = ''
+  })
 
-  const hostWithExit = async (onExit: () => Promise<unknown>): Promise<HTMLElement> => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = createRoot(host);
+  const hostWithExit = async (
+    onExit: () => Promise<unknown>,
+  ): Promise<HTMLElement> => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
     await act(async () => {
-      root.render(<SpecChip useProjection={() => viewOf(true)} onExit={onExit} />);
-    });
-    return host;
-  };
+      root.render(
+        <SpecChip useProjection={() => viewOf(true)} onExit={onExit} />,
+      )
+    })
+    return host
+  }
 
   const clickExit = async (host: HTMLElement): Promise<void> => {
-    const exit = host.querySelector<HTMLButtonElement>("[data-dswf-spchip-exit]")!;
+    const exit = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-spchip-exit]',
+    )!
     await act(async () => {
-      exit.click();
-      await Promise.resolve(); // flush 微任务（onExit settle → setFailed）
-    });
-  };
+      exit.click()
+      await Promise.resolve() // flush 微任务（onExit settle → setFailed）
+    })
+  }
 
-  it("远端执行 reject → 失败态在场（data-dswf-spchip-failed），节流窗后复位", async () => {
-    const host = await hostWithExit(() => Promise.reject(new Error("boom")));
-    await clickExit(host);
-    expect(host.querySelector("[data-dswf-spchip-failed]")).not.toBeNull();
+  it('远端执行 reject → 失败态在场（data-dswf-spchip-failed），节流窗后复位', async () => {
+    const host = await hostWithExit(() => Promise.reject(new Error('boom')))
+    await clickExit(host)
+    expect(host.querySelector('[data-dswf-spchip-failed]')).not.toBeNull()
     await act(async () => {
-      vi.advanceTimersByTime(SPEC_CHIP_FAILURE_FEEDBACK_MS);
-    });
-    expect(host.querySelector("[data-dswf-spchip-failed]")).toBeNull();
-  });
+      vi.advanceTimersByTime(SPEC_CHIP_FAILURE_FEEDBACK_MS)
+    })
+    expect(host.querySelector('[data-dswf-spchip-failed]')).toBeNull()
+  })
 
-  it("Result 信封 ok=false → 失败态在场；成功（ok=true）→ 零失败态", async () => {
-    const failHost = await hostWithExit(() => Promise.resolve({ ok: false, error: { message: "x" } }));
-    await clickExit(failHost);
-    expect(failHost.querySelector("[data-dswf-spchip-failed]")).not.toBeNull();
+  it('Result 信封 ok=false → 失败态在场；成功（ok=true）→ 零失败态', async () => {
+    const failHost = await hostWithExit(() =>
+      Promise.resolve({ ok: false, error: { message: 'x' } }),
+    )
+    await clickExit(failHost)
+    expect(failHost.querySelector('[data-dswf-spchip-failed]')).not.toBeNull()
 
-    const okHost = await hostWithExit(() => Promise.resolve({ ok: true, value: {} }));
-    await clickExit(okHost);
-    expect(okHost.querySelector("[data-dswf-spchip-failed]")).toBeNull();
-  });
+    const okHost = await hostWithExit(() =>
+      Promise.resolve({ ok: true, value: {} }),
+    )
+    await clickExit(okHost)
+    expect(okHost.querySelector('[data-dswf-spchip-failed]')).toBeNull()
+  })
 
-  it("失败反馈形态 = 官方件 label 切换（零自绘样式——源码不含新增 css 类/自绘气泡）", () => {
-    const src = readFileSync(join(import.meta.dirname, "../../ui/spec-chip.tsx"), "utf8");
-    expect(src).toContain('failed ? specChipExitFailureText() : specChipTooltipText(view)');
-    expect(src).not.toMatch(/className="dswf-spchip-(?!label|exit)/); // 失败态零新样式类
-  });
-});
+  it('失败反馈形态 = 官方件 label 切换（零自绘样式——源码不含新增 css 类/自绘气泡）', () => {
+    const src = readFileSync(
+      join(import.meta.dirname, '../../ui/spec-chip.tsx'),
+      'utf8',
+    )
+    expect(src).toContain(
+      'failed ? specChipExitFailureText() : specChipTooltipText(view)',
+    )
+    expect(src).not.toMatch(/className="dswf-spchip-(?!label|exit)/) // 失败态零新样式类
+  })
+})

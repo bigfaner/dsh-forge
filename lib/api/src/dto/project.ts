@@ -81,7 +81,9 @@ export interface RegisterResult {
  * 1..n（不做 midpoint 插值），host 单事务批量 UPDATE；缺项目 id / 空 map / 非法值 = typed 拒绝
  * （ERR_PROJECT_SORT_INVALID）。
  */
-export type ProjectPatch = Partial<Pick<Project, 'name' | 'archived' | 'worktreeDir'>> & {
+export type ProjectPatch = Partial<
+  Pick<Project, 'name' | 'archived' | 'worktreeDir'>
+> & {
   sortOrders?: Record<string, number>
 }
 

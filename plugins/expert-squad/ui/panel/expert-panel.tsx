@@ -9,7 +9,16 @@
 // [召唤] = 经官方缝打开/切换猎头模式预设官方会话（summon-session——零面板内对话面；
 // 失败降级 = 头部引导条，不炸面板）。建档联动依赖既有 fs/observed + 5s 轮询通道
 //（1.4/1.22）——零新增旁路。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import {
   entryIdOf,
   filterGroups,
@@ -23,26 +32,32 @@ import {
   type ExpertView,
   type OriginFilter,
   type StatusFilter,
-} from "./filter.js";
-import { ExpertIcon } from "./expert-icon.js";
-import { skillCandidatesOf, toolCandidatesOf } from "./detail-logic.js";
-import { ExpertListController, type ListFetcher, type ListState } from "./list-source.js";
+} from './filter.js'
+import { ExpertIcon } from './expert-icon.js'
+import { skillCandidatesOf, toolCandidatesOf } from './detail-logic.js'
+import {
+  ExpertListController,
+  type ListFetcher,
+  type ListState,
+} from './list-source.js'
 import {
   ExpertDetailController,
   type DetailMutations,
-} from "./detail-source.js";
-import { ExpertDetailDialog } from "./detail-dialog.js";
-import { FilterSelect } from "./filter-select.js";
+} from './detail-source.js'
+import { ExpertDetailDialog } from './detail-dialog.js'
+import { FilterSelect } from './filter-select.js'
 import {
   summonWorkspaceRowOf,
   type SummonOutcome,
   type SummonWorkspaceRow,
-} from "./summon-session.js";
-import type { ModelCatalogEntry, ModelCatalogLoader } from "./model-catalog.js";
-import { ensurePanelStyles } from "./styles.js";
+} from './summon-session.js'
+import type { ModelCatalogEntry, ModelCatalogLoader } from './model-catalog.js'
+import { ensurePanelStyles } from './styles.js'
 
 /** 官方 workspace 归属快照选择钩子（root 标准props——结构窄面，缺席 = 降级）。 */
-export type WorkspacesHook = (selector: (snapshot: unknown) => unknown) => unknown
+export type WorkspacesHook = (
+  selector: (snapshot: unknown) => unknown,
+) => unknown
 
 /**
  * workspace 归属行推导（formal-verifier 评审 2026-11-01 取值径改写）：主视图会话锚
@@ -51,7 +66,10 @@ export type WorkspacesHook = (selector: (snapshot: unknown) => unknown) => unkno
  * 引导 > 猜测）。与 apps/web panel-model projectAnchorOf 同径（跨包不可 import，
  * 语义漂移由双侧单测各自锚定）。
  */
-export function summonRowOf(sessions: unknown, workspaces: unknown): SummonWorkspaceRow | undefined {
+export function summonRowOf(
+  sessions: unknown,
+  workspaces: unknown,
+): SummonWorkspaceRow | undefined {
   return summonWorkspaceRowOf(sessions, workspaces)
 }
 
@@ -88,11 +106,13 @@ export function defaultListFetcher(workspace: string): ListFetcher {
       if (!response.ok) {
         // 诊断面（bug 44e70a5f）：400 响应体即路由侧真实错误文本，丢弃 = 面板只见
         // 「HTTP 400」不知成因——原样并入错误消息。
-        const detail = await response.text().catch(() => "")
-        throw new Error(`专家目录拉取失败（HTTP ${response.status}${detail ? `：${detail}` : ""}）`)
+        const detail = await response.text().catch(() => '')
+        throw new Error(
+          `专家目录拉取失败（HTTP ${response.status}${detail ? `：${detail}` : ''}）`,
+        )
       }
       const payload: unknown = await response.json()
-      if (!Array.isArray(payload)) throw new Error("专家目录载荷形状漂移")
+      if (!Array.isArray(payload)) throw new Error('专家目录载荷形状漂移')
       return payload as ExpertView[]
     },
   }
@@ -100,13 +120,13 @@ export function defaultListFetcher(workspace: string): ListFetcher {
 
 /** delegate 装配状态（run-state 读口 delegate 字段的结构切片——registered / degraded+原因）。 */
 export interface DelegateAssemblySnapshot {
-  readonly status: "registered" | "degraded"
+  readonly status: 'registered' | 'degraded'
   readonly reason?: string
 }
 
 /** /api/expert-squad/run-state 请求 URL（delegate 装配状态随应答透出）。 */
 export function runStateUrl(): string {
-  return "/api/expert-squad/run-state";
+  return '/api/expert-squad/run-state'
 }
 
 /** 候选目录快照（candidates 读口容缺切片——字段缺席 = 对应官方目录缺席；条目带
@@ -123,52 +143,67 @@ export interface CandidateCatalogSnapshot {
 
 /** /api/expert-squad/candidates 请求 URL（宿主 ToolRuntime/skill 目录候选读口）。 */
 export function candidatesUrl(): string {
-  return "/api/expert-squad/candidates"
+  return '/api/expert-squad/candidates'
 }
 
 /** 默认候选目录探针（GET candidates 读口；失败/载荷漂移 = 容缺 undefined——旧宿主兼容。
  *  bug c19eb719 双形状：条目对象 {name, source}（新宿主）与纯字符串数组（旧宿主，
  *  来源缺席）均解析；数组含非法项 = 该字段容缺）。 */
-export function defaultCatalogProbe(): Promise<CandidateCatalogSnapshot | undefined> {
+export function defaultCatalogProbe(): Promise<
+  CandidateCatalogSnapshot | undefined
+> {
   return (async () => {
     const response = await fetch(candidatesUrl())
     if (!response.ok) return undefined
-    const payload = (await response.json()) as { tools?: unknown; skills?: unknown }
-    const entryArr = (value: unknown): readonly CandidateEntrySnapshot[] | undefined => {
+    const payload = (await response.json()) as {
+      tools?: unknown
+      skills?: unknown
+    }
+    const entryArr = (
+      value: unknown,
+    ): readonly CandidateEntrySnapshot[] | undefined => {
       if (!Array.isArray(value)) return undefined
       const out: CandidateEntrySnapshot[] = []
       for (const item of value) {
-        if (typeof item === "string") {
+        if (typeof item === 'string') {
           out.push({ name: item })
           continue
         }
-        if (typeof item !== "object" || item === null) return undefined
+        if (typeof item !== 'object' || item === null) return undefined
         const { name, source } = item as { name?: unknown; source?: unknown }
-        if (typeof name !== "string") return undefined
-        out.push(typeof source === "string" ? { name, source } : { name })
+        if (typeof name !== 'string') return undefined
+        out.push(typeof source === 'string' ? { name, source } : { name })
       }
       return out
     }
     const tools = entryArr(payload?.tools)
     const skills = entryArr(payload?.skills)
     if (tools === undefined && skills === undefined) return undefined
-    return { ...(tools !== undefined ? { tools } : {}), ...(skills !== undefined ? { skills } : {}) }
+    return {
+      ...(tools !== undefined ? { tools } : {}),
+      ...(skills !== undefined ? { skills } : {}),
+    }
   })()
 }
 
 /** 默认 delegate 装配探针（GET run-state 读口；载荷形状漂移/缺字段 = 容缺返回 undefined——旧宿主兼容）。 */
-export function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undefined> {
+export function defaultDelegateProbe(): Promise<
+  DelegateAssemblySnapshot | undefined
+> {
   return (async () => {
     const response = await fetch(runStateUrl())
     if (!response.ok) return undefined
     const payload = (await response.json()) as { delegate?: unknown }
     const delegate = payload?.delegate
-    if (typeof delegate !== "object" || delegate === null) return undefined
-    const { status, reason } = delegate as { status?: unknown; reason?: unknown }
-    if (status !== "registered" && status !== "degraded") return undefined
+    if (typeof delegate !== 'object' || delegate === null) return undefined
+    const { status, reason } = delegate as {
+      status?: unknown
+      reason?: unknown
+    }
+    if (status !== 'registered' && status !== 'degraded') return undefined
     return {
       status,
-      ...(typeof reason === "string" ? { reason } : {}),
+      ...(typeof reason === 'string' ? { reason } : {}),
     }
   })()
 }
@@ -176,17 +211,17 @@ export function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undef
 /** 详情变更 fetch 路由前缀（routes.ts 精确路由族；client 侧零服务端代码引入）。
  *  bug 950b845c：enable/disable 路由不再被 Dialog 消费（启停写 experts.<实例ID>.disabled
  *  位——settings revisioned 缝），旧 per-workspace 启停径从 Dialog 面退役。 */
-const DETAIL_UPDATE_URL = "/api/expert-squad/update";
+const DETAIL_UPDATE_URL = '/api/expert-squad/update'
 
 /** POST 路由公共请求面（非 2xx → 抛业务错消息）。 */
 async function postJson(url: string, body: unknown): Promise<unknown> {
   const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
+  })
+  if (!response.ok) throw new Error(await response.text())
+  return response.json()
 }
 
 /**
@@ -198,22 +233,30 @@ async function postJson(url: string, body: unknown): Promise<unknown> {
  */
 export function defaultDetailMutations(
   workspace: string,
-  writeExpertsConfig?: DetailMutations["writeExpertsConfig"],
+  writeExpertsConfig?: DetailMutations['writeExpertsConfig'],
 ): DetailMutations {
   return {
     update: async (name, draft) =>
-      (await postJson(DETAIL_UPDATE_URL, { workspace, name, ...draft })) as ExpertView,
+      (await postJson(DETAIL_UPDATE_URL, {
+        workspace,
+        name,
+        ...draft,
+      })) as ExpertView,
     ...(writeExpertsConfig !== undefined ? { writeExpertsConfig } : {}),
-  };
+  }
 }
 
 /** reasoning 档位中文标签（chip tooltip 档位展开面——D5 微文案同源：低/中/高）。 */
-const REASONING_LEVEL_LABEL: Readonly<Record<string, string>> = { low: "低", medium: "中", high: "高" };
+const REASONING_LEVEL_LABEL: Readonly<Record<string, string>> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+}
 
 /** 卡片路由 chip 二态（expert-squad-default-routing AC3）：生效模型名 / 继承父Agent。 */
 export type RouteChip =
-  | { readonly kind: "model"; readonly model: string; readonly tip: string }
-  | { readonly kind: "inherit"; readonly tip: string };
+  | { readonly kind: 'model'; readonly model: string; readonly tip: string }
+  | { readonly kind: 'inherit'; readonly tip: string }
 
 /**
  * 路由 chip 二态判定（纯函数——单测直测面）：provider+model 成对（experts / 档案 /
@@ -221,29 +264,41 @@ export type RouteChip =
  * 展开 provider 与 reasoning 档位（不标来源与层级——D1 裁决）；皆缺（含不成对半缺）
  * = 「继承父Agent」弱化 chip。
  */
-export function routeChipOf(entry: Pick<ExpertView, "provider" | "model" | "reasoning">): RouteChip {
+export function routeChipOf(
+  entry: Pick<ExpertView, 'provider' | 'model' | 'reasoning'>,
+): RouteChip {
   if (entry.provider !== undefined && entry.model !== undefined) {
-    const level = entry.reasoning !== undefined ? REASONING_LEVEL_LABEL[entry.reasoning] : undefined
+    const level =
+      entry.reasoning !== undefined
+        ? REASONING_LEVEL_LABEL[entry.reasoning]
+        : undefined
     return {
-      kind: "model",
+      kind: 'model',
       model: entry.model,
-      tip: level === undefined ? entry.provider : `${entry.provider} · reasoning ${level}`,
+      tip:
+        level === undefined
+          ? entry.provider
+          : `${entry.provider} · reasoning ${level}`,
     }
   }
-  return { kind: "inherit", tip: "未配置路由，派发时继承父 Agent 会话模型" }
+  return { kind: 'inherit', tip: '未配置路由，派发时继承父 Agent 会话模型' }
 }
 
 /** 配置跳转导航的 DOM 窄面（真实 Document/Element 结构满足——单测以最小假体直测）。 */
 export interface SettingsNavDoc {
-  querySelector(selectors: string): { textContent: string | null; click(): void } | null
-  querySelectorAll(selectors: string): Iterable<{ textContent: string | null; click(): void }>
+  querySelector(
+    selectors: string,
+  ): { textContent: string | null; click(): void } | null
+  querySelectorAll(
+    selectors: string,
+  ): Iterable<{ textContent: string | null; click(): void }>
 }
 
-const SETTINGS_TRIGGER_SEL = '[aria-label="设置"]';
+const SETTINGS_TRIGGER_SEL = '[aria-label="设置"]'
 /** 官方设置壳「内置插件」分区导航行文案（plugin-inventory section label——本部署 zh 字面量）。 */
-const PLUGINS_SECTION_LABEL = "内置插件";
+const PLUGINS_SECTION_LABEL = '内置插件'
 /** 本插件配置页名（settings/index.tsx DefaultAgentOptionsTab 标题同词）。 */
-const PLUGIN_TAB_LABEL = "默认 Agent 选项";
+const PLUGIN_TAB_LABEL = '默认 Agent 选项'
 
 /**
  * 「配置」跳转导航（官方设置壳 DOM 缝——设置壳打开态与分区导航归官方 chrome，插件
@@ -253,34 +308,39 @@ const PLUGIN_TAB_LABEL = "默认 Agent 选项";
  */
 export function openPluginConfigTab(
   doc: SettingsNavDoc | undefined = globalThis.document,
-  schedule: (fn: () => void, ms: number) => void = (fn, ms) => setTimeout(fn, ms),
+  schedule: (fn: () => void, ms: number) => void = (fn, ms) =>
+    setTimeout(fn, ms),
 ): void {
-  const trigger = doc?.querySelector(SETTINGS_TRIGGER_SEL) ?? null;
-  if (trigger === null) return;
-  trigger.click();
-  let tries = 0;
+  const trigger = doc?.querySelector(SETTINGS_TRIGGER_SEL) ?? null
+  if (trigger === null) return
+  trigger.click()
+  let tries = 0
   const navigate = (): void => {
-    const nav = Array.from(doc!.querySelectorAll("button")).find((el) => el.textContent?.trim() === PLUGINS_SECTION_LABEL);
+    const nav = Array.from(doc!.querySelectorAll('button')).find(
+      (el) => el.textContent?.trim() === PLUGINS_SECTION_LABEL,
+    )
     if (nav === undefined) {
       if (tries < 20) {
-        tries += 1;
-        schedule(navigate, 100);
+        tries += 1
+        schedule(navigate, 100)
       }
-      return;
+      return
     }
-    nav.click();
+    nav.click()
     // tab 步可选（单贡献直呈形态无 role=tab——分区直达即到位）
     Array.from(doc!.querySelectorAll('[role="tab"]'))
       .find((el) => el.textContent?.trim() === PLUGIN_TAB_LABEL)
-      ?.click();
-  };
-  schedule(navigate, 100);
+      ?.click()
+  }
+  schedule(navigate, 100)
 }
 
-const LOADING_SNAPSHOT: ListState = { phase: { kind: "loading" }, entries: [] }
+const LOADING_SNAPSHOT: ListState = { phase: { kind: 'loading' }, entries: [] }
 
 /** [召唤] 官方会话缝（装配壳 inject face 递达；测试/装配注入）。 */
-export type SummonOpener = (workspace: SummonWorkspaceRow) => Promise<SummonOutcome>
+export type SummonOpener = (
+  workspace: SummonWorkspaceRow,
+) => Promise<SummonOutcome>
 
 /** ExpertPanelApp 入参（官方 main keyed 槽占用者组合 props 的消费切片）。 */
 export interface ExpertPanelAppProps {
@@ -296,7 +356,7 @@ export interface ExpertPanelAppProps {
    * experts.<实例ID> 条目写缝（bug 5cf9768e 生产注入面——装配壳经官方 configForms
    * revisioned 写径递达；缺席 = 旧装配降级，保存走既有档案径）。
    */
-  readonly writeExpertsConfig?: DetailMutations["writeExpertsConfig"]
+  readonly writeExpertsConfig?: DetailMutations['writeExpertsConfig']
   /** [召唤] 官方会话缝（装配壳 inject face；缺席 = 召唤钮不呈现）。 */
   readonly summon?: SummonOpener
   /** delegate 装配探针（测试注入；缺省 = GET run-state 读口 fetch）。 */
@@ -321,24 +381,30 @@ export interface ExpertPanelAppProps {
  */
 export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
   ensurePanelStyles()
-  const [workspaceRow, setWorkspaceRow] = useState<SummonWorkspaceRow | undefined>(undefined)
-  const [query, setQuery] = useState("")
-  const [status, setStatus] = useState<StatusFilter>("all")
-  const [origin, setOrigin] = useState<OriginFilter>("all")
+  const [workspaceRow, setWorkspaceRow] = useState<
+    SummonWorkspaceRow | undefined
+  >(undefined)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [origin, setOrigin] = useState<OriginFilter>('all')
   const workspacePath = workspaceRow?.path
   const [summonBusy, setSummonBusy] = useState(false)
-  const [summonNotice, setSummonNotice] = useState<string | undefined>(undefined)
+  const [summonNotice, setSummonNotice] = useState<string | undefined>(
+    undefined,
+  )
   // delegate 装配状态（观测面加固）：run-state 读口一次性探针——降级时面板可见提示。
   // 拉取失败/载荷漂移 = 容缺零提示（不干扰面板主态）。
-  const [delegateNotice, setDelegateNotice] = useState<string | undefined>(undefined)
+  const [delegateNotice, setDelegateNotice] = useState<string | undefined>(
+    undefined,
+  )
   useEffect(() => {
     let alive = true
     const probe = props.delegateProbe ?? defaultDelegateProbe
     probe()
       .then((state) => {
         if (!alive) return
-        if (state?.status === "degraded") {
-          setDelegateNotice(state.reason ?? "degraded")
+        if (state?.status === 'degraded') {
+          setDelegateNotice(state.reason ?? 'degraded')
         }
       })
       .catch(() => {})
@@ -350,7 +416,9 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
   // 控制器随 workspace 建立与换代（旧实例随 effect 清理 stop——轮询零泄漏）
   const controller = useMemo(() => {
     if (workspacePath === undefined) return undefined
-    const instance = new ExpertListController(props.fetchList ?? defaultListFetcher(workspacePath))
+    const instance = new ExpertListController(
+      props.fetchList ?? defaultListFetcher(workspacePath),
+    )
     instance.start()
     return instance
   }, [workspacePath, props.fetchList])
@@ -358,7 +426,8 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
 
   // 详情 Dialog 控制器：变更成功回写列表控制器（卡片即时同步，不待轮询）
   const detailController = useMemo(() => {
-    const base = props.mutations ??
+    const base =
+      props.mutations ??
       (workspacePath === undefined
         ? undefined
         : defaultDetailMutations(workspacePath, props.writeExpertsConfig))
@@ -372,7 +441,13 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
       // 写缝转发（bug 5cf9768e）：控制器包装转发 update/writeExpertsConfig——生产缝
       // 被静默丢弃，Dialog 保存恒走降级支。配置半无回包档案（Promise<void>），直转发。
       ...(base.writeExpertsConfig !== undefined
-        ? { writeExpertsConfig: (...args: Parameters<NonNullable<DetailMutations["writeExpertsConfig"]>>) => base.writeExpertsConfig!(...args) }
+        ? {
+            writeExpertsConfig: (
+              ...args: Parameters<
+                NonNullable<DetailMutations['writeExpertsConfig']>
+              >
+            ) => base.writeExpertsConfig!(...args),
+          }
         : {}),
     })
   }, [props.mutations, workspacePath, controller])
@@ -385,13 +460,19 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     () => detailController?.getSnapshot() ?? undefined,
     [detailController],
   )
-  const detailState = useSyncExternalStore(detailSubscribe, detailGetSnapshot, detailGetSnapshot)
+  const detailState = useSyncExternalStore(
+    detailSubscribe,
+    detailGetSnapshot,
+    detailGetSnapshot,
+  )
 
   // 候选目录（1.78）：candidates 读口探针——Dialog 工具/技能下拉主候选源；失败/载荷
   // 漂移 = 容缺（undefined → 兜底清单/并集语义）。取数时机 = 详情 Dialog 打开（懒取
   // 快照）——宿主 ToolRuntime 目录为注册期渐增视图（核心工具晚于面板挂载注册），
   // 面板挂载期一次性快照会缺新注册工具。
-  const [catalog, setCatalog] = useState<CandidateCatalogSnapshot | undefined>(undefined)
+  const [catalog, setCatalog] = useState<CandidateCatalogSnapshot | undefined>(
+    undefined,
+  )
   const dialogOpen = detailState?.open === true
   useEffect(() => {
     if (!dialogOpen) return
@@ -409,7 +490,9 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
 
   // 「设置>模型」目录（provider/model 下拉选项源）：Dialog 打开期一次性装载（目录缺席/
   // 调用拒绝 = undefined 容缺——Dialog 两字段仅回落继承空选项，不炸 Dialog）。
-  const [modelCatalog, setModelCatalog] = useState<readonly ModelCatalogEntry[] | undefined>(undefined)
+  const [modelCatalog, setModelCatalog] = useState<
+    readonly ModelCatalogEntry[] | undefined
+  >(undefined)
   useEffect(() => {
     if (!dialogOpen) return
     let alive = true
@@ -431,7 +514,9 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
       // 来源保持展示：shadow 展示态点卡 = 开其所在层档案（缺席回落生效层）
       const expert =
         (origin !== undefined
-          ? entries.find((entry) => entry.name === key && entry.origin === origin)
+          ? entries.find(
+              (entry) => entry.name === key && entry.origin === origin,
+            )
           : undefined) ?? entries.find((entry) => entry.name === key)
       if (expert !== undefined) detailController?.open(expert)
     },
@@ -445,9 +530,13 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     (key: string, sourceId: string) => {
       if (detailController === undefined) return
       const entries = controller?.getSnapshot().entries ?? []
-      const effective = entries.find((entry) => entry.name === key && entry.effective !== false)
+      const effective = entries.find(
+        (entry) => entry.name === key && entry.effective !== false,
+      )
       const shadow = entries.find(
-        (entry) => entry.name === key && (entry.sourcePath ?? `${entry.origin}:${entry.name}`) === sourceId,
+        (entry) =>
+          entry.name === key &&
+          (entry.sourcePath ?? `${entry.origin}:${entry.name}`) === sourceId,
       )
       if (effective === undefined || shadow === undefined) return
       detailController.open(effective)
@@ -477,7 +566,10 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
         if (summonAlive.current && !outcome.ok) setSummonNotice(outcome.message)
       })
       .catch((error: unknown) => {
-        if (summonAlive.current) setSummonNotice(`寻访失败：${error instanceof Error ? error.message : String(error)}`)
+        if (summonAlive.current)
+          setSummonNotice(
+            `寻访失败：${error instanceof Error ? error.message : String(error)}`,
+          )
       })
       .finally(() => {
         if (summonAlive.current) setSummonBusy(false)
@@ -485,7 +577,8 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
   }, [summon, summonBusy, workspaceRow])
 
   const subscribe = useCallback(
-    (onChange: () => void): (() => void) => controller?.subscribe(onChange) ?? (() => undefined),
+    (onChange: () => void): (() => void) =>
+      controller?.subscribe(onChange) ?? (() => undefined),
     [controller],
   )
   const getSnapshot = useCallback(
@@ -494,19 +587,19 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
   )
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
-  const phase = state.phase.kind === "error" ? "error" : state.phase.kind
+  const phase = state.phase.kind === 'error' ? 'error' : state.phase.kind
   const onRetry = useCallback(() => controller?.retry(), [controller])
   // 「配置」跳转（D2）：官方缝优先——pluginNavigation.openBundle 正门 + 承载 bundle
   // 自锚探测（solo 直达本包详情页，bundle 形态开承载包详情页——plugins.detail.section
   // 「默认 Agent 选项」在屏）；缝缺席 = 降级既有设置壳 DOM 导航先例。
   // 宿主未组任一缝 = 静默不动作。async 跳转闭包 fire-and-forget（探针失败兜底开本包）。
   const onOpenConfig = useCallback(() => {
-    const jump = props.configJump?.();
+    const jump = props.configJump?.()
     if (jump !== undefined) {
-      void jump();
-      return;
+      void jump()
+      return
     }
-    openPluginConfigTab();
+    openPluginConfigTab()
   }, [props.configJump])
 
   return (
@@ -514,40 +607,56 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
       {props.useWorkspaces === undefined ? null : (
         <SummonAnchor
           useWorkspaces={props.useWorkspaces}
-          {...(props.useSessions !== undefined ? { useSessions: props.useSessions } : {})}
+          {...(props.useSessions !== undefined
+            ? { useSessions: props.useSessions }
+            : {})}
           onRow={setWorkspaceRow}
         />
       )}
       <ExpertPanel
         phase={phase}
         entries={state.entries}
-        {...(state.phase.kind === "error" ? { errorMessage: state.phase.message } : {})}
+        {...(state.phase.kind === 'error'
+          ? { errorMessage: state.phase.message }
+          : {})}
         query={query}
         status={status}
         origin={origin}
         onQueryChange={setQuery}
         onStatusChange={setStatus}
         onOriginChange={setOrigin}
-        {...(workspacePath !== undefined ? { projectName: projectNameOf(workspacePath) } : {})}
+        {...(workspacePath !== undefined
+          ? { projectName: projectNameOf(workspacePath) }
+          : {})}
         {...(controller !== undefined ? { onRetry } : {})}
         {...(summon !== undefined ? { onSummon, summonBusy } : {})}
         {...(workspaceRow?.path !== undefined
-          ? { summonTarget: projectNameOf(workspaceRow.path) } /* §3.4 绑定面 = 显示面：寻访钮 tooltip/aria 呈现锚定目标（缺席态 title 引导——不猜） */
+          ? {
+              summonTarget: projectNameOf(workspaceRow.path),
+            } /* §3.4 绑定面 = 显示面：寻访钮 tooltip/aria 呈现锚定目标（缺席态 title 引导——不猜） */
           : {})}
         onOpenConfig={onOpenConfig}
         {...(summonNotice !== undefined ? { summonNotice } : {})}
         {...(delegateNotice !== undefined ? { delegateNotice } : {})}
         {...(detailController !== undefined ? { onCardActivate } : {})}
-        {...(detailController !== undefined && controller !== undefined ? { onCompare } : {})}
+        {...(detailController !== undefined && controller !== undefined
+          ? { onCompare }
+          : {})}
       />
-      {detailState === undefined || detailController === undefined || !detailState.open ? null : (
+      {detailState === undefined ||
+      detailController === undefined ||
+      !detailState.open ? null : (
         <ExpertDetailDialog
           controller={detailController}
           toolCandidates={toolCandidatesOf(catalog?.tools)}
           allSkills={skillCandidatesOf(catalog?.skills, state.entries)}
           modelCatalog={modelCatalog}
-          sameKeyEntries={state.entries.filter((entry) => entry.name === detailState.expert.name)}
-          {...(workspacePath !== undefined ? { projectName: projectNameOf(workspacePath) } : {})}
+          sameKeyEntries={state.entries.filter(
+            (entry) => entry.name === detailState.expert.name,
+          )}
+          {...(workspacePath !== undefined
+            ? { projectName: projectNameOf(workspacePath) }
+            : {})}
         />
       )}
     </div>
@@ -556,7 +665,7 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
 
 /** ExpertPanel 呈递件入参（四态渲染决策面——单测直接消费）。 */
 export interface ExpertPanelProps {
-  readonly phase: "loading" | "error" | "ready"
+  readonly phase: 'loading' | 'error' | 'ready'
   readonly entries: readonly ExpertView[]
   readonly errorMessage?: string
   readonly query: string
@@ -588,19 +697,24 @@ export interface ExpertPanelProps {
   readonly onCompare?: (key: string, sourceId: string) => void
 }
 
-const STATUS_OPTIONS: readonly { readonly value: StatusFilter; readonly label: string }[] = [
-  { value: "all", label: "全部" },
-  { value: "enabled", label: "启用" },
-  { value: "disabled", label: "禁用" },
+const STATUS_OPTIONS: readonly {
+  readonly value: StatusFilter
+  readonly label: string
+}[] = [
+  { value: 'all', label: '全部' },
+  { value: 'enabled', label: '启用' },
+  { value: 'disabled', label: '禁用' },
 ]
 
 /** 来源筛选四态（②：全部来源/项目/用户/内置；project 选项具名）。 */
-function originOptions(projectName: string | undefined): readonly { readonly value: OriginFilter; readonly label: string }[] {
+function originOptions(
+  projectName: string | undefined,
+): readonly { readonly value: OriginFilter; readonly label: string }[] {
   return [
-    { value: "all", label: "全部来源" },
-    { value: "project", label: originLabel("project", projectName) },
-    { value: "user", label: originLabel("user") },
-    { value: "plugin", label: originLabel("plugin") },
+    { value: 'all', label: '全部来源' },
+    { value: 'project', label: originLabel('project', projectName) },
+    { value: 'user', label: originLabel('user') },
+    { value: 'plugin', label: originLabel('plugin') },
   ]
 }
 
@@ -609,24 +723,31 @@ function originOptions(projectName: string | undefined): readonly { readonly val
  * 溢出视口下缘（判例 2026-10-31：不可见伪「无反应」），以 scrollIntoView nearest
  * 最小滚动把菜单带进视口（完全可见时零滚动，不打扰布局）。
  */
-function OriginMenu({ entries, expert, projectName, onSelectOrigin, onToggleMenu }: {
-  readonly entries: readonly ExpertView[];
-  readonly expert: ExpertView;
-  readonly projectName?: string;
-  readonly onSelectOrigin?: (sourceId: string | undefined) => void;
-  readonly onToggleMenu?: () => void;
+function OriginMenu({
+  entries,
+  expert,
+  projectName,
+  onSelectOrigin,
+  onToggleMenu,
+}: {
+  readonly entries: readonly ExpertView[]
+  readonly expert: ExpertView
+  readonly projectName?: string
+  readonly onSelectOrigin?: (sourceId: string | undefined) => void
+  readonly onToggleMenu?: () => void
 }): ReactNode {
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
-    const menu = menuRef.current;
-    if (menu === null) return;
+    const menu = menuRef.current
+    if (menu === null) return
     // 上限 = 卡片宽 - 24（body 左右 padding）；width max-content 已包紧最长选项文字，
     // 超上限才在选项内省略（尽量不换行语义）
-    const card = menu.closest(".dswf-xcard");
-    if (card !== null) menu.style.maxWidth = `${Math.max(card.getBoundingClientRect().width - 24, 200)}px`;
+    const card = menu.closest('.dswf-xcard')
+    if (card !== null)
+      menu.style.maxWidth = `${Math.max(card.getBoundingClientRect().width - 24, 200)}px`
     // 展开后最小滚动入视口（block:nearest——已可见时零滚动；溢出时仅滚必要的量）
-    menu.scrollIntoView({ block: "nearest" });
-  });
+    menu.scrollIntoView({ block: 'nearest' })
+  })
   return (
     <div
       ref={menuRef}
@@ -638,63 +759,79 @@ function OriginMenu({ entries, expert, projectName, onSelectOrigin, onToggleMenu
         <button
           key={entryIdOf(entry)}
           type="button"
-          className={`xc-origin-opt${entryIdOf(entry) === entryIdOf(expert) ? " sel" : ""}`}
+          className={`xc-origin-opt${entryIdOf(entry) === entryIdOf(expert) ? ' sel' : ''}`}
           data-xc-origin-option={entryIdOf(entry)}
           onClick={(event) => {
-            event.stopPropagation();
-            onSelectOrigin?.(entry.effective === false ? entryIdOf(entry) : undefined);
-            onToggleMenu?.();
+            event.stopPropagation()
+            onSelectOrigin?.(
+              entry.effective === false ? entryIdOf(entry) : undefined,
+            )
+            onToggleMenu?.()
           }}
         >
           <span className="xc-origin-opt-title">
-            {originBadgeLabel(entry, projectName).replace(/^内置 · /, "")} · {entry.title}
+            {originBadgeLabel(entry, projectName).replace(/^内置 · /, '')} ·{' '}
+            {entry.title}
           </span>
         </button>
       ))}
     </div>
-  );
+  )
 }
 
-function Card({ expert, allEntries, projectName, onActivate, onCompare, multi, menuOpen, onToggleMenu, onSelectOrigin }: {
+function Card({
+  expert,
+  allEntries,
+  projectName,
+  onActivate,
+  onCompare,
+  multi,
+  menuOpen,
+  onToggleMenu,
+  onSelectOrigin,
+}: {
   /** 当前展示条目（selectedId 对应层；缺省 = 生效层）。 */
-  readonly expert: ExpertView;
+  readonly expert: ExpertView
   /** 同键全来源条目（生效 + 被遮蔽——来源下拉选项）。 */
-  readonly allEntries: readonly ExpertView[];
-  readonly projectName?: string;
-  readonly onActivate?: (key: string, origin?: string) => void;
-  readonly onCompare?: () => void;
+  readonly allEntries: readonly ExpertView[]
+  readonly projectName?: string
+  readonly onActivate?: (key: string, origin?: string) => void
+  readonly onCompare?: () => void
   /** 多来源（对比钮 + 来源 chip 可点击下拉的呈现开关）。 */
-  readonly multi?: boolean;
-  readonly menuOpen?: boolean;
-  readonly onToggleMenu?: () => void;
-  readonly onSelectOrigin?: (origin: string | undefined) => void;
+  readonly multi?: boolean
+  readonly menuOpen?: boolean
+  readonly onToggleMenu?: () => void
+  readonly onSelectOrigin?: (origin: string | undefined) => void
 }): ReactNode {
   const updated = updatedLabel(expert.updatedAt)
   const route = routeChipOf(expert)
   return (
     <article
-      className={`dswf-xcard${expert.enabled ? "" : " off"}`}
+      className={`dswf-xcard${expert.enabled ? '' : ' off'}`}
       data-expert-key={expert.name}
       data-xc-origin={expert.origin}
-      data-effective={expert.effective === false ? "false" : "true"}
+      data-effective={expert.effective === false ? 'false' : 'true'}
       role="button"
       tabIndex={0}
       onClick={() => onActivate?.(expert.name, expert.origin)}
     >
       <div className="xc-head">
         <ExpertIcon size={16} />
-        <span className={`dot ${expert.enabled ? "on" : "off"}`} />
+        <span className={`dot ${expert.enabled ? 'on' : 'off'}`} />
         <b className="xc-name">{expert.name}</b>
         {/* 右侧组贴紧统一靠右：对比钮（多来源）紧挨来源 chip（多来源 = 可点击下拉切来源展示） */}
-        <span className="xc-head-right" data-xc-origin-root={multi ? "" : undefined}>
+        <span
+          className="xc-head-right"
+          data-xc-origin-root={multi ? '' : undefined}
+        >
           {multi && onCompare !== undefined ? (
             <button
               type="button"
               className="dswf-btn dswf-btn-ghost xc-cmp-btn"
               aria-label={`对比 ${expert.name} 其它来源`}
               onClick={(event) => {
-                event.stopPropagation(); // 卡片点击 = 开详情——对比钮不冒泡
-                onCompare();
+                event.stopPropagation() // 卡片点击 = 开详情——对比钮不冒泡
+                onCompare()
               }}
             >
               对比
@@ -702,22 +839,26 @@ function Card({ expert, allEntries, projectName, onActivate, onCompare, multi, m
           ) : null}
           <button
             type="button"
-            className={`origin-badge origin-${expert.origin}${multi ? " xc-origin-switch" : ""}`}
-            data-xc-origin-switch={multi ? "" : undefined}
+            className={`origin-badge origin-${expert.origin}${multi ? ' xc-origin-switch' : ''}`}
+            data-xc-origin-switch={multi ? '' : undefined}
             aria-label={`来源 ${originBadgeLabel(expert, projectName)}`}
             aria-expanded={multi ? menuOpen === true : undefined}
             // 切换挂 mousedown（先于 click 捕获相位——外点收起 capture 监听在同一 click
             // 事件派发中抢先注册的时序竞态下，mousedown 阶段监听必不在位，天然免疫）；
             // click 仅 stopPropagation 防卡片详情误开
             onMouseDown={(event) => {
-              if (!multi) return; // 单来源 chip 纯展示
-              event.stopPropagation();
-              onToggleMenu?.();
+              if (!multi) return // 单来源 chip 纯展示
+              event.stopPropagation()
+              onToggleMenu?.()
             }}
             onClick={(event) => event.stopPropagation()}
           >
             {originBadgeLabel(expert, projectName)}
-            {multi ? <span className="xc-origin-caret" aria-hidden="true">▾</span> : null}
+            {multi ? (
+              <span className="xc-origin-caret" aria-hidden="true">
+                ▾
+              </span>
+            ) : null}
           </button>
           {/* 来源下拉（多来源：chip 原地向下展开，列全部来源，选中即卡内切换展示该来源
               专家）。chip 靠近视口底部时菜单可能溢出视口下缘（不可见伪「无反应」，
@@ -739,11 +880,11 @@ function Card({ expert, allEntries, projectName, onActivate, onCompare, multi, m
       <div className="xc-title-row">
         <div className="xc-title">{expert.title}</div>
         <span
-          className={`chip${route.kind === "model" ? " tool dswf-tip" : " dswf-chip-muted dswf-tip"}`}
+          className={`chip${route.kind === 'model' ? ' tool dswf-tip' : ' dswf-chip-muted dswf-tip'}`}
           data-xc-route={route.kind}
           data-tip={route.tip}
         >
-          {route.kind === "model" ? route.model : "继承父Agent"}
+          {route.kind === 'model' ? route.model : '继承父Agent'}
         </span>
       </div>
       <div className="xc-creed">{personaSummary(expert.personaMd)}</div>
@@ -767,7 +908,9 @@ function Card({ expert, allEntries, projectName, onActivate, onCompare, multi, m
           ))}
         </div>
       </div>
-      <div className="xc-foot">{updated === undefined ? "" : <span>更新于 {updated}</span>}</div>
+      <div className="xc-foot">
+        {updated === undefined ? '' : <span>更新于 {updated}</span>}
+      </div>
     </article>
   )
 }
@@ -777,8 +920,19 @@ function Card({ expert, allEntries, projectName, onActivate, onCompare, multi, m
  * （键 + 来源数 + 隐藏数）→ 单卡承载（多来源 = 卡头「对比」钮紧挨来源 chip，来源 chip
  * 点击向下扩展全来源菜单，选中即卡内切换展示该来源专家——不再渲染被遮蔽摘要行）。
  */
-export function ExpertGroupView(
-  { group, onActivate, onCompare, hiddenShadows, projectName }: { readonly group: ExpertGroup; readonly onActivate?: (key: string, origin?: string) => void; readonly onCompare?: (key: string, sourceId: string) => void; readonly hiddenShadows?: number; readonly projectName?: string }): ReactNode {
+export function ExpertGroupView({
+  group,
+  onActivate,
+  onCompare,
+  hiddenShadows,
+  projectName,
+}: {
+  readonly group: ExpertGroup
+  readonly onActivate?: (key: string, origin?: string) => void
+  readonly onCompare?: (key: string, sourceId: string) => void
+  readonly hiddenShadows?: number
+  readonly projectName?: string
+}): ReactNode {
   const multi = group.shadows.length > 0
   // 来源切换展示态（undefined = 生效层；身份键 = sourcePath）；被遮蔽条目只读展示
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
@@ -798,30 +952,44 @@ export function ExpertGroupView(
     if (!menuOpen) return
     const onDocClick = (event: Event): void => {
       const target = event.target as Element | null
-      if (target?.closest?.("[data-xc-origin-root], [data-xc-origin-menu]")) return
+      if (target?.closest?.('[data-xc-origin-root], [data-xc-origin-menu]'))
+        return
       setMenuOpen(false)
     }
-    document.addEventListener("click", onDocClick, true)
-    return () => document.removeEventListener("click", onDocClick, true)
+    document.addEventListener('click', onDocClick, true)
+    return () => document.removeEventListener('click', onDocClick, true)
   }, [menuOpen])
   const shown =
     selectedId === undefined
       ? group.effective
-      : ([group.effective, ...group.shadows].find((entry) => entryIdOf(entry) === selectedId) ??
-        group.effective)
+      : ([group.effective, ...group.shadows].find(
+          (entry) => entryIdOf(entry) === selectedId,
+        ) ?? group.effective)
   const allEntries = useMemo(() => [group.effective, ...group.shadows], [group])
   // 对比 = 生效卡 vs 当前展示的被遮蔽层（展示生效层时取首个被遮蔽层）；靶以
   // sourcePath 身份传递（同 origin 多份内置注册下 origin 不足以定位）
   const compareSourceId =
-    shown.effective === false ? entryIdOf(shown) : group.shadows[0] !== undefined ? entryIdOf(group.shadows[0]) : undefined
+    shown.effective === false
+      ? entryIdOf(shown)
+      : group.shadows[0] !== undefined
+        ? entryIdOf(group.shadows[0])
+        : undefined
   return (
     // 「multi」为测试锚（单测 panel-view / e2e expert-squad-compare-mode GROUP_MULTI 选择器），
     // 无样式消费面（.multi 无 CSS 规则）——删类需同步两处选择器
-    <section className={`dswf-xgroup${multi ? " multi" : ""}`} data-expert-key={group.key}>
+    <section
+      className={`dswf-xgroup${multi ? ' multi' : ''}`}
+      data-expert-key={group.key}
+    >
       <header className="xg-head">
         <b className="xg-name">{group.key}</b>
         {/* bug f4020406 ⑦：计数注记——来源筛选/搜索命中不足 N 时差额行被隐藏，计数恒为全层条数 */}
-        <span className="xg-cnt dswf-tip" data-tip="计数含被搜索/筛选隐藏的来源行">{group.shadows.length + 1} 个来源</span>
+        <span
+          className="xg-cnt dswf-tip"
+          data-tip="计数含被搜索/筛选隐藏的来源行"
+        >
+          {group.shadows.length + 1} 个来源
+        </span>
         {hiddenShadows === undefined || hiddenShadows === 0 ? null : (
           <span className="xg-hidden">隐藏 {hiddenShadows} 条未命中</span>
         )}
@@ -853,18 +1021,18 @@ export function ExpertGroupView(
  */
 export function ExpertPanel(props: ExpertPanelProps): ReactNode {
   const { phase, entries, query, status } = props
-  const origin = props.origin ?? "all"
+  const origin = props.origin ?? 'all'
   const filteredGroups = filterGroups(entries, query, status, origin)
 
   let gridBody: ReactNode
-  if (phase === "loading") {
+  if (phase === 'loading') {
     gridBody = Array.from({ length: 6 }, (_, index) => (
       <div key={index} className="dswf-skeleton-card" />
     ))
-  } else if (phase === "error") {
+  } else if (phase === 'error') {
     gridBody = (
       <div className="dswf-errorbar" role="alert">
-        <span>专家目录扫描失败（{props.errorMessage ?? "未知错误"}）</span>
+        <span>专家目录扫描失败（{props.errorMessage ?? '未知错误'}）</span>
         {props.onRetry === undefined ? null : (
           <button
             type="button"
@@ -897,9 +1065,15 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
         key={group.key}
         group={group}
         hiddenShadows={hiddenShadows}
-        {...(props.projectName !== undefined ? { projectName: props.projectName } : {})}
-        {...(props.onCardActivate !== undefined ? { onActivate: props.onCardActivate } : {})}
-        {...(props.onCompare !== undefined ? { onCompare: props.onCompare } : {})}
+        {...(props.projectName !== undefined
+          ? { projectName: props.projectName }
+          : {})}
+        {...(props.onCardActivate !== undefined
+          ? { onActivate: props.onCardActivate }
+          : {})}
+        {...(props.onCompare !== undefined
+          ? { onCompare: props.onCompare }
+          : {})}
       />
     ))
   }
@@ -908,10 +1082,10 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
   // bug f4020406 ①：原「ready && 非空 ? A : A」死三元移除——两分支同值，恒 filteredGroups.length
   const shownCount = filteredGroups.length
   const countText =
-    phase === "loading"
-      ? "扫描专家目录…"
-      : phase === "error"
-        ? ""
+    phase === 'loading'
+      ? '扫描专家目录…'
+      : phase === 'error'
+        ? ''
         : footerText(keyCount, shownCount)
 
   return (
@@ -929,7 +1103,9 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
         {/* 1.68 裁决④：筛选下拉左侧 label「状态」「来源」（id 绑定对应下拉 box）；
             自绘 FilterSelect（官方 select 组件不在插件 classic-script 外置表——面板内
             msel 视觉词汇统一承载，风格统一裁决 2026-10-26） */}
-        <label className="dswf-filter-label" htmlFor="dswf-status-select">状态</label>
+        <label className="dswf-filter-label" htmlFor="dswf-status-select">
+          状态
+        </label>
         <FilterSelect
           id="dswf-status-select"
           ariaLabel="状态筛选"
@@ -938,7 +1114,9 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
           filtersOpen={props.filtersOpen}
           onChange={(value) => props.onStatusChange(value as StatusFilter)}
         />
-        <label className="dswf-filter-label" htmlFor="dswf-origin-select">来源</label>
+        <label className="dswf-filter-label" htmlFor="dswf-origin-select">
+          来源
+        </label>
         <FilterSelect
           id="dswf-origin-select"
           ariaLabel="来源筛选"
@@ -952,12 +1130,17 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
             type="button"
             className="dswf-btn dswf-btn-primary dswf-summon-btn dswf-tip"
             {...(props.summonTarget !== undefined
-              ? { "data-tip": `寻访：${props.summonTarget}（打开该工作区的猎头会话）` }
-              : { "data-tip": "锚定当前打开的工作区——请先在官方工作台打开目标工作区" })}
+              ? {
+                  'data-tip': `寻访：${props.summonTarget}（打开该工作区的猎头会话）`,
+                }
+              : {
+                  'data-tip':
+                    '锚定当前打开的工作区——请先在官方工作台打开目标工作区',
+                })}
             aria-label={
               props.summonTarget !== undefined
                 ? `寻访（打开 ${props.summonTarget} 工作区的猎头模式会话）`
-                : "寻访（锚定当前打开的工作区；未打开工作区时将提示）"
+                : '寻访（锚定当前打开的工作区；未打开工作区时将提示）'
             }
             disabled={props.summonBusy === true}
             onClick={props.onSummon}
@@ -979,13 +1162,22 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
         )}
       </header>
       {props.summonNotice === undefined ? null : (
-        <div className="dswf-summon-notice" role="status" data-dswf-summon-notice="">
+        <div
+          className="dswf-summon-notice"
+          role="status"
+          data-dswf-summon-notice=""
+        >
           {props.summonNotice}
         </div>
       )}
       {props.delegateNotice === undefined ? null : (
-        <div className="dswf-delegate-notice" role="status" data-dswf-delegate-notice="">
-          委派工具未装配（{props.delegateNotice}）——delegate_expert 不可用，管理面照常
+        <div
+          className="dswf-delegate-notice"
+          role="status"
+          data-dswf-delegate-notice=""
+        >
+          委派工具未装配（{props.delegateNotice}）——delegate_expert
+          不可用，管理面照常
         </div>
       )}
       <div className="dswf-card-grid">{gridBody}</div>

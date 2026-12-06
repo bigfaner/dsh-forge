@@ -3,7 +3,11 @@
 // expert-squad compose 既有锚定同源）。
 // 迁入 lib/api（bug b0a1d9de——原 packages/contracts 壳删除后覆盖断链，测试随真源落地）。
 import { describe, expect, it } from 'vitest'
-import { composePersonaText, reconcileWorkerReasoning, workerAgentOptionsOf } from './subagent-assemble.js'
+import {
+  composePersonaText,
+  reconcileWorkerReasoning,
+  workerAgentOptionsOf,
+} from './subagent-assemble.js'
 
 describe('composePersonaText：身份头 + 人设 Markdown 拼接', () => {
   it('五段拼接：头行/空行/简介/空行/trimEnd 人设/尾空行', () => {
@@ -19,7 +23,12 @@ describe('composePersonaText：身份头 + 人设 Markdown 拼接', () => {
 
   it('人设尾部无空白 = 原样拼接', () => {
     expect(
-      composePersonaText({ name: 'n', title: 't', description: 'd', personaMd: 'body' }),
+      composePersonaText({
+        name: 'n',
+        title: 't',
+        description: 'd',
+        personaMd: 'body',
+      }),
     ).toBe('# t（n）\n\nd\n\nbody\n')
   })
 })
@@ -27,8 +36,14 @@ describe('composePersonaText：身份头 + 人设 Markdown 拼接', () => {
 describe('workerAgentOptionsOf：四级链 first-def 折叠', () => {
   it('① 条目整组胜出（含 reasoning）', () => {
     expect(
-      workerAgentOptionsOf({ entry: { provider: 'deepseek', model: 'reasoner', reasoning: 'high' } }),
-    ).toEqual({ provider: 'deepseek', model: 'reasoner', reasoningEffort: 'high' })
+      workerAgentOptionsOf({
+        entry: { provider: 'deepseek', model: 'reasoner', reasoning: 'high' },
+      }),
+    ).toEqual({
+      provider: 'deepseek',
+      model: 'reasoner',
+      reasoningEffort: 'high',
+    })
   })
 
   it('全空三级 = ④ 父会话继承（undefined）', () => {
@@ -37,12 +52,20 @@ describe('workerAgentOptionsOf：四级链 first-def 折叠', () => {
 
   it('② 成对整组胜出 ③ 基座', () => {
     expect(
-      workerAgentOptionsOf({ profile: { provider: 'pp', model: 'pm' }, defaults: { provider: 'dp', model: 'dm' } }),
+      workerAgentOptionsOf({
+        profile: { provider: 'pp', model: 'pm' },
+        defaults: { provider: 'dp', model: 'dm' },
+      }),
     ).toEqual({ provider: 'pp', model: 'pm' })
   })
 
   it('② 单边 model 与 ③ 基座逐位合成（V1-EX1）；entry 缺 model = undefined', () => {
-    expect(workerAgentOptionsOf({ entry: { model: 'em' }, defaults: { provider: 'dp', model: 'dm' } })).toEqual({
+    expect(
+      workerAgentOptionsOf({
+        entry: { model: 'em' },
+        defaults: { provider: 'dp', model: 'dm' },
+      }),
+    ).toEqual({
       provider: 'dp',
       model: 'em',
     })
@@ -58,45 +81,78 @@ describe('workerAgentOptionsOf：四级链 first-def 折叠', () => {
       })?.reasoningEffort,
     ).toBe('low')
     expect(
-      workerAgentOptionsOf({ entry: { reasoning: 'low' }, profile: { provider: 'p', model: 'm', reasoning: 'medium' }, defaults: { reasoning: 'high' } })?.reasoningEffort,
+      workerAgentOptionsOf({
+        entry: { reasoning: 'low' },
+        profile: { provider: 'p', model: 'm', reasoning: 'medium' },
+        defaults: { reasoning: 'high' },
+      })?.reasoningEffort,
     ).toBe('low')
     expect(
-      workerAgentOptionsOf({ profile: { provider: 'pp', model: 'pm', reasoning: 'medium' }, defaults: { reasoning: 'high' } }),
+      workerAgentOptionsOf({
+        profile: { provider: 'pp', model: 'pm', reasoning: 'medium' },
+        defaults: { reasoning: 'high' },
+      }),
     ).toEqual({ provider: 'pp', model: 'pm', reasoningEffort: 'medium' })
-    expect(workerAgentOptionsOf({ defaults: { model: 'dm', reasoning: 'high' } })).toBeUndefined()
-    expect(workerAgentOptionsOf({ profile: { provider: 'pp', model: 'pm' } })).toEqual({ provider: 'pp', model: 'pm' })
+    expect(
+      workerAgentOptionsOf({ defaults: { model: 'dm', reasoning: 'high' } }),
+    ).toBeUndefined()
+    expect(
+      workerAgentOptionsOf({ profile: { provider: 'pp', model: 'pm' } }),
+    ).toEqual({ provider: 'pp', model: 'pm' })
   })
 })
 
 describe('reconcileWorkerReasoning：档位兼容收口', () => {
-  const options = { provider: 'p', model: 'm', reasoningEffort: 'medium' as const }
+  const options = {
+    provider: 'p',
+    model: 'm',
+    reasoningEffort: 'medium' as const,
+  }
 
   it('目录支持 = 原样携带', async () => {
-    await expect(reconcileWorkerReasoning(options, async () => ['low', 'high', 'medium'])).resolves.toBe(options)
+    await expect(
+      reconcileWorkerReasoning(options, async () => ['low', 'high', 'medium']),
+    ).resolves.toBe(options)
   })
 
   it('目录不支持 = 剥离 reasoningEffort（回落默认档）', async () => {
-    await expect(reconcileWorkerReasoning(options, async () => ['low', 'high'])).resolves.toEqual({
+    await expect(
+      reconcileWorkerReasoning(options, async () => ['low', 'high']),
+    ).resolves.toEqual({
       provider: 'p',
       model: 'm',
     })
   })
 
   it('目录不可知（undefined/解析拒绝/解析器缺席）= 不判原样携带', async () => {
-    await expect(reconcileWorkerReasoning(options, undefined)).resolves.toBe(options)
-    await expect(reconcileWorkerReasoning(options, async () => undefined)).resolves.toBe(options)
-    await expect(reconcileWorkerReasoning(options, async () => { throw new Error('resolve failed') })).resolves.toBe(options)
+    await expect(reconcileWorkerReasoning(options, undefined)).resolves.toBe(
+      options,
+    )
+    await expect(
+      reconcileWorkerReasoning(options, async () => undefined),
+    ).resolves.toBe(options)
+    await expect(
+      reconcileWorkerReasoning(options, async () => {
+        throw new Error('resolve failed')
+      }),
+    ).resolves.toBe(options)
   })
 
   it('目录已知但空支持表 = 不支持 → 剥离 reasoningEffort', async () => {
-    await expect(reconcileWorkerReasoning(options, async () => [])).resolves.toEqual({ provider: 'p', model: 'm' })
+    await expect(
+      reconcileWorkerReasoning(options, async () => []),
+    ).resolves.toEqual({ provider: 'p', model: 'm' })
   })
 
   it('无 reasoningEffort / options undefined = 原样透传', async () => {
-    await expect(reconcileWorkerReasoning({ provider: 'p', model: 'm' }, async () => [])).resolves.toEqual({
+    await expect(
+      reconcileWorkerReasoning({ provider: 'p', model: 'm' }, async () => []),
+    ).resolves.toEqual({
       provider: 'p',
       model: 'm',
     })
-    await expect(reconcileWorkerReasoning(undefined, async () => [])).resolves.toBeUndefined()
+    await expect(
+      reconcileWorkerReasoning(undefined, async () => []),
+    ).resolves.toBeUndefined()
   })
 })

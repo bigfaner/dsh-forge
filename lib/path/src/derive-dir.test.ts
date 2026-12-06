@@ -44,7 +44,9 @@ describe('AC1 flatten 规则（原型 deriveTaskStore 同口径——与 apps/we
 
   it('尾分隔符剪除 / UNC 双前导 / POSIX 前导', () => {
     expect(flattenWorkspacePath('Z:\\project\\')).toBe('Z-project')
-    expect(flattenWorkspacePath('\\\\server\\share\\data')).toBe('--server-share-data')
+    expect(flattenWorkspacePath('\\\\server\\share\\data')).toBe(
+      '--server-share-data',
+    )
     expect(flattenWorkspacePath('/home/user')).toBe('-home-user')
   })
 })
@@ -65,7 +67,9 @@ describe('AC1 hash8（sha-256 前 8 hex 小写；输入先 normalizeDirSpelling 
 
   it('大小写仍拼写敏感（归一不折叠大小写——junction/改名「疑似移动」信号面保留）', () => {
     expect(hash8OfPath('z:\\PROJECT\\dsh')).toBe('98423268')
-    expect(hash8OfPath('z:\\PROJECT\\dsh')).not.toBe(hash8OfPath('Z:\\project\\dsh'))
+    expect(hash8OfPath('z:\\PROJECT\\dsh')).not.toBe(
+      hash8OfPath('Z:\\project\\dsh'),
+    )
     expect(hash8OfPath('Z:\\project\\dsh-junction')).toBe('34078aa9')
   })
 
@@ -81,20 +85,30 @@ describe('AC1 存量键兼容读（key-audit M2 评估留痕）：反斜杠 cwd 
     // 存量形态：harness 反斜杠 cwd 直入 hash8（归一前原样哈希 = 归一后同串）→ 存量键值不变
     expect(hash8OfPath('Z:\\project\\dsh')).toBe('9d2471be') // 归一前 pin 字面量同值
     // 键族形态：git worktree list 正斜杠输出 → 同键（M2 断裂收口）
-    expect(deriveDirName('Z:/project/dsh')).toBe(deriveDirName('Z:\\project\\dsh'))
-    expect(deriveTaskStoreDir('Z:\\forge-home', 'Z:/project/dsh')).toBe(deriveTaskStoreDir('Z:\\forge-home', 'Z:\\project\\dsh'))
+    expect(deriveDirName('Z:/project/dsh')).toBe(
+      deriveDirName('Z:\\project\\dsh'),
+    )
+    expect(deriveTaskStoreDir('Z:\\forge-home', 'Z:/project/dsh')).toBe(
+      deriveTaskStoreDir('Z:\\forge-home', 'Z:\\project\\dsh'),
+    )
   })
 })
 
 describe('AC1 G1-12 pin：每工作区 DB 布局逐字（{tasksHome}/{flatten}@{hash8}——部署锚 schema.sql 头注同源）', () => {
   it('反斜杠 home → `\\` 连接：Z:\\project\\dsh → Z:\\forge-home\\Z-project-dsh@9d2471be', () => {
-    expect(deriveTaskStoreDir('Z:\\forge-home', 'Z:\\project\\dsh')).toBe('Z:\\forge-home\\Z-project-dsh@9d2471be')
+    expect(deriveTaskStoreDir('Z:\\forge-home', 'Z:\\project\\dsh')).toBe(
+      'Z:\\forge-home\\Z-project-dsh@9d2471be',
+    )
     expect(deriveDirName('Z:\\project\\dsh')).toBe('Z-project-dsh@9d2471be')
   })
 
   it('正斜杠 home → `/` 连接；home 尾分隔符剪除（原型 deriveTaskStoreDir 同口径）', () => {
-    expect(deriveTaskStoreDir('/home/u/forge', 'Z:\\project\\dsh')).toBe('/home/u/forge/Z-project-dsh@9d2471be')
-    expect(deriveTaskStoreDir('Z:\\forge-home\\', 'Z:\\project\\dsh')).toBe('Z:\\forge-home\\Z-project-dsh@9d2471be')
+    expect(deriveTaskStoreDir('/home/u/forge', 'Z:\\project\\dsh')).toBe(
+      '/home/u/forge/Z-project-dsh@9d2471be',
+    )
+    expect(deriveTaskStoreDir('Z:\\forge-home\\', 'Z:\\project\\dsh')).toBe(
+      'Z:\\forge-home\\Z-project-dsh@9d2471be',
+    )
   })
 })
 
@@ -131,17 +145,26 @@ describe('projectKey 五步派生 golden 参数化（canonical → normalizeDirS
       hash8: '9d2471be',
       dirName: 'Z-project-dsh@9d2471be',
     },
-  ] as const)('$name：五步逐位锚值', ({ canonical, flattened, hash8, dirName }) => {
-    // ① canonical（调用方 realpath 产出入参）→ ② normalizeDirSpelling → ③ flatten
-    expect(flattenWorkspacePath(canonical)).toBe(flattened)
-    // ④ hash8（输入 normalizeDirSpelling canonical 化——M2 键拼写归一）
-    expect(hash8OfPath(canonical)).toBe(hash8)
-    // ⑤ 拼接：{tasksHome}/{flatten}@{hash8}（tasksHome 前缀参数 + 模板——防抖动锚）
-    expect(deriveDirName(canonical)).toBe(dirName)
-    expect(deriveTaskStoreDir('Z:\\forge-home', canonical)).toBe(`Z:\\forge-home\\${dirName}`)
-    expect(deriveTaskStoreDir('/home/u/forge', canonical)).toBe(`/home/u/forge/${dirName}`)
-    expect(deriveTaskStoreDir('Z:\\forge-home\\', canonical)).toBe(`Z:\\forge-home\\${dirName}`) // home 尾分隔符剪除
-  })
+  ] as const)(
+    '$name：五步逐位锚值',
+    ({ canonical, flattened, hash8, dirName }) => {
+      // ① canonical（调用方 realpath 产出入参）→ ② normalizeDirSpelling → ③ flatten
+      expect(flattenWorkspacePath(canonical)).toBe(flattened)
+      // ④ hash8（输入 normalizeDirSpelling canonical 化——M2 键拼写归一）
+      expect(hash8OfPath(canonical)).toBe(hash8)
+      // ⑤ 拼接：{tasksHome}/{flatten}@{hash8}（tasksHome 前缀参数 + 模板——防抖动锚）
+      expect(deriveDirName(canonical)).toBe(dirName)
+      expect(deriveTaskStoreDir('Z:\\forge-home', canonical)).toBe(
+        `Z:\\forge-home\\${dirName}`,
+      )
+      expect(deriveTaskStoreDir('/home/u/forge', canonical)).toBe(
+        `/home/u/forge/${dirName}`,
+      )
+      expect(deriveTaskStoreDir('Z:\\forge-home\\', canonical)).toBe(
+        `Z:\\forge-home\\${dirName}`,
+      ) // home 尾分隔符剪除
+    },
+  )
 })
 
 // ── AC2 注册碰撞三态分类器（Interface 5「表单预检位 + 注册闭包复检」共用纯机械面） ──
@@ -149,11 +172,15 @@ describe('projectKey 五步派生 golden 参数化（canonical → normalizeDirS
 describe('AC2 三态分类：正常新建（无同主体目录）', () => {
   it('tasksHome 缺席（全新机器首注册）→ normal', () => {
     const home = join(tempHome(), 'not-created-yet')
-    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh')).toEqual({ state: 'normal' })
+    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh')).toEqual({
+      state: 'normal',
+    })
   })
 
   it('库根在场但空 → normal', () => {
-    expect(classifyRegistrationCollision(tempHome(), 'Z:\\project\\dsh')).toEqual({ state: 'normal' })
+    expect(
+      classifyRegistrationCollision(tempHome(), 'Z:\\project\\dsh'),
+    ).toEqual({ state: 'normal' })
   })
 
   it('面外条目不计同主体：异主体目录 / 非 hex8 后缀名 / 普通文件同名 → normal', () => {
@@ -162,7 +189,9 @@ describe('AC2 三态分类：正常新建（无同主体目录）', () => {
     mkdirSync(join(home, 'Z-project-dsh-not-hex8')) // 无 @ 分隔
     mkdirSync(join(home, 'Z-project-dsh@nothexxx')) // 后缀非 8 位 hex
     writeFileSync(join(home, 'Z-project-dsh@aaaaaaaa'), 'file') // 普通文件（非目录形态）
-    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh')).toEqual({ state: 'normal' })
+    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh')).toEqual({
+      state: 'normal',
+    })
   })
 })
 
@@ -183,7 +212,9 @@ describe('AC2 三态分类：幂等复用候选（目录在且 hash 一致——
     const home = tempHome()
     mkdirSync(join(home, 'Z-project-dsh@9d2471be'))
     mkdirSync(join(home, 'Z-project-dsh@deadbeef'))
-    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh').state).toBe('present')
+    expect(classifyRegistrationCollision(home, 'Z:\\project\\dsh').state).toBe(
+      'present',
+    )
   })
 })
 

@@ -20,7 +20,13 @@
 // 居中回执 toast（官方 Toast 组件核销复用——不重造，文本「{标题} 已被审核通过」标题实读）；
 // ④拖拽落位 toast 在 hook 执行面出票（「{标题} 从{from} 移动到 {to}」域名实读，同官方 Toast）。
 import type { ReactNode } from 'react'
-import { Checkbox, StateDot, Tag, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Checkbox,
+  StateDot,
+  Tag,
+  Toast,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
 import type { RpcUiStateKind } from './rpc-channels.js'
 import { EmptyState, ErrorBar, SkeletonRows } from './components.js'
@@ -158,9 +164,13 @@ function KnowledgeCardView({
         event.dataTransfer.setData('text/plain', String(card.entryId))
         event.dataTransfer.effectAllowed = 'move'
       }}
-      onClick={onEntryOpen === undefined ? undefined : () => {
-        onEntryOpen(card.entryId)
-      }}
+      onClick={
+        onEntryOpen === undefined
+          ? undefined
+          : () => {
+              onEntryOpen(card.entryId)
+            }
+      }
     >
       <span className="dswf-kn-card-top">
         <span className="dswf-kn-card-title">{card.title}</span>
@@ -208,7 +218,9 @@ function KnowledgeCardView({
       </span>
       {/* J2 底行（左中右三段）：域（左，省略）· 弹性空隙 · 中文状态 chip · 创建时间（右端锚定） */}
       <span className="dswf-kn-card-foot">
-        <span className="dswf-kn-card-dom">{domainLabelOf(card.domainPath)}</span>
+        <span className="dswf-kn-card-dom">
+          {domainLabelOf(card.domainPath)}
+        </span>
         {/* G-1 分组呈现来源标注：scope=global 卡片带「全局」组标签（官方 Tag——双源合流后
             全局库条目可辨来源；项目库卡片零标签 = 默认组零噪音） */}
         {card.scope === 'global' ? (
@@ -245,7 +257,12 @@ function GridError({
         description={errorMessage ?? '索引不可用，稍后自动恢复'}
         action={
           onRetry === undefined ? undefined : (
-            <button type="button" className="dswf-kn-textaction" data-dswf-kn-retry="" onClick={onRetry}>
+            <button
+              type="button"
+              className="dswf-kn-textaction"
+              data-dswf-kn-retry=""
+              onClick={onRetry}
+            >
               重试
             </button>
           )
@@ -285,7 +302,13 @@ export function KnowledgeCardGrid({
 }: KnowledgeCardGridProps): ReactNode {
   if (state === 'skeleton') return <GridSkeleton />
   if (state === 'error') {
-    return <GridError errorMessage={errorMessage} errorUiState={errorUiState} onRetry={onRetry} />
+    return (
+      <GridError
+        errorMessage={errorMessage}
+        errorUiState={errorUiState}
+        onRetry={onRetry}
+      />
+    )
   }
   if (state === 'no-results') {
     return (
@@ -294,7 +317,12 @@ export function KnowledgeCardGrid({
         description="当前域与关键词组合下没有知识条目"
         action={
           onClearFilters === undefined ? undefined : (
-            <button type="button" className="dswf-kn-textaction" data-dswf-clear-filters="" onClick={onClearFilters}>
+            <button
+              type="button"
+              className="dswf-kn-textaction"
+              data-dswf-clear-filters=""
+              onClick={onClearFilters}
+            >
               清除过滤
             </button>
           )
@@ -331,7 +359,12 @@ export function KnowledgeCardGrid({
       {/* J3/J4 动作成功回执 toast（官方 Toast——应用顶部居中 portal，fade 完成归退场；
           seq = 出场键——同文本重放即新计时） */}
       {receipt === undefined ? null : (
-        <Toast key={receipt.seq} text={receipt.text} tone="success" onDone={onReceiptDone ?? (() => {})} />
+        <Toast
+          key={receipt.seq}
+          text={receipt.text}
+          tone="success"
+          onDone={onReceiptDone ?? (() => {})}
+        />
       )}
     </div>
   )

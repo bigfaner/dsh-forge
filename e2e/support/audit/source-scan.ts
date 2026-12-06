@@ -33,7 +33,9 @@ export interface ListSourceOptions {
  * URL 共存概率可忽略，且剥离只会漏报不会误报。
  */
 export function stripSourceComments(src: string): string {
-  const blockErased = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+  const blockErased = src.replace(/\/\*[\s\S]*?\*\//g, (m) =>
+    m.replace(/[^\n]/g, ' '),
+  )
   return blockErased
     .split('\n')
     .map((l) => l.replace(/\/\/.*$/, ''))
@@ -41,13 +43,18 @@ export function stripSourceComments(src: string): string {
 }
 
 /** 递归列源码文件（字母序确定性；符号链接不跟随） */
-export function listSourceFiles(rootDir: string, opts: ListSourceOptions = {}): string[] {
+export function listSourceFiles(
+  rootDir: string,
+  opts: ListSourceOptions = {},
+): string[] {
   const exts = opts.extensions ?? ['.ts', '.tsx', '.mts']
   const out: string[] = []
   const walk = (dir: string): void => {
     let entries
     try {
-      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      )
     } catch {
       return
     }
@@ -62,7 +69,11 @@ export function listSourceFiles(rootDir: string, opts: ListSourceOptions = {}): 
 }
 
 /** 依规则集扫描文件清单（.md 原文、其余剥注释；audit-allow 行豁免） */
-export function scanFilesForRules(absRoot: string, files: readonly string[], rules: readonly SourceScanRule[]): SourceScanHit[] {
+export function scanFilesForRules(
+  absRoot: string,
+  files: readonly string[],
+  rules: readonly SourceScanRule[],
+): SourceScanHit[] {
   const hits: SourceScanHit[] = []
   for (const abs of files) {
     const rel = relative(absRoot, abs).split('\\').join('/')
@@ -77,7 +88,12 @@ export function scanFilesForRules(absRoot: string, files: readonly string[], rul
       if (/audit-allow/.test(src.split('\n')[idx] ?? '')) continue
       for (const rule of rules) {
         if (rule.pattern.test(line)) {
-          hits.push({ rule: rule.id, file: rel, line: idx + 1, text: line.trim().slice(0, 200) })
+          hits.push({
+            rule: rule.id,
+            file: rel,
+            line: idx + 1,
+            text: line.trim().slice(0, 200),
+          })
         }
       }
     }

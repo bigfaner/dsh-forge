@@ -26,7 +26,10 @@ import {
   type WebHost,
 } from '../bundle/support.js'
 
-test.skip(!comboGateOn(), 'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过')
+test.skip(
+  !comboGateOn(),
+  'FORGE_COMBO_E2E=1 真机收口轮专用套件（e2e/SMOKE-LEDGER.md 留痕）——常规跑批跳过',
+)
 
 const PROFILE = 'web'
 const env = comboEnv()
@@ -41,18 +44,31 @@ async function compositionEvidence(): Promise<string> {
   }
   let bundles = ''
   try {
-    const manifest = readFileSync(join(env.dshHome, 'profiles', PROFILE, 'package.json'), 'utf8')
+    const manifest = readFileSync(
+      join(env.dshHome, 'profiles', PROFILE, 'package.json'),
+      'utf8',
+    )
     bundles = manifest.match(/"bundles":\s*\[[^\]]*\]/)?.[0] ?? 'bundles 键缺席'
   } catch {
     bundles = 'profile manifest 读失败'
   }
-  const forgeRows = dump.match(/- id: (?:forge-bundle|project|spec|task-loop|expert-squad|knowledge)\b/g)?.join(',') ?? '零 forge 插行'
-  const comboMark = dump.includes('comboMark') ? 'comboMark 在场' : 'comboMark 缺席'
+  const forgeRows =
+    dump
+      .match(
+        /- id: (?:forge-bundle|project|spec|task-loop|expert-squad|knowledge)\b/g,
+      )
+      ?.join(',') ?? '零 forge 插行'
+  const comboMark = dump.includes('comboMark')
+    ? 'comboMark 在场'
+    : 'comboMark 缺席'
   return `bundles=${bundles}；forgeRows=${forgeRows}；${comboMark}`
 }
 
 /** 越装宿主拉起取证（loud-fail 判据：forge-bundle-conflict diag 事件 或 boot 取证 INV-3 字样） */
-async function expectCrossInstallLoudFail(port: number, label: string): Promise<void> {
+async function expectCrossInstallLoudFail(
+  port: number,
+  label: string,
+): Promise<void> {
   let boot: WebHost | undefined
   let bootErr: unknown
   try {
@@ -72,7 +88,8 @@ async function expectCrossInstallLoudFail(port: number, label: string): Promise<
       if (pointer !== undefined) stdoutEvidence = readFileSync(pointer, 'utf8')
     }
     expect(
-      diag.includes('forge-bundle-conflict') || stdoutEvidence.includes('INV-3'),
+      diag.includes('forge-bundle-conflict') ||
+        stdoutEvidence.includes('INV-3'),
       `${label}越装 loud-fail 取证（diag=${JSON.stringify(diag.slice(-6))}）boot 取证切片=${stdoutEvidence.slice(-400)}；组合实况=${await compositionEvidence()}`,
     ).toBe(true)
   } finally {
@@ -92,17 +109,34 @@ test('INV-3 Path A：bundle 已装 → solo 成员 add exit 0 → 宿主激活�
   await ensureInstalledShared(env, PROFILE)
   await stopHostShared(env)
   // solo 成员安装（bug 本体面：add exit 0——loud-fail 落在激活期，非安装命令）
-  const add = await pluginAdd(env, packTarball(memberSource(env, 'project')), PROFILE)
-  expect(add.code, `solo 成员 add（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`).toBe(0)
+  const add = await pluginAdd(
+    env,
+    packTarball(memberSource(env, 'project')),
+    PROFILE,
+  )
+  expect(
+    add.code,
+    `solo 成员 add（exit=${String(add.code)}）stderr=${add.stderr.slice(-400)}`,
+  ).toBe(0)
   await expectCrossInstallLoudFail(19_761, 'Path A（bundle→solo）')
 })
 
 test('INV-3 Path B：solo 成员已装 → bundle add → 宿主激活期同判 loud-fail', async () => {
   preflightCommitCharge()
   await purgeBaseline(env, PROFILE)
-  const soloAdd = await pluginAdd(env, packTarball(memberSource(env, 'project')), PROFILE)
-  expect(soloAdd.code, `solo 成员 add（exit=${String(soloAdd.code)}）stderr=${soloAdd.stderr.slice(-400)}`).toBe(0)
+  const soloAdd = await pluginAdd(
+    env,
+    packTarball(memberSource(env, 'project')),
+    PROFILE,
+  )
+  expect(
+    soloAdd.code,
+    `solo 成员 add（exit=${String(soloAdd.code)}）stderr=${soloAdd.stderr.slice(-400)}`,
+  ).toBe(0)
   const bundleAdd = await pluginAdd(env, requireBundleSource(env), PROFILE)
-  expect(bundleAdd.code, `bundle add（exit=${String(bundleAdd.code)}）stderr=${bundleAdd.stderr.slice(-400)}`).toBe(0)
+  expect(
+    bundleAdd.code,
+    `bundle add（exit=${String(bundleAdd.code)}）stderr=${bundleAdd.stderr.slice(-400)}`,
+  ).toBe(0)
   await expectCrossInstallLoudFail(19_762, 'Path B（solo→bundle）')
 })

@@ -23,7 +23,9 @@ describe('HeroEmpty（UF-2 首用 hero 空态）', () => {
   it('CTA = button 元素（官方 Button——回调绑定面在；缺席也可渲染）', () => {
     const withCb = renderToStaticMarkup(<HeroEmpty onAddProject={() => {}} />)
     expect(withCb).toMatch(/<button[^>]*data-dswf-cta="add-project"/)
-    expect(renderToStaticMarkup(<HeroEmpty />)).toMatch(/<button[^>]*data-dswf-cta="add-project"/)
+    expect(renderToStaticMarkup(<HeroEmpty />)).toMatch(
+      /<button[^>]*data-dswf-cta="add-project"/,
+    )
   })
   it('「鲸游书海」插画沉底（装饰性——alt 空 + aria-hidden 不进无障碍树）', () => {
     const markup = renderToStaticMarkup(<HeroEmpty />)

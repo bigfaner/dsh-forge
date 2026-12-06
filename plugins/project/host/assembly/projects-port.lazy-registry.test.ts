@@ -3,7 +3,11 @@
 // face 取法改调用期现查（惰性取法注入——port 装配时 face 缺席，注册调用时 face 在场
 // 即注册成功，同宿主 knowledge 插件消费点现查口径对齐）。
 import { describe, expect, it } from 'vitest'
-import { openDomainDb, PROJECT_DB_PREFIX, type DomainDb } from '../db/connection.js'
+import {
+  openDomainDb,
+  PROJECT_DB_PREFIX,
+  type DomainDb,
+} from '../db/connection.js'
 import { createProjectsServicePort } from './projects-port.js'
 import type { OfficialRegistryFace } from '../projects/registry-adapter.js'
 
@@ -59,7 +63,10 @@ describe('projects port——workspaceRegistry face 调用期现查（bug e63515
   })
 
   it('face 始终缺席——create typed 拒绝语义不变（装配降级零副作用保留）', async () => {
-    const port = createProjectsServicePort({ domainDb: mem(), registry: () => undefined })
+    const port = createProjectsServicePort({
+      domainDb: mem(),
+      registry: () => undefined,
+    })
     await expect(
       port.registerProject({
         name: 'x',
@@ -72,10 +79,16 @@ describe('projects port——workspaceRegistry face 调用期现查（bug e63515
   it('face 缺席时点对账 → 空转不再静默：emitDiag warn 留痕 + 空报告（B9a 同口径）', async () => {
     const domainDb = mem()
     const diags: unknown[] = []
-    const port = createProjectsServicePort({ domainDb, registry: () => undefined, onDiag: (p) => diags.push(p) })
+    const port = createProjectsServicePort({
+      domainDb,
+      registry: () => undefined,
+      onDiag: (p) => diags.push(p),
+    })
     const report = await port.reconcileAtStartup()
     expect(report).toEqual({ repaired: [], orphans: [] })
-    expect(diags).toMatchObject([{ level: 'warn', event: 'project-reconcile-degraded' }])
+    expect(diags).toMatchObject([
+      { level: 'warn', event: 'project-reconcile-degraded' },
+    ])
     domainDb.db.close()
   })
 })

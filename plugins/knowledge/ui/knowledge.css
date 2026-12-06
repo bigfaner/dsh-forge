@@ -81,7 +81,8 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--dsw-font-s-14-line-height) var(--dsw-font-l-20-line-height) var(--dsw-font-l-20-line-height);
+  padding: var(--dsw-font-s-14-line-height) var(--dsw-font-l-20-line-height)
+    var(--dsw-font-l-20-line-height);
 }
 
 /* ── 域目录树（自绘领域组件——官方无域树行件；常展开 ≤3 层） ── */
@@ -204,7 +205,9 @@
   height: 24px; /* dsw-raw 原型域树行刻度 */
   box-sizing: border-box;
   padding: 0 6px; /* dsw-raw 原型域树行内刻度 */
-  padding-inline-start: calc(6px + var(--dswf-depth, 0) * 13px); /* dsw-raw 原型层级缩进刻度（depth 变量由行注入） */
+  padding-inline-start: calc(
+    6px + var(--dswf-depth, 0) * 13px
+  ); /* dsw-raw 原型层级缩进刻度（depth 变量由行注入） */
   border: none;
   border-radius: var(--dsw-radius-sm);
   background: transparent;
@@ -242,7 +245,10 @@
 /* ── 卡片网格（auto-fill 多列——原型 kb-cards 同型） ── */
 .dswf-kn-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); /* 原型网格列刻度（minmax 非令牌面） */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(300px, 1fr)
+  ); /* 原型网格列刻度（minmax 非令牌面） */
   gap: var(--dsw-font-xs-13-line-height);
   align-items: start;
   align-content: start;
@@ -354,8 +360,14 @@
 }
 
 .dswf-kn-card-status.is-actionable {
-  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warning-primary));
-  border-color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warning-primary));
+  color: var(
+    --dsw-alias-state-warn-label,
+    var(--dsw-alias-state-warning-primary)
+  );
+  border-color: var(
+    --dsw-alias-state-warn-label,
+    var(--dsw-alias-state-warning-primary)
+  );
   background: transparent;
   cursor: var(--dsh-cursor-pointer, pointer);
 }
@@ -365,7 +377,8 @@
 }
 
 .dswf-kn-card-status.is-actionable:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width, 2px) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
@@ -379,7 +392,10 @@
 /* ── 网格骨架（首装/索引重建中——UF-6 States「加载中」） ── */
 .dswf-kn-skeleton {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); /* 原型网格列刻度（minmax 非令牌面） */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(300px, 1fr)
+  ); /* 原型网格列刻度（minmax 非令牌面） */
   gap: var(--dsw-font-xs-13-line-height);
 }
 
@@ -456,7 +472,9 @@
   align-items: center;
   gap: var(--dsw-font-xs-13-line-height);
   min-height: 30px; /* 任务弹窗标题栏收紧刻度（D43 同值） */
-  padding-block: var(--dsw-font-xs-13-line-height); /* 头行下移留白（标题/关闭钮垂直呼吸——专家 dialog 同感） */
+  padding-block: var(
+    --dsw-font-xs-13-line-height
+  ); /* 头行下移留白（标题/关闭钮垂直呼吸——专家 dialog 同感） */
   padding-inline: var(--dsw-font-s-14-line-height);
   cursor: var(--dsh-cursor-move, move);
   user-select: none;
@@ -544,7 +562,10 @@
 
 .dswf-kn-drawer-meta {
   display: grid;
-  grid-template-columns: repeat(4, 1fr); /* 四列同行刻度（fr 非令牌面——用户裁决） */
+  grid-template-columns: repeat(
+    4,
+    1fr
+  ); /* 四列同行刻度（fr 非令牌面——用户裁决） */
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-md);
@@ -576,7 +597,9 @@
   box-sizing: border-box;
   width: 78px; /* dsw-raw 原型元数据标签列宽刻度 */
   padding: 4px var(--dsw-font-xs-13-line-height); /* dsw-raw 紧凑行距（用户裁决——行高收紧） */
-  background: var(--dsw-alias-bg-layer-3); /* 弹窗面上抬一阶（原型暗色同型：表底 layer-1 · 标签 layer-2） */
+  background: var(
+    --dsw-alias-bg-layer-3
+  ); /* 弹窗面上抬一阶（原型暗色同型：表底 layer-1 · 标签 layer-2） */
   font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
@@ -787,7 +810,8 @@
 }
 
 .dswf-kn-card-chip.is-actionable:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width, 2px) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
@@ -957,7 +981,8 @@
 .dswf-kn-kwedit:focus-visible,
 .dswf-kn-kwadd:focus-visible,
 .dswf-kn-kwx:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width, 2px) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 

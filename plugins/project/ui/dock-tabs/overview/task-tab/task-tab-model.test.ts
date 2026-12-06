@@ -60,13 +60,25 @@ describe('taskSubRowParts（AC1 副行承重：类型/优先级/实际耗时[com
   })
 
   it('非 completed 不显实际耗时（v15 口径）；缺省字段逐项省略', () => {
-    const parts = taskSubRowParts(cardFixture({ taskStatus: 'in_progress', priority: undefined, actualDurationMs: undefined, prerequisites: [], sessionCount: 0 }))
+    const parts = taskSubRowParts(
+      cardFixture({
+        taskStatus: 'in_progress',
+        priority: undefined,
+        actualDurationMs: undefined,
+        prerequisites: [],
+        sessionCount: 0,
+      }),
+    )
     expect(parts).toEqual(['coding-feature'])
   })
 
   it('completed 但耗时缺/≤0 也不显（formatActualDuration 归一）', () => {
-    expect(taskSubRowParts(cardFixture({ actualDurationMs: undefined }))).not.toContain('实际耗时')
-    expect(taskSubRowParts(cardFixture({ actualDurationMs: 0 }))).not.toContain('实际耗时')
+    expect(
+      taskSubRowParts(cardFixture({ actualDurationMs: undefined })),
+    ).not.toContain('实际耗时')
+    expect(taskSubRowParts(cardFixture({ actualDurationMs: 0 }))).not.toContain(
+      '实际耗时',
+    )
   })
 })
 
@@ -80,7 +92,9 @@ describe('taskHoverLabel（m3.1 D36 ⑥——悬停有意义化：face 全名兜
 
   it('估时在场才带（TaskCard.estimatedTime——行面零承载的非可见位字段）', () => {
     expect(taskHoverLabel(cardFixture(), 'face')).toContain('估时 4h')
-    expect(taskHoverLabel(cardFixture({ estimatedTime: undefined }), 'face')).not.toContain('估时')
+    expect(
+      taskHoverLabel(cardFixture({ estimatedTime: undefined }), 'face'),
+    ).not.toContain('估时')
   })
 
   it('零复读：优先级/实际耗时已由副行可见——不重入悬停注（缺席字段不硬凑）', () => {
@@ -142,7 +156,9 @@ describe('dagVisibleSet（AC4 chips 过滤三视图统一——DAG vis 集）', 
   it('节点 = graph.tasks ∩ list 结果（list 序 = 服务端排序）；边 = 两端均可见', () => {
     const vis = dagVisibleSet(cards, graph)
     expect(vis.nodes.map((t) => t.taskId)).toEqual(['b', 'a'])
-    expect(vis.edges).toEqual([{ taskId: 'b', prerequisiteId: 'a', origin: 'manual' }])
+    expect(vis.edges).toEqual([
+      { taskId: 'b', prerequisiteId: 'a', origin: 'manual' },
+    ])
   })
 
   it('graph 缺席（非 DAG 视图/在途）= cards 原样 + 空边', () => {
@@ -187,18 +203,47 @@ describe('taskStatusTagTone（状态 tag 官方 tone 映射）', () => {
 })
 
 describe('resolveContainer（容器选中解析——显式命中优先，缺省首项·稳定序）', () => {
-  const feature = { kind: 'feature', slug: 'feat-a', title: 'A', mode: 'expedition', taskCount: 3, statusCounts: {} } as const
-  const proposal = { kind: 'proposal', slug: 'blitz-p', title: 'P', mode: 'blitz', taskCount: 2, statusCounts: {} } as const
+  const feature = {
+    kind: 'feature',
+    slug: 'feat-a',
+    title: 'A',
+    mode: 'expedition',
+    taskCount: 3,
+    statusCounts: {},
+  } as const
+  const proposal = {
+    kind: 'proposal',
+    slug: 'blitz-p',
+    title: 'P',
+    mode: 'blitz',
+    taskCount: 2,
+    statusCounts: {},
+  } as const
 
   it('显式注入按 slug 命中（kind 不参与——taskFocus 聚焦/用户本地切换）', () => {
-    expect(resolveContainer([feature, proposal], { kind: 'proposal', slug: 'blitz-p' })?.slug).toBe('blitz-p')
+    expect(
+      resolveContainer([feature, proposal], {
+        kind: 'proposal',
+        slug: 'blitz-p',
+      })?.slug,
+    ).toBe('blitz-p')
     // 聚焦载荷 kind 与选项不一致仍按 slug 命中（修前：kind 不等即回落首项——错容器）
-    expect(resolveContainer([feature, proposal], { kind: 'feature', slug: 'blitz-p' })?.slug).toBe('blitz-p')
+    expect(
+      resolveContainer([feature, proposal], {
+        kind: 'feature',
+        slug: 'blitz-p',
+      })?.slug,
+    ).toBe('blitz-p')
   })
 
   it('显式未命中 = 回落首项（稳定排序——slug 聚合序）', () => {
-    expect(resolveContainer([feature, proposal], { kind: 'feature', slug: 'ghost' })?.slug).toBe('feat-a')
-    expect(resolveContainer([feature, proposal], undefined)?.slug).toBe('feat-a')
+    expect(
+      resolveContainer([feature, proposal], { kind: 'feature', slug: 'ghost' })
+        ?.slug,
+    ).toBe('feat-a')
+    expect(resolveContainer([feature, proposal], undefined)?.slug).toBe(
+      'feat-a',
+    )
     expect(resolveContainer([proposal], undefined)?.slug).toBe('blitz-p')
   })
 
@@ -208,7 +253,12 @@ describe('resolveContainer（容器选中解析——显式命中优先，缺省
 })
 
 describe('tasksEmptyView（空态分派——总 0/搜索/过滤组合）', () => {
-  const base = { search: '', searchActive: false, hasStatusFilter: false, total: 5 }
+  const base = {
+    search: '',
+    searchActive: false,
+    hasStatusFilter: false,
+    total: 5,
+  }
 
   it('有卡 = undefined（非空）', () => {
     expect(tasksEmptyView({ ...base, cards: [cardFixture()] })).toBeUndefined()
@@ -220,12 +270,22 @@ describe('tasksEmptyView（空态分派——总 0/搜索/过滤组合）', () =
   })
 
   it('全部容器作用域总数 0 = 暂无任务（不称「容器」）', () => {
-    const view = tasksEmptyView({ ...base, total: 0, cards: [], allContainers: true })
+    const view = tasksEmptyView({
+      ...base,
+      total: 0,
+      cards: [],
+      allContainers: true,
+    })
     expect(view?.title).toBe('暂无任务')
   })
 
   it('搜索在场空结果 = 无匹配', () => {
-    const view = tasksEmptyView({ ...base, searchActive: true, search: '不存在的词', cards: [] })
+    const view = tasksEmptyView({
+      ...base,
+      searchActive: true,
+      search: '不存在的词',
+      cards: [],
+    })
     expect(view?.title).toBe('无匹配「不存在的词」的任务')
   })
 

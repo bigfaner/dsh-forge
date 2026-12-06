@@ -36,7 +36,9 @@ export interface OfficialRegistryFace {
   resolveByPath?(path: string): Promise<OfficialWorkspaceFace | undefined>
 }
 
-export type RegistryEntryMutable = RegistryEntry & { setTitle?(title: string): Promise<void> }
+export type RegistryEntryMutable = RegistryEntry & {
+  setTitle?(title: string): Promise<void>
+}
 
 /**
  * 注册域 registry 端口（注入缝）——register 补偿链 / reconcile 对账 / queries 标题读面的
@@ -54,14 +56,22 @@ export interface ProjectRegistryPort {
 
 /** 官方实体 → 端口 entry 投影（setTitle/sessionIds 透传可缺席）。 */
 function toEntry(w: OfficialWorkspaceFace): RegistryEntryMutable {
-  return { workspaceId: w.id, wsPath: w.path, title: w.title, sessionIds: w.sessionIds, setTitle: w.setTitle }
+  return {
+    workspaceId: w.id,
+    wsPath: w.path,
+    title: w.title,
+    sessionIds: w.sessionIds,
+    setTitle: w.setTitle,
+  }
 }
 
 /**
  * 官方 workspaceRegistry face → ProjectRegistryPort 适配（装配期唯一缝合点——
  * 域服务只认端口，测试与未来替身注入面）。
  */
-export function createRegistryAdapter(face: OfficialRegistryFace): ProjectRegistryPort {
+export function createRegistryAdapter(
+  face: OfficialRegistryFace,
+): ProjectRegistryPort {
   return {
     list: async () => (await face.list()).map(toEntry),
     get: async (workspaceId) => {

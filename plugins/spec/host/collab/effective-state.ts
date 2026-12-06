@@ -6,16 +6,19 @@
 
 /** 协作状态投影（forge/spec 事件折叠态）：active + 可空锚 slug。 */
 export interface CollabState {
-  readonly active: boolean;
-  readonly slug: string | null;
+  readonly active: boolean
+  readonly slug: string | null
 }
 
 /**
  * 叠加读：挂起意图优先，否则投影折叠态。
  * 纯函数——不修改入参，不产生副作用。
  */
-export function effectiveState(pending: CollabState | null, logged: CollabState): CollabState {
-  return pending ?? logged;
+export function effectiveState(
+  pending: CollabState | null,
+  logged: CollabState,
+): CollabState {
+  return pending ?? logged
 }
 
 /**
@@ -30,7 +33,7 @@ export function evaluateSections(
   sections: { readonly collab: () => string; readonly stage: () => string },
 ): { readonly collab: string; readonly stage: string } {
   if (!effectiveState(pending, logged).active) {
-    return { collab: "", stage: "" };
+    return { collab: '', stage: '' }
   }
-  return { collab: sections.collab(), stage: sections.stage() };
+  return { collab: sections.collab(), stage: sections.stage() }
 }

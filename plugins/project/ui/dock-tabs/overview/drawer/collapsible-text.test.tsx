@@ -3,7 +3,12 @@
 // （受控 props 夹取双态——SSR renderToStaticMarkup 仓库形制）/ 展开全文保留换行 / 单行直显。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CollapsibleText, Fold, firstLineOf, isMultiline } from './collapsible-text.js'
+import {
+  CollapsibleText,
+  Fold,
+  firstLineOf,
+  isMultiline,
+} from './collapsible-text.js'
 
 const MULTILINE = '第一行摘要\n第二行细节\n第三行收尾'
 
@@ -33,7 +38,9 @@ describe('CollapsibleText（单源面）', () => {
   })
 
   it('受控展开：全文渲染且 pre-wrap 保留换行（\\n 字面在源文本节点中）', () => {
-    const html = renderToStaticMarkup(<CollapsibleText text={MULTILINE} expanded={true} />)
+    const html = renderToStaticMarkup(
+      <CollapsibleText text={MULTILINE} expanded={true} />,
+    )
     expect(html).toContain('data-dswf-td-fold="expanded"')
     expect(html).toContain('第一行摘要\n第二行细节\n第三行收尾')
     expect(html).toContain('dswf-td-fold-text')

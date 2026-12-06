@@ -4,105 +4,144 @@
 // 现值 awaiting_acceptance 且聚合派生达成）+ queryRoadmapAchievement（读面装配——聚合派生
 // 纯函数 + 零承载 warns 经 emitDiag info 留痕不静默）。
 // 达成 = 聚合派生查询期现算（零写点、零状态列）；达成态确认是 human-only 状态流转。
-import { withTransaction } from "@dsh-forge/lib-db";
-import { emitDiagOrFallback, type DiagEventPayload } from "@dsh-forge/lib-diag";
-import type { AcEntry, MilestoneRow, ObjectiveStatus, RoadmapRow, TransitionActor } from "../../db/row-types.js";
-import type { SpecDomainDb } from "../../db/connection.js";
-import { roadmapMachine } from "../status-machines.js";
-import { parseAcEntries } from "./ac-entries.js";
-import { deriveMilestoneAchieved, deriveRoadmapAchievement, type MilestoneAggregate, type ZeroCarrierWarn } from "./completed-derivation.js";
-import { SpecError } from "./errors.js";
+import { withTransaction } from '@dsh-forge/lib-db'
+import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import type {
+  AcEntry,
+  MilestoneRow,
+  ObjectiveStatus,
+  RoadmapRow,
+  TransitionActor,
+} from '../../db/row-types.js'
+import type { SpecDomainDb } from '../../db/connection.js'
+import { roadmapMachine } from '../status-machines.js'
+import { parseAcEntries } from './ac-entries.js'
+import {
+  deriveMilestoneAchieved,
+  deriveRoadmapAchievement,
+  type MilestoneAggregate,
+  type ZeroCarrierWarn,
+} from './completed-derivation.js'
+import { SpecError } from './errors.js'
 
-type RoadmapDiagPayload = Omit<DiagEventPayload, "process">;
+type RoadmapDiagPayload = Omit<DiagEventPayload, 'process'>
 
 /** Roadmap 服务域动词依赖（SpecVerbDeps 同形注入——装配面/测试同径组合）。 */
 export interface RoadmapVerbDeps {
-  db: SpecDomainDb["db"];
-  repos: Pick<SpecDomainDb["repos"], "roadmaps" | "milestones" | "transitions" | "specs">;
-  generateId?: () => string;
-  now?: () => string;
-  onDiag?: (payload: RoadmapDiagPayload) => void;
+  db: SpecDomainDb['db']
+  repos: Pick<
+    SpecDomainDb['repos'],
+    'roadmaps' | 'milestones' | 'transitions' | 'specs'
+  >
+  generateId?: () => string
+  now?: () => string
+  onDiag?: (payload: RoadmapDiagPayload) => void
 }
 
 export interface CreateRoadmapInput {
-  readonly projectKey: string;
-  readonly slug: string;
-  readonly title: string;
-  readonly brief?: string;
+  readonly projectKey: string
+  readonly slug: string
+  readonly title: string
+  readonly brief?: string
   /** 产品级 AC 清单（无 address——承载指向单源存 milestone 侧）；缺席 = 空 AC */
-  readonly acEntries?: AcEntry[];
+  readonly acEntries?: AcEntry[]
 }
 
 export interface UpdateRoadmapInput {
-  readonly projectKey: string;
-  readonly slug: string;
-  readonly title?: string;
-  readonly brief?: string;
+  readonly projectKey: string
+  readonly slug: string
+  readonly title?: string
+  readonly brief?: string
   /** 全量替换 ac_json（结构校验同门）；undefined = 不动 */
-  readonly acEntries?: AcEntry[];
+  readonly acEntries?: AcEntry[]
 }
 
 export interface TransitionRoadmapInput {
-  readonly roadmapId: string;
-  readonly to: ObjectiveStatus;
-  readonly note?: string;
-  readonly actor: TransitionActor;
+  readonly roadmapId: string
+  readonly to: ObjectiveStatus
+  readonly note?: string
+  readonly actor: TransitionActor
 }
 
 export interface ConfirmRoadmapAchievedInput {
-  readonly roadmapId: string;
-  readonly note?: string;
-  readonly actor: TransitionActor;
+  readonly roadmapId: string
+  readonly note?: string
+  readonly actor: TransitionActor
 }
 
 /** queryRoadmapAchievement 出参 DTO（M5 看板数据面——perMilestone 下钻结构）。 */
 export interface RoadmapAchievementDto {
-  readonly roadmap: RoadmapRow;
-  readonly completed: boolean;
+  readonly roadmap: RoadmapRow
+  readonly completed: boolean
   readonly perMilestone: ReadonlyArray<{
-    readonly milestoneId: string;
-    readonly seq: number;
-    readonly title: string;
-    readonly milestoneStatus: ObjectiveStatus;
-    readonly specCount: number;
-    readonly allCompleted: boolean;
-  }>;
-  readonly warns: readonly ZeroCarrierWarn[];
+    readonly milestoneId: string
+    readonly seq: number
+    readonly title: string
+    readonly milestoneStatus: ObjectiveStatus
+    readonly specCount: number
+    readonly allCompleted: boolean
+  }>
+  readonly warns: readonly ZeroCarrierWarn[]
 }
 
 function emit(deps: RoadmapVerbDeps, payload: RoadmapDiagPayload): void {
-  emitDiagOrFallback(deps.onDiag, payload);
+  emitDiagOrFallback(deps.onDiag, payload)
 }
 
 function requireRoadmap(deps: RoadmapVerbDeps, roadmapId: string): RoadmapRow {
-  const roadmap = deps.repos.roadmaps.findById(roadmapId);
+  const roadmap = deps.repos.roadmaps.findById(roadmapId)
   if (roadmap === undefined) {
-    throw new SpecError("ERR_SPEC_ROADMAP_UNKNOWN", `roadmap 缺席：${roadmapId}`, { roadmapId });
+    throw new SpecError(
+      'ERR_SPEC_ROADMAP_UNKNOWN',
+      `roadmap 缺席：${roadmapId}`,
+      { roadmapId },
+    )
   }
-  return roadmap;
+  return roadmap
 }
 
 function requireActor(actor: TransitionActor): void {
-  if (actor !== "plugin-tool" && actor !== "ui") {
-    throw new SpecError("ERR_SPEC_ACTOR_INVALID", `非法动作者通道：${actor}`, { actor });
+  if (actor !== 'plugin-tool' && actor !== 'ui') {
+    throw new SpecError('ERR_SPEC_ACTOR_INVALID', `非法动作者通道：${actor}`, {
+      actor,
+    })
   }
 }
 
-function assertTransitionAllowed(from: ObjectiveStatus, to: ObjectiveStatus): void {
+function assertTransitionAllowed(
+  from: ObjectiveStatus,
+  to: ObjectiveStatus,
+): void {
   try {
-    roadmapMachine.assertTransition(from, to);
+    roadmapMachine.assertTransition(from, to)
   } catch {
-    throw new SpecError("ERR_SPEC_ILLEGAL_TRANSITION", `非法 roadmap 状态流转：${from} → ${to}`, {
-      fromStatus: from,
-      toStatus: to,
-    });
+    throw new SpecError(
+      'ERR_SPEC_ILLEGAL_TRANSITION',
+      `非法 roadmap 状态流转：${from} → ${to}`,
+      {
+        fromStatus: from,
+        toStatus: to,
+      },
+    )
   }
 }
 
 /** noteRequired 守卫单点 = edgeMeta(...).noteRequired（status-machine.md §4 条目 7）。 */
-function assertNoteSatisfied(from: ObjectiveStatus, to: ObjectiveStatus, note: string | undefined, roadmapId: string): void {
-  if (roadmapMachine.edgeMeta(from, to)?.noteRequired === true && (!note || !note.trim())) {
-    throw new SpecError("ERR_SPEC_REJECT_NOTE_REQUIRED", "roadmap 退回必须附理由（note 必填）", { roadmapId });
+function assertNoteSatisfied(
+  from: ObjectiveStatus,
+  to: ObjectiveStatus,
+  note: string | undefined,
+  roadmapId: string,
+): void {
+  if (
+    roadmapMachine.edgeMeta(from, to)?.noteRequired === true &&
+    (!note || !note.trim())
+  ) {
+    throw new SpecError(
+      'ERR_SPEC_REJECT_NOTE_REQUIRED',
+      'roadmap 退回必须附理由（note 必填）',
+      { roadmapId },
+    )
   }
 }
 
@@ -112,14 +151,22 @@ function readMilestoneAggregates(
   roadmapId: string,
 ): Array<{ row: MilestoneRow; specCount: number; allCompleted: boolean }> {
   return deps.repos.milestones.listByRoadmap(roadmapId).map((row) => {
-    const specs = deps.repos.specs.specsByMilestone(row.id);
-    return { row, specCount: specs.length, allCompleted: deriveMilestoneAchieved(specs) };
-  });
+    const specs = deps.repos.specs.specsByMilestone(row.id)
+    return {
+      row,
+      specCount: specs.length,
+      allCompleted: deriveMilestoneAchieved(specs),
+    }
+  })
 }
 
 function toPerMilestone(
-  aggregates: ReadonlyArray<{ row: MilestoneRow; specCount: number; allCompleted: boolean }>,
-): RoadmapAchievementDto["perMilestone"] {
+  aggregates: ReadonlyArray<{
+    row: MilestoneRow
+    specCount: number
+    allCompleted: boolean
+  }>,
+): RoadmapAchievementDto['perMilestone'] {
   return aggregates.map((a) => ({
     milestoneId: a.row.id,
     seq: a.row.seq,
@@ -127,26 +174,43 @@ function toPerMilestone(
     milestoneStatus: a.row.milestoneStatus,
     specCount: a.specCount,
     allCompleted: a.allCompleted,
-  }));
+  }))
 }
 
 function toAggregateValueObjects(
-  aggregates: ReadonlyArray<{ row: MilestoneRow; specCount: number; allCompleted: boolean }>,
+  aggregates: ReadonlyArray<{
+    row: MilestoneRow
+    specCount: number
+    allCompleted: boolean
+  }>,
 ): MilestoneAggregate[] {
   return aggregates.map((a) => ({
     specCount: a.specCount,
     allCompleted: a.allCompleted,
-    addresses: a.row.acJson.map((e) => e.address).filter((ad): ad is string => ad !== undefined),
-  }));
+    addresses: a.row.acJson
+      .map((e) => e.address)
+      .filter((ad): ad is string => ad !== undefined),
+  }))
 }
 
-export function createRoadmap(deps: RoadmapVerbDeps, input: CreateRoadmapInput): RoadmapRow {
-  const now = deps.now ?? (() => new Date().toISOString());
-  if (deps.repos.roadmaps.getBySlug(input.projectKey, input.slug) !== undefined) {
-    throw new SpecError("ERR_SPEC_DUPLICATE_SLUG", `roadmap slug 重复：${input.slug}`, { slug: input.slug });
+export function createRoadmap(
+  deps: RoadmapVerbDeps,
+  input: CreateRoadmapInput,
+): RoadmapRow {
+  const now = deps.now ?? (() => new Date().toISOString())
+  if (
+    deps.repos.roadmaps.getBySlug(input.projectKey, input.slug) !== undefined
+  ) {
+    throw new SpecError(
+      'ERR_SPEC_DUPLICATE_SLUG',
+      `roadmap slug 重复：${input.slug}`,
+      { slug: input.slug },
+    )
   }
-  const acJson = parseAcEntries(input.acEntries ?? [], { generateId: deps.generateId });
-  const ts = now();
+  const acJson = parseAcEntries(input.acEntries ?? [], {
+    generateId: deps.generateId,
+  })
+  const ts = now()
   const row: RoadmapRow = {
     id: (deps.generateId ?? (() => crypto.randomUUID()))(),
     projectKey: input.projectKey,
@@ -154,24 +218,32 @@ export function createRoadmap(deps: RoadmapVerbDeps, input: CreateRoadmapInput):
     title: input.title,
     brief: input.brief ?? null,
     acJson,
-    roadmapStatus: "pending",
+    roadmapStatus: 'pending',
     createdAt: ts,
     updatedAt: ts,
-  };
-  deps.repos.roadmaps.insertRoadmap(row);
-  return row;
+  }
+  deps.repos.roadmaps.insertRoadmap(row)
+  return row
 }
 
-export function updateRoadmap(deps: RoadmapVerbDeps, input: UpdateRoadmapInput): RoadmapRow {
-  const now = deps.now ?? (() => new Date().toISOString());
-  const roadmap = deps.repos.roadmaps.getBySlug(input.projectKey, input.slug);
+export function updateRoadmap(
+  deps: RoadmapVerbDeps,
+  input: UpdateRoadmapInput,
+): RoadmapRow {
+  const now = deps.now ?? (() => new Date().toISOString())
+  const roadmap = deps.repos.roadmaps.getBySlug(input.projectKey, input.slug)
   if (roadmap === undefined) {
-    throw new SpecError("ERR_SPEC_ROADMAP_UNKNOWN", `roadmap 缺席：${input.slug}`, { slug: input.slug });
+    throw new SpecError(
+      'ERR_SPEC_ROADMAP_UNKNOWN',
+      `roadmap 缺席：${input.slug}`,
+      { slug: input.slug },
+    )
   }
-  const acJson = input.acEntries !== undefined
-    ? parseAcEntries(input.acEntries, { generateId: deps.generateId })
-    : undefined;
-  const ts = now();
+  const acJson =
+    input.acEntries !== undefined
+      ? parseAcEntries(input.acEntries, { generateId: deps.generateId })
+      : undefined
+  const ts = now()
   return withTransaction(deps.db, () => {
     deps.repos.roadmaps.updateRoadmapFields(
       roadmap.id,
@@ -181,9 +253,9 @@ export function updateRoadmap(deps: RoadmapVerbDeps, input: UpdateRoadmapInput):
         ...(acJson !== undefined ? { acJson } : {}),
       },
       ts,
-    );
-    return deps.repos.roadmaps.findById(roadmap.id)!;
-  });
+    )
+    return deps.repos.roadmaps.findById(roadmap.id)!
+  })
 }
 
 /**
@@ -191,28 +263,31 @@ export function updateRoadmap(deps: RoadmapVerbDeps, input: UpdateRoadmapInput):
  * append）。机械边沿（开工/待验收）由 objective-lifecycle 链式收口驱动，本动词承接
  * 显式流转与验收退回（noteRequired 边守卫）。
  */
-export function transitionRoadmap(deps: RoadmapVerbDeps, input: TransitionRoadmapInput): RoadmapRow {
-  requireActor(input.actor);
-  const now = deps.now ?? (() => new Date().toISOString());
-  const generateId = deps.generateId ?? (() => crypto.randomUUID());
-  const roadmap = requireRoadmap(deps, input.roadmapId);
-  assertTransitionAllowed(roadmap.roadmapStatus, input.to);
-  assertNoteSatisfied(roadmap.roadmapStatus, input.to, input.note, roadmap.id);
-  const ts = now();
+export function transitionRoadmap(
+  deps: RoadmapVerbDeps,
+  input: TransitionRoadmapInput,
+): RoadmapRow {
+  requireActor(input.actor)
+  const now = deps.now ?? (() => new Date().toISOString())
+  const generateId = deps.generateId ?? (() => crypto.randomUUID())
+  const roadmap = requireRoadmap(deps, input.roadmapId)
+  assertTransitionAllowed(roadmap.roadmapStatus, input.to)
+  assertNoteSatisfied(roadmap.roadmapStatus, input.to, input.note, roadmap.id)
+  const ts = now()
   return withTransaction(deps.db, () => {
-    deps.repos.roadmaps.updateStatus(roadmap.id, input.to, ts);
+    deps.repos.roadmaps.updateStatus(roadmap.id, input.to, ts)
     deps.repos.transitions.appendTransition({
       id: generateId(),
-      entityKind: "roadmap",
+      entityKind: 'roadmap',
       entityId: roadmap.id,
       fromStatus: roadmap.roadmapStatus,
       toStatus: input.to,
       note: input.note ?? null,
       actor: input.actor,
       createdAt: ts,
-    });
-    return deps.repos.roadmaps.findById(roadmap.id)!;
-  });
+    })
+    return deps.repos.roadmaps.findById(roadmap.id)!
+  })
 }
 
 /**
@@ -220,45 +295,63 @@ export function transitionRoadmap(deps: RoadmapVerbDeps, input: TransitionRoadma
  * （roadmapMachine 边 + edgeMeta humanOnly 数据源）且聚合派生达成；未达成确认拒
  * （ERR_SPEC_CONFIRM_NOT_ACHIEVED）。确认史入统一台账（entity_kind='roadmap'）。
  */
-export function confirmRoadmapAchieved(deps: RoadmapVerbDeps, input: ConfirmRoadmapAchievedInput): RoadmapRow {
-  requireActor(input.actor);
-  const now = deps.now ?? (() => new Date().toISOString());
-  const generateId = deps.generateId ?? (() => crypto.randomUUID());
-  const roadmap = requireRoadmap(deps, input.roadmapId);
-  const humanOnlyEdge = roadmapMachine.canTransition(roadmap.roadmapStatus, "completed").ok
-    && roadmapMachine.edgeMeta(roadmap.roadmapStatus, "completed")?.humanOnly === true;
-  const aggregates = readMilestoneAggregates(deps, roadmap.id);
-  const { completed } = deriveRoadmapAchievement(toAggregateValueObjects(aggregates), roadmap.acJson);
+export function confirmRoadmapAchieved(
+  deps: RoadmapVerbDeps,
+  input: ConfirmRoadmapAchievedInput,
+): RoadmapRow {
+  requireActor(input.actor)
+  const now = deps.now ?? (() => new Date().toISOString())
+  const generateId = deps.generateId ?? (() => crypto.randomUUID())
+  const roadmap = requireRoadmap(deps, input.roadmapId)
+  const humanOnlyEdge =
+    roadmapMachine.canTransition(roadmap.roadmapStatus, 'completed').ok &&
+    roadmapMachine.edgeMeta(roadmap.roadmapStatus, 'completed')?.humanOnly ===
+      true
+  const aggregates = readMilestoneAggregates(deps, roadmap.id)
+  const { completed } = deriveRoadmapAchievement(
+    toAggregateValueObjects(aggregates),
+    roadmap.acJson,
+  )
   if (!humanOnlyEdge || !completed) {
     throw new SpecError(
-      "ERR_SPEC_CONFIRM_NOT_ACHIEVED",
+      'ERR_SPEC_CONFIRM_NOT_ACHIEVED',
       `roadmap 验收确认前置不满足（现值=${roadmap.roadmapStatus}，聚合派生达成=${completed}）：${roadmap.slug}`,
-      { roadmapId: roadmap.id, fromStatus: roadmap.roadmapStatus, derived: completed },
-    );
+      {
+        roadmapId: roadmap.id,
+        fromStatus: roadmap.roadmapStatus,
+        derived: completed,
+      },
+    )
   }
-  const ts = now();
+  const ts = now()
   return withTransaction(deps.db, () => {
-    deps.repos.roadmaps.updateStatus(roadmap.id, "completed", ts);
+    deps.repos.roadmaps.updateStatus(roadmap.id, 'completed', ts)
     deps.repos.transitions.appendTransition({
       id: generateId(),
-      entityKind: "roadmap",
+      entityKind: 'roadmap',
       entityId: roadmap.id,
       fromStatus: roadmap.roadmapStatus,
-      toStatus: "completed",
+      toStatus: 'completed',
       note: input.note ?? null,
       actor: input.actor,
       createdAt: ts,
-    });
-    return deps.repos.roadmaps.findById(roadmap.id)!;
-  });
+    })
+    return deps.repos.roadmaps.findById(roadmap.id)!
+  })
 }
 
-export function getRoadmapBySlug(deps: RoadmapVerbDeps, q: { projectKey: string; slug: string }): RoadmapRow | undefined {
-  return deps.repos.roadmaps.getBySlug(q.projectKey, q.slug);
+export function getRoadmapBySlug(
+  deps: RoadmapVerbDeps,
+  q: { projectKey: string; slug: string },
+): RoadmapRow | undefined {
+  return deps.repos.roadmaps.getBySlug(q.projectKey, q.slug)
 }
 
-export function listRoadmaps(deps: RoadmapVerbDeps, projectKey: string): RoadmapRow[] {
-  return deps.repos.roadmaps.listByProject(projectKey);
+export function listRoadmaps(
+  deps: RoadmapVerbDeps,
+  projectKey: string,
+): RoadmapRow[] {
+  return deps.repos.roadmaps.listByProject(projectKey)
 }
 
 /**
@@ -266,20 +359,28 @@ export function listRoadmaps(deps: RoadmapVerbDeps, projectKey: string): Roadmap
  * spec_status）→ 聚合派生纯函数 → DTO；零承载 warns 经 emitDiag info
  *（event: 'spec-achievement-derive'）留痕不静默。
  */
-export function queryRoadmapAchievement(deps: RoadmapVerbDeps, q: { projectKey: string; slug: string }): RoadmapAchievementDto {
-  const roadmap = deps.repos.roadmaps.getBySlug(q.projectKey, q.slug);
+export function queryRoadmapAchievement(
+  deps: RoadmapVerbDeps,
+  q: { projectKey: string; slug: string },
+): RoadmapAchievementDto {
+  const roadmap = deps.repos.roadmaps.getBySlug(q.projectKey, q.slug)
   if (roadmap === undefined) {
-    throw new SpecError("ERR_SPEC_ROADMAP_UNKNOWN", `roadmap 缺席：${q.slug}`, { slug: q.slug });
+    throw new SpecError('ERR_SPEC_ROADMAP_UNKNOWN', `roadmap 缺席：${q.slug}`, {
+      slug: q.slug,
+    })
   }
-  const aggregates = readMilestoneAggregates(deps, roadmap.id);
-  const { completed, warns } = deriveRoadmapAchievement(toAggregateValueObjects(aggregates), roadmap.acJson);
+  const aggregates = readMilestoneAggregates(deps, roadmap.id)
+  const { completed, warns } = deriveRoadmapAchievement(
+    toAggregateValueObjects(aggregates),
+    roadmap.acJson,
+  )
   if (warns.length > 0) {
     emit(deps, {
-      event: "spec-achievement-derive",
-      level: "info",
-      message: `Roadmap 零承载 AC 条目：${warns.map((w) => w.acId).join(", ")}（${roadmap.slug}）`,
+      event: 'spec-achievement-derive',
+      level: 'info',
+      message: `Roadmap 零承载 AC 条目：${warns.map((w) => w.acId).join(', ')}（${roadmap.slug}）`,
       projectId: roadmap.projectKey,
-    });
+    })
   }
-  return { roadmap, completed, perMilestone: toPerMilestone(aggregates), warns };
+  return { roadmap, completed, perMilestone: toPerMilestone(aggregates), warns }
 }

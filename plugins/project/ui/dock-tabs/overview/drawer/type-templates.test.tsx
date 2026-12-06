@@ -66,19 +66,32 @@ describe('模板族路由（AC3：五族 × 19 类型穷尽）', () => {
 
 describe('coding 族（AC3/AC4：参考文档 → 改动范围 → 验收标准）', () => {
   const refs: readonly TaskDocRef[] = [
-    { docRel: 'docs/proposals/dsh-forge-m2-pipeline/db-schema.md', resolved: true, title: 'db-schema' },
+    {
+      docRel: 'docs/proposals/dsh-forge-m2-pipeline/db-schema.md',
+      resolved: true,
+      title: 'db-schema',
+    },
     { docRel: 'docs/features/ghost/absent.md', resolved: false },
   ]
   const detail = detailFixture({
     vars: {
       goal: 'G',
-      scope: 'packages/core/src/forge/schema.ts\npackages/core/src/forge/migrate.ts',
+      scope:
+        'packages/core/src/forge/schema.ts\npackages/core/src/forge/migrate.ts',
       acceptance: '["七表 DDL 一致", "幂等迁移"]',
     },
     refs,
-    actualFiles: ['packages/core/src/forge/schema.ts', 'packages/core/src/index.ts'],
+    actualFiles: [
+      'packages/core/src/forge/schema.ts',
+      'packages/core/src/index.ts',
+    ],
     records: [
-      { verb: 'submit', actor: 'plugin-tool', createdAt: '2026-10-02T10:00:00.000Z', commitHash: 'a1b2c3d4' },
+      {
+        verb: 'submit',
+        actor: 'plugin-tool',
+        createdAt: '2026-10-02T10:00:00.000Z',
+        commitHash: 'a1b2c3d4',
+      },
     ],
   })
 
@@ -98,8 +111,12 @@ describe('coding 族（AC3/AC4：参考文档 → 改动范围 → 验收标准�
     const html = renderToStaticMarkup(
       TypeTemplateBody({ detail, onOpenDoc: OPEN_DOC }),
     )
-    expect(html).toContain('data-dswf-td-ref="docs/proposals/dsh-forge-m2-pipeline/db-schema.md"')
-    expect(html).toContain('data-dswf-td-ref-unresolved="docs/features/ghost/absent.md"')
+    expect(html).toContain(
+      'data-dswf-td-ref="docs/proposals/dsh-forge-m2-pipeline/db-schema.md"',
+    )
+    expect(html).toContain(
+      'data-dswf-td-ref-unresolved="docs/features/ghost/absent.md"',
+    )
     expect(html).not.toContain('<button[^>]*data-dswf-td-ref-unresolved')
   })
 
@@ -185,7 +202,11 @@ describe('fix / doc / test 族区块（AC3 模板表逐族）', () => {
       TypeTemplateBody({
         detail: detailFixture({
           taskType: 'coding-fix',
-          vars: { symptom: '注册名形违规', steps: '["改名", "补单测"]', verify: 'pnpm vitest run' },
+          vars: {
+            symptom: '注册名形违规',
+            steps: '["改名", "补单测"]',
+            verify: 'pnpm vitest run',
+          },
         }),
         onOpenDoc: OPEN_DOC,
       }),
@@ -201,7 +222,14 @@ describe('fix / doc / test 族区块（AC3 模板表逐族）', () => {
   it('doc：大纲（编号）/ 交付物 / 读者', () => {
     const html = renderToStaticMarkup(
       TypeTemplateBody({
-        detail: detailFixture({ taskType: 'doc', vars: { outline: '发现面契约', deliverable: 'docs/x.md', readers: '评审' } }),
+        detail: detailFixture({
+          taskType: 'doc',
+          vars: {
+            outline: '发现面契约',
+            deliverable: 'docs/x.md',
+            readers: '评审',
+          },
+        }),
         onOpenDoc: OPEN_DOC,
       }),
     )
@@ -217,7 +245,11 @@ describe('fix / doc / test 族区块（AC3 模板表逐族）', () => {
       TypeTemplateBody({
         detail: detailFixture({
           taskType: 'test-run',
-          vars: { command: 'pnpm bench', metrics: '["p95 耗时", "内存峰值"]', baseline: 'v0.2.0 @ 90 天' },
+          vars: {
+            command: 'pnpm bench',
+            metrics: '["p95 耗时", "内存峰值"]',
+            baseline: 'v0.2.0 @ 90 天',
+          },
         }),
         onOpenDoc: OPEN_DOC,
       }),
@@ -259,7 +291,10 @@ describe('eval 族（AC3：空态注记——M2 无技能写入）与 generic �
   it('eval：vars.score 在场（自由文本承载）→ 不显空态注记', () => {
     const html = renderToStaticMarkup(
       TypeTemplateBody({
-        detail: detailFixture({ taskType: 'eval-journey', vars: { score: '87' } }),
+        detail: detailFixture({
+          taskType: 'eval-journey',
+          vars: { score: '87' },
+        }),
         onOpenDoc: OPEN_DOC,
       }),
     )
@@ -269,7 +304,10 @@ describe('eval 族（AC3：空态注记——M2 无技能写入）与 generic �
   it('generic：键值行 + 数组列表回退（未注册类型）', () => {
     const html = renderToStaticMarkup(
       TypeTemplateBody({
-        detail: detailFixture({ taskType: 'mystery-type', vars: { note2: '自由文本', list2: '["a", "b"]' } }),
+        detail: detailFixture({
+          taskType: 'mystery-type',
+          vars: { note2: '自由文本', list2: '["a", "b"]' },
+        }),
         onOpenDoc: OPEN_DOC,
       }),
     )

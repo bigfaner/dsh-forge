@@ -3,7 +3,10 @@
 //   ① parameters 过 assertObjectJsonSchema（三问平铺点号键入方言）；
 //   ② output.schema 过 assertSupportedJsonSchema（顶层严格 + 嵌套归并建议对象开放）。
 import { describe, expect, it } from 'vitest'
-import { assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeService } from '../../host/service/types.js'
 import { createWriteTool } from '../../host/tools/write.js'
 import { createProjectResolver } from '../../host/tools/session.js'

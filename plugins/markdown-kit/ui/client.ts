@@ -9,7 +9,10 @@
 // 先到先得、后到 fail-soft，恒单实例（提案 md-mermaid-client-bundle 承重设计点）。
 // 全缝 fail-soft：document 缺席 / 启动异常只降本面（console 留痕供真机判读，
 // client 束 console 豁免面），不外溢炸宿主组合。
-import { createMermaidEnhancer, type MermaidEnhancerOptions } from './enhancer.js'
+import {
+  createMermaidEnhancer,
+  type MermaidEnhancerOptions,
+} from './enhancer.js'
 
 /** client face 激活产物（组合 apply 接线面） */
 export interface MermaidClientFace {
@@ -56,7 +59,10 @@ export const mdMermaidClient = {
     try {
       mountMermaidClient(ctx)
     } catch (error) {
-      console.error('[dsh-forge/md-mermaid] client apply failed——降级空态', error)
+      console.error(
+        '[dsh-forge/md-mermaid] client apply failed——降级空态',
+        error,
+      )
     }
   },
 }

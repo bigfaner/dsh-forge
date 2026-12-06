@@ -12,9 +12,20 @@
 // 定位铁律：纯类型与纯常量，零逻辑零依赖。
 import type { ForgeEventChannel } from '../channels.js'
 import type { ErrorCode, UnmetDependency } from '../errors.js'
-import type { FeatureStatus, ProposalStatus, TaskStatus, TaskType } from '../labels.js'
+import type {
+  FeatureStatus,
+  ProposalStatus,
+  TaskStatus,
+  TaskType,
+} from '../labels.js'
 import type { BugStatus } from './bugs.js'
-import type { BugCard, BugCommitFile, BugCommitFilesQuery, BugFileDiffQuery, ListBugsQuery } from './bugs.js'
+import type {
+  BugCard,
+  BugCommitFile,
+  BugCommitFilesQuery,
+  BugFileDiffQuery,
+  ListBugsQuery,
+} from './bugs.js'
 import type { ProjectService } from './project.js'
 
 // ─────────────────────────── 词汇与枚举（schema 单源对齐） ───────────────────────────
@@ -89,9 +100,14 @@ export const PAUSE_TASK_TRANSITION = {
 
 /** addTask before 参数后继状态守卫（task-pause-primitive §2.1——后继可挂边状态集）：
  *  pending/blocked/suspended 可挂；in_progress 显式拒绝并指路 pauseTask；interrupted 走 human 通道。 */
-export const BEFORE_SUCCESSOR_ALLOWED_STATUSES = ['pending', 'blocked', 'suspended'] as const
+export const BEFORE_SUCCESSOR_ALLOWED_STATUSES = [
+  'pending',
+  'blocked',
+  'suspended',
+] as const
 
-export type BeforeSuccessorAllowedStatus = (typeof BEFORE_SUCCESSOR_ALLOWED_STATUSES)[number]
+export type BeforeSuccessorAllowedStatus =
+  (typeof BEFORE_SUCCESSOR_ALLOWED_STATUSES)[number]
 
 /**
  * fix 链深上限（task-pause-primitive §2.2-3 单源收敛——原 core add.ts:70 与宿主
@@ -542,7 +558,11 @@ export interface ClaimExclusivityTarget {
  * 缺席入参 = 机制关闭，简报零 TEST_BASELINE 行。
  */
 export type TestBaselineBrief =
-  | { readonly present: true; readonly path: string; readonly recordedAt?: string }
+  | {
+      readonly present: true
+      readonly path: string
+      readonly recordedAt?: string
+    }
   | { readonly present: false }
 
 /** claimTask 入参（M3 容器化：featureSlug? → source?: ContainerRef——容器限定盲选，缺省 = 全库） */
@@ -957,7 +977,9 @@ export interface ForgeTasksService {
    * local_id 非 fix-/disc- 前缀 ∧ 状态非终态（类型维度已退役——task-loop-expert-carried-tasks
    * Goal #3）。消费方（plugin-forge loop suspend 载荷）零第二实现、载荷零复制。
    */
-  readUnsettledChain(input: ReadUnsettledChainInput): Promise<ReadUnsettledChainResult>
+  readUnsettledChain(
+    input: ReadUnsettledChainInput,
+  ): Promise<ReadUnsettledChainResult>
   /** 转移 + record(files/gate/commit) + 恢复钩子反查 + 相位重算 */
   submitTask(input: SubmitTaskInput): Promise<SubmitTaskResult>
   /** blocked→pending 出口（blocked-verdict-restore-primitive：转移 + 'unblock' 审计行 + 相位重算；不挂恢复钩子） */
@@ -967,7 +989,9 @@ export interface ForgeTasksService {
    * ∧ 登记表空 → interrupted + transition 记录（reason=进程重启，actor='core'）；
    * skill 路线（记录无标记）不命中——幂等重入语义不变）。
    */
-  reconcileInterrupted(input: ReconcileInterruptedInput): Promise<ReconcileInterruptedResult>
+  reconcileInterrupted(
+    input: ReconcileInterruptedInput,
+  ): Promise<ReconcileInterruptedResult>
   /** 人类纠偏面（提前校验 + 与 submitTask 同族恢复钩子） */
   transitionTask(input: TransitionTaskInput): Promise<TaskSnapshot>
   /** 主 agent 修改面（宽字段 partial + 状态门 + dependsOn 增量环校验 + manual 边护栏 + updateTask 审计） */
@@ -975,7 +999,9 @@ export interface ForgeTasksService {
   /** agent 查询面（四节按 include 门控） */
   queryTask(input: QueryTaskInput): Promise<QueryTaskResult>
   /** 只读校验：单 feature 子图五类检查（发现面吸收对新入库 feature 逐个送校） */
-  validateFeatureTasks(input: ValidateFeatureTasksInput): Promise<ValidateReport>
+  validateFeatureTasks(
+    input: ValidateFeatureTasksInput,
+  ): Promise<ValidateReport>
   /** 列表（search 中英双语标签匹配；副行承重字段水化） */
   listTasks(q: ListTasksQuery): Promise<TaskCard[]>
   /** 七态计数 */
@@ -993,7 +1019,12 @@ export interface ForgeTasksService {
    * resume.validity.json sidecar（HEAD commit + 基线签名——重领时与当前效度域机械比对，
    * 漂移 = 证据 stale 强制重跑）。fail-soft 零抛；缺省 = 机制关闭（形态兼容）。
    */
-  stampEvidenceValidity?(input: { projectId: string; slug: string; localId: string; checkoutRoot: string }): void
+  stampEvidenceValidity?(input: {
+    projectId: string
+    slug: string
+    localId: string
+    checkoutRoot: string
+  }): void
 }
 
 // ─────────────────────────── Interface 2：feature 域（ctx.forgeFeatures） ───────────────────────────
@@ -1207,7 +1238,9 @@ export interface ForgeProposalsService {
    * registerFeature（同名 slug/title/summary 继承/proposalId）+ feature_records(register)
    * → 返回 chained；mode='blitz'|NULL → 不成链（NULL 边界：先 setProposalMode）。
    */
-  transitionProposal(input: TransitionProposalInput): Promise<TransitionProposalResult>
+  transitionProposal(
+    input: TransitionProposalInput,
+  ): Promise<TransitionProposalResult>
   /** 模式改写唯一正门（单事务只写 proposals.mode——tasks.mode 快照永不触碰；UI 专属） */
   setProposalMode(input: SetProposalModeInput): Promise<ProposalRow>
   listProposals(q: ListProposalsQuery): Promise<ProposalCard[]>
@@ -1295,8 +1328,6 @@ export interface FlywheelSettings {
 /** reviewAutoFixRounds 默认值：未配置时取 1 */
 export const FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT = 1
 
-
-
 /** experts 段（类型职责迁移终态——task-loop-expert-carried-tasks Goal #3）：任务类型键退役，
  *  仅 triage 键目（处置代理非任务类型，专键覆盖其档案取用；缺键 = 预设 triage-analyst 生效）。 */
 export interface ExpertsSettings {
@@ -1358,7 +1389,9 @@ export interface DeriveTaskStoreDirResult {
 /** Interface 5：ctx.forgeProjects M2 形状（P1 五法不动 + 派生行第六法；
  *  碰撞三态 = 本动词表单预检位 + 注册闭包复检，ERR_SUSPECTED_MOVE 在中央行落库之前抛出——零副作用） */
 export interface ProjectServiceM2 extends ProjectService {
-  deriveTaskStoreDir(q: DeriveTaskStoreDirRequest): Promise<DeriveTaskStoreDirResult>
+  deriveTaskStoreDir(
+    q: DeriveTaskStoreDirRequest,
+  ): Promise<DeriveTaskStoreDirResult>
 }
 
 // ─────────────────────────── Interface 6：桥事件信封（产品自有协议，零上游改动） ───────────────────────────
@@ -1451,7 +1484,11 @@ export interface NoReadyTaskPayload {
 
 /** triage 决策封闭四动作（triage/decision.ts 解析器值域同源——越权动作在解析期拒；
  *  escalate = 上浮主会话（原 ask-user 改名——语义为上浮，非工具、不预设问用户）） */
-export type TriageDecisionAction = 'add-fix' | 'wait-external' | 'escalate' | 'split-remainder'
+export type TriageDecisionAction =
+  | 'add-fix'
+  | 'wait-external'
+  | 'escalate'
+  | 'split-remainder'
 
 /** triage-decided 载荷（triage-progress-row 处置台账——新决策产出点，执行前） */
 export interface TriageDecidedPayload {
@@ -1611,7 +1648,8 @@ export type ForgePluginEventVariant =
   | { type: 'loop-injection-sanitize'; payload: LoopInjectionSanitizePayload }
 
 /** ForgePluginEvent = 信封 × 事件内型（两层抽象；判别字段 = type——exhaustive switch 锚） */
-export type ForgePluginEvent = ForgePluginEventEnvelope & ForgePluginEventVariant
+export type ForgePluginEvent = ForgePluginEventEnvelope &
+  ForgePluginEventVariant
 
 /** 事件类型全集（初集八事件 + triage-progress-row 两台账事件——监听器落盘 logs/{slug}.jsonl 的行 type 值域） */
 export const FORGE_PLUGIN_EVENT_TYPES = [

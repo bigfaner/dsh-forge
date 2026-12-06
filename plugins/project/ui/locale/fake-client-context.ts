@@ -48,7 +48,9 @@ export interface FakeClientContext {
   readonly hostSetCalls: ReadonlyArray<readonly [string, unknown]>
 }
 
-export function createFakeClientContext(options: FakeClientContextOptions = {}): FakeClientContext {
+export function createFakeClientContext(
+  options: FakeClientContextOptions = {},
+): FakeClientContext {
   const emitSpy = vi.fn()
   const installLocaleSpy = vi.fn()
   const registerCalls: { name: string }[] = []
@@ -57,7 +59,9 @@ export function createFakeClientContext(options: FakeClientContextOptions = {}):
   const hostForm = {
     getSnapshot: () => ({
       value:
-        options.preference === undefined ? undefined : { preference: options.preference },
+        options.preference === undefined
+          ? undefined
+          : { preference: options.preference },
     }),
     subscribe: () => () => {},
     set: (field: string, value: unknown): void => {
@@ -72,7 +76,9 @@ export function createFakeClientContext(options: FakeClientContextOptions = {}):
       if (typeof result === 'function') disposers.push(result as () => void)
       return result
     },
-    configForms: { get: (ns: string) => (ns === 'locale' ? hostForm : undefined) },
+    configForms: {
+      get: (ns: string) => (ns === 'locale' ? hostForm : undefined),
+    },
     slots: {
       installLocale: installLocaleSpy,
       inject: vi.fn(),
@@ -89,7 +95,15 @@ export function createFakeClientContext(options: FakeClientContextOptions = {}):
   // 官方 apply 以 ctx.provide('locale', locale) 供服务；fake 面直接挂 ctx（inject 'locale'
   // 声明边在真实装配由 cordis 注入边保证，fake 等价呈现）。
   ;(ctx as Record<string, unknown>).locale = locale
-  return { ctx, locale, disposers, emitSpy, installLocaleSpy, registerCalls, hostSetCalls }
+  return {
+    ctx,
+    locale,
+    disposers,
+    emitSpy,
+    installLocaleSpy,
+    registerCalls,
+    hostSetCalls,
+  }
 }
 
 /**

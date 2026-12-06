@@ -12,20 +12,45 @@
 // 契约先行固化，脚本任务 1.9 实现落地后录制复核锚值回填）；通道分发/语料复用 harness.ts
 // （镜像 knowledge-rpc.ts 注册行 1:1）。断言锚定行为语义（DTO 字段/键集/序/null 语义），不锁实现路径。
 // stage④ 词面改写：召回场景落账查询词面统一 text（keywords 调用参数退役——tools/search.ts 键级契约）。
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'
-import { openKnowledgeDatabase, createKnowledgeRegistry } from '../../../plugins/knowledge/host/storage/index.js'
+import {
+  openKnowledgeDatabase,
+  createKnowledgeRegistry,
+} from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/index.js'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/index.js'
 import { createWsPathResolver } from '../../../plugins/knowledge/host/tools/session.js'
-import { GOLDEN_CORPUS, GOLDEN_SESSION_ID, invokeGoldenChannel } from '../../../e2e/support/knowledge-golden/harness.js'
+import {
+  GOLDEN_CORPUS,
+  GOLDEN_SESSION_ID,
+  invokeGoldenChannel,
+} from '../../../e2e/support/knowledge-golden/harness.js'
 import type { GoldenChannelRequest } from '../../../e2e/support/knowledge-golden/harness.js'
-import { assertSameStructure, loadGoldenFixture } from '../../../e2e/support/knowledge-golden/compare.js'
+import {
+  assertSameStructure,
+  loadGoldenFixture,
+} from '../../../e2e/support/knowledge-golden/compare.js'
 
-const FIXTURES_DIR = join(import.meta.dirname, '..', '..', '..', 'e2e', 'support', 'knowledge-golden', 'fixtures')
+const FIXTURES_DIR = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  '..',
+  'e2e',
+  'support',
+  'knowledge-golden',
+  'fixtures',
+)
 const STAGE4_FIXTURES_DIR = join(FIXTURES_DIR, 'stage4')
 
 /** 双项目装配（CT-five-channel-3 串库对照：A = golden 语料项目；B = 他项目独立语料——
@@ -42,7 +67,11 @@ function buildProject(
   for (const entry of entries) {
     const abs = join(knowledgeDir, ...entry.relPath.split('/'))
     mkdirSync(join(abs, '..'), { recursive: true })
-    writeFileSync(abs, `---\n${entry.frontmatter}\n---\n${entry.body ?? '正文'}`, 'utf8')
+    writeFileSync(
+      abs,
+      `---\n${entry.frontmatter}\n---\n${entry.body ?? '正文'}`,
+      'utf8',
+    )
   }
   return { wsDir, knowledgeDir, projectId }
 }
@@ -51,11 +80,13 @@ function buildProject(
 const CORPUS_B: readonly { relPath: string; frontmatter: string }[] = [
   {
     relPath: '后端/API规范.md',
-    frontmatter: 'title: API 规范\nid: kb-other-api\nstatus: confirmed\nsummary: 他项目接口规范\nkeywords: [api, backend]\nupdated: "2026-03-01T00:00:00.000Z"',
+    frontmatter:
+      'title: API 规范\nid: kb-other-api\nstatus: confirmed\nsummary: 他项目接口规范\nkeywords: [api, backend]\nupdated: "2026-03-01T00:00:00.000Z"',
   },
   {
     relPath: '后端/网关.md',
-    frontmatter: 'id: kb-other-gateway\nsummary: 他项目网关路由\nkeywords: [api, backend]\nupdated: "2026-03-05T00:00:00.000Z"',
+    frontmatter:
+      'id: kb-other-gateway\nsummary: 他项目网关路由\nkeywords: [api, backend]\nupdated: "2026-03-05T00:00:00.000Z"',
   },
 ]
 
@@ -96,7 +127,9 @@ afterAll(() => {
 function entryIdOf(title: string): number {
   const probe = openKnowledgeDatabase(dbFile)
   const row = probe
-    .prepare(`SELECT rowid AS rid FROM knowledge_entries WHERE title = ? ORDER BY rid LIMIT 1`)
+    .prepare(
+      `SELECT rowid AS rid FROM knowledge_entries WHERE title = ? ORDER BY rid LIMIT 1`,
+    )
     .get(title) as { rid: number } | undefined
   probe.close()
   if (row === undefined) throw new Error(`条目不在索引：${title}`)
@@ -107,24 +140,58 @@ function entryIdOf(title: string): number {
 async function seedRecallScenario(): Promise<void> {
   await service.rebuildIndex(projectIdA)
   // 弃域重试（domain_prefix 零命中 → 全域重试两命中）
-  void service.search({ projectId: projectIdA, domainPrefix: '前端', text: 'api', sessionId: GOLDEN_SESSION_ID })
-  void service.readAbstract({ projectId: projectIdA, id: 'kb-fe-001', sessionId: GOLDEN_SESSION_ID })
+  void service.search({
+    projectId: projectIdA,
+    domainPrefix: '前端',
+    text: 'api',
+    sessionId: GOLDEN_SESSION_ID,
+  })
+  void service.readAbstract({
+    projectId: projectIdA,
+    id: 'kb-fe-001',
+    sessionId: GOLDEN_SESSION_ID,
+  })
   // 零命中哨兵（hit_count=0 诚实落账）
-  void service.search({ projectId: projectIdA, text: '不存在的词', sessionId: GOLDEN_SESSION_ID })
-  void service.search({ projectId: projectIdA, text: 'api', sessionId: GOLDEN_SESSION_ID })
+  void service.search({
+    projectId: projectIdA,
+    text: '不存在的词',
+    sessionId: GOLDEN_SESSION_ID,
+  })
+  void service.search({
+    projectId: projectIdA,
+    text: 'api',
+    sessionId: GOLDEN_SESSION_ID,
+  })
   // browse 入账不计热（domain/offset/limit/order 落 query_json 快照键）
-  void service.browseEntries({ projectId: projectIdA, domain: '后端', offset: 0, limit: 20, order: 'status', sessionId: GOLDEN_SESSION_ID })
+  void service.browseEntries({
+    projectId: projectIdA,
+    domain: '后端',
+    offset: 0,
+    limit: 20,
+    order: 'status',
+    sessionId: GOLDEN_SESSION_ID,
+  })
   // read 全文快照（content_snap 不截断；read=1.0 计热）
-  void service.read({ projectId: projectIdA, id: 'kb-fe-001', sessionId: GOLDEN_SESSION_ID })
+  void service.read({
+    projectId: projectIdA,
+    id: 'kb-fe-001',
+    sessionId: GOLDEN_SESSION_ID,
+  })
   // v7 热度终式对齐（判例 293aecba/44bd7579 夹具同步）：heat 通道形状由采纳事件
   //（verb='read'，score 1.0）直插承载——与 golden-plugin 对照面同构（heat Map 仅载正热条目）。
   const insertRead = db.prepare(
     `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, title_snap, hit_count, score, created_at)
      VALUES (?, ?, 'golden-heat-seed', 'read', ?, ?, 1, 1.0, '2026-01-01T00:00:00Z')`,
   )
-  for (const [title, count] of [['框架选型', 1], ['样式令牌', 2], ['API 规范', 1], ['网关', 1]] as const) {
+  for (const [title, count] of [
+    ['框架选型', 1],
+    ['样式令牌', 2],
+    ['API 规范', 1],
+    ['网关', 1],
+  ] as const) {
     const rowid = entryIdOf(title)
-    for (let i = 0; i < count; i += 1) insertRead.run(projectIdA, `golden-read-${title}-${i}`, rowid, title)
+    for (let i = 0; i < count; i += 1)
+      insertRead.run(projectIdA, `golden-read-${title}-${i}`, rowid, title)
   }
 }
 
@@ -148,13 +215,29 @@ describe('CT-five-channel-1（J2-1：同一 fixture 通道 golden 零变化）',
     // recallFeedback 对照请求 = read 调用行（confirmed 条目）行级 👍 成功回执（J3 §1 S3）。
     const requests: Record<string, GoldenChannelRequest> = {
       [KNOWLEDGE_CHANNELS.browse]: { projectId: projectIdA },
-      [KNOWLEDGE_CHANNELS.listEntries]: { projectId: projectIdA, domainPrefix: '后端' },
-      [KNOWLEDGE_CHANNELS.entryDetail]: { projectId: projectIdA, entryId: entryIdOf('框架选型') },
+      [KNOWLEDGE_CHANNELS.listEntries]: {
+        projectId: projectIdA,
+        domainPrefix: '后端',
+      },
+      [KNOWLEDGE_CHANNELS.entryDetail]: {
+        projectId: projectIdA,
+        entryId: entryIdOf('框架选型'),
+      },
       [KNOWLEDGE_CHANNELS.heat]: { projectId: projectIdA },
-      [KNOWLEDGE_CHANNELS.sessionRecall]: { projectId: projectIdA, sessionId: GOLDEN_SESSION_ID },
-      [KNOWLEDGE_CHANNELS.recallFeedback]: { projectId: projectIdA, action: 'row', rowId: feedbackTargetRowId(), feedback: 1 },
+      [KNOWLEDGE_CHANNELS.sessionRecall]: {
+        projectId: projectIdA,
+        sessionId: GOLDEN_SESSION_ID,
+      },
+      [KNOWLEDGE_CHANNELS.recallFeedback]: {
+        projectId: projectIdA,
+        action: 'row',
+        rowId: feedbackTargetRowId(),
+        feedback: 1,
+      },
     }
-    const fixtureOf = (channel: string): ReturnType<typeof loadGoldenFixture> =>
+    const fixtureOf = (
+      channel: string,
+    ): ReturnType<typeof loadGoldenFixture> =>
       channel === KNOWLEDGE_CHANNELS.listEntries ||
       channel === KNOWLEDGE_CHANNELS.sessionRecall ||
       channel === KNOWLEDGE_CHANNELS.recallFeedback
@@ -169,32 +252,70 @@ describe('CT-five-channel-1（J2-1：同一 fixture 通道 golden 零变化）',
       KNOWLEDGE_CHANNELS.recallFeedback,
     ]) {
       const fixture = fixtureOf(channel)
-      const raw = await invokeGoldenChannel(channel, service, requests[channel]!)
+      const raw = await invokeGoldenChannel(
+        channel,
+        service,
+        requests[channel]!,
+      )
       // heat 通道：Map → 排序键值对数组（IPC 结构化克隆保真面，与 fixture 录制形制对齐）
-      const response = channel === KNOWLEDGE_CHANNELS.heat
-        ? [...(raw as Map<number, number>).entries()].sort((x, y) => x[0] - y[0])
-        : raw
+      const response =
+        channel === KNOWLEDGE_CHANNELS.heat
+          ? [...(raw as Map<number, number>).entries()].sort(
+              (x, y) => x[0] - y[0],
+            )
+          : raw
       // 结构等价（golden 之外只验语义不锁实现路径）：任一字段类型/键集漂移即红并指认通道
-      expect(() => assertSameStructure(fixture.response, response), `${channel} 结构比对`).not.toThrow()
+      expect(
+        () => assertSameStructure(fixture.response, response),
+        `${channel} 结构比对`,
+      ).not.toThrow()
     }
 
     // 确定性字段逐值等价（fail：任一字段漂移即红并指认通道与字段）
     const browse = await service.browse({ projectId: projectIdA })
-    const browseGolden = loadGoldenFixture(FIXTURES_DIR, KNOWLEDGE_CHANNELS.browse)
-      .response as { label: string; entryCount: number }[]
+    const browseGolden = loadGoldenFixture(
+      FIXTURES_DIR,
+      KNOWLEDGE_CHANNELS.browse,
+    ).response as { label: string; entryCount: number }[]
     expect(browse.map((n) => [n.label, n.entryCount])).toEqual(
-      browseGolden.map((n: { label: string; entryCount: number }) => [n.label, n.entryCount]),
+      browseGolden.map((n: { label: string; entryCount: number }) => [
+        n.label,
+        n.entryCount,
+      ]),
     )
-    const detail = await service.getEntryDetail({ projectId: projectIdA, entryId: entryIdOf('API 规范') })
-    expect([detail.title, detail.summary, detail.status, detail.authors, detail.body, detail.domainPath]).toEqual([
-      'API 规范', '接口设计规范', 'unconfirmed', '平台组', '正文-接口细则', '后端',
+    const detail = await service.getEntryDetail({
+      projectId: projectIdA,
+      entryId: entryIdOf('API 规范'),
+    })
+    expect([
+      detail.title,
+      detail.summary,
+      detail.status,
+      detail.authors,
+      detail.body,
+      detail.domainPath,
+    ]).toEqual([
+      'API 规范',
+      '接口设计规范',
+      'unconfirmed',
+      '平台组',
+      '正文-接口细则',
+      '后端',
     ])
     const heat = await service.heatByEntry(projectIdA)
     expect(heat.size).toBeGreaterThan(0)
     for (const v of heat.values()) expect(Number.isInteger(v)).toBe(true) // IPC 结构化克隆保真（整数计数）
-    const recall = await service.sessionRecall({ projectId: projectIdA, sessionId: GOLDEN_SESSION_ID })
-    expect(recall.map((g) => [g.verb, g.hitCount])).toContainEqual(['search', 2]) // api 词面两命中（弃域重试径同值）
-    expect(recall.every((g) => g.createdAt === new Date(g.createdAt).toISOString())).toBe(true) // ISO-8601
+    const recall = await service.sessionRecall({
+      projectId: projectIdA,
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    expect(recall.map((g) => [g.verb, g.hitCount])).toContainEqual([
+      'search',
+      2,
+    ]) // api 词面两命中（弃域重试径同值）
+    expect(
+      recall.every((g) => g.createdAt === new Date(g.createdAt).toISOString()),
+    ).toBe(true) // ISO-8601
   })
 })
 
@@ -206,14 +327,25 @@ describe('CT-five-channel-2（J2-2：插件缺席 → 通道不挂、缺席语�
     // stage④ 第七通道（recallFeedback）缺席语义 = 请求级拒绝回执（rejected-request 信封——
     // 沿 entryAction 先例：动作通道不抛，回执承载拒绝事实，J3 §1 S3）。
     for (const channel of Object.values(KNOWLEDGE_CHANNELS)) {
-      const req = { projectId: 'p-not-registered', entryId: 1, rowId: 1, sessionId: 's' }
+      const req = {
+        projectId: 'p-not-registered',
+        entryId: 1,
+        rowId: 1,
+        sessionId: 's',
+      }
       if (channel === KNOWLEDGE_CHANNELS.recallFeedback) {
-        await expect(invokeGoldenChannel(channel, service, req as GoldenChannelRequest), channel).resolves.toMatchObject({
+        await expect(
+          invokeGoldenChannel(channel, service, req as GoldenChannelRequest),
+          channel,
+        ).resolves.toMatchObject({
           outcome: 'rejected-request',
         })
         continue
       }
-      await expect(invokeGoldenChannel(channel, service, req as GoldenChannelRequest), channel).rejects.toThrow(/项目不存在/)
+      await expect(
+        invokeGoldenChannel(channel, service, req as GoldenChannelRequest),
+        channel,
+      ).rejects.toThrow(/项目不存在/)
     }
   })
 })
@@ -236,8 +368,12 @@ describe('CT-five-channel-3（J2-3：两级解析命中/未命中——不串项
       expect(aIds.has(c.entryId)).toBe(false) // 命中条目不混入他项目（不串库）
       expect(['API 规范', '网关']).toContain(c.title)
     }
-    const recallA = await service.sessionRecall({ projectId: projectIdA, sessionId: GOLDEN_SESSION_ID })
-    for (const g of recallA) for (const h of g.hits) expect(h.heat).toBeGreaterThanOrEqual(0)
+    const recallA = await service.sessionRecall({
+      projectId: projectIdA,
+      sessionId: GOLDEN_SESSION_ID,
+    })
+    for (const g of recallA)
+      for (const h of g.hits) expect(h.heat).toBeGreaterThanOrEqual(0)
   })
 
   it('boundary-未命中：注册行不含当前 wsPath → 可判定缺失，不挂、不误连他项目库', async () => {
@@ -247,8 +383,12 @@ describe('CT-five-channel-3（J2-3：两级解析命中/未命中——不串项
       resolveWsPath: () => undefined, // config 未注入该映射（两级解析第一级未命中）
     })
     // 未命中 = 可判定错误语义，绝不回落到 A/B 任一项目库（不返回他项目条目）
-    await expect(unknown.listEntries({ projectId: 'p-unmapped' })).rejects.toThrow(/项目不存在/)
-    await expect(unknown.browse({ projectId: 'p-unmapped' })).rejects.toThrow(/项目不存在/)
+    await expect(
+      unknown.listEntries({ projectId: 'p-unmapped' }),
+    ).rejects.toThrow(/项目不存在/)
+    await expect(unknown.browse({ projectId: 'p-unmapped' })).rejects.toThrow(
+      /项目不存在/,
+    )
     unknownDb.close()
   })
 })
@@ -257,16 +397,38 @@ describe('CT-five-channel-4（J2-4：expert-squad 装卸行为独立——SC-2 �
   it('success：knowledge 供数零 expert-squad 依赖（结构独立 ⇒ 行为独立，vitest 面机械锚）', () => {
     // 依赖面机械锚：knowledge 包零 expert-squad（与零 core）依赖——装卸 expert-squad 不可能
     // 改变五通道行为（供数路径上不存在 expert-squad 代码面）
-    const pkg = JSON.parse(readFileSync(
-      join(import.meta.dirname, '..', '..', '..', 'plugins', 'knowledge', 'package.json'),
-      'utf8',
-    )) as { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> }
+    const pkg = JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dirname,
+          '..',
+          '..',
+          '..',
+          'plugins',
+          'knowledge',
+          'package.json',
+        ),
+        'utf8',
+      ),
+    ) as {
+      dependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
+    }
     const deps = { ...pkg.dependencies, ...pkg.peerDependencies }
     expect(deps['@dsh-forge/core']).toBeUndefined() // SC-2：零 core
     expect(deps['@dsh-forge/expert-squad']).toBeUndefined() // SC-2 伴生：零 expert-squad
     // 行为等价面：包内 boundaries.test.ts 三面断言承接（零 import 结构钉死）
     const boundaries = readFileSync(
-      join(import.meta.dirname, '..', '..', '..', 'plugins', 'knowledge', 'tests', 'boundaries.test.ts'),
+      join(
+        import.meta.dirname,
+        '..',
+        '..',
+        '..',
+        'plugins',
+        'knowledge',
+        'tests',
+        'boundaries.test.ts',
+      ),
       'utf8',
     )
     expect(boundaries).toMatch(/expert-squad/)

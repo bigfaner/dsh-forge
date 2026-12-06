@@ -24,65 +24,69 @@
 // 同步语义：同指纹跳过（幂等短路）；内容变更换代（dispose 旧 + register 新）；
 // 禁用/移除撤行；注册/求交失败 = diag warn 跳过该专家，不炸同步、不阻载插件。
 
-import type { PresetDefinition } from "@deepseek-ai/dsh-agent-preset-registry";
-import { composePersonaText } from "@dsh-forge/lib-api/subagent-assemble";
-import type { ExpertEntry, ExpertsService } from "./registry.js";
-import type { DiagEmit } from "./registry.js";
-import { resolveToolAllow, type KnownToolsProbe } from "./dispatch/compose.js";
-import { EXPERT_TOOL_ROWS } from "./tool-rows.js";
+import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
+import { composePersonaText } from '@dsh-forge/lib-api/subagent-assemble'
+import type { ExpertEntry, ExpertsService } from './registry.js'
+import type { DiagEmit } from './registry.js'
+import { resolveToolAllow, type KnownToolsProbe } from './dispatch/compose.js'
+import { EXPERT_TOOL_ROWS } from './tool-rows.js'
 
 /** persona 段行名（官方 composable persona row——preset 挂载 shadow 部署 persona）。 */
-export const EXPERT_PERSONA_ROW_NAME = "@deepseek-ai/dsh-persona" as const;
+export const EXPERT_PERSONA_ROW_NAME = '@deepseek-ai/dsh-persona' as const
 
 /** preset 行 disposer 面（官方 register 返回——declaring plugin owns it）。 */
-export type PresetRowDisposer = () => Promise<void>;
+export type PresetRowDisposer = () => Promise<void>
 
 /** 官方 agentPresets 注册面窄型（AgentPresetRegistry.register 结构子面）。 */
 export interface PresetRegistryFace {
-  register(definition: PresetDefinition): Promise<PresetRowDisposer>;
+  register(definition: PresetDefinition): Promise<PresetRowDisposer>
 }
 
 /** 专家 preset 子树的行集（纯函数——persona + 模型工具行全集；白名单不在此落）。 */
-export function expertPresetRows(entry: ExpertEntry): PresetDefinition["plugins"] {
+export function expertPresetRows(
+  entry: ExpertEntry,
+): PresetDefinition['plugins'] {
   return [
     {
-      id: "persona",
+      id: 'persona',
       name: EXPERT_PERSONA_ROW_NAME,
       config: { prefix: composePersonaText(entry) },
     },
     ...EXPERT_TOOL_ROWS,
-  ];
+  ]
 }
 
 /**
  * 构造一位专家的 preset 定义（纯函数）。allow 不进定义——由调用方存台账供
  * agent/created 监听器消费（见文件头「白名单落点」）。
  */
-export function buildExpertPresetDefinition(entry: ExpertEntry): PresetDefinition {
+export function buildExpertPresetDefinition(
+  entry: ExpertEntry,
+): PresetDefinition {
   return {
     id: entry.name, // 用户裁定 2026-11-24：preset 行 id = 档案键原样（无前缀）
     name: entry.title,
     description: entry.description,
     plugins: expertPresetRows(entry),
-  };
+  }
 }
 
 /** 同步依赖面。 */
 export interface ExpertPresetSyncDeps {
   /** 官方 agentPresets 注册正门（register）。 */
-  readonly presets: PresetRegistryFace;
+  readonly presets: PresetRegistryFace
   /** 白名单求交探针（全模式并集面——bug e3b045dc 同径；缺席 = 不裁剪）。 */
-  readonly knownTools?: KnownToolsProbe;
+  readonly knownTools?: KnownToolsProbe
   /** 诊断发射面（注册失败/空白名单 warn——AGENTS §7 不静默）。 */
-  readonly diag: DiagEmit;
+  readonly diag: DiagEmit
 }
 
 /** 单专家 preset 行台账项（换代判定 = 指纹比对；allow = agent/created 监听器消费的白名单）。 */
 interface LiveRow {
-  readonly fingerprint: string;
+  readonly fingerprint: string
   /** 档案 tools ∩ 已知名（求交在 reconcile 的 async 上下文完成——监听器只读）。 */
-  readonly allow: readonly string[];
-  readonly dispose: PresetRowDisposer;
+  readonly allow: readonly string[]
+  readonly dispose: PresetRowDisposer
 }
 
 /**
@@ -92,9 +96,9 @@ interface LiveRow {
  * 求交需异步探针，监听器内 await 的 rejection 会致宿主 fatal）。
  */
 export class ExpertPresetSync {
-  private readonly live = new Map<string, LiveRow>();
+  private readonly live = new Map<string, LiveRow>()
   /** 串行化同步链（并发同步不交错换代）。 */
-  private chain: Promise<void> = Promise.resolve();
+  private chain: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: ExpertPresetSyncDeps) {}
 
@@ -104,7 +108,7 @@ export class ExpertPresetSync {
    * 调用方据此零动作。
    */
   allowOf(key: string | undefined): readonly string[] | undefined {
-    return key === undefined ? undefined : this.live.get(key)?.allow;
+    return key === undefined ? undefined : this.live.get(key)?.allow
   }
 
   /**
@@ -115,66 +119,84 @@ export class ExpertPresetSync {
     const next = this.chain.then(
       () => this.reconcile(registry),
       () => this.reconcile(registry), // 上代失败不阻塞换代
-    );
-    this.chain = next.catch(() => {});
-    return next;
+    )
+    this.chain = next.catch(() => {})
+    return next
   }
 
   /** 撤全部行（插件卸载级联——ctx.effect disposer 消费）。 */
   async disposeAll(): Promise<void> {
-    await this.chain.catch(() => {});
-    const rows = [...this.live.values()];
-    this.live.clear();
+    await this.chain.catch(() => {})
+    const rows = [...this.live.values()]
+    this.live.clear()
     for (const row of rows) {
-      await row.dispose().catch(() => {});
+      await row.dispose().catch(() => {})
     }
   }
 
   private async reconcile(registry: ExpertsService): Promise<void> {
-    const entries = registry.list(); // 默认仅启用项——禁用/移除即撤行
-    const desired = new Set(entries.map((e) => e.name));
+    const entries = registry.list() // 默认仅启用项——禁用/移除即撤行
+    const desired = new Set(entries.map((e) => e.name))
 
     // 撤行：台账有而当前专家集无（entries() 快照迭代——迭代中 delete 安全）
     for (const [key, row] of this.live.entries()) {
-      if (desired.has(key)) continue;
-      this.live.delete(key);
+      if (desired.has(key)) continue
+      this.live.delete(key)
       await row.dispose().catch((error: unknown) => {
-        this.deps.diag("warn", "expert-squad-preset-dispose-fail", `preset 行撤行失败（expert=${key}）: ${String((error as Error)?.message ?? error)}`);
-      });
+        this.deps.diag(
+          'warn',
+          'expert-squad-preset-dispose-fail',
+          `preset 行撤行失败（expert=${key}）: ${String((error as Error)?.message ?? error)}`,
+        )
+      })
     }
 
-    const known = await this.deps.knownTools?.();
+    const known = await this.deps.knownTools?.()
     for (const entry of entries) {
-      const key = entry.name;
-      let definition: PresetDefinition;
-      let fingerprint: string;
+      const key = entry.name
+      let definition: PresetDefinition
+      let fingerprint: string
       try {
         // 白名单求交（构建期一次）。求交基准 = 全模式并集探针（与子会话创建时序无关）；
         // 未知名剔除（restrict 对未知名整条作废）。空集 fail-loud = 档案配置错误 →
         // warn 跳过不注册。
-        const allow = resolveToolAllow(entry.tools, known);
-        definition = buildExpertPresetDefinition(entry);
-        fingerprint = JSON.stringify([entry.title, entry.description, composePersonaText(entry), allow, EXPERT_TOOL_ROWS]);
-        const hit = this.live.get(key);
-        if (hit !== undefined && hit.fingerprint === fingerprint) continue; // 同指纹幂等短路
+        const allow = resolveToolAllow(entry.tools, known)
+        definition = buildExpertPresetDefinition(entry)
+        fingerprint = JSON.stringify([
+          entry.title,
+          entry.description,
+          composePersonaText(entry),
+          allow,
+          EXPERT_TOOL_ROWS,
+        ])
+        const hit = this.live.get(key)
+        if (hit !== undefined && hit.fingerprint === fingerprint) continue // 同指纹幂等短路
         if (hit !== undefined) {
-          this.live.delete(key);
-          await hit.dispose().catch(() => {});
+          this.live.delete(key)
+          await hit.dispose().catch(() => {})
         }
         try {
-          const dispose = await this.deps.presets.register(definition);
-          this.live.set(key, { fingerprint, allow, dispose });
+          const dispose = await this.deps.presets.register(definition)
+          this.live.set(key, { fingerprint, allow, dispose })
         } catch (error) {
-          this.deps.diag("warn", "expert-squad-preset-register-fail", `expert「${key}」preset 注册失败（该专家委派将诚实降级）: ${String((error as Error)?.message ?? error)}`);
+          this.deps.diag(
+            'warn',
+            'expert-squad-preset-register-fail',
+            `expert「${key}」preset 注册失败（该专家委派将诚实降级）: ${String((error as Error)?.message ?? error)}`,
+          )
         }
       } catch (error) {
         // 档案缺陷（空白名单等）：撤既有行（如有）+ warn 跳过
-        const stale = this.live.get(key);
+        const stale = this.live.get(key)
         if (stale !== undefined) {
-          this.live.delete(key);
-          await stale.dispose().catch(() => {});
+          this.live.delete(key)
+          await stale.dispose().catch(() => {})
         }
-        this.deps.diag("warn", "expert-squad-preset-skip", `expert「${key}」preset 行未同步（档案配置缺陷）: ${String((error as Error)?.message ?? error)}`);
+        this.deps.diag(
+          'warn',
+          'expert-squad-preset-skip',
+          `expert「${key}」preset 行未同步（档案配置缺陷）: ${String((error as Error)?.message ?? error)}`,
+        )
       }
     }
   }

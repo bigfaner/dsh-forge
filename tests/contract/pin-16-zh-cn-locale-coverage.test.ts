@@ -55,15 +55,24 @@ const LOCALE_ZH_DICT_REL = 'src/locales/zh.ts'
 function extractDict(src: string, constName: string): Record<string, string> {
   const startMark = `export const ${constName} = {`
   const start = src.indexOf(startMark)
-  expect(start, `字典源文本未找到 ${startMark}（升版形态漂移）`).toBeGreaterThanOrEqual(0)
+  expect(
+    start,
+    `字典源文本未找到 ${startMark}（升版形态漂移）`,
+  ).toBeGreaterThanOrEqual(0)
   const end = src.indexOf('} satisfies', start)
-  expect(end, `字典 ${constName} 块未按 } satisfies 收口（升版形态漂移）`).toBeGreaterThan(start)
+  expect(
+    end,
+    `字典 ${constName} 块未按 } satisfies 收口（升版形态漂移）`,
+  ).toBeGreaterThan(start)
   const body = src.slice(start + startMark.length, end)
   const dict: Record<string, string> = {}
   for (const m of body.matchAll(/'((?:[^'\\])+)':\s*'((?:[^'\\])*)'/g)) {
     dict[m[1] as string] = m[2] as string
   }
-  expect(Object.keys(dict).length, `字典 ${constName} 提取为零键（源形态漂移）`).toBeGreaterThan(0)
+  expect(
+    Object.keys(dict).length,
+    `字典 ${constName} 提取为零键（源形态漂移）`,
+  ).toBeGreaterThan(0)
   return dict
 }
 
@@ -75,7 +84,11 @@ describe('pin-16: 官方 zh 字典「工作区」键集合 == 覆盖表 16 键',
   })
 
   it('workspace NS：官方 zh 含「工作区」键集合 == 覆盖表 16 键（双向集合相等）', () => {
-    const src = readUpstream('profile', '@deepseek-ai/dsh-client-ui-workspace', WORKSPACE_ZH_DICT_REL)
+    const src = readUpstream(
+      'profile',
+      '@deepseek-ai/dsh-client-ui-workspace',
+      WORKSPACE_ZH_DICT_REL,
+    )
     const zh = extractDict(src, 'zh')
 
     const officialWorkspaceKeys = Object.entries(zh)
@@ -90,14 +103,22 @@ describe('pin-16: 官方 zh 字典「工作区」键集合 == 覆盖表 16 键',
   })
 
   it('common NS：workspace.defaultName 在场（覆盖表第 17 键的官方锚键）', () => {
-    const src = readUpstream('profile', '@deepseek-ai/dsh-client-locale', LOCALE_ZH_DICT_REL)
+    const src = readUpstream(
+      'profile',
+      '@deepseek-ai/dsh-client-locale',
+      LOCALE_ZH_DICT_REL,
+    )
     const zh = extractDict(src, 'zh')
     expect(zh).toHaveProperty('workspace.defaultName')
     expect(zh['workspace.defaultName']).toContain('工作区')
   })
 
   it('降级注记自证：bundle 主出口不导出 zh 字典（读取形态判据随升版重核）', () => {
-    const src = readUpstream('profile', '@deepseek-ai/dsh-client-ui-workspace', 'lib/client.js')
+    const src = readUpstream(
+      'profile',
+      '@deepseek-ai/dsh-client-ui-workspace',
+      'lib/client.js',
+    )
     // bundle 内 zh 为闭包局部：末尾 exports 面不含 zh（若升版改为导出字典面，本 pin 提示可升回 import 形态）
     expect(src).toContain('exports.apply=')
     expect(src).not.toContain('exports.zh=')

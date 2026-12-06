@@ -77,8 +77,13 @@
   gap: 10px; /* dsw-raw 原型 evt-row 列距刻度 */
   align-items: baseline;
   padding: 7px 14px; /* dsw-raw 原型 evt-row 行内距刻度 */
-  font-size: var(--dsh-content-font-size-secondary); /* dsw-raw 官方 dsh-content 字号令牌 */
-  line-height: var(--dsh-content-font-line-height-secondary, 18px); /* dsw-raw 官方 13px 行高刻度 */
+  font-size: var(
+    --dsh-content-font-size-secondary
+  ); /* dsw-raw 官方 dsh-content 字号令牌 */
+  line-height: var(
+    --dsh-content-font-line-height-secondary,
+    18px
+  ); /* dsw-raw 官方 13px 行高刻度 */
   border-bottom: 0.5px solid var(--dsw-alias-border-l1); /* dsw-raw hairline 分行刻度 */
 }
 
@@ -87,7 +92,9 @@
 }
 
 .dswf-event-entries-item:hover {
-  background: var(--dsw-alias-bg-module-platform); /* dsw-raw 原型 evt-row:hover 模块底（组内反色） */
+  background: var(
+    --dsw-alias-bg-module-platform
+  ); /* dsw-raw 原型 evt-row:hover 模块底（组内反色） */
 }
 
 .dswf-event-entries-time {

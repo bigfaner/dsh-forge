@@ -44,7 +44,9 @@ function abortRpc(cause: unknown, afterFrame: boolean): () => WorktreeFacesRpc {
     }) as unknown as WorktreeFacesRpc
 }
 
-async function renderOverlay(makeRpc: () => WorktreeFacesRpc): Promise<HTMLElement> {
+async function renderOverlay(
+  makeRpc: () => WorktreeFacesRpc,
+): Promise<HTMLElement> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -62,7 +64,9 @@ describe('isContributionUnloadAbort（贡献卸载 abort 分类）', () => {
   it('AbortError name / 无 reason 文案 → true；通道故障 → false', () => {
     expect(isContributionUnloadAbort(abortByName)).toBe(true)
     expect(isContributionUnloadAbort(abortByMessage)).toBe(true)
-    expect(isContributionUnloadAbort(new Error('transport failure'))).toBe(false)
+    expect(isContributionUnloadAbort(new Error('transport failure'))).toBe(
+      false,
+    )
     expect(isContributionUnloadAbort(undefined)).toBe(false)
   })
 })
@@ -98,7 +102,10 @@ function faceAbsentThenOkRpc(): () => WorktreeFacesRpc {
       worktree: {
         followSeal: () => {
           calls++
-          if (calls === 1) throw new Error('官方 forge remote 面缺席（forgeWorktree.followSeal）——通道不可用（诚实降级）')
+          if (calls === 1)
+            throw new Error(
+              '官方 forge remote 面缺席（forgeWorktree.followSeal）——通道不可用（诚实降级）',
+            )
           return (async function* (): AsyncIterable<WorktreeSealResult> {
             yield baseline
           })()
@@ -134,7 +141,10 @@ describe('useWorktreeSeal mount 等待重取（评审 L 粘滞降级收口——
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(host.querySelector('[data-dswt-seal-placeholder]'), 'mount 落座重取后 baseline 应到达').not.toBeNull()
+    expect(
+      host.querySelector('[data-dswt-seal-placeholder]'),
+      'mount 落座重取后 baseline 应到达',
+    ).not.toBeNull()
     // 落座后失败不重试：二次失败落 error 相位（零额外 warn 之外的既有降级语义不变）
     expect(warn).toHaveBeenCalled()
   })

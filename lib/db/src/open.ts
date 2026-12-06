@@ -6,11 +6,26 @@
 // 归并锚（plugin-project 1.7）：自 packages/core/src/db/open.ts git mv 迁入（零语义改动，
 // 增 I4 逐连接 foreign_keys 断言——RED 锚①）。
 import { createHash } from 'node:crypto'
-import { constants, copyFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  unlinkSync,
+} from 'node:fs'
 import { dirname } from 'node:path'
 import Database from './sqlite.js'
-import { ForeignKeysUnavailableError, MigrationTamperedError, UnsupportedSchemaVersionError } from './errors.js'
-import { MIGRATIONS, SCHEMA_VERSION, type GuardedStatement, type Migration } from './schema.js'
+import {
+  ForeignKeysUnavailableError,
+  MigrationTamperedError,
+  UnsupportedSchemaVersionError,
+} from './errors.js'
+import {
+  MIGRATIONS,
+  SCHEMA_VERSION,
+  type GuardedStatement,
+  type Migration,
+} from './schema.js'
 
 /** busy_timeout 毫秒：锁竞争等持有者落盘的上界（外部写锁在场时写者排队而非即时 SQLITE_BUSY） */
 export const BUSY_TIMEOUT_MS = 5_000
@@ -36,15 +51,26 @@ export interface OpenDatabaseOptions {
 /** 读取库内当前 schema 版本（无 schema_meta 表 = 空库，视作 0；domain 模式只读本域版本线）。 */
 function readCurrentVersion(db: Database.Database, domain?: string): number {
   const table = db
-    .prepare<unknown[], { name: string }>(
-      `SELECT name FROM sqlite_master WHERE type='table' AND name='schema_meta'`,
-    )
+    .prepare<
+      unknown[],
+      { name: string }
+    >(`SELECT name FROM sqlite_master WHERE type='table' AND name='schema_meta'`)
     .get()
   if (!table) return 0
   const row =
     domain !== undefined
-      ? db.prepare<unknown[], { v: number | null }>(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`).get(domain)
-      : db.prepare<unknown[], { v: number | null }>(`SELECT MAX(version) AS v FROM schema_meta`).get()
+      ? db
+          .prepare<
+            unknown[],
+            { v: number | null }
+          >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
+          .get(domain)
+      : db
+          .prepare<
+            unknown[],
+            { v: number | null }
+          >(`SELECT MAX(version) AS v FROM schema_meta`)
+          .get()
   return row?.v ?? 0
 }
 
@@ -64,13 +90,19 @@ const DOMAIN_DIGEST_DDL = `CREATE TABLE migration_digests (
 
 /** 表列清单（pragma table_info 窄投影）。 */
 function columnsOf(db: Database.Database, table: string): string[] {
-  return (db.pragma(`table_info('${table}')`) as Array<{ name: string }>).map((c) => c.name)
+  return (db.pragma(`table_info('${table}')`) as Array<{ name: string }>).map(
+    (c) => c.name,
+  )
 }
 
 function hasTable(db: Database.Database, table: string): boolean {
   return (
-    db.prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(table) !==
-    undefined
+    db
+      .prepare<
+        unknown[],
+        { name: string }
+      >(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`)
+      .get(table) !== undefined
   )
 }
 
@@ -86,15 +118,21 @@ function ensureDomainAnchorTables(db: Database.Database): void {
   } else if (!columnsOf(db, 'schema_meta').includes('domain')) {
     db.exec(`ALTER TABLE schema_meta RENAME TO schema_meta_domain_upgrade`)
     db.exec(DOMAIN_SCHEMA_META_DDL)
-    db.exec(`INSERT INTO schema_meta (domain, version, applied_at) SELECT '', version, applied_at FROM schema_meta_domain_upgrade`)
+    db.exec(
+      `INSERT INTO schema_meta (domain, version, applied_at) SELECT '', version, applied_at FROM schema_meta_domain_upgrade`,
+    )
     db.exec(`DROP TABLE schema_meta_domain_upgrade`)
   }
   if (!hasTable(db, 'migration_digests')) {
     db.exec(DOMAIN_DIGEST_DDL)
   } else if (!columnsOf(db, 'migration_digests').includes('domain')) {
-    db.exec(`ALTER TABLE migration_digests RENAME TO migration_digests_domain_upgrade`)
+    db.exec(
+      `ALTER TABLE migration_digests RENAME TO migration_digests_domain_upgrade`,
+    )
     db.exec(DOMAIN_DIGEST_DDL)
-    db.exec(`INSERT INTO migration_digests (domain, version, digest) SELECT '', version, digest FROM migration_digests_domain_upgrade`)
+    db.exec(
+      `INSERT INTO migration_digests (domain, version, digest) SELECT '', version, digest FROM migration_digests_domain_upgrade`,
+    )
     db.exec(`DROP TABLE migration_digests_domain_upgrade`)
   }
 }
@@ -108,30 +146,48 @@ function ensureDomainAnchorTables(db: Database.Database): void {
  *    归位 ≤ 本域上限的存量行——指纹缺失时以「单域独占库」为唯一可信前提（共库场景指纹表
  *    必非空，兜底分支不触达）。
  */
-function adoptLegacyRows(db: Database.Database, migrations: readonly Migration[], domain: string, schemaVersion: number): void {
+function adoptLegacyRows(
+  db: Database.Database,
+  migrations: readonly Migration[],
+  domain: string,
+  schemaVersion: number,
+): void {
   const digestRows = hasTable(db, 'migration_digests')
-    ? (db.prepare<unknown[], { version: number; digest: string }>(`SELECT version, digest FROM migration_digests WHERE domain = ''`).all())
+    ? db
+        .prepare<
+          unknown[],
+          { version: number; digest: string }
+        >(`SELECT version, digest FROM migration_digests WHERE domain = ''`)
+        .all()
     : []
   const claimedVersions: number[] = []
   if (digestRows.length > 0) {
     const byVersion = new Map(digestRows.map((r) => [r.version, r.digest]))
     for (const migration of migrations) {
-      if (byVersion.get(migration.version) === digestOf(migration)) claimedVersions.push(migration.version)
+      if (byVersion.get(migration.version) === digestOf(migration))
+        claimedVersions.push(migration.version)
     }
   } else {
     for (const migration of migrations) {
-      if (migration.version <= schemaVersion) claimedVersions.push(migration.version)
+      if (migration.version <= schemaVersion)
+        claimedVersions.push(migration.version)
     }
   }
   if (claimedVersions.length === 0) return
   const placeholders = claimedVersions.map(() => '?').join(', ')
-  db.prepare(`UPDATE migration_digests SET domain = ? WHERE domain = '' AND version IN (${placeholders})`).run(domain, ...claimedVersions)
-  db.prepare(`UPDATE schema_meta SET domain = ? WHERE domain = '' AND version IN (${placeholders})`).run(domain, ...claimedVersions)
+  db.prepare(
+    `UPDATE migration_digests SET domain = ? WHERE domain = '' AND version IN (${placeholders})`,
+  ).run(domain, ...claimedVersions)
+  db.prepare(
+    `UPDATE schema_meta SET domain = ? WHERE domain = '' AND version IN (${placeholders})`,
+  ).run(domain, ...claimedVersions)
 }
 
 /** 语句集指纹：sha-256（语句序列的 JSON 序列化——守卫形态的 sql 与 columnGuard 都参与哈希）。 */
 function digestOf(migration: Migration): string {
-  return createHash('sha256').update(JSON.stringify(migration.statements)).digest('hex')
+  return createHash('sha256')
+    .update(JSON.stringify(migration.statements))
+    .digest('hex')
 }
 
 /** 基建表 migration_digests（机制级，不占迁移版本号；IF NOT EXISTS 幂等）。 */
@@ -161,14 +217,26 @@ function verifyAndBootstrapDigests(
     const row =
       domain !== undefined
         ? db
-            .prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = ? AND domain = ?`)
+            .prepare<
+              unknown[],
+              { digest: string }
+            >(`SELECT digest FROM migration_digests WHERE version = ? AND domain = ?`)
             .get(migration.version, domain)
-        : db.prepare<unknown[], { digest: string }>(`SELECT digest FROM migration_digests WHERE version = ?`).get(migration.version)
+        : db
+            .prepare<
+              unknown[],
+              { digest: string }
+            >(`SELECT digest FROM migration_digests WHERE version = ?`)
+            .get(migration.version)
     if (!row) {
       if (domain !== undefined) {
-        db.prepare(`INSERT INTO migration_digests (domain, version, digest) VALUES (?, ?, ?)`).run(domain, migration.version, digest)
+        db.prepare(
+          `INSERT INTO migration_digests (domain, version, digest) VALUES (?, ?, ?)`,
+        ).run(domain, migration.version, digest)
       } else {
-        db.prepare(`INSERT INTO migration_digests (version, digest) VALUES (?, ?)`).run(migration.version, digest)
+        db.prepare(
+          `INSERT INTO migration_digests (version, digest) VALUES (?, ?)`,
+        ).run(migration.version, digest)
       }
     } else if (row.digest !== digest) {
       throw new MigrationTamperedError(migration.version)
@@ -177,8 +245,13 @@ function verifyAndBootstrapDigests(
 }
 
 /** columnGuard 命中判定：表存在且列已在场 → 跳过该语句。 */
-function columnExists(db: Database.Database, guard: NonNullable<GuardedStatement['columnGuard']>): boolean {
-  const columns = db.pragma(`table_info('${guard.table}')`) as Array<{ name: string }>
+function columnExists(
+  db: Database.Database,
+  guard: NonNullable<GuardedStatement['columnGuard']>,
+): boolean {
+  const columns = db.pragma(`table_info('${guard.table}')`) as Array<{
+    name: string
+  }>
   return columns.some((c) => c.name === guard.column)
 }
 
@@ -191,7 +264,11 @@ function columnExists(db: Database.Database, guard: NonNullable<GuardedStatement
  * - columnGuard 命中（列已在场）的语句跳过，其余依序执行；
  * - 成功后同事务记录语句集 sha-256 指纹 + schema_meta 版本行，任一步失败整体回滚。
  */
-function applyMigration(db: Database.Database, migration: Migration, domain?: string): void {
+function applyMigration(
+  db: Database.Database,
+  migration: Migration,
+  domain?: string,
+): void {
   db.transaction(() => {
     if (readCurrentVersion(db, domain) >= migration.version) return
     db.pragma('defer_foreign_keys = ON')
@@ -203,15 +280,19 @@ function applyMigration(db: Database.Database, migration: Migration, domain?: st
       db.prepare(typeof stmt === 'string' ? stmt : stmt.sql).run()
     }
     if (domain !== undefined) {
-      db.prepare(`INSERT INTO schema_meta (domain, version, applied_at) VALUES (?, ?, ?)`).run(
-        domain,
-        migration.version,
-        new Date().toISOString(),
-      )
-      db.prepare(`INSERT INTO migration_digests (domain, version, digest) VALUES (?, ?, ?)`).run(domain, migration.version, digestOf(migration))
+      db.prepare(
+        `INSERT INTO schema_meta (domain, version, applied_at) VALUES (?, ?, ?)`,
+      ).run(domain, migration.version, new Date().toISOString())
+      db.prepare(
+        `INSERT INTO migration_digests (domain, version, digest) VALUES (?, ?, ?)`,
+      ).run(domain, migration.version, digestOf(migration))
     } else {
-      db.prepare(`INSERT INTO schema_meta (version, applied_at) VALUES (?, ?)`).run(migration.version, new Date().toISOString())
-      db.prepare(`INSERT INTO migration_digests (version, digest) VALUES (?, ?)`).run(migration.version, digestOf(migration))
+      db.prepare(
+        `INSERT INTO schema_meta (version, applied_at) VALUES (?, ?)`,
+      ).run(migration.version, new Date().toISOString())
+      db.prepare(
+        `INSERT INTO migration_digests (version, digest) VALUES (?, ?)`,
+      ).run(migration.version, digestOf(migration))
     }
   }).immediate()
 }
@@ -224,7 +305,11 @@ function applyMigration(db: Database.Database, migration: Migration, domain?: st
  * 用 VACUUM INTO 而非裸拷贝：库开 WAL，裸拷主文件丢最近事务；VACUUM INTO 产出含全部已提交数据的完整快照。
  * 失败 fail-closed：VACUUM 或落位抛错时清掉临时文件再抛错，不应用任何迁移。
  */
-function backupBeforeMigrations(db: Database.Database, file: string, targetVersion: number): void {
+function backupBeforeMigrations(
+  db: Database.Database,
+  file: string,
+  targetVersion: number,
+): void {
   const today = new Date().toISOString().slice(0, 10)
   const backupFile = `${file}.bak-${today}-pre-v${targetVersion}`
   const tmpFile = `${backupFile}.${process.pid}.tmp`
@@ -266,7 +351,10 @@ export function openReadonlyDatabase(file: string): Database.Database {
  * 加固语义（指纹守卫 / 迁移前 VACUUM INTO 备份 fail-closed / defer_foreign_keys）见
  * docs/conventions/db-migrations.md §3——此处只承载实现。
  */
-export function openDatabase(file: string, options: OpenDatabaseOptions = {}): Database.Database {
+export function openDatabase(
+  file: string,
+  options: OpenDatabaseOptions = {},
+): Database.Database {
   const migrations = options.migrations ?? MIGRATIONS
   const schemaVersion = options.schemaVersion ?? SCHEMA_VERSION
   const domain = options.domain
@@ -288,7 +376,8 @@ export function openDatabase(file: string, options: OpenDatabaseOptions = {}): D
     // 分域版本线（锚域不锚表集合）：锚表先确保/升级为分域形状，旧线行按指纹认领归位，
     // 版本门随后只判读本域版本线。
     if (domain !== undefined) ensureDomainAnchorTables(db)
-    if (domain !== undefined) adoptLegacyRows(db, migrations, domain, schemaVersion)
+    if (domain !== undefined)
+      adoptLegacyRows(db, migrations, domain, schemaVersion)
     const current = readCurrentVersion(db, domain)
     if (current > schemaVersion) {
       throw new UnsupportedSchemaVersionError(current, schemaVersion)
@@ -296,9 +385,15 @@ export function openDatabase(file: string, options: OpenDatabaseOptions = {}): D
     ensureDigestTable(db)
     verifyAndBootstrapDigests(db, migrations, current, domain)
 
-    const pending = migrations.filter((m) => m.version > current && m.version <= schemaVersion)
+    const pending = migrations.filter(
+      (m) => m.version > current && m.version <= schemaVersion,
+    )
     if (pending.length > 0 && fileExisted) {
-      backupBeforeMigrations(db, file, Math.max(...pending.map((m) => m.version)))
+      backupBeforeMigrations(
+        db,
+        file,
+        Math.max(...pending.map((m) => m.version)),
+      )
     }
     for (const migration of pending) applyMigration(db, migration, domain)
     return db

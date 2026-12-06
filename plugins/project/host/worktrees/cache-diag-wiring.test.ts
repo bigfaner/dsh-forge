@@ -9,7 +9,12 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { assembleProjectHostSide } from '../assembly/host-side.js'
-import { injectProjectSeam, PROJECT_SEAM_KEYS, stubProjectsService, type SeamCtxFace } from '../assembly/seams.js'
+import {
+  injectProjectSeam,
+  PROJECT_SEAM_KEYS,
+  stubProjectsService,
+  type SeamCtxFace,
+} from '../assembly/seams.js'
 import { createDefaultExtensionPoints } from './extension-points.js'
 import projectPlugin from '../index.js'
 
@@ -21,7 +26,10 @@ let WTA: string // 常驻路径用例删的树
 let WTB: string // 宿主侧路径用例删的树
 
 const git = async (cwd: string, args: string[]): Promise<void> => {
-  await run('git', args, { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: 'C:\\nonexistent' } })
+  await run('git', args, {
+    cwd,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: 'C:\\nonexistent' },
+  })
 }
 
 beforeAll(async () => {
@@ -33,14 +41,27 @@ beforeAll(async () => {
   await git(REPO, ['init', '-b', 'main'])
   writeFileSync(join(REPO, 'a.txt'), 'a\n')
   await git(REPO, ['add', '.'])
-  await git(REPO, ['-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-m', 'init'])
+  await git(REPO, [
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@x',
+    'commit',
+    '-m',
+    'init',
+  ])
   await git(REPO, ['worktree', 'add', '-b', 'feat/a', WTA])
   await git(REPO, ['worktree', 'add', '-b', 'feat/b', WTB])
 }, 60_000)
 
 afterAll(() => {
   try {
-    rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    rmSync(ROOT, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    })
   } catch {
     // 清理 EPERM 为本机环境慢性问题（同其它 git fixture 口径），不反噬用例结论
   }
@@ -57,7 +78,10 @@ function wiringCtx(): {
 } {
   const events: Array<Record<string, unknown>> = []
   const provided = new Map<string, () => unknown>()
-  const registry = new Map<string, { id: string; path: string; title: string }>()
+  const registry = new Map<
+    string,
+    { id: string; path: string; title: string }
+  >()
   let seq = 0
   const ctx = {
     emit: (event: string, payload: unknown) => {
@@ -76,7 +100,8 @@ function wiringCtx(): {
       delete: async (id: string) => {
         registry.delete(id)
       },
-      resolveByPath: async (path: string) => [...registry.values()].find((w) => w.path === path),
+      resolveByPath: async (path: string) =>
+        [...registry.values()].find((w) => w.path === path),
     },
     reflect: {
       provide: (name: string, value?: unknown) => {
@@ -98,7 +123,10 @@ const waitCapability = async (ctx: SeamCtxFace): Promise<unknown> => {
   for (;;) {
     const cap = ctx.reflect?.get?.('gitWorktree')
     if (cap !== undefined) return cap
-    if (Date.now() > deadline) throw new Error('gitWorktree 能力服务 15s 未 provide（git 在场性探测未收口）')
+    if (Date.now() > deadline)
+      throw new Error(
+        'gitWorktree 能力服务 15s 未 provide（git 在场性探测未收口）',
+      )
     await new Promise((r) => setTimeout(r, 100))
   }
 }
@@ -108,50 +136,78 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
     const home = mkdtempSync(join(tmpdir(), 'cache-diag-wiring-home-'))
     const previousDshHome = process.env.DSH_HOME
     process.env.DSH_HOME = home
-    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const consoleWarn = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+    const consoleInfo = vi
+      .spyOn(console, 'info')
+      .mockImplementation(() => undefined)
     const { ctx, events } = wiringCtx()
     const dispose = projectPlugin(ctx, {})
     try {
       await waitCapability(ctx)
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () => stubProjectsService())
+      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
+        stubProjectsService(),
+      )
       await projects.registerProject({
         workspaceDir: REPO,
         name: 'cache-diag',
         forgeDir: join(REPO, '.forge', 'docs'),
       })
-      const worktrees = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.worktrees, () => {
-        throw new Error('forge.worktrees seam missing')
-      })
+      const worktrees = injectProjectSeam(
+        ctx,
+        PROJECT_SEAM_KEYS.worktrees,
+        () => {
+          throw new Error('forge.worktrees seam missing')
+        },
+      )
       // 命中：首读填充（fs.watch 挂接初期的失效事件在此窗口沉降），其后读取命中 → debug 级 typed 事件
       await worktrees.list({ projectRoot: REPO })
-      const debugHit = await (async (): Promise<Record<string, unknown> | undefined> => {
+      const debugHit = await (async (): Promise<
+        Record<string, unknown> | undefined
+      > => {
         const deadline = Date.now() + 5_000
         for (;;) {
           const hit = events.find(
-            (e) => e.event === 'worktree-cache' && e.level === 'debug' && String(e.message).includes('worktree-list-cache-hit'),
+            (e) =>
+              e.event === 'worktree-cache' &&
+              e.level === 'debug' &&
+              String(e.message).includes('worktree-list-cache-hit'),
           )
           if (hit !== undefined) return hit
           await new Promise((r) => setTimeout(r, 200))
           await worktrees.list({ projectRoot: REPO })
           if (Date.now() > deadline) {
             return events.find(
-              (e) => e.event === 'worktree-cache' && e.level === 'debug' && String(e.message).includes('worktree-list-cache-hit'),
+              (e) =>
+                e.event === 'worktree-cache' &&
+                e.level === 'debug' &&
+                String(e.message).includes('worktree-list-cache-hit'),
             )
           }
         }
       })()
-      expect(debugHit, '缓存命中必须经类型化发射面（ctx.emit）以 debug 级输出（event=worktree-cache）').toMatchObject({ event: 'worktree-cache', level: 'debug' })
+      expect(
+        debugHit,
+        '缓存命中必须经类型化发射面（ctx.emit）以 debug 级输出（event=worktree-cache）',
+      ).toMatchObject({ event: 'worktree-cache', level: 'debug' })
       // 失效：真实删树走唯一失效出口 → info 级 typed 事件
       await worktrees.delete({ projectRoot: REPO, path: WTA })
       const infoInvalidate = events.find(
-        (e) => e.event === 'worktree-cache' && e.level === 'info' && String(e.message).includes('worktree-list-cache-invalidate'),
+        (e) =>
+          e.event === 'worktree-cache' &&
+          e.level === 'info' &&
+          String(e.message).includes('worktree-list-cache-invalidate'),
       )
-      expect(infoInvalidate, '缓存失效必须经类型化发射面以 info 级输出（不落 warn/console）').toMatchObject({ event: 'worktree-cache', level: 'info' })
+      expect(
+        infoInvalidate,
+        '缓存失效必须经类型化发射面以 info 级输出（不落 warn/console）',
+      ).toMatchObject({ event: 'worktree-cache', level: 'info' })
       // 不直落 console：缓存诊断行不得出现在 console 兜底
-      const consoleHit = [...consoleWarn.mock.calls, ...consoleInfo.mock.calls].some((c) =>
-        String(c[0]).includes('worktree-list-cache'),
-      )
+      const consoleHit = [
+        ...consoleWarn.mock.calls,
+        ...consoleInfo.mock.calls,
+      ].some((c) => String(c[0]).includes('worktree-list-cache'))
       expect(consoleHit, '缓存诊断不得直落 console（emit 在场时）').toBe(false)
     } finally {
       dispose()
@@ -173,7 +229,11 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
     const capability = {
       getExtensionPoints: () =>
         createDefaultExtensionPoints({
-          resolveProject: async (cwd: string) => ({ projectId: 'p-host', projectRoot: cwd, isGit: true }),
+          resolveProject: async (cwd: string) => ({
+            projectId: 'p-host',
+            projectRoot: cwd,
+            isGit: true,
+          }),
         }),
       debugDiag: (line: string) => debugLines.push(line),
       infoDiag: (line: string) => infoLines.push(line),
@@ -193,8 +253,12 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
       bindDiag: () => {},
       bindDriftDiag: () => {},
     }
-    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const consoleWarn = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+    const consoleInfo = vi
+      .spyOn(console, 'info')
+      .mockImplementation(() => undefined)
     try {
       const assembled = assembleProjectHostSide(ctx, deps)
       const service = assembled.service
@@ -210,9 +274,10 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
         infoLines.some((l) => l.includes('worktree-list-cache-invalidate')),
         '宿主侧路径缓存失效必须经能力服务携带的 info 发射面输出（不落 warn）',
       ).toBe(true)
-      const consoleHit = [...consoleWarn.mock.calls, ...consoleInfo.mock.calls].some((c) =>
-        String(c[0]).includes('worktree-list-cache'),
-      )
+      const consoleHit = [
+        ...consoleWarn.mock.calls,
+        ...consoleInfo.mock.calls,
+      ].some((c) => String(c[0]).includes('worktree-list-cache'))
       expect(consoleHit, '缓存诊断不得直落 console').toBe(false)
     } finally {
       consoleWarn.mockRestore()

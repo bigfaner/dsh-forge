@@ -79,34 +79,72 @@ describe('降级边界（真 git CLI：非 git 目录 fail-soft → null）', ()
 
 describe('selectMainWorktree（主 worktree 判定）', () => {
   const now = '2026-11-28T00:00:00Z'
-  const c = (id: string, branch: string | null, createdAt: string | null): MainWorktreeCandidate => ({ id, branch, createdAt })
+  const c = (
+    id: string,
+    branch: string | null,
+    createdAt: string | null,
+  ): MainWorktreeCandidate => ({ id, branch, createdAt })
 
   it('空候选集 → null', () => {
-    expect(selectMainWorktree([], { originDefaultBranch: 'main', now })).toBeNull()
+    expect(
+      selectMainWorktree([], { originDefaultBranch: 'main', now }),
+    ).toBeNull()
   })
 
   it('单候选短路：根 worktree 切非默认分支仍即主', () => {
-    expect(selectMainWorktree([c('a', 'feature-x', now)], { originDefaultBranch: 'main', now })).toBe('a')
+    expect(
+      selectMainWorktree([c('a', 'feature-x', now)], {
+        originDefaultBranch: 'main',
+        now,
+      }),
+    ).toBe('a')
   })
 
   it('origin 默认分支优先', () => {
-    const candidates = [c('a', 'dev', '2020-01-01'), c('b', 'main', '2021-01-01'), c('c2', 'master', '2019-01-01')]
-    expect(selectMainWorktree(candidates, { originDefaultBranch: 'main', now })).toBe('b')
+    const candidates = [
+      c('a', 'dev', '2020-01-01'),
+      c('b', 'main', '2021-01-01'),
+      c('c2', 'master', '2019-01-01'),
+    ]
+    expect(
+      selectMainWorktree(candidates, { originDefaultBranch: 'main', now }),
+    ).toBe('b')
   })
 
   it('无 origin 命中：退 main > master', () => {
-    const candidates = [c('a', 'dev', '2020-01-01'), c('b', 'master', '2019-01-01')]
-    expect(selectMainWorktree(candidates, { originDefaultBranch: null, now })).toBe('b')
-    expect(selectMainWorktree([c('a', 'main', '2020-01-01'), c('b', 'master', '2019-01-01')], { originDefaultBranch: null, now })).toBe('a')
+    const candidates = [
+      c('a', 'dev', '2020-01-01'),
+      c('b', 'master', '2019-01-01'),
+    ]
+    expect(
+      selectMainWorktree(candidates, { originDefaultBranch: null, now }),
+    ).toBe('b')
+    expect(
+      selectMainWorktree(
+        [c('a', 'main', '2020-01-01'), c('b', 'master', '2019-01-01')],
+        { originDefaultBranch: null, now },
+      ),
+    ).toBe('a')
   })
 
   it('全不命中分支：退首观察时间最早（createdAt 缺省 = now）', () => {
-    const candidates = [c('a', 'x', null), c('b', 'y', '2020-01-01'), c('c3', 'z', '2021-01-01')]
-    expect(selectMainWorktree(candidates, { originDefaultBranch: null, now })).toBe('b')
+    const candidates = [
+      c('a', 'x', null),
+      c('b', 'y', '2020-01-01'),
+      c('c3', 'z', '2021-01-01'),
+    ]
+    expect(
+      selectMainWorktree(candidates, { originDefaultBranch: null, now }),
+    ).toBe('b')
   })
 
   it('全缺省 createdAt → 行序首个（双缺省 → 行序首个）', () => {
-    expect(selectMainWorktree([c('a', 'dev', null), c('b', 'feat', null)], { originDefaultBranch: null, now })).toBe('a')
+    expect(
+      selectMainWorktree([c('a', 'dev', null), c('b', 'feat', null)], {
+        originDefaultBranch: null,
+        now,
+      }),
+    ).toBe('a')
   })
 })
 
@@ -127,14 +165,20 @@ describe('真 git CLI 冒烟（临时仓 + 附属 worktree）', () => {
     const gitBin = await (async () => {
       if (process.platform !== 'win32') return 'git'
       const { existsSync } = await import('node:fs')
-      const candidates = ['D:\\software\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\cmd\\git.exe']
+      const candidates = [
+        'D:\\software\\Git\\cmd\\git.exe',
+        'C:\\Program Files\\Git\\cmd\\git.exe',
+      ]
       const hit = candidates.find((p) => existsSync(p))
       if (hit !== undefined) return hit
       const where = await execFileP('where.exe', ['git']).catch(() => null)
       return where?.stdout.split(/\r?\n/)[0] ?? 'git'
     })()
-    const git = (args: string[], cwd: string) => execFileP(gitBin, args, { cwd, windowsHide: true })
-    const probe = await execFileP(gitBin, ['--version'], { windowsHide: true }).catch(() => null)
+    const git = (args: string[], cwd: string) =>
+      execFileP(gitBin, args, { cwd, windowsHide: true })
+    const probe = await execFileP(gitBin, ['--version'], {
+      windowsHide: true,
+    }).catch(() => null)
     if (probe === null) {
       ctx.skip()
       return
@@ -146,7 +190,11 @@ describe('真 git CLI 冒烟（临时仓 + 附属 worktree）', () => {
       await git(['init', '-b', 'main'], main)
       await git(['config', 'user.email', 't@t'], main)
       await git(['config', 'user.name', 't'], main)
-      await execFileP('node', ['-e', "require('node:fs').writeFileSync(process.argv[1], 'x')", join(main, 'f.txt')])
+      await execFileP('node', [
+        '-e',
+        "require('node:fs').writeFileSync(process.argv[1], 'x')",
+        join(main, 'f.txt'),
+      ])
       await git(['add', '.'], main)
       await git(['commit', '-m', 'init'], main)
       await git(['worktree', 'add', peer, '-b', 'peer'], main)

@@ -25,14 +25,19 @@ const collabSources = readdirSync(collabDir)
   .map((f) => ({ file: f, text: readFileSync(join(collabDir, f), 'utf8') }))
 
 /** 退出事件写入调用形态：recordSpecIntent(...) 携带 active=false 载荷。 */
-const EXIT_WRITE_CALL = /recordSpecIntent\((?![^)]*\brecordSpecExit)[^;]*active:\s*false/
+const EXIT_WRITE_CALL =
+  /recordSpecIntent\((?![^)]*\brecordSpecExit)[^;]*active:\s*false/
 
 describe('结构 pin：active=false 写入调用点唯一', () => {
   it('host/collab 下恰有一处 active=false 写入调用，且位于退出写入函数 recordSpecExit 内', () => {
     const hits = collabSources.flatMap(({ file, text }) =>
       text
         .split('\n')
-        .flatMap((lineText, i) => (EXIT_WRITE_CALL.test(lineText) ? [{ file, line: i + 1, lineText }] : [])),
+        .flatMap((lineText, i) =>
+          EXIT_WRITE_CALL.test(lineText)
+            ? [{ file, line: i + 1, lineText }]
+            : [],
+        ),
     )
     expect(hits).toHaveLength(1)
     expect(hits[0].file).toBe('pending.ts')
@@ -44,7 +49,10 @@ describe('结构 pin：active=false 写入调用点唯一', () => {
   })
 
   it('工具面 exit-spec.ts 不自拼退出载荷：无 active=false 事件写入调用，退出经 recordSpecExit', () => {
-    const toolText = readFileSync(join(here, '../../host/tools/exit-spec.ts'), 'utf8')
+    const toolText = readFileSync(
+      join(here, '../../host/tools/exit-spec.ts'),
+      'utf8',
+    )
     expect(EXIT_WRITE_CALL.test(toolText)).toBe(false)
     expect(toolText).toMatch(/recordSpecExit\(/)
   })
@@ -53,8 +61,13 @@ describe('结构 pin：active=false 写入调用点唯一', () => {
 describe('描述契约：exit_spec 描述写明仅协作状态下使用', () => {
   it('工具 description 含「仅协作状态激活时可用」语义', () => {
     const { deps } = assemble(null)
-    const tool = createExitSpecTool({ loggedOf: () => ({ active: false, slug: null }), intent: deps })
-    expect(tool.description).toMatch(/Only usable while the spec state is active/)
+    const tool = createExitSpecTool({
+      loggedOf: () => ({ active: false, slug: null }),
+      intent: deps,
+    })
+    expect(tool.description).toMatch(
+      /Only usable while the spec state is active/,
+    )
   })
 })
 
@@ -80,13 +93,19 @@ describe('行为：recordSpecExit 落 active=false 退出状态', () => {
 
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
-  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(
+    _session: object,
+    type: typeof FORGE_SPEC_EVENT_TYPE,
+    data: ForgeSpecState,
+  ): void {
     expect(type).toBe('forge/spec')
     this.appended.push(data)
   }
 }
 
-const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink } => {
+const assemble = (
+  openTurnStartSeq: number | null,
+): { deps: SpecIntentDeps; sink: FakeSink } => {
   const sink = new FakeSink()
   return {
     deps: {

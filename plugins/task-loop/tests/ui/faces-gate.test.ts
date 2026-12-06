@@ -46,14 +46,18 @@ describe('taskLoopClient 装载契约（fix-5 bug d731b785）', () => {
   it('apply：locale 在场 → 词典登记自有 NS + dock tab faces 注册链完整', () => {
     const slots = fakeSlots()
     const locale = fakeLocale()
-    expect(taskLoopClient.apply({ slots, locale, get: () => undefined })).toBeUndefined()
+    expect(
+      taskLoopClient.apply({ slots, locale, get: () => undefined }),
+    ).toBeUndefined()
     expect(locale.namespaces).toEqual(['dsh-forge.task-loop'])
     expect(slots.registered).toContain('sidebar.right.pane.tab:dswf-overview')
   })
 
   it('apply：locale 缺席 → fail-soft 不中断注册链（label 回退 NS 键名）', () => {
     const slots = fakeSlots()
-    expect(taskLoopClient.apply({ slots, get: () => undefined })).toBeUndefined()
+    expect(
+      taskLoopClient.apply({ slots, get: () => undefined }),
+    ).toBeUndefined()
     expect(slots.registered).toContain('sidebar.right.pane.tab:dswf-overview')
   })
 })

@@ -35,7 +35,8 @@ export function resolveKnowledgeDir(
 ): string | undefined {
   const setting = config?.knowledgeDir
   if (setting === undefined) return defaultKnowledgeDirOf(projectDir)
-  if (typeof setting === 'string') return setting.trim() !== '' ? setting.trim() : undefined
+  if (typeof setting === 'string')
+    return setting.trim() !== '' ? setting.trim() : undefined
   if (typeof setting !== 'object' || setting === null) return undefined
   const hit = (setting as Readonly<Record<string, string>>)[projectDir]
   if (hit === undefined) return defaultKnowledgeDirOf(projectDir)

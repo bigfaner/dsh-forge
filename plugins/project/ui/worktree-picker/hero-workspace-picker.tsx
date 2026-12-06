@@ -18,14 +18,37 @@
 // 数据面注记：壳侧 useAnchoredProjects（KitSelectorHook 形制）随迁退役——快照源改经
 // 注册面 inject 递达（SnapshotSource 直读，ForgeSidebarSlot 同制），useSyncExternalStore
 // 闭包绑定（dsh 快照源 = 类方法——裸引用脱离 this 即崩）。
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { IconFolderCloseRegular, IconPlusOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import {
+  IconFolderCloseRegular,
+  IconPlusOutlineRegular,
+  Menu,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { openAddProjectFlow } from '../add-project/flow-open.js'
 import { useForgeProjects } from '../workspaces-snapshot/use-forge-projects.js'
-import { createForgeRpcClient, forgeRemoteMountSettled, waitForRemoteMountSettled, type RpcClientFactory } from '../rpc.js'
-import type { LedgerWorkspacesSnapshot, SnapshotSource } from '../workspaces-snapshot/types.js'
+import {
+  createForgeRpcClient,
+  forgeRemoteMountSettled,
+  waitForRemoteMountSettled,
+  type RpcClientFactory,
+} from '../rpc.js'
+import type {
+  LedgerWorkspacesSnapshot,
+  SnapshotSource,
+} from '../workspaces-snapshot/types.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
-import { openWorkspaceFace, type OpenWorkspaceFace } from '../state/open-workspace-face.js'
+import {
+  openWorkspaceFace,
+  type OpenWorkspaceFace,
+} from '../state/open-workspace-face.js'
 import {
   heroDefaultPickId,
   heroDefaultPickReady,
@@ -85,17 +108,27 @@ export function ForgeHeroWorkspacePicker({
     () => workspaces?.getSnapshot() ?? null,
     [workspaces],
   )
-  const workspacesSnap = useSyncExternalStore(subscribeWorkspaces, readWorkspaces, readWorkspaces)
+  const workspacesSnap = useSyncExternalStore(
+    subscribeWorkspaces,
+    readWorkspaces,
+    readWorkspaces,
+  )
 
   // 项目源（Typert RPC；刷新锚 = workspace 归属快照身份——注册/删除 workspace 即重拉）
-  const [projectsState, , silentRefresh] = useForgeProjects(workspacesSnap, makeRpc)
+  const [projectsState, , silentRefresh] = useForgeProjects(
+    workspacesSnap,
+    makeRpc,
+  )
 
   const projects = projectsState.phase === 'ready' ? projectsState.projects : []
   // 账面已定判定带 mount 在场门（评审 L 粘滞降级缝——installForgeRemoteFace 子纤维激活前
   // 首拉必失败：错误相位零行若径直判「已定」→ addIsTheOnlyEntry=true → 点 hero 直弹「添加
   // 项目」）：零行且 mount 未落座 = 时序竞速窗口，不判「仅剩添加」（弹层正常呈现，等落座
   // 重取）；mount 已落座后的错误相位 = 真不可用，诚实降级维持 addIsTheOnlyEntry 语义。
-  const plan = heroPickerPlan(projects, projectsState.phase === 'ready' || forgeRemoteMountSettled())
+  const plan = heroPickerPlan(
+    projects,
+    projectsState.phase === 'ready' || forgeRemoteMountSettled(),
+  )
   const selectedRow = selectedProjectOf(plan.rows, selectedId)
 
   // bug 2ba146d8 默认拾取（hero 默认选中第一个活跃项目）：选中态缺席/未命中行集（归档
@@ -107,13 +140,19 @@ export function ForgeHeroWorkspacePicker({
   // 锚重渲染补拾取（heroDefaultPickReady 纯函数单源）。
   // bug 9eb9d6cb：默认拾取判据带官方 workspace 行——selectedId 指向树 workspace（A2 合法
   // 选中，永不命中项目行）时零拾取，防 1~3s 锚刷新后 onPick(主项目) 弹回 hero。
-  const defaultPickId = heroDefaultPickId(plan.rows, selectedId, workspacesSnap?.items)
+  const defaultPickId = heroDefaultPickId(
+    plan.rows,
+    selectedId,
+    workspacesSnap?.items,
+  )
   const defaultPick = heroDefaultPickReady(workspacesSnap?.items, defaultPickId)
   const attemptedDefaultRef = useRef<ReadonlySet<string>>(new Set())
   useEffect(() => {
     if (defaultPick === undefined) return
     if (attemptedDefaultRef.current.has(defaultPick)) return
-    attemptedDefaultRef.current = new Set(attemptedDefaultRef.current).add(defaultPick)
+    attemptedDefaultRef.current = new Set(attemptedDefaultRef.current).add(
+      defaultPick,
+    )
     onPick(defaultPick)
   }, [defaultPick, onPick])
 
@@ -151,13 +190,22 @@ export function ForgeHeroWorkspacePicker({
 
   // worktree 第二 select 数据锚：选中项目的 ws_path（纯函数 selectedProjectRootOf——
   // bug 10833861/8a316608 修正在 model 层）。
-  const selectedProjectRoot = selectedProjectRootOf(projects, selectedId, workspacesSnap?.items as readonly unknown[] | undefined)
+  const selectedProjectRoot = selectedProjectRootOf(
+    projects,
+    selectedId,
+    workspacesSnap?.items as readonly unknown[] | undefined,
+  )
 
   // bug d353536f 同因面：官方基线未就位时点选同样盲打官方链（connectWorkspace 查空快照
   // 必抛 unknown workspace）——目标不在官方快照 = 挂起待基线，就位后由效应补拾取
   // （与默认拾取同门同源 heroDefaultPickReady；真不在场 = 挂起不消，不盲打官方链）。
-  const [pendingPickId, setPendingPickId] = useState<string | undefined>(undefined)
-  const pendingReadyPick = heroDefaultPickReady(workspacesSnap?.items, pendingPickId)
+  const [pendingPickId, setPendingPickId] = useState<string | undefined>(
+    undefined,
+  )
+  const pendingReadyPick = heroDefaultPickReady(
+    workspacesSnap?.items,
+    pendingPickId,
+  )
   useEffect(() => {
     if (pendingReadyPick === undefined) return
     setPendingPickId(undefined)

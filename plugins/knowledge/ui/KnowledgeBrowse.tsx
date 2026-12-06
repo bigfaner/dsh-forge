@@ -11,7 +11,10 @@ import type { RpcClientFactory } from './rpc-channels.js'
 import { browseFaceState, hasActiveFilter } from './browse-model.js'
 import { DomainTree } from './DomainTree.js'
 import { KnowledgeCardGrid } from './KnowledgeCardGrid.js'
-import { KnowledgeToolbar, type ScopeProjectOption } from './KnowledgeToolbar.js'
+import {
+  KnowledgeToolbar,
+  type ScopeProjectOption,
+} from './KnowledgeToolbar.js'
 import {
   useKnowledgeBrowse,
   type KnowledgeBrowseActions,
@@ -155,7 +158,11 @@ export function KnowledgeBrowseBody({
             onToggleSelect={multiActions?.toggleEntry}
             onEntryConfirm={
               multiActions === undefined ||
-              !(state.filter.statusFilter === undefined || state.filter.statusFilter === 'all' || state.filter.statusFilter === 'unconfirmed')
+              !(
+                state.filter.statusFilter === undefined ||
+                state.filter.statusFilter === 'all' ||
+                state.filter.statusFilter === 'unconfirmed'
+              )
                 ? undefined
                 : (entryId) => {
                     void multiActions.confirmEntry(entryId)
@@ -184,7 +191,11 @@ export function KnowledgeBrowse({
   onEntryOpen,
   bindRefetch,
 }: KnowledgeBrowseProps): ReactNode {
-  const [state, actions, multiActions, treeActions] = useKnowledgeBrowse(projectId, makeClient, active)
+  const [state, actions, multiActions, treeActions] = useKnowledgeBrowse(
+    projectId,
+    makeClient,
+    active,
+  )
   // 重拉句柄绑定（bug c21a3d0c）：retry 恒定（useCallback 零依赖），经 ref 透出恒等包装——
   // effect 仅随 bindRefetch 恒等回调跑一次
   const retryRef = useRef(actions.retry)

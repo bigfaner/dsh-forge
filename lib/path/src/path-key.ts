@@ -21,7 +21,9 @@
 function platformOf(): string | undefined {
   const proc = (globalThis as { process?: { platform?: string } }).process
   if (proc?.platform !== undefined) return proc.platform
-  const nav = (globalThis as { navigator?: { platform?: string; userAgent?: string } }).navigator
+  const nav = (
+    globalThis as { navigator?: { platform?: string; userAgent?: string } }
+  ).navigator
   if (nav === undefined) return undefined
   const ua = `${nav.platform ?? ''} ${nav.userAgent ?? ''}`
   return /win/i.test(ua) ? 'win32' : undefined

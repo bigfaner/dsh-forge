@@ -8,11 +8,20 @@
 // - gaps 读面：占位值 / 键缺席 / 文件缺席逐条回报，固化后恒零缺口。
 // 反锚（001-repro Round A 失败形态）：占位值 = 未批准 → 缺口清单非空。
 // 环境封闭：临时目录夹具，零真机依赖。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PROFILE_ALLOW_BUILDS, allowBuildsYamlLine } from '@dsh-forge/lib-api/profile-template'
+import {
+  PROFILE_ALLOW_BUILDS,
+  allowBuildsYamlLine,
+} from '@dsh-forge/lib-api/profile-template'
 import {
   ensureProfileBuildApprovals,
   ensureRegistryProfile,
@@ -21,7 +30,11 @@ import {
 } from '../../../e2e/support/forge-combo.js'
 
 /** 隔离 profile 夹具（返回 {dshHome, profile, file}） */
-function makeProfileFixture(initial?: string): { dshHome: string; profile: string; file: string } {
+function makeProfileFixture(initial?: string): {
+  dshHome: string
+  profile: string
+  file: string
+} {
   const dshHome = mkdtempSync(join(tmpdir(), 'approval-home-'))
   const profile = 'cal'
   if (initial !== undefined) {
@@ -50,7 +63,13 @@ const DSH_INIT_PLACEHOLDER = [
 
 describe('PROFILE_ALLOW_BUILDS 单源（bug dff389f6 失败签名覆盖）', () => {
   it('覆盖 ERR_PNPM_IGNORED_BUILDS 五包（全 true；1.40 better-sqlite3 条目退役——node:sqlite 零安装脚本）', () => {
-    for (const pkg of ['@deepseek-ai/dsh-subprocess-local', '@google/genai', 'koffi', 'node-pty', 'protobufjs']) {
+    for (const pkg of [
+      '@deepseek-ai/dsh-subprocess-local',
+      '@google/genai',
+      'koffi',
+      'node-pty',
+      'protobufjs',
+    ]) {
       expect(PROFILE_ALLOW_BUILDS[pkg], `单源含 ${pkg}`).toBe(true)
     }
     expect(PROFILE_ALLOW_BUILDS['better-sqlite3']).toBeUndefined()
@@ -72,7 +91,9 @@ describe('ensureProfileBuildApprovals（消费侧批准面固化）', () => {
 
   it('dsh init 占位值（Round A 失败形态）→ 就地改 true，其余行零触碰', () => {
     const fx = makeProfileFixture(DSH_INIT_PLACEHOLDER)
-    expect(profileBuildApprovalGaps(fx.dshHome, fx.profile).length).toBeGreaterThanOrEqual(5)
+    expect(
+      profileBuildApprovalGaps(fx.dshHome, fx.profile).length,
+    ).toBeGreaterThanOrEqual(5)
     ensureProfileBuildApprovals(fx.dshHome, fx.profile)
     const text = readFileSync(fx.file, 'utf8')
     expect(text).toContain('nodeLinker: hoisted')
@@ -81,14 +102,21 @@ describe('ensureProfileBuildApprovals（消费侧批准面固化）', () => {
   })
 
   it('allowBuilds 块缺席 → 补块；键缺席 → 补键', () => {
-    const fx = makeProfileFixture(['packages:', '  - .', '', 'nodeLinker: hoisted', ''].join('\n'))
+    const fx = makeProfileFixture(
+      ['packages:', '  - .', '', 'nodeLinker: hoisted', ''].join('\n'),
+    )
     ensureProfileBuildApprovals(fx.dshHome, fx.profile)
     expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual([])
 
     const partial = fx.file
-    const text = readFileSync(partial, 'utf8').replace(/^  koffi: true\r?\n/m, '')
+    const text = readFileSync(partial, 'utf8').replace(
+      /^  koffi: true\r?\n/m,
+      '',
+    )
     writeFileSync(partial, text, 'utf8')
-    expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual(['koffi: allowBuilds 键缺席'])
+    expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual([
+      'koffi: allowBuilds 键缺席',
+    ])
     ensureProfileBuildApprovals(fx.dshHome, fx.profile)
     expect(readFileSync(partial, 'utf8')).toMatch(/^  koffi: true$/m)
     expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual([])
@@ -104,17 +132,28 @@ describe('ensureProfileBuildApprovals（消费侧批准面固化）', () => {
 })
 
 describe('ensureRegistryProfile（registry 校准 profile 固化——fix-20 Round C/D 闭环面）', () => {
-  const SPECS = ['@deepseek-ai/dsh-base@0.2.2-rc.2', '@deepseek-ai/dsh-web-app@0.2.2-rc.2']
+  const SPECS = [
+    '@deepseek-ai/dsh-base@0.2.2-rc.2',
+    '@deepseek-ai/dsh-web-app@0.2.2-rc.2',
+  ]
 
   it('package.json 预物化（spec pins 直挂 deps + bundles）+ 批准面 yaml——add 即跳过 dsh init 默认背板', () => {
     const fx = makeProfileFixture()
     ensureRegistryProfile(fx.dshHome, fx.profile, SPECS)
-    const pkg = JSON.parse(readFileSync(join(fx.file, '..', 'package.json'), 'utf8')) as {
+    const pkg = JSON.parse(
+      readFileSync(join(fx.file, '..', 'package.json'), 'utf8'),
+    ) as {
       dependencies: Record<string, string>
       dsh?: { profile?: { bundles?: string[] } }
     }
-    expect(pkg.dependencies).toEqual({ '@deepseek-ai/dsh-base': '0.2.2-rc.2', '@deepseek-ai/dsh-web-app': '0.2.2-rc.2' })
-    expect(pkg.dsh?.profile?.bundles).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+    expect(pkg.dependencies).toEqual({
+      '@deepseek-ai/dsh-base': '0.2.2-rc.2',
+      '@deepseek-ai/dsh-web-app': '0.2.2-rc.2',
+    })
+    expect(pkg.dsh?.profile?.bundles).toEqual([
+      '@deepseek-ai/dsh-base',
+      '@deepseek-ai/dsh-web-app',
+    ])
     expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual([])
   })
 
@@ -129,7 +168,9 @@ describe('ensureRegistryProfile（registry 校准 profile 固化——fix-20 Rou
 
   it('spec 形状超封闭枚举（无 @version）→ fail-loud', () => {
     const fx = makeProfileFixture()
-    expect(() => ensureRegistryProfile(fx.dshHome, fx.profile, ['@deepseek-ai/dsh-base'])).toThrow(/name@version/)
+    expect(() =>
+      ensureRegistryProfile(fx.dshHome, fx.profile, ['@deepseek-ai/dsh-base']),
+    ).toThrow(/name@version/)
   })
 })
 
@@ -142,7 +183,10 @@ describe('profileBuildApprovalGaps（缺口读面）', () => {
   })
 
   it('值漂移（false）→ 回报未批准', () => {
-    const drifted = DSH_INIT_PLACEHOLDER.replace("'koffi': set this to true or false", "'koffi': false")
+    const drifted = DSH_INIT_PLACEHOLDER.replace(
+      "'koffi': set this to true or false",
+      "'koffi': false",
+    )
     const fx = makeProfileFixture(drifted)
     ensureProfileBuildApprovals(fx.dshHome, fx.profile)
     expect(profileBuildApprovalGaps(fx.dshHome, fx.profile)).toEqual([])

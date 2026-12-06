@@ -12,7 +12,12 @@ import type Database from '@dsh-forge/lib-db'
 import { openReadonlyDatabase } from '@dsh-forge/lib-db'
 import { withImmediateTransaction } from './concurrency.js'
 import { canonicalWsPath } from './registry.js'
-import { KNOWLEDGE_MIGRATE_EVENT, emitStorageDiag, storageDiag, type DiagEmitter } from './diag.js'
+import {
+  KNOWLEDGE_MIGRATE_EVENT,
+  emitStorageDiag,
+  storageDiag,
+  type DiagEmitter,
+} from './diag.js'
 
 /** 迁移入参（legacyStateDb = config 注入的旧 state.db 路径；emit = 诊断发射面） */
 export interface SeedMigrationOptions {
@@ -68,7 +73,10 @@ export function runSeedMigration(
     return { status: 'skipped-absent', registryRows: 0, recallRows: 0 }
   }
   const done = db
-    .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM seed_migration WHERE source = ?`)
+    .prepare<
+      unknown[],
+      { n: number }
+    >(`SELECT COUNT(*) AS n FROM seed_migration WHERE source = ?`)
     .get(source)
   if (done !== undefined && done.n > 0) {
     return { status: 'skipped-done', registryRows: 0, recallRows: 0 }
@@ -82,9 +90,14 @@ export function runSeedMigration(
   } catch (cause) {
     emitStorageDiag(
       opts.emit,
-      storageDiag('warn', KNOWLEDGE_MIGRATE_EVENT, `旧库只读打开失败，跳过种子迁移：${String(cause)}`, {
-        cwd: source,
-      }),
+      storageDiag(
+        'warn',
+        KNOWLEDGE_MIGRATE_EVENT,
+        `旧库只读打开失败，跳过种子迁移：${String(cause)}`,
+        {
+          cwd: source,
+        },
+      ),
     )
     return { status: 'skipped-unreadable', registryRows: 0, recallRows: 0 }
   }
@@ -101,9 +114,14 @@ export function runSeedMigration(
       // 旧库可开但注册行读失败（损坏/锁）——跳过 + warn 记账，不中断启动
       emitStorageDiag(
         opts.emit,
-        storageDiag('warn', KNOWLEDGE_MIGRATE_EVENT, `旧库注册行读取失败，跳过种子迁移：${String(cause)}`, {
-          cwd: source,
-        }),
+        storageDiag(
+          'warn',
+          KNOWLEDGE_MIGRATE_EVENT,
+          `旧库注册行读取失败，跳过种子迁移：${String(cause)}`,
+          {
+            cwd: source,
+          },
+        ),
       )
       return { status: 'skipped-unreadable', registryRows: 0, recallRows: 0 }
     }
@@ -113,10 +131,15 @@ export function runSeedMigration(
 
     emitStorageDiag(
       opts.emit,
-      storageDiag('info', KNOWLEDGE_MIGRATE_EVENT, `种子迁移开始：注册行 ${legacyProjects.length} 行`, {
-        cwd: source,
-        projectCount: legacyProjects.length,
-      }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_MIGRATE_EVENT,
+        `种子迁移开始：注册行 ${legacyProjects.length} 行`,
+        {
+          cwd: source,
+          projectCount: legacyProjects.length,
+        },
+      ),
     )
 
     // ①注册行种子：canonical 化后逐条落自持注册表（单事务——中途失败零半行回滚）
@@ -135,21 +158,31 @@ export function runSeedMigration(
     } catch (cause) {
       emitStorageDiag(
         opts.emit,
-        storageDiag('error', KNOWLEDGE_MIGRATE_EVENT, `注册行种子写失败：${String(cause)}`, {
-          cwd: source,
-          projectCount: legacyProjects.length,
-          stack: cause instanceof Error ? cause.stack : undefined,
-        }),
+        storageDiag(
+          'error',
+          KNOWLEDGE_MIGRATE_EVENT,
+          `注册行种子写失败：${String(cause)}`,
+          {
+            cwd: source,
+            projectCount: legacyProjects.length,
+            stack: cause instanceof Error ? cause.stack : undefined,
+          },
+        ),
       )
       return { status: 'registry-failed', registryRows: 0, recallRows: 0 }
     }
 
     emitStorageDiag(
       opts.emit,
-      storageDiag('info', KNOWLEDGE_MIGRATE_EVENT, `注册行种子完成：${legacyProjects.length} 行`, {
-        cwd: source,
-        projectCount: legacyProjects.length,
-      }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_MIGRATE_EVENT,
+        `注册行种子完成：${legacyProjects.length} 行`,
+        {
+          cwd: source,
+          projectCount: legacyProjects.length,
+        },
+      ),
     )
 
     // ②recall_logs best-effort 整体拷贝：失败跳过 + warn 记账（不中断——热度史丢失已裁可接受）
@@ -196,7 +229,12 @@ export function runSeedMigration(
           `INSERT INTO seed_migration (source, migrated_at, registry_rows, recall_rows)
            VALUES (?, ?, ?, ?)
            ON CONFLICT(source) DO UPDATE SET migrated_at = excluded.migrated_at, recall_rows = excluded.recall_rows`,
-        ).run(source, new Date().toISOString(), legacyProjects.length, rows.length)
+        ).run(
+          source,
+          new Date().toISOString(),
+          legacyProjects.length,
+          rows.length,
+        )
       })
       recallRows = rows.length
       recallCopied = true
@@ -207,7 +245,10 @@ export function runSeedMigration(
           'warn',
           KNOWLEDGE_MIGRATE_EVENT,
           `recall_logs 拷贝段失败，跳过（热度史丢失——已裁可接受）：${String(cause)}`,
-          { cwd: source, stack: cause instanceof Error ? cause.stack : undefined },
+          {
+            cwd: source,
+            stack: cause instanceof Error ? cause.stack : undefined,
+          },
         ),
       )
       // 注册行完整性优先：标记行仍落账（recall 缺席口径）

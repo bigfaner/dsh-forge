@@ -9,12 +9,32 @@
 // 表单状态面（CreateWorktreeFields/initialCreateForm）Modal 外提——单测直测
 // （官方 Modal 门户壳 SSR 不可达——apps/web AddProjectFlow.test 头注同口径）。
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Input, Menu, Modal, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconChevronDownOutlineRegular, IconWarningTriangleOutlineRegular } from '../icons.js'
+import {
+  Button,
+  Input,
+  Menu,
+  Modal,
+  StateDot,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconChevronDownOutlineRegular,
+  IconWarningTriangleOutlineRegular,
+} from '../icons.js'
 import { EditableCombobox } from './EditableCombobox.js'
 import { defaultFilterOptions } from './combobox-model.js'
 import { WorktreeRiskConfirmation } from './risk-confirm.js'
-import { createConflicts, filterSlugCandidates, isCreateReady, isCrossBranchRisk, isWorktreeNameFollowing, joinWorktreePath, sortBaseBranchOptions, type CreateConflict, type SlugCandidate } from './model.js'
+import {
+  createConflicts,
+  filterSlugCandidates,
+  isCreateReady,
+  isCrossBranchRisk,
+  isWorktreeNameFollowing,
+  joinWorktreePath,
+  sortBaseBranchOptions,
+  type CreateConflict,
+  type SlugCandidate,
+} from './model.js'
 
 /** 创建请求（git 一体创建 = 新分支 + 新 worktree 一次落位） */
 export interface CreateWorktreeRequest {
@@ -48,7 +68,8 @@ export function initialCreateForm(
   branches: readonly string[],
   currentBranch?: string | null | undefined,
 ): CreateWorktreeFormValue {
-  const baseBranch = sortBaseBranchOptions(branches, defaultBranch, currentBranch)[0] ?? 'main'
+  const baseBranch =
+    sortBaseBranchOptions(branches, defaultBranch, currentBranch)[0] ?? 'main'
   return {
     baseBranch,
     branch: '',
@@ -65,12 +86,23 @@ export function initialCreateForm(
  * 手改后脱离跟随以用户值为准（判定单源 isWorktreeNameFollowing——回同名值即恢复跟随）。
  */
 export function deriveFormWorktreeName(form: CreateWorktreeFormValue): string {
-  return isWorktreeNameFollowing(form.branch, form.worktreeName, form.worktreeTouched) ? form.branch : form.worktreeName
+  return isWorktreeNameFollowing(
+    form.branch,
+    form.worktreeName,
+    form.worktreeTouched,
+  )
+    ? form.branch
+    : form.worktreeName
 }
 
 /** 路径预览（自定义路径开且非空 = 自定义值；否则 = 所配目录/派生名——joinWorktreePath 归一反斜杠口径） */
-export function createFormPathPreview(form: CreateWorktreeFormValue, worktreeDir: string): string {
-  return form.customPathOpen && form.customPath !== '' ? form.customPath : joinWorktreePath(worktreeDir, form.worktreeName)
+export function createFormPathPreview(
+  form: CreateWorktreeFormValue,
+  worktreeDir: string,
+): string {
+  return form.customPathOpen && form.customPath !== ''
+    ? form.customPath
+    : joinWorktreePath(worktreeDir, form.worktreeName)
 }
 
 export interface CreateWorktreeFieldsProps {
@@ -126,12 +158,22 @@ const fieldOpt: React.CSSProperties = {
   color: 'var(--dsw-alias-label-caption)',
   fontSize: 12,
 }
-const mono = { fontFamily: 'var(--ds-font-family-code, monospace)' } satisfies React.CSSProperties
-const inputStyle: React.CSSProperties = { ...mono, height: 34, width: '100%', fontSize: 13 }
+const mono = {
+  fontFamily: 'var(--ds-font-family-code, monospace)',
+} satisfies React.CSSProperties
+const inputStyle: React.CSSProperties = {
+  ...mono,
+  height: 34,
+  width: '100%',
+  fontSize: 13,
+}
 /** 等宽拉伸面：官方 Input 的 style 落在内部 <input>，可见描边盒是外层 inline-flex
  * .wrap span（shrink-to-fit）——列向 flex 面内 stretch 把 .wrap 拉满容器宽，三字段
  * 与基准分支触发器共用同一列宽基准（等宽 + 左缘对齐；Menu 根 inline-flex 同理）。 */
-const fieldStretch: React.CSSProperties = { display: 'flex', flexDirection: 'column' }
+const fieldStretch: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+}
 /** 冲突告警行（表单内——进 git 前拦截的提示通道） */
 const conflictStyle: React.CSSProperties = {
   display: 'flex',
@@ -139,15 +181,29 @@ const conflictStyle: React.CSSProperties = {
   gap: 6,
   marginTop: 6,
   fontSize: 12,
-  color: 'var(--dsw-alias-state-error-primary, var(--dsw-alias-state-business-primary))',
+  color:
+    'var(--dsw-alias-state-error-primary, var(--dsw-alias-state-business-primary))',
 }
 
 /** 同名冲突告警行（data-dswt-conflict-* 走查锚） */
-function ConflictWarning({ kind, name }: { kind: 'branch' | 'worktree'; name: string }): ReactNode {
+function ConflictWarning({
+  kind,
+  name,
+}: {
+  kind: 'branch' | 'worktree'
+  name: string
+}): ReactNode {
   return (
-    <div {...{ [`data-dswt-conflict-${kind}`]: '' } as React.HTMLAttributes<HTMLDivElement>} style={conflictStyle}>
+    <div
+      {...({
+        [`data-dswt-conflict-${kind}`]: '',
+      } as React.HTMLAttributes<HTMLDivElement>)}
+      style={conflictStyle}
+    >
       <IconWarningTriangleOutlineRegular size={14} />
-      <span>{kind === 'branch' ? `分支 ${name} 已存在` : `worktree ${name} 已存在`}</span>
+      <span>
+        {kind === 'branch' ? `分支 ${name} 已存在` : `worktree ${name} 已存在`}
+      </span>
     </div>
   )
 }
@@ -166,30 +222,55 @@ export function CreateWorktreeFields({
 }: CreateWorktreeFieldsProps): ReactNode {
   // 1.22 用户裁决：基准分支选项排序 main > master > default > current > 其余（字母序兜底）
   const baseItems = useMemo(
-    () => sortBaseBranchOptions(branches, defaultBranch, currentBranch).map((id) => ({ id, label: id })),
+    () =>
+      sortBaseBranchOptions(branches, defaultBranch, currentBranch).map(
+        (id) => ({ id, label: id }),
+      ),
     [branches, defaultBranch, currentBranch],
   )
   // 基准分支过滤词：null = 未键入（全量候选）；回填既有分支后复位
   const [baseQuery, setBaseQuery] = useState<string | null>(null)
   const worktreeName = deriveFormWorktreeName(form)
-  const previewPath = createFormPathPreview({ ...form, worktreeName }, worktreeDir)
+  const previewPath = createFormPathPreview(
+    { ...form, worktreeName },
+    worktreeDir,
+  )
   // 目录/尾段两分（官方 PathLabel pathPartsOf 同语义——最后一个分隔符处切）：目录段
   // label-tertiary、尾段 label-primary = 官方 PathLabel 同规格色阶（可见段全程标准对比）
-  const lastSep = Math.max(previewPath.lastIndexOf('\\'), previewPath.lastIndexOf('/'))
+  const lastSep = Math.max(
+    previewPath.lastIndexOf('\\'),
+    previewPath.lastIndexOf('/'),
+  )
   const pathDirectory = lastSep === -1 ? '' : previewPath.slice(0, lastSep + 1)
   const pathName = lastSep === -1 ? previewPath : previewPath.slice(lastSep + 1)
   // 分支变化（手写/候选回填/组合框）：跟随态（含用户值清回同名）下复位手改标记——
   // worktree 名继续同名跟随；已脱离跟随则保留用户值（判定单源 isWorktreeNameFollowing）
   const changeBranch = (branch: string): void => {
-    const following = isWorktreeNameFollowing(form.branch, form.worktreeName, form.worktreeTouched)
-    onChange({ ...form, branch, worktreeTouched: following ? false : form.worktreeTouched })
+    const following = isWorktreeNameFollowing(
+      form.branch,
+      form.worktreeName,
+      form.worktreeTouched,
+    )
+    onChange({
+      ...form,
+      branch,
+      worktreeTouched: following ? false : form.worktreeTouched,
+    })
   }
   const slugItems = useMemo(
     () =>
       slugCandidates.map((candidate) => ({
         id: candidate.slug,
         label: (
-          <span style={{ ...mono, fontSize: 13, display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span
+            style={{
+              ...mono,
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'baseline',
+              gap: 6,
+            }}
+          >
             <span>{candidate.slug}</span>
             {candidate.done ? <span style={fieldOpt}>　已完成</span> : null}
             {/* 分组标签（2.18）：右侧小一号弱化色——fontSize 12 + label-tertiary
@@ -197,7 +278,11 @@ export function CreateWorktreeFields({
             {candidate.group !== undefined ? (
               <span
                 data-dswt-slug-group={candidate.group}
-                style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }}
+                style={{
+                  marginLeft: 'auto',
+                  fontSize: 12,
+                  color: 'var(--dsw-alias-label-tertiary)',
+                }}
               >
                 {candidate.group}
               </span>
@@ -211,7 +296,11 @@ export function CreateWorktreeFields({
   const filterItems = useMemo(
     () => (query: string) =>
       filterSlugCandidates(slugCandidates, query).map(
-        (candidate) => slugItems.find((item) => item.id === candidate.slug) ?? { id: candidate.slug, label: candidate.slug },
+        (candidate) =>
+          slugItems.find((item) => item.id === candidate.slug) ?? {
+            id: candidate.slug,
+            label: candidate.slug,
+          },
       ),
     [slugCandidates, slugItems],
   )
@@ -231,9 +320,15 @@ export function CreateWorktreeFields({
           inputWrapClassName="dswt-field-control"
           listClassName="dswt-base-branch-menu"
           options={baseItems}
-          onFilter={(query) => (baseQuery === null ? baseItems : defaultFilterOptions(baseItems, query))}
+          onFilter={(query) =>
+            baseQuery === null
+              ? baseItems
+              : defaultFilterOptions(baseItems, query)
+          }
           onChange={(value) => {
-            setBaseQuery(baseItems.some((item) => item.id === value) ? null : value)
+            setBaseQuery(
+              baseItems.some((item) => item.id === value) ? null : value,
+            )
             onChange({ ...form, baseBranch: value })
           }}
         />
@@ -258,12 +353,21 @@ export function CreateWorktreeFields({
             <Menu
               open={form.branchOpen}
               anchor={
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    width: '100%',
+                  }}
+                >
                   <div style={{ flex: 1 }}>
                     <Input
                       data-dswt-branch-input=""
                       value={form.branch}
-                      onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>,
+                      ) => {
                         changeBranch(event.currentTarget.value)
                       }}
                       style={inputStyle}
@@ -307,7 +411,9 @@ export function CreateWorktreeFields({
             />
           </div>
         )}
-        {conflicts.includes('branch-exists') && <ConflictWarning kind="branch" name={form.branch.trim()} />}
+        {conflicts.includes('branch-exists') && (
+          <ConflictWarning kind="branch" name={form.branch.trim()} />
+        )}
       </div>
 
       <div data-dswt-field-worktree="">
@@ -319,7 +425,11 @@ export function CreateWorktreeFields({
             data-dswt-worktree-input=""
             value={worktreeName}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-              onChange({ ...form, worktreeName: event.currentTarget.value, worktreeTouched: true })
+              onChange({
+                ...form,
+                worktreeName: event.currentTarget.value,
+                worktreeTouched: true,
+              })
             }}
             style={inputStyle}
           />
@@ -331,17 +441,35 @@ export function CreateWorktreeFields({
             「将创建于」与入口锚 flexShrink:0，路径标签吃剩余宽（官方路径风格） */}
         <div
           data-dswt-path-preview=""
-          style={{ display: 'flex', alignItems: 'baseline', gap: 4, fontSize: 12, marginTop: 6, whiteSpace: 'nowrap' }}
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            gap: 4,
+            fontSize: 12,
+            marginTop: 6,
+            whiteSpace: 'nowrap',
+          }}
         >
           <span style={{ flexShrink: 0 }}>将创建于</span>
           <Tooltip label={previewPath} portal side="top">
             <span
               data-dswt-path-value=""
-              style={{ display: 'flex', justifyContent: 'flex-end', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', flex: '0 1 auto' }}
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                minWidth: 0,
+                overflow: 'hidden',
+                whiteSpace: 'nowrap',
+                flex: '0 1 auto',
+              }}
             >
               <span style={{ flex: 'none', marginRight: 'auto' }}>
-                <span style={{ color: 'var(--dsw-alias-label-tertiary)' }}>{pathDirectory}</span>
-                <span style={{ color: 'var(--dsw-alias-label-primary)' }}>{pathName}</span>
+                <span style={{ color: 'var(--dsw-alias-label-tertiary)' }}>
+                  {pathDirectory}
+                </span>
+                <span style={{ color: 'var(--dsw-alias-label-primary)' }}>
+                  {pathName}
+                </span>
               </span>
             </span>
           </Tooltip>
@@ -353,7 +481,11 @@ export function CreateWorktreeFields({
                 event.preventDefault()
                 onChange({ ...form, customPathOpen: true })
               }}
-              style={{ flexShrink: 0, color: 'var(--dsw-alias-state-business-primary)', cursor: 'pointer' }}
+              style={{
+                flexShrink: 0,
+                color: 'var(--dsw-alias-state-business-primary)',
+                cursor: 'pointer',
+              }}
             >
               自定义路径…
             </a>
@@ -372,7 +504,9 @@ export function CreateWorktreeFields({
             />
           </div>
         )}
-        {conflicts.includes('worktree-exists') && <ConflictWarning kind="worktree" name={worktreeName.trim()} />}
+        {conflicts.includes('worktree-exists') && (
+          <ConflictWarning kind="worktree" name={worktreeName.trim()} />
+        )}
       </div>
     </>
   )
@@ -419,7 +553,9 @@ export function CreateWorktreeDialog({
   onCreate,
   BranchCombobox,
 }: CreateWorktreeDialogProps): ReactNode {
-  const [form, setForm] = useState<CreateWorktreeFormValue>(() => initialCreateForm(defaultBranch, branches, mainBranch))
+  const [form, setForm] = useState<CreateWorktreeFormValue>(() =>
+    initialCreateForm(defaultBranch, branches, mainBranch),
+  )
   // 1.19 基准分支跨分支风险确认（确认才进 git，取消不创建）
   const [riskOpen, setRiskOpen] = useState(false)
   // 打开即重置（默认值取当下快照）；defaults 异步到达（branches RPC 晚于 open）不清空用户输入——
@@ -433,21 +569,33 @@ export function CreateWorktreeDialog({
     setForm((prev) => {
       if (prev.branch !== '' || prev.worktreeTouched) return prev // 用户已输入——不清空
       const fresh = initialCreateForm(defaultBranch, branches, mainBranch)
-      return prev.baseBranch === fresh.baseBranch ? prev : { ...prev, baseBranch: fresh.baseBranch }
+      return prev.baseBranch === fresh.baseBranch
+        ? prev
+        : { ...prev, baseBranch: fresh.baseBranch }
     })
   }, [open, defaultBranch, branches, mainBranch])
   const worktreeName = deriveFormWorktreeName(form)
   const conflicts = useMemo(
-    () => createConflicts(form.branch, worktreeName, branches, existingWorktreeNames),
+    () =>
+      createConflicts(
+        form.branch,
+        worktreeName,
+        branches,
+        existingWorktreeNames,
+      ),
     [form.branch, worktreeName, branches, existingWorktreeNames],
   )
-  const ready = isCreateReady(form.branch, worktreeName) && conflicts.length === 0
+  const ready =
+    isCreateReady(form.branch, worktreeName) && conflicts.length === 0
   const proceed = () => {
     onCreate({
       baseBranch: form.baseBranch,
       branch: form.branch.trim(),
       worktreeName: worktreeName.trim(),
-      customPath: form.customPathOpen && form.customPath.trim() !== '' ? form.customPath.trim() : undefined,
+      customPath:
+        form.customPathOpen && form.customPath.trim() !== ''
+          ? form.customPath.trim()
+          : undefined,
     })
   }
   return (
@@ -503,7 +651,11 @@ export function CreateWorktreeDialog({
       />
       {/* 1.24 创建失败错误呈现面（表单保持打开——不静默吞错；官方冲突告警同形态令牌） */}
       {error !== undefined && error !== '' && (
-        <div data-dswt-create-error="" role="alert" style={{ ...conflictStyle, marginTop: 12 }}>
+        <div
+          data-dswt-create-error=""
+          role="alert"
+          style={{ ...conflictStyle, marginTop: 12 }}
+        >
           <IconWarningTriangleOutlineRegular size={14} />
           <span>{error}</span>
         </div>

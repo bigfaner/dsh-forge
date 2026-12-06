@@ -12,11 +12,11 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 
 /** 存量违例 allowlist：文件（/ 分隔，相对仓库根）→ 该文件既有裸弱断言次数（盘点轮 001）。 */
 const ALLOWLIST: Record<string, number> = {
-// 基线刷新（盘点轮 002，sidebar-official-workspace-browser/18）：分支新增测试树的实况盘点——
-// 既有条目按当前计数重录（project-service.test 4→5、task-loop driver.test 18→25、knowledge write.test 2→1 收缩），
-// 其余为该轮后新增文件的如实在案（只许缩减、不许新增）。apps/ 随壳退役（1.5），
-// 其下测试文件条目随删（host-and-packages-retirement 1.11 清零字面引用；
-// packages/core 测试树条目随 packages/ 整体退役随删——1.15）。
+  // 基线刷新（盘点轮 002，sidebar-official-workspace-browser/18）：分支新增测试树的实况盘点——
+  // 既有条目按当前计数重录（project-service.test 4→5、task-loop driver.test 18→25、knowledge write.test 2→1 收缩），
+  // 其余为该轮后新增文件的如实在案（只许缩减、不许新增）。apps/ 随壳退役（1.5），
+  // 其下测试文件条目随删（host-and-packages-retirement 1.11 清零字面引用；
+  // packages/core 测试树条目随 packages/ 整体退役随删——1.15）。
   'lib/api/src/dto/forge.test.ts': 1,
   'lib/db/src/schema.test.ts': 3,
   'plugins/quote-reference/tests/client-face.test.ts': 1,
@@ -127,10 +127,19 @@ const ALLOWLIST: Record<string, number> = {
   'tests/structure/plugin-home-paths.test.ts': 1,
 }
 
-const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.forge', '.git', 'coverage', 'fixtures', 'userdata.dev'])
+const EXCLUDED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  '.forge',
+  '.git',
+  'coverage',
+  'fixtures',
+  'userdata.dev',
+])
 // 带消息参数形态已覆盖（expect 第二参 / matcher 实参两种消息位置）；
 // .resolves. 形态记录为 LOW 待定，不在本次扩展范围。
-const BARE_WEAK = /\bexpect\s*\([^;]*?\)\s*\.\s*(?:toBeTruthy|toBeDefined)\s*\(\s*(?:'[^']*'\s*)?\)/g
+const BARE_WEAK =
+  /\bexpect\s*\([^;]*?\)\s*\.\s*(?:toBeTruthy|toBeDefined)\s*\(\s*(?:'[^']*'\s*)?\)/g
 
 /** 反例自验证辅助：对样本字符串跑同一条 scanner 正则，返回命中全文列表。 */
 function hitsOf(sample: string): string[] {
@@ -151,16 +160,25 @@ function collectTestFiles(dir: string): string[] {
 }
 
 /** 文件 → 裸弱断言计数与位置明细（超 allowlist 的新增出现即违例）。 */
-function scanBareWeakAssertions(): Map<string, { count: number; hits: string[] }> {
+function scanBareWeakAssertions(): Map<
+  string,
+  { count: number; hits: string[] }
+> {
   const result = new Map<string, { count: number; hits: string[] }>()
   for (const f of collectTestFiles(ROOT)) {
     const src = readFileSync(f, 'utf8')
     const hits: string[] = []
     for (const m of src.matchAll(BARE_WEAK)) {
       const lineNo = src.slice(0, m.index).split('\n').length
-      hits.push(`  ${relative(ROOT, f).split('\\').join('/')}:${lineNo}: ${m[0]}`)
+      hits.push(
+        `  ${relative(ROOT, f).split('\\').join('/')}:${lineNo}: ${m[0]}`,
+      )
     }
-    if (hits.length > 0) result.set(relative(ROOT, f).split('\\').join('/'), { count: hits.length, hits })
+    if (hits.length > 0)
+      result.set(relative(ROOT, f).split('\\').join('/'), {
+        count: hits.length,
+        hits,
+      })
   }
   return result
 }
@@ -171,13 +189,18 @@ describe('裸真值断言机械锚（提案方案 5 —— 弱断言可静态机
     const offenders: string[] = []
     for (const [file, { count, hits }] of scanned) {
       const budget = ALLOWLIST[file] ?? 0
-      if (count > budget) offenders.push(`${file}: 现状 ${count} > allowlist ${budget}\n${hits.join('\n')}`)
+      if (count > budget)
+        offenders.push(
+          `${file}: 现状 ${count} > allowlist ${budget}\n${hits.join('\n')}`,
+        )
     }
     const unknown = Object.keys(ALLOWLIST).filter((f) => !scanned.has(f))
     expect(
       offenders.length === 0 && unknown.length === 0,
       `新增裸真值断言（须精确断言或入 allowlist 评审）:\n${offenders.join('\n')}` +
-        (unknown.length ? `\nallowlist 漂移（文件已无违例，须收缩 allowlist）: ${unknown.join(', ')}` : ''),
+        (unknown.length
+          ? `\nallowlist 漂移（文件已无违例，须收缩 allowlist）: ${unknown.join(', ')}`
+          : ''),
     ).toBe(true)
   })
 

@@ -7,8 +7,14 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
-import type { EntryDetail, KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
-import { KNOWLEDGE_CHANNELS, PROJECTS_CHANNELS } from '@dsh-forge/lib-api/channels'
+import type {
+  EntryDetail,
+  KnowledgeCard,
+} from '@dsh-forge/lib-api/dto/knowledge'
+import {
+  KNOWLEDGE_CHANNELS,
+  PROJECTS_CHANNELS,
+} from '@dsh-forge/lib-api/channels'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc-channels.js'
 import { EntryDrawer } from './EntryDrawer.js'
 import { KnowledgeView } from './KnowledgeView.js'
@@ -49,7 +55,15 @@ const PROJECT = {
   updatedAt: '2026-10-01T00:00:00.000Z',
 }
 
-const NODES = [{ domainPath: '前端', label: '前端', depth: 1, entryCount: 1, unconfirmedCount: 1 }]
+const NODES = [
+  {
+    domainPath: '前端',
+    label: '前端',
+    depth: 1,
+    entryCount: 1,
+    unconfirmedCount: 1,
+  },
+]
 
 interface Stub {
   readonly client: ForgeRpcClient
@@ -102,7 +116,9 @@ async function flush(): Promise<void> {
 }
 
 function modalConfirmButton(scope: ParentNode): HTMLElement {
-  const buttons = [...scope.querySelectorAll<HTMLElement>('.dswf-kn-reject-modal button')]
+  const buttons = [
+    ...scope.querySelectorAll<HTMLElement>('.dswf-kn-reject-modal button'),
+  ]
   const hit = buttons.find((b) => (b.textContent ?? '').trim() === '确认驳回')
   expect(hit, '确认驳回钮在场').toBeDefined()
   return hit!
@@ -117,7 +133,8 @@ describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
     closed: number
   }> {
     const stub = stubClient()
-    if (overrides.receipt !== undefined) stub.setEntryActionReceipt(overrides.receipt)
+    if (overrides.receipt !== undefined)
+      stub.setEntryActionReceipt(overrides.receipt)
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
@@ -139,17 +156,32 @@ describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
       )
     })
     await flush() // 详情装载
-    return { container, root, stub, get mutated() { return mutated }, get closed() { return closed } }
+    return {
+      container,
+      root,
+      stub,
+      get mutated() {
+        return mutated
+      },
+      get closed() {
+        return closed
+      },
+    }
   }
 
   it('标题栏通过成功 → onMutated 恰一次（浏览重拉通知）+ onClose 关闭', async () => {
     const ctx = await mount()
-    expect(ctx.stub.listEntriesCalls(), '前置：零浏览调用（本测面无浏览）').toBe(0)
+    expect(
+      ctx.stub.listEntriesCalls(),
+      '前置：零浏览调用（本测面无浏览）',
+    ).toBe(0)
     await act(async () => {
       click(ctx.container, '[data-dswf-kn-dialog-confirm]')
     })
     await flush()
-    expect(ctx.stub.entryActions).toEqual([{ projectId: 'p-1', action: 'confirm', entryIds: [7] }])
+    expect(ctx.stub.entryActions).toEqual([
+      { projectId: 'p-1', action: 'confirm', entryIds: [7] },
+    ])
     expect(ctx.mutated).toBe(1)
     expect(ctx.closed).toBe(1)
     await act(async () => {
@@ -163,10 +195,14 @@ describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
       click(ctx.container, '[data-dswf-kn-dialog-reject]')
     })
     await act(async () => {
-      modalConfirmButton(document.body).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      modalConfirmButton(document.body).dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      )
     })
     await flush()
-    expect(ctx.stub.entryActions).toEqual([{ projectId: 'p-1', action: 'reject', entryIds: [7] }])
+    expect(ctx.stub.entryActions).toEqual([
+      { projectId: 'p-1', action: 'reject', entryIds: [7] },
+    ])
     expect(ctx.mutated).toBe(1)
     expect(ctx.closed).toBe(1)
     await act(async () => {
@@ -184,7 +220,9 @@ describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
     })
     await flush()
     expect(ctx.stub.entryActions).toHaveLength(1)
-    expect((ctx.stub.entryActions[0] as { action: string }).action).toBe('editMeta')
+    expect((ctx.stub.entryActions[0] as { action: string }).action).toBe(
+      'editMeta',
+    )
     expect(ctx.mutated).toBe(1)
     expect(ctx.closed).toBe(0) // 保存不关 dialog
     await act(async () => {
@@ -193,7 +231,18 @@ describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
   })
 
   it('动作失败（逐条 failure 回执）→ onMutated 零调用（失败不触发浏览重拉）', async () => {
-    const ctx = await mount({ receipt: { results: [{ entryId: 7, outcome: 'failure', code: 'cas-failed', message: '状态漂移' }] } })
+    const ctx = await mount({
+      receipt: {
+        results: [
+          {
+            entryId: 7,
+            outcome: 'failure',
+            code: 'cas-failed',
+            message: '状态漂移',
+          },
+        ],
+      },
+    })
     await act(async () => {
       click(ctx.container, '[data-dswf-kn-dialog-confirm]')
     })
@@ -253,7 +302,9 @@ describe('KnowledgeView（装配级：dialog 动作成功 → 浏览列表重拉
       click(ctx.container, '[data-dswf-kn-dialog-confirm]')
     })
     await flush()
-    expect(ctx.stub.entryActions).toEqual([{ projectId: 'p-1', action: 'confirm', entryIds: [7] }])
+    expect(ctx.stub.entryActions).toEqual([
+      { projectId: 'p-1', action: 'confirm', entryIds: [7] },
+    ])
     expect(ctx.stub.listEntriesCalls()).toBeGreaterThan(before)
     await act(async () => {
       ctx.root.unmount()

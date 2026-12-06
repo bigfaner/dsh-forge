@@ -7,7 +7,10 @@
 // 渲染面用 react-dom/server（折叠态/展开卡全相位静态可测；hook 装载与反馈交互效应面归 e2e）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { RecallGroup, RecallGroupHit } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  RecallGroup,
+  RecallGroupHit,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import { RpcClientError } from './rpc-channels.js'
 import {
   applyRecallOutcome,
@@ -46,7 +49,12 @@ const groups: readonly RecallGroup[] = [
   {
     callId: 'c1',
     verb: 'search',
-    query: { text: 'worktree 分支命名规范', domainPrefix: '工程规范/', limit: 3, hint: 'domain "热度治理" was dropped after zero hits' },
+    query: {
+      text: 'worktree 分支命名规范',
+      domainPrefix: '工程规范/',
+      limit: 3,
+      hint: 'domain "热度治理" was dropped after zero hits',
+    },
     hitCount: 2,
     durationMs: 4,
     createdAt: '2026-11-20T14:32:05.000Z',
@@ -55,7 +63,15 @@ const groups: readonly RecallGroup[] = [
     contentSnap: null,
     hits: [
       hit({ rowId: 41, entryId: 1, frontmatterId: 'kb-fe-001', score: 0.91 }),
-      hit({ rowId: 42, entryId: 6, frontmatterId: 'kb-guide-001', title: '新手指引', domainPath: '', score: 0.72, scope: 'global' }),
+      hit({
+        rowId: 42,
+        entryId: 6,
+        frontmatterId: 'kb-guide-001',
+        title: '新手指引',
+        domainPath: '',
+        score: 0.72,
+        scope: 'global',
+      }),
     ],
   },
   {
@@ -67,8 +83,17 @@ const groups: readonly RecallGroup[] = [
     createdAt: '2026-11-20T14:32:07.000Z',
     turnSeq: 3,
     triggerSnap: '帮我把 worktree 合回 main 的约定整理成知识条目',
-    contentSnap: '# API 规范 (kb-be-001, draft, 2026-02-01T00:00:00.000Z)\n正文-接口细则',
-    hits: [hit({ rowId: 43, entryId: 3, frontmatterId: 'kb-be-001', title: 'API 规范', domainPath: '后端' })],
+    contentSnap:
+      '# API 规范 (kb-be-001, draft, 2026-02-01T00:00:00.000Z)\n正文-接口细则',
+    hits: [
+      hit({
+        rowId: 43,
+        entryId: 3,
+        frontmatterId: 'kb-be-001',
+        title: 'API 规范',
+        domainPath: '后端',
+      }),
+    ],
   },
   {
     callId: 'c3',
@@ -80,7 +105,15 @@ const groups: readonly RecallGroup[] = [
     turnSeq: 3,
     triggerSnap: '帮我把 worktree 合回 main 的约定整理成知识条目',
     contentSnap: null,
-    hits: [hit({ rowId: 45, entryId: 4, frontmatterId: 'kb-be-002', title: '网关', domainPath: '后端' })],
+    hits: [
+      hit({
+        rowId: 45,
+        entryId: 4,
+        frontmatterId: 'kb-be-002',
+        title: '网关',
+        domainPath: '后端',
+      }),
+    ],
   },
   {
     callId: 'c9',
@@ -96,10 +129,18 @@ const groups: readonly RecallGroup[] = [
   },
 ]
 
-const stateOf = (over: Partial<RecallLoadState>): RecallLoadState => ({ ...initialRecallState(), ...over })
+const stateOf = (over: Partial<RecallLoadState>): RecallLoadState => ({
+  ...initialRecallState(),
+  ...over,
+})
 
-const renderBody = (state: RecallLoadState, projectId: string | null = 'p-1'): string =>
-  renderToStaticMarkup(<RecallTabBody state={state} retry={() => {}} projectId={projectId} />)
+const renderBody = (
+  state: RecallLoadState,
+  projectId: string | null = 'p-1',
+): string =>
+  renderToStaticMarkup(
+    <RecallTabBody state={state} retry={() => {}} projectId={projectId} />,
+  )
 
 describe('RecallTabBody 折叠态（全相位）', () => {
   it('idle 与 ready 零事件 =「本会话暂无召回记录」空态', () => {
@@ -110,8 +151,15 @@ describe('RecallTabBody 折叠态（全相位）', () => {
     expect(readyEmpty).toContain('data-dswf-recall-face="empty"')
   })
   it('装载中 = 行级骨架（不炸壳）；错误相位 = 错误条 + 重试（fail-soft）', () => {
-    expect(renderBody(stateOf({ phase: 'loading' }))).toContain('data-dswf-recall-skeleton')
-    const markup = renderBody(stateOf({ phase: 'error', error: { message: '通道未注册', uiState: 'error-bar' } }))
+    expect(renderBody(stateOf({ phase: 'loading' }))).toContain(
+      'data-dswf-recall-skeleton',
+    )
+    const markup = renderBody(
+      stateOf({
+        phase: 'error',
+        error: { message: '通道未注册', uiState: 'error-bar' },
+      }),
+    )
     expect(markup).toContain('data-dswf-recall-error')
     expect(markup).toContain('召回记录加载失败：通道未注册')
     expect(markup).toContain('data-dswf-recall-retry')
@@ -131,7 +179,9 @@ describe('RecallTabBody 折叠态（全相位）', () => {
     expect(markup).toContain('帮我把 worktree 合回 main 的约定整理成知识条目')
     expect(markup).toContain('命中 4')
     expect(markup).toContain('零命中')
-    expect(markup.match(/data-dswf-recall-cardscope="project"/g)).toHaveLength(1)
+    expect(markup.match(/data-dswf-recall-cardscope="project"/g)).toHaveLength(
+      1,
+    )
     expect(markup).toContain('data-dswf-recall-cardscope="global"')
   })
   it('L2：verb 统计 chips（动词 ×N）+ top = 首个被 read 条目名（无 read 轮右组缺席）', () => {
@@ -173,17 +223,27 @@ describe('RecallCardView 展开态（按 call 分节 · 四 verb 分型）', () 
     const markup = renderExpanded()
     expect(markup).toContain('data-dswf-recall-attrib')
     expect(markup.match(/data-dswf-recall-call=""/g)).toHaveLength(3)
-    expect(markup).toContain('search(&quot;worktree|分支命名规范&quot;, domain_prefix=&quot;工程规范/&quot;, limit=3)')
+    expect(markup).toContain(
+      'search(&quot;worktree|分支命名规范&quot;, domain_prefix=&quot;工程规范/&quot;, limit=3)',
+    )
     expect(markup).toContain('read(&quot;kb-be-001&quot;)')
-    expect(markup).toContain('browse(&quot;工程规范&quot;, offset=0, limit=20, order=&quot;status&quot;)')
+    expect(markup).toContain(
+      'browse(&quot;工程规范&quot;, offset=0, limit=20, order=&quot;status&quot;)',
+    )
   })
   it('search 节：hint note 行先于命中清单 + 命中行 [scope][域]标题(score) + 行级反馈钮对', () => {
     const markup = renderExpanded()
     expect(markup).toContain('data-dswf-recall-hint')
-    expect(markup).toContain('domain &quot;热度治理&quot; was dropped after zero hits')
-    expect(markup.indexOf('data-dswf-recall-hint')).toBeLessThan(markup.indexOf('data-dswf-recall-hit=""'))
+    expect(markup).toContain(
+      'domain &quot;热度治理&quot; was dropped after zero hits',
+    )
+    expect(markup.indexOf('data-dswf-recall-hint')).toBeLessThan(
+      markup.indexOf('data-dswf-recall-hit=""'),
+    )
     expect(markup).toContain('(score 0.91)')
-    expect(markup.match(/data-dswf-recall-ibtn="up"/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(
+      markup.match(/data-dswf-recall-ibtn="up"/g)?.length,
+    ).toBeGreaterThanOrEqual(2)
     expect(markup).toMatch(/aria-pressed="false"/)
   })
   it('read 节：文档名称文字链接（无正文块——快照归 dialog）；browse 条目行 = scope+slug+域标题', () => {
@@ -197,7 +257,9 @@ describe('RecallCardView 展开态（按 call 分节 · 四 verb 分型）', () 
   })
   it('节头行尾节级 toggle（四型同构）', () => {
     const markup = renderExpanded()
-    expect(markup.match(/data-dswf-recall-ibtn/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(
+      markup.match(/data-dswf-recall-ibtn/g)?.length,
+    ).toBeGreaterThanOrEqual(3)
   })
   it('回显态：行级 👍 aria-pressed=true；批👎节头汇总徽', () => {
     const feedback = { rows: { 41: 1 as const, 42: -1 as const }, batches: {} }
@@ -233,7 +295,10 @@ describe('零命中/未锚兜底展开（哨兵 + 裸动词 chip）', () => {
 
 describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装配，纯拆分静态可测）', () => {
   it('render 头行拆分：首行 # 头 → head；其余为正文', () => {
-    expect(recallSnapshotParts('# 标题 (id, draft, ts)\n正文')).toEqual({ head: '标题 (id, draft, ts)', body: '正文' })
+    expect(recallSnapshotParts('# 标题 (id, draft, ts)\n正文')).toEqual({
+      head: '标题 (id, draft, ts)',
+      body: '正文',
+    })
     expect(recallSnapshotParts('无头行')).toEqual({ head: '', body: '无头行' })
   })
 
@@ -242,7 +307,9 @@ describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装�
       <RecallSnapshotContent
         title="标题"
         domain="lessons"
-        contentSnap={'# 标题 (id, confirmed, ts)\n---\ntitle: x\n---\n\n## 结构事实\n正文 **粗**'}
+        contentSnap={
+          '# 标题 (id, confirmed, ts)\n---\ntitle: x\n---\n\n## 结构事实\n正文 **粗**'
+        }
       />,
     )
     expect(markup).not.toContain('<pre')
@@ -257,10 +324,23 @@ describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装�
       <RecallSnapshotContent
         title="兜底标题"
         domain="lessons"
-        contentSnap={'# 旧头 (id, confirmed, ts)\n---\ntitle: 条目标题\nsummary: 摘要一句\nkeywords:\n  - 插件装载\n  - client-bundle\nstatus: confirmed\nauthors: 张三\n---\n\n## 结构事实\n正文'}
+        contentSnap={
+          '# 旧头 (id, confirmed, ts)\n---\ntitle: 条目标题\nsummary: 摘要一句\nkeywords:\n  - 插件装载\n  - client-bundle\nstatus: confirmed\nauthors: 张三\n---\n\n## 结构事实\n正文'
+        }
       />,
     )
-    for (const text of ['域', 'lessons', '状态', 'confirmed', '作者', '张三', '条目标题', '摘要一句', '插件装载', 'client-bundle']) {
+    for (const text of [
+      '域',
+      'lessons',
+      '状态',
+      'confirmed',
+      '作者',
+      '张三',
+      '条目标题',
+      '摘要一句',
+      '插件装载',
+      'client-bundle',
+    ]) {
       expect(markup).toContain(text)
     }
     expect(markup).not.toContain('兜底标题')
@@ -280,26 +360,66 @@ describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装�
   })
 
   it('布局逐位对齐就地详情 dialog ready 态：类名序列一致（快照仅多尾行注记）', () => {
-    const classNames = (html: string): string[] => Array.from(html.matchAll(/class="([^"]+)"/g), (m) => m[1] ?? '')
-    const snap = classNames(renderToStaticMarkup(
-      <RecallSnapshotContent title="标题" domain="lessons" contentSnap={'---\ntitle: 标题\nsummary: 摘要\nstatus: confirmed\n---\n正文'} />,
-    ))
-    const entry = classNames(renderToStaticMarkup(
-      <RecallEntryDialogBody
-        state={{ phase: 'ready', error: undefined, detail: { entryId: 1, title: '标题', summary: '摘要', keywords: [], status: 'confirmed', domainPath: 'lessons', authors: null, updated: '', body: '正文' } }}
-        retry={() => {}}
-      />,
-    ))
+    const classNames = (html: string): string[] =>
+      Array.from(html.matchAll(/class="([^"]+)"/g), (m) => m[1] ?? '')
+    const snap = classNames(
+      renderToStaticMarkup(
+        <RecallSnapshotContent
+          title="标题"
+          domain="lessons"
+          contentSnap={
+            '---\ntitle: 标题\nsummary: 摘要\nstatus: confirmed\n---\n正文'
+          }
+        />,
+      ),
+    )
+    const entry = classNames(
+      renderToStaticMarkup(
+        <RecallEntryDialogBody
+          state={{
+            phase: 'ready',
+            error: undefined,
+            detail: {
+              entryId: 1,
+              title: '标题',
+              summary: '摘要',
+              keywords: [],
+              status: 'confirmed',
+              domainPath: 'lessons',
+              authors: null,
+              updated: '',
+              body: '正文',
+            },
+          }}
+          retry={() => {}}
+        />,
+      ),
+    )
     expect(snap.slice(0, -1)).toEqual(entry)
     expect(snap.at(-1)).toBe('dswf-recall-snapnote')
   })
 
   it('快照无 frontmatter / fence 未闭合：全文归正文', () => {
-    expect(recallSnapshotMeta('纯正文')).toMatchObject({ title: null, keywords: [], body: '纯正文' })
+    expect(recallSnapshotMeta('纯正文')).toMatchObject({
+      title: null,
+      keywords: [],
+      body: '纯正文',
+    })
     const unclosed = '---\ntitle: x\n正文标题\n内容'
-    expect(recallSnapshotMeta(unclosed)).toMatchObject({ title: null, body: unclosed })
-    const quotes = '---\ntitle: "带引号"\nkeywords: [a, b]\nstatus: \'draft\'\n---\n正文'
-    expect(recallSnapshotMeta(quotes)).toEqual({ title: '带引号', summary: null, keywords: ['a', 'b'], status: 'draft', authors: null, body: '正文' })
+    expect(recallSnapshotMeta(unclosed)).toMatchObject({
+      title: null,
+      body: unclosed,
+    })
+    const quotes =
+      '---\ntitle: "带引号"\nkeywords: [a, b]\nstatus: \'draft\'\n---\n正文'
+    expect(recallSnapshotMeta(quotes)).toEqual({
+      title: '带引号',
+      summary: null,
+      keywords: ['a', 'b'],
+      status: 'draft',
+      authors: null,
+      body: '正文',
+    })
   })
 })
 
@@ -309,23 +429,52 @@ describe('submitRecallFeedback / recallFeedbackFailureText（第七通道消费�
 
   it('成功回执 ok；逐行 failure 归一失败文案；请求级拒收/异常归一 message', async () => {
     const ok = await submitRecallFeedback(
-      clientOf(() => Promise.resolve({ results: [{ rowId: 41, outcome: 'success' }] })),
+      clientOf(() =>
+        Promise.resolve({ results: [{ rowId: 41, outcome: 'success' }] }),
+      ),
       { projectId: 'p-1', action: 'row', rowId: 41, feedback: 1 },
     )
     expect(ok).toEqual({ ok: true })
     const failed = await submitRecallFeedback(
-      clientOf(() => Promise.resolve({ results: [{ rowId: 41, outcome: 'failure', code: 'unconfirmed', message: 'x' }] })),
+      clientOf(() =>
+        Promise.resolve({
+          results: [
+            {
+              rowId: 41,
+              outcome: 'failure',
+              code: 'unconfirmed',
+              message: 'x',
+            },
+          ],
+        }),
+      ),
       { projectId: 'p-1', action: 'row', rowId: 41, feedback: -1, note: 'n' },
     )
     expect(failed.ok).toBe(false)
     expect(failed.ok === false && failed.message).toContain('条目未确认')
     const rejected = await submitRecallFeedback(
-      clientOf(() => Promise.resolve({ outcome: 'rejected-request', code: 'invalid-request', message: 'bad' })),
-      { projectId: 'p-1', action: 'batch', callId: 'c1', feedback: -1, note: 'n' },
+      clientOf(() =>
+        Promise.resolve({
+          outcome: 'rejected-request',
+          code: 'invalid-request',
+          message: 'bad',
+        }),
+      ),
+      {
+        projectId: 'p-1',
+        action: 'batch',
+        callId: 'c1',
+        feedback: -1,
+        note: 'n',
+      },
     )
     expect(rejected.ok).toBe(false)
     const thrown = await submitRecallFeedback(
-      clientOf(() => Promise.reject(new RpcClientError({ code: 'ERR_INDEX_STALE', message: '索引过期' }))),
+      clientOf(() =>
+        Promise.reject(
+          new RpcClientError({ code: 'ERR_INDEX_STALE', message: '索引过期' }),
+        ),
+      ),
       { projectId: 'p-1', action: 'batch', callId: 'c1', feedback: 0 },
     )
     expect(thrown).toEqual({ ok: false, message: '索引过期' })
@@ -352,40 +501,64 @@ describe('recallLoadPlan / runRecallLoad / applyRecallOutcome 装载机械（改
           },
         },
       }) as unknown as ForgeRpcClient
-    const steps = await runRecallLoad({ projectId: 'p-1', sessionId: 's-1' }, () => clientOf(groups))
+    const steps = await runRecallLoad(
+      { projectId: 'p-1', sessionId: 's-1' },
+      () => clientOf(groups),
+    )
     expect(steps).toEqual([{ kind: 'loading' }, { kind: 'ready', groups }])
     const bad = await runRecallLoad(
       { projectId: 'p-1', sessionId: 's-1' },
-      () => clientOf(new RpcClientError({ code: 'ERR_INDEX_STALE', message: 'x' })),
+      () =>
+        clientOf(new RpcClientError({ code: 'ERR_INDEX_STALE', message: 'x' })),
     )
     expect(bad[1]!.kind).toBe('error')
   })
   it('plan=idle → 复位空态', async () => {
-    const idle = await runRecallLoad({ projectId: null, sessionId: 's-1' }, () => ({}) as ForgeRpcClient)
-    expect(applyRecallOutcome({ phase: 'ready', groups, error: undefined }, idle[0]!)).toEqual(initialRecallState())
+    const idle = await runRecallLoad(
+      { projectId: null, sessionId: 's-1' },
+      () => ({}) as ForgeRpcClient,
+    )
+    expect(
+      applyRecallOutcome(
+        { phase: 'ready', groups, error: undefined },
+        idle[0]!,
+      ),
+    ).toEqual(initialRecallState())
   })
 })
 
 describe('mapRecallError / fetchSessionRecall 错误归一（永不 reject）', () => {
   it('RpcClientError → code 三态映射；其余 → 错误条', () => {
-    expect(mapRecallError(new RpcClientError({ code: 'ERR_INDEX_STALE', message: '索引重建中' }))).toEqual({
+    expect(
+      mapRecallError(
+        new RpcClientError({ code: 'ERR_INDEX_STALE', message: '索引重建中' }),
+      ),
+    ).toEqual({
       message: '索引重建中',
       uiState: 'empty-state',
     })
-    expect(mapRecallError(new Error('boom'))).toEqual({ message: 'boom', uiState: 'error-bar' })
+    expect(mapRecallError(new Error('boom'))).toEqual({
+      message: 'boom',
+      uiState: 'error-bar',
+    })
   })
   it('fetchSessionRecall：ok 透传 groups / error 归一', async () => {
     const okClient = {
       knowledge: { sessionRecall: async () => groups },
     } as unknown as ForgeRpcClient
-    const ok = await fetchSessionRecall(okClient, { projectId: 'p-1', sessionId: 's-1' })
+    const ok = await fetchSessionRecall(okClient, {
+      projectId: 'p-1',
+      sessionId: 's-1',
+    })
     expect(ok).toEqual({ ok: true, groups })
   })
 })
 
 describe('RecallTab 装载壳（SSR 首帧 = idle 静态空态——效应面归 e2e）', () => {
   it('无锚首帧空态', () => {
-    const markup = renderToStaticMarkup(<RecallTab projectId={null} sessionId={null} />)
+    const markup = renderToStaticMarkup(
+      <RecallTab projectId={null} sessionId={null} />,
+    )
     expect(markup).toContain('data-dswf-recall-face="empty"')
   })
 })

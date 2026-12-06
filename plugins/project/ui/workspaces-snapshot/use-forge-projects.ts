@@ -10,7 +10,13 @@
 // 1.38 正典化口径），官方宿主/壳宿主双态同一通路。
 import { useCallback, useEffect, useState } from 'react'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
-import { createForgeRpcClient, forgeRemoteMountSettled, waitForNextRemoteMountSettled, waitForRemoteMountSettled, type RpcClientFactory } from '../rpc.js'
+import {
+  createForgeRpcClient,
+  forgeRemoteMountSettled,
+  waitForNextRemoteMountSettled,
+  waitForRemoteMountSettled,
+  type RpcClientFactory,
+} from '../rpc.js'
 
 /** 项目列表相位 */
 export type ProjectsPhase =
@@ -22,12 +28,17 @@ export type ProjectsPhase =
  * 单次拉取的相位映射（纯异步面——错误归一为 error 相位，永不 reject）。
  * @param makeClient - RPC client 构造器（face 缺席/通道不可用/typed error 统一收敛于此）
  */
-export async function fetchProjectsPhase(makeClient: RpcClientFactory): Promise<ProjectsPhase> {
+export async function fetchProjectsPhase(
+  makeClient: RpcClientFactory,
+): Promise<ProjectsPhase> {
   try {
     const projects = await makeClient().projects.list()
     return { phase: 'ready', projects }
   } catch (error) {
-    return { phase: 'error', message: error instanceof Error ? error.message : String(error) }
+    return {
+      phase: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
 }
 

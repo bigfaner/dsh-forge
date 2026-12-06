@@ -18,16 +18,28 @@ export interface GoldenFixture {
 
 export const GOLDEN_FORMAT = 'dsh-forge/knowledge-golden' as const
 
-export function loadGoldenFixture(fixturesDir: string, channel: string): GoldenFixture {
-  const file = join(fixturesDir, `${channel.replace('forge:knowledge/', '')}.json`)
+export function loadGoldenFixture(
+  fixturesDir: string,
+  channel: string,
+): GoldenFixture {
+  const file = join(
+    fixturesDir,
+    `${channel.replace('forge:knowledge/', '')}.json`,
+  )
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as GoldenFixture
-  if (parsed.format !== GOLDEN_FORMAT) throw new Error(`fixture 形制不符：${file}`)
-  if (parsed.channel !== channel) throw new Error(`fixture 通道名失配：${file}（${parsed.channel} ≠ ${channel}）`)
+  if (parsed.format !== GOLDEN_FORMAT)
+    throw new Error(`fixture 形制不符：${file}`)
+  if (parsed.channel !== channel)
+    throw new Error(
+      `fixture 通道名失配：${file}（${parsed.channel} ≠ ${channel}）`,
+    )
   return parsed
 }
 
 /** JSON 结构类型（null 单列——与 undefined/对象区分） */
-function jsonType(value: unknown): 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' {
+function jsonType(
+  value: unknown,
+): 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
   if (typeof value === 'object') return 'object'
@@ -35,7 +47,11 @@ function jsonType(value: unknown): 'object' | 'array' | 'string' | 'number' | 'b
 }
 
 /** 结构等价断言（fail-loud：首个漂移点带 JSON path 报出） */
-export function assertSameStructure(golden: unknown, live: unknown, path = '$'): void {
+export function assertSameStructure(
+  golden: unknown,
+  live: unknown,
+  path = '$',
+): void {
   const g = jsonType(golden)
   const l = jsonType(live)
   if (g !== l) throw new Error(`golden 结构漂移 @${path}：类型 ${g} ≠ ${l}`)
@@ -45,17 +61,26 @@ export function assertSameStructure(golden: unknown, live: unknown, path = '$'):
     if (gk.join(',') !== lk.join(',')) {
       const missing = gk.filter((k) => !lk.includes(k))
       const added = lk.filter((k) => !gk.includes(k))
-      throw new Error(`golden 结构漂移 @${path}：键集失配（缺席 [${missing.join(',')}] / 新增 [${added.join(',')}]）`)
+      throw new Error(
+        `golden 结构漂移 @${path}：键集失配（缺席 [${missing.join(',')}] / 新增 [${added.join(',')}]）`,
+      )
     }
     for (const key of gk) {
-      assertSameStructure((golden as Record<string, unknown>)[key], (live as Record<string, unknown>)[key], `${path}.${key}`)
+      assertSameStructure(
+        (golden as Record<string, unknown>)[key],
+        (live as Record<string, unknown>)[key],
+        `${path}.${key}`,
+      )
     }
     return
   }
   if (g === 'array') {
     const ga = golden as unknown[]
     const la = live as unknown[]
-    if (ga.length !== la.length) throw new Error(`golden 结构漂移 @${path}：数组长度 ${ga.length} ≠ ${la.length}`)
+    if (ga.length !== la.length)
+      throw new Error(
+        `golden 结构漂移 @${path}：数组长度 ${ga.length} ≠ ${la.length}`,
+      )
     ga.forEach((item, i) => assertSameStructure(item, la[i], `${path}[${i}]`))
   }
 }

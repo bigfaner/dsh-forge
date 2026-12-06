@@ -2,143 +2,149 @@
 // slug 化改造，code-design §1/§6）。contracts 同名 DTO 的容器双轨面（source_kind/source_id/
 // mode/surface）在本域退役：容器 = slug 本身（通用执行容器，project_key 内唯一）——
 // 本文件为包内 host 面 DTO 单源（C2 裁决：包内两半共享载荷留包内不出包）。
-import type { TaskStatus, TaskType } from "@dsh-forge/lib-api/labels";
-import type { ExpertProfile } from "@dsh-forge/lib-api/expert-squad";
+import type { TaskStatus, TaskType } from '@dsh-forge/lib-api/labels'
+import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 
-export type { TaskStatus, TaskType };
+export type { TaskStatus, TaskType }
 
 /** 任务自然键（project_key 内唯一——uq_task_tasks_project_slug_local）。 */
 export interface TaskRef {
-  readonly slug: string;
-  readonly localId: string;
+  readonly slug: string
+  readonly localId: string
 }
 
-export type TaskPriority = "P0" | "P1" | "P2";
-export type TaskComplexity = "low" | "medium" | "high";
+export type TaskPriority = 'P0' | 'P1' | 'P2'
+export type TaskComplexity = 'low' | 'medium' | 'high'
 
 /** 受影响文件范围（结构化对象——三键封闭枚举、元素 = 相对项目根路径字符串）。 */
 export interface TaskScope {
-  readonly created?: readonly string[];
-  readonly modified?: readonly string[];
-  readonly removed?: readonly string[];
+  readonly created?: readonly string[]
+  readonly modified?: readonly string[]
+  readonly removed?: readonly string[]
 }
 
 /** 容器引用（slug 化终态——单键 slug；source_kind 判别词退役）。 */
 export interface ContainerRef {
-  readonly slug: string;
+  readonly slug: string
 }
 
 /** 任务快照（task_tasks 行水化终态——slug 容器 + acceptance_criteria 自带判据，零 goal/spec 感知）。 */
 export interface TaskSnapshot {
-  readonly taskId: string;
-  readonly slug: string;
-  readonly localId: string;
-  readonly title: string;
+  readonly taskId: string
+  readonly slug: string
+  readonly localId: string
+  readonly title: string
   /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
-  readonly taskType: string;
+  readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填） */
-  readonly expert?: string;
-  readonly taskStatus: TaskStatus;
-  readonly brief?: string;
-  readonly priority?: TaskPriority;
-  readonly estimatedTime?: string;
-  readonly scope?: TaskScope;
-  readonly context?: Readonly<Record<string, string>>;
-  readonly acceptanceCriteria?: readonly string[];
+  readonly expert?: string
+  readonly taskStatus: TaskStatus
+  readonly brief?: string
+  readonly priority?: TaskPriority
+  readonly estimatedTime?: string
+  readonly scope?: TaskScope
+  readonly context?: Readonly<Record<string, string>>
+  readonly acceptanceCriteria?: readonly string[]
   /** fix 链前驱任务 id（fix_of_task_id 值域 = task_tasks.id UUID；对外恒逻辑键——卡面用 sourceTask） */
-  readonly fixOfTaskId?: string;
+  readonly fixOfTaskId?: string
   /** 源 → 本任务 origin='fix-chain' 等待边在场（claim 径派发快照附载——同缝拦截判据
    *  task-loop-expert-carried-tasks Goal #2：修复链接 ∧ fix-chain 边才受拦截；分诊
    *  继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
-  readonly hasFixChainEdge?: boolean;
+  readonly hasFixChainEdge?: boolean
   /** 交付档位声明（task_tasks.tiers JSON 数组；可空 = 未声明存量卡，键缺席） */
-  readonly tiers?: readonly string[];
+  readonly tiers?: readonly string[]
   /** v2 表结构退役——列删除后读取面恒 false */
-  readonly breaking: boolean;
-  readonly coverageThreshold?: number;
-  readonly complexity: TaskComplexity;
-  readonly createdAt: string;
-  readonly updatedAt: string;
+  readonly breaking: boolean
+  readonly coverageThreshold?: number
+  readonly complexity: TaskComplexity
+  readonly createdAt: string
+  readonly updatedAt: string
 }
 
 export interface TaskPrerequisiteSummary {
-  readonly slug: string;
-  readonly localId: string;
-  readonly taskStatus: TaskStatus;
+  readonly slug: string
+  readonly localId: string
+  readonly taskStatus: TaskStatus
   /** 边来源（task-tools-card-query Goal #3——谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
-  readonly origin?: TaskEdgeOrigin;
+  readonly origin?: TaskEdgeOrigin
 }
 
-export type TaskEdgeOrigin = "manual" | "fix-chain" | "autoconfig";
+export type TaskEdgeOrigin = 'manual' | 'fix-chain' | 'autoconfig'
 
 export interface TaskCard {
-  readonly taskId: string;
-  readonly slug: string;
-  readonly localId: string;
-  readonly title: string;
+  readonly taskId: string
+  readonly slug: string
+  readonly localId: string
+  readonly title: string
   /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
-  readonly taskType: string;
+  readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席） */
-  readonly expert?: string;
-  readonly taskStatus: TaskStatus;
-  readonly priority?: TaskPriority;
-  readonly estimatedTime?: string;
+  readonly expert?: string
+  readonly taskStatus: TaskStatus
+  readonly priority?: TaskPriority
+  readonly estimatedTime?: string
   /** 仅 completed——首 claim → 末 submit 时差（ms；缺时间/时差 ≤0 不显示） */
-  readonly actualDurationMs?: number;
-  readonly prerequisites: readonly TaskPrerequisiteSummary[];
-  readonly sessionCount: number;
+  readonly actualDurationMs?: number
+  readonly prerequisites: readonly TaskPrerequisiteSummary[]
+  readonly sessionCount: number
   /** fix 链源自然键（fix 源标——非 fix 任务缺席） */
-  readonly sourceTask?: TaskRef;
+  readonly sourceTask?: TaskRef
   /** run-dag 判别面终态（slug 容器——source_kind 判别词退役，容器即 slug） */
-  readonly containerSlug: string;
+  readonly containerSlug: string
 }
 
-export type TaskActor = "plugin-tool" | "ui" | "core";
+export type TaskActor = 'plugin-tool' | 'ui' | 'core'
 
 /** 任务动词审计行水化（task_records v1 列面——note/payload_json 融合形）。 */
 export interface TaskRecordEntry {
-  readonly verb: string;
-  readonly fromStatus?: TaskStatus;
-  readonly toStatus?: TaskStatus;
+  readonly verb: string
+  readonly fromStatus?: TaskStatus
+  readonly toStatus?: TaskStatus
   /** 非 submit 动词语境载荷（reason+summary 融合；submit 行列面对 submit 载荷封闭） */
-  readonly note?: string;
+  readonly note?: string
   /** 非 submit 动词的结构化载荷位（update-ac 携新版判据全文等；JSON 对象解码形——
    *  typert 边界门禁 unconstrained unknown，收敛 TaskRecordJsonValue 封闭值域） */
-  readonly payload?: Record<string, TaskRecordJsonValue>;
-  readonly loopSourced: boolean;
-  readonly digest?: string;
-  readonly actor: TaskActor;
-  readonly sessionId?: string;
-  readonly createdAt: string;
+  readonly payload?: Record<string, TaskRecordJsonValue>
+  readonly loopSourced: boolean
+  readonly digest?: string
+  readonly actor: TaskActor
+  readonly sessionId?: string
+  readonly createdAt: string
 }
 
 /** 会话挂接卡（links ∪ records 双源分型）。 */
 export interface SessionTaskLinkCard {
-  readonly taskId: string;
-  readonly slug: string;
-  readonly localId: string;
-  readonly title: string;
-  readonly taskStatus: TaskStatus;
-  readonly sessionId: string;
-  readonly source: "link" | "record";
-  readonly claimedAt?: string;
+  readonly taskId: string
+  readonly slug: string
+  readonly localId: string
+  readonly title: string
+  readonly taskStatus: TaskStatus
+  readonly sessionId: string
+  readonly source: 'link' | 'record'
+  readonly claimedAt?: string
 }
 
 /** 诊断发射缝载荷（宿主侧 emitDiag 同构；本域零直落 console——兜底归装配方）。 */
 export interface DiagEventPayload {
-  readonly level: "info" | "warn" | "error";
-  readonly event: string;
-  readonly message: string;
-  readonly [key: string]: unknown;
+  readonly level: 'info' | 'warn' | 'error'
+  readonly event: string
+  readonly message: string
+  readonly [key: string]: unknown
 }
 
 /** 写后事件发射器（写动词闭包尾部 emitTasksChanged）。 */
 export interface TaskEvents {
-  emitTasksChanged(projectKey: string): void;
+  emitTasksChanged(projectKey: string): void
 }
 
 /** 任务记录载荷 JSON 值域（递归封闭 JSON 值——typert 边界门禁 unconstrained unknown） */
-export type TaskRecordJsonValue = string | number | boolean | null | readonly TaskRecordJsonValue[] | { readonly [key: string]: TaskRecordJsonValue };
+export type TaskRecordJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TaskRecordJsonValue[]
+  | { readonly [key: string]: TaskRecordJsonValue }
 
 /**
  * 动词装配依赖（旧 ForgeWorkspaceStore.ensureOpen(projectId) 单库句柄 → 新线共享单库
@@ -146,9 +152,9 @@ export type TaskRecordJsonValue = string | number | boolean | null | readonly Ta
  */
 export interface TasksVerbDeps {
   /** task-loop.db 连接（openDomainDb().db——WAL/FK 三参数由连接工厂保证） */
-  readonly db: import("@dsh-forge/lib-db").Database;
+  readonly db: import('@dsh-forge/lib-db').Database
   /** 写后事件发射器（装配单例——写动词闭包尾部 emitTasksChanged） */
-  readonly events: TaskEvents;
+  readonly events: TaskEvents
   /**
    * 续跑指针探测 + 效度比对（claim 领取瞬间取数触发简报 `<resume>` 段；缺席/undefined =
    * 首跑零段，形态兼容）。checkoutRoot = 效度比对检出根（缺席 = 机制惰性不判）。
@@ -158,37 +164,51 @@ export interface TasksVerbDeps {
     slug: string,
     localId: string,
     checkoutRoot?: string,
-  ) => { pointer: string; stale: boolean } | undefined;
+  ) => { pointer: string; stale: boolean } | undefined
   /** worker 任务目录锚点节渲染（缺席/空串 = persona 零追加，形态兼容）。 */
-  readonly resolveWorkerContext?: (projectKey: string, source: ContainerRef, localId: string) => string | Promise<string>;
+  readonly resolveWorkerContext?: (
+    projectKey: string,
+    source: ContainerRef,
+    localId: string,
+  ) => string | Promise<string>
   /** 专家档案取用面（缺席 = persona 仅程序段；档案缺失/禁用 = 实现侧 fail-loud。
    *  专家键只取任务 expert 列——类型映射与 context.expert 路由退役）。 */
-  readonly resolveExpertProfile?: (expertKey?: string) => Promise<ExpertPersonaProfile | undefined>;
+  readonly resolveExpertProfile?: (
+    expertKey?: string,
+  ) => Promise<ExpertPersonaProfile | undefined>
   /** bug 台账 recurrence 候选只读检索（可选注入；缺席 = 交叉校验降级跳过不阻载）。 */
   readonly findRecurrenceCandidates?: (
     projectKey: string,
-    scope: { readonly slug: string; readonly localId: string; readonly files: readonly string[] },
-  ) => Promise<readonly BugRecurrenceCandidate[]> | readonly BugRecurrenceCandidate[];
+    scope: {
+      readonly slug: string
+      readonly localId: string
+      readonly files: readonly string[]
+    },
+  ) =>
+    | Promise<readonly BugRecurrenceCandidate[]>
+    | readonly BugRecurrenceCandidate[]
   /** 诊断发射缝（降级径留痕；缝缺席 = 装配方 console 按级兜底）。 */
-  readonly onDiag?: (payload: DiagEventPayload) => void;
+  readonly onDiag?: (payload: DiagEventPayload) => void
   /** projectKey → 项目检出根（欠账声明门逐文件校验的读盘锚；解析不出 = 门拒写）。 */
-  readonly resolveCheckoutRoot?: (projectKey: string) => Promise<string | undefined>;
+  readonly resolveCheckoutRoot?: (
+    projectKey: string,
+  ) => Promise<string | undefined>
 }
 
 /** 专家档案投影（persona 组装所需最小字段集；由 lib/api ExpertProfile 契约派生——单源）。 */
-export type ExpertPersonaProfile = Pick<ExpertProfile, "name" | "personaMd"> &
-  Partial<Pick<ExpertProfile, "title">> & { readonly expertKey?: string };
+export type ExpertPersonaProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
+  Partial<Pick<ExpertProfile, 'title'>> & { readonly expertKey?: string }
 
 /** bug 台账 recurrence 候选（submitTask T2 交叉校验只读形状）。 */
 export interface BugRecurrenceCandidate {
-  readonly bugId: string;
-  readonly summary: string;
-  readonly status?: string;
-  readonly errorType?: string;
-  readonly containerSlug?: string;
-  readonly suspectedLocation?: string;
-  readonly lastSeenAt?: string;
-  readonly recurrenceOf?: string;
+  readonly bugId: string
+  readonly summary: string
+  readonly status?: string
+  readonly errorType?: string
+  readonly containerSlug?: string
+  readonly suspectedLocation?: string
+  readonly lastSeenAt?: string
+  readonly recurrenceOf?: string
 }
 
 /**
@@ -197,36 +217,36 @@ export interface BugRecurrenceCandidate {
  */
 export interface TaskBlockClassification {
   /** 归类：new-problem = 新问题｜same-family-recurrence = 同族复发 */
-  readonly kind: "new-problem" | "same-family-recurrence";
+  readonly kind: 'new-problem' | 'same-family-recurrence'
   /** 同族复发时建议携带：台账 recurrence 链前驱 bug_id（自报初判——链归属评审轮可纠） */
-  readonly recurrenceOf?: string;
+  readonly recurrenceOf?: string
 }
 
 export interface TaskRecurrenceAdvisory {
-  readonly kind: "upgrade-hint" | "suspected-family";
-  readonly message: string;
-  readonly candidates?: readonly BugRecurrenceCandidate[];
+  readonly kind: 'upgrade-hint' | 'suspected-family'
+  readonly message: string
+  readonly candidates?: readonly BugRecurrenceCandidate[]
 }
 
 /** 数字摘要门报告（gate 任务结算必带）。 */
 export interface TaskGateReport {
-  compile?: boolean;
-  fmt?: boolean;
-  lint?: boolean;
-  test?: boolean;
-  coverage?: number;
+  compile?: boolean
+  fmt?: boolean
+  lint?: boolean
+  test?: boolean
+  coverage?: number
 }
 
 /** AC 核销单项。 */
 export interface TaskAcResult {
-  readonly criterion: string;
-  readonly met: boolean;
-  readonly evidence?: string;
+  readonly criterion: string
+  readonly met: boolean
+  readonly evidence?: string
 }
 
 /** 测试基线简报载荷（驱动器 claim 时现查合成；纯渲染零 IO）。 */
 export interface TestBaselineBrief {
-  readonly present: boolean;
-  readonly path?: string;
-  readonly recordedAt?: string;
+  readonly present: boolean
+  readonly path?: string
+  readonly recordedAt?: string
 }

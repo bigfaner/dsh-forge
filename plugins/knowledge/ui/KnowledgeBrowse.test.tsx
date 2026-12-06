@@ -5,16 +5,34 @@
 // 首显不被数据装载阻塞——翻卡归 effect 后的 ready 相位，e2e 面 3.8/4.2）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { DomainNode, KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  DomainNode,
+  KnowledgeCard,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import { KnowledgeBrowse, KnowledgeBrowseBody } from './KnowledgeBrowse.js'
 import { EMPTY_FILTER, EMPTY_MULTI_SELECT } from './browse-model.js'
-import type { KnowledgeBrowseActions, KnowledgeBrowseState } from './use-knowledge-browse.js'
+import type {
+  KnowledgeBrowseActions,
+  KnowledgeBrowseState,
+} from './use-knowledge-browse.js'
 
 const NOW = Date.parse('2026-10-02T12:00:00.000Z')
 
 const NODES: readonly DomainNode[] = [
-  { domainPath: '前端', label: '前端', depth: 1, entryCount: 1, unconfirmedCount: 0 },
-  { domainPath: '后端', label: '后端', depth: 1, entryCount: 1, unconfirmedCount: 0 },
+  {
+    domainPath: '前端',
+    label: '前端',
+    depth: 1,
+    entryCount: 1,
+    unconfirmedCount: 0,
+  },
+  {
+    domainPath: '后端',
+    label: '后端',
+    depth: 1,
+    entryCount: 1,
+    unconfirmedCount: 0,
+  },
 ]
 
 const CARDS: readonly KnowledgeCard[] = [
@@ -64,7 +82,9 @@ const ACTIONS: KnowledgeBrowseActions = {
   retry: () => {},
 }
 
-function stateOf(overrides: Partial<KnowledgeBrowseState>): KnowledgeBrowseState {
+function stateOf(
+  overrides: Partial<KnowledgeBrowseState>,
+): KnowledgeBrowseState {
   return {
     phase: 'ready',
     cards: CARDS,
@@ -99,7 +119,10 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
   it('过滤态贯通：active 域行高亮 + 工具栏关键词受控值', () => {
     const markup = renderToStaticMarkup(
       <KnowledgeBrowseBody
-        state={stateOf({ filter: { domain: '前端', keyword: '安全' }, cards: [] })}
+        state={stateOf({
+          filter: { domain: '前端', keyword: '安全' },
+          cards: [],
+        })}
         actions={ACTIONS}
         now={NOW}
       />,
@@ -113,7 +136,11 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
 
   it('AC5 缓存先行（重拉在途）：busy 标注下旧卡片保持可见（aria-busy + cards 并存）', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeBrowseBody state={stateOf({ busy: true })} actions={ACTIONS} now={NOW} />,
+      <KnowledgeBrowseBody
+        state={stateOf({ busy: true })}
+        actions={ACTIONS}
+        now={NOW}
+      />,
     )
     expect(markup).toContain('aria-busy="true"')
     expect(markup).toContain('data-dswf-entry="1"')
@@ -138,7 +165,11 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
 
   it('G-1 分组呈现：全局库条目经 web browse 可见（scope=global 来源标注锚 + 全局组标签）', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeBrowseBody state={stateOf({ cards: [...CARDS, GLOBAL_CARD] })} actions={ACTIONS} now={NOW} />,
+      <KnowledgeBrowseBody
+        state={stateOf({ cards: [...CARDS, GLOBAL_CARD] })}
+        actions={ACTIONS}
+        now={NOW}
+      />,
     )
     expect(markup).toContain('data-dswf-entry="9"')
     expect(markup).toContain('data-dswf-kn-card-scope="global"')
@@ -148,7 +179,10 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
   it('G-1 待审核视图可见：unconfirmed 全局条目在待审核过滤下呈现（卡片锚 + 待审核 chip）', () => {
     const markup = renderToStaticMarkup(
       <KnowledgeBrowseBody
-        state={stateOf({ cards: [GLOBAL_UNCONFIRMED], filter: { keyword: '', statusFilter: 'unconfirmed' } })}
+        state={stateOf({
+          cards: [GLOBAL_UNCONFIRMED],
+          filter: { keyword: '', statusFilter: 'unconfirmed' },
+        })}
         actions={ACTIONS}
         now={NOW}
       />,
@@ -161,7 +195,13 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
   it('装载中零数据 → 骨架态（无空库文案闪现）', () => {
     const markup = renderToStaticMarkup(
       <KnowledgeBrowseBody
-        state={stateOf({ phase: 'loading', cards: [], nodes: [], total: 0, busy: true })}
+        state={stateOf({
+          phase: 'loading',
+          cards: [],
+          nodes: [],
+          total: 0,
+          busy: true,
+        })}
         actions={ACTIONS}
         now={NOW}
       />,
@@ -174,9 +214,13 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
 describe('KnowledgeBrowse（装载壳——首帧相位）', () => {
   it('AC5 首显不阻塞：静态首帧 = 初始骨架相位（effect 未跑——数据装载不阻塞渲染）', () => {
     const markup = renderToStaticMarkup(
-      <KnowledgeBrowse projectId="p-1" now={NOW} makeClient={() => {
-        throw new Error('静态渲染不应触达 RPC')
-      }} />,
+      <KnowledgeBrowse
+        projectId="p-1"
+        now={NOW}
+        makeClient={() => {
+          throw new Error('静态渲染不应触达 RPC')
+        }}
+      />,
     )
     expect(markup).toContain('data-dswf-kn-browse')
     expect(markup).toContain('data-dswf-kn-skeleton')

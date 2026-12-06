@@ -18,7 +18,9 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
     const ctx = new Context()
     ctx.provide('typertGateway', new GatewayStub() as never)
     const probe = selfProbeOf(ctx)!
-    await expect(probe('forgeTasks', 'list', { projectId: '' })).resolves.toEqual({ ok: true })
+    await expect(
+      probe('forgeTasks', 'list', { projectId: '' }),
+    ).resolves.toEqual({ ok: true })
     expect(requests).toHaveLength(1)
     const req = requests[0] as {
       namespace: string
@@ -43,12 +45,16 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
     const rootCtx = new Context()
     rootCtx.provide('typertGateway', new GatewayStub() as never)
     const probe = selfProbeOf({ [Symbol.for('cordis.root')]: rootCtx })!
-    await expect(probe('forgeTasks', 'list', { projectId: '' })).resolves.toEqual({ ok: true, request: expect.anything() })
+    await expect(
+      probe('forgeTasks', 'list', { projectId: '' }),
+    ).resolves.toEqual({ ok: true, request: expect.anything() })
   })
 
   it('gateway 缺席 → 缺席错误', async () => {
     const probe = selfProbeOf(new Context())!
-    await expect(probe('forgeTasks', 'list')).rejects.toThrow('typertGateway 服务缺席')
+    await expect(probe('forgeTasks', 'list')).rejects.toThrow(
+      'typertGateway 服务缺席',
+    )
   })
 
   it('workspace 解析面 owner Peer ctor 在场（官方 0.2.2-rc.2 导出面核销——Peer 具名导出）', async () => {

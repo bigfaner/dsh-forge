@@ -6,7 +6,11 @@
 //   c) 非约定名服务（如 forgeTasks）同样发事件，但监听面按前缀过滤不触发回调。
 // 探针形态来源：dirs/anchors.cordis.test.ts（同包同版本真 Context 钉法）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Context, type Context as CordisContext, type Plugin } from '@deepseek-ai/cordis'
+import {
+  Context,
+  type Context as CordisContext,
+  type Plugin,
+} from '@deepseek-ai/cordis'
 import { watchDirKeysDeclarations } from './forge-paths.js'
 
 /** 内联插件函数的 config 面（cordis plugin 泛型推断需显式 config 型） */
@@ -16,7 +20,8 @@ const DECLARATION = {
   'watcher.dir': {
     description: '探针目录',
     deps: ['workspaceRoot'],
-    resolve: (deps: { workspaceRoot: string }) => `${deps.workspaceRoot}\\probe`,
+    resolve: (deps: { workspaceRoot: string }) =>
+      `${deps.workspaceRoot}\\probe`,
   },
 }
 
@@ -41,9 +46,15 @@ describe('目录键声明变化跟随（internal/service 事件机制钉）', ()
     let hits = 0
     const off = watchDirKeysDeclarations(ctx, () => void (hits += 1))
     let disposeProvider: (() => Promise<void>) | undefined
-    await ctx.plugin(((c: CordisContext) => {
-      disposeProvider = c.reflect.provide('dirKeys.watcher-test', DECLARATION) as () => Promise<void>
-    }) as NamedPlugin, { name: 'declarer-watcher' })
+    await ctx.plugin(
+      ((c: CordisContext) => {
+        disposeProvider = c.reflect.provide(
+          'dirKeys.watcher-test',
+          DECLARATION,
+        ) as () => Promise<void>
+      }) as NamedPlugin,
+      { name: 'declarer-watcher' },
+    )
     await settle()
     expect(hits).toBe(1) // 提供事件
     await disposeProvider!()
@@ -56,9 +67,14 @@ describe('目录键声明变化跟随（internal/service 事件机制钉）', ()
     let hits = 0
     const off = watchDirKeysDeclarations(ctx, () => void (hits += 1))
     let disposeProvider: (() => Promise<void>) | undefined
-    await ctx.plugin(((c: CordisContext) => {
-      disposeProvider = c.reflect.provide('watcherUnrelatedService', { ok: true }) as () => Promise<void>
-    }) as NamedPlugin, { name: 'declarer-unrelated' })
+    await ctx.plugin(
+      ((c: CordisContext) => {
+        disposeProvider = c.reflect.provide('watcherUnrelatedService', {
+          ok: true,
+        }) as () => Promise<void>
+      }) as NamedPlugin,
+      { name: 'declarer-unrelated' },
+    )
     await settle()
     await disposeProvider!()
     await settle()

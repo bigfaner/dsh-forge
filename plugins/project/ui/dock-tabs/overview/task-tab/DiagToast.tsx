@@ -39,8 +39,17 @@ export type DiagToastSendPayload = SubgraphDiagInput | TaskFailureDiagInput
 /** toast 结果三档（ok 无发送钮；fail 带发送；error 服务异常无消息可发） */
 export type DiagToastResult =
   | { readonly tier: 'ok'; readonly title: string; readonly subtitle: string }
-  | { readonly tier: 'fail'; readonly title: string; readonly lines: readonly DiagToastLine[]; readonly send: DiagToastSendPayload }
-  | { readonly tier: 'error'; readonly title: string; readonly lines: readonly DiagToastLine[] }
+  | {
+      readonly tier: 'fail'
+      readonly title: string
+      readonly lines: readonly DiagToastLine[]
+      readonly send: DiagToastSendPayload
+    }
+  | {
+      readonly tier: 'error'
+      readonly title: string
+      readonly lines: readonly DiagToastLine[]
+    }
 
 /** 双档时长映射（ok → 1s；fail/error 失败族 → 5s） */
 export function diagToastDurationMs(result: DiagToastResult): number {
@@ -64,7 +73,10 @@ export function subgraphDiagOk(): DiagToastResult {
  */
 export function subgraphDiagFail(
   container: MessageContainer,
-  violations: readonly { readonly kind: SubgraphDiagInput['violations'][number]['kind']; readonly message: string }[],
+  violations: readonly {
+    readonly kind: SubgraphDiagInput['violations'][number]['kind']
+    readonly message: string
+  }[],
 ): DiagToastResult {
   const lines: DiagToastLine[] = []
   for (const check of DIAG_CHECK_NAMES) {
@@ -73,9 +85,18 @@ export function subgraphDiagFail(
       lines.push({ tone: 'ok', text: `✓ ${check.name}` })
       continue
     }
-    for (const violation of hits) lines.push({ tone: 'bad', text: `✗ ${check.name} — ${violation.message}` })
+    for (const violation of hits)
+      lines.push({
+        tone: 'bad',
+        text: `✗ ${check.name} — ${violation.message}`,
+      })
   }
-  return { tier: 'fail', title: `诊断失败 · ${container.title}`, lines, send: { kind: 'subgraph', container, violations } }
+  return {
+    tier: 'fail',
+    title: `诊断失败 · ${container.title}`,
+    lines,
+    send: { kind: 'subgraph', container, violations },
+  }
 }
 
 /** 任务失败状态行短语（消息体 FAILURE_STATUS_PHRASES 同词汇——blocked/rejected 短形，其余防御走 chips） */
@@ -88,15 +109,26 @@ function failurePhrase(status: TaskStatus): string {
  * 阶段段）+ 摘要 + 状态·原因（bad）+ 最近记录 ≤3（防御性 slice(-3)——调用面已截取则
  * 原样）+ 任务键。发送负载 = 输入原样回传（formatDiagMessage 直喂）。
  */
-export function taskFailureDiagToast(input: TaskFailureDiagInput): DiagToastResult {
+export function taskFailureDiagToast(
+  input: TaskFailureDiagInput,
+): DiagToastResult {
   const kindWord = input.container.kind === 'feature' ? 'feature' : '突击提案'
   const phaseSuffix =
     input.container.kind === 'feature' && input.container.phase !== undefined
       ? ` · 阶段：${PHASE_PHRASES[input.container.phase]}`
       : ''
-  const lines: DiagToastLine[] = [{ tone: 'plain', text: `所属：${input.container.title}（${kindWord}）${phaseSuffix}` }]
-  if (input.container.summary !== undefined) lines.push({ tone: 'plain', text: `摘要：${input.container.summary}` })
-  lines.push({ tone: 'bad', text: `状态：${failurePhrase(input.taskStatus)} — ${input.reason}` })
+  const lines: DiagToastLine[] = [
+    {
+      tone: 'plain',
+      text: `所属：${input.container.title}（${kindWord}）${phaseSuffix}`,
+    },
+  ]
+  if (input.container.summary !== undefined)
+    lines.push({ tone: 'plain', text: `摘要：${input.container.summary}` })
+  lines.push({
+    tone: 'bad',
+    text: `状态：${failurePhrase(input.taskStatus)} — ${input.reason}`,
+  })
   for (const record of input.records.slice(-3)) {
     lines.push({
       tone: 'plain',
@@ -107,7 +139,12 @@ export function taskFailureDiagToast(input: TaskFailureDiagInput): DiagToastResu
     })
   }
   lines.push({ tone: 'plain', text: `任务键：${input.taskKey}` })
-  return { tier: 'fail', title: `任务失败 · ${input.taskTitle}`, lines, send: input }
+  return {
+    tier: 'fail',
+    title: `任务失败 · ${input.taskTitle}`,
+    lines,
+    send: input,
+  }
 }
 
 /** 服务异常档（States 服务异常行：错误呈现 + 再点诊断重试语义——留场不吞错） */
@@ -135,7 +172,11 @@ export interface DiagToastProps {
  * 诊断结果 toast（AC2）：双档计时（result 引用变化即重置——重跑新计时）+ 行集 tone
  * 呈现 + 发送钮。计时归 useEffect setTimeout（SSR 静态可测面 = 纯时长映射 + markup）。
  */
-export function DiagToast({ result, onDismiss, onSend }: DiagToastProps): ReactNode {
+export function DiagToast({
+  result,
+  onDismiss,
+  onSend,
+}: DiagToastProps): ReactNode {
   useEffect(() => {
     if (result === undefined) return
     const handle = setTimeout(onDismiss, diagToastDurationMs(result))
@@ -145,12 +186,21 @@ export function DiagToast({ result, onDismiss, onSend }: DiagToastProps): ReactN
   }, [result, onDismiss])
   if (result === undefined) return null
   return (
-    <div className={`dswf-tt-diagtoast is-${result.tier}`} role="status" data-dswf-tt-diagtoast={result.tier}>
+    <div
+      className={`dswf-tt-diagtoast is-${result.tier}`}
+      role="status"
+      data-dswf-tt-diagtoast={result.tier}
+    >
       <div className="dswf-tt-diagtoast-title">{result.title}</div>
-      {result.tier === 'ok' ? <div className="dswf-tt-diagtoast-sub">{result.subtitle}</div> : null}
+      {result.tier === 'ok' ? (
+        <div className="dswf-tt-diagtoast-sub">{result.subtitle}</div>
+      ) : null}
       {result.tier !== 'ok'
         ? result.lines.map((line, index) => (
-            <div key={index} className={`dswf-tt-diagtoast-line is-${line.tone}`}>
+            <div
+              key={index}
+              className={`dswf-tt-diagtoast-line is-${line.tone}`}
+            >
               {line.text}
             </div>
           ))

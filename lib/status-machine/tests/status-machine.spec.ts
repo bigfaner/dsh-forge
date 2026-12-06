@@ -1,6 +1,11 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { defineStateMachine } from '../src/index.js'
-import type { StateMachine, StateMachineConfig, TransitionCheck, TransitionMeta } from '../src/index.js'
+import type {
+  StateMachine,
+  StateMachineConfig,
+  TransitionCheck,
+  TransitionMeta,
+} from '../src/index.js'
 
 // 测试机形态沿 status-machine.md §5 泛型机单测锚：直喂配置，零 db。
 interface TestStates {
@@ -16,7 +21,10 @@ const TEST_CONFIG: StateMachineConfig<keyof TestStates> = {
       targets: ['reviewing', 'done'],
       edges: { done: { humanOnly: true }, reviewing: { noteRequired: true } },
     },
-    reviewing: { targets: ['draft', 'done'], edges: { done: { humanOnly: true } } },
+    reviewing: {
+      targets: ['draft', 'done'],
+      edges: { done: { humanOnly: true } },
+    },
     done: { targets: [] },
   },
 }
@@ -26,7 +34,10 @@ describe('defineStateMachine 三 API', () => {
 
   describe('availableTransitions', () => {
     it('合法出口清单直读边表', () => {
-      expect(machine.availableTransitions('draft')).toEqual(['reviewing', 'done'])
+      expect(machine.availableTransitions('draft')).toEqual([
+        'reviewing',
+        'done',
+      ])
       expect(machine.availableTransitions('done')).toEqual([])
     })
   })
@@ -52,7 +63,9 @@ describe('defineStateMachine 三 API', () => {
     })
 
     it('未知目标 UNKNOWN_TARGET', () => {
-      expect(machine.canTransition('draft', 'nonexistent' as keyof TestStates)).toEqual({
+      expect(
+        machine.canTransition('draft', 'nonexistent' as keyof TestStates),
+      ).toEqual({
         ok: false,
         reason: 'UNKNOWN_TARGET',
       })
@@ -76,7 +89,9 @@ describe('defineStateMachine 三 API', () => {
     })
 
     it('非法边抛 typed Error 携 reason 与 from/to', () => {
-      expect(() => machine.assertTransition('reviewing', 'reviewing')).toThrowError(
+      expect(() =>
+        machine.assertTransition('reviewing', 'reviewing'),
+      ).toThrowError(
         /illegal transition reviewing -> reviewing \(ILLEGAL_EDGE\)/,
       )
     })
@@ -88,7 +103,9 @@ describe('defineStateMachine 三 API', () => {
     })
 
     it('noteRequired 分支', () => {
-      expect(machine.edgeMeta('draft', 'reviewing')).toEqual({ noteRequired: true })
+      expect(machine.edgeMeta('draft', 'reviewing')).toEqual({
+        noteRequired: true,
+      })
     })
 
     it('无边元数据返回 undefined', () => {
@@ -106,7 +123,9 @@ describe('defineStateMachine 三 API', () => {
     it('canTransitionTo 真值表', () => {
       const draft = machine.status('draft')
       expect(draft.canTransitionTo('done')).toBe(true)
-      expect(draft.canTransitionTo('nonexistent' as keyof TestStates)).toBe(false)
+      expect(draft.canTransitionTo('nonexistent' as keyof TestStates)).toBe(
+        false,
+      )
     })
 
     it('isTerminal 真值表', () => {
@@ -142,13 +161,18 @@ describe('defineStateMachine 三 API', () => {
       initial: 'a',
       states: {
         a: { targets: ['b'], edges: { b: { actions: ['go'] } } },
-        b: { targets: ['c'], edges: { c: { humanOnly: true, actions: ['finish'] } } },
+        b: {
+          targets: ['c'],
+          edges: { c: { humanOnly: true, actions: ['finish'] } },
+        },
         c: { targets: [] },
       },
     })
 
     it('edgeMeta 返回使用方元数据 M', () => {
-      expectTypeOf(flowMachine.edgeMeta('a', 'b')).toEqualTypeOf<FlowMeta | undefined>()
+      expectTypeOf(flowMachine.edgeMeta('a', 'b')).toEqualTypeOf<
+        FlowMeta | undefined
+      >()
       expect(flowMachine.edgeMeta('a', 'b')).toEqual({ actions: ['go'] })
     })
 
@@ -164,7 +188,9 @@ describe('defineStateMachine 三 API', () => {
     })
 
     it('不传 M 的机器类型面不变（缺省 TransitionMeta）', () => {
-      expectTypeOf(machine.edgeMeta('draft', 'done')).toEqualTypeOf<TransitionMeta | undefined>()
+      expectTypeOf(machine.edgeMeta('draft', 'done')).toEqualTypeOf<
+        TransitionMeta | undefined
+      >()
       expectTypeOf(machine).toEqualTypeOf<StateMachine<keyof TestStates>>()
     })
 
@@ -172,7 +198,13 @@ describe('defineStateMachine 三 API', () => {
       const mixed = defineStateMachine({
         initial: 'open',
         states: {
-          open: { targets: ['closed', 'held'], edges: { closed: { humanOnly: true }, held: { noteRequired: true } } },
+          open: {
+            targets: ['closed', 'held'],
+            edges: {
+              closed: { humanOnly: true },
+              held: { noteRequired: true },
+            },
+          },
           held: { targets: ['open'], edges: { open: { noteRequired: true } } },
           closed: { targets: [] },
         },
@@ -183,7 +215,10 @@ describe('defineStateMachine 三 API', () => {
 
     it('带自定义字段却不声明 M → 编译期拒绝（多余属性）', () => {
       // @ts-expect-error actions 不属于 TransitionMeta——须显式 defineStateMachine<S, M>
-      defineStateMachine({ initial: 'a', states: { a: { targets: [], edges: { a: { actions: ['x'] } } } } })
+      defineStateMachine({
+        initial: 'a',
+        states: { a: { targets: [], edges: { a: { actions: ['x'] } } } },
+      })
     })
   })
 

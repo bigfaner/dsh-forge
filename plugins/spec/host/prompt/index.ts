@@ -15,7 +15,11 @@ import { dirname } from 'node:path'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
 import { wrapXmlBlock } from '@dsh-forge/lib-api/tools/wrap-xml-block'
-import type { SpecAssembleContext, SpecSessionEventFace, SpecSessionFace } from '../faces.js'
+import type {
+  SpecAssembleContext,
+  SpecSessionEventFace,
+  SpecSessionFace,
+} from '../faces.js'
 import { SPEC_DIR_ENTRIES } from '../forge-dir-entries.js'
 import { PIPELINE_MD } from './prompts.js'
 
@@ -40,7 +44,9 @@ export interface SpecPipelineSectionVars {
  * 自尾向首取最近一次 string 型 agentPreset；无事件/形状漂移/日志缺席 = 出生头回落；
  * 两者皆缺席 = undefined。防御读取零外抛。
  */
-export function sessionAgentPresetOf(session: SpecSessionFace | undefined): string | undefined {
+export function sessionAgentPresetOf(
+  session: SpecSessionFace | undefined,
+): string | undefined {
   if (typeof session?.snapshotEvents === 'function') {
     let events: readonly SpecSessionEventFace[]
     try {
@@ -51,7 +57,8 @@ export function sessionAgentPresetOf(session: SpecSessionFace | undefined): stri
     for (let i = events.length - 1; i >= 0; i--) {
       const event = events[i]
       if (event?.type !== 'agent-preset/selected') continue
-      const preset = (event.data as { agentPreset?: unknown } | undefined)?.agentPreset
+      const preset = (event.data as { agentPreset?: unknown } | undefined)
+        ?.agentPreset
       return typeof preset === 'string' ? preset : undefined
     }
   }
@@ -63,7 +70,9 @@ export function sessionAgentPresetOf(session: SpecSessionFace | undefined): stri
  * === 'subagent'；缺席/异常形状 = false（主会话）。协作两段（collab/sections.ts）与本段
  * 空串裁剪共用本单点。
  */
-export function isSubagentAssembly(context: SpecAssembleContext | undefined): boolean {
+export function isSubagentAssembly(
+  context: SpecAssembleContext | undefined,
+): boolean {
   return context?.agent?.session?.header?.origin === 'subagent'
 }
 
@@ -84,7 +93,10 @@ export function specPipelineSectionText(
   context: SpecAssembleContext | undefined,
   vars: SpecPipelineSectionVars,
 ): string {
-  if (vars.presetBinding !== undefined && sessionAgentPresetOf(context?.agent?.session) !== vars.presetBinding) {
+  if (
+    vars.presetBinding !== undefined &&
+    sessionAgentPresetOf(context?.agent?.session) !== vars.presetBinding
+  ) {
     return ''
   }
   if (isSubagentAssembly(context)) return ''
@@ -108,46 +120,89 @@ export async function resolveSpecsDirOf(
     return undefined
   }
   if (cwd === undefined) return fail('会话无工作区（session.header.cwd 缺席）')
-  const resolution = seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')
+  const resolution = seamFaceOf(
+    ctx,
+    'forge.projectResolution',
+    'resolveProject',
+  )
   if (resolution === undefined) return fail('forge.projectResolution 缝缺席')
   try {
-    const resolved = await (resolution.resolveProject as (cwd: string) => Promise<{ projectId?: unknown; isGit?: unknown } | null>)(cwd)
+    const resolved = await (
+      resolution.resolveProject as (
+        cwd: string,
+      ) => Promise<{ projectId?: unknown; isGit?: unknown } | null>
+    )(cwd)
     // 归属解析（git 主树/worktree 归拢主项目）；非 git 工作区恒 null——退 forge.projects
     // 清单按工作区路径直配（forge_dirs 工具路由「db 行路径直配」腿同口径）
-    const byGit = typeof resolved?.projectId === 'string' && resolved.isGit === true
-    const listed = byGit ? undefined : seamFaceOf(ctx, 'forge.projects', 'listProjects')
+    const byGit =
+      typeof resolved?.projectId === 'string' && resolved.isGit === true
+    const listed = byGit
+      ? undefined
+      : seamFaceOf(ctx, 'forge.projects', 'listProjects')
     const rows =
       listed === undefined
         ? []
-        : await (listed.listProjects as unknown as () => Promise<readonly { id?: unknown; wsPath?: unknown }[]>).call(listed)
-    const direct = rows.find((row) => typeof row.wsPath === 'string' && normalizeFsPath(row.wsPath) === normalizeFsPath(cwd))
-    const projectId = byGit ? (resolved.projectId as string) : typeof direct?.id === 'string' ? direct.id : undefined
+        : await (
+            listed.listProjects as unknown as () => Promise<
+              readonly { id?: unknown; wsPath?: unknown }[]
+            >
+          ).call(listed)
+    const direct = rows.find(
+      (row) =>
+        typeof row.wsPath === 'string' &&
+        normalizeFsPath(row.wsPath) === normalizeFsPath(cwd),
+    )
+    const projectId = byGit
+      ? (resolved.projectId as string)
+      : typeof direct?.id === 'string'
+        ? direct.id
+        : undefined
     if (projectId === undefined) return fail(`工作区未归属项目（cwd=${cwd}）`)
     const dirFacts = seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')
     if (dirFacts === undefined) {
       return fail('forge.dirFacts 缝缺席')
     }
-    const anchors = await (dirFacts.listAnchors as (projectId: string) => Promise<readonly { dirKey: string; dir: string }[]>)(
-      projectId,
-    )
-    const probesDir = anchors.find((anchor) => anchor.dirKey === 'project.probes_dir')?.dir
-    if (typeof probesDir !== 'string' || probesDir === '') throw new Error('目录键 project.probes_dir 缺席')
+    const anchors = await (
+      dirFacts.listAnchors as (
+        projectId: string,
+      ) => Promise<readonly { dirKey: string; dir: string }[]>
+    )(projectId)
+    const probesDir = anchors.find(
+      (anchor) => anchor.dirKey === 'project.probes_dir',
+    )?.dir
+    if (typeof probesDir !== 'string' || probesDir === '')
+      throw new Error('目录键 project.probes_dir 缺席')
     // 工作区分区键均为 {workspaceRoot}/.forge/<段>（project-entries 构造）——工作区根 =
     // probes 目录上两级；spec.dir 经本插件登记条目解析（与 forge_resolve_path 同一 resolve）。
     const workspaceRoot = dirname(dirname(probesDir))
-    return dirname(SPEC_DIR_ENTRIES['spec.dir'].resolve({ workspaceRoot }, { slug: '{slug}' }))
+    return dirname(
+      SPEC_DIR_ENTRIES['spec.dir'].resolve(
+        { workspaceRoot },
+        { slug: '{slug}' },
+      ),
+    )
   } catch (cause) {
     return fail(cause instanceof Error ? cause.message : String(cause))
   }
 }
 
 /** 缝惰性工厂结构读取（reflect.get 缝键 → 工厂调用 → 方法在场校验；缺席/劣形/抛 = undefined） */
-function seamFaceOf(ctx: unknown, seamKey: string, method: string): Record<string, unknown> | undefined {
+function seamFaceOf(
+  ctx: unknown,
+  seamKey: string,
+  method: string,
+): Record<string, unknown> | undefined {
   try {
-    const factory = (ctx as { reflect?: { get?(name: string): unknown } }).reflect?.get?.(seamKey)
+    const factory = (
+      ctx as { reflect?: { get?(name: string): unknown } }
+    ).reflect?.get?.(seamKey)
     if (typeof factory !== 'function') return undefined
     const face = (factory as () => unknown)()
-    if (face === null || typeof face !== 'object' || typeof (face as Record<string, unknown>)[method] !== 'function') {
+    if (
+      face === null ||
+      typeof face !== 'object' ||
+      typeof (face as Record<string, unknown>)[method] !== 'function'
+    ) {
       return undefined
     }
     return face as Record<string, unknown>
@@ -157,7 +212,9 @@ function seamFaceOf(ctx: unknown, seamKey: string, method: string): Record<strin
 }
 
 /** 会话工作区根（官方 session.header.cwd——与 forge_dirs 工具路由同读取位；缺席 = undefined） */
-export function sessionCwdOf(context: SpecAssembleContext | undefined): string | undefined {
+export function sessionCwdOf(
+  context: SpecAssembleContext | undefined,
+): string | undefined {
   const cwd: unknown = context?.agent?.session?.header?.cwd
   return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
 }

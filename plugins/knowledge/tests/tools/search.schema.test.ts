@@ -3,7 +3,10 @@
 //   ① parameters 过 assertObjectJsonSchema；
 //   ② output.schema 过 assertSupportedJsonSchema（顶层严格 + 嵌套命中行对象开放）。
 import { describe, expect, it } from 'vitest'
-import { assertObjectJsonSchema, assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
+import {
+  assertObjectJsonSchema,
+  assertSupportedJsonSchema,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeService } from '../../host/service/types.js'
 import { createSearchTool } from '../../host/tools/search.js'
 import { createProjectResolver } from '../../host/tools/session.js'

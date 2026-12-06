@@ -21,19 +21,34 @@ import type { ForgeSpecState } from '../../host/collab/projection.js'
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
-  append(_session: object, type: typeof FORGE_SPEC_EVENT_TYPE, data: ForgeSpecState): void {
+  append(
+    _session: object,
+    type: typeof FORGE_SPEC_EVENT_TYPE,
+    data: ForgeSpecState,
+  ): void {
     expect(type).toBe('forge/spec')
     this.appended.push(data)
   }
 }
 
 /** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
-const fakeAgents = (openTurnStartSeq: number | null) => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) })
+const fakeAgents = (openTurnStartSeq: number | null) => ({
+  turnBoundaryOf: () => ({ openTurnStartSeq }),
+})
 
 /** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起。 */
-const assemble = (openTurnStartSeq: number | null): { deps: SpecIntentDeps; sink: FakeSink } => {
+const assemble = (
+  openTurnStartSeq: number | null,
+): { deps: SpecIntentDeps; sink: FakeSink } => {
   const sink = new FakeSink()
-  return { deps: { sink, agentsOf: () => fakeAgents(openTurnStartSeq), pending: new PendingSpecIntents() }, sink }
+  return {
+    deps: {
+      sink,
+      agentsOf: () => fakeAgents(openTurnStartSeq),
+      pending: new PendingSpecIntents(),
+    },
+    sink,
+  }
 }
 
 const enterWithSlug = (slug: string): ForgeSpecState => ({ active: true, slug })
@@ -79,7 +94,10 @@ describe('判据三：pre-step 被接受 → 挂起意图写入为事件', () =>
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     const listener = createSpecPreStepListener(deps)
-    const decision = await listener({ agent: { session }, signal: new AbortController().signal }, async () => ({ kind: 'accept' }))
+    const decision = await listener(
+      { agent: { session }, signal: new AbortController().signal },
+      async () => ({ kind: 'accept' }),
+    )
     expect(decision.kind).toBe('accept')
     expect(sink.appended).toEqual([{ active: true, slug: 'spec-a' }])
     expect(deps.pending.get(session)).toBeUndefined()
@@ -90,7 +108,10 @@ describe('判据三：pre-step 被接受 → 挂起意图写入为事件', () =>
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     const listener = createSpecPreStepListener(deps)
-    await listener({ agent: { session }, signal: new AbortController().signal }, async () => ({ kind: 'reject' }))
+    await listener(
+      { agent: { session }, signal: new AbortController().signal },
+      async () => ({ kind: 'reject' }),
+    )
     expect(sink.appended).toEqual([])
     expect(deps.pending.get(session)).toEqual({ active: true, slug: 'spec-a' })
   })
@@ -102,7 +123,10 @@ describe('判据三：pre-step 被接受 → 挂起意图写入为事件', () =>
     const controller = new AbortController()
     controller.abort()
     const listener = createSpecPreStepListener(deps)
-    await listener({ agent: { session }, signal: controller.signal }, async () => ({ kind: 'accept' }))
+    await listener(
+      { agent: { session }, signal: controller.signal },
+      async () => ({ kind: 'accept' }),
+    )
     expect(sink.appended).toEqual([])
     expect(deps.pending.get(session)).toEqual({ active: true, slug: 'spec-a' })
   })
@@ -110,7 +134,10 @@ describe('判据三：pre-step 被接受 → 挂起意图写入为事件', () =>
   it('无挂起时被接受的 pre-step 为空操作：不写任何事件', async () => {
     const { deps, sink } = assemble(3)
     const listener = createSpecPreStepListener(deps)
-    const decision = await listener({ agent: { session: {} }, signal: new AbortController().signal }, async () => ({ kind: 'accept' }))
+    const decision = await listener(
+      { agent: { session: {} }, signal: new AbortController().signal },
+      async () => ({ kind: 'accept' }),
+    )
     expect(decision.kind).toBe('accept')
     expect(sink.appended).toEqual([])
   })
@@ -143,7 +170,10 @@ describe('flush 落盘前「不重复写」比对（官方 plan 模式 onBoundar
     const { deps, sink } = assemble(3)
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
-    const flushDeps: SpecIntentDeps = { ...deps, loggedOf: () => ({ active: true, slug: 'spec-old' }) }
+    const flushDeps: SpecIntentDeps = {
+      ...deps,
+      loggedOf: () => ({ active: true, slug: 'spec-old' }),
+    }
     flushPendingSpecIntent(flushDeps, session)
     expect(sink.appended).toEqual([{ active: true, slug: 'spec-a' }])
     expect(deps.pending.get(session)).toBeUndefined()
@@ -153,7 +183,12 @@ describe('flush 落盘前「不重复写」比对（官方 plan 模式 onBoundar
     const { deps, sink } = assemble(3)
     const session = {}
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
-    const flushDeps: SpecIntentDeps = { ...deps, loggedOf: () => { throw new Error('projection not ready') } }
+    const flushDeps: SpecIntentDeps = {
+      ...deps,
+      loggedOf: () => {
+        throw new Error('projection not ready')
+      },
+    }
     flushPendingSpecIntent(flushDeps, session)
     expect(sink.appended).toEqual([{ active: true, slug: 'spec-a' }])
     expect(deps.pending.get(session)).toBeUndefined()
@@ -165,9 +200,15 @@ describe('flush 落盘前「不重复写」比对（官方 plan 模式 onBoundar
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     const flushDeps: SpecIntentDeps = {
       ...deps,
-      sink: { append: () => { throw new Error('log write failed') } },
+      sink: {
+        append: () => {
+          throw new Error('log write failed')
+        },
+      },
     }
-    expect(() => flushPendingSpecIntent(flushDeps, session)).toThrow('log write failed')
+    expect(() => flushPendingSpecIntent(flushDeps, session)).toThrow(
+      'log write failed',
+    )
     expect(deps.pending.get(session)).toEqual({ active: true, slug: 'spec-a' })
   })
 })

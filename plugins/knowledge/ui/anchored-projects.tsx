@@ -9,15 +9,24 @@
 // 数据源 useForgeProjects = 本包自持（use-forge-projects.ts——channels face 传输，
 // knowledge 域数据链），行为与迁移前逐字等价。
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { LedgerWorkspacesSnapshot, KitSelectorHook } from '../shared/kit-types.js'
+import type {
+  LedgerWorkspacesSnapshot,
+  KitSelectorHook,
+} from '../shared/kit-types.js'
 import { useForgeProjects, type ProjectsPhase } from './use-forge-projects.js'
 
 /**
  * workspace 归属快照窄判定（纯函数）：dsh 归属快照最小形状（items 数组）——非壳载体/
  * 形状漂移期按 null 降级（不炸壳；SC2：只读快照身份与归属查询，不落地行内容副本）。
  */
-export function isWorkspacesSnapshot(value: unknown): value is LedgerWorkspacesSnapshot {
-  return typeof value === 'object' && value !== null && Array.isArray((value as { items?: unknown }).items)
+export function isWorkspacesSnapshot(
+  value: unknown,
+): value is LedgerWorkspacesSnapshot {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { items?: unknown }).items)
+  )
 }
 
 /**
@@ -45,10 +54,20 @@ export function WorkspacesAnchor({
  */
 export function readMainSessionId(hook: KitSelectorHook): string | null {
   return hook((s) => {
-    const byId = (s as { byId?: Record<string, { id?: string; retainedBy?: { mainView?: number } }> } | undefined)
-      ?.byId
+    const byId = (
+      s as
+        | {
+            byId?: Record<
+              string,
+              { id?: string; retainedBy?: { mainView?: number } }
+            >
+          }
+        | undefined
+    )?.byId
     if (byId === undefined || typeof byId !== 'object') return null
-    const current = Object.values(byId).find((row) => (row?.retainedBy?.mainView ?? 0) > 0)
+    const current = Object.values(byId).find(
+      (row) => (row?.retainedBy?.mainView ?? 0) > 0,
+    )
     return current?.id ?? null
   }) as string | null
 }
@@ -91,13 +110,18 @@ export interface AnchoredProjects {
  * forge:projects/list 相位一体。快照上抛窄化（形状漂移/非壳载体 → null 降级）与刷新锚
  * 口径与正本逐字同型——行为零变化。
  */
-export function useAnchoredProjects(useWorkspaces?: KitSelectorHook): AnchoredProjects {
-  const [workspacesSnap, setWorkspacesSnap] = useState<LedgerWorkspacesSnapshot | null>(null)
+export function useAnchoredProjects(
+  useWorkspaces?: KitSelectorHook,
+): AnchoredProjects {
+  const [workspacesSnap, setWorkspacesSnap] =
+    useState<LedgerWorkspacesSnapshot | null>(null)
   const [projects, retry, silentRefresh] = useForgeProjects(workspacesSnap)
   const handleWorkspacesSnap = useCallback((snap: unknown) => {
     setWorkspacesSnap(isWorkspacesSnapshot(snap) ? snap : null)
   }, [])
   const anchor =
-    useWorkspaces === undefined ? null : <WorkspacesAnchor hook={useWorkspaces} onChange={handleWorkspacesSnap} />
+    useWorkspaces === undefined ? null : (
+      <WorkspacesAnchor hook={useWorkspaces} onChange={handleWorkspacesSnap} />
+    )
   return { projects, workspaces: workspacesSnap, retry, silentRefresh, anchor }
 }

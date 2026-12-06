@@ -25,13 +25,19 @@ function tmpRoot(): string {
   return root
 }
 afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const r of roots.splice(0))
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 /** 旧 core state.db 夹具（v1 三表最小子集：projects + knowledge_entries + knowledge_recall_logs） */
 function buildLegacyDb(
   dir: string,
-  rows: readonly { wsPath: string; knowledgeDir: string; entries: number; recalls: number }[],
+  rows: readonly {
+    wsPath: string
+    knowledgeDir: string
+    entries: number
+    recalls: number
+  }[],
 ): string {
   const file = join(dir, 'state.db')
   const db = new Database(file)
@@ -60,9 +66,17 @@ function buildLegacyDb(
      VALUES (?, ?, ?, 'search', NULL, 1, '2026-01-02T00:00:00Z')`,
   )
   rows.forEach((r, i) => {
-    insProject.run(`pid-${i}`, `ws-${i}`, r.wsPath, join(dir, 'forge'), r.knowledgeDir)
-    for (let k = 0; k < r.entries; k += 1) insEntry.run(`pid-${i}`, `e${k}.md`, `t${k}`, `s${k}`)
-    for (let k = 0; k < r.recalls; k += 1) insRecall.run(`pid-${i}`, `c${i}-${k}`, `sess-${i}-${k}`)
+    insProject.run(
+      `pid-${i}`,
+      `ws-${i}`,
+      r.wsPath,
+      join(dir, 'forge'),
+      r.knowledgeDir,
+    )
+    for (let k = 0; k < r.entries; k += 1)
+      insEntry.run(`pid-${i}`, `e${k}.md`, `t${k}`, `s${k}`)
+    for (let k = 0; k < r.recalls; k += 1)
+      insRecall.run(`pid-${i}`, `c${i}-${k}`, `sess-${i}-${k}`)
   })
   db.close()
   return file
@@ -86,16 +100,23 @@ function seedCorpus(wsDir: string, relPaths: readonly string[]): string {
   return knowledgeDir
 }
 
-function collector(): { emit: (p: DiagEventPayload) => void; events: DiagEventPayload[] } {
+function collector(): {
+  emit: (p: DiagEventPayload) => void
+  events: DiagEventPayload[]
+} {
   const events: DiagEventPayload[] = []
   return { events, emit: (p) => events.push(p) }
 }
 
-function migrateEvents(events: readonly DiagEventPayload[]): DiagEventPayload[] {
+function migrateEvents(
+  events: readonly DiagEventPayload[],
+): DiagEventPayload[] {
   return events.filter((e) => e.event === 'knowledge-migrate')
 }
 
-function rebuildEvents(events: readonly DiagEventPayload[]): DiagEventPayload[] {
+function rebuildEvents(
+  events: readonly DiagEventPayload[],
+): DiagEventPayload[] {
   return events.filter((e) => e.event === 'knowledge-index-rebuild')
 }
 
@@ -105,12 +126,26 @@ describe('CT-seed-migration-1（J1-1：注册行种子迁移全量等价）', ()
     const wsA = join(root, 'ws-a')
     const wsB = join(root, 'ws-b')
     const legacy = buildLegacyDb(root, [
-      { wsPath: wsA, knowledgeDir: join(wsA, '.knowledge'), entries: 41, recalls: 237 }, // dev 形态变体同场（boundary：41 行旧缓存）
-      { wsPath: wsB, knowledgeDir: join(wsB, '.knowledge'), entries: 0, recalls: 0 },
+      {
+        wsPath: wsA,
+        knowledgeDir: join(wsA, '.knowledge'),
+        entries: 41,
+        recalls: 237,
+      }, // dev 形态变体同场（boundary：41 行旧缓存）
+      {
+        wsPath: wsB,
+        knowledgeDir: join(wsB, '.knowledge'),
+        entries: 0,
+        recalls: 0,
+      },
     ])
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const { emit, events } = collector()
-    const storage = startSelfHostedStorage({ dbFile, legacyStateDb: legacy, emit })!
+    const storage = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: legacy,
+      emit,
+    })!
 
     // Output：migrated 终态 + 事件序列完整且次序成立（start 首位 / 里程碑 / cutover 末位）
     expect(storage.migration?.status).toBe('migrated')
@@ -126,11 +161,16 @@ describe('CT-seed-migration-1（J1-1：注册行种子迁移全量等价）', ()
     // State：自持库在 config 注入路径落盘；payload 携带旧库路径摘要（cwd 面）
     expect(seq[0]!.cwd).toBe(legacy)
     // 注册表 wsPath 集合 ≡ 旧库集合（canonical 等价）
-    const rows = storage.registry.list().map((r) => r.wsPath).sort()
+    const rows = storage.registry
+      .list()
+      .map((r) => r.wsPath)
+      .sort()
     expect(rows).toEqual([canonicalWsPath(wsA), canonicalWsPath(wsB)].sort())
     // recall_logs 行数等价；entries 零迁（dev 41 行旧缓存变体也不携带）
     const n = (table: string) =>
-      (storage.db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0)
+      storage.db
+        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)
+        .get()?.n ?? 0
     expect(n('knowledge_recall_logs')).toBe(237)
     expect(n('knowledge_entries')).toBe(0)
     storage.close()
@@ -139,12 +179,23 @@ describe('CT-seed-migration-1（J1-1：注册行种子迁移全量等价）', ()
   it('boundary-重复启动：二次启动零 start 事件、注册表行数不变（幂等去重）', () => {
     const root = tmpRoot()
     const ws = join(root, 'ws')
-    const legacy = buildLegacyDb(root, [{ wsPath: ws, knowledgeDir: join(ws, '.knowledge'), entries: 0, recalls: 3 }])
+    const legacy = buildLegacyDb(root, [
+      {
+        wsPath: ws,
+        knowledgeDir: join(ws, '.knowledge'),
+        entries: 0,
+        recalls: 3,
+      },
+    ])
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const first = startSelfHostedStorage({ dbFile, legacyStateDb: legacy })!
     first.close()
     const { emit, events } = collector()
-    const second = startSelfHostedStorage({ dbFile, legacyStateDb: legacy, emit })!
+    const second = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: legacy,
+      emit,
+    })!
     expect(second.migration?.status).toBe('skipped-done')
     expect(migrateEvents(events)).toEqual([]) // 零事件
     expect(second.registry.list()).toHaveLength(1)
@@ -158,13 +209,22 @@ describe('CT-seed-migration-2（J1-2：旧库缺席 / 零注册行 → 常规路
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const { emit, events } = collector()
     const a = startSelfHostedStorage({ dbFile, emit })!
-    const b = startSelfHostedStorage({ dbFile, legacyStateDb: join(root, 'nope.db'), emit })!
+    const b = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: join(root, 'nope.db'),
+      emit,
+    })!
     expect(a.migration?.status).toBe('skipped-absent')
     expect(b.migration?.status).toBe('skipped-absent')
     expect(migrateEvents(events)).toEqual([]) // 无迁移事件（常规路径非静默失败——判定条件不满足）
     // 五通道可用（空语义）：服务面在场，无注册行项目 → 可判定缺席（fail-loud 错误语义）
-    const service = createKnowledgeService({ db: a.db, resolveWsPath: () => undefined })
-    await expect(service.listEntries({ projectId: 'p-x' })).rejects.toThrow(/项目不存在/)
+    const service = createKnowledgeService({
+      db: a.db,
+      resolveWsPath: () => undefined,
+    })
+    await expect(service.listEntries({ projectId: 'p-x' })).rejects.toThrow(
+      /项目不存在/,
+    )
     a.close()
     b.close()
   })
@@ -174,7 +234,11 @@ describe('CT-seed-migration-2（J1-2：旧库缺席 / 零注册行 → 常规路
     const empty = buildLegacyDb(root, [])
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const { emit, events } = collector()
-    const storage = startSelfHostedStorage({ dbFile, legacyStateDb: empty, emit })!
+    const storage = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: empty,
+      emit,
+    })!
     expect(storage.migration?.status).toBe('skipped-empty')
     expect(migrateEvents(events)).toEqual([])
     expect(storage.registry.list()).toHaveLength(0)
@@ -186,23 +250,38 @@ describe('CT-seed-migration-3（J1-3：recall_logs 拷贝失败 best-effort + di
   it('success（best-effort 语义）：注册行完整 + warn 指认 recall 段 + cutover 仍产生', () => {
     const root = tmpRoot()
     const ws = join(root, 'ws')
-    const legacy = buildLegacyDb(root, [{ wsPath: ws, knowledgeDir: join(ws, '.knowledge'), entries: 0, recalls: 5 }])
+    const legacy = buildLegacyDb(root, [
+      {
+        wsPath: ws,
+        knowledgeDir: join(ws, '.knowledge'),
+        entries: 0,
+        recalls: 5,
+      },
+    ])
     // 故障注入：源表读取通道损坏（视图遮蔽——prepared 读即抛）
     const src = new Database(legacy)
     src.exec(`DROP TABLE knowledge_recall_logs`)
     src.exec(`CREATE TABLE knowledge_recall_logs_broken AS SELECT 1 AS nope`)
-    src.exec(`CREATE VIEW knowledge_recall_logs AS SELECT * FROM knowledge_recall_logs_broken`)
+    src.exec(
+      `CREATE VIEW knowledge_recall_logs AS SELECT * FROM knowledge_recall_logs_broken`,
+    )
     src.close()
 
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const { emit, events } = collector()
-    const storage = startSelfHostedStorage({ dbFile, legacyStateDb: legacy, emit })!
+    const storage = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: legacy,
+      emit,
+    })!
     expect(storage.migration?.status).toBe('recall-degraded')
     expect(storage.migration?.registryRows).toBe(1) // 注册行完整性优先
     expect(storage.registry.list()).toHaveLength(1)
     const warn = migrateEvents(events).find((e) => e.level === 'warn')
     expect(warn?.message).toContain('recall_logs') // diag 记账指认 recall 拷贝段（无静默失败）
-    expect(migrateEvents(events).some((e) => e.message.includes('cutover'))).toBe(true) // 迁移收口不中断
+    expect(
+      migrateEvents(events).some((e) => e.message.includes('cutover')),
+    ).toBe(true) // 迁移收口不中断
     storage.close()
   })
 })
@@ -211,15 +290,31 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
   it('success：首用消费触发静默 rebuild 再生全集 + rebuild 成功事件 + 二次消费零重复 rebuild', async () => {
     const root = tmpRoot()
     const ws = join(root, 'ws')
-    const knowledgeDir = seedCorpus(ws, ['前端/框架选型.md', '前端/样式令牌.md', '后端/API规范.md', '指南.md'])
-    const legacy = buildLegacyDb(root, [{ wsPath: ws, knowledgeDir, entries: 41, recalls: 0 }]) // dev 41 行旧缓存变体
+    const knowledgeDir = seedCorpus(ws, [
+      '前端/框架选型.md',
+      '前端/样式令牌.md',
+      '后端/API规范.md',
+      '指南.md',
+    ])
+    const legacy = buildLegacyDb(root, [
+      { wsPath: ws, knowledgeDir, entries: 41, recalls: 0 },
+    ]) // dev 41 行旧缓存变体
     const dbFile = join(root, 'knowledge', 'knowledge.db')
     const { emit, events } = collector()
-    const storage = startSelfHostedStorage({ dbFile, legacyStateDb: legacy, emit })!
+    const storage = startSelfHostedStorage({
+      dbFile,
+      legacyStateDb: legacy,
+      emit,
+    })!
     expect(storage.migration?.status).toBe('migrated')
     // 迁移后 entries 初建为空（不携带旧缓存行）
     expect(
-      storage.db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM knowledge_entries`).get()?.n,
+      storage.db
+        .prepare<
+          unknown[],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM knowledge_entries`)
+        .get()?.n,
     ).toBe(0)
 
     // 首用知识消费（五通道之一）：首用 rebuild 自动再生索引全集
@@ -258,7 +353,9 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
       emit,
     })
     await expect(service.listEntries({ projectId })).resolves.toEqual([]) // 空转成功不报错
-    expect(rebuildEvents(events).some((e) => e.message.includes('indexed=0'))).toBe(true) // 事件仍产生（零静默）
+    expect(
+      rebuildEvents(events).some((e) => e.message.includes('indexed=0')),
+    ).toBe(true) // 事件仍产生（零静默）
     storage.close()
   })
 })

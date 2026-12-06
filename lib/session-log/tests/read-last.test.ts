@@ -11,8 +11,14 @@ function frame(lines: readonly string[]): Buffer {
   return zstdCompressSync(lines.join('\n') + '\n')
 }
 
-const FRAME_1 = [event('message', 1), event('tool', 2)].map((e) => JSON.stringify(e))
-const FRAME_2 = [event('message', 3), event('message', 4), event('tool', 5)].map((e) => JSON.stringify(e))
+const FRAME_1 = [event('message', 1), event('tool', 2)].map((e) =>
+  JSON.stringify(e),
+)
+const FRAME_2 = [
+  event('message', 3),
+  event('message', 4),
+  event('tool', 5),
+].map((e) => JSON.stringify(e))
 
 describe('readLastSessionEvent（从尾读）', () => {
   it('返回指定类型的最后一条事件（最后一帧内的最后一条命中）', () => {
@@ -21,7 +27,10 @@ describe('readLastSessionEvent（从尾读）', () => {
   })
 
   it('最后一帧无命中时向前帧回溯，取更早帧的最后一条', () => {
-    const raw = Buffer.concat([frame(FRAME_1), frame([JSON.stringify(event('system', 9))])])
+    const raw = Buffer.concat([
+      frame(FRAME_1),
+      frame([JSON.stringify(event('system', 9))]),
+    ])
     expect(readLastSessionEvent(raw, 'tool')).toEqual(event('tool', 2))
   })
 
@@ -39,7 +48,10 @@ describe('readLastSessionEvent（从尾读）', () => {
   })
 
   it('坏帧哨兵：更早的帧在魔数后放损坏字节，实现正确时碰不到、结果不受影响', () => {
-    const corruptEarlier = Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), Buffer.from('corrupt-payload')])
+    const corruptEarlier = Buffer.concat([
+      Buffer.from([0x28, 0xb5, 0x2f, 0xfd]),
+      Buffer.from('corrupt-payload'),
+    ])
     const raw = Buffer.concat([corruptEarlier, frame(FRAME_2)])
     expect(readLastSessionEvent(raw, 'tool')).toEqual(event('tool', 5))
   })
@@ -50,7 +62,12 @@ describe('readLastSessionEvent（从尾读）', () => {
   })
 
   it('未压缩 .jsonl 也从尾读', () => {
-    const raw = Buffer.from([JSON.stringify(event('message', 1)), JSON.stringify(event('message', 2))].join('\n') + '\n')
+    const raw = Buffer.from(
+      [
+        JSON.stringify(event('message', 1)),
+        JSON.stringify(event('message', 2)),
+      ].join('\n') + '\n',
+    )
     expect(readLastSessionEvent(raw, 'message')).toEqual(event('message', 2))
   })
 

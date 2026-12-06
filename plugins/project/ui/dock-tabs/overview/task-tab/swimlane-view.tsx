@@ -32,7 +32,10 @@ function SwimCard({
   readonly active: boolean
   readonly onOpenTask: ((taskId: string) => void) | undefined
 }): ReactNode {
-  const duration = card.taskStatus === 'completed' ? formatActualDuration(card.actualDurationMs) : undefined
+  const duration =
+    card.taskStatus === 'completed'
+      ? formatActualDuration(card.actualDurationMs)
+      : undefined
   const handleKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -43,23 +46,40 @@ function SwimCard({
     // D30：原生 title 退役——官方 Tooltip（portal 逃逸泳道横向滚动裁剪容器）；
     // D36 ⑥：label = 键·标题全名兜底 + 非可见位增量注（零可见字面复读——DAG 同形位
     // 保留原样 = 超长全名兜底记账豁免，不随本位联动）
-    <Tooltip label={taskHoverLabel(card, `${taskKeyLabel(card.slug, card.localId)} · ${card.title}`)} portal>
+    <Tooltip
+      label={taskHoverLabel(
+        card,
+        `${taskKeyLabel(card.slug, card.localId)} · ${card.title}`,
+      )}
+      portal
+    >
       <div
         className={active ? 'dswf-tt-card is-open' : 'dswf-tt-card'}
         data-dswf-tt-card={card.taskId}
         {...(onOpenTask !== undefined
-          ? { role: 'button', tabIndex: 0, onClick: () => onOpenTask(card.taskId), onKeyDown: handleKey }
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              onClick: () => onOpenTask(card.taskId),
+              onKeyDown: handleKey,
+            }
           : {})}
       >
         <div className="dswf-tt-card-key">
           {card.localId}
-          {card.sourceTask !== undefined ? <span className="dswf-tt-fixchip">fix</span> : null}
+          {card.sourceTask !== undefined ? (
+            <span className="dswf-tt-fixchip">fix</span>
+          ) : null}
         </div>
         <div className="dswf-tt-card-title">{card.title}</div>
         <div className="dswf-tt-card-foot">
           <span className="dswf-tt-card-type">{card.taskType}</span>
-          {duration !== undefined ? <span className="dswf-tt-card-time">⏱ {duration}</span> : null}
-          {card.sessionCount > 0 ? <span className="dswf-tt-card-links">{`⟞${card.sessionCount}`}</span> : null}
+          {duration !== undefined ? (
+            <span className="dswf-tt-card-time">⏱ {duration}</span>
+          ) : null}
+          {card.sessionCount > 0 ? (
+            <span className="dswf-tt-card-links">{`⟞${card.sessionCount}`}</span>
+          ) : null}
         </div>
       </div>
     </Tooltip>
@@ -67,7 +87,11 @@ function SwimCard({
 }
 
 /** 泳道视图（纯渲染体——静态全相位可测） */
-export function SwimlaneView({ cards, onOpenTask, activeTaskId }: SwimlaneViewProps): ReactNode {
+export function SwimlaneView({
+  cards,
+  onOpenTask,
+  activeTaskId,
+}: SwimlaneViewProps): ReactNode {
   const columns = swimColumnsOf(cards)
   return (
     <div className="dswf-tt-swim" data-dswf-tt-swim="">
@@ -80,11 +104,18 @@ export function SwimlaneView({ cards, onOpenTask, activeTaskId }: SwimlaneViewPr
             key={column.status}
           >
             <Tooltip
-              label={empty ? '无此状态任务' : `${TASK_STATUS_LABELS[column.status].zh}（${TASK_STATUS_LABELS[column.status].en}）`}
+              label={
+                empty
+                  ? '无此状态任务'
+                  : `${TASK_STATUS_LABELS[column.status].zh}（${TASK_STATUS_LABELS[column.status].en}）`
+              }
               portal
             >
               <div className="dswf-tt-col-head">
-                <StateDot state={STATUS_DOT_STATE[column.status as TaskStatus]} size={8} />
+                <StateDot
+                  state={STATUS_DOT_STATE[column.status as TaskStatus]}
+                  size={8}
+                />
                 <span>{TASK_STATUS_LABELS[column.status].zh}</span>
                 <span className="dswf-tt-col-count">{column.cards.length}</span>
               </div>

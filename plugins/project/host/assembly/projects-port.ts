@@ -2,33 +2,57 @@
 // 定位：装配缝——把 1.10 四件（register / queries / reconcile / registry-adapter）与
 // repositories 组装成 ProjectsServicePort（dto ProjectService 六动词单源形状），零域逻辑
 // （五步补偿链/对账矩阵/查询口径全部归属 host/projects 域本体，此处只做委托组装）。
-import type { Project, ProjectPatch, ProjectService, ProjectSummary, RegisterProjectInput, RegisterResult, ReconcileReport } from '@dsh-forge/lib-api/dto/project'
+import type {
+  Project,
+  ProjectPatch,
+  ProjectService,
+  ProjectSummary,
+  RegisterProjectInput,
+  RegisterResult,
+  ReconcileReport,
+} from '@dsh-forge/lib-api/dto/project'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
-import { archiveLegacyWindowDb, isLegacyWindowDb, openDomainDb, domainDbFileName, type DomainDb } from '../db/connection.js'
+import {
+  archiveLegacyWindowDb,
+  isLegacyWindowDb,
+  openDomainDb,
+  domainDbFileName,
+  type DomainDb,
+} from '../db/connection.js'
 import type { ProjectRow } from '../db/row-types.js'
 import { ProjectsRegisterService } from '../projects/register.js'
 import { ProjectsQueryService } from '../projects/queries.js'
 import { reconcileAtStartup } from '../projects/reconcile.js'
-import { createRegistryAdapter, type OfficialRegistryFace, type ProjectRegistryPort } from '../projects/registry-adapter.js'
+import {
+  createRegistryAdapter,
+  type OfficialRegistryFace,
+  type ProjectRegistryPort,
+} from '../projects/registry-adapter.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
 export interface ProjectsPortDeps {
   readonly domainDb: DomainDb
-/**
- * 官方 workspaceRegistry face（registry-adapter 适配缝）——值或惰性取法。
- * bug e6351546：官方 web 宿主 face provide 晚于插件装配——装配期快照取法恒缺，
- * absentRegistry typed 拒绝「registry face 缺席」。修口 = 调用期现查（惰性取法注入，
- * 检测永不缓存——AGENTS 1.6；knowledge 同宿主消费点现查口径对齐）。
- */
-readonly registry?: OfficialRegistryFace | (() => OfficialRegistryFace | undefined) | undefined
+  /**
+   * 官方 workspaceRegistry face（registry-adapter 适配缝）——值或惰性取法。
+   * bug e6351546：官方 web 宿主 face provide 晚于插件装配——装配期快照取法恒缺，
+   * absentRegistry typed 拒绝「registry face 缺席」。修口 = 调用期现查（惰性取法注入，
+   * 检测永不缓存——AGENTS 1.6；knowledge 同宿主消费点现查口径对齐）。
+   */
+  readonly registry?:
+    | OfficialRegistryFace
+    | (() => OfficialRegistryFace | undefined)
+    | undefined
   /** tasksHome（三态分类器消费目录；缺席 = 跳过碰撞复检——降级面） */
   readonly tasksHome?: string | undefined
   readonly onDiag?: ((payload: DiagPayload) => void) | undefined
 }
 
 /** 行 + main 关系行 → dto Project 投影（组装面唯一映射位——零派生逻辑） */
-function toProject(row: ProjectRow, main: { workspaceId: string; wsPath: string } | undefined): Project {
+function toProject(
+  row: ProjectRow,
+  main: { workspaceId: string; wsPath: string } | undefined,
+): Project {
   return {
     id: row.id,
     workspaceId: main?.workspaceId ?? '',
@@ -44,7 +68,9 @@ function toProject(row: ProjectRow, main: { workspaceId: string; wsPath: string 
 }
 
 /** ProjectsServicePort 常驻 provider（六动词逐项委托域本体）。 */
-export function createProjectsServicePort(deps: ProjectsPortDeps): ProjectService {
+export function createProjectsServicePort(
+  deps: ProjectsPortDeps,
+): ProjectService {
   const { repos, tables } = deps.domainDb
   const projects = repos.projects
   const workspaces = repos.workspaces
@@ -86,19 +112,37 @@ export function createProjectsServicePort(deps: ProjectsPortDeps): ProjectServic
     workspacesTable: tables.workspaces,
     onDiag: deps.onDiag,
   })
-  const queryService = new ProjectsQueryService({ projects, workspaces, registry, onDiag: deps.onDiag })
+  const queryService = new ProjectsQueryService({
+    projects,
+    workspaces,
+    registry,
+    onDiag: deps.onDiag,
+  })
   return {
-    registerProject: (input: RegisterProjectInput): Promise<RegisterResult> => registerService.register(input),
-    listProjects: (): Promise<ProjectSummary[]> => Promise.resolve(queryService.listProjects()),
+    registerProject: (input: RegisterProjectInput): Promise<RegisterResult> =>
+      registerService.register(input),
+    listProjects: (): Promise<ProjectSummary[]> =>
+      Promise.resolve(queryService.listProjects()),
     // getProject 委托域本体（bug a99a7293：workspaceId 别名锚单源在 queries——行 id 与
     // 官方语境 projectId 双形态同源解析，端口面零平行实现）
-    getProject: (id: string): Promise<Project | null> => queryService.getProject(id),
-    updateProject: async (id: string, patch: ProjectPatch): Promise<Project> => {
+    getProject: (id: string): Promise<Project | null> =>
+      queryService.getProject(id),
+    updateProject: async (
+      id: string,
+      patch: ProjectPatch,
+    ): Promise<Project> => {
       const row = projects.get(id)
       if (row === undefined) throw new Error(`project 不在册：${id}`)
-      if (patch.name !== undefined) projects.updateTitle(id, patch.name, new Date().toISOString())
-      if (patch.archived !== undefined) projects.setArchived(id, patch.archived, new Date().toISOString())
-      if (patch.worktreeDir !== undefined) projects.updateWorktreeDir(id, patch.worktreeDir, new Date().toISOString())
+      if (patch.name !== undefined)
+        projects.updateTitle(id, patch.name, new Date().toISOString())
+      if (patch.archived !== undefined)
+        projects.setArchived(id, patch.archived, new Date().toISOString())
+      if (patch.worktreeDir !== undefined)
+        projects.updateWorktreeDir(
+          id,
+          patch.worktreeDir,
+          new Date().toISOString(),
+        )
       const updated = projects.get(id) ?? row
       return toProject(updated, workspaces.getMain(id))
     },
@@ -109,11 +153,17 @@ export function createProjectsServicePort(deps: ProjectsPortDeps): ProjectServic
         deps.onDiag?.({
           level: 'warn',
           event: 'project-reconcile-degraded',
-          message: '启动对账跳过：workspaceRegistry face 未就绪——对账不执行、零删行（缺席会话交下一次启动对账收敛）',
+          message:
+            '启动对账跳过：workspaceRegistry face 未就绪——对账不执行、零删行（缺席会话交下一次启动对账收敛）',
         })
         return Promise.resolve({ repaired: [], orphans: [] })
       }
-      return reconcileAtStartup({ projects, workspaces, registry: registryPort(), onDiag: deps.onDiag })
+      return reconcileAtStartup({
+        projects,
+        workspaces,
+        registry: registryPort(),
+        onDiag: deps.onDiag,
+      })
     },
     // 善后链委托解析缝（sidebar-official fix-2）：main 关系行 workspaceId 锚单源解析
     // （与 getProject 别名锚同源——queries 域口径），未注册 → null（幂等收敛语义）

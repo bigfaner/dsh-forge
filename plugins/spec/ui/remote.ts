@@ -7,12 +7,15 @@
 // 本包 ui 半为零 @typert surface 的纯消费半 → generator 不产 typert.client.* 工件，
 // 照官方先例不挂悬空导出——client 消费件 = ./remote 投影（project/task-loop 正典
 // 配方承袭，勿自造）。
-export { TYPERT_REMOTE as FORGE_SPECS_REMOTE_CONTRIBUTION } from "../dist/typert.remote-client.js";
+export { TYPERT_REMOTE as FORGE_SPECS_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
 
 // mount settled 页内终态锚（project/task-loop ui/rpc.ts 同型——apply 的 $mount 三分支
 // [成功/失败/缺席] 各发布一次；竞速分类钉，消费点据此判定 mount 终态）。
-export const FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY = "__dshForgeSpecRemoteMountSettled";
+export const FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY =
+  '__dshForgeSpecRemoteMountSettled'
 
 export function markForgeSpecRemoteMountSettled(): void {
-  (globalThis as Record<string, unknown>)[FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY] = true;
+  ;(globalThis as Record<string, unknown>)[
+    FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY
+  ] = true
 }

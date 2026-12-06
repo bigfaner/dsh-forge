@@ -6,7 +6,11 @@ import { varsList, varsText } from '../detail-model.js'
 import { CodeSpan, KvRow, StepsList, SubTitle } from './parts.js'
 
 /** fix 族模板（vars: symptom / steps / verify） */
-export function FixTemplate({ vars }: { readonly vars: Readonly<Record<string, string>> }): ReactNode {
+export function FixTemplate({
+  vars,
+}: {
+  readonly vars: Readonly<Record<string, string>>
+}): ReactNode {
   const symptom = varsText(vars, 'symptom')
   const steps = varsList(vars, 'steps')
   const verify = varsText(vars, 'verify')

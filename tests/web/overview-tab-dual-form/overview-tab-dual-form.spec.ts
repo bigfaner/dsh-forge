@@ -66,7 +66,10 @@ import { fileURLToPath } from 'node:url'
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
 
 const stage: OfficialHostStage | null = officialHostStage()
-test.skip(stage === null, '官方宿主舞台缺席（E2E_OFFICIAL_WEB_URL 未注入）——统一口径 setup 不可伪造，留痕 skip（e2e/SMOKE-LEDGER.md §9）')
+test.skip(
+  stage === null,
+  '官方宿主舞台缺席（E2E_OFFICIAL_WEB_URL 未注入）——统一口径 setup 不可伪造，留痕 skip（e2e/SMOKE-LEDGER.md §9）',
+)
 
 test.describe.configure({ mode: 'serial' })
 
@@ -74,7 +77,15 @@ test.describe.configure({ mode: 'serial' })
 // 60s——desktop-journeys project 预算 300s 见 e2e/playwright.config.ts，去 CLI --timeout 依赖）
 
 const HERE = fileURLToPath(import.meta.url)
-const TASK_LOOP_PKG_DIR = join(HERE, '..', '..', '..', '..', 'plugins', 'task-loop')
+const TASK_LOOP_PKG_DIR = join(
+  HERE,
+  '..',
+  '..',
+  '..',
+  '..',
+  'plugins',
+  'task-loop',
+)
 const PROJECT_PKG_DIR = join(HERE, '..', '..', '..', '..', 'plugins', 'project')
 /** 主体锚数据面注册目录（git 仓库——注册通道校验面；web 内嵌浏览器根 = C:\，
  *  Z: 盘不可达——锚目录落 C:\Users\panda 浅层，与被测插件域无耦合） */
@@ -96,21 +107,38 @@ test.beforeAll(async () => {
  *  serial 模式下首测失败即全组不出——装配失败态如实上抛。 */
 let stageReady = false
 /** 步骤计时包装（装配序列耗时取证——setup-log.txt 逐秒可考） */
-async function timedStep(name: string, fn: () => Promise<unknown>): Promise<void> {
+async function timedStep(
+  name: string,
+  fn: () => Promise<unknown>,
+): Promise<void> {
   const started = Date.now()
   try {
     await fn()
   } finally {
-    setupLog.push(`[step] ${name} ${((Date.now() - started) / 1000).toFixed(1)}s`)
+    setupLog.push(
+      `[step] ${name} ${((Date.now() - started) / 1000).toFixed(1)}s`,
+    )
   }
 }
 async function ensureStageReady(page: Page): Promise<void> {
   if (stageReady) return
   // 集成形态 precondition（CT-OVERVIEW-1）：project + task-loop 双插件正式安装
   // （project 行卡安装复用 project support 单源——同为 harness 域安装词汇）。
-  const { installViaPluginManager } = await import('../../project/support/official-host.js')
-  await timedStep('install-project', () => installViaPluginManager(page, stage as OfficialHostStage, setupLog))
-  await timedStep('install-task-loop', () => installPkgViaPluginManager(page, stage as OfficialHostStage, TASK_LOOP_PKG_DIR, TASK_LOOP_BARE, setupLog))
+  const { installViaPluginManager } = await import(
+    '../../project/support/official-host.js'
+  )
+  await timedStep('install-project', () =>
+    installViaPluginManager(page, stage as OfficialHostStage, setupLog),
+  )
+  await timedStep('install-task-loop', () =>
+    installPkgViaPluginManager(
+      page,
+      stage as OfficialHostStage,
+      TASK_LOOP_PKG_DIR,
+      TASK_LOOP_BARE,
+      setupLog,
+    ),
+  )
   // 装载世代轮换（AGENTS 1.8 装载纪律）：安装期 page 仍持开装前 bundle 世代——重载后
   // 运行面 = 正式安装的最新世代（manifest 双校已随安装流程断言），不重载 = 断言跑旧代
   // 服务面（判例：真机三轮取证误测陈旧世代）。
@@ -126,10 +154,17 @@ async function ensureStageReady(page: Page): Promise<void> {
   await timedStep('register-project', async () => {
     if ((await page.locator('[data-dswf-project]').count()) === 0) {
       try {
-        await registerProjectViaAddProjectFlow(page, REGISTER_PROJECT_DIR, 'deepseek-harness', setupLog)
+        await registerProjectViaAddProjectFlow(
+          page,
+          REGISTER_PROJECT_DIR,
+          'deepseek-harness',
+          setupLog,
+        )
         projectRegistered = true
       } catch (cause) {
-        setupLog.push(`add-project 注册通道未收敛（留痕降级）：${String(cause).slice(0, 220)}`)
+        setupLog.push(
+          `add-project 注册通道未收敛（留痕降级）：${String(cause).slice(0, 220)}`,
+        )
         await page.keyboard.press('Escape').catch(() => {})
         await page.waitForTimeout(2_000)
       }
@@ -147,7 +182,9 @@ test.afterAll(async () => {
     try {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'setup-log.txt'), setupLog.join('\n'), 'utf8')
-    } catch { /* 证据落盘失败不掩盖测试结果 */ }
+    } catch {
+      /* 证据落盘失败不掩盖测试结果 */
+    }
   }
   if (harness !== undefined) await harness.close()
 })
@@ -182,13 +219,22 @@ async function openOverviewViaGuide(page: Page): Promise<void> {
   }
   // 可见入口 DOM click 直发（多 pane 时隐藏 pane 的同名入口可能排 first——命中测试取
   // 可见者；force 坐标点击可被层叠面吞事件——fix-8 同族判例）
-  const picked = await page.locator('[data-sidebar-right-guide-entry="dswf-overview"]').evaluateAll((els) => {
-    const visible = els.filter((e) => e.getClientRects().length > 0 && (e as HTMLElement).offsetParent !== null)
-    if (visible.length === 0) return 0
-    ;(visible[0] as HTMLElement).click()
-    return visible.length
-  })
-  await expect(picked, 'CT-OVERVIEW-1 前置：可见引导页概览入口卡在座并已拾取').toBeGreaterThan(0)
+  const picked = await page
+    .locator('[data-sidebar-right-guide-entry="dswf-overview"]')
+    .evaluateAll((els) => {
+      const visible = els.filter(
+        (e) =>
+          e.getClientRects().length > 0 &&
+          (e as HTMLElement).offsetParent !== null,
+      )
+      if (visible.length === 0) return 0
+      ;(visible[0] as HTMLElement).click()
+      return visible.length
+    })
+  await expect(
+    picked,
+    'CT-OVERVIEW-1 前置：可见引导页概览入口卡在座并已拾取',
+  ).toBeGreaterThan(0)
   await page.waitForTimeout(3_000)
 }
 
@@ -217,29 +263,50 @@ async function openAndAnchorOverview(page: Page): Promise<void> {
   } else {
     // 无会话行 = 项目行展开（注册后零会话态）→ 项目行「新会话」官方动作面开户
     const projectRow = page.locator('[data-dswf-project]').first()
-    if ((await projectRow.count()) > 0 && (await page.locator('[data-dswf-project-action="new-session"]').count()) === 0) {
+    if (
+      (await projectRow.count()) > 0 &&
+      (await page
+        .locator('[data-dswf-project-action="new-session"]')
+        .count()) === 0
+    ) {
       await projectRow.evaluate((el) => (el as HTMLElement).click())
       await page.waitForTimeout(3_000)
     }
-    const newSession = page.locator('[data-dswf-project-action="new-session"]').first()
+    const newSession = page
+      .locator('[data-dswf-project-action="new-session"]')
+      .first()
     if ((await newSession.count()) > 0) {
       await newSession.evaluate((el) => (el as HTMLElement).click())
       await page.waitForTimeout(3_000)
     }
   }
-  const projectListHealthy = (await page.getByText('项目列表加载失败').count()) === 0
-  test.skip(!projectListHealthy, '主体锚前置：主 home 存量 legacy project.db 开库退兜底（forgeProjects 降级）——环境级阻塞记账留痕，修口面（tab/AC/唯一性）照常验证')
+  const projectListHealthy =
+    (await page.getByText('项目列表加载失败').count()) === 0
+  test.skip(
+    !projectListHealthy,
+    '主体锚前置：主 home 存量 legacy project.db 开库退兜底（forgeProjects 降级）——环境级阻塞记账留痕，修口面（tab/AC/唯一性）照常验证',
+  )
 }
 
 /** 运行期卸载 + 世代轮换（装卸轮共用——卸载后 reload 使断言跑卸载后运行面）。
  *  实体包移除收敛（fix-8 r25 判例：行卡离场 ≠ 实体包已删——removeBundle 异步删目录，
  *  未收敛即重装 = 「这个包已经安装」拒绝）：有界轮询实体包目录消失，未消失则二次卸载
  *  一轮再等；仍不消失 = 宿主移除通道未收敛，如实上抛（不伪造重装前置）。 */
-async function uninstallAndRotate(page: Page, pkgBareName: string): Promise<void> {
+async function uninstallAndRotate(
+  page: Page,
+  pkgBareName: string,
+): Promise<void> {
   const entityDirOf = (): string | null => {
     const home = process.env.E2E_OFFICIAL_DSH_HOME
     if (home === undefined || home === '') return null
-    const candidate = join(home, 'profiles', 'web', 'node_modules', '@dsh-forge', pkgBareName.replace('@dsh-forge/', ''))
+    const candidate = join(
+      home,
+      'profiles',
+      'web',
+      'node_modules',
+      '@dsh-forge',
+      pkgBareName.replace('@dsh-forge/', ''),
+    )
     return existsSync(candidate) ? candidate : null
   }
   const waitEntityGone = async (): Promise<boolean> => {
@@ -249,12 +316,24 @@ async function uninstallAndRotate(page: Page, pkgBareName: string): Promise<void
     }
     return entityDirOf() === null
   }
-  await uninstallPkgViaPluginManager(page, stage as OfficialHostStage, pkgBareName, setupLog)
+  await uninstallPkgViaPluginManager(
+    page,
+    stage as OfficialHostStage,
+    pkgBareName,
+    setupLog,
+  )
   if (!(await waitEntityGone())) {
     setupLog.push(`uninstall ${pkgBareName}: 实体包未随行卡移除——二次卸载`)
-    await uninstallPkgViaPluginManager(page, stage as OfficialHostStage, pkgBareName, setupLog)
+    await uninstallPkgViaPluginManager(
+      page,
+      stage as OfficialHostStage,
+      pkgBareName,
+      setupLog,
+    )
     if (!(await waitEntityGone())) {
-      throw new Error(`uninstall ${pkgBareName}: 实体包移除未收敛（宿主 removeBundle 通道）——重装前置不成立`)
+      throw new Error(
+        `uninstall ${pkgBareName}: 实体包移除未收敛（宿主 removeBundle 通道）——重装前置不成立`,
+      )
     }
   }
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
@@ -266,13 +345,26 @@ async function uninstallAndRotate(page: Page, pkgBareName: string): Promise<void
  *  重装 EPERM/已装拒绝——官方宿主 plugin-manager 自身通道，r22/r27/r30 判例：同进程
  *  第二轮卸载→重装恒拒，首装与首轮重装可过）= 环境级记账留痕 skip（契约 CT-6 自身
  *  允许重启间任选——拒绝态经宿主重启可恢复），非断言弱化：拒绝事实如实抛出。 */
-async function installAndRotate(page: Page, pkgDir: string, pkgBareName: string): Promise<void> {
+async function installAndRotate(
+  page: Page,
+  pkgDir: string,
+  pkgBareName: string,
+): Promise<void> {
   try {
-    await installPkgViaPluginManager(page, stage as OfficialHostStage, pkgDir, pkgBareName, setupLog)
+    await installPkgViaPluginManager(
+      page,
+      stage as OfficialHostStage,
+      pkgDir,
+      pkgBareName,
+      setupLog,
+    )
   } catch (cause) {
     const msg = String(cause)
     if (/失败|权限|已经安装/.test(msg)) {
-      test.skip(true, `运行期重装通道被宿主拒绝（in-session 卸载→重装 typed 拒绝——宿主 plugin-manager 通道环境级阻塞，重启间可恢复）：${msg.replace(/\n/g, ' | ').slice(0, 160)}`)
+      test.skip(
+        true,
+        `运行期重装通道被宿主拒绝（in-session 卸载→重装 typed 拒绝——宿主 plugin-manager 通道环境级阻塞，重启间可恢复）：${msg.replace(/\n/g, ' | ').slice(0, 160)}`,
+      )
     }
     throw cause
   }
@@ -288,10 +380,22 @@ async function installAndRotate(page: Page, pkgDir: string, pkgBareName: string)
 async function assertIntegratedForm(page: Page, label: string): Promise<void> {
   const unanchored = page.locator('[data-dswf-ov-unanchored]').first()
   if (!projectRegistered && (await unanchored.count()) > 0) {
-    await expect(unanchored, `${label}：project 概览 body 在座（未锚定空态锚——占用者归属 = project，AGENTS 3.4 空态合规）`).toBeVisible({ timeout: 30_000 })
-    expect(await overviewFamilyTabs(page).count(), `${label}：概览族 tab 数 = 1（400b3952 回归锚）`).toBe(1)
-    expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), `${label}：零未捕获异常（INV-A4）`).toEqual([])
-    test.skip(true, `${label} 主体锚半面：注册通道 typed 拒绝（registry face 缺席——宿主装配降级）→ sticky/AN-2 数据面缺席，body 归属以空态锚承载——留痕记账`)
+    await expect(
+      unanchored,
+      `${label}：project 概览 body 在座（未锚定空态锚——占用者归属 = project，AGENTS 3.4 空态合规）`,
+    ).toBeVisible({ timeout: 30_000 })
+    expect(
+      await overviewFamilyTabs(page).count(),
+      `${label}：概览族 tab 数 = 1（400b3952 回归锚）`,
+    ).toBe(1)
+    expect(
+      harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+      `${label}：零未捕获异常（INV-A4）`,
+    ).toEqual([])
+    test.skip(
+      true,
+      `${label} 主体锚半面：注册通道 typed 拒绝（registry face 缺席——宿主装配降级）→ sticky/AN-2 数据面缺席，body 归属以空态锚承载——留痕记账`,
+    )
   }
   const sticky = page.locator('[data-dswf-ov-sticky]').first()
   await expect(
@@ -306,9 +410,18 @@ async function assertIntegratedForm(page: Page, label: string): Promise<void> {
     page.locator('[data-dswl-ov-ac]').first(),
     `${label}：AC 进度段在座（dswf-overview.ac-progress 子槽落座——AN-2 实锚 data-dswl-ov-ac）`,
   ).toBeVisible({ timeout: 30_000 })
-  expect(await overviewFamilyTabs(page).count(), `${label}：概览族 tab 数 = 1（400b3952 回归锚）`).toBe(1)
-  expect(await page.locator('[data-dswf-ov-sticky]').count(), `${label}：渲染主体唯一（无叠加——INV-A2）`).toBe(1)
-  expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), `${label}：零未捕获异常（INV-A4）`).toEqual([])
+  expect(
+    await overviewFamilyTabs(page).count(),
+    `${label}：概览族 tab 数 = 1（400b3952 回归锚）`,
+  ).toBe(1)
+  expect(
+    await page.locator('[data-dswf-ov-sticky]').count(),
+    `${label}：渲染主体唯一（无叠加——INV-A2）`,
+  ).toBe(1)
+  expect(
+    harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+    `${label}：零未捕获异常（INV-A4）`,
+  ).toEqual([])
 }
 
 /** task-loop 单装形态断言面（CT-3-O1/CT-4-O1 同语义复用）。
@@ -316,40 +429,97 @@ async function assertIntegratedForm(page: Page, label: string): Promise<void> {
  *  OverviewSeat AC 统计段根（overview-tab.tsx:90）——task-loop 单装形态下该段随 seat 合法
  *  在座（disc-HIF-A-1 实锚两形态同席），「AN-2 零残留」不可经此锚承载；project 段零残留
  *  以 sticky 缺席唯一承载（project 唯一锚，同 INV-A2 口径）。 */
-async function assertTaskLoopOnlyForm(page: Page, label: string): Promise<void> {
+async function assertTaskLoopOnlyForm(
+  page: Page,
+  label: string,
+): Promise<void> {
   await expect(
     page.locator('[data-dswl-ov-wrap]').first(),
     `${label}：task-loop 单装 body 在座（AN-3 实锚 data-dswl-ov-wrap）`,
   ).toBeVisible({ timeout: 30_000 })
-  expect(await page.locator('[data-dswf-ov-sticky]').count(), `${label}：project 概览主体零残留（回切单装——sticky 为 project 唯一承载锚）`).toBe(0)
-  await expect(overviewFamilyTabs(page).first(), `${label}：概览 tab 在座（INV-A1——零空壳）`).toBeVisible({ timeout: 30_000 })
-  expect(await overviewFamilyTabs(page).count(), `${label}：概览族 tab 数 = 1`).toBe(1)
-  expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), `${label}：零未捕获异常（INV-A4）`).toEqual([])
+  expect(
+    await page.locator('[data-dswf-ov-sticky]').count(),
+    `${label}：project 概览主体零残留（回切单装——sticky 为 project 唯一承载锚）`,
+  ).toBe(0)
+  await expect(
+    overviewFamilyTabs(page).first(),
+    `${label}：概览 tab 在座（INV-A1——零空壳）`,
+  ).toBeVisible({ timeout: 30_000 })
+  expect(
+    await overviewFamilyTabs(page).count(),
+    `${label}：概览族 tab 数 = 1`,
+  ).toBe(1)
+  expect(
+    harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+    `${label}：零未捕获异常（INV-A4）`,
+  ).toEqual([])
 }
 
 /** project 单装形态断言面（CT-5-O1 同语义复用）——锚定感知同 assertIntegratedForm */
 async function assertProjectOnlyForm(page: Page, label: string): Promise<void> {
   const unanchored = page.locator('[data-dswf-ov-unanchored]').first()
   if (!projectRegistered && (await unanchored.count()) > 0) {
-    await expect(unanchored, `${label}：project 概览 body 在座（未锚定空态锚——project 独占 tab）`).toBeVisible({ timeout: 30_000 })
-    expect(await page.locator('[data-dswl-ov-ac]').count(), `${label}：AN-2 AC 段零在座（task-loop 缺席）`).toBe(0)
-    expect(await page.locator('[data-dswl-ov-chip]').count(), `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`).toBe(0)
-    expect(await page.locator('[data-dswl-ov-row]').count(), `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`).toBe(0)
-    await expect(overviewTab(page), `${label}：概览 tab 在座（INV-A1）`).toBeVisible({ timeout: 30_000 })
-    expect(await overviewFamilyTabs(page).count(), `${label}：概览族 tab 数 = 1`).toBe(1)
-    expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), `${label}：零未捕获异常（INV-A4）`).toEqual([])
-    test.skip(true, `${label} 主体锚半面：注册通道 typed 拒绝（registry face 缺席——宿主装配降级）→ sticky 数据面缺席，body 归属以空态锚承载——留痕记账`)
+    await expect(
+      unanchored,
+      `${label}：project 概览 body 在座（未锚定空态锚——project 独占 tab）`,
+    ).toBeVisible({ timeout: 30_000 })
+    expect(
+      await page.locator('[data-dswl-ov-ac]').count(),
+      `${label}：AN-2 AC 段零在座（task-loop 缺席）`,
+    ).toBe(0)
+    expect(
+      await page.locator('[data-dswl-ov-chip]').count(),
+      `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+    ).toBe(0)
+    expect(
+      await page.locator('[data-dswl-ov-row]').count(),
+      `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+    ).toBe(0)
+    await expect(
+      overviewTab(page),
+      `${label}：概览 tab 在座（INV-A1）`,
+    ).toBeVisible({ timeout: 30_000 })
+    expect(
+      await overviewFamilyTabs(page).count(),
+      `${label}：概览族 tab 数 = 1`,
+    ).toBe(1)
+    expect(
+      harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+      `${label}：零未捕获异常（INV-A4）`,
+    ).toEqual([])
+    test.skip(
+      true,
+      `${label} 主体锚半面：注册通道 typed 拒绝（registry face 缺席——宿主装配降级）→ sticky 数据面缺席，body 归属以空态锚承载——留痕记账`,
+    )
   }
   await expect(
     page.locator('[data-dswf-ov-sticky]').first(),
     `${label}：project 概览主体在座（project 独占 tab）`,
   ).toBeVisible({ timeout: 30_000 })
-  expect(await page.locator('[data-dswl-ov-ac]').count(), `${label}：AN-2 AC 段零在座（task-loop 缺席）`).toBe(0)
-  expect(await page.locator('[data-dswl-ov-chip]').count(), `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`).toBe(0)
-  expect(await page.locator('[data-dswl-ov-row]').count(), `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`).toBe(0)
-  await expect(overviewTab(page), `${label}：概览 tab 在座（INV-A1）`).toBeVisible({ timeout: 30_000 })
-  expect(await overviewFamilyTabs(page).count(), `${label}：概览族 tab 数 = 1`).toBe(1)
-  expect(harness.consoleErrors.filter((e) => e.startsWith('pageerror')), `${label}：零未捕获异常（INV-A4）`).toEqual([])
+  expect(
+    await page.locator('[data-dswl-ov-ac]').count(),
+    `${label}：AN-2 AC 段零在座（task-loop 缺席）`,
+  ).toBe(0)
+  expect(
+    await page.locator('[data-dswl-ov-chip]').count(),
+    `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+  ).toBe(0)
+  expect(
+    await page.locator('[data-dswl-ov-row]').count(),
+    `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+  ).toBe(0)
+  await expect(
+    overviewTab(page),
+    `${label}：概览 tab 在座（INV-A1）`,
+  ).toBeVisible({ timeout: 30_000 })
+  expect(
+    await overviewFamilyTabs(page).count(),
+    `${label}：概览族 tab 数 = 1`,
+  ).toBe(1)
+  expect(
+    harness.consoleErrors.filter((e) => e.startsWith('pageerror')),
+    `${label}：零未捕获异常（INV-A4）`,
+  ).toEqual([])
 }
 
 test('@hif-e2e @overview-dual-form CT-OVERVIEW-1 集成形态终态：project 拥有 body + AC 进度段落座 + 零自身 body 叠加', async () => {
@@ -426,4 +596,3 @@ test('@hif-e2e @overview-dual-form CT-OVERVIEW-6 卸载/重装循环回切', asy
   await openAndAnchorOverview(page)
   await assertIntegratedForm(page, 'CT-OVERVIEW-6-O1 阶段二')
 })
-

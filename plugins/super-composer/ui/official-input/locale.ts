@@ -7,7 +7,8 @@
 const ZH: Record<string, string> = {
   'hint.plan': '描述你的任务以生成计划',
   'hint.goal': '输入目标，智能体将持续执行',
-  'hint.goal.active': '当前目标进行中。可输入 edit 修改 / pause 暂停 / resume 继续 / clear 清除',
+  'hint.goal.active':
+    '当前目标进行中。可输入 edit 修改 / pause 暂停 / resume 继续 / clear 清除',
   'placeholder.plan': '描述你的任务以生成计划',
   'placeholder.default': '发消息或创建任务, / 调用指令, @ 文件或对话',
   'placeholder.unavailable': '会话不可用',
@@ -35,7 +36,10 @@ const ZH: Record<string, string> = {
 }
 
 /** 官方 Translate 同形：{param} 插值替换；缺键回显 key（与官方词典 miss 行为同形）。 */
-export function surrogateTranslate(key: string, params?: Record<string, unknown>): string {
+export function surrogateTranslate(
+  key: string,
+  params?: Record<string, unknown>,
+): string {
   const template = ZH[key]
   if (template === undefined || params === undefined) return template ?? key
   return template.replace(/\{(\w+)\}/g, (raw, name: string) => {

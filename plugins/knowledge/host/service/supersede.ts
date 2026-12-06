@@ -27,8 +27,18 @@ import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
 import { withImmediateTransaction } from '../storage/concurrency.js'
 import { deriveEffectiveRank, type EntryStatus } from '../storage/rebuild.js'
-import { KNOWLEDGE_SUPERSEDE_EVENT, emitStorageDiag, storageDiag, type DiagEmitter } from '../storage/diag.js'
-import type { KnowledgeMergeOutcome, KnowledgeMergeQuery, KnowledgeRevertOutcome, KnowledgeRevertQuery } from './types.js'
+import {
+  KNOWLEDGE_SUPERSEDE_EVENT,
+  emitStorageDiag,
+  storageDiag,
+  type DiagEmitter,
+} from '../storage/diag.js'
+import type {
+  KnowledgeMergeOutcome,
+  KnowledgeMergeQuery,
+  KnowledgeRevertOutcome,
+  KnowledgeRevertQuery,
+} from './types.js'
 
 /** 归并面依赖（service 工厂注入） */
 export interface SupersedeGatewayDeps {
@@ -52,8 +62,14 @@ interface VersionRow {
 
 /** 权威版本选择（rebuild.ts pickAuthority 同口径：confirmed 指针优先，否则最新 version_ts——
  *  confirmed 指针取自 entries 投影行，免逐文件解析） */
-function pickAuthority(versions: readonly VersionRow[], confirmedVersionId: string | null): VersionRow {
-  const pool = confirmedVersionId !== null ? versions.filter((v) => v.version_ts === confirmedVersionId) : []
+function pickAuthority(
+  versions: readonly VersionRow[],
+  confirmedVersionId: string | null,
+): VersionRow {
+  const pool =
+    confirmedVersionId !== null
+      ? versions.filter((v) => v.version_ts === confirmedVersionId)
+      : []
   const candidates = pool.length > 0 ? pool : versions
   return candidates.reduce((a, b) => (a.version_ts >= b.version_ts ? a : b))
 }
@@ -67,7 +83,10 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
   const selectVersions = db.prepare<[string], VersionRow>(
     `SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ?`,
   )
-  const selectLatestAgentLedger = db.prepare<[string], { seq: number; winner_id: string }>(
+  const selectLatestAgentLedger = db.prepare<
+    [string],
+    { seq: number; winner_id: string }
+  >(
     `SELECT seq, winner_id FROM knowledge_supersede_ledger WHERE loser_id = ? AND actor = 'agent' ORDER BY seq DESC LIMIT 1`,
   )
   const insertLedger = db.prepare(
@@ -75,7 +94,10 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
   )
 
   /** 正本文件读取（亡/不可读 = cas-failed 回执面，非裸错） */
-  function readAuthority(loserId: string, confirmedVersionId: string | null): { raw: string; authority: VersionRow } | undefined {
+  function readAuthority(
+    loserId: string,
+    confirmedVersionId: string | null,
+  ): { raw: string; authority: VersionRow } | undefined {
     const versions = selectVersions.all(loserId)
     if (versions.length === 0) return undefined
     const authority = pickAuthority(versions, confirmedVersionId)
@@ -92,28 +114,50 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     return createHash('sha256').update(raw, 'utf8').digest('hex') === expected
   }
 
-  async function supersede(q: KnowledgeMergeQuery, knowledgeDir?: string): Promise<KnowledgeMergeOutcome> {
+  async function supersede(
+    q: KnowledgeMergeQuery,
+    knowledgeDir?: string,
+  ): Promise<KnowledgeMergeOutcome> {
     const casFailed = (
       detail: string,
       reason: 'merged' | 'not-found' | 'cross-project' = 'merged',
     ): KnowledgeMergeOutcome => {
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `归并 CAS 拒：${detail}`, { cwd: q.loserId }))
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_SUPERSEDE_EVENT,
+          `归并 CAS 拒：${detail}`,
+          { cwd: q.loserId },
+        ),
+      )
       return { outcome: 'cas-failed', loserId: q.loserId, reason, detail }
     }
-    if (q.loserId === q.winnerId) return casFailed('winner 与 loser 同 id——自归并拒绝')
+    if (q.loserId === q.winnerId)
+      return casFailed('winner 与 loser 同 id——自归并拒绝')
     const loser = selectEntry.get(q.loserId)
-    if (loser === undefined) return casFailed(`loser 未命中：${q.loserId}`, 'not-found')
+    if (loser === undefined)
+      return casFailed(`loser 未命中：${q.loserId}`, 'not-found')
     if (loser.merged_into !== null && loser.merged_into !== '') {
-      return casFailed(`loser 已归并至 ${loser.merged_into}——重复归并拒（CAS 前置）`)
+      return casFailed(
+        `loser 已归并至 ${loser.merged_into}——重复归并拒（CAS 前置）`,
+      )
     }
     const winner = selectEntry.get(q.winnerId)
-    if (winner === undefined) return casFailed(`winner 未命中：${q.winnerId}`, 'not-found')
+    if (winner === undefined)
+      return casFailed(`winner 未命中：${q.winnerId}`, 'not-found')
     // 跨项目校验（spec P3）：v4 实体表全局无项目键——以版本文件是否同落该项目
     // knowledge_dir 判定域归属（service.ts projectEntryIds 同口径前缀匹配）
     if (knowledgeDir !== undefined) {
       const dir = knowledgeDir.replace(/[\\/]+$/, '')
       const inDir = (id: string): boolean =>
-        selectVersions.all(id).some((v) => v.file_path.startsWith(`${dir}/`) || v.file_path.startsWith(`${dir}\\`))
+        selectVersions
+          .all(id)
+          .some(
+            (v) =>
+              v.file_path.startsWith(`${dir}/`) ||
+              v.file_path.startsWith(`${dir}\\`),
+          )
       if (!inDir(q.loserId) || !inDir(q.winnerId)) {
         return casFailed(
           `winner/loser 不同属项目域（${q.winnerId}/${q.loserId} 有版本文件落在 knowledge_dir 之外）——跨项目归并拒`,
@@ -122,12 +166,23 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
       }
     }
     const read = readAuthority(q.loserId, loser.confirmed_version_id)
-    if (read === undefined) return casFailed(`loser 权威文件不可读/无版本行：${q.loserId}`)
+    if (read === undefined)
+      return casFailed(`loser 权威文件不可读/无版本行：${q.loserId}`)
     // ④ INV-F：写前 content_hash 校验——失配即中止该项（评估期间被手改）
     if (!hashMatches(read.raw, q.expectedLoserHash)) {
       const detail = `content_hash 失配（评估期快照 ≠ 当前文件）——中止该项，绝不基于陈旧内容归并：${q.loserId}`
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `归并中止：${detail}`, { cwd: read.authority.file_path }))
-      return { outcome: 'aborted', loserId: q.loserId, reason: 'hash-mismatch', detail }
+      emitStorageDiag(
+        emit,
+        storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `归并中止：${detail}`, {
+          cwd: read.authority.file_path,
+        }),
+      )
+      return {
+        outcome: 'aborted',
+        loserId: q.loserId,
+        reason: 'hash-mismatch',
+        detail,
+      }
     }
     // ① 正本回写（文件面先行——正本权威）：merged_into + confirmed 降 superseded（保 confirmed_at）
     const parsed = matter(read.raw)
@@ -137,14 +192,30 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     if (wasConfirmed) data.status = 'superseded'
     const serialized = matter.stringify(parsed.content, data)
     writeFileSync(read.authority.file_path, serialized, 'utf8')
-    const newStatus: EntryStatus = wasConfirmed ? 'superseded' : (loser.status === 'confirmed' ? 'superseded' : (loser.status as EntryStatus))
+    const newStatus: EntryStatus = wasConfirmed
+      ? 'superseded'
+      : loser.status === 'confirmed'
+        ? 'superseded'
+        : (loser.status as EntryStatus)
     const mergedAt = new Date().toISOString()
     // ② 台账落行（同事务随 entries 投影更新——业务账，rebuild 永不波及）
     withImmediateTransaction(db, () => {
       db.prepare(
         `UPDATE knowledge_entries SET status = ?, effective_rank = ?, merged_into = ?, updated_at = ? WHERE id = ?`,
-      ).run(newStatus, deriveEffectiveRank(newStatus, q.winnerId, false), q.winnerId, mergedAt, q.loserId)
-      insertLedger.run(q.winnerId, q.loserId, q.reason ?? null, 'agent', mergedAt)
+      ).run(
+        newStatus,
+        deriveEffectiveRank(newStatus, q.winnerId, false),
+        q.winnerId,
+        mergedAt,
+        q.loserId,
+      )
+      insertLedger.run(
+        q.winnerId,
+        q.loserId,
+        q.reason ?? null,
+        'agent',
+        mergedAt,
+      )
     })
     emitStorageDiag(
       emit,
@@ -155,33 +226,78 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
         { cwd: read.authority.file_path },
       ),
     )
-    return { outcome: 'merged', winnerId: q.winnerId, loserId: q.loserId, demotedFromConfirmed: wasConfirmed }
+    return {
+      outcome: 'merged',
+      winnerId: q.winnerId,
+      loserId: q.loserId,
+      demotedFromConfirmed: wasConfirmed,
+    }
   }
 
-  async function reinstate(q: KnowledgeRevertQuery): Promise<KnowledgeRevertOutcome> {
-    const rejected = (reason: 'not-merged' | 'ledger-missing', detail: string): KnowledgeRevertOutcome => {
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `驳回逆向拒：${detail}`, { cwd: q.loserId }))
+  async function reinstate(
+    q: KnowledgeRevertQuery,
+  ): Promise<KnowledgeRevertOutcome> {
+    const rejected = (
+      reason: 'not-merged' | 'ledger-missing',
+      detail: string,
+    ): KnowledgeRevertOutcome => {
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_SUPERSEDE_EVENT,
+          `驳回逆向拒：${detail}`,
+          { cwd: q.loserId },
+        ),
+      )
       return { outcome: 'rejected', loserId: q.loserId, reason, detail }
     }
     const loser = selectEntry.get(q.loserId)
-    if (loser === undefined || loser.merged_into === null || loser.merged_into === '') {
-      return rejected('not-merged', `条目未处归并态（merged_into 空/未命中）：${q.loserId}`)
+    if (
+      loser === undefined ||
+      loser.merged_into === null ||
+      loser.merged_into === ''
+    ) {
+      return rejected(
+        'not-merged',
+        `条目未处归并态（merged_into 空/未命中）：${q.loserId}`,
+      )
     }
     if (q.winnerId !== undefined && loser.merged_into !== q.winnerId) {
-      return rejected('not-merged', `归并指向不符：当前 ${loser.merged_into} ≠ ${q.winnerId}`)
+      return rejected(
+        'not-merged',
+        `归并指向不符：当前 ${loser.merged_into} ≠ ${q.winnerId}`,
+      )
     }
     // 台账行在场校验（CT-DI-06 O2：逆向不可凭空回滚——由行重建全程）
     const ledgerRow = selectLatestAgentLedger.get(q.loserId)
     if (ledgerRow === undefined || ledgerRow.winner_id !== loser.merged_into) {
-      return rejected('ledger-missing', `无对应 actor=agent 台账行——拒绝逆向：${q.loserId} → ${loser.merged_into}`)
+      return rejected(
+        'ledger-missing',
+        `无对应 actor=agent 台账行——拒绝逆向：${q.loserId} → ${loser.merged_into}`,
+      )
     }
     const read = readAuthority(q.loserId, loser.confirmed_version_id)
-    if (read === undefined) return rejected('not-merged', `loser 权威文件不可读/无版本行：${q.loserId}`)
+    if (read === undefined)
+      return rejected(
+        'not-merged',
+        `loser 权威文件不可读/无版本行：${q.loserId}`,
+      )
     if (!hashMatches(read.raw, q.expectedLoserHash)) {
       const detail = `content_hash 失配——中止逆向（文件已被外部改动）：${q.loserId}`
-      emitStorageDiag(emit, storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `逆向中止：${detail}`, { cwd: read.authority.file_path }))
+      emitStorageDiag(
+        emit,
+        storageDiag('warn', KNOWLEDGE_SUPERSEDE_EVENT, `逆向中止：${detail}`, {
+          cwd: read.authority.file_path,
+        }),
+      )
       // fix-评审2 Minor：与 supersede 侧对称的 aborted/hash-mismatch 口径（原 rejected/not-merged）
-      return { outcome: 'aborted', loserId: q.loserId, reason: 'hash-mismatch', detail }
+      return {
+        outcome: 'aborted',
+        loserId: q.loserId,
+        reason: 'hash-mismatch',
+        detail,
+      }
     }
     // ③ 驳回逆向：loser 解除 redirect 恢复检索地位；winner 融合正文不回退（零触碰）
     const parsed = matter(read.raw)
@@ -191,22 +307,51 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     if (data.status === 'superseded' && typeof data.confirmed_at === 'string') {
       data.status = 'confirmed' // 曾审标记在场 → 恢复 confirmed 档（rank 1.0）
       restoredStatus = 'confirmed'
-    } else if (data.status === 'confirmed' || data.status === 'unconfirmed' || data.status === 'superseded') {
+    } else if (
+      data.status === 'confirmed' ||
+      data.status === 'unconfirmed' ||
+      data.status === 'superseded'
+    ) {
       restoredStatus = data.status
     }
-    writeFileSync(read.authority.file_path, matter.stringify(parsed.content, data), 'utf8')
+    writeFileSync(
+      read.authority.file_path,
+      matter.stringify(parsed.content, data),
+      'utf8',
+    )
     const revertedAt = new Date().toISOString()
     withImmediateTransaction(db, () => {
       db.prepare(
         `UPDATE knowledge_entries SET status = ?, effective_rank = ?, merged_into = NULL, updated_at = ? WHERE id = ?`,
-      ).run(restoredStatus, deriveEffectiveRank(restoredStatus, undefined, false), revertedAt, q.loserId)
-      insertLedger.run(loser.merged_into, q.loserId, q.reason ?? null, 'human', revertedAt)
+      ).run(
+        restoredStatus,
+        deriveEffectiveRank(restoredStatus, undefined, false),
+        revertedAt,
+        q.loserId,
+      )
+      insertLedger.run(
+        loser.merged_into,
+        q.loserId,
+        q.reason ?? null,
+        'human',
+        revertedAt,
+      )
     })
     emitStorageDiag(
       emit,
-      storageDiag('info', KNOWLEDGE_SUPERSEDE_EVENT, `驳回逆向：${q.loserId} 解除 redirect（rank 回 ${restoredStatus} 档）→ ${loser.merged_into} 正文保留（actor=human）`, { cwd: read.authority.file_path }),
+      storageDiag(
+        'info',
+        KNOWLEDGE_SUPERSEDE_EVENT,
+        `驳回逆向：${q.loserId} 解除 redirect（rank 回 ${restoredStatus} 档）→ ${loser.merged_into} 正文保留（actor=human）`,
+        { cwd: read.authority.file_path },
+      ),
     )
-    return { outcome: 'reverted', loserId: q.loserId, winnerId: loser.merged_into, restoredStatus }
+    return {
+      outcome: 'reverted',
+      loserId: q.loserId,
+      winnerId: loser.merged_into,
+      restoredStatus,
+    }
   }
 
   return { supersede, reinstate }

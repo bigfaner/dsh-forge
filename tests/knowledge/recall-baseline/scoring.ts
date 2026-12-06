@@ -17,7 +17,11 @@ export interface BankQuestion {
   readonly source: 'session-log' | 'manual'
   readonly sourceRef: string
   readonly question: string
-  readonly query: { readonly keywords?: readonly string[]; readonly text?: string; readonly domain_prefix?: string }
+  readonly query: {
+    readonly keywords?: readonly string[]
+    readonly text?: string
+    readonly domain_prefix?: string
+  }
   readonly answerIds: readonly string[]
 }
 
@@ -28,7 +32,9 @@ export interface RecallBank {
 }
 
 export function loadBank(dir: string): RecallBank {
-  return JSON.parse(readFileSync(join(dir, 'questions.json'), 'utf8')) as RecallBank
+  return JSON.parse(
+    readFileSync(join(dir, 'questions.json'), 'utf8'),
+  ) as RecallBank
 }
 
 export interface QuestionResult {
@@ -71,15 +77,23 @@ export interface RecallObservation {
 }
 
 /** 跑批判分：逐题 search(limit topN) → Top-5 含任一标准 id 即命中 */
-export async function runBaseline(mount: BaselineMount, bank: RecallBank, topN = 5): Promise<BaselineReport> {
+export async function runBaseline(
+  mount: BaselineMount,
+  bank: RecallBank,
+  topN = 5,
+): Promise<BaselineReport> {
   const results: QuestionResult[] = []
   for (const q of bank.questions) {
     const hits: SearchHit[] = await mount.service.search({
       projectId: mount.projectId,
       sessionId: mount.sessionId,
-      ...(q.query.keywords !== undefined ? { keywords: [...q.query.keywords] } : {}),
+      ...(q.query.keywords !== undefined
+        ? { keywords: [...q.query.keywords] }
+        : {}),
       ...(q.query.text !== undefined ? { text: q.query.text } : {}),
-      ...(q.query.domain_prefix !== undefined ? { domainPrefix: q.query.domain_prefix } : {}),
+      ...(q.query.domain_prefix !== undefined
+        ? { domainPrefix: q.query.domain_prefix }
+        : {}),
       limit: topN,
     })
     const top5 = hits.map((h) => h.frontmatterId ?? `#${h.entryId}`)
@@ -97,9 +111,19 @@ export async function runBaseline(mount: BaselineMount, bank: RecallBank, topN =
 
   // 零污染门（锚有效性）：题库一切 answerId 须在索引内
   const indexed = new Set(
-    (mount.db.prepare('SELECT id FROM knowledge_entries').all() as { id: string }[]).map((r) => r.id),
+    (
+      mount.db.prepare('SELECT id FROM knowledge_entries').all() as {
+        id: string
+      }[]
+    ).map((r) => r.id),
   )
-  const pollution = [...new Set(bank.questions.flatMap((q) => q.answerIds).filter((id) => !indexed.has(id)))]
+  const pollution = [
+    ...new Set(
+      bank.questions
+        .flatMap((q) => q.answerIds)
+        .filter((id) => !indexed.has(id)),
+    ),
+  ]
 
   const byDomain: Record<string, { total: number; hit: number }> = {}
   const bySource: Record<string, { total: number; hit: number }> = {}
@@ -116,26 +140,47 @@ export async function runBaseline(mount: BaselineMount, bank: RecallBank, topN =
     .filter((r) => !r.hit)
     .map((r) => {
       const q = bank.questions.find((x) => x.qid === r.qid)
-      const attribution: MissAttribution = r.top5.length === 0 ? 'zero-hit' : 'rank-miss'
-      return { qid: r.qid, question: q?.question ?? '', expected: r.expected, top5: r.top5, query: q?.query ?? {}, attribution }
+      const attribution: MissAttribution =
+        r.top5.length === 0 ? 'zero-hit' : 'rank-miss'
+      return {
+        qid: r.qid,
+        question: q?.question ?? '',
+        expected: r.expected,
+        top5: r.top5,
+        query: q?.query ?? {},
+        attribution,
+      }
     })
 
   return {
     total: results.length,
     hitCount: results.filter((r) => r.hit).length,
-    hitRate: results.length === 0 ? 0 : results.filter((r) => r.hit).length / results.length,
+    hitRate:
+      results.length === 0
+        ? 0
+        : results.filter((r) => r.hit).length / results.length,
     byDomain,
     bySource,
     misses,
     pollution,
-    observation: observeFromRecallLogs(mount.db, mount.projectId, mount.sessionId),
+    observation: observeFromRecallLogs(
+      mount.db,
+      mount.projectId,
+      mount.sessionId,
+    ),
   }
 }
 
 /** 观测面：直读 KNOWLEDGE_RECALL_LOGS——调用数 + 条目命中热度（frontmatter_id 聚合） */
-export function observeFromRecallLogs(db: Database.Database, projectId: string, sessionId: string): RecallObservation {
+export function observeFromRecallLogs(
+  db: Database.Database,
+  projectId: string,
+  sessionId: string,
+): RecallObservation {
   const calls = db
-    .prepare('SELECT COUNT(DISTINCT call_id) AS n FROM knowledge_recall_logs WHERE project_id = ? AND session_id = ?')
+    .prepare(
+      'SELECT COUNT(DISTINCT call_id) AS n FROM knowledge_recall_logs WHERE project_id = ? AND session_id = ?',
+    )
     .get(projectId, sessionId) as { n: number }
   const heat = db
     .prepare(
@@ -144,10 +189,16 @@ export function observeFromRecallLogs(db: Database.Database, projectId: string, 
        GROUP BY frontmatter_id ORDER BY heat DESC, id`,
     )
     .all(projectId, sessionId) as { id: string; heat: number }[]
-  return { recallLogCalls: calls.n, distinctEntriesRecalled: heat.length, entryRecallHeat: heat }
+  return {
+    recallLogCalls: calls.n,
+    distinctEntriesRecalled: heat.length,
+    entryRecallHeat: heat,
+  }
 }
 
 /** 判分报告落盘目录（KNOWLEDGE_BASELINE_REPORT_DIR 指位；缺省临时目录——复跑不脏仓） */
-export function reportDestinationDir(env: NodeJS.ProcessEnv = process.env): string {
+export function reportDestinationDir(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   return env.KNOWLEDGE_BASELINE_REPORT_DIR ?? tmpdir()
 }

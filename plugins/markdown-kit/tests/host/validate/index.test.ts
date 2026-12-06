@@ -14,8 +14,10 @@ const ILLEGAL_SOURCES = {
   // 一行双节点（`/` 分隔）
   twoNodesOneLine: 'flowchart LR\n  A --> B / C --> D',
   // sequenceDiagram 消息内 `;` 截断 ×2（实证 2026-10-13：行尾 `;` 合法——截断只发生在消息中段）
-  semicolonInline: 'sequenceDiagram\n  participant A\n  participant B\n  A->>B: 你好; 世界',
-  semicolonNoSpace: 'sequenceDiagram\n  participant A\n  participant B\n  A->>B: 你好;世界',
+  semicolonInline:
+    'sequenceDiagram\n  participant A\n  participant B\n  A->>B: 你好; 世界',
+  semicolonNoSpace:
+    'sequenceDiagram\n  participant A\n  participant B\n  A->>B: 你好;世界',
   // 未引号标签 `·`+`@` 组合文法不可组合
   dotAtLabel: 'flowchart LR\n  A[费用·金额] --> B[@user]',
   // 未引号括号（第五例，评审期新添）
@@ -49,7 +51,9 @@ describe('auto 首行头词探测', () => {
   })
 
   it('空行与 YAML frontmatter 跳过后取头词', () => {
-    expect(detectFormat('---\ntitle: x\n---\nflowchart LR\n  A --> B')).toBe('mermaid')
+    expect(detectFormat('---\ntitle: x\n---\nflowchart LR\n  A --> B')).toBe(
+      'mermaid',
+    )
   })
 
   it('未知头词返回 null', () => {
@@ -58,7 +62,9 @@ describe('auto 首行头词探测', () => {
 
   it('fence 提取正则单源形状（全局 + 多行体）', () => {
     expect(MD_MERMAID_VALIDATE_FENCE_RE.flags).toContain('g')
-    expect(MD_MERMAID_VALIDATE_FENCE_RE.source).toBe('```mermaid\\r?\\n([\\s\\S]*?)```')
+    expect(MD_MERMAID_VALIDATE_FENCE_RE.source).toBe(
+      '```mermaid\\r?\\n([\\s\\S]*?)```',
+    )
   })
 })
 
@@ -74,8 +80,13 @@ describe('source 模式（真引擎）', () => {
     for (const [name, src] of Object.entries(ILLEGAL_SOURCES)) {
       const r = await validateSource(src)
       expect(r.ok, `${name} 应非法`).toBe(false)
-      expect((r as { line?: number }).line, `${name} 应含行号`).toBeGreaterThan(0)
-      expect((r as { message?: string }).message?.length ?? 0, `${name} 应含 message`).toBeGreaterThan(0)
+      expect((r as { line?: number }).line, `${name} 应含行号`).toBeGreaterThan(
+        0,
+      )
+      expect(
+        (r as { message?: string }).message?.length ?? 0,
+        `${name} 应含 message`,
+      ).toBeGreaterThan(0)
     }
   })
 
@@ -121,13 +132,21 @@ describe('docRel 模式（真引擎）', () => {
     const r = await validateDocFences(DOC)
     expect(r.fences).toHaveLength(3)
     expect(r.fences[0]).toMatchObject({ line: 5, format: 'mermaid', ok: true })
-    expect(r.fences[1]).toMatchObject({ line: 12, format: 'mermaid', ok: false })
+    expect(r.fences[1]).toMatchObject({
+      line: 12,
+      format: 'mermaid',
+      ok: false,
+    })
     expect(r.fences[1].message?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('未知头词 fence 显式 unsupported', async () => {
     const r = await validateDocFences(DOC)
-    expect(r.fences[2]).toMatchObject({ line: 17, ok: false, unsupported: true })
+    expect(r.fences[2]).toMatchObject({
+      line: 17,
+      ok: false,
+      unsupported: true,
+    })
   })
 
   it('空源/纯空白 fence 快速失败', async () => {
@@ -138,7 +157,9 @@ describe('docRel 模式（真引擎）', () => {
   })
 
   it('无 mermaid fence 文档返回空集', async () => {
-    expect((await validateDocFences('# 空文档\n\n```ts\nconst x = 1\n```\n')).fences).toEqual([])
+    expect(
+      (await validateDocFences('# 空文档\n\n```ts\nconst x = 1\n```\n')).fences,
+    ).toEqual([])
   })
 
   it('未闭合 mermaid fence 显式 invalid（bug b3b92a1c：不静默假绿）', async () => {
@@ -149,7 +170,8 @@ describe('docRel 模式（真引擎）', () => {
   })
 
   it('闭合 fence 与未闭合 fence 共存：各得裁决', async () => {
-    const doc = '```mermaid\nflowchart TD\n A-->B\n```\n\n后文\n\n```mermaid\nflowchart TD\n A-->B\n'
+    const doc =
+      '```mermaid\nflowchart TD\n A-->B\n```\n\n后文\n\n```mermaid\nflowchart TD\n A-->B\n'
     const r = await validateDocFences(doc)
     expect(r.fences).toHaveLength(2)
     expect(r.fences[0]).toMatchObject({ line: 1, ok: true })
@@ -178,7 +200,10 @@ describe('flowchart 第一公民专项矩阵（真引擎）', () => {
 
   it('合法集逐条通过', async () => {
     for (const src of LEGAL) {
-      expect(await validateSource(src)).toMatchObject({ ok: true, format: 'mermaid' })
+      expect(await validateSource(src)).toMatchObject({
+        ok: true,
+        format: 'mermaid',
+      })
     }
   })
 

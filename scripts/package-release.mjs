@@ -11,7 +11,17 @@
 // freshness 自动编译门（自 deep-build.mjs 迁入——plugins/forge/scripts/freshness.mjs）
 // 在 assembleRelease 入口前置：出树前逐件 run-once 自动编译五件 + forge + 代际双校验。
 // run-once CLI：node scripts/package-release.mjs [--root <dir>] [--out <dir>] [--no-tarball]
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -46,7 +56,9 @@ export function readJson(file) {
 
 /** cordis.patch.yml 裸名插行清单（insert 条目 name: 值——契约锚，零 YAML 依赖正则面） */
 export function patchInsertNames(patchText) {
-  return [...patchText.matchAll(/^\s*name:\s*['"]([^'"]+)['"]\s*$/gm)].map((m) => m[1])
+  return [...patchText.matchAll(/^\s*name:\s*['"]([^'"]+)['"]\s*$/gm)].map(
+    (m) => m[1],
+  )
 }
 
 /**
@@ -78,8 +90,14 @@ export function discoverPackages(repoRoot) {
   const members = []
   for (const [name, spec] of Object.entries(forge.dependencies ?? {})) {
     if (!spec.startsWith('file:')) continue
-    if (!/^file:\.\.[/\\]/.test(spec)) throw new Error(`forge dependencies 含非相对 file: 条目：${name} "${spec}"`)
-    members.push({ name, sourceDir: resolve(forgeDir, spec.slice('file:'.length)) })
+    if (!/^file:\.\.[/\\]/.test(spec))
+      throw new Error(
+        `forge dependencies 含非相对 file: 条目：${name} "${spec}"`,
+      )
+    members.push({
+      name,
+      sourceDir: resolve(forgeDir, spec.slice('file:'.length)),
+    })
   }
   return [{ name: forge.name, sourceDir: forgeDir }, ...members]
 }
@@ -88,9 +106,11 @@ export function discoverPackages(repoRoot) {
 export function clientBundlePaths(pkg) {
   const out = new Set()
   const platform = pkg.dsh?.client?.platform
-  if (typeof platform === 'string' && platform.startsWith('./')) out.add(platform)
+  if (typeof platform === 'string' && platform.startsWith('./'))
+    out.add(platform)
   const client = pkg.exports?.['./client']
-  const fields = typeof client === 'string' ? { default: client } : (client ?? {})
+  const fields =
+    typeof client === 'string' ? { default: client } : (client ?? {})
   for (const field of ['default', 'import', 'require']) {
     const target = fields[field]
     if (typeof target === 'string' && target.startsWith('./')) out.add(target)
@@ -119,7 +139,10 @@ function copyPackageToTree(sourceDir, treePkgDir, { deps } = {}) {
   // 发布树安装物 manifest：剥离 devDependencies（workspace:/link: 指向检出树，安装期
   // 不可解析）与 scripts（构建链属检出树）；其余字段原样保留。
   const { devDependencies: _dev, scripts: _scripts, ...rest } = pkg
-  const manifest = { ...rest, ...(deps === undefined ? {} : { dependencies: deps }) }
+  const manifest = {
+    ...rest,
+    ...(deps === undefined ? {} : { dependencies: deps }),
+  }
   mkdirSync(treePkgDir, { recursive: true })
   for (const entry of sourceFileEntries(sourceDir, pkg)) {
     cpSync(join(sourceDir, entry), join(treePkgDir, entry), { recursive: true })
@@ -130,7 +153,10 @@ function copyPackageToTree(sourceDir, treePkgDir, { deps } = {}) {
     mkdirSync(dirname(join(treePkgDir, patchRel)), { recursive: true })
     cpSync(join(sourceDir, patchRel), join(treePkgDir, patchRel))
   }
-  writeFileSync(join(treePkgDir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+  writeFileSync(
+    join(treePkgDir, 'package.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  )
   return manifest
 }
 
@@ -153,7 +179,9 @@ export function bundleDependencies(forgeManifest) {
   return Object.fromEntries(
     Object.entries(forgeManifest.dependencies ?? {}).map(([name, spec]) => [
       name,
-      spec.startsWith('file:') ? `file:./members/${name.slice('@dsh-forge/'.length)}` : spec,
+      spec.startsWith('file:')
+        ? `file:./members/${name.slice('@dsh-forge/'.length)}`
+        : spec,
     ]),
   )
 }
@@ -166,10 +194,23 @@ export function bundleDependencies(forgeManifest) {
  * @param {{ repoRoot?: string, outDir?: string, tarball?: boolean, freshness?: boolean }} [opts]
  * @returns {{ treeDir: string, bundleDir: string, manifestPath: string, tarballPath: string | undefined, warnings: string[] }}
  */
-export function assembleRelease({ repoRoot = REPO_ROOT, outDir, tarball = true, freshness = true } = {}) {
+export function assembleRelease({
+  repoRoot = REPO_ROOT,
+  outDir,
+  tarball = true,
+  freshness = true,
+} = {}) {
   // 缺省输出 = release/forge-bundle/{version}（版本取 forge 包 version——版本化目录随版本累积）
-  outDir = outDir ?? join(repoRoot, 'release', 'forge-bundle', readJson(join(repoRoot, FORGE_DIR_REL, 'package.json')).version)
-  if (freshness) runFreshnessGate({ repoRoot, forgeDir: join(repoRoot, FORGE_DIR_REL) })
+  outDir =
+    outDir ??
+    join(
+      repoRoot,
+      'release',
+      'forge-bundle',
+      readJson(join(repoRoot, FORGE_DIR_REL, 'package.json')).version,
+    )
+  if (freshness)
+    runFreshnessGate({ repoRoot, forgeDir: join(repoRoot, FORGE_DIR_REL) })
   const packages = discoverPackages(repoRoot)
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
@@ -192,27 +233,51 @@ export function assembleRelease({ repoRoot = REPO_ROOT, outDir, tarball = true, 
   forgeManifest.dependencies = Object.fromEntries(
     Object.entries(forgeManifest.dependencies ?? {}).map(([name, spec]) => [
       name,
-      memberDeps[name] ?? (spec.startsWith('file:') ? relativeFileDep(forgeTreeDir, resolve(forgeTreeDir, spec.slice('file:'.length))) : spec),
+      memberDeps[name] ??
+        (spec.startsWith('file:')
+          ? relativeFileDep(
+              forgeTreeDir,
+              resolve(forgeTreeDir, spec.slice('file:'.length)),
+            )
+          : spec),
     ]),
   )
-  writeFileSync(join(forgeTreeDir, 'package.json'), `${JSON.stringify(forgeManifest, null, 2)}\n`)
+  writeFileSync(
+    join(forgeTreeDir, 'package.json'),
+    `${JSON.stringify(forgeManifest, null, 2)}\n`,
+  )
   const versions = Object.fromEntries(
-    Object.entries(treeDirs).map(([name, dir]) => [name, readJson(join(dir, 'package.json')).version]),
+    Object.entries(treeDirs).map(([name, dir]) => [
+      name,
+      readJson(join(dir, 'package.json')).version,
+    ]),
   )
   // solo 变体：forge 树副本 + 五条 file: 依赖剥离（五件自带插行语义在五件侧，forge patch 原样随副本）
   const soloDir = join(outDir, SOLO_REL)
-  const soloManifest = { ...forgeManifest, dependencies: soloDependencies(forgeManifest) }
+  const soloManifest = {
+    ...forgeManifest,
+    dependencies: soloDependencies(forgeManifest),
+  }
   cpSync(forgeTreeDir, soloDir, { recursive: true })
-  writeFileSync(join(soloDir, 'package.json'), `${JSON.stringify(soloManifest, null, 2)}\n`)
+  writeFileSync(
+    join(soloDir, 'package.json'),
+    `${JSON.stringify(soloManifest, null, 2)}\n`,
+  )
   // 自包含 bundle 交付目录：forge 壳 + members/<pkg> 五件全闭包拷贝 + 依赖改指 file:./members/<pkg>
   const bundleDir = join(outDir, BUNDLE_REL)
   copyPackageToTree(forgeEntry.sourceDir, bundleDir)
   for (const entry of packages.slice(1)) {
-    copyPackageToTree(entry.sourceDir, join(bundleDir, 'members', entry.name.slice('@dsh-forge/'.length)))
+    copyPackageToTree(
+      entry.sourceDir,
+      join(bundleDir, 'members', entry.name.slice('@dsh-forge/'.length)),
+    )
   }
   const bundleManifest = readJson(join(bundleDir, 'package.json'))
   bundleManifest.dependencies = bundleDependencies(forgeManifest)
-  writeFileSync(join(bundleDir, 'package.json'), `${JSON.stringify(bundleManifest, null, 2)}\n`)
+  writeFileSync(
+    join(bundleDir, 'package.json'),
+    `${JSON.stringify(bundleManifest, null, 2)}\n`,
+  )
   // pnpm 构建批准表随交付目录补发（独立目录无 workspace 上游）——空批准表消
   // ignored-builds 门（闭包零安装脚本，1.40 起 better-sqlite3 条目退役）
   writeFileSync(
@@ -224,32 +289,56 @@ export function assembleRelease({ repoRoot = REPO_ROOT, outDir, tarball = true, 
   // 技能实例），任何改写/增补面已退役；不等即红（出树前堵截）。前置断言（正本在场 +
   // 含 insert 块）并入恒等校验——基座断裂即不等即红。
   const bundlePatchPath = join(bundleDir, 'cordis.patch.yml')
-  const forgePatchRel = readJson(join(forgeEntry.sourceDir, 'package.json')).dsh?.bundle?.patch
-  if (typeof forgePatchRel !== 'string') throw new Error('交付恒等校验失败：forge dsh.bundle.patch 声明缺席')
+  const forgePatchRel = readJson(join(forgeEntry.sourceDir, 'package.json')).dsh
+    ?.bundle?.patch
+  if (typeof forgePatchRel !== 'string')
+    throw new Error('交付恒等校验失败：forge dsh.bundle.patch 声明缺席')
   const sourcePatchPath = join(forgeEntry.sourceDir, forgePatchRel)
-  if (!existsSync(sourcePatchPath)) throw new Error('交付恒等校验失败：forge 正本 patch 缺席')
+  if (!existsSync(sourcePatchPath))
+    throw new Error('交付恒等校验失败：forge 正本 patch 缺席')
   const sourcePatchText = readFileSync(sourcePatchPath, 'utf8')
-  if (!/^- insert:/m.test(sourcePatchText)) throw new Error('交付恒等校验失败：forge 正本 patch 无 insert 块')
-  if (!existsSync(bundlePatchPath) || readFileSync(bundlePatchPath, 'utf8') !== sourcePatchText) {
-    throw new Error('交付恒等校验失败：交付 cordis.patch.yml ≢ forge 正本（WYSIWYG 铁律——逐字节一致断言红）')
+  if (!/^- insert:/m.test(sourcePatchText))
+    throw new Error('交付恒等校验失败：forge 正本 patch 无 insert 块')
+  if (
+    !existsSync(bundlePatchPath) ||
+    readFileSync(bundlePatchPath, 'utf8') !== sourcePatchText
+  ) {
+    throw new Error(
+      '交付恒等校验失败：交付 cordis.patch.yml ≢ forge 正本（WYSIWYG 铁律——逐字节一致断言红）',
+    )
   }
   // manifest 版本清单
   const manifest = {
     generator: 'scripts/package-release.mjs',
     generatedAt: new Date().toISOString(),
     channels: {
-      bundle: { dir: BUNDLE_REL.replaceAll(sep, '/'), deps: bundleManifest.dependencies },
-      solo: { dir: SOLO_REL.replaceAll(sep, '/'), deps: soloManifest.dependencies },
+      bundle: {
+        dir: BUNDLE_REL.replaceAll(sep, '/'),
+        deps: bundleManifest.dependencies,
+      },
+      solo: {
+        dir: SOLO_REL.replaceAll(sep, '/'),
+        deps: soloManifest.dependencies,
+      },
     },
     packages: Object.fromEntries(
-      Object.entries(treeDirs).map(([name, dir]) => [name, { version: versions[name], dir: relative(outDir, dir).replaceAll(sep, '/') }]),
+      Object.entries(treeDirs).map(([name, dir]) => [
+        name,
+        {
+          version: versions[name],
+          dir: relative(outDir, dir).replaceAll(sep, '/'),
+        },
+      ]),
     ),
   }
   const manifestPath = join(outDir, 'manifest.json')
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   let tarballPath
   if (tarball) {
-    tarballPath = join(dirname(outDir), `forge-bundle-${versions[forgeEntry.name]}.tgz`)
+    tarballPath = join(
+      dirname(outDir),
+      `forge-bundle-${versions[forgeEntry.name]}.tgz`,
+    )
     buildTarball(bundleDir, tarballPath)
   }
   return { treeDir: outDir, bundleDir, manifestPath, tarballPath, warnings }
@@ -265,16 +354,25 @@ export function verifyPackageFields(pkgDir, label) {
   } catch {
     return [tag('package.json 不可解析（非法 JSON）')]
   }
-  if (typeof pkg.version !== 'string' || !SEMVER.test(pkg.version)) return [tag(`version 非法：${String(pkg.version)}`)]
+  if (typeof pkg.version !== 'string' || !SEMVER.test(pkg.version))
+    return [tag(`version 非法：${String(pkg.version)}`)]
   const patchRel = pkg.dsh?.bundle?.patch
-  if (typeof patchRel !== 'string' || patchRel === '') violations.push(tag('dsh.bundle.patch 缺声明'))
-  else if (!existsSync(join(pkgDir, patchRel))) violations.push(tag(`patch 路径解析断裂：${patchRel}`))
+  if (typeof patchRel !== 'string' || patchRel === '')
+    violations.push(tag('dsh.bundle.patch 缺声明'))
+  else if (!existsSync(join(pkgDir, patchRel)))
+    violations.push(tag(`patch 路径解析断裂：${patchRel}`))
   const client = pkg.dsh?.client
   if (client !== undefined && client !== null) {
     const bundles = clientBundlePaths(pkg)
-    if (bundles.length === 0) violations.push(tag('dsh.client 已声明而 client bundle 路径缺席（platform/exports 零可解析指向）'))
+    if (bundles.length === 0)
+      violations.push(
+        tag(
+          'dsh.client 已声明而 client bundle 路径缺席（platform/exports 零可解析指向）',
+        ),
+      )
     for (const rel of bundles) {
-      if (!existsSync(join(pkgDir, rel))) violations.push(tag(`client bundle 文件缺席：${rel}`))
+      if (!existsSync(join(pkgDir, rel)))
+        violations.push(tag(`client bundle 文件缺席：${rel}`))
     }
   }
   return violations
@@ -306,18 +404,30 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
     // ②物侧——在场条目逐项落树
     const srcPkg = readJson(join(entry.sourceDir, 'package.json'))
     for (const rel of srcPkg.files ?? []) {
-      if (!existsSync(join(entry.sourceDir, rel))) violations.push(`${entry.name}: files 声明条目源缺席（拷贝静默遗漏）：${rel}`)
+      if (!existsSync(join(entry.sourceDir, rel)))
+        violations.push(
+          `${entry.name}: files 声明条目源缺席（拷贝静默遗漏）：${rel}`,
+        )
     }
     for (const rel of sourceFileEntries(entry.sourceDir, srcPkg)) {
-      if (!existsSync(join(dir, rel))) violations.push(`${entry.name}: files 条目拷贝遗漏：${rel}`)
+      if (!existsSync(join(dir, rel)))
+        violations.push(`${entry.name}: files 条目拷贝遗漏：${rel}`)
     }
     // 五件各件自带插行断言（solo 语义在五件侧——plain dependency 不进层，五件单装
     // 靠自带插行激活；forge 单行自插后成员 patch 不得被误剥）
     if (entry !== packages[0]) {
       const memberPatchRel = srcPkg.dsh?.bundle?.patch
-      if (typeof memberPatchRel === 'string' && existsSync(join(dir, memberPatchRel))) {
-        const memberInserts = patchInsertEntryNames(readFileSync(join(dir, memberPatchRel), 'utf8'))
-        if (!memberInserts.includes(entry.name)) violations.push(`${entry.name}: 自带插行缺席（成员 patch 须含本包 name 插行）`)
+      if (
+        typeof memberPatchRel === 'string' &&
+        existsSync(join(dir, memberPatchRel))
+      ) {
+        const memberInserts = patchInsertEntryNames(
+          readFileSync(join(dir, memberPatchRel), 'utf8'),
+        )
+        if (!memberInserts.includes(entry.name))
+          violations.push(
+            `${entry.name}: 自带插行缺席（成员 patch 须含本包 name 插行）`,
+          )
       }
     }
   }
@@ -329,10 +439,14 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
       continue
     }
     const actual = readJson(join(dir, 'package.json')).version
-    if (actual !== meta.version) violations.push(`${name}: 版本不一致 manifest=${meta.version} tree=${actual}`)
+    if (actual !== meta.version)
+      violations.push(
+        `${name}: 版本不一致 manifest=${meta.version} tree=${actual}`,
+      )
   }
   for (const entry of packages) {
-    if (manifest.packages?.[entry.name] === undefined) violations.push(`${entry.name}: manifest 版本清单缺条目`)
+    if (manifest.packages?.[entry.name] === undefined)
+      violations.push(`${entry.name}: manifest 版本清单缺条目`)
   }
   // forge bundle 六插行断言（forge-aggregate-bundle 形态：forge 自插行 + 成员插行，
   // 顺序随成员清单单源）+ file: 依赖快层契约断言（指称恰落发布树兄弟目录——file: 孤立
@@ -340,25 +454,41 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
   const forgeTreeDir = join(treeDir, 'forge')
   const forgePkg = readJson(join(forgeTreeDir, 'package.json'))
   const patchRel = forgePkg.dsh?.bundle?.patch
-  if (typeof patchRel !== 'string' || !existsSync(join(forgeTreeDir, patchRel))) {
+  if (
+    typeof patchRel !== 'string' ||
+    !existsSync(join(forgeTreeDir, patchRel))
+  ) {
     violations.push('forge: dsh.bundle.patch 缺声明或文件缺席')
   } else {
-    const bundleInserts = patchInsertEntryNames(readFileSync(join(forgeTreeDir, patchRel), 'utf8'))
+    const bundleInserts = patchInsertEntryNames(
+      readFileSync(join(forgeTreeDir, patchRel), 'utf8'),
+    )
     const expectedInserts = packages.map((p) => p.name)
     // 成员包含性断言（preset/skills 行同入 insert 块——额外条目合法，成员缺席即红）
-    const missing = expectedInserts.filter((name) => !bundleInserts.includes(name))
+    const missing = expectedInserts.filter(
+      (name) => !bundleInserts.includes(name),
+    )
     if (missing.length > 0) {
-      violations.push(`forge: bundle 插行清单漂移（成员缺席 ${JSON.stringify(missing)}，实际 ${JSON.stringify(bundleInserts.slice(0, 12))}…）`)
+      violations.push(
+        `forge: bundle 插行清单漂移（成员缺席 ${JSON.stringify(missing)}，实际 ${JSON.stringify(bundleInserts.slice(0, 12))}…）`,
+      )
     }
     for (const [depName, spec] of Object.entries(forgePkg.dependencies ?? {})) {
       if (!spec.startsWith('file:')) continue
-      if (!spec.startsWith('file:../')) violations.push(`forge: 依赖非发布树相对 file: 形态 ${depName} "${spec}"`)
+      if (!spec.startsWith('file:../'))
+        violations.push(
+          `forge: 依赖非发布树相对 file: 形态 ${depName} "${spec}"`,
+        )
       const depDir = resolve(forgeTreeDir, spec.slice('file:'.length))
       const depPkgPath = join(depDir, 'package.json')
       if (!existsSync(depPkgPath)) {
-        violations.push(`forge: file: 依赖指称悬空 ${depName} "${spec}"（发布树 ${relative(treeDir, depDir)} 目录/package.json 缺席）`)
+        violations.push(
+          `forge: file: 依赖指称悬空 ${depName} "${spec}"（发布树 ${relative(treeDir, depDir)} 目录/package.json 缺席）`,
+        )
       } else if (readJson(depPkgPath).name !== depName) {
-        violations.push(`forge: file: 依赖指称包名不吻合 ${depName} → "${spec}"（实际 ${readJson(depPkgPath).name}）`)
+        violations.push(
+          `forge: file: 依赖指称包名不吻合 ${depName} → "${spec}"（实际 ${readJson(depPkgPath).name}）`,
+        )
       }
     }
   }
@@ -368,25 +498,44 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
     violations.push('solo 变体缺席（solo/forge）')
   } else {
     const soloPkg = readJson(join(soloDir, 'package.json'))
-    const residual = Object.values(soloPkg.dependencies ?? {}).filter((spec) => spec.startsWith('file:'))
-    if (residual.length > 0) violations.push(`solo: 残留 file: 依赖 ${residual.length} 条`)
+    const residual = Object.values(soloPkg.dependencies ?? {}).filter((spec) =>
+      spec.startsWith('file:'),
+    )
+    if (residual.length > 0)
+      violations.push(`solo: 残留 file: 依赖 ${residual.length} 条`)
     const soloPatchRel = soloPkg.dsh?.bundle?.patch
-    if (typeof soloPatchRel !== 'string' || !existsSync(join(soloDir, soloPatchRel))) {
+    if (
+      typeof soloPatchRel !== 'string' ||
+      !existsSync(join(soloDir, soloPatchRel))
+    ) {
       violations.push('solo: dsh.bundle.patch 缺声明或文件缺席')
     } else {
-    const soloNames = patchInsertEntryNames(readFileSync(join(soloDir, soloPatchRel), 'utf8'))
-    const sourceForgeDir = sourceByName.get(forgePkg.name)
-    const sourceForgePkg = sourceForgeDir !== undefined ? readJson(join(sourceForgeDir, 'package.json')) : undefined
-    const sourcePatchRel = sourceForgePkg?.dsh?.bundle?.patch
-    if (typeof sourcePatchRel !== 'string') {
-      violations.push('solo: 源正本 patch 声明缺席（正本一致性比对无从进行）')
-    } else {
-      const sourceText = readFileSync(join(sourceForgeDir, sourcePatchRel), 'utf8')
-      const soloText = readFileSync(join(soloDir, soloPatchRel), 'utf8')
-      if (patchInsertEntryNames(sourceText).join('|') !== patchInsertEntryNames(soloText).join('|')) {
-        violations.push(`solo: 插行清单与源正本漂移（源 [${patchInsertEntryNames(sourceText).join(', ')}] vs solo [${soloNames.join(', ')}]）`)
+      const soloNames = patchInsertEntryNames(
+        readFileSync(join(soloDir, soloPatchRel), 'utf8'),
+      )
+      const sourceForgeDir = sourceByName.get(forgePkg.name)
+      const sourceForgePkg =
+        sourceForgeDir !== undefined
+          ? readJson(join(sourceForgeDir, 'package.json'))
+          : undefined
+      const sourcePatchRel = sourceForgePkg?.dsh?.bundle?.patch
+      if (typeof sourcePatchRel !== 'string') {
+        violations.push('solo: 源正本 patch 声明缺席（正本一致性比对无从进行）')
+      } else {
+        const sourceText = readFileSync(
+          join(sourceForgeDir, sourcePatchRel),
+          'utf8',
+        )
+        const soloText = readFileSync(join(soloDir, soloPatchRel), 'utf8')
+        if (
+          patchInsertEntryNames(sourceText).join('|') !==
+          patchInsertEntryNames(soloText).join('|')
+        ) {
+          violations.push(
+            `solo: 插行清单与源正本漂移（源 [${patchInsertEntryNames(sourceText).join(', ')}] vs solo [${soloNames.join(', ')}]）`,
+          )
+        }
       }
-    }
     }
     violations.push(...verifyPackageFields(soloDir, 'solo/forge'))
   }
@@ -402,7 +551,8 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
   const violations = []
   const packages = discoverPackages(repoRoot)
   const forgePkgPath = join(bundleDir, 'package.json')
-  if (!existsSync(forgePkgPath)) return [`bundle: forge 壳 package.json 缺席 ${bundleDir}`]
+  if (!existsSync(forgePkgPath))
+    return [`bundle: forge 壳 package.json 缺席 ${bundleDir}`]
   const forgePkg = readJson(forgePkgPath)
   violations.push(...verifyPackageFields(bundleDir, 'bundle'))
   for (const entry of packages.slice(1)) {
@@ -416,18 +566,38 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
     // 拷贝完整性双向对账①声明侧（源 files[] 逐项在场——缺失条目静默过滤即隐患）
     const srcPkg = readJson(join(entry.sourceDir, 'package.json'))
     for (const rel of srcPkg.files ?? []) {
-      if (!existsSync(join(entry.sourceDir, rel))) violations.push(`bundle: members/${short} files 声明条目源缺席（拷贝静默遗漏）：${rel}`)
+      if (!existsSync(join(entry.sourceDir, rel)))
+        violations.push(
+          `bundle: members/${short} files 声明条目源缺席（拷贝静默遗漏）：${rel}`,
+        )
     }
     // skills 锚目录在场（成员 files[] 声明 skills 即交付 patch skills 行 customSkillDirs 自锚
     // members/<pkg>/skills——目录缺席锚落空；未声明 skills 的成员零技能，不设锚）
-    if ((srcPkg.files ?? []).includes('skills') && !existsSync(join(dir, 'skills'))) violations.push(`bundle: members/${short} skills 锚目录缺席（交付 patch skills 行自锚落空）`)
-    for (const relFile of listFilesRel(entry.sourceDir).filter((f) => (srcPkg.files ?? []).some((e) => f === e || f.startsWith(`${e}/`)))) {
-      if (!existsSync(join(dir, relFile))) violations.push(`bundle: members/${short} 闭包拷贝遗漏：${relFile}`)
+    if (
+      (srcPkg.files ?? []).includes('skills') &&
+      !existsSync(join(dir, 'skills'))
+    )
+      violations.push(
+        `bundle: members/${short} skills 锚目录缺席（交付 patch skills 行自锚落空）`,
+      )
+    for (const relFile of listFilesRel(entry.sourceDir).filter((f) =>
+      (srcPkg.files ?? []).some((e) => f === e || f.startsWith(`${e}/`)),
+    )) {
+      if (!existsSync(join(dir, relFile)))
+        violations.push(`bundle: members/${short} 闭包拷贝遗漏：${relFile}`)
     }
     const memberPatchRel = srcPkg.dsh?.bundle?.patch
-    if (typeof memberPatchRel === 'string' && existsSync(join(dir, memberPatchRel))) {
-      const inserts = patchInsertEntryNames(readFileSync(join(dir, memberPatchRel), 'utf8'))
-      if (!inserts.includes(entry.name)) violations.push(`bundle: members/${short} 自带插行缺席（solo 语义随包）`)
+    if (
+      typeof memberPatchRel === 'string' &&
+      existsSync(join(dir, memberPatchRel))
+    ) {
+      const inserts = patchInsertEntryNames(
+        readFileSync(join(dir, memberPatchRel), 'utf8'),
+      )
+      if (!inserts.includes(entry.name))
+        violations.push(
+          `bundle: members/${short} 自带插行缺席（solo 语义随包）`,
+        )
     }
   }
   const declared = new Set()
@@ -435,54 +605,92 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
     if (!spec.startsWith('file:')) continue
     declared.add(depName)
     const short = depName.slice('@dsh-forge/'.length)
-    if (spec !== `file:./members/${short}`) violations.push(`bundle: 依赖非 in-tree file:./members/ 形态 ${depName} "${spec}"`)
+    if (spec !== `file:./members/${short}`)
+      violations.push(
+        `bundle: 依赖非 in-tree file:./members/ 形态 ${depName} "${spec}"`,
+      )
     const depDir = resolve(bundleDir, spec.slice('file:'.length))
-    if (!depDir.startsWith(bundleDir + sep)) violations.push(`bundle: file: 依赖指向交付目录外 ${depName} "${spec}"`)
+    if (!depDir.startsWith(bundleDir + sep))
+      violations.push(`bundle: file: 依赖指向交付目录外 ${depName} "${spec}"`)
     const depPkgPath = join(depDir, 'package.json')
     if (!existsSync(depPkgPath)) {
-      violations.push(`bundle: file: 依赖指称悬空 ${depName} "${spec}"（members/${short}/package.json 缺席）`)
+      violations.push(
+        `bundle: file: 依赖指称悬空 ${depName} "${spec}"（members/${short}/package.json 缺席）`,
+      )
     } else if (readJson(depPkgPath).name !== depName) {
-      violations.push(`bundle: file: 依赖指称包名不吻合 ${depName} → "${spec}"（实际 ${readJson(depPkgPath).name}）`)
+      violations.push(
+        `bundle: file: 依赖指称包名不吻合 ${depName} → "${spec}"（实际 ${readJson(depPkgPath).name}）`,
+      )
     }
   }
   for (const entry of packages.slice(1)) {
-    if (!declared.has(entry.name)) violations.push(`bundle: forge 依赖缺成员条目 ${entry.name}`)
+    if (!declared.has(entry.name))
+      violations.push(`bundle: forge 依赖缺成员条目 ${entry.name}`)
   }
   // overrides 退役（1.40——better-sqlite3 依赖零残留，发布树 pnpm.overrides 不复存在）
   if (forgePkg.pnpm?.overrides !== undefined) {
-    violations.push(`bundle: pnpm.overrides 已退役仍残留（1.40 node:sqlite 迁移——期望无 overrides，实际 ${JSON.stringify(forgePkg.pnpm.overrides)}）`)
+    violations.push(
+      `bundle: pnpm.overrides 已退役仍残留（1.40 node:sqlite 迁移——期望无 overrides，实际 ${JSON.stringify(forgePkg.pnpm.overrides)}）`,
+    )
   }
   // 交付 patch 顶层禁承带 skills 行（forge-aggregate-bundle 1.34 技能预设独占收敛——
   // 五件顶层 skills 行退役为设计，标准模式零成员技能；技能走 preset 子树实例。判定区分
   // 顶层与子树嵌套：insert 块直接子行（缩进 ≤4）出现 `- id: skill-filesystem-<short>`
   // 即红，preset 子树嵌套实例（缩进 ≥6）不误伤）。
   const bundlePatchPath = join(bundleDir, 'cordis.patch.yml')
-  if (!existsSync(bundlePatchPath)) return [...violations, 'bundle: 交付 patch cordis.patch.yml 缺席']
+  if (!existsSync(bundlePatchPath))
+    return [...violations, 'bundle: 交付 patch cordis.patch.yml 缺席']
   const bundlePatchText = readFileSync(bundlePatchPath, 'utf8')
-  for (const m of bundlePatchText.matchAll(/^(\s*)- id: (skill-filesystem-\S+)\s*$/gm)) {
-    if (m[1].length <= 4) violations.push(`bundle: 交付 patch 顶层禁承带 skills 行（技能预设独占——preset 子树实例承载）：${m[2]}`)
+  for (const m of bundlePatchText.matchAll(
+    /^(\s*)- id: (skill-filesystem-\S+)\s*$/gm,
+  )) {
+    if (m[1].length <= 4)
+      violations.push(
+        `bundle: 交付 patch 顶层禁承带 skills 行（技能预设独占——preset 子树实例承载）：${m[2]}`,
+      )
   }
   // preset-forge 子树 skills 实例在场（正本自含——缺席即 Forge 预设技能落空）；
   // preset-headhunter 块在场（正本自含承带——WYSIWYG 铁律，猎头预设随交付 patch）
   if (bundlePatchText.includes('- id: preset-forge')) {
-    if (!bundlePatchText.includes('- id: skill-filesystem-forge') || !bundlePatchText.includes('providerName: filesystem-forge')) {
-      violations.push('bundle: preset-forge 子树 skills 实例缺席（skill-filesystem-forge / providerName filesystem-forge）')
+    if (
+      !bundlePatchText.includes('- id: skill-filesystem-forge') ||
+      !bundlePatchText.includes('providerName: filesystem-forge')
+    ) {
+      violations.push(
+        'bundle: preset-forge 子树 skills 实例缺席（skill-filesystem-forge / providerName filesystem-forge）',
+      )
     }
   }
   if (bundlePatchText.includes('- id: preset-headhunter')) {
-    if (!bundlePatchText.includes('- id: skill-filesystem-expert-squad') || !bundlePatchText.includes('providerName: filesystem-expert-squad')) {
-      violations.push('bundle: preset-headhunter 块 skills 实例缺席（正本自含承带断裂——猎头预设技能落空）')
+    if (
+      !bundlePatchText.includes('- id: skill-filesystem-expert-squad') ||
+      !bundlePatchText.includes('providerName: filesystem-expert-squad')
+    ) {
+      violations.push(
+        'bundle: preset-headhunter 块 skills 实例缺席（正本自含承带断裂——猎头预设技能落空）',
+      )
     }
   }
   // WYSIWYG 只读恒等断言：交付 patch ≡ forge 正本逐字节一致（不等即红）
   {
     const srcPkg = readJson(join(packages[0].sourceDir, 'package.json'))
     const srcPatchRel = srcPkg.dsh?.bundle?.patch
-    const srcPatchPath = typeof srcPatchRel === 'string' ? join(packages[0].sourceDir, srcPatchRel) : undefined
-    if (typeof srcPatchRel !== 'string' || srcPatchPath === undefined || !existsSync(srcPatchPath)) {
-      violations.push('bundle: forge 正本 patch 声明缺席或文件缺席（恒等断言无从进行）')
+    const srcPatchPath =
+      typeof srcPatchRel === 'string'
+        ? join(packages[0].sourceDir, srcPatchRel)
+        : undefined
+    if (
+      typeof srcPatchRel !== 'string' ||
+      srcPatchPath === undefined ||
+      !existsSync(srcPatchPath)
+    ) {
+      violations.push(
+        'bundle: forge 正本 patch 声明缺席或文件缺席（恒等断言无从进行）',
+      )
     } else if (readFileSync(srcPatchPath, 'utf8') !== bundlePatchText) {
-      violations.push('bundle: 交付 patch ≢ forge 正本（WYSIWYG 铁律——逐字节一致断言红）')
+      violations.push(
+        'bundle: 交付 patch ≢ forge 正本（WYSIWYG 铁律——逐字节一致断言红）',
+      )
     }
   }
   // exclude 行退役断言（bug bfd37960 回归根因）：零 tool-exclude-office 行 + preset 子树
@@ -490,19 +698,28 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
   // 包裸名插行 name——随成员清单单源，fixture 仓同构）。
   const allowedBareNames = new Set(packages.map((p) => p.name))
   if (/^\s*- id: tool-exclude-office\s*$/m.test(bundlePatchText)) {
-    violations.push('bundle: 交付 patch 残留 tool-exclude-office 行（exclude 行全通道退役——bug bfd37960）')
+    violations.push(
+      'bundle: 交付 patch 残留 tool-exclude-office 行（exclude 行全通道退役——bug bfd37960）',
+    )
   }
-  for (const m of bundlePatchText.matchAll(/^\s+name: ['"](@dsh-forge\/[^'"]+)['"]\s*$/gm)) {
+  for (const m of bundlePatchText.matchAll(
+    /^\s+name: ['"](@dsh-forge\/[^'"]+)['"]\s*$/gm,
+  )) {
     if (!allowedBareNames.has(m[1])) {
-      violations.push(`bundle: preset 子树残留 @dsh-forge/ 子路径 name（profile 根解析封锁——预设 broken 判例）：${m[1]}`)
+      violations.push(
+        `bundle: preset 子树残留 @dsh-forge/ 子路径 name（profile 根解析封锁——预设 broken 判例）：${m[1]}`,
+      )
     }
   }
   const wsPath = join(bundleDir, 'pnpm-workspace.yaml')
   if (!existsSync(wsPath)) {
-    violations.push('bundle: pnpm-workspace.yaml 缺席（allowBuilds 批准表未随交付目录补发）')
+    violations.push(
+      'bundle: pnpm-workspace.yaml 缺席（allowBuilds 批准表未随交付目录补发）',
+    )
   } else {
     const wsText = readFileSync(wsPath, 'utf8')
-    if (!/^allowBuilds:/m.test(wsText)) violations.push('bundle: pnpm-workspace.yaml 缺 allowBuilds 段')
+    if (!/^allowBuilds:/m.test(wsText))
+      violations.push('bundle: pnpm-workspace.yaml 缺 allowBuilds 段')
   }
   return violations
 }
@@ -518,12 +735,19 @@ export function buildTarball(bundleDir, tgzPath) {
   try {
     const stageRoot = join(stageDir, 'package')
     cpSync(bundleDir, stageRoot, { recursive: true, dereference: true })
-    const r = spawnSync('tar', ['-czf', tgzPath, '-C', stageDir, 'package'], { encoding: 'utf8', windowsHide: true })
-    if (r.status !== 0) throw new Error(`tgz 产出失败（exit ${r.status}）：${String(r.stderr ?? '').trim()}`)
+    const r = spawnSync('tar', ['-czf', tgzPath, '-C', stageDir, 'package'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+    if (r.status !== 0)
+      throw new Error(
+        `tgz 产出失败（exit ${r.status}）：${String(r.stderr ?? '').trim()}`,
+      )
   } finally {
     rmSync(stageDir, { recursive: true, force: true })
   }
-  if (!existsSync(tgzPath) || statSync(tgzPath).size === 0) throw new Error(`tgz 产物缺席或为空：${tgzPath}`)
+  if (!existsSync(tgzPath) || statSync(tgzPath).size === 0)
+    throw new Error(`tgz 产物缺席或为空：${tgzPath}`)
   return tgzPath
 }
 
@@ -538,11 +762,24 @@ function main(argv) {
   const repoRoot = rootFlag !== undefined ? resolve(rootFlag) : REPO_ROOT
   // 缺省输出 = release/forge-bundle/{version}（版本取 forge 包 version——用户裁定 2026-11-22：
   // 版本化目录随版本自然累积，显式 --out 仍可覆盖）。
-  const outDir = outFlag !== undefined
-    ? resolve(outFlag)
-    : join(REPO_ROOT, 'release', 'forge-bundle', readJson(join(REPO_ROOT, FORGE_DIR_REL, 'package.json')).version)
-  const { treeDir, bundleDir, manifestPath, tarballPath } = assembleRelease({ repoRoot, outDir, tarball })
-  const violations = [...verifyReleaseTree(treeDir, { repoRoot }), ...verifyBundleClosure(bundleDir, { repoRoot })]
+  const outDir =
+    outFlag !== undefined
+      ? resolve(outFlag)
+      : join(
+          REPO_ROOT,
+          'release',
+          'forge-bundle',
+          readJson(join(REPO_ROOT, FORGE_DIR_REL, 'package.json')).version,
+        )
+  const { treeDir, bundleDir, manifestPath, tarballPath } = assembleRelease({
+    repoRoot,
+    outDir,
+    tarball,
+  })
+  const violations = [
+    ...verifyReleaseTree(treeDir, { repoRoot }),
+    ...verifyBundleClosure(bundleDir, { repoRoot }),
+  ]
   if (violations.length > 0) {
     console.error(`[package-release] 发布树机检 ${violations.length} 处违规：`)
     for (const v of violations) console.error(`  - ${v}`)
@@ -550,8 +787,11 @@ function main(argv) {
   }
   console.log(`[package-release] 发布树机检全绿：${treeDir}`)
   console.log(`[package-release] manifest：${manifestPath}`)
-  if (tarballPath !== undefined) console.log(`[package-release] tgz：${tarballPath}`)
+  if (tarballPath !== undefined)
+    console.log(`[package-release] tgz：${tarballPath}`)
 }
 
-const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isCli =
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isCli) main(process.argv.slice(2))

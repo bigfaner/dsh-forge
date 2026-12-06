@@ -35,7 +35,9 @@ describe('G1 静态半：anchors.ts 官方锚单源（左栏影子退役后形�
       'SIDEBAR_FLATLIST',
       'RENAME_INPUT',
     ]) {
-      expect(anchorsSource, `旧锚常量 ${name} 应已删/改指`).not.toMatch(new RegExp(`\\b${name}\\b`))
+      expect(anchorsSource, `旧锚常量 ${name} 应已删/改指`).not.toMatch(
+        new RegExp(`\\b${name}\\b`),
+      )
     }
   })
 

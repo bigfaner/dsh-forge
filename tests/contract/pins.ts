@@ -36,7 +36,9 @@ const ANCHOR_PROJECTS = [
   'lib/api',
 ] as const
 
-const ANCHOR_REQUIRES = ANCHOR_PROJECTS.map((dir) => createRequire(join(ROOT, dir, 'package.json')))
+const ANCHOR_REQUIRES = ANCHOR_PROJECTS.map((dir) =>
+  createRequire(join(ROOT, dir, 'package.json')),
+)
 
 /** 上游包根解析（首个可达锚胜出；全不可达 = 被测物随壳退役 fail-loud） */
 function resolveUpstream(name: string): string {
@@ -59,20 +61,32 @@ export function upstreamDir(_anchor: Anchor, name: string): string {
 }
 
 /** 读上游包内文件文本（d.ts / README / client bundle 等随包分发面） */
-export function readUpstream(_anchor: Anchor, name: string, relPath: string): string {
+export function readUpstream(
+  _anchor: Anchor,
+  name: string,
+  relPath: string,
+): string {
   return readFileSync(join(upstreamDir(_anchor, name), relPath), 'utf8')
 }
 
 /** 上游 package.json（解析后的 JSON 对象） */
-export function upstreamPkg(_anchor: Anchor, name: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(upstreamDir(_anchor, name), 'package.json'), 'utf8')) as Record<string, unknown>
+export function upstreamPkg(
+  _anchor: Anchor,
+  name: string,
+): Record<string, unknown> {
+  return JSON.parse(
+    readFileSync(join(upstreamDir(_anchor, name), 'package.json'), 'utf8'),
+  ) as Record<string, unknown>
 }
 
 /**
  * 动态引入上游包模块（bare 说明符在 tests/ 不解析，经锚点 require.resolve 转文件 URL）。
  * 仅用于无浏览器副作用的入口（Node 直载通过；浏览器面 bundle 走文本 pin）。
  */
-export async function importUpstream(_anchor: Anchor, specifier: string): Promise<Record<string, unknown>> {
+export async function importUpstream(
+  _anchor: Anchor,
+  specifier: string,
+): Promise<Record<string, unknown>> {
   let entry: string | undefined
   for (const req of ANCHOR_REQUIRES) {
     try {
@@ -83,9 +97,14 @@ export async function importUpstream(_anchor: Anchor, specifier: string): Promis
     }
   }
   if (entry === undefined) {
-    throw new Error(`上游入口 ${specifier} 不在任何存活 workspace 锚的依赖树内——apps/ 退役后不可达，该 pin 的被测物随壳退役`)
+    throw new Error(
+      `上游入口 ${specifier} 不在任何存活 workspace 锚的依赖树内——apps/ 退役后不可达，该 pin 的被测物随壳退役`,
+    )
   }
-  const mod = (await import(pathToFileURL(entry).href)) as Record<string, unknown>
+  const mod = (await import(pathToFileURL(entry).href)) as Record<
+    string,
+    unknown
+  >
   return mod
 }
 
@@ -96,7 +115,11 @@ export function expectPinnedVersion(_anchor: Anchor, name: string): void {
 }
 
 /** d.ts 文本按需读（快捷面） */
-export function readTypes(_anchor: Anchor, name: string, relPath: string): string {
+export function readTypes(
+  _anchor: Anchor,
+  name: string,
+  relPath: string,
+): string {
   return norm(readUpstream(_anchor, name, relPath))
 }
 
@@ -113,10 +136,18 @@ export function norm(text: string): string {
  * 文档注释行天然排除——tsc d.ts 输出格式稳定）。须传原始文本（非 norm 压缩）。
  * 用于「成员集 pin」：上游增删公开面成员即红（漂移检测），成员内部形状不逐字 pin（防脆断）。
  */
-export function interfaceMembers(rawTypes: string, interfaceName: string): string[] {
-  const re = new RegExp(`export interface ${interfaceName} \\{\\n([\\s\\S]*?)\\n\\}`)
+export function interfaceMembers(
+  rawTypes: string,
+  interfaceName: string,
+): string[] {
+  const re = new RegExp(
+    `export interface ${interfaceName} \\{\\n([\\s\\S]*?)\\n\\}`,
+  )
   const block = rawTypes.match(re)?.[1]
-  expect(block, `d.ts 未找到 export interface ${interfaceName}（或块内为空）`).toBeTruthy()
+  expect(
+    block,
+    `d.ts 未找到 export interface ${interfaceName}（或块内为空）`,
+  ).toBeTruthy()
   const members = new Set<string>()
   for (const line of (block as string).split('\n')) {
     const m = line.match(/^ {4}(?:readonly )?([A-Za-z_$][\w$]*)\??\s*:/)
@@ -131,7 +162,8 @@ export function interfaceMembers(rawTypes: string, interfaceName: string): strin
  */
 export function slotMapKeys(rawTypes: string): string[] {
   const keys = new Set<string>()
-  for (const m of rawTypes.matchAll(/^ {8}'([^']+)': \{$/gm)) keys.add(m[1] as string)
+  for (const m of rawTypes.matchAll(/^ {8}'([^']+)': \{$/gm))
+    keys.add(m[1] as string)
   return [...keys].sort()
 }
 
@@ -140,7 +172,10 @@ export function slotMapKeys(rawTypes: string): string[] {
  * 上游洞形状（single/list/chain + owner props 类型名）即替换占位的注册契约。
  */
 export function slotHole(rawTypes: string, holeName: string): string {
-  const re = new RegExp(`^ {8}'${holeName.replace(/[.*+?${}()|[\]\\]/g, '\\$&')}': \\{([\\s\\S]*?)^ {8}\\}`, 'm')
+  const re = new RegExp(
+    `^ {8}'${holeName.replace(/[.*+?${}()|[\]\\]/g, '\\$&')}': \\{([\\s\\S]*?)^ {8}\\}`,
+    'm',
+  )
   const m = rawTypes.match(re)
   expect(m, `SlotMap 未声明洞位 ${holeName}`).toBeTruthy()
   if (m === null) throw new Error(`SlotMap 未声明洞位 ${holeName}`) // 类型收窄（expect 不窄化——测试类型门）
@@ -148,7 +183,10 @@ export function slotHole(rawTypes: string, holeName: string): string {
 }
 
 /** 提取上游包 `dsh.client` 声明（boot manifest 组合依赖清单——包级公开常量面） */
-export function dshClientDecl(_anchor: Anchor, name: string): Record<string, unknown> {
+export function dshClientDecl(
+  _anchor: Anchor,
+  name: string,
+): Record<string, unknown> {
   const pkg = upstreamPkg(_anchor, name)
   const dsh = pkg['dsh'] as { client?: Record<string, unknown> } | undefined
   expect(dsh?.client, `${name} 缺 dsh.client 声明`).toBeTruthy()

@@ -43,7 +43,8 @@ describe('boundaries 机检 ①：域间零横向 import', () => {
     const violations: string[] = []
     for (const domain of domains) {
       for (const f of tsFiles(join(HOST_ROOT, domain))) {
-        for (const target of crossImports(f, domain)) violations.push(`${f} -> ${target}`)
+        for (const target of crossImports(f, domain))
+          violations.push(`${f} -> ${target}`)
       }
     }
     expect(violations).toEqual([])
@@ -57,7 +58,11 @@ describe('boundaries 机检 ①：域间零横向 import', () => {
       expect(read(f).match(/from '\.\.\/assembly\//)).toBeNull()
     }
     // assembly 至少消费一个域服务（向下方向活性——防白名单空转）
-    expect(read(`${HOST_ROOT}/assembly/projects-port.ts`).match(/from '\.\.\/projects\//)).not.toBeNull()
+    expect(
+      read(`${HOST_ROOT}/assembly/projects-port.ts`).match(
+        /from '\.\.\/projects\//,
+      ),
+    ).not.toBeNull()
   })
 })
 
@@ -65,7 +70,13 @@ describe('boundaries 机检 ②：裸 SQL 白名单唯一 repositories', () => {
   it('SQL 关键词/prepare 只落 db/（repositories + migrations + connection），域服务零直持', () => {
     const violations: string[] = []
     const sqlish = /\b(prepare\(|SELECT |INSERT INTO|DELETE FROM|CREATE TABLE)/
-    for (const domain of ['projects', 'worktrees', 'bugs', 'dirs', 'assembly']) {
+    for (const domain of [
+      'projects',
+      'worktrees',
+      'bugs',
+      'dirs',
+      'assembly',
+    ]) {
       for (const f of tsFiles(join(HOST_ROOT, domain))) {
         const src = read(f)
         // 逐行扫描——注释行（含 CREATE TABLE 字样的说明）不豁免语义边界：一律以

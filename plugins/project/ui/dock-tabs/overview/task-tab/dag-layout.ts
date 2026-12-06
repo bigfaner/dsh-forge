@@ -61,7 +61,9 @@ export function detectBackEdges(
   for (const id of taskIds) adj.set(id, [])
   for (const e of edges) {
     if (!nodes.has(e.prerequisiteId) || !nodes.has(e.taskId)) continue
-    adj.get(e.prerequisiteId)!.push({ to: e.taskId, key: edgeKey(e.prerequisiteId, e.taskId) })
+    adj
+      .get(e.prerequisiteId)!
+      .push({ to: e.taskId, key: edgeKey(e.prerequisiteId, e.taskId) })
   }
   const back = new Set<string>()
   const color = new Map<string, 1 | 2>()
@@ -114,7 +116,10 @@ export function layerTaskIds(
  * DAG 全布局（纯函数）：分层 → 行主序坐标（同层按输入序 = 服务端排序序）→ 画布尺寸 →
  * 边路径（前置底中 → 后续顶中三次贝塞尔；完成前置 = done 绿）。
  */
-export function layoutDag(tasks: readonly TaskCard[], edges: readonly TaskGraphEdge[]): DagLayout {
+export function layoutDag(
+  tasks: readonly TaskCard[],
+  edges: readonly TaskGraphEdge[],
+): DagLayout {
   if (tasks.length === 0) {
     return { width: DAG_PAD * 2, height: DAG_PAD * 2, nodes: [], edges: [] }
   }
@@ -149,7 +154,8 @@ export function layoutDag(tasks: readonly TaskCard[], edges: readonly TaskGraphE
     }
   }
   const width = DAG_PAD * 2 + maxPerRow * (DAG_NODE_W + DAG_GAP_X) - DAG_GAP_X
-  const height = DAG_PAD * 2 + (maxLayer + 1) * (DAG_NODE_H + DAG_GAP_Y) - DAG_GAP_Y
+  const height =
+    DAG_PAD * 2 + (maxLayer + 1) * (DAG_NODE_H + DAG_GAP_Y) - DAG_GAP_Y
 
   const pos = new Map(nodes.map((n) => [n.taskId, n]))
   const layoutEdges: DagLayoutEdge[] = []

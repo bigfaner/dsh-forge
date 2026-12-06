@@ -10,7 +10,11 @@
 // TOOLTIP_RETIRED_FILES 对位，apps/web 测试面零 node 类型位不重复承接）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ViewDropdown, VIEW_DROPDOWN_ITEMS, asTaskViewMode } from './ViewDropdown.js'
+import {
+  ViewDropdown,
+  VIEW_DROPDOWN_ITEMS,
+  asTaskViewMode,
+} from './ViewDropdown.js'
 
 const NOOP = (): void => {}
 
@@ -19,7 +23,12 @@ describe('ViewDropdown 锚钮（AC1——当前视图直出 + ▾）', () => {
     const labels = { list: '列表', dag: 'DAG', swim: '泳道' } as const
     for (const view of ['list', 'dag', 'swim'] as const) {
       const markup = renderToStaticMarkup(
-        <ViewDropdown view={view} open={false} onViewChange={NOOP} onOpenChange={NOOP} />,
+        <ViewDropdown
+          view={view}
+          open={false}
+          onViewChange={NOOP}
+          onOpenChange={NOOP}
+        />,
       )
       expect(markup).toContain(`视图：${labels[view]}`)
       expect(markup).toContain('▾')

@@ -27,7 +27,11 @@ import {
   type ScopedEventBail,
   type SelectionMenuHandle,
 } from './selection-menu.js'
-import { createQuoteReferenceSource, normalizeQuoteMessageText, type QuoteReferenceSource } from './quote-source.js'
+import {
+  createQuoteReferenceSource,
+  normalizeQuoteMessageText,
+  type QuoteReferenceSource,
+} from './quote-source.js'
 
 /** client face 激活产物（组合 apply 接线面）。 */
 export interface QuoteReferenceClientFace {
@@ -49,7 +53,8 @@ function readSessionsOf(source: unknown): ISessions | undefined {
 /** conversation 只读反射读取（ctx.reflect.get——缺席 = undefined）。 */
 function readConversationOf(ctx: Context): unknown {
   try {
-    const reflect = (ctx as { reflect?: { get?: (name: string) => unknown } }).reflect
+    const reflect = (ctx as { reflect?: { get?: (name: string) => unknown } })
+      .reflect
     if (typeof reflect?.get === 'function') return reflect.get('conversation')
     return (ctx as { conversation?: unknown }).conversation ?? undefined
   } catch {
@@ -66,7 +71,8 @@ function readServiceOf(source: unknown, name: string): unknown {
     // fail-soft
   }
   try {
-    const reflect = (source as { reflect?: { get?: (n: string) => unknown } }).reflect
+    const reflect = (source as { reflect?: { get?: (n: string) => unknown } })
+      .reflect
     if (typeof reflect?.get === 'function') return reflect.get(name)
   } catch {
     // fail-soft
@@ -76,7 +82,9 @@ function readServiceOf(source: unknown, name: string): unknown {
 
 /** ctx.bail 窄面读取（缺席 = undefined）。 */
 function readBailOf(ctx: Context): ScopedEventBail | undefined {
-  const bail = (ctx as { bail?: (actx: unknown, name: string, payload: unknown) => unknown }).bail
+  const bail = (
+    ctx as { bail?: (actx: unknown, name: string, payload: unknown) => unknown }
+  ).bail
   if (typeof bail !== 'function') return undefined
   return bail.bind(ctx)
 }
@@ -100,17 +108,34 @@ export function activeSessionIdOf(list: unknown): string | undefined {
   if (typeof byId !== 'object' || byId === null) return undefined
   for (const row of Object.values(byId as Record<string, unknown>)) {
     const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)?.retainedBy?.mainView
-    if (typeof id === 'string' && id !== '' && typeof mainView === 'number' && mainView > 0) return id
+    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
+      ?.retainedBy?.mainView
+    if (
+      typeof id === 'string' &&
+      id !== '' &&
+      typeof mainView === 'number' &&
+      mainView > 0
+    )
+      return id
   }
   return undefined
 }
 
 /** composer 输入 face 结构同型读取（官方 SessionInput 消费切片——形状漂移 = undefined）。 */
-function composerFaceOf(conversation: unknown, actx: unknown): QuoteComposerFace | undefined {
-  if (typeof conversation !== 'object' || conversation === null) return undefined
+function composerFaceOf(
+  conversation: unknown,
+  actx: unknown,
+): QuoteComposerFace | undefined {
+  if (typeof conversation !== 'object' || conversation === null)
+    return undefined
   try {
-    return (conversation as { input?: { for?: (a: unknown) => QuoteComposerFace | undefined } }).input?.for?.(actx) ?? undefined
+    return (
+      (
+        conversation as {
+          input?: { for?: (a: unknown) => QuoteComposerFace | undefined }
+        }
+      ).input?.for?.(actx) ?? undefined
+    )
   } catch {
     return undefined
   }
@@ -119,17 +144,27 @@ function composerFaceOf(conversation: unknown, actx: unknown): QuoteComposerFace
 /** 引用插入服务组装（真实 ctx 服务切片 → QuoteInsertServices 窄面；服务逐项
  * scope 优先、ctx 兜底——inject 注入 scope 只承载被注入服务（真机判例：
  * conversation/reflect 不在注入 scope 上），其余服务仍以主 ctx 读取）。 */
-function quoteInsertServicesFrom(ctx: Context, source?: unknown): QuoteInsertServices | undefined {
+function quoteInsertServicesFrom(
+  ctx: Context,
+  source?: unknown,
+): QuoteInsertServices | undefined {
   const origin = (source ?? ctx) as Context
   const sessions = readSessionsOf(origin) ?? readSessionsOf(ctx)
   const bail = readBailOf(ctx) ?? readBailOf(origin)
   if (sessions === undefined || bail === undefined) return undefined
   return {
-    sessions: { binding: (id) => sessions.binding(id as Parameters<typeof sessions.binding>[0]) },
+    sessions: {
+      binding: (id) =>
+        sessions.binding(id as Parameters<typeof sessions.binding>[0]),
+    },
     // conversation 惰性解析（每操作时点读——provide 晚于 apply，挂载期捕获 = 恒 undefined）
     conversation: {
       input: {
-        for: (actx) => composerFaceOf(readConversationOf(ctx) ?? readConversationOf(origin), actx),
+        for: (actx) =>
+          composerFaceOf(
+            readConversationOf(ctx) ?? readConversationOf(origin),
+            actx,
+          ),
       },
     },
     bail,
@@ -142,7 +177,8 @@ function quoteInsertServicesFrom(ctx: Context, source?: unknown): QuoteInsertSer
  * （非 cordis ctx，测试/直驱）= 只接线不挂卸载。
  */
 function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
-  const effect = (ctx as { effect?: (execute: () => unknown) => unknown }).effect
+  const effect = (ctx as { effect?: (execute: () => unknown) => unknown })
+    .effect
   if (typeof effect !== 'function') {
     mount()
     return
@@ -153,7 +189,9 @@ function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
 // 样式 factory 同步段注入（§5 取一：bundle 顶层、apply 之外——官方 modules 在模块
 // factory 物化同步返回后清点未打标 <style>（claimStyles）打 data-plugin 标，停用时
 // 随卸载移除；Node/无 DOM 求值环境由 styles.ts 静默跳过）。
-installQuoteReferenceStyles((globalThis as { document?: StyleDocument }).document)
+installQuoteReferenceStyles(
+  (globalThis as { document?: StyleDocument }).document,
+)
 
 /**
  * 选区浮出菜单装配（sessions + document 在场前提）：
@@ -166,7 +204,11 @@ installQuoteReferenceStyles((globalThis as { document?: StyleDocument }).documen
  *   直驱/快路径缺省 = ctx。Root cause: inject 回调时点服务落在注入 scope 上，
  *   重读 ctx.sessions = undefined → 菜单永不挂载）
  */
-export function mountQuoteSelectionMenu(ctx: Context, source?: unknown, quoteSource?: QuoteReferenceSource): SelectionMenuHandle | undefined {
+export function mountQuoteSelectionMenu(
+  ctx: Context,
+  source?: unknown,
+  quoteSource?: QuoteReferenceSource,
+): SelectionMenuHandle | undefined {
   if (typeof document === 'undefined') return undefined
   const origin = (source ?? ctx) as Context
   const sessions = readSessionsOf(origin) ?? readSessionsOf(ctx)
@@ -175,9 +217,18 @@ export function mountQuoteSelectionMenu(ctx: Context, source?: unknown, quoteSou
   // 全屏替身聚焦缝 + 引用现身反馈缝（1.45）：每点击时点读 cordis `superComposer`
   // 服务（super-composer 晚于本包 provide 也可达——挂载期一次性捕获会把缺席焊死）。
   // 服务/方法/调用任一漂移：聚焦 = false 回落；现身 = 静默跳过。
-  const superComposerFace = (): { focusFullscreenInput?: unknown; surfaceOnReference?: unknown } | undefined => {
-    const svc = readServiceOf(origin, 'superComposer') ?? readServiceOf(ctx, 'superComposer')
-    return typeof svc === 'object' && svc !== null ? (svc as { focusFullscreenInput?: unknown; surfaceOnReference?: unknown }) : undefined
+  const superComposerFace = ():
+    | { focusFullscreenInput?: unknown; surfaceOnReference?: unknown }
+    | undefined => {
+    const svc =
+      readServiceOf(origin, 'superComposer') ??
+      readServiceOf(ctx, 'superComposer')
+    return typeof svc === 'object' && svc !== null
+      ? (svc as {
+          focusFullscreenInput?: unknown
+          surfaceOnReference?: unknown
+        })
+      : undefined
   }
   const focusFullscreenInput = (): boolean => {
     const focus = superComposerFace()?.focusFullscreenInput
@@ -236,13 +287,14 @@ export const quoteReferenceClient = {
       // 有界重试循环内补挂；缺席 = 降级不炸（引用块间留白退回 fix-25 形态）。
       const wrapSink = (): void => {
         if (sinkWrapped) return
-        const conversation = readConversationOf(ctx) as
-          | { sendSession?: (...args: unknown[]) => unknown }
-          | null
+        const conversation = readConversationOf(ctx) as {
+          sendSession?: (...args: unknown[]) => unknown
+        } | null
         if (typeof conversation?.sendSession !== 'function') return
         const original = conversation.sendSession.bind(conversation)
         conversation.sendSession = (...args: unknown[]): unknown => {
-          if (typeof args[1] === 'string') args[1] = normalizeQuoteMessageText(args[1])
+          if (typeof args[1] === 'string')
+            args[1] = normalizeQuoteMessageText(args[1])
           return original(...args)
         }
         sinkWrapped = true
@@ -256,7 +308,8 @@ export const quoteReferenceClient = {
         if (typeof register !== 'function') return false
         try {
           const dispose = register.call(service, quoteSource)
-          if (typeof dispose === 'function') disposeSource = dispose as () => void
+          if (typeof dispose === 'function')
+            disposeSource = dispose as () => void
           registered = true
           return true
         } catch (error) {
@@ -265,7 +318,10 @@ export const quoteReferenceClient = {
             registered = true
             return true
           }
-          console.error('[dsh-forge/quote-reference] trigger source register failed——降级空态', error)
+          console.error(
+            '[dsh-forge/quote-reference] trigger source register failed——降级空态',
+            error,
+          )
           return false
         }
       }
@@ -284,7 +340,9 @@ export const quoteReferenceClient = {
       // sessions 恒不 provide + fiber 早 unload 时轮询定时器无人清。顶层 ctx.effect
       // 兜底清算（与 wire 内 disposer 叠加，clearInterval 幂等）；effect 缝缺席
       //（非 cordis ctx）不注册——直驱场景定时器由 30 次上界自然收敛。
-      const topEffect = (ctx as { effect?: (execute: () => unknown) => unknown }).effect
+      const topEffect = (
+        ctx as { effect?: (execute: () => unknown) => unknown }
+      ).effect
       if (typeof topEffect === 'function') {
         topEffect.call(ctx, () => () => {
           disposedFlag = true
@@ -310,9 +368,14 @@ export const quoteReferenceClient = {
       }
       // 装配序兜底（官方 inject face——AGENTS.md §1.1 合法缝）：服务 provide 晚于本
       // apply 时运行期注入，provide 时以注入后 scope 接线；已提供则前分支已走。
-      const inject = (ctx as {
-        inject?: (names: readonly string[], cb: (scope: unknown) => void) => unknown
-      }).inject
+      const inject = (
+        ctx as {
+          inject?: (
+            names: readonly string[],
+            cb: (scope: unknown) => void,
+          ) => unknown
+        }
+      ).inject
       if (typeof inject !== 'function') return
       inject.call(ctx, ['sessions'], (scope: unknown) => {
         const late = readSessionsOf(scope)
@@ -320,17 +383,25 @@ export const quoteReferenceClient = {
         try {
           wire(scope)
         } catch (error) {
-          console.error('[dsh-forge/quote-reference] late wiring failed——降级空态', error)
+          console.error(
+            '[dsh-forge/quote-reference] late wiring failed——降级空态',
+            error,
+          )
         }
       })
     } catch (error) {
-      console.error('[dsh-forge/quote-reference] client apply failed——降级空态', error)
+      console.error(
+        '[dsh-forge/quote-reference] client apply failed——降级空态',
+        error,
+      )
     }
   },
 }
 
 /** 接线本体（测试与诊断显式取面；sessions 在场性判读 + 选区菜单装配/撤销聚合）。 */
-export function wireQuoteReferenceClient(ctx: Context): QuoteReferenceClientFace {
+export function wireQuoteReferenceClient(
+  ctx: Context,
+): QuoteReferenceClientFace {
   const sessionsAvailable = readSessionsOf(ctx) != null
   const menu = sessionsAvailable ? mountQuoteSelectionMenu(ctx) : undefined
   let disposed = false

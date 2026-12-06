@@ -140,8 +140,12 @@
 .dswf-doc-mermaid-src {
   margin: 0;
   padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height);
-  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-interactive-bg-hover));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 官方主题无等宽族令牌（代码块族面） */
+  background: var(
+    --dsw-alias-markdown-code-block,
+    var(--dsw-alias-interactive-bg-hover)
+  );
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* dsw-raw 官方主题无等宽族令牌（代码块族面） */
   font-size: var(--dsw-font-xs-13-font-size);
   line-height: var(--dsw-font-xs-13-line-height); /* dsw-raw 原型图源行刻度 */
   white-space: pre-wrap;

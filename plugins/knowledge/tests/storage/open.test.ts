@@ -6,8 +6,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
 import { BUSY_TIMEOUT_MS } from '../../host/storage/concurrency.js'
-import { ensureKnowledgeDbDir, openKnowledgeDatabase } from '../../host/storage/open.js'
-import { KNOWLEDGE_DB_SCHEMA_DOMAIN, STORAGE_SCHEMA_VERSION } from '../../host/storage/schema.js'
+import {
+  ensureKnowledgeDbDir,
+  openKnowledgeDatabase,
+} from '../../host/storage/open.js'
+import {
+  KNOWLEDGE_DB_SCHEMA_DOMAIN,
+  STORAGE_SCHEMA_VERSION,
+} from '../../host/storage/schema.js'
 
 const roots: string[] = []
 function tmpRoot(): string {
@@ -19,10 +25,15 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
 })
 
-function schemaMetaRows(db: Database.Database): Array<{ version: number; applied_at: string }> {
-  return db.prepare<unknown[], { version: number; applied_at: string }>(
-    `SELECT version, applied_at FROM schema_meta ORDER BY version`,
-  ).all()
+function schemaMetaRows(
+  db: Database.Database,
+): Array<{ version: number; applied_at: string }> {
+  return db
+    .prepare<
+      unknown[],
+      { version: number; applied_at: string }
+    >(`SELECT version, applied_at FROM schema_meta ORDER BY version`)
+    .all()
 }
 
 describe('A2 open：单文件全表同库 + 并发 PRAGMA + 版本线', () => {
@@ -33,9 +44,13 @@ describe('A2 open：单文件全表同库 + 并发 PRAGMA + 版本线', () => {
     try {
       expect(db.pragma('journal_mode', { simple: true })).toBe('wal')
       expect(db.pragma('busy_timeout', { simple: true })).toBe(BUSY_TIMEOUT_MS)
-      expect(schemaMetaRows(db).map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7]) // v3：project_id 列（fix-2）；v4：实体六表 + FTS5 + registry 改名；v5：归并台账表改名；v6：knowledge_domains 域表；v7：registry.scope + recall_logs 七新列 + ck_krl_verb 四值（stage④ 1.3）
+      expect(schemaMetaRows(db).map((r) => r.version)).toEqual([
+        1, 2, 3, 4, 5, 6, 7,
+      ]) // v3：project_id 列（fix-2）；v4：实体六表 + FTS5 + registry 改名；v5：归并台账表改名；v6：knowledge_domains 域表；v7：registry.scope + recall_logs 七新列 + ck_krl_verb 四值（stage④ 1.3）
       const tables = db
-        .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`)
+        .prepare<unknown[], { name: string }>(
+          `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
+        )
         .all()
         .map((r) => r.name)
       expect(tables).toContain('schema_meta')
@@ -45,7 +60,10 @@ describe('A2 open：单文件全表同库 + 并发 PRAGMA + 版本线', () => {
       expect(tables).toContain('knowledge_supersede_ledger') // v4 归并业务账（v5 改名——原 knowledge_merge_ledger）
       expect(tables).toContain('knowledge_recall_logs') // v2 落地，v4 不动
       const fts = db
-        .prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name='knowledge_fts'`)
+        .prepare<
+          unknown[],
+          { name: string }
+        >(`SELECT name FROM sqlite_master WHERE type='table' AND name='knowledge_fts'`)
         .all()
       expect(fts.map((r) => r.name)).toEqual(['knowledge_fts']) // v4：FTS5 虚表
     } finally {
@@ -68,7 +86,9 @@ describe('A2 open：单文件全表同库 + 并发 PRAGMA + 版本线', () => {
   it('版本门：knowledge 域线 version 超出本代码上限 → 拒开（UnsupportedSchemaVersionError，句柄不泄漏）', () => {
     const file = join(tmpRoot(), 'knowledge.db')
     const db = openKnowledgeDatabase(file)
-    db.prepare(`INSERT INTO schema_meta (domain, version, applied_at) VALUES (?, ?, ?)`).run(
+    db.prepare(
+      `INSERT INTO schema_meta (domain, version, applied_at) VALUES (?, ?, ?)`,
+    ).run(
       KNOWLEDGE_DB_SCHEMA_DOMAIN,
       STORAGE_SCHEMA_VERSION + 1,
       new Date().toISOString(),

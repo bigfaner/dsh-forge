@@ -14,10 +14,22 @@
 // 状态点 + summary（链根/复发① 定位词）+ 状态 Tag + 日期 + commit 短哈希 + fixApproach
 // 首行；当前条底色高亮 +「本条」标记 + recurrenceOf → 前一条定位词标注；点其他节点同框
 // 切换该条全卡（链区当前条随 activeId 重算）。chain 缺席/单条 = 无链区、既有面零变化。
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { BUG_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { type BugCard, type BugCommitFile } from '@dsh-forge/lib-api/dto/bugs'
-import { Button, IconCloseFillRegular, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  IconCloseFillRegular,
+  StateDot,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { fullStampOf, diagStampOf } from '../message-format.js'
 import { BUG_STATUS_DOT_STATE, chainEntryKind } from './bug-list.js'
 import {
@@ -25,7 +37,11 @@ import {
   drawerPositionFromDrag,
   type DrawerModalPosition,
 } from '../drawer/collapse.js'
-import { taskDrawerHeadDragProps, useTaskDrawerEscape, type TaskDrawerDragKind } from '../drawer/index.js'
+import {
+  taskDrawerHeadDragProps,
+  useTaskDrawerEscape,
+  type TaskDrawerDragKind,
+} from '../drawer/index.js'
 import { type RpcClientFactory } from '../../rpc-channels.js'
 import { overviewRpcClientFactory } from '../overview-client.js'
 import './bug-dialog.css'
@@ -60,7 +76,17 @@ function kvValueOf(bug: BugCard, key: string): string {
 
 /** 双列表单行（label 定宽列 + value 弹性列——表单语言单源；kv = 五字段锚
  *  data-dswf-ov-bdialog-kv={key}；data = 专用锚 data-dswf-ov-bdialog-{data}） */
-function FormRow({ label, kv, data, children }: { readonly label: string; readonly kv?: string; readonly data?: string; readonly children: ReactNode }): ReactNode {
+function FormRow({
+  label,
+  kv,
+  data,
+  children,
+}: {
+  readonly label: string
+  readonly kv?: string
+  readonly data?: string
+  readonly children: ReactNode
+}): ReactNode {
   return (
     <div
       className="dswf-ov-bdialog-row"
@@ -117,12 +143,14 @@ function ChainSection({
   readonly activeId: string
   readonly onSelect: (bugId: string) => void
 }): ReactNode {
-  const handleKey = (bugId: string) => (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      onSelect(bugId)
+  const handleKey =
+    (bugId: string) =>
+    (event: ReactKeyboardEvent<HTMLElement>): void => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        onSelect(bugId)
+      }
     }
-  }
   return (
     <div className="dswf-ov-bdialog-chain" data-dswf-ov-bdialog-chain="">
       <div className="dswf-ov-bdialog-chain-title">{`复发链（${entries.length} 条 · 沿 recurrenceOf 回溯）`}</div>
@@ -130,9 +158,12 @@ function ChainSection({
         {entries.map((entry, index) => {
           const cur = entry.bugId === activeId
           const metaBits = [diagStampOf(entry.createdAt)]
-          if (cur && index > 0) metaBits.push(`recurrenceOf → ${chainEntryKind(index - 1)}`)
-          if (entry.commitHash !== undefined) metaBits.push(entry.commitHash.slice(0, 7))
-          if (entry.fixApproach !== undefined) metaBits.push(`修法：${entry.fixApproach.split('\n')[0] ?? ''}`)
+          if (cur && index > 0)
+            metaBits.push(`recurrenceOf → ${chainEntryKind(index - 1)}`)
+          if (entry.commitHash !== undefined)
+            metaBits.push(entry.commitHash.slice(0, 7))
+          if (entry.fixApproach !== undefined)
+            metaBits.push(`修法：${entry.fixApproach.split('\n')[0] ?? ''}`)
           return (
             <div
               key={entry.bugId}
@@ -147,19 +178,29 @@ function ChainSection({
               onKeyDown={handleKey(entry.bugId)}
             >
               <span className="dswf-ov-bdialog-rail">
-                <StateDot state={BUG_STATUS_DOT_STATE[entry.bugStatus]} size={8} />
+                <StateDot
+                  state={BUG_STATUS_DOT_STATE[entry.bugStatus]}
+                  size={8}
+                />
               </span>
               <span className="dswf-ov-bdialog-nodebody">
                 <span className="dswf-ov-bdialog-noderow">
                   <span className="dswf-ov-bdialog-nodesum">{`${chainEntryKind(index)} · ${entry.summary}`}</span>
-                  <Tag tone="neutral">{BUG_STATUS_LABELS[entry.bugStatus].zh}</Tag>
+                  <Tag tone="neutral">
+                    {BUG_STATUS_LABELS[entry.bugStatus].zh}
+                  </Tag>
                   {cur ? (
-                    <span className="dswf-ov-bdialog-nodekind" data-dswf-ov-bdialog-node-kind="">
+                    <span
+                      className="dswf-ov-bdialog-nodekind"
+                      data-dswf-ov-bdialog-node-kind=""
+                    >
                       本条
                     </span>
                   ) : null}
                 </span>
-                <span className="dswf-ov-bdialog-nodemeta">{metaBits.join(' · ')}</span>
+                <span className="dswf-ov-bdialog-nodemeta">
+                  {metaBits.join(' · ')}
+                </span>
               </span>
             </div>
           )
@@ -198,11 +239,20 @@ interface FilesState {
 /** Bug 详情弹框（可拖动 dialog——宽恒 880；标题栏拖移 + 视口钳制 4px 边距/标题栏恒可见，
  *  数学面 = drawer/collapse drawerPositionFromDrag 同刻度复用；位 = 逐开本地态关闭即弃）。
  *  链注入时 = 当前条本地态（activeId 初始为打开条；点链节点同框切换全卡）。 */
-export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, projectId, makeClient, chain }: BugDialogProps): ReactNode {
+export function BugDialog({
+  bug,
+  onClose,
+  onOpenSession,
+  sessionTitleOf,
+  projectId,
+  makeClient,
+  chain,
+}: BugDialogProps): ReactNode {
   useTaskDrawerEscape(bug.bugId, onClose)
   const clientFactory = makeClient ?? overviewRpcClientFactory
   // 链同框切换态：chain ≥ 2 条在场 = 链区呈现 + activeId 切换（缺席/孤条 = 恒打开条零链区）
-  const chainEntries = chain !== undefined && chain.length >= 2 ? chain : undefined
+  const chainEntries =
+    chain !== undefined && chain.length >= 2 ? chain : undefined
   const [activeId, setActiveId] = useState(bug.bugId)
   const active = chainEntries?.find((entry) => entry.bugId === activeId) ?? bug
   const selectActive = useCallback((bugId: string): void => {
@@ -213,40 +263,75 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
     setActiveId(bug.bugId)
   }, [bug.bugId])
   useEffect(() => {
-    setFilesState((prev) => (prev.open || prev.files !== null || prev.error !== null || prev.openPath !== null ? { open: false, files: null, error: null, openPath: null, diffs: {} } : prev))
+    setFilesState((prev) =>
+      prev.open ||
+      prev.files !== null ||
+      prev.error !== null ||
+      prev.openPath !== null
+        ? { open: false, files: null, error: null, openPath: null, diffs: {} }
+        : prev,
+    )
     filesSeqRef.current += 1
   }, [activeId])
   // 变更文件区（fixed + projectId + commitHash 三键在场——惰性拉取：展开首拍清单，点文件
   // 现拉 diff 已拉缓存复用；序号守卫同 useSessionTaskPills 口径——旧拍不落点）
-  const [filesState, setFilesState] = useState<FilesState>({ open: false, files: null, error: null, openPath: null, diffs: {} })
+  const [filesState, setFilesState] = useState<FilesState>({
+    open: false,
+    files: null,
+    error: null,
+    openPath: null,
+    diffs: {},
+  })
   const filesSeqRef = useRef(0)
-  const canShowFiles = active.bugStatus === 'fixed' && active.commitHash !== undefined && projectId !== undefined
+  const canShowFiles =
+    active.bugStatus === 'fixed' &&
+    active.commitHash !== undefined &&
+    projectId !== undefined
   const toggleFiles = useCallback((): void => {
     setFilesState((prev) => ({ ...prev, open: !prev.open }))
   }, [])
   useEffect(() => {
-    if (!filesState.open || filesState.files !== null || filesState.error !== null) return
+    if (
+      !filesState.open ||
+      filesState.files !== null ||
+      filesState.error !== null
+    )
+      return
     if (projectId === undefined || active.commitHash === undefined) return
     const seq = ++filesSeqRef.current
     let alive = true
     void clientFactory()
       .bugs.commitFiles({ projectId, commitHash: active.commitHash })
       .then((files) => {
-        if (alive && seq === filesSeqRef.current) setFilesState((prev) => ({ ...prev, files }))
+        if (alive && seq === filesSeqRef.current)
+          setFilesState((prev) => ({ ...prev, files }))
       })
       .catch((err: unknown) => {
         if (alive && seq === filesSeqRef.current) {
-          setFilesState((prev) => ({ ...prev, error: err instanceof Error ? err.message : String(err) }))
+          setFilesState((prev) => ({
+            ...prev,
+            error: err instanceof Error ? err.message : String(err),
+          }))
         }
       })
     return () => {
       alive = false
     }
-  }, [filesState.open, filesState.files, filesState.error, projectId, active.commitHash, clientFactory])
+  }, [
+    filesState.open,
+    filesState.files,
+    filesState.error,
+    projectId,
+    active.commitHash,
+    clientFactory,
+  ])
   const handleFileClick = useCallback(
     (path: string): void => {
       if (projectId === undefined || active.commitHash === undefined) return
-      setFilesState((prev) => ({ ...prev, openPath: prev.openPath === path ? null : path }))
+      setFilesState((prev) => ({
+        ...prev,
+        openPath: prev.openPath === path ? null : path,
+      }))
       if (filesState.diffs[path] !== undefined) return // 已拉缓存复用
       const seq = ++filesSeqRef.current
       let alive = true
@@ -254,12 +339,18 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
         .bugs.fileDiff({ projectId, commitHash: active.commitHash, path })
         .then(({ diff }) => {
           if (alive && seq === filesSeqRef.current) {
-            setFilesState((prev) => ({ ...prev, diffs: { ...prev.diffs, [path]: diff } }))
+            setFilesState((prev) => ({
+              ...prev,
+              diffs: { ...prev.diffs, [path]: diff },
+            }))
           }
         })
         .catch(() => {
           if (alive && seq === filesSeqRef.current) {
-            setFilesState((prev) => ({ ...prev, diffs: { ...prev.diffs, [path]: '（diff 拉取失败）' } }))
+            setFilesState((prev) => ({
+              ...prev,
+              diffs: { ...prev.diffs, [path]: '（diff 拉取失败）' },
+            }))
           }
         })
     },
@@ -274,14 +365,36 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
   // 默认起始位（mount 效应按视口计算——水平居中 + 14vh；SSR 首帧 CSS 居中兜底同任务弹窗）
   useEffect(() => {
     if (positionRef.current !== null) return
-    applyPosition(defaultDrawerPosition(window.innerWidth, window.innerHeight, BUG_DIALOG_WIDTH))
+    applyPosition(
+      defaultDrawerPosition(
+        window.innerWidth,
+        window.innerHeight,
+        BUG_DIALOG_WIDTH,
+      ),
+    )
   }, [applyPosition])
-  const dragRef = useRef<{ readonly startClientX: number; readonly startClientY: number; readonly startLeft: number; readonly startTop: number } | null>(null)
+  const dragRef = useRef<{
+    readonly startClientX: number
+    readonly startClientY: number
+    readonly startLeft: number
+    readonly startTop: number
+  } | null>(null)
   const handleDragStart = useCallback(
     (_kind: TaskDrawerDragKind, clientX: number, clientY: number): void => {
-      const start = positionRef.current ?? defaultDrawerPosition(window.innerWidth, window.innerHeight, BUG_DIALOG_WIDTH)
+      const start =
+        positionRef.current ??
+        defaultDrawerPosition(
+          window.innerWidth,
+          window.innerHeight,
+          BUG_DIALOG_WIDTH,
+        )
       if (positionRef.current === null) applyPosition(start)
-      dragRef.current = { startClientX: clientX, startClientY: clientY, startLeft: start.left, startTop: start.top }
+      dragRef.current = {
+        startClientX: clientX,
+        startClientY: clientY,
+        startLeft: start.left,
+        startTop: start.top,
+      }
     },
     [applyPosition],
   )
@@ -307,11 +420,20 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
   const handleDragEnd = useCallback((): void => {
     dragRef.current = null
   }, [])
-  const dragProps = taskDrawerHeadDragProps(handleDragStart, handleDragMove, handleDragEnd)
+  const dragProps = taskDrawerHeadDragProps(
+    handleDragStart,
+    handleDragMove,
+    handleDragEnd,
+  )
   const style: Record<string, string> =
     position === null
       ? { width: `${BUG_DIALOG_WIDTH}px` }
-      : { width: `${BUG_DIALOG_WIDTH}px`, left: `${position.left}px`, top: `${position.top}px`, transform: 'none' }
+      : {
+          width: `${BUG_DIALOG_WIDTH}px`,
+          left: `${position.left}px`,
+          top: `${position.top}px`,
+          transform: 'none',
+        }
 
   return (
     <aside
@@ -322,17 +444,33 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
       data-dswf-ov-bdialog=""
       data-dswf-ov-bdialog-id={bug.bugId}
     >
-      <div className="dswf-ov-bdialog-head" data-dswf-ov-bdialog-head="" {...dragProps}>
+      <div
+        className="dswf-ov-bdialog-head"
+        data-dswf-ov-bdialog-head=""
+        {...dragProps}
+      >
         <span aria-hidden="true">⠿</span>
         <span>Bug 详情</span>
         <span className="dswf-ov-bdialog-spacer" />
-        <Button variant="ghost" size="sm" className="dswf-ov-bdialog-close" data-dswf-ov-bdialog-close="" aria-label="关闭弹框" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="dswf-ov-bdialog-close"
+          data-dswf-ov-bdialog-close=""
+          aria-label="关闭弹框"
+          onClick={onClose}
+        >
           <IconCloseFillRegular size={14} />
         </Button>
       </div>
       <div className="dswf-ov-bdialog-body" data-dswf-ov-bdialog-body="">
         <div className="dswf-ov-bdialog-summaryline">
-          <span className="dswf-ov-bdialog-summarytext" data-dswf-ov-bdialog-summary="">{active.summary}</span>
+          <span
+            className="dswf-ov-bdialog-summarytext"
+            data-dswf-ov-bdialog-summary=""
+          >
+            {active.summary}
+          </span>
           <span className="dswf-ov-bdialog-chips">
             <span data-dswf-ov-bdialog-status={active.bugStatus}>
               <Tag tone="neutral">{BUG_STATUS_LABELS[active.bugStatus].zh}</Tag>
@@ -344,7 +482,13 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
             ) : null}
           </span>
         </div>
-        {chainEntries !== undefined ? <ChainSection entries={chainEntries} activeId={active.bugId} onSelect={selectActive} /> : null}
+        {chainEntries !== undefined ? (
+          <ChainSection
+            entries={chainEntries}
+            activeId={active.bugId}
+            onSelect={selectActive}
+          />
+        ) : null}
         {KV_FIELDS.map(({ key, label }) => (
           <FormRow key={key} label={label} kv={key}>
             {kvValueOf(active, key)}
@@ -353,9 +497,15 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
         {active.bugStatus === 'fixed' ? (
           <FormRow label="修复证据" data="evidence">
             {[
-              ...(active.commitHash !== undefined ? [`commit ${active.commitHash}`] : []),
-              ...(active.worktree !== undefined ? [`worktree ${active.worktree}`] : []),
-              ...(active.branch !== undefined ? [`branch ${active.branch}`] : []),
+              ...(active.commitHash !== undefined
+                ? [`commit ${active.commitHash}`]
+                : []),
+              ...(active.worktree !== undefined
+                ? [`worktree ${active.worktree}`]
+                : []),
+              ...(active.branch !== undefined
+                ? [`branch ${active.branch}`]
+                : []),
             ].join(' · ') || '—'}
           </FormRow>
         ) : null}
@@ -363,16 +513,29 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
           <div className="dswf-ov-bdialog-row" data-dswf-ov-bdialog-files="">
             <span className="dswf-ov-bdialog-label">变更</span>
             <span className="dswf-ov-bdialog-value dswf-ov-bdialog-fileswrap">
-              <button type="button" className="dswf-ov-bdialog-sesslink" data-dswf-ov-bdialog-files-toggle="" onClick={toggleFiles}>
+              <button
+                type="button"
+                className="dswf-ov-bdialog-sesslink"
+                data-dswf-ov-bdialog-files-toggle=""
+                onClick={toggleFiles}
+              >
                 {filesState.files === null
                   ? `${filesState.open ? '▾' : '▸'} 变更内容`
                   : `${filesState.open ? '▾' : '▸'} 变更内容（${filesState.files.length}）`}
               </button>
-              {filesState.open && filesState.files === null && filesState.error === null ? <span>加载中…</span> : null}
-              {filesState.open && filesState.error !== null ? <span>加载失败：{filesState.error}</span> : null}
+              {filesState.open &&
+              filesState.files === null &&
+              filesState.error === null ? (
+                <span>加载中…</span>
+              ) : null}
+              {filesState.open && filesState.error !== null ? (
+                <span>加载失败：{filesState.error}</span>
+              ) : null}
               {filesState.open && filesState.files !== null ? (
                 <span className="dswf-ov-bdialog-filelist">
-                  {filesState.files.length === 0 ? <span>（无变更文件）</span> : null}
+                  {filesState.files.length === 0 ? (
+                    <span>（无变更文件）</span>
+                  ) : null}
                   {filesState.files.map((f) => (
                     <span key={f.path} className="dswf-ov-bdialog-fileitem">
                       <button
@@ -384,7 +547,10 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
                         {`${f.status} ${f.path}`}
                       </button>
                       {filesState.openPath === f.path ? (
-                        <pre className="dswf-ov-bdialog-diff" data-dswf-ov-bdialog-diff={f.path}>
+                        <pre
+                          className="dswf-ov-bdialog-diff"
+                          data-dswf-ov-bdialog-diff={f.path}
+                        >
                           {filesState.diffs[f.path] ?? '加载中…'}
                         </pre>
                       ) : null}
@@ -395,7 +561,8 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
             </span>
           </div>
         ) : null}
-        {active.bugStatus === 'unresolved' && active.unresolvedReason !== undefined ? (
+        {active.bugStatus === 'unresolved' &&
+        active.unresolvedReason !== undefined ? (
           <FormRow label="未修原因" data="unresolved">
             {active.unresolvedReason}
           </FormRow>
@@ -410,7 +577,12 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
           <span className="dswf-ov-bdialog-value">
             <span data-dswf-ov-bdialog-reporter="">{active.reporter}</span>
             {active.reportSessionId !== undefined ? (
-              <SessionPill sessionId={active.reportSessionId} sessionTitleOf={sessionTitleOf} onOpenSession={onOpenSession} onClose={onClose} />
+              <SessionPill
+                sessionId={active.reportSessionId}
+                sessionTitleOf={sessionTitleOf}
+                onOpenSession={onOpenSession}
+                onClose={onClose}
+              />
             ) : null}
           </span>
         </div>
@@ -420,7 +592,12 @@ export function BugDialog({ bug, onClose, onOpenSession, sessionTitleOf, project
             <span className="dswf-ov-bdialog-value">
               <span>{active.fixer}</span>
               {active.fixSessionId !== undefined ? (
-                <SessionPill sessionId={active.fixSessionId} sessionTitleOf={sessionTitleOf} onOpenSession={onOpenSession} onClose={onClose} />
+                <SessionPill
+                  sessionId={active.fixSessionId}
+                  sessionTitleOf={sessionTitleOf}
+                  onOpenSession={onOpenSession}
+                  onClose={onClose}
+                />
               ) : null}
             </span>
           </div>

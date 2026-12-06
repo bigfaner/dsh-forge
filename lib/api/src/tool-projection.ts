@@ -42,15 +42,22 @@ export function probeIsSubdomain(registered: readonly string[]): boolean {
  */
 export type ToolsSchemasReader = (
   scope?: object,
-) => readonly { readonly name: string; readonly description?: string }[] | undefined
+) =>
+  | readonly { readonly name: string; readonly description?: string }[]
+  | undefined
 
 /** 官方 agentPresets 服务窄面（ctx.agentPresets——AgentPresetRegistry type-only import
  *  Pick 派生，AGENTS §1.5；list() 枚举全部 preset + acquireScope() 取 scope 租约）。 */
-export type AgentPresetsFace = Pick<AgentPresetRegistry, 'list' | 'acquireScope'>
+export type AgentPresetsFace = Pick<
+  AgentPresetRegistry,
+  'list' | 'acquireScope'
+>
 
 /** preset scope 租约子面（官方 acquireScope 返回 `{key: ScopeKey} & AsyncDisposable`
  *  的窄面——ScopeKey 为 opaque object（@deepseek-ai/dsh-scope），用后 dispose）。 */
-export type PresetScopeLease = Awaited<ReturnType<AgentPresetsFace['acquireScope']>>
+export type PresetScopeLease = Awaited<
+  ReturnType<AgentPresetsFace['acquireScope']>
+>
 
 /**
  * 官方 tools 面 unknown 形状校验读取（两包各一份副本的合并单源）：结构化读
@@ -58,13 +65,19 @@ export type PresetScopeLease = Awaited<ReturnType<AgentPresetsFace['acquireScope
  * ToolsSchemasReader 同法）。任一环缺席/形状不符/调用抛错 = undefined（调用方回落
  * 不裁剪或 parent 探针）。
  */
-export function globalToolNamesOfToolsFace(tools: unknown, scope?: object): readonly string[] | undefined {
+export function globalToolNamesOfToolsFace(
+  tools: unknown,
+  scope?: object,
+): readonly string[] | undefined {
   if (typeof tools !== 'object' || tools === null) return undefined
   const schemas = (tools as { schemas?: unknown }).schemas
   if (typeof schemas !== 'function') return undefined
   let projected: unknown
   try {
-    projected = (schemas as (this: unknown, scope?: object) => unknown).call(tools, scope)
+    projected = (schemas as (this: unknown, scope?: object) => unknown).call(
+      tools,
+      scope,
+    )
   } catch {
     return undefined
   }
@@ -95,12 +108,18 @@ function mergeCatalog(
 ): void {
   for (const row of rows ?? []) {
     if (!merged.has(row.name))
-      merged.set(row.name, { name: row.name, description: row.description ?? '', source })
+      merged.set(row.name, {
+        name: row.name,
+        description: row.description ?? '',
+        source,
+      })
   }
 }
 
 /** agentPresets face 形状校验（缺席/list-acquireScope 非函数 = 不可用，取用点现查）。 */
-function readAgentPresetsFace(face: AgentPresetsFace | undefined): AgentPresetsFace | undefined {
+function readAgentPresetsFace(
+  face: AgentPresetsFace | undefined,
+): AgentPresetsFace | undefined {
   return face !== undefined &&
     typeof face.list === 'function' &&
     typeof face.acquireScope === 'function'
@@ -119,10 +138,15 @@ const PRESETS_ABSENT_NOTE =
  * dispose()），单租约释放失败记 note 不外溢。agentPresets 缺席 = global 单层 + note。
  */
 export async function unionAcrossPresets(
-  readGlobal: () => readonly { name: string; description?: string }[] | undefined,
+  readGlobal: () =>
+    | readonly { name: string; description?: string }[]
+    | undefined,
   readScoped: (
     scope: object,
-  ) => readonly { name: string; description?: string }[] | undefined | Promise<readonly { name: string; description?: string }[] | undefined>,
+  ) =>
+    | readonly { name: string; description?: string }[]
+    | undefined
+    | Promise<readonly { name: string; description?: string }[] | undefined>,
   agentPresets: AgentPresetsFace | undefined,
 ): Promise<{ entries: CatalogEntry[]; note?: string }> {
   const merged = new Map<string, CatalogEntry>()
@@ -138,7 +162,10 @@ export async function unionAcrossPresets(
       .map((preset) => preset.id)
       .filter((id): id is string => typeof id === 'string')
   } catch {
-    return { entries: [...merged.values()], note: 'agentPresets unavailable — global view only' }
+    return {
+      entries: [...merged.values()],
+      note: 'agentPresets unavailable — global view only',
+    }
   }
   const failed: string[] = []
   const releaseFailed: string[] = []
@@ -155,14 +182,20 @@ export async function unionAcrossPresets(
           await lease[Symbol.asyncDispose]()
         } catch (error) {
           // 单租约释放失败不掩盖取数结果——记 note（点名 preset），不外溢
-          releaseFailed.push(`${id} (${error instanceof Error ? error.message : String(error)})`)
+          releaseFailed.push(
+            `${id} (${error instanceof Error ? error.message : String(error)})`,
+          )
         }
       }
     }
   }
-  if (failed.length > 0) note = `preset scope views failed: ${failed.join(', ')} — partial union`
+  if (failed.length > 0)
+    note = `preset scope views failed: ${failed.join(', ')} — partial union`
   if (releaseFailed.length > 0) {
-    note = [note, `preset scope lease release failed: ${releaseFailed.join(', ')}`]
+    note = [
+      note,
+      `preset scope lease release failed: ${releaseFailed.join(', ')}`,
+    ]
       .filter((part) => part !== undefined)
       .join('; ')
   }
@@ -183,7 +216,11 @@ export function createUnionToolNamesProbe(
   return async () => {
     const global = read()
     if (global === undefined || !Array.isArray(global)) return undefined
-    const { entries } = await unionAcrossPresets(() => global, (scope) => read(scope), agentPresets())
+    const { entries } = await unionAcrossPresets(
+      () => global,
+      (scope) => read(scope),
+      agentPresets(),
+    )
     return entries.map((entry) => entry.name)
   }
 }
@@ -237,27 +274,35 @@ export function intersectToolNames(
   const isReserved = (name: string) => reserved.includes(name)
   const hadReserved = rawNames.some(isReserved)
   const allow = rawNames.filter(
-    (name) => !isReserved(name) && (excluded === undefined || !excluded.includes(name)),
+    (name) =>
+      !isReserved(name) && (excluded === undefined || !excluded.includes(name)),
   )
   const throwEmpty = (input: readonly string[]): never => {
     const message =
       `tools resolve to empty tool allow-list against registered tools [${
-        registered !== undefined ? [...new Set(registered)].sort().join(', ') : '(unknown — probe absent or untrusted)'
+        registered !== undefined
+          ? [...new Set(registered)].sort().join(', ')
+          : '(unknown — probe absent or untrusted)'
       }]; ` + `input: [${input.join(', ')}]`
     throw (opts?.emptyError ?? ((m: string) => new Error(m)))(message)
   }
   // 仅保留名入表（剔除后空，含混排除集/平台兜底清空的组合）= 档案配置错误，与全未知
   // 同口径 fail-loud——避免 allow:[] 空表落官方 restrict empty-filter 守卫
-  if (allow.length === 0 && rawNames.length > 0 && hadReserved) throwEmpty(rawNames)
+  if (allow.length === 0 && rawNames.length > 0 && hadReserved)
+    throwEmpty(rawNames)
   const trusted =
-    registered !== undefined && registered.length > 0 && !probeIsSubdomain(registered)
+    registered !== undefined &&
+    registered.length > 0 &&
+    !probeIsSubdomain(registered)
   if (!trusted) {
     const platform = opts?.platform
     if (platform === undefined) return allow
     const preferred = platformShellToolName(platform)
     const resolved: string[] = []
     for (const name of allow) {
-      const mapped = (SHELL_TOOL_CANDIDATES as readonly string[]).includes(name) ? preferred : name
+      const mapped = (SHELL_TOOL_CANDIDATES as readonly string[]).includes(name)
+        ? preferred
+        : name
       if (!resolved.includes(mapped)) resolved.push(mapped)
     }
     return resolved
@@ -270,7 +315,9 @@ export function intersectToolNames(
       continue
     }
     if ((SHELL_TOOL_CANDIDATES as readonly string[]).includes(name)) {
-      const sibling = SHELL_TOOL_CANDIDATES.find((c) => c !== name && present.has(c))
+      const sibling = SHELL_TOOL_CANDIDATES.find(
+        (c) => c !== name && present.has(c),
+      )
       if (sibling !== undefined) resolved.push(sibling)
     }
   }

@@ -125,11 +125,13 @@ const PROJECT_UI = [
 
 const all = PROJECT_UI.flatMap((d) => tsxFiles(d)).flatMap((f) => titleAttrs(f))
 /** DOM 元素（小写标签）= 原生 tooltip 位；大写标签 = 组件标题 prop（排除清单） */
-const isComponent = (owner: string): boolean => owner[0] === owner[0]?.toUpperCase() && owner[0] !== owner[0]?.toLowerCase()
+const isComponent = (owner: string): boolean =>
+  owner[0] === owner[0]?.toUpperCase() && owner[0] !== owner[0]?.toLowerCase()
 const dom = all.filter((a) => !isComponent(a.owner))
 const byComponent = new Map<string, number>()
 for (const a of all) {
-  if (isComponent(a.owner)) byComponent.set(a.owner, (byComponent.get(a.owner) ?? 0) + 1)
+  if (isComponent(a.owner))
+    byComponent.set(a.owner, (byComponent.get(a.owner) ?? 0) + 1)
 }
 
 /** D30 迁移面（真悬浮提示位——官方 Tooltip 逐文件采纳锚；全量 portal 逃逸）。
@@ -226,31 +228,50 @@ const TOOLTIP_REMAINING_COUNTS: Readonly<Record<string, number>> = {
 
 describe('D30 自绘面原生 title= 清零（官方 Tooltip 件对齐——结构 pin）', () => {
   it('DOM 元素 title 属性全仓零在场（动态 title={…} 与静态 title="…" 双形态）', () => {
-    expect(dom, `原生 title 残留位：\n${dom.map((a) => `  ${a.file}:${a.line} <${a.owner}>`).join('\n')}`).toEqual([])
+    expect(
+      dom,
+      `原生 title 残留位：\n${dom.map((a) => `  ${a.file}:${a.line} <${a.owner}>`).join('\n')}`,
+    ).toEqual([])
   })
 
   it('组件标题 prop 排除清单记账（EmptyState/Modal/DisclosureRow/DrawerSection——计数冻结）', () => {
     expect(Object.fromEntries(byComponent)).toEqual(EXEMPT_LEDGER)
   })
 
-  it.each(TOOLTIP_FILES)('官方 Tooltip 采纳锚：%s（import + portal 逃逸在场）', (rel) => {
-    const src = readFileSync(join(ROOT, rel), 'utf8')
-    expect(src, `${rel} 缺 Tooltip import`).toMatch(/from ["']@deepseek-ai\/dsh-client-ui-primitives["']/)
-    expect(src, `${rel} 缺 Tooltip 采纳`).toContain('Tooltip')
-    expect(src, `${rel} 气泡未 portal 逃逸（滚动裁剪/transform/层叠容器统一 portal）`).toContain('portal')
-  })
+  it.each(TOOLTIP_FILES)(
+    '官方 Tooltip 采纳锚：%s（import + portal 逃逸在场）',
+    (rel) => {
+      const src = readFileSync(join(ROOT, rel), 'utf8')
+      expect(src, `${rel} 缺 Tooltip import`).toMatch(
+        /from ["']@deepseek-ai\/dsh-client-ui-primitives["']/,
+      )
+      expect(src, `${rel} 缺 Tooltip 采纳`).toContain('Tooltip')
+      expect(
+        src,
+        `${rel} 气泡未 portal 逃逸（滚动裁剪/transform/层叠容器统一 portal）`,
+      ).toContain('portal')
+    },
+  )
 
-  it.each(TOOLTIP_RETIRED_FILES)('Tooltip 退役锚（D36 ⑤ / D37 更替——控件自释零 Tooltip）：%s', (rel) => {
-    const src = readFileSync(join(ROOT, rel), 'utf8')
-    expect(src, `${rel} Tooltip 残留（退役位零在场——D36 ⑤ / D37）`).not.toContain('Tooltip')
-  })
+  it.each(TOOLTIP_RETIRED_FILES)(
+    'Tooltip 退役锚（D36 ⑤ / D37 更替——控件自释零 Tooltip）：%s',
+    (rel) => {
+      const src = readFileSync(join(ROOT, rel), 'utf8')
+      expect(
+        src,
+        `${rel} Tooltip 残留（退役位零在场——D36 ⑤ / D37）`,
+      ).not.toContain('Tooltip')
+    },
+  )
 
   it('D37 部分退役面 Tooltip 余额冻结（增量保留位对位——新增 Tooltip 须显式扩记）', () => {
     for (const [rel, count] of Object.entries(TOOLTIP_REMAINING_COUNTS)) {
       const src = readFileSync(join(ROOT, rel), 'utf8')
       const actual = src.match(/<Tooltip\b/g)?.length ?? 0
-      expect(actual, `${rel} Tooltip 余额漂移（D37 点名退役位应零在场——台账 walkthrough/D37-self-evident-tooltip.md）`).toBe(count)
+      expect(
+        actual,
+        `${rel} Tooltip 余额漂移（D37 点名退役位应零在场——台账 walkthrough/D37-self-evident-tooltip.md）`,
+      ).toBe(count)
     }
   })
-
 })

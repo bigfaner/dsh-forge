@@ -16,20 +16,39 @@
 //   fix-16：入口直达——桥在场冷启（项目树「＋」/ hero CTA 经 openAddProjectFlow 缝 →
 //   actions.open）直开系统 OS 目录对话框（模态不出场），选中收场 reveal 开表单相位模态、
 //   取消干净退出零模态残留；桥缺席现行打开形态零变化（reveal 即开、browser 相位起步）。
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Button,
   Modal,
   Tag,
   TextShimmer,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ProjectSummary, RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  ProjectSummary,
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import { createForgeRpcClient } from '../rpc.js'
 import { registeredPathsOf, type BrowserSelection } from './browser-model.js'
 import { DirectoryBrowser } from './DirectoryBrowser.js'
-import { EMPTY_REGISTERED, resolveNativePickSource, type NativePickSource } from './dir-picker.js'
+import {
+  EMPTY_REGISTERED,
+  resolveNativePickSource,
+  type NativePickSource,
+} from './dir-picker.js'
 import { rpcDirSource, type DirSource } from './dir-source.js'
-import { flowActions, rpcRegisterSource, type RegisterSource } from './flow-actions.js'
+import {
+  flowActions,
+  rpcRegisterSource,
+  type RegisterSource,
+} from './flow-actions.js'
 import {
   registerFailureCopy,
   registeredWorkspaceIdOf,
@@ -52,7 +71,9 @@ export const DEFAULT_SUCCESS_AUTOCLOSE_MS = 1600
  * 拉取已注册路径集合（纯异步面——fail-soft：源失败 → 空集，标记缺席不阻塞浏览器）。
  * 含 archived：core ① 预检 = registry.list() 按 canonical path 匹配（无 archived 维）。
  */
-export async function loadRegisteredPaths(source: RegisteredPathsSource): Promise<ReadonlySet<string>> {
+export async function loadRegisteredPaths(
+  source: RegisteredPathsSource,
+): Promise<ReadonlySet<string>> {
   try {
     return registeredPathsOf(await source())
   } catch {
@@ -69,7 +90,8 @@ const REPICK_HINT =
   '重新选择工作区目录；未手改的表单字段将随新工作区重构，手改或浏览选定过的保留。'
 const NATIVE_PICK_HINT =
   '点击打开系统「选择文件夹」对话框——盘符、快速访问与网络位置均为操作系统原生交互。'
-const NATIVE_PICK_BUSY_HINT = '系统目录对话框已打开；取消或关闭对话框将返回此处（零副作用）。'
+const NATIVE_PICK_BUSY_HINT =
+  '系统目录对话框已打开；取消或关闭对话框将返回此处（零副作用）。'
 
 /** AddProjectFlowView props（纯渲染面——静态标记可测） */
 export interface AddProjectFlowViewProps {
@@ -117,8 +139,12 @@ function NativePickPanel({
       data-dswf-np-origin={origin}
       data-dswf-np-busy={busy || undefined}
     >
-      <p className="dswf-ap-note">{busy ? NATIVE_PICK_BUSY_HINT : NATIVE_PICK_HINT}</p>
-      {origin === 'repick' && !busy ? <p className="dswf-ap-note">{REPICK_HINT}</p> : null}
+      <p className="dswf-ap-note">
+        {busy ? NATIVE_PICK_BUSY_HINT : NATIVE_PICK_HINT}
+      </p>
+      {origin === 'repick' && !busy ? (
+        <p className="dswf-ap-note">{REPICK_HINT}</p>
+      ) : null}
       {error === null ? null : (
         <p className="dswf-np-error" role="alert" data-dswf-np-error>
           目录选择失败：{error}
@@ -141,19 +167,31 @@ function NativePickPanel({
 /** 执行态面板（AC2：进度指示 + 不可交互中断——零交互路径） */
 function ExecutingPanel(): ReactNode {
   return (
-    <div className="dswf-ap-exec" data-dswf-ap="executing" aria-busy="true" role="status">
+    <div
+      className="dswf-ap-exec"
+      data-dswf-ap="executing"
+      aria-busy="true"
+      role="status"
+    >
       <TextShimmer active className="dswf-ap-exec-title">
         正在注册项目…
       </TextShimmer>
       <p className="dswf-ap-note">
-        正在执行注册链（ownership 预检 → dsh 工作区 → 应用库写入）；此过程不可中断，失败将自动补偿。
+        正在执行注册链（ownership 预检 → dsh 工作区 →
+        应用库写入）；此过程不可中断，失败将自动补偿。
       </p>
     </div>
   )
 }
 
 /** 成功反馈面板（AC3：反馈呈现 + 自动关闭说明；左栏项目/会话列表由刷新锚自动出现） */
-function SuccessPanel({ input, result }: { input: RegisterProjectInput | null; result: RegisterResult | null }): ReactNode {
+function SuccessPanel({
+  input,
+  result,
+}: {
+  input: RegisterProjectInput | null
+  result: RegisterResult | null
+}): ReactNode {
   return (
     <div className="dswf-ap-feedback" data-dswf-ap="success" role="status">
       <div className="dswf-ap-feedback-head">
@@ -188,7 +226,12 @@ function FailurePanel({
       <p className="dswf-ap-note">{copy.detail}</p>
       <p className="dswf-ap-raw">{failure.message}</p>
       <div className="dswf-ap-feedback-foot">
-        <Button variant="primary" size="md" className="dswf-ap-dismiss" onClick={onDismiss}>
+        <Button
+          variant="primary"
+          size="md"
+          className="dswf-ap-dismiss"
+          onClick={onDismiss}
+        >
           关闭
         </Button>
       </div>
@@ -217,14 +260,20 @@ export function AddProjectFlowView({
   // 表单挂载判据（flow-model 纯函数——fix-36 抽出）：form / repick / native-pick（repick
   // 起源的在途选取）相位且选定在场 → 保持挂载（同位元素 hidden——往返不丢已填状态）
   const formMounted = formMountedOf(phase, selection)
-  const browserLike = phase === 'browser' || phase === 'repick' || phase === 'native-pick'
+  const browserLike =
+    phase === 'browser' || phase === 'repick' || phase === 'native-pick'
 
   return (
     <div className="dswf-ap" data-dswf-ap={phase}>
       {browserLike ? (
         nativePickEnabled ? (
           <NativePickPanel
-            origin={phase === 'repick' || (phase === 'native-pick' && selection !== null) ? 'repick' : 'browser'}
+            origin={
+              phase === 'repick' ||
+              (phase === 'native-pick' && selection !== null)
+                ? 'repick'
+                : 'browser'
+            }
             busy={phase === 'native-pick'}
             error={state.nativePickError}
             onPick={onNativePick}
@@ -232,7 +281,11 @@ export function AddProjectFlowView({
         ) : (
           <DirectoryBrowser
             source={dirSource}
-            startDir={phase === 'repick' && selection !== null ? selection.path : undefined}
+            startDir={
+              phase === 'repick' && selection !== null
+                ? selection.path
+                : undefined
+            }
             registeredPaths={registeredPaths}
             confirmLabel={phase === 'repick' ? '选择此文件夹' : '下一步'}
             hint={phase === 'repick' ? REPICK_HINT : undefined}
@@ -245,12 +298,21 @@ export function AddProjectFlowView({
           {phase === 'form' ? (
             <div className="dswf-ap-stepbar">
               <span className="dswf-ap-steptitle">第二步 · 注册信息</span>
-              <Button variant="ghost" size="sm" className="dswf-ap-back" onClick={onBack}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="dswf-ap-back"
+                onClick={onBack}
+              >
                 返回上一步
               </Button>
             </div>
           ) : null}
-          <div className="dswf-ap-form" data-dswf-ap-keepalive hidden={phase !== 'form'}>
+          <div
+            className="dswf-ap-form"
+            data-dswf-ap-keepalive
+            hidden={phase !== 'form'}
+          >
             <RegisterForm
               selection={selection}
               source={dirSource}
@@ -262,8 +324,12 @@ export function AddProjectFlowView({
         </>
       ) : null}
       {phase === 'executing' ? <ExecutingPanel /> : null}
-      {phase === 'success' ? <SuccessPanel input={state.input} result={state.result} /> : null}
-      {phase === 'failure' ? <FailurePanel state={state} onDismiss={onDismissFailure} /> : null}
+      {phase === 'success' ? (
+        <SuccessPanel input={state.input} result={state.result} />
+      ) : null}
+      {phase === 'failure' ? (
+        <FailurePanel state={state} onDismiss={onDismissFailure} />
+      ) : null}
     </div>
   )
 }
@@ -312,7 +378,8 @@ export function AddProjectFlow({
 }: AddProjectFlowProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [flow, setFlow] = useState<FlowState>(initialFlowState)
-  const [registeredPaths, setRegisteredPaths] = useState<ReadonlySet<string>>(EMPTY_REGISTERED)
+  const [registeredPaths, setRegisteredPaths] =
+    useState<ReadonlySet<string>>(EMPTY_REGISTERED)
 
   // 最新态 ref 桥（actions 读 render 后最新值——browser-actions 同形制）
   const flowRef = useRef(flow)
@@ -331,12 +398,18 @@ export function AddProjectFlow({
   const registeredPathsRef = useRef(registeredPaths)
   registeredPathsRef.current = registeredPaths
 
-  const effectiveRegister = useMemo<RegisterSource>(() => register ?? rpcRegisterSource(), [register])
+  const effectiveRegister = useMemo<RegisterSource>(
+    () => register ?? rpcRegisterSource(),
+    [register],
+  )
   const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
     () => registeredPathsSource ?? rpcRegisteredPathsSource(),
     [registeredPathsSource],
   )
-  const effectiveDirSource = useMemo<DirSource>(() => dirSource ?? rpcDirSource(), [dirSource])
+  const effectiveDirSource = useMemo<DirSource>(
+    () => dirSource ?? rpcDirSource(),
+    [dirSource],
+  )
   // 原生选取源解析（dir-picker 共享纯函数——RegisterForm 同判据，fix-36 收敛）：mount 期
   // 一次，桥在场性会话内不变（preload 装配期决定）
   const effectiveNativePick = useMemo<NativePickSource | null>(
@@ -365,7 +438,13 @@ export function AddProjectFlow({
         dirSource: effectiveDirSource,
         getRegisteredPaths: () => registeredPathsRef.current,
       }),
-    [effectiveRegister, finish, reveal, effectiveNativePick, effectiveDirSource],
+    [
+      effectiveRegister,
+      finish,
+      reveal,
+      effectiveNativePick,
+      effectiveDirSource,
+    ],
   )
 
   // 打开缝路由（fix-16 直达编排收口动作面）：桥在场 actions.open() 直开系统 OS 目录对话框
@@ -390,7 +469,10 @@ export function AddProjectFlow({
     if (flow.phase !== 'success') return
     if (flow.result !== null) onRegisteredRef.current?.(flow.result)
     const workspaceId = registeredWorkspaceIdOf(flow.result)
-    if (workspaceId !== undefined && openedWorkspaceRef.current !== workspaceId) {
+    if (
+      workspaceId !== undefined &&
+      openedWorkspaceRef.current !== workspaceId
+    ) {
       openedWorkspaceRef.current = workspaceId
       openRegisteredWorkspaceRef.current?.(workspaceId)
     }

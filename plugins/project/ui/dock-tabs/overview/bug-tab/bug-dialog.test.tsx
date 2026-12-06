@@ -12,7 +12,11 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type { BugStatus } from '@dsh-forge/lib-api/labels'
-import { DRAWER_DRAG_MARGIN, DRAWER_DRAG_TOP_FLOOR, drawerPositionFromDrag } from '../drawer/collapse.js'
+import {
+  DRAWER_DRAG_MARGIN,
+  DRAWER_DRAG_TOP_FLOOR,
+  drawerPositionFromDrag,
+} from '../drawer/collapse.js'
 import { BugDialog } from './bug-dialog.js'
 
 const CREATED = '2026-10-13T09:30:00.000Z'
@@ -33,9 +37,16 @@ function bug(bugStatus: BugStatus, extra: Partial<BugCard> = {}): BugCard {
   }
 }
 
-function markupOf(card: BugCard, sessionTitleOf?: (sessionId: string) => string | undefined): string {
+function markupOf(
+  card: BugCard,
+  sessionTitleOf?: (sessionId: string) => string | undefined,
+): string {
   return renderToStaticMarkup(
-    <BugDialog bug={card} onClose={() => {}} {...(sessionTitleOf !== undefined ? { sessionTitleOf } : {})} />,
+    <BugDialog
+      bug={card}
+      onClose={() => {}}
+      {...(sessionTitleOf !== undefined ? { sessionTitleOf } : {})}
+    />,
   )
 }
 
@@ -99,18 +110,26 @@ describe('BugDialog（证据区/未修原因显隐）', () => {
   })
 
   it('unresolved：未修原因呈现，证据区不渲染', () => {
-    const markup = markupOf(bug('unresolved', { unresolvedReason: '仅 release 构建出现' }))
+    const markup = markupOf(
+      bug('unresolved', { unresolvedReason: '仅 release 构建出现' }),
+    )
     expect(markup).toContain('data-dswf-ov-bdialog-unresolved')
     expect(markup).toContain('仅 release 构建出现')
     expect(markup).not.toContain('data-dswf-ov-bdialog-evidence')
   })
 
   it('fixed + fixApproach：修复方案行呈现（台账审查面）；open/fixed 缺席双隐', () => {
-    const markup = markupOf(bug('fixed', { fixApproach: '事实落库取代 UI 启发式——spawn 审计行' }))
+    const markup = markupOf(
+      bug('fixed', { fixApproach: '事实落库取代 UI 启发式——spawn 审计行' }),
+    )
     expect(markup).toContain('data-dswf-ov-bdialog-fix-approach')
     expect(markup).toContain('事实落库取代 UI 启发式——spawn 审计行')
-    expect(markupOf(bug('fixed'))).not.toContain('data-dswf-ov-bdialog-fix-approach')
-    expect(markupOf(bug('open'))).not.toContain('data-dswf-ov-bdialog-fix-approach')
+    expect(markupOf(bug('fixed'))).not.toContain(
+      'data-dswf-ov-bdialog-fix-approach',
+    )
+    expect(markupOf(bug('open'))).not.toContain(
+      'data-dswf-ov-bdialog-fix-approach',
+    )
   })
 
   it('open：证据区与未修原因双隐', () => {
@@ -132,11 +151,19 @@ describe('BugDialog（会话 pill 两态——sessionTitleOfOrId 契约）', () 
     )
     const at = markup.indexOf('data-dswf-ov-bsess="sess-r"')
     expect(at).toBeGreaterThan(-1)
-    expect(markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at))).toContain('修复登录会话')
+    expect(
+      markup.slice(
+        markup.lastIndexOf('<button', at),
+        markup.indexOf('</button>', at),
+      ),
+    ).toContain('修复登录会话')
   })
 
   it('缺席（解析器未命中/注入面缺席）= fail-soft 回退 sessionId 不可点击（非 button）', () => {
-    const miss = markupOf(bug('open', { reportSessionId: 'sess-r' }), () => undefined)
+    const miss = markupOf(
+      bug('open', { reportSessionId: 'sess-r' }),
+      () => undefined,
+    )
     expect(miss).toContain('data-dswf-ov-bsess-id="sess-r"')
     expect(miss).not.toContain('data-dswf-ov-bsess=')
     const noInject = markupOf(bug('open', { reportSessionId: 'sess-r' }))
@@ -167,10 +194,19 @@ describe('BugDialog（变更文件区——fixed 证据 commit 的文件清单 +
         },
       },
     }
-    return { makeClient: (() => client) as unknown as import('../../rpc-channels.js').RpcClientFactory, calls }
+    return {
+      makeClient: (() =>
+        client) as unknown as import('../../rpc-channels.js').RpcClientFactory,
+      calls,
+    }
   }
 
-  function renderFixed(props: { projectId?: string; makeClient?: import('../../rpc-channels.js').RpcClientFactory } = {}): string {
+  function renderFixed(
+    props: {
+      projectId?: string
+      makeClient?: import('../../rpc-channels.js').RpcClientFactory
+    } = {},
+  ): string {
     return renderToStaticMarkup(
       <BugDialog
         bug={bug('fixed', { commitHash: 'a1b2c3d' })}
@@ -181,17 +217,30 @@ describe('BugDialog（变更文件区——fixed 证据 commit 的文件清单 +
   }
 
   it('fixed + projectId = 变更控件在场；open/缺席 projectId = 不呈现（SSR 静态面零拉取）', () => {
-    expect(renderFixed({ projectId: 'p-1' })).toContain('data-dswf-ov-bdialog-files')
-    expect(renderFixed()).not.toContain('data-dswf-ov-bdialog-files')
-    expect(renderToStaticMarkup(<BugDialog bug={bug('open', { commitHash: 'a1b2c3d' })} onClose={() => {}} projectId="p-1" />)).not.toContain(
+    expect(renderFixed({ projectId: 'p-1' })).toContain(
       'data-dswf-ov-bdialog-files',
     )
+    expect(renderFixed()).not.toContain('data-dswf-ov-bdialog-files')
+    expect(
+      renderToStaticMarkup(
+        <BugDialog
+          bug={bug('open', { commitHash: 'a1b2c3d' })}
+          onClose={() => {}}
+          projectId="p-1"
+        />,
+      ),
+    ).not.toContain('data-dswf-ov-bdialog-files')
   })
 
   it('拖移钳制纯函数与变更控件共存（既有拖移模型零回归——静态面锚）', () => {
     const { makeClient } = fakeMakeClient()
     const markup = renderToStaticMarkup(
-      <BugDialog bug={bug('fixed', { commitHash: 'a1b2c3d' })} onClose={() => {}} projectId="p-1" makeClient={makeClient} />,
+      <BugDialog
+        bug={bug('fixed', { commitHash: 'a1b2c3d' })}
+        onClose={() => {}}
+        projectId="p-1"
+        makeClient={makeClient}
+      />,
     )
     expect(markup).toContain('变更内容') // SSR 静态面未拉取——清单计数待展开首拍
     expect(markup).toContain('data-dswf-ov-bdialog-files-toggle')
@@ -200,10 +249,28 @@ describe('BugDialog（变更文件区——fixed 证据 commit 的文件清单 +
 
 describe('BugDialog（拖移钳制——drawerPositionFromDrag 同刻度复用）', () => {
   it('视口钳制 4px 边距 + 标题栏恒可见（复用 drawer/collapse 刻度）', () => {
-    const dragged = drawerPositionFromDrag({ left: 200, top: 100 }, 0, 0, -10_000, -10_000, 800, 600, 440)
+    const dragged = drawerPositionFromDrag(
+      { left: 200, top: 100 },
+      0,
+      0,
+      -10_000,
+      -10_000,
+      800,
+      600,
+      440,
+    )
     expect(dragged.left).toBe(DRAWER_DRAG_MARGIN)
     expect(dragged.top).toBe(DRAWER_DRAG_MARGIN)
-    const floor = drawerPositionFromDrag({ left: 200, top: 100 }, 0, 0, 10_000, 10_000, 800, 600, 440)
+    const floor = drawerPositionFromDrag(
+      { left: 200, top: 100 },
+      0,
+      0,
+      10_000,
+      10_000,
+      800,
+      600,
+      440,
+    )
     expect(floor.top).toBe(600 - DRAWER_DRAG_TOP_FLOOR - DRAWER_DRAG_MARGIN)
   })
 
@@ -239,7 +306,9 @@ describe('BugDialog 链时间线（bug-recurrence-chain 1.7——mockup ②区�
   const CHAIN = [rootCard, r1Card, r2Card]
 
   function chainMarkupOf(card: BugCard): string {
-    return renderToStaticMarkup(<BugDialog bug={card} onClose={() => {}} chain={CHAIN} />)
+    return renderToStaticMarkup(
+      <BugDialog bug={card} onClose={() => {}} chain={CHAIN} />,
+    )
   }
 
   it('单条 bug 零链区——既有表单行/880 宽零变化（现状语言不变）', () => {
@@ -258,8 +327,12 @@ describe('BugDialog 链时间线（bug-recurrence-chain 1.7——mockup ②区�
     expect(markup).toContain('data-dswf-ov-bdialog-chain-node="b-root"')
     expect(markup).toContain('data-dswf-ov-bdialog-chain-node="b-r1"')
     expect(markup).toContain('data-dswf-ov-bdialog-chain-node="b-r2"')
-    expect(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-root"')).toBeLessThan(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"'))
-    expect(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"')).toBeLessThan(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r2"'))
+    expect(
+      markup.indexOf('data-dswf-ov-bdialog-chain-node="b-root"'),
+    ).toBeLessThan(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"'))
+    expect(
+      markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"'),
+    ).toBeLessThan(markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r2"'))
   })
 
   it('节点 = 状态点 + summary（定位词前缀）+ 状态 Tag + 日期 + commit 短哈希 + fixApproach 首行', () => {
@@ -287,7 +360,10 @@ describe('BugDialog 链时间线（bug-recurrence-chain 1.7——mockup ②区�
     expect(markup).toContain('recurrenceOf → 复发①')
     // 非当前条无「本条」/无 recurrenceOf 标注（仅一处分段安全断言：链根节点段内无）
     const rootAt = markup.indexOf('data-dswf-ov-bdialog-chain-node="b-root"')
-    const rootSeg = markup.slice(rootAt, markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"'))
+    const rootSeg = markup.slice(
+      rootAt,
+      markup.indexOf('data-dswf-ov-bdialog-chain-node="b-r1"'),
+    )
     expect(rootSeg).not.toContain('本条')
   })
 
@@ -302,13 +378,22 @@ describe('BugDialog 链时间线（bug-recurrence-chain 1.7——mockup ②区�
     expect(rootMarkup).toContain('data-dswf-ov-bdialog-node-cur="b-root"')
     expect(rootMarkup).not.toContain('recurrenceOf →') // 链根无前驱标注
     // 节点可点锚（同框切换交互词汇 = 行点击同款 role=button）
-    expect(markup).toContain('data-dswf-ov-bdialog-chain-node="b-root" role="button"')
+    expect(markup).toContain(
+      'data-dswf-ov-bdialog-chain-node="b-root" role="button"',
+    )
   })
 
   it('末节点无轨（css：rail ::after 末节点 display:none）+ 节点间 2px 竖轨', () => {
-    const css = readFileSync(join(import.meta.dirname, 'bug-dialog.css'), 'utf8')
+    const css = readFileSync(
+      join(import.meta.dirname, 'bug-dialog.css'),
+      'utf8',
+    )
     expect(css).toMatch(/\.dswf-ov-bdialog-rail::after\s*\{[^}]*width:\s*2px/)
-    expect(css).toMatch(/\.dswf-ov-bdialog-chain-node:last-child \.dswf-ov-bdialog-rail::after\s*\{[^}]*display:\s*none/)
-    expect(css).toMatch(/\.dswf-ov-bdialog-chain-node\.is-cur \.dswf-ov-bdialog-nodebody\s*\{[^}]*background:\s*var\(/)
+    expect(css).toMatch(
+      /\.dswf-ov-bdialog-chain-node:last-child \.dswf-ov-bdialog-rail::after\s*\{[^}]*display:\s*none/,
+    )
+    expect(css).toMatch(
+      /\.dswf-ov-bdialog-chain-node\.is-cur \.dswf-ov-bdialog-nodebody\s*\{[^}]*background:\s*var\(/,
+    )
   })
 })

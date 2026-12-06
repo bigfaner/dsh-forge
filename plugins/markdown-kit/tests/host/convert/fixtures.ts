@@ -23,7 +23,8 @@ const CRC_TABLE = (() => {
 
 function crc32(buf: Buffer): number {
   let c = 0xffffffff
-  for (let i = 0; i < buf.length; i += 1) c = CRC_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8)
+  for (let i = 0; i < buf.length; i += 1)
+    c = CRC_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8)
   return (c ^ 0xffffffff) >>> 0
 }
 
@@ -161,10 +162,13 @@ export function buildPdf(pageTexts: string[]): Buffer {
     const pageId = pageIds[i]!
     const contentId = pageId + 1
     const stream = `BT /F1 12 Tf 72 720 Td (${text.replace(/([\\()])/g, '\\$1')}) Tj ET`
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${3 + pageTexts.length * 2} 0 R >> >> >>`
-    objects[contentId] = `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`
+    objects[pageId] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${3 + pageTexts.length * 2} 0 R >> >> >>`
+    objects[contentId] =
+      `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`
   })
-  objects[3 + pageTexts.length * 2] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  objects[3 + pageTexts.length * 2] =
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
 
   let body = '%PDF-1.4\n'
   const offsets: number[] = []

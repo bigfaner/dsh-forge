@@ -5,7 +5,11 @@
 // canonical cwd 判据同源。取值点（D4 钉死）：tool 面传调用 agent scope 的 cwd，
 // fetch 路由传 client 显式 workspace 参数（workspaceParamSchema zod 门）。
 
-import type { Domain, DomainSpec, DomainTableSpec } from '@deepseek-ai/dsh-storage-domain'
+import type {
+  Domain,
+  DomainSpec,
+  DomainTableSpec,
+} from '@deepseek-ai/dsh-storage-domain'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { realpathNormalize } from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
@@ -28,21 +32,31 @@ export type DisabledRecord = z.infer<typeof disabledRecordSchema>
 interface ExpertSquadStateDomainSpec extends DomainSpec {
   readonly name: typeof EXPERT_STATE_DOMAIN
   readonly version: 1
-  readonly tables: { readonly [EXPERT_STATE_TABLE]: DomainTableSpec<string, DisabledRecord> }
+  readonly tables: {
+    readonly [EXPERT_STATE_TABLE]: DomainTableSpec<string, DisabledRecord>
+  }
 }
 
 /** 自有 domain 声明：single 布局（key 含路径分隔符与盘符，保持 opaque）。 */
-export const expertSquadStateDomainSpec: ExpertSquadStateDomainSpec = defineDomain({
-  name: EXPERT_STATE_DOMAIN,
-  version: 1,
-  tables: { [EXPERT_STATE_TABLE]: domainTable<string, DisabledRecord>(disabledRecordSchema) },
-})
+export const expertSquadStateDomainSpec: ExpertSquadStateDomainSpec =
+  defineDomain({
+    name: EXPERT_STATE_DOMAIN,
+    version: 1,
+    tables: {
+      [EXPERT_STATE_TABLE]: domainTable<string, DisabledRecord>(
+        disabledRecordSchema,
+      ),
+    },
+  })
 
 /** fetch 路由 workspace 参数 zod 门（D4：client 显式携带，杜绝进程级 cwd 串域）。 */
 export const workspaceParamSchema = z.string().min(1)
 
 /** 禁用键：disabled/<canonicalWorkspacePath>/<expertId>。 */
-export function disabledKey(canonicalWorkspacePath: string, expertId: string): string {
+export function disabledKey(
+  canonicalWorkspacePath: string,
+  expertId: string,
+): string {
   return `${EXPERT_STATE_TABLE}/${canonicalWorkspacePath}/${expertId}`
 }
 
@@ -55,7 +69,9 @@ export function canonicalWorkspacePath(workspacePath: string): Promise<string> {
 export class ExpertSquadState {
   private readonly canonical = new Map<string, Promise<string>>()
 
-  constructor(private readonly domain: Domain<typeof expertSquadStateDomainSpec>) {}
+  constructor(
+    private readonly domain: Domain<typeof expertSquadStateDomainSpec>,
+  ) {}
 
   private table() {
     return this.domain.table(EXPERT_STATE_TABLE)
@@ -68,7 +84,8 @@ export class ExpertSquadState {
       // Root cause: rejected promise 永久缓存 = 毒化缓存（路径就绪后仍恒败）——
       // 失败即逐出条目，下次请求重新解析（bug f9410209）。
       hit.catch(() => {
-        if (this.canonical.get(workspacePath) === hit) this.canonical.delete(workspacePath)
+        if (this.canonical.get(workspacePath) === hit)
+          this.canonical.delete(workspacePath)
       })
       this.canonical.set(workspacePath, hit)
     }
@@ -80,17 +97,21 @@ export class ExpertSquadState {
     // Root cause: 读路径容缺——workspace 路径无法 canonical 化（不存在/已删 worktree）
     // 时禁用记录必然不存在（写入侧 setEnabled 同径 fail-loud），按启用降级返回；
     // 否则 registry.refresh 整体拒绝，专家目录 list 恒 400（bug 44e70a5f）。
-    let canonical: string;
+    let canonical: string
     try {
-      canonical = await this.canon(workspacePath);
+      canonical = await this.canon(workspacePath)
     } catch {
-      return false;
+      return false
     }
     return this.table().get(disabledKey(canonical, expertId)) !== undefined
   }
 
   /** 设置启用/禁用（按 canonical 工作区隔离写入/删除记录）。 */
-  async setEnabled(workspacePath: string, expertId: string, enabled: boolean): Promise<void> {
+  async setEnabled(
+    workspacePath: string,
+    expertId: string,
+    enabled: boolean,
+  ): Promise<void> {
     const ws = await this.canon(workspacePath)
     const key = disabledKey(ws, expertId)
     if (enabled) {

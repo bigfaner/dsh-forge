@@ -19,7 +19,8 @@ export function createMemoryFs(initial: Record<string, Buffer> = {}): MemoryFs {
     fs: {
       readFile: (p) => {
         const data = files.get(p)
-        if (data === undefined) throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' })
+        if (data === undefined)
+          throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' })
         return data
       },
       writeFile: (p, data) => {

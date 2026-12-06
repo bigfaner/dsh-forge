@@ -12,22 +12,39 @@ import {
 } from './picker.js'
 import { ForgeSessionWorktreeChip } from '../session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from '../session-badge/seal-notice.js'
-import { beginWorktreeSwitch, isWorktreeSwitchPending } from '../state/worktree-switch-gate.js'
+import {
+  beginWorktreeSwitch,
+  isWorktreeSwitchPending,
+} from '../state/worktree-switch-gate.js'
 
 /** rpc 替身（worktree 面按用例给值；其余族不被触达） */
-function fakeRpc(worktree: Partial<WorktreeFacesRpc['worktree']>): () => WorktreeFacesRpc {
+function fakeRpc(
+  worktree: Partial<WorktreeFacesRpc['worktree']>,
+): () => WorktreeFacesRpc {
   return () => ({ worktree }) as unknown as WorktreeFacesRpc
 }
 
 describe('零注入路径（SSR 同步判读——能力位条件渲染）', () => {
   it('会话头 chip：非 git / 无绑定（seal isGit false 相位未落亦同）→ 零渲染', () => {
-    const rpc = fakeRpc({ seal: async () => ({ isGit: false, sealed: false, binding: null }) })
-    expect(renderToStaticMarkup(<ForgeSessionWorktreeChip sessionId="s1" makeRpc={rpc} />)).toBe('')
+    const rpc = fakeRpc({
+      seal: async () => ({ isGit: false, sealed: false, binding: null }),
+    })
+    expect(
+      renderToStaticMarkup(
+        <ForgeSessionWorktreeChip sessionId="s1" makeRpc={rpc} />,
+      ),
+    ).toBe('')
   })
 
   it('封存 overlay：未封存 / 非 git → 零渲染（提示性视觉不扰正常会话）', () => {
-    const rpc = fakeRpc({ seal: async () => ({ isGit: false, sealed: false, binding: null }) })
-    expect(renderToStaticMarkup(<ForgeWorktreeSealOverlay sessionId="s1" makeRpc={rpc} />)).toBe('')
+    const rpc = fakeRpc({
+      seal: async () => ({ isGit: false, sealed: false, binding: null }),
+    })
+    expect(
+      renderToStaticMarkup(
+        <ForgeWorktreeSealOverlay sessionId="s1" makeRpc={rpc} />,
+      ),
+    ).toBe('')
   })
 
   it('hero mount：projectRoot null（未选中项目）→ 零注入退回现状', () => {
@@ -92,28 +109,47 @@ describe('创建跟进次序（bug 6593d708——清单刷新先于选中态落�
 // 零 forge 建会话 RPC 的形状锚归 apps/web rpc/client.test.ts 全量 client 面）─────────────
 
 describe('1.17 hero 默认回填锚定链（纯函数——anchorDefaultWorktreePath）', () => {
-  const row = (path: string, branch: string | null, isMain = false) => ({ path, branch, isMain })
+  const row = (path: string, branch: string | null, isMain = false) => ({
+    path,
+    branch,
+    isMain,
+  })
 
   it('主行检出 feature 分支 → 映射到检出该分支的行（分支所在树，不硬编码 main）', () => {
-    const rows = [row('C:/repo', 'feat/x', true), row('C:/repo/.forge/worktrees/wt-a', 'feat/a')]
+    const rows = [
+      row('C:/repo', 'feat/x', true),
+      row('C:/repo/.forge/worktrees/wt-a', 'feat/a'),
+    ]
     expect(anchorDefaultWorktreePath(rows)).toBe('C:/repo')
   })
 
   it('主行检出 main 且分支在主行 → 映射即主行自身（分支→worktree 一对一）', () => {
-    const rows = [row('C:/repo', 'main', true), row('C:/repo/.forge/worktrees/wt-a', 'feat/a')]
+    const rows = [
+      row('C:/repo', 'main', true),
+      row('C:/repo/.forge/worktrees/wt-a', 'feat/a'),
+    ]
     expect(anchorDefaultWorktreePath(rows)).toBe('C:/repo')
   })
 
   it('主行 detached（branch null）→ 锚定失败，undefined 退回占位现状', () => {
-    expect(anchorDefaultWorktreePath([row('C:/repo', null, true), row('C:/wt-a', 'feat/a')])).toBeUndefined()
+    expect(
+      anchorDefaultWorktreePath([
+        row('C:/repo', null, true),
+        row('C:/wt-a', 'feat/a'),
+      ]),
+    ).toBeUndefined()
   })
 
   it('仅主行单行集 → 自映射（主行分支所在树即自身；映射缺失与 branch null 同退占位）', () => {
-    expect(anchorDefaultWorktreePath([row('C:/repo', 'main', true)])).toBe('C:/repo')
+    expect(anchorDefaultWorktreePath([row('C:/repo', 'main', true)])).toBe(
+      'C:/repo',
+    )
   })
 
   it('空行集 / 无主行（isMain 缺席）→ undefined（映射行缺失退占位）', () => {
     expect(anchorDefaultWorktreePath([])).toBeUndefined()
-    expect(anchorDefaultWorktreePath([row('C:/wt-a', 'feat/a')])).toBeUndefined()
+    expect(
+      anchorDefaultWorktreePath([row('C:/wt-a', 'feat/a')]),
+    ).toBeUndefined()
   })
 })

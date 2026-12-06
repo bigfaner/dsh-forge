@@ -3,10 +3,18 @@
 // 域超 3 层 → 条目不入索引（调用方报告计数），不硬拒。
 import { createHash } from 'node:crypto'
 import matter from 'gray-matter'
-import { FRONTMATTER_DOMAIN_MAX_DEPTH, FRONTMATTER_STATUS_DEFAULT, type KnowledgeFrontmatter } from '@dsh-forge/lib-api/frontmatter'
+import {
+  FRONTMATTER_DOMAIN_MAX_DEPTH,
+  FRONTMATTER_STATUS_DEFAULT,
+  type KnowledgeFrontmatter,
+} from '@dsh-forge/lib-api/frontmatter'
 
 /** 拒收原因（报告只计数量；reason 供测试与日志诊断） */
-export type ParseRejectReason = 'frontmatter' | 'summary' | 'keywords' | 'domain-depth'
+export type ParseRejectReason =
+  | 'frontmatter'
+  | 'summary'
+  | 'keywords'
+  | 'domain-depth'
 
 /** 解析产物（契约校验通过、缺省已应用） */
 export interface ParsedEntry {
@@ -61,7 +69,8 @@ function isNonEmptyString(v: unknown): v is string {
 /** updated 展示位归一：非空串直传 / Date 字面量 ISO 化 / 其余取缺省（fallbackMs 毫秒） */
 function normalizeUpdated(value: unknown, fallbackMs: number): string {
   if (isNonEmptyString(value)) return value
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString()
+  if (value instanceof Date && !Number.isNaN(value.getTime()))
+    return value.toISOString()
   return new Date(fallbackMs).toISOString()
 }
 
@@ -76,7 +85,9 @@ function defaultTitleFromRelPath(relPath: string): string {
  * 通过 → 缺省已应用的 KnowledgeFrontmatter + digest。校验顺序确定（域深 → YAML →
  * summary → keywords）。
  */
-export function parseKnowledgeFile(input: ParseKnowledgeFileInput): ParseOutcome {
+export function parseKnowledgeFile(
+  input: ParseKnowledgeFileInput,
+): ParseOutcome {
   if (input.domainDepth > FRONTMATTER_DOMAIN_MAX_DEPTH) {
     return {
       ok: false,
@@ -89,21 +100,40 @@ export function parseKnowledgeFile(input: ParseKnowledgeFileInput): ParseOutcome
   try {
     data = matter(input.content).data as Record<string, unknown>
   } catch (cause) {
-    return { ok: false, reason: 'frontmatter', message: `frontmatter 解析失败：${String(cause)}` }
+    return {
+      ok: false,
+      reason: 'frontmatter',
+      message: `frontmatter 解析失败：${String(cause)}`,
+    }
   }
 
   if (!isNonEmptyString(data.summary)) {
-    return { ok: false, reason: 'summary', message: `summary 必填缺失或类型不符：${input.relPath}` }
+    return {
+      ok: false,
+      reason: 'summary',
+      message: `summary 必填缺失或类型不符：${input.relPath}`,
+    }
   }
-  if (!Array.isArray(data.keywords) || !data.keywords.every((k) => typeof k === 'string')) {
-    return { ok: false, reason: 'keywords', message: `keywords 必填缺失或非字符串数组：${input.relPath}` }
+  if (
+    !Array.isArray(data.keywords) ||
+    !data.keywords.every((k) => typeof k === 'string')
+  ) {
+    return {
+      ok: false,
+      reason: 'keywords',
+      message: `keywords 必填缺失或非字符串数组：${input.relPath}`,
+    }
   }
 
   const frontmatter: KnowledgeFrontmatter = {
-    title: isNonEmptyString(data.title) ? data.title : defaultTitleFromRelPath(input.relPath),
+    title: isNonEmptyString(data.title)
+      ? data.title
+      : defaultTitleFromRelPath(input.relPath),
     summary: data.summary,
     keywords: data.keywords,
-    status: isNonEmptyString(data.status) ? data.status : FRONTMATTER_STATUS_DEFAULT,
+    status: isNonEmptyString(data.status)
+      ? data.status
+      : FRONTMATTER_STATUS_DEFAULT,
     ...(isNonEmptyString(data.id) ? { id: data.id } : {}),
     ...(isNonEmptyString(data.authors) ? { authors: data.authors } : {}),
     updated: normalizeUpdated(data.updated, input.mtime.getTime()),
@@ -113,16 +143,22 @@ export function parseKnowledgeFile(input: ParseKnowledgeFileInput): ParseOutcome
     ...(isNonEmptyString(data.id) ? { id: data.id } : {}),
     ...(isNonEmptyString(data.version_ts)
       ? { versionTs: data.version_ts }
-      : data.version_ts instanceof Date && !Number.isNaN(data.version_ts.getTime())
+      : data.version_ts instanceof Date &&
+          !Number.isNaN(data.version_ts.getTime())
         ? { versionTs: data.version_ts.toISOString() }
         : {}),
     ...(isNonEmptyString(data.supersedes)
       ? { supersedes: data.supersedes }
-      : data.supersedes instanceof Date && !Number.isNaN(data.supersedes.getTime())
+      : data.supersedes instanceof Date &&
+          !Number.isNaN(data.supersedes.getTime())
         ? { supersedes: data.supersedes.toISOString() }
         : {}),
-    ...(isNonEmptyString(data.merged_into) ? { mergedInto: data.merged_into } : {}),
-    ...(isNonEmptyString(data.candidate_of) ? { candidateOf: data.candidate_of } : {}),
+    ...(isNonEmptyString(data.merged_into)
+      ? { mergedInto: data.merged_into }
+      : {}),
+    ...(isNonEmptyString(data.candidate_of)
+      ? { candidateOf: data.candidate_of }
+      : {}),
     ...(isNonEmptyString(data.slug_hint) ? { slugHint: data.slug_hint } : {}),
     ...(isNonEmptyString(data.type) ? { type: data.type } : {}),
     ...(isNonEmptyString(data.canonical) ? { canonical: data.canonical } : {}),

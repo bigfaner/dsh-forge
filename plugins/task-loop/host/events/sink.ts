@@ -6,16 +6,16 @@
 // resolveContainerDir 经 dirOf 消费同一记忆。失败语义：解析失败/缺席 = 不记忆（监听器
 // fail-soft 丢行——日志缺席不拖垮工具执行闭包）；emit 面零吞（bus 信封守卫 fail-loud）。
 // 时间戳单源 Date.now()（信封 ts epoch 毫秒）。
-import type { ForgePluginEvent } from "@dsh-forge/lib-api/dto/forge";
-import type { ForgeEventBus } from "./bus.js";
-import type { ForgeToolFailure } from "@dsh-forge/lib-api/tools/format";
-import type { ToolSessionContext } from "../tools/session.js";
+import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
+import type { ForgeEventBus } from './bus.js'
+import type { ForgeToolFailure } from '@dsh-forge/lib-api/tools/format'
+import type { ToolSessionContext } from '../tools/session.js'
 
 /** sink 依赖（bus = 3.3 装配单例；resolveDir = core deriveTaskStoreDir 包装闭包） */
 export interface ForgeEventSinkDeps {
-  readonly bus: ForgeEventBus;
+  readonly bus: ForgeEventBus
   /** cwd → 容器库目录（core 单源派生；异常/缺席 = undefined——fail-soft 不记忆） */
-  resolveDir(workspaceDir: string): Promise<string | undefined>;
+  resolveDir(workspaceDir: string): Promise<string | undefined>
 }
 
 /**
@@ -25,48 +25,50 @@ export interface ForgeEventSinkDeps {
  */
 export interface ForgeEventSink {
   /** 发射（bus 直通——信封守卫 fail-loud 由总线承担） */
-  emit(event: ForgePluginEvent): void;
+  emit(event: ForgePluginEvent): void
   /** 记忆会话 → 容器库目录（幂等；cwd 缺席 = fail-loud 缺少项目主检出，解析失败 = 不记忆） */
-  prepare(session: ToolSessionContext): Promise<void>;
+  prepare(session: ToolSessionContext): Promise<void>
   /**
    * 直记会话 → 容器库目录（宿主派发循环径——循环不经 tool 执行点，prepare 的 cwd 缝
    * 不可达；装配面在循环启动时点以 projectId 反解容器库目录直记，<slug>/dispatch.jsonl
    * 里程碑不断流。幂等——已记忆会话不覆写，tool 径 prepare 语义优先。）
    */
-  remember(sessionId: string, dir: string): void;
+  remember(sessionId: string, dir: string): void
   /** 监听器消费面：sessionId → 容器库目录（未知 = undefined——fail-soft 丢行） */
-  dirOf(sessionId: string): string | undefined;
+  dirOf(sessionId: string): string | undefined
 }
 
 /** 建事件发射器（装配单例——与 bus 同生命周期） */
 export function createForgeEventSink(deps: ForgeEventSinkDeps): ForgeEventSink {
-  const dirs = new Map<string, string>();
+  const dirs = new Map<string, string>()
   return {
     emit(event): void {
-      deps.bus.emit(event);
+      deps.bus.emit(event)
     },
     async prepare(session): Promise<void> {
-      if (session.sessionId === "" || dirs.has(session.sessionId)) return;
+      if (session.sessionId === '' || dirs.has(session.sessionId)) return
       // 会话目录缺席 = fail-loud（forge-dirs-unification §2.6——不静默：缺少项目主检出，
       // 无法派生 project.runtime_dir）；resolveDir 其余解析异常仍 fail-soft 丢行。
-      if (session.cwd === undefined || session.cwd.trim() === "") {
-        throw new Error("forge 事件 sink：会话目录缺席——缺少项目主检出，无法解析 project.runtime_dir");
+      if (session.cwd === undefined || session.cwd.trim() === '') {
+        throw new Error(
+          'forge 事件 sink：会话目录缺席——缺少项目主检出，无法解析 project.runtime_dir',
+        )
       }
       try {
-        const dir = await deps.resolveDir(session.cwd);
-        if (dir !== undefined && dir !== "") dirs.set(session.sessionId, dir);
+        const dir = await deps.resolveDir(session.cwd)
+        if (dir !== undefined && dir !== '') dirs.set(session.sessionId, dir)
       } catch {
         // fail-soft：目录解析失败仅丢该会话日志落位，不影响工具执行
       }
     },
     dirOf(sessionId): string | undefined {
-      return dirs.get(sessionId);
+      return dirs.get(sessionId)
     },
     remember(sessionId, dir): void {
-      if (sessionId === "" || dir === "" || dirs.has(sessionId)) return;
-      dirs.set(sessionId, dir);
+      if (sessionId === '' || dir === '' || dirs.has(sessionId)) return
+      dirs.set(sessionId, dir)
     },
-  };
+  }
 }
 
 /**
@@ -81,21 +83,21 @@ export function emitToolError(
   verb: string,
   failure: ForgeToolFailure,
 ): void {
-  if (sink === undefined || sessionId === "" || slug === "") return;
+  if (sink === undefined || sessionId === '' || slug === '') return
   sink.emit({
     ts: Date.now(),
     sessionId,
     slug,
-    type: "tool-error",
+    type: 'tool-error',
     payload: { verb, code: failure.code, message: failure.message },
-  });
+  })
 }
 
 /** tool-error 归属 slug 的防御性提取（args 形状未定——typed 错误可能先于参数收窄；
  *  容器语义 slug 化：参数键 = slug 单键，source_kind/source_slug 判别词退役） */
 export function slugOfToolArgs(args: unknown): string {
-  if (typeof args !== "object" || args === null) return "_pool";
-  const slug = (args as { slug?: unknown }).slug;
-  if (typeof slug === "string" && slug !== "") return slug;
-  return "_pool";
+  if (typeof args !== 'object' || args === null) return '_pool'
+  const slug = (args as { slug?: unknown }).slug
+  if (typeof slug === 'string' && slug !== '') return slug
+  return '_pool'
 }

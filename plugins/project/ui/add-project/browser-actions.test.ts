@@ -3,7 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
 import { browserActions, type BrowserActionsDeps } from './browser-actions.js'
-import { initialBrowserState, selectEntry, type BrowserState } from './browser-model.js'
+import {
+  initialBrowserState,
+  selectEntry,
+  type BrowserState,
+} from './browser-model.js'
 import type { DirSource, ListingPhase } from './dir-source.js'
 
 /** 可编程延迟数据源（逐请求挂起 → 手动 resolve/reject） */
@@ -22,7 +26,8 @@ function deferredSource() {
   return {
     source,
     calls,
-    resolveNext: (listing: DirListing) => void pending.shift()?.resolve(listing),
+    resolveNext: (listing: DirListing) =>
+      void pending.shift()?.resolve(listing),
     rejectNext: (cause: unknown) => void pending.shift()?.reject(cause),
   }
 }
@@ -54,7 +59,11 @@ const flush = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-const HOME: DirListing = { path: 'C:\\Users\\panda', parentPath: 'C:\\Users', entries: [] }
+const HOME: DirListing = {
+  path: 'C:\\Users\\panda',
+  parentPath: 'C:\\Users',
+  entries: [],
+}
 const PROJECT: DirListing = {
   path: 'Z:\\project',
   parentPath: 'Z:\\',
@@ -101,7 +110,10 @@ describe('失败拦截与重试（AC4：错误条不出浏览器态）', () => {
     actions.load('Z:\\gone')
     d.rejectNext(new Error('目录不可达：Z:\\gone（ENOENT）'))
     await flush()
-    expect(store.phase()).toEqual({ phase: 'error', message: '目录不可达：Z:\\gone（ENOENT）' })
+    expect(store.phase()).toEqual({
+      phase: 'error',
+      message: '目录不可达：Z:\\gone（ENOENT）',
+    })
     expect(store.nav()).toEqual({ cwd: 'Z:\\gone', selected: null })
   })
 
@@ -146,7 +158,10 @@ describe('竞态守卫（快速导航丢弃迟到响应）', () => {
 describe('select / up（AC3 选中唯一；上一级判据）', () => {
   it('select：后选替换先选（唯一）', () => {
     const store = fakeStore(initialBrowserState('Z:\\project'))
-    const actions = browserActions({ ...store.deps, source: deferredSource().source })
+    const actions = browserActions({
+      ...store.deps,
+      source: deferredSource().source,
+    })
     actions.select('Z:\\project\\dsh')
     actions.select('Z:\\project\\ai')
     expect(store.nav().selected).toBe('Z:\\project\\ai')

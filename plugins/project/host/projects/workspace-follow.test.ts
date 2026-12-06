@@ -9,7 +9,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { MIGRATIONS, openDatabase, type Database } from '@dsh-forge/lib-db'
-import { PROJECT_DB_PREFIX, openDomainDb, type DomainDb } from '../db/connection.js'
+import {
+  PROJECT_DB_PREFIX,
+  openDomainDb,
+  type DomainDb,
+} from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import {
   createRenameFollowState,
@@ -39,7 +43,11 @@ function projectRow(patch: Partial<ProjectRow> = {}): ProjectRow {
   }
 }
 
-function workspaceRow(projectId: string, workspaceId: string, patch: Partial<WorkspaceRow> = {}): WorkspaceRow {
+function workspaceRow(
+  projectId: string,
+  workspaceId: string,
+  patch: Partial<WorkspaceRow> = {},
+): WorkspaceRow {
   seq += 1
   return {
     id: null,
@@ -59,23 +67,40 @@ function mem(): DomainDb {
 
 function deletedEvent(workspaceId: string): DomainChangedEvent {
   // 官方载荷形状（dsh-storage-domain events.d.ts DomainChangedDeleted——deleted 无 value）
-  return { domain: 'workspace', table: 'workspaces', key: workspaceId, operation: 'deleted' }
+  return {
+    domain: 'workspace',
+    table: 'workspaces',
+    key: workspaceId,
+    operation: 'deleted',
+  }
 }
 
-function depsOf(db: DomainDb, diag?: WorkspaceFollowDeps['onDiag']): WorkspaceFollowDeps {
-  return { projects: db.repos.projects, workspaces: db.repos.workspaces, onDiag: diag }
+function depsOf(
+  db: DomainDb,
+  diag?: WorkspaceFollowDeps['onDiag'],
+): WorkspaceFollowDeps {
+  return {
+    projects: db.repos.projects,
+    workspaces: db.repos.workspaces,
+    onDiag: diag,
+  }
 }
 
 /** 非 main 成员行数（生产恒 0——M7；夹具不得越此线，判据可达性自证） */
 function memberRowCount(db: DomainDb, projectId: string): number {
-  return db.repos.workspaces.listByProject(projectId).filter((r) => r.memberRole !== 'main').length
+  return db.repos.workspaces
+    .listByProject(projectId)
+    .filter((r) => r.memberRole !== 'main').length
 }
 
 describe('handleWorkspaceChanged（deleted 处置单态）', () => {
   it('官方删除 → 删对应 projects 行 + 关系行，删前 emitDiag 留痕整行', async () => {
     const db = mem()
     const project = projectRow()
-    db.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-official'))
+    db.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-official'),
+    )
     const diag = vi.fn()
     await handleWorkspaceChanged(depsOf(db, diag), deletedEvent('ws-official'))
     expect(db.repos.projects.get(project.id)).toBeUndefined()
@@ -93,16 +118,26 @@ describe('handleWorkspaceChanged（deleted 处置单态）', () => {
   it('行已不存在且识别不到 worktree（B13）——warn 留痕不再静默（bug 7cffdf64）', async () => {
     const db = mem()
     const diag = vi.fn()
-    await expect(handleWorkspaceChanged(depsOf(db, diag), deletedEvent('ws-never-registered'))).resolves.toBeUndefined()
+    await expect(
+      handleWorkspaceChanged(
+        depsOf(db, diag),
+        deletedEvent('ws-never-registered'),
+      ),
+    ).resolves.toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
     expect(diag.mock.calls[0]![0]!.level).toBe('warn')
-    expect(diag.mock.calls[0]![0]!.event).toBe('workspace-follow-delete-unresolved')
+    expect(diag.mock.calls[0]![0]!.event).toBe(
+      'workspace-follow-delete-unresolved',
+    )
   })
 
   it('善后动作抛错 fail-soft（B12）——error 级 emitDiag 留痕，不抛断官方操作', async () => {
     const db = mem()
     const project = projectRow()
-    db.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-fail'))
+    db.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-fail'),
+    )
     const diag = vi.fn()
     const deps = depsOf(db, diag)
     // 善后删除动作注入一次失败（测试替身只落测试树）
@@ -111,7 +146,9 @@ describe('handleWorkspaceChanged（deleted 处置单态）', () => {
       deps.projects.delete = realDelete
       throw new Error('delete boom')
     }
-    await expect(handleWorkspaceChanged(deps, deletedEvent('ws-fail'))).resolves.toBeUndefined()
+    await expect(
+      handleWorkspaceChanged(deps, deletedEvent('ws-fail')),
+    ).resolves.toBeUndefined()
     // 删前 info 留痕 + 失败 error 留痕（诊断不静默——AGENTS §7 fail-soft 不等于静默）
     expect(diag).toHaveBeenCalledTimes(2)
     expect(diag.mock.calls[0]![0]!.level).toBe('info')
@@ -122,7 +159,10 @@ describe('handleWorkspaceChanged（deleted 处置单态）', () => {
   it('失败后下次启动对账驱动同一删行单点收敛同一终态', async () => {
     const db = mem()
     const project = projectRow()
-    db.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-converge'))
+    db.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-converge'),
+    )
     const diag = vi.fn()
     const deps = depsOf(db, diag)
     const realDelete = deps.projects.delete.bind(deps.projects)
@@ -148,7 +188,10 @@ const WT_PATH = 'Z:\\ws\\main-repo\\.forge\\worktrees\\plugins'
 /** 生产可达夹具：主项目（main 行，唯一生产写径）——零成员行 */
 function seedMainOnly(db: DomainDb, mainWorkspaceId = 'ws-main'): ProjectRow {
   const project = projectRow()
-  db.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, mainWorkspaceId, { wsPath: MAIN_REPO }))
+  db.repos.workspaces.insertProjectWithMain(
+    project,
+    workspaceRow(project.id, mainWorkspaceId, { wsPath: MAIN_REPO }),
+  )
   return project
 }
 
@@ -167,7 +210,17 @@ async function feedPut(
   wsPath: string,
   sessionIds: readonly string[] = [],
 ): Promise<void> {
-  await handleWorkspaceChanged(deps, { domain: 'workspace', table: 'workspaces', key: workspaceId, operation: 'put', value: { title: 'wt', path: wsPath, sessionIds } }, state)
+  await handleWorkspaceChanged(
+    deps,
+    {
+      domain: 'workspace',
+      table: 'workspaces',
+      key: workspaceId,
+      operation: 'put',
+      value: { title: 'wt', path: wsPath, sessionIds },
+    },
+    state,
+  )
 }
 
 /** porcelain 反查面替身（生产 = index.ts resolveMainCheckoutRoot 现查；测试替身只落测试树） */
@@ -215,7 +268,10 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-wt', WT_PATH)
     // 识别判据生产可达性自证：project_workspaces 非 main 行数 = 0（M7 前提下级联仍触发）
@@ -227,7 +283,13 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     // 清单/解析缓存失效锚（worktrees 域同链唯一失效出口）
     expect(face.onRemoved).toHaveBeenCalledWith(MAIN_REPO)
     // info 留痕
-    expect(diag.mock.calls.some((c) => (c[0] as { event: string }).event === 'workspace-follow-worktree-removed')).toBe(true)
+    expect(
+      diag.mock.calls.some(
+        (c) =>
+          (c[0] as { event: string }).event ===
+          'workspace-follow-worktree-removed',
+      ),
+    ).toBe(true)
   })
 
   it('registry-list 基线径：primeRenameSnapshot 落路径快照（put 缺席亦可达）', async () => {
@@ -238,8 +300,15 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
-      registry: () => ({ list: async () => [{ workspaceId: 'ws-wt', title: 'wt', wsPath: WT_PATH }] }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
+      registry: () => ({
+        list: async () => [
+          { workspaceId: 'ws-wt', title: 'wt', wsPath: WT_PATH },
+        ],
+      }),
     }
     const state = createRenameFollowState()
     await primeRenameSnapshot(deps, state)
@@ -252,11 +321,16 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const db = mem()
     seedMainOnly(db)
     const state = primedState()
-    const { face, removeCalls } = cascadeStub({ pathPresent: (): boolean => false })
+    const { face, removeCalls } = cascadeStub({
+      pathPresent: (): boolean => false,
+    })
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-wt-gone', WT_PATH)
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-gone'), state)
@@ -269,17 +343,34 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     seedMainOnly(db)
     const state = primedState()
     const diag = vi.fn()
-    const { face } = cascadeStub({ removeWorktree: vi.fn(async () => { throw new Error('dirty worktree') }) })
+    const { face } = cascadeStub({
+      removeWorktree: vi.fn(async () => {
+        throw new Error('dirty worktree')
+      }),
+    })
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-wt-dirty', WT_PATH)
-    await expect(handleWorkspaceChanged(deps, deletedEvent('ws-wt-dirty'), state)).resolves.toBeUndefined()
+    await expect(
+      handleWorkspaceChanged(deps, deletedEvent('ws-wt-dirty'), state),
+    ).resolves.toBeUndefined()
     expect(face.onRemoved).not.toHaveBeenCalled()
-    expect(diag.mock.calls.some((c) => (c[0] as { event: string; level: string }).event === 'workspace-follow-worktree-remove-failed' && c[0].level === 'error')).toBe(true)
-    expect((face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ kind: 'worktree-directory-residual', wsPath: WT_PATH })
+    expect(
+      diag.mock.calls.some(
+        (c) =>
+          (c[0] as { event: string; level: string }).event ===
+            'workspace-follow-worktree-remove-failed' && c[0].level === 'error',
+      ),
+    ).toBe(true)
+    expect(
+      (face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0],
+    ).toMatchObject({ kind: 'worktree-directory-residual', wsPath: WT_PATH })
   })
 
   it('守卫② 三径·仅空会话：挂账集非空但探针全零事件 → 照常级联（官方自动建空会话不拦）', async () => {
@@ -292,7 +383,10 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
       sessionIdleProbe: probeStub(async (id) => {
         probed.push(id)
         return false
@@ -304,7 +398,13 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     expect(probed).toEqual(['session-auto-1'])
     expect(removeCalls).toEqual([{ cwd: MAIN_REPO, path: WT_PATH }])
     expect(face.onRemoved).toHaveBeenCalledOnce()
-    expect(diag.mock.calls.some((c) => (c[0] as { event: string }).event === 'workspace-follow-worktree-removed')).toBe(true)
+    expect(
+      diag.mock.calls.some(
+        (c) =>
+          (c[0] as { event: string }).event ===
+          'workspace-follow-worktree-removed',
+      ),
+    ).toBe(true)
   })
 
   it('守卫② 三径·非空闲会话：任一挂账会话有事件 → 跳过删除、目录保留、notify；不触 Git', async () => {
@@ -316,15 +416,29 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
       sessionIdleProbe: probeStub(async (id) => id === 'session-live-2'),
     }
-    await feedPut(deps, state, 'ws-wt-live', WT_PATH, ['session-empty-1', 'session-live-2'])
+    await feedPut(deps, state, 'ws-wt-live', WT_PATH, [
+      'session-empty-1',
+      'session-live-2',
+    ])
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-live'), state)
     expect(removeCalls).toEqual([])
     expect(face.onRemoved).not.toHaveBeenCalled()
-    expect(diag.mock.calls.some((c) => (c[0] as { event: string; level: string }).event === 'workspace-follow-worktree-live-session' && c[0].level === 'warn')).toBe(true)
-    expect((face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ kind: 'worktree-live-session-skip', wsPath: WT_PATH })
+    expect(
+      diag.mock.calls.some(
+        (c) =>
+          (c[0] as { event: string; level: string }).event ===
+            'workspace-follow-worktree-live-session' && c[0].level === 'warn',
+      ),
+    ).toBe(true)
+    expect(
+      (face.notify as ReturnType<typeof vi.fn>).mock.calls[0]?.[0],
+    ).toMatchObject({ kind: 'worktree-live-session-skip', wsPath: WT_PATH })
   })
 
   it('守卫② 三径·状态读面缺席/失败：保守视为非空闲 → 跳过删除并 warn 留痕（缺席保守）', async () => {
@@ -332,12 +446,21 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     seedMainOnly(db)
     const state = primedState()
     const diag = vi.fn()
-    for (const probe of [undefined, probeStub(async () => undefined), probeStub(async () => { throw new Error('read boom') })]) {
+    for (const probe of [
+      undefined,
+      probeStub(async () => undefined),
+      probeStub(async () => {
+        throw new Error('read boom')
+      }),
+    ]) {
       const { face, removeCalls } = cascadeStub()
       const deps: WorkspaceFollowDeps = {
         ...depsOf(db, diag),
         worktreeCascade: () => face,
-        worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+        worktreePathResolver: resolverStub({
+          kind: 'worktree',
+          projectRoot: MAIN_REPO,
+        }),
         sessionIdleProbe: probe,
       }
       await feedPut(deps, state, 'ws-wt-unknown', WT_PATH, ['session-x'])
@@ -345,7 +468,16 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
       await handleWorkspaceChanged(deps, deletedEvent('ws-wt-unknown'), state)
       expect(removeCalls).toEqual([])
       expect(face.onRemoved).not.toHaveBeenCalled()
-      expect(diag.mock.calls.slice(warnCount).some((c) => (c[0] as { event: string; level: string }).event === 'workspace-follow-worktree-session-state-unknown' && c[0].level === 'warn')).toBe(true)
+      expect(
+        diag.mock.calls
+          .slice(warnCount)
+          .some(
+            (c) =>
+              (c[0] as { event: string; level: string }).event ===
+                'workspace-follow-worktree-session-state-unknown' &&
+              c[0].level === 'warn',
+          ),
+      ).toBe(true)
     }
   })
 
@@ -357,13 +489,21 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-wt-keep', WT_PATH)
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-keep'), state)
     expect(removeCalls).toHaveLength(1)
     expect(Object.keys(removeCalls[0]!).sort()).toEqual(['cwd', 'path'])
-    expect(Object.keys(face).sort()).toEqual(['notify', 'onRemoved', 'pathPresent', 'removeWorktree'])
+    expect(Object.keys(face).sort()).toEqual([
+      'notify',
+      'onRemoved',
+      'pathPresent',
+      'removeWorktree',
+    ])
   })
 
   it('识别不到 worktree（resolver 反查 undefined：非 git / 不在清单）——warn 留痕、零级联', async () => {
@@ -383,7 +523,9 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     expect(face.onRemoved).not.toHaveBeenCalled()
     expect(diag).toHaveBeenCalledTimes(1)
     expect(diag.mock.calls[0]![0]!.level).toBe('warn')
-    expect(diag.mock.calls[0]![0]!.event).toBe('workspace-follow-delete-unresolved')
+    expect(diag.mock.calls[0]![0]!.event).toBe(
+      'workspace-follow-delete-unresolved',
+    )
     expect(diag.mock.calls[0]![0]!.message).toContain('Z:\\ws\\plain-dir')
   })
 
@@ -396,12 +538,17 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await handleWorkspaceChanged(deps, deletedEvent('ws-no-snapshot'), state)
     expect(removeCalls).toEqual([])
     expect(diag).toHaveBeenCalledTimes(1)
-    expect(diag.mock.calls[0]![0]!.event).toBe('workspace-follow-delete-unresolved')
+    expect(diag.mock.calls[0]![0]!.event).toBe(
+      'workspace-follow-delete-unresolved',
+    )
   })
 
   it('主检出径（porcelain 判 kind=main）——无级联动作、零 warn（主工作区删除归 core/main 行径）', async () => {
@@ -413,7 +560,10 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db, diag),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'main', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'main',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-main-x', MAIN_REPO)
     await handleWorkspaceChanged(deps, deletedEvent('ws-main-x'), state)
@@ -430,7 +580,10 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     const deps: WorkspaceFollowDeps = {
       ...depsOf(db),
       worktreeCascade: () => face,
-      worktreePathResolver: resolverStub({ kind: 'worktree', projectRoot: MAIN_REPO }),
+      worktreePathResolver: resolverStub({
+        kind: 'worktree',
+        projectRoot: MAIN_REPO,
+      }),
     }
     await feedPut(deps, state, 'ws-wt-core', WT_PATH)
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt-core'), state)
@@ -440,7 +593,10 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
 
   it('成员行径退役：识别不再读 worktree 成员行（M7 单真源——repo 判据 DAO 已删）', async () => {
     const db = mem()
-    expect((db.repos.workspaces as unknown as Record<string, unknown>).getMemberByWorkspaceId).toBeUndefined()
+    expect(
+      (db.repos.workspaces as unknown as Record<string, unknown>)
+        .getMemberByWorkspaceId,
+    ).toBeUndefined()
   })
 })
 
@@ -450,9 +606,22 @@ describe('过滤谓词（官方 feed.js:83 同款口径）', () => {
     const db = mem()
     const handle = depsOf(db)
     const project = projectRow()
-    handle.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-y'))
-    void handleWorkspaceChanged(handle, { domain: 'workspace', table: '', key: '', operation: 'put' })
-    void handleWorkspaceChanged(handle, { domain: 'workspace', table: '', key: '', operation: 'deleted' })
+    handle.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-y'),
+    )
+    void handleWorkspaceChanged(handle, {
+      domain: 'workspace',
+      table: '',
+      key: '',
+      operation: 'put',
+    })
+    void handleWorkspaceChanged(handle, {
+      domain: 'workspace',
+      table: '',
+      key: '',
+      operation: 'deleted',
+    })
     expect(db.repos.projects.list({ includeArchived: true })).toHaveLength(1)
   })
 })
@@ -471,25 +640,50 @@ afterAll(() => {
 
 /** core 真实 schema db（共库形态——`projects` 表行在库即「core 键在场」形状）。 */
 function coreDb(): Database {
-  const db = openDatabase(join(CORE_WS_ROOT, `core-${String(++coreSeq).padStart(3, '0')}.db`), { migrations: MIGRATIONS })
+  const db = openDatabase(
+    join(CORE_WS_ROOT, `core-${String(++coreSeq).padStart(3, '0')}.db`),
+    { migrations: MIGRATIONS },
+  )
   coreDbs.push(db)
   return db
 }
 
 function coreRowCount(db: Database, workspaceId: string): number {
-  return (db.prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects WHERE workspace_id = ?`).get(workspaceId) ?? { n: -1 }).n
+  return (
+    db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM projects WHERE workspace_id = ?`)
+      .get(workspaceId) ?? { n: -1 }
+  ).n
 }
 
 function coreNameOf(db: Database, id: string): string | undefined {
-  return db.prepare<unknown[], { name: string }>(`SELECT name FROM projects WHERE id = ?`).get(id)?.name
+  return db
+    .prepare<
+      unknown[],
+      { name: string }
+    >(`SELECT name FROM projects WHERE id = ?`)
+    .get(id)?.name
 }
 
 /** core 键在场夹具：core 行 + 自有库 main 行同键在库；deps 单源自有 repo（零 core 读径）。 */
-async function rigWithCoreRow(core: Database, workspaceId: string): Promise<{ own: DomainDb; diag: ReturnType<typeof vi.fn>; deps: WorkspaceFollowDeps; state: RenameFollowState }> {
-  core.prepare(
-    `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, forge_dir_external, archived, created_at, updated_at)
+async function rigWithCoreRow(
+  core: Database,
+  workspaceId: string,
+): Promise<{
+  own: DomainDb
+  diag: ReturnType<typeof vi.fn>
+  deps: WorkspaceFollowDeps
+  state: RenameFollowState
+}> {
+  core
+    .prepare(
+      `INSERT INTO projects (id, workspace_id, ws_path, name, forge_dir, forge_dir_external, archived, created_at, updated_at)
      VALUES (?, ?, 'Z:\\ws\\core', 'core-name', 'Z:\\ws\\core\\.forge', 0, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
-  ).run(`p-core-${coreSeq}`, workspaceId)
+    )
+    .run(`p-core-${coreSeq}`, workspaceId)
   const own = mem()
   const diag = vi.fn()
   const deps: WorkspaceFollowDeps = {
@@ -508,7 +702,10 @@ describe('core 键在场仍走自有表（去委托退役——真实 SQLite 集
     const core = coreDb()
     const { own, diag, deps } = await rigWithCoreRow(core, 'ws-del')
     const project = projectRow()
-    own.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-del'))
+    own.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-del'),
+    )
     await handleWorkspaceChanged(deps, deletedEvent('ws-del'))
     // 自有库行删净（删行作用于插件自有表）
     expect(own.repos.projects.get(project.id)).toBeUndefined()
@@ -522,14 +719,30 @@ describe('core 键在场仍走自有表（去委托退役——真实 SQLite 集
     const core = coreDb()
     const { own, diag, deps, state } = await rigWithCoreRow(core, 'ws-put')
     const project = projectRow({ title: 'A' })
-    own.repos.workspaces.insertProjectWithMain(project, workspaceRow(project.id, 'ws-put'))
-    await handleWorkspaceChanged(deps, { domain: 'workspace', table: 'workspaces', key: 'ws-put', operation: 'put', value: { path: 'Z:\\ws\\own', title: 'C', sessionIds: [] } }, state)
+    own.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-put'),
+    )
+    await handleWorkspaceChanged(
+      deps,
+      {
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'ws-put',
+        operation: 'put',
+        value: { path: 'Z:\\ws\\own', title: 'C', sessionIds: [] },
+      },
+      state,
+    )
     // 自有库行标题回写为官方新名
     expect(own.repos.projects.get(project.id)?.title).toBe('C')
     // core projects 表行名原样不动（零 core 委托）
     expect(coreNameOf(core, `p-core-${coreSeq}`)).toBe('core-name')
     // 回写诊断留痕
-    const infoDiag = diag.mock.calls.find((c) => c[0]!.level === 'info' && c[0]!.event === 'workspace-follow-rename')
+    const infoDiag = diag.mock.calls.find(
+      (c) =>
+        c[0]!.level === 'info' && c[0]!.event === 'workspace-follow-rename',
+    )
     expect(infoDiag).toBeDefined()
   })
 })

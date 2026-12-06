@@ -7,30 +7,49 @@
 //   大小写敏感则跳过并说明。
 // 反例：两种写法未经规范化的拼接结果字符串不相等（纯字符串事实，不复制实现）。
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { canonicalizePath } from './canonical-path.js'
 
 /** 目录联接入口构造：真实目录 target + 指向它的入口 entry；建不了（权限/非 NTFS）= null 跳过。 */
-function junctionEntry(prefix: string): { target: string; entry: string; cleanup: () => void } | null {
+function junctionEntry(
+  prefix: string,
+): { target: string; entry: string; cleanup: () => void } | null {
   const root = mkdtempSync(join(tmpdir(), prefix))
   const target = join(root, 'target')
   const entry = join(root, 'entry')
   try {
     mkdirSync(target, { recursive: true })
-    symlinkSync(target, entry, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(
+      target,
+      entry,
+      process.platform === 'win32' ? 'junction' : 'dir',
+    )
   } catch {
     rmSync(root, { recursive: true, force: true })
     return null
   }
-  return { target, entry, cleanup: () => rmSync(root, { recursive: true, force: true }) }
+  return {
+    target,
+    entry,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  }
 }
 
 /** ASCII 字母逐字符翻转大小写（盘符与目录段一并变体）。 */
 function caseSwap(s: string): string {
-  return s.replace(/[a-zA-Z]/g, (c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()))
+  return s.replace(/[a-zA-Z]/g, (c) =>
+    c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase(),
+  )
 }
 
 /** Windows 8.3 短路径形式（FSO COM 取 ShortPath）；卷禁用（展开与原路径相同）= undefined。 */
@@ -47,7 +66,12 @@ function shortPathOf(dir: string): string | undefined {
     { windowsHide: true, encoding: 'utf8', timeout: 30_000 },
   )
   const short = result.status === 0 ? result.stdout?.trim() : undefined
-  return short !== undefined && short !== '' && short !== dir && short.includes('~') ? short : undefined
+  return short !== undefined &&
+    short !== '' &&
+    short !== dir &&
+    short.includes('~')
+    ? short
+    : undefined
 }
 
 /** 文件系统大小写敏感性探针（大小写敏感 = 无法构造大小写变体）。 */
@@ -79,7 +103,13 @@ describe('canonicalizePath 场景一：目录联接入口', () => {
   })
 
   it('不可达路径原样返回（兜底语义）', () => {
-    const unreachable = join(tmpdir(), 'canon-base-missing', 'no', 'such', 'dir')
+    const unreachable = join(
+      tmpdir(),
+      'canon-base-missing',
+      'no',
+      'such',
+      'dir',
+    )
     expect(canonicalizePath(unreachable)).toBe(unreachable)
   })
 })
@@ -113,7 +143,9 @@ describe('canonicalizePath 场景二：短文件名与大小写变体', () => {
     const root = mkdtempSync(join(tmpdir(), 'canon-base-case-'))
     try {
       if (caseSensitiveFs(root)) {
-        console.warn('[canonical-path.test] 文件系统大小写敏感——大小写变体指向不同目录，跳过并说明')
+        console.warn(
+          '[canonical-path.test] 文件系统大小写敏感——大小写变体指向不同目录，跳过并说明',
+        )
         return
       }
       const standard = canonicalizePath(root)

@@ -16,10 +16,16 @@ import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
 import type { AttachDeps, WorkspaceSourceLike } from './attach.js'
-import { DirectoryFlowSeam, type DirectoryFlowSeamProps } from './DirectoryFlowSeam.js'
+import {
+  DirectoryFlowSeam,
+  type DirectoryFlowSeamProps,
+} from './DirectoryFlowSeam.js'
 import { initialFlowState, selectDirectory } from '../add-project/flow-model.js'
 import { selectionOf } from '../add-project/browser-model.js'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 
 // ── fakes（DirectoryFlowSeam.test.tsx 同形） ──────────────────────
 
@@ -31,9 +37,15 @@ const COPY: Record<string, string> = {
 const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 
 /** 内存快照源（官方 workspaces.list observable 同形——subscribe 等待不轮询） */
-function sourceFake(items: readonly { path?: unknown }[] = [], phase: unknown = 'pending') {
+function sourceFake(
+  items: readonly { path?: unknown }[] = [],
+  phase: unknown = 'pending',
+) {
   const listeners = new Set<() => void>()
-  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = { phase, items }
+  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = {
+    phase,
+    items,
+  }
   const source: WorkspaceSourceLike & {
     land(items: readonly { path?: unknown }[]): void
     listenerCount(): number
@@ -62,7 +74,11 @@ function rpcFake(calls: RpcCalls): AttachDeps['makeClient'] {
     projects: {
       register: async (input: RegisterProjectInput) => {
         calls.register.push(input)
-        return { projectId: 'p1', workspaceId: 'ws1', attachedToExisting: false } satisfies RegisterResult
+        return {
+          projectId: 'p1',
+          workspaceId: 'ws1',
+          attachedToExisting: false,
+        } satisfies RegisterResult
       },
     },
   })) as unknown as AttachDeps['makeClient']
@@ -104,7 +120,11 @@ function failureProps(
 }
 
 /** createRoot 挂载壳（use-forge-projects-mount-race 模板同形） */
-async function mount(node: ReactNode): Promise<{ host: HTMLElement; root: Root; render(next: ReactNode): Promise<void> }> {
+async function mount(node: ReactNode): Promise<{
+  host: HTMLElement
+  root: Root
+  render(next: ReactNode): Promise<void>
+}> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -123,13 +143,17 @@ async function mount(node: ReactNode): Promise<{ host: HTMLElement; root: Root; 
 }
 
 const bodyText = (): string => document.body.textContent ?? ''
-const submitButton = (): HTMLButtonElement | null => document.body.querySelector('button.dswf-rf-confirm')
+const submitButton = (): HTMLButtonElement | null =>
+  document.body.querySelector('button.dswf-rf-confirm')
 const closeButton = (): HTMLButtonElement | null =>
   document.body.querySelector('button[aria-label="关闭"], button[title="关闭"]')
 
 /** React 受控 input 值注入（native setter + input 事件——happy-dom 同 React 18/19 兼容口径） */
 function setInputValue(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!
   setter.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
@@ -163,16 +187,23 @@ describe('B6a 校验失败/取消零写入', () => {
     await mount(
       createElement(
         DirectoryFlowSeam,
-        failureProps({ onPicked, onError, initialFlow: formPhaseFlow() }, calls),
+        failureProps(
+          { onPicked, onError, initialFlow: formPhaseFlow() },
+          calls,
+        ),
       ),
     )
-    const nameInput = document.body.querySelector('input[data-dswf-rf-name]') as HTMLInputElement
+    const nameInput = document.body.querySelector(
+      'input[data-dswf-rf-name]',
+    ) as HTMLInputElement
     expect(nameInput).not.toBeNull()
     await act(async () => {
       setInputValue(nameInput, '   ')
     })
     // 校验问题即时重算并呈现（AC5 表单态拦截——不出表单不达提交点）
-    const issue = document.body.querySelector('[role="alert"][data-dswf-rf-issue="name"]')
+    const issue = document.body.querySelector(
+      '[role="alert"][data-dswf-rf-issue="name"]',
+    )
     expect(issue).not.toBeNull()
     expect(issue!.textContent).toContain('项目名不能为空')
     const button = submitButton()
@@ -192,7 +223,10 @@ describe('B6a 校验失败/取消零写入', () => {
     await mount(
       createElement(
         DirectoryFlowSeam,
-        failureProps({ onPicked, onCancel, onError, initialFlow: formPhaseFlow() }, calls),
+        failureProps(
+          { onPicked, onCancel, onError, initialFlow: formPhaseFlow() },
+          calls,
+        ),
       ),
     )
     await click(closeButton()!)
@@ -252,7 +286,15 @@ describe('B6b 采纳失败零写入（官方自弹对话框——产品 onError 
     const mounted = await mount(
       createElement(
         DirectoryFlowSeam,
-        failureProps({ onPicked, onError, deps: depsFake(source, calls), initialFlow: formPhaseFlow() }, calls),
+        failureProps(
+          {
+            onPicked,
+            onError,
+            deps: depsFake(source, calls),
+            initialFlow: formPhaseFlow(),
+          },
+          calls,
+        ),
       ),
     )
     await click(submitButton()!)
@@ -272,7 +314,10 @@ describe('B6b 采纳失败零写入（官方自弹对话框——产品 onError 
     await mounted.render(
       createElement(
         DirectoryFlowSeam,
-        failureProps({ onPicked, onError, deps: depsFake(source, calls), open: false }, calls),
+        failureProps(
+          { onPicked, onError, deps: depsFake(source, calls), open: false },
+          calls,
+        ),
       ),
     )
     await act(async () => {
@@ -312,7 +357,9 @@ describe('B6c 选取失败走 onError', () => {
     )
     await flush() // 上升沿直达 pick 在途 → 桩 reject 收场
     expect(onError).toHaveBeenCalledTimes(1) // 恰一次（官方同一错误 Modal 呈现——多弹即红）
-    expect(onError.mock.calls[0]![0]).toContain('EACCES: directory chooser denied')
+    expect(onError.mock.calls[0]![0]).toContain(
+      'EACCES: directory chooser denied',
+    )
     expect(onPicked).not.toHaveBeenCalled()
     expect(calls.register).toHaveLength(0) // 零写入
   })

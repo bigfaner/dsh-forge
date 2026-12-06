@@ -7,7 +7,10 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
-import type { RegisterProjectInput, RegisterResult } from '@dsh-forge/lib-api/dto/project'
+import type {
+  RegisterProjectInput,
+  RegisterResult,
+} from '@dsh-forge/lib-api/dto/project'
 import type { BrowserSelection } from './browser-model.js'
 import {
   AddProjectFlow,
@@ -29,32 +32,57 @@ import {
   type FlowState,
 } from './flow-model.js'
 
-const SELECTION: BrowserSelection = { path: 'Z:\\project\\dsh', registered: false }
+const SELECTION: BrowserSelection = {
+  path: 'Z:\\project\\dsh',
+  registered: false,
+}
 const INPUT: RegisterProjectInput = {
   workspaceDir: 'Z:\\project\\dsh',
   name: 'dsh',
   forgeDir: 'Z:\\project\\dsh\\.forge',
 }
-const RESULT: RegisterResult = { projectId: 'p1', workspaceId: 'w1', attachedToExisting: false }
+const RESULT: RegisterResult = {
+  projectId: 'p1',
+  workspaceId: 'w1',
+  attachedToExisting: false,
+}
 const REGISTERED: ReadonlySet<string> = new Set(['D:\\already'])
-const EMPTY_LISTING: DirListing = { path: 'Z:\\project', parentPath: null, entries: [] }
+const EMPTY_LISTING: DirListing = {
+  path: 'Z:\\project',
+  parentPath: null,
+  entries: [],
+}
 
 /** 走真实转移链构造各相位态（捷径即被测转移本身——flow-model 已钉守卫） */
 function stateAt(build: (base: FlowState) => FlowState): FlowState {
   return build(initialFlowState())
 }
 const AT_FORM = (): FlowState => stateAt((s) => selectDirectory(s, SELECTION))
-const AT_REPICK = (): FlowState => stateAt((s) => backToBrowser(selectDirectory(s, SELECTION)))
+const AT_REPICK = (): FlowState =>
+  stateAt((s) => backToBrowser(selectDirectory(s, SELECTION)))
 const AT_EXECUTING = (): FlowState =>
-  stateAt((s) => beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState)
+  stateAt(
+    (s) => beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState,
+  )
 const AT_SUCCESS = (): FlowState =>
-  stateAt((s) => finishExecute(beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState, RESULT))
+  stateAt((s) =>
+    finishExecute(
+      beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState,
+      RESULT,
+    ),
+  )
 const AT_FAILURE = (code: FlowState['failure']): FlowState =>
   stateAt((s) =>
-    failExecute(beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState, code as NonNullable<FlowState['failure']>),
+    failExecute(
+      beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState,
+      code as NonNullable<FlowState['failure']>,
+    ),
   )
 
-function view(state: FlowState, overrides: Partial<AddProjectFlowViewProps> = {}): string {
+function view(
+  state: FlowState,
+  overrides: Partial<AddProjectFlowViewProps> = {},
+): string {
   const props: AddProjectFlowViewProps = {
     state,
     registeredPaths: REGISTERED,
@@ -114,20 +142,36 @@ describe('返回上一步（repick）：表单保持挂载保已填状态（AC5�
 
   it('表单锚仍在场（同位元素不重挂——状态保留机制）且隐藏包裹', () => {
     expect(markup).toContain('data-dswf-rf="form"')
-    const wrapper = markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
+    const wrapper =
+      markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
     expect(wrapper).toContain('hidden')
   })
 })
 
 describe('段一原生选取（fix-14：桥在场 → 按钮面替换浏览器；桥缺席零变化）', () => {
-  const AT_NATIVE_FROM_BROWSER = (): FlowState => stateAt((s) => beginNativePick(s) as FlowState)
+  const AT_NATIVE_FROM_BROWSER = (): FlowState =>
+    stateAt((s) => beginNativePick(s) as FlowState)
   const AT_NATIVE_FROM_REPICK = (): FlowState =>
-    stateAt((s) => beginNativePick(backToBrowser(selectDirectory(s, SELECTION))) as FlowState)
+    stateAt(
+      (s) =>
+        beginNativePick(
+          backToBrowser(selectDirectory(s, SELECTION)),
+        ) as FlowState,
+    )
   const AT_LANDED_ERROR = (): FlowState =>
-    stateAt((s) => endNativePick(beginNativePick(s) as FlowState, 'E:\\gone 不可达') as FlowState)
+    stateAt(
+      (s) =>
+        endNativePick(
+          beginNativePick(s) as FlowState,
+          'E:\\gone 不可达',
+        ) as FlowState,
+    )
 
   it('桥在场 browser 相位：原生面板（按钮 = 选择工作区目录）替换内嵌浏览器', () => {
-    const markup = view(initialFlowState(), { nativePickEnabled: true, onNativePick: () => {} })
+    const markup = view(initialFlowState(), {
+      nativePickEnabled: true,
+      onNativePick: () => {},
+    })
     expect(markup).toContain('data-dswf-np="panel"')
     expect(markup).toContain('data-dswf-np-origin="browser"')
     expect(markup).toContain('选择工作区目录')
@@ -137,11 +181,15 @@ describe('段一原生选取（fix-14：桥在场 → 按钮面替换浏览器�
   })
 
   it('桥在场 repick 起源：origin=repick + 联动语义提示 + 表单保持隐藏挂载', () => {
-    const markup = view(AT_REPICK(), { nativePickEnabled: true, onNativePick: () => {} })
+    const markup = view(AT_REPICK(), {
+      nativePickEnabled: true,
+      onNativePick: () => {},
+    })
     expect(markup).toContain('data-dswf-np-origin="repick"')
     expect(markup).toContain('未手改的表单字段将随新工作区重构')
     expect(markup).toContain('data-dswf-rf="form"') // 表单挂载保持（隐藏同位元素）
-    const wrapper = markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
+    const wrapper =
+      markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
     expect(wrapper).toContain('hidden')
   })
 
@@ -158,7 +206,8 @@ describe('段一原生选取（fix-14：桥在场 → 按钮面替换浏览器�
     const markup = view(AT_NATIVE_FROM_REPICK(), { nativePickEnabled: true })
     expect(markup).toContain('data-dswf-ap="native-pick"')
     expect(markup).toContain('data-dswf-rf="form"')
-    const wrapper = markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
+    const wrapper =
+      markup.match(/<div[^>]*data-dswf-ap-keepalive[^>]*>/)?.[0] ?? ''
     expect(wrapper).toContain('hidden')
   })
 
@@ -223,7 +272,11 @@ describe('成功反馈（success：AC3）', () => {
 describe('失败反馈（failure：AC4 typed 文案 + 关闭路径）', () => {
   it('失败锚 + role=alert + 归类标题 + 补偿说明 + 原始原因 + 关闭钮', () => {
     const markup = view(
-      AT_FAILURE({ code: 'ERR_PROJECT_WRITE', message: 'disk full', compensated: true }),
+      AT_FAILURE({
+        code: 'ERR_PROJECT_WRITE',
+        message: 'disk full',
+        compensated: true,
+      }),
     )
     expect(markup).toContain('data-dswf-ap="failure"')
     expect(markup).toContain('role="alert"')
@@ -234,7 +287,13 @@ describe('失败反馈（failure：AC4 typed 文案 + 关闭路径）', () => {
   })
 
   it('补偿失败口径（ERR_COMPENSATION：记账 + 对账提示）', () => {
-    const markup = view(AT_FAILURE({ code: 'ERR_COMPENSATION', message: 'x', compensated: false }))
+    const markup = view(
+      AT_FAILURE({
+        code: 'ERR_COMPENSATION',
+        message: 'x',
+        compensated: false,
+      }),
+    )
     expect(markup).toContain('已记账')
     expect(markup).toContain('对账')
   })
@@ -250,8 +309,20 @@ describe('数据源 fail-soft 与时序注入面', () => {
 
   it('loadRegisteredPaths：就绪 → ws_path 全集（registeredPathsOf 接线）', async () => {
     const phase = await loadRegisteredPaths(async () => [
-      { id: 'p1', workspaceId: 'w1', name: 'a', wsPath: 'D:\\already', archived: false },
-      { id: 'p2', workspaceId: 'w2', name: 'b', wsPath: 'E:\\gone', archived: true },
+      {
+        id: 'p1',
+        workspaceId: 'w1',
+        name: 'a',
+        wsPath: 'D:\\already',
+        archived: false,
+      },
+      {
+        id: 'p2',
+        workspaceId: 'w2',
+        name: 'b',
+        wsPath: 'E:\\gone',
+        archived: true,
+      },
     ])
     expect(phase.has('D:\\already')).toBe(true)
     expect(phase.has('E:\\gone')).toBe(true) // 含 archived——core ① 预检无 archived 维
@@ -271,7 +342,10 @@ describe('数据源 fail-soft 与时序注入面', () => {
 describe('模态壳（AddProjectFlow：关闭态静态面）', () => {
   it('关闭态渲染 = 空串（官方 Modal open=false → null；打开经页内缝/effect 面——flow-open 单测）', () => {
     const markup = renderToStaticMarkup(
-      <AddProjectFlow register={async () => RESULT} dirSource={async () => EMPTY_LISTING} />,
+      <AddProjectFlow
+        register={async () => RESULT}
+        dirSource={async () => EMPTY_LISTING}
+      />,
     )
     expect(markup).toBe('')
   })

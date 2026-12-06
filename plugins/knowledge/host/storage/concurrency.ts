@@ -12,7 +12,10 @@ export { BUSY_TIMEOUT_MS }
  * BEGIN IMMEDIATE 短事务：入口即取写 RESERVED 锁（并发写者排队等 busy_timeout），
  * fn 抛错整体回滚。fn 必须同步（跨 await 的事务窗口向并发暴露未闭合事务——铁律）。
  */
-export function withImmediateTransaction<T>(db: Database.Database, fn: () => T): T {
+export function withImmediateTransaction<T>(
+  db: Database.Database,
+  fn: () => T,
+): T {
   return db.transaction(fn).immediate()
 }
 

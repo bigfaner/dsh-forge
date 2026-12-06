@@ -15,7 +15,11 @@ export interface ComposerInputFace {
    * 重建缝订阅驱动；缺席 = 只做一次性重建）。窄面缺席 = undefined——引用插入判不可用。
    */
   readonly state?: {
-    getSnapshot(): { readonly draft: string; readonly draftRev: number; readonly occurrences?: readonly unknown[] }
+    getSnapshot(): {
+      readonly draft: string
+      readonly draftRev: number
+      readonly occurrences?: readonly unknown[]
+    }
     subscribe?(listener: () => void): () => void
   }
 }
@@ -51,7 +55,11 @@ export interface ReferenceInsertMirror {
 }
 
 /** scoped 事件 bail 窄面（cordis ctx.bail——actx 作主语；官方 input-trigger execute 同径） */
-export type ScopedEventBail = (actx: unknown, name: string, payload: unknown) => unknown
+export type ScopedEventBail = (
+  actx: unknown,
+  name: string,
+  payload: unknown,
+) => unknown
 
 /** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面） */
 export interface ReferenceInsertServices {

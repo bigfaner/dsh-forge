@@ -7,25 +7,41 @@
  * ValueSchemaSpec 作泛型约束，.d.ts 产物保留一条 `import type`——消费包需能解析
  * dsh-tools 的类型（以 devDependency 精确 pin 同版即可）。
  */
-import type { ValueSchemaSpec } from "@deepseek-ai/dsh-tools";
+import type { ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 
 export const FORGE_TOOL_FAILURE_SPEC = {
-  type: "object",
+  type: 'object',
   additionalProperties: false,
   properties: {
-    ok: { type: "boolean", required: true, description: "false = typed service error captured as the tool failure face." },
-    code: { type: "string", required: true, description: "One of the forge ERROR_CODES (e.g. ERR_TASK_NOT_FOUND)." },
-    message: { type: "string", required: true, description: "Human-readable cause of the failure." },
-    violations: {
-      type: "array",
-      items: { type: "string" },
+    ok: {
+      type: 'boolean',
       required: true,
-      description: "Offending items, one entry per line (unmet prerequisites, AC checklist, cycle path); empty when the error carries no structured payload.",
+      description:
+        'false = typed service error captured as the tool failure face.',
+    },
+    code: {
+      type: 'string',
+      required: true,
+      description: 'One of the forge ERROR_CODES (e.g. ERR_TASK_NOT_FOUND).',
+    },
+    message: {
+      type: 'string',
+      required: true,
+      description: 'Human-readable cause of the failure.',
+    },
+    violations: {
+      type: 'array',
+      items: { type: 'string' },
+      required: true,
+      description:
+        'Offending items, one entry per line (unmet prerequisites, AC checklist, cycle path); empty when the error carries no structured payload.',
     },
   },
-} satisfies ValueSchemaSpec;
+} satisfies ValueSchemaSpec
 
 /** 成功支作者 spec → 双支作者 spec（defineTool ValueSchemaSpec 面的 withFailureVariant 同型） */
-export function withFailureVariantSpec<S extends ValueSchemaSpec>(success: S): { oneOf: readonly [S, typeof FORGE_TOOL_FAILURE_SPEC] } {
-  return { oneOf: [success, FORGE_TOOL_FAILURE_SPEC] };
+export function withFailureVariantSpec<S extends ValueSchemaSpec>(
+  success: S,
+): { oneOf: readonly [S, typeof FORGE_TOOL_FAILURE_SPEC] } {
+  return { oneOf: [success, FORGE_TOOL_FAILURE_SPEC] }
 }

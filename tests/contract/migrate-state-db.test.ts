@@ -11,7 +11,21 @@
 //   ⑦ forge-workspaces 搬迁：staged copy + 文件数/字节/哈希校验 + 原目录改名保留 + 同卷断言。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -21,7 +35,13 @@ import { deriveDirName, projectKeyOf } from '../../lib/path/src/index.js'
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SCRIPT = join(REPO_ROOT, 'scripts', 'migrate-state-db.mjs')
-const FIXTURES = join(REPO_ROOT, 'tests', 'contract', 'fixtures', 'migrate-state-db')
+const FIXTURES = join(
+  REPO_ROOT,
+  'tests',
+  'contract',
+  'fixtures',
+  'migrate-state-db',
+)
 
 // 与 fixture SQL 逐字对齐的判例常量（ws_path 静态字面量——对账走 registry 快照，不依赖本机 fs）
 const WS_ALPHA = 'C:\\ws\\alpha'
@@ -36,7 +56,8 @@ function tmpHome(): string {
   return home
 }
 afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const r of roots.splice(0))
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 function openFixtureDb(file: string, fixture: string): void {
@@ -49,8 +70,12 @@ function openFixtureDb(file: string, fixture: string): void {
 /** 隔离区判例库（broken-db：目录名不含 @hash8 后缀 → project_key 回填失败） */
 function openQuarantineFixtureDb(file: string): void {
   const db = new Database(file)
-  db.exec(`CREATE TABLE bugs (id TEXT PRIMARY KEY, summary TEXT NOT NULL, reporter TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`)
-  db.prepare(`INSERT INTO bugs (id, summary, reporter, created_at, updated_at) VALUES ('q-1', 'orphan bug', 'frank', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')`).run()
+  db.exec(
+    `CREATE TABLE bugs (id TEXT PRIMARY KEY, summary TEXT NOT NULL, reporter TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  )
+  db.prepare(
+    `INSERT INTO bugs (id, summary, reporter, created_at, updated_at) VALUES ('q-1', 'orphan bug', 'frank', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')`,
+  ).run()
   db.close()
 }
 
@@ -82,7 +107,10 @@ function buildLegacyHome(): string {
   // registry 在场性快照（ws-gone 刻意缺席 → beta degraded）
   writeFileSync(
     join(home, 'registry-snapshot.json'),
-    JSON.stringify([{ id: 'ws-alpha', path: WS_ALPHA }, { id: 'ws-gamma', path: WS_GAMMA }]),
+    JSON.stringify([
+      { id: 'ws-alpha', path: WS_ALPHA },
+      { id: 'ws-gamma', path: WS_GAMMA },
+    ]),
     'utf8',
   )
   return home
@@ -93,7 +121,16 @@ function runScript(home: string, extra: readonly string[] = []): string {
     process.execPath,
     // --skip-task-loop：task-loop 搬行段 fixture 驱动测试归 plugins/task-loop/tests/migration/
     //（本 fixture 为 project 段最小合成 schema，不含 task-loop 搬行面列集——不在此混跑）
-    [SCRIPT, '--home', home, '--registry', join(home, 'registry-snapshot.json'), '--skip-process-check', '--skip-task-loop', ...extra],
+    [
+      SCRIPT,
+      '--home',
+      home,
+      '--registry',
+      join(home, 'registry-snapshot.json'),
+      '--skip-process-check',
+      '--skip-task-loop',
+      ...extra,
+    ],
     { encoding: 'utf8', cwd: REPO_ROOT },
   )
 }
@@ -121,7 +158,14 @@ function walkCount(root: string): { files: number; bytes: number } {
 
 describe('migrate-state-db.mjs 缺省 home（按平台）', () => {
   const H = process.platform === 'win32' ? 'C:\\Users\\u' : '/Users/u'
-  const mod = async () => (await import(pathToFileURL(SCRIPT).href)) as { defaultHomes: (p: string, h: string, e: NodeJS.ProcessEnv) => { legacy: string; bundle: string } }
+  const mod = async () =>
+    (await import(pathToFileURL(SCRIPT).href)) as {
+      defaultHomes: (
+        p: string,
+        h: string,
+        e: NodeJS.ProcessEnv,
+      ) => { legacy: string; bundle: string }
+    }
   // 分隔符随宿主 node:path join——被测面是平台分支的目录名，不是分隔符
   const xdg = join('/', 'xdg')
 
@@ -133,17 +177,34 @@ describe('migrate-state-db.mjs 缺省 home（按平台）', () => {
     })
     expect(defaultHomes('darwin', H, {})).toEqual({
       legacy: join(H, 'Library', 'Application Support', 'dsh-forge'),
-      bundle: join(H, 'Library', 'Application Support', 'dsh-desktop', 'harness'),
+      bundle: join(
+        H,
+        'Library',
+        'Application Support',
+        'dsh-desktop',
+        'harness',
+      ),
     })
-    expect(defaultHomes('linux', H, { XDG_CONFIG_HOME: '/xdg' })).toEqual({ legacy: join(xdg, 'dsh-forge'), bundle: join(xdg, 'dsh-desktop', 'harness') })
-    expect(defaultHomes('linux', H, {}).legacy).toBe(join(H, '.config', 'dsh-forge'))
+    expect(defaultHomes('linux', H, { XDG_CONFIG_HOME: '/xdg' })).toEqual({
+      legacy: join(xdg, 'dsh-forge'),
+      bundle: join(xdg, 'dsh-desktop', 'harness'),
+    })
+    expect(defaultHomes('linux', H, {}).legacy).toBe(
+      join(H, '.config', 'dsh-forge'),
+    )
   })
 
   it('DSH_FORGE_HOME 覆盖旧 home 缺省；桌面 home 不受其影响', async () => {
     const { defaultHomes } = await mod()
     expect(defaultHomes('darwin', H, { DSH_FORGE_HOME: '/custom' })).toEqual({
       legacy: '/custom',
-      bundle: join(H, 'Library', 'Application Support', 'dsh-desktop', 'harness'),
+      bundle: join(
+        H,
+        'Library',
+        'Application Support',
+        'dsh-desktop',
+        'harness',
+      ),
     })
   })
 })
@@ -155,30 +216,49 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
 
     const db = openProjectDb(home)
     // ① 实体行 + main 关系行，workspace_id 原值照搬，project_key = f(ws_path)
-    const alpha = db.prepare(`SELECT * FROM project_projects WHERE id = 'proj-alpha'`).get() as { project_key: string; title: string }
+    const alpha = db
+      .prepare(`SELECT * FROM project_projects WHERE id = 'proj-alpha'`)
+      .get() as { project_key: string; title: string }
     expect(alpha.project_key).toBe(DIR_ALPHA) // f(ws_path) 与 lib/path deriveDirName 同源
     expect(alpha.title).toBe('Alpha')
-    const mainRow = db.prepare(`SELECT * FROM project_workspaces WHERE project_id = 'proj-alpha'`).get() as { workspace_id: string; ws_path: string; member_role: string }
+    const mainRow = db
+      .prepare(
+        `SELECT * FROM project_workspaces WHERE project_id = 'proj-alpha'`,
+      )
+      .get() as { workspace_id: string; ws_path: string; member_role: string }
     expect(mainRow.workspace_id).toBe('ws-alpha') // 原值照搬
     expect(mainRow.ws_path).toBe(WS_ALPHA)
     expect(mainRow.member_role).toBe('main')
     // ① 字段承袭（gamma：归档 + 手动排序）
-    const gamma = db.prepare(`SELECT * FROM project_projects WHERE id = 'proj-gamma'`).get() as { archived: number; sort_order: number | null }
+    const gamma = db
+      .prepare(`SELECT * FROM project_projects WHERE id = 'proj-gamma'`)
+      .get() as { archived: number; sort_order: number | null }
     expect(gamma.archived).toBe(1)
     expect(gamma.sort_order).toBe(2)
 
     // ② degraded：ws-gone 不在 registry → 行照插（禁删）+ diag warn 留痕
-    const beta = db.prepare(`SELECT * FROM project_projects WHERE id = 'proj-beta'`).get() as { project_key: string }
+    const beta = db
+      .prepare(`SELECT * FROM project_projects WHERE id = 'proj-beta'`)
+      .get() as { project_key: string }
     expect(beta.project_key).toBe(deriveDirName('C:\\ws\\beta'))
-    const betaMain = db.prepare(`SELECT workspace_id FROM project_workspaces WHERE project_id = 'proj-beta'`).get() as { workspace_id: string }
+    const betaMain = db
+      .prepare(
+        `SELECT workspace_id FROM project_workspaces WHERE project_id = 'proj-beta'`,
+      )
+      .get() as { workspace_id: string }
     expect(betaMain.workspace_id).toBe('ws-gone') // 禁自动重挂——原弱引用值保留
-    const diag = readFileSync(join(home, 'forge', 'db', 'project', 'migrate-state-db-diag.log'), 'utf8')
+    const diag = readFileSync(
+      join(home, 'forge', 'db', 'project', 'migrate-state-db-diag.log'),
+      'utf8',
+    )
     expect(diag).toContain('"level":"warn"')
     expect(diag).toContain('degraded')
     expect(diag).toContain('proj-beta')
 
     // ③ bugs 搬行：行数一致（alpha 5 行 + gamma 1 行全部迁入）+ 判例链抽样
-    const bugs = db.prepare(`SELECT * FROM project_bugs ORDER BY id`).all() as Array<Record<string, unknown>>
+    const bugs = db
+      .prepare(`SELECT * FROM project_bugs ORDER BY id`)
+      .all() as Array<Record<string, unknown>>
     expect(bugs).toHaveLength(6)
     const byId = new Map(bugs.map((b) => [b.id as string, b]))
     for (const b of bugs) {
@@ -199,33 +279,75 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     expect(byId.get('b-root')?.container_slug).toBe('feat-a')
     // ⑤ source_task_id 核验失败：人工清单 + 原值照搬禁置 NULL
     expect(byId.get('b-gonesrc')?.source_task_id).toBe('task-gone')
-    const manual = readFileSync(join(home, 'forge', 'db', 'project', 'migrate-manual-review.md'), 'utf8')
+    const manual = readFileSync(
+      join(home, 'forge', 'db', 'project', 'migrate-manual-review.md'),
+      'utf8',
+    )
     expect(manual).toContain('b-gonesrc (source_task_id)')
     expect(manual).not.toContain('b-root (source_task_id)') // 在场引用不进清单
 
     // ④ 隔离区：project_key 回填失败（broken-db 目录名无 @hash8）
-    const q = db.prepare(`SELECT * FROM project_bugs_quarantine WHERE id = 'q-1'`).get() as { reason: string; row_json: string }
+    const q = db
+      .prepare(`SELECT * FROM project_bugs_quarantine WHERE id = 'q-1'`)
+      .get() as { reason: string; row_json: string }
     expect(q.reason).toBe('project-key-derive-failed')
-    expect(JSON.parse(q.row_json)).toMatchObject({ id: 'q-1', summary: 'orphan bug' })
-    expect(db.prepare(`SELECT count(*) AS c FROM project_bugs WHERE id = 'q-1'`).get()).toMatchObject({ c: 0 })
+    expect(JSON.parse(q.row_json)).toMatchObject({
+      id: 'q-1',
+      summary: 'orphan bug',
+    })
+    expect(
+      db
+        .prepare(`SELECT count(*) AS c FROM project_bugs WHERE id = 'q-1'`)
+        .get(),
+    ).toMatchObject({ c: 0 })
 
     // staged/原子替换：staged 中间物已清、幂等标记在场
-    expect(existsSync(join(home, 'forge', 'db', 'project', 'project.db.staged-migrate'))).toBe(false)
-    const markers = db.prepare(`SELECT step FROM project_migrate_state ORDER BY step`).all()
-    expect(markers.map((m) => (m as { step: string }).step)).toEqual(['bugs-move', 'projects-split'])
+    expect(
+      existsSync(
+        join(home, 'forge', 'db', 'project', 'project.db.staged-migrate'),
+      ),
+    ).toBe(false)
+    const markers = db
+      .prepare(`SELECT step FROM project_migrate_state ORDER BY step`)
+      .all()
+    expect(markers.map((m) => (m as { step: string }).step)).toEqual([
+      'bugs-move',
+      'projects-split',
+    ])
     db.close()
   })
 
   it('⑥ 幂等重跑安全：全计数零漂移 + marker 跳过', () => {
     const home = buildLegacyHome()
     runScript(home, ['--skip-workspaces'])
-    const counts = (): { projects: number; workspaces: number; bugs: number; quarantine: number } => {
+    const counts = (): {
+      projects: number
+      workspaces: number
+      bugs: number
+      quarantine: number
+    } => {
       const db = openProjectDb(home)
       const c = {
-        projects: (db.prepare(`SELECT count(*) AS c FROM project_projects`).get() as { c: number }).c,
-        workspaces: (db.prepare(`SELECT count(*) AS c FROM project_workspaces`).get() as { c: number }).c,
-        bugs: (db.prepare(`SELECT count(*) AS c FROM project_bugs`).get() as { c: number }).c,
-        quarantine: (db.prepare(`SELECT count(*) AS c FROM project_bugs_quarantine`).get() as { c: number }).c,
+        projects: (
+          db.prepare(`SELECT count(*) AS c FROM project_projects`).get() as {
+            c: number
+          }
+        ).c,
+        workspaces: (
+          db.prepare(`SELECT count(*) AS c FROM project_workspaces`).get() as {
+            c: number
+          }
+        ).c,
+        bugs: (
+          db.prepare(`SELECT count(*) AS c FROM project_bugs`).get() as {
+            c: number
+          }
+        ).c,
+        quarantine: (
+          db
+            .prepare(`SELECT count(*) AS c FROM project_bugs_quarantine`)
+            .get() as { c: number }
+        ).c,
       }
       db.close()
       return c
@@ -235,7 +357,10 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     const after = counts()
     expect(after).toEqual(before) // 计数零漂移
     expect(out).toContain('跳过')
-    const manual = readFileSync(join(home, 'forge', 'db', 'project', 'migrate-manual-review.md'), 'utf8')
+    const manual = readFileSync(
+      join(home, 'forge', 'db', 'project', 'migrate-manual-review.md'),
+      'utf8',
+    )
     expect(manual.match(/b-gonesrc/g)).toHaveLength(1) // 人工清单去重
   })
 
@@ -250,10 +375,23 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     expect(existsSync(to)).toBe(true)
     expect(walkCount(to)).toEqual(srcStat) // 文件数/字节一致
     expect(existsSync(`${to}.staged-migrate`)).toBe(false)
-    const kept = readdirSync(home).filter((n) => n.startsWith('forge-workspaces.pre-migrate-'))
+    const kept = readdirSync(home).filter((n) =>
+      n.startsWith('forge-workspaces.pre-migrate-'),
+    )
     expect(kept).toHaveLength(1) // 原目录改名保留
     expect(existsSync(from)).toBe(false)
-    const manifest = JSON.parse(readFileSync(join(home, 'forge', 'db', 'project', 'migrate-workspaces-manifest.json'), 'utf8')) as {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          home,
+          'forge',
+          'db',
+          'project',
+          'migrate-workspaces-manifest.json',
+        ),
+        'utf8',
+      ),
+    ) as {
       fileCount: number
       totalBytes: number
     }
@@ -264,7 +402,11 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     // 同卷断言 + 重跑安全（marker 在场 → 跳过，不再搬迁）
     const out2 = runScript(home)
     expect(out2).not.toContain('搬迁完成')
-    expect(readdirSync(home).filter((n) => n.startsWith('forge-workspaces.pre-migrate-'))).toHaveLength(1)
+    expect(
+      readdirSync(home).filter((n) =>
+        n.startsWith('forge-workspaces.pre-migrate-'),
+      ),
+    ).toHaveLength(1)
   })
 
   it('⑬ 悬空符号链接不阻断搬迁（macOS 判例：logs 下 modify_bench 链接目标已失效）——按链接原样复刻，不跟随', () => {
@@ -284,28 +426,50 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
 
     runScript(home)
 
-    const stagedLink = join(home, 'forge', 'workspaces', DIR_ALPHA, 'logs', 'bin', 'modify_bench')
+    const stagedLink = join(
+      home,
+      'forge',
+      'workspaces',
+      DIR_ALPHA,
+      'logs',
+      'bin',
+      'modify_bench',
+    )
     expect(lstatSync(stagedLink).isSymbolicLink()).toBe(true)
     expect(readlinkSync(stagedLink)).toBe(linkTarget)
-    expect(readFileSync(join(home, 'forge', 'workspaces', DIR_ALPHA, 'notes.txt'), 'utf8')).toBe('hello-migrate') // 普通文件照常随迁
+    expect(
+      readFileSync(
+        join(home, 'forge', 'workspaces', DIR_ALPHA, 'notes.txt'),
+        'utf8',
+      ),
+    ).toBe('hello-migrate') // 普通文件照常随迁
   })
 
   it('⑭ POSIX 路径的 project_key 与 lib/path 同键（macOS 判例：按原文哈希的镜像与现行归一后哈希分叉——bundle 全量剔除）', () => {
     const home = buildLegacyHome()
     const posix = '/Users/u/projects/jd/liuziqi/memory_research'
     const legacy = new Database(join(home, 'state.db'))
-    legacy.prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`).run(posix)
+    legacy
+      .prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`)
+      .run(posix)
     legacy.close()
 
     runScript(home, ['--skip-workspaces'])
 
     expect(projectKeyOf(posix)).toMatch(/^[-\w.]+@[0-9a-f]{8}$/) // 夹具自检：形制合法
     const db = openProjectDb(home)
-    const alpha = db.prepare(`SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`).get() as { project_key: string }
+    const alpha = db
+      .prepare(
+        `SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`,
+      )
+      .get() as { project_key: string }
     db.close()
     expect(alpha.project_key).toBe(projectKeyOf(posix))
     // 反例锚：旧口径（按原文分隔符哈希——旧宿主的目录名算法）在 POSIX 路径下 hash 不同，脚本不得再产出该键
-    const legacyHash8 = createHash('sha256').update(posix, 'utf8').digest('hex').slice(0, 8)
+    const legacyHash8 = createHash('sha256')
+      .update(posix, 'utf8')
+      .digest('hex')
+      .slice(0, 8)
     expect(legacyHash8).not.toBe(alpha.project_key.slice(-8))
   })
 
@@ -317,20 +481,37 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     const legacyDirFwd = `${fwd.replace(/^([A-Za-z]):/, '$1').replaceAll('/', '-')}@${createHash('sha256').update(fwd, 'utf8').digest('hex').slice(0, 8)}`
     expect(legacyDirFwd).not.toBe(projectKeyOf(wsReal)) // 夹具自检
     const home = buildLegacyHome()
-    renameSync(join(home, 'forge-workspaces', DIR_ALPHA), join(home, 'forge-workspaces', legacyDirFwd))
+    renameSync(
+      join(home, 'forge-workspaces', DIR_ALPHA),
+      join(home, 'forge-workspaces', legacyDirFwd),
+    )
     const legacy = new Database(join(home, 'state.db'))
-    legacy.prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`).run(wsReal)
+    legacy
+      .prepare(`UPDATE projects SET ws_path = ? WHERE id = 'proj-alpha'`)
+      .run(wsReal)
     legacy.close()
 
     runScript(home, ['--skip-workspaces'])
 
     const db = openProjectDb(home)
-    const alpha = db.prepare(`SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`).get() as { project_key: string }
+    const alpha = db
+      .prepare(
+        `SELECT project_key FROM project_projects WHERE id = 'proj-alpha'`,
+      )
+      .get() as { project_key: string }
     expect(alpha.project_key).toBe(projectKeyOf(wsReal))
     // alpha 目录的 bugs 经旧目录名映射回填到同一现行键（不得拿目录名当键、不得落隔离区）
-    const alphaBugs = db.prepare(`SELECT DISTINCT project_key FROM project_bugs WHERE id IN ('b-root', 'b-nosrc')`).all()
-    expect(alphaBugs.map((r) => (r as { project_key: string }).project_key)).toEqual([projectKeyOf(wsReal)])
-    expect(db.prepare(`SELECT count(*) c FROM project_bugs_quarantine`).get()!.c).toBe(1) // 仅 broken-db
+    const alphaBugs = db
+      .prepare(
+        `SELECT DISTINCT project_key FROM project_bugs WHERE id IN ('b-root', 'b-nosrc')`,
+      )
+      .all()
+    expect(
+      alphaBugs.map((r) => (r as { project_key: string }).project_key),
+    ).toEqual([projectKeyOf(wsReal)])
+    expect(
+      db.prepare(`SELECT count(*) c FROM project_bugs_quarantine`).get()!.c,
+    ).toBe(1) // 仅 broken-db
     db.close()
   })
 
@@ -359,7 +540,9 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     const out = runScript(home, ['--skip-task-loop', '--skip-workspaces'])
     expect(out).not.toContain('Missing named parameter')
     const conn = openProjectDb(home)
-    const row = conn.prepare(`SELECT * FROM project_bugs WHERE id = 'lg-1'`).get() as Record<string, unknown>
+    const row = conn
+      .prepare(`SELECT * FROM project_bugs WHERE id = 'lg-1'`)
+      .get() as Record<string, unknown>
     expect(row.summary).toBe('legacy bug')
     expect(row.recurrence_of).toBeNull()
     expect(row.container_slug).toBeNull()
@@ -373,15 +556,35 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
 function buildGitProject(): { main: string; wt: string } {
   const main = mkdtempSync(join(tmpdir(), 'migrate-fd-main-'))
   execFileSync('git', ['init'], { cwd: main, encoding: 'utf8' })
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-m', 'init'], { cwd: main, encoding: 'utf8' })
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'init',
+    ],
+    { cwd: main, encoding: 'utf8' },
+  )
   const wt = join(main, '.forge', 'worktrees', 'wt1')
   mkdirSync(dirname(wt), { recursive: true })
-  execFileSync('git', ['worktree', 'add', wt, '-b', 'wt1'], { cwd: main, encoding: 'utf8' })
+  execFileSync('git', ['worktree', 'add', wt, '-b', 'wt1'], {
+    cwd: main,
+    encoding: 'utf8',
+  })
   return { main, wt }
 }
 
 /** forge-dirs 段夹具：experts 旧目录 + forge/projects 下 worktree 派生目录 + projectKey 目录同名冲突件 + knowledge.db 哨兵。 */
-function buildForgeDirsHome(): { home: string; mainKey: string; wtDirName: string } {
+function buildForgeDirsHome(): {
+  home: string
+  mainKey: string
+  wtDirName: string
+} {
   const home = tmpHome()
   const { main, wt } = buildGitProject()
   const mainReal = realpathSync.native(main)
@@ -389,36 +592,83 @@ function buildForgeDirsHome(): { home: string; mainKey: string; wtDirName: strin
   const mainKey = projectKeyOf(mainReal)
   const wtDirName = deriveDirName(wtReal)
   mkdirSync(join(home, 'experts', 'profiles'), { recursive: true })
-  writeFileSync(join(home, 'experts', 'profiles', 'alice.json'), '{"name":"alice"}', 'utf8')
-  mkdirSync(join(home, 'forge', 'projects', wtDirName, 'logs'), { recursive: true })
-  writeFileSync(join(home, 'forge', 'projects', wtDirName, 'logs', 'run-1.txt'), 'from-worktree', 'utf8')
+  writeFileSync(
+    join(home, 'experts', 'profiles', 'alice.json'),
+    '{"name":"alice"}',
+    'utf8',
+  )
+  mkdirSync(join(home, 'forge', 'projects', wtDirName, 'logs'), {
+    recursive: true,
+  })
+  writeFileSync(
+    join(home, 'forge', 'projects', wtDirName, 'logs', 'run-1.txt'),
+    'from-worktree',
+    'utf8',
+  )
   // projectKey 目录预置同名件 → 冲突判例（不覆盖不跳过：被并入那份改名 .conflict-<时间戳>）
-  mkdirSync(join(home, 'forge', 'projects', mainKey, 'logs'), { recursive: true })
-  writeFileSync(join(home, 'forge', 'projects', mainKey, 'logs', 'run-1.txt'), 'from-main', 'utf8')
+  mkdirSync(join(home, 'forge', 'projects', mainKey, 'logs'), {
+    recursive: true,
+  })
+  writeFileSync(
+    join(home, 'forge', 'projects', mainKey, 'logs', 'run-1.txt'),
+    'from-main',
+    'utf8',
+  )
   mkdirSync(join(home, 'knowledge'), { recursive: true })
-  writeFileSync(join(home, 'knowledge', 'knowledge.db'), 'knowledge-bytes', 'utf8')
+  writeFileSync(
+    join(home, 'knowledge', 'knowledge.db'),
+    'knowledge-bytes',
+    'utf8',
+  )
   // registry 快照：worktree 目录名 → 工作树路径（真实注册表口径同 state.db projects 行）
-  writeFileSync(join(home, 'registry.json'), JSON.stringify([{ id: 'ws-wt1', path: wtReal }]), 'utf8')
+  writeFileSync(
+    join(home, 'registry.json'),
+    JSON.stringify([{ id: 'ws-wt1', path: wtReal }]),
+    'utf8',
+  )
   return { home, mainKey, wtDirName }
 }
 
-function runForgeDirsScript(home: string, extra: readonly string[] = []): { status: number; stdout: string; stderr: string } {
+function runForgeDirsScript(
+  home: string,
+  extra: readonly string[] = [],
+): { status: number; stdout: string; stderr: string } {
   const r = spawnSync(
     process.execPath,
-    [SCRIPT, '--home', home, '--forge-dirs', '--registry', join(home, 'registry.json'), '--skip-process-check', ...extra],
+    [
+      SCRIPT,
+      '--home',
+      home,
+      '--forge-dirs',
+      '--registry',
+      join(home, 'registry.json'),
+      '--skip-process-check',
+      ...extra,
+    ],
     { encoding: 'utf8', cwd: REPO_ROOT },
   )
-  return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+  return {
+    status: r.status ?? -1,
+    stdout: r.stdout ?? '',
+    stderr: r.stderr ?? '',
+  }
 }
 
-function readMarker(home: string): { items: Record<string, Record<string, unknown>> } {
-  return JSON.parse(readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8'))
+function readMarker(home: string): {
+  items: Record<string, Record<string, unknown>>
+} {
+  return JSON.parse(
+    readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8'),
+  )
 }
 
 describe('migrate-state-db.mjs --forge-dirs 段（forge-dirs-unification §2.8）', () => {
   it('⑨ experts 搬迁 + worktree 运行时目录并入 projectKey 目录 + 同名冲突改名 + knowledge.db 不动', () => {
     const { home, mainKey, wtDirName } = buildForgeDirsHome()
-    const knowledgeBefore = readFileSync(join(home, 'knowledge', 'knowledge.db'), 'utf8')
+    const knowledgeBefore = readFileSync(
+      join(home, 'knowledge', 'knowledge.db'),
+      'utf8',
+    )
 
     const r = runForgeDirsScript(home)
     expect(r.status).toBe(0)
@@ -427,53 +677,89 @@ describe('migrate-state-db.mjs --forge-dirs 段（forge-dirs-unification §2.8�
     const marker = readMarker(home)
     expect(marker.items['experts']).toMatchObject({ status: 'done' })
     const step = `project-runtime:${wtDirName}`
-    expect(marker.items[step]).toMatchObject({ status: 'done', projectKey: mainKey, conflicts: 1 })
+    expect(marker.items[step]).toMatchObject({
+      status: 'done',
+      projectKey: mainKey,
+      conflicts: 1,
+    })
     const ts = marker.items['experts']!.done_at as string
     expect(ts).toMatch(/^[0-9]{8}T[0-9]{6}$/)
-    expect((marker.items[step]!.done_at as string)).toBe(ts)
+    expect(marker.items[step]!.done_at as string).toBe(ts)
 
     // (a) experts 搬迁：目标在场、staged 已清、原目录改名保留
-    expect(readFileSync(join(home, 'forge', 'experts', 'profiles', 'alice.json'), 'utf8')).toBe('{"name":"alice"}')
+    expect(
+      readFileSync(
+        join(home, 'forge', 'experts', 'profiles', 'alice.json'),
+        'utf8',
+      ),
+    ).toBe('{"name":"alice"}')
     expect(existsSync(join(home, 'experts'))).toBe(false)
     expect(existsSync(join(home, 'experts.staged-migrate'))).toBe(false)
-    expect(readdirSync(home).filter((n) => n.startsWith('experts.pre-migrate-'))).toHaveLength(1)
+    expect(
+      readdirSync(home).filter((n) => n.startsWith('experts.pre-migrate-')),
+    ).toHaveLength(1)
 
     // (b) 日志并入 projectKey 目录：目标同名件不覆盖；被并入那份改名 .conflict-<ts> 保留
     const targetLogs = join(home, 'forge', 'projects', mainKey, 'logs')
-    expect(readFileSync(join(targetLogs, 'run-1.txt'), 'utf8')).toBe('from-main')
-    expect(readFileSync(join(targetLogs, `run-1.txt.conflict-${ts}`), 'utf8')).toBe('from-worktree')
-    expect(readdirSync(join(home, 'forge', 'projects')).filter((n) => n === `${wtDirName}.pre-migrate-${ts}`)).toHaveLength(1)
+    expect(readFileSync(join(targetLogs, 'run-1.txt'), 'utf8')).toBe(
+      'from-main',
+    )
+    expect(
+      readFileSync(join(targetLogs, `run-1.txt.conflict-${ts}`), 'utf8'),
+    ).toBe('from-worktree')
+    expect(
+      readdirSync(join(home, 'forge', 'projects')).filter(
+        (n) => n === `${wtDirName}.pre-migrate-${ts}`,
+      ),
+    ).toHaveLength(1)
     expect(existsSync(join(home, 'forge', 'projects', wtDirName))).toBe(false)
 
     // 不处理 knowledge/knowledge.db
-    expect(readFileSync(join(home, 'knowledge', 'knowledge.db'), 'utf8')).toBe(knowledgeBefore)
+    expect(readFileSync(join(home, 'knowledge', 'knowledge.db'), 'utf8')).toBe(
+      knowledgeBefore,
+    )
   })
 
   it('⑩ 重跑安全：已完成项跳过（零新增改名 + 标记零漂移）', () => {
     const { home } = buildForgeDirsHome()
     expect(runForgeDirsScript(home).status).toBe(0)
-    const markerBefore = readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8')
+    const markerBefore = readFileSync(
+      join(home, 'forge', 'migrate-forge-dirs.json'),
+      'utf8',
+    )
     const homeEntries = readdirSync(home)
     const projectsEntries = readdirSync(join(home, 'forge', 'projects'))
 
     const r = runForgeDirsScript(home) // 重跑
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('跳过')
-    expect(readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8')).toBe(markerBefore)
+    expect(
+      readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8'),
+    ).toBe(markerBefore)
     expect(readdirSync(home)).toEqual(homeEntries)
-    expect(readdirSync(join(home, 'forge', 'projects'))).toEqual(projectsEntries)
+    expect(readdirSync(join(home, 'forge', 'projects'))).toEqual(
+      projectsEntries,
+    )
   })
 
   it('⑪ 目标目录在场且无完成标记 → 拒绝执行并报错（不覆盖）', () => {
     const { home } = buildForgeDirsHome()
     mkdirSync(join(home, 'forge', 'experts'), { recursive: true })
-    writeFileSync(join(home, 'forge', 'experts', 'sentinel.txt'), 'keep-me', 'utf8')
+    writeFileSync(
+      join(home, 'forge', 'experts', 'sentinel.txt'),
+      'keep-me',
+      'utf8',
+    )
 
     const r = runForgeDirsScript(home)
     expect(r.status).not.toBe(0)
     expect(r.stderr).toContain('目标目录已在场且无完成标记')
-    expect(readFileSync(join(home, 'forge', 'experts', 'sentinel.txt'), 'utf8')).toBe('keep-me')
-    expect(existsSync(join(home, 'forge', 'migrate-forge-dirs.json'))).toBe(false)
+    expect(
+      readFileSync(join(home, 'forge', 'experts', 'sentinel.txt'), 'utf8'),
+    ).toBe('keep-me')
+    expect(existsSync(join(home, 'forge', 'migrate-forge-dirs.json'))).toBe(
+      false,
+    )
   })
 
   it('⑫ 旧目录改名失败 → 中止且不删除任何目录（完成标记已在改名前写入）', () => {
@@ -485,7 +771,9 @@ describe('migrate-state-db.mjs --forge-dirs 段（forge-dirs-unification §2.8�
     const r = runForgeDirsScript(home, ['--stamp', stamp])
     expect(r.status).not.toBe(0)
     // 不删除任何目录：旧目录原地留着（含数据）、staged 留在场、目标缺席
-    expect(readFileSync(join(home, 'experts', 'profiles', 'alice.json'), 'utf8')).toBe('{"name":"alice"}')
+    expect(
+      readFileSync(join(home, 'experts', 'profiles', 'alice.json'), 'utf8'),
+    ).toBe('{"name":"alice"}')
     expect(existsSync(join(home, 'forge', 'experts.staged-migrate'))).toBe(true)
     expect(existsSync(join(home, 'forge', 'experts'))).toBe(false)
     // 完成标记在改名之前写入（写入后中断 → 重跑跳过，旧目录原地留着不丢数据）

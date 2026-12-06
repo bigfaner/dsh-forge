@@ -40,7 +40,10 @@ export function isForgeToolFailure(v: unknown): v is ForgeToolFailure {
 export function errorCodeOf(e: unknown): ErrorCode | undefined {
   if (typeof e !== 'object' || e === null) return undefined
   const code = (e as { code?: unknown }).code
-  return typeof code === 'string' && (ERROR_CODES as readonly string[]).includes(code) ? (code as ErrorCode) : undefined
+  return typeof code === 'string' &&
+    (ERROR_CODES as readonly string[]).includes(code)
+    ? (code as ErrorCode)
+    : undefined
 }
 
 /** 结构化 data 载荷 → 违规清单行（各 *Data 接口逐码派生；缺席 = 空清单） */
@@ -51,13 +54,19 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
     case 'ERR_DEPENDENCIES_UNMET': {
       const unmet = Array.isArray(d.unmet) ? d.unmet : []
       return unmet.map((u) => {
-        const r = u as { slug?: unknown; localId?: unknown; taskStatus?: unknown }
+        const r = u as {
+          slug?: unknown
+          localId?: unknown
+          taskStatus?: unknown
+        }
         return `unmet prerequisite: ${String(r.slug)}/${String(r.localId)} [${String(r.taskStatus)}]`
       })
     }
     case 'ERR_CYCLE_DETECTED': {
       const cycle = Array.isArray(d.cycle) ? (d.cycle as unknown[]) : []
-      return cycle.length > 0 ? [`cycle: ${cycle.map((n) => String(n)).join(' → ')}`] : []
+      return cycle.length > 0
+        ? [`cycle: ${cycle.map((n) => String(n)).join(' → ')}`]
+        : []
     }
     case 'ERR_TEST_EVIDENCE_REQUIRED': {
       const ac = Array.isArray(d.acceptanceCriteria) ? d.acceptanceCriteria : []
@@ -65,15 +74,19 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
     }
     case 'ERR_SUSPECTED_MOVE': {
       const lines: string[] = []
-      if (typeof d.existingDir === 'string') lines.push(`existing orphan dir: ${d.existingDir}`)
-      if (typeof d.derivedDir === 'string') lines.push(`derived dir: ${d.derivedDir}`)
+      if (typeof d.existingDir === 'string')
+        lines.push(`existing orphan dir: ${d.existingDir}`)
+      if (typeof d.derivedDir === 'string')
+        lines.push(`derived dir: ${d.derivedDir}`)
       if (typeof d.guidance === 'string') lines.push(`guidance: ${d.guidance}`)
       return lines
     }
     case 'ERR_SPAWN_FAILED': {
       // S1c 循环独占拒绝径（「本次派发未发生」承载码的 data 派生——guidance 行原样投影；
       // 常规 spawn 失败 DTO 不经本函数，不受影响）
-      const guidance = Array.isArray(d.guidance) ? (d.guidance as unknown[]) : []
+      const guidance = Array.isArray(d.guidance)
+        ? (d.guidance as unknown[])
+        : []
       return guidance.map((g) => String(g))
     }
     case 'ERR_BUG_COVERAGE_DECLARATION_REQUIRED': {
@@ -96,7 +109,10 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
 /** typed error → 失败 DTO（调用方先经 errorCodeOf 判别；violations 从 data 载荷派生） */
 export function forgeToolFailureOf(e: unknown): ForgeToolFailure {
   const code = errorCodeOf(e)
-  if (code === undefined) throw new TypeError('forge tool face: forgeToolFailureOf called on a non-typed error')
+  if (code === undefined)
+    throw new TypeError(
+      'forge tool face: forgeToolFailureOf called on a non-typed error',
+    )
   const message = e instanceof Error ? e.message : String(e)
   return {
     ok: false,
@@ -133,12 +149,17 @@ export async function callToolFace<T>(
 }
 
 /** 成功渲染（formatOk）：首行 `✓ <动词结果>` + 键值行 */
-export function formatOk(headline: string, entries: readonly string[]): readonly TextContentBlock[] {
+export function formatOk(
+  headline: string,
+  entries: readonly string[],
+): readonly TextContentBlock[] {
   return [{ type: 'text', text: [`✓ ${headline}`, ...entries].join('\n') }]
 }
 
 /** 失败渲染（formatErr）：首行 `✗ <code> — 人话`（多段消息整段保留）+ 违规清单逐行 */
-export function formatFailure(f: ForgeToolFailure): readonly TextContentBlock[] {
+export function formatFailure(
+  f: ForgeToolFailure,
+): readonly TextContentBlock[] {
   const [head, ...rest] = f.message.split('\n')
   const lines = [`✗ ${f.code} — ${head}`, ...rest, ...f.violations]
   return [{ type: 'text', text: lines.join('\n') }]
@@ -149,19 +170,32 @@ export const FORGE_TOOL_FAILURE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    ok: { type: 'boolean', description: 'false = typed service error captured as the tool failure face.' },
-    code: { type: 'string', description: 'One of the forge ERROR_CODES (e.g. ERR_TASK_NOT_FOUND).' },
-    message: { type: 'string', description: 'Human-readable cause of the failure.' },
+    ok: {
+      type: 'boolean',
+      description:
+        'false = typed service error captured as the tool failure face.',
+    },
+    code: {
+      type: 'string',
+      description: 'One of the forge ERROR_CODES (e.g. ERR_TASK_NOT_FOUND).',
+    },
+    message: {
+      type: 'string',
+      description: 'Human-readable cause of the failure.',
+    },
     violations: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Offending items, one entry per line (unmet prerequisites, AC checklist, cycle path); empty when the error carries no structured payload.',
+      description:
+        'Offending items, one entry per line (unmet prerequisites, AC checklist, cycle path); empty when the error carries no structured payload.',
     },
   },
   required: ['ok', 'code', 'message', 'violations'],
 } as const
 
 /** 成功 schema → 双支 schema（成功 DTO | 失败 DTO——registry 对两态值均可校验） */
-export function withFailureVariant<S extends object>(success: S): { oneOf: [S, typeof FORGE_TOOL_FAILURE_SCHEMA] } {
+export function withFailureVariant<S extends object>(
+  success: S,
+): { oneOf: [S, typeof FORGE_TOOL_FAILURE_SCHEMA] } {
   return { oneOf: [success, FORGE_TOOL_FAILURE_SCHEMA] }
 }

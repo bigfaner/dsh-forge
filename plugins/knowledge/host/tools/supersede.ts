@@ -8,7 +8,11 @@
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
 // 执行点——winner_id/loser_id 不得为空/空白串（作者方言无 minLength）。
-import { defineTool, type InferArgs, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type InferValue,
+} from '@deepseek-ai/dsh-tools'
 import type { KnowledgeMergeQuery } from '../service/types.js'
 import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
@@ -16,13 +20,21 @@ import { sessionContextOf, unboundSessionError } from './session.js'
 
 /** 入参 schema（作者方言——snake_case 同 write/read 惯例；类型由此推导） */
 const SUPERSEDE_PARAMETERS = {
-  winner_id: { type: 'string', required: true, description: 'The surviving entry id (slug) that absorbs the loser.' },
+  winner_id: {
+    type: 'string',
+    required: true,
+    description: 'The surviving entry id (slug) that absorbs the loser.',
+  },
   loser_id: {
     type: 'string',
     required: true,
-    description: 'The duplicate entry id (slug) to redirect into the winner; its file is never deleted.',
+    description:
+      'The duplicate entry id (slug) to redirect into the winner; its file is never deleted.',
   },
-  reason: { type: 'string', description: 'Rationale recorded in the supersede ledger.' },
+  reason: {
+    type: 'string',
+    description: 'Rationale recorded in the supersede ledger.',
+  },
   expected_loser_hash: {
     type: 'string',
     description:
@@ -37,7 +49,11 @@ const SUPERSEDE_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    outcome: { type: 'string', required: true, description: 'merged | aborted | cas-failed' },
+    outcome: {
+      type: 'string',
+      required: true,
+      description: 'merged | aborted | cas-failed',
+    },
     winnerId: { type: 'string' },
     loserId: { type: 'string' },
     demotedFromConfirmed: { type: 'boolean' },
@@ -49,7 +65,10 @@ const SUPERSEDE_OUTPUT_SCHEMA = {
 type SupersedeToolValue = InferValue<typeof SUPERSEDE_OUTPUT_SCHEMA>
 
 /** 回执 → 模型可见文本（merged：双方与降档；aborted/cas-failed：中止/拒因） */
-function renderSupersede(_args: SupersedeToolArgs, value: SupersedeToolValue): { type: 'text'; text: string }[] {
+function renderSupersede(
+  _args: SupersedeToolArgs,
+  value: SupersedeToolValue,
+): { type: 'text'; text: string }[] {
   if (value.outcome === 'merged') {
     return [
       {
@@ -59,15 +78,21 @@ function renderSupersede(_args: SupersedeToolArgs, value: SupersedeToolValue): {
     ]
   }
   if (value.outcome === 'aborted') {
-    return [{ type: 'text', text: `aborted (${value.reason}): ${value.detail}` }]
+    return [
+      { type: 'text', text: `aborted (${value.reason}): ${value.detail}` },
+    ]
   }
-  return [{ type: 'text', text: `cas-failed (${value.reason}): ${value.detail}` }]
+  return [
+    { type: 'text', text: `cas-failed (${value.reason}): ${value.detail}` },
+  ]
 }
 
 /** 空串拒绝（方言外约束——作者方言无 minLength；同迁前 parse 口径） */
 function checkIdsNonEmpty(args: SupersedeToolArgs): void {
-  if (args.winner_id.trim() === '') throw new Error('knowledge_supersede: winner_id must be a non-empty string')
-  if (args.loser_id.trim() === '') throw new Error('knowledge_supersede: loser_id must be a non-empty string')
+  if (args.winner_id.trim() === '')
+    throw new Error('knowledge_supersede: winner_id must be a non-empty string')
+  if (args.loser_id.trim() === '')
+    throw new Error('knowledge_supersede: loser_id must be a non-empty string')
 }
 
 /** tool 定义工厂（deps 注入服务与解析器——纯函数体） */
@@ -83,7 +108,10 @@ export function createSupersedeTool(deps: KnowledgeToolDeps) {
         return renderSupersede(args, value)
       },
     },
-    async execute(args: SupersedeToolArgs, exec: ToolExecFace): Promise<SupersedeToolValue> {
+    async execute(
+      args: SupersedeToolArgs,
+      exec: ToolExecFace,
+    ): Promise<SupersedeToolValue> {
       checkIdsNonEmpty(args)
       const session = sessionContextOf(exec)
       if (session.cwd === undefined) throw unboundSessionError(session)
@@ -94,7 +122,9 @@ export function createSupersedeTool(deps: KnowledgeToolDeps) {
         winnerId: args.winner_id,
         loserId: args.loser_id,
         ...(args.reason !== undefined ? { reason: args.reason } : {}),
-        ...(args.expected_loser_hash !== undefined ? { expectedLoserHash: args.expected_loser_hash } : {}),
+        ...(args.expected_loser_hash !== undefined
+          ? { expectedLoserHash: args.expected_loser_hash }
+          : {}),
       }
       return deps.knowledge.supersedeEntry(q)
     },

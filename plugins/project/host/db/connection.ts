@@ -6,7 +6,13 @@ import { chmodSync, existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { openDatabase, openReadonlyDatabase } from '@dsh-forge/lib-db'
-import { makeProjectMigrations, PROJECT_DB_SCHEMA_DOMAIN, PROJECT_DB_SCHEMA_VERSION, projectTableNames, type ProjectDbTables } from './migrations.js'
+import {
+  makeProjectMigrations,
+  PROJECT_DB_SCHEMA_DOMAIN,
+  PROJECT_DB_SCHEMA_VERSION,
+  projectTableNames,
+  type ProjectDbTables,
+} from './migrations.js'
 import { BugsRepo, ProjectsRepo, WorkspacesRepo } from './repositories/index.js'
 
 /** 域前缀恒值（单装缺省；表名模板唯一消费此常量与调用方显式前缀）。 */
@@ -77,13 +83,27 @@ export function isLegacyWindowDb(file: string): boolean {
   }
   try {
     const tables = new Set(
-      db.prepare<unknown[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table'`).all().map((r) => r.name),
+      db
+        .prepare<unknown[], { name: string }>(
+          `SELECT name FROM sqlite_master WHERE type='table'`,
+        )
+        .all()
+        .map((r) => r.name),
     )
-    if (!tables.has(`${PROJECT_DB_PREFIX}_projects`) || !tables.has('schema_meta')) return false
-    const columns = (db.pragma(`table_info('schema_meta')`) as Array<{ name: string }>).map((c) => c.name)
+    if (
+      !tables.has(`${PROJECT_DB_PREFIX}_projects`) ||
+      !tables.has('schema_meta')
+    )
+      return false
+    const columns = (
+      db.pragma(`table_info('schema_meta')`) as Array<{ name: string }>
+    ).map((c) => c.name)
     if (!columns.includes('domain')) return true
     const row = db
-      .prepare<unknown[], { v: number | null }>(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
+      .prepare<
+        unknown[],
+        { v: number | null }
+      >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
       .get(PROJECT_DB_SCHEMA_DOMAIN)
     return (row?.v ?? 0) === 0
   } catch {

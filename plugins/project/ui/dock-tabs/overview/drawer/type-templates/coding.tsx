@@ -7,11 +7,22 @@
 import type { ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TaskDetail } from '@dsh-forge/lib-api/dto/forge'
-import { actualScopeOf, isTerminalStatus, scopeDiff, varsList } from '../detail-model.js'
+import {
+  actualScopeOf,
+  isTerminalStatus,
+  scopeDiff,
+  varsList,
+} from '../detail-model.js'
 import { Checklist, PlainList, RefChips, SubTitle } from './parts.js'
 
 /** 改动范围 · 预期 ↔ 实际双列（AC4——文件路径完整展示：换行不断链） */
-function ScopeDual({ detail, expected }: { readonly detail: TaskDetail; readonly expected: readonly string[] }): ReactNode {
+function ScopeDual({
+  detail,
+  expected,
+}: {
+  readonly detail: TaskDetail
+  readonly expected: readonly string[]
+}): ReactNode {
   const actual = actualScopeOf(detail)
   const diff = scopeDiff(expected, actual.kind === 'files' ? actual.files : [])
   const expectedSet = new Set(expected)
@@ -38,13 +49,19 @@ function ScopeDual({ detail, expected }: { readonly detail: TaskDetail; readonly
           ))}
         </div>
         <div className="dswf-td-scope-g">
-          <span className="dswf-td-scope-k">{actual.kind === 'files' ? `实际(${actual.files.length})` : '实际'}</span>
+          <span className="dswf-td-scope-k">
+            {actual.kind === 'files' ? `实际(${actual.files.length})` : '实际'}
+          </span>
           {actual.kind === 'files' ? (
             <>
               {actual.commitHashes.length > 0 ? (
                 <div className="dswf-td-commits">
                   {actual.commitHashes.map((hash) => (
-                    <span className="dswf-td-commit" key={hash} data-dswf-td-commit={hash}>
+                    <span
+                      className="dswf-td-commit"
+                      key={hash}
+                      data-dswf-td-commit={hash}
+                    >
                       {hash}
                     </span>
                   ))}
@@ -55,7 +72,11 @@ function ScopeDual({ detail, expected }: { readonly detail: TaskDetail; readonly
                   <Tooltip label={file} portal>
                     <span className="dswf-td-file">{file}</span>
                   </Tooltip>
-                  {expectedSet.has(file) ? null : <span className="dswf-td-file-badge is-extra">+ 计划外</span>}
+                  {expectedSet.has(file) ? null : (
+                    <span className="dswf-td-file-badge is-extra">
+                      + 计划外
+                    </span>
+                  )}
                 </div>
               ))}
               <div className="dswf-td-scope-sum">{scopeSummary(diff)}</div>
@@ -71,7 +92,11 @@ function ScopeDual({ detail, expected }: { readonly detail: TaskDetail; readonly
 
 /** 差异摘要语（预期 N · 实际 M · 预期内 H · 计划外 +E · 未涉及 X——零段省略） */
 function scopeSummary(diff: ReturnType<typeof scopeDiff>): string {
-  const parts = [`预期 ${diff.expected}`, `实际 ${diff.actual}`, `预期内 ${diff.hit}`]
+  const parts = [
+    `预期 ${diff.expected}`,
+    `实际 ${diff.actual}`,
+    `预期内 ${diff.hit}`,
+  ]
   if (diff.extra > 0) parts.push(`计划外 +${diff.extra}`)
   if (diff.miss > 0) parts.push(`未涉及 ${diff.miss}`)
   return parts.join(' · ')
@@ -100,11 +125,16 @@ export function CodingTemplate({
           <RefChips refs={detail.refs} onOpenDoc={onOpenDoc} />
         </>
       ) : null}
-      {expected.length > 0 || detail.actualFiles.length > 0 ? <ScopeDual detail={detail} expected={expected} /> : null}
+      {expected.length > 0 || detail.actualFiles.length > 0 ? (
+        <ScopeDual detail={detail} expected={expected} />
+      ) : null}
       {acceptance.length > 0 ? (
         <>
           <SubTitle>验收标准</SubTitle>
-          <Checklist items={acceptance} allDone={isTerminalStatus(detail.taskStatus)} />
+          <Checklist
+            items={acceptance}
+            allDone={isTerminalStatus(detail.taskStatus)}
+          />
         </>
       ) : null}
       {impl.length > 0 ? (

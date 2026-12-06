@@ -30,17 +30,24 @@ export interface DagViewProps {
 }
 
 /** DAG 视图（纯渲染体——几何输入纯函数化，静态全相位可测） */
-export function DagView({ cards, graph, onOpenTask, activeTaskId }: DagViewProps): ReactNode {
+export function DagView({
+  cards,
+  graph,
+  onOpenTask,
+  activeTaskId,
+}: DagViewProps): ReactNode {
   const vis = dagVisibleSet(cards, graph)
   const layout = layoutDag(vis.nodes, vis.edges)
   const byId = new Map(vis.nodes.map((task) => [task.taskId, task]))
 
-  const handleKey = (task: TaskCard) => (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      if (onOpenTask !== undefined) onOpenTask(task.taskId)
+  const handleKey =
+    (task: TaskCard) =>
+    (event: ReactKeyboardEvent<HTMLElement>): void => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        if (onOpenTask !== undefined) onOpenTask(task.taskId)
+      }
     }
-  }
 
   return (
     <div className="dswf-tt-dag" data-dswf-tt-dag="">
@@ -86,7 +93,11 @@ export function DagView({ cards, graph, onOpenTask, activeTaskId }: DagViewProps
                 key={`${edge.prerequisiteId}->${edge.taskId}`}
                 className={edge.done ? 'dswf-tt-edge is-done' : 'dswf-tt-edge'}
                 d={edge.d}
-                marker-end={edge.done ? `url(#${DAG_ARROW_DONE_ID})` : `url(#${DAG_ARROW_ID})`}
+                marker-end={
+                  edge.done
+                    ? `url(#${DAG_ARROW_DONE_ID})`
+                    : `url(#${DAG_ARROW_ID})`
+                }
               />
             ))}
           </svg>
@@ -94,7 +105,9 @@ export function DagView({ cards, graph, onOpenTask, activeTaskId }: DagViewProps
             const task = byId.get(node.taskId)
             if (task === undefined) return null
             const duration =
-              task.taskStatus === 'completed' ? formatActualDuration(task.actualDurationMs) : undefined
+              task.taskStatus === 'completed'
+                ? formatActualDuration(task.actualDurationMs)
+                : undefined
             const completed = task.taskStatus === 'completed'
             const cls = [
               'dswf-tt-node',
@@ -105,13 +118,27 @@ export function DagView({ cards, graph, onOpenTask, activeTaskId }: DagViewProps
               .join(' ')
             return (
               // D30：原生 title 退役——官方 Tooltip 全名兜底（portal 逃逸 DAG wrap 滚动裁剪容器）
-              <Tooltip key={node.taskId} label={`${taskKeyLabel(task.slug, task.localId)} · ${task.title}`} portal>
+              <Tooltip
+                key={node.taskId}
+                label={`${taskKeyLabel(task.slug, task.localId)} · ${task.title}`}
+                portal
+              >
                 <div
                   className={cls}
                   data-dswf-tt-node={task.taskId}
-                  style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${DAG_NODE_W}px`, height: `${DAG_NODE_H}px` }}
+                  style={{
+                    left: `${node.x}px`,
+                    top: `${node.y}px`,
+                    width: `${DAG_NODE_W}px`,
+                    height: `${DAG_NODE_H}px`,
+                  }}
                   {...(onOpenTask !== undefined
-                    ? { role: 'button', tabIndex: 0, onClick: () => onOpenTask(task.taskId), onKeyDown: handleKey(task) }
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        onClick: () => onOpenTask(task.taskId),
+                        onKeyDown: handleKey(task),
+                      }
                     : {})}
                 >
                   <div className="dswf-tt-node-top">
@@ -121,11 +148,16 @@ export function DagView({ cards, graph, onOpenTask, activeTaskId }: DagViewProps
                       aria-label={TASK_STATUS_LABELS[task.taskStatus].zh}
                     />
                     <span className="dswf-tt-node-key">{task.localId}</span>
-                    {task.sourceTask !== undefined ? <span className="dswf-tt-fixchip">fix</span> : null}
+                    {task.sourceTask !== undefined ? (
+                      <span className="dswf-tt-fixchip">fix</span>
+                    ) : null}
                   </div>
                   <div className="dswf-tt-node-title">{task.title}</div>
                   {duration !== undefined ? (
-                    <div className="dswf-tt-node-time" data-dswf-tt-node-time={task.taskId}>
+                    <div
+                      className="dswf-tt-node-time"
+                      data-dswf-tt-node-time={task.taskId}
+                    >
                       ⏱ {duration}
                     </div>
                   ) : null}

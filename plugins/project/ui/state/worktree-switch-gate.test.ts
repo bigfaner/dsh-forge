@@ -1,7 +1,11 @@
 // worktree 切换闸状态单测（bug 267dcac1）：begin 置位 + 订阅通知；settle 幂等解除；
 // 并发 begin 计数语义（后一次切换未敛棋前不清闸）；超时自动解除（fail-open 不永锁 composer）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { beginWorktreeSwitch, isWorktreeSwitchPending, subscribeWorktreeSwitch } from './worktree-switch-gate.js'
+import {
+  beginWorktreeSwitch,
+  isWorktreeSwitchPending,
+  subscribeWorktreeSwitch,
+} from './worktree-switch-gate.js'
 
 describe('worktree 切换闸（bug 267dcac1）', () => {
   beforeEach(() => {
@@ -15,7 +19,9 @@ describe('worktree 切换闸（bug 267dcac1）', () => {
 
   it('begin 置位 + 订阅者收一次通知；settle 解除再通知', () => {
     const events: boolean[] = []
-    const dispose = subscribeWorktreeSwitch(() => events.push(isWorktreeSwitchPending()))
+    const dispose = subscribeWorktreeSwitch(() =>
+      events.push(isWorktreeSwitchPending()),
+    )
     expect(isWorktreeSwitchPending()).toBe(false)
     const settle = beginWorktreeSwitch()
     expect(isWorktreeSwitchPending()).toBe(true)

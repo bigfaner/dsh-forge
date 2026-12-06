@@ -20,7 +20,9 @@ const LISTING: DirListing = {
 const READY: ListingPhase = { phase: 'ready', listing: LISTING }
 const REGISTERED = new Set(['Z:\\project\\dsh'])
 
-function view(overrides: Partial<Parameters<typeof DirectoryBrowserView>[0]> = {}): string {
+function view(
+  overrides: Partial<Parameters<typeof DirectoryBrowserView>[0]> = {},
+): string {
   const props: Parameters<typeof DirectoryBrowserView>[0] = {
     nav: initialBrowserState('Z:\\project'),
     phase: READY,
@@ -81,7 +83,9 @@ describe('选中与确认（AC3：单击选中唯一 / 未选中「下一步」�
   })
 
   it('选中：恰一行 aria-selected=true + data-selected（唯一）；「下一步」解禁', () => {
-    const markup = view({ nav: selectEntry(initialBrowserState('Z:\\project'), 'Z:\\project\\dsh') })
+    const markup = view({
+      nav: selectEntry(initialBrowserState('Z:\\project'), 'Z:\\project\\dsh'),
+    })
     expect(markup.match(/aria-selected="true"/g)?.length).toBe(1)
     expect(markup).toContain('data-selected')
     expect(markup).not.toContain('title=') // D30：crumb 路径（nav.cwd）悬停归官方 Tooltip label（原生 title 退役）

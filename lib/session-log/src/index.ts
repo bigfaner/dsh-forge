@@ -13,7 +13,12 @@ export interface SessionEvent {
     readonly arguments?: string
     readonly kind?: string
     readonly text?: string
-    readonly message?: { readonly content?: readonly { readonly type?: string; readonly text?: string }[] }
+    readonly message?: {
+      readonly content?: readonly {
+        readonly type?: string
+        readonly text?: string
+      }[]
+    }
   }
 }
 
@@ -34,7 +39,8 @@ const defaultDeps: SessionLogDecoderDeps = {
 }
 
 const isZstdFrameStart = (buf: Buffer, offset: number): boolean =>
-  offset + ZSTD_MAGIC.length <= buf.length && buf.subarray(offset, offset + ZSTD_MAGIC.length).equals(ZSTD_MAGIC)
+  offset + ZSTD_MAGIC.length <= buf.length &&
+  buf.subarray(offset, offset + ZSTD_MAGIC.length).equals(ZSTD_MAGIC)
 
 /** 帧界扫描：全部 zstd 魔数出现位（压缩载荷内偶现字节序也计入，解压失败帧跳过） */
 function frameBounds(raw: Buffer): readonly [number, number][] {
@@ -43,10 +49,15 @@ function frameBounds(raw: Buffer): readonly [number, number][] {
     if (isZstdFrameStart(raw, i)) starts.push(i)
   }
   starts.push(raw.length)
-  return starts.slice(0, -1).map((start, i): [number, number] => [start, starts[i + 1]!])
+  return starts
+    .slice(0, -1)
+    .map((start, i): [number, number] => [start, starts[i + 1]!])
 }
 
-function parseJsonlLines(text: string, accept: (event: SessionEvent) => boolean): SessionEvent[] {
+function parseJsonlLines(
+  text: string,
+  accept: (event: SessionEvent) => boolean,
+): SessionEvent[] {
   const events: SessionEvent[] = []
   for (const line of text.split('\n')) {
     if (line === '') continue
@@ -76,12 +87,15 @@ export function decodeSessionLog(
       ? () => true
       : (event: SessionEvent) => types.includes(event.type)
 
-  if (!isZstdFrameStart(raw, 0)) return parseJsonlLines(raw.toString('utf8'), accept)
+  if (!isZstdFrameStart(raw, 0))
+    return parseJsonlLines(raw.toString('utf8'), accept)
 
   const events: SessionEvent[] = []
   for (const [start, end] of frameBounds(raw)) {
     try {
-      const text = deps.decompressFrame(raw.subarray(start, end)).toString('utf8')
+      const text = deps
+        .decompressFrame(raw.subarray(start, end))
+        .toString('utf8')
       events.push(...parseJsonlLines(text, accept))
     } catch {
       // magic 误报帧跳过——事件面以可解帧为准
@@ -91,7 +105,10 @@ export function decodeSessionLog(
 }
 
 /** 单帧文本中指定类型的最后一条事件（帧内行序即事件序，倒序行扫描取首个命中） */
-function lastMatchInFrame(text: string, type: string): SessionEvent | undefined {
+function lastMatchInFrame(
+  text: string,
+  type: string,
+): SessionEvent | undefined {
   const lines = text.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!
@@ -115,13 +132,16 @@ export function readLastSessionEvent(
   type: string,
   deps: SessionLogDecoderDeps = defaultDeps,
 ): SessionEvent | undefined {
-  if (!isZstdFrameStart(raw, 0)) return lastMatchInFrame(raw.toString('utf8'), type)
+  if (!isZstdFrameStart(raw, 0))
+    return lastMatchInFrame(raw.toString('utf8'), type)
 
   const bounds = frameBounds(raw)
   for (let i = bounds.length - 1; i >= 0; i--) {
     const [start, end] = bounds[i]!
     try {
-      const text = deps.decompressFrame(raw.subarray(start, end)).toString('utf8')
+      const text = deps
+        .decompressFrame(raw.subarray(start, end))
+        .toString('utf8')
       const event = lastMatchInFrame(text, type)
       if (event !== undefined) return event
     } catch {

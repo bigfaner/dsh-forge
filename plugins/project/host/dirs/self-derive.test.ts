@@ -10,7 +10,10 @@ import { createSelfDeriveOf } from './self-derive.js'
 
 describe('createSelfDeriveOf（单装态派生动词插件自链兜底）', () => {
   it('config.tasksHome 首优先；dir = lib-path 单源同值（{tasksHome}/{flatten}@{hash8}）', async () => {
-    const derive = createSelfDeriveOf({ tasksHome: 'T:\\tasks', forgeHome: 'D:\\dsh\\forge' })
+    const derive = createSelfDeriveOf({
+      tasksHome: 'T:\\tasks',
+      forgeHome: 'D:\\dsh\\forge',
+    })
     const ws = join(mkdtempSync(join(tmpdir(), 'sd-')), 'proj')
     mkdirSync(ws)
     const result = await derive(ws)
@@ -20,9 +23,13 @@ describe('createSelfDeriveOf（单装态派生动词插件自链兜底）', () =
   it('config 缺席 → forge 根派生 {forgeHome}/projects（env DSH_FORGE_TASKS_HOME 分支已删）', async () => {
     const ws = join(mkdtempSync(join(tmpdir(), 'sd-')), 'proj')
     mkdirSync(ws)
-    const viaForge = await createSelfDeriveOf({ forgeHome: 'D:\\dsh\\forge' })(ws)
+    const viaForge = await createSelfDeriveOf({ forgeHome: 'D:\\dsh\\forge' })(
+      ws,
+    )
     expect(viaForge.dir.startsWith('D:\\dsh\\forge\\projects\\')).toBe(true)
-    expect(viaForge.dir).toBe(deriveTaskStoreDir('D:\\dsh\\forge\\projects', ws))
+    expect(viaForge.dir).toBe(
+      deriveTaskStoreDir('D:\\dsh\\forge\\projects', ws),
+    )
   })
 
   it('tasksHome 与 forge 根双缺 = fail-loud 普通错误（配置缺口非用户态错误——core verb 同径不扩 typed 面）', async () => {
@@ -36,8 +43,13 @@ describe('createSelfDeriveOf（单装态派生动词插件自链兜底）', () =
     mkdirSync(real)
     // 在册项目 = 同目录的正斜杠拼写变体（同 flatten 主体异 hash8）——其任务库目录 = 孤儿形态
     const foreignWs = real.replaceAll('\\', '/')
-    mkdirSync(join(root, deriveTaskStoreDir(root, foreignWs).split(/[\\/]/).pop()!))
-    const result = await createSelfDeriveOf({ tasksHome: root, registeredWsPaths: () => [foreignWs] })(real)
+    mkdirSync(
+      join(root, deriveTaskStoreDir(root, foreignWs).split(/[\\/]/).pop()!),
+    )
+    const result = await createSelfDeriveOf({
+      tasksHome: root,
+      registeredWsPaths: () => [foreignWs],
+    })(real)
     expect(result.dir).toBe(deriveTaskStoreDir(root, real))
   })
 
@@ -46,12 +58,21 @@ describe('createSelfDeriveOf（单装态派生动词插件自链兜底）', () =
     const real = join(mkdtempSync(join(tmpdir(), 'sd-')), 'proj')
     mkdirSync(real)
     const dirName = deriveTaskStoreDir(root, real).split(/[\\/]/).pop()!
-    const orphan = dirName.slice(0, -8) + (dirName.endsWith('0') ? '11111111' : '00000000')
+    const orphan =
+      dirName.slice(0, -8) + (dirName.endsWith('0') ? '11111111' : '00000000')
     mkdirSync(join(root, orphan))
-    const err: unknown = await createSelfDeriveOf({ tasksHome: root })(real).catch((e) => e)
+    const err: unknown = await createSelfDeriveOf({ tasksHome: root })(
+      real,
+    ).catch((e) => e)
     expect((err as { code?: string }).code).toBe('ERR_SUSPECTED_MOVE')
-    expect((err as { data?: { existingDir?: string } }).data?.existingDir).toContain(orphan)
-    await expect(createSelfDeriveOf({ tasksHome: root, registeredWsPaths: () => [] })(real)).rejects.toMatchObject({
+    expect(
+      (err as { data?: { existingDir?: string } }).data?.existingDir,
+    ).toContain(orphan)
+    await expect(
+      createSelfDeriveOf({ tasksHome: root, registeredWsPaths: () => [] })(
+        real,
+      ),
+    ).rejects.toMatchObject({
       code: 'ERR_SUSPECTED_MOVE',
     })
   })

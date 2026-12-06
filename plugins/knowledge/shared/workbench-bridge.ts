@@ -15,5 +15,10 @@ export interface WorkbenchBridgeMirror {
   openTaskFocus(payload: { taskId: string; featureSlug: string }): void
   openTaskDrawer(taskId: string): void
   closeTaskDrawer(): void
-  openTaskTransition(payload: { taskId: string; featureSlug: string; nonce: number; toStatus?: string }): void
+  openTaskTransition(payload: {
+    taskId: string
+    featureSlug: string
+    nonce: number
+    toStatus?: string
+  }): void
 }

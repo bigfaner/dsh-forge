@@ -2,7 +2,15 @@
 // resolveForgeRootOf（库文件路径解析腿）与装配期全局注册消费点（index.ts）两处均在链选出
 // 最终值后 canonicalizePath——forge 根层级的值不被再拼 forge 段（db/knowledge、knowledge/global
 // 为消费派生段，层级套错会出现 forge/forge）。反例 = 入口拼写与真实路径字符串不相等。
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,34 +18,57 @@ import knowledgePlugin from '../../host/index.js'
 import type { KnowledgeContextFace } from '../../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { openKnowledgeDatabase } from '../../host/storage/index.js'
-import { resolveForgeRootOf, resolveKnowledgeDbFile } from '../../host/storage/paths.js'
+import {
+  resolveForgeRootOf,
+  resolveKnowledgeDbFile,
+} from '../../host/storage/paths.js'
 
 /** 目录联接入口构造：真实目录 target + 指向它的入口 entry；建不了（权限/非 NTFS）= null 跳过。 */
-function junctionEntry(prefix: string): { entry: string; target: string; cleanup: () => void } | null {
+function junctionEntry(
+  prefix: string,
+): { entry: string; target: string; cleanup: () => void } | null {
   const root = mkdtempSync(join(tmpdir(), prefix))
   const target = join(root, 'target')
   const entry = join(root, 'entry')
   try {
     mkdirSync(target, { recursive: true })
-    symlinkSync(target, entry, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(
+      target,
+      entry,
+      process.platform === 'win32' ? 'junction' : 'dir',
+    )
   } catch {
     rmSync(root, { recursive: true, force: true })
     return null
   }
-  return { entry, target, cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) }
+  return {
+    entry,
+    target,
+    cleanup: () =>
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      }),
+  }
 }
 
 const roots: string[] = []
 afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  for (const r of roots.splice(0))
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 /** 全局注册行（project_id IS NULL）的 knowledge_dir。 */
 function globalRowDir(dbFile: string): string | undefined {
   const db = openKnowledgeDatabase(dbFile)
-  const row = db.prepare<unknown[], { knowledge_dir: string }>(
-    `SELECT knowledge_dir FROM knowledge_registry WHERE project_id IS NULL`,
-  ).get()
+  const row = db
+    .prepare<
+      unknown[],
+      { knowledge_dir: string }
+    >(`SELECT knowledge_dir FROM knowledge_registry WHERE project_id IS NULL`)
+    .get()
   db.close()
   return row?.knowledge_dir
 }
@@ -55,7 +86,9 @@ describe('resolveForgeRootOf 链后规范化（forge 根层级）', () => {
       const root = resolveForgeRootOf(() => entryForge)
       expect(root).toBe(join(realpathSync.native(j.target), 'forge'))
       const dbFile = resolveKnowledgeDbFile({}, root)
-      expect(dbFile).toBe(join(j.target, 'forge', 'db', 'knowledge', 'knowledge.db'))
+      expect(dbFile).toBe(
+        join(j.target, 'forge', 'db', 'knowledge', 'knowledge.db'),
+      )
       expect(dbFile).not.toContain(join('forge', 'forge'))
     } finally {
       j.cleanup()
@@ -67,7 +100,9 @@ describe('resolveForgeRootOf 链后规范化（forge 根层级）', () => {
     // 原样返回（规范化幂等），不可达输入原样返回（兜底语义不漂移）。
     const real = canonicalRealOf(tmpdir())
     expect(resolveForgeRootOf(() => real)).toBe(real)
-    expect(resolveForgeRootOf(() => 'X:\\no\\such\\forge')).toBe('X:\\no\\such\\forge')
+    expect(resolveForgeRootOf(() => 'X:\\no\\such\\forge')).toBe(
+      'X:\\no\\such\\forge',
+    )
   })
 
   it('显式 dbFile（下发值同径）：junction 入口拼写收敛真实路径文件', () => {
@@ -79,7 +114,9 @@ describe('resolveForgeRootOf 链后规范化（forge 根层级）', () => {
       mkdirSync(join(j.target, 'shared'), { recursive: true })
       writeFileSync(join(j.target, 'shared', 'knowledge.db'), '')
       expect(dbFile).not.toBe(join(j.target, 'shared', 'knowledge.db'))
-      expect(resolveKnowledgeDbFile({ dbFile }, '')).toBe(join(j.target, 'shared', 'knowledge.db'))
+      expect(resolveKnowledgeDbFile({ dbFile }, '')).toBe(
+        join(j.target, 'shared', 'knowledge.db'),
+      )
     } finally {
       j.cleanup()
     }
@@ -97,20 +134,27 @@ describe('装配期全局注册消费点（index.ts，forge 根层级）', () =>
     // junction 穿透的整段路径须存在——预建 target\forge
     mkdirSync(join(j.target, 'forge'), { recursive: true })
     // 反例：入口拼写的全局目录 ≠ 真实路径全局目录
-    expect(join(entryForge, 'knowledge', 'global')).not.toBe(join(j.target, 'forge', 'knowledge', 'global'))
+    expect(join(entryForge, 'knowledge', 'global')).not.toBe(
+      join(j.target, 'forge', 'knowledge', 'global'),
+    )
     const tools: ToolDefinition[] = []
     const ctx = {
       tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
       systemPrompt: { section: (_s: unknown) => () => {} },
       reflect: {
-        get: (name: string) => (name === 'dshHomePath' ? (segment: string) => join(j.entry, segment) : undefined),
+        get: (name: string) =>
+          name === 'dshHomePath'
+            ? (segment: string) => join(j.entry, segment)
+            : undefined,
         provide: (_name: string, _service: unknown) => () => {},
       },
       emit: (_event: unknown, _payload: unknown) => {},
     } as unknown as KnowledgeContextFace
     const dispose = knowledgePlugin(ctx, { dbFile })
     try {
-      expect(globalRowDir(dbFile)).toBe(join(j.target, 'forge', 'knowledge', 'global'))
+      expect(globalRowDir(dbFile)).toBe(
+        join(j.target, 'forge', 'knowledge', 'global'),
+      )
     } finally {
       dispose()
       j.cleanup()

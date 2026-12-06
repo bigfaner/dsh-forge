@@ -10,7 +10,7 @@
 //   迁移后 tiers 列内取值全部在 DELIVERY_TIERS 六值内，越界即迁移失败零半态。
 // 历史 evidence_json 里的 facets 键不改写：本版不触 task_settlements（读面原样容忍，
 // FACETS_KEY shared/contract-constants.ts 单源保留）。
-import type { Migration } from "@dsh-forge/lib-db";
+import type { Migration } from '@dsh-forge/lib-db'
 
 /** 单值映射表达式模板（{a} = json_each 行别名；存量 15 值 + 六新值直通；未登记值 → NULL = 丢弃，normalizeTiers 同口径）。 */
 const TIER_MAP_CASE = (a: string): string => `CASE ${a}.value
@@ -33,7 +33,7 @@ const TIER_MAP_CASE = (a: string): string => `CASE ${a}.value
       WHEN 'internal-api' THEN 'internal-api'
       WHEN 'function' THEN 'function'
       WHEN 'chore' THEN 'chore'
-      ELSE NULL END`;
+      ELSE NULL END`
 
 /** v4 迁移（version 4——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 4）。 */
 export const TASK_LOOP_MIGRATIONS_V4: readonly Migration[] = [
@@ -51,14 +51,14 @@ WHERE tiers IS NOT NULL AND (json_valid(tiers) = 0 OR json_type(tiers) != 'array
       `UPDATE task_tasks SET tiers = (
   SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE json_group_array(m.tier) END
   FROM (
-    SELECT ${TIER_MAP_CASE("e")} AS tier, CAST(e.key AS INTEGER) AS ord
+    SELECT ${TIER_MAP_CASE('e')} AS tier, CAST(e.key AS INTEGER) AS ord
     FROM json_each(task_tasks.tiers) AS e
   ) AS m
   WHERE m.tier IS NOT NULL
     AND NOT EXISTS (
       SELECT 1
       FROM (
-        SELECT ${TIER_MAP_CASE("e2")} AS tier2, CAST(e2.key AS INTEGER) AS ord2
+        SELECT ${TIER_MAP_CASE('e2')} AS tier2, CAST(e2.key AS INTEGER) AS ord2
         FROM json_each(task_tasks.tiers) AS e2
       ) AS d
       WHERE d.ord2 < m.ord AND d.tier2 = m.tier
@@ -84,4 +84,4 @@ SELECT 'task-loop-migration-conservation-guard', '', '', '',
       `DELETE FROM task_tasks WHERE id = 'task-loop-migration-conservation-guard'`,
     ],
   },
-];
+]

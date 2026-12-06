@@ -17,33 +17,39 @@
 /** keyed/list 型节登记契约（泛化自 tab keyed 占用者两段注册——slot+kind options 逐字透传）。 */
 export interface KeyedSectionRegistration {
   /** 目标槽名（官方 SlotMap key——声明缝与落座同名）。 */
-  readonly slot: string;
+  readonly slot: string
   /** keyed 槽占用键（kind: keyed 必填；list 型节缺省）。 */
-  readonly key?: string;
+  readonly key?: string
   /** list 槽行键（kind: list 必填；keyed 型节缺省）。 */
-  readonly id?: string;
+  readonly id?: string
   /** list 槽行序。 */
-  readonly order?: number;
+  readonly order?: number
   /** 行显示标签（字符串或 thunk——官方 SlotLabel 形状，thunk 随 active locale 逐读）。 */
-  readonly label?: string | (() => string);
+  readonly label?: string | (() => string)
   /** 行 label 所属命名空间（登记面声明，官方 roster 消费——locale.register 的 NS 同源）。 */
-  readonly locale?: string;
+  readonly locale?: string
   /** cell 影子/链序（官方 priority——升序，同 cell 同值抛错）。 */
-  readonly priority?: number;
+  readonly priority?: number
   /** 节 inject face 工厂（登记面声明——槽 runtime 与 ownerProps 并合透传组件）。 */
-  readonly inject?: () => Record<string, unknown>;
+  readonly inject?: () => Record<string, unknown>
   /** 子槽声明表（官方 SlotCore.register children 协议——声明即占有，宿主单点声明缝）。 */
-  readonly children?: Record<string, unknown>;
+  readonly children?: Record<string, unknown>
   /** 节组件本体（官方五份额组合 props 契约——本扩展点零裁剪透传）。 */
-  readonly component: unknown;
+  readonly component: unknown
 }
 
 /** 官方 slots 服务消费切片（结构同型镜像——bundle 自含零上游 import）。 */
 export interface SectionSlotsFace {
   /** 槽声明缝：声明在场（或入座）即装 cb；cb 返回释放器随 fiber 卸载级联。 */
-  inject?(key: string, callback: () => (() => void) | undefined): (() => void) | undefined;
+  inject?(
+    key: string,
+    callback: () => (() => void) | undefined,
+  ): (() => void) | undefined
   /** 注册占用者（options.name = 槽名；key/id/order/label/priority = kind 形状字段）。 */
-  register?(options: Record<string, unknown>, component: unknown): (() => void) | undefined;
+  register?(
+    options: Record<string, unknown>,
+    component: unknown,
+  ): (() => void) | undefined
 }
 
 /**
@@ -55,12 +61,15 @@ export function safeRegisterSection(
   options: Record<string, unknown>,
   component: unknown,
 ): (() => void) | undefined {
-  if (typeof slots.register !== "function") return undefined;
+  if (typeof slots.register !== 'function') return undefined
   try {
-    return slots.register(options, component);
+    return slots.register(options, component)
   } catch (error) {
-    console.error("[dsh-forge/project] keyed section registration failed——降级不注册", error);
-    return undefined;
+    console.error(
+      '[dsh-forge/project] keyed section registration failed——降级不注册',
+      error,
+    )
+    return undefined
   }
 }
 
@@ -72,31 +81,47 @@ export function registerKeyedSection(
   slots: SectionSlotsFace | undefined,
   registration: KeyedSectionRegistration,
 ): (() => void) | undefined {
-  const inject = slots?.inject;
-  if (slots === undefined || typeof inject !== "function") {
-    console.warn("[dsh-forge/project] ctx.slots.inject absent; keyed section not mounted");
-    return undefined;
+  const inject = slots?.inject
+  if (slots === undefined || typeof inject !== 'function') {
+    console.warn(
+      '[dsh-forge/project] ctx.slots.inject absent; keyed section not mounted',
+    )
+    return undefined
   }
-  const { slot, key, id, order, label, locale, priority, inject: face, children, component } = registration;
-  const options: Record<string, unknown> = { name: slot };
-  if (key !== undefined) options.key = key;
-  if (id !== undefined) options.id = id;
-  if (order !== undefined) options.order = order;
-  if (label !== undefined) options.label = label;
-  if (locale !== undefined) options.locale = locale;
-  if (priority !== undefined) options.priority = priority;
-  if (face !== undefined) options.inject = face;
-  if (children !== undefined) options.children = children;
-  return inject.call(slots, slot, () => safeRegisterSection(slots, options, component));
+  const {
+    slot,
+    key,
+    id,
+    order,
+    label,
+    locale,
+    priority,
+    inject: face,
+    children,
+    component,
+  } = registration
+  const options: Record<string, unknown> = { name: slot }
+  if (key !== undefined) options.key = key
+  if (id !== undefined) options.id = id
+  if (order !== undefined) options.order = order
+  if (label !== undefined) options.label = label
+  if (locale !== undefined) options.locale = locale
+  if (priority !== undefined) options.priority = priority
+  if (face !== undefined) options.inject = face
+  if (children !== undefined) options.children = children
+  return inject.call(slots, slot, () =>
+    safeRegisterSection(slots, options, component),
+  )
 }
 
 // ── M2：知识库目录节（契约锚 + 宿主消费面随 fix-7 落地） ──────────────
 
 /** 宿主在场性声明服务名（project 插件具名服务——knowledge 消费方 apply 期现查锚）。 */
-export const PROJECT_SECTION_HOST_SERVICE = "project.sections";
+export const PROJECT_SECTION_HOST_SERVICE = 'project.sections'
 
 /** 知识库目录节槽名（M2 挂载点；槽名契约由双包快照测试互检——settings-unification 圆桌裁定）。 */
-export const KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT = "project.section.knowledge-dir";
+export const KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT =
+  'project.section.knowledge-dir'
 
 /**
  * 宿主 section 服务形状（M2 消费切片预留）：knowledge 现查 ctx[PROJECT_SECTION_HOST_SERVICE]
@@ -105,7 +130,10 @@ export const KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT = "project.section.knowledge-di
  */
 export interface ProjectSectionHostFace {
   /** 宿主单点声明的 keyed section 槽名（现值 = KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT）。 */
-  readonly slot: string;
+  readonly slot: string
   /** 在场门控（官方 configForms.whileServed 同型——namespace 未被服务即拆卸）。 */
-  whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void): () => void;
+  whileServed(
+    namespaces: readonly string[],
+    register: (served: ReadonlySet<string>) => () => void,
+  ): () => void
 }

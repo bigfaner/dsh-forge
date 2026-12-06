@@ -8,7 +8,9 @@
 import { MERMAID_THEME_VARIABLES } from './theme.js'
 
 /** 五族实心三角 d → 开放燕尾 d（对照 walkthrough/arrow-style-review.html 手术清单） */
-export const OPEN_ARROWHEADS_D_PATTERNS: ReadonlyArray<readonly [solid: string, open: string]> = [
+export const OPEN_ARROWHEADS_D_PATTERNS: ReadonlyArray<
+  readonly [solid: string, open: string]
+> = [
   ['M 0 0 L 10 5 L 0 10 z', 'M 1.5 1 L 9 5 L 1.5 9'], // flowchart pointEnd / point
   ['M -1 0 L 10 5 L 0 10 z', 'M 0.5 1 L 9 5 L 0.5 9'], // sequence arrowhead
   ['M 0 5 L 10 10 L 10 0 z', 'M 8.5 1 L 1 5 L 8.5 9'], // flowchart pointStart（反向）
@@ -38,7 +40,10 @@ export function applyOpenArrowheads(svg: string): string {
   let out = svg
   let hits = 0
   for (const [solid, open] of OPEN_ARROWHEADS_D_PATTERNS) {
-    const pattern = new RegExp(`(<path\\b[^>]*\\bd="${escapeRegExp(solid)}"[^>]*?/?>)`, 'g')
+    const pattern = new RegExp(
+      `(<path\\b[^>]*\\bd="${escapeRegExp(solid)}"[^>]*?/?>)`,
+      'g',
+    )
     out = out.replace(pattern, (_m, tag: string) => {
       hits += 1
       return rewritePathTag(tag, open)

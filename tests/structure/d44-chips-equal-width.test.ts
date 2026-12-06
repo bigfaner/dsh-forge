@@ -46,7 +46,10 @@ function blockOf(css: string, selector: string): string {
 
 /** 规则块声明面（注释剥离 + 空白折叠——形态断言取声明本体） */
 const declsOfBlock = (block: string): string =>
-  block.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim()
+  block
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /** 七态状态 chip（base 规则 + 清过滤钮——阶段族随 feature 子 tab 退役出本 pin 面） */
 const families = [
@@ -64,8 +67,13 @@ describe('D44 ① 三族状态 chip 固定统一宽（同值零漂移——原 a
     '$face：width = 118px（D44 定值 + S6 加宽——dsw-raw 新裁决刻度原始行记账 + 原值对照 + 三族互指注记）',
     ({ css, chip, peers }) => {
       const block = blockOf(css, `.${chip}`)
-      expect(declsOfBlock(block), `${chip} 固定统一宽`).toContain(`width: ${CHIP_WIDTH_PX}px`)
-      const widthLine = block.split('\n').find((l) => l.includes(`width: ${CHIP_WIDTH_PX}px`)) ?? ''
+      expect(declsOfBlock(block), `${chip} 固定统一宽`).toContain(
+        `width: ${CHIP_WIDTH_PX}px`,
+      )
+      const widthLine =
+        block
+          .split('\n')
+          .find((l) => l.includes(`width: ${CHIP_WIDTH_PX}px`)) ?? ''
       expect(widthLine, `${chip} width 行 dsw-raw 豁免记账`).toMatch(/dsw-raw/)
       expect(widthLine, `${chip} width 行原值对照注记`).toMatch(/原/)
       for (const peer of peers) {
@@ -77,44 +85,63 @@ describe('D44 ① 三族状态 chip 固定统一宽（同值零漂移——原 a
   it('三族 width 声明并集 = {118px}（同值零漂移机械锚——三处规则一值；S6 三处同批同值换值）', () => {
     const widths = families.map(
       ({ css, chip }) =>
-        declsOfBlock(blockOf(css, `.${chip}`)).match(new RegExp('width: (\\d+)px'))?.[1],
+        declsOfBlock(blockOf(css, `.${chip}`)).match(
+          new RegExp('width: (\\d+)px'),
+        )?.[1],
     )
     expect(new Set(widths)).toEqual(new Set([String(CHIP_WIDTH_PX)]))
   })
 })
 
 describe('D44 ② 内容居中不截断（3 字 + 点 + 两位计数——零截断机械面）', () => {
-  it.each(families)('$face：justify-content: center + 零 ellipsis/零 overflow:hidden 引入', ({ css, chip }) => {
-    const decls = declsOfBlock(blockOf(css, `.${chip}`))
-    expect(decls, `${chip} 内容居中`).toContain('justify-content: center')
-    expect(decls, `${chip} 零 overflow 截断`).not.toMatch(/overflow\s*:\s*hidden/)
-    expect(decls, `${chip} 零 ellipsis`).not.toMatch(/text-overflow/)
-  })
+  it.each(families)(
+    '$face：justify-content: center + 零 ellipsis/零 overflow:hidden 引入',
+    ({ css, chip }) => {
+      const decls = declsOfBlock(blockOf(css, `.${chip}`))
+      expect(decls, `${chip} 内容居中`).toContain('justify-content: center')
+      expect(decls, `${chip} 零 overflow 截断`).not.toMatch(
+        /overflow\s*:\s*hidden/,
+      )
+      expect(decls, `${chip} 零 ellipsis`).not.toMatch(/text-overflow/)
+    },
+  )
 })
 
 describe('D44 ③④ 横向 padding 收窄档 + chip 内距收窄（dsw-raw 新裁决刻度记账）', () => {
-  it.each(families)('$face：padding 0 2px 收窄档（原始行 dsw-raw + 原值整行高令牌对照）', ({ css, chip }) => {
-    const block = blockOf(css, `.${chip}`)
-    expect(declsOfBlock(block), `${chip} 横向收窄档`).toContain(GUARD_PADDING)
-    const paddingLine = block.split('\n').find((l) => l.includes(GUARD_PADDING)) ?? ''
-    expect(paddingLine, `${chip} padding 行 dsw-raw 豁免记账`).toMatch(/dsw-raw/)
-    expect(paddingLine, `${chip} padding 行原值对照注记`).toMatch(/原值/)
-  })
+  it.each(families)(
+    '$face：padding 0 2px 收窄档（原始行 dsw-raw + 原值整行高令牌对照）',
+    ({ css, chip }) => {
+      const block = blockOf(css, `.${chip}`)
+      expect(declsOfBlock(block), `${chip} 横向收窄档`).toContain(GUARD_PADDING)
+      const paddingLine =
+        block.split('\n').find((l) => l.includes(GUARD_PADDING)) ?? ''
+      expect(paddingLine, `${chip} padding 行 dsw-raw 豁免记账`).toMatch(
+        /dsw-raw/,
+      )
+      expect(paddingLine, `${chip} padding 行原值对照注记`).toMatch(/原值/)
+    },
+  )
 
-  it.each(families)('$face：chip 内点/字/计距 6px（原始行 dsw-raw——与行 gap 同刻度）', ({ css, chip }) => {
-    const block = blockOf(css, `.${chip}`)
-    expect(declsOfBlock(block), `${chip} 内距收窄`).toContain(INNER_GAP)
-    const gapLine = block.split('\n').find((l) => l.includes(INNER_GAP)) ?? ''
-    expect(gapLine, `${chip} gap 行 dsw-raw 豁免记账`).toMatch(/dsw-raw/)
-  })
+  it.each(families)(
+    '$face：chip 内点/字/计距 6px（原始行 dsw-raw——与行 gap 同刻度）',
+    ({ css, chip }) => {
+      const block = blockOf(css, `.${chip}`)
+      expect(declsOfBlock(block), `${chip} 内距收窄`).toContain(INNER_GAP)
+      const gapLine = block.split('\n').find((l) => l.includes(INNER_GAP)) ?? ''
+      expect(gapLine, `${chip} gap 行 dsw-raw 豁免记账`).toMatch(/dsw-raw/)
+    },
+  )
 })
 
 describe('D44 ⑤ 「✕ 重置」钮非状态标签——不参与等长（D38 钮形制零回归）', () => {
-  it.each(families)('$face：-clear width auto + 原 auto 宽形制 padding 保持', ({ css, clear }) => {
-    const decls = declsOfBlock(blockOf(css, `.${clear}`))
-    expect(decls, `${clear} 等长豁免显式锚`).toContain('width: auto')
-    expect(decls, `${clear} 钮形制 padding 保持`).toContain(
-      'padding: 0 var(--dsw-font-xs-13-line-height)',
-    )
-  })
+  it.each(families)(
+    '$face：-clear width auto + 原 auto 宽形制 padding 保持',
+    ({ css, clear }) => {
+      const decls = declsOfBlock(blockOf(css, `.${clear}`))
+      expect(decls, `${clear} 等长豁免显式锚`).toContain('width: auto')
+      expect(decls, `${clear} 钮形制 padding 保持`).toContain(
+        'padding: 0 var(--dsw-font-xs-13-line-height)',
+      )
+    },
+  )
 })

@@ -20,8 +20,16 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
   beforeEach(() => {
     vi.useFakeTimers()
     // 桌面悬停能力位（HoverCard 入口守卫——pointerType mouse 时须 any-hover: hover）
-    window.matchMedia = ((query: string) =>
-      ({ matches: true, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
     host = document.createElement('div')
     // 官方头容器形态锚：裁剪容器（jsdom 无布局，裁剪本身由「卡片不在其子树内」证伪）
     host.setAttribute('data-header-actions', '')
@@ -41,17 +49,35 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
     if (el === null) throw new Error('chip 锚缺席')
     return el
   }
-  const card = (): Element | null => document.querySelector('[data-dswt-session-chip-popover]')
-  const pointer = (type: 'pointerover' | 'pointerout', target: HTMLElement, relatedTarget: EventTarget | null): void => {
+  const card = (): Element | null =>
+    document.querySelector('[data-dswt-session-chip-popover]')
+  const pointer = (
+    type: 'pointerover' | 'pointerout',
+    target: HTMLElement,
+    relatedTarget: EventTarget | null,
+  ): void => {
     act(() => {
-      target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget }))
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: 'mouse',
+          relatedTarget,
+        }),
+      )
     })
   }
 
   it('悬停 → 延时后卡片落 document.body（portal），不在会被裁剪的头容器子树内', async () => {
     await act(async () => {
       root.render(
-        <SessionWorktreeChip isGit branch="plugins" worktreeName="plugins" worktreePath="Z:/r/.forge/worktrees/plugins" projectRoot="Z:/r" aheadBehind={{ ahead: 7, behind: 0 }} />,
+        <SessionWorktreeChip
+          isGit
+          branch="plugins"
+          worktreeName="plugins"
+          worktreePath="Z:/r/.forge/worktrees/plugins"
+          projectRoot="Z:/r"
+          aheadBehind={{ ahead: 7, behind: 0 }}
+        />,
       )
     })
     expect(card()).toBeNull() // 初始收起
@@ -62,7 +88,10 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
     const el = card()
     expect(el, '悬停延时后信息卡展开').not.toBeNull()
     expect(document.body.contains(el)).toBe(true)
-    expect(host.contains(el), '卡片不得留在头容器子树内（overflow:clip 裁剪面）').toBe(false)
+    expect(
+      host.contains(el),
+      '卡片不得留在头容器子树内（overflow:clip 裁剪面）',
+    ).toBe(false)
     expect(el!.textContent).toContain('工作区')
     expect(el!.textContent).toContain('Z:/r/.forge/worktrees/plugins')
     expect(el!.textContent).toContain('7↑')
@@ -101,7 +130,9 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
 
   it('非 git 项目：零注入（不渲染 HoverCard 锚）', async () => {
     await act(async () => {
-      root.render(<SessionWorktreeChip isGit={false} branch="b" worktreeName="w" />)
+      root.render(
+        <SessionWorktreeChip isGit={false} branch="b" worktreeName="w" />,
+      )
     })
     expect(host.textContent).toBe('')
     expect(host.querySelector('[data-dswt-session-chip]')).toBeNull()

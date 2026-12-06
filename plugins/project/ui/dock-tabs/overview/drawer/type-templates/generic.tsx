@@ -6,7 +6,11 @@ import { varsList, varsText } from '../detail-model.js'
 import { KvRow, PlainList, SubTitle } from './parts.js'
 
 /** generic 模板（vars 全键遍历：多元素值 → 子标题 + 列表；单值 → 键值行） */
-export function GenericTemplate({ vars }: { readonly vars: Readonly<Record<string, string>> }): ReactNode {
+export function GenericTemplate({
+  vars,
+}: {
+  readonly vars: Readonly<Record<string, string>>
+}): ReactNode {
   return (
     <>
       {Object.keys(vars)

@@ -32,7 +32,9 @@ import {
  */
 export function pickerStartRoot(): string {
   const redirected = process.env.__E2E_TMP_REDIRECTED__
-  return redirected !== undefined && redirected !== '' ? resolve(redirected) : homedir()
+  return redirected !== undefined && redirected !== ''
+    ? resolve(redirected)
+    : homedir()
 }
 
 /**
@@ -40,7 +42,10 @@ export function pickerStartRoot(): string {
  * Windows 盘符跨根处理：path.relative 跨盘符返回绝对结果/逃逸上级——回退浏览器无跨盘符
  * 导航面（行双击仅限当前列举子目录），此形 fail-fast 报因（替代 30s dblclick 超时谜团）。
  */
-export function fixtureDirSegments(fixtureAbsPath: string, pickerRoot: string): string[] {
+export function fixtureDirSegments(
+  fixtureAbsPath: string,
+  pickerRoot: string,
+): string[] {
   const fixture = resolve(fixtureAbsPath)
   const root = resolve(pickerRoot)
   const rel = relative(root, fixture)
@@ -55,14 +60,18 @@ export function fixtureDirSegments(fixtureAbsPath: string, pickerRoot: string): 
 /** 浏览器行定位（名称精确匹配——防前缀碰撞） */
 export function dirRow(page: Page, name: string): ReturnType<Page['locator']> {
   return page
-    .locator('.dswf-fb-item', { hasText: new RegExp(`(?:^|\\s)${name}(?=\\s|$|[^\\w.-])`) })
+    .locator('.dswf-fb-item', {
+      hasText: new RegExp(`(?:^|\\s)${name}(?=\\s|$|[^\\w.-])`),
+    })
     .first()
 }
 
 /** 双击进入目录并等待列举就绪（面包屑出现目标段） */
 export async function enterDir(page: Page, name: string): Promise<void> {
   await dirRow(page, name).dblclick()
-  await expect(page.locator('.dswf-fb-crumb-current')).toHaveText(name, { timeout: 15_000 })
+  await expect(page.locator('.dswf-fb-crumb-current')).toHaveText(name, {
+    timeout: 15_000,
+  })
 }
 
 // ─── 官方 WorkspaceBrowser 建会话入口（spec e2e-sidebar-anchor-migration G1-3） ───
@@ -74,7 +83,10 @@ export async function enterDir(page: Page, name: string): Promise<void> {
  * 注意：hasText='未分组' 时未分组桶行（data-row-key="workspace:" 字面键）会命中——
  * 交互半消费前必须再过 isUngroupedBucketRow 排除（桶行无 backing Workspace，不可建会话）。
  */
-export function workspaceRowSelector(name: string): { base: string; hasText: string } {
+export function workspaceRowSelector(name: string): {
+  base: string
+  hasText: string
+} {
   return { base: WORKSPACE_TREE_ITEM, hasText: name }
 }
 
@@ -105,14 +117,22 @@ export function normalizeWorkspacePathKey(
   }
   const left = canon(a)
   const right = canon(b)
-  return { left: left.key, right: right.key, equal: left.key === right.key, verified: left.verified && right.verified }
+  return {
+    left: left.key,
+    right: right.key,
+    equal: left.key === right.key,
+    verified: left.verified && right.verified,
+  }
 }
 
 /**
  * 新会话行键差集（纯函数半）：keys 中首个不在 prev 的行键；无新键返回 null
  * （官方 blank 复用语义下差集恒空——null 是合法结果，非异常，见 startSessionInProject）。
  */
-export function findNewSessionKey(prev: readonly string[], keys: readonly string[]): string | null {
+export function findNewSessionKey(
+  prev: readonly string[],
+  keys: readonly string[],
+): string | null {
   return keys.find((k) => !prev.includes(k)) ?? null
 }
 
@@ -121,7 +141,10 @@ export function findNewSessionKey(prev: readonly string[], keys: readonly string
  * 首个 `session:` 行（官方无「组内作用域」选择器，DOM 序即组员序）。
  * 工作区行键不在序列中（水化窗）返回 null；组内无会话行返回 null。
  */
-export function groupSessionKeyOf(rowKeys: readonly string[], workspaceRowKey: string): string | null {
+export function groupSessionKeyOf(
+  rowKeys: readonly string[],
+  workspaceRowKey: string,
+): string | null {
   const idx = rowKeys.indexOf(workspaceRowKey)
   if (idx === -1) return null
   for (let i = idx + 1; i < rowKeys.length; i++) {
@@ -135,7 +158,11 @@ export function groupSessionKeyOf(rowKeys: readonly string[], workspaceRowKey: s
 /** 官方项目行键快照签名（交互半内聚）：行数 + 键序列——树稳定前置的比较基元。 */
 function workspaceTreeSignature(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const rows = [...document.querySelectorAll('[data-row-key^="workspace:"][role="treeitem"]')]
+    const rows = [
+      ...document.querySelectorAll(
+        '[data-row-key^="workspace:"][role="treeitem"]',
+      ),
+    ]
     return `${rows.length}:${rows.map((r) => r.getAttribute('data-row-key')).join(',')}`
   })
 }
@@ -173,7 +200,10 @@ async function waitForTreeSettled(page: Page): Promise<void> {
 const HOVER_CARD_WINDOW_MS = 6_000
 const HOVER_CARD_RETRIGGER_MS = 600
 
-async function hoverCardPath(page: Page, rowKey: string | null): Promise<string> {
+async function hoverCardPath(
+  page: Page,
+  rowKey: string | null,
+): Promise<string> {
   const deadline = Date.now() + HOVER_CARD_WINDOW_MS
   for (;;) {
     if (rowKey !== null) {
@@ -187,7 +217,9 @@ async function hoverCardPath(page: Page, rowKey: string | null): Promise<string>
     }
     const path = await page
       .waitForFunction(
-        () => document.querySelector('[class*="hoverPath"]')?.textContent?.trim() ?? '',
+        () =>
+          document.querySelector('[class*="hoverPath"]')?.textContent?.trim() ??
+          '',
         undefined,
         { timeout: HOVER_CARD_RETRIGGER_MS },
       )
@@ -234,9 +266,14 @@ export async function workspaceRowOfProject(
   await waitForTreeSettled(page)
   // ⓪ wsPath→workspaceId 直锚（确定性——churn 不敏感）
   const { forgeInvoke } = await import('./rpc.js')
-  const projects = await forgeInvoke<readonly ProjectSummary[]>(page, 'forge:projects/list').catch(() => [])
+  const projects = await forgeInvoke<readonly ProjectSummary[]>(
+    page,
+    'forge:projects/list',
+  ).catch(() => [])
   const direct = projects.find(
-    (p) => p.wsPath !== '' && normalizeWorkspacePathKey(p.wsPath, project.wsPath).equal,
+    (p) =>
+      p.wsPath !== '' &&
+      normalizeWorkspacePathKey(p.wsPath, project.wsPath).equal,
   )
   if (direct !== undefined) {
     const row = page.locator(`[data-row-key="workspace:${direct.workspaceId}"]`)
@@ -245,7 +282,10 @@ export async function workspaceRowOfProject(
   const { base, hasText } = workspaceRowSelector(project.name)
   const named = page.locator(base).filter({ hasText: hasText })
   const namedRows = await named.count()
-  if (namedRows === 1 && !isUngroupedBucketRow(await named.first().getAttribute('data-row-key'))) {
+  if (
+    namedRows === 1 &&
+    !isUngroupedBucketRow(await named.first().getAttribute('data-row-key'))
+  ) {
     return named.first()
   }
   // wsPath 歧义消解：全树非桶工作区行逐行 hover 读 hover card path（有界 20 行防长树拖死）。
@@ -255,7 +295,11 @@ export async function workspaceRowOfProject(
   const all = page.locator(base)
   const total = Math.min(await all.count(), 20)
   let matched: ReturnType<Page['locator']> | undefined
-  const seen: Array<{ rowKey: string | null; text: string; hoverPath: string }> = []
+  const seen: Array<{
+    rowKey: string | null
+    text: string
+    hoverPath: string
+  }> = []
   for (let i = 0; i < total; i++) {
     const candidate = all.nth(i)
     const candidateKey = await candidate.getAttribute('data-row-key')
@@ -264,9 +308,14 @@ export async function workspaceRowOfProject(
     const hoverPath = await hoverCardPath(page, candidateKey)
     const text = (await candidate.textContent().catch(() => '')) ?? ''
     seen.push({ rowKey: candidateKey, text, hoverPath })
-    if (normalizeWorkspacePathKey(expandTildePath(hoverPath), project.wsPath).equal) {
+    if (
+      normalizeWorkspacePathKey(expandTildePath(hoverPath), project.wsPath)
+        .equal
+    ) {
       if (matched !== undefined) {
-        throw new Error(`wsPath 消解仍歧义（多行同 path）：${JSON.stringify(seen)}`)
+        throw new Error(
+          `wsPath 消解仍歧义（多行同 path）：${JSON.stringify(seen)}`,
+        )
       }
       matched = candidate
     }
@@ -299,17 +348,22 @@ export async function startSessionInProject(
     const { ensureNoBlockingDialog } = await import('./modals.js')
     await ensureNoBlockingDialog(page)
     await row.click()
-    await expect(row, '项目组展开（官方组缺省折叠——stores.ts groupExpansion={}）').toHaveAttribute(
-      'aria-expanded',
-      'true',
-      { timeout: 10_000 },
-    ).catch(async () => {
-      // 二轮重试（M1 首跑实测：首轮点击静默不翻转——遮罩竞态/事件吞噬面；收口后再点）
-      await ensureNoBlockingDialog(page)
-      await page.keyboard.press('Escape').catch(() => undefined)
-      await row.click()
-      await expect(row, '项目组展开（二轮重试）').toHaveAttribute('aria-expanded', 'true', { timeout: 10_000 })
-    })
+    await expect(
+      row,
+      '项目组展开（官方组缺省折叠——stores.ts groupExpansion={}）',
+    )
+      .toHaveAttribute('aria-expanded', 'true', { timeout: 10_000 })
+      .catch(async () => {
+        // 二轮重试（M1 首跑实测：首轮点击静默不翻转——遮罩竞态/事件吞噬面；收口后再点）
+        await ensureNoBlockingDialog(page)
+        await page.keyboard.press('Escape').catch(() => undefined)
+        await row.click()
+        await expect(row, '项目组展开（二轮重试）').toHaveAttribute(
+          'aria-expanded',
+          'true',
+          { timeout: 10_000 },
+        )
+      })
   }
   const before: string[] = await page.evaluate(() =>
     [...document.querySelectorAll('[data-row-key^="session:"]')]
@@ -319,18 +373,30 @@ export async function startSessionInProject(
   await row.hover().catch(() => undefined)
   // 首选 DOM 级直点（行 hover 面在裁剪树内，locator 可见性过滤不稳）；aria 文案 locale
   // 耦合（中/英）——正则双语义；locator 径作挂载竞速兜底。
-  const clicked = await page.evaluate((rowKey) => {
-    const el = document.querySelector(`[data-row-key="${rowKey}"]`)
-    const btn = [...(el?.querySelectorAll('button[aria-label]') ?? [])].find((b) =>
-      /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
-    )
-    if (btn === undefined) return false
-    ;(btn as HTMLButtonElement).click()
-    return true
-  }, await row.getAttribute('data-row-key'))
+  const clicked = await page.evaluate(
+    (rowKey) => {
+      const el = document.querySelector(`[data-row-key="${rowKey}"]`)
+      const btn = [...(el?.querySelectorAll('button[aria-label]') ?? [])].find(
+        (b) =>
+          /在.+新建会话|New session in /.test(
+            b.getAttribute('aria-label') ?? '',
+          ),
+      )
+      if (btn === undefined) return false
+      ;(btn as HTMLButtonElement).click()
+      return true
+    },
+    await row.getAttribute('data-row-key'),
+  )
   if (!clicked) {
-    const btn = row.locator('button[aria-label*="新建会话"], button[aria-label*="New session in"]').first()
-    await expect(btn, '行内新建会话钮在场（官方行 hover 呈现面）').toBeVisible({ timeout: 10_000 }).catch(() => undefined)
+    const btn = row
+      .locator(
+        'button[aria-label*="新建会话"], button[aria-label*="New session in"]',
+      )
+      .first()
+    await expect(btn, '行内新建会话钮在场（官方行 hover 呈现面）')
+      .toBeVisible({ timeout: 10_000 })
+      .catch(() => undefined)
     await btn.click({ timeout: 5_000 }).catch(() => undefined)
   }
   // 有界差集轮询（fix-2 bug 1bbdb592）：250ms 步进、30s 上界，null = 无新行键（合法——
@@ -338,7 +404,11 @@ export async function startSessionInProject(
   const SESSION_DIFF_TIMEOUT_MS = 30_000
   const SESSION_DIFF_INTERVAL_MS = 250
   let newRowKey: string | null = null
-  for (const deadline = Date.now() + SESSION_DIFF_TIMEOUT_MS; Date.now() < deadline; ) {
+  for (
+    const deadline = Date.now() + SESSION_DIFF_TIMEOUT_MS;
+    Date.now() < deadline;
+
+  ) {
     const keys = await page.evaluate(() =>
       [...document.querySelectorAll('[data-row-key^="session:"]')]
         .map((r) => r.getAttribute('data-row-key'))
@@ -381,7 +451,9 @@ export async function startSessionInProject(
  */
 export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
   const bound = () =>
-    document.querySelector('[data-conversation-content]')?.hasAttribute('data-conversation-session') === true
+    document
+      .querySelector('[data-conversation-content]')
+      ?.hasAttribute('data-conversation-session') === true
   if (
     await page
       .waitForFunction(bound, undefined, { timeout: 15_000 })
@@ -393,12 +465,17 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
   // hover 面/裁剪树内，locator 可见性过滤不稳；首个非桶工作区行先展开再点行内钮）
   await page
     .evaluate(() => {
-      const rows = [...document.querySelectorAll('[data-row-key^="workspace:"]')].filter(
-        (r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:',
-      )
-      const row = rows.find((r) => r.getAttribute('aria-expanded') !== 'true') ?? rows[0]
+      const rows = [
+        ...document.querySelectorAll('[data-row-key^="workspace:"]'),
+      ].filter((r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:')
+      const row =
+        rows.find((r) => r.getAttribute('aria-expanded') !== 'true') ?? rows[0]
       row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      const btn = [...document.querySelectorAll('[data-row-key^="workspace:"] button[aria-label]')].find((b) =>
+      const btn = [
+        ...document.querySelectorAll(
+          '[data-row-key^="workspace:"] button[aria-label]',
+        ),
+      ].find((b) =>
         /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
       )
       if (btn === undefined) return
@@ -416,9 +493,15 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
   // picker 开 + 行点击命中；芯片锚 = [data-dswt-hero-trigger]，bug-hero spec ① 同径）
   // → 官方行内新建会话创建活跃会话（壳顶「新建会话」仅落引导态不绑定——run10 实证）
   // → 等绑定。
-  await page.locator('button[aria-label="选择工作区"]').first().click({ timeout: 15_000 }).catch(() => undefined)
   await page
-    .locator('.dswf-hero-picker-list button, .dswf-hero-picker-list [role="option"]')
+    .locator('button[aria-label="选择工作区"]')
+    .first()
+    .click({ timeout: 15_000 })
+    .catch(() => undefined)
+  await page
+    .locator(
+      '.dswf-hero-picker-list button, .dswf-hero-picker-list [role="option"]',
+    )
     .filter({ hasNotText: '添加项目' })
     .first()
     .click({ timeout: 15_000 })
@@ -430,11 +513,15 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
     .catch(() => undefined)
   await page
     .evaluate(() => {
-      const row = [...document.querySelectorAll('[data-row-key^="workspace:"]')].find(
-        (r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:',
-      )
+      const row = [
+        ...document.querySelectorAll('[data-row-key^="workspace:"]'),
+      ].find((r) => (r.getAttribute('data-row-key') ?? '') !== 'workspace:')
       row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      const btn = [...document.querySelectorAll('[data-row-key^="workspace:"] button[aria-label]')].find((b) =>
+      const btn = [
+        ...document.querySelectorAll(
+          '[data-row-key^="workspace:"] button[aria-label]',
+        ),
+      ].find((b) =>
         /在.+新建会话|New session in /.test(b.getAttribute('aria-label') ?? ''),
       )
       if (btn === undefined) return
@@ -461,10 +548,20 @@ export async function revealRightbar(page: Page): Promise<void> {
   // sidebar toggle 词条（anchors.ts 分区口径），与右栏展开态零因果——「暂无会话」态右栏
   // 仍休眠，捷径提前返回致 openOverviewDock 概览入口恒缺席（bug 4af56ed4）。展开判定
   // 只认 RIGHTBAR_COL 可见；不可见即走完整 reveal 径（会话物化兜底 + 展开钮点击）。
-  if ((await page.locator(RIGHTBAR_COL).first().isVisible().catch(() => false)) === true) return
+  if (
+    (await page
+      .locator(RIGHTBAR_COL)
+      .first()
+      .isVisible()
+      .catch(() => false)) === true
+  )
+    return
   await page
     .waitForFunction(
-      () => document.querySelector('[data-dswf-workbench]')?.getAttribute('data-dswf-phase') === 'session',
+      () =>
+        document
+          .querySelector('[data-dswf-workbench]')
+          ?.getAttribute('data-dswf-phase') === 'session',
       undefined,
       { timeout: 60_000 },
     )
@@ -473,10 +570,17 @@ export async function revealRightbar(page: Page): Promise<void> {
   // 先等官方会话视图绑上会话（绑定期 + 新建会话兜底）再断言展开钮。
   await ensureOfficialSessionBound(page)
   const expand = page.locator('button[aria-label="打开右侧边栏"]').first()
-  await expect(expand, '右栏休眠态展开钮在场（banner 面）').toBeVisible({ timeout: 30_000 })
+  await expect(expand, '右栏休眠态展开钮在场（banner 面）').toBeVisible({
+    timeout: 30_000,
+  })
   await expand.click()
-  await expect(page.locator(RIGHTBAR_COLLAPSED), '右栏展开（休眠标记退场）').toHaveCount(0, { timeout: 30_000 })
-  await expect(page.locator(RIGHTBAR_COL).first()).toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.locator(RIGHTBAR_COLLAPSED),
+    '右栏展开（休眠标记退场）',
+  ).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.locator(RIGHTBAR_COL).first()).toBeVisible({
+    timeout: 30_000,
+  })
 }
 
 /** 重复 reveal 轮数（fix-2：入口水化缺席时重走 reveal 物化径——首轮会话竞速败者兜底窗） */
@@ -495,9 +599,22 @@ const REVEAL_RETRY = 3
  * ——fix-3 会话行回访后右栏收起再 reveal 的实证形态）。
  */
 export async function openOverviewDock(page: Page): Promise<void> {
-  if ((await page.locator(OV_PANEL).first().isVisible().catch(() => false)) === true) return
-  const stripTab = page.locator(DOCKKIT_STRIP_TAB).filter({ hasText: /项目概览|任务概览/ }).first()
-  const entry = page.locator(RIGHTBAR_COL).locator('button', { hasText: /项目概览|任务概览/ }).first()
+  if (
+    (await page
+      .locator(OV_PANEL)
+      .first()
+      .isVisible()
+      .catch(() => false)) === true
+  )
+    return
+  const stripTab = page
+    .locator(DOCKKIT_STRIP_TAB)
+    .filter({ hasText: /项目概览|任务概览/ })
+    .first()
+  const entry = page
+    .locator(RIGHTBAR_COL)
+    .locator('button', { hasText: /项目概览|任务概览/ })
+    .first()
   // fix-2 重试形态：reveal 后入口未水化（右栏休眠/零内容——revealRightbar 内会话物化竞速
   // 败者窗）时重走 reveal 物化径再等入口，限 REVEAL_RETRY 轮，取代「仅判右栏展开」的
   // 一次性时序假设。
@@ -510,13 +627,19 @@ export async function openOverviewDock(page: Page): Promise<void> {
       .catch(() => false)
     if (appeared) break
   }
-  await expect(stripTab.or(entry), '右栏 dock 概览入口在场（strip 页签 | guide 入口卡）').toBeVisible({ timeout: 10_000 })
+  await expect(
+    stripTab.or(entry),
+    '右栏 dock 概览入口在场（strip 页签 | guide 入口卡）',
+  ).toBeVisible({ timeout: 10_000 })
   if ((await stripTab.isVisible().catch(() => false)) === true) {
     await stripTab.click()
   } else {
     await entry.click()
   }
-  await expect(page.locator(OV_PANEL).first(), '概览 tab body 挂载（dswf-overview）').toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.locator(OV_PANEL).first(),
+    '概览 tab body 挂载（dswf-overview）',
+  ).toBeVisible({ timeout: 30_000 })
 }
 
 /**
@@ -531,11 +654,16 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
   const cta = page.locator(CTA_ADD_PROJECT).first()
   if ((await cta.isVisible().catch(() => false)) === true) {
     await cta.click()
-    await expect(page.locator(addProjectPhase('browser')), '添加项目模态 browser 相位（注册流入口）').toBeVisible({ timeout: 30_000 })
+    await expect(
+      page.locator(addProjectPhase('browser')),
+      '添加项目模态 browser 相位（注册流入口）',
+    ).toBeVisible({ timeout: 30_000 })
     return
   }
   const composer = page.locator(COMPOSER_INPUT).last()
-  await expect(composer, '官方会话面 composer 在场（chip 宿主）').toBeVisible({ timeout: 60_000 })
+  await expect(composer, '官方会话面 composer 在场（chip 宿主）').toBeVisible({
+    timeout: 60_000,
+  })
   // 晚到模态处置（openRealSession 同径）：零凭据形态 API Key onboarding 可晚挂 mask 拦 chip 点击
   const { ensureNoBlockingDialog } = await import('./modals.js')
   await ensureNoBlockingDialog(page)
@@ -546,27 +674,48 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
   // aria「选择工作区」钮，aria .first() 会误中官方面；触发器锚唯一定位产品弹层宿主；
   // 缺席回退 aria 面——hero 相位变体）
   const chip = page.locator('[data-dswt-hero-trigger]').first()
-  const chipTarget = (await chip.isVisible().catch(() => false)) === true ? chip : page.locator('button[aria-label="选择工作区"]').first()
+  const chipTarget =
+    (await chip.isVisible().catch(() => false)) === true
+      ? chip
+      : page.locator('button[aria-label="选择工作区"]').first()
   // 开边沿有界重开（fix-3② 判别——开请求可被瞬时吞没：owner pickerOpen 翻转后 Menu 外点/
   // blur 收口或 addOnly 陈旧空集 openAdd→onClose；探针实证锚契约完好，开成时双锚同体）。
   // 快轮询 2s×5 有界补点（芯片点击 = 开关翻转，仅弹层缺席时补点，已开零打扰）——
   // selectWorkspaceViaChip（rpc.ts）同型，语义零改。
   const menuVisible = (timeout: number): Promise<boolean> =>
-    menu.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false)
+    menu
+      .waitFor({ state: 'visible', timeout })
+      .then(() => true)
+      .catch(() => false)
   // 模态在场侦测（fix-3② 补形）：弹层空集 addIsTheOnlyEntry 效应直达 = openAdd→onClose
   // 直接开注册模态（hero-workspace-picker addOnly——弹层不呈现），芯片点击命中此形时
   // browser 相位已在场，点「添加项目…」菜单项的路径整段跳过（终态断言同归）。
   const modalUp = (): Promise<boolean> =>
-    page.locator(addProjectPhase('browser')).first().waitFor({ state: 'visible', timeout: 2_000 }).then(() => true).catch(() => false)
+    page
+      .locator(addProjectPhase('browser'))
+      .first()
+      .waitFor({ state: 'visible', timeout: 2_000 })
+      .then(() => true)
+      .catch(() => false)
   if (!(await menuVisible(2_000)) && !(await modalUp())) {
-    for (let attempt = 0; attempt < 5 && !(await menuVisible(2_000)) && !(await modalUp()); attempt++) {
+    for (
+      let attempt = 0;
+      attempt < 5 && !(await menuVisible(2_000)) && !(await modalUp());
+      attempt++
+    ) {
       await ensureNoBlockingDialog(page)
       await chipTarget.click()
     }
   }
   if ((await modalUp()) === false) {
     await expect(menu, 'hero 芯片弹层卡在场').toBeVisible({ timeout: 10_000 })
-    await menu.locator('[role="menuitem"]', { hasText: '添加项目…' }).first().click()
+    await menu
+      .locator('[role="menuitem"]', { hasText: '添加项目…' })
+      .first()
+      .click()
   }
-  await expect(page.locator(addProjectPhase('browser')), '添加项目模态 browser 相位（注册流入口）').toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.locator(addProjectPhase('browser')),
+    '添加项目模态 browser 相位（注册流入口）',
+  ).toBeVisible({ timeout: 30_000 })
 }

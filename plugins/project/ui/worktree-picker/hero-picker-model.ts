@@ -33,9 +33,17 @@ export function heroPickerPlan(
   const rows: HeroPickerRow[] = []
   for (const project of projects) {
     if (project.archived) continue // 过滤口径：archived 排除（与左栏一致）
-    rows.push({ id: project.workspaceId, name: project.name, wsPath: project.wsPath })
+    rows.push({
+      id: project.workspaceId,
+      name: project.name,
+      wsPath: project.wsPath,
+    })
   }
-  return { rows, pinAdd: rows.length > 0, addIsTheOnlyEntry: settled && rows.length === 0 }
+  return {
+    rows,
+    pinAdd: rows.length > 0,
+    addIsTheOnlyEntry: settled && rows.length === 0,
+  }
 }
 
 /** workspaceId ↔ 项目映射（owner selectedId 命中行集内项目；undefined = 无命中——未绑定/已归档） */
@@ -50,7 +58,8 @@ export function selectedProjectOf(
 /** 路径归一（跨源比较键：反斜杠→斜杠 + 小写 + 去尾斜杠——worktree 选中记忆键同判） */
 function normRootPath(value: string): string {
   const slashed = value.replaceAll('\\', '/')
-  const trimmed = slashed.length > 1 && slashed.endsWith('/') ? slashed.slice(0, -1) : slashed
+  const trimmed =
+    slashed.length > 1 && slashed.endsWith('/') ? slashed.slice(0, -1) : slashed
   return trimmed.toLowerCase()
 }
 
@@ -59,7 +68,10 @@ function normRootPath(value: string): string {
  * 缺失/非 string（**归属事实不可证**——上游形状漂移/未到位行，不得并入「id 不在场」
  * 回落首项目兜底）；undefined = id 不在快照（判据数据缺席，调用方走各自现状分支）。
  */
-function workspaceRowPathOf(items: readonly unknown[], selectedId: string): string | null | undefined {
+function workspaceRowPathOf(
+  items: readonly unknown[],
+  selectedId: string,
+): string | null | undefined {
   for (const row of items) {
     if (typeof row !== 'object' || row === null) continue
     if ((row as { workspaceId?: unknown }).workspaceId !== selectedId) continue
@@ -113,7 +125,8 @@ export function heroDefaultPickReady(
   if (defaultPickId === undefined) return undefined
   if (items === null || items === undefined) return undefined
   const present = items.some(
-    (row) => typeof row?.workspaceId === 'string' && row.workspaceId === defaultPickId,
+    (row) =>
+      typeof row?.workspaceId === 'string' && row.workspaceId === defaultPickId,
   )
   return present ? defaultPickId : undefined
 }
@@ -128,8 +141,12 @@ export function selectedProjectRootStrictOf(
   selectedId: string | undefined,
 ): string | null {
   const byWorkspace =
-    selectedId !== undefined ? projects.find((project) => project.workspaceId === selectedId) : undefined
-  return byWorkspace !== undefined && byWorkspace.archived !== true && byWorkspace.wsPath !== ''
+    selectedId !== undefined
+      ? projects.find((project) => project.workspaceId === selectedId)
+      : undefined
+  return byWorkspace !== undefined &&
+    byWorkspace.archived !== true &&
+    byWorkspace.wsPath !== ''
     ? byWorkspace.wsPath
     : null
 }
@@ -158,11 +175,17 @@ export function selectedProjectRootOf(
       const owner = projects.find((p) => {
         if (p.archived === true) return false
         const root = normRootPath(p.wsPath ?? '')
-        return root !== '' && (normalized === root || normalized.startsWith(`${root}/`))
+        return (
+          root !== '' &&
+          (normalized === root || normalized.startsWith(`${root}/`))
+        )
       })
       if (owner !== undefined) return owner.wsPath
     }
   }
-  return projects.find((p) => p.archived !== true && p.wsPath !== undefined && p.wsPath !== '')?.wsPath
-  ?? null
+  return (
+    projects.find(
+      (p) => p.archived !== true && p.wsPath !== undefined && p.wsPath !== '',
+    )?.wsPath ?? null
+  )
 }

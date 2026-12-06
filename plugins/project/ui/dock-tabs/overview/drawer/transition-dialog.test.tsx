@@ -6,7 +6,10 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { TaskSnapshot, TransitionTaskInput } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  TaskSnapshot,
+  TransitionTaskInput,
+} from '@dsh-forge/lib-api/dto/forge'
 import { RpcClientError } from '../../rpc-channels.js'
 import type { ForgeRpcClient } from '../../rpc-channels.js'
 import { detailFixture } from './detail-model.test.js'
@@ -36,15 +39,15 @@ function dialogFixture(overrides: Parameters<typeof detailFixture>[0] = {}) {
 
 describe('AC1 · 选项集唯一源 = allowedTransitions（Hard Rule：禁自行计算）', () => {
   it('transitionTargetOptions 透传交付集（真子集原样返回——非七态全集自算）', () => {
-    expect(transitionTargetOptions(['pending', 'blocked', 'skipped'], 'in_progress')).toEqual([
-      'pending',
-      'blocked',
-      'skipped',
-    ])
+    expect(
+      transitionTargetOptions(['pending', 'blocked', 'skipped'], 'in_progress'),
+    ).toEqual(['pending', 'blocked', 'skipped'])
   })
 
   it('from≠to 机械排除：交付集混入当前态 → 滤除（用户点不到当前态）', () => {
-    expect(transitionTargetOptions(['in_progress', 'pending'], 'in_progress')).toEqual(['pending'])
+    expect(
+      transitionTargetOptions(['in_progress', 'pending'], 'in_progress'),
+    ).toEqual(['pending'])
   })
 
   it('Body 选项 = 交付集逐项（value=状态键 + 中文（英文）标签）；交付集外状态不出现', () => {
@@ -52,7 +55,10 @@ describe('AC1 · 选项集唯一源 = allowedTransitions（Hard Rule：禁自行
     const html = renderToStaticMarkup(
       TransitionDialogBody({
         task: detail,
-        options: transitionTargetOptions(detail.allowedTransitions, detail.taskStatus),
+        options: transitionTargetOptions(
+          detail.allowedTransitions,
+          detail.taskStatus,
+        ),
         toStatus: 'pending',
         reason: '',
         error: undefined,
@@ -67,8 +73,15 @@ describe('AC1 · 选项集唯一源 = allowedTransitions（Hard Rule：禁自行
     expect(html.match(/<option[^>]*value="blocked"/)).toBeTruthy()
     expect(html.match(/<option[^>]*value="skipped"/)).toBeTruthy()
     // 交付集外（含当前态）六态均不可点
-    for (const absent of ['in_progress', 'completed', 'suspended', 'rejected']) {
-      expect(html.match(new RegExp(`<option[^>]*value="${absent}"`))).toBeFalsy()
+    for (const absent of [
+      'in_progress',
+      'completed',
+      'suspended',
+      'rejected',
+    ]) {
+      expect(
+        html.match(new RegExp(`<option[^>]*value="${absent}"`)),
+      ).toBeFalsy()
     }
     expect(html).toContain('已阻塞（Blocked）')
     expect(html).toContain('当前状态')
@@ -80,14 +93,29 @@ describe('AC2 · reason 必带：空因确认拒绝留场', () => {
   it('checkTransitionSubmit：空串 / 纯空白 reason → reason-required；非空 → ok', () => {
     const task = dialogFixture()
     const base = { projectId: 'p-1', task, toStatus: 'blocked' as const }
-    expect(checkTransitionSubmit({ ...base, reason: '' })).toEqual({ ok: false, error: 'reason-required' })
-    expect(checkTransitionSubmit({ ...base, reason: '   \n\t ' })).toEqual({ ok: false, error: 'reason-required' })
-    expect(checkTransitionSubmit({ ...base, reason: '等待外部依赖' }).ok).toBe(true)
+    expect(checkTransitionSubmit({ ...base, reason: '' })).toEqual({
+      ok: false,
+      error: 'reason-required',
+    })
+    expect(checkTransitionSubmit({ ...base, reason: '   \n\t ' })).toEqual({
+      ok: false,
+      error: 'reason-required',
+    })
+    expect(checkTransitionSubmit({ ...base, reason: '等待外部依赖' }).ok).toBe(
+      true,
+    )
   })
 
   it('目标缺席（空选项集防线）→ target-required', () => {
     const task = dialogFixture()
-    expect(checkTransitionSubmit({ projectId: 'p-1', task, toStatus: undefined, reason: 'x' })).toEqual({
+    expect(
+      checkTransitionSubmit({
+        projectId: 'p-1',
+        task,
+        toStatus: undefined,
+        reason: 'x',
+      }),
+    ).toEqual({
       ok: false,
       error: 'target-required',
     })
@@ -98,7 +126,10 @@ describe('AC2 · reason 必带：空因确认拒绝留场', () => {
     const html = renderToStaticMarkup(
       TransitionDialogBody({
         task: detail,
-        options: transitionTargetOptions(detail.allowedTransitions, detail.taskStatus),
+        options: transitionTargetOptions(
+          detail.allowedTransitions,
+          detail.taskStatus,
+        ),
         toStatus: 'skipped',
         reason: '   ',
         error: { kind: 'reason-required' },
@@ -123,10 +154,20 @@ describe('AC2 · reason 必带：空因确认拒绝留场', () => {
 describe('AC3 · 提交载荷 + 终态提示', () => {
   it('载荷 = { projectId, taskId, toStatus, reason }（taskId 引用锚——非自然键；reason 修剪）', () => {
     const task = dialogFixture()
-    const out = checkTransitionSubmit({ projectId: 'p-1', task, toStatus: 'completed', reason: '  重开补断言  ' })
+    const out = checkTransitionSubmit({
+      projectId: 'p-1',
+      task,
+      toStatus: 'completed',
+      reason: '  重开补断言  ',
+    })
     expect(out).toEqual({
       ok: true,
-      payload: { projectId: 'p-1', taskId: 't-1', toStatus: 'completed', reason: '重开补断言' } satisfies TransitionTaskInput,
+      payload: {
+        projectId: 'p-1',
+        taskId: 't-1',
+        toStatus: 'completed',
+        reason: '重开补断言',
+      } satisfies TransitionTaskInput,
     })
   })
 
@@ -134,23 +175,61 @@ describe('AC3 · 提交载荷 + 终态提示', () => {
     const calls: string[] = []
     const payloads: unknown[] = []
     const snapshot: TaskSnapshot = {
-      taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', source: { kind: 'feature', slug: 'm2-pipeline' }, title: 't',
-      taskType: 'coding-feature', taskStatus: 'blocked', breaking: false,
-      complexity: 'high', createdAt: '2026-10-06T00:00:00.000Z', updatedAt: '2026-10-06T00:00:00.000Z',
+      taskId: 't-1',
+      slug: 'm2-pipeline',
+      localId: '2.4',
+      source: { kind: 'feature', slug: 'm2-pipeline' },
+      title: 't',
+      taskType: 'coding-feature',
+      taskStatus: 'blocked',
+      breaking: false,
+      complexity: 'high',
+      createdAt: '2026-10-06T00:00:00.000Z',
+      updatedAt: '2026-10-06T00:00:00.000Z',
     }
     const client = {
       tasks: {
-        transition: async (input: unknown) => { calls.push('tasks.transition'); payloads.push(input); return snapshot },
-        query: async () => { calls.push('tasks.query'); return {} },
-        validateFeatureTasks: async () => { calls.push('tasks.validateFeatureTasks'); return {} },
-        list: async () => { calls.push('tasks.list'); return [] },
-        stats: async () => { calls.push('tasks.stats'); return {} },
-        graph: async () => { calls.push('tasks.graph'); return {} },
-        detail: async () => { calls.push('tasks.detail'); return {} },
-        sessionLinks: async () => { calls.push('tasks.sessionLinks'); return [] },
+        transition: async (input: unknown) => {
+          calls.push('tasks.transition')
+          payloads.push(input)
+          return snapshot
+        },
+        query: async () => {
+          calls.push('tasks.query')
+          return {}
+        },
+        validateFeatureTasks: async () => {
+          calls.push('tasks.validateFeatureTasks')
+          return {}
+        },
+        list: async () => {
+          calls.push('tasks.list')
+          return []
+        },
+        stats: async () => {
+          calls.push('tasks.stats')
+          return {}
+        },
+        graph: async () => {
+          calls.push('tasks.graph')
+          return {}
+        },
+        detail: async () => {
+          calls.push('tasks.detail')
+          return {}
+        },
+        sessionLinks: async () => {
+          calls.push('tasks.sessionLinks')
+          return []
+        },
       },
     } as unknown as ForgeRpcClient
-    const input: TransitionTaskInput = { projectId: 'p-1', taskId: 't-1', toStatus: 'blocked', reason: '等待依赖' }
+    const input: TransitionTaskInput = {
+      projectId: 'p-1',
+      taskId: 't-1',
+      toStatus: 'blocked',
+      reason: '等待依赖',
+    }
     const out = await submitTaskTransition(client, input)
     expect(out).toEqual({ ok: true, snapshot })
     expect(calls).toEqual(['tasks.transition'])
@@ -158,9 +237,21 @@ describe('AC3 · 提交载荷 + 终态提示', () => {
   })
 
   it('submitTaskTransition：RpcClientError → message 原样 + rpcUiState 映射（ERR_INVALID_TRANSITION → error-bar）', async () => {
-    const fail: Promise<never> = Promise.reject(new RpcClientError({ code: 'ERR_INVALID_TRANSITION', message: '目标不在允许集' }))
-    const client = { tasks: { transition: () => fail } } as unknown as ForgeRpcClient
-    const out = await submitTaskTransition(client, { projectId: 'p-1', taskId: 't-1', toStatus: 'pending', reason: 'r' })
+    const fail: Promise<never> = Promise.reject(
+      new RpcClientError({
+        code: 'ERR_INVALID_TRANSITION',
+        message: '目标不在允许集',
+      }),
+    )
+    const client = {
+      tasks: { transition: () => fail },
+    } as unknown as ForgeRpcClient
+    const out = await submitTaskTransition(client, {
+      projectId: 'p-1',
+      taskId: 't-1',
+      toStatus: 'pending',
+      reason: 'r',
+    })
     expect(out.ok).toBe(false)
     if (!out.ok) {
       expect(out.error.message).toBe('目标不在允许集')
@@ -169,25 +260,66 @@ describe('AC3 · 提交载荷 + 终态提示', () => {
   })
 
   it('submitTaskTransition：读未命中码走 typed 分支（ERR_TASK_NOT_FOUND → empty-state——非兜底档判别）', async () => {
-    const client = { tasks: { transition: () => Promise.reject(new RpcClientError({ code: 'ERR_TASK_NOT_FOUND', message: '任务未命中' })) } } as unknown as ForgeRpcClient
-    const out = await submitTaskTransition(client, { projectId: 'p-1', taskId: 'ghost', toStatus: 'pending', reason: 'r' })
+    const client = {
+      tasks: {
+        transition: () =>
+          Promise.reject(
+            new RpcClientError({
+              code: 'ERR_TASK_NOT_FOUND',
+              message: '任务未命中',
+            }),
+          ),
+      },
+    } as unknown as ForgeRpcClient
+    const out = await submitTaskTransition(client, {
+      projectId: 'p-1',
+      taskId: 'ghost',
+      toStatus: 'pending',
+      reason: 'r',
+    })
     expect(out.ok).toBe(false)
     if (!out.ok) expect(out.error.uiState).toBe('empty-state')
   })
 
   it('submitTaskTransition：非 typed 抛体（普通 Error / 字符串）→ 通用错误条兜底（message 承载）', async () => {
-    const errClient = { tasks: { transition: () => Promise.reject(new Error('通道断裂')) } } as unknown as ForgeRpcClient
-    const errOut = await submitTaskTransition(errClient, { projectId: 'p-1', taskId: 't-1', toStatus: 'pending', reason: 'r' })
-    expect(errOut).toEqual({ ok: false, error: { message: '通道断裂', uiState: 'error-bar' } })
-    const strClient = { tasks: { transition: () => Promise.reject('裸字符串') } } as unknown as ForgeRpcClient
-    const strOut = await submitTaskTransition(strClient, { projectId: 'p-1', taskId: 't-1', toStatus: 'pending', reason: 'r' })
-    expect(strOut).toEqual({ ok: false, error: { message: '裸字符串', uiState: 'error-bar' } })
+    const errClient = {
+      tasks: { transition: () => Promise.reject(new Error('通道断裂')) },
+    } as unknown as ForgeRpcClient
+    const errOut = await submitTaskTransition(errClient, {
+      projectId: 'p-1',
+      taskId: 't-1',
+      toStatus: 'pending',
+      reason: 'r',
+    })
+    expect(errOut).toEqual({
+      ok: false,
+      error: { message: '通道断裂', uiState: 'error-bar' },
+    })
+    const strClient = {
+      tasks: { transition: () => Promise.reject('裸字符串') },
+    } as unknown as ForgeRpcClient
+    const strOut = await submitTaskTransition(strClient, {
+      projectId: 'p-1',
+      taskId: 't-1',
+      toStatus: 'pending',
+      reason: 'r',
+    })
+    expect(strOut).toEqual({
+      ok: false,
+      error: { message: '裸字符串', uiState: 'error-bar' },
+    })
   })
 
   it('错误文案三形：target-required / reason-required / rpc（message 织入）', () => {
-    expect(transitionErrorMessage({ kind: 'target-required' })).toContain('未选择目标状态')
-    expect(transitionErrorMessage({ kind: 'reason-required' })).toContain('原因必填')
-    expect(transitionErrorMessage({ kind: 'rpc', message: '目标不在允许集' })).toBe('转移失败：目标不在允许集')
+    expect(transitionErrorMessage({ kind: 'target-required' })).toContain(
+      '未选择目标状态',
+    )
+    expect(transitionErrorMessage({ kind: 'reason-required' })).toContain(
+      '原因必填',
+    )
+    expect(
+      transitionErrorMessage({ kind: 'rpc', message: '目标不在允许集' }),
+    ).toBe('转移失败：目标不在允许集')
   })
 
   it('Body 终态提示：目标 ∈ {completed, skipped} → autoRestore 提示在场；非终态缺席', () => {
@@ -204,16 +336,25 @@ describe('AC3 · 提交载荷 + 终态提示', () => {
       onConfirm: NOOP,
       onCancel: NOOP,
     })
-    expect(renderToStaticMarkup(TransitionDialogBody(props('completed')))).toContain('autoRestore')
-    expect(renderToStaticMarkup(TransitionDialogBody(props('skipped')))).toContain('autoRestore')
-    expect(renderToStaticMarkup(TransitionDialogBody(props('pending')))).not.toContain('autoRestore')
+    expect(
+      renderToStaticMarkup(TransitionDialogBody(props('completed'))),
+    ).toContain('autoRestore')
+    expect(
+      renderToStaticMarkup(TransitionDialogBody(props('skipped'))),
+    ).toContain('autoRestore')
+    expect(
+      renderToStaticMarkup(TransitionDialogBody(props('pending'))),
+    ).not.toContain('autoRestore')
   })
 
   it('Body submitting：确认钮禁用（防双发）；idle 可点', () => {
     const detail = dialogFixture()
     const base = {
       task: detail,
-      options: transitionTargetOptions(detail.allowedTransitions, detail.taskStatus),
+      options: transitionTargetOptions(
+        detail.allowedTransitions,
+        detail.taskStatus,
+      ),
       toStatus: 'pending' as const,
       reason: 'r',
       error: undefined,
@@ -222,8 +363,14 @@ describe('AC3 · 提交载荷 + 终态提示', () => {
       onConfirm: NOOP,
       onCancel: NOOP,
     }
-    expect(renderToStaticMarkup(TransitionDialogBody({ ...base, submitting: true }))).toContain('disabled')
-    expect(renderToStaticMarkup(TransitionDialogBody({ ...base, submitting: false }))).not.toContain('disabled')
+    expect(
+      renderToStaticMarkup(TransitionDialogBody({ ...base, submitting: true })),
+    ).toContain('disabled')
+    expect(
+      renderToStaticMarkup(
+        TransitionDialogBody({ ...base, submitting: false }),
+      ),
+    ).not.toContain('disabled')
   })
 })
 
@@ -233,15 +380,16 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
     const patches: TransitionDialogPatch[] = []
     const dones: TaskSnapshot[] = []
     const rpcCalls: unknown[] = []
-    const makeClient = () => ({
-      tasks: {
-        transition: async (input: unknown) => {
-          rpcCalls.push(input)
-          if (snapshot === undefined) throw new Error('rpc 缺席')
-          return snapshot
+    const makeClient = () =>
+      ({
+        tasks: {
+          transition: async (input: unknown) => {
+            rpcCalls.push(input)
+            if (snapshot === undefined) throw new Error('rpc 缺席')
+            return snapshot
+          },
         },
-      },
-    }) as unknown as ForgeRpcClient
+      }) as unknown as ForgeRpcClient
     return {
       patches,
       dones,
@@ -250,20 +398,35 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
         projectId: 'p-1',
         task: dialogFixture(),
         makeClient,
-        onDone: (s: TaskSnapshot) => { dones.push(s) },
-        onPatch: (p: TransitionDialogPatch) => { patches.push(p) },
+        onDone: (s: TaskSnapshot) => {
+          dones.push(s)
+        },
+        onPatch: (p: TransitionDialogPatch) => {
+          patches.push(p)
+        },
       },
     }
   }
   const snapshot: TaskSnapshot = {
-    taskId: 't-1', slug: 'm2-pipeline', localId: '2.4', source: { kind: 'feature', slug: 'm2-pipeline' }, title: 't',
-    taskType: 'coding-feature', taskStatus: 'blocked', breaking: false,
-    complexity: 'high', createdAt: '2026-10-06T00:00:00.000Z', updatedAt: '2026-10-06T00:00:00.000Z',
+    taskId: 't-1',
+    slug: 'm2-pipeline',
+    localId: '2.4',
+    source: { kind: 'feature', slug: 'm2-pipeline' },
+    title: 't',
+    taskType: 'coding-feature',
+    taskStatus: 'blocked',
+    breaking: false,
+    complexity: 'high',
+    createdAt: '2026-10-06T00:00:00.000Z',
+    updatedAt: '2026-10-06T00:00:00.000Z',
   }
 
   it('初始态 = 允许集首项（免点选）；空集 → toStatus undefined（target-required 防线）', () => {
     expect(initialTransitionDialogState(['pending', 'blocked'])).toEqual({
-      toStatus: 'pending', reason: '', error: undefined, submitting: false,
+      toStatus: 'pending',
+      reason: '',
+      error: undefined,
+      submitting: false,
     })
     expect(initialTransitionDialogState([]).toStatus).toBeUndefined()
   })
@@ -271,10 +434,16 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
   it('预设初选三分支：∈ 选项集 → 预选；∉ 选项集（含 = 当前态/被裁剪）→ 回落首项；无预设 → 首项', () => {
     const options = ['pending', 'blocked', 'skipped'] as const
     // ∈ 选项集 → 预选预设（⋯ 菜单「转 X」所见即所得）
-    expect(initialTransitionDialogState([...options], 'blocked').toStatus).toBe('blocked')
+    expect(initialTransitionDialogState([...options], 'blocked').toStatus).toBe(
+      'blocked',
+    )
     // ∉ 选项集（当前态 in_progress 被裁剪/交付集外）→ 回落首项（禁越集）
-    expect(initialTransitionDialogState([...options], 'in_progress').toStatus).toBe('pending')
-    expect(initialTransitionDialogState([...options], 'completed' as never).toStatus).toBe('pending')
+    expect(
+      initialTransitionDialogState([...options], 'in_progress').toStatus,
+    ).toBe('pending')
+    expect(
+      initialTransitionDialogState([...options], 'completed' as never).toStatus,
+    ).toBe('pending')
     // 无预设（抽屉径）→ 首项（回归口径不变）
     expect(initialTransitionDialogState([...options]).toStatus).toBe('pending')
     // 空集防线保持：有预设亦 undefined
@@ -284,7 +453,12 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
   it('空因拒绝留场：单补丁 error=reason-required；rpc 与 onDone 零调用；补丁不含 toStatus/reason（结构性不清空）', async () => {
     const h = harness(undefined)
     await confirmTransitionDialog(
-      { toStatus: 'blocked', reason: '   ', error: undefined, submitting: false },
+      {
+        toStatus: 'blocked',
+        reason: '   ',
+        error: undefined,
+        submitting: false,
+      },
       h.deps,
     )
     expect(h.patches).toEqual([{ error: { kind: 'reason-required' } }])
@@ -295,7 +469,12 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
   it('成功径：补丁序 = [提交中] → [清错]；onDone 回传快照；rpc 载荷 = 校验产出', async () => {
     const h = harness(undefined, snapshot)
     await confirmTransitionDialog(
-      { toStatus: 'completed', reason: ' 重开补断言 ', error: undefined, submitting: false },
+      {
+        toStatus: 'completed',
+        reason: ' 重开补断言 ',
+        error: undefined,
+        submitting: false,
+      },
       h.deps,
     )
     expect(h.patches).toEqual([
@@ -303,16 +482,49 @@ describe('确认动作 confirmTransitionDialog（AC2/AC3 主流程——补丁�
       { error: undefined, submitting: false },
     ])
     expect(h.dones).toEqual([snapshot])
-    expect(h.rpcCalls).toEqual([{ projectId: 'p-1', taskId: 't-1', toStatus: 'completed', reason: '重开补断言' }])
+    expect(h.rpcCalls).toEqual([
+      {
+        projectId: 'p-1',
+        taskId: 't-1',
+        toStatus: 'completed',
+        reason: '重开补断言',
+      },
+    ])
   })
 
   it('rpc 失败留场：补丁序 = [提交中] → [rpc 错误]；onDone 零调用', async () => {
-    const makeClient = () => ({ tasks: { transition: () => Promise.reject(new RpcClientError({ code: 'ERR_INVALID_TRANSITION', message: '目标不在允许集' })) } }) as unknown as ForgeRpcClient
+    const makeClient = () =>
+      ({
+        tasks: {
+          transition: () =>
+            Promise.reject(
+              new RpcClientError({
+                code: 'ERR_INVALID_TRANSITION',
+                message: '目标不在允许集',
+              }),
+            ),
+        },
+      }) as unknown as ForgeRpcClient
     const patches: TransitionDialogPatch[] = []
     const dones: TaskSnapshot[] = []
     await confirmTransitionDialog(
-      { toStatus: 'pending', reason: '回退', error: undefined, submitting: false },
-      { projectId: 'p-1', task: dialogFixture(), makeClient, onDone: (s) => { dones.push(s) }, onPatch: (p) => { patches.push(p) } },
+      {
+        toStatus: 'pending',
+        reason: '回退',
+        error: undefined,
+        submitting: false,
+      },
+      {
+        projectId: 'p-1',
+        task: dialogFixture(),
+        makeClient,
+        onDone: (s) => {
+          dones.push(s)
+        },
+        onPatch: (p) => {
+          patches.push(p)
+        },
+      },
     )
     expect(patches).toEqual([
       { error: undefined, submitting: true },
@@ -339,7 +551,10 @@ describe('AC4 · 关闭：Esc / 取消', () => {
     const html = renderToStaticMarkup(
       TransitionDialogBody({
         task: detail,
-        options: transitionTargetOptions(detail.allowedTransitions, detail.taskStatus),
+        options: transitionTargetOptions(
+          detail.allowedTransitions,
+          detail.taskStatus,
+        ),
         toStatus: 'pending',
         reason: '',
         error: undefined,
@@ -362,12 +577,29 @@ describe('AC4 · 关闭：Esc / 取消', () => {
   it('Esc 判定（transitionDialogEscapeHandler）：Escape → onCancel + stopPropagation；他键 no-op', () => {
     let cancelled = 0
     let stopped = 0
-    const handler = transitionDialogEscapeHandler(() => { cancelled += 1 })
-    handler({ key: 'Escape', stopPropagation: () => { stopped += 1 } })
+    const handler = transitionDialogEscapeHandler(() => {
+      cancelled += 1
+    })
+    handler({
+      key: 'Escape',
+      stopPropagation: () => {
+        stopped += 1
+      },
+    })
     expect(cancelled).toBe(1)
     expect(stopped).toBe(1)
-    handler({ key: 'Enter', stopPropagation: () => { stopped += 1 } })
-    handler({ key: 'Esc', stopPropagation: () => { stopped += 1 } })
+    handler({
+      key: 'Enter',
+      stopPropagation: () => {
+        stopped += 1
+      },
+    })
+    handler({
+      key: 'Esc',
+      stopPropagation: () => {
+        stopped += 1
+      },
+    })
     expect(cancelled).toBe(1)
     expect(stopped).toBe(1)
   })
@@ -375,19 +607,31 @@ describe('AC4 · 关闭：Esc / 取消', () => {
   it('Esc 绑定（bindTransitionDialogEscape）：keydown capture 注册 + 解绑函数成对移除（层序挂点由挂点对象承载）', () => {
     const registered: Array<{ type: string; capture: boolean }> = []
     const removed: Array<{ type: string; capture: boolean }> = []
-    let handler: ((event: { key: string; stopPropagation(): void }) => void) | undefined
+    let handler:
+      | ((event: { key: string; stopPropagation(): void }) => void)
+      | undefined
     let cancelled = 0
     const target = {
-      addEventListener: (type: string, fn: (event: { key: string; stopPropagation(): void }) => void, opts: { capture?: boolean }) => {
+      addEventListener: (
+        type: string,
+        fn: (event: { key: string; stopPropagation(): void }) => void,
+        opts: { capture?: boolean },
+      ) => {
         registered.push({ type, capture: opts.capture === true })
         handler = fn
       },
-      removeEventListener: (type: string, fn: unknown, opts: { capture?: boolean }) => {
+      removeEventListener: (
+        type: string,
+        fn: unknown,
+        opts: { capture?: boolean },
+      ) => {
         expect(fn).toBe(handler)
         removed.push({ type, capture: opts.capture === true })
       },
     } as unknown as Window
-    const dispose = bindTransitionDialogEscape(target, () => { cancelled += 1 })
+    const dispose = bindTransitionDialogEscape(target, () => {
+      cancelled += 1
+    })
     expect(registered).toEqual([{ type: 'keydown', capture: true }])
     handler?.({ key: 'Escape', stopPropagation: () => {} })
     expect(cancelled).toBe(1)
@@ -397,7 +641,11 @@ describe('AC4 · 关闭：Esc / 取消', () => {
 
   it('装载壳静态首帧：mask + 对话框 + 初始选中 = 交付集首项；静态渲染期 rpc 零调用', () => {
     // 拒绝体惰性创建（未调用即无 promise——不产生 unhandled rejection）
-    const client = { tasks: { transition: () => Promise.reject(new Error('不应在静态渲染期调用')) } } as unknown as ForgeRpcClient
+    const client = {
+      tasks: {
+        transition: () => Promise.reject(new Error('不应在静态渲染期调用')),
+      },
+    } as unknown as ForgeRpcClient
     const detail = dialogFixture()
     const html = renderToStaticMarkup(
       createElement(TransitionDialog, {
@@ -417,7 +665,11 @@ describe('AC4 · 关闭：Esc / 取消', () => {
   })
 
   it('装载壳预设初选（⋯ 菜单「转 X」直喂）：presetToStatus ∈ 选项集 → select 初值 = 预设', () => {
-    const client = { tasks: { transition: () => Promise.reject(new Error('不应在静态渲染期调用')) } } as unknown as ForgeRpcClient
+    const client = {
+      tasks: {
+        transition: () => Promise.reject(new Error('不应在静态渲染期调用')),
+      },
+    } as unknown as ForgeRpcClient
     const detail = dialogFixture()
     const html = renderToStaticMarkup(
       createElement(TransitionDialog, {

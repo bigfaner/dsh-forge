@@ -11,8 +11,14 @@ const NOOP = (): void => {}
 
 describe('历史 gate 行列表卡读面回落（gate 退役——词表外旧值不抛错）', () => {
   it('taskType=gate 卡渲染出原串 gate（类型位直渲，无回落改写）', () => {
-    const gateCard = cardFixture({ taskId: 'g', localId: 'g-1', taskType: 'gate' as unknown as TaskCard['taskType'] })
-    const html = renderToStaticMarkup(<SwimlaneView cards={[gateCard]} onOpenTask={NOOP} />)
+    const gateCard = cardFixture({
+      taskId: 'g',
+      localId: 'g-1',
+      taskType: 'gate' as unknown as TaskCard['taskType'],
+    })
+    const html = renderToStaticMarkup(
+      <SwimlaneView cards={[gateCard]} onOpenTask={NOOP} />,
+    )
     expect(html).toContain('data-dswf-tt-card="g"')
     expect(html).toContain('dswf-tt-card-type">gate<')
   })

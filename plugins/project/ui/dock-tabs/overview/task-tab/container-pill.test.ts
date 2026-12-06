@@ -4,22 +4,54 @@
 // spec——仅 wire 回传用、取卡自身值原样保留、缺席回退 feature）。
 import { describe, expect, it } from 'vitest'
 import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
-import { ALL_CONTAINERS_LABEL, ALL_CONTAINERS_MENU_ID, taskContainerOptionsFromCards } from './container-pill.js'
+import {
+  ALL_CONTAINERS_LABEL,
+  ALL_CONTAINERS_MENU_ID,
+  taskContainerOptionsFromCards,
+} from './container-pill.js'
 import { cardFixture } from './task-tab-model.test.js'
 
 /** 多容器任务卡夹具（source 恒填——core hydrate 服务不变量 slug ≡ 容器 slug） */
 const CARDS: readonly TaskCard[] = [
-  cardFixture({ taskId: 'a', slug: 'm2-pipeline', taskStatus: 'completed', source: { kind: 'feature', slug: 'm2-pipeline' } }),
-  cardFixture({ taskId: 'b', slug: 'm2-pipeline', taskStatus: 'in_progress', source: { kind: 'feature', slug: 'm2-pipeline' } }),
-  cardFixture({ taskId: 'c', slug: 'legacy-eval-retire', taskStatus: 'pending', source: { kind: 'proposal', slug: 'legacy-eval-retire' } }),
-  cardFixture({ taskId: 'd', slug: 'legacy-eval-retire', taskStatus: 'blocked', source: { kind: 'proposal', slug: 'legacy-eval-retire' } }),
-  cardFixture({ taskId: 'e', slug: 'legacy-eval-retire', taskStatus: 'pending', source: { kind: 'proposal', slug: 'legacy-eval-retire' } }),
+  cardFixture({
+    taskId: 'a',
+    slug: 'm2-pipeline',
+    taskStatus: 'completed',
+    source: { kind: 'feature', slug: 'm2-pipeline' },
+  }),
+  cardFixture({
+    taskId: 'b',
+    slug: 'm2-pipeline',
+    taskStatus: 'in_progress',
+    source: { kind: 'feature', slug: 'm2-pipeline' },
+  }),
+  cardFixture({
+    taskId: 'c',
+    slug: 'legacy-eval-retire',
+    taskStatus: 'pending',
+    source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+  }),
+  cardFixture({
+    taskId: 'd',
+    slug: 'legacy-eval-retire',
+    taskStatus: 'blocked',
+    source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+  }),
+  cardFixture({
+    taskId: 'e',
+    slug: 'legacy-eval-retire',
+    taskStatus: 'pending',
+    source: { kind: 'proposal', slug: 'legacy-eval-retire' },
+  }),
 ]
 
 describe('taskContainerOptionsFromCards（容器来源 = 任务数据自身聚合）', () => {
   it('按 slug 聚合：计数 + 状态分布 + 稳定排序（slug 字典序）', () => {
     const options = taskContainerOptionsFromCards(CARDS)
-    expect(options.map((o) => o.slug)).toEqual(['legacy-eval-retire', 'm2-pipeline']) // slug 字典序：l < m
+    expect(options.map((o) => o.slug)).toEqual([
+      'legacy-eval-retire',
+      'm2-pipeline',
+    ]) // slug 字典序：l < m
     expect(options[1]).toMatchObject({
       slug: 'm2-pipeline',
       mode: 'expedition',
@@ -35,18 +67,37 @@ describe('taskContainerOptionsFromCards（容器来源 = 任务数据自身聚�
 
   it('kind 不参与分组：同 slug 异 kind 卡归一个容器，kind 取首卡原值（wire 回传用）', () => {
     const options = taskContainerOptionsFromCards([
-      cardFixture({ taskId: 'a', slug: 'spec-x', source: { kind: 'proposal', slug: 'spec-x' } }),
-      cardFixture({ taskId: 'b', slug: 'spec-x', source: { kind: 'feature', slug: 'spec-x' } }),
+      cardFixture({
+        taskId: 'a',
+        slug: 'spec-x',
+        source: { kind: 'proposal', slug: 'spec-x' },
+      }),
+      cardFixture({
+        taskId: 'b',
+        slug: 'spec-x',
+        source: { kind: 'feature', slug: 'spec-x' },
+      }),
     ])
     expect(options).toHaveLength(1)
-    expect(options[0]).toMatchObject({ slug: 'spec-x', kind: 'proposal', taskCount: 2 })
+    expect(options[0]).toMatchObject({
+      slug: 'spec-x',
+      kind: 'proposal',
+      taskCount: 2,
+    })
   })
 
   it('真实 wire 形态（卡无 source——域层水化为 containerSlug）：回退 feature:slug，容器仍可列出', () => {
     const { source: _dropped, ...bare } = cardFixture({ slug: 'bare-slug' })
     const options = taskContainerOptionsFromCards([bare])
     expect(options).toEqual([
-      { kind: 'feature', slug: 'bare-slug', title: 'bare-slug', mode: 'expedition', taskCount: 1, statusCounts: { completed: 1 } },
+      {
+        kind: 'feature',
+        slug: 'bare-slug',
+        title: 'bare-slug',
+        mode: 'expedition',
+        taskCount: 1,
+        statusCounts: { completed: 1 },
+      },
     ])
   })
 

@@ -38,12 +38,18 @@ describe('ListViewBody（AC1 两行布局）', () => {
     expect(html).toContain('已完成')
     expect(html).toContain('data-dswf-tt-more="t-1"')
     expect(html).toContain('data-dswf-tt-sub="t-1"')
-    expect(html).toContain('coding-feature · P0 · 实际耗时 2h31m · ←1 前置 · ⟞2 挂接 · fix→2.2')
+    expect(html).toContain(
+      'coding-feature · P0 · 实际耗时 2h31m · ←1 前置 · ⟞2 挂接 · fix→2.2',
+    )
   })
 
   it('状态 tag 中文标签 + 状态点（StateDot 语义色）；标题悬浮全键 title', () => {
     const html = renderToStaticMarkup(
-      <ListViewBody {...base} cards={[cardFixture({ taskStatus: 'blocked' })]} onOpenTask={NOOP} />,
+      <ListViewBody
+        {...base}
+        cards={[cardFixture({ taskStatus: 'blocked' })]}
+        onOpenTask={NOOP}
+      />,
     )
     expect(html).toContain('阻塞')
   })
@@ -67,24 +73,35 @@ describe('ListViewBody（AC1 两行布局）', () => {
   })
 
   it('行卡双载体：onOpenTask 在场 = 可点 role=button（键盘可达）；缺席 = 静态呈现无 ⋯', () => {
-    const interactive = renderToStaticMarkup(<ListViewBody {...base} cards={[cardFixture()]} onOpenTask={NOOP} />)
+    const interactive = renderToStaticMarkup(
+      <ListViewBody {...base} cards={[cardFixture()]} onOpenTask={NOOP} />,
+    )
     expect(interactive).toContain('role="button"')
     expect(interactive).toContain('tabindex="0"')
     expect(interactive).toContain('data-dswf-tt-more')
-    const calm = renderToStaticMarkup(<ListViewBody {...base} cards={[cardFixture()]} />)
+    const calm = renderToStaticMarkup(
+      <ListViewBody {...base} cards={[cardFixture()]} />,
+    )
     expect(calm).not.toContain('role="button"')
     expect(calm).not.toContain('data-dswf-tt-more')
   })
 
   it('选中行高亮类位（activeTaskId = 抽屉开着的任务）', () => {
     const html = renderToStaticMarkup(
-      <ListViewBody {...base} cards={[cardFixture()]} activeTaskId="t-1" onOpenTask={NOOP} />,
+      <ListViewBody
+        {...base}
+        cards={[cardFixture()]}
+        activeTaskId="t-1"
+        onOpenTask={NOOP}
+      />,
     )
     expect(html).toContain('dswf-tt-item is-open')
   })
 
   it('全键 = 官方 Tooltip label（slug/localId 自然键呈现约定——身份双轨；D30 原生 title 退役）', () => {
-    const html = renderToStaticMarkup(<ListViewBody {...base} cards={[cardFixture()]} onOpenTask={NOOP} />)
+    const html = renderToStaticMarkup(
+      <ListViewBody {...base} cards={[cardFixture()]} onOpenTask={NOOP} />,
+    )
     expect(html).not.toContain('title=') // D30：全键 label 归官方 Tooltip（结构 pin tests/structure/d30）
     expect(html).toContain('>2.4</span>') // localId 键 pill 内联
   })
@@ -121,7 +138,10 @@ describe('S5 列表行 worker 会话按钮（⟞——task-ui-info-density-blitz
     const html = renderToStaticMarkup(
       <ListViewBody
         {...base}
-        cards={[cardFixture({ taskId: 'a', localId: '1' }), cardFixture({ taskId: 'b', localId: '2' })]}
+        cards={[
+          cardFixture({ taskId: 'a', localId: '1' }),
+          cardFixture({ taskId: 'b', localId: '2' }),
+        ]}
         onOpenTask={NOOP}
         workerSessionTaskId="b"
         onOpenWorkerSession={NOOP}
@@ -164,6 +184,11 @@ describe('rowMenuSelect（菜单行 id → 动作派发映射）', () => {
       },
     })
     expect(transitions).toEqual([{ taskId: 't-9', toStatus: 'skipped' }])
-    expect(rowMenuSelect('ghost', { onOpenTask: undefined, onTransition: undefined })).toBeUndefined()
+    expect(
+      rowMenuSelect('ghost', {
+        onOpenTask: undefined,
+        onTransition: undefined,
+      }),
+    ).toBeUndefined()
   })
 })

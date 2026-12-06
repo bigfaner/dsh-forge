@@ -3,7 +3,7 @@
 // 单例注入（幂等）。纪律：色/字/距零裸值，一律 var(--dsw-*) 令牌；刻度取官方排版
 // 行高与圆角标尺（原型 10/14px → 最近令牌，先例 dispatch-panel.css 注记口径）。
 
-import { MSEL_MENU_MAX_PX } from "./detail-logic.js";
+import { MSEL_MENU_MAX_PX } from './detail-logic.js'
 
 /** 令牌刻度别名（读性——原型值 → 官方最近令牌映射的唯一注记点）。
  *  口径注记（bug 13f807c4④）：行高刻度（20/22/24/28px）为 DESIGN.md 间距纪律明文
@@ -11,17 +11,17 @@ import { MSEL_MENU_MAX_PX } from "./detail-logic.js";
  *  圆角令牌（8/12/16px）为本插件既定实践（先例 dispatch-panel.css 注记口径）——
  *  DESIGN.md 未明文圆角间距刻度，官方主题无间距标尺令牌，不引入平行间距体系。 */
 const T = {
-  gap8: "var(--dsw-radius-sm)", // 间距 8（圆角令牌承担标尺）
-  pad12: "var(--dsw-radius-md)", // 间距 12（原型 14 → 最近令牌）
-  pad16: "var(--dsw-radius-lg)", // 间距 16
-  pad20: "var(--dsw-font-xs-13-line-height)", // 间距 20（行高令牌承担标尺）
-  lh14: "var(--dsw-font-xxxs-11-line-height)", // 行高 14
-  lh18: "var(--dsw-font-xxs-12-line-height)", // 行高 18
-  lh20: "var(--dsw-font-xs-13-line-height)", // 行高 20（与 pad20 同令牌：一为行高一为间距/控件高度，语义分名）
-  r8: "var(--dsw-radius-sm)",
-  r12: "var(--dsw-radius-md)",
-  pill: "999px", // dsw-raw 官方 Tag 胶囊刻度同值
-} as const;
+  gap8: 'var(--dsw-radius-sm)', // 间距 8（圆角令牌承担标尺）
+  pad12: 'var(--dsw-radius-md)', // 间距 12（原型 14 → 最近令牌）
+  pad16: 'var(--dsw-radius-lg)', // 间距 16
+  pad20: 'var(--dsw-font-xs-13-line-height)', // 间距 20（行高令牌承担标尺）
+  lh14: 'var(--dsw-font-xxxs-11-line-height)', // 行高 14
+  lh18: 'var(--dsw-font-xxs-12-line-height)', // 行高 18
+  lh20: 'var(--dsw-font-xs-13-line-height)', // 行高 20（与 pad20 同令牌：一为行高一为间距/控件高度，语义分名）
+  r8: 'var(--dsw-radius-sm)',
+  r12: 'var(--dsw-radius-md)',
+  pill: '999px', // dsw-raw 官方 Tag 胶囊刻度同值
+} as const
 
 /** 面板样式表（.dswf-* 自绘面前缀；双主题经 --dsw-alias 令牌自动切换）。 */
 export const PANEL_CSS = `
@@ -234,20 +234,22 @@ export const PANEL_CSS = `
 .dswf-cfg-row .dswf-select-box { width: 100%; box-sizing: border-box; min-width: 0; justify-content: space-between; font: var(--dsw-font-s-14); height: auto; padding: ${T.gap8} ${T.pad12}; }
 .dswf-cfg-row .dswf-select-value { font: var(--dsw-font-s-14); }
 .dswf-cfg-hint { font: var(--dsw-font-xxxs-11); line-height: ${T.lh14}; color: var(--dsw-alias-label-caption); }
-`;
+`
 
 /** 已注入标记（模块级单例——classic script 装载一次）。 */
-let injected = false;
+let injected = false
 
 /**
  * 幂等注入面板样式（document 缺席 = 静默跳过——SSR/Node 测试面）。
  * 重复调用零副作用；卸载不回收（经典 script 插件生命周期 = 宿主页生命周期）。
  */
-export function ensurePanelStyles(doc: Document | undefined = globalThis.document): void {
-  if (injected || doc === undefined) return;
-  const style = doc.createElement("style");
-  style.setAttribute("data-dswf-expert-squad", "");
-  style.textContent = PANEL_CSS;
-  doc.head.appendChild(style);
-  injected = true;
+export function ensurePanelStyles(
+  doc: Document | undefined = globalThis.document,
+): void {
+  if (injected || doc === undefined) return
+  const style = doc.createElement('style')
+  style.setAttribute('data-dswf-expert-squad', '')
+  style.textContent = PANEL_CSS
+  doc.head.appendChild(style)
+  injected = true
 }

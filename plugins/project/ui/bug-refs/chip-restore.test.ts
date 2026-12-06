@@ -1,13 +1,20 @@
 // chip-restore 测试（定位：单测——bug 4b34e5d8 重建缝：纯文本草稿 → 官方 scoped 事件
 // span-CAS 重建 chip；零 DOM / 零真实 RPC——bail/state 全注入替身）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { INPUT_INSERT_REFERENCE_EVENT, type ReferenceInsertServices } from './reference-mirrors.js'
+import {
+  INPUT_INSERT_REFERENCE_EVENT,
+  type ReferenceInsertServices,
+} from './reference-mirrors.js'
 import { watchBugChipRestore } from './chip-restore.js'
 
 /** 可编程输入面（快照队列 + 订阅收集——重放循环逐帧取帧） */
 function fixture(options: {
   /** 每次 getSnapshot 依序出帧；末帧重复取用 */
-  frames: Array<{ draft: string; draftRev: number; occurrences?: Array<{ offset: number; length: number }> }>
+  frames: Array<{
+    draft: string
+    draftRev: number
+    occurrences?: Array<{ offset: number; length: number }>
+  }>
   bailResult?: unknown
   bailThrows?: boolean
   subscribe?: boolean
@@ -32,16 +39,20 @@ function fixture(options: {
         return frame
       }),
       ...(options.subscribe === true
-        ? { subscribe: (listener: () => void) => {
-            listeners.push(listener)
-            return unsub
-          } }
+        ? {
+            subscribe: (listener: () => void) => {
+              listeners.push(listener)
+              return unsub
+            },
+          }
         : {}),
     },
   }
   const bail = vi.fn((..._args: unknown[]) => {
     if (options.bailThrows === true) throw new Error('bail boom')
-    return options !== undefined && 'bailResult' in options ? options.bailResult : true
+    return options !== undefined && 'bailResult' in options
+      ? options.bailResult
+      : true
   })
   const actx = { bail }
   const services: ReferenceInsertServices = {
@@ -63,7 +74,11 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
     const f = fixture({
       frames: [
         { draft: 'x @[修 bug](bug:bg-1) 尾', draftRev: 3 },
-        { draft: 'x @[修 bug](bug:bg-1) 尾', draftRev: 4, occurrences: [{ offset: 2, length: '@[修 bug](bug:bg-1)'.length }] },
+        {
+          draft: 'x @[修 bug](bug:bg-1) 尾',
+          draftRev: 4,
+          occurrences: [{ offset: 2, length: '@[修 bug](bug:bg-1)'.length }],
+        },
       ],
     })
     const dispose = watchBugChipRestore(f.services, 's-1')
@@ -93,14 +108,31 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
     const f = fixture({
       frames: [
         { draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)', draftRev: 1 },
-        { draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)', draftRev: 2, occurrences: [{ offset: 0, length: len1 }] },
-        { draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)', draftRev: 2, occurrences: [{ offset: 0, length: len1 }] },
-        { draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)', draftRev: 3, occurrences: [{ offset: 0, length: len1 }, { offset: len1 + 2, length: '@[b](bug:bg-2)'.length }] },
+        {
+          draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
+          draftRev: 2,
+          occurrences: [{ offset: 0, length: len1 }],
+        },
+        {
+          draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
+          draftRev: 2,
+          occurrences: [{ offset: 0, length: len1 }],
+        },
+        {
+          draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
+          draftRev: 3,
+          occurrences: [
+            { offset: 0, length: len1 },
+            { offset: len1 + 2, length: '@[b](bug:bg-2)'.length },
+          ],
+        },
       ],
     })
     const dispose = watchBugChipRestore(f.services, 's-1')
     expect(f.bail).toHaveBeenCalledTimes(2)
-    const second = f.bail.mock.calls[1]?.[2] as { span: { start: number; draftRev: number } }
+    const second = f.bail.mock.calls[1]?.[2] as {
+      span: { start: number; draftRev: number }
+    }
     expect(second.span.draftRev).toBe(2)
     dispose()
   })
@@ -124,7 +156,11 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
       frames: [
         { draft: '空', draftRev: 0 },
         { draft: '@[a](bug:bg-1)', draftRev: 5 },
-        { draft: '@[a](bug:bg-1)', draftRev: 6, occurrences: [{ offset: 0, length: 14 }] },
+        {
+          draft: '@[a](bug:bg-1)',
+          draftRev: 6,
+          occurrences: [{ offset: 0, length: 14 }],
+        },
       ],
     })
     const dispose = watchBugChipRestore(f.services, 's-1')

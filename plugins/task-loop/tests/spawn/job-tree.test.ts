@@ -8,18 +8,38 @@
 // 复位——guard 复位回归断言）。
 import { describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
-import { createWorkerTreeGuard, ensureKeeperAssembly, hostOwnedPidsSnapshot, noopWorkerTreeGuard, noteHostOwnedChild, setJobTreeDiagSink } from '../../host/spawn/job-tree.js'
-import type { KeeperProcess, WorkerTreeGuardDeps } from '../../host/spawn/job-tree.js'
+import {
+  createWorkerTreeGuard,
+  ensureKeeperAssembly,
+  hostOwnedPidsSnapshot,
+  noopWorkerTreeGuard,
+  noteHostOwnedChild,
+  setJobTreeDiagSink,
+} from '../../host/spawn/job-tree.js'
+import type {
+  KeeperProcess,
+  WorkerTreeGuardDeps,
+} from '../../host/spawn/job-tree.js'
 import type { ForgeDiagEmitFace, ForgeDiagPayload } from '../../host/faces.js'
 
 /** 测试装配桩（真 PowerShell 编译不触——assembly 注入假路径） */
-const ASSEMBLY_STUB = Promise.resolve({ assemblyPath: 'C:\\stub\\jobtree.dll', scriptPath: 'C:\\stub\\keeper.ps1' })
+const ASSEMBLY_STUB = Promise.resolve({
+  assemblyPath: 'C:\\stub\\jobtree.dll',
+  scriptPath: 'C:\\stub\\keeper.ps1',
+})
 
 /** 指令队列当前内容（按文件名序拼接——投递顺序断言面） */
 function queueContent(queueDir: string): string {
@@ -33,7 +53,10 @@ function queueContent(queueDir: string): string {
   }
 }
 
-function deps(p: string, launch: NonNullable<WorkerTreeGuardDeps['keeperLauncher']>): WorkerTreeGuardDeps {
+function deps(
+  p: string,
+  launch: NonNullable<WorkerTreeGuardDeps['keeperLauncher']>,
+): WorkerTreeGuardDeps {
   return { platform: p, keeperLauncher: launch, keeperAssembly: ASSEMBLY_STUB }
 }
 
@@ -62,13 +85,19 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
   })
 
   it('就绪握手：ready 行 → keeperPid 置位 + whenReady 兑现；launcher 收齐装配参数', async () => {
-    let captured: Parameters<NonNullable<WorkerTreeGuardDeps['keeperLauncher']>>[0] | undefined
+    let captured:
+      | Parameters<NonNullable<WorkerTreeGuardDeps['keeperLauncher']>>[0]
+      | undefined
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         captured = args
         const stdout = new EventEmitter()
         queueMicrotask(() => stdout.emit('data', `ready 4242\n`))
-        return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+        return {
+          pid: 4242,
+          stdout: stdout as unknown as Readable,
+          exited: new Promise<void>(() => {}),
+        } satisfies KeeperProcess
       }),
     )
     expect(guard.keeperPid).toBeUndefined()
@@ -89,7 +118,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
         queueDir = args.queueDir
         const stdout = new EventEmitter()
         queueMicrotask(() => stdout.emit('data', `ready 4242\n`))
-        return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+        return {
+          pid: 4242,
+          stdout: stdout as unknown as Readable,
+          exited: new Promise<void>(() => {}),
+        } satisfies KeeperProcess
       }),
     )
     guard.exclude(11)
@@ -109,7 +142,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
       const stdout = new EventEmitter()
       stdoutPipes.push(stdout)
       queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-      return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+      return {
+        pid: 4242,
+        stdout: stdout as unknown as Readable,
+        exited: new Promise<void>(() => {}),
+      } satisfies KeeperProcess
     }
     const guard1 = createWorkerTreeGuard(deps('win32', launcher))
     const guard2 = createWorkerTreeGuard(deps('win32', launcher))
@@ -133,7 +170,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
       const stdout = new EventEmitter()
       stdoutPipes.push(stdout)
       queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-      return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+      return {
+        pid: 4242,
+        stdout: stdout as unknown as Readable,
+        exited: new Promise<void>(() => {}),
+      } satisfies KeeperProcess
     }
     const guard1 = createWorkerTreeGuard(deps('win32', launcher))
     const guard2 = createWorkerTreeGuard(deps('win32', launcher))
@@ -152,13 +193,18 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
         queueDir = args.queueDir
         const stdout = new EventEmitter()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-        return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+        return {
+          pid: 4242,
+          stdout: stdout as unknown as Readable,
+          exited: new Promise<void>(() => {}),
+        } satisfies KeeperProcess
       }),
     )
     await guard.whenReady
     await new Promise((resolve) => setTimeout(resolve, 0))
     const before = queueContent(queueDir!)
-    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } }).keeper!.stdout
+    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } })
+      .keeper!.stdout
     stdout.emit('data', 'assigned 900\n')
     stdout.emit('data', 'assign-failed 901\n')
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -210,7 +256,9 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     let finishKeeper!: () => void
     const errors: string[] = []
     const origError = console.error
-    console.error = (...args: unknown[]) => { errors.push(args.map(String).join(' ')) }
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map(String).join(' '))
+    }
     try {
       const guard = createWorkerTreeGuard(
         deps('win32', () => ({
@@ -262,7 +310,8 @@ describe('R2-minor②（hostOwned 出生路径补全）', () => {
     Object.defineProperty(fake, 'pid', { value: 777 })
     const compiling = ensureKeeperAssembly({
       forceCompile: true, // 真机 Dll 缓存在场也强制走编译分支——出生路径登记断言不依赖缓存缺席
-      spawnCompile: (() => fake) as unknown as typeof import('node:child_process').spawn,
+      spawnCompile: (() =>
+        fake) as unknown as typeof import('node:child_process').spawn,
     })
     expect(hostOwnedPidsSnapshot()).toContain(777) // spawn 同步返回后登记即在
     fake.emit('exit')
@@ -277,7 +326,8 @@ describe('R2-minor②（hostOwned 出生路径补全）', () => {
 })
 
 describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收编 / 失能可观测 / 兜底独立 enabled', () => {
-  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+  const tick = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, 0))
 
   it('互认竞态：新 keeper spawn 后 ready 前，旧 keeper 报其 pid 为 candidate 不收编、旧 reclaim 不波及新 keeper', async () => {
     const dirs: string[] = []
@@ -286,9 +336,14 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
       dirs.push(args.queueDir)
       const stdout = new EventEmitter()
       pipes.push(stdout)
-      if (pipes.length === 1) queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
+      if (pipes.length === 1)
+        queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
       // 第二个 keeper：pid 已定（5151）但 ready 行不发——宿主处理 ready 前的互认竞态窗口
-      return { pid: pipes.length === 1 ? 4242 : 5151, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+      return {
+        pid: pipes.length === 1 ? 4242 : 5151,
+        stdout: stdout as unknown as Readable,
+        exited: new Promise<void>(() => {}),
+      } satisfies KeeperProcess
     }
     const guard1 = createWorkerTreeGuard(deps('win32', launcher))
     createWorkerTreeGuard(deps('win32', launcher)) // guard2：keeper pid=5151（ready 不发）
@@ -312,11 +367,16 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
         queueDir = args.queueDir
         const stdout = new EventEmitter()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-        return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+        return {
+          pid: 4242,
+          stdout: stdout as unknown as Readable,
+          exited: new Promise<void>(() => {}),
+        } satisfies KeeperProcess
       }),
     )
     await guard.whenReady
-    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } }).keeper!.stdout
+    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } })
+      .keeper!.stdout
     stdout.emit('data', 'candidate 999\n')
     await tick()
     expect(queueContent(queueDir!)).not.toContain('claim 999')
@@ -338,7 +398,9 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
       )
       await guard.whenReady
       expect(guard.keeperPid).toBeUndefined()
-      expect(errSpy.mock.calls.some((c) => String(c[0]).startsWith('[job-tree'))).toBe(true)
+      expect(
+        errSpy.mock.calls.some((c) => String(c[0]).startsWith('[job-tree')),
+      ).toBe(true)
     } finally {
       errSpy.mockRestore()
     }
@@ -387,7 +449,11 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
         queueDir = args.queueDir
         pipe = new EventEmitter()
         queueMicrotask(() => pipe!.emit('data', 'ready 4242\n'))
-        return { pid: 4242, stdout: pipe as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
+        return {
+          pid: 4242,
+          stdout: pipe as unknown as Readable,
+          exited: new Promise<void>(() => {}),
+        } satisfies KeeperProcess
       }),
     )
     try {
@@ -395,7 +461,9 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
       rmSync(queueDir!, { recursive: true, force: true }) // Temp 清理器形态：目录消失
       for (let i = 0; i < 5; i++) pipe!.emit('data', `candidate ${700 + i}\n`) // keeper 行持续到达
       await new Promise((resolve) => setTimeout(resolve, 10))
-      const spam = errSpy.mock.calls.filter((c) => String(c[0]).includes('指令队列写失败'))
+      const spam = errSpy.mock.calls.filter((c) =>
+        String(c[0]).includes('指令队列写失败'),
+      )
       expect(spam.length).toBe(1) // 修复前：每条 keeper 行各喷一次（现场 10 连喷）
     } finally {
       errSpy.mockRestore()
@@ -436,17 +504,26 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
 // ───────────── 队列目录锚（Temp 清理器竞态收口——queueBaseDir 注入缝 + 遗留清扫）─────────────
 
 describe('队列目录锚（queueBaseDir）', () => {
-  const win32Launcher = (queueDirs: string[]): NonNullable<WorkerTreeGuardDeps['keeperLauncher']> => (args) => {
-    queueDirs.push(args.queueDir)
-    const stdout = new EventEmitter()
-    queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-    return { pid: 4242, stdout: stdout as unknown as Readable, exited: new Promise<void>(() => {}) } satisfies KeeperProcess
-  }
+  const win32Launcher =
+    (queueDirs: string[]): NonNullable<WorkerTreeGuardDeps['keeperLauncher']> =>
+    (args) => {
+      queueDirs.push(args.queueDir)
+      const stdout = new EventEmitter()
+      queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
+      return {
+        pid: 4242,
+        stdout: stdout as unknown as Readable,
+        exited: new Promise<void>(() => {}),
+      } satisfies KeeperProcess
+    }
 
   it('queueBaseDir 注入：queueDir 落注入基址下的 queue-* 子目录（宿主 data 锚承接面）', async () => {
     const base = mkdtempSync(join(tmpdir(), 'dsh-forge-jobtree-test-'))
     const dirs: string[] = []
-    const guard = createWorkerTreeGuard({ ...deps('win32', win32Launcher(dirs)), queueBaseDir: base })
+    const guard = createWorkerTreeGuard({
+      ...deps('win32', win32Launcher(dirs)),
+      queueBaseDir: base,
+    })
     await guard.whenReady
     expect(dirs[0]).toBeDefined()
     expect(dirs[0]!.startsWith(base)).toBe(true) // queueDir 落注入基址下
@@ -460,7 +537,10 @@ describe('队列目录锚（queueBaseDir）', () => {
     const dirs: string[] = []
     vi.stubEnv('DSH_FORGE_JOBTREE_DIR', base)
     try {
-      const guard = createWorkerTreeGuard({ ...deps('win32', win32Launcher(dirs)), queueBaseDir: undefined })
+      const guard = createWorkerTreeGuard({
+        ...deps('win32', win32Launcher(dirs)),
+        queueBaseDir: undefined,
+      })
       await guard.whenReady
       expect(dirs[0]!.startsWith(base)).toBe(true)
       rmSync(dirs[0]!, { recursive: true, force: true })
@@ -475,15 +555,24 @@ describe('队列目录锚（queueBaseDir）', () => {
     const stale = join(base, 'queue-stale')
     const fresh = join(base, 'queue-fresh')
     const foreign = join(base, 'unrelated') // 非 queue-* 前缀不碰
-    for (const dir of [stale, fresh, foreign]) mkdirSync(dir, { recursive: true })
+    for (const dir of [stale, fresh, foreign])
+      mkdirSync(dir, { recursive: true })
     const old = new Date(Date.now() - 25 * 60 * 60 * 1000)
     utimesSync(stale, old, old)
     const dirs: string[] = []
-    const guard = createWorkerTreeGuard({ ...deps('win32', win32Launcher(dirs)), queueBaseDir: base })
+    const guard = createWorkerTreeGuard({
+      ...deps('win32', win32Launcher(dirs)),
+      queueBaseDir: base,
+    })
     await guard.whenReady
-    const guard2 = createWorkerTreeGuard({ ...deps('win32', win32Launcher(dirs)), queueBaseDir: base })
+    const guard2 = createWorkerTreeGuard({
+      ...deps('win32', win32Launcher(dirs)),
+      queueBaseDir: base,
+    })
     await guard2.whenReady
-    expect(readdirSync(base).filter((name) => name === 'queue-stale')).toEqual([]) // 陈旧遗留清除
+    expect(readdirSync(base).filter((name) => name === 'queue-stale')).toEqual(
+      [],
+    ) // 陈旧遗留清除
     expect(readdirSync(base)).toContain('queue-fresh') // 新鲜目录保留
     expect(readdirSync(base)).toContain('unrelated') // 非 queue-* 不碰
     rmSync(base, { recursive: true, force: true })
@@ -497,22 +586,35 @@ describe('队列目录锚（queueBaseDir）', () => {
 // event=job-tree-queue 行（不经 console 兜底）——console 兜底仅剩缝未接线的单测形态。
 
 describe('sink 接线时序（引导期 typed diag 可达）', () => {
-  const neverLauncher: NonNullable<WorkerTreeGuardDeps['keeperLauncher']> = () => {
-    throw new Error('must not launch（queueDir 创建失败应在 launcher 前短路禁用）')
+  const neverLauncher: NonNullable<
+    WorkerTreeGuardDeps['keeperLauncher']
+  > = () => {
+    throw new Error(
+      'must not launch（queueDir 创建失败应在 launcher 前短路禁用）',
+    )
   }
 
   it('sink 已接线：引导期 queueDir 创建失败 → typed job-tree-queue error 行达缝（零 console 兜底）', async () => {
     const received: ForgeDiagPayload[] = []
-    const sink: ForgeDiagEmitFace = (payload) => received.push(payload as ForgeDiagPayload)
+    const sink: ForgeDiagEmitFace = (payload) =>
+      received.push(payload as ForgeDiagPayload)
     setJobTreeDiagSink(sink)
     // queueBaseDir 落在既有文件上——queueDir（文件/queue-uuid）mkdirSync 必败 = 引导期失败形态
-    const base = join(mkdtempSync(join(tmpdir(), 'dsh-forge-jobtree-sink-')), 'not-a-dir')
+    const base = join(
+      mkdtempSync(join(tmpdir(), 'dsh-forge-jobtree-sink-')),
+      'not-a-dir',
+    )
     writeFileSync(base, 'x', 'utf8')
     const errors: string[] = []
     const origError = console.error
-    console.error = (...args: unknown[]) => { errors.push(args.map(String).join(' ')) }
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map(String).join(' '))
+    }
     try {
-      const guard = createWorkerTreeGuard({ ...deps('win32', neverLauncher), queueBaseDir: base })
+      const guard = createWorkerTreeGuard({
+        ...deps('win32', neverLauncher),
+        queueBaseDir: base,
+      })
       await guard.whenReady // 引导期失败 fail-soft 禁用态——不挂调用方
       expect(guard.keeperPid).toBeUndefined()
       const queueRows = received.filter((p) => p.event === 'job-tree-queue')

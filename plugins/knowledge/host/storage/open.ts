@@ -7,7 +7,11 @@ import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { openDatabase } from '@dsh-forge/lib-db'
-import { KNOWLEDGE_DB_SCHEMA_DOMAIN, STORAGE_MIGRATIONS, STORAGE_SCHEMA_VERSION } from './schema.js'
+import {
+  KNOWLEDGE_DB_SCHEMA_DOMAIN,
+  STORAGE_MIGRATIONS,
+  STORAGE_SCHEMA_VERSION,
+} from './schema.js'
 
 /** 库目录显式权限位（不随 umask——判例 cd85fde5） */
 export const KNOWLEDGE_DB_DIR_MODE = 0o755

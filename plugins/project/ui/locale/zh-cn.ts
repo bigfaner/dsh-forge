@@ -23,7 +23,8 @@ export const ZH_CN_WORKSPACE_DICT: Record<string, string> = {
   'field.workspaceName': 'Worktree 名称',
   'conflict.named': '已存在名为“{name}”的 Worktree。',
   'delete.workspace': '删除 Worktree',
-  'delete.desc': '将把“{name}”从项目列表移除（worktree 目录将一并删除，分支保留；目录有未提交改动或会话运行中则保留）。',
+  'delete.desc':
+    '将把“{name}”从项目列表移除（worktree 目录将一并删除，分支保留；目录有未提交改动或会话运行中则保留）。',
   'delete.pending': '正在删除 Worktree…',
   'picker.loading': '正在加载项目…',
   'defaultWorkspace.failed': '无法创建默认项目，请通过“选择项目”选择文件夹',

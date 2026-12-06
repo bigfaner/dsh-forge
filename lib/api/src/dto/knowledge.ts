@@ -109,7 +109,12 @@ export interface DomainNode {
  */
 export type EntryActionRequest =
   | { projectId: string; action: 'confirm' | 'reject'; entryIds: number[] }
-  | { projectId: string; action: 'move'; entryIds: [number]; targetDomain: string }
+  | {
+      projectId: string
+      action: 'move'
+      entryIds: [number]
+      targetDomain: string
+    }
   | {
       projectId: string
       action: 'editMeta'
@@ -148,7 +153,12 @@ export type EntryActionRequestRejectCode = 'invalid-request'
 /** 逐条回执项：成功（含 already-confirmed 幂等等价）或失败（code ∈ 封闭码集） */
 export type EntryActionResult =
   | { entryId: number; outcome: 'success' }
-  | { entryId: number; outcome: 'failure'; code: EntryActionFailureCode; message: string }
+  | {
+      entryId: number
+      outcome: 'failure'
+      code: EntryActionFailureCode
+      message: string
+    }
 
 /** entryAction 回执（逐条结果数组；部分失败不回滚已成功条目） */
 export interface EntryActionReceipt {
@@ -237,19 +247,38 @@ export interface RecallGroup {
  * 越界/缺 note/unconfirmed 业务校验归插件服务域（沿 entryAction 分工先例）。
  */
 export type RecallFeedbackRequest =
-  | { projectId: string; action: 'row'; rowId: number; feedback: 1 | -1 | 0; note?: string }
-  | { projectId: string; action: 'batch'; callId: string; feedback: -1 | 0; note?: string }
+  | {
+      projectId: string
+      action: 'row'
+      rowId: number
+      feedback: 1 | -1 | 0
+      note?: string
+    }
+  | {
+      projectId: string
+      action: 'batch'
+      callId: string
+      feedback: -1 | 0
+      note?: string
+    }
 
 /** 逐行失败码（封闭联合——实现不得引入联合外成员；新增成员须经 fix/disc 链修订契约正本） */
-export type RecallFeedbackFailureCode = 'not-found' | 'note-required' | 'unconfirmed'
+export type RecallFeedbackFailureCode =
+  | 'not-found'
+  | 'note-required'
+  | 'unconfirmed'
 
 /** 逐行回执项（batch 展开为逐行；行级真相恒逐行回执） */
 export type RecallFeedbackResult =
   | { rowId: number; outcome: 'success' }
-  | { rowId: number; outcome: 'failure'; code: RecallFeedbackFailureCode; message: string }
+  | {
+      rowId: number
+      outcome: 'failure'
+      code: RecallFeedbackFailureCode
+      message: string
+    }
 
 /** recallFeedback 回执联合（请求级拒收 = action 非法 / feedback 越界 / 载荷字段不符） */
 export type RecallFeedbackOutcome =
   | { results: RecallFeedbackResult[] }
   | { outcome: 'rejected-request'; code: 'invalid-request'; message: string }
-

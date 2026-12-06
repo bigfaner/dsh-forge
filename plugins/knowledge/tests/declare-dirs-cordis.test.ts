@@ -9,11 +9,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Context, type Context as CordisContext, type Plugin } from '@deepseek-ai/cordis'
+import {
+  Context,
+  type Context as CordisContext,
+  type Plugin,
+} from '@deepseek-ai/cordis'
 import knowledgePlugin, { KNOWLEDGE_DIR_ENTRIES } from '../host/index.js'
 
 // 自持存储锚摘除（hermetic——declare-dirs.test.ts 同口径）：装配走显式 dbFile。
-const prevEnv = { DSH_HOME: process.env.DSH_HOME, DSH_FORGE_TASKS_HOME: process.env.DSH_FORGE_TASKS_HOME }
+const prevEnv = {
+  DSH_HOME: process.env.DSH_HOME,
+  DSH_FORGE_TASKS_HOME: process.env.DSH_FORGE_TASKS_HOME,
+}
 delete process.env.DSH_HOME
 delete process.env.DSH_FORGE_TASKS_HOME
 const tempDirs: string[] = []
@@ -26,7 +33,9 @@ function tempDbFile(): string {
 /** 消费缝镜像（collectDeclaredDirKeys 同构） */
 function pullDirKeys(reflect: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  const r = reflect as { props?: Record<string, unknown>; get?(name: string): unknown } | undefined
+  const r = reflect as
+    | { props?: Record<string, unknown>; get?(name: string): unknown }
+    | undefined
   const props = r?.props
   if (props === undefined) return out
   for (const name of Object.keys(props)) {
@@ -64,7 +73,10 @@ beforeAll(async () => {
   ctx.provide('connection', { fetch: { register: () => {} } })
   ctx.provide('workspaceRegistry', {})
   await ctx.plugin(sessionPlugin, { name: 'session-runtime' } as never)
-  await ctx.plugin(knPlugin, { name: 'knowledge', dbFile: tempDbFile() } as never)
+  await ctx.plugin(knPlugin, {
+    name: 'knowledge',
+    dbFile: tempDbFile(),
+  } as never)
 })
 
 afterAll(async () => {
@@ -76,7 +88,12 @@ afterAll(async () => {
   }
   for (const d of tempDirs) {
     try {
-      rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+      rmSync(d, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      })
     } catch {
       // 库句柄释放时序竞态（Windows EPERM）——临时目录留给系统清理，不影响断言
     }
@@ -92,9 +109,15 @@ describe('真装载 + 消费缝拉取（knowledge 登记把守）', () => {
   })
 
   it('约定名取值 = 登记对象本体，键集受检（删登记或改错键集/形状 = 红）', () => {
-    const reflect = consumerReflect as { get(name: string): unknown; props: Record<string, unknown> }
+    const reflect = consumerReflect as {
+      get(name: string): unknown
+      props: Record<string, unknown>
+    }
     expect(Object.keys(reflect.props)).toContain('dirKeys.knowledge')
     expect(reflect.get('dirKeys.knowledge')).toBe(KNOWLEDGE_DIR_ENTRIES)
-    expect(Object.keys(KNOWLEDGE_DIR_ENTRIES).sort()).toEqual(['knowledge.global', 'knowledge.root'])
+    expect(Object.keys(KNOWLEDGE_DIR_ENTRIES).sort()).toEqual([
+      'knowledge.global',
+      'knowledge.root',
+    ])
   })
 })

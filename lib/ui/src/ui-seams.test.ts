@@ -31,6 +31,8 @@ describe('双形态 priority 约定（keyed 升序最低者渲染语义下的分
   })
 
   it('兜底值遮蔽方向成立：-10 < 0（升序排序下单装 body 低于拥有者）', () => {
-    expect(PRIORITY_TASK_LOOP_FALLBACK).toBeLessThan(PRIORITY_PROJECT_OVERVIEW_OWNER)
+    expect(PRIORITY_TASK_LOOP_FALLBACK).toBeLessThan(
+      PRIORITY_PROJECT_OVERVIEW_OWNER,
+    )
   })
 })

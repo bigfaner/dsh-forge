@@ -25,7 +25,14 @@
 // 壳侧 ConversationViews 不迁，ForgeRecallViewProps/KitSelectorHook 依赖类型本地/kit-types
 // 最小抽出；注册面 knowledge-face 三 import 之一即本件）。
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import type { EntryDetail, RecallFeedbackFailureCode, RecallFeedbackRequest, RecallGroup, RecallGroupHit, SessionRecallQuery } from '@dsh-forge/lib-api/dto/knowledge'
+import type {
+  EntryDetail,
+  RecallFeedbackFailureCode,
+  RecallFeedbackRequest,
+  RecallGroup,
+  RecallGroupHit,
+  SessionRecallQuery,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import {
   Button,
   IconDislikeFillRegular,
@@ -49,7 +56,8 @@ import {
 } from './rpc-channels.js'
 
 /** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () => currentDefaultRpcClientFactory()()
+const defaultClientFactory: RpcClientFactory = () =>
+  currentDefaultRpcClientFactory()()
 import {
   recallCallHead,
   recallDatetimeLabel,
@@ -74,7 +82,10 @@ export function mapRecallError(error: unknown): RecallErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
-  return { message: error instanceof Error ? error.message : String(error), uiState: 'error-bar' }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    uiState: 'error-bar',
+  }
 }
 
 /** 拉取结果（ok/error 归一——永不 reject） */
@@ -144,12 +155,17 @@ export async function runRecallLoad(
   })
   return [
     { kind: 'loading' },
-    out.ok ? { kind: 'ready', groups: out.groups } : { kind: 'error', error: out.error },
+    out.ok
+      ? { kind: 'ready', groups: out.groups }
+      : { kind: 'error', error: out.error },
   ]
 }
 
 /** 落点应用（纯函数）：步进产物序列 → 下一状态 */
-export function applyRecallOutcome(_prev: RecallLoadState, outcome: RecallLoadOutcome): RecallLoadState {
+export function applyRecallOutcome(
+  _prev: RecallLoadState,
+  outcome: RecallLoadOutcome,
+): RecallLoadState {
   switch (outcome.kind) {
     case 'idle':
       return initialRecallState()
@@ -189,7 +205,14 @@ export function useSessionRecall(
     }
   }, [input.projectId, input.sessionId, nonce, makeClient])
 
-  return [state, { retry: () => { setNonce((n) => n + 1) } }] as const
+  return [
+    state,
+    {
+      retry: () => {
+        setNonce((n) => n + 1)
+      },
+    },
+  ] as const
 }
 
 // ───────────────── 反馈动作面（stage④ 1.8——第七通道消费 + 乐观回显） ─────────────────
@@ -211,7 +234,9 @@ export function initialRecallFeedback(): RecallFeedbackState {
 }
 
 /** 反馈逐行失败码 → 用户可读文案（封闭码集分派键——entryActionFailureText 同形制） */
-export function recallFeedbackFailureText(code: RecallFeedbackFailureCode): string {
+export function recallFeedbackFailureText(
+  code: RecallFeedbackFailureCode,
+): string {
   switch (code) {
     case 'not-found':
       return '反馈行未命中（记录可能已被清理）'
@@ -240,7 +265,10 @@ export async function submitRecallFeedback(
     if ('results' in outcome) {
       for (const result of outcome.results) {
         if (result.outcome === 'failure') {
-          return { ok: false, message: `${recallFeedbackFailureText(result.code)}（${result.message}）` }
+          return {
+            ok: false,
+            message: `${recallFeedbackFailureText(result.code)}（${result.message}）`,
+          }
         }
       }
       return { ok: true }
@@ -273,9 +301,14 @@ export async function fetchRecallEntryDetail(
   client: ForgeRpcClient,
   projectId: string,
   entryId: number,
-): Promise<{ ok: true; detail: EntryDetail } | { ok: false; error: RecallErrorInfo }> {
+): Promise<
+  { ok: true; detail: EntryDetail } | { ok: false; error: RecallErrorInfo }
+> {
   try {
-    return { ok: true, detail: await client.knowledge.entryDetail({ projectId, entryId }) }
+    return {
+      ok: true,
+      detail: await client.knowledge.entryDetail({ projectId, entryId }),
+    }
   } catch (error) {
     return { ok: false, error: mapRecallError(error) }
   }
@@ -296,20 +329,29 @@ export function useRecallEntryDetail(
     const seq = ++seqRef.current
     setState(initialRecallEntryState())
     let alive = true
-    void fetchRecallEntryDetail(makeClient(), projectId, entryId).then((out) => {
-      if (!alive || seq !== seqRef.current) return
-      setState(
-        out.ok
-          ? { phase: 'ready', detail: out.detail, error: undefined }
-          : { phase: 'error', detail: undefined, error: out.error },
-      )
-    })
+    void fetchRecallEntryDetail(makeClient(), projectId, entryId).then(
+      (out) => {
+        if (!alive || seq !== seqRef.current) return
+        setState(
+          out.ok
+            ? { phase: 'ready', detail: out.detail, error: undefined }
+            : { phase: 'error', detail: undefined, error: out.error },
+        )
+      },
+    )
     return () => {
       alive = false
     }
   }, [projectId, entryId, nonce, makeClient])
 
-  return [state, { retry: () => { setNonce((n) => n + 1) } }] as const
+  return [
+    state,
+    {
+      retry: () => {
+        setNonce((n) => n + 1)
+      },
+    },
+  ] as const
 }
 
 /** 命中行标题兜底（快照全空 = 已删除的知识——呈现不缺席） */
@@ -331,9 +373,14 @@ function FeedbackButton({
   readonly label: string
   readonly onClick: () => void
 }): ReactNode {
-  const Icon = kind === 'up'
-    ? (active ? IconLikeFillRegular : IconLikeOutlineRegular)
-    : (active ? IconDislikeFillRegular : IconDislikeOutlineRegular)
+  const Icon =
+    kind === 'up'
+      ? active
+        ? IconLikeFillRegular
+        : IconLikeOutlineRegular
+      : active
+        ? IconDislikeFillRegular
+        : IconDislikeOutlineRegular
   return (
     <Tooltip label={label} portal>
       <button
@@ -367,9 +414,19 @@ function FeedbackPair({
 }): ReactNode {
   return (
     <span className="dswf-recall-fbpair">
-      <FeedbackButton kind="up" active={upActive} label={upActive ? '撤销已标记' : '标记有用'} onClick={onUp} />
+      <FeedbackButton
+        kind="up"
+        active={upActive}
+        label={upActive ? '撤销已标记' : '标记有用'}
+        onClick={onUp}
+      />
       {upActive ? null : (
-        <FeedbackButton kind="down" active={downActive} label={downActive ? '撤销已剔除' : '标记误召回'} onClick={onDown} />
+        <FeedbackButton
+          kind="down"
+          active={downActive}
+          label={downActive ? '撤销已剔除' : '标记误召回'}
+          onClick={onDown}
+        />
       )}
     </span>
   )
@@ -395,7 +452,11 @@ export interface RecallCardViewProps {
   /** 反馈回显态 */
   readonly feedback: RecallFeedbackState
   /** 行级反馈意图（next = 0 撤销；-1 → tab 体先弹说明 Modal 再落账） */
-  readonly onRowFeedback: (row: RecallGroupHit, group: RecallGroup, next: 1 | -1 | 0) => void
+  readonly onRowFeedback: (
+    row: RecallGroupHit,
+    group: RecallGroup,
+    next: 1 | -1 | 0,
+  ) => void
   /** 事件级批👎意图（tab 体先弹说明 Modal 再落账） */
   readonly onCallReject: (group: RecallGroup) => void
   /** 事件级批撤销（整批已呈👎时再点 = 撤销） */
@@ -432,10 +493,20 @@ function SearchHitRow({
     </span>
   )
   return (
-    <div className="dswf-recall-hitrow" data-dswf-recall-hit="" data-row-id={hit.rowId} data-stale={stale || undefined}>
-      <span data-dswf-recall-scope={hit.scope}><Tag className="dswf-recall-scopechip">{hit.scope}</Tag></span>
+    <div
+      className="dswf-recall-hitrow"
+      data-dswf-recall-hit=""
+      data-row-id={hit.rowId}
+      data-stale={stale || undefined}
+    >
+      <span data-dswf-recall-scope={hit.scope}>
+        <Tag className="dswf-recall-scopechip">{hit.scope}</Tag>
+      </span>
       {stale ? (
-        <span className="dswf-recall-hitmain">{title}<span className="dswf-recall-stale">索引未命中</span></span>
+        <span className="dswf-recall-hitmain">
+          {title}
+          <span className="dswf-recall-stale">索引未命中</span>
+        </span>
       ) : (
         <Tooltip label="查看知识详情" portal>
           <button
@@ -449,7 +520,9 @@ function SearchHitRow({
           </button>
         </Tooltip>
       )}
-      {score !== null ? <span className="dswf-recall-score">{score}</span> : null}
+      {score !== null ? (
+        <span className="dswf-recall-score">{score}</span>
+      ) : null}
       <FeedbackPair
         upActive={current === 1}
         downActive={current === -1}
@@ -477,52 +550,75 @@ function RecallCallSection({
   const batchApplied = feedback.batches[group.callId] === true
   // 节级回显：批👎已呈 = 整批撤销判据；单命中节 = 行级真值映射（read/read-abstract 恒单行）
   const singleRow = group.hits.length === 1 ? group.hits[0] : undefined
-  const singleValue = singleRow === undefined ? undefined : feedback.rows[singleRow.rowId]
-  const rejectedCount = group.hits.filter((hit) => feedback.rows[hit.rowId] === -1).length
+  const singleValue =
+    singleRow === undefined ? undefined : feedback.rows[singleRow.rowId]
+  const rejectedCount = group.hits.filter(
+    (hit) => feedback.rows[hit.rowId] === -1,
+  ).length
 
-  const sectionActions = singleRow !== undefined ? (
-    <FeedbackPair
-      upActive={singleValue === 1}
-      downActive={singleValue === -1 || batchApplied}
-      onUp={() => onRowFeedback(singleRow, group, singleValue === 1 ? 0 : 1)}
-      onDown={() => {
-        if (singleValue === -1 || batchApplied) onRowFeedback(singleRow, group, 0)
-        else onRowFeedback(singleRow, group, -1)
-      }}
-    />
-  ) : (
-    // 事件级批只承担 👎/撤销（正反馈无批动作语义——契约硬约定，👍 钮缺席 = 唯一表达）
-    <FeedbackButton
-      kind="down"
-      active={batchApplied}
-      label={batchApplied ? '撤销已剔除' : '标记误召回'}
-      onClick={() => {
-        if (batchApplied) onCallUndo(group)
-        else onCallReject(group)
-      }}
-    />
-  )
+  const sectionActions =
+    singleRow !== undefined ? (
+      <FeedbackPair
+        upActive={singleValue === 1}
+        downActive={singleValue === -1 || batchApplied}
+        onUp={() => onRowFeedback(singleRow, group, singleValue === 1 ? 0 : 1)}
+        onDown={() => {
+          if (singleValue === -1 || batchApplied)
+            onRowFeedback(singleRow, group, 0)
+          else onRowFeedback(singleRow, group, -1)
+        }}
+      />
+    ) : (
+      // 事件级批只承担 👎/撤销（正反馈无批动作语义——契约硬约定，👍 钮缺席 = 唯一表达）
+      <FeedbackButton
+        kind="down"
+        active={batchApplied}
+        label={batchApplied ? '撤销已剔除' : '标记误召回'}
+        onClick={() => {
+          if (batchApplied) onCallUndo(group)
+          else onCallReject(group)
+        }}
+      />
+    )
 
   return (
-    <div className="dswf-recall-call" data-dswf-recall-call="" data-call-id={group.callId} data-verb={group.verb}>
+    <div
+      className="dswf-recall-call"
+      data-dswf-recall-call=""
+      data-call-id={group.callId}
+      data-verb={group.verb}
+    >
       <div className="dswf-recall-callhead">
         <Tooltip label={`call_id：${group.callId}`} portal>
-          <span className="dswf-recall-toolchip" data-dswf-recall-toolchip="">{head}</span>
+          <span className="dswf-recall-toolchip" data-dswf-recall-toolchip="">
+            {head}
+          </span>
         </Tooltip>
         <span className="dswf-recall-spacer" aria-hidden="true" />
         {rejectedCount > 0 ? (
-          <span className="dswf-recall-echo" data-dswf-recall-echo="">{`已剔除 ${rejectedCount}/${group.hits.length} 条`}</span>
+          <span
+            className="dswf-recall-echo"
+            data-dswf-recall-echo=""
+          >{`已剔除 ${rejectedCount}/${group.hits.length} 条`}</span>
         ) : null}
-        {singleValue === 1 ? <span className="dswf-recall-echo" data-dswf-recall-echo="">已标记</span> : null}
+        {singleValue === 1 ? (
+          <span className="dswf-recall-echo" data-dswf-recall-echo="">
+            已标记
+          </span>
+        ) : null}
         {sectionActions}
       </div>
       <div className="dswf-recall-secbody" data-dswf-recall-secbody="">
         {hint !== undefined && hint !== '' ? (
-          <div className="dswf-recall-hint" data-dswf-recall-hint=""><span className="dswf-recall-hintkey">hint:</span> {hint}</div>
+          <div className="dswf-recall-hint" data-dswf-recall-hint="">
+            <span className="dswf-recall-hintkey">hint:</span> {hint}
+          </div>
         ) : null}
         {group.verb === 'search' ? (
           group.hitCount === 0 ? (
-            <div className="dswf-recall-sentinel" data-dswf-recall-sentinel="">命中 0 条</div>
+            <div className="dswf-recall-sentinel" data-dswf-recall-sentinel="">
+              命中 0 条
+            </div>
           ) : (
             group.hits.map((hit) => (
               <SearchHitRow
@@ -537,14 +633,20 @@ function RecallCallSection({
           )
         ) : null}
         {group.verb === 'read' ? (
-          <ReadSectionBody group={group} onOpenSnapshot={onOpenSnapshot} onOpenEntry={onOpenEntry} />
+          <ReadSectionBody
+            group={group}
+            onOpenSnapshot={onOpenSnapshot}
+            onOpenEntry={onOpenEntry}
+          />
         ) : null}
         {group.verb === 'read-abstract' ? (
           <AbstractSectionBody group={group} onOpenEntry={onOpenEntry} />
         ) : null}
-        {group.verb === 'browse' ? (
-          group.hits.map((hit) => <BrowseRow key={hit.rowId} hit={hit} onOpenEntry={onOpenEntry} />)
-        ) : null}
+        {group.verb === 'browse'
+          ? group.hits.map((hit) => (
+              <BrowseRow key={hit.rowId} hit={hit} onOpenEntry={onOpenEntry} />
+            ))
+          : null}
       </div>
     </div>
   )
@@ -565,22 +667,33 @@ function ReadSectionBody({
   const title = rowTitle(hit?.title ?? null)
   const label = (
     <span className="dswf-recall-hittitle">
-      {hit?.domainPath ? <span className="dswf-recall-hitdomain">{hit.domainPath}</span> : null}
+      {hit?.domainPath ? (
+        <span className="dswf-recall-hitdomain">{hit.domainPath}</span>
+      ) : null}
       <span className="dswf-recall-hittitletext">{title}</span>
     </span>
   )
   return (
     <div className="dswf-recall-readline" data-dswf-recall-read="">
       {stale ? (
-        <span className="dswf-recall-hitmain">{label}<span className="dswf-recall-stale">索引未命中</span></span>
+        <span className="dswf-recall-hitmain">
+          {label}
+          <span className="dswf-recall-stale">索引未命中</span>
+        </span>
       ) : (
-        <Tooltip label={group.contentSnap !== null ? '查看召回时点快照全文' : '查看知识详情'} portal>
+        <Tooltip
+          label={
+            group.contentSnap !== null ? '查看召回时点快照全文' : '查看知识详情'
+          }
+          portal
+        >
           <button
             type="button"
             className="dswf-recall-hitmain is-link"
             onClick={() => {
               if (group.contentSnap !== null) onOpenSnapshot(group)
-              else if (hit?.entryId !== undefined && hit.entryId !== null) onOpenEntry(hit.entryId)
+              else if (hit?.entryId !== undefined && hit.entryId !== null)
+                onOpenEntry(hit.entryId)
             }}
           >
             {label}
@@ -603,21 +716,29 @@ function AbstractSectionBody({
   const stale = hit === undefined || hit.entryId === null
   const label = (
     <span className="dswf-recall-hittitle">
-      {hit?.domainPath ? <span className="dswf-recall-hitdomain">{hit.domainPath}</span> : null}
-      <span className="dswf-recall-hittitletext">{rowTitle(hit?.title ?? null)}</span>
+      {hit?.domainPath ? (
+        <span className="dswf-recall-hitdomain">{hit.domainPath}</span>
+      ) : null}
+      <span className="dswf-recall-hittitletext">
+        {rowTitle(hit?.title ?? null)}
+      </span>
     </span>
   )
   return (
     <div className="dswf-recall-readline" data-dswf-recall-abstract="">
       {stale ? (
-        <span className="dswf-recall-hitmain">{label}<span className="dswf-recall-stale">索引未命中</span></span>
+        <span className="dswf-recall-hitmain">
+          {label}
+          <span className="dswf-recall-stale">索引未命中</span>
+        </span>
       ) : (
         <Tooltip label="查看知识详情" portal>
           <button
             type="button"
             className="dswf-recall-hitmain is-link"
             onClick={() => {
-              if (hit?.entryId !== undefined && hit.entryId !== null) onOpenEntry(hit.entryId)
+              if (hit?.entryId !== undefined && hit.entryId !== null)
+                onOpenEntry(hit.entryId)
             }}
           >
             {label}
@@ -639,7 +760,9 @@ function BrowseRow({
   const stale = hit.entryId === null
   const label = (
     <span className="dswf-recall-hittitle">
-      {hit.frontmatterId !== null ? <span className="dswf-recall-score">{`(${hit.frontmatterId})`}</span> : null}
+      {hit.frontmatterId !== null ? (
+        <span className="dswf-recall-score">{`(${hit.frontmatterId})`}</span>
+      ) : null}
       {hit.domainPath !== null && hit.domainPath !== '' ? (
         <span className="dswf-recall-hitdomain">{hit.domainPath}</span>
       ) : null}
@@ -647,10 +770,19 @@ function BrowseRow({
     </span>
   )
   return (
-    <div className="dswf-recall-hitrow" data-dswf-recall-browse-row="" data-row-id={hit.rowId}>
-      <span data-dswf-recall-scope={hit.scope}><Tag className="dswf-recall-scopechip">{hit.scope}</Tag></span>
+    <div
+      className="dswf-recall-hitrow"
+      data-dswf-recall-browse-row=""
+      data-row-id={hit.rowId}
+    >
+      <span data-dswf-recall-scope={hit.scope}>
+        <Tag className="dswf-recall-scopechip">{hit.scope}</Tag>
+      </span>
       {stale ? (
-        <span className="dswf-recall-hitmain">{label}<span className="dswf-recall-stale">索引未命中</span></span>
+        <span className="dswf-recall-hitmain">
+          {label}
+          <span className="dswf-recall-stale">索引未命中</span>
+        </span>
       ) : (
         <Tooltip label="查看知识详情" portal>
           <button
@@ -672,11 +804,13 @@ function BrowseRow({
 export function RecallCardView(props: RecallCardViewProps): ReactNode {
   const { card, expanded, onToggle, feedback } = props
   const rejectedTotal = card.calls.reduce(
-    (sum, group) => sum + group.hits.filter((hit) => feedback.rows[hit.rowId] === -1).length,
+    (sum, group) =>
+      sum + group.hits.filter((hit) => feedback.rows[hit.rowId] === -1).length,
     0,
   )
   const markedTotal = card.calls.reduce(
-    (sum, group) => sum + group.hits.filter((hit) => feedback.rows[hit.rowId] === 1).length,
+    (sum, group) =>
+      sum + group.hits.filter((hit) => feedback.rows[hit.rowId] === 1).length,
     0,
   )
   return (
@@ -700,38 +834,60 @@ export function RecallCardView(props: RecallCardViewProps): ReactNode {
             <span className="dswf-recall-trigger">—</span>
           ) : (
             <Tooltip label={card.trigger} portal>
-              <span className="dswf-recall-trigger" data-dswf-recall-trigger="">{card.trigger}</span>
+              <span className="dswf-recall-trigger" data-dswf-recall-trigger="">
+                {card.trigger}
+              </span>
             </Tooltip>
           )}
           <span className="dswf-recall-spacer" aria-hidden="true" />
-          <span className="dswf-recall-hits" data-dswf-recall-hits={card.hitTotal}>
+          <span
+            className="dswf-recall-hits"
+            data-dswf-recall-hits={card.hitTotal}
+          >
             {card.hitTotal === 0 ? '零命中' : `命中 ${card.hitTotal}`}
           </span>
           {card.scopes.map((scope) => (
-            <span key={scope} data-dswf-recall-cardscope={scope}><Tag className="dswf-recall-scopechip">{scope}</Tag></span>
+            <span key={scope} data-dswf-recall-cardscope={scope}>
+              <Tag className="dswf-recall-scopechip">{scope}</Tag>
+            </span>
           ))}
           {rejectedTotal > 0 ? (
-            <span className="dswf-recall-echo" data-dswf-recall-cardecho="">{`已剔除 ${rejectedTotal} 条`}</span>
+            <span
+              className="dswf-recall-echo"
+              data-dswf-recall-cardecho=""
+            >{`已剔除 ${rejectedTotal} 条`}</span>
           ) : markedTotal > 0 ? (
-            <span className="dswf-recall-echo" data-dswf-recall-cardecho="">{`已标记 ${markedTotal} 条`}</span>
+            <span
+              className="dswf-recall-echo"
+              data-dswf-recall-cardecho=""
+            >{`已标记 ${markedTotal} 条`}</span>
           ) : null}
         </span>
         <span className="dswf-recall-l2">
           <span className="dswf-recall-verbchips">
             {card.verbs.map((verb) => (
-              <span key={verb.verb} className="dswf-recall-verb" data-dswf-recall-verb={verb.verb}>
+              <span
+                key={verb.verb}
+                className="dswf-recall-verb"
+                data-dswf-recall-verb={verb.verb}
+              >
                 {`${verb.verb} ×${verb.count}`}
               </span>
             ))}
           </span>
           {card.top !== null ? (
-            <span className="dswf-recall-top" data-dswf-recall-top="">{`top：${card.top}`}</span>
+            <span
+              className="dswf-recall-top"
+              data-dswf-recall-top=""
+            >{`top：${card.top}`}</span>
           ) : null}
         </span>
       </button>
       {expanded ? (
         <div className="dswf-recall-detail" data-dswf-recall-detail="">
-          <div className="dswf-recall-attrib" data-dswf-recall-attrib="">{recallDatetimeLabel(card.lastAt)}</div>
+          <div className="dswf-recall-attrib" data-dswf-recall-attrib="">
+            {recallDatetimeLabel(card.lastAt)}
+          </div>
           {card.calls.map((group) => (
             <RecallCallSection
               key={group.callId}
@@ -753,7 +909,10 @@ export function RecallCardView(props: RecallCardViewProps): ReactNode {
 // ───────────────── read 快照 dialog（content_snap 唯一呈现位——非实时读源） ─────────────────
 
 /** 快照头行拆分（纯函数）：contentSnap 首行 = render 头行 `# 标题 (id, status, version ts)` */
-export function recallSnapshotParts(contentSnap: string): { head: string; body: string } {
+export function recallSnapshotParts(contentSnap: string): {
+  head: string
+  body: string
+} {
   const newline = contentSnap.indexOf('\n')
   const firstLine = newline === -1 ? contentSnap : contentSnap.slice(0, newline)
   const rest = newline === -1 ? '' : contentSnap.slice(newline + 1)
@@ -763,15 +922,30 @@ export function recallSnapshotParts(contentSnap: string): { head: string; body: 
 }
 
 /** 快照 dialog 纯渲染（Modal 内内容——Modal 类名同就地详情 dialog） */
-export function RecallSnapshotDialog({ title, contentSnap, domain, onClose }: {
+export function RecallSnapshotDialog({
+  title,
+  contentSnap,
+  domain,
+  onClose,
+}: {
   readonly title: string
   readonly contentSnap: string
   readonly domain: string
   readonly onClose: () => void
 }): ReactNode {
   return (
-    <Modal open onClose={onClose} title={title} closeLabel="关闭" className="dswf-recall-entrymodal">
-      <RecallSnapshotContent title={title} domain={domain} contentSnap={contentSnap} />
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      closeLabel="关闭"
+      className="dswf-recall-entrymodal"
+    >
+      <RecallSnapshotContent
+        title={title}
+        domain={domain}
+        contentSnap={contentSnap}
+      />
     </Modal>
   )
 }
@@ -781,26 +955,58 @@ export function RecallSnapshotDialog({ title, contentSnap, domain, onClose }: {
  * （域/状态/作者/关键词 四行 + 标题 + 摘要 + MarkdownDoc 正文）；字段取自召回时点快照
  * （域取命中行），缺席降级「—」。尾行快照注记为唯一差异。
  */
-export function RecallSnapshotContent({ title, domain, contentSnap }: {
+export function RecallSnapshotContent({
+  title,
+  domain,
+  contentSnap,
+}: {
   readonly title: string
   readonly domain: string
   readonly contentSnap: string
 }): ReactNode {
   const snap = recallSnapshotMeta(recallSnapshotParts(contentSnap).body)
   return (
-    <div className="dswf-recall-entry" data-dswf-recall-entry-phase="ready" data-dswf-recall-snap="">
+    <div
+      className="dswf-recall-entry"
+      data-dswf-recall-entry-phase="ready"
+      data-dswf-recall-snap=""
+    >
       <div className="dswf-recall-entrymetas">
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">域</span><span>{domain === '' ? '—' : domain}</span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">状态</span><span>{snap.status !== null ? <StateChip status={snap.status} /> : '—'}</span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">作者</span><span>{snap.authors ?? '—'}</span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">关键词</span><span className="dswf-recall-entrykws">
-          {snap.keywords.length > 0 ? snap.keywords.map((keyword) => <Tag key={keyword} tone="info">{keyword}</Tag>) : '—'}
-        </span></div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">域</span>
+          <span>{domain === '' ? '—' : domain}</span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">状态</span>
+          <span>
+            {snap.status !== null ? <StateChip status={snap.status} /> : '—'}
+          </span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">作者</span>
+          <span>{snap.authors ?? '—'}</span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">关键词</span>
+          <span className="dswf-recall-entrykws">
+            {snap.keywords.length > 0
+              ? snap.keywords.map((keyword) => (
+                  <Tag key={keyword} tone="info">
+                    {keyword}
+                  </Tag>
+                ))
+              : '—'}
+          </span>
+        </div>
       </div>
       <h3 className="dswf-recall-entrytitle">{snap.title ?? title}</h3>
       <p className="dswf-recall-entryabs">{snap.summary ?? '—'}</p>
       <div className="dswf-recall-entrybody">
-        <MarkdownDoc text={snap.body} variant="body" labels={MD_PREVIEW_MARKDOWN_LABELS} />
+        <MarkdownDoc
+          text={snap.body}
+          variant="body"
+          labels={MD_PREVIEW_MARKDOWN_LABELS}
+        />
       </div>
       <div className="dswf-recall-snapnote">召回时点快照，非实时读源文档。</div>
     </div>
@@ -810,14 +1016,22 @@ export function RecallSnapshotContent({ title, domain, contentSnap }: {
 // ───────────────── 就地详情 dialog（entryDetail 只读裁剪——无框文字链接入场） ─────────────────
 
 /** 详情 dialog 纯渲染（官方 Modal——kv 元数据 + 摘要 + Markdown 正文；scope 徽入元数据） */
-export function RecallEntryDialogBody({ state, retry }: {
+export function RecallEntryDialogBody({
+  state,
+  retry,
+}: {
   readonly state: RecallEntryState
   readonly retry: () => void
 }): ReactNode {
   if (state.phase === 'loading') {
     return (
       <div className="dswf-recall-entry" data-dswf-recall-entry-phase="loading">
-        <SkeletonRows className="dswf-recall-skeleton" rowClassName="dswf-recall-skeleton-row" rows={3} anchor="data-dswf-recall-entry-skeleton" />
+        <SkeletonRows
+          className="dswf-recall-skeleton"
+          rowClassName="dswf-recall-skeleton-row"
+          rows={3}
+          anchor="data-dswf-recall-entry-skeleton"
+        />
       </div>
     )
   }
@@ -838,21 +1052,45 @@ export function RecallEntryDialogBody({ state, retry }: {
   const detail = state.detail
   if (detail === undefined) return null
   return (
-    <div className="dswf-recall-entry" data-dswf-recall-entry-phase="ready" data-dswf-recall-entry="">
+    <div
+      className="dswf-recall-entry"
+      data-dswf-recall-entry-phase="ready"
+      data-dswf-recall-entry=""
+    >
       <div className="dswf-recall-entrymetas">
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">域</span><span>{detail.domainPath === '' ? '根' : detail.domainPath}</span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">状态</span><span><StateChip status={detail.status} /></span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">作者</span><span>{detail.authors ?? '—'}</span></div>
-        <div className="dswf-recall-entrymrow"><span className="dswf-recall-entrymk">关键词</span><span className="dswf-recall-entrykws">
-          {detail.keywords.map((keyword) => (
-            <Tag key={keyword} tone="info">{keyword}</Tag>
-          ))}
-        </span></div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">域</span>
+          <span>{detail.domainPath === '' ? '根' : detail.domainPath}</span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">状态</span>
+          <span>
+            <StateChip status={detail.status} />
+          </span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">作者</span>
+          <span>{detail.authors ?? '—'}</span>
+        </div>
+        <div className="dswf-recall-entrymrow">
+          <span className="dswf-recall-entrymk">关键词</span>
+          <span className="dswf-recall-entrykws">
+            {detail.keywords.map((keyword) => (
+              <Tag key={keyword} tone="info">
+                {keyword}
+              </Tag>
+            ))}
+          </span>
+        </div>
       </div>
       <h3 className="dswf-recall-entrytitle">{detail.title}</h3>
       <p className="dswf-recall-entryabs">{detail.summary}</p>
       <div className="dswf-recall-entrybody">
-        <MarkdownDoc text={detail.body} variant="body" labels={MD_PREVIEW_MARKDOWN_LABELS} />
+        <MarkdownDoc
+          text={detail.body}
+          variant="body"
+          labels={MD_PREVIEW_MARKDOWN_LABELS}
+        />
       </div>
     </div>
   )
@@ -879,18 +1117,42 @@ export interface RecallTabBodyProps {
  * 负反馈说明 Modal）+ read 快照/就地详情双 dialog。展开态 = tab 体局部真源（反馈动作
  * 零收起——更新反馈 map 不触碰展开集）；反馈失败 = 错误条留面 + 回显回滚。
  */
-export function RecallTabBody({ state, retry, projectId, makeClient = defaultClientFactory }: RecallTabBodyProps): ReactNode {
-  const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set())
-  const [feedback, setFeedback] = useState<RecallFeedbackState>(initialRecallFeedback)
-  const [rejectTarget, setRejectTarget] = useState<RecallRejectTarget | null>(null)
+export function RecallTabBody({
+  state,
+  retry,
+  projectId,
+  makeClient = defaultClientFactory,
+}: RecallTabBodyProps): ReactNode {
+  const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(
+    new Set(),
+  )
+  const [feedback, setFeedback] = useState<RecallFeedbackState>(
+    initialRecallFeedback,
+  )
+  const [rejectTarget, setRejectTarget] = useState<RecallRejectTarget | null>(
+    null,
+  )
   const [rejectNote, setRejectNote] = useState('')
   const [rejectBusy, setRejectBusy] = useState(false)
-  const [feedbackError, setFeedbackError] = useState<string | undefined>(undefined)
-  const [snapshot, setSnapshot] = useState<{ title: string; domain: string; contentSnap: string } | null>(null)
+  const [feedbackError, setFeedbackError] = useState<string | undefined>(
+    undefined,
+  )
+  const [snapshot, setSnapshot] = useState<{
+    title: string
+    domain: string
+    contentSnap: string
+  } | null>(null)
   const [entryId, setEntryId] = useState<number | null>(null)
-  const [entryState, retryEntry] = useRecallEntryDetail(projectId, entryId, makeClient)
+  const [entryState, retryEntry] = useRecallEntryDetail(
+    projectId,
+    entryId,
+    makeClient,
+  )
 
-  if (state.phase === 'idle' || (state.phase === 'ready' && state.groups.length === 0)) {
+  if (
+    state.phase === 'idle' ||
+    (state.phase === 'ready' && state.groups.length === 0)
+  ) {
     return (
       <div className="dswf-recall-face" data-dswf-recall-face="empty">
         <EmptyState title="本会话暂无召回记录" />
@@ -943,7 +1205,12 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
       return { ...current, rows }
     })
     if (projectId === null) return
-    void submitRecallFeedback(makeClient(), { projectId, action: 'row', rowId, feedback: next }).then((out) => {
+    void submitRecallFeedback(makeClient(), {
+      projectId,
+      action: 'row',
+      rowId,
+      feedback: next,
+    }).then((out) => {
       if (!out.ok) {
         setFeedback((current) => {
           const rows = { ...current.rows }
@@ -963,9 +1230,22 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
     const note = rejectNote.trim()
     if (note === '') return
     setRejectBusy(true)
-    const req: RecallFeedbackRequest = target.kind === 'row'
-      ? { projectId, action: 'row', rowId: target.rowId as number, feedback: -1, note }
-      : { projectId, action: 'batch', callId: target.callId as string, feedback: -1, note }
+    const req: RecallFeedbackRequest =
+      target.kind === 'row'
+        ? {
+            projectId,
+            action: 'row',
+            rowId: target.rowId as number,
+            feedback: -1,
+            note,
+          }
+        : {
+            projectId,
+            action: 'batch',
+            callId: target.callId as string,
+            feedback: -1,
+            note,
+          }
     void submitRecallFeedback(makeClient(), req).then((out) => {
       setRejectBusy(false)
       if (!out.ok) {
@@ -974,10 +1254,15 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
       }
       setFeedback((current) => {
         if (target.kind === 'row') {
-          return { ...current, rows: { ...current.rows, [target.rowId as number]: -1 } }
+          return {
+            ...current,
+            rows: { ...current.rows, [target.rowId as number]: -1 },
+          }
         }
         const callId = target.callId as string
-        const group = cards.flatMap((card) => card.calls).find((call) => call.callId === callId)
+        const group = cards
+          .flatMap((card) => card.calls)
+          .find((call) => call.callId === callId)
         const rows = { ...current.rows }
         if (group !== undefined) {
           for (const hit of group.hits) {
@@ -993,7 +1278,8 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
 
   /** 批撤销（节头再点——整批置回未反馈） */
   const runCallUndo = (group: RecallGroup): void => {
-    const prevRows: Readonly<Record<number, RecallFeedbackValue>> = feedback.rows
+    const prevRows: Readonly<Record<number, RecallFeedbackValue>> =
+      feedback.rows
     setFeedback((current) => {
       const rows = { ...current.rows }
       for (const hit of group.hits) delete rows[hit.rowId]
@@ -1002,7 +1288,12 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
       return { rows, batches }
     })
     if (projectId === null) return
-    void submitRecallFeedback(makeClient(), { projectId, action: 'batch', callId: group.callId, feedback: 0 }).then((out) => {
+    void submitRecallFeedback(makeClient(), {
+      projectId,
+      action: 'batch',
+      callId: group.callId,
+      feedback: 0,
+    }).then((out) => {
       if (!out.ok) {
         setFeedback((current) => {
           const rows = { ...current.rows }
@@ -1035,7 +1326,9 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
         data-covered={stats.covered}
       >
         <span className="dswf-recall-stat">{`召回次数 ${stats.calls}`}</span>
-        <span className="dswf-recall-statsep" aria-hidden="true">·</span>
+        <span className="dswf-recall-statsep" aria-hidden="true">
+          ·
+        </span>
         <span className="dswf-recall-stat">{`覆盖知识 ${stats.covered}`}</span>
       </div>
       {feedbackError !== undefined ? (
@@ -1045,7 +1338,9 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
           retryClassName="dswf-recall-retry"
           anchor="data-dswf-recall-fberr"
           retryAnchor="data-dswf-recall-fberr-retry"
-          onRetry={() => { setFeedbackError(undefined) }}
+          onRetry={() => {
+            setFeedbackError(undefined)
+          }}
         />
       ) : null}
       <ul className="dswf-recall-list" role="list" aria-label="本会话知识召回">
@@ -1054,31 +1349,55 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
             key={card.key}
             card={card}
             expanded={expandedKeys.has(card.key)}
-            onToggle={() => { toggleCard(card.key) }}
+            onToggle={() => {
+              toggleCard(card.key)
+            }}
             feedback={feedback}
-            onRowFeedback={(row, _group, next) => { runRowFeedback(row.rowId, next) }}
+            onRowFeedback={(row, _group, next) => {
+              runRowFeedback(row.rowId, next)
+            }}
             onCallReject={(group) => {
-              setRejectTarget({ kind: 'call', callId: group.callId, subject: '整次召回', count: group.hitCount })
+              setRejectTarget({
+                kind: 'call',
+                callId: group.callId,
+                subject: '整次召回',
+                count: group.hitCount,
+              })
               setRejectNote('')
             }}
             onCallUndo={runCallUndo}
             onOpenSnapshot={(group) => {
-              setSnapshot({ title: rowTitle(group.hits[0]?.title ?? null), domain: group.hits[0]?.domainPath ?? '', contentSnap: group.contentSnap ?? '' })
+              setSnapshot({
+                title: rowTitle(group.hits[0]?.title ?? null),
+                domain: group.hits[0]?.domainPath ?? '',
+                contentSnap: group.contentSnap ?? '',
+              })
             }}
-            onOpenEntry={(id) => { setEntryId(id) }}
+            onOpenEntry={(id) => {
+              setEntryId(id)
+            }}
           />
         ))}
       </ul>
       {/* 负反馈说明 Modal（必填 Input——确认禁用 = 说明为空；官方 Modal 从 tab 之上叠层） */}
       <Modal
         open={rejectTarget !== null}
-        onClose={() => { setRejectTarget(null) }}
+        onClose={() => {
+          setRejectTarget(null)
+        }}
         title="标记误召回"
         closeLabel="关闭"
         className="dswf-recall-rejectmodal"
         footer={
           <>
-            <Button variant="outline" onClick={() => { setRejectTarget(null) }}>取消</Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectTarget(null)
+              }}
+            >
+              取消
+            </Button>
             <Button
               variant="primary"
               data-dswf-recall-reject-confirm=""
@@ -1092,14 +1411,20 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
       >
         <div className="dswf-recall-rejectform" data-dswf-recall-rejectform="">
           <div className="dswf-recall-rejectsubject">
-            {rejectTarget === null ? '' : rejectTarget.kind === 'row' ? '该条命中' : `整次召回 ${rejectTarget.count} 条`}
+            {rejectTarget === null
+              ? ''
+              : rejectTarget.kind === 'row'
+                ? '该条命中'
+                : `整次召回 ${rejectTarget.count} 条`}
           </div>
           <Input
             data-dswf-recall-reject-note=""
             aria-label="误召回说明（必填）"
             placeholder="说明误召回原因（必填）"
             value={rejectNote}
-            onChange={(event) => { setRejectNote(event.target.value) }}
+            onChange={(event) => {
+              setRejectNote(event.target.value)
+            }}
             disabled={rejectBusy}
           />
         </div>
@@ -1110,18 +1435,24 @@ export function RecallTabBody({ state, retry, projectId, makeClient = defaultCli
           title={snapshot.title}
           domain={snapshot.domain}
           contentSnap={snapshot.contentSnap}
-          onClose={() => { setSnapshot(null) }}
+          onClose={() => {
+            setSnapshot(null)
+          }}
         />
       ) : null}
       {/* 就地详情 dialog（entryDetail 按需拉取；null = 关闭不渲染） */}
       <Modal
         open={entryId !== null}
-        onClose={() => { setEntryId(null) }}
+        onClose={() => {
+          setEntryId(null)
+        }}
         title={entryState.detail?.title ?? '知识详情'}
         closeLabel="关闭"
         className="dswf-recall-entrymodal"
       >
-        {entryId !== null ? <RecallEntryDialogBody state={entryState} retry={retryEntry.retry} /> : null}
+        {entryId !== null ? (
+          <RecallEntryDialogBody state={entryState} retry={retryEntry.retry} />
+        ) : null}
       </Modal>
     </div>
   )
@@ -1141,9 +1472,23 @@ export interface RecallTabProps {
  * 激活即挂载、切走即卸载——「每次选中重拉」由挂载机制承载）。详情 = tab 内就地 dialog
  * （onOpenEntry 跨视图桥缝退役——stage④ 1.8）。
  */
-export function RecallTab({ projectId, sessionId, makeClient }: RecallTabProps): ReactNode {
-  const [state, { retry }] = useSessionRecall({ projectId, sessionId }, makeClient)
-  return <RecallTabBody state={state} retry={retry} projectId={projectId} makeClient={makeClient} />
+export function RecallTab({
+  projectId,
+  sessionId,
+  makeClient,
+}: RecallTabProps): ReactNode {
+  const [state, { retry }] = useSessionRecall(
+    { projectId, sessionId },
+    makeClient,
+  )
+  return (
+    <RecallTabBody
+      state={state}
+      retry={retry}
+      projectId={projectId}
+      makeClient={makeClient}
+    />
+  )
 }
 
 // ───────────────── ForgeRecallView（自 ConversationViews.tsx 最小随迁——注册面第三入口） ─────────────────
@@ -1166,9 +1511,11 @@ export interface ForgeRecallViewProps {
 export function ForgeRecallView(props: ForgeRecallViewProps): ReactNode {
   // 项目锚推导输入：workspace 归属快照 + 项目台账（useAnchoredProjects 共享 hook——与
   // ShellHost/知识面板/hero 弹层同锚口径，fix-36 收敛）
-  const { projects: projectsState, workspaces, anchor: workspacesAnchor } = useAnchoredProjects(
-    props.useWorkspaces,
-  )
+  const {
+    projects: projectsState,
+    workspaces,
+    anchor: workspacesAnchor,
+  } = useAnchoredProjects(props.useWorkspaces)
   const projectId = projectAnchorOf({
     sessionId: props.sessionId ?? null,
     workspaces,

@@ -74,7 +74,10 @@ describe('loop-phase-gate T11 验证类词表 pin（设计 §3——词表单点
   })
 
   it('IMPLEMENTATION_TASK_TYPES = TASK_TYPES − V 派生完备（V ∪ I = TASK_TYPES）', () => {
-    const union = new Set([...VALIDATION_TASK_TYPES, ...IMPLEMENTATION_TASK_TYPES])
+    const union = new Set([
+      ...VALIDATION_TASK_TYPES,
+      ...IMPLEMENTATION_TASK_TYPES,
+    ])
     expect(union.size).toBe(TASK_TYPES.length)
     for (const t of TASK_TYPES) expect(union.has(t)).toBe(true)
   })
@@ -112,7 +115,10 @@ describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
   })
 
   it('TASK_STATUS_LABELS.interrupted（S3——zh 已中断 / en Interrupted；非终态双语搜索面）', () => {
-    expect(TASK_STATUS_LABELS.interrupted).toEqual({ zh: '已中断', en: 'Interrupted' })
+    expect(TASK_STATUS_LABELS.interrupted).toEqual({
+      zh: '已中断',
+      en: 'Interrupted',
+    })
   })
 
   it('FEATURE_STATUSES 六态（features ck_features_status 行序）', () => {
@@ -143,18 +149,31 @@ describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
   it('BUG_STATUS_LABELS 四态中文标签（子 tab chips 用）', () => {
     expect(BUG_STATUS_LABELS.open).toEqual({ zh: '待修复', en: 'Open' })
     expect(BUG_STATUS_LABELS.fixed).toEqual({ zh: '已修复', en: 'Fixed' })
-    expect(BUG_STATUS_LABELS.unresolved).toEqual({ zh: '无法复现', en: 'Unresolved' })
+    expect(BUG_STATUS_LABELS.unresolved).toEqual({
+      zh: '无法复现',
+      en: 'Unresolved',
+    })
     expect(BUG_STATUS_LABELS.closed).toEqual({ zh: '已关闭', en: 'Closed' })
   })
 })
 
 describe('AC4 中英标签常量（exhaustive——搜索中英共用）', () => {
   it('四组标签键集 = 词汇全集（缺一不可）', () => {
-    expect([...Object.keys(TASK_TYPE_LABELS).sort()]).toEqual([...TASK_TYPES].sort())
-    expect([...Object.keys(TASK_STATUS_LABELS).sort()]).toEqual([...TASK_STATUSES].sort())
-    expect([...Object.keys(FEATURE_STATUS_LABELS).sort()]).toEqual([...FEATURE_STATUSES].sort())
-    expect([...Object.keys(PROPOSAL_STATUS_LABELS).sort()]).toEqual([...PROPOSAL_STATUSES].sort())
-    expect([...Object.keys(BUG_STATUS_LABELS).sort()]).toEqual([...BUG_STATUSES].sort())
+    expect([...Object.keys(TASK_TYPE_LABELS).sort()]).toEqual(
+      [...TASK_TYPES].sort(),
+    )
+    expect([...Object.keys(TASK_STATUS_LABELS).sort()]).toEqual(
+      [...TASK_STATUSES].sort(),
+    )
+    expect([...Object.keys(FEATURE_STATUS_LABELS).sort()]).toEqual(
+      [...FEATURE_STATUSES].sort(),
+    )
+    expect([...Object.keys(PROPOSAL_STATUS_LABELS).sort()]).toEqual(
+      [...PROPOSAL_STATUSES].sort(),
+    )
+    expect([...Object.keys(BUG_STATUS_LABELS).sort()]).toEqual(
+      [...BUG_STATUSES].sort(),
+    )
   })
 
   it('每标签 zh/en 均为非空字符串（双语搜索匹配面）', () => {

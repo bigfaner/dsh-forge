@@ -9,9 +9,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ForgeHeroWorkspacePicker } from './hero-workspace-picker.js'
 
-function renderPicker(props: Partial<Parameters<typeof ForgeHeroWorkspacePicker>[0]> = {}): string {
+function renderPicker(
+  props: Partial<Parameters<typeof ForgeHeroWorkspacePicker>[0]> = {},
+): string {
   return renderToStaticMarkup(
-    <ForgeHeroWorkspacePicker open onPick={() => {}} onClose={() => {}} {...props} />,
+    <ForgeHeroWorkspacePicker
+      open
+      onPick={() => {}}
+      onClose={() => {}}
+      {...props}
+    />,
   )
 }
 
@@ -37,7 +44,11 @@ describe('ForgeHeroWorkspacePicker（conversation.hero.workspace 占用者——
   })
 
   it('注册面 inject 双源缺席 = fail-soft 闭态零炸（workspaces 快照源 null 降级 + openWorkspace 窗口锚回退——默认拾取不发生不盲拾）', () => {
-    const markup = renderPicker({ open: false, workspaces: undefined, openWorkspace: undefined })
+    const markup = renderPicker({
+      open: false,
+      workspaces: undefined,
+      openWorkspace: undefined,
+    })
     expect(markup).not.toContain('role="menu"')
     expect(markup).not.toContain('dswf-hero-picker-list')
   })
