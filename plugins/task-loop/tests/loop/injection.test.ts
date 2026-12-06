@@ -15,6 +15,7 @@ import {
   loopStateTitleWord,
   reasonSummary,
   renderInjection,
+  renderLoopGuidance,
   renderP3,
   renderStateSection,
   resetLoopInjectionLog,
@@ -207,6 +208,47 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     // 运行中场景体与挂起登记都产【…】标题——两段标准词按段序（运行中在前）
     expect(words).toEqual(['进行中', '挂起'])
     expect(renderInjection('sess-a1', registry)).toContain('【任务循环·进行中】dispatch-loop-hardening')
+  })
+})
+
+describe('renderLoopGuidance · 共用渲染入口（2.1——通知/工具响应三径唯一渲染点）', () => {
+  const SUSPENDED_RECORD = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: ESCALATION, since: 0 } })
+
+  it('挂起相位：返回场景体全文（逐字等于 renderStateSection 同径产物；含标题行与处置行）', () => {
+    const text = renderLoopGuidance(SUSPENDED_RECORD, 'suspended')
+    expect(text).toBe(renderStateSection(SUSPENDED_RECORD, 'suspended'))
+    expect(text).toContain('【任务循环·挂起】dispatch-loop-hardening')
+    expect(text).toContain('- 处置：用 rescue-task-loop 技能；同一处阻塞复发 2 次以上，不再盲目重试修复')
+    expect(text).not.toBe('')
+  })
+
+  it('等待处理相位：返回场景体全文（awaiting + loopEnd=timeout 走 S5 体，逐字等于 renderStateSection 同径产物）', () => {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }) as LoopRecord & { loopEnd?: string }
+    record.loopEnd = 'timeout'
+    const text = renderLoopGuidance(record, 'awaiting')
+    expect(text).toBe(renderStateSection(record, 'awaiting'))
+    expect(text).toContain('【任务循环·超时】dispatch-loop-hardening')
+    expect(text).not.toBe('')
+  })
+
+  it('运行中相位：空串（运行中不携带指引）', () => {
+    expect(renderLoopGuidance(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running')).toBe('')
+  })
+
+  it('已停止相位：空串（用户停止零指引——S7）', () => {
+    expect(renderLoopGuidance(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' }), 'stopped')).toBe('')
+  })
+
+  it('渲染抛错：返回兜底文本（标题行 + 「状态详情不可用，用 query_task 查询」）+ loop-injection-fallback warn 告警', () => {
+    const record = recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1' })
+    Object.defineProperty(record, 'loopEnd', { get() { throw new Error('boom') } })
+    const diag = vi.fn()
+    const text = renderLoopGuidance(record, 'awaiting', undefined, diag as never)
+    expect(text).toBe('【任务循环·待你裁决】dispatch-loop-hardening\n状态详情不可用，用 query_task 查询')
+    expect(diag).toHaveBeenCalledTimes(1)
+    expect(diag.mock.calls[0]?.[0]).toMatchObject({ level: 'warn', event: 'loop-injection-fallback' })
+    expect(String(diag.mock.calls[0]?.[0].message)).toContain('dispatch-loop-hardening')
+    expect(String(diag.mock.calls[0]?.[0].message)).toContain('boom')
   })
 })
 

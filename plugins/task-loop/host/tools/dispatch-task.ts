@@ -14,7 +14,7 @@
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from "../dispatch-core/pool.js";
-import { payloadOf, renderInjection, renderP3 } from "../loop/injection.js";
+import { payloadOf, renderLoopGuidance, renderP3 } from "../loop/injection.js";
 import { emitLoopStateEvent, loopStateForClaim } from "../loop/driver.js";
 import type { LoopToolDeps } from "../loop/driver-face.js";
 import type { LoopRecord } from "../loop/registry.js";
@@ -89,12 +89,11 @@ export type DispatchLoopResult =
       readonly pool: ToolPoolSnapshot;
     }
 
-/** 等待处理状态段全文（认领响应携带——复用 renderInjection 的单段渲染闭包：尖括号净化
- *  闸门 + S4 轮次上限快照同径，与下一回合注入逐字同文。单登记注册表视图喂入——认领会话
- *  刚入接管集，entitled 投影命中该登记；零 statusLog——loop-injection 状态日志仍归下一
- *  回合注入径单点，认领副作用恒恰一条 loop-state） */
-function renderAwaitingSection(record: LoopRecord, sessionId: string, deps: DispatchTaskToolDeps): string {
-  return renderInjection(sessionId, { all: () => [], awaitingAll: () => [record] }, deps.loop.diag);
+/** 等待处理状态段全文（认领响应携带——共用渲染入口 renderLoopGuidance 单点（2.1）：登记与
+ *  相位直传、不按登记册反查；尖括号净化闸门与抛错兜底同径，与下一回合注入逐字同文。
+ *  单登记视图不再喂入——入口直接吃该登记） */
+function renderAwaitingSection(record: LoopRecord, deps: DispatchTaskToolDeps): string {
+  return renderLoopGuidance(record, "awaiting", undefined, deps.loop.diag);
 }
 
 /**
@@ -395,7 +394,7 @@ export function createDispatchTaskTool(deps: DispatchTaskToolDeps): TaskToolDefi
             kind: "claimed",
             loopId: awaitingRecord.id,
             slug,
-            section: renderAwaitingSection(awaitingRecord, sessionId, deps),
+            section: renderAwaitingSection(awaitingRecord, deps),
             pool,
           };
         }

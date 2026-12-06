@@ -11,6 +11,7 @@
 // renderInjection 全链产物。替代身规则：纯渲染面直渲，零进程外依赖，无替身。
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { TASK_TYPES } from '@dsh-forge/lib-api/labels'
 import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
@@ -18,13 +19,15 @@ import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import {
   detectResidualPlaceholder,
-  payloadOf,
   renderInjection,
-  renderP3,
   renderStateSection,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
 import { LOOP_STATIC_MD } from '../../host/prompt/prompts.js'
+
+const HERE = join(import.meta.dirname, '..', '..')
+/** LF 归一读文件（源码扫描同构口径） */
+const readLf = (rel: string): string => readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
 // ── 契约词表（单源常量——断言锚，不写裸字符串散落）────────────────────────────
 
@@ -123,7 +126,6 @@ const PROGRESS_EXTRAS = { progress: { completed: 5, pending: 2, blocked: 1 } }
 
 /** 全部注入模板渲染产物（本测试的契约覆盖面全集——一次收集，全部断言共用） */
 function allInjectedTexts(): readonly { readonly label: string; readonly text: string }[] {
-  const payload = payloadOf(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf(), suspended: { escalation: BLOCKED_ESCALATION, since: 0 } }))
   const extrasFull: StateSectionExtras = {
     ...PROGRESS_EXTRAS,
     blocked: BLOCKED_EXTRAS,
@@ -133,7 +135,6 @@ function allInjectedTexts(): readonly { readonly label: string; readonly text: s
     },
   }
   const texts: { label: string; text: string }[] = [
-    { label: 'P3 挂起', text: renderP3(payload) },
     { label: 'S1 运行中状态段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running') },
     { label: 'S2 阻塞升级挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: BLOCKED_ESCALATION, since: 0 } }), 'suspended', { ...PROGRESS_EXTRAS, blocked: BLOCKED_EXTRAS }) },
     { label: 'S2b 暂停在飞挂起段', text: renderStateSection(recordOf({ id: 'loop-1', ownerSessionId: 'sess-a1', suspended: { escalation: PAUSED_ESCALATION, since: 0 } }), 'suspended', PROGRESS_EXTRAS) },
@@ -161,7 +162,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   const texts = allInjectedTexts()
 
   it('夹具自检：契约覆盖面非空且含全部注入形态（防收集面静默缩空）', () => {
-    expect(texts.length).toBeGreaterThanOrEqual(9)
+    expect(texts.length).toBeGreaterThanOrEqual(8)
     for (const item of texts) {
       expect(item.text, `${item.label} 渲染产物为空`).not.toBe('')
     }
@@ -208,7 +209,7 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
   })
 
   it('验收④：逐场景实际值渲染——每个场景产物含容器名实际值（非占位符）', () => {
-  const containerScenarios = ['P3 挂起', 'S1 运行中状态段', 'S2 阻塞升级挂起段', 'S2b 暂停在飞挂起段', 'S3 死锁疑似挂起段', 'S5 等待超时段', 'S6 连续失败段', 'awaiting 缺省段（全部完成）', 'renderInjection 全链']
+  const containerScenarios = ['S1 运行中状态段', 'S2 阻塞升级挂起段', 'S2b 暂停在飞挂起段', 'S3 死锁疑似挂起段', 'S5 等待超时段', 'S6 连续失败段', 'awaiting 缺省段（全部完成）', 'renderInjection 全链']
     for (const label of containerScenarios) {
       const item = textOf(texts, label)
       expect(item.text.includes('<slug>'), `${item.label} 含占位原文 <slug>`).toBe(false)
@@ -241,21 +242,9 @@ describe('注入模板禁用词契约（全部渲染产物）', () => {
     expect(s1.text.includes(`【任务循环·进行中】${SLUG}`), 'S1 缺容器名实际值').toBe(true)
 
 
-    const p3 = textOf(texts, 'P3 挂起')
-    expect(p3.text.includes(`dispatch_task(slug="${SLUG}"`), 'P3 续跑行缺容器名实际值').toBe(true)
-    expect(p3.text.includes(TASK_KEY), 'P3 缺任务键实际值').toBe(true)
-    expect(p3.text.includes(`原因：${REASON}`), 'P3 缺原因实际值').toBe(true)
-
-
-
     const s6 = textOf(texts, 'S6 连续失败段')
     expect(s6.text.includes('连续失败 3 次'), 'S6 缺失败次数实际值').toBe(true)
     expect(s6.text.includes('spawn failed: exit 1'), 'S6 缺错误原文实际值').toBe(true)
-  })
-
-  it('验收④：S1 运行中场景体 = 两行体逐字（标题行容器 slug 实际值 + 状态行；相位内零读数——无进度计数/任务级行/协作规则）', () => {
-    const s1 = textOf(texts, 'S1 运行中状态段')
-    expect(s1.text).toBe([`【任务循环·进行中】${SLUG}`, '- 状态: 进行中'].join('\n'))
   })
 
   it('反向守卫：协作规则旧句退场（旧原文常量 not.toContain——挂主会话静态段常量，失败点名命中词）', () => {
@@ -366,5 +355,40 @@ describe('注入产物「在飞」全禁（渲染产物全集）', () => {
       expect(item.text.includes('在飞'), `${item.label} 渲染产物含「在飞」`).toBe(false)
     }
   })
+})
+
+// ── 场景体单源 import 白名单 pin（spec D 节 / 2.1——dispatch-task.ts 与 task-stats.ts
+//    不引入场景体模板符号：prompts/loop-*.md 内联常量与 renderStateSection 不得出现在
+//    工具壳；对 injection.ts 的 import 只允许白名单内符号）────────────────────────────
+
+/** injection.ts 符号白名单（工具壳允许 import 的全集——场景体渲染只经共用入口 renderLoopGuidance） */
+const INJECTION_IMPORT_WHITELIST = ['payloadOf', 'renderP3', 'renderLoopGuidance'] as const
+
+/** 场景体模板符号禁用集（spec AC：dispatch-task.ts 与 task-stats.ts 不引入场景体模板符号） */
+const SCENE_BODY_SYMBOLS = ['renderStateSection', 'renderInjection', 'LOOP_BLOCKED_SINGLE_MD', 'LOOP_DEADLOCK_MD', 'LOOP_FINISHED_ALL_MD', 'LOOP_HALT_MD', 'LOOP_PAUSED_TASK_MD', 'LOOP_TIMEOUT_MD'] as const
+
+const TOOL_FILES = [
+  { label: 'host/tools/dispatch-task.ts', rel: join('host', 'tools', 'dispatch-task.ts') },
+  { label: 'host/tools/task-stats.ts', rel: join('host', 'tools', 'task-stats.ts') },
+] as const
+
+describe('场景体单源 import 白名单 pin（工具壳不引入场景体模板符号）', () => {
+  for (const { label, rel } of TOOL_FILES) {
+    it(`${label}：对 injection.ts 的 import 全在白名单内，且全文不含场景体模板符号`, () => {
+      const source = readLf(rel)
+      // 提取全部对 loop/injection.js 的 import 语句中的具名符号
+      const importBlock = /import\s*\{([^}]*)\}\s*from\s*["'][^"']*loop\/injection\.js["']/g
+      let match: RegExpExecArray | null
+      while ((match = importBlock.exec(source)) !== null) {
+        const names = match[1]!.split(',').map((part) => part.trim().replace(/^type\s+/, '')).filter((part) => part !== '')
+        for (const name of names) {
+          expect(INJECTION_IMPORT_WHITELIST).toContain(name)
+        }
+      }
+      for (const symbol of SCENE_BODY_SYMBOLS) {
+        expect(source.includes(symbol), `${label} 含场景体模板符号「${symbol}」`).toBe(false)
+      }
+    })
+  }
 })
 

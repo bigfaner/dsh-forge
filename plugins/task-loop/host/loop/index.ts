@@ -87,9 +87,10 @@ export {
   detectResidualPlaceholder,
   payloadOf,
   renderInjection,
+  renderLoopGuidance,
   renderP3,
 } from "./injection.js";
-export type { InjectionPayload } from "./injection.js";
+export type { InjectionPayload, LoopGuidancePhase } from "./injection.js";
 // 改进7 · e2e 红灯基线门（宿主装配面真接线——bug ca061ef6）
 export {
   createE2eBaselineFace,

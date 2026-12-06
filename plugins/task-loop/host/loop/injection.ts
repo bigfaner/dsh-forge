@@ -651,6 +651,44 @@ export function renderStateSection(record: LoopRecord, phase: LoopPhase, extras?
 }
 
 /**
+ * 共用渲染入口的相位视图（LoopPhase 全集 + "stopped"——用户停止的循环不进任何册，
+ * 恒零指引；入口对非挂起 / 等待处理相位一律返回空串）。
+ */
+export type LoopGuidancePhase = LoopPhase | "stopped";
+
+/**
+ * 共用渲染入口（task-loop-status-off-system-prompt 2.1——通知、dispatch_task 响应、
+ * task_stats 响应三处共用的唯一场景体渲染点）：直接接收循环登记与相位（纯函数、零
+ * 模块级可变状态——宿主重启即丢的 owner 会话锚教训：读数由调用方现查直传，本入口
+ * 不按登记册反查——等待处理的结算通知发出时登记尚未转入等待处理册）。
+ * 仅挂起 / 等待处理相位经 renderStateSection 对应场景体渲染全文；运行中 / 已停止
+ * 及其它相位返回空串。渲染抛错 → 兜底文本（标题行 + 「状态详情不可用，用 query_task
+ * 查询」）+ loop-injection-fallback warn 告警（diag 缝缺席 = 静默兜底，循环行为不变）。
+ */
+export function renderLoopGuidance(
+  record: LoopRecord,
+  phase: LoopGuidancePhase,
+  extras?: StateSectionExtras,
+  diag?: ForgeDiagEmitFace,
+): string {
+  if (phase !== "suspended" && phase !== "awaiting") return "";
+  const contextSlug = record.source.slug;
+  try {
+    return checkPlaceholders(FORGE_TASK_LOOP_SECTION_NAME, contextSlug, renderStateSection(record, phase, extras), (message, slug) => {
+      emitForgeDiag(diag, { level: "warn", event: "loop-injection-sanitize", message: `[forge:task-loop] ${slug} ${message}` });
+    });
+  } catch (error) {
+    const errorText = error instanceof Error ? error.message : String(error);
+    emitForgeDiag(diag, {
+      level: "warn",
+      event: "loop-injection-fallback",
+      message: `[forge:task-loop] 指引渲染抛错，走兜底输出（loop-injection-fallback）：容器=${contextSlug} 错误=${errorText}`,
+    });
+    return sanitizeAngleBrackets(`【任务循环·${PHASE_STATE_WORD[phase]}】${contextSlug}\n状态详情不可用，用 query_task 查询`);
+  }
+}
+
+/**
  * loop-injection 发射缝（状态日志——end-of-loop-instruction 1.11：某会话渲染出的注入文本
  * 与上一次记录不同时经此缝向 dispatch.jsonl 追加一条 loop-injection；文本未变不重复记，
  * 全文不截断。loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
