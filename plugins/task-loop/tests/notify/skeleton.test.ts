@@ -3,11 +3,14 @@
 // 「统一骨架与文案原则」段 + decisions #24/#25/#27 的机械面锚。
 import { describe, expect, it } from "vitest";
 import {
+  GUIDANCE_BLOCK_HEADER,
   MECHANISM_WORDS,
   findMechanismWords,
   line,
   nextActionLine,
   nextActionPromptUser,
+  NEXT_ACTION_BY_INJECTION,
+  NEXT_ACTION_BY_INJECTION_TEXT,
   NEXT_ACTION_NONE,
   NEXT_ACTION_FORBIDDEN,
   NEXT_ACTION_PATTERN,
@@ -55,9 +58,16 @@ describe("S4 · 下一步动作封闭族（decisions #27④ + ⑰ 停止终局�
     )
   })
 
-  it("封闭模式：仅接受 无 / 禁止任何行动 / 提示用户\"<文本>\"（含可选问询后缀）", () => {
+  it("按本消息下方的状态指引处理 值渲染（挂起/等待处理族——指向消息自身携带的指引）", () => {
+    expect(nextActionLine(NEXT_ACTION_BY_INJECTION)).toBe("下一步动作: 按本消息下方的状态指引处理")
+    expect(NEXT_ACTION_BY_INJECTION_TEXT).not.toContain("系统提示词")
+  })
+
+  it("封闭模式：仅接受 无 / 禁止任何行动 / 按本消息下方的状态指引处理 / 提示用户\"<文本>\"（含可选问询后缀）", () => {
     expect(NEXT_ACTION_PATTERN.test("无")).toBe(true)
     expect(NEXT_ACTION_PATTERN.test("禁止任何行动——不得派发任务、重开循环或执行其它操作")).toBe(true)
+    expect(NEXT_ACTION_PATTERN.test("按本消息下方的状态指引处理")).toBe(true)
+    expect(NEXT_ACTION_PATTERN.test("按系统提示词的状态指引处理")).toBe(false)
     expect(NEXT_ACTION_PATTERN.test("提示用户\"执行 /run-dag-tasks\"")).toBe(true)
     expect(NEXT_ACTION_PATTERN.test("提示用户\"环境排查\"，并在问询中决定")).toBe(true)
     expect(NEXT_ACTION_PATTERN.test("执行 /run-dag-tasks")).toBe(false)
@@ -144,5 +154,73 @@ describe("S4 · validateNarrative 骨架校验", () => {
   it("机制词入文报问题", () => {
     const bad = ["[forge·受阻] 任务源: m2-pipeline", "系统: 处置代理已介入", "下一步动作: 无"].join("\n")
     expect(validateNarrative(bad).some((p) => p.includes("机制词"))).toBe(true)
+  })
+})
+
+describe("2.6 · 指引块整块豁免与全通知校验（task-loop-status-off-system-prompt）", () => {
+  /** 指引全文（含「key: val」形行、值内冒号、机制词——豁免靶数据） */
+  const GUIDANCE = [
+    "【任务循环·全部完成】m2-pipeline",
+    "进度: 已完成: 6 个（followup 退避复盘，收口前处置代理接管）",
+    "非骨架行，值内冒号：全角也随意",
+  ].join("\n")
+
+  /** 含指引块的完整通知（narrator 发送形态：摘要正文 → 时间行 → 指引块） */
+  const notice = [
+    "[forge·循环结束] 任务源: m2-pipeline — 全部完成",
+    "状态: 已完成 6 · 已阻塞 0 · 异常任务 0",
+    "下一步动作: 按本消息下方的状态指引处理",
+    "时间: 2026-12-06 00:21:31",
+    "",
+    GUIDANCE_BLOCK_HEADER,
+    "",
+    GUIDANCE,
+  ].join("\n")
+
+  it("含指引块的通知（摘要 + 时间行 + 指引块）整条通过校验", () => {
+    expect(validateNarrative(notice)).toEqual([])
+  })
+
+  it("指引块整块豁免：块内「key: val」形、值内冒号、机制词均不报问题", () => {
+    const problems = validateNarrative(notice)
+    expect(problems.some((p) => p.includes("值内出现冒号"))).toBe(false)
+    expect(problems.some((p) => p.includes("机制词"))).toBe(false)
+    expect(problems.some((p) => p.includes("非 key: val"))).toBe(false)
+  })
+
+  it("块外照旧：摘要正文仍拒值内冒号", () => {
+    const bad = notice.replace("状态: 已完成 6 · 已阻塞 0 · 异常任务 0", "状态: 已完成: 6")
+    expect(validateNarrative(bad).some((p) => p.includes("值内出现冒号"))).toBe(true)
+  })
+
+  it("块外照旧：摘要正文仍拒机制词", () => {
+    const bad = notice.replace("状态: 已完成 6 · 已阻塞 0 · 异常任务 0", "状态: 处置代理已收口")
+    expect(validateNarrative(bad).some((p) => p.includes("机制词"))).toBe(true)
+  })
+
+  it("类型行前缀照常生效（含指引块时仍强制）", () => {
+    expect(validateNarrative(notice.replace("[forge·循环结束] ", "")).some((p) => p.includes("类型行前缀"))).toBe(true)
+  })
+
+  it("「下一步动作恰一行」照常生效：缺行、两行、越封闭族均报问题（含指引块时仍强制）", () => {
+    const missing = notice.split("\n").filter((raw) => !raw.startsWith("下一步动作:")).join("\n")
+    expect(validateNarrative(missing).some((p) => p.includes("恰一行"))).toBe(true)
+    const doubled = notice.replace(
+      "时间: 2026-12-06 00:21:31",
+      "下一步动作: 无\n时间: 2026-12-06 00:21:31",
+    )
+    expect(validateNarrative(doubled).some((p) => p.includes("恰一行"))).toBe(true)
+    const outOfFamily = notice.replace("下一步动作: 按本消息下方的状态指引处理", "下一步动作: 自行决定")
+    expect(validateNarrative(outOfFamily).some((p) => p.includes("封闭族"))).toBe(true)
+  })
+
+  it("无指引块、时间行收尾的形态（guidanceOf 缺席）同样通过；时间行冒号豁免", () => {
+    const text = [
+      "[forge·挂起] 任务源: feat-x",
+      "系统: 循环挂起，指引见本消息下方",
+      "下一步动作: 按本消息下方的状态指引处理",
+      "时间: 2026-12-06 00:21:31",
+    ].join("\n")
+    expect(validateNarrative(text)).toEqual([])
   })
 })

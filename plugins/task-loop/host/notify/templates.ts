@@ -1,9 +1,9 @@
 // notify · 场景模板（S4 纯模块——end-of-loop-instruction 骨架重写后规格）。
 // 七场景两族骨架：
-// · 挂起族（⑩ S2 / ⑩b S2b / ⑭ S3）：类型行、任务行、「指引见系统提示词」、下一步动作——
-//   消息不含行动指引正文（指引逐回合注入系统提示词状态段）；徽标「已阻塞」「挂起」。
+// · 挂起族（⑩ S2 / ⑩b S2b / ⑭ S3）：类型行、任务行、「指引见本消息下方」、下一步动作
+//   「按本消息下方的状态指引处理」——指引全文随消息尾部的状态指引块送达；徽标「已阻塞」「挂起」。
 // · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：类型行、状态行、每任务一行概要、复盘材料清单、
-//   下一步动作「按系统提示词的状态指引处理」；徽标「循环结束」。
+//   下一步动作「按本消息下方的状态指引处理」；徽标「循环结束」。
 // · ⑰ S7 用户停止：状态行「已完成 N · 进行中任务 X 已转为已中断」，下一步动作 = 禁止任何行动。
 // 指引块占位（task-loop-status-off-system-prompt 2.5）：挂起族与结算族六个模板末尾追加
 // 指引块标题行占位（GUIDANCE_BLOCK_HEADER）——指引全文由 narrator 发送前经 guidanceOf
@@ -16,10 +16,13 @@ import {
   nextActionLine,
   NEXT_ACTION_BY_INJECTION,
   NEXT_ACTION_FORBIDDEN,
-  NEXT_ACTION_NONE,
   sanitizeValue,
   typeLine,
+  GUIDANCE_BLOCK_HEADER,
 } from "./skeleton.js";
+
+// 指引块起始标记行正本在 skeleton（纯文本面，2.6 骨架校验整块豁免的起始标记）——转出复用既有导出面
+export { GUIDANCE_BLOCK_HEADER };
 
 // ─────────────────────────── 场景载荷 ───────────────────────────
 
@@ -145,15 +148,15 @@ function retroMaterialSection(materials: readonly string[] | undefined): readonl
   return (materials ?? []).map((item) => `复盘材料: ${item}`)
 }
 
-/** 指引行（挂起族固定——行动指引只在系统提示词状态段，消息不携带正文） */
-const GUIDE_LINE = "系统: 循环挂起，指引见系统提示词"
+/** 指引行（挂起族固定——指引全文随本消息尾部的状态指引块送达，按消息行动） */
+const GUIDE_LINE = "系统: 循环挂起，指引见本消息下方"
 
 /**
  * 指引块标题行占位（task-loop-status-off-system-prompt 2.5——挂起族与结算族六模板末尾
- * 追加；逐字节固定，skeleton 校验豁免以该行为切分锚（2.6）。指引全文由 narrator 发送前
- * 经 guidanceOf 读缝取共用渲染入口产物填充在时间行之后：标题行 + 空行 + 全文。
+ * 追加；逐字节固定，skeleton 校验以该行为整块豁免的起始标记（2.6）。指引全文由 narrator
+ * 发送前经 guidanceOf 读缝取共用渲染入口产物填充在时间行之后：标题行 + 空行 + 全文。
+ * （2.6 起正本定义迁至 skeleton，此处转出复用既有导出面。）
  */
-export const GUIDANCE_BLOCK_HEADER = "──── 状态指引 ────"
 
 /** ⑩ 阻塞（S2——挂起族：徽标「已阻塞」）（followup·异常径） */
 export function blockedAskUser(p: BlockedAskUserPayload): string {
@@ -161,7 +164,7 @@ export function blockedAskUser(p: BlockedAskUserPayload): string {
     typeLine("已阻塞", "任务源", p.sourceSlug),
     line("任务", `${p.taskLabel} — 已阻塞 — ${p.reasonSummary}`),
     GUIDE_LINE,
-    nextActionLine(NEXT_ACTION_NONE),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
     // 指引块占位（2.5）——标题行收尾，全文由 narrator 填充在时间行之后
     GUIDANCE_BLOCK_HEADER,
   ].join("\n")
@@ -173,7 +176,7 @@ export function taskPaused(p: TaskPausedPayload): string {
     typeLine("挂起", "任务源", p.sourceSlug),
     line("任务", `${p.taskLabel} — 已挂起 — ${p.reasonSummary}`),
     GUIDE_LINE,
-    nextActionLine(NEXT_ACTION_NONE),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
     GUIDANCE_BLOCK_HEADER,
   ].join("\n")
 }
@@ -197,7 +200,7 @@ export function blockedPool(p: BlockedPoolPayload): string {
     // 任务行清单接缝 = 「· 」——项恒以全角括注收尾（）· 项间无前置空格
     line("任务", p.blockedItems.map((item) => `${item.taskKey}（${item.note}）`).join("· ")),
     GUIDE_LINE,
-    nextActionLine(NEXT_ACTION_NONE),
+    nextActionLine(NEXT_ACTION_BY_INJECTION),
     GUIDANCE_BLOCK_HEADER,
   ].join("\n")
 }
