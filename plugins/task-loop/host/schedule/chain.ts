@@ -116,6 +116,13 @@ export function chainGateVerdictOf(input: {
 export interface ChainGateDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 门关闭） */
   readonly chainOf: () => { stateOf(session: unknown): ForgeScheduleState } | undefined;
+  /**
+   * 开链会话重捕获通报缝（bug 88e9b0d3——宿主重启后链 owner 会话锚丢失的恢复点）：
+   * 读出本会话投影有开链（state.open ∧ chainId 非 null）时以该会话通报；装配方接线
+   * recaptureChainOwnerSessionIfOpen（判据 = 本会话自己的投影，多会话不串链）。
+   * 缺席 = 零通报行为零变化。
+   */
+  readonly onOpenChainSession?: (session: unknown) => void;
   /** 诊断发射缝（拒绝路径 warn 留痕；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace;
 }
@@ -142,6 +149,15 @@ export function createChainGate(deps: ChainGateDeps): ChainGateFace {
         ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
       });
       return { ok: true };
+    }
+    // 开链会话重捕获通报（bug 88e9b0d3——判据 = 本会话投影 open ∧ chainId 非 null；
+    // 通报面异常 fail-soft，不影响门判定）
+    if (state.open && state.chainId !== null && deps.onOpenChainSession !== undefined) {
+      try {
+        deps.onOpenChainSession(input.session);
+      } catch {
+        // fail-soft——重捕获失败不外溢出编排门
+      }
     }
     const verdict = chainGateVerdictOf({ state, slug: input.slug });
     if (!verdict.ok) {

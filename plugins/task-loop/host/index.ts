@@ -46,7 +46,7 @@ import type { EscalationAskFace } from "./loop/escalation-ask.js";
 import { createForgeScheduleDefinition } from "./commands/forge-schedule.js";
 import type { ForgeSpecsQuestionFace, MultiSelectAskFace } from "./schedule/questions.js";
 import { registerProgressEventVocabulary } from "./progress/index.js";
-import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type SessionProjectionsFace } from "./schedule/projection.js";
+import { registerForgeScheduleProjection, type ForgeScheduleProjectionHandle, type ForgeScheduleState, type SessionProjectionsFace } from "./schedule/projection.js";
 import { createChainGate, createRetroDoneJudge, createStopChain, type ChainGateFace } from "./schedule/chain.js";
 import { ownerActiveLoopOf } from "./dispatch-core/index.js";
 import { withSessionIdentity, type TaskToolDefinitionFace, type TaskToolExecFace } from "./tools/faces.js";
@@ -317,11 +317,18 @@ export function registerToolFamily(
 ): { dispose: () => void; driver: LoopDriver } {
   const toolsFace = toolsFaceOf(ctx);
   const register = typeof toolsFace?.register === "function" ? toolsFace.register.bind(toolsFace) : undefined;
+  // 开链会话锚重捕获接线（bug 88e9b0d3——两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
+  // 会话触点；判据 = 该会话自己的投影显示有开链，单链单锚不覆盖）
+  const anchorRecaptureDiag = createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit);
+  const onAnchorCandidate = (session: unknown): void => {
+    recaptureChainOwnerSessionIfOpen(session, anchorRecaptureDiag);
+  };
   // dispatch_task 编排门（forge-schedule-command §4——schedule/chain.ts 工厂）：
   // 投影句柄读缝现查（forgeScheduleProjectionHandleOf——仅投影缝缺席 = 门关闭；
   // 完成标记读投影 done，检查点读面不进门）+ 诊断发射缝（ctx.emit 收窄）。
   const chainGate: ChainGateFace = createChainGate({
     chainOf: () => forgeScheduleProjectionHandleOf(),
+    onOpenChainSession: onAnchorCandidate,
     ...(createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) !== undefined
       ? { diag: createDiagEmitter((ctx as { emit?: (event: string, payload: Record<string, unknown>) => void }).emit) }
       : {}),
@@ -344,10 +351,10 @@ export function registerToolFamily(
   if (register === undefined) {
     diag("[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）", "warn");
     // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
-    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd });
+    const bare = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate });
     return { dispose: () => bare.disposeLoop(), driver: bare.driver };
   }
-  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd });
+  const family = assembleTaskLoopToolFamily({ services, ctx, diag, chainGate, onLoopAbnormalEnd, onAnchorCandidate });
   const disposers: (() => void)[] = [];
   for (const definition of family.tools) {
     try {
@@ -799,6 +806,40 @@ export function captureChainOwnerSession(session: unknown): void {
 /** 链 owner 会话锚读面（retro-done 判定钩子现查——未建链 = undefined）。 */
 export function chainOwnerSessionOf(): unknown {
   return chainOwnerSession;
+}
+
+/**
+ * 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级锚回 undefined，retro-done
+ * 判定钩子 / S4 编排提示 / stopChain 三处读缝失效而链静默停止推进）。单链单锚语义不变：
+ *   - 锚已在 = no-op（不覆盖既有锚）；
+ *   - 投影句柄未就绪 / stateOf 抛错 = fail-soft no-op；
+ *   - 判据 = 「该会话自己的投影显示有开链」（state.open ∧ chainId 非 null）——多会话
+ *     各有各的投影状态时不串链（不按「任意会话」取锚）；
+ *   - 命中 = captureChainOwnerSession + info 诊断留痕（恢复可见，不静默）。
+ * 消费点 = 手里有会话引用的读缝（dispatch_task 编排门、record_impl_checkpoint 会话触点）：
+ * S4 提示组装路径本身不持会话引用（锚是其唯一会话源），无法承载重捕获——重捕获先于
+ * 该路径的下游读缝发生即可（装配级测试验证 S4 推进行随重捕获重新出现）。
+ */
+export function recaptureChainOwnerSessionIfOpen(session: unknown, diag?: ForgeDiagEmitFace): void {
+  if (session === undefined || session === null) return;
+  if (chainOwnerSession !== undefined) return;
+  const handle = forgeScheduleProjectionHandleOf();
+  if (handle === undefined) return;
+  let state: ForgeScheduleState;
+  try {
+    state = handle.stateOf(session);
+  } catch {
+    return;
+  }
+  if (!state.open || state.chainId === null) return;
+  captureChainOwnerSession(session);
+  const sessionId = (session as { id?: unknown }).id;
+  emitForgeDiag(diag, {
+    level: "info",
+    event: "forge-schedule",
+    message: `链 owner 会话锚重捕获（宿主重启恢复）：chainId=${state.chainId}`,
+    ...(typeof sessionId === "string" ? { sessionId } : {}),
+  });
 }
 
 const taskLoopPlugin: TaskLoopPlugin = (ctx: unknown, config: TaskLoopHostConfig = {}): (() => void) => {

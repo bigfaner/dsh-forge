@@ -199,3 +199,44 @@ describe("createChainGate · 拒绝路径诊断（测试策略第 10 类）", ()
     expect(diag).toEqual([]);
   });
 });
+
+// ─────────────────────────── 开链会话重捕获通报（bug 88e9b0d3） ───────────────────────────
+
+describe("createChainGate · 开链会话重捕获通报（bug 88e9b0d3）", () => {
+  it("会话投影有开链 → onOpenChainSession 以 input.session 通报（门判定语义零变化）", () => {
+    const seen: unknown[] = [];
+    const gate = createChainGate({
+      ...harnessDeps(),
+      onOpenChainSession: (s: unknown) => {
+        seen.push(s);
+      },
+    });
+    const session = { id: "sess-owner" };
+    const verdict = gate({ session, sessionId: "s-1", projectKey: "pk", slug: "a" });
+    expect(seen).toEqual([session]);
+    expect(verdict).toEqual({ ok: true });
+  });
+
+  it("链已结束（open=false）→ 不通报", () => {
+    const seen: unknown[] = [];
+    const gate = createChainGate({
+      ...harnessDeps({ handle: { stateOf: () => ({ ...chainState(["a"]), open: false }) } }),
+      onOpenChainSession: (s: unknown) => {
+        seen.push(s);
+      },
+    });
+    gate(INPUT("a"));
+    expect(seen).toEqual([]);
+  });
+
+  it("onOpenChainSession 抛错 → 判定不受影响（fail-soft，通报面异常不外溢）", () => {
+    const gate = createChainGate({
+      ...harnessDeps(),
+      onOpenChainSession: () => {
+        throw new Error("recapture boom");
+      },
+    });
+    expect(gate(INPUT("a"))).toEqual({ ok: true });
+    expect(gate(INPUT("b")).ok).toBe(false);
+  });
+});

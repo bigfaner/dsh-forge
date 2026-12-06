@@ -52,6 +52,12 @@ export interface ImplCheckpointToolDeps {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string;
   /** 会话工作目录 HEAD 解析缝（缺省 = dispatch-core gitHeadCommit——单测注入桩） */
   readonly resolveHeadCommit?: HeadCommitResolver;
+  /**
+   * 会话触点通报缝（bug 88e9b0d3——appendCheckpoint 之前以 exec.agent.session 通报，
+   * 装配方接线 recaptureChainOwnerSessionIfOpen：宿主重启后锚丢失时 retro-done 写点
+   * 前重捕获链 owner 会话锚）。缺席 = 零通报行为零变化。
+   */
+  readonly onSessionTouch?: (session: unknown) => void;
   /** 诊断发射缝（无 HEAD 降级留痕——缺席 = 零留痕静默，生产装配恒注入） */
   readonly diag?: ForgeDiagEmitFace;
 }
@@ -191,6 +197,16 @@ export function createRecordImplCheckpointTool(deps: ImplCheckpointToolDeps): Ta
           message: `record_impl_checkpoint: no base commit resolvable for ${parsed.slug} — base_commit_hash stored as empty (无 HEAD)`,
           projectId: projectKey,
         });
+      }
+      // 会话触点通报（bug 88e9b0d3——appendCheckpoint 之前：重捕获必须先于 retro-done
+      // 判定钩子；通报面异常 fail-soft 不阻检查点写入）
+      const touchSession = (exec.agent as { session?: unknown } | undefined)?.session;
+      if (touchSession !== undefined && touchSession !== null && deps.onSessionTouch !== undefined) {
+        try {
+          deps.onSessionTouch(touchSession);
+        } catch {
+          // fail-soft——通报异常不影响检查点写入语义
+        }
       }
       // wave_seq：mark 带序数（review-wave-<n>）时透传该序数；否则不传——域侧既有规则自动递增
       const checkpoint = await deps.checkpoints.appendCheckpoint({

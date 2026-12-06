@@ -166,6 +166,28 @@ describe("record_impl_checkpoint 入参瘦身", () => {
     expect("text" in text ? text.text : "").toContain("无 HEAD");
   });
 
+  it("onSessionTouch：appendCheckpoint 前以 exec.agent.session 通报（锚重捕获缝——bug 88e9b0d3）", async () => {
+    const order: string[] = [];
+    const touched: unknown[] = [];
+    const svc = createCheckpointsService({
+      db: h.db,
+      events: h.events,
+      onCheckpointAppended: () => order.push("hook"),
+    });
+    const deps: ImplCheckpointToolDeps = {
+      ...makeDeps({ tasks: fakeTasks({}), checkpoints: svc, head: "abc123" }),
+      onSessionTouch: (s: unknown) => {
+        touched.push(s);
+        order.push("touch");
+      },
+    };
+    const tool = createRecordImplCheckpointTool(deps);
+    await tool.execute({ slug: "alpha", mark: "retro-done" }, execWithCwd("Z:\\ws"));
+    // 触点先于钩子：重捕获必须发生在 retro-done 编排判定之前
+    expect(order).toEqual(["touch", "hook"]);
+    expect(touched).toEqual([{ id: "s1", header: { cwd: "Z:\\ws" } }]);
+  });
+
   it("里程碑重复被拒：错误信息写明已存在的 mark（typed 拒写零副作用）", async () => {
     const svc = createCheckpointsService({ db: h.db, events: h.events });
     const deps = makeDeps({ tasks: fakeTasks({}), checkpoints: svc, head: "abc123" });

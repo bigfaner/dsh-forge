@@ -75,6 +75,11 @@ export interface ToolFamilyAssemblyInput {
   readonly chainGate?: ChainGateFace;
   /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
   readonly onLoopAbnormalEnd?: LoopDriverDeps["onLoopAbnormalEnd"];
+  /**
+   * 开链会话锚候选通报（bug 88e9b0d3——record_impl_checkpoint 会话触点缝透传，接线
+   * recaptureChainOwnerSessionIfOpen；缺席 = 零通报行为零变化）。
+   */
+  readonly onAnchorCandidate?: (session: unknown) => void;
 }
 
 /** 装配产物：注册清单（官方 tools 缝逐枚注册）+ 循环内核卸载收口 */
@@ -467,6 +472,7 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
       checkpoints: services.checkpoints,
       tasks: services.tasks,
       resolveProjectKey,
+      ...(input.onAnchorCandidate !== undefined ? { onSessionTouch: input.onAnchorCandidate } : {}),
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
     createQueryImplCheckpointsTool({ checkpoints: services.checkpoints, tasks: services.tasks, resolveProjectKey }),

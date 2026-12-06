@@ -1,0 +1,214 @@
+// 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级 chainOwnerSession 回 undefined，
+// 三处读缝失效：retro-done 钩子零判定 / S4 编排提示缺席 / stopChain 零停链）。
+// 单元面（经正式装配入口 taskLoopPlugin——重捕获助手读模块级投影句柄与锚，单元语义
+// 也在装配内验证）+ 装配面（模拟重启：新插件实例 + 既有会话投影 created 未结束 →
+// owner 会话下一次触碰（record_impl_checkpoint）重捕获锚 → retro-done 写出 node-done，
+// S4 编排推进行重新出现）。
+// 重捕获判据 = 「该会话自己的投影显示有开链」（state.open === true）——多会话各有各的
+// 投影状态时不串链；锚已在 = 不覆盖（单链单锚）。
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import taskLoopPlugin, {
+  captureChainOwnerSession,
+  chainOwnerSessionOf,
+  forgeScheduleProjectionHandleOf,
+} from "../../host/index.js";
+import { createLoopRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import { resetLoopInjectionLog } from "../../host/loop/injection.js";
+import { initForgeScheduleState, type ForgeScheduleState } from "../../host/schedule/projection.js";
+import type { ForgePromptSection } from "../../host/faces.js";
+
+/** 投影句柄就绪等待（注册为 fire-and-forget promise——句柄经闭包变量承载） */
+async function untilReady(cond: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !cond(); i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+interface Harness {
+  readonly dispose: () => void;
+  readonly registry: ReturnType<typeof createLoopRegistry>;
+  readonly appends: Array<{ type: string; data: unknown }>;
+  readonly session: { id: string; header: { cwd: string }; append: (type: string, data: unknown) => void };
+  readonly registered: Array<{ name: string; execute(args: unknown, exec: unknown): Promise<unknown> }>;
+  readonly sections: readonly ForgePromptSection[];
+  setState(next: ForgeScheduleState): void;
+}
+
+/**
+ * 「宿主重启」组合根：锚先清空（captureChainOwnerSession(undefined)——重启后模块级
+ * 变量回 undefined 的同义态），再以全新 taskLoopPlugin 实例装配（新 db/tasksHome），
+ * 投影读缝桩只对 owner 会话返回给定状态（他会话 = 空日志初始态——不串链判据的负样本面）。
+ */
+async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
+  captureChainOwnerSession(undefined); // 模拟重启：锚丢失
+  const registry = createLoopRegistry();
+  const appends: Array<{ type: string; data: unknown }> = [];
+  const session = {
+    id: "sess-owner",
+    header: { cwd: "Z:\\project\\anchor-recapture-demo" },
+    append: (type: string, data: unknown) => {
+      appends.push({ type, data });
+    },
+  };
+  const registered: Harness["registered"] = [];
+  const sections: ForgePromptSection[] = [];
+  let current = state;
+  const ctx = {
+    reflect: {
+      provide(): void {},
+      get(): unknown {
+        return undefined;
+      },
+    },
+    plugin(): void {},
+    emit(): void {},
+    inject(_deps: readonly string[], _cb: (scope: Record<string, unknown>) => void): void {},
+    systemPrompt: {
+      section: (s: ForgePromptSection) => {
+        sections.push(s);
+        return () => {};
+      },
+    },
+    sessionProjections: {
+      register: async () => ({
+        stateOf: (s: unknown): ForgeScheduleState => (s === session ? current : initForgeScheduleState()),
+      }),
+    },
+    tools: {
+      register: (definition: unknown) => {
+        registered.push(definition as Harness["registered"][number]);
+        return () => {};
+      },
+    },
+  };
+  const dispose = taskLoopPlugin(ctx, {
+    home: mkdtempSync(join(tmpdir(), "tl-anchor-home-")),
+    dbFile: ":memory:",
+    tasksHome: mkdtempSync(join(tmpdir(), "tl-anchor-")),
+    registry,
+    diag: () => {},
+  });
+  await untilReady(() => forgeScheduleProjectionHandleOf() !== undefined);
+  expect(forgeScheduleProjectionHandleOf()).toBeDefined();
+  return {
+    dispose,
+    registry,
+    appends,
+    session,
+    registered,
+    sections,
+    setState: (next: ForgeScheduleState) => {
+      current = next;
+    },
+  };
+}
+
+describe("链 owner 会话锚重捕获（bug 88e9b0d3）", () => {
+  beforeEach(() => {
+    resetLoopInjectionLog();
+  });
+  afterEach(() => {
+    resetLoopInjectionLog();
+  });
+
+  it("锚丢失 + 会话投影有开链 → record_impl_checkpoint 触碰重捕获锚，retro-done 写出 node-done", async () => {
+    const h = await restartHarness({ chainId: "chain-1", slugs: ["alpha", "beta"], done: [], open: true });
+    try {
+      expect(chainOwnerSessionOf()).toBeUndefined(); // 重启后锚缺席
+      const record = h.registered.find((t) => t.name === "record_impl_checkpoint");
+      expect(record).toBeDefined();
+      await record!.execute({ slug: "alpha", mark: "retro-done" }, { agent: { session: h.session } });
+      // 重捕获发生（判据 = 本会话投影 open）
+      expect(chainOwnerSessionOf()).toBe(h.session);
+      // retro-done 判定钩子经重捕获的锚写出 node-done（且后续节点未全收口，不写 stopped）
+      expect(h.appends).toContainEqual({
+        type: "forge/schedule",
+        data: { action: "node-done", chainId: "chain-1", slug: "alpha" },
+      });
+      expect(h.appends.some((a) => (a.data as { action?: string }).action === "stopped")).toBe(false);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("会话投影无开链 → 不捕获、行为不变（零编排事件、锚保持缺席）", async () => {
+    const h = await restartHarness({ chainId: "chain-2", slugs: ["alpha"], done: [], open: false });
+    try {
+      const record = h.registered.find((t) => t.name === "record_impl_checkpoint")!;
+      await record.execute({ slug: "alpha", mark: "retro-done" }, { agent: { session: h.session } });
+      expect(chainOwnerSessionOf()).toBeUndefined();
+      expect(h.appends).toEqual([]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("锚已在（单链单锚）→ 不覆盖既有锚", async () => {
+    const h = await restartHarness({ chainId: "chain-3", slugs: ["alpha"], done: [], open: true });
+    try {
+      const other = { id: "sess-other", header: {}, append: () => {} };
+      captureChainOwnerSession(other);
+      const record = h.registered.find((t) => t.name === "record_impl_checkpoint")!;
+      await record.execute({ slug: "alpha", mark: "retro-done" }, { agent: { session: h.session } });
+      expect(chainOwnerSessionOf()).toBe(other);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("装配级 · 模拟重启全链：锚丢失时 S4 无编排推进行；owner 会话触碰后 node-done 写出且 S4 推进行重新出现", async () => {
+    const h = await restartHarness({ chainId: "chain-9", slugs: ["alpha-node", "next-node"], done: [], open: true });
+    try {
+      // 既有链头容器循环已收口（finished-all 等待处理登记——重启前遗留态）
+      const record = {
+        id: "loop-1",
+        ownerSessionId: "sess-owner",
+        source: { slug: "alpha-node" },
+        projectId: "proj-1",
+        takeoverSessions: new Set<string>(),
+        loopEnd: "finished-all",
+        progress: { completed: 1, pending: 0, blocked: 0 },
+      } as unknown as LoopRecord;
+      h.registry.register(record);
+      h.registry.awaitHandling(record);
+      const section = h.sections.find((s) => s.name === "forge:task-loop");
+      expect(section).toBeDefined();
+      // 锚缺席：S4 编排推进行缺席（bug 症状②）
+      const before = (section!.text as (context: { agent?: { id?: string } }) => string)({ agent: { id: "sess-owner" } });
+      expect(before).not.toContain("- 编排：");
+      expect(before).not.toContain("- 编排推进：");
+      // owner 会话下一次触碰（记 retro-done）→ 重捕获 + node-done
+      const recordTool = h.registered.find((t) => t.name === "record_impl_checkpoint")!;
+      await recordTool.execute({ slug: "alpha-node", mark: "retro-done" }, { agent: { session: h.session } });
+      expect(h.appends).toContainEqual({
+        type: "forge/schedule",
+        data: { action: "node-done", chainId: "chain-9", slug: "alpha-node" },
+      });
+      // 投影折叠推进（真实投影由 node-done 事件折叠——桩按状态置 done，链头推导到 next-node）
+      h.setState({ chainId: "chain-9", slugs: ["alpha-node", "next-node"], done: ["alpha-node"], open: true });
+      // S4 编排推进行重新出现（症状②消除——下一节点接力句指名 next-node）
+      const after = (section!.text as (context: { agent?: { id?: string } }) => string)({ agent: { id: "sess-owner" } });
+      expect(after).toContain("- 编排：本容器属于自动编排链 chain-9，序位 1");
+      expect(after).toContain(
+        "- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task",
+      );
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("他会话触碰（其投影无开链）→ 不捕获该会话（不串链）", async () => {
+    const h = await restartHarness({ chainId: "chain-4", slugs: ["alpha"], done: [], open: true });
+    try {
+      const stranger = { id: "sess-stranger", header: { cwd: "Z:\\project\\anchor-recapture-demo" }, append: () => {} };
+      const record = h.registered.find((t) => t.name === "record_impl_checkpoint")!;
+      await record.execute({ slug: "alpha", mark: "retro-done" }, { agent: { session: stranger } });
+      expect(chainOwnerSessionOf()).toBeUndefined();
+    } finally {
+      h.dispose();
+    }
+  });
+});
