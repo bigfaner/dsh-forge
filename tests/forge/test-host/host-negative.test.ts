@@ -84,8 +84,9 @@ describe.skipIf(!REAL_MACHINE)('真机负向链：六项隔离变异 + dsh 输�
         // 一.22 黑盒复核：失败后无实例残留（state 未写 + status 报无实例）
         expect(existsSync(STATE_FILE), '失败后 state 未写').toBe(false)
         const status = runCli(['status'])
+        // 工具输出紧凑 JSON——解析后比对象，不比字符串字面量
         const last = status.stdout.split(/\r?\n/).filter((l) => l.trim() !== '').at(-1)
-        expect(last, '启动树已消失（status 无实例）').toBe('{"running": false}')
+        expect(JSON.parse(last!), '启动树已消失（status 无实例）').toEqual({ running: false })
       } finally {
         restoreFile(bak, memberPkg)
       }
@@ -107,8 +108,9 @@ describe.skipIf(!REAL_MACHINE)('真机负向链：六项隔离变异 + dsh 输�
       const res = runCli(['up'])
       const pointer = writeForensics('negative-missing-member', res.stdout, res.stderr)
       expect(res.code, `自愈 up 退出 0（取证 ${pointer}）\n${res.stderr.slice(-2000)}`).toBe(0)
-      expect(res.argvLog.filter((l) => l.argv[0] === 'plugin' && l.argv[1] === 'remove').length, '重装分支被触发（remove 在账）').toBeGreaterThanOrEqual(1)
-      expect(res.argvLog.some((l) => l.argv[0] === 'plugin' && l.argv[1] === 'add'), '重装分支被触发（add 在账）').toBe(true)
+      // 账本行形为 `plugin --profile web remove|add <…>`——argv[1] 是 --profile，动词在 argv[3]
+      expect(res.argvLog.filter((l) => l.argv[0] === 'plugin' && l.argv[3] === 'remove').length, '重装分支被触发（remove 在账）').toBeGreaterThanOrEqual(1)
+      expect(res.argvLog.some((l) => l.argv[0] === 'plugin' && l.argv[3] === 'add'), '重装分支被触发（add 在账）').toBe(true)
       const parsed = parseLastJson(res.stdout, '自愈 up')
       expect(isInstanceInfo(parsed), '末行实例 JSON').toBe(true)
       const info = parsed as InstanceInfo

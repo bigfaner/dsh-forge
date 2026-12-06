@@ -887,7 +887,9 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
  */function walkForeignLinks(deps, dir, homeRoot, out) {
   for (const entry of deps.fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = join(dir, entry.name)
-    if (entry.isSymbolicLink()) {
+    // Windows junction 在 Dirent 里被归类为目录（isSymbolicLink 恒假）——联接判定必须走
+    // lstat（junction 对 lstat 呈 symlink）。命中即解析目标判越界，且不递归穿入其外部目标。
+    if (deps.fs.lstatSync(abs).isSymbolicLink()) {
       const target = deps.fs.readlinkSync(abs)
       const resolved = resolvePath(dirname(abs), target)
       const inRoot = (() => {
