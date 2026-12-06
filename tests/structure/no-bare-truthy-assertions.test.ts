@@ -30,7 +30,6 @@ const ALLOWLIST: Record<string, number> = {
   'apps/web/src/views/remote/remote-approval-model.test.ts': 1,
   'apps/web/src/views/remote/remote-transport.test.ts': 2,
   'apps/web/src/workbench/workbench-bridge.test.ts': 1,
-  'e2e/support/replay/dogfood-record.test.ts': 2,
   'lib/api/src/dto/forge.test.ts': 1,
   'lib/db/src/schema.test.ts': 3,
   'packages/core/src/forge/project-service.test.ts': 5,

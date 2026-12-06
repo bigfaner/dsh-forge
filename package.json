@@ -19,10 +19,9 @@
     "test": "vitest run",
     "test:contract": "vitest run --project contract",
     "test:test-host": "vitest run --mode test-host --project forge-combo-journeys tests/forge/test-host/ --fileParallelism false",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:bundle": "playwright test -c e2e/playwright.bundle-serial.config.ts",
     "lint:test-types": "node scripts/lint-all.mjs --test-types-only",
-    "check:manifests": "node scripts/check-package-json.mjs",
-    "test:e2e:bundle": "playwright test -c e2e/playwright.bundle-serial.config.ts"
+    "check:manifests": "node scripts/check-package-json.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

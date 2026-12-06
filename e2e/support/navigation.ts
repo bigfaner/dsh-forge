@@ -7,7 +7,7 @@
 // e2e-sidebar-anchor-migration：左栏影子锚退役——官方 WorkspaceBrowser 建会话入口 helper
 // （workspaceRowOfProject / startSessionInProject）落此（与 ensureOfficialSessionBound 同域）；
 // 纯函数半（行选择器构造 / 折叠态判读 / realpath 归一 / 会话行键差集）由 e2e-support vitest
-// 池单测（navigation.test.ts），交互半由 sidebar-loop-tri-state-1-6 改调 helper 兼作验收旅程。
+// 池单测（navigation.test.ts）。
 import { expect, type Page } from '@playwright/test'
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -27,7 +27,7 @@ import {
 
 /**
  * 回退浏览器起始根（host listDir 缺省 = os.homedir() 的 spec 侧镜像）。
- * fix-10 TMP 重定向在期（env 标记随进程树继承）→ 起始根 = 重定向根（launch.ts 同步把宿主
+ * fix-10 TMP 重定向在期（env 标记随进程树继承）→ 起始根 = 重定向根（launch 侧宿主
  * USERPROFILE 对齐该根——同盘符可达）；真实终端无标记 → homedir()（行为不变）。
  */
 export function pickerStartRoot(): string {
@@ -199,7 +199,7 @@ async function hoverCardPath(page: Page, rowKey: string | null): Promise<string>
 
 /**
  * hover card 路径 '~' 缩写展开（官方 home-tilde 显示口径——home 后代工作区呈现 '~/…'，
- * 官方 apps/web/tests home-path-tilde 实证）。宿主 homedir 经 launch.ts USERPROFILE 对齐
+ * 官方 e2e home-path-tilde 实证）。宿主 homedir 经 launch 侧 USERPROFILE 对齐
  * 重定向根（pickerStartRoot 同锚），展开镜像同源；非 '~' 前缀零变化。
  */
 function expandTildePath(p: string): string {

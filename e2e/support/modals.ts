@@ -1,8 +1,8 @@
 // e2e 官方首启引导模态处置（fix-37 ① 收编；B1 双模改造——e2e-fast-shared-launch）。
 //
 // B1 双模：先等主界面就绪锚渲染——`[data-dswf-workbench][data-dswf-phase="hero"|"session"]`
-// （data 锚单源纪律：锚由 ShellHost 常驻壳宿主渲染——apps/web/src/workbench/ShellHost.tsx:330；
-// 消费先例 e2e/support/launch.ts stablePhase :171-172 / settle 探针 :296）。凭据在场 profile
+// （data 锚单源纪律：锚由产品客户端束常驻壳宿主渲染——plugins/* workbench ShellHost；
+// 消费先例：launch 期 stablePhase / settle 探针。凭据在场 profile
 // 即返为秒级（旧 30s 满窗 → readyGraceMs 级）；就绪锚在场后保留 readyGraceMs 晚挂载观测窗
 // ——真机实证（b1 探针，e2e-fast-shared-launch/1.1）零凭据形态模态可于就绪锚出现后 ~2s 才
 // 挂载（「锚在场 = 模态不可能再挂载」前提在零凭据分支被证伪），观测窗净空才算确定形态即返；

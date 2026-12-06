@@ -23,7 +23,7 @@ const SqliteDatabase = DatabaseDefault as unknown as SqliteCtor
 
 /**
  * 打开 knowledge 插件自持库（路径解析单源 = 插件 storage/paths.ts——unification 3.4 后
- * 以 forge 根为基座：dshHomePath('forge') = {DSH_HOME}/forge，e2e 净化态 main.ts `??=`
+ * 以 forge 根为基座：dshHomePath('forge') = {DSH_HOME}/forge，e2e 净化态启动期 `??=`
  * 注入 DSH_HOME = {userData}/dsh-home → 库落位
  * {userData}/dsh-home/forge/db/knowledge/knowledge.db）。
  */

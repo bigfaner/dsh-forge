@@ -14,9 +14,8 @@
     ]
   },
   "include": [
-    "playwright.config.ts",
-    "specs/**/*.ts",
-    "support/**/*.ts",
-    "mobile/**/*.ts"
+    "global-setup.ts",
+    "playwright.bundle-serial.config.ts",
+    "support/**/*.ts"
   ]
 }

@@ -115,7 +115,7 @@ export const DOC_BUILTIN_MARKDOWN = '[data-document-markdown]'
 /** 官方内建 Markdown 渲染器 id（MARKDOWN_BODY_ID 镜像——下拉切换断言值） */
 export const DOC_BUILTIN_MARKDOWN_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/markdown'
 
-// ─── 产品锚（apps/web data-dswf-* 台账） ───
+// ─── 产品锚（插件产品面 data-dswf-* 台账——apps/web 退役后由 plugins/* 客户端束渲染） ───
 
 /** 工作台根锚（相位/视图值随行） */
 export const WORKBENCH = '[data-dswf-workbench]'
