@@ -1541,3 +1541,38 @@ describe('renderInjection · 来源任务规则注入（S1 协作规则——不
   })
 })
 
+describe('P3 挂起提示 · 修改任务新表述与复核要求（逐字断言 + 反向守卫）', () => {
+  const payload = payloadOf(
+    recordOf({
+      id: 'loop-1',
+      ownerSessionId: 'sess-a1',
+      suspended: { escalation: ESCALATION, since: 0 },
+    }),
+  )
+
+  it('「修改任务」一项新表述逐字在场（只可向简报补充已核实的事实；判据变更须经用户裁决）', () => {
+    const text = renderP3(payload)
+    expect(text).toContain('- 修改任务：只可向简报补充已核实的事实；判据变更须经用户裁决。')
+  })
+
+  it('复核要求新句逐字在场（只提任务描述——不再出现「验收标准」）', () => {
+    const text = renderP3(payload)
+    expect(text).toContain('- 处理产物（任务描述）应包含你补充的必要信息；不要把原始问题原文直接转为任务。')
+    expect(text).toContain('处理产物（任务描述）')
+  })
+
+  it('反向守卫：四句旧原文退场（旧原文常量 not.toContain——挂 P3 与 S2 挂起段渲染产物，失败点名产物与命中词）', () => {
+    const OLD_MODIFY_LINE = '调整范围或验收标准（适用范围同协作规则）'
+    const OLD_REVIEW_LINE = '（任务描述、验收标准）应包含你补充的必要信息'
+    const OLD_TASK_OP_LINE = '调整范围或验收标准，只适用于未在执行中的任务'
+    const OLD_ROLE_LINE = '（结论、复现路径、验收标准）'
+    const p3 = renderP3(payload)
+    expect(p3.includes(OLD_MODIFY_LINE), `P3 挂起 含旧句「${OLD_MODIFY_LINE}」`).toBe(false)
+    expect(p3.includes(OLD_REVIEW_LINE), `P3 挂起 含旧句「${OLD_REVIEW_LINE}」`).toBe(false)
+    // 协作规则旧两句挂 S1 运行中场景体渲染产物
+    const s1 = renderStateSection(recordOf({ id: 'loop-2', ownerSessionId: 'sess-a1', inFlight: inFlightOf() }), 'running')
+    expect(s1.includes(OLD_TASK_OP_LINE), `S1 运行中状态段 含旧句「${OLD_TASK_OP_LINE}」`).toBe(false)
+    expect(s1.includes(OLD_ROLE_LINE), `S1 运行中状态段 含旧句「${OLD_ROLE_LINE}」`).toBe(false)
+  })
+})
+
