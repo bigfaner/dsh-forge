@@ -2,3 +2,5 @@ node_modules
 dist
 dist-types
 release
+.forge
+.forge-tmp
