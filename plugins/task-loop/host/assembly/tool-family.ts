@@ -17,7 +17,8 @@
 
 import type { TaskLoopAssembly } from "./default-assembly.js";
 import { createLoopDriver } from "../loop/driver.js";
-import { LOOP_REVIEW_EXPERT_KEYS, type ChainHint } from "../loop/injection.js";
+import { LOOP_REVIEW_EXPERT_KEYS, renderLoopGuidance, type ChainHint } from "../loop/injection.js";
+import type { LoopRecord } from "../loop/registry.js";
 import type { LoopDriver } from "../loop/driver-face.js";
 import type { LoopDriverDeps } from "../loop/driver.js";
 import type { LoopAwaitingRegistry } from "../loop/registry.js";
@@ -367,7 +368,17 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
       };
     },
   };
-  const narrator = createNarrator({ channel: narrationChannel });
+  // 指引读缝装配（task-loop-status-off-system-prompt 2.5——narrator 发送时点现查：
+  // 共用渲染入口 renderLoopGuidance 直传登记与相位，不按登记册反查；chainHintOf 现查投影
+  // 传入，渲染抛错兜底与 warn 告警入口内单点；缺席 = 消息不带指引块，行为零变化）
+  const narrator = createNarrator({
+    channel: narrationChannel,
+    guidanceOf: (record, phase) => {
+      const loopRecord = record as LoopRecord;
+      const chainHint = input.chainHintOf?.(loopRecord.source.slug);
+      return renderLoopGuidance(loopRecord, phase, chainHint !== undefined ? { chainHint } : undefined, diagEmit);
+    },
+  });
   const triage = createTriageHook({
     tasks: services.tasks,
     spawn,

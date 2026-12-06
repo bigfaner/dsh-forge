@@ -22,6 +22,7 @@ export {
   blockedPool,
   finishedAll,
   finishedTimeout,
+  GUIDANCE_BLOCK_HEADER,
   HEADLINE_MAX_CHARS,
   renderHeadline,
   renderNarrative,
@@ -54,4 +55,12 @@ export {
 } from "./incident-log.js";
 export type { IncidentContent, IncidentInput, IncidentStore, IncidentStoreDeps } from "./incident-log.js";
 export { createNarrator } from "./narrator.js";
-export type { BlockedEmitMeta, BlockedFields, BlockedScenarioId, Narrator, NarratorDeps } from "./narrator.js";
+export type {
+  BlockedEmitMeta,
+  BlockedFields,
+  BlockedScenarioId,
+  Narrator,
+  NarratorDeps,
+  NarratorGuidancePhase,
+  NarratorGuidanceRef,
+} from "./narrator.js";

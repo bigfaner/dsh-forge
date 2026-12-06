@@ -20,11 +20,11 @@ import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { TaskCard, TaskSnapshot, TaskStatus } from '../../host/domain/tasks/types.js'
 import { AcceptanceCriteriaRequiredError } from '../../host/domain/tasks/errors.js'
 import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
-import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, flywheelMetricsOf, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
+import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, flywheelMetricsOf, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, renderLoopGuidance, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
 import { usedFixRoundsOf } from '../../host/loop/driver.js'
 import type { LoopCheckpointRowLite, LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
 import type { LoopRecord } from '../../host/loop/index.js'
-import { createNarrator } from '../../host/notify/index.js'
+import { GUIDANCE_BLOCK_HEADER, createNarrator } from '../../host/notify/index.js'
 import type { IncidentStore, NarrationChannel, Narrator } from '../../host/notify/index.js'
 import { FORGE_PROGRESS_SCENARIO as S } from '../../host/progress/index.js'
 import type { ForgeProgressEventData } from '../../host/progress/index.js'
@@ -40,6 +40,14 @@ import type { CommitLandingVerifier } from '../../host/dispatch-core/index.js'
 const OWNER = 'owner-session-1'
 const PROJECT = 'p-1'
 const SOURCE = { slug: 'feat-x' } as const
+
+/**
+ * narrator 指引读缝替身（task-loop-status-off-system-prompt 2.5——与生产 tool-family 装配
+ * 同形：绑共用渲染入口 renderLoopGuidance，发送时点按登记与相位现查，不按登记册反查）。
+ */
+function testGuidanceOf(record: object, phase: 'suspended' | 'awaiting'): string {
+  return renderLoopGuidance(record as LoopRecord, phase)
+}
 
 afterEach(() => {
   resetExclusiveLoopSources() // S1c 独占登记表 = 模块级状态——跨用例复位
@@ -445,6 +453,8 @@ function build(options: {
   const channel: NarrationChannel = sendRecordingChannel(calls, options.sendProbe, options.failSends)
   const narrator: Narrator = createNarrator({
     channel,
+    // 指引读缝（2.5——六种相位切换通知携带指引全文；渲染抛错兜底由共用入口内单点承担）
+    guidanceOf: testGuidanceOf,
     // incident 仓缺目录解析 = 零 I/O fail-soft；显式桩时观察落盘委派
     ...(options.incidents !== undefined ? { incidents: options.incidents } : {}),
   })
@@ -2645,7 +2655,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
       projectId: PROJECT,
       tasks: h.tasks,
       spawn: trackedSpawn().spawn,
-      narrator: createNarrator({ channel: sendRecordingChannel([]) }),
+      narrator: createNarrator({ channel: sendRecordingChannel([]), guidanceOf: testGuidanceOf }),
       delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
     }
     const driver = createLoopDriver(deps)
@@ -3029,7 +3039,7 @@ describe('S2 面：active() 单活读数与 projectId 覆盖（S2 指令层消�
     const driver = createLoopDriver({
       tasks: h.tasks,
       spawn: trackedSpawn().spawn,
-      narrator: createNarrator({ channel }),
+      narrator: createNarrator({ channel, guidanceOf: testGuidanceOf }),
       delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
     })
     await expect(driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })).rejects.toThrow(/projectId/)
@@ -3292,7 +3302,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       projectId: PROJECT,
       tasks: h.tasks,
       spawn: trackedSpawn().spawn,
-      narrator: createNarrator({ channel }),
+      narrator: createNarrator({ channel, guidanceOf: testGuidanceOf }),
       delays: { backoffBaseMs: 1, patiencePauseMs: 1, quiescenceWindowMs: 1, quiescencePollMs: 1 },
       // progress 缺席——零发射不外溢
     })
@@ -3709,6 +3719,7 @@ function driverWithRegistry(
   const calls: NarrationCall[] = []
   const narrator: Narrator = createNarrator({
     channel: sendRecordingChannel(calls),
+    guidanceOf: testGuidanceOf,
   })
   const driver = createLoopDriver({
     projectId: PROJECT,
@@ -5178,6 +5189,92 @@ describe('唤醒时注入必须在场（2.12）', () => {
   })
 })
 
+// ─────────────────────────── 状态指引随消息送达（task-loop-status-off-system-prompt 2.5） ───────────────────────────
+
+describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切换恰一条、指引块在时间行之后、逐字等于共用入口渲染）', () => {
+  /** 发送时点采样（text + 发送那一拍的登记记录——指引逐字断言源） */
+  function probeOfSend() {
+    const snaps: Array<{ text: string; record: LoopRecord }> = []
+    let reg: ReturnType<typeof createLoopRegistry> | undefined
+    return {
+      snaps,
+      probe: (_sessionId: string, text: string): void => {
+        const record = reg!.bySlug(SOURCE.slug)
+        if (record !== undefined) snaps.push({ text, record })
+      },
+      attach: (registry: ReturnType<typeof createLoopRegistry>): void => {
+        reg = registry
+      },
+    }
+  }
+
+  /** 指引块通用断言（S2/S2b/S3 逐字锚已在挂起族消息锚定面覆盖）：恰一标题行、位于时间行之后、
+   *  块体 = 发送时点登记经共用渲染入口 renderLoopGuidance 的逐字产物 */
+  function expectGuidanceBlock(text: string, record: LoopRecord, phase: 'suspended' | 'awaiting'): void {
+    const lines = text.split('\n')
+    const timeIdx = lines.findIndex((l) => /^时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(l))
+    const headerIdx = lines.indexOf(GUIDANCE_BLOCK_HEADER)
+    expect(timeIdx).toBeGreaterThan(-1)
+    expect(headerIdx).toBe(timeIdx + 2) // 时间行 → 空行 → 标题行
+    expect(lines.slice(0, timeIdx).join('\n')).not.toContain(GUIDANCE_BLOCK_HEADER)
+    expect(lines.slice(headerIdx + 1).join('\n').replace(/^\n/, '')).toBe(renderLoopGuidance(record, phase))
+  }
+
+  it('S4 全部完成：settle 恰一条、指引块在时间行之后、逐字等于 renderLoopGuidance(record, "awaiting")', async () => {
+    const p = probeOfSend()
+    const done = statsOf({ completed: 1 })
+    const built = build({ claim: [NO_TASK], stats: [done, done, done], sendProbe: p.probe })
+    p.attach(built.registry)
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    const settles = built.calls.filter((c) => c.method === 'settle')
+    expect(settles).toHaveLength(1) // 同一切换只经叙述通道投递一次
+    expect(p.snaps).toHaveLength(1)
+    expectGuidanceBlock(p.snaps[0]!.text, p.snaps[0]!.record, 'awaiting')
+    expect(p.snaps[0]!.text).toContain('【任务循环·全部完成】feat-x')
+  })
+
+  it('S5 等待超时（耐心耗尽径）：settle 恰一条、指引块在时间行之后、逐字等于共用入口渲染', async () => {
+    const p = probeOfSend()
+    const wait = statsOf({ pending: 2, unmetPending: 2 })
+    const built = build({ claim: [NO_TASK], stats: [wait, wait, wait, wait, statsOf({ pending: 2, completed: 4 })], sendProbe: p.probe })
+    p.attach(built.registry)
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    const settles = built.calls.filter((c) => c.method === 'settle')
+    expect(settles).toHaveLength(1)
+    expect(p.snaps).toHaveLength(1)
+    expectGuidanceBlock(p.snaps[0]!.text, p.snaps[0]!.record, 'awaiting')
+    expect(p.snaps[0]!.text).toContain('【任务循环·超时】feat-x')
+  })
+
+  it('S6 连续派发失败：settle 恰一条、指引块在时间行之后、逐字等于共用入口渲染', async () => {
+    const p = probeOfSend()
+    const built = build({
+      claim: [claimed(), claimed(), claimed()],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+      ],
+      sendProbe: p.probe,
+    })
+    p.attach(built.registry)
+    built.spawn.setBehavior(async () => {
+      throw new Error('subagent factory rejected')
+    })
+    await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await untilSettled(built.driver)
+    const settles = built.calls.filter((c) => c.method === 'settle')
+    expect(settles).toHaveLength(1)
+    expect(p.snaps).toHaveLength(1)
+    expectGuidanceBlock(p.snaps[0]!.text, p.snaps[0]!.record, 'awaiting')
+    expect(p.snaps[0]!.text).toContain('【任务循环·连续失败】feat-x')
+  })
+})
+
 describe('进度与阻塞信息写回登记（1.4）', () => {
   it('AC1 结算后写回池计数：登记记录的已完成/待处理/已阻塞等于结算后的池快照', async () => {
     const done = statsOf({ completed: 1 })
@@ -5589,16 +5686,23 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     await untilSuspended(built.driver)
     // AC：S2 挂起不发起问询——escalation 缝（escalation-ask → userQuestions 投递面）零调用
     expect(built.escalations).toEqual([])
-    // 消息逐字锚定（场景总表 S2 消息：徽标「已阻塞」+ 任务行 + 指引见系统提示词 + 下一步动作无）
+    // 消息逐字锚定（场景总表 S2 消息：徽标「已阻塞」+ 任务行 + 指引见系统提示词 + 下一步动作无
+    // + 时间行 + 指引块（2.5——发送时点登记经共用渲染入口渲染，逐字等于 renderLoopGuidance 产物））
     const messages = built.calls.filter((c) => c.text.includes('[forge·已阻塞]'))
     expect(messages).toHaveLength(1)
     const body = messages[0]!.text.split('\n')
+    const record = built.registry.bySlug(SOURCE.slug)!
+    const guidance = renderLoopGuidance(record, 'suspended')
     expect(body).toEqual([
       '[forge·已阻塞] 任务源: feat-x',
       '任务: 2.5 Implement the thing — 已阻塞 — tests hang on flaky selector',
       GUIDE_LINE,
       '下一步动作: 无',
       expect.stringMatching(TIME_LINE),
+      '',
+      GUIDANCE_BLOCK_HEADER,
+      '',
+      ...guidance.split('\n'),
     ])
     await built.driver.stop({ ownerSessionId: OWNER })
   })
@@ -5617,15 +5721,21 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     expect(paused).toMatchObject({ ok: true, paused: true })
     // AC：S2b 挂起不发起问询
     expect(built.escalations).toEqual([])
-    // 消息同形锚（与 S2 同形、徽标「挂起」——独立暂停消息退役，统一挂起卡）
+    // 消息同形锚（与 S2 同形、徽标「挂起」——独立暂停消息退役，统一挂起卡；尾部指引块同 2.5）
     const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
     expect(messages).toHaveLength(1)
+    const record = built.registry.bySlug(SOURCE.slug)!
+    const guidance = renderLoopGuidance(record, 'suspended')
     expect(messages[0]!.text.split('\n')).toEqual([
       '[forge·挂起] 任务源: feat-x',
       `任务: feat-x/2.5 Implement the thing — 已挂起 — ${PAUSE_REASON}`,
       GUIDE_LINE,
       '下一步动作: 无',
       expect.stringMatching(TIME_LINE),
+      '',
+      GUIDANCE_BLOCK_HEADER,
+      '',
+      ...guidance.split('\n'),
     ])
     await built.driver.stop({ ownerSessionId: OWNER })
   })
@@ -5649,15 +5759,21 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     expect(suspended.escalation).toMatchObject({ kind: 'deadlock' })
     // AC：S3 挂起不发起问询
     expect(built.escalations).toEqual([])
-    // 消息同形锚（S3 与 S2 同形——徽标「挂起」，任务行 = 阻塞清单）
+    // 消息同形锚（S3 与 S2 同形——徽标「挂起」，任务行 = 阻塞清单；尾部指引块同 2.5）
     const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
     expect(messages).toHaveLength(1)
+    const record = built.registry.bySlug(SOURCE.slug)!
+    const guidance = renderLoopGuidance(record, 'suspended')
     expect(messages[0]!.text.split('\n')).toEqual([
       '[forge·挂起] 任务源: feat-x',
       '任务: 2.5（Task 2.5）',
       GUIDE_LINE,
       '下一步动作: 无',
       expect.stringMatching(TIME_LINE),
+      '',
+      GUIDANCE_BLOCK_HEADER,
+      '',
+      ...guidance.split('\n'),
     ])
     await built.driver.stop({ ownerSessionId: OWNER })
   })

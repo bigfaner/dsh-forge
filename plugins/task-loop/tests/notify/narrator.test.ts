@@ -13,6 +13,8 @@ import { createNarrator } from "../../host/notify/narrator.js";
 import type { NarratorDeps } from "../../host/notify/narrator.js";
 import { createIncidentStore } from "../../host/notify/incident-log.js";
 import type { IncidentStore } from "../../host/notify/incident-log.js";
+import { GUIDANCE_BLOCK_HEADER, renderNarrative } from "../../host/notify/templates.js";
+import { localDateTimeLine } from "../../host/notify/skeleton.js";
 
 let home: string | undefined;
 
@@ -218,5 +220,68 @@ describe("S4 · 依赖类型形状（装配面冒烟）", () => {
   it("NarratorDeps 结构兼容最小通道桩", () => {
     const deps: NarratorDeps = { channel: recordingChannel() }
     expect(deps.incidents).toBeUndefined()
+  })
+})
+
+// ─────────────────────────── 指引块随消息送达（task-loop-status-off-system-prompt 2.5） ───────────────────────────
+
+describe("S4 · 指引块（2.5——发送序：摘要正文 → 时间行 → 指引块；时间行不再是末行）", () => {
+  const GUIDANCE = "【任务循环·挂起】feat-x\n- 状态: 挂起"
+  const guidanceOf = (): string => GUIDANCE
+  /** 指引读缝引用桩（notify 域内最小结构窄面——record 形状由装配侧收窄，本面只透传） */
+  const ref = { record: { source: { slug: "feat-x" } }, phase: "suspended" as const }
+
+  it("followup 带 guidance：时间行之后为标题行 + 空行 + guidanceOf 逐字产物", async () => {
+    const channel = recordingChannel()
+    const narrator = createNarrator({ channel, guidanceOf })
+    await narrator.followup("s", "[forge·挂起] 任务源: feat-x\n下一步动作: 无", undefined, undefined, ref)
+    const text = channel.calls[0]?.text ?? ""
+    const timeLine = text.split("\n")[2] ?? ""
+    expect(timeLine).toMatch(/^时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    expect(text).toBe(`[forge·挂起] 任务源: feat-x\n下一步动作: 无\n${timeLine}\n\n${GUIDANCE_BLOCK_HEADER}\n\n${GUIDANCE}`)
+    expect(text.endsWith(GUIDANCE)).toBe(true) // 时间行不再是末行
+  })
+
+  it("settle 带 guidance：同发送序（结算径等待处理相位）", async () => {
+    const channel = recordingChannel()
+    const narrator = createNarrator({ channel, guidanceOf })
+    await narrator.settle("s", "[forge·循环结束] 任务源: feat-x — 全部完成", { ...ref, phase: "awaiting" })
+    const text = channel.calls[0]?.text ?? ""
+    expect(text).toMatch(/\n时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\n\n──── 状态指引 ────\n\n/)
+    expect(text.endsWith(GUIDANCE)).toBe(true)
+  })
+
+  it("blocked 带 guidance：模板尾部标题行占位被摘除后重排——时间行在摘要正文与指引块之间", async () => {
+    const channel = recordingChannel()
+    const narrator = createNarrator({ channel, guidanceOf })
+    await narrator.blocked(
+      "s",
+      "blocked-ask-user",
+      { sourceSlug: "feat-x", taskLabel: "2.5 t" },
+      { taskKey: "2.5", reason: "r" },
+      ref,
+    )
+    const text = channel.calls[0]?.text ?? ""
+    const summary = renderNarrative("blocked-ask-user", { sourceSlug: "feat-x", taskLabel: "2.5 t", reasonSummary: "r" }).split(`\n${GUIDANCE_BLOCK_HEADER}`)[0] ?? ""
+    const timeLine = text.split("\n").find((raw) => raw.startsWith("时间: ")) ?? ""
+    expect(text).toBe(`${summary}\n${timeLine}\n\n${GUIDANCE_BLOCK_HEADER}\n\n${GUIDANCE}`)
+  })
+
+  it("guidanceOf 缺席 = 现状行为：消息不带指引块（模板尾部占位随发送拼装摘除，时间行收尾）", async () => {
+    const channel = recordingChannel()
+    const narrator = createNarrator({ channel })
+    await narrator.blocked(
+      "s",
+      "blocked-ask-user",
+      { sourceSlug: "feat-x", taskLabel: "2.5 t" },
+      { taskKey: "2.5", reason: "r" },
+      ref,
+    )
+    const text = channel.calls[0]?.text ?? ""
+    expect(text).not.toContain(GUIDANCE_BLOCK_HEADER)
+    // 摘要正文（占位摘除）+ 时间行收尾——现状逐字节不变
+    const summary = renderNarrative("blocked-ask-user", { sourceSlug: "feat-x", taskLabel: "2.5 t", reasonSummary: "r" }).split(`\n${GUIDANCE_BLOCK_HEADER}`)[0] ?? ""
+    expect(text.startsWith(summary)).toBe(true)
+    expect(text.endsWith(`\n${localDateTimeLine()}`)).toBe(true)
   })
 })
