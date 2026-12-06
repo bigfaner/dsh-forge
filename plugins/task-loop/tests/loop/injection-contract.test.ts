@@ -390,6 +390,12 @@ describe('场景体单源 import 白名单 pin（工具壳不引入场景体模�
         expect(source.includes(symbol), `${label} 含场景体模板符号「${symbol}」`).toBe(false)
       }
     })
+
+    it(`${label}：不 import 任何 prompts/loop-*.md 内联常量（2.9 三处同源——场景体模板不进消费壳）`, () => {
+      const source = readLf(rel)
+      const hit = /LOOP_[A-Z_]+_MD/.exec(source)
+      expect(hit, `${label} 含 loop-*.md 内联常量「${hit?.[0]}」`).toBeNull()
+    })
   }
 })
 
