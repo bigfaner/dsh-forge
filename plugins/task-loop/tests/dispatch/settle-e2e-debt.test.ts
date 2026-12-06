@@ -5,6 +5,9 @@
 // ③ blocked / 无欠账 → 零 addTask；
 // ④ claimForDispatch e2eBaselineRedCases 透传 claimTask（简报红灯清单载体）。
 // v1 列面适配：evidenceDebt 经 settlements 读缝（LastSettlementView evidence.gates）。
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
 import type { TasksService } from "../../host/domain/tasks/service.js";
@@ -13,6 +16,9 @@ import { settleWorkerRun } from "../../host/dispatch-core/settle.js";
 import type { LastSettlementView, SettleSettlementsFace } from "../../host/dispatch-core/settle.js";
 import type { DispatchCoreArgs, DispatchCoreDeps, DispatchCoreExec } from "../../host/dispatch-core/core.js";
 import type { SpawnWorkerHandle } from "../../host/dispatch-core/spawn.js";
+import { submitTask } from "../../host/domain/tasks/submit.js";
+import { createSettlementRepo } from "../../host/db/repositories/settlement-repo.js";
+import { createTasksHarness, seedTask } from "../domain-tasks/harness.js";
 
 function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
   return {
@@ -221,6 +227,104 @@ describe("改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）", () 
     const emptyRed = harness(successSettlement(true));
     await settleWorkerRun({ tasks: emptyRed.tasks, settlements: emptyRed.settlements }, { ...ctxOf(), e2eBaselineRedCases: [] });
     expect((emptyRed.addTaskInputs[0] as { brief: string }).brief).toContain("说明中没有 E2E_BASELINE_RED 行");
+  });
+});
+
+// loop-mechanics-followups 一.5/一.6 + 分隔符变体（test-strategy.md §二）：
+// 检出根注入缝指向临时目录、盘上真建 e2e/specs/<slug>/xxx.spec.ts，欠账声明全过校验
+// （真 submitTask 过欠账声明门）→ 结算行经 settlement-repo 读回（LastSettlementView
+// 单源投影，settle.ts 结构兼容注释的装配侧派生）→ settleWorkerRun 照常派生债务卡。
+// 期望路径一律以声明 specs 原文断言（含其分隔符形态），不写死宿主分隔符——两平台皆可红。
+describe("欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变体）", () => {
+  const SPEC_ON_DISK = "e2e/specs/feat-x/race-window.spec.ts";
+  const NOTE = "竞速窗断言待真机取证";
+
+  /** 真链路夹具：临时检出根真建 spec 文件 → submitTask 过欠账声明门 → 结算行读回 → 派生断言面 */
+  async function settleAfterPassingGate(o: {
+    specsDecl: readonly string[];
+    tiers?: readonly string[];
+    note?: string;
+  }): Promise<unknown[]> {
+    const h = createTasksHarness();
+    try {
+      const root = mkdtempSync(join(tmpdir(), "debt-specs-pass-"));
+      const abs = join(root, ...SPEC_ON_DISK.split("/"));
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, "");
+      const taskId = seedTask(h, "feat-x", "2.5", { status: "in_progress", type: "coding-feature" });
+      const submit = await submitTask(
+        { ...h.verbDeps, resolveCheckoutRoot: async () => root },
+        {
+          projectKey: h.projectKey,
+          taskRef: { slug: "feat-x", localId: "2.5" },
+          result: "success",
+          summary: "实现完成，真机 e2e 欠账",
+          gate: { test: true },
+          evidenceDebt: { suite: "e2e", specs: o.specsDecl, ...(o.note !== undefined ? { note: o.note } : {}) },
+        },
+      );
+      expect(submit.status).toBe("completed"); // 欠账声明门全过——文件在场 + 段命中，校验不拦结算
+
+      const row = createSettlementRepo(h.db).listByTask(taskId).at(-1);
+      if (row === undefined) throw new Error("结算行缺席（不可达）：欠账声明门放行后必有结算行");
+      const view: LastSettlementView = {
+        result: row.result,
+        ...(row.commit_hash !== null && row.commit_hash !== "" ? { commitHash: row.commit_hash } : {}),
+        evidence: JSON.parse(row.evidence_json ?? "") as LastSettlementView["evidence"],
+      };
+      const over: Partial<TaskSnapshot> = {};
+      if (o.tiers !== undefined) over.tiers = [...o.tiers];
+      const settleHarness = harness(view);
+      await settleWorkerRun(
+        { tasks: settleHarness.tasks, settlements: settleHarness.settlements },
+        ctxOf(over),
+      );
+      return settleHarness.addTaskInputs;
+    } finally {
+      h.dispose();
+    }
+  }
+
+  it("#5 POSIX 正斜杠声明全过校验 → 照常派生（title/brief/AC/dependsOn/priority/context 与现状一致）", async () => {
+    const decl = "e2e/specs/feat-x/race-window.spec.ts";
+    const inputs = await settleAfterPassingGate({ specsDecl: [decl] });
+    expect(inputs).toHaveLength(1);
+    const input = inputs[0] as {
+      title: string;
+      brief: string;
+      acceptanceCriteria?: string[];
+      dependsOn: string[];
+      priority: string;
+      context: Record<string, string>;
+    };
+    expect(input.title).toBe("e2e 补充验证：Implement the thing");
+    expect(input.brief).toContain(decl); // 声明原文（含其分隔符形态）进简报
+    expect(input.acceptanceCriteria).toBeDefined();
+    expect(input.acceptanceCriteria?.length).toBeGreaterThan(0);
+    expect(input.acceptanceCriteria?.join("\n")).toContain("在官方宿主内实际执行被测路径");
+    expect(input.dependsOn).toEqual(["2.5"]);
+    expect(input.priority).toBe("P1");
+    expect(input.context.E2E_DEBT_SOURCE).toBe("feat-x/2.5");
+    expect(input.context.E2E_DEBT_SPECS).toBe(decl);
+  });
+
+  it("#5 Windows 反斜杠声明变体：归一校验段命中 → 照常派生，声明原文进简报与 context", async () => {
+    const decl = "e2e\\specs\\feat-x\\race-window.spec.ts";
+    const inputs = await settleAfterPassingGate({ specsDecl: [decl] });
+    expect(inputs).toHaveLength(1); // 归一后段 feat-x 命中，不因分隔符形态被拒、不因分隔符翻转派生
+    const input = inputs[0] as { brief: string; context: Record<string, string> };
+    expect(input.brief).toContain(decl);
+    expect(input.context.E2E_DEBT_SPECS).toBe(decl);
+  });
+
+  it("#6 源卡 ui/function 混档 + 欠账 note 非空 → 派生卡只继承 ui 档、note 进简报（与现状一致）", async () => {
+    const decl = "e2e/specs/feat-x/race-window.spec.ts";
+    const inputs = await settleAfterPassingGate({ specsDecl: [decl], tiers: ["ui", "function"], note: NOTE });
+    expect(inputs).toHaveLength(1);
+    const input = inputs[0] as { tiers?: string[]; brief: string };
+    expect(input.tiers).toEqual(["ui"]); // bug 5e255d63：派生卡只继承源卡 ui / public-api 档
+    expect(input.brief).toContain(NOTE);
+    expect(input.brief).toContain("欠账声明不构成本卡的完成证据");
   });
 });
 
