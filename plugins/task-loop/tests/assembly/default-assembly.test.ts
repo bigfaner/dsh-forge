@@ -11,12 +11,20 @@ import taskLoopPlugin from "../../host/index.js";
 import { FORGE_CHECKPOINTS_SERVICE_KEY, FORGE_TASKS_SERVICE_KEY } from "../../shared/contract-constants.js";
 import { assembleTaskLoopServices, type TaskLoopAssembly } from "../../host/assembly/default-assembly.js";
 import { forgeLogFileOf } from "../../host/events/log-listener.js";
-import { renderInjection } from "../../host/loop/injection.js";
+import { FORGE_TASK_LOOP_SECTION_NAME, renderLoopGuidance } from "../../host/loop/injection.js";
 import { FORGE_PROGRESS_SCENARIO } from "../../host/progress/index.js";
-import { createLoopRegistry, type LoopAwaitingRegistry } from "../../host/loop/registry.js";
+import { createLoopRegistry, type LoopAwaitingRegistry, type LoopRecord } from "../../host/loop/registry.js";
+import { GUIDANCE_BLOCK_HEADER } from "../../host/notify/templates.js";
+import type { Narrator } from "../../host/notify/narrator.js";
+import { LOOP_STATIC_MD, LOOP_STATIC_SUBAGENT_MD } from "../../host/prompt/prompts.js";
+import type { ForgeAssembleContext, ForgePromptSection } from "../../host/faces.js";
+import type { TaskToolDefinitionFace } from "../../host/tools/faces.js";
+import type { TaskSnapshot } from "../../host/domain/tasks/types.js";
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined；直通原实现） */
-const driverDepsCapture = vi.hoisted(() => ({ deps: undefined as { settings?: { get(): Promise<unknown> } } | undefined }));
+const driverDepsCapture = vi.hoisted(() => ({
+  deps: undefined as { settings?: { get(): Promise<unknown> }; narrator?: Narrator } | undefined,
+}));
 vi.mock("../../host/loop/driver.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../host/loop/driver.js")>();
   return {
@@ -142,10 +150,10 @@ describe("重启重建等待处理的登记（装配 reconcile 重建步）", ()
     // 挂起投影（deadlock 升级载荷——S3 渲染通道）
     expect(record.suspended?.escalation.kind).toBe("deadlock");
     expect(record.suspended?.escalation.source).toEqual({ slug: "rebuild-suspend" });
-    // 注入断言走全链（与 injection.test.ts 同径——经 awaitHandling 入等待处理册 +
-    // renderInjection awaiting 相位，不手传相位旁路自证）
+    // 注入断言走 2.1 共用渲染入口 renderLoopGuidance（登记与相位直传——重建 suspend 记录经
+    // awaitHandling 入等待处理册后按 awaiting 相位渲染 S3 重建体，不经 renderInjection 段级径）
     harness.registry.awaitHandling(record);
-    const text = renderInjection(OWNER, harness.registry);
+    const text = renderLoopGuidance(record, "awaiting");
     expect(text).toContain("【任务循环·挂起】rebuild-suspend");
     // 重建径（verb=suspend）状态行换写「进程重启后循环无法续跑」（prompt-consolidation——S3_REBUILT_SUSPEND_STATUS_LINE）
     expect(text).toContain("循环受阻——进程重启后循环无法续跑");
@@ -470,5 +478,208 @@ describe("生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
         dispose();
       }
     });
+  });
+});
+
+// ─────────────────────────── 正式装配 · 指引随消息送达 / 循环清单 / 段常量（2.10） ───────────────────────────
+// 集成灰盒——经 taskLoopPlugin 正式装配入口（进程内组装真实模块）：narrator 经装配注入
+// guidanceOf 读缝（tool-family 装配点绑 renderLoopGuidance）、task_stats 经装配注入循环清单
+// 读缝（registry 双册单例）、forge:task-loop 段回调静态化。替身只在接口级：叙述通道
+// （agents 注册表桩捕获 send 消息）与会话对象；域服务（tasks/checkpoints/registry）零替换。
+// 挂起升级与等待处理结束按驱动器相位切换的两条叙述径驱动（driver blocked/settle 同形）——
+// 全 spawn 径需真实 worker 子会话，超出接口级替身边界（假设声明见 summary）。
+
+describe("正式装配 · 相位切换消息含指引块、task_stats 循环清单非空、段常量二选一（2.10）", () => {
+  const SLUG = "guidance-loop";
+
+  /** 挂起态活循环登记（blocked-ask-user S2——record.suspended 在场，registry.register 写点） */
+  function suspendedRecordOf(slug: string): LoopRecord {
+    return {
+      id: `loop-${slug}`,
+      source: { slug },
+      ownerSessionId: OWNER,
+      projectId: PROJECT_KEY,
+      takeoverSessions: new Set<string>(),
+      progress: { completed: 1, pending: 0, blocked: 1 },
+      blockedInfo: [{ taskKey: `${slug}/1.1`, title: "阻塞任务", reason: "lint gate red", resumeDoc: "r", incidentDir: "i" }],
+      suspended: {
+        escalation: {
+          kind: "blocked-ask-user",
+          ownerSessionId: OWNER,
+          source: { slug },
+          task: { slug, localId: "1.1", title: "阻塞任务", taskStatus: "blocked" } as TaskSnapshot,
+          reason: "lint gate red",
+          history: [],
+        },
+        since: 1000,
+      },
+    } as unknown as LoopRecord;
+  }
+
+  /** 等待处理登记（S4 全部完成——register + awaitHandling 双册写点同形） */
+  function awaitingRecordOf(slug: string): LoopRecord {
+    return {
+      id: `loop-${slug}`,
+      source: { slug },
+      ownerSessionId: OWNER,
+      projectId: PROJECT_KEY,
+      takeoverSessions: new Set<string>(),
+      progress: { completed: 3, pending: 0, blocked: 0 },
+      loopEnd: "finished-all",
+    } as unknown as LoopRecord;
+  }
+
+  interface LiveHarness {
+    readonly dispose: () => void;
+    readonly registry: LoopAwaitingRegistry;
+    /** 叙述通道桩捕获的消息全文（agents 注册表桩——send 的 content[0].text） */
+    readonly sent: readonly string[];
+    /** systemPrompt.section 注册捕获（forge:task-loop 段按名选取） */
+    readonly sections: readonly ForgePromptSection[];
+    /** ctx.tools.register 捕获（含宿主包装链——按名取 task_stats 执行） */
+    readonly tools: readonly TaskToolDefinitionFace[];
+    /** 正式装配产物 narrator（tool-family 装配单例——guidanceOf 已绑共用渲染入口） */
+    readonly narrator: Narrator;
+  }
+
+  /** 经 taskLoopPlugin 正式入口装配（生产 wiring 唯一被测物；叙述通道与会话为接口级替身） */
+  function applyLive(): LiveHarness {
+    const registry = createLoopRegistry();
+    const sent: string[] = [];
+    const sections: ForgePromptSection[] = [];
+    const tools: TaskToolDefinitionFace[] = [];
+    const agents = {
+      get(_id: string): unknown {
+        return {
+          send(message: { content: { text: string }[] }): void {
+            const text = message.content[0]?.text;
+            if (typeof text === "string") sent.push(text);
+          },
+        };
+      },
+    };
+    const ctx = {
+      reflect: {
+        provide() {},
+        get(name: string) {
+          return name === "agents" ? agents : undefined;
+        },
+        get props() {
+          return { agents };
+        },
+      },
+      plugin() {},
+      emit() {},
+      inject() {},
+      systemPrompt: {
+        section: (s: ForgePromptSection) => {
+          sections.push(s);
+          return () => {};
+        },
+      },
+      tools: {
+        register: (definition: TaskToolDefinitionFace) => {
+          tools.push(definition);
+          return () => {};
+        },
+      },
+    };
+    const dispose = taskLoopPlugin(ctx, {
+      home: tempRoot("tl-guidance-home-"),
+      dbFile: ":memory:",
+      tasksHome: tempRoot("tl-guidance-"),
+      registry,
+      diag: () => {},
+    });
+    const narrator = driverDepsCapture.deps?.narrator;
+    expect(narrator).not.toBeUndefined();
+    return { dispose, registry, sent, sections, tools, narrator: narrator! };
+  }
+
+  /** 指引块通用断言（与 driver.test 同径）：位于时间行之后、块体 = 共用入口渲染逐字产物 */
+  function expectGuidanceBlock(text: string, record: LoopRecord, phase: "suspended" | "awaiting"): void {
+    const lines = text.split("\n");
+    const timeIdx = lines.findIndex((l) => /^时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(l));
+    const headerIdx = lines.indexOf(GUIDANCE_BLOCK_HEADER);
+    expect(timeIdx).toBeGreaterThan(-1);
+    expect(headerIdx).toBe(timeIdx + 2); // 时间行 → 空行 → 标题行
+    expect(lines.slice(0, timeIdx).join("\n")).not.toContain(GUIDANCE_BLOCK_HEADER);
+    expect(lines.slice(headerIdx + 1).join("\n").replace(/^\n/, "")).toBe(renderLoopGuidance(record, phase));
+  }
+
+  it("挂起升级径：经正式装配叙述通道发出的消息含指引块且位于时间行之后", async () => {
+    const h = applyLive();
+    try {
+      const record = suspendedRecordOf(SLUG);
+      h.registry.register(record);
+      // 驱动器 blocked-ask-user 升级径同形（driver.ts :2580——登记与相位直传）
+      await h.narrator.blocked(
+        OWNER,
+        "blocked-ask-user",
+        { sourceSlug: SLUG, taskLabel: "阻塞任务" },
+        { taskKey: `${SLUG}/1.1`, reason: "lint gate red" },
+        { record, phase: "suspended" },
+      );
+      expect(h.sent).toHaveLength(1);
+      expectGuidanceBlock(h.sent[0]!, record, "suspended");
+      expect(h.sent[0]!).toContain(`【任务循环·挂起】${SLUG}`);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("等待处理结束径：结算消息含指引块且位于时间行之后", async () => {
+    const h = applyLive();
+    try {
+      const record = awaitingRecordOf(SLUG);
+      h.registry.register(record);
+      h.registry.awaitHandling(record);
+      // 驱动器 settle 结算径同形（driver.ts :2981——loopEnd 已写登记才发结算唤醒）
+      await h.narrator.settle(OWNER, "[forge·循环结束] guidance-loop — 全部完成", { record, phase: "awaiting" });
+      expect(h.sent).toHaveLength(1);
+      expectGuidanceBlock(h.sent[0]!, record, "awaiting");
+      expect(h.sent[0]!).toContain(`【任务循环·全部完成】${SLUG}`);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("task_stats 循环清单读缝非空：挂起与等待处理各列一行，指引全文与共用入口同文", async () => {
+    const h = applyLive();
+    try {
+      const suspended = suspendedRecordOf("stats-susp");
+      const awaiting = awaitingRecordOf("stats-await");
+      h.registry.register(suspended);
+      h.registry.awaitHandling(awaiting);
+      const tool = h.tools.find((d) => d.name === "task_stats");
+      expect(tool).not.toBeUndefined();
+      const exec = { agent: { session: { id: "sess-exec", header: { cwd: WS } } } };
+      const value = (await tool!.execute({}, exec)) as { loops: { slug: string; phase: string; guidance: string }[] };
+      expect(value.loops.map((l) => [l.slug, l.phase])).toEqual([
+        ["stats-susp", "suspended"],
+        ["stats-await", "awaiting"],
+      ]);
+      expect(value.loops[0]!.guidance).toBe(renderLoopGuidance(suspended, "suspended"));
+      expect(value.loops[0]!.guidance).toContain(`【任务循环·挂起】stats-susp`);
+      expect(value.loops[1]!.guidance).toBe(renderLoopGuidance(awaiting, "awaiting"));
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("段文本：主会话与 header.origin=subagent 会话各取对应常量", () => {
+    const h = applyLive();
+    try {
+      const section = h.sections.find((s) => s.name === FORGE_TASK_LOOP_SECTION_NAME) as
+        | (ForgePromptSection & { text: (context: ForgeAssembleContext) => string })
+        | undefined;
+      expect(section).not.toBeUndefined();
+      const main: ForgeAssembleContext = { agent: { id: "sess-main", session: { header: { origin: "main" } } } };
+      const sub: ForgeAssembleContext = { agent: { id: "sess-sub", session: { header: { origin: "subagent" } } } };
+      expect(section!.text(main)).toBe(LOOP_STATIC_MD);
+      expect(section!.text(sub)).toBe(LOOP_STATIC_SUBAGENT_MD);
+    } finally {
+      h.dispose();
+    }
   });
 });
