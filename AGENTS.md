@@ -32,8 +32,12 @@
 - **目录事实唯一事实源 = 工具查询**：任何文档/SOP/提示词中的目录口径与工具结果不一致时，以工具为准。
 
 ### 1.8 插件真机验证方式（官方宿主安装通道）
-- **dsh web 启动命令**：用 `dsh --profile web` 命令启动官方 dsh web 宿主（用户裁定 2026-11-13）——取证/走查一律经该命令拉起（后台 job 方式，`--no-open --port <port>` 按需加，boot 日志 token 落盘待用）；不自研 web harness 替代形态。
-- **被测对象 = plugin-manager 正式安装的最新打包版本**：插件真机取证一律先打包（离手门通过）→ 经 plugin-manager 正式安装进官方宿主（目标宿主 dsh web / dsh desktop，web 优先）→ 安装后 **manifest 版本双校验**（详情页 manifest + 服务面 bundle 特有标记）才采证据——版本不符立即停，不采任何取证。
+- **e2e 与真机取证一律走经本工具起的 dsh web**（`node scripts/test-host.mjs up`，收尾 `down` / `status`）：一条命令拿到装着当前代码、数据隔离、版本可信的被测宿主，不手工拼命令，不自研 web harness 替代形态；Desktop 宿主不作 e2e 被测对象，不为取证去重启或改动 Desktop 宿主。
+- **安装源 = 打包产物目录**（本工具出包目录），tgz 仅归档——tgz 的安装通道当前不可用。
+- **测试宿主隔离数据目录（DSH_HOME），每个 worktree 只起一个、保持运行、各任务复用**：forge 数据、会话、工作区全部落在隔离目录，测试不读不写真实数据。
+- **`.forge/tmp/test-host/` 子树豁免于「用完即清」**：实例状态、隔离 home 与出包在此保留；清理前必须先 `down`。
+- **出包或取证前先检索知识库里的同象预测**（已知坑与判例已沉淀为条目）；**失败必须保留完整错误输出再归因，不按偶发重跑**。
+- **被测对象 = 最新打包版本**：安装后 **manifest 版本双校验**（manifest + 服务面 bundle 特有标记）才采证据——版本不符立即停，不采任何取证。
 - **junction/dist 直载形态一律不作验收证据**：Desktop harness 客户端束服务面按安装世代快照服务，profile maintenance 在启动期把 junction 回写安装生成目录——junction 重指不达服务面（判例 2026-11-13：三轮取证误测陈旧 0.15.0 后经抓包定谳）；dev 宿主（dsh-forge-dev）只作开发期冒烟，其取证不作为验收依据。
 - **取证顺序纪律**：先廉价校验装载版本（分钟级），再做大取证——避免全面取证后才发现被测物不对的整轮浪费。
 - **侵入操作边界**：宿主带 CDP 调试端口重启、插件重装/卸载属侵入操作，重启前 `Get-Process` 回显核对目标进程清单（§2 进程名纪律），完成后恢复原状（无调试端口重启回去、偏好零改动、旧 generation 不删）。
@@ -123,6 +127,7 @@
 - **全家桶 `@dsh-forge/forge` 的升版位随成员包的最大变化位**（用户裁决 2026-12-02）：`plugins/forge/package.json` dependencies 所列成员（spec、task-loop、project、knowledge、expert-squad）与基座 `lib/api` 自上一个 `forge-v*` 标签以来有版本变化时，forge 取其中最高的 semver 变化位——成员只有 patch 变化则 forge 升 patch，任一成员升了 minor 则 forge 升 minor，出现 breaking 才升 major；无成员变化不升版。对照口径：`git show forge-v<上一版>:plugins/<包>/package.json` 与当前比较。版本提交同样走 node JSON 往返并打 `forge-v` 标签。先例：`forge-v0.16.0`（spec、task-loop、project 升 minor，lib-api 0.5.2 → 0.6.0）。
 - **package.json 变更唯一正道 = node JSON 往返**（`node scripts/bump-version.mjs <目录> <新版本>`，写后自检；`pnpm build`/`pnpm dev` 前置 `scripts/check-package-json.mjs` 全仓机检）：**禁任何非 UTF-8 文本替换重写**（PowerShell Set-Content 等）——多字节截断损坏已六度复发（判例家族 eaea8cea）；bump 后跑 pin-19（`npx vitest run tests/contract/pin-19-package-json-encoding.test.ts`）。
 - **不要提交过程文件**：走查截图、临时取证图、探针脚本输出等过程产物一律不进 git 提交。
+- **取证用的临时出包不改版本号，版本号只随交付改动递增**：临时出包（`.forge/tmp/test-host/out/`）以内容哈希标识代码形态，不动 `release/` 归档版本。
   - `.forge/docs/**/*.png` 已被 `.gitignore` 默认忽略——**禁止 force-add**（d32/d35 的 force-add 归档是旧先例，已被本裁决取代）。
   - 过程文件归档到 `.forge/docs/proposals/<slug>/walkthrough/` 等工作区目录即可（留在盘上、留在 git 外），在提交说明里用相对路径引用。
   - 提交只含代码、测试与文档（`.md` 台账/走查记录属文档，可提交）。
