@@ -211,6 +211,53 @@ describe('remove 在场过滤（AC 二）', () => {
   })
 })
 
+describe('跳过安装判定（spec 一.16——锚内容哈希，不以解析路径在出包目录为前提）', () => {
+  /** 造已装夹具：隔离 profile dependencies 六包 + node_modules 内六包已装实体副本 + 出包 bundle 同内容 */
+  function makeInstalledFixture(): { dshHome: string; profileDir: string; bundleDir: string; installedDirOf: (pkg: string) => string } {
+    const root = mkdtempSync(join(tmpdir(), 'test-host-skip-install-'))
+    tempRoots.push(root)
+    const dshHome = join(root, 'home')
+    const profileDir = join(dshHome, 'profiles', 'web')
+    const bundleDir = join(root, 'out', 'abc123def456', 'bundle')
+    mkdirSync(profileDir, { recursive: true })
+    writeFileSync(
+      join(profileDir, 'package.json'),
+      `${JSON.stringify({ dependencies: Object.fromEntries(SIX_PKGS.map((pkg) => [pkg, '0.0.0'])) })}\n`,
+      'utf8',
+    )
+    for (const pkg of SIX_PKGS) {
+      const short = pkg.slice('@dsh-forge/'.length)
+      const bundlePkg = pkg === '@dsh-forge/forge' ? bundleDir : join(bundleDir, 'members', short)
+      for (const dir of [bundlePkg, join(profileDir, 'node_modules', '@dsh-forge', short)]) {
+        mkdirSync(join(dir, 'dist'), { recursive: true })
+        writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ version: '0.0.0', exports: { '.': './dist/index.js' } })}\n`, 'utf8')
+        writeFileSync(join(dir, 'dist', 'index.js'), `content:${pkg}`, 'utf8')
+      }
+    }
+    return { dshHome, profileDir, bundleDir, installedDirOf: (pkg) => join(profileDir, 'node_modules', '@dsh-forge', pkg.slice('@dsh-forge/'.length)) }
+  }
+
+  it('六包已装物内容哈希与出包逐包一致 → 零安装命令（installed=false）', async () => {
+    const { dshHome, profileDir, bundleDir } = makeInstalledFixture()
+    const fake = fakeExecFile()
+    const deps = depsWith({ TEST_HOST_DSH_BIN: 'dsh-fake' }, fake.fn)
+    const res = await installPackages(deps, { bin: 'dsh-fake', dshHome, bundleDir, profileDir })
+    expect(res.installed, '全一致 → 跳过安装').toBe(false)
+    expect(fake.calls, '零安装命令（零 remove 零 add）').toHaveLength(0)
+  })
+
+  it('任一包已装物与出包不一致 → 执行安装（remove + add 在账）', async () => {
+    const { dshHome, profileDir, bundleDir, installedDirOf } = makeInstalledFixture()
+    writeFileSync(join(installedDirOf('@dsh-forge/knowledge'), 'dist', 'index.js'), 'drifted:knowledge', 'utf8')
+    const fake = fakeExecFile()
+    const deps = depsWith({ TEST_HOST_DSH_BIN: 'dsh-fake' }, fake.fn)
+    const res = await installPackages(deps, { bin: 'dsh-fake', dshHome, bundleDir, profileDir })
+    expect(res.installed, '一包不一致 → 执行安装').toBe(true)
+    expect(fake.calls.filter((c) => c.args.includes('remove')).length, '六包 remove 在账').toBe(6)
+    expect(fake.calls.filter((c) => c.args.includes('add')), 'add 在账').toHaveLength(1)
+  })
+})
+
 describe('resolvePnpmBin', () => {
   it('TEST_HOST_PNPM_BIN 置位即取该值', () => {
     expect(resolvePnpmBin(depsWith({ TEST_HOST_PNPM_BIN: 'C:\\tools\\pnpm.cmd' }, null))).toBe('C:\\tools\\pnpm.cmd')

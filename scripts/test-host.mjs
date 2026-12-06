@@ -603,7 +603,7 @@ function testHostPaths(worktreeRoot) {
  */
 
 /** 校验违例行
- * @typedef {{ kind: 'unloaded' | 'boot' | 'resolve' | 'version', detail: string, pkg?: string }} StartupViolation
+ * @typedef {{ kind: 'unloaded' | 'boot' | 'resolve' | 'content' | 'version', detail: string, pkg?: string }} StartupViolation
  */
 
 /**
@@ -819,15 +819,20 @@ export function scanForeignJunctions(deps, profileDir, homeRoot) {
   return out
 }
 
-/** 出包 bundle 内逐包目录（forge 壳在 bundleDir 根、五件在 members/）
+/** 出包 bundle 内单包目录（forge 壳在 bundleDir 根、五件在 members/）
+ * @param {string} bundleDir 出包 bundle 目录
+ * @param {string} pkg 包名
+ */
+function bundlePkgDir(bundleDir, pkg) {
+  return pkg === '@dsh-forge/forge' ? bundleDir : join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length))
+}
+
+/** 出包 bundle 内逐包目录清单
  * @param {string} bundleDir 出包 bundle 目录
  * @returns {{ pkg: string, dir: string }[]}
  */
 function bundlePkgDirs(bundleDir) {
-  return [
-    { pkg: '@dsh-forge/forge', dir: bundleDir },
-    ...BARE_BUNDLES.map((pkg) => ({ pkg, dir: join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length)) })),
-  ]
+  return SIX_PKGS.map((pkg) => ({ pkg, dir: bundlePkgDir(bundleDir, pkg) }))
 }
 
 /**
@@ -972,12 +977,20 @@ export function launchDshWeb(deps, { bin, dshHome, logFile }) {
   return { child, stdout: acc.stdout, stderr: acc.stderr }
 }
 
-/** 静态校验：六包冷启动解析路径落出包目录内 + 装载版本 ≡ 出包 manifest 版本
+/**
+ * 静态校验（判据 = spec 一.15，bug 943ac1a9 裁决后改锚内容哈希）：六包冷启动解析路径均落
+ * 在隔离 profile 的 node_modules 内（pnpm 11 把 file: 依赖物化为隔离 profile 内的实体副本，
+ * 解析路径必然在出包目录之外——不再以出包目录为闭包域），且各包已装物内容哈希与出包目录
+ * 同包逐包一致（与出包同一哈希函数 packageContentHash）。违例逐包列报文：路径违例与
+ * 内容违例分列，内容违例行含包名与两侧哈希前 12 位。
+ *
  * @param {HostDeps} deps 注入依赖
  * @param {{ manifest: { packages?: Record<string, { version?: string }> }, profileDir: string, outDir: string }} input
  * @returns {StartupViolation[]}
  */
-function staticVerify(deps, { manifest, profileDir, outDir }) {
+export function staticVerify(deps, { manifest, profileDir, outDir }) {
+  const nodeModules = join(profileDir, 'node_modules')
+  const bundleDir = join(outDir, 'bundle')
   /** @type {StartupViolation[]} */
   const violations = []
   for (const pkg of SIX_PKGS) {
@@ -986,8 +999,13 @@ function staticVerify(deps, { manifest, profileDir, outDir }) {
       violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 冷启动解析缺席（解析基 ${profileDir}）` })
       continue
     }
-    if (!insideDir(outDir, dir)) {
-      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 解析路径 ${dir} 落在出包目录 ${outDir} 之外` })
+    if (!insideDir(nodeModules, dir)) {
+      violations.push({ pkg, kind: 'resolve', detail: `${pkg}: 解析路径 ${dir} 落在隔离 profile 的 node_modules ${nodeModules} 之外` })
+    }
+    const installedHash = packageContentHash(deps, dir)
+    const packedHash = packageContentHash(deps, bundlePkgDir(bundleDir, pkg))
+    if (installedHash !== packedHash) {
+      violations.push({ pkg, kind: 'content', detail: `${pkg}: 已装 ${installedHash.slice(0, 12)} ≠ 出包 ${packedHash.slice(0, 12)}` })
     }
     const loaded = readVersionOf(deps.fs, dir)
     const packed = manifest.packages?.[pkg]?.version
@@ -1000,8 +1018,8 @@ function staticVerify(deps, { manifest, profileDir, outDir }) {
 
 /**
  * 120s 校验窗判定（architecture.md §6）：全程扫描「未装载」条目（命中立即失败，不等
- * 满窗）与上线行；上线行出现后静默 10s 且累计 ≥30s 才做静态校验（解析路径 + 版本比对
- * ——避免宿主装载中读到半物化状态）；上线行缺席到 deadline 即失败，不回落不假绿。
+ * 满窗）与上线行；上线行出现后静默 10s 且累计 ≥30s 才做静态校验（解析路径 + 内容哈希 +
+ * 版本比对——避免宿主装载中读到半物化状态）；上线行缺席到 deadline 即失败，不回落不假绿。
  *
  * @param {HostDeps} deps 注入依赖
  * @param {{ manifest: { packages?: Record<string, { version?: string }> }, child: { stdout: { on: (event: string, cb: (chunk: unknown) => void) => void } | null, stderr: { on: (event: string, cb: (chunk: unknown) => void) => void } | null }, profileDir: string, outDir: string, bootDeadlineMs?: number }} input

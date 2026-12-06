@@ -1,4 +1,4 @@
-﻿// 真机正向链（test-host-toolchain——host-positive.test.ts，§4.2 五步 + reclone 收口）。
+// 真机正向链（test-host-toolchain——host-positive.test.ts，§4.2 五步 + reclone 收口）。
 // 黑盒：经 node 子进程驱动 scripts/test-host.mjs CLI，断言面 = 退出码 + 末行 JSON + 盘面。
 // 门控 = vitest --mode test-host（缺省整文件 skip 留痕，不真跑——AC 一.26/一.28）。
 // 出包共享：beforeAll 单次 up（首跑前删隔离 home 保克隆分支在场）；down 后状态清零，
@@ -35,6 +35,7 @@ import {
   type InstanceInfo,
   type TreeSnapshot,
 } from './support.js'
+import { packageContentHash } from '../../../scripts/test-host.mjs'
 
 describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status → down → status', () => {
   let firstUp: InstanceInfo | null = null
@@ -123,7 +124,7 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
   )
 
   it(
-    'step1 盘面：profile package.json @dsh-forge file: 全指出包目录 + 六包实体拷贝 + 冷启动解析落出包内（一.13/14/15）',
+    'step1 盘面：profile package.json @dsh-forge file: 全指出包目录 + 六包实体拷贝 + 解析落 node_modules 内且内容哈希逐包一致（一.13/14/15）',
     () => {
       const pkgJson = JSON.parse(readFileSync(join(PROFILE_DIR, 'package.json'), 'utf8')) as {
         dependencies?: Record<string, string>
@@ -140,18 +141,31 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
         expect(existsSync(dir) && readdirSync(dir).length > 0, `六包安装目录在场且非空 ${pkg}`).toBe(true)
         expect(lstatSync(dir).isSymbolicLink(), `实体拷贝（LinkType 空）${pkg}`).toBe(false)
       }
+      // 一.15（bug 943ac1a9 裁决后判据）：解析路径落在隔离 profile 的 node_modules 内 +
+      // 已装物内容哈希与出包目录同包逐包一致（pnpm 11 实体副本解析路径必然在出包目录之外）
+      const bundleDir = join(firstUp!.outDir, 'bundle')
       for (const pkg of SIX_PKGS) {
         const dir = resolveInstalledPkgDir({ fs: realDeps.fs }, [PROFILE_DIR], pkg)
         expect(dir, `冷启动解析命中 ${pkg}`).toBeDefined()
-        expect(dir!.startsWith(firstUp!.outDir), `解析路径落出包目录内 ${pkg}`).toBe(true)
+        expect(dir!.startsWith(join(PROFILE_DIR, 'node_modules')), `解析路径落在隔离 profile 的 node_modules 内 ${pkg}`).toBe(true)
+        const packedDir = pkg === '@dsh-forge/forge' ? bundleDir : join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length))
+        expect(packageContentHash(realDeps, dir!), `已装内容哈希 ≡ 出包同包 ${pkg}`).toBe(packageContentHash(realDeps, packedDir))
       }
     },
     60_000,
   )
 
   it(
-    'step2：再次 up 复用——pid 不变、同 JSON 含令牌、安装账零 plugin 命令（一.16/二.1/2）',
+    'step2：再次 up 复用——pid 不变、同 JSON 含令牌、六包已装物内容哈希逐包一致且安装账零命令（一.16/二.1/2）',
     () => {
+      // 一.16（bug 943ac1a9 裁决后判据）：跳过安装前提 = 六包已装物内容哈希与出包逐包一致，
+      // 不再以解析路径落在出包目录为前提
+      const bundleDir = join(firstUp!.outDir, 'bundle')
+      for (const pkg of SIX_PKGS) {
+        const dir = resolveInstalledPkgDir({ fs: realDeps.fs }, [PROFILE_DIR], pkg)
+        const packedDir = pkg === '@dsh-forge/forge' ? bundleDir : join(bundleDir, 'members', pkg.slice('@dsh-forge/'.length))
+        expect(packageContentHash(realDeps, dir ?? ''), `跳过安装前提：已装哈希 ≡ 出包 ${pkg}`).toBe(packageContentHash(realDeps, packedDir))
+      }
       const res = runCli(['up'])
       expect(res.code, `再次 up 复用退出 0\n${res.stderr.slice(-800)}`).toBe(0)
       const parsed = parseLastJson(res.stdout, 'step2 up')
