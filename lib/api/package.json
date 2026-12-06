@@ -47,10 +47,6 @@
       "types": "./dist/frontmatter.d.ts",
       "import": "./dist/frontmatter.js"
     },
-    "./product-plugins": {
-      "types": "./dist/product-plugins.d.ts",
-      "import": "./dist/product-plugins.js"
-    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
