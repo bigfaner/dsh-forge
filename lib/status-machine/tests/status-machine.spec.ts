@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { defineStateMachine } from '../src/index.js'
-import type { StateMachineConfig } from '../src/index.js'
+import type { StateMachine, StateMachineConfig, TransitionCheck, TransitionMeta } from '../src/index.js'
 
 // 测试机形态沿 status-machine.md §5 泛型机单测锚：直喂配置，零 db。
 interface TestStates {
@@ -131,6 +131,59 @@ describe('defineStateMachine 三 API', () => {
       expect(machine.status('draft').availableTransitions()).toEqual(
         machine.availableTransitions('draft'),
       )
+    })
+  })
+
+  describe('使用方自定义边元数据（类型参数 M）', () => {
+    interface FlowMeta extends TransitionMeta {
+      actions?: readonly string[]
+    }
+    const flowMachine = defineStateMachine<'a' | 'b' | 'c', FlowMeta>({
+      initial: 'a',
+      states: {
+        a: { targets: ['b'], edges: { b: { actions: ['go'] } } },
+        b: { targets: ['c'], edges: { c: { humanOnly: true, actions: ['finish'] } } },
+        c: { targets: [] },
+      },
+    })
+
+    it('edgeMeta 返回使用方元数据 M', () => {
+      expectTypeOf(flowMachine.edgeMeta('a', 'b')).toEqualTypeOf<FlowMeta | undefined>()
+      expect(flowMachine.edgeMeta('a', 'b')).toEqual({ actions: ['go'] })
+    })
+
+    it('canTransition 成功支的 meta 同为 M（自定义字段不丢）', () => {
+      const check = flowMachine.canTransition('a', 'b')
+      expectTypeOf(check).toEqualTypeOf<TransitionCheck<FlowMeta>>()
+      expect(check).toEqual({ ok: true, meta: { actions: ['go'] } })
+    })
+
+    it('基类字段语义不变：humanOnly 仍参与 isHumanOnlyExit', () => {
+      expect(flowMachine.status('b').isHumanOnlyExit()).toBe(true)
+      expect(flowMachine.status('a').isHumanOnlyExit()).toBe(false)
+    })
+
+    it('不传 M 的机器类型面不变（缺省 TransitionMeta）', () => {
+      expectTypeOf(machine.edgeMeta('draft', 'done')).toEqualTypeOf<TransitionMeta | undefined>()
+      expectTypeOf(machine).toEqualTypeOf<StateMachine<keyof TestStates>>()
+    })
+
+    it('M 不从配置推断：各边形状不同（humanOnly / noteRequired 并存）仍可缺省 M', () => {
+      const mixed = defineStateMachine({
+        initial: 'open',
+        states: {
+          open: { targets: ['closed', 'held'], edges: { closed: { humanOnly: true }, held: { noteRequired: true } } },
+          held: { targets: ['open'], edges: { open: { noteRequired: true } } },
+          closed: { targets: [] },
+        },
+      })
+      expect(mixed.edgeMeta('open', 'closed')).toEqual({ humanOnly: true })
+      expect(mixed.edgeMeta('open', 'held')).toEqual({ noteRequired: true })
+    })
+
+    it('带自定义字段却不声明 M → 编译期拒绝（多余属性）', () => {
+      // @ts-expect-error actions 不属于 TransitionMeta——须显式 defineStateMachine<S, M>
+      defineStateMachine({ initial: 'a', states: { a: { targets: [], edges: { a: { actions: ['x'] } } } } })
     })
   })
 
