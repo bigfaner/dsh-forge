@@ -35,7 +35,7 @@ export function openAddProjectFlow(
   handle: AddProjectFlowHandle | undefined = addProjectFlowHandle(),
 ): boolean {
   if (handle === undefined) {
-    console.warn('dsh-forge web: 添加项目流程宿主缺席（2.12 装配未就位）——入口 no-op')
+    console.warn('添加项目流程宿主缺席（装配未就位）——入口 no-op')
     return false
   }
   handle.open()

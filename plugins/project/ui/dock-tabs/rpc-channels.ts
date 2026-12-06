@@ -22,7 +22,7 @@ export function preloadTransport(): ForgeTransport {
   const bridge = (globalThis as { dshForge?: DshForgeInvokeGlobal }).dshForge
   if (bridge === undefined || typeof bridge.invoke !== 'function') {
     throw new Error(
-      'dsh-forge web: window.dshForge.invoke 缺席——宿主 preload 未接 RPC 面（forge:* 通道常量 = @dsh-forge/lib-api channels）',
+      'window.dshForge.invoke 缺席——宿主 preload 未接 RPC 面（forge:* 通道常量 = @dsh-forge/lib-api channels）',
     )
   }
   return (channel, payload) => bridge.invoke(channel, payload)
@@ -205,7 +205,7 @@ export function rpcUiState(code: ErrorCode): RpcUiStateKind {
 //（概览/文档 tab/会话头 pill），延迟上限 500ms。
 // 合并语义：50ms 窗内多事件合并为一次通知（载荷 latest-wins——重取方只关心「有变化」，
 // 单写闭包单事件、多事件 = 多闭包连发，合并后一次重取即见最终值）。
-// 形状权威 = apps/host/src/ipc/preload-api.ts 的 window.dshForge.onForgeTasksChanged
+// 形状权威 = 宿主 preload 暴露面 window.dshForge.onForgeTasksChanged
 //（结构同型镜像，运行期边界禁互引源码）；preload 面缺席（非 Electron 载体）= 静默降级
 // no-op 订阅（交互重取兜底——与 core 侧 direct 形态缺席静默同口径）。
 
@@ -384,7 +384,7 @@ async function invokeRpc<T>(transport: ForgeTransport, channel: string, payload?
   const raw = await transport(channel, payload)
   if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
     throw new Error(
-      `dsh-forge web: RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
+      `RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
     )
   }
   const result = raw as RpcResult<T>
