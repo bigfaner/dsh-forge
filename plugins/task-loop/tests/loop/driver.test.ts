@@ -20,7 +20,8 @@ import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { TaskCard, TaskSnapshot, TaskStatus } from '../../host/domain/tasks/types.js'
 import { AcceptanceCriteriaRequiredError } from '../../host/domain/tasks/errors.js'
 import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
-import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
+import { backoffDelayMs, createLoopDriver, createLoopRegistry, emitLoopStateEvent, flywheelMetricsOf, isRateLimitFailure, isTriageInvalidOutput, LOOP_RESUME_RESTORE_REASON, LOOP_TRIAGE_MAX_ATTEMPTS, testBaselineBriefOf, triageFailureSummary, TRIAGE_FIX_CHAIN_DEPTH_LIMIT } from '../../host/loop/index.js'
+import { usedFixRoundsOf } from '../../host/loop/driver.js'
 import type { LoopCheckpointsFace, LoopDriver, LoopDriverDeps, LoopEscalation, LoopTriageDecision, LoopTriageDecisionResult, LoopTriageHook, LoopTriageInput } from '../../host/loop/index.js'
 import type { LoopRecord } from '../../host/loop/index.js'
 import { createNarrator } from '../../host/notify/index.js'
@@ -28,7 +29,7 @@ import type { IncidentStore, NarrationChannel, Narrator } from '../../host/notif
 import { FORGE_PROGRESS_SCENARIO as S } from '../../host/progress/index.js'
 import type { ForgeProgressEventData } from '../../host/progress/index.js'
 import type { ForgeEventSink } from '../../host/events/sink.js'
-import type { FlywheelRecordRow, FlywheelSettlementRow } from '../../host/loop/flywheel-source.js'
+import type { FlywheelRecordRow, FlywheelRunCounts, FlywheelSettlementRow } from '../../host/loop/flywheel-source.js'
 import { createTriageHook, TriageDecisionInvalidError } from '../../host/triage/index.js'
 import { exclusiveLoopSourceOf, HALTED_REASON, resetExclusiveLoopSources } from '../../host/dispatch-core/index.js'
 import type { SpawnWorker, SpawnWorkerHandle, SpawnWorkerRequest } from '../../host/dispatch-core/index.js'
@@ -5503,6 +5504,51 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     })
     await withSource.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
     expect((await untilAwaiting(withSource)).flywheel).toBeUndefined()
+  })
+})
+
+// ─────────────────────────── 飞轮指标纯函数（flywheelMetricsOf / usedFixRoundsOf——收口指标口径单测锚） ───────────────────────────
+
+describe('flywheelMetricsOf / usedFixRoundsOf（纯函数——投影行直构）', () => {
+  const counts = (over: Partial<FlywheelRunCounts> = {}): FlywheelRunCounts => ({
+    settledCount: 1,
+    firstPassCount: 1,
+    reworkMs: 0,
+    totalMs: 1_000,
+    ...over,
+  })
+
+  it('修正波次 = suspendCount 直通；越阈判定用该数（新口径——≥ 阈值即越阈）', () => {
+    expect(flywheelMetricsOf({ counts: counts(), suspendCount: 3 }, 3).overThreshold).toBe(true)
+    expect(flywheelMetricsOf({ counts: counts(), suspendCount: 3 }, 4)).toMatchObject({ waveCount: 3, overThreshold: false })
+  })
+
+  it('零任务回落：settledCount 0 → passRate 1、totalMs 0 → reworkRatio 0；fix 密度帧缺席 = 0', () => {
+    expect(flywheelMetricsOf({ counts: counts({ settledCount: 0, firstPassCount: 0, totalMs: 0 }), suspendCount: 0 })).toEqual({
+      passRate: 1,
+      reworkRatio: 0,
+      waveCount: 0,
+      fixDensity: 0,
+      overThreshold: false,
+    })
+  })
+
+  it('fix 密度 = merged 帧 fixes/tasks（帧在场时）', () => {
+    const frame: LoopCheckpointRowLite = { mark: 'merged', tasksTotal: 8, commitsTotal: 10, fixesTotal: 2, evidenceDebtsTotal: 0 }
+    expect(flywheelMetricsOf({ counts: counts(), suspendCount: 0, frame }, 6).fixDensity).toBe(0.25)
+  })
+
+  it('已用修复轮次 = first-pass-complete 之后 review-wave-N 行数（无时戳行不计；标记缺席 = 0）', () => {
+    const row = (mark: string, createdAt?: string): LoopCheckpointRowLite => ({
+      mark,
+      tasksTotal: 2,
+      commitsTotal: 3,
+      fixesTotal: 1,
+      evidenceDebtsTotal: 0,
+      ...(createdAt !== undefined ? { createdAt } : {}),
+    })
+    expect(usedFixRoundsOf([row('review-wave-N', '2026-01-01T00:00:00.000Z'), row('first-pass-complete', '2026-01-02T00:00:00.000Z'), row('review-wave-N', '2026-01-03T00:00:00.000Z'), row('review-wave-N', '2026-01-04T00:00:00.000Z'), row('review-wave-N')])).toBe(2)
+    expect(usedFixRoundsOf([row('review-wave-N', '2026-01-01T00:00:00.000Z')])).toBe(0)
   })
 })
 
