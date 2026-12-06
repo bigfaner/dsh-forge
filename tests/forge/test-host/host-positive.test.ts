@@ -1,4 +1,4 @@
-// 真机正向链（test-host-toolchain——host-positive.test.ts，§4.2 五步 + reclone 收口）。
+﻿// 真机正向链（test-host-toolchain——host-positive.test.ts，§4.2 五步 + reclone 收口）。
 // 黑盒：经 node 子进程驱动 scripts/test-host.mjs CLI，断言面 = 退出码 + 末行 JSON + 盘面。
 // 门控 = vitest --mode test-host（缺省整文件 skip 留痕，不真跑——AC 一.26/一.28）。
 // 出包共享：beforeAll 单次 up（首跑前删隔离 home 保克隆分支在场）；down 后状态清零，
@@ -19,6 +19,7 @@ import {
   WORKTREE_ROOT,
   emptySnapshot,
   parseLastJson,
+  hostSelfWriteExempt,
   isInstanceInfo,
   pidAlive,
   preflightCommitCharge,
@@ -40,6 +41,9 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
   let sourceHomeSnapshot: TreeSnapshot = emptySnapshot()
   let releaseSnapshot: TreeSnapshot = emptySnapshot()
   let sourceHome: string | null = null
+  // 宿主自身写入豁免（fix-3）：当前会话 id 取 DSH_SESSION_ID（env 注入缝，不起进程）；
+  // 豁免只作用于源 home 比对，release/ 比对不传豁免
+  const sourceHomeExempt = hostSelfWriteExempt(process.env.DSH_SESSION_ID)
 
   beforeAll(
     async () => {
@@ -93,7 +97,7 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       expect(existsSync(join(HOME_DIR, 'profiles', 'web')), '隔离 home/profiles/web 在场（克隆分支）').toBe(true)
       expect(scanForeignJunctions(realDeps, PROFILE_DIR, HOME_DIR), '隔离 profile 零外指联接').toEqual([])
       const after = snapshotTree(join(WORKTREE_ROOT, 'release'))
-      expect(treeDiff(releaseSnapshot, after), 'release/ 版本目录与 tgz mtime 前后一致').toEqual([])
+      expect(treeDiff(releaseSnapshot, after).diff, 'release/ 版本目录与 tgz mtime 前后一致（不传豁免）').toEqual([])
     },
     120_000,
   )
@@ -247,10 +251,12 @@ describe.skipIf(!REAL_MACHINE)('真机正向链：up → 再次 up → status �
       runCli(['down'])
       if (sourceHome !== null) {
         const after = snapshotTree(sourceHome)
-        expect(treeDiff(sourceHomeSnapshot, after), '源 home 清单 + mtime 前后逐项一致').toEqual([])
+        const { diff, exempted } = treeDiff(sourceHomeSnapshot, after, sourceHomeExempt)
+        const exemptedNote = exempted.length > 0 ? exempted.join('; ') : '无'
+        expect(diff, '源 home 清单 + mtime 前后逐项一致（未豁免差异照报；已豁免=宿主自身写入: ' + exemptedNote).toEqual([])
       }
       const afterRelease = snapshotTree(join(WORKTREE_ROOT, 'release'))
-      expect(treeDiff(releaseSnapshot, afterRelease), 'release/ 收尾后仍零触碰').toEqual([])
+      expect(treeDiff(releaseSnapshot, afterRelease).diff, 'release/ 收尾后仍零触碰（不传豁免）').toEqual([])
     },
     10 * 60_000,
   )
