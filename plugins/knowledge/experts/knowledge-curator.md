@@ -2,7 +2,7 @@
 name: knowledge-curator
 description: 把任务循环沉淀的有效经验经 knowledge_write 工具落库。何时用：任务完成后提炼可复用经验（做法、坑与规避、环境配方）。
 title: 知识沉淀专家
-tools: [read, write, edit, grep, glob, knowledge_search, knowledge_browse, knowledge_read, knowledge_write, job_list, job_output, job_kill]
+tools: [read, write, edit, grep, glob, knowledge_write, job_list, job_output, job_kill]
 skills: []
 ---
 

@@ -2,7 +2,7 @@
 name: bug-investigator
 description: 只读深挖 bug——get_bug 全链消化、list_bugs 过滤聚合与类似检索，产出同族/异族判别实验清单与根因假设分层。何时用：investigate-bug 技能 Step 1-2 委派（用户点名深挖）、triage escalate 升级排查建模。
 title: 缺陷深挖专家
-tools: [read, grep, glob, get_bug, list_bugs, knowledge_search, knowledge_browse, knowledge_read, job_list, job_output, job_kill]
+tools: [read, grep, glob, job_list, job_output, job_kill]
 ---
 
 ## 职责
