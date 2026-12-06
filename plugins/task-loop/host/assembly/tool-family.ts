@@ -481,7 +481,15 @@ export function assembleTaskLoopToolFamily(input: ToolFamilyAssemblyInput): Tool
     createQueryTaskTool({ verbDeps, resolveProjectKey }),
     createUpdateTaskTool({ verbDeps, resolveProjectKey, expertsOf: () => expertsFaceOf(input.ctx) }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
-    createTaskStatsTool({ verbDeps, resolveProjectKey }),
+    // 2.4 循环清单读缝（task-loop-status-off-system-prompt——registry 双册单例 + 编排链提示
+    // 与通知径同参；每次调用现查不缓存；diagEmit = 兜底 warn 缝。缺席 = loops 恒空零行为变化）
+    createTaskStatsTool({
+      verbDeps,
+      resolveProjectKey,
+      registry,
+      ...(input.chainHintOf !== undefined ? { chainHintOf: input.chainHintOf } : {}),
+      ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
     createRequeueTaskTool({ verbDeps, resolveProjectKey, loop }),
     createDispatchTaskTool({
