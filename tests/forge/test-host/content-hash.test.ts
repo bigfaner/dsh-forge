@@ -3,12 +3,12 @@
 // 与 scripts/package-release.mjs discoverPackages 同构）。正例断言聚合域（六包 dist +
 // 各 package.json + forge cordis.patch.yml）与确定性；变动敏感断言任一参与文件内容
 // 变动即哈希变动；反例断言仅 mtime 变动哈希不变（内容字节面哈希、零时间戳参与）。
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { computeContentHash, packageContentHash, realDeps } from '../../../scripts/test-host.mjs'
+import { computeContentHash, packageContentHash, packReleaseHashed, realDeps } from '../../../scripts/test-host.mjs'
 
 const MEMBER_SHORTS = ['spec', 'task-loop', 'project', 'knowledge', 'expert-squad']
 const tempRoots: string[] = []
@@ -112,5 +112,63 @@ describe('computeContentHash（六包聚合）', () => {
     const target = join(root, 'plugins', 'spec', 'dist', 'index.js')
     utimesSync(target, new Date(0), new Date(0))
     expect(computeContentHash(realDeps, root).hash).toBe(before)
+  })
+})
+
+// ── packReleaseHashed（fix-5 缺陷 A：构建后哈希 + 暂存改名落位） ─────────────────────────
+
+/** 出包替身：模拟 freshness 构建——确定性改写各包 dist（构建会改写 dist 的替身场景），
+ * 并把各包镜像拷进出包目录（供「对出包目录逐包重算」比对）；记账出包目录清单。 */
+function fakeAssemble(root: string) {
+  const builtInto: string[] = []
+  const assemble = ({ outDir }: { outDir: string }): unknown => {
+    builtInto.push(outDir)
+    mkdirSync(outDir, { recursive: true })
+    writeFileSync(join(outDir, 'manifest.json'), '{}\n')
+    for (const short of ['forge', ...MEMBER_SHORTS]) {
+      const dir = join(root, 'plugins', short)
+      writeFileSync(join(dir, 'dist', 'built.js'), `built:${short}\n`)
+      cpSync(dir, join(outDir, short), { recursive: true })
+    }
+    return { treeDir: outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json'), tarballPath: undefined, warnings: [] }
+  }
+  return { builtInto, assemble }
+}
+
+describe('packReleaseHashed（构建后哈希 + 暂存落位）', () => {
+  it('构建改写 dist 后哈希稳定：连续两次出包同哈希同目录，且等于构建后源仓与出包目录逐包重算值', () => {
+    const root = makeFixture()
+    const outRoot = join(root, 'out')
+    const fake = fakeAssemble(root)
+    const deps = { ...realDeps, assembleRelease: fake.assemble } as typeof realDeps
+    const r1 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
+    const r2 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
+    expect(fake.builtInto.length).toBe(2) // 两次都真实走构建（freshness）
+    expect(fake.builtInto[0]).not.toBe(fake.builtInto[1]) // 各自独立暂存目录
+    expect(r1.hash).toBe(r2.hash)
+    expect(r1.outDir).toBe(r2.outDir)
+    // 哈希 = 构建后（dist 已被改写）源仓聚合
+    expect(r1.hash).toBe(computeContentHash(realDeps, root).hash)
+    // 等于对出包目录逐包重算的值
+    for (const { name, hash } of computeContentHash(realDeps, root).packages) {
+      expect(packageContentHash(realDeps, join(r1.outDir, name.slice('@dsh-forge/'.length))), name).toBe(hash)
+    }
+  })
+
+  it('目录布局：out/<哈希前 12 位>，零暂存残留；同哈希目标已存在时复用既有目录（不重复出包）', () => {
+    const root = makeFixture()
+    const outRoot = join(root, 'out')
+    const fake = fakeAssemble(root)
+    const deps = { ...realDeps, assembleRelease: fake.assemble } as typeof realDeps
+    const r1 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
+    expect(readdirSync(outRoot)).toEqual([r1.hash.slice(0, 12)])
+    // 首次出包后既有目录快照（mtime 级）——复用分支不得触碰
+    const before = new Map(readdirSync(r1.outDir).map((name) => [name, statSync(join(r1.outDir, name)).mtimeMs]))
+    const r2 = packReleaseHashed(deps, { worktreeRoot: root, outRoot })
+    expect(r2.outDir).toBe(r1.outDir)
+    for (const [name, mtime] of before) {
+      expect(statSync(join(r2.outDir, name)).mtimeMs, name).toBe(mtime)
+    }
+    expect(readdirSync(outRoot)).toEqual([r1.hash.slice(0, 12)]) // 暂存已删、零残留
   })
 })

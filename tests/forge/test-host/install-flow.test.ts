@@ -4,16 +4,19 @@
 // 探针断言。AC 二（remove 在场过滤）：dependencies 不含某包 → 该包零 remove（清场目的
 // 已达成）；remove 非零一律中止、不 add、完整 stderr 在账。
 // 外部依赖（fs / env / execFile / platform）经 deps 注入替身，不起真宿主、零真 pnpm。
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   installPackages,
   profileDepKeys,
   provisionIsolatedProfile,
+  readState,
   realDeps,
   resolvePnpmBin,
+  upOne,
+  verifyStartup,
 } from '../../../scripts/test-host.mjs'
 
 const tempRoots: string[] = []
@@ -271,5 +274,149 @@ describe('resolvePnpmBin', () => {
   })
   it('全程未命中 → 抛错并提示 TEST_HOST_PNPM_BIN', () => {
     expect(() => resolvePnpmBin(depsWith({ PATH: '' }, null))).toThrow(/TEST_HOST_PNPM_BIN/)
+  })
+})
+
+// ── up 状态机（fix-5 缺陷 B：宿主 stdio 直写日志文件 + unref，upOne 打印 JSON 后自返） ────
+
+const MEMBER_SHORTS = ['project', 'spec', 'task-loop', 'expert-squad', 'knowledge']
+
+describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 dsh）', () => {
+  /** 造夹具：最小源仓（六包）+ 源 home（profiles/web 在场） */
+  function makeUpFixture(): { root: string; worktreeRoot: string; sourceHome: string } {
+    const root = mkdtempSync(join(tmpdir(), 'test-host-upone-'))
+    tempRoots.push(root)
+    const worktreeRoot = join(root, 'worktree')
+    const forgeDir = join(worktreeRoot, 'plugins', 'forge')
+    mkdirSync(join(forgeDir, 'dist'), { recursive: true })
+    writeFileSync(join(forgeDir, 'dist', 'index.js'), 'export const forge = 1\n')
+    writeFileSync(
+      join(forgeDir, 'package.json'),
+      `${JSON.stringify({
+        name: '@dsh-forge/forge',
+        version: '0.1.0',
+        main: './dist/index.js',
+        dependencies: Object.fromEntries(MEMBER_SHORTS.map((s) => [`@dsh-forge/${s}`, `file:../${s}`])),
+      }, null, 2)}\n`,
+    )
+    for (const short of MEMBER_SHORTS) {
+      const dir = join(worktreeRoot, 'plugins', short)
+      mkdirSync(join(dir, 'dist'), { recursive: true })
+      writeFileSync(join(dir, 'dist', 'index.js'), `export const ${short} = 1\n`)
+      writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `@dsh-forge/${short}`, version: '0.1.0', main: './dist/index.js' }, null, 2)}\n`)
+    }
+    const sourceHome = join(root, 'source-home')
+    const profileDir = join(sourceHome, 'profiles', 'web')
+    mkdirSync(profileDir, { recursive: true })
+    writeFileSync(join(profileDir, 'package.json'), `${JSON.stringify({ dependencies: Object.fromEntries(['@dsh-forge/forge', ...MEMBER_SHORTS].map((s) => [`@dsh-forge/${s}`, '0.0.0'])) })}\n`)
+    return { root, worktreeRoot, sourceHome }
+  }
+
+  /** 出包替身：产出 manifest.json + bundle 布局（forge 壳在 bundleDir 根、五件在 members/） */
+  function fakeAssemble() {
+    const builtInto: string[] = []
+    const assemble = ({ outDir }: { outDir: string }): unknown => {
+      builtInto.push(outDir)
+      mkdirSync(join(outDir, 'bundle', 'members'), { recursive: true })
+      const manifest = { packages: {} as Record<string, { version: string }> }
+      for (const short of ['forge', ...MEMBER_SHORTS]) {
+        const pkgDir = short === 'forge' ? join(outDir, 'bundle') : join(outDir, 'bundle', 'members', short)
+        mkdirSync(join(pkgDir, 'dist'), { recursive: true })
+        writeFileSync(join(pkgDir, 'package.json'), `${JSON.stringify({ name: `@dsh-forge/${short}`, version: '0.1.0', main: './dist/index.js' })}\n`)
+        writeFileSync(join(pkgDir, 'dist', 'index.js'), `bundle:${short}\n`)
+        manifest.packages[`@dsh-forge/${short}`] = { version: '0.1.0' }
+      }
+      writeFileSync(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+      return { treeDir: outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json'), tarballPath: undefined, warnings: [] }
+    }
+    return { builtInto, assemble }
+  }
+
+  /** execFile 替身：记账；add 调用时把 bundle 物化为隔离 profile 的 node_modules 安装件 */
+  function execFileMaterializing() {
+    const calls: string[][] = []
+    const fn = (bin: string, args: readonly string[], opts: { cwd?: string; env?: { DSH_HOME?: string } }, cb: (err: null, value: { stdout: string; stderr: string }) => void): void => {
+      calls.push([bin, ...args])
+      const fileSpec = args.find((a) => a.startsWith('file:'))
+      const cwd = opts.cwd ?? (opts.env?.DSH_HOME !== undefined ? join(opts.env.DSH_HOME, 'profiles', 'web') : undefined)
+      if (fileSpec !== undefined && cwd !== undefined) {
+        const bundleDir = fileSpec.slice('file:'.length)
+        for (const short of ['forge', ...MEMBER_SHORTS]) {
+          const src = short === 'forge' ? bundleDir : join(bundleDir, 'members', short)
+          const dst = join(cwd, 'node_modules', '@dsh-forge', short)
+          mkdirSync(dirname(dst), { recursive: true })
+          cpSync(src, dst, { recursive: true })
+        }
+      }
+      cb(null, { stdout: '', stderr: '' })
+    }
+    return { calls, fn }
+  }
+
+  it('替身子进程不触发 exit 事件，upOne 仍返回 code 0；启动 stdio 直写日志文件（非管道）且 unref', async () => {
+    const { root, worktreeRoot, sourceHome } = makeUpFixture()
+    const fakePack = fakeAssemble()
+    const fakeExec = execFileMaterializing()
+    const spawnCalls: { bin: string; args: string[]; opts: { stdio?: unknown; shell?: unknown; windowsHide?: unknown } }[] = []
+    let unrefCount = 0
+    const fakeSpawn = ((bin: string, args: readonly string[], opts: Record<string, unknown>): unknown => {
+      spawnCalls.push({ bin, args: [...args], opts: opts as { stdio?: unknown } })
+      return { pid: 424242, unref: () => { unrefCount += 1 }, stdout: null, stderr: null }
+    }) as unknown as typeof realDeps.spawn
+    // 替身时钟 + 校验窗节拍：首个 sleep 拍向启动日志写上线行（宿主 stdout 直写文件的替身形态）
+    let clock = 0
+    let seeded = false
+    const bootLog = join(root, 'worktree', '.forge', 'tmp', 'test-host', 'logs', 'boot-0.log')
+    const sleep = async (): Promise<void> => {
+      clock += 1000
+      if (!seeded) {
+        seeded = true
+        appendFileSync(bootLog, 'dsh web: http://127.0.0.1:4321/?token=tok123\n', 'utf8')
+      }
+    }
+    const deps = {
+      ...realDeps,
+      env: { ...realDeps.env, TEST_HOST_SOURCE_HOME: sourceHome, TEST_HOST_DSH_BIN: 'dsh-fake', TEST_HOST_PNPM_BIN: 'pnpm-fake' },
+      now: () => clock,
+      sleep,
+      spawn: fakeSpawn,
+      execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
+      assembleRelease: fakePack.assemble,
+      platform: 'win32' as NodeJS.Platform,
+    } as typeof realDeps
+
+    const res = await upOne(deps, worktreeRoot)
+
+    expect(res.code, `upOne 应自返 code 0（error=${res.error instanceof Error ? res.error.message : ''}）`).toBe(0)
+    const payload = res.payload as { pid: number; port: number; url: string; outDir: string; contentHash: string }
+    expect(payload.pid, '实例 pid = 替身子进程（未触发 exit 事件）').toBe(424242)
+    expect(payload.port).toBe(4321)
+    // 启动子进程 stdio：stdout/stderr 直写日志文件 fd（非 'pipe'——管道会握住父进程事件循环）
+    expect(spawnCalls).toHaveLength(1)
+    const stdio = spawnCalls[0]!.opts.stdio as unknown[]
+    expect(stdio[0]).toBe('ignore')
+    expect(typeof stdio[1]).toBe('number')
+    expect(typeof stdio[2]).toBe('number')
+    expect(stdio.includes('pipe'), '零管道').toBe(false)
+    expect(unrefCount, '子进程 unref——CLI 打印末行 JSON 后自然退出').toBe(1)
+    // 出包布局：out/<哈希前 12 位>，零暂存残留
+    const outRoot = join(root, 'worktree', '.forge', 'tmp', 'test-host', 'out')
+    expect(readdirSync(outRoot)).toEqual([payload.contentHash.slice(0, 12)])
+    expect(payload.outDir).toBe(join(outRoot, payload.contentHash.slice(0, 12)))
+    // state 落盘与 payload 一致
+    const state = readState(deps, join(root, 'worktree', '.forge', 'tmp', 'test-host', 'state.json'))
+    expect(state?.pid).toBe(424242)
+    expect(state?.contentHash).toBe(payload.contentHash)
+  })
+
+  it('verifyStartup 读日志文件判「未装载」——不依赖内存累积与子进程 data 事件', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'test-host-verify-'))
+    tempRoots.push(root)
+    const logFile = join(root, 'boot.log')
+    writeFileSync(logFile, '未装载条目: stub @dsh-forge/manifest-missing\n', 'utf8')
+    const deps = { ...realDeps } as typeof realDeps
+    const verified = await verifyStartup(deps, { manifest: {}, logFile, profileDir: join(root, 'p'), outDir: join(root, 'o') })
+    expect(verified.ok).toBe(false)
+    expect(verified.violations[0]?.kind).toBe('unloaded')
   })
 })

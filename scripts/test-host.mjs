@@ -18,7 +18,7 @@ import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { assembleRelease, discoverPackages } from './package-release.mjs'
+import { assembleRelease as assembleReleaseReal, discoverPackages } from './package-release.mjs'
 
 /**
  * 编排层 / 新增积木的注入依赖（architecture.md §2——CLI 入口组装一次，测试侧注入替身）。
@@ -36,6 +36,7 @@ import { assembleRelease, discoverPackages } from './package-release.mjs'
  * @property {NodeJS.Platform} platform 运行平台
  * @property {typeof nodeHomedir} homedir 用户目录读面
  * @property {typeof nodeExecFile} execFile run-once CLI 执行通道
+ * @property {typeof import('./package-release.mjs').assembleRelease} assembleRelease 出包（up S1——可注入替身以测「构建后哈希」序）
  */
 
 /**
@@ -230,6 +231,7 @@ const realDeps = {
   platform: process.platform,
   homedir: nodeHomedir,
   execFile: nodeExecFile,
+  assembleRelease: assembleReleaseReal,
 }
 export { realDeps }
 
@@ -948,33 +950,29 @@ export async function installPackages(deps, { bin, dshHome, bundleDir, profileDi
 
 /**
  * 起 dsh web：`dsh --profile web --no-open --port 0`，env 走 sanitizedCliEnv 定向隔离
- * home；Windows 垫片 shell 解析 + windowsHide；stdout/stderr 持续累积并同步落盘日志。
+ * home；Windows 垫片 shell 解析 + windowsHide；stdout/stderr 直接指向日志文件描述符
+ * （fix-5 缺陷 B：不经管道——管道握在父进程事件循环上，CLI 永不退出），末行 JSON 打印
+ * 后 unref 让 CLI 自然退出；「未装载」判定由 verifyStartup 读日志文件承担。
  *
  * @param {HostDeps} deps 注入依赖
  * @param {{ bin: string, dshHome: string, logFile: string }} input 启动输入
- * @returns {{ child: { pid?: number, stdout: { on: (event: string, cb: (chunk: unknown) => void) => void } | null, stderr: { on: (event: string, cb: (chunk: unknown) => void) => void } | null }, stdout: string, stderr: string }}
+ * @returns {{ child: { pid?: number, unref?: () => void } }}
  */
 export function launchDshWeb(deps, { bin, dshHome, logFile }) {
+  const logFd = deps.fs.openSync(logFile, 'a')
   const child = /** @type {any} */ (
     deps.spawn(bin, ['--profile', 'web', '--no-open', '--port', '0'], {
       env: sanitizedCliEnv(deps, dshHome),
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', logFd, logFd],
       windowsHide: true,
       shell: deps.platform === 'win32', // shell-spawn-exempt: Windows 上 dsh 经 .cmd 垫片解析须 shell 包装（windowsHide 隐藏窗口）
     })
   )
-  const acc = { stdout: '', stderr: '' }
-  child.stdout?.on('data', (/** @type {unknown} */ chunk) => {
-    const text = String(chunk)
-    acc.stdout += text
-    deps.fs.appendFileSync(logFile, text)
-  })
-  child.stderr?.on('data', (/** @type {unknown} */ chunk) => {
-    const text = String(chunk)
-    acc.stderr += text
-    deps.fs.appendFileSync(logFile, text)
-  })
-  return { child, stdout: acc.stdout, stderr: acc.stderr }
+  // 父进程侧 fd 用毕即关——子进程已继承复制句柄，父进程不握日志文件（Windows 上不关会
+  // 阻塞目录清理，且事件循环上无管道可悬）
+  deps.fs.closeSync(logFd)
+  child.unref?.()
+  return { child }
 }
 
 /**
@@ -1022,21 +1020,17 @@ export function staticVerify(deps, { manifest, profileDir, outDir }) {
  * 版本比对——避免宿主装载中读到半物化状态）；上线行缺席到 deadline 即失败，不回落不假绿。
  *
  * @param {HostDeps} deps 注入依赖
- * @param {{ manifest: { packages?: Record<string, { version?: string }> }, child: { stdout: { on: (event: string, cb: (chunk: unknown) => void) => void } | null, stderr: { on: (event: string, cb: (chunk: unknown) => void) => void } | null }, profileDir: string, outDir: string, bootDeadlineMs?: number }} input
+ * @param {{ manifest: { packages?: Record<string, { version?: string }> }, logFile: string, profileDir: string, outDir: string, bootDeadlineMs?: number }} input
  * @returns {Promise<{ ok: boolean, violations: StartupViolation[], output: string }>}
  */
-export async function verifyStartup(deps, { manifest, child, profileDir, outDir, bootDeadlineMs = 120_000 }) {
-  let output = ''
-  const onData = (/** @type {unknown} */ chunk) => {
-    output += String(chunk)
-  }
-  child.stdout?.on('data', onData)
-  child.stderr?.on('data', onData)
+export async function verifyStartup(deps, { manifest, logFile, profileDir, outDir, bootDeadlineMs = 120_000 }) {
   const deadline = deps.now() + bootDeadlineMs
   let bootAt = null
   let lastLen = 0
   let lastChangeAt = deps.now()
   while (deps.now() < deadline) {
+    // 校验窗读面 = 日志文件全文（宿主 stdout/stderr 直写该文件，无内存累积面可依赖）
+    const output = deps.fs.existsSync(logFile) ? deps.fs.readFileSync(logFile, 'utf8') : ''
     const unloaded = output.split(/\r?\n/).find((line) => line.includes('未装载'))
     if (unloaded !== undefined) {
       return { ok: false, violations: [{ kind: 'unloaded', detail: unloaded }], output }
@@ -1062,7 +1056,7 @@ export async function verifyStartup(deps, { manifest, child, profileDir, outDir,
   return {
     ok: false,
     violations: [{ kind: 'boot', detail: `${String(bootDeadlineMs)}ms 内未出现上线行（dsh web: http://127.0.0.1:<port>/?token=…）` }],
-    output,
+    output: deps.fs.existsSync(logFile) ? deps.fs.readFileSync(logFile, 'utf8') : '',
   }
 }
 
@@ -1110,6 +1104,31 @@ function failureOf(err) {
 }
 
 /**
+ * up S1 出包单点（fix-5 缺陷 A——哈希序）：先出包到暂存目录 `out/.staging-<pid>-<now>`
+ * （assembleRelease 含 freshness 逐包构建，会改写 dist），构建完成后才计算内容哈希，
+ * 再把暂存目录改名为 `out/<哈希前 12 位>`——哈希永远取自实际出包内容，源码刚改过的
+ * 首次 up 不再失准。目标目录已存在 = 同内容重复 up：删除暂存、复用既有目录（不重复
+ * 出包、零暂存残留）。出包目录命名与布局不变。
+ *
+ * @param {HostDeps} deps 注入依赖（assembleRelease 可注入替身）
+ * @param {{ worktreeRoot: string, outRoot: string }} input 出包输入
+ * @returns {{ hash: string, outDir: string, bundleDir: string, manifestPath: string }}
+ */
+export function packReleaseHashed(deps, { worktreeRoot, outRoot }) {
+  const stagingDir = join(outRoot, `.staging-${String(deps.pid)}-${String(deps.now())}`)
+  deps.assembleRelease({ repoRoot: worktreeRoot, outDir: stagingDir, tarball: false })
+  const { hash } = computeContentHash(deps, worktreeRoot)
+  const outDir = join(outRoot, hash.slice(0, 12))
+  if (deps.fs.existsSync(outDir)) {
+    deps.fs.rmSync(stagingDir, { recursive: true, force: true })
+  } else {
+    deps.fs.renameSync(stagingDir, outDir)
+  }
+  // bundleDir / manifestPath 相对布局在暂存改名后不变（暂存与正式目录同构）
+  return { hash, outDir, bundleDir: join(outDir, 'bundle'), manifestPath: join(outDir, 'manifest.json') }
+}
+
+/**
  * up 状态机（architecture.md §3.1）：取锁 → 出包 + 内容哈希 → 单实例判定（核销失败只清
  * 状态不杀）→ 复用或重建（--reclone 停实例删 home 重克隆）→ 安装 → 启动 → 120s 校验 →
  * 写 state → 末行 JSON。任何出口都释放锁；校验失败核销身份后只停本次进程树。
@@ -1130,12 +1149,10 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
   }
   let logFile = ''
   try {
-    // S1：出包（显式 outDir——release/ 全程零触碰）+ 内容哈希命名子目录
-    const { hash } = computeContentHash(deps, worktreeRoot)
-    const outDir = join(paths.outRoot, hash.slice(0, 12))
-    const release = assembleRelease({ repoRoot: worktreeRoot, outDir, tarball: false })
+    // S1：出包（显式 outRoot——release/ 全程零触碰）+ 构建后内容哈希命名子目录
+    const { hash, outDir, bundleDir, manifestPath } = packReleaseHashed(deps, { worktreeRoot, outRoot: paths.outRoot })
     const manifest = /** @type {{ packages?: Record<string, { version?: string }> }} */ (
-      JSON.parse(deps.fs.readFileSync(release.manifestPath, 'utf8'))
+      JSON.parse(deps.fs.readFileSync(manifestPath, 'utf8'))
     )
     // S2/S3：单实例判定——核销失败只清状态文件，不杀进程
     let state = readState(deps, paths.stateFile)
@@ -1165,12 +1182,12 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
     const profileDir = join(paths.home, 'profiles', 'web')
     const bin = resolveDshBin(deps)
     const pnpmBin = resolvePnpmBin(deps)
-    await provisionIsolatedProfile(deps, { dshHome: paths.home, bin, pnpmBin, bundleDir: release.bundleDir })
+    await provisionIsolatedProfile(deps, { dshHome: paths.home, bin, pnpmBin, bundleDir })
     // S9：启动 + 120s 校验窗
     deps.fs.mkdirSync(paths.logsDir, { recursive: true })
     logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
     const launched = launchDshWeb(deps, { bin, dshHome: paths.home, logFile })
-    const verified = await verifyStartup(deps, { manifest, child: launched.child, profileDir, outDir })
+    const verified = await verifyStartup(deps, { manifest, logFile, profileDir, outDir })
     if (!verified.ok) {
       // 核销身份优先于杀进程——只停「本次启动的进程树」，等待退出，日志已同步落盘
       if (launched.child.pid !== undefined) await killProcessTree(deps, launched.child.pid)
